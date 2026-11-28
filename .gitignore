@@ -3,6 +3,11 @@ dist
 .DS_Store
 .vercel
 
+# local secrets: only VITE_SUPABASE_URL / VITE_SUPABASE_KEY (never a service_role key) belong here
+.env
+.env.*
+!.env.example
+
 # Mixamo source clips stay local (license: no redistribution of raw files)
 tools/mocap/
 *.fbx
