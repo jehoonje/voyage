@@ -324,8 +324,13 @@ function saveAll() {
   store.set(TIME_KEY, env.time);
 }
 setInterval(saveAll, 5000);
+store.onReload(() => { if (started) progress.load(); }); // another device's save arrived: play from it
 addEventListener('pagehide', () => { saveAll(); store.flush(); });
-addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { saveAll(); store.flush(); } });
+addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'hidden') { saveAll(); store.flush(); return; }
+  await store.resume(); // this tab may have slept through another device's save
+  store.flush();
+});
 
 // scenery behind the start card
 {

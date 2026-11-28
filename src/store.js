@@ -3,28 +3,123 @@
 //  · account: one row in Supabase per player (public.saves), plus a copy in this browser so a save that
 //    didn't reach the server (offline, tab closed mid-upload) is pushed up next time instead of lost.
 // Keys are the game's old localStorage names; values are plain objects / numbers.
+//
+// The same account is played on more than one device, so a save must never undo what another device
+// just did:
+//  · only the fields that changed are written — the clock ticking no longer rewrites `progress`
+//  · a `progress` / `look` write lands only if the row is still the one this tab last heard from
+//    (`updated_at`), so a tab that sat in the background cannot overwrite newer progress with the
+//    save it loaded hours ago
+//  · when the row has moved on, the newer row is read back, both runs' maps are joined (revealed
+//    ground only ever grows) and the joined save is written; the game reloads from it
 import { supabase } from './supabase.js';
 
 const FIELD = { 'mjdr-save': 'progress', 'mjdr-hero': 'look', 'mjdr-time': 'time_of_day' };
 const LEGACY = Object.keys(FIELD); // saves from before accounts lived in localStorage under these keys
+const ALL = ['progress', 'look', 'time_of_day'];
+const LOCKED = ['progress', 'look']; // fields where a stale copy would lose real playing
 const FLUSH_AFTER = 15000; // batch writes; leaving or backgrounding the page flushes at once
 
 let mode = 'guest', uid = null, row = {}, timer = 0, flushing = null, queued = false;
+let hasRow = false, seenAt = null; // the server row this tab knows: whether it exists, and its updated_at
+const dirty = new Set(); // fields changed here and not yet written
+const reloads = []; // told when the save this tab holds was replaced by a newer one (the game reloads)
 const mem = new Map();
 const backupKey = () => 'voyage-save:' + uid;
+const hiddenNow = () => typeof document !== 'undefined' && document.hidden;
 
 function readLocal(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } }
 function writeLocal(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } }
 
+const cells = (v) => (Array.isArray(v) ? v : []);
+const un = (a, b) => [...new Set([...cells(a), ...cells(b)])];
+
+/** keep both runs of one account: revealed ground only grows, the higher level stays, and items are
+ *  never merged (wood spent on one device must not be handed back by the other) */
+function joinProgress(base, extra) {
+  if (!base) return extra ?? null;
+  if (!extra) return base;
+  if (!cells(base.cells).length) return base; // a fresh start on the other device: that is the newer truth
+  const a = base.lvl || 1, b = extra.lvl || 1;
+  return {
+    ...base,
+    lvl: Math.max(a, b),
+    xp: b > a ? extra.xp : a > b ? base.xp : Math.max(base.xp || 0, extra.xp || 0),
+    cells: un(base.cells, extra.cells),
+    regions: un(base.regions, extra.regions),
+    biomes: un(base.biomes, extra.biomes),
+    x: extra.x ?? base.x, z: extra.z ?? base.z, // this device's last spot
+  };
+}
+
+/** tell the game to re-read the save (only when a newer one arrived from another device) */
+function reloaded() { reloads.forEach((f) => { try { f(); } catch { /* a listener's own problem */ } }); }
+
+function schedule() {
+  if (timer || hiddenNow()) return; // a background tab holds its changes; it is not the tab being played
+  timer = setTimeout(() => { timer = 0; if (!hiddenNow()) flush(); }, FLUSH_AFTER);
+}
+
+/** write these fields (already taken off `dirty`): 'ok', 'conflict' (the row moved on) or 'error' */
+async function send(fields, body) {
+  let data, error;
+  if (!hasRow) {
+    ({ data, error } = await supabase.from('saves')
+      .upsert({ user_id: uid, progress: row.progress ?? null, look: row.look ?? null, time_of_day: row.time_of_day ?? null })
+      .select('updated_at'));
+  } else {
+    const lock = !!seenAt && fields.some((f) => LOCKED.includes(f));
+    if (lock) body.updated_at = new Date().toISOString(); // move the row on, so another device can tell
+    let q = supabase.from('saves').update(body).eq('user_id', uid);
+    if (lock) q = q.eq('updated_at', seenAt); // only if nobody wrote since this tab last heard from it
+    ({ data, error } = await q.select('updated_at'));
+  }
+  if (error) { console.warn('save failed, kept locally', error.message); return 'error'; }
+  if (data && data.length) {
+    hasRow = true;
+    if (data[0] && data[0].updated_at) seenAt = data[0].updated_at;
+    writeLocal(backupKey(), { ...row, pending: false, at: Date.now() });
+    return 'ok';
+  }
+  return collide(fields); // nothing matched: another device wrote, or the row is gone
+}
+
+/** the row is not the one this tab knew: read it back, keep both runs, and let the next pass write it */
+async function collide(fields) {
+  const { data, error } = await supabase.from('saves').select('progress, look, time_of_day, updated_at').eq('user_id', uid).maybeSingle();
+  if (error) { console.warn('save check failed, kept locally', error.message); return 'error'; }
+  const mine = {};
+  for (const f of fields) mine[f] = row[f] ?? null;
+  if (!data) { hasRow = false; seenAt = null; for (const f of fields) dirty.add(f); return 'conflict'; } // gone: write it back
+  hasRow = true; seenAt = data.updated_at || null;
+  row = {
+    progress: 'progress' in mine ? joinProgress(data.progress, mine.progress) : data.progress ?? null,
+    look: 'look' in mine ? mine.look : data.look ?? null, // a character just picked here wins for this save
+    time_of_day: 'time_of_day' in mine ? mine.time_of_day : data.time_of_day ?? null,
+  };
+  for (const f of fields) dirty.add(f);
+  reloaded();
+  return 'conflict';
+}
+
 async function flush() {
   clearTimeout(timer); timer = 0;
-  if (mode !== 'account') return;
+  if (mode !== 'account' || !dirty.size) return;
   if (flushing) { queued = true; return flushing; }
-  const body = { user_id: uid, progress: row.progress ?? null, look: row.look ?? null, time_of_day: row.time_of_day ?? null };
-  flushing = supabase.from('saves').upsert(body).then(({ error }) => {
-    if (!error) writeLocal(backupKey(), { ...row, pending: false, at: Date.now() });
-    else console.warn('save failed, kept locally', error.message);
-  }).finally(() => { flushing = null; if (queued) { queued = false; flush(); } });
+  flushing = (async () => {
+    for (let pass = 0; pass < 2; pass++) {
+      const fields = ALL.filter((f) => dirty.has(f));
+      if (!fields.length) return;
+      dirty.clear(); // a set() that lands mid-request puts its field back in
+      const body = {};
+      for (const f of fields) body[f] = row[f] ?? null;
+      const res = await send(fields, body);
+      if (res === 'ok') return;
+      if (res === 'error') { for (const f of fields) if (!dirty.has(f)) dirty.add(f); schedule(); return; }
+      // 'conflict': the second pass writes the joined row against the newer updated_at
+    }
+    if (dirty.size) schedule(); // still colliding after two tries: try again later
+  })().finally(() => { flushing = null; if (queued) { queued = false; flush(); } });
   return flushing;
 }
 
@@ -35,33 +130,57 @@ export const store = {
     return row[FIELD[key]] ?? null;
   },
   set(key, value) {
+    const f = FIELD[key];
+    if (!f) return;
     if (mode === 'guest') { mem.set(key, value); return; }
-    row[FIELD[key]] = value;
+    if (row[f] === value) return; // nothing changed (a background tab's clock stands still)
+    row[f] = value;
+    dirty.add(f);
     writeLocal(backupKey(), { ...row, pending: true, at: Date.now() });
-    if (!timer) timer = setTimeout(flush, FLUSH_AFTER);
+    schedule();
   },
   /** push anything waiting now (leaving the page, going to the background) */
   flush,
+  /** a newer save from another device replaces the one this tab holds: the game should reload it */
+  onReload(f) { reloads.push(f); },
+  /** coming back to the foreground: pick up a save another device wrote while this tab slept */
+  async resume() {
+    if (mode !== 'account' || !hasRow || !seenAt) return;
+    if (dirty.has('progress')) return; // ours is still waiting to go out; that write settles it
+    const { data, error } = await supabase.from('saves').select('progress, look, time_of_day, updated_at').eq('user_id', uid).maybeSingle();
+    if (error || !data || !data.updated_at || data.updated_at === seenAt) return; // nothing new elsewhere
+    row = { progress: data.progress ?? null, look: data.look ?? null, time_of_day: row.time_of_day };
+    hasRow = true; seenAt = data.updated_at;
+    writeLocal(backupKey(), { ...row, pending: false, at: Date.parse(seenAt) || Date.now() });
+    reloaded();
+  },
 
-  useGuest() { mode = 'guest'; uid = null; row = {}; mem.clear(); },
+  useGuest() {
+    mode = 'guest'; uid = null; row = {}; hasRow = false; seenAt = null;
+    dirty.clear(); clearTimeout(timer); timer = 0; mem.clear();
+  },
 
   /** switch to a signed-in player's save; returns whether an old, pre-account save was brought in */
   async useAccount(user) {
-    mode = 'account'; uid = user.id; row = {};
+    mode = 'account'; uid = user.id; row = {}; hasRow = false; seenAt = null;
+    dirty.clear(); clearTimeout(timer); timer = 0;
     const { data, error } = await supabase.from('saves').select('progress, look, time_of_day, updated_at').eq('user_id', uid).maybeSingle();
     if (error) throw error;
     const local = readLocal(backupKey());
-    const serverAt = data ? Date.parse(data.updated_at) : 0;
+    const serverAt = data && data.updated_at ? Date.parse(data.updated_at) : 0;
     if (local && local.pending && local.at > serverAt) { // this browser has a newer save the server never got
       row = { progress: local.progress, look: local.look, time_of_day: local.time_of_day };
+      hasRow = !!data; seenAt = data && data.updated_at ? data.updated_at : null;
+      ALL.forEach((f) => dirty.add(f));
       await flush();
       return false;
     }
-    if (data) { row = { progress: data.progress, look: data.look, time_of_day: data.time_of_day }; writeLocal(backupKey(), { ...row, pending: false, at: serverAt }); return false; }
+    if (data) { row = { progress: data.progress, look: data.look, time_of_day: data.time_of_day }; hasRow = true; seenAt = data.updated_at || null; writeLocal(backupKey(), { ...row, pending: false, at: serverAt }); return false; }
     // a brand-new account: carry over progress made on this device before accounts existed
     const old = { progress: readLocal('mjdr-save'), look: readLocal('mjdr-hero'), time_of_day: readLocal('mjdr-time') };
     if (old.progress || old.look) {
       row = old;
+      ALL.forEach((f) => dirty.add(f));
       await flush();
       try { for (const k of LEGACY) localStorage.removeItem(k); } catch { /* storage unavailable */ }
       return !!old.progress;

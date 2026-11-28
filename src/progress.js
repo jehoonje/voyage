@@ -88,6 +88,7 @@ export function createProgress() {
       st.items = s.items || (s.wood ? { wood: s.wood } : {});
       itemListeners.forEach((f) => f());
       st.cells = new Set(s.cells); st.regions = new Set(s.regions); st.biomes = new Set(s.biomes);
+      lastCell = ''; // reveal the ground around the player again (a reloaded save may not know it yet)
       hud();
       return { x: s.x, z: s.z };
     },
