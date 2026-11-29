@@ -238,7 +238,7 @@ function refreshContext() {
   let mode = '', label = '';
   nearProp = null; nearOre = null; nearRune = null;
   if (raft.busy) { /* lashing logs together: no other action while the hands are full */ }
-  else if (camp.observing) { mode = 'closelook'; label = 'Step back from the telescope'; }
+  else if (camp.observing) { mode = 'closelook'; label = 'Step back from the telescope'; } // E closes it; the panel's own button is the one on screen
   else if (raft.aboard) { mode = 'stepOff'; label = 'Step off'; }
   else if (vehicles.riding) { mode = 'park'; label = `Get off the ${VEHICLES[vehicles.vehicle.kind].name.toLowerCase()}`; }
   else if (vehicles.nearVehicle()) { mode = 'ride'; label = `Ride the ${VEHICLES[vehicles.vehicle.kind].name.toLowerCase()}`; }
@@ -269,6 +269,10 @@ function refreshContext() {
   }
   const lbl = mode + label;
   if (lbl !== ctxMode) { ctxMode = lbl; ctxBtn.hidden = !mode; ctxBtn.textContent = label; ctxBtn.dataset.mode = mode; }
+  // at the telescope the panel carries its own Step back button: the gold pill below it would be a
+  // second one saying the same thing, so it waits until the eye comes away from the barrel
+  ctxBtn.hidden = ctxBtn.hidden || camp.observing;
+  document.body.classList.toggle('observing', camp.observing);
   ctxBtn.classList.toggle('bite', fishing.state === 'bite');
   document.body.classList.toggle('fight', fishing.state === 'fight');
   const busy = (actions.busy && !actions.sitting) || raft.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing; // sitting by a fire you can still open the camp menu

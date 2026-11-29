@@ -27,7 +27,9 @@ const deviceNow = () => Date.now();
 /* ---------------------------------- materials ---------------------------------- */
 const M = {
   // the knoll is one material with per-vertex colour: grey rock, warm bands, a little lichen
-  rock: new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x2c2822 }),
+  // a touch of self-light in the stone keeps the knoll readable when it stands on the shaded side of
+  // a slope, without lifting the braziers' warm light off it (see the adit lamp below)
+  rock: new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x3a342b }),
   dirt: new THREE.MeshLambertMaterial({ color: 0x4b433a }),
   wood: new THREE.MeshLambertMaterial({ color: 0x8a6640 }),
   woodDark: new THREE.MeshLambertMaterial({ color: 0x6d5035 }),
@@ -45,7 +47,7 @@ const M = {
 // A slab of rock is a box whose coincident corners are pushed about by the same hash, so the surface
 // breaks into flat faces like split stone while the piece stays closed: the walls keep the weather
 // out, and the eye reads a knoll of stone rather than a stack of crates.
-const ROCK_TONES = [[0xa79e8e, 0x8b8375], [0xb2a795, 0x948c7c], [0x9c9484, 0x847c6e]];
+const ROCK_TONES = [[0xb2a998, 0x958d7e], [0xbdb2a0, 0x9e9786], [0xa79f8e, 0x8e8677]];
 function rockSlab(w, h, d, seed, amp = 0.16) {
   const smooth = new THREE.BoxGeometry(w, h, d, 3, 3, 3);
   const pos = smooth.attributes.position;
@@ -107,7 +109,7 @@ const box = (x, y, z) => new THREE.BoxGeometry(x, y, z);
 
 /** a downloaded boulder (rock kit), scaled to `size` across, weathered stone, squashed and turned as asked */
 function rock(parent, x, y, z, size, rot = [0, 0, 0], squash = [1, 1, 1], mossy = false) {
-  const m = models.make(mossy ? 'rockLichen' : 'boulderLarge', { fit: 'x', size, yaw: rot[1] || 0, paint: mossy ? 0xb0a893 : 0xa39b8b });
+  const m = models.make(mossy ? 'rockLichen' : 'boulderLarge', { fit: 'x', size, yaw: rot[1] || 0, paint: mossy ? 0xbcb4a0 : 0xb2a998 });
   if (!m) return null;
   m.position.set(x, y, z);
   m.rotation.x = rot[0] || 0;
@@ -333,6 +335,14 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
     }
     add(g, box(postAt * 2 + 0.9, 0.32, 0.4), M.woodDark, [dx, gh0 + 2.52, dz], [0, site.face, 0]); // the collar
     add(g, box(postAt * 2 + 0.5, 0.16, 0.28), M.woodLight, [dx, gh0 + 2.26, dz], [0, site.face, 0]); // a narrower head board
+    // a lamp hung under the collar: the working's own light at the mouth, so the adit can be found
+    // from a way off even where the hillside turns its back on the sun (the braziers inside are warm
+    // and low; this is the one friendly point on the outside of the knoll)
+    add(g, box(0.035, 0.3, 0.035), M.iron, [dx, gh0 + 2.12, dz], [0, site.face, 0]); // its chain
+    add(g, box(0.26, 0.05, 0.26), M.woodDark, [dx, gh0 + 1.95, dz], [0, site.face, 0]); // the lamp's cap
+    add(g, new THREE.SphereGeometry(0.085, 8, 6), M.flame, [dx, gh0 + 1.87, dz]);
+    const halo = add(g, new THREE.SphereGeometry(0.3, 10, 8), M.ember, [dx, gh0 + 1.88, dz]);
+    halo.castShadow = false; halo.renderOrder = 1; // a warm haze round the lamp
     // props and a cross beam just inside, catching the light of the first brazier
     for (const k of [-1, 1]) {
       const a = site.face + 0.4 * k;

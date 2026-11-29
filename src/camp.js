@@ -48,6 +48,8 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
   let campJob = false; // a tent or a telescope going up behind the work gauge
   let observing = null, lookT = 0, lookCool = 0; // the constellation on show
   let mixer = null, tilt = null; // the telescope's own tilt animation
+  let lampPivot = null, lampGlow = null; // the lantern hanging by the tent, swinging a little
+  let skyCon = null, skyT = 0, skyTw = 0; // what is drawn on the star canvas, and its slow twinkle
   const fadeEl = typeof document !== 'undefined' ? document.getElementById('fade') : null;
 
   const starsSeen = () => (progress.state.stars ? [...progress.state.stars] : []);
@@ -106,8 +108,31 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
     if (bed) { bed.position.set(1.95, 0.02, 0.45); bed.rotation.y = 0.5; g.add(bed); }
     const chair = models.make('campChair', { fit: 'y', size: 0.86 });
     if (chair) { chair.position.set(-1.95, 0, 0.6); chair.rotation.y = -0.6; g.add(chair); }
-    const lamp = models.make('campLantern', { fit: 'y', size: 0.5 });
-    if (lamp) { lamp.position.set(0.75, 0, 1.5); g.add(lamp); }
+    // the lantern hangs on a crooked pole by the door, so it can swing in the night air
+    lampPivot = null; lampGlow = null;
+    const pole = new THREE.Group();
+    const wood = new THREE.MeshLambertMaterial({ color: 0x7d5c3a });
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 1.62, 6), wood);
+    shaft.position.y = 0.81; pole.add(shaft);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.46, 6), wood);
+    arm.position.set(-0.21, 1.6, 0); arm.rotation.z = Math.PI * 0.5; pole.add(arm);
+    pole.position.set(0.75, 0, 1.5);
+    pole.rotation.y = 0.5;
+    const hook = new THREE.Group(); // the swinging part: the lantern under the arm
+    hook.position.set(-0.4, 1.56, 0);
+    const lamp = models.make('campLantern', { fit: 'y', size: 0.34 });
+    if (lamp) { lamp.position.y = -0.34; hook.add(lamp); }
+    else {
+      const tin = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 0.22, 6), new THREE.MeshLambertMaterial({ color: 0x6c6a63 }));
+      tin.position.y = -0.2; hook.add(tin);
+    }
+    lampGlow = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffc070, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
+    lampGlow.position.y = -0.24; // in the glass, where the flame sits
+    hook.add(lampGlow);
+    pole.add(hook);
+    g.add(pole);
+    lampPivot = hook;
   }
 
   /** where a bit of the camp stands, once the group is turned to face the hiker */
@@ -128,7 +153,7 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
 
   function placeTent(x, y, z) {
     if (!tent && !pay(TENT_COST, 'Tent')) return false; // the wood was spent elsewhere meanwhile
-    if (tent) group.remove(tent.g);
+    if (tent) { group.remove(tent.g); lampPivot = null; lampGlow = null; }
     const g = new THREE.Group();
     g.position.set(x, y, z);
     const face = P.face + Math.PI; // the door looks back at you
@@ -145,6 +170,7 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
   /** a rest: the hero sits down, the screen dims, and the road feels shorter afterwards */
   function rest() {
     if (restPhase) return false;
+    if (observing) return false; // the eye is still at the barrel: step back first (the panel says so)
     if (campJob || (build && build.busy)) return false;
     if (!tent) return false;
     const left = (progress.state.restAt || 0) + REST_MS - time();
@@ -208,11 +234,13 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
   /** look up: pick the next constellation the player has not seen, or any one of them */
   function look() {
     if (observing) return stopLooking();
+    if (restPhase) return false; // a rest is in progress: lie still until it is done
+    if (campJob || (build && build.busy)) return false; // something is going up under the gauge
     if (!scope) return false;
     const unseen = CONSTELLATIONS.filter((c) => !bygone(c.id));
     const pick = unseen.length ? unseen[Math.floor(Math.random() * unseen.length)] : CONSTELLATIONS[Math.floor(Math.random() * CONSTELLATIONS.length)];
     observing = { con: pick, first: !bygone(pick.id), t: 0 };
-    lookT = 0;
+    lookT = 0; skyT = 0; skyTw = 0;
     if (tilt) { tilt.reset(); tilt.paused = false; tilt.play(); } // the barrel lifts to the sky
     P.vx = P.vz = 0;
     if (!progress.state.stars) progress.state.stars = [];
@@ -234,43 +262,68 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
   }
 
   /** the canvas with the stars and their lines */
-  function drawSky(con) {
-    const cv = document.getElementById('starCv');
+  /** the field stars behind the constellation: fixed where they are, brighter than before so the
+   *  pane reads as a sky and not a black tile (computed once per constellation) */
+  function fieldStars() {
+    const out = [];
+    for (let i = 0; i < 110; i++) {
+      const x = (Math.sin(i * 12.9898) * 43758.5453 % 1 + 1) % 1;
+      const y = (Math.sin(i * 78.233) * 12345.678 % 1 + 1) % 1;
+      out.push([x, y, 0.275 + ((i % 7) / 7) * 0.38, (i % 11) / 11]);
+    }
+    return out;
+  }
+  let skyField = null;
+
+  function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+
+  /** the canvas with the stars and their lines; tw is the twinkle phase (0 when it is still) */
+  function drawSky(con = skyCon, tw = 0) {
+    if (!con) return;
+    skyCon = con;
+    const cv = typeof document !== 'undefined' ? document.getElementById('starCv') : null;
     if (!cv || !cv.getContext) return;
+    if (!skyField) skyField = fieldStars();
     const W = cv.width, H = cv.height;
     const ctx = cv.getContext('2d');
     ctx.clearRect(0, 0, W, H);
-    const bg = ctx.createRadialGradient(W * 0.5, H * 0.3, 10, W * 0.5, H * 0.5, Math.max(W, H) * 0.7);
-    bg.addColorStop(0, 'rgba(18,24,48,0.85)');
-    bg.addColorStop(1, 'rgba(4,6,16,0.95)');
+    const bg = ctx.createRadialGradient(W * 0.5, H * 0.28, 10, W * 0.5, H * 0.5, Math.max(W, H) * 0.72);
+    bg.addColorStop(0, 'rgba(30,40,74,0.96)');
+    bg.addColorStop(1, 'rgba(7,10,22,0.99)');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
-    // a scatter of faint field stars
-    for (let i = 0; i < 90; i++) {
-      const x = (Math.sin(i * 12.9898) * 43758.5453 % 1 + 1) % 1 * W;
-      const y = (Math.sin(i * 78.233) * 12345.678 % 1 + 1) % 1 * H;
-      ctx.globalAlpha = 0.18 + ((i % 7) / 7) * 0.3;
-      ctx.fillStyle = '#cfe0ff';
-      ctx.fillRect(x, y, 1.4, 1.4);
+    // the scatter of faint field stars, a few of them breathing
+    for (const [fx, fy, fa, ph] of skyField) {
+      const a = clamp01(fa + (tw ? Math.sin(tw * 1.7 + ph * 6.283) * 0.14 : 0));
+      ctx.globalAlpha = a;
+      ctx.fillStyle = '#dbe8ff';
+      const s = 1.3 + (ph > 0.75 ? 0.7 : 0);
+      ctx.fillRect(fx * W, fy * H, s, s);
     }
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = 'rgba(150,200,255,0.55)';
-    ctx.lineWidth = 1.6;
-    for (const [a, b] of con.lines) {
+    // the constellation: a soft wide halo under a crisp line, so it reads on any screen
+    const line = (w, style) => {
       ctx.beginPath();
-      ctx.moveTo(con.stars[a][0] * W, con.stars[a][1] * H);
-      ctx.lineTo(con.stars[b][0] * W, con.stars[b][1] * H);
-      ctx.stroke();
-    }
-    for (const [sx, sy] of con.stars) {
+      for (const [a, b] of con.lines) {
+        ctx.moveTo(con.stars[a][0] * W, con.stars[a][1] * H);
+        ctx.lineTo(con.stars[b][0] * W, con.stars[b][1] * H);
+      }
+      ctx.strokeStyle = style; ctx.lineWidth = w; ctx.stroke();
+    };
+    line(6, 'rgba(110,170,255,0.20)');
+    line(2.2, 'rgba(186,222,255,0.92)');
+    for (let i = 0; i < con.stars.length; i++) {
+      const [sx, sy] = con.stars[i];
       const x = sx * W, y = sy * H;
-      const glow = ctx.createRadialGradient(x, y, 0, x, y, 9);
-      glow.addColorStop(0, 'rgba(255,255,235,0.95)');
-      glow.addColorStop(1, 'rgba(160,200,255,0)');
+      const pulse = tw ? 1 + Math.sin(tw * 1.3 + i * 1.1) * 0.12 : 1;
+      const glow = ctx.createRadialGradient(x, y, 0, x, y, 14 * pulse);
+      glow.addColorStop(0, 'rgba(255,255,240,1)');
+      glow.addColorStop(0.35, 'rgba(210,235,255,0.55)');
+      glow.addColorStop(1, 'rgba(150,195,255,0)');
       ctx.fillStyle = glow;
-      ctx.beginPath(); ctx.arc(x, y, 9, 0, 6.283); ctx.fill();
-      ctx.fillStyle = '#fffdf0';
-      ctx.beginPath(); ctx.arc(x, y, 2.4, 0, 6.283); ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y, 14 * pulse, 0, 6.283); ctx.fill();
+      ctx.fillStyle = '#fffef6';
+      ctx.beginPath(); ctx.arc(x, y, 2.9, 0, 6.283); ctx.fill();
     }
     const nameEl = document.getElementById('stName'), descEl = document.getElementById('stDesc'), cnt = document.getElementById('stCount');
     if (nameEl) nameEl.textContent = con.name;
@@ -289,6 +342,8 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
       out.push({ x: bed.x, z: bed.z, r: 0.5, top: tent.y + 0.5, kind: 'bedroll' });
       const chair = localOf(tent.x, tent.z, tent.face, -1.95, 0.6);
       out.push({ x: chair.x, z: chair.z, r: 0.34, top: tent.y + 0.55, kind: 'chair' });
+      const lamp = localOf(tent.x, tent.z, tent.face, 0.75, 1.5);
+      out.push({ x: lamp.x, z: lamp.z, r: 0.18, top: tent.y + 1.7, kind: 'lantern-pole' });
     }
     if (scope) out.push({ x: scope.x, z: scope.z, r: 0.4, top: Infinity, kind: 'telescope' });
     return out;
@@ -375,8 +430,17 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
         return REST;
       }
       if (mixer) mixer.update(dt);
+      // the lantern by the tent swings on its hook, slower than the fire flickers
+      if (lampPivot) {
+        const t = now / 1000;
+        lampPivot.rotation.z = Math.sin(t * 0.9) * 0.075 + Math.sin(t * 2.3) * 0.012;
+        lampPivot.rotation.x = Math.sin(t * 0.63 + 1.2) * 0.045;
+        if (lampGlow) lampGlow.material.opacity = 0.44 + Math.sin(t * 3.1) * 0.07 + Math.sin(t * 7.7) * 0.03;
+      }
       if (lookCool > 0) lookCool = Math.max(0, lookCool - dt);
       if (observing && (!scope || Math.hypot(scope.x - P.x, scope.z - P.z) > 3.2)) stopLooking(); // walked off
+      // the sky pane breathes while you look through the barrel (about six frames a second)
+      if (observing) { skyT += dt; skyTw += dt; if (skyT > 0.16) { skyT = 0; drawSky(skyCon, skyTw); } }
       void now;
       return null;
     },

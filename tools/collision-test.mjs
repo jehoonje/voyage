@@ -203,11 +203,19 @@ phys.setStatics(() => [...mines.colliders()]);
 
 /* ================= 2. the ruins: columns, altar, rune pillars ================= */
 {
-  let site = null;
+  let site = null, fallback = null;
   for (let i = 0; i < 6000 && !site; i++) {
     const a = Math.random() * 6.283, r = 200 + Math.random() * 5000;
-    site = ruinSites(Math.cos(a) * r, Math.sin(a) * r, 1)[0] || null;
+    const c = ruinSites(Math.cos(a) * r, Math.sin(a) * r, 1)[0];
+    if (!c) continue;
+    if (!fallback) fallback = c;
+    // the doorway has to stand on ground you could walk up to: a ruin on a cliff face proves nothing
+    const h0 = sample(c.x, c.z).h;
+    let rough = 0;
+    for (const d of [5, 9]) rough = Math.max(rough, Math.abs(sample(c.x + Math.sin(c.face) * d, c.z + Math.cos(c.face) * d).h - h0));
+    if (rough < 1.2) site = c;
   }
+  site = site || fallback;
   const P = walker(site.x, site.z);
   const ruins = createRuins({ scene, world, P, progress, fx });
   ruins.update(DH, 0);

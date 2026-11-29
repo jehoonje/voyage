@@ -18,7 +18,8 @@
     "test:collision": "node tools/collision-test.mjs",
     "test:camp": "node tools/camp-test.mjs",
     "test:work": "node tools/work-test.mjs",
-    "test:all": "npm run test:raft && npm run test:props && npm run test:vehicles && npm run test:mines && npm run test:craft && npm run test:assets && npm run test:ruins && npm run test:landmarks && npm run test:camp && npm run test:work && npm run test:collision"
+    "test:all": "npm run test:raft && npm run test:props && npm run test:vehicles && npm run test:mines && npm run test:craft && npm run test:assets && npm run test:ruins && npm run test:landmarks && npm run test:camp && npm run test:work && npm run test:collision && npm run test:edge",
+    "test:edge": "node tools/edge-test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",
