@@ -13,7 +13,8 @@ html,body{height:100%;margin:0;overflow:hidden;background:#9fcbe6;color:var(--in
 #view,#touch{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #touch{z-index:2}
 .hud{position:fixed;z-index:5}
-#stats{background:var(--panel);border:1px solid var(--panel-line);border-radius:12px;padding:10px 12px;min-width:170px;
+#stats{background:var(--panel);border:1px solid var(--panel-line);border-radius:12px;padding:10px 12px;
+  box-sizing:border-box;width:var(--stack-w,196px);min-width:0;
   backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);pointer-events:none}
 #stats .row{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
 #lvl{font-family:var(--display);font-size:18px;letter-spacing:.02em}
@@ -34,7 +35,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:#9fcbe6;color:var(--in
 #place small{font-size:11px;color:var(--ink)}
 #toast{left:50%;top:28%;transform:translate(-50%,-50%);pointer-events:none;text-align:center;opacity:0;transition:opacity .5s,transform .5s}
 #toast.on{opacity:1;transform:translate(-50%,-60%)}
-#toast .k{font-size:12px;letter-spacing:.18em;color:var(--amber)}
+#toast .k{font-size:12px;letter-spacing:.14em;color:var(--amber)}
 #toast .t{font-family:var(--display);font-size:clamp(22px,6vw,34px);text-shadow:0 2px 10px rgba(0,0,0,.55)}
 #toast .x{font-size:13px;color:var(--ink)}
 #joy{left:0;top:0;width:128px;height:128px;margin:-64px 0 0 -64px;border-radius:50%;
@@ -67,7 +68,7 @@ button:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
 #start{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:0 16px;
   background:radial-gradient(120% 80% at 50% 30%,rgba(20,40,52,.35),rgba(10,14,16,.82))}
 .card{max-width:380px;width:100%;text-align:center}
-.card .eyebrow{font-size:12px;letter-spacing:.3em;color:var(--amber)}
+.card .eyebrow{font-size:12px;letter-spacing:.22em;color:var(--amber)}
 .card h1{font-family:var(--display);font-size:clamp(38px,11vw,56px);margin:6px 0 4px;line-height:1.05;text-wrap:balance;text-shadow:0 3px 18px rgba(0,0,0,.5)}
 .card p{color:var(--ink-dim);font-size:14px;line-height:1.6;margin:8px 0 18px}
 .card ul{list-style:none;padding:0;margin:0 0 22px;display:grid;gap:6px;font-size:13px;color:var(--ink)}
@@ -96,11 +97,13 @@ button:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
    Laid out in flow, so the raft panel sits exactly on the card's edge in any state
    (folded or unfolded, phone or desktop) and can never overlap it. */
 #leftStack{top:calc(12px + env(safe-area-inset-top,0px));left:calc(12px + env(safe-area-inset-left,0px));z-index:7;
+  /* one width for the character card and the raft panel: they can never drift apart */
+  --stack-w:min(196px,52vw);
   display:flex;flex-direction:column;align-items:flex-start;gap:0;pointer-events:none}
 /* the two cards meet: square off the shared edge so they read as one panel */
 #leftStack:has(#raftSeats:not([hidden])) #stats{border-bottom-left-radius:0;border-bottom-right-radius:0}
 #leftStack:has(#raftSeats:not([hidden])) #raftSeats{border-top-left-radius:0;border-top-right-radius:0;border-top:0}
-#raftSeats{width:min(196px,52vw);
+#raftSeats{box-sizing:border-box;width:var(--stack-w,196px);min-width:0;
   pointer-events:auto;touch-action:manipulation;
   background:var(--panel);border:1px solid var(--panel-line);border-radius:12px;overflow:hidden;
   backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
@@ -261,7 +264,7 @@ body.busy #emoteBtn,body.aboard #emoteBtn{opacity:.22;pointer-events:none}
 #names .name.say{background:rgba(232,177,90,.92);color:#2a1a06;font-weight:600}
 #online{top:calc(64px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);padding:3px 10px;border-radius:10px;background:rgba(12,16,18,.5);font-size:12px;color:var(--ink)}
 #placeFirst{display:block;font-size:11px;color:var(--amber)}
-#buffs{margin-top:6px;display:flex;flex-direction:column;gap:4px;pointer-events:none}
+#buffs{margin-top:6px;display:flex;flex-direction:column;gap:4px;pointer-events:none;max-width:var(--stack-w,196px)}
 #buffs span{align-self:flex-start;padding:3px 9px;border-radius:9px;background:rgba(232,177,90,.85);color:#2a1a06;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
 #fishMeter{left:50%;transform:translateX(-50%);bottom:calc(214px + env(safe-area-inset-bottom,0px));width:min(300px,calc(100vw - 40px));
   padding:10px 12px;border-radius:12px;background:rgba(18,24,28,.82);border:1px solid var(--panel-line)}
