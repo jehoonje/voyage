@@ -14,6 +14,24 @@ const h = (x, z) => sample(x, z).h;
 
 export function createPhysics(world, fires) {
   const solids = [];
+  let hulls = null; // () => [{x, z, r}]: raft hulls you walk into but cannot stand on
+
+  /**
+   * Hulls are low: a walker or swimmer is pushed off them from any height, and
+   * nobody stands on a hull by walking — a raft is boarded with E (see raft.board).
+   */
+  function collideHulls(P) {
+    if (!hulls || P.riding) return;
+    for (const s of hulls()) {
+      const dx = P.x - s.x, dz = P.z - s.z, rr = s.r + RADIUS, d2 = dx * dx + dz * dz;
+      if (d2 >= rr * rr) continue;
+      const d = Math.sqrt(d2) || 1e-4, nx = dx / d, nz = dz / d;
+      P.x = s.x + nx * rr;
+      P.z = s.z + nz * rr;
+      const vn = P.vx * nx + P.vz * nz;
+      if (vn < 0) { P.vx -= vn * nx; P.vz -= vn * nz; } // slide along the gunwale
+    }
+  }
 
   function collide(P) {
     world.solidsNear(P.x, P.z, solids);
@@ -37,6 +55,8 @@ export function createPhysics(world, fires) {
   }
 
   return {
+    /** rafts register here once they exist: a function returning their hull circles */
+    setHulls(fn) { hulls = fn; },
     jump(P) {
       if (!P.grounded || P.swim) return false;
       P.vy = JUMP_V; P.grounded = false; P.jumping = true;
@@ -81,6 +101,7 @@ export function createPhysics(world, fires) {
       P.x += P.vx * dt;
       P.z += P.vz * dt;
       const support = collide(P);
+      collideHulls(P);
       const ground = Math.max(h(P.x, P.z), support);
 
       if (ground < SWIM_DEPTH && P.y < SWIM_Y + 0.6) {

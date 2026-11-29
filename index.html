@@ -45,10 +45,15 @@
     <button id="raftBtn"><b>Launch a raft</b><small>Row across water · 4 wood</small></button>
   </div>
   <button id="ctxBtn" class="hud" hidden></button>
-  <div id="raftSeats" class="hud" hidden aria-label="Raft seats">
-    <div class="rs-head"><b>Raft</b><small>2 seats</small></div>
-    <ul id="raftSeatList"></ul>
-    <div class="rs-foot">E · step off</div>
+  <div id="raftSeats" class="hud" hidden aria-label="Raft">
+    <button id="raftToggle" class="rs-head" type="button" aria-expanded="true" aria-controls="raftBody" aria-label="Raft panel — fold or unfold">
+      <b>Raft</b><small id="raftSeatTag">2 seats</small>
+      <svg class="rs-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4.5 6 8.5 10 4.5"/></svg>
+    </button>
+    <div id="raftBody">
+      <ul id="raftSeatList"></ul>
+      <button id="raftOff" class="rs-off" type="button">Step off <span>E</span></button>
+    </div>
   </div>
 
   <div id="map" hidden>

@@ -4,6 +4,11 @@
 // second player (the shared world can seat someone there; see setSeat/clearSeat).
 // Rowing beats swimming (6.2 m/s against ~2.6 m/s) and carries you over deep water
 // to islands you could not reach on foot.
+//
+// The oar: the rower holds it with both hands and the shaft is drawn through them,
+// so the hands are always on the wood; the blade then hangs 1.45 m below the grip
+// and sweeps its own arc — into the water at the catch, aft through the drive,
+// lifted and feathered on the way forward again (see rowPose / postUpdate).
 import * as THREE from 'three';
 import { sample, WATER_LEVEL } from './world.js';
 import { SWIM_Y, SWIM_DEPTH } from './physics.js';
@@ -18,6 +23,12 @@ const LAUNCH_DEPTH = 0.18; // water this shallow still takes one, once it is sho
 const LAUNCH_REACH = 14; // metres around the player searched for water
 const DECK = 0.17; // deck height above the raft's waterline origin
 const HALF_W = 0.9, HALF_L = 1.3;
+const CRAFT_TIME = 1.2; // seconds spent lashing the logs together at the water's edge
+const OAR_BLADE = 1.45; // blade centre, metres down the shaft from the grip
+const OAR_TOP = 0.17; // a little handle above the hands
+
+/** the hull as four overlapping circles (local x, local z, radius), for walking into a raft */
+const HULL = [[0, 0.9, 0.64], [0, 0.32, 0.86], [0, -0.32, 0.9], [0, -0.9, 0.66]];
 
 /** bearings tried first: where the character faces, then a little either side */
 const AIM = [0, 0.22, -0.22, 0.45, -0.45, 0.7, -0.7, 1.0, -1.0];
@@ -103,27 +114,106 @@ const SEATS = [
 ];
 
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+const clamp01 = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
+
+/** periodic track through [t, value] keys (t in 0..1), smooth Catmull-Rom between them */
+function track(keys) {
+  const n = keys.length;
+  const at = (k) => { const m = ((k % n) + n) % n; return [keys[m][0] + Math.floor(k / n), keys[m][1]]; };
+  return (u) => {
+    u -= Math.floor(u);
+    let i = -1;
+    while (i + 1 < n && keys[i + 1][0] <= u) i++;
+    const [t0, p0] = at(i - 1), [t1, p1] = at(i), [t2, p2] = at(i + 1), [t3, p3] = at(i + 2);
+    const span = t2 - t1, x = (u - t1) / span;
+    const m1 = ((p2 - p0) / (t2 - t0)) * span, m2 = ((p3 - p1) / (t3 - t1)) * span;
+    const x2 = x * x, x3 = x2 * x;
+    return (2 * x3 - 3 * x2 + 1) * p1 + (x3 - 2 * x2 + x) * m1 + (-2 * x3 + 3 * x2) * p2 + (x3 - x2) * m2;
+  };
+}
+
+/*
+ * One stroke, u = 0 at the catch:
+ *   0    catch — hands forward and low on the right, blade just planted
+ *   0.10 the blade bites; the body starts to unwind
+ *   ~0.5 the drive ends, hands drawn back past the hip, blade aft and deep
+ *   0.6  the blade lifts clear and feathers
+ *   0.78 hands swing forward again over the water
+ *   1    back at the catch
+ * twist is what sweeps the blade: the shaft is long, so a shoulder turn moves the
+ * blade far more than the hands do. Keys are read through `track` (looping).
+ */
+const STROKE = {
+  twist: track([[0, -0.42], [0.12, -0.5], [0.45, 0.16], [0.58, 0.34], [0.72, 0.1], [0.9, -0.34]]),
+  lean: track([[0, 0.34], [0.15, 0.4], [0.5, -0.04], [0.6, -0.12], [0.78, 0.16], [0.92, 0.32]]),
+  drop: track([[0, -0.24], [0.2, -0.31], [0.5, -0.19], [0.62, -0.1], [0.8, -0.22]]),
+  armLX: track([[0, -1.15], [0.2, -1.0], [0.5, -0.35], [0.62, -0.25], [0.8, -0.85]]),
+  armRX: track([[0, -0.72], [0.2, -0.62], [0.5, 0.2], [0.62, 0.05], [0.78, -0.4]]),
+  armLZ: track([[0, 1.0], [0.3, 1.05], [0.55, 1.15], [0.75, 1.1]]),
+  armRZ: track([[0, 0.45], [0.3, 0.5], [0.55, 0.62], [0.75, 0.6]]),
+  elbowL: track([[0, -0.95], [0.2, -0.75], [0.5, -1.6], [0.62, -1.5], [0.8, -1.1]]),
+  elbowR: track([[0, -0.5], [0.2, -0.35], [0.5, -0.25], [0.62, -0.55], [0.78, -0.7]]),
+};
+
+/** hands still on the oar, body straight: the oar rests with the blade clear of the water */
+const REST = {
+  drop: -0.08, lean: 0.05, twist: 0, hipYaw: 0, legL: -0.18, kneeL: 0.22, legR: 0.1, kneeR: 0.14,
+  armLX: -0.62, armRX: -0.55, armLZ: 0.75, armRZ: 0.5, elbowL: -0.95, elbowR: -0.75, headX: 0,
+};
+
+/** the bow seat: standing in the bows, a hand on the line, watching the water ahead */
+const GUIDE = {
+  drop: -0.04, lean: 0.05, twist: 0.04, hipYaw: 0, legL: -0.14, kneeL: 0.12, legR: 0.12, kneeR: 0.1,
+  armLX: -0.5, armRX: -0.7, armLZ: 0.26, armRZ: 0.3, elbowL: -0.85, elbowR: -0.95, headX: 0.04,
+};
 
 /**
- * Standing at the oar: lean into the catch, pull back with both arms, sweep the
- * blade, and come forward again. u is the stroke phase (0..1), effort 0..1 how
- * hard you are pulling. Keys left out of the pose rest at 0 (see character.animate).
+ * Standing at the oar. u is the stroke phase (0..1), effort 0..1 how hard you are
+ * pulling; a raft standing still eases back to REST. Keys left out of the pose
+ * rest at 0 (see character.animate).
  */
 function rowPose(u, effort) {
-  const e = 0.45 + 0.55 * effort;
-  const pull = ease(u < 0.55 ? u / 0.55 : 1 - (u - 0.55) / 0.45); // 0 catch → 1 finish
-  const arm = -1.15 + 1.45 * pull;
+  const k = clamp01((effort - 0.02) / 0.26); // 0 still · 1 under way
+  const e = 0.5 + 0.5 * k;
+  const twist = STROKE.twist(u) * e, lean = STROKE.lean(u) * e;
+  const mix = (a, b) => b + (a - b) * k;
   return {
-    drop: -0.05 - 0.055 * (1 - pull),
-    lean: (0.26 - 0.42 * pull) * e,
-    twist: (0.52 - pull) * 0.3 * e,
-    legL: -0.3, kneeL: 0.34 + 0.22 * (1 - pull),
-    legR: 0.22, kneeR: 0.2 + 0.16 * (1 - pull),
-    armLX: arm - 0.1, armRX: arm + 0.05,
-    armLZ: 0.34, armRZ: -0.3,
-    elbowL: -0.75 - 0.35 * (1 - pull), elbowR: -0.7 - 0.35 * (1 - pull),
-    shiftX: Math.sin(u * 6.283) * 0.05,
-    headX: -0.1 + 0.16 * pull,
+    drop: mix(STROKE.drop(u), REST.drop),
+    lean: mix(lean, REST.lean),
+    twist: mix(twist, REST.twist),
+    hipYaw: twist * 0.35,
+    legL: mix(-0.5, REST.legL), kneeL: mix(0.7 + 0.15 * (1 - STROKE.lean(u)), REST.kneeL),
+    legR: mix(0.16, REST.legR), kneeR: mix(0.3, REST.kneeR),
+    armLX: mix(STROKE.armLX(u) * e, REST.armLX),
+    armRX: mix(STROKE.armRX(u) * e, REST.armRX),
+    armLZ: mix(STROKE.armLZ(u), REST.armLZ),
+    armRZ: mix(STROKE.armRZ(u), REST.armRZ),
+    elbowL: mix(STROKE.elbowL(u), REST.elbowL),
+    elbowR: mix(STROKE.elbowR(u), REST.elbowR),
+    headX: -0.05,
+  };
+}
+
+/**
+ * Lashing the logs together at the water's edge: down on one knee, both hands
+ * working the seams, then a shove that sends it off the shallows. `t` seconds
+ * into CRAFT_TIME.
+ */
+function craftPose(t) {
+  const down = ease(clamp01(t / 0.26)) * ease(clamp01((CRAFT_TIME + 0.05 - t) / 0.22));
+  const beat = t > 0.28 && t < 0.86 ? Math.sin((t - 0.28) * 19) : 0;
+  const shove = ease(clamp01((t - 0.8) / 0.18));
+  const hands = -1.12 - 0.24 * shove;
+  return {
+    drop: -0.58 * down,
+    lean: (0.52 + 0.16 * shove) * down,
+    twist: 0.07 * beat * down,
+    legL: -0.55 * down, kneeL: 1.05 * down,
+    legR: 0.22 * down, kneeR: 0.95 * down,
+    armLX: (hands + 0.15 * beat) * down, armRX: (hands - 0.15 * beat) * down,
+    armLZ: (0.32 + 0.04 * beat) * down, armRZ: (-0.32 + 0.04 * beat) * down,
+    elbowL: (-0.7 + 0.28 * Math.abs(beat)) * down, elbowR: (-0.7 - 0.28 * Math.abs(beat)) * down,
+    headX: -0.18 * down,
   };
 }
 
@@ -131,6 +221,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
   const rafts = [];
   let riding = null, seatId = 0;
   let wakeT = 0, hudKey = '';
+  let craft = null; // the raft being built: { t, x, z, a, d, chip }
 
   /* ---------- what a raft is made of (shared between rafts) ---------- */
   const wood = new THREE.MeshLambertMaterial({ color: 0x8c5f38 });
@@ -188,16 +279,23 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
   /* ---------- the oar in the rower's hands ---------- */
   const oar = new THREE.Group();
   oar.rotation.order = 'YXZ';
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 1.55, 6), woodAlt);
-  shaft.position.y = -0.62;
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, OAR_BLADE + OAR_TOP + 0.2, 6), woodAlt);
+  shaft.position.y = (OAR_TOP - OAR_BLADE) / 2;
   shaft.castShadow = true;
-  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.42, 0.24), woodAlt);
-  blade.position.y = -1.3;
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.4, 0.26), woodAlt);
+  blade.position.y = -OAR_BLADE;
   blade.castShadow = true;
-  oar.add(shaft, blade);
+  const collar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.05, 0.07), rope); // the leather at the collar
+  collar.position.y = 0;
+  oar.add(shaft, blade, collar);
   oar.visible = false;
   scene.add(oar);
-  const hL = new THREE.Vector3(), hR = new THREE.Vector3(), grip = new THREE.Vector3(), tip = new THREE.Vector3();
+  // scratch vectors: the oar is rebuilt from the hands every frame
+  const hL = new THREE.Vector3(), hR = new THREE.Vector3(), grip = new THREE.Vector3();
+  const dir = new THREE.Vector3(), tip = new THREE.Vector3();
+  const axis = new THREE.Vector3(1, 0, 0), fore = new THREE.Vector3(), xNow = new THREE.Vector3(), roll = new THREE.Vector3();
+  const qOar = new THREE.Quaternion(), qRoll = new THREE.Quaternion();
+  const DOWN = new THREE.Vector3(0, -1, 0);
 
   /* ---------- seats, for the shared world as much as for the local player ---------- */
   const freeSeat = (r) => SEATS.find((s) => !r.taken[s.id]);
@@ -209,29 +307,52 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
     return out;
   }
 
+  /* ---------- the raft panel: folded under the character card, above the touch layer ---------- */
   const elSeats = document.getElementById('raftSeats'), elList = document.getElementById('raftSeatList');
+  const elToggle = document.getElementById('raftToggle'), elBody = document.getElementById('raftBody');
+  const elOff = document.getElementById('raftOff'), elTag = document.getElementById('raftSeatTag');
+  let folded = false;
+  // mobile taps must land on the panel, never on the joystick / camera layer below it
+  elSeats && elSeats.addEventListener('pointerdown', (e) => e.stopPropagation());
+  elSeats && elSeats.addEventListener('click', (e) => e.stopPropagation());
+  if (elToggle) elToggle.addEventListener('click', () => { folded = !folded; paintPanel(); });
+  if (elOff) elOff.addEventListener('click', () => stepOff());
+  if (elList) elList.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-seat]');
+    if (b) switchSeat(Number(b.dataset.seat));
+  });
+
   // the camp menu quotes the price: keep it in step with RAFT_COST
   const buildBtn = document.getElementById('raftBtn');
   if (buildBtn && buildBtn.lastElementChild) buildBtn.lastElementChild.textContent = `Row across water · ${RAFT_COST} wood`;
 
+  function paintPanel() {
+    if (!elSeats) return;
+    if (elToggle) elToggle.setAttribute('aria-expanded', folded ? 'false' : 'true');
+    if (elBody) elBody.hidden = folded;
+    if (elTag) elTag.textContent = folded ? `${SEATS.filter((s) => riding && riding.taken[s.id]).length} / 2` : '2 seats';
+  }
+
   function hud() {
-    const el = elSeats, list = elList;
+    if (!elSeats) return;
     if (!riding) {
-      if (hudKey !== '') { el.hidden = true; hudKey = ''; }
+      if (!elSeats.hidden) { elSeats.hidden = true; hudKey = ''; }
       return;
     }
     const key = SEATS.map((s) => s.id + ':' + (riderName(riding, s) || '')).join('|') + ':' + seatId;
-    if (key === hudKey) { el.hidden = false; return; }
+    if (key === hudKey && !elSeats.hidden) return;
     hudKey = key;
-    el.hidden = false;
-    list.innerHTML = SEATS.map((s) => {
+    elSeats.hidden = false;
+    if (elList) elList.innerHTML = SEATS.map((s) => {
       const who = riderName(riding, s);
-      const cls = who ? 'on' : '';
+      const on = s.id === seatId;
       const seatName = `Seat ${s.id + 1}`;
       const label = who === 'You' ? `${seatName} · you` : who ? `${seatName} · ${who}` : `${seatName} · empty`;
-      const job = who === 'You' && s.id === seatId ? SEATS[s.id].job : who ? s.job : 'Open for a second traveller';
-      return `<li class="${cls}"><span class="dot"></span><span class="txt"><b>${label}</b><small>${job}</small></span></li>`;
+      const job = who && !on ? s.job : on ? s.job : 'Tap to sit here';
+      return `<li><button type="button" class="rs-seat${on ? ' on' : ''}${who && !on ? ' taken' : ''}" data-seat="${s.id}" aria-pressed="${on}">`
+        + `<span class="dot"></span><span class="txt"><b>${label}</b><small>${job}</small></span></button></li>`;
     }).join('');
+    paintPanel();
   }
 
   function riderName(r, s) {
@@ -243,8 +364,10 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
   /* ---------- building one ---------- */
   const launchSpot = () => findLaunchSpot(P, depth);
 
+  /** start lashing a raft together; it is launched as the animation finishes (raft.busy until then) */
   function build() {
     if (riding) { progress.toast('Raft', 'Step off first', 'You are already aboard one'); return null; }
+    if (craft) return null; // already building
     const spot = launchSpot();
     if (!spot) {
       progress.toast('Raft', 'No water to launch on', `Find a beach, a river or the sea — within ${LAUNCH_REACH} m`);
@@ -256,11 +379,44 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
       return null;
     }
     onPickup && onPickup(`Wood −${RAFT_COST}`);
-    const r = makeRaft(spot.x, spot.z, spot.a);
+    P.face = spot.a; // turn to the water and get to work
+    P.vx = P.vz = 0;
+    craft = { t: 0, x: spot.x, z: spot.z, a: spot.a, d: spot.d, chip: 0.34 };
+    hud();
+    return null;
+  }
+
+  /** the logs are lashed: let it slide off the shallows */
+  function launchCraft() {
+    if (!craft) return null;
+    const c = craft;
+    craft = null;
+    const r = makeRaft(c.x, c.z, c.a);
     rafts.push(r);
-    progress.toast('Raft', 'Raft launched', spot.d > BOARD_DIST ? 'Wade out and press E to climb aboard' : 'Press E to climb aboard');
+    const cw = Math.cos(c.a), sw = Math.sin(c.a);
+    fx.splash(r.x, WATER_LEVEL + 0.14, r.z, 16);
+    for (const lz of [0.9, -0.9]) fx.splash(r.x + lz * sw, WATER_LEVEL + 0.08, r.z + lz * cw, 6);
+    progress.toast('Raft', 'Raft launched', c.d > BOARD_DIST ? 'Wade out and press E to climb aboard' : 'Press E to climb aboard');
     progress.gain(8);
     return r;
+  }
+
+  /** the building animation; returns the pose to show */
+  function craftStep(dt) {
+    craft.t += dt;
+    const t = craft.t;
+    // turn to face the water while the hands go down to the logs
+    let d = craft.a - P.face;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    P.face += d * Math.min(1, dt * 9);
+    // shavings off the chisel work, at the hands
+    if (t > craft.chip) {
+      craft.chip = t + 0.13;
+      hero.hand('R', hR);
+      fx.chips(hR.x, hR.y + 0.05, hR.z, 3, P.y + 0.04);
+    }
+    if (t >= CRAFT_TIME) { launchCraft(); return null; }
+    return craftPose(t);
   }
 
   /* ---------- boarding, stepping off ---------- */
@@ -293,11 +449,31 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
     return true;
   }
 
-  /** nearest shore deep enough to stand on, within a few metres of the raft */
+  /** change seats aboard the same raft (the rower's oar comes with Seat 1) */
+  function switchSeat(id) {
+    if (!riding || id === seatId) return false;
+    const s = SEATS.find((x) => x.id === id);
+    if (!s) return false;
+    if (riding.taken[id]) {
+      progress.toast('Raft', 'That seat is taken', `${riderName(riding, s)} is sitting there`);
+      return false;
+    }
+    riding.taken[seatId] = null;
+    riding.taken[id] = { kind: 'you' };
+    seatId = id;
+    const w = seatWorld(riding, s.lz);
+    P.x = w.x; P.z = w.z; P.y = riding.deckY;
+    P.vx = P.vz = 0; P.swim = false; P.grounded = true; P.vy = 0; P.face = riding.hdg;
+    fx.splash(w.x, WATER_LEVEL + 0.12, w.z, 3);
+    hud();
+    return true;
+  }
+
+  /** nearest shore deep enough to stand on, clear of the hull */
   function landingNear(cx, cz) {
-    for (let rad = 1.2; rad <= 3.6; rad += 0.4) {
-      for (let k = 0; k < 16; k++) {
-        const a = (k / 16) * Math.PI * 2;
+    for (let rad = 1.9; rad <= 4.2; rad += 0.4) {
+      for (let k = 0; k < 20; k++) {
+        const a = (k / 20) * Math.PI * 2;
         const x = cx + Math.sin(a) * rad, z = cz + Math.cos(a) * rad;
         if (sample(x, z).h > -0.35) return { x, z };
       }
@@ -318,7 +494,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
       progress.toast('Raft', 'Ashore', 'The raft waits out on the water');
     } else {
       const c = Math.cos(r.hdg), s = Math.sin(r.hdg);
-      P.x = r.x + c * HALF_W; P.z = r.z - s * HALF_W;
+      P.x = r.x + c * (HALF_W + 0.55); P.z = r.z - s * (HALF_W + 0.55);
       const h = sample(P.x, P.z).h;
       P.y = Math.max(h, SWIM_Y);
       P.swim = h < SWIM_DEPTH; P.grounded = true; P.vy = 0; P.vx = P.vz = 0;
@@ -333,6 +509,9 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
   return {
     get aboard() { return !!riding; },
     get raft() { return riding; },
+    get busy() { return !!craft; },
+    get seat() { return seatId; },
+    all: rafts, // every raft afloat (shared world, checks)
     /** seats of a raft: [{ id, role, job, rider }], for the shared world */
     seatsOf(r = riding) {
       if (!r) return [];
@@ -341,11 +520,21 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
     /** seat a remote traveller or bot on a raft (not called yet; see feat/social) */
     setSeat(r, id, who) { if (r && SEATS.some((s) => s.id === id)) r.taken[id] = who || { kind: 'other' }; hud(); },
     clearSeat(r, id) { if (r) { r.taken[id] = null; hud(); } },
+    /** solid hulls to walk into: [{ x, z, r }] in world space (physics) */
+    colliders() {
+      const out = [];
+      for (const r of rafts) {
+        if (r === riding) continue;
+        const c = Math.cos(r.hdg), s = Math.sin(r.hdg);
+        for (const [lx, lz, rad] of HULL) out.push({ x: r.x + lx * c + lz * s, z: r.z - lx * s + lz * c, r: rad });
+      }
+      return out;
+    },
     get cost() { return RAFT_COST; },
-    canBuild() { return progress.count('wood') >= RAFT_COST && !!launchSpot(); },
+    canBuild() { return !craft && !riding && progress.count('wood') >= RAFT_COST && !!launchSpot(); },
     /** the spot a raft would go to right now, for the UI (null if none) */
     launchSpot,
-    build, board, stepOff, nearRaft,
+    build, board, stepOff, nearRaft, switchSeat,
 
     /** move the hero (and every raft's bob) — returns the rowing pose while aboard */
     update(dt, now, wish) {
@@ -358,6 +547,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
         r.g.rotation.set(r.pitch, r.hdg, r.roll);
         r.deckY = r.g.position.y + DECK;
       }
+      if (craft) return craftStep(dt);
       if (!riding) { oar.visible = false; hud(); return null; }
       const r = riding;
 
@@ -388,8 +578,15 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
         else { r.speed *= -0.15; r.turn = 0; }
       }
 
-      // the stroke keeps its own rhythm, quicker the harder you pull
-      r.u = (r.u + dt * (0.55 + 0.85 * Math.min(1, Math.abs(r.speed) / SPEED))) % 1;
+      // the stroke keeps its own rhythm, quicker the harder you pull; at rest it
+      // eases back to the phase where the blade is carried clear of the water
+      const effort = Math.min(1, Math.abs(r.speed) / SPEED);
+      if (effort > 0.05) r.u = (r.u + dt * (0.42 + 0.7 * effort)) % 1;
+      else {
+        let d = 0.72 - r.u;
+        d -= Math.round(d);
+        r.u = (r.u + d * Math.min(1, dt * 2.2) + 1) % 1;
+      }
 
       // the hero rides on their seat
       const seat = SEATS.find((s) => s.id === seatId) || SEATS[0];
@@ -398,29 +595,45 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
       P.vx = Math.sin(r.hdg) * r.speed; P.vz = Math.cos(r.hdg) * r.speed;
       P.face = r.hdg; P.swim = false; P.grounded = true; P.vy = 0;
       hud();
-      return rowPose(r.u, Math.min(1, Math.abs(r.speed) / SPEED));
+      if (seatId !== 0) { // the bow seat watches the water; no oar in those hands
+        const sway = Math.sin(now * 0.0013) * 0.05;
+        return { ...GUIDE, twist: GUIDE.twist + sway, lean: GUIDE.lean + sway * 0.4, headX: GUIDE.headX + sway * 0.6 };
+      }
+      return rowPose(r.u, effort);
     },
 
-    /** after the hero has been posed: put the oar in those hands, and the water to work */
+    /** after the hero has been posed: draw the shaft through those hands, and set the blade to the water */
     postUpdate(now, dt) {
-      if (!riding) { oar.visible = false; return; }
+      if (!riding || seatId !== 0) { oar.visible = false; return; }
       const r = riding;
       hero.hand('L', hL); hero.hand('R', hR);
       grip.addVectors(hL, hR).multiplyScalar(0.5);
+      dir.subVectors(hR, hL); // from the upper hand down the shaft
+      const span = dir.length() || 1;
+      dir.multiplyScalar(1 / span);
+      if (dir.y > -0.18) { dir.y = -0.18; dir.normalize(); } // the blade always hangs below the hands
       oar.visible = true;
       oar.position.copy(grip);
-      const stroke = ease(r.u < 0.55 ? r.u / 0.55 : 1 - (r.u - 0.55) / 0.45);
-      oar.rotation.set(0.5 + 0.45 * stroke, r.hdg, Math.sin(r.u * 6.283) * 0.22);
+      qOar.setFromUnitVectors(DOWN, dir); // oar local −y → down the shaft
+      // roll the shaft so the paddle's flat face lies across the stroke, and feather it on the way forward
+      fore.set(Math.sin(r.hdg), 0, Math.cos(r.hdg));
+      xNow.copy(axis).applyQuaternion(qOar);
+      fore.addScaledVector(dir, -fore.dot(dir)).normalize();
+      xNow.addScaledVector(dir, -xNow.dot(dir)).normalize();
+      const spread = Math.atan2(roll.crossVectors(xNow, fore).dot(dir), xNow.dot(fore));
+      const lift = clamp01((r.u - 0.5) / 0.14) * clamp01((0.95 - r.u) / 0.2); // blade out of the water
+      qRoll.setFromAxisAngle(dir, spread + lift * 1.15); // feather while it swings forward
+      oar.quaternion.copy(qRoll).multiply(qOar);
       oar.updateMatrixWorld(true);
 
-      // spray off the blade at the finish of each stroke
+      // the blade bites: spray where it meets the water, and a bow wave under way
       const effort = Math.min(1, Math.abs(r.speed) / SPEED);
-      if (effort > 0.25 && r.u > 0.44 && r.u < 0.5) {
-        tip.set(0, -1.4, 0);
-        oar.localToWorld(tip);
-        if (tip.y < WATER_LEVEL + 0.25) fx.splash(tip.x, WATER_LEVEL + 0.06, tip.z, 3);
+      tip.set(0, -OAR_BLADE, 0);
+      oar.localToWorld(tip);
+      const wet = tip.y < WATER_LEVEL + 0.05;
+      if (wet && effort > 0.18 && r.u > 0.08 && r.u < 0.5) {
+        if (Math.random() < dt * 26) fx.splash(tip.x, WATER_LEVEL + 0.04, tip.z, 2);
       }
-      // a bow wave while under way
       wakeT -= dt;
       if (wakeT <= 0 && Math.abs(r.speed) > 2.6) {
         wakeT = 0.35;

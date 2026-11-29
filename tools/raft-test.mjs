@@ -9,7 +9,12 @@ import { sample } from '../src/world.js';
 const els = new Map();
 globalThis.document = {
   getElementById(id) {
-    if (!els.has(id)) els.set(id, { id, hidden: true, innerHTML: '', textContent: '' });
+    if (!els.has(id)) {
+      els.set(id, {
+        id, hidden: true, innerHTML: '', textContent: '',
+        addEventListener() {}, setAttribute() {}, getAttribute() { return null; }, closest() { return null; },
+      });
+    }
     return els.get(id);
   },
 };
@@ -26,32 +31,69 @@ const progress = {
   gain() {},
 };
 const scene = new THREE.Scene();
-const fx = { splash() {} };
+const splashes = [];
+const fx = { splash(x, y, z, n) { splashes.push([x, y, z, n]); }, chips() {}, smoke() {} };
 const raft = createRafts({ scene, P, hero, progress, fx, onPickup() {} });
 
 const ok = (name, cond, extra = '') => console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`);
 
 // --- no wood: build refused, nothing spent
-ok('build refused without wood', raft.build() === null, toasts.at(-1).slice(0, 2).join(' / '));
+ok('build refused without wood', raft.build() === null);
+ok('nothing is being built', !raft.busy);
 ok('no raft created', scene.children.length === 1); // only the oar
 
-// --- with wood: launch
+// --- with wood: the raft is lashed together first, then launched
 wood = 5;
-const r = raft.build();
-ok('build with wood', !!r);
+const build0 = raft.build();
+ok('build starts the work, not the raft', build0 === null && raft.busy);
 ok(`wood spent ${RAFT_COST}`, wood === 5 - RAFT_COST, `left ${wood}`);
-
-ok('raft is in the scene', !!r && r.g.children.length === 16, r ? `meshes ${r.g.children.length}` : '');
-const depth0 = -sample(r.x, r.z).h;
+ok('no raft in the water yet', raft.all.length === 0 && scene.children.length === 1);
+let workKeys = new Set(), workPose = null;
+for (let i = 0; i < 60; i++) { // 1 s of work
+  workPose = raft.update(1 / 60, i * 16.7, null);
+  if (workPose) Object.keys(workPose).forEach((k) => workKeys.add(k));
+  raft.postUpdate(i * 16.7, 1 / 60);
+}
+ok('a building pose while the hands are full', raft.busy && workKeys.has('armLX') && workKeys.has('kneeL'), [...workKeys].join(','));
+ok('down on one knee over the logs', workPose.drop < -0.25 && workPose.lean > 0.2, `drop ${workPose.drop.toFixed(2)} lean ${workPose.lean.toFixed(2)}`);
+for (let i = 60; i < 90; i++) { raft.update(1 / 60, i * 16.7, null); raft.postUpdate(i * 16.7, 1 / 60); } // finish
+ok('crafting ends', !raft.busy);
+ok('the raft is in the water', raft.all.length === 1 && scene.children.length === 2);
+ok('launch threw up a splash', splashes.some((s) => s[3] >= 10));
+const r = raft.all[0];
+ok('raft is in the scene', !!r && r.g.children.length === 16, r ? `meshes ${r.g.children.length}` : '');const depth0 = -sample(r.x, r.z).h;
 ok('launched on water', depth0 > 0.3, `depth ${depth0.toFixed(2)} m`);
 
 // --- board
 const dist0 = Math.hypot(r.x - P.x, r.z - P.z);
 ok('raft within reach', dist0 <= 5.2, `dist ${dist0.toFixed(2)} m`);
+
+// --- the hull is solid to walk into, but not to the person standing on it
+const hull = raft.colliders();
+ok('a hull to walk into while ashore', hull.length === 4, `${hull.length} circles`);
+const c0 = Math.cos(r.hdg), s0 = Math.sin(r.hdg);
+const inside = (lx, lz) => {
+  const x = r.x + lx * c0 + lz * s0, z = r.z - lx * s0 + lz * c0;
+  return hull.some((h) => Math.hypot(x - h.x, z - h.z) < h.r);
+};
+ok('covers the deck edge and both ends', inside(0.8, 0.5) && inside(-0.8, 0.5) && inside(0, 1.2) && inside(0, -1.1));
+ok('nothing solid beyond the gunwale', !inside(1.9, 0));
+
 ok('board', raft.board() === true && raft.aboard);
 ok('hero on the deck', Math.abs(P.y - r.deckY) < 0.2, `P.y ${P.y.toFixed(2)} deck ${r.deckY.toFixed(2)}`);
 const seats0 = raft.seatsOf();
 ok('two seats, one taken', seats0.length === 2 && seats0[0].rider === 'You' && !seats0[1].rider, JSON.stringify(seats0.map((s) => [s.id, s.rider])));
+ok('no hull to bump into from the deck', raft.colliders().length === 0);
+
+// --- seats: switching, and a seat someone else is in
+ok('switch to the bow seat', raft.switchSeat(1) === true && raft.seat === 1 && raft.seatsOf()[1].rider === 'You');
+const bow = Math.hypot(P.x - r.x, P.z - r.z);
+ok('hero moved to the bow', bow > 0.5, `offset ${bow.toFixed(2)} m`);
+ok('the oar is put away for the passenger', raft.postUpdate(1000, 1 / 60) === undefined && scene.children[0].visible === false);
+raft.setSeat(r, 0, { kind: 'other', name: 'Mina' });
+ok('a taken seat cannot be taken', raft.switchSeat(0) === false && raft.seat === 1);
+raft.clearSeat(r, 0);
+ok('back to the oar', raft.switchSeat(0) === true && raft.seat === 0 && raft.seatsOf()[0].rider === 'You');
 
 // --- row straight out for 3 seconds
 const start = { x: r.x, z: r.z };

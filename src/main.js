@@ -109,6 +109,7 @@ const inventory = createInventory(progress);
 const actions = createActions({ P, fires, fx, progress, onPickup: (t) => inventory.flash(t) });
 const fishing = createFishing({ scene, P, hero, progress, fx, onPickup: (t) => inventory.flash(t) });
 const raft = createRafts({ scene, P, hero, progress, fx, onPickup: (t) => inventory.flash(t) });
+physics.setHulls(() => raft.colliders()); // a raft is something you walk into, and board with E
 const input = createInput({
   onJump() { if (!actions.busy && !raft.aboard) physics.jump(P); },
   onMap: () => map.toggle(),
@@ -143,7 +144,8 @@ const ctxBtn = document.getElementById('ctxBtn'), campBtn = document.getElementB
 let ctxMode = '', nearTree = null, ctxTimer = 0;
 function refreshContext() {
   let mode = '', label = '';
-  if (raft.aboard) { mode = 'stepOff'; label = 'Step off'; }
+  if (raft.busy) { /* lashing logs together: no other action while the hands are full */ }
+  else if (raft.aboard) { mode = 'stepOff'; label = 'Step off'; }
   else if (fishing.active) { mode = 'reel'; label = fishing.state === 'bite' ? 'Reel in!' : 'Reel in'; }
   else if (actions.sitting) { mode = 'douse'; label = 'Put out fire and stand'; }
   else if (raft.nearRaft()) { mode = 'board'; label = 'Board raft'; }
@@ -158,8 +160,8 @@ function refreshContext() {
   const lbl = mode + label;
   if (lbl !== ctxMode) { ctxMode = lbl; ctxBtn.hidden = !mode; ctxBtn.textContent = label; ctxBtn.dataset.mode = mode; }
   ctxBtn.classList.toggle('bite', fishing.state === 'bite');
-  document.body.classList.toggle('busy', actions.busy);
-  if (actions.busy) setMenu(false);
+  document.body.classList.toggle('busy', actions.busy || raft.busy);
+  if (actions.busy || raft.busy) setMenu(false);
 }
 function doContext() {
   const mode = ctxBtn.dataset.mode;
@@ -175,12 +177,12 @@ function doContext() {
 function setMenu(open) { campMenu.hidden = !open; campBtn.setAttribute('aria-expanded', open); }
 ctxBtn.addEventListener('click', doContext);
 campBtn.addEventListener('click', () => setMenu(campMenu.hidden));
-document.getElementById('pitchBtn').addEventListener('click', () => { setMenu(false); actions.startCamp(); refreshContext(); });
+document.getElementById('pitchBtn').addEventListener('click', () => { setMenu(false); if (raft.busy) return; actions.startCamp(); refreshContext(); });
 document.getElementById('raftBtn').addEventListener('click', () => { setMenu(false); raft.build(); refreshContext(); });
 addEventListener('keydown', (e) => {
   if (!started) return;
   if (e.code === 'KeyE') doContext();
-  if (e.code === 'KeyC' && !actions.busy && !fishing.active) { actions.startCamp(); refreshContext(); }
+  if (e.code === 'KeyC' && !actions.busy && !raft.busy && !fishing.active) { actions.startCamp(); refreshContext(); }
   if (e.code === 'KeyR' && !actions.busy && !fishing.active && !map.open) { raft.build(); refreshContext(); }
 });
 
@@ -195,7 +197,7 @@ function step(now) {
   const inp = input.read();
   const actPose = actions.update(dt, now);
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
-  const frozen = actions.busy || hero.edging || fishing.active || raft.aboard;
+  const frozen = actions.busy || hero.edging || fishing.active || raft.aboard || raft.busy;
   let mag = frozen ? 0 : inp.mag;
   const fwdX = -Math.sin(cam.yaw), fwdZ = -Math.cos(cam.yaw), rgtX = Math.cos(cam.yaw), rgtZ = -Math.sin(cam.yaw);
   let mx = fwdX * -inp.y + rgtX * inp.x, mz = fwdZ * -inp.y + rgtZ * inp.x;
@@ -357,5 +359,15 @@ addEventListener('visibilitychange', async () => {
   camera.position.set(x + 30, h + 28, z + 40);
   camera.lookAt(x, h + 4, z);
   env.update(0, 0, x, z, h, camera);
+}
+
+// A testing aid (?dev): the live state, so a play test can put the hero by the water,
+// give wood, board, and look at the result without walking there.
+if (DEBUG.has('dev')) {
+  window.__voyage = {
+    P, cam, raft, progress, hero, actions, physics, map,
+    give(id, n = 1) { progress.addItem(id, n); return progress.count(id); },
+    spawnAt(x, z) { P.x = x; P.z = z; P.y = Math.max(sample(x, z).h, SWIM_Y); P.vx = P.vz = P.vy = 0; world.update(x, z, true); },
+  };
 }
 requestAnimationFrame(step);
