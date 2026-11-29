@@ -191,7 +191,8 @@ export function createMap(progress, getPlayer, extra = {}) {
       if (!onScreen(sx, sy)) continue;
       if (s.kind === 'mine') minePin(sx, sy, r); else ruinPin(sx, sy, r);
       marks.push({ ...s, sx, sy, known: true });
-      if (zoom >= 4) pinLabel(LANDMARK_NAME[s.kind], sx, sy + r + 10, inkOf(s.kind));
+      const isPicked = picked && picked.kind === s.kind && picked.key === s.key;
+      if (zoom >= 4 && !isPicked) pinLabel(LANDMARK_NAME[s.kind], sx, sy + r + 10, inkOf(s.kind)); // the tapped one is named above instead
     }
 
     // what you last tapped: ringed, with how far it is from where you stand
