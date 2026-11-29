@@ -409,7 +409,7 @@ export function createCharacter(scene) {
   const capTop = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.07, 6), steel); capTop.position.y = 0.13; lantern.add(capTop);
   const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.008, 4, 10), steel); hoop.position.y = 0.19; hoop.rotation.x = Math.PI / 2; lantern.add(hoop);
   const glow = new THREE.PointLight(0xffc070, 0, 13, 1.4); glow.position.set(0, 2.1, 0); glow.visible = false; root.add(glow);
-  let lanternOn = false;
+  let lanternOn = false, lanternBoost = 1;
   lantern.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   lantern.visible = false;
 
@@ -482,6 +482,8 @@ export function createCharacter(scene) {
     apply,
     /** carry the lantern (in the left hand, lighting the way) */
     lantern(on) { lanternOn = !!on; },
+    /** a crafted lantern throws its light further (1 = the plain one) */
+    lanternBoost(k) { lanternBoost = Math.max(1, Number(k) || 1); },
     /** take this character out of the world (other players who leave) */
     dispose() { scene.remove(root); for (const m of meshes) m.material.dispose(); meshes = []; outlines = []; },
     /**
@@ -650,7 +652,12 @@ export function createCharacter(scene) {
       axe.visible = !!(target && target.axe);
       pick.visible = !!(target && target.pick);
       lantern.visible = lanternOn;
-      if (lanternOn) { glow.visible = true; glow.intensity = 5.4 + Math.sin(performance.now() * 0.007) * 0.5; }
+      if (lanternOn) {
+        glow.visible = true;
+        glow.intensity = (5.4 + Math.sin(performance.now() * 0.007) * 0.5) * lanternBoost;
+        glow.distance = 13 * lanternBoost;
+        glass.scale.setScalar(1 + (lanternBoost - 1) * 0.15);
+      }
       else { glow.visible = false; glow.intensity = 0; }
       // blink every few seconds
       blinkT -= dt;

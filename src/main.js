@@ -30,6 +30,8 @@ import { createFishing, SPECIES } from './fishing.js';
 import { createRafts, RAFT_COST } from './raft.js';
 import { createVehicles, VEHICLES } from './vehicles.js';
 import { createMines } from './mines.js';
+import { createCrafting, GEAR_ORDER } from './crafting.js';
+import { createAutomaton } from './automaton.js';
 import { syncClock, worldTime, pinTime, serverNow } from './clock.js';
 import { createEmotes, EMOTES } from './emotes.js';
 import { createNet, cleanName } from './net.js';
@@ -144,7 +146,7 @@ const actions = createActions({ P, fires, fx, progress, onPickup: (t) => invento
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (t) => inventory.flash(t) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__vehicles = vehicles; window.__mines = mines; window.__hero = hero; window.__g = { fishing, fires, progress, actions, P, guide, raft, props, vehicles, mines, cam, scene, camera, hero }; }); // testing aid
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__g = { fishing, fires, progress, actions, P, guide, raft, props, vehicles, mines, crafting, automaton, cam, scene, camera, hero }; }); // testing aid
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (t) => inventory.flash(t),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); guide.event('caught'); },
@@ -155,9 +157,14 @@ const raft = createRafts({ scene, P, hero, progress, fx, onPickup: (t) => invent
 // level-gated rides (V or the Ride panel): a scooter, a buggy, a hovercraft (see vehicles.js)
 const vehicles = createVehicles({ scene, P, progress, world, fires, fx });
 physics.setHulls(() => [...raft.colliders(), ...vehicles.colliders()]); // a raft and a parked ride are things you walk into
+// gear made from what you bring back (see crafting.js), and the mines that ask whether you carry it
+const crafting = createCrafting({ progress, onMade: (id) => { if (id === 'lantern') hero.lanternBoost(crafting.bonus('lantern')); } });
+if (crafting.has('lantern')) hero.lanternBoost(crafting.bonus('lantern'));
 // mines in the mountains: a timbered mouth, a stone tunnel and seams of ore to work (see mines.js)
-const mines = createMines({ scene, world, P, progress, fx, hero });
-physics.setStatics(() => mines.colliders()); // the tunnel walls
+const mines = createMines({ scene, world, P, progress, fx, hero, hasGear: (id) => crafting.has(id) });
+// a CC0 automaton (GLTFLoader) stands by the nearest mine and waves you in
+const automaton = createAutomaton({ scene, P, mines });
+physics.setStatics(() => [...mines.colliders(), ...automaton.colliders()]); // tunnel walls, and the automaton
 const input = createInput({
   onJump() { if (!actions.busy && !raft.aboard) physics.jump(P); },
   onMap: () => map.toggle(),
@@ -288,6 +295,7 @@ function menuItems() {
   } else {
     const ab = raft.aboard || vehicles.riding; // a raft or a ride keeps your feet off the land: no camp or sign from the saddle
     const opt = actions.campOption();
+    items.push(['craft', 'Craft gear', `${crafting.made.length}/${GEAR_ORDER.length} made · from what you mine`, false]);
     if (ab) items.push(['camp', 'Make camp', raft.aboard ? 'Step off the raft first' : 'Step off the ride first', true]);
     else if (opt.kind === 'sit') items.push(['camp', 'Sit by the fire', `${opt.fire.mine ? 'Your' : (opt.fire.ownerName || 'Someone') + "'s"} campfire`]);
     else if (opt.kind === 'relight') items.push(['camp', 'Relight your camp', `${RELIGHT_COST} wood · you have ${wood}`, wood < RELIGHT_COST]);
@@ -324,6 +332,7 @@ campMenu.addEventListener('click', (e) => {
   else if (k === 'raft') { emotes.stop(); raft.build(); }
   else if (k === 'sign') openSignDialog();
   else if (k === 'cook') inventory.open('bag');
+  else if (k === 'craft') crafting.open();
   else if (k === 'travel') map.openTravel();
   else if (k === 'douse') actions.douseCamp();
   else if (k === 'stand') actions.endCamp();
@@ -465,6 +474,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE' && !e.repeat) { if (fishing.state === 'fight') holdOn(); else doContext(); }
   if (e.code === 'KeyC' && !fishing.active && !raft.busy && (!actions.busy || actions.sitting)) setMenu(campMenu.hidden);
   if (e.code === 'KeyR' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open) { raft.build(); refreshContext(); }
+  if (e.code === 'KeyB' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open) { crafting.toggle(); }
   if (e.code === 'KeyV' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open) { vehicles.summon(); refreshContext(); }
   for (const [k, em] of Object.entries(EMOTES)) if (e.code === em.key) emote(k);
 });
@@ -501,7 +511,7 @@ function step(now) {
   if (actions.busy) { P.vx *= 0.8; P.vz *= 0.8; }
   const wasSwim = P.swim;
   const perks = progress.perks;
-  P.pace = paceFor(progress.state.lvl) * (1 + progress.buff('speed').k);
+  P.pace = paceFor(progress.state.lvl) * (1 + progress.buff('speed').k) * crafting.bonus('boots');
   P.runPace = perks.run; P.swimPace = perks.swim;
   /* aboard a raft the stick rows instead of walking (see raft.js) */
   let wish = null;
@@ -566,6 +576,7 @@ function step(now) {
   progress.explore(P.x, P.z);
   if (map.open && mag > 0) map.request();
   net.update(dt, { x: P.x, y: P.y, z: P.z, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: actions.sitting, fishing: fishing.active && fishing.state !== 'trophy' });
+  automaton.update(dt);
   bots.update(dt, P);
   guide.update(dt);
   socialTick(dt);
@@ -574,11 +585,23 @@ function step(now) {
 
 let socialT = 0, hudT = 0;
 const onlineEl = document.getElementById('online'), buffsEl = document.getElementById('buffs');
+const compassEl = document.getElementById('compass');
 function socialTick(dt) {
   if ((socialT -= dt) <= 0) { socialT = 3; wdb.nearby(P.x, P.z).then(loadNearby); }
   if ((hudT -= dt) <= 0) {
     hudT = 0.5;
     buffsEl.innerHTML = buffChips(progress).map((t) => `<span>${t}</span>`).join('');
+    compassEl.hidden = !crafting.has('compass');
+    if (!compassEl.hidden) {
+      const site = mines.nearestSite(P.x, P.z);
+      if (!site) compassEl.textContent = 'Compass · no mine nearby';
+      else {
+        const d = Math.hypot(site.x - P.x, site.z - P.z);
+        const rel = Math.atan2(site.x - P.x, site.z - P.z) - cam.yaw;
+        const dir = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][((Math.round((Math.atan2(Math.sin(rel), Math.cos(rel)) / (Math.PI / 4)) % 8) + 8) % 8)];
+        compassEl.textContent = `Compass · mine ${Math.round(d)} m ${dir}`;
+      }
+    }
     const n = net.count;
     onlineEl.hidden = n === 0; onlineEl.textContent = n === 1 ? '1 explorer nearby' : `${n} explorers nearby`;
   }

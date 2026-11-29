@@ -161,6 +161,23 @@ body.busy #joy,body.busy #runBtn,body.busy #jumpBtn,body.busy #campBtn{opacity:.
 @keyframes pick{0%{opacity:0;transform:translate(-50%,10px)}15%{opacity:1;transform:translate(-50%,0)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-14px)}}
 @media (prefers-reduced-motion:reduce){#pickup.on{animation:none;opacity:1}}
 
+/* craft panel: the bag's own rows, standing above the joystick */
+#craft{left:calc(12px + env(safe-area-inset-left,0px));top:calc(112px + env(safe-area-inset-top,0px));
+  width:min(340px,calc(100vw - 120px));background:rgba(18,24,28,.9);border:1px solid var(--panel-line);border-radius:14px;
+  padding:12px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);z-index:26}
+#craft .rows{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:min(52vh,430px);overflow-y:auto}
+#craft .rows li{display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:center;padding:8px;border-radius:10px;background:rgba(255,255,255,.06)}
+#craft .rows li.locked{opacity:.55}
+#craft .rows .ico svg{width:40px;height:40px;display:block}
+#craft .rows .txt{display:flex;flex-direction:column;gap:2px;min-width:0}
+#craft .rows .txt b{font-size:14px}
+#craft .rows .txt small{font-size:11px;color:var(--ink-dim);line-height:1.35}
+#craft .rows .num{font-family:var(--display);font-size:14px;color:var(--amber)}
+#craft .rows .use{height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--panel-line);background:transparent;color:var(--ink);font-family:var(--ui);font-size:12px;cursor:pointer}
+#craft .rows .use:disabled{opacity:.4}
+#compass{left:50%;transform:translateX(-50%);top:calc(184px + env(safe-area-inset-top,0px));padding:4px 12px;border-radius:10px;
+  background:rgba(12,16,18,.55);border:1px solid rgba(240,226,190,.18);font-size:12px;color:var(--ink);pointer-events:none}
+
 /* start card: secondary text link */
 .link{display:block;margin:12px auto 0;background:none;border:0;color:var(--ink-dim);font-family:var(--ui);font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:6px}
 

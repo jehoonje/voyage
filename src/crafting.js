@@ -1,0 +1,112 @@
+// Crafting: what you bring back from the mines and the woods, turned into the four things that make
+// exploring easier — a sturdy pick, a brighter lantern, boots with a longer stride, and a compass
+// that points at the nearest mine. Each one is made once and kept in the save.
+//
+// The effects are handed out through `bonus(id)` so the systems that own them stay in charge:
+// the pick decides how many swings a seam takes, the lantern how far its light reaches, the boots
+// your pace, the compass a line on the HUD.
+import { ORES } from './mines.js';
+
+export const GEAR = {
+  pickaxe: {
+    name: 'Sturdy Pickaxe', at: 'Iron head, ash handle',
+    cost: { iron: 2, wood: 3 }, text: 'Two swings to a seam, and a piece more from it',
+  },
+  lantern: {
+    name: 'Bright Lantern', at: 'Copper fittings, a cut crystal',
+    cost: { copper: 1, quartz: 1, wood: 2 }, text: 'The lantern reaches twice as far into the dark',
+  },
+  boots: {
+    name: 'Trail Boots', at: 'Soft copper-tanned uppers',
+    cost: { copper: 1, quartz: 2 }, text: 'A longer stride: a tenth faster on foot',
+  },
+  compass: {
+    name: 'Explorer’s Compass', at: 'A crystal set in iron',
+    cost: { iron: 1, quartz: 2 }, text: 'A line on the HUD pointing at the nearest mine',
+  },
+};
+export const GEAR_ORDER = ['pickaxe', 'lantern', 'boots', 'compass'];
+
+const ORE_NAME = (id) => (ORES[id] ? ORES[id].label.toLowerCase() : id);
+const ICON = {
+  pickaxe: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 33l16-16" stroke="#8a5a32" stroke-width="3" stroke-linecap="round"/><path d="M18 12c6-5 12-4 16 1-5 1-8 3-10 6z" fill="#b9c0c6"/><path d="M20 16c-3-4-8-5-12-3 4 1 6 3 7 6z" fill="#98a1a8"/></svg>`,
+  lantern: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M17 10h6M16 14h8l2 16H14z" fill="#c9a06a"/><path d="M16 16h8l1.4 12H14.6z" fill="#ffd98a" opacity=".85"/><path d="M20 6a4 4 0 014 4h-8a4 4 0 014-4z" fill="none" stroke="#9aa3a8" stroke-width="2"/></svg>`,
+  boots: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M12 8h8v14l8 5v5H10V8z" fill="#7a5532"/><path d="M10 28h18v4H10z" fill="#4b3a26"/><path d="M14 12h4M14 17h4" stroke="#c9a06a" stroke-width="1.4"/></svg>`,
+  compass: `<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="14" fill="#8d9aa8"/><circle cx="20" cy="20" r="10" fill="#f0e6cf"/><path d="M20 12l3 9h-6z" fill="#c2452f"/><path d="M20 28l-3-9h6z" fill="#4b5a66"/></svg>`,
+};
+
+export function createCrafting({ progress, onMade }) {
+  const $ = (id) => document.getElementById(id);
+  const panel = $('craft'), list = $('craftList'), note = $('craftNote');
+  const has = (id) => !!(progress.state.craft && progress.state.craft[id]);
+  const count = (id) => (progress.count ? progress.count(id) : 0);
+
+  if ($('craftClose')) $('craftClose').addEventListener('click', () => setOpen(false));
+
+  function costLine(cost) {
+    return Object.entries(cost).map(([id, n]) => `${ORE_NAME(id)} ${count(id)}/${n}`).join(' · ');
+  }
+  function canMake(cost) {
+    return Object.entries(cost).every(([id, n]) => count(id) >= n);
+  }
+
+  function render() {
+    if (!list) return;
+    const made = GEAR_ORDER.filter(has).length;
+    if (note) note.textContent = made === GEAR_ORDER.length ? 'Everything in the kit is made.' : `${made} of ${GEAR_ORDER.length} made`;
+    list.innerHTML = GEAR_ORDER.map((id) => {
+      const g = GEAR[id], own = has(id), ok = canMake(g.cost);
+      const right = own ? '<span class="num">made</span>' : `<button class="use" data-make="${id}"${ok ? '' : ' disabled'}>Make</button>`;
+      return `<li class="${own ? '' : ok ? '' : 'locked'}"><span class="ico">${ICON[id]}</span>`
+        + `<span class="txt"><b>${g.name}</b><small>${g.text} · ${own ? g.at : costLine(g.cost)}</small></span>${right}</li>`;
+    }).join('');
+  }
+
+  function setOpen(open, which) {
+    if (!panel) return;
+    panel.hidden = !open;
+    const btn = $('craftBtn');
+    if (btn) btn.setAttribute('aria-expanded', open);
+    if (open) render();
+    void which;
+  }
+
+  function make(id) {
+    const g = GEAR[id];
+    if (!g || has(id)) return false;
+    if (!canMake(g.cost)) {
+      progress.toast('Craft', `Not enough for the ${g.name}`, costLine(g.cost));
+      return false;
+    }
+    for (const [k, n] of Object.entries(g.cost)) progress.takeItem(k, n);
+    if (!progress.state.craft) progress.state.craft = {};
+    progress.state.craft[id] = true;
+    progress.gain(20);
+    progress.toast('Crafted', g.name, g.text);
+    render();
+    if (onMade) onMade(id);
+    return true;
+  }
+
+  if (list) list.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-make]');
+    if (b && !b.disabled) make(b.dataset.make);
+  });
+  if (panel) panel.addEventListener('pointerdown', (e) => e.stopPropagation()); // keep taps off the joystick
+
+  return {
+    GEAR,
+    has,
+    make,
+    open: () => setOpen(true),
+    close: () => setOpen(false),
+    toggle: () => setOpen(panel ? panel.hidden : false),
+    render,
+    /** 1 when nothing is made: the multipliers the game asks for */
+    bonus(id) {
+      if (!has(id)) return 1;
+      return id === 'boots' ? 1.1 : id === 'lantern' ? 2 : 1;
+    },
+    get made() { return GEAR_ORDER.filter(has); },
+  };
+}

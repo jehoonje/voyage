@@ -10,7 +10,9 @@
     "test:raft": "node tools/raft-test.mjs && node tools/raft-launch-test.mjs",
     "test:props": "node tools/biome-props-test.mjs",
     "test:vehicles": "node tools/vehicles-test.mjs",
-    "test:mines": "node tools/mines-test.mjs"
+    "test:mines": "node tools/mines-test.mjs",
+    "test:craft": "node tools/crafting-test.mjs",
+    "test:assets": "node tools/assets-test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

@@ -30,7 +30,7 @@ export function regionName(rx, rz, b) {
 export function createProgress() {
   const $ = (id) => document.getElementById(id);
   // codex: per fish { n, best (cm), where (terrain of the first one) }; buffs: { speed|bite: { until (server ms), k } }
-  const st = { xp: 0, lvl: 1, items: {}, cells: new Set(), regions: new Set(), biomes: new Set(), codex: {}, buffs: {}, name: '', guideDone: false, mines: new Set() };
+  const st = { xp: 0, lvl: 1, items: {}, cells: new Set(), regions: new Set(), biomes: new Set(), codex: {}, buffs: {}, name: '', guideDone: false, mines: new Set(), craft: {} };
   let dirty = false, lastCell = '', lastPlace = '', perks = perksFor(st.biomes);
   const itemListeners = [], regionListeners = [];
   /** +1 to how far you can see (map reveal) while a sight buff is running */
@@ -130,14 +130,14 @@ export function createProgress() {
       itemListeners.forEach((f) => f());
       st.cells = new Set(s.cells); st.regions = new Set(s.regions); st.biomes = new Set(s.biomes);
       st.codex = s.codex || {}; st.buffs = s.buffs || {}; if (s.name) st.name = s.name;
-      st.mines = new Set(s.mines || []);
+      st.mines = new Set(s.mines || []); st.craft = s.craft || {};
       st.guideDone = s.guideDone ?? (s.lvl >= 2); // saves from before the guide: only new-ish players get it
       refreshPerks();
       hud();
       return { x: s.x, z: s.z };
     },
     reset() {
-      st.xp = 0; st.lvl = 1; st.items = {}; st.cells.clear(); st.regions.clear(); st.biomes.clear(); st.codex = {}; st.buffs = {}; st.guideDone = false; st.mines.clear();
+      st.xp = 0; st.lvl = 1; st.items = {}; st.cells.clear(); st.regions.clear(); st.biomes.clear(); st.codex = {}; st.buffs = {}; st.guideDone = false; st.mines.clear(); st.craft = {};
       refreshPerks();
       dirty = true; hud();
     },
@@ -146,7 +146,7 @@ export function createProgress() {
       dirty = false;
       store.set(SAVE_KEY, {
         xp: st.xp, lvl: st.lvl, items: st.items, cells: [...st.cells], regions: [...st.regions], biomes: [...st.biomes], x: px, z: pz,
-        codex: st.codex, buffs: st.buffs, name: st.name, guideDone: st.guideDone, mines: [...st.mines],
+        codex: st.codex, buffs: st.buffs, name: st.name, guideDone: st.guideDone, mines: [...st.mines], craft: st.craft,
       });
     },
     /** reveal cells around the player, award XP, announce regions */

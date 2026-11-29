@@ -136,7 +136,7 @@ function swingPose(u) {
 
 /* ---------------------------------- the mines ---------------------------------- */
 
-export function createMines({ scene, world, P, progress, fx, hero }) {
+export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
   const group = new THREE.Group();
   scene.add(group);
   const built = new Map(); // key → mine
@@ -424,8 +424,11 @@ export function createMines({ scene, world, P, progress, fx, hero }) {
         fx.chips(n.x, n.y, n.z, 4, n.y - 0.8);
         if (n.kind === 'quartz') fx.sparkle(n.x, n.y, n.z, 3, 0xd8f4ff);
         act.swing++;
-        if (act.swing >= STRIKES) {
-          const ore = ORES[n.kind], got = ore.give[0] + Math.floor(Math.random() * (ore.give[1] - ore.give[0] + 1));
+        const need = hasGear && hasGear('pickaxe') ? STRIKES - 1 : STRIKES; // a good pick breaks it sooner
+        if (act.swing >= need) {
+          const ore = ORES[n.kind];
+          const extra = hasGear && hasGear('pickaxe') ? 1 : 0;
+          const got = ore.give[0] + Math.floor(Math.random() * (ore.give[1] - ore.give[0] + 1)) + extra;
           progress.addItem(n.kind, got);
           progress.gain(ore.xp);
           worked.set(n.id, deviceNow() + RESPOND);
