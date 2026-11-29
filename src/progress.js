@@ -10,7 +10,7 @@ export const REGION = 350;
 const SAVE_KEY = 'mjdr-save';
 /** materials don't take a bag slot; everything else (each kind of fish…) takes one.
  *  forage (what you pick off the ground) doesn't either, so a walk never fills the bag */
-const NO_SLOT = new Set(['wood', 'shell', 'berry', 'mushroom', 'flowers', 'fruit', 'crystal']);
+const NO_SLOT = new Set(['wood', 'shell', 'berry', 'mushroom', 'flowers', 'fruit', 'crystal', 'iron', 'copper', 'coal', 'quartz']);
 const need = (l) => 60 + l * 45;
 /** each level up to 6 makes you a little quicker on your feet: ×1.00 at Lv.1 … ×1.30 at Lv.6 */
 export const PACE_MAX_LVL = 6, FISH_LVL = 3;
@@ -30,7 +30,7 @@ export function regionName(rx, rz, b) {
 export function createProgress() {
   const $ = (id) => document.getElementById(id);
   // codex: per fish { n, best (cm), where (terrain of the first one) }; buffs: { speed|bite: { until (server ms), k } }
-  const st = { xp: 0, lvl: 1, items: {}, cells: new Set(), regions: new Set(), biomes: new Set(), codex: {}, buffs: {}, name: '', guideDone: false };
+  const st = { xp: 0, lvl: 1, items: {}, cells: new Set(), regions: new Set(), biomes: new Set(), codex: {}, buffs: {}, name: '', guideDone: false, mines: new Set() };
   let dirty = false, lastCell = '', lastPlace = '', perks = perksFor(st.biomes);
   const itemListeners = [], regionListeners = [];
   /** +1 to how far you can see (map reveal) while a sight buff is running */
@@ -107,6 +107,9 @@ export function createProgress() {
     /** current strength of a buff (0 if none), and ms left */
     buff(kind) { const b = st.buffs[kind]; const left = b ? b.until - serverNow() : 0; return left > 0 ? { k: b.k, left } : { k: 0, left: 0 }; },
     setName(n) { st.name = n; dirty = true; },
+    /** note a mine you have been inside; false if it was already known */
+    findMine(key) { if (st.mines.has(key)) return false; st.mines.add(key); dirty = true; itemListeners.forEach((f) => f()); return true; },
+    minesFound() { return st.mines.size; },
     setGuideDone() { st.guideDone = true; dirty = true; },
     /** f(regionKey, name, isNewForMe) when the player walks into a region */
     onRegion(f) { regionListeners.push(f); },
@@ -127,13 +130,14 @@ export function createProgress() {
       itemListeners.forEach((f) => f());
       st.cells = new Set(s.cells); st.regions = new Set(s.regions); st.biomes = new Set(s.biomes);
       st.codex = s.codex || {}; st.buffs = s.buffs || {}; if (s.name) st.name = s.name;
+      st.mines = new Set(s.mines || []);
       st.guideDone = s.guideDone ?? (s.lvl >= 2); // saves from before the guide: only new-ish players get it
       refreshPerks();
       hud();
       return { x: s.x, z: s.z };
     },
     reset() {
-      st.xp = 0; st.lvl = 1; st.items = {}; st.cells.clear(); st.regions.clear(); st.biomes.clear(); st.codex = {}; st.buffs = {}; st.guideDone = false;
+      st.xp = 0; st.lvl = 1; st.items = {}; st.cells.clear(); st.regions.clear(); st.biomes.clear(); st.codex = {}; st.buffs = {}; st.guideDone = false; st.mines.clear();
       refreshPerks();
       dirty = true; hud();
     },
@@ -142,7 +146,7 @@ export function createProgress() {
       dirty = false;
       store.set(SAVE_KEY, {
         xp: st.xp, lvl: st.lvl, items: st.items, cells: [...st.cells], regions: [...st.regions], biomes: [...st.biomes], x: px, z: pz,
-        codex: st.codex, buffs: st.buffs, name: st.name, guideDone: st.guideDone,
+        codex: st.codex, buffs: st.buffs, name: st.name, guideDone: st.guideDone, mines: [...st.mines],
       });
     },
     /** reveal cells around the player, award XP, announce regions */

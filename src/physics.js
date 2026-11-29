@@ -15,6 +15,7 @@ const h = (x, z) => sample(x, z).h;
 export function createPhysics(world, fires) {
   const solids = [];
   let hulls = null; // () => [{x, z, r}]: raft hulls you walk into but cannot stand on
+  let statics = null; // () => [{x, z, r, top}]: fixed walls (mine walls, door posts)
 
   /**
    * Hulls are low: a walker or swimmer is pushed off them from any height, and
@@ -36,6 +37,7 @@ export function createPhysics(world, fires) {
   function collide(P) {
     world.solidsNear(P.x, P.z, solids);
     for (const f of fires.colliders()) solids.push(f);
+    if (statics) for (const s of statics()) if (Math.abs(s.x - P.x) < 4 && Math.abs(s.z - P.z) < 4) solids.push(s);
     let support = -Infinity;
     for (const s of solids) {
       const dx = P.x - s.x, dz = P.z - s.z, rr = s.r + RADIUS, d2 = dx * dx + dz * dz;
@@ -57,6 +59,8 @@ export function createPhysics(world, fires) {
   return {
     /** rafts register here once they exist: a function returning their hull circles */
     setHulls(fn) { hulls = fn; },
+    /** fixed walls that are not part of the terrain (mine walls): a function returning circles */
+    setStatics(fn) { statics = fn; },
     jump(P) {
       if (!P.grounded || P.swim) return false;
       P.vy = JUMP_V; P.grounded = false; P.jumping = true;

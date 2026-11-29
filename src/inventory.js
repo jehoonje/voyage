@@ -57,6 +57,14 @@ export const ITEMS = {
     icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4l9 12-9 20-9-20z" fill="#c7e0ef"/><path d="M20 4v32M11 16h18" stroke="#9fd8f0" stroke-width="1.3" fill="none"/></svg>`,
   },
 };
+const ORE_ICON = (rock, vein) => `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 28l6-16 14-3 8 12-6 12-14 2z" fill="${rock}"/><path d="M9 26l5-13 11-2 6 9-4 9-11 2z" fill="${rock}" opacity=".55"/><path d="M14 24l4-6 4 3 3-4 4 6-5 6-7 1z" fill="${vein}"/></svg>`;
+for (const [id, ore] of Object.entries({
+  iron: ['Iron ore', 'From a seam in a mine or a mountain outcrop. Heavy, grey, rings under the pick. Doesn\'t take a bag slot.', '#6f7a86', '#a9b6c4'],
+  copper: ['Copper ore', 'From a seam in a mine. Green streaks through the stone. Doesn\'t take a bag slot.', '#6b6a5a', '#8fae72'],
+  coal: ['Coal', 'From a seam in a mine. Light, black, marks your hands. Doesn\'t take a bag slot.', '#3b3835', '#1c1a18'],
+  quartz: ['Crystal', 'From a seam in a mine. Pale and clear, cold to hold. Doesn\'t take a bag slot.', '#6f7378', '#bfe2e8'],
+})) ITEMS[id] = { name: ore[0], desc: ore[1], icon: ORE_ICON(ore[2], ore[3]) };
+
 for (const [id, sp] of Object.entries(SPECIES)) {
   const [b, f] = sp.tint ? [hex(sp.tint), hex(sp.tint.map((v) => v * 0.75))] : BASE_COL[sp.model];
   const cook = COOK[sp.rarity];
@@ -77,7 +85,9 @@ export function createInventory(progress, { canCook, onCook, bitingNow } = {}) {
     badge.textContent = total > 99 ? '99+' : total;
     if (panel.hidden) return;
     const sl = progress.slots(), cook = canCook && canCook();
-    $('bagSlots').textContent = `${sl.used} / ${sl.max} slots used` + (cook ? ' · by a fire: cook a fish for a boost' : '');
+    const mines = progress.minesFound ? progress.minesFound() : 0;
+    $('bagSlots').textContent = `${sl.used} / ${sl.max} slots used` + (cook ? ' · by a fire: cook a fish for a boost' : '')
+      + (mines ? ` · ${mines} mine${mines > 1 ? 's' : ''} found` : '');
     empty.hidden = rows.length > 0;
     list.innerHTML = rows.map((id) => {
       const it = ITEMS[id];

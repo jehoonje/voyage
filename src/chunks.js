@@ -211,6 +211,21 @@ export class ChunkManager {
     return out;
   }
 
+  /** hide (and clear a way through) every tree within r of a point — a mine is dug where nothing grows */
+  hideTreesNear(px, pz, r) {
+    const ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK);
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const c = this.chunks.get(ccx + i + ',' + (ccz + j));
+      if (!c) continue;
+      for (const t of c.trees.values()) {
+        if (t.hidden) continue;
+        if ((t.x - px) ** 2 + (t.z - pz) ** 2 > r * r) continue;
+        t.hidden = true;
+        poseTree(t, 0, 0, 1, 0);
+      }
+    }
+  }
+
   /** tree record by key "wi,wj", if its chunk is loaded */
   treeAt(key) {
     const [wi, wj] = key.split(',').map(Number), gn = CHUNK / VEG_GRID;

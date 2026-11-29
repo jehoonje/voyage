@@ -29,6 +29,7 @@ import { createFish } from './fish.js';
 import { createFishing, SPECIES } from './fishing.js';
 import { createRafts, RAFT_COST } from './raft.js';
 import { createVehicles, VEHICLES } from './vehicles.js';
+import { createMines } from './mines.js';
 import { syncClock, worldTime, pinTime, serverNow } from './clock.js';
 import { createEmotes, EMOTES } from './emotes.js';
 import { createNet, cleanName } from './net.js';
@@ -143,7 +144,7 @@ const actions = createActions({ P, fires, fx, progress, onPickup: (t) => invento
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (t) => inventory.flash(t) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__vehicles = vehicles; window.__g = { fishing, fires, progress, actions, P, guide, raft, props, vehicles, cam, scene, camera }; }); // testing aid
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__vehicles = vehicles; window.__mines = mines; window.__hero = hero; window.__g = { fishing, fires, progress, actions, P, guide, raft, props, vehicles, mines, cam, scene, camera, hero }; }); // testing aid
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (t) => inventory.flash(t),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); guide.event('caught'); },
@@ -154,6 +155,9 @@ const raft = createRafts({ scene, P, hero, progress, fx, onPickup: (t) => invent
 // level-gated rides (V or the Ride panel): a scooter, a buggy, a hovercraft (see vehicles.js)
 const vehicles = createVehicles({ scene, P, progress, world, fires, fx });
 physics.setHulls(() => [...raft.colliders(), ...vehicles.colliders()]); // a raft and a parked ride are things you walk into
+// mines in the mountains: a timbered mouth, a stone tunnel and seams of ore to work (see mines.js)
+const mines = createMines({ scene, world, P, progress, fx, hero });
+physics.setStatics(() => mines.colliders()); // the tunnel walls
 const input = createInput({
   onJump() { if (!actions.busy && !raft.aboard) physics.jump(P); },
   onMap: () => map.toggle(),
@@ -211,10 +215,11 @@ let started = false, last = performance.now();
 
 /* context button (chop / douse) and camp menu */
 const ctxBtn = document.getElementById('ctxBtn'), campBtn = document.getElementById('campBtn'), campMenu = document.getElementById('campMenu');
-let ctxMode = '', nearTree = null, nearSign = null, nearFire = null, nearProp = null, ctxTimer = 0, menuKey = '';
+let ctxMode = '', nearTree = null, nearSign = null, nearFire = null, nearProp = null, nearOre = null, ctxTimer = 0, menuKey = '';
+const OreLabel = { iron: 'iron', copper: 'copper', coal: 'coal', quartz: 'crystal' };
 function refreshContext() {
   let mode = '', label = '';
-  nearProp = null;
+  nearProp = null; nearOre = null;
   if (raft.busy) { /* lashing logs together: no other action while the hands are full */ }
   else if (raft.aboard) { mode = 'stepOff'; label = 'Step off'; }
   else if (vehicles.riding) { mode = 'park'; label = `Get off the ${VEHICLES[vehicles.vehicle.kind].name.toLowerCase()}`; }
@@ -224,11 +229,13 @@ function refreshContext() {
     label = { bite: 'Strike!', fight: 'Hold to reel', trophy: 'Nice catch!', show: 'Nice catch!' }[fishing.state] || 'Reel in';
   } else if (raft.nearRaft()) { mode = 'board'; label = 'Board raft'; }
   else if (actions.sitting) { mode = 'stand'; label = 'Stand up'; }
-  else if (!actions.busy && !props.busy && !P.swim) {
+  else if (!actions.busy && !props.busy && !mines.busy && !P.swim) {
     nearTree = world.nearestTree(P.x, P.z, 2.8);
     nearSign = signs.nearest(P.x, P.z, 2);
     nearProp = props.nearest(P.x, P.z, 2.7, P.face);
-    if (nearProp) { mode = 'use'; label = nearProp.K.label; }
+    nearOre = mines.nearest(P.x, P.z, 2.9, P.face);
+    if (nearOre) { mode = 'mine'; label = 'Mine ' + OreLabel[nearOre.kind]; }
+    else if (nearProp) { mode = 'use'; label = nearProp.K.label; }
     else if (fishing.canFish()) { // facing open water from the bank (turn away to chop)
       if (progress.state.lvl >= FISH_LVL || guide.fishingOpen) { mode = 'fish'; label = 'Fish'; }
       else { mode = 'fishLocked'; label = `Fish · Lv.${FISH_LVL}`; }
@@ -241,7 +248,7 @@ function refreshContext() {
   if (lbl !== ctxMode) { ctxMode = lbl; ctxBtn.hidden = !mode; ctxBtn.textContent = label; ctxBtn.dataset.mode = mode; }
   ctxBtn.classList.toggle('bite', fishing.state === 'bite');
   document.body.classList.toggle('fight', fishing.state === 'fight');
-  const busy = (actions.busy && !actions.sitting) || raft.busy || props.busy; // sitting by a fire you can still open the camp menu
+  const busy = (actions.busy && !actions.sitting) || raft.busy || props.busy || mines.busy; // sitting by a fire you can still open the camp menu
   document.body.classList.toggle('busy', busy); // aboard a raft the stick still rows, so it stays live
   document.body.classList.toggle('aboard', raft.aboard || vehicles.riding); // emotes need both feet on the ground
   // A menu opened on purpose stays open until the player closes it or picks an item: only an action
@@ -261,6 +268,7 @@ function doContext() {
   else if (mode === 'douseNear' && nearFire) actions.douseNear(nearFire);
   else if (mode === 'chop' && nearTree) actions.startChop(nearTree);
   else if (mode === 'use' && nearProp) props.use(nearProp);
+  else if (mode === 'mine' && nearOre) mines.use(nearOre);
   else if (mode === 'unsign' && nearSign) takeDownSign(nearSign);
   else if (mode === 'fish') fishing.start();
   else if (mode === 'fishLocked') progress.toast('Fishing', `Unlocks at Lv.${FISH_LVL}`, `You are Lv.${progress.state.lvl} · explore to level up`);
@@ -473,10 +481,11 @@ function step(now) {
   const inp = input.read();
   const actPose = actions.update(dt, now);
   const propPose = props.update(dt, now);
+  const minePose = mines.update(dt, now);
   if (inp.mag > 0.15 && emotes.current) emotes.stop(); // walking off ends an emote
   const emotePose = emotes.update(dt);
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
-  const frozen = actions.busy || props.busy || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
+  const frozen = actions.busy || props.busy || mines.busy || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
   let mag = frozen ? 0 : inp.mag;
   const fwdX = -Math.sin(cam.yaw), fwdZ = -Math.cos(cam.yaw), rgtX = Math.cos(cam.yaw), rgtZ = -Math.sin(cam.yaw);
   let mx = fwdX * -inp.y + rgtX * inp.x, mz = fwdZ * -inp.y + rgtZ * inp.x;
@@ -516,7 +525,7 @@ function step(now) {
 
   // animate from actual ground speed so inertia and slopes show in the stride
   const hs = Math.hypot(P.vx, P.vz);
-  hero.animate(dt, P, hs, raftPose || vehPose || actPose || propPose || fishing.pose || emotePose);
+  hero.animate(dt, P, hs, raftPose || vehPose || actPose || propPose || minePose || fishing.pose || emotePose);
   raft.postUpdate(now, dt);
   fishing.update(dt);
 
@@ -527,7 +536,7 @@ function step(now) {
   const up = Math.max(0, -cam.pitch) / -PITCH_MIN; // 0..1 how far we're looking up
   const orbit = cam.pitch > 0 ? cam.pitch : cam.pitch * 0.25;
   const ox = Math.sin(cam.yaw) * Math.cos(orbit), oy = Math.sin(orbit), oz = Math.cos(cam.yaw) * Math.cos(orbit);
-  cam.cur += (cam.dist * (1 - 0.45 * up) - cam.cur) * Math.min(1, dt * 10);
+  cam.cur += (Math.min(cam.dist, mines.cameraMax()) * (1 - 0.45 * up) - cam.cur) * Math.min(1, dt * 10);
   forestry.occlude(dt, P.x, headY, P.z, P.x + ox * (cam.cur + 1), headY + oy * (cam.cur + 1), P.z + oz * (cam.cur + 1));
   const cx = P.x + ox * cam.cur, cz = P.z + oz * cam.cur;
   const cy = Math.max(headY + oy * cam.cur, Math.max(sample(cx, cz).h, 0) + 0.6);

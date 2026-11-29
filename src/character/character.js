@@ -393,6 +393,25 @@ export function createCharacter(scene) {
   const blade = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.2, 0.13), steel); blade.position.set(0, -0.07, 0.6); axe.add(blade);
   axe.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   axe.visible = false;
+  // a pick for the mines: the same handle, an iron head crossing it
+  const pick = new THREE.Group(); pick.position.set(0, -0.05, 0.01); pick.scale.setScalar(0.75); J.handR.add(pick);
+  pick.add(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.024, 0.92, 8).rotateX(Math.PI / 2), wood).translateZ(0.34));
+  const pickHead = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.075, 0.62), steel); pickHead.position.set(0, 0, 0.72); pick.add(pickHead);
+  const pickTip = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.2, 4).rotateX(Math.PI / 2), steel); pickTip.position.set(0, 0, 1.02); pick.add(pickTip);
+  const pickButt = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 4).rotateX(-Math.PI / 2), steel); pickButt.position.set(0, 0, 0.44); pick.add(pickButt);
+  pick.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  pick.visible = false;
+  // a lantern to carry into a mine: a glass body with a warm flame, hung from the left hand
+  const lantern = new THREE.Group(); lantern.position.set(0.02, -0.12, 0.02); lantern.scale.setScalar(0.85); J.handL.add(lantern);
+  const cage = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.2, 6), steel); lantern.add(cage);
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.13, 6), new THREE.MeshBasicMaterial({ color: 0xffb257, transparent: true, opacity: 0.7 }));
+  lantern.add(glass);
+  const capTop = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.07, 6), steel); capTop.position.y = 0.13; lantern.add(capTop);
+  const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.008, 4, 10), steel); hoop.position.y = 0.19; hoop.rotation.x = Math.PI / 2; lantern.add(hoop);
+  const glow = new THREE.PointLight(0xffc070, 0, 13, 1.4); glow.position.set(0, 2.1, 0); glow.visible = false; root.add(glow);
+  let lanternOn = false;
+  lantern.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  lantern.visible = false;
 
   let meshes = [], outlines = [], token = 0, spec = null;
   const NO_OUTLINE = new Set(['zip', 'armband', 'soles', 'topZone', 'straps', 'slingStrap']);
@@ -456,9 +475,13 @@ export function createCharacter(scene) {
     get clipTime() { return ovT; },
     /** has a one-shot clip reached its end */
     get clipDone() { return !!ov && !ovLoop && ovT >= MOCAP[ov].duration; },
+    /** world position of any bone ('footL', 'head', …) — for fitting rides and props to the body */
+    bone(name, out = new THREE.Vector3()) { root.updateMatrixWorld(true); const b = J[name]; return b ? b.getWorldPosition(out) : out; },
     /** world position of a hand ('L' = the −x hand, which holds the top of a rod) */
     hand(side, out = new THREE.Vector3()) { root.updateMatrixWorld(true); return J[side === 'L' ? 'handL' : 'handR'].getWorldPosition(out); },
     apply,
+    /** carry the lantern (in the left hand, lighting the way) */
+    lantern(on) { lanternOn = !!on; },
     /** take this character out of the world (other players who leave) */
     dispose() { scene.remove(root); for (const m of meshes) m.material.dispose(); meshes = []; outlines = []; },
     /**
@@ -625,6 +648,10 @@ export function createCharacter(scene) {
         J.hips.position.z += (rest[0].z - J.hips.position.z) * ovW;
       }
       axe.visible = !!(target && target.axe);
+      pick.visible = !!(target && target.pick);
+      lantern.visible = lanternOn;
+      if (lanternOn) { glow.visible = true; glow.intensity = 5.4 + Math.sin(performance.now() * 0.007) * 0.5; }
+      else { glow.visible = false; glow.intensity = 0; }
       // blink every few seconds
       blinkT -= dt;
       const shut = blinkT < 0.12;
