@@ -26,6 +26,36 @@ const hex = (c) => '#' + c.map((v) => Math.round(Math.min(1, v) * 255).toString(
 
 export const ITEMS = {
   wood: { name: 'Wood', desc: `From chopping trees. A camp takes ${CAMP_COST}, a raft ${RAFT_COST}, a sign ${SIGN_COST}. Doesn't take a bag slot.`, icon: ICON_WOOD },
+  shell: {
+    name: 'Shell',
+    desc: 'From a beach. Pale, smooth, still cold. Doesn\'t take a bag slot.',
+    icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 34C11 34 5 27 5 19c0-1 1-2 2-1 3 3 5 5 13 5s10-2 13-5c1-1 2 0 2 1 0 8-6 15-15 15z" fill="#f4e7cd"/><path d="M20 23V11M12 24l3-12M28 24l-3-12M20 11c-4 0-6 5-6 12M20 11c4 0 6 5 6 12" stroke="#cdb387" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>`,
+  },
+  berry: {
+    name: 'Berries',
+    desc: 'From a bush in the woods. Sweet, a little tart. Doesn\'t take a bag slot.',
+    icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="15" cy="22" r="6.5" fill="#9c2b3d"/><circle cx="25" cy="25" r="6" fill="#b03346"/><circle cx="21" cy="15" r="5.5" fill="#a82f42"/><path d="M21 9c1-3 4-4 6-3" stroke="#4c7038" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`,
+  },
+  mushroom: {
+    name: 'Glow cap',
+    desc: 'From the shade of a wood. It keeps a little light in it. Doesn\'t take a bag slot.',
+    icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><ellipse cx="20" cy="26" rx="5" ry="9" fill="#d6e3d0"/><path d="M5 19c0-7 7-12 15-12s15 5 15 12c0 2-2 3-4 3H9c-2 0-4-1-4-3z" fill="#2f9e94"/><circle cx="20" cy="9" r="12" fill="#7bffe0" opacity=".18"/></svg>`,
+  },
+  flowers: {
+    name: 'Wildflowers',
+    desc: 'From a meadow. They do not last long, but they are pretty. Doesn\'t take a bag slot.',
+    icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 36V18M14 36l1-12M26 36l-1-13" stroke="#4a6b32" stroke-width="2" stroke-linecap="round"/><circle cx="20" cy="13" r="5" fill="#f3e6ef"/><circle cx="14" cy="22" r="4" fill="#d9a4c9"/><circle cx="26" cy="20" r="4" fill="#f2cf5e"/></svg>`,
+  },
+  fruit: {
+    name: 'Cactus fruit',
+    desc: 'From a desert cactus. Warm from the sun, worth the spines. Doesn\'t take a bag slot.',
+    icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><ellipse cx="20" cy="23" rx="9" ry="10" fill="#d2455a"/><path d="M20 13c0-3 1-5 3-6" stroke="#e9a24a" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M16 17l-3-3M24 30l3 3M27 19l3-2M12 26l-3 2" stroke="#f0e2d0" stroke-width="1.4" stroke-linecap="round"/></svg>`,
+  },
+  crystal: {
+    name: 'Ice crystal',
+    desc: 'From a snowfield. Cold enough to sting through a glove. Doesn\'t take a bag slot.',
+    icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4l9 12-9 20-9-20z" fill="#c7e0ef"/><path d="M20 4v32M11 16h18" stroke="#9fd8f0" stroke-width="1.3" fill="none"/></svg>`,
+  },
 };
 for (const [id, sp] of Object.entries(SPECIES)) {
   const [b, f] = sp.tint ? [hex(sp.tint), hex(sp.tint.map((v) => v * 0.75))] : BASE_COL[sp.model];

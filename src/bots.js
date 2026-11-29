@@ -1,8 +1,11 @@
-// Bot explorers: a handful of computer-run hikers that wander the land around you, so the world
-// never feels empty. Each time one appears it gets a fresh random name, and it follows a simple
-// routine: walk somewhere (now and then at a run), look around, stop for an emote, sit down for a
-// rest, and turn to wave when you come close or wave at them. When you light a fire, one or two of
-// them may wander over and sit with you. They stay on land and step around trees.
+// Bot explorers: a handful of computer-run hikers wandering the land around you, so the world never
+// feels empty. They are meant to be mistaken for people: handles like a real nickname (milo_k, jun.w,
+// tea_time) rather than "Explorer 1234", ordinary outfits, and a day that stops and starts — walking
+// somewhere with a reason, pausing to look around, standing still over a map, running a few steps,
+// hopping a rock, sitting by a fire, skimming stones or fishing at the water's edge, and picking over
+// the things that grow on the ground. Come close and one may look up after a beat and wave, or say
+// something short; most of the time they just carry on.
+//
 // Bots are local to each player (nobody else sees yours), and they're not counted as players nearby.
 import * as THREE from 'three';
 import { sample } from './world.js';
@@ -11,37 +14,49 @@ import { SKIN_TONES, HAIR_COLORS, IRIS_COLORS, GEAR_COLORS, EYES, HAIR, HATS, TO
 import { EMOTES, FIRE_SIT } from './emotes.js';
 import { WALK, RUN } from './physics.js';
 
-// names are made up fresh each time: syllable names, or the "Explorer 1234" a player gets by default
-const ONSET = ['', 'b', 'd', 'h', 'j', 'k', 'l', 'm', 'n', 'r', 's', 't', 'v', 'y', 'ch', 'th', 'sh'];
-const VOWEL = ['a', 'e', 'i', 'o', 'u', 'a', 'o', 'ai', 'ei', 'ou'];
-const CODA = ['', '', '', 'n', 'l', 'r', 's', 'm'];
-const SPAWN = [12, 50], KEEP = 260, SHOW = 110, GREET = 7;
+/** handles that read like someone's own name, not a label handed out by a machine */
+const HANDLES = [
+  'milo_k', 'sooa', 'jun.w', 'nora99', 'kai_v', 'tea_time', 'hana.p', 'rune', 'mossy', 'sol', 'yuna_b', 'dune',
+  'pip', 'elias', 'miki', 'river_j', 'tobi', 'sena', 'lew', 'gogo', 'ari', 'bory', 'cass', 'doy', 'eun_k', 'finn',
+  'gyul', 'haru', 'ivo', 'jet', 'ko', 'lumi', 'momo', 'nes', 'oda', 'pia', 'rena', 'sae', 'tam', 'ugo', 'vera',
+  'woo', 'yen', 'zoe_k', 'minu', 'dal', 'sori', 'ollie', 'pebble', 'noa', 'hazel', 'juno_7', 'koda', 'remy',
+  'sana', 'tessa', 'vivi', 'wren', 'yul', 'ziggy', 'daon', 'hae', 'marlo', 'sloan', 'feya', 'nari', 'otto',
+];
+const GREET_LINES = ['hey', 'hey there', 'hi', 'oh — hey', 'morning'];
+const SPOT_LINES = ['nice spot', 'quiet out here', 'good light today'];
+const WATER_LINES = ['any luck?', 'nothing biting', 'saw a big one', 'cold water'];
+const FIRE_LINES = ['brb', 'warm one', 'nice fire'];
+const FIND_LINES = ['oh, nice', 'found some', 'these are good'];
 
+const ONSET = ['', 'b', 'd', 'h', 'j', 'k', 'l', 'm', 'n', 'r', 's', 't', 'v', 'y'];
+const VOWEL = ['a', 'e', 'i', 'o', 'u', 'ai', 'ei'];
+const CODA = ['', '', 'n', 'l', 'r', 's'];
+
+const SPAWN = [12, 50], KEEP = 260, SHOW = 110, GREET = 7;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
-function randomName() {
-  if (Math.random() < 0.2) return 'Explorer ' + (1000 + Math.floor(Math.random() * 9000));
-  let n = '';
-  const syl = 2 + (Math.random() < 0.3 ? 1 : 0);
-  for (let i = 0; i < syl; i++) n += pick(ONSET) + pick(VOWEL) + (i === syl - 1 ? pick(CODA) : '');
-  n = n.slice(0, 9);
-  return n[0].toUpperCase() + n.slice(1);
-}
-const keys = (o) => Object.keys(o);
 const chance = (p) => Math.random() < p;
+const keys = (o) => Object.keys(o);
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+const STAND = { drop: 0, back: 0, lean: 0, twist: 0, legL: 0, legR: 0, kneeL: 0.04, kneeR: 0.04, armLX: 0, armRX: 0, armLZ: -0.06, armRZ: 0.06, elbowL: -0.2, elbowR: -0.2 };
+/** holding a folded map in both hands, head down over it */
+const MAP_POSE = { ...STAND, lean: 0.12, armLX: -1.05, armRX: -1.1, armLZ: 0.16, armRZ: -0.16, elbowL: -1.45, elbowR: -1.35, headX: 0.42, drop: -0.04 };
+/** a rod held out over the water */
+const FISH_POSE = { ...STAND, lean: 0.06, armRX: -1.15, armLX: -1.0, armLZ: 0.2, armRZ: -0.1, elbowL: -0.45, elbowR: -0.35, headX: 0.12 };
 
 /** a random, coherent outfit */
 function randomLook() {
   const top = pick(keys(TOPS)), bottom = pick(keys(BOTTOMS)), shoes = pick(keys(SHOES)), hat = pick(keys(HATS));
   const acc = {};
-  const bag = pick(['daypack', 'bigpack', 'campack', 'sling', null]);
+  const bag = pick(['daypack', 'bigpack', 'campack', 'sling', null, null]);
   if (bag) acc[bag] = { c: bag === 'campack' ? 0xffffff : pick(GEAR_COLORS), c2: 0x1c1e20 };
-  if (chance(0.35)) acc.phones = { c: pick([0x1c1c1e, 0xe8e4da, 0x2c4e78]) };
+  if (chance(0.3)) acc.phones = { c: pick([0x1c1c1e, 0xe8e4da, 0x2c4e78]) };
   if (chance(0.2)) acc[pick(['socks', 'longsocks'])] = { c: pick(GEAR_COLORS) };
-  if (chance(0.15)) acc.gloves = { c: pick(GEAR_COLORS) };
+  if (chance(0.12)) acc.gloves = { c: pick(GEAR_COLORS) };
   return sanitize({
     skin: pick(SKIN_TONES), eyes: pick(keys(EYES)), iris: pick(IRIS_COLORS), freckles: chance(0.25),
     hair: pick(keys(HAIR)), hairColor: pick(HAIR_COLORS),
-    hat, hatColor: HATS[hat].tex ? 0xffffff : pick(GEAR_COLORS),
+    hat: chance(0.18) ? null : hat, hatColor: HATS[hat] && HATS[hat].tex ? 0xffffff : pick(GEAR_COLORS),
     top, topColor: chance(0.5) ? TOPS[top].c : pick(GEAR_COLORS), topAccent: TOPS[top].accent,
     bottom, bottomColor: BOTTOMS[bottom].tex ? 0xffffff : chance(0.5) ? BOTTOMS[bottom].c : pick(GEAR_COLORS),
     shoes, shoesColor: SHOES[shoes].c, soleColor: SHOES[shoes].sole,
@@ -57,18 +72,71 @@ function walkable(x, z) {
   return Math.hypot(dx, dz) < 0.7;
 }
 
-export function createBots({ scene, camera, world, count = 5 }) {
-  const bots = [], labels = document.getElementById('names'), tmpV = new THREE.Vector3();
+/** a land point just back from the water, and the water beyond it (null if there's none nearby) */
+function shoreFrom(x, z, maxD = 55) {
+  let best = null;
+  for (let k = 0; k < 14; k++) {
+    const a = (k / 14) * Math.PI * 2 + Math.random() * 0.2;
+    let edge = null;
+    for (let d = 5; d <= maxD; d += 3) {
+      const h = sample(x + Math.sin(a) * d, z + Math.cos(a) * d).h;
+      if (h < -0.35) { edge = d; break; }
+    }
+    if (edge === null) continue;
+    const d = Math.max(3, edge - 3);
+    const px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d;
+    if (!walkable(px, pz)) continue;
+    if (!best || Math.abs(d - 18) < Math.abs(best.d - 18)) best = { x: px, z: pz, d, a };
+  }
+  return best;
+}
+
+export function createBots({ scene, camera, world, fx, props, count = 5 }) {
+  const bots = [], labels = document.getElementById('names'), tmpV = new THREE.Vector3(), handV = new THREE.Vector3();
+  const rodEuler = new THREE.Euler(-0.62, 0, 0, 'YXZ');
+  const names = new Set();
+  const rodGeo = new THREE.CylinderGeometry(0.012, 0.022, 1.95, 5).translate(0, 0.95, 0);
+  const rodMat = new THREE.MeshLambertMaterial({ color: 0x8a5a32 });
   let started = false;
 
+  function randomName() {
+    for (let i = 0; i < 40; i++) {
+      let n = pick(HANDLES);
+      const r = Math.random();
+      if (r < 0.16) n = n.replace(/[._].*$/, '') + pick(['_', '.']) + pick(['w', 'k', 'x', 'm', 'b']);
+      else if (r < 0.24) n = n.replace(/[._].*$/, '') + (10 + Math.floor(Math.random() * 90));
+      if (!names.has(n)) return n;
+    }
+    for (let i = 0; i < 200; i++) { // everyone already taken: a made-up leaning syllable name
+      let n = '';
+      const syl = 2 + (Math.random() < 0.3 ? 1 : 0);
+      for (let k = 0; k < syl; k++) n += pick(ONSET) + pick(VOWEL) + (k === syl - 1 ? pick(CODA) : '');
+      n = n.slice(0, 9);
+      n = n[0].toUpperCase() + n.slice(1);
+      if (!names.has(n)) return n;
+    }
+    return 'traveller' + Math.floor(Math.random() * 1000);
+  }
+
+  function rename(b) {
+    names.delete(b.name);
+    b.name = randomName();
+    names.add(b.name);
+    b.label.textContent = b.name;
+    b.say = ''; b.sayT = 0;
+    b.label.classList.remove('say');
+  }
+
   function place(b, px, pz) {
-    for (let k = 0; k < 30; k++) {
+    for (let k = 0; k < 40; k++) {
       const a = Math.random() * Math.PI * 2, r = SPAWN[0] + Math.random() * (SPAWN[1] - SPAWN[0]);
       const x = px + Math.cos(a) * r, z = pz + Math.sin(a) * r;
       if (!walkable(x, z) || world.nearestTree(x, z, 1.2)) continue;
       b.P.x = x; b.P.z = z; b.P.y = sample(x, z).h; b.P.face = Math.random() * Math.PI * 2;
       b.state = 'idle'; b.t = 1 + Math.random() * 3; b.speed = 0; b.fire = null;
-      b.name = randomName(); b.label.textContent = b.name; // someone new each time a bot (re)appears
+      b.pendingGreet = 0; b.sayT = 0; b.say = ''; b.label.classList.remove('say');
+      b.hopT = 0; b.pause = 0; b.blocks = 0;
+      rename(b); // someone new each time a bot (re)appears
       return true;
     }
     return false;
@@ -81,55 +149,104 @@ export function createBots({ scene, camera, world, count = 5 }) {
     const label = document.createElement('div');
     label.className = 'name'; label.hidden = true;
     labels.appendChild(label);
-    const b = { char, name: randomName(), label, fire: null, seat: null, P: { x: 0, y: 0, z: 0, face: 0, grounded: true, swim: false, land: 0, vy: 0 },
-      state: 'idle', t: 0, tx: 0, tz: 0, speed: 0, run: false, emote: null, emoteT: 0, greeted: -99, sitFor: 0 };
+    const rod = new THREE.Mesh(rodGeo, rodMat);
+    rod.castShadow = true; rod.visible = false;
+    scene.add(rod);
+    const b = {
+      char, label, rod, name: '', fire: null, seat: null,
+      P: { x: 0, y: 0, z: 0, face: 0, grounded: true, swim: false, land: 0, vy: 0, pace: 0.86 + Math.random() * 0.22 },
+      state: 'idle', t: 0, tx: 0, tz: 0, speed: 0, run: false, emote: null, emoteT: 0, greeted: -99,
+      sitFor: 0, pendingGreet: 0, say: '', sayT: 0, hopT: 0, pause: 0, blocks: 0,
+      lookT: Math.random() * 6, after: null, water: null, stoneAt: 0, castT: 3 + Math.random() * 6,
+    };
     place(b, px, pz);
     bots.push(b);
   }
 
+  /** what this bot says when it has something to say */
+  function lineFor(b) {
+    if (b.fire) return pick(FIRE_LINES);
+    if (b.state === 'fish' || b.state === 'shore') return pick(WATER_LINES);
+    if (b.nearProp === 'ancientstone') return pick(['weird carvings', 'who made this?']);
+    if (b.nearProp) return pick(FIND_LINES);
+    if (chance(0.5)) return pick(SPOT_LINES);
+    return pick(GREET_LINES);
+  }
+  function say(b, text) { b.say = text; b.sayT = 3.6 + Math.random() * 1.4; }
+
+  /** walk somewhere with a reason: a thing growing nearby, the water, or just further along */
+  function pickSpot(b) {
+    const near = props ? props.list.filter((p) => Math.hypot(p.x - b.P.x, p.z - b.P.z) < 55) : [];
+    if (near.length && chance(0.45)) {
+      const p = pick(near);
+      const a = Math.random() * Math.PI * 2;
+      const x = p.x + Math.sin(a) * 1.8, z = p.z + Math.cos(a) * 1.8;
+      if (walkable(x, z)) return { x, z, run: false, after: 'look', prop: p.kind };
+    }
+    if (chance(0.35)) {
+      const s = shoreFrom(b.P.x, b.P.z);
+      if (s) return { x: s.x, z: s.z, run: false, after: chance(0.5) ? 'fish' : 'shore', water: { x: s.x + Math.sin(s.a) * 12, z: s.z + Math.cos(s.a) * 12 } };
+    }
+    if (chance(0.5) && world.nearestTree(b.P.x, b.P.z, 30)) { // under a tree, out of the sun
+      const a = Math.random() * Math.PI * 2, d = 6 + Math.random() * 16;
+      const x = b.P.x + Math.sin(a) * d, z = b.P.z + Math.cos(a) * d;
+      if (walkable(x, z)) return { x, z, run: d > 18 && chance(0.2), after: chance(0.4) ? 'look' : null };
+    }
+    for (let k = 0; k < 14; k++) {
+      const a = Math.random() * Math.PI * 2, d = 8 + Math.random() * 35;
+      const x = b.P.x + Math.cos(a) * d, z = b.P.z + Math.sin(a) * d;
+      if (walkable(x, z)) return { x, z, run: d > 25 && chance(0.22), after: null };
+    }
+    return null;
+  }
+
   /** pick what to do next */
   function next(b) {
+    b.emote = null; b.nearProp = null; b.water = null;
+    b.rod.visible = false;
     const r = Math.random();
-    b.emote = null;
-    if (r < 0.55) { // walk somewhere
-      for (let k = 0; k < 12; k++) {
-        const a = Math.random() * Math.PI * 2, d = 8 + Math.random() * 35;
-        const x = b.P.x + Math.cos(a) * d, z = b.P.z + Math.sin(a) * d;
-        if (walkable(x, z)) { b.state = 'walk'; b.tx = x; b.tz = z; b.run = d > 25 && chance(0.3); b.t = 25; return; }
-      }
-      b.state = 'idle'; b.t = 2;
-    } else if (r < 0.8) { b.state = 'idle'; b.t = 2 + Math.random() * 5; }
-    else if (r < 0.92) { emote(b, pick(['wave', 'cheer', 'clap'])); }
-    else { emote(b, 'sit'); b.sitFor = 8 + Math.random() * 14; }
+    if (r < 0.17) { b.state = 'map'; b.t = 2.5 + Math.random() * 3.5; return; } // standing over a map
+    if (r < 0.31) { b.state = 'look'; b.t = 2 + Math.random() * 3.5; b.lookT = Math.random() * 6; return; }
+    if (r < 0.39) { emote(b, pick(['wave', 'cheer', 'clap'])); return; }
+    if (r < 0.44) { emote(b, 'sit'); b.sitFor = 8 + Math.random() * 14; return; }
+    const spot = pickSpot(b);
+    if (!spot) { b.state = 'idle'; b.t = 1.5; return; }
+    b.state = 'walk'; b.tx = spot.x; b.tz = spot.z; b.run = spot.run; b.after = spot.after || null;
+    b.water = spot.water || null; b.nearProp = spot.prop || null;
+    b.t = 35; b.blocks = 0;
   }
 
   function emote(b, k) { b.state = 'emote'; b.emote = k; b.emoteT = 0; b.t = EMOTES[k].dur || b.sitFor || 10; }
 
   function turnTo(b, x, z, dt, rate = 5) {
     const want = Math.atan2(x - b.P.x, z - b.P.z);
-    let d = want - b.P.face; d = Math.atan2(Math.sin(d), Math.cos(d));
+    const d = wrap(want - b.P.face);
     b.P.face += d * Math.min(1, dt * rate);
     return Math.abs(d);
   }
 
+  /** standing still, looking about — the small pause that reads as a person */
+  function lookPose(b, dt) {
+    b.lookT += dt;
+    return { ...STAND, headY: Math.sin(b.lookT * 0.8) * 0.55, headX: Math.sin(b.lookT * 0.5) * 0.08, sway: Math.sin(b.lookT * 0.45) * 0.05, lean: 0.03, armLZ: -0.1, armRZ: 0.1 };
+  }
+
+  function hop(b) { if (b.hopT <= 0 && b.P.grounded) b.hopT = 0.45; }
+
   return {
     get list() { return bots; },
-    /**
-     * you lit a fire: maybe one or two bots nearby come and sit with you
-     * (half the time one, a quarter of the time two, otherwise nobody)
-     */
     /** seat n bots at a fire straight away (a camp already going when you arrive); returns their names */
     sitAt(f, n, isLit) {
-      const names = [];
+      const out = [];
       bots.slice(0, n).forEach((b, i) => {
         const a = (i / Math.max(1, n)) * Math.PI * 2 + 0.6;
         b.fire = f; b.isLit = isLit; b.seat = { x: f.x + Math.sin(a) * 1.4, z: f.z + Math.cos(a) * 1.4 };
         b.P.x = b.seat.x; b.P.z = b.seat.z; b.P.y = sample(b.P.x, b.P.z).h;
         b.P.face = Math.atan2(f.x - b.P.x, f.z - b.P.z);
-        b.state = 'fireSit'; b.sitT = 1; b.t = 150 + Math.random() * 150; b.emote = null;
-        names.push(b.name);
+        b.state = 'fireSit'; b.sitT = 1; b.t = 150 + Math.random() * 150; b.emote = null; b.rod.visible = false;
+        out.push(b.name);
       });
-      return names;
+      return out;
     },
     onFire(f, P, isLit) {
       const r = Math.random(), want = r < 0.5 ? 1 : r < 0.75 ? 2 : 0;
@@ -140,7 +257,7 @@ export function createBots({ scene, camera, world, count = 5 }) {
         const a = a0 + (i === 0 ? 2.1 : -2.1) + (Math.random() - 0.5) * 0.4;
         b.fire = f; b.isLit = isLit; b.seat = { x: f.x + Math.sin(a) * 1.4, z: f.z + Math.cos(a) * 1.4 };
         b.state = 'toFire'; b.t = 4 + Math.random() * 8 + i * 4; // a little while before they notice
-        b.emote = null;
+        b.emote = null; b.rod.visible = false;
       });
     },
     start(P) {
@@ -148,29 +265,51 @@ export function createBots({ scene, camera, world, count = 5 }) {
       started = true;
       for (let i = 0; i < count; i++) make(P.x, P.z);
     },
-    /** you waved: bots close by wave back */
+    /** you waved: bots close by wave back (or say something) after a beat */
     react(name, P) {
       if (name !== 'wave' && name !== 'cheer') return;
       for (const b of bots) {
         const d = Math.hypot(b.P.x - P.x, b.P.z - P.z);
-        if (d < 14 && !b.fire && b.state !== 'emote' && Math.random() < 0.55) { b.state = 'greet'; b.t = 0.4 + Math.random() * 0.8; b.reply = Math.random() < 0.8 ? 'wave' : name; } // not everyone waves back
+        if (d > 14 || b.fire || b.state === 'emote') continue;
+        if (!chance(0.55)) continue; // not everyone answers
+        b.pendingGreet = 0;
+        if (chance(0.75)) { b.state = 'greet'; b.t = 0.4 + Math.random() * 0.8; b.reply = chance(0.7) ? 'wave' : name; }
+        else { b.state = 'look'; b.t = 1.8; b.lookY = 0; turnTo(b, P.x, P.z, 1, 1); say(b, pick(GREET_LINES)); }
       }
     },
     update(dt, P) {
       if (!started) return;
-      const w = innerWidth, h = innerHeight;
+      const w = innerWidth, h = innerHeight, wall = performance.now() / 1000;
       for (const b of bots) {
         const dp = Math.hypot(b.P.x - P.x, b.P.z - P.z);
         if (dp > KEEP && !b.fire) { place(b, P.x, P.z); continue; } // left far behind: wander back in from somewhere else
         b.t -= dt;
         let pose = null, speed = 0;
-        // you came close: turn and wave (once in a while, not every time)
-        if (dp < GREET && !b.fire && b.state !== 'emote' && b.state !== 'greet' && performance.now() / 1000 - b.greeted > 40) {
-          b.greeted = performance.now() / 1000; // decide once per approach: about a third of them wave
-          if (Math.random() < 0.35) { b.state = 'greet'; b.t = 0.5; b.reply = 'wave'; }
+        if (b.state !== 'fish') b.rod.visible = false;
+
+        // you came close: after a beat, maybe a wave or a word — or nothing at all
+        if (dp < GREET && !b.fire && !b.pendingGreet && wall - b.greeted > 45) {
+          b.greeted = wall;
+          b.pendingGreet = 1 + Math.random() * 1.6;
         }
-        if (b.fire && !b.isLit(b.fire) && b.state !== 'toFire') { b.fire = null; next(b); } // the fire's out: get up and go
+        if (b.pendingGreet > 0) {
+          b.pendingGreet -= dt;
+          if (b.pendingGreet <= 0) {
+            b.pendingGreet = 0;
+            if (dp < GREET + 4 && b.state !== 'emote' && b.state !== 'fireSit') {
+              const r = Math.random();
+              if (r < 0.38) { b.state = 'greet'; b.t = 0.35 + Math.random() * 0.5; b.reply = 'wave'; }
+              else if (r < 0.62) { turnTo(b, P.x, P.z, 1, 1); b.state = 'look'; b.t = 1.8; say(b, pick(GREET_LINES)); }
+            }
+          }
+        }
+
+        if (b.sayT > 0) b.sayT -= dt;
+        if (b.hopT > 0) { b.hopT -= dt; b.P.grounded = b.hopT <= 0; }
+        if (b.fire && !b.isLit(b.fire) && b.state !== 'toFire') { b.fire = null; b.rod.visible = false; next(b); } // the fire's out: get up and go
+
         if (b.state === 'toFire') {
+          b.rod.visible = false;
           if (!b.isLit(b.fire)) { b.fire = null; next(b); }
           else if (b.t <= 0) { // on the way: walk (run if it's far), straight to the seat
             const dx = b.seat.x - b.P.x, dz = b.seat.z - b.P.z, dist = Math.hypot(dx, dz);
@@ -179,7 +318,7 @@ export function createBots({ scene, camera, world, count = 5 }) {
             const ax = b.P.x + Math.sin(b.P.face) * 1.2, az = b.P.z + Math.cos(b.P.face) * 1.2;
             if (sample(ax, az).h < 0.1 && dist > 2) { b.fire = null; b.state = 'idle'; b.t = 1; speed = 0; } // water in the way: give up
             else { b.P.x += Math.sin(b.P.face) * speed * dt; b.P.z += Math.cos(b.P.face) * speed * dt; }
-            if (dist < 0.25 + speed * dt) { b.P.x = b.seat.x; b.P.z = b.seat.z; b.state = 'fireSit'; b.sitT = 0; b.t = 60 + Math.random() * 150; speed = 0; }
+            if (dist < 0.25 + speed * dt) { b.P.x = b.seat.x; b.P.z = b.seat.z; b.state = 'fireSit'; b.sitT = 0; b.pause = 0; b.t = 60 + Math.random() * 150; speed = 0; }
           }
         } else if (b.state === 'fireSit') {
           b.sitT += dt;
@@ -191,12 +330,71 @@ export function createBots({ scene, camera, world, count = 5 }) {
         } else if (b.state === 'walk') {
           const dx = b.tx - b.P.x, dz = b.tz - b.P.z, dist = Math.hypot(dx, dz);
           const off = turnTo(b, b.tx, b.tz, dt);
-          speed = (b.run ? RUN : WALK) * (off > 0.8 ? 0.3 : 1) * 0.9;
-          const nx = b.P.x + Math.sin(b.P.face) * speed * dt, nz = b.P.z + Math.cos(b.P.face) * speed * dt;
-          const ax = b.P.x + Math.sin(b.P.face) * 1.2, az = b.P.z + Math.cos(b.P.face) * 1.2;
-          if (!walkable(ax, az) || world.nearestTree(ax, az, 0.7)) { b.state = 'idle'; b.t = 0.5 + Math.random(); speed = 0; } // water, a cliff or a tree ahead
-          else { b.P.x = nx; b.P.z = nz; }
-          if (dist < 1.2 || b.t <= 0) next(b);
+          // now and then they stop on the way and have a look around
+          if (b.pause > 0) {
+            b.pause -= dt;
+            pose = lookPose(b, dt);
+            if (b.pause <= 0) b.lookT = Math.random() * 6;
+          } else {
+            if (chance(dt * 0.07) && dist > 6) { b.pause = 1 + Math.random() * 2; pose = lookPose(b, dt); }
+            else if (chance(dt * 0.05) && !b.run) hop(b);
+            if (!pose) {
+              speed = (b.run ? RUN * 0.86 : WALK * b.P.pace) * (off > 0.8 ? 0.3 : 1);
+              const ax = b.P.x + Math.sin(b.P.face) * 1.2, az = b.P.z + Math.cos(b.P.face) * 1.2;
+              if (!walkable(ax, az) || world.nearestTree(ax, az, 0.7)) {
+                // something in the way: try going round it, else give up
+                if (++b.blocks > 3) { b.state = 'idle'; b.t = 0.6 + Math.random(); speed = 0; }
+                else {
+                  const a = b.P.face + (chance(0.5) ? 1 : -1) * (0.6 + Math.random() * 0.5);
+                  b.tx = b.P.x + Math.sin(a) * (6 + Math.random() * 8); b.tz = b.P.z + Math.cos(a) * (6 + Math.random() * 8);
+                }
+              } else { b.P.x += Math.sin(b.P.face) * speed * dt; b.P.z += Math.cos(b.P.face) * speed * dt; }
+            }
+          }
+          if (dist < 1.2 || b.t <= 0) {
+            // arrived: do the thing they came for
+            speed = 0;
+            if (b.after === 'look' && chance(0.8)) { b.state = 'look'; b.t = 2 + Math.random() * 3; b.lookT = Math.random() * 6; }
+            else if (b.after === 'fish' && b.water) { b.state = 'fish'; b.t = 25 + Math.random() * 45; b.P.face = Math.atan2(b.water.x - b.P.x, b.water.z - b.P.z); b.castT = 2 + Math.random() * 3; }
+            else if (b.after === 'shore' && b.water) { b.state = 'shore'; b.t = 14 + Math.random() * 25; b.P.face = Math.atan2(b.water.x - b.P.x, b.water.z - b.P.z); b.stoneAt = 2 + Math.random() * 4; }
+            else next(b);
+          }
+        } else if (b.state === 'look') {
+          pose = lookPose(b, dt);
+          if (b.t <= 0) next(b);
+        } else if (b.state === 'map') {
+          pose = MAP_POSE;
+          if (b.t <= 0) next(b);
+        } else if (b.state === 'fish') {
+          b.rod.visible = true;
+          b.lookT += dt * 0.6;
+          pose = { ...FISH_POSE, armRX: FISH_POSE.armRX + Math.sin(b.lookT) * 0.04 };
+          const wp = b.water;
+          if (wp) turnTo(b, wp.x, wp.z, dt, 2.5);
+          // a cast now and then: a flick of the rod and a splash out on the water
+          if ((b.castT -= dt) <= 0) {
+            b.castT = 9 + Math.random() * 16;
+            pose = { ...FISH_POSE, armRX: -2.1, elbowR: -0.3, lean: -0.05 };
+            if (fx && chance(0.7)) {
+              const a = b.P.face, d = 7 + Math.random() * 4;
+              const sx = b.P.x + Math.sin(a) * d, sz = b.P.z + Math.cos(a) * d, sh = sample(sx, sz).h;
+              if (sh < 0.2) fx.splash(sx, Math.max(sh, 0) + 0.15, sz, 5);
+            }
+            if (chance(0.25)) say(b, pick(WATER_LINES));
+          }
+          if (b.t <= 0) next(b);
+        } else if (b.state === 'shore') {
+          // standing at the edge, skimming stones
+          pose = { ...STAND, headX: 0.1, armLZ: -0.12, armRZ: 0.12 };
+          const wp = b.water;
+          if (wp) turnTo(b, wp.x, wp.z, dt, 2);
+          if ((b.stoneAt -= dt) <= 0) {
+            b.stoneAt = 3 + Math.random() * 6;
+            const a = b.P.face, d = 6 + Math.random() * 6;
+            const sx = b.P.x + Math.sin(a) * d, sz = b.P.z + Math.cos(a) * d, sh = sample(sx, sz).h;
+            if (fx && sh < 0.2) fx.splash(sx, Math.max(sh, 0) + 0.15, sz, 4);
+          }
+          if (b.t <= 0) next(b);
         } else if (b.state === 'greet') {
           turnTo(b, P.x, P.z, dt, 6);
           if (b.t <= 0) emote(b, b.reply || 'wave');
@@ -205,17 +403,32 @@ export function createBots({ scene, camera, world, count = 5 }) {
           pose = EMOTES[b.emote].pose(b.emoteT);
           if (b.t <= 0) next(b);
         } else if (b.t <= 0) next(b);
+
         b.speed += (speed - b.speed) * Math.min(1, dt * 8);
-        b.P.y = sample(b.P.x, b.P.z).h;
+        const ground = sample(b.P.x, b.P.z).h;
+        b.P.y = ground + (b.hopT > 0 ? Math.sin(Math.PI * (1 - b.hopT / 0.45)) * 0.45 : 0);
 
         // draw nearby bots only
         const vis = dp < SHOW && b.char.ready;
         b.char.root.visible = vis;
-        if (!vis) { b.label.hidden = true; continue; }
+        if (!vis) { b.label.hidden = true; b.rod.visible = false; continue; }
         b.char.animate(dt, b.P, b.speed, pose);
+        if (b.rod.visible) { // the rod rides in their right hand
+          b.char.hand('R', handV);
+          b.rod.position.copy(handV);
+          rodEuler.y = b.P.face;
+          b.rod.quaternion.setFromEuler(rodEuler);
+        }
         tmpV.set(b.P.x, b.P.y + 2.05, b.P.z).project(camera);
         if (tmpV.z > 1 || dp > 60) { b.label.hidden = true; continue; }
         b.label.hidden = false;
+        if (b.sayT > 0) {
+          b.label.textContent = `${b.name} · ${b.say}`;
+          b.label.classList.add('say');
+        } else if (b.label.classList.contains('say')) {
+          b.label.textContent = b.name;
+          b.label.classList.remove('say');
+        }
         b.label.style.transform = `translate(${((tmpV.x + 1) / 2) * w}px, ${((1 - tmpV.y) / 2) * h}px) translate(-50%, -100%)`;
         b.label.style.opacity = String(Math.max(0.35, 1 - dp / 60));
       }
