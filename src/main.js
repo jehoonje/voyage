@@ -204,7 +204,7 @@ let started = false, last = performance.now();
 
 /* context button (chop / douse) and camp menu */
 const ctxBtn = document.getElementById('ctxBtn'), campBtn = document.getElementById('campBtn'), campMenu = document.getElementById('campMenu');
-let ctxMode = '', nearTree = null, nearSign = null, nearFire = null, ctxTimer = 0;
+let ctxMode = '', nearTree = null, nearSign = null, nearFire = null, ctxTimer = 0, menuKey = '';
 function refreshContext() {
   let mode = '', label = '';
   if (raft.busy) { /* lashing logs together: no other action while the hands are full */ }
@@ -288,7 +288,6 @@ function setMenu(open) {
 }
 /* the open menu follows the game: boarding, stepping off, sitting or spending wood redraws it in place,
    so a label like "Step off the raft first" never outlives the raft you left */
-let menuKey = '';
 const menuKeyNow = () => [raft.aboard, actions.sitting, progress.count('wood'), actions.sitting ? '' : actions.campOption().kind].join('|');
 function renderMenu() {
   campMenu.innerHTML = menuItems().map(([k, b, sm, off]) => `<button class="mi" data-k="${k}"${off ? ' disabled' : ''}><b>${b}</b><small>${sm}</small></button>`).join('');
