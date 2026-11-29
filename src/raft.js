@@ -374,7 +374,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
       progress.toast('뗏목', '목재가 모자라요', `${have} / ${RAFT_COST} · 나무를 더 베어 오세요`);
       return null;
     }
-    onPickup && onPickup(`Wood −${RAFT_COST}`);
+    onPickup && onPickup(`목재 −${RAFT_COST}`);
     P.vx = P.vz = 0; // feet planted: craftStep turns the body toward the water
     craft = { t: 0, x: spot.x, z: spot.z, a: spot.a, d: spot.d, chip: 0.34 };
     hud();

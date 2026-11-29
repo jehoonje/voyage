@@ -41,7 +41,7 @@ export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign
   function pay(n, what) {
     const have = progress.count('wood');
     if (!progress.takeItem('wood', n)) { progress.toast(what, '목재가 모자라요', `${have} / ${n} · 나무를 더 베어 오세요`); return false; }
-    onPickup && onPickup(`Wood −${n}`);
+    onPickup && onPickup(`목재 −${n}`);
     return true;
   }
 
@@ -183,7 +183,7 @@ export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign
         felled.set(tree.key, now + RESPAWN_MS);
         const got = 1 + Math.floor(Math.random() * progress.perks.woodMax); // 1–3 pieces (1–4 once you've found a forest)
         progress.addItem('wood', got);
-        onPickup && onPickup(`Wood +${got}`);
+        onPickup && onPickup(`목재 +${got}`);
         progress.gain(5);
         kind = null; tree = null;
         return null;
