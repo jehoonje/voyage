@@ -379,8 +379,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
       return null;
     }
     onPickup && onPickup(`Wood −${RAFT_COST}`);
-    P.face = spot.a; // turn to the water and get to work
-    P.vx = P.vz = 0;
+    P.vx = P.vz = 0; // feet planted: craftStep turns the body toward the water
     craft = { t: 0, x: spot.x, z: spot.z, a: spot.a, d: spot.d, chip: 0.34 };
     hud();
     return null;
