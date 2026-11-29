@@ -203,12 +203,18 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
       const a = (i / 9) * Math.PI * 2 + 0.9, d = i === 0 ? 0 : 1.6 + hash2(i, 23) * 2.6;
       rock(g, Math.sin(a) * d, capY + hash2(i, 29) * 0.3, Math.cos(a) * d, 1.9 + hash2(i, 41) * 1.3, [hash2(i, 31) * 0.4, hash2(i, 37) * 6, 0], [1.2, 0.6, 1.1]);
     }
-    // ---- a skirt of boulders at the foot, so the knoll grows out of the hill
+    // ---- a skirt of boulders at the foot, so the knoll grows out of the hill.
+    //      The way in, the rails and the cart keep their own clear ground: no stone is put down
+    //      within reach of them, on either side.
+    const gate = { x: Math.sin(site.face) * (R + 1.2), z: Math.cos(site.face) * (R + 1.2) };
+    const cartAt = { x: Math.sin(site.face) * (R + 1.4) + Math.cos(site.face) * 3.6, z: Math.cos(site.face) * (R + 1.4) - Math.sin(site.face) * 3.6 };
     for (let i = 0; i < 14; i++) {
       const a = site.face + 0.18 + (i / 14) * Math.PI * 2;
       if (Math.abs(angleDiff(a, site.face)) < gap + 1.05) continue; // keep the apron in front of the mouth clear
       const d = R + 1.1 + hash2(i, 47) * 1.5;
       const x = Math.sin(a) * d, z = Math.cos(a) * d;
+      if (Math.hypot(x - gate.x, z - gate.z) < 6.2) continue; // the gate and the rails
+      if (Math.hypot(x - cartAt.x, z - cartAt.z) < 2.6) continue; // and the cart's own ground
       const gh = sample(site.x + x, site.z + z).h;
       rock(g, x, gh - 0.2, z, 1.1 + hash2(i, 67) * 1.0, [0, hash2(i, 61) * 6, 0], [1.15, 0.7 + hash2(i, 71) * 0.3, 1]);
       if (hash2(i, 79) > 0.45) solids.push({ x: site.x + x, z: site.z + z, r: 0.85, top: Infinity, mine: site.key });
@@ -227,16 +233,17 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
     const jamb = Math.sin(gap) * R; // half the clear width of the mouth
     // the timbered face looks down the hill, standing just outside the mouth so the tunnel keeps its
     // own stone walls
-    const entrance = models.make('mineEntrance', { fit: 'x', size: 5.2, yaw: site.face + Math.PI });
+    // only its timber, iron and fire: the model's own rock would stand in the mouth of ours
+    const entrance = models.make('mineEntrance', { fit: 'x', size: 5.6, yaw: site.face + Math.PI, only: ['timber', 'wood', 'iron', 'flame', 'dirt'] });
     if (entrance) {
-      const ex = Math.sin(site.face) * (R + 1.2), ez = Math.cos(site.face) * (R + 1.2);
-      entrance.position.set(ex, sample(site.x + ex, site.z + ez).h - 0.45, ez);
+      const ex = Math.sin(site.face) * (R + 0.35), ez = Math.cos(site.face) * (R + 0.35);
+      entrance.position.set(ex, sample(site.x + ex, site.z + ez).h - 0.35, ez);
       g.add(entrance);
     }
     // a cart left on the rails by the mouth, and a run of narrow-gauge track behind it
     const cart = models.make('oreCart', { fit: 'z', size: 2.3, yaw: site.face + Math.PI * 0.5 + 0.06 });
     if (cart) {
-      const cx = dx + Math.cos(site.face) * 3.6 + Math.sin(site.face) * 1.4, cz = dz - Math.sin(site.face) * 3.6 + Math.cos(site.face) * 1.4;
+      const cx = cartAt.x, cz = cartAt.z;
       cart.position.set(cx, sample(site.x + cx, site.z + cz).h - 0.02, cz);
       g.add(cart);
     }

@@ -394,17 +394,19 @@ export function createCharacter(scene) {
   const blade = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.2, 0.13), steel); blade.position.set(0, -0.07, 0.6); axe.add(blade);
   axe.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   axe.visible = false;
-  // a pick for the mines: a downloaded frontier pickaxe, held out along the hand
-  const pick = new THREE.Group(); pick.position.set(0, -0.05, 0.01); J.handR.add(pick);
+  // a pick for the mines: a downloaded frontier pickaxe, carried in the right hand. Like the lantern
+  // it hangs off the body and is taken to the hand each frame, so its grip lands where the fist is.
+  const pick = new THREE.Group();
+  J.handR.add(pick); // in the fist, so the swing carries it
+  pick.position.set(0, -0.02, 0.06);
   pick.visible = false;
   let pickModel = null;
   function fitPick() {
-    const p = models.make('pickaxe', { fit: 'y', size: 0.55, ground: false });
+    const p = models.make('pickaxe', { fit: 'y', size: 0.8, ground: false });
     if (!p) return;
-    // the file stands upright (haft along y, head across x): lay the haft forward out of the fist,
-    // head first, with the grip just past the hand
+    // the file stands upright (haft along y, head across x): lay the haft forward, head first
     p.rotation.set(Math.PI / 2, 0, 0);
-    p.position.set(0.03, 0.02, 0.3);
+    p.position.set(0, 0, 0.24);
     p.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     pick.add(p);
     pickModel = p;

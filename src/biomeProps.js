@@ -8,6 +8,7 @@
 // in view cost next to nothing.
 import * as THREE from 'three';
 import { hash2 } from './noise.js';
+import { models } from './glb.js';
 import { sample, biome } from './world.js';
 
 const CELL = 26, SCAN = 4, SINK = 0.06;
@@ -335,6 +336,24 @@ for (const [kind, K] of Object.entries(KINDS)) {
   for (const b of K.biomes) (BY_BIOME[b] || (BY_BIOME[b] = [])).push([kind, K.weight || 1]);
 }
 
+/**
+ * What each prop is built from now: a downloaded CC0 model (see public/assets/models), with the size
+ * it should stand at and the axis that size measures. Kinds not listed here (the oasis and the hot
+ * spring, which are water and a rim of stones rather than one object) keep the hand-built discs.
+ */
+const MODEL_FOR = {
+  shells: { keys: ['shellScatter'], fit: 'x', size: 0.95 },
+  driftbottle: { keys: ['bottle'], fit: 'y', size: 0.34 },
+  wildflowers: { keys: ['flowersRed', 'flowersWhite', 'tulipClump'], fit: 'x', size: 1.05 },
+  clover: { keys: ['clover'], fit: 'x', size: 0.95 },
+  berrybush: { keys: ['berryBush'], fit: 'y', size: 1.15 },
+  glowshroom: { keys: ['mushroomGroup'], fit: 'y', size: 0.62 },
+  ancientstone: { keys: ['stela'], fit: 'y', size: 2.2 },
+  cactusfruit: { keys: ['pricklyPear'], fit: 'y', size: 1.0 },
+  cairn: { keys: ['cairn'], fit: 'y', size: 0.8 },
+  icecrystal: { keys: ['iceCrystal'], fit: 'y', size: 0.85 },
+};
+
 /* ---------------------------------- poses ---------------------------------- */
 
 const STAND = { drop: 0, back: 0, lean: 0, twist: 0, legL: 0, legR: 0, kneeL: 0.04, kneeR: 0.04, armLX: 0, armRX: 0, armLZ: -0.06, armRZ: 0.06, elbowL: -0.2, elbowR: -0.2 };
@@ -411,6 +430,25 @@ export function createBiomeProps({ scene, world, P, progress, fx, onPickup }) {
     root.position.set(slot.x, slot.y, slot.z);
     root.rotation.y = slot.rot;
     const meshes = [];
+    // a downloaded model where there is one; the merged geometry stays as the fallback
+    const spec = MODEL_FOR[slot.kind];
+    let extra = null;
+    if (spec) {
+      const key = spec.keys[Math.floor(hash2(slot.x * 0.37 + 11, slot.z * 0.53 - 7) * spec.keys.length) % spec.keys.length];
+      const inst = models.make(key, { fit: spec.fit, size: spec.size });
+      if (inst) {
+        root.add(inst);
+        meshes.push(inst);
+        if (K.grow) { // the cairn's extra stone, waiting to be added
+          const stone = models.make('boulderLarge', { fit: 'x', size: 0.2 });
+          if (stone) { stone.position.y = 0.62; stone.visible = false; root.add(stone); extra = stone; }
+        }
+        group.add(root);
+        const p2 = { ...slot, root, meshes, extra, K, grew: false, steamT: 1 + Math.random() * 2 };
+        active.set(slot.id, p2);
+        return p2;
+      }
+    }
     const put = (geo, mat, cast = true) => {
       const m = new THREE.Mesh(geo, mat);
       m.castShadow = cast;
@@ -422,10 +460,10 @@ export function createBiomeProps({ scene, world, P, progress, fx, onPickup }) {
     if (g.solid) put(g.solid, solidMat);
     if (g.water) put(g.water, waterMat, false);
     if (g.glow) put(g.glow, glowMat, false);
-    const extra = g.extra ? put(g.extra, solidMat) : null;
-    if (extra) extra.visible = false;
+    const extraMesh = g.extra ? put(g.extra, solidMat) : null;
+    if (extraMesh) extraMesh.visible = false;
     group.add(root);
-    const p = { ...slot, root, meshes, extra, K, grew: false, steamT: 1 + Math.random() * 2 };
+    const p = { ...slot, root, meshes, extra: extraMesh, K, grew: false, steamT: 1 + Math.random() * 2 };
     // a cairn someone already added to keeps its extra stone
     active.set(slot.id, p);
     return p;
