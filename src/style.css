@@ -13,8 +13,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:#9fcbe6;color:var(--in
 #view,#touch{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #touch{z-index:2}
 .hud{position:fixed;z-index:5}
-#stats{top:calc(12px + env(safe-area-inset-top,0px));left:calc(12px + env(safe-area-inset-left,0px));
-  background:var(--panel);border:1px solid var(--panel-line);border-radius:12px;padding:10px 12px;min-width:170px;
+#stats{background:var(--panel);border:1px solid var(--panel-line);border-radius:12px;padding:10px 12px;min-width:170px;
   backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);pointer-events:none}
 #stats .row{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
 #lvl{font-family:var(--display);font-size:18px;letter-spacing:.02em}
@@ -93,8 +92,16 @@ button:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
 .mi:disabled{opacity:.45;cursor:default}
 
 /* raft seats: a foldable panel tucked under the character card (top-left) */
-#raftSeats{left:calc(12px + env(safe-area-inset-left,0px));top:calc(86px + env(safe-area-inset-top,0px));width:min(196px,52vw);
-  z-index:7;pointer-events:auto;touch-action:manipulation;
+/* top-left column: character card, raft panel flush under it, buff chips below.
+   Laid out in flow, so the raft panel sits exactly on the card's edge in any state
+   (folded or unfolded, phone or desktop) and can never overlap it. */
+#leftStack{top:calc(12px + env(safe-area-inset-top,0px));left:calc(12px + env(safe-area-inset-left,0px));z-index:7;
+  display:flex;flex-direction:column;align-items:flex-start;gap:0;pointer-events:none}
+/* the two cards meet: square off the shared edge so they read as one panel */
+#leftStack:has(#raftSeats:not([hidden])) #stats{border-bottom-left-radius:0;border-bottom-right-radius:0}
+#leftStack:has(#raftSeats:not([hidden])) #raftSeats{border-top-left-radius:0;border-top-right-radius:0;border-top:0}
+#raftSeats{width:min(196px,52vw);
+  pointer-events:auto;touch-action:manipulation;
   background:var(--panel);border:1px solid var(--panel-line);border-radius:12px;overflow:hidden;
   backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .rs-head{display:flex;align-items:center;gap:8px;width:100%;height:32px;padding:0 9px;border:0;background:none;
@@ -248,13 +255,13 @@ body:has(#start:not([hidden])) .hud:not(#toast){visibility:hidden}
 /* emotes, other players' name tags, the fight meter, sign dialog, buffs, travel fade */
 #emoteBtn{right:calc(28px + env(safe-area-inset-right,0px));bottom:calc(182px + env(safe-area-inset-bottom,0px));width:58px;height:58px;font-size:13px}
 #emoteBtn[aria-expanded="true"]{background:rgba(240,178,74,.45);border-color:var(--amber)}
-body.busy #emoteBtn{opacity:.22;pointer-events:none}
+body.busy #emoteBtn,body.aboard #emoteBtn{opacity:.22;pointer-events:none}
 #names{inset:0;pointer-events:none;overflow:hidden}
 #names .name{position:absolute;left:0;top:0;padding:2px 8px;border-radius:9px;background:rgba(12,16,18,.55);color:#f3ead6;font-size:12px;white-space:nowrap;will-change:transform}
 #names .name.say{background:rgba(232,177,90,.92);color:#2a1a06;font-weight:600}
 #online{top:calc(64px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);padding:3px 10px;border-radius:10px;background:rgba(12,16,18,.5);font-size:12px;color:var(--ink)}
 #placeFirst{display:block;font-size:11px;color:var(--amber)}
-#buffs{top:calc(160px + env(safe-area-inset-top,0px));left:calc(12px + env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:4px;pointer-events:none}
+#buffs{margin-top:6px;display:flex;flex-direction:column;gap:4px;pointer-events:none}
 #buffs span{align-self:flex-start;padding:3px 9px;border-radius:9px;background:rgba(232,177,90,.85);color:#2a1a06;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
 #fishMeter{left:50%;transform:translateX(-50%);bottom:calc(214px + env(safe-area-inset-bottom,0px));width:min(300px,calc(100vw - 40px));
   padding:10px 12px;border-radius:12px;background:rgba(18,24,28,.82);border:1px solid var(--panel-line)}

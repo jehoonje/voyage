@@ -231,7 +231,12 @@ function refreshContext() {
   document.body.classList.toggle('fight', fishing.state === 'fight');
   const busy = (actions.busy && !actions.sitting) || raft.busy; // sitting by a fire you can still open the camp menu
   document.body.classList.toggle('busy', busy); // aboard a raft the stick still rows, so it stays live
-  if (busy || raft.aboard) { setMenu(false); setEmoteMenu(false); }
+  document.body.classList.toggle('aboard', raft.aboard); // emotes need both feet on the ground
+  // A menu opened on purpose stays open until the player closes it or picks an item: only an action
+  // that takes the hands (or a raft being built) shuts it. While rowing, Make stays put — its
+  // land actions show as disabled with the reason, so nothing is silently taken away.
+  if (busy) setMenu(false);
+  if (busy || raft.aboard) setEmoteMenu(false);
 }
 function doContext() {
   const mode = ctxBtn.dataset.mode;
@@ -257,17 +262,19 @@ function menuItems() {
     if (f && f.mine && fires.isLit(f)) items.push(['douse', 'Put out the fire', 'It stays as your camp']);
     items.push(['stand', 'Stand up', 'Leave it burning']);
   } else {
+    const ab = raft.aboard; // a raft keeps your feet off the land: no camp or sign from the deck
     const opt = actions.campOption();
-    if (opt.kind === 'sit') items.push(['camp', 'Sit by the fire', `${opt.fire.mine ? 'Your' : (opt.fire.ownerName || 'Someone') + "'s"} campfire`]);
+    if (ab) items.push(['camp', 'Make camp', 'Step off the raft first', true]);
+    else if (opt.kind === 'sit') items.push(['camp', 'Sit by the fire', `${opt.fire.mine ? 'Your' : (opt.fire.ownerName || 'Someone') + "'s"} campfire`]);
     else if (opt.kind === 'relight') items.push(['camp', 'Relight your camp', `${RELIGHT_COST} wood · you have ${wood}`, wood < RELIGHT_COST]);
     else if (opt.kind === 'theirs') items.push(['camp', `${opt.fire.ownerName || 'Someone'}'s old camp`, 'Make your own a few steps away', true]);
     else items.push(['camp', 'Make camp', `${CAMP_COST} wood · you have ${wood}`, wood < CAMP_COST]);
-    if (!raft.aboard) {
+    if (!ab) {
       const spot = raft.launchSpot();
       items.push(['raft', 'Launch a raft', spot ? `${RAFT_COST} wood · you have ${wood}` : 'Stand by the water to launch one', !spot || wood < RAFT_COST]);
     }
     const signed = wdb.canWrite || NET_LOCAL;
-    items.push(['sign', 'Put up a sign', signed ? `${SIGN_COST} wood · everyone can read it` : 'Sign in to leave signs for others', !signed || wood < SIGN_COST]);
+    items.push(['sign', 'Put up a sign', ab ? 'Step off the raft first' : signed ? `${SIGN_COST} wood · everyone can read it` : 'Sign in to leave signs for others', ab || !signed || wood < SIGN_COST]);
   }
   return items;
 }

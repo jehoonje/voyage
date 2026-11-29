@@ -16,23 +16,27 @@
   <canvas id="view"></canvas>
   <div id="touch"></div>
 
-  <div id="stats" class="hud">
-    <div class="row"><span id="lvl">Me Lv.1</span><span id="area">0.00 km²</span></div>
-    <div class="bar"><i id="xpbar"></i></div>
-    <div class="row sub"><span id="xptxt">0 / 100 XP</span><span id="clock">7:12 AM</span></div>
+  <!-- top-left stack: the character card, the raft seats flush beneath it, then buff chips.
+       One column, so the panels can never overlap and there is no seam between them. -->
+  <div id="leftStack" class="hud">
+    <div id="stats">
+      <div class="row"><span id="lvl">Me Lv.1</span><span id="area">0.00 km²</span></div>
+      <div class="bar"><i id="xpbar"></i></div>
+      <div class="row sub"><span id="xptxt">0 / 100 XP</span><span id="clock">7:12 AM</span></div>
+    </div>
+    <div id="raftSeats" hidden aria-label="Raft">
+      <button id="raftToggle" class="rs-head" type="button" aria-expanded="true" aria-controls="raftBody" aria-label="Raft panel — fold or unfold">
+        <b>Raft</b><small id="raftSeatTag">2 seats</small>
+        <svg class="rs-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4.5 6 8.5 10 4.5"/></svg>
+      </button>
+      <div id="raftBody">
+        <ul id="raftSeatList"></ul>
+        <button id="raftOff" class="rs-off" type="button">Step off <span>E</span></button>
+      </div>
+    </div>
+    <div id="buffs" aria-live="polite"></div>
   </div>
   <div id="place" class="hud"><b id="placeName">—</b><small id="placeBiome"></small><small id="placeFirst" hidden></small></div>
-  <div id="raftSeats" class="hud" hidden aria-label="Raft">
-    <button id="raftToggle" class="rs-head" type="button" aria-expanded="true" aria-controls="raftBody" aria-label="Raft panel — fold or unfold">
-      <b>Raft</b><small id="raftSeatTag">2 seats</small>
-      <svg class="rs-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4.5 6 8.5 10 4.5"/></svg>
-    </button>
-    <div id="raftBody">
-      <ul id="raftSeatList"></ul>
-      <button id="raftOff" class="rs-off" type="button">Step off <span>E</span></button>
-    </div>
-  </div>
-  <div id="buffs" class="hud" aria-live="polite"></div>
   <div id="guide" class="hud" hidden>
     <span id="guideArrow" aria-hidden="true">▲</span>
     <div class="g-txt"><small>Goal <span id="guideStep"></span> <span id="guideDist"></span></small><b id="guideText"></b></div>
