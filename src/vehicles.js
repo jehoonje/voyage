@@ -40,14 +40,14 @@ export const VEHICLES = {
     name: 'Trail Buggy', lvl: 4, art: 'buggy',
     blurb: 'Takes rough ground and shallow fords · quickest of the three',
     speed: 9.2, accel: 2.0, brake: 3.6, turn: 1.7, radius: 0.95,
-    climb: 0.9, stepUp: 0.55, drop: 1.6, wade: 0.45, clearance: 0.04, deck: 0.54,
+    climb: 0.9, stepUp: 0.55, drop: 1.6, wade: 0.45, clearance: 0.04, deck: 0.42,
     hull: { l: 1.2, w: 0.55 }, seat: 'sit',
   },
   hover: {
     name: 'Hovercraft', lvl: 6, art: 'hover',
     blurb: 'Skims over land and water alike',
     speed: 8.8, accel: 2.4, brake: 3.2, turn: 1.5, radius: 1.15,
-    climb: 1.05, stepUp: 0.7, drop: Infinity, wade: Infinity, clearance: 0.3, deck: 0.62,
+    climb: 1.05, stepUp: 0.7, drop: Infinity, wade: Infinity, clearance: 0.3, deck: 0.72,
     hull: { l: 1.35, w: 0.78 }, seat: 'stand', amphibious: true,
   },
 };
@@ -116,14 +116,15 @@ function buildScooter() {
   // steering head: fork + stem + bar, all turning together
   const head = new THREE.Group();
   head.position.set(0, 0.19, 0.42);
-  head.rotation.x = -0.185;
+  head.rotation.x = -0.08;
   g.add(head);
-  mesh(tube(0.032, 1.0), M.steel, [0, 0.5, 0], [0, 0, 0], head);
-  mesh(box(0.6, 0.04, 0.04), M.steel, [0, 1.0, 0], [0, 0, 0], head);
-  mesh(tube(0.03, 0.13, 6), M.dark, [-0.29, 1.0, 0], [0, 0, Math.PI / 2], head);
-  mesh(tube(0.03, 0.13, 6), M.dark, [0.29, 1.0, 0], [0, 0, Math.PI / 2], head);
-  mesh(box(0.05, 0.34, 0.05), M.tealDark, [0, 0.66, 0.03], [0, 0, 0], head); // plate on the stem
-  mesh(box(0.34, 0.1, 0.14), M.teal, [0, 0.42, -0.03], [0.2, 0, 0], head); // a little front basket
+  mesh(tube(0.032, 0.78), M.steel, [0, 0.37, 0], [0, 0, 0], head);
+  // the bar sits exactly at the rider's hands (see the scooterPose arms)
+  mesh(box(0.44, 0.04, 0.04), M.steel, [0, 0.73, 0], [0, 0, 0], head).userData.tag = 'bar';
+  mesh(tube(0.032, 0.11, 6), M.dark, [-0.198, 0.73, 0], [0, 0, Math.PI / 2], head).userData.tag = 'gripL';
+  mesh(tube(0.032, 0.11, 6), M.dark, [0.198, 0.73, 0], [0, 0, Math.PI / 2], head).userData.tag = 'gripR';
+  mesh(box(0.05, 0.3, 0.05), M.tealDark, [0, 0.5, 0.03], [0, 0, 0], head); // plate on the stem
+  mesh(box(0.26, 0.1, 0.12), M.teal, [0, 0.52, -0.06], [0.2, 0, 0], head); // a little basket on the stem, under the hands
   const front = wheel(0.15, 0.085);
   front.position.set(0, -0.04, 0.02);
   head.add(front);
@@ -153,14 +154,14 @@ function buildBuggy() {
   for (const x of [-0.44, 0.44]) mesh(box(0.24, 0.05, 0.52), M.dark, [x, 0.5, 0.5], [0, 0, 0], g);
   // roll cage over the seat
   const bar = 0.04;
-  for (const [x, z] of [[-W, -0.62], [W, -0.62], [-W, 0.42], [W, 0.42]]) mesh(tube(bar, 0.9), M.steel, [x, 1.12, z], [0, 0, 0], g);
-  for (const z of [-0.62, 0.42]) mesh(tube(bar, W * 2), M.steel, [0, 1.57, z], [0, 0, Math.PI / 2], g);
-  for (const x of [-W, W]) mesh(tube(bar, 1.04), M.steel, [x, 1.57, -0.1], [Math.PI / 2, 0, 0], g);
-  // a canvas roof over the back half
-  mesh(box(W * 2 - 0.04, 0.05, 1.02), M.canvas, [0, 1.6, -0.1], [0, 0, 0], g);
-  // steering wheel on a short column
-  const wheelRim = mesh(new THREE.TorusGeometry(0.16, 0.03, 5, 12), M.dark, [0, 1.06, 0.3], [-0.55, 0, 0], g);
-  mesh(tube(0.024, 0.34, 6), M.steel, [0, 0.9, 0.42], [0.85, 0, 0], g);
+  for (const [x, z] of [[-W, -0.62], [W, -0.62], [-W, 0.42], [W, 0.42]]) mesh(tube(bar, 1.16), M.steel, [x, 1.24, z], [0, 0, 0], g);
+  for (const z of [-0.62, 0.42]) mesh(tube(bar, W * 2), M.steel, [0, 1.82, z], [0, 0, Math.PI / 2], g);
+  for (const x of [-W, W]) mesh(tube(bar, 1.04), M.steel, [x, 1.82, -0.1], [Math.PI / 2, 0, 0], g);
+  // a canvas roof over the seats, clear of a hat
+  mesh(box(W * 2 - 0.04, 0.05, 1.06), M.canvas, [0, 1.86, -0.1], [0, 0, 0], g).userData.tag = 'roof';
+  // steering wheel, set at the rider's hands
+  const wheelRim = mesh(new THREE.TorusGeometry(0.2, 0.032, 5, 14), M.dark, [0, 0.95, 0.29], [-0.5, 0, 0], g);
+  mesh(tube(0.024, 0.36, 6), M.steel, [0, 0.76, 0.42], [0.8, 0, 0], g);
   wheelRim.castShadow = false;
   // spare wheel on the back
   const spare = mesh(wheelGeo(0.3, 0.14, 10), M.tyre, [0, 0.78, -1.0], [0, 0, 0], g);
@@ -203,11 +204,14 @@ function buildHovercraft() {
   band.scale.set(1, 1, 1.3);
   const rim = mesh(new THREE.TorusGeometry(0.94, 0.035, 5, 20), M.deckWood, [0, 0.68, 0], [Math.PI / 2, 0, 0], g);
   rim.scale.set(1, 1.28, 1);
+  rim.userData.tag = 'deckTop';
+  mesh(new THREE.CircleGeometry(0.9, 16).rotateX(-Math.PI / 2), M.sandDark, [0, 0.69, 0], [0, 0, 0], g).userData.tag = 'deckFloor';
   // cockpit screen
   mesh(box(0.74, 0.3, 0.05), M.glass, [0, 0.82, 0.34], [-0.42, 0, 0], g).castShadow = false;
-  // tiller
-  mesh(tube(0.024, 0.34, 6), M.steel, [0, 0.76, 0.1], [0.35, 0, 0], g);
-  mesh(box(0.4, 0.035, 0.035), M.dark, [0, 0.9, 0.02], [0, 0, 0], g);
+  // tiller: a column from the deck up to where the rider's hands are
+  mesh(tube(0.026, 0.62, 6), M.steel, [0, 1.02, 0.17], [0.28, 0, 0], g);
+  mesh(box(0.38, 0.04, 0.04), M.dark, [0, 1.34, 0.3], [0, 0, 0], g).userData.tag = 'tiller';
+  mesh(tube(0.032, 0.1, 6), M.dark, [-0.17, 1.34, 0.3], [0, 0, Math.PI / 2], g);
   // two ducted fans astern
   for (const x of [-0.52, 0.52]) {
     const duct = mesh(new THREE.TorusGeometry(0.3, 0.055, 6, 14), M.steel, [x, 0.58, -0.95], [0, 0, 0], g);
