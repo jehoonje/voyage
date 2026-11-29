@@ -7,6 +7,7 @@
 // walker is pushed out of.
 import * as THREE from 'three';
 import { hash2 } from './noise.js';
+import { models } from './glb.js';
 import { sample, biome } from './world.js';
 
 const CELL = 168;
@@ -98,13 +99,15 @@ export function createRuins({ scene, world, P, progress, fx }) {
       const gh = sample(site.x + x, site.z + z).h;
       const h = 1.2 + hash2(i, 11) * 2.6;
       const w = 0.34 + hash2(i, 7) * 0.1; // radius at the foot
-      // a fluted column with a weathered top, some broken off square
-      if (hash2(i, 5) > 0.35) {
-        add(g, new THREE.CylinderGeometry(w * 0.86, w, h, 8), i % 2 ? M.stone : M.stoneDark, [x, gh + h / 2 - 0.1, z], [0, a, (hash2(i, 13) - 0.5) * 0.05]);
+      // a real carved column, broken off to its own height and leaning a little
+      const col = models.make('column', { fit: 'y', size: h + 0.5, yaw: a + (hash2(i, 13) - 0.5) * 0.3, tint: 1.55 });
+      if (col) {
+        col.position.set(x, gh - 0.15, z);
+        col.rotation.z = (hash2(i, 13) - 0.5) * 0.06;
+        g.add(col);
       } else {
-        add(g, box(w * 1.7, h, w * 1.7), M.stoneDark, [x, gh + h / 2 - 0.1, z], [0, a, (hash2(i, 13) - 0.5) * 0.08]);
+        add(g, new THREE.CylinderGeometry(w * 0.86, w, h, 8), i % 2 ? M.stone : M.stoneDark, [x, gh + h / 2 - 0.1, z], [0, a, 0]);
       }
-      add(g, new THREE.CylinderGeometry(w * 1.5, w * 1.6, 0.3, 8), M.stoneWarm, [x, gh + 0.1, z], [0, a, 0]); // a base
       if (hash2(i, 17) > 0.45) add(g, new THREE.IcosahedronGeometry(w * 1.1, 0), M.moss, [x + 0.08, gh + h - 0.12, z], [0.1, a, 0.1], [1, 0.4, 1]);
       solids.push({ x: site.x + x, z: site.z + z, r: w * 1.35, top: Infinity, ruin: site.key });
       columns.push({ i, x, z, gh, h });
@@ -123,7 +126,9 @@ export function createRuins({ scene, world, P, progress, fx }) {
         const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
         const my = Math.max(a.gh, b.gh) + best - 0.1;
         const len = Math.hypot(b.x - a.x, b.z - a.z) + 1.0;
-        add(g, box(len, 0.36, 0.7), M.stoneWarm, [mx, my, mz], [0, Math.atan2(b.x - a.x, b.z - a.z) + Math.PI / 2, 0]);
+        add(g, box(len, 0.36, 0.7), M.stoneWarm, [mx, my, mz], [0, Math.atan2(b.x - a.x, b.z - a.z) + Math.PI / 2, 0]); // the lintel stone
+        const fallen = models.make('lintel', { fit: 'x', size: len * 0.8, yaw: Math.atan2(b.x - a.x, b.z - a.z) + 0.6, tint: 1.45 });
+        if (fallen) { fallen.position.set(mx * 1.7 + 1.1, sample(site.x + mx * 1.7 + 1.1, site.z + mz * 1.7 - 0.8).h, mz * 1.7 - 0.8); g.add(fallen); }
       }
     }
     // ---- fallen drums of stone, half sunk in the ground
@@ -131,12 +136,21 @@ export function createRuins({ scene, world, P, progress, fx }) {
       const a = site.face + 1.1 + i * 2.1;
       const d = R + 1.4 + hash2(i, 19) * 2.4;
       const x = Math.sin(a) * d, z = Math.cos(a) * d, gh = sample(site.x + x, site.z + z).h;
-      add(g, new THREE.CylinderGeometry(0.34, 0.34, 1.4 + hash2(i, 23), 8), M.stone, [x, gh + 0.28, z], [Math.PI / 2, 0, a]);
+      const drum = models.make('column', { fit: 'y', size: 2.4 + hash2(i, 23) * 1.2, yaw: a, tint: 1.55 });
+      if (drum) {
+        drum.position.set(x, gh + 0.12, z);
+        drum.rotation.set(Math.PI / 2, a, 0.2); // toppled, lying in the grass
+        g.add(drum);
+      } else add(g, new THREE.CylinderGeometry(0.34, 0.34, 1.4 + hash2(i, 23), 8), M.stone, [x, gh + 0.28, z], [Math.PI / 2, 0, a]);
     }
     // ---- the altar: a slab on a low plinth, with three marks cut into its face
     const ax = 0, az = 0, ay = sample(site.x, site.z).h;
-    add(g, box(2.1, 0.5, 1.5), M.stoneDark, [ax, ay + 0.2, az], [0, site.face, 0]);
-    add(g, box(1.8, 0.22, 1.25), M.stoneWarm, [ax, ay + 0.56, az], [0, site.face, 0]);
+    const altarModel = models.make('altarStone', { fit: 'x', size: 2.3, yaw: site.face, tint: 1.5 });
+    if (altarModel) { altarModel.position.set(ax, ay - 0.04, az); g.add(altarModel); }
+    else {
+      add(g, box(2.1, 0.5, 1.5), M.stoneDark, [ax, ay + 0.2, az], [0, site.face, 0]);
+      add(g, box(1.8, 0.22, 1.25), M.stoneWarm, [ax, ay + 0.56, az], [0, site.face, 0]);
+    }
     const glyphs = [];
     for (let i = 0; i < 3; i++) {
       const gx = (i - 1) * 0.42;
@@ -154,11 +168,12 @@ export function createRuins({ scene, world, P, progress, fx }) {
       const a = site.face + Math.PI + (i - 1) * 1.15; // around the back, so you circle the altar
       const x = Math.sin(a) * PILLAR_R, z = Math.cos(a) * PILLAR_R;
       const gh = sample(site.x + x, site.z + z).h;
-      const rune = add(g, box(0.5, 0.9, 0.14), M.runeOff, [x - Math.sin(a) * 0.3, gh + 1.1, z - Math.cos(a) * 0.3], [0, a, 0]);
+      const plate = models.make('glyphPanel', { fit: 'y', size: 1.9, yaw: a + Math.PI, tint: 1.35 });
+      if (plate) { plate.position.set(x, gh - 0.05, z); g.add(plate); }
+      else add(g, box(0.7, 1.6, 0.7), M.stone, [x, gh + 0.8, z], [0, a, 0]);
+      const rune = add(g, box(0.5, 0.62, 0.1), M.runeOff, [x - Math.sin(a) * 0.42, gh + 1.1, z - Math.cos(a) * 0.42], [0, a, 0]);
       runes.push(rune);
-      add(g, box(0.7, 1.6, 0.7), M.stone, [x, gh + 0.8, z], [0, a, 0]);
-      add(g, box(0.86, 0.2, 0.86), M.stoneWarm, [x, gh + 1.68, z], [0, a, 0]);
-      for (let k = 0; k < i + 1; k++) add(g, box(0.06, 0.06, 0.04), M.glyph, [x - Math.sin(a) * 0.36, gh + 1.86 + k * 0.09, z - Math.cos(a) * 0.36], [0, a, 0]);
+      for (let k = 0; k < i + 1; k++) add(g, box(0.06, 0.06, 0.04), M.glyph, [x - Math.sin(a) * 0.5, gh + 1.78 + k * 0.09, z - Math.cos(a) * 0.5], [0, a, 0]);
       solids.push({ x: site.x + x, z: site.z + z, r: 0.55, top: Infinity, ruin: site.key });
     }
     return {

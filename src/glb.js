@@ -105,7 +105,7 @@ export function createModels(files = MODEL_FILES) {
    * fit: 'x' | 'y' | 'z'  the axis whose size is set;  size: metres.
    * yaw: radians about y.  sink: metres to drop it into the ground (rocks, tufts).
    */
-  function make(key, { fit = 'y', size: to = 1, yaw = 0, sink = 0, center = true, ground = true, only = null } = {}) {
+  function make(key, { fit = 'y', size: to = 1, yaw = 0, sink = 0, center = true, ground = true, only = null, tint = 0 } = {}) {
     const t = templates.get(key);
     if (!t) return null;
     const g = new THREE.Group();
@@ -116,6 +116,13 @@ export function createModels(files = MODEL_FILES) {
     g.add(inst);
     g.rotation.y = yaw;
     if (sink) g.position.y = -sink;
+    if (tint) { // this copy gets its own materials, brightened (the same file elsewhere stays as it is)
+      inst.traverse((o) => {
+        if (!o.isMesh) return;
+        const swap = (m) => { const c = m.clone(); c.color.multiplyScalar(tint); return c; };
+        o.material = Array.isArray(o.material) ? o.material.map(swap) : swap(o.material);
+      });
+    }
     if (only) { // keep just the parts whose material is named here (a model's timber, without its rock)
       inst.traverse((o) => {
         if (!o.isMesh) return;
