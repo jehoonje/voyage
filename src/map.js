@@ -1,10 +1,27 @@
 // Full-screen exploration map: only revealed cells are drawn. Drag / pinch / wheel to navigate.
+//
+// Landmarks ride on it: a mine's mouth and a broken ring of columns stand as pins on the land you
+// have charted, so "where was that mine?" has an answer. A landmark still standing in the dark is
+// not given away, but the nearest few show as a faint dashed pin, and while they are off the edge of
+// the map a small arrow on the rim says which way to walk.
 import { clamp, mix, sstep } from './noise.js';
 import { sample, groundColor } from './world.js';
 import { CELL } from './progress.js';
+import { KINDS, landmarksIn, sitesWithin, LANDMARK_NAME } from './landmarks.js';
 
 const LEGEND = [['Forest', '#527f3a'], ['Jungle', '#30702b'], ['Meadow', '#94bf59'], ['Desert', '#e3b570'],
   ['Beach', '#e8d499'], ['Mountain', '#80766b'], ['Snowy peak', '#f2f4f7'], ['Water', '#3f8fc4']];
+const LANDMARKS = [['Mine', 'mine'], ['Ruin', 'ruin'], ['Uncharted', 'hint']];
+const HINT_M = 2800; // a landmark still in the dark this close shows as a faint pin (the nearest few)
+const HINT_N = 3; // per kind
+const DIRS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+const MINE_INK = '#f2c35c', RUIN_INK = '#e6dcc6';
+const inkOf = (kind) => (kind === 'mine' ? MINE_INK : RUIN_INK);
+
+/** how far away a place is, in the map's own words */
+const far = (m) => (m < 950 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1) + ' km');
+/** the compass word for a step (dx, dz): the map's north is -z */
+const bear = (dx, dz) => DIRS[((Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) % 8) + 8) % 8];
 
 /**
  * extra: getCamps() → your camps [{ x, z, lit }], getSigns() → nearby signs, placeNote() → text about where you are,
@@ -15,9 +32,13 @@ export function createMap(progress, getPlayer, extra = {}) {
   const el = $('map'), cv = $('mapCv'), ctx = cv.getContext('2d');
   const st = progress.state;
   let open = false, zoom = 6, cx = 0, cz = 0, raf = 0, travel = false, moved = 0;
+  let picked = null; // the landmark last tapped: { kind, key, x, z, known }
   const colors = new Map(), tmp = [0, 0, 0];
+  const marks = []; // where each landmark was drawn last, for tapping
+  const labelBoxes = [];
 
-  $('legend').innerHTML = LEGEND.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('');
+  $('legend').innerHTML = LEGEND.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')
+    + LANDMARKS.map(([n, cls]) => `<span><i class="lm ${cls}"></i>${n}</span>`).join('');
 
   function cellColor(i, j, k) {
     let c = colors.get(k);
@@ -33,6 +54,161 @@ export function createMap(progress, getPlayer, extra = {}) {
     colors.set(k, c);
     return c;
   }
+
+  /* ------------------------------- landmarks ------------------------------- */
+
+  /** has this ground been walked (or its neighbour, so a pin on a charted edge is not lost)? */
+  function charted(x, z) {
+    const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL);
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      if (st.cells.has(ci + di + ',' + (cj + dj))) return true;
+    }
+    return false;
+  }
+  /** a landmark the map may name plainly: on charted ground, or one you have already been to */
+  const known = (s) => (s.kind === 'mine' ? st.mines.has(s.key) : st.ruins.has(s.key)) || charted(s.x, s.z);
+
+  const roundRect = (x, y, w, h, r) => {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  };
+
+  /** a mine: a knoll with a gold rim and its timbered mouth lit */
+  function minePin(sx, sy, r) {
+    ctx.beginPath();
+    ctx.moveTo(sx - r, sy + r * 0.72);
+    ctx.bezierCurveTo(sx - r * 0.98, sy - r * 0.32, sx - r * 0.62, sy - r * 0.98, sx, sy - r * 0.98);
+    ctx.bezierCurveTo(sx + r * 0.62, sy - r * 0.98, sx + r * 0.98, sy - r * 0.32, sx + r, sy + r * 0.72);
+    ctx.closePath();
+    ctx.fillStyle = '#2b2219'; ctx.fill();
+    ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(1.6, r * 0.24); ctx.strokeStyle = MINE_INK; ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(sx - r * 0.42, sy + r * 0.72);
+    ctx.lineTo(sx - r * 0.42, sy + r * 0.12);
+    ctx.arc(sx, sy + r * 0.12, r * 0.42, Math.PI, 0);
+    ctx.lineTo(sx + r * 0.42, sy + r * 0.72);
+    ctx.closePath();
+    ctx.fillStyle = '#ffd071'; ctx.fill();
+  }
+
+  /** a ruin: two broken columns, a lintel across them and the rune that still glows */
+  function ruinPin(sx, sy, r) {
+    const colW = Math.max(2, r * 0.34), foot = sy + r * 0.78;
+    const L = sx - r * 0.62, R = sx + r * 0.62;
+    ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(1.1, r * 0.16); ctx.strokeStyle = '#2a2318';
+    ctx.fillStyle = '#efe5cf';
+    for (const [x, top] of [[L, sy - r * 0.16], [R, sy - r * 0.5]]) {
+      ctx.beginPath(); ctx.rect(x - colW / 2, top, colW, foot - top); ctx.fill(); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.rect(L - colW * 0.9, sy - r * 0.9, R - L + colW * 1.8, colW * 1.3); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(sx, sy + r * 0.2, Math.max(1.4, r * 0.22), 0, Math.PI * 2);
+    ctx.fillStyle = '#7fe6c6'; ctx.fill();
+  }
+
+  /** a landmark you have not walked to yet: a dashed ring and a question mark */
+  function hintPin(sx, sy, r, ink) {
+    ctx.save();
+    ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(24,20,15,.34)'; ctx.fill();
+    ctx.setLineDash([2.6, 2.6]); ctx.lineWidth = 1.5; ctx.strokeStyle = ink; ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = `700 ${Math.round(r * 1.45)}px ui-sans-serif, system-ui, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = ink; ctx.fillText('?', sx, sy + 0.5);
+    ctx.restore();
+  }
+
+  /** a small named pill, skipped when it would sit on top of one already drawn */
+  function pinLabel(text, sx, sy, ink, force = false) {
+    ctx.save();
+    ctx.font = '600 10px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif';
+    const w = Math.ceil(ctx.measureText(text).width) + 10, h = 14;
+    const x = Math.round(sx - w / 2), y = Math.round(sy - h / 2);
+    const box = [x - 1, y - 1, x + w + 1, y + h + 1];
+    if (!force) {
+      for (const b of labelBoxes) if (box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]) { ctx.restore(); return; }
+    }
+    labelBoxes.push(box);
+    roundRect(x, y, w, h, 4);
+    ctx.fillStyle = 'rgba(26,21,15,.84)'; ctx.fill();
+    ctx.globalAlpha = 0.6; ctx.lineWidth = 1; ctx.strokeStyle = ink; ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.fillStyle = '#f6ecd8'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, sx, sy + 0.5);
+    ctx.restore();
+  }
+
+  /** a pin beyond the rim of the map: an arrow on the edge, pointing the way to walk */
+  function edgeArrow(sx, sy, w, h, ink, text) {
+    const pad = { top: w < 520 ? 128 : 94, bottom: w < 520 ? 160 : 120, left: 34, right: w < 520 ? 76 : 118 };
+    const mx = w / 2, my = h / 2, dx = sx - mx, dy = sy - my;
+    const kx = dx > 0 ? (w - pad.right - mx) / dx : dx < 0 ? (pad.left - mx) / dx : Infinity;
+    const ky = dy > 0 ? (h - pad.bottom - my) / dy : dy < 0 ? (pad.top - my) / dy : Infinity;
+    const k = Math.min(kx, ky);
+    if (!isFinite(k) || k >= 1) return false;
+    const ex = mx + dx * k, ey = my + dy * k, a = Math.atan2(dy, dx);
+    ctx.save();
+    ctx.translate(ex, ey); ctx.rotate(a + Math.PI / 2); // the tip looks the way the pin lies
+    ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(6.5, 5); ctx.lineTo(0, 2.2); ctx.lineTo(-6.5, 5); ctx.closePath();
+    ctx.fillStyle = ink; ctx.globalAlpha = 0.92; ctx.fill();
+    ctx.restore();
+    pinLabel(text, ex - Math.cos(a) * (text.length * 2.9 + 11), ey - Math.sin(a) * 15, ink);
+    return true;
+  }
+
+  function drawLandmarks(x0, x1, z0, z1, w, h, toScreen, p) {
+    labelBoxes.length = 0;
+    const onScreen = (sx, sy) => sx > -30 && sy > -30 && sx < w + 30 && sy < h + 30;
+
+    // the nearest few still standing in the dark: a faint pin, or an arrow if they are off the map
+    for (const kind of KINDS) {
+      const ink = inkOf(kind), near = [];
+      for (const s of sitesWithin(kind, p.x, p.z, HINT_M)) {
+        if (known(s)) continue;
+        near.push(s);
+        if (near.length >= HINT_N) break;
+      }
+      let seen = false;
+      for (const s of near) {
+        const [sx, sy] = toScreen(s.x, s.z);
+        if (!onScreen(sx, sy)) continue;
+        seen = true;
+        hintPin(sx, sy, 6.4, ink);
+        marks.push({ ...s, sx, sy, known: false });
+      }
+      if (!seen && near.length) { // nothing of this kind in sight: point the way from the rim
+        const [sx, sy] = toScreen(near[0].x, near[0].z);
+        edgeArrow(sx, sy, w, h, ink, `${LANDMARK_NAME[kind]} · ${far(near[0].d)} ${bear(near[0].x - p.x, near[0].z - p.z)}`);
+      }
+    }
+
+    // charted ground: clear pins with their names
+    const r = clamp(zoom * 1.15, 6.2, 9);
+    for (const s of landmarksIn(x0, x1, z0, z1)) {
+      if (!known(s)) continue;
+      const [sx, sy] = toScreen(s.x, s.z);
+      if (!onScreen(sx, sy)) continue;
+      if (s.kind === 'mine') minePin(sx, sy, r); else ruinPin(sx, sy, r);
+      marks.push({ ...s, sx, sy, known: true });
+      if (zoom >= 4) pinLabel(LANDMARK_NAME[s.kind], sx, sy + r + 10, inkOf(s.kind));
+    }
+
+    // what you last tapped: ringed, with how far it is from where you stand
+    if (picked) {
+      const m = marks.find((k) => k.kind === picked.kind && k.key === picked.key);
+      if (m) {
+        const ink = inkOf(m.kind);
+        ctx.save();
+        ctx.beginPath(); ctx.arc(m.sx, m.sy, r + 5, 0, Math.PI * 2);
+        ctx.setLineDash([4, 3]); ctx.lineWidth = 1.6; ctx.strokeStyle = '#fff6e2'; ctx.stroke();
+        ctx.restore();
+        pinLabel(`${LANDMARK_NAME[m.kind]} · ${far(Math.hypot(m.x - p.x, m.z - p.z))} ${bear(m.x - p.x, m.z - p.z)}`,
+          m.sx, m.sy - r - 14, ink, true);
+      }
+    }
+  }
+
+  /* -------------------------------- drawing -------------------------------- */
 
   function draw() {
     const dpr = Math.min(devicePixelRatio, 2), w = cv.clientWidth, h = cv.clientHeight;
@@ -52,6 +228,8 @@ export function createMap(progress, getPlayer, extra = {}) {
       }
     }
     const toScreen = (x, z) => [w / 2 + (x / CELL - cx) * zoom, h / 2 + (z / CELL - cz) * zoom];
+    const p = getPlayer();
+    marks.length = 0;
     // signs: small posts
     for (const sg of (extra.getSigns ? extra.getSigns() : [])) {
       const [sx, sy] = toScreen(sg.x, sg.z);
@@ -67,7 +245,9 @@ export function createMap(progress, getPlayer, extra = {}) {
       ctx.lineWidth = 2; ctx.strokeStyle = travel ? '#f3ead6' : '#2a1a06'; ctx.stroke();
       if (c.lit) { ctx.beginPath(); ctx.moveTo(sx, sy - r * 0.7); ctx.quadraticCurveTo(sx + r * 0.5, sy, sx, sy + r * 0.45); ctx.quadraticCurveTo(sx - r * 0.5, sy, sx, sy - r * 0.7); ctx.fillStyle = '#ffd870'; ctx.fill(); }
     }
-    const p = getPlayer();
+    // mines and old ruins, charted land plainly and the dark with a hint
+    drawLandmarks((cx - w / 2 / zoom) * CELL, (cx + w / 2 / zoom) * CELL,
+      (cz - h / 2 / zoom) * CELL, (cz + h / 2 / zoom) * CELL, w, h, toScreen, p);
     const px = w / 2 + (p.x / CELL - cx) * zoom, py = h / 2 + (p.z / CELL - cz) * zoom;
     ctx.save();
     ctx.translate(px, py);
@@ -78,8 +258,12 @@ export function createMap(progress, getPlayer, extra = {}) {
     ctx.fill(); ctx.stroke();
     ctx.restore();
     const note = extra.placeNote ? extra.placeNote() : '';
-    $('mapStat').textContent = travel ? 'Tap one of your camps to travel there'
+    let stat = travel ? 'Tap one of your camps to travel there'
       : `Revealed ${progress.areaKm2().toFixed(2)} km² · ${st.regions.size} regions found · ${st.biomes.size}/9 terrains` + (note ? ' · ' + note : '');
+    if (picked && !travel) {
+      stat += ` · ${LANDMARK_NAME[picked.kind]} ${far(Math.hypot(picked.x - p.x, picked.z - p.z))} ${bear(picked.x - p.x, picked.z - p.z)}${picked.known ? '' : ' (uncharted)'}`;
+    }
+    $('mapStat').textContent = stat;
   }
   const request = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); };
   const center = () => { const p = getPlayer(); cx = p.x / CELL; cz = p.z / CELL; };
@@ -87,16 +271,16 @@ export function createMap(progress, getPlayer, extra = {}) {
   function toggle() {
     open = !open;
     el.hidden = !open;
-    if (!open) travel = false;
+    if (!open) { travel = false; picked = null; }
     if (open) { center(); request(); }
   }
   /** open the map to pick a camp to travel to (zoomed out to show them all) */
   function openTravel() {
     travel = true;
     const camps = extra.getCamps ? extra.getCamps() : [], p = getPlayer();
-    let far = 0; for (const c of camps) far = Math.max(far, Math.abs(c.x - p.x), Math.abs(c.z - p.z));
+    let farAway = 0; for (const c of camps) farAway = Math.max(farAway, Math.abs(c.x - p.x), Math.abs(c.z - p.z));
     if (!open) toggle();
-    zoom = clamp((Math.min(cv.clientWidth, cv.clientHeight) * 0.42) / Math.max(4, far / CELL), 1.5, 12);
+    zoom = clamp((Math.min(cv.clientWidth, cv.clientHeight) * 0.42) / Math.max(4, farAway / CELL), 1.5, 12);
     request();
   }
   $('closeMap').addEventListener('click', toggle);
@@ -123,15 +307,26 @@ export function createMap(progress, getPlayer, extra = {}) {
   const up = (e) => {
     const tap = ptrs.size === 1 && moved < 8 && e.type === 'pointerup';
     ptrs.delete(e.pointerId);
-    if (!tap || !travel || !extra.onTravel) return;
-    // a tap in travel mode: the camp under the finger
-    const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, w = cv.clientWidth, h = cv.clientHeight;
-    let best = null, bd = 22 * 22;
-    for (const c of (extra.getCamps ? extra.getCamps() : [])) {
-      const sx = w / 2 + (c.x / CELL - cx) * zoom, sy = h / 2 + (c.z / CELL - cz) * zoom, d = (sx - mx) ** 2 + (sy - my) ** 2;
-      if (d < bd) { bd = d; best = c; }
+    if (!tap) return;
+    const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    if (travel) {
+      if (!extra.onTravel) return;
+      // a tap in travel mode: the camp under the finger
+      const w = cv.clientWidth, h = cv.clientHeight;
+      let best = null, bd = 22 * 22;
+      for (const c of (extra.getCamps ? extra.getCamps() : [])) {
+        const sx = w / 2 + (c.x / CELL - cx) * zoom, sy = h / 2 + (c.z / CELL - cz) * zoom, d = (sx - mx) ** 2 + (sy - my) ** 2;
+        if (d < bd) { bd = d; best = c; }
+      }
+      if (best) { toggle(); extra.onTravel(best); }
+      return;
     }
-    if (best) { toggle(); extra.onTravel(best); }
+    // a tap on a landmark names it in the line at the top; a second tap lets it go
+    let best = null, bd = 20 * 20;
+    for (const m of marks) { const d = (m.sx - mx) ** 2 + (m.sy - my) ** 2; if (d < bd) { bd = d; best = m; } }
+    picked = best && !(picked && picked.kind === best.kind && picked.key === best.key)
+      ? { kind: best.kind, key: best.key, x: best.x, z: best.z, known: best.known } : null;
+    request();
   };
   cv.addEventListener('pointerup', up);
   cv.addEventListener('pointercancel', up);
