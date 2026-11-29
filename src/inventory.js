@@ -118,15 +118,31 @@ export function createInventory(progress, { canCook, onCook, bitingNow } = {}) {
     }).join('');
   }
 
+  function renderLog() {
+    const p = progress;
+    const lines = [
+      ['Mines found', p.minesFound ? p.minesFound() : 0, 'A timbered mouth in the mountains, with ore in the walls'],
+      ['Altars opened', p.ruinsFound ? p.ruinsFound() : 0, 'Runes touched in the order the marks asked'],
+      ['Rides unlocked', [2, 4, 6].filter((l) => (p.state.lvl || 1) >= l).length, 'Scooter, buggy, hovercraft'],
+      ['Gear made', p.state.craft ? Object.keys(p.state.craft).length : 0, 'Pickaxe, lantern, boots, compass'],
+      ['Fish recorded', Object.values(p.state.codex || {}).filter((c) => c && c.n).length, 'In the field guide'],
+      ['Terrains walked', (p.state.biomes || new Set()).size, 'Of the nine'],
+    ];
+    $('logCount').textContent = 'An explorer\u2019s journal · what you have found so far';
+    $('logList').innerHTML = lines.map(([n, v, d]) => `<li><span class="ico"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="8" y="5" width="24" height="30" rx="3" fill="#3d4a52"/><path d="M13 14h14M13 20h14M13 26h9" stroke="#e8dcbe" stroke-width="1.6"/></svg></span>`
+      + `<span class="txt"><b>${n}</b><small>${d}</small></span><span class="num">${v}</span></li>`).join('');
+  }
+
   function render() {
     renderBag();
     if (panel.hidden) return;
     if (tab === 'fish') renderFish();
     if (tab === 'land') renderLand();
+    if (tab === 'log') renderLog();
   }
   function show(which) {
     tab = which;
-    for (const [t, pane] of [['bag', 'paneBag'], ['fish', 'paneFish'], ['land', 'paneLand']]) {
+    for (const [t, pane] of [['bag', 'paneBag'], ['fish', 'paneFish'], ['land', 'paneLand'], ['log', 'paneLog']]) {
       $(pane).hidden = t !== which;
       panel.querySelector(`[data-tab="${t}"]`).setAttribute('aria-selected', t === which);
     }

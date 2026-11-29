@@ -104,8 +104,8 @@ export function createWeather(scene, { force = null } = {}) {
     get state() { return state; },
     /** called with the new state name when the weather turns */
     onChange(f) { listeners.push(f); },
-    /** bio: biome weights at the player; light: env.light (day / night) */
-    update(dt, camera, bio, light) {
+    /** bio: biome weights at the player; light: env.light (day / night); alt: how high they stand */
+    update(dt, camera, bio, light, alt = 0) {
       t += dt;
       if ((timer -= dt) <= 0) {
         const next = pick();
@@ -123,6 +123,8 @@ export function createWeather(scene, { force = null } = {}) {
       out.rain = fall * (1 - cold) * (1 - dry);
       out.snow = fall * cold + (state === 'cloudy' ? 0.25 * cold : 0);
       out.dust = fall * dry;
+      // a high shoulder blows a little snow even under a fair sky: the air up here is below freezing
+      out.snow += Math.max(0, Math.min(1, (alt - 46) / 16)) * 0.22 * (1 - out.rain * 0.6) * (1 - dry);
       out.fog = cur.fog * (1 - dry * 0.7);
       out.wet += ((out.rain > 0.2 ? 1 : 0) - out.wet) * dt * (out.rain > 0.2 ? 0.05 : 0.008);
       out.snowCover += ((out.snow > 0.2 ? 1 : 0) - out.snowCover) * dt * (out.snow > 0.2 ? 0.02 : 0.006);
