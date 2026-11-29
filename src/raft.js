@@ -14,8 +14,87 @@ const SPEED = 6.2; // m/s at full effort (run 4.8)
 const TURN_RATE = 2.0; // rad/s
 const ACCEL = 1.5, DRAG = 1.1;
 const MIN_DEPTH = 0.35; // a log raft draws almost nothing: knee-deep water will float it
+const LAUNCH_DEPTH = 0.18; // water this shallow still takes one, once it is shoved off the edge
+const LAUNCH_REACH = 14; // metres around the player searched for water
 const DECK = 0.17; // deck height above the raft's waterline origin
 const HALF_W = 0.9, HALF_L = 1.3;
+
+/** bearings tried first: where the character faces, then a little either side */
+const AIM = [0, 0.22, -0.22, 0.45, -0.45, 0.7, -0.7, 1.0, -1.0];
+/** the rest of the circle, nearest the facing first */
+const AROUND = (() => {
+  const list = [];
+  for (let k = 1; k < 24; k++) {
+    const da = (k / 24) * Math.PI * 2;
+    list.push(da > Math.PI ? da - Math.PI * 2 : da);
+  }
+  return list.sort((a, b) => Math.abs(a) - Math.abs(b));
+})();
+
+/**
+ * Does the hull float at (x,z) heading hdg? Only the bow, the middle and a point
+ * aft of the stern are tested, against water a touch shallower than it floats in:
+ * the raft can be shoved off a shallow bank and slide along it, but not rowed up
+ * onto dry land. `depth(x,z)` is metres of water under the ground point.
+ */
+function hullAfloat(x, z, hdg, depth) {
+  const c = Math.cos(hdg), s = Math.sin(hdg);
+  for (const [lx, lz] of [[0, HALF_L * 0.85], [0, 0], [0, -HALF_L * 0.55]]) {
+    if (depth(x + lx * c + lz * s, z - lx * s + lz * c) < MIN_DEPTH - 0.25) return false;
+  }
+  return true;
+}
+
+/**
+ * Where a raft can be put down from where the player stands, or null.
+ * `depth(x,z)` is metres of water (negative on dry land).
+ *
+ * The character only turns while walking, so a player who stopped on a beach
+ * after walking along it is looking across the bay, not at it; searching only a
+ * narrow fan ahead of the feet is why the camp menu used to answer "No open
+ * water here" at the water's edge. So: the water you are facing first, then
+ * every bearing within LAUNCH_REACH, nearest one first. Shallow water at the
+ * edge counts too, and the spot is nudged out along the launch heading until
+ * the whole hull floats, so a gently shelving beach still works.
+ */
+export function findLaunchSpot(P, depth) {
+  if (P.riding) return null;
+  if (!P.swim && !P.grounded) return null; // mid-jump: no footing to push from
+  if (!P.swim && depth(P.x, P.z) < -12) return null; // well up a cliff, not at the water
+
+  const search = (minDepth) => {
+    const valid = (x, z, a) => depth(x, z) > minDepth && hullAfloat(x, z, a, depth);
+    const at = (r, bearings) => {
+      for (const da of bearings) {
+        const a = P.face + da, x = P.x + Math.sin(a) * r, z = P.z + Math.cos(a) * r;
+        if (valid(x, z, a)) return { x, z, a, d: r };
+      }
+      return null;
+    };
+    let spot = null;
+    for (let r = 1.4; r <= 9 && !spot; r += 0.4) spot = at(r, AIM);
+    if (!spot) for (let r = 1.2; r <= LAUNCH_REACH && !spot; r += 0.6) spot = at(r, AROUND);
+    return spot;
+  };
+
+  // knee-deep first; if the only water around is a puddle at the edge, take it
+  const spot = search(LAUNCH_DEPTH) || search(MIN_DEPTH - 0.25 + 0.02);
+  if (!spot) return null;
+
+  // shove it off the shallows: step out along the heading while the water deepens
+  const sx = Math.sin(spot.a), sz = Math.cos(spot.a);
+  if (depth(spot.x, spot.z) < MIN_DEPTH) {
+    for (let k = 0.5; k <= 2.001; k += 0.5) {
+      const x = spot.x + sx * k, z = spot.z + sz * k;
+      if (depth(x, z) >= MIN_DEPTH && hullAfloat(x, z, spot.a, depth)) {
+        spot.x = x; spot.z = z;
+        break;
+      }
+    }
+    spot.d = Math.hypot(spot.x - P.x, spot.z - P.z);
+  }
+  return spot;
+}
 
 /** a raft's two seats: local z from the middle of the deck, +z being forward */
 const SEATS = [
@@ -65,7 +144,6 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
   const coilGeo = new THREE.TorusGeometry(0.14, 0.038, 5, 12).rotateX(-Math.PI / 2);
 
   const depth = (x, z) => -sample(x, z).h; // metres of water under (x,z)
-  const floats = (x, z) => depth(x, z) > MIN_DEPTH;
   const wave = (now, seed) => Math.sin(now * 0.0015 + seed) * 0.045 + Math.sin(now * 0.0031 + seed * 2.3) * 0.018;
 
   function makeRaft(x, z, hdg) {
@@ -163,25 +241,13 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
   }
 
   /* ---------- building one ---------- */
-  /** open water 2–8 m ahead (or just off to either side), or null */
-  function launchSpot() {
-    if (P.swim || P.riding || !P.grounded) return null;
-    if (sample(P.x, P.z).h < 0.2) return null; // stand on the bank, not in the shallows
-    for (const da of [0, 0.25, -0.25, 0.5, -0.5, 0.85, -0.85]) {
-      const a = P.face + da, sx = Math.sin(a), sz = Math.cos(a);
-      for (let d = 2.2; d <= 8; d += 0.4) {
-        const x = P.x + sx * d, z = P.z + sz * d;
-        if (floats(x, z) && floats(x + sx * 1.1, z + sz * 1.1)) return { x, z, a, d };
-      }
-    }
-    return null;
-  }
+  const launchSpot = () => findLaunchSpot(P, depth);
 
   function build() {
     if (riding) { progress.toast('Raft', 'Step off first', 'You are already aboard one'); return null; }
     const spot = launchSpot();
     if (!spot) {
-      progress.toast('Raft', 'No open water here', 'Stand on a beach or riverbank facing the water');
+      progress.toast('Raft', 'No water to launch on', `Find a beach, a river or the sea — within ${LAUNCH_REACH} m`);
       return null;
     }
     const have = progress.count('wood');
@@ -262,18 +328,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
     return true;
   }
 
-  /**
-   * Can the hull sit at (x,z) heading hdg? Only the bow and the stern are tested,
-   * and against water a touch shallower than it floats in: the raft can be shoved
-   * off a shallow bank and slide along it, but not rowed up onto dry land.
-   */
-  function clearWater(x, z, hdg) {
-    const c = Math.cos(hdg), s = Math.sin(hdg);
-    for (const [lx, lz] of [[0, HALF_L * 0.85], [0, 0], [0, -HALF_L * 0.55]]) {
-      if (depth(x + lx * c + lz * s, z - lx * s + lz * c) < MIN_DEPTH - 0.25) return false;
-    }
-    return true;
-  }
+  const clearWater = (x, z, hdg) => hullAfloat(x, z, hdg, depth);
 
   return {
     get aboard() { return !!riding; },
@@ -288,6 +343,8 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
     clearSeat(r, id) { if (r) { r.taken[id] = null; hud(); } },
     get cost() { return RAFT_COST; },
     canBuild() { return progress.count('wood') >= RAFT_COST && !!launchSpot(); },
+    /** the spot a raft would go to right now, for the UI (null if none) */
+    launchSpot,
     build, board, stepOff, nearRaft,
 
     /** move the hero (and every raft's bob) — returns the rowing pose while aboard */
