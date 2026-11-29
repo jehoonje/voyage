@@ -237,6 +237,7 @@ function refreshContext() {
   // land actions show as disabled with the reason, so nothing is silently taken away.
   if (busy) setMenu(false);
   if (busy || raft.aboard) setEmoteMenu(false);
+  if (!campMenu.hidden && menuKey !== menuKeyNow()) renderMenu();
 }
 function doContext() {
   const mode = ctxBtn.dataset.mode;
@@ -280,10 +281,18 @@ function menuItems() {
 }
 function setMenu(open) {
   if (open) {
-    campMenu.innerHTML = menuItems().map(([k, b, sm, off]) => `<button class="mi" data-k="${k}"${off ? ' disabled' : ''}><b>${b}</b><small>${sm}</small></button>`).join('');
+    renderMenu();
     setEmoteMenu(false);
   }
   campMenu.hidden = !open; campBtn.setAttribute('aria-expanded', open);
+}
+/* the open menu follows the game: boarding, stepping off, sitting or spending wood redraws it in place,
+   so a label like "Step off the raft first" never outlives the raft you left */
+let menuKey = '';
+const menuKeyNow = () => [raft.aboard, actions.sitting, progress.count('wood'), actions.sitting ? '' : actions.campOption().kind].join('|');
+function renderMenu() {
+  campMenu.innerHTML = menuItems().map(([k, b, sm, off]) => `<button class="mi" data-k="${k}"${off ? ' disabled' : ''}><b>${b}</b><small>${sm}</small></button>`).join('');
+  menuKey = menuKeyNow();
 }
 campMenu.addEventListener('click', (e) => {
   const b = e.target.closest('[data-k]'); if (!b || b.disabled) return;
