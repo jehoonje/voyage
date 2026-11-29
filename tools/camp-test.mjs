@@ -38,6 +38,12 @@ const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${con
   };
   box('domeTent', 4.3, 1.85, 3.9);
   box('telescope', 1.5, 2.6, 1.1);
+  // the telescope file brings a 'tilt' clip: a barrel that turns
+  const barrel = new THREE.Object3D(); barrel.name = 'telescope-barrel';
+  const apart = new THREE.Group(); apart.add(barrel);
+  models.install('telescope', apart, [new THREE.AnimationClip('tilt', 4, [
+    new THREE.QuaternionKeyframeTrack('telescope-barrel.quaternion', [0, 4], [0, 0, 0, 1, 0, 0.38, 0, 0.92]),
+  ])]);
 }
 
 const items = {}, toasts = [], buffs = [];
@@ -179,6 +185,7 @@ const camp = createCamp({ scene, world, P, progress, fx, time: () => clock });
 
   const xp0 = xp;
   ok('looking through the telescope starts', camp.look() === true);
+  ok('and the telescope model tilts its barrel to the sky', camp.tilting === true);
   ok('the sky panel is shown', el('stars').hidden === false);
   const first = camp.constellation;
   ok('a constellation is on show', !!first && !!first.name, first ? first.name : 'none');
@@ -189,6 +196,7 @@ const camp = createCamp({ scene, world, P, progress, fx, time: () => clock });
 
   clearToasts();
   ok('stepping back closes the sky', camp.stopLooking() === true && el('stars').hidden === true && camp.observing === false);
+  ok('and the barrel rests again', camp.tilting === false);
 
   // every other one, one per look, never the same twice
   const seen = new Set(progress.state.stars);

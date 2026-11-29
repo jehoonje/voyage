@@ -181,9 +181,9 @@ export function createModels(files = MODEL_FILES) {
   }
 
   /** testing aid: register a stand-in template so a test can build objects without the network */
-  function install(key, group) {
+  function install(key, group, clips = []) {
     const box = new THREE.Box3().setFromObject(group);
-    templates.set(key, { scene: group, box, size: box.getSize(new THREE.Vector3()), center: box.getCenter(new THREE.Vector3()), clips: [] });
+    templates.set(key, { scene: group, box, size: box.getSize(new THREE.Vector3()), center: box.getCenter(new THREE.Vector3()), clips });
   }
 
   return {

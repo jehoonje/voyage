@@ -310,6 +310,8 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
     get constellation() { return observing ? observing.con : null; },
     get busy() { return !!restPhase; },
     get building() { return campJob; },
+    /** the telescope's own tilt clip is running (the barrel lifting to the sky) */
+    get tilting() { return !!tilt && tilt.isRunning() && !tilt.paused; },
     pitchTent, rest, setTelescope, look, stopLooking,
     nearTent, nearScope, colliders, nextConstellation,
     starsSeen, total: CONSTELLATIONS.length,
@@ -383,7 +385,7 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
       return {
         tent: tent ? { x: +tent.x.toFixed(1), z: +tent.z.toFixed(1) } : null,
         scope: scope ? { x: +scope.x.toFixed(1), z: +scope.z.toFixed(1) } : null,
-        stars: starsSeen().length, observing: observing ? observing.con.id : null, resting: restPhase,
+        stars: starsSeen().length, observing: observing ? observing.con.id : null, resting: restPhase, tilt: !!tilt,
       };
     },
     CONSTELLATIONS,
