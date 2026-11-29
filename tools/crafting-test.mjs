@@ -2,7 +2,7 @@
 // recipe cannot be made, each piece is made once and kept, and the pick changes how a mine behaves.
 //
 //   node tools/crafting-test.mjs
-import { createCrafting, GEAR, GEAR_ORDER } from '../src/crafting.js';
+import { createCrafting, GEAR, GEAR_ORDER, CRAFT_SECS } from '../src/crafting.js';
 
 const els = new Map();
 const stub = () => ({ hidden: true, innerHTML: '', textContent: '', dataset: {}, classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {}, setAttribute() {}, getAttribute() { return null; }, closest() { return null; } });
@@ -66,6 +66,36 @@ ok('nothing else is changed by gear', craft.bonus('pickaxe') === 1 && craft.bonu
   progress.state.craft = {};
   const reset = createCrafting({ progress });
   ok('and a fresh save has none', reset.made.length === 0);
+}
+
+/* ---------- 7. gear is made behind the work gauge ---------- */
+{
+  const bag = { wood: 20, iron: 10, copper: 10, coal: 10, crystal: 10, quartz: 10, shell: 10, berry: 10 };
+  const prog = {
+    state: { lvl: 6, craft: {} },
+    count: (id) => bag[id] || 0,
+    takeItem(id, n) { bag[id] = (bag[id] || 0) - n; return true; },
+    gain() {}, toast() {},
+  };
+  let job = null;
+  const gauge = {
+    start(o) { if (job) return false; job = { ...o, t: 0 }; return true; },
+    anchor() {},
+    get busy() { return !!job; },
+    tick(dt) { if (!job) return; job.t += dt; if (job.t >= job.secs) { const j = job; job = null; j.done(); } },
+    cancel(why) { if (!job) return false; const j = job; job = null; if (j.onCancel) j.onCancel(why); return true; },
+  };
+  const c = createCrafting({ progress: prog, build: gauge, P: { x: 0, z: 0 } });
+  const before = JSON.stringify(bag);
+  ok('making gear starts a job rather than the work', c.make('boots') === true && !c.has('boots'));
+  ok('the gauge is running', gauge.busy === true);
+  ok('and nothing is spent while it runs', JSON.stringify(bag) === before);
+  gauge.tick(CRAFT_SECS * 0.5);
+  ok('halfway it is still a job in the hands', !c.has('boots') && String(gauge && JSON.stringify(bag)) === before);
+  gauge.cancel('Stopped by hand');
+  ok('cancelling spends nothing and keeps nothing', !c.has('boots') && JSON.stringify(bag) === before);
+  ok('gear takes two to four seconds', CRAFT_SECS >= 2 && CRAFT_SECS <= 4, `${CRAFT_SECS} s`);
+  ok('a second try finishes when the gauge fills', c.make('boots') === true && (gauge.tick(CRAFT_SECS), c.has('boots')));
 }
 
 console.log(failed === 0 ? '\nall checks passed' : `\n${failed} check(s) failed`);

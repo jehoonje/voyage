@@ -275,7 +275,15 @@ if (createCamp) {
   }
   const P = walker(flat.x, flat.z);
   P.face = 0.5;
-  const camp = createCamp({ scene, world, P, progress, fx });
+  // a camper with the wood, iron and crystal to build both
+  const bag = { wood: 40, iron: 4, quartz: 4 };
+  const camper = {
+    state: { stars: [], tent: null, scope: null, restAt: 0 },
+    count: (id) => bag[id] || 0,
+    takeItem(id, n) { bag[id] = (bag[id] || 0) - n; return true; },
+    gain() {}, toast() {}, addBuff() {},
+  };
+  const camp = createCamp({ scene, world, P, progress: camper, fx, time: () => 0 });
   ok('a tent can be pitched', camp.pitchTent() === true);
   ok('a telescope can be set up', camp.setTelescope() === true);
   const solids = camp.colliders();

@@ -3,7 +3,7 @@
 //
 //   node tools/raft-test.mjs
 import * as THREE from 'three';
-import { createRafts, RAFT_COST } from '../src/raft.js';
+import { createRafts, RAFT_COST, CRAFT_TIME } from '../src/raft.js';
 import { sample } from '../src/world.js';
 
 const els = new Map();
@@ -56,7 +56,8 @@ for (let i = 0; i < 60; i++) { // 1 s of work
 }
 ok('a building pose while the hands are full', raft.busy && workKeys.has('armLX') && workKeys.has('kneeL'), [...workKeys].join(','));
 ok('down on one knee over the logs', workPose.drop < -0.25 && workPose.lean > 0.2, `drop ${workPose.drop.toFixed(2)} lean ${workPose.lean.toFixed(2)}`);
-for (let i = 60; i < 90; i++) { raft.update(1 / 60, i * 16.7, null); raft.postUpdate(i * 16.7, 1 / 60); } // finish
+const need = Math.ceil(CRAFT_TIME * 60) + 6; // the lashing runs for CRAFT_TIME seconds
+for (let i = 60; i < need; i++) { raft.update(1 / 60, i * 16.7, null); raft.postUpdate(i * 16.7, 1 / 60); } // finish
 ok('crafting ends', !raft.busy);
 ok('the raft is in the water', raft.all.length === 1 && scene.children.length === 2);
 ok('launch threw up a splash', splashes.some((s) => s[3] >= 10));

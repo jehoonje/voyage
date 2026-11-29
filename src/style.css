@@ -173,6 +173,32 @@ body.busy #joy,body.busy #runBtn,body.busy #jumpBtn,body.busy #campBtn{opacity:.
 #craft .rows{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:min(52vh,430px);overflow-y:auto}
 #craft .rows li{display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:center;padding:8px;border-radius:10px;background:rgba(255,255,255,.06)}
 #craft .rows li.locked{opacity:.55}
+
+/* the work gauge: a build in the hands (a tent, a raft, a piece of gear) fills this bar */
+#work{left:50%;transform:translateX(-50%);bottom:calc(212px + env(safe-area-inset-bottom,0px));
+  width:min(280px,calc(100vw - 48px));display:flex;flex-direction:column;gap:6px;align-items:stretch;
+  padding:10px 14px;border-radius:14px;background:rgba(10,16,22,.78);border:1px solid var(--panel-line);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);z-index:26}
+#work[hidden]{display:none}
+#work b{font-size:13px;font-weight:600;text-align:center;letter-spacing:.01em}
+#work .wk-bar{height:8px;border-radius:5px;background:rgba(255,255,255,.14);overflow:hidden}
+#work .wk-bar i{display:block;height:100%;width:0%;border-radius:5px;background:linear-gradient(90deg,#e8b15a,#f2d18a);transition:width .08s linear}
+#work #workStop{align-self:center;padding:3px 14px;border-radius:999px;border:1px solid var(--panel-line);
+  background:rgba(255,255,255,.08);color:var(--ink);font:inherit;font-size:11px;cursor:pointer;opacity:.8}
+
+/* the night sky through the telescope: a dark pane of stars over the game */
+#stars{left:50%;top:50%;transform:translate(-50%,-50%);z-index:28;width:min(560px,calc(100vw - 32px));
+  background:rgba(8,12,24,.92);border:1px solid var(--panel-line);border-radius:16px;padding:14px;
+  display:flex;flex-direction:column;gap:10px;align-items:stretch;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#starCv{width:100%;height:auto;display:block;border-radius:10px;background:#04060f}
+#stars .st-txt{display:flex;flex-direction:column;gap:3px;text-align:center}
+#stars .st-txt b{font-family:var(--display);font-size:24px;letter-spacing:.02em}
+#stars .st-txt small{font-size:12px;color:var(--ink-dim);line-height:1.4}
+#stars #stCount{color:var(--amber);letter-spacing:.06em}
+#stars #stClose{align-self:center;padding:8px 18px;border-radius:999px;border:1px solid var(--panel-line);
+  background:rgba(255,255,255,.08);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+#stars #stClose span{margin-left:8px;padding:1px 6px;border-radius:5px;border:1px solid var(--panel-line);font-size:11px;color:var(--ink-dim)}
+@media (max-width:520px){#stars .st-txt b{font-size:20px}}
 #craft .rows .ico svg{width:40px;height:40px;display:block}
 #craft .rows .txt{display:flex;flex-direction:column;gap:2px;min-width:0}
 #craft .rows .txt b{font-size:14px}

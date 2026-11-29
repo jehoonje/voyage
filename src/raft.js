@@ -23,7 +23,7 @@ const LAUNCH_DEPTH = 0.18; // water this shallow still takes one, once it is sho
 const LAUNCH_REACH = 14; // metres around the player searched for water
 const DECK = 0.17; // deck height above the raft's waterline origin
 const HALF_W = 0.9, HALF_L = 1.3;
-const CRAFT_TIME = 1.2; // seconds spent lashing the logs together at the water's edge
+export const CRAFT_TIME = 3.2; // seconds spent lashing the logs together at the water's edge
 const OAR_BLADE = 1.45; // blade centre, metres down the shaft from the grip
 const OAR_TOP = 0.17; // a little handle above the hands
 
@@ -217,7 +217,7 @@ function craftPose(t) {
   };
 }
 
-export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
+export function createRafts({ scene, P, hero, progress, fx, onPickup, work = null }) {
   const rafts = [];
   let riding = null, seatId = 0;
   let wakeT = 0, hudKey = '';
@@ -364,6 +364,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
   function build() {
     if (riding) { progress.toast('Raft', 'Step off first', 'You are already aboard one'); return null; }
     if (craft) return null; // already building
+    if (work && work.busy) { progress.toast('Raft', 'Your hands are full', 'Finish what you are making first'); return null; }
     const spot = launchSpot();
     if (!spot) {
       progress.toast('Raft', 'No water to launch on', `Find a beach, a river or the sea — within ${LAUNCH_REACH} m`);
@@ -377,6 +378,20 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
     onPickup && onPickup(`Wood −${RAFT_COST}`);
     P.vx = P.vz = 0; // feet planted: craftStep turns the body toward the water
     craft = { t: 0, x: spot.x, z: spot.z, a: spot.a, d: spot.d, chip: 0.34 };
+    // the lashing runs behind the work gauge; walking off gives the wood back
+    if (work && work.start) {
+      work.start({
+        label: 'Lashing the raft together',
+        secs: CRAFT_TIME,
+        done: () => { if (craft) launchCraft(); },
+        onCancel: () => {
+          craft = null;
+          progress.addItem('wood', RAFT_COST);
+          progress.toast('Raft', 'Raft left unfinished', `Your ${RAFT_COST} wood is back in the bag`);
+        },
+      });
+      work.anchor(P.x, P.z);
+    }
     hud();
     return null;
   }
@@ -410,7 +425,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
       hero.hand('R', hR);
       fx.chips(hR.x, hR.y + 0.05, hR.z, 3, P.y + 0.04);
     }
-    if (t >= CRAFT_TIME) { launchCraft(); return null; }
+    if (!work && t >= CRAFT_TIME) { launchCraft(); return null; } // without a gauge the old timer still runs
     return craftPose(t);
   }
 

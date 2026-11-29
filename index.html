@@ -95,6 +95,11 @@
     <div class="fm-row"><span>Reel</span><div class="fm-bar prog"><i id="fmProgress"></i></div></div>
     <p>Hold to reel · let go when the line goes red</p>
   </div>
+  <div id="work" class="hud" role="progressbar" aria-labelledby="workLabel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
+    <b id="workLabel">Working</b>
+    <div class="wk-bar"><i id="workBar"></i></div>
+    <button id="workStop" type="button">Stop</button>
+  </div>
   <button id="ctxBtn" class="hud" hidden></button>
   <form id="signDlg" class="hud dlg" hidden>
     <label for="signText"><b>Put up a sign</b><small>Everyone who passes can read it (40 characters)</small></label>
@@ -102,6 +107,12 @@
     <div class="dlg-row"><button type="button" id="signCancel">Cancel</button><button type="submit" class="ok">Put it up</button></div>
   </form>
   <div id="fade" aria-hidden="true"></div>
+
+  <div id="stars" class="hud" role="dialog" aria-labelledby="stName" hidden>
+    <canvas id="starCv" width="560" height="380" aria-label="The night sky"></canvas>
+    <div class="st-txt"><b id="stName"></b><small id="stDesc"></small><small id="stCount"></small></div>
+    <button id="stClose" type="button">Step back <span>E</span></button>
+  </div>
 
   <div id="map" hidden>
     <canvas id="mapCv"></canvas>

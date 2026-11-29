@@ -34,6 +34,8 @@ import { createMines } from './mines.js';
 import { createCrafting, GEAR_ORDER } from './crafting.js';
 import { createAutomaton } from './automaton.js';
 import { createRuins } from './ruins.js';
+import { createCamp, TENT_COST, SCOPE_COST, CONSTELLATIONS } from './camp.js';
+import { createWork } from './work.js';
 import { syncClock, worldTime, pinTime, serverNow } from './clock.js';
 import { createEmotes, EMOTES } from './emotes.js';
 import { createNet, cleanName } from './net.js';
@@ -143,34 +145,38 @@ const inventory = createInventory(progress, {
   onCook: cook,
   bitingNow: () => fishing.bitingNow(),
 });
+// making and building takes a few seconds: one gauge for gear, a tent, a telescope and a raft
+const work = createWork({ progress, rate: DEBUG.has('fast') ? 12 : 1 }); // ?fast: for screenshots and testing
 const actions = createActions({ P, fires, fx, progress, onPickup: (t) => inventory.flash(t), onCamp: campChanged, onSign: signPlaced });
 // what grows on each terrain and can be picked where it stands (see biomeProps.js)
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (t) => inventory.flash(t) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { fishing, fires, progress, actions, P, guide, raft, props, vehicles, mines, ruins, crafting, automaton, cam, scene, camera, hero }; }); // testing aid
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, guide, raft, props, vehicles, mines, ruins, crafting, automaton, camp, cam, scene, camera, hero }; }); // testing aid
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (t) => inventory.flash(t),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); guide.event('caught'); },
 });
 const guide = createGuide({ scene, camera, P, world, progress, onFinish: () => refreshContext() });
 const emotes = createEmotes({ onEmote: (k) => net.event('emote', { k }) });
-const raft = createRafts({ scene, P, hero, progress, fx, onPickup: (t) => inventory.flash(t) });
+const raft = createRafts({ scene, P, hero, progress, fx, onPickup: (t) => inventory.flash(t), work });
 // level-gated rides (V or the Ride panel): a scooter, a buggy, a hovercraft (see vehicles.js)
 const vehicles = createVehicles({ scene, P, progress, world, fires, fx });
 physics.setHulls(() => [...raft.colliders(), ...vehicles.colliders()]); // a raft and a parked ride are things you walk into
 // gear made from what you bring back (see crafting.js), and the mines that ask whether you carry it
-const crafting = createCrafting({ progress, onMade: (id) => { if (id === 'lantern') hero.lanternBoost(crafting.bonus('lantern')); } });
+const crafting = createCrafting({ progress, P, build: work, onMade: (id) => { if (id === 'lantern') hero.lanternBoost(crafting.bonus('lantern')); } });
 if (crafting.has('lantern')) hero.lanternBoost(crafting.bonus('lantern'));
 // mines in the mountains: a timbered mouth, a stone tunnel and seams of ore to work (see mines.js)
 const mines = createMines({ scene, world, P, progress, fx, hero, hasGear: (id) => crafting.has(id) });
 // old ruins: a broken ring of columns with an altar and three runes (see ruins.js)
 const ruins = createRuins({ scene, world, P, progress, fx });
+// your camp: a tent to rest in and a telescope for the night sky (see camp.js)
+const camp = createCamp({ scene, world, P, progress, fx, time: serverNow, build: work });
 // a CC0 automaton (GLTFLoader) stands by the nearest mine and waves you in
 const automaton = createAutomaton({ scene, P, mines });
-physics.setStatics(() => [...mines.colliders(), ...ruins.colliders(), ...automaton.colliders()]); // walls, columns, automaton
+physics.setStatics(() => [...mines.colliders(), ...ruins.colliders(), ...automaton.colliders(), ...camp.colliders()]); // walls, columns, automaton, tent and telescope
 const input = createInput({
-  onJump() { if (!actions.busy && !raft.aboard) physics.jump(P); },
+  onJump() { if (work.busy) return work.cancel('Stopped by hand'); if (!actions.busy && !raft.aboard && !camp.busy && !camp.observing) physics.jump(P); },
   onMap: () => map.toggle(),
   onLook(dx, dy) { cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); },
   // d > 0 zooms out; multiplicative so it feels the same near and far
@@ -232,6 +238,7 @@ function refreshContext() {
   let mode = '', label = '';
   nearProp = null; nearOre = null; nearRune = null;
   if (raft.busy) { /* lashing logs together: no other action while the hands are full */ }
+  else if (camp.observing) { mode = 'closelook'; label = 'Step back from the telescope'; }
   else if (raft.aboard) { mode = 'stepOff'; label = 'Step off'; }
   else if (vehicles.riding) { mode = 'park'; label = `Get off the ${VEHICLES[vehicles.vehicle.kind].name.toLowerCase()}`; }
   else if (vehicles.nearVehicle()) { mode = 'ride'; label = `Ride the ${VEHICLES[vehicles.vehicle.kind].name.toLowerCase()}`; }
@@ -246,7 +253,10 @@ function refreshContext() {
     nearProp = props.nearest(P.x, P.z, 2.7, P.face);
     nearOre = mines.nearest(P.x, P.z, 2.9, P.face);
     nearRune = ruins.nearest(P.x, P.z, 2.7, P.face);
-    if (nearRune) { mode = 'rune'; label = 'Touch ' + nearRune.name; }
+    const theScope = camp.nearScope(2.1), theTent = camp.nearTent(2.4);
+    if (theScope) { mode = 'stargaze'; label = 'Look through the telescope'; }
+    else if (theTent) { mode = 'rest'; label = 'Rest in the tent'; }
+    else if (nearRune) { mode = 'rune'; label = 'Touch ' + nearRune.name; }
     else if (nearOre) { mode = 'mine'; label = 'Mine ' + OreLabel[nearOre.kind]; }
     else if (nearProp) { mode = 'use'; label = nearProp.K.label; }
     else if (fishing.canFish()) { // facing open water from the bank (turn away to chop)
@@ -261,7 +271,7 @@ function refreshContext() {
   if (lbl !== ctxMode) { ctxMode = lbl; ctxBtn.hidden = !mode; ctxBtn.textContent = label; ctxBtn.dataset.mode = mode; }
   ctxBtn.classList.toggle('bite', fishing.state === 'bite');
   document.body.classList.toggle('fight', fishing.state === 'fight');
-  const busy = (actions.busy && !actions.sitting) || raft.busy || props.busy || mines.busy || ruins.busy; // sitting by a fire you can still open the camp menu
+  const busy = (actions.busy && !actions.sitting) || raft.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing; // sitting by a fire you can still open the camp menu
   document.body.classList.toggle('busy', busy); // aboard a raft the stick still rows, so it stays live
   document.body.classList.toggle('aboard', raft.aboard || vehicles.riding); // emotes need both feet on the ground
   // A menu opened on purpose stays open until the player closes it or picks an item: only an action
@@ -274,6 +284,9 @@ function refreshContext() {
 function doContext() {
   const mode = ctxBtn.dataset.mode;
   if (mode === 'stepOff') raft.stepOff();
+  else if (mode === 'closelook') camp.stopLooking();
+  else if (mode === 'stargaze') camp.look();
+  else if (mode === 'rest') camp.rest();
   else if (mode === 'park') vehicles.dismount();
   else if (mode === 'ride') vehicles.board();
   else if (mode === 'board') raft.board();
@@ -303,6 +316,12 @@ function menuItems() {
     const ab = raft.aboard || vehicles.riding; // a raft or a ride keeps your feet off the land: no camp or sign from the saddle
     const opt = actions.campOption();
     items.push(['craft', 'Craft gear', `${crafting.made.length}/${GEAR_ORDER.length} made · from what you mine`, false]);
+    // your camp: a tent and a telescope, to pitch and to move as you go
+    items.push(['tent', camp.pitch ? 'Move the tent here' : 'Pitch a tent',
+      camp.pitch ? 'Rest in it: a longer stride for a few minutes' : `${TENT_COST.wood} wood · sleep and rest out in the field`, ab || wood < TENT_COST.wood]);
+    items.push(['scope', camp.scope ? 'Move the telescope here' : 'Set up a telescope',
+      camp.scope ? 'Read the night sky from wherever you camp' : `${SCOPE_COST.wood} wood · ${SCOPE_COST.iron} iron · ${SCOPE_COST.quartz} crystal`,
+      ab || Object.entries(SCOPE_COST).some(([id, n]) => progress.count(id) < n)]);
     if (ab) items.push(['camp', 'Make camp', raft.aboard ? 'Step off the raft first' : 'Step off the ride first', true]);
     else if (opt.kind === 'sit') items.push(['camp', 'Sit by the fire', `${opt.fire.mine ? 'Your' : (opt.fire.ownerName || 'Someone') + "'s"} campfire`]);
     else if (opt.kind === 'relight') items.push(['camp', 'Relight your camp', `${RELIGHT_COST} wood · you have ${wood}`, wood < RELIGHT_COST]);
@@ -326,7 +345,7 @@ function setMenu(open) {
 }
 /* the open menu follows the game: boarding, stepping off, sitting or spending wood redraws it in place,
    so a label like "Step off the raft first" never outlives the raft you left */
-const menuKeyNow = () => [raft.aboard, vehicles.riding, actions.sitting, progress.count('wood'), actions.sitting ? '' : actions.campOption().kind].join('|');
+const menuKeyNow = () => [raft.aboard, vehicles.riding, actions.sitting, progress.count('wood'), !!camp.pitch, !!camp.scope, actions.sitting ? '' : actions.campOption().kind].join('|');
 function renderMenu() {
   campMenu.innerHTML = menuItems().map(([k, b, sm, off]) => `<button class="mi" data-k="${k}"${off ? ' disabled' : ''}><b>${b}</b><small>${sm}</small></button>`).join('');
   menuKey = menuKeyNow();
@@ -340,12 +359,16 @@ campMenu.addEventListener('click', (e) => {
   else if (k === 'sign') openSignDialog();
   else if (k === 'cook') inventory.open('bag');
   else if (k === 'craft') crafting.open();
+  else if (k === 'tent') camp.pitchTent();
+  else if (k === 'scope') camp.setTelescope();
   else if (k === 'travel') map.openTravel();
   else if (k === 'douse') actions.douseCamp();
   else if (k === 'stand') actions.endCamp();
   refreshContext();
 });
 ctxBtn.addEventListener('click', doContext);
+document.getElementById('stClose').addEventListener('click', () => { camp.stopLooking(); refreshContext(); });
+document.getElementById('workStop').addEventListener('click', () => { work.cancel('Stopped by hand'); refreshContext(); });
 campBtn.addEventListener('click', () => setMenu(campMenu.hidden));
 const rideBtn = document.getElementById('rideBtn');
 rideBtn.addEventListener('click', () => { setMenu(false); vehicles.toggleMenu(); });
@@ -478,7 +501,8 @@ progress.onRegion((rk, nm) => {
 
 addEventListener('keydown', (e) => {
   if (!started || e.target.tagName === 'INPUT') return;
-  if (e.code === 'KeyE' && !e.repeat) { if (fishing.state === 'fight') holdOn(); else doContext(); }
+  if (camp.observing && e.code !== 'KeyE') return; // the eye is at the telescope: E is the only way back
+  if (e.code === 'KeyE' && !e.repeat) { if (work.busy) work.cancel('Stopped by hand'); else if (fishing.state === 'fight') holdOn(); else doContext(); }
   if (e.code === 'KeyC' && !fishing.active && !raft.busy && (!actions.busy || actions.sitting)) setMenu(campMenu.hidden);
   if (e.code === 'KeyR' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open) { raft.build(); refreshContext(); }
   if (e.code === 'KeyB' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open) { crafting.toggle(); }
@@ -500,10 +524,12 @@ function step(now) {
   const propPose = props.update(dt, now);
   const minePose = mines.update(dt, now);
   const ruinPose = ruins.update(dt, now);
+  const campPose = camp.update(dt, now);
+  work.update(dt, P); // the build gauge: fills, and throws the work down if the walker wanders off
   if (inp.mag > 0.15 && emotes.current) emotes.stop(); // walking off ends an emote
   const emotePose = emotes.update(dt);
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
-  const frozen = actions.busy || props.busy || mines.busy || ruins.busy || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
+  const frozen = actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
   let mag = frozen ? 0 : inp.mag;
   const fwdX = -Math.sin(cam.yaw), fwdZ = -Math.cos(cam.yaw), rgtX = Math.cos(cam.yaw), rgtZ = -Math.sin(cam.yaw);
   let mx = fwdX * -inp.y + rgtX * inp.x, mz = fwdZ * -inp.y + rgtZ * inp.x;
@@ -543,7 +569,7 @@ function step(now) {
 
   // animate from actual ground speed so inertia and slopes show in the stride
   const hs = Math.hypot(P.vx, P.vz);
-  hero.animate(dt, P, hs, raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
+  hero.animate(dt, P, hs, campPose || raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
   raft.postUpdate(now, dt);
   fishing.update(dt);
 
@@ -561,6 +587,7 @@ function step(now) {
   camera.position.set(cx, cy, cz);
   camera.lookAt(P.x, headY + Math.tan(up * 1.15) * cam.cur, P.z);
   camera.updateMatrixWorld();
+  if (camp.observing) camp.aim(camera, now); // the eye at the telescope, slowly crossing the sky
 
   world.update(P.x, P.z);
   world.pump(2);
@@ -646,6 +673,8 @@ function begin(cont) {
   updateBio(0, P.x, P.z, true); // know the land at once (no rain falling on a desert for the first seconds)
   document.getElementById('start').hidden = true;
   started = true;
+  camp.restore(); // a tent and a telescope left standing from last time
+  models.whenReady(() => camp.restore());
 }
 
 /* day / night announcements and clock */

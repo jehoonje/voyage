@@ -127,6 +127,7 @@ export function createInventory(progress, { canCook, onCook, bitingNow } = {}) {
       ['Gear made', p.state.craft ? Object.keys(p.state.craft).length : 0, 'Pickaxe, lantern, boots, compass'],
       ['Fish recorded', Object.values(p.state.codex || {}).filter((c) => c && c.n).length, 'In the field guide'],
       ['Terrains walked', (p.state.biomes || new Set()).size, 'Of the nine'],
+      ['Stars named', (p.state.stars || []).length, 'Of the eight constellations'],
     ];
     $('logCount').textContent = 'An explorer\u2019s journal · what you have found so far';
     $('logList').innerHTML = lines.map(([n, v, d]) => `<li><span class="ico"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="8" y="5" width="24" height="30" rx="3" fill="#3d4a52"/><path d="M13 14h14M13 20h14M13 26h9" stroke="#e8dcbe" stroke-width="1.6"/></svg></span>`

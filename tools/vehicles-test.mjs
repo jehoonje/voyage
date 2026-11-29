@@ -323,5 +323,23 @@ if (steep) {
   })());
 }
 
+/* ---------- 11. stepping off stows the ride away ---------- */
+{
+  const { P, vehicles } = rig(6);
+  P.x = flat.x; P.z = flat.z;
+  vehicles.summon('buggy');
+  vehicles.board(vehicles.vehicle);
+  const where = vehicles.debug();
+  ok('stepping off works', vehicles.dismount() === true);
+  ok('and leaves no ride standing in the field',
+    vehicles.vehicle === null && vehicles.colliders().length === 0 && !vehicles.nearVehicle(),
+    `vehicle ${vehicles.vehicle ? 'still out' : 'stowed'} · ${vehicles.colliders().length} hulls`);
+  ok('the walker is set down where it stopped', Math.hypot(P.x - where.x, P.z - where.z) < 3);
+  ok('a ride can be summoned again afterwards', vehicles.summon('buggy') === true && !!vehicles.vehicle);
+  ok('the rides are quicker than they were',
+    VEHICLES.scooter.speed >= 7.5 && VEHICLES.buggy.speed >= 10.5 && VEHICLES.hover.speed >= 10,
+    `scooter ${VEHICLES.scooter.speed} · buggy ${VEHICLES.buggy.speed} · hover ${VEHICLES.hover.speed}`);
+}
+
 console.log(failed === 0 ? '\nall checks passed' : `\n${failed} check(s) failed`);
 process.exit(failed ? 1 : 0);

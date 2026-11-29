@@ -3,6 +3,7 @@
 // scaled to the size the game wants, standing on the ground.
 //
 //   models.make('scooter', { fit: 'z', size: 1.15 })   // a group 1.15 m long, wheels on y = 0
+//   models.make('domeTent', { pick: 'dome-tent-large-azure' })  // one of several takes in one file
 //
 // Everything is loaded in the background; while a model is still on its way `make` returns null and
 // the caller can simply try again next frame (the features that use them rescan anyway).
@@ -27,7 +28,10 @@ export const MODEL_FILES = {
   rockLichen: 'assets/models/rock-lichen.glb',
   caveMouth: 'assets/models/cave-mouth.glb',
   mineTimber: 'assets/models/mine-timber.glb',
-  domeTent: 'assets/models/dome-tent.glb',
+  bellTent: 'assets/models/bell-tent.glb',
+  sleepingBag: 'assets/models/sleeping-bag.glb',
+  campChair: 'assets/models/camp-chair.glb',
+  campLantern: 'assets/models/camp-lantern.glb',
   telescope: 'assets/models/telescope.glb',
   column: 'assets/models/column.glb',
   altarStone: 'assets/models/altar-stone.glb',
@@ -94,7 +98,7 @@ export function createModels(files = MODEL_FILES) {
       const box = new THREE.Box3().setFromObject(root);
       const size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
-      templates.set(key, { scene: root, box, size, center });
+      templates.set(key, { scene: root, box, size, center, clips: gltf.animations || [] });
       if (pending === 0) while (waiting.length) waiting.shift()(); // everyone is in: hand out the callbacks
     }, undefined, () => { pending--; failed++; });
   }
@@ -110,13 +114,25 @@ export function createModels(files = MODEL_FILES) {
    * fit: 'x' | 'y' | 'z'  the axis whose size is set;  size: metres.
    * yaw: radians about y.  sink: metres to drop it into the ground (rocks, tufts).
    */
-  function make(key, { fit = 'y', size: to = 1, yaw = 0, sink = 0, center = true, ground = true, only = null, tint = 0, paint = 0 } = {}) {
+  function make(key, { fit = 'y', size: to = 1, yaw = 0, sink = 0, center = true, ground = true, only = null, pick = null, tint = 0, paint = 0 } = {}) {
     const t = templates.get(key);
     if (!t) return null;
     const g = new THREE.Group();
     const inst = t.scene.clone(true);
-    inst.position.set(center ? -t.center.x : 0, ground ? -t.box.min.y : -t.center.y, center ? -t.center.z : 0);
-    const k = to / Math.max(1e-6, fit === 'x' ? t.size.x : fit === 'z' ? t.size.z : t.size.y);
+    // a file that holds several takes of one thing (four colourways of a tent): keep the named one
+    let box = t.box, mid = t.center;
+    if (pick) {
+      const drop = [];
+      inst.traverse((o) => { if (o.isMesh && !(o.name || '').startsWith(pick)) drop.push(o); });
+      if (drop.length) {
+        for (const o of drop) o.removeFromParent();
+        box = new THREE.Box3().setFromObject(inst);
+        mid = box.getCenter(new THREE.Vector3());
+      }
+    }
+    const span = box.getSize(new THREE.Vector3());
+    inst.position.set(center ? -mid.x : 0, ground ? -box.min.y : -mid.y, center ? -mid.z : 0);
+    const k = to / Math.max(1e-6, fit === 'x' ? span.x : fit === 'z' ? span.z : span.y);
     inst.scale.setScalar(k);
     g.add(inst);
     g.rotation.y = yaw;
@@ -144,7 +160,7 @@ export function createModels(files = MODEL_FILES) {
       });
     }
     g.userData.model = key;
-    g.userData.size = { x: t.size.x * k, y: t.size.y * k, z: t.size.z * k };
+    g.userData.size = { x: span.x * k, y: span.y * k, z: span.z * k };
     return g;
   }
 
@@ -167,7 +183,7 @@ export function createModels(files = MODEL_FILES) {
   /** testing aid: register a stand-in template so a test can build objects without the network */
   function install(key, group) {
     const box = new THREE.Box3().setFromObject(group);
-    templates.set(key, { scene: group, box, size: box.getSize(new THREE.Vector3()), center: box.getCenter(new THREE.Vector3()) });
+    templates.set(key, { scene: group, box, size: box.getSize(new THREE.Vector3()), center: box.getCenter(new THREE.Vector3()), clips: [] });
   }
 
   return {
@@ -177,6 +193,8 @@ export function createModels(files = MODEL_FILES) {
     get failed() { return failed; },
     size, make, parts, boxOf,
     has: (key) => templates.has(key),
+    /** the animation clips that came with a model (an animated barrel, a swinging lantern) */
+    clips: (key) => { const t = templates.get(key); return (t && t.clips) || []; },
     /** call when every model is in (or has failed) */
     whenReady(fn) {
       if (pending === 0) fn();

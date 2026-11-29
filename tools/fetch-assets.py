@@ -34,9 +34,12 @@ ASSETS = [
     ('rock-lichen.glb',   'alpine-and-arctic-biomes-lichen-crusted-rock-94956233', 'Mossy rock on the mine knoll'),
     ('cave-mouth.glb',    'medieval-mmo-starter-realm-cave-mouth-1eb46440',         'Natural rock face round the mine mouth'),
     ('mine-timber.glb',   'underground-mine-and-shaft-works-timber-stack-96f1ed0e', 'Stacked pit props by the mine'),
-    # camp (src/camp.js): a tent to sleep in and a telescope for the stars
-    ('dome-tent.glb',     'caravan-park-and-campsite-dome-tent-large-b8c0e9d3',    'Camping tent you pitch and sleep in'),
-    ('telescope.glb',     'arcane-academy-and-spell-trials-telescope-404f2cb1',     'Stargazing telescope at the camp'),
+    # camp (src/camp.js): a tent to sleep in, its kit, and a telescope for the stars
+    ('bell-tent.glb',     'caravan-park-and-campsite-bell-tent-d7f74bfd',           'Canvas bell tent you pitch and sleep in'),
+    ('sleeping-bag.glb',  'wipe-day-survival-island-sleeping-bag-504ec097',         'Bedroll laid out beside the tent'),
+    ('camp-chair.glb',    'caravan-park-and-campsite-camping-chair-390fe145',       'Folding chair by the tent'),
+    ('camp-lantern.glb',  'jungle-temple-and-stone-city-camp-lantern-5d84cd31',     'Lantern set by the tent door'),
+    ('telescope.glb',     'amusement-arcade-and-seaside-pier-pier-telescope-15b3c7e5', 'Stargazing telescope, with its own tilt'),
     # ruins (src/ruins.js)
     ('column.glb',        'jungle-temple-and-stone-city-square-column-73398d46',  'Columns of the ring'),
     ('altar-stone.glb',   'jungle-temple-and-stone-city-altar-stone-47ef46f0',    'The altar at the centre'),

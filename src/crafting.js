@@ -35,7 +35,10 @@ const ICON = {
   compass: `<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="14" fill="#8d9aa8"/><circle cx="20" cy="20" r="10" fill="#f0e6cf"/><path d="M20 12l3 9h-6z" fill="#c2452f"/><path d="M20 28l-3-9h6z" fill="#4b5a66"/></svg>`,
 };
 
-export function createCrafting({ progress, onMade }) {
+/** how long a piece of gear takes to make at the bench */
+export const CRAFT_SECS = 2.4;
+
+export function createCrafting({ progress, onMade, build = null, P = null }) {
   const $ = (id) => document.getElementById(id);
   const panel = $('craft'), list = $('craftList'), note = $('craftNote');
   const has = (id) => !!(progress.state.craft && progress.state.craft[id]);
@@ -71,7 +74,8 @@ export function createCrafting({ progress, onMade }) {
     void which;
   }
 
-  function make(id) {
+  /** the gear comes together in the hands: a few seconds at the bench, then it is yours */
+  function finish(id) {
     const g = GEAR[id];
     if (!g || has(id)) return false;
     if (!canMake(g.cost)) {
@@ -86,6 +90,21 @@ export function createCrafting({ progress, onMade }) {
     render();
     if (onMade) onMade(id);
     return true;
+  }
+
+  function make(id) {
+    const g = GEAR[id];
+    if (!g || has(id)) return false;
+    if (!canMake(g.cost)) {
+      progress.toast('Craft', `Not enough for the ${g.name}`, costLine(g.cost));
+      return false;
+    }
+    if (build && build.start) {
+      const ok = build.start({ label: `Making the ${g.name}`, secs: CRAFT_SECS, done: () => finish(id) });
+      if (ok && P) build.anchor(P.x, P.z);
+      return ok;
+    }
+    return finish(id);
   }
 
   if (list) list.addEventListener('click', (e) => {

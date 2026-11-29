@@ -33,8 +33,11 @@ lives at `tools/fetch-assets.py`.
 | `rock-lichen.glb` | Lichen-crusted rock (Snow, Ice and Mountain Nature) | — | 3248 | Mossy rock on the mine knoll |
 | `cave-mouth.glb` | Cave Mouth (Medieval MMO Starter Realm) | — | 419 | Natural rock face round the mine mouth |
 | `mine-timber.glb` | Mine timber stack (Underground Mine and Shaft Works) | — | 900 | Stacked pit props by the mine |
-| `dome-tent.glb` | Four Person Dome Tent (Caravan Park and Campsite) | — | 420 | Camping tent you pitch and sleep in |
-| `telescope.glb` | Telescope (Arcane Academy and Spell Trials) | — | 2624 | Stargazing telescope at the camp |
+| `bell-tent.glb` | Canvas Bell Tent (Caravan Park and Campsite) | — | 452 | Canvas bell tent you pitch and sleep in |
+| `sleeping-bag.glb` | Sleeping Bag (Wipe Day Survival Island) | — | 144 | Bedroll laid out beside the tent |
+| `camp-chair.glb` | Folding Camping Chair (Caravan Park and Campsite) | — | 180 | Folding chair by the tent |
+| `camp-lantern.glb` | Camp Lantern (Jungle Temple and Stone City) | — | 800 | Lantern set by the tent door |
+| `telescope.glb` | Coin operated telescope (Amusement Arcade and Seaside Pier) | — | 784 | Stargazing telescope, with its own tilt |
 | `column.glb` | Square Column (Jungle Temple and Stone City) | — | 4172 | Columns of the ring |
 | `altar-stone.glb` | Altar Stone (Jungle Temple and Stone City) | — | 4272 | The altar at the centre |
 | `glyph-panel.glb` | Glyph Panel (Jungle Temple and Stone City) | — | 6672 | Rune slabs |

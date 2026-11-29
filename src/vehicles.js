@@ -33,7 +33,7 @@ export const VEHICLES = {
   scooter: {
     name: 'Kick Scooter', lvl: 2, art: 'scooter',
     blurb: 'Faster than running · kicks along · stops at the water',
-    speed: 6.4, accel: 3.4, brake: 5.2, turn: 2.5, radius: 0.45,
+    speed: 7.8, accel: 3.9, brake: 5.4, turn: 2.6, radius: 0.45,
     climb: 0.62, stepUp: 0.34, drop: 1.1, wade: 0.2, clearance: 0, deck: 0.17,
     hull: { l: 0.44, w: 0.16 }, seat: 'stand',
     bar: { x: 0.19, y: 1.22, z: 0.47 }, // the folding scooter's handlebar, as measured
@@ -41,7 +41,7 @@ export const VEHICLES = {
   buggy: {
     name: 'Trail Buggy', lvl: 4, art: 'quad',
     blurb: 'Takes rough ground and shallow fords · quickest of the three',
-    speed: 9.2, accel: 2.0, brake: 3.6, turn: 1.8, radius: 0.8,
+    speed: 11.0, accel: 2.5, brake: 3.9, turn: 1.9, radius: 0.8,
     climb: 0.9, stepUp: 0.55, drop: 1.6, wade: 0.45, clearance: 0.02, deck: 0.5,
     hull: { l: 0.85, w: 0.45 }, seat: 'sit',
     bar: { x: 0.16, y: 1.25, z: 0.4 }, // handlebars on the quad bike
@@ -49,7 +49,7 @@ export const VEHICLES = {
   hover: {
     name: 'Hovercraft', lvl: 6, art: 'hover',
     blurb: 'Skims over land and water alike',
-    speed: 8.8, accel: 2.4, brake: 3.2, turn: 1.4, radius: 1.15,
+    speed: 10.2, accel: 2.9, brake: 3.5, turn: 1.5, radius: 1.15,
     climb: 1.05, stepUp: 0.7, drop: Infinity, wade: Infinity, clearance: 0.24, deck: 0.76,
     hull: { l: 1.6, w: 0.85 }, seat: 'stand', amphibious: true,
     bar: { x: 0.2, y: 1.3, z: 0.26 }, // the tiller bar on the stern deck, measured to the hands
@@ -382,6 +382,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx }) {
     return { x, z, h: sample(x, z).h };
   }
 
+  /** step off, and the ride is stowed away again: nothing is left standing in the field */
   function dismount() {
     if (!aboard || !ride) return false;
     const v = ride;
@@ -393,7 +394,9 @@ export function createVehicles({ scene, P, progress, world, fires, fx }) {
     P.swim = s.h < SWIM_DEPTH;
     P.grounded = !P.swim; P.vy = 0; P.vx = P.vz = 0;
     v.spd = 0;
-    progress.toast('Ride', P.swim ? 'Over the side' : 'Stepped off', `The ${VEHICLES[v.kind].name.toLowerCase()} waits here`);
+    const name = VEHICLES[v.kind].name.toLowerCase();
+    remove(); // folded away, not parked: summon it again with V
+    progress.toast('Ride', P.swim ? 'Over the side' : 'Stepped off', `The ${name} is stowed away · V to bring it back`);
     paint();
     return true;
   }
