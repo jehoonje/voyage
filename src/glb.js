@@ -89,8 +89,8 @@ export function createModels(files = MODEL_FILES) {
       const box = new THREE.Box3().setFromObject(root);
       const size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
-      templates.set(key, { scene: root, box, size, center, textures: gltf.scene && true });
-      while (waiting.length) waiting.shift()();
+      templates.set(key, { scene: root, box, size, center });
+      if (pending === 0) while (waiting.length) waiting.shift()(); // everyone is in: hand out the callbacks
     }, undefined, () => { pending--; failed++; });
   }
   }
@@ -105,12 +105,12 @@ export function createModels(files = MODEL_FILES) {
    * fit: 'x' | 'y' | 'z'  the axis whose size is set;  size: metres.
    * yaw: radians about y.  sink: metres to drop it into the ground (rocks, tufts).
    */
-  function make(key, { fit = 'y', size: to = 1, yaw = 0, sink = 0, center = true } = {}) {
+  function make(key, { fit = 'y', size: to = 1, yaw = 0, sink = 0, center = true, ground = true } = {}) {
     const t = templates.get(key);
     if (!t) return null;
     const g = new THREE.Group();
     const inst = t.scene.clone(true);
-    inst.position.set(center ? -t.center.x : 0, -t.box.min.y, center ? -t.center.z : 0);
+    inst.position.set(center ? -t.center.x : 0, ground ? -t.box.min.y : -t.center.y, center ? -t.center.z : 0);
     const k = to / Math.max(1e-6, fit === 'x' ? t.size.x : fit === 'z' ? t.size.z : t.size.y);
     inst.scale.setScalar(k);
     g.add(inst);

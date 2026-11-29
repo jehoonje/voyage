@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { EYES, HAIR, HATS, TOPS, BOTTOMS, SHOES, ACCESSORIES, DEFAULT_SPEC, HEAD_PIVOT } from './parts.js';
 import { BONES, BONE } from './rig.js';
 import MOCAP from './mocap.js';
+import { models } from '../glb.js';
 import { SWIM_Y } from '../physics.js';
 import { store } from '../store.js';
 
@@ -393,21 +394,44 @@ export function createCharacter(scene) {
   const blade = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.2, 0.13), steel); blade.position.set(0, -0.07, 0.6); axe.add(blade);
   axe.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   axe.visible = false;
-  // a pick for the mines: the same handle, an iron head crossing it
-  const pick = new THREE.Group(); pick.position.set(0, -0.05, 0.01); pick.scale.setScalar(0.75); J.handR.add(pick);
-  pick.add(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.024, 0.92, 8).rotateX(Math.PI / 2), wood).translateZ(0.34));
-  const pickHead = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.075, 0.62), steel); pickHead.position.set(0, 0, 0.72); pick.add(pickHead);
-  const pickTip = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.2, 4).rotateX(Math.PI / 2), steel); pickTip.position.set(0, 0, 1.02); pick.add(pickTip);
-  const pickButt = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 4).rotateX(-Math.PI / 2), steel); pickButt.position.set(0, 0, 0.44); pick.add(pickButt);
-  pick.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  // a pick for the mines: a downloaded frontier pickaxe, held out along the hand
+  const pick = new THREE.Group(); pick.position.set(0, -0.05, 0.01); J.handR.add(pick);
   pick.visible = false;
-  // a lantern to carry into a mine: a glass body with a warm flame, hung from the left hand
-  const lantern = new THREE.Group(); lantern.position.set(0.02, -0.12, 0.02); lantern.scale.setScalar(0.85); J.handL.add(lantern);
-  const cage = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.2, 6), steel); lantern.add(cage);
-  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.13, 6), new THREE.MeshBasicMaterial({ color: 0xffb257, transparent: true, opacity: 0.7 }));
+  let pickModel = null;
+  function fitPick() {
+    const p = models.make('pickaxe', { fit: 'y', size: 0.55, ground: false });
+    if (!p) return;
+    // the file stands upright (haft along y, head across x): lay the haft forward out of the fist,
+    // head first, with the grip just past the hand
+    p.rotation.set(Math.PI / 2, 0, 0);
+    p.position.set(0.03, 0.02, 0.3);
+    p.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    pick.add(p);
+    pickModel = p;
+  }
+  fitPick();
+  models.whenReady(fitPick);
+  // a lantern to carry into a mine: a downloaded storm lantern hung from the left hand, with a warm
+  // flame bead inside it (the light itself is the point light further down)
+  // (hung from the root and carried to the hand each frame: the hand's own space is scaled and
+  // turned in ways that make a child of it hard to place by numbers)
+  const lantern = new THREE.Group();
+  root.add(lantern);
+  const lanternAt = new THREE.Vector3();
+  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffb257, transparent: true, opacity: 0.85 }));
+  glass.position.y = -0.04;
   lantern.add(glass);
-  const capTop = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.07, 6), steel); capTop.position.y = 0.13; lantern.add(capTop);
-  const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.008, 4, 10), steel); hoop.position.y = 0.19; hoop.rotation.x = Math.PI / 2; lantern.add(hoop);
+  let lanternModel = null;
+  function fitLantern() {
+    const m = models.make('lantern', { fit: 'y', size: 0.2, ground: false });
+    if (!m) return;
+    m.position.set(0, -0.2, 0.03);
+    m.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    lantern.add(m);
+    lanternModel = m;
+  }
+  fitLantern();
+  models.whenReady(fitLantern);
   const glow = new THREE.PointLight(0xffc070, 0, 13, 1.4); glow.position.set(0, 2.1, 0); glow.visible = false; root.add(glow);
   let lanternOn = false, lanternBoost = 1;
   lantern.traverse((o) => { if (o.isMesh) o.castShadow = true; });
@@ -653,6 +677,9 @@ export function createCharacter(scene) {
       pick.visible = !!(target && target.pick);
       lantern.visible = lanternOn;
       if (lanternOn) {
+        J.handL.getWorldPosition(lanternAt);
+        root.worldToLocal(lanternAt);
+        lantern.position.set(lanternAt.x + 0.02, lanternAt.y - 0.2, lanternAt.z + 0.02);
         glow.visible = true;
         glow.intensity = (5.4 + Math.sin(performance.now() * 0.007) * 0.5) * lanternBoost;
         glow.distance = 13 * lanternBoost;
