@@ -155,10 +155,10 @@ const STROKE = {
   elbowR: track([[0, -0.5], [0.2, -0.35], [0.5, -0.25], [0.62, -0.55], [0.78, -0.7]]),
 };
 
-/** hands still on the oar, body straight: the oar rests with the blade clear of the water */
+/** hands still on the oar, body straight: the oar rests with the blade just clear of the water */
 const REST = {
-  drop: -0.08, lean: 0.05, twist: 0, hipYaw: 0, legL: -0.18, kneeL: 0.22, legR: 0.1, kneeR: 0.14,
-  armLX: -0.62, armRX: -0.55, armLZ: 0.75, armRZ: 0.5, elbowL: -0.95, elbowR: -0.75, headX: 0,
+  drop: -0.1, lean: 0.06, twist: 0, hipYaw: 0, legL: -0.16, kneeL: 0.2, legR: 0.08, kneeR: 0.12,
+  armLX: -0.85, armRX: -0.6, armLZ: 1.1, armRZ: 0.4, elbowL: -1.3, elbowR: -0.7, headX: 0,
 };
 
 /** the bow seat: standing in the bows, a hand on the line, watching the water ahead */
