@@ -21,7 +21,7 @@ const CEIL = 2.9; // ceiling height above the highest ground under the disc
 const STRIKES = 3; // swings to break a seam
 const SWING = 0.62; // seconds per swing
 const REACH = 2.9; // how far from a vein you can work it
-const RESPOND = 9 * 60e3; // a worked seam is bare for this long
+export const RESPOND_MS = 60e3; // a worked seam is bare for a minute, then fills in again
 const deviceNow = () => Date.now();
 
 /* ---------------------------------- materials ---------------------------------- */
@@ -185,7 +185,7 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
       // two circles along the slab, so the walker is stopped by the wall
       const tx = Math.cos(a), tz = -Math.sin(a);
       for (const k of [-0.8, 0.8]) {
-        solids.push({ x: site.x + x + tx * k, z: site.z + z + tz * k, r: 0.6, top: Infinity, mine: site.key });
+        solids.push({ x: site.x + x + tx * k, z: site.z + z + tz * k, r: 0.6, top: Infinity, mine: site.key, kind: 'wall' });
       }
     }
 
@@ -216,8 +216,9 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
       if (Math.hypot(x - gate.x, z - gate.z) < 6.2) continue; // the gate and the rails
       if (Math.hypot(x - cartAt.x, z - cartAt.z) < 2.6) continue; // and the cart's own ground
       const gh = sample(site.x + x, site.z + z).h;
-      rock(g, x, gh - 0.2, z, 1.1 + hash2(i, 67) * 1.0, [0, hash2(i, 61) * 6, 0], [1.15, 0.7 + hash2(i, 71) * 0.3, 1]);
-      if (hash2(i, 79) > 0.45) solids.push({ x: site.x + x, z: site.z + z, r: 0.85, top: Infinity, mine: site.key });
+      const rs = 1.1 + hash2(i, 67) * 1.0;
+      rock(g, x, gh - 0.2, z, rs, [0, hash2(i, 61) * 6, 0], [1.15, 0.7 + hash2(i, 71) * 0.3, 1]);
+      solids.push({ x: site.x + x, z: site.z + z, r: rs * 0.62, top: Infinity, mine: site.key, kind: 'skirt' });
     }
     // ---- worked ground inside: a scatter of broken stone
     for (let i = 0; i < 8; i++) {
@@ -240,12 +241,23 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
       entrance.position.set(ex, sample(site.x + ex, site.z + ez).h - 0.35, ez);
       g.add(entrance);
     }
+    // the two jambs of the timbered mouth are solid: the walker is stopped by them, and the doorway
+    // between them (jamb to jamb) stays clear the whole way in
+    for (const k of [-1, 1]) {
+      const px = dx + Math.cos(site.face) * jamb * 1.12 * k, pz = dz - Math.sin(site.face) * jamb * 1.12 * k;
+      solids.push({ x: site.x + px, z: site.z + pz, r: 0.3, top: Infinity, mine: site.key, kind: 'post' });
+    }
     // a cart left on the rails by the mouth, and a run of narrow-gauge track behind it
     const cart = models.make('oreCart', { fit: 'z', size: 2.3, yaw: site.face + Math.PI * 0.5 + 0.06 });
     if (cart) {
       const cx = cartAt.x, cz = cartAt.z;
       cart.position.set(cx, sample(site.x + cx, site.z + cz).h - 0.02, cz);
       g.add(cart);
+      // the cart is a solid thing on the rails: two circles along its length, clear of the gateway
+      const cy = cart.rotation.y, sx = Math.sin(cy), sz = Math.cos(cy);
+      for (const k of [-0.62, 0.62]) {
+        solids.push({ x: site.x + cx + sx * k, z: site.z + cz + sz * k, r: 0.7, top: Infinity, mine: site.key, kind: 'cart' });
+      }
     }
     for (let k = 0; k < 3; k++) {
       const d = 1.2 + k * 3.6;
@@ -265,6 +277,7 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
       if (b) { b.position.set(x, gh, z); g.add(b); }
       const ember = add(g, new THREE.SphereGeometry(0.14, 6, 4), M.ember, [x, gh + 0.78, z]);
       ember.castShadow = false;
+      solids.push({ x: site.x + x, z: site.z + z, r: 0.38, top: Infinity, mine: site.key, kind: 'brazier' });
     }
 
     // ---- seams: four to six in the walls, plus one on the outside of the knoll
@@ -288,6 +301,7 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
     const ox = Math.sin(oa) * (R + 1.7), oz = Math.cos(oa) * (R + 1.7);
     const ogh = sample(site.x + ox, site.z + oz).h;
     rock(g, ox, ogh - 0.1, oz, 2.6, [0, oa, 0], [1.1, 0.9, 1]);
+    solids.push({ x: site.x + ox, z: site.z + oz, r: 1.45, top: Infinity, mine: site.key, kind: 'outcrop' });
     nodes.push(makeNode(g, { id: nodeId(site, veins.length), kind: ORE_LIST[Math.floor(hash2(site.key.length, 9) * ORE_LIST.length)], lx: ox, lz: oz, ly: ogh + 0.75, face: oa, site: site.key, outside: true }));
 
     const mine = { ...site, g, nodes, solids, camMax: R * 0.62 };
@@ -370,7 +384,7 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
     if (act || !node) return false;
     const left = (worked.get(node.id) || 0) - deviceNow();
     if (left > 0) {
-      progress.toast('Mine', 'This seam is bare', 'It fills in again before long');
+      progress.toast('Mine', 'This seam is bare', 'It fills in again in a minute');
       return false;
     }
     P.face = Math.atan2(node.x - P.x, node.z - P.z); // turn to the wall
@@ -406,8 +420,9 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
     cameraMax() { return inside() ? R * 0.62 + 1.6 : Infinity; },
     /** testing aid */
     debug() {
+      const kinds = (m) => m.solids.reduce((a, s) => { a[s.kind || 'other'] = (a[s.kind || 'other'] || 0) + 1; return a; }, {});
       return {
-        mines: [...built.values()].map((m) => ({ key: m.key, x: +m.x.toFixed(1), z: +m.z.toFixed(1), nodes: m.nodes.length, solids: m.solids.length })),
+        mines: [...built.values()].map((m) => ({ key: m.key, x: +m.x.toFixed(1), z: +m.z.toFixed(1), nodes: m.nodes.length, solids: m.solids.length, kinds: kinds(m) })),
         inside: inside() ? inside().key : null, lantern: lanternOn, busy: !!act,
       };
     },
@@ -446,7 +461,7 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
           const got = ore.give[0] + Math.floor(Math.random() * (ore.give[1] - ore.give[0] + 1)) + extra;
           progress.addItem(n.kind, got);
           progress.gain(ore.xp);
-          worked.set(n.id, deviceNow() + RESPOND);
+          worked.set(n.id, deviceNow() + RESPOND_MS);
           for (const s of n.shiny) s.visible = false;
           n.bare.visible = true;
           progress.toast('Mined', `${ore.label} +${got}`, ore.hint);

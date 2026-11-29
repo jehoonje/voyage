@@ -5,7 +5,7 @@
 //
 //   node tools/mines-test.mjs
 import * as THREE from 'three';
-import { createMines, site, sitesNear, ORES } from '../src/mines.js';
+import { createMines, site, sitesNear, ORES, RESPOND_MS } from '../src/mines.js';
 import { sample, biome } from '../src/world.js';
 import { createPhysics, SWIM_Y } from '../src/physics.js';
 
@@ -208,6 +208,19 @@ const walkPast = (from, dir, target, secs = 6) => {
   const saidBefore = toasts.length;
   mines.use(near);
   ok('working it again says the seam is bare', toasts.length > saidBefore && /bare/i.test(toasts.at(-1)[1]), JSON.stringify(toasts.at(-1)));
+
+  // ---- a worked seam comes back in a minute, not nine
+  ok('a worked seam is bare for 60 s', RESPOND_MS === 60_000, `${RESPOND_MS} ms`);
+  const realNow = Date.now;
+  let clock = realNow();
+  Date.now = () => clock;
+  try {
+    clock += 58_000;
+    ok('it is still bare after 58 s', mines.nearest(P.x, P.z, 2.9, P.face) === null);
+    clock += 3_000;
+    const again = mines.nearest(P.x, P.z, 2.9, P.face);
+    ok('and it is workable again a minute after it was broken', !!again && again.id === near.id, again ? again.kind : 'still bare');
+  } finally { Date.now = realNow; }
 }
 
 /* ---------- 7. the lantern inside ---------- */
