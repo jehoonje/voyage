@@ -28,6 +28,7 @@ import { createAmbience } from './ambience.js';
 import { createFish } from './fish.js';
 import { createFishing, SPECIES } from './fishing.js';
 import { createRafts, RAFT_COST } from './raft.js';
+import { createVehicles, VEHICLES } from './vehicles.js';
 import { syncClock, worldTime, pinTime, serverNow } from './clock.js';
 import { createEmotes, EMOTES } from './emotes.js';
 import { createNet, cleanName } from './net.js';
@@ -142,7 +143,7 @@ const actions = createActions({ P, fires, fx, progress, onPickup: (t) => invento
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (t) => inventory.flash(t) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__g = { fishing, fires, progress, actions, P, guide, raft, props }; }); // testing aid
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__vehicles = vehicles; window.__g = { fishing, fires, progress, actions, P, guide, raft, props, vehicles, cam, scene, camera }; }); // testing aid
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (t) => inventory.flash(t),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); guide.event('caught'); },
@@ -150,7 +151,9 @@ const fishing = createFishing({
 const guide = createGuide({ scene, camera, P, world, progress, onFinish: () => refreshContext() });
 const emotes = createEmotes({ onEmote: (k) => net.event('emote', { k }) });
 const raft = createRafts({ scene, P, hero, progress, fx, onPickup: (t) => inventory.flash(t) });
-physics.setHulls(() => raft.colliders()); // a raft is something you walk into, and board with E
+// level-gated rides (V or the Ride panel): a scooter, a buggy, a hovercraft (see vehicles.js)
+const vehicles = createVehicles({ scene, P, progress, world, fires, fx });
+physics.setHulls(() => [...raft.colliders(), ...vehicles.colliders()]); // a raft and a parked ride are things you walk into
 const input = createInput({
   onJump() { if (!actions.busy && !raft.aboard) physics.jump(P); },
   onMap: () => map.toggle(),
@@ -214,6 +217,8 @@ function refreshContext() {
   nearProp = null;
   if (raft.busy) { /* lashing logs together: no other action while the hands are full */ }
   else if (raft.aboard) { mode = 'stepOff'; label = 'Step off'; }
+  else if (vehicles.riding) { mode = 'park'; label = `Get off the ${VEHICLES[vehicles.vehicle.kind].name.toLowerCase()}`; }
+  else if (vehicles.nearVehicle()) { mode = 'ride'; label = `Ride the ${VEHICLES[vehicles.vehicle.kind].name.toLowerCase()}`; }
   else if (fishing.active) {
     mode = 'reel';
     label = { bite: 'Strike!', fight: 'Hold to reel', trophy: 'Nice catch!', show: 'Nice catch!' }[fishing.state] || 'Reel in';
@@ -238,17 +243,19 @@ function refreshContext() {
   document.body.classList.toggle('fight', fishing.state === 'fight');
   const busy = (actions.busy && !actions.sitting) || raft.busy || props.busy; // sitting by a fire you can still open the camp menu
   document.body.classList.toggle('busy', busy); // aboard a raft the stick still rows, so it stays live
-  document.body.classList.toggle('aboard', raft.aboard); // emotes need both feet on the ground
+  document.body.classList.toggle('aboard', raft.aboard || vehicles.riding); // emotes need both feet on the ground
   // A menu opened on purpose stays open until the player closes it or picks an item: only an action
   // that takes the hands (or a raft being built) shuts it. While rowing, Make stays put — its
   // land actions show as disabled with the reason, so nothing is silently taken away.
   if (busy) setMenu(false);
-  if (busy || raft.aboard) setEmoteMenu(false);
+  if (busy || raft.aboard || vehicles.riding) setEmoteMenu(false);
   if (!campMenu.hidden && menuKey !== menuKeyNow()) renderMenu();
 }
 function doContext() {
   const mode = ctxBtn.dataset.mode;
   if (mode === 'stepOff') raft.stepOff();
+  else if (mode === 'park') vehicles.dismount();
+  else if (mode === 'ride') vehicles.board();
   else if (mode === 'board') raft.board();
   else if (mode === 'stand') actions.endCamp();
   else if (mode === 'douseNear' && nearFire) actions.douseNear(nearFire);
@@ -271,9 +278,9 @@ function menuItems() {
     if (f && f.mine && fires.isLit(f)) items.push(['douse', 'Put out the fire', 'It stays as your camp']);
     items.push(['stand', 'Stand up', 'Leave it burning']);
   } else {
-    const ab = raft.aboard; // a raft keeps your feet off the land: no camp or sign from the deck
+    const ab = raft.aboard || vehicles.riding; // a raft or a ride keeps your feet off the land: no camp or sign from the saddle
     const opt = actions.campOption();
-    if (ab) items.push(['camp', 'Make camp', 'Step off the raft first', true]);
+    if (ab) items.push(['camp', 'Make camp', raft.aboard ? 'Step off the raft first' : 'Step off the ride first', true]);
     else if (opt.kind === 'sit') items.push(['camp', 'Sit by the fire', `${opt.fire.mine ? 'Your' : (opt.fire.ownerName || 'Someone') + "'s"} campfire`]);
     else if (opt.kind === 'relight') items.push(['camp', 'Relight your camp', `${RELIGHT_COST} wood · you have ${wood}`, wood < RELIGHT_COST]);
     else if (opt.kind === 'theirs') items.push(['camp', `${opt.fire.ownerName || 'Someone'}'s old camp`, 'Make your own a few steps away', true]);
@@ -296,7 +303,7 @@ function setMenu(open) {
 }
 /* the open menu follows the game: boarding, stepping off, sitting or spending wood redraws it in place,
    so a label like "Step off the raft first" never outlives the raft you left */
-const menuKeyNow = () => [raft.aboard, actions.sitting, progress.count('wood'), actions.sitting ? '' : actions.campOption().kind].join('|');
+const menuKeyNow = () => [raft.aboard, vehicles.riding, actions.sitting, progress.count('wood'), actions.sitting ? '' : actions.campOption().kind].join('|');
 function renderMenu() {
   campMenu.innerHTML = menuItems().map(([k, b, sm, off]) => `<button class="mi" data-k="${k}"${off ? ' disabled' : ''}><b>${b}</b><small>${sm}</small></button>`).join('');
   menuKey = menuKeyNow();
@@ -316,6 +323,8 @@ campMenu.addEventListener('click', (e) => {
 });
 ctxBtn.addEventListener('click', doContext);
 campBtn.addEventListener('click', () => setMenu(campMenu.hidden));
+const rideBtn = document.getElementById('rideBtn');
+rideBtn.addEventListener('click', () => { setMenu(false); vehicles.toggleMenu(); });
 
 /* emotes */
 const emoteBtn = document.getElementById('emoteBtn'), emoteMenu = document.getElementById('emoteMenu');
@@ -448,6 +457,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE' && !e.repeat) { if (fishing.state === 'fight') holdOn(); else doContext(); }
   if (e.code === 'KeyC' && !fishing.active && !raft.busy && (!actions.busy || actions.sitting)) setMenu(campMenu.hidden);
   if (e.code === 'KeyR' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open) { raft.build(); refreshContext(); }
+  if (e.code === 'KeyV' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open) { vehicles.summon(); refreshContext(); }
   for (const [k, em] of Object.entries(EMOTES)) if (e.code === em.key) emote(k);
 });
 addEventListener('keyup', (e) => { if (e.code === 'KeyE') holdOff(); });
@@ -466,7 +476,7 @@ function step(now) {
   if (inp.mag > 0.15 && emotes.current) emotes.stop(); // walking off ends an emote
   const emotePose = emotes.update(dt);
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
-  const frozen = actions.busy || props.busy || hero.edging || fishing.active || raft.aboard || raft.busy;
+  const frozen = actions.busy || props.busy || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
   let mag = frozen ? 0 : inp.mag;
   const fwdX = -Math.sin(cam.yaw), fwdZ = -Math.cos(cam.yaw), rgtX = Math.cos(cam.yaw), rgtZ = -Math.sin(cam.yaw);
   let mx = fwdX * -inp.y + rgtX * inp.x, mz = fwdZ * -inp.y + rgtZ * inp.x;
@@ -486,13 +496,14 @@ function step(now) {
   P.runPace = perks.run; P.swimPace = perks.swim;
   /* aboard a raft the stick rows instead of walking (see raft.js) */
   let wish = null;
-  if (raft.aboard && !actions.busy && !hero.edging) {
+  if ((raft.aboard || vehicles.riding) && !actions.busy && !hero.edging) {
     const rx = fwdX * -inp.y + rgtX * inp.x, rz = fwdZ * -inp.y + rgtZ * inp.x;
     const rl = Math.hypot(rx, rz);
     wish = rl > 0.01 ? { x: rx / rl, z: rz / rl, mag: Math.min(1, inp.mag) } : { x: 0, z: 0, mag: 0 };
   }
   const raftPose = raft.update(dt, now, wish);
-  const ph = raft.aboard ? { impact: 0, splash: 0 } : physics.step(P, dt, wx, wz, inp.run && !actions.busy);
+  const vehPose = vehicles.update(dt, now, raft.aboard ? null : wish);
+  const ph = raft.aboard || vehicles.riding ? { impact: 0, splash: 0 } : physics.step(P, dt, wx, wz, inp.run && !actions.busy);
   if (wasSwim && !P.swim && P.grounded && P.y - SWIM_Y > 0.35) { // reached a bank: haul out
     hero.edge(P.y - SWIM_Y); P.vx *= 0.2; P.vz *= 0.2;
   }
@@ -505,7 +516,7 @@ function step(now) {
 
   // animate from actual ground speed so inertia and slopes show in the stride
   const hs = Math.hypot(P.vx, P.vz);
-  hero.animate(dt, P, hs, raftPose || actPose || propPose || fishing.pose || emotePose);
+  hero.animate(dt, P, hs, raftPose || vehPose || actPose || propPose || fishing.pose || emotePose);
   raft.postUpdate(now, dt);
   fishing.update(dt);
 
@@ -578,6 +589,7 @@ function begin(cont) {
   if (!pos) setTimeout(botCamp, 400); // new here: someone's already got a fire going close by (once the trees are in)
   setTimeout(() => guide.start(), 2500);
   myCamps = [];
+  vehicles.syncLevel();
   wdb.myCamps().then((list) => { if (list.length) myCamps = list; });
   wdb.nearby(P.x, P.z, true).then(loadNearby);
   if (!cont && DEBUG.has('at')) { const [x, z] = DEBUG.get('at').split(',').map(Number); if (isFinite(x) && isFinite(z)) { P.x = x; P.z = z; } }

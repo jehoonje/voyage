@@ -256,6 +256,11 @@ body:has(#start:not([hidden])) .hud:not(#toast){visibility:hidden}
 #bag .rows .use{height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--panel-line);background:transparent;color:var(--ink);font-family:var(--ui);font-size:12px;cursor:pointer}
 
 /* emotes, other players' name tags, the fight meter, sign dialog, buffs, travel fade */
+#rideBtn{right:calc(28px + env(safe-area-inset-right,0px));bottom:calc(250px + env(safe-area-inset-bottom,0px));width:58px;height:58px;font-size:13px}
+#rideBtn[aria-expanded="true"],#rideBtn.on{background:rgba(240,178,74,.45);border-color:var(--amber)}
+#rideMenu{right:calc(96px + env(safe-area-inset-right,0px));bottom:calc(248px + env(safe-area-inset-bottom,0px));
+  background:var(--panel);border:1px solid var(--panel-line);border-radius:14px;padding:6px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);z-index:24}
+body.busy #rideBtn{opacity:.22;pointer-events:none}
 #emoteBtn{right:calc(28px + env(safe-area-inset-right,0px));bottom:calc(182px + env(safe-area-inset-bottom,0px));width:58px;height:58px;font-size:13px}
 #emoteBtn[aria-expanded="true"]{background:rgba(240,178,74,.45);border-color:var(--amber)}
 body.busy #emoteBtn,body.aboard #emoteBtn{opacity:.22;pointer-events:none}
