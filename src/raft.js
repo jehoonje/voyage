@@ -56,8 +56,8 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
   /* ---------- what a raft is made of (shared between rafts) ---------- */
   const wood = new THREE.MeshLambertMaterial({ color: 0x8c5f38 });
   const woodAlt = new THREE.MeshLambertMaterial({ color: 0x7b5130 });
-  const rope = new THREE.MeshLambertMaterial({ color: 0xcdbb8e });
-  const cloth = new THREE.MeshLambertMaterial({ color: 0xbfae85 });
+  const rope = new THREE.MeshLambertMaterial({ color: 0xb8a37a });
+  const cloth = new THREE.MeshLambertMaterial({ color: 0xa2946f });
   const logGeo = new THREE.CylinderGeometry(0.135, 0.135, 1.8, 7).rotateZ(Math.PI / 2);
   const beamGeo = new THREE.BoxGeometry(1.9, 0.1, 0.15);
   const ropeGeo = new THREE.BoxGeometry(0.05, 0.05, 2.34);
@@ -146,7 +146,8 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
     list.innerHTML = SEATS.map((s) => {
       const who = riderName(riding, s);
       const cls = who ? 'on' : '';
-      const label = who === 'You' ? `${s.name} · you` : who ? `${s.name} · ${who}` : `${s.name} · empty`;
+      const seatName = `Seat ${s.id + 1}`;
+      const label = who === 'You' ? `${seatName} · you` : who ? `${seatName} · ${who}` : `${seatName} · empty`;
       const job = who === 'You' && s.id === seatId ? SEATS[s.id].job : who ? s.job : 'Open for a second traveller';
       return `<li class="${cls}"><span class="dot"></span><span class="txt"><b>${label}</b><small>${job}</small></span></li>`;
     }).join('');
