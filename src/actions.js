@@ -20,7 +20,7 @@ export function createActions({ P, fires, fx, progress, onPickup }) {
 
   function startCamp() {
     if (kind) return false;
-    if (P.swim || !P.grounded) { progress.toast('Camp', "Can't light a fire here", 'Try on solid ground'); return false; }
+    if (P.swim || !P.grounded || P.riding) { progress.toast('Camp', "Can't light a fire here", P.riding ? 'Step off the raft first' : 'Try on solid ground'); return false; }
     const x = P.x + Math.sin(P.face) * FIRE_DIST, z = P.z + Math.cos(P.face) * FIRE_DIST, h = sample(x, z).h;
     if (h < 0.2) { progress.toast('Camp', "Can't light a fire here", 'Move a little away from the water'); return false; }
     const have = progress.count('wood');

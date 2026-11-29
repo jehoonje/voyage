@@ -27,6 +27,7 @@ import { createWeather } from './weather.js';
 import { createAmbience } from './ambience.js';
 import { createFish } from './fish.js';
 import { createFishing } from './fishing.js';
+import { createRafts } from './raft.js';
 
 // Keep the authored (non-linear) colours looking as designed.
 THREE.ColorManagement.enabled = false;
@@ -107,8 +108,9 @@ const map = createMap(progress, () => P);
 const inventory = createInventory(progress);
 const actions = createActions({ P, fires, fx, progress, onPickup: (t) => inventory.flash(t) });
 const fishing = createFishing({ scene, P, hero, progress, fx, onPickup: (t) => inventory.flash(t) });
+const raft = createRafts({ scene, P, hero, progress, fx, onPickup: (t) => inventory.flash(t) });
 const input = createInput({
-  onJump() { if (!actions.busy) physics.jump(P); },
+  onJump() { if (!actions.busy && !raft.aboard) physics.jump(P); },
   onMap: () => map.toggle(),
   onLook(dx, dy) { cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); },
   // d > 0 zooms out; multiplicative so it feels the same near and far
@@ -141,8 +143,10 @@ const ctxBtn = document.getElementById('ctxBtn'), campBtn = document.getElementB
 let ctxMode = '', nearTree = null, ctxTimer = 0;
 function refreshContext() {
   let mode = '', label = '';
-  if (actions.sitting) { mode = 'douse'; label = 'Put out fire and stand'; }
+  if (raft.aboard) { mode = 'stepOff'; label = 'Step off'; }
   else if (fishing.active) { mode = 'reel'; label = fishing.state === 'bite' ? 'Reel in!' : 'Reel in'; }
+  else if (actions.sitting) { mode = 'douse'; label = 'Put out fire and stand'; }
+  else if (raft.nearRaft()) { mode = 'board'; label = 'Board raft'; }
   else if (!actions.busy && !P.swim) {
     nearTree = world.nearestTree(P.x, P.z, 2.8);
     if (fishing.canFish()) { // facing open water from the bank (turn away to chop)
@@ -159,7 +163,9 @@ function refreshContext() {
 }
 function doContext() {
   const mode = ctxBtn.dataset.mode;
-  if (mode === 'douse') actions.endCamp();
+  if (mode === 'stepOff') raft.stepOff();
+  else if (mode === 'board') raft.board();
+  else if (mode === 'douse') actions.endCamp();
   else if (mode === 'chop' && nearTree) actions.startChop(nearTree);
   else if (mode === 'fish') fishing.start();
   else if (mode === 'fishLocked') progress.toast('Fishing', `Unlocks at Lv.${FISH_LVL}`, `You are Lv.${progress.state.lvl} · explore to level up`);
@@ -170,10 +176,12 @@ function setMenu(open) { campMenu.hidden = !open; campBtn.setAttribute('aria-exp
 ctxBtn.addEventListener('click', doContext);
 campBtn.addEventListener('click', () => setMenu(campMenu.hidden));
 document.getElementById('pitchBtn').addEventListener('click', () => { setMenu(false); actions.startCamp(); refreshContext(); });
+document.getElementById('raftBtn').addEventListener('click', () => { setMenu(false); raft.build(); refreshContext(); });
 addEventListener('keydown', (e) => {
   if (!started) return;
   if (e.code === 'KeyE') doContext();
   if (e.code === 'KeyC' && !actions.busy && !fishing.active) { actions.startCamp(); refreshContext(); }
+  if (e.code === 'KeyR' && !actions.busy && !fishing.active && !map.open) { raft.build(); refreshContext(); }
 });
 
 function step(now) {
@@ -187,7 +195,7 @@ function step(now) {
   const inp = input.read();
   const actPose = actions.update(dt, now);
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
-  const frozen = actions.busy || hero.edging || fishing.active;
+  const frozen = actions.busy || hero.edging || fishing.active || raft.aboard;
   let mag = frozen ? 0 : inp.mag;
   const fwdX = -Math.sin(cam.yaw), fwdZ = -Math.cos(cam.yaw), rgtX = Math.cos(cam.yaw), rgtZ = -Math.sin(cam.yaw);
   let mx = fwdX * -inp.y + rgtX * inp.x, mz = fwdZ * -inp.y + rgtZ * inp.x;
@@ -203,7 +211,15 @@ function step(now) {
   if (actions.busy) { P.vx *= 0.8; P.vz *= 0.8; }
   const wasSwim = P.swim;
   P.pace = paceFor(progress.state.lvl);
-  const ph = physics.step(P, dt, wx, wz, inp.run && !actions.busy);
+  /* aboard a raft the stick rows instead of walking (see raft.js) */
+  let wish = null;
+  if (raft.aboard && !actions.busy && !hero.edging) {
+    let rx = fwdX * -inp.y + rgtX * inp.x, rz = fwdZ * -inp.y + rgtZ * inp.x;
+    const rl = Math.hypot(rx, rz);
+    wish = rl > 0.01 ? { x: rx / rl, z: rz / rl, mag: Math.min(1, inp.mag) } : { x: 0, z: 0, mag: 0 };
+  }
+  const raftPose = raft.update(dt, now, wish);
+  const ph = raft.aboard ? { impact: 0, splash: 0 } : physics.step(P, dt, wx, wz, inp.run && !actions.busy);
   if (wasSwim && !P.swim && P.grounded && P.y - SWIM_Y > 0.35) { // reached a bank: haul out
     hero.edge(P.y - SWIM_Y); P.vx *= 0.2; P.vz *= 0.2;
   }
@@ -216,7 +232,8 @@ function step(now) {
 
   // animate from actual ground speed so inertia and slopes show in the stride
   const hs = Math.hypot(P.vx, P.vz);
-  hero.animate(dt, P, hs, actPose);
+  hero.animate(dt, P, hs, raftPose || actPose);
+  raft.postUpdate(now, dt);
   fishing.update(dt);
 
   // third-person camera, kept above terrain
@@ -269,6 +286,7 @@ function begin(cont) {
   env.time = t;
   P.y = Math.max(sample(P.x, P.z).h, SWIM_Y);
   P.vx = P.vz = P.vy = 0;
+  P.riding = false;
   world.update(P.x, P.z, true);
   updateBio(0, P.x, P.z, true); // know the land at once (no rain falling on a desert for the first seconds)
   document.getElementById('start').hidden = true;

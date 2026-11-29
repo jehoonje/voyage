@@ -42,8 +42,14 @@
   <button id="campBtn" class="hud act-btn" aria-expanded="false" aria-controls="campMenu">Camp</button>
   <div id="campMenu" class="hud" hidden>
     <button id="pitchBtn"><b>Make camp</b><small>Light a campfire</small></button>
+    <button id="raftBtn"><b>Launch a raft</b><small>Row across water · 4 wood</small></button>
   </div>
   <button id="ctxBtn" class="hud" hidden></button>
+  <div id="raftSeats" class="hud" hidden aria-label="Raft seats">
+    <div class="rs-head"><b>Raft</b><small>2 seats</small></div>
+    <ul id="raftSeatList"></ul>
+    <div class="rs-foot">E · step off</div>
+  </div>
 
   <div id="map" hidden>
     <canvas id="mapCv"></canvas>
@@ -67,7 +73,7 @@
       <ul>
         <li>Drag on the left · move</li>
         <li>Drag on the right · look around</li>
-        <li>Keyboard: WASD · Shift run · Space jump · E interact / fish · C camp · I bag · M map</li>
+        <li>Keyboard: WASD · Shift run · Space jump · E interact / fish / board · C camp · R raft · I bag · M map</li>
       </ul>
       <p id="auLoading" class="au-msg" role="status">Loading…</p>
 
