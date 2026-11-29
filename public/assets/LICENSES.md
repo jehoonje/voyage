@@ -30,6 +30,11 @@ lives at `tools/fetch-assets.py`.
 | `pickaxe.glb` | Frontier mining pickaxe | — | 60 | Pickaxe in hand |
 | `lantern-storm.glb` | Storm Lantern (Lighthouse and Rocky Coast) | — | 332 | Lantern in hand in the dark |
 | `boulder-large.glb` | Stylized Boulder Large (Stylized Trees and Rocks Kit) | — | 120 | Rock around the mine mouth |
+| `rock-lichen.glb` | Lichen-crusted rock (Snow, Ice and Mountain Nature) | — | 3248 | Mossy rock on the mine knoll |
+| `cave-mouth.glb` | Cave Mouth (Medieval MMO Starter Realm) | — | 419 | Natural rock face round the mine mouth |
+| `mine-timber.glb` | Mine timber stack (Underground Mine and Shaft Works) | — | 900 | Stacked pit props by the mine |
+| `dome-tent.glb` | Four Person Dome Tent (Caravan Park and Campsite) | — | 420 | Camping tent you pitch and sleep in |
+| `telescope.glb` | Telescope (Arcane Academy and Spell Trials) | — | 2624 | Stargazing telescope at the camp |
 | `column.glb` | Square Column (Jungle Temple and Stone City) | — | 4172 | Columns of the ring |
 | `altar-stone.glb` | Altar Stone (Jungle Temple and Stone City) | — | 4272 | The altar at the centre |
 | `glyph-panel.glb` | Glyph Panel (Jungle Temple and Stone City) | — | 6672 | Rune slabs |

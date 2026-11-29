@@ -31,6 +31,12 @@ ASSETS = [
     ('pickaxe.glb',       'frontier-mining-pickaxe',                             'Pickaxe in hand'),
     ('lantern-storm.glb', 'lighthouse-and-rocky-coast-storm-lantern-0aaf62a0',    'Lantern in hand in the dark'),
     ('boulder-large.glb', 'stylized-trees-and-rocks-kit-boulder-large-a97dd24d',  'Rock around the mine mouth'),
+    ('rock-lichen.glb',   'alpine-and-arctic-biomes-lichen-crusted-rock-94956233', 'Mossy rock on the mine knoll'),
+    ('cave-mouth.glb',    'medieval-mmo-starter-realm-cave-mouth-1eb46440',         'Natural rock face round the mine mouth'),
+    ('mine-timber.glb',   'underground-mine-and-shaft-works-timber-stack-96f1ed0e', 'Stacked pit props by the mine'),
+    # camp (src/camp.js): a tent to sleep in and a telescope for the stars
+    ('dome-tent.glb',     'caravan-park-and-campsite-dome-tent-large-b8c0e9d3',    'Camping tent you pitch and sleep in'),
+    ('telescope.glb',     'arcane-academy-and-spell-trials-telescope-404f2cb1',     'Stargazing telescope at the camp'),
     # ruins (src/ruins.js)
     ('column.glb',        'jungle-temple-and-stone-city-square-column-73398d46',  'Columns of the ring'),
     ('altar-stone.glb',   'jungle-temple-and-stone-city-altar-stone-47ef46f0',    'The altar at the centre'),

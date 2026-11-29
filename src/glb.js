@@ -24,6 +24,11 @@ export const MODEL_FILES = {
   pickaxe: 'assets/models/pickaxe.glb',
   lantern: 'assets/models/lantern-storm.glb',
   boulderLarge: 'assets/models/boulder-large.glb',
+  rockLichen: 'assets/models/rock-lichen.glb',
+  caveMouth: 'assets/models/cave-mouth.glb',
+  mineTimber: 'assets/models/mine-timber.glb',
+  domeTent: 'assets/models/dome-tent.glb',
+  telescope: 'assets/models/telescope.glb',
   column: 'assets/models/column.glb',
   altarStone: 'assets/models/altar-stone.glb',
   glyphPanel: 'assets/models/glyph-panel.glb',
@@ -105,7 +110,7 @@ export function createModels(files = MODEL_FILES) {
    * fit: 'x' | 'y' | 'z'  the axis whose size is set;  size: metres.
    * yaw: radians about y.  sink: metres to drop it into the ground (rocks, tufts).
    */
-  function make(key, { fit = 'y', size: to = 1, yaw = 0, sink = 0, center = true, ground = true, only = null, tint = 0 } = {}) {
+  function make(key, { fit = 'y', size: to = 1, yaw = 0, sink = 0, center = true, ground = true, only = null, tint = 0, paint = 0 } = {}) {
     const t = templates.get(key);
     if (!t) return null;
     const g = new THREE.Group();
@@ -120,6 +125,14 @@ export function createModels(files = MODEL_FILES) {
       inst.traverse((o) => {
         if (!o.isMesh) return;
         const swap = (m) => { const c = m.clone(); c.color.multiplyScalar(tint); return c; };
+        o.material = Array.isArray(o.material) ? o.material.map(swap) : swap(o.material);
+      });
+    }
+    if (paint) { // …or weathered: the whole copy's colour multiplied toward a stone/rust tone, keeping its pattern
+      const tone = new THREE.Color(paint);
+      inst.traverse((o) => {
+        if (!o.isMesh) return;
+        const swap = (m) => { const c = m.clone(); c.color = c.color.clone().multiply(tone); return c; };
         o.material = Array.isArray(o.material) ? o.material.map(swap) : swap(o.material);
       });
     }

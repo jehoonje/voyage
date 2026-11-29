@@ -26,12 +26,12 @@ const deviceNow = () => Date.now();
 
 /* ---------------------------------- materials ---------------------------------- */
 const M = {
-  rock: new THREE.MeshLambertMaterial({ color: 0x8b8378 }),
-  rockDark: new THREE.MeshLambertMaterial({ color: 0x6f6862 }),
-  rockWarm: new THREE.MeshLambertMaterial({ color: 0x9a8f80 }),
+  // the knoll is one material with per-vertex colour: grey rock, warm bands, a little lichen
+  rock: new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x2c2822 }),
   dirt: new THREE.MeshLambertMaterial({ color: 0x4b433a }),
-  wood: new THREE.MeshLambertMaterial({ color: 0x6b4d30 }),
-  woodDark: new THREE.MeshLambertMaterial({ color: 0x543c26 }),
+  wood: new THREE.MeshLambertMaterial({ color: 0x8a6640 }),
+  woodDark: new THREE.MeshLambertMaterial({ color: 0x6d5035 }),
+  woodLight: new THREE.MeshLambertMaterial({ color: 0x9e7a4c }),
   iron: new THREE.MeshLambertMaterial({ color: 0x8d9aa8 }),
   copper: new THREE.MeshLambertMaterial({ color: 0x8fae72 }),
   coal: new THREE.MeshLambertMaterial({ color: 0x272523 }),
@@ -40,6 +40,44 @@ const M = {
   ember: new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }),
   steel: new THREE.MeshLambertMaterial({ color: 0x9aa3a8 }),
 };
+
+/* ---------------------------------- rock geometry ---------------------------------- */
+// A slab of rock is a box whose coincident corners are pushed about by the same hash, so the surface
+// breaks into flat faces like split stone while the piece stays closed: the walls keep the weather
+// out, and the eye reads a knoll of stone rather than a stack of crates.
+const ROCK_TONES = [[0xa79e8e, 0x8b8375], [0xb2a795, 0x948c7c], [0x9c9484, 0x847c6e]];
+function rockSlab(w, h, d, seed, amp = 0.16) {
+  const smooth = new THREE.BoxGeometry(w, h, d, 3, 3, 3);
+  const pos = smooth.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const qx = Math.round(x * 100), qy = Math.round(y * 100), qz = Math.round(z * 100);
+    const n1 = hash2(qx * 3 + seed * 11, qy * 5 + qz * 7 + seed);
+    const n2 = hash2(qx * 13 + qy * 2, qz * 17 + seed * 5);
+    const n3 = hash2(qx * 7 + qz * 3, qy * 19 + seed * 3);
+    pos.setXYZ(i, x + (n1 - 0.5) * amp * 2, y + (n2 - 0.5) * amp, z + (n3 - 0.5) * amp * 2);
+  }
+  const g = smooth.toNonIndexed(); // each face its own normal: split stone, not a soft lump
+  g.computeVertexNormals();
+  const p = g.attributes.position, colors = [];
+  const [light, dark] = ROCK_TONES[seed % ROCK_TONES.length];
+  const c = new THREE.Color();
+  for (let i = 0; i < p.count; i += 3) {
+    // one colour per triangle, banded with height and speckled, with lichen now and then: the eye
+    // reads split stone rather than a smooth shell
+    const cx = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3;
+    const cy = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3;
+    const cz = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
+    const key = Math.round((cx + cy * 1.7 + cz * 2.3) * 60);
+    const n = hash2(key + seed * 31, key * 3 - seed * 7);
+    const band = 0.5 + 0.5 * hash2(seed * 5 + Math.round(cy * 22), seed * 2);
+    c.set(n > 0.9 ? 0x7d8a5e : (n > 0.45 ? light : dark));
+    c.multiplyScalar(0.9 + 0.22 * n * (0.6 + 0.4 * band));
+    for (let k = 0; k < 3; k++) colors.push(c.r, c.g, c.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  return g;
+}
 
 /** the four things a seam can hold: label, what it looks like, and what it gives */
 export const ORES = {
@@ -67,9 +105,9 @@ function add(parent, geo, mat, pos, rot = [0, 0, 0], sc = 1) {
 }
 const box = (x, y, z) => new THREE.BoxGeometry(x, y, z);
 
-/** a downloaded boulder (stylized rock kit), scaled to `size` across, squashed and turned as asked */
-function rock(parent, x, y, z, size, rot = [0, 0, 0], squash = [1, 1, 1]) {
-  const m = models.make('boulderLarge', { fit: 'x', size, yaw: rot[1] || 0 });
+/** a downloaded boulder (rock kit), scaled to `size` across, weathered stone, squashed and turned as asked */
+function rock(parent, x, y, z, size, rot = [0, 0, 0], squash = [1, 1, 1], mossy = false) {
+  const m = models.make(mossy ? 'rockLichen' : 'boulderLarge', { fit: 'x', size, yaw: rot[1] || 0, paint: mossy ? 0xb0a893 : 0xa39b8b });
   if (!m) return null;
   m.position.set(x, y, z);
   m.rotation.x = rot[0] || 0;
@@ -177,10 +215,10 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
       const rr = R + (hash2(i, 7) - 0.5) * 0.55; // in and out a little, like stacked stone
       const x = Math.sin(a) * rr, z = Math.cos(a) * rr;
       const gh = sample(site.x + x, site.z + z).h; // ground under this slab, world y
-      const h = 4.2 + hash2(i, 3) * 1.1; // tall enough to pass the roof line wherever the ground dips
-      const mat = [M.rock, M.rockDark, M.rockWarm][i % 3];
+      const top = site.y + CEIL + 1.05; // every slab ends above the roof slab, so no flat shelf shows round the top
+      const h = top - (gh - 0.7);
       // a box's width lies along local x, and a yaw of a turns that along the tangent
-      add(g, box(width, h, 1.1), mat, [x, gh + h / 2 - 0.7, z],
+      add(g, rockSlab(width, h, 1.25, i * 7 + site.key.length, 0.17), M.rock, [x, gh + h / 2 - 0.7, z],
         [0, a + (hash2(i, 9) - 0.5) * 0.05, (hash2(i, 5) - 0.5) * 0.05]);
       // two circles along the slab, so the walker is stopped by the wall
       const tx = Math.cos(a), tz = -Math.sin(a);
@@ -194,14 +232,28 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + 0.35;
       const d = i === 0 ? 0 : 1.9;
-      add(g, box(5.4, 0.85, 4.2), i % 2 ? M.rockDark : M.rock, [Math.sin(a) * d, ceilY + 0.45, Math.cos(a) * d],
+      add(g, rockSlab(5.2, 0.95, 4.0, 40 + i, 0.26), M.rock, [Math.sin(a) * d, ceilY + 0.45, Math.cos(a) * d],
         [(hash2(i, 13) - 0.5) * 0.05, a * 1.3, (hash2(i, 17) - 0.5) * 0.05]);
     }
-    // a cap of boulders on top, so it reads as a knoll from outside (real stones, not dice)
-    const capY = ceilY + 1.0;
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2 + 0.9, d = i === 0 ? 0 : 1.6 + hash2(i, 23) * 2.6;
-      rock(g, Math.sin(a) * d, capY + hash2(i, 29) * 0.3, Math.cos(a) * d, 1.9 + hash2(i, 41) * 1.3, [hash2(i, 31) * 0.4, hash2(i, 37) * 6, 0], [1.2, 0.6, 1.1]);
+    // a ring of stone on the roof edge, so the wall does not end in a rim
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.31;
+      rock(g, Math.sin(a) * 4.15, ceilY + 0.35, Math.cos(a) * 4.15, 1.3 + hash2(i, 211) * 0.5,
+        [0.15, hash2(i, 213) * 6, 0.15], [1.1, 0.9, 1], i % 3 === 0);
+    }
+    // a cap of boulders over the roof: a rounded pile of stone, so the knoll reads as a hill from
+    // outside instead of a flat-roofed box (real stones, stacked three deep, biggest at the crown)
+    const capY = ceilY + 0.9;
+    const RINGS = [[0, 1, 3.5], [2.2, 7, 2.7], [3.4, 9, 2.0]];
+    for (const [ring, n, big] of RINGS) {
+      for (let i = 0; i < n; i++) {
+        const a = (i / Math.max(1, n)) * Math.PI * 2 + ring * 1.7;
+        const d = ring === 0 ? 0 : ring + (hash2(i, 23 + ring * 10) - 0.5) * 0.7;
+        const size = big + hash2(i, 41 + ring * 7) * 0.8;
+        const x = Math.sin(a) * d, z = Math.cos(a) * d;
+        const y = capY + 1.2 - (d / 3.9) * (d / 3.9) * 1.9 + hash2(i, 29) * 0.3;
+        rock(g, x, y, z, size, [hash2(i, 31) * 0.5, hash2(i, 37) * 6, 0], [1.25, 0.72, 1.15], i % 4 === 1);
+      }
     }
     // ---- a skirt of boulders at the foot, so the knoll grows out of the hill.
     //      The way in, the rails and the cart keep their own clear ground: no stone is put down
@@ -217,7 +269,7 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
       if (Math.hypot(x - cartAt.x, z - cartAt.z) < 2.6) continue; // and the cart's own ground
       const gh = sample(site.x + x, site.z + z).h;
       const rs = 1.1 + hash2(i, 67) * 1.0;
-      rock(g, x, gh - 0.2, z, rs, [0, hash2(i, 61) * 6, 0], [1.15, 0.7 + hash2(i, 71) * 0.3, 1]);
+      rock(g, x, gh - 0.2, z, rs, [0, hash2(i, 61) * 6, 0], [1.15, 0.7 + hash2(i, 71) * 0.3, 1], i % 5 === 2);
       solids.push({ x: site.x + x, z: site.z + z, r: rs * 0.62, top: Infinity, mine: site.key, kind: 'skirt' });
     }
     // ---- worked ground inside: a scatter of broken stone
@@ -232,14 +284,34 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
     const dx = Math.sin(site.face) * R, dz = Math.cos(site.face) * R;
     const gh0 = sample(site.x + dx, site.z + dz).h;
     const jamb = Math.sin(gap) * R; // half the clear width of the mouth
-    // the timbered face looks down the hill, standing just outside the mouth so the tunnel keeps its
-    // own stone walls
-    // only its timber, iron and fire: the model's own rock would stand in the mouth of ours
-    const entrance = models.make('mineEntrance', { fit: 'x', size: 5.6, yaw: site.face + Math.PI, only: ['timber', 'wood', 'iron', 'flame', 'dirt'] });
-    if (entrance) {
-      const ex = Math.sin(site.face) * (R + 0.35), ez = Math.cos(site.face) * (R + 0.35);
-      entrance.position.set(ex, sample(site.x + ex, site.z + ez).h - 0.35, ez);
-      g.add(entrance);
+    // ---- the mouth of the knoll is left open in the stone. A shelf of rock overhangs it and two
+    //      boulders frame it, so the way in reads as a natural adit under a crag; the mine's own
+    //      timbering goes inside (see below). No flat facade: this is a hole in a hillside, not a shed.
+    // an irregular lip of stone over the mouth: two tilted lumps tucked into the rock, not a flat beam
+    for (const [k, w, d] of [[-1, 1.5, 1.3], [1, 1.4, 1.2]]) {
+      const lip = add(g, rockSlab(w, 0.7, d, 91 + k * 3 + site.key.length, 0.3), M.rock,
+        [dx + Math.sin(site.face) * 0.15 + Math.cos(site.face) * 1.15 * k,
+          gh0 + 2.7 + hash2(k + 5, site.key.length) * 0.2,
+          dz + Math.cos(site.face) * 0.15 - Math.sin(site.face) * 1.15 * k],
+        [-0.4, site.face + k * 0.3, k * 0.15]);
+      lip.castShadow = true;
+    }
+    // stone heaped against the outside of the wall, so its face is broken up to shoulder height
+    for (let i = 0; i < 12; i++) {
+      const a = site.face + (i / 12) * Math.PI * 2 + 0.2;
+      if (Math.abs(angleDiff(a, site.face)) < DOOR + 0.5) continue;
+      const d = R + 0.85 + hash2(i, 131) * 0.4;
+      const x = Math.sin(a) * d, z = Math.cos(a) * d;
+      if (Math.hypot(x - gate.x, z - gate.z) < 5.4) continue;
+      const gy = sample(site.x + x, site.z + z).h;
+      rock(g, x, gy + 0.7 + hash2(i, 137) * 0.6, z, 1.5 + hash2(i, 139) * 0.9,
+        [0.2, hash2(i, 149) * 6, 0.2], [1.1, 0.95, 1], i % 3 === 0);
+    }
+    for (const k of [-1, 1]) {
+      const a = site.face + 0.46 * k;
+      const rx = Math.sin(a) * (R + 0.35), rz = Math.cos(a) * (R + 0.35);
+      const rg = sample(site.x + rx, site.z + rz).h;
+      rock(g, rx, rg + 0.15, rz, 1.9 + hash2(k + 2, site.key.length) * 0.6, [0.1, a + 1.2, 0.1], [1, 1.2, 1]);
     }
     // the two jambs of the timbered mouth are solid: the walker is stopped by them, and the doorway
     // between them (jamb to jamb) stays clear the whole way in
@@ -247,8 +319,46 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
       const px = dx + Math.cos(site.face) * jamb * 1.12 * k, pz = dz - Math.sin(site.face) * jamb * 1.12 * k;
       solids.push({ x: site.x + px, z: site.z + pz, r: 0.3, top: Infinity, mine: site.key, kind: 'post' });
     }
+    // ---- the adit is timbered like a working mine: two posts and a collar framing the opening,
+    //      then a set of props and a cross beam a step inside, and crown bars above them.
+    //      (a box's width runs along local x, so a yaw of the face turns it along the mouth)
+    const tw = 0.28; // a pit prop, sawn square
+    const postAt = jamb + 0.2;
+    for (const k of [-1, 1]) {
+      const px = dx + Math.cos(site.face) * postAt * k, pz = dz - Math.sin(site.face) * postAt * k;
+      const gy = sample(site.x + px, site.z + pz).h;
+      add(g, box(tw, 2.7, tw * 1.25), M.wood, [px, gy + 1.2, pz], [0, site.face, (hash2(k + 3, site.key.length) - 0.5) * 0.03]);
+      // a short sill under it, so the post stands on stone and not in the dirt
+      add(g, box(tw * 2.4, 0.16, tw * 2.4), M.woodDark, [px, gy - 0.05, pz], [0, site.face, 0]);
+    }
+    add(g, box(postAt * 2 + 0.9, 0.32, 0.4), M.woodDark, [dx, gh0 + 2.52, dz], [0, site.face, 0]); // the collar
+    add(g, box(postAt * 2 + 0.5, 0.16, 0.28), M.woodLight, [dx, gh0 + 2.26, dz], [0, site.face, 0]); // a narrower head board
+    // props and a cross beam just inside, catching the light of the first brazier
+    for (const k of [-1, 1]) {
+      const a = site.face + 0.4 * k;
+      const px = Math.sin(a) * (R - 1.5), pz = Math.cos(a) * (R - 1.5);
+      const gy = sample(site.x + px, site.z + pz).h;
+      add(g, box(tw * 0.9, 2.25, tw), M.wood, [px, gy + 1.0, pz], [0, a, 0]);
+    }
+    const inner = R - 1.5, beamLen = 2 * Math.sin(0.4) * inner + 0.5;
+    add(g, box(beamLen, 0.3, 0.34), M.woodDark, [Math.sin(site.face) * inner, sample(site.x + Math.sin(site.face) * inner, site.z + Math.cos(site.face) * inner).h + 2.1, Math.cos(site.face) * inner], [0, site.face, 0]);
+    // crown bars running in over the head, two either side of the middle
+    for (const k of [-1, 1]) {
+      const px = dx + Math.cos(site.face) * 0.75 * k, pz = dz - Math.sin(site.face) * 0.75 * k;
+      const gyy = sample(site.x + px, site.z + pz).h + 2.68;
+      add(g, box(3.2, 0.2, 0.22), M.wood, [px, gyy, pz], [0, site.face + Math.PI * 0.5, 0]);
+    }
+    // ---- a stack of sawn props outside, against the wall of the knoll
+    const stackA = site.face - 0.66;
+    const sx = Math.sin(stackA) * (R + 1.35), sz = Math.cos(stackA) * (R + 1.35);
+    const stack = models.make('mineTimber', { fit: 'y', size: 1.15, yaw: stackA + Math.PI * 0.5 });
+    if (stack) {
+      stack.position.set(sx, sample(site.x + sx, site.z + sz).h, sz);
+      g.add(stack);
+      solids.push({ x: site.x + sx, z: site.z + sz, r: 0.95, top: Infinity, mine: site.key, kind: 'timber' });
+    }
     // a cart left on the rails by the mouth, and a run of narrow-gauge track behind it
-    const cart = models.make('oreCart', { fit: 'z', size: 2.3, yaw: site.face + Math.PI * 0.5 + 0.06 });
+    const cart = models.make('oreCart', { fit: 'z', size: 2.3, yaw: site.face + Math.PI * 0.5 + 0.06, paint: 0xb99a6c });
     if (cart) {
       const cx = cartAt.x, cz = cartAt.z;
       cart.position.set(cx, sample(site.x + cx, site.z + cz).h - 0.02, cz);

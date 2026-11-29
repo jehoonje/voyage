@@ -33,6 +33,8 @@ function standIn() {
     models.install(key, g);
   };
   box('boulderLarge', 1.6, 1.0, 1.4);
+  box('rockLichen', 1.3, 0.8, 1.05);
+  box('mineTimber', 2.4, 1.3, 1.8);
   box('mineEntrance', 5.6, 4.4, 1.2);
   box('oreCart', 1.4, 1.1, 2.3);
   box('trackPanel', 1.0, 0.12, 4);
