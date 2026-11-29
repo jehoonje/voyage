@@ -9,11 +9,11 @@ import { sample, WATER_LEVEL } from './world.js';
 import { SWIM_Y, SWIM_DEPTH } from './physics.js';
 
 export const RAFT_COST = 4; // wood, against 6 for a campfire
-const BOARD_DIST = 3.4, SWIM_BOARD_DIST = 2.8;
+const BOARD_DIST = 5.2, SWIM_BOARD_DIST = 3.0;
 const SPEED = 6.2; // m/s at full effort (run 4.8)
 const TURN_RATE = 2.0; // rad/s
 const ACCEL = 1.5, DRAG = 1.1;
-const MIN_DEPTH = 0.5; // water this deep is needed to float and to row into
+const MIN_DEPTH = 0.35; // a log raft draws almost nothing: knee-deep water will float it
 const DECK = 0.17; // deck height above the raft's waterline origin
 const HALF_W = 0.9, HALF_L = 1.3;
 
@@ -174,23 +174,23 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
   }
 
   function build() {
-    if (riding) { progress.toast('Raft', 'Step off first', 'You are already aboard one'); return false; }
+    if (riding) { progress.toast('Raft', 'Step off first', 'You are already aboard one'); return null; }
     const spot = launchSpot();
     if (!spot) {
       progress.toast('Raft', 'No open water here', 'Stand on a beach or riverbank facing the water');
-      return false;
+      return null;
     }
     const have = progress.count('wood');
     if (!progress.takeItem('wood', RAFT_COST)) {
       progress.toast('Raft', 'Not enough wood', `${have} / ${RAFT_COST} · chop trees to gather more`);
-      return false;
+      return null;
     }
     onPickup && onPickup(`Wood −${RAFT_COST}`);
     const r = makeRaft(spot.x, spot.z, spot.a);
     rafts.push(r);
     progress.toast('Raft', 'Raft launched', spot.d > BOARD_DIST ? 'Wade out and press E to climb aboard' : 'Press E to climb aboard');
     progress.gain(8);
-    return true;
+    return r;
   }
 
   /* ---------- boarding, stepping off ---------- */
@@ -258,11 +258,15 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
     return true;
   }
 
-  /** can the raft's hull sit at (x,z) heading hdg? */
+  /**
+   * Can the hull sit at (x,z) heading hdg? Only the bow and the stern are tested,
+   * and against water a touch shallower than it floats in: the raft can be shoved
+   * off a shallow bank and slide along it, but not rowed up onto dry land.
+   */
   function clearWater(x, z, hdg) {
     const c = Math.cos(hdg), s = Math.sin(hdg);
-    for (const [lx, lz] of [[0, HALF_L], [0, 0], [-HALF_W, 0], [HALF_W, 0]]) {
-      if (!floats(x + lx * c + lz * s, z - lx * s + lz * c)) return false;
+    for (const [lx, lz] of [[0, HALF_L * 0.85], [0, 0], [0, -HALF_L * 0.55]]) {
+      if (depth(x + lx * c + lz * s, z - lx * s + lz * c) < MIN_DEPTH - 0.25) return false;
     }
     return true;
   }
@@ -312,10 +316,14 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
         r.turn *= 0.9;
       }
 
-      // row only where the hull still floats; a bank stops you with a small nudge back
+      // row only where the hull still floats; a bank stops you with a small nudge back,
+      // and the bow sliding along a shallow edge keeps you moving instead of dead in the water
       if (Math.abs(r.speed) > 0.02) {
-        const nx = r.x + Math.sin(r.hdg) * r.speed * dt, nz = r.z + Math.cos(r.hdg) * r.speed * dt;
+        const sx = Math.sin(r.hdg) * r.speed * dt, sz = Math.cos(r.hdg) * r.speed * dt;
+        const nx = r.x + sx, nz = r.z + sz;
         if (clearWater(nx, nz, r.hdg)) { r.x = nx; r.z = nz; }
+        else if (clearWater(r.x + sx, r.z, r.hdg)) { r.x += sx; r.speed *= 0.85; }
+        else if (clearWater(r.x, r.z + sz, r.hdg)) { r.z += sz; r.speed *= 0.85; }
         else { r.speed *= -0.15; r.turn = 0; }
       }
 

@@ -144,9 +144,9 @@ let ctxMode = '', nearTree = null, ctxTimer = 0;
 function refreshContext() {
   let mode = '', label = '';
   if (raft.aboard) { mode = 'stepOff'; label = 'Step off'; }
-  else if (raft.nearRaft()) { mode = 'board'; label = 'Board raft'; }
-  else if (actions.sitting) { mode = 'douse'; label = 'Put out fire and stand'; }
   else if (fishing.active) { mode = 'reel'; label = fishing.state === 'bite' ? 'Reel in!' : 'Reel in'; }
+  else if (actions.sitting) { mode = 'douse'; label = 'Put out fire and stand'; }
+  else if (raft.nearRaft()) { mode = 'board'; label = 'Board raft'; }
   else if (!actions.busy && !P.swim) {
     nearTree = world.nearestTree(P.x, P.z, 2.8);
     if (fishing.canFish()) { // facing open water from the bank (turn away to chop)
