@@ -8,8 +8,9 @@ import { serverNow } from './clock.js';
 export const CELL = 16;
 export const REGION = 350;
 const SAVE_KEY = 'mjdr-save';
-/** materials don't take a bag slot; everything else (each kind of fish…) takes one */
-const NO_SLOT = new Set(['wood']);
+/** materials don't take a bag slot; everything else (each kind of fish…) takes one.
+ *  forage (what you pick off the ground) doesn't either, so a walk never fills the bag */
+const NO_SLOT = new Set(['wood', 'shell', 'berry', 'mushroom', 'flowers', 'fruit', 'crystal']);
 const need = (l) => 60 + l * 45;
 /** each level up to 6 makes you a little quicker on your feet: ×1.00 at Lv.1 … ×1.30 at Lv.6 */
 export const PACE_MAX_LVL = 6, FISH_LVL = 3;
@@ -32,6 +33,8 @@ export function createProgress() {
   const st = { xp: 0, lvl: 1, items: {}, cells: new Set(), regions: new Set(), biomes: new Set(), codex: {}, buffs: {}, name: '', guideDone: false };
   let dirty = false, lastCell = '', lastPlace = '', perks = perksFor(st.biomes);
   const itemListeners = [], regionListeners = [];
+  /** +1 to how far you can see (map reveal) while a sight buff is running */
+  const sightBonus = () => { const b = st.buffs.sight; return b && b.until > serverNow() ? Math.round(b.k) : 0; };
   const refreshPerks = () => { perks = perksFor(st.biomes); itemListeners.forEach((f) => f()); };
   const slotsUsed = () => Object.keys(st.items).filter((k) => st.items[k] > 0 && !NO_SLOT.has(k)).length;
 
@@ -148,7 +151,7 @@ export function createProgress() {
       if (key !== lastCell) {
         lastCell = key;
         let n = 0;
-        const R = perks.reveal;
+        const R = perks.reveal + sightBonus();
         for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
           if (i * i + j * j > R * R + 1) continue;
           const k = ci + i + ',' + (cj + j);

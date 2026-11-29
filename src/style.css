@@ -130,7 +130,7 @@ button:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
   background:rgba(240,178,74,.16);color:var(--ink);font-family:var(--ui);font-size:12px;cursor:pointer}
 .rs-off:active{background:rgba(240,178,74,.4)}
 .rs-off span{color:var(--ink-dim);font-size:10px;letter-spacing:.08em}
-#ctxBtn{left:50%;transform:translateX(-50%);bottom:calc(150px + env(safe-area-inset-bottom,0px));height:52px;padding:0 28px;border-radius:26px;
+#ctxBtn{left:50%;transform:translateX(-50%);bottom:calc(150px + env(safe-area-inset-bottom,0px));height:52px;padding:0 28px;border-radius:26px;max-width:calc(100vw - 24px);overflow:hidden;text-overflow:ellipsis;
   border:1px solid rgba(255,220,160,.6);background:linear-gradient(180deg,rgba(240,178,74,.92),rgba(185,118,31,.92));
   color:#2a1a06;font-family:var(--display);font-size:17px;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.25);white-space:nowrap}
 #ctxBtn:active{filter:brightness(1.1)}

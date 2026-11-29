@@ -12,8 +12,9 @@ export const mmss = (ms) => { const s = Math.ceil(ms / 1000); return Math.floor(
 /** the HUD chips for active buffs */
 export function buffChips(progress) {
   const out = [];
-  const sp = progress.buff('speed'), bi = progress.buff('bite');
+  const sp = progress.buff('speed'), bi = progress.buff('bite'), si = progress.buff('sight');
   if (sp.k) out.push(`Swift +${Math.round(sp.k * 100)}% · ${mmss(sp.left)}`);
   if (bi.k) out.push(`Lucky line · ${mmss(bi.left)}`);
+  if (si.k) out.push(`Wide eyes +${Math.round(si.k)} · ${mmss(si.left)}`);
   return out;
 }

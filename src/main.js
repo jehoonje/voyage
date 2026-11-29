@@ -34,6 +34,7 @@ import { createNet, cleanName } from './net.js';
 import { createWorldDB } from './worlddb.js';
 import { createSigns } from './signs.js';
 import { createBots } from './bots.js';
+import { createBiomeProps } from './biomeProps.js';
 import { createGuide } from './guide.js';
 import { COOK, buffChips } from './cooking.js';
 import { CAMP_COST, RELIGHT_COST, SIGN_COST } from './actions.js';
@@ -120,9 +121,7 @@ const signs = createSigns(scene);
 const wdb = createWorldDB({ offline: NET_LOCAL });
 const net = createNet({ scene, camera, local: NET_LOCAL, onEvent: netEvent });
 if (NET_LOCAL) window.__net = net; // testing aid
-// bot explorers wandering about (?bots=N to change how many, 0 for none)
-const bots = createBots({ scene, camera, world, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__g = { fishing, fires, progress, actions, P, guide, raft }; }); // testing aid
+// bot explorers wandering about (?bots=N to change how many, 0 for none) — made below, once the world props they like are in
 let myCamps = []; // { id, x, y, z, litUntil } — your camps, for travelling between them
 let placeFirst = null;
 const myName = () => progress.state.name || 'Explorer';
@@ -139,6 +138,11 @@ const inventory = createInventory(progress, {
   bitingNow: () => fishing.bitingNow(),
 });
 const actions = createActions({ P, fires, fx, progress, onPickup: (t) => inventory.flash(t), onCamp: campChanged, onSign: signPlaced });
+// what grows on each terrain and can be picked where it stands (see biomeProps.js)
+const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (t) => inventory.flash(t) });
+// bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
+const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__g = { fishing, fires, progress, actions, P, guide, raft, props }; }); // testing aid
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (t) => inventory.flash(t),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); guide.event('caught'); },
@@ -204,9 +208,10 @@ let started = false, last = performance.now();
 
 /* context button (chop / douse) and camp menu */
 const ctxBtn = document.getElementById('ctxBtn'), campBtn = document.getElementById('campBtn'), campMenu = document.getElementById('campMenu');
-let ctxMode = '', nearTree = null, nearSign = null, nearFire = null, ctxTimer = 0, menuKey = '';
+let ctxMode = '', nearTree = null, nearSign = null, nearFire = null, nearProp = null, ctxTimer = 0, menuKey = '';
 function refreshContext() {
   let mode = '', label = '';
+  nearProp = null;
   if (raft.busy) { /* lashing logs together: no other action while the hands are full */ }
   else if (raft.aboard) { mode = 'stepOff'; label = 'Step off'; }
   else if (fishing.active) {
@@ -214,10 +219,12 @@ function refreshContext() {
     label = { bite: 'Strike!', fight: 'Hold to reel', trophy: 'Nice catch!', show: 'Nice catch!' }[fishing.state] || 'Reel in';
   } else if (raft.nearRaft()) { mode = 'board'; label = 'Board raft'; }
   else if (actions.sitting) { mode = 'stand'; label = 'Stand up'; }
-  else if (!actions.busy && !P.swim) {
+  else if (!actions.busy && !props.busy && !P.swim) {
     nearTree = world.nearestTree(P.x, P.z, 2.8);
     nearSign = signs.nearest(P.x, P.z, 2);
-    if (fishing.canFish()) { // facing open water from the bank (turn away to chop)
+    nearProp = props.nearest(P.x, P.z, 2.7, P.face);
+    if (nearProp) { mode = 'use'; label = nearProp.K.label; }
+    else if (fishing.canFish()) { // facing open water from the bank (turn away to chop)
       if (progress.state.lvl >= FISH_LVL || guide.fishingOpen) { mode = 'fish'; label = 'Fish'; }
       else { mode = 'fishLocked'; label = `Fish · Lv.${FISH_LVL}`; }
     }
@@ -229,7 +236,7 @@ function refreshContext() {
   if (lbl !== ctxMode) { ctxMode = lbl; ctxBtn.hidden = !mode; ctxBtn.textContent = label; ctxBtn.dataset.mode = mode; }
   ctxBtn.classList.toggle('bite', fishing.state === 'bite');
   document.body.classList.toggle('fight', fishing.state === 'fight');
-  const busy = (actions.busy && !actions.sitting) || raft.busy; // sitting by a fire you can still open the camp menu
+  const busy = (actions.busy && !actions.sitting) || raft.busy || props.busy; // sitting by a fire you can still open the camp menu
   document.body.classList.toggle('busy', busy); // aboard a raft the stick still rows, so it stays live
   document.body.classList.toggle('aboard', raft.aboard); // emotes need both feet on the ground
   // A menu opened on purpose stays open until the player closes it or picks an item: only an action
@@ -246,6 +253,7 @@ function doContext() {
   else if (mode === 'stand') actions.endCamp();
   else if (mode === 'douseNear' && nearFire) actions.douseNear(nearFire);
   else if (mode === 'chop' && nearTree) actions.startChop(nearTree);
+  else if (mode === 'use' && nearProp) props.use(nearProp);
   else if (mode === 'unsign' && nearSign) takeDownSign(nearSign);
   else if (mode === 'fish') fishing.start();
   else if (mode === 'fishLocked') progress.toast('Fishing', `Unlocks at Lv.${FISH_LVL}`, `You are Lv.${progress.state.lvl} · explore to level up`);
@@ -454,10 +462,11 @@ function step(now) {
   // movement relative to camera
   const inp = input.read();
   const actPose = actions.update(dt, now);
+  const propPose = props.update(dt, now);
   if (inp.mag > 0.15 && emotes.current) emotes.stop(); // walking off ends an emote
   const emotePose = emotes.update(dt);
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
-  const frozen = actions.busy || hero.edging || fishing.active || raft.aboard || raft.busy;
+  const frozen = actions.busy || props.busy || hero.edging || fishing.active || raft.aboard || raft.busy;
   let mag = frozen ? 0 : inp.mag;
   const fwdX = -Math.sin(cam.yaw), fwdZ = -Math.cos(cam.yaw), rgtX = Math.cos(cam.yaw), rgtZ = -Math.sin(cam.yaw);
   let mx = fwdX * -inp.y + rgtX * inp.x, mz = fwdZ * -inp.y + rgtZ * inp.x;
@@ -496,7 +505,7 @@ function step(now) {
 
   // animate from actual ground speed so inertia and slopes show in the stride
   const hs = Math.hypot(P.vx, P.vz);
-  hero.animate(dt, P, hs, raftPose || actPose || fishing.pose || emotePose);
+  hero.animate(dt, P, hs, raftPose || actPose || propPose || fishing.pose || emotePose);
   raft.postUpdate(now, dt);
   fishing.update(dt);
 
