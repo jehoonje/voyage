@@ -6,6 +6,7 @@
 //   node tools/vehicles-test.mjs
 import * as THREE from 'three';
 import { createVehicles, VEHICLES, VEHICLE_ORDER } from '../src/vehicles.js';
+import { models } from '../src/glb.js';
 import { sample, WATER_LEVEL } from '../src/world.js';
 
 /* ---------- a DOM just big enough for the HUD bits vehicles.js touches ---------- */
@@ -44,6 +45,20 @@ const fxCalls = [];
 const fx = { chips() {}, splash() { fxCalls.push('splash'); }, smoke() { fxCalls.push('smoke'); }, sparkle() {}, steam() {} };
 
 const scene = new THREE.Scene();
+
+/* stand-in models: the rides are built from downloaded .glb files, and the test has no network.
+   A box of the right footprint is enough to check that a ride is built from its model and that the
+   physics does not care what the art is. */
+function standInModels() {
+  for (const [key, len, wide, tall] of [['scooter', 1.1, 0.63, 1.26], ['quadBike', 1.95, 1.11, 1.26], ['hovercraft', 4.4, 2.34, 1.44]]) {
+    const g = new THREE.Group();
+    const wheelA = new THREE.Object3D(); wheelA.name = 'wheel-front';
+    const wheelB = new THREE.Object3D(); wheelB.name = 'wheel-rear';
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(wide, tall, len), new THREE.MeshLambertMaterial()), wheelA, wheelB);
+    models.install(key, g);
+  }
+}
+standInModels();
 
 function rig(level = 6) {
   progress.state.lvl = level;

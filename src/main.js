@@ -29,6 +29,7 @@ import { createFish } from './fish.js';
 import { createFishing, SPECIES } from './fishing.js';
 import { createRafts, RAFT_COST } from './raft.js';
 import { createVehicles, VEHICLES } from './vehicles.js';
+import { models } from './glb.js';
 import { createMines } from './mines.js';
 import { createCrafting, GEAR_ORDER } from './crafting.js';
 import { createAutomaton } from './automaton.js';
@@ -147,7 +148,7 @@ const actions = createActions({ P, fires, fx, progress, onPickup: (t) => invento
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (t) => inventory.flash(t) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__g = { fishing, fires, progress, actions, P, guide, raft, props, vehicles, mines, ruins, crafting, automaton, cam, scene, camera, hero }; }); // testing aid
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { fishing, fires, progress, actions, P, guide, raft, props, vehicles, mines, ruins, crafting, automaton, cam, scene, camera, hero }; }); // testing aid
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (t) => inventory.flash(t),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); guide.event('caught'); },

@@ -14,6 +14,7 @@
 // pushed out of and slides along — the same solids the walker uses (world.solidsNear).
 import * as THREE from 'three';
 import { sample, WATER_LEVEL } from './world.js';
+import { models } from './glb.js';
 import { SWIM_Y, SWIM_DEPTH } from './physics.js';
 
 const REACH = 2.6; // how close you stand to board
@@ -32,23 +33,26 @@ export const VEHICLES = {
   scooter: {
     name: 'Kick Scooter', lvl: 2, art: 'scooter',
     blurb: 'Faster than running · kicks along · stops at the water',
-    speed: 6.4, accel: 3.4, brake: 5.2, turn: 2.5, radius: 0.5,
-    climb: 0.62, stepUp: 0.34, drop: 1.1, wade: 0.2, clearance: 0, deck: 0.21,
-    hull: { l: 0.55, w: 0.24 }, seat: 'stand',
+    speed: 6.4, accel: 3.4, brake: 5.2, turn: 2.5, radius: 0.45,
+    climb: 0.62, stepUp: 0.34, drop: 1.1, wade: 0.2, clearance: 0, deck: 0.17,
+    hull: { l: 0.44, w: 0.16 }, seat: 'stand',
+    bar: { x: 0.19, y: 1.22, z: 0.47 }, // the folding scooter's handlebar, as measured
   },
   buggy: {
-    name: 'Trail Buggy', lvl: 4, art: 'buggy',
+    name: 'Trail Buggy', lvl: 4, art: 'quad',
     blurb: 'Takes rough ground and shallow fords · quickest of the three',
-    speed: 9.2, accel: 2.0, brake: 3.6, turn: 1.7, radius: 0.95,
-    climb: 0.9, stepUp: 0.55, drop: 1.6, wade: 0.45, clearance: 0.04, deck: 0.42,
-    hull: { l: 1.2, w: 0.55 }, seat: 'sit',
+    speed: 9.2, accel: 2.0, brake: 3.6, turn: 1.8, radius: 0.8,
+    climb: 0.9, stepUp: 0.55, drop: 1.6, wade: 0.45, clearance: 0.02, deck: 0.5,
+    hull: { l: 0.85, w: 0.45 }, seat: 'sit',
+    bar: { x: 0.16, y: 1.25, z: 0.4 }, // handlebars on the quad bike
   },
   hover: {
     name: 'Hovercraft', lvl: 6, art: 'hover',
     blurb: 'Skims over land and water alike',
-    speed: 8.8, accel: 2.4, brake: 3.2, turn: 1.5, radius: 1.15,
-    climb: 1.05, stepUp: 0.7, drop: Infinity, wade: Infinity, clearance: 0.3, deck: 0.72,
-    hull: { l: 1.35, w: 0.78 }, seat: 'stand', amphibious: true,
+    speed: 8.8, accel: 2.4, brake: 3.2, turn: 1.4, radius: 1.15,
+    climb: 1.05, stepUp: 0.7, drop: Infinity, wade: Infinity, clearance: 0.24, deck: 0.76,
+    hull: { l: 1.6, w: 0.85 }, seat: 'stand', amphibious: true,
+    bar: { x: 0.2, y: 1.3, z: 0.26 }, // the tiller bar on the stern deck, measured to the hands
   },
 };
 
@@ -100,166 +104,100 @@ function wheel(r, w, mat = M.tyre, on = M.hub) {
 }
 
 /* ------------------------------- the models ------------------------------- */
-/** origin at the ground contact plane, +z is forward (the hero's own facing) */
+/**
+ * The rides are downloaded CC0 models now (see src/glb.js and public/assets/LICENSES.md), stood on
+ * their own wheels and fitted to numbers measured off the files themselves (tools/glb-info.py and the
+ * headless probe): the bar, the seat, the deck and the footrests are where the model puts them, and
+ * the rider's pose is fitted to those points rather than the other way round.
+ */
+const MODELS = {
+  // zOff nudges the model along its own nose so that its bar / seat lands exactly where the rider's
+  // hands and feet can actually reach (measured, see the note above)
+  scooter: { key: 'scooter', fit: 'z', size: 1.10, zOff: 0.08 },
+  quad: { key: 'quadBike', fit: 'z', size: 1.95, zOff: 0.07 },
+  hover: { key: 'hovercraft', fit: 'z', size: 4.40, zOff: 0.95 },
+};
 
-function buildScooter() {
+/** a slim steel control column, so the pilot has something real to hold (the model's own rails are
+ *  out at the gunwale, past the end of an arm) */
+function tiller(barAt) {
   const g = new THREE.Group();
-  const wheels = [], steer = [];
-  mesh(box(0.34, 0.06, 1.12), M.teal, [0, 0.16, -0.06], [0, 0, 0], g); // deck
-  mesh(box(0.3, 0.025, 1.04), M.deckWood, [0, 0.2, -0.06], [0, 0, 0], g); // wooden deck top
-  mesh(box(0.38, 0.07, 0.2), M.tealDark, [0, 0.2, -0.6], [0, 0, 0], g); // rear mudguard
-  // rear wheel
-  const rear = wheel(0.15, 0.085);
-  rear.position.set(0, 0.15, -0.52);
-  g.add(rear);
-  wheels.push(rear);
-  // steering head: fork + stem + bar, all turning together
-  const head = new THREE.Group();
-  head.position.set(0, 0.19, 0.42);
-  head.rotation.x = -0.08;
-  g.add(head);
-  mesh(tube(0.032, 0.78), M.steel, [0, 0.37, 0], [0, 0, 0], head);
-  // the bar sits exactly at the rider's hands (see the scooterPose arms)
-  mesh(box(0.44, 0.04, 0.04), M.steel, [0, 0.73, 0], [0, 0, 0], head).userData.tag = 'bar';
-  mesh(tube(0.032, 0.11, 6), M.dark, [-0.198, 0.73, 0], [0, 0, Math.PI / 2], head).userData.tag = 'gripL';
-  mesh(tube(0.032, 0.11, 6), M.dark, [0.198, 0.73, 0], [0, 0, Math.PI / 2], head).userData.tag = 'gripR';
-  mesh(box(0.05, 0.3, 0.05), M.tealDark, [0, 0.5, 0.03], [0, 0, 0], head); // plate on the stem
-  mesh(box(0.26, 0.1, 0.12), M.teal, [0, 0.52, -0.06], [0.2, 0, 0], head); // a little basket on the stem, under the hands
-  const front = wheel(0.15, 0.085);
-  front.position.set(0, -0.04, 0.02);
-  head.add(front);
-  wheels.push(front);
-  steer.push(head);
-  return { group: g, wheels, steer, fans: [] };
-}
-
-function buildBuggy() {
-  const g = new THREE.Group();
-  const wheels = [], steer = [];
-  const W = 0.54;
-  // an open chassis: floor plate, side sills and a front bulkhead, so the rider's legs sit in the cockpit
-  mesh(box(1.06, 0.06, 2.04), M.rustDark, [0, 0.33, 0], [0, 0, 0], g); // floor
-  for (const x of [-0.52, 0.52]) mesh(box(0.1, 0.34, 2.04), M.rust, [x, 0.5, 0], [0, 0, 0], g);
-  mesh(box(1.06, 0.42, 0.14), M.rust, [0, 0.55, 0.66], [0, 0, 0], g); // bulkhead under the wheel
-  mesh(box(1.06, 0.34, 0.12), M.rustDark, [0, 0.52, -0.8], [0, 0, 0], g);
-  // nose and bonnet, lights on the front
-  mesh(box(0.88, 0.24, 0.56), M.rust, [0, 0.62, 0.95], [0.16, 0, 0], g);
-  mesh(box(0.74, 0.1, 0.26), M.rustDark, [0, 0.74, 1.08], [0.16, 0, 0], g);
-  mesh(new THREE.SphereGeometry(0.07, 7, 5), M.lamp, [-0.28, 0.63, 1.2], [0, 0, 0], g);
-  mesh(new THREE.SphereGeometry(0.07, 7, 5), M.lamp, [0.28, 0.63, 1.2], [0, 0, 0], g);
-  // bench seat at the top of the tub, with a footrest on each side
-  mesh(box(0.5, 0.42, 0.44), M.rustDark, [0, 0.52, -0.2], [0, 0, 0], g); // seat pedestal
-  mesh(box(0.54, 0.13, 0.5), M.canvas, [0, 0.72, -0.2], [0, 0, 0], g);
-  mesh(box(0.54, 0.46, 0.11), M.canvas, [0, 0.92, -0.46], [0.16, 0, 0], g);
-  for (const x of [-0.44, 0.44]) mesh(box(0.24, 0.05, 0.52), M.dark, [x, 0.5, 0.5], [0, 0, 0], g);
-  // roll cage over the seat
-  const bar = 0.04;
-  for (const [x, z] of [[-W, -0.62], [W, -0.62], [-W, 0.42], [W, 0.42]]) mesh(tube(bar, 1.16), M.steel, [x, 1.24, z], [0, 0, 0], g);
-  for (const z of [-0.62, 0.42]) mesh(tube(bar, W * 2), M.steel, [0, 1.82, z], [0, 0, Math.PI / 2], g);
-  for (const x of [-W, W]) mesh(tube(bar, 1.04), M.steel, [x, 1.82, -0.1], [Math.PI / 2, 0, 0], g);
-  // a canvas roof over the seats, clear of a hat
-  mesh(box(W * 2 - 0.04, 0.05, 1.06), M.canvas, [0, 1.86, -0.1], [0, 0, 0], g).userData.tag = 'roof';
-  // steering wheel, set at the rider's hands
-  const wheelRim = mesh(new THREE.TorusGeometry(0.2, 0.032, 5, 14), M.dark, [0, 0.95, 0.29], [-0.5, 0, 0], g);
-  mesh(tube(0.024, 0.36, 6), M.steel, [0, 0.76, 0.42], [0.8, 0, 0], g);
-  wheelRim.castShadow = false;
-  // spare wheel on the back
-  const spare = mesh(wheelGeo(0.3, 0.14, 10), M.tyre, [0, 0.78, -1.0], [0, 0, 0], g);
-  spare.rotation.x = Math.PI / 2;
-  // four wheels on stub axles (front pair steers)
-  for (const [x, z, front] of [[-0.66, 0.72, 1], [0.66, 0.72, 1], [-0.66, -0.72, 0], [0.66, -0.72, 0]]) {
-    const w = wheel(0.33, 0.22, M.tyre, M.hub);
-    if (front) {
-      const pivot = new THREE.Group();
-      pivot.position.set(x, 0.33, z);
-      pivot.add(w);
-      g.add(pivot);
-      steer.push(pivot);
-    } else {
-      w.position.set(x, 0.33, z);
-      g.add(w);
-    }
-    mesh(tube(0.055, 0.34, 6), M.dark, [x * 0.72, 0.33, z], [0, 0, Math.PI / 2], g);
-    wheels.push(w);
+  const steel = new THREE.MeshLambertMaterial({ color: 0x8e979b });
+  const dark = new THREE.MeshLambertMaterial({ color: 0x2b2d2e });
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, barAt.y - 0.76 + 0.02, 8), steel);
+  post.position.set(0, (barAt.y + 0.76) / 2, barAt.z - 0.03);
+  post.rotation.x = -0.1;
+  post.castShadow = true;
+  g.add(post);
+  // a small instrument console under the bar, so the column reads as a helm and not a stray stick
+  const console_ = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.2), new THREE.MeshLambertMaterial({ color: 0x39434a }));
+  console_.position.set(0, barAt.y - 0.17, barAt.z - 0.02);
+  console_.rotation.x = -0.12;
+  console_.castShadow = true;
+  g.add(console_);
+  const dial = new THREE.Mesh(new THREE.CircleGeometry(0.045, 10), new THREE.MeshBasicMaterial({ color: 0xbfe6d8 }));
+  dial.position.set(0.1, barAt.y - 0.11, barAt.z + 0.085);
+  dial.rotation.x = -1.45;
+  g.add(dial);
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.045), steel);
+  bar.position.set(0, barAt.y, barAt.z);
+  bar.castShadow = true;
+  bar.userData.tag = 'bar';
+  g.add(bar);
+  for (const s of [-1, 1]) {
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.11, 6), dark);
+    grip.position.set(s * barAt.x, barAt.y, barAt.z);
+    grip.rotation.z = Math.PI / 2;
+    g.add(grip);
   }
-  // exhaust
-  mesh(tube(0.05, 0.55, 6), M.dark, [0.36, 0.42, -1.0], [Math.PI / 2, 0, 0], g);
-  return { group: g, wheels, steer, fans: [] };
+  return g;
 }
 
-function buildHovercraft() {
+function buildRide(kind) {
   const g = new THREE.Group();
-  const wheels = [], steer = [], fans = [];
-  // skirt: a fat rubber ring under the hull
-  const skirt = mesh(new THREE.CylinderGeometry(1.0, 1.16, 0.3, 16), M.tyre, [0, 0.16, 0], [0, 0, 0], g);
-  skirt.scale.set(1, 1, 1.34);
-  const skirtRing = mesh(new THREE.TorusGeometry(1.04, 0.1, 5, 18), M.dark, [0, 0.08, 0], [Math.PI / 2, 0, 0], g);
-  skirtRing.scale.set(1, 1.34, 1);
-  // hull
-  const hull = mesh(new THREE.CylinderGeometry(0.94, 1.02, 0.42, 16), M.sand, [0, 0.48, 0], [0, 0, 0], g);
-  hull.scale.set(1, 1, 1.3);
-  mesh(new THREE.SphereGeometry(0.62, 12, 8, 0, 6.283, 0, 1.2), M.sandDark, [0, 0.52, 0.5], [0.2, 0, 0], g).scale.set(1, 0.5, 1.1);
-  // a painted band and gunwale: the hull is read against pale sand and dark water alike
-  const band = mesh(new THREE.CylinderGeometry(0.985, 0.99, 0.1, 16), M.teal, [0, 0.5, 0], [0, 0, 0], g);
-  band.scale.set(1, 1, 1.3);
-  const rim = mesh(new THREE.TorusGeometry(0.94, 0.035, 5, 20), M.deckWood, [0, 0.68, 0], [Math.PI / 2, 0, 0], g);
-  rim.scale.set(1, 1.28, 1);
-  rim.userData.tag = 'deckTop';
-  mesh(new THREE.CircleGeometry(0.9, 16).rotateX(-Math.PI / 2), M.sandDark, [0, 0.69, 0], [0, 0, 0], g).userData.tag = 'deckFloor';
-  // cockpit screen
-  mesh(box(0.74, 0.3, 0.05), M.glass, [0, 0.82, 0.34], [-0.42, 0, 0], g).castShadow = false;
-  // tiller: a column from the deck up to where the rider's hands are
-  mesh(tube(0.026, 0.62, 6), M.steel, [0, 1.02, 0.17], [0.28, 0, 0], g);
-  mesh(box(0.38, 0.04, 0.04), M.dark, [0, 1.34, 0.3], [0, 0, 0], g).userData.tag = 'tiller';
-  mesh(tube(0.032, 0.1, 6), M.dark, [-0.17, 1.34, 0.3], [0, 0, Math.PI / 2], g);
-  // two ducted fans astern
-  for (const x of [-0.52, 0.52]) {
-    const duct = mesh(new THREE.TorusGeometry(0.3, 0.055, 6, 14), M.steel, [x, 0.58, -0.95], [0, 0, 0], g);
-    duct.rotation.y = Math.PI / 2;
-    const fan = new THREE.Group();
-    fan.position.set(x, 0.58, -0.95);
-    fan.rotation.y = Math.PI / 2;
-    for (let i = 0; i < 4; i++) mesh(box(0.5, 0.13, 0.02), M.fan, [0, 0, 0], [0, 0, (i * Math.PI) / 4], fan);
-    mesh(new THREE.SphereGeometry(0.07, 6, 4), M.dark, [0, 0, 0], [0, 0, 0], fan);
-    g.add(fan);
-    fans.push(fan);
+  const spec = MODELS[kind];
+  const model = models.make(spec.key, { fit: spec.fit, size: spec.size });
+  if (model) {
+    model.position.z = spec.zOff || 0;
+    g.add(model);
   }
-  // a rope rail along the deck
-  mesh(new THREE.TorusGeometry(0.95, 0.02, 4, 20), M.canvas, [0, 0.62, 0], [Math.PI / 2, 0, 0], g).scale.set(1, 1.24, 1);
-  return { group: g, wheels, steer, fans };
+  if (kind === 'hover') g.add(tiller(VEHICLES.hover.bar));
+  // wheels spin on their own nodes; the hovercraft's two duct fans turn on the blade hubs
+  const wheels = model ? models.parts(model, 'wheel').filter((o) => !o.name.includes('/')) : [];
+  const fans = model ? models.parts(model, 'duct-fan').filter((o) => !o.name.includes('/')) : [];
+  return { group: g, wheels, steer: [], fans };
 }
-
-const BUILDERS = { scooter: buildScooter, buggy: buildBuggy, hover: buildHovercraft };
+const BUILDERS = { scooter: () => buildRide('scooter'), quad: () => buildRide('quad'), hover: () => buildRide('hover') };
 
 /* --------------------------------- poses --------------------------------- */
 const STAND = { drop: 0, back: 0, lean: 0, twist: 0, legL: 0, legR: 0, kneeL: 0.04, kneeR: 0.04, armLX: 0, armRX: 0, armLZ: -0.06, armRZ: 0.06, elbowL: -0.2, elbowR: -0.2 };
 
-/** standing on the deck, one foot kicking, both hands on the bar */
+/** standing on the deck, one foot kicking, both hands on the bar (bar: 1.22 m up, 0.47 m ahead) */
 function scooterPose(kick, lean) {
   const s = Math.sin(kick * Math.PI * 2);
   const push = Math.max(0, s); // the kick only drives the foot back, never forward
   return { ...STAND,
-    drop: -0.04, lean: 0.09 + lean, twist: -0.04 + 0.05 * s,
-    legL: -0.3 + 0.05 * s, kneeL: 0.24, legR: 0.2 - 0.62 * push, kneeR: 0.42 + 0.5 * push,
-    armLX: -0.92, armRX: -0.92, elbowL: -0.5, elbowR: -0.5, armLZ: 0.16, armRZ: -0.16,
+    drop: -0.03, lean: 0.11 + lean, twist: -0.04 + 0.05 * s,
+    legL: -0.22 + 0.05 * s, kneeL: 0.22, legR: 0.2 - 0.66 * push, kneeR: 0.42 + 0.5 * push,
+    armLX: -1.9, armRX: -1.9, elbowL: -0.2, elbowR: -0.2, armLZ: 0.15, armRZ: -0.15,
     headX: 0.04,
   };
 }
-/** sitting in the buggy, hands on the wheel */
-function buggyPose(bump, lean) {
+/** astride the quad bike: knees up, feet on the pegs, hands on the bars */
+function quadPose(bump, lean) {
   return { ...STAND,
-    drop: -0.52 + bump, back: -0.12, lean: 0.12 + lean, twist: -0.05 + lean * 0.6,
-    legL: -1.25, legR: -1.18, kneeL: 1.3, kneeR: 1.22,
-    armLX: -0.98, armRX: -0.98, elbowL: -0.44, elbowR: -0.44, armLZ: 0.2, armRZ: -0.2,
+    drop: -0.45 + bump, back: -0.16, lean: 0.2 + lean, twist: -0.05 + lean * 0.6,
+    legL: -1.15, legR: -1.08, kneeL: 1.32, kneeR: 1.24,
+    armLX: -1.9, armRX: -1.9, elbowL: -0.2, elbowR: -0.2, armLZ: 0.2, armRZ: -0.2,
     headX: 0.03,
   };
 }
-/** standing at the tiller, knees soft over the skids */
+/** standing on the stern deck, a hand on each rail */
 function hoverPose(bob, lean) {
   return { ...STAND,
-    drop: -0.1 + bob, lean: 0.16 + lean, twist: -0.06 + lean * 0.8,
-    legL: -0.2, legR: -0.16, kneeL: 0.34, kneeR: 0.3,
-    armLX: -0.84, armRX: -0.84, elbowL: -0.58, elbowR: -0.58, armLZ: 0.13, armRZ: -0.13,
+    drop: -0.06 + bob, lean: 0.12 + lean, twist: -0.04 + lean * 0.8,
+    legL: -0.16, legR: -0.13, kneeL: 0.3, kneeR: 0.27,
+    armLX: -0.6, armRX: -0.6, elbowL: -0.2, elbowR: -0.2, armLZ: 0.1, armRZ: -0.1,
     headX: 0.05,
   };
 }
@@ -368,6 +306,10 @@ export function createVehicles({ scene, P, progress, world, fires, fx }) {
 
   function summon(kind = summonKey) {
     if (!VEHICLES[kind]) return false;
+    if (models.has && !models.has(MODELS[VEHICLES[kind].art].key)) { // the file is still on its way (a second at start-up)
+      progress.toast('Ride', 'One moment', 'That ride is still being unpacked');
+      return false;
+    }
     if (!unlocked(kind)) {
       progress.toast('Ride', `${VEHICLES[kind].name} is locked`, `It unlocks at Lv.${VEHICLES[kind].lvl} · you are Lv.${progress.state.lvl}`);
       return false;
@@ -595,7 +537,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx }) {
     if (v.kind === 'buggy') {
       // body rolls a little over the ground under the wheels
       const bump = Math.sin(performance.now() * 0.009 + v.seed) * 0.012 * Math.min(1, Math.abs(v.spd) / 4);
-      return buggyPose(bump, leanIn);
+      return quadPose(bump, leanIn);
     }
     const bob = Math.sin(performance.now() * 0.0035 + v.seed) * 0.02 + Math.sin(performance.now() * 0.011 + v.seed) * 0.008 * Math.min(1, Math.abs(v.spd) / 5);
     return hoverPose(bob, leanIn);
@@ -604,7 +546,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx }) {
   /* ---------- the Ride panel ---------- */
 
   const btn = el('rideBtn'), menu = el('rideMenu');
-  const shortName = (kind) => (kind === 'scooter' ? 'Scooter' : kind === 'buggy' ? 'Buggy' : 'Hover');
+  const shortName = (kind) => (kind === 'scooter' ? 'Scooter' : kind === 'buggy' ? 'Quad' : 'Hover');
 
   function paint() {
     if (btn) {
