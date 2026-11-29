@@ -22,6 +22,16 @@
     <div class="row sub"><span id="xptxt">0 / 100 XP</span><span id="clock">7:12 AM</span></div>
   </div>
   <div id="place" class="hud"><b id="placeName">—</b><small id="placeBiome"></small><small id="placeFirst" hidden></small></div>
+  <div id="raftSeats" class="hud" hidden aria-label="Raft">
+    <button id="raftToggle" class="rs-head" type="button" aria-expanded="true" aria-controls="raftBody" aria-label="Raft panel — fold or unfold">
+      <b>Raft</b><small id="raftSeatTag">2 seats</small>
+      <svg class="rs-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4.5 6 8.5 10 4.5"/></svg>
+    </button>
+    <div id="raftBody">
+      <ul id="raftSeatList"></ul>
+      <button id="raftOff" class="rs-off" type="button">Step off <span>E</span></button>
+    </div>
+  </div>
   <div id="buffs" class="hud" aria-live="polite"></div>
   <div id="guide" class="hud" hidden>
     <span id="guideArrow" aria-hidden="true">▲</span>
@@ -102,7 +112,7 @@
       <ul>
         <li>Drag on the left · move</li>
         <li>Drag on the right · look around</li>
-        <li>Keyboard: WASD · Shift run · Space jump · E interact / fish · C camp · I bag · M map</li>
+        <li>Keyboard: WASD · Shift run · Space jump · E interact / fish / board · C camp · R raft · I bag · M map</li>
       </ul>
       <p id="auLoading" class="au-msg" role="status">Loading…</p>
 

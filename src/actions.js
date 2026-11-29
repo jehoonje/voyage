@@ -47,7 +47,7 @@ export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign
 
   function startCamp() {
     if (kind) return false;
-    if (P.swim || !P.grounded) { progress.toast('Camp', "Can't light a fire here", 'Try on solid ground'); return false; }
+    if (P.swim || !P.grounded || P.riding) { progress.toast('Camp', "Can't light a fire here", P.riding ? 'Step off the raft first' : 'Try on solid ground'); return false; }
     const opt = campOption();
     if (opt.kind === 'sit') { fire = opt.fire; seat(fire); kind = 'camp'; phase = 'sit'; t = 0; return true; }
     if (opt.kind === 'theirs') { progress.toast('Camp', `${opt.fire.ownerName || 'Someone'}'s old camp`, 'Make your own a few steps away'); return false; }

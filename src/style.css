@@ -91,6 +91,35 @@ button:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
 .mi small{font-size:11px;color:var(--ink-dim)}
 .mi:active{background:rgba(240,178,74,.4)}
 .mi:disabled{opacity:.45;cursor:default}
+
+/* raft seats: a foldable panel tucked under the character card (top-left) */
+#raftSeats{left:calc(12px + env(safe-area-inset-left,0px));top:calc(86px + env(safe-area-inset-top,0px));width:min(196px,52vw);
+  z-index:7;pointer-events:auto;touch-action:manipulation;
+  background:var(--panel);border:1px solid var(--panel-line);border-radius:12px;overflow:hidden;
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.rs-head{display:flex;align-items:center;gap:8px;width:100%;height:32px;padding:0 9px;border:0;background:none;
+  color:var(--ink);font-family:var(--ui);cursor:pointer}
+.rs-head b{font-family:var(--display);font-size:14px;line-height:1}
+.rs-head small{font-size:10px;letter-spacing:.1em;color:var(--amber);margin-left:auto;white-space:nowrap}
+.rs-caret{width:12px;height:12px;flex:none;fill:none;stroke:var(--ink-dim);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .18s}
+#raftToggle[aria-expanded="false"] .rs-caret{transform:rotate(-90deg)}
+#raftBody{padding:0 8px 8px}
+#raftSeatList{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+#raftSeatList li{margin:0;padding:0}
+.rs-seat{display:grid;grid-template-columns:10px 1fr;gap:7px;align-items:center;width:100%;padding:5px 6px;border:0;border-radius:8px;
+  background:rgba(255,255,255,.05);color:var(--ink);font-family:var(--ui);text-align:left;cursor:pointer}
+.rs-seat:active{background:rgba(255,255,255,.14)}
+.rs-seat.on{background:rgba(240,178,74,.2)}
+.rs-seat.taken{opacity:.55;cursor:default}
+.rs-seat .dot{width:8px;height:8px;border-radius:50%;border:1px solid var(--ink-dim)}
+.rs-seat.on .dot{background:var(--amber);border-color:var(--amber)}
+.rs-seat .txt{display:flex;flex-direction:column;gap:1px;min-width:0}
+.rs-seat .txt b{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rs-seat .txt small{font-size:10px;color:var(--ink-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rs-off{width:100%;height:30px;margin-top:6px;border-radius:8px;border:1px solid rgba(240,226,190,.28);
+  background:rgba(240,178,74,.16);color:var(--ink);font-family:var(--ui);font-size:12px;cursor:pointer}
+.rs-off:active{background:rgba(240,178,74,.4)}
+.rs-off span{color:var(--ink-dim);font-size:10px;letter-spacing:.08em}
 #ctxBtn{left:50%;transform:translateX(-50%);bottom:calc(150px + env(safe-area-inset-bottom,0px));height:52px;padding:0 28px;border-radius:26px;
   border:1px solid rgba(255,220,160,.6);background:linear-gradient(180deg,rgba(240,178,74,.92),rgba(185,118,31,.92));
   color:#2a1a06;font-family:var(--display);font-size:17px;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.25);white-space:nowrap}

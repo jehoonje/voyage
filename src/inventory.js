@@ -1,6 +1,7 @@
 // Bag panel with three tabs: what you carry (slots), the field guide (every fish, how many, your
 // best size), and terrain (the nine terrains and the perk each one gave). Plus the "+1" pickup flash.
 import { CAMP_COST, SIGN_COST } from './actions.js';
+import { RAFT_COST } from './raft.js';
 import { SPECIES } from './fishing.js';
 import { PERKS } from './perks.js';
 import { BIOME_NAME } from './world.js';
@@ -24,7 +25,7 @@ const BASE_COL = { minnow: ['#c98fb0', '#b0789a'], clown: ['#e8741c', '#f4f2ea']
 const hex = (c) => '#' + c.map((v) => Math.round(Math.min(1, v) * 255).toString(16).padStart(2, '0')).join('');
 
 export const ITEMS = {
-  wood: { name: 'Wood', desc: `From chopping trees. A camp takes ${CAMP_COST}, a sign ${SIGN_COST}. Doesn't take a bag slot.`, icon: ICON_WOOD },
+  wood: { name: 'Wood', desc: `From chopping trees. A camp takes ${CAMP_COST}, a raft ${RAFT_COST}, a sign ${SIGN_COST}. Doesn't take a bag slot.`, icon: ICON_WOOD },
 };
 for (const [id, sp] of Object.entries(SPECIES)) {
   const [b, f] = sp.tint ? [hex(sp.tint), hex(sp.tint.map((v) => v * 0.75))] : BASE_COL[sp.model];
