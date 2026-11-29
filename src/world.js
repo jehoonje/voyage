@@ -82,8 +82,8 @@ export function biome(s) {
 }
 
 export const BIOME_NAME = {
-  sea: 'Sea', river: 'River', beach: 'Beach', desert: 'Desert', meadow: 'Meadow',
-  forest: 'Forest', jungle: 'Jungle', mountain: 'Mountain', snow: 'Snowy peak',
+  sea: '바다', river: '강', beach: '해변', desert: '사막', meadow: '초원',
+  forest: '숲', jungle: '정글', mountain: '산', snow: '설산',
 };
 
 const C = {

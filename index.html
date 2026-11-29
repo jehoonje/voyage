@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="en">
+<html lang="ko">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#a9d4ee">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <title>The Unknown Continent</title>
+  <title>미지의 대륙</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&family=Gowun+Dodum&display=swap">
@@ -20,18 +20,18 @@
        One column, so the panels can never overlap and there is no seam between them. -->
   <div id="leftStack" class="hud">
     <div id="stats">
-      <div class="row"><span id="lvl">Me Lv.1</span><span id="area">0.00 km²</span></div>
+      <div class="row"><span id="lvl">Lv.1</span><span id="area">0.00 km²</span></div>
       <div class="bar"><i id="xpbar"></i></div>
-      <div class="row sub"><span id="xptxt">0 / 100 XP</span><span id="clock">7:12 AM</span></div>
+      <div class="row sub"><span id="xptxt">0 / 100 XP</span><span id="clock">오전 7:12</span></div>
     </div>
-    <div id="raftSeats" hidden aria-label="Raft">
-      <button id="raftToggle" class="rs-head" type="button" aria-expanded="true" aria-controls="raftBody" aria-label="Raft panel — fold or unfold">
-        <b>Raft</b><small id="raftSeatTag">2 seats</small>
+    <div id="raftSeats" hidden aria-label="뗏목">
+      <button id="raftToggle" class="rs-head" type="button" aria-expanded="true" aria-controls="raftBody" aria-label="뗏목 좌석 접기·펼치기">
+        <b>뗏목</b><small id="raftSeatTag">2자리</small>
         <svg class="rs-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4.5 6 8.5 10 4.5"/></svg>
       </button>
       <div id="raftBody">
         <ul id="raftSeatList"></ul>
-        <button id="raftOff" class="rs-off" type="button">Step off <span>E</span></button>
+        <button id="raftOff" class="rs-off" type="button">내리기 <span>E</span></button>
       </div>
     </div>
     <div id="buffs" aria-live="polite"></div>
@@ -39,29 +39,29 @@
   <div id="place" class="hud"><b id="placeName">—</b><small id="placeBiome"></small><small id="placeFirst" hidden></small></div>
   <div id="guide" class="hud" hidden>
     <span id="guideArrow" aria-hidden="true">▲</span>
-    <div class="g-txt"><small>Goal <span id="guideStep"></span> <span id="guideDist"></span></small><b id="guideText"></b></div>
-    <button id="guideSkip" type="button" aria-label="Skip the guide">Skip</button>
+    <div class="g-txt"><small>목표 <span id="guideStep"></span> <span id="guideDist"></span></small><b id="guideText"></b></div>
+    <button id="guideSkip" type="button" aria-label="안내 건너뛰기">건너뛰기</button>
   </div>
   <div id="names" class="hud" aria-hidden="true"></div>
   <div id="online" class="hud" hidden></div>
-  <button id="mapBtn" class="hud" aria-label="Open map">
+  <button id="mapBtn" class="hud" aria-label="지도 열기">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg>
   </button>
-  <button id="bagBtn" class="hud" aria-label="Open bag" aria-expanded="false" aria-controls="bag">
+  <button id="bagBtn" class="hud" aria-label="가방 열기" aria-expanded="false" aria-controls="bag">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 9h14l-1 11H6z"/><path d="M9 9V7a3 3 0 0 1 6 0v2"/><path d="M9 13h6"/></svg>
     <span id="bagCount" class="badge" hidden>0</span>
   </button>
   <div id="bag" class="hud" role="dialog" aria-labelledby="bagTitle" hidden>
-    <div class="bag-head"><h2 id="bagTitle">Bag</h2><button id="bagClose">Close</button></div>
+    <div class="bag-head"><h2 id="bagTitle">가방</h2><button id="bagClose">닫기</button></div>
     <div class="tabs" role="tablist">
-      <button role="tab" id="tabBag" aria-selected="true" data-tab="bag">Bag</button>
-      <button role="tab" id="tabFish" aria-selected="false" data-tab="fish">Field guide</button>
-      <button role="tab" id="tabLand" aria-selected="false" data-tab="land">Terrain</button>
+      <button role="tab" id="tabBag" aria-selected="true" data-tab="bag">가방</button>
+      <button role="tab" id="tabFish" aria-selected="false" data-tab="fish">도감</button>
+      <button role="tab" id="tabLand" aria-selected="false" data-tab="land">지형</button>
     </div>
     <div id="paneBag" role="tabpanel">
       <p class="slots" id="bagSlots"></p>
       <ul id="bagList" class="rows"></ul>
-      <p id="bagEmpty">Nothing here yet. Stand by a tree and chop it.</p>
+      <p id="bagEmpty">아직 비어 있어요. 나무를 베면 여기에 쌓여요.</p>
     </div>
     <div id="paneFish" role="tabpanel" hidden><p class="slots" id="fishCount"></p><ul id="fishList" class="rows"></ul></div>
     <div id="paneLand" role="tabpanel" hidden><p class="slots" id="landCount"></p><ul id="landList" class="rows"></ul></div>
@@ -69,109 +69,110 @@
   <div id="pickup" class="hud" aria-live="polite"></div>
   <div id="toast" class="hud"><div class="k" id="toastK"></div><div class="t" id="toastT"></div><div class="x" id="toastX"></div></div>
   <div id="joy" class="hud"><div id="knob"></div></div>
-  <button id="runBtn" class="hud act-btn" aria-pressed="false">Run</button>
-  <button id="jumpBtn" class="hud act-btn">Jump</button>
-  <button id="campBtn" class="hud act-btn" aria-expanded="false" aria-controls="campMenu">Make</button>
+  <button id="runBtn" class="hud act-btn" aria-pressed="false">달리기</button>
+  <button id="jumpBtn" class="hud act-btn">점프</button>
+  <button id="campBtn" class="hud act-btn" aria-expanded="false" aria-controls="campMenu">만들기</button>
   <div id="campMenu" class="hud menu" hidden></div>
-  <button id="emoteBtn" class="hud act-btn" aria-expanded="false" aria-controls="emoteMenu">Emote</button>
+  <button id="emoteBtn" class="hud act-btn" aria-expanded="false" aria-controls="emoteMenu">표정</button>
   <div id="emoteMenu" class="hud menu" hidden>
-    <button class="mi" data-emote="wave"><b>Wave</b><small>key 1</small></button>
-    <button class="mi" data-emote="cheer"><b>Cheer</b><small>key 2</small></button>
-    <button class="mi" data-emote="sit"><b>Sit</b><small>key 3</small></button>
-    <button class="mi" data-emote="clap"><b>Clap</b><small>key 4</small></button>
+    <button class="mi" data-emote="wave"><b>손 흔들기</b><small>1번</small></button>
+    <button class="mi" data-emote="cheer"><b>만세</b><small>2번</small></button>
+    <button class="mi" data-emote="sit"><b>앉기</b><small>3번</small></button>
+    <button class="mi" data-emote="clap"><b>박수</b><small>4번</small></button>
   </div>
   <div id="fishMeter" class="hud" hidden>
-    <div class="fm-row"><span>Line</span><div class="fm-bar"><i id="fmTension"></i></div></div>
-    <div class="fm-row"><span>Reel</span><div class="fm-bar prog"><i id="fmProgress"></i></div></div>
-    <p>Hold to reel · let go when the line goes red</p>
+    <div class="fm-row"><span>장력</span><div class="fm-bar"><i id="fmTension"></i></div></div>
+    <div class="fm-row"><span>릴</span><div class="fm-bar prog"><i id="fmProgress"></i></div></div>
+    <p>누르면 감아요 · 줄이 빨개지면 놓아요</p>
   </div>
   <button id="ctxBtn" class="hud" hidden></button>
   <form id="signDlg" class="hud dlg" hidden>
-    <label for="signText"><b>Put up a sign</b><small>Everyone who passes can read it (40 characters)</small></label>
-    <input id="signText" maxlength="40" autocomplete="off" placeholder="e.g. Moonfins bite here at night">
-    <div class="dlg-row"><button type="button" id="signCancel">Cancel</button><button type="submit" class="ok">Put it up</button></div>
+    <label for="signText"><b>표지판 세우기</b><small>지나가는 사람 누구나 읽어요 (40자)</small></label>
+    <input id="signText" maxlength="40" autocomplete="off" placeholder="예: 밤에 여기서 달빛고기가 물어요">
+    <div class="dlg-row"><button type="button" id="signCancel">취소</button><button type="submit" class="ok">세우기</button></div>
   </form>
   <div id="fade" aria-hidden="true"></div>
 
   <div id="map" hidden>
     <canvas id="mapCv"></canvas>
     <div id="mapTop">
-      <div><h2>Explorer's Map</h2><p id="mapStat"></p></div>
-      <button id="closeMap">Close</button>
+      <div><h2>탐험가의 지도</h2><p id="mapStat"></p></div>
+      <button id="closeMap">닫기</button>
     </div>
     <div id="legend"></div>
     <div class="mbtns">
-      <button class="mb" id="zin" aria-label="Zoom in">+</button>
-      <button class="mb" id="zout" aria-label="Zoom out">−</button>
-      <button class="mb" id="zme" aria-label="My location">◎</button>
+      <button class="mb" id="zin" aria-label="확대">+</button>
+      <button class="mb" id="zout" aria-label="축소">−</button>
+      <button class="mb" id="zme" aria-label="내 위치">◎</button>
     </div>
   </div>
 
   <div id="start">
     <div class="card">
-      <div class="eyebrow">A calm exploration game</div>
-      <h1>The Unknown Continent</h1>
-      <p class="pitch">Walk an endless continent, fill in the map, fish the rivers and rest by a campfire with other explorers.</p>
-      <div class="do3"><span><b>Explore</b>new land = XP</span><span><b>Fish</b>10 kinds to find</span><span><b>Camp</b>cook, rest, travel</span></div>
+      <div class="eyebrow">느긋한 탐험 게임</div>
+      <h1>미지의 대륙</h1>
+      <p class="pitch">끝없는 대륙을 걸으며 지도를 채우고, 강에서 낚시하고, 모닥불 곁에서 다른 탐험가들과 쉬어요.</p>
+      <div class="do3"><span><b>탐험</b>새 땅은 경험치</span><span><b>낚시</b>물고기 10종</span><span><b>야영</b>요리·쉬기·이동</span></div>
       <ul>
-        <li>Drag on the left · move</li>
-        <li>Drag on the right · look around</li>
-        <li>Keyboard: WASD · Shift run · Space jump · E interact / fish / board · C camp · R raft · I bag · M map</li>
+        <li>왼쪽 드래그 · 이동</li>
+        <li>오른쪽 드래그 · 둘러보기</li>
+        <li>키보드: WASD 이동 · Shift 달리기 · Space 점프</li>
+        <li>E 쓰기 · C 만들기 · R 뗏목 · I 가방 · M 지도</li>
       </ul>
-      <p id="auLoading" class="au-msg" role="status">Loading…</p>
+      <p id="auLoading" class="au-msg" role="status">잠시만 기다려 주세요…</p>
 
       <!-- not signed in: two choices first; the sign-in methods open on demand -->
       <div id="authBox" hidden>
         <div id="authChoice">
-          <button class="go" id="auOpen" type="button">Sign in</button>
-          <button class="go ghost" id="goGuest" type="button">Play as guest</button>
-          <p class="au-note">Signed in, your progress is saved to your account. As a guest it's gone when you close the page.</p>
+          <button class="go" id="auOpen" type="button">로그인</button>
+          <button class="go ghost" id="goGuest" type="button">둘러보기</button>
+          <p class="au-note">로그인하면 진행이 계정에 저장돼요. 둘러보기로 하면 창을 닫을 때 사라져요.</p>
         </div>
         <div id="authMethods" hidden>
-          <button class="sso google" id="auGoogle" type="button">Continue with Google</button>
-          <button class="sso kakao" id="auKakao" type="button">Continue with Kakao</button>
-          <div class="or"><span>or with email</span></div>
+          <button class="sso google" id="auGoogle" type="button">Google로 계속하기</button>
+          <button class="sso kakao" id="auKakao" type="button">Kakao로 계속하기</button>
+          <div class="or"><span>또는 이메일로</span></div>
           <form id="auForm" novalidate>
-            <input id="auEmail" type="email" autocomplete="email" inputmode="email" placeholder="Email" aria-label="Email" required>
-            <input id="auPass" type="password" autocomplete="current-password" placeholder="Password (at least 6 characters)" aria-label="Password" minlength="6" required>
-            <div class="au-row"><button class="go" id="auIn" type="submit">Sign in</button><button class="go ghost" id="auUp" type="button">Create account</button></div>
+            <input id="auEmail" type="email" autocomplete="email" inputmode="email" placeholder="이메일" aria-label="이메일" required>
+            <input id="auPass" type="password" autocomplete="current-password" placeholder="비밀번호 (6자 이상)" aria-label="비밀번호" minlength="6" required>
+            <div class="au-row"><button class="go" id="auIn" type="submit">로그인</button><button class="go ghost" id="auUp" type="button">가입하기</button></div>
           </form>
-          <button class="link" id="auForgot" type="button">Forgot password?</button>
-          <button class="link" id="auBack" type="button">← Back</button>
+          <button class="link" id="auForgot" type="button">비밀번호를 잊었어요</button>
+          <button class="link" id="auBack" type="button">← 뒤로</button>
         </div>
         <p class="au-msg" id="auMsg" role="status" aria-live="polite"></p>
       </div>
 
       <!-- arrived from a password-reset email -->
       <form id="auReset" hidden novalidate>
-        <input id="auNewPass" type="password" autocomplete="new-password" placeholder="New password (at least 6 characters)" aria-label="New password" minlength="6" required>
-        <button class="go" type="submit">Set new password</button>
+        <input id="auNewPass" type="password" autocomplete="new-password" placeholder="새 비밀번호 (6자 이상)" aria-label="새 비밀번호" minlength="6" required>
+        <button class="go" type="submit">비밀번호 바꾸기</button>
         <p class="au-msg" id="auResetMsg" role="status" aria-live="polite"></p>
       </form>
 
       <!-- signed in (or guest): play -->
       <div id="playBox" hidden>
-        <p class="who"><span id="whoName"></span> · <button class="inline" id="auOut" type="button">Sign out</button></p>
-        <button class="go" id="goNew">Start exploring</button>
-        <button class="go" id="goCont" hidden>Continue</button>
-        <button class="link" id="goEdit" hidden>Restyle my character and continue</button>
+        <p class="who"><span id="whoName"></span> · <button class="inline" id="auOut" type="button">로그아웃</button></p>
+        <button class="go" id="goNew">탐험 시작</button>
+        <button class="go" id="goCont" hidden>이어하기</button>
+        <button class="link" id="goEdit" hidden>캐릭터만 바꾸고 이어하기</button>
       </div>
     </div>
   </div>
 
   <div id="creator" hidden>
-    <div id="crStage" aria-label="Character preview · drag sideways to turn"></div>
-    <div id="crMotion" role="group" aria-label="Preview motion">
-      <button data-m="idle" aria-pressed="true">Stand</button><button data-m="walk" aria-pressed="false">Walk</button><button data-m="run" aria-pressed="false">Run</button><button data-m="jump" aria-pressed="false">Jump</button><button data-m="swim" aria-pressed="false">Swim</button>
+    <div id="crStage" aria-label="캐릭터 미리보기 · 옆으로 끌어서 돌려 보세요"></div>
+    <div id="crMotion" role="group" aria-label="동작 미리보기">
+      <button data-m="idle" aria-pressed="true">서기</button><button data-m="walk" aria-pressed="false">걷기</button><button data-m="run" aria-pressed="false">달리기</button><button data-m="jump" aria-pressed="false">점프</button><button data-m="swim" aria-pressed="false">수영</button>
     </div>
-    <div id="crBusy" role="status" hidden>Building…</div>
+    <div id="crBusy" role="status" hidden>만드는 중…</div>
     <div id="crPanel">
-      <div class="cr-head"><h2>Create your character</h2><button id="crRandom">Random</button></div>
-      <div id="crTabs" role="tablist" aria-label="Part to style"></div>
+      <div class="cr-head"><h2>캐릭터 만들기</h2><button id="crRandom">랜덤</button></div>
+      <div id="crTabs" role="tablist" aria-label="꾸밀 부위"></div>
       <div id="crBody"></div>
       <div class="cr-foot">
-        <label class="cr-name" for="crName">Name others see <input id="crName" maxlength="16" autocomplete="nickname" placeholder="Explorer"></label>
-        <button class="go" id="crDone">Set off like this</button>
+        <label class="cr-name" for="crName">다른 사람에게 보일 이름 <input id="crName" maxlength="16" autocomplete="nickname" placeholder="탐험가"></label>
+        <button class="go" id="crDone">이 모습으로 떠나기</button>
       </div>
     </div>
   </div>

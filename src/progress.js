@@ -15,11 +15,11 @@ const need = (l) => 60 + l * 45;
 export const PACE_MAX_LVL = 6, FISH_LVL = 3;
 export const paceFor = (lvl) => 1 + 0.06 * (Math.min(lvl, PACE_MAX_LVL) - 1);
 
-const ADJ = ['Whispering', 'Forgotten', 'Golden', 'Misty', 'Silent', 'Crimson', 'Starlit', 'Windswept', 'Ancient', 'Azure', 'Silver', 'Shadow', 'Dawn', 'Echoing'];
+const ADJ = ['속삭이는', '잊힌', '황금빛', '안개 낀', '고요한', '붉은', '별빛', '바람 부는', '오래된', '푸른', '은빛', '그늘진', '새벽녘', '메아리 치는'];
 const NOUN = {
-  sea: ['Sea', 'Bay', 'Strait'], river: ['River', 'Stream', 'Rapids'], beach: ['Coast', 'Sands', 'Sandbar'],
-  desert: ['Desert', 'Dunes', 'Wastes'], meadow: ['Meadow', 'Fields', 'Hills'], forest: ['Forest', 'Woods', 'Trail'],
-  jungle: ['Wilds', 'Jungle', 'Tangle'], mountain: ['Range', 'Peak', 'Highlands'], snow: ['Snowfields', 'Icecap', 'Frost Ridge'],
+  sea: ['바다', '만', '해협'], river: ['강', '시내', '여울'], beach: ['해안', '모래톱', '백사장'],
+  desert: ['사막', '모래언덕', '황야'], meadow: ['들판', '평원', '언덕'], forest: ['숲', '수풀', '숲길'],
+  jungle: ['정글', '밀림', '덩굴숲'], mountain: ['산맥', '봉우리', '고원'], snow: ['설원', '빙원', '서리 능선'],
 };
 export function regionName(rx, rz, b) {
   const a = hash2(rx * 13 + 5, rz * 29 - 7), c = hash2(rx - 3, rz * 3 + 1), ns = NOUN[b];
@@ -51,7 +51,7 @@ export function createProgress() {
 
   function hud() {
     const nd = need(st.lvl);
-    $('lvl').textContent = 'Me Lv.' + st.lvl;
+    $('lvl').textContent = 'Lv.' + st.lvl;
     $('xpbar').style.width = (st.xp / nd) * 100 + '%';
     $('xptxt').textContent = st.xp + ' / ' + nd + ' XP';
     $('area').textContent = areaKm2().toFixed(2) + ' km²';
@@ -62,9 +62,9 @@ export function createProgress() {
     st.xp += n; dirty = true;
     while (st.xp >= need(st.lvl)) {
       st.xp -= need(st.lvl); st.lvl++;
-      const note = st.lvl === FISH_LVL ? 'Fishing unlocked · a little quicker on your feet'
-        : st.lvl <= PACE_MAX_LVL ? 'A little quicker on your feet' : 'Farther places are calling';
-      toast('Level up', 'Me Lv.' + st.lvl, note);
+      const note = st.lvl === FISH_LVL ? '낚시가 열렸어요 · 걸음도 조금 빨라져요'
+        : st.lvl <= PACE_MAX_LVL ? '걸음이 조금 빨라졌어요' : '이제 더 멀리 가 볼 때예요';
+      toast('레벨 업', 'Lv.' + st.lvl, note);
     }
     hud();
   }
@@ -164,8 +164,8 @@ export function createProgress() {
         $('placeName').textContent = nm;
         $('placeBiome').textContent = BIOME_NAME[b];
         const isNew = !st.regions.has(rk);
-        if (!st.biomes.has(b)) { st.biomes.add(b); refreshPerks(); toast('New terrain', BIOME_NAME[b], PERKS[b].text + ' · +100 XP'); gain(100); }
-        else if (isNew) { toast('Region discovered', nm, '+25 XP'); gain(25); }
+        if (!st.biomes.has(b)) { st.biomes.add(b); refreshPerks(); toast('새 지형', BIOME_NAME[b], PERKS[b].text + ' · +100 XP'); gain(100); }
+        else if (isNew) { toast('새 지역', nm, '+25 XP'); gain(25); }
         st.regions.add(rk); dirty = true;
         regionListeners.forEach((f) => f(rk, nm, isNew));
       }

@@ -96,11 +96,11 @@ function updateBio(dt, x, z, snap = false) {
 }
 weather.onChange((st) => {
   if (!started) return;
-  const what = bio.cold > 0.5 ? { rain: ['Snow', 'Snow is starting to fall'], storm: ['Blizzard', 'A fierce blizzard sweeps in'] }
-    : bio.desert > 0.5 ? { rain: ['Sandstorm', 'The sand is starting to blow'], storm: ['Dust storm', "Sand so thick you can't see ahead"] }
-    : { rain: ['Rain', 'Rain is starting to fall'], storm: ['Storm', 'Thunder rolls in'] };
-  const msg = what[st] || (st === 'fog' ? ['Fog', 'A thick fog settles in'] : st === 'clear' ? ['Clear', 'The sky has cleared'] : null);
-  if (msg) progress.toast('Weather', msg[0], msg[1]);
+  const what = bio.cold > 0.5 ? { rain: ['눈', '눈이 내리기 시작해요'], storm: ['눈보라', '거센 눈보라가 몰려와요'] }
+    : bio.desert > 0.5 ? { rain: ['모래바람', '모래가 날리기 시작해요'], storm: ['모래 폭풍', '모래가 짙어 앞이 잘 안 보여요'] }
+    : { rain: ['비', '비가 내리기 시작해요'], storm: ['폭풍', '천둥이 몰려와요'] };
+  const msg = what[st] || (st === 'fog' ? ['안개', '짙은 안개가 내려앉았어요'] : st === 'clear' ? ['맑음', '하늘이 갰어요'] : null);
+  if (msg) progress.toast('날씨', msg[0], msg[1]);
 });
 const hero = createCharacter(scene);
 hero.apply(DEFAULT_SPEC).catch(() => { /* retried when the creator opens */ }); // the saved look arrives after sign-in
@@ -125,12 +125,12 @@ const bots = createBots({ scene, camera, world, count: DEBUG.has('bots') ? Math.
 if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__g = { fishing, fires, progress, actions, P, guide, raft }; }); // testing aid
 let myCamps = []; // { id, x, y, z, litUntil } — your camps, for travelling between them
 let placeFirst = null;
-const myName = () => progress.state.name || 'Explorer';
+const myName = () => progress.state.name || '탐험가';
 
 const map = createMap(progress, () => P, {
   getCamps: () => myCamps.map((c) => ({ ...c, lit: c.litUntil > serverNow() })),
   getSigns: () => signs.list,
-  placeNote: () => (placeFirst ? 'this region was first found by ' + placeFirst : ''),
+  placeNote: () => (placeFirst ? '이 지역을 처음 찾은 사람 · ' + placeFirst : ''),
   onTravel: travelTo,
 });
 const inventory = createInventory(progress, {
@@ -179,7 +179,7 @@ function botCamp() {
     if (h < 0.4 || world.nearestTree(x, z, 2.5)) continue;
     const f = fires.spawn(x, h, z, { id: 'botfire-' + Math.random().toString(36).slice(2), mine: false, ownerName: '', litUntil: serverNow() + 8 * 60000 }, true);
     const names = bots.sitAt(f, 2, (q) => fires.isLit(q));
-    f.ownerName = names[0] || 'Someone';
+    f.ownerName = names[0] || '누군가';
     return;
   }
 }
@@ -208,22 +208,22 @@ let ctxMode = '', nearTree = null, nearSign = null, nearFire = null, ctxTimer = 
 function refreshContext() {
   let mode = '', label = '';
   if (raft.busy) { /* lashing logs together: no other action while the hands are full */ }
-  else if (raft.aboard) { mode = 'stepOff'; label = 'Step off'; }
+  else if (raft.aboard) { mode = 'stepOff'; label = '내리기'; }
   else if (fishing.active) {
     mode = 'reel';
-    label = { bite: 'Strike!', fight: 'Hold to reel', trophy: 'Nice catch!', show: 'Nice catch!' }[fishing.state] || 'Reel in';
-  } else if (raft.nearRaft()) { mode = 'board'; label = 'Board raft'; }
-  else if (actions.sitting) { mode = 'stand'; label = 'Stand up'; }
+    label = { bite: '지금!', fight: '누르고 감기', trophy: '월척!', show: '잡았다!' }[fishing.state] || '감아 올리기';
+  } else if (raft.nearRaft()) { mode = 'board'; label = '뗏목 타기'; }
+  else if (actions.sitting) { mode = 'stand'; label = '일어나기'; }
   else if (!actions.busy && !P.swim) {
     nearTree = world.nearestTree(P.x, P.z, 2.8);
     nearSign = signs.nearest(P.x, P.z, 2);
     if (fishing.canFish()) { // facing open water from the bank (turn away to chop)
-      if (progress.state.lvl >= FISH_LVL || guide.fishingOpen) { mode = 'fish'; label = 'Fish'; }
-      else { mode = 'fishLocked'; label = `Fish · Lv.${FISH_LVL}`; }
+      if (progress.state.lvl >= FISH_LVL || guide.fishingOpen) { mode = 'fish'; label = '낚시'; }
+      else { mode = 'fishLocked'; label = `낚시 · Lv.${FISH_LVL}`; }
     }
-    else if ((nearFire = fires.nearest(P.x, P.z, 2.6, true)) && nearFire.mine) { mode = 'douseNear'; label = 'Put out fire'; }
-    else if (nearTree) { mode = 'chop'; label = 'Chop tree'; }
-    else if (nearSign && nearSign.mine) { mode = 'unsign'; label = 'Take down my sign'; }
+    else if ((nearFire = fires.nearest(P.x, P.z, 2.6, true)) && nearFire.mine) { mode = 'douseNear'; label = '불 끄기'; }
+    else if (nearTree) { mode = 'chop'; label = '나무 베기'; }
+    else if (nearSign && nearSign.mine) { mode = 'unsign'; label = '표지판 거두기'; }
   }
   const lbl = mode + label;
   if (lbl !== ctxMode) { ctxMode = lbl; ctxBtn.hidden = !mode; ctxBtn.textContent = label; ctxBtn.dataset.mode = mode; }
@@ -248,7 +248,7 @@ function doContext() {
   else if (mode === 'chop' && nearTree) actions.startChop(nearTree);
   else if (mode === 'unsign' && nearSign) takeDownSign(nearSign);
   else if (mode === 'fish') fishing.start();
-  else if (mode === 'fishLocked') progress.toast('Fishing', `Unlocks at Lv.${FISH_LVL}`, `You are Lv.${progress.state.lvl} · explore to level up`);
+  else if (mode === 'fishLocked') progress.toast('낚시', `Lv.${FISH_LVL}부터 열려요`, `지금은 Lv.${progress.state.lvl} · 둘러보면 올라가요`);
   else if (mode === 'reel') fishing.reel();
   refreshContext();
 }
@@ -257,25 +257,25 @@ function menuItems() {
   const wood = progress.count('wood'), items = [];
   if (actions.sitting) {
     const f = actions.fire, fish = Object.keys(SPECIES).some((id) => progress.count('fish_' + id) > 0);
-    items.push(['cook', 'Cook a fish', fish ? 'Eat it for a speed (and bite) boost' : 'No fish in your bag', !fish || !fires.isLit(f)]);
+    items.push(['cook', '생선 굽기', fish ? '먹으면 잠시 발이 빨라져요' : '가방에 생선이 없어요', !fish || !fires.isLit(f)]);
     const away = myCamps.filter((c) => Math.hypot(c.x - f.x, c.z - f.z) > 20);
-    items.push(['travel', 'Travel to a camp', away.length ? `${away.length} other camp${away.length > 1 ? 's' : ''} of yours` : 'Make camps elsewhere to travel between them', !away.length]);
-    if (f && f.mine && fires.isLit(f)) items.push(['douse', 'Put out the fire', 'It stays as your camp']);
-    items.push(['stand', 'Stand up', 'Leave it burning']);
+    items.push(['travel', '야영지로 이동', away.length ? `내 야영지 ${away.length}곳` : '다른 곳에 야영지를 만들면 이어져요', !away.length]);
+    if (f && f.mine && fires.isLit(f)) items.push(['douse', '불 끄기', '야영지는 그대로 남아요']);
+    items.push(['stand', '일어나기', '불은 타게 둬요']);
   } else {
     const ab = raft.aboard; // a raft keeps your feet off the land: no camp or sign from the deck
     const opt = actions.campOption();
-    if (ab) items.push(['camp', 'Make camp', 'Step off the raft first', true]);
-    else if (opt.kind === 'sit') items.push(['camp', 'Sit by the fire', `${opt.fire.mine ? 'Your' : (opt.fire.ownerName || 'Someone') + "'s"} campfire`]);
-    else if (opt.kind === 'relight') items.push(['camp', 'Relight your camp', `${RELIGHT_COST} wood · you have ${wood}`, wood < RELIGHT_COST]);
-    else if (opt.kind === 'theirs') items.push(['camp', `${opt.fire.ownerName || 'Someone'}'s old camp`, 'Make your own a few steps away', true]);
-    else items.push(['camp', 'Make camp', `${CAMP_COST} wood · you have ${wood}`, wood < CAMP_COST]);
+    if (ab) items.push(['camp', '모닥불 피우기', '먼저 뗏목에서 내려요', true]);
+    else if (opt.kind === 'sit') items.push(['camp', '모닥불 곁에 앉기', `${opt.fire.mine ? '내' : (opt.fire.ownerName || '누군가') + '의'} 모닥불`]);
+    else if (opt.kind === 'relight') items.push(['camp', '내 야영지에 불 붙이기', `목재 ${RELIGHT_COST} · 지금 ${wood}`, wood < RELIGHT_COST]);
+    else if (opt.kind === 'theirs') items.push(['camp', `${opt.fire.ownerName || '누군가'}의 지난 야영지`, '조금 떨어진 곳에 직접 피우세요', true]);
+    else items.push(['camp', '모닥불 피우기', `목재 ${CAMP_COST} · 지금 ${wood}`, wood < CAMP_COST]);
     if (!ab) {
       const spot = raft.launchSpot();
-      items.push(['raft', 'Launch a raft', spot ? `${RAFT_COST} wood · you have ${wood}` : 'Stand by the water to launch one', !spot || wood < RAFT_COST]);
+      items.push(['raft', '뗏목 띄우기', spot ? `목재 ${RAFT_COST} · 지금 ${wood}` : '물가에서만 띄울 수 있어요', !spot || wood < RAFT_COST]);
     }
     const signed = wdb.canWrite || NET_LOCAL;
-    items.push(['sign', 'Put up a sign', ab ? 'Step off the raft first' : signed ? `${SIGN_COST} wood · everyone can read it` : 'Sign in to leave signs for others', ab || !signed || wood < SIGN_COST]);
+    items.push(['sign', '표지판 세우기', ab ? '먼저 뗏목에서 내려요' : signed ? `목재 ${SIGN_COST} · 누구나 읽어요` : '로그인하면 표지판을 남길 수 있어요', ab || !signed || wood < SIGN_COST]);
   }
   return items;
 }
@@ -341,16 +341,16 @@ signDlg.addEventListener('submit', (e) => {
 });
 async function signPlaced(s) {
   const id = NET_LOCAL ? 'local-' + Math.random().toString(36).slice(2) : await wdb.putSign({ ...s, name: myName() });
-  if (!id) { progress.addItem('wood', SIGN_COST); progress.toast('Sign', "Couldn't put the sign up", 'Your wood is back in the bag'); return; }
+  if (!id) { progress.addItem('wood', SIGN_COST); progress.toast('표지판', '표지판을 세우지 못했어요', '목재는 가방으로 돌아왔어요'); return; }
   signs.add({ id, ...s, ownerName: myName(), mine: true });
   net.event('sign', { id, x: s.x, z: s.z, f: s.face, tx: s.text });
-  progress.toast('Sign', 'Sign put up', 'Everyone who passes by can read it');
+  progress.toast('표지판', '표지판을 세웠어요', '지나가는 사람 누구나 읽어요');
 }
 function takeDownSign(sg) {
   wdb.removeSign(sg.id);
   signs.remove(sg.id);
   net.event('signGone', { id: sg.id });
-  progress.toast('Sign', 'Sign taken down', '');
+  progress.toast('표지판', '표지판을 거뒀어요', '');
 }
 
 /* camps: tell the world when one is made, relit or put out */
@@ -370,13 +370,13 @@ async function campChanged(f, what) {
 }
 function cook(species) {
   const sp = SPECIES[species];
-  if (!sp || !actions.sitting || !fires.isLit(actions.fire)) { progress.toast('Cooking', 'You need a lit campfire', 'Sit by one first'); return; }
+  if (!sp || !actions.sitting || !fires.isLit(actions.fire)) { progress.toast('요리', '불붙은 모닥불이 필요해요', '모닥불 곁에 먼저 앉아요'); return; }
   if (!progress.takeItem('fish_' + species, 1)) return;
   const c = COOK[sp.rarity];
   progress.addBuff('speed', c.speed, c.secs);
   if (c.bite) progress.addBuff('bite', c.bite, c.secs);
   const f = actions.fire; fx.smoke(f.x, f.y + 0.6, f.z, 5);
-  progress.toast('Cooked', `Grilled ${sp.label}`, c.text[0].toUpperCase() + c.text.slice(1));
+  progress.toast('요리', `${sp.label} 구이`, c.text);
   inventory.flash(`${sp.label} −1`);
   inventory.refresh();
 }
@@ -394,7 +394,7 @@ function travelTo(c) {
     world.update(P.x, P.z, true); updateBio(0, P.x, P.z, true);
     wdb.nearby(P.x, P.z, true).then(loadNearby);
     setTimeout(() => fade.classList.remove('on'), 250);
-    progress.toast('Travel', 'You arrive at your camp', fires.isLit(f) ? 'The fire is still burning' : 'Relight it from the Camp menu');
+    progress.toast('이동', '야영지에 도착했어요', fires.isLit(f) ? '불이 아직 타고 있어요' : '만들기에서 다시 붙일 수 있어요');
   }, 480);
 }
 /* what other players do: fires, signs, catches */
@@ -411,7 +411,7 @@ function netEvent(m) {
     const text = m.tx.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 40);
     if (text) signs.add({ id: m.id, x: m.x, y: sample(m.x, m.z).h, z: m.z, face: Number(m.f) || 0, text, ownerName: m.by, mine: false });
   } else if (m.type === 'signGone') signs.remove(m.id);
-  else if (m.type === 'catch' && m.big) progress.toast('Nearby', `${m.name} landed a ${SPECIES[m.species].label}!`, `${m.cm} cm`);
+  else if (m.type === 'catch' && m.big) progress.toast('근처 소식', `${m.name} 님이 ${SPECIES[m.species].label}을 낚았어요!`, `${m.cm} cm`);
 }
 function loadNearby(r) {
   if (!r) return;
@@ -429,9 +429,9 @@ progress.onRegion((rk, nm) => {
   const el = document.getElementById('placeFirst'); el.hidden = true;
   wdb.claimFirst(rk, myName()).then((r) => {
     if (!r) return;
-    if (r.first && !r.again) { progress.toast('First discovery!', nm, 'No one found this place before you · +50 XP'); progress.gain(50); }
-    placeFirst = r.first ? 'you' : r.name;
-    el.textContent = 'First found by ' + placeFirst; el.hidden = false;
+    if (r.first && !r.again) { progress.toast('처음 찾은 곳', nm, '아무도 못 찾은 곳이에요 · +50 XP'); progress.gain(50); }
+    placeFirst = r.first ? '나' : r.name;
+    el.textContent = '처음 찾은 사람 · ' + placeFirst; el.hidden = false;
   });
 });
 
@@ -551,7 +551,7 @@ function socialTick(dt) {
     hudT = 0.5;
     buffsEl.innerHTML = buffChips(progress).map((t) => `<span>${t}</span>`).join('');
     const n = net.count;
-    onlineEl.hidden = n === 0; onlineEl.textContent = n === 1 ? '1 explorer nearby' : `${n} explorers nearby`;
+    onlineEl.hidden = n === 0; onlineEl.textContent = n === 1 ? '근처에 탐험가 한 명' : `근처에 탐험가 ${n}명`;
   }
 }
 
@@ -562,7 +562,7 @@ function begin(cont) {
   // your public name: from the creator, else what you had, else a random one
   const typed = cleanName(document.getElementById('crName').value);
   if (document.getElementById('crName').value.trim()) progress.setName(typed);
-  else if (!progress.state.name) progress.setName('Explorer ' + (1000 + Math.floor(Math.random() * 9000)));
+  else if (!progress.state.name) progress.setName('탐험가 ' + (1000 + Math.floor(Math.random() * 9000)));
   net.setMe({ id: store.uid || 'g-' + Math.random().toString(36).slice(2, 12), name: myName(), look: hero.spec });
   net.start();
   bots.start(P);
@@ -594,8 +594,8 @@ function updateDayNight(dt) {
   if ((clockT -= dt) <= 0) { clockT = 0.5; clockEl.textContent = env.clock(); }
   const isNight = wasNight ? env.light.night > 0.4 : env.light.night > 0.6; // hysteresis
   if (wasNight !== null && isNight !== wasNight) {
-    if (isNight) progress.toast('Night', 'Darkness has fallen', 'A campfire will light your surroundings');
-    else progress.toast('Morning', 'Day has broken', 'You can see far again');
+    if (isNight) progress.toast('밤', '어둑어둑해졌어요', '모닥불을 피우면 주변이 밝아져요');
+    else progress.toast('아침', '날이 밝았어요', '다시 멀리까지 보여요');
   }
   wasNight = isNight;
 }
@@ -607,7 +607,7 @@ createAccount({
     contBtn.hidden = editBtn.hidden = !progress.hasSave();
     const spec = loadSpec();
     if (spec) hero.apply(spec).catch(() => { /* retried when the creator opens */ });
-    if (imported) progress.toast('Welcome back', 'Your progress is now saved to your account', 'Play on any device');
+    if (imported) progress.toast('계정에 저장했어요', '이제 진행이 계정에 함께 가요', '다른 기기에서도 이어 할 수 있어요');
   },
 });
 let pendingCont = false;
@@ -623,9 +623,9 @@ editBtn.addEventListener('click', () => openCreator(true));
 contBtn.addEventListener('click', async () => {
   if (!loadSpec()) { openCreator(true); return; } // saved before characters existed
   if (!hero.ready) {
-    contBtn.disabled = true; contBtn.textContent = 'Preparing character…';
+    contBtn.disabled = true; contBtn.textContent = '캐릭터 준비 중…';
     while (!hero.ready) await new Promise((r) => setTimeout(r, 100));
-    contBtn.disabled = false; contBtn.textContent = 'Continue';
+    contBtn.disabled = false; contBtn.textContent = '이어하기';
   }
   begin(true);
 });

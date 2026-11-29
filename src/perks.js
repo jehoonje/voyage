@@ -1,15 +1,15 @@
 // What each of the nine terrains gives you the first time you set foot on it.
 // Perks are worked out from the terrains you've found, so older saves get them too.
 export const PERKS = {
-  meadow: { text: 'See farther: map reveal radius +1', reveal: 1 },
-  forest: { text: 'Woodcraft: chopping can give up to 4 wood', woodMax: 1 },
-  jungle: { text: 'Bigger bag: +3 slots', slots: 3 },
-  beach: { text: 'Beachcomber: +3 bag slots', slots: 3 },
-  desert: { text: 'Long strides: running speed +5%', run: 0.05 },
-  river: { text: 'Patient angler: bites come 20% sooner', bite: 0.2 },
-  sea: { text: 'Strong swimmer: swimming speed +20%', swim: 0.2 },
-  mountain: { text: 'Lookout: map reveal radius +1', reveal: 1 },
-  snow: { text: 'Steady hands: more time to strike a bite', strike: 0.35 },
+  meadow: { text: '더 멀리 보기 · 지도 밝히는 범위 +1', reveal: 1 },
+  forest: { text: '나무 다루기 · 벌목으로 최대 4개', woodMax: 1 },
+  jungle: { text: '큰 가방 · 칸 +3', slots: 3 },
+  beach: { text: '해변 줍기 · 가방 칸 +3', slots: 3 },
+  desert: { text: '긴 걸음 · 달리기 +5%', run: 0.05 },
+  river: { text: '끈기 있는 낚시 · 입질이 20% 빨라져요', bite: 0.2 },
+  sea: { text: '강한 헤엄 · 수영 +20%', swim: 0.2 },
+  mountain: { text: '망루 · 지도 밝히는 범위 +1', reveal: 1 },
+  snow: { text: '차분한 손 · 입질 때 여유가 늘어요', strike: 0.35 },
 };
 export const BASE_SLOTS = 6, BASE_REVEAL = 3;
 

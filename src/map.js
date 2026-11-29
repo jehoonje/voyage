@@ -3,8 +3,8 @@ import { clamp, mix, sstep } from './noise.js';
 import { sample, groundColor } from './world.js';
 import { CELL } from './progress.js';
 
-const LEGEND = [['Forest', '#527f3a'], ['Jungle', '#30702b'], ['Meadow', '#94bf59'], ['Desert', '#e3b570'],
-  ['Beach', '#e8d499'], ['Mountain', '#80766b'], ['Snowy peak', '#f2f4f7'], ['Water', '#3f8fc4']];
+const LEGEND = [['숲', '#527f3a'], ['정글', '#30702b'], ['초원', '#94bf59'], ['사막', '#e3b570'],
+  ['해변', '#e8d499'], ['산', '#80766b'], ['설산', '#f2f4f7'], ['물', '#3f8fc4']];
 
 /**
  * extra: getCamps() → your camps [{ x, z, lit }], getSigns() → nearby signs, placeNote() → text about where you are,
@@ -78,8 +78,8 @@ export function createMap(progress, getPlayer, extra = {}) {
     ctx.fill(); ctx.stroke();
     ctx.restore();
     const note = extra.placeNote ? extra.placeNote() : '';
-    $('mapStat').textContent = travel ? 'Tap one of your camps to travel there'
-      : `Revealed ${progress.areaKm2().toFixed(2)} km² · ${st.regions.size} regions found · ${st.biomes.size}/9 terrains` + (note ? ' · ' + note : '');
+    $('mapStat').textContent = travel ? '이동할 야영지를 눌러요'
+      : `밝힌 땅 ${progress.areaKm2().toFixed(2)} km² · 지역 ${st.regions.size}곳 · 지형 ${st.biomes.size}/9` + (note ? ' · ' + note : '');
   }
   const request = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); };
   const center = () => { const p = getPlayer(); cx = p.x / CELL; cz = p.z / CELL; };

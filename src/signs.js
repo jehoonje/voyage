@@ -52,7 +52,7 @@ export function createSigns(scene) {
       const g = new THREE.Group();
       g.position.set(s.x, s.y - 0.05, s.z); g.rotation.y = s.face || 0;
       const post = new THREE.Mesh(postGeo, postMat); post.castShadow = true;
-      const tex = boardTexture(s.text, s.ownerName || 'someone');
+      const tex = boardTexture(s.text, s.ownerName || '누군가');
       const face = new THREE.MeshLambertMaterial({ map: tex }), edge = new THREE.MeshLambertMaterial({ color: 0x7a5532 });
       const board = new THREE.Mesh(boardGeo, [edge, edge, edge, edge, face, face]);
       board.position.set(0, 1.08, 0.06); board.castShadow = true;

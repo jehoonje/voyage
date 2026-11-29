@@ -11,20 +11,14 @@ import { SKIN_TONES, HAIR_COLORS, IRIS_COLORS, GEAR_COLORS, EYES, HAIR, HATS, TO
 import { EMOTES, FIRE_SIT } from './emotes.js';
 import { WALK, RUN } from './physics.js';
 
-// names are made up fresh each time: syllable names, or the "Explorer 1234" a player gets by default
-const ONSET = ['', 'b', 'd', 'h', 'j', 'k', 'l', 'm', 'n', 'r', 's', 't', 'v', 'y', 'ch', 'th', 'sh'];
-const VOWEL = ['a', 'e', 'i', 'o', 'u', 'a', 'o', 'ai', 'ei', 'ou'];
-const CODA = ['', '', '', 'n', 'l', 'r', 's', 'm'];
+// names are made up fresh each time: a plain Korean given name, or the "탐험가 1234" a player gets by default
+const NAMES = ['하늘', '지우', '서준', '민서', '도윤', '예린', '유진', '태호', '수빈', '지호', '은우', '다온', '하람', '가온', '시우', '연우', '로운', '채원', '주원', '서윤', '한결', '슬기', '가람', '단우', '초롱', '보라', '해솔', '나래', '동하', '소율', '이든', '겨울', '산들', '바다', '노을', '새벽'];
 const SPAWN = [12, 50], KEEP = 260, SHOW = 110, GREET = 7;
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 function randomName() {
-  if (Math.random() < 0.2) return 'Explorer ' + (1000 + Math.floor(Math.random() * 9000));
-  let n = '';
-  const syl = 2 + (Math.random() < 0.3 ? 1 : 0);
-  for (let i = 0; i < syl; i++) n += pick(ONSET) + pick(VOWEL) + (i === syl - 1 ? pick(CODA) : '');
-  n = n.slice(0, 9);
-  return n[0].toUpperCase() + n.slice(1);
+  if (Math.random() < 0.2) return '탐험가 ' + (1000 + Math.floor(Math.random() * 9000));
+  return pick(NAMES);
 }
 const keys = (o) => Object.keys(o);
 const chance = (p) => Math.random() < p;

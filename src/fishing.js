@@ -16,17 +16,19 @@ import { trophyPose } from './emotes.js';
  * fight: 0 = comes straight in, otherwise how hard it pulls
  */
 export const SPECIES = {
-  minnow: { label: 'Minnow', model: 'minnow', cm: [12, 22], xp: 10, rarity: 'Common', where: { river: 60, sea: 40 }, hint: 'Rivers and the sea, any time' },
-  clown: { label: 'Clownfish', model: 'clown', cm: [9, 14], xp: 15, rarity: 'Common', where: { sea: 18 }, when: ['dawn', 'day', 'dusk'], hint: 'The sea, by day' },
-  tang: { label: 'Blue tang', model: 'tang', cm: [18, 30], xp: 15, rarity: 'Common', where: { sea: 18 }, when: ['dawn', 'day', 'dusk'], hint: 'The sea, by day' },
-  snapper: { label: 'Red snapper', model: 'snapper', cm: [35, 70], xp: 25, rarity: 'Uncommon', where: { sea: 14, river: 20 }, fight: 0.5, hint: 'Rivers and the sea' },
-  sunfish: { label: 'Sunfish', model: 'tang', tint: [0.98, 0.78, 0.22], cm: [25, 45], xp: 30, rarity: 'Uncommon', where: { sea: 16 }, near: 'desert', when: ['day'], fight: 0.45, hint: 'Sea off a desert coast, by day' },
-  piranha: { label: 'Jungle piranha', model: 'clown', tint: [0.75, 0.25, 0.2], cm: [15, 30], xp: 30, rarity: 'Uncommon', where: { river: 18 }, near: 'jungle', fight: 0.55, hint: 'Jungle rivers' },
-  frostchar: { label: 'Frost char', model: 'snapper', tint: [0.93, 0.66, 0.72], cm: [30, 60], xp: 35, rarity: 'Uncommon', where: { river: 16, sea: 10 }, near: 'snow', fight: 0.55, hint: 'Cold water below snowy peaks' },
-  goldcarp: { label: 'Golden carp', model: 'snapper', tint: [1, 0.76, 0.16], cm: [50, 90], xp: 80, rarity: 'Rare', where: { river: 7 }, when: ['dawn', 'dusk'], fight: 0.75, hint: 'Rivers at dawn and dusk' },
-  moonfin: { label: 'Moonfin', model: 'tang', tint: [0.62, 0.78, 1], glow: 0x1d3150, cm: [40, 80], xp: 80, rarity: 'Rare', where: { river: 7, sea: 5 }, when: ['night'], fight: 0.8, hint: 'Any water, only at night' },
-  stormeel: { label: 'Storm eel', model: 'minnow', tint: [0.22, 0.36, 0.3], stretch: [0.6, 0.75, 2.4], cm: [60, 120], xp: 100, rarity: 'Rare', where: { sea: 9 }, weather: ['rain', 'storm'], fight: 0.95, hint: 'The sea in rain or storm' },
+  minnow: { label: '피라미', model: 'minnow', cm: [12, 22], xp: 10, rarity: 'Common', where: { river: 60, sea: 40 }, hint: '강과 바다, 언제든' },
+  clown: { label: '흰동가리', model: 'clown', cm: [9, 14], xp: 15, rarity: 'Common', where: { sea: 18 }, when: ['dawn', 'day', 'dusk'], hint: '바다, 낮에' },
+  tang: { label: '블루탱', model: 'tang', cm: [18, 30], xp: 15, rarity: 'Common', where: { sea: 18 }, when: ['dawn', 'day', 'dusk'], hint: '바다, 낮에' },
+  snapper: { label: '붉은 도미', model: 'snapper', cm: [35, 70], xp: 25, rarity: 'Uncommon', where: { sea: 14, river: 20 }, fight: 0.5, hint: '강과 바다' },
+  sunfish: { label: '개복치', model: 'tang', tint: [0.98, 0.78, 0.22], cm: [25, 45], xp: 30, rarity: 'Uncommon', where: { sea: 16 }, near: 'desert', when: ['day'], fight: 0.45, hint: '사막 해안의 바다, 낮에' },
+  piranha: { label: '정글 피라냐', model: 'clown', tint: [0.75, 0.25, 0.2], cm: [15, 30], xp: 30, rarity: 'Uncommon', where: { river: 18 }, near: 'jungle', fight: 0.55, hint: '정글의 강' },
+  frostchar: { label: '서리 곤들매기', model: 'snapper', tint: [0.93, 0.66, 0.72], cm: [30, 60], xp: 35, rarity: 'Uncommon', where: { river: 16, sea: 10 }, near: 'snow', fight: 0.55, hint: '설산 아래 찬물' },
+  goldcarp: { label: '황금 잉어', model: 'snapper', tint: [1, 0.76, 0.16], cm: [50, 90], xp: 80, rarity: 'Rare', where: { river: 7 }, when: ['dawn', 'dusk'], fight: 0.75, hint: '강, 새벽과 해질녘' },
+  moonfin: { label: '달빛고기', model: 'tang', tint: [0.62, 0.78, 1], glow: 0x1d3150, cm: [40, 80], xp: 80, rarity: 'Rare', where: { river: 7, sea: 5 }, when: ['night'], fight: 0.8, hint: '어느 물이든, 밤에만' },
+  stormeel: { label: '폭풍 장어', model: 'minnow', tint: [0.22, 0.36, 0.3], stretch: [0.6, 0.75, 2.4], cm: [60, 120], xp: 100, rarity: 'Rare', where: { sea: 9 }, weather: ['rain', 'storm'], fight: 0.95, hint: '비 오거나 폭풍 칠 때 바다' },
 };
+/** how rare a fish is, as the player sees it (rarity keys stay English in the data) */
+export const RARITY = { Common: '흔함', Uncommon: '드묾', Rare: '귀함' };
 const ROD_LEN = 2.3, RELEASE_AT = 1.85, FLIGHT = 0.6;
 const WAIT = [1.5, 4.5], STRIKE = 1.0;
 
@@ -148,8 +150,8 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
     const log = progress.logCatch(catchName, catchCm, where);
     const kept = progress.addItem('fish_' + catchName, 1);
     progress.gain(sp.xp);
-    const note = log.first ? 'New in your field guide!' : log.record ? `New record! Your best was ${log.prev} cm` : `+${sp.xp} XP`;
-    progress.toast(sp.rarity === 'Rare' ? 'Rare catch!' : 'Catch!', `${sp.label} · ${catchCm} cm`, kept ? note : 'Bag full · you let it go');
+    const note = log.first ? '도감에 처음 올랐어요' : log.record ? `최고 기록! 지난번은 ${log.prev} cm` : `+${sp.xp} XP`;
+    progress.toast(sp.rarity === 'Rare' ? '귀한 물고기' : '낚았다', `${sp.label} · ${catchCm} cm`, kept ? note : '가방이 가득해서 놓아줬어요');
     if (kept) onPickup && onPickup(`${sp.label} +1`);
     big = sp.rarity === 'Rare' || catchCm >= sp.cm[0] + (sp.cm[1] - sp.cm[0]) * 0.8 || catchCm >= 60;
     onCatch && onCatch({ species: catchName, cm: catchCm, big });
@@ -192,7 +194,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
           return;
         }
       } else if (state === 'wait' && nibbles.some((n) => Math.abs(t - n) < 0.45)) {
-        progress.toast('Fishing', 'Too early!', 'It was only nibbling · wait for the float to go under');
+        progress.toast('낚시', '너무 일렀어요', '살짝 건드린 거예요 · 찌가 잠길 때까지 기다려요');
         newWait(0.8);
         return;
       } else if (state === 'wait' || state === 'cast') {
@@ -244,7 +246,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
         if (state === 'bite') {
           y -= 0.22 * Math.min(1, t * 6) * (0.7 + 0.3 * Math.sin(t * 14)); // pulled right under
           if (t > STRIKE + progress.perks.strike) {
-            progress.toast('Fishing', 'It got away…', 'Strike when the float goes under');
+            progress.toast('낚시', '놓쳤어요…', '찌가 잠길 때 잡아채요');
             setState('wait'); newWait();
           }
         }
@@ -272,11 +274,11 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
         float.position.y = Math.min(float.position.y, 0.05);
         drawLine(0.15 * (1 - tension));
         if (snapT > 0.45) {
-          progress.toast('Fishing', 'The line snapped!', 'Ease off when the line goes red');
+          progress.toast('낚시', '줄이 끊어졌어요', '줄이 빨개지면 힘을 빼요');
           if (navigator.vibrate) navigator.vibrate(200);
           end(); return;
         }
-        if (pull <= 0 && fightT > 5) { progress.toast('Fishing', 'It got away…', 'Hold to reel, let go when it pulls hard'); end(); return; }
+        if (pull <= 0 && fightT > 5) { progress.toast('낚시', '놓쳤어요…', '누르고 감다가, 힘껏 당기면 놓아요'); end(); return; }
         if (pull >= 1) { meter.hidden = true; setState('reel'); from.copy(float.position); hero.play('fishReel', { rate: 2.2 }); }
       } else if (state === 'reel') {
         const u = Math.min(1, t / 1.4), k = u * u * (3 - 2 * u);
@@ -290,7 +292,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
           m.position.copy(float.position).add(new THREE.Vector3(0, -m.scale.z * 0.5, 0));
           m.rotation.set(-Math.PI / 2, P.face, Math.sin(now * 18) * 0.5); // hanging by the mouth, thrashing
         }
-        if (u >= 1) { if (catchName) landed(); else { progress.toast('Fishing', 'Nothing this time', 'Cast again when you like'); end(); } }
+        if (u >= 1) { if (catchName) landed(); else { progress.toast('낚시', '이번엔 없네요', '언제든 다시 던져 보세요'); end(); } }
       } else if (state === 'show') {
         const m = caught[catchName];
         m.position.copy(tip).add(new THREE.Vector3(0, -m.scale.z * 0.55, 0));

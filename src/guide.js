@@ -6,10 +6,10 @@ import * as THREE from 'three';
 import { sample } from './world.js';
 
 const STEPS = [
-  { id: 'walk', text: 'Walk to the light', xp: 20 },
-  { id: 'chop', text: 'Chop a tree for wood', xp: 20 },
-  { id: 'camp', text: 'Make a campfire (Make → Make camp)', xp: 30 },
-  { id: 'fish', text: 'Fish at the water’s edge', xp: 40 },
+  { id: 'walk', text: '빛으로 걸어가기', xp: 20 },
+  { id: 'chop', text: '나무를 베어 목재 모으기', xp: 20 },
+  { id: 'camp', text: '모닥불 피우기 (만들기에서)', xp: 30 },
+  { id: 'fish', text: '물가에서 낚시하기', xp: 40 },
 ];
 
 /** a spot on the bank you can fish from, near (x, z) */
@@ -65,7 +65,7 @@ export function createGuide({ scene, camera, P, world, progress, onFinish }) {
     } else if (s.id === 'chop') {
       const t = world.nearestTree(P.x, P.z, 80);
       setTarget(t ? { x: t.x, z: t.z, tree: true } : null);
-      if (!t) textEl.textContent = 'Chop a tree for wood (find one nearby)';
+      if (!t) textEl.textContent = '나무를 베어 목재 모으기 (가까운 나무를 찾아봐요)';
     } else if (s.id === 'camp') setTarget(null);
     else if (s.id === 'fish') setTarget(findBank(P.x, P.z));
   }
@@ -75,14 +75,14 @@ export function createGuide({ scene, camera, P, world, progress, onFinish }) {
     progress.gain(s.xp);
     step++;
     if (step >= STEPS.length) { finish(true); return; }
-    progress.toast('Nice!', STEPS[step - 1].text.replace(/ \(.*\)$/, ''), `+${s.xp} XP · next: ${STEPS[step].text.replace(/ \(.*\)$/, '')}`);
+    progress.toast('좋아요', STEPS[step - 1].text.replace(/ \(.*\)$/, ''), `+${s.xp} XP · 다음: ${STEPS[step].text.replace(/ \(.*\)$/, '')}`);
     show();
   }
 
   function finish(completed) {
     step = -1; box.hidden = true; setTarget(null);
     progress.setGuideDone();
-    if (completed) progress.toast('You’re all set', 'Now wander anywhere', 'Every new place you reach fills in the map and gives XP');
+    if (completed) progress.toast('이제 다 됐어요', '어디로든 걸어가 보세요', '새로운 곳에 닿을 때마다 지도가 채워지고 경험치가 쌓여요');
     onFinish && onFinish();
   }
 
@@ -116,7 +116,7 @@ export function createGuide({ scene, camera, P, world, progress, onFinish }) {
         const ang = Math.atan2(dx, dz) - Math.atan2(fwd.x, fwd.z);
         arrow.style.transform = `rotate(${-ang}rad)`;
         arrow.hidden = d < 3;
-        distEl.textContent = d < 3 ? 'here' : `${Math.round(d)} m`;
+        distEl.textContent = d < 3 ? '여기' : `${Math.round(d)} m`;
       } else { arrow.hidden = true; distEl.textContent = ''; }
     },
   };

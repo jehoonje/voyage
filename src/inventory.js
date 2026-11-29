@@ -2,7 +2,7 @@
 // best size), and terrain (the nine terrains and the perk each one gave). Plus the "+1" pickup flash.
 import { CAMP_COST, SIGN_COST } from './actions.js';
 import { RAFT_COST } from './raft.js';
-import { SPECIES } from './fishing.js';
+import { SPECIES, RARITY } from './fishing.js';
 import { PERKS } from './perks.js';
 import { BIOME_NAME } from './world.js';
 import { COOK } from './cooking.js';
@@ -25,12 +25,12 @@ const BASE_COL = { minnow: ['#c98fb0', '#b0789a'], clown: ['#e8741c', '#f4f2ea']
 const hex = (c) => '#' + c.map((v) => Math.round(Math.min(1, v) * 255).toString(16).padStart(2, '0')).join('');
 
 export const ITEMS = {
-  wood: { name: 'Wood', desc: `From chopping trees. A camp takes ${CAMP_COST}, a raft ${RAFT_COST}, a sign ${SIGN_COST}. Doesn't take a bag slot.`, icon: ICON_WOOD },
+  wood: { name: '목재', desc: `나무를 베면 나와요. 야영 ${CAMP_COST}, 뗏목 ${RAFT_COST}, 표지판 ${SIGN_COST}개. 가방 칸은 쓰지 않아요.`, icon: ICON_WOOD },
 };
 for (const [id, sp] of Object.entries(SPECIES)) {
   const [b, f] = sp.tint ? [hex(sp.tint), hex(sp.tint.map((v) => v * 0.75))] : BASE_COL[sp.model];
   const cook = COOK[sp.rarity];
-  ITEMS['fish_' + id] = { name: sp.label, desc: `${sp.hint}. Cooked: ${cook.text}.`, icon: fishIcon(b, f, !!sp.stretch), species: id };
+  ITEMS['fish_' + id] = { name: sp.label, desc: `${sp.hint}. 구우면 ${cook.text}.`, icon: fishIcon(b, f, !!sp.stretch), species: id };
 }
 
 const TERRAINS = ['meadow', 'forest', 'jungle', 'beach', 'desert', 'river', 'sea', 'mountain', 'snow'];
@@ -47,11 +47,11 @@ export function createInventory(progress, { canCook, onCook, bitingNow } = {}) {
     badge.textContent = total > 99 ? '99+' : total;
     if (panel.hidden) return;
     const sl = progress.slots(), cook = canCook && canCook();
-    $('bagSlots').textContent = `${sl.used} / ${sl.max} slots used` + (cook ? ' · by a fire: cook a fish for a boost' : '');
+    $('bagSlots').textContent = `${sl.used} / ${sl.max}칸 사용 중` + (cook ? ' · 모닥불 곁이면 생선을 구울 수 있어요' : '');
     empty.hidden = rows.length > 0;
     list.innerHTML = rows.map((id) => {
       const it = ITEMS[id];
-      const use = cook && it.species ? `<button class="use" data-cook="${it.species}">Cook</button>` : '';
+      const use = cook && it.species ? `<button class="use" data-cook="${it.species}">굽기</button>` : '';
       return `<li><span class="ico">${it.icon}</span><span class="txt"><b>${it.name}</b><small>${it.desc}</small></span><span class="num">×${progress.count(id)}${use}</span></li>`;
     }).join('');
   }
@@ -59,22 +59,22 @@ export function createInventory(progress, { canCook, onCook, bitingNow } = {}) {
   function renderFish() {
     const codex = progress.state.codex, now = new Set(bitingNow ? bitingNow() : []);
     const ids = Object.keys(SPECIES), got = ids.filter((id) => codex[id] && codex[id].n > 0).length;
-    $('fishCount').textContent = `${got} / ${ids.length} species caught` + (now.size ? ' · blue tags: biting where you stand' : '');
+    $('fishCount').textContent = `${got} / ${ids.length}종 발견` + (now.size ? ' · 파란 표시는 지금 물고 있는 곳' : '');
     $('fishList').innerHTML = ids.map((id) => {
       const sp = SPECIES[id], c = codex[id], it = ITEMS['fish_' + id];
-      const tags = `<span class="tag${sp.rarity === 'Rare' ? ' rare' : ''}">${sp.rarity}</span>${now.has(id) ? '<span class="tag now">Biting now</span>' : ''}`;
+      const tags = `<span class="tag${sp.rarity === 'Rare' ? ' rare' : ''}">${RARITY[sp.rarity]}</span>${now.has(id) ? '<span class="tag now">지금 입질</span>' : ''}`;
       if (!c || !c.n) return `<li class="locked"><span class="ico">${it.icon}</span><span class="txt"><b>${sp.label}${tags}</b><small>${sp.hint} · ${sp.cm[0]}–${sp.cm[1]} cm</small></span><span class="num">–</span></li>`;
-      return `<li><span class="ico">${it.icon}</span><span class="txt"><b>${sp.label}${tags}</b><small>${sp.hint} · first caught in ${BIOME_NAME[c.where] || 'the wild'}</small></span><span class="num">${c.best} cm<small>best · ×${c.n}</small></span></li>`;
+      return `<li><span class="ico">${it.icon}</span><span class="txt"><b>${sp.label}${tags}</b><small>${sp.hint} · 처음 잡은 곳 ${BIOME_NAME[c.where] || '야생'}</small></span><span class="num">${c.best} cm<small>최고 · ×${c.n}</small></span></li>`;
     }).join('');
   }
 
   function renderLand() {
     const found = progress.state.biomes;
-    $('landCount').textContent = `${TERRAINS.filter((b) => found.has(b)).length} / 9 terrains found · each one gives a perk`;
+    $('landCount').textContent = `${TERRAINS.filter((b) => found.has(b)).length} / 9 지형 발견 · 지형마다 능력이 하나씩`;
     $('landList').innerHTML = TERRAINS.map((b) => {
       const has = found.has(b);
       return `<li class="${has ? '' : 'locked'}"><span class="ico"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="14" fill="${has ? '#e8b15a' : '#6b6b6b'}"/><path d="M12 24l5-7 4 5 3-3 4 5z" fill="#2a1a06"/></svg></span>
-        <span class="txt"><b>${BIOME_NAME[b]}</b><small>${has ? PERKS[b].text : 'Find this terrain to unlock: ' + PERKS[b].text}</small></span><span class="num">${has ? '✓' : ''}</span></li>`;
+        <span class="txt"><b>${BIOME_NAME[b]}</b><small>${has ? PERKS[b].text : '이 지형을 찾으면 · ' + PERKS[b].text}</small></span><span class="num">${has ? '✓' : ''}</span></li>`;
     }).join('');
   }
 

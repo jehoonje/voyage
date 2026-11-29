@@ -40,25 +40,25 @@ export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign
 
   function pay(n, what) {
     const have = progress.count('wood');
-    if (!progress.takeItem('wood', n)) { progress.toast(what, 'Not enough wood', `${have} / ${n} · chop trees to gather more`); return false; }
+    if (!progress.takeItem('wood', n)) { progress.toast(what, '목재가 모자라요', `${have} / ${n} · 나무를 더 베어 오세요`); return false; }
     onPickup && onPickup(`Wood −${n}`);
     return true;
   }
 
   function startCamp() {
     if (kind) return false;
-    if (P.swim || !P.grounded || P.riding) { progress.toast('Camp', "Can't light a fire here", P.riding ? 'Step off the raft first' : 'Try on solid ground'); return false; }
+    if (P.swim || !P.grounded || P.riding) { progress.toast('야영', '여기서는 불을 피울 수 없어요', P.riding ? '먼저 뗏목에서 내려요' : '땅 위에서 해 주세요'); return false; }
     const opt = campOption();
     if (opt.kind === 'sit') { fire = opt.fire; seat(fire); kind = 'camp'; phase = 'sit'; t = 0; return true; }
-    if (opt.kind === 'theirs') { progress.toast('Camp', `${opt.fire.ownerName || 'Someone'}'s old camp`, 'Make your own a few steps away'); return false; }
+    if (opt.kind === 'theirs') { progress.toast('야영', `${opt.fire.ownerName || '누군가'}의 지난 야영지`, '조금 떨어진 곳에 직접 피우세요'); return false; }
     if (opt.kind === 'relight') {
-      if (!pay(RELIGHT_COST, 'Camp')) return false;
+      if (!pay(RELIGHT_COST, '야영')) return false;
       fire = opt.fire; seat(fire); kind = 'camp'; phase = 'ignite'; t = 0; fire.relit = true;
       return true;
     }
     const x = P.x + Math.sin(P.face) * FIRE_DIST, z = P.z + Math.cos(P.face) * FIRE_DIST, h = sample(x, z).h;
-    if (h < 0.2) { progress.toast('Camp', "Can't light a fire here", 'Move a little away from the water'); return false; }
-    if (!pay(CAMP_COST, 'Camp')) return false;
+    if (h < 0.2) { progress.toast('야영', '여기서는 불을 피울 수 없어요', '물에서 조금 떨어져 주세요'); return false; }
+    if (!pay(CAMP_COST, '야영')) return false;
     fire = fires.spawn(x, h, z, { mine: true, ownerName: progress.state.name });
     kind = 'camp'; phase = 'place'; t = 0;
     return true;
@@ -78,10 +78,10 @@ export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign
   let signText = '';
   function startSign(text) {
     if (kind) return false;
-    if (P.swim || !P.grounded) { progress.toast('Sign', "Can't put a sign here", 'Try on solid ground'); return false; }
+    if (P.swim || !P.grounded) { progress.toast('표지판', '여기에는 세울 수 없어요', '땅 위에서 해 주세요'); return false; }
     const x = P.x + Math.sin(P.face) * 1.1, z = P.z + Math.cos(P.face) * 1.1;
-    if (sample(x, z).h < 0.1) { progress.toast('Sign', "Can't put a sign here", 'Move away from the water'); return false; }
-    if (!pay(SIGN_COST, 'Sign')) return false;
+    if (sample(x, z).h < 0.1) { progress.toast('표지판', '여기에는 세울 수 없어요', '물에서 떨어진 곳으로 가 주세요'); return false; }
+    if (!pay(SIGN_COST, '표지판')) return false;
     signText = text; kind = 'sign'; phase = 'hammer'; t = 0;
     return true;
   }
@@ -121,7 +121,7 @@ export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign
       if (t > 2.7) {
         phase = 'sit'; t = 0;
         fire.litUntil = serverNow() + BURN_MIN * 60000;
-        progress.toast('Camp', fire.relit ? 'Fire relit' : 'Campfire lit', `Burns ${BURN_MIN} min · cook fish, rest, or travel to your other camps`);
+        progress.toast('야영', fire.relit ? '불을 다시 붙였어요' : '모닥불을 피웠어요', `${BURN_MIN}분 동안 타요 · 생선을 굽거나, 쉬거나, 다른 야영지로 가요`);
         if (!fire.relit) progress.gain(10);
         onCamp && onCamp(fire, fire.relit ? 'relit' : 'made');
         fire.relit = false;

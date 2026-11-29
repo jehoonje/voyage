@@ -7,14 +7,14 @@ const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 /** each emote: how long it lasts (0 = until you move) and its pose at time t */
 export const EMOTES = {
   wave: {
-    label: 'Wave', key: 'Digit1', dur: 2.4,
+    label: '손 흔들기', key: 'Digit1', dur: 2.4,
     pose: (t) => {
       const up = ease(t / 0.35) * ease((2.4 - t) / 0.35);
       return { ...STAND, armRX: -2.75 * up, armRZ: (0.25 + Math.sin(t * 10) * 0.38) * up, elbowR: -0.35 * up, headY: 0.15 * up, lean: -0.04 * up };
     },
   },
   cheer: {
-    label: 'Cheer', key: 'Digit2', dur: 2.2,
+    label: '만세', key: 'Digit2', dur: 2.2,
     pose: (t) => {
       const up = ease(t / 0.25) * ease((2.2 - t) / 0.3), b = Math.abs(Math.sin(t * 7));
       return { ...STAND, drop: -0.14 * b * up, kneeL: 0.04 + 0.35 * b * up, kneeR: 0.04 + 0.35 * b * up, legL: -0.15 * b * up, legR: -0.15 * b * up,
@@ -23,7 +23,7 @@ export const EMOTES = {
     },
   },
   sit: {
-    label: 'Sit', key: 'Digit3', dur: 0,
+    label: '앉기', key: 'Digit3', dur: 0,
     pose: (t) => {
       const k = ease(t / 0.7), breath = Math.sin(t * 1.4) * 0.03;
       const o = {};
@@ -32,7 +32,7 @@ export const EMOTES = {
     },
   },
   clap: {
-    label: 'Clap', key: 'Digit4', dur: 2.2,
+    label: '박수', key: 'Digit4', dur: 2.2,
     pose: (t) => {
       const up = ease(t / 0.3) * ease((2.2 - t) / 0.3), c = Math.max(0, Math.sin(t * 16)) * 0.32;
       return { ...STAND, armLX: -1.3 * up, armRX: -1.3 * up, armLZ: (0.55 - c) * up, armRZ: (-0.55 + c) * up, elbowL: -1.0 * up, elbowR: -1.0 * up, headX: -0.08 * up };

@@ -20,7 +20,7 @@ const CELL = 512, SEND_MOVING = 0.25, SEND_IDLE = 3, HELLO_EVERY = 10, FORGET_AF
 const LOOK_KEYS = Object.keys(DEFAULT_SPEC);
 
 const num = (v, lim = 1e6) => (typeof v === 'number' && isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
-export const cleanName = (n) => (typeof n === 'string' ? n.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 16) : '') || 'Explorer';
+export const cleanName = (n) => (typeof n === 'string' ? n.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 16) : '') || '탐험가';
 function cleanLook(l) {
   if (!l || typeof l !== 'object') return null;
   const o = {};
@@ -53,7 +53,7 @@ function localTransport() {
 
 export function createNet({ scene, camera, local = false, onEvent }) {
   const transport = local ? localTransport() : supabaseTransport();
-  const me = { id: null, name: 'Explorer', look: null };
+  const me = { id: null, name: '탐험가', look: null };
   const joined = new Map(); // cell key → channel
   const peers = new Map();
   // timers run on the wall clock (not frame time, which is capped when frames are slow)
@@ -81,7 +81,7 @@ export function createNet({ scene, camera, local = false, onEvent }) {
   function peer(id) {
     let p = peers.get(id);
     if (!p) {
-      p = { id, name: 'Explorer', look: null, char: null, buf: [], heard: 0, st: {}, emote: null, emoteT: 0, trophy: 0, label: null, P: { x: 0, y: 0, z: 0, face: 0, grounded: true, swim: false, land: 0, vy: 0 }, fishing: false };
+      p = { id, name: '탐험가', look: null, char: null, buf: [], heard: 0, st: {}, emote: null, emoteT: 0, trophy: 0, label: null, P: { x: 0, y: 0, z: 0, face: 0, grounded: true, swim: false, land: 0, vy: 0 }, fishing: false };
       p.label = document.createElement('div'); p.label.className = 'name'; p.label.textContent = p.name; p.label.hidden = true; labels.appendChild(p.label);
       peers.set(id, p);
     }

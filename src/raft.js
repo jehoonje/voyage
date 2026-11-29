@@ -109,8 +109,8 @@ export function findLaunchSpot(P, depth) {
 
 /** a raft's two seats: local z from the middle of the deck, +z being forward */
 const SEATS = [
-  { id: 0, role: 'rower', lz: -0.7, job: 'Rows and steers' },
-  { id: 1, role: 'guide', lz: 0.76, job: 'Rides along' },
+  { id: 0, role: 'rower', lz: -0.7, job: '노를 젓고 방향 잡기' },
+  { id: 1, role: 'guide', lz: 0.76, job: '같이 타고 가기' },
 ];
 
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -326,7 +326,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
     if (!elSeats) return;
     if (elToggle) elToggle.setAttribute('aria-expanded', folded ? 'false' : 'true');
     if (elBody) elBody.hidden = folded;
-    if (elTag) elTag.textContent = folded ? `${SEATS.filter((s) => riding && riding.taken[s.id]).length} / 2` : '2 seats';
+    if (elTag) elTag.textContent = folded ? `${SEATS.filter((s) => riding && riding.taken[s.id]).length} / 2` : '2자리';
   }
 
   function hud() {
@@ -342,9 +342,9 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
     if (elList) elList.innerHTML = SEATS.map((s) => {
       const who = riderName(riding, s);
       const on = s.id === seatId;
-      const seatName = `Seat ${s.id + 1}`;
-      const label = who === 'You' ? `${seatName} · you` : who ? `${seatName} · ${who}` : `${seatName} · empty`;
-      const job = who && !on ? s.job : on ? s.job : 'Tap to sit here';
+      const seatName = s.id === 0 ? '뒷자리' : '앞자리';
+      const label = who === '나' ? `${seatName} · 나` : who ? `${seatName} · ${who}` : `${seatName} · 비어 있음`;
+      const job = who && !on ? s.job : on ? s.job : '눌러서 앉기';
       return `<li><button type="button" class="rs-seat${on ? ' on' : ''}${who && !on ? ' taken' : ''}" data-seat="${s.id}" aria-pressed="${on}">`
         + `<span class="dot"></span><span class="txt"><b>${label}</b><small>${job}</small></span></button></li>`;
     }).join('');
@@ -354,7 +354,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
   function riderName(r, s) {
     const by = r.taken[s.id];
     if (!by) return '';
-    return by.kind === 'you' ? 'You' : by.name || 'A traveller';
+    return by.kind === 'you' ? '나' : by.name || '다른 탐험가';
   }
 
   /* ---------- building one ---------- */
@@ -362,16 +362,16 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
 
   /** start lashing a raft together; it is launched as the animation finishes (raft.busy until then) */
   function build() {
-    if (riding) { progress.toast('Raft', 'Step off first', 'You are already aboard one'); return null; }
+    if (riding) { progress.toast('뗏목', '먼저 내려 주세요', '이미 뗏목 위에 있어요'); return null; }
     if (craft) return null; // already building
     const spot = launchSpot();
     if (!spot) {
-      progress.toast('Raft', 'No water to launch on', `Find a beach, a river or the sea — within ${LAUNCH_REACH} m`);
+      progress.toast('뗏목', '띄울 물이 없어요', `해변이나 강, 바다에서 ${LAUNCH_REACH} m 안쪽이어야 해요`);
       return null;
     }
     const have = progress.count('wood');
     if (!progress.takeItem('wood', RAFT_COST)) {
-      progress.toast('Raft', 'Not enough wood', `${have} / ${RAFT_COST} · chop trees to gather more`);
+      progress.toast('뗏목', '목재가 모자라요', `${have} / ${RAFT_COST} · 나무를 더 베어 오세요`);
       return null;
     }
     onPickup && onPickup(`Wood −${RAFT_COST}`);
@@ -391,7 +391,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
     const cw = Math.cos(c.a), sw = Math.sin(c.a);
     fx.splash(r.x, WATER_LEVEL + 0.14, r.z, 16);
     for (const lz of [0.9, -0.9]) fx.splash(r.x + lz * sw, WATER_LEVEL + 0.08, r.z + lz * cw, 6);
-    progress.toast('Raft', 'Raft launched', c.d > BOARD_DIST ? 'Wade out and press E to climb aboard' : 'Press E to climb aboard');
+    progress.toast('뗏목', '뗏목을 띄웠어요', c.d > BOARD_DIST ? '물로 들어가 E를 눌러 타요' : 'E를 눌러 타요');
     progress.gain(8);
     return r;
   }
@@ -438,8 +438,8 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
     P.x = w.x; P.z = w.z; P.y = r.deckY;
     P.vx = Math.sin(r.hdg) * r.speed; P.vz = Math.cos(r.hdg) * r.speed;
     fx.splash(w.x, WATER_LEVEL + 0.18, w.z, 5);
-    progress.toast('Raft', seat.id === 0 ? 'Aboard' : 'Aboard · bow seat',
-      seat.id === 0 ? 'Push the stick to row · E to step off' : 'Watching the water ahead');
+    progress.toast('뗏목', seat.id === 0 ? '뗏목에 탔어요' : '앞자리에 탔어요',
+      seat.id === 0 ? '스틱으로 노를 저어요 · E로 내리기' : '앞쪽 물길을 봐요');
     hud();
     return true;
   }
@@ -450,7 +450,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
     const s = SEATS.find((x) => x.id === id);
     if (!s) return false;
     if (riding.taken[id]) {
-      progress.toast('Raft', 'That seat is taken', `${riderName(riding, s)} is sitting there`);
+      progress.toast('뗏목', '그 자리는 누가 앉아 있어요', `${riderName(riding, s)} 님이 앉아 있어요`);
       return false;
     }
     riding.taken[seatId] = null;
@@ -486,14 +486,14 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
       const s = sample(land.x, land.z);
       P.x = land.x; P.z = land.z; P.y = s.h;
       P.swim = false; P.grounded = true; P.vy = 0; P.vx = P.vz = 0;
-      progress.toast('Raft', 'Ashore', 'The raft waits out on the water');
+      progress.toast('뗏목', '땅에 내렸어요', '뗏목은 물 위에 그대로 있어요');
     } else {
       const c = Math.cos(r.hdg), s = Math.sin(r.hdg);
       P.x = r.x + c * (HALF_W + 0.55); P.z = r.z - s * (HALF_W + 0.55);
       const h = sample(P.x, P.z).h;
       P.y = Math.max(h, SWIM_Y);
       P.swim = h < SWIM_DEPTH; P.grounded = true; P.vy = 0; P.vx = P.vz = 0;
-      progress.toast('Raft', 'Over the side', 'No landing here — you swim');
+      progress.toast('뗏목', '물로 내렸어요', '발 디딜 곳이 없어서 헤엄쳐요');
     }
     hud();
     return true;

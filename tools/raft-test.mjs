@@ -82,18 +82,18 @@ ok('nothing solid beyond the gunwale', !inside(1.9, 0));
 ok('board', raft.board() === true && raft.aboard);
 ok('hero on the deck', Math.abs(P.y - r.deckY) < 0.2, `P.y ${P.y.toFixed(2)} deck ${r.deckY.toFixed(2)}`);
 const seats0 = raft.seatsOf();
-ok('two seats, one taken', seats0.length === 2 && seats0[0].rider === 'You' && !seats0[1].rider, JSON.stringify(seats0.map((s) => [s.id, s.rider])));
+ok('two seats, one taken', seats0.length === 2 && seats0[0].rider === '나' && !seats0[1].rider, JSON.stringify(seats0.map((s) => [s.id, s.rider])));
 ok('no hull to bump into from the deck', raft.colliders().length === 0);
 
 // --- seats: switching, and a seat someone else is in
-ok('switch to the bow seat', raft.switchSeat(1) === true && raft.seat === 1 && raft.seatsOf()[1].rider === 'You');
+ok('switch to the bow seat', raft.switchSeat(1) === true && raft.seat === 1 && raft.seatsOf()[1].rider === '나');
 const bow = Math.hypot(P.x - r.x, P.z - r.z);
 ok('hero moved to the bow', bow > 0.5, `offset ${bow.toFixed(2)} m`);
 ok('the oar is put away for the passenger', raft.postUpdate(1000, 1 / 60) === undefined && scene.children[0].visible === false);
 raft.setSeat(r, 0, { kind: 'other', name: 'Mina' });
 ok('a taken seat cannot be taken', raft.switchSeat(0) === false && raft.seat === 1);
 raft.clearSeat(r, 0);
-ok('back to the oar', raft.switchSeat(0) === true && raft.seat === 0 && raft.seatsOf()[0].rider === 'You');
+ok('back to the oar', raft.switchSeat(0) === true && raft.seat === 0 && raft.seatsOf()[0].rider === '나');
 
 // --- row straight out for 3 seconds
 const start = { x: r.x, z: r.z };
