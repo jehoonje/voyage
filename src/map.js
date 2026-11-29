@@ -159,6 +159,7 @@ export function createMap(progress, getPlayer, extra = {}) {
   function drawLandmarks(x0, x1, z0, z1, w, h, toScreen, p) {
     labelBoxes.length = 0;
     const onScreen = (sx, sy) => sx > -30 && sy > -30 && sx < w + 30 && sy < h + 30;
+    const chartedHere = landmarksIn(x0, x1, z0, z1).filter(known);
 
     // the nearest few still standing in the dark: a faint pin, or an arrow if they are off the map
     for (const kind of KINDS) {
@@ -176,7 +177,8 @@ export function createMap(progress, getPlayer, extra = {}) {
         hintPin(sx, sy, 6.4, ink);
         marks.push({ ...s, sx, sy, known: false });
       }
-      if (!seen && near.length) { // nothing of this kind in sight: point the way from the rim
+      // nothing of this kind in sight: point the way from the rim (unless its kind is already on the map)
+      if (!seen && near.length && !chartedHere.some((s) => s.kind === kind)) {
         const [sx, sy] = toScreen(near[0].x, near[0].z);
         edgeArrow(sx, sy, w, h, ink, `${LANDMARK_NAME[kind]} · ${far(near[0].d)} ${bear(near[0].x - p.x, near[0].z - p.z)}`);
       }
@@ -184,8 +186,7 @@ export function createMap(progress, getPlayer, extra = {}) {
 
     // charted ground: clear pins with their names
     const r = clamp(zoom * 1.15, 6.2, 9);
-    for (const s of landmarksIn(x0, x1, z0, z1)) {
-      if (!known(s)) continue;
+    for (const s of chartedHere) {
       const [sx, sy] = toScreen(s.x, s.z);
       if (!onScreen(sx, sy)) continue;
       if (s.kind === 'mine') minePin(sx, sy, r); else ruinPin(sx, sy, r);
