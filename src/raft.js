@@ -132,6 +132,9 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
   }
 
   const elSeats = document.getElementById('raftSeats'), elList = document.getElementById('raftSeatList');
+  // the camp menu quotes the price: keep it in step with RAFT_COST
+  const buildBtn = document.getElementById('raftBtn');
+  if (buildBtn && buildBtn.lastElementChild) buildBtn.lastElementChild.textContent = `Row across water · ${RAFT_COST} wood`;
 
   function hud() {
     const el = elSeats, list = elList;
