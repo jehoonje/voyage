@@ -362,11 +362,11 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup }) {
 
   /** start lashing a raft together; it is launched as the animation finishes (raft.busy until then) */
   function build() {
-    if (riding) { progress.toast('뗏목', '먼저 내려 주세요', '이미 뗏목 위에 있어요'); return null; }
+    if (riding) { progress.toast('뗏목', '먼저 내려요', '이미 뗏목 위에 있어요'); return null; }
     if (craft) return null; // already building
     const spot = launchSpot();
     if (!spot) {
-      progress.toast('뗏목', '띄울 물이 없어요', `해변이나 강, 바다에서 ${LAUNCH_REACH} m 안쪽이어야 해요`);
+      progress.toast('뗏목', '띄울 물이 없어요', `해변이나 강, 바다가 ${LAUNCH_REACH} m 안에 있어야 해요`);
       return null;
     }
     const have = progress.count('wood');

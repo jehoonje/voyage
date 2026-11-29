@@ -259,7 +259,7 @@ function menuItems() {
     const f = actions.fire, fish = Object.keys(SPECIES).some((id) => progress.count('fish_' + id) > 0);
     items.push(['cook', '생선 굽기', fish ? '먹으면 잠시 발이 빨라져요' : '가방에 생선이 없어요', !fish || !fires.isLit(f)]);
     const away = myCamps.filter((c) => Math.hypot(c.x - f.x, c.z - f.z) > 20);
-    items.push(['travel', '야영지로 이동', away.length ? `내 야영지 ${away.length}곳` : '다른 곳에 야영지를 만들면 이어져요', !away.length]);
+    items.push(['travel', '야영지로 이동', away.length ? `내 야영지 ${away.length}곳` : '다른 곳에도 야영지를 만들면 오갈 수 있어요', !away.length]);
     if (f && f.mine && fires.isLit(f)) items.push(['douse', '불 끄기', '야영지는 그대로 남아요']);
     items.push(['stand', '일어나기', '불은 타게 둬요']);
   } else {
