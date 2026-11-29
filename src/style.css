@@ -8,6 +8,7 @@
 }
 [hidden]{display:none!important}
 html,body{height:100%;margin:0;overflow:hidden;background:#9fcbe6;color:var(--ink);font-family:var(--ui);
+  word-break:keep-all;overflow-wrap:break-word;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
 *{touch-action:manipulation} /* no double-tap zoom anywhere */
 #view,#touch{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
@@ -309,3 +310,12 @@ body.fight #ctxBtn{animation:none}
 #guide b{font-size:14px;color:var(--ink);font-weight:600}
 #guideSkip{flex:none;height:28px;padding:0 10px;border-radius:8px;border:1px solid var(--panel-line);background:transparent;color:var(--ink-dim);font-family:var(--ui);font-size:12px;cursor:pointer}
 #online{top:calc(150px + env(safe-area-inset-top,0px))}
+
+/* phones: the card fills the left half, so the place name moves to the space before the map button
+   instead of sitting behind the card, and the guide clears the card's bottom edge */
+@media (max-width:560px){
+  #place{left:auto;right:calc(76px + env(safe-area-inset-right,0px));transform:none;text-align:right;
+    max-width:calc(100vw - 220px)}
+  #guide{top:calc(104px + env(safe-area-inset-top,0px))}
+  #online{top:calc(166px + env(safe-area-inset-top,0px))}
+}
