@@ -103,6 +103,8 @@ export function createInput({ onJump, onMap, onLook, onZoom }) {
   $('mapBtn').addEventListener('click', onMap);
 
   return {
+    /** which thumbs are down right now (the first-visit walk hides its demo while you're doing it yourself) */
+    get touching() { return { joy: joy.id !== null, look: look.id !== null }; },
     /** movement intent in screen space: x right, y down, mag 0..1 */
     read() {
       let x = joy.x, y = joy.y;

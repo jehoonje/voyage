@@ -49,6 +49,7 @@ import { CAMP_COST, RELIGHT_COST, SIGN_COST } from './actions.js';
 import { createTour, wantsTour, markTour, tourResult } from './tour.js';
 import { createShowcase, preloadShowcase } from './showcase.js';
 import { createHudLayout } from './hudLayout.js';
+import '@fontsource/lilita-one/latin-400.css'; // the cartoon face of the walk's "Done!" (bundled: ~14 KB, no font server needed)
 import { t as tt, tn as ttn, applyDom } from './i18n.js';
 import { createLangPicker } from './langPick.js';
 applyDom(); // the page's own words, in the chosen language, before anything shows
@@ -192,6 +193,7 @@ const tour = createTour({
   teleport: placeAt,
   setTime: (t) => { holdTime(t); env.time = t; },
   holdSky: (on) => (on ? weather.hold('fair') : weather.release()),
+  touching: () => input.touching, // (input is made just below; asked only once the walk is under way)
   onDone: tourDone,
 });
 const input = createInput({
@@ -757,7 +759,7 @@ function beginTour() {
   started = true;
   hero.root.visible = true;
   // the walk speaks for itself: only its own notes, a catch and a word about wood or the fire get through
-  progress.setToastFilter((k) => ['Nice!', 'Catch!', 'Rare catch!', 'Camp', 'Fishing'].includes(k));
+  progress.setToastFilter((k) => k === 'Fishing'); // only a word when a fish gets away; each step ends on a big Done!
   tour.start(parseInt(DEBUG.get('tourat'), 10) || 0); // ?tourat=N: open on a later scene (testing aid)
 }
 function tourDone(completed) {
@@ -779,7 +781,7 @@ if (FIRST_VISIT) {
   const ready = setInterval(() => {
     if (!hero.ready) return;
     clearInterval(ready);
-    introGo.disabled = false; introGo.textContent = tt('Start the walk');
+    introGo.disabled = false; introGo.classList.remove('loading'); introGo.textContent = tt('Start');
   }, 120);
   introGo.addEventListener('click', beginTour);
   document.getElementById('tiSkip').addEventListener('click', () => {

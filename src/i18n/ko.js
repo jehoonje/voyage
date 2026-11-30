@@ -435,4 +435,8 @@ export default {
   'oh, nice': '오, 좋다', 'found some': '좀 찾았어', 'these are good': '이거 좋네',
   'weird carvings': '이상한 조각이네', 'who made this?': '누가 만들었을까?',
   "Couldn't build it · {why}": '만들지 못했어요 · {why}',
+  'Start': '시작하기',
+  'Push the joystick to walk': '조이스틱을 밀어서 걸어요',
+  'Tap Run, then push the joystick': '달리기를 누르고 조이스틱을 밀어요',
+  'Drag the right half of the screen to look around': '화면 오른쪽 절반을 드래그해서 둘러봐요',
 };

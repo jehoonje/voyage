@@ -129,13 +129,14 @@
   <button id="tourSkip" class="hud skip-pill" type="button" hidden data-i18n>Skip</button>
   <div id="tourFinger" aria-hidden="true" hidden><i></i></div>
   <div id="tourTap" aria-hidden="true" hidden><svg viewBox="0 0 48 64"><path d="M18 30V8.5a4.5 4.5 0 0 1 9 0V26l11.6 2.6a6 6 0 0 1 4.7 6.6l-2 16.3A9 9 0 0 1 32.4 59H22a9 9 0 0 1-7.3-3.7L5.6 42.8a4.3 4.3 0 0 1 6.3-5.8L18 42z"/></svg><b></b></div>
+  <div id="tourJoy" aria-hidden="true" hidden><svg viewBox="0 0 48 64"><path d="M18 30V8.5a4.5 4.5 0 0 1 9 0V26l11.6 2.6a6 6 0 0 1 4.7 6.6l-2 16.3A9 9 0 0 1 32.4 59H22a9 9 0 0 1-7.3-3.7L5.6 42.8a4.3 4.3 0 0 1 6.3-5.8L18 42z"/></svg></div>
+  <div id="tourHalf" aria-hidden="true" hidden></div>
+  <div id="tourDone" aria-hidden="true" hidden><span>Done!</span></div>
   <div id="tourCard" aria-live="polite" hidden><small></small><h2></h2><p></p></div>
   <div id="tourIntro" class="screen" hidden>
     <div class="card">
-      <div class="eyebrow" data-i18n>A calm exploration game</div>
       <h1 data-i18n>The Unknown Continent</h1>
-      <p class="pitch" data-i18n>Before you sign in, take a short walk. It only takes two minutes.</p>
-      <button class="go" id="tiGo" type="button" disabled data-i18n>Preparing your explorer…</button>
+      <button class="go loading" id="tiGo" type="button" disabled aria-label="Loading…" data-i18n-aria><span class="spin" aria-hidden="true"></span></button>
       <button class="link" id="tiSkip" type="button" data-i18n>Skip to sign-in</button>
     </div>
   </div>
@@ -146,7 +147,7 @@
     <div id="shBars" aria-hidden="true"></div>
     <button id="shSkip" class="skip-pill" type="button" data-i18n>Skip</button>
     <div id="shNav"><button id="shPrev" type="button" aria-label="Previous" data-i18n-aria></button><button id="shNext" type="button" aria-label="Next" data-i18n-aria></button></div>
-    <button class="go" id="shGo" type="button" hidden data-i18n>Begin your journey</button>
+    <button class="go" id="shGo" type="button" hidden data-i18n>Start</button>
   </div>
 
   <div id="stars" class="hud" role="dialog" aria-labelledby="stName" hidden>
@@ -171,9 +172,7 @@
 
   <div id="start" class="screen">
     <div class="card">
-      <div class="eyebrow" data-i18n>A calm exploration game</div>
       <h1 data-i18n>The Unknown Continent</h1>
-      <p class="pitch" data-i18n>Walk an endless continent, fill in your map, fish its rivers and share a campfire with other explorers.</p>
       <div class="do3">
         <span><b data-i18n>Explore</b><i data-i18n>New ground, new XP</i></span>
         <span><b data-i18n>Fish</b><i data-i18n>10 species to catch</i></span>

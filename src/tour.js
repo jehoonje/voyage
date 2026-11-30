@@ -39,15 +39,15 @@ const say = (touch, keys) => (TOUCH ? touch : keys);
 
 /* ---------- the steps ---------- */
 const STEPS = {
-  walk: { text: 'Walk to the light', hint: say('Drag the left side of the screen to walk', 'Walk with W A S D or the arrow keys'), done: 'New ground fills in your map' },
-  look: { text: 'Look around', hint: say('Drag the right side to turn the camera · pinch to zoom', 'Drag with the mouse to turn · scroll to zoom'), meter: true },
-  run: { text: 'Break into a run', hint: say('Tap Run, then walk', 'Hold Shift while you walk'), hl: ['runBtn'], meter: true, done: 'The farther you go, the more you find' },
+  walk: { text: 'Walk to the light', hint: say('Push the joystick to walk', 'Walk with W A S D or the arrow keys') },
+  look: { text: 'Look around', hint: say('Drag the right half of the screen to look around', 'Drag with the mouse to turn · scroll to zoom'), meter: true },
+  run: { text: 'Break into a run', hint: say('Tap Run, then push the joystick', 'Hold Shift while you walk'), hl: ['runBtn'], meter: true },
   jump: { text: 'Jump', hint: say('Tap Jump', 'Press Space'), hl: ['jumpBtn'] },
   chop: { text: 'Chop down a tree', hint: say('Walk up to the glowing tree and tap Chop', 'Walk up to the glowing tree and press E'), hl: ['ctxBtn'] },
   camp: { text: 'Light a campfire', hint: say('Tap Make, then Make camp', 'Press C, then choose Make camp'), hl: ['campBtn'] },
   warm: { text: 'Sit by the fire for a while', hint: 'Every camp you make is a place to come back to, however far you roam', meter: true },
   cast: { text: 'Cast a line', hint: say('Face the water and tap Cast', 'Face the water and press E'), hl: ['ctxBtn'] },
-  catch: { text: 'Land your first fish', hint: 'Wait for the float to sink…', done: 'Other waters hold other fish' },
+  catch: { text: 'Land your first fish', hint: 'Wait for the float to sink…' },
   horizon: { text: 'See how far it goes', hint: 'That light is a long way off · and it is only the start', meter: true },
 };
 const SCENES = [
@@ -69,10 +69,11 @@ const ALL = SCENES.flatMap((s) => s.steps);
  *   campCost: wood a campfire takes
  *   onDone(completed): the walk is over (true) or was skipped (false)
  */
-export function createTour({ scene, camera, P, cam, world, progress, actions, fires, fishing, inventory, map, base, teleport, setTime, holdSky, campCost, onDone }) {
+export function createTour({ scene, camera, P, cam, world, progress, actions, fires, fishing, inventory, map, base, teleport, setTime, holdSky, campCost, touching = () => ({}), onDone }) {
   const $ = (id) => document.getElementById(id);
   const box = $('tour'), sceneEl = $('tourScene'), textEl = $('tourText'), hintEl = $('tourHint'), meterWrap = $('tourMeterWrap'), meterEl = $('tourMeter');
   const dotsEl = $('tourDots'), arrow = $('tourArrow'), distEl = $('tourDist'), finger = $('tourFinger'), tap = $('tourTap');
+  const joyEl = $('joy'), joyHand = $('tourJoy'), half = $('tourHalf'), doneEl = $('tourDone');
   const ctxBtn = $('ctxBtn'), campMenu = $('campMenu'), skipBtn = $('tourSkip');
   const card = $('tourCard'), fade = $('fade');
 
@@ -100,23 +101,35 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
   }
 
   /* ---------- the ghost hand: what to touch next ---------- */
-  let handKey = '';  // (fixed-position buttons have no offsetParent, so ask for boxes instead)
+  let handKey = '';
+  // (fixed-position buttons have no offsetParent, so ask for boxes instead)
   const visible = (el) => !!el && !el.hidden && el.getClientRects().length > 0;
-  /** mode: 'left' | 'right' (drag on the screen), 'tap' | 'hold' (on el), '' (nothing to touch) */
+  /**
+   * mode: 'joy'   the real joystick pushed forward by a ghost thumb (gone while your own thumb is on it)
+   *       'right' the right half of the screen blinks, a thumb sweeping in its middle (gone while you drag)
+   *       'tap' | 'hold' on el
+   *       ''      nothing to touch
+   */
   function hand(mode, el) {
-    if (mode === 'left' || mode === 'right') {
-      tap.hidden = true;
-      if (handKey !== mode) { finger.hidden = false; finger.dataset.side = mode; handKey = mode; }
-      return;
+    const busy = touching();
+    const showJoy = mode === 'joy' && TOUCH && !busy.joy;
+    joyEl.classList.toggle('demo', showJoy);
+    if (showJoy) {
+      const r = joyEl.getBoundingClientRect();
+      joyHand.style.transform = `translate(${Math.round(r.left + r.width / 2)}px, ${Math.round(r.top + r.height / 2)}px)`;
     }
-    finger.hidden = true;
-    const r = mode && visible(el) ? el.getBoundingClientRect() : null;
+    joyHand.hidden = !showJoy;
+    const showHalf = mode === 'right' && !busy.look;
+    half.hidden = !showHalf; finger.hidden = !showHalf;
+    if (showHalf) finger.dataset.side = 'half';
+    if (mode !== 'tap' && mode !== 'hold') { tap.hidden = true; handKey = mode; return; }
+    const r = visible(el) ? el.getBoundingClientRect() : null;
     if (!r || !r.width) { tap.hidden = true; handKey = ''; return; }
     tap.hidden = false;
     if (tap.dataset.mode !== mode) tap.dataset.mode = mode;
     // the fingertip low on the button so its label stays readable; on a button at the very bottom of the
-    // screen the hand reaches down from above instead (it would run off the edge otherwise)
-    // a menu item is wide: tap near its right end so the words stay readable; a round button in its middle
+    // screen the hand reaches down from above instead (it would run off the edge otherwise);
+    // a menu item is wide: tap near its right end so the words stay readable
     const wide = r.width > r.height * 1.8;
     const x = wide ? r.right - Math.min(34, r.width * 0.18) : r.left + r.width / 2;
     const fromAbove = !wide && r.bottom > innerHeight - 64;
@@ -133,11 +146,11 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     return hand('tap', campMenu.querySelector('[data-k="camp"]:not([disabled])'));
   }
   function guideHand(id, running) {
-    if (id === 'walk') return hand(TOUCH ? 'left' : '');
+    if (id === 'walk') return hand('joy');
     if (id === 'look' || id === 'horizon') return hand('right');
-    if (id === 'run') return running ? hand(TOUCH ? 'left' : '') : hand('tap', $('runBtn'));
+    if (id === 'run') return running ? hand('joy') : hand('tap', $('runBtn'));
     if (id === 'jump') return hand('tap', $('jumpBtn'));
-    if (id === 'chop') return ctx('chop') ? hand('tap', ctxBtn) : hand(TOUCH ? 'left' : '');
+    if (id === 'chop') return ctx('chop') && !actions.busy ? hand('tap', ctxBtn) : hand(''); // no thumb on the stick here
     if (id === 'camp' || id === 'warm') return makeCampHand();
     if (id === 'cast') return ctx('fish') ? hand('tap', ctxBtn) : hand('');
     if (id === 'catch') {
@@ -250,12 +263,35 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     return found[0] || null;
   }
 
+  /** open, level ground well away from trees and water, so the fire is the only thing to do there */
+  function campSpot(cx, cz, avoid, skyline = true) {
+    for (let r = 20; r < 800; r += 6) {
+      for (let a = 0; a < Math.PI * 2; a += 6 / r) {
+        const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+        if (!dry(x, z) || flat(x, z) > 0.12) continue;
+        if (avoid.some(([ax, az]) => Math.hypot(ax - x, az - z) < 40)) continue;
+        let wet = false; // no water within 18 m
+        for (let k = 0; k < 12 && !wet; k++) {
+          const b = (k / 12) * Math.PI * 2;
+          for (const d of [6, 12, 18]) { const q = sample(x + Math.sin(b) * d, z + Math.cos(b) * d); if (q.h < 0.6 || q.riv) { wet = true; break; } }
+        }
+        if (wet) continue;
+        world.update(x, z, true);
+        if (world.nearestTree(x, z, 14)) continue;
+        if (skyline && !world.nearestTree(x, z, 60)) continue; // trees on the skyline, not around the fire
+        return { x, z };
+      }
+    }
+    return null;
+  }
+
   const places = {};
   function plan() {
     const [bx, bz] = base;
     places.meadow = openSpot(bx, bz);
     places.forest = treeSpot(bx, bz) || { ...openSpot(bx, bz, [[places.meadow.x, places.meadow.z]], 40), face: 0 };
-    places.dusk = openSpot(bx, bz, [[places.meadow.x, places.meadow.z], [places.forest.x, places.forest.z]], 30);
+    const taken = [[places.meadow.x, places.meadow.z], [places.forest.x, places.forest.z]];
+    places.dusk = campSpot(bx, bz, taken) || campSpot(bx, bz, taken, false) || openSpot(bx, bz, taken, 30);
     places.river = bankSpot(bx, bz);
     places.road = viewSpot(bx, bz);
   }
@@ -332,7 +368,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
 
   function next() {
     const id = ALL[step];
-    if (id !== 'horizon') progress.toast('Nice!', tt(STEPS[id].text), tt(STEPS[id].done || ''));
+    done();
     if (step + 1 >= ALL.length) { finish(); return; }
     let nextId = ALL[step + 1], k = SCENES.findIndex((S) => S.steps.includes(nextId));
     // no fishable bank anywhere near: skip the river; no high ground: end without the view
@@ -343,6 +379,14 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
       enterScene(k);
     }
     else startStep(step + 1);
+  }
+
+  /** a big cartoon "Done!" pops up and away */
+  function done() {
+    doneEl.classList.remove('on'); void doneEl.offsetWidth; // start the animation over
+    doneEl.hidden = false; doneEl.classList.add('on');
+    clearTimeout(done.t); done.t = setTimeout(() => { doneEl.hidden = true; doneEl.classList.remove('on'); }, 1300);
+    if (navigator.vibrate) navigator.vibrate(30);
   }
 
   /** one chop gives one to three pieces: the rest of a campfire's worth is lying about as branches */
@@ -406,6 +450,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
       from = Math.max(0, Math.min(SCENES.length - 1, from | 0));
       active = true;
       document.body.classList.add('touring');
+      try { document.fonts && document.fonts.load('1em "Lilita One"', 'Done!'); } catch { /* old browser: falls back to the title face */ }
       skipBtn.hidden = false;
       progress.reset();
       // the world for all four scenes is laid out behind a dark screen (it takes a moment)
