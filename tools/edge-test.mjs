@@ -42,7 +42,7 @@ const progress = {
   addItem(id, n) { items[id] = (items[id] || 0) + n; },
   count: (id) => items[id] || 0,
   takeItem(id, n) { if ((items[id] || 0) < n) return false; items[id] -= n; return true; },
-  gain(n) { xp += n; }, addBuff() {}, toast(k, t, x) { toasts.push([k, t, x]); },
+  gain(n) { xp += n; }, addBuff(kind, k, secs) { buffs.push([kind, k, secs]); }, toast(k, t, x) { toasts.push([k, t, x]); },
 };
 const world = { nearestTree: () => null, hideTreesNear() {}, solidsNear: (x, z, out) => { out.length = 0; } };
 const P = { x: 0, z: 0, y: 0, vx: 0, vz: 0, face: 0.6, grounded: true, swim: false };

@@ -17,6 +17,10 @@ import { EMOTES, trophyPose, FIRE_SIT } from './emotes.js';
 import { SPECIES } from './fishing.js';
 
 const CELL = 512, SEND_MOVING = 0.25, SEND_IDLE = 3, HELLO_EVERY = 10, FORGET_AFTER = 15, MAX_AVATARS = 12, DELAY = 0.22;
+// anyone holding the public key can post to a cell, so a flood is capped on arrival:
+// at most MAX_PEERS strangers are tracked at once, and each one gets a small message budget
+const MAX_PEERS = 40, BURST = 30, REFILL = 12; // messages: a burst of 30, then 12 a second
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const LOOK_KEYS = Object.keys(DEFAULT_SPEC);
 
 const num = (v, lim = 1e6) => (typeof v === 'number' && isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
@@ -81,7 +85,8 @@ export function createNet({ scene, camera, local = false, onEvent }) {
   function peer(id) {
     let p = peers.get(id);
     if (!p) {
-      p = { id, name: 'Explorer', look: null, char: null, buf: [], heard: 0, st: {}, emote: null, emoteT: 0, trophy: 0, label: null, P: { x: 0, y: 0, z: 0, face: 0, grounded: true, swim: false, land: 0, vy: 0 }, fishing: false };
+      if (peers.size >= MAX_PEERS) return null; // full: strangers past the cap are ignored until someone leaves
+      p = { tokens: BURST, tokAt: performance.now() / 1000, id, name: 'Explorer', look: null, char: null, buf: [], heard: 0, st: {}, emote: null, emoteT: 0, trophy: 0, label: null, P: { x: 0, y: 0, z: 0, face: 0, grounded: true, swim: false, land: 0, vy: 0 }, fishing: false };
       p.label = document.createElement('div'); p.label.className = 'name'; p.label.textContent = p.name; p.label.hidden = true; labels.appendChild(p.label);
       peers.set(id, p);
     }
@@ -94,8 +99,12 @@ export function createNet({ scene, camera, local = false, onEvent }) {
   }
 
   function receive(m) {
-    if (!m || typeof m.i !== 'string' || m.i === me.id || m.i.length > 64) return;
+    if (!m || typeof m !== 'object' || typeof m.i !== 'string' || m.i === me.id || !ID_RE.test(m.i)) return;
     const p = peer(m.i), now = performance.now() / 1000;
+    if (!p) return;
+    p.tokens = Math.min(BURST, p.tokens + (now - p.tokAt) * REFILL); p.tokAt = now;
+    if (p.tokens < 1) return; // over budget: dropped
+    p.tokens -= 1;
     p.heard = now;
     if (m.t === 'st') {
       const s = { at: now, x: num(m.x), y: num(m.y, 2000), z: num(m.z), f: num(m.f, 10), v: Math.min(12, Math.abs(num(m.v))), sw: !!m.sw, si: !!m.si, fi: !!m.fi, g: m.g !== false };
@@ -106,8 +115,7 @@ export function createNet({ scene, camera, local = false, onEvent }) {
       const look = cleanLook(m.l);
       if (look && JSON.stringify(look) !== JSON.stringify(p.look)) {
         p.look = look;
-        if (!p.char) { p.char = createCharacter(scene); p.char.root.visible = false; }
-        p.char.apply(look).catch(() => {});
+        if (p.char) p.char.apply(look).catch(() => {}); // a body is built only once they are among the nearest (see update)
       }
     } else if (m.t === 'who') {
       helloAt = Math.min(helloAt, now + 0.3); // answer soon (several askers share one reply)
@@ -119,9 +127,9 @@ export function createNet({ scene, camera, local = false, onEvent }) {
         const cm = Math.round(Math.max(1, Math.min(200, num(m.cm))));
         if (m.big) p.trophy = 0.001;
         p.say = `${SPECIES[m.sp].label} · ${cm} cm${m.big ? '!' : ''}`; p.sayT = 4;
-        onEvent && onEvent({ type: 'catch', name: p.name, species: m.sp, cm, big: !!m.big, near: true });
+        onEvent && onEvent({ type: 'catch', from: p.id, name: p.name, species: m.sp, cm, big: !!m.big, near: true });
       } else if (e === 'fire' || e === 'fireOut' || e === 'sign' || e === 'signGone') {
-        onEvent && onEvent({ ...m, type: e, by: p.name });
+        onEvent && onEvent({ ...m, type: e, from: p.id, by: p.name });
       }
     }
   }
@@ -175,10 +183,11 @@ export function createNet({ scene, camera, local = false, onEvent }) {
 
       // draw the players around me
       const now = performance.now() / 1000, rt = now - DELAY;
-      const near = [...peers.values()].filter((p) => p.char && p.buf.length)
+      const near = [...peers.values()].filter((p) => p.look && p.buf.length)
         .map((p) => { const q = p.buf[p.buf.length - 1]; return [p, (q.x - s.x) ** 2 + (q.z - s.z) ** 2]; })
         .sort((a, b) => a[1] - b[1]);
       const shown = new Set(near.slice(0, MAX_AVATARS).map(([p]) => p));
+      for (const p of shown) if (!p.char) { p.char = createCharacter(scene); p.char.root.visible = false; p.char.apply(p.look).catch(() => {}); }
       const w = innerWidth, h = innerHeight;
       for (const p of [...peers.values()]) {
         if (now - p.heard > FORGET_AFTER) { drop(p); continue; }

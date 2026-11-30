@@ -469,16 +469,20 @@ function travelTo(c) {
 function netEvent(m) {
   const near = (x, z) => Number.isFinite(x) && Number.isFinite(z) && Math.hypot(x - P.x, z - P.z) < 900;
   if (typeof m.id === 'string' && m.id.length > 64) return;
+  // only whoever put a fire or a sign there may put it out or take it down (or relight it)
+  const byOwner = (o) => !!o && !o.mine && typeof m.from === 'string' && (o.owner === m.from || o.from === m.from);
   if (m.type === 'fire' && typeof m.id === 'string' && near(m.x, m.z)) {
     const f = fires.list.find((q) => q.id === m.id), lu = Math.min(Number(m.lu) || 0, serverNow() + 3600e3);
-    if (!f) fires.spawn(m.x, sample(m.x, m.z).h, m.z, { id: m.id, ownerName: m.by, mine: false, litUntil: lu }, true);
-    else if (lu > serverNow() && !fires.isLit(f)) fires.relight(f, lu);
+    if (!f) fires.spawn(m.x, sample(m.x, m.z).h, m.z, { id: m.id, from: m.from, ownerName: m.by, mine: false, litUntil: lu }, true);
+    else if (byOwner(f) && lu > serverNow() && !fires.isLit(f)) fires.relight(f, lu);
   } else if (m.type === 'fireOut') {
-    const f = fires.list.find((q) => q.id === m.id); if (f && !f.mine) fires.douse(f);
+    const f = fires.list.find((q) => q.id === m.id); if (byOwner(f)) fires.douse(f);
   } else if (m.type === 'sign' && typeof m.id === 'string' && near(m.x, m.z) && typeof m.tx === 'string') {
     const text = m.tx.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 40);
-    if (text) signs.add({ id: m.id, x: m.x, y: sample(m.x, m.z).h, z: m.z, face: Number(m.f) || 0, text, ownerName: m.by, mine: false });
-  } else if (m.type === 'signGone') signs.remove(m.id);
+    if (text) signs.add({ id: m.id, from: m.from, x: m.x, y: sample(m.x, m.z).h, z: m.z, face: Number(m.f) || 0, text, ownerName: m.by, mine: false });
+  } else if (m.type === 'signGone') {
+    const sg = signs.list.find((q) => q.id === m.id); if (byOwner(sg)) signs.remove(m.id);
+  }
   else if (m.type === 'catch' && m.big) progress.toast('Nearby', `${m.name} landed a ${SPECIES[m.species].label}!`, `${m.cm} cm`);
 }
 function loadNearby(r) {

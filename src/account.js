@@ -12,7 +12,7 @@ function explain(err) {
   if (/invalid login credentials/i.test(m)) return 'Wrong email or password.';
   if (/email not confirmed/i.test(m)) return 'Confirm your email first — check your inbox for the link.';
   if (/already registered|already been registered/i.test(m)) return 'That email already has an account. Sign in instead.';
-  if (/password should be at least/i.test(m)) return 'Use a password of at least 6 characters.';
+  if (/password should be at least/i.test(m)) return 'Use a longer password (at least 8 characters).';
   if (/rate limit|too many/i.test(m)) return 'Too many tries just now. Wait a minute and try again.';
   if (/failed to fetch|network/i.test(m)) return "Can't reach the server. Check your connection.";
   return m;
@@ -92,7 +92,7 @@ export function createAccount({ onReady }) {
   $('auUp').addEventListener('click', async () => {
     const c = creds();
     if (!/^\S+@\S+\.\S+$/.test(c.email)) { msg('Enter a valid email address.'); return; }
-    if (c.password.length < 6) { msg('Use a password of at least 6 characters.'); return; }
+    if (c.password.length < 8) { msg('Use a password of at least 8 characters.'); return; }
     busy(true); msg('Creating your account…');
     const { data, error } = await supabase.auth.signUp({ ...c, options: { emailRedirectTo: here() } });
     busy(false);
@@ -110,7 +110,7 @@ export function createAccount({ onReady }) {
   resetForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const password = $('auNewPass').value;
-    if (password.length < 6) { $('auResetMsg').textContent = 'Use at least 6 characters.'; return; }
+    if (password.length < 8) { $('auResetMsg').textContent = 'Use at least 8 characters.'; return; }
     const { data, error } = await supabase.auth.updateUser({ password });
     if (error) { $('auResetMsg').textContent = explain(error); return; }
     enter(data.user);

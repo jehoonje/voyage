@@ -21,19 +21,20 @@ const DROP_K = 0.42 / 0.93; // (model units) action poses were authored for a 0.
 /* ================= spec: what the player chose ================= */
 const KEY = 'mjdr-hero';
 const isCol = (v) => Number.isInteger(v) && v >= 0 && v <= 0xffffff;
+const has = (T, k) => typeof k === 'string' && Object.hasOwn(T, k);
 export function sanitize(s) {
   const d = DEFAULT_SPEC, o = { ...d, ...(s || {}) };
   for (const k of ['skin', 'iris', 'hairColor', 'hatColor', 'topColor', 'topAccent', 'bottomColor', 'shoesColor', 'soleColor']) if (!isCol(o[k])) o[k] = d[k];
-  if (!EYES[o.eyes]) o.eyes = d.eyes;
-  if (!HAIR[o.hair]) o.hair = d.hair;
-  if (!HATS[o.hat]) o.hat = d.hat;
-  if (!TOPS[o.top]) o.top = d.top;
-  if (!BOTTOMS[o.bottom]) o.bottom = d.bottom;
-  if (!SHOES[o.shoes]) o.shoes = d.shoes;
+  if (!has(EYES, o.eyes)) o.eyes = d.eyes;
+  if (!has(HAIR, o.hair)) o.hair = d.hair;
+  if (!has(HATS, o.hat)) o.hat = d.hat;
+  if (!has(TOPS, o.top)) o.top = d.top;
+  if (!has(BOTTOMS, o.bottom)) o.bottom = d.bottom;
+  if (!has(SHOES, o.shoes)) o.shoes = d.shoes;
   o.freckles = !!o.freckles;
   const acc = {}, groups = new Set();
   for (const [k, v] of Object.entries(o.acc && typeof o.acc === 'object' ? o.acc : {})) {
-    const A = ACCESSORIES[k];
+    const A = has(ACCESSORIES, k) ? ACCESSORIES[k] : null;
     if (!A || (A.group && groups.has(A.group))) continue;
     if (A.group) groups.add(A.group);
     acc[k] = { c: isCol(v && v.c) ? v.c : A.c };

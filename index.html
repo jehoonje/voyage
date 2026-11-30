@@ -154,7 +154,7 @@
           <div class="or"><span>or with email</span></div>
           <form id="auForm" novalidate>
             <input id="auEmail" type="email" autocomplete="email" inputmode="email" placeholder="Email" aria-label="Email" required>
-            <input id="auPass" type="password" autocomplete="current-password" placeholder="Password (at least 6 characters)" aria-label="Password" minlength="6" required>
+            <input id="auPass" type="password" autocomplete="current-password" placeholder="Password (8+ characters for a new account)" aria-label="Password" minlength="6" required>
             <div class="au-row"><button class="go" id="auIn" type="submit">Sign in</button><button class="go ghost" id="auUp" type="button">Create account</button></div>
           </form>
           <button class="link" id="auForgot" type="button">Forgot password?</button>
@@ -165,7 +165,7 @@
 
       <!-- arrived from a password-reset email -->
       <form id="auReset" hidden novalidate>
-        <input id="auNewPass" type="password" autocomplete="new-password" placeholder="New password (at least 6 characters)" aria-label="New password" minlength="6" required>
+        <input id="auNewPass" type="password" autocomplete="new-password" placeholder="New password (at least 8 characters)" aria-label="New password" minlength="8" required>
         <button class="go" type="submit">Set new password</button>
         <p class="au-msg" id="auResetMsg" role="status" aria-live="polite"></p>
       </form>

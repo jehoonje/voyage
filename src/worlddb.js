@@ -13,7 +13,7 @@ export function createWorldDB({ offline = false } = {}) {
   let loadedAt = null;
 
   const fireRow = (r) => ({ id: r.id, x: r.x, y: r.y, z: r.z, owner: r.owner, ownerName: r.owner_name, mine: r.owner === store.uid, litUntil: Date.parse(r.lit_until) });
-  const signRow = (r) => ({ id: r.id, x: r.x, y: r.y, z: r.z, face: r.face, text: r.text, ownerName: r.owner_name, mine: r.owner === store.uid });
+  const signRow = (r) => ({ id: r.id, owner: r.owner, x: r.x, y: r.y, z: r.z, face: r.face, text: r.text, ownerName: r.owner_name, mine: r.owner === store.uid });
 
   return {
     get canWrite() { return canWrite(); },

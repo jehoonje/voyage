@@ -54,7 +54,14 @@ export function site(ci, cj) {
   const e = 2.2;
   const gx = sample(x + e, z).h - sample(x - e, z).h, gz = sample(x, z + e).h - sample(x, z - e).h;
   const g = Math.hypot(gx, gz);
-  return { key: ci + ',' + cj, x, z, y: s.h, face: g > 1e-3 ? Math.atan2(-gx, -gz) : hash2(ci, cj) * 6.283, biome: b };
+  const face = g > 1e-3 ? Math.atan2(-gx, -gz) : hash2(ci, cj) * 6.283;
+  // the way in has to be walkable: no wall, cliff or water on the path up to the altar
+  for (let d = 1.5; d <= 9; d += 1.5) {
+    const px = x + Math.sin(face) * d, pz = z + Math.cos(face) * d, q = sample(px, pz);
+    if (q.h < 0.4 || q.riv || slope(px, pz, 0.8) > 0.8) return null;
+  }
+  if (Math.abs(sample(x + Math.sin(face) * 9, z + Math.cos(face) * 9).h - s.h) > 4.5) return null;
+  return { key: ci + ',' + cj, x, z, y: s.h, face, biome: b };
 }
 
 export function sitesNear(px, pz, scan = SCAN) {
