@@ -105,7 +105,9 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
     return opts[0][0];
   }
 
+  let easy = false; // the tutorial: a quick bite, a longer strike window, a small fish that comes straight in
   function newWait(scale = 1) {
+    if (easy) { biteAt = t + 1 + Math.random() * 1.2; nibbles = []; return; }
     const perk = progress.perks.bite, buff = progress.buff('bite').k;
     const w = (WAIT[0] + Math.random() * (WAIT[1] - WAIT[0])) * perk * (1 - buff) * scale;
     biteAt = t + w;
@@ -159,6 +161,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
 
   return {
     get active() { return state !== 'off'; },
+    set easy(v) { easy = !!v; },
     /** 'cast' | 'wait' | 'bite' | 'fight' | 'reel' | 'show' | 'trophy' | 'off' */
     get state() { return state; },
     /** a body pose while holding up a big catch (else null: the mocap clips drive the body) */
@@ -181,10 +184,10 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
     /** the action button: strike on a bite; during a nibble you spook it; otherwise wind in */
     reel() {
       if (state === 'bite') {
-        catchName = pick();
+        catchName = easy ? (candidates().find(([n, sp]) => !sp.fight && sp.cm[1] < 45) || ['minnow'])[0] : pick();
         const c = SPECIES[catchName];
         catchCm = Math.round(c.cm[0] + Math.pow(Math.random(), 1.6) * (c.cm[1] - c.cm[0])); // big ones are scarcer
-        if (c.fight || catchCm >= 45) { // a fighter: hold to reel
+        if (!easy && (c.fight || catchCm >= 45)) { // a fighter: hold to reel
           setState('fight'); pull = 0.08; tension = 0.25; snapT = 0; surge = 0; surgeT = 1 + Math.random(); fightT = 0;
           meter.hidden = false;
           hero.play('fishReel', { rate: 1.6, loop: true });
@@ -243,7 +246,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
         }
         if (state === 'bite') {
           y -= 0.22 * Math.min(1, t * 6) * (0.7 + 0.3 * Math.sin(t * 14)); // pulled right under
-          if (t > STRIKE + progress.perks.strike) {
+          if (t > STRIKE + progress.perks.strike + (easy ? 1.5 : 0)) {
             progress.toast('Fishing', 'It got away…', 'Strike when the float goes under');
             setState('wait'); newWait();
           }

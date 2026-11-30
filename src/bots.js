@@ -30,7 +30,7 @@ const keys = (o) => Object.keys(o);
 const chance = (p) => Math.random() < p;
 
 /** a random, coherent outfit */
-function randomLook() {
+export function randomLook() {
   const top = pick(keys(TOPS)), bottom = pick(keys(BOTTOMS)), shoes = pick(keys(SHOES)), hat = pick(keys(HATS));
   const acc = {};
   const bag = pick(['daypack', 'bigpack', 'campack', 'sling', null]);

@@ -27,12 +27,12 @@ import { createWeather } from './weather.js';
 import { createAmbience } from './ambience.js';
 import { createFish } from './fish.js';
 import { createFishing, SPECIES } from './fishing.js';
-import { syncClock, worldTime, pinTime, serverNow } from './clock.js';
+import { syncClock, worldTime, pinTime, unpinTime, serverNow } from './clock.js';
 import { createEmotes, EMOTES } from './emotes.js';
 import { createNet, cleanName } from './net.js';
 import { createWorldDB } from './worlddb.js';
 import { createSigns } from './signs.js';
-import { createBots } from './bots.js';
+import { createBots, randomLook } from './bots.js';
 import { createGuide } from './guide.js';
 import { COOK, buffChips } from './cooking.js';
 import { CAMP_COST, RELIGHT_COST, SIGN_COST } from './actions.js';
@@ -142,7 +142,7 @@ const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (t) => inventory.flash(t),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); guide.event('caught'); },
 });
-const guide = createGuide({ scene, camera, P, world, progress, onFinish: () => refreshContext() });
+const guide = createGuide({ scene, camera, P, world, progress, onFinish: () => refreshContext(), jump, onTutorialDone });
 const emotes = createEmotes({ onEmote: (k) => net.event('emote', { k }) });
 const input = createInput({
   onJump() { if (!actions.busy) physics.jump(P); },
@@ -529,6 +529,7 @@ function begin(cont) {
   net.start();
   bots.start(P);
   if (!pos) setTimeout(botCamp, 400); // new here: someone's already got a fire going close by (once the trees are in)
+  if (!pos && tutorialDone()) progress.setGuideDone(); // they've had the tutorial already
   setTimeout(() => guide.start(), 2500);
   myCamps = [];
   wdb.myCamps().then((list) => { if (list.length) myCamps = list; });
@@ -571,6 +572,72 @@ createAccount({
     if (imported) progress.toast('Welcome back', 'Your progress is now saved to your account', 'Play on any device');
   },
 });
+/* ── the first-visit tutorial: straight into the world with a random outfit, no sign-in ──
+   forest (walk, chop) → a clearing (campfire) → a riverbank (fishing) → the sign-in card */
+const TUT_KEY = 'voyage-tutorial-done';
+const fadeEl = document.getElementById('fade'), fadeTitle = document.getElementById('fadeTitle');
+function tutorialDone() { try { return !!localStorage.getItem(TUT_KEY); } catch { return true; } }
+function wantsTutorial() {
+  if (DEBUG.get('tutorial') === '1') return true;
+  if (DEBUG.get('tutorial') === '0' || NET_LOCAL || DEBUG.has('at')) return false; // testing
+  if (tutorialDone()) return false;
+  const q = new URLSearchParams(location.search);
+  if (q.has('code') || q.has('error') || q.has('reset')) return false; // back from a sign-in
+  try { if (Object.keys(localStorage).some((k) => /^sb-.*-auth-token$/.test(k))) return false; } catch { /* storage unavailable */ } // signed in before
+  return true;
+}
+/** fade out, move somewhere, fade back in (with a title on the dark) */
+function jump(spot, title) {
+  return new Promise((res) => {
+    fadeTitle.textContent = title || '';
+    fadeEl.classList.add('on');
+    setTimeout(() => {
+      if (actions.busy) actions.leave();
+      fishing.cancel();
+      P.x = spot.x; P.z = spot.z; P.y = Math.max(sample(P.x, P.z).h, SWIM_Y); P.vx = P.vz = P.vy = 0;
+      if (spot.face != null) { P.face = spot.face; cam.yaw = spot.face + Math.PI; } // camera behind, looking where you face
+      world.update(P.x, P.z, true); updateBio(0, P.x, P.z, true);
+      refreshContext();
+      setTimeout(() => { fadeEl.classList.remove('on'); setTimeout(() => { fadeTitle.textContent = ''; res(); }, 450); }, 900);
+    }, 500);
+  });
+}
+function beginTutorial() {
+  store.useGuest();
+  hero.apply(randomLook()).catch(() => {});
+  [P.x, P.z] = findNiceSpawn() || findSpawn();
+  progress.reset(); progress.addItem('wood', 5); progress.setName('You');
+  pinTime(0.36); // a bright morning for the tutorial (the real game runs on the shared clock)
+  env.time = worldTime();
+  P.y = Math.max(sample(P.x, P.z).h, SWIM_Y); P.vx = P.vz = P.vy = 0;
+  world.update(P.x, P.z, true); updateBio(0, P.x, P.z, true);
+  startEl.hidden = true;
+  fadeTitle.textContent = 'Welcome to the Unknown Continent'; fadeEl.classList.add('on');
+  setTimeout(() => { fadeEl.classList.remove('on'); setTimeout(() => { fadeTitle.textContent = ''; }, 450); }, 1600);
+  fishing.easy = true;
+  bots.start(P);
+  started = true;
+  setTimeout(() => guide.startTutorial(), 2400);
+}
+function onTutorialDone(completed) {
+  try { localStorage.setItem(TUT_KEY, '1'); } catch { /* storage unavailable */ }
+  fishing.easy = false;
+  fadeTitle.textContent = completed ? 'Well done!' : ''; fadeEl.classList.add('on');
+  setTimeout(() => {
+    if (actions.busy) actions.leave();
+    fishing.cancel();
+    for (const f of [...fires.list]) fires.remove(f); // the tutorial's fires go with it
+    if (!DEBUG.has('t')) unpinTime();
+    started = false;
+    progress.setName(''); // the real game picks a proper name
+    // the sign-in card, now that you know what the game is
+    startEl.querySelector('.eyebrow').textContent = completed ? 'Tutorial complete' : 'A calm exploration game';
+    startEl.querySelector('.pitch').textContent = 'Sign in to keep your progress and meet other explorers, or carry on as a guest. Next, you’ll dress your explorer.';
+    startEl.hidden = false;
+    fadeEl.classList.remove('on'); setTimeout(() => { fadeTitle.textContent = ''; }, 450);
+  }, 1300);
+}
+
 let pendingCont = false;
 const creator = createCreator({ renderer, hero, onDone: () => { resize(); begin(pendingCont); } });
 function openCreator(cont) {
@@ -608,3 +675,5 @@ addEventListener('visibilitychange', () => { if (document.visibilityState === 'h
   env.update(0, 0, x, z, h, camera);
 }
 requestAnimationFrame(step);
+
+if (wantsTutorial()) beginTutorial();

@@ -27,6 +27,8 @@ export const worldTime = () => (((serverNow() / 1000 / DAY_LENGTH + PHASE + shif
 
 /** testing aid (?t=): pin today's clock to a given time of day, still flowing from there */
 export function pinTime(t) { shift = 0; shift = t - worldTime(); }
+/** back to the shared clock */
+export function unpinTime() { shift = 0; }
 
 /** 'night' | 'dawn' | 'day' | 'dusk' — what fish care about */
 export function partOfDay(t = worldTime()) {
