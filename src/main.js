@@ -4,7 +4,7 @@ import { clamp, mix } from './noise.js';
 import { sample, biome, weights } from './world.js';
 import { ChunkManager } from './chunks.js';
 import { createEnvironment } from './sky.js';
-import { createCharacter, loadSpec } from './character/character.js';
+import { createCharacter, loadSpec, OUTLINE_U } from './character/character.js';
 import { DEFAULT_SPEC } from './character/parts.js';
 import { createCreator, randomSpec } from './creator.js';
 import { preventPageZoom } from './nozoom.js';
@@ -48,6 +48,7 @@ import { COOK, buffChips } from './cooking.js';
 import { CAMP_COST, RELIGHT_COST, SIGN_COST } from './actions.js';
 import { createTour, wantsTour, markTour, tourResult } from './tour.js';
 import { createShowcase, preloadShowcase } from './showcase.js';
+import { createHudLayout } from './hudLayout.js';
 
 // Keep the authored (non-linear) colours looking as designed.
 THREE.ColorManagement.enabled = false;
@@ -138,6 +139,7 @@ let myCamps = []; // { id, x, y, z, litUntil } — your camps, for travelling be
 let placeFirst = null;
 const myName = () => progress.state.name || 'Explorer';
 
+const hudLayout = createHudLayout(); // the top of the screen: nothing in the middle runs into the card or the buttons
 const map = createMap(progress, () => P, {
   getCamps: () => myCamps.map((c) => ({ ...c, lit: c.litUntil > serverNow() })),
   getSigns: () => signs.list,
@@ -156,7 +158,7 @@ const actions = createActions({ P, fires, fx, progress, onPickup: (t) => invento
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (t) => inventory.flash(t) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, guide, raft, props, vehicles, mines, ruins, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour }; }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, guide, raft, props, vehicles, mines, ruins, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, OUTLINE_U }; }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (t) => inventory.flash(t),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); guide.event('caught'); tour.event('caught'); },
@@ -165,7 +167,7 @@ const guide = createGuide({ scene, camera, P, world, progress, onFinish: () => r
 const emotes = createEmotes({ onEmote: (k) => net.event('emote', { k }) });
 const raft = createRafts({ scene, P, hero, progress, fx, onPickup: (t) => inventory.flash(t), work });
 // level-gated rides (V or the Ride panel): a scooter, a buggy, a hovercraft (see vehicles.js)
-const vehicles = createVehicles({ scene, P, progress, world, fires, fx });
+const vehicles = createVehicles({ scene, P, progress, world, fires, fx, build: work, mountOnSummon: true }); // called behind the gauge, ridden at once, stowed on stepping off
 physics.setHulls(() => [...raft.colliders(), ...vehicles.colliders()]); // a raft and a parked ride are things you walk into
 // gear made from what you bring back (see crafting.js), and the mines that ask whether you carry it
 const crafting = createCrafting({ progress, P, build: work, onMade: (id) => { if (id === 'lantern') hero.lanternBoost(crafting.bonus('lantern')); } });
@@ -181,7 +183,7 @@ const automaton = createAutomaton({ scene, P, mines });
 physics.setStatics(() => [...mines.colliders(), ...ruins.colliders(), ...automaton.colliders(), ...camp.colliders()]); // walls, columns, automaton, tent and telescope
 // the first visit: a short walk through the basics before any sign-in, then a reel of what else is out there
 const tour = createTour({
-  scene, camera, P, cam, world, progress, actions, fires, fishing, inventory, campCost: CAMP_COST,
+  scene, camera, P, cam, world, progress, actions, fires, fishing, inventory, map, campCost: CAMP_COST,
   base: null, // set when the walk begins
   teleport: placeAt,
   setTime: (t) => { holdTime(t); env.time = t; },

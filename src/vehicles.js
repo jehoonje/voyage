@@ -22,6 +22,8 @@ const SUMMON_REACH = 4.2; // how far ahead a summoned ride will look for room
 const BLOCK_SAY = 2.6; // seconds between "too deep" / "too steep" messages
 
 export const VEHICLE_ORDER = ['scooter', 'buggy', 'hover'];
+/** how long calling each ride takes (the work gauge fills meanwhile) */
+export const SUMMON_SECS = { scooter: 1.8, buggy: 2.6, hover: 3.0 };
 
 /**
  * speed  top speed (m/s); accel/brake 1/s toward it; turn rad/s; climb  steepest grade
@@ -207,7 +209,12 @@ const angle = (d) => Math.atan2(Math.sin(d), Math.cos(d));
 
 /* ------------------------------- the system ------------------------------- */
 
-export function createVehicles({ scene, P, progress, world, fires, fx }) {
+/**
+ * build: the work gauge (work.js). mountOnSummon: the game's way — calling a ride fills the gauge for a
+ * moment, then you are on it where you stand; stepping off stows it. Without them (the tests) a summoned
+ * ride is parked beside you at once, to walk up to and board.
+ */
+export function createVehicles({ scene, P, progress, world, fires, fx, build = null, mountOnSummon = false }) {
   const els = new Map();
   const el = (id) => {
     if (!els.has(id)) {
@@ -316,6 +323,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx }) {
     }
     if (aboard) { progress.toast('Ride', 'Step off first', 'You are steering one right now'); return false; }
     summonKey = kind;
+    if (mountOnSummon) return call(kind);
     if (ride && ride.kind === kind) { // already out: bring it to your side
       const spot = parkSpot(kind);
       if (!spot) { progress.toast('Ride', 'No room here', 'A few steps into the open will do'); return false; }
@@ -338,6 +346,35 @@ export function createVehicles({ scene, P, progress, world, fires, fx }) {
     return true;
   }
 
+  /** the game's summon: a few seconds behind the gauge, then you're on it, right where you stand */
+  let calling = null;
+  function call(kind) {
+    if (calling) return false;
+    if (P.swim && !VEHICLES[kind].amphibious) { progress.toast('Ride', 'Climb out of the water first', 'Call it from dry ground'); return false; }
+    const here = !room(kind, P.x, P.z, P.face) ? { x: P.x, z: P.z, hdg: P.face } : null;
+    if (!here && !parkSpot(kind)) { progress.toast('Ride', 'No room here', 'A few steps into the open will do'); return false; }
+    const D = VEHICLES[kind];
+    const arrive = () => {
+      calling = null;
+      const spot = (!room(kind, P.x, P.z, P.face) && { x: P.x, z: P.z, hdg: P.face }) || parkSpot(kind);
+      if (!spot) { progress.toast('Ride', 'No room here', 'A few steps into the open will do'); return; }
+      if (ride) remove();
+      ride = make(kind, spot.x, spot.z, spot.hdg);
+      place(ride, 0);
+      fx.smoke(ride.x, ride.y + 0.2, ride.z, 6, 0xd8ccb4);
+      if (kind === 'hover') fx.splash(ride.x, ride.y + 0.1, ride.z, 6);
+      progress.gain(3);
+      board(ride);
+    };
+    if (!build || !build.start) { arrive(); return true; }
+    const ok = build.start({ label: `Calling the ${D.name.toLowerCase()}`, secs: SUMMON_SECS[kind], done: arrive, onCancel: () => { calling = null; } });
+    if (!ok) { progress.toast('Ride', 'Your hands are full', 'Finish what you are doing first'); return false; }
+    calling = kind; build.anchor(P.x, P.z);
+    P.vx = P.vz = 0;
+    paint();
+    return true;
+  }
+
   function nearVehicle() {
     if (!ride || aboard) return null;
     return Math.hypot(ride.x - P.x, ride.z - P.z) <= REACH ? ride : null;
@@ -350,8 +387,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx }) {
     aboard = true;
     P.riding = true;
     P.swim = false; P.grounded = true; P.vy = 0;
-    P.face = v.hdg;
-    P.x = v.x; P.z = v.z; P.y = v.y + D.deck;
+    seatRider(v);
     P.vx = Math.sin(v.hdg) * v.spd; P.vz = Math.cos(v.hdg) * v.spd;
     progress.toast('Ride', `Aboard the ${D.name.toLowerCase()}`, D.seat === 'sit' ? 'Push the stick to drive · E to step off' : 'Push the stick to go · E to step off');
     paint();
@@ -389,6 +425,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx }) {
     const s = stepSpot(v);
     aboard = false;
     P.riding = false;
+    P.tiltX = P.tiltZ = 0; // feet on the ground again: upright
     P.x = s.x; P.z = s.z;
     P.y = Math.max(s.h, SWIM_Y);
     P.swim = s.h < SWIM_DEPTH;
@@ -402,6 +439,16 @@ export function createVehicles({ scene, P, progress, world, fires, fx }) {
   }
 
   /* ---------- the physics of riding ---------- */
+
+  /** the rider sits on the deck and tips with the hull: up a slope, across a camber, into a turn */
+  const _seat = new THREE.Vector3();
+  function seatRider(v) {
+    const D = VEHICLES[v.kind];
+    _seat.set(0, D.deck, 0).applyQuaternion(v.g.quaternion);
+    P.x = v.x + _seat.x; P.y = v.y + _seat.y; P.z = v.z + _seat.z;
+    P.face = v.hdg;
+    P.tiltX = -(v.pitch || 0); P.tiltZ = v.roll || 0; // the same angles the hull was given (and the same order)
+  }
 
   /** put the body on its hull, following the ground under it (never below it) */
   function place(v, dt) {
@@ -507,9 +554,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx }) {
     place(v, dt);
 
     // a ride is not a walk: it carries you, so your feet go where it goes
-    P.x = v.x; P.z = v.z;
-    P.y = v.y + D.deck;
-    P.face = v.hdg;
+    seatRider(v);
     P.vx = Math.sin(v.hdg) * v.spd; P.vz = Math.cos(v.hdg) * v.spd;
     P.vy = 0; P.swim = false; P.grounded = true;
 
@@ -563,6 +608,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx }) {
     return VEHICLE_ORDER.map((kind) => {
       const D = VEHICLES[kind];
       if (!unlocked(kind)) return [kind, D.name, `Unlocks at Lv.${D.lvl}`, true];
+      if (calling) return [kind, D.name, calling === kind ? 'On its way…' : 'One ride at a time', true];
       if (aboard) {
         if (ride && ride.kind === kind) return [kind, D.name, `Aboard · ${Math.round(Math.abs(ride.spd) * 3.6)} km/h · tap to get off`, false];
         return [kind, D.name, 'Step off this ride first', true];
@@ -571,7 +617,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx }) {
         const d = Math.round(Math.hypot(ride.x - P.x, ride.z - P.z));
         return [kind, D.name, d <= REACH ? 'Right here · press E to ride' : `Out · ${d} m away · tap to bring it over`, false];
       }
-      return [kind, D.name, D.blurb, false];
+      return [kind, D.name, mountOnSummon ? `${D.blurb} · ready in ${SUMMON_SECS[kind]} s` : D.blurb, false];
     });
   }
 
@@ -611,6 +657,8 @@ export function createVehicles({ scene, P, progress, world, fires, fx }) {
 
   return {
     get riding() { return aboard; },
+    /** a ride is being called (the gauge is filling) */
+    get calling() { return calling; },
     get vehicle() { return ride; },
     get list() { return VEHICLE_ORDER.map((id) => ({ ...VEHICLES[id], id, unlocked: unlocked(id), out: !!ride && ride.kind === id })); },
     /** solid hulls to walk into: [{ x, z, r }] (physics) */

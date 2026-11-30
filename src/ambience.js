@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { sample } from './world.js';
 import { mix, sstep } from './noise.js';
+import { worldTime } from './clock.js';
 
 const SHAFTS = 10, MOTES = 240, GULLS = 6;
 
@@ -22,15 +23,19 @@ void main(){
 
 const MOTE_VERT = /* glsl */ `
 attribute vec4 aSeed;
-uniform vec3 uCam; uniform float uTime, uSize, uBox;
+uniform vec3 uCam; uniform float uTime, uSize, uBox, uShare, uSpan, uLift, uFlash;
 varying float vGlow;
 void main(){
-  vec3 p = (aSeed.xyz - .5) * vec3(uBox, 6., uBox);
+  // only a share of the motes are out (fireflies are few; dust is many); the rest sit off screen
+  if (aSeed.w > uShare) { gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 0.; vGlow = 0.; return; }
+  vec3 p = (aSeed.xyz - .5) * vec3(uBox, uSpan, uBox);
   float t = uTime * (.15 + aSeed.w * .2);
   p += vec3(sin(t * 1.7 + aSeed.w * 20.), sin(t * 2.3 + aSeed.x * 9.) * .4, cos(t * 1.3 + aSeed.z * 13.)) * 1.6;
   p.xz = mod(p.xz - uCam.xz + uBox * .5, uBox) - uBox * .5 + uCam.xz;
-  p.y += uCam.y;
-  vGlow = .5 + .5 * sin(uTime * (2. + aSeed.w * 3.) + aSeed.x * 50.); // blink
+  p.y += uCam.y + uLift;
+  float s = .5 + .5 * sin(uTime * (.9 + aSeed.w * 1.6) + aSeed.x * 50.);
+  // fireflies flash now and then (dark most of the time); specks of dust just shimmer
+  vGlow = mix(.5 + .5 * s, smoothstep(.55, 1., s), uFlash);
   vec4 mv = modelViewMatrix * vec4(p, 1.);
   gl_Position = projectionMatrix * mv;
   gl_PointSize = uSize / max(1., -mv.z);
@@ -61,7 +66,7 @@ export function createAmbience(scene) {
   for (let i = 0; i < seeds.length; i++) seeds[i] = Math.random();
   mg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MOTES * 3), 3));
   mg.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 4));
-  const moteU = { uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uSize: { value: 30 }, uBox: { value: 24 }, uColor: { value: new THREE.Color() }, uAlpha: { value: 0 } };
+  const moteU = { uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uSize: { value: 30 }, uBox: { value: 24 }, uShare: { value: 1 }, uSpan: { value: 6 }, uLift: { value: 0 }, uFlash: { value: 0 }, uColor: { value: new THREE.Color() }, uAlpha: { value: 0 } };
   const motes = new THREE.Points(mg, new THREE.ShaderMaterial({ uniforms: moteU, vertexShader: MOTE_VERT, fragmentShader: MOTE_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
   motes.frustumCulled = false;
   scene.add(motes);
@@ -132,13 +137,16 @@ export function createAmbience(scene) {
       const nightGlow = light.night * (bio.forest + bio.jungle + bio.meadow * 0.6) * (1 - bio.cold) * (1 - wx.rain * 0.8);
       const dayMist = light.day * bio.jungle * 0.6 + light.day * wx.fog * 0.3 * (1 - bio.desert);
       const desertDust = light.day * bio.desert * 0.5 * (1 - wx.dust);
-      moteU.uCam.value.set(px, py + 1.6, pz); moteU.uTime.value = t;
+      moteU.uCam.value.set(px, py + 1.6, pz); // py: the player's feet moteU.uTime.value = t;
       if (nightGlow > Math.max(dayMist, desertDust)) {
-        moteU.uColor.value.setRGB(0.9, 1, 0.5); moteU.uAlpha.value = Math.min(1, nightGlow * 1.6); moteU.uSize.value = 110;
-      } else if (dayMist > desertDust) {
-        moteU.uColor.value.setRGB(0.85, 0.95, 0.9); moteU.uAlpha.value = dayMist * 0.35; moteU.uSize.value = 26;
+        // fireflies: a handful at a time, low over the grass, most in the first hours of night and few by dawn
+        const tod = worldTime(), lateNight = tod > 0.05 && tod < 0.5; // after midnight, toward dawn
+        moteU.uColor.value.setRGB(0.9, 1, 0.5); moteU.uAlpha.value = Math.min(1, nightGlow * 1.4); moteU.uSize.value = 60;
+        moteU.uShare.value = lateNight ? 0.15 : 0.4; moteU.uSpan.value = 2.2; moteU.uLift.value = -0.4; moteU.uFlash.value = 1;
       } else {
-        moteU.uColor.value.setRGB(1, 0.85, 0.6); moteU.uAlpha.value = desertDust * 0.3; moteU.uSize.value = 18;
+        moteU.uShare.value = 1; moteU.uSpan.value = 6; moteU.uLift.value = 0; moteU.uFlash.value = 0;
+        if (dayMist > desertDust) { moteU.uColor.value.setRGB(0.85, 0.95, 0.9); moteU.uAlpha.value = dayMist * 0.35; moteU.uSize.value = 26; }
+        else { moteU.uColor.value.setRGB(1, 0.85, 0.6); moteU.uAlpha.value = desertDust * 0.3; moteU.uSize.value = 18; }
       }
       moteU.uSize.value *= Math.min(devicePixelRatio, 1.75);
       motes.visible = moteU.uAlpha.value > 0.01;

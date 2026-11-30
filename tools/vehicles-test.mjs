@@ -341,5 +341,31 @@ if (steep) {
     `scooter ${VEHICLES.scooter.speed} · buggy ${VEHICLES.buggy.speed} · hover ${VEHICLES.hover.speed}`);
 }
 
+/* ---------- 12. the game's way: call a ride, wait on the gauge, and you're on it ---------- */
+{
+  progress.state.lvl = 6; toasts.length = 0;
+  const flat = findFlat();
+  const P = { x: flat.x, y: sample(flat.x, flat.z).h, z: flat.z, vx: 0, vz: 0, vy: 0, face: 0.4, grounded: true, swim: false, jumping: false, riding: false };
+  const jobs = [];
+  const build = { start(j) { jobs.push(j); return true; }, anchor() {} };
+  const vehicles = createVehicles({ scene, P, progress, world, fires: { colliders: () => [] }, fx, build, mountOnSummon: true });
+  vehicles.syncLevel();
+  ok('calling a ride starts the gauge, nothing appears yet', vehicles.summon('buggy') === true && jobs.length === 1 && vehicles.vehicle === null && vehicles.calling === 'buggy',
+    jobs[0] ? jobs[0].label : '');
+  ok('a second call while one is on its way is refused', vehicles.summon('scooter') === false && jobs.length === 1);
+  jobs[0].done();
+  ok('when the gauge fills you are already aboard', vehicles.riding && !!vehicles.vehicle && vehicles.vehicle.kind === 'buggy' && vehicles.calling === null);
+  ok('right where you stood', Math.hypot(vehicles.vehicle.x - flat.x, vehicles.vehicle.z - flat.z) < 3.5);
+  // up a slope the rider leans with the hull
+  for (let i = 0; i < 90; i++) vehicles.update(DH, 0, { x: Math.sin(0.4), z: Math.cos(0.4), mag: 1 });
+  const v = vehicles.vehicle;
+  ok('the rider tips with the hull (pitch and roll)', Math.abs(P.tiltX + v.pitch) < 1e-6 && Math.abs(P.tiltZ - v.roll) < 1e-6, `pitch ${(v.pitch || 0).toFixed(3)} roll ${(v.roll || 0).toFixed(3)}`);
+  ok('stepping off stows it', vehicles.dismount() === true && vehicles.vehicle === null && P.tiltX === 0 && P.tiltZ === 0);
+  jobs.length = 0;
+  vehicles.summon('scooter');
+  jobs[0].onCancel('You walked away from it');
+  ok('walking away from the gauge calls nothing', vehicles.vehicle === null && vehicles.calling === null && vehicles.summon('scooter') === true);
+}
+
 console.log(failed === 0 ? '\nall checks passed' : `\n${failed} check(s) failed`);
 process.exit(failed ? 1 : 0);

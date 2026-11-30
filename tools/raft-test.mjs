@@ -35,7 +35,8 @@ const splashes = [];
 const fx = { splash(x, y, z, n) { splashes.push([x, y, z, n]); }, chips() {}, smoke() {} };
 const raft = createRafts({ scene, P, hero, progress, fx, onPickup() {} });
 
-const ok = (name, cond, extra = '') => console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`);
+let failed = 0;
+const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`); };
 
 // --- no wood: build refused, nothing spent
 ok('build refused without wood', raft.build() === null);
@@ -172,3 +173,16 @@ ok('seats freed', raft.seatsOf(r).every((s) => !s.rider));
 for (let i = 0; i < 30; i++) raft.update(1 / 60, 9000 + i * 16.7, null);
 ok('idle raft keeps floating', Math.abs(r.g.position.y) < 0.1, `y ${r.g.position.y.toFixed(3)}`);
 ok('no pose when nobody rows', raft.update(1 / 60, 9500, null) === null);
+
+// --- a raft left behind waits a minute, then drifts off and is gone
+{
+  const n0 = raft.all.length;
+  for (let t = 0; t < 55; t += 0.5) raft.update(0.5, 10000 + t * 1000, null);
+  ok('still there just before the minute is up', raft.all.includes(r) && raft.all.length === n0);
+  for (let t = 0; t < 8; t += 0.5) raft.update(0.5, 70000 + t * 1000, null);
+  ok('a minute after stepping off it is gone', !raft.all.includes(r) && r.g.parent === null, `${raft.all.length} rafts left`);
+  ok('and nothing is left to walk into', raft.colliders().length === 0);
+}
+
+console.log(failed === 0 ? '\nraft checks passed' : `\n${failed} raft check(s) failed`);
+process.exit(failed ? 1 : 0);

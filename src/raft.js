@@ -23,6 +23,8 @@ const LAUNCH_DEPTH = 0.18; // water this shallow still takes one, once it is sho
 const LAUNCH_REACH = 14; // metres around the player searched for water
 const DECK = 0.17; // deck height above the raft's waterline origin
 const HALF_W = 0.9, HALF_L = 1.3;
+export const LEFT_FOR = 60; // seconds a raft you stepped off waits for you before it drifts away and is gone
+const SINK_SECS = 2.5; // how long it takes to slip under at the end
 export const CRAFT_TIME = 3.2; // seconds spent lashing the logs together at the water's edge
 const OAR_BLADE = 1.45; // blade centre, metres down the shaft from the grip
 const OAR_TOP = 0.17; // a little handle above the hands
@@ -446,6 +448,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
     if (!seat) return false;
     r.taken[seat.id] = { kind: 'you' };
     riding = r; seatId = seat.id;
+    r.left = null; // aboard again: it stays
     P.riding = true;
     P.swim = false; P.grounded = true; P.vy = 0;
     P.face = r.hdg;
@@ -496,12 +499,13 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
     if (!r) return false;
     r.taken[seatId] = null;
     riding = null; P.riding = false;
+    r.left = 0; // the clock starts: a minute, then it drifts off
     const land = landingNear(r.x, r.z);
     if (land) {
       const s = sample(land.x, land.z);
       P.x = land.x; P.z = land.z; P.y = s.h;
       P.swim = false; P.grounded = true; P.vy = 0; P.vx = P.vz = 0;
-      progress.toast('Raft', 'Ashore', 'The raft waits out on the water');
+      progress.toast('Raft', 'Ashore', 'The raft waits a minute, then drifts away');
     } else {
       const c = Math.cos(r.hdg), s = Math.sin(r.hdg);
       P.x = r.x + c * (HALF_W + 0.55); P.z = r.z - s * (HALF_W + 0.55);
@@ -548,12 +552,22 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
 
     /** move the hero (and every raft's bob) — returns the rowing pose while aboard */
     update(dt, now, wish) {
+      // a raft left behind waits a minute, then slips under with a splash and is gone
+      for (let i = rafts.length - 1; i >= 0; i--) {
+        const r = rafts[i];
+        if (r === riding || r.left === null || r.left === undefined) continue;
+        if (Object.values(r.taken).some(Boolean)) { r.left = 0; continue; } // someone else is still aboard
+        r.left += dt;
+        if (r.left >= LEFT_FOR && !r.sinking) { r.sinking = true; fx.splash(r.x, WATER_LEVEL + 0.1, r.z, 10); }
+        if (r.left >= LEFT_FOR + SINK_SECS) { scene.remove(r.g); rafts.splice(i, 1); }
+      }
       for (const r of rafts) {
         if (r !== riding) { r.speed += (0 - r.speed) * Math.min(1, dt * 3); r.turn *= 0.9; }
         const tr = Math.min(1, Math.abs(r.speed) / SPEED);
         r.pitch += ((-0.02 - 0.05 * tr + Math.sin(now * 0.0011 + r.seed) * 0.012) - r.pitch) * Math.min(1, dt * 3);
         r.roll += ((-r.turn * 0.04) - r.roll) * Math.min(1, dt * 3);
-        r.g.position.set(r.x, WATER_LEVEL + wave(now, r.seed), r.z);
+        const under = r.sinking ? Math.min(1, (r.left - LEFT_FOR) / SINK_SECS) : 0;
+        r.g.position.set(r.x, WATER_LEVEL + wave(now, r.seed) - under * under * 0.9, r.z);
         r.g.rotation.set(r.pitch, r.hdg, r.roll);
         r.deckY = r.g.position.y + DECK;
       }

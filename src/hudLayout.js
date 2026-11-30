@@ -1,0 +1,54 @@
+// The top of the screen is shared: the character card (left), the map and bag buttons (right), and down the
+// middle the place name, "explorers nearby", the first-minute guide and the first-visit walk's panel.
+// Each middle piece keeps its own spot when there's room; on a narrow phone, where it would run into
+// something, it drops to just below whatever it would touch. Measured, not guessed: the card grows
+// with buff chips and the raft panel, and names are long or short.
+const GAP = 6;
+const ORDER = ['place', 'online', 'guide', 'tour', 'compass']; // top to bottom, each clear of all before it
+const FIXED = ['leftStack', 'mapBtn', 'bagBtn'];
+
+function rectOf(el) {
+  if (!el || el.hidden) return null;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 ? r : null;
+}
+
+export function createHudLayout() {
+  const $ = (id) => document.getElementById(id);
+  const els = ORDER.map((id) => [id, $(id)]).filter(([, el]) => el);
+  let queued = false;
+
+  function layout() {
+    queued = false;
+    const taken = FIXED.map((id) => rectOf($(id))).filter(Boolean).map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }));
+    for (const [, el] of els) {
+      if (el.hidden || getComputedStyle(el).display === 'none') continue;
+      el.style.top = ''; // its own spot first
+      const r = rectOf(el);
+      if (!r) continue;
+      let top = r.top;
+      for (let guard = 0; guard < 8; guard++) { // drop below anything it overlaps, until it overlaps nothing
+        const hit = taken.find((o) => o.left < r.right + GAP && o.right > r.left - GAP && o.top < top + r.height + GAP && o.bottom > top - GAP);
+        if (!hit) break;
+        top = hit.bottom + GAP;
+      }
+      if (top !== r.top) el.style.top = `${Math.round(top)}px`;
+      taken.push({ left: r.left, right: r.right, top, bottom: top + r.height });
+    }
+  }
+  const request = () => { if (!queued) { queued = true; requestAnimationFrame(layout); } };
+
+  addEventListener('resize', request);
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(request);
+    for (const id of [...FIXED, ...ORDER]) { const el = $(id); if (el) ro.observe(el); }
+  }
+  // shown or hidden: lay out again (a change of size — a longer name, a new buff chip — is the ResizeObserver's)
+  if (typeof MutationObserver !== 'undefined') {
+    const mo = new MutationObserver(request);
+    for (const id of [...FIXED, ...ORDER]) { const el = $(id); if (el) mo.observe(el, { attributes: true, attributeFilter: ['hidden'] }); }
+    mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  }
+  request();
+  return { request };
+}

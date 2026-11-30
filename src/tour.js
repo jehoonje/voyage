@@ -1,10 +1,13 @@
-// A first visit, before any sign-in: you're handed a random outfit and walked through the basics in four
+// A first visit, before any sign-in: you're handed a random outfit and walked through the basics in five
 // little scenes, each its own place and time of day —
 //   1. a meadow in the morning: walk, look about, run, jump
 //   2. the forest at midday: chop a tree
 //   3. a clearing at dusk: make a campfire and sit by it
 //   4. the river at dawn: cast a line and land a fish
+//   5. a high place in the late sun: the land going on and on, a light far off, and then the map —
+//      a little patch you've seen in all that you haven't. Nothing says "travel far"; it shows it.
 // Between scenes the screen goes dark, a title card names the next one, and you wake somewhere new.
+// A ghost hand shows what to touch: it drags on the screen, taps the button the step needs, or holds it.
 // When it's done (or skipped) onDone() hands over to the feature reel and then the sign-in card.
 import * as THREE from 'three';
 import { sample, biome } from './world.js';
@@ -35,22 +38,25 @@ const say = (touch, keys) => (TOUCH ? touch : keys);
 
 /* ---------- the steps ---------- */
 const STEPS = {
-  walk: { text: 'Walk to the light', hint: say('Drag on the left side of the screen to walk', 'W A S D or the arrow keys to walk'), finger: 'left' },
-  look: { text: 'Look around', hint: say('Drag on the right side to turn the camera · pinch to zoom', 'Drag with the mouse to turn the camera · scroll to zoom'), finger: 'right', meter: true },
-  run: { text: 'Break into a run', hint: say('Tap Run, then walk', 'Hold Shift while you walk'), hl: ['runBtn'], meter: true },
+  walk: { text: 'Walk to the light', hint: say('Drag on the left side of the screen to walk', 'W A S D or the arrow keys to walk'), done: 'New ground fills in your map' },
+  look: { text: 'Look around', hint: say('Drag on the right side to turn the camera · pinch to zoom', 'Drag with the mouse to turn the camera · scroll to zoom'), meter: true },
+  run: { text: 'Break into a run', hint: say('Tap Run, then walk', 'Hold Shift while you walk'), hl: ['runBtn'], meter: true, done: 'The further you go, the more you find' },
   jump: { text: 'Jump', hint: say('Tap Jump', 'Press Space'), hl: ['jumpBtn'] },
   chop: { text: 'Chop down a tree', hint: say('Walk up to the glowing tree and tap Chop tree', 'Walk up to the glowing tree and press E'), hl: ['ctxBtn'] },
   camp: { text: 'Light a campfire', hint: say('Tap Make, then Make camp', 'Press C, then pick Make camp'), hl: ['campBtn'] },
-  warm: { text: 'Sit a while by the fire', hint: 'A camp stays where you leave it · come back later and light it again', meter: true },
+  warm: { text: 'Sit a while by the fire', hint: 'Every camp you make is a place to travel back to, however far you roam', meter: true },
   cast: { text: 'Cast a line', hint: say('Face the water and tap Fish', 'Face the water and press E'), hl: ['ctxBtn'] },
-  catch: { text: 'Land your first fish', hint: 'Wait for the float to dip under…' },
+  catch: { text: 'Land your first fish', hint: 'Wait for the float to dip under…', done: 'Other waters hold other fish' },
+  horizon: { text: 'See how far it goes', hint: 'Look around · that light is a long way off, and it is only the start', meter: true },
 };
 const SCENES = [
-  { id: 'meadow', name: 'Morning in the meadow', line: 'First, find your feet.', time: 0.31, steps: ['walk', 'look', 'run', 'jump'], cam: [0.3, 8.5] },
+  { id: 'meadow', name: 'Morning in the meadow', line: 'Every long road starts with a few steps.', time: 0.31, steps: ['walk', 'look', 'run', 'jump'], cam: [0.3, 8.5] },
   { id: 'forest', name: 'Into the trees', line: 'Wood keeps a traveller warm.', time: 0.45, steps: ['chop'], cam: [0.28, 8] },
   { id: 'dusk', name: 'Dusk falls', line: 'Make camp before the dark comes in.', time: 0.762, steps: ['camp', 'warm'], cam: [0.36, 7.5] },
   // the bank grass is tall: look down over the shoulder at the water
   { id: 'river', name: 'Dawn at the river', line: 'Something is biting.', time: 0.272, steps: ['cast', 'catch'], cam: [0.62, 7] },
+  // up high in the late sun, the camera level with the horizon
+  { id: 'road', name: 'The road ahead', line: 'Somewhere past those hills, no one has been yet.', time: 0.69, steps: ['horizon'], cam: [0.16, 8] },
 ];
 const ALL = SCENES.flatMap((s) => s.steps);
 
@@ -62,10 +68,11 @@ const ALL = SCENES.flatMap((s) => s.steps);
  *   campCost: wood a campfire takes
  *   onDone(completed): the walk is over (true) or was skipped (false)
  */
-export function createTour({ scene, camera, P, cam, world, progress, actions, fires, fishing, inventory, base, teleport, setTime, holdSky, campCost, onDone }) {
+export function createTour({ scene, camera, P, cam, world, progress, actions, fires, fishing, inventory, map, base, teleport, setTime, holdSky, campCost, onDone }) {
   const $ = (id) => document.getElementById(id);
   const box = $('tour'), sceneEl = $('tourScene'), textEl = $('tourText'), hintEl = $('tourHint'), meterWrap = $('tourMeterWrap'), meterEl = $('tourMeter');
-  const dotsEl = $('tourDots'), arrow = $('tourArrow'), distEl = $('tourDist'), finger = $('tourFinger');
+  const dotsEl = $('tourDots'), arrow = $('tourArrow'), distEl = $('tourDist'), finger = $('tourFinger'), tap = $('tourTap');
+  const ctxBtn = $('ctxBtn'), campMenu = $('campMenu');
   const card = $('tourCard'), fade = $('fade');
 
   // a soft light pillar with a ring at its foot, over whatever the step is about
@@ -88,6 +95,54 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     target = t;
     beacon.visible = !!t;
     if (t) beacon.position.set(t.x, sample(t.x, t.z).h, t.z);
+    beacon.scale.set(t && t.far ? 7 : 1, t && t.far ? 9 : 1, t && t.far ? 7 : 1); // a light far off has to read from far off
+  }
+
+  /* ---------- the ghost hand: what to touch next ---------- */
+  let handKey = '';  // (fixed-position buttons have no offsetParent, so ask for boxes instead)
+  const visible = (el) => !!el && !el.hidden && el.getClientRects().length > 0;
+  /** mode: 'left' | 'right' (drag on the screen), 'tap' | 'hold' (on el), '' (nothing to touch) */
+  function hand(mode, el) {
+    if (mode === 'left' || mode === 'right') {
+      tap.hidden = true;
+      if (handKey !== mode) { finger.hidden = false; finger.dataset.side = mode; handKey = mode; }
+      return;
+    }
+    finger.hidden = true;
+    const r = mode && visible(el) ? el.getBoundingClientRect() : null;
+    if (!r || !r.width) { tap.hidden = true; handKey = ''; return; }
+    tap.hidden = false;
+    if (tap.dataset.mode !== mode) tap.dataset.mode = mode;
+    // the fingertip low on the button so its label stays readable; on a button at the very bottom of the
+    // screen the hand reaches down from above instead (it would run off the edge otherwise)
+    const fromAbove = r.bottom > innerHeight - 64;
+    const y = fromAbove ? r.top + r.height * 0.28 : r.top + r.height * 0.78;
+    tap.style.transform = `translate(${Math.round(r.left + r.width / 2)}px, ${Math.round(y)}px)${fromAbove ? ' rotate(180deg)' : ''}`;
+    handKey = mode;
+  }
+
+  const ctx = (m) => visible(ctxBtn) && ctxBtn.dataset.mode === m;
+  /** Make → (menu open) → the camp item: sit by the fire, or make one */
+  function makeCampHand() {
+    if (actions.sitting || (actions.busy && !actions.sitting)) return hand('');
+    if (campMenu.hidden) return hand('tap', $('campBtn'));
+    return hand('tap', campMenu.querySelector('[data-k="camp"]:not([disabled])'));
+  }
+  function guideHand(id, running) {
+    if (id === 'walk') return hand(TOUCH ? 'left' : '');
+    if (id === 'look' || id === 'horizon') return hand('right');
+    if (id === 'run') return running ? hand(TOUCH ? 'left' : '') : hand('tap', $('runBtn'));
+    if (id === 'jump') return hand('tap', $('jumpBtn'));
+    if (id === 'chop') return ctx('chop') ? hand('tap', ctxBtn) : hand(TOUCH ? 'left' : '');
+    if (id === 'camp' || id === 'warm') return makeCampHand();
+    if (id === 'cast') return ctx('fish') ? hand('tap', ctxBtn) : hand('');
+    if (id === 'catch') {
+      const st = fishing.state;
+      if (st === 'bite') return hand('tap', ctxBtn);
+      if (st === 'fight') return hand('hold', ctxBtn);
+      if (st === 'off' && ctx('fish')) return hand('tap', ctxBtn);
+    }
+    return hand('');
   }
   function highlight(ids = []) {
     for (const el of document.querySelectorAll('.tour-hl')) el.classList.remove('tour-hl');
@@ -154,6 +209,43 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     return null;
   }
 
+  /** a high, open place with the land falling away before it: where to stand, and which way to look */
+  function viewSpot(cx, cz) {
+    const DIRS = 16, found = [];
+    for (let r = 60; r <= 900; r += 60) {
+      for (let a = 0; a < Math.PI * 2; a += 70 / r) {
+        const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, s = sample(x, z);
+        if (s.h < 6 || s.h > 48 || s.riv || flat(x, z) > 0.22) continue;
+        // a top: nothing close by stands higher (so nothing walls in the camera behind you)
+        let top = true;
+        for (let k = 0; k < 8 && top; k++) { const b = (k / 8) * Math.PI * 2; if (sample(x + Math.sin(b) * 14, z + Math.cos(b) * 14).h > s.h + 0.6) top = false; }
+        if (!top) continue;
+        let total = 0, dirBest = 0, dirScore = -1;
+        for (let k = 0; k < DIRS; k++) {
+          const b = (k / DIRS) * Math.PI * 2;
+          let open = 0;
+          for (const d of [40, 90, 160, 260]) if (sample(x + Math.sin(b) * d, z + Math.cos(b) * d).h < s.h - 2) open++;
+          total += open;
+          if (open > dirScore) { dirScore = open; dirBest = b; }
+        }
+        found.push({ x, z, face: dirBest, score: total + s.h * 0.15 + dirScore * 2 });
+      }
+    }
+    found.sort((p, q) => q.score - p.score);
+    // the best few, until one has no trunk at your shoulder or where the camera stands behind you
+    for (const c of found.slice(0, 40)) {
+      world.update(c.x, c.z, true);
+      if (world.nearestTree(c.x, c.z, 9)) continue;
+      const bx = c.x - Math.sin(c.face) * 8, bz = c.z - Math.cos(c.face) * 8;
+      if (world.nearestTree(bx, bz, 5)) continue;
+      let clearAhead = true; // and the first stretch of the view is open too
+      for (const d of [14, 24, 36]) if (world.nearestTree(c.x + Math.sin(c.face) * d, c.z + Math.cos(c.face) * d, 5)) { clearAhead = false; break; }
+      if (!clearAhead) continue;
+      return c;
+    }
+    return found[0] || null;
+  }
+
   const places = {};
   function plan() {
     const [bx, bz] = base;
@@ -161,6 +253,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     places.forest = treeSpot(bx, bz) || { ...openSpot(bx, bz, [[places.meadow.x, places.meadow.z]], 40), face: 0 };
     places.dusk = openSpot(bx, bz, [[places.meadow.x, places.meadow.z], [places.forest.x, places.forest.z]], 30);
     places.river = bankSpot(bx, bz);
+    places.road = viewSpot(bx, bz);
   }
 
   /* ---------- scenes ---------- */
@@ -177,13 +270,17 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
       [cam.pitch, cam.dist] = S.cam; cam.cur = cam.dist;
       if (S.id === 'forest' && at.tree) at.tree.hidden = at.tree.busy = false;
       if (S.id === 'river') fishing.setEasy(true);
+      if (S.id === 'road') { // a light far out across the land, in the way you face
+        const d = 230, fx = at.x + Math.sin(at.face) * d, fz = at.z + Math.cos(at.face) * d;
+        setTarget({ x: fx, z: fz, far: true });
+      }
       sceneEl.textContent = `${k + 1}/${SCENES.length} · ${S.name}`;
       startStep(ALL.indexOf(S.steps[0]));
     };
     card.querySelector('small').textContent = `Part ${k + 1} of ${SCENES.length}`;
     card.querySelector('h2').textContent = S.name;
     card.querySelector('p').textContent = S.line;
-    blocking = true; box.hidden = true; highlight(); finger.hidden = true; setTarget(null);
+    blocking = true; box.hidden = true; highlight(); hand(''); setTarget(null);
     if (first) { // the very start: the card over the dark, then the world fades in
       fade.classList.add('on'); card.hidden = false;
       requestAnimationFrame(() => card.classList.add('on'));
@@ -207,11 +304,11 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     meterWrap.hidden = !s.meter; meterEl.style.width = '0%';
     dots.forEach((d, k) => { d.className = k < i ? 'done' : k === i ? 'now' : ''; });
     highlight(s.hl);
-    finger.hidden = !TOUCH || !s.finger; finger.dataset.side = s.finger || '';
+    hand('');
     document.body.classList.toggle('tour-make', id === 'camp' || id === 'warm');
     turned = 0; runT = 0; warmT = 0;
     woodAt = progress.count('wood');
-    setTarget(null);
+    if (id !== 'horizon') setTarget(null);
     if (id === 'walk') {
       // straight ahead of the camera, on open ground
       const yaw = cam.yaw;
@@ -231,11 +328,13 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
 
   function next() {
     const id = ALL[step];
-    progress.toast('Nice!', STEPS[id].text, '');
+    if (id !== 'horizon') progress.toast('Nice!', STEPS[id].text, STEPS[id].done || '');
     if (step + 1 >= ALL.length) { finish(); return; }
-    const nextId = ALL[step + 1], k = SCENES.findIndex((S) => S.steps.includes(nextId));
+    let nextId = ALL[step + 1], k = SCENES.findIndex((S) => S.steps.includes(nextId));
+    // no fishable bank anywhere near: skip the river; no high ground: end without the view
+    if (k !== si && SCENES[k].id === 'river' && !places.river) { step = ALL.indexOf('catch'); nextId = ALL[step + 1]; k = SCENES.findIndex((S) => S.steps.includes(nextId)); }
+    if (k !== si && SCENES[k].id === 'road' && !places.road) { finish(); return; }
     if (k !== si) {
-      if (SCENES[k].id === 'river' && !places.river) { finish(); return; } // no fishable bank anywhere near: end on the fire
       if (nextId === 'camp') topUpWood();
       enterScene(k);
     }
@@ -248,18 +347,39 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     if (need > 0) { progress.addItem('wood', need); inventory && inventory.flash(`Fallen branches · wood +${need}`); }
   }
 
+  /** the last beat: the map, zoomed right out — the little you've seen in all that you haven't */
   function finish() {
-    step = -1; blocking = true; highlight(); finger.hidden = true; setTarget(null);
+    step = -1; blocking = true; highlight(); hand(''); setTarget(null);
     dots.forEach((d) => { d.className = 'done'; });
     textEl.textContent = 'You know the basics';
-    hintEl.textContent = 'There is a lot more out here…';
+    hintEl.textContent = 'The rest is out there';
     meterWrap.hidden = true; arrow.hidden = true; distEl.textContent = '';
-    setTimeout(() => { if (active) end(true); }, 2600);
+    if (!map) { setTimeout(() => { if (active) end(true); }, 2600); return; }
+    setTimeout(() => {
+      if (!active) return;
+      box.hidden = true;
+      map.wide();
+      card.querySelector('small').textContent = 'Your map';
+      card.querySelector('h2').textContent = 'This is all you’ve seen';
+      card.querySelector('p').textContent = `${progress.areaKm2().toFixed(2)} km² so far. The continent goes on in every direction.`;
+      card.classList.add('low'); card.hidden = false;
+      document.body.classList.add('tour-finale');
+      requestAnimationFrame(() => card.classList.add('on'));
+    }, 1400);
+    setTimeout(() => { if (active) { card.classList.remove('on'); } }, 6200);
+    setTimeout(() => {
+      if (!active) return;
+      card.hidden = true; card.classList.remove('low');
+      if (map.open) map.toggle();
+      end(true);
+    }, 6800);
   }
 
   function end(completed) {
     active = false; step = -1; blocking = false; si = -1;
-    box.hidden = true; card.hidden = true; finger.hidden = true; highlight(); setTarget(null);
+    box.hidden = true; card.hidden = true; card.classList.remove('low'); hand(''); highlight(); setTarget(null);
+    document.body.classList.remove('tour-finale');
+    if (map && map.open) map.toggle();
     document.body.classList.remove('touring', 'tour-make');
     fishing.setEasy(false); holdSky(false);
     onDone && onDone(completed);
@@ -288,12 +408,12 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
       setTimeout(() => {
         plan();
         if (from >= 2) topUpWood();
-        if (SCENES[from].id === 'river' && !places.river) from = 0;
+        if ((SCENES[from].id === 'river' && !places.river) || (SCENES[from].id === 'road' && !places.road)) from = 0;
         enterScene(from, true);
       }, 80);
     },
     /** from the input: how far the camera was turned */
-    look(dx, dy) { if (active && ALL[step] === 'look') turned += Math.abs(dx) * 0.006 + Math.abs(dy) * 0.004; },
+    look(dx, dy) { if (active && (ALL[step] === 'look' || ALL[step] === 'horizon')) turned += Math.abs(dx) * 0.006 + Math.abs(dy) * 0.004; },
     /** things that happen: 'jump' | 'caught' */
     event(e) {
       if (!active || step < 0 || blocking) return;
@@ -306,8 +426,9 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
       pulse += dt;
       pillarMat.opacity = 0.25 + Math.sin(pulse * 3) * 0.1;
       ring.scale.setScalar(1 + Math.sin(pulse * 3) * 0.08);
-      if (step < 0 || blocking) return;
+      if (step < 0 || blocking) { if (handKey) hand(''); return; }
       const id = ALL[step];
+      guideHand(id, running);
 
       if (id === 'walk' && target && Math.hypot(target.x - P.x, target.z - P.z) < 2.6) return next();
       if (id === 'look') { meterEl.style.width = Math.min(100, (turned / 2.4) * 100) + '%'; if (turned >= 2.4) return next(); }
@@ -325,6 +446,12 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
         if (warmT >= 4.5) return next();
       }
       if (id === 'cast' && fishing.active) return next();
+      if (id === 'horizon') { // a long look: either turning about, or just standing and taking it in
+        warmT += dt;
+        const k = Math.min(1, Math.max(warmT / 6, turned / 2.2));
+        meterEl.style.width = k * 100 + '%';
+        if (k >= 1) return next();
+      }
       if (id === 'catch') {
         const st = fishing.state;
         hintEl.textContent = caught ? 'There it is!'

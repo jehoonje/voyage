@@ -335,5 +335,7 @@ export function createMap(progress, getPlayer, extra = {}) {
   cv.addEventListener('wheel', (e) => { zoom = clamp(zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15), 1.5, 24); request(); }, { passive: true });
   addEventListener('resize', () => { if (open) request(); });
 
-  return { toggle, openTravel, request, get open() { return open; } };
+  /** open zoomed all the way out: the little you have seen, in all that you haven't (the first-visit walk's last beat) */
+  function wide() { if (!open) toggle(); travel = false; zoom = 3; center(); request(); }
+  return { toggle, openTravel, wide, request, get open() { return open; } };
 }
