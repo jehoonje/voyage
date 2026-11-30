@@ -108,6 +108,38 @@
   </form>
   <div id="fade" aria-hidden="true"></div>
 
+  <!-- the first visit: a short walk through the basics, before any sign-in (see tour.js) -->
+  <div id="tour" class="hud" role="status" aria-live="polite" hidden>
+    <div class="tr-top"><small id="tourScene"></small><button id="tourSkip" type="button">Skip intro</button></div>
+    <div class="tr-main">
+      <span id="tourArrow" aria-hidden="true" hidden>▲</span>
+      <div class="tr-txt"><b id="tourText"></b><small id="tourHint"></small></div>
+      <span id="tourDist"></span>
+    </div>
+    <div class="tr-meter" id="tourMeterWrap" hidden><i id="tourMeter"></i></div>
+    <div class="tr-dots" id="tourDots" aria-hidden="true"></div>
+  </div>
+  <div id="tourFinger" aria-hidden="true" hidden><i></i></div>
+  <div id="tourCard" aria-live="polite" hidden><small></small><h2></h2><p></p></div>
+  <div id="tourIntro" hidden>
+    <div class="card">
+      <div class="eyebrow">A calm exploration game</div>
+      <h1>The Unknown Continent</h1>
+      <p class="pitch">Before anything else, take a short walk. Two minutes, no sign-in — you'll wake up in a meadow.</p>
+      <button class="go" id="tiGo" type="button" disabled>Getting your explorer ready…</button>
+      <button class="link" id="tiSkip" type="button">Skip to sign-in</button>
+    </div>
+  </div>
+
+  <!-- after the walk: what else is out there, full screen, then the sign-in card (see showcase.js) -->
+  <div id="show" hidden>
+    <div id="shSlides"></div>
+    <div id="shBars" aria-hidden="true"></div>
+    <button id="shSkip" type="button">Skip</button>
+    <div id="shNav"><button id="shPrev" type="button" aria-label="Previous"></button><button id="shNext" type="button" aria-label="Next"></button></div>
+    <button class="go" id="shGo" type="button" hidden>Begin your journey</button>
+  </div>
+
   <div id="stars" class="hud" role="dialog" aria-labelledby="stName" hidden>
     <canvas id="starCv" width="560" height="380" aria-label="The night sky"></canvas>
     <div class="st-txt"><b id="stName"></b><small id="stDesc"></small><small id="stCount"></small></div>

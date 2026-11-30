@@ -6,7 +6,7 @@ import { ChunkManager } from './chunks.js';
 import { createEnvironment } from './sky.js';
 import { createCharacter, loadSpec } from './character/character.js';
 import { DEFAULT_SPEC } from './character/parts.js';
-import { createCreator } from './creator.js';
+import { createCreator, randomSpec } from './creator.js';
 import { preventPageZoom } from './nozoom.js';
 preventPageZoom();
 import { createInput } from './input.js';
@@ -30,13 +30,13 @@ import { createFishing, SPECIES } from './fishing.js';
 import { createRafts, RAFT_COST } from './raft.js';
 import { createVehicles, VEHICLES } from './vehicles.js';
 import { models } from './glb.js';
-import { createMines } from './mines.js';
+import { createMines, sitesNear as mineSites } from './mines.js';
 import { createCrafting, GEAR_ORDER } from './crafting.js';
 import { createAutomaton } from './automaton.js';
-import { createRuins } from './ruins.js';
+import { createRuins, sitesNear as ruinSites } from './ruins.js';
 import { createCamp, TENT_COST, SCOPE_COST, CONSTELLATIONS } from './camp.js';
 import { createWork } from './work.js';
-import { syncClock, worldTime, pinTime, serverNow } from './clock.js';
+import { syncClock, worldTime, pinTime, holdTime, unpinTime, serverNow } from './clock.js';
 import { createEmotes, EMOTES } from './emotes.js';
 import { createNet, cleanName } from './net.js';
 import { createWorldDB } from './worlddb.js';
@@ -46,6 +46,8 @@ import { createBiomeProps } from './biomeProps.js';
 import { createGuide } from './guide.js';
 import { COOK, buffChips } from './cooking.js';
 import { CAMP_COST, RELIGHT_COST, SIGN_COST } from './actions.js';
+import { createTour, wantsTour, markTour, tourResult } from './tour.js';
+import { createShowcase, preloadShowcase } from './showcase.js';
 
 // Keep the authored (non-linear) colours looking as designed.
 THREE.ColorManagement.enabled = false;
@@ -112,7 +114,9 @@ weather.onChange((st) => {
   if (msg) progress.toast('Weather', msg[0], msg[1]);
 });
 const hero = createCharacter(scene);
-hero.apply(DEFAULT_SPEC).catch(() => { /* retried when the creator opens */ }); // the saved look arrives after sign-in
+const FIRST_VISIT = wantsTour(); // the very first visit starts with a short walk, before any sign-in
+// the saved look arrives after sign-in; a first visit walks in a random outfit of its own (restyled before setting off for real)
+hero.apply(FIRST_VISIT ? randomSpec() : DEFAULT_SPEC).catch(() => { /* retried when the creator opens */ });
 const progress = createProgress();
 const grass = createGrass(scene);
 const fx = createFx(scene);
@@ -152,10 +156,10 @@ const actions = createActions({ P, fires, fx, progress, onPickup: (t) => invento
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (t) => inventory.flash(t) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, guide, raft, props, vehicles, mines, ruins, crafting, automaton, camp, cam, scene, camera, hero }; }); // testing aid
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, guide, raft, props, vehicles, mines, ruins, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour }; }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (t) => inventory.flash(t),
-  onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); guide.event('caught'); },
+  onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); guide.event('caught'); tour.event('caught'); },
 });
 const guide = createGuide({ scene, camera, P, world, progress, onFinish: () => refreshContext() });
 const emotes = createEmotes({ onEmote: (k) => net.event('emote', { k }) });
@@ -175,10 +179,23 @@ const camp = createCamp({ scene, world, P, progress, fx, time: serverNow, build:
 // a CC0 automaton (GLTFLoader) stands by the nearest mine and waves you in
 const automaton = createAutomaton({ scene, P, mines });
 physics.setStatics(() => [...mines.colliders(), ...ruins.colliders(), ...automaton.colliders(), ...camp.colliders()]); // walls, columns, automaton, tent and telescope
+// the first visit: a short walk through the basics before any sign-in, then a reel of what else is out there
+const tour = createTour({
+  scene, camera, P, cam, world, progress, actions, fires, fishing, inventory, campCost: CAMP_COST,
+  base: null, // set when the walk begins
+  teleport: placeAt,
+  setTime: (t) => { holdTime(t); env.time = t; },
+  holdSky: (on) => (on ? weather.hold('fair') : weather.release()),
+  onDone: tourDone,
+});
 const input = createInput({
-  onJump() { if (work.busy) return work.cancel('Stopped by hand'); if (!actions.busy && !raft.aboard && !camp.busy && !camp.observing) physics.jump(P); },
-  onMap: () => map.toggle(),
-  onLook(dx, dy) { cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); },
+  onJump() {
+    if (tour.blocking) return;
+    if (work.busy) return work.cancel('Stopped by hand');
+    if (!actions.busy && !raft.aboard && !camp.busy && !camp.observing) { physics.jump(P); if (P.vy > 0 || !P.grounded) tour.event('jump'); }
+  },
+  onMap: () => { if (!tour.active) map.toggle(); },
+  onLook(dx, dy) { cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); tour.look(dx, dy); },
   // d > 0 zooms out; multiplicative so it feels the same near and far
   onZoom(d) { cam.dist = clamp(cam.dist * Math.exp(d * 0.0015), DIST_MIN, DIST_MAX); },
 });
@@ -230,6 +247,14 @@ function findSpawn() {
 
 let started = false, last = performance.now();
 
+/** put the player down at (x, z) facing `face`, the camera behind them, the land around already built */
+function placeAt(x, z, face) {
+  P.x = x; P.z = z; P.y = Math.max(sample(x, z).h, SWIM_Y); P.vx = P.vz = P.vy = 0; P.face = face;
+  P.swim = false; P.grounded = true; P.riding = false;
+  cam.yaw = face + Math.PI; cam.pitch = 0.3; cam.dist = cam.cur = 8.5;
+  world.update(x, z, true); updateBio(0, x, z, true);
+}
+
 /* context button (chop / douse) and camp menu */
 const ctxBtn = document.getElementById('ctxBtn'), campBtn = document.getElementById('campBtn'), campMenu = document.getElementById('campMenu');
 let ctxMode = '', nearTree = null, nearSign = null, nearFire = null, nearProp = null, nearOre = null, nearRune = null, ctxTimer = 0, menuKey = '';
@@ -260,7 +285,7 @@ function refreshContext() {
     else if (nearOre) { mode = 'mine'; label = 'Mine ' + OreLabel[nearOre.kind]; }
     else if (nearProp) { mode = 'use'; label = nearProp.K.label; }
     else if (fishing.canFish()) { // facing open water from the bank (turn away to chop)
-      if (progress.state.lvl >= FISH_LVL || guide.fishingOpen) { mode = 'fish'; label = 'Fish'; }
+      if (progress.state.lvl >= FISH_LVL || guide.fishingOpen || tour.fishingOpen) { mode = 'fish'; label = 'Fish'; }
       else { mode = 'fishLocked'; label = `Fish · Lv.${FISH_LVL}`; }
     }
     else if ((nearFire = fires.nearest(P.x, P.z, 2.6, true)) && nearFire.mine) { mode = 'douseNear'; label = 'Put out fire'; }
@@ -509,6 +534,12 @@ progress.onRegion((rk, nm) => {
 
 addEventListener('keydown', (e) => {
   if (!started || e.target.tagName === 'INPUT') return;
+  if (tour.active) { // the walk asks for one thing at a time: E for the action, C once a campfire is the job
+    if (tour.blocking) return;
+    if (e.code === 'KeyE' && !e.repeat) { if (fishing.state === 'fight') holdOn(); else doContext(); }
+    if (e.code === 'KeyC' && (tour.step === 'camp' || tour.step === 'warm') && (!actions.busy || actions.sitting)) setMenu(campMenu.hidden);
+    return;
+  }
   if (camp.observing && e.code !== 'KeyE') return; // the eye is at the telescope: E is the only way back
   if (e.code === 'KeyE' && !e.repeat) { if (work.busy) work.cancel('Stopped by hand'); else if (fishing.state === 'fight') holdOn(); else doContext(); }
   if (e.code === 'KeyC' && !fishing.active && !raft.busy && (!actions.busy || actions.sitting)) setMenu(campMenu.hidden);
@@ -537,7 +568,7 @@ function step(now) {
   if (inp.mag > 0.15 && emotes.current) emotes.stop(); // walking off ends an emote
   const emotePose = emotes.update(dt);
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
-  const frozen = actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
+  const frozen = tour.blocking || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
   let mag = frozen ? 0 : inp.mag;
   const fwdX = -Math.sin(cam.yaw), fwdZ = -Math.cos(cam.yaw), rgtX = Math.cos(cam.yaw), rgtZ = -Math.sin(cam.yaw);
   let mx = fwdX * -inp.y + rgtX * inp.x, mz = fwdZ * -inp.y + rgtZ * inp.x;
@@ -622,6 +653,7 @@ function step(now) {
   automaton.update(dt);
   bots.update(dt, P);
   guide.update(dt);
+  tour.update(dt, hs, inp.run);
   socialTick(dt);
   draw(now);
 }
@@ -662,6 +694,11 @@ function begin(cont) {
   net.start();
   bots.start(P);
   if (!pos) setTimeout(botCamp, 400); // new here: someone's already got a fire going close by (once the trees are in)
+  if (!pos && tourResult() === 'done' && !progress.state.guideDone) {
+    // the first-visit walk already taught chopping, a campfire and fishing: it counts as the guide (paid once)
+    progress.setGuideDone(); markTour('done-paid');
+    setTimeout(() => { progress.gain(110); progress.toast('Welcome', 'Your first walk counts', '+110 XP · now wander anywhere'); }, 1800);
+  }
   setTimeout(() => guide.start(), 2500);
   myCamps = [];
   vehicles.syncLevel();
@@ -680,6 +717,7 @@ function begin(cont) {
   world.update(P.x, P.z, true);
   updateBio(0, P.x, P.z, true); // know the land at once (no rain falling on a desert for the first seconds)
   document.getElementById('start').hidden = true;
+  hero.root.visible = true;
   started = true;
   camp.restore(); // a tent and a telescope left standing from last time
   models.whenReady(() => camp.restore());
@@ -699,6 +737,49 @@ function updateDayNight(dt) {
 }
 
 const contBtn = document.getElementById('goCont'), editBtn = document.getElementById('goEdit'), startEl = document.getElementById('start');
+
+/* ---------- the first visit: intro card → the walk (tour.js) → the reel (showcase.js) → sign-in ---------- */
+const showcase = createShowcase({ onDone: () => { startEl.hidden = false; } }); // the reel fades out onto the sign-in card
+const introEl = document.getElementById('tourIntro'), introGo = document.getElementById('tiGo');
+function beginTour() {
+  introEl.hidden = true;
+  preloadShowcase();
+  const base = findNiceSpawn() || findSpawn();
+  tour.setBase(base);
+  P.riding = false;
+  started = true;
+  hero.root.visible = true;
+  // the walk speaks for itself: only its own notes, a catch and a word about wood or the fire get through
+  progress.setToastFilter((k) => ['Nice!', 'Catch!', 'Rare catch!', 'Camp', 'Fishing'].includes(k));
+  tour.start(parseInt(DEBUG.get('tourat'), 10) || 0); // ?tourat=N: open on a later scene (testing aid)
+}
+function tourDone(completed) {
+  markTour(completed ? 'done' : 'skipped');
+  if (fishing.active) fishing.cancel();
+  actions.leave();
+  setMenu(false);
+  started = false; // the world holds still behind the reel and the sign-in card
+  progress.setToastFilter(null);
+  unpinTime();
+  // behind the sign-in card: the land from high above, like any other start (the hiker waits for the creator)
+  hero.root.visible = false;
+  const h = sample(P.x, P.z).h;
+  camera.position.set(P.x + 30, h + 28, P.z + 40); camera.lookAt(P.x, h + 4, P.z); camera.updateMatrixWorld();
+  showcase.start();
+}
+if (FIRST_VISIT) {
+  startEl.hidden = true; introEl.hidden = false;
+  const ready = setInterval(() => {
+    if (!hero.ready) return;
+    clearInterval(ready);
+    introGo.disabled = false; introGo.textContent = 'Begin';
+  }, 120);
+  introGo.addEventListener('click', beginTour);
+  document.getElementById('tiSkip').addEventListener('click', () => {
+    markTour('skipped');
+    introEl.hidden = true; startEl.hidden = false;
+  });
+}
 // sign in (or play as a guest) first; then the buttons reflect that player's save
 createAccount({
   onReady({ imported }) {
@@ -714,6 +795,7 @@ function openCreator(cont) {
   pendingCont = cont;
   document.getElementById('crName').value = (store.get('mjdr-save') || {}).name || '';
   startEl.hidden = true;
+  hero.root.visible = true;
   creator.open(hero.spec || loadSpec() || DEFAULT_SPEC);
 }
 document.getElementById('goNew').addEventListener('click', () => openCreator(false));

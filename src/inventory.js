@@ -156,7 +156,7 @@ export function createInventory(progress, { canCook, onCook, bitingNow } = {}) {
   panel.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab); });
   list.addEventListener('click', (e) => { const b = e.target.closest('[data-cook]'); if (b && onCook) onCook(b.dataset.cook); });
   progress.onItems(render);
-  addEventListener('keydown', (e) => { if (e.code === 'KeyI') setOpen(panel.hidden); if (e.code === 'KeyG') setOpen(panel.hidden || tab !== 'fish', 'fish'); });
+  addEventListener('keydown', (e) => { if (document.body.classList.contains('touring') || e.target.tagName === 'INPUT') return; if (e.code === 'KeyI') setOpen(panel.hidden); if (e.code === 'KeyG') setOpen(panel.hidden || tab !== 'fish', 'fish'); });
   render();
 
   let timer = 0;

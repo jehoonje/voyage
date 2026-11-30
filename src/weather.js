@@ -102,6 +102,10 @@ export function createWeather(scene, { force = null } = {}) {
 
   return {
     get state() { return state; },
+    /** keep one sky (the first-visit tour wants fair weather), at once and until release() */
+    hold(s) { if (!STATES[s]) return; state = s; timer = 1e9; Object.assign(cur, STATES[s]); },
+    /** let the sky turn again by itself */
+    release() { if (!force) timer = 60 + Math.random() * 90; },
     /** called with the new state name when the weather turns */
     onChange(f) { listeners.push(f); },
     /** bio: biome weights at the player; light: env.light (day / night); alt: how high they stand */

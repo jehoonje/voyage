@@ -10,6 +10,26 @@ const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 const pickOf = (a) => a[(Math.random() * a.length) | 0];
 
 
+/** a whole random outfit: the creator's Random button, and the look you're handed on a first visit */
+export function randomSpec() {
+  const keys = (o) => Object.keys(o);
+  const top = pickOf(keys(TOPS)), bottom = pickOf(keys(BOTTOMS)), shoes = pickOf(keys(SHOES)), hat = Math.random() < 0.75 ? pickOf(keys(HATS).filter((k) => k !== 'none')) : 'none';
+  const acc = {}, groups = new Set();
+  const pool = keys(ACCESSORIES).sort(() => Math.random() - 0.5);
+  if (Math.random() < 0.75) pool.unshift(pickOf(['daypack', 'bigpack', 'campack', 'vest', 'sling']));
+  for (const k of pool.slice(0, 1 + ((Math.random() * 3) | 0))) {
+    const A = ACCESSORIES[k]; if (A.group && groups.has(A.group)) continue; if (A.group) groups.add(A.group);
+    acc[k] = { c: Math.random() < 0.6 ? A.c : pickOf(GEAR_COLORS), ...(A.c2 !== undefined ? { c2: A.c2 } : {}) };
+  }
+  const tint = (base) => (Math.random() < 0.55 ? base : pickOf(GEAR_COLORS));
+  return sanitize({
+    skin: pickOf(SKIN_TONES), eyes: pickOf(keys(EYES)), iris: pickOf(IRIS_COLORS), freckles: Math.random() < 0.2,
+    hair: pickOf(keys(HAIR)), hairColor: pickOf(HAIR_COLORS), hat, hatColor: Math.random() < 0.6 ? (HAT_C[hat] ?? 0) : pickOf(GEAR_COLORS),
+    top, topColor: tint(TOPS[top].c), topAccent: tint(TOPS[top].accent), bottom, bottomColor: BOTTOMS[bottom].tex ? 0xffffff : tint(BOTTOMS[bottom].c),
+    shoes, shoesColor: tint(SHOES[shoes].c), soleColor: SHOES[shoes].sole, acc,
+  });
+}
+
 export function createCreator({ renderer, hero, onDone }) {
   const $ = (id) => document.getElementById(id);
   const el = $('creator'), stage = $('crStage'), tabsEl = $('crTabs'), body = $('crBody'), busy = $('crBusy');
@@ -123,22 +143,7 @@ export function createCreator({ renderer, hero, onDone }) {
   body.addEventListener('change', (e) => { const i = e.target; if (i.type === 'color') colour(i.dataset.f, parseInt(i.value.slice(1), 16)); });
 
   $('crRandom').addEventListener('click', () => {
-    const keys = (o) => Object.keys(o);
-    const top = pickOf(keys(TOPS)), bottom = pickOf(keys(BOTTOMS)), shoes = pickOf(keys(SHOES)), hat = Math.random() < 0.75 ? pickOf(keys(HATS).filter((k) => k !== 'none')) : 'none';
-    const acc = {}, groups = new Set();
-    const pool = keys(ACCESSORIES).sort(() => Math.random() - 0.5);
-    if (Math.random() < 0.75) pool.unshift(pickOf(['daypack', 'bigpack', 'campack', 'vest', 'sling']));
-    for (const k of pool.slice(0, 1 + ((Math.random() * 3) | 0))) {
-      const A = ACCESSORIES[k]; if (A.group && groups.has(A.group)) continue; if (A.group) groups.add(A.group);
-      acc[k] = { c: Math.random() < 0.6 ? A.c : pickOf(GEAR_COLORS), ...(A.c2 !== undefined ? { c2: A.c2 } : {}) };
-    }
-    const tint = (base) => (Math.random() < 0.55 ? base : pickOf(GEAR_COLORS));
-    spec = sanitize({
-      skin: pickOf(SKIN_TONES), eyes: pickOf(keys(EYES)), iris: pickOf(IRIS_COLORS), freckles: Math.random() < 0.2,
-      hair: pickOf(keys(HAIR)), hairColor: pickOf(HAIR_COLORS), hat, hatColor: Math.random() < 0.6 ? (HAT_C[hat] ?? 0) : pickOf(GEAR_COLORS),
-      top, topColor: tint(TOPS[top].c), topAccent: tint(TOPS[top].accent), bottom, bottomColor: BOTTOMS[bottom].tex ? 0xffffff : tint(BOTTOMS[bottom].c),
-      shoes, shoesColor: tint(SHOES[shoes].c), soleColor: SHOES[shoes].sole, acc,
-    });
+    spec = randomSpec();
     accSel = null; render(); rebuild();
   });
   $('crDone').addEventListener('click', () => {

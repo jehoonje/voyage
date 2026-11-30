@@ -362,3 +362,97 @@ body.fight #ctxBtn{animation:none}
 #guide b{font-size:14px;color:var(--ink);font-weight:600}
 #guideSkip{flex:none;height:28px;padding:0 10px;border-radius:8px;border:1px solid var(--panel-line);background:transparent;color:var(--ink-dim);font-family:var(--ui);font-size:12px;cursor:pointer}
 #online{top:calc(150px + env(safe-area-inset-top,0px))}
+
+/* ---------- the first visit: intro card, tour panel, scene cards (tour.js) ---------- */
+#tourIntro{position:fixed;inset:0;z-index:32;display:grid;place-items:center;padding:0 16px;
+  background:radial-gradient(120% 80% at 50% 30%,rgba(20,40,52,.3),rgba(10,14,16,.78))}
+#tourIntro .card{animation:tr-rise .9s cubic-bezier(.2,.7,.2,1) both}
+#tourIntro .go:disabled{opacity:.6;cursor:default}
+body:has(#tourIntro:not([hidden])) .hud:not(#toast){visibility:hidden}
+@keyframes tr-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+
+/* while touring only the controls the walk needs are on screen */
+body.touring #rideBtn,body.touring #emoteBtn,body.touring #bagBtn,body.touring #mapBtn,body.touring #online,
+body.touring #guide,body.touring #compass,body.touring #emoteMenu,body.touring #rideMenu{display:none!important}
+body.touring:not(.tour-make) #campBtn{display:none!important}
+body.touring #campMenu .mi:not([data-k="camp"]){display:none}
+
+#tour{top:calc(84px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:8;
+  width:min(360px,calc(100vw - 24px));box-sizing:border-box;padding:10px 12px 10px;border-radius:16px;
+  background:rgba(14,19,22,.84);border:1px solid rgba(232,177,90,.5);box-shadow:0 10px 30px rgba(0,0,0,.25);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);pointer-events:auto}
+#tour[hidden]{display:none}
+.tr-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.tr-top small{font-size:11px;letter-spacing:.08em;color:var(--amber);text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tourSkip{flex:none;height:26px;padding:0 10px;border-radius:8px;border:1px solid var(--panel-line);background:transparent;color:var(--ink-dim);font-family:var(--ui);font-size:12px;cursor:pointer}
+.tr-main{display:flex;align-items:center;gap:10px}
+.tr-txt{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.tr-txt b{font-family:var(--display);font-size:19px;line-height:1.2;color:var(--ink)}
+.tr-txt small{font-size:13px;line-height:1.4;color:var(--ink-dim)}
+#tourArrow{display:inline-block;width:30px;height:30px;line-height:30px;text-align:center;border-radius:50%;background:#e8b15a;color:#2a1a06;font-size:14px;flex:none}
+#tourDist{flex:none;font-size:12px;color:var(--ink-dim);font-variant-numeric:tabular-nums}
+.tr-meter{height:5px;border-radius:3px;background:rgba(255,255,255,.12);margin-top:8px;overflow:hidden}
+.tr-meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--amber-deep),var(--amber));transition:width .15s}
+.tr-dots{display:flex;gap:4px;margin-top:9px}
+.tr-dots i{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.16);transition:background .3s}
+.tr-dots i.done{background:var(--amber-deep)}
+.tr-dots i.now{background:var(--amber)}
+
+/* a pulsing ring on the button the step is about */
+.tour-hl{animation:tr-ring 1.4s ease-out infinite!important}
+@keyframes tr-ring{0%{box-shadow:0 0 0 0 rgba(240,178,74,.75)}70%{box-shadow:0 0 0 14px rgba(240,178,74,0)}100%{box-shadow:0 0 0 0 rgba(240,178,74,0)}}
+#ctxBtn.tour-hl{animation:tr-ring 1.4s ease-out infinite!important}
+
+/* a ghost thumb drawing where to drag */
+#tourFinger{position:fixed;z-index:6;pointer-events:none;bottom:calc(120px + env(safe-area-inset-bottom,0px));width:120px;height:120px}
+#tourFinger[data-side="left"]{left:calc(18vw - 60px)}
+#tourFinger[data-side="right"]{right:calc(18vw - 60px)}
+#tourFinger i{position:absolute;left:42px;top:42px;width:36px;height:36px;border-radius:50%;background:rgba(255,246,226,.55);
+  box-shadow:0 0 0 6px rgba(255,246,226,.18);animation:tr-drag 2.2s ease-in-out infinite}
+#tourFinger[data-side="right"] i{animation-name:tr-sweep}
+@keyframes tr-drag{0%,100%{transform:translate(0,0);opacity:0}15%{opacity:1}50%{transform:translate(0,-38px)}85%{opacity:1}}
+@keyframes tr-sweep{0%,100%{transform:translate(-30px,0);opacity:0}15%{opacity:1}50%{transform:translate(30px,0)}85%{opacity:1}}
+
+/* the title card between scenes, over the dark */
+#tourCard{position:fixed;inset:0;z-index:41;display:grid;place-content:center;text-align:center;padding:0 24px;pointer-events:none;
+  opacity:0;transition:opacity .6s}
+#tourCard.on{opacity:1}
+#tourCard small{font-size:12px;letter-spacing:.24em;text-transform:uppercase;color:var(--amber)}
+#tourCard h2{font-family:var(--display);font-size:clamp(30px,8vw,48px);margin:10px 0 8px;line-height:1.1;color:var(--ink)}
+#tourCard p{margin:0;font-size:15px;color:var(--ink-dim)}
+#tourCard.on h2{animation:tr-rise .9s cubic-bezier(.2,.7,.2,1) both}
+
+/* ---------- the feature reel after the walk (showcase.js) ---------- */
+#show{position:fixed;inset:0;z-index:45;background:#0c1012;opacity:0;transition:opacity .9s ease}
+#show.on{opacity:1}
+#show.out{opacity:0;transition:opacity 1s ease}
+#shSlides{position:absolute;inset:0;overflow:hidden}
+.sh-slide{position:absolute;inset:0;margin:0;opacity:0;transition:opacity .9s ease}
+.sh-slide.on{opacity:1}
+.sh-slide picture,.sh-slide img{position:absolute;inset:0;width:100%;height:100%}
+.sh-slide img{object-fit:cover;transform:scale(1.02)}
+.sh-slide.on img{animation:sh-drift 6.5s ease-out both}
+@keyframes sh-drift{from{transform:scale(1.1)}to{transform:scale(1.02)}}
+.sh-slide figcaption{position:absolute;left:0;right:0;bottom:0;padding:120px max(24px,env(safe-area-inset-left,0px)) calc(110px + env(safe-area-inset-bottom,0px));
+  background:linear-gradient(180deg,rgba(8,11,13,0),rgba(8,11,13,.72) 45%,rgba(8,11,13,.9));text-align:left}
+.sh-slide figcaption>*{max-width:560px}
+.sh-slide small{display:block;font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:var(--amber)}
+.sh-slide h2{font-family:var(--display);font-size:clamp(30px,8.5vw,52px);line-height:1.08;margin:8px 0 10px;color:var(--ink);text-shadow:0 2px 14px rgba(0,0,0,.45)}
+.sh-slide p{margin:0;font-size:15px;line-height:1.6;color:#e4dbc6}
+.sh-slide.on figcaption>*{animation:tr-rise .8s cubic-bezier(.2,.7,.2,1) both}
+.sh-slide.on figcaption h2{animation-delay:.08s}
+.sh-slide.on figcaption p{animation-delay:.16s}
+#shBars{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));left:16px;right:16px;display:flex;gap:4px;z-index:2}
+#shBars span{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.28);overflow:hidden}
+#shBars i{display:block;height:100%;width:0;background:#fff8ea}
+#shSkip{position:absolute;z-index:3;top:calc(26px + env(safe-area-inset-top,0px));right:16px;height:32px;padding:0 14px;border-radius:16px;
+  border:1px solid rgba(255,255,255,.3);background:rgba(10,14,16,.35);color:var(--ink);font-family:var(--ui);font-size:13px;cursor:pointer;
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#shNav{position:absolute;inset:0;display:grid;grid-template-columns:1fr 2fr;z-index:1}
+#shNav button{background:none;border:0;cursor:pointer}
+#shGo{position:absolute;z-index:3;left:0;right:0;margin:0 auto;bottom:calc(32px + env(safe-area-inset-bottom,0px));width:min(340px,calc(100vw - 48px));
+  animation:tr-rise .7s .3s cubic-bezier(.2,.7,.2,1) both}
+@media (min-aspect-ratio:1/1){.sh-slide figcaption{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));padding-left:max(48px,env(safe-area-inset-left,0px))}}
+@media (prefers-reduced-motion:reduce){.sh-slide.on img,#tourFinger i,.tour-hl{animation:none!important}}
+
+body.touring #toast{top:54%}

@@ -4,7 +4,7 @@ import { supabase } from './supabase.js';
 import { DAY_LENGTH } from './sky.js';
 
 const PHASE = 0.3; // where in the day the epoch falls, so launch day doesn't start at midnight
-let offset = 0, synced = false, shift = 0;
+let offset = 0, synced = false, shift = 0, held = null;
 
 /** ask the server for its time and remember how far this device's clock is off */
 export async function syncClock() {
@@ -23,10 +23,14 @@ export async function syncClock() {
 export const serverNow = () => Date.now() + offset;
 
 /** 0..1 through the shared day (0.25 sunrise, 0.5 noon, 0.75 sunset) */
-export const worldTime = () => (((serverNow() / 1000 / DAY_LENGTH + PHASE + shift) % 1) + 1) % 1;
+export const worldTime = () => (held !== null ? held : (((serverNow() / 1000 / DAY_LENGTH + PHASE + shift) % 1) + 1) % 1);
 
 /** testing aid (?t=): pin today's clock to a given time of day, still flowing from there */
 export function pinTime(t) { shift = 0; shift = t - worldTime(); }
+/** stop the clock at a time of day (the first-visit walk: each scene keeps its light) */
+export function holdTime(t) { held = ((t % 1) + 1) % 1; }
+/** back to everyone's shared clock */
+export function unpinTime() { shift = 0; held = null; }
 
 /** 'night' | 'dawn' | 'day' | 'dusk' — what fish care about */
 export function partOfDay(t = worldTime()) {

@@ -98,8 +98,10 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
     return Object.entries(SPECIES).filter(([, s]) => (s.where[water] || 0) > 0
       && (!s.near || near.has(s.near)) && (!s.when || s.when.includes(when)) && (!s.weather || s.weather.includes(wx)));
   }
+  let easy = false; // the first-visit tour: a minnow that comes straight in, so the first catch can't get away
   function pick() {
     const opts = candidates();
+    if (easy && opts.some(([n]) => n === 'minnow')) return 'minnow';
     let r = Math.random() * opts.reduce((a, [, s]) => a + s.where[water], 0);
     for (const [n, s] of opts) { r -= s.where[water]; if (r <= 0) return n; }
     return opts[0][0];
@@ -163,6 +165,8 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
     get state() { return state; },
     /** a body pose while holding up a big catch (else null: the mocap clips drive the body) */
     get pose() { return pose; },
+    /** the tour's first catch: no fight, no snapped line */
+    setEasy(v) { easy = !!v; },
     canFish() { return state === 'off' && !!findSpot(); },
     /** what could bite here right now (for the field guide's "biting now" hint) */
     bitingNow() { const s = findSpot(); if (!s) return []; water = s.river ? 'river' : 'sea'; near = surroundings(s.x, s.z); return candidates().map(([n]) => n); },

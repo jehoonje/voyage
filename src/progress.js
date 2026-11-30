@@ -50,7 +50,8 @@ export function createProgress() {
     el.classList.add('on');
     setTimeout(() => { el.classList.remove('on'); setTimeout(next, 500); }, 2300);
   }
-  const toast = (k, t, x) => { queue.push([k, t, x]); if (!busy) next(); };
+  let toastFilter = null; // the first-visit walk keeps its own few words on screen and lets the rest go
+  const toast = (k, t, x) => { if (toastFilter && !toastFilter(k)) return; queue.push([k, t, x]); if (!busy) next(); };
 
   function hud() {
     const nd = need(st.lvl);
@@ -113,6 +114,8 @@ export function createProgress() {
     /** note a ruin whose altar you have opened; false if it was already known */
     findRuin(key) { if (st.ruins.has(key)) return false; st.ruins.add(key); dirty = true; return true; },
     ruinsFound() { return st.ruins.size; },
+    /** f(kind) → whether a toast of that kind shows; null shows everything */
+    setToastFilter(f) { toastFilter = f; if (f) for (let i = queue.length - 1; i >= 0; i--) if (!f(queue[i][0])) queue.splice(i, 1); },
     setGuideDone() { st.guideDone = true; dirty = true; },
     /** f(regionKey, name, isNewForMe) when the player walks into a region */
     onRegion(f) { regionListeners.push(f); },
