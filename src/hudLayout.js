@@ -1,10 +1,10 @@
 // The top of the screen is shared: the character card (left), the map and bag buttons (right), and down the
-// middle the place name, "explorers nearby", the first-minute guide and the first-visit walk's panel.
+// middle the place name, "explorers nearby" and the first-visit walk's panel.
 // Each middle piece keeps its own spot when there's room; on a narrow phone, where it would run into
 // something, it drops to just below whatever it would touch. Measured, not guessed: the card grows
 // with buff chips and the raft panel, and names are long or short.
 const GAP = 6;
-const ORDER = ['place', 'online', 'guide', 'tour', 'compass']; // top to bottom, each clear of all before it
+const ORDER = ['place', 'online', 'tour', 'compass']; // top to bottom, each clear of all before it
 const FIXED = ['leftStack', 'mapBtn', 'bagBtn', 'tourSkip'];
 
 function rectOf(el) {

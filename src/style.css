@@ -90,7 +90,7 @@ kbd{display:inline-block;min-width:1.4em;padding:0 5px;border-radius:5px;border:
 #online{left:50%;transform:translateX(-50%);top:calc(64px + var(--st));padding:3px 10px;border-radius:10px;background:var(--glass);font-size:12px;pointer-events:none}
 #compass{left:50%;transform:translateX(-50%);top:calc(150px + var(--st));padding:4px 12px;border-radius:10px;background:var(--glass);font-size:12px;pointer-events:none;white-space:nowrap}
 
-/* the objective: the first-visit walk and the first-minute guide. No panel — it floats over the world */
+/* the objective: the first-visit walk. No panel — it floats over the world */
 .objective{left:50%;transform:translateX(-50%);top:calc(104px + var(--st));z-index:8;width:min(340px,calc(100vw - 32px));box-sizing:border-box;
   display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;pointer-events:none;text-shadow:var(--shade)}
 .ob-label{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--amber);font-weight:700}
@@ -107,12 +107,9 @@ kbd{display:inline-block;min-width:1.4em;padding:0 5px;border-radius:5px;border:
 .ob-dots i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.35);box-shadow:0 1px 2px rgba(0,0,0,.5);transition:background .3s,width .3s}
 .ob-dots i.done{background:var(--amber-deep)}
 .ob-dots i.now{width:16px;border-radius:3px;background:var(--amber)}
-#guide .ob-main b{font-size:18px}
 /* Skip, out of the way at the edge */
 .skip-pill{top:calc(var(--edge) + var(--st));right:calc(var(--edge) + var(--sr));z-index:9;height:32px;padding:0 14px;border-radius:16px;
   border:1px solid var(--line-2);background:var(--glass);font-size:13px;cursor:pointer;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-#guide{pointer-events:none}
-.ob-skip{pointer-events:auto;background:none;border:0;padding:6px 4px;margin:-6px -4px;color:var(--ink-2);font:inherit;letter-spacing:inherit;text-transform:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer;text-shadow:inherit}
 
 /* ---------- toast: a word about what just happened ---------- */
 #toast{left:50%;top:34%;width:min(420px,calc(100vw - 40px));transform:translate(-50%,-50%);pointer-events:none;text-align:center;opacity:0;transition:opacity .45s,transform .45s;text-shadow:var(--shade)}
@@ -379,7 +376,7 @@ body.creating .hud{display:none!important}
 
 /* ---------- the first visit: what shows, what hides ---------- */
 body.touring #rideBtn,body.touring #emoteBtn,body.touring #bagBtn,body.touring #mapBtn,body.touring #online,
-body.touring #guide,body.touring #compass,body.touring #emoteMenu,body.touring #rideMenu{display:none!important}
+body.touring #compass,body.touring #emoteMenu,body.touring #rideMenu{display:none!important}
 body.touring:not(.tour-make) #campBtn{display:none!important}
 body.touring #campMenu .mi:not([data-k="camp"]){display:none}
 /* a soft dark band at the top while touring, so the objective reads on any sky (not a panel) */

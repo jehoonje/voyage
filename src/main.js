@@ -43,7 +43,6 @@ import { createWorldDB } from './worlddb.js';
 import { createSigns } from './signs.js';
 import { createBots } from './bots.js';
 import { createBiomeProps } from './biomeProps.js';
-import { createGuide } from './guide.js';
 import { COOK, buffChips } from './cooking.js';
 import { CAMP_COST, RELIGHT_COST, SIGN_COST } from './actions.js';
 import { createTour, wantsTour, markTour, tourResult } from './tour.js';
@@ -163,12 +162,11 @@ const actions = createActions({ P, fires, fx, progress, onPickup: (txt) => inven
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, guide, raft, props, vehicles, mines, ruins, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour }; }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour }; }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
-  onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); guide.event('caught'); tour.event('caught'); },
+  onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); },
 });
-const guide = createGuide({ scene, camera, P, world, progress, onFinish: () => refreshContext() });
 const emotes = createEmotes({ onEmote: (k) => net.event('emote', { k }) });
 const raft = createRafts({ scene, P, hero, progress, fx, onPickup: (txt) => inventory.flash(txt), work });
 // level-gated rides (V or the Ride panel): a scooter, a buggy, a hovercraft (see vehicles.js)
@@ -293,7 +291,7 @@ function refreshContext() {
     else if (nearOre) { mode = 'mine'; label = tt(OreLabel[nearOre.kind]); }
     else if (nearProp) { mode = 'use'; label = tt(nearProp.K.label); }
     else if (fishing.canFish()) { // facing open water from the bank (turn away to chop)
-      if (progress.state.lvl >= FISH_LVL || guide.fishingOpen || tour.fishingOpen) { mode = 'fish'; label = tt('Cast'); }
+      if (progress.state.lvl >= FISH_LVL || tour.fishingOpen) { mode = 'fish'; label = tt('Cast'); }
       else { mode = 'fishLocked'; label = tt('Fishing · Lv.{n}', { n: FISH_LVL }); }
     }
     else if ((nearFire = fires.nearest(P.x, P.z, 2.6, true)) && nearFire.mine) { mode = 'douseNear'; label = tt('Put out the fire'); }
@@ -466,7 +464,7 @@ async function campChanged(f, what) {
     wdb.setLit(f.id, f.litUntil);
     const c = myCamps.find((m) => m.id === f.id); if (c) c.litUntil = f.litUntil;
   }
-  if (what === 'made' || what === 'relit') { bots.onFire(f, P, (q) => fires.isLit(q)); guide.event('camp'); }
+  if (what === 'made' || what === 'relit') { bots.onFire(f, P, (q) => fires.isLit(q)); }
   if (what === 'doused') net.event('fireOut', { id: f.id });
   else net.event('fire', { id: f.id, x: f.x, z: f.z, lu: f.litUntil });
 }
@@ -662,7 +660,6 @@ function step(now) {
   net.update(dt, { x: P.x, y: P.y, z: P.z, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: actions.sitting, fishing: fishing.active && fishing.state !== 'trophy' });
   automaton.update(dt);
   bots.update(dt, P);
-  guide.update(dt);
   tour.update(dt, hs, inp.run);
   socialTick(dt);
   draw(now);
@@ -705,11 +702,10 @@ function begin(cont) {
   bots.start(P);
   if (!pos) setTimeout(botCamp, 400); // new here: someone's already got a fire going close by (once the trees are in)
   if (!pos && tourResult() === 'done' && !progress.state.guideDone) {
-    // the first-visit walk already taught chopping, a campfire and fishing: it counts as the guide (paid once)
+    // the first-visit walk taught chopping, a campfire and fishing: a welcome bonus for it (paid once)
     progress.setGuideDone(); markTour('done-paid');
     setTimeout(() => { progress.gain(110); progress.toast('Welcome', tt('Your first walk counts'), tt('+110 XP · go anywhere you like')); }, 1800);
   }
-  setTimeout(() => guide.start(), 2500);
   myCamps = [];
   vehicles.syncLevel();
   wdb.myCamps().then((list) => { if (list.length) myCamps = list; });
