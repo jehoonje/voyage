@@ -4,12 +4,13 @@
 // Each step pays a little XP; the guide can be skipped, and once done it never shows again.
 import * as THREE from 'three';
 import { sample } from './world.js';
+import { t } from './i18n.js';
 
 const STEPS = [
   { id: 'walk', text: 'Walk to the light', xp: 20 },
   { id: 'chop', text: 'Chop a tree for wood', xp: 20 },
-  { id: 'camp', text: 'Make a campfire (Make → Make camp)', xp: 30 },
-  { id: 'fish', text: 'Fish at the water’s edge', xp: 40 },
+  { id: 'camp', text: 'Light a campfire', xp: 30 },
+  { id: 'fish', text: 'Catch a fish at the water’s edge', xp: 40 },
 ];
 
 /** a spot on the bank you can fish from, near (x, z) */
@@ -51,7 +52,7 @@ export function createGuide({ scene, camera, P, world, progress, onFinish }) {
   function show() {
     const s = STEPS[step];
     stepEl.textContent = `${step + 1}/${STEPS.length}`;
-    textEl.textContent = s.text;
+    textEl.textContent = t(s.text);
     box.hidden = false;
     woodAt = progress.count('wood');
     if (s.id === 'walk') {
@@ -63,9 +64,9 @@ export function createGuide({ scene, camera, P, world, progress, onFinish }) {
       }
       setTarget(best || { x: P.x + 20, z: P.z });
     } else if (s.id === 'chop') {
-      const t = world.nearestTree(P.x, P.z, 80);
-      setTarget(t ? { x: t.x, z: t.z, tree: true } : null);
-      if (!t) textEl.textContent = 'Chop a tree for wood (find one nearby)';
+      const tr = world.nearestTree(P.x, P.z, 80);
+      setTarget(tr ? { x: tr.x, z: tr.z, tree: true } : null);
+      if (!tr) textEl.textContent = t('Find a tree and chop it for wood');
     } else if (s.id === 'camp') setTarget(null);
     else if (s.id === 'fish') setTarget(findBank(P.x, P.z));
   }
@@ -75,14 +76,14 @@ export function createGuide({ scene, camera, P, world, progress, onFinish }) {
     progress.gain(s.xp);
     step++;
     if (step >= STEPS.length) { finish(true); return; }
-    progress.toast('Nice!', STEPS[step - 1].text.replace(/ \(.*\)$/, ''), `+${s.xp} XP · next: ${STEPS[step].text.replace(/ \(.*\)$/, '')}`);
+    progress.toast('Nice!', t(STEPS[step - 1].text), t('+{xp} XP · next: {goal}', { xp: s.xp, goal: t(STEPS[step].text) }));
     show();
   }
 
   function finish(completed) {
     step = -1; box.hidden = true; setTarget(null);
     progress.setGuideDone();
-    if (completed) progress.toast('You’re all set', 'Now wander anywhere', 'Every new place you reach fills in the map and gives XP');
+    if (completed) progress.toast('You’re all set', t('Go anywhere you like'), t('Every new place fills in your map and gives XP'));
     onFinish && onFinish();
   }
 
@@ -108,7 +109,7 @@ export function createGuide({ scene, camera, P, world, progress, onFinish }) {
       ring.scale.setScalar(1 + Math.sin(pulse * 3) * 0.08);
       if (id === 'walk' && target && Math.hypot(target.x - P.x, target.z - P.z) < 3) { advance(); return; }
       if (id === 'chop' && progress.count('wood') > woodAt) { advance(); return; }
-      if (id === 'chop' && !target) { const t = world.nearestTree(P.x, P.z, 80); if (t) { setTarget({ x: t.x, z: t.z }); textEl.textContent = STEPS[step].text; } }
+      if (id === 'chop' && !target) { const tr = world.nearestTree(P.x, P.z, 80); if (tr) { setTarget({ x: tr.x, z: tr.z }); textEl.textContent = t(STEPS[step].text); } }
       // the arrow: where the target is, relative to where the camera looks
       if (target) {
         const dx = target.x - P.x, dz = target.z - P.z, d = Math.hypot(dx, dz);
@@ -116,7 +117,7 @@ export function createGuide({ scene, camera, P, world, progress, onFinish }) {
         const ang = Math.atan2(dx, dz) - Math.atan2(fwd.x, fwd.z);
         arrow.style.transform = `rotate(${-ang}rad)`;
         arrow.hidden = d < 3;
-        distEl.textContent = d < 3 ? 'here' : `${Math.round(d)} m`;
+        distEl.textContent = d < 3 ? t('here') : `${Math.round(d)} m`;
       } else { arrow.hidden = true; distEl.textContent = ''; }
     },
   };

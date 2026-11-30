@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { hash2 } from './noise.js';
 import { sample, biome } from './world.js';
 import { models } from './glb.js';
+import { t } from './i18n.js';
 
 const CELL = 132; // one candidate mine per 132 m cell
 const SCAN = 2; // cells searched around the player
@@ -83,10 +84,10 @@ function rockSlab(w, h, d, seed, amp = 0.16) {
 
 /** the four things a seam can hold: label, what it looks like, and what it gives */
 export const ORES = {
-  iron: { label: 'Iron ore', colour: 0x8d9aa8, mat: 'iron', give: [1, 3], xp: 7, hint: 'Heavy, grey, rings under the pick' },
-  copper: { label: 'Copper ore', colour: 0x8fae72, mat: 'copper', give: [1, 2], xp: 8, hint: 'Green streaks in the rock' },
-  coal: { label: 'Coal', colour: 0x272523, mat: 'coal', give: [1, 3], xp: 5, hint: 'Light, black, marks your hands' },
-  quartz: { label: 'Crystal', colour: 0xbfe2e8, mat: 'quartz', give: [1, 2], xp: 12, hint: 'Pale and clear, cold to hold' },
+  iron: { label: 'Iron ore', colour: 0x8d9aa8, mat: 'iron', give: [1, 3], xp: 7, hint: 'Heavy and grey; it rings under the pick' },
+  copper: { label: 'Copper ore', colour: 0x8fae72, mat: 'copper', give: [1, 2], xp: 8, hint: 'Green streaks run through the stone' },
+  coal: { label: 'Coal', colour: 0x272523, mat: 'coal', give: [1, 3], xp: 5, hint: 'Light and black; it smudges your hands' },
+  quartz: { label: 'Crystal', colour: 0xbfe2e8, mat: 'quartz', give: [1, 2], xp: 12, hint: 'Clear and cold to hold' },
 };
 const ORE_LIST = Object.keys(ORES);
 
@@ -504,7 +505,7 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
     if (act || !node) return false;
     const left = (worked.get(node.id) || 0) - deviceNow();
     if (left > 0) {
-      progress.toast('Mine', 'This seam is bare', 'It fills in again in a minute');
+      progress.toast('Mine', t('This seam is bare'), t('It fills in again in a minute'));
       return false;
     }
     P.face = Math.atan2(node.x - P.x, node.z - P.z); // turn to the wall
@@ -559,7 +560,7 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
         if (lanternOn && m && !found.has(m.key)) { // the first time you step inside
           found.add(m.key);
           if (!progress.findMine || progress.findMine(m.key)) progress.gain(15);
-          progress.toast('A mine', 'A timbered working', 'Lantern out — there is ore in these walls');
+          progress.toast('A mine', t('A timbered mine'), t('Lantern out · there is ore in these walls'));
         }
       }
       insideNow = !!m;
@@ -584,7 +585,7 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
           worked.set(n.id, deviceNow() + RESPOND_MS);
           for (const s of n.shiny) s.visible = false;
           n.bare.visible = true;
-          progress.toast('Mined', `${ore.label} +${got}`, ore.hint);
+          progress.toast('Mined', `${t(ore.label)} +${got}`, t(ore.hint));
           act = null;
           return swingPose(1);
         }

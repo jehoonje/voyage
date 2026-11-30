@@ -20,56 +20,61 @@
        One column, so the panels can never overlap and there is no seam between them. -->
   <div id="leftStack" class="hud">
     <div id="stats">
-      <div class="row"><span id="lvl">Me Lv.1</span><span id="area">0.00 km²</span></div>
+      <div class="row"><span id="lvl">Lv.1</span><span id="area">0.00 km²</span></div>
       <div class="bar"><i id="xpbar"></i></div>
       <div class="row sub"><span id="xptxt">0 / 100 XP</span><span id="clock">7:12 AM</span></div>
     </div>
-    <div id="raftSeats" hidden aria-label="Raft">
-      <button id="raftToggle" class="rs-head" type="button" aria-expanded="true" aria-controls="raftBody" aria-label="Raft panel — fold or unfold">
-        <b>Raft</b><small id="raftSeatTag">2 seats</small>
+    <div id="raftSeats" hidden aria-label="Raft" data-i18n-aria>
+      <button id="raftToggle" class="rs-head" type="button" aria-expanded="true" aria-controls="raftBody" aria-label="Fold or unfold the raft panel" data-i18n-aria>
+        <b data-i18n>Raft</b><small id="raftSeatTag"></small>
         <svg class="rs-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4.5 6 8.5 10 4.5"/></svg>
       </button>
       <div id="raftBody">
         <ul id="raftSeatList"></ul>
-        <button id="raftOff" class="rs-off" type="button">Step off <span>E</span></button>
+        <button id="raftOff" class="rs-off" type="button"><span data-i18n>Step off</span> <kbd>E</kbd></button>
       </div>
     </div>
     <div id="buffs" aria-live="polite"></div>
   </div>
   <div id="place" class="hud"><b id="placeName">—</b><small id="placeBiome"></small><small id="placeFirst" hidden></small></div>
-  <div id="guide" class="hud" hidden>
-    <span id="guideArrow" aria-hidden="true">▲</span>
-    <div class="g-txt"><small>Goal <span id="guideStep"></span> <span id="guideDist"></span></small><b id="guideText"></b></div>
-    <button id="guideSkip" type="button" aria-label="Skip the guide">Skip</button>
+  <div id="guide" class="hud objective" hidden>
+    <div class="ob-main">
+      <span id="guideArrow" class="ob-arrow" aria-hidden="true">▲</span>
+      <b id="guideText"></b>
+      <span id="guideDist" class="ob-dist"></span>
+    </div>
+    <small class="ob-label"><span data-i18n>Goal</span> <span id="guideStep"></span> · <button id="guideSkip" class="ob-skip" type="button" data-i18n>Skip</button></small>
   </div>
   <div id="names" class="hud" aria-hidden="true"></div>
   <div id="online" class="hud" hidden></div>
-  <button id="mapBtn" class="hud" aria-label="Open map">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg>
+  <button id="mapBtn" class="hud icon-btn" aria-label="Open map" data-i18n-aria>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg>
   </button>
-  <button id="bagBtn" class="hud" aria-label="Open bag" aria-expanded="false" aria-controls="bag">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 9h14l-1 11H6z"/><path d="M9 9V7a3 3 0 0 1 6 0v2"/><path d="M9 13h6"/></svg>
+  <button id="bagBtn" class="hud icon-btn" aria-label="Open bag" data-i18n-aria aria-expanded="false" aria-controls="bag">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M5 9h14l-1 11H6z"/><path d="M9 9V7a3 3 0 0 1 6 0v2"/><path d="M9 13h6"/></svg>
     <span id="bagCount" class="badge" hidden>0</span>
   </button>
-  <div id="bag" class="hud" role="dialog" aria-labelledby="bagTitle" hidden>
-    <div class="bag-head"><h2 id="bagTitle">Bag</h2><button id="bagClose">Close</button></div>
+  <div id="bag" class="hud sheet" role="dialog" aria-labelledby="bagTitle" hidden>
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <div class="bag-head"><h2 id="bagTitle" data-i18n>Bag</h2><button id="bagClose" class="close-x" aria-label="Close" data-i18n-aria>✕</button></div>
     <div class="tabs" role="tablist">
-      <button role="tab" id="tabBag" aria-selected="true" data-tab="bag">Bag</button>
-      <button role="tab" id="tabFish" aria-selected="false" data-tab="fish">Field guide</button>
-      <button role="tab" id="tabLand" aria-selected="false" data-tab="land">Terrain</button>
-      <button role="tab" id="tabLog" aria-selected="false" data-tab="log">Journal</button>
+      <button role="tab" id="tabBag" aria-selected="true" data-tab="bag" data-i18n>Items</button>
+      <button role="tab" id="tabFish" aria-selected="false" data-tab="fish" data-i18n>Field guide</button>
+      <button role="tab" id="tabLand" aria-selected="false" data-tab="land" data-i18n>Terrain</button>
+      <button role="tab" id="tabLog" aria-selected="false" data-tab="log" data-i18n>Journal</button>
     </div>
     <div id="paneBag" role="tabpanel">
       <p class="slots" id="bagSlots"></p>
       <ul id="bagList" class="rows"></ul>
-      <p id="bagEmpty">Nothing here yet. Chop a tree, or pick what grows on the ground.</p>
+      <p id="bagEmpty" data-i18n>Nothing here yet. Chop a tree or pick something growing nearby.</p>
     </div>
     <div id="paneFish" role="tabpanel" hidden><p class="slots" id="fishCount"></p><ul id="fishList" class="rows"></ul></div>
     <div id="paneLand" role="tabpanel" hidden><p class="slots" id="landCount"></p><ul id="landList" class="rows"></ul></div>
     <div id="paneLog" role="tabpanel" hidden><p class="slots" id="logCount"></p><ul id="logList" class="rows"></ul></div>
   </div>
-  <div id="craft" class="hud" role="dialog" aria-labelledby="craftTitle" hidden>
-    <div class="bag-head"><h2 id="craftTitle">Craft</h2><button id="craftClose">Close</button></div>
+  <div id="craft" class="hud sheet" role="dialog" aria-labelledby="craftTitle" hidden>
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <div class="bag-head"><h2 id="craftTitle" data-i18n>Crafting</h2><button id="craftClose" class="close-x" aria-label="Close" data-i18n-aria>✕</button></div>
     <p class="slots" id="craftNote"></p>
     <ul id="craftList" class="rows"></ul>
   </div>
@@ -77,58 +82,61 @@
   <div id="pickup" class="hud" aria-live="polite"></div>
   <div id="toast" class="hud"><div class="k" id="toastK"></div><div class="t" id="toastT"></div><div class="x" id="toastX"></div></div>
   <div id="joy" class="hud"><div id="knob"></div></div>
-  <button id="runBtn" class="hud act-btn" aria-pressed="false">Run</button>
-  <button id="jumpBtn" class="hud act-btn">Jump</button>
-  <button id="campBtn" class="hud act-btn" aria-expanded="false" aria-controls="campMenu">Make</button>
+  <button id="runBtn" class="hud act-btn" aria-pressed="false" data-i18n>Run</button>
+  <button id="jumpBtn" class="hud act-btn" data-i18n>Jump</button>
+  <button id="campBtn" class="hud act-btn sm" aria-expanded="false" aria-controls="campMenu" data-i18n>Make</button>
   <div id="campMenu" class="hud menu" hidden></div>
-  <button id="rideBtn" class="hud act-btn" aria-expanded="false" aria-controls="rideMenu">Ride</button>
+  <button id="rideBtn" class="hud act-btn sm" aria-expanded="false" aria-controls="rideMenu" data-i18n>Ride</button>
   <div id="rideMenu" class="hud menu" hidden></div>
-  <button id="emoteBtn" class="hud act-btn" aria-expanded="false" aria-controls="emoteMenu">Emote</button>
+  <button id="emoteBtn" class="hud act-btn sm" aria-expanded="false" aria-controls="emoteMenu" data-i18n>Emote</button>
   <div id="emoteMenu" class="hud menu" hidden>
-    <button class="mi" data-emote="wave"><b>Wave</b><small>key 1</small></button>
-    <button class="mi" data-emote="cheer"><b>Cheer</b><small>key 2</small></button>
-    <button class="mi" data-emote="sit"><b>Sit</b><small>key 3</small></button>
-    <button class="mi" data-emote="clap"><b>Clap</b><small>key 4</small></button>
+    <button class="mi" data-emote="wave"><b data-i18n>Wave</b><small class="kb"><kbd>1</kbd></small></button>
+    <button class="mi" data-emote="cheer"><b data-i18n>Cheer</b><small class="kb"><kbd>2</kbd></small></button>
+    <button class="mi" data-emote="sit"><b data-i18n>Sit</b><small class="kb"><kbd>3</kbd></small></button>
+    <button class="mi" data-emote="clap"><b data-i18n>Clap</b><small class="kb"><kbd>4</kbd></small></button>
   </div>
   <div id="fishMeter" class="hud" hidden>
-    <div class="fm-row"><span>Line</span><div class="fm-bar"><i id="fmTension"></i></div></div>
-    <div class="fm-row"><span>Reel</span><div class="fm-bar prog"><i id="fmProgress"></i></div></div>
-    <p>Hold to reel · let go when the line goes red</p>
+    <div class="fm-row"><span data-i18n>Line</span><div class="fm-bar"><i id="fmTension"></i></div></div>
+    <div class="fm-row"><span data-i18n>Reel</span><div class="fm-bar prog"><i id="fmProgress"></i></div></div>
+    <p data-i18n>Hold to reel in · ease off when the line turns red</p>
   </div>
   <div id="work" class="hud" role="progressbar" aria-labelledby="workLabel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
-    <b id="workLabel">Working</b>
+    <b id="workLabel"></b>
     <div class="wk-bar"><i id="workBar"></i></div>
-    <button id="workStop" type="button">Stop</button>
+    <button id="workStop" type="button" data-i18n>Stop</button>
   </div>
   <button id="ctxBtn" class="hud" hidden></button>
   <form id="signDlg" class="hud dlg" hidden>
-    <label for="signText"><b>Put up a sign</b><small>Everyone who passes can read it (40 characters)</small></label>
-    <input id="signText" maxlength="40" autocomplete="off" placeholder="e.g. Moonfins bite here at night">
-    <div class="dlg-row"><button type="button" id="signCancel">Cancel</button><button type="submit" class="ok">Put it up</button></div>
+    <label for="signText"><b data-i18n>Put up a sign</b><small data-i18n>Anyone passing by can read it · up to 40 characters</small></label>
+    <input id="signText" maxlength="40" autocomplete="off" placeholder="e.g. Moonfins bite here at night" data-i18n-ph>
+    <div class="dlg-row"><button type="button" id="signCancel" data-i18n>Cancel</button><button type="submit" class="ok" data-i18n>Put it up</button></div>
   </form>
   <div id="fade" aria-hidden="true"></div>
 
-  <!-- the first visit: a short walk through the basics, before any sign-in (see tour.js) -->
-  <div id="tour" class="hud" role="status" aria-live="polite" hidden>
-    <div class="tr-top"><small id="tourScene"></small><button id="tourSkip" type="button">Skip intro</button></div>
-    <div class="tr-main">
-      <span id="tourArrow" aria-hidden="true" hidden>▲</span>
-      <div class="tr-txt"><b id="tourText"></b><small id="tourHint"></small></div>
-      <span id="tourDist"></span>
+  <!-- the first visit: a short walk through the basics, before any sign-in (see tour.js).
+       No panel: the objective floats over the world, readable from its own shadow. -->
+  <div id="tour" class="hud objective" role="status" aria-live="polite" hidden>
+    <small id="tourScene" class="ob-label"></small>
+    <div class="ob-main">
+      <span id="tourArrow" class="ob-arrow" aria-hidden="true" hidden>▲</span>
+      <b id="tourText"></b>
+      <span id="tourDist" class="ob-dist"></span>
     </div>
-    <div class="tr-meter" id="tourMeterWrap" hidden><i id="tourMeter"></i></div>
-    <div class="tr-dots" id="tourDots" aria-hidden="true"></div>
+    <small id="tourHint" class="ob-hint"></small>
+    <div class="ob-meter" id="tourMeterWrap" hidden><i id="tourMeter"></i></div>
+    <div class="ob-dots" id="tourDots" aria-hidden="true"></div>
   </div>
+  <button id="tourSkip" class="hud skip-pill" type="button" hidden data-i18n>Skip</button>
   <div id="tourFinger" aria-hidden="true" hidden><i></i></div>
   <div id="tourTap" aria-hidden="true" hidden><svg viewBox="0 0 48 64"><path d="M18 30V8.5a4.5 4.5 0 0 1 9 0V26l11.6 2.6a6 6 0 0 1 4.7 6.6l-2 16.3A9 9 0 0 1 32.4 59H22a9 9 0 0 1-7.3-3.7L5.6 42.8a4.3 4.3 0 0 1 6.3-5.8L18 42z"/></svg><b></b></div>
   <div id="tourCard" aria-live="polite" hidden><small></small><h2></h2><p></p></div>
-  <div id="tourIntro" hidden>
+  <div id="tourIntro" class="screen" hidden>
     <div class="card">
-      <div class="eyebrow">A calm exploration game</div>
-      <h1>The Unknown Continent</h1>
-      <p class="pitch">Before anything else, take a short walk. Two minutes, no sign-in — you'll wake up in a meadow.</p>
-      <button class="go" id="tiGo" type="button" disabled>Getting your explorer ready…</button>
-      <button class="link" id="tiSkip" type="button">Skip to sign-in</button>
+      <div class="eyebrow" data-i18n>A calm exploration game</div>
+      <h1 data-i18n>The Unknown Continent</h1>
+      <p class="pitch" data-i18n>Before you sign in, take a short walk. It only takes two minutes.</p>
+      <button class="go" id="tiGo" type="button" disabled data-i18n>Preparing your explorer…</button>
+      <button class="link" id="tiSkip" type="button" data-i18n>Skip to sign-in</button>
     </div>
   </div>
 
@@ -136,96 +144,108 @@
   <div id="show" hidden>
     <div id="shSlides"></div>
     <div id="shBars" aria-hidden="true"></div>
-    <button id="shSkip" type="button">Skip</button>
-    <div id="shNav"><button id="shPrev" type="button" aria-label="Previous"></button><button id="shNext" type="button" aria-label="Next"></button></div>
-    <button class="go" id="shGo" type="button" hidden>Begin your journey</button>
+    <button id="shSkip" class="skip-pill" type="button" data-i18n>Skip</button>
+    <div id="shNav"><button id="shPrev" type="button" aria-label="Previous" data-i18n-aria></button><button id="shNext" type="button" aria-label="Next" data-i18n-aria></button></div>
+    <button class="go" id="shGo" type="button" hidden data-i18n>Begin your journey</button>
   </div>
 
   <div id="stars" class="hud" role="dialog" aria-labelledby="stName" hidden>
-    <canvas id="starCv" width="560" height="380" aria-label="The night sky"></canvas>
+    <canvas id="starCv" width="560" height="380" aria-label="The night sky" data-i18n-aria></canvas>
     <div class="st-txt"><b id="stName"></b><small id="stDesc"></small><small id="stCount"></small></div>
-    <button id="stClose" type="button">Step back <span>E</span></button>
+    <button id="stClose" type="button"><span data-i18n>Step back</span> <kbd>E</kbd></button>
   </div>
 
   <div id="map" hidden>
     <canvas id="mapCv"></canvas>
     <div id="mapTop">
-      <div><h2>Explorer's Map</h2><p id="mapStat"></p></div>
-      <button id="closeMap">Close</button>
+      <div><h2 data-i18n>Explorer's Map</h2><p id="mapStat"></p></div>
+      <button id="closeMap" class="close-x" aria-label="Close" data-i18n-aria>✕</button>
     </div>
     <div id="legend"></div>
     <div class="mbtns">
-      <button class="mb" id="zin" aria-label="Zoom in">+</button>
-      <button class="mb" id="zout" aria-label="Zoom out">−</button>
-      <button class="mb" id="zme" aria-label="My location">◎</button>
+      <button class="mb" id="zin" aria-label="Zoom in" data-i18n-aria>+</button>
+      <button class="mb" id="zout" aria-label="Zoom out" data-i18n-aria>−</button>
+      <button class="mb" id="zme" aria-label="My location" data-i18n-aria>◎</button>
     </div>
   </div>
 
-  <div id="start">
+  <div id="start" class="screen">
     <div class="card">
-      <div class="eyebrow">A calm exploration game</div>
-      <h1>The Unknown Continent</h1>
-      <p class="pitch">Walk an endless continent, fill in the map, fish the rivers and rest by a campfire with other explorers.</p>
-      <div class="do3"><span><b>Explore</b>new land = XP</span><span><b>Fish</b>10 kinds to find</span><span><b>Camp</b>cook, rest, travel</span></div>
-      <ul>
-        <li>Drag on the left · move</li>
-        <li>Drag on the right · look around</li>
-        <li>Keyboard: WASD · Shift run · Space jump · E interact / pick / fish / board · C camp · R raft · I bag · M map</li>
+      <div class="eyebrow" data-i18n>A calm exploration game</div>
+      <h1 data-i18n>The Unknown Continent</h1>
+      <p class="pitch" data-i18n>Walk an endless continent, fill in your map, fish its rivers and share a campfire with other explorers.</p>
+      <div class="do3">
+        <span><b data-i18n>Explore</b><i data-i18n>New ground, new XP</i></span>
+        <span><b data-i18n>Fish</b><i data-i18n>10 species to catch</i></span>
+        <span><b data-i18n>Camp</b><i data-i18n>Cook, rest, travel</i></span>
+      </div>
+      <ul class="howto">
+        <li class="touch-only" data-i18n>Drag the left side to move · the right side to look</li>
+        <li class="keys-only" data-i18n>WASD move · Shift run · Space jump · E act · C make · I bag · M map</li>
       </ul>
-      <p id="auLoading" class="au-msg" role="status">Loading…</p>
+      <p id="auLoading" class="au-msg" role="status" data-i18n>Loading…</p>
 
       <!-- not signed in: two choices first; the sign-in methods open on demand -->
       <div id="authBox" hidden>
         <div id="authChoice">
-          <button class="go" id="auOpen" type="button">Sign in</button>
-          <button class="go ghost" id="goGuest" type="button">Play as guest</button>
-          <p class="au-note">Signed in, your progress is saved to your account. As a guest it's gone when you close the page.</p>
+          <button class="go" id="auOpen" type="button" data-i18n>Sign in</button>
+          <button class="go ghost" id="goGuest" type="button" data-i18n>Play as guest</button>
+          <p class="au-note" data-i18n>Sign in to pick up where you left off on any device. Guest progress ends when you close the page.</p>
         </div>
         <div id="authMethods" hidden>
-          <button class="sso google" id="auGoogle" type="button">Continue with Google</button>
-          <button class="sso kakao" id="auKakao" type="button">Continue with Kakao</button>
-          <div class="or"><span>or with email</span></div>
+          <button class="sso google" id="auGoogle" type="button" data-i18n>Continue with Google</button>
+          <button class="sso kakao" id="auKakao" type="button" data-i18n>Continue with Kakao</button>
+          <div class="or"><span data-i18n>or use email</span></div>
           <form id="auForm" novalidate>
-            <input id="auEmail" type="email" autocomplete="email" inputmode="email" placeholder="Email" aria-label="Email" required>
-            <input id="auPass" type="password" autocomplete="current-password" placeholder="Password (8+ characters for a new account)" aria-label="Password" minlength="6" required>
-            <div class="au-row"><button class="go" id="auIn" type="submit">Sign in</button><button class="go ghost" id="auUp" type="button">Create account</button></div>
+            <input id="auEmail" type="email" autocomplete="email" inputmode="email" placeholder="Email" aria-label="Email" data-i18n-ph data-i18n-aria required>
+            <input id="auPass" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" data-i18n-ph data-i18n-aria minlength="6" required>
+            <div class="au-row"><button class="go" id="auIn" type="submit" data-i18n>Sign in</button><button class="go ghost" id="auUp" type="button" data-i18n>Create account</button></div>
           </form>
-          <button class="link" id="auForgot" type="button">Forgot password?</button>
-          <button class="link" id="auBack" type="button">← Back</button>
+          <button class="link" id="auForgot" type="button" data-i18n>Forgot your password?</button>
+          <button class="link" id="auBack" type="button" data-i18n>← Back</button>
         </div>
         <p class="au-msg" id="auMsg" role="status" aria-live="polite"></p>
       </div>
 
       <!-- arrived from a password-reset email -->
       <form id="auReset" hidden novalidate>
-        <input id="auNewPass" type="password" autocomplete="new-password" placeholder="New password (at least 8 characters)" aria-label="New password" minlength="8" required>
-        <button class="go" type="submit">Set new password</button>
+        <input id="auNewPass" type="password" autocomplete="new-password" placeholder="New password (8+ characters)" aria-label="New password" data-i18n-ph data-i18n-aria minlength="8" required>
+        <button class="go" type="submit" data-i18n>Save new password</button>
         <p class="au-msg" id="auResetMsg" role="status" aria-live="polite"></p>
       </form>
 
       <!-- signed in (or guest): play -->
       <div id="playBox" hidden>
-        <p class="who"><span id="whoName"></span> · <button class="inline" id="auOut" type="button">Sign out</button></p>
-        <button class="go" id="goNew">Start exploring</button>
-        <button class="go" id="goCont" hidden>Continue</button>
-        <button class="link" id="goEdit" hidden>Restyle my character and continue</button>
+        <p class="who"><span id="whoName"></span> · <button class="inline" id="auOut" type="button" data-i18n>Sign out</button></p>
+        <button class="go" id="goNew" data-i18n>Start exploring</button>
+        <button class="go" id="goCont" hidden data-i18n>Continue</button>
+        <button class="link" id="goEdit" hidden data-i18n>Change your look, then continue</button>
       </div>
     </div>
   </div>
 
+  <!-- the language, from the flag in the corner of the start screens; its choices open beneath it -->
+  <div id="langPick" hidden>
+    <button id="langBtn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="langList" aria-label="Language" data-i18n-aria>
+      <span class="flag" id="langFlag"></span><span id="langName"></span>
+      <svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4.5 6 8.5 10 4.5"/></svg>
+    </button>
+    <div id="langList" role="listbox" aria-label="Language" data-i18n-aria hidden></div>
+  </div>
+
   <div id="creator" hidden>
-    <div id="crStage" aria-label="Character preview · drag sideways to turn"></div>
-    <div id="crMotion" role="group" aria-label="Preview motion">
-      <button data-m="idle" aria-pressed="true">Stand</button><button data-m="walk" aria-pressed="false">Walk</button><button data-m="run" aria-pressed="false">Run</button><button data-m="jump" aria-pressed="false">Jump</button><button data-m="swim" aria-pressed="false">Swim</button>
+    <div id="crStage" aria-label="Character preview · drag sideways to turn" data-i18n-aria></div>
+    <div id="crMotion" role="group" aria-label="Preview motion" data-i18n-aria>
+      <button data-m="idle" aria-pressed="true" data-i18n>Stand</button><button data-m="walk" aria-pressed="false" data-i18n>Walk</button><button data-m="run" aria-pressed="false" data-i18n>Run</button><button data-m="jump" aria-pressed="false" data-i18n>Jump</button><button data-m="swim" aria-pressed="false" data-i18n>Swim</button>
     </div>
-    <div id="crBusy" role="status" hidden>Building…</div>
+    <div id="crBusy" role="status" hidden data-i18n>Getting ready…</div>
     <div id="crPanel">
-      <div class="cr-head"><h2>Create your character</h2><button id="crRandom">Random</button></div>
-      <div id="crTabs" role="tablist" aria-label="Part to style"></div>
+      <div class="cr-head"><h2 data-i18n>Make your explorer</h2><button id="crRandom" data-i18n>Shuffle</button></div>
+      <div id="crTabs" role="tablist" aria-label="Part to style" data-i18n-aria></div>
       <div id="crBody"></div>
       <div class="cr-foot">
-        <label class="cr-name" for="crName">Name others see <input id="crName" maxlength="16" autocomplete="nickname" placeholder="Explorer"></label>
-        <button class="go" id="crDone">Set off like this</button>
+        <label class="cr-name" for="crName"><span data-i18n>Name</span> <input id="crName" maxlength="16" autocomplete="nickname" placeholder="Explorer" data-i18n-ph></label>
+        <button class="go" id="crDone" data-i18n>Set off</button>
       </div>
     </div>
   </div>

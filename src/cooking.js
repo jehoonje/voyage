@@ -1,10 +1,12 @@
 // Cooking a fish at a lit campfire: eat it for a while of quicker feet and (for better fish) quicker bites.
 // Buffs run on the shared clock, so they keep counting down while you're away.
 export const COOK = {
-  Common: { speed: 0.1, bite: 0, secs: 180, text: 'moving 10% faster for 3 min' },
-  Uncommon: { speed: 0.15, bite: 0.25, secs: 240, text: 'faster feet and quicker bites for 4 min' },
-  Rare: { speed: 0.25, bite: 0.4, secs: 360, text: 'much faster feet and quicker bites for 6 min' },
+  Common: { speed: 0.1, bite: 0, secs: 180, text: '10% faster for 3 min' },
+  Uncommon: { speed: 0.15, bite: 0.25, secs: 240, text: 'faster and quicker bites for 4 min' },
+  Rare: { speed: 0.25, bite: 0.4, secs: 360, text: 'much faster and quicker bites for 6 min' },
 };
+
+import { t } from './i18n.js';
 
 /** "2:05" */
 export const mmss = (ms) => { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -13,8 +15,8 @@ export const mmss = (ms) => { const s = Math.ceil(ms / 1000); return Math.floor(
 export function buffChips(progress) {
   const out = [];
   const sp = progress.buff('speed'), bi = progress.buff('bite'), si = progress.buff('sight');
-  if (sp.k) out.push(`Swift +${Math.round(sp.k * 100)}% · ${mmss(sp.left)}`);
-  if (bi.k) out.push(`Lucky line · ${mmss(bi.left)}`);
-  if (si.k) out.push(`Wide eyes +${Math.round(si.k)} · ${mmss(si.left)}`);
+  if (sp.k) out.push(`${t('Swift')} +${Math.round(sp.k * 100)}% · ${mmss(sp.left)}`);
+  if (bi.k) out.push(`${t('Lucky line')} · ${mmss(bi.left)}`);
+  if (si.k) out.push(`${t('Wide eyes')} +${Math.round(si.k)} · ${mmss(si.left)}`);
   return out;
 }

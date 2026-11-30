@@ -10,6 +10,8 @@
 //   work.cancel('Moved away');        // the player's own cancel button, a jump, a dive
 //
 // The gauge is #work in index.html: a label and a bar that fills.
+import { t } from './i18n.js';
+
 export const CANCEL_MOVE = 0.9; // metres from where the hands started
 
 export function createWork({ progress, rate = 1 } = {}) {
@@ -38,7 +40,7 @@ export function createWork({ progress, rate = 1 } = {}) {
     get fraction() { return job ? Math.min(1, job.t / job.dur) : 0; },
 
     /** begin a piece of work; false when the hands are already full */
-    start({ label: text = 'Working', secs = 2.5, done = null, onCancel = null } = {}) {
+    start({ label: text = t('Working…'), secs = 2.5, done = null, onCancel = null } = {}) {
       if (job) return false;
       job = { label: text, dur: Math.max(0.5, secs), t: 0, done, onCancel, x: null, z: null };
       label(text); show(true); paint(0);
@@ -55,7 +57,7 @@ export function createWork({ progress, rate = 1 } = {}) {
       job = null;
       show(false); paint(0);
       if (j.onCancel) j.onCancel(why);
-      if (progress && progress.toast && why) progress.toast('Stopped', j.label, why);
+      if (progress && progress.toast && why) progress.toast('Stopped', j.label, t(why));
       return true;
     },
 

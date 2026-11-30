@@ -4,6 +4,7 @@ import { sample, biome, BIOME_NAME } from './world.js';
 import { store } from './store.js';
 import { perksFor, PERKS } from './perks.js';
 import { serverNow } from './clock.js';
+import { t, isKo } from './i18n.js';
 
 export const CELL = 16;
 export const REGION = 350;
@@ -22,9 +23,17 @@ const NOUN = {
   desert: ['Desert', 'Dunes', 'Wastes'], meadow: ['Meadow', 'Fields', 'Hills'], forest: ['Forest', 'Woods', 'Trail'],
   jungle: ['Wilds', 'Jungle', 'Tangle'], mountain: ['Range', 'Peak', 'Highlands'], snow: ['Snowfields', 'Icecap', 'Frost Ridge'],
 };
+// the same names in Korean, word for word in the same order (so a place keeps its name across languages)
+const ADJ_KO = ['속삭이는', '잊힌', '황금빛', '안개 낀', '고요한', '진홍빛', '별빛', '바람 부는', '오래된', '쪽빛', '은빛', '그늘진', '새벽', '메아리치는'];
+const NOUN_KO = {
+  sea: ['바다', '만', '해협'], river: ['강', '시내', '여울'], beach: ['해안', '모래밭', '모래톱'],
+  desert: ['사막', '모래언덕', '황무지'], meadow: ['초원', '들판', '언덕'], forest: ['숲', '수풀', '오솔길'],
+  jungle: ['밀림', '정글', '덤불'], mountain: ['산맥', '봉우리', '고원'], snow: ['설원', '빙원', '서리 능선'],
+};
 export function regionName(rx, rz, b) {
-  const a = hash2(rx * 13 + 5, rz * 29 - 7), c = hash2(rx - 3, rz * 3 + 1), ns = NOUN[b];
-  return ADJ[Math.floor(a * ADJ.length)] + ' ' + ns[Math.floor(c * ns.length)];
+  const a = hash2(rx * 13 + 5, rz * 29 - 7), c = hash2(rx - 3, rz * 3 + 1);
+  const adj = isKo ? ADJ_KO : ADJ, ns = (isKo ? NOUN_KO : NOUN)[b];
+  return adj[Math.floor(a * adj.length)] + ' ' + ns[Math.floor(c * ns.length)];
 }
 
 export function createProgress() {
@@ -45,7 +54,7 @@ export function createProgress() {
     const q = queue.shift();
     if (!q) { busy = false; return; }
     busy = true;
-    $('toastK').textContent = q[0]; $('toastT').textContent = q[1]; $('toastX').textContent = q[2];
+    $('toastK').textContent = t(q[0]); $('toastT').textContent = q[1]; $('toastX').textContent = q[2]; // the kind is an English key (filters use it)
     const el = $('toast');
     el.classList.add('on');
     setTimeout(() => { el.classList.remove('on'); setTimeout(next, 500); }, 2300);
@@ -55,7 +64,7 @@ export function createProgress() {
 
   function hud() {
     const nd = need(st.lvl);
-    $('lvl').textContent = 'Me Lv.' + st.lvl;
+    $('lvl').textContent = t('Me · Lv.{n}', { n: st.lvl });
     $('xpbar').style.width = (st.xp / nd) * 100 + '%';
     $('xptxt').textContent = st.xp + ' / ' + nd + ' XP';
     $('area').textContent = areaKm2().toFixed(2) + ' km²';
@@ -66,9 +75,9 @@ export function createProgress() {
     st.xp += n; dirty = true;
     while (st.xp >= need(st.lvl)) {
       st.xp -= need(st.lvl); st.lvl++;
-      const note = st.lvl === FISH_LVL ? 'Fishing unlocked · a little quicker on your feet'
-        : st.lvl <= PACE_MAX_LVL ? 'A little quicker on your feet' : 'Farther places are calling';
-      toast('Level up', 'Me Lv.' + st.lvl, note);
+      const note = st.lvl === FISH_LVL ? t('Fishing unlocked · you walk a little faster')
+        : st.lvl <= PACE_MAX_LVL ? t('You walk a little faster') : t('Farther places are calling');
+      toast('Level up', t('Lv.{n}', { n: st.lvl }), note);
     }
     hud();
   }
@@ -178,9 +187,9 @@ export function createProgress() {
         lastPlace = rk;
         const nm = regionName(rx, rz, b);
         $('placeName').textContent = nm;
-        $('placeBiome').textContent = BIOME_NAME[b];
+        $('placeBiome').textContent = t(BIOME_NAME[b]);
         const isNew = !st.regions.has(rk);
-        if (!st.biomes.has(b)) { st.biomes.add(b); refreshPerks(); toast('New terrain', BIOME_NAME[b], PERKS[b].text + ' · +100 XP'); gain(100); }
+        if (!st.biomes.has(b)) { st.biomes.add(b); refreshPerks(); toast('New terrain', t(BIOME_NAME[b]), t(PERKS[b].text) + ' · +100 XP'); gain(100); }
         else if (isNew) { toast('Region discovered', nm, '+25 XP'); gain(25); }
         st.regions.add(rk); dirty = true;
         regionListeners.forEach((f) => f(rk, nm, isNew));

@@ -13,6 +13,8 @@ import * as THREE from 'three';
 import { sample, WATER_LEVEL } from './world.js';
 import { SWIM_Y, SWIM_DEPTH } from './physics.js';
 
+import { t } from './i18n.js';
+
 export const RAFT_COST = 4; // wood, against 6 for a campfire
 const BOARD_DIST = 5.2, SWIM_BOARD_DIST = 3.0;
 const SPEED = 6.2; // m/s at full effort (run 4.8)
@@ -328,7 +330,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
     if (!elSeats) return;
     if (elToggle) elToggle.setAttribute('aria-expanded', folded ? 'false' : 'true');
     if (elBody) elBody.hidden = folded;
-    if (elTag) elTag.textContent = folded ? `${SEATS.filter((s) => riding && riding.taken[s.id]).length} / 2` : '2 seats';
+    if (elTag) elTag.textContent = folded ? `${SEATS.filter((s) => riding && riding.taken[s.id]).length} / 2` : t('2 seats');
   }
 
   function hud() {
@@ -344,9 +346,9 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
     if (elList) elList.innerHTML = SEATS.map((s) => {
       const who = riderName(riding, s);
       const on = s.id === seatId;
-      const seatName = `Seat ${s.id + 1}`;
-      const label = who === 'You' ? `${seatName} · you` : who ? `${seatName} · ${who}` : `${seatName} · empty`;
-      const job = who && !on ? s.job : on ? s.job : 'Tap to sit here';
+      const seatName = t('Seat {n}', { n: s.id + 1 });
+      const label = who === 'You' ? `${seatName} · ${t('you')}` : who ? `${seatName} · ${who === 'A traveller' ? t(who) : who}` : `${seatName} · ${t('empty')}`;
+      const job = who || on ? t(s.job) : t('Tap to sit here');
       return `<li><button type="button" class="rs-seat${on ? ' on' : ''}${who && !on ? ' taken' : ''}" data-seat="${s.id}" aria-pressed="${on}">`
         + `<span class="dot"></span><span class="txt"><b>${label}</b><small>${job}</small></span></button></li>`;
     }).join('');
@@ -364,17 +366,17 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
 
   /** start lashing a raft together; it is launched as the animation finishes (raft.busy until then) */
   function build() {
-    if (riding) { progress.toast('Raft', 'Step off first', 'You are already aboard one'); return null; }
+    if (riding) { progress.toast('Raft', t('Step off first'), t("You're already on a raft")); return null; }
     if (craft) return null; // already building
-    if (work && work.busy) { progress.toast('Raft', 'Your hands are full', 'Finish what you are making first'); return null; }
+    if (work && work.busy) { progress.toast('Raft', t('Your hands are full'), t('Finish what you are making first')); return null; }
     const spot = launchSpot();
     if (!spot) {
-      progress.toast('Raft', 'No water to launch on', `Find a beach, a river or the sea — within ${LAUNCH_REACH} m`);
+      progress.toast('Raft', t('No water to launch on'), t('Find a beach, river or sea within {n} m', { n: LAUNCH_REACH }));
       return null;
     }
     const have = progress.count('wood');
     if (!progress.takeItem('wood', RAFT_COST)) {
-      progress.toast('Raft', 'Not enough wood', `${have} / ${RAFT_COST} · chop trees to gather more`);
+      progress.toast('Raft', t('Not enough wood'), t('{have} / {need} · chop trees for more', { have, need: RAFT_COST }));
       return null;
     }
     onPickup && onPickup(`Wood −${RAFT_COST}`);
@@ -383,13 +385,13 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
     // the lashing runs behind the work gauge; walking off gives the wood back
     if (work && work.start) {
       work.start({
-        label: 'Lashing the raft together',
+        label: t('Lashing the raft together'),
         secs: CRAFT_TIME,
         done: () => { if (craft) launchCraft(); },
         onCancel: () => {
           craft = null;
           progress.addItem('wood', RAFT_COST);
-          progress.toast('Raft', 'Raft left unfinished', `Your ${RAFT_COST} wood is back in the bag`);
+          progress.toast('Raft', t('Raft left unfinished'), t('Your {n} wood is back in your bag', { n: RAFT_COST }));
         },
       });
       work.anchor(P.x, P.z);
@@ -408,7 +410,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
     const cw = Math.cos(c.a), sw = Math.sin(c.a);
     fx.splash(r.x, WATER_LEVEL + 0.14, r.z, 16);
     for (const lz of [0.9, -0.9]) fx.splash(r.x + lz * sw, WATER_LEVEL + 0.08, r.z + lz * cw, 6);
-    progress.toast('Raft', 'Raft launched', c.d > BOARD_DIST ? 'Wade out and press E to climb aboard' : 'Press E to climb aboard');
+    progress.toast('Raft', t('Raft launched'), c.d > BOARD_DIST ? t('Wade out and climb aboard') : t('Climb aboard'));
     progress.gain(8);
     return r;
   }
@@ -456,8 +458,8 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
     P.x = w.x; P.z = w.z; P.y = r.deckY;
     P.vx = Math.sin(r.hdg) * r.speed; P.vz = Math.cos(r.hdg) * r.speed;
     fx.splash(w.x, WATER_LEVEL + 0.18, w.z, 5);
-    progress.toast('Raft', seat.id === 0 ? 'Aboard' : 'Aboard · bow seat',
-      seat.id === 0 ? 'Push the stick to row · E to step off' : 'Watching the water ahead');
+    progress.toast('Raft', t(seat.id === 0 ? 'Aboard' : 'Aboard · bow seat'),
+      t(seat.id === 0 ? 'Push the stick to row' : 'Watching the water ahead'));
     hud();
     return true;
   }
@@ -468,7 +470,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
     const s = SEATS.find((x) => x.id === id);
     if (!s) return false;
     if (riding.taken[id]) {
-      progress.toast('Raft', 'That seat is taken', `${riderName(riding, s)} is sitting there`);
+      progress.toast('Raft', t('That seat is taken'), t('{name} is sitting there', { name: riderName(riding, s) }));
       return false;
     }
     riding.taken[seatId] = null;
@@ -505,14 +507,14 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
       const s = sample(land.x, land.z);
       P.x = land.x; P.z = land.z; P.y = s.h;
       P.swim = false; P.grounded = true; P.vy = 0; P.vx = P.vz = 0;
-      progress.toast('Raft', 'Ashore', 'The raft waits a minute, then drifts away');
+      progress.toast('Raft', t('Ashore'), t('The raft waits a minute, then drifts away'));
     } else {
       const c = Math.cos(r.hdg), s = Math.sin(r.hdg);
       P.x = r.x + c * (HALF_W + 0.55); P.z = r.z - s * (HALF_W + 0.55);
       const h = sample(P.x, P.z).h;
       P.y = Math.max(h, SWIM_Y);
       P.swim = h < SWIM_DEPTH; P.grounded = true; P.vy = 0; P.vx = P.vz = 0;
-      progress.toast('Raft', 'Over the side', 'No landing here — you swim');
+      progress.toast('Raft', t('Over the side'), t('No place to land here · swim for it'));
     }
     hud();
     return true;

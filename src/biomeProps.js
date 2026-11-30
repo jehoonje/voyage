@@ -7,6 +7,7 @@
 // and props are plain meshes (a handful of triangles) that three can frustum-cull, so a dozen of them
 // in view cost next to nothing.
 import * as THREE from 'three';
+import { t } from './i18n.js';
 import { hash2 } from './noise.js';
 import { models } from './glb.js';
 import { sample, biome } from './world.js';
@@ -91,7 +92,7 @@ export const KINDS = {
       if (progress.addItem('shell', 1)) onPickup('Shell +1');
       progress.gain(4);
       fx.sparkle(p.x, p.y + 0.35, p.z, 4, 0xfff2d2);
-      progress.toast('Beachcombing', 'A shell for the bag', 'Pale, smooth, still cold');
+      progress.toast('Beachcombing', t('A shell for the bag'), t('Pale, smooth and cool'));
     },
   },
 
@@ -109,7 +110,7 @@ export const KINDS = {
       const note = pick(NOTES);
       progress.gain(6);
       fx.sparkle(p.x, p.y + 0.6, p.z, 5, 0xbfe8d2);
-      progress.toast(note[0], note[1], note[2]);
+      progress.toast(note[0], t(note[1]), t(note[2]));
     },
   },
 
@@ -132,7 +133,7 @@ export const KINDS = {
       if (progress.addItem('flowers', 1)) onPickup('Wildflowers +1');
       progress.gain(3);
       fx.sparkle(p.x, p.y + 0.4, p.z, 4, 0xffe4f2);
-      progress.toast('Picked', 'A bunch of wildflowers', 'Tucked into the bag');
+      progress.toast('Picked', t('A bunch of wildflowers'), t('Tucked into the bag'));
     },
   },
 
@@ -155,7 +156,7 @@ export const KINDS = {
       progress.addBuff('bite', 0.3, 150);
       progress.gain(12);
       fx.sparkle(p.x, p.y + 0.4, p.z, 8, 0xd8ffa0);
-      progress.toast('Lucky find', 'A four-leaf clover', 'Bites come sooner for 2 min · +12 XP');
+      progress.toast('Lucky find', t('A four-leaf clover'), t('Bites come sooner for 2 min · +12 XP'));
     },
   },
 
@@ -176,7 +177,7 @@ export const KINDS = {
       if (progress.addItem('berry', 2)) onPickup('Berries +2');
       progress.gain(3);
       fx.sparkle(p.x, p.y + 0.6, p.z, 4, 0xf5b0bb);
-      progress.toast('Foraged', 'A handful of berries', 'Sweet, a little tart');
+      progress.toast('Foraged', t('A handful of berries'), t('Sweet, a little tart'));
     },
   },
 
@@ -198,7 +199,7 @@ export const KINDS = {
       progress.addBuff('sight', 1, 120);
       progress.gain(5);
       fx.sparkle(p.x, p.y + 0.5, p.z, 8, 0x8bffe4);
-      progress.toast('Gathered', 'A glow cap', 'The map opens a little wider for 2 min');
+      progress.toast('Gathered', t('A glow cap'), t('You see more of the map for 2 min'));
     },
   },
 
@@ -219,7 +220,7 @@ export const KINDS = {
       progress.gain(15);
       progress.addBuff('sight', 1, 150);
       fx.sparkle(p.x + Math.sin(p.face) * 0.4, p.y + 1.3, p.z + Math.cos(p.face) * 0.4, 10, 0xffcf7a);
-      progress.toast('An old carving', 'A row of worn marks', 'Follow the water east · map wider for 2 min');
+      progress.toast('An old carving', t('A row of worn marks'), t('Follow the water east · you see more of the map for 2 min'));
     },
   },
 
@@ -242,7 +243,7 @@ export const KINDS = {
       progress.addBuff('speed', 0.15, 150);
       progress.gain(5);
       fx.splash(p.x, p.y + 0.5, p.z, 8);
-      progress.toast('Fresh water', 'A long drink', 'Faster on your feet for 2 min');
+      progress.toast('Fresh water', t('A long drink'), t('Faster on your feet for 2 min'));
     },
   },
 
@@ -262,7 +263,7 @@ export const KINDS = {
       if (progress.addItem('fruit', 1)) onPickup('Cactus fruit +1');
       progress.gain(4);
       fx.sparkle(p.x, p.y + 0.8, p.z, 4, 0xffb9a0);
-      progress.toast('Picked', 'A cactus fruit', 'Warm from the sun, worth the spines');
+      progress.toast('Picked', t('A cactus fruit'), t('Warm from the sun, worth the spines'));
     },
   },
 
@@ -281,7 +282,7 @@ export const KINDS = {
     use({ progress, fx, p }) {
       progress.gain(8);
       fx.chips(p.x, p.y + 0.7, p.z, 4, p.y);
-      progress.toast('Cairn', 'You add a stone', "Someone else's stack, a little taller now · +8 XP");
+      progress.toast('Cairn', t('You add a stone'), t("Someone's stack stands a little taller · +8 XP"));
     },
     nothing: 'You already left a stone here',
   },
@@ -303,7 +304,7 @@ export const KINDS = {
       progress.addBuff('speed', 0.2, 180);
       progress.gain(6);
       fx.steam(p.x, p.y + 0.6, p.z, 8);
-      progress.toast('Hot spring', 'A warm soak', 'Faster on your feet for 3 min');
+      progress.toast('Hot spring', t('A warm soak'), t('Faster on your feet for 3 min'));
     },
   },
 
@@ -325,7 +326,7 @@ export const KINDS = {
       if (progress.addItem('crystal', 1)) onPickup('Ice crystal +1');
       progress.gain(5);
       fx.chips(p.x, p.y + 0.6, p.z, 6, p.y);
-      progress.toast('Chipped off', 'An ice crystal', 'Cold enough to sting through a glove');
+      progress.toast('Chipped off', t('An ice crystal'), t('Cold enough to sting through gloves'));
     },
   },
 };
@@ -505,7 +506,7 @@ export function createBiomeProps({ scene, world, P, progress, fx, onPickup }) {
     if (act || !p) return false;
     const left = (used.get(p.id) || 0) - deviceNow();
     if (left > 0) {
-      progress.toast(p.K === KINDS.cairn ? 'Cairn' : 'Already picked', p.K.nothing || 'Nothing left here', 'It comes back before long');
+      progress.toast(p.K === KINDS.cairn ? 'Cairn' : 'Already picked', t(p.K.nothing || 'Nothing left here'), t('It grows back before long'));
       return false;
     }
     P.face = Math.atan2(p.x - P.x, p.z - P.z); // turn to it

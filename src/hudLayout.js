@@ -5,7 +5,7 @@
 // with buff chips and the raft panel, and names are long or short.
 const GAP = 6;
 const ORDER = ['place', 'online', 'guide', 'tour', 'compass']; // top to bottom, each clear of all before it
-const FIXED = ['leftStack', 'mapBtn', 'bagBtn'];
+const FIXED = ['leftStack', 'mapBtn', 'bagBtn', 'tourSkip'];
 
 function rectOf(el) {
   if (!el || el.hidden) return null;

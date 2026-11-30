@@ -1,13 +1,15 @@
 // After the first-visit walk: what else is out there, as full-screen shots from the game itself
 // (made by tools/showcase-shots.py), one after another like stories — tap the right side for the next,
 // the left for the one before. The last one fades out onto the sign-in card.
+import { t } from './i18n.js';
+
 export const SLIDES = [
-  { id: 'together', kicker: 'You are not alone out here', title: 'Other explorers', text: 'Everyone within a few hundred metres walks the same world, name over their head. Wave, cheer or clap — they often wave back.' },
-  { id: 'fire', kicker: 'Pull up a log', title: 'Share a fire', text: 'Sit down at anyone’s campfire. Cook what you caught for a burst of speed, and travel between the camps you’ve made.' },
-  { id: 'mine', kicker: 'Into the mountains', title: 'Mines and gear', text: 'Follow a timbered mouth into the rock for iron, copper, coal and crystal. Craft a pickaxe, a lantern, boots and a compass.' },
-  { id: 'stars', kicker: 'When the night comes', title: 'Read the sky', text: 'Pitch a tent to rest, set up a telescope, and find all eight constellations turning overhead.' },
-  { id: 'ride', kicker: 'Go further', title: 'Rides and rafts', text: 'A kick scooter at Lv.2, a trail buggy at Lv.4, a hovercraft at Lv.6 — or lash logs into a raft and row the river.' },
-  { id: 'ruins', kicker: 'Leave your mark', title: 'Ruins and first finds', text: 'Touch the runes in the order an altar asks. Reach a region before anyone else and your name stays on the map.' },
+  { id: 'together', kicker: 'You are not alone out here', title: 'Other explorers', text: 'Everyone nearby shares your world, name above their head. Wave, cheer or clap, and they often wave back.' },
+  { id: 'fire', kicker: 'Pull up a log', title: 'Share a fire', text: 'Sit at anyone’s campfire. Cook your catch for a burst of speed, and travel between the camps you’ve made.' },
+  { id: 'mine', kicker: 'Into the mountains', title: 'Mines and gear', text: 'Follow timbered tunnels into the rock for iron, copper, coal and crystal. Craft a pickaxe, a lantern, boots and a compass.' },
+  { id: 'stars', kicker: 'When night falls', title: 'Read the sky', text: 'Pitch a tent to rest, set up a telescope, and find all eight constellations turning overhead.' },
+  { id: 'ride', kicker: 'Go farther', title: 'Rides and rafts', text: 'A kick scooter at Lv.2, a trail buggy at Lv.4, a hovercraft at Lv.6. Or lash logs into a raft and row the river.' },
+  { id: 'ruins', kicker: 'Leave your mark', title: 'Ruins and first finds', text: 'Touch the runes in the order the altar shows. Reach a region before anyone else and your name stays on the map.' },
 ];
 const DWELL = 5200; // ms on each slide before it moves on by itself
 const src = (id, land) => `/assets/showcase/${id}-${land ? 'l' : 'p'}.webp`;
@@ -24,7 +26,7 @@ export function createShowcase({ onDone }) {
   const root = $('show'), slidesEl = $('shSlides'), bars = $('shBars'), goBtn = $('shGo');
   slidesEl.innerHTML = SLIDES.map((s) => `<figure class="sh-slide" data-id="${s.id}">
       <picture><source media="(orientation: landscape)" srcset="${src(s.id, true)}"><img src="${src(s.id, false)}" alt="" decoding="async"></picture>
-      <figcaption><small>${s.kicker}</small><h2>${s.title}</h2><p>${s.text}</p></figcaption>
+      <figcaption><small>${t(s.kicker)}</small><h2>${t(s.title)}</h2><p>${t(s.text)}</p></figcaption>
     </figure>`).join('');
   bars.innerHTML = SLIDES.map(() => '<span><i></i></span>').join('');
   const slides = [...slidesEl.children], fills = [...bars.querySelectorAll('i')];

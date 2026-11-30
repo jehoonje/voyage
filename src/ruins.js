@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { hash2 } from './noise.js';
 import { models } from './glb.js';
 import { sample, biome } from './world.js';
+import { t } from './i18n.js';
 
 const CELL = 168;
 const SCAN = 2;
@@ -212,7 +213,7 @@ export function createRuins({ scene, world, P, progress, fx }) {
         if (d2 > bd) continue;
         const l = Math.sqrt(d2) || 1;
         if (d2 > 1.3 * 1.3 && Math.sin(face) * (dx / l) + Math.cos(face) * (dz / l) < 0.1) continue;
-        bd = d2; best = { ruin: r, i, x: w.x, z: w.z, y: w.y, name: 'the ' + ['first', 'second', 'third'][i] + ' rune' };
+        bd = d2; best = { ruin: r, i, x: w.x, z: w.z, y: w.y, name: ['first rune', 'second rune', 'third rune'][i] };
       }
     }
     return best;
@@ -220,7 +221,7 @@ export function createRuins({ scene, world, P, progress, fx }) {
 
   function use(node) {
     if (act || !node) return false;
-    if (solved.has(node.ruin.key)) { progress.toast('Ruins', 'This altar is already open', 'What it held is in your bag'); return false; }
+    if (solved.has(node.ruin.key)) { progress.toast('Ruins', t('This altar is already open'), t('What it held is in your bag')); return false; }
     P.face = Math.atan2(node.x - P.x, node.z - P.z);
     P.vx = P.vz = 0;
     act = { node, t: 0, done: false };
@@ -263,14 +264,14 @@ export function createRuins({ scene, world, P, progress, fx }) {
             progress.addItem('quartz', REWARD.quartz);
             progress.gain(REWARD.xp);
             if (progress.findRuin) progress.findRuin(r.key);
-            progress.toast('The altar opens', `Crystal +${REWARD.quartz}`, 'The runes are in the order the marks asked for');
+            progress.toast('The altar opens', `${t('Crystal')} +${REWARD.quartz}`, t('The runes lit in the order the marks showed'));
           } else {
-            progress.toast('Rune lit', `${r.step} of ${r.runes.length}`, 'The next mark on the altar is one longer');
+            progress.toast('Rune lit', `${r.step} / ${r.runes.length}`, t('The next mark on the altar is one longer'));
           }
         } else { // out of order: everything goes dark
           r.step = 0;
           for (const rn of r.runes) rn.material = M.runeOff;
-          progress.toast('The runes fade', 'Out of order', 'The altar shows one mark, then two, then three');
+          progress.toast('The runes fade', t('Wrong order'), t('Follow the marks: one, then two, then three'));
         }
       }
       if (u >= 1) { act = null; return touchPose(1); }

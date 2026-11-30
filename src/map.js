@@ -8,6 +8,7 @@ import { clamp, mix, sstep } from './noise.js';
 import { sample, groundColor } from './world.js';
 import { CELL } from './progress.js';
 import { KINDS, landmarksIn, sitesWithin, LANDMARK_NAME } from './landmarks.js';
+import { t } from './i18n.js';
 
 const LEGEND = [['Forest', '#527f3a'], ['Jungle', '#30702b'], ['Meadow', '#94bf59'], ['Desert', '#e3b570'],
   ['Beach', '#e8d499'], ['Mountain', '#80766b'], ['Snowy peak', '#f2f4f7'], ['Water', '#3f8fc4']];
@@ -22,6 +23,8 @@ const inkOf = (kind) => (kind === 'mine' ? MINE_INK : RUIN_INK);
 const far = (m) => (m < 950 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1) + ' km');
 /** the compass word for a step (dx, dz): the map's north is -z */
 const bear = (dx, dz) => DIRS[((Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) % 8) + 8) % 8];
+/** 'Mine · 1.2 km north-east' */
+const whereIs = (kind, d, dx, dz) => t('{name} · {d} {dir}', { name: t(LANDMARK_NAME[kind]), d: far(d), dir: t(bear(dx, dz)) });
 
 /**
  * extra: getCamps() → your camps [{ x, z, lit }], getSigns() → nearby signs, placeNote() → text about where you are,
@@ -37,8 +40,8 @@ export function createMap(progress, getPlayer, extra = {}) {
   const marks = []; // where each landmark was drawn last, for tapping
   const labelBoxes = [];
 
-  $('legend').innerHTML = LEGEND.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')
-    + LANDMARKS.map(([n, cls]) => `<span><i class="lm ${cls}"></i>${n}</span>`).join('');
+  $('legend').innerHTML = LEGEND.map(([n, c]) => `<span><i style="background:${c}"></i>${t(n)}</span>`).join('')
+    + LANDMARKS.map(([n, cls]) => `<span><i class="lm ${cls}"></i>${t(n)}</span>`).join('');
 
   function cellColor(i, j, k) {
     let c = colors.get(k);
@@ -180,7 +183,7 @@ export function createMap(progress, getPlayer, extra = {}) {
       // nothing of this kind in sight: point the way from the rim (unless its kind is already on the map)
       if (!seen && near.length && !chartedHere.some((s) => s.kind === kind)) {
         const [sx, sy] = toScreen(near[0].x, near[0].z);
-        edgeArrow(sx, sy, w, h, ink, `${LANDMARK_NAME[kind]} · ${far(near[0].d)} ${bear(near[0].x - p.x, near[0].z - p.z)}`);
+        edgeArrow(sx, sy, w, h, ink, whereIs(kind, near[0].d, near[0].x - p.x, near[0].z - p.z));
       }
     }
 
@@ -192,7 +195,7 @@ export function createMap(progress, getPlayer, extra = {}) {
       if (s.kind === 'mine') minePin(sx, sy, r); else ruinPin(sx, sy, r);
       marks.push({ ...s, sx, sy, known: true });
       const isPicked = picked && picked.kind === s.kind && picked.key === s.key;
-      if (zoom >= 4 && !isPicked) pinLabel(LANDMARK_NAME[s.kind], sx, sy + r + 10, inkOf(s.kind)); // the tapped one is named above instead
+      if (zoom >= 4 && !isPicked) pinLabel(t(LANDMARK_NAME[s.kind]), sx, sy + r + 10, inkOf(s.kind)); // the tapped one is named above instead
     }
 
     // what you last tapped: ringed, with how far it is from where you stand
@@ -204,7 +207,7 @@ export function createMap(progress, getPlayer, extra = {}) {
         ctx.beginPath(); ctx.arc(m.sx, m.sy, r + 5, 0, Math.PI * 2);
         ctx.setLineDash([4, 3]); ctx.lineWidth = 1.6; ctx.strokeStyle = '#fff6e2'; ctx.stroke();
         ctx.restore();
-        pinLabel(`${LANDMARK_NAME[m.kind]} · ${far(Math.hypot(m.x - p.x, m.z - p.z))} ${bear(m.x - p.x, m.z - p.z)}`,
+        pinLabel(whereIs(m.kind, Math.hypot(m.x - p.x, m.z - p.z), m.x - p.x, m.z - p.z),
           m.sx, m.sy - r - 14, ink, true);
       }
     }
@@ -260,10 +263,10 @@ export function createMap(progress, getPlayer, extra = {}) {
     ctx.fill(); ctx.stroke();
     ctx.restore();
     const note = extra.placeNote ? extra.placeNote() : '';
-    let stat = travel ? 'Tap one of your camps to travel there'
-      : `Revealed ${progress.areaKm2().toFixed(2)} km² · ${st.regions.size} regions found · ${st.biomes.size}/9 terrains` + (note ? ' · ' + note : '');
+    let stat = travel ? t('Tap one of your camps to travel there')
+      : t('{km} km² explored · {r} regions · {b}/9 terrains', { km: progress.areaKm2().toFixed(2), r: st.regions.size, b: st.biomes.size }) + (note ? ' · ' + note : '');
     if (picked && !travel) {
-      stat += ` · ${LANDMARK_NAME[picked.kind]} ${far(Math.hypot(picked.x - p.x, picked.z - p.z))} ${bear(picked.x - p.x, picked.z - p.z)}${picked.known ? '' : ' (uncharted)'}`;
+      stat += ' · ' + whereIs(picked.kind, Math.hypot(picked.x - p.x, picked.z - p.z), picked.x - p.x, picked.z - p.z) + (picked.known ? '' : ` (${t('uncharted')})`);
     }
     $('mapStat').textContent = stat;
   }

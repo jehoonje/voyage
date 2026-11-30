@@ -12,6 +12,11 @@ import * as THREE from 'three';
 import { models } from './glb.js';
 import { sample } from './world.js';
 
+import { t } from './i18n.js';
+
+const STUFF = { wood: 'Wood', iron: 'Iron ore', quartz: 'Crystal', copper: 'Copper ore', coal: 'Coal' };
+const costLine = (cost, count) => Object.entries(cost).map(([k, v]) => `${t(STUFF[k] || k)} ${count(k)}/${v}`).join(' · ');
+
 export const TENT_COST = { wood: 8 };
 export const SCOPE_COST = { wood: 5, iron: 1, quartz: 1 };
 export const REST_MS = 6 * 60e3; // the tent will rest you again after this long
@@ -24,7 +29,7 @@ export const CONSTELLATIONS = [
   { id: 'plough', name: 'The Plough', line: 'Seven stars that point the way north', stars: [[0.1, 0.62], [0.23, 0.66], [0.36, 0.7], [0.49, 0.71], [0.55, 0.55], [0.44, 0.28], [0.3, 0.3]], lines: [[0, 1], [1, 2], [2, 3], [2, 4], [3, 4], [4, 5], [5, 6], [6, 1]] },
   { id: 'hunter', name: 'The Hunter', line: 'A belt of three, a sword below it', stars: [[0.17, 0.36], [0.2, 0.72], [0.35, 0.44], [0.47, 0.5], [0.59, 0.46], [0.55, 0.66], [0.63, 0.16], [0.44, 0.18]], lines: [[0, 2], [2, 3], [3, 4], [4, 1], [0, 1], [3, 5], [2, 7], [4, 6]] },
   { id: 'swan', name: 'The Swan', line: 'A long cross flying down the river of stars', stars: [[0.35, 0.82], [0.4, 0.6], [0.45, 0.38], [0.63, 0.24], [0.18, 0.52], [0.52, 0.55], [0.62, 0.58]], lines: [[0, 1], [1, 2], [2, 3], [1, 4], [1, 5], [1, 6]] },
-  { id: 'crown', name: 'The Crown', line: 'A small arc of stars, a jewelled half-ring', stars: [[0.28, 0.62], [0.37, 0.49], [0.48, 0.44], [0.6, 0.47], [0.7, 0.56], [0.56, 0.6]], lines: [[0, 1], [1, 2], [2, 3], [3, 4], [2, 5]] },
+  { id: 'crown', name: 'The Crown', line: 'A small arc of stars, like a jewelled half-ring', stars: [[0.28, 0.62], [0.37, 0.49], [0.48, 0.44], [0.6, 0.47], [0.7, 0.56], [0.56, 0.6]], lines: [[0, 1], [1, 2], [2, 3], [3, 4], [2, 5]] },
   { id: 'serpent', name: 'The Serpent', line: 'It coils up from the horizon, holding a cup', stars: [[0.2, 0.2], [0.3, 0.32], [0.27, 0.46], [0.38, 0.58], [0.52, 0.6], [0.58, 0.44], [0.52, 0.3], [0.4, 0.14]], lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7]] },
   { id: 'ship', name: 'The Ship', line: 'A broad hull of dim stars, and a mast', stars: [[0.12, 0.58], [0.26, 0.66], [0.42, 0.68], [0.58, 0.64], [0.74, 0.58], [0.42, 0.4], [0.42, 0.2], [0.42, 0.86]], lines: [[0, 1], [1, 2], [2, 3], [3, 4], [5, 6], [2, 5]] },
   { id: 'twins', name: 'The Twins', line: 'Two pale stars side by side, hands together', stars: [[0.28, 0.22], [0.34, 0.38], [0.4, 0.56], [0.6, 0.24], [0.56, 0.4], [0.52, 0.58], [0.44, 0.72], [0.48, 0.84]], lines: [[0, 1], [1, 2], [3, 4], [4, 5], [2, 6], [5, 6], [6, 7]] },
@@ -69,8 +74,7 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
 
   function pay(cost, what) {
     for (const [id, n] of Object.entries(cost)) if (progress.count(id) < n) {
-      const line = Object.entries(cost).map(([k, v]) => `${k} ${progress.count(k)}/${v}`).join(' · ');
-      progress.toast(what, 'Not enough to build it', line);
+      progress.toast(what, t('Not enough materials'), costLine(cost, (k) => progress.count(k)));
       return false;
     }
     for (const [id, n] of Object.entries(cost)) progress.takeItem(id, n);
@@ -80,8 +84,7 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
   /** what a piece of work needs, without taking it */
   function has(cost) { return Object.entries(cost).every(([id, n]) => progress.count(id) >= n); }
   function shortOf(cost, what) {
-    const line = Object.entries(cost).map(([id, n]) => `${id} ${progress.count(id)}/${n}`).join(' · ');
-    progress.toast(what, 'Not enough to build it', line);
+    progress.toast(what, t('Not enough materials'), costLine(cost, (k) => progress.count(k)));
   }
 
   /** run a build behind the gauge; without a gauge (tests) it is done at once */
@@ -142,13 +145,13 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
 
   /** pitch (or move) the tent just ahead of the hiker: checked now, stood up when the gauge fills */
   function pitchTent() {
-    if (restPhase || observing || campJob) { progress.toast('Tent', 'Finish what you are doing', 'Step back from the telescope first'); return false; }
-    if (P.swim || !P.grounded) { progress.toast('Tent', "Can't pitch it here", 'Try on dry land'); return false; }
+    if (restPhase || observing || campJob) { progress.toast('Tent', t('Finish what you are doing first'), t('Step back from the telescope')); return false; }
+    if (P.swim || !P.grounded) { progress.toast('Tent', t("Can't pitch it here"), t('Try dry land')); return false; }
     const x = P.x + Math.sin(P.face) * 2.4, z = P.z + Math.cos(P.face) * 2.4;
     const y = clearGround(x, z, 1.9);
-    if (y === null) { progress.toast('Tent', 'No room to pitch it here', 'Find flat, dry, open ground'); return false; }
+    if (y === null) { progress.toast('Tent', t('Not enough room here'), t('Find flat, dry, open ground')); return false; }
     if (!tent && !has(TENT_COST)) { shortOf(TENT_COST, 'Tent'); return false; }
-    return begin(tent ? 'Moving the tent' : 'Pitching the tent', BUILD_SECS.tent, () => placeTent(x, y, z));
+    return begin(t(tent ? 'Moving the tent' : 'Pitching the tent'), BUILD_SECS.tent, () => placeTent(x, y, z));
   }
 
   function placeTent(x, y, z) {
@@ -162,7 +165,7 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
     group.add(g);
     tent = { x, y, z, face, g };
     progress.state.tent = { x, z, y, face };
-    progress.toast('Tent', 'Tent pitched', 'Rest in it when the road has worn you down');
+    progress.toast('Tent', t('Tent pitched'), t('Rest in it when the road wears you down'));
     progress.gain(8);
     return true;
   }
@@ -175,7 +178,7 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
     if (!tent) return false;
     const left = (progress.state.restAt || 0) + REST_MS - time();
     if (left > 0) {
-      progress.toast('Tent', 'You are rested already', `It will do you good again in ${Math.ceil(left / 60000)} min`);
+      progress.toast('Tent', t("You're already rested"), t('Rest again in {n} min', { n: Math.ceil(left / 60000) }));
       return false;
     }
     P.vx = P.vz = 0;
@@ -208,13 +211,13 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
   }
 
   function setTelescope() {
-    if (restPhase || observing || campJob) { progress.toast('Telescope', 'Finish what you are doing', 'Step back from the telescope first'); return false; }
-    if (P.swim || !P.grounded) { progress.toast('Telescope', "Can't set it up here", 'Try on dry land'); return false; }
+    if (restPhase || observing || campJob) { progress.toast('Telescope', t('Finish what you are doing first'), t('Step back from the telescope')); return false; }
+    if (P.swim || !P.grounded) { progress.toast('Telescope', t("Can't set it up here"), t('Try dry land')); return false; }
     const x = P.x + Math.sin(P.face + 1.6) * 2.2, z = P.z + Math.cos(P.face + 1.6) * 2.2;
     const y = clearGround(x, z, 1.1);
-    if (y === null) { progress.toast('Telescope', 'No room for it here', 'Flat, dry, open ground'); return false; }
+    if (y === null) { progress.toast('Telescope', t('Not enough room here'), t('Find flat, dry, open ground')); return false; }
     if (!scope && !has(SCOPE_COST)) { shortOf(SCOPE_COST, 'Telescope'); return false; }
-    return begin(scope ? 'Moving the telescope' : 'Setting up the telescope', BUILD_SECS.scope, () => placeScope(x, y, z));
+    return begin(t(scope ? 'Moving the telescope' : 'Setting up the telescope'), BUILD_SECS.scope, () => placeScope(x, y, z));
   }
 
   function placeScope(x, y, z) {
@@ -226,7 +229,7 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
     group.add(g);
     scope = { x, y, z, g };
     progress.state.scope = { x, z, y };
-    progress.toast('Telescope', 'Telescope set up', 'On a clear night, look up — every star has a name');
+    progress.toast('Telescope', t('Telescope set up'), t('On a clear night, look up · every star has a name'));
     progress.gain(8);
     return true;
   }
@@ -249,7 +252,7 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
     drawSky(pick);
     const panel = document.getElementById('stars');
     if (panel) panel.hidden = false;
-    if (observing.first) progress.toast('A constellation', pick.name, `${pick.line} · +${STAR_XP} XP`);
+    if (observing.first) progress.toast('A constellation', t(pick.name), `${t(pick.line)} · +${STAR_XP} XP`);
     return true;
   }
   function stopLooking() {
@@ -326,9 +329,9 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
       ctx.beginPath(); ctx.arc(x, y, 2.9, 0, 6.283); ctx.fill();
     }
     const nameEl = document.getElementById('stName'), descEl = document.getElementById('stDesc'), cnt = document.getElementById('stCount');
-    if (nameEl) nameEl.textContent = con.name;
-    if (descEl) descEl.textContent = con.line;
-    if (cnt) cnt.textContent = `${starsSeen().length} of ${CONSTELLATIONS.length} constellations found`;
+    if (nameEl) nameEl.textContent = t(con.name);
+    if (descEl) descEl.textContent = t(con.line);
+    if (cnt) cnt.textContent = t('{n} of {all} constellations found', { n: starsSeen().length, all: CONSTELLATIONS.length });
   }
 
   /* ---------------------------------- walking into them ---------------------------------- */
@@ -422,7 +425,7 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
           progress.state.restAt = time();
           progress.addBuff('speed', REST_BUFF.k, REST_BUFF.secs);
           progress.gain(REST_XP);
-          progress.toast('Rested', 'The road feels shorter', `+${Math.round(REST_BUFF.k * 100)}% pace for ${Math.round(REST_BUFF.secs / 60)} min · +${REST_XP} XP`);
+          progress.toast('Rested', t('The road feels shorter'), t('+{p}% pace for {m} min', { p: Math.round(REST_BUFF.k * 100), m: Math.round(REST_BUFF.secs / 60) }) + ` · +${REST_XP} XP`);
         } else if (restPhase === 'up' && resting > 0.5) {
           if (fadeEl) fadeEl.classList.remove('on');
           restPhase = ''; resting = 0;

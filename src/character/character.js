@@ -90,11 +90,7 @@ function toon(opts) {
 // lit side shows the flat base colour (never brighter), shade steps down from there
 const CLAMP = 'outgoingLight = min(outgoingLight, diffuseColor.rgb * 1.03 + totalEmissiveRadiance);';
 const FILL = (k) => `outgoingLight += diffuseColor.rgb * ${k.toFixed(2)};\n${CLAMP}\n#include <opaque_fragment>`;
-// uPx: the ink line's width up close, in pixels. uWorld: the widest it may be in metres, so a far-off hiker
-// keeps the same proportions instead of drowning in ink. uMin: never thinner than this many pixels.
-// uBias: the line is drawn a few centimetres further from the eye than its surface, so the line of a
-// part underneath (body under jacket, head under hat) can't show through the part over it.
-export const OUTLINE_U = { uPx: { value: 1.5 }, uMin: { value: 1 }, uWorld: { value: 0.02 }, uBias: { value: 0.035 }, uRes: { value: new THREE.Vector2(1, 1) } };
+const OUTLINE_U = { uPx: { value: 1.5 }, uRes: { value: new THREE.Vector2(1, 1) } };
 let OUTLINE = null;
 function outlineMat() {
   if (OUTLINE) return OUTLINE;
@@ -102,18 +98,15 @@ function outlineMat() {
   OUTLINE.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, OUTLINE_U);
     // push back faces out along the skinned normal by a fixed number of screen pixels
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uPx; uniform float uMin; uniform float uWorld; uniform float uBias; uniform vec2 uRes;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uPx; uniform vec2 uRes;')
       .replace('#include <project_vertex>', `#include <project_vertex>
-{ vec4 back = mvPosition; back.z -= uBias; gl_Position = projectionMatrix * back;
-  vec3 vn = normalize(normalMatrix * objectNormal); vec2 d = (projectionMatrix * vec4(vn, 0.)).xy;
-  float far = uWorld * projectionMatrix[1][1] * uRes.y * 0.5 / max(gl_Position.w, 1e-3); // pixels uWorld covers here
-  float px = clamp(far, uMin, uPx);
-  float l = length(d); if (l > 1e-5) gl_Position.xy += d / l * px * 2. / uRes * gl_Position.w; }`);
+{ vec3 vn = normalize(normalMatrix * objectNormal); vec2 d = (projectionMatrix * vec4(vn, 0.)).xy;
+  float l = length(d); if (l > 1e-5) gl_Position.xy += d / l * uPx * 2. / uRes * gl_Position.w; }`);
   };
   return OUTLINE;
 }
 const _res = new THREE.Vector2();
-function outlineBeforeRender(r) { r.getDrawingBufferSize(_res); OUTLINE_U.uRes.value.copy(_res); const k = r.getPixelRatio(); OUTLINE_U.uPx.value = 1.9 * k; OUTLINE_U.uMin.value = 0.85 * k; }
+function outlineBeforeRender(r) { r.getDrawingBufferSize(_res); OUTLINE_U.uRes.value.copy(_res); OUTLINE_U.uPx.value = 1.9 * r.getPixelRatio(); }
 
 function cloth(color, texName = 'cotton', scale = 22) {
   const m = toon({ color });

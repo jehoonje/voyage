@@ -1,15 +1,15 @@
 // What each of the nine terrains gives you the first time you set foot on it.
 // Perks are worked out from the terrains you've found, so older saves get them too.
 export const PERKS = {
-  meadow: { text: 'See farther: map reveal radius +1', reveal: 1 },
-  forest: { text: 'Woodcraft: chopping can give up to 4 wood', woodMax: 1 },
-  jungle: { text: 'Bigger bag: +3 slots', slots: 3 },
+  meadow: { text: 'Wide eyes: you reveal more of the map around you', reveal: 1 },
+  forest: { text: 'Woodcraft: a tree can give up to 4 wood', woodMax: 1 },
+  jungle: { text: 'Bigger pack: +3 bag slots', slots: 3 },
   beach: { text: 'Beachcomber: +3 bag slots', slots: 3 },
-  desert: { text: 'Long strides: running speed +5%', run: 0.05 },
-  river: { text: 'Patient angler: bites come 20% sooner', bite: 0.2 },
-  sea: { text: 'Strong swimmer: swimming speed +20%', swim: 0.2 },
-  mountain: { text: 'Lookout: map reveal radius +1', reveal: 1 },
-  snow: { text: 'Steady hands: more time to strike a bite', strike: 0.35 },
+  desert: { text: 'Long strides: run 5% faster', run: 0.05 },
+  river: { text: 'Patient angler: fish bite 20% sooner', bite: 0.2 },
+  sea: { text: 'Strong swimmer: swim 20% faster', swim: 0.2 },
+  mountain: { text: 'Lookout: you reveal more of the map around you', reveal: 1 },
+  snow: { text: 'Steady hands: more time to strike when a fish bites', strike: 0.35 },
 };
 export const BASE_SLOTS = 6, BASE_REVEAL = 3;
 

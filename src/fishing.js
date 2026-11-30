@@ -8,6 +8,7 @@ import F from './fishModels.js';
 import { sample, biome } from './world.js';
 import { partOfDay } from './clock.js';
 import { trophyPose } from './emotes.js';
+import { t } from './i18n.js';
 
 
 /**
@@ -20,7 +21,7 @@ export const SPECIES = {
   clown: { label: 'Clownfish', model: 'clown', cm: [9, 14], xp: 15, rarity: 'Common', where: { sea: 18 }, when: ['dawn', 'day', 'dusk'], hint: 'The sea, by day' },
   tang: { label: 'Blue tang', model: 'tang', cm: [18, 30], xp: 15, rarity: 'Common', where: { sea: 18 }, when: ['dawn', 'day', 'dusk'], hint: 'The sea, by day' },
   snapper: { label: 'Red snapper', model: 'snapper', cm: [35, 70], xp: 25, rarity: 'Uncommon', where: { sea: 14, river: 20 }, fight: 0.5, hint: 'Rivers and the sea' },
-  sunfish: { label: 'Sunfish', model: 'tang', tint: [0.98, 0.78, 0.22], cm: [25, 45], xp: 30, rarity: 'Uncommon', where: { sea: 16 }, near: 'desert', when: ['day'], fight: 0.45, hint: 'Sea off a desert coast, by day' },
+  sunfish: { label: 'Sunfish', model: 'tang', tint: [0.98, 0.78, 0.22], cm: [25, 45], xp: 30, rarity: 'Uncommon', where: { sea: 16 }, near: 'desert', when: ['day'], fight: 0.45, hint: 'Sea off desert coasts, by day' },
   piranha: { label: 'Jungle piranha', model: 'clown', tint: [0.75, 0.25, 0.2], cm: [15, 30], xp: 30, rarity: 'Uncommon', where: { river: 18 }, near: 'jungle', fight: 0.55, hint: 'Jungle rivers' },
   frostchar: { label: 'Frost char', model: 'snapper', tint: [0.93, 0.66, 0.72], cm: [30, 60], xp: 35, rarity: 'Uncommon', where: { river: 16, sea: 10 }, near: 'snow', fight: 0.55, hint: 'Cold water below snowy peaks' },
   goldcarp: { label: 'Golden carp', model: 'snapper', tint: [1, 0.76, 0.16], cm: [50, 90], xp: 80, rarity: 'Rare', where: { river: 7 }, when: ['dawn', 'dusk'], fight: 0.75, hint: 'Rivers at dawn and dusk' },
@@ -150,8 +151,8 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
     const log = progress.logCatch(catchName, catchCm, where);
     const kept = progress.addItem('fish_' + catchName, 1);
     progress.gain(sp.xp);
-    const note = log.first ? 'New in your field guide!' : log.record ? `New record! Your best was ${log.prev} cm` : `+${sp.xp} XP`;
-    progress.toast(sp.rarity === 'Rare' ? 'Rare catch!' : 'Catch!', `${sp.label} · ${catchCm} cm`, kept ? note : 'Bag full · you let it go');
+    const note = log.first ? t('New in your field guide!') : log.record ? t('New record! Your best was {cm} cm', { cm: log.prev }) : `+${sp.xp} XP`;
+    progress.toast(sp.rarity === 'Rare' ? 'Rare catch!' : 'Catch!', `${t(sp.label)} · ${catchCm} cm`, kept ? note : t('Bag full · you let it go'));
     if (kept) onPickup && onPickup(`${sp.label} +1`);
     big = sp.rarity === 'Rare' || catchCm >= sp.cm[0] + (sp.cm[1] - sp.cm[0]) * 0.8 || catchCm >= 60;
     onCatch && onCatch({ species: catchName, cm: catchCm, big });
@@ -196,7 +197,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
           return;
         }
       } else if (state === 'wait' && nibbles.some((n) => Math.abs(t - n) < 0.45)) {
-        progress.toast('Fishing', 'Too early!', 'It was only nibbling · wait for the float to go under');
+        progress.toast('Fishing', t('Too early!'), t('It was only nibbling · wait for the float to sink'));
         newWait(0.8);
         return;
       } else if (state === 'wait' || state === 'cast') {
@@ -248,7 +249,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
         if (state === 'bite') {
           y -= 0.22 * Math.min(1, t * 6) * (0.7 + 0.3 * Math.sin(t * 14)); // pulled right under
           if (t > STRIKE + progress.perks.strike) {
-            progress.toast('Fishing', 'It got away…', 'Strike when the float goes under');
+            progress.toast('Fishing', t('It got away…'), t('Strike the moment the float sinks'));
             setState('wait'); newWait();
           }
         }
@@ -276,11 +277,11 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
         float.position.y = Math.min(float.position.y, 0.05);
         drawLine(0.15 * (1 - tension));
         if (snapT > 0.45) {
-          progress.toast('Fishing', 'The line snapped!', 'Ease off when the line goes red');
+          progress.toast('Fishing', t('The line snapped!'), t('Ease off when the line turns red'));
           if (navigator.vibrate) navigator.vibrate(200);
           end(); return;
         }
-        if (pull <= 0 && fightT > 5) { progress.toast('Fishing', 'It got away…', 'Hold to reel, let go when it pulls hard'); end(); return; }
+        if (pull <= 0 && fightT > 5) { progress.toast('Fishing', t('It got away…'), t('Hold to reel in, let go when it pulls hard')); end(); return; }
         if (pull >= 1) { meter.hidden = true; setState('reel'); from.copy(float.position); hero.play('fishReel', { rate: 2.2 }); }
       } else if (state === 'reel') {
         const u = Math.min(1, t / 1.4), k = u * u * (3 - 2 * u);
@@ -294,7 +295,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
           m.position.copy(float.position).add(new THREE.Vector3(0, -m.scale.z * 0.5, 0));
           m.rotation.set(-Math.PI / 2, P.face, Math.sin(now * 18) * 0.5); // hanging by the mouth, thrashing
         }
-        if (u >= 1) { if (catchName) landed(); else { progress.toast('Fishing', 'Nothing this time', 'Cast again when you like'); end(); } }
+        if (u >= 1) { if (catchName) landed(); else { progress.toast('Fishing', t('Nothing this time'), t('Cast again whenever you like')); end(); } }
       } else if (state === 'show') {
         const m = caught[catchName];
         m.position.copy(tip).add(new THREE.Vector3(0, -m.scale.z * 0.55, 0));

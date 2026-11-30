@@ -36,7 +36,7 @@ ok('nothing is made yet', craft.made.length === 0 && GEAR_ORDER.every((id) => !c
 {
   const before = JSON.stringify(items);
   ok('a recipe without the materials is refused', craft.make('pickaxe') === false && JSON.stringify(items) === before);
-  ok('and says what it needs', /Not enough/i.test(toasts.at(-1)?.[1]) && /iron/.test(toasts.at(-1)?.[2]), JSON.stringify(toasts.at(-1)));
+  ok('and says what it needs', /Not enough/i.test(toasts.at(-1)?.[1]) && /iron/i.test(toasts.at(-1)?.[2]), JSON.stringify(toasts.at(-1)));
 }
 
 /* stock the bag with plenty */
