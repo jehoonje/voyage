@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { hash2 } from './noise.js';
 import { sample, biome } from './world.js';
 import { models } from './glb.js';
-import { t } from './i18n.js';
+import { t as tt } from './i18n.js';
 
 const CELL = 132; // one candidate mine per 132 m cell
 const SCAN = 2; // cells searched around the player
@@ -505,7 +505,7 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
     if (act || !node) return false;
     const left = (worked.get(node.id) || 0) - deviceNow();
     if (left > 0) {
-      progress.toast('Mine', t('This seam is bare'), t('It fills in again in a minute'));
+      progress.toast('Mine', tt('This seam is bare'), tt('It fills in again in a minute'));
       return false;
     }
     P.face = Math.atan2(node.x - P.x, node.z - P.z); // turn to the wall
@@ -560,7 +560,7 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
         if (lanternOn && m && !found.has(m.key)) { // the first time you step inside
           found.add(m.key);
           if (!progress.findMine || progress.findMine(m.key)) progress.gain(15);
-          progress.toast('A mine', t('A timbered mine'), t('Lantern out · there is ore in these walls'));
+          progress.toast('A mine', tt('A timbered mine'), tt('Lantern out · there is ore in these walls'));
         }
       }
       insideNow = !!m;
@@ -585,7 +585,7 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
           worked.set(n.id, deviceNow() + RESPOND_MS);
           for (const s of n.shiny) s.visible = false;
           n.bare.visible = true;
-          progress.toast('Mined', `${t(ore.label)} +${got}`, t(ore.hint));
+          progress.toast('Mined', `${tt(ore.label)} +${got}`, tt(ore.hint));
           act = null;
           return swingPose(1);
         }

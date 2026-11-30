@@ -6,7 +6,7 @@ export const COOK = {
   Rare: { speed: 0.25, bite: 0.4, secs: 360, text: 'much faster and quicker bites for 6 min' },
 };
 
-import { t } from './i18n.js';
+import { t as tt } from './i18n.js';
 
 /** "2:05" */
 export const mmss = (ms) => { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -15,8 +15,8 @@ export const mmss = (ms) => { const s = Math.ceil(ms / 1000); return Math.floor(
 export function buffChips(progress) {
   const out = [];
   const sp = progress.buff('speed'), bi = progress.buff('bite'), si = progress.buff('sight');
-  if (sp.k) out.push(`${t('Swift')} +${Math.round(sp.k * 100)}% · ${mmss(sp.left)}`);
-  if (bi.k) out.push(`${t('Lucky line')} · ${mmss(bi.left)}`);
-  if (si.k) out.push(`${t('Wide eyes')} +${Math.round(si.k)} · ${mmss(si.left)}`);
+  if (sp.k) out.push(`${tt('Swift')} +${Math.round(sp.k * 100)}% · ${mmss(sp.left)}`);
+  if (bi.k) out.push(`${tt('Lucky line')} · ${mmss(bi.left)}`);
+  if (si.k) out.push(`${tt('Wide eyes')} +${Math.round(si.k)} · ${mmss(si.left)}`);
   return out;
 }

@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { hash2 } from './noise.js';
 import { models } from './glb.js';
 import { sample, biome } from './world.js';
-import { t } from './i18n.js';
+import { t as tt } from './i18n.js';
 
 const CELL = 168;
 const SCAN = 2;
@@ -221,7 +221,7 @@ export function createRuins({ scene, world, P, progress, fx }) {
 
   function use(node) {
     if (act || !node) return false;
-    if (solved.has(node.ruin.key)) { progress.toast('Ruins', t('This altar is already open'), t('What it held is in your bag')); return false; }
+    if (solved.has(node.ruin.key)) { progress.toast('Ruins', tt('This altar is already open'), tt('What it held is in your bag')); return false; }
     P.face = Math.atan2(node.x - P.x, node.z - P.z);
     P.vx = P.vz = 0;
     act = { node, t: 0, done: false };
@@ -264,14 +264,14 @@ export function createRuins({ scene, world, P, progress, fx }) {
             progress.addItem('quartz', REWARD.quartz);
             progress.gain(REWARD.xp);
             if (progress.findRuin) progress.findRuin(r.key);
-            progress.toast('The altar opens', `${t('Crystal')} +${REWARD.quartz}`, t('The runes lit in the order the marks showed'));
+            progress.toast('The altar opens', `${tt('Crystal')} +${REWARD.quartz}`, tt('The runes lit in the order the marks showed'));
           } else {
-            progress.toast('Rune lit', `${r.step} / ${r.runes.length}`, t('The next mark on the altar is one longer'));
+            progress.toast('Rune lit', `${r.step} / ${r.runes.length}`, tt('The next mark on the altar is one longer'));
           }
         } else { // out of order: everything goes dark
           r.step = 0;
           for (const rn of r.runes) rn.material = M.runeOff;
-          progress.toast('The runes fade', t('Wrong order'), t('Follow the marks: one, then two, then three'));
+          progress.toast('The runes fade', tt('Wrong order'), tt('Follow the marks: one, then two, then three'));
         }
       }
       if (u >= 1) { act = null; return touchPose(1); }

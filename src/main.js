@@ -49,7 +49,7 @@ import { CAMP_COST, RELIGHT_COST, SIGN_COST } from './actions.js';
 import { createTour, wantsTour, markTour, tourResult } from './tour.js';
 import { createShowcase, preloadShowcase } from './showcase.js';
 import { createHudLayout } from './hudLayout.js';
-import { t, tn, applyDom } from './i18n.js';
+import { t as tt, tn as ttn, applyDom } from './i18n.js';
 import { createLangPicker } from './langPick.js';
 applyDom(); // the page's own words, in the chosen language, before anything shows
 createLangPicker(); // the flag in the corner of the start screens
@@ -116,7 +116,7 @@ weather.onChange((st) => {
     : bio.desert > 0.5 ? { rain: ['Sandstorm', 'The sand starts to blow'], storm: ['Dust storm', "Sand so thick you can't see ahead"] }
     : { rain: ['Rain', 'Rain begins to fall'], storm: ['Storm', 'Thunder rolls in'] };
   const msg = what[st] || (st === 'fog' ? ['Fog', 'A thick fog settles in'] : st === 'clear' ? ['Clear skies', 'The weather clears up'] : null);
-  if (msg) progress.toast('Weather', t(msg[0]), t(msg[1]));
+  if (msg) progress.toast('Weather', tt(msg[0]), tt(msg[1]));
 });
 const hero = createCharacter(scene);
 const FIRST_VISIT = wantsTour(); // the very first visit starts with a short walk, before any sign-in
@@ -147,7 +147,7 @@ const hudLayout = createHudLayout(); // the top of the screen: nothing in the mi
 const map = createMap(progress, () => P, {
   getCamps: () => myCamps.map((c) => ({ ...c, lit: c.litUntil > serverNow() })),
   getSigns: () => signs.list,
-  placeNote: () => (placeFirst ? (placeFirst === 'you' ? t('you found this region first') : t('first found by {name}', { name: placeFirst })) : ''),
+  placeNote: () => (placeFirst ? (placeFirst === 'you' ? tt('you found this region first') : tt('first found by {name}', { name: placeFirst })) : ''),
   onTravel: travelTo,
 });
 const inventory = createInventory(progress, {
@@ -269,15 +269,15 @@ function refreshContext() {
   let mode = '', label = '';
   nearProp = null; nearOre = null; nearRune = null;
   if (raft.busy) { /* lashing logs together: no other action while the hands are full */ }
-  else if (camp.observing) { mode = 'closelook'; label = t('Step back'); } // E closes it; the panel's own button is the one on screen
-  else if (raft.aboard) { mode = 'stepOff'; label = t('Step off'); }
-  else if (vehicles.riding) { mode = 'park'; label = t('Get off'); }
-  else if (vehicles.nearVehicle()) { mode = 'ride'; label = t('Get on the {ride}', { ride: t(VEHICLES[vehicles.vehicle.kind].name) }); }
+  else if (camp.observing) { mode = 'closelook'; label = tt('Step back'); } // E closes it; the panel's own button is the one on screen
+  else if (raft.aboard) { mode = 'stepOff'; label = tt('Step off'); }
+  else if (vehicles.riding) { mode = 'park'; label = tt('Get off'); }
+  else if (vehicles.nearVehicle()) { mode = 'ride'; label = tt('Get on the {ride}', { ride: tt(VEHICLES[vehicles.vehicle.kind].name) }); }
   else if (fishing.active) {
     mode = 'reel';
-    label = t({ bite: 'Strike!', fight: 'Hold to reel in', trophy: 'Nice catch!', show: 'Nice catch!' }[fishing.state] || 'Reel in');
-  } else if (raft.nearRaft()) { mode = 'board'; label = t('Board the raft'); }
-  else if (actions.sitting) { mode = 'stand'; label = t('Stand up'); }
+    label = tt({ bite: 'Strike!', fight: 'Hold to reel in', trophy: 'Nice catch!', show: 'Nice catch!' }[fishing.state] || 'Reel in');
+  } else if (raft.nearRaft()) { mode = 'board'; label = tt('Board the raft'); }
+  else if (actions.sitting) { mode = 'stand'; label = tt('Stand up'); }
   else if (!actions.busy && !props.busy && !mines.busy && !ruins.busy && !P.swim) {
     nearTree = world.nearestTree(P.x, P.z, 2.8);
     nearSign = signs.nearest(P.x, P.z, 2);
@@ -285,18 +285,18 @@ function refreshContext() {
     nearOre = mines.nearest(P.x, P.z, 2.9, P.face);
     nearRune = ruins.nearest(P.x, P.z, 2.7, P.face);
     const theScope = camp.nearScope(2.1), theTent = camp.nearTent(2.4);
-    if (theScope) { mode = 'stargaze'; label = t('Use the telescope'); }
-    else if (theTent) { mode = 'rest'; label = t('Rest in the tent'); }
-    else if (nearRune) { mode = 'rune'; label = t('Touch the {rune}', { rune: t(nearRune.name) }); }
-    else if (nearOre) { mode = 'mine'; label = t(OreLabel[nearOre.kind]); }
-    else if (nearProp) { mode = 'use'; label = t(nearProp.K.label); }
+    if (theScope) { mode = 'stargaze'; label = tt('Use the telescope'); }
+    else if (theTent) { mode = 'rest'; label = tt('Rest in the tent'); }
+    else if (nearRune) { mode = 'rune'; label = tt('Touch the {rune}', { rune: tt(nearRune.name) }); }
+    else if (nearOre) { mode = 'mine'; label = tt(OreLabel[nearOre.kind]); }
+    else if (nearProp) { mode = 'use'; label = tt(nearProp.K.label); }
     else if (fishing.canFish()) { // facing open water from the bank (turn away to chop)
-      if (progress.state.lvl >= FISH_LVL || guide.fishingOpen || tour.fishingOpen) { mode = 'fish'; label = t('Cast'); }
-      else { mode = 'fishLocked'; label = t('Fishing · Lv.{n}', { n: FISH_LVL }); }
+      if (progress.state.lvl >= FISH_LVL || guide.fishingOpen || tour.fishingOpen) { mode = 'fish'; label = tt('Cast'); }
+      else { mode = 'fishLocked'; label = tt('Fishing · Lv.{n}', { n: FISH_LVL }); }
     }
-    else if ((nearFire = fires.nearest(P.x, P.z, 2.6, true)) && nearFire.mine) { mode = 'douseNear'; label = t('Put out the fire'); }
-    else if (nearTree) { mode = 'chop'; label = t('Chop'); }
-    else if (nearSign && nearSign.mine) { mode = 'unsign'; label = t('Take down your sign'); }
+    else if ((nearFire = fires.nearest(P.x, P.z, 2.6, true)) && nearFire.mine) { mode = 'douseNear'; label = tt('Put out the fire'); }
+    else if (nearTree) { mode = 'chop'; label = tt('Chop'); }
+    else if (nearSign && nearSign.mine) { mode = 'unsign'; label = tt('Take down your sign'); }
   }
   const lbl = mode + label;
   if (lbl !== ctxMode) { ctxMode = lbl; ctxBtn.hidden = !mode; ctxBtn.textContent = label; ctxBtn.dataset.mode = mode; }
@@ -333,7 +333,7 @@ function doContext() {
   else if (mode === 'rune' && nearRune) ruins.use(nearRune);
   else if (mode === 'unsign' && nearSign) takeDownSign(nearSign);
   else if (mode === 'fish') fishing.start();
-  else if (mode === 'fishLocked') progress.toast('Fishing', t('Unlocks at Lv.{n}', { n: FISH_LVL }), t('You are Lv.{n} · explore to level up', { n: progress.state.lvl }));
+  else if (mode === 'fishLocked') progress.toast('Fishing', tt('Unlocks at Lv.{n}', { n: FISH_LVL }), tt('You are Lv.{n} · explore to level up', { n: progress.state.lvl }));
   else if (mode === 'reel') fishing.reel();
   refreshContext();
 }
@@ -342,32 +342,32 @@ function menuItems() {
   const wood = progress.count('wood'), items = [];
   if (actions.sitting) {
     const f = actions.fire, fish = Object.keys(SPECIES).some((id) => progress.count('fish_' + id) > 0);
-    items.push(['cook', t('Cook a fish'), fish ? t('Eat it for a speed boost') : t('No fish in your bag'), !fish || !fires.isLit(f)]);
+    items.push(['cook', tt('Cook a fish'), fish ? tt('Eat it for a speed boost') : tt('No fish in your bag'), !fish || !fires.isLit(f)]);
     const away = myCamps.filter((c) => Math.hypot(c.x - f.x, c.z - f.z) > 20);
-    items.push(['travel', t('Travel to a camp'), away.length ? tn(away.length, '{n} of your camps elsewhere', '{n} of your camps elsewhere') : t('Make camps in other places to travel between them'), !away.length]);
-    if (f && f.mine && fires.isLit(f)) items.push(['douse', t('Put out the fire'), t('It stays on as your camp')]);
-    items.push(['stand', t('Stand up'), t('Leave it burning')]);
+    items.push(['travel', tt('Travel to a camp'), away.length ? ttn(away.length, '{n} of your camps elsewhere', '{n} of your camps elsewhere') : tt('Make camps in other places to travel between them'), !away.length]);
+    if (f && f.mine && fires.isLit(f)) items.push(['douse', tt('Put out the fire'), tt('It stays on as your camp')]);
+    items.push(['stand', tt('Stand up'), tt('Leave it burning')]);
   } else {
     const ab = raft.aboard || vehicles.riding; // a raft or a ride keeps your feet off the land: no camp or sign from the saddle
     const opt = actions.campOption();
-    items.push(['craft', t('Craft gear'), t('{a}/{b} made · from what you mine', { a: crafting.made.length, b: GEAR_ORDER.length }), false]);
+    items.push(['craft', tt('Craft gear'), tt('{a}/{b} made · from what you mine', { a: crafting.made.length, b: GEAR_ORDER.length }), false]);
     // your camp: a tent and a telescope, to pitch and to move as you go
-    items.push(['tent', camp.pitch ? t('Move the tent here') : t('Pitch a tent'),
-      camp.pitch ? t('Rest inside for a few minutes of quicker travel') : t('{n} wood · a place to rest out in the wild', { n: TENT_COST.wood }), ab || wood < TENT_COST.wood]);
-    items.push(['scope', camp.scope ? t('Move the telescope here') : t('Set up a telescope'),
-      camp.scope ? t('Read the night sky wherever you camp') : t('{w} wood · {i} iron · {q} crystal', { w: SCOPE_COST.wood, i: SCOPE_COST.iron, q: SCOPE_COST.quartz }),
+    items.push(['tent', camp.pitch ? tt('Move the tent here') : tt('Pitch a tent'),
+      camp.pitch ? tt('Rest inside for a few minutes of quicker travel') : tt('{n} wood · a place to rest out in the wild', { n: TENT_COST.wood }), ab || wood < TENT_COST.wood]);
+    items.push(['scope', camp.scope ? tt('Move the telescope here') : tt('Set up a telescope'),
+      camp.scope ? tt('Read the night sky wherever you camp') : tt('{w} wood · {i} iron · {q} crystal', { w: SCOPE_COST.wood, i: SCOPE_COST.iron, q: SCOPE_COST.quartz }),
       ab || Object.entries(SCOPE_COST).some(([id, n]) => progress.count(id) < n)]);
-    if (ab) items.push(['camp', t('Make camp'), raft.aboard ? t('Step off the raft first') : t('Get off your ride first'), true]);
-    else if (opt.kind === 'sit') items.push(['camp', t('Sit by the fire'), opt.fire.mine ? t('Your campfire') : t("{name}'s campfire", { name: opt.fire.ownerName || t('Someone') })]);
-    else if (opt.kind === 'relight') items.push(['camp', t('Relight your camp'), t('{n} wood · you have {have}', { n: RELIGHT_COST, have: wood }), wood < RELIGHT_COST]);
-    else if (opt.kind === 'theirs') items.push(['camp', t("{name}'s old camp", { name: opt.fire.ownerName || t('Someone') }), t('Make your own a few steps away'), true]);
-    else items.push(['camp', t('Make camp'), t('{n} wood · you have {have}', { n: CAMP_COST, have: wood }), wood < CAMP_COST]);
+    if (ab) items.push(['camp', tt('Make camp'), raft.aboard ? tt('Step off the raft first') : tt('Get off your ride first'), true]);
+    else if (opt.kind === 'sit') items.push(['camp', tt('Sit by the fire'), opt.fire.mine ? tt('Your campfire') : tt("{name}'s campfire", { name: opt.fire.ownerName || tt('Someone') })]);
+    else if (opt.kind === 'relight') items.push(['camp', tt('Relight your camp'), tt('{n} wood · you have {have}', { n: RELIGHT_COST, have: wood }), wood < RELIGHT_COST]);
+    else if (opt.kind === 'theirs') items.push(['camp', tt("{name}'s old camp", { name: opt.fire.ownerName || tt('Someone') }), tt('Make your own a few steps away'), true]);
+    else items.push(['camp', tt('Make camp'), tt('{n} wood · you have {have}', { n: CAMP_COST, have: wood }), wood < CAMP_COST]);
     if (!ab) {
       const spot = raft.launchSpot();
-      items.push(['raft', t('Launch a raft'), spot ? t('{n} wood · you have {have}', { n: RAFT_COST, have: wood }) : t('Stand by the water to launch one'), !spot || wood < RAFT_COST]);
+      items.push(['raft', tt('Launch a raft'), spot ? tt('{n} wood · you have {have}', { n: RAFT_COST, have: wood }) : tt('Stand by the water to launch one'), !spot || wood < RAFT_COST]);
     }
     const signed = wdb.canWrite || NET_LOCAL;
-    items.push(['sign', t('Put up a sign'), ab ? t('Step off the raft first') : signed ? t('{n} wood · anyone can read it', { n: SIGN_COST }) : t('Sign in to leave signs for others'), ab || !signed || wood < SIGN_COST]);
+    items.push(['sign', tt('Put up a sign'), ab ? tt('Step off the raft first') : signed ? tt('{n} wood · anyone can read it', { n: SIGN_COST }) : tt('Sign in to leave signs for others'), ab || !signed || wood < SIGN_COST]);
   }
   return items;
 }
@@ -440,16 +440,16 @@ signDlg.addEventListener('submit', (e) => {
 });
 async function signPlaced(s) {
   const id = NET_LOCAL ? 'local-' + Math.random().toString(36).slice(2) : await wdb.putSign({ ...s, name: myName() });
-  if (!id) { progress.addItem('wood', SIGN_COST); progress.toast('Sign', t("Couldn't put up the sign"), t('Your wood is back in your bag')); return; }
+  if (!id) { progress.addItem('wood', SIGN_COST); progress.toast('Sign', tt("Couldn't put up the sign"), tt('Your wood is back in your bag')); return; }
   signs.add({ id, ...s, ownerName: myName(), mine: true });
   net.event('sign', { id, x: s.x, z: s.z, f: s.face, tx: s.text });
-  progress.toast('Sign', t('Sign put up'), t('Anyone passing by can read it'));
+  progress.toast('Sign', tt('Sign put up'), tt('Anyone passing by can read it'));
 }
 function takeDownSign(sg) {
   wdb.removeSign(sg.id);
   signs.remove(sg.id);
   net.event('signGone', { id: sg.id });
-  progress.toast('Sign', t('Sign taken down'), '');
+  progress.toast('Sign', tt('Sign taken down'), '');
 }
 
 /* camps: tell the world when one is made, relit or put out */
@@ -469,14 +469,14 @@ async function campChanged(f, what) {
 }
 function cook(species) {
   const sp = SPECIES[species];
-  if (!sp || !actions.sitting || !fires.isLit(actions.fire)) { progress.toast('Cooking', t('You need a lit campfire'), t('Sit down by one first')); return; }
+  if (!sp || !actions.sitting || !fires.isLit(actions.fire)) { progress.toast('Cooking', tt('You need a lit campfire'), tt('Sit down by one first')); return; }
   if (!progress.takeItem('fish_' + species, 1)) return;
   const c = COOK[sp.rarity];
   progress.addBuff('speed', c.speed, c.secs);
   if (c.bite) progress.addBuff('bite', c.bite, c.secs);
   const f = actions.fire; fx.smoke(f.x, f.y + 0.6, f.z, 5);
-  const eff = t(c.text);
-  progress.toast('Cooked', t('Grilled {fish}', { fish: t(sp.label) }), eff[0].toUpperCase() + eff.slice(1));
+  const eff = tt(c.text);
+  progress.toast('Cooked', tt('Grilled {fish}', { fish: tt(sp.label) }), eff[0].toUpperCase() + eff.slice(1));
   inventory.flash(`${sp.label} −1`);
   inventory.refresh();
 }
@@ -494,7 +494,7 @@ function travelTo(c) {
     world.update(P.x, P.z, true); updateBio(0, P.x, P.z, true);
     wdb.nearby(P.x, P.z, true).then(loadNearby);
     setTimeout(() => fade.classList.remove('on'), 250);
-    progress.toast('Travel', t('You arrive at your camp'), fires.isLit(f) ? t('The fire is still burning') : t('Relight it from the Make menu'));
+    progress.toast('Travel', tt('You arrive at your camp'), fires.isLit(f) ? tt('The fire is still burning') : tt('Relight it from the Make menu'));
   }, 480);
 }
 /* what other players do: fires, signs, catches */
@@ -515,7 +515,7 @@ function netEvent(m) {
   } else if (m.type === 'signGone') {
     const sg = signs.list.find((q) => q.id === m.id); if (byOwner(sg)) signs.remove(m.id);
   }
-  else if (m.type === 'catch' && m.big) progress.toast('Nearby', t('{name} landed a {fish}!', { name: m.name, fish: t(SPECIES[m.species].label) }), `${m.cm} cm`);
+  else if (m.type === 'catch' && m.big) progress.toast('Nearby', tt('{name} landed a {fish}!', { name: m.name, fish: tt(SPECIES[m.species].label) }), `${m.cm} cm`);
 }
 function loadNearby(r) {
   if (!r) return;
@@ -533,9 +533,9 @@ progress.onRegion((rk, nm) => {
   const el = document.getElementById('placeFirst'); el.hidden = true;
   wdb.claimFirst(rk, myName()).then((r) => {
     if (!r) return;
-    if (r.first && !r.again) { progress.toast('First discovery!', nm, t('No one has been here before you · +50 XP')); progress.gain(50); }
+    if (r.first && !r.again) { progress.toast('First discovery!', nm, tt('No one has been here before you · +50 XP')); progress.gain(50); }
     placeFirst = r.first ? 'you' : r.name;
-    el.textContent = r.first ? t('You found this place first') : t('First found by {name}', { name: placeFirst }); el.hidden = false;
+    el.textContent = r.first ? tt('You found this place first') : tt('First found by {name}', { name: placeFirst }); el.hidden = false;
   });
 });
 
@@ -676,16 +676,16 @@ function socialTick(dt) {
     compassEl.hidden = !crafting.has('compass');
     if (!compassEl.hidden) {
       const site = mines.nearestSite(P.x, P.z);
-      if (!site) compassEl.textContent = t('Compass · no mine nearby');
+      if (!site) compassEl.textContent = tt('Compass · no mine nearby');
       else {
         const d = Math.hypot(site.x - P.x, site.z - P.z);
         const rel = Math.atan2(site.x - P.x, site.z - P.z) - cam.yaw;
         const dir = ['ahead', 'ahead right', 'right', 'behind right', 'behind', 'behind left', 'left', 'ahead left'][((Math.round((Math.atan2(Math.sin(rel), Math.cos(rel)) / (Math.PI / 4)) % 8) + 8) % 8)];
-        compassEl.textContent = t('Compass · mine {d} m {dir}', { d: Math.round(d), dir: t(dir) });
+        compassEl.textContent = tt('Compass · mine {d} m {dir}', { d: Math.round(d), dir: tt(dir) });
       }
     }
     const n = net.count;
-    onlineEl.hidden = n === 0; onlineEl.textContent = tn(n, '{n} explorer nearby', '{n} explorers nearby');
+    onlineEl.hidden = n === 0; onlineEl.textContent = ttn(n, '{n} explorer nearby', '{n} explorers nearby');
   }
 }
 
@@ -696,7 +696,7 @@ function begin(cont) {
   // your public name: from the creator, else what you had, else a random one
   const typed = cleanName(document.getElementById('crName').value);
   if (document.getElementById('crName').value.trim()) progress.setName(typed);
-  else if (!progress.state.name) progress.setName(t('Explorer') + ' ' + (1000 + Math.floor(Math.random() * 9000)));
+  else if (!progress.state.name) progress.setName(tt('Explorer') + ' ' + (1000 + Math.floor(Math.random() * 9000)));
   net.setMe({ id: store.uid || 'g-' + Math.random().toString(36).slice(2, 12), name: myName(), look: hero.spec });
   net.start();
   bots.start(P);
@@ -704,7 +704,7 @@ function begin(cont) {
   if (!pos && tourResult() === 'done' && !progress.state.guideDone) {
     // the first-visit walk already taught chopping, a campfire and fishing: it counts as the guide (paid once)
     progress.setGuideDone(); markTour('done-paid');
-    setTimeout(() => { progress.gain(110); progress.toast('Welcome', t('Your first walk counts'), t('+110 XP · go anywhere you like')); }, 1800);
+    setTimeout(() => { progress.gain(110); progress.toast('Welcome', tt('Your first walk counts'), tt('+110 XP · go anywhere you like')); }, 1800);
   }
   setTimeout(() => guide.start(), 2500);
   myCamps = [];
@@ -737,8 +737,8 @@ function updateDayNight(dt) {
   if ((clockT -= dt) <= 0) { clockT = 0.5; clockEl.textContent = env.clock(); }
   const isNight = wasNight ? env.light.night > 0.4 : env.light.night > 0.6; // hysteresis
   if (wasNight !== null && isNight !== wasNight) {
-    if (isNight) progress.toast('Night', t('Night falls'), t('A campfire will light the dark'));
-    else progress.toast('Morning', t('Day breaks'), t('You can see far again'));
+    if (isNight) progress.toast('Night', tt('Night falls'), tt('A campfire will light the dark'));
+    else progress.toast('Morning', tt('Day breaks'), tt('You can see far again'));
   }
   wasNight = isNight;
 }
@@ -779,7 +779,7 @@ if (FIRST_VISIT) {
   const ready = setInterval(() => {
     if (!hero.ready) return;
     clearInterval(ready);
-    introGo.disabled = false; introGo.textContent = t('Start the walk');
+    introGo.disabled = false; introGo.textContent = tt('Start the walk');
   }, 120);
   introGo.addEventListener('click', beginTour);
   document.getElementById('tiSkip').addEventListener('click', () => {
@@ -793,7 +793,7 @@ createAccount({
     contBtn.hidden = editBtn.hidden = !progress.hasSave();
     const spec = loadSpec();
     if (spec) hero.apply(spec).catch(() => { /* retried when the creator opens */ });
-    if (imported) progress.toast('Welcome back', t('Your progress now lives in your account'), t('Pick it up on any device'));
+    if (imported) progress.toast('Welcome back', tt('Your progress now lives in your account'), tt('Pick it up on any device'));
   },
 });
 let pendingCont = false;
@@ -810,9 +810,9 @@ editBtn.addEventListener('click', () => openCreator(true));
 contBtn.addEventListener('click', async () => {
   if (!loadSpec()) { openCreator(true); return; } // saved before characters existed
   if (!hero.ready) {
-    contBtn.disabled = true; contBtn.textContent = t('Getting ready…');
+    contBtn.disabled = true; contBtn.textContent = tt('Getting ready…');
     while (!hero.ready) await new Promise((r) => setTimeout(r, 100));
-    contBtn.disabled = false; contBtn.textContent = t('Continue');
+    contBtn.disabled = false; contBtn.textContent = tt('Continue');
   }
   begin(true);
 });

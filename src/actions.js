@@ -6,7 +6,7 @@
 import { sample } from './world.js';
 import { felled, poseTree, RESPAWN_MS } from './forestry.js';
 import { serverNow } from './clock.js';
-import { t } from './i18n.js';
+import { t as tt } from './i18n.js';
 
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const STAND = { drop: 0, back: 0, lean: 0, twist: 0, legL: 0, legR: 0, kneeL: 0.04, kneeR: 0.04, armLX: 0, armRX: 0, armLZ: -0.06, armRZ: 0.06, elbowL: -0.2, elbowR: -0.2 };
@@ -41,24 +41,24 @@ export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign
 
   function pay(n, what) {
     const have = progress.count('wood');
-    if (!progress.takeItem('wood', n)) { progress.toast(what, t('Not enough wood'), t('{have} / {need} · chop trees for more', { have, need: n })); return false; }
+    if (!progress.takeItem('wood', n)) { progress.toast(what, tt('Not enough wood'), tt('{have} / {need} · chop trees for more', { have, need: n })); return false; }
     onPickup && onPickup(`Wood −${n}`);
     return true;
   }
 
   function startCamp() {
     if (kind) return false;
-    if (P.swim || !P.grounded || P.riding) { progress.toast('Camp', t("Can't light a fire here"), t(P.riding ? 'Step off the raft first' : 'Try solid ground')); return false; }
+    if (P.swim || !P.grounded || P.riding) { progress.toast('Camp', tt("Can't light a fire here"), tt(P.riding ? 'Step off the raft first' : 'Try solid ground')); return false; }
     const opt = campOption();
     if (opt.kind === 'sit') { fire = opt.fire; seat(fire); kind = 'camp'; phase = 'sit'; t = 0; return true; }
-    if (opt.kind === 'theirs') { progress.toast('Camp', t("{name}'s old camp", { name: opt.fire.ownerName || t('Someone') }), t('Make your own a few steps away')); return false; }
+    if (opt.kind === 'theirs') { progress.toast('Camp', tt("{name}'s old camp", { name: opt.fire.ownerName || tt('Someone') }), tt('Make your own a few steps away')); return false; }
     if (opt.kind === 'relight') {
       if (!pay(RELIGHT_COST, 'Camp')) return false;
       fire = opt.fire; seat(fire); kind = 'camp'; phase = 'ignite'; t = 0; fire.relit = true;
       return true;
     }
     const x = P.x + Math.sin(P.face) * FIRE_DIST, z = P.z + Math.cos(P.face) * FIRE_DIST, h = sample(x, z).h;
-    if (h < 0.2) { progress.toast('Camp', t("Can't light a fire here"), t('Step a little away from the water')); return false; }
+    if (h < 0.2) { progress.toast('Camp', tt("Can't light a fire here"), tt('Step a little away from the water')); return false; }
     if (!pay(CAMP_COST, 'Camp')) return false;
     fire = fires.spawn(x, h, z, { mine: true, ownerName: progress.state.name });
     kind = 'camp'; phase = 'place'; t = 0;
@@ -79,9 +79,9 @@ export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign
   let signText = '';
   function startSign(text) {
     if (kind) return false;
-    if (P.swim || !P.grounded) { progress.toast('Sign', t("Can't put a sign here"), t('Try solid ground')); return false; }
+    if (P.swim || !P.grounded) { progress.toast('Sign', tt("Can't put a sign here"), tt('Try solid ground')); return false; }
     const x = P.x + Math.sin(P.face) * 1.1, z = P.z + Math.cos(P.face) * 1.1;
-    if (sample(x, z).h < 0.1) { progress.toast('Sign', t("Can't put a sign here"), t('Step away from the water')); return false; }
+    if (sample(x, z).h < 0.1) { progress.toast('Sign', tt("Can't put a sign here"), tt('Step away from the water')); return false; }
     if (!pay(SIGN_COST, 'Sign')) return false;
     signText = text; kind = 'sign'; phase = 'hammer'; t = 0;
     return true;
@@ -122,7 +122,7 @@ export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign
       if (t > 2.7) {
         phase = 'sit'; t = 0;
         fire.litUntil = serverNow() + BURN_MIN * 60000;
-        progress.toast('Camp', t(fire.relit ? 'Fire relit' : 'Campfire lit'), t('Burns for {n} min · cook, rest or travel between camps', { n: BURN_MIN }));
+        progress.toast('Camp', tt(fire.relit ? 'Fire relit' : 'Campfire lit'), tt('Burns for {n} min · cook, rest or travel between camps', { n: BURN_MIN }));
         if (!fire.relit) progress.gain(10);
         onCamp && onCamp(fire, fire.relit ? 'relit' : 'made');
         fire.relit = false;
@@ -144,18 +144,18 @@ export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign
   function chopStep(dt, now) {
     wobT += dt;
     if (phase === 'swing') {
-      const tt = t - swings * SWING;
+      const sw = t - swings * SWING;
       let a, tw;
-      if (tt < 0.45) { a = -0.3 - 2.4 * ease(tt / 0.45); tw = 0.35 * ease(tt / 0.45); }
-      else if (tt < 0.6) { a = -2.7 + 1.45 * ease((tt - 0.45) / 0.15); tw = 0.35 * (1 - ease((tt - 0.45) / 0.15)); }
-      else { a = -1.25 + 0.85 * ease((tt - 0.6) / 0.25); tw = 0; }
-      set(STAND, { armRX: a, armLX: a + 0.15, armLZ: 0.35, armRZ: -0.1, elbowL: -0.35, elbowR: -0.15, twist: tw, lean: tt > 0.45 && tt < 0.75 ? 0.22 : 0.05, legL: -0.3, kneeL: 0.25, legR: 0.25, kneeR: 0.2, axe: true });
-      if (tt >= 0.56 && !hit) {
+      if (sw < 0.45) { a = -0.3 - 2.4 * ease(sw / 0.45); tw = 0.35 * ease(sw / 0.45); }
+      else if (sw < 0.6) { a = -2.7 + 1.45 * ease((sw - 0.45) / 0.15); tw = 0.35 * (1 - ease((sw - 0.45) / 0.15)); }
+      else { a = -1.25 + 0.85 * ease((sw - 0.6) / 0.25); tw = 0; }
+      set(STAND, { armRX: a, armLX: a + 0.15, armLZ: 0.35, armRZ: -0.1, elbowL: -0.35, elbowR: -0.15, twist: tw, lean: sw > 0.45 && sw < 0.75 ? 0.22 : 0.05, legL: -0.3, kneeL: 0.25, legR: 0.25, kneeR: 0.2, axe: true });
+      if (sw >= 0.56 && !hit) {
         hit = true; wobT = 0;
         fx.chips(tree.x - dir[0] * 0.4, tree.y + 0.9, tree.z - dir[1] * 0.4, 7, tree.y + 0.05);
       }
       poseTree(tree, 0.07 * Math.exp(-wobT * 5) * Math.sin(wobT * 28), dir[0], dir[1]);
-      if (tt >= SWING) {
+      if (sw >= SWING) {
         swings++; hit = false;
         if (swings >= SWINGS) { phase = 'fall'; t = 0; th = 0.08; om = 0.2; bounced = false; settled = 0; }
       }

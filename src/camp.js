@@ -12,10 +12,10 @@ import * as THREE from 'three';
 import { models } from './glb.js';
 import { sample } from './world.js';
 
-import { t } from './i18n.js';
+import { t as tt } from './i18n.js';
 
 const STUFF = { wood: 'Wood', iron: 'Iron ore', quartz: 'Crystal', copper: 'Copper ore', coal: 'Coal' };
-const costLine = (cost, count) => Object.entries(cost).map(([k, v]) => `${t(STUFF[k] || k)} ${count(k)}/${v}`).join(' · ');
+const costLine = (cost, count) => Object.entries(cost).map(([k, v]) => `${tt(STUFF[k] || k)} ${count(k)}/${v}`).join(' · ');
 
 export const TENT_COST = { wood: 8 };
 export const SCOPE_COST = { wood: 5, iron: 1, quartz: 1 };
@@ -74,7 +74,7 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
 
   function pay(cost, what) {
     for (const [id, n] of Object.entries(cost)) if (progress.count(id) < n) {
-      progress.toast(what, t('Not enough materials'), costLine(cost, (k) => progress.count(k)));
+      progress.toast(what, tt('Not enough materials'), costLine(cost, (k) => progress.count(k)));
       return false;
     }
     for (const [id, n] of Object.entries(cost)) progress.takeItem(id, n);
@@ -84,7 +84,7 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
   /** what a piece of work needs, without taking it */
   function has(cost) { return Object.entries(cost).every(([id, n]) => progress.count(id) >= n); }
   function shortOf(cost, what) {
-    progress.toast(what, t('Not enough materials'), costLine(cost, (k) => progress.count(k)));
+    progress.toast(what, tt('Not enough materials'), costLine(cost, (k) => progress.count(k)));
   }
 
   /** run a build behind the gauge; without a gauge (tests) it is done at once */
@@ -145,13 +145,13 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
 
   /** pitch (or move) the tent just ahead of the hiker: checked now, stood up when the gauge fills */
   function pitchTent() {
-    if (restPhase || observing || campJob) { progress.toast('Tent', t('Finish what you are doing first'), t('Step back from the telescope')); return false; }
-    if (P.swim || !P.grounded) { progress.toast('Tent', t("Can't pitch it here"), t('Try dry land')); return false; }
+    if (restPhase || observing || campJob) { progress.toast('Tent', tt('Finish what you are doing first'), tt('Step back from the telescope')); return false; }
+    if (P.swim || !P.grounded) { progress.toast('Tent', tt("Can't pitch it here"), tt('Try dry land')); return false; }
     const x = P.x + Math.sin(P.face) * 2.4, z = P.z + Math.cos(P.face) * 2.4;
     const y = clearGround(x, z, 1.9);
-    if (y === null) { progress.toast('Tent', t('Not enough room here'), t('Find flat, dry, open ground')); return false; }
+    if (y === null) { progress.toast('Tent', tt('Not enough room here'), tt('Find flat, dry, open ground')); return false; }
     if (!tent && !has(TENT_COST)) { shortOf(TENT_COST, 'Tent'); return false; }
-    return begin(t(tent ? 'Moving the tent' : 'Pitching the tent'), BUILD_SECS.tent, () => placeTent(x, y, z));
+    return begin(tt(tent ? 'Moving the tent' : 'Pitching the tent'), BUILD_SECS.tent, () => placeTent(x, y, z));
   }
 
   function placeTent(x, y, z) {
@@ -165,7 +165,7 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
     group.add(g);
     tent = { x, y, z, face, g };
     progress.state.tent = { x, z, y, face };
-    progress.toast('Tent', t('Tent pitched'), t('Rest in it when the road wears you down'));
+    progress.toast('Tent', tt('Tent pitched'), tt('Rest in it when the road wears you down'));
     progress.gain(8);
     return true;
   }
@@ -178,7 +178,7 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
     if (!tent) return false;
     const left = (progress.state.restAt || 0) + REST_MS - time();
     if (left > 0) {
-      progress.toast('Tent', t("You're already rested"), t('Rest again in {n} min', { n: Math.ceil(left / 60000) }));
+      progress.toast('Tent', tt("You're already rested"), tt('Rest again in {n} min', { n: Math.ceil(left / 60000) }));
       return false;
     }
     P.vx = P.vz = 0;
@@ -211,13 +211,13 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
   }
 
   function setTelescope() {
-    if (restPhase || observing || campJob) { progress.toast('Telescope', t('Finish what you are doing first'), t('Step back from the telescope')); return false; }
-    if (P.swim || !P.grounded) { progress.toast('Telescope', t("Can't set it up here"), t('Try dry land')); return false; }
+    if (restPhase || observing || campJob) { progress.toast('Telescope', tt('Finish what you are doing first'), tt('Step back from the telescope')); return false; }
+    if (P.swim || !P.grounded) { progress.toast('Telescope', tt("Can't set it up here"), tt('Try dry land')); return false; }
     const x = P.x + Math.sin(P.face + 1.6) * 2.2, z = P.z + Math.cos(P.face + 1.6) * 2.2;
     const y = clearGround(x, z, 1.1);
-    if (y === null) { progress.toast('Telescope', t('Not enough room here'), t('Find flat, dry, open ground')); return false; }
+    if (y === null) { progress.toast('Telescope', tt('Not enough room here'), tt('Find flat, dry, open ground')); return false; }
     if (!scope && !has(SCOPE_COST)) { shortOf(SCOPE_COST, 'Telescope'); return false; }
-    return begin(t(scope ? 'Moving the telescope' : 'Setting up the telescope'), BUILD_SECS.scope, () => placeScope(x, y, z));
+    return begin(tt(scope ? 'Moving the telescope' : 'Setting up the telescope'), BUILD_SECS.scope, () => placeScope(x, y, z));
   }
 
   function placeScope(x, y, z) {
@@ -229,7 +229,7 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
     group.add(g);
     scope = { x, y, z, g };
     progress.state.scope = { x, z, y };
-    progress.toast('Telescope', t('Telescope set up'), t('On a clear night, look up · every star has a name'));
+    progress.toast('Telescope', tt('Telescope set up'), tt('On a clear night, look up · every star has a name'));
     progress.gain(8);
     return true;
   }
@@ -252,7 +252,7 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
     drawSky(pick);
     const panel = document.getElementById('stars');
     if (panel) panel.hidden = false;
-    if (observing.first) progress.toast('A constellation', t(pick.name), `${t(pick.line)} · +${STAR_XP} XP`);
+    if (observing.first) progress.toast('A constellation', tt(pick.name), `${tt(pick.line)} · +${STAR_XP} XP`);
     return true;
   }
   function stopLooking() {
@@ -329,9 +329,9 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
       ctx.beginPath(); ctx.arc(x, y, 2.9, 0, 6.283); ctx.fill();
     }
     const nameEl = document.getElementById('stName'), descEl = document.getElementById('stDesc'), cnt = document.getElementById('stCount');
-    if (nameEl) nameEl.textContent = t(con.name);
-    if (descEl) descEl.textContent = t(con.line);
-    if (cnt) cnt.textContent = t('{n} of {all} constellations found', { n: starsSeen().length, all: CONSTELLATIONS.length });
+    if (nameEl) nameEl.textContent = tt(con.name);
+    if (descEl) descEl.textContent = tt(con.line);
+    if (cnt) cnt.textContent = tt('{n} of {all} constellations found', { n: starsSeen().length, all: CONSTELLATIONS.length });
   }
 
   /* ---------------------------------- walking into them ---------------------------------- */
@@ -425,7 +425,7 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
           progress.state.restAt = time();
           progress.addBuff('speed', REST_BUFF.k, REST_BUFF.secs);
           progress.gain(REST_XP);
-          progress.toast('Rested', t('The road feels shorter'), t('+{p}% pace for {m} min', { p: Math.round(REST_BUFF.k * 100), m: Math.round(REST_BUFF.secs / 60) }) + ` · +${REST_XP} XP`);
+          progress.toast('Rested', tt('The road feels shorter'), tt('+{p}% pace for {m} min', { p: Math.round(REST_BUFF.k * 100), m: Math.round(REST_BUFF.secs / 60) }) + ` · +${REST_XP} XP`);
         } else if (restPhase === 'up' && resting > 0.5) {
           if (fadeEl) fadeEl.classList.remove('on');
           restPhase = ''; resting = 0;

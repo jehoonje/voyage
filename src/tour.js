@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { sample, biome } from './world.js';
 import { findBank } from './guide.js';
-import { t } from './i18n.js';
+import { t as tt } from './i18n.js';
 
 export const TOUR_KEY = 'voyage-tour-v1';
 
@@ -278,12 +278,12 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
         const d = 230, fx = at.x + Math.sin(at.face) * d, fz = at.z + Math.cos(at.face) * d;
         setTarget({ x: fx, z: fz, far: true });
       }
-      sceneEl.textContent = `${k + 1}/${SCENES.length} · ${t(S.name)}`;
+      sceneEl.textContent = `${k + 1}/${SCENES.length} · ${tt(S.name)}`;
       startStep(ALL.indexOf(S.steps[0]));
     };
-    card.querySelector('small').textContent = t('Part {n} of {all}', { n: k + 1, all: SCENES.length });
-    card.querySelector('h2').textContent = t(S.name);
-    card.querySelector('p').textContent = t(S.line);
+    card.querySelector('small').textContent = tt('Part {n} of {all}', { n: k + 1, all: SCENES.length });
+    card.querySelector('h2').textContent = tt(S.name);
+    card.querySelector('p').textContent = tt(S.line);
     blocking = true; box.hidden = true; highlight(); hand(''); setTarget(null);
     if (first) { // the very start: the card over the dark, then the world fades in
       fade.classList.add('on'); card.hidden = false;
@@ -303,8 +303,8 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
   function startStep(i) {
     step = i;
     const id = ALL[i], s = STEPS[id];
-    textEl.textContent = t(s.text);
-    hintEl.textContent = t(s.hint);
+    textEl.textContent = tt(s.text);
+    hintEl.textContent = tt(s.hint);
     meterWrap.hidden = !s.meter; meterEl.style.width = '0%';
     dots.forEach((d, k) => { d.className = k < i ? 'done' : k === i ? 'now' : ''; });
     highlight(s.hl);
@@ -332,7 +332,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
 
   function next() {
     const id = ALL[step];
-    if (id !== 'horizon') progress.toast('Nice!', t(STEPS[id].text), t(STEPS[id].done || ''));
+    if (id !== 'horizon') progress.toast('Nice!', tt(STEPS[id].text), tt(STEPS[id].done || ''));
     if (step + 1 >= ALL.length) { finish(); return; }
     let nextId = ALL[step + 1], k = SCENES.findIndex((S) => S.steps.includes(nextId));
     // no fishable bank anywhere near: skip the river; no high ground: end without the view
@@ -355,17 +355,17 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
   function finish() {
     step = -1; blocking = true; highlight(); hand(''); setTarget(null);
     dots.forEach((d) => { d.className = 'done'; });
-    textEl.textContent = t('You know the basics');
-    hintEl.textContent = t('The rest is out there');
+    textEl.textContent = tt('You know the basics');
+    hintEl.textContent = tt('The rest is out there');
     meterWrap.hidden = true; arrow.hidden = true; distEl.textContent = '';
     if (!map) { setTimeout(() => { if (active) end(true); }, 2600); return; }
     setTimeout(() => {
       if (!active) return;
       box.hidden = true;
       map.wide();
-      card.querySelector('small').textContent = t('Your map');
-      card.querySelector('h2').textContent = t('This is all you’ve seen');
-      card.querySelector('p').textContent = t('{km} km² so far · the continent goes on in every direction', { km: progress.areaKm2().toFixed(2) });
+      card.querySelector('small').textContent = tt('Your map');
+      card.querySelector('h2').textContent = tt('This is all you’ve seen');
+      card.querySelector('p').textContent = tt('{km} km² so far · the continent goes on in every direction', { km: progress.areaKm2().toFixed(2) });
       card.classList.add('low'); card.hidden = false;
       document.body.classList.add('tour-finale');
       requestAnimationFrame(() => card.classList.add('on'));
@@ -445,8 +445,8 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
       if (id === 'chop' && progress.count('wood') > woodAt) return next();
       if (id === 'camp' && actions.sitting && actions.fire && actions.fire.mine && fires.isLit(actions.fire)) return next();
       if (id === 'warm') {
-        if (!actions.sitting) { hintEl.textContent = t(say('Tap Make, then Sit by the fire', 'Press C, then choose Sit by the fire')); }
-        else { hintEl.textContent = t(STEPS.warm.hint); warmT += dt; }
+        if (!actions.sitting) { hintEl.textContent = tt(say('Tap Make, then Sit by the fire', 'Press C, then choose Sit by the fire')); }
+        else { hintEl.textContent = tt(STEPS.warm.hint); warmT += dt; }
         meterEl.style.width = Math.min(100, (warmT / 4.5) * 100) + '%';
         if (warmT >= 4.5) return next();
       }
@@ -459,7 +459,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
       }
       if (id === 'catch') {
         const st = fishing.state;
-        hintEl.textContent = t(caught ? 'There it is!'
+        hintEl.textContent = tt(caught ? 'There it is!'
           : st === 'bite' ? say('Now · tap Strike!', 'Now · press E!')
           : st === 'fight' ? say('Hold the button to reel it in', 'Hold E to reel it in')
           : st === 'off' ? say('Cast again: face the water and tap Cast', 'Cast again: face the water and press E')

@@ -1,7 +1,7 @@
 // After the first-visit walk: what else is out there, as full-screen shots from the game itself
 // (made by tools/showcase-shots.py), one after another like stories — tap the right side for the next,
 // the left for the one before. The last one fades out onto the sign-in card.
-import { t } from './i18n.js';
+import { t as tt } from './i18n.js';
 
 export const SLIDES = [
   { id: 'together', kicker: 'You are not alone out here', title: 'Other explorers', text: 'Everyone nearby shares your world, name above their head. Wave, cheer or clap, and they often wave back.' },
@@ -26,7 +26,7 @@ export function createShowcase({ onDone }) {
   const root = $('show'), slidesEl = $('shSlides'), bars = $('shBars'), goBtn = $('shGo');
   slidesEl.innerHTML = SLIDES.map((s) => `<figure class="sh-slide" data-id="${s.id}">
       <picture><source media="(orientation: landscape)" srcset="${src(s.id, true)}"><img src="${src(s.id, false)}" alt="" decoding="async"></picture>
-      <figcaption><small>${t(s.kicker)}</small><h2>${t(s.title)}</h2><p>${t(s.text)}</p></figcaption>
+      <figcaption><small>${tt(s.kicker)}</small><h2>${tt(s.title)}</h2><p>${tt(s.text)}</p></figcaption>
     </figure>`).join('');
   bars.innerHTML = SLIDES.map(() => '<span><i></i></span>').join('');
   const slides = [...slidesEl.children], fills = [...bars.querySelectorAll('i')];

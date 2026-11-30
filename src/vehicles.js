@@ -21,7 +21,7 @@ const REACH = 2.6; // how close you stand to board
 const SUMMON_REACH = 4.2; // how far ahead a summoned ride will look for room
 const BLOCK_SAY = 2.6; // seconds between "too deep" / "too steep" messages
 
-import { t } from './i18n.js';
+import { t as tt } from './i18n.js';
 
 export const VEHICLE_ORDER = ['scooter', 'buggy', 'hover'];
 /** how long calling each ride takes (the work gauge fills meanwhile) */
@@ -316,33 +316,33 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
   function summon(kind = summonKey) {
     if (!VEHICLES[kind]) return false;
     if (models.has && !models.has(MODELS[VEHICLES[kind].art].key)) { // the file is still on its way (a second at start-up)
-      progress.toast('Ride', t('One moment'), t('That ride is still loading'));
+      progress.toast('Ride', tt('One moment'), tt('That ride is still loading'));
       return false;
     }
     if (!unlocked(kind)) {
-      progress.toast('Ride', t('{ride} is locked', { ride: t(VEHICLES[kind].name) }), t('Unlocks at Lv.{n} · you are Lv.{lvl}', { n: VEHICLES[kind].lvl, lvl: progress.state.lvl }));
+      progress.toast('Ride', tt('{ride} is locked', { ride: tt(VEHICLES[kind].name) }), tt('Unlocks at Lv.{n} · you are Lv.{lvl}', { n: VEHICLES[kind].lvl, lvl: progress.state.lvl }));
       return false;
     }
-    if (aboard) { progress.toast('Ride', t('Get off first'), t("You're already riding")); return false; }
+    if (aboard) { progress.toast('Ride', tt('Get off first'), tt("You're already riding")); return false; }
     summonKey = kind;
     if (mountOnSummon) return call(kind);
     if (ride && ride.kind === kind) { // already out: bring it to your side
       const spot = parkSpot(kind);
-      if (!spot) { progress.toast('Ride', t('No room here'), t('Try a few steps into the open')); return false; }
+      if (!spot) { progress.toast('Ride', tt('No room here'), tt('Try a few steps into the open')); return false; }
       ride.x = spot.x; ride.z = spot.z; ride.hdg = spot.hdg; ride.spd = 0;
       ride.y = baseAt(kind, ride.x, ride.z) + VEHICLES[kind].clearance;
       place(ride, 0);
-      progress.toast('Ride', t('{ride} brought over', { ride: t(VEHICLES[kind].name) }), t('Get on when you are ready'));
+      progress.toast('Ride', tt('{ride} brought over', { ride: tt(VEHICLES[kind].name) }), tt('Get on when you are ready'));
       return true;
     }
     const spot = parkSpot(kind);
-    if (!spot) { progress.toast('Ride', t('No room here'), t('Try a few steps into the open')); return false; }
+    if (!spot) { progress.toast('Ride', tt('No room here'), tt('Try a few steps into the open')); return false; }
     if (ride) remove(); // one ride out at a time: the last one goes back in the bag of tricks
     ride = make(kind, spot.x, spot.z, spot.hdg);
     place(ride, 0);
     P.face = spot.hdg;
     if (kind === 'hover') fx.splash(ride.x, ride.y + 0.1, ride.z, 6);
-    progress.toast('Ride', t('{ride} ready', { ride: t(VEHICLES[kind].name) }), t('Get on when you are ready'));
+    progress.toast('Ride', tt('{ride} ready', { ride: tt(VEHICLES[kind].name) }), tt('Get on when you are ready'));
     progress.gain(3);
     paint();
     return true;
@@ -352,14 +352,14 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
   let calling = null;
   function call(kind) {
     if (calling) return false;
-    if (P.swim && !VEHICLES[kind].amphibious) { progress.toast('Ride', t('Get out of the water first'), t('Call it from dry ground')); return false; }
+    if (P.swim && !VEHICLES[kind].amphibious) { progress.toast('Ride', tt('Get out of the water first'), tt('Call it from dry ground')); return false; }
     const here = !room(kind, P.x, P.z, P.face) ? { x: P.x, z: P.z, hdg: P.face } : null;
-    if (!here && !parkSpot(kind)) { progress.toast('Ride', t('No room here'), t('Try a few steps into the open')); return false; }
+    if (!here && !parkSpot(kind)) { progress.toast('Ride', tt('No room here'), tt('Try a few steps into the open')); return false; }
     const D = VEHICLES[kind];
     const arrive = () => {
       calling = null;
       const spot = (!room(kind, P.x, P.z, P.face) && { x: P.x, z: P.z, hdg: P.face }) || parkSpot(kind);
-      if (!spot) { progress.toast('Ride', t('No room here'), t('Try a few steps into the open')); return; }
+      if (!spot) { progress.toast('Ride', tt('No room here'), tt('Try a few steps into the open')); return; }
       if (ride) remove();
       ride = make(kind, spot.x, spot.z, spot.hdg);
       place(ride, 0);
@@ -369,8 +369,8 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
       board(ride);
     };
     if (!build || !build.start) { arrive(); return true; }
-    const ok = build.start({ label: t('Calling the {ride}', { ride: t(D.name).toLowerCase() }), secs: SUMMON_SECS[kind], done: arrive, onCancel: () => { calling = null; } });
-    if (!ok) { progress.toast('Ride', t('Your hands are full'), t('Finish what you are doing first')); return false; }
+    const ok = build.start({ label: tt('Calling the {ride}', { ride: tt(D.name).toLowerCase() }), secs: SUMMON_SECS[kind], done: arrive, onCancel: () => { calling = null; } });
+    if (!ok) { progress.toast('Ride', tt('Your hands are full'), tt('Finish what you are doing first')); return false; }
     calling = kind; build.anchor(P.x, P.z);
     P.vx = P.vz = 0;
     paint();
@@ -384,14 +384,14 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
 
   function board(v = nearVehicle()) {
     if (!v || aboard) return false;
-    if (P.swim) { progress.toast('Ride', t('Get out of the water first'), t('Wade to the bank to get on')); return false; }
+    if (P.swim) { progress.toast('Ride', tt('Get out of the water first'), tt('Wade to the bank to get on')); return false; }
     const D = VEHICLES[v.kind];
     aboard = true;
     P.riding = true;
     P.swim = false; P.grounded = true; P.vy = 0;
     seatRider(v);
     P.vx = Math.sin(v.hdg) * v.spd; P.vz = Math.cos(v.hdg) * v.spd;
-    progress.toast('Ride', t('On the {ride}', { ride: t(D.name).toLowerCase() }), t('Push the stick to go'));
+    progress.toast('Ride', tt('On the {ride}', { ride: tt(D.name).toLowerCase() }), tt('Push the stick to go'));
     paint();
     return true;
   }
@@ -434,7 +434,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     P.grounded = !P.swim; P.vy = 0; P.vx = P.vz = 0;
     v.spd = 0;
     remove(); // folded away, not parked: summon it again with V
-    progress.toast('Ride', t(P.swim ? 'Over the side' : 'Got off'), t('The {ride} is put away · call it again any time', { ride: t(VEHICLES[v.kind].name).toLowerCase() }));
+    progress.toast('Ride', tt(P.swim ? 'Over the side' : 'Got off'), tt('The {ride} is put away · call it again any time', { ride: tt(VEHICLES[v.kind].name).toLowerCase() }));
     paint();
     return true;
   }
@@ -475,11 +475,11 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     if (reason === sayReason && now - blockSay < BLOCK_SAY * 1000) return;
     sayReason = reason; blockSay = now;
     const msg = {
-      water: ['Deep water', t('The {ride} stays on dry land', { ride: t(D.name).toLowerCase() })],
-      steep: ['Too steep', t("The {ride} can't climb that", { ride: t(D.name).toLowerCase() })],
-      wall: ['A wall of ground', t('Turn aside and find a gentler way up')],
-      cliff: ['A drop', t('The ground falls away · find another way down')],
-      rock: ['Blocked', t('A tree or a boulder is in the way')],
+      water: ['Deep water', tt('The {ride} stays on dry land', { ride: tt(D.name).toLowerCase() })],
+      steep: ['Too steep', tt("The {ride} can't climb that", { ride: tt(D.name).toLowerCase() })],
+      wall: ['A wall of ground', tt('Turn aside and find a gentler way up')],
+      cliff: ['A drop', tt('The ground falls away · find another way down')],
+      rock: ['Blocked', tt('A tree or a boulder is in the way')],
     }[reason];
     if (msg) progress.toast(msg[0], msg[1], '');
   }
@@ -595,11 +595,11 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
   /* ---------- the Ride panel ---------- */
 
   const btn = el('rideBtn'), menu = el('rideMenu');
-  const shortName = (kind) => t(kind === 'scooter' ? 'Scooter' : kind === 'buggy' ? 'Buggy' : 'Hover');
+  const shortName = (kind) => tt(kind === 'scooter' ? 'Scooter' : kind === 'buggy' ? 'Buggy' : 'Hover');
 
   function paint() {
     if (btn) {
-      btn.textContent = aboard && ride ? shortName(ride.kind) : t('Ride');
+      btn.textContent = aboard && ride ? shortName(ride.kind) : tt('Ride');
       btn.classList.toggle('on', aboard);
     }
     if (menu && !menu.hidden) renderMenu();
@@ -608,18 +608,18 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
   function items() {
     return VEHICLE_ORDER.map((kind) => {
       const D = VEHICLES[kind];
-      const name = t(D.name);
-      if (!unlocked(kind)) return [kind, name, t('Unlocks at Lv.{n}', { n: D.lvl }), true];
-      if (calling) return [kind, name, t(calling === kind ? 'On its way…' : 'One ride at a time'), true];
+      const name = tt(D.name);
+      if (!unlocked(kind)) return [kind, name, tt('Unlocks at Lv.{n}', { n: D.lvl }), true];
+      if (calling) return [kind, name, tt(calling === kind ? 'On its way…' : 'One ride at a time'), true];
       if (aboard) {
-        if (ride && ride.kind === kind) return [kind, name, t('Riding · {v} km/h · tap to get off', { v: Math.round(Math.abs(ride.spd) * 3.6) }), false];
-        return [kind, name, t('Get off this ride first'), true];
+        if (ride && ride.kind === kind) return [kind, name, tt('Riding · {v} km/h · tap to get off', { v: Math.round(Math.abs(ride.spd) * 3.6) }), false];
+        return [kind, name, tt('Get off this ride first'), true];
       }
       if (ride && ride.kind === kind) {
         const d = Math.round(Math.hypot(ride.x - P.x, ride.z - P.z));
-        return [kind, name, d <= REACH ? t('Right here · get on') : t('{d} m away · tap to bring it over', { d }), false];
+        return [kind, name, d <= REACH ? tt('Right here · get on') : tt('{d} m away · tap to bring it over', { d }), false];
       }
-      return [kind, name, mountOnSummon ? t('{blurb} · ready in {s} s', { blurb: t(D.blurb), s: SUMMON_SECS[kind] }) : t(D.blurb), false];
+      return [kind, name, mountOnSummon ? tt('{blurb} · ready in {s} s', { blurb: tt(D.blurb), s: SUMMON_SECS[kind] }) : tt(D.blurb), false];
     });
   }
 
@@ -651,7 +651,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     if (lvl === lastLvl) return;
     for (const kind of VEHICLE_ORDER) {
       const D = VEHICLES[kind];
-      if (D.lvl > lastLvl && D.lvl <= lvl) progress.toast('New ride', t(D.name), t('Unlocked at Lv.{n} · call it from Ride', { n: D.lvl }));
+      if (D.lvl > lastLvl && D.lvl <= lvl) progress.toast('New ride', tt(D.name), tt('Unlocked at Lv.{n} · call it from Ride', { n: D.lvl }));
     }
     lastLvl = lvl;
     if (menu && !menu.hidden) renderMenu();

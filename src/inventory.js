@@ -6,7 +6,7 @@ import { SPECIES } from './fishing.js';
 import { PERKS } from './perks.js';
 import { BIOME_NAME } from './world.js';
 import { COOK } from './cooking.js';
-import { t, tn } from './i18n.js';
+import { t as tt, tn as ttn } from './i18n.js';
 
 const ICON_WOOD = `<svg viewBox="0 0 40 40" aria-hidden="true">
   <rect x="4" y="13" width="24" height="14" rx="2" fill="#7a5532"/>
@@ -26,7 +26,7 @@ const BASE_COL = { minnow: ['#c98fb0', '#b0789a'], clown: ['#e8741c', '#f4f2ea']
 const hex = (c) => '#' + c.map((v) => Math.round(Math.min(1, v) * 255).toString(16).padStart(2, '0')).join('');
 
 export const ITEMS = {
-  wood: { name: 'Wood', desc: t('From chopping trees. Campfire {c} · raft {r} · sign {s}.', { c: CAMP_COST, r: RAFT_COST, s: SIGN_COST }), free: true, icon: ICON_WOOD },
+  wood: { name: 'Wood', desc: tt('From chopping trees. Campfire {c} · raft {r} · sign {s}.', { c: CAMP_COST, r: RAFT_COST, s: SIGN_COST }), free: true, icon: ICON_WOOD },
   shell: {
     name: 'Shell',
     desc: 'Found on beaches. Pale, smooth and cool.', free: true,
@@ -69,7 +69,7 @@ for (const [id, ore] of Object.entries({
 for (const [id, sp] of Object.entries(SPECIES)) {
   const [b, f] = sp.tint ? [hex(sp.tint), hex(sp.tint.map((v) => v * 0.75))] : BASE_COL[sp.model];
   const cook = COOK[sp.rarity];
-  ITEMS['fish_' + id] = { name: sp.label, desc: t('{where} · cooked: {effect}', { where: t(sp.hint), effect: t(cook.text) }), icon: fishIcon(b, f, !!sp.stretch), species: id };
+  ITEMS['fish_' + id] = { name: sp.label, desc: tt('{where} · cooked: {effect}', { where: tt(sp.hint), effect: tt(cook.text) }), icon: fishIcon(b, f, !!sp.stretch), species: id };
 }
 
 const TERRAINS = ['meadow', 'forest', 'jungle', 'beach', 'desert', 'river', 'sea', 'mountain', 'snow'];
@@ -87,36 +87,36 @@ export function createInventory(progress, { canCook, onCook, bitingNow } = {}) {
     if (panel.hidden) return;
     const sl = progress.slots(), cook = canCook && canCook();
     const mines = progress.minesFound ? progress.minesFound() : 0;
-    $('bagSlots').textContent = t('{used} / {max} slots', { used: sl.used, max: sl.max }) + (cook ? ' · ' + t('Cook a fish here for a boost') : '')
-      + (mines ? ' · ' + tn(mines, '{n} mine found', '{n} mines found') : '');
+    $('bagSlots').textContent = tt('{used} / {max} slots', { used: sl.used, max: sl.max }) + (cook ? ' · ' + tt('Cook a fish here for a boost') : '')
+      + (mines ? ' · ' + ttn(mines, '{n} mine found', '{n} mines found') : '');
     empty.hidden = rows.length > 0;
     list.innerHTML = rows.map((id) => {
       const it = ITEMS[id];
-      const use = cook && it.species ? `<button class="use" data-cook="${it.species}">${t('Cook')}</button>` : '';
-      const desc = it.free ? `${t(it.desc)} <em>${t('Takes no slot')}</em>` : t(it.desc);
-      return `<li><span class="ico">${it.icon}</span><span class="txt"><b>${t(it.name)}</b><small>${desc}</small></span><span class="num">×${progress.count(id)}${use}</span></li>`;
+      const use = cook && it.species ? `<button class="use" data-cook="${it.species}">${tt('Cook')}</button>` : '';
+      const desc = it.free ? `${tt(it.desc)} <em>${tt('Takes no slot')}</em>` : tt(it.desc);
+      return `<li><span class="ico">${it.icon}</span><span class="txt"><b>${tt(it.name)}</b><small>${desc}</small></span><span class="num">×${progress.count(id)}${use}</span></li>`;
     }).join('');
   }
 
   function renderFish() {
     const codex = progress.state.codex, now = new Set(bitingNow ? bitingNow() : []);
     const ids = Object.keys(SPECIES), got = ids.filter((id) => codex[id] && codex[id].n > 0).length;
-    $('fishCount').textContent = t('{got} / {all} species caught', { got, all: ids.length }) + (now.size ? ' · ' + t('Blue tags are biting here') : '');
+    $('fishCount').textContent = tt('{got} / {all} species caught', { got, all: ids.length }) + (now.size ? ' · ' + tt('Blue tags are biting here') : '');
     $('fishList').innerHTML = ids.map((id) => {
       const sp = SPECIES[id], c = codex[id], it = ITEMS['fish_' + id];
-      const tags = `<span class="tag${sp.rarity === 'Rare' ? ' rare' : ''}">${t(sp.rarity)}</span>${now.has(id) ? `<span class="tag now">${t('Biting now')}</span>` : ''}`;
-      if (!c || !c.n) return `<li class="locked"><span class="ico">${it.icon}</span><span class="txt"><b>${t(sp.label)}${tags}</b><small>${t(sp.hint)} · ${sp.cm[0]}–${sp.cm[1]} cm</small></span><span class="num">–</span></li>`;
-      return `<li><span class="ico">${it.icon}</span><span class="txt"><b>${t(sp.label)}${tags}</b><small>${t(sp.hint)} · ${t('First caught: {where}', { where: t(BIOME_NAME[c.where] || 'the wild') })}</small></span><span class="num">${c.best} cm<small>${t('best')} · ×${c.n}</small></span></li>`;
+      const tags = `<span class="tag${sp.rarity === 'Rare' ? ' rare' : ''}">${tt(sp.rarity)}</span>${now.has(id) ? `<span class="tag now">${tt('Biting now')}</span>` : ''}`;
+      if (!c || !c.n) return `<li class="locked"><span class="ico">${it.icon}</span><span class="txt"><b>${tt(sp.label)}${tags}</b><small>${tt(sp.hint)} · ${sp.cm[0]}–${sp.cm[1]} cm</small></span><span class="num">–</span></li>`;
+      return `<li><span class="ico">${it.icon}</span><span class="txt"><b>${tt(sp.label)}${tags}</b><small>${tt(sp.hint)} · ${tt('First caught: {where}', { where: tt(BIOME_NAME[c.where] || 'the wild') })}</small></span><span class="num">${c.best} cm<small>${tt('best')} · ×${c.n}</small></span></li>`;
     }).join('');
   }
 
   function renderLand() {
     const found = progress.state.biomes;
-    $('landCount').textContent = t('{n} / 9 terrains found · each gives a perk', { n: TERRAINS.filter((b) => found.has(b)).length });
+    $('landCount').textContent = tt('{n} / 9 terrains found · each gives a perk', { n: TERRAINS.filter((b) => found.has(b)).length });
     $('landList').innerHTML = TERRAINS.map((b) => {
       const has = found.has(b);
       return `<li class="${has ? '' : 'locked'}"><span class="ico"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="14" fill="${has ? '#e8b15a' : '#6b6b6b'}"/><path d="M12 24l5-7 4 5 3-3 4 5z" fill="#2a1a06"/></svg></span>
-        <span class="txt"><b>${t(BIOME_NAME[b])}</b><small>${has ? t(PERKS[b].text) : t('Find it to unlock · {perk}', { perk: t(PERKS[b].text) })}</small></span><span class="num">${has ? '✓' : ''}</span></li>`;
+        <span class="txt"><b>${tt(BIOME_NAME[b])}</b><small>${has ? tt(PERKS[b].text) : tt('Find it to unlock · {perk}', { perk: tt(PERKS[b].text) })}</small></span><span class="num">${has ? '✓' : ''}</span></li>`;
     }).join('');
   }
 
@@ -131,9 +131,9 @@ export function createInventory(progress, { canCook, onCook, bitingNow } = {}) {
       ['Terrains walked', (p.state.biomes || new Set()).size, 'Out of nine'],
       ['Stars named', (p.state.stars || []).length, 'Out of eight constellations'],
     ];
-    $('logCount').textContent = t('Everything you have found so far');
+    $('logCount').textContent = tt('Everything you have found so far');
     $('logList').innerHTML = lines.map(([n, v, d]) => `<li><span class="ico"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="8" y="5" width="24" height="30" rx="3" fill="#3d4a52"/><path d="M13 14h14M13 20h14M13 26h9" stroke="#e8dcbe" stroke-width="1.6"/></svg></span>`
-      + `<span class="txt"><b>${t(n)}</b><small>${t(d)}</small></span><span class="num">${v}</span></li>`).join('');
+      + `<span class="txt"><b>${tt(n)}</b><small>${tt(d)}</small></span><span class="num">${v}</span></li>`).join('');
   }
 
   function render() {
@@ -169,7 +169,7 @@ export function createInventory(progress, { canCook, onCook, bitingNow } = {}) {
     /** 'Wood +2', 'Minnow +1', 'Wood −6': the name is translated, the count kept */
     flash(text) {
       const m = /^(.+?) ([+−-]\d+)$/.exec(text);
-      pickup.textContent = m ? `${t(m[1])} ${m[2]}` : t(text);
+      pickup.textContent = m ? `${tt(m[1])} ${m[2]}` : tt(text);
       pickup.classList.remove('on');
       void pickup.offsetWidth; // restart the animation
       pickup.classList.add('on');

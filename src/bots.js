@@ -13,7 +13,7 @@ import { createCharacter, sanitize } from './character/character.js';
 import { SKIN_TONES, HAIR_COLORS, IRIS_COLORS, GEAR_COLORS, EYES, HAIR, HATS, TOPS, BOTTOMS, SHOES } from './character/parts.js';
 import { EMOTES, FIRE_SIT } from './emotes.js';
 import { WALK, RUN } from './physics.js';
-import { t } from './i18n.js';
+import { t as tt } from './i18n.js';
 
 /** handles that read like someone's own name, not a label handed out by a machine */
 const HANDLES = [
@@ -173,7 +173,7 @@ export function createBots({ scene, camera, world, fx, props, count = 5 }) {
     if (chance(0.5)) return pick(SPOT_LINES);
     return pick(GREET_LINES);
   }
-  function say(b, text) { b.say = t(text); b.sayT = 3.6 + Math.random() * 1.4; }
+  function say(b, text) { b.say = tt(text); b.sayT = 3.6 + Math.random() * 1.4; }
 
   /** walk somewhere with a reason: a thing growing nearby, the water, or just further along */
   function pickSpot(b) {

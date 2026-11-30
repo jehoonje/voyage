@@ -8,7 +8,7 @@ import F from './fishModels.js';
 import { sample, biome } from './world.js';
 import { partOfDay } from './clock.js';
 import { trophyPose } from './emotes.js';
-import { t } from './i18n.js';
+import { t as tt } from './i18n.js';
 
 
 /**
@@ -148,16 +148,17 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
 
   function landed() {
     const sp = SPECIES[catchName], where = biome(sample(P.x, P.z));
+    // leave 'reel' before anything else happens: whatever goes wrong below, this catch is paid out once
+    big = sp.rarity === 'Rare' || catchCm >= sp.cm[0] + (sp.cm[1] - sp.cm[0]) * 0.8 || catchCm >= 60;
+    setState(big ? 'trophy' : 'show');
+    if (big) { hero.play(null); rod.visible = float.visible = line.visible = false; }
     const log = progress.logCatch(catchName, catchCm, where);
     const kept = progress.addItem('fish_' + catchName, 1);
     progress.gain(sp.xp);
-    const note = log.first ? t('New in your field guide!') : log.record ? t('New record! Your best was {cm} cm', { cm: log.prev }) : `+${sp.xp} XP`;
-    progress.toast(sp.rarity === 'Rare' ? 'Rare catch!' : 'Catch!', `${t(sp.label)} · ${catchCm} cm`, kept ? note : t('Bag full · you let it go'));
+    const note = log.first ? tt('New in your field guide!') : log.record ? tt('New record! Your best was {cm} cm', { cm: log.prev }) : `+${sp.xp} XP`;
+    progress.toast(sp.rarity === 'Rare' ? 'Rare catch!' : 'Catch!', `${tt(sp.label)} · ${catchCm} cm`, kept ? note : tt('Bag full · you let it go'));
     if (kept) onPickup && onPickup(`${sp.label} +1`);
-    big = sp.rarity === 'Rare' || catchCm >= sp.cm[0] + (sp.cm[1] - sp.cm[0]) * 0.8 || catchCm >= 60;
     onCatch && onCatch({ species: catchName, cm: catchCm, big });
-    setState(big ? 'trophy' : 'show');
-    if (big) { hero.play(null); rod.visible = float.visible = line.visible = false; }
   }
 
   return {
@@ -197,7 +198,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
           return;
         }
       } else if (state === 'wait' && nibbles.some((n) => Math.abs(t - n) < 0.45)) {
-        progress.toast('Fishing', t('Too early!'), t('It was only nibbling · wait for the float to sink'));
+        progress.toast('Fishing', tt('Too early!'), tt('It was only nibbling · wait for the float to sink'));
         newWait(0.8);
         return;
       } else if (state === 'wait' || state === 'cast') {
@@ -249,7 +250,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
         if (state === 'bite') {
           y -= 0.22 * Math.min(1, t * 6) * (0.7 + 0.3 * Math.sin(t * 14)); // pulled right under
           if (t > STRIKE + progress.perks.strike) {
-            progress.toast('Fishing', t('It got away…'), t('Strike the moment the float sinks'));
+            progress.toast('Fishing', tt('It got away…'), tt('Strike the moment the float sinks'));
             setState('wait'); newWait();
           }
         }
@@ -277,11 +278,11 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
         float.position.y = Math.min(float.position.y, 0.05);
         drawLine(0.15 * (1 - tension));
         if (snapT > 0.45) {
-          progress.toast('Fishing', t('The line snapped!'), t('Ease off when the line turns red'));
+          progress.toast('Fishing', tt('The line snapped!'), tt('Ease off when the line turns red'));
           if (navigator.vibrate) navigator.vibrate(200);
           end(); return;
         }
-        if (pull <= 0 && fightT > 5) { progress.toast('Fishing', t('It got away…'), t('Hold to reel in, let go when it pulls hard')); end(); return; }
+        if (pull <= 0 && fightT > 5) { progress.toast('Fishing', tt('It got away…'), tt('Hold to reel in, let go when it pulls hard')); end(); return; }
         if (pull >= 1) { meter.hidden = true; setState('reel'); from.copy(float.position); hero.play('fishReel', { rate: 2.2 }); }
       } else if (state === 'reel') {
         const u = Math.min(1, t / 1.4), k = u * u * (3 - 2 * u);
@@ -295,7 +296,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
           m.position.copy(float.position).add(new THREE.Vector3(0, -m.scale.z * 0.5, 0));
           m.rotation.set(-Math.PI / 2, P.face, Math.sin(now * 18) * 0.5); // hanging by the mouth, thrashing
         }
-        if (u >= 1) { if (catchName) landed(); else { progress.toast('Fishing', t('Nothing this time'), t('Cast again whenever you like')); end(); } }
+        if (u >= 1) { if (catchName) landed(); else { progress.toast('Fishing', tt('Nothing this time'), tt('Cast again whenever you like')); end(); } }
       } else if (state === 'show') {
         const m = caught[catchName];
         m.position.copy(tip).add(new THREE.Vector3(0, -m.scale.z * 0.55, 0));

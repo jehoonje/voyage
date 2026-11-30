@@ -15,7 +15,7 @@ import { createCharacter, sanitize } from './character/character.js';
 import { DEFAULT_SPEC } from './character/parts.js';
 import { EMOTES, trophyPose, FIRE_SIT } from './emotes.js';
 import { SPECIES } from './fishing.js';
-import { t } from './i18n.js';
+import { t as tt } from './i18n.js';
 
 const CELL = 512, SEND_MOVING = 0.25, SEND_IDLE = 3, HELLO_EVERY = 10, FORGET_AFTER = 15, MAX_AVATARS = 12, DELAY = 0.22;
 // anyone holding the public key can post to a cell, so a flood is capped on arrival:
@@ -127,7 +127,7 @@ export function createNet({ scene, camera, local = false, onEvent }) {
       else if (e === 'catch' && SPECIES[m.sp]) {
         const cm = Math.round(Math.max(1, Math.min(200, num(m.cm))));
         if (m.big) p.trophy = 0.001;
-        p.say = `${t(SPECIES[m.sp].label)} · ${cm} cm${m.big ? '!' : ''}`; p.sayT = 4;
+        p.say = `${tt(SPECIES[m.sp].label)} · ${cm} cm${m.big ? '!' : ''}`; p.sayT = 4;
         onEvent && onEvent({ type: 'catch', from: p.id, name: p.name, species: m.sp, cm, big: !!m.big, near: true });
       } else if (e === 'fire' || e === 'fireOut' || e === 'sign' || e === 'signGone') {
         onEvent && onEvent({ ...m, type: e, from: p.id, by: p.name });

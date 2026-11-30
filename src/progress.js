@@ -4,7 +4,7 @@ import { sample, biome, BIOME_NAME } from './world.js';
 import { store } from './store.js';
 import { perksFor, PERKS } from './perks.js';
 import { serverNow } from './clock.js';
-import { t, isKo } from './i18n.js';
+import { t as tt, isKo } from './i18n.js';
 
 export const CELL = 16;
 export const REGION = 350;
@@ -54,7 +54,7 @@ export function createProgress() {
     const q = queue.shift();
     if (!q) { busy = false; return; }
     busy = true;
-    $('toastK').textContent = t(q[0]); $('toastT').textContent = q[1]; $('toastX').textContent = q[2]; // the kind is an English key (filters use it)
+    $('toastK').textContent = tt(q[0]); $('toastT').textContent = q[1]; $('toastX').textContent = q[2]; // the kind is an English key (filters use it)
     const el = $('toast');
     el.classList.add('on');
     setTimeout(() => { el.classList.remove('on'); setTimeout(next, 500); }, 2300);
@@ -64,7 +64,7 @@ export function createProgress() {
 
   function hud() {
     const nd = need(st.lvl);
-    $('lvl').textContent = t('Me · Lv.{n}', { n: st.lvl });
+    $('lvl').textContent = tt('Me · Lv.{n}', { n: st.lvl });
     $('xpbar').style.width = (st.xp / nd) * 100 + '%';
     $('xptxt').textContent = st.xp + ' / ' + nd + ' XP';
     $('area').textContent = areaKm2().toFixed(2) + ' km²';
@@ -75,9 +75,9 @@ export function createProgress() {
     st.xp += n; dirty = true;
     while (st.xp >= need(st.lvl)) {
       st.xp -= need(st.lvl); st.lvl++;
-      const note = st.lvl === FISH_LVL ? t('Fishing unlocked · you walk a little faster')
-        : st.lvl <= PACE_MAX_LVL ? t('You walk a little faster') : t('Farther places are calling');
-      toast('Level up', t('Lv.{n}', { n: st.lvl }), note);
+      const note = st.lvl === FISH_LVL ? tt('Fishing unlocked · you walk a little faster')
+        : st.lvl <= PACE_MAX_LVL ? tt('You walk a little faster') : tt('Farther places are calling');
+      toast('Level up', tt('Lv.{n}', { n: st.lvl }), note);
     }
     hud();
   }
@@ -187,9 +187,9 @@ export function createProgress() {
         lastPlace = rk;
         const nm = regionName(rx, rz, b);
         $('placeName').textContent = nm;
-        $('placeBiome').textContent = t(BIOME_NAME[b]);
+        $('placeBiome').textContent = tt(BIOME_NAME[b]);
         const isNew = !st.regions.has(rk);
-        if (!st.biomes.has(b)) { st.biomes.add(b); refreshPerks(); toast('New terrain', t(BIOME_NAME[b]), t(PERKS[b].text) + ' · +100 XP'); gain(100); }
+        if (!st.biomes.has(b)) { st.biomes.add(b); refreshPerks(); toast('New terrain', tt(BIOME_NAME[b]), tt(PERKS[b].text) + ' · +100 XP'); gain(100); }
         else if (isNew) { toast('Region discovered', nm, '+25 XP'); gain(25); }
         st.regions.add(rk); dirty = true;
         regionListeners.forEach((f) => f(rk, nm, isNew));
