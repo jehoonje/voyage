@@ -304,7 +304,8 @@ function refreshContext() {
   if (lbl !== ctxMode) { ctxMode = lbl; ctxBtn.hidden = !mode; ctxBtn.textContent = label; ctxBtn.dataset.mode = mode; }
   // at the telescope the panel carries its own Step back button: the gold pill below it would be a
   // second one saying the same thing, so it waits until the eye comes away from the barrel
-  ctxBtn.hidden = ctxBtn.hidden || camp.observing;
+  // (worked out afresh every time, so nothing stays hidden once its reason has passed)
+  ctxBtn.hidden = !ctxBtn.dataset.mode || camp.observing || !tour.allowsCtx(ctxBtn.dataset.mode); // the first-visit walk: only the step's own action
   document.body.classList.toggle('observing', camp.observing);
   ctxBtn.classList.toggle('bite', fishing.state === 'bite');
   document.body.classList.toggle('fight', fishing.state === 'fight');
@@ -781,7 +782,7 @@ if (FIRST_VISIT) {
   const ready = setInterval(() => {
     if (!hero.ready) return;
     clearInterval(ready);
-    introGo.disabled = false; introGo.classList.remove('loading'); introGo.textContent = tt('Start');
+    introGo.disabled = false; introGo.classList.remove('loading'); introGo.textContent = tt('Start the walk');
   }, 120);
   introGo.addEventListener('click', beginTour);
   document.getElementById('tiSkip').addEventListener('click', () => {

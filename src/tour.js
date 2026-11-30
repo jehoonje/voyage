@@ -60,6 +60,11 @@ const SCENES = [
   { id: 'road', name: 'The road ahead', line: 'Somewhere past those hills, no one has been yet.', time: 0.69, steps: ['horizon'], cam: [0.16, 8] },
 ];
 const ALL = SCENES.flatMap((s) => s.steps);
+// what the action button may offer on each step: anything else (Chop by the fire, Pick flowers on the bank)
+// stays hidden, so there is only ever the one thing to do
+const CTX = { chop: ['chop'], cast: ['fish'], catch: ['fish', 'reel'] };
+const DONE_MS = 1700;  // the Done! burst plays out before the next goal shows
+const CARD_MS = 2900;  // a title card stays up this long between scenes
 
 /**
  * deps: the game's own pieces, plus
@@ -86,6 +91,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
   beacon.visible = false; beacon.renderOrder = 950;
   scene.add(beacon);
 
+  let pausing = false; // between a Done! and the next goal
   let si = -1, step = -1, active = false, blocking = false, target = null, pulse = 0;
   let turned = 0, runT = 0, warmT = 0, woodAt = 0, caught = false;
   const fwd = new THREE.Vector3();
@@ -314,7 +320,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
         const d = 230, fx = at.x + Math.sin(at.face) * d, fz = at.z + Math.cos(at.face) * d;
         setTarget({ x: fx, z: fz, far: true });
       }
-      sceneEl.textContent = `${k + 1}/${SCENES.length} · ${tt(S.name)}`;
+      sceneEl.textContent = `${k + 1}/${SCENES.length}`;
       startStep(ALL.indexOf(S.steps[0]));
     };
     card.querySelector('small').textContent = tt('Part {n} of {all}', { n: k + 1, all: SCENES.length });
@@ -325,15 +331,15 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
       fade.classList.add('on'); card.hidden = false;
       requestAnimationFrame(() => card.classList.add('on'));
       setTimeout(go, 120);
-      setTimeout(() => { card.classList.remove('on'); fade.classList.remove('on'); }, 2300);
-      setTimeout(() => { card.hidden = true; blocking = false; box.hidden = false; }, 2750);
+      setTimeout(() => { card.classList.remove('on'); fade.classList.remove('on'); }, CARD_MS);
+      setTimeout(() => { card.hidden = true; blocking = false; box.hidden = false; }, CARD_MS + 700);
       return;
     }
     fade.classList.add('on');
-    setTimeout(() => { card.hidden = false; requestAnimationFrame(() => card.classList.add('on')); }, 380);
-    setTimeout(go, 520);
-    setTimeout(() => { card.classList.remove('on'); fade.classList.remove('on'); }, 2500);
-    setTimeout(() => { card.hidden = true; blocking = false; box.hidden = false; }, 2950);
+    setTimeout(() => { card.hidden = false; requestAnimationFrame(() => card.classList.add('on')); }, 650);
+    setTimeout(go, 800);
+    setTimeout(() => { card.classList.remove('on'); fade.classList.remove('on'); }, 650 + CARD_MS);
+    setTimeout(() => { card.hidden = true; blocking = false; box.hidden = false; }, 650 + CARD_MS + 700);
   }
 
   function startStep(i) {
@@ -346,6 +352,8 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     highlight(s.hl);
     hand('');
     document.body.classList.toggle('tour-make', id === 'camp' || id === 'warm');
+    document.body.classList.toggle('tour-norun', i < ALL.indexOf('run'));   // buttons appear as they're taught
+    document.body.classList.toggle('tour-nojump', i < ALL.indexOf('jump'));
     turned = 0; runT = 0; warmT = 0;
     woodAt = progress.count('wood');
     if (id !== 'horizon') setTarget(null);
@@ -367,8 +375,13 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
   }
 
   function next() {
-    const id = ALL[step];
     done();
+    // the goal steps aside while Done! plays; the next one comes in after it
+    pausing = true; box.hidden = true; hand(''); highlight();
+    if (ALL[step] !== 'horizon') setTarget(null);
+    setTimeout(() => { if (!active) return; pausing = false; advance(); }, DONE_MS);
+  }
+  function advance() {
     if (step + 1 >= ALL.length) { finish(); return; }
     let nextId = ALL[step + 1], k = SCENES.findIndex((S) => S.steps.includes(nextId));
     // no fishable bank anywhere near: skip the river; no high ground: end without the view
@@ -378,14 +391,14 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
       if (nextId === 'camp') topUpWood();
       enterScene(k);
     }
-    else startStep(step + 1);
+    else { startStep(step + 1); box.hidden = false; }
   }
 
   /** a big cartoon "Done!" pops up and away */
   function done() {
     doneEl.classList.remove('on'); void doneEl.offsetWidth; // start the animation over
     doneEl.hidden = false; doneEl.classList.add('on');
-    clearTimeout(done.t); done.t = setTimeout(() => { doneEl.hidden = true; doneEl.classList.remove('on'); }, 1300);
+    clearTimeout(done.t); done.t = setTimeout(() => { doneEl.hidden = true; doneEl.classList.remove('on'); }, DONE_MS - 100);
     if (navigator.vibrate) navigator.vibrate(30);
   }
 
@@ -401,7 +414,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     dots.forEach((d) => { d.className = 'done'; });
     textEl.textContent = tt('You know the basics');
     hintEl.textContent = tt('The rest is out there');
-    meterWrap.hidden = true; arrow.hidden = true; distEl.textContent = '';
+    meterWrap.hidden = true; arrow.hidden = true; distEl.textContent = ''; box.hidden = false;
     if (!map) { setTimeout(() => { if (active) end(true); }, 2600); return; }
     setTimeout(() => {
       if (!active) return;
@@ -428,7 +441,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     box.hidden = true; skipBtn.hidden = true; card.hidden = true; card.classList.remove('low'); hand(''); highlight(); setTarget(null);
     document.body.classList.remove('tour-finale');
     if (map && map.open) map.toggle();
-    document.body.classList.remove('touring', 'tour-make');
+    document.body.classList.remove('touring', 'tour-make', 'tour-norun', 'tour-nojump');
     fishing.setEasy(false); holdSky(false);
     onDone && onDone(completed);
   }
@@ -441,6 +454,8 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     setBase(b) { base = b; },
     /** the player can't move: a scene change is under way, or the walk is over */
     get blocking() { return active && blocking; },
+    /** may the action button offer this right now? (only what the step is about) */
+    allowsCtx(mode) { return !active || (!blocking && !pausing && step >= 0 && (CTX[ALL[step]] || []).includes(mode)); },
     /** the tour lets you fish before Lv.3 */
     get fishingOpen() { return active; },
     /** which step is on (or '') — the game shows only the controls that step needs */
@@ -466,7 +481,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     look(dx, dy) { if (active && (ALL[step] === 'look' || ALL[step] === 'horizon')) turned += Math.abs(dx) * 0.006 + Math.abs(dy) * 0.004; },
     /** things that happen: 'jump' | 'caught' */
     event(e) {
-      if (!active || step < 0 || blocking) return;
+      if (!active || step < 0 || blocking || pausing) return;
       const id = ALL[step];
       if (id === 'jump' && e === 'jump') next();
       else if (id === 'catch' && e === 'caught') caught = true;
@@ -476,7 +491,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
       pulse += dt;
       pillarMat.opacity = 0.25 + Math.sin(pulse * 3) * 0.1;
       ring.scale.setScalar(1 + Math.sin(pulse * 3) * 0.08);
-      if (step < 0 || blocking) { if (handKey) hand(''); return; }
+      if (step < 0 || blocking || pausing) { if (handKey) hand(''); return; }
       const id = ALL[step];
       guideHand(id, running);
 

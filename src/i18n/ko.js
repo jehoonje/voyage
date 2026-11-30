@@ -87,7 +87,7 @@ export default {
   'Skip to sign-in': '바로 로그인하기',
   'Previous': '이전',
   'Next': '다음',
-  'Begin your journey': '여정 시작하기',
+  'Begin your journey': '시작하기',
   'The night sky': '밤하늘',
   'Step back': '물러나기',
   "Explorer's Map": '탐험 지도',
@@ -148,7 +148,7 @@ export default {
   'ahead': '앞쪽', 'ahead right': '오른쪽 앞', 'right': '오른쪽', 'behind right': '오른쪽 뒤', 'behind': '뒤쪽', 'behind left': '왼쪽 뒤', 'left': '왼쪽', 'ahead left': '왼쪽 앞',
   '{n} explorer nearby': '근처 탐험가 {n}명', '{n} explorers nearby': '근처 탐험가 {n}명',
   'Your first walk counts': '첫 산책도 기록됐어요', '+110 XP · go anywhere you like': '+110 XP · 이제 마음껏 떠나요',
-  'Start the walk': '걸어 보기',
+  'Start the walk': '시작하기',
   'Your progress now lives in your account': '진행 상황이 계정에 저장돼요', 'Pick it up on any device': '어느 기기에서든 이어서 해요',
 
   /* ---------- level, terrain, places ---------- */

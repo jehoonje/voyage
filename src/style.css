@@ -510,9 +510,9 @@ body.tour-finale #legend,body.tour-finale #map .mbtns,body.tour-finale #closeMap
 body.tour-make #ctxBtn{display:none!important}
 /* a step done: a big cartoon word pops up and floats away */
 #tourDone{position:fixed;inset:0;z-index:42;display:grid;place-items:center;pointer-events:none}
-#tourDone span{font-family:"Lilita One",var(--display);font-size:clamp(68px,22vw,120px);line-height:1;letter-spacing:.01em;color:#ffd24a;
-  -webkit-text-stroke:7px #3a2208;paint-order:stroke fill;text-shadow:0 7px 0 #3a2208,0 12px 22px rgba(0,0,0,.35);opacity:0;transform:scale(.2) rotate(-14deg)}
-#tourDone.on span{animation:done-pop 1.25s cubic-bezier(.2,1.4,.4,1) forwards}
+#tourDone span{font-family:"Lilita One",var(--display);font-size:clamp(104px,34vw,210px);line-height:1;letter-spacing:.01em;color:#ffd24a;
+  -webkit-text-stroke:11px #3a2208;paint-order:stroke fill;text-shadow:0 10px 0 #3a2208,0 18px 30px rgba(0,0,0,.4);opacity:0;transform:scale(.2) rotate(-14deg)}
+#tourDone.on span{animation:done-pop 1.55s cubic-bezier(.2,1.4,.4,1) forwards}
 @keyframes done-pop{0%{opacity:0;transform:scale(.2) rotate(-14deg)}22%{opacity:1;transform:scale(1.18) rotate(4deg)}34%{transform:scale(.94) rotate(-3deg)}
   46%{transform:scale(1.04) rotate(-6deg)}74%{opacity:1;transform:scale(1) rotate(-6deg) translateY(0)}100%{opacity:0;transform:scale(1.06) rotate(-6deg) translateY(-34px)}}
 /* the start button while the explorer is still being put together */
@@ -521,4 +521,6 @@ body.tour-make #ctxBtn{display:none!important}
 @keyframes spin{to{transform:rotate(1turn)}}
 @media (prefers-reduced-motion:reduce){#joy.demo #knob,#tourJoy svg,#tourHalf{animation:none!important}#tourDone.on span{animation:none;opacity:1;transform:none}}
 .go.loading:disabled{opacity:1}
-.card h1{margin-bottom:26px}
+:lang(ko) .card h1{margin-bottom:26px} /* the subtitle and pitch are English-only */
+:lang(ko) .en-only{display:none!important}
+body.tour-norun #runBtn,body.tour-nojump #jumpBtn{display:none!important} /* the walk: buttons appear as they're taught */
