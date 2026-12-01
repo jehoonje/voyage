@@ -74,7 +74,7 @@ export default {
   'Make': '만들기',
   'Fold the map': '지도 접기',
   'Settings': '설정', 'Language': '언어', 'Changing it takes you back to the start screen.': '바꾸면 처음 화면으로 돌아가요.',
-  'Hide the top display': '상단 정보 숨기기', 'Terms of use': '이용 약관', 'Back to the main screen': '메인으로 나가기',
+  'Hide the top display': '상단 정보 숨기기', 'Hide centre notices': '중앙 알림 끄기', 'Terms of use': '이용 약관', 'Back to the main screen': '메인으로 나가기',
   'Echo is a free exploration game. Features may change or stop at any time.': 'Echo는 무료 탐험 게임이에요. 기능은 예고 없이 바뀌거나 중단될 수 있어요.',
   'Your name, look and progress are stored so the game can run. Guest progress stays on this device only.': '게임 운영을 위해 닉네임, 외형, 진행 기록을 저장해요. 게스트 기록은 이 기기에만 남아요.',
   'Names and signs other players can see must not be hateful, sexual or harassing. They may be removed and the account blocked.': '다른 사람이 보는 닉네임과 표지판에 혐오·음란·괴롭힘 내용을 쓰면 안 돼요. 삭제되거나 계정이 막힐 수 있어요.',

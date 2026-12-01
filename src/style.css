@@ -1016,3 +1016,8 @@ body:has(#campMenu:not([hidden])) :is(#actFold,#radarFold){visibility:hidden}
 body.top-off :is(#leftStack,#clock,#lvl,#xptxt,#areaRow,#bagBtn,#place,#compass,#online){visibility:hidden}
 body.creating #setMenu,body.creating #terms{display:none}
 .tm-box .go::after,.tm-box .go::before{display:none!important}
+/* the clock, level, XP and ground all start on one line at the left; the gear trails the clock */
+#stats{align-items:flex-start}
+#setBtn{margin-right:0}
+/* centre notices off (the walk-through still talks: it needs them) */
+body.toast-off:not(.touring) #toast{display:none!important}

@@ -4,7 +4,6 @@
 import * as THREE from 'three';
 import { sstep, mix } from './noise.js';
 import { ATMOS } from './atmos.js';
-import { isKo } from './i18n.js';
 
 // Shadows fade out toward the edge of the shadow box instead of stopping at a hard line
 // (zoomed out, the box edge used to show as a seam where tree shadows suddenly ended).
@@ -341,11 +340,10 @@ export function createEnvironment(scene, startTime = 0.3) {
     set time(t) { time = ((t % 1) + 1) % 1; apply(null); },
     /** keep in step with the shared world clock without an extra lighting pass */
     follow(t) { time = ((t % 1) + 1) % 1; },
-    /** in-game clock: "9:40 AM", or "오전 9:40" in Korean */
+    /** in-game clock, 24-hour: "09:40", "22:41" */
     clock() {
       const mins = Math.floor(time * 24 * 60), h = Math.floor(mins / 60) % 24, m = mins % 60;
-      const hm = (h % 12 || 12) + ':' + String(m).padStart(2, '0');
-      return isKo ? (h < 12 ? '오전 ' : '오후 ') + hm : hm + (h < 12 ? ' AM' : ' PM');
+      return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
     },
     /** bio: biome weights around the player; wx: weather state (weather.js) */
     update(dt, now, px, pz, py, camera, bio, wx) {

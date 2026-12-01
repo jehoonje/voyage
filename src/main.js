@@ -661,6 +661,10 @@ function foldable(btn, cls, key, labels) {
   const setTop = (off) => { document.body.classList.toggle('top-off', off); top.checked = off; try { localStorage.setItem('echo-top-off', off ? '1' : ''); } catch { /* not remembered */ } };
   try { setTop(localStorage.getItem('echo-top-off') === '1'); } catch { setTop(false); }
   top.addEventListener('change', () => setTop(top.checked));
+  const quiet = document.getElementById('setToastOff');
+  const setQuiet = (off) => { document.body.classList.toggle('toast-off', off); quiet.checked = off; try { localStorage.setItem('echo-toast-off', off ? '1' : ''); } catch { /* not remembered */ } };
+  try { setQuiet(localStorage.getItem('echo-toast-off') === '1'); } catch { setQuiet(false); }
+  quiet.addEventListener('change', () => setQuiet(quiet.checked));
   document.getElementById('setTerms').addEventListener('click', () => { open(false); terms.hidden = false; document.getElementById('termsClose').focus(); });
   document.getElementById('termsClose').addEventListener('click', () => { terms.hidden = true; });
   terms.addEventListener('click', (e) => { if (e.target === terms) terms.hidden = true; });
