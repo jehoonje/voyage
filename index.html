@@ -20,6 +20,7 @@
        then the raft seats and buff bars. One column, so nothing in it can overlap. -->
   <div id="leftStack" class="hud">
     <button id="radar" type="button" aria-label="Open map" data-i18n-aria><canvas id="radarCv" width="256" height="256"></canvas><span class="rd-n" aria-hidden="true">N</span></button>
+    <button id="radarFold" type="button" aria-expanded="true" aria-label="Fold the map" data-i18n-aria><i aria-hidden="true"></i></button>
     <div class="bar" id="xpwrap"><i id="xpbar"></i></div>
     <div id="raftSeats" hidden aria-label="Raft" data-i18n-aria>
       <button id="raftToggle" class="rs-head" type="button" aria-expanded="true" aria-controls="raftBody" aria-label="Fold or unfold the raft panel" data-i18n-aria>
@@ -81,6 +82,7 @@
   <div id="joy" class="hud"><div id="knob"></div></div>
   <button id="runBtn" class="hud act-btn" aria-pressed="false" data-i18n>Run</button>
   <button id="jumpBtn" class="hud act-btn" data-i18n>Jump</button>
+  <button id="actFold" class="hud" type="button" aria-expanded="true" aria-label="Hide Ride, Emote and Make" data-i18n-aria><i aria-hidden="true"></i><span aria-hidden="true"><b></b><b></b><b></b></span></button>
   <button id="campBtn" class="hud act-btn sm" aria-expanded="false" aria-controls="campMenu" data-i18n>Make</button>
   <div id="campMenu" class="hud menu" hidden></div>
   <button id="rideBtn" class="hud act-btn sm" aria-expanded="false" aria-controls="rideMenu" data-i18n>Ride</button>

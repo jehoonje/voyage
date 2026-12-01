@@ -594,17 +594,35 @@ function loadNearby(r) {
   for (const f of [...fires.list]) if (f !== actions.fire && Math.hypot(f.x - P.x, f.z - P.z) > 900) fires.remove(f);
   signs.prune(P.x, P.z, 900);
 }
-/* region first-finders */
+/* region first-finders: the name shows under the place as you walk in, then steps aside */
+let firstT = 0;
 progress.onRegion((rk, nm, isNew, home) => {
   placeFirst = null;
-  const el = document.getElementById('placeFirst'); el.hidden = true;
+  const el = document.getElementById('placeFirst'); el.hidden = true; el.classList.remove('out'); clearTimeout(firstT);
   wdb.claimFirst(rk, myName()).then((r) => {
     if (!r) return;
     if (r.first && !r.again && !home) { progress.toast('First discovery!', nm, tt('No one has been here before you · +30 XP')); progress.gain(30); } // the spawn region: the tag, not a fanfare
     placeFirst = r.first ? 'you' : r.name;
     el.textContent = r.first ? tt('You found this place first') : tt('First found by {name}', { name: placeFirst }); el.hidden = false;
+    firstT = setTimeout(() => { el.classList.add('out'); firstT = setTimeout(() => { el.hidden = true; }, 600); }, 4000);
   });
 });
+
+/* fold the radar and the Ride · Emote · Make strip out of the way; each remembers how you left it */
+function foldable(btn, cls, key, labels) {
+  const set = (min) => {
+    document.body.classList.toggle(cls, min);
+    btn.setAttribute('aria-expanded', String(!min));
+    btn.setAttribute('aria-label', tt(min ? labels[1] : labels[0]));
+    try { localStorage.setItem(key, min ? '1' : ''); } catch { /* private mode: it just won't be remembered */ }
+  };
+  let min = false;
+  try { min = localStorage.getItem(key) === '1'; } catch { /* as above */ }
+  set(min);
+  btn.addEventListener('click', (e) => { e.stopPropagation(); set(!document.body.classList.contains(cls)); });
+}
+foldable(document.getElementById('radarFold'), 'radar-min', 'echo-radar-min', ['Fold the map', 'Unfold the map']);
+foldable(document.getElementById('actFold'), 'acts-min', 'echo-acts-min', ['Hide Ride, Emote and Make', 'Show Ride, Emote and Make']);
 
 addEventListener('keydown', (e) => {
   if (!started || e.target.tagName === 'INPUT') return;

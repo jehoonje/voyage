@@ -921,3 +921,47 @@ body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#online,#compass,#pl
   #rideBtn{right:calc(126px + var(--sr));border-right:1px solid rgba(255,255,255,.15)}
   #campBtn{border-top:0}
 }
+
+/* ---------- centre notices sit between the top HUD and the explorer's head, never over the explorer ---------- */
+@media (min-height:501px){#toast{top:31%}}
+/* the first-finder line: shown as you walk in, then it fades */
+#placeFirst{transition:opacity .6s}
+#placeFirst.out{opacity:0}
+
+/* ---------- folding the radar: a faint tab against its right edge ---------- */
+#leftStack{position:fixed}
+#radarFold{position:absolute;left:calc(var(--stack-w) - 4px);top:calc(var(--stack-w) - 52px);width:30px;height:44px;padding:0;border:0;background:none;
+  display:flex;align-items:center;justify-content:flex-start;cursor:pointer;pointer-events:auto;z-index:1}
+#radarFold i{display:grid;place-items:center;width:14px;height:26px;background:rgba(10,10,10,.4)}
+#radarFold i::before{content:"";width:6px;height:6px;border-left:1.8px solid rgba(255,255,255,.55);border-bottom:1.8px solid rgba(255,255,255,.55);transform:translateX(1px) rotate(45deg)}
+body.radar-min #leftStack{--stack-w:44px}
+body.radar-min #radar{width:44px;height:44px;border-width:2px}
+body.radar-min #radar::after,body.radar-min .rd-n,body.radar-min #xpwrap{display:none}
+body.radar-min #radarFold{top:0}
+body.radar-min #radarFold i::before{transform:translateX(-1px) rotate(-135deg)}
+
+/* ---------- folding Ride · Emote · Make: a plain handle on top of the strip ---------- */
+#actFold{position:fixed;width:60px;height:26px;padding:0;border:0;background:rgba(10,10,10,.75);display:flex;align-items:center;justify-content:center;gap:4px;cursor:pointer}
+#actFold i{width:7px;height:7px;border-right:2px solid #fff;border-bottom:2px solid #fff;transform:translateY(-2px) rotate(45deg)}
+#actFold span{display:none;gap:3px}
+#actFold b{width:4px;height:4px;border-radius:2px;background:#fff}
+#actFold b:last-child{background:var(--amber)}
+body.acts-min #actFold{height:32px;background:rgba(10,10,10,.6)}
+body.acts-min #actFold i{transform:translateY(2px) rotate(-135deg)}
+body.acts-min #actFold span{display:flex}
+body.acts-min:not(.touring) :is(#campBtn,#rideBtn,#emoteBtn){display:none}
+body.touring #actFold,body.touring #radarFold{display:none}
+body.busy #actFold{opacity:.22;pointer-events:none}
+@media (min-height:501px){
+  #actFold{right:calc(16px + var(--sr));bottom:calc(308px + var(--sb))}
+  body.acts-min #actFold{bottom:calc(140px + var(--sb))}
+}
+@media (max-height:500px){
+  #actFold{right:calc(182px + var(--sr));bottom:calc(84px + var(--sb));width:26px;height:46px}
+  #actFold i{transform:translateX(-2px) rotate(-45deg)}
+  body.acts-min #actFold{right:calc(14px + var(--sr));width:40px;height:46px;flex-direction:column}
+  body.acts-min #actFold i{transform:translateX(2px) rotate(135deg)}
+}
+body:has(#campMenu:not([hidden])) :is(#actFold,#radarFold){visibility:hidden}
+@media (max-width:699px){body:has(.sheet:not([hidden])) #actFold{visibility:hidden}}
+@media (max-height:500px){#toast{top:33%}}
