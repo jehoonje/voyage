@@ -220,6 +220,18 @@
     </div>
   </div>
 
+  <!-- starting over when a save exists: say what goes before it goes -->
+  <div id="resetAsk" class="ask" role="alertdialog" aria-modal="true" aria-labelledby="raTitle" aria-describedby="raText" hidden>
+    <div class="ask-box">
+      <h2 id="raTitle" data-i18n>Start over?</h2>
+      <p id="raText" data-i18n>Your level, map, bag and camps will be gone, and you'll begin a brand-new journey.</p>
+      <div class="ask-row">
+        <button type="button" class="go ghost" id="raNo" data-i18n>Cancel</button>
+        <button type="button" class="go danger" id="raYes" data-i18n>Start over</button>
+      </div>
+    </div>
+  </div>
+
   <!-- the language, from the flag in the corner of the start screens; its choices open beneath it -->
   <div id="langPick" hidden>
     <button id="langBtn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="langList" aria-label="Language" data-i18n-aria>

@@ -1,6 +1,6 @@
 // Korean. Keys are the English text exactly as the game writes it; {name} places are filled in by t().
 // Voice: a Korean mobile game, not a translation. Short 해요체 for messages, plain nouns on buttons,
-// and the words players already use as they are — Lv, XP, HIT!, 캐스팅, 릴, 텐션, 슬롯, 해금, 버프, 채굴.
+// and the words players already use as they are — Lv, XP, HIT!, 릴, 텐션, 슬롯, 해금, 버프, 채굴.
 // Wood is 목재 (the resource) so it never reads as 나무 (a tree). The title is "Echo".
 /* eslint-disable quote-props */
 export default {
@@ -32,7 +32,10 @@ export default {
   'New password': '새 비밀번호',
   'Save new password': '비밀번호 변경',
   'Sign out': '로그아웃',
-  'Start exploring': '탐험 시작',
+  'Start exploring': '시작하기',
+  'Start over?': '처음부터 다시 시작할까요?',
+  "Your level, map, bag and camps will be gone, and you'll begin a brand-new journey.": '지금까지의 레벨, 지도, 가방, 캠프가 모두 사라지고 새로운 여행이 시작돼요.',
+  'Start over': '새로 시작',
   'Continue': '이어하기',
   'Change your look, then continue': '외형 바꾸고 이어하기',
   'Language': '언어',
@@ -106,8 +109,6 @@ export default {
   'Storm': '폭풍우', 'Thunder rolls in': '천둥이 치기 시작했어요',
   'Fog': '안개', 'A thick fog settles in': '짙은 안개가 꼈어요',
   'Clear skies': '맑음', 'The weather clears up': '날이 갰어요',
-  'Night falls': '밤이 됐어요', 'A campfire will light the dark': '모닥불을 피우면 어둠을 밝힐 수 있어요',
-  'Day breaks': '날이 밝았어요', 'You can see far again': '다시 멀리까지 보여요',
 
   /* ---------- the action button ---------- */
   'Get off': '내리기', 'Get on the {ride}': '{ride} 타기',
@@ -115,7 +116,7 @@ export default {
   'Board the raft': '뗏목 타기', 'Stand up': '일어나기', 'Use the telescope': '망원경 보기', 'Rest in the tent': '텐트에서 쉬기',
   'Touch the {rune}': '{rune} 터치',
   'Mine iron': '철 채굴', 'Mine copper': '구리 채굴', 'Mine coal': '석탄 채굴', 'Mine crystal': '수정 채굴',
-  'Cast': '캐스팅', 'Fishing · Lv.{n}': '낚시 · Lv.{n}', 'Put out the fire': '불 끄기', 'Chop': '나무 베기',
+  'Cast': '낚시하기', 'Fishing · Lv.{n}': '낚시 · Lv.{n}', 'Put out the fire': '불 끄기', 'Chop': '나무 베기',
   'Take down your sign': '내 팻말 치우기',
   'Unlocks at Lv.{n}': 'Lv.{n}에 해금', 'You are Lv.{n} · explore to level up': '현재 Lv.{n} · 탐험하면 레벨이 올라요',
 
@@ -155,7 +156,7 @@ export default {
 
   /* ---------- level, terrain, places ---------- */
   'Me · Lv.{n}': '나 · Lv.{n}', 'Lv.{n}': 'Lv.{n}',
-  'Fishing unlocked · you walk a little faster': '낚시 해금 · 이동 속도 조금 UP',
+  'Now you can fish by the water': '이제 물가에서 낚시를 할 수 있어요',
   'You walk a little faster': '이동 속도가 조금 올랐어요', 'Farther places are calling': '더 먼 곳이 기다리고 있어요',
   'Sea': '바다', 'River': '강', 'Beach': '해변', 'Desert': '사막', 'Meadow': '초원', 'Forest': '숲', 'Jungle': '정글', 'Mountain': '산악', 'Snowy peak': '설산',
   'the wild': '야생',
@@ -218,7 +219,7 @@ export default {
   'It got away…': '놓쳤어요…', 'Strike the moment the float sinks': '찌가 잠기는 순간 HIT!',
   'The line snapped!': '라인이 끊어졌어요!', 'Ease off when the line turns red': '라인이 빨개지면 손을 떼세요',
   'Hold to reel in, let go when it pulls hard': '꾹 눌러서 릴을 감고, 세게 당기면 손을 떼세요',
-  'Nothing this time': '이번엔 허탕이에요', 'Cast again whenever you like': '언제든 다시 캐스팅해 보세요',
+  'Nothing this time': '이번엔 허탕이에요', 'Cast again whenever you like': '언제든 다시 낚싯대를 던져 보세요',
   'New in your field guide!': '도감 신규 등록!', 'New record! Your best was {cm} cm': '신기록! 이전 최고 {cm}cm',
   '10% faster for 3 min': '3분간 이동 속도 +10%', 'faster and quicker bites for 4 min': '4분간 이동 속도 UP · 입질 UP',
   'much faster and quicker bites for 6 min': '6분간 이동 속도 대폭 UP · 입질 UP',
@@ -358,7 +359,7 @@ export default {
   'Tap Make, then Make camp': '만들기 → 캠프 만들기를 누르세요', 'Press C, then choose Make camp': 'C → 캠프 만들기를 고르세요',
   'Sit by the fire for a while': '모닥불 앞에서 잠시 쉬기',
   'Every camp you make is a place to come back to, however far you roam': '아무리 멀리 떠나도 캠프로는 언제든 돌아올 수 있어요',
-  'Cast a line': '캐스팅하기', 'Face the water and tap Cast': '물을 바라보고 캐스팅을 누르세요', 'Face the water and press E': '물을 바라보고 E를 누르세요',
+  'Cast a line': '낚시하기', 'Face the water and tap Cast': '물을 바라보고 낚시하기를 누르세요', 'Face the water and press E': '물을 바라보고 E를 누르세요',
   'Land your first fish': '첫 물고기 낚기', 'Wait for the float to sink…': '찌가 잠길 때까지 기다리세요…', 'Other waters hold other fish': '물마다 사는 물고기가 달라요',
   'See how far it goes': '세상이 얼마나 넓은지 보기', 'That light is a long way off · and it is only the start': '저 빛은 아주 먼 곳에 있어요 · 그리고 이건 시작일 뿐이에요',
   'Morning in the meadow': '초원의 아침', 'Every long road starts with a few steps.': '먼 길도 첫걸음부터.',
@@ -372,7 +373,7 @@ export default {
   'Tap Make, then Sit by the fire': '만들기 → 모닥불 앞에 앉기를 누르세요', 'Press C, then choose Sit by the fire': 'C → 모닥불 앞에 앉기를 고르세요',
   'There it is!': 'HIT!', 'Now · tap Strike!': '지금! HIT 버튼을 누르세요', 'Now · press E!': '지금! E를 누르세요',
   'Hold the button to reel it in': '버튼을 꾹 눌러서 릴을 감으세요', 'Hold E to reel it in': 'E를 꾹 눌러서 릴을 감으세요',
-  'Cast again: face the water and tap Cast': '다시 캐스팅: 물을 보고 캐스팅을 누르세요', 'Cast again: face the water and press E': '다시 캐스팅: 물을 보고 E를 누르세요',
+  'Cast again: face the water and tap Cast': '다시 한 번: 물을 보고 낚시하기를 누르세요', 'Cast again: face the water and press E': '다시 한 번: 물을 보고 E를 누르세요',
 
   /* ---------- the reel after the walk ---------- */
   'You are not alone out here': '혼자가 아니에요', 'Other explorers': '함께하는 탐험가들',

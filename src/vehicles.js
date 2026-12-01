@@ -174,16 +174,31 @@ function buildRide(kind) {
 const BUILDERS = { scooter: () => buildRide('scooter'), quad: () => buildRide('quad'), hover: () => buildRide('hover') };
 
 /* --------------------------------- poses --------------------------------- */
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const angle = (d) => Math.atan2(Math.sin(d), Math.cos(d));
 const STAND = { drop: 0, back: 0, lean: 0, twist: 0, legL: 0, legR: 0, kneeL: 0.04, kneeR: 0.04, armLX: 0, armRX: 0, armLZ: -0.06, armRZ: 0.06, elbowL: -0.2, elbowR: -0.2 };
 
-/** standing on the deck, one foot kicking, both hands on the bar (bar: 1.22 m up, 0.47 m ahead) */
-function scooterPose(kick, lean) {
-  const s = Math.sin(kick * Math.PI * 2);
-  const push = Math.max(0, s); // the kick only drives the foot back, never forward
+/**
+ * standing on the deck, both hands on the bar (bar: 1.22 m up, 0.47 m ahead). u: where the kick is in its
+ * cycle; amt: how much kicking (0 = gliding with both feet on the deck). A real kick is a long stroke:
+ * reach forward beside the deck and plant, drive the leg right back while the deck knee sinks to let the foot
+ * reach the ground, peel the heel up behind, then swing the leg through, bent, for the next one.
+ * (legs: negative = forward; knees: positive = bent)
+ */
+const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const mix = (a, b, t) => a + (b - a) * t;
+function scooterPose(u, lean, amt) {
+  let hip, knee;
+  if (u < 0.12) { const t = sstep(0, 0.12, u); hip = mix(-0.28, -0.46, t); knee = mix(0.8, 0.38, t); } // reach, plant
+  else if (u < 0.56) { const t = sstep(0.12, 0.56, u); hip = mix(-0.46, 0.66, t); knee = mix(0.38, 0.1, t); } // drive back
+  else if (u < 0.72) { const t = sstep(0.56, 0.72, u); hip = mix(0.66, 0.6, t); knee = mix(0.1, 0.95, t); } // heel up
+  else { const t = sstep(0.72, 1, u); hip = mix(0.6, -0.28, t); knee = mix(0.95, 0.8, t); } // swing through
+  const sink = Math.sin(clamp((u - 0.06) / 0.56, 0, 1) * Math.PI) * amt; // the deck knee gives while the foot is down
   return { ...STAND,
-    drop: -0.03, lean: 0.11 + lean, twist: -0.04 + 0.05 * s,
-    legL: -0.22 + 0.05 * s, kneeL: 0.22, legR: 0.2 - 0.66 * push, kneeR: 0.42 + 0.5 * push,
-    armLX: -1.9, armRX: -1.9, elbowL: -0.2, elbowR: -0.2, armLZ: 0.15, armRZ: -0.15,
+    drop: -0.03 - 0.07 * sink, lean: 0.11 + 0.07 * sink + lean, twist: -0.04 + 0.07 * mix(0, hip, amt),
+    legL: -0.22 - 0.04 * sink, kneeL: 0.22 + 0.32 * sink,
+    legR: mix(0.1, hip, amt), kneeR: mix(0.18, knee, amt),
+    armLX: -1.9, armRX: -1.9, elbowL: -0.2 - 0.12 * sink, elbowR: -0.2 - 0.12 * sink, armLZ: 0.15, armRZ: -0.15,
     headX: 0.04,
   };
 }
@@ -206,8 +221,6 @@ function hoverPose(bob, lean) {
   };
 }
 
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const angle = (d) => Math.atan2(Math.sin(d), Math.cos(d));
 
 /* ------------------------------- the system ------------------------------- */
 
@@ -457,17 +470,22 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     const target = baseAt(v.kind, v.x, v.z) + D.clearance;
     const top = topAt(v.kind, v.x, v.z, v.hdg);
     const rest = Math.max(target, top + D.clearance);
-    if (dt <= 0 || rest > v.y) v.y = rest; // snap up: never sink into a rise
+    if (dt <= 0) v.y = rest;
+    // up a rise: quick, but eased (a hard snap reads as a jolt), and never more than a few cm into it
+    else if (rest > v.y) v.y = Math.max(rest - 0.04, v.y + (rest - v.y) * Math.min(1, dt * 22));
     else v.y += Math.max((rest - v.y) * Math.min(1, dt * 9), -dt * (D.amphibious ? 6 : 14)); // settle down a slope
-    // pitch and roll read the ground under the axles
-    const c = Math.cos(v.hdg), s = Math.sin(v.hdg), hf = D.hull.l, hw = D.hull.w;
+    // pitch and roll read the ground under and a little beyond the axles (a wider footprint rides over
+    // small bumps), and the hull eases into them like it has suspension
+    const c = Math.cos(v.hdg), s = Math.sin(v.hdg), hf = D.hull.l * 1.3, hw = D.hull.w * 1.3;
     const front = sample(v.x + s * hf, v.z + c * hf).h, back = sample(v.x - s * hf, v.z - c * hf).h;
     const left = sample(v.x - c * hw, v.z + s * hw).h, right = sample(v.x + c * hw, v.z - s * hw).h;
     const pitch = Math.atan2(front - back, hf * 2) * (D.amphibious ? 0.5 : 0.75);
     const roll = Math.atan2(right - left, hw * 2) * 0.55 - clamp(-v.turnLean * 0.5, -0.1, 0.1);
+    const k = dt <= 0 ? 1 : Math.min(1, dt * (D.amphibious ? 3 : 6));
+    v.pitch = (v.pitch || 0) + (pitch - (v.pitch || 0)) * k;
+    v.roll = (v.roll || 0) + (roll - (v.roll || 0)) * k;
     v.g.position.set(v.x, v.y, v.z);
-    v.g.rotation.set(-pitch, v.hdg, roll);
-    v.pitch = pitch; v.roll = roll;
+    v.g.rotation.set(-v.pitch, v.hdg, v.roll);
   }
 
   function say(v, reason) {
@@ -533,7 +551,10 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
       const moving = Math.min(1, Math.abs(v.spd) / D.speed);
       const rate = D.turn * (0.55 + 0.45 * moving); // a still ride turns on the spot, a flying one banks wide
       const maxStep = rate * dt;
-      turn = clamp(d, -maxStep, maxStep) * (D.seat === 'sit' ? 1 : 0.9);
+      // the bars come round with a little weight: the turn rate eases toward what the stick asks, never jerks
+      const want2 = clamp(d, -maxStep, maxStep) * (D.seat === 'sit' ? 1 : 0.9) / Math.max(dt, 1e-4);
+      v.yawV = (v.yawV || 0) + (want2 - (v.yawV || 0)) * Math.min(1, dt * 7);
+      turn = clamp(v.yawV * dt, -Math.abs(d), Math.abs(d));
       v.hdg = angle(v.hdg + turn);
       const pull = Math.max(0, Math.cos(d)); // thrust only where the nose points
       const reverse = Math.cos(d) < -0.55 && D.seat === 'sit';
@@ -543,9 +564,11 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
       v.spd += (target * slope - v.spd) * Math.min(1, dt * (Math.abs(target) > Math.abs(v.spd) ? D.accel : D.brake));
     } else {
       v.spd += (0 - v.spd) * Math.min(1, dt * D.brake);
+      v.yawV = (v.yawV || 0) * Math.max(0, 1 - dt * 7);
     }
     v.spd = clamp(v.spd, -D.speed * 0.35, D.speed);
-    v.turnLean = turn / Math.max(dt, 1e-4);
+    // the lean into a turn builds and fades over a few tenths of a second (a raw per-frame rate shivers)
+    v.turnLean += (turn / Math.max(dt, 1e-4) - v.turnLean) * Math.min(1, dt * 4);
 
     if (Math.abs(v.spd) > 0.02) {
       const reason = advance(v, v.spd * dt);
@@ -580,8 +603,12 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     const D = VEHICLES[v.kind];
     const leanIn = clamp((v.turnLean || 0) * -0.09 * Math.min(1, Math.abs(v.spd) / 3), -0.28, 0.28);
     if (v.kind === 'scooter') {
-      v.kick = (v.kick + dt * (0.35 + Math.abs(v.spd) * 0.34)) % 1; // a kick per metre or so
-      return scooterPose(v.kick, leanIn);
+      // about one unhurried kick a second (a little quicker at speed): each one carries you several metres.
+      // Standing still or rolling backwards, both feet stay on the deck; a kick in progress finishes its swing
+      const want = v.spd > 0.3 ? 1 : 0;
+      v.kickAmt = (v.kickAmt || 0) + (want - (v.kickAmt || 0)) * Math.min(1, dt * 3);
+      if (v.kickAmt > 0.02) v.kick = (v.kick + dt * (0.8 + Math.max(0, v.spd) * 0.07)) % 1;
+      return scooterPose(v.kick, leanIn, v.kickAmt);
     }
     if (v.kind === 'buggy') {
       // body rolls a little over the ground under the wheels

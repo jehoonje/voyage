@@ -92,7 +92,7 @@ export function createProgress() {
     st.xp += n; dirty = true;
     while (st.xp >= need(st.lvl)) {
       st.xp -= need(st.lvl); st.lvl++;
-      const note = st.lvl === FISH_LVL ? tt('Fishing unlocked · you walk a little faster')
+      const note = st.lvl === FISH_LVL ? tt('Now you can fish by the water')
         : st.lvl <= PACE_MAX_LVL ? tt('You walk a little faster') : tt('Farther places are calling');
       toast('Level up', tt('Lv.{n}', { n: st.lvl }), note);
     }

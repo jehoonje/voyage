@@ -481,6 +481,7 @@ export function createCharacter(scene) {
   let phase = 0, breathT = 0, blinkT = 2, moveW = 0, runW = 0, airT = 0;
   let mocapU = 0, mocapW = 0, swimU = 0, swimW = 0, edgeT = -1, edgeDrop = 0;
   const mk = () => Array.from({ length: NB }, () => new THREE.Quaternion());
+  const neckQ = new THREE.Quaternion(), tmpQ = new THREE.Quaternion();
   const walkQ = mk(), runQ = mk(), walkP = new THREE.Vector3(), runP = new THREE.Vector3(), swimQ = mk(), swimP = new THREE.Vector3();
   const E = MOCAP.edge, edgeEndY = E.p[(E.n - 1) * 3 + 1];
   // a clip played on demand over everything else (fishing): name, time, loop, rate, and a fade weight
@@ -651,6 +652,11 @@ export function createCharacter(scene) {
         J.hips.position.x += (rest[0].x + swimP.x - J.hips.position.x) * swimW;
         J.hips.position.y += (rest[0].y + swimP.y + SWIM_LIFT - J.hips.position.y) * swimW;
         J.hips.position.z += (rest[0].z - J.hips.position.z) * swimW;
+        // the clip tips the head back ~58° on a still neck, which on our big head bares a long band of throat
+        // under the chin: share a gentler lift between neck and head instead (eyes still on the way ahead)
+        neckQ.identity().slerp(J.head.quaternion, 0.42);
+        J.neck.quaternion.slerp(tmpQ.copy(J.neck.quaternion).multiply(neckQ), swimW);
+        J.head.quaternion.slerp(neckQ, swimW);
       }
       // hauling out onto the bank: the grab clip, body rising from the water, then settling into a stand
       if (edgeT >= 0) {

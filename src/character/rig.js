@@ -33,9 +33,11 @@ export const BONE = Object.fromEntries(BONES.map((b, i) => [b.name, i]));
 const pick = (...names) => names.flatMap((n) => BONES.map((b, i) => (b.name.startsWith(n) ? i : -1)).filter((i) => i >= 0));
 /** which bones may move each kind of part (plus optional per-bone bias) */
 const GROUPS = {
-  head: { bones: pick('head', 'neck', 'spine') },
+  // the face and skull ride the head bone whole: left to plain distance, the chin sat nearer the neck than the
+  // skull and stretched like taffy whenever the head tipped back (swimming, looking up); the neck still bends
+  head: { bones: pick('head', 'neck', 'spine'), bias: { head: 24 } },
   skull: { bones: pick('head') },
-  hair: { bones: pick('head', 'neck', 'spine') },
+  hair: { bones: pick('head', 'neck', 'spine'), bias: { head: 24 } },
   hands: { bones: pick('hand', 'foreArm') },
   legs: { bones: pick('thigh', 'shin', 'foot', 'hips') },
   top: { bones: pick('spine', 'hips', 'neck', 'upperArm', 'foreArm') },

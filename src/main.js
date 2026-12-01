@@ -624,12 +624,13 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { if (e.code === 'KeyE') holdOff(); });
 
+const startScreen = document.getElementById('start'), introScreen = document.getElementById('tourIntro');
 function step(now) {
   requestAnimationFrame(step);
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (creator.active) { creator.frame(dt); return; }
-  if (!started) { draw(now); return; }
+  if (!started) { if (!startScreen.hidden || !introScreen.hidden) driftBg(dt); draw(now); return; }
 
   // movement relative to camera
   const inp = input.read();
@@ -801,17 +802,11 @@ function begin(cont) {
   models.whenReady(() => camp.restore());
 }
 
-/* day / night announcements and clock */
+/* the clock (night and day turn without a word: the sky says it well enough) */
 const clockEl = document.getElementById('clock');
-let wasNight = null, clockT = 0;
+let clockT = 0;
 function updateDayNight(dt) {
   if ((clockT -= dt) <= 0) { clockT = 0.5; clockEl.textContent = env.clock(); }
-  const isNight = wasNight ? env.light.night > 0.4 : env.light.night > 0.6; // hysteresis
-  if (wasNight !== null && isNight !== wasNight) {
-    if (isNight) progress.toast('Night', tt('Night falls'), '');
-    else progress.toast('Morning', tt('Day breaks'), '');
-  }
-  wasNight = isNight;
 }
 
 const contBtn = document.getElementById('goCont'), editBtn = document.getElementById('goEdit'), startEl = document.getElementById('start');
@@ -841,8 +836,7 @@ function tourDone(completed) {
   unpinTime();
   // behind the sign-in card: the land from high above, like any other start (the hiker waits for the creator)
   hero.root.visible = false;
-  const h = sample(P.x, P.z).h;
-  camera.position.set(P.x + 30, h + 28, P.z + 40); camera.lookAt(P.x, h + 4, P.z); camera.updateMatrixWorld();
+  setBg(P.x, P.z);
   showcase.start();
 }
 if (FIRST_VISIT) {
@@ -871,12 +865,27 @@ let pendingCont = false;
 const creator = createCreator({ renderer, hero, onDone: () => { resize(); begin(pendingCont); } });
 function openCreator(cont) {
   pendingCont = cont;
-  document.getElementById('crName').value = (store.get('mjdr-save') || {}).name || '';
+  const nameEl = document.getElementById('crName');
+  nameEl.value = (store.get('mjdr-save') || {}).name || '';
+  nameEl.disabled = cont; // carrying on keeps the name others already know you by; only a new start picks one
+  nameEl.closest('.cr-name').classList.toggle('locked', cont);
   startEl.hidden = true;
   hero.root.visible = true;
   creator.open(hero.spec || loadSpec() || DEFAULT_SPEC);
 }
-document.getElementById('goNew').addEventListener('click', () => openCreator(false));
+const resetAsk = document.getElementById('resetAsk');
+function askReset(open) {
+  resetAsk.hidden = !open;
+  if (open) document.getElementById('raNo').focus();
+}
+document.getElementById('goNew').addEventListener('click', () => {
+  if (progress.hasSave()) askReset(true); // a save exists: starting fresh wipes it, so ask first
+  else openCreator(false);
+});
+document.getElementById('raNo').addEventListener('click', () => askReset(false));
+document.getElementById('raYes').addEventListener('click', () => { askReset(false); openCreator(false); });
+resetAsk.addEventListener('click', (e) => { if (e.target === resetAsk) askReset(false); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !resetAsk.hidden) askReset(false); });
 editBtn.addEventListener('click', () => openCreator(true));
 contBtn.addEventListener('click', async () => {
   if (!loadSpec()) { openCreator(true); return; } // saved before characters existed
@@ -897,11 +906,20 @@ addEventListener('pagehide', () => { saveAll(); store.flush(); });
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { saveAll(); store.flush(); } });
 
 // scenery behind the start card
+// a slow crane shot: the camera circles the spot a few degrees a minute, rising and settling like a breath
+const bg = { x: 0, z: 0, h: 0, a: 0.64, t: 0 };
+function bgPose() {
+  const r = 50 + Math.sin(bg.t * 0.05) * 4, y = bg.h + 28 + Math.sin(bg.t * 0.07) * 3;
+  camera.position.set(bg.x + Math.sin(bg.a) * r, y, bg.z + Math.cos(bg.a) * r);
+  camera.lookAt(bg.x, bg.h + 4 + Math.sin(bg.t * 0.04) * 1.5, bg.z);
+  camera.updateMatrixWorld();
+}
+function setBg(x, z) { bg.x = x; bg.z = z; bg.h = sample(x, z).h; bgPose(); }
+function driftBg(dt) { bg.t += dt; bg.a += dt * 0.035; bgPose(); }
 {
-  const [x, z] = findSpawn(), h = sample(x, z).h;
+  const [x, z] = findSpawn();
   world.update(x, z, true);
-  camera.position.set(x + 30, h + 28, z + 40);
-  camera.lookAt(x, h + 4, z);
-  env.update(0, 0, x, z, h, camera);
+  setBg(x, z);
+  env.update(0, 0, x, z, bg.h, camera);
 }
 requestAnimationFrame(step);
