@@ -534,7 +534,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
         const ang = Math.atan2(dx, dz) - Math.atan2(fwd.x, fwd.z);
         arrow.style.transform = `rotate(${-ang}rad)`;
         arrow.hidden = d < 3;
-        distEl.textContent = d < 3 ? 'here' : `${Math.round(d)} m`;
+        distEl.textContent = d < 3 ? tt('here') : `${Math.round(d)} m`;
       } else { arrow.hidden = true; distEl.textContent = ''; }
     },
   };

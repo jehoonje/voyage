@@ -16,7 +16,7 @@ export function createLangPicker() {
   const root = $('langPick'), btn = $('langBtn'), list = $('langList');
   const cur = LANGS.find((l) => l.id === lang) || LANGS[0];
   $('langFlag').innerHTML = FLAG[cur.id];
-  $('langName').textContent = cur.name;
+  btn.title = cur.name; // the flag alone on screen; its name for a pointer that hovers
   list.innerHTML = LANGS.map((l) => `<button type="button" role="option" class="lang-opt" data-lang="${l.id}" aria-selected="${l.id === lang}">
       <span class="flag">${FLAG[l.id]}</span><span>${l.name}</span><svg class="chk" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5"/></svg></button>`).join('');
 
