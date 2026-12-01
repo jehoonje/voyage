@@ -219,8 +219,8 @@ export function createMap(progress, getPlayer, extra = {}) {
     const dpr = Math.min(devicePixelRatio, 2), w = cv.clientWidth, h = cv.clientHeight;
     if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#1c1914';
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#171717'; ctx.fillRect(0, 0, w, h);
+    ctx.save(); ctx.scale(1 / dpr, 1 / dpr); ctx.fillStyle = mapHatch(); ctx.fillRect(0, 0, w * dpr, h * dpr); ctx.restore();
     const i0 = Math.floor(cx - w / 2 / zoom) - 1, i1 = Math.ceil(cx + w / 2 / zoom) + 1;
     const j0 = Math.floor(cz - h / 2 / zoom) - 1, j1 = Math.ceil(cz + h / 2 / zoom) + 1;
     for (let j = j0; j <= j1; j++) {
@@ -259,7 +259,7 @@ export function createMap(progress, getPlayer, extra = {}) {
     ctx.rotate(Math.atan2(Math.cos(p.face), Math.sin(p.face)));
     ctx.beginPath();
     ctx.moveTo(11, 0); ctx.lineTo(-7, -7); ctx.lineTo(-3, 0); ctx.lineTo(-7, 7); ctx.closePath();
-    ctx.fillStyle = '#f0b24a'; ctx.strokeStyle = '#2a1a06'; ctx.lineWidth = 2;
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#0a0a0a'; ctx.lineWidth = 2.5;
     ctx.fill(); ctx.stroke();
     ctx.restore();
     const note = extra.placeNote ? extra.placeNote() : '';
@@ -338,7 +338,85 @@ export function createMap(progress, getPlayer, extra = {}) {
   cv.addEventListener('wheel', (e) => { zoom = clamp(zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15), 1.5, 24); request(); }, { passive: true });
   addEventListener('resize', () => { if (open) request(); });
 
+  /* --------------------------------- the radar ---------------------------------
+     The corner of the HUD: the same map, small and round, north up, the player in the middle.
+     Ground you have walked shows in its colours, the rest is hatched dark; your camps burn on it, and
+     the nearest mine and ruin you have not found yet sit on the rim as a "?", pointing the way. */
+  let hatch = null, bigHatch = null;
+  /** the map's own hatch, at screen pixels */
+  function mapHatch() {
+    if (bigHatch) return bigHatch;
+    const t = document.createElement('canvas'); t.width = t.height = 14;
+    const tc = t.getContext('2d');
+    tc.fillStyle = '#171717'; tc.fillRect(0, 0, 14, 14);
+    tc.strokeStyle = '#222222'; tc.lineWidth = 3; tc.beginPath(); tc.moveTo(-3, 17); tc.lineTo(17, -3); tc.moveTo(-3, 3); tc.lineTo(3, -3); tc.moveTo(11, 17); tc.lineTo(17, 11); tc.stroke();
+    bigHatch = ctx.createPattern(t, 'repeat');
+    return bigHatch;
+  }
+  function radar(rcv) {
+    const rc = rcv.getContext('2d'), S = rcv.width, R = S / 2, z = S / 40; // about 20 cells (320 m) out to the rim
+    if (!hatch) {
+      const t = document.createElement('canvas'); t.width = t.height = 8;
+      const tc = t.getContext('2d');
+      tc.fillStyle = '#171717'; tc.fillRect(0, 0, 8, 8);
+      tc.strokeStyle = '#262626'; tc.lineWidth = 2; tc.beginPath(); tc.moveTo(-2, 10); tc.lineTo(10, -2); tc.moveTo(-2, 2); tc.lineTo(2, -2); tc.moveTo(6, 10); tc.lineTo(10, 6); tc.stroke();
+      hatch = rc.createPattern(t, 'repeat');
+    }
+    const p = getPlayer(), pi = p.x / CELL, pj = p.z / CELL;
+    rc.save();
+    rc.clearRect(0, 0, S, S);
+    rc.beginPath(); rc.arc(R, R, R, 0, Math.PI * 2); rc.clip();
+    rc.fillStyle = hatch; rc.fillRect(0, 0, S, S);
+    const n = Math.ceil(R / z) + 1, ci = Math.floor(pi), cj = Math.floor(pj);
+    for (let j = cj - n; j <= cj + n; j++) {
+      const sy = R + (j - pj) * z;
+      for (let i = ci - n; i <= ci + n; i++) {
+        const k = i + ',' + j;
+        if (!st.cells.has(k)) continue;
+        rc.fillStyle = cellColor(i, j, k);
+        rc.fillRect(R + (i - pi) * z, sy, z + 0.7, z + 0.7);
+      }
+    }
+    const toR = (x, y) => [R + (x / CELL - pi) * z, R + (y / CELL - pj) * z];
+    // your camps
+    for (const c of (extra.getCamps ? extra.getCamps() : [])) {
+      const [sx, sy] = toR(c.x, c.z);
+      if (Math.hypot(sx - R, sy - R) > R - 8) continue;
+      rc.beginPath(); rc.arc(sx, sy, 9, 0, Math.PI * 2); rc.fillStyle = '#0a0a0a'; rc.fill();
+      rc.beginPath(); rc.moveTo(sx, sy - 6); rc.quadraticCurveTo(sx + 5, sy, sx, sy + 5); rc.quadraticCurveTo(sx - 5, sy, sx, sy - 6);
+      rc.fillStyle = c.lit ? '#f2b53c' : '#7a7a7a'; rc.fill();
+    }
+    // landmarks: the ones you know as gold dots; the nearest unknown of each kind as a "?" (on the rim if it is farther)
+    for (const kind of KINDS) {
+      let hinted = false;
+      for (const s of sitesWithin(kind, p.x, p.z, HINT_M)) {
+        let [sx, sy] = toR(s.x, s.z);
+        const d = Math.hypot(sx - R, sy - R), isKnown = known(s);
+        if (isKnown) {
+          if (d > R - 8) continue;
+          rc.beginPath(); rc.arc(sx, sy, 7, 0, Math.PI * 2); rc.fillStyle = '#0a0a0a'; rc.fill();
+          rc.beginPath(); rc.arc(sx, sy, 4, 0, Math.PI * 2); rc.fillStyle = inkOf(kind); rc.fill();
+          continue;
+        }
+        if (hinted) continue;
+        hinted = true;
+        if (d > R - 14) { const k = (R - 14) / d; sx = R + (sx - R) * k; sy = R + (sy - R) * k; }
+        rc.beginPath(); rc.arc(sx, sy, 11, 0, Math.PI * 2); rc.fillStyle = '#0a0a0a'; rc.fill();
+        rc.setLineDash([3, 3]); rc.lineWidth = 2.5; rc.strokeStyle = '#f2b53c'; rc.stroke(); rc.setLineDash([]);
+        rc.font = '400 15px Anton, Impact, sans-serif'; rc.textAlign = 'center'; rc.textBaseline = 'middle';
+        rc.fillStyle = '#f2b53c'; rc.fillText('?', sx, sy + 1);
+      }
+    }
+    // you
+    rc.translate(R, R);
+    rc.rotate(Math.atan2(Math.cos(p.face), Math.sin(p.face)));
+    rc.beginPath(); rc.moveTo(15, 0); rc.lineTo(-10, -10); rc.lineTo(-4, 0); rc.lineTo(-10, 10); rc.closePath();
+    rc.fillStyle = '#ffffff'; rc.strokeStyle = '#0a0a0a'; rc.lineWidth = 3; rc.lineJoin = 'round';
+    rc.fill(); rc.stroke();
+    rc.restore();
+  }
+
   /** open zoomed all the way out: the little you have seen, in all that you haven't (the first-visit walk's last beat) */
   function wide() { if (!open) toggle(); travel = false; zoom = 3; center(); request(); }
-  return { toggle, openTravel, wide, request, get open() { return open; } };
+  return { toggle, openTravel, wide, request, radar, get open() { return open; } };
 }

@@ -323,7 +323,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
       sceneEl.textContent = `${k + 1}/${SCENES.length}`;
       startStep(ALL.indexOf(S.steps[0]));
     };
-    card.querySelector('small').textContent = tt('Part {n} of {all}', { n: k + 1, all: SCENES.length });
+    card.querySelector('small').textContent = tt('Chapter {n} / {all}', { n: k + 1, all: SCENES.length });
     card.querySelector('h2').textContent = tt(S.name);
     card.querySelector('p').textContent = tt(S.line);
     blocking = true; box.hidden = true; highlight(); hand(''); setTarget(null);
@@ -394,11 +394,12 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     else { startStep(step + 1); box.hidden = false; }
   }
 
-  /** a big cartoon "Done!" pops up and away */
+  /** "Mission complete" slams in over a slowed, greyed world between letterbox bars, then lets go */
   function done() {
     doneEl.classList.remove('on'); void doneEl.offsetWidth; // start the animation over
     doneEl.hidden = false; doneEl.classList.add('on');
-    clearTimeout(done.t); done.t = setTimeout(() => { doneEl.hidden = true; doneEl.classList.remove('on'); }, DONE_MS - 100);
+    document.body.classList.add('tour-done');
+    clearTimeout(done.t); done.t = setTimeout(() => { doneEl.hidden = true; doneEl.classList.remove('on'); document.body.classList.remove('tour-done'); }, DONE_MS - 100);
     if (navigator.vibrate) navigator.vibrate(30);
   }
 
@@ -441,7 +442,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     box.hidden = true; skipBtn.hidden = true; card.hidden = true; card.classList.remove('low'); hand(''); highlight(); setTarget(null);
     document.body.classList.remove('tour-finale');
     if (map && map.open) map.toggle();
-    document.body.classList.remove('touring', 'tour-make', 'tour-norun', 'tour-nojump');
+    document.body.classList.remove('touring', 'tour-make', 'tour-norun', 'tour-nojump', 'tour-done');
     fishing.setEasy(false); holdSky(false);
     onDone && onDone(completed);
   }
@@ -465,7 +466,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
       from = Math.max(0, Math.min(SCENES.length - 1, from | 0));
       active = true;
       document.body.classList.add('touring');
-      try { document.fonts && document.fonts.load('1em "Lilita One"', 'Done!'); } catch { /* old browser: falls back to the title face */ }
+      try { document.fonts && document.fonts.load('1em "Black Han Sans"', tt('Mission complete')); } catch { /* old browser: falls back to the title face */ }
       skipBtn.hidden = false;
       progress.reset();
       // the world for all four scenes is laid out behind a dark screen (it takes a moment)

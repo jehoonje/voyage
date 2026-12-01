@@ -268,7 +268,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
         else { pull -= dt * (0.03 + surge * 0.08); tension -= dt * 0.75; }
         tension = Math.max(0, Math.min(1, tension)); pull = Math.max(0, Math.min(1, pull));
         snapT = tension >= 1 ? snapT + dt : 0;
-        tensEl.style.width = tension * 100 + '%';
+        tensEl.style.height = tension * 100 + '%'; // the tension gauge stands upright at the side
         tensEl.classList.toggle('hot', tension > 0.8);
         progEl.style.width = pull * 100 + '%';
         meter.classList.toggle('surge', surge > 0);

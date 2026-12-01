@@ -48,7 +48,8 @@ import { CAMP_COST, RELIGHT_COST, SIGN_COST } from './actions.js';
 import { createTour, wantsTour, markTour, tourResult } from './tour.js';
 import { createShowcase, preloadShowcase } from './showcase.js';
 import { createHudLayout } from './hudLayout.js';
-import '@fontsource/lilita-one/latin-400.css'; // the cartoon face of the walk's "Done!" (bundled: ~14 KB, no font server needed)
+import '@fontsource/anton/latin-400.css'; // numbers and Latin headings: tall and condensed (bundled, no font server needed)
+import '@fontsource/black-han-sans/400.css'; // Korean headings and buttons (split by unicode-range: a page loads only the glyphs it shows)
 import { t as tt, tn as ttn, applyDom } from './i18n.js';
 import { createLangPicker } from './langPick.js';
 applyDom(); // the page's own words, in the chosen language, before anything shows
@@ -382,12 +383,50 @@ function setMenu(open) {
 /* the open menu follows the game: boarding, stepping off, sitting or spending wood redraws it in place,
    so a label like "Step off the raft first" never outlives the raft you left */
 const menuKeyNow = () => [raft.aboard, vehicles.riding, actions.sitting, progress.count('wood'), !!camp.pitch, !!camp.scope, actions.sitting ? '' : actions.campOption().kind].join('|');
+/* The Make menu is a wheel: the world dims, the choices sit on a ring around the middle, and the middle
+   says what the one under your finger (or the first you can make) costs and does. Tap to make it;
+   tap anywhere off the ring to close. */
+const WHEEL_ICON = {
+  camp: '<path d="M12 3c1 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8z"/><path d="M4 21l16-3M20 21L4 18"/>',
+  tent: '<path d="M12 4 2 20h20z"/><path d="M12 4v16M9 20l3-6 3 6"/>',
+  scope: '<path d="M5 14l11-6 2 4-11 6zM9 16l-2 5M13 14l2 7"/>',
+  raft: '<path d="M3 16c3 2 15 2 18 0l-2 4H5z"/><path d="M6 16 9 5h6l3 11"/>',
+  sign: '<path d="M4 5h16v8H4zM12 13v8"/><path d="M7 9h7"/>',
+  craft: '<path d="M14.5 6.5l3 3M4 20l9.5-9.5M13 4l7 7-2.5 2.5-7-7z"/>',
+  cook: '<path d="M3 12c3-4 7-5 11-3 2 1 3 2 4 3-1 1-2 2-4 3-4 2-8 1-11-3z"/><path d="M18 12l3-3v6z"/>',
+  travel: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
+  douse: '<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>',
+  stand: '<path d="M12 4v12M6 10l6-6 6 6"/><path d="M5 20h14"/>',
+};
 function renderMenu() {
-  campMenu.innerHTML = menuItems().map(([k, b, sm, off]) => `<button class="mi" data-k="${k}"${off ? ' disabled' : ''}><b>${b}</b><small>${sm}</small></button>`).join('');
+  const items = menuItems(), n = items.length, R = 118; // ring radius, CSS px
+  const ring = items.map(([k, b, sm, off], i) => {
+    const a = -Math.PI / 2 + (i / n) * Math.PI * 2, x = Math.cos(a) * R, y = Math.sin(a) * R;
+    return `<button class="mi" data-k="${k}" data-sm="${sm.replace(/"/g, '&quot;')}" style="--x:${x.toFixed(1)}px;--y:${y.toFixed(1)}px"${off ? ' disabled' : ''}>`
+      + `<svg viewBox="0 0 24 24" aria-hidden="true">${WHEEL_ICON[k] || ''}</svg><b>${b}</b><small>${sm}</small></button>`;
+  }).join('');
+  const wood = progress.count('wood');
+  campMenu.innerHTML = `<div class="wh-head"><b>${tt('Make')}</b><span>${tt('Wood')} <i>${wood}</i></span><span>${tt('Iron ore')} <i>${progress.count('iron')}</i></span><span>${tt('Crystal')} <i>${progress.count('quartz')}</i></span></div>`
+    + `<div class="wh-ring">${ring}<div class="wh-info" aria-live="polite"><b></b><small></small></div></div>`
+    + `<p class="wh-tip">${tt('Tap to make it · tap outside to close')}</p>`;
   menuKey = menuKeyNow();
+  const first = campMenu.querySelector('.mi:not([disabled])') || campMenu.querySelector('.mi');
+  if (first) wheelFocus(first);
 }
+function wheelFocus(b) {
+  campMenu.querySelectorAll('.mi.on').forEach((m) => m.classList.remove('on'));
+  b.classList.add('on');
+  const info = campMenu.querySelector('.wh-info');
+  info.querySelector('b').textContent = b.querySelector('b').textContent;
+  info.querySelector('small').textContent = b.dataset.sm;
+  info.classList.toggle('off', b.disabled);
+}
+campMenu.addEventListener('pointerover', (e) => { const b = e.target.closest('.mi'); if (b) wheelFocus(b); });
+campMenu.addEventListener('focusin', (e) => { const b = e.target.closest('.mi'); if (b) wheelFocus(b); });
 campMenu.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-k]'); if (!b || b.disabled) return;
+  const b = e.target.closest('[data-k]');
+  if (!b) { if (!e.target.closest('.wh-info')) setMenu(false); return; } // off the ring: close
+  if (b.disabled) { wheelFocus(b); return; } // say why it can't be made
   setMenu(false);
   const k = b.dataset.k;
   if (k === 'camp') { emotes.stop(); actions.startCamp(); }
@@ -407,6 +446,8 @@ document.getElementById('stClose').addEventListener('click', () => { camp.stopLo
 document.getElementById('workStop').addEventListener('click', () => { work.cancel('Stopped by hand'); refreshContext(); });
 campBtn.addEventListener('click', () => setMenu(campMenu.hidden));
 const rideBtn = document.getElementById('rideBtn');
+// the bag's Map tab: the pause screen's map is the explorer's map itself
+document.getElementById('tabMap').addEventListener('click', () => { inventory.close(); if (!tour.active && !map.open) map.toggle(); });
 rideBtn.addEventListener('click', () => { setMenu(false); vehicles.toggleMenu(); });
 
 /* emotes */
@@ -665,11 +706,13 @@ function step(now) {
   draw(now);
 }
 
-let socialT = 0, hudT = 0;
+let socialT = 0, hudT = 0, radarT = 0;
+const radarCv = document.getElementById('radarCv');
 const onlineEl = document.getElementById('online'), buffsEl = document.getElementById('buffs');
 const compassEl = document.getElementById('compass');
 function socialTick(dt) {
   if ((socialT -= dt) <= 0) { socialT = 3; wdb.nearby(P.x, P.z).then(loadNearby); }
+  if ((radarT -= dt) <= 0) { radarT = 0.2; map.radar(radarCv); }
   if ((hudT -= dt) <= 0) {
     hudT = 0.5;
     buffsEl.innerHTML = buffChips(progress).map((t) => `<span>${t}</span>`).join('');

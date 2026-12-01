@@ -62,12 +62,23 @@ export function createProgress() {
   let toastFilter = null; // the first-visit walk keeps its own few words on screen and lets the rest go
   const toast = (k, t, x) => { if (toastFilter && !toastFilter(k)) return; queue.push([k, t, x]); if (!busy) next(); };
 
+  let shownKm = -1, upTimer = 0;
   function hud() {
     const nd = need(st.lvl);
-    $('lvl').textContent = tt('Me · Lv.{n}', { n: st.lvl });
+    $('lvl').textContent = tt('Lv.{n}', { n: st.lvl });
     $('xpbar').style.width = (st.xp / nd) * 100 + '%';
     $('xptxt').textContent = st.xp + ' / ' + nd + ' XP';
-    $('area').textContent = areaKm2().toFixed(2) + ' km²';
+    const km = areaKm2();
+    $('area').textContent = km.toFixed(2) + ' km²';
+    // walking new ground ticks the counter up, like money coming in: a small "+0.01" rises off it
+    const up = shownKm >= 0 ? km - shownKm : 0;
+    if (up >= 0.005) {
+      const el = $('areaUp');
+      el.textContent = '+' + up.toFixed(2);
+      el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+      clearTimeout(upTimer); upTimer = setTimeout(() => el.classList.remove('on'), 1500);
+    }
+    if (up >= 0.005 || shownKm < 0 || up < 0) shownKm = km;
   }
   const areaKm2 = () => (st.cells.size * CELL * CELL) / 1e6;
 
@@ -188,6 +199,8 @@ export function createProgress() {
         const nm = regionName(rx, rz, b);
         $('placeName').textContent = nm;
         $('placeBiome').textContent = tt(BIOME_NAME[b]);
+        // a new place: its name comes in big at the side, then settles (style.css #place.enter)
+        const pl = $('place'); pl.classList.remove('enter'); void pl.offsetWidth; pl.classList.add('enter');
         const isNew = !st.regions.has(rk);
         if (!st.biomes.has(b)) { st.biomes.add(b); refreshPerks(); toast('New terrain', tt(BIOME_NAME[b]), tt(PERKS[b].text) + ' · +100 XP'); gain(100); }
         else if (isNew) { toast('Region discovered', nm, '+25 XP'); gain(25); }

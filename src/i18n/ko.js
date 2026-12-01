@@ -441,4 +441,12 @@ export default {
   'Push the joystick to walk': '조이스틱을 밀어서 이동하세요',
   'Tap Run, then push the joystick': '달리기를 누르고 조이스틱을 미세요',
   'Drag the right half of the screen to look around': '화면 오른쪽을 드래그해서 둘러보세요',
+
+  /* ---------- GTA × Echo HUD ---------- */
+  'Mission complete': '미션 완료',
+  'Chapter {n} / {all}': '챕터 {n} / {all}',
+  'Map': '지도',
+  'Tip': '팁',
+  'New ground fills in your map and gives XP. Reach a region before anyone else and your name stays on it.': '처음 밟은 땅은 지도에 기록되고 XP를 줘요. 아무도 가 본 적 없는 지역엔 내 이름이 남아요.',
+  'Tap to make it · tap outside to close': '눌러서 만들기 · 바깥을 누르면 닫혀요',
 };

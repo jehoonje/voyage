@@ -101,6 +101,7 @@ export function createInput({ onJump, onMap, onLook, onZoom }) {
     runBtn.setAttribute('aria-pressed', running);
   });
   $('mapBtn').addEventListener('click', onMap);
+  $('radar').addEventListener('click', onMap); // the radar is the map, small: a tap opens it whole
 
   return {
     /** which thumbs are down right now (the first-visit walk hides its demo while you're doing it yourself) */

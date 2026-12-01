@@ -3,27 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#a9d4ee">
+  <meta name="theme-color" content="#0a0a0a">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <title>The Unknown Continent</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&family=Gowun+Dodum&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;900&display=swap">
   <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
   <canvas id="view"></canvas>
   <div id="touch"></div>
 
-  <!-- top-left stack: the character card, the raft seats flush beneath it, then buff chips.
-       One column, so the panels can never overlap and there is no seam between them. -->
+  <!-- top-left stack: the radar (the map you have revealed, tap for the whole map), the XP bar under it,
+       then the raft seats and buff bars. One column, so nothing in it can overlap. -->
   <div id="leftStack" class="hud">
-    <div id="stats">
-      <div class="row"><span id="lvl">Lv.1</span><span id="area">0.00 km²</span></div>
-      <div class="bar"><i id="xpbar"></i></div>
-      <div class="row sub"><span id="xptxt">0 / 100 XP</span><span id="clock">7:12 AM</span></div>
-    </div>
+    <button id="radar" type="button" aria-label="Open map" data-i18n-aria><canvas id="radarCv" width="256" height="256"></canvas><span class="rd-n" aria-hidden="true">N</span></button>
+    <div class="bar" id="xpwrap"><i id="xpbar"></i></div>
     <div id="raftSeats" hidden aria-label="Raft" data-i18n-aria>
       <button id="raftToggle" class="rs-head" type="button" aria-expanded="true" aria-controls="raftBody" aria-label="Fold or unfold the raft panel" data-i18n-aria>
         <b data-i18n>Raft</b><small id="raftSeatTag"></small>
@@ -35,6 +32,13 @@
       </div>
     </div>
     <div id="buffs" aria-live="polite"></div>
+  </div>
+  <!-- top-right: the clock, your level and how much of the continent you have walked -->
+  <div id="stats" class="hud">
+    <span id="clock">7:12 AM</span>
+    <span id="lvl">Lv.1</span>
+    <span id="xptxt">0 / 100 XP</span>
+    <span id="areaRow"><i id="areaUp" aria-hidden="true"></i><span id="area">0.00 km²</span></span>
   </div>
   <div id="place" class="hud"><b id="placeName">—</b><small id="placeBiome"></small><small id="placeFirst" hidden></small></div>
   <div id="names" class="hud" aria-hidden="true"></div>
@@ -54,6 +58,7 @@
       <button role="tab" id="tabFish" aria-selected="false" data-tab="fish" data-i18n>Field guide</button>
       <button role="tab" id="tabLand" aria-selected="false" data-tab="land" data-i18n>Terrain</button>
       <button role="tab" id="tabLog" aria-selected="false" data-tab="log" data-i18n>Journal</button>
+      <button type="button" id="tabMap" class="tab-map" data-i18n>Map</button>
     </div>
     <div id="paneBag" role="tabpanel">
       <p class="slots" id="bagSlots"></p>
@@ -123,7 +128,7 @@
   <div id="tourTap" aria-hidden="true" hidden><svg viewBox="0 0 48 64"><path d="M18 30V8.5a4.5 4.5 0 0 1 9 0V26l11.6 2.6a6 6 0 0 1 4.7 6.6l-2 16.3A9 9 0 0 1 32.4 59H22a9 9 0 0 1-7.3-3.7L5.6 42.8a4.3 4.3 0 0 1 6.3-5.8L18 42z"/></svg><b></b></div>
   <div id="tourJoy" aria-hidden="true" hidden><svg viewBox="0 0 48 64"><path d="M18 30V8.5a4.5 4.5 0 0 1 9 0V26l11.6 2.6a6 6 0 0 1 4.7 6.6l-2 16.3A9 9 0 0 1 32.4 59H22a9 9 0 0 1-7.3-3.7L5.6 42.8a4.3 4.3 0 0 1 6.3-5.8L18 42z"/></svg></div>
   <div id="tourHalf" aria-hidden="true" hidden></div>
-  <div id="tourDone" aria-hidden="true" hidden><span>Done!</span></div>
+  <div id="tourDone" aria-hidden="true" hidden><span data-i18n>Mission complete</span></div>
   <div id="tourCard" aria-live="polite" hidden><small></small><h2></h2><p></p></div>
   <div id="tourIntro" class="screen" hidden>
     <div class="card">
@@ -178,6 +183,7 @@
         <li class="touch-only" data-i18n>Drag the left side to move · the right side to look</li>
         <li class="keys-only" data-i18n>WASD move · Shift run · Space jump · E act · C make · I bag · M map</li>
       </ul>
+      <p class="tip"><b data-i18n>Tip</b> <span data-i18n>New ground fills in your map and gives XP. Reach a region before anyone else and your name stays on it.</span></p>
       <p id="auLoading" class="au-msg" role="status" data-i18n>Loading…</p>
 
       <!-- not signed in: two choices first; the sign-in methods open on demand -->

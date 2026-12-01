@@ -24,7 +24,8 @@
     "test:fishing": "node tools/fishing-test.mjs && node tools/fishing-test.mjs ko"
   },
   "dependencies": {
-    "@fontsource/lilita-one": "^5.1.0",
+    "@fontsource/anton": "^5.3.0",
+    "@fontsource/black-han-sans": "^5.3.0",
     "@supabase/supabase-js": "^2.119.2",
     "three": "0.170.0"
   },
