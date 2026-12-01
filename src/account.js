@@ -2,6 +2,7 @@
 // Calls onReady({ mode, name }) once the player is signed in (or chose guest) and their save is loaded.
 import { supabase, SUPABASE_URL } from './supabase.js';
 import { store } from './store.js';
+import { t as tt } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const here = () => location.origin + location.pathname; // OAuth and email links come back to this page
@@ -9,25 +10,25 @@ const here = () => location.origin + location.pathname; // OAuth and email links
 /** plain-English versions of the errors people actually hit */
 function explain(err) {
   const m = (err && err.message) || String(err);
-  if (/invalid login credentials/i.test(m)) return 'Wrong email or password.';
-  if (/email not confirmed/i.test(m)) return 'Confirm your email first — check your inbox for the link.';
-  if (/already registered|already been registered/i.test(m)) return 'That email already has an account. Sign in instead.';
-  if (/password should be at least/i.test(m)) return 'Use a password of at least 6 characters.';
-  if (/rate limit|too many/i.test(m)) return 'Too many tries just now. Wait a minute and try again.';
-  if (/failed to fetch|network/i.test(m)) return "Can't reach the server. Check your connection.";
+  if (/invalid login credentials/i.test(m)) return tt('Wrong email or password.');
+  if (/email not confirmed/i.test(m)) return tt('Confirm your email first. Check your inbox for the link.');
+  if (/already registered|already been registered/i.test(m)) return tt('That email already has an account. Sign in instead.');
+  if (/password should be at least/i.test(m)) return tt('Use a password of at least 8 characters.');
+  if (/rate limit|too many/i.test(m)) return tt('Too many tries. Wait a minute and try again.');
+  if (/failed to fetch|network/i.test(m)) return tt("Can't reach the server. Check your connection.");
   return m;
 }
 
 function displayName(user) {
   const md = user.user_metadata || {};
-  const name = md.full_name || md.name || md.nickname || md.preferred_username || user.email || 'Explorer';
-  const via = { google: 'Google', kakao: 'Kakao', email: 'email' }[user.app_metadata?.provider] || '';
+  const name = md.full_name || md.name || md.nickname || md.preferred_username || user.email || tt('Explorer');
+  const via = tt({ google: 'Google', kakao: 'Kakao', email: 'email' }[user.app_metadata?.provider] || '');
   return via ? `${name} (${via})` : name;
 }
 
 export function createAccount({ onReady }) {
   const loading = $('auLoading'), authBox = $('authBox'), playBox = $('playBox'), resetForm = $('auReset');
-  const msg = (t) => { $('auMsg').textContent = t || ''; };
+  const msg = (text) => { $('auMsg').textContent = text || ''; };
   // the first screen is just two choices; the sign-in methods open on demand
   const methods = (open) => { $('authChoice').hidden = open; $('authMethods').hidden = !open; msg(''); };
   $('auOpen').addEventListener('click', () => methods(true));
@@ -45,8 +46,8 @@ export function createAccount({ onReady }) {
     show('loading');
     if (!user) {
       store.useGuest(); readyFor = null;
-      $('whoName').textContent = 'Guest · nothing is saved';
-      $('auOut').textContent = 'Sign in instead';
+      $('whoName').textContent = tt('Guest · progress is not saved');
+      $('auOut').textContent = tt('Sign in instead');
       show('play'); onReady({ mode: 'guest' });
       return;
     }
@@ -54,11 +55,11 @@ export function createAccount({ onReady }) {
       const imported = await store.useAccount(user);
       readyFor = user.id;
       $('whoName').textContent = displayName(user);
-      $('auOut').textContent = 'Sign out';
+      $('auOut').textContent = tt('Sign out');
       show('play');
       onReady({ mode: 'account', imported });
     } catch (e) {
-      show('auth'); msg("Couldn't load your save: " + explain(e));
+      show('auth'); msg(tt("Couldn't load your save: {why}", { why: explain(e) }));
     }
   }
 
@@ -66,7 +67,7 @@ export function createAccount({ onReady }) {
   fetch(SUPABASE_URL + '/auth/v1/settings', { headers: { apikey: supabase.supabaseKey } })
     .then((r) => r.json()).then((s) => {
       for (const [id, p, label] of [['auGoogle', 'google', 'Google'], ['auKakao', 'kakao', 'Kakao']]) {
-        if (!s.external?.[p]) { $(id).disabled = true; $(id).textContent = `${label} sign-in · coming soon`; }
+        if (!s.external?.[p]) { $(id).disabled = true; $(id).textContent = tt('{name} sign-in · coming soon', { name: tt(label) }); }
       }
     }).catch(() => { /* offline: the buttons will explain on tap */ });
 
@@ -83,34 +84,34 @@ export function createAccount({ onReady }) {
   $('auForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const c = creds();
-    if (!c.email || !c.password) { msg('Enter your email and password.'); return; }
-    busy(true); msg('Signing in…');
+    if (!c.email || !c.password) { msg(tt('Enter your email and password.')); return; }
+    busy(true); msg(tt('Signing in…'));
     const { data, error } = await supabase.auth.signInWithPassword(c);
     busy(false);
     if (error) msg(explain(error)); else { msg(''); enter(data.user); }
   });
   $('auUp').addEventListener('click', async () => {
     const c = creds();
-    if (!/^\S+@\S+\.\S+$/.test(c.email)) { msg('Enter a valid email address.'); return; }
-    if (c.password.length < 6) { msg('Use a password of at least 6 characters.'); return; }
-    busy(true); msg('Creating your account…');
+    if (!/^\S+@\S+\.\S+$/.test(c.email)) { msg(tt('Enter a valid email address.')); return; }
+    if (c.password.length < 8) { msg(tt('Use a password of at least 8 characters.')); return; }
+    busy(true); msg(tt('Creating your account…'));
     const { data, error } = await supabase.auth.signUp({ ...c, options: { emailRedirectTo: here() } });
     busy(false);
     if (error) msg(explain(error));
     else if (data.session) { msg(''); enter(data.user); }
-    else if (data.user && !data.user.identities?.length) msg('That email already has an account. Sign in instead.');
-    else msg(`Almost there — we sent a confirmation link to ${c.email}. Open it on this device to start.`);
+    else if (data.user && !data.user.identities?.length) msg(tt('That email already has an account. Sign in instead.'));
+    else msg(tt('Almost there. We sent a link to {email}. Open it on this device to start.', { email: c.email }));
   });
   $('auForgot').addEventListener('click', async () => {
     const email = $('auEmail').value.trim();
-    if (!/^\S+@\S+\.\S+$/.test(email)) { msg('Type your email above first, then tap “Forgot password?”.'); return; }
+    if (!/^\S+@\S+\.\S+$/.test(email)) { msg(tt('Enter your email above first, then tap this again.')); return; }
     const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: here() + '?reset=1' });
-    msg(error ? explain(error) : `If ${email} has an account, a reset link is on its way.`);
+    msg(error ? explain(error) : tt('If {email} has an account, a reset link is on its way.', { email }));
   });
   resetForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const password = $('auNewPass').value;
-    if (password.length < 6) { $('auResetMsg').textContent = 'Use at least 6 characters.'; return; }
+    if (password.length < 8) { $('auResetMsg').textContent = tt('Use a password of at least 8 characters.'); return; }
     const { data, error } = await supabase.auth.updateUser({ password });
     if (error) { $('auResetMsg').textContent = explain(error); return; }
     enter(data.user);
@@ -147,11 +148,11 @@ export function createAccount({ onReady }) {
       show('auth');
       if (oauthErr) {
         methods(true);
-        msg(/email/i.test(oauthErr) ? "Sign-in didn't finish: we couldn't get your email from the provider. Try again and allow email access."
-          : /cancel|denied|access_denied/i.test(oauthErr) ? 'Sign-in was cancelled.' : "Sign-in didn't finish: " + oauthErr);
+        msg(/email/i.test(oauthErr) ? tt("Sign-in didn't finish: we couldn't get your email. Try again and allow email access.")
+          : /cancel|denied|access_denied/i.test(oauthErr) ? tt('Sign-in was cancelled.') : tt("Sign-in didn't finish: {why}", { why: oauthErr }));
       }
     }
-  }).catch(() => { show('auth'); msg("Can't reach the server — you can still play as a guest."); });
+  }).catch(() => { show('auth'); msg(tt("Can't reach the server. You can still play as a guest.")); });
 
   return {};
 }

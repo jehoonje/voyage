@@ -1,6 +1,7 @@
 // Sky dome (painted clouds, sun / moon, dusk band, rainbow, aurora), fog, lights and
 // reflective water, driven by the day–night clock, the weather and the biome you stand in.
 // time: 0 = midnight, 0.25 ≈ sunrise, 0.5 = noon, 0.75 ≈ sunset.
+import { isKo } from './i18n.js';
 import * as THREE from 'three';
 import { sstep, mix } from './noise.js';
 import { ATMOS } from './atmos.js';
@@ -338,10 +339,13 @@ export function createEnvironment(scene, startTime = 0.3) {
     light,
     get time() { return time; },
     set time(t) { time = ((t % 1) + 1) % 1; apply(null); },
-    /** in-game clock, e.g. "오전 9:40" */
+    /** keep in step with the shared world clock without an extra lighting pass */
+    follow(t) { time = ((t % 1) + 1) % 1; },
+    /** in-game clock: "9:40 AM", or "오전 9:40" in Korean */
     clock() {
       const mins = Math.floor(time * 24 * 60), h = Math.floor(mins / 60) % 24, m = mins % 60;
-      return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' AM' : ' PM');
+      const hm = (h % 12 || 12) + ':' + String(m).padStart(2, '0');
+      return isKo ? (h < 12 ? '오전 ' : '오후 ') + hm : hm + (h < 12 ? ' AM' : ' PM');
     },
     /** bio: biome weights around the player; wx: weather state (weather.js) */
     update(dt, now, px, pz, py, camera, bio, wx) {

@@ -14,10 +14,30 @@ const h = (x, z) => sample(x, z).h;
 
 export function createPhysics(world, fires) {
   const solids = [];
+  let hulls = null; // () => [{x, z, r}]: raft hulls you walk into but cannot stand on
+  let statics = null; // () => [{x, z, r, top}]: fixed walls (mine walls, door posts)
+
+  /**
+   * Hulls are low: a walker or swimmer is pushed off them from any height, and
+   * nobody stands on a hull by walking — a raft is boarded with E (see raft.board).
+   */
+  function collideHulls(P) {
+    if (!hulls || P.riding) return;
+    for (const s of hulls()) {
+      const dx = P.x - s.x, dz = P.z - s.z, rr = s.r + RADIUS, d2 = dx * dx + dz * dz;
+      if (d2 >= rr * rr) continue;
+      const d = Math.sqrt(d2) || 1e-4, nx = dx / d, nz = dz / d;
+      P.x = s.x + nx * rr;
+      P.z = s.z + nz * rr;
+      const vn = P.vx * nx + P.vz * nz;
+      if (vn < 0) { P.vx -= vn * nx; P.vz -= vn * nz; } // slide along the gunwale
+    }
+  }
 
   function collide(P) {
     world.solidsNear(P.x, P.z, solids);
     for (const f of fires.colliders()) solids.push(f);
+    if (statics) for (const s of statics()) if (Math.abs(s.x - P.x) < 4 && Math.abs(s.z - P.z) < 4) solids.push(s);
     let support = -Infinity;
     for (const s of solids) {
       const dx = P.x - s.x, dz = P.z - s.z, rr = s.r + RADIUS, d2 = dx * dx + dz * dz;
@@ -37,6 +57,10 @@ export function createPhysics(world, fires) {
   }
 
   return {
+    /** rafts register here once they exist: a function returning their hull circles */
+    setHulls(fn) { hulls = fn; },
+    /** fixed walls that are not part of the terrain (mine walls): a function returning circles */
+    setStatics(fn) { statics = fn; },
     jump(P) {
       if (!P.grounded || P.swim) return false;
       P.vy = JUMP_V; P.grounded = false; P.jumping = true;
@@ -55,14 +79,16 @@ export function createPhysics(world, fires) {
       const grade = Math.hypot(gx, gz);
 
       // target velocity
-      let top = (run ? RUN : WALK) * (P.pace || 1); // quicker with each level (see progress.paceFor)
-      if (P.swim) top *= 0.55;
+      // pace: level, terrain perks and food buffs (see progress.paceFor, perks.js)
+      let top = (run ? RUN * (P.runPace || 1) : WALK) * (P.pace || 1);
+      if (P.swim) top *= 0.55 * (P.swimPace || 1);
       let tx = wx * top, tz = wz * top;
       const tl = Math.hypot(tx, tz);
       if (P.grounded && !P.swim && tl > 0) {
         const up = (tx * gx + tz * gz) / tl; // rise per metre along the move
         let f = up > 0 ? 1 / (1 + up * 1.3) : Math.min(1.15, 1 - up * 0.15);
-        if (grade > 1.5 && up > 0) f *= Math.max(0, 1 - (grade - 1.5) * 1.5); // walls stop you
+        const wall = P.grip === 'spikes' ? 2.1 : 1.5; // crampons bite into slopes that would stop a boot
+        if (grade > wall && up > 0) f *= Math.max(0, 1 - (grade - wall) * 1.5); // walls stop you
         tx *= f; tz *= f;
       }
       const rate = P.swim ? RATE.water : !P.grounded ? RATE.air : tl > 0 ? RATE.ground : RATE.brake;
@@ -71,9 +97,11 @@ export function createPhysics(world, fires) {
       P.vz += (tz - P.vz) * k;
 
       // very steep ground pushes you downhill
-      P.sliding = P.grounded && !P.swim && grade > SLIDE_FROM;
+      // snow without crampons slips on far gentler slopes; with them you hold on where bare ground would not
+      const slideFrom = P.grip === 'slick' ? 0.55 : P.grip === 'spikes' ? 1.9 : SLIDE_FROM;
+      P.sliding = P.grounded && !P.swim && grade > slideFrom;
       if (P.sliding) {
-        const s = (grade - SLIDE_FROM) * 40 * dt;
+        const s = (grade - slideFrom) * (P.grip === 'slick' ? 26 : 40) * dt;
         P.vx -= (gx / grade) * s;
         P.vz -= (gz / grade) * s;
       }
@@ -81,6 +109,7 @@ export function createPhysics(world, fires) {
       P.x += P.vx * dt;
       P.z += P.vz * dt;
       const support = collide(P);
+      collideHulls(P);
       const ground = Math.max(h(P.x, P.z), support);
 
       if (ground < SWIM_DEPTH && P.y < SWIM_Y + 0.6) {

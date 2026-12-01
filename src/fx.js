@@ -1,4 +1,4 @@
-// Small pooled effects: wood chips and smoke puffs.
+// Small pooled effects: wood chips, smoke and steam puffs, and a sparkle for a lucky find.
 import * as THREE from 'three';
 
 export function createFx(scene) {
@@ -29,6 +29,15 @@ export function createFx(scene) {
     return { m, life: 0, max: 1, delay: 0, vx: 0, vz: 0 };
   });
 
+  const sparkGeo = new THREE.TetrahedronGeometry(0.055, 0);
+  const sparks = Array.from({ length: 32 }, () => {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffe6a0, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+    const m = new THREE.Mesh(sparkGeo, mat);
+    m.visible = false;
+    scene.add(m);
+    return { m, life: 0, max: 1, vx: 0, vy: 0, vz: 0, spin: 0 };
+  });
+
   return {
     chips(x, y, z, n = 7, floor = y - 1) {
       let k = 0;
@@ -52,12 +61,29 @@ export function createFx(scene) {
         if (++k >= n) break;
       }
     },
-    smoke(x, y, z, n = 8) {
+    /** color: pale grey for woodsmoke, near-white for steam */
+    smoke(x, y, z, n = 8, color = 0x9a9690) {
       let k = 0;
       for (const p of puffs) {
         if (p.life > 0 || p.delay > 0) continue;
         Object.assign(p, { delay: k * 0.18, life: 0, max: 3 + Math.random() * 1.5, vx: (Math.random() - 0.5) * 0.3, vz: (Math.random() - 0.5) * 0.3 });
+        p.m.material.color.setHex(color);
         p.m.position.set(x + (Math.random() - 0.5) * 0.4, y, z + (Math.random() - 0.5) * 0.4);
+        if (++k >= n) break;
+      }
+    },
+    steam(x, y, z, n = 6) { this.smoke(x, y, z, n, 0xe8eef0); },
+    /** a little burst of light for something worth finding */
+    sparkle(x, y, z, n = 6, color = 0xffe6a0) {
+      let k = 0;
+      for (const s of sparks) {
+        if (s.life > 0) continue;
+        const a = Math.random() * 6.283, v = 0.5 + Math.random() * 1.1;
+        Object.assign(s, { life: 0.7 + Math.random() * 0.5, max: 1.2, vx: Math.cos(a) * v, vy: 1.2 + Math.random() * 1.6, vz: Math.sin(a) * v, spin: 3 + Math.random() * 6 });
+        s.m.material.color.setHex(color);
+        s.m.position.set(x, y, z);
+        s.m.scale.setScalar(0.6 + Math.random() * 0.8);
+        s.m.visible = true;
         if (++k >= n) break;
       }
     },
@@ -70,6 +96,16 @@ export function createFx(scene) {
         p.x += c.vx * dt; p.y = Math.max(c.floor, p.y + c.vy * dt); p.z += c.vz * dt;
         c.m.rotation.x += dt * 9; c.m.rotation.z += dt * 7;
         if (c.life <= 0) c.m.visible = false;
+      }
+      for (const s of sparks) {
+        if (s.life <= 0) continue;
+        s.life -= dt;
+        s.vy -= 2.6 * dt;
+        const q = s.m.position;
+        q.x += s.vx * dt; q.y += s.vy * dt; q.z += s.vz * dt;
+        s.m.rotation.x += dt * s.spin; s.m.rotation.y += dt * s.spin * 0.7;
+        s.m.material.opacity = Math.max(0, s.life / s.max);
+        if (s.life <= 0) s.m.visible = false;
       }
       for (const p of puffs) {
         if (p.delay > 0) {

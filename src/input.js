@@ -84,6 +84,7 @@ export function createInput({ onJump, onMap, onLook, onZoom }) {
   touch.addEventListener('wheel', (e) => { e.preventDefault(); onZoom(e.deltaY * (e.deltaMode === 1 ? 30 : 1)); }, { passive: false });
 
   addEventListener('keydown', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return; // typing a sign or a name
     keys[e.code] = true;
     if (e.code === 'Space') { onJump(); e.preventDefault(); }
     if (e.code === 'KeyM') onMap();
@@ -100,8 +101,11 @@ export function createInput({ onJump, onMap, onLook, onZoom }) {
     runBtn.setAttribute('aria-pressed', running);
   });
   $('mapBtn').addEventListener('click', onMap);
+  $('radar').addEventListener('click', onMap); // the radar is the map, small: a tap opens it whole
 
   return {
+    /** which thumbs are down right now (the first-visit walk hides its demo while you're doing it yourself) */
+    get touching() { return { joy: joy.id !== null, look: look.id !== null }; },
     /** movement intent in screen space: x right, y down, mag 0..1 */
     read() {
       let x = joy.x, y = joy.y;
