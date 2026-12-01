@@ -332,7 +332,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
       ride.x = spot.x; ride.z = spot.z; ride.hdg = spot.hdg; ride.spd = 0;
       ride.y = baseAt(kind, ride.x, ride.z) + VEHICLES[kind].clearance;
       place(ride, 0);
-      progress.toast('Ride', tt('{ride} brought over', { ride: tt(VEHICLES[kind].name) }), tt('Get on when you are ready'));
+      progress.toast('Ride', tt('{ride} brought over', { ride: tt(VEHICLES[kind].name) }), '');
       return true;
     }
     const spot = parkSpot(kind);
@@ -342,7 +342,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     place(ride, 0);
     P.face = spot.hdg;
     if (kind === 'hover') fx.splash(ride.x, ride.y + 0.1, ride.z, 6);
-    progress.toast('Ride', tt('{ride} ready', { ride: tt(VEHICLES[kind].name) }), tt('Get on when you are ready'));
+    progress.toast('Ride', tt('{ride} ready', { ride: tt(VEHICLES[kind].name) }), '');
     progress.gain(3);
     paint();
     return true;
@@ -391,7 +391,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     P.swim = false; P.grounded = true; P.vy = 0;
     seatRider(v);
     P.vx = Math.sin(v.hdg) * v.spd; P.vz = Math.cos(v.hdg) * v.spd;
-    progress.toast('Ride', tt('On the {ride}', { ride: tt(D.name).toLowerCase() }), tt('Push the stick to go'));
+    progress.toast('Ride', tt('On the {ride}', { ride: tt(D.name).toLowerCase() }), '');
     paint();
     return true;
   }

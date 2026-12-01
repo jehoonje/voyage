@@ -355,6 +355,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     document.body.classList.toggle('tour-norun', i < ALL.indexOf('run'));   // buttons appear as they're taught
     document.body.classList.toggle('tour-nojump', i < ALL.indexOf('jump'));
     turned = 0; runT = 0; warmT = 0;
+    if (id !== 'catch') caught = false;
     woodAt = progress.count('wood');
     if (id !== 'horizon') setTarget(null);
     if (id === 'walk') {
@@ -394,10 +395,9 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     else { startStep(step + 1); box.hidden = false; }
   }
 
-  /** a ribbon wipes across the screen: a tick, the step's name and "Clear!", then it wipes away */
+  /** a ribbon wipes across the screen and a tick draws itself on it, then it wipes away */
   function done() {
     doneEl.classList.remove('on'); void doneEl.offsetWidth; // start the animation over
-    $('tourDoneStep').textContent = textEl.textContent; // what you just did, above the word
     doneEl.hidden = false; doneEl.classList.add('on');
     document.body.classList.add('tour-done');
     clearTimeout(done.t); done.t = setTimeout(() => { doneEl.hidden = true; doneEl.classList.remove('on'); document.body.classList.remove('tour-done'); }, DONE_MS - 100);
@@ -467,7 +467,6 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
       from = Math.max(0, Math.min(SCENES.length - 1, from | 0));
       active = true;
       document.body.classList.add('touring');
-      try { document.fonts && document.fonts.load('1em "Black Han Sans"', tt('Clear!')); } catch { /* old browser: falls back to the title face */ }
       skipBtn.hidden = false;
       progress.reset();
       // the world for all four scenes is laid out behind a dark screen (it takes a moment)
@@ -483,6 +482,8 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     look(dx, dy) { if (active && (ALL[step] === 'look' || ALL[step] === 'horizon')) turned += Math.abs(dx) * 0.006 + Math.abs(dy) * 0.004; },
     /** things that happen: 'jump' | 'caught' */
     event(e) {
+      // a fish can bite fast on the easy river: one landed while the cast step is still handing over counts too
+      if (e === 'caught' && active && step >= 0 && (ALL[step] === 'cast' || ALL[step] === 'catch')) { caught = true; return; }
       if (!active || step < 0 || blocking || pausing) return;
       const id = ALL[step];
       if (id === 'jump' && e === 'jump') next();
@@ -526,7 +527,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
           : st === 'fight' ? say('Hold the button to reel it in', 'Hold E to reel it in')
           : st === 'off' ? say('Cast again: face the water and tap Cast', 'Cast again: face the water and press E')
           : 'Wait for the float to sink…');
-        if (caught && (st === 'off' || st === 'show' || st === 'trophy') && (st === 'off' || (warmT += dt) > 1.6)) { caught = false; return next(); }
+        if (caught && (warmT += dt) > 1.3) { caught = false; return next(); } // a beat to see the fish, then the tick
       }
 
       // the arrow: where the target is, relative to where the camera looks

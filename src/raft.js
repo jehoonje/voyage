@@ -410,7 +410,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
     const cw = Math.cos(c.a), sw = Math.sin(c.a);
     fx.splash(r.x, WATER_LEVEL + 0.14, r.z, 16);
     for (const lz of [0.9, -0.9]) fx.splash(r.x + lz * sw, WATER_LEVEL + 0.08, r.z + lz * cw, 6);
-    progress.toast('Raft', tt('Raft launched'), c.d > BOARD_DIST ? tt('Wade out and climb aboard') : tt('Climb aboard'));
+    progress.toast('Raft', tt('Raft launched'), '');
     progress.gain(8);
     return r;
   }
@@ -459,7 +459,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
     P.vx = Math.sin(r.hdg) * r.speed; P.vz = Math.cos(r.hdg) * r.speed;
     fx.splash(w.x, WATER_LEVEL + 0.18, w.z, 5);
     progress.toast('Raft', tt(seat.id === 0 ? 'Aboard' : 'Aboard · bow seat'),
-      tt(seat.id === 0 ? 'Push the stick to row' : 'Watching the water ahead'));
+      '');
     hud();
     return true;
   }

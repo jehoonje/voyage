@@ -165,7 +165,7 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
     group.add(g);
     tent = { x, y, z, face, g };
     progress.state.tent = { x, z, y, face };
-    progress.toast('Tent', tt('Tent pitched'), tt('Rest in it when the road wears you down'));
+    progress.toast('Tent', tt('Tent pitched'), '');
     progress.gain(8);
     return true;
   }

@@ -117,7 +117,7 @@ weather.onChange((st) => {
     : bio.desert > 0.5 ? { rain: ['Sandstorm', 'The sand starts to blow'], storm: ['Dust storm', "Sand so thick you can't see ahead"] }
     : { rain: ['Rain', 'Rain begins to fall'], storm: ['Storm', 'Thunder rolls in'] };
   const msg = what[st] || (st === 'fog' ? ['Fog', 'A thick fog settles in'] : st === 'clear' ? ['Clear skies', 'The weather clears up'] : null);
-  if (msg) progress.toast('Weather', tt(msg[0]), tt(msg[1]));
+  if (msg) progress.toast('Weather', tt(msg[0]), ''); // the word says it: no sentence under it
 });
 const hero = createCharacter(scene);
 const FIRST_VISIT = wantsTour(); // the very first visit starts with a short walk, before any sign-in
@@ -408,8 +408,7 @@ function renderMenu() {
   }).join('');
   const wood = progress.count('wood');
   campMenu.innerHTML = `<div class="wh-head"><b>${tt('Make')}</b><span>${tt('Wood')} <i>${wood}</i></span><span>${tt('Iron ore')} <i>${progress.count('iron')}</i></span><span>${tt('Crystal')} <i>${progress.count('quartz')}</i></span></div>`
-    + `<div class="wh-ring">${ring}<div class="wh-info" aria-live="polite"><b></b><small></small></div></div>`
-    + `<p class="wh-tip">${tt('Tap to make it · tap outside to close')}</p>`;
+    + `<div class="wh-ring">${ring}<div class="wh-info" aria-live="polite"><b></b><small></small></div></div>`;
   menuKey = menuKeyNow();
   const first = campMenu.querySelector('.mi:not([disabled])') || campMenu.querySelector('.mi');
   if (first) wheelFocus(first);
@@ -489,7 +488,7 @@ async function signPlaced(s) {
   if (!id) { progress.addItem('wood', SIGN_COST); progress.toast('Sign', tt("Couldn't put up the sign"), tt('Your wood is back in your bag')); return; }
   signs.add({ id, ...s, ownerName: myName(), mine: true });
   net.event('sign', { id, x: s.x, z: s.z, f: s.face, tx: s.text });
-  progress.toast('Sign', tt('Sign put up'), tt('Anyone passing by can read it'));
+  progress.toast('Sign', tt('Sign put up'), '');
 }
 function takeDownSign(sg) {
   wdb.removeSign(sg.id);
@@ -751,7 +750,7 @@ function begin(cont) {
   if (!pos && tourResult() === 'done' && !progress.state.guideDone) {
     // the first-visit walk taught chopping, a campfire and fishing: a welcome bonus for it (paid once)
     progress.setGuideDone(); markTour('done-paid');
-    setTimeout(() => { progress.gain(110); progress.toast('Welcome', tt('Your first walk counts'), tt('+110 XP · go anywhere you like')); }, 1800);
+    setTimeout(() => { progress.gain(110); progress.toast('Welcome', tt('Your first walk counts'), '+110 XP'); }, 1800);
   }
   myCamps = [];
   vehicles.syncLevel();
@@ -783,8 +782,8 @@ function updateDayNight(dt) {
   if ((clockT -= dt) <= 0) { clockT = 0.5; clockEl.textContent = env.clock(); }
   const isNight = wasNight ? env.light.night > 0.4 : env.light.night > 0.6; // hysteresis
   if (wasNight !== null && isNight !== wasNight) {
-    if (isNight) progress.toast('Night', tt('Night falls'), tt('A campfire will light the dark'));
-    else progress.toast('Morning', tt('Day breaks'), tt('You can see far again'));
+    if (isNight) progress.toast('Night', tt('Night falls'), '');
+    else progress.toast('Morning', tt('Day breaks'), '');
   }
   wasNight = isNight;
 }
@@ -839,7 +838,7 @@ createAccount({
     contBtn.hidden = editBtn.hidden = !progress.hasSave();
     const spec = loadSpec();
     if (spec) hero.apply(spec).catch(() => { /* retried when the creator opens */ });
-    if (imported) progress.toast('Welcome back', tt('Your progress now lives in your account'), tt('Pick it up on any device'));
+    if (imported) progress.toast('Welcome back', tt('Your progress now lives in your account'), '');
   },
 });
 let pendingCont = false;

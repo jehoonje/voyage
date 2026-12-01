@@ -58,7 +58,7 @@ export default {
   'Fold or unfold the raft panel': '뗏목 패널 접기/펼치기',
   'Step off': '내리기',
   'Goal': '목표',
-  'Skip': '건너뛰기',
+  'Skip': 'SKIP',
   'Open map': '지도 열기',
   'Open bag': '가방 열기',
   'Bag': '가방',
@@ -111,7 +111,7 @@ export default {
 
   /* ---------- the action button ---------- */
   'Get off': '내리기', 'Get on the {ride}': '{ride} 타기',
-  'Strike!': 'HIT!', 'Hold to reel in': '꾹 눌러서 릴 감기', 'Nice catch!': '나이스 캐치!', 'Reel in': '릴 감기',
+  'Strike!': 'HIT!', 'Hold to reel in': '꾹 눌러서 릴 감기', 'Nice catch!': 'CATCH!', 'Reel in': '릴 감기',
   'Board the raft': '뗏목 타기', 'Stand up': '일어나기', 'Use the telescope': '망원경 보기', 'Rest in the tent': '텐트에서 쉬기',
   'Touch the {rune}': '{rune} 터치',
   'Mine iron': '철 채굴', 'Mine copper': '구리 채굴', 'Mine coal': '석탄 채굴', 'Mine crystal': '수정 채굴',
@@ -171,10 +171,10 @@ export default {
 
   /* ---------- toast headings (the kind line) ---------- */
   'Weather': '날씨', 'Fishing': '낚시', 'Sign': '팻말', 'Cooking': '요리', 'Cooked': '요리 완성', 'Travel': '이동', 'Nearby': '주변 소식',
-  'First discovery!': '최초 발견!', 'Welcome': '어서 오세요!', 'Night': '밤', 'Morning': '아침', 'Welcome back': '다시 오셨네요!',
-  'Nice!': '나이스!', 'Catch!': '낚았다!', 'Rare catch!': '희귀 어종 획득!', 'Stopped': '중단됨',
-  'Level up': '레벨 업!', 'New terrain': '새 지형 발견', 'Region discovered': '새 지역 발견', 'Gear': '장비', 'Mine': '광산', 'Ruin': '유적',
-  'Stars': '별자리', 'Rest': '휴식', 'Tent': '텐트', 'Telescope': '망원경', 'Found': '발견', 'Crafted': '제작 완료', 'Pickup': '획득',
+  'First discovery!': 'FIRST FIND!', 'Welcome': 'WELCOME', 'Night': '밤', 'Morning': '아침', 'Welcome back': 'WELCOME BACK',
+  'Nice!': 'NICE!', 'Catch!': 'CATCH!', 'Rare catch!': 'RARE CATCH!', 'Stopped': '중단됨',
+  'Level up': 'LEVEL UP', 'New terrain': 'NEW TERRAIN', 'Region discovered': 'NEW REGION', 'Gear': '장비', 'Mine': '광산', 'Ruin': '유적',
+  'Stars': '별자리', 'Rest': '휴식', 'Tent': '텐트', 'Telescope': '망원경', 'Found': '발견', 'Crafted': 'CRAFTED', 'Pickup': '획득',
 
   /* ---------- the bag ---------- */
   'Wood': '목재', 'From chopping trees. Campfire {c} · raft {r} · sign {s}.': '나무를 베면 얻어요. 모닥불 {c}개 · 뗏목 {r}개 · 팻말 {s}개가 필요해요.',
@@ -232,7 +232,7 @@ export default {
   "You're already rested": '이미 충분히 쉬었어요', 'Rest again in {n} min': '{n}분 후에 다시 쉴 수 있어요',
   "Can't set it up here": '여기엔 설치할 수 없어요', 'Telescope set up': '망원경 설치 완료',
   'On a clear night, look up · every star has a name': '맑은 밤에 올려다보세요 · 별마다 이름이 있어요',
-  'A constellation': '별자리 발견!', '{n} of {all} constellations found': '별자리 {n} / {all} 발견',
+  'A constellation': 'NEW STAR', '{n} of {all} constellations found': '별자리 {n} / {all} 발견',
   'Rested': '휴식 완료', 'The road feels shorter': '몸이 가뿐해졌어요', '+{p}% pace for {m} min': '{m}분간 이동 속도 +{p}%',
   'Moving the tent': '텐트 옮기는 중', 'Pitching the tent': '텐트 치는 중', 'Moving the telescope': '망원경 옮기는 중', 'Setting up the telescope': '망원경 설치 중',
   'Working…': '작업 중…', 'Stopped by hand': '작업을 취소했어요', 'You walked away from it': '자리를 벗어나서 중단됐어요',
@@ -282,7 +282,7 @@ export default {
   'On its way…': '오는 중…', 'One ride at a time': '탈것은 하나만 탈 수 있어요', 'Riding · {v} km/h · tap to get off': '탑승 중 · {v}km/h · 눌러서 하차',
   'Get off this ride first': '지금 탈것에서 먼저 내려 주세요', 'Right here · get on': '바로 옆 · 탑승하기',
   '{d} m away · tap to bring it over': '{d}m 거리 · 눌러서 호출', '{blurb} · ready in {s} s': '{blurb} · {s}초 후 준비',
-  'New ride': '새 탈것 해금!', 'Unlocked at Lv.{n} · call it from Ride': 'Lv.{n} 달성 · 탈것 메뉴에서 호출하세요',
+  'New ride': 'NEW RIDE', 'Unlocked at Lv.{n} · call it from Ride': 'Lv.{n} 달성 · 탈것 메뉴에서 호출하세요',
 
   /* ---------- things growing and lying about ---------- */
   'Gather shells': '조개껍데기 줍기', 'Read the note': '쪽지 읽기', 'Pick flowers': '꽃 꺾기', 'Pick the clover': '클로버 따기',
@@ -296,7 +296,7 @@ export default {
   '"If you find this, the camp by the bay is yours."': '“이걸 찾았다면, 만 옆의 캠프는 이제 네 거야.”', '+6 XP': '+6 XP',
   'A drawing of a mountain with two peaks': '봉우리가 둘인 산 그림', 'One of them is crossed out': '그중 하나에 X 표시가 있어요',
   'Picked': '채집', 'A bunch of wildflowers': '들꽃 한 다발', 'Tucked into the bag': '가방에 쏙 넣었어요',
-  'Lucky find': '행운 발견!', 'A four-leaf clover': '네잎클로버', 'Bites come sooner for 2 min · +12 XP': '2분간 입질 UP · +12 XP',
+  'Lucky find': 'LUCKY!', 'A four-leaf clover': '네잎클로버', 'Bites come sooner for 2 min · +12 XP': '2분간 입질 UP · +12 XP',
   'Foraged': '채집', 'A handful of berries': '산딸기 한 줌', 'Sweet, a little tart': '달콤하고 살짝 새콤해요',
   'Gathered': '채집', 'A glow cap': '빛버섯', 'You see more of the map for 2 min': '2분간 지도 시야 확장',
   'An old carving': '오래된 조각', 'A row of worn marks': '닳아 버린 표식이 줄지어 있어요', 'Follow the water east · you see more of the map for 2 min': '물길 따라 동쪽으로 · 2분간 지도 시야 확장',
@@ -370,7 +370,7 @@ export default {
   'Your map': '내 지도', 'This is all you’ve seen': '지금까지 본 곳은 여기까지예요',
   '{km} km² so far · the continent goes on in every direction': '지금까지 {km}km² · 대륙은 사방으로 끝없이 펼쳐져 있어요',
   'Tap Make, then Sit by the fire': '만들기 → 모닥불 앞에 앉기를 누르세요', 'Press C, then choose Sit by the fire': 'C → 모닥불 앞에 앉기를 고르세요',
-  'There it is!': '왔다!', 'Now · tap Strike!': '지금! HIT 버튼을 누르세요', 'Now · press E!': '지금! E를 누르세요',
+  'There it is!': 'HIT!', 'Now · tap Strike!': '지금! HIT 버튼을 누르세요', 'Now · press E!': '지금! E를 누르세요',
   'Hold the button to reel it in': '버튼을 꾹 눌러서 릴을 감으세요', 'Hold E to reel it in': 'E를 꾹 눌러서 릴을 감으세요',
   'Cast again: face the water and tap Cast': '다시 캐스팅: 물을 보고 캐스팅을 누르세요', 'Cast again: face the water and press E': '다시 캐스팅: 물을 보고 E를 누르세요',
 
@@ -443,10 +443,8 @@ export default {
   'Drag the right half of the screen to look around': '화면 오른쪽을 드래그해서 둘러보세요',
 
   /* ---------- GTA × Echo HUD ---------- */
-  'Clear!': '클리어!',
-  'Chapter {n} / {all}': '챕터 {n} / {all}',
+  'Chapter {n} / {all}': 'CHAPTER {n} / {all}',
   'Map': '지도',
-  'Tip': '팁',
+  'Tip': 'TIP',
   'New ground fills in your map and gives XP. Reach a region before anyone else and your name stays on it.': '처음 밟은 땅은 지도에 기록되고 XP를 줘요. 아무도 가 본 적 없는 지역엔 내 이름이 남아요.',
-  'Tap to make it · tap outside to close': '눌러서 만들기 · 바깥을 누르면 닫혀요',
 };

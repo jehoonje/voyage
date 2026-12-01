@@ -506,7 +506,7 @@ export function createBiomeProps({ scene, world, P, progress, fx, onPickup }) {
     if (act || !p) return false;
     const left = (used.get(p.id) || 0) - deviceNow();
     if (left > 0) {
-      progress.toast(p.K === KINDS.cairn ? 'Cairn' : 'Already picked', tt(p.K.nothing || 'Nothing left here'), tt('It grows back before long'));
+      progress.toast(p.K === KINDS.cairn ? 'Cairn' : 'Already picked', tt(p.K.nothing || 'Nothing left here'), '');
       return false;
     }
     P.face = Math.atan2(p.x - P.x, p.z - P.z); // turn to it
