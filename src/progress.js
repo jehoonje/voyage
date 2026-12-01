@@ -202,6 +202,7 @@ export function createProgress() {
       st.tent = s.tent || null; st.scope = s.scope || null; st.stars = s.stars || []; st.restAt = s.restAt || 0;
       st.guideDone = s.guideDone ?? (s.lvl >= 2); // saves from before the guide: only new-ish players get it
       refreshPerks();
+      lastCell = ''; // reveal the ground around the player again (a reloaded save may not know it yet)
       hud();
       return { x: s.x, z: s.z };
     },
