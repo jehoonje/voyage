@@ -382,7 +382,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
       board(ride);
     };
     if (!build || !build.start) { arrive(); return true; }
-    const ok = build.start({ label: tt('Calling the {ride}', { ride: tt(D.name).toLowerCase() }), secs: SUMMON_SECS[kind], done: arrive, onCancel: () => { calling = null; } });
+    const ok = build.start({ label: tt('Calling the {ride}', { ride: tt(D.name).toLowerCase() }), secs: SUMMON_SECS[kind], done: arrive, onCancel: () => { calling = null; }, compact: true });
     if (!ok) { progress.toast('Ride', tt('Your hands are full'), tt('Finish what you are doing first')); return false; }
     calling = kind; build.anchor(P.x, P.z);
     P.vx = P.vz = 0;

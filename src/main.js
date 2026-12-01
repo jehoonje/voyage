@@ -50,7 +50,7 @@ import { createShowcase, preloadShowcase } from './showcase.js';
 import { createHudLayout } from './hudLayout.js';
 import '@fontsource/anton/latin-400.css'; // numbers and Latin headings: tall and condensed (bundled, no font server needed)
 import '@fontsource/black-han-sans/400.css'; // Korean headings and buttons (split by unicode-range: a page loads only the glyphs it shows)
-import { t as tt, tn as ttn, applyDom } from './i18n.js';
+import { t as tt, tn as ttn, applyDom, lang as curLang, setLang } from './i18n.js';
 import { createLangPicker } from './langPick.js';
 applyDom(); // the page's own words, in the chosen language, before anything shows
 createLangPicker(); // the flag in the corner of the start screens
@@ -596,16 +596,23 @@ function loadNearby(r) {
 }
 /* region first-finders: the name shows under the place as you walk in, then steps aside */
 let firstT = 0;
+const PLACE_IN = 4600; // ms: #place.enter's animation in style.css
 progress.onRegion((rk, nm, isNew, home) => {
   placeFirst = null;
-  const el = document.getElementById('placeFirst'); el.hidden = true; el.classList.remove('roll'); clearTimeout(firstT);
+  const el = document.getElementById('placeFirst'); el.hidden = true; for (const a of el.getAnimations()) a.cancel(); clearTimeout(firstT);
   wdb.claimFirst(rk, myName()).then((r) => {
     if (!r) return;
     if (r.first && !r.again && !home) { progress.toast('First discovery!', nm, tt('No one has been here before you · +30 XP')); progress.gain(30); } // the spawn region: the tag, not a fanfare
     placeFirst = r.first ? 'you' : r.name;
     el.textContent = r.first ? tt('You found this place first') : tt('First found by {name}', { name: placeFirst }); el.hidden = false;
-    el.classList.remove('roll'); void el.offsetWidth; el.classList.add('roll'); // unrolls from the right, then rolls back in
-    firstT = setTimeout(() => { el.hidden = true; el.classList.remove('roll'); }, 4700);
+    // it unrolls from the right and rolls back in at the very moment the place name settles to its small size,
+    // however late the answer came: both share the name's 4.6 s entrance
+    const pa = document.getElementById('placeName').getAnimations()[0];
+    const left = Math.max(900, PLACE_IN - (pa ? Number(pa.currentTime) || 0 : 0));
+    el.animate([{ clipPath: 'inset(0 0 0 100%)' }, { clipPath: 'inset(0 0 0 0)', offset: Math.min(0.35, 380 / left) },
+      { clipPath: 'inset(0 0 0 0)', offset: 1 - 640 / left }, { clipPath: 'inset(0 0 0 100%)' }],
+    { duration: left, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'both' });
+    firstT = setTimeout(() => { el.hidden = true; }, left + 40);
   });
 });
 
@@ -634,6 +641,34 @@ function foldable(btn, cls, key, labels) {
   set(min);
   fold.addEventListener('click', (e) => { e.stopPropagation(); set(true); });
   mini.addEventListener('click', (e) => { e.stopPropagation(); set(false); });
+}
+/* settings, from the gear beside the clock */
+{
+  const btn = document.getElementById('setBtn'), menu = document.getElementById('setMenu'), terms = document.getElementById('terms');
+  const open = (on) => { menu.hidden = !on; btn.setAttribute('aria-expanded', String(on)); };
+  btn.addEventListener('click', (e) => { e.stopPropagation(); open(menu.hidden); });
+  addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target) && !btn.contains(e.target)) open(false); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') { open(false); terms.hidden = true; } });
+  for (const b of menu.querySelectorAll('[data-setlang]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.setlang === curLang));
+    b.addEventListener('click', async () => {
+      if (b.dataset.setlang === curLang) return;
+      if (started) { saveAll(); await store.flush(); }
+      setLang(b.dataset.setlang);
+    });
+  }
+  const top = document.getElementById('setTopOff');
+  const setTop = (off) => { document.body.classList.toggle('top-off', off); top.checked = off; try { localStorage.setItem('echo-top-off', off ? '1' : ''); } catch { /* not remembered */ } };
+  try { setTop(localStorage.getItem('echo-top-off') === '1'); } catch { setTop(false); }
+  top.addEventListener('change', () => setTop(top.checked));
+  document.getElementById('setTerms').addEventListener('click', () => { open(false); terms.hidden = false; document.getElementById('termsClose').focus(); });
+  document.getElementById('termsClose').addEventListener('click', () => { terms.hidden = true; });
+  terms.addEventListener('click', (e) => { if (e.target === terms) terms.hidden = true; });
+  document.getElementById('setExit').addEventListener('click', async () => {
+    open(false);
+    if (started) { saveAll(); await store.flush(); }
+    location.reload(); // the title screen, with this trip saved
+  });
 }
 foldable(document.getElementById('actFold'), 'acts-min', 'echo-acts-min', ['Hide Ride, Emote and Make', 'Show Ride, Emote and Make']);
 

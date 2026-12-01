@@ -40,9 +40,10 @@ export function createWork({ progress, rate = 1 } = {}) {
     get fraction() { return job ? Math.min(1, job.t / job.dur) : 0; },
 
     /** begin a piece of work; false when the hands are already full */
-    start({ label: text = tt('Working…'), secs = 2.5, done = null, onCancel = null } = {}) {
+    start({ label: text = tt('Working…'), secs = 2.5, done = null, onCancel = null, compact = false } = {}) {
       if (job) return false;
       job = { label: text, dur: Math.max(0.5, secs), t: 0, done, onCancel, x: null, z: null };
+      const el = $('work'); if (el) el.classList.toggle('mini', !!compact); // a small chip beside the buttons, not a box mid-screen
       label(text); show(true); paint(0);
       return true;
     },
