@@ -10,8 +10,9 @@ export const CHUNK = 48;
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 // phones stream a smaller ring of chunks (dense foliage is expensive)
 const SEG = 32, RADIUS = touch ? 2 : 3, STEP = CHUNK / SEG, VEG_GRID = 4;
-/** trunk radius per type, before instance scale */
-const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.36, jungle: 0.5, palm: 0.26, cactus: 0.42, birch: 0.17, willow: 0.5 };
+/** collider radius per type, before instance scale: the trunk as it stands at body height, flare included —
+ *  the jungle giant's root flare and buttress fins reach about a metre out, so its circle covers them */
+const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, cactus: 0.42, birch: 0.18, willow: 0.58 };
 /** solid props: [collider radius, scale range [min, span]] before instance scale */
 const PROPS = { seastack: [1.5, 0.8, 0.8], crag: [1.3, 0.5, 0.5], hoodoo: [1.2, 0.6, 0.7], stonehead: [2.4, 0.95, 0.25], redrock: [0, 0.6, 1.6], snowrock: [0, 0.6, 1.6], rock: [0, 0.6, 1.6] };
 /** [centre height, radius] spheres approximating each tree type, before instance scale */
