@@ -21,7 +21,9 @@ const CELL_XP = 0.5;
 export const TERRAIN_XP = 60, REGION_XP = 15;
 /** each level up to 6 makes you a little quicker on your feet: ×1.00 at Lv.1 … ×1.30 at Lv.6 */
 export const PACE_MAX_LVL = 6, FISH_LVL = 2; // fishing opens with the first level: the walk has just taught it
-export const paceFor = (lvl) => 1 + 0.06 * (Math.min(lvl, PACE_MAX_LVL) - 1);
+// every level is a little quicker: 6% a level to Lv.6, then 3% a level (a ceiling only far beyond play, ×2)
+export const paceFor = (lvl) => Math.min(2, 1 + 0.06 * (Math.min(lvl, PACE_MAX_LVL) - 1) + 0.03 * Math.max(0, lvl - PACE_MAX_LVL));
+export const CRAMPON_SNOWFIELDS = 3; // snowfield regions found before you earn crampons
 
 const ADJ = ['Whispering', 'Forgotten', 'Golden', 'Misty', 'Silent', 'Crimson', 'Starlit', 'Windswept', 'Ancient', 'Azure', 'Silver', 'Shadow', 'Dawn', 'Echoing'];
 const NOUN = {
@@ -50,6 +52,7 @@ export function createProgress() {
   const itemListeners = [], regionListeners = [];
   /** +1 to how far you can see (map reveal) while a sight buff is running */
   const sightBonus = () => { const b = st.buffs.sight; return b && b.until > serverNow() ? Math.round(b.k) : 0; };
+  const snowfields = () => { let n = 0; for (const k of st.regions) if (k.endsWith(',snow')) n++; return n; };
   const refreshPerks = () => { perks = perksFor(st.biomes); itemListeners.forEach((f) => f()); };
   const slotsUsed = () => Object.keys(st.items).filter((k) => st.items[k] > 0 && !NO_SLOT.has(k)).length;
 
@@ -93,7 +96,7 @@ export function createProgress() {
     while (st.xp >= need(st.lvl)) {
       st.xp -= need(st.lvl); st.lvl++;
       const note = st.lvl === FISH_LVL ? tt('Now you can fish by the water')
-        : st.lvl <= PACE_MAX_LVL ? tt('You walk a little faster') : tt('Farther places are calling');
+        : tt('You walk a little faster');
       toast('Level up', tt('Lv.{n}', { n: st.lvl }), note);
     }
     hud();
@@ -104,6 +107,8 @@ export function createProgress() {
   }
 
   return {
+    /** crampons: earned by finding enough snowfields; no slipping on snowy slopes */
+    get crampons() { return snowfields() >= CRAMPON_SNOWFIELDS; },
     state: st,
     areaKm2,
     toast,
@@ -215,6 +220,7 @@ export function createProgress() {
           if (!home) { toast('New terrain', tt(BIOME_NAME[b]), tt(PERKS[b].text) + ` · +${TERRAIN_XP} XP`); gain(TERRAIN_XP); }
         } else if (isNew && !home) { toast('Region discovered', nm, `+${REGION_XP} XP`); gain(REGION_XP); }
         st.regions.add(rk); dirty = true;
+        if (isNew && b === 'snow' && snowfields() === CRAMPON_SNOWFIELDS) toast('New gear', tt('Crampons'), tt('No more slipping on snowy slopes'));
         regionListeners.forEach((f) => f(rk, nm, isNew, home));
       }
     },

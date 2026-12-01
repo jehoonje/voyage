@@ -536,6 +536,17 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
     /** seat a remote traveller or bot on a raft (not called yet; see feat/social) */
     setSeat(r, id, who) { if (r && SEATS.some((s) => s.id === id)) r.taken[id] = who || { kind: 'other' }; hud(); },
     clearSeat(r, id) { if (r) { r.taken[id] = null; hud(); } },
+    /** where a seat is in the world right now: { x, y, z, hdg } (a bot riding along stands there) */
+    seatPos(r, id) {
+      const s = SEATS.find((q) => q.id === id) || SEATS[1];
+      const w = seatWorld(r, s.lz);
+      return { x: w.x, y: r.deckY, z: w.z, hdg: r.hdg };
+    },
+    /** the bow rider's pose: a hand on the line, watching the water ahead */
+    bowPose(now) {
+      const sway = Math.sin(now * 0.0013) * 0.05;
+      return { ...GUIDE, twist: GUIDE.twist + sway, lean: GUIDE.lean + sway * 0.4, headX: GUIDE.headX + sway * 0.6 };
+    },
     /** solid hulls to walk into: [{ x, z, r }] in world space (physics) */
     colliders() {
       const out = [];

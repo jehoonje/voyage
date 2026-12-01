@@ -18,8 +18,18 @@ export function createHudLayout() {
   const els = ORDER.map((id) => [id, $(id)]).filter(([, el]) => el);
   let queued = false;
 
+  // the bag sits under the ground figure by exactly the gap between the XP line and that figure
+  function placeBag() {
+    const bag = $('bagBtn'), xp = $('xptxt'), area = $('area');
+    if (!bag || !xp || !area) return;
+    const a = area.getBoundingClientRect(), x = xp.getBoundingClientRect();
+    if (!a.height || !x.height) return;
+    bag.style.top = `${Math.round(a.bottom + Math.max(2, a.top - x.bottom))}px`;
+  }
+
   function layout() {
     queued = false;
+    placeBag();
     const taken = FIXED.map((id) => rectOf($(id))).filter(Boolean).map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }));
     for (const [, el] of els) {
       if (el.hidden || getComputedStyle(el).display === 'none') continue;

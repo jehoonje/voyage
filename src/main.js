@@ -170,6 +170,7 @@ const fishing = createFishing({
 });
 const emotes = createEmotes({ onEmote: (k) => net.event('emote', { k }) });
 const raft = createRafts({ scene, P, hero, progress, fx, onPickup: (txt) => inventory.flash(txt), work });
+bots.setRafts(raft); // a bot may hop on your raft now and then
 // level-gated rides (V or the Ride panel): a scooter, a buggy, a hovercraft (see vehicles.js)
 const vehicles = createVehicles({ scene, P, progress, world, fires, fx, build: work, mountOnSummon: true }); // called behind the gauge, ridden at once, stowed on stepping off
 physics.setHulls(() => [...raft.colliders(), ...vehicles.colliders()]); // a raft and a parked ride are things you walk into
@@ -609,8 +610,9 @@ progress.onRegion((rk, nm, isNew, home) => {
     // however late the answer came: both share the name's 4.6 s entrance
     const pa = document.getElementById('placeName').getAnimations()[0];
     const left = Math.max(900, PLACE_IN - (pa ? Number(pa.currentTime) || 0 : 0));
-    el.animate([{ clipPath: 'inset(0 0 0 100%)' }, { clipPath: 'inset(0 0 0 0)', offset: Math.min(0.35, 380 / left) },
-      { clipPath: 'inset(0 0 0 0)', offset: 1 - 640 / left }, { clipPath: 'inset(0 0 0 100%)' }],
+    const roll = Math.min(0.35, 420 / left); // out at the same speed it came in
+    el.animate([{ clipPath: 'inset(0 0 0 100%)' }, { clipPath: 'inset(0 0 0 0)', offset: roll },
+      { clipPath: 'inset(0 0 0 0)', offset: 1 - roll }, { clipPath: 'inset(0 0 0 100%)' }],
     { duration: left, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'both' });
     firstT = setTimeout(() => { el.hidden = true; }, left + 40);
   });
@@ -730,6 +732,8 @@ function step(now) {
   const wasSwim = P.swim;
   const perks = progress.perks;
   P.pace = paceFor(progress.state.lvl) * (1 + progress.buff('speed').k) * crafting.bonus('boots');
+  // snow underfoot: slippery on a slope until you've earned crampons (several snowfields found)
+  P.grip = biome(sample(P.x, P.z)) === 'snow' ? (progress.crampons ? 'spikes' : 'slick') : null;
   P.runPace = perks.run; P.swimPace = perks.swim;
   /* aboard a raft the stick rows instead of walking (see raft.js) */
   let wish = null;

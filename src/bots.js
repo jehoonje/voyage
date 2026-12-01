@@ -73,6 +73,16 @@ function walkable(x, z) {
   return Math.hypot(dx, dz) < 0.7;
 }
 
+/** walkable and properly inland: no water within ~7 m, so a re-entering bot never appears strung along a beach */
+function inland(x, z) {
+  if (!walkable(x, z)) return false;
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2;
+    if (sample(x + Math.sin(a) * 7, z + Math.cos(a) * 7).h < 0.25) return false;
+  }
+  return true;
+}
+
 /** a land point just back from the water, and the water beyond it (null if there's none nearby) */
 function shoreFrom(x, z, maxD = 55) {
   let best = null;
@@ -98,7 +108,7 @@ export function createBots({ scene, camera, world, fx, props, count = 5 }) {
   const names = new Set();
   const rodGeo = new THREE.CylinderGeometry(0.012, 0.022, 1.95, 5).translate(0, 0.95, 0);
   const rodMat = new THREE.MeshLambertMaterial({ color: 0x8a5a32 });
-  let started = false;
+  let started = false, rafts = null, lastRaft = null, tryRaft = 0;
 
   function randomName() {
     for (let i = 0; i < 40; i++) {
@@ -128,16 +138,25 @@ export function createBots({ scene, camera, world, fx, props, count = 5 }) {
     b.label.classList.remove('say');
   }
 
-  function place(b, px, pz) {
+  /** set a bot down somewhere around (px, pz): inland, apart from the others, and — when coming back in —
+   *  out of shot (behind or beside the camera, or well off), so nobody pops up in front of you */
+  function place(b, px, pz, unseen = false) {
+    camera.getWorldDirection(tmpV);
     for (let k = 0; k < 40; k++) {
       const a = Math.random() * Math.PI * 2, r = SPAWN[0] + Math.random() * (SPAWN[1] - SPAWN[0]);
       const x = px + Math.cos(a) * r, z = pz + Math.sin(a) * r;
-      if (!walkable(x, z) || world.nearestTree(x, z, 1.2)) continue;
+      if (!inland(x, z) || world.nearestTree(x, z, 1.2)) continue;
+      if (bots.some((o) => o !== b && !o.away && Math.hypot(o.P.x - x, o.P.z - z) < 10)) continue;
+      if (unseen && r < 38) {
+        const dx = x - camera.position.x, dz = z - camera.position.z, d = Math.hypot(dx, dz) || 1;
+        if ((dx * tmpV.x + dz * tmpV.z) / (d * Math.hypot(tmpV.x, tmpV.z) || 1) > 0.25) continue; // in front of the lens
+      }
       b.P.x = x; b.P.z = z; b.P.y = sample(x, z).h; b.P.face = Math.random() * Math.PI * 2;
       b.state = 'idle'; b.t = 1 + Math.random() * 3; b.speed = 0; b.fire = null;
       b.pendingGreet = 0; b.sayT = 0; b.say = ''; b.label.classList.remove('say');
-      b.hopT = 0; b.pause = 0; b.blocks = 0;
+      b.hopT = 0; b.pause = 0; b.blocks = 0; b.away = false;
       rename(b); // someone new each time a bot (re)appears
+      if (unseen) next(b); // already on their way somewhere, not standing there to stare
       return true;
     }
     return false;
@@ -154,7 +173,7 @@ export function createBots({ scene, camera, world, fx, props, count = 5 }) {
     rod.castShadow = true; rod.visible = false;
     scene.add(rod);
     const b = {
-      char, label, rod, name: '', fire: null, seat: null,
+      char, label, rod, name: '', fire: null, seat: null, away: false, backT: 0, ride: null,
       P: { x: 0, y: 0, z: 0, face: 0, grounded: true, swim: false, land: 0, vy: 0, pace: 0.86 + Math.random() * 0.22 },
       state: 'idle', t: 0, tx: 0, tz: 0, speed: 0, run: false, emote: null, emoteT: 0, greeted: -99,
       sitFor: 0, pendingGreet: 0, say: '', sayT: 0, hopT: 0, pause: 0, blocks: 0,
@@ -278,18 +297,39 @@ export function createBots({ scene, camera, world, fx, props, count = 5 }) {
         else { b.state = 'look'; b.t = 1.8; b.lookY = 0; turnTo(b, P.x, P.z, 1, 1); say(b, pick(GREET_LINES)); }
       }
     },
+    /** the raft module, so a bot can now and then hop on your raft */
+    setRafts(r) { rafts = r; },
     update(dt, P) {
       if (!started) return;
       const w = innerWidth, h = innerHeight, wall = performance.now() / 1000;
+      const onLand = !P.swim && sample(P.x, P.z).h > 0.3 && !(rafts && rafts.aboard);
+      const raftNow = rafts && rafts.aboard ? rafts.raft : null;
+      // you just stepped onto a raft at the bow-free oar seat: now and then someone nearby asks to come along
+      if (raftNow !== lastRaft) {
+        lastRaft = raftNow;
+        if (raftNow && rafts.seat === 0 && chance(0.45)) tryRaft = 1.5 + Math.random() * 2;
+      }
+      if (tryRaft > 0 && (tryRaft -= dt) <= 0 && raftNow && rafts.seat === 0 && !rafts.seatsOf(raftNow).find((q) => q.id === 1 && q.rider)) {
+        const cand = bots.filter((b) => !b.away && !b.fire && !b.ride && Math.hypot(b.P.x - P.x, b.P.z - P.z) < 30)
+          .sort((a, c) => Math.hypot(a.P.x - P.x, a.P.z - P.z) - Math.hypot(c.P.x - P.x, c.P.z - P.z))[0];
+        if (cand) { cand.state = 'toRaft'; cand.ride = raftNow; cand.emote = null; cand.rod.visible = false; say(cand, 'mind if I ride along?'); }
+      }
       for (const b of bots) {
         const dp = Math.hypot(b.P.x - P.x, b.P.z - P.z);
-        if (dp > KEEP && !b.fire) { place(b, P.x, P.z); continue; } // left far behind: wander back in from somewhere else
+        // left far behind: step out of the world, and come back in one at a time — only once you're on land
+        // again, from out of shot, on their way somewhere (never all at once along the nearest beach)
+        if (dp > KEEP && !b.fire && !b.ride && !b.away) { b.away = true; b.backT = 3 + Math.random() * 18; }
+        if (b.away) {
+          b.char.root.visible = false; b.label.hidden = true; b.rod.visible = false;
+          if (onLand && (b.backT -= dt) <= 0 && !place(b, P.x, P.z, true)) b.backT = 2 + Math.random() * 3;
+          continue;
+        }
         b.t -= dt;
         let pose = null, speed = 0;
         if (b.state !== 'fish') b.rod.visible = false;
 
         // you came close: after a beat, maybe a wave or a word — or nothing at all
-        if (dp < GREET && !b.fire && !b.pendingGreet && wall - b.greeted > 45) {
+        if (dp < GREET && !b.fire && !b.ride && !b.pendingGreet && wall - b.greeted > 45) {
           b.greeted = wall;
           b.pendingGreet = 1 + Math.random() * 1.6;
         }
@@ -309,7 +349,36 @@ export function createBots({ scene, camera, world, fx, props, count = 5 }) {
         if (b.hopT > 0) { b.hopT -= dt; b.P.grounded = b.hopT <= 0; }
         if (b.fire && !b.isLit(b.fire) && b.state !== 'toFire') { b.fire = null; b.rod.visible = false; next(b); } // the fire's out: get up and go
 
-        if (b.state === 'toFire') {
+        if (b.state === 'toRaft' || b.state === 'raftRide') {
+          const r = b.ride, alive = rafts && rafts.aboard && rafts.raft === r;
+          if (!alive) { // you got off (or rowed away): step ashore and carry on
+            if (b.state === 'raftRide') {
+              rafts.clearSeat(r, 1); say(b, 'thanks for the ride');
+              let spot = null;
+              for (let k = 0; k < 24 && !spot; k++) { const a = Math.random() * Math.PI * 2, d = 2 + k * 0.8, x = b.P.x + Math.sin(a) * d, z = b.P.z + Math.cos(a) * d; if (walkable(x, z)) spot = { x, z }; }
+              if (spot) { b.P.x = spot.x; b.P.z = spot.z; } else { b.away = true; b.backT = 5 + Math.random() * 10; }
+            }
+            b.ride = null; next(b);
+          } else {
+            const seat = rafts.seatPos(r, 1);
+            if (b.state === 'toRaft') {
+              const dist = Math.hypot(seat.x - b.P.x, seat.z - b.P.z);
+              if (dist > 45 || rafts.seat !== 0) { b.ride = null; next(b); } // you were off before they got there
+              else if (dist < 1.6) {
+                b.state = 'raftRide'; rafts.setSeat(r, 1, { kind: 'bot', name: b.name });
+              } else {
+                turnTo(b, seat.x, seat.z, dt);
+                speed = (dist > 14 ? RUN : WALK) * 0.9; // straight in, wading the last stretch
+                b.P.x += Math.sin(b.P.face) * speed * dt; b.P.z += Math.cos(b.P.face) * speed * dt;
+              }
+            }
+            if (b.state === 'raftRide') {
+              b.P.x = seat.x; b.P.z = seat.z; b.P.face = seat.hdg; speed = 0;
+              pose = rafts.bowPose(performance.now());
+              if (chance(dt * 0.01)) say(b, 'nice raft');
+            }
+          }
+        } else if (b.state === 'toFire') {
           b.rod.visible = false;
           if (!b.isLit(b.fire)) { b.fire = null; next(b); }
           else if (b.t <= 0) { // on the way: walk (run if it's far), straight to the seat
@@ -406,7 +475,7 @@ export function createBots({ scene, camera, world, fx, props, count = 5 }) {
         } else if (b.t <= 0) next(b);
 
         b.speed += (speed - b.speed) * Math.min(1, dt * 8);
-        const ground = sample(b.P.x, b.P.z).h;
+        const ground = b.state === 'raftRide' ? rafts.seatPos(b.ride, 1).y : Math.max(sample(b.P.x, b.P.z).h, b.state === 'toRaft' ? -0.6 : -99);
         b.P.y = ground + (b.hopT > 0 ? Math.sin(Math.PI * (1 - b.hopT / 0.45)) * 0.45 : 0);
 
         // draw nearby bots only

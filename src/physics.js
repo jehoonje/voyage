@@ -87,7 +87,8 @@ export function createPhysics(world, fires) {
       if (P.grounded && !P.swim && tl > 0) {
         const up = (tx * gx + tz * gz) / tl; // rise per metre along the move
         let f = up > 0 ? 1 / (1 + up * 1.3) : Math.min(1.15, 1 - up * 0.15);
-        if (grade > 1.5 && up > 0) f *= Math.max(0, 1 - (grade - 1.5) * 1.5); // walls stop you
+        const wall = P.grip === 'spikes' ? 2.1 : 1.5; // crampons bite into slopes that would stop a boot
+        if (grade > wall && up > 0) f *= Math.max(0, 1 - (grade - wall) * 1.5); // walls stop you
         tx *= f; tz *= f;
       }
       const rate = P.swim ? RATE.water : !P.grounded ? RATE.air : tl > 0 ? RATE.ground : RATE.brake;
@@ -96,9 +97,11 @@ export function createPhysics(world, fires) {
       P.vz += (tz - P.vz) * k;
 
       // very steep ground pushes you downhill
-      P.sliding = P.grounded && !P.swim && grade > SLIDE_FROM;
+      // snow without crampons slips on far gentler slopes; with them you hold on where bare ground would not
+      const slideFrom = P.grip === 'slick' ? 0.55 : P.grip === 'spikes' ? 1.9 : SLIDE_FROM;
+      P.sliding = P.grounded && !P.swim && grade > slideFrom;
       if (P.sliding) {
-        const s = (grade - SLIDE_FROM) * 40 * dt;
+        const s = (grade - slideFrom) * (P.grip === 'slick' ? 26 : 40) * dt;
         P.vx -= (gx / grade) * s;
         P.vz -= (gz / grade) * s;
       }
