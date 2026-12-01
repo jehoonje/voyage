@@ -598,13 +598,14 @@ function loadNearby(r) {
 let firstT = 0;
 progress.onRegion((rk, nm, isNew, home) => {
   placeFirst = null;
-  const el = document.getElementById('placeFirst'); el.hidden = true; el.classList.remove('out'); clearTimeout(firstT);
+  const el = document.getElementById('placeFirst'); el.hidden = true; el.classList.remove('roll'); clearTimeout(firstT);
   wdb.claimFirst(rk, myName()).then((r) => {
     if (!r) return;
     if (r.first && !r.again && !home) { progress.toast('First discovery!', nm, tt('No one has been here before you · +30 XP')); progress.gain(30); } // the spawn region: the tag, not a fanfare
     placeFirst = r.first ? 'you' : r.name;
     el.textContent = r.first ? tt('You found this place first') : tt('First found by {name}', { name: placeFirst }); el.hidden = false;
-    firstT = setTimeout(() => { el.classList.add('out'); firstT = setTimeout(() => { el.hidden = true; }, 600); }, 4000);
+    el.classList.remove('roll'); void el.offsetWidth; el.classList.add('roll'); // unrolls from the right, then rolls back in
+    firstT = setTimeout(() => { el.hidden = true; el.classList.remove('roll'); }, 4700);
   });
 });
 
@@ -621,7 +622,19 @@ function foldable(btn, cls, key, labels) {
   set(min);
   btn.addEventListener('click', (e) => { e.stopPropagation(); set(!document.body.classList.contains(cls)); });
 }
-foldable(document.getElementById('radarFold'), 'radar-min', 'echo-radar-min', ['Fold the map', 'Unfold the map']);
+{ // the radar folds from its badge and opens from the pill it folds into
+  const fold = document.getElementById('radarFold'), mini = document.getElementById('radarMini');
+  const set = (min) => {
+    document.body.classList.toggle('radar-min', min);
+    fold.setAttribute('aria-expanded', String(!min)); mini.setAttribute('aria-expanded', String(!min));
+    try { localStorage.setItem('echo-radar-min', min ? '1' : ''); } catch { /* private mode: not remembered */ }
+  };
+  let min = false;
+  try { min = localStorage.getItem('echo-radar-min') === '1'; } catch { /* as above */ }
+  set(min);
+  fold.addEventListener('click', (e) => { e.stopPropagation(); set(true); });
+  mini.addEventListener('click', (e) => { e.stopPropagation(); set(false); });
+}
 foldable(document.getElementById('actFold'), 'acts-min', 'echo-acts-min', ['Hide Ride, Emote and Make', 'Show Ride, Emote and Make']);
 
 addEventListener('keydown', (e) => {
@@ -751,12 +764,17 @@ function step(now) {
 }
 
 let socialT = 0, hudT = 0, radarT = 0;
+const rmArrow = document.getElementById('rmArrow');
 const radarCv = document.getElementById('radarCv');
 const onlineEl = document.getElementById('online'), buffsEl = document.getElementById('buffs');
 const compassEl = document.getElementById('compass');
 function socialTick(dt) {
   if ((socialT -= dt) <= 0) { socialT = 3; wdb.nearby(P.x, P.z).then(loadNearby); }
-  if ((radarT -= dt) <= 0) { radarT = 0.2; map.radar(radarCv); }
+  if ((radarT -= dt) <= 0) {
+    radarT = 0.2;
+    if (document.body.classList.contains('radar-min')) rmArrow.style.transform = `rotate(${Math.atan2(Math.cos(P.face), Math.sin(P.face)) + Math.PI / 2}rad)`; // same heading the radar draws
+    else map.radar(radarCv);
+  }
   if ((hudT -= dt) <= 0) {
     hudT = 0.5;
     buffsEl.innerHTML = buffChips(progress).map((t) => `<span>${t}</span>`).join('');

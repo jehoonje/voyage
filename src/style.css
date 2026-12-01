@@ -925,20 +925,24 @@ body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#online,#compass,#pl
 /* ---------- centre notices sit between the top HUD and the explorer's head, never over the explorer ---------- */
 @media (min-height:501px){#toast{top:31%}}
 /* the first-finder line: shown as you walk in, then it fades */
-#placeFirst{transition:opacity .6s}
-#placeFirst.out{opacity:0}
+@keyframes pf-roll{0%{clip-path:inset(0 0 0 100%)}9%,86%{clip-path:inset(0 0 0 0)}100%{clip-path:inset(0 0 0 100%)}}
+#placeFirst.roll{animation:pf-roll 4.6s cubic-bezier(.3,.7,.2,1) both}
 
-/* ---------- folding the radar: a faint tab against its right edge ---------- */
-#leftStack{position:fixed}
-#radarFold{position:absolute;left:calc(var(--stack-w) - 4px);top:calc(var(--stack-w) - 52px);width:30px;height:44px;padding:0;border:0;background:none;
-  display:flex;align-items:center;justify-content:flex-start;cursor:pointer;pointer-events:auto;z-index:1}
-#radarFold i{display:grid;place-items:center;width:14px;height:26px;background:rgba(10,10,10,.4)}
-#radarFold i::before{content:"";width:6px;height:6px;border-left:1.8px solid rgba(255,255,255,.55);border-bottom:1.8px solid rgba(255,255,255,.55);transform:translateX(1px) rotate(45deg)}
-body.radar-min #leftStack{--stack-w:44px}
-body.radar-min #radar{width:44px;height:44px;border-width:2px}
-body.radar-min #radar::after,body.radar-min .rd-n,body.radar-min #xpwrap{display:none}
-body.radar-min #radarFold{top:0}
-body.radar-min #radarFold i::before{transform:translateX(-1px) rotate(-135deg)}
+/* ---------- folding the radar ----------
+   open: a small dark round button sits on the radar's lower-right rim (like a badge on the dial);
+   folded: the radar becomes a pill — a dial whose arrow still shows where you face, N, and › to open it again */
+#radarFold{position:absolute;left:calc(var(--stack-w) - 30px);top:calc(var(--stack-w) - 30px);width:34px;height:34px;padding:0;border:0;background:none;
+  display:grid;place-items:center;cursor:pointer;pointer-events:auto;z-index:1}
+#radarFold i{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#1c1c1c;border:2px solid #0a0a0a;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+#radarFold i::before{content:"";width:6px;height:6px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:translateX(1px) rotate(45deg)}
+#radarMini{display:none;align-items:center;gap:8px;height:44px;padding:0 12px 0 4px;border:2px solid #0a0a0a;border-radius:22px;background:#1c1c1c;
+  box-shadow:0 2px 10px rgba(0,0,0,.45);cursor:pointer;pointer-events:auto;color:#fff}
+#radarMini .rm-dial{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#2a2a2a}
+#radarMini .rm-arrow{width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:15px solid #fff;transition:transform .2s linear}
+#radarMini b{font:400 14px/1 var(--num);text-shadow:var(--ol)}
+#radarMini .rm-chev{width:7px;height:7px;border-right:2.2px solid #fff;border-top:2.2px solid #fff;transform:rotate(45deg);margin-left:-2px}
+body.radar-min :is(#radar,#radarFold,#xpwrap){display:none}
+body.radar-min #radarMini{display:flex}
 
 /* ---------- folding Ride · Emote · Make: a plain handle on top of the strip ---------- */
 #actFold{position:fixed;width:60px;height:26px;padding:0;border:0;background:rgba(10,10,10,.75);display:flex;align-items:center;justify-content:center;gap:4px;cursor:pointer}
