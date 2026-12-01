@@ -394,9 +394,10 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     else { startStep(step + 1); box.hidden = false; }
   }
 
-  /** "Mission complete" slams in over a slowed, greyed world between letterbox bars, then lets go */
+  /** a ribbon wipes across the screen: a tick, the step's name and "Clear!", then it wipes away */
   function done() {
     doneEl.classList.remove('on'); void doneEl.offsetWidth; // start the animation over
+    $('tourDoneStep').textContent = textEl.textContent; // what you just did, above the word
     doneEl.hidden = false; doneEl.classList.add('on');
     document.body.classList.add('tour-done');
     clearTimeout(done.t); done.t = setTimeout(() => { doneEl.hidden = true; doneEl.classList.remove('on'); document.body.classList.remove('tour-done'); }, DONE_MS - 100);
@@ -466,7 +467,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
       from = Math.max(0, Math.min(SCENES.length - 1, from | 0));
       active = true;
       document.body.classList.add('touring');
-      try { document.fonts && document.fonts.load('1em "Black Han Sans"', tt('Mission complete')); } catch { /* old browser: falls back to the title face */ }
+      try { document.fonts && document.fonts.load('1em "Black Han Sans"', tt('Clear!')); } catch { /* old browser: falls back to the title face */ }
       skipBtn.hidden = false;
       progress.reset();
       // the world for all four scenes is laid out behind a dark screen (it takes a moment)

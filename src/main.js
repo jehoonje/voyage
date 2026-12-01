@@ -377,6 +377,7 @@ function setMenu(open) {
   if (open) {
     renderMenu();
     setEmoteMenu(false);
+    if (!document.getElementById('rideMenu').hidden) vehicles.toggleMenu(); // one menu at a time
   }
   campMenu.hidden = !open; campBtn.setAttribute('aria-expanded', open);
 }
@@ -448,11 +449,14 @@ campBtn.addEventListener('click', () => setMenu(campMenu.hidden));
 const rideBtn = document.getElementById('rideBtn');
 // the bag's Map tab: the pause screen's map is the explorer's map itself
 document.getElementById('tabMap').addEventListener('click', () => { inventory.close(); if (!tour.active && !map.open) map.toggle(); });
-rideBtn.addEventListener('click', () => { setMenu(false); vehicles.toggleMenu(); });
+rideBtn.addEventListener('click', () => { setMenu(false); setEmoteMenu(false); vehicles.toggleMenu(); });
 
 /* emotes */
 const emoteBtn = document.getElementById('emoteBtn'), emoteMenu = document.getElementById('emoteMenu');
-function setEmoteMenu(open) { emoteMenu.hidden = !open; emoteBtn.setAttribute('aria-expanded', open); if (open) campMenu.hidden = true; }
+function setEmoteMenu(open) {
+  emoteMenu.hidden = !open; emoteBtn.setAttribute('aria-expanded', open);
+  if (open) { campMenu.hidden = true; if (!document.getElementById('rideMenu').hidden) vehicles.toggleMenu(); }
+}
 emoteBtn.addEventListener('click', () => setEmoteMenu(emoteMenu.hidden));
 function emote(name) {
   setEmoteMenu(false);

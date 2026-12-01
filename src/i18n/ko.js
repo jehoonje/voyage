@@ -443,7 +443,7 @@ export default {
   'Drag the right half of the screen to look around': '화면 오른쪽을 드래그해서 둘러보세요',
 
   /* ---------- GTA × Echo HUD ---------- */
-  'Mission complete': '미션 완료',
+  'Clear!': '클리어!',
   'Chapter {n} / {all}': '챕터 {n} / {all}',
   'Map': '지도',
   'Tip': '팁',
