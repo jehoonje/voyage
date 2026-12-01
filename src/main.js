@@ -998,3 +998,6 @@ function driftBg(dt) { bg.t += dt; bg.a += dt * 0.035; bgPose(); }
   env.update(0, 0, x, z, bg.h, camera);
 }
 requestAnimationFrame(step);
+// fade the whole screen in once it is ready in the right language: fonts loaded (or 1.5 s), two frames drawn
+Promise.race([document.fonts ? document.fonts.ready : Promise.resolve(), new Promise((r) => setTimeout(r, 1500))])
+  .then(() => requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('boot'))));
