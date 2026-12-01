@@ -12,9 +12,15 @@ const SAVE_KEY = 'mjdr-save';
 /** materials don't take a bag slot; everything else (each kind of fish…) takes one.
  *  forage (what you pick off the ground) doesn't either, so a walk never fills the bag */
 const NO_SLOT = new Set(['wood', 'shell', 'berry', 'mushroom', 'flowers', 'fruit', 'crystal', 'iron', 'copper', 'coal', 'quartz']);
-const need = (l) => 60 + l * 45;
+/* The curve: a first level in a few minutes of walking, then each one a little longer.
+   XP to the next level: Lv.1 100 · Lv.2 175 · Lv.3 280 · Lv.4 415 · Lv.5 580 · Lv.6 775
+   (in all: Lv.2 at 100, Lv.3 at 275, Lv.4 at 555, Lv.6 at 1550). */
+const need = (l) => 100 + 60 * (l - 1) + 15 * (l - 1) ** 2;
+/** new ground pays half an XP a cell (16 m): a straight walk earns about 100 XP every 450 m */
+const CELL_XP = 0.5;
+export const TERRAIN_XP = 60, REGION_XP = 15;
 /** each level up to 6 makes you a little quicker on your feet: ×1.00 at Lv.1 … ×1.30 at Lv.6 */
-export const PACE_MAX_LVL = 6, FISH_LVL = 3;
+export const PACE_MAX_LVL = 6, FISH_LVL = 2; // fishing opens with the first level: the walk has just taught it
 export const paceFor = (lvl) => 1 + 0.06 * (Math.min(lvl, PACE_MAX_LVL) - 1);
 
 const ADJ = ['Whispering', 'Forgotten', 'Golden', 'Misty', 'Silent', 'Crimson', 'Starlit', 'Windswept', 'Ancient', 'Azure', 'Silver', 'Shadow', 'Dawn', 'Echoing'];
@@ -40,7 +46,7 @@ export function createProgress() {
   const $ = (id) => document.getElementById(id);
   // codex: per fish { n, best (cm), where (terrain of the first one) }; buffs: { speed|bite: { until (server ms), k } }
   const st = { xp: 0, lvl: 1, items: {}, cells: new Set(), regions: new Set(), biomes: new Set(), codex: {}, buffs: {}, name: '', guideDone: false, mines: new Set(), craft: {}, ruins: new Set(), tent: null, scope: null, stars: [], restAt: 0 };
-  let dirty = false, lastCell = '', lastPlace = '', perks = perksFor(st.biomes);
+  let dirty = false, lastCell = '', lastPlace = '', perks = perksFor(st.biomes), cellXp = 0;
   const itemListeners = [], regionListeners = [];
   /** +1 to how far you can see (map reveal) while a sight buff is running */
   const sightBonus = () => { const b = st.buffs.sight; return b && b.until > serverNow() ? Math.round(b.k) : 0; };
@@ -190,7 +196,7 @@ export function createProgress() {
           const k = ci + i + ',' + (cj + j);
           if (!st.cells.has(k)) { st.cells.add(k); n++; }
         }
-        if (n) gain(n);
+        if (n) { cellXp += n * CELL_XP; const whole = Math.floor(cellXp); if (whole) { cellXp -= whole; gain(whole); } }
       }
       const b = biome(sample(px, pz)), rx = Math.floor(px / REGION), rz = Math.floor(pz / REGION);
       const rk = rx + ',' + rz + ',' + b;
@@ -202,10 +208,14 @@ export function createProgress() {
         // a new place: its name comes in big at the side, then settles (style.css #place.enter)
         const pl = $('place'); pl.classList.remove('enter'); void pl.offsetWidth; pl.classList.add('enter');
         const isNew = !st.regions.has(rk);
-        if (!st.biomes.has(b)) { st.biomes.add(b); refreshPerks(); toast('New terrain', tt(BIOME_NAME[b]), tt(PERKS[b].text) + ' · +100 XP'); gain(100); }
-        else if (isNew) { toast('Region discovered', nm, '+25 XP'); gain(25); }
+        // where a new game begins is home ground: its terrain and region are yours without a fanfare
+        const home = st.regions.size === 0;
+        if (!st.biomes.has(b)) {
+          st.biomes.add(b); refreshPerks();
+          if (!home) { toast('New terrain', tt(BIOME_NAME[b]), tt(PERKS[b].text) + ` · +${TERRAIN_XP} XP`); gain(TERRAIN_XP); }
+        } else if (isNew && !home) { toast('Region discovered', nm, `+${REGION_XP} XP`); gain(REGION_XP); }
         st.regions.add(rk); dirty = true;
-        regionListeners.forEach((f) => f(rk, nm, isNew));
+        regionListeners.forEach((f) => f(rk, nm, isNew, home));
       }
     },
   };

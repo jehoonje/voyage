@@ -853,3 +853,20 @@ body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#online,#compass,#pl
 /* the rotating tip */
 #tipText{transition:opacity .35s}
 #tipText.out{opacity:0}
+
+/* ---------- a phone on its side: the right-hand buttons as one tidy block ----------
+   jump and run on the bottom row, Make · Emote · Ride in a row above them, their menus above that;
+   the action button in the middle, never wider than the gap between the stick and the block */
+@media (max-height:500px){
+  .act-btn.sm{width:56px;height:40px;font-size:13px}
+  #jumpBtn{right:calc(14px + var(--sr));bottom:calc(12px + var(--sb));width:62px;height:62px}
+  #runBtn{right:calc(86px + var(--sr));bottom:calc(10px + var(--sb));width:52px;height:52px}
+  #campBtn{right:calc(14px + var(--sr));bottom:calc(84px + var(--sb))}
+  #emoteBtn{right:calc(76px + var(--sr));bottom:calc(84px + var(--sb))}
+  #rideBtn{right:calc(138px + var(--sr));bottom:calc(84px + var(--sb))}
+  #emoteMenu,#rideMenu{right:calc(14px + var(--sr));bottom:calc(132px + var(--sb));max-height:calc(100vh - 150px)}
+  #ctxBtn{bottom:calc(14px + var(--sb));min-height:44px;max-width:min(300px,calc(100vw - 420px));font-size:16px}
+  #work{bottom:calc(70px + var(--sb));width:min(300px,calc(100vw - 440px))}
+  #place{top:calc(var(--edge) + 122px + var(--st))}
+  #toast{top:40%}
+}

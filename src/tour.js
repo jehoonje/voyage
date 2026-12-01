@@ -458,7 +458,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     get blocking() { return active && blocking; },
     /** may the action button offer this right now? (only what the step is about) */
     allowsCtx(mode) { return !active || (!blocking && !pausing && step >= 0 && (CTX[ALL[step]] || []).includes(mode)); },
-    /** the tour lets you fish before Lv.3 */
+    /** the tour lets you fish before fishing opens (Lv.2) */
     get fishingOpen() { return active; },
     /** which step is on (or '') — the game shows only the controls that step needs */
     get step() { return step >= 0 ? ALL[step] : ''; },

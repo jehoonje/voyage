@@ -595,12 +595,12 @@ function loadNearby(r) {
   signs.prune(P.x, P.z, 900);
 }
 /* region first-finders */
-progress.onRegion((rk, nm) => {
+progress.onRegion((rk, nm, isNew, home) => {
   placeFirst = null;
   const el = document.getElementById('placeFirst'); el.hidden = true;
   wdb.claimFirst(rk, myName()).then((r) => {
     if (!r) return;
-    if (r.first && !r.again) { progress.toast('First discovery!', nm, tt('No one has been here before you · +50 XP')); progress.gain(50); }
+    if (r.first && !r.again && !home) { progress.toast('First discovery!', nm, tt('No one has been here before you · +30 XP')); progress.gain(30); } // the spawn region: the tag, not a fanfare
     placeFirst = r.first ? 'you' : r.name;
     el.textContent = r.first ? tt('You found this place first') : tt('First found by {name}', { name: placeFirst }); el.hidden = false;
   });
@@ -772,8 +772,12 @@ function begin(cont) {
   if (!pos && tourResult() === 'done' && !progress.state.guideDone) {
     // the first-visit walk taught chopping, a campfire and fishing: a welcome bonus for it (paid once)
     progress.setGuideDone(); markTour('done-paid');
-    setTimeout(() => { progress.gain(110); progress.toast('Welcome', tt('Your first walk counts'), '+110 XP'); }, 1800);
+    setTimeout(() => { progress.gain(50); progress.toast('Welcome', tt('Your first walk counts'), '+50 XP'); }, 1800);
   }
+  // a quiet start: the first seconds are for looking around, so only a welcome (or a level) speaks; weather,
+  // night and day and the like stay silent until then
+  progress.setToastFilter((k) => k === 'Welcome' || k === 'Welcome back' || k === 'Level up');
+  setTimeout(() => { if (!tour.active) progress.setToastFilter(null); }, 20000);
   myCamps = [];
   vehicles.syncLevel();
   wdb.myCamps().then((list) => { if (list.length) myCamps = list; });
