@@ -384,7 +384,6 @@ export default {
   'When night falls': '밤이 오면', 'Read the sky': '별자리 찾기',
   'Pitch a tent to rest, set up a telescope, and find all eight constellations turning overhead.': '텐트에서 쉬고, 망원경을 세워 머리 위를 도는 별자리 8개를 모두 찾아보세요.',
   'Go farther': '더 멀리', 'Rides and rafts': '탈것과 뗏목',
-  'A kick scooter at Lv.2, a trail buggy at Lv.4, a hovercraft at Lv.6. Or lash logs into a raft and row the river.': 'Lv.2 킥보드, Lv.4 트레일 버기, Lv.6 호버크래프트. 통나무를 엮어 뗏목을 띄우고 강을 따라 노를 저을 수도 있어요.',
   'Leave your mark': '흔적 남기기', 'Ruins and first finds': '유적과 최초 발견',
   'Touch the runes in the order the altar shows. Reach a region before anyone else and your name stays on the map.': '제단이 보여 주는 순서대로 룬을 터치하세요. 누구보다 먼저 도착한 지역엔 내 이름이 지도에 남아요.',
 
@@ -446,5 +445,13 @@ export default {
   'Chapter {n} / {all}': 'CHAPTER {n} / {all}',
   'Map': '지도',
   'Tip': 'TIP',
+  'Sit by any lit campfire and cook your catch for a burst of speed.': '불 붙은 모닥불 앞에 앉아 잡은 물고기를 구우면 잠깐 빨라져요.',
+  'Make camps in different places, then travel between them from the fire.': '여러 곳에 캠프를 만들어 두면 모닥불에서 서로 빠르게 이동할 수 있어요.',
+  'Some fish only bite at night, at dawn or in the rain.': '어떤 물고기는 밤이나 새벽, 비 올 때만 잡혀요.',
+  'A "?" on the radar is a mine or ruin you haven’t found yet.': '레이더의 "?"는 아직 못 찾은 광산이나 유적이에요.',
+  'The higher your level, the faster the rides you can call.': '레벨이 오를수록 더 빠른 탈것을 부를 수 있어요.',
+  'Pitch a tent and set up a telescope to find the constellations at night.': '텐트를 치고 망원경을 세우면 밤하늘의 별자리를 찾을 수 있어요.',
+  'Every new kind of terrain you reach gives you a perk.': '새로운 지형에 처음 들어갈 때마다 특성 보너스를 받아요.',
+  'The higher your level, the faster the rides you can call. Or lash logs into a raft and row down the river.': '레벨이 오를수록 더 빠른 탈것을 탈 수 있어요. 통나무를 엮어 뗏목을 띄우고 강을 따라 노를 저을 수도 있어요.',
   'New ground fills in your map and gives XP. Reach a region before anyone else and your name stays on it.': '처음 밟은 땅은 지도에 기록되고 XP를 줘요. 아무도 가 본 적 없는 지역엔 내 이름이 남아요.',
 };

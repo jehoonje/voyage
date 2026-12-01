@@ -843,3 +843,13 @@ body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#online,#compass,#pl
 /* optical alignment: the big title's first letter sits on the same left edge as the bar, tip and buttons */
 .card h1{text-indent:-.035em}
 .badge{bottom:1px;right:3px}
+/* the walk's goal: just the words and the distance, no arrow box */
+.ob-arrow{display:none!important}
+/* email sign-in: the two buttons side by side, same size, same baseline, label centred */
+.au-row{align-items:stretch}
+.au-row .go,.au-row .go + .go{margin:0;height:50px;justify-content:center;text-align:center;padding:0 12px;font-size:17px}
+.au-row .go::after{display:none}
+.au-row .go.ghost{background:rgba(255,255,255,.1)}
+/* the rotating tip */
+#tipText{transition:opacity .35s}
+#tipText.out{opacity:0}

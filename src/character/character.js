@@ -236,7 +236,7 @@ function partsFor(s) {
 
   const A = s.acc;
   const ac = (k) => A[k].c, ac2 = (k) => A[k].c2 ?? A[k].c;
-  if (A.phones) add('phones', {}, () => plain(ac('phones'), 0.4));
+  if (A.phones) add('phones', { overHat: s.hat !== 'none' && s.hat !== 'visor' && s.hat !== 'bandana' }, () => plain(ac('phones'), 0.4));
   if (A.goggles) add('goggles', {}, () => plain(0x1c1c1e, 0.4));
   if (A.gloves) add('glove', { fingerless: false }, () => cloth(ac('gloves'), 'cotton', 40, 0.7));
   if (A.fingerless) add('glove', { fingerless: true }, () => cloth(ac('fingerless'), 'cotton', 40, 0.7));

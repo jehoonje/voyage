@@ -139,13 +139,21 @@ const packBody = (big) => (x, y, z) => {
   if (big) d = smin(d, ellipsoid(x, y, z, [0, 0.86, -0.18], [0.13, 0.045, 0.09]), 0.03);
   return smin(d, big ? roundBox(x, y, z, [0, 0.55, -0.285], [0.09, 0.08, 0.02], 0.02) : roundBox(x, y, z, [0, 0.52, -0.215], [0.075, 0.06, 0.012], 0.012), 0.02);
 };
+/* A shoulder strap's path, laid on the jacket rather than through it: up the back from the pack, over the
+   shoulder outside the collar, and down the chest close to the cloth (measured off the jacket's surface:
+   top of the shoulder ≈ y 0.752 at x 0.085, chest ≈ z 0.07). r: strap half-thickness. */
+const SHOULDER = [[0.088, 0.64, -0.1], [0.088, 0.705, -0.088], [0.09, 0.766, -0.01], [0.088, 0.72, 0.062], [0.09, 0.64, 0.084], [0.1, 0.55, 0.08]];
+function shoulderStrap(ax, y, z, r) {
+  let d = Infinity;
+  for (let i = 0; i < SHOULDER.length - 1; i++) d = smin(d, cone(ax, y, z, SHOULDER[i], SHOULDER[i + 1], r, r), 0.012);
+  return d;
+}
 function straps(o) {
   return (x, y, z) => {
     const ax = Math.abs(x);
-    let d = cone(ax, y, z, [0.068, 0.74, -0.1], [0.072, 0.762, 0.03], 0.011, 0.011);
-    d = smin(d, cone(ax, y, z, [0.072, 0.762, 0.03], [0.076, 0.6, 0.106], 0.011, 0.011), 0.02);
-    d = smin(d, cone(ax, y, z, [0.076, 0.6, 0.106], [0.11, 0.48, 0.07], 0.007, 0.007), 0.012);
-    if (o.sternum) d = Math.min(d, cone(x, y, z, [-0.074, 0.645, 0.106], [0.074, 0.645, 0.106], 0.006, 0.006));
+    let d = shoulderStrap(ax, y, z, 0.011);
+    d = smin(d, cone(ax, y, z, [0.1, 0.55, 0.08], [0.12, 0.47, 0.05], 0.007, 0.007), 0.012);
+    if (o.sternum) d = Math.min(d, cone(x, y, z, [-0.09, 0.645, 0.086], [0.09, 0.645, 0.086], 0.006, 0.006));
     if (o.hipBelt) {
       d = Math.min(d, smax(Math.abs(ellipsoid(x, y, z, [0, 0.455, -0.01], [0.13, 0.03, 0.1])) - 0.008, Math.abs(y - 0.455) - 0.016, 0.005));
       d = smin(d, roundBox(x, y, z, [0, 0.455, 0.1], [0.02, 0.013, 0.007], 0.003), 0.004);
@@ -155,13 +163,13 @@ function straps(o) {
 }
 function vest(x, y, z) {
   let d = Infinity;
-  for (const s of [-1, 1]) d = Math.min(d, roundBox(x, y, z, [s * 0.062, 0.6, 0.098], [0.038, 0.075, 0.016], 0.014));
-  d = Math.min(d, roundBox(x, y, z, [0, 0.6, -0.11], [0.09, 0.1, 0.02], 0.02));
-  const ax = Math.abs(x);
-  return Math.min(d, cone(ax, y, z, [0.06, 0.7, -0.1], [0.062, 0.76, 0.0], 0.012, 0.012), cone(ax, y, z, [0.062, 0.76, 0.0], [0.062, 0.67, 0.1], 0.012, 0.012));
+  for (const s of [-1, 1]) d = Math.min(d, roundBox(x, y, z, [s * 0.066, 0.6, 0.09], [0.038, 0.075, 0.014], 0.012));
+  d = Math.min(d, roundBox(x, y, z, [0, 0.6, -0.096], [0.09, 0.1, 0.018], 0.018));
+  return Math.min(d, shoulderStrap(Math.abs(x), y, z, 0.013)); // over the shoulders, not through them
 }
-const slingBag = (x, y, z) => smin(cone(x, y, z, [-0.07, 0.69, 0.11], [0.1, 0.5, 0.13], 0.032, 0.058), cone(x, y, z, [-0.07, 0.69, 0.11], [-0.09, 0.76, 0.0], 0.012, 0.012), 0.02);
-const slingStrap = (x, y, z) => cone(x, y, z, [-0.09, 0.76, -0.01], [0.13, 0.5, -0.1], 0.011, 0.011);
+const slingBag = (x, y, z) => smin(cone(x, y, z, [-0.07, 0.69, 0.1], [0.1, 0.5, 0.12], 0.032, 0.058), cone(x, y, z, [-0.07, 0.69, 0.1], [-0.09, 0.766, -0.01], 0.012, 0.012), 0.02);
+// across the back on the cloth (the back is at z ≈ −0.075), not through it
+const slingStrap = (x, y, z) => smin(cone(x, y, z, [-0.09, 0.766, -0.01], [-0.03, 0.69, -0.088], 0.011, 0.011), cone(x, y, z, [-0.03, 0.69, -0.088], [0.12, 0.5, -0.088], 0.011, 0.011), 0.02);
 function torusRot(x, y, z, c, R, r, ang, zs = 0.75) { // ring around the body, tilted by ang about z
   const px = x - c[0], py = y - c[1], pz = (z - c[2]) / zs;
   const ca = Math.cos(ang), sa = Math.sin(ang);
@@ -170,7 +178,11 @@ function torusRot(x, y, z, c, R, r, ang, zs = 0.75) { // ring around the body, t
 }
 const ropeSling = (x, y, z) => Math.min(torusRot(x, y, z, [0, 0.58, 0], 0.165, 0.008, -0.62), torusRot(x, y, z, [0.004, 0.565, 0], 0.17, 0.008, -0.6), torusRot(x, y, z, [-0.004, 0.595, 0], 0.16, 0.008, -0.64));
 const ropeBelt = (x, y, z) => Math.min(torusRot(x, y, z, [0, 0.46, 0], 0.13, 0.0075, 0, 0.8), cone(x, y, z, [0.03, 0.46, 0.105], [0.05, 0.33, 0.11], 0.007, 0.007), cone(x, y, z, [0.02, 0.46, 0.105], [-0.01, 0.36, 0.115], 0.007, 0.007));
-const phones = (x, y, z) => { const ax = Math.abs(x); return smin(smax(Math.abs(ellipsoid(x, y, z, [0, 1.03, -0.02], [0.2, 0.225, 0.05])) - 0.012, 1.03 - y, 0.01), cone(ax, y, z, [0.165, 0.995, -0.02], [0.21, 0.995, -0.02], 0.06, 0.055), 0.015); };
+/** over a hat the band rides higher and wider, so it sits on the hat instead of inside it */
+const phones = (overHat) => (x, y, z) => {
+  const ax = Math.abs(x), R = overHat ? [0.222, 0.285, 0.05] : [0.2, 0.225, 0.05], cx = overHat ? 0.178 : 0.165;
+  return smin(smax(Math.abs(ellipsoid(x, y, z, [0, 1.03, -0.02], R)) - 0.012, 1.03 - y, 0.01), cone(ax, y, z, [cx, 0.995, -0.02], [cx + 0.045, 0.995, -0.02], 0.06, 0.055), 0.015);
+};
 const glove = (fingerless) => (x, y, z) => Math.min(...[-1, 1].map((s) => smax(hand(x, y, z, s) - 0.0035, fingerless ? (ARM(s).wr[1] - 0.07) - y : -1, 0.003)));
 
 /* ================= hats ================= */
@@ -298,7 +310,7 @@ export const HATS = {
   none: { name: 'None' },
   ballcap: { name: 'Ball cap' }, camp: { name: 'Camp cap' }, plaidcap: { name: 'Plaid cap', tex: 'plaid', texScale: 9 }, mesh: { name: 'Mesh running cap', tex: 'mesh' },
   bucket: { name: 'Bucket hat' }, rollbeanie: { name: 'Roll-up beanie', tex: 'knit' }, pombeanie: { name: 'Pom-pom beanie', tex: 'knit', cut: 1.05 },
-  bandana: { name: 'Bandana' }, visor: { name: 'Visor' },
+  bandana: { name: 'Bandana' }, visor: { name: 'Visor', cut: 0 }, // a visor is only a band: the hair shows on top
 };
 /** tops: geometry params in g; accent is the zip/trim colour unless noted */
 export const TOPS = {
@@ -399,11 +411,11 @@ export function partShape(kind, p = {}) {
     case 'pack': return { sdf: packBody(p.big), box: BOX.bag, cell: 0.005, bones: 'chest' };
     case 'straps': return { sdf: straps(p), box: BOX.bag, cell: 0.0032, bones: p.hipBelt ? 'harness' : 'chest' };
     case 'vest': return { sdf: vest, box: BOX.bag, cell: 0.004, bones: 'chest' };
-    case 'sling': return { sdf: slingBag, box: BOX.bag, cell: 0.004, bones: 'chest' };
+    case 'sling': return { sdf: slingBag, box: [[-0.2, 0.38, -0.2], [0.24, 0.85, 0.24]], cell: 0.004, bones: 'chest' }; // reaches forward of the chest: a box that cut it showed a hole
     case 'slingStrap': return { sdf: slingStrap, box: BOX.bag, cell: 0.0035, bones: 'chest' };
     case 'rope': return { sdf: ropeSling, box: [[-0.26, 0.38, -0.18], [0.26, 0.8, 0.18]], cell: 0.003, bones: 'chest' };
     case 'ropeBelt': return { sdf: ropeBelt, box: [[-0.17, 0.3, -0.14], [0.17, 0.5, 0.14]], cell: 0.003, bones: 'hips' };
-    case 'phones': return { sdf: phones, box: [[-0.26, 0.92, -0.1], [0.26, 1.28, 0.06]], cell: 0.0035, bones: 'skull' };
+    case 'phones': return { sdf: phones(p.overHat), box: [[-0.29, 0.92, -0.1], [0.29, 1.35, 0.06]], cell: 0.0035, bones: 'skull' };
     case 'goggles': return { sdf: goggles, box: [[-0.22, 1.13, -0.22], [0.22, 1.25, 0.22]], cell: 0.003, bones: 'skull' };
     case 'hat': return { sdf: HAT_SDF[p.hat], box: BOX.hat, cell: 0.0042, bones: 'skull' };
     case 'hair': {

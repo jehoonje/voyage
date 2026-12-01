@@ -446,6 +446,28 @@ document.getElementById('stClose').addEventListener('click', () => { camp.stopLo
 document.getElementById('workStop').addEventListener('click', () => { work.cancel('Stopped by hand'); refreshContext(); });
 campBtn.addEventListener('click', () => setMenu(campMenu.hidden));
 const rideBtn = document.getElementById('rideBtn');
+/* the sign-in card's tip: a different one every few seconds, fading between them */
+const TIPS = [
+  'New ground fills in your map and gives XP. Reach a region before anyone else and your name stays on it.',
+  'Sit by any lit campfire and cook your catch for a burst of speed.',
+  'Make camps in different places, then travel between them from the fire.',
+  'Some fish only bite at night, at dawn or in the rain.',
+  'A "?" on the radar is a mine or ruin you haven’t found yet.',
+  'The higher your level, the faster the rides you can call.',
+  'Pitch a tent and set up a telescope to find the constellations at night.',
+  'Every new kind of terrain you reach gives you a perk.',
+];
+{
+  const tipEl = document.getElementById('tipText');
+  let ti = Math.floor(Math.random() * TIPS.length);
+  const showTip = () => { tipEl.textContent = tt(TIPS[ti]); };
+  showTip();
+  setInterval(() => {
+    if (document.getElementById('start').hidden) return;
+    tipEl.classList.add('out');
+    setTimeout(() => { ti = (ti + 1) % TIPS.length; showTip(); tipEl.classList.remove('out'); }, 350);
+  }, 6000);
+}
 // the bag's Map tab: the pause screen's map is the explorer's map itself
 document.getElementById('tabMap').addEventListener('click', () => { inventory.close(); if (!tour.active && !map.open) map.toggle(); });
 rideBtn.addEventListener('click', () => { setMenu(false); setEmoteMenu(false); vehicles.toggleMenu(); });

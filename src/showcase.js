@@ -8,7 +8,7 @@ export const SLIDES = [
   { id: 'fire', kicker: 'Pull up a log', title: 'Share a fire', text: 'Sit at anyone’s campfire. Cook your catch for a burst of speed, and travel between the camps you’ve made.' },
   { id: 'mine', kicker: 'Into the mountains', title: 'Mines and gear', text: 'Follow timbered tunnels into the rock for iron, copper, coal and crystal. Craft a pickaxe, a lantern, boots and a compass.' },
   { id: 'stars', kicker: 'When night falls', title: 'Read the sky', text: 'Pitch a tent to rest, set up a telescope, and find all eight constellations turning overhead.' },
-  { id: 'ride', kicker: 'Go farther', title: 'Rides and rafts', text: 'A kick scooter at Lv.2, a trail buggy at Lv.4, a hovercraft at Lv.6. Or lash logs into a raft and row the river.' },
+  { id: 'ride', kicker: 'Go farther', title: 'Rides and rafts', text: 'The higher your level, the faster the rides you can call. Or lash logs into a raft and row down the river.' },
   { id: 'ruins', kicker: 'Leave your mark', title: 'Ruins and first finds', text: 'Touch the runes in the order the altar shows. Reach a region before anyone else and your name stays on the map.' },
 ];
 const DWELL = 5200; // ms on each slide before it moves on by itself
