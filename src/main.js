@@ -27,7 +27,8 @@ import { createWeather } from './weather.js';
 import { createAmbience } from './ambience.js';
 import { createFish } from './fish.js';
 import { createFishing, SPECIES } from './fishing.js';
-import { createRafts, RAFT_COST } from './raft.js';
+import { createRafts, BOATS } from './raft.js';
+import { createGlider } from './glider.js';
 import { createVehicles, VEHICLES } from './vehicles.js';
 import { models } from './glb.js';
 import { createMines, sitesNear as mineSites } from './mines.js';
@@ -169,8 +170,9 @@ const fishing = createFishing({
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); },
 });
 const emotes = createEmotes({ onEmote: (k) => net.event('emote', { k }) });
-const raft = createRafts({ scene, P, hero, progress, fx, onPickup: (txt) => inventory.flash(txt), work });
+const raft = createRafts({ scene, P, hero, progress, fx, onPickup: (txt) => inventory.flash(txt), work, models });
 bots.setRafts(raft); // a bot may hop on your raft now and then
+const glider = createGlider({ scene, P, progress, models, fx }); // paragliding from Lv.8
 // level-gated rides (V or the Ride panel): a scooter, a buggy, a hovercraft (see vehicles.js)
 const vehicles = createVehicles({ scene, P, progress, world, fires, fx, build: work, mountOnSummon: true }); // called behind the gauge, ridden at once, stowed on stepping off
 physics.setHulls(() => [...raft.colliders(), ...vehicles.colliders()]); // a raft and a parked ride are things you walk into
@@ -200,6 +202,8 @@ const input = createInput({
   onJump() {
     if (tour.blocking) return;
     if (work.busy) return work.cancel('Stopped by hand');
+    if (!P.grounded && glider.canDeploy()) { glider.deploy(); refreshContext(); return; } // in the air, high enough: open the wing
+    if (glider.active) return;
     if (!actions.busy && !raft.aboard && !camp.busy && !camp.observing) { physics.jump(P); if (P.vy > 0 || !P.grounded) tour.event('jump'); }
   },
   onMap: () => { if (!tour.active) map.toggle(); },
@@ -270,7 +274,9 @@ const OreLabel = { iron: 'Mine iron', copper: 'Mine copper', coal: 'Mine coal', 
 function refreshContext() {
   let mode = '', label = '';
   nearProp = null; nearOre = null; nearRune = null;
-  if (raft.busy) { /* lashing logs together: no other action while the hands are full */ }
+  if (glider.active) { /* flying: the stick steers, Run is the speed bar, the ground lands you */ }
+  else if (!P.grounded && glider.canDeploy()) { mode = 'glide'; label = tt('Paraglide'); }
+  else if (raft.busy) { /* lashing logs together: no other action while the hands are full */ }
   else if (camp.observing) { mode = 'closelook'; label = tt('Step back'); } // E closes it; the panel's own button is the one on screen
   else if (raft.aboard) { mode = 'stepOff'; label = tt('Step off'); }
   else if (vehicles.riding) { mode = 'park'; label = tt('Get off'); }
@@ -278,7 +284,10 @@ function refreshContext() {
   else if (fishing.active) {
     mode = 'reel';
     label = tt({ bite: 'Strike!', fight: 'Hold to reel in', trophy: 'Nice catch!', show: 'Nice catch!' }[fishing.state] || 'Reel in');
-  } else if (raft.nearRaft()) { mode = 'board'; label = tt('Board the raft'); }
+  } else if (raft.nearRaft()) {
+    const k = raft.nearRaft().kind || 'raft';
+    mode = 'board'; label = k === 'raft' ? tt('Board the raft') : tt('Board the {boat}', { boat: tt(BOATS[k].name).toLowerCase() });
+  }
   else if (actions.sitting) { mode = 'stand'; label = tt('Stand up'); }
   else if (!actions.busy && !props.busy && !mines.busy && !ruins.busy && !P.swim) {
     nearTree = world.nearestTree(P.x, P.z, 2.8);
@@ -300,6 +309,7 @@ function refreshContext() {
     else if (nearTree) { mode = 'chop'; label = tt('Chop'); }
     else if (nearSign && nearSign.mine) { mode = 'unsign'; label = tt('Take down your sign'); }
   }
+  if (!mode && glider.canDeploy()) { mode = 'glide'; label = tt('Paraglide'); } // at the top of a slope, facing down it
   const lbl = mode + label;
   if (lbl !== ctxMode) { ctxMode = lbl; ctxBtn.hidden = !mode; ctxBtn.textContent = label; ctxBtn.dataset.mode = mode; }
   // at the telescope the panel carries its own Step back button: the gold pill below it would be a
@@ -311,7 +321,7 @@ function refreshContext() {
   document.body.classList.toggle('fight', fishing.state === 'fight');
   const busy = (actions.busy && !actions.sitting) || raft.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing; // sitting by a fire you can still open the camp menu
   document.body.classList.toggle('busy', busy); // aboard a raft the stick still rows, so it stays live
-  document.body.classList.toggle('aboard', raft.aboard || vehicles.riding); // emotes need both feet on the ground
+  document.body.classList.toggle('aboard', raft.aboard || vehicles.riding || glider.active); // emotes need both feet on the ground
   // A menu opened on purpose stays open until the player closes it or picks an item: only an action
   // that takes the hands (or a raft being built) shuts it. While rowing, Make stays put — its
   // land actions show as disabled with the reason, so nothing is silently taken away.
@@ -321,6 +331,7 @@ function refreshContext() {
 }
 function doContext() {
   const mode = ctxBtn.dataset.mode;
+  if (mode === 'glide') { glider.deploy(); refreshContext(); return; }
   if (mode === 'stepOff') raft.stepOff();
   else if (mode === 'closelook') camp.stopLooking();
   else if (mode === 'stargaze') camp.look();
@@ -367,7 +378,8 @@ function menuItems() {
     else items.push(['camp', tt('Make camp'), tt('{n} wood · you have {have}', { n: CAMP_COST, have: wood }), wood < CAMP_COST]);
     if (!ab) {
       const spot = raft.launchSpot();
-      items.push(['raft', tt('Launch a raft'), spot ? tt('{n} wood · you have {have}', { n: RAFT_COST, have: wood }) : tt('Stand by the water to launch one'), !spot || wood < RAFT_COST]);
+      const bk = BOATS[raft.kind];
+      items.push(['raft', tt('Launch a {boat}', { boat: tt(bk.name).toLowerCase() }), spot ? tt('{n} wood · you have {have}', { n: bk.cost, have: wood }) : tt('Stand by the water to launch one'), !spot || wood < bk.cost]);
     }
     const signed = wdb.canWrite || NET_LOCAL;
     items.push(['sign', tt('Put up a sign'), ab ? tt('Step off the raft first') : signed ? tt('{n} wood · anyone can read it', { n: SIGN_COST }) : tt('Sign in to leave signs for others'), ab || !signed || wood < SIGN_COST]);
@@ -737,14 +749,17 @@ function step(now) {
   P.runPace = perks.run; P.swimPace = perks.swim;
   /* aboard a raft the stick rows instead of walking (see raft.js) */
   let wish = null;
-  if ((raft.aboard || vehicles.riding) && !actions.busy && !hero.edging) {
+  if ((raft.aboard || vehicles.riding || glider.active) && !actions.busy && !hero.edging) {
     const rx = fwdX * -inp.y + rgtX * inp.x, rz = fwdZ * -inp.y + rgtZ * inp.x;
     const rl = Math.hypot(rx, rz);
     wish = rl > 0.01 ? { x: rx / rl, z: rz / rl, mag: Math.min(1, inp.mag) } : { x: 0, z: 0, mag: 0 };
   }
-  const raftPose = raft.update(dt, now, wish);
-  const vehPose = vehicles.update(dt, now, raft.aboard ? null : wish);
-  const ph = raft.aboard || vehicles.riding ? { impact: 0, splash: 0 } : physics.step(P, dt, wx, wz, inp.run && !actions.busy);
+  const flying = glider.active;
+  const glidePose = flying ? glider.update(dt, now, wish, inp.run) : null;
+  const raftPose = raft.update(dt, now, flying ? null : wish);
+  const vehPose = vehicles.update(dt, now, raft.aboard || flying ? null : wish);
+  const ph = raft.aboard || vehicles.riding || flying ? { impact: 0, splash: 0 } : physics.step(P, dt, wx, wz, inp.run && !actions.busy);
+  if (flying && !glider.active) refreshContext(); // just landed
   if (wasSwim && !P.swim && P.grounded && P.y - SWIM_Y > 0.35) { // reached a bank: haul out
     hero.edge(P.y - SWIM_Y); P.vx *= 0.2; P.vz *= 0.2;
   }
@@ -757,7 +772,7 @@ function step(now) {
 
   // animate from actual ground speed so inertia and slopes show in the stride
   const hs = Math.hypot(P.vx, P.vz);
-  hero.animate(dt, P, hs, campPose || raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
+  hero.animate(dt, P, hs, glidePose || campPose || raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
   raft.postUpdate(now, dt);
   fishing.update(dt);
 

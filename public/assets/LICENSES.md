@@ -62,3 +62,11 @@ lives at `tools/fetch-assets.py`.
 Each one: <https://creativecommons.org/publicdomain/zero/1.0/> · source page in `manifest.json`.
 
 No attribution is required by CC0; it is given here because the work deserves it.
+
+## Supplied with the project
+
+| File | What it is | Where it came from | Used as |
+|---|---|---|---|
+| `rowboat.glb` | Wooden rowboat with two oars | supplied by the project owner | Rowboat (Lv.5 on the water) |
+| `motorboat.glb` | Rigid inflatable with outboard and console | supplied by the project owner | Motorboat (Lv.7 on the water) |
+| `paraglider.glb` | Paraglider: canopy, lines, risers, harness | made for this game in Blender — `tools/paraglider.blend.py` | Paraglider (Lv.8) |
