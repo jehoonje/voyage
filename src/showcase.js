@@ -11,7 +11,7 @@ export const SLIDES = [
   { id: 'ride', kicker: 'Go farther', title: 'Rides and rafts', text: 'The higher your level, the faster the rides you can call. Or lash logs into a raft and row down the river.' },
   { id: 'ruins', kicker: 'Leave your mark', title: 'Ruins and first finds', text: 'Touch the runes in the order the altar shows. Reach a region before anyone else and your name stays on the map.' },
 ];
-const DWELL = 5200; // ms on each slide before it moves on by itself
+const DWELL = 8000; // ms on each slide before it moves on by itself (time to read the line and look at the shot)
 const src = (id, land) => `/assets/showcase/${id}-${land ? 'l' : 'p'}.webp`;
 const landscape = () => matchMedia('(orientation: landscape)').matches;
 
