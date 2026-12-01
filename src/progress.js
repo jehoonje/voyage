@@ -2,13 +2,28 @@
 import { hash2 } from './noise.js';
 import { sample, biome, BIOME_NAME } from './world.js';
 import { store } from './store.js';
+import { perksFor, PERKS } from './perks.js';
+import { serverNow } from './clock.js';
+import { t as tt, isKo } from './i18n.js';
 
 export const CELL = 16;
-const REVEAL = 3, REGION = 350, SAVE_KEY = 'mjdr-save';
-const need = (l) => 60 + l * 45;
+export const REGION = 350;
+const SAVE_KEY = 'mjdr-save';
+/** materials don't take a bag slot; everything else (each kind of fish…) takes one.
+ *  forage (what you pick off the ground) doesn't either, so a walk never fills the bag */
+const NO_SLOT = new Set(['wood', 'shell', 'berry', 'mushroom', 'flowers', 'fruit', 'crystal', 'iron', 'copper', 'coal', 'quartz']);
+/* The curve: a first level in a few minutes of walking, then each one a little longer.
+   XP to the next level: Lv.1 100 · Lv.2 175 · Lv.3 280 · Lv.4 415 · Lv.5 580 · Lv.6 775
+   (in all: Lv.2 at 100, Lv.3 at 275, Lv.4 at 555, Lv.6 at 1550). */
+const need = (l) => 100 + 60 * (l - 1) + 15 * (l - 1) ** 2;
+/** new ground pays half an XP a cell (16 m): a straight walk earns about 100 XP every 450 m */
+const CELL_XP = 0.5;
+export const TERRAIN_XP = 60, REGION_XP = 15;
 /** each level up to 6 makes you a little quicker on your feet: ×1.00 at Lv.1 … ×1.30 at Lv.6 */
-export const PACE_MAX_LVL = 6, FISH_LVL = 3;
-export const paceFor = (lvl) => 1 + 0.06 * (Math.min(lvl, PACE_MAX_LVL) - 1);
+export const PACE_MAX_LVL = 6, FISH_LVL = 2, GLIDE_LVL = 8; // fishing opens with the first level: the walk has just taught it
+// every level is a little quicker: 6% a level to Lv.6, then 3% a level (a ceiling only far beyond play, ×2)
+export const paceFor = (lvl) => Math.min(2, 1 + 0.06 * (Math.min(lvl, PACE_MAX_LVL) - 1) + 0.03 * Math.max(0, lvl - PACE_MAX_LVL));
+export const CRAMPON_SNOWFIELDS = 3; // snowfield regions found before you earn crampons
 
 const ADJ = ['Whispering', 'Forgotten', 'Golden', 'Misty', 'Silent', 'Crimson', 'Starlit', 'Windswept', 'Ancient', 'Azure', 'Silver', 'Shadow', 'Dawn', 'Echoing'];
 const NOUN = {
@@ -16,16 +31,30 @@ const NOUN = {
   desert: ['Desert', 'Dunes', 'Wastes'], meadow: ['Meadow', 'Fields', 'Hills'], forest: ['Forest', 'Woods', 'Trail'],
   jungle: ['Wilds', 'Jungle', 'Tangle'], mountain: ['Range', 'Peak', 'Highlands'], snow: ['Snowfields', 'Icecap', 'Frost Ridge'],
 };
-function regionName(rx, rz, b) {
-  const a = hash2(rx * 13 + 5, rz * 29 - 7), c = hash2(rx - 3, rz * 3 + 1), ns = NOUN[b];
-  return ADJ[Math.floor(a * ADJ.length)] + ' ' + ns[Math.floor(c * ns.length)];
+// the same names in Korean, word for word in the same order (so a place keeps its name across languages)
+const ADJ_KO = ['속삭이는', '잊힌', '황금빛', '안개 낀', '고요한', '진홍빛', '별빛', '바람 부는', '오래된', '쪽빛', '은빛', '그늘진', '새벽', '메아리치는'];
+const NOUN_KO = {
+  sea: ['바다', '해변', '해협'], river: ['강', '시내', '여울'], beach: ['해안', '모래밭', '모래톱'],
+  desert: ['사막', '모래언덕', '황무지'], meadow: ['초원', '들판', '언덕'], forest: ['숲', '수풀', '오솔길'],
+  jungle: ['밀림', '정글', '덤불'], mountain: ['산맥', '봉우리', '고원'], snow: ['설원', '빙원', '서리 능선'],
+};
+export function regionName(rx, rz, b) {
+  const a = hash2(rx * 13 + 5, rz * 29 - 7), c = hash2(rx - 3, rz * 3 + 1);
+  const adj = isKo ? ADJ_KO : ADJ, ns = (isKo ? NOUN_KO : NOUN)[b];
+  return adj[Math.floor(a * adj.length)] + ' ' + ns[Math.floor(c * ns.length)];
 }
 
 export function createProgress() {
   const $ = (id) => document.getElementById(id);
-  const st = { xp: 0, lvl: 1, items: {}, cells: new Set(), regions: new Set(), biomes: new Set() };
-  let dirty = false, lastCell = '', lastPlace = '';
-  const itemListeners = [];
+  // codex: per fish { n, best (cm), where (terrain of the first one) }; buffs: { speed|bite: { until (server ms), k } }
+  const st = { xp: 0, lvl: 1, items: {}, cells: new Set(), regions: new Set(), biomes: new Set(), codex: {}, buffs: {}, name: '', guideDone: false, mines: new Set(), craft: {}, ruins: new Set(), tent: null, scope: null, stars: [], restAt: 0 };
+  let dirty = false, lastCell = '', lastPlace = '', perks = perksFor(st.biomes), cellXp = 0;
+  const itemListeners = [], regionListeners = [];
+  /** +1 to how far you can see (map reveal) while a sight buff is running */
+  const sightBonus = () => { const b = st.buffs.sight; return b && b.until > serverNow() ? Math.round(b.k) : 0; };
+  const snowfields = () => { let n = 0; for (const k of st.regions) if (k.endsWith(',snow')) n++; return n; };
+  const refreshPerks = () => { perks = perksFor(st.biomes); itemListeners.forEach((f) => f()); };
+  const slotsUsed = () => Object.keys(st.items).filter((k) => st.items[k] > 0 && !NO_SLOT.has(k)).length;
 
   // toasts
   const queue = [];
@@ -34,19 +63,55 @@ export function createProgress() {
     const q = queue.shift();
     if (!q) { busy = false; return; }
     busy = true;
-    $('toastK').textContent = q[0]; $('toastT').textContent = q[1]; $('toastX').textContent = q[2];
+    $('toastK').textContent = tt(q[0]); $('toastT').textContent = q[1]; $('toastX').textContent = q[2]; // the kind is an English key (filters use it)
     const el = $('toast');
     el.classList.add('on');
     setTimeout(() => { el.classList.remove('on'); setTimeout(next, 500); }, 2300);
   }
-  const toast = (k, t, x) => { queue.push([k, t, x]); if (!busy) next(); };
+  // the place name at the side: held back while notices are up in the middle, then 2 s more
+  const PLACE_AFTER = 2000;
+  const placeShown = [];
+  let placeKey = '', placeTimer = 0;
+  const toastsQuiet = () => (!busy && !queue.length) || document.body.classList.contains('toast-off');
+  function showPlace(rk) {
+    placeKey = rk; clearTimeout(placeTimer);
+    const pl = $('place');
+    pl.classList.remove('enter'); pl.classList.add('wait');
+    let quietFor = 0, hadToast = false;
+    const tick = () => {
+      if (placeKey !== rk) return;
+      if (!toastsQuiet()) { hadToast = true; quietFor = 0; }
+      else quietFor += 200;
+      // nothing was said: in it comes at once; after a notice: two seconds after it went
+      if (quietFor >= (hadToast ? PLACE_AFTER + 300 : 250)) {
+        pl.classList.remove('wait'); void pl.offsetWidth; pl.classList.add('enter');
+        placeShown.forEach((f) => f(rk));
+        return;
+      }
+      placeTimer = setTimeout(tick, 200);
+    };
+    placeTimer = setTimeout(tick, 60); // the region's own notice is queued in the same step: let it start first
+  }
+  let toastFilter = null; // the first-visit walk keeps its own few words on screen and lets the rest go
+  const toast = (k, t, x) => { if (toastFilter && !toastFilter(k)) return; queue.push([k, t, x]); if (!busy) next(); };
 
+  let shownKm = -1, upTimer = 0;
   function hud() {
     const nd = need(st.lvl);
-    $('lvl').textContent = 'Me Lv.' + st.lvl;
+    $('lvl').textContent = tt('Lv.{n}', { n: st.lvl });
     $('xpbar').style.width = (st.xp / nd) * 100 + '%';
     $('xptxt').textContent = st.xp + ' / ' + nd + ' XP';
-    $('area').textContent = areaKm2().toFixed(2) + ' km²';
+    const km = areaKm2();
+    $('area').textContent = km.toFixed(2) + ' km²';
+    // walking new ground ticks the counter up, like money coming in: a small "+0.01" rises off it
+    const up = shownKm >= 0 ? km - shownKm : 0;
+    if (up >= 0.005) {
+      const el = $('areaUp');
+      el.textContent = '+' + up.toFixed(2);
+      el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+      clearTimeout(upTimer); upTimer = setTimeout(() => el.classList.remove('on'), 1500);
+    }
+    if (up >= 0.005 || shownKm < 0 || up < 0) shownKm = km;
   }
   const areaKm2 = () => (st.cells.size * CELL * CELL) / 1e6;
 
@@ -54,9 +119,12 @@ export function createProgress() {
     st.xp += n; dirty = true;
     while (st.xp >= need(st.lvl)) {
       st.xp -= need(st.lvl); st.lvl++;
-      const note = st.lvl === FISH_LVL ? 'Fishing unlocked · a little quicker on your feet'
-        : st.lvl <= PACE_MAX_LVL ? 'A little quicker on your feet' : 'Farther places are calling';
-      toast('Level up', 'Me Lv.' + st.lvl, note);
+      const note = st.lvl === FISH_LVL ? tt('Now you can fish by the water')
+        : st.lvl === 5 ? tt('Now you can build a rowboat by the water')
+          : st.lvl === 7 ? tt('Now you can build a motorboat by the water')
+            : st.lvl === GLIDE_LVL ? tt('Now you can paraglide · jump from somewhere high')
+              : tt('You walk a little faster');
+      toast('Level up', tt('Lv.{n}', { n: st.lvl }), note);
     }
     hud();
   }
@@ -66,12 +134,53 @@ export function createProgress() {
   }
 
   return {
+    /** crampons: earned by finding enough snowfields; no slipping on snowy slopes */
+    get crampons() { return snowfields() >= CRAMPON_SNOWFIELDS; },
     state: st,
     areaKm2,
     toast,
+    /** the place name has come in at the side (after any notices): f(regionKey) */
+    onPlaceShown(f) { placeShown.push(f); },
+    /** is the current place's name on screen yet */
+    get placeIn() { return !$('place').classList.contains('wait'); },
     gain,
     count: (id) => st.items[id] || 0,
-    addItem(id, n) { st.items[id] = (st.items[id] || 0) + n; dirty = true; itemListeners.forEach((f) => f()); },
+    /** add n of an item; false if it's a new kind and every bag slot is taken */
+    addItem(id, n) {
+      if (!st.items[id] && !NO_SLOT.has(id) && slotsUsed() >= perks.slots) return false;
+      st.items[id] = (st.items[id] || 0) + n; dirty = true; itemListeners.forEach((f) => f());
+      return true;
+    },
+    get perks() { return perks; },
+    slots: () => ({ used: slotsUsed(), max: perks.slots }),
+    /** note a catch in the field guide; returns { first, record } */
+    logCatch(species, cm, where) {
+      const c = st.codex[species] || (st.codex[species] = { n: 0, best: 0, where });
+      const first = c.n === 0, record = !first && cm > c.best, prev = c.best;
+      c.n++; c.best = Math.max(c.best, cm); dirty = true;
+      return { first, record, prev };
+    },
+    /** a food buff: kind 'speed' | 'bite', k = strength, for secs */
+    addBuff(kind, k, secs) {
+      const now = serverNow(), cur = st.buffs[kind];
+      const left = cur && cur.until > now ? cur.until - now : 0;
+      st.buffs[kind] = { k: Math.max(k, cur && left ? cur.k : 0), until: now + Math.max(left, secs * 1000) };
+      dirty = true;
+    },
+    /** current strength of a buff (0 if none), and ms left */
+    buff(kind) { const b = st.buffs[kind]; const left = b ? b.until - serverNow() : 0; return left > 0 ? { k: b.k, left } : { k: 0, left: 0 }; },
+    setName(n) { st.name = n; dirty = true; },
+    /** note a mine you have been inside; false if it was already known */
+    findMine(key) { if (st.mines.has(key)) return false; st.mines.add(key); dirty = true; itemListeners.forEach((f) => f()); return true; },
+    minesFound() { return st.mines.size; },
+    /** note a ruin whose altar you have opened; false if it was already known */
+    findRuin(key) { if (st.ruins.has(key)) return false; st.ruins.add(key); dirty = true; return true; },
+    ruinsFound() { return st.ruins.size; },
+    /** f(kind) → whether a toast of that kind shows; null shows everything */
+    setToastFilter(f) { toastFilter = f; if (f) for (let i = queue.length - 1; i >= 0; i--) if (!f(queue[i][0])) queue.splice(i, 1); },
+    setGuideDone() { st.guideDone = true; dirty = true; },
+    /** f(regionKey, name, isNewForMe) when the player walks into a region */
+    onRegion(f) { regionListeners.push(f); },
     /** remove n of an item; false (and nothing removed) if there aren't enough */
     takeItem(id, n) {
       if ((st.items[id] || 0) < n) return false;
@@ -88,11 +197,18 @@ export function createProgress() {
       st.items = s.items || (s.wood ? { wood: s.wood } : {});
       itemListeners.forEach((f) => f());
       st.cells = new Set(s.cells); st.regions = new Set(s.regions); st.biomes = new Set(s.biomes);
+      st.codex = s.codex || {}; st.buffs = s.buffs || {}; if (s.name) st.name = s.name;
+      st.mines = new Set(s.mines || []); st.craft = s.craft || {}; st.ruins = new Set(s.ruins || []);
+      st.tent = s.tent || null; st.scope = s.scope || null; st.stars = s.stars || []; st.restAt = s.restAt || 0;
+      st.guideDone = s.guideDone ?? (s.lvl >= 2); // saves from before the guide: only new-ish players get it
+      refreshPerks();
       hud();
       return { x: s.x, z: s.z };
     },
     reset() {
-      st.xp = 0; st.lvl = 1; st.items = {}; itemListeners.forEach((f) => f()); st.cells.clear(); st.regions.clear(); st.biomes.clear();
+      st.xp = 0; st.lvl = 1; st.items = {}; st.cells.clear(); st.regions.clear(); st.biomes.clear(); st.codex = {}; st.buffs = {}; st.guideDone = false; st.mines.clear(); st.craft = {}; st.ruins.clear();
+      st.tent = null; st.scope = null; st.stars = []; st.restAt = 0;
+      refreshPerks();
       dirty = true; hud();
     },
     save(px, pz) {
@@ -100,6 +216,8 @@ export function createProgress() {
       dirty = false;
       store.set(SAVE_KEY, {
         xp: st.xp, lvl: st.lvl, items: st.items, cells: [...st.cells], regions: [...st.regions], biomes: [...st.biomes], x: px, z: pz,
+        codex: st.codex, buffs: st.buffs, name: st.name, guideDone: st.guideDone, mines: [...st.mines], craft: st.craft, ruins: [...st.ruins],
+        tent: st.tent, scope: st.scope, stars: st.stars, restAt: st.restAt,
       });
     },
     /** reveal cells around the player, award XP, announce regions */
@@ -108,12 +226,13 @@ export function createProgress() {
       if (key !== lastCell) {
         lastCell = key;
         let n = 0;
-        for (let j = -REVEAL; j <= REVEAL; j++) for (let i = -REVEAL; i <= REVEAL; i++) {
-          if (i * i + j * j > REVEAL * REVEAL + 1) continue;
+        const R = perks.reveal + sightBonus();
+        for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
+          if (i * i + j * j > R * R + 1) continue;
           const k = ci + i + ',' + (cj + j);
           if (!st.cells.has(k)) { st.cells.add(k); n++; }
         }
-        if (n) gain(n);
+        if (n) { cellXp += n * CELL_XP; const whole = Math.floor(cellXp); if (whole) { cellXp -= whole; gain(whole); } }
       }
       const b = biome(sample(px, pz)), rx = Math.floor(px / REGION), rz = Math.floor(pz / REGION);
       const rk = rx + ',' + rz + ',' + b;
@@ -121,10 +240,20 @@ export function createProgress() {
         lastPlace = rk;
         const nm = regionName(rx, rz, b);
         $('placeName').textContent = nm;
-        $('placeBiome').textContent = BIOME_NAME[b];
-        if (!st.biomes.has(b)) { st.biomes.add(b); toast('New terrain', BIOME_NAME[b], '+100 XP'); gain(100); }
-        else if (!st.regions.has(rk)) { toast('Region discovered', nm, '+25 XP'); gain(25); }
+        $('placeBiome').textContent = tt(BIOME_NAME[b]);
+        // a new place: its name comes in big at the side, then settles (style.css #place.enter) — but not over
+        // a notice in the middle: it waits for the notices to finish, then two more seconds
+        showPlace(rk);
+        const isNew = !st.regions.has(rk);
+        // where a new game begins is home ground: its terrain and region are yours without a fanfare
+        const home = st.regions.size === 0;
+        if (!st.biomes.has(b)) {
+          st.biomes.add(b); refreshPerks();
+          if (!home) { toast('New terrain', tt(BIOME_NAME[b]), tt(PERKS[b].text) + ` · +${TERRAIN_XP} XP`); gain(TERRAIN_XP); }
+        } else if (isNew && !home) { toast('Region discovered', nm, `+${REGION_XP} XP`); gain(REGION_XP); }
         st.regions.add(rk); dirty = true;
+        if (isNew && b === 'snow' && snowfields() === CRAMPON_SNOWFIELDS) toast('New gear', tt('Crampons'), tt('No more slipping on snowy slopes'));
+        regionListeners.forEach((f) => f(rk, nm, isNew, home));
       }
     },
   };

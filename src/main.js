@@ -6,7 +6,7 @@ import { ChunkManager } from './chunks.js';
 import { createEnvironment } from './sky.js';
 import { createCharacter, loadSpec } from './character/character.js';
 import { DEFAULT_SPEC } from './character/parts.js';
-import { createCreator } from './creator.js';
+import { createCreator, randomSpec } from './creator.js';
 import { preventPageZoom } from './nozoom.js';
 preventPageZoom();
 import { createInput } from './input.js';
@@ -26,7 +26,35 @@ import { createPost } from './post.js';
 import { createWeather } from './weather.js';
 import { createAmbience } from './ambience.js';
 import { createFish } from './fish.js';
-import { createFishing } from './fishing.js';
+import { createFishing, SPECIES } from './fishing.js';
+import { createRafts, BOATS } from './raft.js';
+import { createGlider } from './glider.js';
+import { createVehicles, VEHICLES } from './vehicles.js';
+import { models } from './glb.js';
+import { createMines, sitesNear as mineSites } from './mines.js';
+import { createCrafting, GEAR_ORDER } from './crafting.js';
+import { createAutomaton } from './automaton.js';
+import { createRuins, sitesNear as ruinSites } from './ruins.js';
+import { createCamp, TENT_COST, SCOPE_COST, CONSTELLATIONS } from './camp.js';
+import { createWork } from './work.js';
+import { syncClock, worldTime, pinTime, holdTime, unpinTime, serverNow } from './clock.js';
+import { createEmotes, EMOTES } from './emotes.js';
+import { createNet, cleanName } from './net.js';
+import { createWorldDB } from './worlddb.js';
+import { createSigns } from './signs.js';
+import { createBots } from './bots.js';
+import { createBiomeProps } from './biomeProps.js';
+import { COOK, buffChips } from './cooking.js';
+import { CAMP_COST, RELIGHT_COST, SIGN_COST } from './actions.js';
+import { createTour, wantsTour, markTour, tourResult } from './tour.js';
+import { createShowcase, preloadShowcase } from './showcase.js';
+import { createHudLayout } from './hudLayout.js';
+import '@fontsource/anton/latin-400.css'; // numbers and Latin headings: tall and condensed (bundled, no font server needed)
+import '@fontsource/black-han-sans/400.css'; // Korean headings and buttons (split by unicode-range: a page loads only the glyphs it shows)
+import { t as tt, tn as ttn, applyDom, lang as curLang, setLang } from './i18n.js';
+import { createLangPicker } from './langPick.js';
+applyDom(); // the page's own words, in the chosen language, before anything shows
+createLangPicker(); // the flag in the corner of the start screens
 
 // Keep the authored (non-linear) colours looking as designed.
 THREE.ColorManagement.enabled = false;
@@ -53,7 +81,9 @@ const draw = (now) => post.render(scene, camera, now / 1000, env.light.dusk, env
 
 const env = createEnvironment(scene);
 const world = new ChunkManager(scene);
-const DEBUG = new URLSearchParams(location.search); // testing aid: ?at=x,z  &t=0..1 (clock)  &w=weather
+const DEBUG = new URLSearchParams(location.search); // testing aid: ?at=x,z  &t=0..1 (clock)  &w=weather  &net=local (tabs see each other)
+const NET_LOCAL = DEBUG.get('net') === 'local';
+syncClock();
 const weather = createWeather(scene, { force: DEBUG.get('w') });
 const ambience = createAmbience(scene);
 const fish = createFish(scene);
@@ -84,14 +114,16 @@ function updateBio(dt, x, z, snap = false) {
 }
 weather.onChange((st) => {
   if (!started) return;
-  const what = bio.cold > 0.5 ? { rain: ['Snow', 'Snow is starting to fall'], storm: ['Blizzard', 'A fierce blizzard sweeps in'] }
-    : bio.desert > 0.5 ? { rain: ['Sandstorm', 'The sand is starting to blow'], storm: ['Dust storm', "Sand so thick you can't see ahead"] }
-    : { rain: ['Rain', 'Rain is starting to fall'], storm: ['Storm', 'Thunder rolls in'] };
-  const msg = what[st] || (st === 'fog' ? ['Fog', 'A thick fog settles in'] : st === 'clear' ? ['Clear', 'The sky has cleared'] : null);
-  if (msg) progress.toast('Weather', msg[0], msg[1]);
+  const what = bio.cold > 0.5 ? { rain: ['Snow', 'Snow begins to fall'], storm: ['Blizzard', 'A blizzard sweeps in'] }
+    : bio.desert > 0.5 ? { rain: ['Sandstorm', 'The sand starts to blow'], storm: ['Dust storm', "Sand so thick you can't see ahead"] }
+    : { rain: ['Rain', 'Rain begins to fall'], storm: ['Storm', 'Thunder rolls in'] };
+  const msg = what[st] || (st === 'fog' ? ['Fog', 'A thick fog settles in'] : st === 'clear' ? ['Clear skies', 'The weather clears up'] : null);
+  if (msg) progress.toast('Weather', tt(msg[0]), ''); // the word says it: no sentence under it
 });
 const hero = createCharacter(scene);
-hero.apply(DEFAULT_SPEC).catch(() => { /* retried when the creator opens */ }); // the saved look arrives after sign-in
+const FIRST_VISIT = wantsTour(); // the very first visit starts with a short walk, before any sign-in
+// the saved look arrives after sign-in; a first visit walks in a random outfit of its own (restyled before setting off for real)
+hero.apply(FIRST_VISIT ? randomSpec() : DEFAULT_SPEC).catch(() => { /* retried when the creator opens */ });
 const progress = createProgress();
 const grass = createGrass(scene);
 const fx = createFx(scene);
@@ -103,20 +135,112 @@ const P = { x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, face: 0, grounded: true, swim
 const cam = { yaw: 0.6, pitch: 0.38, dist: 9, cur: 9 };
 const PITCH_MIN = -0.95, PITCH_MAX = 1.35, DIST_MIN = 2.2, DIST_MAX = 24;
 
-const map = createMap(progress, () => P);
-const inventory = createInventory(progress);
-const actions = createActions({ P, fires, fx, progress, onPickup: (t) => inventory.flash(t) });
-const fishing = createFishing({ scene, P, hero, progress, fx, onPickup: (t) => inventory.flash(t) });
+/* the shared world: other players nearby, lasting camps and signs, region first-finders */
+const signs = createSigns(scene);
+const wdb = createWorldDB({ offline: NET_LOCAL });
+const net = createNet({ scene, camera, local: NET_LOCAL, onEvent: netEvent });
+if (NET_LOCAL) window.__net = net; // testing aid
+// bot explorers wandering about (?bots=N to change how many, 0 for none) — made below, once the world props they like are in
+let myCamps = []; // { id, x, y, z, litUntil } — your camps, for travelling between them
+let placeFirst = null;
+const myName = () => progress.state.name || 'Explorer';
+
+const hudLayout = createHudLayout(); // the top of the screen: nothing in the middle runs into the card or the buttons
+const map = createMap(progress, () => P, {
+  getCamps: () => myCamps.map((c) => ({ ...c, lit: c.litUntil > serverNow() })),
+  getSigns: () => signs.list,
+  placeNote: () => (placeFirst ? (placeFirst === 'you' ? tt('you found this region first') : tt('first found by {name}', { name: placeFirst })) : ''),
+  onTravel: travelTo,
+});
+const inventory = createInventory(progress, {
+  canCook: () => actions.sitting && actions.fire && fires.isLit(actions.fire),
+  onCook: cook,
+  bitingNow: () => fishing.bitingNow(),
+});
+// making and building takes a few seconds: one gauge for gear, a tent, a telescope and a raft
+const work = createWork({ progress, rate: DEBUG.has('fast') ? 12 : 1 }); // ?fast: for screenshots and testing
+const actions = createActions({ P, fires, fx, progress, onPickup: (txt) => inventory.flash(txt), onCamp: campChanged, onSign: signPlaced });
+// what grows on each terrain and can be picked where it stands (see biomeProps.js)
+const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt) });
+// bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
+const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider }; }); // testing aid (and tools/showcase-shots.py)
+const fishing = createFishing({
+  scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
+  onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); },
+});
+const emotes = createEmotes({ onEmote: (k) => net.event('emote', { k }) });
+const raft = createRafts({ scene, P, hero, progress, fx, onPickup: (txt) => inventory.flash(txt), work, models });
+bots.setRafts(raft); // a bot may hop on your raft now and then
+fishing.setBoat(raft); // and you can fish from one lying still
+const glider = createGlider({ scene, P, progress, models, fx }); // paragliding from Lv.8
+// level-gated rides (V or the Ride panel): a scooter, a buggy, a hovercraft (see vehicles.js)
+const vehicles = createVehicles({ scene, P, progress, world, fires, fx, build: work, mountOnSummon: true }); // called behind the gauge, ridden at once, stowed on stepping off
+physics.setHulls(() => [...raft.colliders(), ...vehicles.colliders()]); // a raft and a parked ride are things you walk into
+// gear made from what you bring back (see crafting.js), and the mines that ask whether you carry it
+const crafting = createCrafting({ progress, P, build: work, onMade: (id) => { if (id === 'lantern') hero.lanternBoost(crafting.bonus('lantern')); } });
+if (crafting.has('lantern')) hero.lanternBoost(crafting.bonus('lantern'));
+// mines in the mountains: a timbered mouth, a stone tunnel and seams of ore to work (see mines.js)
+const mines = createMines({ scene, world, P, progress, fx, hero, hasGear: (id) => crafting.has(id) });
+// old ruins: a broken ring of columns with an altar and three runes (see ruins.js)
+const ruins = createRuins({ scene, world, P, progress, fx });
+// your camp: a tent to rest in and a telescope for the night sky (see camp.js)
+const camp = createCamp({ scene, world, P, progress, fx, time: serverNow, build: work });
+// a CC0 automaton (GLTFLoader) stands by the nearest mine and waves you in
+const automaton = createAutomaton({ scene, P, mines });
+physics.setStatics(() => [...mines.colliders(), ...ruins.colliders(), ...automaton.colliders(), ...camp.colliders()]); // walls, columns, automaton, tent and telescope
+// the first visit: a short walk through the basics before any sign-in, then a reel of what else is out there
+const tour = createTour({
+  scene, camera, P, cam, world, progress, actions, fires, fishing, inventory, map, campCost: CAMP_COST,
+  base: null, // set when the walk begins
+  teleport: placeAt,
+  setTime: (t) => { holdTime(t); env.time = t; },
+  holdSky: (on) => (on ? weather.hold('fair') : weather.release()),
+  touching: () => input.touching, // (input is made just below; asked only once the walk is under way)
+  onDone: tourDone,
+});
 const input = createInput({
-  onJump() { if (!actions.busy) physics.jump(P); },
-  onMap: () => map.toggle(),
-  onLook(dx, dy) { cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); },
+  onJump() {
+    if (tour.blocking) return;
+    if (work.busy) return work.cancel('Stopped by hand');
+    if (!P.grounded && glider.canDeploy()) { glider.deploy(); refreshContext(); return; } // in the air, high enough: open the wing
+    if (glider.active) return;
+    if (!actions.busy && !raft.aboard && !camp.busy && !camp.observing) { physics.jump(P); if (P.vy > 0 || !P.grounded) tour.event('jump'); }
+  },
+  onMap: () => { if (!tour.active) map.toggle(); },
+  onLook(dx, dy) { cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); tour.look(dx, dy); },
   // d > 0 zooms out; multiplicative so it feels the same near and far
   onZoom(d) { cam.dist = clamp(cam.dist * Math.exp(d * 0.0015), DIST_MIN, DIST_MAX); },
 });
 
 /** a random walkable start somewhere in the first few kilometres: forest, meadow, jungle or desert, not too steep */
 const SPAWN_BIOMES = new Set(['forest', 'meadow', 'jungle', 'desert']);
+/** a first start somewhere with something to do: gentle ground in a forest, meadow or jungle with water close by */
+function findNiceSpawn() {
+  const R = 8000, NICE = new Set(['forest', 'meadow', 'jungle']);
+  for (let i = 0; i < 2500; i++) {
+    const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * R;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r, s = sample(x, z);
+    if (!NICE.has(biome(s)) || s.h < 0.8 || s.h > 8) continue;
+    const e = 2, gx = sample(x + e, z).h - sample(x - e, z).h, gz = sample(x, z + e).h - sample(x, z - e).h;
+    if (Math.hypot(gx, gz) / (2 * e) > 0.3) continue;
+    let water = false;
+    for (let k = 0; k < 12 && !water; k++) for (const d of [20, 40, 60]) if (sample(x + Math.sin(k * 0.52) * d, z + Math.cos(k * 0.52) * d).h < -0.9) { water = true; break; }
+    if (water) return [x, z];
+  }
+  return null;
+}
+/** a campfire a few steps away with a couple of bot explorers already sitting at it */
+function botCamp() {
+  for (let k = 0; k < 30; k++) {
+    const a = Math.random() * Math.PI * 2, d = 9 + Math.random() * 6, x = P.x + Math.sin(a) * d, z = P.z + Math.cos(a) * d, h = sample(x, z).h;
+    if (h < 0.4 || world.nearestTree(x, z, 2.5)) continue;
+    const f = fires.spawn(x, h, z, { id: 'botfire-' + Math.random().toString(36).slice(2), mine: false, ownerName: '', litUntil: serverNow() + 8 * 60000 }, true);
+    const names = bots.sitAt(f, 2, (q) => fires.isLit(q));
+    f.ownerName = names[0] || 'Someone';
+    return;
+  }
+}
 function findSpawn() {
   const R = 8000;
   for (let i = 0; i < 600; i++) {
@@ -136,58 +260,527 @@ function findSpawn() {
 
 let started = false, last = performance.now();
 
+/** put the player down at (x, z) facing `face`, the camera behind them, the land around already built */
+function placeAt(x, z, face) {
+  P.x = x; P.z = z; P.y = Math.max(sample(x, z).h, SWIM_Y); P.vx = P.vz = P.vy = 0; P.face = face;
+  P.swim = false; P.grounded = true; P.riding = false;
+  cam.yaw = face + Math.PI; cam.pitch = 0.3; cam.dist = cam.cur = 8.5;
+  world.update(x, z, true); updateBio(0, x, z, true);
+}
+
 /* context button (chop / douse) and camp menu */
-const ctxBtn = document.getElementById('ctxBtn'), campBtn = document.getElementById('campBtn'), campMenu = document.getElementById('campMenu');
-let ctxMode = '', nearTree = null, ctxTimer = 0;
+const ctxBtn = document.getElementById('ctxBtn'), ctxAlt = document.getElementById('ctxAlt'), campBtn = document.getElementById('campBtn'), campMenu = document.getElementById('campMenu');
+let ctxMode = '', nearTree = null, nearSign = null, nearFire = null, nearProp = null, nearOre = null, nearRune = null, ctxTimer = 0, menuKey = '';
+const OreLabel = { iron: 'Mine iron', copper: 'Mine copper', coal: 'Mine coal', quartz: 'Mine crystal' };
 function refreshContext() {
-  let mode = '', label = '';
-  if (actions.sitting) { mode = 'douse'; label = 'Put out fire and stand'; }
-  else if (fishing.active) { mode = 'reel'; label = fishing.state === 'bite' ? 'Reel in!' : 'Reel in'; }
-  else if (!actions.busy && !P.swim) {
-    nearTree = world.nearestTree(P.x, P.z, 2.8);
-    if (fishing.canFish()) { // facing open water from the bank (turn away to chop)
-      if (progress.state.lvl >= FISH_LVL) { mode = 'fish'; label = 'Fish'; }
-      else { mode = 'fishLocked'; label = `Fish · Lv.${FISH_LVL}`; }
-    }
-    else if (nearTree) { mode = 'chop'; label = 'Chop tree'; }
+  let mode = '', label = '', alt = '', altLabel = '';
+  nearProp = null; nearOre = null; nearRune = null;
+  if (glider.active) { /* flying: the stick steers, Run is the speed bar, the ground lands you */ }
+  else if (!P.grounded && glider.canDeploy()) { mode = 'glide'; label = tt('Paraglide'); }
+  else if (raft.busy) { /* lashing logs together: no other action while the hands are full */ }
+  else if (camp.observing) { mode = 'closelook'; label = tt('Step back'); } // E closes it; the panel's own button is the one on screen
+  else if (raft.aboard && fishing.active) {
+    mode = 'reel';
+    label = tt({ bite: 'Strike!', fight: 'Hold to reel in', trophy: 'Nice catch!', show: 'Nice catch!' }[fishing.state] || 'Reel in');
   }
+  // lying still on the water: cast a line over the side (the panel's Step off button still takes you ashore)
+  else if (raft.aboard && progress.state.lvl >= FISH_LVL && fishing.canFish()) { mode = 'fish'; label = tt('Cast'); alt = 'stepOff'; altLabel = tt('Step off'); }
+  else if (raft.aboard) { mode = 'stepOff'; label = tt('Step off'); }
+  else if (vehicles.riding) { mode = 'park'; label = tt('Get off'); }
+  else if (vehicles.nearVehicle()) { mode = 'ride'; label = tt('Get on the {ride}', { ride: tt(VEHICLES[vehicles.vehicle.kind].name) }); }
+  else if (fishing.active) {
+    mode = 'reel';
+    label = tt({ bite: 'Strike!', fight: 'Hold to reel in', trophy: 'Nice catch!', show: 'Nice catch!' }[fishing.state] || 'Reel in');
+  } else if (raft.nearRaft()) {
+    const k = raft.nearRaft().kind || 'raft';
+    mode = 'board'; label = k === 'raft' ? tt('Board the raft') : tt('Board the {boat}', { boat: tt(BOATS[k].name).toLowerCase() });
+  }
+  else if (actions.sitting && !roasting && fires.isLit(actions.fire) && roastPick()) {
+    mode = 'roast'; label = tt('Roast a fish'); alt = 'stand'; altLabel = tt('Stand up');
+  }
+  else if (actions.sitting) { mode = 'stand'; label = tt('Stand up'); }
+  else if (!actions.busy && !props.busy && !mines.busy && !ruins.busy && !P.swim) {
+    nearTree = world.nearestTree(P.x, P.z, 2.8);
+    nearSign = signs.nearest(P.x, P.z, 2);
+    nearProp = props.nearest(P.x, P.z, 2.7, P.face);
+    nearOre = mines.nearest(P.x, P.z, 2.9, P.face);
+    nearRune = ruins.nearest(P.x, P.z, 2.7, P.face);
+    const theScope = camp.nearScope(2.1), theTent = camp.nearTent(2.4);
+    if (theScope) { mode = 'stargaze'; label = tt('Use the telescope'); }
+    else if (theTent) { mode = 'rest'; label = tt('Rest in the tent'); }
+    else if (nearRune) { mode = 'rune'; label = tt('Touch the {rune}', { rune: tt(nearRune.name) }); }
+    else if (nearOre) { mode = 'mine'; label = tt(OreLabel[nearOre.kind]); }
+    else if (nearProp) { mode = 'use'; label = tt(nearProp.K.label); }
+    else if (fishing.canFish()) { // facing open water from the bank (turn away to chop)
+      if (progress.state.lvl >= FISH_LVL || tour.fishingOpen) { mode = 'fish'; label = tt('Cast'); }
+      else { mode = 'fishLocked'; label = tt('Fishing · Lv.{n}', { n: FISH_LVL }); }
+    }
+    else if ((nearFire = fires.nearest(P.x, P.z, 2.6, true)) && nearFire.mine) { mode = 'douseNear'; label = tt('Put out the fire'); }
+    else if (nearTree) { mode = 'chop'; label = tt('Chop'); }
+    else if (nearSign && nearSign.mine) { mode = 'unsign'; label = tt('Take down your sign'); }
+  }
+  if (!mode && glider.canDeploy()) { mode = 'glide'; label = tt('Paraglide'); } // at the top of a slope, facing down it
   const lbl = mode + label;
   if (lbl !== ctxMode) { ctxMode = lbl; ctxBtn.hidden = !mode; ctxBtn.textContent = label; ctxBtn.dataset.mode = mode; }
+  // at the telescope the panel carries its own Step back button: the gold pill below it would be a
+  // second one saying the same thing, so it waits until the eye comes away from the barrel
+  // (worked out afresh every time, so nothing stays hidden once its reason has passed)
+  ctxBtn.hidden = !ctxBtn.dataset.mode || camp.observing || !tour.allowsCtx(ctxBtn.dataset.mode); // the first-visit walk: only the step's own action
+  // a second, smaller choice above it (by the fire: Stand up; on a boat at rest: Step off)
+  if (ctxAlt.dataset.mode !== alt || ctxAlt.textContent !== altLabel) { ctxAlt.dataset.mode = alt; ctxAlt.textContent = altLabel; }
+  ctxAlt.hidden = !alt || ctxBtn.hidden || tour.active;
+  document.body.classList.toggle('observing', camp.observing);
   ctxBtn.classList.toggle('bite', fishing.state === 'bite');
-  document.body.classList.toggle('busy', actions.busy);
-  if (actions.busy) setMenu(false);
+  document.body.classList.toggle('fight', fishing.state === 'fight');
+  const busy = (actions.busy && !actions.sitting) || raft.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing; // sitting by a fire you can still open the camp menu
+  document.body.classList.toggle('busy', busy); // aboard a raft the stick still rows, so it stays live
+  document.body.classList.toggle('aboard', raft.aboard || vehicles.riding || glider.active); // emotes need both feet on the ground
+  // A menu opened on purpose stays open until the player closes it or picks an item: only an action
+  // that takes the hands (or a raft being built) shuts it. While rowing, Make stays put — its
+  // land actions show as disabled with the reason, so nothing is silently taken away.
+  if (busy) setMenu(false);
+  if (busy || raft.aboard || vehicles.riding) setEmoteMenu(false);
+  if (!campMenu.hidden && menuKey !== menuKeyNow()) renderMenu();
 }
-function doContext() {
-  const mode = ctxBtn.dataset.mode;
-  if (mode === 'douse') actions.endCamp();
+function doContext(e, which = ctxBtn) {
+  const mode = which.dataset.mode;
+  if (mode === 'roast') { const id = roastPick(); if (id) cook(id); return; }
+  if (mode === 'glide') { glider.deploy(); refreshContext(); return; }
+  if (mode === 'stepOff') raft.stepOff();
+  else if (mode === 'closelook') camp.stopLooking();
+  else if (mode === 'stargaze') camp.look();
+  else if (mode === 'rest') camp.rest();
+  else if (mode === 'park') vehicles.dismount();
+  else if (mode === 'ride') vehicles.board();
+  else if (mode === 'board') raft.board();
+  else if (mode === 'stand') { stopRoast(); actions.endCamp(); }
+  else if (mode === 'douseNear' && nearFire) actions.douseNear(nearFire);
   else if (mode === 'chop' && nearTree) actions.startChop(nearTree);
+  else if (mode === 'use' && nearProp) props.use(nearProp);
+  else if (mode === 'mine' && nearOre) mines.use(nearOre);
+  else if (mode === 'rune' && nearRune) ruins.use(nearRune);
+  else if (mode === 'unsign' && nearSign) takeDownSign(nearSign);
   else if (mode === 'fish') fishing.start();
-  else if (mode === 'fishLocked') progress.toast('Fishing', `Unlocks at Lv.${FISH_LVL}`, `You are Lv.${progress.state.lvl} · explore to level up`);
+  else if (mode === 'fishLocked') progress.toast('Fishing', tt('Unlocks at Lv.{n}', { n: FISH_LVL }), tt('You are Lv.{n} · explore to level up', { n: progress.state.lvl }));
   else if (mode === 'reel') fishing.reel();
   refreshContext();
 }
-function setMenu(open) { campMenu.hidden = !open; campBtn.setAttribute('aria-expanded', open); }
-ctxBtn.addEventListener('click', doContext);
-campBtn.addEventListener('click', () => setMenu(campMenu.hidden));
-document.getElementById('pitchBtn').addEventListener('click', () => { setMenu(false); actions.startCamp(); refreshContext(); });
-addEventListener('keydown', (e) => {
-  if (!started) return;
-  if (e.code === 'KeyE') doContext();
-  if (e.code === 'KeyC' && !actions.busy && !fishing.active) { actions.startCamp(); refreshContext(); }
+/* the Camp menu: what you can make or do here (it changes when you sit by a fire) */
+function menuItems() {
+  const wood = progress.count('wood'), items = [];
+  if (actions.sitting) {
+    const f = actions.fire, fish = Object.keys(SPECIES).some((id) => progress.count('fish_' + id) > 0);
+    items.push(['cook', tt('Cook a fish'), fish ? tt('Eat it for a speed boost') : tt('No fish in your bag'), !fish || !fires.isLit(f)]);
+    const away = myCamps.filter((c) => Math.hypot(c.x - f.x, c.z - f.z) > 20);
+    items.push(['travel', tt('Travel to a camp'), away.length ? ttn(away.length, '{n} of your camps elsewhere', '{n} of your camps elsewhere') : tt('Make camps in other places to travel between them'), !away.length]);
+    if (f && f.mine && fires.isLit(f)) items.push(['douse', tt('Put out the fire'), tt('It stays on as your camp')]);
+    items.push(['stand', tt('Stand up'), tt('Leave it burning')]);
+  } else {
+    const ab = raft.aboard || vehicles.riding; // a raft or a ride keeps your feet off the land: no camp or sign from the saddle
+    const opt = actions.campOption();
+    items.push(['craft', tt('Craft gear'), tt('{a}/{b} made · from what you mine', { a: crafting.made.length, b: GEAR_ORDER.length }), false]);
+    // your camp: a tent and a telescope, to pitch and to move as you go
+    items.push(['tent', camp.pitch ? tt('Move the tent here') : tt('Pitch a tent'),
+      camp.pitch ? tt('Rest inside for a few minutes of quicker travel') : tt('{n} wood · a place to rest out in the wild', { n: TENT_COST.wood }), ab || wood < TENT_COST.wood]);
+    items.push(['scope', camp.scope ? tt('Move the telescope here') : tt('Set up a telescope'),
+      camp.scope ? tt('Read the night sky wherever you camp') : tt('{w} wood · {i} iron · {q} crystal', { w: SCOPE_COST.wood, i: SCOPE_COST.iron, q: SCOPE_COST.quartz }),
+      ab || Object.entries(SCOPE_COST).some(([id, n]) => progress.count(id) < n)]);
+    if (ab) items.push(['camp', tt('Make camp'), raft.aboard ? tt('Step off the raft first') : tt('Get off your ride first'), true]);
+    else if (opt.kind === 'sit') items.push(['camp', tt('Sit by the fire'), opt.fire.mine ? tt('Your campfire') : tt("{name}'s campfire", { name: opt.fire.ownerName || tt('Someone') })]);
+    else if (opt.kind === 'relight') items.push(['camp', tt('Relight your camp'), tt('{n} wood · you have {have}', { n: RELIGHT_COST, have: wood }), wood < RELIGHT_COST]);
+    else if (opt.kind === 'theirs') items.push(['camp', tt("{name}'s old camp", { name: opt.fire.ownerName || tt('Someone') }), tt('Make your own a few steps away'), true]);
+    else items.push(['camp', tt('Make camp'), tt('{n} wood · you have {have}', { n: CAMP_COST, have: wood }), wood < CAMP_COST]);
+    if (!ab) {
+      const spot = raft.launchSpot();
+      const bk = BOATS[raft.kind];
+      items.push(['raft', tt('Launch a {boat}', { boat: tt(bk.name).toLowerCase() }), spot ? tt('{n} wood · you have {have}', { n: bk.cost, have: wood }) : tt('Stand by the water to launch one'), !spot || wood < bk.cost]);
+    }
+    const signed = wdb.canWrite || NET_LOCAL;
+    items.push(['sign', tt('Put up a sign'), ab ? tt('Step off the raft first') : signed ? tt('{n} wood · anyone can read it', { n: SIGN_COST }) : tt('Sign in to leave signs for others'), ab || !signed || wood < SIGN_COST]);
+  }
+  return items;
+}
+function setMenu(open) {
+  if (open) {
+    renderMenu();
+    setEmoteMenu(false);
+    if (!document.getElementById('rideMenu').hidden) vehicles.toggleMenu(); // one menu at a time
+  }
+  campMenu.hidden = !open; campBtn.setAttribute('aria-expanded', open);
+}
+/* the open menu follows the game: boarding, stepping off, sitting or spending wood redraws it in place,
+   so a label like "Step off the raft first" never outlives the raft you left */
+const menuKeyNow = () => [raft.aboard, vehicles.riding, actions.sitting, progress.count('wood'), !!camp.pitch, !!camp.scope, actions.sitting ? '' : actions.campOption().kind].join('|');
+/* The Make menu is a wheel: the world dims, the choices sit on a ring around the middle, and the middle
+   says what the one under your finger (or the first you can make) costs and does. Tap to make it;
+   tap anywhere off the ring to close. */
+const WHEEL_ICON = {
+  camp: '<path d="M12 3c1 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8z"/><path d="M4 21l16-3M20 21L4 18"/>',
+  tent: '<path d="M12 4 2 20h20z"/><path d="M12 4v16M9 20l3-6 3 6"/>',
+  scope: '<path d="M5 14l11-6 2 4-11 6zM9 16l-2 5M13 14l2 7"/>',
+  raft: '<path d="M3 16c3 2 15 2 18 0l-2 4H5z"/><path d="M6 16 9 5h6l3 11"/>',
+  sign: '<path d="M4 5h16v8H4zM12 13v8"/><path d="M7 9h7"/>',
+  craft: '<path d="M14.5 6.5l3 3M4 20l9.5-9.5M13 4l7 7-2.5 2.5-7-7z"/>',
+  cook: '<path d="M3 12c3-4 7-5 11-3 2 1 3 2 4 3-1 1-2 2-4 3-4 2-8 1-11-3z"/><path d="M18 12l3-3v6z"/>',
+  travel: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
+  douse: '<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>',
+  stand: '<path d="M12 4v12M6 10l6-6 6 6"/><path d="M5 20h14"/>',
+};
+function renderMenu() {
+  const items = menuItems(), n = items.length, R = 118; // ring radius, CSS px
+  const ring = items.map(([k, b, sm, off], i) => {
+    const a = -Math.PI / 2 + (i / n) * Math.PI * 2, x = Math.cos(a) * R, y = Math.sin(a) * R;
+    return `<button class="mi" data-k="${k}" data-sm="${sm.replace(/"/g, '&quot;')}" style="--x:${x.toFixed(1)}px;--y:${y.toFixed(1)}px"${off ? ' disabled' : ''}>`
+      + `<svg viewBox="0 0 24 24" aria-hidden="true">${WHEEL_ICON[k] || ''}</svg><b>${b}</b><small>${sm}</small></button>`;
+  }).join('');
+  const wood = progress.count('wood');
+  campMenu.innerHTML = `<div class="wh-head"><b>${tt('Make')}</b><span>${tt('Wood')} <i>${wood}</i></span><span>${tt('Iron ore')} <i>${progress.count('iron')}</i></span><span>${tt('Crystal')} <i>${progress.count('quartz')}</i></span></div>`
+    + `<div class="wh-ring">${ring}<div class="wh-info" aria-live="polite"><b></b><small></small></div></div>`;
+  menuKey = menuKeyNow();
+  const first = campMenu.querySelector('.mi:not([disabled])') || campMenu.querySelector('.mi');
+  if (first) wheelFocus(first);
+}
+function wheelFocus(b) {
+  campMenu.querySelectorAll('.mi.on').forEach((m) => m.classList.remove('on'));
+  b.classList.add('on');
+  const info = campMenu.querySelector('.wh-info');
+  info.querySelector('b').textContent = b.querySelector('b').textContent;
+  info.querySelector('small').textContent = b.dataset.sm;
+  info.classList.toggle('off', b.disabled);
+}
+campMenu.addEventListener('pointerover', (e) => { const b = e.target.closest('.mi'); if (b) wheelFocus(b); });
+campMenu.addEventListener('focusin', (e) => { const b = e.target.closest('.mi'); if (b) wheelFocus(b); });
+campMenu.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-k]');
+  if (!b) { if (!e.target.closest('.wh-info')) setMenu(false); return; } // off the ring: close
+  if (b.disabled) { wheelFocus(b); return; } // say why it can't be made
+  setMenu(false);
+  const k = b.dataset.k;
+  if (k === 'camp') { emotes.stop(); actions.startCamp(); }
+  else if (k === 'raft') { emotes.stop(); raft.build(); }
+  else if (k === 'sign') openSignDialog();
+  else if (k === 'cook') { const id = roastPick(); if (id) cook(id); }
+  else if (k === 'craft') crafting.open();
+  else if (k === 'tent') camp.pitchTent();
+  else if (k === 'scope') camp.setTelescope();
+  else if (k === 'travel') map.openTravel();
+  else if (k === 'douse') actions.douseCamp();
+  else if (k === 'stand') { stopRoast(); actions.endCamp(); }
+  refreshContext();
 });
+ctxBtn.addEventListener('click', doContext);
+ctxAlt.addEventListener('click', (e) => doContext(e, ctxAlt));
+document.getElementById('stClose').addEventListener('click', () => { camp.stopLooking(); refreshContext(); });
+document.getElementById('workStop').addEventListener('click', () => { work.cancel('Stopped by hand'); refreshContext(); });
+campBtn.addEventListener('click', () => setMenu(campMenu.hidden));
+const rideBtn = document.getElementById('rideBtn');
+/* the sign-in card's tip: a different one every few seconds, fading between them */
+const TIPS = [
+  'New ground fills in your map and gives XP. Reach a region before anyone else and your name stays on it.',
+  'Sit by any lit campfire and cook your catch for a burst of speed.',
+  'Make camps in different places, then travel between them from the fire.',
+  'Some fish only bite at night, at dawn or in the rain.',
+  'A "?" on the radar is a mine or ruin you haven’t found yet.',
+  'The higher your level, the faster the rides you can call.',
+  'Pitch a tent and set up a telescope to find the constellations at night.',
+  'Every new kind of terrain you reach gives you a perk.',
+];
+{
+  const tipEl = document.getElementById('tipText');
+  let ti = Math.floor(Math.random() * TIPS.length);
+  const showTip = () => { tipEl.textContent = tt(TIPS[ti]); };
+  showTip();
+  setInterval(() => {
+    if (document.getElementById('start').hidden) return;
+    tipEl.classList.add('out');
+    setTimeout(() => { ti = (ti + 1) % TIPS.length; showTip(); tipEl.classList.remove('out'); }, 350);
+  }, 6000);
+}
+// the bag's Map tab: the pause screen's map is the explorer's map itself
+document.getElementById('tabMap').addEventListener('click', () => { inventory.close(); if (!tour.active && !map.open) map.toggle(); });
+rideBtn.addEventListener('click', () => { setMenu(false); setEmoteMenu(false); vehicles.toggleMenu(); });
 
+/* emotes */
+const emoteBtn = document.getElementById('emoteBtn'), emoteMenu = document.getElementById('emoteMenu');
+function setEmoteMenu(open) {
+  emoteMenu.hidden = !open; emoteBtn.setAttribute('aria-expanded', open);
+  if (open) { campMenu.hidden = true; if (!document.getElementById('rideMenu').hidden) vehicles.toggleMenu(); }
+}
+emoteBtn.addEventListener('click', () => setEmoteMenu(emoteMenu.hidden));
+function emote(name) {
+  setEmoteMenu(false);
+  if (actions.busy || fishing.active || P.swim || !P.grounded || raft.aboard) return;
+  P.vx = P.vz = 0;
+  emotes.play(name);
+  bots.react(name, P);
+}
+emoteMenu.addEventListener('click', (e) => { const b = e.target.closest('[data-emote]'); if (b) emote(b.dataset.emote); });
+
+/* the fight: hold the action button (or E) to reel */
+const holdOn = () => { if (fishing.state === 'fight') fishing.setHold(true); };
+const holdOff = () => fishing.setHold(false);
+ctxBtn.addEventListener('pointerdown', holdOn);
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) ctxBtn.addEventListener(ev, holdOff);
+
+/* signs */
+const signDlg = document.getElementById('signDlg'), signText = document.getElementById('signText');
+function openSignDialog() { signDlg.hidden = false; signText.value = ''; setTimeout(() => signText.focus(), 50); }
+document.getElementById('signCancel').addEventListener('click', () => { signDlg.hidden = true; });
+signDlg.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = signText.value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
+  if (!text) return;
+  signDlg.hidden = true;
+  actions.startSign(text);
+});
+async function signPlaced(s) {
+  const id = NET_LOCAL ? 'local-' + Math.random().toString(36).slice(2) : await wdb.putSign({ ...s, name: myName() });
+  if (!id) { progress.addItem('wood', SIGN_COST); progress.toast('Sign', tt("Couldn't put up the sign"), tt('Your wood is back in your bag')); return; }
+  signs.add({ id, ...s, ownerName: myName(), mine: true });
+  net.event('sign', { id, x: s.x, z: s.z, f: s.face, tx: s.text });
+  progress.toast('Sign', tt('Sign put up'), '');
+}
+function takeDownSign(sg) {
+  wdb.removeSign(sg.id);
+  signs.remove(sg.id);
+  net.event('signGone', { id: sg.id });
+  progress.toast('Sign', tt('Sign taken down'), '');
+}
+
+/* camps: tell the world when one is made, relit or put out */
+async function campChanged(f, what) {
+  if (what === 'made') {
+    f.id = NET_LOCAL || !wdb.canWrite ? 'local-' + Math.random().toString(36).slice(2) : await wdb.makeFire({ x: f.x, y: f.y, z: f.z, name: myName(), litUntil: f.litUntil });
+    if (!f.id) f.id = 'local-' + Math.random().toString(36).slice(2);
+    myCamps.unshift({ id: f.id, x: f.x, y: f.y, z: f.z, litUntil: f.litUntil });
+    if (myCamps.length > 5) myCamps.length = 5; // the oldest camp is let go
+  } else {
+    wdb.setLit(f.id, f.litUntil);
+    const c = myCamps.find((m) => m.id === f.id); if (c) c.litUntil = f.litUntil;
+  }
+  if (what === 'made' || what === 'relit') { bots.onFire(f, P, (q) => fires.isLit(q)); }
+  if (what === 'doused') net.event('fireOut', { id: f.id });
+  else net.event('fire', { id: f.id, x: f.x, z: f.z, lu: f.litUntil });
+}
+/* roasting a fish over the fire you're sitting at: the hiker holds it out on a stick, turns it, brings it in
+   and eats it (a clip keyframed in Blender: tools/roast.blend.py), then the boost starts */
+let roasting = null; // { species } while the fish is on the stick
+const RARITY_ORDER = { Common: 0, Uncommon: 1, Rare: 2 };
+/** the fish the button roasts: the commonest you have (the bag's own Cook buttons pick any) */
+function roastPick() {
+  return Object.keys(SPECIES).filter((id) => progress.count('fish_' + id) > 0)
+    .sort((a, b) => RARITY_ORDER[SPECIES[a].rarity] - RARITY_ORDER[SPECIES[b].rarity] || progress.count('fish_' + b) - progress.count('fish_' + a))[0] || null;
+}
+function cook(species) {
+  const sp = SPECIES[species];
+  if (!sp || !actions.sitting || !fires.isLit(actions.fire)) { progress.toast('Cooking', tt('You need a lit campfire'), tt('Sit down by one first')); return; }
+  if (roasting || progress.count('fish_' + species) < 1) return;
+  inventory.close();
+  setMenu(false);
+  roasting = { species };
+  emotes.stop();
+  hero.play('roast');
+  refreshContext();
+}
+/** every frame: the fish is eaten when the clip ends (stand up or the fire going out puts it away uneaten) */
+function roastStep() {
+  if (!roasting) return;
+  if (!actions.sitting || !fires.isLit(actions.fire)) { stopRoast(); return; }
+  const f = actions.fire;
+  if (hero.clipTime > 1.2 && hero.clipTime < 4.4 && Math.random() < 0.04) fx.smoke(f.x, f.y + 0.7, f.z, 1); // a wisp off the fish
+  if (!hero.clipDone) return;
+  const id = roasting.species, sp = SPECIES[id];
+  stopRoast();
+  if (!progress.takeItem('fish_' + id, 1)) return;
+  const c = COOK[sp.rarity];
+  progress.addBuff('speed', c.speed, c.secs);
+  if (c.bite) progress.addBuff('bite', c.bite, c.secs);
+  const eff = tt(c.text);
+  progress.toast('Cooked', tt('Grilled {fish}', { fish: tt(sp.label) }), eff[0].toUpperCase() + eff.slice(1));
+  inventory.flash(`${sp.label} −1`);
+  inventory.refresh();
+}
+function stopRoast() {
+  if (!roasting) return;
+  roasting = null;
+  hero.play(null);
+  refreshContext();
+}
+/* travel between your camps (from one you're sitting at) */
+function travelTo(c) {
+  if (!actions.sitting) return;
+  const fade = document.getElementById('fade');
+  fade.classList.add('on');
+  setTimeout(() => {
+    actions.leave();
+    let f = fires.nearest(c.x, c.z, 3);
+    if (!f) f = fires.spawn(c.x, sample(c.x, c.z).h, c.z, { id: c.id, mine: true, ownerName: myName(), litUntil: c.litUntil }, true);
+    P.x = c.x + 1.6; P.z = c.z + 0.4; P.y = Math.max(sample(P.x, P.z).h, SWIM_Y); P.vx = P.vz = P.vy = 0;
+    P.face = Math.atan2(c.x - P.x, c.z - P.z);
+    world.update(P.x, P.z, true); updateBio(0, P.x, P.z, true);
+    wdb.nearby(P.x, P.z, true).then(loadNearby);
+    setTimeout(() => fade.classList.remove('on'), 250);
+    progress.toast('Travel', tt('You arrive at your camp'), fires.isLit(f) ? tt('The fire is still burning') : tt('Relight it from the Make menu'));
+  }, 480);
+}
+/* what other players do: fires, signs, catches */
+function netEvent(m) {
+  const near = (x, z) => Number.isFinite(x) && Number.isFinite(z) && Math.hypot(x - P.x, z - P.z) < 900;
+  if (typeof m.id === 'string' && m.id.length > 64) return;
+  // only whoever put a fire or a sign there may put it out or take it down (or relight it)
+  const byOwner = (o) => !!o && !o.mine && typeof m.from === 'string' && (o.owner === m.from || o.from === m.from);
+  if (m.type === 'fire' && typeof m.id === 'string' && near(m.x, m.z)) {
+    const f = fires.list.find((q) => q.id === m.id), lu = Math.min(Number(m.lu) || 0, serverNow() + 3600e3);
+    if (!f) fires.spawn(m.x, sample(m.x, m.z).h, m.z, { id: m.id, from: m.from, ownerName: m.by, mine: false, litUntil: lu }, true);
+    else if (byOwner(f) && lu > serverNow() && !fires.isLit(f)) fires.relight(f, lu);
+  } else if (m.type === 'fireOut') {
+    const f = fires.list.find((q) => q.id === m.id); if (byOwner(f)) fires.douse(f);
+  } else if (m.type === 'sign' && typeof m.id === 'string' && near(m.x, m.z) && typeof m.tx === 'string') {
+    const text = m.tx.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 40);
+    if (text) signs.add({ id: m.id, from: m.from, x: m.x, y: sample(m.x, m.z).h, z: m.z, face: Number(m.f) || 0, text, ownerName: m.by, mine: false });
+  } else if (m.type === 'signGone') {
+    const sg = signs.list.find((q) => q.id === m.id); if (byOwner(sg)) signs.remove(m.id);
+  }
+  else if (m.type === 'catch' && m.big) progress.toast('Nearby', tt('{name} landed a {fish}!', { name: m.name, fish: tt(SPECIES[m.species].label) }), `${m.cm} cm`);
+}
+function loadNearby(r) {
+  if (!r) return;
+  for (const c of r.fires) {
+    if (fires.list.some((f) => f.id === c.id)) continue;
+    fires.spawn(c.x, c.y, c.z, c, true);
+  }
+  for (const sg of r.signs) signs.add(sg);
+  for (const f of [...fires.list]) if (f !== actions.fire && Math.hypot(f.x - P.x, f.z - P.z) > 900) fires.remove(f);
+  signs.prune(P.x, P.z, 900);
+}
+/* region first-finders: the name shows under the place as it comes in at the side, then steps aside */
+let firstT = 0, firstFor = '';
+const PLACE_IN = 4600; // ms: #place.enter's animation in style.css
+function rollFirst() {
+  const el = document.getElementById('placeFirst');
+  el.hidden = false;
+  // it unrolls from the right and rolls back in at the very moment the place name settles to its small size,
+  // however late the answer came: both share the name's 4.6 s entrance
+  const pa = document.getElementById('placeName').getAnimations()[0];
+  const left = Math.max(900, PLACE_IN - (pa ? Number(pa.currentTime) || 0 : 0));
+  const roll = Math.min(0.35, 420 / left); // out at the same speed it came in
+  el.animate([{ clipPath: 'inset(0 0 0 100%)' }, { clipPath: 'inset(0 0 0 0)', offset: roll },
+    { clipPath: 'inset(0 0 0 0)', offset: 1 - roll }, { clipPath: 'inset(0 0 0 100%)' }],
+  { duration: left, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'both' });
+  firstT = setTimeout(() => { el.hidden = true; }, left + 40);
+}
+progress.onRegion((rk, nm, isNew, home) => {
+  placeFirst = null; firstFor = '';
+  const el = document.getElementById('placeFirst'); el.hidden = true; for (const a of el.getAnimations()) a.cancel(); clearTimeout(firstT);
+  wdb.claimFirst(rk, myName()).then((r) => {
+    if (!r) return;
+    if (r.first && !r.again && !home) { progress.toast('First discovery!', nm, tt('No one has been here before you · +30 XP')); progress.gain(30); } // the spawn region: the tag, not a fanfare
+    placeFirst = r.first ? 'you' : r.name;
+    el.textContent = r.first ? tt('You found this place first') : tt('First found by {name}', { name: placeFirst });
+    // the place name may still be waiting for the notices to clear: the line rolls out with it
+    if (progress.placeIn) rollFirst(); else firstFor = rk;
+  });
+});
+progress.onPlaceShown((rk) => { if (firstFor === rk) { firstFor = ''; rollFirst(); } });
+
+/* fold the radar and the Ride · Emote · Make strip out of the way; each remembers how you left it */
+function foldable(btn, cls, key, labels) {
+  const set = (min) => {
+    document.body.classList.toggle(cls, min);
+    btn.setAttribute('aria-expanded', String(!min));
+    btn.setAttribute('aria-label', tt(min ? labels[1] : labels[0]));
+    try { localStorage.setItem(key, min ? '1' : ''); } catch { /* private mode: it just won't be remembered */ }
+  };
+  let min = false;
+  try { min = localStorage.getItem(key) === '1'; } catch { /* as above */ }
+  set(min);
+  btn.addEventListener('click', (e) => { e.stopPropagation(); set(!document.body.classList.contains(cls)); });
+}
+{ // the radar folds from its badge and opens from the pill it folds into
+  const fold = document.getElementById('radarFold'), mini = document.getElementById('radarMini');
+  const set = (min) => {
+    document.body.classList.toggle('radar-min', min);
+    fold.setAttribute('aria-expanded', String(!min)); mini.setAttribute('aria-expanded', String(!min));
+    try { localStorage.setItem('echo-radar-min', min ? '1' : ''); } catch { /* private mode: not remembered */ }
+  };
+  let min = false;
+  try { min = localStorage.getItem('echo-radar-min') === '1'; } catch { /* as above */ }
+  set(min);
+  fold.addEventListener('click', (e) => { e.stopPropagation(); set(true); });
+  mini.addEventListener('click', (e) => { e.stopPropagation(); set(false); });
+}
+/* settings, from the gear beside the clock */
+{
+  const btn = document.getElementById('setBtn'), menu = document.getElementById('setMenu'), terms = document.getElementById('terms');
+  const open = (on) => { menu.hidden = !on; btn.setAttribute('aria-expanded', String(on)); };
+  btn.addEventListener('click', (e) => { e.stopPropagation(); open(menu.hidden); });
+  addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target) && !btn.contains(e.target)) open(false); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') { open(false); terms.hidden = true; } });
+  for (const b of menu.querySelectorAll('[data-setlang]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.setlang === curLang));
+    b.addEventListener('click', async () => {
+      if (b.dataset.setlang === curLang) return;
+      if (started) { saveAll(); await store.flush(); }
+      setLang(b.dataset.setlang);
+    });
+  }
+  const top = document.getElementById('setTopOff');
+  const setTop = (off) => { document.body.classList.toggle('top-off', off); top.checked = off; try { localStorage.setItem('echo-top-off', off ? '1' : ''); } catch { /* not remembered */ } };
+  try { setTop(localStorage.getItem('echo-top-off') === '1'); } catch { setTop(false); }
+  top.addEventListener('change', () => setTop(top.checked));
+  const quiet = document.getElementById('setToastOff');
+  const setQuiet = (off) => { document.body.classList.toggle('toast-off', off); quiet.checked = off; try { localStorage.setItem('echo-toast-off', off ? '1' : ''); } catch { /* not remembered */ } };
+  try { setQuiet(localStorage.getItem('echo-toast-off') === '1'); } catch { setQuiet(false); }
+  quiet.addEventListener('change', () => setQuiet(quiet.checked));
+  document.getElementById('setTerms').addEventListener('click', () => { open(false); terms.hidden = false; document.getElementById('termsClose').focus(); });
+  document.getElementById('termsClose').addEventListener('click', () => { terms.hidden = true; });
+  terms.addEventListener('click', (e) => { if (e.target === terms) terms.hidden = true; });
+  document.getElementById('setExit').addEventListener('click', async () => {
+    open(false);
+    if (started) { saveAll(); await store.flush(); }
+    location.reload(); // the title screen, with this trip saved
+  });
+}
+foldable(document.getElementById('actFold'), 'acts-min', 'echo-acts-min', ['Hide Ride, Emote and Make', 'Show Ride, Emote and Make']);
+
+addEventListener('keydown', (e) => {
+  if (!started || e.target.tagName === 'INPUT') return;
+  if (tour.active) { // the walk asks for one thing at a time: E for the action, C once a campfire is the job
+    if (tour.blocking) return;
+    if (e.code === 'KeyE' && !e.repeat) { if (fishing.state === 'fight') holdOn(); else doContext(); }
+    if (e.code === 'KeyC' && (tour.step === 'camp' || tour.step === 'warm') && (!actions.busy || actions.sitting)) setMenu(campMenu.hidden);
+    return;
+  }
+  if (camp.observing && e.code !== 'KeyE') return; // the eye is at the telescope: E is the only way back
+  if (e.code === 'KeyE' && !e.repeat) { if (work.busy) work.cancel('Stopped by hand'); else if (fishing.state === 'fight') holdOn(); else doContext(); }
+  if (e.code === 'KeyC' && !fishing.active && !raft.busy && (!actions.busy || actions.sitting)) setMenu(campMenu.hidden);
+  if (e.code === 'KeyR' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open) { raft.build(); refreshContext(); }
+  if (e.code === 'KeyB' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open) { crafting.toggle(); }
+  if (e.code === 'KeyV' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open) { vehicles.summon(); refreshContext(); }
+  for (const [k, em] of Object.entries(EMOTES)) if (e.code === em.key) emote(k);
+});
+addEventListener('keyup', (e) => { if (e.code === 'KeyE') holdOff(); });
+
+const startScreen = document.getElementById('start'), introScreen = document.getElementById('tourIntro');
 function step(now) {
   requestAnimationFrame(step);
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (creator.active) { creator.frame(dt); return; }
-  if (!started) { draw(now); return; }
+  if (!started) { if (!startScreen.hidden || !introScreen.hidden) driftBg(dt); draw(now); return; }
 
   // movement relative to camera
   const inp = input.read();
   const actPose = actions.update(dt, now);
+  const propPose = props.update(dt, now);
+  const minePose = mines.update(dt, now);
+  const ruinPose = ruins.update(dt, now);
+  const campPose = camp.update(dt, now);
+  work.update(dt, P); // the build gauge: fills, and throws the work down if the walker wanders off
+  if (inp.mag > 0.15 && emotes.current) emotes.stop(); // walking off ends an emote
+  const emotePose = emotes.update(dt);
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
-  const frozen = actions.busy || hero.edging || fishing.active;
+  const frozen = tour.blocking || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
   let mag = frozen ? 0 : inp.mag;
   const fwdX = -Math.sin(cam.yaw), fwdZ = -Math.cos(cam.yaw), rgtX = Math.cos(cam.yaw), rgtZ = -Math.sin(cam.yaw);
   let mx = fwdX * -inp.y + rgtX * inp.x, mz = fwdZ * -inp.y + rgtZ * inp.x;
@@ -202,8 +795,25 @@ function step(now) {
   }
   if (actions.busy) { P.vx *= 0.8; P.vz *= 0.8; }
   const wasSwim = P.swim;
-  P.pace = paceFor(progress.state.lvl);
-  const ph = physics.step(P, dt, wx, wz, inp.run && !actions.busy);
+  const perks = progress.perks;
+  P.pace = paceFor(progress.state.lvl) * (1 + progress.buff('speed').k) * crafting.bonus('boots');
+  // snow underfoot: slippery on a slope until you've earned crampons (several snowfields found)
+  P.grip = biome(sample(P.x, P.z)) === 'snow' ? (progress.crampons ? 'spikes' : 'slick') : null;
+  P.runPace = perks.run; P.swimPace = perks.swim;
+  /* aboard a raft the stick rows instead of walking (see raft.js) */
+  let wish = null;
+  if ((raft.aboard || vehicles.riding || glider.active) && !actions.busy && !hero.edging) {
+    const rx = fwdX * -inp.y + rgtX * inp.x, rz = fwdZ * -inp.y + rgtZ * inp.x;
+    const rl = Math.hypot(rx, rz);
+    wish = rl > 0.01 ? { x: rx / rl, z: rz / rl, mag: Math.min(1, inp.mag) } : { x: 0, z: 0, mag: 0 };
+  }
+  const flying = glider.active;
+  const glidePose = flying ? glider.update(dt, now, wish, inp.run) : null;
+  raft.handsBusy = fishing.active; // a rod in your hands: no rowing, the paddle laid down
+  const raftPose = raft.update(dt, now, flying || fishing.active ? null : wish);
+  const vehPose = vehicles.update(dt, now, raft.aboard || flying ? null : wish);
+  const ph = raft.aboard || vehicles.riding || flying ? { impact: 0, splash: 0 } : physics.step(P, dt, wx, wz, inp.run && !actions.busy);
+  if (flying && !glider.active) refreshContext(); // just landed
   if (wasSwim && !P.swim && P.grounded && P.y - SWIM_Y > 0.35) { // reached a bank: haul out
     hero.edge(P.y - SWIM_Y); P.vx *= 0.2; P.vz *= 0.2;
   }
@@ -216,7 +826,9 @@ function step(now) {
 
   // animate from actual ground speed so inertia and slopes show in the stride
   const hs = Math.hypot(P.vx, P.vz);
-  hero.animate(dt, P, hs, actPose);
+  hero.animate(dt, P, hs, glidePose || campPose || raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
+  raft.postUpdate(now, dt);
+  roastStep();
   fishing.update(dt);
 
   // third-person camera, kept above terrain
@@ -226,13 +838,14 @@ function step(now) {
   const up = Math.max(0, -cam.pitch) / -PITCH_MIN; // 0..1 how far we're looking up
   const orbit = cam.pitch > 0 ? cam.pitch : cam.pitch * 0.25;
   const ox = Math.sin(cam.yaw) * Math.cos(orbit), oy = Math.sin(orbit), oz = Math.cos(cam.yaw) * Math.cos(orbit);
-  cam.cur += (cam.dist * (1 - 0.45 * up) - cam.cur) * Math.min(1, dt * 10);
+  cam.cur += (Math.min(cam.dist, mines.cameraMax()) * (1 - 0.45 * up) - cam.cur) * Math.min(1, dt * 10);
   forestry.occlude(dt, P.x, headY, P.z, P.x + ox * (cam.cur + 1), headY + oy * (cam.cur + 1), P.z + oz * (cam.cur + 1));
   const cx = P.x + ox * cam.cur, cz = P.z + oz * cam.cur;
   const cy = Math.max(headY + oy * cam.cur, Math.max(sample(cx, cz).h, 0) + 0.6);
   camera.position.set(cx, cy, cz);
   camera.lookAt(P.x, headY + Math.tan(up * 1.15) * cam.cur, P.z);
   camera.updateMatrixWorld();
+  if (camp.observing) camp.aim(camera, now); // the eye at the telescope, slowly crossing the sky
 
   world.update(P.x, P.z);
   world.pump(2);
@@ -241,7 +854,8 @@ function step(now) {
   rimLight.value = 0.06 + 0.3 * env.light.day;
   grass.update(P.x, P.z);
   updateBio(dt, P.x, P.z);
-  const sky = weather.update(dt, camera, bio, env.light);
+  const sky = weather.update(dt, camera, bio, env.light, P.y);
+  env.follow(worldTime()); // one shared clock for every player
   env.update(dt, now, P.x, P.z, P.y, camera, bio, sky);
   ambience.update(dt, now, camera, P.x, P.y, P.z, bio, env.light, sky, env.sun);
   fish.update(dt, P);
@@ -254,66 +868,180 @@ function step(now) {
   if ((ctxTimer -= dt) <= 0) { ctxTimer = 0.15; refreshContext(); }
   progress.explore(P.x, P.z);
   if (map.open && mag > 0) map.request();
+  net.update(dt, { x: P.x, y: P.y, z: P.z, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: actions.sitting, fishing: fishing.active && fishing.state !== 'trophy' });
+  automaton.update(dt);
+  bots.update(dt, P);
+  tour.update(dt, hs, inp.run);
+  socialTick(dt);
   draw(now);
+}
+
+let socialT = 0, hudT = 0, radarT = 0;
+const rmArrow = document.getElementById('rmArrow');
+const radarCv = document.getElementById('radarCv');
+const onlineEl = document.getElementById('online'), buffsEl = document.getElementById('buffs');
+const compassEl = document.getElementById('compass');
+function socialTick(dt) {
+  if ((socialT -= dt) <= 0) { socialT = 3; wdb.nearby(P.x, P.z).then(loadNearby); }
+  if ((radarT -= dt) <= 0) {
+    radarT = 0.2;
+    if (document.body.classList.contains('radar-min')) rmArrow.style.transform = `rotate(${Math.atan2(Math.cos(P.face), Math.sin(P.face)) + Math.PI / 2}rad)`; // same heading the radar draws
+    else map.radar(radarCv);
+  }
+  if ((hudT -= dt) <= 0) {
+    hudT = 0.5;
+    buffsEl.innerHTML = buffChips(progress).map((t) => `<span>${t}</span>`).join('');
+    compassEl.hidden = !crafting.has('compass');
+    if (!compassEl.hidden) {
+      const site = mines.nearestSite(P.x, P.z);
+      if (!site) compassEl.textContent = tt('Compass · no mine nearby');
+      else {
+        const d = Math.hypot(site.x - P.x, site.z - P.z);
+        const rel = Math.atan2(site.x - P.x, site.z - P.z) - cam.yaw;
+        const dir = ['ahead', 'ahead right', 'right', 'behind right', 'behind', 'behind left', 'left', 'ahead left'][((Math.round((Math.atan2(Math.sin(rel), Math.cos(rel)) / (Math.PI / 4)) % 8) + 8) % 8)];
+        compassEl.textContent = tt('Compass · mine {d} m {dir}', { d: Math.round(d), dir: tt(dir) });
+      }
+    }
+    const n = net.count;
+    onlineEl.hidden = n === 0; onlineEl.textContent = ttn(n, '{n} explorer nearby', '{n} explorers nearby');
+  }
 }
 
 function begin(cont) {
   const pos = cont ? progress.load() : null;
   if (pos) { P.x = pos.x; P.z = pos.z; }
-  else { [P.x, P.z] = findSpawn(); progress.reset(); }
+  else { [P.x, P.z] = findNiceSpawn() || findSpawn(); progress.reset(); progress.addItem('wood', 5); } // a little wood to start with
+  // your public name: from the creator, else what you had, else a random one
+  const typed = cleanName(document.getElementById('crName').value);
+  if (document.getElementById('crName').value.trim()) progress.setName(typed);
+  else if (!progress.state.name) progress.setName(tt('Explorer') + ' ' + (1000 + Math.floor(Math.random() * 9000)));
+  net.setMe({ id: store.uid || 'g-' + Math.random().toString(36).slice(2, 12), name: myName(), look: hero.spec });
+  net.start();
+  bots.start(P);
+  if (!pos) setTimeout(botCamp, 400); // new here: someone's already got a fire going close by (once the trees are in)
+  if (!pos && tourResult() === 'done' && !progress.state.guideDone) {
+    // the first-visit walk taught chopping, a campfire and fishing: a welcome bonus for it (paid once)
+    progress.setGuideDone(); markTour('done-paid');
+    setTimeout(() => { progress.gain(50); progress.toast('Welcome', tt('Your first walk counts'), '+50 XP'); }, 1800);
+  }
+  // a quiet start: the first seconds are for looking around, so only a welcome (or a level) speaks; weather,
+  // night and day and the like stay silent until then
+  progress.setToastFilter((k) => k === 'Welcome' || k === 'Welcome back' || k === 'Level up');
+  setTimeout(() => { if (!tour.active) progress.setToastFilter(null); }, 20000);
+  myCamps = [];
+  vehicles.syncLevel();
+  wdb.myCamps().then((list) => { if (list.length) myCamps = list; });
+  wdb.nearby(P.x, P.z, true).then(loadNearby);
   if (!cont && DEBUG.has('at')) { const [x, z] = DEBUG.get('at').split(',').map(Number); if (isFinite(x) && isFinite(z)) { P.x = x; P.z = z; } }
-  let t = 0.3;
-  if (pos) t = parseFloat(store.get(TIME_KEY)) || 0.3;
-  if (DEBUG.has('t')) t = parseFloat(DEBUG.get('t')) || t;
+  if (DEBUG.has('t')) pinTime(parseFloat(DEBUG.get('t')) || 0);
+  if (DEBUG.has('lvl')) progress.state.lvl = Math.max(1, parseInt(DEBUG.get('lvl'), 10) || 1); // testing aid
+  if (DEBUG.has('wood')) progress.addItem('wood', parseInt(DEBUG.get('wood'), 10) || 0);
+  const tod = worldTime();
   if (DEBUG.has('cam')) { const [pt, ds, yw] = DEBUG.get('cam').split(',').map(Number); if (isFinite(pt)) cam.pitch = pt; if (isFinite(ds)) cam.dist = ds; if (isFinite(yw)) cam.yaw = yw; }
-  env.time = t;
+  env.time = tod;
   P.y = Math.max(sample(P.x, P.z).h, SWIM_Y);
   P.vx = P.vz = P.vy = 0;
+  P.riding = false;
   world.update(P.x, P.z, true);
   updateBio(0, P.x, P.z, true); // know the land at once (no rain falling on a desert for the first seconds)
   document.getElementById('start').hidden = true;
+  hero.root.visible = true;
   started = true;
+  camp.restore(); // a tent and a telescope left standing from last time
+  models.whenReady(() => camp.restore());
 }
 
-/* day / night announcements and clock */
+/* the clock (night and day turn without a word: the sky says it well enough) */
 const clockEl = document.getElementById('clock');
-let wasNight = null, clockT = 0;
+let clockT = 0;
 function updateDayNight(dt) {
   if ((clockT -= dt) <= 0) { clockT = 0.5; clockEl.textContent = env.clock(); }
-  const isNight = wasNight ? env.light.night > 0.4 : env.light.night > 0.6; // hysteresis
-  if (wasNight !== null && isNight !== wasNight) {
-    if (isNight) progress.toast('Night', 'Darkness has fallen', 'A campfire will light your surroundings');
-    else progress.toast('Morning', 'Day has broken', 'You can see far again');
-  }
-  wasNight = isNight;
 }
-const TIME_KEY = 'mjdr-time';
 
 const contBtn = document.getElementById('goCont'), editBtn = document.getElementById('goEdit'), startEl = document.getElementById('start');
+
+/* ---------- the first visit: intro card → the walk (tour.js) → the reel (showcase.js) → sign-in ---------- */
+const showcase = createShowcase({ onDone: () => { startEl.hidden = false; } }); // the reel fades out onto the sign-in card
+const introEl = document.getElementById('tourIntro'), introGo = document.getElementById('tiGo');
+function beginTour() {
+  introEl.hidden = true;
+  preloadShowcase();
+  const base = findNiceSpawn() || findSpawn();
+  tour.setBase(base);
+  P.riding = false;
+  started = true;
+  hero.root.visible = true;
+  // the walk speaks for itself: only its own notes, a catch and a word about wood or the fire get through
+  progress.setToastFilter((k) => k === 'Fishing'); // only a word when a fish gets away; each step ends on a big Done!
+  tour.start(parseInt(DEBUG.get('tourat'), 10) || 0); // ?tourat=N: open on a later scene (testing aid)
+}
+function tourDone(completed) {
+  markTour(completed ? 'done' : 'skipped');
+  if (fishing.active) fishing.cancel();
+  actions.leave();
+  setMenu(false);
+  started = false; // the world holds still behind the reel and the sign-in card
+  progress.setToastFilter(null);
+  unpinTime();
+  // behind the sign-in card: the land from high above, like any other start (the hiker waits for the creator)
+  hero.root.visible = false;
+  setBg(P.x, P.z);
+  showcase.start();
+}
+if (FIRST_VISIT) {
+  startEl.hidden = true; introEl.hidden = false;
+  const ready = setInterval(() => {
+    if (!hero.ready) return;
+    clearInterval(ready);
+    introGo.disabled = false; introGo.classList.remove('loading'); introGo.textContent = tt('Start the walk');
+  }, 120);
+  introGo.addEventListener('click', beginTour);
+  document.getElementById('tiSkip').addEventListener('click', () => {
+    markTour('skipped');
+    introEl.hidden = true; startEl.hidden = false;
+  });
+}
 // sign in (or play as a guest) first; then the buttons reflect that player's save
 createAccount({
   onReady({ imported }) {
     contBtn.hidden = editBtn.hidden = !progress.hasSave();
     const spec = loadSpec();
     if (spec) hero.apply(spec).catch(() => { /* retried when the creator opens */ });
-    if (imported) progress.toast('Welcome back', 'Your progress is now saved to your account', 'Play on any device');
+    if (imported) progress.toast('Welcome back', tt('Your progress now lives in your account'), '');
   },
 });
 let pendingCont = false;
 const creator = createCreator({ renderer, hero, onDone: () => { resize(); begin(pendingCont); } });
 function openCreator(cont) {
   pendingCont = cont;
+  const nameEl = document.getElementById('crName');
+  nameEl.value = (store.get('mjdr-save') || {}).name || '';
+  nameEl.disabled = cont; // carrying on keeps the name others already know you by; only a new start picks one
+  nameEl.closest('.cr-name').classList.toggle('locked', cont);
   startEl.hidden = true;
+  hero.root.visible = true;
   creator.open(hero.spec || loadSpec() || DEFAULT_SPEC);
 }
-document.getElementById('goNew').addEventListener('click', () => openCreator(false));
+const resetAsk = document.getElementById('resetAsk');
+function askReset(open) {
+  resetAsk.hidden = !open;
+  if (open) document.getElementById('raNo').focus();
+}
+document.getElementById('goNew').addEventListener('click', () => {
+  if (progress.hasSave()) askReset(true); // a save exists: starting fresh wipes it, so ask first
+  else openCreator(false);
+});
+document.getElementById('raNo').addEventListener('click', () => askReset(false));
+document.getElementById('raYes').addEventListener('click', () => { askReset(false); openCreator(false); });
+resetAsk.addEventListener('click', (e) => { if (e.target === resetAsk) askReset(false); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !resetAsk.hidden) askReset(false); });
 editBtn.addEventListener('click', () => openCreator(true));
 contBtn.addEventListener('click', async () => {
   if (!loadSpec()) { openCreator(true); return; } // saved before characters existed
   if (!hero.ready) {
-    contBtn.disabled = true; contBtn.textContent = 'Preparing character…';
+    contBtn.disabled = true; contBtn.textContent = tt('Getting ready…');
     while (!hero.ready) await new Promise((r) => setTimeout(r, 100));
-    contBtn.disabled = false; contBtn.textContent = 'Continue';
+    contBtn.disabled = false; contBtn.textContent = tt('Continue');
   }
   begin(true);
 });
@@ -321,18 +1049,29 @@ contBtn.addEventListener('click', async () => {
 function saveAll() {
   if (!started) return;
   progress.save(P.x, P.z);
-  store.set(TIME_KEY, env.time);
 }
 setInterval(saveAll, 5000);
 addEventListener('pagehide', () => { saveAll(); store.flush(); });
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { saveAll(); store.flush(); } });
 
 // scenery behind the start card
+// a slow crane shot: the camera circles the spot a few degrees a minute, rising and settling like a breath
+const bg = { x: 0, z: 0, h: 0, a: 0.64, t: 0 };
+function bgPose() {
+  const r = 50 + Math.sin(bg.t * 0.05) * 4, y = bg.h + 28 + Math.sin(bg.t * 0.07) * 3;
+  camera.position.set(bg.x + Math.sin(bg.a) * r, y, bg.z + Math.cos(bg.a) * r);
+  camera.lookAt(bg.x, bg.h + 4 + Math.sin(bg.t * 0.04) * 1.5, bg.z);
+  camera.updateMatrixWorld();
+}
+function setBg(x, z) { bg.x = x; bg.z = z; bg.h = sample(x, z).h; bgPose(); }
+function driftBg(dt) { bg.t += dt; bg.a += dt * 0.035; bgPose(); }
 {
-  const [x, z] = findSpawn(), h = sample(x, z).h;
+  const [x, z] = findSpawn();
   world.update(x, z, true);
-  camera.position.set(x + 30, h + 28, z + 40);
-  camera.lookAt(x, h + 4, z);
-  env.update(0, 0, x, z, h, camera);
+  setBg(x, z);
+  env.update(0, 0, x, z, bg.h, camera);
 }
 requestAnimationFrame(step);
+// fade the whole screen in once it is ready in the right language: fonts loaded (or 1.5 s), two frames drawn
+Promise.race([document.fonts ? document.fonts.ready : Promise.resolve(), new Promise((r) => setTimeout(r, 1500))])
+  .then(() => requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('boot'))));

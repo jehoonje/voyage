@@ -1,5 +1,12 @@
-// Bag: bag button with a count badge, a panel listing items, and a "+1" pickup flash.
-import { CAMP_COST } from './actions.js';
+// Bag panel with three tabs: what you carry (slots), the field guide (every fish, how many, your
+// best size), and terrain (the nine terrains and the perk each one gave). Plus the "+1" pickup flash.
+import { CAMP_COST, SIGN_COST } from './actions.js';
+import { RAFT_COST } from './raft.js';
+import { SPECIES } from './fishing.js';
+import { PERKS } from './perks.js';
+import { BIOME_NAME } from './world.js';
+import { COOK } from './cooking.js';
+import { t as tt, tn as ttn } from './i18n.js';
 
 const ICON_WOOD = `<svg viewBox="0 0 40 40" aria-hidden="true">
   <rect x="4" y="13" width="24" height="14" rx="2" fill="#7a5532"/>
@@ -10,49 +17,169 @@ const ICON_WOOD = `<svg viewBox="0 0 40 40" aria-hidden="true">
 </svg>`;
 
 /** a little fish icon in a species' colours */
-const fishIcon = (body, fin, eye = '#111') => `<svg viewBox="0 0 40 40" aria-hidden="true">
-  <path d="M6 20c5-8 15-10 22-4l6-5v18l-6-5c-7 6-17 4-22-4z" fill="${body}"/>
-  <path d="M15 12c3-3 8-3 10 0zM15 28c3 3 8 3 10 0z" fill="${fin}"/>
-  <circle cx="12" cy="18.5" r="1.8" fill="${eye}"/>
+const fishIcon = (body, fin, long = false) => `<svg viewBox="0 0 40 40" aria-hidden="true">
+  ${long ? `<path d="M3 20c4-4 20-5 28-1l6-3v8l-6-3c-8 4-24 3-28-1z" fill="${body}"/>`
+    : `<path d="M6 20c5-8 15-10 22-4l6-5v18l-6-5c-7 6-17 4-22-4z" fill="${body}"/><path d="M15 12c3-3 8-3 10 0zM15 28c3 3 8 3 10 0z" fill="${fin}"/>`}
+  <circle cx="${long ? 8 : 12}" cy="18.5" r="1.8" fill="#111"/>
 </svg>`;
+const BASE_COL = { minnow: ['#c98fb0', '#b0789a'], clown: ['#e8741c', '#f4f2ea'], tang: ['#2f5fb0', '#f2c21a'], snapper: ['#d0503a', '#e89a3a'] };
+const hex = (c) => '#' + c.map((v) => Math.round(Math.min(1, v) * 255).toString(16).padStart(2, '0')).join('');
 
 export const ITEMS = {
-  wood: { name: 'Wood', desc: `One piece for each tree you chop. Making camp takes ${CAMP_COST}.`, icon: ICON_WOOD },
-  fish_minnow: { name: 'Minnow', desc: 'A small fish of rivers and shallows.', icon: fishIcon('#c98fb0', '#b0789a') },
-  fish_clown: { name: 'Clownfish', desc: 'Orange with white bands; lives in the sea.', icon: fishIcon('#e8741c', '#f4f2ea') },
-  fish_tang: { name: 'Blue tang', desc: 'A bright blue reef fish with a yellow fin.', icon: fishIcon('#2f5fb0', '#f2c21a') },
-  fish_snapper: { name: 'Red snapper', desc: 'The big one. Rivers and sea.', icon: fishIcon('#d0503a', '#e89a3a') },
+  wood: { name: 'Wood', desc: tt('From chopping trees. Campfire {c} · raft {r} · sign {s}.', { c: CAMP_COST, r: RAFT_COST, s: SIGN_COST }), free: true, icon: ICON_WOOD },
+  shell: {
+    name: 'Shell',
+    desc: 'Found on beaches. Pale, smooth and cool.', free: true,
+    icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 34C11 34 5 27 5 19c0-1 1-2 2-1 3 3 5 5 13 5s10-2 13-5c1-1 2 0 2 1 0 8-6 15-15 15z" fill="#f4e7cd"/><path d="M20 23V11M12 24l3-12M28 24l-3-12M20 11c-4 0-6 5-6 12M20 11c4 0 6 5 6 12" stroke="#cdb387" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>`,
+  },
+  berry: {
+    name: 'Berries',
+    desc: 'From bushes in the woods. Sweet, a little tart.', free: true,
+    icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="15" cy="22" r="6.5" fill="#9c2b3d"/><circle cx="25" cy="25" r="6" fill="#b03346"/><circle cx="21" cy="15" r="5.5" fill="#a82f42"/><path d="M21 9c1-3 4-4 6-3" stroke="#4c7038" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`,
+  },
+  mushroom: {
+    name: 'Glow cap',
+    desc: 'Grows in shady woods. It holds a little light.', free: true,
+    icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><ellipse cx="20" cy="26" rx="5" ry="9" fill="#d6e3d0"/><path d="M5 19c0-7 7-12 15-12s15 5 15 12c0 2-2 3-4 3H9c-2 0-4-1-4-3z" fill="#2f9e94"/><circle cx="20" cy="9" r="12" fill="#7bffe0" opacity=".18"/></svg>`,
+  },
+  flowers: {
+    name: 'Wildflowers',
+    desc: "From meadows. They don't last, but they're lovely.", free: true,
+    icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 36V18M14 36l1-12M26 36l-1-13" stroke="#4a6b32" stroke-width="2" stroke-linecap="round"/><circle cx="20" cy="13" r="5" fill="#f3e6ef"/><circle cx="14" cy="22" r="4" fill="#d9a4c9"/><circle cx="26" cy="20" r="4" fill="#f2cf5e"/></svg>`,
+  },
+  fruit: {
+    name: 'Cactus fruit',
+    desc: 'From desert cacti. Sun-warm and worth the spines.', free: true,
+    icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><ellipse cx="20" cy="23" rx="9" ry="10" fill="#d2455a"/><path d="M20 13c0-3 1-5 3-6" stroke="#e9a24a" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M16 17l-3-3M24 30l3 3M27 19l3-2M12 26l-3 2" stroke="#f0e2d0" stroke-width="1.4" stroke-linecap="round"/></svg>`,
+  },
+  crystal: {
+    name: 'Ice crystal',
+    desc: 'From snowfields. Cold enough to sting through gloves.', free: true,
+    icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4l9 12-9 20-9-20z" fill="#c7e0ef"/><path d="M20 4v32M11 16h18" stroke="#9fd8f0" stroke-width="1.3" fill="none"/></svg>`,
+  },
 };
+const ORE_ICON = (rock, vein) => `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 28l6-16 14-3 8 12-6 12-14 2z" fill="${rock}"/><path d="M9 26l5-13 11-2 6 9-4 9-11 2z" fill="${rock}" opacity=".55"/><path d="M14 24l4-6 4 3 3-4 4 6-5 6-7 1z" fill="${vein}"/></svg>`;
+for (const [id, ore] of Object.entries({
+  iron: ['Iron ore', 'Mined from seams. Heavy and grey; it rings under the pick.', '#6f7a86', '#a9b6c4'],
+  copper: ['Copper ore', 'Mined from seams. Green streaks run through the stone.', '#6b6a5a', '#8fae72'],
+  coal: ['Coal', 'Mined from seams. Light and black; it smudges your hands.', '#3b3835', '#1c1a18'],
+  quartz: ['Crystal', 'Mined from seams. Clear and cold to hold.', '#6f7378', '#bfe2e8'],
+})) ITEMS[id] = { name: ore[0], desc: ore[1], free: true, icon: ORE_ICON(ore[2], ore[3]) };
 
-export function createInventory(progress) {
+for (const [id, sp] of Object.entries(SPECIES)) {
+  const [b, f] = sp.tint ? [hex(sp.tint), hex(sp.tint.map((v) => v * 0.75))] : BASE_COL[sp.model];
+  const cook = COOK[sp.rarity];
+  ITEMS['fish_' + id] = { name: sp.label, desc: tt('{where} · cooked: {effect}', { where: tt(sp.hint), effect: tt(cook.text) }), icon: fishIcon(b, f, !!sp.stretch), species: id };
+}
+
+const TERRAINS = ['meadow', 'forest', 'jungle', 'beach', 'desert', 'river', 'sea', 'mountain', 'snow'];
+
+export function createInventory(progress, { canCook, onCook, bitingNow } = {}) {
   const $ = (id) => document.getElementById(id);
   const btn = $('bagBtn'), panel = $('bag'), list = $('bagList'), empty = $('bagEmpty'), badge = $('bagCount'), pickup = $('pickup');
+  let tab = 'bag';
 
-  function render() {
+  function renderBag() {
     const rows = Object.keys(ITEMS).filter((id) => progress.count(id) > 0);
     const total = rows.reduce((s, id) => s + progress.count(id), 0);
     badge.hidden = total === 0;
     badge.textContent = total > 99 ? '99+' : total;
+    if (panel.hidden) return;
+    const sl = progress.slots(), cook = canCook && canCook();
+    const mines = progress.minesFound ? progress.minesFound() : 0;
+    $('bagSlots').textContent = tt('{used} / {max} slots', { used: sl.used, max: sl.max }) + (cook ? ' · ' + tt('Cook a fish here for a boost') : '')
+      + (mines ? ' · ' + ttn(mines, '{n} mine found', '{n} mines found') : '');
     empty.hidden = rows.length > 0;
     list.innerHTML = rows.map((id) => {
       const it = ITEMS[id];
-      return `<li><span class="ico">${it.icon}</span><span class="txt"><b>${it.name}</b><small>${it.desc}</small></span><span class="num">×${progress.count(id)}</span></li>`;
+      const use = cook && it.species ? `<button class="use" data-cook="${it.species}">${tt('Cook')}</button>` : '';
+      const desc = it.free ? `${tt(it.desc)} <em>${tt('Takes no slot')}</em>` : tt(it.desc);
+      return `<li><span class="ico">${it.icon}</span><span class="txt"><b>${tt(it.name)}</b><small>${desc}</small></span><span class="num">×${progress.count(id)}${use}</span></li>`;
     }).join('');
   }
-  const setOpen = (open) => { panel.hidden = !open; btn.setAttribute('aria-expanded', open); if (open) render(); };
+
+  function renderFish() {
+    const codex = progress.state.codex, now = new Set(bitingNow ? bitingNow() : []);
+    const ids = Object.keys(SPECIES), got = ids.filter((id) => codex[id] && codex[id].n > 0).length;
+    $('fishCount').textContent = tt('{got} / {all} species caught', { got, all: ids.length }) + (now.size ? ' · ' + tt('Blue tags are biting here') : '');
+    $('fishList').innerHTML = ids.map((id) => {
+      const sp = SPECIES[id], c = codex[id], it = ITEMS['fish_' + id];
+      const tags = `<span class="tag${sp.rarity === 'Rare' ? ' rare' : ''}">${tt(sp.rarity)}</span>${now.has(id) ? `<span class="tag now">${tt('Biting now')}</span>` : ''}`;
+      if (!c || !c.n) return `<li class="locked"><span class="ico">${it.icon}</span><span class="txt"><b>${tt(sp.label)}${tags}</b><small>${tt(sp.hint)} · ${sp.cm[0]}–${sp.cm[1]} cm</small></span><span class="num">–</span></li>`;
+      return `<li><span class="ico">${it.icon}</span><span class="txt"><b>${tt(sp.label)}${tags}</b><small>${tt(sp.hint)} · ${tt('First caught: {where}', { where: tt(BIOME_NAME[c.where] || 'the wild') })}</small></span><span class="num">${c.best} cm<small>${tt('best')} · ×${c.n}</small></span></li>`;
+    }).join('');
+  }
+
+  function renderLand() {
+    const found = progress.state.biomes;
+    $('landCount').textContent = tt('{n} / 9 terrains found · each gives a perk', { n: TERRAINS.filter((b) => found.has(b)).length });
+    $('landList').innerHTML = TERRAINS.map((b) => {
+      const has = found.has(b);
+      return `<li class="${has ? '' : 'locked'}"><span class="ico"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="14" fill="${has ? '#e8b15a' : '#6b6b6b'}"/><path d="M12 24l5-7 4 5 3-3 4 5z" fill="#2a1a06"/></svg></span>
+        <span class="txt"><b>${tt(BIOME_NAME[b])}</b><small>${has ? tt(PERKS[b].text) : tt('Find it to unlock · {perk}', { perk: tt(PERKS[b].text) })}</small></span><span class="num">${has ? '✓' : ''}</span></li>`;
+    }).join('');
+  }
+
+  function renderLog() {
+    const p = progress;
+    const lines = [
+      ['Mines found', p.minesFound ? p.minesFound() : 0, 'Timbered tunnels in the mountains, with ore in the walls'],
+      ['Altars opened', p.ruinsFound ? p.ruinsFound() : 0, 'Runes touched in the order the marks show'],
+      ['Rides unlocked', [2, 4, 6].filter((l) => (p.state.lvl || 1) >= l).length, 'Scooter, buggy, hovercraft'],
+      ['Gear made', p.state.craft ? Object.keys(p.state.craft).length : 0, 'Pickaxe, lantern, boots, compass'],
+      ['Fish recorded', Object.values(p.state.codex || {}).filter((c) => c && c.n).length, 'In your field guide'],
+      ['Terrains walked', (p.state.biomes || new Set()).size, 'Out of nine'],
+      ['Stars named', (p.state.stars || []).length, 'Out of eight constellations'],
+    ];
+    $('logCount').textContent = tt('Everything you have found so far');
+    $('logList').innerHTML = lines.map(([n, v, d]) => `<li><span class="ico"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="8" y="5" width="24" height="30" rx="3" fill="#3d4a52"/><path d="M13 14h14M13 20h14M13 26h9" stroke="#e8dcbe" stroke-width="1.6"/></svg></span>`
+      + `<span class="txt"><b>${tt(n)}</b><small>${tt(d)}</small></span><span class="num">${v}</span></li>`).join('');
+  }
+
+  function render() {
+    renderBag();
+    if (panel.hidden) return;
+    if (tab === 'fish') renderFish();
+    if (tab === 'land') renderLand();
+    if (tab === 'log') renderLog();
+  }
+  function show(which) {
+    tab = which;
+    for (const [tb, pane] of [['bag', 'paneBag'], ['fish', 'paneFish'], ['land', 'paneLand'], ['log', 'paneLog']]) {
+      $(pane).hidden = tb !== which;
+      panel.querySelector(`[data-tab="${tb}"]`).setAttribute('aria-selected', tb === which);
+    }
+    render();
+  }
+  const setOpen = (open, which) => { panel.hidden = !open; btn.setAttribute('aria-expanded', open); if (open) show(which || tab); };
 
   btn.addEventListener('click', () => setOpen(panel.hidden));
   $('bagClose').addEventListener('click', () => setOpen(false));
+  panel.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab); });
+  list.addEventListener('click', (e) => { const b = e.target.closest('[data-cook]'); if (b && onCook) onCook(b.dataset.cook); });
   progress.onItems(render);
-  addEventListener('keydown', (e) => { if (e.code === 'KeyI') setOpen(panel.hidden); });
+  addEventListener('keydown', (e) => { if (document.body.classList.contains('touring') || e.target.tagName === 'INPUT') return; if (e.code === 'KeyI') setOpen(panel.hidden); if (e.code === 'KeyG') setOpen(panel.hidden || tab !== 'fish', 'fish'); });
   render();
 
   let timer = 0;
   return {
     close: () => setOpen(false),
-    /** brief floating label, e.g. "나무 조각 +1" */
+    open: (which) => setOpen(true, which),
+    refresh: render,
+    /** 'Wood +2', 'Minnow +1', 'Wood −6': the name is translated, the count kept */
     flash(text) {
-      pickup.textContent = text;
+      const m = /^(.+?) ([+−-]\d+)$/.exec(text);
+      pickup.textContent = m ? `${tt(m[1])} ${m[2]}` : tt(text);
+      // float it just above whatever sits in the middle of the bottom edge (the action button, the fishing
+      // meter, a progress bar), so "Bream +1" never lands on top of the button you're about to press
+      let top = innerHeight;
+      for (const id of ['ctxBtn', 'ctxAlt', 'fishMeter', 'work']) {
+        const el = document.getElementById(id);
+        if (!el || el.hidden || getComputedStyle(el).display === 'none' || getComputedStyle(el).opacity === '0') continue;
+        const r = el.getBoundingClientRect();
+        if (r.height && r.bottom > innerHeight * 0.5) top = Math.min(top, r.top);
+      }
+      pickup.style.bottom = top < innerHeight ? `${Math.round(innerHeight - top + 14)}px` : '';
       pickup.classList.remove('on');
       void pickup.offsetWidth; // restart the animation
       pickup.classList.add('on');

@@ -1,0 +1,72 @@
+# Third-party assets
+
+Everything here is released for reuse. The licences are recorded so the credits page can name them.
+
+## Character
+
+- **RobotExpressive.glb** — “RobotExpressive” by **Tomás Laulhé** (Quaternius), modified by Don McCurdy.
+  CC0 1.0 Universal. <https://github.com/mrdoob/three.js/tree/dev/examples/models/gltf/RobotExpressive>
+  Used for the survey automaton that stands by a mine.
+
+## Models (`public/assets/models/`)
+
+All models below come from **3dassets.dev**, are **CC0 1.0 Universal** (public domain: use, change and
+redistribute freely, no credit required) and are downloaded as self-contained `.glb` files with their
+textures embedded. Provenance is also kept machine-readable in `manifest.json`, and the fetch script
+lives at `tools/fetch-assets.py`.
+
+| file | model | source pack | triangles | used for |
+| --- | --- | --- | --- | --- |
+| `scooter.glb` | Folding Kick Scooter (Skate Park and Street Sports) | — | 312 | Kick Scooter ride |
+| `quad-bike.glb` | Scavenger Quad Bike (FPS Survival Forest Outpost) | — | 10688 | Trail Buggy ride |
+| `hovercraft.glb` | Coastal hovercraft (Vehicle Collection HD: Cars, Planes and Boats) | — | 10348 | Hovercraft ride |
+| `mine-entrance.glb` | Mine Entrance (Medieval MMO Starter Realm) | — | 861 | Timbered mine mouth in the mountain |
+| `ore-cart.glb` | End tipping ore cart (Underground Mine and Shaft Works) | — | 1524 | Ore cart on the mine road |
+| `track-panel.glb` | Narrow gauge track panel 4 m (Underground Mine and Shaft Works) | — | 172 | Narrow gauge rails |
+| `ore-metal.glb` | Metal Ore Node (Wipe Day Survival Island) | — | 398 | Iron and copper seams |
+| `ore-stone.glb` | Stone Ore Node (Wipe Day Survival Island) | — | 398 | Coal seam |
+| `ore-sulfur.glb` | Sulfur Ore Node (Wipe Day Survival Island) | — | 398 | Sulphur-stained seam |
+| `crystal-cluster.glb` | Glowing Crystal Cluster (Sunken City and Underwater Ruins) | — | 424 | Crystal seam |
+| `pickaxe.glb` | Frontier mining pickaxe | — | 60 | Pickaxe in hand |
+| `lantern-storm.glb` | Storm Lantern (Lighthouse and Rocky Coast) | — | 332 | Lantern in hand in the dark |
+| `boulder-large.glb` | Stylized Boulder Large (Stylized Trees and Rocks Kit) | — | 120 | Rock around the mine mouth |
+| `rock-lichen.glb` | Lichen-crusted rock (Snow, Ice and Mountain Nature) | — | 3248 | Mossy rock on the mine knoll |
+| `cave-mouth.glb` | Cave Mouth (Medieval MMO Starter Realm) | — | 419 | Natural rock face round the mine mouth |
+| `mine-timber.glb` | Mine timber stack (Underground Mine and Shaft Works) | — | 900 | Stacked pit props by the mine |
+| `bell-tent.glb` | Canvas Bell Tent (Caravan Park and Campsite) | — | 452 | Canvas bell tent you pitch and sleep in |
+| `sleeping-bag.glb` | Sleeping Bag (Wipe Day Survival Island) | — | 144 | Bedroll laid out beside the tent |
+| `camp-chair.glb` | Folding Camping Chair (Caravan Park and Campsite) | — | 180 | Folding chair by the tent |
+| `camp-lantern.glb` | Camp Lantern (Jungle Temple and Stone City) | — | 800 | Lantern set by the tent door |
+| `telescope.glb` | Coin operated telescope (Amusement Arcade and Seaside Pier) | — | 784 | Stargazing telescope, with its own tilt |
+| `column.glb` | Square Column (Jungle Temple and Stone City) | — | 4172 | Columns of the ring |
+| `altar-stone.glb` | Altar Stone (Jungle Temple and Stone City) | — | 4272 | The altar at the centre |
+| `glyph-panel.glb` | Glyph Panel (Jungle Temple and Stone City) | — | 6672 | Rune slabs |
+| `rubble-pile.glb` | Rubble Pile (Jungle Temple and Stone City) | — | 3888 | Fallen stone |
+| `lintel.glb` | Fallen Lintel Block (Jungle Temple and Stone City) | — | 2712 | Lintel and fallen drums |
+| `brazier.glb` | Stone Brazier (Jungle Temple and Stone City) | — | 1812 | Brazier by the altar |
+| `standing-stone.glb` | Standing Stone (Medieval MMO Starter Realm) | — | 226 | Rune pillar |
+| `shell-scatter.glb` | Beach shell scatter (Tropical Island and Palm Trees) | — | 1764 | Shells on the beach |
+| `bottle.glb` | Stoppered potion bottle (Moonlit Mischief: Halloween) | — | 280 | Bottle with a note |
+| `flowers-red.glb` | Stylized Red Flowers (Stylized Trees and Rocks Kit) | — | 189 | Wildflowers (red) |
+| `flowers-white.glb` | Stylized White Flower Patch (Stylized Trees and Rocks Kit) | — | 392 | Wildflowers (white) |
+| `tulip-clump.glb` | Tulip clump (Turning Seasons: Four Season Garden) | — | 390 | Wildflowers (tulips) |
+| `clover.glb` | Clover Patch (Dense Temperate Forest Flora) | — | 704 | Clover patch |
+| `berry-bush.glb` | Stylized Berry Bush (Stylized Trees and Rocks Kit) | — | 456 | Berry bush |
+| `mushroom-group.glb` | Stylized Mushroom Group (Stylized Trees and Rocks Kit) | — | 1177 | Glow caps |
+| `prickly-pear.glb` | Prickly pear pad cluster (Desert Canyons and Oases) | — | 1208 | Cactus with fruit |
+| `cairn.glb` | Stone Marker Cairn (Lighthouse and Rocky Coast) | — | 276 | Cairn on the mountain |
+| `ice-crystal.glb` | Ice Crystal Cluster (Alpine Snow Village) | — | 180 | Crystal in the snow |
+| `stela.glb` | Carved Stela (Jungle Temple and Stone City) | — | 12420 | Carved stone in the jungle |
+| `grass-patch.glb` | Stylized Grass Patch (Stylized Trees and Rocks Kit) | — | 216 | Grass tuft under a prop |
+
+Each one: <https://creativecommons.org/publicdomain/zero/1.0/> · source page in `manifest.json`.
+
+No attribution is required by CC0; it is given here because the work deserves it.
+
+## Supplied with the project
+
+| File | What it is | Where it came from | Used as |
+|---|---|---|---|
+| `rowboat.glb` | Wooden rowboat with two oars | supplied by the project owner | Rowboat (Lv.5 on the water) |
+| `motorboat.glb` | Rigid inflatable with outboard and console | supplied by the project owner | Motorboat (Lv.7 on the water) |
+| `paraglider.glb` | Paraglider: canopy, lines, risers, harness | made for this game in Blender — `tools/paraglider.blend.py` | Paraglider (Lv.8) |

@@ -4,11 +4,32 @@ import * as THREE from 'three';
 import { EYES, HAIR, HATS, TOPS, BOTTOMS, SHOES, ACCESSORIES, SKIN_TONES, HAIR_COLORS, IRIS_COLORS, GEAR_COLORS } from './character/parts.js';
 import { sanitize, saveSpec } from './character/character.js';
 import { WALK, RUN, SWIM_Y } from './physics.js';
+import { t as tt } from './i18n.js';
 
 const HAT_C = { ballcap: 0x26282a, camp: 0xa07440, plaidcap: 0xffffff, mesh: 0xc8c0dc, bucket: 0xc8b490, rollbeanie: 0x3a3e46, pombeanie: 0xe8e2d4, bandana: 0x1e1e22, visor: 0xc8d4dc };
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 const pickOf = (a) => a[(Math.random() * a.length) | 0];
 
+
+/** a whole random outfit: the creator's Random button, and the look you're handed on a first visit */
+export function randomSpec() {
+  const keys = (o) => Object.keys(o);
+  const top = pickOf(keys(TOPS)), bottom = pickOf(keys(BOTTOMS)), shoes = pickOf(keys(SHOES)), hat = Math.random() < 0.75 ? pickOf(keys(HATS).filter((k) => k !== 'none')) : 'none';
+  const acc = {}, groups = new Set();
+  const pool = keys(ACCESSORIES).sort(() => Math.random() - 0.5);
+  if (Math.random() < 0.75) pool.unshift(pickOf(['daypack', 'bigpack', 'campack', 'vest', 'sling']));
+  for (const k of pool.slice(0, 1 + ((Math.random() * 3) | 0))) {
+    const A = ACCESSORIES[k]; if (A.group && groups.has(A.group)) continue; if (A.group) groups.add(A.group);
+    acc[k] = { c: Math.random() < 0.6 ? A.c : pickOf(GEAR_COLORS), ...(A.c2 !== undefined ? { c2: A.c2 } : {}) };
+  }
+  const tint = (base) => (Math.random() < 0.55 ? base : pickOf(GEAR_COLORS));
+  return sanitize({
+    skin: pickOf(SKIN_TONES), eyes: pickOf(keys(EYES)), iris: pickOf(IRIS_COLORS), freckles: Math.random() < 0.2,
+    hair: pickOf(keys(HAIR)), hairColor: pickOf(HAIR_COLORS), hat, hatColor: Math.random() < 0.6 ? (HAT_C[hat] ?? 0) : pickOf(GEAR_COLORS),
+    top, topColor: tint(TOPS[top].c), topAccent: tint(TOPS[top].accent), bottom, bottomColor: BOTTOMS[bottom].tex ? 0xffffff : tint(BOTTOMS[bottom].c),
+    shoes, shoesColor: tint(SHOES[shoes].c), soleColor: SHOES[shoes].sole, acc,
+  });
+}
 
 export function createCreator({ renderer, hero, onDone }) {
   const $ = (id) => document.getElementById(id);
@@ -41,21 +62,21 @@ export function createCreator({ renderer, hero, onDone }) {
     clearTimeout(busyTimer);
     busyTimer = setTimeout(() => { if (n === applying) busy.hidden = false; }, 150);
     hero.apply(spec).then((done) => { if (done && n === applying) { clearTimeout(busyTimer); busy.hidden = true; } })
-      .catch((e) => { busy.hidden = false; busy.textContent = "Couldn't build it · " + e.message; });
+      .catch((e) => { busy.hidden = false; busy.textContent = tt("Couldn't build it · {why}", { why: e.message }); });
   }
   function change(patch) { Object.assign(spec, patch); spec = sanitize(spec); render(); rebuild(); }
 
   /* ---------- UI ---------- */
   const TABS = [['face', 'Face'], ['hair', 'Hair'], ['hat', 'Hat'], ['top', 'Top'], ['bottom', 'Bottoms'], ['shoes', 'Shoes'], ['acc', 'Extras']];
-  tabsEl.innerHTML = TABS.map(([k, n]) => `<button role="tab" data-tab="${k}">${n}</button>`).join('');
+  tabsEl.innerHTML = TABS.map(([k, n]) => `<button role="tab" data-tab="${k}">${tt(n)}</button>`).join('');
   tabsEl.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; render(); } });
 
-  const sec = (title, inner) => `<section><h3>${title}</h3>${inner}</section>`;
+  const sec = (title, inner, note = '') => `<section><h3>${tt(title)}${note ? ` <small>${tt(note)}</small>` : ''}</h3>${inner}</section>`;
   const chips = (field, cat, cur) => `<div class="chips">${Object.entries(cat).map(([k, v]) =>
-    `<button class="chip" data-f="${field}" data-v="${k}" aria-pressed="${k === cur}">${v.name}</button>`).join('')}</div>`;
+    `<button class="chip" data-f="${field}" data-v="${k}" aria-pressed="${k === cur}">${tt(v.name)}</button>`).join('')}</div>`;
   const swatches = (field, pal, cur) => `<div class="sw">${pal.map((c) =>
     `<button class="swc" style="--c:${hex(c)}" data-f="${field}" data-c="${c}" aria-pressed="${c === cur}" aria-label="${hex(c)}"></button>`).join('')}
-    <label class="swc pick${pal.includes(cur) ? '' : ' on'}" style="--c:${hex(cur)}" aria-label="Pick any colour"><input type="color" data-f="${field}" value="${hex(cur)}"><span>＋</span></label></div>`;
+    <label class="swc pick${pal.includes(cur) ? '' : ' on'}" style="--c:${hex(cur)}" aria-label="${tt('Pick any colour')}"><input type="color" data-f="${field}" value="${hex(cur)}"><span>＋</span></label></div>`;
 
   function render() {
     for (const b of tabsEl.children) b.setAttribute('aria-selected', b.dataset.tab === tab);
@@ -64,13 +85,13 @@ export function createCreator({ renderer, hero, onDone }) {
     if (tab === 'face') {
       h = sec('Skin', swatches('skin', SKIN_TONES, s.skin)) + sec('Eyes', chips('eyes', EYES, s.eyes)) +
         sec('Eye colour', swatches('iris', IRIS_COLORS, s.iris)) +
-        sec('Freckles', `<div class="chips"><button class="chip" data-f="freckles" data-v="0" aria-pressed="${!s.freckles}">None</button><button class="chip" data-f="freckles" data-v="1" aria-pressed="${s.freckles}">Yes</button></div>`);
+        sec('Freckles', `<div class="chips"><button class="chip" data-f="freckles" data-v="0" aria-pressed="${!s.freckles}">${tt('None')}</button><button class="chip" data-f="freckles" data-v="1" aria-pressed="${s.freckles}">${tt('Yes')}</button></div>`);
     } else if (tab === 'hair') {
       h = sec('Hairstyle', chips('hair', HAIR, s.hair)) + sec('Hair colour', swatches('hairColor', HAIR_COLORS, s.hairColor));
     } else if (tab === 'hat') {
       h = sec('Hat', chips('hat', HATS, s.hat)) + (s.hat !== 'none' ? sec('Hat colour', swatches('hatColor', GEAR_COLORS, s.hatColor)) : '');
     } else if (tab === 'top') {
-      h = sec('Top', chips('top', TOPS, s.top)) + sec('Colour', swatches('topColor', GEAR_COLORS, s.topColor)) + sec(TOPS[s.top].accentName + ' colour', swatches('topAccent', GEAR_COLORS, s.topAccent));
+      h = sec('Top', chips('top', TOPS, s.top)) + sec('Colour', swatches('topColor', GEAR_COLORS, s.topColor)) + sec(tt('{part} colour', { part: tt(TOPS[s.top].accentName) }), swatches('topAccent', GEAR_COLORS, s.topAccent));
     } else if (tab === 'bottom') {
       h = sec('Bottoms', chips('bottom', BOTTOMS, s.bottom)) + sec(BOTTOMS[s.bottom].tex ? 'Colour (tints the pattern)' : 'Colour', swatches('bottomColor', GEAR_COLORS, s.bottomColor));
     } else if (tab === 'shoes') {
@@ -78,13 +99,13 @@ export function createCreator({ renderer, hero, onDone }) {
     } else {
       const worn = Object.keys(s.acc);
       if (!worn.includes(accSel)) accSel = worn[worn.length - 1] || null;
-      h = sec('Extras <small>pick several · one of each kind</small>', `<div class="chips">${Object.entries(ACCESSORIES).map(([k, v]) =>
-        `<button class="chip" data-f="acc" data-v="${k}" aria-pressed="${!!s.acc[k]}">${v.name}</button>`).join('')}</div>`);
+      h = sec('Extras', `<div class="chips">${Object.entries(ACCESSORIES).map(([k, v]) =>
+        `<button class="chip" data-f="acc" data-v="${k}" aria-pressed="${!!s.acc[k]}">${tt(v.name)}</button>`).join('')}</div>`, 'pick several · one of each kind');
       if (accSel) {
         const A = ACCESSORIES[accSel];
-        h += sec('Recolour', `<div class="chips">${worn.map((k) => `<button class="chip sm" data-f="accSel" data-v="${k}" aria-pressed="${k === accSel}">${ACCESSORIES[k].name}</button>`).join('')}</div>`);
-        h += sec(`${A.name} · ${A.cName || 'colour'}`, swatches('accC', GEAR_COLORS, s.acc[accSel].c));
-        if (A.c2 !== undefined) h += sec(`${A.name} · strap colour`, swatches('accC2', GEAR_COLORS, s.acc[accSel].c2));
+        h += sec('Recolour', `<div class="chips">${worn.map((k) => `<button class="chip sm" data-f="accSel" data-v="${k}" aria-pressed="${k === accSel}">${tt(ACCESSORIES[k].name)}</button>`).join('')}</div>`);
+        h += sec(`${tt(A.name)} · ${tt(A.cName || 'colour')}`, swatches('accC', GEAR_COLORS, s.acc[accSel].c));
+        if (A.c2 !== undefined) h += sec(`${tt(A.name)} · ${tt('strap colour')}`, swatches('accC2', GEAR_COLORS, s.acc[accSel].c2));
       }
     }
     body.innerHTML = h;
@@ -123,22 +144,7 @@ export function createCreator({ renderer, hero, onDone }) {
   body.addEventListener('change', (e) => { const i = e.target; if (i.type === 'color') colour(i.dataset.f, parseInt(i.value.slice(1), 16)); });
 
   $('crRandom').addEventListener('click', () => {
-    const keys = (o) => Object.keys(o);
-    const top = pickOf(keys(TOPS)), bottom = pickOf(keys(BOTTOMS)), shoes = pickOf(keys(SHOES)), hat = Math.random() < 0.75 ? pickOf(keys(HATS).filter((k) => k !== 'none')) : 'none';
-    const acc = {}, groups = new Set();
-    const pool = keys(ACCESSORIES).sort(() => Math.random() - 0.5);
-    if (Math.random() < 0.75) pool.unshift(pickOf(['daypack', 'bigpack', 'campack', 'vest', 'sling']));
-    for (const k of pool.slice(0, 1 + ((Math.random() * 3) | 0))) {
-      const A = ACCESSORIES[k]; if (A.group && groups.has(A.group)) continue; if (A.group) groups.add(A.group);
-      acc[k] = { c: Math.random() < 0.6 ? A.c : pickOf(GEAR_COLORS), ...(A.c2 !== undefined ? { c2: A.c2 } : {}) };
-    }
-    const tint = (base) => (Math.random() < 0.55 ? base : pickOf(GEAR_COLORS));
-    spec = sanitize({
-      skin: pickOf(SKIN_TONES), eyes: pickOf(keys(EYES)), iris: pickOf(IRIS_COLORS), freckles: Math.random() < 0.2,
-      hair: pickOf(keys(HAIR)), hairColor: pickOf(HAIR_COLORS), hat, hatColor: Math.random() < 0.6 ? (HAT_C[hat] ?? 0) : pickOf(GEAR_COLORS),
-      top, topColor: tint(TOPS[top].c), topAccent: tint(TOPS[top].accent), bottom, bottomColor: BOTTOMS[bottom].tex ? 0xffffff : tint(BOTTOMS[bottom].c),
-      shoes, shoesColor: tint(SHOES[shoes].c), soleColor: SHOES[shoes].sole, acc,
-    });
+    spec = randomSpec();
     accSel = null; render(); rebuild();
   });
   $('crDone').addEventListener('click', () => {

@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { EYES, HAIR, HATS, TOPS, BOTTOMS, SHOES, ACCESSORIES, DEFAULT_SPEC, HEAD_PIVOT } from './parts.js';
 import { BONES, BONE } from './rig.js';
 import MOCAP from './mocap.js';
+import CLIPS from './clips.js';
+import { models } from '../glb.js';
 import { SWIM_Y } from '../physics.js';
 import { store } from '../store.js';
 
@@ -20,19 +22,20 @@ const DROP_K = 0.42 / 0.93; // (model units) action poses were authored for a 0.
 /* ================= spec: what the player chose ================= */
 const KEY = 'mjdr-hero';
 const isCol = (v) => Number.isInteger(v) && v >= 0 && v <= 0xffffff;
+const has = (T, k) => typeof k === 'string' && Object.hasOwn(T, k);
 export function sanitize(s) {
   const d = DEFAULT_SPEC, o = { ...d, ...(s || {}) };
   for (const k of ['skin', 'iris', 'hairColor', 'hatColor', 'topColor', 'topAccent', 'bottomColor', 'shoesColor', 'soleColor']) if (!isCol(o[k])) o[k] = d[k];
-  if (!EYES[o.eyes]) o.eyes = d.eyes;
-  if (!HAIR[o.hair]) o.hair = d.hair;
-  if (!HATS[o.hat]) o.hat = d.hat;
-  if (!TOPS[o.top]) o.top = d.top;
-  if (!BOTTOMS[o.bottom]) o.bottom = d.bottom;
-  if (!SHOES[o.shoes]) o.shoes = d.shoes;
+  if (!has(EYES, o.eyes)) o.eyes = d.eyes;
+  if (!has(HAIR, o.hair)) o.hair = d.hair;
+  if (!has(HATS, o.hat)) o.hat = d.hat;
+  if (!has(TOPS, o.top)) o.top = d.top;
+  if (!has(BOTTOMS, o.bottom)) o.bottom = d.bottom;
+  if (!has(SHOES, o.shoes)) o.shoes = d.shoes;
   o.freckles = !!o.freckles;
   const acc = {}, groups = new Set();
   for (const [k, v] of Object.entries(o.acc && typeof o.acc === 'object' ? o.acc : {})) {
-    const A = ACCESSORIES[k];
+    const A = has(ACCESSORIES, k) ? ACCESSORIES[k] : null;
     if (!A || (A.group && groups.has(A.group))) continue;
     if (A.group) groups.add(A.group);
     acc[k] = { c: isCol(v && v.c) ? v.c : A.c };
@@ -234,7 +237,7 @@ function partsFor(s) {
 
   const A = s.acc;
   const ac = (k) => A[k].c, ac2 = (k) => A[k].c2 ?? A[k].c;
-  if (A.phones) add('phones', {}, () => plain(ac('phones'), 0.4));
+  if (A.phones) add('phones', { overHat: s.hat !== 'none' && s.hat !== 'visor' && s.hat !== 'bandana' }, () => plain(ac('phones'), 0.4));
   if (A.goggles) add('goggles', {}, () => plain(0x1c1c1e, 0.4));
   if (A.gloves) add('glove', { fingerless: false }, () => cloth(ac('gloves'), 'cotton', 40, 0.7));
   if (A.fingerless) add('glove', { fingerless: true }, () => cloth(ac('fingerless'), 'cotton', 40, 0.7));
@@ -347,7 +350,9 @@ const RUN_ARM = {
 };
 
 /* ================= mocap walk / run (Mixamo, retargeted by tools/mocap-convert.mjs) ================= */
+Object.assign(MOCAP, CLIPS); // clips keyframed in Blender (tools/roast.blend.py) play like the mocap ones
 const NB = BONES.length;
+const UPPER_END = BONE.thighL; // bones 1 … 9: spine, neck, head and both arms (rig.js order)
 /** cartoon pacing: how much faster than real time a clip may play before the feet start to slide */
 const MAX_RATE = { walk: 1.3, run: 1.25 }; // unhurried steps: long strides, calm cadence
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
@@ -366,6 +371,7 @@ function sampleClip(c, u, outQ, outP) {
 /* ================= the character ================= */
 export function createCharacter(scene) {
   const root = new THREE.Group();
+  root.rotation.order = 'YXZ'; // heading first, then a ride's pitch and roll (see vehicles.js seatRider)
   root.scale.setScalar(SCALE);
   scene.add(root);
 
@@ -393,6 +399,71 @@ export function createCharacter(scene) {
   const blade = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.2, 0.13), steel); blade.position.set(0, -0.07, 0.6); axe.add(blade);
   axe.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   axe.visible = false;
+  // a pick for the mines: a downloaded frontier pickaxe, carried in the right hand. Like the lantern
+  // it hangs off the body and is taken to the hand each frame, so its grip lands where the fist is.
+  const pick = new THREE.Group();
+  J.handR.add(pick); // in the fist, so the swing carries it
+  pick.position.set(0, -0.02, 0.06);
+  pick.visible = false;
+  let pickModel = null;
+  function fitPick() {
+    const p = models.make('pickaxe', { fit: 'y', size: 0.8, ground: false });
+    if (!p) return;
+    // the file stands upright (haft along y, head across x): lay the haft forward, head first
+    p.rotation.set(Math.PI / 2, 0, 0);
+    p.position.set(0, 0, 0.24);
+    p.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    pick.add(p);
+    pickModel = p;
+  }
+  fitPick();
+  // the campfire roast's prop (tools/roast.blend.py): a fish skewered on a green stick, gripped in the right
+  // fist. Its file is modelled in the hand's own space, so it goes in as it is; the clip says when it shows,
+  // how cooked the fish is and how much of it is left
+  const stick = new THREE.Group();
+  J.handR.add(stick);
+  stick.visible = false;
+  let stickFish = null, stickMat = null;
+  const RAW = new THREE.Color(0x8fa3ae), COOKED = new THREE.Color(0xa8652a), FISH_NEAR = -0.4;
+  function fitStick() {
+    if (stick.children.length) return;
+    const m = models.make('fishStick', { raw: true });
+    if (!m) return;
+    m.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true;
+      if ((o.name || '').startsWith('fish')) { stickFish = o; o.material = stickMat = o.material.clone(); }
+    });
+    stick.add(m);
+  }
+  fitStick();
+  models.whenReady(fitStick);
+  models.whenReady(fitPick);
+  // a lantern to carry into a mine: a downloaded storm lantern hung from the left hand, with a warm
+  // flame bead inside it (the light itself is the point light further down)
+  // (hung from the root and carried to the hand each frame: the hand's own space is scaled and
+  // turned in ways that make a child of it hard to place by numbers)
+  const lantern = new THREE.Group();
+  root.add(lantern);
+  const lanternAt = new THREE.Vector3();
+  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffb257, transparent: true, opacity: 0.85 }));
+  glass.position.y = -0.04;
+  lantern.add(glass);
+  let lanternModel = null;
+  function fitLantern() {
+    const m = models.make('lantern', { fit: 'y', size: 0.2, ground: false });
+    if (!m) return;
+    m.position.set(0, -0.2, 0.03);
+    m.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    lantern.add(m);
+    lanternModel = m;
+  }
+  fitLantern();
+  models.whenReady(fitLantern);
+  const glow = new THREE.PointLight(0xffc070, 0, 13, 1.4); glow.position.set(0, 2.1, 0); glow.visible = false; root.add(glow);
+  let lanternOn = false, lanternBoost = 1;
+  lantern.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  lantern.visible = false;
 
   let meshes = [], outlines = [], token = 0, spec = null;
   const NO_OUTLINE = new Set(['zip', 'armband', 'soles', 'topZone', 'straps', 'slingStrap']);
@@ -434,10 +505,11 @@ export function createCharacter(scene) {
   let phase = 0, breathT = 0, blinkT = 2, moveW = 0, runW = 0, airT = 0;
   let mocapU = 0, mocapW = 0, swimU = 0, swimW = 0, edgeT = -1, edgeDrop = 0;
   const mk = () => Array.from({ length: NB }, () => new THREE.Quaternion());
+  const neckQ = new THREE.Quaternion(), tmpQ = new THREE.Quaternion();
   const walkQ = mk(), runQ = mk(), walkP = new THREE.Vector3(), runP = new THREE.Vector3(), swimQ = mk(), swimP = new THREE.Vector3();
   const E = MOCAP.edge, edgeEndY = E.p[(E.n - 1) * 3 + 1];
   // a clip played on demand over everything else (fishing): name, time, loop, rate, and a fade weight
-  let ov = null, ovT = 0, ovLoop = false, ovRate = 1, ovW = 0, ovLast = null;
+  let ov = null, ovT = 0, ovLoop = false, ovRate = 1, ovW = 0, ovLast = null, ovUpper = false;
   const ovQ = mk(), ovP = new THREE.Vector3(), handTmp = new THREE.Vector3();
   const sat = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
   const pos = (v) => (v > 0 ? v : 0);
@@ -451,14 +523,22 @@ export function createCharacter(scene) {
     /** play the grab-the-bank clip; drop = how far below the new ground the body started (world m) */
     edge(drop) { edgeT = 0; edgeDrop = Math.min(1.4, drop) / SCALE; },
     /** play a mocap clip over the body (null stops it, fading back) */
-    play(name, { loop = false, rate = 1 } = {}) { ov = name; ovLast = name || ovLast; ovT = 0; ovLoop = loop; ovRate = rate; },
+    play(name, { loop = false, rate = 1, upper = false } = {}) { ov = name; ovLast = name || ovLast; ovT = 0; ovLoop = loop; ovRate = rate; if (name) ovUpper = upper; },
     /** seconds into the clip that's playing */
     get clipTime() { return ovT; },
     /** has a one-shot clip reached its end */
     get clipDone() { return !!ov && !ovLoop && ovT >= MOCAP[ov].duration; },
+    /** world position of any bone ('footL', 'head', …) — for fitting rides and props to the body */
+    bone(name, out = new THREE.Vector3()) { root.updateMatrixWorld(true); const b = J[name]; return b ? b.getWorldPosition(out) : out; },
     /** world position of a hand ('L' = the −x hand, which holds the top of a rod) */
     hand(side, out = new THREE.Vector3()) { root.updateMatrixWorld(true); return J[side === 'L' ? 'handL' : 'handR'].getWorldPosition(out); },
     apply,
+    /** carry the lantern (in the left hand, lighting the way) */
+    lantern(on) { lanternOn = !!on; },
+    /** a crafted lantern throws its light further (1 = the plain one) */
+    lanternBoost(k) { lanternBoost = Math.max(1, Number(k) || 1); },
+    /** take this character out of the world (other players who leave) */
+    dispose() { scene.remove(root); for (const m of meshes) m.material.dispose(); meshes = []; outlines = []; },
     /**
      * speed: actual ground speed (world m/s) so slopes and inertia show in the stride.
      * target: action pose or null for locomotion.
@@ -551,7 +631,7 @@ export function createCharacter(scene) {
       for (const k of KEYS) cur[k] += (tg[k] - cur[k]) * a;
 
       root.position.set(p.x, p.y, p.z);
-      root.rotation.y = p.face;
+      root.rotation.set(p.tiltX || 0, p.face, p.tiltZ || 0);
       for (const b of bones) b.quaternion.identity(); // start clean: the mocap blend below writes full rotations
       J.hips.position.set(rest[0].x + cur.shiftX, rest[0].y + cur.drop * DROP_K, rest[0].z + cur.back * DROP_K);
       J.hips.rotation.set(0, cur.hipYaw, cur.sway);
@@ -596,6 +676,11 @@ export function createCharacter(scene) {
         J.hips.position.x += (rest[0].x + swimP.x - J.hips.position.x) * swimW;
         J.hips.position.y += (rest[0].y + swimP.y + SWIM_LIFT - J.hips.position.y) * swimW;
         J.hips.position.z += (rest[0].z - J.hips.position.z) * swimW;
+        // the clip tips the head back ~58° on a still neck, which on our big head bares a long band of throat
+        // under the chin: share a gentler lift between neck and head instead (eyes still on the way ahead)
+        neckQ.identity().slerp(J.head.quaternion, 0.42);
+        J.neck.quaternion.slerp(tmpQ.copy(J.neck.quaternion).multiply(neckQ), swimW);
+        J.head.quaternion.slerp(neckQ, swimW);
       }
       // hauling out onto the bank: the grab clip, body rising from the water, then settling into a stand
       if (edgeT >= 0) {
@@ -617,12 +702,41 @@ export function createCharacter(scene) {
         const C = MOCAP[ovLast];
         const u = ovLoop ? ovT / C.duration : Math.min(ovT / C.duration, (C.n - 1) / C.n);
         sampleClip(C, u, ovQ, ovP);
-        for (let b = 0; b < NB; b++) bones[b].quaternion.slerp(ovQ[b], ovW);
-        J.hips.position.x += (rest[0].x + ovP.x - J.hips.position.x) * ovW;
-        J.hips.position.y += (rest[0].y + ovP.y - J.hips.position.y) * ovW;
-        J.hips.position.z += (rest[0].z - J.hips.position.z) * ovW;
+        if (ovUpper) { // seated (a boat): the clip moves the trunk and arms, the legs keep the seat
+          for (let b = 1; b < UPPER_END; b++) bones[b].quaternion.slerp(ovQ[b], ovW);
+        } else {
+          for (let b = 0; b < NB; b++) bones[b].quaternion.slerp(ovQ[b], ovW);
+          J.hips.position.x += (rest[0].x + ovP.x - J.hips.position.x) * ovW;
+          J.hips.position.y += (rest[0].y + ovP.y - J.hips.position.y) * ovW;
+          J.hips.position.z += (rest[0].z + (C.pz ? ovP.z : 0) - J.hips.position.z) * ovW;
+        }
       }
+      // the roast's stick follows the clip's own curves
+      const PC = ovW > 0.001 && ovLast && MOCAP[ovLast].props;
+      if (PC) {
+        const C = MOCAP[ovLast], i = Math.min(C.n - 1, Math.floor((ovT / C.duration) * C.n));
+        stick.visible = !!ov && PC.show[i] > 0.5;
+        if (stickFish) {
+          const left = 1 - PC.eaten[i]; // bitten off from the far end, toward the fist
+          stickFish.visible = left > 0.02;
+          stickFish.scale.set(0.85 + 0.15 * left, left, 0.85 + 0.15 * left);
+          stickFish.position.y = FISH_NEAR * (1 - left);
+          stickMat.color.lerpColors(RAW, COOKED, PC.cook[i]);
+        }
+      } else stick.visible = false;
       axe.visible = !!(target && target.axe);
+      pick.visible = !!(target && target.pick);
+      lantern.visible = lanternOn;
+      if (lanternOn) {
+        J.handL.getWorldPosition(lanternAt);
+        root.worldToLocal(lanternAt);
+        lantern.position.set(lanternAt.x + 0.02, lanternAt.y - 0.2, lanternAt.z + 0.02);
+        glow.visible = true;
+        glow.intensity = (5.4 + Math.sin(performance.now() * 0.007) * 0.5) * lanternBoost;
+        glow.distance = 13 * lanternBoost;
+        glass.scale.setScalar(1 + (lanternBoost - 1) * 0.15);
+      }
+      else { glow.visible = false; glow.intensity = 0; }
       // blink every few seconds
       blinkT -= dt;
       const shut = blinkT < 0.12;

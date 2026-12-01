@@ -102,10 +102,14 @@ export function createWeather(scene, { force = null } = {}) {
 
   return {
     get state() { return state; },
+    /** keep one sky (the first-visit tour wants fair weather), at once and until release() */
+    hold(s) { if (!STATES[s]) return; state = s; timer = 1e9; Object.assign(cur, STATES[s]); },
+    /** let the sky turn again by itself */
+    release() { if (!force) timer = 60 + Math.random() * 90; },
     /** called with the new state name when the weather turns */
     onChange(f) { listeners.push(f); },
-    /** bio: biome weights at the player; light: env.light (day / night) */
-    update(dt, camera, bio, light) {
+    /** bio: biome weights at the player; light: env.light (day / night); alt: how high they stand */
+    update(dt, camera, bio, light, alt = 0) {
       t += dt;
       if ((timer -= dt) <= 0) {
         const next = pick();
@@ -123,6 +127,8 @@ export function createWeather(scene, { force = null } = {}) {
       out.rain = fall * (1 - cold) * (1 - dry);
       out.snow = fall * cold + (state === 'cloudy' ? 0.25 * cold : 0);
       out.dust = fall * dry;
+      // a high shoulder blows a little snow even under a fair sky: the air up here is below freezing
+      out.snow += Math.max(0, Math.min(1, (alt - 46) / 16)) * 0.22 * (1 - out.rain * 0.6) * (1 - dry);
       out.fog = cur.fog * (1 - dry * 0.7);
       out.wet += ((out.rain > 0.2 ? 1 : 0) - out.wet) * dt * (out.rain > 0.2 ? 0.05 : 0.008);
       out.snowCover += ((out.snow > 0.2 ? 1 : 0) - out.snowCover) * dt * (out.snow > 0.2 ? 0.02 : 0.006);
