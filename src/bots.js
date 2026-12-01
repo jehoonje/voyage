@@ -153,7 +153,7 @@ export function createBots({ scene, camera, world, fx, props, count = 5 }) {
       }
       b.P.x = x; b.P.z = z; b.P.y = sample(x, z).h; b.P.face = Math.random() * Math.PI * 2;
       b.state = 'idle'; b.t = 1 + Math.random() * 3; b.speed = 0; b.fire = null;
-      b.pendingGreet = 0; b.sayT = 0; b.say = ''; b.label.classList.remove('say');
+      b.pendingGreet = 0; b.reactIn = 0; b.lookYou = false; b.sayT = 0; b.say = ''; b.label.classList.remove('say');
       b.hopT = 0; b.pause = 0; b.blocks = 0; b.away = false;
       rename(b); // someone new each time a bot (re)appears
       if (unseen) next(b); // already on their way somewhere, not standing there to stare
@@ -293,8 +293,9 @@ export function createBots({ scene, camera, world, fx, props, count = 5 }) {
         if (d > 14 || b.fire || b.state === 'emote') continue;
         if (!chance(0.55)) continue; // not everyone answers
         b.pendingGreet = 0;
-        if (chance(0.75)) { b.state = 'greet'; b.t = 0.4 + Math.random() * 0.8; b.reply = chance(0.7) ? 'wave' : name; }
-        else { b.state = 'look'; b.t = 1.8; b.lookY = 0; turnTo(b, P.x, P.z, 1, 1); say(b, pick(GREET_LINES)); }
+        // people don't answer on the instant, nor all together: each one takes a moment to notice you
+        // (a glance over, a beat) — anywhere from about one to four and a half seconds
+        if (!(b.reactIn > 0)) { b.reactIn = 1 + Math.random() * 3.5 + (d / 14) * 0.6; b.reactTo = name; }
       }
     },
     /** the raft module, so a bot can now and then hop on your raft */
@@ -331,7 +332,7 @@ export function createBots({ scene, camera, world, fx, props, count = 5 }) {
         // you came close: after a beat, maybe a wave or a word — or nothing at all
         if (dp < GREET && !b.fire && !b.ride && !b.pendingGreet && wall - b.greeted > 45) {
           b.greeted = wall;
-          b.pendingGreet = 1 + Math.random() * 1.6;
+          b.pendingGreet = 1.4 + Math.random() * 3;
         }
         if (b.pendingGreet > 0) {
           b.pendingGreet -= dt;
@@ -340,7 +341,19 @@ export function createBots({ scene, camera, world, fx, props, count = 5 }) {
             if (dp < GREET + 4 && b.state !== 'emote' && b.state !== 'fireSit') {
               const r = Math.random();
               if (r < 0.38) { b.state = 'greet'; b.t = 0.35 + Math.random() * 0.5; b.reply = 'wave'; }
-              else if (r < 0.62) { turnTo(b, P.x, P.z, 1, 1); b.state = 'look'; b.t = 1.8; say(b, pick(GREET_LINES)); }
+              else if (r < 0.62) { b.lookYou = true; b.state = 'look'; b.t = 2.2; say(b, pick(GREET_LINES)); }
+            }
+          }
+        }
+
+        // answering your wave or cheer, once they've noticed it
+        if (b.reactIn > 0) {
+          b.reactIn -= dt;
+          if (b.reactIn <= 0) {
+            b.reactIn = 0;
+            if (dp < 18 && !b.fire && !b.ride && b.state !== 'emote' && b.state !== 'fireSit') {
+              if (chance(0.75)) { b.state = 'greet'; b.t = 0.7 + Math.random() * 1.1; b.reply = chance(0.7) ? 'wave' : b.reactTo; }
+              else { b.lookYou = true; b.state = 'look'; b.t = 2.2; b.lookY = 0; say(b, pick(GREET_LINES)); }
             }
           }
         }
@@ -430,8 +443,9 @@ export function createBots({ scene, camera, world, fx, props, count = 5 }) {
             else next(b);
           }
         } else if (b.state === 'look') {
+          if (b.lookYou) turnTo(b, P.x, P.z, dt, 3); // turned your way to say something
           pose = lookPose(b, dt);
-          if (b.t <= 0) next(b);
+          if (b.t <= 0) { b.lookYou = false; next(b); }
         } else if (b.state === 'map') {
           pose = MAP_POSE;
           if (b.t <= 0) next(b);
@@ -466,7 +480,7 @@ export function createBots({ scene, camera, world, fx, props, count = 5 }) {
           }
           if (b.t <= 0) next(b);
         } else if (b.state === 'greet') {
-          turnTo(b, P.x, P.z, dt, 6);
+          turnTo(b, P.x, P.z, dt, 3); // an unhurried turn toward you before the wave
           if (b.t <= 0) emote(b, b.reply || 'wave');
         } else if (b.state === 'emote') {
           b.emoteT += dt;

@@ -164,7 +164,7 @@ const actions = createActions({ P, fires, fx, progress, onPickup: (txt) => inven
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour }; }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider }; }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); },
@@ -172,6 +172,7 @@ const fishing = createFishing({
 const emotes = createEmotes({ onEmote: (k) => net.event('emote', { k }) });
 const raft = createRafts({ scene, P, hero, progress, fx, onPickup: (txt) => inventory.flash(txt), work, models });
 bots.setRafts(raft); // a bot may hop on your raft now and then
+fishing.setBoat(raft); // and you can fish from one lying still
 const glider = createGlider({ scene, P, progress, models, fx }); // paragliding from Lv.8
 // level-gated rides (V or the Ride panel): a scooter, a buggy, a hovercraft (see vehicles.js)
 const vehicles = createVehicles({ scene, P, progress, world, fires, fx, build: work, mountOnSummon: true }); // called behind the gauge, ridden at once, stowed on stepping off
@@ -268,16 +269,22 @@ function placeAt(x, z, face) {
 }
 
 /* context button (chop / douse) and camp menu */
-const ctxBtn = document.getElementById('ctxBtn'), campBtn = document.getElementById('campBtn'), campMenu = document.getElementById('campMenu');
+const ctxBtn = document.getElementById('ctxBtn'), ctxAlt = document.getElementById('ctxAlt'), campBtn = document.getElementById('campBtn'), campMenu = document.getElementById('campMenu');
 let ctxMode = '', nearTree = null, nearSign = null, nearFire = null, nearProp = null, nearOre = null, nearRune = null, ctxTimer = 0, menuKey = '';
 const OreLabel = { iron: 'Mine iron', copper: 'Mine copper', coal: 'Mine coal', quartz: 'Mine crystal' };
 function refreshContext() {
-  let mode = '', label = '';
+  let mode = '', label = '', alt = '', altLabel = '';
   nearProp = null; nearOre = null; nearRune = null;
   if (glider.active) { /* flying: the stick steers, Run is the speed bar, the ground lands you */ }
   else if (!P.grounded && glider.canDeploy()) { mode = 'glide'; label = tt('Paraglide'); }
   else if (raft.busy) { /* lashing logs together: no other action while the hands are full */ }
   else if (camp.observing) { mode = 'closelook'; label = tt('Step back'); } // E closes it; the panel's own button is the one on screen
+  else if (raft.aboard && fishing.active) {
+    mode = 'reel';
+    label = tt({ bite: 'Strike!', fight: 'Hold to reel in', trophy: 'Nice catch!', show: 'Nice catch!' }[fishing.state] || 'Reel in');
+  }
+  // lying still on the water: cast a line over the side (the panel's Step off button still takes you ashore)
+  else if (raft.aboard && progress.state.lvl >= FISH_LVL && fishing.canFish()) { mode = 'fish'; label = tt('Cast'); alt = 'stepOff'; altLabel = tt('Step off'); }
   else if (raft.aboard) { mode = 'stepOff'; label = tt('Step off'); }
   else if (vehicles.riding) { mode = 'park'; label = tt('Get off'); }
   else if (vehicles.nearVehicle()) { mode = 'ride'; label = tt('Get on the {ride}', { ride: tt(VEHICLES[vehicles.vehicle.kind].name) }); }
@@ -287,6 +294,9 @@ function refreshContext() {
   } else if (raft.nearRaft()) {
     const k = raft.nearRaft().kind || 'raft';
     mode = 'board'; label = k === 'raft' ? tt('Board the raft') : tt('Board the {boat}', { boat: tt(BOATS[k].name).toLowerCase() });
+  }
+  else if (actions.sitting && !roasting && fires.isLit(actions.fire) && roastPick()) {
+    mode = 'roast'; label = tt('Roast a fish'); alt = 'stand'; altLabel = tt('Stand up');
   }
   else if (actions.sitting) { mode = 'stand'; label = tt('Stand up'); }
   else if (!actions.busy && !props.busy && !mines.busy && !ruins.busy && !P.swim) {
@@ -316,6 +326,9 @@ function refreshContext() {
   // second one saying the same thing, so it waits until the eye comes away from the barrel
   // (worked out afresh every time, so nothing stays hidden once its reason has passed)
   ctxBtn.hidden = !ctxBtn.dataset.mode || camp.observing || !tour.allowsCtx(ctxBtn.dataset.mode); // the first-visit walk: only the step's own action
+  // a second, smaller choice above it (by the fire: Stand up; on a boat at rest: Step off)
+  if (ctxAlt.dataset.mode !== alt || ctxAlt.textContent !== altLabel) { ctxAlt.dataset.mode = alt; ctxAlt.textContent = altLabel; }
+  ctxAlt.hidden = !alt || ctxBtn.hidden || tour.active;
   document.body.classList.toggle('observing', camp.observing);
   ctxBtn.classList.toggle('bite', fishing.state === 'bite');
   document.body.classList.toggle('fight', fishing.state === 'fight');
@@ -329,8 +342,9 @@ function refreshContext() {
   if (busy || raft.aboard || vehicles.riding) setEmoteMenu(false);
   if (!campMenu.hidden && menuKey !== menuKeyNow()) renderMenu();
 }
-function doContext() {
-  const mode = ctxBtn.dataset.mode;
+function doContext(e, which = ctxBtn) {
+  const mode = which.dataset.mode;
+  if (mode === 'roast') { const id = roastPick(); if (id) cook(id); return; }
   if (mode === 'glide') { glider.deploy(); refreshContext(); return; }
   if (mode === 'stepOff') raft.stepOff();
   else if (mode === 'closelook') camp.stopLooking();
@@ -339,7 +353,7 @@ function doContext() {
   else if (mode === 'park') vehicles.dismount();
   else if (mode === 'ride') vehicles.board();
   else if (mode === 'board') raft.board();
-  else if (mode === 'stand') actions.endCamp();
+  else if (mode === 'stand') { stopRoast(); actions.endCamp(); }
   else if (mode === 'douseNear' && nearFire) actions.douseNear(nearFire);
   else if (mode === 'chop' && nearTree) actions.startChop(nearTree);
   else if (mode === 'use' && nearProp) props.use(nearProp);
@@ -445,16 +459,17 @@ campMenu.addEventListener('click', (e) => {
   if (k === 'camp') { emotes.stop(); actions.startCamp(); }
   else if (k === 'raft') { emotes.stop(); raft.build(); }
   else if (k === 'sign') openSignDialog();
-  else if (k === 'cook') inventory.open('bag');
+  else if (k === 'cook') { const id = roastPick(); if (id) cook(id); }
   else if (k === 'craft') crafting.open();
   else if (k === 'tent') camp.pitchTent();
   else if (k === 'scope') camp.setTelescope();
   else if (k === 'travel') map.openTravel();
   else if (k === 'douse') actions.douseCamp();
-  else if (k === 'stand') actions.endCamp();
+  else if (k === 'stand') { stopRoast(); actions.endCamp(); }
   refreshContext();
 });
 ctxBtn.addEventListener('click', doContext);
+ctxAlt.addEventListener('click', (e) => doContext(e, ctxAlt));
 document.getElementById('stClose').addEventListener('click', () => { camp.stopLooking(); refreshContext(); });
 document.getElementById('workStop').addEventListener('click', () => { work.cancel('Stopped by hand'); refreshContext(); });
 campBtn.addEventListener('click', () => setMenu(campMenu.hidden));
@@ -547,18 +562,49 @@ async function campChanged(f, what) {
   if (what === 'doused') net.event('fireOut', { id: f.id });
   else net.event('fire', { id: f.id, x: f.x, z: f.z, lu: f.litUntil });
 }
+/* roasting a fish over the fire you're sitting at: the hiker holds it out on a stick, turns it, brings it in
+   and eats it (a clip keyframed in Blender: tools/roast.blend.py), then the boost starts */
+let roasting = null; // { species } while the fish is on the stick
+const RARITY_ORDER = { Common: 0, Uncommon: 1, Rare: 2 };
+/** the fish the button roasts: the commonest you have (the bag's own Cook buttons pick any) */
+function roastPick() {
+  return Object.keys(SPECIES).filter((id) => progress.count('fish_' + id) > 0)
+    .sort((a, b) => RARITY_ORDER[SPECIES[a].rarity] - RARITY_ORDER[SPECIES[b].rarity] || progress.count('fish_' + b) - progress.count('fish_' + a))[0] || null;
+}
 function cook(species) {
   const sp = SPECIES[species];
   if (!sp || !actions.sitting || !fires.isLit(actions.fire)) { progress.toast('Cooking', tt('You need a lit campfire'), tt('Sit down by one first')); return; }
-  if (!progress.takeItem('fish_' + species, 1)) return;
+  if (roasting || progress.count('fish_' + species) < 1) return;
+  inventory.close();
+  setMenu(false);
+  roasting = { species };
+  emotes.stop();
+  hero.play('roast');
+  refreshContext();
+}
+/** every frame: the fish is eaten when the clip ends (stand up or the fire going out puts it away uneaten) */
+function roastStep() {
+  if (!roasting) return;
+  if (!actions.sitting || !fires.isLit(actions.fire)) { stopRoast(); return; }
+  const f = actions.fire;
+  if (hero.clipTime > 1.2 && hero.clipTime < 4.4 && Math.random() < 0.04) fx.smoke(f.x, f.y + 0.7, f.z, 1); // a wisp off the fish
+  if (!hero.clipDone) return;
+  const id = roasting.species, sp = SPECIES[id];
+  stopRoast();
+  if (!progress.takeItem('fish_' + id, 1)) return;
   const c = COOK[sp.rarity];
   progress.addBuff('speed', c.speed, c.secs);
   if (c.bite) progress.addBuff('bite', c.bite, c.secs);
-  const f = actions.fire; fx.smoke(f.x, f.y + 0.6, f.z, 5);
   const eff = tt(c.text);
   progress.toast('Cooked', tt('Grilled {fish}', { fish: tt(sp.label) }), eff[0].toUpperCase() + eff.slice(1));
   inventory.flash(`${sp.label} −1`);
   inventory.refresh();
+}
+function stopRoast() {
+  if (!roasting) return;
+  roasting = null;
+  hero.play(null);
+  refreshContext();
 }
 /* travel between your camps (from one you're sitting at) */
 function travelTo(c) {
@@ -607,28 +653,35 @@ function loadNearby(r) {
   for (const f of [...fires.list]) if (f !== actions.fire && Math.hypot(f.x - P.x, f.z - P.z) > 900) fires.remove(f);
   signs.prune(P.x, P.z, 900);
 }
-/* region first-finders: the name shows under the place as you walk in, then steps aside */
-let firstT = 0;
+/* region first-finders: the name shows under the place as it comes in at the side, then steps aside */
+let firstT = 0, firstFor = '';
 const PLACE_IN = 4600; // ms: #place.enter's animation in style.css
+function rollFirst() {
+  const el = document.getElementById('placeFirst');
+  el.hidden = false;
+  // it unrolls from the right and rolls back in at the very moment the place name settles to its small size,
+  // however late the answer came: both share the name's 4.6 s entrance
+  const pa = document.getElementById('placeName').getAnimations()[0];
+  const left = Math.max(900, PLACE_IN - (pa ? Number(pa.currentTime) || 0 : 0));
+  const roll = Math.min(0.35, 420 / left); // out at the same speed it came in
+  el.animate([{ clipPath: 'inset(0 0 0 100%)' }, { clipPath: 'inset(0 0 0 0)', offset: roll },
+    { clipPath: 'inset(0 0 0 0)', offset: 1 - roll }, { clipPath: 'inset(0 0 0 100%)' }],
+  { duration: left, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'both' });
+  firstT = setTimeout(() => { el.hidden = true; }, left + 40);
+}
 progress.onRegion((rk, nm, isNew, home) => {
-  placeFirst = null;
+  placeFirst = null; firstFor = '';
   const el = document.getElementById('placeFirst'); el.hidden = true; for (const a of el.getAnimations()) a.cancel(); clearTimeout(firstT);
   wdb.claimFirst(rk, myName()).then((r) => {
     if (!r) return;
     if (r.first && !r.again && !home) { progress.toast('First discovery!', nm, tt('No one has been here before you · +30 XP')); progress.gain(30); } // the spawn region: the tag, not a fanfare
     placeFirst = r.first ? 'you' : r.name;
-    el.textContent = r.first ? tt('You found this place first') : tt('First found by {name}', { name: placeFirst }); el.hidden = false;
-    // it unrolls from the right and rolls back in at the very moment the place name settles to its small size,
-    // however late the answer came: both share the name's 4.6 s entrance
-    const pa = document.getElementById('placeName').getAnimations()[0];
-    const left = Math.max(900, PLACE_IN - (pa ? Number(pa.currentTime) || 0 : 0));
-    const roll = Math.min(0.35, 420 / left); // out at the same speed it came in
-    el.animate([{ clipPath: 'inset(0 0 0 100%)' }, { clipPath: 'inset(0 0 0 0)', offset: roll },
-      { clipPath: 'inset(0 0 0 0)', offset: 1 - roll }, { clipPath: 'inset(0 0 0 100%)' }],
-    { duration: left, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'both' });
-    firstT = setTimeout(() => { el.hidden = true; }, left + 40);
+    el.textContent = r.first ? tt('You found this place first') : tt('First found by {name}', { name: placeFirst });
+    // the place name may still be waiting for the notices to clear: the line rolls out with it
+    if (progress.placeIn) rollFirst(); else firstFor = rk;
   });
 });
+progress.onPlaceShown((rk) => { if (firstFor === rk) { firstFor = ''; rollFirst(); } });
 
 /* fold the radar and the Ride · Emote · Make strip out of the way; each remembers how you left it */
 function foldable(btn, cls, key, labels) {
@@ -756,7 +809,8 @@ function step(now) {
   }
   const flying = glider.active;
   const glidePose = flying ? glider.update(dt, now, wish, inp.run) : null;
-  const raftPose = raft.update(dt, now, flying ? null : wish);
+  raft.handsBusy = fishing.active; // a rod in your hands: no rowing, the paddle laid down
+  const raftPose = raft.update(dt, now, flying || fishing.active ? null : wish);
   const vehPose = vehicles.update(dt, now, raft.aboard || flying ? null : wish);
   const ph = raft.aboard || vehicles.riding || flying ? { impact: 0, splash: 0 } : physics.step(P, dt, wx, wz, inp.run && !actions.busy);
   if (flying && !glider.active) refreshContext(); // just landed
@@ -774,6 +828,7 @@ function step(now) {
   const hs = Math.hypot(P.vx, P.vz);
   hero.animate(dt, P, hs, glidePose || campPose || raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
   raft.postUpdate(now, dt);
+  roastStep();
   fishing.update(dt);
 
   // third-person camera, kept above terrain

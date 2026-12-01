@@ -75,6 +75,7 @@ export default {
   'Fold the map': '지도 접기',
   'Paraglide': '패러글라이딩', 'Board the {boat}': '{boat} 타기',
   'Drives': '운전',
+  'The water is too shallow': '물이 얕아요', 'Turn back toward deeper water': '깊은 물 쪽으로 방향을 돌려 보세요', 'The {boat} needs deeper water · turn back out': '{boat}는 더 깊은 물이 필요해요 · 바깥쪽으로 돌려 보세요',
   'Rowboat': '나무 보트', 'Motorboat': '모터보트', 'Building the {boat}': '{boat} 만드는 중', '{boat} launched': '{boat} 띄움!', 'Launch a {boat}': '{boat} 띄우기',
   'Now you can build a rowboat by the water': '이제 물가에서 나무 보트를 만들 수 있어요',
   'Now you can build a motorboat by the water': '이제 물가에서 모터보트를 만들 수 있어요',
@@ -136,12 +137,13 @@ export default {
   'Board the raft': '뗏목 타기', 'Stand up': '일어나기', 'Use the telescope': '망원경 보기', 'Rest in the tent': '텐트에서 쉬기',
   'Touch the {rune}': '{rune} 터치',
   'Mine iron': '철 채굴', 'Mine copper': '구리 채굴', 'Mine coal': '석탄 채굴', 'Mine crystal': '수정 채굴',
+  'Roast a fish': '물고기 구워 먹기',
   'Cast': '낚시하기', 'Fishing · Lv.{n}': '낚시 · Lv.{n}', 'Put out the fire': '불 끄기', 'Chop': '나무 베기',
   'Take down your sign': '내 팻말 치우기',
   'Unlocks at Lv.{n}': 'Lv.{n}에 해금', 'You are Lv.{n} · explore to level up': '현재 Lv.{n} · 탐험하면 레벨이 올라요',
 
   /* ---------- the Make menu ---------- */
-  'Cook a fish': '생선 굽기', 'Eat it for a speed boost': '먹으면 잠깐 이동 속도 UP', 'No fish in your bag': '가방에 물고기가 없어요',
+  'Cook a fish': '물고기 구워 먹기', 'Eat it for a speed boost': '먹으면 잠깐 이동 속도 UP', 'No fish in your bag': '가방에 물고기가 없어요',
   'Travel to a camp': '캠프로 빠른 이동', '{n} of your camps elsewhere': '다른 곳에 있는 내 캠프 {n}개',
   'Make camps in other places to travel between them': '다른 곳에도 캠프를 만들면 서로 오갈 수 있어요',
   'It stays on as your camp': '불을 꺼도 캠프는 남아요', 'Leave it burning': '불은 계속 타올라요',
@@ -166,7 +168,7 @@ export default {
   'You arrive at your camp': '캠프에 도착했어요', 'The fire is still burning': '모닥불이 아직 타고 있어요', 'Relight it from the Make menu': '만들기 메뉴에서 다시 불을 붙여 주세요',
   '{name} landed a {fish}!': '{name} 님이 {fish} 낚시 성공!',
   'No one has been here before you · +30 XP': '아무도 와 본 적 없는 곳이에요 · +30 XP',
-  'You found this place first': '이곳의 최초 발견자예요!', 'First found by {name}': '최초 발견자: {name}',
+  'You found this place first': '이곳을 처음 발견한 사람이에요!', 'First found by {name}': '처음 발견한 사람: {name}',
   'Compass · no mine nearby': '나침반 · 근처에 광산 없음', 'Compass · mine {d} m {dir}': '나침반 · 광산 {dir} {d}m',
   'ahead': '앞', 'ahead right': '오른쪽 앞', 'right': '오른쪽', 'behind right': '오른쪽 뒤', 'behind': '뒤', 'behind left': '왼쪽 뒤', 'left': '왼쪽', 'ahead left': '왼쪽 앞',
   '{n} explorer nearby': '근처 탐험가 {n}명', '{n} explorers nearby': '근처 탐험가 {n}명',
@@ -359,7 +361,7 @@ export default {
   'north': '북쪽', 'north-east': '북동쪽', 'east': '동쪽', 'south-east': '남동쪽', 'south': '남쪽', 'south-west': '남서쪽', 'west': '서쪽', 'north-west': '북서쪽',
   '{name} · {d} {dir}': '{name} · {dir} {d}', 'Tap one of your camps to travel there': '이동할 캠프를 눌러 주세요',
   '{km} km² explored · {r} regions · {b}/9 terrains': '탐험 {km}km² · 지역 {r}곳 · 지형 {b}/9',
-  'you found this region first': '내가 최초 발견한 지역', 'first found by {name}': '최초 발견자: {name}',
+  'you found this region first': '내가 처음 발견한 지역', 'first found by {name}': '처음 발견한 사람: {name}',
 
   /* ---------- the first-minute guide ---------- */
   'Walk to the light': '빛을 향해 걷기', 'Chop a tree for wood': '나무 베고 목재 얻기', 'Light a campfire': '모닥불 피우기',
@@ -405,7 +407,9 @@ export default {
   'When night falls': '밤이 오면', 'Read the sky': '별자리 찾기',
   'Pitch a tent to rest, set up a telescope, and find all eight constellations turning overhead.': '텐트에서 쉬고, 망원경을 세워 머리 위를 도는 별자리 8개를 모두 찾아보세요.',
   'Go farther': '더 멀리', 'Rides and rafts': '탈것과 뗏목',
-  'Leave your mark': '흔적 남기기', 'Ruins and first finds': '유적과 최초 발견',
+  'Everything out here': '이 세계에서 할 수 있는 모든 것', 'Peaks, snow and sky': '설산 등반부터 패러글라이딩까지',
+  'Climb the snowfields (find enough of them and you get crampons), camp on the snow, then run off a slope and paraglide down. Below, boats wait on the water.': '설원을 오르고(여러 곳을 찾으면 아이젠이 생겨요), 눈 위에 캠프를 차린 뒤 비탈을 달려 패러글라이딩으로 내려와요. 아래 물가에선 보트가 기다려요.',
+  'Leave your mark': '흔적 남기기', 'Ruins and first finds': '유적과 처음 발견',
   'Touch the runes in the order the altar shows. Reach a region before anyone else and your name stays on the map.': '제단이 보여 주는 순서대로 룬을 터치하세요. 누구보다 먼저 도착한 지역엔 내 이름이 지도에 남아요.',
 
   /* ---------- sign-in messages ---------- */

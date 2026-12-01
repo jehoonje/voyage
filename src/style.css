@@ -541,7 +541,7 @@ kbd{border-radius:2px}
 #xpwrap i{background:var(--teal)}
 #buffs{max-width:none;gap:3px;margin-top:3px}
 #buffs span{border-radius:0;background:rgba(10,10,10,.78);color:var(--amber);font-size:12px;padding:4px 8px}
-#raftSeats{width:176px;margin-top:6px;border-radius:0;border:0;border-top:3px solid var(--amber);background:rgba(10,10,10,.82)}
+#raftSeats{width:var(--stack-w);margin-top:6px;border-radius:0;border:0;border-top:3px solid var(--amber);background:rgba(10,10,10,.82)}
 #leftStack:has(#raftSeats:not([hidden])) #stats{border-radius:0}
 .rs-head b{font-family:var(--display);font-size:15px}
 .rs-seat{border-radius:0}
@@ -1023,3 +1023,25 @@ body.toast-off:not(.touring) #toast{display:none!important}
 #xptxt{text-box:trim-end cap alphabetic}
 #area{text-box:trim-both cap alphabetic;display:block}
 #areaRow{margin-top:6px}
+
+/* the raft / boat panel keeps to the map's width, clear of the notices in the middle */
+#raftSeats .rs-head{gap:4px;padding:0 6px 0 8px;height:30px}
+#raftSeats .rs-head b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#raftSeats .rs-head small{font-size:10px}
+#raftSeats #raftBody{padding:0 5px 6px}
+#raftSeats .rs-seat{grid-template-columns:8px 1fr;gap:5px;min-height:34px;padding:4px 5px}
+#raftSeats .rs-seat .txt b{font-size:11px}
+#raftSeats .rs-seat .txt small{font-size:10px}
+#raftSeats .rs-off{height:30px;margin-top:5px;font-size:12px}
+#raftSeats .rs-off kbd{display:none}
+
+/* a new place waits off-screen while notices are up in the middle (progress.js showPlace) */
+#place.wait{opacity:0!important;transition:none}
+
+/* the second choice that sometimes sits just above the action button (Stand up by the fire, Step off a still boat) */
+#ctxAlt{left:50%;transform:translateX(-50%);bottom:calc(184px + 52px + 10px + var(--sb));height:32px;padding:0 14px;border:2px solid rgba(255,255,255,.75);
+  border-radius:2px;background:rgba(10,10,10,.6);color:#fff;font-family:var(--display);font-size:14px;cursor:pointer;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,.3)}
+#ctxAlt:active{background:rgba(255,255,255,.18)}
+body:has(.menu:not([hidden])) #ctxAlt{opacity:0;pointer-events:none}
+@media (max-height:500px){#ctxAlt{bottom:calc(14px + 44px + 8px + var(--sb));height:28px;font-size:13px}}
+@media (max-width:699px){body:has(.sheet:not([hidden])) #ctxAlt{visibility:hidden}}

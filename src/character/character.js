@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { EYES, HAIR, HATS, TOPS, BOTTOMS, SHOES, ACCESSORIES, DEFAULT_SPEC, HEAD_PIVOT } from './parts.js';
 import { BONES, BONE } from './rig.js';
 import MOCAP from './mocap.js';
+import CLIPS from './clips.js';
 import { models } from '../glb.js';
 import { SWIM_Y } from '../physics.js';
 import { store } from '../store.js';
@@ -349,7 +350,9 @@ const RUN_ARM = {
 };
 
 /* ================= mocap walk / run (Mixamo, retargeted by tools/mocap-convert.mjs) ================= */
+Object.assign(MOCAP, CLIPS); // clips keyframed in Blender (tools/roast.blend.py) play like the mocap ones
 const NB = BONES.length;
+const UPPER_END = BONE.thighL; // bones 1 … 9: spine, neck, head and both arms (rig.js order)
 /** cartoon pacing: how much faster than real time a clip may play before the feet start to slide */
 const MAX_RATE = { walk: 1.3, run: 1.25 }; // unhurried steps: long strides, calm cadence
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
@@ -414,6 +417,27 @@ export function createCharacter(scene) {
     pickModel = p;
   }
   fitPick();
+  // the campfire roast's prop (tools/roast.blend.py): a fish skewered on a green stick, gripped in the right
+  // fist. Its file is modelled in the hand's own space, so it goes in as it is; the clip says when it shows,
+  // how cooked the fish is and how much of it is left
+  const stick = new THREE.Group();
+  J.handR.add(stick);
+  stick.visible = false;
+  let stickFish = null, stickMat = null;
+  const RAW = new THREE.Color(0x8fa3ae), COOKED = new THREE.Color(0xa8652a), FISH_NEAR = -0.4;
+  function fitStick() {
+    if (stick.children.length) return;
+    const m = models.make('fishStick', { raw: true });
+    if (!m) return;
+    m.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true;
+      if ((o.name || '').startsWith('fish')) { stickFish = o; o.material = stickMat = o.material.clone(); }
+    });
+    stick.add(m);
+  }
+  fitStick();
+  models.whenReady(fitStick);
   models.whenReady(fitPick);
   // a lantern to carry into a mine: a downloaded storm lantern hung from the left hand, with a warm
   // flame bead inside it (the light itself is the point light further down)
@@ -485,7 +509,7 @@ export function createCharacter(scene) {
   const walkQ = mk(), runQ = mk(), walkP = new THREE.Vector3(), runP = new THREE.Vector3(), swimQ = mk(), swimP = new THREE.Vector3();
   const E = MOCAP.edge, edgeEndY = E.p[(E.n - 1) * 3 + 1];
   // a clip played on demand over everything else (fishing): name, time, loop, rate, and a fade weight
-  let ov = null, ovT = 0, ovLoop = false, ovRate = 1, ovW = 0, ovLast = null;
+  let ov = null, ovT = 0, ovLoop = false, ovRate = 1, ovW = 0, ovLast = null, ovUpper = false;
   const ovQ = mk(), ovP = new THREE.Vector3(), handTmp = new THREE.Vector3();
   const sat = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
   const pos = (v) => (v > 0 ? v : 0);
@@ -499,7 +523,7 @@ export function createCharacter(scene) {
     /** play the grab-the-bank clip; drop = how far below the new ground the body started (world m) */
     edge(drop) { edgeT = 0; edgeDrop = Math.min(1.4, drop) / SCALE; },
     /** play a mocap clip over the body (null stops it, fading back) */
-    play(name, { loop = false, rate = 1 } = {}) { ov = name; ovLast = name || ovLast; ovT = 0; ovLoop = loop; ovRate = rate; },
+    play(name, { loop = false, rate = 1, upper = false } = {}) { ov = name; ovLast = name || ovLast; ovT = 0; ovLoop = loop; ovRate = rate; if (name) ovUpper = upper; },
     /** seconds into the clip that's playing */
     get clipTime() { return ovT; },
     /** has a one-shot clip reached its end */
@@ -678,11 +702,28 @@ export function createCharacter(scene) {
         const C = MOCAP[ovLast];
         const u = ovLoop ? ovT / C.duration : Math.min(ovT / C.duration, (C.n - 1) / C.n);
         sampleClip(C, u, ovQ, ovP);
-        for (let b = 0; b < NB; b++) bones[b].quaternion.slerp(ovQ[b], ovW);
-        J.hips.position.x += (rest[0].x + ovP.x - J.hips.position.x) * ovW;
-        J.hips.position.y += (rest[0].y + ovP.y - J.hips.position.y) * ovW;
-        J.hips.position.z += (rest[0].z - J.hips.position.z) * ovW;
+        if (ovUpper) { // seated (a boat): the clip moves the trunk and arms, the legs keep the seat
+          for (let b = 1; b < UPPER_END; b++) bones[b].quaternion.slerp(ovQ[b], ovW);
+        } else {
+          for (let b = 0; b < NB; b++) bones[b].quaternion.slerp(ovQ[b], ovW);
+          J.hips.position.x += (rest[0].x + ovP.x - J.hips.position.x) * ovW;
+          J.hips.position.y += (rest[0].y + ovP.y - J.hips.position.y) * ovW;
+          J.hips.position.z += (rest[0].z + (C.pz ? ovP.z : 0) - J.hips.position.z) * ovW;
+        }
       }
+      // the roast's stick follows the clip's own curves
+      const PC = ovW > 0.001 && ovLast && MOCAP[ovLast].props;
+      if (PC) {
+        const C = MOCAP[ovLast], i = Math.min(C.n - 1, Math.floor((ovT / C.duration) * C.n));
+        stick.visible = !!ov && PC.show[i] > 0.5;
+        if (stickFish) {
+          const left = 1 - PC.eaten[i]; // bitten off from the far end, toward the fist
+          stickFish.visible = left > 0.02;
+          stickFish.scale.set(0.85 + 0.15 * left, left, 0.85 + 0.15 * left);
+          stickFish.position.y = FISH_NEAR * (1 - left);
+          stickMat.color.lerpColors(RAW, COOKED, PC.cook[i]);
+        }
+      } else stick.visible = false;
       axe.visible = !!(target && target.axe);
       pick.visible = !!(target && target.pick);
       lantern.visible = lanternOn;

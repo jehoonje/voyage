@@ -116,6 +116,59 @@ STAGE = r"""
     },
     rideBoard() { G.vehicles.board(); return G.vehicles.riding ? 'riding' : 'not aboard'; },
     rideView(shape) { const h = G.vehicles.vehicle ? G.vehicles.vehicle.hdg : G.P.face; view(h + Math.PI + (shape === 'p' ? 1.05 : 1.3), 0.2, shape === 'p' ? 6.2 : 6.8); },
+    // everything at once: you paragliding off a snowy peak, others climbing the snow below by a tent and a fire,
+    // a motorboat waiting at the shore far below
+    outdoors(shape) {
+      reset(); sky(0.36);
+      G.progress.state.lvl = 8;
+      G.progress.addItem('wood', 60);
+      let site = window.__outSite || null;
+      // high snow, falling away steadily on one side (somewhere to launch from)
+      for (let r = 0; r < 30000 && !site; r += 200) for (let a = 0; a < 6.283 && !site; a += 200 / Math.max(r, 200)) {
+        const x = Math.cos(a) * r, z = Math.sin(a) * r, s = S(x, z); // from the world's middle: the same peak every run
+        if (G.biome(s) !== 'snow' || s.h < 55) continue;
+        for (let k = 0; k < 32; k++) {
+          const b = k / 32 * 6.283, ux = Math.cos(b), uz = Math.sin(b);
+          let ok = true;
+          for (let t = 4; t <= 40; t += 4) {
+            const drop = S(x + ux * (t - 4), z + uz * (t - 4)).h - S(x + ux * t, z + uz * t).h;
+            if (drop < 0.8 || drop > 3.2) ok = false; // an even slope, steep but walkable
+          }
+          if (ok && G.biome(S(x + ux * 24, z + uz * 24)) === 'snow') { site = { x, z, ux, uz }; break; }
+        }
+      }
+      window.__outSite = site;
+      if (!site) return 'no site';
+      const { x, z, ux, uz } = site, down = Math.atan2(ux, uz);
+      const P = (t, sd = 0) => [x + ux * t + Math.cos(down) * sd, z + uz * t - Math.sin(down) * sd];
+      // which side of the fall line the camera stands on: the lower one, so it sees across the slope
+      const sg = S(...P(18, 14)).h < S(...P(18, -14)).h ? 1 : -1;
+      // a camp on the snow: a tent and a fire
+      if (!G.camp.pitch) {
+        G.placeAt(...P(27, 6 * sg), down + Math.PI / 2 * sg);
+        G.camp.pitchTent(); for (let i = 0; i < 20; i++) G.work.update(0.5, null);
+      }
+      const [fx, fz] = P(31, 6.5 * sg);
+      G.fires.spawn(fx, S(fx, fz).h, fz, { id: 'out-fire', mine: false, ownerName: B[3] ? B[3].name : '', litUntil: G.serverNow() + 30 * 60e3 }, true);
+      // climbers: one waves up at you, two are on their way up the snow, one sits by the fire
+      [[25, 2.5, 'wave', 'nice launch!'], [29, -2, null, ''], [33, 1, null, '']].forEach(([t, sd, em, line], i) => {
+        const [bx, bz] = P(t, sd * sg);
+        if (em) bot(i, bx, bz, ...P(14, 0), em, line); else bot(i, bx, bz, ...P(-30, 0), null, line);
+      });
+      if (B[3]) G.bots.sitAt(G.fires.nearest(fx, fz, 2), 1, (q) => G.fires.isLit(q));
+      // you: in the air over the slope, wing open, heading on down it
+      const [gx, gz] = P(14, 0);
+      G.placeAt(gx, gz, down);
+      const anchor = { x: gx, z: gz, y: S(gx, gz).h + 11 };
+      Object.assign(G.P, { y: anchor.y, vy: 0, grounded: false });
+      G.glider.deploy();
+      cancelAnimationFrame(window.__hold || 0);
+      const hold = () => { if (!G.glider.active) return; Object.assign(G.P, anchor); window.__hold = requestAnimationFrame(hold); };
+      hold();
+      // from up the slope behind the wing: you in the air, the climbers and the camp on the snow below, the land beyond
+      view(down + Math.PI + sg * 0.35, shape === 'p' ? 0.36 : 0.38, shape === 'p' ? 15 : 12);
+      return 'site ' + Math.round(x) + ',' + Math.round(z) + ' h ' + Math.round(S(x, z).h) + ' glider ' + G.glider.active + ' tent ' + !!G.camp.pitch;
+    },
     ruins() {
       reset(); sky(0.7);
       let site = window.__ruinSite || null;
@@ -174,13 +227,13 @@ async def main():
             if r: print('   ', js, '→', r, flush=True)
             return r
 
-        for name in ['together', 'fire', 'mine', 'stars', 'ride', 'ruins']:
+        for name in ['together', 'fire', 'mine', 'stars', 'ride', 'ruins', 'outdoors']:
             if only and name not in only: continue
             print(name, flush=True)
             for shape in ('p', 'l'):
                 (w, h), _ = SHAPES[shape]
                 await pg.set_viewport_size({'width': w, 'height': h})
-                if await run(f"{name}('{shape}')") in ('no mine', 'no ruin'): break
+                if await run(f"{name}('{shape}')") in ('no mine', 'no ruin', 'no site'): break
                 if name == 'stars':
                     await pg.wait_for_timeout(4000); await run('starsTent()'); await pg.wait_for_timeout(9000)
                     await run('starsScope()'); await pg.wait_for_timeout(11000); await run(f"starsFrame('{shape}')")

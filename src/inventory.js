@@ -170,6 +170,16 @@ export function createInventory(progress, { canCook, onCook, bitingNow } = {}) {
     flash(text) {
       const m = /^(.+?) ([+−-]\d+)$/.exec(text);
       pickup.textContent = m ? `${tt(m[1])} ${m[2]}` : tt(text);
+      // float it just above whatever sits in the middle of the bottom edge (the action button, the fishing
+      // meter, a progress bar), so "Bream +1" never lands on top of the button you're about to press
+      let top = innerHeight;
+      for (const id of ['ctxBtn', 'ctxAlt', 'fishMeter', 'work']) {
+        const el = document.getElementById(id);
+        if (!el || el.hidden || getComputedStyle(el).display === 'none' || getComputedStyle(el).opacity === '0') continue;
+        const r = el.getBoundingClientRect();
+        if (r.height && r.bottom > innerHeight * 0.5) top = Math.min(top, r.top);
+      }
+      pickup.style.bottom = top < innerHeight ? `${Math.round(innerHeight - top + 14)}px` : '';
       pickup.classList.remove('on');
       void pickup.offsetWidth; // restart the animation
       pickup.classList.add('on');

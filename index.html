@@ -33,7 +33,7 @@
     <div class="bar" id="xpwrap"><i id="xpbar"></i></div>
     <div id="raftSeats" hidden aria-label="Raft" data-i18n-aria>
       <button id="raftToggle" class="rs-head" type="button" aria-expanded="true" aria-controls="raftBody" aria-label="Fold or unfold the raft panel" data-i18n-aria>
-        <b data-i18n>Raft</b><small id="raftSeatTag"></small>
+        <b id="raftName">Raft</b><small id="raftSeatTag"></small>
         <svg class="rs-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4.5 6 8.5 10 4.5"/></svg>
       </button>
       <div id="raftBody">
@@ -138,6 +138,7 @@
     <button id="workStop" type="button" data-i18n>Stop</button>
   </div>
   <button id="ctxBtn" class="hud" hidden></button>
+  <button id="ctxAlt" class="hud" type="button" hidden></button>
   <form id="signDlg" class="hud dlg" hidden>
     <label for="signText"><b data-i18n>Put up a sign</b><small data-i18n>Anyone passing by can read it · up to 40 characters</small></label>
     <input id="signText" maxlength="40" autocomplete="off" placeholder="e.g. Moonfins bite here at night" data-i18n-ph>

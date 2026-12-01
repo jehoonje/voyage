@@ -34,7 +34,7 @@ const NOUN = {
 // the same names in Korean, word for word in the same order (so a place keeps its name across languages)
 const ADJ_KO = ['속삭이는', '잊힌', '황금빛', '안개 낀', '고요한', '진홍빛', '별빛', '바람 부는', '오래된', '쪽빛', '은빛', '그늘진', '새벽', '메아리치는'];
 const NOUN_KO = {
-  sea: ['바다', '만', '해협'], river: ['강', '시내', '여울'], beach: ['해안', '모래밭', '모래톱'],
+  sea: ['바다', '해변', '해협'], river: ['강', '시내', '여울'], beach: ['해안', '모래밭', '모래톱'],
   desert: ['사막', '모래언덕', '황무지'], meadow: ['초원', '들판', '언덕'], forest: ['숲', '수풀', '오솔길'],
   jungle: ['밀림', '정글', '덤불'], mountain: ['산맥', '봉우리', '고원'], snow: ['설원', '빙원', '서리 능선'],
 };
@@ -67,6 +67,30 @@ export function createProgress() {
     const el = $('toast');
     el.classList.add('on');
     setTimeout(() => { el.classList.remove('on'); setTimeout(next, 500); }, 2300);
+  }
+  // the place name at the side: held back while notices are up in the middle, then 2 s more
+  const PLACE_AFTER = 2000;
+  const placeShown = [];
+  let placeKey = '', placeTimer = 0;
+  const toastsQuiet = () => (!busy && !queue.length) || document.body.classList.contains('toast-off');
+  function showPlace(rk) {
+    placeKey = rk; clearTimeout(placeTimer);
+    const pl = $('place');
+    pl.classList.remove('enter'); pl.classList.add('wait');
+    let quietFor = 0, hadToast = false;
+    const tick = () => {
+      if (placeKey !== rk) return;
+      if (!toastsQuiet()) { hadToast = true; quietFor = 0; }
+      else quietFor += 200;
+      // nothing was said: in it comes at once; after a notice: two seconds after it went
+      if (quietFor >= (hadToast ? PLACE_AFTER + 300 : 250)) {
+        pl.classList.remove('wait'); void pl.offsetWidth; pl.classList.add('enter');
+        placeShown.forEach((f) => f(rk));
+        return;
+      }
+      placeTimer = setTimeout(tick, 200);
+    };
+    placeTimer = setTimeout(tick, 60); // the region's own notice is queued in the same step: let it start first
   }
   let toastFilter = null; // the first-visit walk keeps its own few words on screen and lets the rest go
   const toast = (k, t, x) => { if (toastFilter && !toastFilter(k)) return; queue.push([k, t, x]); if (!busy) next(); };
@@ -115,6 +139,10 @@ export function createProgress() {
     state: st,
     areaKm2,
     toast,
+    /** the place name has come in at the side (after any notices): f(regionKey) */
+    onPlaceShown(f) { placeShown.push(f); },
+    /** is the current place's name on screen yet */
+    get placeIn() { return !$('place').classList.contains('wait'); },
     gain,
     count: (id) => st.items[id] || 0,
     /** add n of an item; false if it's a new kind and every bag slot is taken */
@@ -213,8 +241,9 @@ export function createProgress() {
         const nm = regionName(rx, rz, b);
         $('placeName').textContent = nm;
         $('placeBiome').textContent = tt(BIOME_NAME[b]);
-        // a new place: its name comes in big at the side, then settles (style.css #place.enter)
-        const pl = $('place'); pl.classList.remove('enter'); void pl.offsetWidth; pl.classList.add('enter');
+        // a new place: its name comes in big at the side, then settles (style.css #place.enter) — but not over
+        // a notice in the middle: it waits for the notices to finish, then two more seconds
+        showPlace(rk);
         const isNew = !st.regions.has(rk);
         // where a new game begins is home ground: its terrain and region are yours without a fanfare
         const home = st.regions.size === 0;

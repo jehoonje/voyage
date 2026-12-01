@@ -9,6 +9,7 @@ export const SLIDES = [
   { id: 'mine', kicker: 'Into the mountains', title: 'Mines and gear', text: 'Follow timbered tunnels into the rock for iron, copper, coal and crystal. Craft a pickaxe, a lantern, boots and a compass.' },
   { id: 'stars', kicker: 'When night falls', title: 'Read the sky', text: 'Pitch a tent to rest, set up a telescope, and find all eight constellations turning overhead.' },
   { id: 'ride', kicker: 'Go farther', title: 'Rides and rafts', text: 'The higher your level, the faster the rides you can call. Or lash logs into a raft and row down the river.' },
+  { id: 'outdoors', kicker: 'Everything out here', title: 'Peaks, snow and sky', text: 'Climb the snowfields (find enough of them and you get crampons), camp on the snow, then run off a slope and paraglide down. Below, boats wait on the water.' },
   { id: 'ruins', kicker: 'Leave your mark', title: 'Ruins and first finds', text: 'Touch the runes in the order the altar shows. Reach a region before anyone else and your name stays on the map.' },
 ];
 const DWELL = 8000; // ms on each slide before it moves on by itself (time to read the line and look at the shot)

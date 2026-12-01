@@ -18,6 +18,7 @@ export const MODEL_FILES = {
   rowboat: 'assets/models/rowboat.glb',
   motorboat: 'assets/models/motorboat.glb',
   paraglider: 'assets/models/paraglider.glb',
+  fishStick: 'assets/models/fish-stick.glb',
   mineEntrance: 'assets/models/mine-entrance.glb',
   oreCart: 'assets/models/ore-cart.glb',
   trackPanel: 'assets/models/track-panel.glb',
@@ -117,7 +118,7 @@ export function createModels(files = MODEL_FILES) {
    * fit: 'x' | 'y' | 'z'  the axis whose size is set;  size: metres.
    * yaw: radians about y.  sink: metres to drop it into the ground (rocks, tufts).
    */
-  function make(key, { fit = 'y', size: to = 1, yaw = 0, sink = 0, center = true, ground = true, only = null, pick = null, tint = 0, paint = 0 } = {}) {
+  function make(key, { fit = 'y', size: to = 1, yaw = 0, sink = 0, center = true, ground = true, only = null, pick = null, tint = 0, paint = 0, raw = false } = {}) {
     const t = templates.get(key);
     if (!t) return null;
     const g = new THREE.Group();
@@ -137,6 +138,7 @@ export function createModels(files = MODEL_FILES) {
     inst.position.set(center ? -mid.x : 0, ground ? -box.min.y : -mid.y, center ? -mid.z : 0);
     const k = to / Math.max(1e-6, fit === 'x' ? span.x : fit === 'z' ? span.z : span.y);
     inst.scale.setScalar(k);
+    if (raw) { inst.position.set(0, 0, 0); inst.scale.setScalar(1); } // modelled in place, at its own size
     g.add(inst);
     g.rotation.y = yaw;
     if (sink) g.position.y = -sink;

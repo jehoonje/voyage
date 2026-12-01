@@ -1,4 +1,4 @@
-// Fishing from the bank (never while swimming).
+// Fishing from the bank, or from a raft or boat lying still (never while swimming).
 //  cast → wait (the float bobs; small nibbles tease) → BITE (the float plunges: strike now) →
 //  small fish come straight in; bigger or rarer ones fight: hold to reel, ease off when the line
 //  gets tight or it snaps → reel in → show the catch (a big one is held overhead for everyone to see).
@@ -78,7 +78,24 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
   const UP = new THREE.Vector3(0, 1, 0);
   const setState = (s) => { state = s; t = 0; onState && onState(s); };
 
+  // fishing from a boat at rest: seated, the line goes out the way you face (legs stay put, only the arms cast)
+  let boat = null;
+  const afloat = () => !!(boat && boat.aboard);
+  const play = (name, o = {}) => hero.play(name, { ...o, upper: afloat() });
+  function spotFromBoat() {
+    if (!boat.still) return null;
+    for (const da of [0, 0.3, -0.3, 0.6, -0.6]) {
+      const a = P.face + da, sx = Math.sin(a), sz = Math.cos(a);
+      for (const d of [6, 5, 4, 3.2]) {
+        const x = P.x + sx * d, z = P.z + sz * d, s = sample(x, z);
+        if (s.h < -0.7) return { x, z, river: !!s.riv };
+      }
+    }
+    return null;
+  }
+
   function findSpot() {
+    if (afloat()) return spotFromBoat();
     if (P.swim || !P.grounded || sample(P.x, P.z).h < -0.3) return null;
     for (const da of [0, 0.35, -0.35, 0.7, -0.7]) {
       const a = P.face + da, sx = Math.sin(a), sz = Math.cos(a);
@@ -122,7 +139,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
     rod.visible = float.visible = line.visible = false;
     for (const m of Object.values(caught)) m.visible = false;
     meter.hidden = true; hold = false; pose = null; topOff = null; // measured again next time (the look may change)
-    hero.play(null);
+    play(null);
   }
 
   function updateRod() {
@@ -151,7 +168,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
     // leave 'reel' before anything else happens: whatever goes wrong below, this catch is paid out once
     big = sp.rarity === 'Rare' || catchCm >= sp.cm[0] + (sp.cm[1] - sp.cm[0]) * 0.8 || catchCm >= 60;
     setState(big ? 'trophy' : 'show');
-    if (big) { hero.play(null); rod.visible = float.visible = line.visible = false; }
+    if (big) { play(null); rod.visible = float.visible = line.visible = false; }
     const log = progress.logCatch(catchName, catchCm, where);
     const kept = progress.addItem('fish_' + catchName, 1);
     progress.gain(sp.xp);
@@ -170,6 +187,8 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
     /** the tour's first catch: no fight, no snapped line */
     setEasy(v) { easy = !!v; },
     canFish() { return state === 'off' && !!findSpot(); },
+    /** the rafts and boats, so you can fish from one that's lying still */
+    setBoat(b) { boat = b; },
     /** what could bite here right now (for the field guide's "biting now" hint) */
     bitingNow() { const s = findSpot(); if (!s) return []; water = s.river ? 'river' : 'sea'; near = surroundings(s.x, s.z); return candidates().map(([n]) => n); },
     start() {
@@ -177,11 +196,10 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
       if (!spot) return false;
       water = spot.river ? 'river' : 'sea';
       near = surroundings(spot.x, spot.z);
-      P.face = Math.atan2(spot.x - P.x, spot.z - P.z);
-      P.vx = P.vz = 0;
+      if (!afloat()) { P.face = Math.atan2(spot.x - P.x, spot.z - P.z); P.vx = P.vz = 0; } // (on a boat you keep your seat)
       setState('cast');
       rod.visible = true;
-      hero.play('fishCast', { rate: 1.3 });
+      play('fishCast', { rate: 1.3 });
       return true;
     },
     /** the action button: strike on a bite; during a nibble you spook it; otherwise wind in */
@@ -193,7 +211,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
         if (c.fight || catchCm >= 45) { // a fighter: hold to reel
           setState('fight'); pull = 0.08; tension = 0.25; snapT = 0; surge = 0; surgeT = 1 + Math.random(); fightT = 0;
           meter.hidden = false;
-          hero.play('fishReel', { rate: 1.6, loop: true });
+          play('fishReel', { rate: 1.6, loop: true });
           if (navigator.vibrate) navigator.vibrate([60, 40, 60]);
           return;
         }
@@ -206,14 +224,14 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
       } else return;
       setState('reel');
       from.copy(float.position);
-      hero.play('fishReel', { rate: 2.2 });
+      play('fishReel', { rate: 2.2 });
     },
     /** testing aid: hold up a catch straight away */
     debugTrophy(name = 'moonfin', cm = 70) {
       catchName = name; catchCm = cm;
       const m = caught[name], len = cm / 100 * 1.6, sp = SPECIES[name];
       if (sp.stretch) m.scale.set(len * sp.stretch[0], len * sp.stretch[1], len * sp.stretch[2]); else m.scale.setScalar(len);
-      m.visible = true; setState('trophy'); hero.play(null);
+      m.visible = true; setState('trophy'); play(null);
     },
     /** holding the button during a fight reels in */
     setHold(on) { hold = on; },
@@ -233,7 +251,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
           if (u >= 1) {
             fx.splash(spot.x, 0.05, spot.z, 5);
             setState('wait'); newWait();
-            hero.play('fishIdle', { loop: true });
+            play('fishIdle', { loop: true });
           }
         }
       } else if (state === 'wait' || state === 'bite') {
@@ -283,7 +301,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
           end(); return;
         }
         if (pull <= 0 && fightT > 5) { progress.toast('Fishing', tt('It got away…'), tt('Hold to reel in, let go when it pulls hard')); end(); return; }
-        if (pull >= 1) { meter.hidden = true; setState('reel'); from.copy(float.position); hero.play('fishReel', { rate: 2.2 }); }
+        if (pull >= 1) { meter.hidden = true; setState('reel'); from.copy(float.position); play('fishReel', { rate: 2.2 }); }
       } else if (state === 'reel') {
         const u = Math.min(1, t / 1.4), k = u * u * (3 - 2 * u);
         float.position.copy(from).lerp(tip, k);

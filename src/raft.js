@@ -420,7 +420,9 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
     if (!elSeats) return;
     if (elToggle) elToggle.setAttribute('aria-expanded', folded ? 'false' : 'true');
     if (elBody) elBody.hidden = folded;
-    if (elTag) elTag.textContent = folded ? `${seatsOf(riding).filter((s) => riding && riding.taken[s.id]).length} / 2` : tt('2 seats');
+    if (elTag) elTag.textContent = folded ? `${seatsOf(riding).filter((s) => riding && riding.taken[s.id]).length}/2` : ''; // (unfolded, the seats show it)
+    const nm = document.getElementById('raftName');
+    if (nm && riding) nm.textContent = tt(BOATS[riding.kind].name);
   }
 
   function hud() {
@@ -620,6 +622,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
     return true;
   }
 
+  let shoalT = 0, shoalAt = -1e9; // seconds spent pushing into the shallows, and when we last said so
   const clearWater = (x, z, hdg) => hullAfloat(x, z, hdg, depth, BOATS[riding ? riding.kind : 'raft']);
 
   /** bow wave and, for the motorboat, a stern wash: the boats' own spray (the raft's comes with its oar) */
@@ -637,6 +640,10 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
 
   return {
     get aboard() { return !!riding; },
+    /** lying still on the water (you can fish from it) */
+    get still() { return !!riding && Math.abs(riding.speed) < 0.35; },
+    /** hands on a rod: the raft's paddle is laid down */
+    handsBusy: false,
     get raft() { return riding; },
     get busy() { return !!craft; },
     get seat() { return seatId; },
@@ -726,10 +733,18 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
       if (Math.abs(r.speed) > 0.02) {
         const sx = Math.sin(r.hdg) * r.speed * dt, sz = Math.cos(r.hdg) * r.speed * dt;
         const nx = r.x + sx, nz = r.z + sz;
-        if (clearWater(nx, nz, r.hdg)) { r.x = nx; r.z = nz; }
+        let grounded = true;
+        if (clearWater(nx, nz, r.hdg)) { r.x = nx; r.z = nz; grounded = false; }
         else if (clearWater(r.x + sx, r.z, r.hdg)) { r.x += sx; r.speed *= 0.85; }
         else if (clearWater(r.x, r.z + sz, r.hdg)) { r.z += sz; r.speed *= 0.85; }
         else { r.speed *= -0.15; r.turn = 0; }
+        // still pushing on into the shallows: say so (once in a while, not every bump)
+        shoalT = grounded && wish && wish.mag > 0.3 ? shoalT + dt : Math.max(0, shoalT - dt * 0.5);
+      } else if (!(wish && wish.mag > 0.3)) shoalT = Math.max(0, shoalT - dt * 0.5);
+      if (shoalT > 0.9 && now - shoalAt > 7000) {
+        shoalAt = now; shoalT = 0;
+        progress.toast('Raft', tt('The water is too shallow'), r.kind === 'raft' ? tt('Turn back toward deeper water')
+          : tt('The {boat} needs deeper water · turn back out', { boat: tt(BOATS[r.kind].name) }));
       }
 
       // the stroke keeps its own rhythm, quicker the harder you pull; at rest it
@@ -767,7 +782,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
 
     /** after the hero has been posed: draw the shaft through those hands, and set the blade to the water */
     postUpdate(now, dt) {
-      if (!riding || seatId !== 0 || riding.kind !== 'raft') { oar.visible = false; boatWake(dt); return; }
+      if (!riding || seatId !== 0 || riding.kind !== 'raft' || this.handsBusy) { oar.visible = false; boatWake(dt); return; }
       const r = riding;
       hero.hand('L', hL); hero.hand('R', hR);
       grip.addVectors(hL, hR).multiplyScalar(0.5);
