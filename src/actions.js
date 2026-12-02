@@ -15,11 +15,12 @@ const KNEEL = { ...STAND, drop: -0.45, lean: 0.4, legL: -1.4, kneeL: 1.45, legR:
 // sitting on the ground, knees drawn up, hands out toward the fire
 const SIT = { ...STAND, drop: -0.76, back: -0.3, lean: -0.1, legL: -2.0, legR: -1.9, kneeL: 1.5, kneeR: 1.45, armLX: -0.9, armRX: -0.9, armLZ: 0.1, armRZ: -0.1, elbowL: -0.55, elbowR: -0.55 };
 const FIRE_DIST = 1.35, SWING = 0.85, SWINGS = 3, SIT_REACH = 3;
+const CHOP_STAND = 1.02; // m from the trunk's centre where the axe blade meets the bark (times the tree's size)
 export const CAMP_COST = 6, RELIGHT_COST = 2, SIGN_COST = 3, BURN_MIN = 5; // a fire burns this long, then goes out by itself and stays as a cold camp
 
 export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign }) {
   let kind = null, phase = '', t = 0, fire = null, tree = null, swings = 0, hit = false, wobT = 9;
-  let dir = [0, 1], th = 0, om = 0, bounced = false, settled = 0;
+  let dir = [0, 1], th = 0, om = 0, bounced = false, settled = 0, stand = null;
   const pose = { ...STAND, axe: false };
   const set = (base, over) => Object.assign(pose, base, { axe: false }, over);
 
@@ -103,6 +104,9 @@ export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign
     const dx = tr.x - P.x, dz = tr.z - P.z, l = Math.hypot(dx, dz) || 1;
     dir = [dx / l, dz / l];
     P.face = Math.atan2(dx, dz);
+    // step in (or back) to where the axe meets the bark: the prompt shows from up to 2.8 m away
+    const d = CHOP_STAND * Math.max(0.8, Math.min(1.3, tr.sc || 1));
+    stand = [tr.x - dir[0] * d, tr.z - dir[1] * d];
     tree = tr; tree.busy = true;
     kind = 'chop'; phase = 'swing'; t = 0; swings = 0; hit = false; wobT = 9;
   }
@@ -144,6 +148,12 @@ export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign
   function chopStep(dt, now) {
     wobT += dt;
     if (phase === 'swing') {
+      // the first wind-up carries you the step to the trunk
+      if (stand && swings === 0) {
+        const k = Math.min(1, dt * 9);
+        P.x += (stand[0] - P.x) * k; P.z += (stand[1] - P.z) * k;
+        if (t > 0.45) stand = null;
+      }
       const sw = t - swings * SWING;
       let a, tw;
       if (sw < 0.45) { a = -0.3 - 2.4 * ease(sw / 0.45); tw = 0.35 * ease(sw / 0.45); }
@@ -152,7 +162,7 @@ export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign
       set(STAND, { armRX: a, armLX: a + 0.15, armLZ: 0.35, armRZ: -0.1, elbowL: -0.35, elbowR: -0.15, twist: tw, lean: sw > 0.45 && sw < 0.75 ? 0.22 : 0.05, legL: -0.3, kneeL: 0.25, legR: 0.25, kneeR: 0.2, axe: true });
       if (sw >= 0.56 && !hit) {
         hit = true; wobT = 0;
-        fx.chips(tree.x - dir[0] * 0.4, tree.y + 0.9, tree.z - dir[1] * 0.4, 7, tree.y + 0.05);
+        fx.chips(tree.x - dir[0] * 0.3, tree.y + 0.5, tree.z - dir[1] * 0.3, 7, tree.y + 0.05); // where the blade bites
       }
       poseTree(tree, 0.07 * Math.exp(-wobT * 5) * Math.sin(wobT * 28), dir[0], dir[1]);
       if (sw >= SWING) {

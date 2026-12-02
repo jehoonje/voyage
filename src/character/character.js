@@ -394,7 +394,10 @@ export function createCharacter(scene) {
 
   // axe in the right hand: handle along +z, blade toward −y (as the old hero)
   const wood = new THREE.MeshLambertMaterial({ color: 0x8a5a32 }), steel = new THREE.MeshLambertMaterial({ color: 0xb9c0c6 });
+  // the axe is built along +z with the blade below the haft; held by the end of the haft it runs on from the
+  // fist the way the forearm points, blade edge leading into the swing (so it bites the trunk, not the sky)
   const axe = new THREE.Group(); axe.position.set(0, -0.05, 0.01); axe.scale.setScalar(0.62); J.handR.add(axe);
+  axe.rotation.order = 'YXZ'; axe.rotation.set(Math.PI / 2, Math.PI, 0);
   const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.75, 8).rotateX(Math.PI / 2), wood); handle.position.z = 0.28; axe.add(handle);
   const blade = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.2, 0.13), steel); blade.position.set(0, -0.07, 0.6); axe.add(blade);
   axe.traverse((o) => { if (o.isMesh) o.castShadow = true; });
