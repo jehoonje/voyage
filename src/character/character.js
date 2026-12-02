@@ -409,9 +409,11 @@ export function createCharacter(scene) {
   function fitPick() {
     const p = models.make('pickaxe', { fit: 'y', size: 0.8, ground: false });
     if (!p) return;
-    // the file stands upright (haft along y, head across x): lay the haft forward, head first
-    p.rotation.set(Math.PI / 2, 0, 0);
-    p.position.set(0, 0, 0.24);
+    // the file stands upright (haft along y, head across x). Held by the end of the haft: the haft runs on
+    // from the fist the way the forearm points, the head at its far end with its points in the plane of the
+    // swing, so on the downstroke a point goes into the rock (not the flat of the head, not over the shoulder)
+    p.rotation.set(Math.PI, Math.PI / 2, 0);
+    p.position.set(0, -0.3, 0);
     p.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     pick.add(p);
     pickModel = p;
