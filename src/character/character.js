@@ -5,6 +5,7 @@ import { EYES, HAIR, HATS, TOPS, BOTTOMS, SHOES, ACCESSORIES, DEFAULT_SPEC, HEAD
 import { BONES, BONE } from './rig.js';
 import MOCAP from './mocap.js';
 import CLIPS from './clips.js';
+import POSES from './poses.js';
 import { models } from '../glb.js';
 import { SWIM_Y } from '../physics.js';
 import { store } from '../store.js';
@@ -350,7 +351,7 @@ const RUN_ARM = {
 };
 
 /* ================= mocap walk / run (Mixamo, retargeted by tools/mocap-convert.mjs) ================= */
-Object.assign(MOCAP, CLIPS); // clips keyframed in Blender (tools/roast.blend.py) play like the mocap ones
+Object.assign(MOCAP, CLIPS, POSES); // clips keyframed in Blender (tools/roast.blend.py) and held Mixamo poses (tools/pose-convert.mjs) play like the mocap ones
 const NB = BONES.length;
 const UPPER_END = BONE.thighL; // bones 1 … 9: spine, neck, head and both arms (rig.js order)
 /** cartoon pacing: how much faster than real time a clip may play before the feet start to slide */
@@ -514,7 +515,7 @@ export function createCharacter(scene) {
   const walkQ = mk(), runQ = mk(), walkP = new THREE.Vector3(), runP = new THREE.Vector3(), swimQ = mk(), swimP = new THREE.Vector3();
   const E = MOCAP.edge, edgeEndY = E.p[(E.n - 1) * 3 + 1];
   // a clip played on demand over everything else (fishing): name, time, loop, rate, and a fade weight
-  let ov = null, ovT = 0, ovLoop = false, ovRate = 1, ovW = 0, ovLast = null, ovUpper = false;
+  let ov = null, ovT = 0, ovLoop = false, ovRate = 1, ovW = 0, ovLast = null, ovUpper = false, holding = null;
   const ovQ = mk(), ovP = new THREE.Vector3(), handTmp = new THREE.Vector3();
   const sat = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
   const pos = (v) => (v > 0 ? v : 0);
@@ -551,6 +552,13 @@ export function createCharacter(scene) {
     animate(dt, p, speed, target) {
       let rate;
       breathT += dt;
+      // a pose can ask for a held clip (lying down): it plays over the body for as long as the pose asks
+      const wantHold = (target && target.clip) || null;
+      if (wantHold !== holding) {
+        if (wantHold) { ov = wantHold; ovLast = wantHold; ovT = 0; ovLoop = true; ovRate = 1; ovUpper = false; }
+        else if (ov === holding) ov = null;
+        holding = wantHold;
+      }
       if (target) {
         for (const k of KEYS) tg[k] = target[k] || 0;
         rate = 9;
@@ -701,7 +709,7 @@ export function createCharacter(scene) {
         }
       }
       // on-demand clip (fishing) over everything else
-      ovW += ((ov ? 1 : 0) - ovW) * Math.min(1, dt * 6);
+      ovW += ((ov ? 1 : 0) - ovW) * Math.min(1, dt * (holding || ovLast === 'lie' ? 2.6 : 6)); // lying down (and getting up) takes its time
       if (ov) ovT += dt * ovRate;
       if (ovW > 0.001 && ovLast) {
         const C = MOCAP[ovLast];
