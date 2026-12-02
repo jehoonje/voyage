@@ -227,7 +227,7 @@ export function createBots({ scene, camera, world, fx, props, count = 5 }) {
     const r = Math.random();
     if (r < 0.17) { b.state = 'map'; b.t = 2.5 + Math.random() * 3.5; return; } // standing over a map
     if (r < 0.31) { b.state = 'look'; b.t = 2 + Math.random() * 3.5; b.lookT = Math.random() * 6; return; }
-    if (r < 0.39) { emote(b, pick(['wave', 'cheer', 'clap'])); return; }
+    if (r < 0.39) { emote(b, pick(['wave', 'cheer', 'clap', 'stretch'])); return; }
     if (r < 0.44) { emote(b, 'sit'); b.sitFor = 8 + Math.random() * 14; return; }
     const spot = pickSpot(b);
     if (!spot) { b.state = 'idle'; b.t = 1.5; return; }

@@ -1,4 +1,4 @@
-// Emotes (keys 1–4 or the Emote menu): wave, cheer, sit, clap. Plus the trophy pose for a big catch.
+// Emotes (keys 1–5 or the Emote menu): wave, cheer, sit, clap, stretch. Plus the trophy pose for a big catch.
 // Poses use the same channels as actions.js; other players see them through net.js.
 const STAND = { drop: 0, back: 0, lean: 0, twist: 0, legL: 0, legR: 0, kneeL: 0.04, kneeR: 0.04, armLX: 0, armRX: 0, armLZ: -0.06, armRZ: 0.06, elbowL: -0.2, elbowR: -0.2 };
 const SIT_FLOOR = { ...STAND, drop: -0.76, back: -0.3, lean: -0.05, legL: -1.75, legR: -1.6, kneeL: 1.75, kneeR: 1.65, armLX: -0.55, armRX: -0.55, armLZ: 0.2, armRZ: -0.2, elbowL: -0.85, elbowR: -0.85 };
@@ -36,6 +36,31 @@ export const EMOTES = {
     pose: (t) => {
       const up = ease(t / 0.3) * ease((2.2 - t) / 0.3), c = Math.max(0, Math.sin(t * 16)) * 0.32;
       return { ...STAND, armLX: -1.3 * up, armRX: -1.3 * up, armLZ: (0.55 - c) * up, armRZ: (-0.55 + c) * up, elbowL: -1.0 * up, elbowR: -1.0 * up, headX: -0.08 * up };
+    },
+  },
+  // a big morning stretch: arms up onto tiptoe, a lazy sway to one side and the other, a long arch back
+  // with the head tipped like a yawn, then the arms float down and a little happy bounce shakes it off
+  stretch: {
+    label: 'Stretch', key: 'Digit5', dur: 3.8,
+    pose: (t) => {
+      const up = ease(t / 0.7) * (1 - ease((t - 2.7) / 0.65));                 // arms overhead
+      const rise = ease((t - 0.35) / 0.45) * (1 - ease((t - 2.5) / 0.5));       // up on the toes
+      const sw = t > 0.8 && t < 2.1 ? Math.sin(((t - 0.8) / 1.3) * Math.PI * 2) * ease((t - 0.8) / 0.25) * ease((2.1 - t) / 0.25) : 0; // left, then right
+      const arch = ease((t - 1.95) / 0.35) * (1 - ease((t - 2.55) / 0.35));    // the long arch back, a yawn
+      const fall = t > 2.7 && t < 3.35 ? Math.sin(((t - 2.7) / 0.65) * Math.PI) : 0; // arms open wide on the way down
+      const bob = t > 3.25 ? Math.abs(Math.sin((t - 3.25) * 11)) * (1 - ease((t - 3.25) / 0.55)) : 0;
+      return {
+        ...STAND,
+        drop: 0.05 * rise - 0.09 * bob, toeL: 0.4 * rise, toeR: 0.4 * rise,
+        kneeL: 0.04 + 0.3 * bob, kneeR: 0.04 + 0.3 * bob, legL: -0.12 * bob, legR: -0.12 * bob,
+        lean: -0.06 * up - 0.16 * arch + 0.04 * bob, chestRoll: 0.34 * sw, sway: 0.05 * sw,
+        // arms up in a wide Y (hands clear of the big head), leaning over with the body on the sway
+        armLX: -2.75 * up, armRX: -2.75 * up,
+        armLZ: (-0.42 - 0.12 * arch + 0.38 * sw) * up - 0.7 * fall - 0.06 * (1 - up),
+        armRZ: (0.42 + 0.12 * arch + 0.38 * sw) * up + 0.7 * fall + 0.06 * (1 - up),
+        elbowL: -0.38 * up - 0.2 * (1 - up), elbowR: -0.38 * up - 0.2 * (1 - up),
+        headX: -0.22 * up - 0.18 * arch + 0.08 * bob, headY: 0.16 * arch,
+      };
     },
   },
 };

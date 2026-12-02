@@ -99,6 +99,7 @@ export default {
   'Cheer': '환호',
   'Sit': '앉기',
   'Clap': '박수',
+  'Stretch': '기지개',
   'Line': '텐션',
   'Reel': '릴링',
   'Hold to reel in · ease off when the line turns red': '꾹 눌러서 릴 감기 · 라인이 빨개지면 손 떼기',
