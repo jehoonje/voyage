@@ -74,3 +74,6 @@ No attribution is required by CC0; it is given here because the work deserves it
 - `models/treehouse.glb` — treehouse supplied with the project, restyled to the game's trees in Blender
   (`tools/treehouse.blend.py`): the trunk re-skinned with the game's bark, the clay crowns replaced by leaf cards
   built like `treeModels.js` crowns, the cabin's colours moved onto the world's palette.
+- `models/hammock.glb`, `models/spyglass.glb` — supplied with the project, restyled in Blender (`tools/props.blend.py`):
+  the painted atlas graded onto the world's palette and shrunk, normal/metal maps dropped, the mesh thinned;
+  the spyglass given a wooden post and brass yoke so it can stand on a railing.

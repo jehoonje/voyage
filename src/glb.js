@@ -58,9 +58,11 @@ export const MODEL_FILES = {
   stela: 'assets/models/stela.glb',
   grassPatch: 'assets/models/grass-patch.glb',
   treehouse: 'assets/models/treehouse.glb',
+  hammock: 'assets/models/hammock.glb',
+  spyglass: 'assets/models/spyglass.glb',
 };
 
-// the oaks' own bark and leaf materials (vegetation.js TREE_MAT), handed over by main.js: models made to stand
+// the oaks' own bark and leaf materials (vegetation.js TREE_MAT), handed over by chunks.js: models made to stand
 // among the trees (materials named bark_vc / leaf_vc) wear them
 let TREE_MAT = null;
 export function useTreeMaterials(m) { TREE_MAT = m; }
