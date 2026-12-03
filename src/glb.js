@@ -9,7 +9,6 @@
 // the caller can simply try again next frame (the features that use them rescan anyway).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { TREE_MAT } from './vegetation.js';
 
 /** every model the game draws from a file, and where it comes from */
 export const MODEL_FILES = {
@@ -61,6 +60,11 @@ export const MODEL_FILES = {
   treehouse: 'assets/models/treehouse.glb',
 };
 
+// the oaks' own bark and leaf materials (vegetation.js TREE_MAT), handed over by main.js: models made to stand
+// among the trees (materials named bark_vc / leaf_vc) wear them
+let TREE_MAT = null;
+export function useTreeMaterials(m) { TREE_MAT = m; }
+
 /** the file's own standard materials → the game's matte Lambert, keeping colour and painted texture */
 function shade(m) {
   const lam = new THREE.MeshLambertMaterial({
@@ -98,7 +102,7 @@ export function createModels(files = MODEL_FILES) {
         o.receiveShadow = true;
         const swap = (m) => {
           // bark and leaves made to match the forest wear the forest's very materials (wind, rim light, snow)
-          if (m.name === 'bark_vc' || m.name === 'leaf_vc') {
+          if (TREE_MAT && (m.name === 'bark_vc' || m.name === 'leaf_vc')) {
             // those materials fade trees the camera looks through by a per-tree value; this one is always whole
             const g = o.geometry;
             if (!g.attributes.aFade) g.setAttribute('aFade', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1));
