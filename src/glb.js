@@ -9,6 +9,7 @@
 // the caller can simply try again next frame (the features that use them rescan anyway).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { TREE_MAT } from './vegetation.js';
 
 /** every model the game draws from a file, and where it comes from */
 export const MODEL_FILES = {
@@ -57,6 +58,7 @@ export const MODEL_FILES = {
   iceCrystal: 'assets/models/ice-crystal.glb',
   stela: 'assets/models/stela.glb',
   grassPatch: 'assets/models/grass-patch.glb',
+  treehouse: 'assets/models/treehouse.glb',
 };
 
 /** the file's own standard materials → the game's matte Lambert, keeping colour and painted texture */
@@ -70,6 +72,8 @@ function shade(m) {
     emissiveMap: m.emissiveMap || null, emissiveIntensity: m.emissiveIntensity === undefined ? 1 : m.emissiveIntensity,
   });
   lam.name = m.name || '';
+  // models restyled to the trees (tools/treehouse.blend.py) carry their shading in vertex colours: keep it
+  if (/_vc$/.test(lam.name)) lam.vertexColors = true;
   return lam;
 }
 
@@ -93,6 +97,15 @@ export function createModels(files = MODEL_FILES) {
         o.castShadow = true;
         o.receiveShadow = true;
         const swap = (m) => {
+          // bark and leaves made to match the forest wear the forest's very materials (wind, rim light, snow)
+          if (m.name === 'bark_vc' || m.name === 'leaf_vc') {
+            // those materials fade trees the camera looks through by a per-tree value; this one is always whole
+            const g = o.geometry;
+            if (!g.attributes.aFade) g.setAttribute('aFade', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1));
+            if (m.name === 'bark_vc') return TREE_MAT.bark;
+            o.customDepthMaterial = TREE_MAT.leaf.userData.depth; // leaf-shaped shadows
+            return TREE_MAT.leaf;
+          }
           if (!mats.has(m)) mats.set(m, shade(m));
           return mats.get(m);
         };
