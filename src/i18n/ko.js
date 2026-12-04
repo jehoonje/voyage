@@ -480,4 +480,10 @@ export default {
   'Every new kind of terrain you reach gives you a perk.': '새로운 지형에 처음 들어갈 때마다 특성 보너스를 받아요.',
   'The higher your level, the faster the rides you can call. Or lash logs into a raft and row down the river.': '레벨이 오를수록 더 빠른 탈것을 탈 수 있어요. 통나무를 엮어 뗏목을 띄우고 강을 따라 노를 저을 수도 있어요.',
   'New ground fills in your map and gives XP. Reach a region before anyone else and your name stays on it.': '처음 밟은 땅은 지도에 기록되고 XP를 줘요. 아무도 가 본 적 없는 지역엔 내 이름이 남아요.',
+  // treehouse lookouts (lookouts.js)
+  'Lookout': '전망대', 'Climb the ladder': '사다리 오르기', 'Climb down': '사다리 내려가기', 'Look through the spyglass': '단안경 들여다보기',
+  'Lie in the hammock': '해먹에 눕기', 'Get up': '일어나기', 'Spyglass': '단안경', 'Over the treetops': '나무 너머가 한눈에',
+  'Nothing new out there': '새로 보이는 건 없어요', 'You have seen all this from here before': '여기선 이미 다 둘러봤어요',
+  '{n} km² charted': '{n} km² 지도에 기록', '{n} landmarks spotted': '명소 {n}곳 포착', '{n} campfires in sight': '모닥불 {n}곳 발견',
+  'A swing in the shade': '그늘 아래 해먹에서 한숨 돌렸어요',
 };

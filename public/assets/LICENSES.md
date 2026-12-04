@@ -70,3 +70,10 @@ No attribution is required by CC0; it is given here because the work deserves it
 | `rowboat.glb` | Wooden rowboat with two oars | supplied by the project owner | Rowboat (Lv.5 on the water) |
 | `motorboat.glb` | Rigid inflatable with outboard and console | supplied by the project owner | Motorboat (Lv.7 on the water) |
 | `paraglider.glb` | Paraglider: canopy, lines, risers, harness | made for this game in Blender — `tools/paraglider.blend.py` | Paraglider (Lv.8) |
+
+- `models/treehouse.glb` — treehouse supplied with the project, restyled to the game's trees in Blender
+  (`tools/treehouse.blend.py`): the trunk re-skinned with the game's bark, the clay crowns replaced by leaf cards
+  built like `treeModels.js` crowns, the cabin's colours moved onto the world's palette.
+- `models/hammock.glb`, `models/spyglass.glb` — supplied with the project, restyled in Blender (`tools/props.blend.py`):
+  the painted atlas graded onto the world's palette and shrunk, normal/metal maps dropped, the mesh thinned;
+  the spyglass given a wooden post and brass yoke so it can stand on a railing.

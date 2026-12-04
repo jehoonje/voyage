@@ -57,7 +57,15 @@ export const MODEL_FILES = {
   iceCrystal: 'assets/models/ice-crystal.glb',
   stela: 'assets/models/stela.glb',
   grassPatch: 'assets/models/grass-patch.glb',
+  treehouse: 'assets/models/treehouse.glb',
+  hammock: 'assets/models/hammock.glb',
+  spyglass: 'assets/models/spyglass.glb',
 };
+
+// the oaks' own bark and leaf materials (vegetation.js TREE_MAT), handed over by chunks.js: models made to stand
+// among the trees (materials named bark_vc / leaf_vc) wear them
+let TREE_MAT = null;
+export function useTreeMaterials(m) { TREE_MAT = m; }
 
 /** the file's own standard materials → the game's matte Lambert, keeping colour and painted texture */
 function shade(m) {
@@ -70,6 +78,8 @@ function shade(m) {
     emissiveMap: m.emissiveMap || null, emissiveIntensity: m.emissiveIntensity === undefined ? 1 : m.emissiveIntensity,
   });
   lam.name = m.name || '';
+  // models restyled to the trees (tools/treehouse.blend.py) carry their shading in vertex colours: keep it
+  if (/_vc$/.test(lam.name)) lam.vertexColors = true;
   return lam;
 }
 
@@ -93,6 +103,15 @@ export function createModels(files = MODEL_FILES) {
         o.castShadow = true;
         o.receiveShadow = true;
         const swap = (m) => {
+          // bark and leaves made to match the forest wear the forest's very materials (wind, rim light, snow)
+          if (TREE_MAT && (m.name === 'bark_vc' || m.name === 'leaf_vc')) {
+            // those materials fade trees the camera looks through by a per-tree value; this one is always whole
+            const g = o.geometry;
+            if (!g.attributes.aFade) g.setAttribute('aFade', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1));
+            if (m.name === 'bark_vc') return TREE_MAT.bark;
+            o.customDepthMaterial = TREE_MAT.leaf.userData.depth; // leaf-shaped shadows
+            return TREE_MAT.leaf;
+          }
           if (!mats.has(m)) mats.set(m, shade(m));
           return mats.get(m);
         };

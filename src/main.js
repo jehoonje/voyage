@@ -35,6 +35,8 @@ import { createMines, sitesNear as mineSites } from './mines.js';
 import { createCrafting, GEAR_ORDER } from './crafting.js';
 import { createAutomaton } from './automaton.js';
 import { createRuins, sitesNear as ruinSites } from './ruins.js';
+import { createLookouts } from './lookouts.js';
+import { sitesWithin } from './landmarks.js';
 import { createCamp, TENT_COST, SCOPE_COST, CONSTELLATIONS } from './camp.js';
 import { createWork } from './work.js';
 import { syncClock, worldTime, pinTime, holdTime, unpinTime, serverNow } from './clock.js';
@@ -149,6 +151,7 @@ const hudLayout = createHudLayout(); // the top of the screen: nothing in the mi
 const map = createMap(progress, () => P, {
   getCamps: () => myCamps.map((c) => ({ ...c, lit: c.litUntil > serverNow() })),
   getSigns: () => signs.list,
+  getSpotted: () => lookouts.spottedFires,
   placeNote: () => (placeFirst ? (placeFirst === 'you' ? tt('you found this region first') : tt('first found by {name}', { name: placeFirst })) : ''),
   onTravel: travelTo,
 });
@@ -164,7 +167,7 @@ const actions = createActions({ P, fires, fx, progress, onPickup: (txt) => inven
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider }; }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider }; }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); },
@@ -184,11 +187,14 @@ if (crafting.has('lantern')) hero.lanternBoost(crafting.bonus('lantern'));
 const mines = createMines({ scene, world, P, progress, fx, hero, hasGear: (id) => crafting.has(id) });
 // old ruins: a broken ring of columns with an altar and three runes (see ruins.js)
 const ruins = createRuins({ scene, world, P, progress, fx });
+// treehouse lookouts in the forest and the jungle: a ladder, a spyglass, a hammock (see lookouts.js)
+const lookouts = createLookouts({ scene, world, P, progress, sitesWithin,
+  otherFires: () => fires.list.filter((f) => !f.mine && fires.isLit(f)) });
 // your camp: a tent to rest in and a telescope for the night sky (see camp.js)
 const camp = createCamp({ scene, world, P, progress, fx, time: serverNow, build: work });
 // a CC0 automaton (GLTFLoader) stands by the nearest mine and waves you in
 const automaton = createAutomaton({ scene, P, mines });
-physics.setStatics(() => [...mines.colliders(), ...ruins.colliders(), ...automaton.colliders(), ...camp.colliders()]); // walls, columns, automaton, tent and telescope
+physics.setStatics(() => [...mines.colliders(), ...ruins.colliders(), ...lookouts.colliders(), ...automaton.colliders(), ...camp.colliders()]); // walls, columns, automaton, tent and telescope
 // the first visit: a short walk through the basics before any sign-in, then a reel of what else is out there
 const tour = createTour({
   scene, camera, P, cam, world, progress, actions, fires, fishing, inventory, map, campCost: CAMP_COST,
@@ -205,7 +211,7 @@ const input = createInput({
     if (work.busy) return work.cancel('Stopped by hand');
     if (!P.grounded && glider.canDeploy()) { glider.deploy(); refreshContext(); return; } // in the air, high enough: open the wing
     if (glider.active) return;
-    if (!actions.busy && !raft.aboard && !camp.busy && !camp.observing) { physics.jump(P); if (P.vy > 0 || !P.grounded) tour.event('jump'); }
+    if (!actions.busy && !raft.aboard && !camp.busy && !camp.observing && !lookouts.holding) { physics.jump(P); if (P.vy > 0 || !P.grounded) tour.event('jump'); }
   },
   onMap: () => { if (!tour.active) map.toggle(); },
   onLook(dx, dy) { cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); tour.look(dx, dy); },
@@ -270,7 +276,7 @@ function placeAt(x, z, face) {
 
 /* context button (chop / douse) and camp menu */
 const ctxBtn = document.getElementById('ctxBtn'), ctxAlt = document.getElementById('ctxAlt'), campBtn = document.getElementById('campBtn'), campMenu = document.getElementById('campMenu');
-let ctxMode = '', nearTree = null, nearSign = null, nearFire = null, nearProp = null, nearOre = null, nearRune = null, ctxTimer = 0, menuKey = '';
+let ctxMode = '', nearLook = null, nearTree = null, nearSign = null, nearFire = null, nearProp = null, nearOre = null, nearRune = null, ctxTimer = 0, menuKey = '';
 const OreLabel = { iron: 'Mine iron', copper: 'Mine copper', coal: 'Mine coal', quartz: 'Mine crystal' };
 function refreshContext() {
   let mode = '', label = '', alt = '', altLabel = '';
@@ -278,6 +284,9 @@ function refreshContext() {
   if (glider.active) { /* flying: the stick steers, Run is the speed bar, the ground lands you */ }
   else if (!P.grounded && glider.canDeploy()) { mode = 'glide'; label = tt('Paraglide'); }
   else if (raft.busy) { /* lashing logs together: no other action while the hands are full */ }
+  else if (lookouts.scoping) { mode = 'scopeOff'; label = tt('Step back'); }
+  else if (lookouts.lying) { mode = 'getUp'; label = tt('Get up'); }
+  else if (lookouts.holding) { /* on the ladder */ }
   else if (camp.observing) { mode = 'closelook'; label = tt('Step back'); } // E closes it; the panel's own button is the one on screen
   else if (raft.aboard && fishing.active) {
     mode = 'reel';
@@ -306,7 +315,10 @@ function refreshContext() {
     nearOre = mines.nearest(P.x, P.z, 2.9, P.face);
     nearRune = ruins.nearest(P.x, P.z, 2.7, P.face);
     const theScope = camp.nearScope(2.1), theTent = camp.nearTent(2.4);
-    if (theScope) { mode = 'stargaze'; label = tt('Use the telescope'); }
+    nearLook = lookouts.nearest();
+    if (nearLook) {
+      mode = 'look'; label = tt({ up: 'Climb the ladder', down: 'Climb down', scope: 'Look through the spyglass', hammock: 'Lie in the hammock' }[nearLook.kind]);
+    } else if (theScope) { mode = 'stargaze'; label = tt('Use the telescope'); }
     else if (theTent) { mode = 'rest'; label = tt('Rest in the tent'); }
     else if (nearRune) { mode = 'rune'; label = tt('Touch the {rune}', { rune: tt(nearRune.name) }); }
     else if (nearOre) { mode = 'mine'; label = tt(OreLabel[nearOre.kind]); }
@@ -332,7 +344,7 @@ function refreshContext() {
   document.body.classList.toggle('observing', camp.observing);
   ctxBtn.classList.toggle('bite', fishing.state === 'bite');
   document.body.classList.toggle('fight', fishing.state === 'fight');
-  const busy = (actions.busy && !actions.sitting) || raft.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing; // sitting by a fire you can still open the camp menu
+  const busy = (actions.busy && !actions.sitting) || raft.busy || props.busy || mines.busy || ruins.busy || lookouts.holding || camp.busy || camp.building || camp.observing; // sitting by a fire you can still open the camp menu
   document.body.classList.toggle('busy', busy); // aboard a raft the stick still rows, so it stays live
   document.body.classList.toggle('aboard', raft.aboard || vehicles.riding || glider.active); // emotes need both feet on the ground
   // A menu opened on purpose stays open until the player closes it or picks an item: only an action
@@ -348,6 +360,8 @@ function doContext(e, which = ctxBtn) {
   if (mode === 'glide') { glider.deploy(); refreshContext(); return; }
   if (mode === 'stepOff') raft.stepOff();
   else if (mode === 'closelook') camp.stopLooking();
+  else if (mode === 'scopeOff' || mode === 'getUp') lookouts.stop();
+  else if (mode === 'look' && nearLook) lookouts.use(nearLook);
   else if (mode === 'stargaze') camp.look();
   else if (mode === 'rest') camp.rest();
   else if (mode === 'park') vehicles.dismount();
@@ -776,11 +790,13 @@ function step(now) {
   const minePose = mines.update(dt, now);
   const ruinPose = ruins.update(dt, now);
   const campPose = camp.update(dt, now);
+  const lookPose = lookouts.update(dt, now);
+  if ((lookouts.scoping || lookouts.lying) && inp.mag > 0.35) { lookouts.stop(); refreshContext(); } // walking off: up and away
   work.update(dt, P); // the build gauge: fills, and throws the work down if the walker wanders off
   if (inp.mag > 0.15 && emotes.current) emotes.stop(); // walking off ends an emote
   const emotePose = emotes.update(dt);
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
-  const frozen = tour.blocking || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
+  const frozen = tour.blocking || lookouts.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
   let mag = frozen ? 0 : inp.mag;
   const fwdX = -Math.sin(cam.yaw), fwdZ = -Math.cos(cam.yaw), rgtX = Math.cos(cam.yaw), rgtZ = -Math.sin(cam.yaw);
   let mx = fwdX * -inp.y + rgtX * inp.x, mz = fwdZ * -inp.y + rgtZ * inp.x;
@@ -812,7 +828,7 @@ function step(now) {
   raft.handsBusy = fishing.active; // a rod in your hands: no rowing, the paddle laid down
   const raftPose = raft.update(dt, now, flying || fishing.active ? null : wish);
   const vehPose = vehicles.update(dt, now, raft.aboard || flying ? null : wish);
-  const ph = raft.aboard || vehicles.riding || flying ? { impact: 0, splash: 0 } : physics.step(P, dt, wx, wz, inp.run && !actions.busy);
+  const ph = raft.aboard || vehicles.riding || flying || lookouts.holding ? { impact: 0, splash: 0 } : physics.step(P, dt, wx, wz, inp.run && !actions.busy);
   if (flying && !glider.active) refreshContext(); // just landed
   if (wasSwim && !P.swim && P.grounded && P.y - SWIM_Y > 0.35) { // reached a bank: haul out
     hero.edge(P.y - SWIM_Y); P.vx *= 0.2; P.vz *= 0.2;
@@ -826,7 +842,7 @@ function step(now) {
 
   // animate from actual ground speed so inertia and slopes show in the stride
   const hs = Math.hypot(P.vx, P.vz);
-  hero.animate(dt, P, hs, glidePose || campPose || raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
+  hero.animate(dt, P, hs, glidePose || lookPose || campPose || raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
   raft.postUpdate(now, dt);
   roastStep();
   fishing.update(dt);
@@ -838,14 +854,15 @@ function step(now) {
   const up = Math.max(0, -cam.pitch) / -PITCH_MIN; // 0..1 how far we're looking up
   const orbit = cam.pitch > 0 ? cam.pitch : cam.pitch * 0.25;
   const ox = Math.sin(cam.yaw) * Math.cos(orbit), oy = Math.sin(orbit), oz = Math.cos(cam.yaw) * Math.cos(orbit);
-  cam.cur += (Math.min(cam.dist, mines.cameraMax()) * (1 - 0.45 * up) - cam.cur) * Math.min(1, dt * 10);
+  cam.cur += (Math.min(cam.dist, mines.cameraMax(), lookouts.cameraMax()) * (1 - 0.45 * up) - cam.cur) * Math.min(1, dt * 10);
   forestry.occlude(dt, P.x, headY, P.z, P.x + ox * (cam.cur + 1), headY + oy * (cam.cur + 1), P.z + oz * (cam.cur + 1));
   const cx = P.x + ox * cam.cur, cz = P.z + oz * cam.cur;
   const cy = Math.max(headY + oy * cam.cur, Math.max(sample(cx, cz).h, 0) + 0.6);
   camera.position.set(cx, cy, cz);
   camera.lookAt(P.x, headY + Math.tan(up * 1.15) * cam.cur, P.z);
   camera.updateMatrixWorld();
-  if (camp.observing) camp.aim(camera, now); // the eye at the telescope, slowly crossing the sky
+  if (camp.observing) camp.aim(camera, now);
+  if (lookouts.scoping) lookouts.aim(camera, now); // the eye at the spyglass, out over the treetops // the eye at the telescope, slowly crossing the sky
 
   world.update(P.x, P.z);
   world.pump(2);
