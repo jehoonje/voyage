@@ -30,9 +30,20 @@ export const SOUNDS = {
   mine: { file: '14_mining_pick.mp3', vol: 0.5 },
   pluck: { file: '15_harvest_pluck.mp3', vol: 0.55 },
 };
-const MASTER = 0.45; // the whole lot, under the game rather than over it
+const MASTER = 0.85; // the whole lot: the files are already mastered quiet, so this keeps them soft but audible on a phone speaker
 const HEAR = 26; // a sound out in the world fades to nothing this far away (m)
 const KEY = 'echo-sfx-off';
+
+/** a short silent WAV, as a blob URL (for the iOS unlock below) */
+function silentWav() {
+  const n = 4000, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+  const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true);
+  v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
 
 function createSfx() {
   const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
@@ -46,8 +57,22 @@ function createSfx() {
     loading.set(name, fetch(BASE + S.file).then((r) => r.arrayBuffer()).then((a) => ctx.decodeAudioData(a))
       .then((b) => { buffers.set(name, b); }).catch(() => { /* a missing sound stays silent */ }));
   }
+  // iPhones mute web audio when the ring switch is on silent, unless the page says it plays media: newer
+  // Safari takes that from navigator.audioSession; older ones from a (silent) <audio> element playing
+  let keepAwake = null;
+  function playbackSession() {
+    try { if (navigator.audioSession) { navigator.audioSession.type = 'playback'; return; } } catch { /* not settable */ }
+    if (keepAwake || !/iP(hone|ad|od)|Macintosh.*Mobile/.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent))) return;
+    try {
+      keepAwake = document.createElement('audio');
+      keepAwake.setAttribute('x-webkit-airplay', 'deny');
+      keepAwake.preload = 'auto'; keepAwake.loop = true; keepAwake.src = silentWav();
+      keepAwake.play().catch(() => { keepAwake = null; });
+    } catch { keepAwake = null; }
+  }
   function wake() {
     if (!AC) return;
+    if (on) playbackSession();
     if (!ctx) {
       try { ctx = new AC(); } catch { return; }
       master = ctx.createGain(); master.gain.value = on ? MASTER : 0; master.connect(ctx.destination);
@@ -62,6 +87,8 @@ function createSfx() {
   const near = (at) => (at ? Math.max(0, 1 - Math.hypot(at.x - listener.x, at.z - listener.z) / HEAR) ** 1.6 : 1);
 
   return {
+    /** for checking: the audio context's state and how many sounds are ready */
+    get status() { return { ctx: ctx ? ctx.state : 'none', ready: buffers.size }; },
     get enabled() { return on; },
     set enabled(v) {
       on = !!v;
