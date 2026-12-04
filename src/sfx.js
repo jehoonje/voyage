@@ -14,7 +14,7 @@
 
 const BASE = 'assets/sfx/';
 export const SOUNDS = {
-  jump: { file: '01_jump.mp3', vol: 0.55 },
+  jump: { file: '01_jump.mp3', vol: 0.5 },
   fishCast: { file: '02_fishing_cast.mp3', vol: 0.6 },
   fishSplash: { file: '03_fishing_splash.mp3', vol: 0.7 },
   car: { file: '04_car_engine_loop.mp3', vol: 0.5, loop: true },
