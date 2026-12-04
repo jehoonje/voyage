@@ -479,4 +479,5 @@ export default {
   'Every new kind of terrain you reach gives you a perk.': '새로운 지형에 처음 들어갈 때마다 특성 보너스를 받아요.',
   'The higher your level, the faster the rides you can call. Or lash logs into a raft and row down the river.': '레벨이 오를수록 더 빠른 탈것을 탈 수 있어요. 통나무를 엮어 뗏목을 띄우고 강을 따라 노를 저을 수도 있어요.',
   'New ground fills in your map and gives XP. Reach a region before anyone else and your name stays on it.': '처음 밟은 땅은 지도에 기록되고 XP를 줘요. 아무도 가 본 적 없는 지역엔 내 이름이 남아요.',
+  'Sound effects': '효과음',
 };

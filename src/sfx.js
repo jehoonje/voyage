@@ -1,0 +1,123 @@
+// Sound effects: soft, close-up sounds for what you do (a jump, an axe in wood, a match struck) and quiet
+// beds under what goes on for a while (an engine, the wind on a wing, rain, a fire nearby, swimming).
+//
+// Everything is kept low on purpose: a master level well under full, every sound at its own level from the
+// pack's manifest (public/assets/sfx/), and a little random pitch so repeats do not sound stamped. Sounds
+// out in the world (a fire, a falling tree) fade with distance from the player.
+//
+//   sfx.play(name, { vol, rate, at: { x, z } })   a one-shot
+//   sfx.loop(name, level, rate)                    a bed: call every frame with its wanted level (0 = off);
+//                                                  levels glide, and a bed nobody asks for fades out
+//
+// Browsers only start audio after a tap or a key, so the context is made (and resumed) on the first one.
+// Without Web Audio (the headless tests) every call quietly does nothing.
+
+const BASE = 'assets/sfx/';
+export const SOUNDS = {
+  jump: { file: '01_jump.mp3', vol: 0.55 },
+  fishCast: { file: '02_fishing_cast.mp3', vol: 0.6 },
+  fishSplash: { file: '03_fishing_splash.mp3', vol: 0.7 },
+  car: { file: '04_car_engine_loop.mp3', vol: 0.5, loop: true },
+  boatMotor: { file: '05_boat_motor_loop.mp3', vol: 0.55, loop: true },
+  row: { file: '06_rowing_paddle.mp3', vol: 0.55 },
+  swim: { file: '07_swim_loop.mp3', vol: 0.55, loop: true },
+  ignite: { file: '08_campfire_ignite.mp3', vol: 0.65 },
+  fire: { file: '09_campfire_loop.mp3', vol: 0.75, loop: true },
+  chop: { file: '10_axe_chop.mp3', vol: 0.55 },
+  treeFall: { file: '11_tree_fall.mp3', vol: 0.7 },
+  wind: { file: '12_hangglider_loop.mp3', vol: 0.6, loop: true },
+  rain: { file: '13_rain_loop.mp3', vol: 0.55, loop: true },
+  mine: { file: '14_mining_pick.mp3', vol: 0.5 },
+  pluck: { file: '15_harvest_pluck.mp3', vol: 0.55 },
+};
+const MASTER = 0.45; // the whole lot, under the game rather than over it
+const HEAR = 26; // a sound out in the world fades to nothing this far away (m)
+const KEY = 'echo-sfx-off';
+
+function createSfx() {
+  const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+  let ctx = null, master = null, on = true, listener = { x: 0, z: 0 };
+  const buffers = new Map(), loading = new Map(), beds = new Map();
+  try { on = localStorage.getItem(KEY) !== '1'; } catch { /* default on */ }
+
+  function load(name) {
+    if (!ctx || buffers.has(name) || loading.has(name)) return;
+    const S = SOUNDS[name];
+    loading.set(name, fetch(BASE + S.file).then((r) => r.arrayBuffer()).then((a) => ctx.decodeAudioData(a))
+      .then((b) => { buffers.set(name, b); }).catch(() => { /* a missing sound stays silent */ }));
+  }
+  function wake() {
+    if (!AC) return;
+    if (!ctx) {
+      try { ctx = new AC(); } catch { return; }
+      master = ctx.createGain(); master.gain.value = on ? MASTER : 0; master.connect(ctx.destination);
+      for (const name in SOUNDS) load(name);
+    }
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  }
+  if (AC) {
+    for (const ev of ['pointerdown', 'keydown', 'touchend']) addEventListener(ev, wake, { capture: true, passive: true });
+    document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend().catch(() => {}); else if (on) ctx.resume().catch(() => {}); });
+  }
+  const near = (at) => (at ? Math.max(0, 1 - Math.hypot(at.x - listener.x, at.z - listener.z) / HEAR) ** 1.6 : 1);
+
+  return {
+    get enabled() { return on; },
+    set enabled(v) {
+      on = !!v;
+      try { localStorage.setItem(KEY, on ? '' : '1'); } catch { /* not remembered */ }
+      if (master) master.gain.setTargetAtTime(on ? MASTER : 0, ctx.currentTime, 0.08);
+    },
+    /** where the ears are (the player), for sounds placed in the world */
+    listen(x, z) { listener.x = x; listener.z = z; },
+    play(name, { vol = 1, rate = 1, at = null, jitter = 0.06 } = {}) {
+      if (!ctx || !on || ctx.state !== 'running') return;
+      const b = buffers.get(name), S = SOUNDS[name];
+      if (!b || !S) return;
+      const g = S.vol * vol * near(at);
+      if (g < 0.01) return;
+      const src = ctx.createBufferSource(), gain = ctx.createGain();
+      src.buffer = b;
+      src.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * jitter);
+      gain.gain.value = g;
+      src.connect(gain).connect(master);
+      src.start();
+    },
+    /** a bed's wanted level this frame (0..1, already counting distance if it has a place) */
+    loop(name, level, rate = 1) {
+      const S = SOUNDS[name];
+      if (!S) return;
+      let bed = beds.get(name);
+      if (!bed) beds.set(name, (bed = { want: 0, rate: 1, src: null, gain: null, asked: false }));
+      bed.want = Math.max(bed.want, Math.max(0, Math.min(1, level)));
+      bed.rate = rate; bed.asked = true;
+    },
+    /** once a frame, after everything has asked for its beds: glide each toward its level */
+    update() {
+      for (const [name, bed] of beds) {
+        const want = bed.asked ? bed.want : 0;
+        bed.asked = false; bed.want = 0;
+        if (!ctx || ctx.state !== 'running') continue;
+        const b = buffers.get(name);
+        if (!bed.src && want > 0.01 && b) {
+          bed.gain = ctx.createGain(); bed.gain.gain.value = 0; bed.gain.connect(master);
+          bed.src = ctx.createBufferSource(); bed.src.buffer = b; bed.src.loop = true;
+          bed.src.connect(bed.gain);
+          bed.src.start(0, Math.random() * b.duration); // not always from the top
+        }
+        if (!bed.src) continue;
+        const t = ctx.currentTime;
+        bed.gain.gain.setTargetAtTime(SOUNDS[name].vol * want, t, want > 0.01 ? 0.25 : 0.4);
+        bed.src.playbackRate.setTargetAtTime(bed.rate, t, 0.2);
+        if (want <= 0.01) {
+          bed.idle = (bed.idle || 0) + 1;
+          if (bed.idle > 240) { try { bed.src.stop(); } catch { /* already */ } bed.src.disconnect(); bed.gain.disconnect(); bed.src = bed.gain = null; bed.idle = 0; }
+        } else bed.idle = 0;
+      }
+    },
+    /** how loud a sound placed at (x, z) is for the player (0..1) */
+    near: (x, z) => near({ x, z }),
+  };
+}
+
+export const sfx = createSfx();

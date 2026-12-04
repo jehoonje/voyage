@@ -7,6 +7,7 @@ import { sample } from './world.js';
 import { felled, poseTree, RESPAWN_MS } from './forestry.js';
 import { serverNow } from './clock.js';
 import { t as tt } from './i18n.js';
+import { sfx } from './sfx.js';
 
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const STAND = { drop: 0, back: 0, lean: 0, twist: 0, legL: 0, legR: 0, kneeL: 0.04, kneeR: 0.04, armLX: 0, armRX: 0, armLZ: -0.06, armRZ: 0.06, elbowL: -0.2, elbowR: -0.2 };
@@ -116,6 +117,7 @@ export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign
     } else if (phase === 'ignite') {
       const r = Math.sin(t * 24) * 0.16;
       set(KNEEL, { armLX: -1.2 + r, armRX: -1.2 - r, armLZ: 0.25, armRZ: -0.25 });
+      if (t > 0.4 && t - dt <= 0.4) sfx.play('ignite', { at: fire, jitter: 0.03 }); // the match struck
       if (t > 0.4 && t < 1.6) fires.strike(fire);
       if (fire.relit && t > 1.1 && fire.state === 'cold') fires.relight(fire, serverNow() + BURN_MIN * 60000);
       fires.setLevel(fire, ease((t - 1.1) / 1.4));
@@ -152,12 +154,13 @@ export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign
       set(STAND, { armRX: a, armLX: a + 0.15, armLZ: 0.35, armRZ: -0.1, elbowL: -0.35, elbowR: -0.15, twist: tw, lean: sw > 0.45 && sw < 0.75 ? 0.22 : 0.05, legL: -0.3, kneeL: 0.25, legR: 0.25, kneeR: 0.2, axe: true });
       if (sw >= 0.56 && !hit) {
         hit = true; wobT = 0;
+        sfx.play('chop', { at: tree, rate: 0.95 + swings * 0.04 });
         fx.chips(tree.x - dir[0] * 0.4, tree.y + 0.9, tree.z - dir[1] * 0.4, 7, tree.y + 0.05);
       }
       poseTree(tree, 0.07 * Math.exp(-wobT * 5) * Math.sin(wobT * 28), dir[0], dir[1]);
       if (sw >= SWING) {
         swings++; hit = false;
-        if (swings >= SWINGS) { phase = 'fall'; t = 0; th = 0.08; om = 0.2; bounced = false; settled = 0; }
+        if (swings >= SWINGS) { phase = 'fall'; t = 0; th = 0.08; om = 0.2; bounced = false; settled = 0; sfx.play('treeFall', { at: tree, jitter: 0.03 }); }
       }
     } else if (phase === 'fall') {
       set(STAND, { armRX: -0.45, armLX: -0.3, axe: true });

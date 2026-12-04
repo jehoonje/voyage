@@ -12,6 +12,7 @@ import { hash2 } from './noise.js';
 import { sample, biome } from './world.js';
 import { models } from './glb.js';
 import { t as tt } from './i18n.js';
+import { sfx } from './sfx.js';
 
 const CELL = 132; // one candidate mine per 132 m cell
 const SCAN = 2; // cells searched around the player
@@ -573,6 +574,7 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
         act.hit = true;
         const n = act.node;
         fx.chips(n.x, n.y, n.z, 4, n.y - 0.8);
+        sfx.play('mine', { at: n, rate: n.kind === 'quartz' ? 1.12 : 1 });
         if (n.kind === 'quartz') fx.sparkle(n.x, n.y, n.z, 3, 0xd8f4ff);
         act.swing++;
         const need = hasGear && hasGear('pickaxe') ? STRIKES - 1 : STRIKES; // a good pick breaks it sooner

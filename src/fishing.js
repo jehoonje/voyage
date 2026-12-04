@@ -9,6 +9,7 @@ import { sample, biome } from './world.js';
 import { partOfDay } from './clock.js';
 import { trophyPose } from './emotes.js';
 import { t as tt } from './i18n.js';
+import { sfx } from './sfx.js';
 
 
 /**
@@ -244,12 +245,14 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
       if (state === 'cast') {
         if (hero.clipTime < RELEASE_AT) { float.visible = line.visible = false; }
         else {
+          if (!float.visible) sfx.play('fishCast'); // the rod whips forward and the line goes out
           const u = Math.min(1, (hero.clipTime - RELEASE_AT) / (FLIGHT * 1.3));
           float.visible = line.visible = true;
           float.position.set(tip.x + (spot.x - tip.x) * u, tip.y + (0.02 - tip.y) * u + Math.sin(Math.PI * u) * 1.6, tip.z + (spot.z - tip.z) * u);
           drawLine(0.3);
           if (u >= 1) {
             fx.splash(spot.x, 0.05, spot.z, 5);
+            sfx.play('fishSplash', { vol: 0.7 });
             setState('wait'); newWait();
             play('fishIdle', { loop: true });
           }
@@ -261,6 +264,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
           if (nibbles.some((n) => t - n > 0 && t - n < dt * 1.5)) fx.splash(spot.x, 0.04, spot.z, 1);
           if (t > biteAt) {
             setState('bite');
+            sfx.play('fishSplash', { vol: 0.45, rate: 1.25 }); // the float plunges
             fx.splash(spot.x, 0.05, spot.z, 6);
             if (navigator.vibrate) navigator.vibrate(120);
           }
