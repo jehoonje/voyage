@@ -11,6 +11,10 @@ import { t as tt } from './i18n.js';
 import { hash2 } from './noise.js';
 import { models } from './glb.js';
 import { sample, biome } from './world.js';
+import { sfx } from './sfx.js';
+
+/** the props you pick by hand (they get a pluck sound) */
+const PLUCK = new Set(['wildflowers', 'clover', 'berrybush', 'glowshroom', 'shells', 'cactusfruit']);
 
 const CELL = 26, SCAN = 4, SINK = 0.06;
 // When a picked thing comes back runs on this device's clock: the props are yours alone, like the bots.
@@ -540,6 +544,8 @@ export function createBiomeProps({ scene, world, P, progress, fx, onPickup }) {
       if (!act) return null;
       act.t += dt;
       const u = Math.min(1, act.t / act.dur);
+      // picking things by hand: a soft snap or two as they come away
+      if (PLUCK.has(act.p.kind)) for (const at of [0.32, 0.55]) if (u >= at && u - dt / act.dur < at) sfx.play('pluck', { vol: at > 0.5 ? 1 : 0.7, jitter: 0.12 });
       if (!act.done && u > 0.55) { // the reward lands mid-motion, once
         act.done = true;
         const p = act.p;

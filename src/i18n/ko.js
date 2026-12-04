@@ -486,4 +486,5 @@ export default {
   'Nothing new out there': '새로 보이는 건 없어요', 'You have seen all this from here before': '여기선 이미 다 둘러봤어요',
   '{n} km² charted': '{n} km² 지도에 기록', '{n} landmarks spotted': '명소 {n}곳 포착', '{n} campfires in sight': '모닥불 {n}곳 발견',
   'A swing in the shade': '그늘 아래 해먹에서 한숨 돌렸어요',
+  'Sound effects': '효과음',
 };

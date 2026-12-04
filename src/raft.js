@@ -14,6 +14,7 @@ import { sample, WATER_LEVEL } from './world.js';
 import { SWIM_Y, SWIM_DEPTH } from './physics.js';
 
 import { t as tt } from './i18n.js';
+import { sfx } from './sfx.js';
 
 export const RAFT_COST = 4; // wood, against 6 for a campfire
 const BOARD_DIST = 5.2, SWIM_BOARD_DIST = 3.0;
@@ -750,7 +751,11 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
       // the stroke keeps its own rhythm, quicker the harder you pull; at rest it
       // eases back to the phase where the blade is carried clear of the water
       const effort = Math.min(1, Math.abs(r.speed) / BOATS[r.kind].speed);
+      const u0 = r.u;
       if (effort > 0.05) r.u = (r.u + dt * (0.42 + 0.7 * effort)) % 1;
+      // sound: the motor's hum, or the blade going in at the catch of each stroke
+      if (r.kind === 'motor') sfx.loop('boatMotor', 0.35 + 0.65 * effort, 0.85 + 0.4 * effort);
+      else if (effort > 0.12 && u0 < 0.1 && r.u >= 0.1) sfx.play('row', { vol: 0.45 + 0.55 * effort, rate: r.kind === 'rowboat' ? 1.05 : 1 });
       else {
         let d = 0.72 - r.u;
         d -= Math.round(d);

@@ -55,6 +55,7 @@ import '@fontsource/anton/latin-400.css'; // numbers and Latin headings: tall an
 import '@fontsource/black-han-sans/400.css'; // Korean headings and buttons (split by unicode-range: a page loads only the glyphs it shows)
 import { t as tt, tn as ttn, applyDom, lang as curLang, setLang } from './i18n.js';
 import { createLangPicker } from './langPick.js';
+import { sfx } from './sfx.js';
 applyDom(); // the page's own words, in the chosen language, before anything shows
 createLangPicker(); // the flag in the corner of the start screens
 
@@ -167,7 +168,7 @@ const actions = createActions({ P, fires, fx, progress, onPickup: (txt) => inven
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider }; }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider }; }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); },
@@ -211,7 +212,7 @@ const input = createInput({
     if (work.busy) return work.cancel('Stopped by hand');
     if (!P.grounded && glider.canDeploy()) { glider.deploy(); refreshContext(); return; } // in the air, high enough: open the wing
     if (glider.active) return;
-    if (!actions.busy && !raft.aboard && !camp.busy && !camp.observing && !lookouts.holding) { physics.jump(P); if (P.vy > 0 || !P.grounded) tour.event('jump'); }
+    if (!actions.busy && !raft.aboard && !camp.busy && !camp.observing && !lookouts.holding) { const was = P.grounded; physics.jump(P); if (P.vy > 0 || !P.grounded) { tour.event('jump'); if (was) sfx.play('jump', { jitter: 0.08 }); } }
   },
   onMap: () => { if (!tour.active) map.toggle(); },
   onLook(dx, dy) { cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); tour.look(dx, dy); },
@@ -723,6 +724,26 @@ function foldable(btn, cls, key, labels) {
   fold.addEventListener('click', (e) => { e.stopPropagation(); set(true); });
   mini.addEventListener('click', (e) => { e.stopPropagation(); set(false); });
 }
+/* the sound beds: what goes on around the player, each frame (one-shots are played where they happen) */
+function sounds(sky) {
+  sfx.listen(P.x, P.z);
+  const v = vehicles.vehicle;
+  if (vehicles.riding && v) { // a small engine, revving with speed (the scooter's runs higher, the hover's hums)
+    const k = Math.min(1, Math.abs(v.spd) / 11);
+    sfx.loop('car', 0.4 + 0.6 * k, (v.kind === 'scooter' ? 1.15 : v.kind === 'hover' ? 0.8 : 0.9) + 0.45 * k);
+  }
+  const fly = glider.readout;
+  if (fly) sfx.loop('wind', 0.45 + 0.55 * Math.min(1, fly.speed / 60), 0.9 + 0.25 * Math.min(1, fly.speed / 60));
+  if (P.swim) sfx.loop('swim', 0.25 + 0.75 * Math.min(1, Math.hypot(P.vx, P.vz) / 2.5));
+  if (sky && sky.rain > 0.02 && !mines.inside()) sfx.loop('rain', Math.min(1, sky.rain * 1.1));
+  for (const f of fires.list) { // a fire crackles for whoever is near it
+    if (f.level < 0.05) continue;
+    const k = sfx.near(f.x, f.z) * Math.min(1, f.level * 1.2);
+    if (k > 0.01) sfx.loop('fire', k);
+  }
+  sfx.update();
+}
+
 /* settings, from the gear beside the clock */
 {
   const btn = document.getElementById('setBtn'), menu = document.getElementById('setMenu'), terms = document.getElementById('terms');
@@ -746,6 +767,9 @@ function foldable(btn, cls, key, labels) {
   const setQuiet = (off) => { document.body.classList.toggle('toast-off', off); quiet.checked = off; try { localStorage.setItem('echo-toast-off', off ? '1' : ''); } catch { /* not remembered */ } };
   try { setQuiet(localStorage.getItem('echo-toast-off') === '1'); } catch { setQuiet(false); }
   quiet.addEventListener('change', () => setQuiet(quiet.checked));
+  const snd = document.getElementById('setSfx');
+  snd.checked = sfx.enabled;
+  snd.addEventListener('change', () => { sfx.enabled = snd.checked; });
   document.getElementById('setTerms').addEventListener('click', () => { open(false); terms.hidden = false; document.getElementById('termsClose').focus(); });
   document.getElementById('termsClose').addEventListener('click', () => { terms.hidden = true; });
   terms.addEventListener('click', (e) => { if (e.target === terms) terms.hidden = true; });
@@ -881,6 +905,7 @@ function step(now) {
   updateDayNight(dt);
   fires.update(dt, now);
   fx.update(dt);
+  sounds(sky);
   forestry.update(now);
   if ((ctxTimer -= dt) <= 0) { ctxTimer = 0.15; refreshContext(); }
   progress.explore(P.x, P.z);
