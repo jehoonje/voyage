@@ -5,6 +5,7 @@ import { EYES, HAIR, HATS, TOPS, BOTTOMS, SHOES, ACCESSORIES, DEFAULT_SPEC, HEAD
 import { BONES, BONE } from './rig.js';
 import MOCAP from './mocap.js';
 import CLIPS from './clips.js';
+import POSES from './poses.js';
 import { models } from '../glb.js';
 import { SWIM_Y } from '../physics.js';
 import { store } from '../store.js';
@@ -350,7 +351,7 @@ const RUN_ARM = {
 };
 
 /* ================= mocap walk / run (Mixamo, retargeted by tools/mocap-convert.mjs) ================= */
-Object.assign(MOCAP, CLIPS); // clips keyframed in Blender (tools/roast.blend.py) play like the mocap ones
+Object.assign(MOCAP, CLIPS, POSES); // clips keyframed in Blender (tools/roast.blend.py) and held Mixamo poses (tools/pose-convert.mjs) play like the mocap ones
 const NB = BONES.length;
 const UPPER_END = BONE.thighL; // bones 1 … 9: spine, neck, head and both arms (rig.js order)
 /** cartoon pacing: how much faster than real time a clip may play before the feet start to slide */
@@ -394,7 +395,10 @@ export function createCharacter(scene) {
 
   // axe in the right hand: handle along +z, blade toward −y (as the old hero)
   const wood = new THREE.MeshLambertMaterial({ color: 0x8a5a32 }), steel = new THREE.MeshLambertMaterial({ color: 0xb9c0c6 });
+  // the axe is built along +z with the blade below the haft; held by the end of the haft it runs on from the
+  // fist the way the forearm points, blade edge leading into the swing (so it bites the trunk, not the sky)
   const axe = new THREE.Group(); axe.position.set(0, -0.05, 0.01); axe.scale.setScalar(0.62); J.handR.add(axe);
+  axe.rotation.order = 'YXZ'; axe.rotation.set(Math.PI / 2, Math.PI, 0);
   const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.75, 8).rotateX(Math.PI / 2), wood); handle.position.z = 0.28; axe.add(handle);
   const blade = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.2, 0.13), steel); blade.position.set(0, -0.07, 0.6); axe.add(blade);
   axe.traverse((o) => { if (o.isMesh) o.castShadow = true; });
@@ -409,9 +413,11 @@ export function createCharacter(scene) {
   function fitPick() {
     const p = models.make('pickaxe', { fit: 'y', size: 0.8, ground: false });
     if (!p) return;
-    // the file stands upright (haft along y, head across x): lay the haft forward, head first
-    p.rotation.set(Math.PI / 2, 0, 0);
-    p.position.set(0, 0, 0.24);
+    // the file stands upright (haft along y, head across x). Held by the end of the haft: the haft runs on
+    // from the fist the way the forearm points, the head at its far end with its points in the plane of the
+    // swing, so on the downstroke a point goes into the rock (not the flat of the head, not over the shoulder)
+    p.rotation.set(Math.PI, Math.PI / 2, 0);
+    p.position.set(0, -0.3, 0);
     p.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     pick.add(p);
     pickModel = p;
@@ -509,7 +515,7 @@ export function createCharacter(scene) {
   const walkQ = mk(), runQ = mk(), walkP = new THREE.Vector3(), runP = new THREE.Vector3(), swimQ = mk(), swimP = new THREE.Vector3();
   const E = MOCAP.edge, edgeEndY = E.p[(E.n - 1) * 3 + 1];
   // a clip played on demand over everything else (fishing): name, time, loop, rate, and a fade weight
-  let ov = null, ovT = 0, ovLoop = false, ovRate = 1, ovW = 0, ovLast = null, ovUpper = false;
+  let ov = null, ovT = 0, ovLoop = false, ovRate = 1, ovW = 0, ovLast = null, ovUpper = false, holding = null;
   const ovQ = mk(), ovP = new THREE.Vector3(), handTmp = new THREE.Vector3();
   const sat = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
   const pos = (v) => (v > 0 ? v : 0);
@@ -546,6 +552,13 @@ export function createCharacter(scene) {
     animate(dt, p, speed, target) {
       let rate;
       breathT += dt;
+      // a pose can ask for a held clip (lying down): it plays over the body for as long as the pose asks
+      const wantHold = (target && target.clip) || null;
+      if (wantHold !== holding) {
+        if (wantHold) { ov = wantHold; ovLast = wantHold; ovT = 0; ovLoop = true; ovRate = 1; ovUpper = false; }
+        else if (ov === holding) ov = null;
+        holding = wantHold;
+      }
       if (target) {
         for (const k of KEYS) tg[k] = target[k] || 0;
         rate = 9;
@@ -696,7 +709,7 @@ export function createCharacter(scene) {
         }
       }
       // on-demand clip (fishing) over everything else
-      ovW += ((ov ? 1 : 0) - ovW) * Math.min(1, dt * 6);
+      ovW += ((ov ? 1 : 0) - ovW) * Math.min(1, dt * (holding || ovLast === 'lie' ? 2.6 : 6)); // lying down (and getting up) takes its time
       if (ov) ovT += dt * ovRate;
       if (ovW > 0.001 && ovLast) {
         const C = MOCAP[ovLast];

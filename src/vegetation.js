@@ -104,6 +104,9 @@ const M = {
   stone: vegShader(Lm(0xffffff)), // colours painted into the model
 };
 
+/** the oaks' own bark and leaves, for models made to stand among them (glb.js: materials named bark_vc / leaf_vc) */
+export const TREE_MAT = { bark: M.bark, leaf: M.broad };
+
 /** per-instance colour variation; leaf colour itself comes from the textures */
 export const TINT = {
   pine: [0.95, 1, 0.95], broad: [1, 1, 0.95], jungle: [0.95, 1, 0.95],
