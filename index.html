@@ -94,6 +94,7 @@
     <p class="sm-note" data-i18n>Changing it takes you back to the start screen.</p>
     <label class="sm-row sm-switch"><span data-i18n>Hide the top display</span><input type="checkbox" id="setTopOff"><i aria-hidden="true"></i></label>
     <label class="sm-row sm-switch"><span data-i18n>Hide centre notices</span><input type="checkbox" id="setToastOff"><i aria-hidden="true"></i></label>
+    <label class="sm-row sm-switch"><span data-i18n>Sound effects</span><input type="checkbox" id="setSfx"><i aria-hidden="true"></i></label>
     <button type="button" class="sm-row sm-link" id="setTerms"><span data-i18n>Terms of use</span><b aria-hidden="true">›</b></button>
     <button type="button" class="sm-row sm-link sm-exit" id="setExit"><span data-i18n>Back to the main screen</span><b aria-hidden="true">›</b></button>
   </div>
@@ -126,6 +127,7 @@
     <button class="mi" data-emote="cheer"><b data-i18n>Cheer</b><small class="kb"><kbd>2</kbd></small></button>
     <button class="mi" data-emote="sit"><b data-i18n>Sit</b><small class="kb"><kbd>3</kbd></small></button>
     <button class="mi" data-emote="clap"><b data-i18n>Clap</b><small class="kb"><kbd>4</kbd></small></button>
+    <button class="mi" data-emote="lie"><b data-i18n>Lie down</b><small class="kb"><kbd>5</kbd></small></button>
   </div>
   <div id="fishMeter" class="hud" hidden>
     <div class="fm-row"><span data-i18n>Line</span><div class="fm-bar"><i id="fmTension"></i></div></div>
@@ -145,6 +147,7 @@
     <div class="dlg-row"><button type="button" id="signCancel" data-i18n>Cancel</button><button type="submit" class="ok" data-i18n>Put it up</button></div>
   </form>
   <div id="fade" aria-hidden="true"></div>
+  <div id="scopeView" aria-hidden="true"></div>
 
   <!-- the first visit: a short walk through the basics, before any sign-in (see tour.js).
        No panel: the objective floats over the world, readable from its own shadow. -->

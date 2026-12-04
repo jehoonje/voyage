@@ -1,7 +1,7 @@
 // Full-screen exploration map: only revealed cells are drawn. Drag / pinch / wheel to navigate.
 //
-// Landmarks ride on it: a mine's mouth and a broken ring of columns stand as pins on the land you
-// have charted, so "where was that mine?" has an answer. A landmark still standing in the dark is
+// Landmarks ride on it: a mine's mouth, a broken ring of columns and a treehouse lookout stand as pins
+// on the land you have charted (or have spotted through a lookout's spyglass), so "where was that mine?" has an answer. A landmark still standing in the dark is
 // not given away, but the nearest few show as a faint dashed pin, and while they are off the edge of
 // the map a small arrow on the rim says which way to walk.
 import { clamp, mix, sstep } from './noise.js';
@@ -12,12 +12,12 @@ import { t as tt } from './i18n.js';
 
 const LEGEND = [['Forest', '#527f3a'], ['Jungle', '#30702b'], ['Meadow', '#94bf59'], ['Desert', '#e3b570'],
   ['Beach', '#e8d499'], ['Mountain', '#80766b'], ['Snowy peak', '#f2f4f7'], ['Water', '#3f8fc4']];
-const LANDMARKS = [['Mine', 'mine'], ['Ruin', 'ruin'], ['Uncharted', 'hint']];
+const LANDMARKS = [['Mine', 'mine'], ['Ruin', 'ruin'], ['Lookout', 'lookout'], ['Uncharted', 'hint']];
 const HINT_M = 2800; // a landmark still in the dark this close shows as a faint pin (the nearest few)
 const HINT_N = 3; // per kind
 const DIRS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
-const MINE_INK = '#f2c35c', RUIN_INK = '#e6dcc6';
-const inkOf = (kind) => (kind === 'mine' ? MINE_INK : RUIN_INK);
+const MINE_INK = '#f2c35c', RUIN_INK = '#e6dcc6', LOOKOUT_INK = '#a9d48a';
+const inkOf = (kind) => (kind === 'mine' ? MINE_INK : kind === 'lookout' ? LOOKOUT_INK : RUIN_INK);
 
 /** how far away a place is, in the map's own words */
 const far = (m) => (m < 950 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1) + ' km');
@@ -27,7 +27,7 @@ const bear = (dx, dz) => DIRS[((Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) 
 const whereIs = (kind, d, dx, dz) => tt('{name} · {d} {dir}', { name: tt(LANDMARK_NAME[kind]), d: far(d), dir: tt(bear(dx, dz)) });
 
 /**
- * extra: getCamps() → your camps [{ x, z, lit }], getSigns() → nearby signs, placeNote() → text about where you are,
+ * extra: getCamps() → your camps [{ x, z, lit }], getSpotted() → other explorers' fires seen through a spyglass [{ x, z }], getSigns() → nearby signs, placeNote() → text about where you are,
  * onTravel(camp) → travel there (only offered while sitting at a fire, via openTravel)
  */
 export function createMap(progress, getPlayer, extra = {}) {
@@ -69,7 +69,8 @@ export function createMap(progress, getPlayer, extra = {}) {
     return false;
   }
   /** a landmark the map may name plainly: on charted ground, or one you have already been to */
-  const known = (s) => (s.kind === 'mine' ? st.mines.has(s.key) : st.ruins.has(s.key)) || charted(s.x, s.z);
+  const known = (s) => (s.kind === 'mine' ? st.mines.has(s.key) : s.kind === 'ruin' ? st.ruins.has(s.key) : false)
+    || (st.spotted && st.spotted.has(s.kind + ':' + s.key)) || charted(s.x, s.z);
 
   const roundRect = (x, y, w, h, r) => {
     ctx.beginPath();
@@ -107,6 +108,17 @@ export function createMap(progress, getPlayer, extra = {}) {
     ctx.beginPath(); ctx.rect(L - colW * 0.9, sy - r * 0.9, R - L + colW * 1.8, colW * 1.3); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.arc(sx, sy + r * 0.2, Math.max(1.4, r * 0.22), 0, Math.PI * 2);
     ctx.fillStyle = '#7fe6c6'; ctx.fill();
+  }
+
+  /** a lookout: a round crown on a trunk, a little cabin with its red roof tucked into it */
+  function lookoutPin(sx, sy, r) {
+    ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(1.1, r * 0.16); ctx.strokeStyle = '#1d2615';
+    ctx.fillStyle = '#5b3d26';
+    ctx.beginPath(); ctx.rect(sx - r * 0.16, sy - r * 0.1, r * 0.32, r * 0.95); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(sx, sy - r * 0.38, r * 0.72, 0, Math.PI * 2); ctx.fillStyle = '#4f7a35'; ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.rect(sx - r * 0.3, sy - r * 0.18, r * 0.6, r * 0.4); ctx.fillStyle = '#c9a47a'; ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(sx - r * 0.42, sy - r * 0.16); ctx.lineTo(sx, sy - r * 0.5); ctx.lineTo(sx + r * 0.42, sy - r * 0.16); ctx.closePath();
+    ctx.fillStyle = '#b5523b'; ctx.fill(); ctx.stroke();
   }
 
   /** a landmark you have not walked to yet: a dashed ring and a question mark */
@@ -192,7 +204,7 @@ export function createMap(progress, getPlayer, extra = {}) {
     for (const s of chartedHere) {
       const [sx, sy] = toScreen(s.x, s.z);
       if (!onScreen(sx, sy)) continue;
-      if (s.kind === 'mine') minePin(sx, sy, r); else ruinPin(sx, sy, r);
+      if (s.kind === 'mine') minePin(sx, sy, r); else if (s.kind === 'lookout') lookoutPin(sx, sy, r); else ruinPin(sx, sy, r);
       marks.push({ ...s, sx, sy, known: true });
       const isPicked = picked && picked.kind === s.kind && picked.key === s.key;
       if (zoom >= 4 && !isPicked) pinLabel(tt(LANDMARK_NAME[s.kind]), sx, sy + r + 10, inkOf(s.kind)); // the tapped one is named above instead
@@ -249,6 +261,15 @@ export function createMap(progress, getPlayer, extra = {}) {
       ctx.fillStyle = c.lit ? '#f07a2a' : '#5a514a'; ctx.fill();
       ctx.lineWidth = 2; ctx.strokeStyle = travel ? '#f3ead6' : '#2a1a06'; ctx.stroke();
       if (c.lit) { ctx.beginPath(); ctx.moveTo(sx, sy - r * 0.7); ctx.quadraticCurveTo(sx + r * 0.5, sy, sx, sy + r * 0.45); ctx.quadraticCurveTo(sx - r * 0.5, sy, sx, sy - r * 0.7); ctx.fillStyle = '#ffd870'; ctx.fill(); }
+    }
+    // other explorers' fires, seen through a spyglass: a flame in a dashed ring
+    for (const f of (extra.getSpotted ? extra.getSpotted() : [])) {
+      const [sx, sy] = toScreen(f.x, f.z), r = 7;
+      ctx.save();
+      ctx.beginPath(); ctx.arc(sx, sy, r + 3, 0, Math.PI * 2); ctx.setLineDash([3, 3]); ctx.lineWidth = 1.5; ctx.strokeStyle = '#f2b53c'; ctx.stroke();
+      ctx.restore();
+      ctx.beginPath(); ctx.moveTo(sx, sy - r * 0.8); ctx.quadraticCurveTo(sx + r * 0.6, sy, sx, sy + r * 0.55); ctx.quadraticCurveTo(sx - r * 0.6, sy, sx, sy - r * 0.8);
+      ctx.fillStyle = '#ffb14a'; ctx.fill();
     }
     // mines and old ruins, charted land plainly and the dark with a hint
     drawLandmarks((cx - w / 2 / zoom) * CELL, (cx + w / 2 / zoom) * CELL,

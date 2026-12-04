@@ -1,25 +1,26 @@
 // Headless checks for the map's landmarks (src/landmarks.js) against the real world:
-// a map rectangle names exactly the mines and ruins whose hash places them inside it, nearest-first
+// a map rectangle names exactly the mines, ruins and lookouts whose hash places them inside it, nearest-first
 // searches come back sorted and inside their radius, and both grids are reachable from the map.
 //
 //   node tools/landmarks-test.mjs
 import { landmarksIn, sitesWithin, MINE_CELL, RUIN_CELL, KINDS } from '../src/landmarks.js';
 import { site as mineSite } from '../src/mines.js';
 import { site as ruinSite } from '../src/ruins.js';
+import { site as lookoutSite, LOOKOUT_CELL } from '../src/lookouts.js';
 
 let failed = 0;
 const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`); };
 
 /* ---------- 1. a map rectangle names exactly what is in it ---------- */
 {
-  const x0 = -1800, x1 = 1800, z0 = -1800, z1 = 1800;
+  const x0 = -3000, x1 = 3000, z0 = -3000, z1 = 3000;
   const found = landmarksIn(x0, x1, z0, z1);
-  ok('landmarks stand in the map rectangle', found.length > 10, `${found.length} landmarks in 3.6 km²`);
+  ok('landmarks stand in the map rectangle', found.length > 10, `${found.length} landmarks in 36 km²`);
   ok('every one of them is inside it', found.every((s) => s.x >= x0 && s.x <= x1 && s.z >= z0 && s.z <= z1));
   ok('none stands there twice', new Set(found.map((s) => s.kind + ':' + s.key)).size === found.length);
   // brute force over the same grids, with the sites' own functions
   const brute = new Set();
-  for (const [kind, cell, site] of [['mine', MINE_CELL, mineSite], ['ruin', RUIN_CELL, ruinSite]]) {
+  for (const [kind, cell, site] of [['mine', MINE_CELL, mineSite], ['ruin', RUIN_CELL, ruinSite], ['lookout', LOOKOUT_CELL, lookoutSite]]) {
     for (let cj = Math.floor(z0 / cell); cj <= Math.floor(z1 / cell); cj++)
       for (let ci = Math.floor(x0 / cell); ci <= Math.floor(x1 / cell); ci++) {
         const s = site(ci, cj);
@@ -28,13 +29,13 @@ const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${con
   }
   ok('the same set as asking every grid cell', brute.size === found.length && found.every((s) => brute.has(s.kind + ':' + s.key)),
     `${brute.size} by brute force`);
-  ok('both kinds turn up', KINDS.every((k) => found.some((s) => s.kind === k)),
+  ok('every kind turns up', KINDS.every((k) => found.some((s) => s.kind === k)),
     KINDS.map((k) => k + ' ' + found.filter((s) => s.kind === k).length).join(', '));
   ok('a landmark keeps its place', (() => {
     const again = landmarksIn(x0, x1, z0, z1);
     return again.length === found.length && again.every((s, i) => s.kind === found[i].kind && s.key === found[i].key && s.x === found[i].x && s.z === found[i].z);
   })());
-  ok('a site carries its kind', found.every((s) => s.kind === 'mine' || s.kind === 'ruin'));
+  ok('a site carries its kind', found.every((s) => KINDS.includes(s.kind)));
 }
 
 /* ---------- 2. the hint search: nearest first, inside its radius ---------- */

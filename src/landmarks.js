@@ -1,4 +1,4 @@
-// The landmarks a map can name: mines and old ruins.
+// The landmarks a map can name: mines, old ruins and treehouse lookouts.
 //
 // Where they stand is a hash on the same coarse grids the world builds them on (mines.js, ruins.js),
 // so this module can answer "what is over there?" without building a thing — the same answer on
@@ -7,15 +7,16 @@
 // map costs nothing after the first look.
 import { site as mineSite } from './mines.js';
 import { site as ruinSite } from './ruins.js';
+import { site as lookoutSite, LOOKOUT_CELL } from './lookouts.js';
 
 /** the grid each kind stands on (kept in step with the CELL of its own module) */
 export const MINE_CELL = 132;
 export const RUIN_CELL = 168;
-export const KINDS = ['mine', 'ruin'];
-export const LANDMARK_NAME = { mine: 'Mine', ruin: 'Ruin' };
+export const KINDS = ['mine', 'ruin', 'lookout'];
+export const LANDMARK_NAME = { mine: 'Mine', ruin: 'Ruin', lookout: 'Lookout' };
 
-const GRID = { mine: MINE_CELL, ruin: RUIN_CELL };
-const SITE = { mine: mineSite, ruin: ruinSite };
+const GRID = { mine: MINE_CELL, ruin: RUIN_CELL, lookout: LOOKOUT_CELL };
+const SITE = { mine: (i, j) => mineSite(i, j), ruin: (i, j) => ruinSite(i, j), lookout: (i, j) => lookoutSite(i, j) };
 const CACHE_MAX = 40000;
 const cache = new Map(); // "kind:ci,cj" → site (with its kind) or null
 

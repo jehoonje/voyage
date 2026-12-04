@@ -1,4 +1,4 @@
-// Emotes (keys 1–4 or the Emote menu): wave, cheer, sit, clap. Plus the trophy pose for a big catch.
+// Emotes (keys 1–5 or the Emote menu): wave, cheer, sit, clap, lie down. Plus the trophy pose for a big catch.
 // Poses use the same channels as actions.js; other players see them through net.js.
 const STAND = { drop: 0, back: 0, lean: 0, twist: 0, legL: 0, legR: 0, kneeL: 0.04, kneeR: 0.04, armLX: 0, armRX: 0, armLZ: -0.06, armRZ: 0.06, elbowL: -0.2, elbowR: -0.2 };
 const SIT_FLOOR = { ...STAND, drop: -0.76, back: -0.3, lean: -0.05, legL: -1.75, legR: -1.6, kneeL: 1.75, kneeR: 1.65, armLX: -0.55, armRX: -0.55, armLZ: 0.2, armRZ: -0.2, elbowL: -0.85, elbowR: -0.85 };
@@ -36,6 +36,17 @@ export const EMOTES = {
     pose: (t) => {
       const up = ease(t / 0.3) * ease((2.2 - t) / 0.3), c = Math.max(0, Math.sin(t * 16)) * 0.32;
       return { ...STAND, armLX: -1.3 * up, armRX: -1.3 * up, armLZ: (0.55 - c) * up, armRZ: (-0.55 + c) * up, elbowL: -1.0 * up, elbowR: -1.0 * up, headX: -0.08 * up };
+    },
+  },
+  // lie back in the grass and look at the sky (until you move): sit down first, then ease onto your back
+  // into a held Mixamo pose (tools/pose-convert.mjs → character/poses.js)
+  lie: {
+    label: 'Lie down', key: 'Digit5', dur: 0,
+    pose: (t) => {
+      const k = ease(t / 0.55), o = {};
+      for (const c in SIT_FLOOR) o[c] = STAND[c] + (SIT_FLOOR[c] - STAND[c]) * k;
+      if (t > 0.45) o.clip = 'lie';
+      return o;
     },
   },
 };

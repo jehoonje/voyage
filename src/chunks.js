@@ -3,7 +3,10 @@ import * as THREE from 'three';
 import { hash2, vnoise } from './noise.js';
 import { sample, biome, groundColor, splat, weights } from './world.js';
 import { createTerrainMaterial } from './terrainMaterial.js';
-import { TYPES, TINT, pickVegetation } from './vegetation.js';
+import { TYPES, TINT, TREE_MAT, pickVegetation } from './vegetation.js';
+import { useTreeMaterials } from './glb.js';
+
+useTreeMaterials(TREE_MAT); // models built to stand among the oaks wear the oaks' bark and leaves
 import { CHOPPABLE, felled, poseTree, treeStretch } from './forestry.js';
 
 export const CHUNK = 48;
