@@ -87,15 +87,15 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
 | 01_jump.mp3 | supplied with the project (jump.mp3, levelled) | supplied with the project |
 | 02_fishing_cast.mp3 | Freesound 60006 · qubodup | CC0 |
 | 03_fishing_splash.mp3 | OpenGameArt *splash_02* · rubberduck | CC0 |
-| 04_car_engine_loop.mp3 | Freesound 222804 · gthall (trimmed, re-looped) | CC0 |
-| 05_boat_motor_loop.mp3 | OpenGameArt *machine_11* (trimmed, re-looped) | CC0 |
+| 04_car_engine_loop.wav | Freesound 222804 · gthall (trimmed, re-looped) | CC0 |
+| 05_boat_motor_loop.wav | OpenGameArt *machine_11* (trimmed, re-looped) | CC0 |
 | 06_rowing_paddle.mp3 | Freesound 316598 · EpicWizard | CC0 |
-| 07_swim_loop.mp3 | synthesised for the project (`tools/sfx-synth.py`) | — |
+| 07_swim_loop.wav | synthesised for the project (`tools/sfx-synth.py`) | — |
 | 08_campfire_ignite.mp3 | Freesound 524306 · Bertsz | CC0 |
-| 09_campfire_loop.mp3 | project ambience pack (campfire) | supplied with the project |
+| 09_campfire_loop.wav | project ambience pack (campfire) | supplied with the project |
 | 10_axe_chop.mp3 | Freesound 452554 · kyles | CC0 |
 | 11_tree_fall.mp3 | Freesound 441617 · Danielajq | CC0 |
-| 12_paragliding_loop.mp3 | project ambience pack (paragliding) | supplied with the project |
+| 12_paragliding_loop.wav | project ambience pack (paragliding) | supplied with the project |
 | 14_mining_pick.mp3 | Kenney *Impact Sounds* | CC0 |
 | 15_harvest_pluck.mp3 | Kenney *Interface Sounds* | CC0 |
 | 16_levelup.mp3 | project ambience pack (levelup) | supplied with the project |

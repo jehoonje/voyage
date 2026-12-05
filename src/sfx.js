@@ -20,15 +20,15 @@ export const SOUNDS = {
   jump: { file: '01_jump.mp3', vol: 0.5 },
   fishCast: { file: '02_fishing_cast.mp3', vol: 0.6 },
   fishSplash: { file: '03_fishing_splash.mp3', vol: 0.7 },
-  car: { file: '04_car_engine_loop.mp3', vol: 0.5, loop: true },
-  boatMotor: { file: '05_boat_motor_loop.mp3', vol: 0.55, loop: true },
+  car: { file: '04_car_engine_loop.wav', vol: 0.5, loop: true },
+  boatMotor: { file: '05_boat_motor_loop.wav', vol: 0.55, loop: true },
   row: { file: '06_rowing_paddle.mp3', vol: 0.55 },
-  swim: { file: '07_swim_loop.mp3', vol: 0.55, loop: true },
+  swim: { file: '07_swim_loop.wav', vol: 0.55, loop: true },
   ignite: { file: '08_campfire_ignite.mp3', vol: 0.65 },
-  fire: { file: '09_campfire_loop.mp3', vol: 0.6, loop: true },
+  fire: { file: '09_campfire_loop.wav', vol: 0.6, loop: true },
   chop: { file: '10_axe_chop.mp3', vol: 0.55 },
   treeFall: { file: '11_tree_fall.mp3', vol: 0.7 },
-  wind: { file: '12_paragliding_loop.mp3', vol: 0.6, loop: true },
+  wind: { file: '12_paragliding_loop.wav', vol: 0.6, loop: true },
   mine: { file: '14_mining_pick.mp3', vol: 0.5 },
   pluck: { file: '15_harvest_pluck.mp3', vol: 0.55 },
   levelup: { file: '16_levelup.mp3', vol: 0.5 },
@@ -38,7 +38,7 @@ for (const n of ['beach', 'beach-rainny', 'forest', 'forest-night', 'forest-rain
   'desert-and-mountainpeak', 'mountainpeak-and-desert-rainny', 'river', 'river-rainny', 'waterfall', 'cave', 'storm']) {
   SOUNDS['amb:' + n] = { file: 'amb/' + n + '.mp3', vol: 0.24, loop: true, lazy: true, glide: 1.6 };
 }
-const MASTER = 0.85; // the whole lot: the files are already mastered quiet, so this keeps them soft but audible on a phone speaker
+const MASTER = 0.17; // the whole lot, kept well under the game: a soft layer, not a soundtrack
 const HEAR = 26; // a sound out in the world fades to nothing this far away (m)
 const KEY = 'echo-sfx-off';
 
@@ -53,6 +53,19 @@ function silentWav() {
   return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
 }
 
+/** where a looping sound really starts and ends: some browsers (Safari) keep the MP3 encoder's few
+ *  milliseconds of silence at either end, which would be heard as a tick each time the loop comes round.
+ *  The close-up loops are WAV (no padding at all); this is for the rest. */
+function seam(b) {
+  const n = b.length, lim = Math.min(4096, n >> 3);
+  const loud = (i) => { for (let c = 0; c < b.numberOfChannels; c++) if (Math.abs(b.getChannelData(c)[i]) > 3e-4) return true; return false; };
+  let a = 0, z = n - 1;
+  while (a < lim && !loud(a)) a++;
+  while (z > n - 1 - lim && !loud(z)) z--;
+  b.loopA = a < lim ? a / b.sampleRate : 0;
+  b.loopZ = z > n - 1 - lim ? (z + 1) / b.sampleRate : b.duration;
+}
+
 function createSfx() {
   const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
   let ctx = null, master = null, on = true, listener = { x: 0, z: 0 };
@@ -63,7 +76,7 @@ function createSfx() {
     if (!ctx || buffers.has(name) || loading.has(name)) return;
     const S = SOUNDS[name];
     loading.set(name, fetch(BASE + S.file).then((r) => r.arrayBuffer()).then((a) => ctx.decodeAudioData(a))
-      .then((b) => { buffers.set(name, b); }).catch(() => { /* a missing sound stays silent */ }));
+      .then((b) => { if (S.loop) seam(b); buffers.set(name, b); }).catch(() => { /* a missing sound stays silent */ }));
   }
   // iPhones mute web audio when the ring switch is on silent, unless the page says it plays media: newer
   // Safari takes that from navigator.audioSession; older ones from a (silent) <audio> element playing
@@ -138,8 +151,10 @@ function createSfx() {
         if (!bed.src && want > on0 && b) {
           bed.gain = ctx.createGain(); bed.gain.gain.value = 0; bed.gain.connect(master);
           bed.src = ctx.createBufferSource(); bed.src.buffer = b; bed.src.loop = true;
+          const a = b.loopA || 0, z = b.loopZ || b.duration;
+          if (a > 0 || z < b.duration) { bed.src.loopStart = a; bed.src.loopEnd = z; }
           bed.src.connect(bed.gain);
-          bed.src.start(0, Math.random() * b.duration); // not always from the top
+          bed.src.start(0, a + Math.random() * (z - a)); // not always from the top
         }
         if (!bed.src) continue;
         const t = ctx.currentTime;
