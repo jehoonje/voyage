@@ -84,7 +84,7 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
 
 | file | source | licence |
 |---|---|---|
-| 01_jump.mp3 | synthesised for the project (`tools/sfx-synth.py`) | — |
+| 01_jump.mp3 | supplied with the project (jump.mp3, levelled) | supplied with the project |
 | 02_fishing_cast.mp3 | Freesound 60006 · qubodup | CC0 |
 | 03_fishing_splash.mp3 | OpenGameArt *splash_02* · rubberduck | CC0 |
 | 04_car_engine_loop.mp3 | Freesound 222804 · gthall (trimmed, re-looped) | CC0 |

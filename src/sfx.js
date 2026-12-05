@@ -36,7 +36,7 @@ export const SOUNDS = {
 // the place ambiences: very soft, a bed under everything, slow to come and go
 for (const n of ['beach', 'beach-rainny', 'forest', 'forest-night', 'forest-rainy', 'grassfield', 'grassfield-night', 'grassfield-rainny',
   'desert-and-mountainpeak', 'mountainpeak-and-desert-rainny', 'river', 'river-rainny', 'waterfall', 'cave', 'storm']) {
-  SOUNDS['amb:' + n] = { file: 'amb/' + n + '.mp3', vol: 0.3, loop: true, lazy: true, glide: 1.6 };
+  SOUNDS['amb:' + n] = { file: 'amb/' + n + '.mp3', vol: 0.24, loop: true, lazy: true, glide: 1.6 };
 }
 const MASTER = 0.85; // the whole lot: the files are already mastered quiet, so this keeps them soft but audible on a phone speaker
 const HEAR = 26; // a sound out in the world fades to nothing this far away (m)
