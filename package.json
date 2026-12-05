@@ -22,7 +22,8 @@
     "test:all": "npm run test:raft && npm run test:props && npm run test:vehicles && npm run test:mines && npm run test:craft && npm run test:assets && npm run test:ruins && npm run test:lookouts && npm run test:landmarks && npm run test:camp && npm run test:work && npm run test:collision && npm run test:edge && npm run -s test:fishing",
     "test:edge": "node tools/edge-test.mjs",
     "shots:showcase": "python3 tools/showcase-shots.py",
-    "test:fishing": "node tools/fishing-test.mjs && node tools/fishing-test.mjs ko"
+    "test:fishing": "node tools/fishing-test.mjs && node tools/fishing-test.mjs ko",
+    "ambience": "node tools/ambience-convert.mjs"
   },
   "dependencies": {
     "@fontsource/anton": "^5.3.0",
@@ -31,6 +32,7 @@
     "three": "0.170.0"
   },
   "devDependencies": {
+    "ffmpeg-static": "^5.3.0",
     "vite": "8.4.0"
   }
 }
