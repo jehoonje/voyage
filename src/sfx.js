@@ -9,6 +9,9 @@
 //   sfx.loop(name, level, rate)                    a bed: call every frame with its wanted level (0 = off);
 //                                                  levels glide, and a bed nobody asks for fades out
 //
+// The place ambiences (amb/: forest, beach, a river … see soundscape.js) are long and many, so they are
+// fetched only when first wanted and let go of again a minute after they fall silent.
+//
 // Browsers only start audio after a tap or a key, so the context is made (and resumed) on the first one.
 // Without Web Audio (the headless tests) every call quietly does nothing.
 
@@ -22,14 +25,19 @@ export const SOUNDS = {
   row: { file: '06_rowing_paddle.mp3', vol: 0.55 },
   swim: { file: '07_swim_loop.mp3', vol: 0.55, loop: true },
   ignite: { file: '08_campfire_ignite.mp3', vol: 0.65 },
-  fire: { file: '09_campfire_loop.mp3', vol: 0.75, loop: true },
+  fire: { file: '09_campfire_loop.mp3', vol: 0.6, loop: true },
   chop: { file: '10_axe_chop.mp3', vol: 0.55 },
   treeFall: { file: '11_tree_fall.mp3', vol: 0.7 },
-  wind: { file: '12_hangglider_loop.mp3', vol: 0.6, loop: true },
-  rain: { file: '13_rain_loop.mp3', vol: 0.55, loop: true },
+  wind: { file: '12_paragliding_loop.mp3', vol: 0.6, loop: true },
   mine: { file: '14_mining_pick.mp3', vol: 0.5 },
   pluck: { file: '15_harvest_pluck.mp3', vol: 0.55 },
+  levelup: { file: '16_levelup.mp3', vol: 0.5 },
 };
+// the place ambiences: very soft, a bed under everything, slow to come and go
+for (const n of ['beach', 'beach-rainny', 'forest', 'forest-night', 'forest-rainy', 'grassfield', 'grassfield-night', 'grassfield-rainny',
+  'desert-and-mountainpeak', 'mountainpeak-and-desert-rainny', 'river', 'river-rainny', 'waterfall', 'cave', 'storm']) {
+  SOUNDS['amb:' + n] = { file: 'amb/' + n + '.mp3', vol: 0.3, loop: true, lazy: true, glide: 1.6 };
+}
 const MASTER = 0.85; // the whole lot: the files are already mastered quiet, so this keeps them soft but audible on a phone speaker
 const HEAR = 26; // a sound out in the world fades to nothing this far away (m)
 const KEY = 'echo-sfx-off';
@@ -76,7 +84,7 @@ function createSfx() {
     if (!ctx) {
       try { ctx = new AC(); } catch { return; }
       master = ctx.createGain(); master.gain.value = on ? MASTER : 0; master.connect(ctx.destination);
-      for (const name in SOUNDS) load(name);
+      for (const name in SOUNDS) if (!SOUNDS[name].lazy) load(name);
     }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
   }
@@ -88,7 +96,7 @@ function createSfx() {
 
   return {
     /** for checking: the audio context's state and how many sounds are ready */
-    get status() { return { ctx: ctx ? ctx.state : 'none', ready: buffers.size }; },
+    get status() { return { ctx: ctx ? ctx.state : 'none', ready: buffers.size, beds: [...beds].filter(([, b]) => b.src).map(([n, b]) => n + ' ' + (b.gain ? b.gain.gain.value.toFixed(3) : '')) }; },
     get enabled() { return on; },
     set enabled(v) {
       on = !!v;
@@ -118,6 +126,7 @@ function createSfx() {
       if (!bed) beds.set(name, (bed = { want: 0, rate: 1, src: null, gain: null, asked: false }));
       bed.want = Math.max(bed.want, Math.max(0, Math.min(1, level)));
       bed.rate = rate; bed.asked = true;
+      if (S.lazy && level > 0.002) { load(name); bed.used = Date.now(); }
     },
     /** once a frame, after everything has asked for its beds: glide each toward its level */
     update() {
@@ -125,8 +134,8 @@ function createSfx() {
         const want = bed.asked ? bed.want : 0;
         bed.asked = false; bed.want = 0;
         if (!ctx || ctx.state !== 'running') continue;
-        const b = buffers.get(name);
-        if (!bed.src && want > 0.01 && b) {
+        const b = buffers.get(name), S = SOUNDS[name], on0 = S.lazy ? 0.002 : 0.01;
+        if (!bed.src && want > on0 && b) {
           bed.gain = ctx.createGain(); bed.gain.gain.value = 0; bed.gain.connect(master);
           bed.src = ctx.createBufferSource(); bed.src.buffer = b; bed.src.loop = true;
           bed.src.connect(bed.gain);
@@ -134,12 +143,17 @@ function createSfx() {
         }
         if (!bed.src) continue;
         const t = ctx.currentTime;
-        bed.gain.gain.setTargetAtTime(SOUNDS[name].vol * want, t, want > 0.01 ? 0.25 : 0.4);
+        bed.gain.gain.setTargetAtTime(S.vol * want, t, S.glide || (want > 0.01 ? 0.25 : 0.4));
         bed.src.playbackRate.setTargetAtTime(bed.rate, t, 0.2);
-        if (want <= 0.01) {
+        if (want <= on0) {
           bed.idle = (bed.idle || 0) + 1;
-          if (bed.idle > 240) { try { bed.src.stop(); } catch { /* already */ } bed.src.disconnect(); bed.gain.disconnect(); bed.src = bed.gain = null; bed.idle = 0; }
+          if (bed.idle > (S.glide ? 600 : 240)) { try { bed.src.stop(); } catch { /* already */ } bed.src.disconnect(); bed.gain.disconnect(); bed.src = bed.gain = null; bed.idle = 0; }
         } else bed.idle = 0;
+      }
+      // a place ambience silent for a minute: let its decoded sound go (it is fetched again if wanted)
+      const now = Date.now();
+      for (const [name, bed] of beds) {
+        if (SOUNDS[name].lazy && !bed.src && buffers.has(name) && now - (bed.used || 0) > 60e3) { buffers.delete(name); loading.delete(name); }
       }
     },
     /** how loud a sound placed at (x, z) is for the player (0..1) */
