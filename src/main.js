@@ -85,7 +85,7 @@ const draw = (now) => post.render(scene, camera, now / 1000, env.light.dusk, env
 
 const env = createEnvironment(scene);
 const world = new ChunkManager(scene);
-const DEBUG = new URLSearchParams(location.search); // testing aid: ?at=x,z  &t=0..1 (clock)  &w=weather  &net=local (tabs see each other)
+const DEBUG = new URLSearchParams(location.search); // testing aid: ?at=x,z  &t=0..1 (clock)  &w=weather  &net=local (tabs see each other)  &as=<id> (stand in for an account)
 const NET_LOCAL = DEBUG.get('net') === 'local';
 syncClock();
 const weather = createWeather(scene, { force: DEBUG.get('w') });
@@ -970,7 +970,7 @@ function begin(cont) {
   const typed = cleanName(document.getElementById('crName').value);
   if (document.getElementById('crName').value.trim()) progress.setName(typed);
   else if (!progress.state.name) progress.setName(defaultName());
-  net.setMe({ id: store.uid || 'g-' + Math.random().toString(36).slice(2, 12), name: myName(), look: hero.spec });
+  net.setMe({ id: DEBUG.get('as') || store.uid || 'g-' + Math.random().toString(36).slice(2, 12), name: myName(), look: hero.spec });
   net.start();
   bots.start(P);
   if (!pos) setTimeout(botCamp, 400); // new here: someone's already got a fire going close by (once the trees are in)

@@ -43,10 +43,21 @@ function supabaseTransport() {
   return {
     join(name, onMsg) {
       const ch = supabase.channel(name, { config: { broadcast: { self: false, ack: false } } });
+      let ready = false;
+      const held = [], waiters = []; // said before the channel was listening: kept, then sent
+      const post = (m) => ch.send({ type: 'broadcast', event: 'm', payload: m }).catch(() => {});
       ch.on('broadcast', { event: 'm' }, ({ payload }) => onMsg(payload));
-      ch.subscribe();
+      ch.subscribe((status) => {
+        if (status !== 'SUBSCRIBED') return;
+        ready = true;
+        for (const m of held.splice(0)) post(m);
+        for (const fn of waiters.splice(0)) { try { fn(); } catch { /* a waiter's own problem */ } }
+      });
       return {
-        send(m) { ch.send({ type: 'broadcast', event: 'm', payload: m }).catch(() => {}); },
+        get ready() { return ready; },
+        /** run once the channel is listening (now, if it already is) */
+        onReady(fn) { if (ready) { try { fn(); } catch { /* the callback's own problem */ } } else waiters.push(fn); },
+        send(m) { if (ready) post(m); else if (held.length < 32) held.push(m); },
         leave() { supabase.removeChannel(ch); },
       };
     },
@@ -118,8 +129,15 @@ export function createNet({ scene, camera, local = false, onEvent }) {
   // who is online anywhere, by their presence key (this tab's own entry is left out)
   const online = new Map(); // key → { id, name, x, z }
   const sessionKey = Math.random().toString(36).slice(2, 10); // two tabs of one player are two connections
+  /* The id others see me by. One account on two devices or two tabs is two players, so it is not the
+     account id alone: the session's own suffix keeps them apart, inside the 64-character ID_RE. */
+  const peerIdOf = (base) => {
+    const stem = (typeof base === 'string' ? base.replace(/[^A-Za-z0-9_-]/g, '') : '').slice(0, 48) || 'g';
+    const id = stem + '-' + sessionKey;
+    return ID_RE.test(id) ? id : 'g-' + sessionKey;
+  };
   let presenceCh = null, presenceKey = null, presenceAt = 0, presenceSig = '', presenceBeat = 0;
-  const me = { id: null, name: 'Explorer', look: null };
+  const me = { id: null, base: null, name: 'Explorer', look: null };
   const joined = new Map(); // cell key → channel
   const peers = new Map();
   // timers run on the wall clock (not frame time, which is capped when frames are slow)
@@ -140,7 +158,7 @@ export function createNet({ scene, camera, local = false, onEvent }) {
     }
     for (const key of [...online.keys()]) if (!seen.has(key)) online.delete(key);
   }
-  function startPresence() { if (!presenceCh) presenceCh = presence.join((presenceKey = (me.id || 'g') + '~' + sessionKey), readPresence); }
+  function startPresence() { if (!presenceCh) presenceCh = presence.join((presenceKey = me.id || 'g-' + sessionKey), readPresence); }
 
   const cellOf = (x, z) => [Math.floor(x / CELL), Math.floor(z / CELL)];
   function wanted(x, z) {
@@ -157,7 +175,13 @@ export function createNet({ scene, camera, local = false, onEvent }) {
     let fresh = false;
     for (const k of want) if (!joined.has(k)) { joined.set(k, transport.join('cell:' + k, receive)); fresh = true; }
     const [i, j] = cellOf(x, z), h = i + ':' + j;
-    if (h !== home || fresh) { home = h; setTimeout(hello, 400); } // say hello once the channels are up
+    if (h !== home || fresh) { home = h; helloSoon(h); } // say hello once the channels are up
+  }
+  /** greet the cell as soon as its channel is listening (a fixed delay can land first and be lost) */
+  function helloSoon(cell) {
+    const ch = joined.get(cell);
+    if (ch && ch.onReady) ch.onReady(() => { if (home === cell) hello(); });
+    else setTimeout(hello, 400);
   }
 
   function peer(id) {
@@ -241,7 +265,7 @@ export function createNet({ scene, camera, local = false, onEvent }) {
     debug() { return [...peers.values()].map((p) => ({ id: p.id, name: p.name, look: !!p.look, char: !!p.char, ready: p.char ? p.char.ready : false, buf: p.buf.length, vis: p.char ? p.char.root.visible : false })); },
     /** who you are to others; call again when your name or look changes */
     setMe({ id, name, look }) {
-      if (id) me.id = id;
+      if (id && id !== me.base) { me.base = id; me.id = peerIdOf(id); }
       if (name) me.name = cleanName(name);
       if (look) me.look = look;
       if (enabled) hello();
