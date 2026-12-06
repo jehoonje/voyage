@@ -137,7 +137,6 @@ const physics = createPhysics(world, fires);
 
 const P = { x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, face: 0, grounded: true, swim: false, jumping: false, sliding: false, land: 0 };
 const cam = { yaw: 0.6, pitch: 0.38, dist: 9, cur: 9 };
-let stickYaw = cam.yaw, stickHeld = false; // the view the stick was last pushed off from (see the walk step)
 const PITCH_MIN = -0.95, PITCH_MAX = 1.35, DIST_MIN = 2.2, DIST_MAX = 24;
 
 /* the shared world: other players nearby, lasting camps and signs, region first-finders */
@@ -220,7 +219,8 @@ const input = createInput({
     if (!actions.busy && !raft.aboard && !camp.busy && !camp.observing && !lookouts.holding) { const was = P.grounded; physics.jump(P); if (P.vy > 0 || !P.grounded) { tour.event('jump'); if (was) sfx.play('jump', { jitter: 0.08 }); } }
   },
   onMap: () => { if (!tour.active) map.toggle(); },
-  onLook(dx, dy) { cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); tour.look(dx, dy); },
+  // drag the world with your thumb: push left and the scenery follows your thumb, bringing the right side round
+  onLook(dx, dy) { cam.yaw += dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); tour.look(dx, dy); },
   // d > 0 zooms out; multiplicative so it feels the same near and far
   onZoom(d) { cam.dist = clamp(cam.dist * Math.exp(d * 0.0015), DIST_MIN, DIST_MAX); },
 });
@@ -836,12 +836,7 @@ function step(now) {
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
   const frozen = tour.blocking || lookouts.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
   let mag = frozen ? 0 : inp.mag;
-  /* Turning the view with the other thumb turns the camera, not the walk: the stick keeps the world
-     direction it was pushed off from until it is let go (push again and it takes the new view). */
-  if (!frozen && inp.stick > 0.12 && !stickHeld) { stickHeld = true; stickYaw = cam.yaw; }
-  else if (frozen || inp.stick <= 0.12) stickHeld = false;
-  const viewYaw = stickHeld ? stickYaw : cam.yaw;
-  const fwdX = -Math.sin(viewYaw), fwdZ = -Math.cos(viewYaw), rgtX = Math.cos(viewYaw), rgtZ = -Math.sin(viewYaw);
+  const fwdX = -Math.sin(cam.yaw), fwdZ = -Math.cos(cam.yaw), rgtX = Math.cos(cam.yaw), rgtZ = -Math.sin(cam.yaw);
   let mx = fwdX * -inp.y + rgtX * inp.x, mz = fwdZ * -inp.y + rgtZ * inp.x;
   const ml = Math.hypot(mx, mz);
   let wx = 0, wz = 0;
