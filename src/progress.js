@@ -67,7 +67,12 @@ export function createProgress() {
     $('toastK').textContent = tt(q[0]); $('toastT').textContent = q[1]; $('toastX').textContent = q[2]; // the kind is an English key (filters use it)
     const el = $('toast');
     el.classList.add('on');
-    setTimeout(() => { el.classList.remove('on'); setTimeout(next, 500); }, 2300);
+    // long enough to read: 3.4 s, plus a little for every letter (up to 7 s); a bit quicker only while
+    // more notices are waiting behind this one
+    const letters = (q[1] || '').length + (q[2] || '').length;
+    let hold = Math.min(7000, 3400 + letters * 45);
+    if (queue.length >= 2) hold = Math.max(2800, hold * 0.8);
+    setTimeout(() => { el.classList.remove('on'); setTimeout(next, 500); }, hold);
   }
   // the place name at the side: held back while notices are up in the middle, then 2 s more
   const PLACE_AFTER = 2000;

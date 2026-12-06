@@ -126,7 +126,7 @@ body.touring #toast{top:56%}
 @media (prefers-reduced-motion:reduce){#toast,.bar i{transition:none}}
 #pickup{left:50%;bottom:calc(196px + var(--sb));transform:translate(-50%,10px);opacity:0;pointer-events:none;padding:5px 14px;border-radius:16px;
   background:var(--glass-2);font-size:14px;white-space:nowrap}
-#pickup.on{animation:pick 1.4s ease-out forwards}
+#pickup.on{animation:pick 2.4s ease-out forwards}
 @keyframes pick{0%{opacity:0;transform:translate(-50%,10px)}15%{opacity:1;transform:translate(-50%,0)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-14px)}}
 @media (prefers-reduced-motion:reduce){#pickup.on{animation:none;opacity:1}}
 

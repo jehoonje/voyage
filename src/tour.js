@@ -63,8 +63,8 @@ const ALL = SCENES.flatMap((s) => s.steps);
 // what the action button may offer on each step: anything else (Chop by the fire, Pick flowers on the bank)
 // stays hidden, so there is only ever the one thing to do
 const CTX = { chop: ['chop'], cast: ['fish'], catch: ['fish', 'reel'] };
-const DONE_MS = 1700;  // the Done! burst plays out before the next goal shows
-const CARD_MS = 2900;  // a title card stays up this long between scenes
+const DONE_MS = 2200;  // the Done! burst plays out before the next goal shows
+const CARD_MS = 3800;  // a title card stays up this long between scenes
 
 /**
  * deps: the game's own pieces, plus
