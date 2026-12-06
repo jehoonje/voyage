@@ -844,6 +844,8 @@ body.tour-done #view{filter:brightness(.78) saturate(.75)}
 }
 /* a sheet or the wheel up: the HUD underneath steps back */
 @media (max-width:699px){body:has(.sheet:not([hidden])) :is(#stats,#place,#online,#leftStack,#bagBtn,#joy,#compass){visibility:hidden}.sheet{background:rgba(10,10,10,.97)}}
+/* a narrow map: the online pill stays small so the title and the stat keep their room */
+@media (max-width:699px){#mapRight{gap:8px}#mapOnline{height:28px;padding:0 9px;gap:5px;font-size:10px}}
 body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#online,#compass,#place,#stats,#leftStack,#bagBtn,#names,#toast){visibility:hidden}
 /* optical alignment: the big title's first letter sits on the same left edge as the bar, tip and buttons */
 .card h1{text-indent:-.035em}
