@@ -34,7 +34,7 @@ export function createMap(progress, getPlayer, extra = {}) {
   const $ = (id) => document.getElementById(id);
   const el = $('map'), cv = $('mapCv'), ctx = cv.getContext('2d');
   const st = progress.state;
-  let open = false, zoom = 6, cx = 0, cz = 0, raf = 0, travel = false, moved = 0;
+  let open = false, zoom = 6, cx = 0, cz = 0, raf = 0, travel = false, moved = 0, liveT = 0;
   let picked = null; // the landmark last tapped: { kind, key, x, z, known }
   const colors = new Map(), tmp = [0, 0, 0];
   // a cheat: zoom out 27 times and then in 7 times, in a row, and the whole map lights up (the same again puts
@@ -312,6 +312,7 @@ export function createMap(progress, getPlayer, extra = {}) {
       pinLabel(o.name, sx, sy - 13, ONLINE_INK);
     }
     if (extra.getOnline) { const mo = $('mapOnline'); if (mo) mo.textContent = tt('Online: {n}', { n: 1 + others.length }); }
+    if (open) { clearTimeout(liveT); liveT = setTimeout(request, 3000); } // others move: keep the dots current while the map is up
     const px = w / 2 + (p.x / CELL - cx) * zoom, py = h / 2 + (p.z / CELL - cz) * zoom;
     ctx.save();
     ctx.translate(px, py);
