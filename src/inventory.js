@@ -184,7 +184,7 @@ export function createInventory(progress, { canCook, onCook, bitingNow } = {}) {
       void pickup.offsetWidth; // restart the animation
       pickup.classList.add('on');
       clearTimeout(timer);
-      timer = setTimeout(() => pickup.classList.remove('on'), 1400);
+      timer = setTimeout(() => pickup.classList.remove('on'), 2400);
     },
   };
 }
