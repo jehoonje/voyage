@@ -685,12 +685,19 @@ function rollFirst() {
   { duration: left, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'both' });
   firstT = setTimeout(() => { el.hidden = true; }, left + 40);
 }
+// one question to the world per region visit, shared by the notice (progress.js) and the tag at the side
+const claims = new Map();
+function claimRegion(rk) {
+  if (!claims.has(rk)) { if (claims.size > 40) claims.clear(); claims.set(rk, wdb.claimFirst(rk, myName())); }
+  return claims.get(rk);
+}
+progress.setRegionClaim(claimRegion);
 progress.onRegion((rk, nm, isNew, home) => {
   placeFirst = null; firstFor = '';
   const el = document.getElementById('placeFirst'); el.hidden = true; for (const a of el.getAnimations()) a.cancel(); clearTimeout(firstT);
-  wdb.claimFirst(rk, myName()).then((r) => {
+  claimRegion(rk).then((r) => {
     if (!r) return;
-    if (r.first && !r.again && !home) { progress.toast('First discovery!', nm, tt('No one has been here before you · +30 XP')); progress.gain(30); } // the spawn region: the tag, not a fanfare
+    // (being first here is said in the region's own notice: progress.js)
     placeFirst = r.first ? 'you' : r.name;
     el.textContent = r.first ? tt('You found this place first') : tt('First found by {name}', { name: placeFirst });
     // the place name may still be waiting for the notices to clear: the line rolls out with it
