@@ -5,6 +5,7 @@ import { store } from './store.js';
 import { perksFor, PERKS } from './perks.js';
 import { serverNow } from './clock.js';
 import { t as tt, isKo } from './i18n.js';
+import { sfx } from './sfx.js';
 
 export const CELL = 16;
 export const REGION = 350;
@@ -125,6 +126,7 @@ export function createProgress() {
             : st.lvl === GLIDE_LVL ? tt('Now you can paraglide · jump from somewhere high')
               : tt('You walk a little faster');
       toast('Level up', tt('Lv.{n}', { n: st.lvl }), note);
+      sfx.play('levelup', { jitter: 0 });
     }
     hud();
   }

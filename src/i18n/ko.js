@@ -487,4 +487,5 @@ export default {
   '{n} km² charted': '{n} km² 지도에 기록', '{n} landmarks spotted': '명소 {n}곳 포착', '{n} campfires in sight': '모닥불 {n}곳 발견',
   'A swing in the shade': '그늘 아래 해먹에서 한숨 돌렸어요',
   'Sound effects': '효과음',
+  'The whole map is lit': '지도가 모두 밝혀졌어요', 'Back to your own map': '내가 다닌 지도로 돌아왔어요', 'Do it again to put it back': '한 번 더 하면 원래대로 돌아와요',
 };

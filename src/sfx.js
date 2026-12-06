@@ -9,28 +9,40 @@
 //   sfx.loop(name, level, rate)                    a bed: call every frame with its wanted level (0 = off);
 //                                                  levels glide, and a bed nobody asks for fades out
 //
+// The place ambiences (amb/: forest, beach, a river … see soundscape.js) are long and many, so they are
+// fetched only when first wanted and let go of again a minute after they fall silent.
+//
+//   sfx.music(name, level, fade)                   the menus' music (assets/music/<name>.mp3), streamed and
+//                                                  looped; another name cross-fades to it, null fades out
+//
 // Browsers only start audio after a tap or a key, so the context is made (and resumed) on the first one.
 // Without Web Audio (the headless tests) every call quietly does nothing.
 
 const BASE = 'assets/sfx/';
 export const SOUNDS = {
-  jump: { file: '01_jump.mp3', vol: 0.55 },
+  jump: { file: '01_jump.mp3', vol: 0.5 },
   fishCast: { file: '02_fishing_cast.mp3', vol: 0.6 },
   fishSplash: { file: '03_fishing_splash.mp3', vol: 0.7 },
-  car: { file: '04_car_engine_loop.mp3', vol: 0.5, loop: true },
-  boatMotor: { file: '05_boat_motor_loop.mp3', vol: 0.55, loop: true },
+  car: { file: '04_car_engine_loop.wav', vol: 0.5, loop: true },
+  boatMotor: { file: '05_boat_motor_loop.wav', vol: 0.55, loop: true },
   row: { file: '06_rowing_paddle.mp3', vol: 0.55 },
-  swim: { file: '07_swim_loop.mp3', vol: 0.55, loop: true },
+  swim: { file: '07_swim_loop.wav', vol: 0.55, loop: true },
   ignite: { file: '08_campfire_ignite.mp3', vol: 0.65 },
-  fire: { file: '09_campfire_loop.mp3', vol: 0.75, loop: true },
+  fire: { file: '09_campfire_loop.wav', vol: 0.6, loop: true },
   chop: { file: '10_axe_chop.mp3', vol: 0.55 },
   treeFall: { file: '11_tree_fall.mp3', vol: 0.7 },
-  wind: { file: '12_hangglider_loop.mp3', vol: 0.6, loop: true },
-  rain: { file: '13_rain_loop.mp3', vol: 0.55, loop: true },
+  wind: { file: '12_paragliding_loop.wav', vol: 0.6, loop: true },
   mine: { file: '14_mining_pick.mp3', vol: 0.5 },
   pluck: { file: '15_harvest_pluck.mp3', vol: 0.55 },
+  levelup: { file: '16_levelup.mp3', vol: 0.5 },
 };
-const MASTER = 0.85; // the whole lot: the files are already mastered quiet, so this keeps them soft but audible on a phone speaker
+// the place ambiences: very soft, a bed under everything, slow to come and go
+for (const n of ['beach', 'beach-rainny', 'forest', 'forest-night', 'forest-rainy', 'grassfield', 'grassfield-night', 'grassfield-rainny',
+  'desert-and-mountainpeak', 'mountainpeak-and-desert-rainny', 'river', 'river-rainny', 'waterfall', 'cave', 'storm']) {
+  SOUNDS['amb:' + n] = { file: 'amb/' + n + '.mp3', vol: 0.24, loop: true, lazy: true, glide: 1.6 };
+}
+const MUSIC = 0.6; // the menus' music, at full level (the tracks are mastered quiet)
+const MASTER = 0.17; // the whole lot, kept well under the game: a soft layer, not a soundtrack
 const HEAR = 26; // a sound out in the world fades to nothing this far away (m)
 const KEY = 'echo-sfx-off';
 
@@ -45,17 +57,58 @@ function silentWav() {
   return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
 }
 
+/** where a looping sound really starts and ends: some browsers (Safari) keep the MP3 encoder's few
+ *  milliseconds of silence at either end, which would be heard as a tick each time the loop comes round.
+ *  The close-up loops are WAV (no padding at all); this is for the rest. */
+function seam(b) {
+  const n = b.length, lim = Math.min(4096, n >> 3);
+  const loud = (i) => { for (let c = 0; c < b.numberOfChannels; c++) if (Math.abs(b.getChannelData(c)[i]) > 3e-4) return true; return false; };
+  let a = 0, z = n - 1;
+  while (a < lim && !loud(a)) a++;
+  while (z > n - 1 - lim && !loud(z)) z--;
+  b.loopA = a < lim ? a / b.sampleRate : 0;
+  b.loopZ = z > n - 1 - lim ? (z + 1) / b.sampleRate : b.duration;
+}
+
 function createSfx() {
   const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
   let ctx = null, master = null, on = true, listener = { x: 0, z: 0 };
   const buffers = new Map(), loading = new Map(), beds = new Map();
+  // menu music: one <audio> per track, routed through Web Audio so its level can be set (and faded) everywhere,
+  // iPhones included (they ignore an <audio>'s own volume)
+  const tracks = new Map();
+  let musicBus = null, wantTrack = null, wantLevel = 0, wantFade = 1.2;
+  function track(name) {
+    let t = tracks.get(name);
+    if (t) return t;
+    const el = new Audio('assets/music/' + name + '.mp3');
+    el.loop = true; el.preload = 'auto'; el.crossOrigin = 'anonymous';
+    t = { el, gain: null };
+    if (ctx) { t.gain = ctx.createGain(); t.gain.gain.value = 0; ctx.createMediaElementSource(el).connect(t.gain).connect(musicBus); }
+    tracks.set(name, t);
+    return t;
+  }
+  function applyMusic() {
+    if (!ctx || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    for (const [name, t] of tracks) {
+      if (!t.gain) { t.gain = ctx.createGain(); t.gain.gain.value = 0; ctx.createMediaElementSource(t.el).connect(t.gain).connect(musicBus); }
+      const to = name === wantTrack ? wantLevel : 0;
+      t.gain.gain.cancelScheduledValues(now);
+      t.gain.gain.setValueAtTime(t.gain.gain.value, now);
+      t.gain.gain.linearRampToValueAtTime(to, now + Math.max(0.05, wantFade));
+      if (to > 0 && t.el.paused) t.el.play().catch(() => {});
+      clearTimeout(t.pause);
+      if (to === 0 && !t.el.paused) t.pause = setTimeout(() => { if (name !== wantTrack || !wantLevel) t.el.pause(); }, wantFade * 1000 + 200);
+    }
+  }
   try { on = localStorage.getItem(KEY) !== '1'; } catch { /* default on */ }
 
   function load(name) {
     if (!ctx || buffers.has(name) || loading.has(name)) return;
     const S = SOUNDS[name];
     loading.set(name, fetch(BASE + S.file).then((r) => r.arrayBuffer()).then((a) => ctx.decodeAudioData(a))
-      .then((b) => { buffers.set(name, b); }).catch(() => { /* a missing sound stays silent */ }));
+      .then((b) => { if (S.loop) seam(b); buffers.set(name, b); }).catch(() => { /* a missing sound stays silent */ }));
   }
   // iPhones mute web audio when the ring switch is on silent, unless the page says it plays media: newer
   // Safari takes that from navigator.audioSession; older ones from a (silent) <audio> element playing
@@ -76,9 +129,12 @@ function createSfx() {
     if (!ctx) {
       try { ctx = new AC(); } catch { return; }
       master = ctx.createGain(); master.gain.value = on ? MASTER : 0; master.connect(ctx.destination);
-      for (const name in SOUNDS) load(name);
+      musicBus = ctx.createGain(); musicBus.gain.value = on ? MUSIC : 0; musicBus.connect(ctx.destination);
+      for (const name in SOUNDS) if (!SOUNDS[name].lazy) load(name);
     }
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    if (ctx.state === 'suspended') ctx.resume().then(applyMusic).catch(() => {});
+    // the music wanted before the first tap starts now (an <audio> has to be started from a tap on iPhones)
+    if (wantTrack && wantLevel > 0) { const t = track(wantTrack); if (t.el.paused) t.el.play().catch(() => {}); applyMusic(); }
   }
   if (AC) {
     for (const ev of ['pointerdown', 'keydown', 'touchend']) addEventListener(ev, wake, { capture: true, passive: true });
@@ -88,13 +144,22 @@ function createSfx() {
 
   return {
     /** for checking: the audio context's state and how many sounds are ready */
-    get status() { return { ctx: ctx ? ctx.state : 'none', ready: buffers.size }; },
+    get status() { return { ctx: ctx ? ctx.state : 'none', ready: buffers.size, music: [...tracks].map(([n, t]) => n + (t.el.paused ? ' paused ' : ' playing ') + (t.gain ? t.gain.gain.value.toFixed(2) : '-')), beds: [...beds].filter(([, b]) => b.src).map(([n, b]) => n + ' ' + (b.gain ? b.gain.gain.value.toFixed(3) : '')) }; },
     get enabled() { return on; },
     set enabled(v) {
       on = !!v;
       try { localStorage.setItem(KEY, on ? '' : '1'); } catch { /* not remembered */ }
       if (master) master.gain.setTargetAtTime(on ? MASTER : 0, ctx.currentTime, 0.08);
+      if (musicBus) musicBus.gain.setTargetAtTime(on ? MUSIC : 0, ctx.currentTime, 0.08);
     },
+    /** the menus' music: name (null = none), its level 0..1, over fade seconds */
+    music(name, level = 1, fade = 1.2) {
+      wantTrack = name; wantLevel = name ? level : 0; wantFade = fade;
+      if (!AC) return;
+      if (name) track(name);
+      applyMusic();
+    },
+    get playing() { return wantTrack && wantLevel ? { name: wantTrack, level: wantLevel } : null; },
     /** where the ears are (the player), for sounds placed in the world */
     listen(x, z) { listener.x = x; listener.z = z; },
     play(name, { vol = 1, rate = 1, at = null, jitter = 0.06 } = {}) {
@@ -118,6 +183,7 @@ function createSfx() {
       if (!bed) beds.set(name, (bed = { want: 0, rate: 1, src: null, gain: null, asked: false }));
       bed.want = Math.max(bed.want, Math.max(0, Math.min(1, level)));
       bed.rate = rate; bed.asked = true;
+      if (S.lazy && level > 0.002) { load(name); bed.used = Date.now(); }
     },
     /** once a frame, after everything has asked for its beds: glide each toward its level */
     update() {
@@ -125,21 +191,28 @@ function createSfx() {
         const want = bed.asked ? bed.want : 0;
         bed.asked = false; bed.want = 0;
         if (!ctx || ctx.state !== 'running') continue;
-        const b = buffers.get(name);
-        if (!bed.src && want > 0.01 && b) {
+        const b = buffers.get(name), S = SOUNDS[name], on0 = S.lazy ? 0.002 : 0.01;
+        if (!bed.src && want > on0 && b) {
           bed.gain = ctx.createGain(); bed.gain.gain.value = 0; bed.gain.connect(master);
           bed.src = ctx.createBufferSource(); bed.src.buffer = b; bed.src.loop = true;
+          const a = b.loopA || 0, z = b.loopZ || b.duration;
+          if (a > 0 || z < b.duration) { bed.src.loopStart = a; bed.src.loopEnd = z; }
           bed.src.connect(bed.gain);
-          bed.src.start(0, Math.random() * b.duration); // not always from the top
+          bed.src.start(0, a + Math.random() * (z - a)); // not always from the top
         }
         if (!bed.src) continue;
         const t = ctx.currentTime;
-        bed.gain.gain.setTargetAtTime(SOUNDS[name].vol * want, t, want > 0.01 ? 0.25 : 0.4);
+        bed.gain.gain.setTargetAtTime(S.vol * want, t, S.glide || (want > 0.01 ? 0.25 : 0.4));
         bed.src.playbackRate.setTargetAtTime(bed.rate, t, 0.2);
-        if (want <= 0.01) {
+        if (want <= on0) {
           bed.idle = (bed.idle || 0) + 1;
-          if (bed.idle > 240) { try { bed.src.stop(); } catch { /* already */ } bed.src.disconnect(); bed.gain.disconnect(); bed.src = bed.gain = null; bed.idle = 0; }
+          if (bed.idle > (S.glide ? 600 : 240)) { try { bed.src.stop(); } catch { /* already */ } bed.src.disconnect(); bed.gain.disconnect(); bed.src = bed.gain = null; bed.idle = 0; }
         } else bed.idle = 0;
+      }
+      // a place ambience silent for a minute: let its decoded sound go (it is fetched again if wanted)
+      const now = Date.now();
+      for (const [name, bed] of beds) {
+        if (SOUNDS[name].lazy && !bed.src && buffers.has(name) && now - (bed.used || 0) > 60e3) { buffers.delete(name); loading.delete(name); }
       }
     },
     /** how loud a sound placed at (x, z) is for the player (0..1) */
