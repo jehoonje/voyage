@@ -100,6 +100,31 @@ export function createProgress() {
   }
   let toastFilter = null; // the first-visit walk keeps its own few words on screen and lets the rest go
   const toast = (k, t, x) => { if (toastFilter && !toastFilter(k)) return; queue.push([k, t, x]); if (!busy) next(); };
+  // regions passed one after another while earlier notices are still up: one notice for them all, the newest
+  // name, how many, and the XP together (instead of a string of notices blinking on and off)
+  const REGIONISH = new Set(['Region discovered', 'First discovery!']);
+  function regionToast(kind, name, xp, firstCount) {
+    if (toastFilter && !toastFilter(kind)) return;
+    const waiting = queue.find((q) => REGIONISH.has(q[0]) && q.region);
+    if (waiting) {
+      const r = waiting.region;
+      r.n++; r.xp += xp; r.first += firstCount;
+      waiting[0] = r.first ? 'First discovery!' : 'Region discovered';
+      waiting[1] = name;
+      waiting[2] = tt('{n} regions', { n: r.n }) + (r.first ? ' · ' + tt('{n} found first', { n: r.first }) : '') + ` · +${r.xp} XP`;
+      return;
+    }
+    const q = [kind, name, kind === 'First discovery!' ? tt('No one has been here before you') + ` · +${xp} XP` : `+${xp} XP`];
+    q.region = { n: 1, xp, first: firstCount };
+    queue.push(q); if (!busy) next();
+  }
+  // asks the world whether this region was anyone's before (set by main.js; resolves { first } or null)
+  let claimRegion = null;
+  const FIRST_XP = 30, CLAIM_WAIT = 1500;
+  /** the answer to "first here?", or null if it does not come in time (offline, slow): then no fanfare */
+  const askFirst = (rk) => (claimRegion
+    ? Promise.race([claimRegion(rk).catch(() => null), new Promise((r) => setTimeout(() => r(null), CLAIM_WAIT))])
+    : Promise.resolve(null));
 
   let shownKm = -1, upTimer = 0;
   function hud() {
@@ -184,6 +209,8 @@ export function createProgress() {
     findRuin(key) { if (st.ruins.has(key)) return false; st.ruins.add(key); dirty = true; return true; },
     ruinsFound() { return st.ruins.size; },
     /** f(kind) → whether a toast of that kind shows; null shows everything */
+    /** how to ask whether a region was anyone's before: fn(regionKey) → Promise<{ first, again } | null> */
+    setRegionClaim(fn) { claimRegion = fn; },
     setToastFilter(f) { toastFilter = f; if (f) for (let i = queue.length - 1; i >= 0; i--) if (!f(queue[i][0])) queue.splice(i, 1); },
     setGuideDone() { st.guideDone = true; dirty = true; },
     /** f(regionKey, name, isNewForMe) when the player walks into a region */
@@ -270,10 +297,22 @@ export function createProgress() {
         const isNew = !st.regions.has(rk);
         // where a new game begins is home ground: its terrain and region are yours without a fanfare
         const home = st.regions.size === 0;
+        // one notice for it, not two: it waits (briefly) to hear whether you are the first here, and says so in
+        // the same notice, with the first-find XP added
         if (!st.biomes.has(b)) {
           st.biomes.add(b); refreshPerks();
-          if (!home) { toast('New terrain', tt(BIOME_NAME[b]), tt(PERKS[b].text) + ` · +${TERRAIN_XP} XP`); gain(TERRAIN_XP); }
-        } else if (isNew && !home) { toast('Region discovered', nm, `+${REGION_XP} XP`); gain(REGION_XP); }
+          if (!home) askFirst(rk).then((r) => {
+            const first = !!(r && r.first && !r.again);
+            toast('New terrain', tt(BIOME_NAME[b]), tt(PERKS[b].text) + (first ? ' · ' + tt('found first') : '') + ` · +${TERRAIN_XP + (first ? FIRST_XP : 0)} XP`);
+            gain(TERRAIN_XP + (first ? FIRST_XP : 0));
+          });
+        } else if (isNew && !home) {
+          askFirst(rk).then((r) => {
+            const first = !!(r && r.first && !r.again);
+            regionToast(first ? 'First discovery!' : 'Region discovered', nm, REGION_XP + (first ? FIRST_XP : 0), first ? 1 : 0);
+            gain(REGION_XP + (first ? FIRST_XP : 0));
+          });
+        }
         st.regions.add(rk); dirty = true;
         if (isNew && b === 'snow' && snowfields() === CRAMPON_SNOWFIELDS) toast('New gear', tt('Crampons'), tt('No more slipping on snowy slopes'));
         regionListeners.forEach((f) => f(rk, nm, isNew, home));
