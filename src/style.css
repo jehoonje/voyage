@@ -1053,3 +1053,17 @@ body:has(.menu:not([hidden])) #ctxAlt{opacity:0;pointer-events:none}
 body.scoping #scopeView{opacity:1}
 body.scoping .hud{visibility:hidden}
 body.scoping #ctxBtn, body.scoping #toast{visibility:visible}
+
+/* the sign-in card: the moving land first, on its own for two seconds, then the shade and the card fade in.
+   (Showing #start again restarts this, so the reel's hand-over gets the same entrance.) */
+#start{background:none}
+#start::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(180deg,rgba(10,10,10,.08) 0%,rgba(10,10,10,.3) 38%,rgba(10,10,10,.9) 74%,rgba(10,10,10,.95) 100%);
+  animation:startShade 1.2s ease 2s both}
+#start .card{animation:startIn 1.1s cubic-bezier(.2,.7,.2,1) 2.1s both}
+body:has(#start:not([hidden])) #langPick{animation:startShade 1s ease 2.3s both}
+@keyframes startShade{from{opacity:0}to{opacity:1}}
+@keyframes startIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){#start .card{animation-name:startShade}}
+/* the two seconds count from when the moving land is first on screen (html.boot comes off then: main.js) */
+html.boot #start::before, html.boot #start .card, html.boot #langPick{animation-play-state:paused}
