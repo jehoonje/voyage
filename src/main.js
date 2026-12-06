@@ -992,6 +992,7 @@ function begin(cont) {
   document.getElementById('start').hidden = true;
   hero.root.visible = true;
   started = true;
+  sfx.music(null, 0, 2.5); // into the world: the menu music fades away (the game itself has none)
   camp.restore(); // a tent and a telescope left standing from last time
   models.whenReady(() => camp.restore());
 }
@@ -1010,6 +1011,7 @@ const showcase = createShowcase({ onDone: () => { startEl.hidden = false; } }); 
 const introEl = document.getElementById('tourIntro'), introGo = document.getElementById('tiGo');
 function beginTour() {
   introEl.hidden = true;
+  sfx.music('vibes', 0.2, 1.5); // the walk: the creator's tune, quietly underneath, until it ends
   preloadShowcase();
   const base = findNiceSpawn() || findSpawn();
   tour.setBase(base);
@@ -1031,8 +1033,11 @@ function tourDone(completed) {
   // behind the sign-in card: the land from high above, like any other start (the hiker waits for the creator)
   hero.root.visible = false;
   setBg(P.x, P.z);
+  sfx.music('lounge', 1, 2); // back to the sign-in music under the reel and the card
   showcase.start();
 }
+// the sign-in card (and the first visit's intro card) play the lounge tune, from the first tap on
+sfx.music('lounge', 1, 1.5);
 if (FIRST_VISIT) {
   startEl.hidden = true; introEl.hidden = false;
   const ready = setInterval(() => {
@@ -1065,6 +1070,7 @@ function openCreator(cont) {
   nameEl.closest('.cr-name').classList.toggle('locked', cont);
   startEl.hidden = true;
   hero.root.visible = true;
+  sfx.music('vibes', 1, 1.5); // dressing up has its own tune
   creator.open(hero.spec || loadSpec() || DEFAULT_SPEC);
 }
 const resetAsk = document.getElementById('resetAsk');

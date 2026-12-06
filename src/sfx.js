@@ -12,6 +12,9 @@
 // The place ambiences (amb/: forest, beach, a river … see soundscape.js) are long and many, so they are
 // fetched only when first wanted and let go of again a minute after they fall silent.
 //
+//   sfx.music(name, level, fade)                   the menus' music (assets/music/<name>.mp3), streamed and
+//                                                  looped; another name cross-fades to it, null fades out
+//
 // Browsers only start audio after a tap or a key, so the context is made (and resumed) on the first one.
 // Without Web Audio (the headless tests) every call quietly does nothing.
 
@@ -38,6 +41,7 @@ for (const n of ['beach', 'beach-rainny', 'forest', 'forest-night', 'forest-rain
   'desert-and-mountainpeak', 'mountainpeak-and-desert-rainny', 'river', 'river-rainny', 'waterfall', 'cave', 'storm']) {
   SOUNDS['amb:' + n] = { file: 'amb/' + n + '.mp3', vol: 0.24, loop: true, lazy: true, glide: 1.6 };
 }
+const MUSIC = 0.6; // the menus' music, at full level (the tracks are mastered quiet)
 const MASTER = 0.17; // the whole lot, kept well under the game: a soft layer, not a soundtrack
 const HEAR = 26; // a sound out in the world fades to nothing this far away (m)
 const KEY = 'echo-sfx-off';
@@ -70,6 +74,34 @@ function createSfx() {
   const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
   let ctx = null, master = null, on = true, listener = { x: 0, z: 0 };
   const buffers = new Map(), loading = new Map(), beds = new Map();
+  // menu music: one <audio> per track, routed through Web Audio so its level can be set (and faded) everywhere,
+  // iPhones included (they ignore an <audio>'s own volume)
+  const tracks = new Map();
+  let musicBus = null, wantTrack = null, wantLevel = 0, wantFade = 1.2;
+  function track(name) {
+    let t = tracks.get(name);
+    if (t) return t;
+    const el = new Audio('assets/music/' + name + '.mp3');
+    el.loop = true; el.preload = 'auto'; el.crossOrigin = 'anonymous';
+    t = { el, gain: null };
+    if (ctx) { t.gain = ctx.createGain(); t.gain.gain.value = 0; ctx.createMediaElementSource(el).connect(t.gain).connect(musicBus); }
+    tracks.set(name, t);
+    return t;
+  }
+  function applyMusic() {
+    if (!ctx || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    for (const [name, t] of tracks) {
+      if (!t.gain) { t.gain = ctx.createGain(); t.gain.gain.value = 0; ctx.createMediaElementSource(t.el).connect(t.gain).connect(musicBus); }
+      const to = name === wantTrack ? wantLevel : 0;
+      t.gain.gain.cancelScheduledValues(now);
+      t.gain.gain.setValueAtTime(t.gain.gain.value, now);
+      t.gain.gain.linearRampToValueAtTime(to, now + Math.max(0.05, wantFade));
+      if (to > 0 && t.el.paused) t.el.play().catch(() => {});
+      clearTimeout(t.pause);
+      if (to === 0 && !t.el.paused) t.pause = setTimeout(() => { if (name !== wantTrack || !wantLevel) t.el.pause(); }, wantFade * 1000 + 200);
+    }
+  }
   try { on = localStorage.getItem(KEY) !== '1'; } catch { /* default on */ }
 
   function load(name) {
@@ -97,9 +129,12 @@ function createSfx() {
     if (!ctx) {
       try { ctx = new AC(); } catch { return; }
       master = ctx.createGain(); master.gain.value = on ? MASTER : 0; master.connect(ctx.destination);
+      musicBus = ctx.createGain(); musicBus.gain.value = on ? MUSIC : 0; musicBus.connect(ctx.destination);
       for (const name in SOUNDS) if (!SOUNDS[name].lazy) load(name);
     }
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    if (ctx.state === 'suspended') ctx.resume().then(applyMusic).catch(() => {});
+    // the music wanted before the first tap starts now (an <audio> has to be started from a tap on iPhones)
+    if (wantTrack && wantLevel > 0) { const t = track(wantTrack); if (t.el.paused) t.el.play().catch(() => {}); applyMusic(); }
   }
   if (AC) {
     for (const ev of ['pointerdown', 'keydown', 'touchend']) addEventListener(ev, wake, { capture: true, passive: true });
@@ -109,13 +144,22 @@ function createSfx() {
 
   return {
     /** for checking: the audio context's state and how many sounds are ready */
-    get status() { return { ctx: ctx ? ctx.state : 'none', ready: buffers.size, beds: [...beds].filter(([, b]) => b.src).map(([n, b]) => n + ' ' + (b.gain ? b.gain.gain.value.toFixed(3) : '')) }; },
+    get status() { return { ctx: ctx ? ctx.state : 'none', ready: buffers.size, music: [...tracks].map(([n, t]) => n + (t.el.paused ? ' paused ' : ' playing ') + (t.gain ? t.gain.gain.value.toFixed(2) : '-')), beds: [...beds].filter(([, b]) => b.src).map(([n, b]) => n + ' ' + (b.gain ? b.gain.gain.value.toFixed(3) : '')) }; },
     get enabled() { return on; },
     set enabled(v) {
       on = !!v;
       try { localStorage.setItem(KEY, on ? '' : '1'); } catch { /* not remembered */ }
       if (master) master.gain.setTargetAtTime(on ? MASTER : 0, ctx.currentTime, 0.08);
+      if (musicBus) musicBus.gain.setTargetAtTime(on ? MUSIC : 0, ctx.currentTime, 0.08);
     },
+    /** the menus' music: name (null = none), its level 0..1, over fade seconds */
+    music(name, level = 1, fade = 1.2) {
+      wantTrack = name; wantLevel = name ? level : 0; wantFade = fade;
+      if (!AC) return;
+      if (name) track(name);
+      applyMusic();
+    },
+    get playing() { return wantTrack && wantLevel ? { name: wantTrack, level: wantLevel } : null; },
     /** where the ears are (the player), for sounds placed in the world */
     listen(x, z) { listener.x = x; listener.z = z; },
     play(name, { vol = 1, rate = 1, at = null, jitter = 0.06 } = {}) {

@@ -90,7 +90,7 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
 | 04_car_engine_loop.wav | Freesound 222804 · gthall (trimmed, re-looped) | CC0 |
 | 05_boat_motor_loop.wav | OpenGameArt *machine_11* (trimmed, re-looped) | CC0 |
 | 06_rowing_paddle.mp3 | Freesound 316598 · EpicWizard | CC0 |
-| 07_swim_loop.wav | synthesised for the project (`tools/sfx-synth.py`) | — |
+| 07_swim_loop.wav | Mixkit 1181 *Sea swimming loop* | Mixkit Sound Effects Free License |
 | 08_campfire_ignite.mp3 | Freesound 524306 · Bertsz | CC0 |
 | 09_campfire_loop.wav | project ambience pack (campfire) | supplied with the project |
 | 10_axe_chop.mp3 | Freesound 452554 · kyles | CC0 |
@@ -100,3 +100,10 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
 | 15_harvest_pluck.mp3 | Kenney *Interface Sounds* | CC0 |
 | 16_levelup.mp3 | project ambience pack (levelup) | supplied with the project |
 | amb/*.mp3 | project ambience pack: beach, forest, grassfield (day / night / rainy), desert-and-mountainpeak, river, waterfall, cave, storm — 30 s loops made with the project's converter | supplied with the project |
+
+## Music (`music/`)
+
+| file | where | source |
+|---|---|---|
+| lounge.mp3 | the sign-in card and the first visit's intro | supplied with the project |
+| vibes.mp3 | the character creator; quietly under the first-visit walk | supplied with the project |
