@@ -934,7 +934,7 @@ function step(now) {
 let socialT = 0, hudT = 0, radarT = 0;
 const rmArrow = document.getElementById('rmArrow');
 const radarCv = document.getElementById('radarCv');
-const onlineEl = document.getElementById('online'), buffsEl = document.getElementById('buffs');
+const buffsEl = document.getElementById('buffs');
 const compassEl = document.getElementById('compass');
 function socialTick(dt) {
   if ((socialT -= dt) <= 0) { socialT = 3; wdb.nearby(P.x, P.z).then(loadNearby); }
@@ -957,8 +957,6 @@ function socialTick(dt) {
         compassEl.textContent = tt('Compass · mine {d} m {dir}', { d: Math.round(d), dir: tt(dir) });
       }
     }
-    const n = net.online;
-    onlineEl.hidden = false; onlineEl.textContent = tt('Online: {n}', { n }); // always there: one is still company
   }
 }
 

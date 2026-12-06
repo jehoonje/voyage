@@ -92,7 +92,6 @@ kbd{display:inline-block;min-width:1.4em;padding:0 5px;border-radius:5px;border:
 #placeBiome{display:block!important}
 #placeFirst{display:block!important;color:var(--amber)!important;margin-top:1px}
 #placeFirst[hidden]{display:none!important}
-#online{left:50%;transform:translateX(-50%);top:calc(64px + var(--st));padding:3px 10px;border-radius:10px;background:var(--glass);font-size:12px;pointer-events:none}
 #compass{left:50%;transform:translateX(-50%);top:calc(150px + var(--st));padding:4px 12px;border-radius:10px;background:var(--glass);font-size:12px;pointer-events:none;white-space:nowrap}
 
 /* the objective: the first-visit walk. No panel — it floats over the world */
@@ -259,9 +258,12 @@ body:has(.menu:not([hidden])) #ctxBtn{opacity:0;pointer-events:none}
 #mapTop p{margin:3px 0 0;font-size:12px;line-height:1.4;color:var(--ink-2);font-variant-numeric:tabular-nums}
 #mapTop > *{pointer-events:auto}
 #mapRight{display:flex;align-items:center;gap:10px;flex:none}
-#mapOnline{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;border-radius:999px;background:rgba(10,10,10,.62);
-  border:1px solid rgba(127,230,212,.32);color:#dff6f1;font-size:11px;font-weight:700;letter-spacing:.02em;white-space:nowrap;font-variant-numeric:tabular-nums}
-#mapOnline:before{content:"";width:7px;height:7px;border-radius:50%;background:#7fe6d4;box-shadow:0 0 0 3px rgba(127,230,212,.16)}
+#mapOnline{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px 0 10px;border-radius:12px;
+  background:var(--glass);border:1px solid var(--line);color:var(--ink-2);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 6px 20px rgba(0,0,0,.3);
+  font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;white-space:nowrap;font-variant-numeric:tabular-nums}
+#mapOnline i{width:7px;height:7px;border-radius:50%;flex:none;background:var(--teal);box-shadow:0 0 0 3px rgba(63,193,168,.16),0 0 8px rgba(63,193,168,.7)}
+#mapOnline b{margin-left:2px;font-family:var(--num);font-weight:400;font-size:15px;line-height:1;letter-spacing:.02em;color:var(--amber)}
 .mbtns{position:absolute;right:calc(var(--edge) + var(--sr));bottom:calc(16px + var(--sb));display:flex;flex-direction:column;gap:8px}
 .mb{width:48px;height:48px;border-radius:14px;border:1px solid var(--line);background:var(--glass-2);font-size:20px;cursor:pointer}
 #legend{position:absolute;left:calc(var(--edge) + var(--sl));bottom:calc(16px + var(--sb));display:grid;grid-template-columns:repeat(2,auto);gap:4px 12px;
@@ -381,7 +383,7 @@ body:has(.screen:not([hidden])) .hud:not(#toast){visibility:hidden}
 body.creating .hud{display:none!important}
 
 /* ---------- the first visit: what shows, what hides ---------- */
-body.touring #rideBtn,body.touring #emoteBtn,body.touring #bagBtn,body.touring #mapBtn,body.touring #online,
+body.touring #rideBtn,body.touring #emoteBtn,body.touring #bagBtn,body.touring #mapBtn,
 body.touring #compass,body.touring #emoteMenu,body.touring #rideMenu{display:none!important}
 body.touring:not(.tour-make) #campBtn{display:none!important}
 body.touring #campMenu .mi:not([data-k="camp"]){display:none}
@@ -580,15 +582,14 @@ kbd{border-radius:2px}
 #placeBiome{font-size:11px!important;font-weight:700;color:#e2e2e2!important;margin-top:2px}
 #place #placeFirst:not([hidden]){display:inline-block!important;margin-top:6px;padding:2px 8px;background:var(--amber);color:#0a0a0a!important;text-shadow:none;
   font-family:var(--display);font-size:13px}
-#online{left:auto;right:calc(var(--edge) + var(--sr));transform:none;top:calc(var(--edge) + 214px + var(--st));border-radius:0;background:rgba(10,10,10,.65);font-weight:700;font-size:11px}
 #compass{border-radius:0;background:rgba(10,10,10,.75);font-weight:700}
 @media (prefers-reduced-motion:reduce){#place.enter b,#radar::after,#areaUp.on{animation:none}}
-body:has(#toast.on) #place,body:has(#toast.on) #online{opacity:0;transition:opacity .25s}
-#place,#online{transition:opacity .4s}
+body:has(#toast.on) #place{opacity:0;transition:opacity .25s}
+#place{transition:opacity .4s}
 
 /* ---------- the walk's goal: a subtitle over the world ---------- */
 .objective{top:calc(var(--edge) + 140px + var(--st));bottom:auto;width:min(380px,calc(100vw - 24px));gap:4px;text-shadow:none}
-body.touring #place,body.touring #online{display:none!important}
+body.touring #place{display:none!important}
 .ob-label{font:400 14px/1 var(--num);letter-spacing:.16em;color:var(--amber);text-shadow:var(--ol)}
 .ob-main{gap:10px;padding:8px 14px;background:rgba(10,10,10,.8)}
 .ob-main b{font-family:var(--display);font-size:21px;line-height:1.25}
@@ -698,7 +699,7 @@ body.fight #ctxBtn{background:rgba(10,10,10,.7)}
 #fmProgress{border-radius:0!important;background:var(--teal)!important}
 #fishMeter p{position:absolute;left:50%;top:calc(var(--edge) + 176px + var(--st));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);margin:0;padding:8px 12px;
   background:rgba(10,10,10,.8);font-size:14px;font-weight:700;line-height:1.5;color:#fff;text-align:center;box-sizing:border-box}
-body:has(#fishMeter:not([hidden])) #place,body:has(#fishMeter:not([hidden])) #online{visibility:hidden}
+body:has(#fishMeter:not([hidden])) #place{visibility:hidden}
 
 /* ---------- sheets: the bag is the pause screen on a phone ---------- */
 .sheet{border-radius:0;background:rgba(10,10,10,.93);border:0;box-shadow:none}
@@ -843,10 +844,10 @@ body.tour-done #view{filter:brightness(.78) saturate(.75)}
   .card h1{font-size:clamp(56px,12vw,84px)}
 }
 /* a sheet or the wheel up: the HUD underneath steps back */
-@media (max-width:699px){body:has(.sheet:not([hidden])) :is(#stats,#place,#online,#leftStack,#bagBtn,#joy,#compass){visibility:hidden}.sheet{background:rgba(10,10,10,.97)}}
+@media (max-width:699px){body:has(.sheet:not([hidden])) :is(#stats,#place,#leftStack,#bagBtn,#joy,#compass){visibility:hidden}.sheet{background:rgba(10,10,10,.97)}}
 /* a narrow map: the online pill stays small so the title and the stat keep their room */
-@media (max-width:699px){#mapRight{gap:8px}#mapOnline{height:28px;padding:0 9px;gap:5px;font-size:10px}}
-body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#online,#compass,#place,#stats,#leftStack,#bagBtn,#names,#toast){visibility:hidden}
+@media (max-width:699px){#mapRight{gap:8px}#mapOnline{height:30px;padding:0 9px 0 8px;gap:6px;font-size:9.5px}#mapOnline b{font-size:13px}}
+body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#compass,#place,#stats,#leftStack,#bagBtn,#names,#toast){visibility:hidden}
 /* optical alignment: the big title's first letter sits on the same left edge as the bar, tip and buttons */
 .card h1{text-indent:-.035em}
 .badge{bottom:1px;right:3px}
@@ -1020,7 +1021,7 @@ body:has(#campMenu:not([hidden])) :is(#actFold,#radarFold){visibility:hidden}
 .tm-box ol{margin:0 0 18px;padding-left:20px;display:flex;flex-direction:column;gap:9px;font-size:14px;line-height:1.55;color:rgba(255,255,255,.85);word-break:keep-all}
 .tm-box .go{margin:0;width:100%;height:48px;justify-content:center}
 /* the top display switched off: only the gear stays, to bring it back */
-body.top-off :is(#leftStack,#clock,#lvl,#xptxt,#areaRow,#bagBtn,#place,#compass,#online){visibility:hidden}
+body.top-off :is(#leftStack,#clock,#lvl,#xptxt,#areaRow,#bagBtn,#place,#compass){visibility:hidden}
 body.creating #setMenu,body.creating #terms{display:none}
 .tm-box .go::after,.tm-box .go::before{display:none!important}
 /* centre notices off (the walk-through still talks: it needs them) */
