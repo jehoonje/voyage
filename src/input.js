@@ -106,14 +106,15 @@ export function createInput({ onJump, onMap, onLook, onZoom }) {
   return {
     /** which thumbs are down right now (the first-visit walk hides its demo while you're doing it yourself) */
     get touching() { return { joy: joy.id !== null, look: look.id !== null }; },
-    /** movement intent in screen space: x right, y down, mag 0..1 */
+    /** movement intent in screen space: x right, y down, mag 0..1; stick is how far the thumb has it pushed */
     read() {
       let x = joy.x, y = joy.y;
+      const stick = joy.id !== null ? clamp(Math.hypot(joy.x, joy.y), 0, 1) : 0;
       if (keys.KeyW || keys.ArrowUp) y = -1;
       if (keys.KeyS || keys.ArrowDown) y = 1;
       if (keys.KeyA || keys.ArrowLeft) x = -1;
       if (keys.KeyD || keys.ArrowRight) x = 1;
-      return { x, y, mag: clamp(Math.hypot(x, y), 0, 1), run: running || keys.ShiftLeft || keys.ShiftRight };
+      return { x, y, mag: clamp(Math.hypot(x, y), 0, 1), stick, run: running || keys.ShiftLeft || keys.ShiftRight };
     },
   };
 }

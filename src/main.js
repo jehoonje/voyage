@@ -137,6 +137,7 @@ const physics = createPhysics(world, fires);
 
 const P = { x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, face: 0, grounded: true, swim: false, jumping: false, sliding: false, land: 0 };
 const cam = { yaw: 0.6, pitch: 0.38, dist: 9, cur: 9 };
+let stickYaw = cam.yaw, stickHeld = false; // the view the stick was last pushed off from (see the walk step)
 const PITCH_MIN = -0.95, PITCH_MAX = 1.35, DIST_MIN = 2.2, DIST_MAX = 24;
 
 /* the shared world: other players nearby, lasting camps and signs, region first-finders */
@@ -835,7 +836,12 @@ function step(now) {
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
   const frozen = tour.blocking || lookouts.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
   let mag = frozen ? 0 : inp.mag;
-  const fwdX = -Math.sin(cam.yaw), fwdZ = -Math.cos(cam.yaw), rgtX = Math.cos(cam.yaw), rgtZ = -Math.sin(cam.yaw);
+  /* Turning the view with the other thumb turns the camera, not the walk: the stick keeps the world
+     direction it was pushed off from until it is let go (push again and it takes the new view). */
+  if (!frozen && inp.stick > 0.12 && !stickHeld) { stickHeld = true; stickYaw = cam.yaw; }
+  else if (frozen || inp.stick <= 0.12) stickHeld = false;
+  const viewYaw = stickHeld ? stickYaw : cam.yaw;
+  const fwdX = -Math.sin(viewYaw), fwdZ = -Math.cos(viewYaw), rgtX = Math.cos(viewYaw), rgtZ = -Math.sin(viewYaw);
   let mx = fwdX * -inp.y + rgtX * inp.x, mz = fwdZ * -inp.y + rgtZ * inp.x;
   const ml = Math.hypot(mx, mz);
   let wx = 0, wz = 0;
