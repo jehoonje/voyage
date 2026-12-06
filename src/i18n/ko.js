@@ -488,4 +488,5 @@ export default {
   'A swing in the shade': '그늘 아래 해먹에서 한숨 돌렸어요',
   'Sound effects': '효과음',
   'The whole map is lit': '지도가 모두 밝혀졌어요', 'Back to your own map': '내가 다닌 지도로 돌아왔어요', 'Do it again to put it back': '한 번 더 하면 원래대로 돌아와요',
+  'No one has been here before you': '아무도 와 본 적 없는 곳이에요', '{n} regions': '지역 {n}곳', '{n} found first': '{n}곳 첫 발견', 'found first': '첫 발견',
 };
