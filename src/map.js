@@ -16,7 +16,7 @@ const LANDMARKS = [['Mine', 'mine'], ['Ruin', 'ruin'], ['Lookout', 'lookout'], [
 const HINT_M = 2800; // a landmark still in the dark this close shows as a faint pin (the nearest few)
 const HINT_N = 3; // per kind
 const DIRS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
-const MINE_INK = '#f2c35c', RUIN_INK = '#e6dcc6', LOOKOUT_INK = '#a9d48a';
+const MINE_INK = '#f2c35c', RUIN_INK = '#e6dcc6', LOOKOUT_INK = '#a9d48a', ONLINE_INK = '#7fe6d4';
 const inkOf = (kind) => (kind === 'mine' ? MINE_INK : kind === 'lookout' ? LOOKOUT_INK : RUIN_INK);
 
 /** how far away a place is, in the map's own words */
@@ -60,7 +60,8 @@ export function createMap(progress, getPlayer, extra = {}) {
   const labelBoxes = [];
 
   $('legend').innerHTML = LEGEND.map(([n, c]) => `<span><i style="background:${c}"></i>${tt(n)}</span>`).join('')
-    + LANDMARKS.map(([n, cls]) => `<span><i class="lm ${cls}"></i>${tt(n)}</span>`).join('');
+    + LANDMARKS.map(([n, cls]) => `<span><i class="lm ${cls}"></i>${tt(n)}</span>`).join('')
+    + `<span><i class="me" style="background:${ONLINE_INK};border-radius:50%"></i>${tt('Explorers online')}</span>`;
 
   function cellColor(i, j, k) {
     let c = colors.get(k);
@@ -296,6 +297,21 @@ export function createMap(progress, getPlayer, extra = {}) {
     // mines and old ruins, charted land plainly and the dark with a hint
     drawLandmarks((cx - w / 2 / zoom) * CELL, (cx + w / 2 / zoom) * CELL,
       (cz - h / 2 / zoom) * CELL, (cz + h / 2 / zoom) * CELL, w, h, toScreen, p);
+    // the other explorers online, wherever they are: a dot and their name (an arrow on the rim when off the map)
+    const others = extra.getOnline ? extra.getOnline() : [];
+    let rimmed = 0;
+    for (const o of others) {
+      const [sx, sy] = toScreen(o.x, o.z);
+      if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) {
+        if (rimmed < 5 && edgeArrow(sx, sy, w, h, ONLINE_INK, o.name)) rimmed++; // far away: which way to walk
+        continue;
+      }
+      ctx.beginPath(); ctx.arc(sx, sy, 4.6, 0, Math.PI * 2);
+      ctx.fillStyle = ONLINE_INK; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = '#08201d'; ctx.stroke();
+      pinLabel(o.name, sx, sy - 13, ONLINE_INK);
+    }
+    if (extra.getOnline) { const mo = $('mapOnline'); if (mo) mo.textContent = tt('Online: {n}', { n: 1 + others.length }); }
     const px = w / 2 + (p.x / CELL - cx) * zoom, py = h / 2 + (p.z / CELL - cz) * zoom;
     ctx.save();
     ctx.translate(px, py);
@@ -449,6 +465,13 @@ export function createMap(progress, getPlayer, extra = {}) {
         rc.font = '400 15px Anton, Impact, sans-serif'; rc.textAlign = 'center'; rc.textBaseline = 'middle';
         rc.fillStyle = '#f2b53c'; rc.fillText('?', sx, sy + 1);
       }
+    }
+    // the other explorers online: a small dot each, wherever they are on the continent
+    for (const o of (extra.getOnline ? extra.getOnline() : [])) {
+      const [sx, sy] = toR(o.x, o.z);
+      if (Math.hypot(sx - R, sy - R) > R - 6) continue;
+      rc.beginPath(); rc.arc(sx, sy, 5.5, 0, Math.PI * 2); rc.fillStyle = '#0a0a0a'; rc.fill();
+      rc.beginPath(); rc.arc(sx, sy, 3.4, 0, Math.PI * 2); rc.fillStyle = ONLINE_INK; rc.fill();
     }
     // you
     rc.translate(R, R);

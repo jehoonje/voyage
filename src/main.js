@@ -148,12 +148,15 @@ if (NET_LOCAL) window.__net = net; // testing aid
 let myCamps = []; // { id, x, y, z, litUntil } — your camps, for travelling between them
 let placeFirst = null;
 const myName = () => progress.state.name || 'Explorer';
+/** a new explorer's name, ready in the creator: 탐험가1234 / Explorer1234 (no space, four digits) */
+const defaultName = () => tt('Explorer') + (1000 + Math.floor(Math.random() * 9000));
 
 const hudLayout = createHudLayout(); // the top of the screen: nothing in the middle runs into the card or the buttons
 const map = createMap(progress, () => P, {
   getCamps: () => myCamps.map((c) => ({ ...c, lit: c.litUntil > serverNow() })),
   getSigns: () => signs.list,
   getSpotted: () => lookouts.spottedFires,
+  getOnline: () => net.onlinePeers,
   placeNote: () => (placeFirst ? (placeFirst === 'you' ? tt('you found this region first') : tt('first found by {name}', { name: placeFirst })) : ''),
   onTravel: travelTo,
 });
@@ -954,8 +957,8 @@ function socialTick(dt) {
         compassEl.textContent = tt('Compass · mine {d} m {dir}', { d: Math.round(d), dir: tt(dir) });
       }
     }
-    const n = net.count;
-    onlineEl.hidden = n === 0; onlineEl.textContent = ttn(n, '{n} explorer nearby', '{n} explorers nearby');
+    const n = net.online;
+    onlineEl.hidden = false; onlineEl.textContent = tt('Online: {n}', { n }); // always there: one is still company
   }
 }
 
@@ -963,10 +966,10 @@ function begin(cont) {
   const pos = cont ? progress.load() : null;
   if (pos) { P.x = pos.x; P.z = pos.z; }
   else { [P.x, P.z] = findNiceSpawn() || findSpawn(); progress.reset(); progress.addItem('wood', 5); } // a little wood to start with
-  // your public name: from the creator, else what you had, else a random one
+  // your public name: from the creator, else what you had, else a fresh 탐험가1234
   const typed = cleanName(document.getElementById('crName').value);
   if (document.getElementById('crName').value.trim()) progress.setName(typed);
-  else if (!progress.state.name) progress.setName(tt('Explorer') + ' ' + (1000 + Math.floor(Math.random() * 9000)));
+  else if (!progress.state.name) progress.setName(defaultName());
   net.setMe({ id: store.uid || 'g-' + Math.random().toString(36).slice(2, 12), name: myName(), look: hero.spec });
   net.start();
   bots.start(P);
@@ -1072,7 +1075,8 @@ const creator = createCreator({ renderer, hero, onDone: () => { resize(); begin(
 function openCreator(cont) {
   pendingCont = cont;
   const nameEl = document.getElementById('crName');
-  nameEl.value = (store.get('mjdr-save') || {}).name || '';
+  // a new explorer already has a name to keep or change (탐험가1234, no space); carrying on keeps the old one
+  nameEl.value = cont ? ((store.get('mjdr-save') || {}).name || progress.state.name || '') : defaultName();
   nameEl.disabled = cont; // carrying on keeps the name others already know you by; only a new start picks one
   nameEl.closest('.cr-name').classList.toggle('locked', cont);
   startEl.hidden = true;

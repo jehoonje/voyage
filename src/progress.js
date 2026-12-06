@@ -243,6 +243,7 @@ export function createProgress() {
     },
     reset() {
       st.xp = 0; st.lvl = 1; st.items = {}; st.cells.clear(); st.regions.clear(); st.biomes.clear(); st.codex = {}; st.buffs = {}; st.guideDone = false; st.mines.clear(); st.craft = {}; st.ruins.clear();
+      st.name = ''; // a new explorer gets a new name (탐험가1234) rather than the last one
       st.tent = null; st.scope = null; st.stars = []; st.restAt = 0; st.spotted.clear(); st.lookouts = [];
       refreshPerks();
       dirty = true; hud();

@@ -258,6 +258,10 @@ body:has(.menu:not([hidden])) #ctxBtn{opacity:0;pointer-events:none}
 #mapTop h2{margin:0;font-family:var(--display);font-size:21px}
 #mapTop p{margin:3px 0 0;font-size:12px;line-height:1.4;color:var(--ink-2);font-variant-numeric:tabular-nums}
 #mapTop > *{pointer-events:auto}
+#mapRight{display:flex;align-items:center;gap:10px;flex:none}
+#mapOnline{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;border-radius:999px;background:rgba(10,10,10,.62);
+  border:1px solid rgba(127,230,212,.32);color:#dff6f1;font-size:11px;font-weight:700;letter-spacing:.02em;white-space:nowrap;font-variant-numeric:tabular-nums}
+#mapOnline:before{content:"";width:7px;height:7px;border-radius:50%;background:#7fe6d4;box-shadow:0 0 0 3px rgba(127,230,212,.16)}
 .mbtns{position:absolute;right:calc(var(--edge) + var(--sr));bottom:calc(16px + var(--sb));display:flex;flex-direction:column;gap:8px}
 .mb{width:48px;height:48px;border-radius:14px;border:1px solid var(--line);background:var(--glass-2);font-size:20px;cursor:pointer}
 #legend{position:absolute;left:calc(var(--edge) + var(--sl));bottom:calc(16px + var(--sb));display:grid;grid-template-columns:repeat(2,auto);gap:4px 12px;
