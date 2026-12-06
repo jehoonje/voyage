@@ -37,6 +37,25 @@ export function createMap(progress, getPlayer, extra = {}) {
   let open = false, zoom = 6, cx = 0, cz = 0, raf = 0, travel = false, moved = 0;
   let picked = null; // the landmark last tapped: { kind, key, x, z, known }
   const colors = new Map(), tmp = [0, 0, 0];
+  // a cheat: zoom out 27 times and then in 7 times, in a row, and the whole map lights up (the same again puts
+  // it back). Only the drawing changes: nothing is added to your charted ground, your XP or your save.
+  const CHEAT = { out: 27, in: 7, gap: 4000 };
+  let revealAll = false, cheatOut = 0, cheatIn = 0, cheatAt = 0;
+  try { revealAll = localStorage.getItem('echo-map-all') === '1'; } catch { /* off */ }
+  const seen = (k) => revealAll || st.cells.has(k);
+  function cheatPress(dir) {
+    const now = Date.now();
+    if (now - cheatAt > CHEAT.gap) { cheatOut = 0; cheatIn = 0; }
+    cheatAt = now;
+    if (dir < 0) { if (cheatIn) { cheatOut = 0; cheatIn = 0; } cheatOut++; return; }
+    if (cheatOut !== CHEAT.out) { cheatOut = 0; cheatIn = 0; return; }
+    if (++cheatIn < CHEAT.in) return;
+    cheatOut = 0; cheatIn = 0;
+    revealAll = !revealAll;
+    try { localStorage.setItem('echo-map-all', revealAll ? '1' : ''); } catch { /* not remembered */ }
+    if (progress.toast) progress.toast('Map', revealAll ? tt('The whole map is lit') : tt('Back to your own map'), revealAll ? tt('Do it again to put it back') : '');
+    request();
+  }
   const marks = []; // where each landmark was drawn last, for tapping
   const labelBoxes = [];
 
@@ -64,7 +83,7 @@ export function createMap(progress, getPlayer, extra = {}) {
   function charted(x, z) {
     const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL);
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
-      if (st.cells.has(ci + di + ',' + (cj + dj))) return true;
+      if (seen(ci + di + ',' + (cj + dj))) return true;
     }
     return false;
   }
@@ -235,13 +254,16 @@ export function createMap(progress, getPlayer, extra = {}) {
     ctx.save(); ctx.scale(1 / dpr, 1 / dpr); ctx.fillStyle = mapHatch(); ctx.fillRect(0, 0, w * dpr, h * dpr); ctx.restore();
     const i0 = Math.floor(cx - w / 2 / zoom) - 1, i1 = Math.ceil(cx + w / 2 / zoom) + 1;
     const j0 = Math.floor(cz - h / 2 / zoom) - 1, j1 = Math.ceil(cz + h / 2 / zoom) + 1;
-    for (let j = j0; j <= j1; j++) {
+    // the whole map lit and zoomed far out: draw it in blocks of a few cells (one colour each), not every cell
+    const step = revealAll ? Math.max(1, Math.ceil(2.5 / zoom)) : 1;
+    const snap = (v) => Math.floor(v / step) * step;
+    for (let j = snap(j0); j <= j1; j += step) {
       const sy = h / 2 + (j - cz) * zoom;
-      for (let i = i0; i <= i1; i++) {
+      for (let i = snap(i0); i <= i1; i += step) {
         const k = i + ',' + j;
-        if (!st.cells.has(k)) continue;
+        if (!seen(k)) continue;
         ctx.fillStyle = cellColor(i, j, k);
-        ctx.fillRect(w / 2 + (i - cx) * zoom, sy, zoom + 0.6, zoom + 0.6);
+        ctx.fillRect(w / 2 + (i - cx) * zoom, sy, zoom * step + 0.6, zoom * step + 0.6);
       }
     }
     const toScreen = (x, z) => [w / 2 + (x / CELL - cx) * zoom, h / 2 + (z / CELL - cz) * zoom];
@@ -310,8 +332,8 @@ export function createMap(progress, getPlayer, extra = {}) {
     request();
   }
   $('closeMap').addEventListener('click', toggle);
-  $('zin').addEventListener('click', () => { zoom = Math.min(24, zoom * 1.5); request(); });
-  $('zout').addEventListener('click', () => { zoom = Math.max(1.5, zoom / 1.5); request(); });
+  $('zin').addEventListener('click', () => { zoom = Math.min(24, zoom * 1.5); cheatPress(1); request(); });
+  $('zout').addEventListener('click', () => { zoom = Math.max(1.5, zoom / 1.5); cheatPress(-1); request(); });
   $('zme').addEventListener('click', () => { center(); request(); });
 
   const ptrs = new Map();
@@ -393,7 +415,7 @@ export function createMap(progress, getPlayer, extra = {}) {
       const sy = R + (j - pj) * z;
       for (let i = ci - n; i <= ci + n; i++) {
         const k = i + ',' + j;
-        if (!st.cells.has(k)) continue;
+        if (!seen(k)) continue;
         rc.fillStyle = cellColor(i, j, k);
         rc.fillRect(R + (i - pi) * z, sy, z + 0.7, z + 0.7);
       }

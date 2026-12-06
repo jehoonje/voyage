@@ -56,6 +56,7 @@ import '@fontsource/black-han-sans/400.css'; // Korean headings and buttons (spl
 import { t as tt, tn as ttn, applyDom, lang as curLang, setLang } from './i18n.js';
 import { createLangPicker } from './langPick.js';
 import { sfx } from './sfx.js';
+import { createSoundscape } from './soundscape.js';
 applyDom(); // the page's own words, in the chosen language, before anything shows
 createLangPicker(); // the flag in the corner of the start screens
 
@@ -168,7 +169,7 @@ const actions = createActions({ P, fires, fx, progress, onPickup: (txt) => inven
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider }; }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider }; }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); },
@@ -725,8 +726,11 @@ function foldable(btn, cls, key, labels) {
   mini.addEventListener('click', (e) => { e.stopPropagation(); set(false); });
 }
 /* the sound beds: what goes on around the player, each frame (one-shots are played where they happen) */
-function sounds(sky) {
+const soundscape = createSoundscape();
+function sounds(sky, dt) {
   sfx.listen(P.x, P.z);
+  // the place you are in: forest, beach, a river … by day, night or rain; a cave inside a mine (soundscape.js)
+  soundscape.update(dt, P.x, P.z, { night: env.light.night, sky, inside: !!mines.inside() });
   const v = vehicles.vehicle;
   if (vehicles.riding && v) { // a small engine, revving with speed (the scooter's runs higher, the hover's hums)
     const k = Math.min(1, Math.abs(v.spd) / 11);
@@ -735,7 +739,6 @@ function sounds(sky) {
   const fly = glider.readout;
   if (fly) sfx.loop('wind', 0.45 + 0.55 * Math.min(1, fly.speed / 60), 0.9 + 0.25 * Math.min(1, fly.speed / 60));
   if (P.swim) sfx.loop('swim', 0.25 + 0.75 * Math.min(1, Math.hypot(P.vx, P.vz) / 2.5));
-  if (sky && sky.rain > 0.02 && !mines.inside()) sfx.loop('rain', Math.min(1, sky.rain * 1.1));
   for (const f of fires.list) { // a fire crackles for whoever is near it
     if (f.level < 0.05) continue;
     const k = sfx.near(f.x, f.z) * Math.min(1, f.level * 1.2);
@@ -905,7 +908,7 @@ function step(now) {
   updateDayNight(dt);
   fires.update(dt, now);
   fx.update(dt);
-  sounds(sky);
+  sounds(sky, dt);
   forestry.update(now);
   if ((ctxTimer -= dt) <= 0) { ctxTimer = 0.15; refreshContext(); }
   progress.explore(P.x, P.z);
@@ -989,6 +992,7 @@ function begin(cont) {
   document.getElementById('start').hidden = true;
   hero.root.visible = true;
   started = true;
+  sfx.music(null, 0, 2.5); // into the world: the menu music fades away (the game itself has none)
   camp.restore(); // a tent and a telescope left standing from last time
   models.whenReady(() => camp.restore());
 }
@@ -1007,6 +1011,7 @@ const showcase = createShowcase({ onDone: () => { startEl.hidden = false; } }); 
 const introEl = document.getElementById('tourIntro'), introGo = document.getElementById('tiGo');
 function beginTour() {
   introEl.hidden = true;
+  sfx.music('vibes', 0.2, 1.5); // the walk: the creator's tune, quietly underneath, until it ends
   preloadShowcase();
   const base = findNiceSpawn() || findSpawn();
   tour.setBase(base);
@@ -1028,8 +1033,11 @@ function tourDone(completed) {
   // behind the sign-in card: the land from high above, like any other start (the hiker waits for the creator)
   hero.root.visible = false;
   setBg(P.x, P.z);
+  sfx.music('lounge', 1, 2); // back to the sign-in music under the reel and the card
   showcase.start();
 }
+// the sign-in card (and the first visit's intro card) play the lounge tune, from the first tap on
+sfx.music('lounge', 1, 1.5);
 if (FIRST_VISIT) {
   startEl.hidden = true; introEl.hidden = false;
   const ready = setInterval(() => {
@@ -1062,6 +1070,7 @@ function openCreator(cont) {
   nameEl.closest('.cr-name').classList.toggle('locked', cont);
   startEl.hidden = true;
   hero.root.visible = true;
+  sfx.music('vibes', 1, 1.5); // dressing up has its own tune
   creator.open(hero.spec || loadSpec() || DEFAULT_SPEC);
 }
 const resetAsk = document.getElementById('resetAsk');
