@@ -6,19 +6,29 @@ import { sample } from './world.js';
 import { mix, sstep } from './noise.js';
 import { worldTime } from './clock.js';
 
-const SHAFTS = 10, MOTES = 240, GULLS = 6;
+const SHAFTS = 18, MOTES = 240, GULLS = 6;
 
 const SHAFT_VERT = /* glsl */ `
 varying vec2 vUv;
 void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`;
+// light through the leaves, as it looks in hazy air: not a solid bar but a sheaf of fine rays of uneven brightness,
+// soft at the sides, brightest where it meets the ground and thinning out as it climbs toward the sun, with dust
+// drifting through it
 const SHAFT_FRAG = /* glsl */ `
 uniform vec3 uColor; uniform float uAlpha, uTime, uSeed;
 varying vec2 vUv;
+float h1(float x){ return fract(sin(x * 127.1) * 43758.5453); }
+float n1(float x){ float i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(h1(i), h1(i + 1.), f); }
 void main(){
-  float edge = smoothstep(0., .35, vUv.x) * smoothstep(1., .65, vUv.x);
-  float fall = smoothstep(0., .25, vUv.y) * (1. - smoothstep(.75, 1., vUv.y));
-  float streak = .65 + .35 * sin(vUv.x * 23. + uSeed * 7. + sin(uTime * .3 + uSeed) * 2.);
-  gl_FragColor = vec4(uColor, edge * fall * streak * uAlpha);
+  float x = vUv.x, y = vUv.y;
+  float edge = smoothstep(0., .5, x) * smoothstep(1., .5, x);
+  edge *= edge;
+  float rays = n1(x * 9. + uSeed * 13. + uTime * .04) * .6 + n1(x * 26. + uSeed * 5. - uTime * .07) * .4;
+  rays = smoothstep(.3, .95, rays);
+  float along = smoothstep(0., .08, y) * pow(1. - y, 1.8);
+  float dust = .8 + .2 * n1(y * 18. - uTime * .5 + uSeed * 3.);
+  float breathe = .75 + .25 * n1(uTime * .15 + uSeed * 9.); // leaves moving overhead
+  gl_FragColor = vec4(uColor, edge * rays * along * dust * breathe * uAlpha);
 }`;
 
 const MOTE_VERT = /* glsl */ `
@@ -94,7 +104,7 @@ export function createAmbience(scene) {
       const a = Math.random() * 6.283, r = 5 + Math.random() * 18, x = px + Math.cos(a) * r, z = pz + Math.sin(a) * r;
       const s = sample(x, z);
       if (s.h < 1) continue;
-      b.w = 2 + Math.random() * 3; b.h = 15 + Math.random() * 7;
+      b.w = 1.2 + Math.random() * 2.4; b.h = 18 + Math.random() * 12;
       b.m.position.set(x, s.h - 0.5, z);
       b.max = 6 + Math.random() * 8;
       b.life = fresh ? Math.random() * b.max * 0.7 : 0; // first time on: start out of step, not all at once
@@ -110,9 +120,13 @@ export function createAmbience(scene) {
       const clear = 1 - sstep(0.45, 0.85, wx.cover);
       // sunbeams: daytime, under canopy, when the sun gets through
       const woods = Math.min(1, bio.forest + bio.jungle * 1.2);
-      const beamK = woods * light.day * clear * (1 - wx.rain) * (0.6 + light.dusk * 0.8);
       sunDir.copy(sun.position).sub(sun.target.position).normalize();
-      if (sunDir.y < 0.35) { sunDir.y = 0.35; sunDir.normalize(); } // keep beams from lying flat at dawn
+      // shafts show when you look toward the sun (light scattered forward by the haze) and hardly at all with it
+      // behind you; a low sun lays them long and slanting, but they are fainter then, not stronger
+      camera.getWorldDirection(bz);
+      const toward = sstep(-0.3, 0.85, bz.dot(sunDir));
+      const beamK = woods * light.day * clear * (1 - wx.rain) * (0.5 + 0.1 * light.dusk) * (0.2 + 0.8 * toward);
+      if (sunDir.y < 0.2) { sunDir.y = 0.2; sunDir.normalize(); } // not quite flat at dawn
       for (const b of beams) {
         if (beamK < 0.02) { b.m.visible = false; b.life = b.max; continue; }
         b.life += dt;
@@ -121,9 +135,9 @@ export function createAmbience(scene) {
         }
         const f = sstep(0, 2, b.life) * (1 - sstep(b.max - 2, b.max, b.life));
         const u = b.m.material.uniforms;
-        u.uAlpha.value = f * beamK * 0.8;
+        u.uAlpha.value = f * beamK * 0.75;
         u.uTime.value = t;
-        u.uColor.value.setRGB(1, mix(0.94, 0.75, light.dusk), mix(0.78, 0.55, light.dusk));
+        u.uColor.value.setRGB(1, mix(0.93, 0.7, light.dusk), mix(0.78, 0.45, light.dusk)); // warm gold, deepening toward evening
         // stand the beam along the sun direction and turn its face to the camera around that axis
         b.m.visible = true;
         bx.copy(camera.position).sub(b.m.position);

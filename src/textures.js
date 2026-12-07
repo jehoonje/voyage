@@ -40,7 +40,7 @@ function leaf(ctx, x, y, len, w, ang, fill, vein) {
 }
 
 /** a sprig of leaves on twigs, filling a ragged disc; top of the canvas = branch tip */
-function leafCluster({ size = 256, count = 260, len = [13, 20], width = 0.38, hue = [85, 110], sat = [32, 52], light = [20, 40], twig = 2.4, id = 1 }) {
+export function leafCluster({ size = 256, count = 260, len = [13, 20], width = 0.38, hue = [85, 110], sat = [32, 52], light = [20, 40], twig = 2.4, id = 1 }) {
   seed(id);
   const [c, ctx] = canvas(size, size), R = size / 2, k = size / 256;
   ctx.lineCap = 'round';
@@ -216,7 +216,7 @@ function bark({ base, dark, light, birch = false, id = 7 }) {
 }
 
 /** a clump of tapered, curving blades rising from the bottom edge */
-function blades({ size = 256, count = 80, hue = [72, 102], sat = [30, 52], light = [20, 44], dry = 0.12, minH = 0.45, w = 4, id = 9 }) {
+export function blades({ size = 256, count = 80, hue = [72, 102], sat = [30, 52], light = [20, 44], dry = 0.12, minH = 0.45, w = 4, id = 9 }) {
   seed(id);
   const [c, ctx] = canvas(size, size);
   for (let i = 0; i < count; i++) {
@@ -267,6 +267,65 @@ function reeds() {
     ctx.beginPath(); ctx.moveTo(x, y + 28); ctx.lineTo(x + between(-6, 6), 256); ctx.stroke();
   }
   return toTexture(c);
+}
+
+/** silver grass (억새): straw-gold leaves low down, tall thin stems, and slender silky plumes nodding at the top */
+export function silverGrass() {
+  const [c, ctx] = blades({ size: 256, count: 26, hue: [36, 50], sat: [28, 42], light: [34, 54], w: 2.2, minH: 0.35, dry: 0.4, id: 23 });
+  seed(24);
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 7; i++) {
+    const x0 = between(50, 206), x1 = x0 + between(-18, 18), y1 = between(46, 86), nod = rnd() < 0.5 ? -1 : 1;
+    ctx.strokeStyle = hsl(40, 26, between(50, 62)); ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.moveTo(x0, 256); ctx.quadraticCurveTo((x0 + x1) / 2, y1 + 80, x1, y1); ctx.stroke();
+    // the plume: many fine strands rising off the stem's top, arching over and hanging down one side
+    for (let k = 0; k < 22; k++) {
+      const up = between(14, 40), out = nod * between(3, 16), hang = between(6, 30);
+      const sx = x1 + between(-2, 2), sy = y1 + between(0, 10);
+      const g = ctx.createLinearGradient(sx, sy, sx + out, sy - up);
+      g.addColorStop(0, hsl(16, 26, 64, 0.85));
+      g.addColorStop(0.4, hsl(between(34, 42), between(18, 30), between(80, 88), 0.85));
+      g.addColorStop(1, hsl(42, 18, 95, 0.6));
+      ctx.strokeStyle = g; ctx.lineWidth = between(0.7, 1.3);
+      ctx.beginPath(); ctx.moveTo(sx, sy);
+      ctx.bezierCurveTo(sx + out * 0.2, sy - up, sx + out * 0.9, sy - up, sx + out * 1.2, sy - up + hang);
+      ctx.stroke();
+    }
+  }
+  return c;
+}
+
+/** fallen maple leaves lying every which way (seen from above), crimson to amber with a few brown ones */
+export function fallenLeaves() {
+  const [c, ctx] = canvas(256, 256);
+  seed(31);
+  const maple = (x, y, r, ang, fill, vein) => {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+    ctx.beginPath();
+    for (let i = 0; i <= 40; i++) { // five pointed lobes
+      const a = i / 40 * Math.PI * 2 - Math.PI / 2;
+      const lobe = Math.pow(Math.abs(Math.cos(a * 2.5)), 0.7), notch = Math.abs(((a + Math.PI * 1.5) % (Math.PI * 2)) - Math.PI) < 0.45 ? 0.55 : 1;
+      const rr = r * (0.42 + 0.58 * lobe) * notch;
+      ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+    ctx.strokeStyle = vein; ctx.lineWidth = 0.8;
+    for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + k * 1.2566; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, r * 0.9); ctx.stroke(); // stem
+    ctx.restore();
+  };
+  for (let i = 0; i < 70; i++) {
+    const rad = Math.hypot(between(-1, 1), between(-1, 1)); // fewer toward the card's edge, so cards don't show as squares
+    const a = rnd() * 6.283, d = between(0, 108) * Math.min(1, 0.4 + rad * 0.5);
+    const x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d;
+    const pick = rnd();
+    const [h, sa, l] = pick < 0.35 ? [between(0, 8), between(65, 80), between(32, 42)] // crimson
+      : pick < 0.65 ? [between(12, 24), between(75, 88), between(42, 52)] // scarlet-orange
+      : pick < 0.88 ? [between(30, 42), between(78, 90), between(48, 58)] // amber
+      : [between(18, 28), between(35, 50), between(26, 34)]; // dry brown
+    maple(x, y, between(9, 16), rnd() * 6.283, hsl(h, sa, l), hsl(h, sa, l - 12, 0.8));
+  }
+  return c;
 }
 
 let cache = null;

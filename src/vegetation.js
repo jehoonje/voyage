@@ -12,7 +12,7 @@ const G = buildModels();
  * Whole tree bends with the wind (more toward the top, trunk and crown together);
  * foliage also flutters, and lit edges get a soft rim of light.
  */
-function vegShader(mat, { flutter = false, rim = false, hang = false, snow = 0 } = {}) {
+export function vegShader(mat, { flutter = false, rim = false, hang = false, snow = 0 } = {}) {
   // snow: 1 = always snow-covered; 0 = only while fresh snow is falling (ATMOS.snow)
   const snowK = { value: snow };
   mat.onBeforeCompile = (sh) => {
@@ -64,7 +64,7 @@ const T = natureTextures();
 const Lm = (c, extra) => new THREE.MeshLambertMaterial({ color: c, vertexColors: true, ...extra });
 
 /** cut-out foliage: alpha-tested texture, both sides, with a matching shadow caster */
-function foliage(map, opts = {}) {
+export function foliage(map, opts = {}) {
   // alpha-to-coverage keeps distant (mipmapped) leaves solid instead of fading away
   const mat = vegShader(Lm(0xffffff, { map, alphaTest: 0.3, alphaToCoverage: true, side: THREE.DoubleSide }), { flutter: true, rim: true, ...opts });
   mat.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.3, side: THREE.DoubleSide });

@@ -1,7 +1,7 @@
 // Entry: renderer, player physics, camera, and the main loop.
 import * as THREE from 'three';
 import { clamp, mix } from './noise.js';
-import { sample, biome, weights } from './world.js';
+import { sample, biome, weights, winterAt } from './world.js';
 import { ChunkManager } from './chunks.js';
 import { createEnvironment } from './sky.js';
 import { createCharacter, loadSpec } from './character/character.js';
@@ -17,6 +17,9 @@ import { createMap } from './map.js';
 import { meetingCamps, busiestCamp, spotNear, HUB_NEAR } from './hubs.js';
 import { createFriends } from './friends.js';
 import { createGrass } from './grass.js';
+import { createSeasons } from './seasons.js';
+import { createCompassView } from './compassView.js';
+import { walkOf, walkAt, walksNear, featuredWalks, WALK_KINDS } from './walks.js';
 import { windTime, rimLight } from './wind.js';
 import { createFx } from './fx.js';
 import { createCampfires } from './campfire.js';
@@ -34,7 +37,7 @@ import { createGlider } from './glider.js';
 import { createVehicles, VEHICLES } from './vehicles.js';
 import { models } from './glb.js';
 import { createMines, sitesNear as mineSites } from './mines.js';
-import { createCrafting, GEAR_ORDER } from './crafting.js';
+import { createCrafting, GEAR_ORDER, GEAR, GEAR_ICON } from './crafting.js';
 import { createAutomaton } from './automaton.js';
 import { createRuins, sitesNear as ruinSites } from './ruins.js';
 import { createLookouts } from './lookouts.js';
@@ -70,7 +73,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: devicePixelRatio <
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap; // soft edges: no crawling texels as the sun turns
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 320);
 let post = null;
@@ -120,8 +123,9 @@ function updateBio(dt, x, z, snap = false) {
       bioT.forest += b === 'forest' ? 1 : 0;
       bioT.meadow += b === 'meadow' ? 1 : 0;
       bioT.sea += b === 'sea' ? 1 : 0;
-      bioT.snow += b === 'snow' ? 1 : 0;
-      bioT.cold += Math.max(b === 'snow' ? 1 : 0, Math.min(1, Math.max(0, (s.h - 42) / 12)) * (1 - d));
+      const wa = winterAt(x + ox, z + oz) * (1 - d) * land; // December round the plazas: cold, its rain falls as snow
+      bioT.snow += Math.max(b === 'snow' ? 1 : 0, wa * 0.6);
+      bioT.cold += Math.max(b === 'snow' ? 1 : 0, Math.min(1, Math.max(0, (s.h - 42) / 12)) * (1 - d), wa);
     }
     for (const k in bioT) bioT[k] /= RING.length;
   }
@@ -142,6 +146,8 @@ const FIRST_VISIT = wantsTour(); // the very first visit starts with a short wal
 hero.apply(FIRST_VISIT ? randomSpec() : DEFAULT_SPEC).catch(() => { /* retried when the creator opens */ });
 const progress = createProgress();
 const grass = createGrass(scene);
+// ?autumn / ?winter: the season previews (an autumn and a winter region near the start; you begin in the one named)
+const seasons = createSeasons(scene, world, DEBUG.has('winter') ? 'winter' : DEBUG.has('autumn') ? 'autumn' : null); // the autumn walks, always
 const fx = createFx(scene);
 const fires = createCampfires(scene, fx);
 const forestry = createForestry(world);
@@ -157,7 +163,7 @@ const FOLLOW = { rate: 1.5, wait: 0.6, backAway: 2.4 }; // rad/s at full pace, s
 let moveRef = null, lookedAt = -1e9;
 /* settings (the gear): follow = the camera comes round behind you as you go; steer = turning the camera
    turns the way you walk too (the stick always screen-relative), instead of keeping the forward it had */
-const camPrefs = { follow: true, steer: false };
+const camPrefs = { follow: false, steer: true }; // defaults: the camera stays put as you walk; turning it turns your walk (a choice made in Settings is kept)
 try { const c = JSON.parse(localStorage.getItem('echo-cam') || '{}'); if (typeof c.follow === 'boolean') camPrefs.follow = c.follow; if (typeof c.steer === 'boolean') camPrefs.steer = c.steer; } catch { /* defaults */ }
 const PITCH_MIN = -0.95, PITCH_MAX = 1.35, DIST_MIN = 2.2, DIST_MAX = 24;
 
@@ -212,15 +218,53 @@ const inventory = createInventory(progress, {
   canCook: () => actions.sitting && actions.fire && fires.isLit(actions.fire),
   onCook: cook,
   bitingNow: () => fishing.bitingNow(),
+  // the gear you have made lives in the bag too; the compass comes out with a double tap
+  gear: () => { try { return gearOwned(); } catch { return []; } }, // (crafting is set up a little further down)
+  onGear: (id) => {
+    if (id === 'compass') { inventory.close(); compassView.show(); document.body.classList.add('compass-out'); }
+    if (id === 'lantern') { inventory.close(); turnLamp(!lamp.until); }
+  },
+});
+const compassAim = { t: 0, x: 0, z: 0, site: null };
+/* the lantern out of the bag: two minutes of a wide pool of light, the dark night fog standing back (double-tap again
+   to put it away) */
+const LAMP_TIME = 120;
+const lamp = { until: 0, k: 0 }, lampLight = { x: 0, y: 0, z: 0, strength: 0 };
+function turnLamp(on) {
+  lamp.until = on ? performance.now() / 1000 + LAMP_TIME : 0;
+  progress.toast('Bright Lantern', on ? tt('Turned up bright · you can see further for 2 minutes') : tt('The lantern is put away'), '');
+}
+function updateLamp(dt) {
+  if (lamp.until && performance.now() / 1000 > lamp.until) { lamp.until = 0; progress.toast('Bright Lantern', tt('The lantern has burned low'), ''); }
+  lamp.k += ((lamp.until ? 1 : 0) - lamp.k) * Math.min(1, dt * 1.5);
+  if (lamp.k < 0.003) lamp.k = 0;
+  hero.lanternHold(lamp.k);
+  env.setLamp(lamp.k);
+}
+function gearOwned() {
+  return GEAR_ORDER.filter((id) => crafting.has(id)).map((id) => ({ id, name: GEAR[id].name, desc: GEAR[id].text, icon: GEAR_ICON[id], use: id === 'compass' ? 'Double-tap to take it out' : id === 'lantern' ? 'Double-tap to light it for 2 minutes' : '' }));
+}
+const compassView = createCompassView({
+  getView: () => {
+    // the nearest mine within a few kilometres (looked up again once a second, or after a long step)
+    const now = performance.now();
+    if (now > compassAim.t || Math.hypot(P.x - compassAim.x, P.z - compassAim.z) > 40) {
+      const site = sitesWithin('mine', P.x, P.z, 3000)[0];
+      Object.assign(compassAim, { t: now + 1000, x: P.x, z: P.z, site: site ? { x: site.x, z: site.z } : null });
+    }
+    return { bearing: cam.yaw + Math.PI, x: P.x, z: P.z, target: compassAim.site }; // the camera looks back along its offset
+  },
+  onClose: () => document.body.classList.remove('compass-out'),
 });
 // making and building takes a few seconds: one gauge for gear, a tent, a telescope and a raft
 const work = createWork({ progress, rate: DEBUG.has('fast') ? 12 : 1 }); // ?fast: for screenshots and testing
-const actions = createActions({ P, fires, fx, progress, onPickup: (txt) => inventory.flash(txt), onCamp: campChanged, onSign: signPlaced });
+const actions = createActions({ P, fires, fx, progress, onPickup: (txt) => inventory.flash(txt), onCamp: campChanged, onSign: signPlaced,
+  chopSwings: () => (crafting.has('pickaxe') ? 2 : 3) }); // the sturdy pick fells a tree in two
 // what grows on each terrain and can be picked where it stands (see biomeProps.js)
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider }; }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting }; }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); },
@@ -234,7 +278,7 @@ const glider = createGlider({ scene, P, progress, models, fx }); // paragliding 
 const vehicles = createVehicles({ scene, P, progress, world, fires, fx, build: work, mountOnSummon: true }); // called behind the gauge, ridden at once, stowed on stepping off
 physics.setHulls(() => [...raft.colliders(), ...vehicles.colliders()]); // a raft and a parked ride are things you walk into
 // gear made from what you bring back (see crafting.js), and the mines that ask whether you carry it
-const crafting = createCrafting({ progress, P, build: work, onMade: (id) => { if (id === 'lantern') hero.lanternBoost(crafting.bonus('lantern')); } });
+const crafting = createCrafting({ progress, P, build: work, onMade: (id) => { if (id === 'lantern') hero.lanternBoost(crafting.bonus('lantern')); inventory.refresh(); } });
 if (crafting.has('lantern')) hero.lanternBoost(crafting.bonus('lantern'));
 // mines in the mountains: a timbered mouth, a stone tunnel and seams of ore to work (see mines.js)
 const mines = createMines({ scene, world, P, progress, fx, hero, hasGear: (id) => crafting.has(id) });
@@ -1212,7 +1256,7 @@ function step(now) {
   const perks = progress.perks;
   P.pace = paceFor(progress.state.lvl) * (1 + progress.buff('speed').k) * crafting.bonus('boots');
   // snow underfoot: slippery on a slope until you've earned crampons (several snowfields found)
-  P.grip = biome(sample(P.x, P.z)) === 'snow' ? (progress.crampons ? 'spikes' : 'slick') : null;
+  P.grip = biome(sample(P.x, P.z)) === 'snow' && winterAt(P.x, P.z) < 0.5 ? (progress.crampons ? 'spikes' : 'slick') : null; // a snowy meadow isn't an icy peak
   P.runPace = perks.run; P.swimPace = perks.swim;
   /* aboard a raft the stick rows instead of walking (see raft.js) */
   let wish = null;
@@ -1279,8 +1323,10 @@ function step(now) {
   world.pump(2);
   world.cull(camera, P.x, P.z);
   windTime.value = now / 1000;
+  updateLamp(dt);
   rimLight.value = 0.06 + 0.3 * env.light.day;
   grass.update(P.x, P.z);
+  if (seasons) seasons.update(dt, P.x, P.y, P.z);
   updateBio(dt, P.x, P.z);
   const sky = weather.update(dt, camera, bio, env.light, P.y);
   env.follow(worldTime()); // one shared clock for every player
@@ -1288,7 +1334,9 @@ function step(now) {
   ambience.update(dt, now, camera, P.x, P.y, P.z, bio, env.light, sky, env.sun);
   fish.update(dt, P);
   fires.setNight(env.light.night);
-  grass.setLight(env.light.amb, env.light.sun, fires.glow.strength > 0 ? fires.glow : null);
+  const lampGlow = lamp.k > 0 ? Object.assign(lampLight, { x: P.x, y: P.y + 0.9, z: P.z, strength: 4.5 * lamp.k * env.light.night + 1.5 * lamp.k }) : null;
+  const fireNear = fires.glow.strength > 0 && (!lampGlow || Math.hypot(fires.glow.x - P.x, fires.glow.z - P.z) < 12);
+  grass.setLight(env.light.amb, env.light.sun, fireNear ? fires.glow : lampGlow || (fires.glow.strength > 0 ? fires.glow : null)); // the grass shows a fire's glow, or the lantern's
   updateDayNight(dt);
   fires.update(dt, now);
   fx.update(dt);
@@ -1310,6 +1358,8 @@ function step(now) {
 }
 
 let socialT = 0, hudT = 0, radarT = 0;
+const walksGreeted = new Set();
+const WALK_BLURB = { sequoia: 'A park of tall copper trees, two rows to a side', reeds: 'A path winding through a sea of silver grass', maple: 'Maples crowd in on every side' };
 const rmArrow = document.getElementById('rmArrow');
 const radarCv = document.getElementById('radarCv');
 const buffsEl = document.getElementById('buffs');
@@ -1324,7 +1374,13 @@ function socialTick(dt) {
   if ((hudT -= dt) <= 0) {
     hudT = 0.5;
     buffsEl.innerHTML = buffChips(progress).map((t) => `<span>${t}</span>`).join('');
-    compassEl.hidden = !crafting.has('compass');
+    // stepping onto an autumn walk: its name, once a visit
+    const wk = walkAt(P.x, P.z);
+    if (wk && wk.d < wk.w.K.half * 0.8 && !walksGreeted.has(wk.w.id)) {
+      walksGreeted.add(wk.w.id);
+      progress.toast('Place', tt(wk.w.K.name), tt(WALK_BLURB[wk.w.kind]));
+    }
+    compassEl.hidden = true; // the compass is an item now: taken out of the bag (compassView.js)
     if (!compassEl.hidden) {
       const site = mines.nearestSite(P.x, P.z);
       if (!site) compassEl.textContent = tt('Compass · no mine nearby');
@@ -1370,6 +1426,14 @@ function begin(cont) {
   wdb.myCamps().then((list) => { if (list.length) myCamps = list; });
   wdb.nearby(P.x, P.z, true).then(loadNearby);
   if (!cont && DEBUG.has('at')) { const [x, z] = DEBUG.get('at').split(',').map(Number); if (isFinite(x) && isFinite(z)) { P.x = x; P.z = z; } }
+  if (DEBUG.has('walk')) { // testing aid: ?walk=sequoia|reeds|maple starts you at the nearest such walk, looking down it
+    const kind = DEBUG.get('walk'), list = [];
+    for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) { const w = walkOf(i, j); if (w && (!WALK_KINDS[kind] || w.kind === kind)) list.push(w); }
+    list.sort((a, b) => Math.hypot(a.mid.x - P.x, a.mid.z - P.z) - Math.hypot(b.mid.x - P.x, b.mid.z - P.z));
+    const w = list[0];
+    if (w) { P.x = w.pts[4]; P.z = w.pts[5]; P.face = Math.atan2(w.pts[8] - w.pts[4], w.pts[9] - w.pts[5]); cam.yaw = P.face + Math.PI; }
+  }
+  if (DEBUG.has('autumn') || DEBUG.has('winter')) { const a = seasons.place(P.x, P.z); P.x = a.x; P.z = a.z; P.face = a.face; cam.yaw = a.face + Math.PI; }
   if (DEBUG.has('t')) pinTime(parseFloat(DEBUG.get('t')) || 0);
   if (DEBUG.has('lvl')) progress.state.lvl = Math.max(1, parseInt(DEBUG.get('lvl'), 10) || 1); // testing aid
   if (DEBUG.has('wood')) progress.addItem('wood', parseInt(DEBUG.get('wood'), 10) || 0);

@@ -10,5 +10,5 @@ export const supabase = createClient(SUPABASE_URL, KEY, {
   auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true, autoRefreshToken: true },
   // the realtime heartbeat runs in a worker: a tab in the background (its timers slowed to once a minute) keeps
   // its connection instead of being dropped and missing what the others say
-  realtime: { worker: true },
+  realtime: typeof Worker !== 'undefined' ? { worker: true } : {}, // (Node, in the tests, has none)
 });

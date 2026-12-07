@@ -467,7 +467,7 @@ export function createCharacter(scene) {
   fitLantern();
   models.whenReady(fitLantern);
   const glow = new THREE.PointLight(0xffc070, 0, 13, 1.4); glow.position.set(0, 2.1, 0); glow.visible = false; root.add(glow);
-  let lanternOn = false, lanternBoost = 1;
+  let lanternOn = false, lanternBoost = 1, lanternHeld = 0; // held: 0..1, the lantern taken out of the bag and turned up
   lantern.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   lantern.visible = false;
 
@@ -541,6 +541,8 @@ export function createCharacter(scene) {
     apply,
     /** carry the lantern (in the left hand, lighting the way) */
     lantern(on) { lanternOn = !!on; },
+    /** k 0..1: the lantern out in your hand, turned up bright (inventory double-tap) */
+    lanternHold(k) { lanternHeld = Math.max(0, Math.min(1, Number(k) || 0)); },
     /** a crafted lantern throws its light further (1 = the plain one) */
     lanternBoost(k) { lanternBoost = Math.max(1, Number(k) || 1); },
     /** take this character out of the world (other players who leave) */
@@ -739,14 +741,16 @@ export function createCharacter(scene) {
       } else stick.visible = false;
       axe.visible = !!(target && target.axe);
       pick.visible = !!(target && target.pick);
-      lantern.visible = lanternOn;
-      if (lanternOn) {
+      const lit = lanternOn || lanternHeld > 0;
+      lantern.visible = lit;
+      if (lit) {
         J.handL.getWorldPosition(lanternAt);
         root.worldToLocal(lanternAt);
         lantern.position.set(lanternAt.x + 0.02, lanternAt.y - 0.2, lanternAt.z + 0.02);
         glow.visible = true;
-        glow.intensity = (5.4 + Math.sin(performance.now() * 0.007) * 0.5) * lanternBoost;
-        glow.distance = 13 * lanternBoost;
+        const up = 1 + lanternHeld * 1.6; // turned up: a wide pool of light round you
+        glow.intensity = (5.4 + Math.sin(performance.now() * 0.007) * 0.5) * lanternBoost * (lanternOn ? Math.max(1, up * 0.7) : up * lanternHeld);
+        glow.distance = 13 * lanternBoost * up;
         glass.scale.setScalar(1 + (lanternBoost - 1) * 0.15);
       }
       else { glow.visible = false; glow.intensity = 0; }
