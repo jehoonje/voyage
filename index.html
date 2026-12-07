@@ -52,7 +52,6 @@
   </div>
   <div id="place" class="hud"><b id="placeName">—</b><small id="placeBiome"></small><small id="placeFirst" hidden></small></div>
   <div id="names" class="hud" aria-hidden="true"></div>
-  <div id="online" class="hud" hidden></div>
   <button id="mapBtn" class="hud icon-btn" aria-label="Open map" data-i18n-aria>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg>
   </button>
@@ -198,7 +197,7 @@
     <canvas id="mapCv"></canvas>
     <div id="mapTop">
       <div><h2 data-i18n>Explorer's Map</h2><p id="mapStat"></p></div>
-      <button id="closeMap" class="close-x" aria-label="Close" data-i18n-aria>✕</button>
+      <div id="mapRight"><span id="mapOnline"></span><button id="closeMap" class="close-x" aria-label="Close" data-i18n-aria>✕</button></div>
     </div>
     <div id="legend"></div>
     <div class="mbtns">

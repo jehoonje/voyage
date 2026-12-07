@@ -1,8 +1,8 @@
 // Paragliding (Lv.8): jump off somewhere high — or stand at the edge of a slope facing down it — and open a
 // wing. The flight is a small physics model rather than a script:
 //   · airspeed eases to a trim speed (9 m/s; 12.5 with the speed bar, i.e. holding Run);
-//   · the wing sinks ~1.2 m/s in a straight line, more in a turn (a banked wing has less lift to hold you up)
-//     and more on the speed bar;
+//   · the wing sinks ~1 m/s in a straight line (0.95; 1.7 on the speed bar), more in a turn (a banked wing has
+//     less lift to hold you up);
 //   · steering banks the wing toward where the stick points, and the turn rate follows the bank;
 //   · air rising up a slope you fly at (ridge lift) can hold you up or carry you higher;
 //   · coming out of a fall, the canopy's opening shock brakes the drop over about a second.
@@ -15,7 +15,7 @@ import { GLIDE_LVL } from './progress.js';
 export { GLIDE_LVL };
 
 const TRIM = 9, BAR = 12.5;          // m/s airspeed: hands up / speed bar
-const SINK = 1.2, BAR_SINK = 2.1;    // m/s sink rate in a straight line
+const SINK = 0.95, BAR_SINK = 1.7;  // m/s sink rate in a straight line (a slow, long glide)
 const MAX_BANK = 0.55;               // rad
 const G = 9.8;
 const DEPLOY_CLEAR = 3.2;            // metres of air under your feet before the wing will open in a fall

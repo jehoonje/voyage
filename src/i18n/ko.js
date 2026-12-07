@@ -173,6 +173,7 @@ export default {
   'Compass · no mine nearby': '나침반 · 근처에 광산 없음', 'Compass · mine {d} m {dir}': '나침반 · 광산 {dir} {d}m',
   'ahead': '앞', 'ahead right': '오른쪽 앞', 'right': '오른쪽', 'behind right': '오른쪽 뒤', 'behind': '뒤', 'behind left': '왼쪽 뒤', 'left': '왼쪽', 'ahead left': '왼쪽 앞',
   '{n} explorer nearby': '근처 탐험가 {n}명', '{n} explorers nearby': '근처 탐험가 {n}명',
+  'Online: {n}': '현재 접속자 {n}명', 'Explorers online': '지금 접속한 탐험가',
   'Your first walk counts': '첫 여정 완료!', 
   'Start the walk': '시작하기',
   'Your progress now lives in your account': '진행 상황이 계정에 저장돼요', 'Pick it up on any device': '어떤 기기에서든 이어서 플레이하세요',

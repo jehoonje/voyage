@@ -85,7 +85,7 @@ const draw = (now) => post.render(scene, camera, now / 1000, env.light.dusk, env
 
 const env = createEnvironment(scene);
 const world = new ChunkManager(scene);
-const DEBUG = new URLSearchParams(location.search); // testing aid: ?at=x,z  &t=0..1 (clock)  &w=weather  &net=local (tabs see each other)
+const DEBUG = new URLSearchParams(location.search); // testing aid: ?at=x,z  &t=0..1 (clock)  &w=weather  &net=local (tabs see each other)  &as=<id> (stand in for an account)
 const NET_LOCAL = DEBUG.get('net') === 'local';
 syncClock();
 const weather = createWeather(scene, { force: DEBUG.get('w') });
@@ -148,12 +148,15 @@ if (NET_LOCAL) window.__net = net; // testing aid
 let myCamps = []; // { id, x, y, z, litUntil } — your camps, for travelling between them
 let placeFirst = null;
 const myName = () => progress.state.name || 'Explorer';
+/** a new explorer's name, ready in the creator: 탐험가1234 / Explorer1234 (no space, four digits) */
+const defaultName = () => tt('Explorer') + (1000 + Math.floor(Math.random() * 9000));
 
 const hudLayout = createHudLayout(); // the top of the screen: nothing in the middle runs into the card or the buttons
 const map = createMap(progress, () => P, {
   getCamps: () => myCamps.map((c) => ({ ...c, lit: c.litUntil > serverNow() })),
   getSigns: () => signs.list,
   getSpotted: () => lookouts.spottedFires,
+  getOnline: () => net.onlinePeers,
   placeNote: () => (placeFirst ? (placeFirst === 'you' ? tt('you found this region first') : tt('first found by {name}', { name: placeFirst })) : ''),
   onTravel: travelTo,
 });
@@ -216,7 +219,8 @@ const input = createInput({
     if (!actions.busy && !raft.aboard && !camp.busy && !camp.observing && !lookouts.holding) { const was = P.grounded; physics.jump(P); if (P.vy > 0 || !P.grounded) { tour.event('jump'); if (was) sfx.play('jump', { jitter: 0.08 }); } }
   },
   onMap: () => { if (!tour.active) map.toggle(); },
-  onLook(dx, dy) { cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); tour.look(dx, dy); },
+  // drag the world with your thumb: push left and the scenery follows your thumb, bringing the right side round
+  onLook(dx, dy) { cam.yaw += dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); tour.look(dx, dy); },
   // d > 0 zooms out; multiplicative so it feels the same near and far
   onZoom(d) { cam.dist = clamp(cam.dist * Math.exp(d * 0.0015), DIST_MIN, DIST_MAX); },
 });
@@ -931,7 +935,7 @@ function step(now) {
 let socialT = 0, hudT = 0, radarT = 0;
 const rmArrow = document.getElementById('rmArrow');
 const radarCv = document.getElementById('radarCv');
-const onlineEl = document.getElementById('online'), buffsEl = document.getElementById('buffs');
+const buffsEl = document.getElementById('buffs');
 const compassEl = document.getElementById('compass');
 function socialTick(dt) {
   if ((socialT -= dt) <= 0) { socialT = 3; wdb.nearby(P.x, P.z).then(loadNearby); }
@@ -954,8 +958,6 @@ function socialTick(dt) {
         compassEl.textContent = tt('Compass · mine {d} m {dir}', { d: Math.round(d), dir: tt(dir) });
       }
     }
-    const n = net.count;
-    onlineEl.hidden = n === 0; onlineEl.textContent = ttn(n, '{n} explorer nearby', '{n} explorers nearby');
   }
 }
 
@@ -963,11 +965,11 @@ function begin(cont) {
   const pos = cont ? progress.load() : null;
   if (pos) { P.x = pos.x; P.z = pos.z; }
   else { [P.x, P.z] = findNiceSpawn() || findSpawn(); progress.reset(); progress.addItem('wood', 5); } // a little wood to start with
-  // your public name: from the creator, else what you had, else a random one
+  // your public name: from the creator, else what you had, else a fresh 탐험가1234
   const typed = cleanName(document.getElementById('crName').value);
   if (document.getElementById('crName').value.trim()) progress.setName(typed);
-  else if (!progress.state.name) progress.setName(tt('Explorer') + ' ' + (1000 + Math.floor(Math.random() * 9000)));
-  net.setMe({ id: store.uid || 'g-' + Math.random().toString(36).slice(2, 12), name: myName(), look: hero.spec });
+  else if (!progress.state.name) progress.setName(defaultName());
+  net.setMe({ id: DEBUG.get('as') || store.uid || 'g-' + Math.random().toString(36).slice(2, 12), name: myName(), look: hero.spec });
   net.start();
   bots.start(P);
   if (!pos) setTimeout(botCamp, 400); // new here: someone's already got a fire going close by (once the trees are in)
@@ -1072,7 +1074,8 @@ const creator = createCreator({ renderer, hero, onDone: () => { resize(); begin(
 function openCreator(cont) {
   pendingCont = cont;
   const nameEl = document.getElementById('crName');
-  nameEl.value = (store.get('mjdr-save') || {}).name || '';
+  // a new explorer already has a name to keep or change (탐험가1234, no space); carrying on keeps the old one
+  nameEl.value = cont ? ((store.get('mjdr-save') || {}).name || progress.state.name || '') : defaultName();
   nameEl.disabled = cont; // carrying on keeps the name others already know you by; only a new start picks one
   nameEl.closest('.cr-name').classList.toggle('locked', cont);
   startEl.hidden = true;

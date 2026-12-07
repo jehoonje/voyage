@@ -9,6 +9,11 @@
 //   ev   one-offs: an emote, a catch, a fire or a sign appearing, a fire going out
 //
 // Transports: Supabase Realtime broadcast, or (testing, ?net=local) BroadcastChannel between tabs.
+//
+// Presence: the cells only carry what is close by, so a second, world-wide presence channel says who is
+// online anywhere on the continent and roughly where they stand ({ id, name, x, z }). The map draws them,
+// the HUD counts them. Supabase's own presence is used in the real game; ?net=local stands in with the same
+// BroadcastChannel the cells use (a heartbeat and a goodbye). One entry per open tab, bots never appear.
 import * as THREE from 'three';
 import { supabase } from './supabase.js';
 import { createCharacter, sanitize } from './character/character.js';
@@ -21,6 +26,7 @@ const CELL = 512, SEND_MOVING = 0.25, SEND_IDLE = 3, HELLO_EVERY = 10, FORGET_AF
 // anyone holding the public key can post to a cell, so a flood is capped on arrival:
 // at most MAX_PEERS strangers are tracked at once, and each one gets a small message budget
 const MAX_PEERS = 40, BURST = 30, REFILL = 12; // messages: a burst of 30, then 12 a second
+const WORLD = 'presence:world', PRESENCE_EVERY = 2.5, PRESENCE_BEAT = 10, PRESENCE_MAX = 200, PRESENCE_FORGET = 30;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const LOOK_KEYS = Object.keys(DEFAULT_SPEC);
 
@@ -37,10 +43,21 @@ function supabaseTransport() {
   return {
     join(name, onMsg) {
       const ch = supabase.channel(name, { config: { broadcast: { self: false, ack: false } } });
+      let ready = false;
+      const held = [], waiters = []; // said before the channel was listening: kept, then sent
+      const post = (m) => ch.send({ type: 'broadcast', event: 'm', payload: m }).catch(() => {});
       ch.on('broadcast', { event: 'm' }, ({ payload }) => onMsg(payload));
-      ch.subscribe();
+      ch.subscribe((status) => {
+        if (status !== 'SUBSCRIBED') return;
+        ready = true;
+        for (const m of held.splice(0)) post(m);
+        for (const fn of waiters.splice(0)) { try { fn(); } catch { /* a waiter's own problem */ } }
+      });
       return {
-        send(m) { ch.send({ type: 'broadcast', event: 'm', payload: m }).catch(() => {}); },
+        get ready() { return ready; },
+        /** run once the channel is listening (now, if it already is) */
+        onReady(fn) { if (ready) { try { fn(); } catch { /* the callback's own problem */ } } else waiters.push(fn); },
+        send(m) { if (ready) post(m); else if (held.length < 32) held.push(m); },
         leave() { supabase.removeChannel(ch); },
       };
     },
@@ -56,14 +73,92 @@ function localTransport() {
   };
 }
 
+/* the world-wide "who is online" channel: Supabase presence, or a heartbeat over BroadcastChannel */
+function supabasePresence() {
+  return {
+    join(key, onSync) {
+      let pending = null, ready = false;
+      const ch = supabase.channel(WORLD, { config: { presence: { key } } });
+      const read = () => { try { onSync(ch.presenceState()); } catch { /* channel closing */ } };
+      ch.on('presence', { event: 'sync' }, read);
+      ch.on('presence', { event: 'join' }, read);
+      ch.on('presence', { event: 'leave' }, read);
+      ch.subscribe((status) => { if (status === 'SUBSCRIBED') { ready = true; if (pending) ch.track(pending).catch(() => {}); read(); } });
+      return {
+        track(state) { pending = state; if (ready) ch.track(state).catch(() => {}); },
+        leave() { try { ch.untrack().catch(() => {}); } catch { /* already gone */ } supabase.removeChannel(ch); },
+      };
+    },
+  };
+}
+function localPresence() {
+  return {
+    join(key, onSync) {
+      const bc = new BroadcastChannel('voyage-' + WORLD);
+      const others = new Map(); // session key → { state, at }
+      let mine = null;
+      // hand the net the same shape Supabase's presenceState() has: { key: [state] }
+      const emit = () => onSync(Object.fromEntries([...others].map(([k, v]) => [k, [v.state]])));
+      const beat = () => {
+        const now = performance.now() / 1000;
+        let gone = false;
+        for (const [k, v] of others) if (now - v.at > PRESENCE_FORGET) { others.delete(k); gone = true; }
+        if (gone) emit();
+        if (mine) bc.postMessage({ k: key, s: mine });
+      };
+      bc.onmessage = (e) => {
+        const m = e.data;
+        if (!m || typeof m !== 'object' || typeof m.k !== 'string' || m.k === key) return;
+        if (m.bye) { if (others.delete(m.k)) emit(); return; }
+        others.set(m.k, { state: m.s, at: performance.now() / 1000 });
+        emit();
+      };
+      const timer = setInterval(beat, 2000), bye = () => bc.postMessage({ k: key, bye: 1 });
+      addEventListener('pagehide', bye);
+      return {
+        track(state) { mine = state; bc.postMessage({ k: key, s: state }); },
+        leave() { clearInterval(timer); removeEventListener('pagehide', bye); bye(); bc.close(); },
+      };
+    },
+  };
+}
+
 export function createNet({ scene, camera, local = false, onEvent }) {
   const transport = local ? localTransport() : supabaseTransport();
-  const me = { id: null, name: 'Explorer', look: null };
+  const presence = local ? localPresence() : supabasePresence();
+  // who is online anywhere, by their presence key (this tab's own entry is left out)
+  const online = new Map(); // key → { id, name, x, z }
+  const sessionKey = Math.random().toString(36).slice(2, 10); // two tabs of one player are two connections
+  /* The id others see me by. One account on two devices or two tabs is two players, so it is not the
+     account id alone: the session's own suffix keeps them apart, inside the 64-character ID_RE. */
+  const peerIdOf = (base) => {
+    const stem = (typeof base === 'string' ? base.replace(/[^A-Za-z0-9_-]/g, '') : '').slice(0, 48) || 'g';
+    const id = stem + '-' + sessionKey;
+    return ID_RE.test(id) ? id : 'g-' + sessionKey;
+  };
+  let presenceCh = null, presenceKey = null, presenceAt = 0, presenceSig = '', presenceBeat = 0;
+  const me = { id: null, base: null, name: 'Explorer', look: null };
   const joined = new Map(); // cell key → channel
   const peers = new Map();
   // timers run on the wall clock (not frame time, which is capped when frames are slow)
   let home = null, sendAt = 0, helloAt = 0, lastSig = '', whoT = 0, enabled = false;
   const labels = document.getElementById('names');
+
+  /** presence state ({ key: [state] }) → the others online, and only them */
+  function readPresence(state) {
+    if (!state || typeof state !== 'object') return;
+    const seen = new Set();
+    for (const key of Object.keys(state)) {
+      if (key === presenceKey || seen.size >= PRESENCE_MAX) continue;
+      const list = state[key], last = Array.isArray(list) ? list[list.length - 1] : list;
+      if (!last || typeof last !== 'object') continue;
+      const id = typeof last.id === 'string' && ID_RE.test(last.id) ? last.id : key;
+      online.set(key, { id, name: cleanName(last.name), x: num(last.x), z: num(last.z) });
+      seen.add(key);
+    }
+    for (const key of [...online.keys()]) if (!seen.has(key)) online.delete(key);
+  }
+  function startPresence() { if (!presenceCh) presenceCh = presence.join((presenceKey = me.id || 'g-' + sessionKey), readPresence); }
 
   const cellOf = (x, z) => [Math.floor(x / CELL), Math.floor(z / CELL)];
   function wanted(x, z) {
@@ -80,7 +175,13 @@ export function createNet({ scene, camera, local = false, onEvent }) {
     let fresh = false;
     for (const k of want) if (!joined.has(k)) { joined.set(k, transport.join('cell:' + k, receive)); fresh = true; }
     const [i, j] = cellOf(x, z), h = i + ':' + j;
-    if (h !== home || fresh) { home = h; setTimeout(hello, 400); } // say hello once the channels are up
+    if (h !== home || fresh) { home = h; helloSoon(h); } // say hello once the channels are up
+  }
+  /** greet the cell as soon as its channel is listening (a fixed delay can land first and be lost) */
+  function helloSoon(cell) {
+    const ch = joined.get(cell);
+    if (ch && ch.onReady) ch.onReady(() => { if (home === cell) hello(); });
+    else setTimeout(hello, 400);
   }
 
   function peer(id) {
@@ -156,17 +257,24 @@ export function createNet({ scene, camera, local = false, onEvent }) {
   return {
     get count() { let n = 0; for (const p of peers.values()) if (p.char && p.char.root.visible) n++; return n; },
     get peers() { return peers; },
+    /** everyone online in the world, you included (1 when nobody else is) */
+    get online() { return 1 + online.size; },
+    /** the other explorers online, anywhere: [{ id, name, x, z }] for the map */
+    get onlinePeers() { return [...online.values()]; },
     /** testing aid */
     debug() { return [...peers.values()].map((p) => ({ id: p.id, name: p.name, look: !!p.look, char: !!p.char, ready: p.char ? p.char.ready : false, buf: p.buf.length, vis: p.char ? p.char.root.visible : false })); },
     /** who you are to others; call again when your name or look changes */
     setMe({ id, name, look }) {
-      if (id) me.id = id;
+      if (id && id !== me.base) { me.base = id; me.id = peerIdOf(id); }
       if (name) me.name = cleanName(name);
       if (look) me.look = look;
       if (enabled) hello();
     },
-    start() { enabled = true; },
-    stop() { enabled = false; for (const ch of joined.values()) ch.leave(); joined.clear(); home = null; for (const p of [...peers.values()]) drop(p); },
+    start() { enabled = true; startPresence(); },
+    stop() {
+      enabled = false; for (const ch of joined.values()) ch.leave(); joined.clear(); home = null; for (const p of [...peers.values()]) drop(p);
+      if (presenceCh) { presenceCh.leave(); presenceCh = null; } online.clear();
+    },
     /** a one-off event to the players around you */
     event(e, data = {}) { if (enabled) send({ t: 'ev', e, ...data }); },
     /** s: { x, y, z, face, speed, swim, grounded, sitting, fishing } */
@@ -181,6 +289,15 @@ export function createNet({ scene, camera, local = false, onEvent }) {
         send({ t: 'st', x: +s.x.toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), f: +s.face.toFixed(3), v: +s.speed.toFixed(2), sw: s.swim, si: s.sitting, fi: s.fishing, g: s.grounded });
       }
       if (wall >= helloAt) { helloAt = wall + HELLO_EVERY; hello(); }
+      // tell the whole world where I am standing (only when it changes, and now and then anyway)
+      if (presenceCh && wall >= presenceAt) {
+        presenceAt = wall + PRESENCE_EVERY;
+        const sig = `${s.x.toFixed(0)},${s.z.toFixed(0)},${me.name}`;
+        if (sig !== presenceSig || wall >= presenceBeat) {
+          presenceSig = sig; presenceBeat = wall + PRESENCE_BEAT;
+          presenceCh.track({ id: me.id, name: me.name, x: +s.x.toFixed(1), z: +s.z.toFixed(1) });
+        }
+      }
 
       // draw the players around me
       const now = performance.now() / 1000, rt = now - DELAY;
