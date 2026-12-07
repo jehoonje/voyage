@@ -1,6 +1,6 @@
 // Korean. Keys are the English text exactly as the game writes it; {name} places are filled in by t().
 // Voice: a Korean mobile game, not a translation. Short 해요체 for messages, plain nouns on buttons,
-// and the words players already use as they are — Lv, XP, HIT!, 릴, 텐션, 슬롯, 해금, 버프, 채굴.
+// and the words players already use as they are — Lv, XP, HIT!, 릴, 텐션, 슬롯, 버프, 채굴. (Not 해금: say 'Lv.N에 사용 가능'.)
 // Wood is 목재 (the resource) so it never reads as 나무 (a tree). The title is "Echo".
 /* eslint-disable quote-props */
 export default {
@@ -141,7 +141,7 @@ export default {
   'Roast a fish': '물고기 구워 먹기',
   'Cast': '낚시하기', 'Fishing · Lv.{n}': '낚시 · Lv.{n}', 'Put out the fire': '불 끄기', 'Chop': '나무 베기',
   'Take down your sign': '내 팻말 치우기',
-  'Unlocks at Lv.{n}': 'Lv.{n}에 해금', 'You are Lv.{n} · explore to level up': '현재 Lv.{n} · 탐험하면 레벨이 올라요',
+  'Unlocks at Lv.{n}': 'Lv.{n}에 사용 가능', 'You are Lv.{n} · explore to level up': '현재 Lv.{n} · 탐험하면 레벨이 올라요',
 
   /* ---------- the Make menu ---------- */
   'Cook a fish': '물고기 구워 먹기', 'Eat it for a speed boost': '먹으면 잠깐 이동 속도 UP', 'No fish in your bag': '가방에 물고기가 없어요',
@@ -221,10 +221,10 @@ export default {
   'Common': '일반', 'Uncommon': '고급', 'Rare': '희귀', 'Biting now': '지금 잡혀요',
   'First caught: {where}': '첫 포획: {where}', 'best': '최대',
   '{n} / 9 terrains found · each gives a perk': '지형 {n} / 9 발견 · 지형마다 보너스',
-  'Find it to unlock · {perk}': '발견하면 해금 · {perk}',
+  'Find it to unlock · {perk}': '발견하면 사용 가능 · {perk}',
   'Mines found': '발견한 광산', 'Timbered tunnels in the mountains, with ore in the walls': '광석이 박힌 산속 갱도',
   'Altars opened': '열어 본 제단', 'Runes touched in the order the marks show': '표식 순서대로 룬을 터치해서 열어요',
-  'Rides unlocked': '해금한 탈것', 'Scooter, buggy, hovercraft': '킥보드, 버기, 호버크래프트',
+  'Rides unlocked': '사용 가능한 탈것', 'Scooter, buggy, hovercraft': '킥보드, 버기, 호버크래프트',
   'Gear made': '제작한 장비', 'Pickaxe, lantern, boots, compass': '곡괭이, 랜턴, 부츠, 나침반',
   'Fish recorded': '도감 등록 물고기', 'In your field guide': '도감에 등록됨',
   'Terrains walked': '방문한 지형', 'Out of nine': '총 9곳',
@@ -292,7 +292,7 @@ export default {
   'Rough ground and shallow fords · the fastest': '험한 길·얕은 물도 OK · 최고 속도',
   'Glides over land and water alike': '땅이든 물이든 미끄러지듯 달려요',
   'One moment': '잠시만요', 'That ride is still loading': '탈것을 불러오는 중이에요',
-  '{ride} is locked': '{ride} 잠김', 'Unlocks at Lv.{n} · you are Lv.{lvl}': 'Lv.{n}에 해금 · 현재 Lv.{lvl}',
+  '{ride} is locked': '{ride} 아직 사용 불가', 'Unlocks at Lv.{n} · you are Lv.{lvl}': 'Lv.{n}에 사용 가능 · 현재 Lv.{lvl}',
   'Get off first': '먼저 내려 주세요', "You're already riding": '이미 타고 있어요', 'No room here': '여기엔 공간이 없어요',
   'Try a few steps into the open': '몇 걸음 트인 곳으로 가 보세요', '{ride} brought over': '{ride} 호출 완료', 'Get on when you are ready': '준비되면 타세요',
   '{ride} ready': '{ride} 준비 완료', 'Get out of the water first': '먼저 물 밖으로 나와 주세요', 'Call it from dry ground': '마른 땅에서 호출하세요',
@@ -491,4 +491,23 @@ export default {
   'The whole map is lit': '지도가 모두 밝혀졌어요', 'Back to your own map': '내가 다닌 지도로 돌아왔어요', 'Do it again to put it back': '한 번 더 하면 원래대로 돌아와요',
   'No one has been here before you': '아무도 와 본 적 없는 곳이에요', '{n} regions': '지역 {n}곳', '{n} found first': '{n}곳 첫 발견', 'found first': '첫 발견',
   'Camera turns with the joystick': '조이스틱 방향으로 카메라도 회전', 'Turning the camera turns your walk': '카메라 회전 시 캐릭터 방향도 회전',
+  "Explorer's tip": '탐험가의 팁',
+  'From Lv.8 you can paraglide: stand at a cliff edge facing the drop, or jump from high ground, and press Paraglide.': 'Lv.8부터 패러글라이딩을 할 수 있어요. 절벽 끝에서 아래를 보고 서거나 높은 곳에서 뛰어내린 뒤 「패러글라이딩」을 누르세요.',
+  'Iron, copper and coal come from the seams inside mines: walk in and swing at a seam (E).': '철광석·구리·석탄은 광산 안의 광맥에서 나와요. 광산에 들어가 광맥 앞에서 캐세요(E).',
+  "Crystal glints in mine seams too, and lies in a ruin's altar: light its runes in the order the marks show.": '수정은 광산 광맥에서도 나오고, 유적 제단 안에도 있어요. 제단의 점 개수 순서대로 룬을 밝히세요.',
+  'Make a Sturdy Pickaxe (2 iron, 3 wood): seams break in two swings and give an extra ore.': '튼튼한 곡괭이(철광석 2, 나무 3)를 만들면 광맥이 두 번에 깨지고 광석을 하나 더 줘요.',
+  'Cook a fish at a lit campfire and eat it: you walk faster for a while, and rarer fish make bites come sooner.': '켜진 모닥불에서 물고기를 구워 먹으면 한동안 더 빨리 걸어요. 희귀한 물고기일수록 입질도 빨라져요.',
+  'Glow caps in shady woods and old jungle carvings let you see more of the map for two minutes.': '그늘진 숲의 빛버섯과 정글의 옛 조각을 살펴보면 2분 동안 지도를 더 넓게 밝혀요.',
+  'A soak in a mountain hot spring makes you 20% faster for three minutes.': '산속 온천에 몸을 담그면 3분 동안 20% 빨라져요.',
+  'Every new kind of land you set foot on gives a lasting perk: more bag slots, longer strides, quicker bites.': '새로운 지형을 처음 밟을 때마다 영구 능력이 생겨요. 가방 칸, 달리기 속도, 입질 속도 등이에요.',
+  'Settings (the gear, top right): choose whether the camera follows you and whether turning it turns your walk.': '설정(오른쪽 위 톱니바퀴)에서 카메라가 따라올지, 카메라를 돌릴 때 걷는 방향도 바뀔지 고를 수 있어요.',
+  'Settings also turn off the centre notices and the sound effects.': '설정에서 화면 가운데 알림과 효과음도 끌 수 있어요.',
+  'Tap the small map (top left) for the whole map: mines, ruins and lookouts you have found are on it.': '왼쪽 위 작은 지도를 누르면 전체 지도가 열려요. 찾은 광산·유적·전망대가 표시돼요.',
+  'Climb a treehouse lookout in the forest and look through its spyglass: a wide stretch of map is charted at once.': '숲의 트리하우스 전망대에 올라 단안경을 보면 넓은 지역이 한 번에 지도에 기록돼요.',
+  'Rides: a kick scooter from Lv.2, a trail buggy from Lv.4, a hovercraft from Lv.6 (the Rides button).': '탈것: Lv.2 킥보드, Lv.4 트레일 버기, Lv.6 호버크래프트(「탈것」 버튼).',
+  'By the water you can lash a raft from wood; a rowboat from Lv.5 and a motorboat from Lv.7.': '물가에서 나무로 뗏목을 만들 수 있어요. Lv.5부터 나룻배, Lv.7부터 모터보트도 있어요.',
+  'Pitch a tent from the Make menu and you can travel back to it from anywhere (the Travel button).': '「만들기」에서 텐트를 치면 어디서든 텐트로 돌아올 수 있어요(「이동」 버튼).',
+  'Face a tree and press E to chop it': '나무 앞에서 E를 눌러 베면 얻어요', 'Swing at the grey seams inside a mine': '광산 안 회색 광맥을 캐면 얻어요', 'Pale seams in mines · the altar of a ruin': '광산 안 투명한 광맥 · 유적 제단에서 얻어요',
+  'Lights': '라이트',
+  'Go to your tent': '텐트로 이동', 'Back to where you pitched it': '텐트를 친 곳으로 돌아가요', 'Travel to your tent?': '텐트로 이동할까요?', 'You will leave this place and arrive at your tent.': '지금 있는 곳을 떠나 텐트 앞으로 장소가 이동돼요.', 'Go': '이동', 'Step off the boat first': '먼저 배에서 내려 주세요', 'Land first': '먼저 착지해 주세요', 'You arrive at your tent': '텐트에 도착했어요',
 };

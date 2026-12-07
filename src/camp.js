@@ -100,6 +100,27 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
   }
 
   /** the tent and the little camp around it: a bedroll, a chair, a lantern by the door */
+  /* your name, small, over your tent (a sprite: it faces the camera from any side) */
+  let ownerName = '';
+  function nameTag(name) {
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
+    const c = cv.getContext('2d');
+    c.font = '600 30px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+    const w = Math.min(244, c.measureText(name).width + 28);
+    c.fillStyle = 'rgba(12,14,16,.55)';
+    c.beginPath(); c.roundRect ? c.roundRect(128 - w / 2, 10, w, 44, 22) : c.rect(128 - w / 2, 10, w, 44); c.fill();
+    c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(name, 128, 33, 230);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.NoColorSpace;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+    sp.scale.set(1.6, 0.4, 1); sp.position.y = 3.15; sp.renderOrder = 3; sp.name = 'nameTag';
+    return sp;
+  }
+  function tagTent(g) {
+    const old = g.getObjectByName('nameTag');
+    if (old) { g.remove(old); old.material.map.dispose(); old.material.dispose(); }
+    if (ownerName) g.add(nameTag(ownerName));
+  }
   function dressTent(g) {
     const m = models.make('bellTent', { fit: 'x', size: 3.6 });
     if (m) g.add(m);
@@ -107,6 +128,7 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
       const canvas = new THREE.Mesh(new THREE.ConeGeometry(1.7, 1.7, 9), new THREE.MeshLambertMaterial({ color: 0xc0764e }));
       canvas.position.y = 0.85; g.add(canvas);
     }
+    tagTent(g);
     const bed = models.make('sleepingBag', { fit: 'z', size: 1.9 });
     if (bed) { bed.position.set(1.95, 0.02, 0.45); bed.rotation.y = 0.5; g.add(bed); }
     const chair = models.make('campChair', { fit: 'y', size: 0.86 });
@@ -371,6 +393,10 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
     /** the telescope's own tilt clip is running (the barrel lifting to the sky) */
     get tilting() { return !!tilt && tilt.isRunning() && !tilt.paused; },
     pitchTent, rest, setTelescope, look, stopLooking,
+    /** your tent (a pitched one is kept in the save and stands until you pitch it somewhere else): { x, y, z, face } */
+    get tent() { return tent ? { x: tent.x, y: tent.y, z: tent.z, face: tent.face } : (progress.state.tent || null); },
+    /** the name written over your tent */
+    setOwner(name) { ownerName = (name || '').slice(0, 16); if (tent) tagTent(tent.g); },
     nearTent, nearScope, colliders, nextConstellation,
     starsSeen, total: CONSTELLATIONS.length,
     /** after a save loads: put back a tent and a telescope that were left standing */

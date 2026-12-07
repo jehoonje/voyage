@@ -18,6 +18,32 @@ import { models } from './glb.js';
 import { SWIM_Y, SWIM_DEPTH } from './physics.js';
 
 const REACH = 2.6; // how close you stand to board
+const LAMPED = new Set(['buggy', 'hover']);
+const LAMP_BULB = new THREE.SphereGeometry(0.075, 8, 6);
+// the beam: an open cone from the lamps forward, its far end soft (vertex alpha fades along it)
+const LAMP_BEAM = (() => {
+  const g = new THREE.CylinderGeometry(2.1, 0.22, 9, 16, 6, true).rotateX(Math.PI / 2).translate(0, -0.35, 4.5);
+  const p = g.attributes.position, c = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) { const f = Math.pow(1 - p.getZ(i) / 9, 1.6); c[i * 3] = 1 * f; c[i * 3 + 1] = 0.93 * f; c[i * 3 + 2] = 0.74 * f; }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return g;
+})();
+const LAMP_POOL = (() => {
+  const cv = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+  const g = new THREE.CircleGeometry(2.4, 24); g.scale(1, 1.7, 1);
+  if (cv) {
+    cv.width = cv.height = 64; const c = cv.getContext('2d'), gr = c.createRadialGradient(32, 32, 2, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,240,200,1)'); gr.addColorStop(0.55, 'rgba(255,230,180,.45)'); gr.addColorStop(1, 'rgba(255,220,160,0)');
+    c.fillStyle = gr; c.fillRect(0, 0, 64, 64);
+    g.userData.tex = new THREE.CanvasTexture(cv);
+  }
+  return g;
+})();
+const LAMP_MAT = {
+  bulb: new THREE.MeshBasicMaterial({ color: 0xfff3d2, toneMapped: false }),
+  beam: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }),
+  pool: new THREE.MeshBasicMaterial({ map: LAMP_POOL.userData.tex || null, color: 0xffe9bf, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 }),
+};
 const SUMMON_REACH = 4.2; // how far ahead a summoned ride will look for room
 const BLOCK_SAY = 2.6; // seconds between "too deep" / "too steep" messages
 
@@ -288,16 +314,54 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
   function make(kind, x, z, hdg) {
     const built = BUILDERS[VEHICLES[kind].art]();
     built.group.rotation.order = 'YXZ';
+    const lamps = LAMPED.has(kind) ? addLamps(built.group) : null;
     scene.add(built.group);
     return {
       kind, x, z, hdg, spd: 0, turnLean: 0, kick: 0, bump: 0, seed: Math.random() * 10,
-      g: built.group, wheels: built.wheels, steer: built.steer, fans: built.fans,
+      g: built.group, wheels: built.wheels, steer: built.steer, fans: built.fans, lamps,
       y: baseAt(kind, x, z) + VEHICLES[kind].clearance,
     };
   }
 
+  /* ---------- headlights (buggy and hovercraft) ----------
+     Not a real light (another lamp in the scene would make every material dearer to draw): two glowing lamps
+     on the nose, a soft beam of light ahead and a pool of light on the ground (or the water) where it lands. */
+  function addLamps(group) {
+    const box = new THREE.Box3().setFromObject(group);
+    const front = box.max.z - 0.05, y = box.min.y + (box.max.y - box.min.y) * 0.42, half = Math.max(0.18, box.max.x * 0.5);
+    const lamps = new THREE.Group();
+    for (const sx of [-1, 1]) {
+      const bulb = new THREE.Mesh(LAMP_BULB, LAMP_MAT.bulb);
+      bulb.position.set(sx * half, y, front);
+      lamps.add(bulb);
+    }
+    const beam = new THREE.Mesh(LAMP_BEAM, LAMP_MAT.beam);
+    beam.position.set(0, y, front);
+    lamps.add(beam);
+    lamps.visible = false;
+    group.add(lamps);
+    const pool = new THREE.Mesh(LAMP_POOL, LAMP_MAT.pool);
+    pool.visible = false; pool.renderOrder = 2;
+    scene.add(pool);
+    return { group: lamps, pool, on: false };
+  }
+  function setLamps(v, on) {
+    if (!v || !v.lamps) return false;
+    v.lamps.on = on; v.lamps.group.visible = on; v.lamps.pool.visible = on;
+    return true;
+  }
+  /** where the light lands, a few metres ahead on the ground or the water */
+  function poolStep(v) {
+    if (!v || !v.lamps || !v.lamps.on) return;
+    const d = 6.5, x = v.x + Math.sin(v.hdg) * d, z = v.z + Math.cos(v.hdg) * d;
+    const h = Math.max(sample(x, z).h, VEHICLES[v.kind].amphibious ? WATER_LEVEL : -Infinity);
+    v.lamps.pool.position.set(x, h + 0.08, z);
+    v.lamps.pool.rotation.set(-Math.PI / 2, v.hdg, 0, 'YXZ'); // lying flat, its long axis along the heading
+  }
+
   function remove() {
     if (!ride) return;
+    if (ride.lamps) scene.remove(ride.lamps.pool);
     scene.remove(ride.g); // geometry and materials are per-ride or shared by kind; the GC takes them
     ride = null;
     aboard = false;
@@ -369,6 +433,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     const here = !room(kind, P.x, P.z, P.face) ? { x: P.x, z: P.z, hdg: P.face } : null;
     if (!here && !parkSpot(kind)) { progress.toast('Ride', tt('No room here'), tt('Try a few steps into the open')); return false; }
     const D = VEHICLES[kind];
+    const fromWater = P.swim && D.amphibious; // out at sea: it comes to you at once and you are on it
     const arrive = () => {
       calling = null;
       const spot = (!room(kind, P.x, P.z, P.face) && { x: P.x, z: P.z, hdg: P.face }) || parkSpot(kind);
@@ -381,7 +446,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
       progress.gain(3);
       board(ride);
     };
-    if (!build || !build.start) { arrive(); return true; }
+    if (!build || !build.start || fromWater) { arrive(); return true; }
     const ok = build.start({ label: tt('Calling the {ride}', { ride: tt(D.name).toLowerCase() }), secs: SUMMON_SECS[kind], done: arrive, onCancel: () => { calling = null; }, compact: true });
     if (!ok) { progress.toast('Ride', tt('Your hands are full'), tt('Finish what you are doing first')); return false; }
     calling = kind; build.anchor(P.x, P.z);
@@ -397,7 +462,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
 
   function board(v = nearVehicle()) {
     if (!v || aboard) return false;
-    if (P.swim) { progress.toast('Ride', tt('Get out of the water first'), tt('Wade to the bank to get on')); return false; }
+    if (P.swim && !VEHICLES[v.kind].amphibious) { progress.toast('Ride', tt('Get out of the water first'), tt('Wade to the bank to get on')); return false; }
     const D = VEHICLES[v.kind];
     aboard = true;
     P.riding = true;
@@ -486,6 +551,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     v.roll = (v.roll || 0) + (roll - (v.roll || 0)) * k;
     v.g.position.set(v.x, v.y, v.z);
     v.g.rotation.set(-v.pitch, v.hdg, v.roll);
+    poolStep(v);
   }
 
   function say(v, reason) {
@@ -686,6 +752,12 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
 
   return {
     get riding() { return aboard; },
+    /** the ride you are on has headlights (buggy, hovercraft), and whether they are on */
+    get hasLamps() { return aboard && !!ride && !!ride.lamps; },
+    get lampsOn() { return !!ride && !!ride.lamps && ride.lamps.on; },
+    toggleLamps() { return aboard && ride ? setLamps(ride, !ride.lamps?.on) : false; },
+    /** how strong the light reads: faint by day, bright at night (0..1) */
+    lampGlow(k) { LAMP_MAT.beam.opacity = 0.05 + 0.13 * k; LAMP_MAT.pool.opacity = 0.12 + 0.5 * k; },
     /** a ride is being called (the gauge is filling) */
     get calling() { return calling; },
     get vehicle() { return ride; },

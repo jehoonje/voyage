@@ -303,7 +303,7 @@ function placeAt(x, z, face) {
 
 /* context button (chop / douse) and camp menu */
 const ctxBtn = document.getElementById('ctxBtn'), ctxAlt = document.getElementById('ctxAlt'), campBtn = document.getElementById('campBtn'), campMenu = document.getElementById('campMenu');
-let ctxMode = '', nearLook = null, nearTree = null, nearSign = null, nearFire = null, nearProp = null, nearOre = null, nearRune = null, ctxTimer = 0, menuKey = '';
+let tentOwner = null, ctxMode = '', nearLook = null, nearTree = null, nearSign = null, nearFire = null, nearProp = null, nearOre = null, nearRune = null, ctxTimer = 0, menuKey = '';
 const OreLabel = { iron: 'Mine iron', copper: 'Mine copper', coal: 'Mine coal', quartz: 'Mine crystal' };
 function refreshContext() {
   let mode = '', label = '', alt = '', altLabel = '';
@@ -374,6 +374,14 @@ function refreshContext() {
   const busy = (actions.busy && !actions.sitting) || raft.busy || props.busy || mines.busy || ruins.busy || lookouts.holding || camp.busy || camp.building || camp.observing; // sitting by a fire you can still open the camp menu
   document.body.classList.toggle('busy', busy); // aboard a raft the stick still rows, so it stays live
   document.body.classList.toggle('aboard', raft.aboard || vehicles.riding || glider.active); // emotes need both feet on the ground
+  document.body.classList.toggle('ride-lamp', vehicles.hasLamps); // buggy / hovercraft: a lights button, no jump
+  document.body.classList.toggle('has-tent', !!camp.tent); // the Travel tile, over Ride
+  if (camp.tent && tentOwner !== myName()) { tentOwner = myName(); camp.setOwner(tentOwner); } // your name over it, kept current
+  // fishing: its notices go small to the right; only the tug-of-war keeps them in the middle
+  // (a notice that began at the side stays there until it is gone, even if the line is reeled in meanwhile)
+  const sideNow = document.body.classList.contains('toast-side') && document.getElementById('toast').classList.contains('on');
+  document.body.classList.toggle('toast-side', (fishing.active && fishing.state !== 'fight') || (sideNow && fishing.state !== 'fight'));
+  { const lb = document.getElementById('lightBtn'); lb.classList.toggle('on', vehicles.lampsOn); lb.setAttribute('aria-pressed', vehicles.lampsOn); }
   // A menu opened on purpose stays open until the player closes it or picks an item: only an action
   // that takes the hands (or a raft being built) shuts it. While rowing, Make stays put — its
   // land actions show as disabled with the reason, so nothing is silently taken away.
@@ -475,7 +483,7 @@ function renderMenu() {
       + `<svg viewBox="0 0 24 24" aria-hidden="true">${WHEEL_ICON[k] || ''}</svg><b>${b}</b><small>${sm}</small></button>`;
   }).join('');
   const wood = progress.count('wood');
-  campMenu.innerHTML = `<div class="wh-head"><b>${tt('Make')}</b><span>${tt('Wood')} <i>${wood}</i></span><span>${tt('Iron ore')} <i>${progress.count('iron')}</i></span><span>${tt('Crystal')} <i>${progress.count('quartz')}</i></span></div>`
+  campMenu.innerHTML = `<div class="wh-head"><b>${tt('Make')}</b><span data-res="wood" role="button" tabindex="0">${tt('Wood')} <i>${wood}</i></span><span data-res="iron" role="button" tabindex="0">${tt('Iron ore')} <i>${progress.count('iron')}</i></span><span data-res="quartz" role="button" tabindex="0">${tt('Crystal')} <i>${progress.count('quartz')}</i></span></div>`
     + `<div class="wh-ring">${ring}<div class="wh-info" aria-live="polite"><b></b><small></small></div></div>`;
   menuKey = menuKeyNow();
   const first = campMenu.querySelector('.mi:not([disabled])') || campMenu.querySelector('.mi');
@@ -491,7 +499,24 @@ function wheelFocus(b) {
 }
 campMenu.addEventListener('pointerover', (e) => { const b = e.target.closest('.mi'); if (b) wheelFocus(b); });
 campMenu.addEventListener('focusin', (e) => { const b = e.target.closest('.mi'); if (b) wheelFocus(b); });
+/* tap a material at the top of the Make menu: where to get it rises from it and fades */
+const RES_HOW = {
+  wood: 'Face a tree and press E to chop it',
+  iron: 'Swing at the grey seams inside a mine',
+  quartz: 'Pale seams in mines · the altar of a ruin',
+};
+function resTip(el) {
+  const how = RES_HOW[el.dataset.res];
+  if (!how) return;
+  const r = el.getBoundingClientRect(), tip = document.createElement('div');
+  tip.className = 'res-tip'; tip.textContent = tt(how);
+  tip.style.left = `${Math.round(r.left + r.width / 2)}px`; tip.style.top = `${Math.round(r.top)}px`;
+  document.body.appendChild(tip);
+  tip.addEventListener('animationend', () => tip.remove());
+}
 campMenu.addEventListener('click', (e) => {
+  const res = e.target.closest('[data-res]');
+  if (res) { resTip(res); return; }
   const b = e.target.closest('[data-k]');
   if (!b) { if (!e.target.closest('.wh-info')) setMenu(false); return; } // off the ring: close
   if (b.disabled) { wheelFocus(b); return; } // say why it can't be made
@@ -539,7 +564,44 @@ const TIPS = [
 }
 // the bag's Map tab: the pause screen's map is the explorer's map itself
 document.getElementById('tabMap').addEventListener('click', () => { inventory.close(); if (!tour.active && !map.open) map.toggle(); });
-rideBtn.addEventListener('click', () => { setMenu(false); setEmoteMenu(false); vehicles.toggleMenu(); });
+rideBtn.addEventListener('click', () => { setMenu(false); setEmoteMenu(false); setTravelMenu(false); vehicles.toggleMenu(); });
+
+/* Travel: once you have a tent, a tile over Ride opens the places you can go. For now there is one: your
+   tent. Choosing it asks first (you are about to leave where you are), then takes you to its door. */
+const travelBtn = document.getElementById('travelBtn'), travelMenu = document.getElementById('travelMenu'), travelDlg = document.getElementById('travelDlg');
+function setTravelMenu(open) {
+  travelMenu.hidden = !open; travelBtn.setAttribute('aria-expanded', open);
+  if (open) { campMenu.hidden = true; setEmoteMenu(false); if (!document.getElementById('rideMenu').hidden) vehicles.toggleMenu(); }
+}
+travelBtn.addEventListener('click', () => setTravelMenu(travelMenu.hidden));
+travelMenu.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-go]');
+  if (!b) return;
+  setTravelMenu(false);
+  if (b.dataset.go === 'tent') { travelDlg.hidden = false; travelDlg.querySelector('.ok').focus(); }
+});
+document.getElementById('travelCancel').addEventListener('click', () => { travelDlg.hidden = true; });
+travelDlg.addEventListener('submit', (e) => { e.preventDefault(); travelDlg.hidden = true; goToTent(); });
+function goToTent() {
+  const t = camp.tent;
+  if (!t) return;
+  if (raft.aboard) { progress.toast('Travel', tt('Step off the boat first'), ''); return; }
+  if (glider.active) { progress.toast('Travel', tt('Land first'), ''); return; }
+  if (vehicles.riding) vehicles.dismount();
+  if (fishing.active) fishing.cancel();
+  if (actions.sitting) actions.leave();
+  emotes.stop();
+  const fade = document.getElementById('fade');
+  fade.classList.add('on');
+  setTimeout(() => {
+    // at the tent's door (it looks out along its face), turned toward the tent
+    const x = t.x + Math.sin(t.face) * 3, z = t.z + Math.cos(t.face) * 3;
+    placeAt(x, z, t.face + Math.PI);
+    wdb.nearby(x, z, true).then(loadNearby);
+    setTimeout(() => fade.classList.remove('on'), 300);
+    progress.toast('Travel', tt('You arrive at your tent'), '');
+  }, 480);
+}
 
 /* emotes */
 const emoteBtn = document.getElementById('emoteBtn'), emoteMenu = document.getElementById('emoteMenu');
@@ -757,9 +819,16 @@ function foldable(btn, cls, key, labels) {
   fold.addEventListener('click', (e) => { e.stopPropagation(); set(true); });
   mini.addEventListener('click', (e) => { e.stopPropagation(); set(false); });
 }
+/* headlights on the buggy and the hovercraft: the button where Run sits, or L */
+const lightBtn = document.getElementById('lightBtn');
+function toggleLamps() { if (vehicles.toggleLamps()) { lightBtn.classList.toggle('on', vehicles.lampsOn); lightBtn.setAttribute('aria-pressed', vehicles.lampsOn); } }
+lightBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); toggleLamps(); });
+addEventListener('keydown', (e) => { if (e.code === 'KeyL' && !e.repeat && vehicles.hasLamps && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) toggleLamps(); });
+
 /* the sound beds: what goes on around the player, each frame (one-shots are played where they happen) */
 const soundscape = createSoundscape();
 function sounds(sky, dt) {
+  vehicles.lampGlow(Math.max(env.light.night, env.light.dusk * 0.6)); // headlights read strongest in the dark
   sfx.listen(P.x, P.z);
   // the place you are in: forest, beach, a river … by day, night or rain; a cave inside a mine (soundscape.js)
   soundscape.update(dt, P.x, P.z, { night: env.light.night, sky, inside: !!mines.inside() });
@@ -1046,6 +1115,7 @@ function begin(cont) {
   hero.root.visible = true;
   started = true;
   sfx.music(null, 0, 2.5); // into the world: the menu music fades away (the game itself has none)
+  camp.setOwner(myName());
   camp.restore(); // a tent and a telescope left standing from last time
   models.whenReady(() => camp.restore());
 }

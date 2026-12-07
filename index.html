@@ -117,11 +117,16 @@
   <div id="joy" class="hud"><div id="knob"></div></div>
   <button id="runBtn" class="hud act-btn" aria-pressed="false" data-i18n>Run</button>
   <button id="jumpBtn" class="hud act-btn" data-i18n>Jump</button>
+  <button id="lightBtn" class="hud act-btn" aria-pressed="false" data-i18n>Lights</button>
   <button id="actFold" class="hud" type="button" aria-expanded="true" aria-label="Hide Ride, Emote and Make" data-i18n-aria><i aria-hidden="true"></i><span aria-hidden="true"><b></b><b></b><b></b></span></button>
   <button id="campBtn" class="hud act-btn sm" aria-expanded="false" aria-controls="campMenu" data-i18n>Make</button>
   <div id="campMenu" class="hud menu" hidden></div>
   <button id="rideBtn" class="hud act-btn sm" aria-expanded="false" aria-controls="rideMenu" data-i18n>Ride</button>
   <div id="rideMenu" class="hud menu" hidden></div>
+  <button id="travelBtn" class="hud act-btn sm" aria-expanded="false" aria-controls="travelMenu" data-i18n>Travel</button>
+  <div id="travelMenu" class="hud menu" hidden>
+    <button class="mi" data-go="tent"><b data-i18n>Go to your tent</b><small data-i18n>Back to where you pitched it</small></button>
+  </div>
   <button id="emoteBtn" class="hud act-btn sm" aria-expanded="false" aria-controls="emoteMenu" data-i18n>Emote</button>
   <div id="emoteMenu" class="hud menu" hidden>
     <button class="mi" data-emote="wave"><b data-i18n>Wave</b><small class="kb"><kbd>1</kbd></small></button>
@@ -146,6 +151,10 @@
     <label for="signText"><b data-i18n>Put up a sign</b><small data-i18n>Anyone passing by can read it · up to 40 characters</small></label>
     <input id="signText" maxlength="40" autocomplete="off" placeholder="e.g. Moonfins bite here at night" data-i18n-ph>
     <div class="dlg-row"><button type="button" id="signCancel" data-i18n>Cancel</button><button type="submit" class="ok" data-i18n>Put it up</button></div>
+  </form>
+  <form id="travelDlg" class="hud dlg" hidden>
+    <label><b data-i18n>Travel to your tent?</b><small data-i18n>You will leave this place and arrive at your tent.</small></label>
+    <div class="dlg-row"><button type="button" id="travelCancel" data-i18n>Cancel</button><button type="submit" class="ok" data-i18n>Go</button></div>
   </form>
   <div id="fade" aria-hidden="true"></div>
   <div id="scopeView" aria-hidden="true"></div>
