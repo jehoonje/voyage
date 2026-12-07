@@ -195,7 +195,8 @@ export function createEnvironment(scene, startTime = 0.3) {
   const touch = matchMedia('(pointer: coarse)').matches;
   const MAP = touch ? 1024 : 2048, EXT = touch ? 40 : 55;
   // the light sits this far back along its ray: far enough that ridges up-sun (peaks reach ~125 m) aren't clipped
-  const SUN_BACK = 300, SHADOW_STEP = Math.cos(THREE.MathUtils.degToRad(0.035));
+  const SUN_BACK = 300, cosDeg = (d) => Math.cos(THREE.MathUtils.degToRad(d));
+  const STEP_STILL = cosDeg(0.6), STEP_MOVING = cosDeg(0.2); // see below
   sun.castShadow = true;
   sun.shadow.mapSize.set(MAP, MAP);
   Object.assign(sun.shadow.camera, { left: -EXT, right: EXT, top: EXT, bottom: -EXT, near: 1, far: SUN_BACK * 2 + 40 });
@@ -205,10 +206,13 @@ export function createEnvironment(scene, startTime = 0.3) {
   const texel = (EXT * 2) / MAP, focus = new THREE.Vector3();
   const dir = new THREE.Vector3(), lx = new THREE.Vector3(), ly = new THREE.Vector3(), lz = new THREE.Vector3();
   const UP = new THREE.Vector3(0, 1, 0), discDir = new THREE.Vector3();
-  // The shadow map turns with the sun in small steps: 0.15° steps (every 0.4 s) made the long shadows hop, and
-  // a turn every frame made every edge re-rasterise every frame, shimmering like heat haze. Steps of 0.035°
-  // (about ten a second), drawn with soft filtering (main.js), read as a shadow simply moving.
+  // The shadow map turns with the sun in steps, and holds still in between: every turn re-rasterises every edge,
+  // and turning often (every frame, or ten times a second) made the shadows shimmer like heat haze. So they stand
+  // still and catch up with the sun now and then — 0.6° at a time (about every 1.6 s) while the view is still,
+  // or in smaller 0.2° steps while you are moving or turning the camera, when a small hop goes unnoticed.
   const shadowDir = new THREE.Vector3(0, 1, 0), camFwd = new THREE.Vector3();
+  const lastCam = new THREE.Vector3(), lastFwd = new THREE.Vector3();
+  let camMoving = false;
 
   // sky dome
   const skyU = {
@@ -331,7 +335,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     }
     discDir.copy(dir);
     if (discDir.y < 0.02) { discDir.y = 0.02; discDir.normalize(); }
-    if (shadowDir.dot(dir) < SHADOW_STEP || Math.sign(shadowDir.y) !== Math.sign(dir.y)) {
+    if (shadowDir.dot(dir) < (camMoving ? STEP_MOVING : STEP_STILL) || Math.sign(shadowDir.y) !== Math.sign(dir.y)) {
       shadowDir.copy(dir);
       lz.copy(dir).negate();
       lx.crossVectors(UP, lz).normalize();
@@ -385,7 +389,10 @@ export function createEnvironment(scene, startTime = 0.3) {
       // centre the shadow box a little ahead of the player, where the camera is looking
       focus.set(px, py, pz);
       if (camera) {
-        camera.getWorldDirection(camFwd); camFwd.y = 0;
+        camera.getWorldDirection(camFwd);
+        camMoving = camera.position.distanceToSquared(lastCam) > 0.0004 || camFwd.dot(lastFwd) < 0.99999;
+        lastCam.copy(camera.position); lastFwd.copy(camFwd);
+        camFwd.y = 0;
         if (camFwd.lengthSq() > 1e-4) focus.addScaledVector(camFwd.normalize(), EXT * 0.4);
       }
       // snap to whole shadow-map texels so the box sliding with the player doesn't make edges swim
