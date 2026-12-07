@@ -211,7 +211,7 @@ export function createEnvironment(scene, startTime = 0.3) {
   const touch = matchMedia('(pointer: coarse)').matches;
   const MAP = touch ? 1024 : 2048, EXT = touch ? 40 : 55;
   // the light sits this far back along its ray: far enough that ridges up-sun (peaks reach ~125 m) aren't clipped
-  const SUN_BACK = 300, STEP = Math.cos(THREE.MathUtils.degToRad(0.1)), FADE = 0.22; // see below
+  const SUN_BACK = 300, STEP = Math.cos(THREE.MathUtils.degToRad(1)), FADE = 2.4; // see below
   for (const l of [sun, sun2]) {
     l.castShadow = true;
     l.shadow.mapSize.set(MAP, MAP);
@@ -223,12 +223,12 @@ export function createEnvironment(scene, startTime = 0.3) {
   const texel = (EXT * 2) / MAP, focus = new THREE.Vector3();
   const dir = new THREE.Vector3();
   const UP = new THREE.Vector3(0, 1, 0), discDir = new THREE.Vector3();
-  // Shadows that follow the sun smoothly without shimmering. A shadow map that turns re-rasterises every edge, so
-  // turning it every frame (or ten times a second) made the shadows shimmer like heat haze, and turning it now and
-  // then made them hop. So each shadow map holds still, and the sun is two lights taking turns: when the sun has
-  // moved a tenth of a degree on (four or five times a second), the resting light is aimed at where it is now and the
-  // two cross-fade over about as long — the old shadow fading out as the new one fades in, one step running straight
-  // into the next — so a shadow slides along without hops, and without the shimmer of a map turning every frame.
+  // Shadows that follow the sun smoothly without shimmering. Every time a shadow map turns, every edge (and every
+  // leaf) is drawn again a little differently, so turning it often — every frame, ten times a second, or in small
+  // steps cross-faded four times a second — made the shadows shimmer or writhe, and turning it once in a while made
+  // them hop. So each shadow map holds still, and the sun is two lights taking turns: when the sun has moved a degree
+  // on (every two or three seconds), the resting light is aimed at where it is now and the two slowly cross-fade over
+  // about as long, one step running into the next — the shadows dissolve along with the sun, too slowly to see.
   const slot = (l) => ({ l, dir: new THREE.Vector3(0, 1, 0), lx: new THREE.Vector3(), ly: new THREE.Vector3(), lz: new THREE.Vector3() });
   const slots = [slot(sun), slot(sun2)];
   let cur = 0, nxt = -1, fade = 0, lastNow = 0;
