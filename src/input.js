@@ -2,7 +2,7 @@
 // thumbs landing together anywhere), keyboard, jump/run buttons.
 import { clamp } from './noise.js';
 
-export function createInput({ onJump, onMap, onLook, onZoom }) {
+export function createInput({ onJump, onMap, onLook, onZoom, allow = () => true }) {
   const $ = (id) => document.getElementById(id);
   const joyEl = $('joy'), knob = $('knob'), touch = $('touch'), runBtn = $('runBtn');
   const joy = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
@@ -37,7 +37,10 @@ export function createInput({ onJump, onMap, onLook, onZoom }) {
     }
     if (solo) Object.assign(first, { id: e.pointerId, t: e.timeStamp, x: e.clientX, y: e.clientY, moved: false });
     else first.id = null;
-    if (e.clientX < innerWidth * 0.45 && joy.id === null) {
+    const left = e.pointerType !== 'mouse' && e.clientX < innerWidth * 0.5; // a mouse always turns the view (it has W A S D to walk)
+    // the first-visit walk may hold a side back while it teaches the other (allow: 'move' | 'look')
+    if (left ? !allow('move') && joy.id === null : !allow('look')) return;
+    if (left && joy.id === null) {
       Object.assign(joy, { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 });
       joyEl.style.transform = `translate(${joy.ox}px,${joy.oy}px)`;
       joyEl.classList.add('act');

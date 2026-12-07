@@ -264,7 +264,7 @@ const actions = createActions({ P, fires, fx, progress, onPickup: (txt) => inven
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting }; }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting }; window.__map = map; }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); },
@@ -304,7 +304,7 @@ const tour = createTour({
 });
 const input = createInput({
   onJump() {
-    if (tour.blocking) return;
+    if (tour.blocking || !tour.allows('jump')) return;
     if (work.busy) return work.cancel('Stopped by hand');
     if (!P.grounded && glider.canDeploy()) { glider.deploy(); refreshContext(); return; } // in the air, high enough: open the wing
     if (glider.active) return;
@@ -314,9 +314,10 @@ const input = createInput({
   onMap: () => { if (!tour.active) map.toggle(); },
   // drag the world with your thumb: push left and the scenery follows your thumb, bringing the right side round
   // look the way you push: right turns the view right, up looks up (and the camera stops following for a moment)
-  onLook(dx, dy) { cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; tour.look(dx, dy); },
+  onLook(dx, dy) { if (!tour.allows('look')) return; cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; tour.look(dx, dy); },
   // d > 0 zooms out; multiplicative so it feels the same near and far
-  onZoom(d) { cam.dist = clamp(cam.dist * Math.exp(d * 0.0015), DIST_MIN, DIST_MAX); },
+  onZoom(d) { if (!tour.allows('look')) return; cam.dist = clamp(cam.dist * Math.exp(d * 0.0015), DIST_MIN, DIST_MAX); },
+  allow: (k) => tour.allows(k),
 });
 
 /** a random walkable start somewhere in the first few kilometres: forest, meadow, jungle or desert, not too steep */
@@ -1015,12 +1016,38 @@ function sounds(sky, dt) {
   sfx.update();
 }
 
+/* the little menus and panels: a tap anywhere outside the open one (an empty bit of screen, or another button)
+   puts it away; the other button then opens its own */
+{
+  const $id = (id) => document.getElementById(id);
+  const panels = [
+    ['campMenu', 'campBtn', () => setMenu(false)],
+    ['emoteMenu', 'emoteBtn', () => setEmoteMenu(false)],
+    ['travelMenu', 'travelBtn', () => setTravelMenu(false)],
+    ['rideMenu', 'rideBtn', () => vehicles.toggleMenu()],
+    ['bag', 'bagBtn', () => inventory.close()],
+    ['craft', null, () => crafting.close()],
+  ];
+  addEventListener('pointerdown', (e) => {
+    if (document.body.classList.contains('tour-lock')) return;
+    if (tour.active && (tour.step === 'camp' || tour.step === 'warm')) return; // the walk leads you through the Make menu itself
+    for (const [pid, bid, close] of panels) {
+      const p = $id(pid);
+      if (!p || p.hidden || p.contains(e.target)) continue;
+      const b = bid && $id(bid);
+      if (b && b.contains(e.target)) continue; // its own button toggles it
+      if ($id('travelDlg') && !$id('travelDlg').hidden && $id('travelDlg').contains(e.target)) continue; // a dialog it opened
+      close();
+    }
+  }, true);
+}
+
 /* settings, from the gear beside the clock */
 {
   const btn = document.getElementById('setBtn'), menu = document.getElementById('setMenu'), terms = document.getElementById('terms');
   const open = (on) => { menu.hidden = !on; btn.setAttribute('aria-expanded', String(on)); };
   btn.addEventListener('click', (e) => { e.stopPropagation(); open(menu.hidden); });
-  addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target) && !btn.contains(e.target)) open(false); });
+  addEventListener('pointerdown', (e) => { if (document.body.classList.contains('tour-lock')) return; if (!menu.hidden && !menu.contains(e.target) && !btn.contains(e.target)) open(false); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape') { open(false); terms.hidden = true; } });
   for (const b of menu.querySelectorAll('[data-setlang]')) {
     b.setAttribute('aria-pressed', String(b.dataset.setlang === curLang));
@@ -1222,6 +1249,8 @@ function step(now) {
 
   // movement relative to camera
   const inp = input.read();
+  if (!tour.allows('move')) { inp.x = inp.y = inp.mag = 0; } // the first-visit walk: only what the step teaches
+  if (!tour.allows('run')) inp.run = false;
   const actPose = actions.update(dt, now);
   const propPose = props.update(dt, now);
   const minePose = mines.update(dt, now);
@@ -1479,7 +1508,7 @@ function beginTour() {
   started = true;
   hero.root.visible = true;
   // the walk speaks for itself: only its own notes, a catch and a word about wood or the fire get through
-  progress.setToastFilter((k) => k === 'Fishing'); // only a word when a fish gets away; each step ends on a big Done!
+  progress.setToastFilter(() => false); // the walk's own box says everything (a fishing toast would talk over it); each step ends on a big Done!
   tour.start(parseInt(DEBUG.get('tourat'), 10) || 0); // ?tourat=N: open on a later scene (testing aid)
 }
 function tourDone(completed) {
