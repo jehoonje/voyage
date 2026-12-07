@@ -26,7 +26,10 @@ const CELL = 512, SEND_MOVING = 0.25, SEND_IDLE = 3, HELLO_EVERY = 10, FORGET_AF
 // anyone holding the public key can post to a cell, so a flood is capped on arrival:
 // at most MAX_PEERS strangers are tracked at once, and each one gets a small message budget
 const MAX_PEERS = 40, BURST = 30, REFILL = 12; // messages: a burst of 30, then 12 a second
-const WORLD = 'presence:world', PRESENCE_EVERY = 2.5, PRESENCE_BEAT = 10, PRESENCE_MAX = 200, PRESENCE_FORGET = 30;
+// presence is rate-limited per client by Supabase (past it, the server closes the channel), so where you stand
+// goes out at most every 15 s while you move and every 45 s while you don't: plenty for dots on a world map
+const WORLD = 'presence:world', PRESENCE_EVERY = 15, PRESENCE_BEAT = 45, PRESENCE_MAX = 200, PRESENCE_FORGET = 30;
+const REJOIN_MIN = 30, REJOIN_MAX = 300; // after the channel is closed on us: wait, then join again (backing off)
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const LOOK_KEYS = Object.keys(DEFAULT_SPEC);
 
@@ -77,16 +80,41 @@ function localTransport() {
 function supabasePresence() {
   return {
     join(key, onSync) {
-      let pending = null, ready = false;
-      const ch = supabase.channel(WORLD, { config: { presence: { key } } });
-      const read = () => { try { onSync(ch.presenceState()); } catch { /* channel closing */ } };
-      ch.on('presence', { event: 'sync' }, read);
-      ch.on('presence', { event: 'join' }, read);
-      ch.on('presence', { event: 'leave' }, read);
-      ch.subscribe((status) => { if (status === 'SUBSCRIBED') { ready = true; if (pending) ch.track(pending).catch(() => {}); read(); } });
+      // the channel can be closed under us (a rate limit, a dropped connection, a server restart): then it
+      // waits a while and joins again, longer each time it keeps failing, and tracks the last state again
+      let pending = null, ready = false, ch = null, closed = false, wait = REJOIN_MIN, retryT = 0, okSince = 0;
+      const read = () => { try { if (ch) onSync(ch.presenceState()); } catch { /* channel closing */ } };
+      function open() {
+        if (closed) return;
+        ready = false;
+        ch = supabase.channel(WORLD, { config: { presence: { key } } });
+        const mine = ch;
+        ch.on('presence', { event: 'sync' }, read);
+        ch.on('presence', { event: 'join' }, read);
+        ch.on('presence', { event: 'leave' }, read);
+        ch.subscribe((status) => {
+          if (mine !== ch || closed) return;
+          if (status === 'SUBSCRIBED') { ready = true; okSince = Date.now(); if (pending) ch.track(pending).catch(() => {}); read(); }
+          else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') again();
+        });
+      }
+      function again() {
+        if (closed || retryT) return;
+        ready = false;
+        onSync({}); // nobody known until we are back
+        if (Date.now() - okSince > 10 * 60e3) wait = REJOIN_MIN; // it had been fine a good while: start short again
+        const old = ch; ch = null;
+        try { supabase.removeChannel(old); } catch { /* gone */ }
+        retryT = setTimeout(() => { retryT = 0; open(); }, wait * 1000 * (0.8 + Math.random() * 0.4));
+        wait = Math.min(REJOIN_MAX, wait * 2);
+      }
+      open();
       return {
-        track(state) { pending = state; if (ready) ch.track(state).catch(() => {}); },
-        leave() { try { ch.untrack().catch(() => {}); } catch { /* already gone */ } supabase.removeChannel(ch); },
+        track(state) { pending = state; if (ready && ch) ch.track(state).catch(() => {}); },
+        leave() {
+          closed = true; clearTimeout(retryT);
+          if (ch) { try { ch.untrack().catch(() => {}); } catch { /* already gone */ } supabase.removeChannel(ch); ch = null; }
+        },
       };
     },
   };
@@ -258,9 +286,15 @@ export function createNet({ scene, camera, local = false, onEvent }) {
     get count() { let n = 0; for (const p of peers.values()) if (p.char && p.char.root.visible) n++; return n; },
     get peers() { return peers; },
     /** everyone online in the world, you included (1 when nobody else is) */
-    get online() { return 1 + online.size; },
+    get online() { return 1 + this.onlinePeers.length; },
     /** the other explorers online, anywhere: [{ id, name, x, z }] for the map */
-    get onlinePeers() { return [...online.values()]; },
+    get onlinePeers() {
+      // the world-wide list, plus anyone you can actually see nearby who is missing from it (the world channel
+      // can be briefly down; the players around you still count)
+      const list = [...online.values()], ids = new Set(list.map((o) => o.id));
+      for (const p of peers.values()) if (!ids.has(p.id) && p.heard && p.buf.length) { const b = p.buf[p.buf.length - 1]; list.push({ id: p.id, name: p.name, x: b.x, z: b.z }); }
+      return list;
+    },
     /** testing aid */
     debug() { return [...peers.values()].map((p) => ({ id: p.id, name: p.name, look: !!p.look, char: !!p.char, ready: p.char ? p.char.ready : false, buf: p.buf.length, vis: p.char ? p.char.root.visible : false })); },
     /** who you are to others; call again when your name or look changes */
