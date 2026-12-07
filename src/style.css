@@ -1056,7 +1056,7 @@ body.scoping #ctxBtn, body.scoping #toast{visibility:visible}
 
 /* the sign-in card and the first visit's intro card: the moving land first, on its own for two seconds, then
    the shade, the card and the language button fade slowly in. main.js times it (body.start-in), from when the
-   land is first on screen, and again each time the sign-in card comes back (after the first-visit reel). */
+   land is first on screen. Only the first time: later the cards show at once (body.start-in stays on). */
 #start,#tourIntro{background:none}
 #start::before,#tourIntro::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;
   background:linear-gradient(180deg,rgba(10,10,10,.08) 0%,rgba(10,10,10,.3) 38%,rgba(10,10,10,.9) 74%,rgba(10,10,10,.95) 100%);

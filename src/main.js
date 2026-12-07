@@ -1014,14 +1014,10 @@ function updateDayNight(dt) {
 const contBtn = document.getElementById('goCont'), editBtn = document.getElementById('goEdit'), startEl = document.getElementById('start');
 
 /* ---------- the first visit: intro card → the walk (tour.js) → the reel (showcase.js) → sign-in ---------- */
-/** the sign-in card fades in two seconds after it (and the moving land behind it) comes on screen */
-let revealT = 0;
-function revealStart() {
-  document.body.classList.remove('start-in');
-  clearTimeout(revealT);
-  revealT = setTimeout(() => document.body.classList.add('start-in'), 2000);
-}
-const showcase = createShowcase({ onDone: () => { startEl.hidden = false; revealStart(); } }); // the reel fades out onto the sign-in card
+/** the very first screen (sign-in or first-visit intro) fades in two seconds after the moving land comes on
+ *  screen; after that (skipping the walk, the reel handing over to sign-in …) cards show at once, as before */
+function revealStart() { setTimeout(() => document.body.classList.add('start-in'), 2000); }
+const showcase = createShowcase({ onDone: () => { startEl.hidden = false; } }); // the reel fades out onto the sign-in card
 const introEl = document.getElementById('tourIntro'), introGo = document.getElementById('tiGo');
 function beginTour() {
   introEl.hidden = true;
@@ -1062,7 +1058,7 @@ if (FIRST_VISIT) {
   introGo.addEventListener('click', beginTour);
   document.getElementById('tiSkip').addEventListener('click', () => {
     markTour('skipped');
-    introEl.hidden = true; startEl.hidden = false; revealStart();
+    introEl.hidden = true; startEl.hidden = false;
   });
 }
 // sign in (or play as a guest) first; then the buttons reflect that player's save
