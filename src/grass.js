@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { hash2, vnoise, sstep } from './noise.js';
 import { sample, biome, groundColor, splat, AUTUMN, autumnAt } from './world.js';
 import { windTime } from './wind.js';
-import { natureTextures, blades } from './textures.js';
+import { natureTextures, blades, silverGrass } from './textures.js';
 
 const touch = matchMedia('(pointer: coarse)').matches;
 
@@ -34,7 +34,7 @@ const VERT = /* glsl */ `
 #include <shadowmap_pars_vertex>
 attribute vec4 aOff;   // world xyz, scale (0 = hidden)
 attribute vec3 aCol;   // tint
-uniform float uTime; uniform vec3 uPlayer; uniform float uRadius; uniform float uStiff;
+uniform float uTime; uniform vec3 uPlayer; uniform float uRadius; uniform float uStiff; uniform float uInner;
 varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv;
 void main(){
   vUv = uv;
@@ -44,7 +44,7 @@ void main(){
   vec3 p = position;
   p.xz = mat2(c, -s, s, c) * p.xz;
   float d = length(aOff.xz - uPlayer.xz);
-  float sc = aOff.w * (1. - smoothstep(uRadius * .72, uRadius, d));
+  float sc = aOff.w * (1. - smoothstep(uRadius * .72, uRadius, d)) * (uInner > 0. ? smoothstep(uInner * .6, uInner, d) : 1.); // uInner: left to 3D models up close
   p *= sc;
   vec3 wp = aOff.xyz + p;
   float hh = h * h;
@@ -88,7 +88,7 @@ void main(){
 }`;
 
 /** One wrapped field. place(x, z, r, s, out, jx) returns a scale (0 = none) and writes a tint into out. */
-function createField(scene, { grid, spacing, geometry, map, stiff = 1, place }) {
+function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0, place }) {
   const N = grid * grid, radius = (grid * spacing) / 2;
   const geo = geometry;
   const off = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4).setUsage(THREE.DynamicDrawUsage);
@@ -98,7 +98,7 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, place }) 
   geo.instanceCount = N;
 
   const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, THREE.UniformsLib.lights, {
-    uPlayer: { value: new THREE.Vector3() }, uRadius: { value: radius }, uStiff: { value: stiff },
+    uPlayer: { value: new THREE.Vector3() }, uRadius: { value: radius }, uStiff: { value: stiff }, uInner: { value: inner },
     uAmb: { value: new THREE.Color(0x8c8c8c) }, uSun: { value: new THREE.Color(0x737373) }, uFire: { value: new THREE.Vector4(0, -999, 0, 0) },
   }]);
   uniforms.uTime = windTime; // shared reference, not a copy
@@ -182,7 +182,7 @@ export function createGrass(scene) {
       const b = biome(s), dens = FLOWER_DENSITY[b] || 0;
       if (!dens) return 0;
       splat(s, sw, 0);
-      if (hash2(x * 3.1, z * 2.7) < autumnAt(x, z) * 0.8) return 0; // fewer summer flowers in the autumn grove
+      if (hash2(x * 3.1, z * 2.7) < autumnAt(x, z)) return 0; // no summer flowers on autumn ground
       const drift = sstep(0.35, 0.75, vnoise(x * 0.06 - 11, z * 0.06 + 5) * 0.5 + 0.5);
       if (r >= dens * sw[0] * (0.2 + drift * 1.5)) return 0;
       out[0] = out[1] = out[2] = 0.95;
@@ -228,7 +228,23 @@ export function createGrass(scene) {
       },
     });
     fields.push(fall);
-    if (light) fall.setLight(...light);
+    // silver grass (억새): a sea of nodding plumes over the autumn ground, thinning into a few open glades
+    const sMap = new THREE.CanvasTexture(silverGrass());
+    sMap.anisotropy = 4;
+    const silver = createField(scene, {
+      grid: touch ? 60 : 80, spacing: 1.3, geometry: crossedCards(3, 1.25), map: sMap, stiff: 0.8, inner: touch ? 10 : 13, // the 3D clumps (autumn.js) stand closer in
+      place(x, z, r, s, out, jx) {
+        const a = autumnAt(x, z);
+        if (!a || s.h < 0.8 || s.riv) return 0;
+        const glade = sstep(0.4, 0.65, vnoise(x * 0.045 + 3, z * 0.045 - 8)); // a few open patches of short grass
+        if (r >= a * (0.95 - glade * 0.75)) return 0;
+        const v = 0.9 + jx * 0.2;
+        out[0] = 1.02 * v; out[1] = 0.98 * v; out[2] = 0.92 * v;
+        return 1.45 + r * 0.75;
+      },
+    });
+    fields.push(silver);
+    if (light) { fall.setLight(...light); silver.setLight(...light); }
   }
   return {
     setLight(amb, sun, fire) { light = [amb, sun, fire]; for (const f of fields) f.setLight(amb, sun, fire); },

@@ -7,7 +7,7 @@ export const WATER_LEVEL = 0;
 export const AUTUMN = { x: 0, z: 0, r: 0 };
 export function autumnAt(x, z) {
   if (!AUTUMN.r) return 0;
-  return 1 - sstep(AUTUMN.r * 0.35, AUTUMN.r, Math.hypot(x - AUTUMN.x, z - AUTUMN.z));
+  return 1 - sstep(AUTUMN.r * 0.62, AUTUMN.r, Math.hypot(x - AUTUMN.x, z - AUTUMN.z));
 }
 
 export function sample(x, z) {

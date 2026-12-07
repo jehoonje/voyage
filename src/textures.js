@@ -269,6 +269,32 @@ function reeds() {
   return toTexture(c);
 }
 
+/** silver grass (억새): straw-gold leaves low down, tall thin stems, and slender silky plumes nodding at the top */
+export function silverGrass() {
+  const [c, ctx] = blades({ size: 256, count: 26, hue: [36, 50], sat: [28, 42], light: [34, 54], w: 2.2, minH: 0.35, dry: 0.4, id: 23 });
+  seed(24);
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 7; i++) {
+    const x0 = between(50, 206), x1 = x0 + between(-18, 18), y1 = between(46, 86), nod = rnd() < 0.5 ? -1 : 1;
+    ctx.strokeStyle = hsl(40, 26, between(50, 62)); ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.moveTo(x0, 256); ctx.quadraticCurveTo((x0 + x1) / 2, y1 + 80, x1, y1); ctx.stroke();
+    // the plume: many fine strands rising off the stem's top, arching over and hanging down one side
+    for (let k = 0; k < 22; k++) {
+      const up = between(14, 40), out = nod * between(3, 16), hang = between(6, 30);
+      const sx = x1 + between(-2, 2), sy = y1 + between(0, 10);
+      const g = ctx.createLinearGradient(sx, sy, sx + out, sy - up);
+      g.addColorStop(0, hsl(16, 26, 64, 0.85));
+      g.addColorStop(0.4, hsl(between(34, 42), between(18, 30), between(80, 88), 0.85));
+      g.addColorStop(1, hsl(42, 18, 95, 0.6));
+      ctx.strokeStyle = g; ctx.lineWidth = between(0.7, 1.3);
+      ctx.beginPath(); ctx.moveTo(sx, sy);
+      ctx.bezierCurveTo(sx + out * 0.2, sy - up, sx + out * 0.9, sy - up, sx + out * 1.2, sy - up + hang);
+      ctx.stroke();
+    }
+  }
+  return c;
+}
+
 let cache = null;
 /** all textures, painted once */
 export function natureTextures() {

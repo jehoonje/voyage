@@ -304,120 +304,154 @@ def reeds(name, sd, stems=13):
 
 reeds('reeds', 41)
 
-# ================================================================ the scarecrow
+# ================================================================ the scarecrow: a cute wooden one
+# A round log slice for a face (rings and a rim of bark), big googly eyes, a button nose and a little slot of a
+# mouth; a straw hat pushed back; a shirt cut from one pale board, with a zigzag stitch across the yoke, three
+# wooden buttons and two stitched-on patches; thin dowels for neck, arms and leg. Everything soft and light.
 def lin(hx): return tuple(((int(hx[i:i + 2], 16) / 255) ** 2.2) for i in (0, 2, 4))
-WOOD, WOOD_D = lin('8A6A48'), lin('5C4430')
-BURLAP, BURLAP_D = lin('C9AC7C'), lin('A2865A')
-STRAWC, STRAW_D = lin('E2C46A'), lin('B8923E')
-DENIM, DENIM_D = lin('5D7489'), lin('41556A')
-HAT, HAT_D, BAND = lin('D8B865'), lin('A88A42'), lin('8E2F24')
-INK = lin('2A2420')
+PINE, PINE_D, PINE_L = lin('E6CFA6'), lin('CDB088'), lin('F1E0C0')
+DOWEL = lin('E9D5B0')
+RING_A, RING_B, BARK = lin('D9B98C'), lin('C49C6A'), lin('6B4A33')
+EYE_W, INK, NOSE = lin('FAF7F0'), lin('1E1A18'), lin('3A2A22')
+STRAW_A, STRAW_B, STRAW_C = lin('E4C98E'), lin('CFAE6C'), lin('B8955A')
+STITCH = lin('3B2B22')
 
-def plaid(p):
-    """a worn red flannel: stripes both ways, by position"""
-    u = ((p.x + p.y) * 9) % 1; v = (p.z * 9) % 1
-    s = (0.22 if u < 0.22 else 0) + (0.22 if v < 0.22 else 0) + (0.12 if 0.5 < u < 0.56 else 0) + (0.12 if 0.5 < v < 0.56 else 0)
-    base = lin('A23A2C')
-    if s >= 0.44: return lin('3A1F1C')
-    if s > 0.2: return mixc(base, lin('5E2622'), 0.7)
-    if s > 0.1: return lin('D9C7A6')
-    return base
+def cylinder(b, c, axis, r, h, col, seg=20, cap_col=None, rings=None):
+    """a short cylinder along axis (unit) centred at c; the cap facing +axis can be painted in rings"""
+    ax = axis.normalized(); ref = V(0, 0, 1) if abs(ax.z) < 0.9 else V(1, 0, 0)
+    e1 = ax.cross(ref).normalized(); e2 = ax.cross(e1)
+    f0, f1 = c - ax * h / 2, c + ax * h / 2
+    ring = lambda base, rr: [base + (e1 * math.cos(j / seg * 6.283) + e2 * math.sin(j / seg * 6.283)) * rr for j in range(seg)]
+    lo, hi = ring(f0, r), ring(f1, r)
+    for j in range(seg):
+        k = (j + 1) % seg
+        b.face([lo[j], lo[k], hi[k], hi[j]], None, [col] * 4)
+    b.face(lo[::-1], None, [col] * seg)
+    if rings:  # concentric bands on the front cap: (radius fraction, colour) from the centre out
+        prev = None
+        for frac, rc in rings:
+            cur = ring(f1 + ax * 0.0005, r * frac)
+            if prev is None: b.face(cur, None, [rc] * seg)
+            else:
+                for j in range(seg):
+                    k = (j + 1) % seg
+                    b.face([prev[j], prev[k], cur[k], cur[j]], None, [rc] * 4)
+            prev = cur
+    else:
+        b.face(hi, None, [cap_col or col] * seg)
 
-def box(b, c, sx, sy, sz, col, rot=0.0):
-    R = Matrix.Rotation(rot, 3, 'Z')
-    P = [c + R @ V(x * sx / 2, y * sy / 2, z * sz / 2) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
-    F = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
-    for f in F:
-        pts = [P[i] for i in f]
-        cc = col(sum(pts, V()) / 4) if callable(col) else col
-        sh = 0.82 if (sum(pts, V()) / 4 - c).z < -sz * 0.4 else 1
-        b.face(pts, None, [tuple(x * sh for x in cc)] * 4)
+def slab(b, outline, y0, y1, col_front, col_side):
+    """a flat board: outline in (x, z), from y0 (front) to y1 (back)"""
+    fr = [V(x, y0, z) for x, z in outline]; bk = [V(x, y1, z) for x, z in outline]
+    b.face(fr[::-1], None, [col_front] * len(fr))
+    b.face(bk, None, [col_side] * len(bk))
+    n = len(outline)
+    for i in range(n):
+        j = (i + 1) % n
+        b.face([fr[i], fr[j], bk[j], bk[i]], None, [col_side] * 4)
 
-def ellipsoid(b, c, r, col, nu=14, nv=9, squash=None):
-    rings = []
-    for i in range(nv + 1):
-        t = i / nv * math.pi; ring = []
-        for j in range(nu + 1):
-            a = j / nu * 6.283
-            p = V(math.sin(t) * math.cos(a) * r.x, math.sin(t) * math.sin(a) * r.y, math.cos(t) * r.z)
-            if squash: p = squash(p)
-            ring.append(c + p)
-        rings.append(ring)
+def bar(b, p, q, w, d, col, y):
+    """a small flat bar from p to q (x, z) lying on the board's face at depth y — stitches, grain"""
+    dx, dz = q[0] - p[0], q[1] - p[1]; L = math.hypot(dx, dz) or 1
+    nx, nz = -dz / L * w / 2, dx / L * w / 2
+    pts = [V(p[0] - nx, y, p[1] - nz), V(q[0] - nx, y, q[1] - nz), V(q[0] + nx, y, q[1] + nz), V(p[0] + nx, y, p[1] + nz)]
+    b.face(pts[::-1], None, [col] * 4)
+
+def scarecrow():
+    random.seed(53)
+    b = Build('scarecrow')
+    Y = -0.03  # the shirt's front face
+    # dowels: a leg into the ground, the neck, the arms straight through
+    cylinder(b, V(0, 0.0, 0.42), V(0, 0, 1), 0.028, 0.95, DOWEL, seg=10)
+    cylinder(b, V(0, 0.0, 1.4), V(0, 0, 1), 0.026, 0.3, DOWEL, seg=10)
+    cylinder(b, V(0, 0.0, 1.2), V(1, 0, 0), 0.026, 1.5, DOWEL, seg=10)
+    # the shirt: one board, a T with a scooped neck and a flared hem
+    out = [(-0.16, 1.36), (-0.06, 1.3), (0.06, 1.3), (0.16, 1.36),           # neck
+           (0.42, 1.33), (0.46, 1.27), (0.45, 1.09), (0.27, 1.08),           # right sleeve
+           (0.29, 0.62), (0.08, 0.6), (-0.08, 0.6), (-0.29, 0.62),           # body and hem
+           (-0.27, 1.08), (-0.45, 1.09), (-0.46, 1.27), (-0.42, 1.33)]       # left sleeve
+    slab(b, out, Y, 0.03, PINE, PINE_D)
+    # grain: a few long, faint lines down the board
+    for gx in (-0.21, -0.12, -0.02, 0.09, 0.19, 0.24):
+        z0 = 0.64 + random.random() * 0.08; z1 = 1.26 - random.random() * 0.1
+        bar(b, (gx, z0), (gx + 0.01, z1), 0.006, 0, PINE_D, Y - 0.001)
+    # the zigzag stitch across the yoke
+    zz = [(-0.27 + i * 0.054, 1.17 - (0.025 if i % 2 else 0)) for i in range(11)]
+    for p, q in zip(zz, zz[1:]): bar(b, p, q, 0.008, 0, PINE_D, Y - 0.0015)
+    # three wooden buttons
+    for z in (1.05, 0.93, 0.81):
+        cylinder(b, V(0, Y - 0.008, z), V(0, -1, 0), 0.018, 0.016, PINE_D, seg=10, cap_col=lin('B8976B'))
+    # stitched patches: a square on the belly, a little one on each sleeve
+    def patch(cx, cz, w, h, tilt=0.0):
+        cs = [(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)]
+        rot = lambda x, z: (cx + x * math.cos(tilt) - z * math.sin(tilt), cz + x * math.sin(tilt) + z * math.cos(tilt))
+        pts = [rot(x, z) for x, z in cs]
+        for i in range(4):
+            p, q = pts[i], pts[(i + 1) % 4]
+            bar(b, p, q, 0.007, 0, STITCH, Y - 0.002)
+            n = 4
+            for k in range(1, n):  # the cross stitches over the edge
+                t = k / n; mx, mz = p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t
+                dx, dz = q[0] - p[0], q[1] - p[1]; L = math.hypot(dx, dz)
+                ox, oz = -dz / L * 0.018, dx / L * 0.018
+                bar(b, (mx - ox, mz - oz), (mx + ox, mz + oz), 0.006, 0, STITCH, Y - 0.002)
+    patch(0.13, 0.75, 0.12, 0.11, 0.08)
+    patch(-0.33, 1.2, 0.07, 0.05, -0.1)
+    patch(0.31, 1.25, 0.07, 0.05, 0.12)
+    # the face: a log slice with growth rings and a ring of bark
+    face_c = V(0, 0, 1.68)
+    rings = [(0.12, RING_A), (0.3, RING_B), (0.42, RING_A), (0.58, RING_B), (0.7, RING_A), (0.84, RING_B), (0.9, RING_A), (1.0, BARK)]
+    cylinder(b, face_c, V(0, -1, 0), 0.25, 0.09, BARK, seg=28, rings=rings)
+    fy = -0.046  # the face's front
+    for s in (-1, 1):  # googly eyes, looking a little up and in
+        cylinder(b, V(s * 0.085, fy - 0.008, 1.73), V(0, -1, 0), 0.055, 0.016, EYE_W, seg=18)
+        cylinder(b, V(s * 0.085 - s * 0.012, fy - 0.018, 1.74), V(0, -1, 0), 0.03, 0.006, INK, seg=14)
+        cylinder(b, V(s * 0.085 - s * 0.012 + 0.01, fy - 0.022, 1.752), V(0, -1, 0), 0.008, 0.003, EYE_W, seg=8)  # glint
+    ellipsoid(b, V(0, fy - 0.01, 1.655), V(0.036, 0.03, 0.036), NOSE, nu=12, nv=7)
+    box(b, V(0, fy - 0.006, 1.585), 0.13, 0.012, 0.03, INK)
+    # the straw hat, pushed back on the head: woven in a checker of straw tones
+    hat = Build('scare_hat_tmp')
+    seg = 36
+    def weave(j, i): return (STRAW_A, STRAW_B, STRAW_C)[(j + i) % 2 + (1 if (j * 7 + i * 3) % 11 == 0 else 0)]
+    def pt(a, r, z): return V(math.cos(a) * r, math.sin(a) * r, z)
+    brim = [0.17, 0.24, 0.31, 0.37]
+    for j in range(seg):
+        a0, a1 = j / seg * 6.283, (j + 1) / seg * 6.283
+        for i in range(len(brim) - 1):
+            r0, r1 = brim[i], brim[i + 1]
+            droop = lambda r: -0.05 * ((r - 0.17) / 0.2) ** 2
+            q = [pt(a0, r0, droop(r0)), pt(a0, r1, droop(r1)), pt(a1, r1, droop(r1)), pt(a1, r0, droop(r0))]
+            c = weave(j, i); hat.face(q, None, [c] * 4); hat.face(q[::-1], None, [tuple(x * 0.8 for x in c)] * 4)
+        crown_r = [(0.17, 0.0), (0.165, 0.07), (0.15, 0.13), (0.11, 0.17), (0.0, 0.185)]
+        for i in range(len(crown_r) - 1):
+            (r0, z0), (r1, z1) = crown_r[i], crown_r[i + 1]
+            q = [pt(a0, r0, z0), pt(a1, r0, z0), pt(a1, r1, z1), pt(a0, r1, z1)]
+            if r1 == 0: q = q[:3]
+            hat.face(q, None, [weave(j, i + 5)] * len(q))
+    ho = hat.finish('scare_vc', smooth=False)
+    ho.data.transform(Matrix.Translation(V(0, 0.06, 1.86)) @ Matrix.Rotation(-0.42, 4, 'X'))  # tipped back
+    o = b.finish('scare_vc', smooth=False)
+    bpy.ops.object.select_all(action='DESELECT')
+    o.select_set(True); ho.select_set(True); bpy.context.view_layer.objects.active = o
+    bpy.ops.object.join()
+
+def box(b, c, sx, sy, sz, col):
+    P = [c + V(x * sx / 2, y * sy / 2, z * sz / 2) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
+    for f in [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]:
+        b.face([P[i] for i in f], None, [col] * 4)
+
+def ellipsoid(b, c, r, col, nu=14, nv=9):
+    rings = [[c + V(math.sin(i / nv * math.pi) * math.cos(j / nu * 6.283) * r.x, math.sin(i / nv * math.pi) * math.sin(j / nu * 6.283) * r.y,
+                    math.cos(i / nv * math.pi) * r.z) for j in range(nu + 1)] for i in range(nv + 1)]
     for i in range(nv):
         for j in range(nu):
             q = [rings[i][j], rings[i + 1][j], rings[i + 1][j + 1], rings[i][j + 1]]
             if i == 0: q = [q[0], q[1], q[2]]
             elif i == nv - 1: q = [q[0], q[1], q[3]]
-            b.face(q, None, [col(p) if callable(col) else col for p in q])
-
-def straw_tuft(b, at, direction, n=9, length=0.16, spread=0.6):
-    d = direction.normalized()
-    for _ in range(n):
-        dd = (d + rand_unit() * spread).normalized(); L = length * (0.6 + random.random() * 0.7)
-        side = dd.cross(V(0, 0, 1)); side = side.normalized() if side.length > 1e-3 else V(1, 0, 0)
-        p0 = at + rand_unit() * 0.025; p1 = p0 + dd * L + V(0, 0, -L * 0.15)
-        c = STRAWC if random.random() < 0.6 else STRAW_D
-        tri = [p0 - side * 0.012, p0 + side * 0.012, p1]
-        cs = [mixc(c, STRAW_D, 0.4), mixc(c, STRAW_D, 0.4), c]
-        b.face(tri, None, cs)
-        b.face(tri[::-1], None, cs[::-1])  # both sides lit: a straw seen from behind isn't a dark spike
-
-def scarecrow():
-    random.seed(53)
-    b = Build('scarecrow')
-    # the post and the crossbar it hangs on
-    box(b, V(0, 0, 0.95), 0.1, 0.1, 2.1, lambda p: WOOD if (p.z * 3) % 1 > 0.15 else WOOD_D)
-    box(b, V(0, 0, 1.45), 1.7, 0.08, 0.08, WOOD)
-    # shirt: a sagging flannel body, a little fuller at the bottom, tucked into the trousers
-    tube(b, [V(0, 0, 0.92 + i * 0.06) for i in range(11)], lambda t: 0.24 - 0.07 * t * t, seg=20, colour=lambda p, t: plaid(p),
-         rmod=lambda t, a: 1 + 0.06 * math.sin(a * 3 + t * 5) + (-0.25 if abs(math.sin(a)) > 0.7 else 0) * 0.6)
-    # sleeves along the crossbar, drooping a touch toward the cuffs
-    for s in (-1, 1):
-        path = [V(s * (0.14 + i * 0.064), 0, 1.46 - 0.08 * (i / 10) ** 2) for i in range(11)]
-        tube(b, path, lambda t: 0.085 - 0.02 * t, seg=12, colour=lambda p, t: plaid(p))
-        straw_tuft(b, V(s * 0.8, 0, 1.38), V(s, 0, -0.35), n=12, length=0.17)
-    # trousers: two faded denim legs hanging from the waist, rope belt
-    tube(b, [V(0, 0, 0.88), V(0, 0, 0.96)], lambda t: 0.25, seg=12, colour=lambda p, t: lin('8C6F45'))  # rope belt
-    for s in (-1, 1):
-        path = [V(s * 0.1, 0, 0.94), V(s * 0.12, 0.01, 0.7), V(s * 0.13, 0.03, 0.45)]
-        tube(b, path, lambda t: 0.1 - 0.015 * t, seg=8, colour=lambda p, t: DENIM if (p.z * 7) % 1 > 0.12 else DENIM_D)
-        straw_tuft(b, V(s * 0.13, 0.03, 0.45), V(0, 0, -1), n=12, length=0.18, spread=0.45)
-    box(b, V(0.11, -0.12, 0.68), 0.1, 0.02, 0.1, lin('B56A3A'))  # a patch on the knee
-    # neck straw and the sack head, tied off with twine
-    straw_tuft(b, V(0, 0, 1.55), V(0, 0, 1), n=16, length=0.1, spread=1.2)
-    ellipsoid(b, V(0, 0, 1.8), V(0.2, 0.19, 0.22), lambda p: BURLAP if (p.x * 40 + p.z * 40) % 2 > 0.3 else BURLAP_D,
-              squash=lambda p: p * (1 + 0.04 * math.sin(p.x * 30) * math.sin(p.z * 25)))
-    tube(b, [V(0, 0, 1.6), V(0, 0, 1.64)], lambda t: 0.1, seg=10, colour=lambda p, t: lin('7A5E3C'))
-    # face (looking along -y): button eyes, a triangle nose patch, a stitched grin
-    for s in (-1, 1):
-        ellipsoid(b, V(s * 0.075, -0.18, 1.85), V(0.032, 0.012, 0.032), INK, nu=8, nv=5)
-    b.face([V(-0.03, -0.205, 1.79), V(0.03, -0.205, 1.79), V(0, -0.215, 1.83)], None, [lin('B9562F')] * 3)
-    for i in range(7):
-        x = -0.09 + i * 0.03; z = 1.73 - 0.018 * math.cos((i - 3) / 3 * 1.2) + 0.012
-        y = -0.165 - 0.025 * math.cos(x * 6)
-        box(b, V(x, y, z), 0.006, 0.01, 0.034, INK)
-        if i < 6: box(b, V(x + 0.015, y - 0.002, z + 0.002), 0.03, 0.008, 0.006, INK)
-    # the straw hat: wide floppy brim, a crown, a red band; tipped a little
-    hat = Build('scare_hat_tmp')
-    R = Matrix.Rotation(0.12, 4, 'X') @ Matrix.Rotation(0.2, 4, 'Z')
-    seg = 20
-    for j in range(seg):
-        a0, a1 = j / seg * 6.283, (j + 1) / seg * 6.283
-        def rim(a, r, z): return V(math.cos(a) * r, math.sin(a) * r, z - 0.02 * math.sin(a * 2.0) * (r > 0.3))
-        q = [rim(a0, 0.17, 0), rim(a0, 0.4, -0.03), rim(a1, 0.4, -0.03), rim(a1, 0.17, 0)]
-        hat.face(q, None, [HAT_D if j % 4 == 0 else HAT] * 4)
-        q2 = [rim(a0, 0.17, 0), rim(a1, 0.17, 0), rim(a1, 0.12, 0.17), rim(a0, 0.12, 0.17)]
-        hat.face(q2, None, [BAND if 0.0 < 0.04 else HAT] * 2 + [HAT, HAT])
-        hat.face([rim(a0, 0.12, 0.17), rim(a1, 0.12, 0.17), V(0, 0, 0.2)], None, [HAT_D] * 3)
-    ho = hat.finish('scare_vc', smooth=False)
-    ho.data.transform(Matrix.Translation(V(0, 0.01, 1.96)) @ R)
-    o = b.finish('scare_vc', smooth=False)
-    # join the hat into the scarecrow
-    bpy.ops.object.select_all(action='DESELECT')
-    o.select_set(True); ho.select_set(True); bpy.context.view_layer.objects.active = o
-    bpy.ops.object.join()
+            b.face(q, None, [col] * len(q))
 
 scarecrow()
+reeds('reedsS', 77, stems=7)  # a lighter clump for the field around you
 
 # ================================================================ one falling leaf (maple, five-lobed, folded on its midrib)
 def falling_leaf():
