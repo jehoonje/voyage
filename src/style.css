@@ -509,7 +509,7 @@ body.tour-finale #legend,body.tour-finale #map .mbtns,body.tour-finale #closeMap
 #tourHalf{position:fixed;top:0;right:0;bottom:0;width:50%;z-index:3;pointer-events:none;
   background:rgba(255,196,64,.2);box-shadow:inset 3px 0 0 rgba(255,210,110,.55);animation:half-blink 1.3s ease-in-out infinite}
 @keyframes half-blink{0%,100%{opacity:.25}50%{opacity:1}}
-#tourHalf[data-side="left"]{left:0;right:auto;width:45%;box-shadow:inset -3px 0 0 rgba(255,210,110,.55)}
+#tourHalf[data-side="left"]{left:0;right:auto;width:50%;box-shadow:inset -3px 0 0 rgba(255,210,110,.55)}
 #tourFinger[data-side="half"]{left:75%;top:50%;bottom:auto;margin:-60px 0 0 -60px}
 #tourFinger[data-side="half"] i{animation-name:tr-sweep}
 /* while a step is about the fire, nothing else asks to be tapped */
@@ -784,7 +784,8 @@ body:has(#fishMeter:not([hidden])) #place{visibility:hidden}
 .flag{border-radius:1px}
 
 /* ---------- between scenes: the chapter, low on the left like a film title ---------- */
-#tourCard{place-content:end start;text-align:left;padding:0 calc(24px + var(--sr)) calc(30vh + var(--sb)) calc(24px + var(--sl))}
+#tourCard,#tourCard.low{place-content:center start;text-align:left;padding:0 calc(24px + var(--sr)) 0 calc(24px + var(--sl))} /* the words in the middle of the screen, top to bottom */
+#tourCard.low{background:linear-gradient(180deg,rgba(12,16,18,0) 18%,rgba(12,16,18,.85) 38%,rgba(12,16,18,.85) 62%,rgba(12,16,18,0) 82%)}
 #tourCard small{font:400 18px/1 var(--num);letter-spacing:.18em;color:var(--amber)}
 #tourCard h2{font-family:var(--display);font-size:clamp(38px,11vw,56px);line-height:1.08;margin:10px 0 8px}
 #tourCard p{font-size:16px;font-weight:700;color:#dcdcdc}

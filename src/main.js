@@ -304,7 +304,7 @@ const tour = createTour({
 });
 const input = createInput({
   onJump() {
-    if (tour.blocking) return;
+    if (tour.blocking || !tour.allows('jump')) return;
     if (work.busy) return work.cancel('Stopped by hand');
     if (!P.grounded && glider.canDeploy()) { glider.deploy(); refreshContext(); return; } // in the air, high enough: open the wing
     if (glider.active) return;
@@ -314,9 +314,10 @@ const input = createInput({
   onMap: () => { if (!tour.active) map.toggle(); },
   // drag the world with your thumb: push left and the scenery follows your thumb, bringing the right side round
   // look the way you push: right turns the view right, up looks up (and the camera stops following for a moment)
-  onLook(dx, dy) { cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; tour.look(dx, dy); },
+  onLook(dx, dy) { if (!tour.allows('look')) return; cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; tour.look(dx, dy); },
   // d > 0 zooms out; multiplicative so it feels the same near and far
-  onZoom(d) { cam.dist = clamp(cam.dist * Math.exp(d * 0.0015), DIST_MIN, DIST_MAX); },
+  onZoom(d) { if (!tour.allows('look')) return; cam.dist = clamp(cam.dist * Math.exp(d * 0.0015), DIST_MIN, DIST_MAX); },
+  allow: (k) => tour.allows(k),
 });
 
 /** a random walkable start somewhere in the first few kilometres: forest, meadow, jungle or desert, not too steep */
@@ -1222,6 +1223,8 @@ function step(now) {
 
   // movement relative to camera
   const inp = input.read();
+  if (!tour.allows('move')) { inp.x = inp.y = inp.mag = 0; } // the first-visit walk: only what the step teaches
+  if (!tour.allows('run')) inp.run = false;
   const actPose = actions.update(dt, now);
   const propPose = props.update(dt, now);
   const minePose = mines.update(dt, now);

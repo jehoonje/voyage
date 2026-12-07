@@ -52,7 +52,7 @@ const STEPS = {
   horizon: { text: 'See how far it goes', hint: 'That light is a long way off · and it is only the start', meter: true },
 };
 const SCENES = [
-  { id: 'meadow', name: 'Morning in the meadow', line: 'Every long road starts with a few steps.', time: 0.31, steps: ['walk', 'look', 'camset', 'run', 'jump'], cam: [0.3, 8.5] },
+  { id: 'meadow', name: 'Morning in the meadow', line: 'Every long road starts with a few steps.', time: 0.31, steps: ['look', 'camset', 'walk', 'run', 'jump'], cam: [0.3, 8.5] },
   { id: 'forest', name: 'Into the trees', line: 'Wood keeps a traveller warm.', time: 0.45, steps: ['chop'], cam: [0.28, 8] },
   { id: 'dusk', name: 'Dusk falls', line: 'Make camp before the dark comes in.', time: 0.762, steps: ['camp', 'warm'], cam: [0.36, 7.5] },
   // the bank grass is tall: look down over the shoulder at the water
@@ -61,6 +61,12 @@ const SCENES = [
   { id: 'road', name: 'The road ahead', line: 'Somewhere past those hills, no one has been yet.', time: 0.69, steps: ['horizon'], cam: [0.16, 8] },
 ];
 const ALL = SCENES.flatMap((s) => s.steps);
+// what each step lets you do: only the control it teaches (fishing is the exception — free, on a short leash)
+const ALLOW = {
+  look: ['look'], camset: ['look'], walk: ['move'], run: ['move', 'run'], jump: ['jump'],
+  chop: ['move', 'look'], camp: ['move', 'look'], warm: ['look'], horizon: ['look'],
+};
+const LEASH = 18; // m: how far you may wander from where you started fishing
 // what the action button may offer on each step: anything else (Chop by the fire, Pick flowers on the bank)
 // stays hidden, so there is only ever the one thing to do
 const CTX = { chop: ['chop'], cast: ['fish'], catch: ['fish', 'reel'] };
@@ -94,7 +100,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
 
   let pausing = false; // between a Done! and the next goal
   let si = -1, step = -1, active = false, blocking = false, target = null, pulse = 0;
-  let turned = 0, runT = 0, warmT = 0, woodAt = 0, caught = false;
+  let turned = 0, runT = 0, warmT = 0, woodAt = 0, caught = false, leash = null;
   const fwd = new THREE.Vector3();
 
   dotsEl.innerHTML = ALL.map(() => '<i></i>').join('');
@@ -359,6 +365,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     document.body.classList.toggle('tour-norun', i < ALL.indexOf('run'));   // buttons appear as they're taught
     document.body.classList.toggle('tour-nojump', i < ALL.indexOf('jump'));
     turned = 0; runT = 0; warmT = 0;
+    if (id === 'cast') leash = { x: P.x, z: P.z }; else if (id !== 'catch') leash = null;
     if (id !== 'catch') caught = false;
     woodAt = progress.count('wood');
     if (id !== 'horizon') setTarget(null);
@@ -466,6 +473,13 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     get fishingOpen() { return active; },
     /** which step is on (or '') — the game shows only the controls that step needs */
     get step() { return step >= 0 ? ALL[step] : ''; },
+    /** may this control be used now? kind: 'move' | 'look' | 'run' | 'jump' (always, outside the walk) */
+    allows(kind) {
+      if (!active) return true;
+      if (blocking || pausing || step < 0) return false;
+      const a = ALLOW[ALL[step]];
+      return !a || a.includes(kind);
+    },
     /** where the current goal is, if anywhere (testing aid) */
     get target() { return target; },
     /** from: which scene to open on (0 normally; testing aid ?tourat=N) */
@@ -503,6 +517,10 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
       if (step < 0 || blocking || pausing) { if (handKey) hand(''); return; }
       const id = ALL[step];
       guideHand(id, running);
+      if (leash) { // fishing: free to move about, but not off out of the scene
+        const dx = P.x - leash.x, dz = P.z - leash.z, d = Math.hypot(dx, dz);
+        if (d > LEASH) { P.x = leash.x + dx / d * LEASH; P.z = leash.z + dz / d * LEASH; const out = (P.vx * dx + P.vz * dz) / d; if (out > 0) { P.vx -= out * dx / d; P.vz -= out * dz / d; } }
+      }
 
       if (id === 'walk' && target && Math.hypot(target.x - P.x, target.z - P.z) < 2.6) return next();
       if (id === 'look') { meterEl.style.width = Math.min(100, (turned / 2.4) * 100) + '%'; if (turned >= 2.4) return next(); }
