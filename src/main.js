@@ -25,7 +25,7 @@ import { createFx } from './fx.js';
 import { createCampfires } from './campfire.js';
 import { createForestry } from './forestry.js';
 import { createActions } from './actions.js';
-import { createInventory } from './inventory.js';
+import { createInventory, ITEMS } from './inventory.js';
 import { createPhysics, SWIM_Y } from './physics.js';
 import { createPost } from './post.js';
 import { createWeather } from './weather.js';
@@ -56,6 +56,10 @@ import { CAMP_COST, RELIGHT_COST, SIGN_COST } from './actions.js';
 import { createTour, wantsTour, markTour, tourResult } from './tour.js';
 import { createShowcase, preloadShowcase } from './showcase.js';
 import { createHudLayout } from './hudLayout.js';
+import { createAnimals } from './animals.js';
+import { nearestZone, zoneAt } from './zones.js';
+import { createHunting } from './hunting.js';
+import { createRadio } from './radio.js';
 import '@fontsource/anton/latin-400.css'; // numbers and Latin headings: tall and condensed (bundled, no font server needed)
 import '@fontsource/black-han-sans/400.css'; // Korean headings and buttons (split by unicode-range: a page loads only the glyphs it shows)
 import { t as tt, tn as ttn, applyDom, lang as curLang, setLang } from './i18n.js';
@@ -229,7 +233,7 @@ const compassAim = { t: 0, x: 0, z: 0, site: null };
 /* the lantern out of the bag: two minutes of a wide pool of light, the dark night fog standing back (double-tap again
    to put it away) */
 const LAMP_TIME = 120;
-const lamp = { until: 0, k: 0 }, lampLight = { x: 0, y: 0, z: 0, strength: 0 };
+const lamp = { until: 0, k: 0 }, lampLight = { x: 0, y: 0, z: 0, strength: 0 }, carLight = { x: 0, y: 0, z: 0, strength: 0 };
 function turnLamp(on) {
   lamp.until = on ? performance.now() / 1000 + LAMP_TIME : 0;
   progress.toast('Bright Lantern', on ? tt('Turned up bright · you can see further for 2 minutes') : tt('The lantern is put away'), '');
@@ -264,7 +268,7 @@ const actions = createActions({ P, fires, fx, progress, onPickup: (txt) => inven
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting }; window.__map = map; }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles }; window.__map = map; }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); },
@@ -302,9 +306,25 @@ const tour = createTour({
   touching: () => input.touching, // (input is made just below; asked only once the walk is under way)
   onDone: tourDone,
 });
+// wild animals, the hunting grounds and the rifle (animals.js, zones.js, hunting.js)
+const animals = createAnimals(scene);
+const hunting = createHunting({
+  P, progress, animals, hero, fx, work, crafting, tour,
+  onRespawn: (spot) => {
+    if (vehicles.riding) vehicles.dismount();
+    if (raft.aboard) raft.stepOff();
+    if (actions.sitting) actions.endCamp();
+    placeAt(spot.x, spot.z, spot.face);
+  },
+  onChange: { itemName: (id) => (ITEMS[id] ? ITEMS[id].name : id), refresh: () => { inventory.refresh(); refreshContext(); } },
+});
+vehicles.setGate((x, z) => hunting.gate(x, z));
+let wasScoped = false, wasRiding = false;
+// the radio: twenty stations on a wheel, on by itself when you get on a ride (radio.js)
+const radio = createRadio({ tt });
 const input = createInput({
   onJump() {
-    if (tour.blocking || !tour.allows('jump')) return;
+    if (tour.blocking || !tour.allows('jump') || hunting.scoped || hunting.down) return;
     if (work.busy) return work.cancel('Stopped by hand');
     if (!P.grounded && glider.canDeploy()) { glider.deploy(); refreshContext(); return; } // in the air, high enough: open the wing
     if (glider.active) return;
@@ -314,9 +334,9 @@ const input = createInput({
   onMap: () => { if (!tour.active) map.toggle(); },
   // drag the world with your thumb: push left and the scenery follows your thumb, bringing the right side round
   // look the way you push: right turns the view right, up looks up (and the camera stops following for a moment)
-  onLook(dx, dy) { if (!tour.allows('look')) return; cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; tour.look(dx, dy); },
+  onLook(dx, dy) { if (hunting.scoped) { hunting.look(dx, dy); return; } if (!tour.allows('look')) return; cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; tour.look(dx, dy); },
   // d > 0 zooms out; multiplicative so it feels the same near and far
-  onZoom(d) { if (!tour.allows('look')) return; cam.dist = clamp(cam.dist * Math.exp(d * 0.0015), DIST_MIN, DIST_MAX); },
+  onZoom(d) { if (!tour.allows('look') || hunting.scoped) return; cam.dist = clamp(cam.dist * Math.exp(d * 0.0015), DIST_MIN, DIST_MAX); },
   allow: (k) => tour.allows(k),
 });
 
@@ -381,12 +401,14 @@ function placeAt(x, z, face) {
 
 /* context button (chop / douse) and camp menu */
 const ctxBtn = document.getElementById('ctxBtn'), ctxAlt = document.getElementById('ctxAlt'), campBtn = document.getElementById('campBtn'), campMenu = document.getElementById('campMenu');
+let nearCarcass = null;
 let tentOwner = null, ctxMode = '', nearLook = null, nearTree = null, nearSign = null, nearFire = null, nearProp = null, nearOre = null, nearRune = null, ctxTimer = 0, menuKey = '';
 const OreLabel = { iron: 'Mine iron', copper: 'Mine copper', coal: 'Mine coal', quartz: 'Mine crystal' };
 function refreshContext() {
   let mode = '', label = '', alt = '', altLabel = '';
-  nearProp = null; nearOre = null; nearRune = null;
-  if (glider.active) { /* flying: the stick steers, Run is the speed bar, the ground lands you */ }
+  nearProp = null; nearOre = null; nearRune = null; nearCarcass = null;
+  if (hunting.scoped || hunting.down) { /* the scope has its own buttons; down, nothing */ }
+  else if (glider.active) { /* flying: the stick steers, Run is the speed bar, the ground lands you */ }
   else if (!P.grounded && glider.canDeploy()) { mode = 'glide'; label = tt('Paraglide'); }
   else if (raft.busy) { /* lashing logs together: no other action while the hands are full */ }
   else if (lookouts.scoping) { mode = 'scopeOff'; label = tt('Step back'); }
@@ -421,7 +443,9 @@ function refreshContext() {
     nearRune = ruins.nearest(P.x, P.z, 2.7, P.face);
     const theScope = camp.nearScope(2.1), theTent = camp.nearTent(2.4);
     nearLook = lookouts.nearest();
-    if (nearLook) {
+    nearCarcass = animals.nearestCarcass(P.x, P.z, 2.8);
+    if (nearCarcass) { mode = 'butcher'; label = tt('Dress the {animal}', { animal: tt(nearCarcass.sp.name).toLowerCase() }); }
+    else if (nearLook) {
       mode = 'look'; label = tt({ up: 'Climb the ladder', down: 'Climb down', scope: 'Look through the spyglass', hammock: 'Lie in the hammock' }[nearLook.kind]);
     } else if (theScope) { mode = 'stargaze'; label = tt('Use the telescope'); }
     else if (theTent) { mode = 'rest'; label = tt('Rest in the tent'); }
@@ -437,6 +461,7 @@ function refreshContext() {
     else if (nearSign && nearSign.mine) { mode = 'unsign'; label = tt('Take down your sign'); }
   }
   if (!mode && glider.canDeploy()) { mode = 'glide'; label = tt('Paraglide'); } // at the top of a slope, facing down it
+  if (!mode && !actions.busy && hunting.canAim()) { mode = 'aim'; label = tt('Aim'); } // in a hunting ground with the rifle
   const lbl = mode + label;
   if (lbl !== ctxMode) { ctxMode = lbl; ctxBtn.hidden = !mode; ctxBtn.textContent = label; ctxBtn.dataset.mode = mode; }
   // at the telescope the panel carries its own Step back button: the gold pill below it would be a
@@ -471,15 +496,17 @@ function doContext(e, which = ctxBtn) {
   const mode = which.dataset.mode;
   if (mode === 'roast') { const id = roastPick(); if (id) cook(id); return; }
   if (mode === 'glide') { glider.deploy(); refreshContext(); return; }
+  if (mode === 'aim') { emotes.stop(); hunting.enterScope(cam.yaw); refreshContext(); return; }
+  if (mode === 'butcher' && nearCarcass) { hunting.butcher(nearCarcass); refreshContext(); return; }
   if (mode === 'stepOff') raft.stepOff();
   else if (mode === 'closelook') camp.stopLooking();
   else if (mode === 'scopeOff' || mode === 'getUp') lookouts.stop();
   else if (mode === 'look' && nearLook) lookouts.use(nearLook);
   else if (mode === 'stargaze') camp.look();
   else if (mode === 'rest') camp.rest();
-  else if (mode === 'park') vehicles.dismount();
-  else if (mode === 'ride') vehicles.board();
-  else if (mode === 'board') raft.board();
+  else if (mode === 'park') { vehicles.dismount(); radio.rideOff(); }
+  else if (mode === 'ride') { vehicles.board(); if (vehicles.riding) radio.rideOn(); } // in the tap itself: a phone lets the radio start only from a touch
+  else if (mode === 'board') { raft.board(); if (raft.aboard) radio.rideOn(); }
   else if (mode === 'stand') { stopRoast(); actions.endCamp(); }
   else if (mode === 'douseNear' && nearFire) actions.douseNear(nearFire);
   else if (mode === 'chop' && nearTree) actions.startChop(nearTree);
@@ -498,6 +525,7 @@ function menuItems() {
   if (actions.sitting) {
     const f = actions.fire, fish = Object.keys(SPECIES).some((id) => progress.count('fish_' + id) > 0);
     items.push(['cook', tt('Cook a fish'), fish ? tt('Eat it for a speed boost') : tt('No fish in your bag'), !fish || !fires.isLit(f)]);
+    if (progress.count('meat') > 0 || hunting.has()) items.push(['meat', tt('Roast meat'), progress.count('meat') ? tt('Heals you · {n} in your bag', { n: progress.count('meat') }) : tt('No meat in your bag'), !progress.count('meat') || !fires.isLit(f)]);
     const away = myCamps.filter((c) => Math.hypot(c.x - f.x, c.z - f.z) > 20);
     items.push(['travel', tt('Travel to a camp'), away.length ? ttn(away.length, '{n} of your camps elsewhere', '{n} of your camps elsewhere') : tt('Make camps in other places to travel between them'), !away.length]);
     if (f && f.mine && fires.isLit(f)) items.push(['douse', tt('Put out the fire'), tt('It stays on as your camp')]);
@@ -604,6 +632,7 @@ campMenu.addEventListener('click', (e) => {
   else if (k === 'raft') { emotes.stop(); raft.build(); }
   else if (k === 'sign') openSignDialog();
   else if (k === 'cook') { const id = roastPick(); if (id) cook(id); }
+  else if (k === 'meat') cook('meat');
   else if (k === 'craft') crafting.open();
   else if (k === 'tent') camp.pitchTent();
   else if (k === 'scope') camp.setTelescope();
@@ -834,9 +863,9 @@ function roastPick() {
     .sort((a, b) => RARITY_ORDER[SPECIES[a].rarity] - RARITY_ORDER[SPECIES[b].rarity] || progress.count('fish_' + b) - progress.count('fish_' + a))[0] || null;
 }
 function cook(species) {
-  const sp = SPECIES[species];
-  if (!sp || !actions.sitting || !fires.isLit(actions.fire)) { progress.toast('Cooking', tt('You need a lit campfire'), tt('Sit down by one first')); return; }
-  if (roasting || progress.count('fish_' + species) < 1) return;
+  const meat = species === 'meat', sp = SPECIES[species];
+  if ((!sp && !meat) || !actions.sitting || !fires.isLit(actions.fire)) { progress.toast('Cooking', tt('You need a lit campfire'), tt('Sit down by one first')); return; }
+  if (roasting || progress.count(meat ? 'meat' : 'fish_' + species) < 1) return;
   inventory.close();
   setMenu(false);
   roasting = { species };
@@ -854,7 +883,16 @@ function roastStep() {
   if (!hero.clipDone) return;
   const id = roasting.species, sp = SPECIES[id];
   stopRoast();
+  if (id === 'meat') { // meat off the fire: it heals
+    if (!progress.takeItem('meat', 1)) return;
+    hunting.heal(60);
+    progress.addBuff('speed', 0.08, 120);
+    progress.toast('Cooked', tt('Roast meat'), tt('Health +60 · a little quicker on your feet for 2 min'));
+    inventory.flash(`${tt('Raw meat')} −1`); inventory.refresh();
+    return;
+  }
   if (!progress.takeItem('fish_' + id, 1)) return;
+  hunting.heal(25);
   const c = COOK[sp.rarity];
   progress.addBuff('speed', c.speed, c.secs);
   if (c.bite) progress.addBuff('bite', c.bite, c.secs);
@@ -1263,7 +1301,7 @@ function step(now) {
   if (inp.mag > 0.15 && emotes.current) emotes.stop(); // walking off ends an emote
   const emotePose = emotes.update(dt);
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
-  const frozen = tour.blocking || lookouts.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
+  const frozen = tour.blocking || hunting.scoped || hunting.down || lookouts.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
   let mag = frozen ? 0 : inp.mag;
   // the stick's frame: the camera's when you press it, then held for as long as you keep it down
   if (inp.mag > 0.12 && !camPrefs.steer) { if (moveRef === null) moveRef = cam.yaw; } else moveRef = null;
@@ -1346,6 +1384,9 @@ function step(now) {
   camera.lookAt(P.x, headY + Math.tan(up * 1.15) * cam.cur, P.z);
   camera.updateMatrixWorld();
   if (camp.observing) camp.aim(camera, now);
+  if (hunting.scoped) hunting.aim(camera); // the eye at the rifle's scope
+  if (wasScoped && !hunting.scoped) { cam.yaw = hunting.camYaw; cam.pitch = 0.22; refreshContext(); } // the scope comes down: look the way the rifle pointed
+  wasScoped = hunting.scoped;
   if (lookouts.scoping) lookouts.aim(camera, now); // the eye at the spyglass, out over the treetops // the eye at the telescope, slowly crossing the sky
 
   world.update(P.x, P.z);
@@ -1355,6 +1396,13 @@ function step(now) {
   updateLamp(dt);
   rimLight.value = 0.06 + 0.3 * env.light.day;
   grass.update(P.x, P.z);
+  animals.update(dt, now, P.x, P.z, {
+    running: inp.run && inp.mag > 0.5, riding: vehicles.riding || raft.aboard || glider.active, swimming: P.swim, down: hunting.down || tour.active,
+    onBite: hunting.bite,
+  });
+  hunting.update(dt);
+  radio.update();
+  { const riding = vehicles.riding || raft.aboard; if (riding !== wasRiding) { wasRiding = riding; if (riding) radio.rideOn(); else radio.rideOff(); } }
   if (seasons) seasons.update(dt, P.x, P.y, P.z);
   updateBio(dt, P.x, P.z);
   const sky = weather.update(dt, camera, bio, env.light, P.y);
@@ -1364,8 +1412,10 @@ function step(now) {
   fish.update(dt, P);
   fires.setNight(env.light.night);
   const lampGlow = lamp.k > 0 ? Object.assign(lampLight, { x: P.x, y: P.y + 0.9, z: P.z, strength: 4.5 * lamp.k * env.light.night + 1.5 * lamp.k }) : null;
-  const fireNear = fires.glow.strength > 0 && (!lampGlow || Math.hypot(fires.glow.x - P.x, fires.glow.z - P.z) < 12);
-  grass.setLight(env.light.amb, env.light.sun, fireNear ? fires.glow : lampGlow || (fires.glow.strength > 0 ? fires.glow : null)); // the grass shows a fire's glow, or the lantern's
+  const spot = vehicles.lampSpot; // headlamps at night: the grass ahead lights up too
+  const carGlow = spot && !lampGlow ? Object.assign(carLight, { x: spot.x, y: spot.y + 0.4, z: spot.z, strength: 2.2 * env.light.night + 0.3 }) : null;
+  const fireNear = fires.glow.strength > 0 && (!(lampGlow || carGlow) || Math.hypot(fires.glow.x - P.x, fires.glow.z - P.z) < 12);
+  grass.setLight(env.light.amb, env.light.sun, fireNear ? fires.glow : lampGlow || carGlow || (fires.glow.strength > 0 ? fires.glow : null)); // the grass shows a fire's glow, or the lantern's
   updateDayNight(dt);
   fires.update(dt, now);
   fx.update(dt);

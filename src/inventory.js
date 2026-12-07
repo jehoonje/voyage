@@ -58,6 +58,13 @@ export const ITEMS = {
     icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4l9 12-9 20-9-20z" fill="#c7e0ef"/><path d="M20 4v32M11 16h18" stroke="#9fd8f0" stroke-width="1.3" fill="none"/></svg>`,
   },
 };
+// what a hunt gives (hunting.js): meat to roast by a fire (it heals), a hide, a stag's antlers
+ITEMS.meat = { name: 'Raw meat', desc: 'From the hunt. Roast it by a fire: it heals you.',
+  icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 23c-2-7 4-14 12-14 7 0 12 5 11 11-1 7-8 11-14 10-4 0-8-3-9-7z" fill="#b8453f"/><path d="M13 22c0-5 4-9 9-9" stroke="#f0d6cc" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M27 27l6 6" stroke="#efe6d6" stroke-width="3.4" stroke-linecap="round"/><circle cx="34" cy="34" r="2.4" fill="#efe6d6"/></svg>` };
+ITEMS.hide = { name: 'Hide', desc: 'From the hunt. Thick and warm; keep it dry.',
+  icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 10l6 3 6-4 6 4 6-3-2 8 3 7-6 1-2 6-5-3-5 3-2-6-6-1 3-7z" fill="#8a6142"/><path d="M14 16l6 2 6-2M15 24l5-2 5 2" stroke="#6a4630" stroke-width="1.3" fill="none"/></svg>` };
+ITEMS.antler = { name: 'Antler', desc: 'From a red deer stag. Light, hard and branched.',
+  icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M12 35c1-8 3-15 8-22M16 24l-7-6M18 18l-5-9M20 13l3-8M19 15l8-4" stroke="#d9c8a6" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>` };
 const ORE_ICON = (rock, vein) => `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 28l6-16 14-3 8 12-6 12-14 2z" fill="${rock}"/><path d="M9 26l5-13 11-2 6 9-4 9-11 2z" fill="${rock}" opacity=".55"/><path d="M14 24l4-6 4 3 3-4 4 6-5 6-7 1z" fill="${vein}"/></svg>`;
 for (const [id, ore] of Object.entries({
   iron: ['Iron ore', 'Mined from seams. Heavy and grey; it rings under the pick.', '#6f7a86', '#a9b6c4'],
@@ -129,7 +136,7 @@ export function createInventory(progress, { canCook, onCook, bitingNow, gear = (
       ['Mines found', p.minesFound ? p.minesFound() : 0, 'Timbered tunnels in the mountains, with ore in the walls'],
       ['Altars opened', p.ruinsFound ? p.ruinsFound() : 0, 'Runes touched in the order the marks show'],
       ['Rides unlocked', [2, 4, 6].filter((l) => (p.state.lvl || 1) >= l).length, 'Scooter, buggy, hovercraft'],
-      ['Gear made', p.state.craft ? Object.keys(p.state.craft).length : 0, 'Pickaxe, lantern, boots, compass'],
+      ['Gear made', p.state.craft ? Object.keys(p.state.craft).length : 0, 'Pickaxe, lantern, boots, compass, rifle'],
       ['Fish recorded', Object.values(p.state.codex || {}).filter((c) => c && c.n).length, 'In your field guide'],
       ['Terrains walked', (p.state.biomes || new Set()).size, 'Out of nine'],
       ['Stars named', (p.state.stars || []).length, 'Out of eight constellations'],

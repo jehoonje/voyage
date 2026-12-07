@@ -452,9 +452,30 @@ export function createCharacter(scene) {
   const lantern = new THREE.Group();
   root.add(lantern);
   const lanternAt = new THREE.Vector3();
-  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffb257, transparent: true, opacity: 0.85 }));
-  glass.position.y = -0.04;
+  // the flame: a teardrop of light that licks and leans, inside a warm bead (what lights the glass)
+  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffa94a, transparent: true, opacity: 0.55, toneMapped: false }));
+  glass.position.y = -0.05;
   lantern.add(glass);
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.07, 10, 1, true).translate(0, 0.035, 0),
+    new THREE.MeshBasicMaterial({ color: 0xfff1c2, transparent: true, opacity: 0.95, toneMapped: false, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const flameCore = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 6), flame.material);
+  flame.position.y = -0.075; flameCore.position.y = -0.072;
+  lantern.add(flame, flameCore);
+  // the glow round it: a soft halo on the glass, and a wide faint bloom in the air (both always face you)
+  const haloTex = (() => {
+    if (typeof document === 'undefined') return null;
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+    const c = cv.getContext('2d'), g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, 'rgba(255,236,190,1)'); g.addColorStop(0.12, 'rgba(255,200,120,.75)'); g.addColorStop(0.35, 'rgba(255,150,60,.22)'); g.addColorStop(1, 'rgba(255,120,40,0)');
+    c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(cv);
+  })();
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  halo.scale.setScalar(0.42); halo.position.y = -0.06;
+  const bloom = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: 0xffb86a, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  bloom.scale.setScalar(1.6); bloom.position.y = -0.06;
+  halo.renderOrder = bloom.renderOrder = 10;
+  lantern.add(halo, bloom);
   let lanternModel = null;
   function fitLantern() {
     const m = models.make('lantern', { fit: 'y', size: 0.2, ground: false });
@@ -466,9 +487,10 @@ export function createCharacter(scene) {
   }
   fitLantern();
   models.whenReady(fitLantern);
-  const glow = new THREE.PointLight(0xffc070, 0, 13, 1.4); glow.position.set(0, 2.1, 0); glow.visible = false; root.add(glow);
+  const glow = new THREE.PointLight(0xffb565, 0, 13, 1.4); glow.position.set(0, 2.1, 0); glow.visible = false; root.add(glow);
   let lanternOn = false, lanternBoost = 1, lanternHeld = 0; // held: 0..1, the lantern taken out of the bag and turned up
   lantern.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  glass.castShadow = flame.castShadow = flameCore.castShadow = false; // light casts no shadow
   lantern.visible = false;
 
   let meshes = [], outlines = [], token = 0, spec = null;
@@ -748,10 +770,21 @@ export function createCharacter(scene) {
         root.worldToLocal(lanternAt);
         lantern.position.set(lanternAt.x + 0.02, lanternAt.y - 0.2, lanternAt.z + 0.02);
         glow.visible = true;
+        // a live flame: two slow wavers and a quick flutter, never quite still (the light follows the flame)
+        const tf = performance.now() / 1000;
+        const flick = 1 + Math.sin(tf * 7.3) * 0.05 + Math.sin(tf * 13.1 + 1.7) * 0.035 + (Math.random() - 0.5) * 0.05;
         const up = 1 + lanternHeld * 1.6; // turned up: a wide pool of light round you
-        glow.intensity = (5.4 + Math.sin(performance.now() * 0.007) * 0.5) * lanternBoost * (lanternOn ? Math.max(1, up * 0.7) : up * lanternHeld);
+        glow.intensity = 5.6 * flick * lanternBoost * (lanternOn ? Math.max(1, up * 0.7) : up * lanternHeld);
         glow.distance = 13 * lanternBoost * up;
+        glow.position.set(lantern.position.x, lantern.position.y + 0.15, lantern.position.z); // the light comes from the lantern in your hand
         glass.scale.setScalar(1 + (lanternBoost - 1) * 0.15);
+        flame.scale.set(1 + Math.sin(tf * 11) * 0.12, flick * (1 + Math.sin(tf * 9.7) * 0.15), 1 + Math.cos(tf * 10) * 0.12);
+        flame.rotation.z = Math.sin(tf * 3.1) * 0.12;
+        const bright = lanternOn ? 1 : Math.max(0.2, lanternHeld);
+        halo.material.opacity = 0.85 * flick * bright;
+        halo.scale.setScalar(0.42 * (0.95 + flick * 0.08) * (1 + (lanternBoost - 1) * 0.2));
+        bloom.material.opacity = 0.3 * flick * bright * (1 + lanternHeld * 0.6);
+        bloom.scale.setScalar(1.6 * up * 0.75);
       }
       else { glow.visible = false; glow.intensity = 0; }
       // blink every few seconds

@@ -22,10 +22,12 @@
     "test:work": "node tools/work-test.mjs",
     "test:social": "node tools/social-test.mjs",
     "test:walks": "node tools/walks-test.mjs",
-    "test:all": "npm run test:walks && npm run test:social && npm run test:raft && npm run test:props && npm run test:vehicles && npm run test:mines && npm run test:craft && npm run test:assets && npm run test:ruins && npm run test:lookouts && npm run test:presence && npm run test:landmarks && npm run test:camp && npm run test:work && npm run test:collision && npm run test:edge && npm run -s test:fishing",
+    "test:all": "npm run test:walks && npm run test:social && npm run test:raft && npm run test:props && npm run test:vehicles && npm run test:mines && npm run test:craft && npm run test:assets && npm run test:ruins && npm run test:lookouts && npm run test:presence && npm run test:landmarks && npm run test:camp && npm run test:work && npm run test:collision && npm run test:edge && npm run -s test:fishing && npm run test:hunting && npm run test:radio",
     "test:edge": "node tools/edge-test.mjs",
     "shots:showcase": "python3 tools/showcase-shots.py",
-    "test:fishing": "node tools/fishing-test.mjs && node tools/fishing-test.mjs ko"
+    "test:fishing": "node tools/fishing-test.mjs && node tools/fishing-test.mjs ko",
+    "test:hunting": "node tools/hunting-test.mjs",
+    "test:radio": "node tools/radio-test.mjs"
   },
   "dependencies": {
     "@fontsource/anton": "^5.3.0",
