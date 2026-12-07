@@ -143,7 +143,7 @@ void main(){
 const WATER_FRAG = /* glsl */ `
 #include <common>
 #include <fog_pars_fragment>
-uniform float uTime, uDay, uRain;
+uniform float uTime, uDay, uRain, uGold;
 uniform vec3 uTop, uHorizon, uDir, uSunCol;
 varying vec3 vWorld;
 float r21(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -173,7 +173,21 @@ void main(){
   vec2 gq = p * 7. + vec2(t * 1.7, -t * 1.3);
   float gl = step(.975, r21(floor(gq))) * (1. - smoothstep(.05, .2, length(fract(gq) - .5))) * pow(sd, 6.) * 1.5;
   vec3 tint = mix(vec3(.02, .05, .12), vec3(.08, .42, .46), uDay);
-  vec3 c = mix(tint, sky, .2 + .72 * fres) + spec + uSunCol * gl;
+  // 윤슬 at sunrise and sunset: a road of glints running out across the water to the low sun. Each glint is a
+  // wavelet facing just right for a moment; they crowd thick in the middle of the road and thin out at its sides,
+  // and over it lies a soft golden sheen.
+  vec3 gold = vec3(0.);
+  if (uGold > .01) {
+    vec3 n2 = normalize(vec3(g.x * .16 + sin(p.y * 9. + t * 4.) * .05, 1., g.y * .16 + cos(p.x * 8. - t * 3.6) * .05));
+    float sd2 = max(dot(reflect(-v, n2), uDir), 0.);
+    float road = pow(sd2, 14.);
+    vec2 q1 = p * vec2(5., 11.) + vec2(t * .9, -t * 1.6), q2 = p * vec2(9., 19.) - vec2(t * 1.3, t * .7);
+    float f1 = fract(t * 2.3 + r21(floor(q1))), f2 = fract(t * 3.1 + r21(floor(q2) + 5.));
+    float g1 = step(1. - .35 * road, r21(floor(q1) + 1.7)) * (1. - smoothstep(.1, .32, length(fract(q1) - .5))) * sin(f1 * 3.1416);
+    float g2 = step(1. - .3 * road, r21(floor(q2) + 2.3)) * (1. - smoothstep(.08, .28, length(fract(q2) - .5))) * sin(f2 * 3.1416);
+    gold = uSunCol * ((g1 + g2 * .8) * 3.2 * smoothstep(.0, .2, road) + road * .55 + pow(sd2, 4.) * .12) * uGold;
+  }
+  vec3 c = mix(tint, sky, .2 + .72 * fres) + spec + uSunCol * gl + gold;
   // see-through when looking down so the turquoise floor shows; mirror-like at grazing angles
   gl_FragColor = vec4(c, mix(.4, .95, fres));
   #include <fog_fragment>
@@ -253,7 +267,7 @@ export function createEnvironment(scene, startTime = 0.3) {
 
   // water: reflects the same sky gradient, with a sun / moon streak
   const waterU = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-    uTime: { value: 0 }, uDay: { value: 1 }, uSunCol: { value: new THREE.Color() }, uRain: { value: 0 },
+    uTime: { value: 0 }, uDay: { value: 1 }, uSunCol: { value: new THREE.Color() }, uRain: { value: 0 }, uGold: { value: 0 },
   }]);
   Object.assign(waterU, { uTop: skyU.uTop, uHorizon: skyU.uHorizon, uDir: skyU.uDir });
   const water = new THREE.Mesh(
@@ -378,6 +392,7 @@ export function createEnvironment(scene, startTime = 0.3) {
 
     waterU.uDay.value = day;
     waterU.uRain.value = wx.rain;
+    waterU.uGold.value = el >= 0 ? sstep(-0.01, 0.04, el) * (1 - sstep(0.18, 0.4, el)) * shade * (1 - wx.rain * 0.8) : 0; // a low sun: the road of glints
     waterU.uSunCol.value.copy(skyU.uDisc.value).multiplyScalar((el >= 0 ? sstep(-0.02, 0.1, el) : 0.6 * sstep(0, 0.15, -el)) * shade);
 
     light.amb.copy(AMB_NIGHT).lerp(AMB_DAY, day);
