@@ -113,22 +113,27 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
     c.fillText(name, 128, 33, 230);
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.NoColorSpace;
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-    sp.scale.set(1.6, 0.4, 1); sp.position.y = 3.15; sp.renderOrder = 3; sp.name = 'nameTag';
+    sp.scale.set(1.05, 0.26, 1); sp.position.y = 2.9; sp.renderOrder = 3; sp.name = 'nameTag';
     return sp;
   }
-  function tagTent(g) {
+  function tagTent(g, peak = g.userData.peak || 2.2) {
+    g.userData.peak = peak;
     const old = g.getObjectByName('nameTag');
     if (old) { g.remove(old); old.material.map.dispose(); old.material.dispose(); }
-    if (ownerName) g.add(nameTag(ownerName));
+    if (!ownerName) return;
+    const tag = nameTag(ownerName);
+    tag.position.y = peak + 0.22; // just over the tent's peak
+    g.add(tag);
   }
   function dressTent(g) {
     const m = models.make('bellTent', { fit: 'x', size: 3.6 });
-    if (m) g.add(m);
+    let peak = 1.7;
+    if (m) { m.updateMatrixWorld(true); const top = new THREE.Box3().setFromObject(m).max.y; if (isFinite(top)) peak = top; g.add(m); }
     else { // the model has not arrived yet: a canvas cone stands in for it
       const canvas = new THREE.Mesh(new THREE.ConeGeometry(1.7, 1.7, 9), new THREE.MeshLambertMaterial({ color: 0xc0764e }));
       canvas.position.y = 0.85; g.add(canvas);
     }
-    tagTent(g);
+    tagTent(g, peak);
     const bed = models.make('sleepingBag', { fit: 'z', size: 1.9 });
     if (bed) { bed.position.set(1.95, 0.02, 0.45); bed.rotation.y = 0.5; g.add(bed); }
     const chair = models.make('campChair', { fit: 'y', size: 0.86 });

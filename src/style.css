@@ -139,7 +139,7 @@ body.touring #toast{top:56%}
 .act-btn.sm{width:var(--small);height:var(--small);font-size:12px}
 .act-btn:active,.act-btn.on,.act-btn[aria-expanded="true"]{background:rgba(242,181,79,.5);border-color:var(--amber)}
 #jumpBtn{right:calc(18px + var(--sr));bottom:calc(22px + var(--sb))}
-#runBtn{right:calc(100px + var(--sr));bottom:calc(16px + var(--sb));width:58px;height:58px;font-size:13px}
+#runBtn,#lightBtn{right:calc(100px + var(--sr));bottom:calc(16px + var(--sb));width:58px;height:58px;font-size:13px}
 #campBtn{right:calc(27px + var(--sr));bottom:calc(104px + var(--sb))}
 #emoteBtn{right:calc(27px + var(--sr));bottom:calc(166px + var(--sb))}
 #rideBtn{right:calc(27px + var(--sr));bottom:calc(228px + var(--sb))}
@@ -463,7 +463,7 @@ body.tour-finale #legend,body.tour-finale #map .mbtns,body.tour-finale #closeMap
 @media (max-width:360px){
   :root{--jump:64px;--small:48px}
   .ob-main b{font-size:19px}
-  #runBtn{width:54px;height:54px;right:calc(90px + var(--sr))}
+  #runBtn,#lightBtn{width:54px;height:54px;right:calc(90px + var(--sr))}
   #campBtn,#emoteBtn,#rideBtn{right:calc(26px + var(--sr))}
 }
 /* a phone on its side: everything a step lower and smaller, the right column in two */
@@ -475,7 +475,7 @@ body.tour-finale #legend,body.tour-finale #map .mbtns,body.tour-finale #closeMap
   .ob-hint{font-size:12px}
   body.touring::before{height:150px}
   #jumpBtn{bottom:calc(14px + var(--sb))}
-  #runBtn{bottom:calc(10px + var(--sb));width:50px;height:50px;right:calc(86px + var(--sr))}
+  #runBtn,#lightBtn{bottom:calc(10px + var(--sb));width:50px;height:50px;right:calc(86px + var(--sr))}
   #campBtn{bottom:calc(86px + var(--sb))}
   #emoteBtn{bottom:calc(86px + var(--sb));right:calc(84px + var(--sr))}
   #rideBtn{bottom:calc(86px + var(--sb));right:calc(140px + var(--sr))}
@@ -868,7 +868,7 @@ body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#compass,#place,#sta
 @media (max-height:500px){
   .act-btn.sm{width:56px;height:40px;font-size:13px}
   #jumpBtn{right:calc(14px + var(--sr));bottom:calc(12px + var(--sb));width:62px;height:62px}
-  #runBtn{right:calc(86px + var(--sr));bottom:calc(10px + var(--sb));width:52px;height:52px}
+  #runBtn,#lightBtn{right:calc(86px + var(--sr));bottom:calc(10px + var(--sb));width:52px;height:52px}
   #campBtn{right:calc(14px + var(--sr));bottom:calc(84px + var(--sb))}
   #emoteBtn{right:calc(76px + var(--sr));bottom:calc(84px + var(--sb))}
   #rideBtn{right:calc(138px + var(--sr));bottom:calc(84px + var(--sb))}
@@ -906,11 +906,11 @@ body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#compass,#place,#sta
 #campBtn{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M14.5 6.5l3 3M4 20l9.5-9.5M13 4l7 7-2.5 2.5-7-7z'/%3E%3C/svg%3E");border-top:1px solid rgba(255,255,255,.15);color:var(--amber)}
 .act-btn.sm:active,.act-btn.sm.on{background:rgba(242,181,60,.3)}
 .act-btn.sm[aria-expanded="true"]{background:var(--amber);color:#0a0a0a}
-#runBtn{width:58px;height:58px;font-size:14px}
+#runBtn,#lightBtn{width:58px;height:58px;font-size:14px}
 #jumpBtn{width:76px;height:76px;font-size:16px}
 @media (min-height:501px){
   #jumpBtn{right:calc(18px + var(--sr));bottom:calc(50px + var(--sb))}
-  #runBtn{right:calc(104px + var(--sr));bottom:calc(40px + var(--sb))}
+  #runBtn,#lightBtn{right:calc(104px + var(--sr));bottom:calc(40px + var(--sb))}
   #campBtn,#emoteBtn,#rideBtn{right:calc(16px + var(--sr))}
   #campBtn{bottom:calc(140px + var(--sb))}
   #emoteBtn{bottom:calc(196px + var(--sb))}
@@ -923,7 +923,7 @@ body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#compass,#place,#sta
   .act-btn.sm{width:56px;height:46px;gap:3px}
   .act-btn.sm::before{width:18px;height:18px}
   #jumpBtn{width:62px;height:62px}
-  #runBtn{width:52px;height:52px}
+  #runBtn,#lightBtn{width:52px;height:52px}
   #campBtn{right:calc(14px + var(--sr))}
   #emoteBtn{right:calc(70px + var(--sr));border-top:0;border-right:1px solid rgba(255,255,255,.15)}
   #rideBtn{right:calc(126px + var(--sr));border-right:1px solid rgba(255,255,255,.15)}
@@ -1085,11 +1085,10 @@ body:not(.start-in) :is(#start,#tourIntro) .card, body:not(.start-in) :is(#start
   70%{opacity:1}100%{opacity:0;transform:translate(-50%,-260%)}}
 
 /* on the buggy or the hovercraft: no jumping, and the run button's place holds the headlights */
-#lightBtn{display:none;right:calc(100px + var(--sr));bottom:calc(16px + var(--sb));width:58px;height:58px;font-size:13px}
+#lightBtn{display:none;align-items:center;justify-content:center;text-align:center;line-height:1;white-space:nowrap}
 #lightBtn.on{background:#f2b53c;color:#141414}
 body.ride-lamp #jumpBtn, body.ride-lamp #runBtn{display:none}
-body.ride-lamp #lightBtn{display:grid}
-@media (max-width:699px){#lightBtn{width:54px;height:54px;right:calc(90px + var(--sr))}}
+body.ride-lamp #lightBtn{display:flex}
 
 /* while fishing (except the tug-of-war itself), notices sit small at the right, clear of the float and the line */
 body.toast-side #toast{left:auto;right:calc(16px + var(--sr));top:calc(150px + var(--st));width:min(230px,52vw);text-align:right;transform:translateX(12px)}

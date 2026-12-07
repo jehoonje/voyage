@@ -236,6 +236,7 @@ const input = createInput({
     if (work.busy) return work.cancel('Stopped by hand');
     if (!P.grounded && glider.canDeploy()) { glider.deploy(); refreshContext(); return; } // in the air, high enough: open the wing
     if (glider.active) return;
+    if (vehicles.riding) { if (vehicles.hop()) sfx.play('jump', { jitter: 0.08 }); return; } // only the kick scooter hops
     if (!actions.busy && !raft.aboard && !camp.busy && !camp.observing && !lookouts.holding) { const was = P.grounded; physics.jump(P); if (P.vy > 0 || !P.grounded) { tour.event('jump'); if (was) sfx.play('jump', { jitter: 0.08 }); } }
   },
   onMap: () => { if (!tour.active) map.toggle(); },

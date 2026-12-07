@@ -425,6 +425,14 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     return true;
   }
 
+  /** the kick scooter hops (the other rides don't): true when it left the ground */
+  const HOP_V = 4.6, HOP_G = 18;
+  function hop() {
+    if (!aboard || !ride || ride.kind !== 'scooter' || ride.hopY > 0.02 || ride.hopV) return false;
+    ride.hopV = HOP_V; ride.hopY = 0.001;
+    return true;
+  }
+
   /** the game's summon: a few seconds behind the gauge, then you're on it, right where you stand */
   let calling = null;
   function call(kind) {
@@ -433,7 +441,6 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     const here = !room(kind, P.x, P.z, P.face) ? { x: P.x, z: P.z, hdg: P.face } : null;
     if (!here && !parkSpot(kind)) { progress.toast('Ride', tt('No room here'), tt('Try a few steps into the open')); return false; }
     const D = VEHICLES[kind];
-    const fromWater = P.swim && D.amphibious; // out at sea: it comes to you at once and you are on it
     const arrive = () => {
       calling = null;
       const spot = (!room(kind, P.x, P.z, P.face) && { x: P.x, z: P.z, hdg: P.face }) || parkSpot(kind);
@@ -446,7 +453,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
       progress.gain(3);
       board(ride);
     };
-    if (!build || !build.start || fromWater) { arrive(); return true; }
+    if (!build || !build.start) { arrive(); return true; }
     const ok = build.start({ label: tt('Calling the {ride}', { ride: tt(D.name).toLowerCase() }), secs: SUMMON_SECS[kind], done: arrive, onCancel: () => { calling = null; }, compact: true });
     if (!ok) { progress.toast('Ride', tt('Your hands are full'), tt('Finish what you are doing first')); return false; }
     calling = kind; build.anchor(P.x, P.z);
@@ -524,7 +531,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
   function seatRider(v) {
     const D = VEHICLES[v.kind];
     _seat.set(0, D.deck, 0).applyQuaternion(v.g.quaternion);
-    P.x = v.x + _seat.x; P.y = v.y + _seat.y; P.z = v.z + _seat.z;
+    P.x = v.x + _seat.x; P.y = v.y + (v.hopY || 0) + _seat.y; P.z = v.z + _seat.z;
     P.face = v.hdg;
     P.tiltX = -(v.pitch || 0); P.tiltZ = v.roll || 0; // the same angles the hull was given (and the same order)
   }
@@ -549,7 +556,12 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     const k = dt <= 0 ? 1 : Math.min(1, dt * (D.amphibious ? 3 : 6));
     v.pitch = (v.pitch || 0) + (pitch - (v.pitch || 0)) * k;
     v.roll = (v.roll || 0) + (roll - (v.roll || 0)) * k;
-    v.g.position.set(v.x, v.y, v.z);
+    // a hop (the kick scooter): a little ballistic lift on top of where the ground puts it
+    if (v.hopV || v.hopY) {
+      v.hopV -= HOP_G * Math.max(dt, 0); v.hopY += v.hopV * Math.max(dt, 0);
+      if (v.hopY <= 0) { if (v.hopV < -2) fx.smoke(v.x, v.y + 0.05, v.z, 3, 0xd8ccb4); v.hopY = 0; v.hopV = 0; }
+    }
+    v.g.position.set(v.x, v.y + (v.hopY || 0), v.z);
     v.g.rotation.set(-v.pitch, v.hdg, v.roll);
     poolStep(v);
   }
@@ -755,6 +767,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     /** the ride you are on has headlights (buggy, hovercraft), and whether they are on */
     get hasLamps() { return aboard && !!ride && !!ride.lamps; },
     get lampsOn() { return !!ride && !!ride.lamps && ride.lamps.on; },
+    hop,
     toggleLamps() { return aboard && ride ? setLamps(ride, !ride.lamps?.on) : false; },
     /** how strong the light reads: faint by day, bright at night (0..1) */
     lampGlow(k) { LAMP_MAT.beam.opacity = 0.05 + 0.13 * k; LAMP_MAT.pool.opacity = 0.12 + 0.5 * k; },
