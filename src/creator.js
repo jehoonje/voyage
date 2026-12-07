@@ -179,7 +179,8 @@ export function createCreator({ renderer, hero, onDone }) {
   function close() {
     active = false; el.hidden = true; document.body.classList.remove('creating');
     (prevParent || scene).add(hero.root);
-    renderer.setViewport(0, 0, innerWidth, innerHeight);
+    const cv = renderer.domElement;
+    renderer.setViewport(0, 0, cv.clientWidth || innerWidth, cv.clientHeight || innerHeight);
   }
 
   return {
@@ -216,7 +217,8 @@ export function createCreator({ renderer, hero, onDone }) {
       camera.position.set(Math.sin(view.yaw) * d, view.ty + oy + d * 0.12, Math.cos(view.yaw) * d);
       camera.lookAt(0, view.ty + oy, 0);
       camera.updateProjectionMatrix();
-      renderer.setViewport(r.left, innerHeight - r.bottom, w, h);
+      const cb = renderer.domElement.getBoundingClientRect(); // the canvas, not the window: they can disagree on iPhones
+      renderer.setViewport(r.left - cb.left, cb.bottom - r.bottom, w, h);
       renderer.render(scene, camera);
     },
   };

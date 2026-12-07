@@ -72,13 +72,23 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 320);
 let post = null;
+/* the picture is drawn at the size the canvas really has on screen (its CSS box), not innerWidth/innerHeight:
+   on iPhones those can disagree with the screen for a while (the toolbar folding away, a home-screen app
+   starting, the keyboard closing) and the frame would be stretched to fit. The size is checked every frame,
+   so it catches up even when no resize event comes. */
+let viewW = 0, viewH = 0;
 function resize() {
-  renderer.setSize(innerWidth, innerHeight, false);
-  camera.aspect = innerWidth / innerHeight;
+  const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
+  viewW = w; viewH = h;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
   camera.updateProjectionMatrix();
   if (post) post.resize();
 }
+const sizeChanged = () => (canvas.clientWidth || innerWidth) !== viewW || (canvas.clientHeight || innerHeight) !== viewH;
 addEventListener('resize', resize);
+addEventListener('orientationchange', () => setTimeout(resize, 250));
+if (window.visualViewport) visualViewport.addEventListener('resize', resize);
 resize();
 post = createPost(renderer);
 const draw = (now) => post.render(scene, camera, now / 1000, env.light.dusk, env.light.night);
@@ -834,6 +844,7 @@ function step(now) {
   requestAnimationFrame(step);
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  if (sizeChanged()) resize(); // the screen changed under us without saying so (see resize)
   if (creator.active) { creator.frame(dt); return; }
   if (!started) { if (!startScreen.hidden || !introScreen.hidden) driftBg(dt); draw(now); return; }
 
