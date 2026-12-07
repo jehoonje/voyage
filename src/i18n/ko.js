@@ -384,7 +384,7 @@ export default {
   'Walk up to the glowing tree and press E': '빛나는 나무로 다가가서 E를 누르세요',
   'Tap Make, then Make camp': '만들기 → 캠프 만들기를 누르세요', 'Press C, then choose Make camp': 'C → 캠프 만들기를 고르세요',
   'Sit by the fire for a while': '모닥불 앞에서 잠시 쉬기',
-  'Every camp you make is a place to come back to, however far you roam': '아무리 멀리 떠나도 캠프로는 언제든 돌아올 수 있어요',
+  'However far you roam, you can always come back to your tent': '아무리 멀리 떠나도 텐트로는 언제든 돌아올 수 있어요',
   'Cast a line': '낚시하기', 'Face the water and tap Cast': '물을 바라보고 낚시하기를 누르세요', 'Face the water and press E': '물을 바라보고 E를 누르세요',
   'Land your first fish': '첫 물고기 낚기', 'Wait for the float to sink…': '찌가 잠길 때까지 기다리세요…', 'Other waters hold other fish': '물마다 사는 물고기가 달라요',
   'See how far it goes': '세상이 얼마나 넓은지 보기', 'That light is a long way off · and it is only the start': '저 빛은 아주 먼 곳에 있어요 · 그리고 이건 시작일 뿐이에요',

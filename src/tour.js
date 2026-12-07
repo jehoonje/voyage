@@ -46,9 +46,9 @@ const STEPS = {
   jump: { text: 'Jump', hint: say('Tap Jump', 'Press Space'), hl: ['jumpBtn'] },
   chop: { text: 'Chop down a tree', hint: say('Walk up to the glowing tree and tap Chop', 'Walk up to the glowing tree and press E'), hl: ['ctxBtn'] },
   camp: { text: 'Light a campfire', hint: say('Tap Make, then Make camp', 'Press C, then choose Make camp'), hl: ['campBtn'] },
-  warm: { text: 'Sit by the fire for a while', hint: 'Every camp you make is a place to come back to, however far you roam', meter: true },
+  warm: { text: 'Sit by the fire for a while', hint: 'However far you roam, you can always come back to your tent', meter: true },
   cast: { text: 'Cast a line', hint: say('Face the water and tap Cast', 'Face the water and press E'), hl: ['ctxBtn'] },
-  catch: { text: 'Land your first fish', hint: 'Wait for the float to sink…' },
+  catch: { text: 'Land your first fish', hint: say('Face the water and tap Cast', 'Face the water and press E') },
   horizon: { text: 'See how far it goes', hint: 'That light is a long way off · and it is only the start', meter: true },
 };
 const SCENES = [
@@ -56,9 +56,8 @@ const SCENES = [
   { id: 'forest', name: 'Into the trees', line: 'Wood keeps a traveller warm.', time: 0.45, steps: ['chop'], cam: [0.28, 8] },
   { id: 'dusk', name: 'Dusk falls', line: 'Make camp before the dark comes in.', time: 0.762, steps: ['camp', 'warm'], cam: [0.36, 7.5] },
   // the bank grass is tall: look down over the shoulder at the water
-  { id: 'river', name: 'Dawn on the beach', line: 'Something is biting.', time: 0.272, steps: ['cast', 'catch'], cam: [0.62, 7] },
-  // up high in the late sun, the camera level with the horizon
-  { id: 'road', name: 'The road ahead', line: 'Somewhere past those hills, no one has been yet.', time: 0.69, steps: ['horizon'], cam: [0.16, 8] },
+  // one step: cast, wait, HIT on the bite, reel it in — done only when a fish is landed
+  { id: 'river', name: 'Dawn on the beach', line: 'Something is biting.', time: 0.272, steps: ['catch'], cam: [0.62, 7] },
 ];
 const ALL = SCENES.flatMap((s) => s.steps);
 // what each step lets you do: only the control it teaches (fishing is the exception — free, on a short leash)
@@ -352,7 +351,6 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     const taken = [[places.meadow.x, places.meadow.z], [places.forest.x, places.forest.z]];
     places.dusk = campSpot(bx, bz, taken) || campSpot(bx, bz, taken, false) || openSpot(bx, bz, taken, 30);
     places.river = beachSpot(bx, bz) || bankSpot(bx, bz); // fishing off a sea beach; a bank only if there is no beach about
-    places.road = viewSpot(bx, bz);
   }
 
   /* ---------- scenes ---------- */
@@ -408,7 +406,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     document.body.classList.toggle('tour-norun', i < ALL.indexOf('run'));   // buttons appear as they're taught
     document.body.classList.toggle('tour-nojump', i < ALL.indexOf('jump'));
     turned = 0; runT = 0; warmT = 0; camLock = 0;
-    if (id === 'cast') leash = { x: P.x, z: P.z }; else if (id !== 'catch') leash = null;
+    leash = id === 'catch' ? { x: P.x, z: P.z } : null;
     if (id !== 'catch') caught = false;
     woodAt = progress.count('wood');
     if (id !== 'horizon') setTarget(null);
@@ -440,8 +438,11 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     if (step + 1 >= ALL.length) { finish(); return; }
     let nextId = ALL[step + 1], k = SCENES.findIndex((S) => S.steps.includes(nextId));
     // no fishable bank anywhere near: skip the river; no high ground: end without the view
-    if (k !== si && SCENES[k].id === 'river' && !places.river) { step = ALL.indexOf('catch'); nextId = ALL[step + 1]; k = SCENES.findIndex((S) => S.steps.includes(nextId)); }
-    if (k !== si && SCENES[k].id === 'road' && !places.road) { finish(); return; }
+    if (k !== si && SCENES[k].id === 'river' && !places.river) { // no beach or bank anywhere near: skip the fishing
+      step = ALL.indexOf('catch');
+      if (step + 1 >= ALL.length) { finish(); return; }
+      nextId = ALL[step + 1]; k = SCENES.findIndex((S) => S.steps.includes(nextId));
+    }
     if (k !== si) {
       if (nextId === 'camp') topUpWood();
       enterScene(k);
@@ -475,7 +476,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     setTimeout(() => {
       if (!active) return;
       box.hidden = true;
-      map.wide();
+      map.sweep(4500);
       card.querySelector('small').textContent = tt('Your map');
       card.querySelector('h2').textContent = tt('This is all you’ve seen');
       card.querySelector('p').textContent = tt('{km} km² so far · the continent goes on in every direction', { km: progress.areaKm2().toFixed(2) });
@@ -483,13 +484,13 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
       document.body.classList.add('tour-finale');
       requestAnimationFrame(() => card.classList.add('on'));
     }, 1400);
-    setTimeout(() => { if (active) { card.classList.remove('on'); } }, 6200);
+    setTimeout(() => { if (active) { card.classList.remove('on'); } }, 9000);
     setTimeout(() => {
       if (!active) return;
       card.hidden = true; card.classList.remove('low');
       if (map.open) map.toggle();
       end(true);
-    }, 6800);
+    }, 9600);
   }
 
   function end(completed) {

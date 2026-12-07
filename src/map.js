@@ -34,7 +34,7 @@ export function createMap(progress, getPlayer, extra = {}) {
   const $ = (id) => document.getElementById(id);
   const el = $('map'), cv = $('mapCv'), ctx = cv.getContext('2d');
   const st = progress.state;
-  let open = false, zoom = 6, cx = 0, cz = 0, raf = 0, travel = false, moved = 0, liveT = 0;
+  let showAll = false, open = false, zoom = 6, cx = 0, cz = 0, raf = 0, travel = false, moved = 0, liveT = 0;
   let picked = null; // the landmark last tapped: { kind, key, x, z, known }
   const colors = new Map(), tmp = [0, 0, 0];
   // a cheat: zoom out 27 times and then in 7 times, in a row, and the whole map lights up (the same again puts
@@ -196,10 +196,17 @@ export function createMap(progress, getPlayer, extra = {}) {
   function drawLandmarks(x0, x1, z0, z1, w, h, toScreen, p) {
     labelBoxes.length = 0;
     const onScreen = (sx, sy) => sx > -30 && sy > -30 && sx < w + 30 && sy < h + 30;
-    const chartedHere = landmarksIn(x0, x1, z0, z1).filter(known);
+    const inView = landmarksIn(x0, x1, z0, z1), chartedHere = inView.filter(known);
+    if (showAll) { // the first-visit walk's last look: every mine, lookout and ruin out there, charted or not
+      for (const s of inView) {
+        if (known(s)) continue;
+        const [sx, sy] = toScreen(s.x, s.z);
+        if (onScreen(sx, sy)) hintPin(sx, sy, 5.2, inkOf(s.kind));
+      }
+    }
 
     // the nearest few still standing in the dark: a faint pin, or an arrow if they are off the map
-    for (const kind of KINDS) {
+    for (const kind of showAll ? [] : KINDS) {
       const ink = inkOf(kind), near = [];
       for (const s of sitesWithin(kind, p.x, p.z, HINT_M)) {
         if (known(s)) continue;
@@ -355,7 +362,7 @@ export function createMap(progress, getPlayer, extra = {}) {
   function toggle() {
     open = !open;
     el.hidden = !open;
-    if (!open) { travel = false; picked = null; }
+    if (!open) { travel = false; picked = null; showAll = false; }
     if (open) { center(); request(); }
   }
   /** open the map to pick a camp to travel to (zoomed out to show them all) */
@@ -504,5 +511,20 @@ export function createMap(progress, getPlayer, extra = {}) {
 
   /** open zoomed all the way out: the little you have seen, in all that you haven't (the first-visit walk's last beat) */
   function wide() { if (!open) toggle(); travel = false; zoom = 3; center(); request(); }
-  return { toggle, openTravel, wide, request, radar, get open() { return open; } };
+  /** opens close in on where you are, then draws back as far as the map goes, every landmark pinned on the way:
+   *  how small what you've walked is, and how much land lies out there */
+  function sweep(ms = 4500) {
+    if (!open) toggle();
+    travel = false; showAll = true; center();
+    const z0 = 12, z1 = 1.5, t0 = performance.now();
+    const tick = () => {
+      if (!open) return;
+      const k = Math.min(1, (performance.now() - t0) / ms), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      zoom = z0 * Math.pow(z1 / z0, e);
+      request();
+      if (k < 1) requestAnimationFrame(tick);
+    };
+    tick();
+  }
+  return { toggle, openTravel, wide, sweep, request, radar, get open() { return open; } };
 }

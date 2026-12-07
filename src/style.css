@@ -787,8 +787,8 @@ body:has(#fishMeter:not([hidden])) #place{visibility:hidden}
 .flag{border-radius:1px}
 
 /* ---------- between scenes: the chapter, low on the left like a film title ---------- */
-#tourCard,#tourCard.low{place-content:center start;text-align:left;padding:0 calc(24px + var(--sr)) 0 calc(24px + var(--sl))} /* the words in the middle of the screen, top to bottom */
-#tourCard.low{background:linear-gradient(180deg,rgba(12,16,18,0) 18%,rgba(12,16,18,.85) 38%,rgba(12,16,18,.85) 62%,rgba(12,16,18,0) 82%)}
+#tourCard{place-content:center start;text-align:left;padding:0 calc(24px + var(--sr)) 0 calc(24px + var(--sl))} /* a scene's title in the middle of the screen, top to bottom */
+#tourCard.low{place-content:end start;padding-bottom:calc(36px + var(--sb))} /* the closing words over the map stay low, clear of it */
 #tourCard small{font:400 18px/1 var(--num);letter-spacing:.18em;color:var(--amber)}
 #tourCard h2{font-family:var(--display);font-size:clamp(38px,11vw,56px);line-height:1.08;margin:10px 0 8px}
 #tourCard p{font-size:16px;font-weight:700;color:#dcdcdc}
