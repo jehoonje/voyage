@@ -15,11 +15,12 @@
     "test:assets": "node tools/assets-test.mjs",
     "test:ruins": "node tools/ruins-test.mjs",
     "test:lookouts": "node tools/lookouts-test.mjs",
+    "test:presence": "node tools/presence-test.mjs",
     "test:landmarks": "node tools/landmarks-test.mjs",
     "test:collision": "node tools/collision-test.mjs",
     "test:camp": "node tools/camp-test.mjs",
     "test:work": "node tools/work-test.mjs",
-    "test:all": "npm run test:raft && npm run test:props && npm run test:vehicles && npm run test:mines && npm run test:craft && npm run test:assets && npm run test:ruins && npm run test:lookouts && npm run test:landmarks && npm run test:camp && npm run test:work && npm run test:collision && npm run test:edge && npm run -s test:fishing",
+    "test:all": "npm run test:raft && npm run test:props && npm run test:vehicles && npm run test:mines && npm run test:craft && npm run test:assets && npm run test:ruins && npm run test:lookouts && npm run test:presence && npm run test:landmarks && npm run test:camp && npm run test:work && npm run test:collision && npm run test:edge && npm run -s test:fishing",
     "test:edge": "node tools/edge-test.mjs",
     "shots:showcase": "python3 tools/showcase-shots.py",
     "test:fishing": "node tools/fishing-test.mjs && node tools/fishing-test.mjs ko"

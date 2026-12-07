@@ -137,6 +137,16 @@ const physics = createPhysics(world, fires);
 
 const P = { x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, face: 0, grounded: true, swim: false, jumping: false, sliding: false, land: 0 };
 const cam = { yaw: 0.6, pitch: 0.38, dist: 9, cur: 9 };
+/* the camera swings round behind you as you go; not while your thumb is turning the view, and again soon after
+   you let go. While the stick is held, "forward" stays what it was when you pressed it: turning the camera
+   (yourself, or as it follows) never changes the way you are walking; let go and press again for the
+   screen's forward. */
+const FOLLOW = { rate: 1.5, wait: 0.6, backAway: 2.4 }; // rad/s at full pace, s after your thumb leaves the view, |angle| past which you are walking at the camera
+let moveRef = null, lookedAt = -1e9;
+/* settings (the gear): follow = the camera comes round behind you as you go; steer = turning the camera
+   turns the way you walk too (the stick always screen-relative), instead of keeping the forward it had */
+const camPrefs = { follow: true, steer: false };
+try { const c = JSON.parse(localStorage.getItem('echo-cam') || '{}'); if (typeof c.follow === 'boolean') camPrefs.follow = c.follow; if (typeof c.steer === 'boolean') camPrefs.steer = c.steer; } catch { /* defaults */ }
 const PITCH_MIN = -0.95, PITCH_MAX = 1.35, DIST_MIN = 2.2, DIST_MAX = 24;
 
 /* the shared world: other players nearby, lasting camps and signs, region first-finders */
@@ -220,7 +230,8 @@ const input = createInput({
   },
   onMap: () => { if (!tour.active) map.toggle(); },
   // drag the world with your thumb: push left and the scenery follows your thumb, bringing the right side round
-  onLook(dx, dy) { cam.yaw += dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); tour.look(dx, dy); },
+  // look the way you push: right turns the view right, up looks up (and the camera stops following for a moment)
+  onLook(dx, dy) { cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; tour.look(dx, dy); },
   // d > 0 zooms out; multiplicative so it feels the same near and far
   onZoom(d) { cam.dist = clamp(cam.dist * Math.exp(d * 0.0015), DIST_MIN, DIST_MAX); },
 });
@@ -781,6 +792,11 @@ function sounds(sky, dt) {
   const setQuiet = (off) => { document.body.classList.toggle('toast-off', off); quiet.checked = off; try { localStorage.setItem('echo-toast-off', off ? '1' : ''); } catch { /* not remembered */ } };
   try { setQuiet(localStorage.getItem('echo-toast-off') === '1'); } catch { setQuiet(false); }
   quiet.addEventListener('change', () => setQuiet(quiet.checked));
+  for (const [id, key] of [['setCamFollow', 'follow'], ['setCamSteer', 'steer']]) {
+    const el = document.getElementById(id);
+    el.checked = camPrefs[key];
+    el.addEventListener('change', () => { camPrefs[key] = el.checked; try { localStorage.setItem('echo-cam', JSON.stringify(camPrefs)); } catch { /* not kept */ } });
+  }
   const snd = document.getElementById('setSfx');
   snd.checked = sfx.enabled;
   snd.addEventListener('change', () => { sfx.enabled = snd.checked; });
@@ -836,7 +852,11 @@ function step(now) {
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
   const frozen = tour.blocking || lookouts.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
   let mag = frozen ? 0 : inp.mag;
-  const fwdX = -Math.sin(cam.yaw), fwdZ = -Math.cos(cam.yaw), rgtX = Math.cos(cam.yaw), rgtZ = -Math.sin(cam.yaw);
+  // the stick's frame: the camera's when you press it, then held for as long as you keep it down
+  if (inp.mag > 0.12 && !camPrefs.steer) { if (moveRef === null) moveRef = cam.yaw; } else moveRef = null;
+  if (input.touching.look) lookedAt = performance.now() / 1000; // the view is in your thumb's hands
+  const refYaw = moveRef === null ? cam.yaw : moveRef;
+  const fwdX = -Math.sin(refYaw), fwdZ = -Math.cos(refYaw), rgtX = Math.cos(refYaw), rgtZ = -Math.sin(refYaw);
   let mx = fwdX * -inp.y + rgtX * inp.x, mz = fwdZ * -inp.y + rgtZ * inp.x;
   const ml = Math.hypot(mx, mz);
   let wx = 0, wz = 0;
@@ -885,6 +905,19 @@ function step(now) {
   roastStep();
   fishing.update(dt);
 
+  // the camera comes round behind you while you travel (walking, riding, rowing, flying), unless you just
+  // looked round yourself, or you are walking back toward it (to see your face), or something else holds the view
+  if (camPrefs.follow && started && !camp.observing && !lookouts.holding && !fishing.active && !tour.blocking && performance.now() / 1000 - lookedAt > FOLLOW.wait) {
+    const going = glider.active || ((raft.aboard || vehicles.riding) ? inp.mag > 0.1 : (inp.mag > 0.12 && Math.hypot(P.vx, P.vz) > 0.6));
+    if (going) {
+      const d = Math.atan2(Math.sin(P.face + Math.PI - cam.yaw), Math.cos(P.face + Math.PI - cam.yaw));
+      if (Math.abs(d) < FOLLOW.backAway) {
+        const pace = glider.active || raft.aboard || vehicles.riding ? 1 : Math.min(1, Math.hypot(P.vx, P.vz) / 3);
+        const ease = Math.min(1, Math.abs(d) / 0.6); // gentle near behind, no overshoot
+        cam.yaw += Math.sign(d) * Math.min(Math.abs(d), FOLLOW.rate * pace * ease * dt);
+      }
+    }
+  }
   // third-person camera, kept above terrain
   // trees between hero and camera dissolve (see forestry.occlude)
   const headY = P.y + 1.3;
