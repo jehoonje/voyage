@@ -334,7 +334,7 @@ export default {
   'You already left a stone here': '여기엔 이미 돌을 얹었어요',
 
   /* ---------- crafting ---------- */
-  'Sturdy Pickaxe': '튼튼한 곡괭이', 'Iron head, ash handle': '쇠 날에 물푸레나무 자루', 'Mines in two swings, with one extra ore': '두 번 만에 채굴 · 광석 +1',
+  'Sturdy Pickaxe': '튼튼한 곡괭이', 'Iron head, ash handle': '쇠 날에 물푸레나무 자루', 'Mines in two swings, with one extra ore · fells a tree in two': '두 번 만에 채굴 · 광석 +1 · 나무도 두 번에 쓰러져요',
   'Bright Lantern': '밝은 랜턴', 'Copper fittings, a cut crystal': '구리 장식에 세공한 수정', 'Lights twice as far into the dark': '어둠을 두 배 멀리 밝혀요',
   'Trail Boots': '트레일 부츠', 'Soft copper-tanned leather': '구리로 무두질한 부드러운 가죽', 'Walk 10% faster': '걷기 속도 +10%',
   'Explorer’s Compass': '탐험가의 나침반', 'A crystal set in iron': '쇠틀에 박은 수정', 'Points the way to the nearest mine': '가장 가까운 광산 방향을 알려 줘요',
@@ -583,6 +583,10 @@ export default {
   'Could not reach the server · try again': '서버에 연결할 수 없어요 · 다시 시도해 주세요',
   // autumn walks, the compass
   'Double-tap to take it out': '두 번 탭하면 꺼내요',
+  'Double-tap to light it for 2 minutes': '두 번 탭하면 2분 동안 밝혀요',
+  'Turned up bright · you can see further for 2 minutes': '환하게 밝혔어요 · 2분 동안 더 멀리 보여요',
+  'The lantern is put away': '랜턴을 껐어요',
+  'The lantern has burned low': '랜턴 불빛이 잦아들었어요',
   'Place': '장소',
   'Put the compass away': '나침반 넣기',
   'Metasequoia avenue': '메타세쿼이아길',

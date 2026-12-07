@@ -220,11 +220,29 @@ const inventory = createInventory(progress, {
   bitingNow: () => fishing.bitingNow(),
   // the gear you have made lives in the bag too; the compass comes out with a double tap
   gear: () => { try { return gearOwned(); } catch { return []; } }, // (crafting is set up a little further down)
-  onGear: (id) => { if (id === 'compass') { inventory.close(); compassView.show(); document.body.classList.add('compass-out'); } },
+  onGear: (id) => {
+    if (id === 'compass') { inventory.close(); compassView.show(); document.body.classList.add('compass-out'); }
+    if (id === 'lantern') { inventory.close(); turnLamp(!lamp.until); }
+  },
 });
 const compassAim = { t: 0, x: 0, z: 0, site: null };
+/* the lantern out of the bag: two minutes of a wide pool of light, the dark night fog standing back (double-tap again
+   to put it away) */
+const LAMP_TIME = 120;
+const lamp = { until: 0, k: 0 }, lampLight = { x: 0, y: 0, z: 0, strength: 0 };
+function turnLamp(on) {
+  lamp.until = on ? performance.now() / 1000 + LAMP_TIME : 0;
+  progress.toast('Bright Lantern', on ? tt('Turned up bright · you can see further for 2 minutes') : tt('The lantern is put away'), '');
+}
+function updateLamp(dt) {
+  if (lamp.until && performance.now() / 1000 > lamp.until) { lamp.until = 0; progress.toast('Bright Lantern', tt('The lantern has burned low'), ''); }
+  lamp.k += ((lamp.until ? 1 : 0) - lamp.k) * Math.min(1, dt * 1.5);
+  if (lamp.k < 0.003) lamp.k = 0;
+  hero.lanternHold(lamp.k);
+  env.setLamp(lamp.k);
+}
 function gearOwned() {
-  return GEAR_ORDER.filter((id) => crafting.has(id)).map((id) => ({ id, name: GEAR[id].name, desc: GEAR[id].text, icon: GEAR_ICON[id], use: id === 'compass' }));
+  return GEAR_ORDER.filter((id) => crafting.has(id)).map((id) => ({ id, name: GEAR[id].name, desc: GEAR[id].text, icon: GEAR_ICON[id], use: id === 'compass' ? 'Double-tap to take it out' : id === 'lantern' ? 'Double-tap to light it for 2 minutes' : '' }));
 }
 const compassView = createCompassView({
   getView: () => {
@@ -240,12 +258,13 @@ const compassView = createCompassView({
 });
 // making and building takes a few seconds: one gauge for gear, a tent, a telescope and a raft
 const work = createWork({ progress, rate: DEBUG.has('fast') ? 12 : 1 }); // ?fast: for screenshots and testing
-const actions = createActions({ P, fires, fx, progress, onPickup: (txt) => inventory.flash(txt), onCamp: campChanged, onSign: signPlaced });
+const actions = createActions({ P, fires, fx, progress, onPickup: (txt) => inventory.flash(txt), onCamp: campChanged, onSign: signPlaced,
+  chopSwings: () => (crafting.has('pickaxe') ? 2 : 3) }); // the sturdy pick fells a tree in two
 // what grows on each terrain and can be picked where it stands (see biomeProps.js)
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider }; }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting }; }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); },
@@ -1304,6 +1323,7 @@ function step(now) {
   world.pump(2);
   world.cull(camera, P.x, P.z);
   windTime.value = now / 1000;
+  updateLamp(dt);
   rimLight.value = 0.06 + 0.3 * env.light.day;
   grass.update(P.x, P.z);
   if (seasons) seasons.update(dt, P.x, P.y, P.z);
@@ -1314,7 +1334,9 @@ function step(now) {
   ambience.update(dt, now, camera, P.x, P.y, P.z, bio, env.light, sky, env.sun);
   fish.update(dt, P);
   fires.setNight(env.light.night);
-  grass.setLight(env.light.amb, env.light.sun, fires.glow.strength > 0 ? fires.glow : null);
+  const lampGlow = lamp.k > 0 ? Object.assign(lampLight, { x: P.x, y: P.y + 0.9, z: P.z, strength: 4.5 * lamp.k * env.light.night + 1.5 * lamp.k }) : null;
+  const fireNear = fires.glow.strength > 0 && (!lampGlow || Math.hypot(fires.glow.x - P.x, fires.glow.z - P.z) < 12);
+  grass.setLight(env.light.amb, env.light.sun, fireNear ? fires.glow : lampGlow || (fires.glow.strength > 0 ? fires.glow : null)); // the grass shows a fire's glow, or the lantern's
   updateDayNight(dt);
   fires.update(dt, now);
   fx.update(dt);

@@ -11,7 +11,7 @@ import { t as tt } from './i18n.js';
 export const GEAR = {
   pickaxe: {
     name: 'Sturdy Pickaxe', at: 'Iron head, ash handle',
-    cost: { iron: 2, wood: 3 }, text: 'Mines in two swings, with one extra ore',
+    cost: { iron: 2, wood: 3 }, text: 'Mines in two swings, with one extra ore · fells a tree in two',
   },
   lantern: {
     name: 'Bright Lantern', at: 'Copper fittings, a cut crystal',

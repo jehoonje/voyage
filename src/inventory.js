@@ -93,7 +93,7 @@ export function createInventory(progress, { canCook, onCook, bitingNow, gear = (
     empty.hidden = rows.length + owned.length > 0;
     // the gear you have made first (it takes no slot); the compass can be taken out
     list.innerHTML = owned.map((g) => `<li class="gear" data-gear="${g.id}"><span class="ico">${g.icon}</span><span class="txt"><b>${tt(g.name)}</b><small>${tt(g.desc)} <em>${tt('Takes no slot')}</em></small></span>`
-      + `<span class="num">×1${g.use ? `<em>${tt('Double-tap to take it out')}</em>` : ''}</span></li>`).join('') + rows.map((id) => {
+      + `<span class="num">×1${g.use ? `<em>${tt(g.use)}</em>` : ''}</span></li>`).join('') + rows.map((id) => {
       const it = ITEMS[id];
       const use = cook && it.species ? `<button class="use" data-cook="${it.species}">${tt('Cook')}</button>` : '';
       const desc = it.free ? `${tt(it.desc)} <em>${tt('Takes no slot')}</em>` : tt(it.desc);

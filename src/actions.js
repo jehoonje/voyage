@@ -19,7 +19,7 @@ const FIRE_DIST = 1.35, SWING = 0.85, SWINGS = 3, SIT_REACH = 3;
 const CHOP_STAND = 1.02; // m from the trunk's centre where the axe blade meets the bark (times the tree's size)
 export const CAMP_COST = 6, RELIGHT_COST = 2, SIGN_COST = 3, BURN_MIN = 5; // a fire burns this long, then goes out by itself and stays as a cold camp
 
-export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign }) {
+export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign, chopSwings = () => SWINGS }) {
   let kind = null, phase = '', t = 0, fire = null, tree = null, swings = 0, hit = false, wobT = 9;
   let dir = [0, 1], th = 0, om = 0, bounced = false, settled = 0, stand = null;
   const pose = { ...STAND, axe: false };
@@ -170,7 +170,7 @@ export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign
       poseTree(tree, 0.07 * Math.exp(-wobT * 5) * Math.sin(wobT * 28), dir[0], dir[1]);
       if (sw >= SWING) {
         swings++; hit = false;
-        if (swings >= SWINGS) { phase = 'fall'; t = 0; th = 0.08; om = 0.2; bounced = false; settled = 0; sfx.play('treeFall', { at: tree, jitter: 0.03 }); }
+        if (swings >= chopSwings()) { phase = 'fall'; t = 0; th = 0.08; om = 0.2; bounced = false; settled = 0; sfx.play('treeFall', { at: tree, jitter: 0.03 }); }
       }
     } else if (phase === 'fall') {
       set(STAND, { armRX: -0.45, armLX: -0.3, axe: true });
