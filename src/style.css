@@ -1060,3 +1060,18 @@ body:has(.menu:not([hidden])) #ctxAlt{opacity:0;pointer-events:none}
 body.scoping #scopeView{opacity:1}
 body.scoping .hud{visibility:hidden}
 body.scoping #ctxBtn, body.scoping #toast{visibility:visible}
+
+/* the sign-in card and the first visit's intro card: the moving land first, on its own for two seconds, then
+   the shade, the card and the language button fade slowly in. main.js times it (body.start-in), from when the
+   land is first on screen. Only the first time: later the cards show at once (body.start-in stays on). */
+#start,#tourIntro{background:none}
+#start::before,#tourIntro::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(180deg,rgba(10,10,10,.08) 0%,rgba(10,10,10,.3) 38%,rgba(10,10,10,.9) 74%,rgba(10,10,10,.95) 100%);
+  transition:opacity 2.4s ease}
+#start .card,#tourIntro .card{animation:none;transition:opacity 2.2s ease .2s,transform 2.4s cubic-bezier(.2,.7,.2,1) .2s}
+#langPick{transition:opacity 2s ease .5s}
+body:not(.start-in) :is(#start,#tourIntro)::before{opacity:0}
+body:not(.start-in) :is(#start,#tourIntro) .card{opacity:0;transform:translateY(16px);pointer-events:none}
+body:not(.start-in) #langPick{opacity:0;pointer-events:none}
+body:not(.start-in) :is(#start,#tourIntro) .card, body:not(.start-in) :is(#start,#tourIntro)::before, body:not(.start-in) #langPick{transition:none}
+@media (prefers-reduced-motion:reduce){:is(#start,#tourIntro) .card{transform:none!important}}

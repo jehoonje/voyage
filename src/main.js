@@ -1016,6 +1016,9 @@ function updateDayNight(dt) {
 const contBtn = document.getElementById('goCont'), editBtn = document.getElementById('goEdit'), startEl = document.getElementById('start');
 
 /* ---------- the first visit: intro card → the walk (tour.js) → the reel (showcase.js) → sign-in ---------- */
+/** the very first screen (sign-in or first-visit intro) fades in two seconds after the moving land comes on
+ *  screen; after that (skipping the walk, the reel handing over to sign-in …) cards show at once, as before */
+function revealStart() { setTimeout(() => document.body.classList.add('start-in'), 2000); }
 const showcase = createShowcase({ onDone: () => { startEl.hidden = false; } }); // the reel fades out onto the sign-in card
 const introEl = document.getElementById('tourIntro'), introGo = document.getElementById('tiGo');
 function beginTour() {
@@ -1140,4 +1143,4 @@ function driftBg(dt) { bg.t += dt; bg.a += dt * 0.035; bgPose(); }
 requestAnimationFrame(step);
 // fade the whole screen in once it is ready in the right language: fonts loaded (or 1.5 s), two frames drawn
 Promise.race([document.fonts ? document.fonts.ready : Promise.resolve(), new Promise((r) => setTimeout(r, 1500))])
-  .then(() => requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('boot'))));
+  .then(() => requestAnimationFrame(() => requestAnimationFrame(() => { document.documentElement.classList.remove('boot'); revealStart(); })));
