@@ -797,6 +797,7 @@ function cook(species) {
   roasting = { species };
   emotes.stop();
   hero.play('roast');
+  net.event('clip', { k: 'roast' }); // the others see the fish go on the stick and get eaten
   refreshContext();
 }
 /** every frame: the fish is eaten when the clip ends (stand up or the fire going out puts it away uneaten) */
@@ -821,6 +822,7 @@ function stopRoast() {
   if (!roasting) return;
   roasting = null;
   hero.play(null);
+  net.event('clip', { k: null });
   refreshContext();
 }
 /* travel between your camps (from one you're sitting at) */
@@ -1295,7 +1297,8 @@ function step(now) {
   if ((ctxTimer -= dt) <= 0) { ctxTimer = 0.15; refreshContext(); }
   progress.explore(P.x, P.z);
   if (map.open && mag > 0) map.request();
-  net.update(dt, {
+  lastFrameAt = performance.now();
+  net.update(dt, netState = {
     x: P.x, y: P.y, z: P.z, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: actions.sitting, fishing: fishing.active && fishing.state !== 'trophy',
     md: vehicles.rideKind ? 'r:' + vehicles.rideKind : raft.aboard && raft.raft ? `b:${raft.raft.kind}:${raft.seat}` : glider.active ? 'g' : '',
   });
@@ -1498,6 +1501,17 @@ function saveAll() {
 setInterval(saveAll, 5000);
 store.onReload(() => { if (started) progress.load(); }); // another device's save arrived: play from it
 addEventListener('pagehide', () => { saveAll(); store.flush(); });
+/* a tab in the background (or a window covered by another) stops drawing frames, and with them would stop telling
+   the others it is still here: a worker's tick (not slowed down like the page's own timers) keeps it saying so */
+let netState = null, lastFrameAt = 0;
+try {
+  const tick = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1000);'], { type: 'text/javascript' })));
+  tick.onmessage = () => {
+    if (!started || !netState || performance.now() - lastFrameAt < 900) return;
+    try { net.update(1, { ...netState, speed: 0 }); } catch { /* next tick */ }
+  };
+} catch { /* no workers: only while it draws */ }
+
 addEventListener('visibilitychange', async () => {
   if (document.visibilityState === 'hidden') { saveAll(); store.flush(); return; }
   await store.resume(); // this tab may have slept through another device's save
