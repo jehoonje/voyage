@@ -5,6 +5,8 @@ import { isKo } from './i18n.js';
 import * as THREE from 'three';
 import { sstep, mix } from './noise.js';
 import { ATMOS } from './atmos.js';
+import { FAR_REACH } from './reach.js';
+const FAR_FOG = FAR_REACH * 0.92, DOME_FAR = FAR_REACH + 60, WATER_FAR = FAR_REACH * 2 + 200; // m: what the far view needs
 
 // Shadows fade out toward the edge of the shadow box instead of stopping at a hard line
 // (zoomed out, the box edge used to show as a seam where tree shadows suddenly ended).
@@ -180,7 +182,7 @@ void main(){
 }`;
 
 export function createEnvironment(scene, startTime = 0.3) {
-  let time = startTime;
+  let time = startTime, reach = 0;
   const horizon = new THREE.Color(), zenith = new THREE.Color();
   scene.background = horizon;
   scene.fog = new THREE.Fog(new THREE.Color(), 70, 190);
@@ -300,9 +302,11 @@ export function createEnvironment(scene, startTime = 0.3) {
     // morning mist lies thick at dawn; jungles are always a little hazy
     const dawnMist = sstep(0.18, 0.24, time) * (1 - sstep(0.3, 0.37, time));
     const thick = Math.min(1, wx.fog + dawnMist * 0.55 + bio.jungle * 0.3 + wx.rain * 0.35 + wx.snow * 0.45 + wx.dust * 0.92);
-    const near = mix(16, touch ? 55 : 70, day), far = mix(62, touch ? 145 : 190, day);
-    scene.fog.near = mix(near, 4, thick);
-    scene.fog.far = mix(far, 55, thick);
+    let near = mix(16, touch ? 55 : 70, day), far = mix(62, touch ? 145 : 190, day);
+    // paragliding: the air opens up and you see out to the far land (farland.js)
+    near = mix(near, near * 3.2, reach); far = mix(far, Math.min(FAR_FOG, far * 4.2), reach);
+    scene.fog.near = mix(near, 4, thick * (1 - reach * 0.4));
+    scene.fog.far = mix(far, 55, thick * (1 - reach * 0.4));
 
     hemi.color.copy(HEMI_NIGHT).lerp(HEMI_DAY, day).lerp(HEMI_GREY, grey * 0.6 * day);
     hemi.groundColor.copy(GROUND_NIGHT).lerp(GROUND_DAY, day);
@@ -359,12 +363,16 @@ export function createEnvironment(scene, startTime = 0.3) {
     starU.uOpacity.value = nightVis;
     stars.visible = nightVis > 0.01;
     if (camera) { stars.position.copy(camera.position); dome.position.copy(camera.position); }
+    dome.scale.setScalar(1 + reach * (DOME_FAR / 280 - 1)); stars.scale.copy(dome.scale);
+    water.scale.setScalar(1 + reach * (WATER_FAR / 700 - 1));
   }
   apply(null);
 
   return {
     sun,
     light,
+    /** 0..1: how far the view opens (paragliding) */
+    setReach(k) { reach = k; },
     get time() { return time; },
     set time(t) { time = ((t % 1) + 1) % 1; apply(null); },
     /** keep in step with the shared world clock without an extra lighting pass */

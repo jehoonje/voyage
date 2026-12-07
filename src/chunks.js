@@ -9,13 +9,14 @@ import { useTreeMaterials } from './glb.js';
 useTreeMaterials(TREE_MAT); // models built to stand among the oaks wear the oaks' bark and leaves
 import { CHOPPABLE, felled, poseTree, treeStretch } from './forestry.js';
 
-export const CHUNK = 48;
+import { CHUNK, CHUNK_RADIUS } from './reach.js';
+export { CHUNK, CHUNK_RADIUS };
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 // phones stream a smaller ring of chunks (dense foliage is expensive)
 // what grows in winter in place of each summer thing (chunks below)
 const WINTER_KIND = { pine: 'snowpine', broad: 'snowpine', birch: 'snowpine', willow: 'snowpine', jungle: 'snowpine', rock: 'snowrock' };
 const WINTER_SLEEP = new Set(['bush', 'fern', 'bigleaf', 'palm']);
-const SEG = 32, RADIUS = touch ? 2 : 3, STEP = CHUNK / SEG, VEG_GRID = 4;
+const SEG = 32, RADIUS = CHUNK_RADIUS, STEP = CHUNK / SEG, VEG_GRID = 4;
 /** collider radius per type, before instance scale: the trunk as it stands at body height, flare included —
  *  the jungle giant's root flare and buttress fins reach about a metre out, so its circle covers them */
 const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, cactus: 0.42, birch: 0.18, willow: 0.58 };
