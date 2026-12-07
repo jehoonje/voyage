@@ -1508,7 +1508,7 @@ function beginTour() {
   started = true;
   hero.root.visible = true;
   // the walk speaks for itself: only its own notes, a catch and a word about wood or the fire get through
-  progress.setToastFilter((k) => k === 'Fishing'); // only a word when a fish gets away; each step ends on a big Done!
+  progress.setToastFilter(() => false); // the walk's own box says everything (a fishing toast would talk over it); each step ends on a big Done!
   tour.start(parseInt(DEBUG.get('tourat'), 10) || 0); // ?tourat=N: open on a later scene (testing aid)
 }
 function tourDone(completed) {

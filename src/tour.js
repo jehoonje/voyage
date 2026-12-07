@@ -191,7 +191,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
       return;
     }
     if (camLock < 1) camLock = performance.now(); // wall-clock: two real seconds, however the frames come
-    if (performance.now() - camLock < 2000) return;
+    if (performance.now() - camLock < 3500) return;
     document.body.classList.remove('tour-lock');
     for (const el of document.querySelectorAll('.sm-row.tour-hl')) el.classList.remove('tour-hl');
     if (!menu.hidden) $('setBtn').click(); // put the panel away
@@ -472,25 +472,25 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     textEl.textContent = tt('You know the basics');
     hintEl.textContent = tt('The rest is out there');
     meterWrap.hidden = true; arrow.hidden = true; distEl.textContent = ''; box.hidden = false;
-    if (!map) { setTimeout(() => { if (active) end(true); }, 2600); return; }
+    if (!map) { setTimeout(() => { if (active) end(true); }, 4000); return; }
     setTimeout(() => {
       if (!active) return;
       box.hidden = true;
-      map.sweep(4500);
+      map.sweep(7500);
       card.querySelector('small').textContent = tt('Your map');
       card.querySelector('h2').textContent = tt('This is all you’ve seen');
       card.querySelector('p').textContent = tt('{km} km² so far · the continent goes on in every direction', { km: progress.areaKm2().toFixed(2) });
       card.classList.add('low'); card.hidden = false;
       document.body.classList.add('tour-finale');
       requestAnimationFrame(() => card.classList.add('on'));
-    }, 1400);
-    setTimeout(() => { if (active) { card.classList.remove('on'); } }, 9000);
+    }, 3500); // a moment to read "You know the basics" first
+    setTimeout(() => { if (active) { card.classList.remove('on'); } }, 15500);
     setTimeout(() => {
       if (!active) return;
       card.hidden = true; card.classList.remove('low');
       if (map.open) map.toggle();
       end(true);
-    }, 9600);
+    }, 16100);
   }
 
   function end(completed) {
