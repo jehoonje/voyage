@@ -587,8 +587,10 @@ export default {
   'Put the compass away': '나침반 넣기',
   'Metasequoia avenue': '메타세쿼이아길',
   'Silver-grass path': '갈대밭길',
-  'Maple path': '단풍길',
+  'Maple path': '단풍길', 'Maple forest': '단풍나무 숲',
   'Tall copper trees line the path on both sides': '붉게 물든 메타세쿼이아가 길 양옆으로 늘어서 있어요',
   'A path winding through a sea of silver grass': '은빛 갈대가 물결치는 들판 사이로 길이 나 있어요',
   'The path is deep in fallen maple leaves': '떨어진 단풍잎이 길 위에 수북이 쌓여 있어요',
+  'Maples crowd in on every side': '사방이 붉은 단풍나무로 빽빽하게 우거져 있어요',
+  'A park of tall copper trees, two rows to a side': '구릿빛 메타세쿼이아가 양옆으로 두 줄씩 늘어선 공원이에요',
 };

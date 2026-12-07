@@ -1,6 +1,6 @@
 // Exploration progress: revealed cells, XP / level, regions, biomes, HUD, toasts, save.
 import { hash2 } from './noise.js';
-import { sample, biome, BIOME_NAME } from './world.js';
+import { sample, biome, BIOME_NAME, seasonPlace } from './world.js';
 import { store } from './store.js';
 import { perksFor, PERKS } from './perks.js';
 import { serverNow } from './clock.js';
@@ -288,12 +288,13 @@ export function createProgress() {
         if (n) { cellXp += n * CELL_XP; const whole = Math.floor(cellXp); if (whole) { cellXp -= whole; gain(whole); } }
       }
       const b = biome(sample(px, pz)), rx = Math.floor(px / REGION), rz = Math.floor(pz / REGION);
-      const rk = rx + ',' + rz + ',' + b;
+      const sp = seasonPlace(px, pz); // a maple forest, a metasequoia avenue…: named as such
+      const rk = rx + ',' + rz + ',' + b + (sp ? ',' + sp : '');
       if (rk !== lastPlace) {
         lastPlace = rk;
         const nm = regionName(rx, rz, b);
         $('placeName').textContent = nm;
-        $('placeBiome').textContent = tt(BIOME_NAME[b]);
+        $('placeBiome').textContent = tt(sp || BIOME_NAME[b]);
         // a new place: its name comes in big at the side, then settles (style.css #place.enter) — but not over
         // a notice in the middle: it waits for the notices to finish, then two more seconds
         showPlace(rk);

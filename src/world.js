@@ -9,7 +9,9 @@ export const AUTUMN = { x: 0, z: 0, r: 0, litterAt: null }; // litterAt(x, z) â†
 export const WINTER = { x: 0, z: 0, r: 0 };
 const zoneAt = (Z, x, z) => (Z.r ? 1 - sstep(Z.r * 0.62, Z.r, Math.hypot(x - Z.x, z - Z.z)) : 0);
 /** the autumn walks out in the world (walks.js fills these in: it needs the landmarks, which need this file) */
-export const SEASON = { autumn: null, path: null, litter: null, reeds: null, near: null, winter: null }; // winter: winter.js
+export const SEASON = { autumn: null, path: null, litter: null, reeds: null, near: null, winter: null, place: null }; // winter: winter.js
+/** a seasonal place's own name for the ground here (an autumn walk's), or null */
+export const seasonPlace = (x, z) => (SEASON.place ? SEASON.place(x, z) : null);
 export const autumnAt = (x, z) => {
   const a = zoneAt(AUTUMN, x, z);
   return SEASON.autumn && a < 1 ? Math.max(a, SEASON.autumn(x, z)) : a;

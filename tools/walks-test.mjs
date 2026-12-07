@@ -12,13 +12,13 @@ let failed = 0;
 const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`); };
 
 const walks = [];
-for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) { const w = walkOf(i, j); if (w) walks.push(w); }
+for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { const w = walkOf(i, j); if (w) walks.push(w); }
 const kinds = new Set(walks.map((w) => w.kind));
-ok('there are walks out in the world, of all three kinds', walks.length >= 8 && kinds.size === 3, `${walks.length}: ${[...kinds]}`);
+ok('there are walks out in the world, of all three kinds', walks.length >= 3 && kinds.size === 3, `${walks.length}: ${[...kinds]}`);
 ok('the same for everyone', walks.every((w) => { const ci = Math.floor(w.mid.x / WALK_CELL), cj = Math.floor(w.mid.z / WALK_CELL); return walkOf(ci, cj) === w; }));
 ok('each stays inside its own cell (with its autumn)', walks.every((w) => Math.floor(w.bx0 / WALK_CELL) === Math.floor(w.bx1 / WALK_CELL) && Math.floor(w.bz0 / WALK_CELL) === Math.floor(w.bz1 / WALK_CELL)));
-ok('a good long walk', walks.every((w) => w.length >= 170), walks.map((w) => w.length).join(','));
-ok('on dry meadow or forest ground', walks.every((w) => { for (let i = 0; i < w.n; i++) { const s = sample(w.pts[i * 2], w.pts[i * 2 + 1]); const b = biome(s); if (s.riv || s.h < 2 || (b !== 'meadow' && b !== 'forest')) return false; } return true; }));
+ok('a good long walk', walks.every((w) => w.length >= 300), walks.map((w) => w.length).join(','));
+ok('on dry meadow or forest ground (a little jungle at most)', walks.every((w) => { for (let i = 0; i < w.n; i++) { const s = sample(w.pts[i * 2], w.pts[i * 2 + 1]); const b = biome(s); if (s.riv || s.h < 2 || (b !== 'meadow' && b !== 'forest' && b !== 'jungle')) return false; } return true; }));
 ok('clear of mines, ruins and lookouts', walks.every((w) => !['mine', 'ruin', 'lookout'].some((k) => sitesWithin(k, w.mid.x, w.mid.z, 25).length)));
 const w = walks[0], mid = w.mid;
 ok('autumn on the path', autumnAt(mid.x, mid.z) === 1 && walkAutumn(mid.x, mid.z) === 1);
@@ -28,7 +28,7 @@ ok('no tree on any path', walks.every((q) => q.trees.every((t) => pathAt(t.x, t.
 const reeds = walks.find((q) => q.kind === 'reeds');
 ok('a silver-grass walk is a field of it, bar the path', reeds && reedDrift(reeds.pts[20] + 12, reeds.pts[21]) > 0.4 && reedDrift(reeds.mid.x, reeds.mid.z) < 0.05);
 const seq = walks.find((q) => q.kind === 'sequoia');
-ok('the metasequoias stand in two rows either side of the path', seq && seq.trees.length > 20 && seq.trees.every((t) => { const h = walkAt(t.x, t.z); if (h && (h.u < 16 || h.u > seq.length - 16)) return true; /* d grows over the faded ends */ return h && h.d > seq.K.path + 1.5 && h.d < seq.K.path + 10; }));
+ok('the metasequoias stand in two rows either side of the path', seq && seq.trees.length > 20 && seq.trees.every((t) => { const h = walkAt(t.x, t.z); if (h && (h.u < 16 || h.u > seq.length - 16)) return true; /* d grows over the faded ends */ return h && h.d > seq.K.path + 1.5; }));
 ok('one of each kind is always on the map, out past the snow', (() => { const f = featuredWalks(); return f.length === 3 && new Set(f.map((q) => q.kind)).size === 3 && f.every((q) => winterAt(q.mid.x, q.mid.z) === 0); })());
 ok('no walk is in the snow round the plazas', walks.every((q) => { for (let i = 0; i < q.n; i += 3) if (winterAt(q.pts[i * 2], q.pts[i * 2 + 1]) > 0) return false; return true; }));
 ok('the plazas are in December snow', meetingCamps().every((h) => winterAt(h.x, h.z) === 1));

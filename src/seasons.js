@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { sample, biome, AUTUMN, WINTER, autumnAt, winterAt, reedDrift, pathAt } from './world.js';
 import { walksNear } from './walks.js';
-import { winterZone, WINTER_EDGE } from './winter.js';
+import { winterZone, WINTER_EDGE, nearWinter as besideWinter } from './winter.js';
 import { meetingCamps } from './hubs.js';
 import { TREE_MAT, TYPES, foliage } from './vegetation.js';
 import { leafCluster } from './textures.js';
@@ -116,6 +116,8 @@ export function createSeasons(scene, world, start = null) {
     bark_vc: TREE_MAT.bark,
     autumnleaf_vc: leafMat,
     seqleaf_vc: seqMat,
+    furn_vc: selfLit(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.12),
+    lampglow_vc: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
     agrass_vc: twoSidedLight(swaying(plain(), 0.06)),
     reed_vc: twoSidedLight(swaying(plain(), 0.05)),
     scare_vc: selfLit(plain(), 0.28),
@@ -338,7 +340,7 @@ export function createSeasons(scene, world, start = null) {
     }
   })();
   const zoneAt2 = (Z, x, z) => (Z.r ? 1 - sstep(Z.r * 0.62, Z.r, Math.hypot(x - Z.x, z - Z.z)) : 0);
-  const winterNear = (px, pz) => { const Z = winterZone(); return !!Z.r && Math.hypot(px - Z.x, pz - Z.z) < Z.r + WINTER_EDGE + TREE_SIGHT + 100; };
+  const winterNear = (px, pz) => besideWinter(px, pz, TREE_SIGHT + 100);
 
   let decorPools = null;
   function build() {
@@ -349,7 +351,7 @@ export function createSeasons(scene, world, start = null) {
     // scarecrows and heaps of leaves (the preview's and the walks'), the nearest ones
     decorPools = {
       scarecrow: pools('scarecrow', 8, { receive: false }), leafpileA: pools('leafpileA', 90, { shadow: false }), leafpileB: pools('leafpileB', 90, { shadow: false }),
-      snowman: pools('snowman', 16, { receive: false }), snowrockA: pools('snowrockA', 50), snowrockB: pools('snowrockB', 50), snowrockC: pools('snowrockC', 40),
+      snowman: pools('snowman', 16, { receive: false }), bench: pools('bench', 40), lamppost: pools('lamppost', 30), snowrockA: pools('snowrockA', 50), snowrockB: pools('snowrockB', 50), snowrockC: pools('snowrockC', 40),
     };
     // winter's: the Christmas trees (the plazas', and the preview's)
     const W = winterL;

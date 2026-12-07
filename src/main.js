@@ -210,7 +210,6 @@ const map = createMap(progress, () => P, {
   getSpotted: () => lookouts.spottedFires,
   getOnline: () => net.onlinePeers,
   getHubs: () => meetingCamps(),
-  getWalks: (x, z, r) => { const near = walksNear(x, z, r); for (const w of featuredWalks()) if (!near.includes(w)) near.push(w); return near; },
   isFriend: (peerId) => { const a = friends.accountOf(peerId); return !!a && friends.relation(a) === 'friend'; },
   placeNote: () => (placeFirst ? (placeFirst === 'you' ? tt('you found this region first') : tt('first found by {name}', { name: placeFirst })) : ''),
   onTravel: travelTo,
@@ -1338,7 +1337,7 @@ function step(now) {
 
 let socialT = 0, hudT = 0, radarT = 0;
 const walksGreeted = new Set();
-const WALK_BLURB = { sequoia: 'Tall copper trees line the path on both sides', reeds: 'A path winding through a sea of silver grass', maple: 'The path is deep in fallen maple leaves' };
+const WALK_BLURB = { sequoia: 'A park of tall copper trees, two rows to a side', reeds: 'A path winding through a sea of silver grass', maple: 'Maples crowd in on every side' };
 const rmArrow = document.getElementById('rmArrow');
 const radarCv = document.getElementById('radarCv');
 const buffsEl = document.getElementById('buffs');

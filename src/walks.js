@@ -11,18 +11,18 @@
 import { sample, biome, SEASON } from './world.js';
 import { hash2, sstep } from './noise.js';
 import { sitesWithin } from './landmarks.js';
-import { winterZone, WINTER_EDGE } from './winter.js';
+import { winterZone, nearWinter } from './winter.js';
 
-export const WALK_CELL = 1300;
+export const WALK_CELL = 2600;
 const CHANCE = 0.55;     // of a cell holding a walk
-const MARGIN = 180;      // a walk and its autumn stay this far inside its cell
+const MARGIN = 200;      // a walk and its autumn stay this far inside its cell
 const STEP = 8;          // m between the path's points
 const BUCKET = 32;       // m: the grid that finds the path's nearby segments fast
 
 export const WALK_KINDS = {
-  sequoia: { half: 17, fade: 16, path: 2.6, len: [520, 760], bend: 0.01, name: 'Metasequoia avenue' },
-  reeds: { half: 40, fade: 26, path: 1.15, len: [300, 440], bend: 0.05, name: 'Silver-grass path' },
-  maple: { half: 26, fade: 20, path: 1.6, len: [300, 440], bend: 0.05, name: 'Maple path' },
+  sequoia: { half: 46, fade: 22, path: 3.0, len: [1000, 1400], bend: 0.008, name: 'Metasequoia avenue' },
+  reeds: { half: 80, fade: 32, path: 1.15, len: [600, 880], bend: 0.045, name: 'Silver-grass path' },
+  maple: { half: 56, fade: 26, path: 1.6, len: [600, 900], bend: 0.045, name: 'Maple forest' },
 };
 
 function rng(seed) {
@@ -31,17 +31,17 @@ function rng(seed) {
 }
 const slope = (x, z, e = 3) => Math.hypot(sample(x + e, z).h - sample(x - e, z).h, sample(x, z + e).h - sample(x, z - e).h) / (2 * e);
 /** firm, gentle, dry meadow or forest ground (with dry ground to either side of the path too) */
-function good(x, z, nx, nz, half) {
+function good(x, z, nx, nz, half, loose = false) {
   // never into December's snow round the plazas (winter.js), autumn and all
-  const Z = winterZone();
-  if (Z.r && Math.hypot(x - Z.x, z - Z.z) - half - 40 < Z.r + WINTER_EDGE + 80) return false;
+  if (nearWinter(x, z, half + 60)) return false;
   const s = sample(x, z);
   if (s.riv || s.h < 2.6 || s.h > 30) return false;
   const b = biome(s);
-  if (b !== 'meadow' && b !== 'forest') return false;
-  if (slope(x, z) > 0.17) return false;
+  if (b !== 'meadow' && b !== 'forest' && !(loose && b === 'jungle')) return false;
+  if (slope(x, z) > (loose ? 0.22 : 0.17)) return false;
+  const side = Math.min(half, 30) * 0.7;
   for (const k of [-1, 1]) {
-    const q = sample(x + nx * half * 0.7 * k, z + nz * half * 0.7 * k);
+    const q = sample(x + nx * side * k, z + nz * side * k);
     if (q.riv || q.h < 1.4 || q.h > 34) return false;
   }
   return true;
@@ -61,11 +61,11 @@ export function walkOf(ci, cj) {
 /* One of each kind is always there, close to the snow round the plazas (the first cells out, nearest first, that
    take a long one): these are on the map from the start, named, so everyone can find them. */
 let featured = null;
-const FEATURE_MIN = { sequoia: 480, maple: 280, reeds: 280 };
+const FEATURE_MIN = { sequoia: 780, maple: 560, reeds: 560 };
 function feature() {
   featured = [];
   const Z = winterZone(), ring = [];
-  for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) {
+  for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) {
     const d = Math.hypot((i + 0.5) * WALK_CELL - Z.x, (j + 0.5) * WALK_CELL - Z.z);
     ring.push([i, j, d]);
   }
@@ -86,7 +86,7 @@ function feature() {
 /** the walks that are always on the map */
 export function featuredWalks() { if (!featured) feature(); return featured; }
 
-function makeWalk(ci, cj, forced = null) {
+export function makeWalk(ci, cj, forced = null) {
   if (!forced && hash2(ci * 7 + 11, cj * 3 - 5) > CHANCE) return null;
   const kr = hash2(ci * 5 - 3, cj * 11 + 9);
   const kind = forced || (kr < 0.36 ? 'sequoia' : kr < 0.68 ? 'reeds' : 'maple'), K = WALK_KINDS[kind];
@@ -94,7 +94,7 @@ function makeWalk(ci, cj, forced = null) {
   const lo = MARGIN + K.half, x0 = ci * WALK_CELL + lo, z0 = cj * WALK_CELL + lo, span = WALK_CELL - 2 * lo;
   const want = K.len[0] + R() * (K.len[1] - K.len[0]);
   let best = null, bestLen = 0;
-  for (let tries = 0; tries < (forced ? 60 : 40) && bestLen < want; tries++) {
+  for (let tries = 0; tries < (forced ? 220 : 40) && bestLen < want; tries++) {
     let x = x0 + R() * span, z = z0 + R() * span, hd = R() * 6.283, curl = 0;
     if (!good(x, z, Math.cos(hd), -Math.sin(hd), K.half)) continue;
     const pts = [x, z];
@@ -103,10 +103,10 @@ function makeWalk(ci, cj, forced = null) {
       curl = curl * 0.82 + (R() - 0.5) * K.bend * 2;
       // it keeps to good ground: straight on if it can, else the gentlest turn that does
       let moved = false;
-      for (const turn of [0, 0.12, -0.12, 0.25, -0.25, 0.4, -0.4]) {
+      for (const turn of [0, 0.12, -0.12, 0.25, -0.25, 0.4, -0.4, 0.6, -0.6]) {
         const h = hd + curl + turn, nx = x + Math.sin(h) * STEP, nz = z + Math.cos(h) * STEP;
         if (nx < x0 || nx > x0 + span || nz < z0 || nz > z0 + span) continue;
-        if (!good(nx, nz, Math.cos(h), -Math.sin(h), K.half)) continue;
+        if (!good(nx, nz, Math.cos(h), -Math.sin(h), K.half, true)) continue;
         hd = h; x = nx; z = nz; moved = true;
         if (turn) curl *= 0.3;
         break;
@@ -118,7 +118,7 @@ function makeWalk(ci, cj, forced = null) {
     }
     if (len > bestLen) { best = pts; bestLen = len; }
   }
-  if (bestLen < 170) return null;
+  if (bestLen < 300) return null;
   return finish({ id: `walk-${ci}_${cj}`, kind, K, pts: best, seed: ci * 31 + cj * 17 });
 }
 
@@ -165,7 +165,14 @@ function layTrees(w) {
     out.push({ kind, x, z, y: s.h - 0.15, sc, yaw: R() * 6.283, sy: 0.94 + R() * 0.14, r: TREE_R[kind] * sc, walk: w.id });
   };
   if (w.kind === 'sequoia') {
-    // two rows either side of a wide path, planted evenly (the outer rows staggered), a little give in each
+    // a park: two rows either side of a wide path, planted evenly (the outer rows staggered), and beyond them open
+    // lawns with groves of metasequoias standing together and the odd maple or ginkgo
+    for (let u = 40 + R() * 40; u < w.length - 30; u += 70 + R() * 50) {
+      const p = along(w, u), k = R() < 0.5 ? -1 : 1, d = K.path + 22 + R() * (K.half - 30), nx = Math.cos(p.hd), nz = -Math.sin(p.hd);
+      const cx = p.x + nx * d * k, cz = p.z + nz * d * k, n = 4 + Math.floor(R() * 6);
+      for (let i = 0; i < n; i++) { const a = R() * 6.283, r = 2 + Math.sqrt(R()) * 7; add(R() < 0.6 ? 'seqA' : 'seqB', cx + Math.sin(a) * r, cz + Math.cos(a) * r, 0.75 + R() * 0.3); }
+      if (R() < 0.5) { const a = R() * 6.283; add(R() < 0.5 ? 'ginkgo' : 'mapleA', cx + Math.sin(a) * 14, cz + Math.cos(a) * 14, 0.9 + R() * 0.3); }
+    }
     const gap = 6.4;
     for (let u = 4; u < w.length - 2; u += gap / 2) {
       const p = along(w, u), nx = Math.cos(p.hd), nz = -Math.sin(p.hd), outer = Math.round((u - 4) / (gap / 2)) % 2 === 1;
@@ -197,11 +204,38 @@ function layTrees(w) {
     }
   }
   // keep clear of each other
-  return out.filter((t, i) => !out.some((q, j) => j < i && (q.x - t.x) ** 2 + (q.z - t.z) ** 2 < 2.4 * 2.4));
+  const grid = new Map(), kept = [];
+  for (const t of out) {
+    const ci = Math.floor(t.x / 3), cj = Math.floor(t.z / 3);
+    let clash = false;
+    for (let j = -1; j <= 1 && !clash; j++) for (let i = -1; i <= 1 && !clash; i++) {
+      const cell = grid.get((ci + i) * 100003 + cj + j);
+      if (cell) clash = cell.some((q) => (q.x - t.x) ** 2 + (q.z - t.z) ** 2 < 2.4 * 2.4);
+    }
+    if (clash) continue;
+    kept.push(t);
+    const key = ci * 100003 + cj;
+    (grid.get(key) || grid.set(key, []).get(key)).push(t);
+  }
+  return kept;
 }
 
 function layDecor(w) {
   const R = rng(w.seed * 13 + 1), out = [];
+  if (w.kind === 'sequoia') {
+    // the park's benches, at the path's edge between the trees, facing across it; lamp posts along it
+    for (let u = 20; u < w.length - 20; u += 32 + R() * 10) {
+      const p = along(w, u), k = Math.round(u / 32) % 2 ? 1 : -1, d = w.K.path + 1.3;
+      const x = p.x + Math.cos(p.hd) * d * k, z = p.z - Math.sin(p.hd) * d * k;
+      out.push({ kind: 'bench', x, z, y: sample(x, z).h - 0.02, sc: 1, yaw: p.hd + (k > 0 ? -Math.PI / 2 : Math.PI / 2), r: 0.6 });
+    }
+    for (let u = 12; u < w.length - 12; u += 44) {
+      const p = along(w, u), k = Math.round(u / 44) % 2 ? -1 : 1, d = w.K.path + 1.9;
+      const x = p.x + Math.cos(p.hd) * d * k, z = p.z - Math.sin(p.hd) * d * k;
+      out.push({ kind: 'lamppost', x, z, y: sample(x, z).h - 0.05, sc: 1, yaw: 0, r: 0.15 });
+    }
+    return out;
+  }
   if (w.kind === 'reeds') {
     // a scarecrow keeping watch over the field, a few steps off the path
     const p = along(w, w.length * (0.35 + R() * 0.3)), k = R() < 0.5 ? -1 : 1, d = w.K.path + 5;
@@ -284,3 +318,6 @@ export function walksNear(x, z, r) {
 
 // the world's ground, grass and trees ask these (world.js)
 Object.assign(SEASON, { autumn: walkAutumn, path: walkPath, litter: walkLitter, reeds: walkReeds, near: (x, z, r) => walksNear(x, z, r).length > 0 });
+
+/** what to call the place you stand in, when it is one of the walks (the HUD's terrain line) */
+SEASON.place = (x, z) => { const h = walkAt(x, z); return h && h.d < h.w.K.half * 0.9 ? h.w.K.name : null; };

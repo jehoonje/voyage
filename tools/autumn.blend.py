@@ -577,6 +577,57 @@ def sequoia(name, sd, h=16.0, r0=0.44, base=2.4, R=2.25, cards=430):
 sequoia('seqA', 51)
 sequoia('seqB', 67, h=13.8, r0=0.38, base=2.1, R=1.95, cards=360)
 
+# ================================================================ park furniture for the metasequoia park: a bench and a lamp post
+# Facing +y (the game turns them to face the path). The bench: warm wooden slats on dark cast-iron ends with an
+# arm each side. The lamp: a slim dark-green iron post, a little ring at its waist, a four-sided lantern on top
+# with warm glass (lampglow_vc: drawn unlit, it glows at dusk).
+MAT['furn_vc'] = vc_mat('furn_vc', double=False)
+MAT['lampglow_vc'] = vc_mat('lampglow_vc', double=False)
+WOOD_A, WOOD_B, IRON, IRON_L = lin('B07A4A'), lin('94633A'), lin('2C3330'), lin('46504A')
+GLASS = lin('FFD98A')
+
+def bench():
+    b = Build('bench')
+    L, seat_h, depth = 1.7, 0.45, 0.42
+    for k in range(4):  # seat slats
+        y = -depth / 2 + 0.06 + k * (depth - 0.08) / 3
+        box(b, V(0, y, seat_h), L, 0.085, 0.035, WOOD_A if k % 2 else WOOD_B)
+    for k in range(3):  # back slats, leaning back a little
+        z = seat_h + 0.14 + k * 0.12; y = depth / 2 + 0.03 + k * 0.025
+        box(b, V(0, y, z), L, 0.03, 0.08, WOOD_B if k % 2 else WOOD_A)
+    for sx in (-1, 1):  # the iron ends: legs, a rail under the seat, the arm
+        x = sx * (L / 2 - 0.12)
+        box(b, V(x, -depth / 2 + 0.03, seat_h / 2), 0.05, 0.05, seat_h, IRON)
+        box(b, V(x, depth / 2 - 0.02, (seat_h + 0.5) / 2), 0.05, 0.05, seat_h + 0.5, IRON)
+        box(b, V(x, 0, seat_h - 0.04), 0.05, depth, 0.04, IRON)
+        box(b, V(x, -0.02, seat_h + 0.22), 0.05, depth * 0.9, 0.04, IRON_L)
+        box(b, V(x, -depth / 2 + 0.03, seat_h + 0.11), 0.04, 0.04, 0.22, IRON)
+    b.finish('furn_vc', smooth=False)
+
+def lamppost():
+    b = Build('lamppost_post')
+    cylinder(b, V(0, 0, 0.12), V(0, 0, 1), 0.11, 0.24, IRON, seg=10)       # foot
+    cylinder(b, V(0, 0, 1.55), V(0, 0, 1), 0.045, 2.9, IRON, seg=10)      # post
+    cylinder(b, V(0, 0, 1.1), V(0, 0, 1), 0.07, 0.08, IRON_L, seg=10)     # waist ring
+    cylinder(b, V(0, 0, 3.02), V(0, 0, 1), 0.09, 0.06, IRON, seg=10)      # lantern seat
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            box(b, V(sx * 0.13, sy * 0.13, 3.25), 0.025, 0.025, 0.4, IRON)  # lantern corners
+    # its roof: a flat four-sided pyramid with a knob
+    c = V(0, 0, 3.47); t = V(0, 0, 3.66); w = 0.2
+    corners = [V(-w, -w, 3.45), V(w, -w, 3.45), V(w, w, 3.45), V(-w, w, 3.45)]
+    for i in range(4):
+        b.face([corners[i], corners[(i + 1) % 4], t], None, [IRON_L] * 3)
+    b.face(corners[::-1], None, [IRON] * 4)
+    cylinder(b, V(0, 0, 3.69), V(0, 0, 1), 0.025, 0.06, IRON, seg=8)
+    b.finish('furn_vc', smooth=False)
+    g = Build('lamppost_glow')
+    box(g, V(0, 0, 3.25), 0.22, 0.22, 0.36, GLASS)
+    g.finish('lampglow_vc', smooth=False)
+
+bench()
+lamppost()
+
 # ---------------------------------------------------------------- export
 for o in scene.objects: print(o.name, len(o.data.polygons), 'faces')
 bpy.ops.object.select_all(action='SELECT')
