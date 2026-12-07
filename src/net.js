@@ -22,7 +22,11 @@ import { EMOTES, trophyPose, FIRE_SIT } from './emotes.js';
 import { SPECIES } from './fishing.js';
 import { t as tt } from './i18n.js';
 
-const CELL = 512, SEND_MOVING = 0.25, SEND_IDLE = 3, HELLO_EVERY = 10, FORGET_AFTER = 15, MAX_AVATARS = 12, DELAY = 0.22;
+const CELL = 512, SEND_MOVING = 0.2, SEND_IDLE = 3, HELLO_EVERY = 10, FORGET_AFTER = 15, MAX_AVATARS = 12;
+// how far behind the others are drawn: their states are laid out on the sender's own clock (see receive), so this
+// only has to cover one gap between messages plus the network's jitter; a little more on a slow link
+const DELAY = 0.42, MAX_AHEAD = 0.3;
+const MD_RE = /^(?:r:(?:scooter|buggy|hover)|b:(?:raft|rowboat|motor):[0-9]|g)$/; // what they are riding or flying
 // anyone holding the public key can post to a cell, so a flood is capped on arrival:
 // at most MAX_PEERS strangers are tracked at once, and each one gets a small message budget
 const MAX_PEERS = 40, BURST = 30, REFILL = 12; // messages: a burst of 30, then 12 a second
@@ -151,7 +155,11 @@ function localPresence() {
   };
 }
 
-export function createNet({ scene, camera, local = false, onEvent }) {
+/**
+ * ghost(md) → a stand-in for what another player rides ({ place(q, dt) → pose, show(on), dispose() }) or null;
+ * share() → what you have put up nearby, told to the cells with your hello: { tent, scope, fires, signs }
+ */
+export function createNet({ scene, camera, local = false, onEvent, ghost = null, share = null }) {
   const transport = local ? localTransport() : supabaseTransport();
   const presence = local ? localPresence() : supabasePresence();
   // who is online anywhere, by their presence key (this tab's own entry is left out)
@@ -195,7 +203,7 @@ export function createNet({ scene, camera, local = false, onEvent }) {
     return [[i, j], [i + di, j], [i, j + dj], [i + di, j + dj]].map(([a, b]) => a + ':' + b);
   }
   function send(m) { if (home && joined.has(home)) joined.get(home).send({ ...m, i: me.id }); }
-  const hello = () => send({ t: 'hi', n: me.name, l: me.look });
+  const hello = () => { let w = null; try { w = share ? share() : null; } catch { /* nothing to show */ } send({ t: 'hi', n: me.name, l: me.look, w }); };
 
   function updateCells(x, z) {
     const want = new Set(wanted(x, z));
@@ -224,6 +232,8 @@ export function createNet({ scene, camera, local = false, onEvent }) {
   }
   function drop(p) {
     if (p.char) p.char.dispose();
+    if (p.ghost) { p.ghost.dispose(); p.ghost = null; }
+    onEvent && onEvent({ type: 'gone', from: p.id });
     p.label.remove();
     peers.delete(p.id);
   }
@@ -237,11 +247,24 @@ export function createNet({ scene, camera, local = false, onEvent }) {
     p.tokens -= 1;
     p.heard = now;
     if (m.t === 'st') {
-      const s = { at: now, x: num(m.x), y: num(m.y, 2000), z: num(m.z), f: num(m.f, 10), v: Math.min(12, Math.abs(num(m.v))), sw: !!m.sw, si: !!m.si, fi: !!m.fi, g: m.g !== false };
-      p.buf.push(s); if (p.buf.length > 12) p.buf.shift();
+      // lay their states out on their own clock (ts, ms), shifted onto ours by the smallest delay seen so far: the
+      // network's jitter then no longer bunches them up or spreads them out, so the motion stays even
+      let at = now;
+      const ts = num(m.ts, 1e12) / 1000;
+      if (ts > 0) {
+        if (p.lastTs && ts <= p.lastTs) return; // late or repeated: already past it
+        const o = now - ts;
+        p.off = p.off === undefined || p.lastTs && ts - p.lastTs > 30 ? o : Math.min(o, p.off + (now - p.offAt) * 0.02); // creep up if the link slows
+        p.offAt = now; p.lastTs = ts;
+        at = ts + p.off;
+      }
+      const md = typeof m.md === 'string' && MD_RE.test(m.md) ? m.md : '';
+      const s = { at, x: num(m.x), y: num(m.y, 2000), z: num(m.z), f: num(m.f, 10), v: Math.min(40, Math.abs(num(m.v))), sw: !!m.sw, si: !!m.si, fi: !!m.fi, g: m.g !== false, md };
+      p.buf.push(s); if (p.buf.length > 16) p.buf.shift();
       if (!p.look && now - whoT > 2) { whoT = now; send({ t: 'who' }); }
     } else if (m.t === 'hi') {
       p.name = cleanName(m.n); p.label.textContent = p.name;
+      if (m.w && typeof m.w === 'object' && onEvent) shared(p, m.w);
       const look = cleanLook(m.l);
       if (look && JSON.stringify(look) !== JSON.stringify(p.look)) {
         p.look = look;
@@ -264,6 +287,19 @@ export function createNet({ scene, camera, local = false, onEvent }) {
     }
   }
 
+  /** what another player has put up (their tent, telescope, fires and signs), checked and handed to the game */
+  function shared(p, w) {
+    const pt = (a, n) => Array.isArray(a) && a.length >= n && a.slice(0, n).every((v) => typeof v === 'number' && isFinite(v) && Math.abs(v) < 1e6);
+    const id = (v) => typeof v === 'string' && v.length <= 64 && /^[A-Za-z0-9_-]+$/.test(v);
+    onEvent({
+      type: 'share', from: p.id, by: p.name,
+      tent: pt(w.t, 3) ? { x: w.t[0], z: w.t[1], face: w.t[2] } : null,
+      scope: pt(w.s, 2) ? { x: w.s[0], z: w.s[1] } : null,
+      fires: (Array.isArray(w.f) ? w.f.slice(0, 4) : []).filter((f) => Array.isArray(f) && id(f[0]) && pt(f.slice(1), 3)).map((f) => ({ id: f[0], x: f[1], z: f[2], lu: f[3] })),
+      signs: (Array.isArray(w.g) ? w.g.slice(0, 4) : []).filter((g) => Array.isArray(g) && id(g[0]) && pt(g.slice(1), 3) && typeof g[4] === 'string').map((g) => ({ id: g[0], x: g[1], z: g[2], f: g[3], tx: g[4].slice(0, 40) })),
+    });
+  }
+
   const tmpV = new THREE.Vector3();
   /** interpolated state of a peer at render time */
   function sampleAt(p, t) {
@@ -278,8 +314,11 @@ export function createNet({ scene, camera, local = false, onEvent }) {
         return { ...c, x: a.x + (c.x - a.x) * u, y: a.y + (c.y - a.y) * u, z: a.z + (c.z - a.z) * u, f: a.f + df * u, v: a.v + (c.v - a.v) * u };
       }
     }
-    // past the newest: hold it (a little dead reckoning would overshoot when they stop)
-    return b[b.length - 1];
+    // past the newest (a message is late): carry on along their last heading for a moment, then hold
+    const c = b[b.length - 1], a = b[b.length - 2];
+    if (!a || c.v < 0.3 || c.at - a.at > 1) return c;
+    const k = Math.min(t - c.at, MAX_AHEAD) / Math.max(1e-3, c.at - a.at);
+    return { ...c, x: c.x + (c.x - a.x) * k, y: c.y + (c.y - a.y) * k, z: c.z + (c.z - a.z) * k };
   }
 
   return {
@@ -309,6 +348,8 @@ export function createNet({ scene, camera, local = false, onEvent }) {
       enabled = false; for (const ch of joined.values()) ch.leave(); joined.clear(); home = null; for (const p of [...peers.values()]) drop(p);
       if (presenceCh) { presenceCh.leave(); presenceCh = null; } online.clear();
     },
+    /** tell the players around you about yourself (and what you have put up) now, not at the next hello */
+    announce() { if (enabled && me.id) hello(); },
     /** a one-off event to the players around you */
     event(e, data = {}) { if (enabled) send({ t: 'ev', e, ...data }); },
     /** s: { x, y, z, face, speed, swim, grounded, sitting, fishing } */
@@ -317,10 +358,10 @@ export function createNet({ scene, camera, local = false, onEvent }) {
       updateCells(s.x, s.z);
       // send my state: often while it changes, now and then while still
       const wall = performance.now() / 1000;
-      const sig = `${s.x.toFixed(1)},${s.z.toFixed(1)},${s.face.toFixed(2)},${s.swim},${s.sitting},${s.fishing}`;
+      const sig = `${s.x.toFixed(1)},${s.y.toFixed(1)},${s.z.toFixed(1)},${s.face.toFixed(2)},${s.swim},${s.sitting},${s.fishing},${s.md || ''}`;
       if ((sig !== lastSig && wall >= sendAt) || wall >= sendAt + SEND_IDLE) {
         lastSig = sig; sendAt = wall + SEND_MOVING;
-        send({ t: 'st', x: +s.x.toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), f: +s.face.toFixed(3), v: +s.speed.toFixed(2), sw: s.swim, si: s.sitting, fi: s.fishing, g: s.grounded });
+        send({ t: 'st', ts: Math.round(performance.now()), x: +s.x.toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), f: +s.face.toFixed(3), v: +s.speed.toFixed(2), sw: s.swim, si: s.sitting, fi: s.fishing, g: s.grounded, md: s.md || '' });
       }
       if (wall >= helloAt) { helloAt = wall + HELLO_EVERY; hello(); }
       // tell the whole world where I am standing (only when it changes, and now and then anyway)
@@ -345,12 +386,21 @@ export function createNet({ scene, camera, local = false, onEvent }) {
         if (now - p.heard > FORGET_AFTER) { drop(p); continue; }
         const vis = shown.has(p) && p.char.ready;
         if (p.char) p.char.root.visible = vis;
+        if (p.ghost) p.ghost.show(vis);
         if (!vis) { p.label.hidden = true; continue; }
         const q = sampleAt(p, rt);
         Object.assign(p.P, { x: q.x, y: q.y, z: q.z, face: q.f, swim: q.sw, grounded: q.g });
-        // what the body is doing: a trophy, an emote, sitting, fishing, or walking about
+        // what they ride or fly: a stand-in under them, and the body posed on it
+        if ((q.md || '') !== (p.md || '')) {
+          if (p.ghost) { p.ghost.dispose(); p.ghost = null; }
+          p.md = q.md || '';
+          if (p.md && ghost) { try { p.ghost = ghost(p.md); } catch { p.ghost = null; } }
+        }
+        // what the body is doing: riding, a trophy, an emote, sitting, fishing, or walking about
         let pose = null;
-        if (p.trophy > 0) { p.trophy += dt; pose = trophyPose(p.trophy); if (p.trophy > 2.8) p.trophy = 0; }
+        if (p.ghost) { pose = p.ghost.place(q, dt) || null; if (pose) { p.emote = null; p.P.grounded = true; p.P.swim = false; } }
+        if (pose) { /* on a ride: nothing else */ }
+        else if (p.trophy > 0) { p.trophy += dt; pose = trophyPose(p.trophy); if (p.trophy > 2.8) p.trophy = 0; }
         else if (p.emote && q.v < 0.3) { p.emoteT += dt; const e = EMOTES[p.emote]; pose = e.pose(p.emoteT); if (e.dur && p.emoteT > e.dur) p.emote = null; }
         else if (q.si) pose = FIRE_SIT;
         if (q.v >= 0.3) p.emote = null;

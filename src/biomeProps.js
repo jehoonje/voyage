@@ -77,6 +77,35 @@ const NOTES = [
   ['A note in the bottle', 'A drawing of a mountain with two peaks', 'One of them is crossed out'],
 ];
 
+/* what a bottle's note tells you: first the game's own tips, each once, in this order; after them all,
+   tips and the old notes turn up at random */
+export const BOTTLE_TIPS = [
+  'From Lv.8 you can paraglide: stand at a cliff edge facing the drop, or jump from high ground, and press Paraglide.',
+  'Iron, copper and coal come from the seams inside mines: walk in, stand at a seam and tap Mine.',
+  'Crystal glints in mine seams too, and lies in a ruin\'s altar: light its runes in the order the marks show.',
+  'Make a Sturdy Pickaxe (2 iron, 3 wood): seams break in two swings and give an extra ore.',
+  'Cook a fish at a lit campfire and eat it: you walk faster for a while, and rarer fish make bites come sooner.',
+  'Glow caps in shady woods and old jungle carvings let you see more of the map for two minutes.',
+  'A soak in a mountain hot spring makes you 20% faster for three minutes.',
+  'Every new kind of land you set foot on gives a lasting perk: more bag slots, longer strides, quicker bites.',
+  'Settings (the gear, top right): choose whether the camera follows you and whether turning it turns your walk.',
+  'Settings also turn off the centre notices and the sound effects.',
+  'Tap the small map (top left) for the whole map: mines, ruins and lookouts you have found are on it.',
+  'Climb a treehouse lookout in the forest and look through its spyglass: a wide stretch of map is charted at once.',
+  'Rides: a kick scooter from Lv.2, a trail buggy from Lv.4, a hovercraft from Lv.6 (the Rides button).',
+  'By the water you can lash a raft from wood; a rowboat from Lv.5 and a motorboat from Lv.7.',
+  'Pitch a tent from the Make menu and you can travel back to it from anywhere (the Travel button).',
+];
+const TIP_KEY = 'echo-bottle-tip';
+/** the next tip not read yet on this device, or null once they all have been */
+function nextTip() {
+  let n = 0;
+  try { n = Number(localStorage.getItem(TIP_KEY)) || 0; } catch { /* from the start */ }
+  if (n >= BOTTLE_TIPS.length) return null;
+  try { localStorage.setItem(TIP_KEY, String(n + 1)); } catch { /* not kept */ }
+  return BOTTLE_TIPS[n];
+}
+
 /**
  * Every prop: where it grows (biomes), what the button says, how long the hands are busy, how soon it
  * comes back, and what it gives. use() gets { progress, fx, onPickup, p }.
@@ -111,9 +140,12 @@ export const KINDS = {
       piece(new THREE.CylinderGeometry(0.055, 0.055, 0.2, 6), 0xe6dcc4, [0, 0.2, 0], [0.12, 0.3, 0.05]),
     ],
     use({ progress, fx, p }) {
-      const note = pick(NOTES);
       progress.gain(6);
       fx.sparkle(p.x, p.y + 0.6, p.z, 5, 0xbfe8d2);
+      // a tip first (each once); once they are all read, a tip or an old note at random
+      const tip = nextTip() || (Math.random() < 0.5 ? pick(BOTTLE_TIPS) : null);
+      if (tip) { progress.toast('A note in the bottle', tt('Explorer\'s tip'), tt(tip) + ' · +6 XP'); return; }
+      const note = pick(NOTES);
       progress.toast(note[0], tt(note[1]), tt(note[2]));
     },
   },

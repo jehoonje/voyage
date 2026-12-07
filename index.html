@@ -88,16 +88,66 @@
   <div id="pickup" class="hud" aria-live="polite"></div>
   <!-- settings: a small panel under the gear, not a screen -->
   <div id="setMenu" class="hud" role="dialog" aria-label="Settings" data-i18n-aria hidden>
-    <div class="sm-row"><span data-i18n>Language</span>
-      <span class="sm-seg" role="group"><button type="button" data-setlang="ko">한국어</button><button type="button" data-setlang="en">English</button></span></div>
-    <p class="sm-note" data-i18n>Changing it takes you back to the start screen.</p>
-    <label class="sm-row sm-switch"><span data-i18n>Hide the top display</span><input type="checkbox" id="setTopOff"><i aria-hidden="true"></i></label>
-    <label class="sm-row sm-switch"><span data-i18n>Hide centre notices</span><input type="checkbox" id="setToastOff"><i aria-hidden="true"></i></label>
-    <label class="sm-row sm-switch"><span data-i18n>Sound effects</span><input type="checkbox" id="setSfx"><i aria-hidden="true"></i></label>
-    <label class="sm-row sm-switch"><span data-i18n>Camera turns with the joystick</span><input type="checkbox" id="setCamFollow"><i aria-hidden="true"></i></label>
-    <label class="sm-row sm-switch"><span data-i18n>Turning the camera turns your walk</span><input type="checkbox" id="setCamSteer"><i aria-hidden="true"></i></label>
-    <button type="button" class="sm-row sm-link" id="setTerms"><span data-i18n>Terms of use</span><b aria-hidden="true">›</b></button>
-    <button type="button" class="sm-row sm-link sm-exit" id="setExit"><span data-i18n>Back to the main screen</span><b aria-hidden="true">›</b></button>
+    <div class="sm-tabs" role="tablist">
+      <button type="button" role="tab" id="smTabSet" data-smtab="set" aria-selected="true" data-i18n>Settings</button>
+      <button type="button" role="tab" id="smTabFr" data-smtab="friends" aria-selected="false"><span data-i18n>Friends</span><i id="smBadge" hidden></i></button>
+      <button type="button" role="tab" id="smTabMe" data-smtab="me" aria-selected="false" data-i18n>My info</button>
+    </div>
+    <div class="sm-pane" data-pane="set" role="tabpanel" aria-labelledby="smTabSet">
+      <div class="sm-row"><span data-i18n>Language</span>
+        <span class="sm-seg" role="group"><button type="button" data-setlang="ko">한국어</button><button type="button" data-setlang="en">English</button></span></div>
+      <p class="sm-note" data-i18n>Changing it takes you back to the start screen.</p>
+      <label class="sm-row sm-switch"><span data-i18n>Hide the top display</span><input type="checkbox" id="setTopOff"><i aria-hidden="true"></i></label>
+      <label class="sm-row sm-switch"><span data-i18n>Hide centre notices</span><input type="checkbox" id="setToastOff"><i aria-hidden="true"></i></label>
+      <label class="sm-row sm-switch"><span data-i18n>Sound effects</span><input type="checkbox" id="setSfx"><i aria-hidden="true"></i></label>
+      <label class="sm-row sm-switch"><span data-i18n>Camera turns with the joystick</span><input type="checkbox" id="setCamFollow"><i aria-hidden="true"></i></label>
+      <label class="sm-row sm-switch"><span data-i18n>Turning the camera turns your walk</span><input type="checkbox" id="setCamSteer"><i aria-hidden="true"></i></label>
+      <button type="button" class="sm-row sm-link" id="setTerms"><span data-i18n>Terms of use</span><b aria-hidden="true">›</b></button>
+      <button type="button" class="sm-row sm-link sm-exit" id="setExit"><span data-i18n>Back to the main screen</span><b aria-hidden="true">›</b></button>
+    </div>
+    <div class="sm-pane" data-pane="friends" role="tabpanel" aria-labelledby="smTabFr" hidden>
+      <div id="frGuest" class="sm-empty" hidden>
+        <b data-i18n>Sign in to add friends</b>
+        <p data-i18n>Friends are kept with your account, so they need a signed-in player.</p>
+        <button type="button" class="sm-btn" id="frSignIn" data-i18n>Go to sign-in</button>
+      </div>
+      <div id="frBody">
+        <div class="fr-code"><span data-i18n>My friend code</span><b id="frCode">······</b><button type="button" class="sm-btn sm-ghost" id="frCopy" data-i18n>Copy</button></div>
+        <form id="frAdd" class="fr-add" autocomplete="off">
+          <input id="frInput" maxlength="7" inputmode="text" autocapitalize="characters" spellcheck="false" placeholder="Friend's 6-letter code" data-i18n-ph aria-label="Friend's 6-letter code" data-i18n-aria>
+          <button type="submit" class="sm-btn" data-i18n>Add</button>
+        </form>
+        <p id="frMsg" class="sm-note" role="status"></p>
+        <section id="frInSec" hidden><h4 class="sm-h"><span data-i18n>Requests</span><em id="frInN"></em></h4><ul id="frIn" class="fr-list"></ul></section>
+        <section><h4 class="sm-h"><span data-i18n>Friends</span><em id="frN"></em></h4><ul id="frList" class="fr-list"></ul></section>
+        <section id="frNearSec" hidden><h4 class="sm-h"><span data-i18n>Players nearby</span></h4><ul id="frNear" class="fr-list"></ul></section>
+        <section id="frOutSec" hidden><h4 class="sm-h"><span data-i18n>Sent</span><em id="frOutN"></em></h4><ul id="frOut" class="fr-list"></ul></section>
+      </div>
+    </div>
+    <div class="sm-pane" data-pane="me" role="tabpanel" aria-labelledby="smTabMe" hidden>
+      <div class="me-card">
+        <div class="me-top">
+          <i id="meAvatar" aria-hidden="true"></i>
+          <div class="me-id">
+            <b id="meName"></b>
+            <form id="meNameForm" hidden autocomplete="off"><input id="meNameInput" maxlength="16" aria-label="Name" data-i18n-aria><button type="submit" class="sm-btn" data-i18n>Save</button></form>
+            <small id="meVia"></small>
+          </div>
+          <button type="button" id="meEdit" class="sm-btn sm-ghost" data-i18n>Rename</button>
+        </div>
+        <div class="me-lvl"><span id="meLvl"></span><div class="me-bar"><i id="meBar"></i></div><small id="meXp"></small></div>
+      </div>
+      <dl class="me-stats">
+        <div><dt data-i18n>Explored</dt><dd id="meArea"></dd></div>
+        <div><dt data-i18n>Regions</dt><dd id="meRegions"></dd></div>
+        <div><dt data-i18n>Terrains</dt><dd id="meBiomes"></dd></div>
+        <div><dt data-i18n>Fish species</dt><dd id="meFish"></dd></div>
+        <div><dt data-i18n>Mines found</dt><dd id="meMines"></dd></div>
+        <div><dt data-i18n>Friends</dt><dd id="meFriends"></dd></div>
+      </dl>
+      <div class="sm-row sm-static" id="meCodeRow"><span data-i18n>My friend code</span><b id="meCode"></b></div>
+      <p class="sm-note" id="meNote"></p>
+    </div>
   </div>
   <div id="terms" class="hud" role="dialog" aria-modal="true" aria-labelledby="termsTitle" hidden>
     <div class="tm-box">
@@ -117,11 +167,16 @@
   <div id="joy" class="hud"><div id="knob"></div></div>
   <button id="runBtn" class="hud act-btn" aria-pressed="false" data-i18n>Run</button>
   <button id="jumpBtn" class="hud act-btn" data-i18n>Jump</button>
+  <button id="lightBtn" class="hud act-btn" aria-pressed="false" data-i18n>Lights</button>
   <button id="actFold" class="hud" type="button" aria-expanded="true" aria-label="Hide Ride, Emote and Make" data-i18n-aria><i aria-hidden="true"></i><span aria-hidden="true"><b></b><b></b><b></b></span></button>
   <button id="campBtn" class="hud act-btn sm" aria-expanded="false" aria-controls="campMenu" data-i18n>Make</button>
   <div id="campMenu" class="hud menu" hidden></div>
   <button id="rideBtn" class="hud act-btn sm" aria-expanded="false" aria-controls="rideMenu" data-i18n>Ride</button>
   <div id="rideMenu" class="hud menu" hidden></div>
+  <button id="travelBtn" class="hud act-btn sm" aria-expanded="false" aria-controls="travelMenu" data-i18n>Travel</button>
+  <div id="travelMenu" class="hud menu" hidden>
+    <button class="mi" data-go="tent"><b data-i18n>Go to your tent</b><small data-i18n>Back to where you pitched it</small></button>
+  </div>
   <button id="emoteBtn" class="hud act-btn sm" aria-expanded="false" aria-controls="emoteMenu" data-i18n>Emote</button>
   <div id="emoteMenu" class="hud menu" hidden>
     <button class="mi" data-emote="wave"><b data-i18n>Wave</b><small class="kb"><kbd>1</kbd></small></button>
@@ -146,6 +201,10 @@
     <label for="signText"><b data-i18n>Put up a sign</b><small data-i18n>Anyone passing by can read it · up to 40 characters</small></label>
     <input id="signText" maxlength="40" autocomplete="off" placeholder="e.g. Moonfins bite here at night" data-i18n-ph>
     <div class="dlg-row"><button type="button" id="signCancel" data-i18n>Cancel</button><button type="submit" class="ok" data-i18n>Put it up</button></div>
+  </form>
+  <form id="travelDlg" class="hud dlg" hidden>
+    <label><b data-i18n>Travel to your tent?</b><small data-i18n>You will leave this place and arrive at your tent.</small></label>
+    <div class="dlg-row"><button type="button" id="travelCancel" data-i18n>Cancel</button><button type="submit" class="ok" data-i18n>Go</button></div>
   </form>
   <div id="fade" aria-hidden="true"></div>
   <div id="scopeView" aria-hidden="true"></div>

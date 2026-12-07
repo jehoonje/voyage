@@ -202,6 +202,8 @@ export function createProgress() {
     /** current strength of a buff (0 if none), and ms left */
     buff(kind) { const b = st.buffs[kind]; const left = b ? b.until - serverNow() : 0; return left > 0 ? { k: b.k, left } : { k: 0, left: 0 }; },
     setName(n) { st.name = n; dirty = true; },
+    /** XP the current level needs */
+    get xpNeed() { return need(st.lvl); },
     /** note a mine you have been inside; false if it was already known */
     findMine(key) { if (st.mines.has(key)) return false; st.mines.add(key); dirty = true; itemListeners.forEach((f) => f()); return true; },
     minesFound() { return st.mines.size; },

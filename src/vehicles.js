@@ -18,6 +18,32 @@ import { models } from './glb.js';
 import { SWIM_Y, SWIM_DEPTH } from './physics.js';
 
 const REACH = 2.6; // how close you stand to board
+const LAMPED = new Set(['buggy', 'hover']);
+const LAMP_BULB = new THREE.SphereGeometry(0.075, 8, 6);
+// the beam: an open cone from the lamps forward, its far end soft (vertex alpha fades along it)
+const LAMP_BEAM = (() => {
+  const g = new THREE.CylinderGeometry(2.1, 0.22, 9, 16, 6, true).rotateX(Math.PI / 2).translate(0, -0.35, 4.5);
+  const p = g.attributes.position, c = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) { const f = Math.pow(1 - p.getZ(i) / 9, 1.6); c[i * 3] = 1 * f; c[i * 3 + 1] = 0.93 * f; c[i * 3 + 2] = 0.74 * f; }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return g;
+})();
+const LAMP_POOL = (() => {
+  const cv = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+  const g = new THREE.CircleGeometry(2.4, 24); g.scale(1, 1.7, 1);
+  if (cv) {
+    cv.width = cv.height = 64; const c = cv.getContext('2d'), gr = c.createRadialGradient(32, 32, 2, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,240,200,1)'); gr.addColorStop(0.55, 'rgba(255,230,180,.45)'); gr.addColorStop(1, 'rgba(255,220,160,0)');
+    c.fillStyle = gr; c.fillRect(0, 0, 64, 64);
+    g.userData.tex = new THREE.CanvasTexture(cv);
+  }
+  return g;
+})();
+const LAMP_MAT = {
+  bulb: new THREE.MeshBasicMaterial({ color: 0xfff3d2, toneMapped: false }),
+  beam: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }),
+  pool: new THREE.MeshBasicMaterial({ map: LAMP_POOL.userData.tex || null, color: 0xffe9bf, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 }),
+};
 const SUMMON_REACH = 4.2; // how far ahead a summoned ride will look for room
 const BLOCK_SAY = 2.6; // seconds between "too deep" / "too steep" messages
 
@@ -288,16 +314,54 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
   function make(kind, x, z, hdg) {
     const built = BUILDERS[VEHICLES[kind].art]();
     built.group.rotation.order = 'YXZ';
+    const lamps = LAMPED.has(kind) ? addLamps(built.group) : null;
     scene.add(built.group);
     return {
       kind, x, z, hdg, spd: 0, turnLean: 0, kick: 0, bump: 0, seed: Math.random() * 10,
-      g: built.group, wheels: built.wheels, steer: built.steer, fans: built.fans,
+      g: built.group, wheels: built.wheels, steer: built.steer, fans: built.fans, lamps,
       y: baseAt(kind, x, z) + VEHICLES[kind].clearance,
     };
   }
 
+  /* ---------- headlights (buggy and hovercraft) ----------
+     Not a real light (another lamp in the scene would make every material dearer to draw): two glowing lamps
+     on the nose, a soft beam of light ahead and a pool of light on the ground (or the water) where it lands. */
+  function addLamps(group) {
+    const box = new THREE.Box3().setFromObject(group);
+    const front = box.max.z - 0.05, y = box.min.y + (box.max.y - box.min.y) * 0.42, half = Math.max(0.18, box.max.x * 0.5);
+    const lamps = new THREE.Group();
+    for (const sx of [-1, 1]) {
+      const bulb = new THREE.Mesh(LAMP_BULB, LAMP_MAT.bulb);
+      bulb.position.set(sx * half, y, front);
+      lamps.add(bulb);
+    }
+    const beam = new THREE.Mesh(LAMP_BEAM, LAMP_MAT.beam);
+    beam.position.set(0, y, front);
+    lamps.add(beam);
+    lamps.visible = false;
+    group.add(lamps);
+    const pool = new THREE.Mesh(LAMP_POOL, LAMP_MAT.pool);
+    pool.visible = false; pool.renderOrder = 2;
+    scene.add(pool);
+    return { group: lamps, pool, on: false };
+  }
+  function setLamps(v, on) {
+    if (!v || !v.lamps) return false;
+    v.lamps.on = on; v.lamps.group.visible = on; v.lamps.pool.visible = on;
+    return true;
+  }
+  /** where the light lands, a few metres ahead on the ground or the water */
+  function poolStep(v) {
+    if (!v || !v.lamps || !v.lamps.on) return;
+    const d = 6.5, x = v.x + Math.sin(v.hdg) * d, z = v.z + Math.cos(v.hdg) * d;
+    const h = Math.max(sample(x, z).h, VEHICLES[v.kind].amphibious ? WATER_LEVEL : -Infinity);
+    v.lamps.pool.position.set(x, h + 0.08, z);
+    v.lamps.pool.rotation.set(-Math.PI / 2, v.hdg, 0, 'YXZ'); // lying flat, its long axis along the heading
+  }
+
   function remove() {
     if (!ride) return;
+    if (ride.lamps) scene.remove(ride.lamps.pool);
     scene.remove(ride.g); // geometry and materials are per-ride or shared by kind; the GC takes them
     ride = null;
     aboard = false;
@@ -361,6 +425,14 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     return true;
   }
 
+  /** the kick scooter hops (the other rides don't): true when it left the ground */
+  const HOP_V = 4.6, HOP_G = 18;
+  function hop() {
+    if (!aboard || !ride || ride.kind !== 'scooter' || ride.hopY > 0.02 || ride.hopV) return false;
+    ride.hopV = HOP_V; ride.hopY = 0.001;
+    return true;
+  }
+
   /** the game's summon: a few seconds behind the gauge, then you're on it, right where you stand */
   let calling = null;
   function call(kind) {
@@ -397,7 +469,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
 
   function board(v = nearVehicle()) {
     if (!v || aboard) return false;
-    if (P.swim) { progress.toast('Ride', tt('Get out of the water first'), tt('Wade to the bank to get on')); return false; }
+    if (P.swim && !VEHICLES[v.kind].amphibious) { progress.toast('Ride', tt('Get out of the water first'), tt('Wade to the bank to get on')); return false; }
     const D = VEHICLES[v.kind];
     aboard = true;
     P.riding = true;
@@ -459,7 +531,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
   function seatRider(v) {
     const D = VEHICLES[v.kind];
     _seat.set(0, D.deck, 0).applyQuaternion(v.g.quaternion);
-    P.x = v.x + _seat.x; P.y = v.y + _seat.y; P.z = v.z + _seat.z;
+    P.x = v.x + _seat.x; P.y = v.y + (v.hopY || 0) + _seat.y; P.z = v.z + _seat.z;
     P.face = v.hdg;
     P.tiltX = -(v.pitch || 0); P.tiltZ = v.roll || 0; // the same angles the hull was given (and the same order)
   }
@@ -484,8 +556,14 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     const k = dt <= 0 ? 1 : Math.min(1, dt * (D.amphibious ? 3 : 6));
     v.pitch = (v.pitch || 0) + (pitch - (v.pitch || 0)) * k;
     v.roll = (v.roll || 0) + (roll - (v.roll || 0)) * k;
-    v.g.position.set(v.x, v.y, v.z);
+    // a hop (the kick scooter): a little ballistic lift on top of where the ground puts it
+    if (v.hopV || v.hopY) {
+      v.hopV -= HOP_G * Math.max(dt, 0); v.hopY += v.hopV * Math.max(dt, 0);
+      if (v.hopY <= 0) { if (v.hopV < -2) fx.smoke(v.x, v.y + 0.05, v.z, 3, 0xd8ccb4); v.hopY = 0; v.hopV = 0; }
+    }
+    v.g.position.set(v.x, v.y + (v.hopY || 0), v.z);
     v.g.rotation.set(-v.pitch, v.hdg, v.roll);
+    poolStep(v);
   }
 
   function say(v, reason) {
@@ -686,6 +764,36 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
 
   return {
     get riding() { return aboard; },
+    /** the ride you are on has headlights (buggy, hovercraft), and whether they are on */
+    get hasLamps() { return aboard && !!ride && !!ride.lamps; },
+    get lampsOn() { return !!ride && !!ride.lamps && ride.lamps.on; },
+    hop,
+    /** what you are riding now ('' when you are not) */
+    get rideKind() { return aboard && ride ? ride.kind : ''; },
+    /** a stand-in for another player's ride: drawn where they are, never driven, no collisions */
+    ghost(kind) {
+      const D = VEHICLES[kind];
+      if (!D) return null;
+      const built = BUILDERS[D.art]();
+      built.group.rotation.order = 'YXZ';
+      scene.add(built.group);
+      const v = { kind, spd: 0, turnLean: 0, kick: 0, kickAmt: 0, seed: Math.random() * 10 };
+      return {
+        place(q, dt) {
+          v.spd = q.v;
+          built.group.position.set(q.x, q.y - D.deck, q.z);
+          built.group.rotation.set(0, q.f, 0);
+          for (const w of built.wheels) w.rotation.x += (v.spd * dt) / 0.26;
+          for (const f of built.fans) f.rotation.z += dt * (6 + Math.abs(v.spd) * 2.2);
+          return pose(v, dt);
+        },
+        show(on) { built.group.visible = on; },
+        dispose() { scene.remove(built.group); },
+      };
+    },
+    toggleLamps() { return aboard && ride ? setLamps(ride, !ride.lamps?.on) : false; },
+    /** how strong the light reads: faint by day, bright at night (0..1) */
+    lampGlow(k) { LAMP_MAT.beam.opacity = 0.05 + 0.13 * k; LAMP_MAT.pool.opacity = 0.12 + 0.5 * k; },
     /** a ride is being called (the gauge is filling) */
     get calling() { return calling; },
     get vehicle() { return ride; },

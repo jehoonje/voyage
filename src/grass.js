@@ -9,6 +9,7 @@ import { hash2, vnoise, sstep } from './noise.js';
 import { sample, biome, groundColor, splat } from './world.js';
 import { windTime } from './wind.js';
 import { natureTextures } from './textures.js';
+import { meetingCamps } from './hubs.js';
 
 const touch = matchMedia('(pointer: coarse)').matches;
 
@@ -152,6 +153,14 @@ const GRASS_HEIGHT = { meadow: 1.15, forest: 0.85, jungle: 1.0, mountain: 0.5, b
 const DRY = [1.25, 1.05, 0.62];
 const FLOWER_DENSITY = { meadow: 0.55, forest: 0.08, jungle: 0.2, mountain: 0.18 };
 
+/* a meeting camp's clearing: trampled flat around its fire (short tufts at the edge, bare in the middle) */
+let camps = null;
+function trampled(x, z) {
+  if (!camps) camps = meetingCamps();
+  for (const c of camps) { const d = (c.x - x) ** 2 + (c.z - z) ** 2; if (d < 100) return d < 30 ? 0 : 0.35; }
+  return 1;
+}
+
 export function createGrass(scene) {
   const T = natureTextures();
   const sw = [0, 0, 0, 0], tmp = [0, 0, 0];
@@ -165,12 +174,14 @@ export function createGrass(scene) {
       splat(s, sw, 0);
       if (b === 'beach' && s.h < 1.8) return 0; // nothing on the open sand
       if (r >= dens * Math.max(sw[0], b === 'beach' ? 0.5 : 0)) return 0;
+      const tr = trampled(x, z);
+      if (!tr) return 0;
       // tint toward the ground's own colour, plus sun-dried patches
       groundColor(s, x, z, tmp);
       const dry = sstep(0.25, 0.6, vnoise(x * 0.035 + 7, z * 0.035 - 3)) * (b === 'meadow' ? 0.5 : 0.2) + (b === 'beach' ? 0.5 : 0);
       const v = 0.88 + jx * 0.24;
       for (let k = 0; k < 3; k++) out[k] = (0.45 + tmp[k] * 1.1 + (DRY[k] - 0.45 - tmp[k] * 1.1) * dry) * v;
-      return (GRASS_HEIGHT[b] || 0.7) * (0.75 + r * 0.55);
+      return (GRASS_HEIGHT[b] || 0.7) * (0.75 + r * 0.55) * tr;
     },
   });
 
@@ -180,6 +191,7 @@ export function createGrass(scene) {
       if (s.h < 0.6) return 0;
       const b = biome(s), dens = FLOWER_DENSITY[b] || 0;
       if (!dens) return 0;
+      if (trampled(x, z) < 1) return 0;
       splat(s, sw, 0);
       const drift = sstep(0.35, 0.75, vnoise(x * 0.06 - 11, z * 0.06 + 5) * 0.5 + 0.5);
       if (r >= dens * sw[0] * (0.2 + drift * 1.5)) return 0;
