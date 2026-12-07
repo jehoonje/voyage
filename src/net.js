@@ -35,6 +35,7 @@ const MAX_PEERS = 40, BURST = 30, REFILL = 12; // messages: a burst of 30, then 
 const WORLD = 'presence:world', PRESENCE_EVERY = 15, PRESENCE_BEAT = 45, PRESENCE_MAX = 200, PRESENCE_FORGET = 30;
 const REJOIN_MIN = 30, REJOIN_MAX = 300; // after the channel is closed on us: wait, then join again (backing off)
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const CLIPS_SHARED = new Set(['roast']); // body clips another player can be seen playing
 const LOOK_KEYS = Object.keys(DEFAULT_SPEC);
 
 const num = (v, lim = 1e6) => (typeof v === 'number' && isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
@@ -260,6 +261,9 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
       }
       const md = typeof m.md === 'string' && MD_RE.test(m.md) ? m.md : '';
       const s = { at, x: num(m.x), y: num(m.y, 2000), z: num(m.z), f: num(m.f, 10), v: Math.min(40, Math.abs(num(m.v))), sw: !!m.sw, si: !!m.si, fi: !!m.fi, g: m.g !== false, md };
+      // a jump across the map (travel): start again from there, rather than sliding all the way
+      const last = p.buf[p.buf.length - 1];
+      if (last && (s.x - last.x) ** 2 + (s.z - last.z) ** 2 > 25 * 25) p.buf.length = 0;
       p.buf.push(s); if (p.buf.length > 16) p.buf.shift();
       if (!p.look && now - whoT > 2) { whoT = now; send({ t: 'who' }); }
     } else if (m.t === 'hi') {
@@ -274,7 +278,8 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
       helloAt = Math.min(helloAt, now + 0.3); // answer soon (several askers share one reply)
     } else if (m.t === 'ev') {
       const e = m.e;
-      if (e === 'emote' && EMOTES[m.k]) { p.emote = m.k; p.emoteT = 0; }
+      if (e === 'clip') { p.clip = CLIPS_SHARED.has(m.k) ? m.k : null; if (p.char) p.char.play(p.clip); } // e.g. roasting a fish
+      else if (e === 'emote' && EMOTES[m.k]) { p.emote = m.k; p.emoteT = 0; }
       else if (e === 'emote' && m.k === null) p.emote = null;
       else if (e === 'catch' && SPECIES[m.sp]) {
         const cm = Math.round(Math.max(1, Math.min(200, num(m.cm))));
@@ -380,7 +385,7 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
         .map((p) => { const q = p.buf[p.buf.length - 1]; return [p, (q.x - s.x) ** 2 + (q.z - s.z) ** 2]; })
         .sort((a, b) => a[1] - b[1]);
       const shown = new Set(near.slice(0, MAX_AVATARS).map(([p]) => p));
-      for (const p of shown) if (!p.char) { p.char = createCharacter(scene); p.char.root.visible = false; p.char.apply(p.look).catch(() => {}); }
+      for (const p of shown) if (!p.char) { p.char = createCharacter(scene); p.char.root.visible = false; p.char.apply(p.look).catch(() => {}); if (p.clip) p.char.play(p.clip); }
       const w = innerWidth, h = innerHeight;
       for (const p of [...peers.values()]) {
         if (now - p.heard > FORGET_AFTER) { drop(p); continue; }
@@ -404,7 +409,8 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
         else if (p.emote && q.v < 0.3) { p.emoteT += dt; const e = EMOTES[p.emote]; pose = e.pose(p.emoteT); if (e.dur && p.emoteT > e.dur) p.emote = null; }
         else if (q.si) pose = FIRE_SIT;
         if (q.v >= 0.3) p.emote = null;
-        if (q.fi !== p.fishing) { p.fishing = q.fi; p.char.play(q.fi ? 'fishIdle' : null, { loop: true }); }
+        if (q.fi !== p.fishing) { p.fishing = q.fi; p.clip = null; p.char.play(q.fi ? 'fishIdle' : null, { loop: true }); }
+        if (p.clip && !q.si) { p.clip = null; p.char.play(null); } // stood up: the stick goes away
         p.char.animate(dt, p.P, q.v, pose);
         // name tag (and what they just caught) above the head
         tmpV.set(q.x, q.y + 2.05, q.z).project(camera);
