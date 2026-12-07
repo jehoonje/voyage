@@ -40,7 +40,7 @@ function leaf(ctx, x, y, len, w, ang, fill, vein) {
 }
 
 /** a sprig of leaves on twigs, filling a ragged disc; top of the canvas = branch tip */
-function leafCluster({ size = 256, count = 260, len = [13, 20], width = 0.38, hue = [85, 110], sat = [32, 52], light = [20, 40], twig = 2.4, id = 1 }) {
+export function leafCluster({ size = 256, count = 260, len = [13, 20], width = 0.38, hue = [85, 110], sat = [32, 52], light = [20, 40], twig = 2.4, id = 1 }) {
   seed(id);
   const [c, ctx] = canvas(size, size), R = size / 2, k = size / 256;
   ctx.lineCap = 'round';
@@ -216,7 +216,7 @@ function bark({ base, dark, light, birch = false, id = 7 }) {
 }
 
 /** a clump of tapered, curving blades rising from the bottom edge */
-function blades({ size = 256, count = 80, hue = [72, 102], sat = [30, 52], light = [20, 44], dry = 0.12, minH = 0.45, w = 4, id = 9 }) {
+export function blades({ size = 256, count = 80, hue = [72, 102], sat = [30, 52], light = [20, 44], dry = 0.12, minH = 0.45, w = 4, id = 9 }) {
   seed(id);
   const [c, ctx] = canvas(size, size);
   for (let i = 0; i < count; i++) {

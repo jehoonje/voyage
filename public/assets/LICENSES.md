@@ -107,3 +107,6 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
 |---|---|---|
 | lounge.mp3 | the sign-in card and the first visit's intro | supplied with the project |
 | vibes.mp3 | the character creator; quietly under the first-visit walk | supplied with the project |
+- `models/autumn.glb` — the autumn set, made for this game in Blender (`tools/autumn.blend.py`): two maples and a
+  ginkgo built like `treeModels.js` trees (bark tubes, leaf-card crowns coloured in autumn patches, a carpet of fallen
+  leaves), straw-gold grass tufts, silver grass with plumes, a scarecrow, and one falling maple leaf.

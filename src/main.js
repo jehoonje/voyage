@@ -15,6 +15,7 @@ import { store } from './store.js';
 import { createAccount } from './account.js';
 import { createMap } from './map.js';
 import { createGrass } from './grass.js';
+import { createAutumn } from './autumn.js';
 import { windTime, rimLight } from './wind.js';
 import { createFx } from './fx.js';
 import { createCampfires } from './campfire.js';
@@ -140,6 +141,7 @@ const FIRST_VISIT = wantsTour(); // the very first visit starts with a short wal
 hero.apply(FIRST_VISIT ? randomSpec() : DEFAULT_SPEC).catch(() => { /* retried when the creator opens */ });
 const progress = createProgress();
 const grass = createGrass(scene);
+const autumn = DEBUG.has('autumn') ? createAutumn(scene, world) : null; // ?autumn: start in the autumn preview grove
 const fx = createFx(scene);
 const fires = createCampfires(scene, fx);
 const forestry = createForestry(world);
@@ -952,6 +954,7 @@ function step(now) {
   windTime.value = now / 1000;
   rimLight.value = 0.06 + 0.3 * env.light.day;
   grass.update(P.x, P.z);
+  if (autumn) autumn.update(dt, P.x, P.z);
   updateBio(dt, P.x, P.z);
   const sky = weather.update(dt, camera, bio, env.light, P.y);
   env.follow(worldTime()); // one shared clock for every player
@@ -1031,6 +1034,7 @@ function begin(cont) {
   wdb.myCamps().then((list) => { if (list.length) myCamps = list; });
   wdb.nearby(P.x, P.z, true).then(loadNearby);
   if (!cont && DEBUG.has('at')) { const [x, z] = DEBUG.get('at').split(',').map(Number); if (isFinite(x) && isFinite(z)) { P.x = x; P.z = z; } }
+  if (autumn) { const a = autumn.place(P.x, P.z); P.x = a.x; P.z = a.z; P.face = a.face; cam.yaw = a.face + Math.PI; }
   if (DEBUG.has('t')) pinTime(parseFloat(DEBUG.get('t')) || 0);
   if (DEBUG.has('lvl')) progress.state.lvl = Math.max(1, parseInt(DEBUG.get('lvl'), 10) || 1); // testing aid
   if (DEBUG.has('wood')) progress.addItem('wood', parseInt(DEBUG.get('wood'), 10) || 0);

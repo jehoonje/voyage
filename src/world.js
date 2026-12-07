@@ -3,6 +3,13 @@ import { vnoise, fbm, clamp, mix, sstep } from './noise.js';
 
 export const WATER_LEVEL = 0;
 
+/** autumn ground: for now one circle (the ?autumn preview grove, autumn.js); later the seasonal regions */
+export const AUTUMN = { x: 0, z: 0, r: 0 };
+export function autumnAt(x, z) {
+  if (!AUTUMN.r) return 0;
+  return 1 - sstep(AUTUMN.r * 0.35, AUTUMN.r, Math.hypot(x - AUTUMN.x, z - AUTUMN.z));
+}
+
 export function sample(x, z) {
   const c = fbm(x * 0.0011, z * 0.0011, 4); // continents
   let h = c * 62 + 6;
@@ -90,10 +97,12 @@ const C = {
   beach: [0.91, 0.83, 0.6], desert: [0.89, 0.71, 0.44], meadow: [0.47, 0.6, 0.33],
   forest: [0.29, 0.45, 0.23], jungle: [0.2, 0.4, 0.18], mountain: [0.5, 0.46, 0.42],
   snow: [0.95, 0.96, 0.98], deep: [0.3, 0.34, 0.3], mesa: [0.78, 0.45, 0.3],
+  fallMeadow: [0.68, 0.54, 0.29], fallFloor: [0.56, 0.38, 0.2], // autumn: straw-gold grass, a floor of fallen leaves
 };
 
 export function groundColor(s, x, z, o) {
   const [d, w, f] = weights(s), v = 1 + vnoise(x * 0.2, z * 0.2) * 0.07;
+  const fall = autumnAt(x, z) * (1 - d) * (1 - sstep(30, 40, s.h));
   for (let k = 0; k < 3; k++) {
     let g = mix(C.meadow[k], C.forest[k], f);
     g = mix(g, C.jungle[k], w);
@@ -101,6 +110,7 @@ export function groundColor(s, x, z, o) {
     g = mix(g, C.mountain[k], sstep(30, 40, s.h) * (1 - d));
     g = mix(g, C.snow[k], sstep(52, 60, s.h) * (1 - d));
     g = mix(g, C.mesa[k], d * sstep(10, 18, s.h) * 0.6); // higher desert ground reddens
+    if (fall) g = mix(g, mix(C.fallMeadow[k], C.fallFloor[k], Math.max(f, w)), fall * 0.85);
     g = mix(C.beach[k], g, sstep(1.4, 3, s.h));
     g = mix(g, C.deep[k], sstep(0, -14, s.h));
     o[k] = g * v;

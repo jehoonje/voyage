@@ -6,9 +6,9 @@
 // Wind, gusts, distance fade and "push away from the player" run on the GPU.
 import * as THREE from 'three';
 import { hash2, vnoise, sstep } from './noise.js';
-import { sample, biome, groundColor, splat } from './world.js';
+import { sample, biome, groundColor, splat, AUTUMN, autumnAt } from './world.js';
 import { windTime } from './wind.js';
-import { natureTextures } from './textures.js';
+import { natureTextures, blades } from './textures.js';
 
 const touch = matchMedia('(pointer: coarse)').matches;
 
@@ -165,6 +165,7 @@ export function createGrass(scene) {
       splat(s, sw, 0);
       if (b === 'beach' && s.h < 1.8) return 0; // nothing on the open sand
       if (r >= dens * Math.max(sw[0], b === 'beach' ? 0.5 : 0)) return 0;
+      if (jx < autumnAt(x, z)) return 0; // autumn ground: the straw-gold field (below) grows here instead
       // tint toward the ground's own colour, plus sun-dried patches
       groundColor(s, x, z, tmp);
       const dry = sstep(0.25, 0.6, vnoise(x * 0.035 + 7, z * 0.035 - 3)) * (b === 'meadow' ? 0.5 : 0.2) + (b === 'beach' ? 0.5 : 0);
@@ -181,6 +182,7 @@ export function createGrass(scene) {
       const b = biome(s), dens = FLOWER_DENSITY[b] || 0;
       if (!dens) return 0;
       splat(s, sw, 0);
+      if (hash2(x * 3.1, z * 2.7) < autumnAt(x, z) * 0.8) return 0; // fewer summer flowers in the autumn grove
       const drift = sstep(0.35, 0.75, vnoise(x * 0.06 - 11, z * 0.06 + 5) * 0.5 + 0.5);
       if (r >= dens * sw[0] * (0.2 + drift * 1.5)) return 0;
       out[0] = out[1] = out[2] = 0.95;
@@ -204,8 +206,35 @@ export function createGrass(scene) {
   });
 
   const fields = [grass, flowers, reeds];
+  // autumn grass: the same tufts in straw, gold and rust, only where the ground has turned (world.js AUTUMN).
+  // Made the first time there is any autumn ground, so the rest of the time it costs nothing.
+  let fall = null, light = null;
+  function makeFall() {
+    const [c] = blades({ count: 90, hue: [32, 50], sat: [30, 50], light: [34, 58], dry: 0.3, minH: 0.4, w: 4, id: 19 });
+    const map = new THREE.CanvasTexture(c);
+    map.anisotropy = 4;
+    fall = createField(scene, {
+      grid: touch ? 72 : 92, spacing: 0.8, geometry: crossedCards(3, 1.15), map,
+      place(x, z, r, s, out, jx) {
+        const a = autumnAt(x, z);
+        if (!a || jx >= a || s.h < 0.6) return 0;
+        const b = biome(s), dens = GRASS_DENSITY[b] || 0;
+        if (!dens || b === 'beach') return 0;
+        splat(s, sw, 0);
+        if (r >= dens * sw[0] * 0.85) return 0; // a little thinner than summer's, so the tufts and seed heads show
+        const v = 0.85 + r * 0.3;
+        out[0] = 1.05 * v; out[1] = 0.98 * v; out[2] = 0.9 * v;
+        return (GRASS_HEIGHT[b] || 0.7) * (0.7 + r * 0.5);
+      },
+    });
+    fields.push(fall);
+    if (light) fall.setLight(...light);
+  }
   return {
-    setLight(amb, sun, fire) { for (const f of fields) f.setLight(amb, sun, fire); },
-    update(px, pz) { for (const f of fields) f.update(px, pz); },
+    setLight(amb, sun, fire) { light = [amb, sun, fire]; for (const f of fields) f.setLight(amb, sun, fire); },
+    update(px, pz) {
+      if (!fall && AUTUMN.r) makeFall();
+      for (const f of fields) f.update(px, pz);
+    },
   };
 }
