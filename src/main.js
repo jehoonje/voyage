@@ -14,6 +14,8 @@ import { createProgress, paceFor, FISH_LVL } from './progress.js';
 import { store } from './store.js';
 import { createAccount } from './account.js';
 import { createMap } from './map.js';
+import { meetingCamps, busiestCamp, spotNear, HUB_NEAR } from './hubs.js';
+import { createFriends } from './friends.js';
 import { createGrass } from './grass.js';
 import { windTime, rimLight } from './wind.js';
 import { createFx } from './fx.js';
@@ -163,6 +165,13 @@ const PITCH_MIN = -0.95, PITCH_MAX = 1.35, DIST_MIN = 2.2, DIST_MAX = 24;
 const signs = createSigns(scene);
 const wdb = createWorldDB({ offline: NET_LOCAL });
 const net = createNet({ scene, camera, local: NET_LOCAL, onEvent: netEvent });
+const friends = createFriends({
+  local: NET_LOCAL,
+  getMe: () => ({ uid: NET_LOCAL ? (/^local-[a-z0-9]+$/.test(DEBUG.get('as') || '') ? DEBUG.get('as') : null) : (store.mode === 'account' ? store.uid : null), name: myName(), lvl: progress.state.lvl }),
+  getOnline: () => net.onlinePeers,
+  onChange: () => renderSocial(),
+  onRequest: (r) => (!document.getElementById('setMenu').hidden && socialTab === 'friends') ? renderSocial() : progress.toast('Friends', tt('Friend request'), tt('{name} wants to be friends · Settings › Friends', { name: r.name })),
+});
 if (NET_LOCAL) window.__net = net; // testing aid
 // bot explorers wandering about (?bots=N to change how many, 0 for none) — made below, once the world props they like are in
 let myCamps = []; // { id, x, y, z, litUntil } — your camps, for travelling between them
@@ -177,6 +186,8 @@ const map = createMap(progress, () => P, {
   getSigns: () => signs.list,
   getSpotted: () => lookouts.spottedFires,
   getOnline: () => net.onlinePeers,
+  getHubs: () => meetingCamps(),
+  isFriend: (peerId) => { const a = friends.accountOf(peerId); return !!a && friends.relation(a) === 'friend'; },
   placeNote: () => (placeFirst ? (placeFirst === 'you' ? tt('you found this region first') : tt('first found by {name}', { name: placeFirst })) : ''),
   onTravel: travelTo,
 });
@@ -266,6 +277,10 @@ function findNiceSpawn() {
 }
 /** a campfire a few steps away with a couple of bot explorers already sitting at it */
 function botCamp() {
+  // at a meeting camp: they are sitting at its fire
+  hubTick(true);
+  const hubFire = fires.list.find((f) => f.hub && Math.hypot(f.x - P.x, f.z - P.z) < HUB_NEAR);
+  if (hubFire) { bots.sitAt(hubFire, 2, (q) => fires.isLit(q)); return; }
   for (let k = 0; k < 30; k++) {
     const a = Math.random() * Math.PI * 2, d = 9 + Math.random() * 6, x = P.x + Math.sin(a) * d, z = P.z + Math.cos(a) * d, h = sample(x, z).h;
     if (h < 0.4 || world.nearestTree(x, z, 2.5)) continue;
@@ -376,7 +391,7 @@ function refreshContext() {
   document.body.classList.toggle('busy', busy); // aboard a raft the stick still rows, so it stays live
   document.body.classList.toggle('aboard', raft.aboard || vehicles.riding || glider.active); // emotes need both feet on the ground
   document.body.classList.toggle('ride-lamp', vehicles.hasLamps); // buggy / hovercraft: a lights button, no jump
-  document.body.classList.toggle('has-tent', !!camp.tent); // the Travel tile, over Ride
+  document.body.classList.toggle('can-travel', !tour.active); // the Travel tile, over Ride
   if (camp.tent && tentOwner !== myName()) { tentOwner = myName(); camp.setOwner(tentOwner); } // your name over it, kept current
   // fishing: its notices go small to the right; only the tug-of-war keeps them in the middle
   // (a notice that began at the side stays there until it is gone, even if the line is reeled in meanwhile)
@@ -502,7 +517,7 @@ campMenu.addEventListener('pointerover', (e) => { const b = e.target.closest('.m
 campMenu.addEventListener('focusin', (e) => { const b = e.target.closest('.mi'); if (b) wheelFocus(b); });
 /* tap a material at the top of the Make menu: where to get it rises from it and fades */
 const RES_HOW = {
-  wood: 'Face a tree and press E to chop it',
+  wood: 'Walk up to a tree and tap Chop',
   iron: 'Swing at the grey seams inside a mine',
   quartz: 'Pale seams in mines · the altar of a ruin',
 };
@@ -567,27 +582,64 @@ const TIPS = [
 document.getElementById('tabMap').addEventListener('click', () => { inventory.close(); if (!tour.active && !map.open) map.toggle(); });
 rideBtn.addEventListener('click', () => { setMenu(false); setEmoteMenu(false); setTravelMenu(false); vehicles.toggleMenu(); });
 
-/* Travel: once you have a tent, a tile over Ride opens the places you can go. For now there is one: your
-   tent. Choosing it asks first (you are about to leave where you are), then takes you to its door. */
+/* Travel: a tile over Ride opens the places you can go: the busiest meeting camp, your tent (once you have
+   pitched one) and any friend who is online. Choosing one asks first (you are about to leave where you are). */
 const travelBtn = document.getElementById('travelBtn'), travelMenu = document.getElementById('travelMenu'), travelDlg = document.getElementById('travelDlg');
+let travelPick = null; // { kind: 'camp' | 'tent' | 'friend', id?, name? }
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const kmOrM = (d) => (d >= 1000 ? tt('{n} km', { n: (d / 1000).toFixed(1) }) : tt('{n} m', { n: Math.round(d) }));
+function renderTravel() {
+  const rows = [];
+  const camp0 = busiestCamp(net.onlinePeers, P.x, P.z);
+  if (camp0) {
+    const at = camp0.d < HUB_NEAR;
+    rows.push(['camp', '', tt('Go to a meeting camp'), at ? tt('You are at one now') : (camp0.n ? ttn(camp0.n, '{n} player there · {d}', '{n} players there · {d}', { d: kmOrM(camp0.d) }) : tt('Where everyone starts out · {d}', { d: kmOrM(camp0.d) })), at]);
+  }
+  if (camp.tent) rows.push(['tent', '', tt('Go to your tent'), tt('Back to where you pitched it'), false]);
+  if (friends.signedIn) {
+    const on = friends.friends.filter((f) => f.at);
+    for (const f of on.slice(0, 6)) rows.push(['friend', f.id, tt('Go to {name}', { name: f.name }), tt('Friend · Lv.{n} · {d}', { n: f.lvl, d: kmOrM(Math.hypot(f.at.x - P.x, f.at.z - P.z)) }), false]);
+    if (!on.length) rows.push(['', '', tt('Go to a friend'), friends.friends.length ? tt('No friends online right now') : tt('Add friends in Settings › Friends'), true]);
+  }
+  travelMenu.innerHTML = rows.map(([go, id, b, sm, off]) => `<button class="mi" data-go="${go}" data-id="${id}"${off ? ' disabled' : ''}><b>${esc(b)}</b><small>${esc(sm)}</small></button>`).join('');
+}
 function setTravelMenu(open) {
+  if (open) renderTravel();
   travelMenu.hidden = !open; travelBtn.setAttribute('aria-expanded', open);
   if (open) { campMenu.hidden = true; setEmoteMenu(false); if (!document.getElementById('rideMenu').hidden) vehicles.toggleMenu(); }
 }
 travelBtn.addEventListener('click', () => setTravelMenu(travelMenu.hidden));
 travelMenu.addEventListener('click', (e) => {
   const b = e.target.closest('[data-go]');
-  if (!b) return;
+  if (!b || b.disabled || !b.dataset.go) return;
   setTravelMenu(false);
-  if (b.dataset.go === 'tent') { travelDlg.hidden = false; travelDlg.querySelector('.ok').focus(); }
+  askTravel(b.dataset.go, b.dataset.id);
 });
+/** ask before going (kind: camp | tent | friend) */
+function askTravel(kind, id) {
+  const f = kind === 'friend' ? friends.friends.find((q) => q.id === id) : null;
+  if (kind === 'friend' && !f) return;
+  travelPick = { kind, id, name: f ? f.name : '' };
+  const [title, line] = kind === 'tent' ? [tt('Travel to your tent?'), tt('You will leave this place and arrive at your tent.')]
+    : kind === 'camp' ? [tt('Travel to a meeting camp?'), tt('You will leave this place and arrive at the busiest meeting camp.')]
+      : [tt('Travel to {name}?', { name: f.name }), tt('You will leave this place and arrive next to {name}.', { name: f.name })];
+  travelDlg.querySelector('b').textContent = title;
+  travelDlg.querySelector('small').textContent = line;
+  travelDlg.hidden = false; travelDlg.querySelector('.ok').focus();
+}
 document.getElementById('travelCancel').addEventListener('click', () => { travelDlg.hidden = true; });
-travelDlg.addEventListener('submit', (e) => { e.preventDefault(); travelDlg.hidden = true; goToTent(); });
-function goToTent() {
-  const t = camp.tent;
+travelDlg.addEventListener('submit', (e) => {
+  e.preventDefault(); travelDlg.hidden = true;
+  const t = travelPick; travelPick = null;
   if (!t) return;
-  if (raft.aboard) { progress.toast('Travel', tt('Step off the boat first'), ''); return; }
-  if (glider.active) { progress.toast('Travel', tt('Land first'), ''); return; }
+  if (t.kind === 'tent') goToTent();
+  else if (t.kind === 'camp') goToCamp();
+  else goToFriend(t.id);
+});
+/** leave whatever you are doing and go to (x, z), facing `face`; false if you can't right now */
+function teleport(x, z, face, title, text = '') {
+  if (raft.aboard) { progress.toast('Travel', tt('Step off the boat first'), ''); return false; }
+  if (glider.active) { progress.toast('Travel', tt('Land first'), ''); return false; }
   if (vehicles.riding) vehicles.dismount();
   if (fishing.active) fishing.cancel();
   if (actions.sitting) actions.leave();
@@ -595,13 +647,54 @@ function goToTent() {
   const fade = document.getElementById('fade');
   fade.classList.add('on');
   setTimeout(() => {
-    // at the tent's door (it looks out along its face), turned toward the tent
-    const x = t.x + Math.sin(t.face) * 3, z = t.z + Math.cos(t.face) * 3;
-    placeAt(x, z, t.face + Math.PI);
+    placeAt(x, z, face);
+    hubTick(true);
     wdb.nearby(x, z, true).then(loadNearby);
     setTimeout(() => fade.classList.remove('on'), 300);
-    progress.toast('Travel', tt('You arrive at your tent'), '');
+    progress.toast('Travel', title, text);
   }, 480);
+  return true;
+}
+function goToTent() {
+  const t = camp.tent;
+  if (!t) return;
+  // at the tent's door (it looks out along its face), turned toward the tent
+  teleport(t.x + Math.sin(t.face) * 3, t.z + Math.cos(t.face) * 3, t.face + Math.PI, tt('You arrive at your tent'));
+}
+function goToCamp() {
+  const h = busiestCamp(net.onlinePeers, P.x, P.z), sp = h && spotNear(h);
+  if (!sp) return;
+  teleport(sp.x, sp.z, sp.face, tt('Meeting camp'), h.n ? ttn(h.n, '{n} player is here', '{n} players are here') : tt('Sit by the fire and wait for company'));
+}
+function goToFriend(id) {
+  const f = friends.friends.find((q) => q.id === id);
+  if (!f || !f.at) { progress.toast('Travel', tt('{name} is not online now', { name: f ? f.name : '' }), ''); return; }
+  // a step or two from where they last said they were (dry ground if there is any close by)
+  let best = null;
+  for (let k = 0; k < 24 && !best; k++) {
+    const a = k * 0.9, d = 2.5 + k * 0.6, x = f.at.x + Math.sin(a) * d, z = f.at.z + Math.cos(a) * d;
+    if (sample(x, z).h > 0.3) best = { x, z };
+  }
+  const p = best || { x: f.at.x, z: f.at.z };
+  teleport(p.x, p.z, Math.atan2(f.at.x - p.x, f.at.z - p.z), tt('You arrive next to {name}', { name: f.name }));
+}
+
+/* meeting camps: a fire that never goes out, a signpost, a little clearing (built as you come near) */
+let hubAt = 0;
+function hubTick(now = false) {
+  const t = performance.now();
+  if (!now && t < hubAt) return;
+  hubAt = t + 1500;
+  for (const h of meetingCamps()) {
+    if (Math.hypot(h.x - P.x, h.z - P.z) > 450) continue;
+    if (world.hideTreesNear) world.hideTreesNear(h.x, h.z, 11);
+    if (!fires.list.some((f) => f.id === h.id)) fires.spawn(h.x, sample(h.x, h.z).h, h.z, { id: h.id, hub: true, mine: false, ownerName: tt('Everyone'), litUntil: serverNow() + 1e12 }, true);
+    const sid = h.id + '-sign';
+    if (!signs.has(sid)) {
+      const sx = h.x + Math.sin(h.face) * 3.4, sz = h.z + Math.cos(h.face) * 3.4;
+      signs.add({ id: sid, x: sx, y: sample(sx, sz).h, z: sz, face: h.face + Math.PI, text: tt('Meeting camp'), ownerName: tt('Everyone'), mine: false });
+    }
+  }
 }
 
 /* emotes */
@@ -883,12 +976,148 @@ function sounds(sky, dt) {
   document.getElementById('setTerms').addEventListener('click', () => { open(false); terms.hidden = false; document.getElementById('termsClose').focus(); });
   document.getElementById('termsClose').addEventListener('click', () => { terms.hidden = true; });
   terms.addEventListener('click', (e) => { if (e.target === terms) terms.hidden = true; });
+  // the panel's tabs: Settings · Friends · My info (the last one picked comes back next time)
+  const tabs = [...menu.querySelectorAll('[data-smtab]')];
+  const pick = (name) => {
+    for (const t of tabs) t.setAttribute('aria-selected', String(t.dataset.smtab === name));
+    for (const p of menu.querySelectorAll('[data-pane]')) p.hidden = p.dataset.pane !== name;
+    socialTab = name;
+    try { localStorage.setItem('echo-set-tab', name); } catch { /* not kept */ }
+    if (name !== 'set') { renderSocial(); if (name === 'friends') friends.refresh(); }
+  };
+  for (const t of tabs) t.addEventListener('click', () => pick(t.dataset.smtab));
+  try { const last = localStorage.getItem('echo-set-tab'); if (last && tabs.some((t) => t.dataset.smtab === last)) pick(last); } catch { /* the first tab */ }
+  btn.addEventListener('click', () => { if (!menu.hidden) renderSocial(); });
+  document.getElementById('frSignIn').addEventListener('click', () => document.getElementById('setExit').click());
   document.getElementById('setExit').addEventListener('click', async () => {
     open(false);
     if (started) { saveAll(); await store.flush(); }
     location.reload(); // the title screen, with this trip saved
   });
 }
+/* Settings › Friends and Settings › My info */
+let socialTab = 'set', frMsgT = 0;
+const $s = (id) => document.getElementById(id);
+const initial = (n) => esc((Array.from(String(n || '?').trim())[0] || '?').toUpperCase());
+function frSay(text, ok = true) {
+  const m = $s('frMsg'); m.textContent = text; m.className = 'sm-note ' + (ok ? 'ok' : 'bad');
+  clearTimeout(frMsgT); frMsgT = setTimeout(() => { m.textContent = ''; }, 6000);
+}
+const FR_SAY = {
+  sent: ['Request sent', true], accepted: ['You are friends now', true], pending: ['Already asked · waiting for them', true],
+  already: ['Already friends', true], self: ['That is your own code', false], not_found: ['No player has that code', false],
+  full: ['Your friends list is full', false], bad_code: ['A friend code is 6 letters and numbers', false],
+  no_profile: ['Try again in a moment', false], guest: ['Sign in to add friends', false], error: ['Could not reach the server · try again', false],
+};
+function frResult(r) { const [t, ok] = FR_SAY[r] || FR_SAY.error; frSay(tt(t), ok); }
+function renderSocial() {
+  // the badge: requests waiting for an answer
+  const nIn = friends.signedIn ? friends.incoming.length : 0;
+  const badge = $s('smBadge'); badge.hidden = !nIn; badge.textContent = nIn > 9 ? '9+' : String(nIn);
+  if ($s('setMenu').hidden || socialTab === 'set') return;
+  if (socialTab === 'friends') renderFriends(); else renderMe();
+}
+function friendRow(f, acts) {
+  const on = !!f.at, d = on ? Math.hypot(f.at.x - P.x, f.at.z - P.z) : 0;
+  const line = f.lvl ? tt('Lv.{n}', { n: f.lvl }) + ' · ' : '';
+  const where = f.status === 'accepted' ? (on ? `<small class="on">${esc(line + tt('Online · {d}', { d: kmOrM(d) }))}</small>` : `<small>${esc(line + tt('Offline'))}</small>`)
+    : `<small>${esc(line + (f.incoming ? tt('Wants to be friends') : tt('Waiting for an answer')))}</small>`;
+  return `<li data-id="${esc(f.id)}"><i class="av${on ? ' on' : ''}">${initial(f.name)}</i><div class="who"><b>${esc(f.name)}</b>${where}</div><div class="acts">${acts}</div></li>`;
+}
+function renderFriends() {
+  const signed = friends.signedIn;
+  $s('frGuest').hidden = signed; $s('frBody').hidden = !signed;
+  if (!signed) return;
+  $s('frCode').textContent = friends.code || '······';
+  const list = friends.friends.sort((a, b) => (!!b.at - !!a.at) || a.name.localeCompare(b.name));
+  const inc = friends.incoming, out = friends.outgoing;
+  $s('frInSec').hidden = !inc.length; $s('frInN').textContent = inc.length || '';
+  $s('frIn').innerHTML = inc.map((f) => friendRow(f, `<button type="button" class="sm-btn" data-fr="accept">${esc(tt('Accept'))}</button><button type="button" class="sm-btn sm-ghost" data-fr="remove">${esc(tt('Decline'))}</button>`)).join('');
+  $s('frN').textContent = list.length || '';
+  $s('frList').innerHTML = list.length ? list.map((f) => friendRow(f, (f.at ? `<button type="button" class="sm-btn" data-fr="go">${esc(tt('Go'))}</button>` : '')
+    + `<button type="button" class="sm-btn sm-ghost" data-fr="remove" data-ask="1" aria-label="${esc(tt('Remove friend'))}">${esc(tt('Remove'))}</button>`)).join('')
+    : `<li class="none">${esc(friends.loaded ? tt('No friends yet · share your code, or add someone nearby') : tt('Loading…'))}</li>`;
+  $s('frOutSec').hidden = !out.length; $s('frOutN').textContent = out.length || '';
+  $s('frOut').innerHTML = out.map((f) => friendRow(f, `<button type="button" class="sm-btn sm-ghost" data-fr="remove">${esc(tt('Cancel'))}</button>`)).join('');
+  // signed-in players online close by who are not your friends yet: one tap to ask
+  const seen = new Set(), near = [];
+  for (const o of net.onlinePeers) {
+    const a = friends.accountOf(o.id);
+    if (!a || a === friends.uid || seen.has(a) || friends.relation(a)) continue;
+    const d = Math.hypot(o.x - P.x, o.z - P.z);
+    if (d > 1500) continue;
+    seen.add(a); near.push({ id: a, name: o.name, d });
+  }
+  near.sort((a, b) => a.d - b.d);
+  $s('frNearSec').hidden = !near.length;
+  $s('frNear').innerHTML = near.slice(0, 6).map((o) => `<li data-id="${esc(o.id)}"><i class="av on">${initial(o.name)}</i><div class="who"><b>${esc(o.name)}</b><small>${esc(kmOrM(o.d))}</small></div><div class="acts"><button type="button" class="sm-btn" data-fr="ask">${esc(tt('Add friend'))}</button></div></li>`).join('');
+}
+function renderMe() {
+  const st = progress.state, name = myName();
+  $s('meAvatar').innerHTML = initial(name);
+  if ($s('meNameForm').hidden) $s('meName').textContent = name;
+  const via = store.mode !== 'account' && !friends.signedIn ? tt('Guest · progress is not saved') : (document.getElementById('whoName').textContent || tt('Signed in'));
+  $s('meVia').textContent = via;
+  $s('meLvl').textContent = 'LV.' + st.lvl;
+  const need = progress.xpNeed;
+  $s('meBar').style.width = Math.min(100, (st.xp / need) * 100).toFixed(1) + '%';
+  $s('meXp').textContent = `${st.xp} / ${need} XP`;
+  $s('meArea').textContent = progress.areaKm2().toFixed(2) + ' km²';
+  $s('meRegions').textContent = st.regions.size;
+  $s('meBiomes').textContent = st.biomes.size + ' / 9';
+  $s('meFish').textContent = Object.keys(st.codex || {}).length + ' / ' + Object.keys(SPECIES).length;
+  $s('meMines').textContent = st.mines.size;
+  $s('meFriends').textContent = friends.signedIn ? friends.friends.length : '–';
+  $s('meCodeRow').hidden = !friends.signedIn;
+  $s('meCode').textContent = friends.code || '······';
+  $s('meNote').textContent = friends.signedIn ? tt('Friends add you with this code') : tt('Sign in to keep your progress and add friends');
+}
+$s('frAdd').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const v = $s('frInput').value;
+  const r = await friends.add(v);
+  frResult(r);
+  if (r === 'sent' || r === 'accepted' || r === 'already' || r === 'pending') $s('frInput').value = '';
+});
+$s('frInput').addEventListener('input', (e) => { const v = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); if (v !== e.target.value) e.target.value = v; });
+$s('frCopy').addEventListener('click', async () => {
+  const c = friends.code;
+  if (!c) return;
+  try { await navigator.clipboard.writeText(c); frSay(tt('Copied · send it to a friend')); } catch { frSay(tt('Your code: {c}', { c })); }
+});
+for (const id of ['frIn', 'frList', 'frOut', 'frNear']) {
+  $s(id).addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-fr]'), li = e.target.closest('li[data-id]');
+    if (!b || !li) return;
+    const who = li.dataset.id, kind = b.dataset.fr;
+    if (kind === 'remove' && b.dataset.ask === '1') { b.dataset.ask = '2'; b.classList.add('warn'); b.classList.remove('sm-ghost'); b.textContent = tt('Sure?'); setTimeout(() => { if (b.isConnected) renderSocial(); }, 3000); return; }
+    if (kind === 'go') { document.getElementById('setBtn').click(); askTravel('friend', who); return; }
+    b.disabled = true;
+    if (kind === 'accept') frResult((await friends.accept(who)) === true ? 'accepted' : 'error');
+    else if (kind === 'remove') { const r = await friends.remove(who); if (r === 'error') frResult(r); }
+    else if (kind === 'ask') frResult(await friends.addId(who));
+    renderSocial();
+  });
+}
+$s('meEdit').addEventListener('click', () => {
+  const f = $s('meNameForm'), open = f.hidden;
+  f.hidden = !open; $s('meName').hidden = open; $s('meEdit').hidden = open;
+  if (open) { $s('meNameInput').value = myName(); $s('meNameInput').focus(); $s('meNameInput').select(); }
+});
+$s('meNameForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const raw = $s('meNameInput').value.trim();
+  if (raw) {
+    const n = cleanName(raw);
+    progress.setName(n); net.setMe({ name: n }); friends.saveProfile(); saveAll();
+    progress.toast('Name', tt('You are now {name}', { name: n }), '');
+  }
+  $s('meNameForm').hidden = true; $s('meName').hidden = false; $s('meEdit').hidden = false;
+  renderSocial();
+});
+// while the panel is up, the friends' places and the numbers keep current
+setInterval(() => { if (started && !$s('setMenu').hidden && socialTab !== 'set') renderSocial(); }, 3000);
+
 foldable(document.getElementById('actFold'), 'acts-min', 'echo-acts-min', ['Hide Ride, Emote and Make', 'Show Ride, Emote and Make']);
 
 addEventListener('keydown', (e) => {
@@ -928,6 +1157,7 @@ function step(now) {
   const lookPose = lookouts.update(dt, now);
   if ((lookouts.scoping || lookouts.lying) && inp.mag > 0.35) { lookouts.stop(); refreshContext(); } // walking off: up and away
   work.update(dt, P); // the build gauge: fills, and throws the work down if the walker wanders off
+  if (!tour.active) hubTick();
   if (inp.mag > 0.15 && emotes.current) emotes.stop(); // walking off ends an emote
   const emotePose = emotes.update(dt);
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
@@ -1078,13 +1308,19 @@ function socialTick(dt) {
 function begin(cont) {
   const pos = cont ? progress.load() : null;
   if (pos) { P.x = pos.x; P.z = pos.z; }
-  else { [P.x, P.z] = findNiceSpawn() || findSpawn(); progress.reset(); progress.addItem('wood', 5); } // a little wood to start with
+  else {
+    // new here: a few steps from one of the meeting camps (where everyone new starts out), facing its fire
+    const hubs = meetingCamps(), hub = hubs[Math.floor(Math.random() * hubs.length)], sp = hub && spotNear(hub);
+    if (sp) { P.x = sp.x; P.z = sp.z; P.face = sp.face; cam.yaw = sp.face + Math.PI; } else [P.x, P.z] = findNiceSpawn() || findSpawn();
+    progress.reset(); progress.addItem('wood', 5); // a little wood to start with
+  }
   // your public name: from the creator, else what you had, else a fresh 탐험가1234
   const typed = cleanName(document.getElementById('crName').value);
   if (document.getElementById('crName').value.trim()) progress.setName(typed);
   else if (!progress.state.name) progress.setName(defaultName());
   net.setMe({ id: DEBUG.get('as') || store.uid || 'g-' + Math.random().toString(36).slice(2, 12), name: myName(), look: hero.spec });
   net.start();
+  friends.start();
   bots.start(P);
   if (!pos) setTimeout(botCamp, 400); // new here: someone's already got a fire going close by (once the trees are in)
   if (!pos && tourResult() === 'done' && !progress.state.guideDone) {

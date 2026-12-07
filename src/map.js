@@ -16,7 +16,7 @@ const LANDMARKS = [['Mine', 'mine'], ['Ruin', 'ruin'], ['Lookout', 'lookout'], [
 const HINT_M = 2800; // a landmark still in the dark this close shows as a faint pin (the nearest few)
 const HINT_N = 3; // per kind
 const DIRS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
-const MINE_INK = '#f2c35c', RUIN_INK = '#e6dcc6', LOOKOUT_INK = '#a9d48a', ONLINE_INK = '#7fe6d4';
+const MINE_INK = '#f2c35c', RUIN_INK = '#e6dcc6', LOOKOUT_INK = '#a9d48a', ONLINE_INK = '#7fe6d4', FRIEND_INK = '#ffb347', HUB_INK = '#ff8a3d';
 const inkOf = (kind) => (kind === 'mine' ? MINE_INK : kind === 'lookout' ? LOOKOUT_INK : RUIN_INK);
 
 /** how far away a place is, in the map's own words */
@@ -61,7 +61,9 @@ export function createMap(progress, getPlayer, extra = {}) {
 
   $('legend').innerHTML = LEGEND.map(([n, c]) => `<span><i style="background:${c}"></i>${tt(n)}</span>`).join('')
     + LANDMARKS.map(([n, cls]) => `<span><i class="lm ${cls}"></i>${tt(n)}</span>`).join('')
-    + `<span><i class="me" style="background:${ONLINE_INK};border-radius:50%"></i>${tt('Explorers online')}</span>`;
+    + `<span><i class="me" style="background:${HUB_INK};border-radius:50%;box-shadow:0 0 0 2px #fff6e2"></i>${tt('Meeting camp')}</span>`
+    + `<span><i class="me" style="background:${ONLINE_INK};border-radius:50%"></i>${tt('Explorers online')}</span>`
+    + `<span><i class="me" style="background:${FRIEND_INK};border-radius:50%"></i>${tt('Friends')}</span>`;
 
   function cellColor(i, j, k) {
     let c = colors.get(k);
@@ -294,6 +296,16 @@ export function createMap(progress, getPlayer, extra = {}) {
       ctx.beginPath(); ctx.moveTo(sx, sy - r * 0.8); ctx.quadraticCurveTo(sx + r * 0.6, sy, sx, sy + r * 0.55); ctx.quadraticCurveTo(sx - r * 0.6, sy, sx, sy - r * 0.8);
       ctx.fillStyle = '#ffb14a'; ctx.fill();
     }
+    // meeting camps: always on the map (everyone knows where they are), a flame in a pale ring with its name
+    for (const hb of (extra.getHubs ? extra.getHubs() : [])) {
+      const [sx, sy] = toScreen(hb.x, hb.z), r = travel ? 11 : 8;
+      if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) continue;
+      ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fillStyle = HUB_INK; ctx.fill(); ctx.lineWidth = 2.4; ctx.strokeStyle = '#fff6e2'; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(sx, sy - r * 0.62); ctx.quadraticCurveTo(sx + r * 0.48, sy, sx, sy + r * 0.45); ctx.quadraticCurveTo(sx - r * 0.48, sy, sx, sy - r * 0.62);
+      ctx.fillStyle = '#ffe08a'; ctx.fill();
+      if (zoom >= 2) pinLabel(tt('Meeting camp'), sx, sy + r + 10, HUB_INK);
+    }
     // mines and old ruins, charted land plainly and the dark with a hint
     drawLandmarks((cx - w / 2 / zoom) * CELL, (cx + w / 2 / zoom) * CELL,
       (cz - h / 2 / zoom) * CELL, (cz + h / 2 / zoom) * CELL, w, h, toScreen, p);
@@ -304,14 +316,16 @@ export function createMap(progress, getPlayer, extra = {}) {
     for (const o of others) {
       const [sx, sy] = toScreen(o.x, o.z);
       if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) {
-        if (rimmed < 5 && edgeArrow(sx, sy, w, h, ONLINE_INK)) rimmed++; // far away: which way to walk
+        if (rimmed < 5 && edgeArrow(sx, sy, w, h, extra.isFriend && extra.isFriend(o.id) ? FRIEND_INK : ONLINE_INK)) rimmed++; // far away: which way to walk
         continue;
       }
-      ctx.beginPath(); ctx.arc(sx, sy, 5.4, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(63,193,168,.22)'; ctx.fill();
-      ctx.beginPath(); ctx.arc(sx, sy, 3.3, 0, Math.PI * 2);
-      ctx.fillStyle = ONLINE_INK; ctx.fill();
+      const friend = extra.isFriend && extra.isFriend(o.id);
+      ctx.beginPath(); ctx.arc(sx, sy, friend ? 6.4 : 5.4, 0, Math.PI * 2);
+      ctx.fillStyle = friend ? 'rgba(255,179,71,.28)' : 'rgba(63,193,168,.22)'; ctx.fill();
+      ctx.beginPath(); ctx.arc(sx, sy, friend ? 4 : 3.3, 0, Math.PI * 2);
+      ctx.fillStyle = friend ? FRIEND_INK : ONLINE_INK; ctx.fill();
       ctx.lineWidth = 1.6; ctx.strokeStyle = '#08201d'; ctx.stroke();
+      if (friend) pinLabel(o.name, sx, sy - 13, FRIEND_INK, true); // friends, and only friends, by name
     }
     if (extra.getOnline) {
       const mo = $('mapOnline');

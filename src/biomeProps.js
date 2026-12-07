@@ -81,7 +81,7 @@ const NOTES = [
    tips and the old notes turn up at random */
 export const BOTTLE_TIPS = [
   'From Lv.8 you can paraglide: stand at a cliff edge facing the drop, or jump from high ground, and press Paraglide.',
-  'Iron, copper and coal come from the seams inside mines: walk in and swing at a seam (E).',
+  'Iron, copper and coal come from the seams inside mines: walk in, stand at a seam and tap Mine.',
   'Crystal glints in mine seams too, and lies in a ruin\'s altar: light its runes in the order the marks show.',
   'Make a Sturdy Pickaxe (2 iron, 3 wood): seams break in two swings and give an extra ore.',
   'Cook a fish at a lit campfire and eat it: you walk faster for a while, and rarer fish make bites come sooner.',
