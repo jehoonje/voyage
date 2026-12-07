@@ -163,7 +163,7 @@ const FOLLOW = { rate: 1.5, wait: 0.6, backAway: 2.4 }; // rad/s at full pace, s
 let moveRef = null, lookedAt = -1e9;
 /* settings (the gear): follow = the camera comes round behind you as you go; steer = turning the camera
    turns the way you walk too (the stick always screen-relative), instead of keeping the forward it had */
-const camPrefs = { follow: true, steer: false };
+const camPrefs = { follow: false, steer: true }; // defaults: the camera stays put as you walk; turning it turns your walk (a choice made in Settings is kept)
 try { const c = JSON.parse(localStorage.getItem('echo-cam') || '{}'); if (typeof c.follow === 'boolean') camPrefs.follow = c.follow; if (typeof c.steer === 'boolean') camPrefs.steer = c.steer; } catch { /* defaults */ }
 const PITCH_MIN = -0.95, PITCH_MAX = 1.35, DIST_MIN = 2.2, DIST_MAX = 24;
 

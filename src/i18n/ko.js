@@ -15,7 +15,7 @@ export default {
   'Camp': '캠핑',
   'Cook, rest, travel': '요리 · 휴식 · 이동',
   'Drag the left side to move · the right side to look': '왼쪽 드래그로 이동 · 오른쪽 드래그로 시점 회전',
-  'WASD move · Shift run · Space jump · E act · C make · I bag · M map': 'WASD 이동 · Shift 달리기 · Space 점프 · E 상호작용 · C 만들기 · I 가방 · M 지도',
+  'Desktop · WASD move · Shift run · Space jump · E act · C make · I bag · M map': '데스크톱 · WASD 이동 · Shift 달리기 · Space 점프 · E 상호작용 · C 만들기 · I 가방 · M 지도',
   'Loading…': '로딩 중…',
   'Sign in': '로그인',
   'Play as guest': '게스트로 플레이',
@@ -373,7 +373,8 @@ export default {
 
   /* ---------- the first-visit walk ---------- */
   'Drag the left side of the screen to walk': '화면 왼쪽을 드래그해서 이동하세요', 'Walk with W A S D or the arrow keys': 'W A S D 또는 방향키로 이동하세요',
-  'New ground fills in your map': '새로 밟은 땅은 지도에 기록돼요', 'Look around': '주변 둘러보기',
+  'New ground fills in your map': '새로 밟은 땅은 지도에 기록돼요', 'Camera settings': '카메라 설정', 'How the camera turns can be changed in Settings': '카메라 회전 방식은 설정에서 바꿀 수 있어요',
+  'Look around': '주변 둘러보기',
   'Drag the right side to turn the camera · pinch to zoom': '오른쪽 드래그로 시점 회전 · 핀치로 줌',
   'Drag with the mouse to turn · scroll to zoom': '마우스 드래그로 시점 회전 · 휠로 줌',
   'Break into a run': '달려 보기', 'Tap Run, then walk': '달리기를 누르고 이동하세요', 'Hold Shift while you walk': 'Shift를 누른 채로 이동하세요',
