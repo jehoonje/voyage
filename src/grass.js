@@ -6,11 +6,20 @@
 // Wind, gusts, distance fade and "push away from the player" run on the GPU.
 import * as THREE from 'three';
 import { hash2, vnoise, sstep } from './noise.js';
-import { sample, biome, groundColor, splat, AUTUMN, autumnAt } from './world.js';
+import { sample, biome, groundColor, splat, AUTUMN, autumnAt, reedDrift } from './world.js';
 import { windTime } from './wind.js';
-import { natureTextures, blades, silverGrass } from './textures.js';
+import { natureTextures, blades, silverGrass, fallenLeaves } from './textures.js';
 
 const touch = matchMedia('(pointer: coarse)').matches;
+
+/** one card lying flat on the ground, w across (fallen leaves) */
+function flatCard(w) {
+  const g = new THREE.InstancedBufferGeometry(), h = w / 2;
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-h, 0.13, -h, h, 0.13, -h, h, 0.13, h, -h, 0.13, h], 3)); // lifted clear of the soil
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+  g.setIndex([0, 2, 1, 0, 3, 2]);
+  return g;
+}
 
 /** `planes` vertical cards crossing at the centre, width w, height 1 (scaled per instance) */
 function crossedCards(planes, w) {
@@ -222,29 +231,46 @@ export function createGrass(scene) {
         if (!dens || b === 'beach') return 0;
         splat(s, sw, 0);
         if (r >= dens * sw[0] * 0.85) return 0; // a little thinner than summer's, so the tufts and seed heads show
+        const lit = AUTUMN.litterAt ? AUTUMN.litterAt(x, z) : 0;
+        if (jx < lit * 0.85) return 0; // under the maples the grass gives way to a carpet of leaves
         const v = 0.85 + r * 0.3;
         out[0] = 1.05 * v; out[1] = 0.98 * v; out[2] = 0.9 * v;
         return (GRASS_HEIGHT[b] || 0.7) * (0.7 + r * 0.5);
       },
     });
     fields.push(fall);
-    // silver grass (억새): a sea of nodding plumes over the autumn ground, thinning into a few open glades
+    // silver grass (억새): gathered in drifts here and there among the straw grass (world.js reedDrift)
     const sMap = new THREE.CanvasTexture(silverGrass());
     sMap.anisotropy = 4;
     const silver = createField(scene, {
-      grid: touch ? 60 : 80, spacing: 1.3, geometry: crossedCards(3, 1.25), map: sMap, stiff: 0.8, inner: touch ? 10 : 13, // the 3D clumps (autumn.js) stand closer in
+      grid: touch ? 60 : 80, spacing: 1.3, geometry: crossedCards(3, 1.25), map: sMap, stiff: 0.8, inner: touch ? 10 : 13, // the 3D clumps (seasons.js) stand closer in
       place(x, z, r, s, out, jx) {
         const a = autumnAt(x, z);
         if (!a || s.h < 0.8 || s.riv) return 0;
-        const glade = sstep(0.4, 0.65, vnoise(x * 0.045 + 3, z * 0.045 - 8)); // a few open patches of short grass
-        if (r >= a * (0.95 - glade * 0.75)) return 0;
+        if (r >= a * reedDrift(x, z) * 0.95) return 0;
         const v = 0.9 + jx * 0.2;
         out[0] = 1.02 * v; out[1] = 0.98 * v; out[2] = 0.92 * v;
-        return 1.45 + r * 0.75;
+        return 1.35 + r * 0.75;
       },
     });
     fields.push(silver);
-    if (light) { fall.setLight(...light); silver.setLight(...light); }
+    // fallen maple leaves lying in drifts on the ground, thick under the trees (AUTUMN.litterAt)
+    const lMap = new THREE.CanvasTexture(fallenLeaves());
+    lMap.anisotropy = 8;
+    const litter = createField(scene, {
+      grid: touch ? 70 : 96, spacing: 0.75, geometry: flatCard(1.5), map: lMap, stiff: 0,
+      place(x, z, r, s, out, jx) {
+        const a = autumnAt(x, z);
+        if (!a || s.h < 0.8 || s.riv) return 0;
+        const k = AUTUMN.litterAt ? AUTUMN.litterAt(x, z) : 0;
+        if (r >= a * Math.min(1, k * 1.4)) return 0;
+        const v = 0.85 + jx * 0.3;
+        out[0] = v; out[1] = v; out[2] = v;
+        return 1.0 + r * 0.5;
+      },
+    });
+    fields.push(litter);
+    if (light) for (const f of [fall, silver, litter]) f.setLight(...light);
   }
   return {
     setLight(amb, sun, fire) { light = [amb, sun, fire]; for (const f of fields) f.setLight(amb, sun, fire); },

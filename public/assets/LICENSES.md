@@ -109,4 +109,8 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
 | vibes.mp3 | the character creator; quietly under the first-visit walk | supplied with the project |
 - `models/autumn.glb` — the autumn set, made for this game in Blender (`tools/autumn.blend.py`): two maples and a
   ginkgo built like `treeModels.js` trees (bark tubes, leaf-card crowns coloured in autumn patches, a carpet of fallen
-  leaves), straw-gold grass tufts, silver grass with plumes, a scarecrow, and one falling maple leaf.
+  leaves), straw-gold grass tufts, silver grass with plumes, a little wooden scarecrow, heaps of fallen leaves, and one
+  falling maple leaf.
+- `models/winter.glb` — the winter set, made for this game in Blender (`tools/winter.blend.py`): a snowman with a knit
+  hat and scarf, the dressing for a Christmas tree (baubles, lights, a star, presents; the tree is the game's own fir),
+  snowy boulders, and dry grass tufts poking out of snow.

@@ -1,7 +1,7 @@
 // Streams terrain chunks around the player: build near, drop far, cull off-screen.
 import * as THREE from 'three';
 import { hash2, vnoise } from './noise.js';
-import { sample, biome, groundColor, splat, weights, autumnAt } from './world.js';
+import { sample, biome, groundColor, splat, weights, autumnAt, winterAt } from './world.js';
 import { createTerrainMaterial } from './terrainMaterial.js';
 import { TYPES, TINT, TREE_MAT, pickVegetation } from './vegetation.js';
 import { useTreeMaterials } from './glb.js';
@@ -110,8 +110,10 @@ export class ChunkManager {
       let t = b === 'desert' && hash2(wi * 13 + 5, wj * 29 + 1) < 0.00005 && s.h < 30 ? 'stonehead'
         : pickVegetation(b, r, s.h, vnoise(x * 0.0035 + 61, z * 0.0035 - 14)); // stand: which kind of wood grows here
       if (!t) continue;
-      // autumn ground grows its own trees (autumn.js): the summer ones (and the mossy rocks) give way
+      // autumn ground grows its own trees (seasons.js): the summer ones (and the mossy rocks) give way
       if (t !== 'stonehead' && autumnAt(x, z) > hash2(wi * 5 + 1, wj * 3 - 7)) continue;
+      // winter ground keeps a few snowy firs; its rocks are the season's own (seasons.js)
+      if (winterAt(x, z) > 0.3 && (t !== 'snowpine' || hash2(wi * 11 - 3, wj * 7 + 5) < 0.45)) continue;
       (lists[t] || (lists[t] = [])).push(x, s.h - 0.15, z, hash2(wi + 77, wj - 31), wi, wj);
     }
     const meshes = [], trees = new Map(), solids = [], dummy = this._dummy, col = this._col;

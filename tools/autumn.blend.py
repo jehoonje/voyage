@@ -60,6 +60,8 @@ class Build:
         return f
     def finish(self, mat, smooth=True):
         me = bpy.data.meshes.new(self.name)
+        if smooth and not self.custom:  # weld shared corners: smooth shading, and a smaller file
+            bmesh.ops.remove_doubles(self.bm, verts=self.bm.verts, dist=1e-5)
         self.bm.to_mesh(me); self.bm.free()
         for p in me.polygons: p.use_smooth = smooth
         if self.custom:
@@ -201,7 +203,7 @@ def maple(name, sd, h=3.3, cr=(2.6, 2.5, 2.0), cards=118):
     t.finish('bark_vc')
     l = Build(name + '_crown')
     crown(l, c, V(*cr), cards, 1.6, MAPLE, top_bias=1)
-    litter(l, 46, 3.2, MAPLE)
+    litter(l, 90, 3.8, MAPLE)  # a thick russet carpet under every maple
     l.finish('autumnleaf_vc')
 
 def ginkgo(name, sd):
@@ -474,6 +476,37 @@ def falling_leaf():
     b.finish('fleaf_vc')
 
 falling_leaf()
+
+# ================================================================ heaps of fallen maple leaves (raked up, or drifted against something)
+def leaf_shape(b, c, size, rot, tilt_axis, tilt, col):
+    """one small maple leaf, 10 points round, lying at c (rotated about z by rot, tipped by tilt)"""
+    R = Matrix.Rotation(tilt, 3, tilt_axis) @ Matrix.Rotation(rot, 3, 'Z')
+    pts = []
+    for i in range(10):
+        a = i / 10 * 6.283 - math.pi / 2
+        r = size * (1.0 if i % 2 == 0 else 0.5) * (0.6 if i == 5 else 1)
+        pts.append(c + R @ V(math.cos(a) * r, math.sin(a) * r, 0))
+    ctr = c + R @ V(0, 0, size * 0.12)
+    dark = tuple(x * 0.75 for x in col)
+    for i in range(10):
+        b.face([ctr, pts[i], pts[(i + 1) % 10]], None, [dark, col, col])
+
+def leafpile(name, sd, radius, height, n):
+    random.seed(sd)
+    b = Build(name)
+    for _ in range(n):
+        a = random.random() * 6.283; r = random.random() ** 0.6 * radius
+        z = height * max(0.0, 1 - (r / radius) ** 2) ** 0.8 + random.random() * 0.03
+        c = V(math.cos(a) * r, math.sin(a) * r, z)
+        col = MAPLE[random.randrange(len(MAPLE))]
+        if random.random() < 0.12: col = (0.35, 0.2, 0.1)  # a few already brown
+        k = 0.85 + random.random() * 0.2
+        leaf_shape(b, c, 0.07 + random.random() * 0.04, random.random() * 6.283, 'X' if random.random() < 0.5 else 'Y',
+                   (random.random() - 0.5) * 1.0, tuple(x * k for x in col))
+    b.finish('fleaf_vc', smooth=False)
+
+leafpile('leafpileA', 61, 0.75, 0.32, 100)
+leafpile('leafpileB', 67, 1.2, 0.2, 115)
 
 # ---------------------------------------------------------------- export
 for o in scene.objects: print(o.name, len(o.data.polygons), 'faces')

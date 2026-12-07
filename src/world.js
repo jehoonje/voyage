@@ -3,11 +3,16 @@ import { vnoise, fbm, clamp, mix, sstep } from './noise.js';
 
 export const WATER_LEVEL = 0;
 
-/** autumn ground: for now one circle (the ?autumn preview grove, autumn.js); later the seasonal regions */
-export const AUTUMN = { x: 0, z: 0, r: 0 };
-export function autumnAt(x, z) {
-  if (!AUTUMN.r) return 0;
-  return 1 - sstep(AUTUMN.r * 0.62, AUTUMN.r, Math.hypot(x - AUTUMN.x, z - AUTUMN.z));
+/** season regions: for now circles (the ?autumn / ?winter preview, seasons.js); later the rings of the world.
+ *  Each is all-in to 62 % of its radius and fades back to the land's own season at its edge. */
+export const AUTUMN = { x: 0, z: 0, r: 0, litterAt: null }; // litterAt(x, z) → 0..1, fallen leaves (set by seasons.js)
+export const WINTER = { x: 0, z: 0, r: 0 };
+const zoneAt = (Z, x, z) => (Z.r ? 1 - sstep(Z.r * 0.62, Z.r, Math.hypot(x - Z.x, z - Z.z)) : 0);
+export const autumnAt = (x, z) => zoneAt(AUTUMN, x, z);
+export const winterAt = (x, z) => zoneAt(WINTER, x, z);
+/** where silver grass gathers in drifts on autumn ground (the rest is short straw grass) */
+export function reedDrift(x, z) {
+  return sstep(0.12, 0.42, vnoise(x * 0.028 + 17, z * 0.028 - 4) + vnoise(x * 0.09 - 3, z * 0.09 + 6) * 0.25);
 }
 
 export function sample(x, z) {
@@ -61,6 +66,7 @@ export function sample(x, z) {
     t, // temperature
     m, // moisture
     riv: rw > 0.5,
+    x, z, // where it was taken (season regions look it up)
   };
 }
 
@@ -81,6 +87,7 @@ export function biome(s) {
   if (s.h < -0.3) return s.riv ? 'river' : 'sea';
   if (s.h < 2.2) return 'beach';
   const [d, w, f] = weights(s);
+  if (WINTER.r && d < 0.5 && winterAt(s.x, s.z) > 0.5) return 'snow'; // winter ground: snowy meadow
   if (d > 0.5 && s.h < 52) return 'desert'; // mesas stay desert
   if (s.h > 56) return 'snow';
   if (s.h > 36) return 'mountain';
@@ -98,11 +105,14 @@ const C = {
   forest: [0.29, 0.45, 0.23], jungle: [0.2, 0.4, 0.18], mountain: [0.5, 0.46, 0.42],
   snow: [0.95, 0.96, 0.98], deep: [0.3, 0.34, 0.3], mesa: [0.78, 0.45, 0.3],
   fallMeadow: [0.68, 0.54, 0.29], fallFloor: [0.56, 0.38, 0.2], // autumn: straw-gold grass, a floor of fallen leaves
+  leafFloor: [0.62, 0.26, 0.1],
 };
 
 export function groundColor(s, x, z, o) {
   const [d, w, f] = weights(s), v = 1 + vnoise(x * 0.2, z * 0.2) * 0.07;
   const fall = autumnAt(x, z) * (1 - d) * (1 - sstep(30, 40, s.h));
+  const litter = fall && AUTUMN.litterAt ? AUTUMN.litterAt(x, z) : 0;
+  const snowy = WINTER.r ? winterAt(x, z) * (1 - d) * sstep(1.6, 3, s.h) : 0;
   for (let k = 0; k < 3; k++) {
     let g = mix(C.meadow[k], C.forest[k], f);
     g = mix(g, C.jungle[k], w);
@@ -110,7 +120,9 @@ export function groundColor(s, x, z, o) {
     g = mix(g, C.mountain[k], sstep(30, 40, s.h) * (1 - d));
     g = mix(g, C.snow[k], sstep(52, 60, s.h) * (1 - d));
     g = mix(g, C.mesa[k], d * sstep(10, 18, s.h) * 0.6); // higher desert ground reddens
-    if (fall) g = mix(g, mix(C.fallMeadow[k], C.fallFloor[k], Math.max(f, w)), fall * 0.85);
+    if (fall) g = mix(g, mix(C.fallMeadow[k], C.fallFloor[k], Math.max(f, w, litter * 0.6)), fall * 0.85);
+    if (litter) g = mix(g, C.leafFloor[k], litter * fall * 0.75); // russet under the maples
+    if (snowy) g = mix(g, C.snow[k], snowy);
     g = mix(C.beach[k], g, sstep(1.4, 3, s.h));
     g = mix(g, C.deep[k], sstep(0, -14, s.h));
     o[k] = g * v;
@@ -121,7 +133,7 @@ export function groundColor(s, x, z, o) {
 /** Splat weights for the terrain shader: grass, sand, rock, snow */
 export function splat(s, o, k) {
   const d = weights(s)[0];
-  const sn = sstep(52, 60, s.h) * (1 - d);
+  const sn = Math.max(sstep(52, 60, s.h), WINTER.r ? sstep(0.15, 0.6, winterAt(s.x, s.z)) * sstep(1.6, 3, s.h) : 0) * (1 - d);
   const rk = sstep(30, 40, s.h) * (1 - sn) * (1 - d);
   const sd = clamp(Math.max(1 - sstep(1.4, 3, s.h), d) * (1 - rk - sn), 0, 1);
   o[k] = Math.max(0, 1 - sn - rk - sd);

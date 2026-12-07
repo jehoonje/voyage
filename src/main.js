@@ -1,7 +1,7 @@
 // Entry: renderer, player physics, camera, and the main loop.
 import * as THREE from 'three';
 import { clamp, mix } from './noise.js';
-import { sample, biome, weights } from './world.js';
+import { sample, biome, weights, winterAt } from './world.js';
 import { ChunkManager } from './chunks.js';
 import { createEnvironment } from './sky.js';
 import { createCharacter, loadSpec } from './character/character.js';
@@ -15,7 +15,7 @@ import { store } from './store.js';
 import { createAccount } from './account.js';
 import { createMap } from './map.js';
 import { createGrass } from './grass.js';
-import { createAutumn } from './autumn.js';
+import { createSeasons } from './seasons.js';
 import { windTime, rimLight } from './wind.js';
 import { createFx } from './fx.js';
 import { createCampfires } from './campfire.js';
@@ -141,7 +141,8 @@ const FIRST_VISIT = wantsTour(); // the very first visit starts with a short wal
 hero.apply(FIRST_VISIT ? randomSpec() : DEFAULT_SPEC).catch(() => { /* retried when the creator opens */ });
 const progress = createProgress();
 const grass = createGrass(scene);
-const autumn = DEBUG.has('autumn') ? createAutumn(scene, world) : null; // ?autumn: start in the autumn preview grove
+// ?autumn / ?winter: the season previews (an autumn and a winter region near the start; you begin in the one named)
+const seasons = DEBUG.has('autumn') || DEBUG.has('winter') ? createSeasons(scene, world, DEBUG.has('winter') ? 'winter' : 'autumn') : null;
 const fx = createFx(scene);
 const fires = createCampfires(scene, fx);
 const forestry = createForestry(world);
@@ -885,7 +886,7 @@ function step(now) {
   const perks = progress.perks;
   P.pace = paceFor(progress.state.lvl) * (1 + progress.buff('speed').k) * crafting.bonus('boots');
   // snow underfoot: slippery on a slope until you've earned crampons (several snowfields found)
-  P.grip = biome(sample(P.x, P.z)) === 'snow' ? (progress.crampons ? 'spikes' : 'slick') : null;
+  P.grip = biome(sample(P.x, P.z)) === 'snow' && winterAt(P.x, P.z) < 0.5 ? (progress.crampons ? 'spikes' : 'slick') : null; // a snowy meadow isn't an icy peak
   P.runPace = perks.run; P.swimPace = perks.swim;
   /* aboard a raft the stick rows instead of walking (see raft.js) */
   let wish = null;
@@ -954,7 +955,7 @@ function step(now) {
   windTime.value = now / 1000;
   rimLight.value = 0.06 + 0.3 * env.light.day;
   grass.update(P.x, P.z);
-  if (autumn) autumn.update(dt, P.x, P.z);
+  if (seasons) seasons.update(dt, P.x, P.y, P.z);
   updateBio(dt, P.x, P.z);
   const sky = weather.update(dt, camera, bio, env.light, P.y);
   env.follow(worldTime()); // one shared clock for every player
@@ -1034,7 +1035,7 @@ function begin(cont) {
   wdb.myCamps().then((list) => { if (list.length) myCamps = list; });
   wdb.nearby(P.x, P.z, true).then(loadNearby);
   if (!cont && DEBUG.has('at')) { const [x, z] = DEBUG.get('at').split(',').map(Number); if (isFinite(x) && isFinite(z)) { P.x = x; P.z = z; } }
-  if (autumn) { const a = autumn.place(P.x, P.z); P.x = a.x; P.z = a.z; P.face = a.face; cam.yaw = a.face + Math.PI; }
+  if (seasons) { const a = seasons.place(P.x, P.z); P.x = a.x; P.z = a.z; P.face = a.face; cam.yaw = a.face + Math.PI; }
   if (DEBUG.has('t')) pinTime(parseFloat(DEBUG.get('t')) || 0);
   if (DEBUG.has('lvl')) progress.state.lvl = Math.max(1, parseInt(DEBUG.get('lvl'), 10) || 1); // testing aid
   if (DEBUG.has('wood')) progress.addItem('wood', parseInt(DEBUG.get('wood'), 10) || 0);

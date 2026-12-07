@@ -295,6 +295,39 @@ export function silverGrass() {
   return c;
 }
 
+/** fallen maple leaves lying every which way (seen from above), crimson to amber with a few brown ones */
+export function fallenLeaves() {
+  const [c, ctx] = canvas(256, 256);
+  seed(31);
+  const maple = (x, y, r, ang, fill, vein) => {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+    ctx.beginPath();
+    for (let i = 0; i <= 40; i++) { // five pointed lobes
+      const a = i / 40 * Math.PI * 2 - Math.PI / 2;
+      const lobe = Math.pow(Math.abs(Math.cos(a * 2.5)), 0.7), notch = Math.abs(((a + Math.PI * 1.5) % (Math.PI * 2)) - Math.PI) < 0.45 ? 0.55 : 1;
+      const rr = r * (0.42 + 0.58 * lobe) * notch;
+      ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+    ctx.strokeStyle = vein; ctx.lineWidth = 0.8;
+    for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + k * 1.2566; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, r * 0.9); ctx.stroke(); // stem
+    ctx.restore();
+  };
+  for (let i = 0; i < 70; i++) {
+    const rad = Math.hypot(between(-1, 1), between(-1, 1)); // fewer toward the card's edge, so cards don't show as squares
+    const a = rnd() * 6.283, d = between(0, 108) * Math.min(1, 0.4 + rad * 0.5);
+    const x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d;
+    const pick = rnd();
+    const [h, sa, l] = pick < 0.35 ? [between(0, 8), between(65, 80), between(32, 42)] // crimson
+      : pick < 0.65 ? [between(12, 24), between(75, 88), between(42, 52)] // scarlet-orange
+      : pick < 0.88 ? [between(30, 42), between(78, 90), between(48, 58)] // amber
+      : [between(18, 28), between(35, 50), between(26, 34)]; // dry brown
+    maple(x, y, between(9, 16), rnd() * 6.283, hsl(h, sa, l), hsl(h, sa, l - 12, 0.8));
+  }
+  return c;
+}
+
 let cache = null;
 /** all textures, painted once */
 export function natureTextures() {
