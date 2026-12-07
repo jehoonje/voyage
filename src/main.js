@@ -137,12 +137,12 @@ const physics = createPhysics(world, fires);
 
 const P = { x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, face: 0, grounded: true, swim: false, jumping: false, sliding: false, land: 0 };
 const cam = { yaw: 0.6, pitch: 0.38, dist: 9, cur: 9 };
-/* the camera swings round behind you as you go (not while you look round yourself: it waits a moment).
-   While the stick is held, "forward" stays what it was when you pressed it, so holding it sideways walks you
-   straight that way while the camera comes round, instead of turning you in circles; let go and it is the
-   screen's forward again. */
-const FOLLOW = { rate: 1.5, wait: 2.5, backAway: 2.4 }; // rad/s at full pace, s after a look, |angle| past which you are walking at the camera
-let moveRef = null, lookedAt = -1e9, lookedNow = false;
+/* the camera swings round behind you as you go; not while your thumb is turning the view, and again soon after
+   you let go. While the stick is held, "forward" stays what it was when you pressed it: turning the camera
+   (yourself, or as it follows) never changes the way you are walking; let go and press again for the
+   screen's forward. */
+const FOLLOW = { rate: 1.5, wait: 0.6, backAway: 2.4 }; // rad/s at full pace, s after your thumb leaves the view, |angle| past which you are walking at the camera
+let moveRef = null, lookedAt = -1e9;
 const PITCH_MIN = -0.95, PITCH_MAX = 1.35, DIST_MIN = 2.2, DIST_MAX = 24;
 
 /* the shared world: other players nearby, lasting camps and signs, region first-finders */
@@ -227,7 +227,7 @@ const input = createInput({
   onMap: () => { if (!tour.active) map.toggle(); },
   // drag the world with your thumb: push left and the scenery follows your thumb, bringing the right side round
   // look the way you push: right turns the view right, up looks up (and the camera stops following for a moment)
-  onLook(dx, dy) { cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; lookedNow = true; tour.look(dx, dy); },
+  onLook(dx, dy) { cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; tour.look(dx, dy); },
   // d > 0 zooms out; multiplicative so it feels the same near and far
   onZoom(d) { cam.dist = clamp(cam.dist * Math.exp(d * 0.0015), DIST_MIN, DIST_MAX); },
 });
@@ -843,13 +843,9 @@ function step(now) {
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
   const frozen = tour.blocking || lookouts.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
   let mag = frozen ? 0 : inp.mag;
-  // the stick's frame: the camera's when you press it (or when you turn the view yourself), held while you keep it
-  // down, and easing back to the camera's slowly so a long hold ends up screen-relative again
-  if (inp.mag > 0.12) {
-    if (moveRef === null || lookedNow) moveRef = cam.yaw;
-    else { const dr = Math.atan2(Math.sin(cam.yaw - moveRef), Math.cos(cam.yaw - moveRef)); moveRef += dr * Math.min(1, dt * 0.12); }
-  } else moveRef = null;
-  lookedNow = false;
+  // the stick's frame: the camera's when you press it, then held for as long as you keep it down
+  if (inp.mag > 0.12) { if (moveRef === null) moveRef = cam.yaw; } else moveRef = null;
+  if (input.touching.look) lookedAt = performance.now() / 1000; // the view is in your thumb's hands
   const refYaw = moveRef === null ? cam.yaw : moveRef;
   const fwdX = -Math.sin(refYaw), fwdZ = -Math.cos(refYaw), rgtX = Math.cos(refYaw), rgtZ = -Math.sin(refYaw);
   let mx = fwdX * -inp.y + rgtX * inp.x, mz = fwdZ * -inp.y + rgtZ * inp.x;
