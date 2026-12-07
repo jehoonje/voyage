@@ -131,8 +131,8 @@ body.touring #toast{top:56%}
 
 /* ---------- bottom: stick, buttons, the action ---------- */
 #joy{left:0;top:0;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.32);
-  pointer-events:none;opacity:.5;transition:opacity .2s}
-#joy.act{opacity:1}
+  pointer-events:none;opacity:0;transition:opacity .2s}
+#joy.act{opacity:1} /* no stick at rest: it appears under your thumb, anywhere on the left side (input.js) */
 #knob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(255,255,255,.42);border:2px solid rgba(255,255,255,.6)}
 .act-btn{width:var(--jump);height:var(--jump);border-radius:50%;border:2px solid rgba(255,255,255,.42);background:rgba(255,255,255,.14);color:#fff;
   font-size:14px;font-weight:700;cursor:pointer;text-shadow:0 1px 2px rgba(0,0,0,.45);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);padding:0;line-height:1.1}
@@ -395,6 +395,9 @@ body.touring::before{content:"";position:fixed;left:0;right:0;top:0;height:calc(
 #tour:not([hidden]) .ob-main,#tour:not([hidden]) .ob-hint{animation:tr-rise .5s cubic-bezier(.2,.7,.2,1) both}
 /* a pulsing ring on the button the step is about */
 .tour-hl{animation:tr-ring 1.4s ease-out infinite!important}
+/* the tour holds the screen still for a moment (pointing something out): nothing can be pressed */
+body.tour-lock::after{content:"";position:fixed;inset:0;z-index:9999}
+.sm-row.tour-hl{border-radius:10px;background:rgba(242,181,79,.22);box-shadow:0 0 0 2px var(--amber)}
 @keyframes tr-ring{0%{box-shadow:0 0 0 0 rgba(242,181,79,.75)}70%{box-shadow:0 0 0 14px rgba(242,181,79,0)}100%{box-shadow:0 0 0 0 rgba(242,181,79,0)}}
 /* the ghost hand: drags on the screen ... */
 #tourFinger{position:fixed;z-index:6;pointer-events:none;bottom:calc(110px + var(--sb));width:120px;height:120px}
@@ -509,6 +512,7 @@ body.tour-finale #legend,body.tour-finale #map .mbtns,body.tour-finale #closeMap
 #tourHalf{position:fixed;top:0;right:0;bottom:0;width:50%;z-index:3;pointer-events:none;
   background:rgba(255,196,64,.2);box-shadow:inset 3px 0 0 rgba(255,210,110,.55);animation:half-blink 1.3s ease-in-out infinite}
 @keyframes half-blink{0%,100%{opacity:.25}50%{opacity:1}}
+#tourHalf[data-side="left"]{left:0;right:auto;width:50%;box-shadow:inset -3px 0 0 rgba(255,210,110,.55)}
 #tourFinger[data-side="half"]{left:75%;top:50%;bottom:auto;margin:-60px 0 0 -60px}
 #tourFinger[data-side="half"] i{animation-name:tr-sweep}
 /* while a step is about the fire, nothing else asks to be tapped */
@@ -783,7 +787,8 @@ body:has(#fishMeter:not([hidden])) #place{visibility:hidden}
 .flag{border-radius:1px}
 
 /* ---------- between scenes: the chapter, low on the left like a film title ---------- */
-#tourCard{place-content:end start;text-align:left;padding:0 calc(24px + var(--sr)) calc(30vh + var(--sb)) calc(24px + var(--sl))}
+#tourCard{place-content:center start;text-align:left;padding:0 calc(24px + var(--sr)) 0 calc(24px + var(--sl))} /* a scene's title in the middle of the screen, top to bottom */
+#tourCard.low{place-content:end start;padding-bottom:calc(36px + var(--sb))} /* the closing words over the map stay low, clear of it */
 #tourCard small{font:400 18px/1 var(--num);letter-spacing:.18em;color:var(--amber)}
 #tourCard h2{font-family:var(--display);font-size:clamp(38px,11vw,56px);line-height:1.08;margin:10px 0 8px}
 #tourCard p{font-size:16px;font-weight:700;color:#dcdcdc}
