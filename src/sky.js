@@ -50,6 +50,39 @@ uniform vec3 uTop, uHorizon, uDisc, uDir, uHalo, uBand, uCloudLit, uCloudShade;
 uniform float uDiscCos, uGlow, uTime, uCover, uRainbow, uAurora, uMoon, uFlash, uBandK, uDay;
 varying vec3 vDir;
 ${NOISE}
+// aurora: curtains of light hanging from a slowly winding line high over the land, seen through stacked layers so
+// they have height: a sharp, bright green hem, fine rays climbing out of it, fading through teal to violet and a
+// touch of rose at the top. The folds drift and the rays flicker along the curtain.
+vec3 aurora(vec3 d, float t){
+  vec3 acc = vec3(0.);
+  float hd = max(d.y, .025);
+  float jit = h21(d.xz * 731. + d.y * 97.);            // each pixel starts the layers a little apart: no banding
+  for (int i = 0; i < 30; i++){
+    float fi = (float(i) + jit) / 30.;
+    float alt = 1. + fi * 2.2;                         // this layer's height: the lowest is the hem
+    vec2 p = d.xz / hd * alt * .5;                     // where the ray crosses it
+    // the curtains' line: a long slow meander with smaller folds that travel along it
+    float bend = sin(p.x * .32 + t * .021) * 1.25 + sin(p.x * .71 - t * .034) * .45;
+    float fold = (vn(vec2(p.x * 1.1 + t * .05, t * .03)) - .5) * .9;
+    float off = p.y - bend - fold;
+    float d1 = abs(off - .9), d2 = abs(off + 1.6) * 1.15;
+    float sheet = exp(-d1 * d1 * 34.) + exp(-d2 * d2 * 26.) * .7;
+    if (sheet < .004) continue;                        // nowhere near a curtain at this height
+    // rays: thin vertical streaks, brighter in clumps, shimmering
+    float x = p.x * 1.0 + fold * 2.;
+    float rays = vn(vec2(x * 22., t * .45)) * .65 + vn(vec2(x * 7. + 3., t * .25)) * .55;
+    rays = pow(clamp(rays, 0., 1.4), 2.6) * 1.4 + .12;
+    // through the height: brightest at the hem, thinning upward
+    float w = exp(-fi * 2.4) * 1.1 + .1 * (1. - fi);
+    vec3 col = mix(vec3(.18, 1., .52), vec3(.2, .75, .85), smoothstep(.15, .5, fi));
+    col = mix(col, vec3(.55, .3, .95), smoothstep(.45, .85, fi));
+    col = mix(col, vec3(.95, .3, .5), smoothstep(.8, 1., fi) * .6);
+    acc += col * sheet * rays * w;
+  }
+  // a faint green glow over the whole of the sky beneath it
+  float glow = exp(-abs(d.y - .25) * 6.) * .05;
+  return acc * .15 * smoothstep(.0, .1, d.y) + vec3(.1, .6, .4) * glow;
+}
 vec3 spectrum(float x){ // 0..1 red → violet
   return clamp(vec3(1.5 - abs(4.*x - 1.), 1.5 - abs(4.*x - 2.), 1.5 - abs(4.*x - 3.)), 0., 1.);
 }
@@ -66,15 +99,9 @@ void main(){
   float disc = smoothstep(uDiscCos - .0006, uDiscCos, s) * (1. - smoothstep(.55, .95, uCover));
   c = mix(c, uDisc, disc);
 
-  // aurora: slow curtains of teal and rose over cold lands at night
-  if (uAurora > .01 && h > .05) {
-    float az = atan(d.z, d.x);
-    float curtain = fbm4(vec2(az * 2.2 + uTime * .015, uTime * .02));
-    float rays = .55 + .45 * sin(az * 70. + curtain * 9. + uTime * .2);
-    float band = smoothstep(.08, .25, h) * (1. - smoothstep(.35, .75, h + curtain * .25));
-    vec3 ac = mix(vec3(.2, .95, .7), vec3(.95, .45, .7), smoothstep(.2, .6, h + curtain * .2));
-    c += ac * band * rays * smoothstep(.45, .7, curtain + .2) * uAurora * .55;
-  }
+  // aurora (cold lands at night)
+  // (the sky a little darker under it, so it stands out as it does on a clear polar night)
+  if (uAurora > .01 && h > 0.) c = c * (1. - .3 * uAurora) + aurora(d, uTime) * uAurora * 1.9;
 
   // rainbow: a 42° ring around the point opposite the sun, after rain
   if (uRainbow > .01) {

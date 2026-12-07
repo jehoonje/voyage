@@ -8,4 +8,7 @@ const KEY = ENV.VITE_SUPABASE_KEY || 'sb_publishable_tQLxRRHW3i92l7ZPNOyxXA_zqY9
 
 export const supabase = createClient(SUPABASE_URL, KEY, {
   auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true, autoRefreshToken: true },
+  // the realtime heartbeat runs in a worker: a tab in the background (its timers slowed to once a minute) keeps
+  // its connection instead of being dropped and missing what the others say
+  realtime: { worker: true },
 });
