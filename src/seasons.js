@@ -323,7 +323,7 @@ export function createSeasons(scene, world, start = null) {
         break;
       }
     }
-    // out across the snow: boulders here and there, and now and then a snowman someone built
+    // out across the snow: now and then a snowman someone built
     const G = 34, n = Math.ceil((Z.r + WINTER_EDGE) / G);
     const camps = meetingCamps();
     for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
@@ -331,15 +331,13 @@ export function createSeasons(scene, world, start = null) {
       const x = Z.x + (i + h1) * G, z = Z.z + (j + h2) * G;
       if (winterAt(x, z) < 0.6 || !dry(x, z) || biome(sample(x, z)) === 'desert' || slope(x, z) > 0.3) continue;
       if (camps.some((c) => (c.x - x) ** 2 + (c.z - z) ** 2 < 20 * 20)) continue;
-      if (h0 < 0.2) {
-        const kind = ['snowrockA', 'snowrockB', 'snowrockC'][Math.floor(h1 * 3)], sc = 0.7 + h2 * 0.8;
-        const r = (kind === 'snowrockC' ? 1.3 : kind === 'snowrockA' ? 0.9 : 0.5) * sc;
-        decor.push({ kind, x, z, y: ground(x, z) - 0.12, sc, yaw: h0 * 31, r }); solids.push({ x, z, r });
-      } else if (h0 > 0.985) {
+      // (the rocks are the land's own, wearing snow: chunks.js)
+      if (h0 > 0.985) {
         decor.push({ kind: 'snowman', x, z, y: ground(x, z) - 0.06, sc: 0.8 + h2 * 0.35, yaw: h1 * 6.283, r: 0.4 }); solids.push({ x, z, r: 0.4 });
       }
     }
   })();
+  const zoneAt2 = (Z, x, z) => (Z.r ? 1 - sstep(Z.r * 0.62, Z.r, Math.hypot(x - Z.x, z - Z.z)) : 0);
   const winterNear = (px, pz) => { const Z = winterZone(); return !!Z.r && Math.hypot(px - Z.x, pz - Z.z) < Z.r + WINTER_EDGE + TREE_SIGHT + 100; };
 
   let decorPools = null;
@@ -442,6 +440,7 @@ export function createSeasons(scene, world, start = null) {
         kind = pick < 0.8 ? 'grassA' : 'grassB';
         sc = 0.8 + h2 * 0.6;
       } else {
+        if (!winterL || zoneAt2(WINTER, x, z) < 0.3) continue; // December's snow lies smooth (only the preview has tufts)
         if (pick > 0.55) continue; // snow lies smooth between the tufts
         kind = pick < 0.35 ? 'wtuftA' : 'wtuftB';
         sc = 0.8 + h2 * 0.7;

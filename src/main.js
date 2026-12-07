@@ -73,7 +73,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: devicePixelRatio <
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap; // soft edges: no crawling texels as the sun turns
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 320);
 let post = null;

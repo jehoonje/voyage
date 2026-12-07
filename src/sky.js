@@ -195,7 +195,7 @@ export function createEnvironment(scene, startTime = 0.3) {
   const touch = matchMedia('(pointer: coarse)').matches;
   const MAP = touch ? 1024 : 2048, EXT = touch ? 40 : 55;
   // the light sits this far back along its ray: far enough that ridges up-sun (peaks reach ~125 m) aren't clipped
-  const SUN_BACK = 300, SHADOW_STEP = Math.cos(THREE.MathUtils.degToRad(0.002));
+  const SUN_BACK = 300, SHADOW_STEP = Math.cos(THREE.MathUtils.degToRad(0.035));
   sun.castShadow = true;
   sun.shadow.mapSize.set(MAP, MAP);
   Object.assign(sun.shadow.camera, { left: -EXT, right: EXT, top: EXT, bottom: -EXT, near: 1, far: SUN_BACK * 2 + 40 });
@@ -205,9 +205,9 @@ export function createEnvironment(scene, startTime = 0.3) {
   const texel = (EXT * 2) / MAP, focus = new THREE.Vector3();
   const dir = new THREE.Vector3(), lx = new THREE.Vector3(), ly = new THREE.Vector3(), lz = new THREE.Vector3();
   const UP = new THREE.Vector3(0, 1, 0), discDir = new THREE.Vector3();
-  // The shadow map follows the sun every frame. (It used to wait for 0.15° steps, to keep edges from
-  // crawling; but the sun moves that far every 0.4 s, so shadows visibly hopped, most of all the long ones at
-  // dawn and dusk. A turn of a few thousandths of a degree a frame reads as the shadow simply moving.)
+  // The shadow map turns with the sun in small steps: 0.15° steps (every 0.4 s) made the long shadows hop, and
+  // a turn every frame made every edge re-rasterise every frame, shimmering like heat haze. Steps of 0.035°
+  // (about ten a second), drawn with soft filtering (main.js), read as a shadow simply moving.
   const shadowDir = new THREE.Vector3(0, 1, 0), camFwd = new THREE.Vector3();
 
   // sky dome

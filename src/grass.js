@@ -189,12 +189,11 @@ export function createGrass(scene) {
       if (!tr) return 0;
       if (jx < autumnAt(x, z)) return 0; // autumn ground: the straw-gold field (below) grows here instead
       const wa = winterAt(x, z);
-      if (wa && jx < wa * 0.9) return 0; // under snow: only the odd dry tuft pokes through
+      if (wa && jx < wa * 1.05) return 0; // under snow
       // tint toward the ground's own colour, plus sun-dried patches
       groundColor(s, x, z, tmp);
       const dry = sstep(0.25, 0.6, vnoise(x * 0.035 + 7, z * 0.035 - 3)) * (b === 'meadow' ? 0.5 : 0.2) + (b === 'beach' ? 0.5 : 0);
       const v = 0.88 + jx * 0.24;
-      if (wa) { for (let k = 0; k < 3; k++) out[k] = [1.15, 1.02, 0.78][k] * v; return (GRASS_HEIGHT[b] || 0.7) * (0.5 + r * 0.3) * tr; }
       for (let k = 0; k < 3; k++) out[k] = (0.45 + tmp[k] * 1.1 + (DRY[k] - 0.45 - tmp[k] * 1.1) * dry) * v;
       return (GRASS_HEIGHT[b] || 0.7) * (0.75 + r * 0.55) * tr;
     },
