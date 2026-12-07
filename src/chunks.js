@@ -1,7 +1,7 @@
 // Streams terrain chunks around the player: build near, drop far, cull off-screen.
 import * as THREE from 'three';
 import { hash2, vnoise } from './noise.js';
-import { sample, biome, groundColor, splat, weights } from './world.js';
+import { sample, biome, groundColor, splat, weights, autumnAt, winterAt } from './world.js';
 import { createTerrainMaterial } from './terrainMaterial.js';
 import { TYPES, TINT, TREE_MAT, pickVegetation } from './vegetation.js';
 import { useTreeMaterials } from './glb.js';
@@ -9,10 +9,14 @@ import { useTreeMaterials } from './glb.js';
 useTreeMaterials(TREE_MAT); // models built to stand among the oaks wear the oaks' bark and leaves
 import { CHOPPABLE, felled, poseTree, treeStretch } from './forestry.js';
 
-export const CHUNK = 48;
+import { CHUNK, CHUNK_RADIUS } from './reach.js';
+export { CHUNK, CHUNK_RADIUS };
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 // phones stream a smaller ring of chunks (dense foliage is expensive)
-const SEG = 32, RADIUS = touch ? 2 : 3, STEP = CHUNK / SEG, VEG_GRID = 4;
+// what grows in winter in place of each summer thing (chunks below)
+const WINTER_KIND = { pine: 'snowpine', broad: 'snowpine', birch: 'snowpine', willow: 'snowpine', jungle: 'snowpine', rock: 'snowrock' };
+const WINTER_SLEEP = new Set(['bush', 'fern', 'bigleaf', 'palm']);
+const SEG = 32, RADIUS = CHUNK_RADIUS, STEP = CHUNK / SEG, VEG_GRID = 4;
 /** collider radius per type, before instance scale: the trunk as it stands at body height, flare included —
  *  the jungle giant's root flare and buttress fins reach about a metre out, so its circle covers them */
 const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, cactus: 0.42, birch: 0.18, willow: 0.58 };
@@ -110,6 +114,15 @@ export class ChunkManager {
       let t = b === 'desert' && hash2(wi * 13 + 5, wj * 29 + 1) < 0.00005 && s.h < 30 ? 'stonehead'
         : pickVegetation(b, r, s.h, vnoise(x * 0.0035 + 61, z * 0.0035 - 14)); // stand: which kind of wood grows here
       if (!t) continue;
+      // autumn ground grows its own trees (seasons.js): the summer ones (and the mossy rocks) give way
+      if (t !== 'stonehead' && autumnAt(x, z) > hash2(wi * 5 + 1, wj * 3 - 7)) continue;
+      // winter: the woods stand as snowy firs (fewer of them), the rocks wear snow, the undergrowth sleeps; the
+      // desert's own things stay as they are
+      const wa = winterAt(x, z);
+      if (wa > 0.3) {
+        if (WINTER_KIND[t]) { if (hash2(wi * 11 - 3, wj * 7 + 5) < 0.3 * wa) continue; t = WINTER_KIND[t]; }
+        else if (WINTER_SLEEP.has(t) && wa > hash2(wi * 3 + 8, wj * 13 - 2)) continue;
+      }
       (lists[t] || (lists[t] = [])).push(x, s.h - 0.15, z, hash2(wi + 77, wj - 31), wi, wj);
     }
     const meshes = [], trees = new Map(), solids = [], dummy = this._dummy, col = this._col;

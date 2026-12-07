@@ -41,6 +41,7 @@ const say = (touch, keys) => (TOUCH ? touch : keys);
 const STEPS = {
   walk: { text: 'Walk to the light', hint: say('Push the joystick to walk', 'Walk with W A S D or the arrow keys') },
   look: { text: 'Look around', hint: say('Drag the right half of the screen to look around', 'Drag with the mouse to turn · scroll to zoom'), meter: true },
+  camset: { text: 'Camera settings', hint: 'How the camera turns can be changed in Settings', hl: ['setBtn'], meter: true },
   run: { text: 'Break into a run', hint: say('Tap Run, then push the joystick', 'Hold Shift while you walk'), hl: ['runBtn'], meter: true },
   jump: { text: 'Jump', hint: say('Tap Jump', 'Press Space'), hl: ['jumpBtn'] },
   chop: { text: 'Chop down a tree', hint: say('Walk up to the glowing tree and tap Chop', 'Walk up to the glowing tree and press E'), hl: ['ctxBtn'] },
@@ -51,7 +52,7 @@ const STEPS = {
   horizon: { text: 'See how far it goes', hint: 'That light is a long way off · and it is only the start', meter: true },
 };
 const SCENES = [
-  { id: 'meadow', name: 'Morning in the meadow', line: 'Every long road starts with a few steps.', time: 0.31, steps: ['walk', 'look', 'run', 'jump'], cam: [0.3, 8.5] },
+  { id: 'meadow', name: 'Morning in the meadow', line: 'Every long road starts with a few steps.', time: 0.31, steps: ['walk', 'look', 'camset', 'run', 'jump'], cam: [0.3, 8.5] },
   { id: 'forest', name: 'Into the trees', line: 'Wood keeps a traveller warm.', time: 0.45, steps: ['chop'], cam: [0.28, 8] },
   { id: 'dusk', name: 'Dusk falls', line: 'Make camp before the dark comes in.', time: 0.762, steps: ['camp', 'warm'], cam: [0.36, 7.5] },
   // the bank grass is tall: look down over the shoulder at the water
@@ -154,6 +155,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
   function guideHand(id, running) {
     if (id === 'walk') return hand('joy');
     if (id === 'look' || id === 'horizon') return hand('right');
+    if (id === 'camset') return hand('tap', $('setBtn'));
     if (id === 'run') return running ? hand('joy') : hand('tap', $('runBtn'));
     if (id === 'jump') return hand('tap', $('jumpBtn'));
     if (id === 'chop') return ctx('chop') && !actions.busy ? hand('tap', ctxBtn) : hand(''); // no thumb on the stick here
@@ -462,6 +464,8 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     get fishingOpen() { return active; },
     /** which step is on (or '') — the game shows only the controls that step needs */
     get step() { return step >= 0 ? ALL[step] : ''; },
+    /** where the current goal is, if anywhere (testing aid) */
+    get target() { return target; },
     /** from: which scene to open on (0 normally; testing aid ?tourat=N) */
     start(from = 0) {
       from = Math.max(0, Math.min(SCENES.length - 1, from | 0));
@@ -500,6 +504,11 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
 
       if (id === 'walk' && target && Math.hypot(target.x - P.x, target.z - P.z) < 2.6) return next();
       if (id === 'look') { meterEl.style.width = Math.min(100, (turned / 2.4) * 100) + '%'; if (turned >= 2.4) return next(); }
+      if (id === 'camset') { // a pointer at the gear for a few seconds (or until you open it)
+        warmT += dt;
+        meterEl.style.width = Math.min(100, (warmT / 4.5) * 100) + '%';
+        if (warmT >= 4.5 || !$('setMenu').hidden) return next();
+      }
       if (id === 'run') {
         if (running && speed > 3.4) runT += dt;
         meterEl.style.width = Math.min(100, (runT / 1.8) * 100) + '%';

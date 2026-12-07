@@ -143,7 +143,7 @@ void main(){
 const WATER_FRAG = /* glsl */ `
 #include <common>
 #include <fog_pars_fragment>
-uniform float uTime, uDay, uRain;
+uniform float uTime, uDay, uRain, uGold;
 uniform vec3 uTop, uHorizon, uDir, uSunCol;
 varying vec3 vWorld;
 float r21(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -173,14 +173,28 @@ void main(){
   vec2 gq = p * 7. + vec2(t * 1.7, -t * 1.3);
   float gl = step(.975, r21(floor(gq))) * (1. - smoothstep(.05, .2, length(fract(gq) - .5))) * pow(sd, 6.) * 1.5;
   vec3 tint = mix(vec3(.02, .05, .12), vec3(.08, .42, .46), uDay);
-  vec3 c = mix(tint, sky, .2 + .72 * fres) + spec + uSunCol * gl;
+  // 윤슬 at sunrise and sunset: a road of glints running out across the water to the low sun. Each glint is a
+  // wavelet facing just right for a moment; they crowd thick in the middle of the road and thin out at its sides,
+  // and over it lies a soft golden sheen.
+  vec3 gold = vec3(0.);
+  if (uGold > .01) {
+    vec3 n2 = normalize(vec3(g.x * .16 + sin(p.y * 9. + t * 4.) * .05, 1., g.y * .16 + cos(p.x * 8. - t * 3.6) * .05));
+    float sd2 = max(dot(reflect(-v, n2), uDir), 0.);
+    float road = pow(sd2, 14.);
+    vec2 q1 = p * vec2(5., 11.) + vec2(t * .9, -t * 1.6), q2 = p * vec2(9., 19.) - vec2(t * 1.3, t * .7);
+    float f1 = fract(t * 2.3 + r21(floor(q1))), f2 = fract(t * 3.1 + r21(floor(q2) + 5.));
+    float g1 = step(1. - .35 * road, r21(floor(q1) + 1.7)) * (1. - smoothstep(.1, .32, length(fract(q1) - .5))) * sin(f1 * 3.1416);
+    float g2 = step(1. - .3 * road, r21(floor(q2) + 2.3)) * (1. - smoothstep(.08, .28, length(fract(q2) - .5))) * sin(f2 * 3.1416);
+    gold = uSunCol * ((g1 + g2 * .8) * 3.2 * smoothstep(.0, .2, road) + road * .55 + pow(sd2, 4.) * .12) * uGold;
+  }
+  vec3 c = mix(tint, sky, .2 + .72 * fres) + spec + uSunCol * gl + gold;
   // see-through when looking down so the turquoise floor shows; mirror-like at grazing angles
   gl_FragColor = vec4(c, mix(.4, .95, fres));
   #include <fog_fragment>
 }`;
 
 export function createEnvironment(scene, startTime = 0.3) {
-  let time = startTime;
+  let time = startTime, lamp = 0; // lamp 0..1: the lantern turned up (main.js), pushing the dark back
   const horizon = new THREE.Color(), zenith = new THREE.Color();
   scene.background = horizon;
   scene.fog = new THREE.Fog(new THREE.Color(), 70, 190);
@@ -188,27 +202,54 @@ export function createEnvironment(scene, startTime = 0.3) {
   // intensities ×π: three ≥r155 uses physical light units
   const hemi = new THREE.HemisphereLight(0xd8ecff, 0x5b6440, 0.95 * Math.PI);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff0d0, 0.85 * Math.PI);
-  scene.add(sun, sun.target);
+  // the sun is two lights that take turns (see the shadow notes below); key holds the colour and strength they share
+  const sun = new THREE.DirectionalLight(0xfff0d0, 0.85 * Math.PI), sun2 = new THREE.DirectionalLight(0xfff0d0, 0);
+  scene.add(sun, sun.target, sun2, sun2.target);
+  const key = { color: new THREE.Color(0xfff0d0), intensity: 0.85 * Math.PI };
 
   // Shadow box follows the player; size trades sharpness for coverage.
   const touch = matchMedia('(pointer: coarse)').matches;
   const MAP = touch ? 1024 : 2048, EXT = touch ? 40 : 55;
   // the light sits this far back along its ray: far enough that ridges up-sun (peaks reach ~125 m) aren't clipped
-  const SUN_BACK = 300, SHADOW_STEP = Math.cos(THREE.MathUtils.degToRad(0.002));
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(MAP, MAP);
-  Object.assign(sun.shadow.camera, { left: -EXT, right: EXT, top: EXT, bottom: -EXT, near: 1, far: SUN_BACK * 2 + 40 });
-  sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.35;
+  const SUN_BACK = 300, STEP = Math.cos(THREE.MathUtils.degToRad(1)), FADE = 2.4; // see below
+  for (const l of [sun, sun2]) {
+    l.castShadow = true;
+    l.shadow.mapSize.set(MAP, MAP);
+    Object.assign(l.shadow.camera, { left: -EXT, right: EXT, top: EXT, bottom: -EXT, near: 1, far: SUN_BACK * 2 + 40 });
+    l.shadow.camera.updateProjectionMatrix();
+    l.shadow.bias = -0.0004;
+    l.shadow.normalBias = 0.35;
+  }
   const texel = (EXT * 2) / MAP, focus = new THREE.Vector3();
-  const dir = new THREE.Vector3(), lx = new THREE.Vector3(), ly = new THREE.Vector3(), lz = new THREE.Vector3();
+  const dir = new THREE.Vector3();
   const UP = new THREE.Vector3(0, 1, 0), discDir = new THREE.Vector3();
-  // The shadow map follows the sun every frame. (It used to wait for 0.15° steps, to keep edges from
-  // crawling; but the sun moves that far every 0.4 s, so shadows visibly hopped, most of all the long ones at
-  // dawn and dusk. A turn of a few thousandths of a degree a frame reads as the shadow simply moving.)
-  const shadowDir = new THREE.Vector3(0, 1, 0), camFwd = new THREE.Vector3();
+  // Shadows that follow the sun smoothly without shimmering. Every time a shadow map turns, every edge (and every
+  // leaf) is drawn again a little differently, so turning it often — every frame, ten times a second, or in small
+  // steps cross-faded four times a second — made the shadows shimmer or writhe, and turning it once in a while made
+  // them hop. So each shadow map holds still, and the sun is two lights taking turns: when the sun has moved a degree
+  // on (every two or three seconds), the resting light is aimed at where it is now and the two slowly cross-fade over
+  // about as long, one step running into the next — the shadows dissolve along with the sun, too slowly to see.
+  const slot = (l) => ({ l, dir: new THREE.Vector3(0, 1, 0), lx: new THREE.Vector3(), ly: new THREE.Vector3(), lz: new THREE.Vector3() });
+  const slots = [slot(sun), slot(sun2)];
+  let cur = 0, nxt = -1, fade = 0, lastNow = 0;
+  function aim(sl, d) {
+    sl.dir.copy(d);
+    sl.lz.copy(d).negate();
+    sl.lx.crossVectors(UP, sl.lz).normalize();
+    sl.ly.crossVectors(sl.lz, sl.lx);
+  }
+  function shareLight() {
+    for (let i = 0; i < 2; i++) {
+      const w = i === cur ? 1 - fade : i === nxt ? fade : 0, l = slots[i].l;
+      l.color.copy(key.color);
+      l.intensity = key.intensity * w;
+      l.shadow.autoUpdate = w > 0; // a light at rest draws no shadow map
+      if (w > 0 && !l.visibleBefore) l.shadow.needsUpdate = true;
+      l.visibleBefore = w > 0;
+    }
+  }
+  const camFwd = new THREE.Vector3(), base = new THREE.Vector3();
+  for (const sl of slots) aim(sl, dir.set(0.5, 0.7, 0.4).normalize());
 
   // sky dome
   const skyU = {
@@ -227,7 +268,7 @@ export function createEnvironment(scene, startTime = 0.3) {
 
   // water: reflects the same sky gradient, with a sun / moon streak
   const waterU = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-    uTime: { value: 0 }, uDay: { value: 1 }, uSunCol: { value: new THREE.Color() }, uRain: { value: 0 },
+    uTime: { value: 0 }, uDay: { value: 1 }, uSunCol: { value: new THREE.Color() }, uRain: { value: 0 }, uGold: { value: 0 },
   }]);
   Object.assign(waterU, { uTop: skyU.uTop, uHorizon: skyU.uHorizon, uDir: skyU.uDir });
   const water = new THREE.Mesh(
@@ -300,20 +341,21 @@ export function createEnvironment(scene, startTime = 0.3) {
     // morning mist lies thick at dawn; jungles are always a little hazy
     const dawnMist = sstep(0.18, 0.24, time) * (1 - sstep(0.3, 0.37, time));
     const thick = Math.min(1, wx.fog + dawnMist * 0.55 + bio.jungle * 0.3 + wx.rain * 0.35 + wx.snow * 0.45 + wx.dust * 0.92);
-    const near = mix(16, touch ? 55 : 70, day), far = mix(62, touch ? 145 : 190, day);
+    const seen = Math.max(day, lamp * 0.85); // by lantern light the night fog stands back almost as far as by day
+    const near = mix(16, touch ? 55 : 70, seen), far = mix(62, touch ? 145 : 190, seen);
     scene.fog.near = mix(near, 4, thick);
     scene.fog.far = mix(far, 55, thick);
 
     hemi.color.copy(HEMI_NIGHT).lerp(HEMI_DAY, day).lerp(HEMI_GREY, grey * 0.6 * day);
     hemi.groundColor.copy(GROUND_NIGHT).lerp(GROUND_DAY, day);
-    hemi.intensity = (mix(0.4, 0.9, day) * (1 - storm * 0.3) + wx.flash * 2.5) * Math.PI;
+    hemi.intensity = (mix(0.4, 0.9, day) * (1 - storm * 0.3) + lamp * 0.45 * (1 - day) + wx.flash * 2.5) * Math.PI;
 
     // sun above the horizon, moon otherwise; both fade to zero at the horizon so the swap is invisible
     const cx = Math.cos(a), shade = (1 - sstep(0.4, 1, cover) * 0.78) * (1 - wx.dust * 0.45);
     if (el >= 0) {
       dir.set(cx, el, 0.4).normalize();
-      sun.color.copy(SUN_DUSK).lerp(SUN_DAY, sstep(0.05, 0.45, el));
-      sun.intensity = 0.85 * Math.PI * sstep(0, 0.15, el) * shade;
+      key.color.copy(SUN_DUSK).lerp(SUN_DAY, sstep(0.05, 0.45, el));
+      key.intensity = 0.85 * Math.PI * sstep(0, 0.15, el) * shade;
       skyU.uDisc.value.copy(DISC_DUSK).lerp(DISC_DAY, sstep(0.05, 0.45, el));
       skyU.uHalo.value.copy(SUN_DUSK).lerp(SUN_DAY, sstep(0.1, 0.6, el));
       skyU.uDiscCos.value = 0.9988; // a large, soft sun as in the reference
@@ -321,8 +363,8 @@ export function createEnvironment(scene, startTime = 0.3) {
       skyU.uMoon.value = 0;
     } else {
       dir.set(-cx, -el, -0.4).normalize();
-      sun.color.copy(MOON);
-      sun.intensity = 0.36 * Math.PI * sstep(0, 0.15, -el) * shade;
+      key.color.copy(MOON);
+      key.intensity = 0.36 * Math.PI * sstep(0, 0.15, -el) * shade;
       skyU.uDisc.value.copy(DISC_MOON);
       skyU.uHalo.value.copy(MOON).multiplyScalar(0.5);
       skyU.uDiscCos.value = 0.9982; // a big moon
@@ -331,12 +373,13 @@ export function createEnvironment(scene, startTime = 0.3) {
     }
     discDir.copy(dir);
     if (discDir.y < 0.02) { discDir.y = 0.02; discDir.normalize(); }
-    if (shadowDir.dot(dir) < SHADOW_STEP || Math.sign(shadowDir.y) !== Math.sign(dir.y)) {
-      shadowDir.copy(dir);
-      lz.copy(dir).negate();
-      lx.crossVectors(UP, lz).normalize();
-      ly.crossVectors(lz, lx);
+    const held = slots[cur].dir;
+    if (!camera || Math.sign(held.y) !== Math.sign(dir.y) || held.dot(dir) < Math.cos(THREE.MathUtils.degToRad(6))) {
+      aim(slots[cur], dir); nxt = -1; fade = 0; // a jump in time, or sun ↔ moon: straight there
+    } else if (nxt < 0 && held.dot(dir) < STEP) {
+      nxt = 1 - cur; fade = 0; aim(slots[nxt], dir);
     }
+    shareLight();
 
     skyU.uBandK.value = dusk * 0.9;
     skyU.uCover.value = cover;
@@ -350,10 +393,11 @@ export function createEnvironment(scene, startTime = 0.3) {
 
     waterU.uDay.value = day;
     waterU.uRain.value = wx.rain;
+    waterU.uGold.value = el >= 0 ? sstep(-0.01, 0.04, el) * (1 - sstep(0.18, 0.4, el)) * shade * (1 - wx.rain * 0.8) : 0; // a low sun: the road of glints
     waterU.uSunCol.value.copy(skyU.uDisc.value).multiplyScalar((el >= 0 ? sstep(-0.02, 0.1, el) : 0.6 * sstep(0, 0.15, -el)) * shade);
 
     light.amb.copy(AMB_NIGHT).lerp(AMB_DAY, day);
-    light.sun.copy(sun.color).multiplyScalar((sun.intensity / Math.PI) * 0.53);
+    light.sun.copy(key.color).multiplyScalar((key.intensity / Math.PI) * 0.53);
 
     const nightVis = (1 - sstep(-0.05, 0.25, el)) * (1 - sstep(0.4, 0.8, cover));
     starU.uOpacity.value = nightVis;
@@ -365,6 +409,8 @@ export function createEnvironment(scene, startTime = 0.3) {
   return {
     sun,
     light,
+    /** 0..1: the lantern turned up, seeing further into the dark */
+    setLamp(k) { lamp = k; },
     get time() { return time; },
     set time(t) { time = ((t % 1) + 1) % 1; apply(null); },
     /** keep in step with the shared world clock without an extra lighting pass */
@@ -378,21 +424,27 @@ export function createEnvironment(scene, startTime = 0.3) {
     /** bio: biome weights around the player; wx: weather state (weather.js) */
     update(dt, now, px, pz, py, camera, bio, wx) {
       time = (time + dt / DAY_LENGTH) % 1;
+      // the cross-fade runs on the wall clock (the sun does too: main.js follows the shared world clock)
+      const step = lastNow ? Math.min(0.5, Math.max(0, (now - lastNow) / 1000)) : 0;
+      lastNow = now;
+      if (nxt >= 0 && (fade += step / FADE) >= 1) { cur = nxt; nxt = -1; fade = 0; } // the cross-fade is done
       skyU.uTime.value = now / 1000;
       starU.uPx.value = Math.min(devicePixelRatio, 1.75);
       apply(camera, bio, wx);
       waterU.uTime.value = now / 1000;
       // centre the shadow box a little ahead of the player, where the camera is looking
-      focus.set(px, py, pz);
+      base.set(px, py, pz);
       if (camera) {
         camera.getWorldDirection(camFwd); camFwd.y = 0;
-        if (camFwd.lengthSq() > 1e-4) focus.addScaledVector(camFwd.normalize(), EXT * 0.4);
+        if (camFwd.lengthSq() > 1e-4) base.addScaledVector(camFwd.normalize(), EXT * 0.4);
       }
-      // snap to whole shadow-map texels so the box sliding with the player doesn't make edges swim
-      const u = focus.dot(lx), v = focus.dot(ly);
-      focus.addScaledVector(lx, Math.round(u / texel) * texel - u).addScaledVector(ly, Math.round(v / texel) * texel - v);
-      sun.target.position.copy(focus);
-      sun.position.copy(focus).addScaledVector(lz, -SUN_BACK);
+      for (const sl of slots) {
+        // snap to whole shadow-map texels so the box sliding with the player doesn't make edges swim
+        const u = base.dot(sl.lx), v = base.dot(sl.ly);
+        focus.copy(base).addScaledVector(sl.lx, Math.round(u / texel) * texel - u).addScaledVector(sl.ly, Math.round(v / texel) * texel - v);
+        sl.l.target.position.copy(focus);
+        sl.l.position.copy(focus).addScaledVector(sl.lz, -SUN_BACK);
+      }
       water.position.set(Math.round(px / 50) * 50, Math.sin(now * 0.001) * 0.06, Math.round(pz / 50) * 50);
       ATMOS.wet.value = wx ? wx.wet : 0;
       ATMOS.snow.value = wx ? wx.snowCover : 0;

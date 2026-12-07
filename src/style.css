@@ -1180,3 +1180,21 @@ body.can-travel:not(.acts-min):not(.touring) #travelBtn{display:flex}
   #travelMenu{right:calc(20px + var(--sr));bottom:calc(142px + var(--sb))}
 }
 body.busy #travelBtn{opacity:.22;pointer-events:none}
+
+/* the explorer's compass, taken out of the bag (compassView.js): held up at the bottom of the screen */
+#compassView{--cv:min(230px,52vmin);position:fixed;left:50%;bottom:calc(10px + var(--sb));width:var(--cv);height:var(--cv);z-index:24;pointer-events:none;
+  transform:translate(-50%,40px) scale(.82) rotate(-8deg);opacity:0;transition:transform .32s cubic-bezier(.2,.9,.3,1.15),opacity .22s}
+#compassView.on{transform:translate(-50%,0) scale(1) rotate(0);opacity:1}
+#compassView[hidden]{display:none}
+#compassView canvas{width:100%;height:100%;display:block}
+#compassView .cv-close{position:absolute;right:2%;top:4%;width:34px;height:34px;border:0;border-radius:50%;pointer-events:auto;cursor:pointer;
+  background:rgba(14,12,10,.72);box-shadow:0 2px 8px rgba(0,0,0,.4)}
+#compassView .cv-close::before,#compassView .cv-close::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:2px;background:#f2e6c8;border-radius:1px}
+#compassView .cv-close::before{transform:translate(-50%,-50%) rotate(45deg)}
+#compassView .cv-close::after{transform:translate(-50%,-50%) rotate(-45deg)}
+body.compass-out #ctxBtn{bottom:calc(var(--sb) + min(230px,52vmin) + 22px)}
+body.touring #compassView{display:none}
+/* gear in the bag: a little brass edge, and the compass's "double-tap" hint */
+#bagList li.gear .ico{background:radial-gradient(circle at 35% 30%,rgba(242,181,60,.25),rgba(242,181,60,0) 70%)}
+#bagList li.gear[data-gear="compass"]{cursor:pointer;-webkit-user-select:none;user-select:none}
+#bagList li.gear .num em{display:block;font-style:normal;font-size:10px;color:var(--amber);white-space:nowrap}
