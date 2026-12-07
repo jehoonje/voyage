@@ -465,7 +465,7 @@ export default {
   'weird carvings': '조각 신기하네', 'who made this?': '누가 만든 걸까?',
   "Couldn't build it · {why}": '만들지 못했어요 · {why}',
   'Start': '시작하기',
-  'Push the joystick to walk': '조이스틱을 밀어서 이동하세요',
+  'Touch the left side of the screen: a joystick appears under your thumb · push it to walk': '화면 왼쪽을 터치하면 손가락 아래에 조이스틱이 생겨요 · 밀어서 이동하세요',
   'Tap Run, then push the joystick': '달리기를 누르고 조이스틱을 미세요',
   'Drag the right half of the screen to look around': '화면 오른쪽을 드래그해서 둘러보세요',
 

@@ -39,7 +39,7 @@ const say = (touch, keys) => (TOUCH ? touch : keys);
 
 /* ---------- the steps ---------- */
 const STEPS = {
-  walk: { text: 'Walk to the light', hint: say('Push the joystick to walk', 'Walk with W A S D or the arrow keys') },
+  walk: { text: 'Walk to the light', hint: say('Touch the left side of the screen: a joystick appears under your thumb · push it to walk', 'Walk with W A S D or the arrow keys') },
   look: { text: 'Look around', hint: say('Drag the right half of the screen to look around', 'Drag with the mouse to turn · scroll to zoom'), meter: true },
   camset: { text: 'Camera settings', hint: 'How the camera turns can be changed in Settings', hl: ['setBtn'], meter: true },
   run: { text: 'Break into a run', hint: say('Tap Run, then push the joystick', 'Hold Shift while you walk'), hl: ['runBtn'], meter: true },
@@ -64,8 +64,8 @@ const ALL = SCENES.flatMap((s) => s.steps);
 // what the action button may offer on each step: anything else (Chop by the fire, Pick flowers on the bank)
 // stays hidden, so there is only ever the one thing to do
 const CTX = { chop: ['chop'], cast: ['fish'], catch: ['fish', 'reel'] };
-const DONE_MS = 2200;  // the Done! burst plays out before the next goal shows
-const CARD_MS = 3800;  // a title card stays up this long between scenes
+const DONE_MS = 3000;  // the Done! burst plays out before the next goal shows
+const CARD_MS = 5000;  // a title card stays up this long between scenes
 
 /**
  * deps: the game's own pieces, plus
@@ -127,7 +127,9 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     }
     joyHand.hidden = !showJoy;
     const showHalf = mode === 'right' && !busy.look;
-    half.hidden = !showHalf; finger.hidden = !showHalf;
+    const showLeft = showJoy; // the stick lives nowhere until touched: the whole left side blinks where a touch brings it up
+    half.hidden = !(showHalf || showLeft); finger.hidden = !showHalf;
+    half.dataset.side = showLeft ? 'left' : 'right';
     if (showHalf) finger.dataset.side = 'half';
     if (mode !== 'tap' && mode !== 'hold') { tap.hidden = true; handKey = mode; return; }
     const r = visible(el) ? el.getBoundingClientRect() : null;
@@ -506,8 +508,8 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
       if (id === 'look') { meterEl.style.width = Math.min(100, (turned / 2.4) * 100) + '%'; if (turned >= 2.4) return next(); }
       if (id === 'camset') { // a pointer at the gear for a few seconds (or until you open it)
         warmT += dt;
-        meterEl.style.width = Math.min(100, (warmT / 4.5) * 100) + '%';
-        if (warmT >= 4.5 || !$('setMenu').hidden) return next();
+        meterEl.style.width = Math.min(100, (warmT / 8) * 100) + '%';
+        if (warmT >= 8 || !$('setMenu').hidden) return next();
       }
       if (id === 'run') {
         if (running && speed > 3.4) runT += dt;
