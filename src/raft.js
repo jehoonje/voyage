@@ -640,6 +640,31 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
   }
 
   return {
+    /** a stand-in for another player's boat (md 'b:<kind>:<seat>'): drawn under them, not sailed, not boarded */
+    ghost(kind, seat = 0) {
+      if (!BOATS[kind]) return null;
+      const r = makeRaft(0, 0, 0, kind);
+      const st = seatsOf(r).find((q) => q.id === seat) || seatsOf(r)[0];
+      return {
+        place(q, dt) {
+          const now = performance.now();
+          r.hdg = q.f;
+          // they sit on a seat: the boat's middle is back (or ahead) along its heading from them
+          r.x = q.x - Math.sin(q.f) * st.lz; r.z = q.z - Math.cos(q.f) * st.lz;
+          r.g.position.set(r.x, WATER_LEVEL + wave(now, r.seed), r.z);
+          r.g.rotation.set(0, q.f, 0);
+          const effort = Math.min(1, q.v / 2);
+          r.u = (r.u + dt * (0.45 + q.v * 0.12) * (effort > 0.05 ? 1 : 0)) % 1;
+          for (const o of r.oars) o.pivot.rotation.set(0, o.side * Math.sin(r.u * Math.PI * 2) * 0.55 * (0.25 + 0.75 * effort), 0);
+          if (kind === 'rowboat' && st.id === 0) return oarsPose(r.u, effort);
+          if (kind === 'motor' && st.id === 0) return helmPose(now, 0);
+          if (kind !== 'raft') return seatPose(now);
+          return GUIDE; // a raft's rower without the oar in hand: sitting, watching the water
+        },
+        show(on) { r.g.visible = on; },
+        dispose() { scene.remove(r.g); },
+      };
+    },
     get aboard() { return !!riding; },
     /** lying still on the water (you can fish from it) */
     get still() { return !!riding && Math.abs(riding.speed) < 0.35; },

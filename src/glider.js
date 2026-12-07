@@ -145,6 +145,26 @@ export function createGlider({ scene, P, progress, models, fx }) {
 
   return {
     get active() { return active; },
+    /** a stand-in wing over another player who is flying */
+    ghost() {
+      const gg = new THREE.Group();
+      gg.rotation.order = 'YXZ';
+      const m = models && models.make('paraglider', { fit: 'x', size: 7.47, center: false, ground: true });
+      if (m) { m.position.y += -0.65; gg.add(m); }
+      scene.add(gg);
+      let lastF = null, bk = 0;
+      return {
+        place(q, dt) {
+          if (lastF !== null) { let d = q.f - lastF; d = Math.atan2(Math.sin(d), Math.cos(d)); bk += (Math.max(-0.5, Math.min(0.5, (d / Math.max(dt, 1e-3)) * 0.9)) - bk) * Math.min(1, dt * 3); }
+          lastF = q.f;
+          gg.position.set(q.x, q.y + SHOULDER, q.z);
+          gg.rotation.set(-0.05, q.f, -bk * 0.9);
+          return flyPose(bk, performance.now());
+        },
+        show(on) { gg.visible = on; },
+        dispose() { scene.remove(gg); },
+      };
+    },
     /** heading to show on screen while flying (km/h, m/s up or down) */
     get readout() { return active ? { speed: v * 3.6, climb: vy } : null; },
     canDeploy, deploy, update,

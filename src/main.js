@@ -164,7 +164,24 @@ const PITCH_MIN = -0.95, PITCH_MAX = 1.35, DIST_MIN = 2.2, DIST_MAX = 24;
 /* the shared world: other players nearby, lasting camps and signs, region first-finders */
 const signs = createSigns(scene);
 const wdb = createWorldDB({ offline: NET_LOCAL });
-const net = createNet({ scene, camera, local: NET_LOCAL, onEvent: netEvent });
+const net = createNet({
+  scene, camera, local: NET_LOCAL, onEvent: netEvent,
+  // what another player rides or flies, drawn under them
+  ghost: (md) => {
+    const [k, kind, seat] = md.split(':');
+    return k === 'r' ? vehicles.ghost(kind) : k === 'b' ? raft.ghost(kind, Number(seat) || 0) : k === 'g' ? glider.ghost() : null;
+  },
+  // what you have put up close by, for the players around you (and anyone who turns up later)
+  share: () => {
+    const c = camp.shareable, near = (x, z) => Math.hypot(x - P.x, z - P.z) < 400, now = serverNow();
+    return {
+      t: c.tent && near(c.tent[0], c.tent[1]) ? c.tent : null,
+      s: c.scope && near(c.scope[0], c.scope[1]) ? c.scope : null,
+      f: fires.list.filter((f) => f.mine && fires.isLit(f) && near(f.x, f.z)).slice(0, 4).map((f) => [f.id, +f.x.toFixed(2), +f.z.toFixed(2), Math.round((f.litUntil - now) / 1000)]),
+      g: signs.list.filter((q) => q.mine && near(q.x, q.z)).slice(0, 4).map((q) => [q.id, +q.x.toFixed(2), +q.z.toFixed(2), +(q.face || 0).toFixed(3), q.text]),
+    };
+  },
+});
 const friends = createFriends({
   local: NET_LOCAL,
   getMe: () => ({ uid: NET_LOCAL ? (/^local-[a-z0-9]+$/.test(DEBUG.get('as') || '') ? DEBUG.get('as') : null) : (store.mode === 'account' ? store.uid : null), name: myName(), lvl: progress.state.lvl }),
@@ -680,11 +697,14 @@ function goToFriend(id) {
 }
 
 /* meeting camps: a fire that never goes out, a signpost, a little clearing (built as you come near) */
-let hubAt = 0;
+let hubAt = 0, sharedSig = '';
 function hubTick(now = false) {
   const t = performance.now();
   if (!now && t < hubAt) return;
   hubAt = t + 1500;
+  // a tent or a telescope put up (or moved): tell the players around now, not at the next hello
+  const sig = JSON.stringify(camp.shareable);
+  if (sig !== sharedSig) { if (sharedSig) net.announce(); sharedSig = sig; }
   for (const h of meetingCamps()) {
     if (Math.hypot(h.x - P.x, h.z - P.z) > 450) continue;
     if (world.hideTreesNear) world.hideTreesNear(h.x, h.z, 11);
@@ -838,6 +858,13 @@ function netEvent(m) {
   } else if (m.type === 'signGone') {
     const sg = signs.list.find((q) => q.id === m.id); if (byOwner(sg)) signs.remove(m.id);
   }
+  else if (m.type === 'share') {
+    // someone close by told us what they have put up: their tent and telescope, and fires and signs that may
+    // never reach the database (a guest's) or went up before we arrived
+    camp.showOther(m.from, m.by, m.tent && near(m.tent.x, m.tent.z) ? m.tent : null, m.scope && near(m.scope.x, m.scope.z) ? m.scope : null);
+    for (const f of m.fires) if (f.lu > 0) netEvent({ type: 'fire', id: f.id, x: f.x, z: f.z, lu: serverNow() + Math.min(f.lu, 3600) * 1000, from: m.from, by: m.by });
+    for (const g of m.signs) netEvent({ type: 'sign', id: g.id, x: g.x, z: g.z, f: g.f, tx: g.tx, from: m.from, by: m.by });
+  } else if (m.type === 'gone') camp.hideOther(m.from);
   else if (m.type === 'catch' && m.big) progress.toast('Nearby', tt('{name} landed a {fish}!', { name: m.name, fish: tt(SPECIES[m.species].label) }), `${m.cm} cm`);
 }
 function loadNearby(r) {
@@ -1268,7 +1295,10 @@ function step(now) {
   if ((ctxTimer -= dt) <= 0) { ctxTimer = 0.15; refreshContext(); }
   progress.explore(P.x, P.z);
   if (map.open && mag > 0) map.request();
-  net.update(dt, { x: P.x, y: P.y, z: P.z, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: actions.sitting, fishing: fishing.active && fishing.state !== 'trophy' });
+  net.update(dt, {
+    x: P.x, y: P.y, z: P.z, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: actions.sitting, fishing: fishing.active && fishing.state !== 'trophy',
+    md: vehicles.rideKind ? 'r:' + vehicles.rideKind : raft.aboard && raft.raft ? `b:${raft.raft.kind}:${raft.seat}` : glider.active ? 'g' : '',
+  });
   automaton.update(dt);
   bots.update(dt, P);
   tour.update(dt, hs, inp.run);

@@ -768,6 +768,29 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     get hasLamps() { return aboard && !!ride && !!ride.lamps; },
     get lampsOn() { return !!ride && !!ride.lamps && ride.lamps.on; },
     hop,
+    /** what you are riding now ('' when you are not) */
+    get rideKind() { return aboard && ride ? ride.kind : ''; },
+    /** a stand-in for another player's ride: drawn where they are, never driven, no collisions */
+    ghost(kind) {
+      const D = VEHICLES[kind];
+      if (!D) return null;
+      const built = BUILDERS[D.art]();
+      built.group.rotation.order = 'YXZ';
+      scene.add(built.group);
+      const v = { kind, spd: 0, turnLean: 0, kick: 0, kickAmt: 0, seed: Math.random() * 10 };
+      return {
+        place(q, dt) {
+          v.spd = q.v;
+          built.group.position.set(q.x, q.y - D.deck, q.z);
+          built.group.rotation.set(0, q.f, 0);
+          for (const w of built.wheels) w.rotation.x += (v.spd * dt) / 0.26;
+          for (const f of built.fans) f.rotation.z += dt * (6 + Math.abs(v.spd) * 2.2);
+          return pose(v, dt);
+        },
+        show(on) { built.group.visible = on; },
+        dispose() { scene.remove(built.group); },
+      };
+    },
     toggleLamps() { return aboard && ride ? setLamps(ride, !ride.lamps?.on) : false; },
     /** how strong the light reads: faint by day, bright at night (0..1) */
     lampGlow(k) { LAMP_MAT.beam.opacity = 0.05 + 0.13 * k; LAMP_MAT.pool.opacity = 0.12 + 0.5 * k; },

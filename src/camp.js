@@ -116,16 +116,17 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
     sp.scale.set(1.05, 0.26, 1); sp.position.y = 2.9; sp.renderOrder = 3; sp.name = 'nameTag';
     return sp;
   }
-  function tagTent(g, peak = g.userData.peak || 2.2) {
+  function tagTent(g, peak = g.userData.peak || 2.2, name = g.userData.owner ?? ownerName) {
     g.userData.peak = peak;
     const old = g.getObjectByName('nameTag');
     if (old) { g.remove(old); old.material.map.dispose(); old.material.dispose(); }
-    if (!ownerName) return;
-    const tag = nameTag(ownerName);
+    if (!name) return;
+    const tag = nameTag(name);
     tag.position.y = peak + 0.22; // just over the tent's peak
     g.add(tag);
   }
-  function dressTent(g) {
+  function dressTent(g, name) {
+    if (name !== undefined) g.userData.owner = name; // someone else's tent: their name over it
     const m = models.make('bellTent', { fit: 'x', size: 3.6 });
     let peak = 1.7;
     if (m) { m.updateMatrixWorld(true); const top = new THREE.Box3().setFromObject(m).max.y; if (isFinite(top)) peak = top; g.add(m); }
@@ -133,7 +134,7 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
       const canvas = new THREE.Mesh(new THREE.ConeGeometry(1.7, 1.7, 9), new THREE.MeshLambertMaterial({ color: 0xc0764e }));
       canvas.position.y = 0.85; g.add(canvas);
     }
-    tagTent(g, peak);
+    tagTent(g, peak, g.userData.owner ?? ownerName);
     const bed = models.make('sleepingBag', { fit: 'z', size: 1.9 });
     if (bed) { bed.position.set(1.95, 0.02, 0.45); bed.rotation.y = 0.5; g.add(bed); }
     const chair = models.make('campChair', { fit: 'y', size: 0.86 });
@@ -363,9 +364,54 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
 
   /* ---------------------------------- walking into them ---------------------------------- */
 
+  /* other players' tents and telescopes, as they tell us (net 'share'): drawn and solid, nothing more */
+  const others = new Map(); // peer id → { tent: { x, y, z, face, g } | null, scope: { x, y, z, g } | null }
+  function showOther(id, name, t, sc) {
+    let o = others.get(id);
+    if (!o) { o = { tent: null, scope: null }; others.set(id, o); }
+    const same = (a, b) => a && b && Math.abs(a.x - b.x) < 0.05 && Math.abs(a.z - b.z) < 0.05;
+    if (!same(o.tent, t)) {
+      if (o.tent) { group.remove(o.tent.g); o.tent = null; }
+      if (t) {
+        const g = new THREE.Group(), y = sample(t.x, t.z).h;
+        g.position.set(t.x, y, t.z); g.rotation.y = t.face || 0;
+        const keep = [lampPivot, lampGlow]; // dressing a tent takes over the lantern that swings: keep ours
+        dressTent(g, name);
+        [lampPivot, lampGlow] = keep;
+        g.userData.dressed = !!models.ready;
+        group.add(g); o.tent = { x: t.x, y, z: t.z, face: t.face || 0, g };
+        if (world.hideTreesNear) world.hideTreesNear(t.x, t.z, 2.2);
+      }
+    } else if (o.tent && o.tent.g.userData.owner !== name) tagTent(o.tent.g, undefined, name);
+    if (!same(o.scope, sc)) {
+      if (o.scope) { group.remove(o.scope.g); o.scope = null; }
+      if (sc) { const g = telescopeModel(), y = sample(sc.x, sc.z).h; g.position.set(sc.x, y, sc.z); group.add(g); o.scope = { x: sc.x, y, z: sc.z, g }; }
+    }
+  }
+  function hideOther(id) {
+    const o = others.get(id);
+    if (!o) return;
+    if (o.tent) group.remove(o.tent.g);
+    if (o.scope) group.remove(o.scope.g);
+    others.delete(id);
+  }
+  function tentSolids(t, out) {
+    out.push({ x: t.x, z: t.z, r: 1.7, top: t.y + 1.5, kind: 'tent' });
+    const bed = localOf(t.x, t.z, t.face, 1.95, 0.45);
+    out.push({ x: bed.x, z: bed.z, r: 0.5, top: t.y + 0.5, kind: 'bedroll' });
+    const chair = localOf(t.x, t.z, t.face, -1.95, 0.6);
+    out.push({ x: chair.x, z: chair.z, r: 0.34, top: t.y + 0.55, kind: 'chair' });
+    const lamp = localOf(t.x, t.z, t.face, 0.75, 1.5);
+    out.push({ x: lamp.x, z: lamp.z, r: 0.18, top: t.y + 1.7, kind: 'lantern-pole' });
+  }
+
   /** solid circles: the tent is a big one, the telescope a small one */
   function colliders() {
     const out = [];
+    for (const o of others.values()) {
+      if (o.tent && Math.abs(o.tent.x - P.x) < 40 && Math.abs(o.tent.z - P.z) < 40) tentSolids(o.tent, out);
+      if (o.scope) out.push({ x: o.scope.x, z: o.scope.z, r: 0.4, top: Infinity, kind: 'telescope' });
+    }
     if (tent) {
       out.push({ x: tent.x, z: tent.z, r: 1.7, top: tent.y + 1.5, kind: 'tent' });
       const bed = localOf(tent.x, tent.z, tent.face, 1.95, 0.45);
@@ -402,7 +448,9 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
     get tent() { return tent ? { x: tent.x, y: tent.y, z: tent.z, face: tent.face } : (progress.state.tent || null); },
     /** the name written over your tent */
     setOwner(name) { ownerName = (name || '').slice(0, 16); if (tent) tagTent(tent.g); },
-    nearTent, nearScope, colliders, nextConstellation,
+    nearTent, nearScope, colliders, nextConstellation, showOther, hideOther,
+    /** what others are shown of yours: your tent and telescope */
+    get shareable() { return { tent: tent ? [+tent.x.toFixed(2), +tent.z.toFixed(2), +tent.face.toFixed(3)] : null, scope: scope ? [+scope.x.toFixed(2), +scope.z.toFixed(2)] : null }; },
     starsSeen, total: CONSTELLATIONS.length,
     /** after a save loads: put back a tent and a telescope that were left standing */
     restore() {
@@ -412,6 +460,11 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
         while (tent.g.children.length) tent.g.remove(tent.g.children[0]);
         dressTent(tent.g);
         tent.g.userData.dressed = true;
+      }
+      for (const o of others.values()) if (o.tent && !o.tent.g.userData.dressed) {
+        const g = o.tent.g, name = g.userData.owner, keep = [lampPivot, lampGlow];
+        while (g.children.length) g.remove(g.children[0]);
+        dressTent(g, name); [lampPivot, lampGlow] = keep; g.userData.dressed = true;
       }
       if (scope && !scope.g.userData.dressed) {
         while (scope.g.children.length) scope.g.remove(scope.g.children[0]);
