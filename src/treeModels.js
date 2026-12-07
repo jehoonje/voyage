@@ -433,16 +433,20 @@ export function buildModels() {
   }
 
   // saguaro and rocks stay solid
-  const arm = (side, y, sc) => [
-    new THREE.CylinderGeometry(0.2 * sc, 0.2 * sc, 0.7 * sc, 8).rotateZ(Math.PI / 2).translate(side * 0.6 * sc, y, 0),
-    new THREE.CylinderGeometry(0.18 * sc, 0.21 * sc, 1.1 * sc, 8).translate(side * 0.9 * sc, y + 0.5 * sc, 0),
-    new THREE.SphereGeometry(0.18 * sc, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).translate(side * 0.9 * sc, y + 1.05 * sc, 0),
-  ];
-  M.cactus = faceted([
-    new THREE.CylinderGeometry(0.36, 0.42, 3.1, 10, 3).translate(0, 1.55, 0),
-    new THREE.SphereGeometry(0.36, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 3.1, 0),
-    ...arm(1, 1.5, 1), ...arm(-1, 1.95, 0.8),
-  ], { jitter: 0.015, shade: [0.68, 1.06] });
+  // saguaro: one turned trunk (no seam between body and crown) and arms that grow out of it as single bent
+  // tubes with a rounded tip, so there are no flat cylinder ends or cracks to catch the light
+  const saguaro = new THREE.LatheGeometry([[0, 0], [0.42, 0], [0.41, 0.8], [0.38, 2.2], [0.36, 2.85], [0.33, 3.08], [0.27, 3.27], [0.17, 3.4], [0, 3.45]]
+    .map(([r, y]) => new THREE.Vector2(r, y)), 10);
+  const arm = (side, y, sc) => {
+    const r = 0.19 * sc, x0 = side * 0.2, x1 = side * 0.78 * sc, top = y + 1.15 * sc;
+    const path = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(x0, y - 0.05, 0), new THREE.Vector3(side * 0.55 * sc, y - 0.04, 0),
+      new THREE.Vector3(x1, y + 0.1 * sc, 0), new THREE.Vector3(x1 + side * 0.04 * sc, y + 0.45 * sc, 0), new THREE.Vector3(x1 + side * 0.04 * sc, top, 0),
+    ]);
+    const tip = new THREE.SphereGeometry(r * 1.02, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).translate(x1 + side * 0.04 * sc, top, 0);
+    return [new THREE.TubeGeometry(path, 14, r, 8, false), tip];
+  };
+  M.cactus = faceted([saguaro, ...arm(1, 1.45, 1), ...arm(-1, 1.95, 0.8)], { shade: [0.72, 1.08] });
   M.rock = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.12, shade: [0.55, 1.08], moss: 0.85, seed: 6 });
   M.boulder = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.12, shade: [0.6, 1.08], seed: 6 }); // bare (desert, snow)
 
