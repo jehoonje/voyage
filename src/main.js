@@ -19,7 +19,7 @@ import { createFriends } from './friends.js';
 import { createGrass } from './grass.js';
 import { createSeasons } from './seasons.js';
 import { createCompassView } from './compassView.js';
-import { walkOf, walkAt, walksNear, WALK_KINDS } from './walks.js';
+import { walkOf, walkAt, walksNear, featuredWalks, WALK_KINDS } from './walks.js';
 import { windTime, rimLight } from './wind.js';
 import { createFx } from './fx.js';
 import { createCampfires } from './campfire.js';
@@ -123,8 +123,9 @@ function updateBio(dt, x, z, snap = false) {
       bioT.forest += b === 'forest' ? 1 : 0;
       bioT.meadow += b === 'meadow' ? 1 : 0;
       bioT.sea += b === 'sea' ? 1 : 0;
-      bioT.snow += b === 'snow' ? 1 : 0;
-      bioT.cold += Math.max(b === 'snow' ? 1 : 0, Math.min(1, Math.max(0, (s.h - 42) / 12)) * (1 - d));
+      const wa = winterAt(x + ox, z + oz) * (1 - d) * land; // December round the plazas: cold, its rain falls as snow
+      bioT.snow += Math.max(b === 'snow' ? 1 : 0, wa * 0.6);
+      bioT.cold += Math.max(b === 'snow' ? 1 : 0, Math.min(1, Math.max(0, (s.h - 42) / 12)) * (1 - d), wa);
     }
     for (const k in bioT) bioT[k] /= RING.length;
   }
@@ -209,7 +210,7 @@ const map = createMap(progress, () => P, {
   getSpotted: () => lookouts.spottedFires,
   getOnline: () => net.onlinePeers,
   getHubs: () => meetingCamps(),
-  getWalks: (x, z, r) => walksNear(x, z, r),
+  getWalks: (x, z, r) => { const near = walksNear(x, z, r); for (const w of featuredWalks()) if (!near.includes(w)) near.push(w); return near; },
   isFriend: (peerId) => { const a = friends.accountOf(peerId); return !!a && friends.relation(a) === 'friend'; },
   placeNote: () => (placeFirst ? (placeFirst === 'you' ? tt('you found this region first') : tt('first found by {name}', { name: placeFirst })) : ''),
   onTravel: travelTo,

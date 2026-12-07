@@ -3,8 +3,9 @@
 // leaves) and no tree stands on it; the metasequoias stand in two rows.
 //
 //   node tools/walks-test.mjs
-import { walkOf, walkAt, walkPath, walkAutumn, walksNear, WALK_CELL } from '../src/walks.js';
-import { autumnAt, reedDrift, pathAt, sample, biome } from '../src/world.js';
+import { walkOf, walkAt, walkPath, walkAutumn, walksNear, featuredWalks, WALK_CELL } from '../src/walks.js';
+import { meetingCamps } from '../src/hubs.js';
+import { autumnAt, winterAt, reedDrift, pathAt, sample, biome } from '../src/world.js';
 import { sitesWithin } from '../src/landmarks.js';
 
 let failed = 0;
@@ -27,7 +28,10 @@ ok('no tree on any path', walks.every((q) => q.trees.every((t) => pathAt(t.x, t.
 const reeds = walks.find((q) => q.kind === 'reeds');
 ok('a silver-grass walk is a field of it, bar the path', reeds && reedDrift(reeds.pts[20] + 12, reeds.pts[21]) > 0.4 && reedDrift(reeds.mid.x, reeds.mid.z) < 0.05);
 const seq = walks.find((q) => q.kind === 'sequoia');
-ok('the metasequoias stand in two rows either side', seq && seq.trees.length > 20 && seq.trees.every((t) => { const h = walkAt(t.x, t.z); if (h && (h.u < 16 || h.u > seq.length - 16)) return true; /* d grows over the faded ends */ return h && h.d > seq.K.path + 1.5 && h.d < seq.K.path + 5; }));
+ok('the metasequoias stand in two rows either side of the path', seq && seq.trees.length > 20 && seq.trees.every((t) => { const h = walkAt(t.x, t.z); if (h && (h.u < 16 || h.u > seq.length - 16)) return true; /* d grows over the faded ends */ return h && h.d > seq.K.path + 1.5 && h.d < seq.K.path + 10; }));
+ok('one of each kind is always on the map, out past the snow', (() => { const f = featuredWalks(); return f.length === 3 && new Set(f.map((q) => q.kind)).size === 3 && f.every((q) => winterAt(q.mid.x, q.mid.z) === 0); })());
+ok('no walk is in the snow round the plazas', walks.every((q) => { for (let i = 0; i < q.n; i += 3) if (winterAt(q.pts[i * 2], q.pts[i * 2 + 1]) > 0) return false; return true; }));
+ok('the plazas are in December snow', meetingCamps().every((h) => winterAt(h.x, h.z) === 1));
 ok('walks near a point are found', walksNear(mid.x, mid.z, 50).includes(w));
 {
   const t0 = performance.now();

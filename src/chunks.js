@@ -12,6 +12,9 @@ import { CHOPPABLE, felled, poseTree, treeStretch } from './forestry.js';
 export const CHUNK = 48;
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 // phones stream a smaller ring of chunks (dense foliage is expensive)
+// what grows in winter in place of each summer thing (chunks below)
+const WINTER_KIND = { pine: 'snowpine', broad: 'snowpine', birch: 'snowpine', willow: 'snowpine', jungle: 'snowpine', rock: 'snowrock' };
+const WINTER_SLEEP = new Set(['bush', 'fern', 'bigleaf', 'palm']);
 const SEG = 32, RADIUS = touch ? 2 : 3, STEP = CHUNK / SEG, VEG_GRID = 4;
 /** collider radius per type, before instance scale: the trunk as it stands at body height, flare included —
  *  the jungle giant's root flare and buttress fins reach about a metre out, so its circle covers them */
@@ -112,8 +115,13 @@ export class ChunkManager {
       if (!t) continue;
       // autumn ground grows its own trees (seasons.js): the summer ones (and the mossy rocks) give way
       if (t !== 'stonehead' && autumnAt(x, z) > hash2(wi * 5 + 1, wj * 3 - 7)) continue;
-      // winter ground keeps a few snowy firs; its rocks are the season's own (seasons.js)
-      if (winterAt(x, z) > 0.3 && (t !== 'snowpine' || hash2(wi * 11 - 3, wj * 7 + 5) < 0.45)) continue;
+      // winter: the woods stand as snowy firs (fewer of them), the rocks wear snow, the undergrowth sleeps; the
+      // desert's own things stay as they are
+      const wa = winterAt(x, z);
+      if (wa > 0.3) {
+        if (WINTER_KIND[t]) { if (hash2(wi * 11 - 3, wj * 7 + 5) < 0.3 * wa) continue; t = WINTER_KIND[t]; }
+        else if (WINTER_SLEEP.has(t) && wa > hash2(wi * 3 + 8, wj * 13 - 2)) continue;
+      }
       (lists[t] || (lists[t] = [])).push(x, s.h - 0.15, z, hash2(wi + 77, wj - 31), wi, wj);
     }
     const meshes = [], trees = new Map(), solids = [], dummy = this._dummy, col = this._col;

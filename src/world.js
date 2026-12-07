@@ -9,12 +9,15 @@ export const AUTUMN = { x: 0, z: 0, r: 0, litterAt: null }; // litterAt(x, z) â†
 export const WINTER = { x: 0, z: 0, r: 0 };
 const zoneAt = (Z, x, z) => (Z.r ? 1 - sstep(Z.r * 0.62, Z.r, Math.hypot(x - Z.x, z - Z.z)) : 0);
 /** the autumn walks out in the world (walks.js fills these in: it needs the landmarks, which need this file) */
-export const SEASON = { autumn: null, path: null, litter: null, reeds: null, near: null };
+export const SEASON = { autumn: null, path: null, litter: null, reeds: null, near: null, winter: null }; // winter: winter.js
 export const autumnAt = (x, z) => {
   const a = zoneAt(AUTUMN, x, z);
   return SEASON.autumn && a < 1 ? Math.max(a, SEASON.autumn(x, z)) : a;
 };
-export const winterAt = (x, z) => zoneAt(WINTER, x, z);
+export const winterAt = (x, z) => {
+  const a = zoneAt(WINTER, x, z);
+  return SEASON.winter && a < 1 ? Math.max(a, SEASON.winter(x, z)) : a;
+};
 /** 0..1 on a walk's path (packed earth, or deep in leaves) */
 export const pathAt = (x, z) => (SEASON.path ? SEASON.path(x, z) : 0);
 /** 0..1 fallen leaves on the ground */
@@ -102,7 +105,7 @@ export function biome(s) {
   if (s.h < -0.3) return s.riv ? 'river' : 'sea';
   if (s.h < 2.2) return 'beach';
   const [d, w, f] = weights(s);
-  if (WINTER.r && d < 0.5 && winterAt(s.x, s.z) > 0.5) return 'snow'; // winter ground: snowy meadow
+  if (WINTER.r && d < 0.5 && zoneAt(WINTER, s.x, s.z) > 0.5) return 'snow'; // the ?winter preview's ground: snowy meadow
   if (d > 0.5 && s.h < 52) return 'desert'; // mesas stay desert
   if (s.h > 56) return 'snow';
   if (s.h > 36) return 'mountain';
@@ -128,7 +131,7 @@ export function groundColor(s, x, z, o) {
   const fall = autumnAt(x, z) * (1 - d) * (1 - sstep(30, 40, s.h));
   const litter = fall ? litterAt(x, z) : 0;
   const trail = fall ? pathAt(x, z) : 0;
-  const snowy = WINTER.r ? winterAt(x, z) * (1 - d) * sstep(1.6, 3, s.h) : 0;
+  const snowy = winterAt(x, z) * (1 - d) * sstep(1.6, 3, s.h);
   for (let k = 0; k < 3; k++) {
     let g = mix(C.meadow[k], C.forest[k], f);
     g = mix(g, C.jungle[k], w);
@@ -150,7 +153,7 @@ export function groundColor(s, x, z, o) {
 /** Splat weights for the terrain shader: grass, sand, rock, snow */
 export function splat(s, o, k) {
   const d = weights(s)[0];
-  const sn = Math.max(sstep(52, 60, s.h), WINTER.r ? sstep(0.15, 0.6, winterAt(s.x, s.z)) * sstep(1.6, 3, s.h) : 0) * (1 - d);
+  const sn = Math.max(sstep(52, 60, s.h), sstep(0.15, 0.6, winterAt(s.x, s.z)) * sstep(1.6, 3, s.h)) * (1 - d);
   const rk = sstep(30, 40, s.h) * (1 - sn) * (1 - d);
   const sd = clamp(Math.max(1 - sstep(1.4, 3, s.h), d) * (1 - rk - sn), 0, 1);
   o[k] = Math.max(0, 1 - sn - rk - sd);

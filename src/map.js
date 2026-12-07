@@ -297,10 +297,10 @@ export function createMap(progress, getPlayer, extra = {}) {
       ctx.fillStyle = '#ffb14a'; ctx.fill();
     }
     // autumn walks: once you have walked part of one, its path is drawn in autumn colours, with its name
-    for (const wk of (extra.getWalks ? extra.getWalks((x0 + x1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, z1 - z0)) : [])) {
+    for (const wk of (extra.getWalks ? extra.getWalks(cx * CELL, cz * CELL, (Math.max(w, h) / zoom) * CELL * 0.75) : [])) {
       const n = wk.pts.length / 2;
       let any = false;
-      for (let i = 0; i < n && !any; i += 4) any = charted(wk.pts[i * 2], wk.pts[i * 2 + 1]);
+      for (let i = 0; i < n && !any; i += 4) any = wk.featured || charted(wk.pts[i * 2], wk.pts[i * 2 + 1]); // the famous ones are always on it
       if (!any) continue;
       const ink = wk.kind === 'sequoia' ? '#d8642a' : wk.kind === 'maple' ? '#e0452f' : '#e8d9b0';
       ctx.save();
@@ -310,7 +310,7 @@ export function createMap(progress, getPlayer, extra = {}) {
       ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(30,18,8,.45)'; ctx.stroke();
       ctx.lineWidth = 3.6; ctx.strokeStyle = ink; ctx.setLineDash(wk.kind === 'reeds' ? [6, 4] : []); ctx.stroke();
       ctx.restore();
-      if (zoom >= 2) { const [sx, sy] = toScreen(wk.mid.x, wk.mid.z); pinLabel(tt(wk.K.name), sx, sy - 12, ink); }
+      if (zoom >= 2 || wk.featured) { const [sx, sy] = toScreen(wk.mid.x, wk.mid.z); pinLabel(tt(wk.K.name), sx, sy - 12, ink); }
     }
     // meeting camps: always on the map (everyone knows where they are), a flame in a pale ring with its name
     for (const hb of (extra.getHubs ? extra.getHubs() : [])) {

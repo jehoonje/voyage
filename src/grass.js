@@ -6,7 +6,7 @@
 // Wind, gusts, distance fade and "push away from the player" run on the GPU.
 import * as THREE from 'three';
 import { hash2, vnoise, sstep } from './noise.js';
-import { sample, biome, groundColor, splat, autumnAt, reedDrift, litterAt, pathAt, autumnNear } from './world.js';
+import { sample, biome, groundColor, splat, autumnAt, winterAt, reedDrift, litterAt, pathAt, autumnNear } from './world.js';
 import { windTime } from './wind.js';
 import { natureTextures, blades, silverGrass, fallenLeaves } from './textures.js';
 import { meetingCamps } from './hubs.js';
@@ -188,10 +188,13 @@ export function createGrass(scene) {
       const tr = trampled(x, z);
       if (!tr) return 0;
       if (jx < autumnAt(x, z)) return 0; // autumn ground: the straw-gold field (below) grows here instead
+      const wa = winterAt(x, z);
+      if (wa && jx < wa * 0.9) return 0; // under snow: only the odd dry tuft pokes through
       // tint toward the ground's own colour, plus sun-dried patches
       groundColor(s, x, z, tmp);
       const dry = sstep(0.25, 0.6, vnoise(x * 0.035 + 7, z * 0.035 - 3)) * (b === 'meadow' ? 0.5 : 0.2) + (b === 'beach' ? 0.5 : 0);
       const v = 0.88 + jx * 0.24;
+      if (wa) { for (let k = 0; k < 3; k++) out[k] = [1.15, 1.02, 0.78][k] * v; return (GRASS_HEIGHT[b] || 0.7) * (0.5 + r * 0.3) * tr; }
       for (let k = 0; k < 3; k++) out[k] = (0.45 + tmp[k] * 1.1 + (DRY[k] - 0.45 - tmp[k] * 1.1) * dry) * v;
       return (GRASS_HEIGHT[b] || 0.7) * (0.75 + r * 0.55) * tr;
     },
@@ -205,7 +208,7 @@ export function createGrass(scene) {
       if (!dens) return 0;
       if (trampled(x, z) < 1) return 0;
       splat(s, sw, 0);
-      if (hash2(x * 3.1, z * 2.7) < autumnAt(x, z)) return 0; // no summer flowers on autumn ground
+      if (hash2(x * 3.1, z * 2.7) < Math.max(autumnAt(x, z), winterAt(x, z))) return 0; // no summer flowers in autumn or under snow
       const drift = sstep(0.35, 0.75, vnoise(x * 0.06 - 11, z * 0.06 + 5) * 0.5 + 0.5);
       if (r >= dens * sw[0] * (0.2 + drift * 1.5)) return 0;
       out[0] = out[1] = out[2] = 0.95;
@@ -223,7 +226,8 @@ export function createGrass(scene) {
       const shore = sstep(-0.6, 0.2, s.h) * (1 - sstep(1.2, 2.2, s.h)); // band around the water's edge
       // reeds belong to rivers and lakes; sandy sea beaches only get the odd clump
       if (r >= shore * (b === 'beach' ? 0.015 : 0.75)) return 0;
-      out[0] = 0.95; out[1] = 0.95; out[2] = 0.9;
+      const wa = winterAt(x, z); // in winter, dry and pale
+      out[0] = 0.95 + wa * 0.2; out[1] = 0.95; out[2] = 0.9 - wa * 0.25;
       return 1.5 + r * 0.9;
     },
   });
@@ -258,7 +262,7 @@ export function createGrass(scene) {
     const sMap = new THREE.CanvasTexture(silverGrass());
     sMap.anisotropy = 4;
     const silver = createField(scene, {
-      grid: touch ? 60 : 80, spacing: 1.3, geometry: crossedCards(3, 1.25), map: sMap, stiff: 0.8, inner: touch ? 10 : 13, // the 3D clumps (seasons.js) stand closer in
+      grid: touch ? 60 : 80, spacing: 1.3, geometry: crossedCards(3, 1.25), map: sMap, stiff: 0.8, // one field of it, near and far: nothing swaps in or shrinks as you walk
       place(x, z, r, s, out, jx) {
         const a = autumnAt(x, z);
         if (!a || s.h < 0.8 || s.riv) return 0;

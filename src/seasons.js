@@ -16,6 +16,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { sample, biome, AUTUMN, WINTER, autumnAt, winterAt, reedDrift, pathAt } from './world.js';
 import { walksNear } from './walks.js';
+import { winterZone, WINTER_EDGE } from './winter.js';
+import { meetingCamps } from './hubs.js';
 import { TREE_MAT, TYPES, foliage } from './vegetation.js';
 import { leafCluster } from './textures.js';
 import { windTime } from './wind.js';
@@ -128,7 +130,7 @@ export function createSeasons(scene, world, start = null) {
   };
 
   // the models are fetched the first time there is autumn (or winter) close by
-  const FILES = start ? ['assets/models/autumn.glb', 'assets/models/winter.glb'] : ['assets/models/autumn.glb'];
+  const FILES = ['assets/models/autumn.glb', 'assets/models/winter.glb'];
   let fetching = false;
   const loader = new GLTFLoader();
   const fetchModels = () => { if (fetching) return; fetching = true; for (const file of FILES) loader.load(file, (gltf) => {
@@ -303,6 +305,43 @@ export function createSeasons(scene, world, start = null) {
 
   /* ---------- meshes ---------- */
   let treePools = null, near = null;
+  /* ---------- December round the plazas (winter.js): a Christmas tree by each plaza's fire, snowmen, snowy rocks ---------- */
+  const xmasTrees = [], xmasGifts = [], hideAround = [];
+  (function layDecember() {
+    const Z = winterZone();
+    if (!Z.r) return;
+    for (const h of meetingCamps()) {
+      // the tree a few steps off the fire, the presents at its foot, a snowman keeping it company
+      for (let k = 0; k < 8; k++) {
+        const a = h.face + 1.1 + k * 0.6, x = h.x + Math.sin(a) * 7, z = h.z + Math.cos(a) * 7;
+        if (!dry(x, z) || slope(x, z) > 0.25) continue;
+        xmasTrees.push({ x, z, y: ground(x, z) - 0.15, sc: XMAS_SCALE, yaw: 0 });
+        xmasGifts.push({ x, z, y: ground(x, z) - 0.02, sc: 1, yaw: 0.4 + k });
+        solids.push({ x, z, r: 0.5 }); hideAround.push([x, z, 5]);
+        const b = a + 0.9, mx = h.x + Math.sin(b) * 6, mz = h.z + Math.cos(b) * 6;
+        if (dry(mx, mz)) { decor.push({ kind: 'snowman', x: mx, z: mz, y: ground(mx, mz) - 0.06, sc: 1.05, yaw: Math.atan2(h.x - mx, h.z - mz), r: 0.45 }); solids.push({ x: mx, z: mz, r: 0.45 }); hideAround.push([mx, mz, 3]); }
+        break;
+      }
+    }
+    // out across the snow: boulders here and there, and now and then a snowman someone built
+    const G = 34, n = Math.ceil((Z.r + WINTER_EDGE) / G);
+    const camps = meetingCamps();
+    for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
+      const h0 = hash2(i * 17 + 5, j * 23 - 7), h1 = hash2(i * 3 - 11, j * 7 + 13), h2 = hash2(i + 91, j - 37);
+      const x = Z.x + (i + h1) * G, z = Z.z + (j + h2) * G;
+      if (winterAt(x, z) < 0.6 || !dry(x, z) || biome(sample(x, z)) === 'desert' || slope(x, z) > 0.3) continue;
+      if (camps.some((c) => (c.x - x) ** 2 + (c.z - z) ** 2 < 20 * 20)) continue;
+      if (h0 < 0.2) {
+        const kind = ['snowrockA', 'snowrockB', 'snowrockC'][Math.floor(h1 * 3)], sc = 0.7 + h2 * 0.8;
+        const r = (kind === 'snowrockC' ? 1.3 : kind === 'snowrockA' ? 0.9 : 0.5) * sc;
+        decor.push({ kind, x, z, y: ground(x, z) - 0.12, sc, yaw: h0 * 31, r }); solids.push({ x, z, r });
+      } else if (h0 > 0.985) {
+        decor.push({ kind: 'snowman', x, z, y: ground(x, z) - 0.06, sc: 0.8 + h2 * 0.35, yaw: h1 * 6.283, r: 0.4 }); solids.push({ x, z, r: 0.4 });
+      }
+    }
+  })();
+  const winterNear = (px, pz) => { const Z = winterZone(); return !!Z.r && Math.hypot(px - Z.x, pz - Z.z) < Z.r + WINTER_EDGE + TREE_SIGHT + 100; };
+
   let decorPools = null;
   function build() {
     built = true;
@@ -310,13 +349,19 @@ export function createSeasons(scene, world, start = null) {
     treePools = {};
     for (const k of TREE_KINDS) treePools[k] = pools(k, cap);
     // scarecrows and heaps of leaves (the preview's and the walks'), the nearest ones
-    decorPools = { scarecrow: pools('scarecrow', 8, { receive: false }), leafpileA: pools('leafpileA', 90, { shadow: false }), leafpileB: pools('leafpileB', 90, { shadow: false }) };
-    // winter's
+    decorPools = {
+      scarecrow: pools('scarecrow', 8, { receive: false }), leafpileA: pools('leafpileA', 90, { shadow: false }), leafpileB: pools('leafpileB', 90, { shadow: false }),
+      snowman: pools('snowman', 16, { receive: false }), snowrockA: pools('snowrockA', 50), snowrockB: pools('snowrockB', 50), snowrockC: pools('snowrockC', 40),
+    };
+    // winter's: the Christmas trees (the plazas', and the preview's)
     const W = winterL;
+    const trees = [...xmasTrees, ...(W ? [W.xmas] : [])], gifts = [...xmasGifts, ...(W ? [W.gifts] : [])];
+    if (trees.length) {
+      fixed('fir', trees);
+      fixed('xmas', trees, { shadow: false });
+      fixed('gifts', gifts);
+    }
     if (W) {
-      fixed('fir', [W.xmas]);
-      fixed('xmas', [W.xmas], { shadow: false });
-      fixed('gifts', [W.gifts]);
       fixed('snowman', W.men, { receive: false });
       for (const k of ['snowrockA', 'snowrockB', 'snowrockC']) fixed(k, W.rocks.filter((r) => r.kind === k));
     }
@@ -342,7 +387,8 @@ export function createSeasons(scene, world, start = null) {
     }
     for (const k in count) for (const im of treePools[k]) { im.count = count[k]; im.instanceMatrix.needsUpdate = true; }
     // the scarecrows and heaps nearest you
-    const dn = { scarecrow: 0, leafpileA: 0, leafpileB: 0 };
+    const dn = {};
+    for (const k in decorPools) dn[k] = 0;
     const dl = decor.map((d) => [d, (d.x - px) ** 2 + (d.z - pz) ** 2]).filter((e) => e[1] < TREE_SIGHT * TREE_SIGHT).sort((a, b) => a[1] - b[1]);
     for (const [d] of dl) {
       const ims = decorPools[d.kind];
@@ -354,7 +400,7 @@ export function createSeasons(scene, world, start = null) {
 
   /* ---------- the autumn walks out in the world: their trees and things join in as you come near ---------- */
   const seenWalks = new Set();
-  let walkT = 0, nearWalk = false;
+  let walkT = 0, nearWalk = false, nearWinter = false;
   function addWalks(px, pz) {
     const list = walksNear(px, pz, TREE_SIGHT + 420);
     nearWalk = list.some((w) => px > w.bx0 - TREE_SIGHT && px < w.bx1 + TREE_SIGHT && pz > w.bz0 - TREE_SIGHT && pz < w.bz1 + TREE_SIGHT);
@@ -384,15 +430,17 @@ export function createSeasons(scene, world, start = null) {
       if (h0 > Math.max(fa, wa)) continue;
       const s = sample(x, z);
       if (s.h < 1.0 || s.riv) continue;
-      const d = Math.hypot(x - px, z - pz), fade = 1 - Math.min(1, Math.max(0, (d - reach * 0.7) / (reach * 0.3)));
-      if (fade <= 0.02) continue;
+      // out at the edge of the patch they thin out rather than shrink (a shrinking tuft is what the eye catches)
+      const d = Math.hypot(x - px, z - pz), edge = (d - reach * 0.6) / (reach * 0.4);
+      if (edge > h1 * 1.0) continue;
+      const fade = 1;
       let kind, sc;
       if (fa > wa) {
         if (autumnL && (x - autumnL.cx) ** 2 + (z - autumnL.cz) ** 2 < 2.2) continue;
         if (pathAt(x, z) > 0.2) continue; // a walk's path: trodden bare
-        const drift = reedDrift(x, z);
-        kind = pick < drift * 0.9 ? 'reedsS' : pick < 0.8 ? 'grassA' : 'grassB';
-        sc = kind === 'reedsS' ? 0.85 + h2 * 0.4 : 0.8 + h2 * 0.6;
+        if (pick < reedDrift(x, z) * 0.9) continue; // silver grass: its own field (grass.js) does it, near and far
+        kind = pick < 0.8 ? 'grassA' : 'grassB';
+        sc = 0.8 + h2 * 0.6;
       } else {
         if (pick > 0.55) continue; // snow lies smooth between the tufts
         kind = pick < 0.35 ? 'wtuftA' : 'wtuftB';
@@ -524,6 +572,7 @@ export function createSeasons(scene, world, start = null) {
         if (Math.floor(s.x / CHUNK) === ccx + i && Math.floor(s.z / CHUNK) === ccz + j) c.solids.push({ x: s.x, z: s.z, r: s.r, top: Infinity });
       }
       // the land's own trees make room round the middles, and round the snowmen and the Christmas tree
+      for (const [hx, hz, hr] of hideAround) if (Math.abs(hx - px) < 90 && Math.abs(hz - pz) < 90) world.hideTreesNear(hx, hz, hr);
       if (sites) {
         world.hideTreesNear(sites.autumn.x, sites.autumn.z, 14);
         world.hideTreesNear(sites.winter.x, sites.winter.z, 16);
@@ -537,10 +586,10 @@ export function createSeasons(scene, world, start = null) {
     place,
     get sites() { return sites; },
     update(dt, px, py, pz) {
-      if ((walkT -= dt) <= 0) { walkT = 1.2; addWalks(px, pz); }
+      if ((walkT -= dt) <= 0) { walkT = 1.2; addWalks(px, pz); nearWinter = winterNear(px, pz); if (nearWinter) fetchModels(); }
       if (!built) return;
       const near2 = (c) => (px - c.x) ** 2 + (pz - c.z) ** 2 < (REGION_R + TREE_SIGHT) ** 2;
-      group.visible = nearWalk || (!!sites && (near2(sites.autumn) || near2(sites.winter)));
+      group.visible = nearWalk || nearWinter || (!!sites && (near2(sites.autumn) || near2(sites.winter)));
       if (!group.visible) return;
       showTrees(px, pz);
       showNear(px, pz);
