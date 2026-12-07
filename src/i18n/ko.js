@@ -373,7 +373,8 @@ export default {
 
   /* ---------- the first-visit walk ---------- */
   'Drag the left side of the screen to walk': '화면 왼쪽을 드래그해서 이동하세요', 'Walk with W A S D or the arrow keys': 'W A S D 또는 방향키로 이동하세요',
-  'New ground fills in your map': '새로 밟은 땅은 지도에 기록돼요', 'Camera settings': '카메라 설정', 'How the camera turns can be changed in Settings': '카메라 회전 방식은 설정에서 바꿀 수 있어요',
+  'New ground fills in your map': '새로 밟은 땅은 지도에 기록돼요', 'Camera settings': '카메라 설정', 'How the camera turns can be changed in Settings · tap the gear': '카메라 회전 방식은 설정에서 바꿀 수 있어요 · 톱니바퀴를 눌러 보세요',
+  'These two switches change how the camera turns': '이 두 스위치로 카메라 회전 방식을 바꿀 수 있어요',
   'Look around': '주변 둘러보기',
   'Drag the right side to turn the camera · pinch to zoom': '오른쪽 드래그로 시점 회전 · 핀치로 줌',
   'Drag with the mouse to turn · scroll to zoom': '마우스 드래그로 시점 회전 · 휠로 줌',
@@ -390,7 +391,7 @@ export default {
   'Morning in the meadow': '초원의 아침', 'Every long road starts with a few steps.': '먼 길도 첫걸음부터.',
   'Into the trees': '숲속으로', 'Wood keeps a traveller warm.': '나무는 여행자를 따뜻하게 지켜 줘요.',
   'Dusk falls': '해 질 녘', 'Make camp before the dark comes in.': '어두워지기 전에 캠프를 만들어요.',
-  'Dawn at the river': '새벽의 강가', 'Something is biting.': '물고기가 물었어요!',
+  'Dawn on the beach': '새벽의 바닷가', 'Something is biting.': '물고기가 물었어요!',
   'The road ahead': '앞으로의 길', 'Somewhere past those hills, no one has been yet.': '저 언덕 너머엔 아직 아무도 가 본 적 없는 곳이 있어요.',
   'Part {n} of {all}': '챕터 {n} / {all}', 'You know the basics': '기본은 다 익혔어요', 'The rest is out there': '나머지는 직접 찾아보세요',
   'Your map': '내 지도', 'This is all you’ve seen': '지금까지 본 곳은 여기까지예요',

@@ -1016,12 +1016,38 @@ function sounds(sky, dt) {
   sfx.update();
 }
 
+/* the little menus and panels: a tap anywhere outside the open one (an empty bit of screen, or another button)
+   puts it away; the other button then opens its own */
+{
+  const $id = (id) => document.getElementById(id);
+  const panels = [
+    ['campMenu', 'campBtn', () => setMenu(false)],
+    ['emoteMenu', 'emoteBtn', () => setEmoteMenu(false)],
+    ['travelMenu', 'travelBtn', () => setTravelMenu(false)],
+    ['rideMenu', 'rideBtn', () => vehicles.toggleMenu()],
+    ['bag', 'bagBtn', () => inventory.close()],
+    ['craft', null, () => crafting.close()],
+  ];
+  addEventListener('pointerdown', (e) => {
+    if (document.body.classList.contains('tour-lock')) return;
+    if (tour.active && (tour.step === 'camp' || tour.step === 'warm')) return; // the walk leads you through the Make menu itself
+    for (const [pid, bid, close] of panels) {
+      const p = $id(pid);
+      if (!p || p.hidden || p.contains(e.target)) continue;
+      const b = bid && $id(bid);
+      if (b && b.contains(e.target)) continue; // its own button toggles it
+      if ($id('travelDlg') && !$id('travelDlg').hidden && $id('travelDlg').contains(e.target)) continue; // a dialog it opened
+      close();
+    }
+  }, true);
+}
+
 /* settings, from the gear beside the clock */
 {
   const btn = document.getElementById('setBtn'), menu = document.getElementById('setMenu'), terms = document.getElementById('terms');
   const open = (on) => { menu.hidden = !on; btn.setAttribute('aria-expanded', String(on)); };
   btn.addEventListener('click', (e) => { e.stopPropagation(); open(menu.hidden); });
-  addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target) && !btn.contains(e.target)) open(false); });
+  addEventListener('pointerdown', (e) => { if (document.body.classList.contains('tour-lock')) return; if (!menu.hidden && !menu.contains(e.target) && !btn.contains(e.target)) open(false); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape') { open(false); terms.hidden = true; } });
   for (const b of menu.querySelectorAll('[data-setlang]')) {
     b.setAttribute('aria-pressed', String(b.dataset.setlang === curLang));

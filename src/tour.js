@@ -3,7 +3,7 @@
 //   1. a meadow in the morning: walk, look about, run, jump
 //   2. the forest at midday: chop a tree
 //   3. a clearing at dusk: make a campfire and sit by it
-//   4. the river at dawn: cast a line and land a fish
+//   4. a sea beach at dawn: cast a line and land a fish
 //   5. a high place in the late sun: the land going on and on, a light far off, and then the map —
 //      a little patch you've seen in all that you haven't. Nothing says "travel far"; it shows it.
 // Between scenes the screen goes dark, a title card names the next one, and you wake somewhere new.
@@ -41,7 +41,7 @@ const say = (touch, keys) => (TOUCH ? touch : keys);
 const STEPS = {
   walk: { text: 'Walk to the light', hint: say('Touch the left side of the screen: a joystick appears under your thumb · push it to walk', 'Walk with W A S D or the arrow keys') },
   look: { text: 'Look around', hint: say('Drag the right half of the screen to look around', 'Drag with the mouse to turn · scroll to zoom'), meter: true },
-  camset: { text: 'Camera settings', hint: 'How the camera turns can be changed in Settings', hl: ['setBtn'], meter: true },
+  camset: { text: 'Camera settings', hint: 'How the camera turns can be changed in Settings · tap the gear', hl: ['setBtn'] },
   run: { text: 'Break into a run', hint: say('Tap Run, then push the joystick', 'Hold Shift while you walk'), hl: ['runBtn'], meter: true },
   jump: { text: 'Jump', hint: say('Tap Jump', 'Press Space'), hl: ['jumpBtn'] },
   chop: { text: 'Chop down a tree', hint: say('Walk up to the glowing tree and tap Chop', 'Walk up to the glowing tree and press E'), hl: ['ctxBtn'] },
@@ -56,14 +56,14 @@ const SCENES = [
   { id: 'forest', name: 'Into the trees', line: 'Wood keeps a traveller warm.', time: 0.45, steps: ['chop'], cam: [0.28, 8] },
   { id: 'dusk', name: 'Dusk falls', line: 'Make camp before the dark comes in.', time: 0.762, steps: ['camp', 'warm'], cam: [0.36, 7.5] },
   // the bank grass is tall: look down over the shoulder at the water
-  { id: 'river', name: 'Dawn at the river', line: 'Something is biting.', time: 0.272, steps: ['cast', 'catch'], cam: [0.62, 7] },
+  { id: 'river', name: 'Dawn on the beach', line: 'Something is biting.', time: 0.272, steps: ['cast', 'catch'], cam: [0.62, 7] },
   // up high in the late sun, the camera level with the horizon
   { id: 'road', name: 'The road ahead', line: 'Somewhere past those hills, no one has been yet.', time: 0.69, steps: ['horizon'], cam: [0.16, 8] },
 ];
 const ALL = SCENES.flatMap((s) => s.steps);
 // what each step lets you do: only the control it teaches (fishing is the exception — free, on a short leash)
 const ALLOW = {
-  look: ['look'], camset: ['look'], walk: ['move'], run: ['move', 'run'], jump: ['jump'],
+  look: ['look'], camset: ['look'], walk: ['move', 'look'], run: ['move', 'run'], jump: ['jump'],
   chop: ['move', 'look'], camp: ['move', 'look'], warm: ['look'], horizon: ['look'],
 };
 const LEASH = 18; // m: how far you may wander from where you started fishing
@@ -100,7 +100,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
 
   let pausing = false; // between a Done! and the next goal
   let si = -1, step = -1, active = false, blocking = false, target = null, pulse = 0;
-  let turned = 0, runT = 0, warmT = 0, woodAt = 0, caught = false, leash = null;
+  let turned = 0, runT = 0, warmT = 0, woodAt = 0, caught = false, leash = null, camLock = 0;
   const fwd = new THREE.Vector3();
 
   dotsEl.innerHTML = ALL.map(() => '<i></i>').join('');
@@ -163,7 +163,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
   function guideHand(id, running) {
     if (id === 'walk') return hand('joy');
     if (id === 'look' || id === 'horizon') return hand('right');
-    if (id === 'camset') return hand('tap', $('setBtn'));
+    if (id === 'camset') return camLock ? hand('') : hand('tap', $('setBtn'));
     if (id === 'run') return running ? hand('joy') : hand('tap', $('runBtn'));
     if (id === 'jump') return hand('tap', $('jumpBtn'));
     if (id === 'chop') return ctx('chop') && !actions.busy ? hand('tap', ctxBtn) : hand(''); // no thumb on the stick here
@@ -176,6 +176,27 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
       if (st === 'off' && ctx('fish')) return hand('tap', ctxBtn);
     }
     return hand('');
+  }
+  /* the camera-settings step: tap the gear → the screen holds still for 2 s while the two camera switches in
+     Settings are ringed → Done, the panel closes, on to the next step */
+  const CAM_ROWS = ['setCamFollow', 'setCamSteer'];
+  function camStep(dt) {
+    const menu = $('setMenu');
+    if (!camLock) {
+      if (menu.hidden) return;
+      camLock = 0.5;
+      const tab = $('smTabSet'); if (tab && tab.getAttribute('aria-selected') !== 'true') tab.click(); // the Settings tab, not Friends
+      document.body.classList.add('tour-lock');
+      for (const id of CAM_ROWS) { const row = $(id) && $(id).closest('.sm-row'); if (row) { row.classList.add('tour-hl'); row.scrollIntoView({ block: 'nearest' }); } }
+      hintEl.textContent = tt('These two switches change how the camera turns');
+      return;
+    }
+    if (camLock < 1) camLock = performance.now(); // wall-clock: two real seconds, however the frames come
+    if (performance.now() - camLock < 2000) return;
+    document.body.classList.remove('tour-lock');
+    for (const el of document.querySelectorAll('.sm-row.tour-hl')) el.classList.remove('tour-hl');
+    if (!menu.hidden) $('setBtn').click(); // put the panel away
+    next();
   }
   function highlight(ids = []) {
     for (const el of document.querySelectorAll('.tour-hl')) el.classList.remove('tour-hl');
@@ -223,6 +244,28 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
   }
 
   /** a bank to fish from: dry, gentle ground with open water a few steps ahead; facing the water */
+  /** a sea beach: open sand with the sea in front and plenty of dry land behind (a river bank can leave you
+   *  stranded on a strip between channels) */
+  function beachSpot(cx, cz) {
+    for (let r = 20; r < 1600; r += 8) {
+      for (let a = 0; a < Math.PI * 2; a += 8 / r) {
+        const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, s = sample(x, z);
+        if (s.h < 0.3 || s.h > 2.0 || s.riv || biome(s) !== 'beach') continue;
+        for (let b = 0; b < Math.PI * 2; b += Math.PI / 12) {
+          const sb = Math.sin(b), cb = Math.cos(b);
+          let wet = false;
+          for (let d = 3; d <= 6.5 && !wet; d += 0.5) { const w = sample(x + sb * d, z + cb * d); wet = w.h < -0.8 && !w.riv; }
+          if (!wet || sample(x + sb * 1.2, z + cb * 1.2).h < 0.05) continue;
+          const far = sample(x + sb * 40, z + cb * 40);
+          if (far.h > -1 || far.riv) continue; // open sea out ahead, not a pond or a channel
+          let land = true; // and the beach runs back onto the land behind you
+          for (const d of [5, 12, 22, 35]) { const q = sample(x - sb * d, z - cb * d); if (q.h < 0.3 || q.riv) { land = false; break; } }
+          if (land) return { x, z, face: b };
+        }
+      }
+    }
+    return null;
+  }
   function bankSpot(cx, cz) {
     const g = findBank(cx, cz, 160);
     if (g) return { x: g.x, z: g.z, face: g.face };
@@ -308,7 +351,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     places.forest = treeSpot(bx, bz) || { ...openSpot(bx, bz, [[places.meadow.x, places.meadow.z]], 40), face: 0 };
     const taken = [[places.meadow.x, places.meadow.z], [places.forest.x, places.forest.z]];
     places.dusk = campSpot(bx, bz, taken) || campSpot(bx, bz, taken, false) || openSpot(bx, bz, taken, 30);
-    places.river = bankSpot(bx, bz);
+    places.river = beachSpot(bx, bz) || bankSpot(bx, bz); // fishing off a sea beach; a bank only if there is no beach about
     places.road = viewSpot(bx, bz);
   }
 
@@ -364,7 +407,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     document.body.classList.toggle('tour-make', id === 'camp' || id === 'warm');
     document.body.classList.toggle('tour-norun', i < ALL.indexOf('run'));   // buttons appear as they're taught
     document.body.classList.toggle('tour-nojump', i < ALL.indexOf('jump'));
-    turned = 0; runT = 0; warmT = 0;
+    turned = 0; runT = 0; warmT = 0; camLock = 0;
     if (id === 'cast') leash = { x: P.x, z: P.z }; else if (id !== 'catch') leash = null;
     if (id !== 'catch') caught = false;
     woodAt = progress.count('wood');
@@ -454,7 +497,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     box.hidden = true; skipBtn.hidden = true; card.hidden = true; card.classList.remove('low'); hand(''); highlight(); setTarget(null);
     document.body.classList.remove('tour-finale');
     if (map && map.open) map.toggle();
-    document.body.classList.remove('touring', 'tour-make', 'tour-norun', 'tour-nojump', 'tour-done');
+    document.body.classList.remove('touring', 'tour-make', 'tour-norun', 'tour-nojump', 'tour-done', 'tour-lock');
     fishing.setEasy(false); holdSky(false);
     onDone && onDone(completed);
   }
@@ -524,11 +567,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
 
       if (id === 'walk' && target && Math.hypot(target.x - P.x, target.z - P.z) < 2.6) return next();
       if (id === 'look') { meterEl.style.width = Math.min(100, (turned / 2.4) * 100) + '%'; if (turned >= 2.4) return next(); }
-      if (id === 'camset') { // a pointer at the gear for a few seconds (or until you open it)
-        warmT += dt;
-        meterEl.style.width = Math.min(100, (warmT / 8) * 100) + '%';
-        if (warmT >= 8 || !$('setMenu').hidden) return next();
-      }
+      if (id === 'camset') camStep(dt);
       if (id === 'run') {
         if (running && speed > 3.4) runT += dt;
         meterEl.style.width = Math.min(100, (runT / 1.8) * 100) + '%';

@@ -395,6 +395,9 @@ body.touring::before{content:"";position:fixed;left:0;right:0;top:0;height:calc(
 #tour:not([hidden]) .ob-main,#tour:not([hidden]) .ob-hint{animation:tr-rise .5s cubic-bezier(.2,.7,.2,1) both}
 /* a pulsing ring on the button the step is about */
 .tour-hl{animation:tr-ring 1.4s ease-out infinite!important}
+/* the tour holds the screen still for a moment (pointing something out): nothing can be pressed */
+body.tour-lock::after{content:"";position:fixed;inset:0;z-index:9999}
+.sm-row.tour-hl{border-radius:10px;background:rgba(242,181,79,.22);box-shadow:0 0 0 2px var(--amber)}
 @keyframes tr-ring{0%{box-shadow:0 0 0 0 rgba(242,181,79,.75)}70%{box-shadow:0 0 0 14px rgba(242,181,79,0)}100%{box-shadow:0 0 0 0 rgba(242,181,79,0)}}
 /* the ghost hand: drags on the screen ... */
 #tourFinger{position:fixed;z-index:6;pointer-events:none;bottom:calc(110px + var(--sb));width:120px;height:120px}
