@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { clamp, mix } from './noise.js';
 import { sample, biome, weights, winterAt } from './world.js';
 import { ChunkManager } from './chunks.js';
-import { createFarLand, FAR_REACH } from './farland.js';
 import { createEnvironment } from './sky.js';
 import { createCharacter, loadSpec } from './character/character.js';
 import { DEFAULT_SPEC } from './character/parts.js';
@@ -101,8 +100,6 @@ const draw = (now) => post.render(scene, camera, now / 1000, env.light.dusk, env
 
 const env = createEnvironment(scene);
 const world = new ChunkManager(scene);
-const farLand = createFarLand(scene); // paragliding: the land out to the horizon
-let farView = 0; // 0..1, eases in while flying
 const DEBUG = new URLSearchParams(location.search); // testing aid: ?at=x,z  &t=0..1 (clock)  &w=weather  &net=local (tabs see each other)  &as=<id> (stand in for an account)
 const NET_LOCAL = DEBUG.get('net') === 'local';
 syncClock();
@@ -1306,13 +1303,6 @@ function step(now) {
   world.update(P.x, P.z);
   world.pump(2);
   world.cull(camera, P.x, P.z);
-  // up on the wing the view opens out over the far land; it closes again gently once you land
-  farView += ((glider.active ? 1 : 0) - farView) * Math.min(1, dt * (glider.active ? 0.6 : 1.2));
-  if (farView < 0.002) farView = 0;
-  farLand.update(P.x, P.z, farView);
-  env.setReach(farView);
-  const far = 320 + farView * (FAR_REACH + 80 - 320);
-  if (Math.abs(camera.far - far) > 4) { camera.far = far; camera.updateProjectionMatrix(); }
   windTime.value = now / 1000;
   rimLight.value = 0.06 + 0.3 * env.light.day;
   grass.update(P.x, P.z);
