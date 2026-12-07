@@ -508,6 +508,75 @@ def leafpile(name, sd, radius, height, n):
 leafpile('leafpileA', 61, 0.75, 0.32, 100)
 leafpile('leafpileB', 67, 1.2, 0.2, 115)
 
+# ================================================================ metasequoias (메타세쿼이아): tall narrow cones in copper and rust
+# The avenue tree: a straight trunk with fluted buttresses at the foot, whorls of thin level limbs climbing it,
+# and a narrow cone of feathery sprays (cards wearing a fine-needled texture, seqleaf_vc) — brick-red low and
+# inside, coppery orange where the sun catches the outside, a little paler toward the spire.
+MAT['seqleaf_vc'] = vc_mat('seqleaf_vc')
+SEQ = [(0.66, 0.25, 0.10), (0.78, 0.36, 0.13), (0.58, 0.21, 0.09), (0.86, 0.47, 0.18), (0.72, 0.31, 0.15)]
+
+def seq_bark(top):
+    # reddish-brown, darker at the foot (the game's bark texture is multiplied by this)
+    return lambda p, t: (lambda k: (k, k * 0.76, k * 0.64))(0.5 + 0.55 * min(1.0, p.z / max(1.0, top * 0.45)))
+
+def cone_crown(b, z0, z1, R, count, size, palette):
+    H = z1 - z0
+    patches = [(V(random.uniform(-1, 1), random.uniform(-1, 1), random.uniform(0, 1)), random.randrange(len(palette))) for _ in range(9)]
+    for _ in range(count):
+        tt = random.random() ** 0.85
+        z = z0 + H * tt
+        Rz = R * (1 - tt) ** 0.92 + 0.12
+        a = random.random() * 6.283
+        r = Rz * (0.35 + 0.65 * random.random() ** 0.45)   # most near the outside of the cone
+        z += 0.28 * math.sin(z * 2.6 + a * 0.5)            # loosely tiered, like the sprays on the real tree
+        p = V(math.cos(a) * r, math.sin(a) * r, z)
+        out = V(math.cos(a), math.sin(a), R / H * 1.2).normalized()
+        facing = (out * 0.7 + rand_unit() * 0.3).normalized()
+        sz = size * (0.5 + 0.5 * (1 - tt)) * (0.85 + random.random() * 0.3)
+        up = (V(0, 0, 1) + out * 0.25).normalized(); up = up - facing * up.dot(facing)
+        up = up.normalized() if up.length > 1e-3 else V(0, 0, 1)
+        side = up.cross(facing).normalized(); base = p - up * (sz * 0.4)
+        cs = [base - side * sz / 2, base + side * sz / 2, base + side * sz / 2 + up * sz, base - side * sz / 2 + up * sz]
+        rel = V(p.x / R, p.y / R, tt)
+        col = palette[min(patches, key=lambda q: (q[0] - rel).length)[1]]
+        col = mixc(col, (0.92, 0.58, 0.24), sstep(0.55, 1.0, tt) * 0.35)   # paler, more golden up at the spire
+        jit = 0.9 + random.random() * 0.2
+        cols, ns = [], []
+        for c in cs:
+            q = min(1.0, math.hypot(c.x, c.y) / max(0.2, Rz))
+            k = (0.48 + 0.62 * q) * jit * (0.86 + 0.2 * tt)
+            cols.append((min(1, col[0] * k), min(1, col[1] * k), min(1, col[2] * k)))
+            ns.append(V(c.x / R, c.y / R, 0.35 + 0.4 * tt))
+        b.face(cs, [(0, 0), (1, 0), (1, 1), (0, 1)], cols, ns)
+
+def sequoia(name, sd, h=16.0, r0=0.44, base=2.4, R=2.25, cards=430):
+    random.seed(sd)
+    t = Build(name + '_trunk')
+    ph = random.random() * 6.283
+    path = [V(math.sin(i * 0.9 + ph) * 0.025, math.cos(i * 0.7) * 0.02, i / 14 * h) for i in range(15)]
+    path[0].z = -0.25
+    def rmod(tt, a):
+        foot = max(0.0, 1 - tt * 5) ** 2.2
+        flute = max(0.0, math.cos(6 * a + ph)) ** 1.4
+        return 1 + foot * (0.2 + 1.25 * flute) + 0.035 * math.sin(a * 11 + tt * 40)
+    tube(t, path, lambda tt: r0 * (1 - tt) ** 0.85 + 0.025, seg=14, colour=seq_bark(h), rmod=rmod)
+    for i in range(16):  # whorls of limbs, level low down and lifting toward the top
+        tt = i / 15; z = base + 0.3 + (h - 2.4 - base) * tt
+        Rz = R * (1 - tt) ** 0.92
+        if Rz < 0.7: continue
+        for k in range(4):
+            a = i * 2.39 + k * 1.571 + random.uniform(-0.3, 0.3)
+            to = V(math.cos(a) * Rz * 0.82, math.sin(a) * Rz * 0.82, z + Rz * (0.05 + 0.3 * tt))
+            limb(t, V(0, 0, z), to, 0.03 + Rz * 0.012, h, droop=0.12 * (1 - tt))
+    t.finish('bark_vc')
+    l = Build(name + '_crown')
+    cone_crown(l, base, h + 0.6, R, cards, 2.05, SEQ)
+    litter(l, 70, 2.8, SEQ)  # fallen needles, rust on the ground
+    l.finish('seqleaf_vc')
+
+sequoia('seqA', 51)
+sequoia('seqB', 67, h=13.8, r0=0.38, base=2.1, R=1.95, cards=360)
+
 # ---------------------------------------------------------------- export
 for o in scene.objects: print(o.name, len(o.data.polygons), 'faces')
 bpy.ops.object.select_all(action='SELECT')

@@ -18,6 +18,8 @@ import { meetingCamps, busiestCamp, spotNear, HUB_NEAR } from './hubs.js';
 import { createFriends } from './friends.js';
 import { createGrass } from './grass.js';
 import { createSeasons } from './seasons.js';
+import { createCompassView } from './compassView.js';
+import { walkOf, walkAt, walksNear, WALK_KINDS } from './walks.js';
 import { windTime, rimLight } from './wind.js';
 import { createFx } from './fx.js';
 import { createCampfires } from './campfire.js';
@@ -35,7 +37,7 @@ import { createGlider } from './glider.js';
 import { createVehicles, VEHICLES } from './vehicles.js';
 import { models } from './glb.js';
 import { createMines, sitesNear as mineSites } from './mines.js';
-import { createCrafting, GEAR_ORDER } from './crafting.js';
+import { createCrafting, GEAR_ORDER, GEAR, GEAR_ICON } from './crafting.js';
 import { createAutomaton } from './automaton.js';
 import { createRuins, sitesNear as ruinSites } from './ruins.js';
 import { createLookouts } from './lookouts.js';
@@ -144,7 +146,7 @@ hero.apply(FIRST_VISIT ? randomSpec() : DEFAULT_SPEC).catch(() => { /* retried w
 const progress = createProgress();
 const grass = createGrass(scene);
 // ?autumn / ?winter: the season previews (an autumn and a winter region near the start; you begin in the one named)
-const seasons = DEBUG.has('autumn') || DEBUG.has('winter') ? createSeasons(scene, world, DEBUG.has('winter') ? 'winter' : 'autumn') : null;
+const seasons = createSeasons(scene, world, DEBUG.has('winter') ? 'winter' : DEBUG.has('autumn') ? 'autumn' : null); // the autumn walks, always
 const fx = createFx(scene);
 const fires = createCampfires(scene, fx);
 const forestry = createForestry(world);
@@ -207,6 +209,7 @@ const map = createMap(progress, () => P, {
   getSpotted: () => lookouts.spottedFires,
   getOnline: () => net.onlinePeers,
   getHubs: () => meetingCamps(),
+  getWalks: (x, z, r) => walksNear(x, z, r),
   isFriend: (peerId) => { const a = friends.accountOf(peerId); return !!a && friends.relation(a) === 'friend'; },
   placeNote: () => (placeFirst ? (placeFirst === 'you' ? tt('you found this region first') : tt('first found by {name}', { name: placeFirst })) : ''),
   onTravel: travelTo,
@@ -215,6 +218,25 @@ const inventory = createInventory(progress, {
   canCook: () => actions.sitting && actions.fire && fires.isLit(actions.fire),
   onCook: cook,
   bitingNow: () => fishing.bitingNow(),
+  // the gear you have made lives in the bag too; the compass comes out with a double tap
+  gear: () => { try { return gearOwned(); } catch { return []; } }, // (crafting is set up a little further down)
+  onGear: (id) => { if (id === 'compass') { inventory.close(); compassView.show(); document.body.classList.add('compass-out'); } },
+});
+const compassAim = { t: 0, x: 0, z: 0, site: null };
+function gearOwned() {
+  return GEAR_ORDER.filter((id) => crafting.has(id)).map((id) => ({ id, name: GEAR[id].name, desc: GEAR[id].text, icon: GEAR_ICON[id], use: id === 'compass' }));
+}
+const compassView = createCompassView({
+  getView: () => {
+    // the nearest mine within a few kilometres (looked up again once a second, or after a long step)
+    const now = performance.now();
+    if (now > compassAim.t || Math.hypot(P.x - compassAim.x, P.z - compassAim.z) > 40) {
+      const site = sitesWithin('mine', P.x, P.z, 3000)[0];
+      Object.assign(compassAim, { t: now + 1000, x: P.x, z: P.z, site: site ? { x: site.x, z: site.z } : null });
+    }
+    return { bearing: cam.yaw + Math.PI, x: P.x, z: P.z, target: compassAim.site }; // the camera looks back along its offset
+  },
+  onClose: () => document.body.classList.remove('compass-out'),
 });
 // making and building takes a few seconds: one gauge for gear, a tent, a telescope and a raft
 const work = createWork({ progress, rate: DEBUG.has('fast') ? 12 : 1 }); // ?fast: for screenshots and testing
@@ -237,7 +259,7 @@ const glider = createGlider({ scene, P, progress, models, fx }); // paragliding 
 const vehicles = createVehicles({ scene, P, progress, world, fires, fx, build: work, mountOnSummon: true }); // called behind the gauge, ridden at once, stowed on stepping off
 physics.setHulls(() => [...raft.colliders(), ...vehicles.colliders()]); // a raft and a parked ride are things you walk into
 // gear made from what you bring back (see crafting.js), and the mines that ask whether you carry it
-const crafting = createCrafting({ progress, P, build: work, onMade: (id) => { if (id === 'lantern') hero.lanternBoost(crafting.bonus('lantern')); } });
+const crafting = createCrafting({ progress, P, build: work, onMade: (id) => { if (id === 'lantern') hero.lanternBoost(crafting.bonus('lantern')); inventory.refresh(); } });
 if (crafting.has('lantern')) hero.lanternBoost(crafting.bonus('lantern'));
 // mines in the mountains: a timbered mouth, a stone tunnel and seams of ore to work (see mines.js)
 const mines = createMines({ scene, world, P, progress, fx, hero, hasGear: (id) => crafting.has(id) });
@@ -1314,6 +1336,8 @@ function step(now) {
 }
 
 let socialT = 0, hudT = 0, radarT = 0;
+const walksGreeted = new Set();
+const WALK_BLURB = { sequoia: 'Tall copper trees line the path on both sides', reeds: 'A path winding through a sea of silver grass', maple: 'The path is deep in fallen maple leaves' };
 const rmArrow = document.getElementById('rmArrow');
 const radarCv = document.getElementById('radarCv');
 const buffsEl = document.getElementById('buffs');
@@ -1328,7 +1352,13 @@ function socialTick(dt) {
   if ((hudT -= dt) <= 0) {
     hudT = 0.5;
     buffsEl.innerHTML = buffChips(progress).map((t) => `<span>${t}</span>`).join('');
-    compassEl.hidden = !crafting.has('compass');
+    // stepping onto an autumn walk: its name, once a visit
+    const wk = walkAt(P.x, P.z);
+    if (wk && wk.d < wk.w.K.half * 0.8 && !walksGreeted.has(wk.w.id)) {
+      walksGreeted.add(wk.w.id);
+      progress.toast('Place', tt(wk.w.K.name), tt(WALK_BLURB[wk.w.kind]));
+    }
+    compassEl.hidden = true; // the compass is an item now: taken out of the bag (compassView.js)
     if (!compassEl.hidden) {
       const site = mines.nearestSite(P.x, P.z);
       if (!site) compassEl.textContent = tt('Compass · no mine nearby');
@@ -1374,7 +1404,14 @@ function begin(cont) {
   wdb.myCamps().then((list) => { if (list.length) myCamps = list; });
   wdb.nearby(P.x, P.z, true).then(loadNearby);
   if (!cont && DEBUG.has('at')) { const [x, z] = DEBUG.get('at').split(',').map(Number); if (isFinite(x) && isFinite(z)) { P.x = x; P.z = z; } }
-  if (seasons) { const a = seasons.place(P.x, P.z); P.x = a.x; P.z = a.z; P.face = a.face; cam.yaw = a.face + Math.PI; }
+  if (DEBUG.has('walk')) { // testing aid: ?walk=sequoia|reeds|maple starts you at the nearest such walk, looking down it
+    const kind = DEBUG.get('walk'), list = [];
+    for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) { const w = walkOf(i, j); if (w && (!WALK_KINDS[kind] || w.kind === kind)) list.push(w); }
+    list.sort((a, b) => Math.hypot(a.mid.x - P.x, a.mid.z - P.z) - Math.hypot(b.mid.x - P.x, b.mid.z - P.z));
+    const w = list[0];
+    if (w) { P.x = w.pts[4]; P.z = w.pts[5]; P.face = Math.atan2(w.pts[8] - w.pts[4], w.pts[9] - w.pts[5]); cam.yaw = P.face + Math.PI; }
+  }
+  if (DEBUG.has('autumn') || DEBUG.has('winter')) { const a = seasons.place(P.x, P.z); P.x = a.x; P.z = a.z; P.face = a.face; cam.yaw = a.face + Math.PI; }
   if (DEBUG.has('t')) pinTime(parseFloat(DEBUG.get('t')) || 0);
   if (DEBUG.has('lvl')) progress.state.lvl = Math.max(1, parseInt(DEBUG.get('lvl'), 10) || 1); // testing aid
   if (DEBUG.has('wood')) progress.addItem('wood', parseInt(DEBUG.get('wood'), 10) || 0);

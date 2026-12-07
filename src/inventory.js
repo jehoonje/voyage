@@ -74,13 +74,14 @@ for (const [id, sp] of Object.entries(SPECIES)) {
 
 const TERRAINS = ['meadow', 'forest', 'jungle', 'beach', 'desert', 'river', 'sea', 'mountain', 'snow'];
 
-export function createInventory(progress, { canCook, onCook, bitingNow } = {}) {
+export function createInventory(progress, { canCook, onCook, bitingNow, gear = () => [], onGear = () => {} } = {}) {
   const $ = (id) => document.getElementById(id);
   const btn = $('bagBtn'), panel = $('bag'), list = $('bagList'), empty = $('bagEmpty'), badge = $('bagCount'), pickup = $('pickup');
   let tab = 'bag';
 
   function renderBag() {
     const rows = Object.keys(ITEMS).filter((id) => progress.count(id) > 0);
+    const owned = gear();
     const total = rows.reduce((s, id) => s + progress.count(id), 0);
     badge.hidden = total === 0;
     badge.textContent = total > 99 ? '99+' : total;
@@ -89,8 +90,10 @@ export function createInventory(progress, { canCook, onCook, bitingNow } = {}) {
     const mines = progress.minesFound ? progress.minesFound() : 0;
     $('bagSlots').textContent = tt('{used} / {max} slots', { used: sl.used, max: sl.max }) + (cook ? ' · ' + tt('Cook a fish here for a boost') : '')
       + (mines ? ' · ' + ttn(mines, '{n} mine found', '{n} mines found') : '');
-    empty.hidden = rows.length > 0;
-    list.innerHTML = rows.map((id) => {
+    empty.hidden = rows.length + owned.length > 0;
+    // the gear you have made first (it takes no slot); the compass can be taken out
+    list.innerHTML = owned.map((g) => `<li class="gear" data-gear="${g.id}"><span class="ico">${g.icon}</span><span class="txt"><b>${tt(g.name)}</b><small>${tt(g.desc)} <em>${tt('Takes no slot')}</em></small></span>`
+      + `<span class="num">×1${g.use ? `<em>${tt('Double-tap to take it out')}</em>` : ''}</span></li>`).join('') + rows.map((id) => {
       const it = ITEMS[id];
       const use = cook && it.species ? `<button class="use" data-cook="${it.species}">${tt('Cook')}</button>` : '';
       const desc = it.free ? `${tt(it.desc)} <em>${tt('Takes no slot')}</em>` : tt(it.desc);
@@ -157,6 +160,16 @@ export function createInventory(progress, { canCook, onCook, bitingNow } = {}) {
   $('bagClose').addEventListener('click', () => setOpen(false));
   panel.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab); });
   list.addEventListener('click', (e) => { const b = e.target.closest('[data-cook]'); if (b && onCook) onCook(b.dataset.cook); });
+  // a double tap (or double click) on a piece of gear uses it: two taps on the same row in quick succession
+  let lastTap = { id: null, t: 0, x: 0, y: 0 };
+  list.addEventListener('pointerup', (e) => {
+    const row = e.target.closest('[data-gear]');
+    if (!row) return;
+    const now = performance.now(), id = row.dataset.gear;
+    if (id === lastTap.id && now - lastTap.t < 420 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) { lastTap.id = null; onGear(id); return; }
+    lastTap = { id, t: now, x: e.clientX, y: e.clientY };
+  });
+  list.addEventListener('dblclick', (e) => e.preventDefault()); // no zoom or text selection on the double tap
   progress.onItems(render);
   addEventListener('keydown', (e) => { if (document.body.classList.contains('touring') || e.target.tagName === 'INPUT') return; if (e.code === 'KeyI') setOpen(panel.hidden); if (e.code === 'KeyG') setOpen(panel.hidden || tab !== 'fish', 'fish'); });
   render();

@@ -30,7 +30,7 @@ export const GEAR_ORDER = ['pickaxe', 'lantern', 'boots', 'compass'];
 
 const STUFF = { wood: 'Wood', iron: 'Iron ore', copper: 'Copper ore', coal: 'Coal', quartz: 'Crystal' };
 const ORE_NAME = (id) => tt(STUFF[id] || (ORES[id] ? ORES[id].label : id));
-const ICON = {
+export const GEAR_ICON = {
   pickaxe: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 33l16-16" stroke="#8a5a32" stroke-width="3" stroke-linecap="round"/><path d="M18 12c6-5 12-4 16 1-5 1-8 3-10 6z" fill="#b9c0c6"/><path d="M20 16c-3-4-8-5-12-3 4 1 6 3 7 6z" fill="#98a1a8"/></svg>`,
   lantern: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M17 10h6M16 14h8l2 16H14z" fill="#c9a06a"/><path d="M16 16h8l1.4 12H14.6z" fill="#ffd98a" opacity=".85"/><path d="M20 6a4 4 0 014 4h-8a4 4 0 014-4z" fill="none" stroke="#9aa3a8" stroke-width="2"/></svg>`,
   boots: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M12 8h8v14l8 5v5H10V8z" fill="#7a5532"/><path d="M10 28h18v4H10z" fill="#4b3a26"/><path d="M14 12h4M14 17h4" stroke="#c9a06a" stroke-width="1.4"/></svg>`,
@@ -62,7 +62,7 @@ export function createCrafting({ progress, onMade, build = null, P = null }) {
     list.innerHTML = GEAR_ORDER.map((id) => {
       const g = GEAR[id], own = has(id), ok = canMake(g.cost);
       const right = own ? `<span class="num">${tt('Made')}</span>` : `<button class="use" data-make="${id}"${ok ? '' : ' disabled'}>${tt('Make')}</button>`;
-      return `<li class="${own ? '' : ok ? '' : 'locked'}"><span class="ico">${ICON[id]}</span>`
+      return `<li class="${own ? '' : ok ? '' : 'locked'}"><span class="ico">${GEAR_ICON[id]}</span>`
         + `<span class="txt"><b>${tt(g.name)}</b><small>${tt(g.text)} · ${own ? tt(g.at) : costLine(g.cost)}</small></span>${right}</li>`;
     }).join('');
   }

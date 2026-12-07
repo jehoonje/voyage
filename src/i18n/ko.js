@@ -581,4 +581,14 @@ export default {
   'A friend code is 6 letters and numbers': '친구 코드는 영문·숫자 6자리예요',
   'Try again in a moment': '잠시 후 다시 시도해 주세요',
   'Could not reach the server · try again': '서버에 연결할 수 없어요 · 다시 시도해 주세요',
+  // autumn walks, the compass
+  'Double-tap to take it out': '두 번 탭하면 꺼내요',
+  'Place': '장소',
+  'Put the compass away': '나침반 넣기',
+  'Metasequoia avenue': '메타세쿼이아길',
+  'Silver-grass path': '갈대밭길',
+  'Maple path': '단풍길',
+  'Tall copper trees line the path on both sides': '붉게 물든 메타세쿼이아가 길 양옆으로 늘어서 있어요',
+  'A path winding through a sea of silver grass': '은빛 갈대가 물결치는 들판 사이로 길이 나 있어요',
+  'The path is deep in fallen maple leaves': '떨어진 단풍잎이 길 위에 수북이 쌓여 있어요',
 };

@@ -6,10 +6,11 @@
 // Wind, gusts, distance fade and "push away from the player" run on the GPU.
 import * as THREE from 'three';
 import { hash2, vnoise, sstep } from './noise.js';
-import { sample, biome, groundColor, splat, AUTUMN, autumnAt, reedDrift } from './world.js';
+import { sample, biome, groundColor, splat, autumnAt, reedDrift, litterAt, pathAt, autumnNear } from './world.js';
 import { windTime } from './wind.js';
 import { natureTextures, blades, silverGrass, fallenLeaves } from './textures.js';
 import { meetingCamps } from './hubs.js';
+import { walkAt } from './walks.js';
 
 const touch = matchMedia('(pointer: coarse)').matches;
 
@@ -133,6 +134,7 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
   }
 
   return {
+    set visible(v) { mesh.visible = v; },
     setLight(amb, sun, fire) {
       uniforms.uAmb.value.copy(amb);
       uniforms.uSun.value.copy(sun);
@@ -239,11 +241,12 @@ export function createGrass(scene) {
       place(x, z, r, s, out, jx) {
         const a = autumnAt(x, z);
         if (!a || jx >= a || s.h < 0.6) return 0;
+        if (jx < pathAt(x, z) * 1.2) return 0; // a walk's path: trodden bare
         const b = biome(s), dens = GRASS_DENSITY[b] || 0;
         if (!dens || b === 'beach') return 0;
         splat(s, sw, 0);
         if (r >= dens * sw[0] * 0.85) return 0; // a little thinner than summer's, so the tufts and seed heads show
-        const lit = AUTUMN.litterAt ? AUTUMN.litterAt(x, z) : 0;
+        const lit = litterAt(x, z);
         if (jx < lit * 0.85) return 0; // under the maples the grass gives way to a carpet of leaves
         const v = 0.85 + r * 0.3;
         out[0] = 1.05 * v; out[1] = 0.98 * v; out[2] = 0.9 * v;
@@ -274,21 +277,26 @@ export function createGrass(scene) {
       place(x, z, r, s, out, jx) {
         const a = autumnAt(x, z);
         if (!a || s.h < 0.8 || s.riv) return 0;
-        const k = AUTUMN.litterAt ? AUTUMN.litterAt(x, z) : 0;
+        const k = litterAt(x, z);
         if (r >= a * Math.min(1, k * 1.4)) return 0;
-        const v = 0.85 + jx * 0.3;
-        out[0] = v; out[1] = v; out[2] = v;
+        const v = 0.85 + jx * 0.3, w = walkAt(x, z);
+        if (w && w.w.kind === 'sequoia') { out[0] = v; out[1] = 0.6 * v; out[2] = 0.42 * v; } // rust needles, not red maple leaves
+        else { out[0] = v; out[1] = v; out[2] = v; }
         return 1.0 + r * 0.5;
       },
     });
     fields.push(litter);
-    if (light) for (const f of [fall, silver, litter]) f.setLight(...light);
+    autumnFields = [fall, silver, litter];
+    if (light) for (const f of autumnFields) f.setLight(...light);
   }
+  let autumnFields = [], awake = false, checkAt = 0;
   return {
     setLight(amb, sun, fire) { light = [amb, sun, fire]; for (const f of fields) f.setLight(amb, sun, fire); },
     update(px, pz) {
-      if (!fall && AUTUMN.r) makeFall();
-      for (const f of fields) f.update(px, pz);
+      // the autumn fields only wake near autumn ground (a walk, or the preview): asleep they cost nothing
+      const now = performance.now();
+      if (now > checkAt) { checkAt = now + 700; awake = autumnNear(px, pz, 160); if (awake && !fall) makeFall(); for (const f of autumnFields) f.visible = awake; }
+      for (const f of fields) if (awake || !autumnFields.includes(f)) f.update(px, pz);
     },
   };
 }
