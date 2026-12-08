@@ -5,6 +5,7 @@
 //
 //   node tools/lookouts-test.mjs
 import * as THREE from 'three';
+import '../src/mines.js'; // the game's own load order (mines → landmarks → lookouts), as main.js has it
 import { createLookouts, site, sitesNear, LOOKOUT_CELL, SCOPE_CELLS, SPOT_M, HAMMOCK_REST, HAMMOCK_BUFF } from '../src/lookouts.js';
 import { sitesWithin } from '../src/landmarks.js';
 import { sample, biome } from '../src/world.js';
