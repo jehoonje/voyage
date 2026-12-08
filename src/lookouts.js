@@ -1,7 +1,8 @@
 // Treehouse lookouts: a great oak in the forest or the jungle with a cabin and a deck in its arms, a
 // ladder up to it, a brass spyglass on the deck and a hammock slung in the shade below.
 //
-//   E at the ladder's foot   climb up (and E at its head, climb down; or just jump off the deck)
+//   E at the ladder's foot   climb up (and E at its head, climb down: the ladder is the only way down — the rail
+//                            runs all round the deck, too high to jump)
 //   E at the spyglass        look out over the treetops: the land all around is charted at once, and
 //                            the ruins, mines and other explorers' fires within sight go on your map
 //   E by the hammock         lie in it: a gentle swing, and after a little while the road feels shorter
@@ -28,7 +29,6 @@ const DECK = { x0: -1.9 * K, x1: 3.5 * K, z0: -1.5 * K, z1: 2.9 * K };
 const CABIN = { x0: 0.3 * K, x1: 3.5 * K, z0: -0.55 * K, z1: 2.85 * K };
 const TRUNK = { x: -0.4 * K, z: -0.2 * K, r: 0.7 * K };
 const LADDER = { x: -1.0 * K, top: 2.9 * K, foot: 4.35 * K }; // its rails meet the deck at z = top, the ground at z = foot
-const GAP = [-1.45 * K, -0.55 * K]; // no railing at the head of the ladder
 const SCOPE = { x: -1.45 * K, z: 1.35 * K, stand: -0.42 * K }; // the spyglass, and where you stand at it (x)
 const SCOPE_H = 1.5; // the tube's axis above the deck: over the rail, at eye height
 const HAMMOCK = { x: 5.6 * K, z: 0.7 * K, len: 3.4, bed: 0.62 }; // along z; the bed this high at its middle
@@ -143,11 +143,12 @@ export function createLookouts({ scene, world, P, progress, sitesWithin = () => 
     for (let lz = CABIN.z0 + 0.5; lz <= CABIN.z1 - 0.4; lz += 0.8) for (let lx = CABIN.x0 + 0.5; lx <= CABIN.x1 - 0.4; lx += 0.8) push(lx, lz, 0.6, Infinity);
     push(TRUNK.x, TRUNK.z, TRUNK.r, Infinity);
     push(SCOPE.x, SCOPE.z, 0.22, top + 1.3); // the spyglass's post
-    // the railing round the open sides: low walls a deck-walker cannot step over (none at the ladder's head)
-    const railTop = top + 1.05;
+    // the railing round the open sides: walls a deck-walker can neither step nor jump over, and across the head of
+    // the ladder too (the way down is the ladder: Climb down)
+    const railTop = top + 2.6;
     for (let lz = DECK.z0 + 0.15; lz <= DECK.z1 - 0.1; lz += 0.35) push(DECK.x0 + 0.12, lz, 0.22, railTop); // west
     for (let lx = DECK.x0 + 0.15; lx <= CABIN.x1; lx += 0.35) push(lx, DECK.z0 + 0.12, 0.22, railTop); // north
-    for (let lx = DECK.x0 + 0.15; lx <= CABIN.x0; lx += 0.35) if (lx < GAP[0] || lx > GAP[1]) push(lx, DECK.z1 - 0.12, 0.22, railTop); // south
+    for (let lx = DECK.x0 + 0.15; lx <= CABIN.x0; lx += 0.35) push(lx, DECK.z1 - 0.12, 0.22, railTop); // south, the ladder's head included
     // the hammock's stand: its two ends
     for (const e of [-1, 1]) push(HAMMOCK.x, HAMMOCK.z + e * (HAMMOCK.len / 2 - 0.2), 0.3, L.hammockAt.y + 1.4);
     return L;

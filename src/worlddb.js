@@ -75,6 +75,19 @@ export function createWorldDB({ offline = false } = {}) {
         return data && data.length ? { ok: true, from: data[0].owner_name || '', message: data[0].message || '' } : { ok: false };
       } catch { return null; }
     },
+    /* ---- visits: every start of the game counts once; how many today (Korean time) ---- */
+    async countVisit() {
+      if (offline) return null;
+      try { const { data, error } = await supabase.rpc('count_visit'); return error ? null : data; } catch { return null; }
+    },
+    async visitsToday() {
+      if (offline) return null;
+      try {
+        const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+        const { data } = await supabase.from('daily_visits').select('count').eq('day', day).maybeSingle();
+        return data ? data.count : 0;
+      } catch { return null; }
+    },
     /* ---- the feedback box: anyone sends (read from the dashboard for now) ---- */
     async sendFeedback({ kind, body, name, lvl }) {
       if (offline) return true;

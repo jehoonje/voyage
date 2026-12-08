@@ -704,6 +704,14 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
       if (reason) { say(v, reason); v.spd *= 0.6; }
       v.lastReason = reason;
     } else v.lastReason = '';
+    // knocked by another ride (bumps.js): thrown back along the knock, spinning a little, until it dies away
+    if (v.kx || v.kz || v.kspin) {
+      const nx = v.x + (v.kx || 0) * dt, nz = v.z + (v.kz || 0) * dt;
+      if (!clear(v, nx, nz, v.hdg)) { v.x = nx; v.z = nz; } else { v.kx = 0; v.kz = 0; }
+      v.hdg = angle(v.hdg + (v.kspin || 0) * dt);
+      const k = Math.exp(-3.2 * dt); v.kx = (v.kx || 0) * k; v.kz = (v.kz || 0) * k; v.kspin = (v.kspin || 0) * Math.exp(-4 * dt);
+      if (Math.hypot(v.kx, v.kz) < 0.05 && Math.abs(v.kspin) < 0.05) v.kx = v.kz = v.kspin = 0;
+    }
     place(v, dt);
 
     // a ride is not a walk: it carries you, so your feet go where it goes

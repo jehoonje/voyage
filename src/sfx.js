@@ -175,6 +175,26 @@ function createSfx() {
       src.connect(gain).connect(master);
       src.start();
     },
+    /** two rides knocking together, bumper-car style: a rubbery thump and a springy boing (made here, no file).
+     *  k 0..1: how hard */
+    bump(k = 0.6) {
+      if (!ctx || !on || ctx.state !== 'running') return;
+      const t = ctx.currentTime, out = ctx.createGain();
+      out.gain.value = Math.min(1, 0.35 + 0.65 * k) * 2.6; out.connect(master);
+      const thump = ctx.createOscillator(), tg = ctx.createGain();
+      thump.type = 'sine'; thump.frequency.setValueAtTime(150, t); thump.frequency.exponentialRampToValueAtTime(52, t + 0.18);
+      tg.gain.setValueAtTime(0.9, t); tg.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      thump.connect(tg).connect(out); thump.start(t); thump.stop(t + 0.24);
+      const boing = ctx.createOscillator(), bg = ctx.createGain(), wob = ctx.createOscillator(), wg = ctx.createGain();
+      boing.type = 'triangle'; boing.frequency.setValueAtTime(330 + Math.random() * 60, t); boing.frequency.exponentialRampToValueAtTime(170, t + 0.32);
+      wob.frequency.value = 22; wg.gain.value = 18; wob.connect(wg).connect(boing.frequency);
+      bg.gain.setValueAtTime(0.0001, t); bg.gain.exponentialRampToValueAtTime(0.32, t + 0.015); bg.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+      boing.connect(bg).connect(out); boing.start(t); wob.start(t); boing.stop(t + 0.38); wob.stop(t + 0.38);
+      const n = ctx.createBufferSource(), nb = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.06), ctx.sampleRate), d = nb.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+      const ng = ctx.createGain(), f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900; ng.gain.value = 0.5;
+      n.buffer = nb; n.connect(f).connect(ng).connect(out); n.start(t);
+    },
     /** a bed's wanted level this frame (0..1, already counting distance if it has a place) */
     loop(name, level, rate = 1) {
       const S = SOUNDS[name];

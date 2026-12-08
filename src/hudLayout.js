@@ -41,6 +41,10 @@ export function createHudLayout() {
       if (r.height && !seat && innerHeight <= 500) { view.style.top = `${Math.round(r.top)}px`; view.style.right = `${Math.round(innerWidth - r.left + 8)}px`; }
       else if (r.height) { view.style.top = `${Math.round(r.bottom + 8)}px`; view.style.right = ''; }
     }
+    // notices that sit at the side (while fishing) start below the last of the buttons on the right, never over them
+    let low = 0;
+    for (const id of ['stats', 'bagBtn', 'radioBtn', 'viewBtn']) { const e = $(id); if (!e || e.hidden) continue; const q = e.getBoundingClientRect(); if (q.height && q.right > innerWidth - 120) low = Math.max(low, q.bottom); }
+    if (low) document.body.style.setProperty('--side-top', `${Math.round(low + 10)}px`);
   }
 
   function layout() {

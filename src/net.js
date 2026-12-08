@@ -339,6 +339,8 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
   return {
     get count() { let n = 0; for (const p of peers.values()) if (p.char && p.char.root.visible) n++; return n; },
     get peers() { return peers; },
+    /** the rides other players are on, here and drawn: { id, x, z, md, f (heading), v (speed) } — to knock into */
+    rides() { const out = []; for (const p of peers.values()) if (p.md && p.char && p.char.root.visible) out.push({ id: p.id, x: p.P.x, z: p.P.z, md: p.md, f: p.P.face, v: p.v || 0 }); return out; },
     /** everyone online in the world, you included (1 when nobody else is) */
     get online() { return 1 + this.onlinePeers.length; },
     /** the other explorers online, anywhere: [{ id, name, x, z }] for the map */
@@ -415,7 +417,7 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
         if (p.ghost) p.ghost.show(vis);
         if (!vis) { p.label.hidden = true; continue; }
         const q = sampleAt(p, rt);
-        Object.assign(p.P, { x: q.x, y: q.y, z: q.z, face: q.f, swim: q.sw, grounded: q.g });
+        Object.assign(p.P, { x: q.x, y: q.y, z: q.z, face: q.f, swim: q.sw, grounded: q.g }); p.v = q.v || 0;
         // what they ride or fly: a stand-in under them, and the body posed on it
         if ((q.md || '') !== (p.md || '')) {
           if (p.ghost) { p.ghost.dispose(); p.ghost = null; }
