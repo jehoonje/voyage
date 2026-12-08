@@ -651,7 +651,8 @@ function refreshContext() {
     else if (nearSign && nearSign.mine) { mode = 'unsign'; label = tt('Take down your sign'); }
   }
   // by the sea on foot: one button for what the sea offers — fishing and message bottles (a menu: seaMenu)
-  if (!raft.aboard && !vehicles.riding && !glider.active && !actions.busy && !actions.sitting && !fishing.active && !bottles.busy && !feedback.active && P.grounded) {
+  // (not on the first-visit walk: its fishing step wants the plain Cast button)
+  if (!tour.active && !raft.aboard && !vehicles.riding && !glider.active && !actions.busy && !actions.sitting && !fishing.active && !bottles.busy && !feedback.active && P.grounded) {
     if ((!mode || mode === 'fish' || mode === 'fishLocked' || mode === 'fishShallow') && bottles.canFloat()) { mode = 'sea'; label = tt('Fishing · Message bottle'); }
   }
   if (mode !== 'sea' && !seaMenu.hidden) setSeaMenu(false); // walked away from the water
