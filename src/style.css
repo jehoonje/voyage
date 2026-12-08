@@ -1515,7 +1515,7 @@ body.throwing .hud:not(#toast){visibility:hidden} /* the paper plane: nothing bu
 .bt-tag[hidden]{display:none}
 .bt-tag svg{width:20px;height:20px}
 @keyframes bt-bob{50%{margin-top:-21px}}
-#seaMenu{left:50%;transform:translateX(-50%);z-index:24;width:min(300px,calc(100vw - 40px))}
+#seaMenu{z-index:24;box-sizing:border-box}
 #seaMenu .mi{max-width:none;width:100%;box-sizing:border-box}
 #seaMenu .mi:disabled{opacity:.5}
 body.fpv #bottleTags{display:none}

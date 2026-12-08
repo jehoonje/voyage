@@ -513,7 +513,14 @@ function setSeaMenu(open) {
     seaMenu.innerHTML = `<button type="button" class="mi" data-sea="fish"${lvlOk ? '' : ' disabled'}><b>${tt('Go fishing')}</b><small>${lvlOk ? tt('Cast a line into the sea') : tt('Unlocks at Lv.{n}', { n: FISH_LVL })}</small></button>`
       + `<button type="button" class="mi" data-sea="bottle"${wait ? ' disabled' : ''}><b>${tt('Set a message bottle afloat')}</b><small>${wait ? tt('Wait {s} s for the next one', { s: wait }) : tt('Write a note and let the sea carry it')}</small></button>`;
     setMenu(false); setEmoteMenu(false); setTravelMenu(false);
+    // above the button, kept clear of the column of buttons on the right
     const r = ctxBtn.getBoundingClientRect();
+    const strip = ['campBtn', 'emoteBtn', 'rideBtn', 'travelBtn', 'actFold'].map((id) => document.getElementById(id)).filter((e) => e && e.offsetWidth)
+      .map((e) => e.getBoundingClientRect()).filter((q) => q.bottom > r.top - 140);
+    const right = Math.min(innerWidth - 12, ...strip.map((q) => q.left - 10));
+    const w = Math.min(280, right - 12), mid = r.left + r.width / 2;
+    seaMenu.style.width = `${Math.round(w)}px`;
+    seaMenu.style.left = `${Math.round(Math.max(12, Math.min(right - w, mid - w / 2)))}px`;
     seaMenu.style.bottom = `${Math.round(innerHeight - r.top + 8)}px`;
   }
   seaMenu.hidden = !open;
@@ -1473,7 +1480,7 @@ function step(now) {
   if ((ruinVisitT -= dt) <= 0) {
     ruinVisitT = 0.6;
     const r = sitesWithin('ruin', P.x, P.z, 22)[0];
-    if (r && progress.visit('ruin', r.key)) { inventory.flash(tt('Ruin starred on your map')); map.request(); }
+    if (r && progress.visit('ruin', r.key)) { inventory.flash(tt('Ruin ticked on your map')); map.request(); }
   }
   if (inp.mag > 0.15 && emotes.current) emotes.stop(); // walking off ends an emote
   const emotePose = emotes.update(dt);
