@@ -2,7 +2,7 @@
 // Calls onReady({ mode, name }) once the player is signed in (or chose guest) and their save is loaded.
 import { supabase, SUPABASE_URL } from './supabase.js';
 import { store } from './store.js';
-import { t as tt } from './i18n.js';
+import { t as tt, lang } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const here = () => location.origin + location.pathname; // OAuth and email links come back to this page
@@ -57,11 +57,23 @@ export function createAccount({ onReady }) {
       $('whoName').textContent = displayName(user);
       $('auOut').textContent = tt('Sign out');
       show('play');
+      $('auCarry').hidden = true;
       onReady({ mode: 'account', imported });
     } catch (e) {
       show('auth'); msg(tt("Couldn't load your save: {why}", { why: explain(e) }));
     }
   }
+
+  // sent here by the game: a guest who wants their trip kept, or the game stepped out after a long idle
+  try {
+    if (store.carryWaiting()) $('auCarry').hidden = false;
+    const idle = sessionStorage.getItem('echo-idle-out');
+    if (idle) {
+      sessionStorage.removeItem('echo-idle-out');
+      $('idleMsg').hidden = false;
+      $('idleMsg').textContent = idle === 'guest' ? tt('You were away for a while, so the guest trip ended.') : tt('You were away for a while, so the trip was paused. Your place is kept.');
+    }
+  } catch { /* nothing */ }
 
   // which sign-in methods are switched on in the Supabase dashboard
   fetch(SUPABASE_URL + '/auth/v1/settings', { headers: { apikey: supabase.supabaseKey } })
@@ -71,8 +83,9 @@ export function createAccount({ onReady }) {
       }
     }).catch(() => { /* offline: the buttons will explain on tap */ });
 
-  // under 14s may not make an account without a parent's consent (privacy policy §7): a box to tick before any
-  // way in that can make one; remembered on this device once ticked
+  // under 14s may not make an account without a parent's consent (privacy policy §7). Asked once, when an account is
+  // made: a box by "Create account" for email; for Kakao / Google (where the first sign-in makes the account) the line
+  // under the buttons says continuing confirms it, as most games here do. Signing in again asks nothing.
   const AGE_KEY = 'echo-age-ok';
   try { if (localStorage.getItem(AGE_KEY)) $('auAge').checked = true; } catch { /* asked each time */ }
   $('auAge').addEventListener('change', () => { try { if ($('auAge').checked) localStorage.setItem(AGE_KEY, '1'); else localStorage.removeItem(AGE_KEY); } catch { /* not kept */ } if ($('auAge').checked) msg(''); });
@@ -82,9 +95,18 @@ export function createAccount({ onReady }) {
     $('auAge').closest('label').classList.remove('nudge'); void $('auAge').offsetWidth; $('auAge').closest('label').classList.add('nudge');
     return false;
   };
+  // the way you came in last time, marked; Kakao first in Korean, Google first otherwise
+  const LAST_KEY = 'echo-last-login';
+  const remember = (how) => { try { localStorage.setItem(LAST_KEY, how); } catch { /* not kept */ } };
+  try {
+    const last = localStorage.getItem(LAST_KEY);
+    const btn = { kakao: 'auKakao', google: 'auGoogle', email: 'auOpen' }[last];
+    if (btn) $(btn).querySelector('.au-last').hidden = false;
+  } catch { /* nothing marked */ }
+  if (lang !== 'ko') $('auSso').prepend($('auGoogle'));
   for (const [id, provider] of [['auGoogle', 'google'], ['auKakao', 'kakao']]) {
     $(id).addEventListener('click', async () => {
-      if (!ageOk()) return;
+      remember(provider);
       msg('');
       const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: here() } });
       if (error) msg(explain(error));
@@ -96,19 +118,18 @@ export function createAccount({ onReady }) {
   $('auForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const c = creds();
-    if (!ageOk()) return;
     if (!c.email || !c.password) { msg(tt('Enter your email and password.')); return; }
     busy(true); msg(tt('Signing in…'));
     const { data, error } = await supabase.auth.signInWithPassword(c);
     busy(false);
-    if (error) msg(explain(error)); else { msg(''); enter(data.user); }
+    if (error) msg(explain(error)); else { msg(''); remember('email'); enter(data.user); }
   });
   $('auUp').addEventListener('click', async () => {
     const c = creds();
     if (!ageOk()) return;
     if (!/^\S+@\S+\.\S+$/.test(c.email)) { msg(tt('Enter a valid email address.')); return; }
     if (c.password.length < 8) { msg(tt('Use a password of at least 8 characters.')); return; }
-    busy(true); msg(tt('Creating your account…'));
+    busy(true); msg(tt('Creating your account…')); remember('email');
     const { data, error } = await supabase.auth.signUp({ ...c, options: { emailRedirectTo: here() } });
     busy(false);
     if (error) msg(explain(error));
@@ -131,7 +152,7 @@ export function createAccount({ onReady }) {
     enter(data.user);
   });
 
-  $('goGuest').addEventListener('click', () => enter(null));
+  $('goGuest').addEventListener('click', () => { try { sessionStorage.removeItem('echo-guest-carry'); } catch { /* none */ } $('auCarry').hidden = true; enter(null); });
   $('auOut').addEventListener('click', async () => {
     const fromGuest = store.mode === 'guest'; // "Sign in instead": straight to the sign-in methods
     if (!fromGuest) { await store.flush(); await supabase.auth.signOut(); }

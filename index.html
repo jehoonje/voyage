@@ -117,6 +117,7 @@
       <label class="sm-row sm-switch"><span data-i18n>Camera turns with the joystick</span><input type="checkbox" id="setCamFollow"><i aria-hidden="true"></i></label>
       <label class="sm-row sm-switch"><span data-i18n>Turning the camera turns your walk</span><input type="checkbox" id="setCamSteer"><i aria-hidden="true"></i></label>
       <p class="sm-note" id="setCamNote" hidden data-i18n>In the driver's seat the camera turns with the joystick, and turning it doesn't change your way. Your own settings come back with the view from behind.</p>
+      <button type="button" class="sm-row sm-link sm-keep" id="setSignIn" hidden><span data-i18n>Sign in and keep this trip</span><b aria-hidden="true">›</b></button>
       <button type="button" class="sm-row sm-link" id="setFeedback"><span data-i18n>Send a letter to the team</span><b aria-hidden="true">›</b></button>
       <button type="button" class="sm-row sm-link" id="setTerms"><span data-i18n>Terms of use</span><b aria-hidden="true">›</b></button>
       <button type="button" class="sm-row sm-link sm-exit" id="setExit"><span data-i18n>Back to the main screen</span><b aria-hidden="true">›</b></button>
@@ -334,20 +335,23 @@
 
       <!-- not signed in: two choices first; the sign-in methods open on demand -->
       <div id="authBox" hidden>
+        <!-- one tap in: Kakao, Google, or a look round as a guest; email behind a link -->
         <div id="authChoice">
-          <button class="go" id="auOpen" type="button" data-i18n>Sign in</button>
+          <p class="au-carry" id="auCarry" hidden data-i18n>Sign in, and the trip you made as a guest is kept.</p>
+          <div id="auSso">
+            <button class="sso kakao" id="auKakao" type="button"><span data-i18n>Continue with Kakao</span><i class="au-last" hidden data-i18n>Last used</i></button>
+            <button class="sso google" id="auGoogle" type="button"><span data-i18n>Continue with Google</span><i class="au-last" hidden data-i18n>Last used</i></button>
+          </div>
           <button class="go ghost" id="goGuest" type="button" data-i18n>Play as guest</button>
-          <p class="au-note" data-i18n>Sign in to pick up where you left off on any device. Guest progress ends when you close the page.</p>
+          <button class="link" id="auOpen" type="button"><span data-i18n>Sign in or sign up with email</span><i class="au-last" hidden data-i18n>Last used</i></button>
+          <p class="au-note"><span data-i18n>By continuing you agree to the</span> <a href="/terms/" target="_blank" rel="noopener" data-i18n>Terms</a> <span data-i18n>and the</span> <a href="/privacy/" target="_blank" rel="noopener" data-i18n>Privacy Policy</a><span data-i18n>, and confirm you are 14 or older.</span> <span data-i18n>A guest's trip can be kept by signing in later.</span></p>
         </div>
         <div id="authMethods" hidden>
-          <label class="au-age"><input type="checkbox" id="auAge"><span><span data-i18n>I am 14 or older, and I agree to the</span> <a href="/terms/" target="_blank" rel="noopener" data-i18n>Terms</a> <span data-i18n>and the</span> <a href="/privacy/" target="_blank" rel="noopener" data-i18n>Privacy Policy</a><span data-i18n>.</span></span></label>
-          <button class="sso google" id="auGoogle" type="button" data-i18n>Continue with Google</button>
-          <button class="sso kakao" id="auKakao" type="button" data-i18n>Continue with Kakao</button>
-          <div class="or"><span data-i18n>or use email</span></div>
           <form id="auForm" novalidate>
             <input id="auEmail" type="email" autocomplete="email" inputmode="email" placeholder="Email" aria-label="Email" data-i18n-ph data-i18n-aria required>
             <input id="auPass" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" data-i18n-ph data-i18n-aria minlength="6" required>
             <div class="au-row"><button class="go" id="auIn" type="submit" data-i18n>Sign in</button><button class="go ghost" id="auUp" type="button" data-i18n>Create account</button></div>
+            <label class="au-age"><input type="checkbox" id="auAge"><span><span data-i18n>For a new account: I am 14 or older, and I agree to the</span> <a href="/terms/" target="_blank" rel="noopener" data-i18n>Terms</a> <span data-i18n>and the</span> <a href="/privacy/" target="_blank" rel="noopener" data-i18n>Privacy Policy</a><span data-i18n>.</span></span></label>
           </form>
           <button class="link" id="auForgot" type="button" data-i18n>Forgot your password?</button>
           <button class="link" id="auBack" type="button" data-i18n>← Back</button>
@@ -363,6 +367,7 @@
       </form>
 
       <!-- signed in (or guest): play -->
+      <p class="au-msg" id="idleMsg" role="status" hidden></p>
       <div id="playBox" hidden>
         <p class="who"><span id="whoName"></span> · <button class="inline" id="auOut" type="button" data-i18n>Sign out</button></p>
         <button class="go" id="goNew" data-i18n>Start exploring</button>

@@ -123,6 +123,17 @@ async function flush() {
   return flushing;
 }
 
+/* a guest who signs in keeps their trip: the game puts it here (this tab's session storage, so it survives the
+   trip to Kakao / Google and back) and the account picks it up when it loads */
+const CARRY = 'echo-guest-carry', CARRY_FOR = 3 * 3600e3;
+function takeCarry() {
+  try {
+    const c = JSON.parse(sessionStorage.getItem(CARRY) || 'null');
+    sessionStorage.removeItem(CARRY);
+    return c && Date.now() - c.at < CARRY_FOR && c.progress ? c : null;
+  } catch { return null; }
+}
+
 export const store = {
   get mode() { return mode; },
   /** the signed-in player's id (null for a guest) */
@@ -157,6 +168,14 @@ export const store = {
     reloaded();
   },
 
+  /** a guest is about to sign in: keep this trip for the account (see takeCarry) */
+  stashGuest() {
+    if (mode !== 'guest' || !mem.get('mjdr-save')) return false;
+    try { sessionStorage.setItem(CARRY, JSON.stringify({ at: Date.now(), progress: mem.get('mjdr-save'), look: mem.get('mjdr-hero') ?? null, time_of_day: mem.get('mjdr-time') ?? null })); return true; } catch { return false; }
+  },
+  /** a guest's trip is waiting to be kept by signing in */
+  carryWaiting() { try { const c = JSON.parse(sessionStorage.getItem(CARRY) || 'null'); return !!(c && Date.now() - c.at < CARRY_FOR); } catch { return false; } },
+
   useGuest() {
     mode = 'guest'; uid = null; row = {}; hasRow = false; seenAt = null;
     dirty.clear(); clearTimeout(timer); timer = 0; mem.clear();
@@ -168,6 +187,16 @@ export const store = {
     dirty.clear(); clearTimeout(timer); timer = 0;
     const { data, error } = await supabase.from('saves').select('progress, look, time_of_day, updated_at').eq('user_id', uid).maybeSingle();
     if (error) throw error;
+    const carry = takeCarry();
+    if (carry) { // a guest's trip, signed in to keep: a new account takes it whole; one with a save joins the maps
+      hasRow = !!data; seenAt = data && data.updated_at ? data.updated_at : null;
+      const had = data && data.progress && cells(data.progress.cells).length ? data.progress : null;
+      row = data ? { progress: had ? joinProgress(had, carry.progress) : carry.progress, look: data.look ?? carry.look, time_of_day: data.time_of_day ?? carry.time_of_day }
+        : { progress: carry.progress, look: carry.look, time_of_day: carry.time_of_day };
+      ALL.forEach((f) => dirty.add(f));
+      await flush();
+      return true;
+    }
     const local = readLocal(backupKey());
     const serverAt = data && data.updated_at ? Date.parse(data.updated_at) : 0;
     if (local && local.pending && local.at > serverAt) { // this browser has a newer save the server never got
