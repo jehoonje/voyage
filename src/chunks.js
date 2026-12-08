@@ -19,6 +19,7 @@ const WINTER_SLEEP = new Set(['bush', 'fern', 'bigleaf', 'palm']);
 const SEG = 32, RADIUS = CHUNK_RADIUS, STEP = CHUNK / SEG, VEG_GRID = 4;
 /** collider radius per type, before instance scale: the trunk as it stands at body height, flare included —
  *  the jungle giant's root flare and buttress fins reach about a metre out, so its circle covers them */
+const SHADOW_TALL = 24, SHADOW_SPREAD = 10; // m: the tallest thing a chunk grows above its ground, and how far a crown leans out
 const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, cactus: 0.42, birch: 0.18, willow: 0.58 };
 /** solid props: [collider radius, scale range [min, span]] before instance scale */
 const PROPS = { seastack: [1.5, 0.8, 0.8], crag: [1.3, 0.5, 0.5], hoodoo: [1.2, 0.6, 0.7], stonehead: [2.4, 0.95, 0.25], redrock: [0, 0.6, 1.6], snowrock: [0, 0.6, 1.6], rock: [0, 0.6, 1.6] };
@@ -99,7 +100,9 @@ export class ChunkManager {
       new THREE.Vector3(x0 + CHUNK / 2, (hmin + hmax) / 2 + 4, z0 + CHUNK / 2),
       CHUNK * 0.75 + (hmax - hmin) / 2 + 8,
     );
-    this.chunks.set(cx + ',' + cz, { group, geo, sphere, meshes, trees, solids });
+    // the box everything in it stays inside (crowns lean a little over the edge; trees stand tall above the ground)
+    const box = { x0: x0 - SHADOW_SPREAD, x1: x0 + CHUNK + SHADOW_SPREAD, z0: z0 - SHADOW_SPREAD, z1: z0 + CHUNK + SHADOW_SPREAD, y0: hmin - 2, y1: hmax + SHADOW_TALL };
+    this.chunks.set(cx + ',' + cz, { group, geo, sphere, box, meshes, trees, solids });
   }
 
   _vegetation(cx, cz, group) {
@@ -205,9 +208,12 @@ export class ChunkManager {
     if (sync) { for (const q of this.queue) this.build(q[0], q[1]); this.queue = []; }
   }
 
-  /** build a few queued chunks per frame to avoid hitches */
+  /** build queued chunks a few at a time: at least one a frame, then more only while the frame's time allows
+   *  (a phone builds one; a quick computer two) — new ground comes in at the fogged edge, never all at once */
   pump(perFrame = 2) {
+    const t0 = performance.now(), budget = touch ? 3 : 5;
     for (let n = 0; n < perFrame && this.queue.length; n++) {
+      if (n > 0 && performance.now() - t0 > budget) break;
       const q = this.queue.shift();
       if (!this.chunks.has(q[0] + ',' + q[1])) this.build(q[0], q[1]);
     }
@@ -293,12 +299,28 @@ export class ChunkManager {
   }
 
   /** hide chunks outside the view, but keep nearby ones so they still cast shadows into it */
-  cull(camera, px, pz) {
+  /** box: the sun's shadow box (sky.js shadowBox) — a chunk whose footprint seen from the sun misses it can't throw
+   *  a shadow into it, so its plants stay out of the shadow maps (each one is drawn there twice over otherwise) */
+  cull(camera, px, pz, box = null) {
     this._pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this._frustum.setFromProjectionMatrix(this._pm);
     for (const c of this.chunks.values()) {
       const dx = c.sphere.center.x - px, dz = c.sphere.center.z - pz;
       c.group.visible = this._frustum.intersectsSphere(c.sphere) || Math.hypot(dx, dz) < c.sphere.radius + 60;
+      let cast = true;
+      if (box && c.group.visible) {
+        // the chunk's box seen from the sun: its eight corners on the shadow map's two axes
+        let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+        const b = c.box, f = box.focus, lx = box.lx, ly = box.ly;
+        for (let k = 0; k < 8; k++) {
+          const x = (k & 1 ? b.x1 : b.x0) - f.x, y = (k & 2 ? b.y1 : b.y0) - f.y, z = (k & 4 ? b.z1 : b.z0) - f.z;
+          const u = x * lx.x + y * lx.y + z * lx.z, v = x * ly.x + y * ly.y + z * ly.z;
+          if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
+        }
+        const e = box.ext + 2;
+        cast = u1 > -e && u0 < e && v1 > -e && v0 < e;
+      }
+      if (cast !== c.cast) { c.cast = cast; for (const m of c.meshes) m.castShadow = cast; }
     }
   }
 }

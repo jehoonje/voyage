@@ -42,6 +42,7 @@
       </div>
     </div>
     <div id="buffs" aria-live="polite"></div>
+    <div id="hp" hidden><span class="hp-k" data-i18n>Health</span><div class="hp-bar"><i id="hpBar"></i></div><b id="hpTxt">100</b></div>
   </div>
   <!-- top-right: the clock, your level and how much of the continent you have walked -->
   <div id="stats" class="hud">
@@ -54,6 +55,9 @@
   <div id="names" class="hud" aria-hidden="true"></div>
   <button id="mapBtn" class="hud icon-btn" aria-label="Open map" data-i18n-aria>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg>
+  </button>
+  <button id="radioBtn" class="hud icon-btn" aria-label="Radio" data-i18n-aria aria-expanded="false" aria-pressed="false" aria-controls="radioWheel">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M7 8l10-4"/><circle cx="15.5" cy="14" r="2.6"/><path d="M6.5 12.5h4M6.5 15.5h4"/></svg>
   </button>
   <button id="bagBtn" class="hud icon-btn" aria-label="Open bag" data-i18n-aria aria-expanded="false" aria-controls="bag">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M5 9h14l-1 11H6z"/><path d="M9 9V7a3 3 0 0 1 6 0v2"/><path d="M9 13h6"/></svg>
@@ -207,6 +211,41 @@
     <div class="dlg-row"><button type="button" id="travelCancel" data-i18n>Cancel</button><button type="submit" class="ok" data-i18n>Go</button></div>
   </form>
   <div id="fade" aria-hidden="true"></div>
+  <!-- bitten: the edges of the view flash red -->
+  <div id="hurt" aria-hidden="true"></div>
+  <!-- the rifle scope: the glass, its reticle and read-outs, and the three things you can do -->
+  <div id="scope" hidden>
+    <div class="sc-glass" aria-hidden="true">
+      <svg class="sc-ret" viewBox="-100 -100 200 200"><circle r="99" fill="none" stroke="rgba(0,0,0,.5)" stroke-width="1"/>
+        <path d="M-100 0H-12M12 0H100M0 -100V-12M0 12V100" stroke="#111" stroke-width="1.1"/>
+        <path d="M-100 0H-42M42 0H100M0 100V42" stroke="#111" stroke-width="3.2"/>
+        <g fill="#111"><circle cx="-24" r="1.2"/><circle cx="-36" r="1.2"/><circle cx="24" r="1.2"/><circle cx="36" r="1.2"/><circle cy="24" r="1.2"/><circle cy="36" r="1.2"/><circle cy="-24" r="1.2"/><circle cy="-36" r="1.2"/></g>
+        <circle r="1.1" fill="#d23a2a"/></svg>
+    </div>
+    <div class="sc-read"><b id="scRange">— m</b><span id="scTarget"></span></div>
+    <div class="sc-reload" data-i18n>Working the bolt…</div>
+    <button id="scExit" type="button" class="sc-exit"><span data-i18n>Lower</span></button>
+    <button id="scBreath" type="button" class="sc-breath"><span data-i18n>Hold breath</span><i class="sc-bb"><i id="scBreathBar"></i></i></button>
+    <button id="scFire" type="button" class="sc-fire" data-i18n>Fire</button>
+    <p class="sc-hint kb"><kbd>F</kbd> <span data-i18n>fire</span> · <kbd>Shift</kbd> <span data-i18n>hold breath</span> · <kbd>Q</kbd> <span data-i18n>lower</span></p>
+  </div>
+  <!-- the radio: a GTA-style wheel — every station's kind of music on a spoke round a dial, Off among them; turn the
+       dial (drag round it, or scroll) and let go to tune the one at the marker -->
+  <div id="radioWheel" hidden>
+    <div id="rwDial" class="rw-dial" role="listbox" aria-label="Radio" data-i18n-aria tabindex="0">
+      <div id="rwRing"></div>
+      <i class="rw-mark" aria-hidden="true"></i>
+      <div class="rw-now"><b id="rwName"></b><small id="rwSub"></small><span id="rwState" class="rw-state" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
+    </div>
+    <label class="rw-vol" aria-label="Volume" data-i18n-aria>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 10h4l5-4v12l-5-4H4z"/><path d="M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg>
+      <input type="range" id="rwVol" min="0" max="100" step="1">
+    </label>
+    <small id="rwVolNote" class="rw-note" hidden data-i18n>This station follows your phone's volume</small>
+    <button type="button" id="rwClose" class="close-x" aria-label="Close" data-i18n-aria>✕</button>
+  </div>
+  <!-- what's on: comes up large, then shrinks into a pill at the top of the screen while the radio plays (tap: the dial) -->
+  <button type="button" id="radioNow" hidden aria-live="polite" aria-controls="radioWheel"><span class="rw-state" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="rn-txt"><b></b><small></small></span></button>
   <div id="scopeView" aria-hidden="true"></div>
 
   <!-- the first visit: a short walk through the basics, before any sign-in (see tour.js).

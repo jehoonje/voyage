@@ -25,8 +25,12 @@ export const GEAR = {
     name: 'Explorer’s Compass', at: 'A crystal set in iron',
     cost: { iron: 1, quartz: 2 }, text: 'Points the way to the nearest mine',
   },
+  rifle: {
+    name: 'Hunting Rifle', at: 'A walnut stock, a crystal-glassed scope',
+    cost: { iron: 3, copper: 1, quartz: 1, wood: 4 }, text: 'Raise the scope and hunt in the hunting grounds', lvl: 6,
+  },
 };
-export const GEAR_ORDER = ['pickaxe', 'lantern', 'boots', 'compass'];
+export const GEAR_ORDER = ['pickaxe', 'lantern', 'boots', 'compass', 'rifle'];
 
 const STUFF = { wood: 'Wood', iron: 'Iron ore', copper: 'Copper ore', coal: 'Coal', quartz: 'Crystal' };
 const ORE_NAME = (id) => tt(STUFF[id] || (ORES[id] ? ORES[id].label : id));
@@ -35,6 +39,7 @@ export const GEAR_ICON = {
   lantern: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M17 10h6M16 14h8l2 16H14z" fill="#c9a06a"/><path d="M16 16h8l1.4 12H14.6z" fill="#ffd98a" opacity=".85"/><path d="M20 6a4 4 0 014 4h-8a4 4 0 014-4z" fill="none" stroke="#9aa3a8" stroke-width="2"/></svg>`,
   boots: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M12 8h8v14l8 5v5H10V8z" fill="#7a5532"/><path d="M10 28h18v4H10z" fill="#4b3a26"/><path d="M14 12h4M14 17h4" stroke="#c9a06a" stroke-width="1.4"/></svg>`,
   compass: `<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="14" fill="#8d9aa8"/><circle cx="20" cy="20" r="10" fill="#f0e6cf"/><path d="M20 12l3 9h-6z" fill="#c2452f"/><path d="M20 28l-3-9h6z" fill="#4b5a66"/></svg>`,
+  rifle: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M4 26l10-3 20-6 2 3-19 6-3 6-5 1z" fill="#7a4e2c"/><path d="M14 22l22-7 1 2-22 7z" fill="#3a3d42"/><rect x="17" y="14" width="11" height="4" rx="2" fill="#2b2d30" transform="rotate(-17 22 16)"/><circle cx="28.5" cy="12.8" r="2.2" fill="#9fd8ff" opacity=".7"/></svg>`,
 };
 
 /** how long a piece of gear takes to make at the bench */
@@ -51,19 +56,21 @@ export function createCrafting({ progress, onMade, build = null, P = null }) {
   function costLine(cost) {
     return Object.entries(cost).map(([id, n]) => `${ORE_NAME(id)} ${count(id)}/${n}`).join(' · ');
   }
-  function canMake(cost) {
+  function canMake(cost, g) {
+    if (g && g.lvl && progress.state.lvl < g.lvl) return false;
     return Object.entries(cost).every(([id, n]) => count(id) >= n);
   }
+  const lvlLock = (g) => (g.lvl && progress.state.lvl < g.lvl ? tt('Lv.{n}', { n: g.lvl }) + ' · ' : '');
 
   function render() {
     if (!list) return;
     const made = GEAR_ORDER.filter(has).length;
     if (note) note.textContent = made === GEAR_ORDER.length ? tt('Your kit is complete.') : tt('{n} of {all} made · from what you mine', { n: made, all: GEAR_ORDER.length });
     list.innerHTML = GEAR_ORDER.map((id) => {
-      const g = GEAR[id], own = has(id), ok = canMake(g.cost);
+      const g = GEAR[id], own = has(id), ok = canMake(g.cost, g);
       const right = own ? `<span class="num">${tt('Made')}</span>` : `<button class="use" data-make="${id}"${ok ? '' : ' disabled'}>${tt('Make')}</button>`;
       return `<li class="${own ? '' : ok ? '' : 'locked'}"><span class="ico">${GEAR_ICON[id]}</span>`
-        + `<span class="txt"><b>${tt(g.name)}</b><small>${tt(g.text)} · ${own ? tt(g.at) : costLine(g.cost)}</small></span>${right}</li>`;
+        + `<span class="txt"><b>${tt(g.name)}</b><small>${tt(g.text)} · ${own ? tt(g.at) : lvlLock(g) + costLine(g.cost)}</small></span>${right}</li>`;
     }).join('');
   }
 
@@ -80,7 +87,8 @@ export function createCrafting({ progress, onMade, build = null, P = null }) {
   function finish(id) {
     const g = GEAR[id];
     if (!g || has(id)) return false;
-    if (!canMake(g.cost)) {
+    if (!canMake(g.cost, g)) {
+      if (g.lvl && progress.state.lvl < g.lvl) { progress.toast('Craft', tt('The {gear} opens at Lv.{n}', { gear: tt(g.name), n: g.lvl }), tt('You are Lv.{n}', { n: progress.state.lvl })); return false; }
       progress.toast('Craft', tt('Not enough for the {gear}', { gear: tt(g.name) }), costLine(g.cost));
       return false;
     }
@@ -97,7 +105,8 @@ export function createCrafting({ progress, onMade, build = null, P = null }) {
   function make(id) {
     const g = GEAR[id];
     if (!g || has(id)) return false;
-    if (!canMake(g.cost)) {
+    if (!canMake(g.cost, g)) {
+      if (g.lvl && progress.state.lvl < g.lvl) { progress.toast('Craft', tt('The {gear} opens at Lv.{n}', { gear: tt(g.name), n: g.lvl }), tt('You are Lv.{n}', { n: progress.state.lvl })); return false; }
       progress.toast('Craft', tt('Not enough for the {gear}', { gear: tt(g.name) }), costLine(g.cost));
       return false;
     }

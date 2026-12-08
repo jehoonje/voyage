@@ -114,3 +114,9 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
 - `models/winter.glb` — the winter set, made for this game in Blender (`tools/winter.blend.py`): a snowman with a knit
   hat and scarf, the dressing for a Christmas tree (baubles, lights, a star, presents; the tree is the game's own fir),
   snowy boulders, and dry grass tufts poking out of snow.
+- `models/animals.glb` — the wild animals, made for this game in Blender (`tools/animals.blend.py`): a red deer stag,
+  a hare, a wild boar, a grey wolf and a brown bear, each sculpted from metaballs along its own skeleton, painted in
+  its vertices and skinned to an armature the game moves (`animals.js`).
+- The radio (`radio.js`) plays the stations' own free public streams, straight from the broadcasters (SomaFM, Radio
+  France FIP, NTS, Radio Paradise, Minnesota Public Radio's The Current, KNKX Jazz24, WFMT, Folk Alley, Jazz Radio,
+  90s90s, Café del Mar, LISTEN.moe); nothing of theirs is stored or redistributed here.

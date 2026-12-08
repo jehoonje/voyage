@@ -8,6 +8,8 @@ import { clamp, mix, sstep } from './noise.js';
 import { sample, groundColor } from './world.js';
 import { CELL } from './progress.js';
 import { KINDS, landmarksIn, sitesWithin, LANDMARK_NAME } from './landmarks.js';
+import { zonesNear } from './zones.js';
+const ZONE_INK = '#d8442e', GAME_INK = '#f3e3bf', PREDATOR_INK = '#ff5236';
 import { t as tt } from './i18n.js';
 
 const LEGEND = [['Forest', '#527f3a'], ['Jungle', '#30702b'], ['Meadow', '#94bf59'], ['Desert', '#e3b570'],
@@ -62,6 +64,7 @@ export function createMap(progress, getPlayer, extra = {}) {
   $('legend').innerHTML = LEGEND.map(([n, c]) => `<span><i style="background:${c}"></i>${tt(n)}</span>`).join('')
     + LANDMARKS.map(([n, cls]) => `<span><i class="lm ${cls}"></i>${tt(n)}</span>`).join('')
     + `<span><i class="me" style="background:${HUB_INK};border-radius:50%;box-shadow:0 0 0 2px #fff6e2"></i>${tt('Meeting camp')}</span>`
+    + `<span><i class="me" style="background:rgba(216,68,46,.25);border:2px dashed ${ZONE_INK};border-radius:50%"></i>${tt('Hunting ground')}</span>`
     + `<span><i class="me" style="background:${ONLINE_INK};border-radius:50%"></i>${tt('Explorers online')}</span>`
     + `<span><i class="me" style="background:${FRIEND_INK};border-radius:50%"></i>${tt('Friends')}</span>`;
 
@@ -303,6 +306,25 @@ export function createMap(progress, getPlayer, extra = {}) {
       ctx.beginPath(); ctx.moveTo(sx, sy - r * 0.8); ctx.quadraticCurveTo(sx + r * 0.6, sy, sx, sy + r * 0.55); ctx.quadraticCurveTo(sx - r * 0.6, sy, sx, sy - r * 0.8);
       ctx.fillStyle = '#ffb14a'; ctx.fill();
     }
+    // hunting grounds: always on the map, a red hatched ring (wolves and bears; Lv.6)
+    {
+      const vx = cx * CELL, vz = cz * CELL, reach = Math.hypot(w, h) / 2 / zoom * CELL;
+      for (const zn of zonesNear(vx, vz, reach)) {
+        const [sx, sy] = toScreen(zn.x, zn.z), rr = zn.r / CELL * zoom;
+        if (sx + rr < -10 || sy + rr < -10 || sx - rr > w + 10 || sy - rr > h + 10) continue;
+        ctx.save();
+        ctx.beginPath(); ctx.arc(sx, sy, Math.max(rr, 4), 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(216,68,46,.16)'; ctx.fill();
+        ctx.clip();
+        ctx.strokeStyle = 'rgba(216,68,46,.32)'; ctx.lineWidth = 1;
+        for (let k = -rr * 2; k < rr * 2; k += 7) { ctx.beginPath(); ctx.moveTo(sx + k - rr, sy - rr); ctx.lineTo(sx + k + rr, sy + rr); ctx.stroke(); }
+        ctx.restore();
+        ctx.save();
+        ctx.beginPath(); ctx.arc(sx, sy, Math.max(rr, 4), 0, Math.PI * 2);
+        ctx.setLineDash([6, 4]); ctx.lineWidth = 2; ctx.strokeStyle = ZONE_INK; ctx.stroke();
+        ctx.restore(); // no words on it: the red hatching says it (the legend explains it)
+      }
+    }
     // meeting camps: always on the map (everyone knows where they are), a flame in a pale ring with its name
     for (const hb of (extra.getHubs ? extra.getHubs() : [])) {
       const [sx, sy] = toScreen(hb.x, hb.z), r = travel ? 11 : 8;
@@ -439,8 +461,11 @@ export function createMap(progress, getPlayer, extra = {}) {
     bigHatch = ctx.createPattern(t, 'repeat');
     return bigHatch;
   }
+  let radarK = 1; // zoom: in a hunting ground the radar draws in (about 130 m to the rim) so the game round you spreads out
   function radar(rcv) {
-    const rc = rcv.getContext('2d'), S = rcv.width, R = S / 2, z = S / 40; // about 20 cells (320 m) out to the rim
+    const want = extra.radarZoom ? extra.radarZoom() : 1;
+    radarK += (want - radarK) * 0.35; if (Math.abs(want - radarK) < 0.01) radarK = want;
+    const rc = rcv.getContext('2d'), S = rcv.width, R = S / 2, z = S / 40 * radarK; // about 20 cells (320 m) out to the rim
     if (!hatch) {
       const t = document.createElement('canvas'); t.width = t.height = 8;
       const tc = t.getContext('2d');
@@ -464,6 +489,23 @@ export function createMap(progress, getPlayer, extra = {}) {
       }
     }
     const toR = (x, y) => [R + (x / CELL - pi) * z, R + (y / CELL - pj) * z];
+    // hunting grounds within reach: their red edge
+    for (const zn of zonesNear(p.x, p.z, R / z * CELL)) {
+      const [sx, sy] = toR(zn.x, zn.z), rr = zn.r / CELL * z;
+      rc.beginPath(); rc.arc(sx, sy, rr, 0, Math.PI * 2);
+      rc.fillStyle = 'rgba(216,68,46,.14)'; rc.fill();
+      rc.setLineDash([5, 4]); rc.lineWidth = 2.5; rc.strokeStyle = ZONE_INK; rc.stroke(); rc.setLineDash([]);
+    }
+    // in a hunting ground, the game round you: prey as pale dots, wolves and bears red, a fallen one as a ring
+    for (const a of (extra.getGame ? extra.getGame() : [])) {
+      if (a.butchered) continue;
+      const [sx, sy] = toR(a.x, a.z);
+      if (Math.hypot(sx - R, sy - R) > R - 6) continue;
+      rc.beginPath(); rc.arc(sx, sy, 5, 0, Math.PI * 2); rc.fillStyle = '#0a0a0a'; rc.fill();
+      rc.beginPath(); rc.arc(sx, sy, a.dead ? 2.6 : 3.2, 0, Math.PI * 2);
+      if (a.dead) { rc.lineWidth = 1.6; rc.strokeStyle = GAME_INK; rc.stroke(); }
+      else { rc.fillStyle = a.sp.predator ? PREDATOR_INK : GAME_INK; rc.fill(); }
+    }
     // your camps
     for (const c of (extra.getCamps ? extra.getCamps() : [])) {
       const [sx, sy] = toR(c.x, c.z);

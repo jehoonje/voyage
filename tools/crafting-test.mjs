@@ -25,7 +25,8 @@ const progress = {
 };
 
 /* ---------- 1. the recipes ---------- */
-ok('four pieces of gear', GEAR_ORDER.length === 4 && GEAR_ORDER.every((id) => GEAR[id]));
+ok('five pieces of gear', GEAR_ORDER.length === 5 && GEAR_ORDER.every((id) => GEAR[id]));
+ok('the rifle waits for Lv.6', GEAR.rifle.lvl === 6);
 ok('every cost is something the world gives', GEAR_ORDER.every((id) => Object.keys(GEAR[id].cost).every((k) => ITEM_IDS.has(k))),
   GEAR_ORDER.map((id) => `${id}: ${Object.keys(GEAR[id].cost).join('+')}`).join(' | '));
 ok('every recipe costs something', GEAR_ORDER.every((id) => Object.values(GEAR[id].cost).some((n) => n > 0)));
@@ -54,7 +55,7 @@ for (const id of ITEM_IDS) items[id] = 9;
 
 /* every piece, and what each one gives */
 for (const id of GEAR_ORDER) if (!craft.has(id)) craft.make(id);
-ok('all four can be made', craft.made.length === 4, craft.made.join(', '));
+ok('all five can be made', craft.made.length === 5, craft.made.join(', '));
 ok('boots give a tenth more stride', craft.bonus('boots') === 1.1, `${craft.bonus('boots')}`);
 ok('a crafted lantern reaches twice as far', craft.bonus('lantern') === 2);
 ok('nothing else is changed by gear', craft.bonus('pickaxe') === 1 && craft.bonus('compass') === 1);

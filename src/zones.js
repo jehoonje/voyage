@@ -1,0 +1,72 @@
+// Hunting grounds (위험지역): wild country where wolves run in packs and bears roam, and where the deer and boar are
+// thick. They are worked out from the terrain alone, so every player has the same ones: on a 1.5 km grid, about half
+// the cells hold one — a rough circle 170–300 m across, on dry land, well away from the plazas where everyone starts.
+// Below Lv.6 their edge turns you back; from Lv.6, with a rifle, you may hunt in them (hunting.js), and the
+// predators there will come for you.
+import { sample, biome } from './world.js';
+import { hash2 } from './noise.js';
+import { meetingCamps } from './hubs.js';
+
+export const HUNT_LVL = 6;
+export const ZONE_GRID = 1500;
+const MARGIN = 360, PLAZA_CLEAR = 750;
+const NAMES = ['Wolf Hollow', 'Bear Ridge', 'Howling Dell', 'Grey Woods', 'Thornback Wilds', 'Fang Valley', 'Blackwood', 'Hunter’s Reach'];
+const DRY = new Set(['meadow', 'forest', 'jungle', 'mountain', 'beach', 'desert', 'snow']);
+
+const cache = new Map();
+/** the hunting ground of grid cell (i, j), or null: { key, x, z, r, name } */
+export function zoneOf(i, j) {
+  const key = i + ',' + j;
+  if (cache.has(key)) return cache.get(key);
+  let z = null;
+  if (hash2(i * 7 + 3, j * 11 - 5) < 0.52) {
+    const x = (i + 0.5) * ZONE_GRID + (hash2(i * 13 - 1, j * 5 + 9) - 0.5) * (ZONE_GRID - 2 * MARGIN);
+    const zz = (j + 0.5) * ZONE_GRID + (hash2(i * 3 + 17, j * 19 - 4) - 0.5) * (ZONE_GRID - 2 * MARGIN);
+    const r = 170 + hash2(i - 8, j + 21) * 130;
+    if (land(x, zz, r) && meetingCamps().every((h) => Math.hypot(h.x - x, h.z - zz) > PLAZA_CLEAR + r)) {
+      z = { key, x, z: zz, r, name: NAMES[Math.floor(hash2(i + 41, j - 3) * NAMES.length)] };
+    }
+  }
+  cache.set(key, z);
+  return z;
+}
+/** most of the circle is dry ground (a lake or a bay in it is fine) */
+function land(x, z, r) {
+  if (sample(x, z).h < 2) return false;
+  let dry = 0;
+  for (let k = 0; k < 12; k++) {
+    const a = k * Math.PI / 6;
+    for (const f of [0.45, 0.85]) { const s = sample(x + Math.sin(a) * r * f, z + Math.cos(a) * r * f); if (s.h > 0.6 && DRY.has(biome(s))) dry++; }
+  }
+  return dry >= 18;
+}
+
+/** every hunting ground whose edge comes within d of (x, z) */
+export function zonesNear(x, z, d = 0) {
+  const out = [], reach = d + 300;
+  const i0 = Math.floor((x - reach) / ZONE_GRID), i1 = Math.floor((x + reach) / ZONE_GRID);
+  const j0 = Math.floor((z - reach) / ZONE_GRID), j1 = Math.floor((z + reach) / ZONE_GRID);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const zn = zoneOf(i, j);
+    if (zn && Math.hypot(zn.x - x, zn.z - z) < zn.r + d) out.push(zn);
+  }
+  return out;
+}
+/** the hunting ground (x, z) stands in, or null */
+export function zoneAt(x, z) {
+  const i = Math.floor(x / ZONE_GRID), j = Math.floor(z / ZONE_GRID);
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+    const zn = zoneOf(i + di, j + dj);
+    if (zn && (zn.x - x) ** 2 + (zn.z - z) ** 2 < zn.r * zn.r) return zn;
+  }
+  return null;
+}
+/** the hunting ground nearest to (x, z) (searching a few cells out), with its distance to the edge */
+export function nearestZone(x, z) {
+  let best = null, bd = Infinity;
+  for (const zn of zonesNear(x, z, ZONE_GRID * 2)) {
+    const d = Math.hypot(zn.x - x, zn.z - z) - zn.r;
+    if (d < bd) { bd = d; best = zn; }
+  }
+  return best ? { zone: best, d: bd } : null;
+}

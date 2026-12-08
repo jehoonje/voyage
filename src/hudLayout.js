@@ -5,10 +5,15 @@
 // with buff chips and the raft panel, and names are long or short.
 const GAP = 6;
 const ORDER = ['place', 'tour', 'compass']; // top to bottom, each clear of all before it
-const FIXED = ['leftStack', 'stats', 'mapBtn', 'bagBtn', 'tourSkip'];
+const FIXED = ['leftStack', 'stats', 'mapBtn', 'bagBtn', 'radioBtn', 'radioNow', 'tourSkip'];
+const SETTLED = new Set(['radioNow']); // these move in by animation: measured where they come to rest, not mid-flight
 
 function rectOf(el) {
   if (!el || el.hidden) return null;
+  if (SETTLED.has(el.id)) {
+    const w = el.offsetWidth, h = el.offsetHeight;
+    return w > 0 && h > 0 ? { left: el.offsetLeft, right: el.offsetLeft + w, top: el.offsetTop, bottom: el.offsetTop + h, width: w, height: h } : null;
+  }
   const r = el.getBoundingClientRect();
   return r.width > 0 && r.height > 0 ? r : null;
 }
@@ -25,6 +30,8 @@ export function createHudLayout() {
     const a = area.getBoundingClientRect(), x = xp.getBoundingClientRect();
     if (!a.height || !x.height) return;
     bag.style.top = `${Math.round(a.bottom + Math.max(2, a.top - x.bottom))}px`;
+    const radio = $('radioBtn'); // the radio right under the bag
+    if (radio) { const b = bag.getBoundingClientRect(); if (b.height) radio.style.top = `${Math.round(b.bottom + 8)}px`; }
   }
 
   function layout() {

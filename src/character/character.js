@@ -429,8 +429,31 @@ export function createCharacter(scene) {
   const stick = new THREE.Group();
   J.handR.add(stick);
   stick.visible = false;
-  let stickFish = null, stickMat = null;
+  let stickFish = null, stickMat = null, stickMeat = null, stickFoodKind = 'fish';
   const RAW = new THREE.Color(0x8fa3ae), COOKED = new THREE.Color(0xa8652a), FISH_NEAR = -0.4;
+  // meat from the hunt goes on the same stick: three chunks where the fish would be, browning as it roasts
+  const MEAT_RAW = new THREE.Color(0xb8453f), MEAT_DONE = new THREE.Color(0x6e3a1e);
+  const meatMat = new THREE.MeshStandardMaterial({ color: MEAT_RAW, roughness: 0.62 });
+  function fitMeat() {
+    if (stickMeat || !stickFish) return;
+    stickFish.geometry.computeBoundingBox();
+    const bb = stickFish.geometry.boundingBox, len = bb.max.y - bb.min.y;
+    const thick = Math.max(0.03, Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) * 0.42);
+    const cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
+    stickMeat = new THREE.Group();
+    stickMeat.position.copy(stickFish.position); stickMeat.quaternion.copy(stickFish.quaternion); stickMeat.scale.copy(stickFish.scale);
+    const ball = new THREE.SphereGeometry(1, 10, 8);
+    for (let k = 0; k < 3; k++) {
+      const m = new THREE.Mesh(ball, meatMat);
+      m.scale.set(thick * (1 - k * 0.08), len / 6.4, thick * 0.82);
+      m.position.set(cx + (k - 1) * thick * 0.08, bb.min.y + len * (0.2 + k * 0.29), cz);
+      m.rotation.set(0.3 * k, 0.8 * k, 0);
+      m.castShadow = true;
+      stickMeat.add(m);
+    }
+    stickMeat.visible = false;
+    stickFish.parent.add(stickMeat);
+  }
   function fitStick() {
     if (stick.children.length) return;
     const m = models.make('fishStick', { raw: true });
@@ -441,34 +464,96 @@ export function createCharacter(scene) {
       if ((o.name || '').startsWith('fish')) { stickFish = o; o.material = stickMat = o.material.clone(); }
     });
     stick.add(m);
+    fitMeat();
   }
   fitStick();
   models.whenReady(fitStick);
   models.whenReady(fitPick);
-  // a lantern to carry into a mine: a downloaded storm lantern hung from the left hand, with a warm
-  // flame bead inside it (the light itself is the point light further down)
-  // (hung from the root and carried to the hand each frame: the hand's own space is scaled and
-  // turned in ways that make a child of it hard to place by numbers)
+  // a lantern to carry into a mine: a downloaded storm lantern held by its bail in the left fist, hanging
+  // straight down from it and swinging a little as you walk, with a warm flame bead inside its glass (the light
+  // itself is the point light further down). The group's origin is the grip: the top of the bail.
+  // (hung from the root and carried to the fist each frame: the hand's own space is scaled and turned in ways
+  // that make a child of it hard to place by numbers — and a lantern hangs plumb whatever the wrist does)
   const lantern = new THREE.Group();
   root.add(lantern);
   const lanternAt = new THREE.Vector3();
-  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffb257, transparent: true, opacity: 0.85 }));
-  glass.position.y = -0.04;
-  lantern.add(glass);
+  const LANTERN_H = 0.25;                       // model units (×SCALE: about 34 cm, bail to base)
+  const GLASS_Y = -LANTERN_H * 0.6 + 0.012;     // the middle of its glass chimney, below the grip
+  const fire = new THREE.Group(); fire.position.y = GLASS_Y; fire.scale.setScalar(0.78); lantern.add(fire);
+  // the flame: a teardrop of light that licks and leans, inside a warm bead (what lights the glass)
+  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffa94a, transparent: true, opacity: 0.55, toneMapped: false }));
+  fire.add(glass);
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.07, 10, 1, true).translate(0, 0.035, 0),
+    new THREE.MeshBasicMaterial({ color: 0xfff1c2, transparent: true, opacity: 0.95, toneMapped: false, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const flameCore = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 6), flame.material);
+  flame.position.y = -0.025; flameCore.position.y = -0.022;
+  fire.add(flame, flameCore);
+  glass.renderOrder = 10; flame.renderOrder = flameCore.renderOrder = 11; // drawn over the chimney's glass
+  const CHIMNEY = new THREE.Color(0xffc477);
+  const chimney = new THREE.MeshBasicMaterial({ color: CHIMNEY, transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false });
+  // the glow round it: a soft halo on the glass, and a wide faint bloom in the air (both always face you)
+  const haloTex = (() => {
+    if (typeof document === 'undefined') return null;
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+    const c = cv.getContext('2d'), g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, 'rgba(255,236,190,1)'); g.addColorStop(0.12, 'rgba(255,200,120,.75)'); g.addColorStop(0.35, 'rgba(255,150,60,.22)'); g.addColorStop(1, 'rgba(255,120,40,0)');
+    c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(cv);
+  })();
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  halo.scale.setScalar(0.42); halo.position.y = GLASS_Y;
+  const bloom = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: 0xffb86a, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  bloom.scale.setScalar(1.6); bloom.position.y = GLASS_Y;
+  halo.renderOrder = bloom.renderOrder = 10;
+  lantern.add(halo, bloom);
   let lanternModel = null;
   function fitLantern() {
-    const m = models.make('lantern', { fit: 'y', size: 0.2, ground: false });
+    if (lanternModel) return;
+    const m = models.make('lantern', { fit: 'y', size: LANTERN_H, ground: false });
     if (!m) return;
-    m.position.set(0, -0.2, 0.03);
+    // measured, not assumed: the top of the bail in the fist, the lantern hanging plumb below it
+    const bb = new THREE.Box3().setFromObject(m);
+    m.position.set(-(bb.min.x + bb.max.x) / 2, -bb.max.y + 0.012, -(bb.min.z + bb.max.z) / 2);
+    // its glass chimney lit from within: warm and see-through, the flame showing in it
+    m.traverse((o) => {
+      if (!o.isMesh || !o.material || o.material.name !== 'sea') return;
+      o.material = chimney; o.castShadow = false; o.renderOrder = 9;
+    });
     m.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     lantern.add(m);
     lanternModel = m;
   }
   fitLantern();
   models.whenReady(fitLantern);
-  const glow = new THREE.PointLight(0xffc070, 0, 13, 1.4); glow.position.set(0, 2.1, 0); glow.visible = false; root.add(glow);
+  const glow = new THREE.PointLight(0xffb565, 0, 13, 1.4); glow.position.set(0, 2.1, 0); glow.visible = false; root.add(glow);
   let lanternOn = false, lanternBoost = 1, lanternHeld = 0; // held: 0..1, the lantern taken out of the bag and turned up
+  // what the right fist carries along (the hunting rifle, in a hunting ground), and how much each arm is given
+  // over to carrying (0..1, eased) — the lantern held out a little at the left side, the rifle down at the right
+  let rightProp = null, rightW = 0, lampW = 0;
+  const RIFLE_HANG = 0.04; // the rifle's middle this far below the fist (model units): the hand closed over its top
+  const gripAt = new THREE.Vector3(), holdQ = new THREE.Quaternion(), holdE = new THREE.Euler();
+  const swing = { x: 0, z: 0, vx: 0, vz: 0, px: 0, pz: 0, ux: 0, uz: 0, ok: false }; // the lantern's pendulum
+  /** turn an arm toward a carrying pose (over whatever the walk or the mocap had it doing) */
+  function holdArm(up, fore, w, x, y, z, elbow) {
+    up.quaternion.slerp(holdQ.setFromEuler(holdE.set(x, y, z)), w);
+    fore.quaternion.slerp(holdQ.setFromEuler(holdE.set(elbow, 0, 0)), w);
+  }
+  /** the lantern lags the fist and swings back: a damped pendulum driven by how the fist speeds up and slows
+   *  (world m, turned into the body's own frame) — a step, a stop, the arm's swing */
+  function swingStep(at, dt, face) {
+    const s = swing;
+    if (!s.ok || dt <= 0 || dt > 0.1 || Math.hypot(at.x - s.px, at.z - s.pz) > 1) {
+      s.ok = true; s.px = at.x; s.pz = at.z; s.ux = s.uz = 0; s.x = s.z = s.vx = s.vz = 0; return;
+    }
+    const ux = (at.x - s.px) / dt, uz = (at.z - s.pz) / dt; s.px = at.x; s.pz = at.z;
+    const ax = Math.max(-25, Math.min(25, (ux - s.ux) / dt)), az = Math.max(-25, Math.min(25, (uz - s.uz) / dt)); s.ux = ux; s.uz = uz;
+    const c = Math.cos(face), sn = Math.sin(face), lx = ax * c - az * sn, lz = ax * sn + az * c;
+    const K = 50, C = 5, L = 0.17; // about one swing a second, settling in two or three
+    s.vx += (-K * s.x - C * s.vx + lz / L) * dt; s.x = Math.max(-0.45, Math.min(0.45, s.x + s.vx * dt));
+    s.vz += (-K * s.z - C * s.vz - lx / L) * dt; s.z = Math.max(-0.45, Math.min(0.45, s.z + s.vz * dt));
+  }
   lantern.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  glass.castShadow = flame.castShadow = flameCore.castShadow = false; // light casts no shadow
   lantern.visible = false;
 
   let meshes = [], outlines = [], token = 0, spec = null;
@@ -543,8 +628,18 @@ export function createCharacter(scene) {
     lantern(on) { lanternOn = !!on; },
     /** k 0..1: the lantern out in your hand, turned up bright (inventory double-tap) */
     lanternHold(k) { lanternHeld = Math.max(0, Math.min(1, Number(k) || 0)); },
+    /** what goes on the roasting stick: 'fish' or 'meat' */
+    stickFood(kind) { stickFoodKind = kind === 'meat' ? 'meat' : 'fish'; },
     /** a crafted lantern throws its light further (1 = the plain one) */
     lanternBoost(k) { lanternBoost = Math.max(1, Number(k) || 1); },
+    /** a prop for the right fist to carry along (the hunting rifle), or null. Built with its grip at its origin,
+     *  pointing down +z. It shows while you are on your feet with your hands free (not riding, working, swimming) */
+    holdRight(obj) {
+      if (obj === rightProp) return;
+      if (rightProp) { root.remove(rightProp); rightProp.visible = false; }
+      rightProp = obj || null;
+      if (rightProp) { rightProp.visible = false; rightProp.rotation.order = 'YXZ'; root.add(rightProp); }
+    },
     /** take this character out of the world (other players who leave) */
     dispose() { scene.remove(root); for (const m of meshes) m.material.dispose(); meshes = []; outlines = []; },
     /**
@@ -726,6 +821,29 @@ export function createCharacter(scene) {
           J.hips.position.z += (rest[0].z + (C.pz ? ovP.z : 0) - J.hips.position.z) * ovW;
         }
       }
+      // carrying: the lantern held out a little at the left side, the rifle hanging from the right fist — only on
+      // your feet with your hands free (an action, a ride, a clip or a swim has the arms to itself)
+      const free = !target && !p.swim && ovW < 0.3;
+      const lit = lanternOn || lanternHeld > 0;
+      lampW += ((lit && free ? 1 : 0) - lampW) * Math.min(1, dt * 6);
+      rightW += ((rightProp && free ? 1 : 0) - rightW) * Math.min(1, dt * 6);
+      const sw = Math.sin(phase - 0.3) * moveW; // the walk's arm swing, kept small with something in the hand
+      if (lampW > 0.001) holdArm(J.upperArmL, J.foreArmL, lampW, -0.3 - 0.07 * sw, 0.08, -0.24, -0.78);
+      if (rightW > 0.001) {
+        holdArm(J.upperArmR, J.foreArmR, rightW, -0.1 + 0.1 * sw, 0, 0.2, -0.4);
+        J.handR.quaternion.slerp(holdQ.identity(), rightW); // a straight wrist: the fist closed over the rifle
+      }
+      if (rightProp) {
+        rightProp.visible = rightW > 0.5;
+        if (rightProp.visible) { // hanging from the fist by its balance, like a case by its handle: the back of the
+          // hand on top, the fingers round the action; muzzle forward and a little down, beside the leg
+          J.handR.updateWorldMatrix(true, false);
+          J.handR.localToWorld(gripAt.set(-0.002, -0.05, 0.006));
+          root.worldToLocal(gripAt);
+          rightProp.position.set(gripAt.x, gripAt.y - RIFLE_HANG, gripAt.z);
+          rightProp.rotation.set(0.17 + 0.07 * sw, -0.06, 0);
+        }
+      }
       // the roast's stick follows the clip's own curves
       const PC = ovW > 0.001 && ovLast && MOCAP[ovLast].props;
       if (PC) {
@@ -733,25 +851,42 @@ export function createCharacter(scene) {
         stick.visible = !!ov && PC.show[i] > 0.5;
         if (stickFish) {
           const left = 1 - PC.eaten[i]; // bitten off from the far end, toward the fist
-          stickFish.visible = left > 0.02;
-          stickFish.scale.set(0.85 + 0.15 * left, left, 0.85 + 0.15 * left);
-          stickFish.position.y = FISH_NEAR * (1 - left);
-          stickMat.color.lerpColors(RAW, COOKED, PC.cook[i]);
+          const food = stickFoodKind === 'meat' && stickMeat ? stickMeat : stickFish;
+          stickFish.visible = food === stickFish && left > 0.02;
+          if (stickMeat) stickMeat.visible = food === stickMeat && left > 0.02;
+          food.scale.set(0.85 + 0.15 * left, left, 0.85 + 0.15 * left);
+          food.position.y = FISH_NEAR * (1 - left);
+          if (food === stickFish) stickMat.color.lerpColors(RAW, COOKED, PC.cook[i]);
+          else meatMat.color.lerpColors(MEAT_RAW, MEAT_DONE, PC.cook[i]);
         }
       } else stick.visible = false;
       axe.visible = !!(target && target.axe);
       pick.visible = !!(target && target.pick);
-      const lit = lanternOn || lanternHeld > 0;
       lantern.visible = lit;
       if (lit) {
-        J.handL.getWorldPosition(lanternAt);
+        J.handL.updateWorldMatrix(true, false);
+        J.handL.localToWorld(lanternAt.set(0.002, -0.042, 0.006)); // in the fist, the bail
+        swingStep(lanternAt, dt, p.face);
         root.worldToLocal(lanternAt);
-        lantern.position.set(lanternAt.x + 0.02, lanternAt.y - 0.2, lanternAt.z + 0.02);
+        lantern.position.copy(lanternAt);
+        lantern.rotation.set(swing.x, 0, swing.z);
         glow.visible = true;
+        // a live flame: two slow wavers and a quick flutter, never quite still (the light follows the flame)
+        const tf = performance.now() / 1000;
+        const flick = 1 + Math.sin(tf * 7.3) * 0.05 + Math.sin(tf * 13.1 + 1.7) * 0.035 + (Math.random() - 0.5) * 0.05;
         const up = 1 + lanternHeld * 1.6; // turned up: a wide pool of light round you
-        glow.intensity = (5.4 + Math.sin(performance.now() * 0.007) * 0.5) * lanternBoost * (lanternOn ? Math.max(1, up * 0.7) : up * lanternHeld);
+        glow.intensity = 5.6 * flick * lanternBoost * (lanternOn ? Math.max(1, up * 0.7) : up * lanternHeld);
         glow.distance = 13 * lanternBoost * up;
+        glow.position.set(lantern.position.x, lantern.position.y + GLASS_Y + 0.05, lantern.position.z); // the light comes from the lantern in your hand
         glass.scale.setScalar(1 + (lanternBoost - 1) * 0.15);
+        flame.scale.set(1 + Math.sin(tf * 11) * 0.12, flick * (1 + Math.sin(tf * 9.7) * 0.15), 1 + Math.cos(tf * 10) * 0.12);
+        flame.rotation.z = Math.sin(tf * 3.1) * 0.12;
+        const bright = lanternOn ? 1 : Math.max(0.2, lanternHeld);
+        chimney.color.copy(CHIMNEY).multiplyScalar(0.75 + 0.35 * flick * bright);
+        halo.material.opacity = 0.85 * flick * bright;
+        halo.scale.setScalar(0.42 * (0.95 + flick * 0.08) * (1 + (lanternBoost - 1) * 0.2));
+        bloom.material.opacity = 0.3 * flick * bright * (1 + lanternHeld * 0.6);
+        bloom.scale.setScalar(1.6 * up * 0.75);
       }
       else { glow.visible = false; glow.intensity = 0; }
       // blink every few seconds
