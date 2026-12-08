@@ -5,26 +5,44 @@
 // takes Jump's place and the lights stay; the camera turns with the stick and turning it doesn't change your way
 // (main.js applies that over the player's own settings, which come back with the camera behind).
 import * as THREE from 'three';
+import { createBuggyCockpit } from './buggyCockpit.js';
 
 // where the eyes are in the buggy's own frame (measured off the seated rider: head pivot 1.34 m up, 0.005 m back).
 // A touch above and behind the head itself, as a seated rider sees over the bars: forward of it the bars fill the
 // view, further back the collar comes into it
-const EYE = new THREE.Vector3(0, 1.56, -0.1);
+const EYE = new THREE.Vector3(0, 1.6, -0.2);
 const NEAR = 0.07;        // the bars are half a metre off: the usual near plane would cut into them
 const TILT = 0.7;         // how much of the hull's pitch and roll the eye takes (a head steadies itself a little)
-const PITCH0 = 0.2;       // looking a little down from level, the bars and the hands along the bottom of the view
+const PITCH0 = 0.13;      // looking a little below level: the road ahead, the bars and the hands along the bottom of the view
 const PITCH_LO = -0.75, PITCH_HI = 0.95;
 const HFOV = 95;          // aimed-for width of view (degrees), within…
-const VFOV_MIN = 50, VFOV_MAX = 84;
+const VFOV_MIN = 60, VFOV_MAX = 84;
 const FADE_MS = 460;      // #fade's own transition (style.css), and a breath in the dark
 const DARK_MS = 140;
 
-export function createDriverView({ camera, cam, hero, vehicles, tt = (s) => s, onChange = () => {} }) {
+export function createDriverView({ camera, cam, hero, vehicles, renderer = null, daylight = () => 1, tt = (s) => s, onChange = () => {} }) {
   const doc = typeof document !== 'undefined' ? document : null;
   const btn = doc && doc.getElementById('viewBtn'), fade = doc && doc.getElementById('fade');
   let on = false, locked = false, held = null, pitch3p = cam.pitch, near0 = camera.near, fov0 = camera.fov;
   const pos = new THREE.Vector3(), qLook = new THREE.Quaternion(), qTilt = new THREE.Quaternion(), qYaw = new THREE.Quaternion();
   const ident = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ'), up = new THREE.Vector3(0, 1, 0);
+  // the close-up buggy (made the first time you sit in it) and what it stands in for
+  let rig = null, body = null;
+  const elbows = [new THREE.Vector3(), new THREE.Vector3()];
+  function dress(on) {
+    const v = vehicles.vehicle;
+    if (on && v) {
+      if (!rig) rig = createBuggyCockpit({ renderer });
+      v.g.add(rig.group);
+      body = v.g.getObjectByName('rideBody');
+      if (body) body.visible = false;
+    } else {
+      if (rig) rig.group.removeFromParent();
+      if (body) body.visible = true;
+      body = null;
+    }
+    hero.hideParts(['hands', 'glove', 'pack', 'sling', 'rope'], on && !!v); // (and what hangs right behind the eyes)
+  }
 
   const can = () => vehicles.riding && vehicles.rideKind === 'buggy';
 
@@ -50,9 +68,11 @@ export function createDriverView({ camera, cam, hero, vehicles, tt = (s) => s, o
       if (v) cam.yaw = v.hdg + Math.PI; // eyes front
       cam.pitch = PITCH0;
       camera.near = NEAR;
+      dress(true);
     } else {
       cam.pitch = pitch3p; // the camera comes back behind you, looking the way you were looking
       camera.near = near0; camera.fov = fov0;
+      dress(false);
     }
     camera.updateProjectionMatrix();
     hero.hideHead(on);
@@ -108,6 +128,7 @@ export function createDriverView({ camera, cam, hero, vehicles, tt = (s) => s, o
       if (!on || !v) return false;
       if (settle) cam.pitch += (PITCH0 - cam.pitch) * Math.min(1, dt * 1.6);
       cam.pitch = this.clampPitch(cam.pitch);
+      if (rig) rig.update(v, dt, { day: daylight(), lamps: !!(v.lamps && v.lamps.on), elbows: [hero.bone('foreArmL', elbows[0]), hero.bone('foreArmR', elbows[1])] });
       v.g.updateMatrixWorld();
       pos.copy(EYE).applyMatrix4(v.g.matrixWorld);
       // the hull's tilt, in the world's frame, taken in part: its quaternion with the heading taken out

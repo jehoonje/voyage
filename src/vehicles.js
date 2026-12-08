@@ -220,6 +220,7 @@ function buildRide(kind) {
   const model = models.make(spec.key, { fit: spec.fit, size: spec.size });
   if (model) {
     model.position.z = spec.zOff || 0;
+    model.name = 'rideBody'; // (the driver's seat swaps it for a close-up model: driverView.js)
     g.add(model);
   }
   if (kind === 'hover') g.add(tiller(VEHICLES.hover.bar));

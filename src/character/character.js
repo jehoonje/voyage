@@ -558,6 +558,7 @@ export function createCharacter(scene) {
 
   let meshes = [], outlines = [], token = 0, spec = null;
   const NO_OUTLINE = new Set(['zip', 'armband', 'soles', 'topZone', 'straps', 'slingStrap']);
+  const hiddenKinds = new Set(); // parts put away for now (hideParts)
 
   async function apply(s) {
     s = sanitize(s);
@@ -570,6 +571,7 @@ export function createCharacter(scene) {
     outlines = [];
     meshes = list.map((p, i) => {
       const m = new THREE.SkinnedMesh(geos[i], p.mat());
+      m.userData.kind = p.kind; m.visible = !hiddenKinds.has(p.kind);
       m.castShadow = true;
       m.receiveShadow = p.kind !== 'head'; // hat and hair would otherwise throw the whole face into shade
       m.frustumCulled = false;
@@ -577,6 +579,7 @@ export function createCharacter(scene) {
       m.bind(skeleton, IDENT);
       if (!NO_OUTLINE.has(p.kind)) {
         const o = new THREE.SkinnedMesh(geos[i], outlineMat());
+        o.userData.kind = p.kind; o.visible = !hiddenKinds.has(p.kind);
         o.frustumCulled = false; o.onBeforeRender = outlineBeforeRender;
         root.add(o); o.bind(skeleton, IDENT); outlines.push(o);
       }
@@ -621,9 +624,14 @@ export function createCharacter(scene) {
     get clipDone() { return !!ov && !ovLoop && ovT >= MOCAP[ov].duration; },
     /** world position of any bone ('footL', 'head', …) — for fitting rides and props to the body */
     bone(name, out = new THREE.Vector3()) { root.updateMatrixWorld(true); const b = J[name]; return b ? b.getWorldPosition(out) : out; },
-    /** the eye at the driver's seat (driverView.js): the head, and all it wears, folds away to nothing so the camera
-     *  can sit where it was (the body, the arms on the bars, stay) */
-    hideHead(on) { J.head.scale.setScalar(on ? 1e-4 : 1); },
+    /** the eye at the driver's seat (driverView.js): the head and neck, and all they wear, fold away to nothing so
+     *  the camera can sit where they were (the body, the arms on the bars, stay) */
+    hideHead(on) { J.neck.scale.setScalar(on ? 1e-4 : 1); }, // (from the neck up: the collar too, which sits right under the eye)
+    /** put parts away for now (the driver's seat: the hands, and any gloves, while gloved fists hold the bars) */
+    hideParts(kinds, on) {
+      for (const k of kinds) { if (on) hiddenKinds.add(k); else hiddenKinds.delete(k); }
+      for (const m of [...meshes, ...outlines]) m.visible = !hiddenKinds.has(m.userData.kind);
+    },
     /** world position of a hand ('L' = the −x hand, which holds the top of a rod) */
     hand(side, out = new THREE.Vector3()) { root.updateMatrixWorld(true); return J[side === 'L' ? 'handL' : 'handR'].getWorldPosition(out); },
     apply,

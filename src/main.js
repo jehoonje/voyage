@@ -312,7 +312,7 @@ const vehicles = createVehicles({ scene, P, progress, world, fires, fx, build: w
 physics.setHulls(() => [...raft.colliders(), ...vehicles.colliders()]); // a raft and a parked ride are things you walk into
 // the buggy's driver's seat: a first-person view, with the camera settings it needs laid over the player's own
 const driverView = createDriverView({
-  camera, cam, hero, vehicles, tt,
+  camera, cam, hero, vehicles, tt, renderer, daylight: () => env.light.day,
   onChange: (on) => {
     if (on) { setMenu(false); setEmoteMenu(false); setTravelMenu(false); vehicles.closeMenu(); inventory.close(); crafting.close?.(); } // the seat has no menus
     refreshContext(); paintCamPrefs(); hudLayout.request();
