@@ -1320,3 +1320,19 @@ body.touring #radioBtn{display:none!important}
 @media (prefers-reduced-motion:reduce){#radioNow{transition:opacity .2s}}
 body.touring #radioNow{display:none!important}
 #radioWheel:not([hidden]) ~ #radioNow{visibility:hidden} /* the dial is up: it says the same, larger */
+
+/* ---------- the context button (Aim, Chop the tree, …): a little smaller; with Ride · Emote · Make folded away it
+   moves to the folded handle's height, level with it ---------- */
+#ctxBtn{min-height:44px;padding:6px 15px;font-size:15px;border-width:2.5px}
+#ctxBtn.bite{font-size:26px}
+#ctxAlt{bottom:calc(184px + 44px + 8px + var(--sb));height:30px;font-size:13px}
+@media (min-height:501px){
+  body.acts-min #ctxBtn{bottom:calc(140px + 16px - 22px + var(--sb))}            /* centred on the 32 px handle */
+  body.acts-min #ctxAlt{bottom:calc(134px + 44px + 8px + var(--sb))}
+}
+@media (max-height:500px){
+  #ctxBtn{min-height:38px;padding:5px 13px;font-size:14px}
+  #ctxAlt{bottom:calc(14px + 38px + 8px + var(--sb));height:28px}
+  body.acts-min #ctxBtn{bottom:calc(84px + 23px - 19px + var(--sb))}              /* centred on the 46 px handle */
+  body.acts-min #ctxAlt{bottom:calc(88px + 38px + 8px + var(--sb))}
+}
