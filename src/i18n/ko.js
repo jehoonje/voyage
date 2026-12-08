@@ -664,4 +664,6 @@ export default {
   'Accept friend request': '친구 요청 수락', 'Walk closer to trade': '가까이 가야 교환할 수 있어요',
   '{name} wants to be friends': '{name}님이 친구가 되고 싶어 해요', 'Or answer later in Settings › Friends': '나중에 설정 › 친구에서 답해도 돼요', 'Later': '나중에',
   "This station follows your phone's volume": '이 채널은 휴대폰 음량으로만 조절돼요',
+  '1st person': '1인칭', '3rd person': '3인칭', "The view from the driver's seat": '운전석 시점으로 보기', 'Back to the view from behind': '3인칭 시점으로 돌아가기',
+  "In the driver's seat the camera turns with the joystick, and turning it doesn't change your way. Your own settings come back with the view from behind.": '1인칭 운전 중에는 카메라가 조이스틱 방향을 따라가고, 카메라를 돌려도 진행 방향은 그대로예요. 3인칭으로 돌아가면 내 설정대로 돌아가요.',
 };

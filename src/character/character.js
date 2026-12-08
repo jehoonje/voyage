@@ -621,6 +621,9 @@ export function createCharacter(scene) {
     get clipDone() { return !!ov && !ovLoop && ovT >= MOCAP[ov].duration; },
     /** world position of any bone ('footL', 'head', …) — for fitting rides and props to the body */
     bone(name, out = new THREE.Vector3()) { root.updateMatrixWorld(true); const b = J[name]; return b ? b.getWorldPosition(out) : out; },
+    /** the eye at the driver's seat (driverView.js): the head, and all it wears, folds away to nothing so the camera
+     *  can sit where it was (the body, the arms on the bars, stay) */
+    hideHead(on) { J.head.scale.setScalar(on ? 1e-4 : 1); },
     /** world position of a hand ('L' = the −x hand, which holds the top of a rod) */
     hand(side, out = new THREE.Vector3()) { root.updateMatrixWorld(true); return J[side === 'L' ? 'handL' : 'handR'].getWorldPosition(out); },
     apply,

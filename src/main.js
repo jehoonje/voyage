@@ -56,6 +56,7 @@ import { CAMP_COST, RELIGHT_COST, SIGN_COST } from './actions.js';
 import { createTour, wantsTour, markTour, tourResult } from './tour.js';
 import { createShowcase, preloadShowcase } from './showcase.js';
 import { createHudLayout } from './hudLayout.js';
+import { createDriverView } from './driverView.js';
 import { createAnimals } from './animals.js';
 import { nearestZone, zoneAt } from './zones.js';
 import { createHunting } from './hunting.js';
@@ -296,7 +297,7 @@ const actions = createActions({ P, fires, fx, progress, onPickup: (txt) => inven
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net }; window.__map = map; }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs }; window.__map = map; }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); },
@@ -309,6 +310,27 @@ const glider = createGlider({ scene, P, progress, models, fx }); // paragliding 
 // level-gated rides (V or the Ride panel): a scooter, a buggy, a hovercraft (see vehicles.js)
 const vehicles = createVehicles({ scene, P, progress, world, fires, fx, build: work, mountOnSummon: true }); // called behind the gauge, ridden at once, stowed on stepping off
 physics.setHulls(() => [...raft.colliders(), ...vehicles.colliders()]); // a raft and a parked ride are things you walk into
+// the buggy's driver's seat: a first-person view, with the camera settings it needs laid over the player's own
+const driverView = createDriverView({
+  camera, cam, hero, vehicles, tt,
+  onChange: (on) => {
+    if (on) { setMenu(false); setEmoteMenu(false); setTravelMenu(false); vehicles.closeMenu(); inventory.close(); crafting.close?.(); } // the seat has no menus
+    refreshContext(); paintCamPrefs(); hudLayout.request();
+  },
+});
+/** what the camera does right now: the player's choices, except in the driver's seat (joystick and camera turn
+ *  together, and turning the camera keeps your way) */
+const camNow = () => (driverView.on ? { follow: true, steer: false } : camPrefs);
+function paintCamPrefs() {
+  for (const [id, key] of [['setCamFollow', 'follow'], ['setCamSteer', 'steer']]) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.checked = camNow()[key]; el.disabled = driverView.on;
+    el.closest('label')?.classList.toggle('forced', driverView.on);
+  }
+  const note = document.getElementById('setCamNote');
+  if (note) note.hidden = !driverView.on;
+}
 // gear made from what you bring back (see crafting.js), and the mines that ask whether you carry it
 const crafting = createCrafting({ progress, P, build: work, onMade: (id) => { if (id === 'lantern') hero.lanternBoost(crafting.bonus('lantern')); inventory.refresh(); } });
 if (crafting.has('lantern')) hero.lanternBoost(crafting.bonus('lantern'));
@@ -384,6 +406,7 @@ function openCoffee() {
 }
 const input = createInput({
   onJump() {
+    if (driverView.locked) return;
     if (tour.blocking || !tour.allows('jump') || hunting.scoped || hunting.down) return;
     if (work.busy) return work.cancel('Stopped by hand');
     if (!P.grounded && glider.canDeploy()) { glider.deploy(); refreshContext(); return; } // in the air, high enough: open the wing
@@ -394,9 +417,9 @@ const input = createInput({
   onMap: () => { if (!tour.active) map.toggle(); },
   // drag the world with your thumb: push left and the scenery follows your thumb, bringing the right side round
   // look the way you push: right turns the view right, up looks up (and the camera stops following for a moment)
-  onLook(dx, dy) { if (hunting.scoped) { hunting.look(dx, dy); return; } if (!tour.allows('look')) return; cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; tour.look(dx, dy); },
+  onLook(dx, dy) { if (driverView.locked) return; if (hunting.scoped) { hunting.look(dx, dy); return; } if (!tour.allows('look')) return; cam.yaw -= dx * 0.006; cam.pitch = driverView.on ? driverView.clampPitch(cam.pitch + dy * 0.004) : clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; tour.look(dx, dy); },
   // d > 0 zooms out; multiplicative so it feels the same near and far
-  onZoom(d) { if (!tour.allows('look') || hunting.scoped) return; cam.dist = clamp(cam.dist * Math.exp(d * 0.0015), DIST_MIN, DIST_MAX); },
+  onZoom(d) { if (!tour.allows('look') || hunting.scoped || driverView.on || driverView.locked) return; cam.dist = clamp(cam.dist * Math.exp(d * 0.0015), DIST_MIN, DIST_MAX); },
   allow: (k) => tour.allows(k),
 });
 
@@ -557,6 +580,7 @@ function refreshContext() {
   if (!campMenu.hidden && menuKey !== menuKeyNow()) renderMenu();
 }
 function doContext(e, which = ctxBtn) {
+  if (driverView.locked) return;
   const mode = which.dataset.mode;
   if (mode === 'roast') { const id = roastPick(); if (id) cook(id); return; }
   if (mode === 'roastMeat') { cook('meat'); return; }
@@ -570,6 +594,7 @@ function doContext(e, which = ctxBtn) {
   else if (mode === 'look' && nearLook) lookouts.use(nearLook);
   else if (mode === 'stargaze') camp.look();
   else if (mode === 'rest') camp.rest();
+  else if (mode === 'park' && driverView.on) { driverView.leave(() => { vehicles.dismount(); radio.rideOff(); refreshContext(); }); return; } // out of the seat in the dark, then off
   else if (mode === 'park') { vehicles.dismount(); radio.rideOff(); }
   else if (mode === 'ride') { vehicles.board(); if (vehicles.riding) radio.rideOn(); } // in the tap itself: a phone lets the radio start only from a touch
   else if (mode === 'board') { raft.board(); if (raft.aboard) radio.rideOn(); }
@@ -1110,9 +1135,11 @@ function foldable(btn, cls, key, labels) {
 }
 /* headlights on the buggy and the hovercraft: the button where Run sits, or L */
 const lightBtn = document.getElementById('lightBtn');
-function toggleLamps() { if (vehicles.toggleLamps()) { lightBtn.classList.toggle('on', vehicles.lampsOn); lightBtn.setAttribute('aria-pressed', vehicles.lampsOn); } }
+function toggleLamps() { if (driverView.locked) return; if (vehicles.toggleLamps()) { lightBtn.classList.toggle('on', vehicles.lampsOn); lightBtn.setAttribute('aria-pressed', vehicles.lampsOn); } }
 lightBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); toggleLamps(); });
 addEventListener('keydown', (e) => { if (e.code === 'KeyL' && !e.repeat && vehicles.hasLamps && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) toggleLamps(); });
+// F: the driver's seat and back (on the buggy)
+addEventListener('keydown', (e) => { if (e.code === 'KeyF' && !e.repeat && started && !hunting.scoped && !map.open && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) driverView.toggle(); });
 
 /* the sound beds: what goes on around the player, each frame (one-shots are played where they happen) */
 const soundscape = createSoundscape();
@@ -1189,7 +1216,7 @@ function sounds(sky, dt) {
   for (const [id, key] of [['setCamFollow', 'follow'], ['setCamSteer', 'steer']]) {
     const el = document.getElementById(id);
     el.checked = camPrefs[key];
-    el.addEventListener('change', () => { camPrefs[key] = el.checked; try { localStorage.setItem('echo-cam', JSON.stringify(camPrefs)); } catch { /* not kept */ } });
+    el.addEventListener('change', () => { if (driverView.on) { paintCamPrefs(); return; } camPrefs[key] = el.checked; try { localStorage.setItem('echo-cam', JSON.stringify(camPrefs)); } catch { /* not kept */ } });
   }
   const snd = document.getElementById('setSfx');
   snd.checked = sfx.enabled;
@@ -1344,7 +1371,7 @@ setInterval(() => { if (started && !$s('setMenu').hidden && socialTab !== 'set')
 foldable(document.getElementById('actFold'), 'acts-min', 'echo-acts-min', ['Hide Ride, Emote and Make', 'Show Ride, Emote and Make']);
 
 addEventListener('keydown', (e) => {
-  if (!started || e.target.tagName === 'INPUT') return;
+  if (!started || e.target.tagName === 'INPUT' || driverView.locked) return;
   if (tour.active) { // the walk asks for one thing at a time: E for the action, C once a campfire is the job
     if (tour.blocking) return;
     if (e.code === 'KeyE' && !e.repeat) { if (fishing.state === 'fight') holdOn(); else doContext(); }
@@ -1389,7 +1416,9 @@ function step(now) {
   const frozen = tour.blocking || hunting.scoped || hunting.down || lookouts.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
   let mag = frozen ? 0 : inp.mag;
   // the stick's frame: the camera's when you press it, then held for as long as you keep it down
-  if (inp.mag > 0.12 && !camPrefs.steer) { if (moveRef === null) moveRef = cam.yaw; } else moveRef = null;
+  driverView.check();
+  const camP = camNow();
+  if (inp.mag > 0.12 && !camP.steer) { if (moveRef === null) moveRef = cam.yaw; } else moveRef = null;
   if (input.touching.look) lookedAt = performance.now() / 1000; // the view is in your thumb's hands
   const refYaw = moveRef === null ? cam.yaw : moveRef;
   const fwdX = -Math.sin(refYaw), fwdZ = -Math.cos(refYaw), rgtX = Math.cos(refYaw), rgtZ = -Math.sin(refYaw);
@@ -1416,6 +1445,7 @@ function step(now) {
     const rx = fwdX * -inp.y + rgtX * inp.x, rz = fwdZ * -inp.y + rgtZ * inp.x;
     const rl = Math.hypot(rx, rz);
     wish = rl > 0.01 ? { x: rx / rl, z: rz / rl, mag: Math.min(1, inp.mag) } : { x: 0, z: 0, mag: 0 };
+    wish = driverView.hold(wish); // changing seat: the ride goes on as the stick last asked
   }
   const flying = glider.active;
   const glidePose = flying ? glider.update(dt, now, wish, inp.run) : null;
@@ -1444,14 +1474,18 @@ function step(now) {
 
   // the camera comes round behind you while you travel (walking, riding, rowing, flying), unless you just
   // looked round yourself, or you are walking back toward it (to see your face), or something else holds the view
-  if (camPrefs.follow && started && !camp.observing && !lookouts.holding && !fishing.active && !tour.blocking && performance.now() / 1000 - lookedAt > FOLLOW.wait) {
-    const going = glider.active || ((raft.aboard || vehicles.riding) ? inp.mag > 0.1 : (inp.mag > 0.12 && Math.hypot(P.vx, P.vz) > 0.6));
+  // (in the driver's seat: the eyes come back to the road ahead, a little quicker, from wherever you looked)
+  const seat = driverView.on, idle = performance.now() / 1000 - lookedAt > FOLLOW.wait;
+  let goingNow = false;
+  if (camP.follow && started && !camp.observing && !lookouts.holding && !fishing.active && !tour.blocking && idle) {
+    const going = glider.active || ((raft.aboard || vehicles.riding) ? inp.mag > 0.1 || (seat && Math.abs(P.vx) + Math.abs(P.vz) > 1.5) : (inp.mag > 0.12 && Math.hypot(P.vx, P.vz) > 0.6));
+    goingNow = going;
     if (going) {
       const d = Math.atan2(Math.sin(P.face + Math.PI - cam.yaw), Math.cos(P.face + Math.PI - cam.yaw));
-      if (Math.abs(d) < FOLLOW.backAway) {
+      if (Math.abs(d) < FOLLOW.backAway || seat) {
         const pace = glider.active || raft.aboard || vehicles.riding ? 1 : Math.min(1, Math.hypot(P.vx, P.vz) / 3);
         const ease = Math.min(1, Math.abs(d) / 0.6); // gentle near behind, no overshoot
-        cam.yaw += Math.sign(d) * Math.min(Math.abs(d), FOLLOW.rate * pace * ease * dt);
+        cam.yaw += Math.sign(d) * Math.min(Math.abs(d), FOLLOW.rate * (seat ? 1.4 : 1) * pace * ease * dt);
       }
     }
   }
@@ -1462,13 +1496,18 @@ function step(now) {
   const up = Math.max(0, -cam.pitch) / -PITCH_MIN; // 0..1 how far we're looking up
   const orbit = cam.pitch > 0 ? cam.pitch : cam.pitch * 0.25;
   const ox = Math.sin(cam.yaw) * Math.cos(orbit), oy = Math.sin(orbit), oz = Math.cos(cam.yaw) * Math.cos(orbit);
-  cam.cur += (Math.min(cam.dist, mines.cameraMax(), lookouts.cameraMax()) * (1 - 0.45 * up) - cam.cur) * Math.min(1, dt * 10);
-  forestry.occlude(dt, P.x, headY, P.z, P.x + ox * (cam.cur + 1), headY + oy * (cam.cur + 1), P.z + oz * (cam.cur + 1));
-  const cx = P.x + ox * cam.cur, cz = P.z + oz * cam.cur;
-  const cy = Math.max(headY + oy * cam.cur, Math.max(sample(cx, cz).h, 0) + 0.6);
-  camera.position.set(cx, cy, cz);
-  camera.lookAt(P.x, headY + Math.tan(up * 1.15) * cam.cur, P.z);
-  camera.updateMatrixWorld();
+  if (driverView.aim(dt, goingNow)) { // the driver's seat: the eye is where the head was, nothing between to fade
+    const e = driverView.eye;
+    forestry.occlude(dt, e.x, e.y, e.z, e.x, e.y, e.z);
+  } else {
+    cam.cur += (Math.min(cam.dist, mines.cameraMax(), lookouts.cameraMax()) * (1 - 0.45 * up) - cam.cur) * Math.min(1, dt * 10);
+    forestry.occlude(dt, P.x, headY, P.z, P.x + ox * (cam.cur + 1), headY + oy * (cam.cur + 1), P.z + oz * (cam.cur + 1));
+    const cx = P.x + ox * cam.cur, cz = P.z + oz * cam.cur;
+    const cy = Math.max(headY + oy * cam.cur, Math.max(sample(cx, cz).h, 0) + 0.6);
+    camera.position.set(cx, cy, cz);
+    camera.lookAt(P.x, headY + Math.tan(up * 1.15) * cam.cur, P.z);
+    camera.updateMatrixWorld();
+  }
   if (camp.observing) camp.aim(camera, now);
   if (hunting.scoped) hunting.aim(camera); // the eye at the rifle's scope
   if (wasScoped && !hunting.scoped) { cam.yaw = hunting.camYaw; cam.pitch = 0.22; refreshContext(); } // the scope comes down: look the way the rifle pointed
@@ -1481,6 +1520,7 @@ function step(now) {
   windTime.value = now / 1000;
   updateLamp(dt);
   rimLight.value = 0.06 + 0.3 * env.light.day;
+  grass.part(driverView.on ? 1.5 : 0); // from the driver's seat the grass under and round the buggy lies flat
   grass.update(P.x, P.z);
   animals.warm(renderer, camera);
   camera.getWorldDirection(lookV);
@@ -1508,7 +1548,7 @@ function step(now) {
   grass.setLight(env.light.amb, env.light.sun, fireNear ? fires.glow : lampGlow || carGlow || (fires.glow.strength > 0 ? fires.glow : null)); // the grass shows a fire's glow, or the lantern's
   updateDayNight(dt);
   fires.update(dt, now);
-  fx.update(dt);
+  fx.update(dt, camera.position);
   sounds(sky, dt);
   forestry.update(now);
   if ((ctxTimer -= dt) <= 0) { ctxTimer = 0.15; refreshContext(); }

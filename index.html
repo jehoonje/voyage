@@ -60,6 +60,10 @@
   <button id="radioBtn" class="hud icon-btn" aria-label="Radio" data-i18n-aria aria-expanded="false" aria-pressed="false" aria-controls="radioWheel">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M7 8l10-4"/><circle cx="15.5" cy="14" r="2.6"/><path d="M6.5 12.5h4M6.5 15.5h4"/></svg>
   </button>
+  <button id="viewBtn" class="hud icon-btn" type="button" aria-pressed="false" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="12" r="2.2"/><path d="M4 11.2c2.6-1.2 5.3-1.8 8-1.8s5.4.6 8 1.8M10.2 13.6 6.4 19M13.8 13.6l3.8 5.4"/></svg>
+    <b></b>
+  </button>
   <button id="bagBtn" class="hud icon-btn" aria-label="Open bag" data-i18n-aria aria-expanded="false" aria-controls="bag">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M5 9h14l-1 11H6z"/><path d="M9 9V7a3 3 0 0 1 6 0v2"/><path d="M9 13h6"/></svg>
     <span id="bagCount" class="badge" hidden>0</span>
@@ -107,6 +111,7 @@
       <label class="sm-row sm-switch"><span data-i18n>Sound effects</span><input type="checkbox" id="setSfx"><i aria-hidden="true"></i></label>
       <label class="sm-row sm-switch"><span data-i18n>Camera turns with the joystick</span><input type="checkbox" id="setCamFollow"><i aria-hidden="true"></i></label>
       <label class="sm-row sm-switch"><span data-i18n>Turning the camera turns your walk</span><input type="checkbox" id="setCamSteer"><i aria-hidden="true"></i></label>
+      <p class="sm-note" id="setCamNote" hidden data-i18n>In the driver's seat the camera turns with the joystick, and turning it doesn't change your way. Your own settings come back with the view from behind.</p>
       <button type="button" class="sm-row sm-link" id="setTerms"><span data-i18n>Terms of use</span><b aria-hidden="true">›</b></button>
       <button type="button" class="sm-row sm-link sm-exit" id="setExit"><span data-i18n>Back to the main screen</span><b aria-hidden="true">›</b></button>
     </div>

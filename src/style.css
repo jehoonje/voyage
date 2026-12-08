@@ -1180,7 +1180,7 @@ body.can-travel:not(.acts-min):not(.touring) #travelBtn{display:flex}
   #travelMenu{right:calc(88px + var(--sr));bottom:calc(308px + var(--sb))}
 }
 @media (max-height:500px){
-  #travelBtn{right:calc(182px + var(--sr));border-bottom:0;border-right:1px solid rgba(255,255,255,.15)}
+  #travelBtn{right:calc(182px + var(--sr));bottom:calc(84px + var(--sb));border-bottom:0;border-right:1px solid rgba(255,255,255,.15)} /* in the row, not floating up top */
   body.can-travel:not(.acts-min) #actFold{right:calc(238px + var(--sr))}
   #travelMenu{right:calc(20px + var(--sr));bottom:calc(142px + var(--sb))}
 }
@@ -1430,3 +1430,23 @@ body.brewing :is(.act-btn,#ctxBtn,#ctxAlt,#joy,#actFold,#radioNow){visibility:hi
 #radioWheel .rw-note[hidden]{display:none}
 
 @media (max-height:500px){#radioNow b{font-size:11px}}
+
+/* ---------- the buggy's driver's seat (driverView.js) ----------
+   The view button sits under the radio while you ride the buggy. In the seat only the map, the radio, the gear and
+   this button stay up top; the menus go, Get off takes Jump's place and the lights stay where Run was. */
+#viewBtn{right:calc(var(--edge) + var(--sr));top:calc(var(--edge) + 188px + var(--st));width:44px;height:44px;padding:0;color:#fff;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+#viewBtn svg{width:19px;height:19px}
+#viewBtn b{font:400 9.5px/1 var(--display);letter-spacing:.01em;white-space:nowrap}
+#viewBtn.on{border-color:var(--amber);color:var(--amber)}
+body.touring #viewBtn,body.scoped #viewBtn{display:none!important}
+body.fpv :is(#xpwrap,#buffs,#hp,#raftSeats,#clock,#lvl,#xptxt,#areaRow,#place,#compass,#bagBtn,#bag,#craft,#pickup,#actFold,#campBtn,#campMenu,
+  #rideBtn,#rideMenu,#travelBtn,#travelMenu,#emoteBtn,#emoteMenu,#ctxAlt,#work,#tourSkip,#compassView,#fishMeter){visibility:hidden!important;pointer-events:none!important}
+body.fpv #ctxBtn{left:auto;right:calc(18px + var(--sr));bottom:calc(50px + var(--sb));transform:none;width:76px;height:76px;min-height:0;max-width:none;padding:0 6px;
+  border-radius:50%;border:2px solid var(--amber);background:rgba(10,10,10,.45);color:var(--amber);box-shadow:none;font-size:15px;line-height:1.1;
+  white-space:normal;display:flex;align-items:center;justify-content:center;text-align:center;animation:none}
+body.fpv #ctxBtn:active{background:rgba(242,181,60,.3)}
+@media (max-height:500px){body.fpv #ctxBtn{right:calc(14px + var(--sr));bottom:calc(12px + var(--sb));width:62px;height:62px;font-size:14px}}
+/* changing over: the dark takes every tap until the view is back */
+#fade.block{pointer-events:auto}
+.sm-switch.forced{opacity:.55}

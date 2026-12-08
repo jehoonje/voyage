@@ -97,7 +97,7 @@ export function createAmbience(scene) {
     gulls.push({ g, L, R, a: Math.random() * 6.28, r: 14 + Math.random() * 18, h: 11 + Math.random() * 8, sp: 0.25 + Math.random() * 0.2, ph: Math.random() * 10, cx: 0, cz: 0 });
   }
   let gullVis = 0;
-  const sunDir = new THREE.Vector3(), bx = new THREE.Vector3(), bz = new THREE.Vector3(), scl = new THREE.Vector3();
+  const sunDir = new THREE.Vector3(), bx = new THREE.Vector3(), bz = new THREE.Vector3(), scl = new THREE.Vector3(), rel = new THREE.Vector3();
 
   function placeBeam(b, px, pz, fresh) {
     for (let k = 0; k < 6; k++) {
@@ -135,7 +135,11 @@ export function createAmbience(scene) {
         }
         const f = sstep(0, 2, b.life) * (1 - sstep(b.max - 2, b.max, b.life));
         const u = b.m.material.uniforms;
-        u.uAlpha.value = f * beamK * 0.75;
+        // an eye right in a beam (the buggy's driver's seat sits low among them) would see a flat pane of light, edges
+        // and all: a beam fades as the camera comes within a few metres of it
+        rel.copy(camera.position).sub(b.m.position);
+        const dAxis = rel.addScaledVector(sunDir, -Math.min(b.h, Math.max(0, rel.dot(sunDir)))).length();
+        u.uAlpha.value = f * beamK * 0.75 * sstep(1.5, 4 + b.w, dAxis);
         u.uTime.value = t;
         u.uColor.value.setRGB(1, mix(0.93, 0.7, light.dusk), mix(0.78, 0.45, light.dusk)); // warm gold, deepening toward evening
         // stand the beam along the sun direction and turn its face to the camera around that axis
