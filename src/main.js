@@ -101,6 +101,21 @@ if (window.visualViewport) visualViewport.addEventListener('resize', resize);
 resize();
 post = createPost(renderer);
 const draw = (now) => post.render(scene, camera, now / 1000, env.light.dusk, env.light.night);
+/* automatic resolution: when frames run slow (a phone working hard), the scene is drawn at a little less than the
+   screen's resolution and scaled up, step by step down to 65%; when there is room again it climbs back to full.
+   A step at most every 1.5 s (down) or 4 s (up), so it never flickers between sizes. */
+const AUTO_RES = { k: 1, ms: 16.7, last: 0, t: 0, slow: 0, quick: 0 };
+function autoRes(now) {
+  const dtm = AUTO_RES.last ? now - AUTO_RES.last : 16.7;
+  AUTO_RES.last = now;
+  if (dtm > 1000 || document.hidden) return; // a pause (tab away, a dialog), not slowness
+  AUTO_RES.ms += (Math.min(dtm, 100) - AUTO_RES.ms) * 0.08;
+  const s = dtm / 1000;
+  AUTO_RES.slow = AUTO_RES.ms > 24 ? AUTO_RES.slow + s : 0;
+  AUTO_RES.quick = AUTO_RES.ms < 18.5 ? AUTO_RES.quick + s : 0;
+  if (AUTO_RES.slow > 1.5 && AUTO_RES.k > 0.65) { AUTO_RES.k = Math.max(0.65, AUTO_RES.k - 0.1); AUTO_RES.slow = 0; post.setScale(AUTO_RES.k); }
+  else if (AUTO_RES.quick > 4 && AUTO_RES.k < 1) { AUTO_RES.k = Math.min(1, AUTO_RES.k + 0.1); AUTO_RES.quick = 0; post.setScale(AUTO_RES.k); }
+}
 
 const env = createEnvironment(scene);
 const world = new ChunkManager(scene);
@@ -268,7 +283,7 @@ const actions = createActions({ P, fires, fx, progress, onPickup: (txt) => inven
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles }; window.__map = map; }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post }; window.__map = map; }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); },
@@ -1434,6 +1449,7 @@ function step(now) {
   bots.update(dt, P);
   tour.update(dt, hs, inp.run);
   socialTick(dt);
+  autoRes(now);
   draw(now);
 }
 
