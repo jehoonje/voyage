@@ -35,6 +35,71 @@ export function reedDrift(x, z) {
   return k * (1 - pathAt(x, z));
 }
 
+/** Ways out of the river pools sunk in steep ground. Here and there a river dips into a round pit or a short stretch
+ *  of gorge that joins no other water, with banks too steep to climb: whoever fell in could only swim in circles. Each
+ *  of these (all 31 of them within 12 km of the middle, found by a flood-fill scan; tools/pits-test.mjs checks the way out) gets a path cut into its bank,
+ *  climbing gently (0.55) from the water's edge to walkable ground above. Nothing outside these narrow paths changes.
+ *  [x, z at the water's edge, dx, dz (the way up, unit), length (m)] */
+export const PIT_RAMPS = [
+  [-1325,4310,0.7299,0.6836,77],
+  [-1096,4720,0.1985,-0.9801,62],
+  [-1555,4396,0.9007,0.4345,82],
+  [-1090,4516,0.744,-0.6682,64],
+  [9063,4966,0.7981,-0.6025,54],
+  [9139,5107,0.1566,0.9877,57],
+  [7327,5055,0.9939,-0.1102,46],
+  [7262,4952,-0.9744,-0.2248,113],
+  [-9196,-894,-0.4563,-0.8899,41],
+  [-9177,-1027,0.0311,-0.9995,55],
+  [-1625,-1737,-0.2498,0.9683,78],
+  [-1726,-1763,-0.2583,-0.9661,74],
+  [4924,10770,-0.2935,0.956,49],
+  [5251,11048,0.5036,0.864,79],
+  [5119,10706,0.5403,0.8415,67],
+  [6269,-7582,0.405,0.9143,87],
+  [8327,-3547,-0.6897,0.7241,57],
+  [8313,-3629,0.9836,-0.1803,43],
+  [-96,-8851,-0.9822,0.1877,21],
+  [6838,-10062,0.4823,-0.876,78],
+  [7253,-1829,-0.9705,0.2412,50],
+  [3363,8496,0.811,0.585,40],
+  [8455,-9371,0.995,-0.1003,24],
+  [9110,4855,0.9184,0.3956,77],
+  [7766,7601,-0.974,-0.2265,25],
+  [-6556,-5670,-0.7965,-0.6046,43],
+  [-6600,-5627,-0.447,-0.8945,40],
+  [-7535,3720,-0.034,0.9994,62],
+  [11781,-4172,0.8558,-0.5173,46],
+  [6864,-6043,-0.5146,0.8574,33],
+  [2568,-9689,-0.7672,0.6413,80],
+  [3900,5625,-0.9975,0.0712,30],
+  [-11947,9147,-0.9993,-0.0365,28],
+  [306,-364,-0.7201,0.6938,37],
+  [3951,3566,0.871,0.4914,59],
+  [10414,3793,-0.3563,0.9344,42],
+  [-11225,8787,0.7137,0.7005,81],
+  [-5891,-1304,0.962,-0.2731,43],
+  [-8067,-8895,0.328,0.9447,79],
+  [5931,-7786,0.5135,-0.8581,49],
+  [-394,941,-0.4593,-0.8883,54],
+  [9992,-1567,0.2832,0.9591,62],
+];
+const RAMP_G = 0.55, RAMP_H0 = -0.9, RAMP_W = 2.2, RAMP_B = 2.5;
+function pitRamps(x, z, h) {
+  for (let i = 0; i < PIT_RAMPS.length; i++) {
+    const r = PIT_RAMPS[i], L = r[4];
+    if (Math.abs(x - r[0]) > L + 8 || Math.abs(z - r[1]) > L + 8) continue;
+    const ox = x - r[0], oz = z - r[1];
+    const s = ox * r[2] + oz * r[3];
+    if (s < -3 || s > L + 4) continue;
+    const t = Math.abs(-ox * r[3] + oz * r[2]);
+    if (t >= RAMP_W + RAMP_B) continue;
+    // a level-across roadbed: cut into the bank, built up where the bank falls away, eased into the ground above
+    h = mix(h, RAMP_H0 + RAMP_G * s, (1 - sstep(RAMP_W, RAMP_W + RAMP_B, t)) * (1 - sstep(L, L + 4, s)));
+  }
+  return h;
+}
+
 export function sample(x, z) {
   const c = fbm(x * 0.0011, z * 0.0011, 4); // continents
   let h = c * 62 + 6;
@@ -81,6 +146,7 @@ export function sample(x, z) {
   // everyday unevenness: low swells and hummocks on dry land, fading out at the water's edge
   const land = sstep(1, 4, h) * (1 - rw);
   h += vnoise(x * 0.09, z * 0.09) * 0.5 + (fbm(x * 0.035 + 7, z * 0.035 - 3, 2) * 1.6 + vnoise(x * 0.14, z * 0.14) * 0.35) * land;
+  h = pitRamps(x, z, h);
   return {
     h,
     t, // temperature
