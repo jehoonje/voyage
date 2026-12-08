@@ -64,14 +64,33 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
   /* the audio context: the stream's pieces and the static while tuning */
   let ac = null, hiss = null;
   function ctx() {
+    if (ac && ac.state === 'closed') { ac = null; vol = null; hiss = null; } // gone for good (the system took it): a new one
     if (!ac) {
       try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older Safari */ } // play through the silent switch, like a music app
       const AC = window.AudioContext || window.webkitAudioContext;
       try { ac = new AC({ latencyHint: 'playback', sampleRate: 44100 }); } catch { ac = new AC(); } // most stations are 44.1 kHz: no resampling
       vol = ac.createGain(); vol.gain.value = prefs.vol; vol.connect(ac.destination);
     }
-    if (ac.state === 'suspended') ac.resume();
+    wake();
     return ac;
+  }
+  /** a context that isn't running plays nothing — not the static, not a decoded station. A phone suspends it when
+   *  it was made outside a touch, and an iPhone 'interrupts' it when other sound takes over for a moment (another
+   *  player, a call, the plain player of a station that won't be decoded); it doesn't come back by itself. So:
+   *  ask again now, at the next touch, and every second while the radio is on. */
+  function wake() {
+    if (!ac || ac.state === 'running' || ac.state === 'closed') return;
+    try { const p = ac.resume(); if (p && p.catch) p.catch(() => {}); } catch { /* not now */ }
+  }
+  let wasRunning = true;
+  function watchCtx() {
+    if (!ac) return;
+    const run = ac.state === 'running';
+    if (run && !wasRunning && on && via === 'stream' && status === 'on') { tuneT = performance.now(); status = 'tuning'; staticOn(); render(); play(STATIONS[prefs.st]); } // back: pick the station up live again (not the backlog)
+    wasRunning = run;
+  }
+  if (typeof addEventListener === 'function') {
+    for (const ev of ['pointerdown', 'touchend', 'keydown']) addEventListener(ev, () => { if (on || hiss) wake(); }, { capture: true, passive: true });
   }
   function setVolume() {
     if (direct) direct.volume = useStream ? 1 : prefs.vol;
@@ -101,7 +120,7 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
 
   /* what's on: the station's name comes up large under the top of the screen, then shrinks up into a small pill at
      the top and stays there while the radio plays (a tap on it brings up the dial); gone when the radio is off */
-  let dockT = 0, goneT = 0;
+  let dockT = 0, goneT = 0, wakeT = 0;
   function showBanner(text, sub, quiet = false) {
     if (!nowEl) return;
     clearTimeout(dockT); clearTimeout(goneT);
@@ -371,9 +390,15 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
     /** how it plays here: 'stream' (decoded here, our volume) or 'element' (the plain player) — testing aid */
     get via() { return via; },
     get decodes() { return useStream; },
+    /** the audio context's state ('running', 'suspended', 'interrupted' …) — testing aid */
+    get ctxState() { return ac ? ac.state : 'none'; },
+    /** testing aid: the system takes the sound away for a moment */
+    debugSuspend() { if (ac) ac.suspend(); },
     /** stalled too long: say so (a stream that never answers fires no error) */
     update() {
       if (on && status === 'tuning' && performance.now() - tuneT > 9000) failed();
+      if (ac && (on || hiss) && ++wakeT > 60) { wakeT = 0; wake(); }
+      watchCtx();
       if (++fitT > 30) { fitT = 0; fitNow(); } // the map folds and unfolds, the level grows: keep clear of them
     },
   };
