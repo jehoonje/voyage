@@ -1519,3 +1519,6 @@ body.throwing .hud:not(#toast){visibility:hidden} /* the paper plane: nothing bu
 #seaMenu .mi{max-width:none;width:100%;box-sizing:border-box}
 #seaMenu .mi:disabled{opacity:.5}
 body.fpv #bottleTags{display:none}
+
+/* a notice in the middle: a tap puts it away (progress.js) */
+#toast.on{pointer-events:auto;cursor:pointer}
