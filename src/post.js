@@ -69,9 +69,11 @@ export function createPost(renderer) {
   postScene.add(quad);
   const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
+  let scale = 1; // the scene is drawn at this share of the screen's resolution, then scaled up (main.js lowers it
+                 // a little only while frames are running slow)
   function resize() {
     renderer.getDrawingBufferSize(size);
-    rt.setSize(size.x, size.y);
+    rt.setSize(Math.max(1, Math.round(size.x * scale)), Math.max(1, Math.round(size.y * scale)));
     // texture cell ≈ 1.4 CSS px: visible as grain, too fine to read as pixels
     uniforms.uCell.value = Math.max(1, renderer.getPixelRatio() * 0.8);
   }
@@ -79,6 +81,8 @@ export function createPost(renderer) {
 
   return {
     resize,
+    get scale() { return scale; },
+    setScale(k) { if (Math.abs(k - scale) < 0.001) return; scale = k; resize(); },
     /** dusk 0..1, night 0..1 drive the grade */
     render(scene, camera, time, dusk, night) {
       uniforms.uTime.value = time;

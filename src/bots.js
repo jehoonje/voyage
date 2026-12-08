@@ -9,6 +9,7 @@
 // Bots are local to each player (nobody else sees yours), and they're not counted as players nearby.
 import * as THREE from 'three';
 import { sample } from './world.js';
+import { zoneAt, zonesNear } from './zones.js';
 import { createCharacter, sanitize } from './character/character.js';
 import { SKIN_TONES, HAIR_COLORS, IRIS_COLORS, GEAR_COLORS, EYES, HAIR, HATS, TOPS, BOTTOMS, SHOES } from './character/parts.js';
 import { EMOTES, FIRE_SIT } from './emotes.js';
@@ -72,6 +73,9 @@ function walkable(x, z) {
   const dx = sample(x + 1, z).h - h, dz = sample(x, z + 1).h - h;
   return Math.hypot(dx, dz) < 0.7;
 }
+
+/** inside a hunting ground (or just at its edge): wolves and bears — no place for a stroll, so bots keep out */
+function wild(x, z) { return zonesNear(x, z, 6).length > 0; }
 
 /** walkable and properly inland: no water within ~7 m, so a re-entering bot never appears strung along a beach */
 function inland(x, z) {
@@ -145,7 +149,7 @@ export function createBots({ scene, camera, world, fx, props, count = 5 }) {
     for (let k = 0; k < 40; k++) {
       const a = Math.random() * Math.PI * 2, r = SPAWN[0] + Math.random() * (SPAWN[1] - SPAWN[0]);
       const x = px + Math.cos(a) * r, z = pz + Math.sin(a) * r;
-      if (!inland(x, z) || world.nearestTree(x, z, 1.2)) continue;
+      if (!inland(x, z) || world.nearestTree(x, z, 1.2) || wild(x, z)) continue;
       if (bots.some((o) => o !== b && !o.away && Math.hypot(o.P.x - x, o.P.z - z) < 10)) continue;
       if (unseen && r < 38) {
         const dx = x - camera.position.x, dz = z - camera.position.z, d = Math.hypot(dx, dz) || 1;
@@ -201,21 +205,21 @@ export function createBots({ scene, camera, world, fx, props, count = 5 }) {
       const p = pick(near);
       const a = Math.random() * Math.PI * 2;
       const x = p.x + Math.sin(a) * 1.8, z = p.z + Math.cos(a) * 1.8;
-      if (walkable(x, z)) return { x, z, run: false, after: 'look', prop: p.kind };
+      if (walkable(x, z) && !wild(x, z)) return { x, z, run: false, after: 'look', prop: p.kind };
     }
     if (chance(0.35)) {
       const s = shoreFrom(b.P.x, b.P.z);
-      if (s) return { x: s.x, z: s.z, run: false, after: chance(0.5) ? 'fish' : 'shore', water: { x: s.x + Math.sin(s.a) * 12, z: s.z + Math.cos(s.a) * 12 } };
+      if (s && !wild(s.x, s.z)) return { x: s.x, z: s.z, run: false, after: chance(0.5) ? 'fish' : 'shore', water: { x: s.x + Math.sin(s.a) * 12, z: s.z + Math.cos(s.a) * 12 } };
     }
     if (chance(0.5) && world.nearestTree(b.P.x, b.P.z, 30)) { // under a tree, out of the sun
       const a = Math.random() * Math.PI * 2, d = 6 + Math.random() * 16;
       const x = b.P.x + Math.sin(a) * d, z = b.P.z + Math.cos(a) * d;
-      if (walkable(x, z)) return { x, z, run: d > 18 && chance(0.2), after: chance(0.4) ? 'look' : null };
+      if (walkable(x, z) && !wild(x, z)) return { x, z, run: d > 18 && chance(0.2), after: chance(0.4) ? 'look' : null };
     }
     for (let k = 0; k < 14; k++) {
       const a = Math.random() * Math.PI * 2, d = 8 + Math.random() * 35;
       const x = b.P.x + Math.cos(a) * d, z = b.P.z + Math.sin(a) * d;
-      if (walkable(x, z)) return { x, z, run: d > 25 && chance(0.22), after: null };
+      if (walkable(x, z) && !wild(x, z)) return { x, z, run: d > 25 && chance(0.22), after: null };
     }
     return null;
   }
@@ -270,6 +274,7 @@ export function createBots({ scene, camera, world, fx, props, count = 5 }) {
     },
     onFire(f, P, isLit) {
       const r = Math.random(), want = r < 0.5 ? 1 : r < 0.75 ? 2 : 0;
+      if (wild(f.x, f.z)) return; // nobody strolls into a hunting ground for a fire
       const free = bots.filter((b) => !b.fire && Math.hypot(b.P.x - f.x, b.P.z - f.z) < 90)
         .sort((a, b) => Math.hypot(a.P.x - f.x, a.P.z - f.z) - Math.hypot(b.P.x - f.x, b.P.z - f.z));
       const a0 = Math.atan2(P.x - f.x, P.z - f.z); // your seat; theirs are round the ring from it
@@ -320,6 +325,23 @@ export function createBots({ scene, camera, world, fx, props, count = 5 }) {
         // left far behind: step out of the world, and come back in one at a time — only once you're on land
         // again, from out of shot, on their way somewhere (never all at once along the nearest beach)
         if (dp > KEEP && !b.fire && !b.ride && !b.away) { b.away = true; b.backT = 3 + Math.random() * 18; }
+        // in a hunting ground (a raft put them ashore there, the ground came up round them): out of shot they're
+        // simply gone; in plain sight they head straight out of it
+        if (!b.away && !b.ride && (b.wildT = (b.wildT || 0) - dt) <= 0) {
+          b.wildT = 0.5;
+          const zn = zoneAt(b.P.x, b.P.z);
+          if (zn) {
+            camera.getWorldDirection(tmpV);
+            const dx = b.P.x - camera.position.x, dz = b.P.z - camera.position.z, d = Math.hypot(dx, dz) || 1;
+            const seen = dp < 45 && (dx * tmpV.x + dz * tmpV.z) / (d * (Math.hypot(tmpV.x, tmpV.z) || 1)) > 0.45;
+            if (!seen) { b.away = true; b.backT = 4 + Math.random() * 10; b.fire = null; }
+            else if (b.state !== 'walk' || !b.leaving) {
+              const ox = b.P.x - zn.x, oz = b.P.z - zn.z, od = Math.hypot(ox, oz) || 1;
+              b.fire = null; b.emote = null; b.rod.visible = false; b.state = 'walk'; b.run = true; b.after = null; b.leaving = true;
+              b.tx = zn.x + ox / od * (zn.r + 14); b.tz = zn.z + oz / od * (zn.r + 14); b.t = 60; b.blocks = -99;
+            }
+          } else b.leaving = false;
+        }
         if (b.away) {
           b.char.root.visible = false; b.label.hidden = true; b.rod.visible = false;
           if (onLand && (b.backT -= dt) <= 0 && !place(b, P.x, P.z, true)) b.backT = 2 + Math.random() * 3;
@@ -424,7 +446,7 @@ export function createBots({ scene, camera, world, fx, props, count = 5 }) {
             if (!pose) {
               speed = (b.run ? RUN * 0.86 : WALK * b.P.pace) * (off > 0.8 ? 0.3 : 1);
               const ax = b.P.x + Math.sin(b.P.face) * 1.2, az = b.P.z + Math.cos(b.P.face) * 1.2;
-              if (!walkable(ax, az) || world.nearestTree(ax, az, 0.7)) {
+              if (!walkable(ax, az) || world.nearestTree(ax, az, 0.7) || (wild(ax, az) && !wild(b.P.x, b.P.z))) {
                 // something in the way: try going round it, else give up
                 if (++b.blocks > 3) { b.state = 'idle'; b.t = 0.6 + Math.random(); speed = 0; }
                 else {

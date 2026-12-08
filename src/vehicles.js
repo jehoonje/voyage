@@ -39,9 +39,40 @@ const LAMP_POOL = (() => {
   }
   return g;
 })();
+// a soft round glare for a lamp seen head-on (and, red, for the tail lights)
+const GLARE = (() => {
+  if (typeof document === 'undefined') return null;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const c = cv.getContext('2d'), g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.08, 'rgba(255,250,235,.9)'); g.addColorStop(0.25, 'rgba(255,240,210,.28)'); g.addColorStop(1, 'rgba(255,230,200,0)');
+  c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+  // a faint horizontal streak through it, the way a lens catches a headlamp
+  const s = c.createLinearGradient(0, 0, 128, 0);
+  s.addColorStop(0, 'rgba(255,245,225,0)'); s.addColorStop(0.5, 'rgba(255,245,225,.55)'); s.addColorStop(1, 'rgba(255,245,225,0)');
+  c.fillStyle = s; c.fillRect(0, 62, 128, 4);
+  return new THREE.CanvasTexture(cv);
+})();
+// the beam: light hanging in the air — strongest by the lamps and fading out ahead, soft at its edges (it faces
+// you there), with dust drifting through it
+const BEAM_U = { uTime: { value: 0 }, uK: { value: 0.6 }, uColor: { value: new THREE.Color(0xfff0d2) } };
 const LAMP_MAT = {
   bulb: new THREE.MeshBasicMaterial({ color: 0xfff3d2, toneMapped: false }),
-  beam: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }),
+  tail: new THREE.MeshBasicMaterial({ color: 0xff2a1c, toneMapped: false }),
+  glare: new THREE.SpriteMaterial({ map: GLARE, color: 0xfff1d8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+  tailGlare: new THREE.SpriteMaterial({ map: GLARE, color: 0xff3020, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+  beam: new THREE.ShaderMaterial({
+    uniforms: BEAM_U, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+    vertexShader: `varying vec3 vN; varying vec3 vV; varying vec3 vW; varying float vA;
+      void main(){ vA = position.z / 9.; vec4 mv = modelViewMatrix * vec4(position, 1.); vV = -mv.xyz; vN = normalMatrix * normal;
+        vW = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform float uTime, uK; uniform vec3 uColor; varying vec3 vN; varying vec3 vV; varying vec3 vW; varying float vA;
+      void main(){
+        float face = abs(dot(normalize(vN), normalize(vV)));
+        float soft = pow(face, 1.8);
+        float along = pow(clamp(1. - vA, 0., 1.), 1.7) * smoothstep(0., .06, vA);
+        float dust = .82 + .18 * sin(vW.x * 2.3 + uTime * 1.1) * sin(vW.z * 2.9 - uTime * .8 + vW.y * 3.);
+        gl_FragColor = vec4(uColor * soft * along * dust * uK * .5, 1.); }`,
+  }),
   pool: new THREE.MeshBasicMaterial({ map: LAMP_POOL.userData.tex || null, color: 0xffe9bf, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 }),
 };
 const SUMMON_REACH = 4.2; // how far ahead a summoned ride will look for room
@@ -268,6 +299,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
 
   let ride = null; // { kind, g, x, z, y, hdg, spd, kick, bump, seed, wheels, steer, fans }
   let aboard = false;
+  let gate = null; // (x, z) → '' or a reason the ride may not go there (hunting.js: a hunting ground below Lv.6)
   let summonKey = 'scooter', lastLvl = progress.state.lvl || 1, blockSay = 0, sayReason = '', dustT = 0;
 
   const list = (id) => VEHICLES[id];
@@ -328,12 +360,17 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
      on the nose, a soft beam of light ahead and a pool of light on the ground (or the water) where it lands. */
   function addLamps(group) {
     const box = new THREE.Box3().setFromObject(group);
-    const front = box.max.z - 0.05, y = box.min.y + (box.max.y - box.min.y) * 0.42, half = Math.max(0.18, box.max.x * 0.5);
+    const front = box.max.z - 0.05, back = box.min.z + 0.05, y = box.min.y + (box.max.y - box.min.y) * 0.42, half = Math.max(0.18, box.max.x * 0.5);
     const lamps = new THREE.Group();
+    const glares = [];
     for (const sx of [-1, 1]) {
       const bulb = new THREE.Mesh(LAMP_BULB, LAMP_MAT.bulb);
       bulb.position.set(sx * half, y, front);
-      lamps.add(bulb);
+      const glare = new THREE.Sprite(LAMP_MAT.glare); glare.position.set(sx * half, y, front + 0.06); glare.scale.setScalar(1.1); glare.renderOrder = 6;
+      const tail = new THREE.Mesh(LAMP_BULB, LAMP_MAT.tail); tail.scale.setScalar(0.7); tail.position.set(sx * half * 0.95, y + 0.05, back);
+      const tg = new THREE.Sprite(LAMP_MAT.tailGlare); tg.position.set(sx * half * 0.95, y + 0.05, back - 0.05); tg.scale.setScalar(0.55); tg.renderOrder = 6;
+      lamps.add(bulb, glare, tail, tg);
+      glares.push(glare);
     }
     const beam = new THREE.Mesh(LAMP_BEAM, LAMP_MAT.beam);
     beam.position.set(0, y, front);
@@ -343,16 +380,29 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     const pool = new THREE.Mesh(LAMP_POOL, LAMP_MAT.pool);
     pool.visible = false; pool.renderOrder = 2;
     scene.add(pool);
-    return { group: lamps, pool, on: false };
+    return { group: lamps, pool, on: false, glares, front, y };
   }
+  // one real light for the headlamps (always in the scene, dark when off, so turning it on costs no shader rebuild):
+  // it lights the ground, the trees and anything standing in the road
+  const head = new THREE.SpotLight(0xfff0d6, 0, 42, 0.48, 0.6, 1.25);
+  head.castShadow = false;
+  scene.add(head, head.target);
+  let lampK = 1;
   function setLamps(v, on) {
     if (!v || !v.lamps) return false;
     v.lamps.on = on; v.lamps.group.visible = on; v.lamps.pool.visible = on;
+    if (!on) head.intensity = 0;
     return true;
   }
   /** where the light lands, a few metres ahead on the ground or the water */
   function poolStep(v) {
     if (!v || !v.lamps || !v.lamps.on) return;
+    // the light itself: from the nose, reaching out ahead
+    const sh = Math.sin(v.hdg), ch = Math.cos(v.hdg), fy = v.y + v.lamps.y * 0.8 + 0.3;
+    head.position.set(v.x + sh * v.lamps.front, fy, v.z + ch * v.lamps.front);
+    head.target.position.set(v.x + sh * 14, fy - 1.6, v.z + ch * 14);
+    head.intensity = 26 + 70 * lampK;
+    BEAM_U.uTime.value = performance.now() / 1000;
     const d = 6.5, x = v.x + Math.sin(v.hdg) * d, z = v.z + Math.cos(v.hdg) * d;
     const h = Math.max(sample(x, z).h, VEHICLES[v.kind].amphibious ? WATER_LEVEL : -Infinity);
     v.lamps.pool.position.set(x, h + 0.08, z);
@@ -361,7 +411,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
 
   function remove() {
     if (!ride) return;
-    if (ride.lamps) scene.remove(ride.lamps.pool);
+    if (ride.lamps) { scene.remove(ride.lamps.pool); head.intensity = 0; }
     scene.remove(ride.g); // geometry and materials are per-ride or shared by kind; the GC takes them
     ride = null;
     aboard = false;
@@ -576,6 +626,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
       wall: ['A wall of ground', tt('Turn aside and find a gentler way up')],
       cliff: ['A drop', tt('The ground falls away · find another way down')],
       rock: ['Blocked', tt('A tree or a boulder is in the way')],
+      zone: ['Hunting ground', tt('Too dangerous for you yet · it opens at Lv.6')],
     }[reason];
     if (msg) progress.toast(msg[0], msg[1], '');
   }
@@ -583,6 +634,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
   /** can the ride be at (x, z) heading hdg? '' when yes */
   function clear(v, x, z, hdg) {
     const D = VEHICLES[v.kind];
+    if (gate) { const g = gate(x, z); if (g) return g; } // a hunting ground you are not ready for
     const top = topAt(v.kind, x, z, hdg);
     if (!D.amphibious && (top < -D.wade || sample(x, z).h < -D.wade)) return 'water';
     const rise = top - v.y;
@@ -792,8 +844,11 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
       };
     },
     toggleLamps() { return aboard && ride ? setLamps(ride, !ride.lamps?.on) : false; },
+    setGate(f) { gate = f; },
     /** how strong the light reads: faint by day, bright at night (0..1) */
-    lampGlow(k) { LAMP_MAT.beam.opacity = 0.05 + 0.13 * k; LAMP_MAT.pool.opacity = 0.12 + 0.5 * k; },
+    lampGlow(k) { lampK = k; BEAM_U.uK.value = 0.25 + 0.95 * k; LAMP_MAT.pool.opacity = 0.12 + 0.5 * k; LAMP_MAT.glare.opacity = 0.45 + 0.55 * k; },
+    /** where the headlamps' light lands (for the grass), or null */
+    get lampSpot() { return ride && ride.lamps && ride.lamps.on ? ride.lamps.pool.position : null; },
     /** a ride is being called (the gauge is filling) */
     get calling() { return calling; },
     get vehicle() { return ride; },

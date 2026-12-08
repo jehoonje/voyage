@@ -7,6 +7,7 @@
 //   hi   name + character look (on joining a cell, every 10 s, and when someone asks "who")
 //   who  "I see you but don't know your look"
 //   ev   one-offs: an emote, a catch, a fire or a sign appearing, a fire going out
+//   dm   a word to one player near you (to: their id): asking to trade, an offer, ready, done (trade.js)
 //
 // Transports: Supabase Realtime broadcast, or (testing, ?net=local) BroadcastChannel between tabs.
 //
@@ -36,6 +37,7 @@ const WORLD = 'presence:world', PRESENCE_EVERY = 15, PRESENCE_BEAT = 45, PRESENC
 const REJOIN_MIN = 30, REJOIN_MAX = 300; // after the channel is closed on us: wait, then join again (backing off)
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const CLIPS_SHARED = new Set(['roast']); // body clips another player can be seen playing
+const DM_KINDS = new Set(['ask', 'yes', 'no', 'offer', 'ready', 'done', 'bye']); // what a direct word can be (trade.js)
 const LOOK_KEYS = Object.keys(DEFAULT_SPEC);
 
 const num = (v, lim = 1e6) => (typeof v === 'number' && isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
@@ -226,7 +228,9 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
     if (!p) {
       if (peers.size >= MAX_PEERS) return null; // full: strangers past the cap are ignored until someone leaves
       p = { tokens: BURST, tokAt: performance.now() / 1000, id, name: 'Explorer', look: null, char: null, buf: [], heard: 0, st: {}, emote: null, emoteT: 0, trophy: 0, label: null, P: { x: 0, y: 0, z: 0, face: 0, grounded: true, swim: false, land: 0, vy: 0 }, fishing: false };
-      p.label = document.createElement('div'); p.label.className = 'name'; p.label.textContent = p.name; p.label.hidden = true; labels.appendChild(p.label);
+      p.label = document.createElement('div'); p.label.className = 'name peer'; p.label.textContent = p.name; p.label.hidden = true;
+      p.label.dataset.peer = id; // a tap on a player's name: their card (befriend, trade)
+      labels.appendChild(p.label);
       peers.set(id, p);
     }
     return p;
@@ -274,6 +278,12 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
         p.look = look;
         if (p.char) p.char.apply(look).catch(() => {}); // a body is built only once they are among the nearest (see update)
       }
+    } else if (m.t === 'dm') {
+      // a word meant for one player: only theirs to read, and only small, plain data
+      if (m.to !== me.id || !DM_KINDS.has(m.k) || !m.d || typeof m.d !== 'object' || Array.isArray(m.d)) return;
+      let size = 0; try { size = JSON.stringify(m.d).length; } catch { return; }
+      if (size > 900) return;
+      onEvent && onEvent({ type: 'dm', from: p.id, name: p.name, k: m.k, d: m.d });
     } else if (m.t === 'who') {
       helloAt = Math.min(helloAt, now + 0.3); // answer soon (several askers share one reply)
     } else if (m.t === 'ev') {
@@ -357,6 +367,17 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
     announce() { if (enabled && me.id) hello(); },
     /** a one-off event to the players around you */
     event(e, data = {}) { if (enabled) send({ t: 'ev', e, ...data }); },
+    /** a word to one player near you (they hear it through the cell you stand in) */
+    direct(to, k, d = {}) { if (enabled && me.id && typeof to === 'string' && DM_KINDS.has(k)) send({ t: 'dm', to, k, d }); },
+    /** the id the others know you by */
+    get myId() { return me.id; },
+    /** where a player near you last was, and their name: { id, name, x, z } or null */
+    peerAt(id) {
+      const p = peers.get(id);
+      if (!p || !p.buf.length || performance.now() / 1000 - p.heard > FORGET_AFTER) return null;
+      const b = p.buf[p.buf.length - 1];
+      return { id, name: p.name, x: b.x, z: b.z };
+    },
     /** s: { x, y, z, face, speed, swim, grounded, sitting, fishing } */
     update(dt, s) {
       if (!enabled || !me.id) return;

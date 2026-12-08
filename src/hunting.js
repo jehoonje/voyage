@@ -1,0 +1,380 @@
+// Hunting: the rifle, the scope, your health, and the hunting grounds' edge.
+//
+//   · Hunting grounds (zones.js) open at Lv.6: below that their edge turns you back (on foot or riding).
+//   · Inside one you can be hurt: wolves and bears come for you (animals.js). Health comes back slowly once you
+//     are out of their ground and nothing has bitten you for a while; roast meat (or fish) by a fire to heal.
+//     At zero you go down, wake at your tent (or the nearest plaza) and some of what you carried is lost.
+//   · With the hunting rifle (crafted, Lv.6) you raise the scope inside a hunting ground: a little minigame.
+//     The view swims with your breathing; hold your breath to steady it for a few seconds (then it shakes
+//     while you catch it again), let the shot go, and work the bolt before the next. A head shot drops
+//     anything; a body shot drops a deer, a hare or a wolf, and a boar or a bear may take more.
+//     The shot carries: prey nearby bolts, predators come.
+//   · Walk up to what you shot and dress it: meat, a hide, a stag's antlers, and XP.
+import * as THREE from 'three';
+import { sample, WATER_LEVEL } from './world.js';
+import { zoneAt, HUNT_LVL } from './zones.js';
+import { meetingCamps } from './hubs.js';
+import { t as tt } from './i18n.js';
+
+export const MAX_HP = 100;
+const ZOOM = 6, EYE = 1.55, RELOAD = 1.35, BREATH = 2.6, RANGE = 420;
+const SWAY = 0.0065;     // rad: how far the view drifts with each breath (at the scope's zoom, a slow figure of eight)
+const REGEN = 2.5, REGEN_WAIT = 8; // health a second, once you have been left alone this long and are out of the ground
+const LOSS = 0.3;        // share of each stack lost when you go down
+
+export function createHunting({ P, progress, animals, hero, fx, work, crafting, tour, onRespawn, onChange }) {
+  const $ = (id) => document.getElementById(id);
+  const scopeEl = $('scope'), hpEl = $('hp'), hpBar = $('hpBar'), hpTxt = $('hpTxt'), hurtEl = $('hurt');
+  let hp = MAX_HP, lastHurt = -1e9, down = false, zone = null, gateSaid = -1e9, zoneSaid = null;
+  // the scope
+  let scoped = false, yaw = 0, pitch = 0, kick = 0, breath = 1, holding = false, winded = 0, reload = 0, swayT = 0, fov0 = 60, shake = 0;
+  let range = 0, pending = null, noticeSaid = -1e9;
+
+  /* ---------- sound: made here, not files (a crack and its echo off the hills; a bite) ---------- */
+  let ac = null;
+  const audio = () => {
+    if (ac) return ac;
+    try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { ac = null; }
+    return ac;
+  };
+  function noise(sec) {
+    const c = audio(); if (!c) return null;
+    const b = c.createBuffer(1, Math.ceil(c.sampleRate * sec), c.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    return b;
+  }
+  function shotSound() {
+    const c = audio(); if (!c) return;
+    if (c.state === 'suspended') c.resume();
+    const t = c.currentTime, src = c.createBufferSource(); src.buffer = noise(1.6);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(5200, t); lp.frequency.exponentialRampToValueAtTime(500, t + 0.35);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.9, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0008, t + 0.55);
+    const echo = c.createDelay(1); echo.delayTime.value = 0.32;
+    const fb = c.createGain(); fb.gain.value = 0.28;
+    const eg = c.createBiquadFilter(); eg.type = 'lowpass'; eg.frequency.value = 900;
+    src.connect(lp); lp.connect(g); g.connect(c.destination);
+    g.connect(echo); echo.connect(eg); eg.connect(fb); fb.connect(echo); eg.connect(c.destination);
+    const thump = c.createOscillator(); thump.frequency.setValueAtTime(120, t); thump.frequency.exponentialRampToValueAtTime(38, t + 0.18);
+    const tg = c.createGain(); tg.gain.setValueAtTime(0.7, t); tg.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    thump.connect(tg); tg.connect(c.destination);
+    src.start(t); thump.start(t); thump.stop(t + 0.25);
+  }
+  function boltSound(delay = 0) {
+    const c = audio(); if (!c) return;
+    const t = c.currentTime + delay;
+    for (const [dt, f] of [[0, 2400], [0.18, 1600], [0.42, 2800]]) {
+      const src = c.createBufferSource(); src.buffer = noise(0.05);
+      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 6;
+      const g = c.createGain(); g.gain.setValueAtTime(0.35, t + dt); g.gain.exponentialRampToValueAtTime(0.001, t + dt + 0.05);
+      src.connect(bp); bp.connect(g); g.connect(c.destination); src.start(t + dt);
+    }
+  }
+  /** a low growl: a wolf (or a bear) has seen you and is coming */
+  function growlSound(big) {
+    const c = audio(); if (!c) return;
+    if (c.state === 'suspended') c.resume();
+    const t = c.currentTime, o = c.createOscillator(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(big ? 55 : 92, t); o.frequency.linearRampToValueAtTime(big ? 48 : 78, t + 1.1);
+    const am = c.createGain(); am.gain.value = 0.55;
+    const lfo = c.createOscillator(); lfo.frequency.value = big ? 14 : 21; const lg = c.createGain(); lg.gain.value = 0.45; lfo.connect(lg); lg.connect(am.gain);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = big ? 380 : 620; lp.Q.value = 3;
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.32, t + 0.18); g.gain.setValueAtTime(0.32, t + 0.8); g.gain.exponentialRampToValueAtTime(0.001, t + 1.2);
+    o.connect(am); am.connect(lp); lp.connect(g); g.connect(c.destination); o.start(t); lfo.start(t); o.stop(t + 1.25); lfo.stop(t + 1.25);
+  }
+  function biteSound(big) {
+    const c = audio(); if (!c) return;
+    if (c.state === 'suspended') c.resume();
+    const t = c.currentTime, o = c.createOscillator(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(big ? 70 : 140, t); o.frequency.linearRampToValueAtTime(big ? 45 : 90, t + 0.4);
+    const lfo = c.createOscillator(); lfo.frequency.value = 28; const lg = c.createGain(); lg.gain.value = big ? 25 : 40; lfo.connect(lg); lg.connect(o.frequency);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = big ? 500 : 900;
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.45, t + 0.04); g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+    o.connect(lp); lp.connect(g); g.connect(c.destination); o.start(t); lfo.start(t); o.stop(t + 0.5); lfo.stop(t + 0.5);
+  }
+
+  /* ---------- the rifle in your hand ---------- */
+  // a bolt-action hunting rifle with a scope, about a metre long, carried one-handed at your right side by its
+  // balance point while you are in a hunting ground (character.js holds it: origin at the grip, muzzle down +z;
+  // sizes are the character's own units, ×1.35 in the world)
+  const rifle = (() => {
+    const g = new THREE.Group();
+    const wood = new THREE.MeshStandardMaterial({ color: 0x6b4428, roughness: 0.55 }), steel = new THREE.MeshStandardMaterial({ color: 0x2b2d30, roughness: 0.35, metalness: 0.8 });
+    const box = (w, h, l, m, x, y, z, rx = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), m); b.position.set(x, y, z); b.rotation.x = rx; g.add(b); return b; };
+    const tube = (r0, r1, l, m, x, y, z, seg = 10) => { const t = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, l, seg).rotateX(Math.PI / 2), m); t.position.set(x, y, z); g.add(t); return t; };
+    const Z = -0.03; // the grip sits just ahead of the trigger guard, where it balances
+    box(0.034, 0.072, 0.2, wood, 0, -0.03, Z - 0.29, 0.06);      // the butt stock, deeper toward the shoulder
+    box(0.036, 0.08, 0.012, steel, 0, -0.034, Z - 0.395, 0.06);  // butt plate
+    box(0.03, 0.04, 0.11, wood, 0, -0.008, Z - 0.15, -0.16);     // the wrist, sloping up into the action
+    box(0.03, 0.034, 0.13, steel, 0, 0.008, Z - 0.03);           // receiver
+    tube(0.004, 0.004, 0.03, steel, 0.024, 0.012, Z - 0.075, 6).rotation.set(0, Math.PI / 2, 0); // bolt handle
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), steel); knob.position.set(0.04, 0.008, Z - 0.075); g.add(knob);
+    const guard = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.003, 5, 12, Math.PI), steel); guard.rotation.set(Math.PI, Math.PI / 2, 0); guard.position.set(0, -0.012, Z - 0.06); g.add(guard);
+    box(0.032, 0.034, 0.22, wood, 0, -0.004, Z + 0.135);         // forend
+    tube(0.0075, 0.0095, 0.3, steel, 0, 0.012, Z + 0.24, 8);      // barrel
+    tube(0.012, 0.012, 0.15, steel, 0, 0.05, Z - 0.03);           // scope tube
+    tube(0.019, 0.012, 0.045, steel, 0, 0.05, Z + 0.065);         // objective bell
+    tube(0.012, 0.016, 0.03, steel, 0, 0.05, Z - 0.118);          // eyepiece
+    box(0.01, 0.028, 0.012, steel, 0, 0.03, Z - 0.075); box(0.01, 0.028, 0.012, steel, 0, 0.03, Z + 0.02); // rings
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.016, 12), new THREE.MeshStandardMaterial({ color: 0x5a86a8, roughness: 0.1, metalness: 0.6 }));
+    lens.position.set(0, 0.05, Z + 0.088); g.add(lens);
+    g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+    g.visible = false;
+    return g;
+  })();
+
+  const has = () => !!(progress.state.craft && progress.state.craft.rifle);
+  const lvlOk = () => progress.state.lvl >= HUNT_LVL;
+
+  /* ---------- health ---------- */
+  function setHp(v, why) {
+    hp = Math.max(0, Math.min(MAX_HP, v));
+    hud();
+    if (hp <= 0 && !down) knockOut(why);
+  }
+  function hud() {
+    const show = !!zone; // only in a hunting ground (outside one, whatever you are doing, it heals out of sight)
+    hpEl.hidden = !show;
+    hpBar.style.width = (hp / MAX_HP) * 100 + '%';
+    hpTxt.textContent = Math.ceil(hp);
+    hpEl.classList.toggle('low', hp < 35);
+    hpEl.classList.toggle('danger', !!zone);
+  }
+  function hurt(dmg, a) {
+    if (down || tour.active) return;
+    lastHurt = performance.now() / 1000;
+    shake = Math.min(1, shake + dmg / 30);
+    biteSound(a && a.kind === 'bear');
+    hurtEl.classList.remove('on'); void hurtEl.offsetWidth; hurtEl.classList.add('on');
+    if (navigator.vibrate) navigator.vibrate(a && a.kind === 'bear' ? [80, 40, 120] : 60);
+    // knocked back a little, away from the jaws
+    if (a) { const dx = P.x - a.x, dz = P.z - a.z, d = Math.hypot(dx, dz) || 1; P.vx += dx / d * (a.kind === 'bear' ? 6 : 3); P.vz += dz / d * (a.kind === 'bear' ? 6 : 3); }
+    if (scoped && dmg >= 20) leaveScope(); // a bear's blow knocks the rifle down
+    setHp(hp - dmg, a ? a.sp.name : '');
+  }
+  function knockOut(why) {
+    down = true;
+    if (scoped) leaveScope();
+    const lost = [];
+    for (const [id, n] of Object.entries(progress.state.items)) {
+      const k = Math.floor(n * LOSS + (n >= 2 ? 0.5 : 0));
+      if (k > 0 && progress.takeItem(id, k)) lost.push([id, k]);
+    }
+    const fade = $('fade');
+    fade.style.transition = 'opacity 1.2s'; fade.style.opacity = '1';
+    setTimeout(() => {
+      onRespawn && onRespawn(respawnSpot());
+      hp = MAX_HP * 0.6; lastHurt = -1e9; hud();
+      setTimeout(() => { fade.style.opacity = '0'; down = false; setTimeout(() => { fade.style.transition = ''; }, 1300); }, 500);
+      progress.toast('Knocked out', why ? tt('The {animal} got the better of you', { animal: tt(why).toLowerCase() }) : tt('You came to, sore and shaken'),
+        lost.length ? tt('Lost on the way back: {what}', { what: lost.map(([id, k]) => `${tt(onChange ? onChange.itemName(id) : id)} ${k}`).join(', ') }) : tt('Nothing was lost'));
+    }, 1400);
+  }
+  function respawnSpot() {
+    const t = progress.state.tent;
+    if (t) return { x: t.x + 2, z: t.z + 2, face: t.face || 0 };
+    let best = null, bd = Infinity;
+    for (const h of meetingCamps()) { const d = Math.hypot(h.x - P.x, h.z - P.z); if (d < bd) { bd = d; best = h; } }
+    return best ? { x: best.x + 6, z: best.z + 4, face: 0 } : { x: 0, z: 0, face: 0 };
+  }
+
+  /* ---------- the scope ---------- */
+  let camRef = null;
+  function enterScope(camYaw) {
+    if (scoped || !canAim()) return false;
+    audio();
+    scoped = true; yaw = camYaw + Math.PI; pitch = 0.02; kick = 0; reload = 0; range = 0;
+    P.vx = P.vz = 0; P.face = yaw;
+    hero.root.visible = false;
+    document.body.classList.add('scoped');
+    scopeEl.hidden = false;
+    boltSound();
+    return true;
+  }
+  function leaveScope() {
+    if (!scoped) return;
+    scoped = false; holding = false;
+    hero.root.visible = true;
+    document.body.classList.remove('scoped', 'breath-hold', 'breath-out');
+    scopeEl.hidden = true;
+    if (camRef) { camRef.fov = fov0; camRef.updateProjectionMatrix(); }
+  }
+  /** where the rifle points this moment (sway, the kick and any shaking included) */
+  function aimDir(out) {
+    const steady = holding ? 0.15 : winded > 0 ? 2.4 : 1;
+    const calm = 1 - Math.min(0.6, progress.buff ? progress.buff('steady').k : 0); // a good cup of coffee: steadier hands
+    const s = SWAY * steady * calm * (1 + shake * 3);
+    const t = swayT;
+    const yy = yaw + Math.sin(t * 0.85) * s + Math.sin(t * 2.3 + 1) * s * 0.35;
+    const pp = pitch + kick + Math.sin(t * 1.7) * s * 0.6 + Math.sin(t * 0.55 + 2) * s * 0.4;
+    return out.set(Math.sin(yy) * Math.cos(pp), Math.sin(pp), Math.cos(yy) * Math.cos(pp));
+  }
+  /** where the line of sight meets the ground (m), up to RANGE */
+  function groundHit(o, d) {
+    for (let s = 1; s < RANGE; s += s < 40 ? 0.5 : 2) {
+      const x = o.x + d.x * s, y = o.y + d.y * s, z = o.z + d.z * s;
+      if (y < Math.max(sample(x, z).h, WATER_LEVEL)) return s;
+    }
+    return Infinity;
+  }
+  const dir = new THREE.Vector3(), eye = new THREE.Vector3();
+  function fire() {
+    if (!scoped || reload > 0 || pending) return;
+    eye.set(P.x, P.y + EYE, P.z);
+    aimDir(dir);
+    shotSound();
+    kick = 0.045; shake = Math.min(1, shake + 0.15);
+    reload = RELOAD; boltSound(0.55);
+    scopeEl.classList.remove('flash'); void scopeEl.offsetWidth; scopeEl.classList.add('flash');
+    const g = groundHit(eye, dir);
+    const hit = animals.hitTest(eye, dir, Math.min(g, RANGE));
+    animals.alarm(P.x, P.z, 160);
+    const dist = hit ? hit.dist : g;
+    // the bullet takes a moment to get there
+    pending = { at: performance.now() + Math.min(600, (isFinite(dist) ? dist : 300) / 0.85), hit, ground: isFinite(g) ? eye.clone().addScaledVector(dir, g) : null };
+  }
+  function land() {
+    const { hit, ground } = pending; pending = null;
+    if (hit) {
+      const a = hit.a, dmg = hit.head ? 9 : 1;
+      fx.splash(hit.point.x, hit.point.y, hit.point.z, 3);
+      const fell = animals.hurt(a, dmg);
+      if (fell) progress.toast('Hunting', hit.head ? tt('A clean shot · {animal}', { animal: tt(a.sp.name) }) : tt('Hit · {animal} is down', { animal: tt(a.sp.name) }),
+        tt('{m} m · walk up to it to dress it', { m: Math.round(hit.dist) }));
+      else progress.toast('Hunting', tt('Hit · it is still on its feet'), a.sp.predator ? tt('And it is coming for you') : tt('Another shot, quickly'));
+    } else if (ground) {
+      fx.smoke(ground.x, ground.y + 0.1, ground.z, 4, 0xb8a888);
+    }
+  }
+
+  function canAim() {
+    return has() && lvlOk() && !!zone && !down && !P.swim && !P.riding && P.grounded !== false && !tour.active;
+  }
+
+  /* ---------- dressing what you shot ---------- */
+  function butcher(a) {
+    if (!a) return false;
+    const ok = work.start({
+      label: tt('Dressing the {animal}', { animal: tt(a.sp.name).toLowerCase() }), secs: a.kind === 'rabbit' ? 1.4 : 2.6,
+      done: () => {
+        const got = animals.butcher(a); if (!got) return;
+        const bits = [];
+        for (const id of ['meat', 'hide', 'antler']) if (got[id]) { if (progress.addItem(id, got[id])) bits.push(`${tt(onChange.itemName(id))} +${got[id]}`); else bits.push(tt('No room for the {item}', { item: tt(onChange.itemName(id)).toLowerCase() })); }
+        progress.gain(got.xp);
+        progress.toast('Hunting', tt('{animal} dressed', { animal: tt(a.sp.name) }), `${bits.join(' · ')} · +${got.xp} XP`);
+        onChange && onChange.refresh();
+      },
+    });
+    if (ok) work.anchor(P.x, P.z);
+    return ok;
+  }
+
+  /* ---------- input while the scope is up ---------- */
+  const hold = (on) => {
+    if (on && (winded > 0 || breath <= 0.05)) return;
+    holding = on && scoped;
+    document.body.classList.toggle('breath-hold', holding);
+  };
+  $('scFire').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fire(); });
+  $('scBreath').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); hold(true); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('scBreath').addEventListener(ev, () => hold(false));
+  $('scExit').addEventListener('click', (e) => { e.stopPropagation(); leaveScope(); onChange && onChange.refresh(); });
+  addEventListener('keydown', (e) => {
+    if (!scoped || (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA'))) return;
+    if (e.code === 'KeyF' || e.code === 'Enter') { fire(); e.preventDefault(); }
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') hold(true);
+    if (e.code === 'Escape' || e.code === 'KeyQ') { leaveScope(); onChange && onChange.refresh(); }
+  });
+  addEventListener('keyup', (e) => { if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') hold(false); });
+
+  return {
+    get hp() { return hp; },
+    get down() { return down; },
+    get scoped() { return scoped; },
+    get zone() { return zone; },
+    has, canAim,
+    enterScope, leaveScope, butcher,
+    heal(n) { setHp(hp + n); },
+    /** the camera turned by a drag while the scope is up: slower, the glass magnifies every twitch */
+    look(dx, dy) { yaw -= dx * 0.006 / ZOOM * 1.2; pitch = Math.max(-0.6, Math.min(0.5, pitch - dy * 0.004 / ZOOM * 1.2)); },
+    /** in the scope the eye is behind the glass */
+    aim(camera) {
+      if (!scoped) return;
+      if (camRef !== camera) { camRef = camera; fov0 = camera.fov; }
+      aimDir(dir);
+      camera.position.set(P.x + Math.sin(yaw) * 0.25, P.y + EYE, P.z + Math.cos(yaw) * 0.25);
+      camera.lookAt(camera.position.x + dir.x, camera.position.y + dir.y, camera.position.z + dir.z);
+      camera.fov = fov0 / ZOOM; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+    },
+    /** the yaw the third-person camera should take when the scope comes down */
+    get camYaw() { return yaw - Math.PI; },
+    /** what the gate says about (x, z) for a ride: '' or 'zone' */
+    gate(x, z) { return !lvlOk() && !tour.active && zoneAt(x, z) ? 'zone' : ''; },
+    update(dt) {
+      const now = performance.now() / 1000;
+      // from Lv.6 every explorer carries a hunting rifle (no need to make one)
+      if (lvlOk() && !has() && !tour.active) {
+        if (!progress.state.craft) progress.state.craft = {};
+        progress.state.craft.rifle = true; progress.gain(0);
+        progress.toast('Hunting', tt('You have a hunting rifle now'), tt('Raise the scope with Aim in a hunting ground'));
+        onChange && onChange.refresh();
+      }
+      // where you are
+      const zn = zoneAt(P.x, P.z);
+      if (!lvlOk() && zn && !tour.active && !P.riding) { // below Lv.6 the edge turns you back
+        const dx = P.x - zn.x, dz = P.z - zn.z, d = Math.hypot(dx, dz) || 1;
+        P.x = zn.x + dx / d * (zn.r + 0.4); P.z = zn.z + dz / d * (zn.r + 0.4);
+        const vn = (P.vx * dx + P.vz * dz) / d; if (vn < 0) { P.vx -= vn * dx / d; P.vz -= vn * dz / d; }
+        if (now - gateSaid > 5) { gateSaid = now; progress.toast('Hunting ground', tt('Too dangerous for you yet'), tt('Hunting grounds open at Lv.{n} · you are Lv.{m}', { n: HUNT_LVL, m: progress.state.lvl })); }
+      }
+      const inside = lvlOk() && zn && !tour.active ? zn : null;
+      if (inside !== zone) {
+        zone = inside;
+        if (zone && zoneSaid !== zone.key) {
+          zoneSaid = zone.key;
+          progress.toast('Hunting ground', tt(zone.name), has() ? tt('Wolves and bears hunt here too · raise the scope with Aim') : tt('Wolves and bears hunt here · a rifle would help'));
+        }
+        if (!zone) { zoneSaid = null; if (scoped) leaveScope(); }
+        hud(); onChange && onChange.refresh();
+      }
+      if (hero && hero.holdRight) hero.holdRight(has() && zone && !scoped && !down ? rifle : null); // in hand only in a hunting ground
+      // healing, once left alone and out of their ground
+      if (!down && hp < MAX_HP && !zone && now - lastHurt > REGEN_WAIT) setHp(hp + REGEN * dt);
+      shake = Math.max(0, shake - dt * 0.6);
+      if (!scoped) return;
+      // the scope
+      swayT += dt;
+      kick *= Math.max(0, 1 - dt * 7);
+      if (holding) { breath -= dt / BREATH; if (breath <= 0) { breath = 0; holding = false; winded = 2.2; document.body.classList.remove('breath-hold'); } }
+      else if (winded > 0) { winded -= dt; breath = Math.min(1, breath + dt * 0.15); }
+      else breath = Math.min(1, breath + dt * 0.4);
+      document.body.classList.toggle('breath-out', winded > 0);
+      if (reload > 0) reload = Math.max(0, reload - dt);
+      if (pending && performance.now() >= pending.at) land();
+      P.vx = P.vz = 0; P.face = yaw;
+      // the reticle's read-outs
+      eye.set(P.x, P.y + EYE, P.z); aimDir(dir);
+      const g = groundHit(eye, dir), h = animals.hitTest(eye, dir, Math.min(g, RANGE));
+      const r = h ? h.dist : g;
+      range += ((isFinite(r) ? r : 0) - range) * Math.min(1, dt * 8);
+      $('scRange').textContent = isFinite(r) ? `${Math.round(range)} m` : '— m';
+      $('scTarget').textContent = h ? tt(h.a.sp.name) + (h.head ? ' · ' + tt('head') : '') : '';
+      $('scBreathBar').style.width = breath * 100 + '%';
+      scopeEl.classList.toggle('reloading', reload > 0);
+      $('scFire').disabled = reload > 0;
+    },
+    /** what an animal's bite does (animals.js calls this) */
+    bite: hurt,
+    /** a wolf or a bear has seen you and is closing in: a growl, and (now and then) a word on what to do */
+    notice(a) {
+      if (!a) return;
+      growlSound(a.kind === 'bear');
+      const now = performance.now() / 1000;
+      if (now - noticeSaid < 25) return;
+      noticeSaid = now;
+      const lantern = a.kind === 'wolf' && crafting && crafting.has && crafting.has('lantern');
+      progress.toast('Hunting', tt(a.kind === 'bear' ? 'A bear has seen you' : 'A wolf has seen you'),
+        lantern ? tt('Light your lantern and wolves keep off') : tt('Raise the scope before it closes in'));
+    },
+    rifle,
+  };
+}

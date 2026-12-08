@@ -1,0 +1,177 @@
+// Headless checks for the hunting grounds, the animals and hunting (src/zones.js, src/animals.js, src/hunting.js):
+// the grounds are the same for everyone and stay clear of the plazas, prey runs from you, a wolf in its ground comes
+// for you and bites (but not while you ride), a shot finds what it is aimed at, a carcass dresses into meat, the
+// edge of a ground turns back anyone below Lv.6, and going down costs part of the bag.
+//
+//   node tools/hunting-test.mjs
+import * as THREE from 'three';
+import { zoneOf, zoneAt, zonesNear, HUNT_LVL, ZONE_GRID } from '../src/zones.js';
+import { meetingCamps } from '../src/hubs.js';
+import { sample } from '../src/world.js';
+import { createAnimals, SPECIES } from '../src/animals.js';
+
+let failed = 0;
+const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`); };
+
+/* ---------- 1. the hunting grounds ---------- */
+const found = [];
+for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { const z = zoneOf(i, j); if (z) found.push(z); }
+ok('hunting grounds exist round the middle', found.length >= 12, `${found.length} in a 13.5 km square`);
+ok('the same for everyone (asked twice, the same answer)', JSON.stringify(zoneOf(1, 2)) === JSON.stringify(zoneOf(1, 2)));
+ok('each sits inside its own grid cell', found.every((z) => {
+  const i = Math.floor(z.x / ZONE_GRID), j = Math.floor(z.z / ZONE_GRID);
+  return z.key === i + ',' + j;
+}));
+ok('all well clear of the plazas', found.every((z) => meetingCamps().every((h) => Math.hypot(h.x - z.x, h.z - z.z) > z.r + 700)));
+ok('on dry land', found.every((z) => sample(z.x, z.z).h > 2));
+ok('170–300 m across (radius)', found.every((z) => z.r >= 170 && z.r <= 300));
+{
+  const z = found[0];
+  ok('zoneAt finds the one you stand in', zoneAt(z.x + z.r * 0.5, z.z)?.key === z.key && zoneAt(z.x + z.r + 5, z.z)?.key !== z.key);
+  ok('zonesNear lists it from outside its edge', zonesNear(z.x + z.r + 40, z.z, 60).some((q) => q.key === z.key));
+}
+ok('hunting opens at Lv.6', HUNT_LVL === 6);
+
+/* ---------- 2. the animals ---------- */
+// stand-in skeletons (the real ones come from animals.glb): the bones the game moves and aims at
+function proto(kind) {
+  const root = new THREE.Group(); root.name = kind;
+  const B = (n, x, y, z, parent) => { const b = new THREE.Bone(); b.name = kind + '_' + n; b.position.set(x, y, z); (parent || root).add(b); return b; };
+  const s = kind === 'rabbit' ? 0.15 : kind === 'bear' ? 1.1 : 1;
+  const hips = B('hips', 0, 1 * s, -0.4 * s), spine = B('spine', 0, 0, 0.4 * s, hips), chest = B('chest', 0, 0, 0.35 * s, spine);
+  const neck = B('neck', 0, 0.1 * s, 0.15 * s, chest); B('head', 0, 0.3 * s, 0.15 * s, neck); B('tail', 0, 0, -0.1 * s, hips);
+  for (const side of ['_L', '_R']) {
+    const t = B('thigh' + side, 0.1 * s, 0, 0, hips); const sh = B('shin' + side, 0, -0.3 * s, 0, t); const f = B('foot' + side, 0, -0.3 * s, 0, sh); B('toe' + side, 0, -0.3 * s, 0, f);
+    const a = B('arm' + side, 0.1 * s, 0, 0, chest); const fo = B('fore' + side, 0, -0.3 * s, 0, a); const h = B('hand' + side, 0, -0.3 * s, 0, fo); B('fing' + side, 0, -0.3 * s, 0, h);
+  }
+  return root;
+}
+const scene = new THREE.Scene();
+const animals = createAnimals(scene, { protos: Object.fromEntries(Object.keys(SPECIES).map((k) => [k, proto(k)])) });
+const G = found.find((z) => { // a hunting ground with open dry ground in its middle
+  for (let d = -40; d <= 40; d += 10) if (sample(z.x + d, z.z).h < 1 || sample(z.x, z.z + d).h < 1) return false;
+  return true;
+}) || found[0];
+const P = { x: G.x, z: G.z };
+const run = (secs, ctx, dt = 0.05) => { let t = 0; for (; t < secs; t += dt) animals.update(dt, t * 1000, P.x, P.z, ctx); };
+const clearAll = () => { for (const a of [...animals.list]) { a.dead = true; a.butchered = true; a.fade = 0; } animals.update(0.016, 0, P.x + 5000, P.z, { }); };
+
+{ // a wolf comes for you, and bites
+  const bites = [];
+  const [w] = animals.spawnHere('wolf', P.x + 25, P.z, 1);
+  let closest = Infinity;
+  for (let t = 0; t < 14; t += 0.05) { animals.update(0.05, t * 1000, P.x, P.z, { onBite: (d, a) => { if (a === w) bites.push([d, a.kind]); } }); closest = Math.min(closest, Math.hypot(w.x - P.x, w.z - P.z)); }
+  ok('a wolf in its ground comes for you', closest < 3, `${closest.toFixed(1)} m at its closest`);
+  ok('and bites', bites.length >= 2 && bites.every(([d]) => d === SPECIES.wolf.bite), `${bites.length} bites`);
+  ok('it is on the HUD as a threat', !!animals.threat(P.x, P.z));
+  clearAll();
+}
+{ // a lit lantern: wolves keep off
+  const bites = [];
+  const [w] = animals.spawnHere('wolf', P.x + 18, P.z, 1);
+  run(8, { lamp: true, onBite: (d, a) => { if (a === w) bites.push(d); } });
+  ok('a lit lantern sends a wolf off', Math.hypot(w.x - P.x, w.z - P.z) > 40 && bites.length === 0, `${Math.hypot(w.x - P.x, w.z - P.z).toFixed(1)} m away, ${bites.length} bites`);
+  clearAll();
+}
+{ // not while you ride
+  const bites = [];
+  animals.spawnHere('wolf', P.x + 20, P.z, 1);
+  run(10, { riding: true, onBite: () => bites.push(1) });
+  ok('no bites while you ride through', bites.length === 0);
+  clearAll();
+}
+{ // prey runs
+  const [d] = animals.spawnHere('deer', P.x + 10, P.z, 1);
+  run(4, {});
+  ok('a deer bolts when you come close', Math.hypot(d.x - P.x, d.z - P.z) > 25, `${Math.hypot(d.x - P.x, d.z - P.z).toFixed(1)} m away after 4 s`);
+  clearAll();
+}
+{ // the shot and the carcass
+  const [d] = animals.spawnHere('deer', P.x, P.z + 30, 1);
+  d.state = 'graze'; d.t = 99; d.speed = 0;
+  animals.update(0.016, 0, P.x + 400, P.z, {}); // you far off: it stays put
+  d.x = P.x; d.z = P.z + 30; d.holder.position.set(d.x, d.y, d.z);
+  const c = new THREE.Vector3(); d.bones.chest.getWorldPosition(c);
+  const eye = new THREE.Vector3(P.x, d.y + 1.0, P.z), dir = c.clone().sub(eye).normalize();
+  const hit = animals.hitTest(eye, dir, 400);
+  ok('a shot at its chest finds the deer', hit && hit.a === d && !hit.head, hit ? `${hit.dist.toFixed(1)} m` : 'missed');
+  const wide = animals.hitTest(eye, dir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.08), 400);
+  ok('a shot a hand-width wide of it misses', !wide);
+  ok('one body shot drops a deer', animals.hurt(d, 1) === true && d.dead);
+  animals.update(0.5, 500, d.x, d.z - 1, {});
+  ok('it lies there to be dressed', animals.nearestCarcass(d.x, d.z - 1.5, 2.6) === d);
+  const loot = animals.butcher(d);
+  ok('dressing it gives meat, a hide and antlers', loot && loot.meat === 3 && loot.hide === 1 && loot.antler === 1 && loot.xp > 0, JSON.stringify(loot));
+  ok('and it is dressed only once', animals.butcher(d) === null);
+  clearAll();
+}
+{ // a bear takes more than one body shot
+  const [b] = animals.spawnHere('bear', P.x, P.z + 60, 1);
+  ok('a bear shrugs off one body shot', animals.hurt(b, 1) === false && !b.dead);
+  ok('a head shot drops it', animals.hurt(b, 9) === true && b.dead);
+  clearAll();
+}
+
+{ // a hunting ground is thick with game
+  const view = { x: 0, z: 1 };
+  run(12, { down: true, view, fogFar: 118 });
+  const live = animals.list.filter((a) => !a.dead), n = live.length, prey = live.filter((a) => a.sp.prey).length;
+  ok('standing in a hunting ground, plenty of game comes in round you', n >= 10 && prey >= 5, `${n} animals, ${prey} of them prey`);
+  const near = live.filter((a) => Math.hypot(a.x - P.x, a.z - P.z) < 80).length;
+  ok('and close enough to see through jungle and mist (most within 80 m)', near >= n * 0.6, `${near} of ${n} within 80 m`);
+  ok('wolves and bears are few: one pack at a time', live.filter((a) => a.sp.predator).length <= 4, `${live.filter((a) => a.sp.predator).length}`);
+  ok('they come in out of shot (beside or behind you)', live.every((a) => { const dx = a.home.x - P.x, dz = a.home.z - P.z, d = Math.hypot(dx, dz) || 1; return (dx * view.x + dz * view.z) / d <= 0.75; }));
+  // walk off: herds left past the fog are let go, and new ones come in round where you are now
+  const before = new Set(animals.list), bodies = new Set(animals.list.map((a) => a.holder));
+  for (let t = 0; t < 30; t += 0.05) { P.z += 0.05 * 4; animals.update(0.05, t * 1000, P.x, P.z, { down: true, view, fogFar: 118 }); }
+  P.z = G.z;
+  ok('game keeps up with you as you walk the ground', animals.list.some((a) => !before.has(a)) && animals.list.filter((a) => !a.dead).length >= 8, `${animals.list.length} now`);
+  ok('the ones let go of come back as the new ones (bodies reused, not copied again)', animals.list.some((a) => !before.has(a) && bodies.has(a.holder)));
+  clearAll();
+}
+
+/* ---------- 3. hunting: the gate and going down (with a stand-in page) ---------- */
+const els = new Map();
+const el = () => ({ hidden: true, style: {}, textContent: '', disabled: false, classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } }, addEventListener() {}, querySelector() { return el(); } });
+globalThis.document = { getElementById: (id) => { if (!els.has(id)) els.set(id, el()); return els.get(id); }, body: el() };
+globalThis.addEventListener = () => {};
+const { createHunting } = await import('../src/hunting.js');
+const items = { wood: 10, iron: 3, meat: 2, fish_minnow: 1 };
+const toasts = [];
+const progress = {
+  state: { lvl: 3, craft: {}, items, tent: null },
+  takeItem(id, n) { if ((items[id] || 0) < n) return false; items[id] -= n; return true; },
+  addItem(id, n) { items[id] = (items[id] || 0) + n; return true; },
+  toast: (k, t, x) => toasts.push([k, t, x]), gain() {},
+};
+const W = { x: G.x + G.r - 5, z: G.z, vx: -3, vz: 0, y: 0, swim: false, riding: false, grounded: true };
+let respawned = null;
+const hunting = createHunting({
+  P: W, progress, animals, hero: { root: new THREE.Group() }, fx: { splash() {}, smoke() {} }, work: { start: () => false, anchor() {} }, crafting: null,
+  tour: { active: false }, onRespawn: (s) => { respawned = s; }, onChange: { itemName: (id) => id, refresh() {} },
+});
+hunting.update(0.016);
+ok('below Lv.6 the edge turns you back', Math.hypot(W.x - G.x, W.z - G.z) >= G.r, `${Math.hypot(W.x - G.x, W.z - G.z).toFixed(1)} m from the middle, edge at ${G.r.toFixed(0)}`);
+ok('and says why', toasts.some(([k]) => k === 'Hunting ground'));
+ok('a ride is turned back too', hunting.gate(G.x, G.z) === 'zone' && hunting.gate(G.x + G.r + 30, G.z) === '');
+progress.state.lvl = 6;
+W.x = G.x; W.z = G.z; hunting.update(0.016);
+ok('at Lv.6 you may go in', hunting.zone && hunting.zone.key === G.key && hunting.gate(G.x, G.z) === '');
+ok('from Lv.6 everyone carries the rifle', progress.state.craft.rifle === true);
+ok('and can raise the scope', hunting.canAim());
+progress.state.craft.rifle = false; progress.state.lvl = 5; W.x = G.x + G.r + 40; hunting.update(0.016);
+ok('below Lv.6 no rifle is given', !progress.state.craft.rifle);
+progress.state.lvl = 6; W.x = G.x; W.z = G.z; hunting.update(0.016);
+hunting.bite(40, { kind: 'bear', x: W.x + 1, z: W.z, sp: { name: 'Brown bear' } });
+ok('a bite takes health', hunting.hp === 60, `${hunting.hp}`);
+hunting.bite(40, { kind: 'bear', x: W.x + 1, z: W.z, sp: { name: 'Brown bear' } });
+hunting.bite(40, { kind: 'bear', x: W.x + 1, z: W.z, sp: { name: 'Brown bear' } });
+ok('at zero you go down', hunting.down);
+ok('and lose part of what you carried', items.wood === 7 && items.iron === 2 && items.meat === 1, JSON.stringify(items));
+await new Promise((r) => setTimeout(r, 1600));
+ok('and wake somewhere safe', respawned && meetingCamps().some((h) => Math.hypot(h.x - respawned.x, h.z - respawned.z) < 20), JSON.stringify(respawned));
+hunting.heal(100);
+ok('food heals (to full at most)', hunting.hp === 100);
+
+console.log(failed ? `${failed} check(s) failed` : 'all checks passed');
+process.exit(failed ? 1 : 0);

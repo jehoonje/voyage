@@ -409,6 +409,9 @@ export function createEnvironment(scene, startTime = 0.3) {
   return {
     sun,
     light,
+    /** the shadow box as it stands (the light in use): its middle, its sideways and upward axes, its half-width.
+     *  Nothing whose light-space footprint misses it can throw a shadow into it (chunks.js leaves those out) */
+    get shadowBox() { const sl = slots[cur]; return sl.focus ? { focus: sl.focus, lx: sl.lx, ly: sl.ly, ext: EXT } : null; },
     /** 0..1: the lantern turned up, seeing further into the dark */
     setLamp(k) { lamp = k; },
     get time() { return time; },
@@ -444,6 +447,7 @@ export function createEnvironment(scene, startTime = 0.3) {
         focus.copy(base).addScaledVector(sl.lx, Math.round(u / texel) * texel - u).addScaledVector(sl.ly, Math.round(v / texel) * texel - v);
         sl.l.target.position.copy(focus);
         sl.l.position.copy(focus).addScaledVector(sl.lz, -SUN_BACK);
+        (sl.focus || (sl.focus = new THREE.Vector3())).copy(focus);
       }
       water.position.set(Math.round(px / 50) * 50, Math.sin(now * 0.001) * 0.06, Math.round(pz / 50) * 50);
       ATMOS.wet.value = wx ? wx.wet : 0;
