@@ -627,6 +627,10 @@ export function createCharacter(scene) {
     /** the eye at the driver's seat (driverView.js): the head and neck, and all they wear, fold away to nothing so
      *  the camera can sit where they were (the body, the arms on the bars, stay) */
     hideHead(on) { J.neck.scale.setScalar(on ? 1e-4 : 1); }, // (from the neck up: the collar too, which sits right under the eye)
+    /** fold both arms away (the driver's seat draws its own, in the jacket's sleeves, reaching the grips) */
+    hideArms(on) { J.upperArmL.scale.setScalar(on ? 1e-4 : 1); J.upperArmR.scale.setScalar(on ? 1e-4 : 1); },
+    /** the colour of a part the rider wears ('top', 'armband', …), or null */
+    partColor(kind) { const m = meshes.find((x) => x.userData.kind === kind); return m && m.material && m.material.color ? m.material.color.getHex() : null; },
     /** put parts away for now (the driver's seat: the hands, and any gloves, while gloved fists hold the bars) */
     hideParts(kinds, on) {
       for (const k of kinds) { if (on) hiddenKinds.add(k); else hiddenKinds.delete(k); }

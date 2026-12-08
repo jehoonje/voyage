@@ -57,6 +57,9 @@ import { createTour, wantsTour, markTour, tourResult } from './tour.js';
 import { createShowcase, preloadShowcase } from './showcase.js';
 import { createHudLayout } from './hudLayout.js';
 import { createDriverView } from './driverView.js';
+import { createLetter } from './fortunes.js';
+import { createBottles } from './bottles.js';
+import { createFeedback } from './feedback.js';
 import { createAnimals } from './animals.js';
 import { nearestZone, zoneAt } from './zones.js';
 import { createHunting } from './hunting.js';
@@ -294,10 +297,12 @@ const work = createWork({ progress, rate: DEBUG.has('fast') ? 12 : 1 }); // ?fas
 const actions = createActions({ P, fires, fx, progress, onPickup: (txt) => inventory.flash(txt), onCamp: campChanged, onSign: signPlaced,
   chopSwings: () => (crafting.has('pickaxe') ? 2 : 3) }); // the sturdy pick fells a tree in two
 // what grows on each terrain and can be picked where it stands (see biomeProps.js)
-const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt) });
+// a lucky letter: what a message bottle holds (fortunes.js)
+const letter = createLetter({ tt });
+const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt), onLetter: (o) => letter.show(o) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs }; window.__map = map; }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, feedback, letter }; window.__map = map; }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); },
@@ -370,6 +375,11 @@ const hunting = createHunting({
   onChange: { itemName: (id) => (ITEMS[id] ? ITEMS[id].name : id), refresh: () => { inventory.refresh(); refreshContext(); } },
 });
 vehicles.setGate((x, z) => hunting.gate(x, z));
+// message bottles by the sea (bottles.js), and the feedback box's paper plane (feedback.js)
+const bottles = createBottles({ scene, P, progress, fx, models, db: wdb, hero, letter, tt, name: myName,
+  isGuest: () => NET_LOCAL || store.mode !== 'account', onChange: () => refreshContext() });
+const feedback = createFeedback({ scene, P, cam, hero, fx, progress, db: wdb, tt, name: myName,
+  canThrow: () => !raft.aboard && !vehicles.riding && !glider.active && !P.swim && !actions.busy && !hunting.scoped && !hunting.down && !driverView.on && P.grounded });
 let wasScoped = false, wasRiding = false;
 // the radio: twenty stations on a wheel, on by itself when you get on a ride (radio.js)
 const radio = createRadio({ tt });
@@ -406,7 +416,7 @@ function openCoffee() {
 }
 const input = createInput({
   onJump() {
-    if (driverView.locked) return;
+    if (driverView.locked || feedback.active || bottles.busy) return;
     if (tour.blocking || !tour.allows('jump') || hunting.scoped || hunting.down) return;
     if (work.busy) return work.cancel('Stopped by hand');
     if (!P.grounded && glider.canDeploy()) { glider.deploy(); refreshContext(); return; } // in the air, high enough: open the wing
@@ -417,7 +427,7 @@ const input = createInput({
   onMap: () => { if (!tour.active) map.toggle(); },
   // drag the world with your thumb: push left and the scenery follows your thumb, bringing the right side round
   // look the way you push: right turns the view right, up looks up (and the camera stops following for a moment)
-  onLook(dx, dy) { if (driverView.locked) return; if (hunting.scoped) { hunting.look(dx, dy); return; } if (!tour.allows('look')) return; cam.yaw -= dx * 0.006; cam.pitch = driverView.on ? driverView.clampPitch(cam.pitch + dy * 0.004) : clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; tour.look(dx, dy); },
+  onLook(dx, dy) { if (driverView.locked || feedback.active) return; if (hunting.scoped) { hunting.look(dx, dy); return; } if (!tour.allows('look')) return; cam.yaw -= dx * 0.006; cam.pitch = driverView.on ? driverView.clampPitch(cam.pitch + dy * 0.004) : clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; tour.look(dx, dy); },
   // d > 0 zooms out; multiplicative so it feels the same near and far
   onZoom(d) { if (!tour.allows('look') || hunting.scoped || driverView.on || driverView.locked) return; cam.dist = clamp(cam.dist * Math.exp(d * 0.0015), DIST_MIN, DIST_MAX); },
   allow: (k) => tour.allows(k),
@@ -473,6 +483,7 @@ function findSpawn() {
 }
 
 let started = false, last = performance.now();
+let ruinVisitT = 0;
 
 /** put the player down at (x, z) facing `face`, the camera behind them, the land around already built */
 function placeAt(x, z, face) {
@@ -531,7 +542,9 @@ function refreshContext() {
     const theScope = camp.nearScope(2.1), theTent = camp.nearTent(2.4);
     nearLook = lookouts.nearest();
     nearCarcass = animals.nearestCarcass(P.x, P.z, 2.8);
+    const bottleHere = bottles.near();
     if (nearCarcass) { mode = 'butcher'; label = tt('Dress the {animal}', { animal: tt(nearCarcass.sp.name).toLowerCase() }); }
+    else if (bottleHere) { mode = 'bottleOpen'; label = tt('Open the bottle'); }
     else if (nearLook) {
       mode = 'look'; label = tt({ up: 'Climb the ladder', down: 'Climb down', scope: 'Look through the spyglass', hammock: 'Lie in the hammock' }[nearLook.kind]);
     } else if (theScope) { mode = 'stargaze'; label = tt('Use the telescope'); }
@@ -546,6 +559,12 @@ function refreshContext() {
     else if ((nearFire = fires.nearest(P.x, P.z, 2.6, true)) && nearFire.mine) { mode = 'douseNear'; label = tt('Put out the fire'); }
     else if (nearTree) { mode = 'chop'; label = tt('Chop'); }
     else if (nearSign && nearSign.mine) { mode = 'unsign'; label = tt('Take down your sign'); }
+  }
+  // by the sea on foot: set a message bottle afloat (beside a cast, the smaller button)
+  if (!raft.aboard && !vehicles.riding && !glider.active && !actions.busy && !actions.sitting && !fishing.active && !bottles.busy && !feedback.active && P.grounded) {
+    if ((!mode || mode === 'fish' || mode === 'fishLocked') && bottles.canFloat()) { // (a locked rod gives way to the bottle)
+      if (mode !== 'fish') { mode = 'bottleFloat'; label = tt('Set a message bottle afloat'); } else if (!alt) { alt = 'bottleFloat'; altLabel = tt('Set a bottle afloat'); }
+    }
   }
   if (!mode && glider.canDeploy()) { mode = 'glide'; label = tt('Paraglide'); } // at the top of a slope, facing down it
   if (!mode && !actions.busy && hunting.canAim()) { mode = 'aim'; label = tt('Aim'); } // in a hunting ground with the rifle
@@ -580,9 +599,11 @@ function refreshContext() {
   if (!campMenu.hidden && menuKey !== menuKeyNow()) renderMenu();
 }
 function doContext(e, which = ctxBtn) {
-  if (driverView.locked) return;
+  if (driverView.locked || feedback.active) return;
   const mode = which.dataset.mode;
   if (mode === 'roast') { const id = roastPick(); if (id) cook(id); return; }
+  if (mode === 'bottleOpen') { emotes.stop(); bottles.open().then(() => refreshContext()); refreshContext(); return; }
+  if (mode === 'bottleFloat') { emotes.stop(); bottles.float(); refreshContext(); return; }
   if (mode === 'roastMeat') { cook('meat'); return; }
   if (mode === 'coffee') { openCoffee(); return; }
   if (mode === 'glide') { glider.deploy(); refreshContext(); return; }
@@ -1222,6 +1243,15 @@ function sounds(sky, dt) {
   snd.checked = sfx.enabled;
   snd.addEventListener('change', () => { sfx.enabled = snd.checked; });
   document.getElementById('setTerms').addEventListener('click', () => { open(false); terms.hidden = false; document.getElementById('termsClose').focus(); });
+  // the feedback box: a letter to the team (everyone); the letters themselves (the admins)
+  document.getElementById('setFeedback').addEventListener('click', () => { open(false); feedback.openDesk(); });
+  document.getElementById('setFbBoard').addEventListener('click', () => { open(false); feedback.openBoard(); });
+  let adminAsked = false;
+  btn.addEventListener('click', () => {
+    if (adminAsked || menu.hidden) return;
+    adminAsked = true;
+    wdb.isFeedbackAdmin().then((yes) => { document.getElementById('setFbBoard').hidden = !yes; if (!yes) adminAsked = store.mode !== 'account'; });
+  });
   document.getElementById('termsClose').addEventListener('click', () => { terms.hidden = true; });
   terms.addEventListener('click', (e) => { if (e.target === terms) terms.hidden = true; });
   // the panel's tabs: Settings · Friends · My info (the last one picked comes back next time)
@@ -1410,10 +1440,16 @@ function step(now) {
   if ((lookouts.scoping || lookouts.lying) && inp.mag > 0.35) { lookouts.stop(); refreshContext(); } // walking off: up and away
   work.update(dt, P); // the build gauge: fills, and throws the work down if the walker wanders off
   if (!tour.active) hubTick();
+  // walked up to a ruin: it is ticked on the map as visited, so you know not to go again
+  if ((ruinVisitT -= dt) <= 0) {
+    ruinVisitT = 0.6;
+    const r = sitesWithin('ruin', P.x, P.z, 22)[0];
+    if (r && progress.visit('ruin', r.key)) { inventory.flash(tt('Ruin marked as visited on your map')); map.request(); }
+  }
   if (inp.mag > 0.15 && emotes.current) emotes.stop(); // walking off ends an emote
   const emotePose = emotes.update(dt);
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
-  const frozen = tour.blocking || hunting.scoped || hunting.down || lookouts.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
+  const frozen = tour.blocking || feedback.active || bottles.busy || hunting.scoped || hunting.down || lookouts.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
   let mag = frozen ? 0 : inp.mag;
   // the stick's frame: the camera's when you press it, then held for as long as you keep it down
   driverView.check();
@@ -1466,11 +1502,14 @@ function step(now) {
 
   // animate from actual ground speed so inertia and slopes show in the stride
   const hs = Math.hypot(P.vx, P.vz);
-  hero.animate(dt, P, hs, glidePose || lookPose || campPose || raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
+  hero.animate(dt, P, hs, feedback.pose || bottles.pose || glidePose || lookPose || campPose || raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
   raft.postUpdate(now, dt);
   roastStep();
   if (coffee.active && coffee.state.step !== 'done' && (!actions.sitting || !fires.isLit(actions.fire))) coffee.close(); // stood up, or the fire went out (a cup already made can still be drunk)
   fishing.update(dt);
+  bottles.update(dt, now);
+  feedback.update(dt);
+  document.body.classList.toggle('throwing', feedback.active);
 
   // the camera comes round behind you while you travel (walking, riding, rowing, flying), unless you just
   // looked round yourself, or you are walking back toward it (to see your face), or something else holds the view
@@ -1512,6 +1551,7 @@ function step(now) {
   if (hunting.scoped) hunting.aim(camera); // the eye at the rifle's scope
   if (wasScoped && !hunting.scoped) { cam.yaw = hunting.camYaw; cam.pitch = 0.22; refreshContext(); } // the scope comes down: look the way the rifle pointed
   wasScoped = hunting.scoped;
+  feedback.aim(camera); // the paper plane: in over your shoulder, and up after it
   if (lookouts.scoping) lookouts.aim(camera, now); // the eye at the spyglass, out over the treetops // the eye at the telescope, slowly crossing the sky
 
   world.update(P.x, P.z);

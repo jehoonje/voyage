@@ -297,6 +297,66 @@ function steering(M, lcdMat) {
   return g;
 }
 
+/** the rider's arms, in their own sleeves, from the shoulder to the glove: one smooth sleeve each, bent at the elbow
+ *  (worked out every frame from where the shoulder and the grip are), so the arm never parts from the glove. The
+ *  rider's own arms are folded away while these show (driverView.js) */
+function arms() {
+  const grain = grainNormal(128, 26, 2);
+  const cloth = new THREE.MeshStandardMaterial({ color: 0xb4b4ba, roughness: 0.86, metalness: 0, normalMap: grain, normalScale: new THREE.Vector2(0.5, 0.5) });
+  const band = new THREE.MeshStandardMaterial({ color: 0xc8f040, roughness: 0.75, metalness: 0 });
+  const ink = new THREE.MeshBasicMaterial({ color: 0x0a0a0a, side: THREE.BackSide }); // the game's outline, as the rider has
+  // a sleeve piece: an open tube along +y from 0 to 1 (stretched to length), wide end at the bottom
+  const piece = (r0, r1) => { const g = new THREE.CylinderGeometry(r1, r0, 1, 20, 6, true); g.translate(0, 0.5, 0); return g; };
+  const ball = (r) => new THREE.SphereGeometry(r, 18, 12);
+  const UP = new THREE.Vector3(0, 1, 0);
+  const sides = [-1, 1].map(() => {
+    const g = new THREE.Group();
+    const mk = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = false; m.receiveShadow = true; g.add(m); return m; };
+    const upper = [mk(piece(0.05, 0.045), cloth), mk(piece(0.0535, 0.0485), ink)];
+    const fore = [mk(piece(0.045, 0.037), cloth), mk(piece(0.0485, 0.0405), ink)];
+    const shoulder = [mk(ball(0.05), cloth), mk(ball(0.0535), ink)];
+    const elbow = [mk(ball(0.046), cloth), mk(ball(0.0495), ink)];
+    const hem = mk(new THREE.TorusGeometry(0.037, 0.0065, 8, 20), cloth);
+    const bandM = mk(new THREE.CylinderGeometry(0.0505, 0.0505, 0.05, 20, 1, true), band);
+    return { g, upper, fore, shoulder, elbow, hem, bandM };
+  });
+  const q = new THREE.Quaternion(), d = new THREE.Vector3(), n = new THREE.Vector3(), e = new THREE.Vector3();
+  const lay = (list, from, to) => { // a tube from one point to another
+    d.subVectors(to, from); const len = Math.max(1e-3, d.length());
+    q.setFromUnitVectors(UP, d.multiplyScalar(1 / len));
+    for (const m of list) { m.position.copy(from); m.quaternion.copy(q); m.scale.set(1, len, 1); }
+  };
+  return {
+    groups: sides.map((s) => s.g),
+    /** the colours of the rider's jacket (and its armband, if it has one) */
+    dress(sleeve, bandColor) {
+      if (sleeve != null) cloth.color.setHex(sleeve);
+      band.color.setHex(bandColor ?? 0);
+      for (const s of sides) s.bandM.visible = bandColor != null;
+    },
+    /** i: which arm; S shoulder, W wrist (the glove's cuff), lengths a (upper) and b (fore), pole: the way the
+     *  elbow points (out and down) — all in the cockpit's own frame */
+    set(i, S, W, a, b, pole) {
+      const s = sides[i];
+      d.subVectors(W, S); let dist = d.length();
+      const reach = (a + b) * 0.999;
+      if (dist > reach) dist = reach; // out of reach: the arm straight toward the grip
+      d.normalize();
+      const x = (a * a - b * b + dist * dist) / (2 * dist), h = Math.sqrt(Math.max(0, a * a - x * x));
+      n.copy(pole).addScaledVector(d, -pole.dot(d)).normalize();
+      e.copy(S).addScaledVector(d, x).addScaledVector(n, h);
+      lay(s.upper, S, e); lay(s.fore, e, W);
+      for (const m of s.shoulder) m.position.copy(S);
+      for (const m of s.elbow) m.position.copy(e);
+      // the hem round the wrist, square to the forearm; the armband a little below the shoulder
+      d.subVectors(W, e).normalize();
+      s.hem.position.copy(W); s.hem.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), d);
+      d.subVectors(e, S); s.bandM.position.copy(S).addScaledVector(d, 0.42); s.bandM.quaternion.setFromUnitVectors(UP, d.normalize());
+      return e;
+    },
+  };
+}
+
 /** the dash's screen: speed, a rev bar, the lights' tell-tale */
 function dash() {
   const cv = canvas(256, 108);
@@ -417,6 +477,8 @@ export function createBuggyCockpit({ renderer = null } = {}) {
   const untilt = new THREE.Group(); untilt.rotation.x = RAKE; turn.add(untilt); untilt.add(steer);
   steerPivot.add(tilt); root.add(steerPivot);
   const fists = steer.userData.fists;
+  const arm = arms();
+  for (const g of arm.groups) root.add(g);
 
   // a little reflection of the sky for the paint and metal: a soft studio room, dimmed with the daylight
   let envTex = null;
@@ -431,11 +493,14 @@ export function createBuggyCockpit({ renderer = null } = {}) {
   for (const m of envMats) { m.envMap = envTex; m.needsUpdate = true; }
 
   let steerA = 0, roll = 0;
-  const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+  const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), tmp3 = new THREE.Vector3(), pole = new THREE.Vector3();
   return {
     group: root,
     /** every frame while it shows. v: the ride; elbows: [left, right] world positions to point the cuffs at */
-    update(v, dt, { day = 1, lamps = false, elbows = null } = {}) {
+    /** the jacket's colours for the sleeves */
+    dressArms(sleeve, band) { arm.dress(sleeve, band); },
+    /** shoulders: [left, right] world positions of the rider's shoulders; lengths: [upper arm, forearm] (m) */
+    update(v, dt, { day = 1, lamps = false, shoulders = null, lengths = [0.3, 0.28] } = {}) {
       const want = THREE.MathUtils.clamp((v.yawV || 0) * 0.2, -0.38, 0.38);
       steerA += (want - steerA) * Math.min(1, dt * 10);
       turn.rotation.y = steerA;
@@ -446,12 +511,17 @@ export function createBuggyCockpit({ renderer = null } = {}) {
       M.lens.emissiveIntensity = lamps ? 1.6 : 0; M.reflector.emissiveIntensity = lamps ? 0.9 : 0;
       const kmh = Math.round(Math.abs(v.spd || 0) * 3.6);
       lcd.draw(kmh, Math.min(1, 0.08 + Math.abs(v.spd || 0) / 11), lamps, 1 - day);
-      if (elbows) fists.forEach((f, i) => { // the gauntlet runs back toward the elbow
-        const e = elbows[i]; if (!e) return;
-        const c = f.userData.cuff;
-        c.getWorldPosition(tmp); tmp2.copy(e);
-        if (tmp.distanceToSquared(tmp2) > 1e-4) c.lookAt(tmp2);
-      });
+      if (shoulders) {
+        root.updateMatrixWorld(true);
+        fists.forEach((f, i) => { // the arm from the shoulder to the glove's cuff, the cuff turned to the elbow
+          const c = f.userData.cuff;
+          c.getWorldPosition(tmp); root.worldToLocal(tmp);
+          tmp2.copy(shoulders[i]); root.worldToLocal(tmp2);
+          pole.set(i ? 0.85 : -0.85, -0.55, -0.25); // (fists[0] is the −x grip)
+          const elbowAt = arm.set(i, tmp2, tmp, lengths[0], lengths[1], pole);
+          c.lookAt(root.localToWorld(tmp3.copy(elbowAt)));
+        });
+      }
     },
     dispose() {
       root.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });

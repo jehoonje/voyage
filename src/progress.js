@@ -48,7 +48,7 @@ export function regionName(rx, rz, b) {
 export function createProgress() {
   const $ = (id) => document.getElementById(id);
   // codex: per fish { n, best (cm), where (terrain of the first one) }; buffs: { speed|bite: { until (server ms), k } }
-  const st = { xp: 0, lvl: 1, items: {}, cells: new Set(), regions: new Set(), biomes: new Set(), codex: {}, buffs: {}, name: '', guideDone: false, mines: new Set(), craft: {}, ruins: new Set(), tent: null, scope: null, stars: [], restAt: 0, spotted: new Set(), lookouts: [] };
+  const st = { xp: 0, lvl: 1, items: {}, cells: new Set(), regions: new Set(), biomes: new Set(), codex: {}, buffs: {}, name: '', guideDone: false, mines: new Set(), craft: {}, ruins: new Set(), tent: null, scope: null, stars: [], restAt: 0, spotted: new Set(), lookouts: [], visited: new Set() };
   let dirty = false, lastCell = '', lastPlace = '', perks = perksFor(st.biomes), cellXp = 0;
   const itemListeners = [], regionListeners = [];
   /** +1 to how far you can see (map reveal) while a sight buff is running */
@@ -236,7 +236,7 @@ export function createProgress() {
       st.codex = s.codex || {}; st.buffs = s.buffs || {}; if (s.name) st.name = s.name;
       st.mines = new Set(s.mines || []); st.craft = s.craft || {}; st.ruins = new Set(s.ruins || []);
       st.tent = s.tent || null; st.scope = s.scope || null; st.stars = s.stars || []; st.restAt = s.restAt || 0;
-      st.spotted = new Set(s.spotted || []); st.lookouts = s.lookouts || [];
+      st.spotted = new Set(s.spotted || []); st.lookouts = s.lookouts || []; st.visited = new Set(s.visited || []);
       st.guideDone = s.guideDone ?? (s.lvl >= 2); // saves from before the guide: only new-ish players get it
       refreshPerks();
       lastCell = ''; // reveal the ground around the player again (a reloaded save may not know it yet)
@@ -246,7 +246,7 @@ export function createProgress() {
     reset() {
       st.xp = 0; st.lvl = 1; st.items = {}; st.cells.clear(); st.regions.clear(); st.biomes.clear(); st.codex = {}; st.buffs = {}; st.guideDone = false; st.mines.clear(); st.craft = {}; st.ruins.clear();
       st.name = ''; // a new explorer gets a new name (탐험가1234) rather than the last one
-      st.tent = null; st.scope = null; st.stars = []; st.restAt = 0; st.spotted.clear(); st.lookouts = [];
+      st.tent = null; st.scope = null; st.stars = []; st.restAt = 0; st.spotted.clear(); st.lookouts = []; st.visited.clear();
       refreshPerks();
       dirty = true; hud();
     },
@@ -256,7 +256,7 @@ export function createProgress() {
       store.set(SAVE_KEY, {
         xp: st.xp, lvl: st.lvl, items: st.items, cells: [...st.cells], regions: [...st.regions], biomes: [...st.biomes], x: px, z: pz,
         codex: st.codex, buffs: st.buffs, name: st.name, guideDone: st.guideDone, mines: [...st.mines], craft: st.craft, ruins: [...st.ruins],
-        tent: st.tent, scope: st.scope, stars: st.stars, restAt: st.restAt, spotted: [...st.spotted], lookouts: st.lookouts,
+        tent: st.tent, scope: st.scope, stars: st.stars, restAt: st.restAt, spotted: [...st.spotted], lookouts: st.lookouts, visited: [...st.visited],
       });
     },
     /** chart every cell within R cells of (x, z) at once (a spyglass); new ground pays as if walked (× xpRate). Returns how many were new */
@@ -272,6 +272,9 @@ export function createProgress() {
       return n;
     },
     /** a landmark seen from afar (through a spyglass): the map names it from now on. false if already known */
+    /** you have been there yourself (a ruin you walked up to): marked on the map so you needn't go twice */
+    visit(kind, key) { const k = kind + ':' + key; if (st.visited.has(k)) return false; st.visited.add(k); st.spotted.add(k); dirty = true; return true; },
+    visited(kind, key) { return st.visited.has(kind + ':' + key) || (kind === 'ruin' && st.ruins.has(key)); },
     spot(kind, key) { const k = kind + ':' + key; if (st.spotted.has(k)) return false; st.spotted.add(k); dirty = true; return true; },
     /** reveal cells around the player, award XP, announce regions */
     explore(px, pz) {

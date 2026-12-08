@@ -33,11 +33,15 @@ export function createDriverView({ camera, cam, hero, vehicles, renderer = null,
   const ident = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ'), up = new THREE.Vector3(0, 1, 0);
   // the close-up buggy (made the first time you sit in it) and what it stands in for
   let rig = null, body = null;
-  const elbows = [new THREE.Vector3(), new THREE.Vector3()];
+  const shoulders = [new THREE.Vector3(), new THREE.Vector3()], lengths = [0.3, 0.28], tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
   function dress(on) {
     const v = vehicles.vehicle;
     if (on && v) {
       if (!rig) rig = createBuggyCockpit({ renderer });
+      // the rider's arm lengths, measured before they fold away, and the jacket's colours for the drawn sleeves
+      hero.bone('upperArmL', tmpA); hero.bone('foreArmL', tmpB); lengths[0] = tmpA.distanceTo(tmpB);
+      hero.bone('handL', tmpA); lengths[1] = tmpA.distanceTo(tmpB);
+      rig.dressArms(hero.partColor('top'), hero.partColor('armband'));
       v.g.add(rig.group);
       body = v.g.getObjectByName('rideBody');
       if (body) body.visible = false;
@@ -47,6 +51,7 @@ export function createDriverView({ camera, cam, hero, vehicles, renderer = null,
       body = null;
     }
     hero.hideParts(['hands', 'glove', 'pack', 'sling', 'rope'], on && !!v); // (and what hangs right behind the eyes)
+    hero.hideArms(on && !!v);
   }
 
   const can = () => vehicles.riding && vehicles.rideKind === 'buggy';
@@ -133,8 +138,8 @@ export function createDriverView({ camera, cam, hero, vehicles, renderer = null,
       if (!on || !v) return false;
       if (settle) cam.pitch += (pitch0(camera.aspect) - cam.pitch) * Math.min(1, dt * 1.6);
       cam.pitch = this.clampPitch(cam.pitch);
-      if (rig) rig.update(v, dt, { day: daylight(), lamps: !!(v.lamps && v.lamps.on), elbows: [hero.bone('foreArmL', elbows[0]), hero.bone('foreArmR', elbows[1])] });
       v.g.updateMatrixWorld();
+      if (rig) rig.update(v, dt, { day: daylight(), lamps: !!(v.lamps && v.lamps.on), shoulders: [hero.bone('upperArmL', shoulders[0]), hero.bone('upperArmR', shoulders[1])], lengths });
       pos.copy(EYE).applyMatrix4(v.g.matrixWorld);
       // the hull's tilt, in the world's frame, taken in part: its quaternion with the heading taken out
       qYaw.setFromAxisAngle(up, -v.hdg);

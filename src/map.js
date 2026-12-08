@@ -121,6 +121,15 @@ export function createMap(progress, getPlayer, extra = {}) {
     ctx.fillStyle = '#ffd071'; ctx.fill();
   }
 
+  /** been there: a green tick in a dark disc at the pin's top right */
+  const beenThere = (s) => s.kind === 'ruin' && progress.visited && progress.visited('ruin', s.key);
+  function visitedBadge(c, sx, sy, r) {
+    const bx = sx + r * 0.95, by = sy - r * 0.95, br = Math.max(4.2, r * 0.58);
+    c.beginPath(); c.arc(bx, by, br, 0, Math.PI * 2); c.fillStyle = '#0a0a0a'; c.fill();
+    c.lineWidth = 1.4; c.strokeStyle = '#7fe6a0'; c.stroke();
+    c.beginPath(); c.moveTo(bx - br * 0.48, by + br * 0.02); c.lineTo(bx - br * 0.1, by + br * 0.4); c.lineTo(bx + br * 0.52, by - br * 0.38);
+    c.lineWidth = Math.max(1.6, br * 0.34); c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = '#7fe6a0'; c.stroke(); c.lineCap = 'butt';
+  }
   /** a ruin: two broken columns, a lintel across them and the rune that still glows */
   function ruinPin(sx, sy, r) {
     const colW = Math.max(2, r * 0.34), foot = sy + r * 0.78;
@@ -236,10 +245,14 @@ export function createMap(progress, getPlayer, extra = {}) {
     for (const s of chartedHere) {
       const [sx, sy] = toScreen(s.x, s.z);
       if (!onScreen(sx, sy)) continue;
+      const been = beenThere(s);
+      if (been) ctx.globalAlpha = 0.62; // been there: a little faded, and ticked
       if (s.kind === 'mine') minePin(sx, sy, r); else if (s.kind === 'lookout') lookoutPin(sx, sy, r); else ruinPin(sx, sy, r);
-      marks.push({ ...s, sx, sy, known: true });
+      ctx.globalAlpha = 1;
+      if (been) visitedBadge(ctx, sx, sy, r);
+      marks.push({ ...s, sx, sy, known: true, been });
       const isPicked = picked && picked.kind === s.kind && picked.key === s.key;
-      if (zoom >= 4 && !isPicked) pinLabel(tt(LANDMARK_NAME[s.kind]), sx, sy + r + 10, inkOf(s.kind)); // the tapped one is named above instead
+      if (zoom >= 4 && !isPicked) pinLabel(been ? tt('{name} · visited', { name: tt(LANDMARK_NAME[s.kind]) }) : tt(LANDMARK_NAME[s.kind]), sx, sy + r + 10, inkOf(s.kind)); // the tapped one is named above instead
     }
 
     // what you last tapped: ringed, with how far it is from where you stand
@@ -251,7 +264,7 @@ export function createMap(progress, getPlayer, extra = {}) {
         ctx.beginPath(); ctx.arc(m.sx, m.sy, r + 5, 0, Math.PI * 2);
         ctx.setLineDash([4, 3]); ctx.lineWidth = 1.6; ctx.strokeStyle = '#fff6e2'; ctx.stroke();
         ctx.restore();
-        pinLabel(whereIs(m.kind, Math.hypot(m.x - p.x, m.z - p.z), m.x - p.x, m.z - p.z),
+        pinLabel(whereIs(m.kind, Math.hypot(m.x - p.x, m.z - p.z), m.x - p.x, m.z - p.z) + (m.been ? ' · ' + tt('visited') : ''),
           m.sx, m.sy - r - 14, ink, true);
       }
     }
@@ -524,6 +537,7 @@ export function createMap(progress, getPlayer, extra = {}) {
           if (d > R - 8) continue;
           rc.beginPath(); rc.arc(sx, sy, 7, 0, Math.PI * 2); rc.fillStyle = '#0a0a0a'; rc.fill();
           rc.beginPath(); rc.arc(sx, sy, 4, 0, Math.PI * 2); rc.fillStyle = inkOf(kind); rc.fill();
+          if (beenThere(s)) visitedBadge(rc, sx - 1.5, sy + 1.5, 6);
           continue;
         }
         if (hinted) continue;
