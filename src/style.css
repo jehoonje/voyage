@@ -1165,7 +1165,7 @@ body.ride-lamp #jumpBtn, body.ride-lamp #runBtn{display:none}
 body.ride-lamp #lightBtn{display:flex}
 
 /* while fishing (except the tug-of-war itself), notices sit small at the right, clear of the float and the line */
-body.toast-side #toast{left:auto;right:calc(16px + var(--sr));top:calc(150px + var(--st));width:min(230px,52vw);text-align:right;transform:translateX(12px)}
+body.toast-side #toast{left:auto;right:calc(16px + var(--sr));top:var(--side-top,calc(150px + var(--st)));width:min(230px,52vw);text-align:right;transform:translateX(12px)}
 body.toast-side #toast.on{transform:none}
 body.toast-side #toast .t{font-size:clamp(16px,4.4vw,20px)}
 body.toast-side #toast .x{font-size:11.5px}
@@ -1522,3 +1522,15 @@ body.fpv #bottleTags{display:none}
 
 /* a notice in the middle: a tap puts it away (progress.js) */
 #toast.on{pointer-events:auto;cursor:pointer}
+
+/* watching explorers through the telescope (watcher.js): the round glass, and who it is with the two buttons */
+body.watching #scopeView{opacity:1}
+body.watching .hud{visibility:hidden}
+#watchBar{position:fixed;left:50%;bottom:calc(22px + var(--sb));transform:translateX(-50%);z-index:31;display:flex;flex-direction:column;align-items:center;gap:10px;color:#fff;text-align:center}
+#watchBar[hidden]{display:none}
+.wb-who small{display:block;font:400 12px/1 var(--num);letter-spacing:.16em;color:var(--amber);text-shadow:var(--ol)}
+.wb-who b{display:block;margin-top:4px;font:400 22px/1.2 var(--display);text-shadow:var(--ol)}
+.wb-acts{display:flex;gap:8px}
+.wb-acts button{height:44px;padding:0 18px;white-space:nowrap;border:2px solid #fff;background:rgba(10,10,10,.6);color:#fff;font:400 15px/1 var(--display);cursor:pointer}
+.wb-acts .wb-next{background:var(--amber);border-color:var(--amber);color:#0a0a0a}
+#stWatch{align-self:center;margin-top:6px;height:40px;padding:0 18px;border:2px solid var(--amber);background:var(--amber);color:#0a0a0a;font-family:var(--display);font-size:15px;cursor:pointer}

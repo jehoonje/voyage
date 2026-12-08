@@ -60,6 +60,8 @@ import { createDriverView } from './driverView.js';
 import { createLetter, drawFortune } from './fortunes.js';
 import { createBottles } from './bottles.js';
 import { createFeedback } from './feedback.js';
+import { createBumps } from './bumps.js';
+import { createWatcher } from './watcher.js';
 import { createAnimals } from './animals.js';
 import { nearestZone, zoneAt } from './zones.js';
 import { createHunting } from './hunting.js';
@@ -386,6 +388,7 @@ vehicles.setGate((x, z) => hunting.gate(x, z));
 // message bottles by the sea (bottles.js), and the feedback box's paper plane (feedback.js)
 const bottles = createBottles({ scene, camera, P, progress, fx, models, db: wdb, hero, read: (o) => readLetter(o), tt, name: myName,
   isGuest: () => NET_LOCAL || store.mode !== 'account', onChange: () => refreshContext() });
+const bumps = createBumps({ vehicles, raft, net, fx, sfx });
 const feedback = createFeedback({ scene, P, cam, hero, fx, progress, db: wdb, tt, name: myName,
   canThrow: () => !raft.aboard && !vehicles.riding && !glider.active && !P.swim && !actions.busy && !hunting.scoped && !hunting.down && !driverView.on && P.grounded });
 let wasScoped = false, wasRiding = false;
@@ -803,6 +806,22 @@ campMenu.addEventListener('click', (e) => {
 ctxBtn.addEventListener('click', doContext);
 ctxAlt.addEventListener('click', (e) => doContext(e, ctxAlt));
 document.getElementById('stClose').addEventListener('click', () => { camp.stopLooking(); refreshContext(); });
+// the telescope turned down onto the land: watch someone wander about (watcher.js)
+const watcher = createWatcher({
+  camera, tt, hero,
+  targets: () => {
+    const out = [];
+    for (const p of net.peers.values()) if (p.char && p.char.root.visible) out.push({ key: 'p:' + p.id, name: p.name, pos: p.char.root.position });
+    for (const b of bots.list) if (b.char && b.char.root.visible && !b.away) out.push({ key: 'b:' + b.name, name: b.name, pos: b.char.root.position });
+    return out;
+  },
+  onStop: () => { camp.stopLooking(); refreshContext(); },
+});
+document.getElementById('stWatch').addEventListener('click', () => {
+  const s = camp.scope;
+  if (!s) return;
+  if (!watcher.start({ x: s.x, y: s.y + 1.55, z: s.z })) progress.toast('Telescope', tt('No one in sight just now'), tt('Explorers within a few hundred metres show up in the glass'));
+});
 document.getElementById('workStop').addEventListener('click', () => { work.cancel('Stopped by hand'); refreshContext(); });
 campBtn.addEventListener('click', () => setMenu(campMenu.hidden));
 const rideBtn = document.getElementById('rideBtn');
@@ -1522,6 +1541,7 @@ function step(now) {
   const flying = glider.active;
   const glidePose = flying ? glider.update(dt, now, wish, inp.run) : null;
   raft.handsBusy = fishing.active; // a rod in your hands: no rowing, the paddle laid down
+  bumps.update(dt); // rides knocking into each other, bumper-car style
   const raftPose = raft.update(dt, now, flying || fishing.active ? null : wish);
   const vehPose = vehicles.update(dt, now, raft.aboard || flying ? null : wish);
   const ph = raft.aboard || vehicles.riding || flying || lookouts.holding ? { impact: 0, splash: 0 } : physics.step(P, dt, wx, wz, inp.run && !actions.busy);
@@ -1584,6 +1604,7 @@ function step(now) {
     camera.updateMatrixWorld();
   }
   if (camp.observing) camp.aim(camera, now);
+  if (watcher.active && !camp.observing) watcher.stop(); else watcher.aim(dt); // the glass on someone wandering about
   if (hunting.scoped) hunting.aim(camera); // the eye at the rifle's scope
   if (wasScoped && !hunting.scoped) { cam.yaw = hunting.camYaw; cam.pitch = 0.22; refreshContext(); } // the scope comes down: look the way the rifle pointed
   wasScoped = hunting.scoped;

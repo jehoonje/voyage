@@ -773,6 +773,15 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
           : tt('The {boat} needs deeper water · turn back out', { boat: tt(BOATS[r.kind].name) }));
       }
 
+      // knocked by another boat or a hovercraft (bumps.js): thrown back across the water, spinning a little
+      if (r.kx || r.kz || r.kspin) {
+        const nx = r.x + (r.kx || 0) * dt, nz = r.z + (r.kz || 0) * dt;
+        if (clearWater(nx, nz, r.hdg)) { r.x = nx; r.z = nz; } else { r.kx = 0; r.kz = 0; }
+        r.hdg += (r.kspin || 0) * dt;
+        const k = Math.exp(-2.4 * dt); r.kx = (r.kx || 0) * k; r.kz = (r.kz || 0) * k; r.kspin = (r.kspin || 0) * Math.exp(-3 * dt);
+        if (Math.hypot(r.kx, r.kz) < 0.05 && Math.abs(r.kspin) < 0.05) r.kx = r.kz = r.kspin = 0;
+      }
+
       // the stroke keeps its own rhythm, quicker the harder you pull; at rest it
       // eases back to the phase where the blade is carried clear of the water
       const effort = Math.min(1, Math.abs(r.speed) / BOATS[r.kind].speed);
