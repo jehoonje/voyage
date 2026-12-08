@@ -35,7 +35,8 @@ export const SPECIES = {
 const KINDS = Object.keys(SPECIES);
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const SPAWN = 90, NEAR = 230, FAR = 320, MAX = touch ? 14 : 20, GONE_MS = 10 * 60 * 1000;
-const SHADOW_M = 70; // only animals this close cast shadows (each one is drawn again into the shadow maps)
+const SHADOW_M = touch ? 45 : 70; // only animals this close cast shadows (each one is drawn again into the shadow maps)
+const POOL = 6; // bodies of each kind kept for reuse
 
 const tq = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
@@ -102,13 +103,17 @@ export function createAnimals(scene, { protos = null } = {}) {
   });
 
   const animals = [];
-  const groups = new Map(); // cell key → { members, until? }
+  const groups = new Map(); // cell key → { members, pending }
   const gone = new Map();   // cell key → time it may come back (hunted)
+  const pending = [];       // herd members still to be made, one a frame: { kind, x, z, hdg, key, zone }
+  const pool = {};          // kind → bodies let go of, kept to come back as the next one (no new copy, no hitch)
   let scanT = 0, alarmAt = null, warmed = false;
 
   /* ---------- making one ---------- */
-  function make(kind, x, z, hdg, groupKey, zone) {
-    const sp = SPECIES[kind];
+  /** a body of this kind: from the pool, or a fresh copy of the loaded one */
+  function body(kind) {
+    const kept = pool[kind] && pool[kind].pop();
+    if (kept) return kept;
     const root = cloneSkinned(proto[kind]);
     const holder = new THREE.Group(); holder.add(root);
     holder.rotation.order = 'YXZ';
@@ -119,8 +124,16 @@ export function createAnimals(scene, { protos = null } = {}) {
       const n = b.name.startsWith(kind + '_') ? b.name.slice(kind.length + 1) : b.name;
       bones[n] = b; rest[n] = b.quaternion.clone();
     });
+    return { kind, holder, root, bones, rest, meshes };
+  }
+  function make(kind, x, z, hdg, groupKey, zone) {
+    const sp = SPECIES[kind];
+    const { holder, root, bones, rest, meshes } = body(kind);
+    for (const n in bones) bones[n].quaternion.copy(rest[n]);
+    for (const m of meshes) m.castShadow = true;
     const scale = kind === 'deer' ? 0.92 + hash2(x | 0, z | 0) * 0.16 : kind === 'bear' ? 0.9 + hash2(x | 0, z | 0) * 0.2 : 0.95 + hash2(x | 0, z | 0) * 0.1;
     holder.scale.setScalar(scale);
+    holder.position.set(x, sample(x, z).h, z); holder.rotation.set(0, hdg, 0);
     scene.add(holder);
     const a = {
       kind, sp, holder, root, bones, rest, scale, x, z, y: sample(x, z).h, hdg, want: hdg, speed: 0, target: null,
@@ -133,8 +146,23 @@ export function createAnimals(scene, { protos = null } = {}) {
   }
   function drop(a) {
     scene.remove(a.holder);
-    a.holder.traverse((m) => { if (m.isSkinnedMesh) m.skeleton.dispose(); });
+    const kept = pool[a.kind] || (pool[a.kind] = []);
+    if (kept.length < POOL) kept.push({ kind: a.kind, holder: a.holder, root: a.root, bones: a.bones, rest: a.rest, meshes: a.meshes });
+    else a.holder.traverse((m) => { if (m.isSkinnedMesh) m.skeleton.dispose(); });
     const i = animals.indexOf(a); if (i >= 0) animals.splice(i, 1);
+  }
+  /** a herd to come in: its members are made one a frame (a phone building five bodies at once would hitch) */
+  function herd(key, list) {
+    if (!list.length) return;
+    groups.set(key, { members: [], pending: list.length });
+    for (const q of list) pending.push({ ...q, key });
+  }
+  function makeNext() {
+    const q = pending.shift();
+    const g = q && groups.get(q.key);
+    if (!g) return;
+    g.pending--;
+    g.members.push(make(q.kind, q.x, q.z, q.hdg, q.key, q.zone));
   }
 
   /* ---------- who lives where ---------- */
@@ -158,15 +186,66 @@ export function createAnimals(scene, { protos = null } = {}) {
     return null;
   }
   const life0 = (i, j) => !!zoneAt((i + 0.5) * SPAWN, (j + 0.5) * SPAWN);
-  function scan(px, pz, now) {
-    // let go of herds left far behind
+
+  /* In a hunting ground the game keeps coming to you rather than to fixed spots: each herd or pack walks in from
+     just out of sight (beside or behind you, a stone's throw off), and one that has run off past the fog is let go
+     so another can come. In thick jungle a herd 90 m off is behind a dozen trunks and the mist — you'd never see it. */
+  const ZONE_PREY = [34, 72], ZONE_PREY_WOODS = [28, 52], ZONE_PRED = [52, 76], ZONE_PREDATORS = 3; // a new pack only while fewer than this are about
+  let zoneSeq = 0;
+  function zoneKind(x, z) {
+    const b = biome(sample(x, z)), k = Math.random();
+    const predators = animals.filter((a) => a.sp.predator && !a.dead).length;
+    if (k < 0.24 && predators < ZONE_PREDATORS) return Math.random() < 0.72 ? 'wolf' : 'bear';
+    const q = Math.random();
+    if (b === 'desert' || b === 'snow' || b === 'beach') return 'rabbit';
+    if (b === 'mountain') return q < 0.55 ? 'deer' : 'rabbit';
+    if (b === 'jungle') return q < 0.45 ? 'boar' : q < 0.85 ? 'deer' : 'rabbit';
+    return q < 0.6 ? 'deer' : q < 0.85 ? 'boar' : 'rabbit';
+  }
+  function zoneSpot(px, pz, zone, kind, view) {
+    const b = biome(sample(px, pz)), woods = b === 'jungle' || b === 'forest'; // among the trunks you see less far
+    const [d0, d1] = SPECIES[kind].predator ? ZONE_PRED : woods ? ZONE_PREY_WOODS : ZONE_PREY;
+    for (let k = 0; k < 14; k++) {
+      const ang = Math.random() * Math.PI * 2, d = d0 + Math.random() * (d1 - d0);
+      const sx = Math.sin(ang), sz = Math.cos(ang), x = px + sx * d, z = pz + sz * d;
+      if (view && sx * view.x + sz * view.z > 0.3) continue; // not where you are looking
+      if ((x - zone.x) ** 2 + (z - zone.z) ** 2 > (zone.r - 6) ** 2) continue; // inside the ground
+      if (sample(x, z).h < 1) continue;
+      if (animals.some((a) => !a.dead && Math.hypot(a.x - x, a.z - z) < 20)) continue; // herds keep apart
+      return { x, z };
+    }
+    return null;
+  }
+  function zoneScan(px, pz, zone, view) {
+    if (animals.length + pending.length >= MAX) return;
+    const kind = zoneKind(px, pz), sp = SPECIES[kind];
+    const at = zoneSpot(px, pz, zone, kind, view);
+    if (!at) return;
+    const [lo, hi] = sp.herd;
+    const n = Math.min(lo + Math.floor(Math.random() * (hi - lo + 1)) + (sp.prey ? 1 + Math.floor(Math.random() * 2) : 0), MAX - animals.length - pending.length);
+    const key = 'z' + (zoneSeq++), list = [], hdg = Math.random() * Math.PI * 2;
+    for (let m = 0; m < n; m++) {
+      const ang = m * 2.4 + hdg, rr = m ? 2.5 + m * 1.6 : 0;
+      const x = at.x + Math.sin(ang) * rr, z = at.z + Math.cos(ang) * rr;
+      if (sample(x, z).h < 0.6) continue;
+      list.push({ kind, x, z, hdg: hdg + (Math.random() - 0.5), zone });
+    }
+    herd(key, list);
+  }
+
+  function scan(px, pz, now, ctx = {}) {
+    const here = zoneAt(px, pz);
+    // let go of herds left far behind (in a hunting ground, as soon as they are past the fog)
+    const far = here && ctx.fogFar ? clamp(ctx.fogFar + 12, 110, FAR) : FAR;
     for (const [key, g] of groups) {
-      if (g.members.every((a) => Math.hypot(a.x - px, a.z - pz) > FAR && (!a.dead || a.butchered || Math.hypot(a.x - px, a.z - pz) > FAR))) {
+      if (g.pending > 0) continue; // still coming in
+      if (g.members.every((a) => Math.hypot(a.x - px, a.z - pz) > far)) {
         for (const a of g.members) drop(a);
         groups.delete(key);
       }
     }
     if (!ready) return;
+    if (here) { zoneScan(px, pz, here, ctx.view); return; }
     const cells = [];
     const i0 = Math.floor((px - NEAR) / SPAWN), i1 = Math.floor((px + NEAR) / SPAWN);
     const j0 = Math.floor((pz - NEAR) / SPAWN), j1 = Math.floor((pz + NEAR) / SPAWN);
@@ -182,19 +261,19 @@ export function createAnimals(scene, { protos = null } = {}) {
     cells.sort((a, b) => a.d - b.d);
     let made = 0;
     for (const c of cells) {
-      if (animals.length >= MAX || made >= 1) break; // one herd a scan: no frame has to build several bodies at once
+      if (animals.length + pending.length >= MAX || made >= 1) break; // one herd a scan
       const sp = SPECIES[c.kind], [lo, hi] = sp.herd;
       const extra = c.zone && sp.prey ? 1 + Math.floor(hash2(c.i - 5, c.j + 9) * 2) : 0; // bigger herds in the hunting grounds
-      const n = Math.min(lo + Math.floor(hash2(c.i * 9 + 1, c.j * 3 - 7) * (hi - lo + 1)) + extra, MAX - animals.length);
+      const n = Math.min(lo + Math.floor(hash2(c.i * 9 + 1, c.j * 3 - 7) * (hi - lo + 1)) + extra, MAX - animals.length - pending.length);
       const gx = (c.i + 0.2 + hash2(c.i, c.j * 13) * 0.6) * SPAWN, gz = (c.j + 0.2 + hash2(c.i * 13, c.j) * 0.6) * SPAWN;
-      const members = [];
+      const list = [];
       for (let m = 0; m < n; m++) {
         const ang = m * 2.4 + c.i, rr = m ? 2.5 + m * 1.6 : 0;
         const x = gx + Math.sin(ang) * rr, z = gz + Math.cos(ang) * rr;
         if (sample(x, z).h < 0.6) continue;
-        members.push(make(c.kind, x, z, hash2(c.i + m, c.j) * Math.PI * 2, c.key, c.zone || null));
+        list.push({ kind: c.kind, x, z, hdg: hash2(c.i + m, c.j) * Math.PI * 2, zone: c.zone || null });
       }
-      if (members.length) { groups.set(c.key, { members }); made++; }
+      if (list.length) { herd(c.key, list); made++; }
     }
   }
 
@@ -451,11 +530,13 @@ export function createAnimals(scene, { protos = null } = {}) {
       }
       return best ? { a: best, d: bd } : null;
     },
-    /** ctx: { running, riding, swimming, down, onBite(dmg, a), onNotice(a) } */
+    /** ctx: { running, riding, swimming, down, onBite(dmg, a), onNotice(a), view: {x, z} (where the camera looks,
+     *  level), fogFar (m) } */
     update(dt, now, px, pz, ctx) {
       dt = Math.min(dt, 0.1);
       scanT += dt;
-      if (scanT > 0.4) { scanT = 0; scan(px, pz, Date.now()); }
+      if (scanT > 0.4) { scanT = 0; scan(px, pz, Date.now(), ctx); }
+      if (pending.length) makeNext();
       if (alarmAt && performance.now() > alarmAt.until) alarmAt = null;
       for (let i = animals.length - 1; i >= 0; i--) {
         const a = animals[i];
@@ -475,9 +556,13 @@ export function createAnimals(scene, { protos = null } = {}) {
       if (!ready || warmed) return;
       warmed = true;
       const tmp = new THREE.Group(); tmp.position.set(0, -500, 0);
-      for (const k of KINDS) if (proto[k]) tmp.add(cloneSkinned(proto[k]));
+      const made = KINDS.filter((k) => proto[k]).map((k) => body(k));
+      for (const b of made) tmp.add(b.holder);
       scene.add(tmp);
-      const done = () => { scene.remove(tmp); tmp.traverse((m) => { if (m.isSkinnedMesh) m.skeleton.dispose(); }); };
+      const done = () => { // the bodies built for this wait in the pool for the first of each kind
+        scene.remove(tmp);
+        for (const b of made) { tmp.remove(b.holder); (pool[b.kind] || (pool[b.kind] = [])).push(b); }
+      };
       if (renderer.compileAsync) renderer.compileAsync(tmp, camera, scene).then(done, done); else { renderer.compile(tmp, camera, scene); done(); }
     },
     /** testing aid: a few of a kind right here */

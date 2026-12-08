@@ -59,7 +59,7 @@ const clearAll = () => { for (const a of [...animals.list]) { a.dead = true; a.b
 { // a wolf comes for you, and bites
   const bites = [];
   const [w] = animals.spawnHere('wolf', P.x + 25, P.z, 1);
-  run(14, { onBite: (d, a) => bites.push([d, a.kind]) });
+  run(14, { onBite: (d, a) => { if (a === w) bites.push([d, a.kind]); } });
   ok('a wolf in its ground comes for you', Math.hypot(w.x - P.x, w.z - P.z) < 6, `${Math.hypot(w.x - P.x, w.z - P.z).toFixed(1)} m away after 14 s`);
   ok('and bites', bites.length >= 2 && bites.every(([d]) => d === SPECIES.wolf.bite), `${bites.length} bites`);
   ok('it is on the HUD as a threat', !!animals.threat(P.x, P.z));
@@ -105,9 +105,20 @@ const clearAll = () => { for (const a of [...animals.list]) { a.dead = true; a.b
 }
 
 { // a hunting ground is thick with game
-  run(12, { down: true });
-  const n = animals.list.filter((a) => !a.dead).length, prey = animals.list.filter((a) => a.sp.prey).length;
+  const view = { x: 0, z: 1 };
+  run(12, { down: true, view, fogFar: 118 });
+  const live = animals.list.filter((a) => !a.dead), n = live.length, prey = live.filter((a) => a.sp.prey).length;
   ok('standing in a hunting ground, plenty of game comes in round you', n >= 10 && prey >= 5, `${n} animals, ${prey} of them prey`);
+  const near = live.filter((a) => Math.hypot(a.x - P.x, a.z - P.z) < 80).length;
+  ok('and close enough to see through jungle and mist (most within 80 m)', near >= n * 0.6, `${near} of ${n} within 80 m`);
+  ok('no more than a couple of packs hunting you at once', live.filter((a) => a.sp.predator).length <= 6);
+  ok('they come in out of shot (beside or behind you)', live.every((a) => { const dx = a.home.x - P.x, dz = a.home.z - P.z, d = Math.hypot(dx, dz) || 1; return (dx * view.x + dz * view.z) / d <= 0.75; }));
+  // walk off: herds left past the fog are let go, and new ones come in round where you are now
+  const before = new Set(animals.list), bodies = new Set(animals.list.map((a) => a.holder));
+  for (let t = 0; t < 30; t += 0.05) { P.z += 0.05 * 4; animals.update(0.05, t * 1000, P.x, P.z, { down: true, view, fogFar: 118 }); }
+  P.z = G.z;
+  ok('game keeps up with you as you walk the ground', animals.list.some((a) => !before.has(a)) && animals.list.filter((a) => !a.dead).length >= 8, `${animals.list.length} now`);
+  ok('the ones let go of come back as the new ones (bodies reused, not copied again)', animals.list.some((a) => !before.has(a) && bodies.has(a.holder)));
   clearAll();
 }
 

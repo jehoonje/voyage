@@ -228,6 +228,8 @@ const map = createMap(progress, () => P, {
   getSigns: () => signs.list,
   getSpotted: () => lookouts.spottedFires,
   getOnline: () => net.onlinePeers,
+  getGame: () => (hunting.zone ? animals.list : []), // in a hunting ground the radar picks out the game round you
+  radarZoom: () => (hunting.zone ? 2.5 : 1),
   getHubs: () => meetingCamps(),
   isFriend: (peerId) => { const a = friends.accountOf(peerId); return !!a && friends.relation(a) === 'friend'; },
   placeNote: () => (placeFirst ? (placeFirst === 'you' ? tt('you found this region first') : tt('first found by {name}', { name: placeFirst })) : ''),
@@ -323,6 +325,7 @@ const tour = createTour({
 });
 // wild animals, the hunting grounds and the rifle (animals.js, zones.js, hunting.js)
 const animals = createAnimals(scene);
+const animalView = { x: 0, z: 1 }, lookV = new THREE.Vector3(); // where the camera looks, level (game comes in out of shot)
 const hunting = createHunting({
   P, progress, animals, hero, fx, work, crafting, tour,
   onRespawn: (spot) => {
@@ -1406,15 +1409,17 @@ function step(now) {
 
   world.update(P.x, P.z);
   world.pump(2);
-  world.cull(camera, P.x, P.z);
+  world.cull(camera, P.x, P.z, env.shadowBox);
   windTime.value = now / 1000;
   updateLamp(dt);
   rimLight.value = 0.06 + 0.3 * env.light.day;
   grass.update(P.x, P.z);
   animals.warm(renderer, camera);
+  camera.getWorldDirection(lookV);
+  { const l = Math.hypot(lookV.x, lookV.z) || 1; animalView.x = lookV.x / l; animalView.z = lookV.z / l; }
   animals.update(dt, now, P.x, P.z, {
     running: inp.run && inp.mag > 0.5, riding: vehicles.riding || raft.aboard || glider.active, swimming: P.swim, down: hunting.down || tour.active,
-    onBite: hunting.bite,
+    onBite: hunting.bite, view: animalView, fogFar: scene.fog ? scene.fog.far : 0,
   });
   hunting.update(dt);
   radio.update();

@@ -80,20 +80,33 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
     o.connect(lp); lp.connect(g); g.connect(c.destination); o.start(t); lfo.start(t); o.stop(t + 0.5); lfo.stop(t + 0.5);
   }
 
-  /* ---------- the rifle on your back ---------- */
+  /* ---------- the rifle in your hand ---------- */
+  // a bolt-action hunting rifle with a scope, about a metre long, carried one-handed at your right side by its
+  // balance point while you are in a hunting ground (character.js holds it: origin at the grip, muzzle down +z;
+  // sizes are the character's own units, ×1.35 in the world)
   const rifle = (() => {
     const g = new THREE.Group();
-    const wood = new THREE.MeshStandardMaterial({ color: 0x6b4428, roughness: 0.6 }), steel = new THREE.MeshStandardMaterial({ color: 0x2b2d30, roughness: 0.35, metalness: 0.8 });
-    const stock = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.11, 0.42), wood); stock.position.set(0, -0.02, -0.32);
-    const fore = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.38), wood); fore.position.set(0, 0, 0.12);
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, 0.62, 8).rotateX(Math.PI / 2), steel); barrel.position.set(0, 0.03, 0.38);
-    const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.3, 10).rotateX(Math.PI / 2), steel); scope.position.set(0, 0.085, 0.02);
-    const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.022, 0.06, 10).rotateX(Math.PI / 2), steel); bell.position.set(0, 0.085, 0.19);
-    g.add(stock, fore, barrel, scope, bell);
+    const wood = new THREE.MeshStandardMaterial({ color: 0x6b4428, roughness: 0.55 }), steel = new THREE.MeshStandardMaterial({ color: 0x2b2d30, roughness: 0.35, metalness: 0.8 });
+    const box = (w, h, l, m, x, y, z, rx = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), m); b.position.set(x, y, z); b.rotation.x = rx; g.add(b); return b; };
+    const tube = (r0, r1, l, m, x, y, z, seg = 10) => { const t = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, l, seg).rotateX(Math.PI / 2), m); t.position.set(x, y, z); g.add(t); return t; };
+    const Z = -0.03; // the grip sits just ahead of the trigger guard, where it balances
+    box(0.034, 0.072, 0.2, wood, 0, -0.03, Z - 0.29, 0.06);      // the butt stock, deeper toward the shoulder
+    box(0.036, 0.08, 0.012, steel, 0, -0.034, Z - 0.395, 0.06);  // butt plate
+    box(0.03, 0.04, 0.11, wood, 0, -0.008, Z - 0.15, -0.16);     // the wrist, sloping up into the action
+    box(0.03, 0.034, 0.13, steel, 0, 0.008, Z - 0.03);           // receiver
+    tube(0.004, 0.004, 0.03, steel, 0.024, 0.012, Z - 0.075, 6).rotation.set(0, Math.PI / 2, 0); // bolt handle
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), steel); knob.position.set(0.04, 0.008, Z - 0.075); g.add(knob);
+    const guard = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.003, 5, 12, Math.PI), steel); guard.rotation.set(Math.PI, Math.PI / 2, 0); guard.position.set(0, -0.012, Z - 0.06); g.add(guard);
+    box(0.032, 0.034, 0.22, wood, 0, -0.004, Z + 0.135);         // forend
+    tube(0.0075, 0.0095, 0.3, steel, 0, 0.012, Z + 0.24, 8);      // barrel
+    tube(0.012, 0.012, 0.15, steel, 0, 0.05, Z - 0.03);           // scope tube
+    tube(0.019, 0.012, 0.045, steel, 0, 0.05, Z + 0.065);         // objective bell
+    tube(0.012, 0.016, 0.03, steel, 0, 0.05, Z - 0.118);          // eyepiece
+    box(0.01, 0.028, 0.012, steel, 0, 0.03, Z - 0.075); box(0.01, 0.028, 0.012, steel, 0, 0.03, Z + 0.02); // rings
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.016, 12), new THREE.MeshStandardMaterial({ color: 0x5a86a8, roughness: 0.1, metalness: 0.6 }));
+    lens.position.set(0, 0.05, Z + 0.088); g.add(lens);
     g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
-    g.position.set(0.05, 1.18, -0.2); g.rotation.set(0, 0, 0.9); g.rotation.order = 'ZYX';
     g.visible = false;
-    if (hero && hero.root) hero.root.add(g);
     return g;
   })();
 
@@ -310,7 +323,7 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
         if (!zone) { zoneSaid = null; if (scoped) leaveScope(); }
         hud(); onChange && onChange.refresh();
       }
-      rifle.visible = has() && !scoped && hero.root.visible;
+      if (hero && hero.holdRight) hero.holdRight(has() && zone && !scoped && !down ? rifle : null); // in hand only in a hunting ground
       // healing, once left alone and out of their ground
       if (!down && hp < MAX_HP && !zone && now - lastHurt > REGEN_WAIT) setHp(hp + REGEN * dt);
       shake = Math.max(0, shake - dt * 0.6);

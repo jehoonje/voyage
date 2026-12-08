@@ -9,7 +9,7 @@ import { sample, groundColor } from './world.js';
 import { CELL } from './progress.js';
 import { KINDS, landmarksIn, sitesWithin, LANDMARK_NAME } from './landmarks.js';
 import { zonesNear, HUNT_LVL } from './zones.js';
-const ZONE_INK = '#d8442e';
+const ZONE_INK = '#d8442e', GAME_INK = '#f3e3bf', PREDATOR_INK = '#ff5236';
 import { t as tt } from './i18n.js';
 
 const LEGEND = [['Forest', '#527f3a'], ['Jungle', '#30702b'], ['Meadow', '#94bf59'], ['Desert', '#e3b570'],
@@ -462,8 +462,11 @@ export function createMap(progress, getPlayer, extra = {}) {
     bigHatch = ctx.createPattern(t, 'repeat');
     return bigHatch;
   }
+  let radarK = 1; // zoom: in a hunting ground the radar draws in (about 130 m to the rim) so the game round you spreads out
   function radar(rcv) {
-    const rc = rcv.getContext('2d'), S = rcv.width, R = S / 2, z = S / 40; // about 20 cells (320 m) out to the rim
+    const want = extra.radarZoom ? extra.radarZoom() : 1;
+    radarK += (want - radarK) * 0.35; if (Math.abs(want - radarK) < 0.01) radarK = want;
+    const rc = rcv.getContext('2d'), S = rcv.width, R = S / 2, z = S / 40 * radarK; // about 20 cells (320 m) out to the rim
     if (!hatch) {
       const t = document.createElement('canvas'); t.width = t.height = 8;
       const tc = t.getContext('2d');
@@ -493,6 +496,16 @@ export function createMap(progress, getPlayer, extra = {}) {
       rc.beginPath(); rc.arc(sx, sy, rr, 0, Math.PI * 2);
       rc.fillStyle = 'rgba(216,68,46,.14)'; rc.fill();
       rc.setLineDash([5, 4]); rc.lineWidth = 2.5; rc.strokeStyle = ZONE_INK; rc.stroke(); rc.setLineDash([]);
+    }
+    // in a hunting ground, the game round you: prey as pale dots, wolves and bears red, a fallen one as a ring
+    for (const a of (extra.getGame ? extra.getGame() : [])) {
+      if (a.butchered) continue;
+      const [sx, sy] = toR(a.x, a.z);
+      if (Math.hypot(sx - R, sy - R) > R - 6) continue;
+      rc.beginPath(); rc.arc(sx, sy, 5, 0, Math.PI * 2); rc.fillStyle = '#0a0a0a'; rc.fill();
+      rc.beginPath(); rc.arc(sx, sy, a.dead ? 2.6 : 3.2, 0, Math.PI * 2);
+      if (a.dead) { rc.lineWidth = 1.6; rc.strokeStyle = GAME_INK; rc.stroke(); }
+      else { rc.fillStyle = a.sp.predator ? PREDATOR_INK : GAME_INK; rc.fill(); }
     }
     // your camps
     for (const c of (extra.getCamps ? extra.getCamps() : [])) {
