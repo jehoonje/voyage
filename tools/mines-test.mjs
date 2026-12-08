@@ -45,7 +45,7 @@ let found = null;
     const a = Math.random() * 6.283, r = 200 + Math.random() * 5000;
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     const list = sitesNear(x, z, 1);
-    for (const s of list) if (Math.abs(s.x - x) < 900 && !seen.has(s.key)) { seen.set(s.key, s); found = s; }
+    for (const s of list) if (!s.camp && Math.abs(s.x - x) < 900 && !seen.has(s.key)) { seen.set(s.key, s); found = s; } // (the hash sites; a meeting camp's own mine is checked below)
   }
   ok('mines exist in the mountains', !!found, found ? `${seen.size} sites found, nearest at ${found.x.toFixed(0)},${found.z.toFixed(0)}` : 'none');
   ok('a site is always the same place', (() => {
@@ -53,6 +53,12 @@ let found = null;
     const again = site(ci, cj);
     return again && again.x === found.x && again.z === found.z && again.face === found.face;
   })());
+  { // and one by every meeting camp, a short walk from its fire
+    const { meetingCamps } = await import('../src/hubs.js');
+    const camps = meetingCamps();
+    const near = camps.map((h) => sitesNear(h.x, h.z, 2).find((m) => m.camp === h.id));
+    ok('every meeting camp has a mine of its own close by', camps.length > 0 && near.every((m, i) => m && Math.hypot(m.x - camps[i].x, m.z - camps[i].z) < 200), near.map((m, i) => m ? Math.round(Math.hypot(m.x - camps[i].x, m.z - camps[i].z)) + ' m' : 'none').join(', '));
+  }
   ok('a site is mountain ground', biome(sample(found.x, found.z)) === 'mountain', biome(sample(found.x, found.z)));
   const span = (() => {
     let lo = Infinity, hi = -Infinity;
