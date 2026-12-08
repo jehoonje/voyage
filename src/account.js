@@ -71,8 +71,20 @@ export function createAccount({ onReady }) {
       }
     }).catch(() => { /* offline: the buttons will explain on tap */ });
 
+  // under 14s may not make an account without a parent's consent (privacy policy §7): a box to tick before any
+  // way in that can make one; remembered on this device once ticked
+  const AGE_KEY = 'echo-age-ok';
+  try { if (localStorage.getItem(AGE_KEY)) $('auAge').checked = true; } catch { /* asked each time */ }
+  $('auAge').addEventListener('change', () => { try { if ($('auAge').checked) localStorage.setItem(AGE_KEY, '1'); else localStorage.removeItem(AGE_KEY); } catch { /* not kept */ } if ($('auAge').checked) msg(''); });
+  const ageOk = () => {
+    if ($('auAge').checked) return true;
+    msg(tt('Tick the box first: you need to be 14 or older (or have a parent’s consent).'));
+    $('auAge').closest('label').classList.remove('nudge'); void $('auAge').offsetWidth; $('auAge').closest('label').classList.add('nudge');
+    return false;
+  };
   for (const [id, provider] of [['auGoogle', 'google'], ['auKakao', 'kakao']]) {
     $(id).addEventListener('click', async () => {
+      if (!ageOk()) return;
       msg('');
       const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: here() } });
       if (error) msg(explain(error));
@@ -84,6 +96,7 @@ export function createAccount({ onReady }) {
   $('auForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const c = creds();
+    if (!ageOk()) return;
     if (!c.email || !c.password) { msg(tt('Enter your email and password.')); return; }
     busy(true); msg(tt('Signing in…'));
     const { data, error } = await supabase.auth.signInWithPassword(c);
@@ -92,6 +105,7 @@ export function createAccount({ onReady }) {
   });
   $('auUp').addEventListener('click', async () => {
     const c = creds();
+    if (!ageOk()) return;
     if (!/^\S+@\S+\.\S+$/.test(c.email)) { msg(tt('Enter a valid email address.')); return; }
     if (c.password.length < 8) { msg(tt('Use a password of at least 8 characters.')); return; }
     busy(true); msg(tt('Creating your account…'));

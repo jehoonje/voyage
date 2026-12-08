@@ -2,7 +2,7 @@
 // thumbs landing together anywhere), keyboard, jump/run buttons.
 import { clamp } from './noise.js';
 
-export function createInput({ onJump, onMap, onLook, onZoom, allow = () => true }) {
+export function createInput({ onJump, onMap, onLook, onZoom, onTap = () => {}, allow = () => true }) {
   const $ = (id) => document.getElementById(id);
   const joyEl = $('joy'), knob = $('knob'), touch = $('touch'), runBtn = $('runBtn');
   const joy = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
@@ -75,7 +75,8 @@ export function createInput({ onJump, onMap, onLook, onZoom, allow = () => true 
     }
   });
   const end = (e) => {
-    if (e.pointerId === first.id) first.id = null;
+    // a quick touch that didn't move: a tap on the world (someone's avatar, say)
+    if (e.pointerId === first.id) { first.id = null; if (!first.moved && e.type === 'pointerup' && e.timeStamp - first.t < 350) onTap(e.clientX, e.clientY); }
     if (e.pointerId === joy.id) joyRelease();
     if (e.pointerId === pinch.id) pinch.id = null;
     if (e.pointerId === look.id) { // the other finger keeps steering the camera

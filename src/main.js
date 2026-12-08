@@ -47,6 +47,7 @@ import { createWork } from './work.js';
 import { syncClock, worldTime, pinTime, holdTime, unpinTime, serverNow } from './clock.js';
 import { createEmotes, EMOTES } from './emotes.js';
 import { createNet, cleanName } from './net.js';
+import { isClean } from './clean.js';
 import { createWorldDB } from './worlddb.js';
 import { createSigns } from './signs.js';
 import { createBots } from './bots.js';
@@ -75,6 +76,7 @@ import { t as tt, tn as ttn, applyDom, lang as curLang, setLang } from './i18n.j
 import { createLangPicker } from './langPick.js';
 import { sfx } from './sfx.js';
 import { createSoundscape } from './soundscape.js';
+import { Q, QUALITY, setQuality } from './quality.js';
 applyDom(); // the page's own words, in the chosen language, before anything shows
 createLangPicker(); // the flag in the corner of the start screens
 
@@ -84,7 +86,7 @@ THREE.ColorManagement.enabled = false;
 const canvas = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: devicePixelRatio < 2 });
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+renderer.setPixelRatio(Math.min(devicePixelRatio, Q.pixelRatio)); // (Settings → Graphics)
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap; // soft edges: no crawling texels as the sun turns
 const scene = new THREE.Scene();
@@ -474,6 +476,12 @@ const input = createInput({
   // d > 0 zooms out; multiplicative so it feels the same near and far
   onZoom(d) { if (!tour.allows('look') || hunting.scoped || driverView.on || driverView.locked) return; cam.dist = clamp(cam.dist * Math.exp(d * 0.0015), DIST_MIN, DIST_MAX); },
   allow: (k) => tour.allows(k),
+  // a tap on someone passing by: a small bubble over them to befriend them (trade.js)
+  onTap(x, y) {
+    if (tour.active || hunting.scoped || driverView.on || feedback.active || map.open) return;
+    const hit = net.pick(x, y);
+    if (hit) playerCard.chip(hit.id, hit.sx, hit.sy);
+  },
 });
 
 /** a random walkable start somewhere in the first few kilometres: forest, meadow, jungle or desert, not too steep */
@@ -546,15 +554,20 @@ function placeAt(x, z, face) {
 
 /* context button (chop / douse) and camp menu */
 const ctxBtn = document.getElementById('ctxBtn'), ctxAlt = document.getElementById('ctxAlt'), campBtn = document.getElementById('campBtn'), campMenu = document.getElementById('campMenu');
-/* by the sea: the one button opens these two — cast a line, or write a note and set it afloat in a bottle */
+/* when more than one thing can be done right here — by the sea (fishing, a message bottle), or chopping at the top
+   of a slope you could paraglide off, or in a hunting ground — the one button names them all and opens this, one
+   button each. ctxOpts: [mode, label] of each, worked out by refreshContext ('sea' is the sea's own two). */
 const seaMenu = document.createElement('div');
 seaMenu.id = 'seaMenu'; seaMenu.className = 'hud menu'; seaMenu.hidden = true;
 document.body.appendChild(seaMenu);
+let ctxOpts = [];
 function setSeaMenu(open) {
   if (open) {
     const lvlOk = progress.state.lvl >= FISH_LVL || tour.fishingOpen, wait = bottles.waitLeft;
-    seaMenu.innerHTML = `<button type="button" class="mi" data-sea="fish"${lvlOk ? '' : ' disabled'}><b>${tt('Go fishing')}</b><small>${lvlOk ? tt('Cast a line into the sea') : tt('Unlocks at Lv.{n}', { n: FISH_LVL })}</small></button>`
-      + `<button type="button" class="mi" data-sea="bottle"${wait ? ' disabled' : ''}><b>${tt('Set a message bottle afloat')}</b><small>${wait ? tt('Wait {s} s for the next one', { s: wait }) : tt('Write a note and let the sea carry it')}</small></button>`;
+    seaMenu.innerHTML = ctxOpts.map(([m, label]) => (m === 'sea'
+      ? `<button type="button" class="mi" data-sea="fish"${lvlOk ? '' : ' disabled'}><b>${tt('Go fishing')}</b><small>${lvlOk ? tt('Cast a line into the sea') : tt('Unlocks at Lv.{n}', { n: FISH_LVL })}</small></button>`
+        + `<button type="button" class="mi" data-sea="bottle"${wait ? ' disabled' : ''}><b>${tt('Set a message bottle afloat')}</b><small>${wait ? tt('Wait {s} s for the next one', { s: wait }) : tt('Write a note and let the sea carry it')}</small></button>`
+      : `<button type="button" class="mi" data-sea="do" data-mode="${m}"><b>${esc(label)}</b></button>`)).join('');
     setMenu(false); setEmoteMenu(false); setTravelMenu(false);
     // above the button, kept clear of the column of buttons on the right
     const r = ctxBtn.getBoundingClientRect();
@@ -573,6 +586,7 @@ seaMenu.addEventListener('click', (e) => {
   if (!b || b.disabled) return;
   e.stopPropagation();
   setSeaMenu(false);
+  if (b.dataset.sea === 'do') { doContext(e, b); return; } // one of the others: as if its own button were tapped
   emotes.stop();
   if (b.dataset.sea === 'fish') { // face the water first, then cast
     const a = bottles.seaAngle(); if (a !== null) P.face = a;
@@ -585,6 +599,8 @@ seaMenu.addEventListener('click', (e) => {
 addEventListener('pointerdown', (e) => { if (!seaMenu.hidden && !seaMenu.contains(e.target) && e.target !== ctxBtn) setSeaMenu(false); });
 
 let nearCarcass = null;
+// what can share the button with paragliding or aiming (on foot, by something to do)
+const MULTI_OK = new Set(['chop', 'use', 'mine', 'rune', 'douseNear', 'unsign', 'fish', 'fishLocked', 'fishShallow', 'sea', 'look', 'stargaze', 'rest', 'bottleOpen', 'butcher', 'ride', 'board']);
 let tentOwner = null, ctxMode = '', nearLook = null, nearTree = null, nearSign = null, nearFire = null, nearProp = null, nearOre = null, nearRune = null, ctxTimer = 0, menuKey = '';
 const OreLabel = { iron: 'Mine iron', copper: 'Mine copper', coal: 'Mine coal', quartz: 'Mine crystal' };
 function refreshContext() {
@@ -655,7 +671,15 @@ function refreshContext() {
   if (!tour.active && !raft.aboard && !vehicles.riding && !glider.active && !actions.busy && !actions.sitting && !fishing.active && !bottles.busy && !feedback.active && P.grounded) {
     if ((!mode || mode === 'fish' || mode === 'fishLocked' || mode === 'fishShallow') && bottles.canFloat()) { mode = 'sea'; label = tt('Fishing · Message bottle'); }
   }
-  if (mode !== 'sea' && !seaMenu.hidden) setSeaMenu(false); // walked away from the water
+  // more than one thing to do on foot right here: one button naming them all, and a menu of them (setSeaMenu)
+  const others = [];
+  if (mode && MULTI_OK.has(mode) && !tour.active && P.grounded && !actions.busy && !actions.sitting) {
+    if (glider.canDeploy()) others.push(['glide', tt('Paraglide')]);
+    if (hunting.canAim()) others.push(['aim', tt('Aim')]);
+  }
+  ctxOpts = others.length || mode === 'sea' ? [[mode, label], ...others] : [];
+  if (others.length) { label = ctxOpts.map((o) => o[1]).join(' · '); mode = 'multi'; }
+  if (mode !== 'sea' && mode !== 'multi' && !seaMenu.hidden) setSeaMenu(false); // walked away
   if (!mode && glider.canDeploy()) { mode = 'glide'; label = tt('Paraglide'); } // at the top of a slope, facing down it
   if (!mode && !actions.busy && hunting.canAim()) { mode = 'aim'; label = tt('Aim'); } // in a hunting ground with the rifle
   const lbl = mode + label;
@@ -693,7 +717,7 @@ function doContext(e, which = ctxBtn) {
   const mode = which.dataset.mode;
   if (mode === 'roast') { const id = roastPick(); if (id) cook(id); return; }
   if (mode === 'bottleOpen') { emotes.stop(); bottles.open().then(() => refreshContext()); refreshContext(); return; }
-  if (mode === 'sea') { setSeaMenu(seaMenu.hidden); return; }
+  if (mode === 'sea' || mode === 'multi') { setSeaMenu(seaMenu.hidden); return; }
   if (mode === 'roastMeat') { cook('meat'); return; }
   if (mode === 'coffee') { openCoffee(); return; }
   if (mode === 'glide') { glider.deploy(); refreshContext(); return; }
@@ -1044,6 +1068,7 @@ signDlg.addEventListener('submit', (e) => {
   e.preventDefault();
   const text = signText.value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
   if (!text) return;
+  if (!isClean(text)) { progress.toast('Sign', tt('That word can’t go on a sign'), tt('Others read it · try other words')); return; }
   signDlg.hidden = true;
   actions.startSign(text);
 });
@@ -1358,6 +1383,29 @@ function sounds(sky, dt) {
     langModal.querySelector('.la-yes').disabled = false;
     langModal.hidden = false;
   }
+  // graphics: Low · Auto · High (quality.js) — read when the game loads, so a change restarts it, the trip saved first
+  for (const b of menu.querySelectorAll('[data-setq]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.setq === QUALITY));
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (b.dataset.setq === QUALITY) return;
+      ask2(tt('Change the graphics?'), tt('The game starts again with the new setting. Your trip so far is saved.'), tt('Change'), async () => {
+        if (started) { try { saveAll(); await Promise.race([store.flush(), new Promise((r) => setTimeout(r, 2500))]); } catch { /* saved locally anyway */ } }
+        setQuality(b.dataset.setq);
+        location.reload();
+      });
+    });
+  }
+  /** the same yes/no box as the language one, for another question */
+  function ask2(title, text, yes, then) {
+    open(false);
+    langAsk(null);
+    langModal.querySelector('h2').textContent = title;
+    langModal.querySelector('p').textContent = text;
+    langModal.querySelector('.la-no').textContent = tt('Cancel');
+    langModal.querySelector('.la-yes').textContent = yes;
+    langModal.querySelector('.la-yes').onclick = async () => { langModal.querySelector('.la-yes').disabled = true; await then(); };
+  }
   const top = document.getElementById('setTopOff');
   const setTop = (off) => { document.body.classList.toggle('top-off', off); top.checked = off; try { localStorage.setItem('echo-top-off', off ? '1' : ''); } catch { /* not remembered */ } };
   try { setTop(localStorage.getItem('echo-top-off') === '1'); } catch { setTop(false); }
@@ -1514,6 +1562,7 @@ $s('meNameForm').addEventListener('submit', (e) => {
   const raw = $s('meNameInput').value.trim();
   if (raw) {
     const n = cleanName(raw);
+    if (!isClean(n)) { progress.toast('Name', tt('That name can’t be used'), tt('Others see it · try another')); return; }
     progress.setName(n); net.setMe({ name: n }); friends.saveProfile(); saveAll();
     progress.toast('Name', tt('You are now {name}', { name: n }), '');
   }
@@ -1784,7 +1833,7 @@ function begin(cont) {
   }
   // your public name: from the creator, else what you had, else a fresh 탐험가1234
   const typed = cleanName(document.getElementById('crName').value);
-  if (document.getElementById('crName').value.trim()) progress.setName(typed);
+  if (document.getElementById('crName').value.trim() && isClean(typed)) progress.setName(typed);
   else if (!progress.state.name) progress.setName(defaultName());
   net.setMe({ id: DEBUG.get('as') || store.uid || 'g-' + Math.random().toString(36).slice(2, 12), name: myName(), look: hero.spec });
   net.start();

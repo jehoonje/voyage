@@ -108,6 +108,9 @@
       <div class="sm-row"><span data-i18n>Language</span>
         <span class="sm-seg" role="group"><button type="button" data-setlang="ko">한국어</button><button type="button" data-setlang="en">English</button></span></div>
       <p class="sm-note" data-i18n>Changing it takes you back to the start screen.</p>
+      <div class="sm-row"><span data-i18n>Graphics</span>
+        <span class="sm-seg" role="group"><button type="button" data-setq="low" data-i18n>Low</button><button type="button" data-setq="auto" data-i18n>Auto</button><button type="button" data-setq="high" data-i18n>High</button></span></div>
+      <p class="sm-note" data-i18n>Low draws less of the world round you, with softer shadows: smoother on older phones.</p>
       <label class="sm-row sm-switch"><span data-i18n>Hide the top display</span><input type="checkbox" id="setTopOff"><i aria-hidden="true"></i></label>
       <label class="sm-row sm-switch"><span data-i18n>Hide centre notices</span><input type="checkbox" id="setToastOff"><i aria-hidden="true"></i></label>
       <label class="sm-row sm-switch"><span data-i18n>Sound effects</span><input type="checkbox" id="setSfx"><i aria-hidden="true"></i></label>
@@ -337,6 +340,7 @@
           <p class="au-note" data-i18n>Sign in to pick up where you left off on any device. Guest progress ends when you close the page.</p>
         </div>
         <div id="authMethods" hidden>
+          <label class="au-age"><input type="checkbox" id="auAge"><span><span data-i18n>I am 14 or older, and I agree to the</span> <a href="/terms/" target="_blank" rel="noopener" data-i18n>Terms</a> <span data-i18n>and the</span> <a href="/privacy/" target="_blank" rel="noopener" data-i18n>Privacy Policy</a><span data-i18n>.</span></span></label>
           <button class="sso google" id="auGoogle" type="button" data-i18n>Continue with Google</button>
           <button class="sso kakao" id="auKakao" type="button" data-i18n>Continue with Kakao</button>
           <div class="or"><span data-i18n>or use email</span></div>

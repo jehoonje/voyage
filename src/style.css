@@ -257,7 +257,7 @@ body:has(.menu:not([hidden])) #ctxBtn{opacity:0;pointer-events:none}
 #mapTop h2{margin:0;font-family:var(--display);font-size:21px}
 #mapTop p{margin:3px 0 0;font-size:12px;line-height:1.4;color:var(--ink-2);font-variant-numeric:tabular-nums}
 #mapTop > *{pointer-events:auto}
-#mapRight{display:flex;align-items:center;gap:10px;flex:none}
+#mapRight{display:flex;align-items:flex-start;gap:10px;flex:none} /* the count's top in line with the title's and the ✕'s */
 #mapOnline{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px 0 10px;border-radius:12px;
   background:var(--glass);border:1px solid var(--line);color:var(--ink-2);
   backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 6px 20px rgba(0,0,0,.3);
@@ -1317,6 +1317,7 @@ body.touring #radioBtn{display:none!important}
 #radioNow.snap{transition:none}
 #radioNow.enter{animation:rn-in .4s ease both}
 #radioNow.gone{opacity:0;pointer-events:none}
+body.map-open #radioNow{z-index:19} /* behind the open map */
 @keyframes rn-in{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){#radioNow{transition:opacity .2s}}
 body.touring #radioNow{display:none!important}
@@ -1350,6 +1351,15 @@ body.touring #radioNow{display:none!important}
 #pcard{position:fixed;left:50%;top:calc(var(--edge) + var(--st) + 56px);transform:translateX(-50%);z-index:41;width:min(320px,calc(100vw - 32px));box-sizing:border-box;
   padding:12px;background:rgba(10,10,10,.92);border:2px solid #fff;box-shadow:0 8px 24px rgba(0,0,0,.45);color:#fff}
 #pcard[hidden]{display:none}
+/* a tap on someone's avatar: a small bubble over their head */
+#pchip{position:fixed;z-index:41;display:flex;align-items:stretch;gap:0;max-width:calc(100vw - 16px);background:rgba(10,10,10,.92);border:2px solid #fff;
+  box-shadow:0 6px 18px rgba(0,0,0,.4);animation:pk-in .18s ease both}
+#pchip[hidden]{display:none}
+#pchip button{border:0;background:none;color:#fff;font:400 13px/1.1 var(--display);padding:7px 10px;cursor:pointer;white-space:nowrap}
+#pchip .pk-name{max-width:120px;overflow:hidden;text-overflow:ellipsis;border-right:2px solid rgba(255,255,255,.25)}
+#pchip .pk-fr{color:#0a0a0a;background:var(--amber)}
+#pchip .pk-fr:disabled{background:none;color:rgba(255,255,255,.65);cursor:default}
+@keyframes pk-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 #pcard .pc-who{display:flex;align-items:center;gap:10px}
 #pcard .pc-who b{flex:1;min-width:0;font:400 20px/1.1 var(--display);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #pcard .av{display:grid;place-items:center;width:34px;height:34px;flex:none;background:var(--amber);color:#0a0a0a;font:400 18px/1 var(--display);font-style:normal}
@@ -1539,3 +1549,10 @@ body.watching .hud{visibility:hidden}
 
 .fr-ask .ask-box{border-top-color:var(--amber)}
 .fr-ask .fr-yes{background:var(--amber);color:#0a0a0a}
+
+/* the age box over the sign-in methods */
+.au-age{display:flex;gap:10px;align-items:flex-start;margin:0 0 12px;font-size:12.5px;line-height:1.45;color:var(--ink-2);text-align:left;cursor:pointer}
+.au-age input{flex:none;width:18px;height:18px;margin:1px 0 0;accent-color:var(--amber)}
+.au-age a{color:inherit;text-decoration:underline}
+.au-age.nudge{animation:au-nudge .4s ease}
+@keyframes au-nudge{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}

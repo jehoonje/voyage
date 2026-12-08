@@ -9,6 +9,15 @@
 // the caller can simply try again next frame (the features that use them rescan anyway).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+
+/** a loader for the game's .glb files: they are packed with meshopt (tools/pack-models.mjs), which this unpacks
+ *  (a small WebAssembly decoder: the site's CSP allows it with 'wasm-unsafe-eval', vercel.json) */
+export function gltfLoader() {
+  const l = new GLTFLoader();
+  l.setMeshoptDecoder(MeshoptDecoder);
+  return l;
+}
 
 /** every model the game draws from a file, and where it comes from */
 export const MODEL_FILES = {
@@ -87,15 +96,36 @@ export function createModels(files = MODEL_FILES) {
   const templates = new Map(); // key → { scene, box, size, center }
   const waiting = [];
   let pending = 0, failed = 0;
-  const loader = new GLTFLoader();
+  const loader = gltfLoader();
   const KEY_OF = Object.fromEntries(Object.keys(files).map((k) => [files[k].split('/').pop().replace('.glb', ''), k]));
 
+  /* Not all at once: a few files at a time, the ones the first minutes need first (rides, the camp, rocks and
+     flowers about you), the big ones of rarer places last; and any model the game asks for before its turn
+     (make, has, size) jumps the queue. As more models come, this keeps the start quick on a slow phone. */
+  const LATE = ['treehouse', 'hammock', 'spyglass', 'stela', 'rowboat', 'motorboat', 'hovercraft', 'glyphPanel', 'altarStone', 'lintel', 'brazier', 'column', 'rubblePile', 'standingStone', 'mineEntrance', 'oreCart', 'trackPanel', 'iceCrystal', 'cairn'];
+  const AT_ONCE = 4;
+  let queue = [], active = 0;
   function start() {
-  for (const [key, url] of Object.entries(files)) {
-    if (templates.has(key)) continue;
-    pending++;
-    loader.load(url, (gltf) => {
-      pending--;
+    const keys = Object.keys(files).filter((k) => !templates.has(k) && !queue.includes(k));
+    keys.sort((a, b) => LATE.indexOf(a) - LATE.indexOf(b)); // (not late: -1, first)
+    pending += keys.length;
+    queue.push(...keys);
+    pump();
+  }
+  /** the game wants this one now: to the front of the queue */
+  function hurry(key) {
+    const i = queue.indexOf(key);
+    if (i > 0) { queue.splice(i, 1); queue.unshift(key); }
+  }
+  function pump() {
+    while (active < AT_ONCE && queue.length) {
+      const key = queue.shift(), url = files[key];
+      active++;
+      loader.load(url, (gltf) => { active--; pending--; onLoad(key, gltf); pump(); },
+        undefined, () => { active--; pending--; failed++; if (pending === 0) while (waiting.length) waiting.shift()(); pump(); });
+    }
+  }
+  function onLoad(key, gltf) {
       const root = gltf.scene;
       const mats = new Map(); // the same file material used by several meshes stays one material
       root.traverse((o) => {
@@ -123,12 +153,11 @@ export function createModels(files = MODEL_FILES) {
       const center = box.getCenter(new THREE.Vector3());
       templates.set(key, { scene: root, box, size, center, clips: gltf.animations || [] });
       if (pending === 0) while (waiting.length) waiting.shift()(); // everyone is in: hand out the callbacks
-    }, undefined, () => { pending--; failed++; });
-  }
   }
 
   const size = (key) => {
     const t = templates.get(key);
+    if (!t) hurry(key);
     return t ? { x: t.size.x, y: t.size.y, z: t.size.z } : null;
   };
 
@@ -139,7 +168,7 @@ export function createModels(files = MODEL_FILES) {
    */
   function make(key, { fit = 'y', size: to = 1, yaw = 0, sink = 0, center = true, ground = true, only = null, pick = null, tint = 0, paint = 0, raw = false } = {}) {
     const t = templates.get(key);
-    if (!t) return null;
+    if (!t) { hurry(key); return null; }
     const g = new THREE.Group();
     const inst = t.scene.clone(true);
     // a file that holds several takes of one thing (four colourways of a tent): keep the named one
@@ -216,7 +245,7 @@ export function createModels(files = MODEL_FILES) {
     get loaded() { return templates.size; },
     get failed() { return failed; },
     size, make, parts, boxOf,
-    has: (key) => templates.has(key),
+    has: (key) => { if (templates.has(key)) return true; hurry(key); return false; },
     /** the animation clips that came with a model (an animated barrel, a swinging lantern) */
     clips: (key) => { const t = templates.get(key); return (t && t.clips) || []; },
     /** call when every model is in (or has failed) */

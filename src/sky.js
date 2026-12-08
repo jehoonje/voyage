@@ -5,6 +5,7 @@ import { isKo } from './i18n.js';
 import * as THREE from 'three';
 import { sstep, mix } from './noise.js';
 import { ATMOS } from './atmos.js';
+import { Q } from './quality.js';
 
 // Shadows fade out toward the edge of the shadow box instead of stopping at a hard line
 // (zoomed out, the box edge used to show as a seam where tree shadows suddenly ended).
@@ -209,7 +210,7 @@ export function createEnvironment(scene, startTime = 0.3) {
 
   // Shadow box follows the player; size trades sharpness for coverage.
   const touch = matchMedia('(pointer: coarse)').matches;
-  const MAP = touch ? 1024 : 2048, EXT = touch ? 40 : 55;
+  const MAP = Q.shadowMap, EXT = touch ? 40 : 55; // (Settings → Graphics)
   // the light sits this far back along its ray: far enough that ridges up-sun (peaks reach ~125 m) aren't clipped
   const SUN_BACK = 300, STEP = Math.cos(THREE.MathUtils.degToRad(1)), FADE = 2.4; // see below
   for (const l of [sun, sun2]) {
@@ -432,7 +433,7 @@ export function createEnvironment(scene, startTime = 0.3) {
       lastNow = now;
       if (nxt >= 0 && (fade += step / FADE) >= 1) { cur = nxt; nxt = -1; fade = 0; } // the cross-fade is done
       skyU.uTime.value = now / 1000;
-      starU.uPx.value = Math.min(devicePixelRatio, 1.75);
+      starU.uPx.value = Math.min(devicePixelRatio, Q.pixelRatio);
       apply(camera, bio, wx);
       waterU.uTime.value = now / 1000;
       // centre the shadow box a little ahead of the player, where the camera is looking

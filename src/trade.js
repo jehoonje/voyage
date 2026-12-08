@@ -222,7 +222,7 @@ export function createTrade({ net, progress, items, me, tt = (s, p) => (p ? Stri
  * friends: friends.js; trade: createTrade's object
  */
 export function createPlayerCard({ net, friends, trade, me, tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/g, (m, k) => (k in p ? p[k] : m)) : s), toast = () => {} }) {
-  if (typeof document === 'undefined') return { open() {}, close() {} };
+  if (typeof document === 'undefined') return { open() {}, close() {}, chip() {}, refresh() {} };
   const el = document.createElement('div');
   el.id = 'pcard'; el.hidden = true; el.setAttribute('role', 'dialog');
   document.body.appendChild(el);
@@ -259,5 +259,51 @@ export function createPlayerCard({ net, friends, trade, me, tt = (s, p) => (p ? 
     if (b.dataset.act === 'accept' && acc) { b.disabled = true; const r = await friends.accept(acc); toast('Friends', tt(r === true ? FR.accepted : FR.error), ''); render(); }
   });
   addEventListener('pointerdown', (e) => { if (!el.hidden && !el.contains(e.target) && !(e.target.closest && e.target.closest('[data-peer]'))) close(); }, true);
-  return { open, close, refresh: () => { if (!el.hidden) render(); }, get open_() { return peer; } };
+  /* a tap on someone's avatar: a small bubble over their head — their name, and Add friend (or where you stand
+     with them); a tap on the name opens the whole card */
+  const chip = document.createElement('div');
+  chip.id = 'pchip'; chip.hidden = true;
+  document.body.appendChild(chip);
+  let chipPeer = null, chipT = 0;
+  function friendState(id) {
+    const acc = friends.accountOf(id), rel = acc ? friends.relation(acc) : '';
+    if (!friends.signedIn) return ['', tt('Sign in to add friends')];
+    if (!acc) return ['', tt('A guest · no friends list')];
+    if (rel === 'friend') return ['', tt('Friends ✓')];
+    if (rel === 'outgoing') return ['', tt('Request sent')];
+    if (rel === 'incoming') return ['accept', tt('Accept friend request')];
+    return ['add', tt('Add friend')];
+  }
+  function paintChip() {
+    const at = chipPeer && net.peerAt(chipPeer);
+    if (!at) { hideChip(); return; }
+    const [act, text] = friendState(chipPeer);
+    chip.innerHTML = `<button type="button" class="pk-name">${esc(at.name || '?')}</button><button type="button" class="pk-fr" data-act="${act}"${act ? '' : ' disabled'}>${act ? '+ ' : ''}${esc(text)}</button>`;
+  }
+  function hideChip() { chipPeer = null; chip.hidden = true; clearTimeout(chipT); }
+  chip.addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    e.stopPropagation();
+    const id = chipPeer;
+    if (b.classList.contains('pk-name')) { hideChip(); open(id); return; }
+    const acc = id && friends.accountOf(id);
+    if (!acc || !b.dataset.act) return;
+    b.disabled = true;
+    if (b.dataset.act === 'add') { const r = await friends.addId(acc); toast('Friends', tt(FR[r] || FR.error), ''); }
+    else { const r = await friends.accept(acc); toast('Friends', tt(r === true ? FR.accepted : FR.error), ''); }
+    if (chipPeer === id) { paintChip(); clearTimeout(chipT); chipT = setTimeout(hideChip, 2500); }
+  });
+  addEventListener('pointerdown', (e) => { if (!chip.hidden && !chip.contains(e.target)) hideChip(); }, true);
+  /** a tap found them (net.pick): the bubble at (sx, sy), just over their head */
+  function showChip(id, sx, sy) {
+    if (!net.peerAt(id)) return;
+    close();
+    chipPeer = id; paintChip();
+    chip.hidden = false;
+    const r = chip.getBoundingClientRect();
+    chip.style.left = `${Math.round(Math.max(8, Math.min(innerWidth - r.width - 8, sx - r.width / 2)))}px`;
+    chip.style.top = `${Math.round(Math.max(8, sy - r.height - 10))}px`;
+    clearTimeout(chipT); chipT = setTimeout(hideChip, 6000);
+  }
+  return { open, close, chip: showChip, get chipOpen() { return !chip.hidden; }, refresh: () => { if (!el.hidden) render(); if (!chip.hidden) paintChip(); }, get open_() { return peer; } };
 }

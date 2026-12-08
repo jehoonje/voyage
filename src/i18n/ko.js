@@ -719,4 +719,12 @@ export default {
   'Your letter is on its way': '편지가 전해지고 있어요', 'Your paper plane is on its way': '종이비행기가 관리자에게 날아갔어요', 'Thank you · the team reads every one': '고마워요 · 한 통도 빠짐없이 읽어요',
   "It couldn't be sent just now": '지금은 보내지 못했어요', 'What you wrote is kept · try again in a moment': '쓴 내용은 남아 있어요 · 잠시 뒤 다시 보내 주세요',
   'Loading…': '불러오는 중…', 'No letters yet': '아직 온 편지가 없어요', 'Read': '읽음', 'Mark as read': '읽음으로 표시', 'Guest': '게스트',
+  'I am 14 or older, and I agree to the': '만 14세 이상이며,', 'Terms': '이용약관', 'and the': '및', 'Privacy Policy': '개인정보처리방침', '.': '에 동의해요.',
+  'Tick the box first: you need to be 14 or older (or have a parent’s consent).': '먼저 위 칸을 체크해 주세요. 만 14세 이상이어야 해요 (14세 미만은 보호자 동의가 필요해요).',
+  'That word can’t go on a sign': '그 말은 푯말에 쓸 수 없어요', 'Others read it · try other words': '다른 사람도 읽어요 · 다른 말로 써 주세요',
+  'That name can’t be used': '그 이름은 쓸 수 없어요', 'Others see it · try another': '다른 사람에게 보여요 · 다른 이름으로 해 주세요',
+  'That word can’t go in a note · others read it': '그 말은 편지에 쓸 수 없어요 · 다른 사람이 읽어요',
+  'Graphics': '그래픽', 'Low': '낮음', 'Auto': '자동', 'High': '높음', 'Change': '바꾸기',
+  'Low draws less of the world round you, with softer shadows: smoother on older phones.': '낮음은 주변을 덜 그리고 그림자를 부드럽게 해요. 오래된 폰에서 더 매끄러워요.',
+  'Change the graphics?': '그래픽 설정을 바꿀까요?', 'The game starts again with the new setting. Your trip so far is saved.': '새 설정으로 게임을 다시 시작해요. 지금까지의 여행은 저장돼요.',
 };

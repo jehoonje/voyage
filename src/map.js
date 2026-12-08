@@ -405,6 +405,7 @@ export function createMap(progress, getPlayer, extra = {}) {
   function toggle() {
     open = !open;
     el.hidden = !open;
+    if (typeof document !== 'undefined') document.body.classList.toggle('map-open', open); // (the radio's pill goes behind it)
     if (!open) { travel = false; picked = null; showAll = false; }
     if (open) { center(); request(); }
   }

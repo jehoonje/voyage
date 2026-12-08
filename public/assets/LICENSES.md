@@ -119,4 +119,10 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
   its vertices and skinned to an armature the game moves (`animals.js`).
 - The radio (`radio.js`) plays the stations' own free public streams, straight from the broadcasters (SomaFM, Radio
   France FIP, NTS, Radio Paradise, Minnesota Public Radio's The Current, KNKX Jazz24, WFMT, Folk Alley, Jazz Radio,
-  90s90s, Café del Mar, LISTEN.moe); nothing of theirs is stored or redistributed here.
+  90s90s, Café del Mar, LISTEN.moe); nothing of theirs is stored or redistributed here. The player's browser connects
+  to each broadcaster's server directly (so that server sees the player's IP address; the privacy policy says so).
+  Before the game is ever charged for or carries advertising, each broadcaster's own terms for their stream must be
+  checked again: free listening in a free game is what they offer.
+- `sfx/07_swim_loop.wav` is under the Mixkit Sound Effects Free License: free to use inside this game, but the sound
+  may not be redistributed or sold on its own (as a separate file, a sound pack or a download). It ships only as part
+  of the game and must stay that way.
