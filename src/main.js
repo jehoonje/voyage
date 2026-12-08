@@ -1515,8 +1515,10 @@ function step(now) {
   if (lookouts.scoping) lookouts.aim(camera, now); // the eye at the spyglass, out over the treetops // the eye at the telescope, slowly crossing the sky
 
   world.update(P.x, P.z);
-  world.pump(2);
-  world.cull(camera, P.x, P.z, env.shadowBox);
+  // in the driver's seat the eye looks out level to the horizon: new ground comes in more slowly, and the land
+  // wholly past the fog (only fog there anyway) isn't drawn — the frame time goes to what is near
+  world.pump(driverView.on ? 1 : 2);
+  world.cull(camera, P.x, P.z, env.shadowBox, driverView.on && scene.fog ? scene.fog.far + 8 : Infinity);
   windTime.value = now / 1000;
   updateLamp(dt);
   rimLight.value = 0.06 + 0.3 * env.light.day;

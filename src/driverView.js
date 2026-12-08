@@ -13,10 +13,15 @@ import { createBuggyCockpit } from './buggyCockpit.js';
 const EYE = new THREE.Vector3(0, 1.6, -0.2);
 const NEAR = 0.07;        // the bars are half a metre off: the usual near plane would cut into them
 const TILT = 0.7;         // how much of the hull's pitch and roll the eye takes (a head steadies itself a little)
-const PITCH0 = 0.13;      // looking a little below level: the road ahead, the bars and the hands along the bottom of the view
-const PITCH_LO = -0.75, PITCH_HI = 0.95;
+const PITCH_LO = -0.75;   // looking up as far as this
+const LOOK_DOWN = 0.26;   // and down no further than this past the resting view (any further and the body below looks wrong)
+const BARS = Math.atan2(0.4, 0.6); // how far below level the bars are from the eye
 const HFOV = 95;          // aimed-for width of view (degrees), within…
 const VFOV_MIN = 60, VFOV_MAX = 84;
+const vfovFor = (aspect) => THREE.MathUtils.clamp(2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(HFOV / 2)) / Math.max(0.2, aspect))), VFOV_MIN, VFOV_MAX);
+/** the resting view: as near level as lets the bars and the hands still show along the bottom of the screen
+ *  (an upright phone, with its tall view, looks almost straight ahead; one on its side tips down a little) */
+const pitch0 = (aspect) => Math.max(0.02, BARS - THREE.MathUtils.degToRad(vfovFor(aspect) / 2) * 0.82);
 const FADE_MS = 460;      // #fade's own transition (style.css), and a breath in the dark
 const DARK_MS = 140;
 
@@ -66,7 +71,7 @@ export function createDriverView({ camera, cam, hero, vehicles, renderer = null,
       pitch3p = cam.pitch; near0 = camera.near; fov0 = camera.fov;
       const v = vehicles.vehicle;
       if (v) cam.yaw = v.hdg + Math.PI; // eyes front
-      cam.pitch = PITCH0;
+      cam.pitch = pitch0(camera.aspect);
       camera.near = NEAR;
       dress(true);
     } else {
@@ -120,13 +125,13 @@ export function createDriverView({ camera, cam, hero, vehicles, renderer = null,
       } else if (btn && btn.hidden === can() && !on) paint();
     },
     /** look about: the same drag as behind you, kept to what a seated head can do */
-    clampPitch(p) { return Math.max(PITCH_LO, Math.min(PITCH_HI, p)); },
+    clampPitch(p) { return Math.max(PITCH_LO, Math.min(pitch0(camera.aspect) + LOOK_DOWN, p)); },
     /** put the camera at the rider's eyes. settle: the view drifts back to the road ahead (the stick is in use
      *  and the thumb has left the view a while) */
     aim(dt, settle) {
       const v = vehicles.vehicle;
       if (!on || !v) return false;
-      if (settle) cam.pitch += (PITCH0 - cam.pitch) * Math.min(1, dt * 1.6);
+      if (settle) cam.pitch += (pitch0(camera.aspect) - cam.pitch) * Math.min(1, dt * 1.6);
       cam.pitch = this.clampPitch(cam.pitch);
       if (rig) rig.update(v, dt, { day: daylight(), lamps: !!(v.lamps && v.lamps.on), elbows: [hero.bone('foreArmL', elbows[0]), hero.bone('foreArmR', elbows[1])] });
       v.g.updateMatrixWorld();
@@ -140,7 +145,7 @@ export function createDriverView({ camera, cam, hero, vehicles, renderer = null,
       camera.position.copy(pos);
       camera.quaternion.copy(qTilt).multiply(qLook);
       // as wide a view as the screen allows: the same width across, phone upright or on its side
-      const vf = THREE.MathUtils.clamp(2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(HFOV / 2)) / Math.max(0.2, camera.aspect))), VFOV_MIN, VFOV_MAX);
+      const vf = vfovFor(camera.aspect);
       if (Math.abs(camera.fov - vf) > 0.05) { camera.fov = vf; camera.updateProjectionMatrix(); }
       camera.updateMatrixWorld();
       return true;

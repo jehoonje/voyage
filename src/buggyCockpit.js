@@ -72,7 +72,7 @@ function decal(text, w = 512, h = 128) {
 function materials() {
   const grain = grainNormal(256, 30, 2), fine = grainNormal(128, 60, 0);
   const M = {
-    paint: new THREE.MeshPhysicalMaterial({ color: 0x74300f, metalness: 0.25, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.1 }),
+    paint: new THREE.MeshStandardMaterial({ color: 0x74300f, metalness: 0.12, roughness: 0.44 }),
     plastic: new THREE.MeshStandardMaterial({ color: 0x1a1b1d, roughness: 0.62, metalness: 0, normalMap: grain, normalScale: new THREE.Vector2(0.35, 0.35) }),
     powder: new THREE.MeshStandardMaterial({ color: 0x151617, roughness: 0.38, metalness: 0.55 }),
     alloy: new THREE.MeshStandardMaterial({ color: 0xc4c8cc, roughness: 0.28, metalness: 1 }),
@@ -82,12 +82,12 @@ function materials() {
     seat: new THREE.MeshStandardMaterial({ color: 0xffffff, map: seatMap(), roughness: 0.5, metalness: 0, normalMap: fine, normalScale: new THREE.Vector2(0.25, 0.25) }),
     leather: new THREE.MeshStandardMaterial({ color: 0x6a4a33, roughness: 0.62, metalness: 0, normalMap: fine, normalScale: new THREE.Vector2(0.4, 0.4) }),
     leatherDark: new THREE.MeshStandardMaterial({ color: 0x2a1f19, roughness: 0.7, metalness: 0, normalMap: fine, normalScale: new THREE.Vector2(0.4, 0.4) }),
-    guard: new THREE.MeshPhysicalMaterial({ color: 0x0d0e10, roughness: 0.3, metalness: 0.1, clearcoat: 0.6, clearcoatRoughness: 0.2 }),
+    guard: new THREE.MeshStandardMaterial({ color: 0x0d0e10, roughness: 0.3, metalness: 0.1 }),
     strap: new THREE.MeshStandardMaterial({ color: 0x8c3512, roughness: 0.55, metalness: 0 }),
     red: new THREE.MeshStandardMaterial({ color: 0xc0261b, roughness: 0.45 }),
-    lens: new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.55, clearcoat: 1, emissive: 0xfff1d2, emissiveIntensity: 0 }),
+    lens: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.55, emissive: 0xfff1d2, emissiveIntensity: 0 }),
     reflector: new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.15, metalness: 1, emissive: 0xffe9c0, emissiveIntensity: 0 }),
-    glass: new THREE.MeshPhysicalMaterial({ color: 0x0a0e10, roughness: 0.05, metalness: 0, clearcoat: 1, transparent: true, opacity: 0.35 }),
+    glass: new THREE.MeshStandardMaterial({ color: 0x0a0e10, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.35 }),
   };
   const dec = decal('ECHO 450');
   M.decal = new THREE.MeshStandardMaterial({ map: dec, transparent: true, roughness: 0.35, metalness: 0, polygonOffset: true, polygonOffsetFactor: -4 });
@@ -137,10 +137,10 @@ function batch() {
       if (!by.has(mat)) by.set(mat, []);
       by.get(mat).push(g);
     },
-    build(parent) {
+    build(parent, cast = false) {
       for (const [mat, list] of by) {
         const mesh = new THREE.Mesh(mergeGeometries(list, false), mat);
-        mesh.castShadow = true; mesh.receiveShadow = true;
+        mesh.castShadow = cast; mesh.receiveShadow = true;
         parent.add(mesh);
       }
       by.clear();
@@ -207,7 +207,7 @@ function fist(M, side) {
   const plate = new THREE.SphereGeometry(0.5, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2); plate.scale(0.058, 0.012, 0.05);
   b.add(plate, M.guard, [0, 0.04, -0.03], [-0.5, 0, 0]);
   // the seam where the cuff begins
-  b.add(new THREE.TorusGeometry(0.034, 0.005, 6, 18), M.leatherDark, [0, 0.016, -0.075], [0, 0, 0]);
+
   // the thumb, from the inner side of the palm, under the grip
   const tx = -0.04 * side, tp = [[tx, -0.005, -0.03], [tx * 0.95, -0.022, -0.012], [tx * 0.7, -0.03, 0.006], [tx * 0.35, -0.028, 0.016]];
   b.add(tube(tp, 0.0108, 16, 8), M.leather);
@@ -218,10 +218,10 @@ function fist(M, side) {
   // the gauntlet, from the wrist back along the forearm (turned to the elbow every frame)
   const cuff = new THREE.Group(); cuff.position.set(0, 0.02, -0.06);
   const cb = batch();
-  const cg = new THREE.CylinderGeometry(0.036, 0.031, 0.12, 18, 1, true); cg.rotateX(Math.PI / 2); cg.translate(0, 0, 0.06);
+  // (short and slim: it ends inside the sleeve, never out through it)
+  const cg = new THREE.CylinderGeometry(0.027, 0.024, 0.055, 16, 1, true); cg.rotateX(Math.PI / 2); cg.translate(0, 0, 0.0275);
   cb.add(cg, M.leatherDark);
-  const strap = new THREE.TorusGeometry(0.037, 0.006, 6, 20); cb.add(strap, M.strap, [0, 0, 0.085]);
-  const cap = new THREE.TorusGeometry(0.033, 0.006, 6, 20); cb.add(cap, M.leather, [0, 0, 0.004]);
+  const cap = new THREE.TorusGeometry(0.027, 0.005, 6, 18); cb.add(cap, M.leather, [0, 0, 0.003]);
   cb.build(cuff);
   g.add(cuff);
   g.userData.cuff = cuff;
@@ -400,7 +400,7 @@ export function createBuggyCockpit({ renderer = null } = {}) {
   for (const z of [-0.55, -0.7, -0.86]) b.add(tube([[-0.5, RY - 0.02, z], [0.5, RY - 0.02, z]], 0.008, 20, 8), M.powder);
   // the exhaust, out to the right at the back
   b.add(tube([[-0.22, 0.5, -0.2], [-0.24, 0.55, -0.6], [-0.24, 0.6, -0.95]], 0.035, 30, 14), M.chrome);
-  b.build(root);
+  b.build(root, true); // the bodywork casts the ride's shadow
 
   // the wheels (they roll; the front pair steers)
   const wheels = [];
