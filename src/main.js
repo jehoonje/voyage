@@ -1419,7 +1419,7 @@ function step(now) {
   { const l = Math.hypot(lookV.x, lookV.z) || 1; animalView.x = lookV.x / l; animalView.z = lookV.z / l; }
   animals.update(dt, now, P.x, P.z, {
     running: inp.run && inp.mag > 0.5, riding: vehicles.riding || raft.aboard || glider.active, swimming: P.swim, down: hunting.down || tour.active,
-    onBite: hunting.bite, view: animalView, fogFar: scene.fog ? scene.fog.far : 0,
+    onBite: hunting.bite, onNotice: hunting.notice, view: animalView, fogFar: scene.fog ? scene.fog.far : 0, lamp: lamp.k > 0.2,
   });
   hunting.update(dt);
   radio.update();

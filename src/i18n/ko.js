@@ -627,8 +627,10 @@ export default {
   'Roast meat': '고기 굽기', 'Heals you · {n} in your bag': '체력 회복 · 가방에 {n}개', 'No meat in your bag': '가방에 고기가 없어요',
   'Health +60 · a little quicker on your feet for 2 min': '체력 +60 · 2분 동안 조금 더 빨라요',
   // the radio
-  'Radio': '라디오', 'Radio off': '라디오 끄기', 'Radio is off': '라디오 꺼짐', 'Pick a station': '채널을 고르세요', 'Tuning…': '주파수 맞추는 중…', 'No signal': '신호 없음', 'On air': '방송 중',
-  'No signal · try another station': '신호 없음 · 다른 채널을 골라 보세요', 'Previous station': '이전 채널', 'Next station': '다음 채널', 'Volume': '볼륨',
+  'Radio': '라디오', 'Off': '끄기', 'Radio off': '라디오 끄기', 'Radio is off': '라디오 꺼짐', 'Pick a station': '채널을 고르세요', 'Tuning…': '주파수 맞추는 중…', 'No signal': '신호 없음', 'On air': '방송 중',
+  'No signal · try another station': '신호 없음 · 다른 채널을 골라 보세요',
+  'A wolf has seen you': '늑대가 당신을 발견했어요', 'A bear has seen you': '곰이 당신을 발견했어요',
+  'Light your lantern and wolves keep off': '랜턴을 켜면 늑대가 다가오지 않아요', 'Raise the scope before it closes in': '다가오기 전에 조준하세요', 'Previous station': '이전 채널', 'Next station': '다음 채널', 'Volume': '볼륨',
   'Turn on when I get on a ride': '탈것에 타면 자동으로 켜기',
   'Chill': '칠아웃', 'Ambient': '앰비언트', 'Balearic': '발레아릭', 'Lounge': '라운지', 'Eclectic': '이클레틱', 'Indie': '인디', 'Rock & more': '록 외',
   'Rock': '록', 'Metal': '메탈', 'Jazz': '재즈', 'Afro jazz': '아프로 재즈', 'Funk & soul': '펑크 & 소울', 'Hip-hop': '힙합', 'Electronic': '일렉트로닉',

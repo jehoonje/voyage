@@ -25,10 +25,10 @@ export const SPECIES = {
   boar: { name: 'Wild boar', prey: true, hp: 2, walk: 1.0, run: 7.5, stride: 1.0, runStride: 2.2, flee: 18, herd: [2, 3], wide: 0.2,
     neckGraze: 0.7, hit: [['chest', 0.3, 0.06], ['spine', 0.27, 0.06], ['hips', 0.22, 0.04], ['head', 0.16, 0, 0.22]],
     loot: { meat: 3, hide: 1 }, xp: 55 },
-  wolf: { name: 'Grey wolf', predator: true, hp: 1, walk: 1.5, run: 11, stride: 1.3, runStride: 3.0, sight: 44, bite: 12, reach: 1.8, cool: 1.15,
-    herd: [2, 4], wide: 0.14, neckGraze: 0.7, hit: [['chest', 0.2, 0.04], ['spine', 0.16, 0.02], ['hips', 0.16, 0.02], ['head', 0.11, 0, 0.16]],
+  wolf: { name: 'Grey wolf', predator: true, hp: 1, walk: 1.5, run: 11, stride: 1.3, runStride: 3.0, sight: 28, bite: 10, reach: 1.8, cool: 1.7,
+    herd: [2, 3], stalk: 5.5, wide: 0.14, neckGraze: 0.7, hit: [['chest', 0.2, 0.04], ['spine', 0.16, 0.02], ['hips', 0.16, 0.02], ['head', 0.11, 0, 0.16]],
     loot: { meat: 1, hide: 1 }, xp: 70 },
-  bear: { name: 'Brown bear', predator: true, hp: 3, walk: 1.1, run: 8.5, stride: 1.5, runStride: 2.9, sight: 32, bite: 34, reach: 2.4, cool: 1.8,
+  bear: { name: 'Brown bear', predator: true, hp: 3, walk: 1.1, run: 8.5, stride: 1.5, runStride: 2.9, sight: 28, bite: 34, reach: 2.4, cool: 1.8, stalk: 3,
     herd: [1, 1], wide: 0.34, neckGraze: 0.6, hit: [['chest', 0.42, 0.08], ['spine', 0.42, 0.08], ['hips', 0.38, 0.06], ['head', 0.2, 0, 0.2]],
     loot: { meat: 4, hide: 1 }, xp: 140 },
 };
@@ -37,6 +37,7 @@ const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)
 const SPAWN = 90, NEAR = 230, FAR = 320, MAX = touch ? 14 : 20, GONE_MS = 10 * 60 * 1000;
 const SHADOW_M = touch ? 45 : 70; // only animals this close cast shadows (each one is drawn again into the shadow maps)
 const POOL = 6; // bodies of each kind kept for reuse
+const LAMP_FEAR = 40; // m: a lit lantern sends wolves off this far (they won't come in while it burns)
 
 const tq = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
@@ -86,6 +87,15 @@ export function createAnimals(scene, { protos = null } = {}) {
       totalEmissiveRadiance += diffuseColor.rgb * (0.2 + 0.45 * rimK);`);
   };
 
+  // wolves and bears: the same fur with a stronger rim of light, so a grey wolf doesn't melt into a dark wood
+  const bold = coat.clone();
+  bold.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      float rimK = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.0);
+      totalEmissiveRadiance += diffuseColor.rgb * (0.34 + 0.7 * rimK) + vec3(0.16, 0.15, 0.14) * rimK;`);
+  };
+  bold.customProgramCacheKey = () => 'animal-bold';
+
   if (protos) { Object.assign(proto, protos); ready = true; }
   else new GLTFLoader().load('assets/models/animals.glb', (gltf) => {
     for (const kind of KINDS) {
@@ -94,7 +104,7 @@ export function createAnimals(scene, { protos = null } = {}) {
       o.position.set(0, 0, 0);
       o.traverse((m) => {
         if (!m.isMesh) return;
-        m.material = m.material && m.material.name === 'eye' ? eye : coat;
+        m.material = m.material && m.material.name === 'eye' ? eye : SPECIES[kind].predator ? bold : coat;
         m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
       });
       proto[kind] = o;
@@ -126,9 +136,26 @@ export function createAnimals(scene, { protos = null } = {}) {
     });
     return { kind, holder, root, bones, rest, meshes };
   }
+  /* a wolf or a bear in the tall grass is hard to see until it is on you: a small red marker rides over each one
+     near you (over the grass and the leaves), and throbs while it is coming for you */
+  const MARK_M = 75;
+  const markMat = typeof document === 'undefined' ? null : (() => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const c = cv.getContext('2d');
+    c.beginPath(); c.moveTo(10, 14); c.lineTo(54, 14); c.lineTo(32, 52); c.closePath();
+    c.lineJoin = 'round'; c.lineWidth = 7; c.strokeStyle = 'rgba(10,10,10,.85)'; c.stroke();
+    c.fillStyle = '#ff4a2e'; c.fill();
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, toneMapped: false });
+  })();
+  function markOf(a) {
+    if (!markMat || !a.sp.predator) return null;
+    if (!a.mark) { a.mark = new THREE.Sprite(markMat.clone()); a.mark.renderOrder = 20; a.mark.scale.set(0.042, 0.042, 1); }
+    return a.mark;
+  }
   function make(kind, x, z, hdg, groupKey, zone) {
     const sp = SPECIES[kind];
-    const { holder, root, bones, rest, meshes } = body(kind);
+    const { holder, root, bones, rest, meshes, mark } = body(kind);
     for (const n in bones) bones[n].quaternion.copy(rest[n]);
     for (const m of meshes) m.castShadow = true;
     const scale = kind === 'deer' ? 0.92 + hash2(x | 0, z | 0) * 0.16 : kind === 'bear' ? 0.9 + hash2(x | 0, z | 0) * 0.2 : 0.95 + hash2(x | 0, z | 0) * 0.1;
@@ -139,15 +166,17 @@ export function createAnimals(scene, { protos = null } = {}) {
       kind, sp, holder, root, bones, rest, scale, x, z, y: sample(x, z).h, hdg, want: hdg, speed: 0, target: null,
       state: sp.predator ? 'roam' : 'graze', t: Math.random() * 4, phase: Math.random() * 6, hp: sp.hp, group: groupKey, zone,
       home: { x, z }, bite: 0, biteT: 0, dead: false, deadT: 0, side: Math.random() < 0.5 ? -1 : 1, butchered: false, fade: 1, look: 0, head: 0,
-      seed: Math.random() * 100, meshes, shadow: true,
+      seed: Math.random() * 100, meshes, shadow: true, mark: mark || null,
     };
+    const m = markOf(a); if (m) { m.visible = false; scene.add(m); }
     animals.push(a);
     return a;
   }
   function drop(a) {
     scene.remove(a.holder);
+    if (a.mark) scene.remove(a.mark);
     const kept = pool[a.kind] || (pool[a.kind] = []);
-    if (kept.length < POOL) kept.push({ kind: a.kind, holder: a.holder, root: a.root, bones: a.bones, rest: a.rest, meshes: a.meshes });
+    if (kept.length < POOL) kept.push({ kind: a.kind, holder: a.holder, root: a.root, bones: a.bones, rest: a.rest, meshes: a.meshes, mark: a.mark });
     else a.holder.traverse((m) => { if (m.isSkinnedMesh) m.skeleton.dispose(); });
     const i = animals.indexOf(a); if (i >= 0) animals.splice(i, 1);
   }
@@ -174,8 +203,8 @@ export function createAnimals(scene, { protos = null } = {}) {
     const r = hash2(i * 31 + 7, j * 17 - 3), k = hash2(i * 5 - 11, j * 23 + 2);
     if (zone) { // a hunting ground is thick with game: nearly every cell holds a herd or a pack
       if (r > 0.92) return null;
-      if (k < 0.3) return { kind: hash2(i + 3, j * 7) < 0.72 ? 'wolf' : 'bear', zone };
-      if (b === 'desert' || b === 'snow') return { kind: 'wolf', zone };
+      if (k < 0.14) return { kind: hash2(i + 3, j * 7) < 0.65 ? 'wolf' : 'bear', zone };
+      if (b === 'desert' || b === 'snow') return k < 0.4 ? { kind: 'wolf', zone } : { kind: 'rabbit', zone };
       return { kind: k < 0.72 ? 'deer' : k < 0.9 ? 'boar' : 'rabbit', zone };
     }
     if (r > 0.12) return null;
@@ -190,12 +219,12 @@ export function createAnimals(scene, { protos = null } = {}) {
   /* In a hunting ground the game keeps coming to you rather than to fixed spots: each herd or pack walks in from
      just out of sight (beside or behind you, a stone's throw off), and one that has run off past the fog is let go
      so another can come. In thick jungle a herd 90 m off is behind a dozen trunks and the mist — you'd never see it. */
-  const ZONE_PREY = [34, 72], ZONE_PREY_WOODS = [28, 52], ZONE_PRED = [52, 76], ZONE_PREDATORS = 3; // a new pack only while fewer than this are about
+  const ZONE_PREY = [34, 72], ZONE_PREY_WOODS = [28, 52], ZONE_PRED = [52, 76], ZONE_PREDATORS = 2; // a new pack only while fewer than this are about
   let zoneSeq = 0;
   function zoneKind(x, z) {
     const b = biome(sample(x, z)), k = Math.random();
     const predators = animals.filter((a) => a.sp.predator && !a.dead).length;
-    if (k < 0.24 && predators < ZONE_PREDATORS) return Math.random() < 0.72 ? 'wolf' : 'bear';
+    if (k < 0.13 && predators < ZONE_PREDATORS) return Math.random() < 0.65 ? 'wolf' : 'bear';
     const q = Math.random();
     if (b === 'desert' || b === 'snow' || b === 'beach') return 'rabbit';
     if (b === 'mountain') return q < 0.55 ? 'deer' : 'rabbit';
@@ -335,8 +364,16 @@ export function createAnimals(scene, { protos = null } = {}) {
     const inGround = zone && Math.hypot(px - zone.x, pz - zone.z) < zone.r + 20 && !ctx.riding && !ctx.swimming && !ctx.down;
     const alarmed = alarmAt && Math.hypot(alarmAt.x - a.x, alarmAt.z - a.z) < alarmAt.r * 1.4;
     a.t -= dt; a.bite = Math.max(0, a.bite - dt);
+    // a lit lantern: wolves won't face it — they turn tail and keep off while it burns
+    if (ctx.lamp && a.kind === 'wolf' && d < LAMP_FEAR && a.state !== 'shy') { a.state = 'shy'; a.t = 3 + Math.random() * 2; a.target = null; }
+    if (a.state === 'shy') {
+      a.want = Math.atan2(a.x - px, a.z - pz) + Math.sin(a.seed + a.t * 0.8) * 0.35; steer(a, dt, 4.5);
+      go(a, dt, d < LAMP_FEAR ? sp.run * 0.8 : sp.walk * 1.6, 4);
+      if (a.t < 0 && (d > LAMP_FEAR * 1.25 || !ctx.lamp)) { a.state = 'roam'; a.target = null; a.t = 3; }
+      return;
+    }
     if (a.state === 'roam' || a.state === 'rest') {
-      if (inGround && (d < sp.sight || (alarmed && d < sp.sight * 2.5))) { a.state = 'stalk'; a.t = a.kind === 'bear' ? 1.2 : 2.2; ctx.onNotice && ctx.onNotice(a); }
+      if (inGround && (d < sp.sight || (alarmed && d < sp.sight * 2.5))) { a.state = 'stalk'; a.t = sp.stalk || 3; ctx.onNotice && ctx.onNotice(a); }
       else if (a.state === 'rest') { go(a, dt, 0, 3); if (a.t < 0) { a.state = 'roam'; a.t = 8; a.target = null; } }
       else {
         if (!a.target || a.t < 0 || Math.hypot(a.target.x - a.x, a.target.z - a.z) < 1.5) {
@@ -351,9 +388,9 @@ export function createAnimals(scene, { protos = null } = {}) {
     }
     if (!inGround || d > sp.sight * 2.4) { a.state = 'roam'; a.target = null; a.t = 2; return; } // you got away
     a.want = Math.atan2(px - a.x, pz - a.z);
-    if (a.state === 'stalk') { // head low, closing in at a walk, then the rush
-      steer(a, dt, 3); go(a, dt, sp.walk * 1.4, 3);
-      if (a.t < 0 || d < sp.reach * 4) a.state = 'charge';
+    if (a.state === 'stalk') { // head low, closing in at a walk — time to see it coming and raise the scope — then the rush
+      steer(a, dt, 3); go(a, dt, sp.walk * 1.2, 3);
+      if (a.t < 0 || d < 9) a.state = 'charge';
       return;
     }
     if (a.state === 'back') { // a wolf darts off after a bite and comes again
@@ -530,8 +567,8 @@ export function createAnimals(scene, { protos = null } = {}) {
       }
       return best ? { a: best, d: bd } : null;
     },
-    /** ctx: { running, riding, swimming, down, onBite(dmg, a), onNotice(a), view: {x, z} (where the camera looks,
-     *  level), fogFar (m) } */
+    /** ctx: { running, riding, swimming, down, lamp (a lantern lit: wolves keep off), onBite(dmg, a), onNotice(a),
+     *  view: {x, z} (where the camera looks, level), fogFar (m) } */
     update(dt, now, px, pz, ctx) {
       dt = Math.min(dt, 0.1);
       scanT += dt;
@@ -549,6 +586,17 @@ export function createAnimals(scene, { protos = null } = {}) {
         const sh = d < SHADOW_M;
         if (sh !== a.shadow) { a.shadow = sh; for (const m of a.meshes) m.castShadow = sh; }
         place(a);
+        if (a.mark) {
+          const show = !a.dead && d < MARK_M && a.state !== 'shy';
+          a.mark.visible = show;
+          if (show) {
+            const coming = a.state === 'stalk' || a.state === 'charge' || a.state === 'back';
+            a.mark.position.set(a.x, a.y + (a.kind === 'bear' ? 2.0 : 1.35) * a.scale + Math.sin(now / 260 + a.seed) * 0.06, a.z);
+            const k = coming ? 1.15 + Math.sin(now / 110) * 0.2 : 0.85;
+            a.mark.scale.set(0.042 * k, 0.042 * k, 1);
+            a.mark.material.opacity = coming ? 1 : 0.75;
+          }
+        }
       }
     },
     /** get each animal's shaders built before the first one walks in (no hitch the first time a wolf shows up) */

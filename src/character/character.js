@@ -506,6 +506,7 @@ export function createCharacter(scene) {
   // what the right fist carries along (the hunting rifle, in a hunting ground), and how much each arm is given
   // over to carrying (0..1, eased) — the lantern held out a little at the left side, the rifle down at the right
   let rightProp = null, rightW = 0, lampW = 0;
+  const RIFLE_HANG = 0.04; // the rifle's middle this far below the fist (model units): the hand closed over its top
   const gripAt = new THREE.Vector3(), holdQ = new THREE.Quaternion(), holdE = new THREE.Euler();
   const swing = { x: 0, z: 0, vx: 0, vz: 0, px: 0, pz: 0, ux: 0, uz: 0, ok: false }; // the lantern's pendulum
   /** turn an arm toward a carrying pose (over whatever the walk or the mocap had it doing) */
@@ -802,14 +803,18 @@ export function createCharacter(scene) {
       rightW += ((rightProp && free ? 1 : 0) - rightW) * Math.min(1, dt * 6);
       const sw = Math.sin(phase - 0.3) * moveW; // the walk's arm swing, kept small with something in the hand
       if (lampW > 0.001) holdArm(J.upperArmL, J.foreArmL, lampW, -0.3 - 0.07 * sw, 0.08, -0.24, -0.78);
-      if (rightW > 0.001) holdArm(J.upperArmR, J.foreArmR, rightW, -0.1 + 0.1 * sw, 0, 0.2, -0.4);
+      if (rightW > 0.001) {
+        holdArm(J.upperArmR, J.foreArmR, rightW, -0.1 + 0.1 * sw, 0, 0.2, -0.4);
+        J.handR.quaternion.slerp(holdQ.identity(), rightW); // a straight wrist: the fist closed over the rifle
+      }
       if (rightProp) {
         rightProp.visible = rightW > 0.5;
-        if (rightProp.visible) { // gripped at its balance, muzzle forward and a little down, beside the leg
+        if (rightProp.visible) { // hanging from the fist by its balance, like a case by its handle: the back of the
+          // hand on top, the fingers round the action; muzzle forward and a little down, beside the leg
           J.handR.updateWorldMatrix(true, false);
-          J.handR.localToWorld(gripAt.set(-0.002, -0.042, 0.006));
+          J.handR.localToWorld(gripAt.set(-0.002, -0.05, 0.006));
           root.worldToLocal(gripAt);
-          rightProp.position.copy(gripAt);
+          rightProp.position.set(gripAt.x, gripAt.y - RIFLE_HANG, gripAt.z);
           rightProp.rotation.set(0.17 + 0.07 * sw, -0.06, 0);
         }
       }

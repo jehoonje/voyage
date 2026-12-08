@@ -28,7 +28,7 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
   let hp = MAX_HP, lastHurt = -1e9, down = false, zone = null, gateSaid = -1e9, zoneSaid = null;
   // the scope
   let scoped = false, yaw = 0, pitch = 0, kick = 0, breath = 1, holding = false, winded = 0, reload = 0, swayT = 0, fov0 = 60, shake = 0;
-  let range = 0, pending = null;
+  let range = 0, pending = null, noticeSaid = -1e9;
 
   /* ---------- sound: made here, not files (a crack and its echo off the hills; a bite) ---------- */
   let ac = null;
@@ -68,6 +68,18 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
       const g = c.createGain(); g.gain.setValueAtTime(0.35, t + dt); g.gain.exponentialRampToValueAtTime(0.001, t + dt + 0.05);
       src.connect(bp); bp.connect(g); g.connect(c.destination); src.start(t + dt);
     }
+  }
+  /** a low growl: a wolf (or a bear) has seen you and is coming */
+  function growlSound(big) {
+    const c = audio(); if (!c) return;
+    if (c.state === 'suspended') c.resume();
+    const t = c.currentTime, o = c.createOscillator(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(big ? 55 : 92, t); o.frequency.linearRampToValueAtTime(big ? 48 : 78, t + 1.1);
+    const am = c.createGain(); am.gain.value = 0.55;
+    const lfo = c.createOscillator(); lfo.frequency.value = big ? 14 : 21; const lg = c.createGain(); lg.gain.value = 0.45; lfo.connect(lg); lg.connect(am.gain);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = big ? 380 : 620; lp.Q.value = 3;
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.32, t + 0.18); g.gain.setValueAtTime(0.32, t + 0.8); g.gain.exponentialRampToValueAtTime(0.001, t + 1.2);
+    o.connect(am); am.connect(lp); lp.connect(g); g.connect(c.destination); o.start(t); lfo.start(t); o.stop(t + 1.25); lfo.stop(t + 1.25);
   }
   function biteSound(big) {
     const c = audio(); if (!c) return;
@@ -351,6 +363,17 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
     },
     /** what an animal's bite does (animals.js calls this) */
     bite: hurt,
+    /** a wolf or a bear has seen you and is closing in: a growl, and (now and then) a word on what to do */
+    notice(a) {
+      if (!a) return;
+      growlSound(a.kind === 'bear');
+      const now = performance.now() / 1000;
+      if (now - noticeSaid < 25) return;
+      noticeSaid = now;
+      const lantern = a.kind === 'wolf' && crafting && crafting.has && crafting.has('lantern');
+      progress.toast('Hunting', tt(a.kind === 'bear' ? 'A bear has seen you' : 'A wolf has seen you'),
+        lantern ? tt('Light your lantern and wolves keep off') : tt('Raise the scope before it closes in'));
+    },
     rifle,
   };
 }

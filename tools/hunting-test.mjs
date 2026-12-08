@@ -65,6 +65,13 @@ const clearAll = () => { for (const a of [...animals.list]) { a.dead = true; a.b
   ok('it is on the HUD as a threat', !!animals.threat(P.x, P.z));
   clearAll();
 }
+{ // a lit lantern: wolves keep off
+  const bites = [];
+  const [w] = animals.spawnHere('wolf', P.x + 18, P.z, 1);
+  run(8, { lamp: true, onBite: (d, a) => { if (a === w) bites.push(d); } });
+  ok('a lit lantern sends a wolf off', Math.hypot(w.x - P.x, w.z - P.z) > 40 && bites.length === 0, `${Math.hypot(w.x - P.x, w.z - P.z).toFixed(1)} m away, ${bites.length} bites`);
+  clearAll();
+}
 { // not while you ride
   const bites = [];
   animals.spawnHere('wolf', P.x + 20, P.z, 1);
@@ -111,7 +118,7 @@ const clearAll = () => { for (const a of [...animals.list]) { a.dead = true; a.b
   ok('standing in a hunting ground, plenty of game comes in round you', n >= 10 && prey >= 5, `${n} animals, ${prey} of them prey`);
   const near = live.filter((a) => Math.hypot(a.x - P.x, a.z - P.z) < 80).length;
   ok('and close enough to see through jungle and mist (most within 80 m)', near >= n * 0.6, `${near} of ${n} within 80 m`);
-  ok('no more than a couple of packs hunting you at once', live.filter((a) => a.sp.predator).length <= 6);
+  ok('wolves and bears are few: one pack at a time', live.filter((a) => a.sp.predator).length <= 4, `${live.filter((a) => a.sp.predator).length}`);
   ok('they come in out of shot (beside or behind you)', live.every((a) => { const dx = a.home.x - P.x, dz = a.home.z - P.z, d = Math.hypot(dx, dz) || 1; return (dx * view.x + dz * view.z) / d <= 0.75; }));
   // walk off: herds left past the fog are let go, and new ones come in round where you are now
   const before = new Set(animals.list), bodies = new Set(animals.list.map((a) => a.holder));
