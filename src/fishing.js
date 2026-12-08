@@ -95,20 +95,31 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
     return null;
   }
 
+  // a cast reaches this far; a gently shelving beach often only gets deep enough a little way out
+  const REACH = 13, DEEP = -0.7;
   function findSpot() {
     if (afloat()) return spotFromBoat();
     if (P.swim || !P.grounded || sample(P.x, P.z).h < -0.3) return null;
     for (const da of [0, 0.35, -0.35, 0.7, -0.7]) {
       const a = P.face + da, sx = Math.sin(a), sz = Math.cos(a);
-      for (let d = 2.5; d <= 8; d += 0.5) {
+      for (let d = 2.5; d <= REACH; d += 0.5) {
         const x = P.x + sx * d, z = P.z + sz * d, s = sample(x, z);
-        if (s.h < -0.7) {
-          const d2 = Math.min(8, d + 1.5), s2 = sample(P.x + sx * d2, P.z + sz * d2); // a little further out if still water
-          return s2.h < -0.7 ? { x: P.x + sx * d2, z: P.z + sz * d2, river: !!s2.riv } : { x, z, river: !!s.riv };
+        if (s.h < DEEP) {
+          const d2 = Math.min(REACH, d + 1.5), s2 = sample(P.x + sx * d2, P.z + sz * d2); // a little further out if still water
+          return s2.h < DEEP ? { x: P.x + sx * d2, z: P.z + sz * d2, river: !!s2.riv } : { x, z, river: !!s.riv };
         }
       }
     }
     return null;
+  }
+  /** water in front of you, but nowhere deep enough for a fish within a cast */
+  function shallowAhead() {
+    if (afloat() || P.swim || !P.grounded || findSpot()) return false;
+    for (const da of [0, 0.35, -0.35]) {
+      const a = P.face + da;
+      for (let d = 1.5; d <= 8; d += 0.5) if (sample(P.x + Math.sin(a) * d, P.z + Math.cos(a) * d).h < -0.05) return true;
+    }
+    return false;
   }
 
   /** the fish that can bite here and now, with their weights */
@@ -188,6 +199,8 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
     /** the tour's first catch: no fight, no snapped line */
     setEasy(v) { easy = !!v; },
     canFish() { return state === 'off' && !!findSpot(); },
+    /** facing water that is too shallow to fish in (say so, rather than nothing) */
+    shallowAhead() { return state === 'off' && shallowAhead(); },
     /** the rafts and boats, so you can fish from one that's lying still */
     setBoat(b) { boat = b; },
     /** what could bite here right now (for the field guide's "biting now" hint) */

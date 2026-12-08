@@ -696,6 +696,7 @@ export default {
   'Watch other explorers': '다른 탐험가 구경하기', 'In the telescope': '망원경 속', 'An explorer': '어느 탐험가', 'Someone else': '다른 사람 보기',
   'No one in sight just now': '지금은 망원경에 보이는 탐험가가 없어요', 'Explorers within a few hundred metres show up in the glass': '몇백 미터 안에 있는 탐험가가 보여요',
   'Today: {n}': '오늘 방문 {n}명',
+  'The water is too shallow here': '여기는 물이 너무 얕아요', 'Walk to where it gets deeper, then cast': '조금 더 깊어지는 쪽으로 가서 던져 보세요', 'Fishing · too shallow': '낚시 · 물이 얕아요',
   'Become friends and you can see where each other is on the map, and travel to each other.': '친구가 되면 지도에서 서로 어디 있는지 보이고, 서로에게 이동할 수도 있어요.', 'Answer it any time': '언제든 답할 수 있어요', 'Settings › Friends': '설정 › 친구',
   // message bottles (bottles.js)
   'Notes': '쪽지', '{n} notes kept · tap one to read it again': '쪽지 {n}장 · 눌러서 다시 읽어요', 'Notes you find in bottles by the sea are kept here': '바닷가 유리병에서 찾은 쪽지가 여기 모여요',
