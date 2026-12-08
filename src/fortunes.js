@@ -41,6 +41,9 @@ export function createLetter({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
   el.innerHTML = `<div class="lt-paper">
     <small class="lt-k"></small>
     <h2 id="ltTitle"></h2>
+    <p class="lt-note"></p>
+    <p class="lt-sign"></p>
+    <small class="lt-also"></small>
     <div class="lt-stars" aria-hidden="true"></div>
     <p class="lt-text"></p>
     <dl class="lt-lucky"><div><dt class="lt-c"></dt><dd><i class="lt-dot"></i><span class="lt-cv"></span></dd></div><div><dt class="lt-n"></dt><dd class="lt-nv"></dd></div><div><dt class="lt-p"></dt><dd class="lt-pv"></dd></div></dl>
@@ -55,18 +58,24 @@ export function createLetter({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
   el.addEventListener('pointerdown', (e) => { if (e.target === el) close(); });
   return {
     get open() { return !el.hidden; },
-    /** from: a name, or '' (a bottle the sea brought); then(): when it is put away */
-    show({ from = '', fortune = drawFortune(), then = null } = {}) {
+    /** from: a name, or '' (a bottle the sea brought); note: what they wrote; at: when you found it (a letter read
+     *  again from the bag); then(): when it is put away */
+    show({ from = '', note = '', fortune = drawFortune(), at = 0, then = null } = {}) {
       onClose = then;
-      q('.lt-k').textContent = tt('A lucky letter');
-      q('#ltTitle').textContent = tt("Today's fortune");
+      el.classList.toggle('has-note', !!note);
+      q('.lt-k').textContent = note ? tt('A note in a bottle') : tt('A lucky letter');
+      q('#ltTitle').textContent = note ? (from ? tt("{name}'s note", { name: from }) : tt("Someone's note")) : tt("Today's fortune");
+      q('.lt-note').textContent = note;
+      q('.lt-sign').textContent = note && from ? `— ${from}` : '';
+      q('.lt-also').textContent = note ? tt("And, folded inside, today's fortune") : '';
       q('.lt-stars').textContent = '★'.repeat(fortune.stars) + '☆'.repeat(5 - fortune.stars);
       q('.lt-stars').setAttribute('aria-label', tt('{n} of 5 stars', { n: fortune.stars }));
       q('.lt-text').textContent = tt(fortune.text);
       q('.lt-c').textContent = tt('Lucky colour'); q('.lt-cv').textContent = tt(fortune.color[0]); q('.lt-dot').style.background = fortune.color[1];
       q('.lt-n').textContent = tt('Lucky number'); q('.lt-nv').textContent = String(fortune.number);
       q('.lt-p').textContent = tt('Lucky place'); q('.lt-pv').textContent = tt(fortune.place);
-      q('.lt-from').textContent = from ? tt('— in a bottle {name} set afloat', { name: from }) : tt('— washed up by the sea');
+      const when = at ? new Date(at).toLocaleDateString() : '';
+      q('.lt-from').textContent = note ? (when ? tt('Found {date}', { date: when }) : '') : (from ? tt('— in a bottle {name} set afloat', { name: from }) : tt('— washed up by the sea')) + (when && !note ? ` · ${when}` : '');
       q('.lt-close').textContent = tt('Keep it');
       el.hidden = false; void el.offsetWidth; el.classList.add('on');
     },

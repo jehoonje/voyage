@@ -121,14 +121,24 @@ export function createMap(progress, getPlayer, extra = {}) {
     ctx.fillStyle = '#ffd071'; ctx.fill();
   }
 
-  /** been there: a green tick in a dark disc at the pin's top right */
+  /** been there: a star scrawled over the pin in red pen, the way you'd mark a paper map — one stroke round its
+   *  five points, a little crooked and overshooting where the pen started (the same wobble every time, by its key) */
   const beenThere = (s) => s.kind === 'ruin' && progress.visited && progress.visited('ruin', s.key);
-  function visitedBadge(c, sx, sy, r) {
-    const bx = sx + r * 0.95, by = sy - r * 0.95, br = Math.max(4.2, r * 0.58);
-    c.beginPath(); c.arc(bx, by, br, 0, Math.PI * 2); c.fillStyle = '#0a0a0a'; c.fill();
-    c.lineWidth = 1.4; c.strokeStyle = '#7fe6a0'; c.stroke();
-    c.beginPath(); c.moveTo(bx - br * 0.48, by + br * 0.02); c.lineTo(bx - br * 0.1, by + br * 0.4); c.lineTo(bx + br * 0.52, by - br * 0.38);
-    c.lineWidth = Math.max(1.6, br * 0.34); c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = '#7fe6a0'; c.stroke(); c.lineCap = 'butt';
+  const wob = (key, k) => { let h = 2166136261; for (const ch of String(key) + ':' + k) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return ((h >>> 0) % 1000) / 1000 - 0.5; };
+  function penStar(c, sx, sy, r, key) {
+    const R = r * 1.25, rot = -Math.PI / 2 + wob(key, 'rot') * 0.35, pts = [];
+    for (let k = 0; k <= 5; k++) { // every second point of five, round twice: a star drawn without lifting the pen
+      const a = rot + (k * 2 * Math.PI * 2) / 5, j = k === 5 ? 0.12 : 0;
+      pts.push([sx + Math.cos(a) * R * (1 + wob(key, k) * 0.12) + j * R, sy + Math.sin(a) * R * (1 + wob(key, k + 9) * 0.12) - j * R * 0.4]);
+    }
+    c.save();
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    for (const [w, col] of [[Math.max(3.4, r * 0.5), 'rgba(10,10,10,.55)'], [Math.max(1.9, r * 0.27), '#ff4b3a']]) {
+      c.beginPath(); c.moveTo(pts[0][0], pts[0][1]);
+      for (let k = 1; k < pts.length; k++) { const [px, py] = pts[k - 1], [qx, qy] = pts[k]; c.quadraticCurveTo((px + qx) / 2 + wob(key, 'q' + k) * r * 0.25, (py + qy) / 2 + wob(key, 'w' + k) * r * 0.25, qx, qy); }
+      c.lineWidth = w; c.strokeStyle = col; c.stroke();
+    }
+    c.restore();
   }
   /** a ruin: two broken columns, a lintel across them and the rune that still glows */
   function ruinPin(sx, sy, r) {
@@ -245,14 +255,11 @@ export function createMap(progress, getPlayer, extra = {}) {
     for (const s of chartedHere) {
       const [sx, sy] = toScreen(s.x, s.z);
       if (!onScreen(sx, sy)) continue;
-      const been = beenThere(s);
-      if (been) ctx.globalAlpha = 0.62; // been there: a little faded, and ticked
       if (s.kind === 'mine') minePin(sx, sy, r); else if (s.kind === 'lookout') lookoutPin(sx, sy, r); else ruinPin(sx, sy, r);
-      ctx.globalAlpha = 1;
-      if (been) visitedBadge(ctx, sx, sy, r);
-      marks.push({ ...s, sx, sy, known: true, been });
+      if (beenThere(s)) penStar(ctx, sx, sy, r, s.key); // been there: starred in red pen
+      marks.push({ ...s, sx, sy, known: true });
       const isPicked = picked && picked.kind === s.kind && picked.key === s.key;
-      if (zoom >= 4 && !isPicked) pinLabel(been ? tt('{name} · visited', { name: tt(LANDMARK_NAME[s.kind]) }) : tt(LANDMARK_NAME[s.kind]), sx, sy + r + 10, inkOf(s.kind)); // the tapped one is named above instead
+      if (zoom >= 4 && !isPicked) pinLabel(tt(LANDMARK_NAME[s.kind]), sx, sy + r + 10, inkOf(s.kind)); // the tapped one is named above instead
     }
 
     // what you last tapped: ringed, with how far it is from where you stand
@@ -264,7 +271,7 @@ export function createMap(progress, getPlayer, extra = {}) {
         ctx.beginPath(); ctx.arc(m.sx, m.sy, r + 5, 0, Math.PI * 2);
         ctx.setLineDash([4, 3]); ctx.lineWidth = 1.6; ctx.strokeStyle = '#fff6e2'; ctx.stroke();
         ctx.restore();
-        pinLabel(whereIs(m.kind, Math.hypot(m.x - p.x, m.z - p.z), m.x - p.x, m.z - p.z) + (m.been ? ' · ' + tt('visited') : ''),
+        pinLabel(whereIs(m.kind, Math.hypot(m.x - p.x, m.z - p.z), m.x - p.x, m.z - p.z),
           m.sx, m.sy - r - 14, ink, true);
       }
     }
@@ -537,7 +544,7 @@ export function createMap(progress, getPlayer, extra = {}) {
           if (d > R - 8) continue;
           rc.beginPath(); rc.arc(sx, sy, 7, 0, Math.PI * 2); rc.fillStyle = '#0a0a0a'; rc.fill();
           rc.beginPath(); rc.arc(sx, sy, 4, 0, Math.PI * 2); rc.fillStyle = inkOf(kind); rc.fill();
-          if (beenThere(s)) visitedBadge(rc, sx - 1.5, sy + 1.5, 6);
+          if (beenThere(s)) penStar(rc, sx, sy, 6, s.key);
           continue;
         }
         if (hinted) continue;

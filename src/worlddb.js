@@ -62,35 +62,24 @@ export function createWorldDB({ offline = false } = {}) {
       } catch { return []; }
     },
     /** false when it couldn't be (a guest, offline, too many in an hour) */
-    async floatBottle({ x, z, name }) {
+    async floatBottle({ x, z, name, message }) {
       if (!canWrite()) return false;
-      try { const { error } = await supabase.from('bottles').insert({ x, z, owner_name: name }); return !error; } catch { return false; }
+      try { const { error } = await supabase.from('bottles').insert({ x, z, owner_name: name, message: message || null }); return !error; } catch { return false; }
     },
-    /** { ok: true, from } if you are the one who opens it; { ok: false } if someone got there first; null offline */
+    /** { ok: true, from, message } if you are the one who opens it; { ok: false } if someone got there first; null offline */
     async claimBottle(id) {
       if (offline) return null;
       try {
         const { data, error } = await supabase.rpc('claim_bottle', { bid: id });
         if (error) return null;
-        return data && data.length ? { ok: true, from: data[0].owner_name || '' } : { ok: false };
+        return data && data.length ? { ok: true, from: data[0].owner_name || '', message: data[0].message || '' } : { ok: false };
       } catch { return null; }
     },
-    /* ---- the feedback box: anyone sends; the admins read ---- */
+    /* ---- the feedback box: anyone sends (read from the dashboard for now) ---- */
     async sendFeedback({ kind, body, name, lvl }) {
       if (offline) return true;
       try { const { error } = await supabase.from('feedback').insert({ kind, body, name: name || null, lvl: lvl ?? null }); return !error; } catch { return false; }
     },
-    async isFeedbackAdmin() {
-      if (!canWrite()) return false;
-      try { const { data } = await supabase.from('feedback_admins').select('user_id').eq('user_id', store.uid).maybeSingle(); return !!data; } catch { return false; }
-    },
-    async feedbackList() {
-      try {
-        const { data } = await supabase.from('feedback').select('id,created_at,name,kind,body,lvl,read').order('created_at', { ascending: false }).limit(150);
-        return data || [];
-      } catch { return []; }
-    },
-    async markFeedback(id, read) { try { await supabase.from('feedback').update({ read }).eq('id', id); } catch { /* next time */ } },
     /**
      * try to be the first to a region; returns { first: true } if you were,
      * { first: false, name } if someone else got there first, or null if unknown

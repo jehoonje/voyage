@@ -57,7 +57,7 @@ import { createTour, wantsTour, markTour, tourResult } from './tour.js';
 import { createShowcase, preloadShowcase } from './showcase.js';
 import { createHudLayout } from './hudLayout.js';
 import { createDriverView } from './driverView.js';
-import { createLetter } from './fortunes.js';
+import { createLetter, drawFortune } from './fortunes.js';
 import { createBottles } from './bottles.js';
 import { createFeedback } from './feedback.js';
 import { createAnimals } from './animals.js';
@@ -250,6 +250,7 @@ const map = createMap(progress, () => P, {
   onTravel: travelTo,
 });
 const inventory = createInventory(progress, {
+  onLetter: (l) => { if (l) letter.show({ from: l.from, note: l.note, fortune: l.fortune, at: l.at }); }, // a kept note, read again
   canCook: () => actions.sitting && actions.fire && fires.isLit(actions.fire),
   onCook: cook,
   onEat: (id) => eatFruit(id),
@@ -299,7 +300,14 @@ const actions = createActions({ P, fires, fx, progress, onPickup: (txt) => inven
 // what grows on each terrain and can be picked where it stands (see biomeProps.js)
 // a lucky letter: what a message bottle holds (fortunes.js)
 const letter = createLetter({ tt });
-const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt), onLetter: (o) => letter.show(o) });
+/** a note out of a bottle: shown, with a fortune folded in, and kept in the bag's Notes to read again */
+function readLetter({ from = '', note = '' } = {}) {
+  const fortune = drawFortune();
+  progress.keepLetter({ from, note, fortune });
+  letter.show({ from, note, fortune });
+  saveAll();
+}
+const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt), onLetter: (o) => readLetter(o) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
 if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, feedback, letter }; window.__map = map; }); // testing aid (and tools/showcase-shots.py)
@@ -376,7 +384,7 @@ const hunting = createHunting({
 });
 vehicles.setGate((x, z) => hunting.gate(x, z));
 // message bottles by the sea (bottles.js), and the feedback box's paper plane (feedback.js)
-const bottles = createBottles({ scene, P, progress, fx, models, db: wdb, hero, letter, tt, name: myName,
+const bottles = createBottles({ scene, camera, P, progress, fx, models, db: wdb, hero, read: (o) => readLetter(o), tt, name: myName,
   isGuest: () => NET_LOCAL || store.mode !== 'account', onChange: () => refreshContext() });
 const feedback = createFeedback({ scene, P, cam, hero, fx, progress, db: wdb, tt, name: myName,
   canThrow: () => !raft.aboard && !vehicles.riding && !glider.active && !P.swim && !actions.busy && !hunting.scoped && !hunting.down && !driverView.on && P.grounded });
@@ -495,6 +503,35 @@ function placeAt(x, z, face) {
 
 /* context button (chop / douse) and camp menu */
 const ctxBtn = document.getElementById('ctxBtn'), ctxAlt = document.getElementById('ctxAlt'), campBtn = document.getElementById('campBtn'), campMenu = document.getElementById('campMenu');
+/* by the sea: the one button opens these two — cast a line, or write a note and set it afloat in a bottle */
+const seaMenu = document.createElement('div');
+seaMenu.id = 'seaMenu'; seaMenu.className = 'hud menu'; seaMenu.hidden = true;
+document.body.appendChild(seaMenu);
+function setSeaMenu(open) {
+  if (open) {
+    const lvlOk = progress.state.lvl >= FISH_LVL || tour.fishingOpen, wait = bottles.waitLeft;
+    seaMenu.innerHTML = `<button type="button" class="mi" data-sea="fish"${lvlOk ? '' : ' disabled'}><b>${tt('Go fishing')}</b><small>${lvlOk ? tt('Cast a line into the sea') : tt('Unlocks at Lv.{n}', { n: FISH_LVL })}</small></button>`
+      + `<button type="button" class="mi" data-sea="bottle"${wait ? ' disabled' : ''}><b>${tt('Set a message bottle afloat')}</b><small>${wait ? tt('Wait {s} s for the next one', { s: wait }) : tt('Write a note and let the sea carry it')}</small></button>`;
+    setMenu(false); setEmoteMenu(false); setTravelMenu(false);
+    const r = ctxBtn.getBoundingClientRect();
+    seaMenu.style.bottom = `${Math.round(innerHeight - r.top + 8)}px`;
+  }
+  seaMenu.hidden = !open;
+}
+seaMenu.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-sea]');
+  if (!b || b.disabled) return;
+  e.stopPropagation();
+  setSeaMenu(false);
+  emotes.stop();
+  if (b.dataset.sea === 'fish') { // face the water first, then cast
+    const a = bottles.seaAngle(); if (a !== null) P.face = a;
+    if (fishing.canFish()) fishing.start(); else progress.toast('Fishing', tt('Turn to face the open water'), tt('Then try again'));
+  } else bottles.write();
+  refreshContext();
+});
+addEventListener('pointerdown', (e) => { if (!seaMenu.hidden && !seaMenu.contains(e.target) && e.target !== ctxBtn) setSeaMenu(false); });
+
 let nearCarcass = null;
 let tentOwner = null, ctxMode = '', nearLook = null, nearTree = null, nearSign = null, nearFire = null, nearProp = null, nearOre = null, nearRune = null, ctxTimer = 0, menuKey = '';
 const OreLabel = { iron: 'Mine iron', copper: 'Mine copper', coal: 'Mine coal', quartz: 'Mine crystal' };
@@ -560,12 +597,11 @@ function refreshContext() {
     else if (nearTree) { mode = 'chop'; label = tt('Chop'); }
     else if (nearSign && nearSign.mine) { mode = 'unsign'; label = tt('Take down your sign'); }
   }
-  // by the sea on foot: set a message bottle afloat (beside a cast, the smaller button)
+  // by the sea on foot: one button for what the sea offers — fishing and message bottles (a menu: seaMenu)
   if (!raft.aboard && !vehicles.riding && !glider.active && !actions.busy && !actions.sitting && !fishing.active && !bottles.busy && !feedback.active && P.grounded) {
-    if ((!mode || mode === 'fish' || mode === 'fishLocked') && bottles.canFloat()) { // (a locked rod gives way to the bottle)
-      if (mode !== 'fish') { mode = 'bottleFloat'; label = tt('Set a message bottle afloat'); } else if (!alt) { alt = 'bottleFloat'; altLabel = tt('Set a bottle afloat'); }
-    }
+    if ((!mode || mode === 'fish' || mode === 'fishLocked') && bottles.canFloat()) { mode = 'sea'; label = tt('Fishing · Message bottle'); }
   }
+  if (mode !== 'sea' && !seaMenu.hidden) setSeaMenu(false); // walked away from the water
   if (!mode && glider.canDeploy()) { mode = 'glide'; label = tt('Paraglide'); } // at the top of a slope, facing down it
   if (!mode && !actions.busy && hunting.canAim()) { mode = 'aim'; label = tt('Aim'); } // in a hunting ground with the rifle
   const lbl = mode + label;
@@ -603,7 +639,7 @@ function doContext(e, which = ctxBtn) {
   const mode = which.dataset.mode;
   if (mode === 'roast') { const id = roastPick(); if (id) cook(id); return; }
   if (mode === 'bottleOpen') { emotes.stop(); bottles.open().then(() => refreshContext()); refreshContext(); return; }
-  if (mode === 'bottleFloat') { emotes.stop(); bottles.float(); refreshContext(); return; }
+  if (mode === 'sea') { setSeaMenu(seaMenu.hidden); return; }
   if (mode === 'roastMeat') { cook('meat'); return; }
   if (mode === 'coffee') { openCoffee(); return; }
   if (mode === 'glide') { glider.deploy(); refreshContext(); return; }
@@ -1243,15 +1279,8 @@ function sounds(sky, dt) {
   snd.checked = sfx.enabled;
   snd.addEventListener('change', () => { sfx.enabled = snd.checked; });
   document.getElementById('setTerms').addEventListener('click', () => { open(false); terms.hidden = false; document.getElementById('termsClose').focus(); });
-  // the feedback box: a letter to the team (everyone); the letters themselves (the admins)
+  // the feedback box: a letter to the team, thrown as a paper plane
   document.getElementById('setFeedback').addEventListener('click', () => { open(false); feedback.openDesk(); });
-  document.getElementById('setFbBoard').addEventListener('click', () => { open(false); feedback.openBoard(); });
-  let adminAsked = false;
-  btn.addEventListener('click', () => {
-    if (adminAsked || menu.hidden) return;
-    adminAsked = true;
-    wdb.isFeedbackAdmin().then((yes) => { document.getElementById('setFbBoard').hidden = !yes; if (!yes) adminAsked = store.mode !== 'account'; });
-  });
   document.getElementById('termsClose').addEventListener('click', () => { terms.hidden = true; });
   terms.addEventListener('click', (e) => { if (e.target === terms) terms.hidden = true; });
   // the panel's tabs: Settings · Friends · My info (the last one picked comes back next time)
@@ -1444,12 +1473,12 @@ function step(now) {
   if ((ruinVisitT -= dt) <= 0) {
     ruinVisitT = 0.6;
     const r = sitesWithin('ruin', P.x, P.z, 22)[0];
-    if (r && progress.visit('ruin', r.key)) { inventory.flash(tt('Ruin marked as visited on your map')); map.request(); }
+    if (r && progress.visit('ruin', r.key)) { inventory.flash(tt('Ruin starred on your map')); map.request(); }
   }
   if (inp.mag > 0.15 && emotes.current) emotes.stop(); // walking off ends an emote
   const emotePose = emotes.update(dt);
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
-  const frozen = tour.blocking || feedback.active || bottles.busy || hunting.scoped || hunting.down || lookouts.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
+  const frozen = tour.blocking || feedback.active || bottles.busy || bottles.writing || hunting.scoped || hunting.down || lookouts.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
   let mag = frozen ? 0 : inp.mag;
   // the stick's frame: the camera's when you press it, then held for as long as you keep it down
   driverView.check();

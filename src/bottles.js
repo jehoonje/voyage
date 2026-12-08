@@ -1,8 +1,9 @@
-// Message bottles. By the sea you can set one afloat: it goes from your hand into the water and drifts off, out
-// of sight, and some time later it washes up on a shore somewhere round about (a few hundred metres off, chosen
-// where it is put in the database) — and waits there, for everyone, until someone finds it and opens it. Inside is a
-// lucky letter (fortunes.js) with the name of whoever set it afloat. Only signed-in explorers' bottles travel to
-// other people; a guest's still drifts away. Bottles you set afloat yourself never wash up for you.
+// Message bottles. By the sea you write a note and set it afloat in a bottle: it goes from your hand into the water
+// and drifts off, out of sight (yours can't be picked up again on its way), and some time later it washes up on a
+// shore somewhere round about (a few hundred metres off, chosen where it is put in the database) — and waits there,
+// for everyone, until someone finds it: walk up to it, or tap it. Inside is the note, with a lucky letter
+// (fortunes.js) folded in, and it is kept in the bag's Notes. Only signed-in explorers' bottles travel to other
+// people; a guest's still drifts away. Bottles you set afloat yourself never wash up for you.
 import * as THREE from 'three';
 import { sample, biome, WATER_LEVEL } from './world.js';
 
@@ -22,12 +23,54 @@ function tossPose(t) {
     legL: -0.18 * swing * (1 - down), kneeL: 0.04 + 0.2 * swing * (1 - down), headX: 0.12 * swing * (1 - down) };
 }
 
-export function createBottles({ scene, P, progress, fx, models, db, hero, letter, tt = (s) => s, name = () => '', isGuest = () => true, onChange = () => {} }) {
+export function createBottles({ scene, camera, P, progress, fx, models, db, hero, read, tt = (s) => s, name = () => '', isGuest = () => true, onChange = () => {} }) {
   const group = new THREE.Group(); scene.add(group);
   const waiting = new Map(); // id → { id, x, z, from, g, seed }
   const drifting = [];       // your own on their way: { g, x, z, y, vx, vz, t, from: [x,y,z], to: [x,z] }
   let tossT = -1, loadedAt = null, loadedT = 0, loading = false, glintT = 0;
-  const tmp = new THREE.Vector3();
+  const tmp = new THREE.Vector3(), proj = new THREE.Vector3();
+  const NOTE_MAX = 160;
+
+  /* a washed-up bottle can be tapped: a small note-shaped tag floats over each one in sight */
+  const doc = typeof document !== 'undefined' ? document : null;
+  const tags = doc ? doc.createElement('div') : null;
+  if (tags) { tags.id = 'bottleTags'; tags.className = 'hud'; doc.body.appendChild(tags);
+    tags.addEventListener('click', (e) => {
+      const t = e.target.closest('[data-bottle]'); if (!t) return;
+      e.stopPropagation();
+      const b = waiting.get(t.dataset.bottle); if (!b) return;
+      if (Math.hypot(b.x - P.x, b.z - P.z) > 5) { progress.toast('Message bottle', tt('A bottle washed up over there'), tt('Walk up to it to open it')); return; }
+      api.open(b);
+    });
+  }
+  function tagOf(b) {
+    if (!tags) return null;
+    if (!b.tag) {
+      b.tag = doc.createElement('button'); b.tag.type = 'button'; b.tag.className = 'bt-tag'; b.tag.dataset.bottle = b.id;
+      b.tag.setAttribute('aria-label', tt('Open the bottle'));
+      b.tag.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v11H4z" fill="#f3e6c6"/><path d="M4 7l8 6 8-6" fill="none" stroke="#8a6a3e" stroke-width="1.6"/></svg>';
+      tags.appendChild(b.tag);
+    }
+    return b.tag;
+  }
+  const dropTag = (b) => { if (b.tag) { b.tag.remove(); b.tag = null; } };
+
+  /* the note you write before it goes in the bottle */
+  let desk = null, onWrite = null;
+  function buildDesk() {
+    if (!doc || desk) return;
+    desk = doc.createElement('form'); desk.id = 'noteDlg'; desk.className = 'hud dlg'; desk.hidden = true; desk.autocomplete = 'off';
+    desk.innerHTML = `<b class="fb-h"></b><p class="fb-sub"></p><textarea id="noteText" maxlength="${NOTE_MAX}" rows="4"></textarea><small class="fb-count"></small>
+      <div class="dlg-row"><button type="button" class="fb-cancel"></button><button type="submit" class="ok fb-send"></button></div>`;
+    doc.body.appendChild(desk);
+    const ta = desk.querySelector('textarea');
+    const count = () => { desk.querySelector('.fb-count').textContent = `${ta.value.length} / ${NOTE_MAX}`; desk.querySelector('.fb-send').disabled = ta.value.trim().length < 1; };
+    ta.addEventListener('input', count);
+    desk.querySelector('.fb-cancel').addEventListener('click', () => { desk.hidden = true; onWrite = null; });
+    desk.addEventListener('submit', (e) => { e.preventDefault(); const text = ta.value.trim(); if (!text) return; desk.hidden = true; if (doc.activeElement && doc.activeElement.blur) doc.activeElement.blur(); const f = onWrite; onWrite = null; if (f && f(text)) ta.value = ''; });
+    desk.addEventListener('keydown', (e) => e.stopPropagation()); // typing isn't walking
+    desk._count = count;
+  }
 
   /** a bottle: the model when it has loaded, else a plain green glass one; lying on its side, cork to +x */
   function bottleMesh() {
@@ -79,6 +122,7 @@ export function createBottles({ scene, P, progress, fx, models, db, hero, letter
     const s = sample(b.x, b.z);
     b.g.position.set(b.x, Math.max(s.h, WATER_LEVEL) + 0.01, b.z);
   }
+  function forget(b) { group.remove(b.g); dropTag(b); waiting.delete(b.id); }
   async function load(force = false) {
     if (loading || !db) return;
     const now = performance.now();
@@ -87,7 +131,7 @@ export function createBottles({ scene, P, progress, fx, models, db, hero, letter
     try {
       const rows = await db.bottlesNear(P.x, P.z);
       const keep = new Set(rows.map((r) => r.id));
-      for (const [id, b] of waiting) if (!keep.has(id)) { group.remove(b.g); waiting.delete(id); }
+      for (const [id, b] of waiting) if (!keep.has(id) && !String(id).startsWith('dbg')) forget(b);
       for (const r of rows) {
         if (waiting.has(r.id)) continue;
         const g = bottleMesh(); g.rotation.y = Math.random() * Math.PI * 2;
@@ -100,7 +144,7 @@ export function createBottles({ scene, P, progress, fx, models, db, hero, letter
 
   const lastAt = () => { try { return Number(localStorage.getItem(KEY)) || 0; } catch { return 0; } };
 
-  return {
+  const api = {
     /** the toss in progress: a pose for the body (null when not) */
     get pose() { return tossT >= 0 ? tossPose(tossT) : null; },
     get busy() { return tossT >= 0; },
@@ -112,9 +156,29 @@ export function createBottles({ scene, P, progress, fx, models, db, hero, letter
     },
     /** standing by the open sea with a hand free */
     canFloat() { return tossT < 0 && seaWay() !== null; },
+    /** the way to the sea from here (an angle), or null */
+    seaAngle() { return seaWay(); },
+    /** seconds until you can set the next one afloat (0: now) */
+    get waitLeft() { return Math.max(0, Math.ceil((COOLDOWN - (Date.now() - lastAt())) / 1000)); },
+    /** write the note first; then it goes in the bottle and the bottle goes in the sea */
+    write() {
+      if (!doc) return false;
+      buildDesk();
+      desk.querySelector('.fb-h').textContent = tt('A note for the bottle');
+      desk.querySelector('.fb-sub').textContent = tt('Whoever finds it on some far shore will read it. Be kind.');
+      desk.querySelector('textarea').placeholder = tt('Write your note (up to {n} characters)', { n: NOTE_MAX });
+      desk.querySelector('.fb-cancel').textContent = tt('Cancel');
+      desk.querySelector('.fb-send').textContent = tt('Set it afloat');
+      desk._count();
+      onWrite = (text) => api.float(text);
+      desk.hidden = false;
+      setTimeout(() => desk.querySelector('textarea').focus(), 50);
+      return true;
+    },
+    get writing() { return !!desk && !desk.hidden; },
     get list() { return [...waiting.values()]; },
     /** throw one in: the arm swings, it arcs into the water and drifts off; it washes up somewhere else later */
-    float() {
+    float(message = '') {
       const a = seaWay();
       if (a === null || tossT >= 0) return false;
       const since = Date.now() - lastAt();
@@ -128,19 +192,19 @@ export function createBottles({ scene, P, progress, fx, models, db, hero, letter
       drifting.push({ g, t: -0.58, a, to, vx: Math.sin(a) * 0.95, vz: Math.cos(a) * 0.95, x: to[0], z: to[1], from: null, spin: (Math.random() - 0.5) * 0.6 });
       // its shore, and off it goes into the shared sea (a guest's stays a memory)
       const shore = shoreNear(P.x, P.z);
-      if (!isGuest() && shore) db.floatBottle({ x: shore.x, z: shore.z, name: name() }).then((ok) => { if (!ok) progress.toast('Message bottle', tt('The sea didn\'t take this one'), tt('Try again in a while')); });
+      if (!isGuest() && shore) db.floatBottle({ x: shore.x, z: shore.z, name: name(), message: String(message).slice(0, NOTE_MAX) }).then((ok) => { if (!ok) progress.toast('Message bottle', tt('The sea didn\'t take this one'), tt('Try again in a while')); });
       setTimeout(() => progress.toast('Message bottle', tt('Off it goes on the waves'), isGuest() ? tt('Sign in, and your bottles reach other explorers') : tt('One day it washes up on a shore, and someone opens it')), 1300);
       return true;
     },
     /** open the one in reach: yours to read if no one else got to it first */
-    async open(b = this.near()) {
+    async open(b = api.near()) {
       if (!b) return false;
-      group.remove(b.g); waiting.delete(b.id); onChange();
-      const got = await db.claimBottle(b.id);
+      forget(b); onChange();
+      const got = String(b.id).startsWith('dbg') ? { ok: true, from: b.from, message: b.message } : await db.claimBottle(b.id);
       if (got && !got.ok) { progress.toast('Message bottle', tt('Someone opened this one just before you'), tt('Only the cork is left')); return false; }
       progress.gain(8);
       fx.sparkle(b.x, b.g.position.y + 0.3, b.z, 7, 0xbfe8d2);
-      letter.show({ from: (got && got.from) || b.from || '' });
+      read({ from: (got && got.from) || b.from || '', note: (got && got.message) || b.message || '' });
       return true;
     },
     update(dt, now) {
@@ -171,14 +235,22 @@ export function createBottles({ scene, P, progress, fx, models, db, hero, letter
       // the ones waiting on the shore: rocked by the last of the waves, and a glint now and then to catch the eye
       glintT -= dt;
       for (const b of waiting.values()) {
-        const wet = sample(b.x, b.z).h < 0.35;
+        const wet = sample(b.x, b.z).h < 0.35, d = Math.hypot(b.x - P.x, b.z - P.z);
         b.g.rotation.x = wet ? Math.sin(now / 700 + b.seed) * 0.12 : 0;
-        if (glintT <= 0 && Math.hypot(b.x - P.x, b.z - P.z) < 45) fx.sparkle(b.x, b.g.position.y + 0.18, b.z, 2, 0xe6fff4);
+        if (glintT <= 0 && d < 45) fx.sparkle(b.x, b.g.position.y + 0.18, b.z, 2, 0xe6fff4);
+        // its tag, over it on the screen while it is in sight
+        const tag = d < 40 && camera ? tagOf(b) : b.tag;
+        if (!tag) continue;
+        proj.set(b.x, b.g.position.y + 0.55, b.z).project(camera);
+        const show = d < 40 && proj.z < 1 && Math.abs(proj.x) < 1.1 && Math.abs(proj.y) < 1.1;
+        tag.hidden = !show;
+        if (show) tag.style.transform = `translate(${((proj.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - proj.y) / 2 * innerHeight).toFixed(1)}px)`;
       }
       if (glintT <= 0) glintT = 2.2;
     },
     /** testing aid: wash one up right here */
-    debugDrop(x, z, from = 'Mina') { const g = bottleMesh(); const b = { id: 'dbg' + Math.random(), x, z, from, g, seed: 1 }; place(b); group.add(g); waiting.set(b.id, b); return b; },
+    debugDrop(x, z, from = 'Mina', message = '') { const g = bottleMesh(); const b = { id: 'dbg' + Math.random(), x, z, from, message, g, seed: 1 }; place(b); group.add(g); waiting.set(b.id, b); return b; },
     reload() { return load(true); },
   };
+  return api;
 }

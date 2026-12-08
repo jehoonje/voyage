@@ -1,7 +1,7 @@
 // The feedback box: a request, a review or a bug, written for the people who run the game, folded into a paper
 // plane and thrown into the sky. The camera comes in close over your shoulder, you draw your arm back and throw,
 // and the plane climbs away on the wind until it is a speck; meanwhile the note goes into the database
-// (worlddb.sendFeedback), where only the admins can read it — in Settings, under the feedback box, for them.
+// (worlddb.sendFeedback), to be read from there.
 import * as THREE from 'three';
 import { sample } from './world.js';
 
@@ -59,7 +59,7 @@ export function createFeedback({ scene, P, cam, hero, fx, progress, db, tt = (s)
   }
 
   /* ---------------- the writing desk ---------------- */
-  let dlg = null, board = null, kind = 'request';
+  let dlg = null, kind = 'request';
   function build() {
     if (!doc || dlg) return;
     dlg = doc.createElement('form'); dlg.id = 'fbDlg'; dlg.className = 'hud dlg'; dlg.hidden = true; dlg.autocomplete = 'off';
@@ -76,17 +76,6 @@ export function createFeedback({ scene, P, cam, hero, fx, progress, db, tt = (s)
     dlg.addEventListener('submit', (e) => { e.preventDefault(); send(); });
     dlg.addEventListener('keydown', (e) => e.stopPropagation()); // typing isn't walking
 
-    board = doc.createElement('div'); board.id = 'fbBoard'; board.className = 'hud'; board.hidden = true; board.setAttribute('role', 'dialog');
-    board.innerHTML = `<div class="fbb-box"><div class="fbb-head"><b></b><button type="button" class="close-x fbb-close">✕</button></div><ul class="fbb-list"></ul></div>`;
-    doc.body.appendChild(board);
-    board.querySelector('.fbb-close').addEventListener('click', () => { board.hidden = true; });
-    board.addEventListener('pointerdown', (e) => { if (e.target === board) board.hidden = true; });
-    board.querySelector('.fbb-list').addEventListener('click', async (e) => {
-      const b = e.target.closest('[data-read]'); if (!b) return;
-      const li = b.closest('li'), id = +li.dataset.id, read = b.dataset.read !== '1';
-      b.dataset.read = read ? '1' : '0'; li.classList.toggle('read', read); b.textContent = tt(read ? 'Read' : 'Mark as read');
-      await db.markFeedback(id, read);
-    });
   }
   function paintKinds() {
     for (const b of dlg.querySelectorAll('[data-k]')) { const on = b.dataset.k === kind; b.setAttribute('aria-checked', String(on)); b.classList.toggle('on', on); }
@@ -119,24 +108,8 @@ export function createFeedback({ scene, P, cam, hero, fx, progress, db, tt = (s)
       return ok;
     });
   }
-  async function openBoard() {
-    build();
-    board.querySelector('.fbb-head b').textContent = tt('Feedback box');
-    const list = board.querySelector('.fbb-list');
-    list.innerHTML = `<li class="fbb-empty">${tt('Loading…')}</li>`;
-    board.hidden = false;
-    const rows = await db.feedbackList();
-    const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-    const kindName = (k) => tt((KINDS.find(([x]) => x === k) || KINDS[0])[1]);
-    list.innerHTML = rows.length ? rows.map((r) => `<li data-id="${r.id}" class="${r.read ? 'read' : ''}">
-        <div class="fbb-meta"><span class="fbb-kind k-${esc(r.kind)}">${esc(kindName(r.kind))}</span><span>${esc(r.name || tt('Guest'))}${r.lvl ? ' · Lv.' + r.lvl : ''}</span><time>${esc(new Date(r.created_at).toLocaleString())}</time></div>
-        <p>${esc(r.body)}</p><button type="button" data-read="${r.read ? '1' : '0'}">${tt(r.read ? 'Read' : 'Mark as read')}</button></li>`).join('')
-      : `<li class="fbb-empty">${tt('No letters yet')}</li>`;
-    return rows;
-  }
-
   return {
-    openDesk, openBoard,
+    openDesk,
     /** the throw is on: the controls wait, the camera is this module's */
     get active() { return t >= 0; },
     get pose() { return t >= 0 && t < T.down + 0.2 ? throwPose(t) : null; },

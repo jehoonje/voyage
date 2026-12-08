@@ -694,6 +694,13 @@ export default {
   'Sky blue': '하늘색', 'Coral': '산호색', 'Forest green': '초록', 'Sunset orange': '노을빛 주황', 'Lavender': '라벤더', 'Ivory': '아이보리', 'Gold': '금색', 'Navy': '남색',
   'By a campfire': '모닥불 곁', 'On a beach': '바닷가', 'At a lookout': '전망대', 'In a meadow': '풀밭', 'At an old ruin': '오래된 유적', 'On a mountaintop': '산꼭대기', 'In the forest': '숲속', 'On the water': '물 위',
   // message bottles (bottles.js)
+  'Notes': '쪽지', '{n} notes kept · tap one to read it again': '쪽지 {n}장 · 눌러서 다시 읽어요', 'Notes you find in bottles by the sea are kept here': '바닷가 유리병에서 찾은 쪽지가 여기 모여요',
+  "{name}'s note": '{name}님의 쪽지', "Someone's note": '누군가의 쪽지', 'A note in a bottle': '유리병 쪽지', "And, folded inside, today's fortune": '함께 접혀 있던 오늘의 운세', 'Found {date}': '{date}에 주움',
+  'A bottle washed up over there': '저기 유리병이 떠밀려 와 있어요', 'Walk up to it to open it': '가까이 가서 열어 보세요',
+  'A note for the bottle': '유리병에 넣을 쪽지', 'Whoever finds it on some far shore will read it. Be kind.': '먼 해안 어딘가에서 이 병을 주운 누군가가 읽게 돼요. 따뜻하게 적어 주세요.',
+  'Write your note (up to {n} characters)': '쪽지를 적어 주세요 (최대 {n}자)', 'Set it afloat': '띄우기',
+  'Fishing · Message bottle': '낚시 · 유리병 편지', 'Go fishing': '낚시하기', 'Cast a line into the sea': '바다에 낚싯줄을 던져요', 'Write a note and let the sea carry it': '쪽지를 적어 바다에 띄워요',
+  'Turn to face the open water': '탁 트인 물 쪽을 바라봐 주세요', 'Then try again': '그다음 다시 해 보세요', 'Ruin starred on your map': '다녀온 유적에 지도 별표를 쳤어요',
   'Open the bottle': '유리병 열어 보기', 'Set a message bottle afloat': '유리병 편지 띄우기', 'Set a bottle afloat': '유리병 띄우기', 'Message bottle': '유리병 편지',
   'Your last bottle has only just gone': '방금 띄운 유리병이 막 떠났어요', 'Wait {s} s for the next one': '{s}초 뒤에 또 띄울 수 있어요',
   "The sea didn't take this one": '이번 유리병은 바다에 닿지 못했어요', 'Try again in a while': '잠시 뒤에 다시 띄워 보세요',

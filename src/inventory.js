@@ -83,7 +83,8 @@ const TERRAINS = ['meadow', 'forest', 'jungle', 'beach', 'desert', 'river', 'sea
 
 const EDIBLE = new Set(['berry', 'fruit']); // fruit you can eat from the bag, anywhere
 
-export function createInventory(progress, { canCook, onCook, onEat, bitingNow, gear = () => [], onGear = () => {} } = {}) {
+export function createInventory(progress, opts = {}) {
+  const { canCook, onCook, onEat, bitingNow, gear = () => [], onGear = () => {} } = opts;
   const $ = (id) => document.getElementById(id);
   const btn = $('bagBtn'), panel = $('bag'), list = $('bagList'), empty = $('bagEmpty'), badge = $('bagCount'), pickup = $('pickup');
   let tab = 'bag';
@@ -149,16 +150,30 @@ export function createInventory(progress, { canCook, onCook, onEat, bitingNow, g
       + `<span class="txt"><b>${tt(n)}</b><small>${tt(d)}</small></span><span class="num">${v}</span></li>`).join('');
   }
 
+  /** the notes you have found in bottles, newest first: tap one to read it again */
+  function renderNotes() {
+    const all = progress.letters || [];
+    const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    $('notesCount').textContent = all.length ? tt('{n} notes kept · tap one to read it again', { n: all.length }) : tt('Notes you find in bottles by the sea are kept here');
+    $('notesList').innerHTML = all.map((l, i) => {
+      const line = l.note ? l.note.split('\n')[0] : tt(l.fortune ? l.fortune.text : '');
+      const who = l.note ? (l.from ? tt("{name}'s note", { name: l.from }) : tt("Someone's note")) : tt('A lucky letter');
+      return `<li class="note-row" data-note="${i}" role="button" tabindex="0"><span class="ico"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 9h24v22H8z" fill="#efe2c2"/><path d="M12 15h16M12 20h16M12 25h10" stroke="#a5875a" stroke-width="1.5"/></svg></span>`
+        + `<span class="txt"><b>${esc(who)}</b><small>${esc(line)}</small></span><span class="num note-date">${esc(new Date(l.at).toLocaleDateString())}</span></li>`;
+    }).join('');
+  }
+
   function render() {
     renderBag();
     if (panel.hidden) return;
     if (tab === 'fish') renderFish();
     if (tab === 'land') renderLand();
     if (tab === 'log') renderLog();
+    if (tab === 'notes') renderNotes();
   }
   function show(which) {
     tab = which;
-    for (const [tb, pane] of [['bag', 'paneBag'], ['fish', 'paneFish'], ['land', 'paneLand'], ['log', 'paneLog']]) {
+    for (const [tb, pane] of [['bag', 'paneBag'], ['fish', 'paneFish'], ['land', 'paneLand'], ['log', 'paneLog'], ['notes', 'paneNotes']]) {
       $(pane).hidden = tb !== which;
       panel.querySelector(`[data-tab="${tb}"]`).setAttribute('aria-selected', tb === which);
     }
@@ -169,6 +184,7 @@ export function createInventory(progress, { canCook, onCook, onEat, bitingNow, g
   btn.addEventListener('click', () => setOpen(panel.hidden));
   $('bagClose').addEventListener('click', () => setOpen(false));
   panel.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab); });
+  $('notesList').addEventListener('click', (e) => { const r = e.target.closest('[data-note]'); if (r && opts.onLetter) opts.onLetter((progress.letters || [])[+r.dataset.note]); });
   list.addEventListener('click', (e) => {
     const b = e.target.closest('[data-cook]'); if (b && onCook) onCook(b.dataset.cook);
     const f = e.target.closest('[data-eat]'); if (f && onEat) onEat(f.dataset.eat);
