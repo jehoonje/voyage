@@ -301,12 +301,14 @@ export class ChunkManager {
   /** hide chunks outside the view, but keep nearby ones so they still cast shadows into it */
   /** box: the sun's shadow box (sky.js shadowBox) — a chunk whose footprint seen from the sun misses it can't throw
    *  a shadow into it, so its plants stay out of the shadow maps (each one is drawn there twice over otherwise) */
-  cull(camera, px, pz, box = null) {
+  /** farCut: chunks wholly further off than this (m) are not drawn (beyond the fog they would only be fog) */
+  cull(camera, px, pz, box = null, farCut = Infinity) {
     this._pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this._frustum.setFromProjectionMatrix(this._pm);
     for (const c of this.chunks.values()) {
       const dx = c.sphere.center.x - px, dz = c.sphere.center.z - pz;
-      c.group.visible = this._frustum.intersectsSphere(c.sphere) || Math.hypot(dx, dz) < c.sphere.radius + 60;
+      const dist = Math.hypot(dx, dz);
+      c.group.visible = dist - c.sphere.radius < farCut && (this._frustum.intersectsSphere(c.sphere) || dist < c.sphere.radius + 60);
       let cast = true;
       if (box && c.group.visible) {
         // the chunk's box seen from the sun: its eight corners on the shadow map's two axes

@@ -8,6 +8,8 @@ import * as THREE from 'three';
 import { hash2, vnoise, sstep } from './noise.js';
 import { sample, biome, groundColor, splat, autumnAt, winterAt, reedDrift, litterAt, pathAt, autumnNear } from './world.js';
 import { windTime } from './wind.js';
+// a ride parting the grass (the buggy's driver's seat): radius in metres around the player, 0 = off; one for every field
+const PART = { value: 0 };
 import { natureTextures, blades, silverGrass, fallenLeaves } from './textures.js';
 import { meetingCamps } from './hubs.js';
 import { walkAt } from './walks.js';
@@ -45,7 +47,7 @@ const VERT = /* glsl */ `
 #include <shadowmap_pars_vertex>
 attribute vec4 aOff;   // world xyz, scale (0 = hidden)
 attribute vec3 aCol;   // tint
-uniform float uTime; uniform vec3 uPlayer; uniform float uRadius; uniform float uStiff; uniform float uInner;
+uniform float uTime; uniform vec3 uPlayer; uniform float uRadius; uniform float uStiff; uniform float uInner; uniform float uPart;
 varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv;
 void main(){
   vUv = uv;
@@ -56,6 +58,7 @@ void main(){
   p.xz = mat2(c, -s, s, c) * p.xz;
   float d = length(aOff.xz - uPlayer.xz);
   float sc = aOff.w * (1. - smoothstep(uRadius * .72, uRadius, d)) * (uInner > 0. ? smoothstep(uInner * .6, uInner, d) : 1.); // uInner: left to 3D models up close
+  if (uPart > 0.) sc *= .12 + .88 * smoothstep(uPart * .5, uPart, d); // pressed flat under the ride
   p *= sc;
   vec3 wp = aOff.xyz + p;
   float hh = h * h;
@@ -63,7 +66,7 @@ void main(){
   float gust = smoothstep(.2, 1., sin(uTime * .35 + wp.x * .03 + wp.z * .02));
   vec2 bend = vec2(.8, .6) * (wave * .18 + gust * .38) * hh * sc * uStiff;
   vec2 away = aOff.xz - uPlayer.xz; float ad = length(away);
-  bend += (ad > .001 ? away / ad : vec2(0.)) * (1. - smoothstep(.3, 1.6, ad)) * .75 * hh * sc;
+  bend += (ad > .001 ? away / ad : vec2(0.)) * (1. - smoothstep(.3, max(1.6, uPart * 1.7), ad)) * .75 * hh * sc;
   wp.xz += bend;
   wp.y -= dot(bend, bend) * .5;
   vCol = aCol * (1. + .15 * gust * hh);
@@ -126,6 +129,7 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
     uAmb: { value: new THREE.Color(0x8c8c8c) }, uSun: { value: new THREE.Color(0x737373) }, uFire: { value: new THREE.Vector4(0, -999, 0, 0) },
   }]);
   uniforms.uTime = windTime; // shared reference, not a copy
+  uniforms.uPart = PART;
   uniforms.uTex = { value: map };
   const mat = new THREE.ShaderMaterial({
     uniforms, vertexShader: VERT, fragmentShader: FRAG, fog: true, lights: true, side: THREE.DoubleSide, alphaToCoverage: true,
@@ -313,6 +317,8 @@ export function createGrass(scene) {
   let autumnFields = [], awake = false, checkAt = 0;
   return {
     setLight(amb, sun, fire) { light = [amb, sun, fire]; for (const f of fields) f.setLight(amb, sun, fire); },
+    /** a ride parts the grass this far round you (m; 0 = no ride): flattened under it, bent away beyond */
+    part(r) { PART.value = r; },
     update(px, pz) {
       // the autumn fields only wake near autumn ground (a walk, or the preview): asleep they cost nothing
       const now = performance.now();

@@ -709,8 +709,8 @@ body:has(#fishMeter:not([hidden])) #place{visibility:hidden}
 .sheet{border-radius:0;background:rgba(10,10,10,.93);border:0;box-shadow:none}
 .bag-head h2{font-family:var(--display);font-size:28px}
 .close-x{border-radius:0;border:2px solid #fff;background:none;width:44px;height:44px}
-.tabs{grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:0;border-radius:0;background:none}
-.tabs button{height:44px;border-radius:0;background:rgba(255,255,255,.12);color:#fff;font-family:var(--display);font-size:15px}
+.tabs{grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;padding:0;border-radius:0;background:none}
+.tabs button{height:44px;border-radius:0;background:rgba(255,255,255,.12);color:#fff;font-family:var(--display);font-size:14px;padding:0 2px;overflow:hidden;text-overflow:ellipsis}
 .tabs button[aria-selected="true"]{background:#fff;color:#0a0a0a}
 #craft .tabs{display:none}
 .slots{font-weight:700;color:#a0a0a0}
@@ -1180,7 +1180,7 @@ body.can-travel:not(.acts-min):not(.touring) #travelBtn{display:flex}
   #travelMenu{right:calc(88px + var(--sr));bottom:calc(308px + var(--sb))}
 }
 @media (max-height:500px){
-  #travelBtn{right:calc(182px + var(--sr));border-bottom:0;border-right:1px solid rgba(255,255,255,.15)}
+  #travelBtn{right:calc(182px + var(--sr));bottom:calc(84px + var(--sb));border-bottom:0;border-right:1px solid rgba(255,255,255,.15)} /* in the row, not floating up top */
   body.can-travel:not(.acts-min) #actFold{right:calc(238px + var(--sr))}
   #travelMenu{right:calc(20px + var(--sr));bottom:calc(142px + var(--sb))}
 }
@@ -1268,6 +1268,7 @@ body.touring #radioBtn{display:none!important}
   border-radius:50%;background:rgba(10,10,10,.82);border:2px solid rgba(255,255,255,.85);pointer-events:none}
 #rwRing{position:absolute;inset:0;pointer-events:none;transform:rotate(var(--rot));transition:transform .18s cubic-bezier(.3,1.4,.5,1)}
 .rw-dial.drag #rwRing{transition:none}
+.rw-dial.glide #rwRing{transition:transform .55s cubic-bezier(.25,.9,.3,1.06)} /* a tapped spoke: the ring turns round to it */
 .rw-st{position:absolute;left:50%;top:50%;width:calc(var(--d) / 2 - var(--in) - 10px);height:calc(var(--d) * .062);margin-top:calc(var(--d) * -.031);
   transform-origin:0 50%;transform:rotate(var(--a)) translateX(var(--in));display:flex;align-items:center;justify-content:center;
   color:rgba(255,255,255,.82);font:700 clamp(10px,calc(var(--d) * .036),15px)/1 var(--ui,inherit);letter-spacing:.01em;white-space:nowrap;
@@ -1320,6 +1321,12 @@ body.touring #radioBtn{display:none!important}
 @media (prefers-reduced-motion:reduce){#radioNow{transition:opacity .2s}}
 body.touring #radioNow{display:none!important}
 #radioWheel:not([hidden]) ~ #radioNow{visibility:hidden} /* the dial is up: it says the same, larger */
+/* the dial closing: its name flies up into the pill (radio.js flyName); the pill comes in round it, its own name
+   showing once the flying one has landed */
+.rn-fly{position:fixed;z-index:48;pointer-events:none;color:#fff;text-align:center;line-height:1.08;transform-origin:50% 50%;text-shadow:0 2px 8px rgba(0,0,0,.55);will-change:transform,opacity}
+#radioNow.arrive{animation:rn-in .45s ease .2s both}
+#radioNow b{transition:opacity .2s}
+#radioNow.arrive b{opacity:0}
 
 /* ---------- the context button (Aim, Chop the tree, …): a little smaller, and pinned where it lines up with the
    folded Ride · Emote · Make handle — its top level with the handle's top. Folded or not, it stays put ---------- */
@@ -1430,3 +1437,85 @@ body.brewing :is(.act-btn,#ctxBtn,#ctxAlt,#joy,#actFold,#radioNow){visibility:hi
 #radioWheel .rw-note[hidden]{display:none}
 
 @media (max-height:500px){#radioNow b{font-size:11px}}
+
+/* ---------- the buggy's driver's seat (driverView.js) ----------
+   The view button sits under the radio while you ride the buggy. In the seat only the map, the radio, the gear and
+   this button stay up top; the menus go, Get off takes Jump's place and the lights stay where Run was. */
+#viewBtn{right:calc(var(--edge) + var(--sr));top:calc(var(--edge) + 188px + var(--st));width:44px;height:44px;padding:0;color:#fff;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+#viewBtn svg{width:19px;height:19px}
+#viewBtn b{font:400 9.5px/1 var(--display);letter-spacing:.01em;white-space:nowrap}
+#viewBtn.on{border-color:var(--amber);color:var(--amber)}
+body.touring #viewBtn,body.scoped #viewBtn{display:none!important}
+body.fpv :is(#xpwrap,#buffs,#hp,#raftSeats,#clock,#lvl,#xptxt,#areaRow,#place,#compass,#bagBtn,#bag,#craft,#pickup,#actFold,#campBtn,#campMenu,
+  #rideBtn,#rideMenu,#travelBtn,#travelMenu,#emoteBtn,#emoteMenu,#ctxAlt,#work,#tourSkip,#compassView,#fishMeter){visibility:hidden!important;pointer-events:none!important}
+body.fpv #ctxBtn{left:auto;right:calc(18px + var(--sr));bottom:calc(50px + var(--sb));transform:none;width:76px;height:76px;min-height:0;max-width:none;padding:0 6px;
+  border-radius:50%;border:2px solid var(--amber);background:rgba(10,10,10,.45);color:var(--amber);box-shadow:none;font-size:15px;line-height:1.1;
+  white-space:normal;display:flex;align-items:center;justify-content:center;text-align:center;animation:none}
+body.fpv #ctxBtn:active{background:rgba(242,181,60,.3)}
+@media (max-height:500px){body.fpv #ctxBtn{right:calc(14px + var(--sr));bottom:calc(12px + var(--sb));width:62px;height:62px;font-size:14px}}
+/* changing over: the dark takes every tap until the view is back */
+#fade.block{pointer-events:auto}
+.sm-switch.forced{opacity:.55}
+
+/* ---------- a lucky letter (fortunes.js): a sheet of paper unrolled in the middle of the screen ---------- */
+#letter{position:fixed;inset:0;z-index:58;display:grid;place-items:center;padding:20px;background:rgba(6,8,10,.5);opacity:0;transition:opacity .25s}
+#letter[hidden]{display:none}
+#letter.on{opacity:1}
+.lt-paper{position:relative;width:min(330px,calc(100vw - 40px));box-sizing:border-box;padding:24px 24px 20px;color:#3b2a1a;text-align:center;
+  background:radial-gradient(120% 90% at 50% 0%,#fbf3dc 0%,#f1e2bd 62%,#e5cf9e 100%);border-radius:3px;
+  box-shadow:0 18px 50px rgba(0,0,0,.55),inset 0 0 0 1px rgba(120,84,40,.25),inset 0 0 40px rgba(150,104,48,.22);
+  transform:translateY(16px) scaleY(.2);transform-origin:50% 0;transition:transform .55s cubic-bezier(.2,.9,.25,1.08)}
+#letter.on .lt-paper{transform:none}
+.lt-paper::before,.lt-paper::after{content:"";position:absolute;left:-6px;right:-6px;height:14px;border-radius:7px;
+  background:linear-gradient(#d9bf88,#b99556);box-shadow:0 2px 4px rgba(0,0,0,.25)}
+.lt-paper::before{top:-7px}.lt-paper::after{bottom:-7px}
+.lt-k{display:block;font:400 13px/1 var(--num);letter-spacing:.18em;color:#a5672a;text-transform:uppercase}
+.lt-paper h2{margin:8px 0 4px;font:400 26px/1.15 var(--display);color:#3b2a1a}
+.lt-stars{font-size:20px;letter-spacing:3px;color:#d8962a;text-shadow:0 1px 0 rgba(255,255,255,.6)}
+.lt-text{margin:14px 0 16px;font:600 16px/1.6 var(--ui);word-break:keep-all;color:#3b2a1a}
+.lt-lucky{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 0 14px;padding:10px 0;border-top:1px dashed rgba(90,60,30,.35);border-bottom:1px dashed rgba(90,60,30,.35)}
+.lt-lucky div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.lt-lucky dt{font:700 10.5px/1.2 var(--ui);color:#8a6640}
+.lt-lucky dd{margin:0;font:700 13px/1.25 var(--ui);color:#3b2a1a;display:flex;align-items:center;justify-content:center;gap:5px;word-break:keep-all}
+.lt-dot{width:11px;height:11px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
+.lt-from{margin:0 0 14px;font:italic 500 12.5px/1.4 var(--ui);color:#7a5a38}
+.lt-note,.lt-sign,.lt-also{display:none}
+#letter.has-note .lt-note{display:block;margin:12px 0 4px;padding:12px 14px;text-align:left;font:500 16px/1.75 var(--ui);color:#2b1d10;white-space:pre-wrap;word-break:break-word;
+  background:repeating-linear-gradient(transparent 0 27px,rgba(110,80,40,.22) 27px 28px);background-position:0 9px}
+#letter.has-note .lt-sign{display:block;margin:0 0 12px;text-align:right;font:italic 600 14px/1.3 var(--ui);color:#5a3f22}
+#letter.has-note .lt-also{display:block;margin:6px 0 2px;font:700 11px/1.3 var(--ui);color:#a5672a;letter-spacing:.04em}
+#letter.has-note .lt-stars{font-size:15px}
+#letter.has-note .lt-text{margin:6px 0 12px;font-size:13.5px;line-height:1.55}
+#letter.has-note .lt-paper h2{font-size:22px}
+.lt-paper{max-height:calc(100vh - 40px);overflow:auto}
+.lt-close{height:44px;padding:0 26px;border:0;border-radius:22px;background:#3b2a1a;color:#f7ebcf;font:400 16px/1 var(--display);cursor:pointer}
+.lt-close:active{background:#5a412a}
+@media (prefers-reduced-motion:reduce){.lt-paper{transition:none}}
+
+/* ---------- the feedback box (feedback.js): the writing desk, and the admins' list ---------- */
+#fbDlg,#noteDlg{top:42%;z-index:47;display:flex;flex-direction:column;gap:10px;width:min(380px,calc(100vw - 28px))}
+#fbDlg[hidden],#noteDlg[hidden]{display:none}
+:is(#fbDlg,#noteDlg) .fb-h{font:400 19px/1.25 var(--display);color:#fff}
+#fbDlg .fb-sub,#noteDlg .fb-sub{margin:-4px 0 0;font-size:12.5px;line-height:1.5;color:rgba(255,255,255,.7);word-break:keep-all}
+.fb-kinds{display:flex;gap:6px;flex-wrap:wrap}
+.fb-kinds button{height:34px;padding:0 12px;border:1.5px solid rgba(255,255,255,.4);background:transparent;color:#fff;font:700 13px/1 var(--ui);cursor:pointer}
+.fb-kinds button.on{background:var(--amber);border-color:var(--amber);color:#0a0a0a}
+#fbText,#noteText{width:100%;box-sizing:border-box;min-height:112px;resize:vertical;padding:10px 12px;border:1.5px solid rgba(255,255,255,.3);background:rgba(255,255,255,.06);
+  color:#fff;font:500 15px/1.5 var(--ui);-webkit-user-select:text;user-select:text;outline:none}
+#fbText:focus,#noteText:focus{border-color:var(--amber)}
+.fb-count{align-self:flex-end;margin-top:-6px;font-size:11px;color:rgba(255,255,255,.5)}
+.fb-send:disabled{opacity:.45}
+body.throwing .hud:not(#toast){visibility:hidden} /* the paper plane: nothing but the sky */
+
+/* message bottles on the shore: a note-shaped tag over each one in sight (tap it), and the sea's own menu */
+#bottleTags{position:fixed;inset:0;pointer-events:none;z-index:6}
+.bt-tag{position:absolute;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;padding:0;border:2px solid #0a0a0a;border-radius:50%;background:#f2b53c;
+  display:grid;place-items:center;pointer-events:auto;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.4);animation:bt-bob 1.6s ease-in-out infinite}
+.bt-tag[hidden]{display:none}
+.bt-tag svg{width:20px;height:20px}
+@keyframes bt-bob{50%{margin-top:-21px}}
+#seaMenu{z-index:24;box-sizing:border-box}
+#seaMenu .mi{max-width:none;width:100%;box-sizing:border-box}
+#seaMenu .mi:disabled{opacity:.5}
+body.fpv #bottleTags{display:none}

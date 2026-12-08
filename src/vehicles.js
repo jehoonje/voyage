@@ -220,6 +220,7 @@ function buildRide(kind) {
   const model = models.make(spec.key, { fit: spec.fit, size: spec.size });
   if (model) {
     model.position.z = spec.zOff || 0;
+    model.name = 'rideBody'; // (the driver's seat swaps it for a close-up model: driverView.js)
     g.add(model);
   }
   if (kind === 'hover') g.add(tiller(VEHICLES.hover.bar));
@@ -526,7 +527,6 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     P.swim = false; P.grounded = true; P.vy = 0;
     seatRider(v);
     P.vx = Math.sin(v.hdg) * v.spd; P.vz = Math.cos(v.hdg) * v.spd;
-    progress.toast('Ride', tt('On the {ride}', { ride: tt(D.name).toLowerCase() }), '');
     paint();
     return true;
   }
@@ -569,7 +569,6 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     P.grounded = !P.swim; P.vy = 0; P.vx = P.vz = 0;
     v.spd = 0;
     remove(); // folded away, not parked: summon it again with V
-    progress.toast('Ride', tt(P.swim ? 'Over the side' : 'Got off'), tt('The {ride} is put away · call it again any time', { ride: tt(VEHICLES[v.kind].name).toLowerCase() }));
     paint();
     return true;
   }

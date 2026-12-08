@@ -69,13 +69,6 @@ const waterMat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent
 /* ---------------------------------- kinds ---------------------------------- */
 
 const rock = (r, c, pos, rot, sc) => piece(new THREE.DodecahedronGeometry(r, 0), c, pos, rot, sc);
-const NOTES = [
-  ['A note in the bottle', 'Half a map, torn along the fold', 'Whoever wrote it kept the other half'],
-  ['A note in the bottle', '"The fish bite where the river turns."', 'No name, no date'],
-  ['A note in the bottle', '"Three days of rain, then sun."', 'Someone was counting, once'],
-  ['A note in the bottle', '"If you find this, the camp by the bay is yours."', '+6 XP'],
-  ['A note in the bottle', 'A drawing of a mountain with two peaks', 'One of them is crossed out'],
-];
 
 /* what a bottle's note tells you: first the game's own tips, each once, in this order; after them all,
    tips and the old notes turn up at random */
@@ -139,14 +132,13 @@ export const KINDS = {
       piece(new THREE.CylinderGeometry(0.045, 0.045, 0.05, 6), 0xa97d4e, [0, 0.57, 0], [0, 0, 0]),
       piece(new THREE.CylinderGeometry(0.055, 0.055, 0.2, 6), 0xe6dcc4, [0, 0.2, 0], [0.12, 0.3, 0.05]),
     ],
-    use({ progress, fx, p }) {
+    use({ progress, fx, p, onLetter }) {
       progress.gain(6);
       fx.sparkle(p.x, p.y + 0.6, p.z, 5, 0xbfe8d2);
-      // a tip first (each once); once they are all read, a tip or an old note at random
-      const tip = nextTip() || (Math.random() < 0.5 ? pick(BOTTLE_TIPS) : null);
-      if (tip) { progress.toast('A note in the bottle', tt('Explorer\'s tip'), tt(tip) + ' · +6 XP'); return; }
-      const note = pick(NOTES);
-      progress.toast(note[0], tt(note[1]), tt(note[2]));
+      // the note inside is a lucky letter: today's fortune, drawn at random (fortunes.js)
+      if (onLetter) { onLetter({ from: '' }); return; }
+      const tip = nextTip() || pick(BOTTLE_TIPS); // (no letter to show it on: a tip, as a notice)
+      progress.toast('A note in the bottle', tt('Explorer\'s tip'), tt(tip) + ' · +6 XP');
     },
   },
 
@@ -420,7 +412,7 @@ function slope(x, z) {
   return Math.hypot(sample(x + e, z).h - sample(x - e, z).h, sample(x, z + e).h - sample(x, z - e).h) / (2 * e);
 }
 
-export function createBiomeProps({ scene, world, P, progress, fx, onPickup }) {
+export function createBiomeProps({ scene, world, P, progress, fx, onPickup, onLetter = null }) {
   const group = new THREE.Group();
   scene.add(group);
   const active = new Map(); // cell id → prop
@@ -583,7 +575,7 @@ export function createBiomeProps({ scene, world, P, progress, fx, onPickup }) {
         const p = act.p;
         used.set(p.id, deviceNow() + p.K.respawn);
         if (p.K.grow && p.extra) { p.extra.visible = true; p.grew = true; }
-        p.K.use({ progress, fx, onPickup, p, P });
+        p.K.use({ progress, fx, onPickup, p, P, onLetter });
       }
       if (u >= 1) {
         const pose = act.p.K.pose === 'sit' ? soakPose(1) : pickPose(1);

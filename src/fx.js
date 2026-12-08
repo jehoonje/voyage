@@ -87,7 +87,8 @@ export function createFx(scene) {
         if (++k >= n) break;
       }
     },
-    update(dt) {
+    /** eye: the camera's position — a puff right in front of it (the buggy's driver's seat) thins away */
+    update(dt, eye = null) {
       for (const c of [...chips, ...drops]) {
         if (c.life <= 0) continue;
         c.life -= dt;
@@ -118,7 +119,9 @@ export function createFx(scene) {
         const age = 1 - p.life / p.max;
         p.m.position.x += p.vx * dt; p.m.position.z += p.vz * dt; p.m.position.y += (0.9 - age * 0.4) * dt;
         p.m.scale.setScalar(0.6 + age * 2.2);
-        p.m.material.opacity = 0.55 * Math.sin(Math.PI * Math.min(1, age * 1.4 + 0.05)) * (1 - age);
+        let k = 1;
+        if (eye) { const d = p.m.position.distanceTo(eye) - 0.3 * p.m.scale.x; k = d <= 0.5 ? 0 : d >= 2.2 ? 1 : (d - 0.5) / 1.7; }
+        p.m.material.opacity = 0.55 * Math.sin(Math.PI * Math.min(1, age * 1.4 + 0.05)) * (1 - age) * k;
         if (p.life <= 0) p.m.visible = false;
       }
     },
