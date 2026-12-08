@@ -344,7 +344,7 @@ function readLetter({ from = '', note = '' } = {}) {
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt), onLetter: (o) => readLetter(o) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, feedback, letter }; window.__map = map; }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, feedback, letter, signs }; window.__map = map; }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); },
@@ -576,7 +576,9 @@ seaMenu.addEventListener('click', (e) => {
   emotes.stop();
   if (b.dataset.sea === 'fish') { // face the water first, then cast
     const a = bottles.seaAngle(); if (a !== null) P.face = a;
-    if (fishing.canFish()) fishing.start(); else progress.toast('Fishing', tt('Turn to face the open water'), tt('Then try again'));
+    if (fishing.canFish()) fishing.start();
+    else if (fishing.shallowAhead()) progress.toast('Fishing', tt('The water is too shallow here'), tt('Walk to where it gets deeper, then cast'));
+    else progress.toast('Fishing', tt('Turn to face the open water'), tt('Then try again'));
   } else bottles.write();
   refreshContext();
 });
@@ -643,13 +645,14 @@ function refreshContext() {
       if (progress.state.lvl >= FISH_LVL || tour.fishingOpen) { mode = 'fish'; label = tt('Cast'); }
       else { mode = 'fishLocked'; label = tt('Fishing · Lv.{n}', { n: FISH_LVL }); }
     }
+    else if ((progress.state.lvl >= FISH_LVL || tour.fishingOpen) && fishing.shallowAhead()) { mode = 'fishShallow'; label = tt('Fishing · too shallow'); }
     else if ((nearFire = fires.nearest(P.x, P.z, 2.6, true)) && nearFire.mine) { mode = 'douseNear'; label = tt('Put out the fire'); }
     else if (nearTree) { mode = 'chop'; label = tt('Chop'); }
     else if (nearSign && nearSign.mine) { mode = 'unsign'; label = tt('Take down your sign'); }
   }
   // by the sea on foot: one button for what the sea offers — fishing and message bottles (a menu: seaMenu)
   if (!raft.aboard && !vehicles.riding && !glider.active && !actions.busy && !actions.sitting && !fishing.active && !bottles.busy && !feedback.active && P.grounded) {
-    if ((!mode || mode === 'fish' || mode === 'fishLocked') && bottles.canFloat()) { mode = 'sea'; label = tt('Fishing · Message bottle'); }
+    if ((!mode || mode === 'fish' || mode === 'fishLocked' || mode === 'fishShallow') && bottles.canFloat()) { mode = 'sea'; label = tt('Fishing · Message bottle'); }
   }
   if (mode !== 'sea' && !seaMenu.hidden) setSeaMenu(false); // walked away from the water
   if (!mode && glider.canDeploy()) { mode = 'glide'; label = tt('Paraglide'); } // at the top of a slope, facing down it
@@ -713,6 +716,7 @@ function doContext(e, which = ctxBtn) {
   else if (mode === 'rune' && nearRune) ruins.use(nearRune);
   else if (mode === 'unsign' && nearSign) takeDownSign(nearSign);
   else if (mode === 'fish') fishing.start();
+  else if (mode === 'fishShallow') progress.toast('Fishing', tt('The water is too shallow here'), tt('Walk to where it gets deeper, then cast'));
   else if (mode === 'fishLocked') progress.toast('Fishing', tt('Unlocks at Lv.{n}', { n: FISH_LVL }), tt('You are Lv.{n} · explore to level up', { n: progress.state.lvl }));
   else if (mode === 'reel') fishing.reel();
   refreshContext();
@@ -1322,11 +1326,36 @@ function sounds(sky, dt) {
   addEventListener('keydown', (e) => { if (e.key === 'Escape') { open(false); terms.hidden = true; } });
   for (const b of menu.querySelectorAll('[data-setlang]')) {
     b.setAttribute('aria-pressed', String(b.dataset.setlang === curLang));
-    b.addEventListener('click', async () => {
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
       if (b.dataset.setlang === curLang) return;
-      if (started) { saveAll(); await store.flush(); }
-      setLang(b.dataset.setlang);
+      langAsk(b.dataset.setlang);
     });
+  }
+  /* a new language: asked first (it means going back to the start screen), then the trip is saved — never waiting
+     on the server for long — and the game starts again in it */
+  let langModal = null;
+  function langAsk(id) {
+    open(false);
+    if (!langModal) {
+      langModal = document.createElement('div');
+      langModal.className = 'ask fr-ask'; langModal.hidden = true; langModal.setAttribute('role', 'alertdialog'); langModal.setAttribute('aria-modal', 'true');
+      langModal.innerHTML = '<div class="ask-box"><h2></h2><p></p><div class="ask-row"><button type="button" class="go ghost la-no"></button><button type="button" class="go fr-yes la-yes"></button></div></div>';
+      document.body.appendChild(langModal);
+    }
+    const ko = id === 'ko';
+    langModal.querySelector('h2').textContent = ko ? '한국어로 바꿀까요?' : 'Switch to English?';
+    langModal.querySelector('p').textContent = ko ? '처음 화면으로 돌아갔다가 한국어로 다시 시작해요. 지금까지의 여행은 저장돼요.' : 'You go back to the start screen and carry on in English. Your trip so far is saved.';
+    langModal.querySelector('.la-no').textContent = ko ? '취소' : 'Cancel';
+    langModal.querySelector('.la-yes').textContent = ko ? '바꾸기' : 'Switch';
+    langModal.querySelector('.la-no').onclick = () => { langModal.hidden = true; };
+    langModal.querySelector('.la-yes').onclick = async () => {
+      langModal.querySelector('.la-yes').disabled = true;
+      if (started) { try { saveAll(); await Promise.race([store.flush(), new Promise((r) => setTimeout(r, 2500))]); } catch { /* saved locally anyway */ } }
+      setLang(id);
+    };
+    langModal.querySelector('.la-yes').disabled = false;
+    langModal.hidden = false;
   }
   const top = document.getElementById('setTopOff');
   const setTop = (off) => { document.body.classList.toggle('top-off', off); top.checked = off; try { localStorage.setItem('echo-top-off', off ? '1' : ''); } catch { /* not remembered */ } };

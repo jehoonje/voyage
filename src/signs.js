@@ -1,8 +1,8 @@
 // Signposts: a post with a board; the text (and who wrote it) is painted onto a canvas texture.
 import * as THREE from 'three';
 
-const postGeo = new THREE.BoxGeometry(0.09, 1.25, 0.09).translate(0, 0.62, 0);
-const boardGeo = new THREE.BoxGeometry(0.95, 0.5, 0.05);
+const postGeo = new THREE.BoxGeometry(0.1, 1.35, 0.1).translate(0, 0.67, 0);
+const boardGeo = new THREE.BoxGeometry(1.3, 0.68, 0.05); // big enough to read from a few steps off
 const postMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2c });
 
 /** wrap to at most 3 lines that fit the board */
@@ -25,19 +25,31 @@ function wrap(ctx, text, max) {
 }
 
 function boardTexture(text, by) {
-  const cv = document.createElement('canvas'); cv.width = 384; cv.height = 200;
+  // drawn large and sharp: pale planed wood, the words in dark ink as big as fit in three lines, with a pale edge
+  // round every letter so they stand off the grain (and read in the shade)
+  const W = 1024, H = 536;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const c = cv.getContext('2d');
-  c.fillStyle = '#a77a4a'; c.fillRect(0, 0, 384, 200);
-  c.strokeStyle = 'rgba(70,40,20,.35)'; c.lineWidth = 2;
-  for (let y = 18; y < 200; y += 26) { c.beginPath(); c.moveTo(0, y + Math.sin(y) * 3); c.bezierCurveTo(120, y - 4, 260, y + 5, 384, y); c.stroke(); }
-  c.fillStyle = '#2b1a0c'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.font = '600 34px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
-  const lines = wrap(c, text, 350);
-  lines.forEach((l, i) => c.fillText(l, 192, 82 + (i - (lines.length - 1) / 2) * 40));
-  c.font = '20px system-ui, sans-serif'; c.fillStyle = 'rgba(43,26,12,.75)';
-  c.fillText('— ' + by, 192, 178);
+  const wood = c.createLinearGradient(0, 0, 0, H); wood.addColorStop(0, '#d8b57f'); wood.addColorStop(1, '#c49a62');
+  c.fillStyle = wood; c.fillRect(0, 0, W, H);
+  c.strokeStyle = 'rgba(110,70,35,.18)'; c.lineWidth = 3;
+  for (let y = 30; y < H; y += 46) { c.beginPath(); c.moveTo(0, y + Math.sin(y) * 4); c.bezierCurveTo(W * 0.3, y - 6, W * 0.68, y + 7, W, y); c.stroke(); }
+  c.strokeStyle = 'rgba(80,48,20,.55)'; c.lineWidth = 10; c.strokeRect(5, 5, W - 10, H - 10);
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+  const fontAt = (px) => `800 ${px}px "Noto Sans KR", "Apple SD Gothic Neo", system-ui, sans-serif`;
+  let size = 112, lines = [];
+  for (; size >= 54; size -= 6) { c.font = fontAt(size); lines = wrap(c, text, W - 90); if (lines.length * size * 1.18 <= H - 130) break; }
+  c.font = fontAt(size);
+  const lh = size * 1.18, top = (H - 70) / 2 - ((lines.length - 1) * lh) / 2;
+  lines.forEach((l, i) => {
+    const y = top + i * lh;
+    c.lineWidth = size * 0.16; c.strokeStyle = 'rgba(255,246,226,.85)'; c.strokeText(l, W / 2, y);
+    c.fillStyle = '#24130a'; c.fillText(l, W / 2, y);
+  });
+  c.font = '600 40px "Noto Sans KR", system-ui, sans-serif'; c.fillStyle = 'rgba(48,26,10,.78)';
+  c.fillText('— ' + by, W / 2, H - 52);
   const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.NoColorSpace; tex.anisotropy = 4;
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   return tex;
 }
 
@@ -53,9 +65,10 @@ export function createSigns(scene) {
       g.position.set(s.x, s.y - 0.05, s.z); g.rotation.y = s.face || 0;
       const post = new THREE.Mesh(postGeo, postMat); post.castShadow = true;
       const tex = boardTexture(s.text, s.ownerName || 'someone');
-      const face = new THREE.MeshLambertMaterial({ map: tex }), edge = new THREE.MeshLambertMaterial({ color: 0x7a5532 });
+      // a little light of its own, so the words still read in shade and at dusk
+      const face = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.32 }), edge = new THREE.MeshLambertMaterial({ color: 0x7a5532 });
       const board = new THREE.Mesh(boardGeo, [edge, edge, edge, edge, face, face]);
-      board.position.set(0, 1.08, 0.06); board.castShadow = true;
+      board.position.set(0, 1.2, 0.06); board.castShadow = true;
       g.add(post, board); scene.add(g);
       const o = { ...s, g, tex, mats: [face, edge] };
       signs.set(s.id, o);
