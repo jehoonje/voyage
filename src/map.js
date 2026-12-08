@@ -121,6 +121,25 @@ export function createMap(progress, getPlayer, extra = {}) {
     ctx.fillStyle = '#ffd071'; ctx.fill();
   }
 
+  /** been there: a chunky painted tick over the pin's top right — a fat mint brushstroke with a dark rim and a
+   *  glossy streak down it, like a dab of paint (the same little lean every time, by its key) */
+  const beenThere = (s) => s.kind === 'ruin' && progress.visited && progress.visited('ruin', s.key);
+  const wob = (key, k) => { let h = 2166136261; for (const ch of String(key) + ':' + k) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return ((h >>> 0) % 1000) / 1000 - 0.5; };
+  function paintTick(c, sx, sy, r, key) {
+    const s = Math.max(5.5, r * 0.95), cx = sx + r * 0.55, cy = sy - r * 0.45, lean = wob(key, 'lean') * 0.25;
+    const pt = (x, y) => [cx + (x * Math.cos(lean) - y * Math.sin(lean)) * s, cy + (x * Math.sin(lean) + y * Math.cos(lean)) * s];
+    const a = pt(-0.75, -0.05), b = pt(-0.22, 0.5), d = pt(0.95, -0.85), m1 = pt(-0.5, 0.27), m2 = pt(0.3, -0.22);
+    const stroke = (w, col) => {
+      c.beginPath(); c.moveTo(a[0], a[1]); c.quadraticCurveTo(m1[0], m1[1] + s * 0.05, b[0], b[1]); c.quadraticCurveTo(m2[0], m2[1] + s * 0.08, d[0], d[1]);
+      c.lineWidth = w; c.strokeStyle = col; c.stroke();
+    };
+    c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+    stroke(s * 0.62, '#0a0a0a');            // the dark rim
+    stroke(s * 0.42, '#5fdc9a');            // the paint
+    c.globalAlpha = 0.55; c.translate(-s * 0.06, -s * 0.07); stroke(s * 0.12, '#e9fff2'); // a glossy streak
+    c.restore();
+    c.beginPath(); c.arc(b[0] + s * 0.05, b[1] + s * 0.22, s * 0.09, 0, Math.PI * 2); c.fillStyle = '#5fdc9a'; c.fill(); // a little drip
+  }
   /** a ruin: two broken columns, a lintel across them and the rune that still glows */
   function ruinPin(sx, sy, r) {
     const colW = Math.max(2, r * 0.34), foot = sy + r * 0.78;
@@ -237,6 +256,7 @@ export function createMap(progress, getPlayer, extra = {}) {
       const [sx, sy] = toScreen(s.x, s.z);
       if (!onScreen(sx, sy)) continue;
       if (s.kind === 'mine') minePin(sx, sy, r); else if (s.kind === 'lookout') lookoutPin(sx, sy, r); else ruinPin(sx, sy, r);
+      if (beenThere(s)) paintTick(ctx, sx, sy, r, s.key); // been there: ticked in paint
       marks.push({ ...s, sx, sy, known: true });
       const isPicked = picked && picked.kind === s.kind && picked.key === s.key;
       if (zoom >= 4 && !isPicked) pinLabel(tt(LANDMARK_NAME[s.kind]), sx, sy + r + 10, inkOf(s.kind)); // the tapped one is named above instead
@@ -524,6 +544,7 @@ export function createMap(progress, getPlayer, extra = {}) {
           if (d > R - 8) continue;
           rc.beginPath(); rc.arc(sx, sy, 7, 0, Math.PI * 2); rc.fillStyle = '#0a0a0a'; rc.fill();
           rc.beginPath(); rc.arc(sx, sy, 4, 0, Math.PI * 2); rc.fillStyle = inkOf(kind); rc.fill();
+          if (beenThere(s)) paintTick(rc, sx, sy, 6, s.key);
           continue;
         }
         if (hinted) continue;

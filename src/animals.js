@@ -1,11 +1,11 @@
-// Wild animals: deer, rabbits and boar grazing out in the country, and in the hunting grounds (zones.js) wolves in
-// packs and bears — who come for you. The bodies are sculpted and skinned in Blender (tools/animals.blend.py →
+// Wild animals, all of them in the hunting grounds (zones.js) and never outside one: deer, rabbits and boar grazing,
+// wolves in packs and bears — who come for you. Each keeps to its own ground: at the edge it turns along it. The bodies are sculpted and skinned in Blender (tools/animals.blend.py →
 // assets/models/animals.glb); everything they do is moved here, bone by bone, so a gait always matches the speed
 // over the ground: a walk in lateral sequence, a gallop, a rabbit's hop, the head down to graze or up and listening,
 // a lunge to bite, and the fall when one is shot.
 //
-// Where they are comes from the land (the same for everyone): on a 90 m grid round the player, a cell may hold a
-// herd or a pack, by its ground and by whether it is inside a hunting ground. Herds come in out of sight as you
+// Where they are comes from the land (the same for everyone): on a 90 m grid round the player, a cell inside a
+// hunting ground may hold a herd or a pack, by its ground. Herds come in out of sight as you
 // near them and go when you are far; one you have hunted stays gone for a while. They are your own: other players
 // have animals of their own in the same places.
 import * as THREE from 'three';
@@ -39,6 +39,7 @@ const SHADOW_M = touch ? 45 : 70; // only animals this close cast shadows (each 
 const POOL = 6; // bodies of each kind kept for reuse
 const SIZE = 1.15; // every animal a little bigger than life: easier to see (and to hit) out in the grass
 const LAMP_FEAR = 40; // m: a lit lantern sends wolves off this far (they won't come in while it burns)
+const EDGE = 4; // m inside a hunting ground's edge: as far out as an animal goes
 
 const tq = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
@@ -210,13 +211,10 @@ export function createAnimals(scene, { protos = null } = {}) {
       if (b === 'desert' || b === 'snow') return k < 0.4 ? { kind: 'wolf', zone } : { kind: 'rabbit', zone };
       return { kind: k < 0.72 ? 'deer' : k < 0.9 ? 'boar' : 'rabbit', zone };
     }
-    if (r > 0.12) return null;
-    if (b === 'forest') return { kind: k < 0.6 ? 'deer' : k < 0.8 ? 'boar' : 'rabbit' };
-    if (b === 'meadow') return { kind: k < 0.45 ? 'deer' : 'rabbit' };
-    if (b === 'jungle') return { kind: k < 0.7 ? 'boar' : 'deer' };
-    if (b === 'beach' || b === 'mountain' || b === 'snow') return k < 0.5 ? { kind: 'rabbit' } : null;
-    return null;
+    return null; // out in the open country: nothing (the game lives in the hunting grounds)
   }
+  /** (x, z) is inside this hunting ground, `margin` m in from its edge */
+  const within = (zone, x, z, margin = EDGE) => !!zone && (x - zone.x) ** 2 + (z - zone.z) ** 2 < (zone.r - margin) ** 2;
   const life0 = (i, j) => !!zoneAt((i + 0.5) * SPAWN, (j + 0.5) * SPAWN);
 
   /* In a hunting ground the game keeps coming to you rather than to fixed spots: each herd or pack walks in from
@@ -259,7 +257,7 @@ export function createAnimals(scene, { protos = null } = {}) {
     for (let m = 0; m < n; m++) {
       const ang = m * 2.4 + hdg, rr = m ? 2.5 + m * 1.6 : 0;
       const x = at.x + Math.sin(ang) * rr, z = at.z + Math.cos(ang) * rr;
-      if (sample(x, z).h < 0.6) continue;
+      if (sample(x, z).h < 0.6 || !within(zone, x, z)) continue;
       list.push({ kind, x, z, hdg: hdg + (Math.random() - 0.5), zone });
     }
     herd(key, list);
@@ -267,6 +265,12 @@ export function createAnimals(scene, { protos = null } = {}) {
 
   function scan(px, pz, now, ctx = {}) {
     const here = zoneAt(px, pz);
+    // anything alive out of a hunting ground (one made before this rule, a stray) is cleared away
+    for (const a of [...animals]) {
+      if (a.dead || within(a.zone, a.x, a.z, -2)) continue;
+      const g = groups.get(a.group); if (g) { g.members = g.members.filter((m) => m !== a); if (!g.members.length && !g.pending) groups.delete(a.group); }
+      drop(a);
+    }
     // let go of herds left far behind (in a hunting ground, as soon as they are past the fog)
     const far = here && ctx.fogFar ? clamp(ctx.fogFar + 12, 110, FAR) : FAR;
     for (const [key, g] of groups) {
@@ -302,8 +306,8 @@ export function createAnimals(scene, { protos = null } = {}) {
       for (let m = 0; m < n; m++) {
         const ang = m * 2.4 + c.i, rr = m ? 2.5 + m * 1.6 : 0;
         const x = gx + Math.sin(ang) * rr, z = gz + Math.cos(ang) * rr;
-        if (sample(x, z).h < 0.6) continue;
-        list.push({ kind: c.kind, x, z, hdg: hash2(c.i + m, c.j) * Math.PI * 2, zone: c.zone || null });
+        if (sample(x, z).h < 0.6 || !within(c.zone, x, z)) continue; // a herd by the edge: only those inside it
+        list.push({ kind: c.kind, x, z, hdg: hash2(c.i + m, c.j) * Math.PI * 2, zone: c.zone });
       }
       if (list.length) { herd(c.key, list); made++; }
     }
@@ -318,9 +322,34 @@ export function createAnimals(scene, { protos = null } = {}) {
   function go(a, dt, speed, accel = 3) {
     a.speed += (speed - a.speed) * Math.min(1, dt * accel);
     if (a.speed < 0.01) return;
-    const nx = a.x + Math.sin(a.hdg) * a.speed * dt, nz = a.z + Math.cos(a.hdg) * a.speed * dt;
-    if (!dry(nx + Math.sin(a.hdg) * 2, nz + Math.cos(a.hdg) * 2)) { a.want = a.hdg + a.side * 1.6; a.speed *= 0.6; return; } // water ahead: turn along the shore
+    let dx = Math.sin(a.hdg), dz = Math.cos(a.hdg);
+    // at the edge of its ground, heading out: it runs on along the edge instead (the way it was mostly going,
+    // and a little back in), turning to face that way
+    const zn = a.zone;
+    if (zn) {
+      const ox = a.x - zn.x, oz = a.z - zn.z, l = Math.hypot(ox, oz) || 1;
+      if (l > zn.r - EDGE - 1.5 && dx * ox / l + dz * oz / l > 0) {
+        let tx = -oz / l, tz = ox / l;
+        if (tx * dx + tz * dz < 0) { tx = -tx; tz = -tz; }
+        dx = tx - ox / l * 0.3; dz = tz - oz / l * 0.3; const k = Math.hypot(dx, dz); dx /= k; dz /= k;
+        const along = Math.atan2(dx, dz);
+        a.hdg = wrap(a.hdg + clamp(wrap(along - a.hdg), -7 * dt, 7 * dt));
+        a.want = along;
+      }
+    }
+    const nx = a.x + dx * a.speed * dt, nz = a.z + dz * a.speed * dt;
+    if (!dry(nx + dx * 2, nz + dz * 2)) { a.want = a.hdg + a.side * 1.6; a.speed *= 0.6; return; } // water ahead: turn along the shore
     a.x = nx; a.z = nz;
+    keepIn(a);
+  }
+  /** never past its ground's edge: put back on it (true when it had to be) */
+  function keepIn(a) {
+    const zn = a.zone;
+    if (!zn) return false;
+    const ox = a.x - zn.x, oz = a.z - zn.z, d = Math.hypot(ox, oz), R = zn.r - EDGE;
+    if (d <= R) return false;
+    a.x = zn.x + ox / d * R; a.z = zn.z + oz / d * R;
+    return true;
   }
   function separate(a) {
     for (const b of animals) {
@@ -328,6 +357,7 @@ export function createAnimals(scene, { protos = null } = {}) {
       const dx = a.x - b.x, dz = a.z - b.z, d = Math.hypot(dx, dz), min = (a.sp.wide + b.sp.wide) * 4;
       if (d > 0.001 && d < min) { a.x += dx / d * (min - d) * 0.5; a.z += dz / d * (min - d) * 0.5; }
     }
+    keepIn(a);
   }
 
   function prey(a, dt, px, pz, ctx) {
@@ -362,6 +392,7 @@ export function createAnimals(scene, { protos = null } = {}) {
       else if (a.t < 0) {
         const ang = Math.random() * Math.PI * 2, r = 3 + Math.random() * 9;
         a.target = { x: a.home.x + Math.sin(ang) * r, z: a.home.z + Math.cos(ang) * r };
+        if (!within(a.zone, a.target.x, a.target.z, EDGE + 2)) a.target = { x: a.home.x, z: a.home.z }; // not over the edge
         a.state = 'walk'; a.t = 12;
       }
     }

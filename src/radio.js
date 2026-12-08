@@ -108,6 +108,7 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
     nowEl.querySelector('b').textContent = text; nowEl.querySelector('small').textContent = sub || '';
     const fresh = nowEl.hidden || nowEl.classList.contains('gone');
     nowEl.hidden = false; nowEl.classList.remove('gone');
+    if (wheel && !wheel.hidden) { nowEl.classList.remove('intro', 'enter'); fitNow(); return; } // the dial is up: its own name flies up there when it closes
     if (fresh) { nowEl.classList.add('snap', 'intro', 'enter'); void nowEl.offsetWidth; nowEl.classList.remove('snap'); } // straight in, large
     else nowEl.classList.add('intro'); // already up there: it comes down large again, then goes back up
     fitNow();
@@ -250,8 +251,39 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
     btn.setAttribute('aria-pressed', String(on));
   }
   function open(v) {
+    const closing = !v && !wheel.hidden;
+    const from = closing && on && nowEl ? $('rwName').getBoundingClientRect() : null;
     wheel.hidden = !v; btn.setAttribute('aria-expanded', String(v));
     if (v) { render(); point(on ? prefs.st + 1 : 0); }
+    if (from && from.width) flyName(from);
+  }
+  /* the dial closes: the station's name in its middle flies up and shrinks into the pill at the top (rather than a
+     second, large name coming up there) — a stand-in of it moves across, and the pill's own name takes over */
+  let flight = null;
+  function flyName(r0) {
+    if (flight) { flight.remove(); flight = null; }
+    const src = $('rwName'), cs = getComputedStyle(src);
+    clearTimeout(dockT); clearTimeout(goneT);
+    nowEl.hidden = false; nowEl.classList.remove('intro', 'enter', 'gone', 'snap');
+    fitNow();
+    const name = nowEl.querySelector('b'), r1 = name.getBoundingClientRect();
+    if (!r1.width || typeof Element.prototype.animate !== 'function') return;
+    const ghost = document.createElement('div');
+    ghost.className = 'rn-fly'; ghost.textContent = src.textContent;
+    Object.assign(ghost.style, { left: r0.left + 'px', top: r0.top + 'px', width: r0.width + 'px', font: cs.font, textTransform: cs.textTransform, letterSpacing: cs.letterSpacing });
+    document.body.appendChild(ghost);
+    flight = ghost;
+    nowEl.classList.add('arrive');
+    const dx = r1.left + r1.width / 2 - (r0.left + r0.width / 2), dy = r1.top + r1.height / 2 - (r0.top + r0.height / 2);
+    const k = Math.max(0.2, Math.min(r1.width / r0.width, r1.height / r0.height) * 1.05);
+    const a = ghost.animate([
+      { transform: 'translate(0,0) scale(1)', opacity: 1 },
+      { transform: `translate(${dx}px,${dy}px) scale(${k})`, opacity: 1, offset: 0.82 },
+      { transform: `translate(${dx}px,${dy}px) scale(${k})`, opacity: 0 },
+    ], { duration: 720, easing: 'cubic-bezier(.3,.7,.2,1)' });
+    const land = setTimeout(() => nowEl.classList.remove('arrive'), 560); // the pill's name fades in as the flying one fades out
+    const done = () => { clearTimeout(land); ghost.remove(); if (flight === ghost) flight = null; nowEl.classList.remove('arrive'); };
+    a.onfinish = done; a.oncancel = done;
   }
   let dragging = false, wheelT = 0, grab = 0, grabRot = 0, spokes = [];
   if (wheel) {
@@ -262,22 +294,35 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
       const r = dial.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
       return { deg: Math.atan2(dy, dx) * 180 / Math.PI, far: Math.hypot(dx, dy) > r.width * 0.16 };
     };
+    let down = null; // where the finger went down: a touch that hardly moves is a tap on a spoke
     dial.addEventListener('pointerdown', (e) => {
       e.preventDefault(); e.stopPropagation();
       const h = angleAt(e); if (!h.far) return; // the middle is just the name
-      dragging = true; dial.classList.add('drag'); dial.setPointerCapture(e.pointerId);
+      dragging = true; dial.classList.add('drag'); dial.classList.remove('glide'); dial.setPointerCapture(e.pointerId);
       grab = h.deg; grabRot = rot;
+      down = { x: e.clientX, y: e.clientY, deg: h.deg, moved: false };
     });
     dial.addEventListener('pointermove', (e) => {
       if (!dragging) return;
+      if (down && !down.moved) { if (Math.hypot(e.clientX - down.x, e.clientY - down.y) < 7) return; down.moved = true; }
       let d = angleAt(e).deg - grab; // the ring turns with your finger, round and round
       while (d > 180) { d -= 360; grab += 360; }
       while (d < -180) { d += 360; grab -= 360; }
       turnTo(grabRot + d);
     });
+    let glideT = 0;
     const release = () => {
       if (!dragging) return;
       dragging = false; dial.classList.remove('drag');
+      if (down && !down.moved) { // a tap on a spoke: the ring turns round until that one is at the marker, and it plays
+        const k = ((Math.round((down.deg - rot) / STEP) % SLOTS) + SLOTS) % SLOTS;
+        down = null;
+        dial.classList.add('glide'); clearTimeout(glideT); glideT = setTimeout(() => dial.classList.remove('glide'), 650);
+        point(k);
+        choose(k);
+        return;
+      }
+      down = null;
       turnTo(-Math.round(-rot / STEP) * STEP); // it clicks into place
       choose(pick);
     };

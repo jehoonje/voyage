@@ -130,6 +130,37 @@ const clearAll = () => { for (const a of [...animals.list]) { a.dead = true; a.b
   clearAll();
 }
 
+{ // the game stays in its hunting ground
+  // a stretch of the edge with dry ground along it (no lake to pin it against)
+  let ea = 0;
+  for (let k = 0; k < 36; k++) {
+    const t = k / 36 * Math.PI * 2;
+    let ok = true;
+    for (let u = -0.25; u <= 0.25 && ok; u += 0.05) for (const rr of [G.r - 30, G.r - 12, G.r - 4]) if (sample(G.x + Math.sin(t + u) * rr, G.z + Math.cos(t + u) * rr).h < 1) ok = false;
+    if (ok) { ea = t; break; }
+  }
+  const ex = Math.sin(ea), ez = Math.cos(ea);
+  const [d] = animals.spawnHere('boar', G.x + ex * (G.r - 20), G.z + ez * (G.r - 20), 1); // near the edge, you coming from the middle
+  let speed = 0;
+  for (let t = 0; t < 8; t += 0.05) { animals.update(0.05, t * 1000, d.x - ex * 10, d.z - ez * 10, { running: true }); speed = Math.max(speed, t > 4 ? d.speed : 0); } // you right behind it
+  const out = Math.hypot(d.x - G.x, d.z - G.z) - G.r;
+  ok('a boar running from you stops at the edge of its ground and runs along it', out <= 0, `${out.toFixed(1)} m from the edge`);
+  ok('and keeps running along it (not stuck)', speed > 3, `${speed.toFixed(1)} m/s`);
+  const [w] = animals.spawnHere('wolf', G.x + G.r - 15, G.z, 1);
+  for (let t = 0; t < 10; t += 0.05) animals.update(0.05, t * 1000, G.x + G.r + 12, G.z, {}); // you just outside it
+  ok('a wolf does not follow you out of its ground', Math.hypot(w.x - G.x, w.z - G.z) <= G.r, `${(Math.hypot(w.x - G.x, w.z - G.z) - G.r).toFixed(1)} m past the edge`);
+  clearAll();
+  // well away from any ground: nothing comes in, and a stray out there is cleared away
+  let ox = G.x + G.r + 600, oz = G.z;
+  for (let k = 0; k < 40 && zonesNear(ox, oz, 400).length; k++) { ox += 300; oz += 170; }
+  for (let t = 0; t < 10; t += 0.05) animals.update(0.05, t * 1000, ox, oz, {});
+  ok('out in the open country no animals come in', animals.list.length === 0, `${animals.list.length} there`);
+  animals.spawnHere('boar', ox + 10, oz, 2);
+  for (let t = 0; t < 1; t += 0.05) animals.update(0.05, t * 1000, ox, oz, {});
+  ok('one that strays out there is cleared away', animals.list.length === 0, `${animals.list.length} left`);
+  clearAll();
+}
+
 /* ---------- 3. hunting: the gate and going down (with a stand-in page) ---------- */
 const els = new Map();
 const el = () => ({ hidden: true, style: {}, textContent: '', disabled: false, classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } }, addEventListener() {}, querySelector() { return el(); } });

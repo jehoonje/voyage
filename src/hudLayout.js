@@ -5,7 +5,7 @@
 // with buff chips and the raft panel, and names are long or short.
 const GAP = 6;
 const ORDER = ['place', 'tour', 'compass']; // top to bottom, each clear of all before it
-const FIXED = ['leftStack', 'stats', 'mapBtn', 'bagBtn', 'radioBtn', 'radioNow', 'tourSkip'];
+const FIXED = ['leftStack', 'stats', 'mapBtn', 'bagBtn', 'radioBtn', 'viewBtn', 'radioNow', 'tourSkip'];
 const SETTLED = new Set(['radioNow']); // these move in by animation: measured where they come to rest, not mid-flight
 
 function rectOf(el) {
@@ -25,13 +25,22 @@ export function createHudLayout() {
 
   // the bag sits under the ground figure by exactly the gap between the XP line and that figure
   function placeBag() {
-    const bag = $('bagBtn'), xp = $('xptxt'), area = $('area');
+    const bag = $('bagBtn'), xp = $('xptxt'), area = $('area'), radio = $('radioBtn'), view = $('viewBtn');
     if (!bag || !xp || !area) return;
     const a = area.getBoundingClientRect(), x = xp.getBoundingClientRect();
     if (!a.height || !x.height) return;
     bag.style.top = `${Math.round(a.bottom + Math.max(2, a.top - x.bottom))}px`;
-    const radio = $('radioBtn'); // the radio right under the bag
-    if (radio) { const b = bag.getBoundingClientRect(); if (b.height) radio.style.top = `${Math.round(b.bottom + 8)}px`; }
+    // the radio right under the bag — or, in the buggy's driver's seat (no bag, no figures), right under the gear
+    const gear = $('setBtn'), seat = document.body.classList.contains('fpv') && !!gear;
+    const over = (seat ? gear : bag).getBoundingClientRect();
+    if (radio && over.height) radio.style.top = `${Math.round(over.bottom + (seat ? 12 : 8))}px`;
+    // the buggy's view button: under the radio — except on a phone on its side behind the buggy, where a button more
+    // down that column would push the place name into the buttons at the bottom: there it sits beside the radio
+    if (view && radio) {
+      const r = radio.getBoundingClientRect();
+      if (r.height && !seat && innerHeight <= 500) { view.style.top = `${Math.round(r.top)}px`; view.style.right = `${Math.round(innerWidth - r.left + 8)}px`; }
+      else if (r.height) { view.style.top = `${Math.round(r.bottom + 8)}px`; view.style.right = ''; }
+    }
   }
 
   function layout() {
