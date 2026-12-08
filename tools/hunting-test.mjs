@@ -104,6 +104,13 @@ const clearAll = () => { for (const a of [...animals.list]) { a.dead = true; a.b
   clearAll();
 }
 
+{ // a hunting ground is thick with game
+  run(12, { down: true });
+  const n = animals.list.filter((a) => !a.dead).length, prey = animals.list.filter((a) => a.sp.prey).length;
+  ok('standing in a hunting ground, plenty of game comes in round you', n >= 10 && prey >= 5, `${n} animals, ${prey} of them prey`);
+  clearAll();
+}
+
 /* ---------- 3. hunting: the gate and going down (with a stand-in page) ---------- */
 const els = new Map();
 const el = () => ({ hidden: true, style: {}, textContent: '', disabled: false, classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } }, addEventListener() {}, querySelector() { return el(); } });
@@ -131,9 +138,11 @@ ok('a ride is turned back too', hunting.gate(G.x, G.z) === 'zone' && hunting.gat
 progress.state.lvl = 6;
 W.x = G.x; W.z = G.z; hunting.update(0.016);
 ok('at Lv.6 you may go in', hunting.zone && hunting.zone.key === G.key && hunting.gate(G.x, G.z) === '');
-ok('no rifle, no scope', !hunting.canAim());
-progress.state.craft.rifle = true;
-ok('with the rifle you can raise the scope', hunting.canAim());
+ok('from Lv.6 everyone carries the rifle', progress.state.craft.rifle === true);
+ok('and can raise the scope', hunting.canAim());
+progress.state.craft.rifle = false; progress.state.lvl = 5; W.x = G.x + G.r + 40; hunting.update(0.016);
+ok('below Lv.6 no rifle is given', !progress.state.craft.rifle);
+progress.state.lvl = 6; W.x = G.x; W.z = G.z; hunting.update(0.016);
 hunting.bite(40, { kind: 'bear', x: W.x + 1, z: W.z, sp: { name: 'Brown bear' } });
 ok('a bite takes health', hunting.hp === 60, `${hunting.hp}`);
 hunting.bite(40, { kind: 'bear', x: W.x + 1, z: W.z, sp: { name: 'Brown bear' } });

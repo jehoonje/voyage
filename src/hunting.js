@@ -285,6 +285,13 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
     gate(x, z) { return !lvlOk() && !tour.active && zoneAt(x, z) ? 'zone' : ''; },
     update(dt) {
       const now = performance.now() / 1000;
+      // from Lv.6 every explorer carries a hunting rifle (no need to make one)
+      if (lvlOk() && !has() && !tour.active) {
+        if (!progress.state.craft) progress.state.craft = {};
+        progress.state.craft.rifle = true; progress.gain(0);
+        progress.toast('Hunting', tt('You have a hunting rifle now'), tt('Raise the scope with Aim in a hunting ground'));
+        onChange && onChange.refresh();
+      }
       // where you are
       const zn = zoneAt(P.x, P.z);
       if (!lvlOk() && zn && !tour.active && !P.riding) { // below Lv.6 the edge turns you back

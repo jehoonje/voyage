@@ -1396,6 +1396,7 @@ function step(now) {
   updateLamp(dt);
   rimLight.value = 0.06 + 0.3 * env.light.day;
   grass.update(P.x, P.z);
+  animals.warm(renderer, camera);
   animals.update(dt, now, P.x, P.z, {
     running: inp.run && inp.mag > 0.5, riding: vehicles.riding || raft.aboard || glider.active, swimming: P.swim, down: hunting.down || tour.active,
     onBite: hunting.bite,

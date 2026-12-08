@@ -39,16 +39,46 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
   try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* defaults */ }
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch { /* not kept */ } };
 
-  const audio = typeof Audio !== 'undefined' ? new Audio() : null;
-  if (audio) { audio.preload = 'none'; audio.volume = prefs.vol; }
+  /* Two players. On most devices an <audio> element's own volume works, and the radio is just that. On an
+     iPhone it is fixed at full: there the stream goes through a WebAudio gain instead (the radio's 100% is the
+     phone's own volume, whatever the earphones or speaker are set to). That needs the station to allow it
+     (CORS); one that won't is played straight, at the phone's volume. */
+  const hasAudio = typeof Audio !== 'undefined';
+  const direct = hasAudio ? new Audio() : null, routed = hasAudio ? new Audio() : null;
+  const volumeWorks = (() => { if (!direct) return true; const v = direct.volume; direct.volume = 0.5; const ok = Math.abs(direct.volume - 0.5) < 0.01; direct.volume = v; return ok; })();
+  const noCors = new Set();
+  let audio = direct, gain = null, routedReady = false;
+  for (const el of [direct, routed]) if (el) { el.preload = 'none'; el.setAttribute('playsinline', ''); }
+  if (routed) routed.crossOrigin = 'anonymous';
   let on = false, byRide = false, status = 'off', tuneT = 0;
 
   /* static while tuning: filtered noise, a little crackle */
   let ac = null, hiss = null;
+  function ctx() {
+    if (!ac) {
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older Safari */ } // play through the silent switch, like a music app
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (ac.state === 'suspended') ac.resume();
+    return ac;
+  }
+  function route() { // the routed player, through the gain (once: an element can only be wired up one time)
+    if (routedReady) return true;
+    try {
+      const c = ctx(); gain = c.createGain(); gain.gain.value = prefs.vol;
+      c.createMediaElementSource(routed).connect(gain); gain.connect(c.destination);
+      routedReady = true;
+    } catch { routedReady = false; }
+    return routedReady;
+  }
+  function setVolume() {
+    if (direct) direct.volume = audio === direct && !volumeWorks ? 1 : prefs.vol;
+    if (gain) gain.gain.setTargetAtTime(prefs.vol, ac.currentTime, 0.05);
+    if (hiss) hiss.g.gain.value = 0.12 * prefs.vol;
+  }
   function staticOn() {
     try {
-      if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
-      if (ac.state === 'suspended') ac.resume();
+      ctx();
       if (hiss) return;
       const b = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = b.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (Math.random() < 0.002 ? 3 : 1);
@@ -72,41 +102,52 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
   const label = (s) => `${tt(s.genre)} · ${tt(s.where)}`;
 
   function tune(i, fromRide = false) {
-    if (!audio) return;
+    if (!direct) return;
     i = ((i % STATIONS.length) + STATIONS.length) % STATIONS.length;
     if (!fromRide) { prefs.st = i; prefs.on = true; keep(); } // a choice you made is kept; a ride just plays the one you had
     const s = STATIONS[i];
     on = true; byRide = fromRide; status = 'tuning'; tuneT = performance.now();
     staticOn();
-    audio.src = s.url;
-    audio.volume = prefs.vol;
-    const p = audio.play();
-    if (p && p.catch) p.catch(() => { if (STATIONS[prefs.st] === s) failed(); });
+    play(s);
     showBanner(s.name, label(s));
     render(); onState();
   }
+  function play(s) {
+    const viaGain = !volumeWorks && !noCors.has(s.id) && route();
+    const el = viaGain ? routed : direct, other = viaGain ? direct : routed;
+    if (other && other.src) { other.pause(); other.removeAttribute('src'); other.load(); }
+    audio = el;
+    el.src = s.url;
+    setVolume();
+    const p = el.play();
+    if (p && p.catch) p.catch(() => { if (STATIONS[prefs.st] === s && audio === el) failed(); });
+  }
   function failed() {
+    // through the gain, a station that doesn't allow it fails: try it once more, straight
+    if (audio === routed && on && !noCors.has(STATIONS[prefs.st].id)) { noCors.add(STATIONS[prefs.st].id); play(STATIONS[prefs.st]); return; }
     status = 'fail'; staticOff();
     showBanner(STATIONS[prefs.st].name, tt('No signal · try another station'));
     render(); onState();
   }
   function off(fromRide = false) {
-    if (!audio || !on) return;
+    if (!direct || !on) return;
     on = false; byRide = false; status = 'off'; staticOff();
-    audio.pause(); audio.removeAttribute('src'); audio.load();
+    for (const el of [direct, routed]) if (el && el.getAttribute('src')) { el.pause(); el.removeAttribute('src'); el.load(); }
     if (!fromRide) { prefs.on = false; keep(); }
     showBanner(tt('Radio is off'), '');
     render(); onState();
   }
-  if (audio) {
-    audio.addEventListener('playing', () => { if (on) { status = 'on'; staticOff(); render(); onState(); } });
-    audio.addEventListener('error', () => { if (on) failed(); });
-    audio.addEventListener('stalled', () => { if (on && status === 'on') { status = 'tuning'; staticOn(); render(); } });
+  for (const el of [direct, routed]) {
+    if (!el) continue;
+    el.addEventListener('playing', () => { if (on && el === audio) { status = 'on'; staticOff(); render(); onState(); } });
+    el.addEventListener('error', () => { if (on && el === audio && el.getAttribute('src')) failed(); });
+    el.addEventListener('stalled', () => { if (on && el === audio && status === 'on') { status = 'tuning'; staticOn(); render(); } });
   }
 
-  /* the wheel (GTA-style): every station as a badge round a dial, Off at the top. Drag round the dial — the hand
-     follows your finger and the badge it points at lifts — and let go to tune; a scroll or the arrow keys turn it a
-     notch at a time. Each badge is a little picture of its music, no words. */
+  /* the wheel (GTA-style): every station as a badge round a dial, Off among them. Drag round the dial and the ring
+     of badges turns with your finger; the one that comes under the marker at the top lifts, and letting go tunes it
+     (the ring clicks into place). A scroll or the arrow keys turn it a notch at a time. Each badge is a little
+     picture of its music, no words. */
   const SLOTS = STATIONS.length + 1; // 0 is Off
   const ICON = {
     Chill: '<path d="M15 4a8 8 0 1 0 5 13A7 7 0 0 1 15 4z"/>',
@@ -132,24 +173,37 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
   };
   const POWER = '<path d="M12 3v8"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/>';
   const svg = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`;
+  const STEP = 360 / SLOTS;
   const angleOf = (slot) => (slot / SLOTS) * Math.PI * 2 - Math.PI / 2;
-  let pick = 0, handDeg = -90;
+  // the ring turns; the badge that comes round under the marker at the top is the one picked
+  let pick = 0, rot = 0;
   function build() {
     const ring = $('rwRing');
     ring.innerHTML = Array.from({ length: SLOTS }, (_, k) => {
       const a = angleOf(k), s = k ? STATIONS[k - 1] : null;
-      return `<span class="rw-st${s ? '' : ' off'}" data-slot="${k}" style="--x:${Math.cos(a).toFixed(3)};--y:${Math.sin(a).toFixed(3)};--h:${s ? s.hue : 0}">`
+      return `<span class="rw-st${s ? '' : ' off'}" data-slot="${k}" style="--x:${Math.cos(a).toFixed(3)};--y:${Math.sin(a).toFixed(3)}">`
         + svg(s ? ICON[s.genre] || ICON.World : POWER) + '</span>';
     }).join('');
   }
-  function point(slot, deg = null) {
-    pick = ((slot % SLOTS) + SLOTS) % SLOTS;
-    handDeg = deg != null ? deg : angleOf(pick) * 180 / Math.PI;
-    $('rwHand').style.setProperty('--a', handDeg + 'deg');
+  const slotOfRot = (r) => ((Math.round(-r / STEP) % SLOTS) + SLOTS) % SLOTS;
+  function turnTo(r) {
+    rot = r;
+    $('rwDial').style.setProperty('--rot', rot + 'deg');
+    const k = slotOfRot(rot);
+    if (k === pick && $('rwName').dataset.k === String(k)) return;
+    pick = k; $('rwName').dataset.k = String(k);
     for (const b of wheel.querySelectorAll('[data-slot]')) b.classList.toggle('pick', +b.dataset.slot === pick);
     const s = pick ? STATIONS[pick - 1] : null;
     $('rwName').textContent = s ? s.name : '';
     $('rwDial').setAttribute('aria-label', s ? `${s.name} · ${label(s)}` : tt('Radio is off'));
+    if (dragging && navigator.vibrate) navigator.vibrate(4); // a click for each notch
+  }
+  /** turn the ring the short way round until slot k sits under the marker */
+  function point(k) {
+    let r = -k * STEP;
+    while (r - rot > 180) r -= 360;
+    while (r - rot < -180) r += 360;
+    turnTo(r);
   }
   function choose(slot) { if (slot === 0) off(); else if (!on || slot - 1 !== prefs.st || status === 'fail') tune(slot - 1); }
   function render() {
@@ -164,41 +218,37 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
     wheel.hidden = !v; btn.setAttribute('aria-expanded', String(v));
     if (v) { render(); point(on ? prefs.st + 1 : 0); }
   }
-  let dragging = false, wheelT = 0;
+  let dragging = false, wheelT = 0, grab = 0, grabRot = 0;
   if (wheel) {
     build();
     const dial = $('rwDial');
-    const slotAt = (e) => {
+    const angleAt = (e) => {
       const r = dial.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
-      const a = Math.atan2(dy, dx);
-      return { slot: Math.round((((a + Math.PI / 2) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) / (Math.PI * 2) * SLOTS) % SLOTS, deg: a * 180 / Math.PI, far: Math.hypot(dx, dy) > r.width * 0.16 };
+      return { deg: Math.atan2(dy, dx) * 180 / Math.PI, far: Math.hypot(dx, dy) > r.width * 0.16 };
     };
     dial.addEventListener('pointerdown', (e) => {
       e.preventDefault(); e.stopPropagation();
-      const h = slotAt(e); if (!h.far) return; // the middle is just the name
+      const h = angleAt(e); if (!h.far) return; // the middle is just the name
       dragging = true; dial.classList.add('drag'); dial.setPointerCapture(e.pointerId);
-      // keep the hand's turn continuous (no spin the long way round at ±180°)
-      let d = h.deg; while (d - handDeg > 180) d -= 360; while (d - handDeg < -180) d += 360;
-      point(h.slot, d);
+      grab = h.deg; grabRot = rot;
     });
     dial.addEventListener('pointermove', (e) => {
       if (!dragging) return;
-      const h = slotAt(e);
-      let d = h.deg; while (d - handDeg > 180) d -= 360; while (d - handDeg < -180) d += 360;
-      point(h.slot, d);
+      let d = angleAt(e).deg - grab; // the ring turns with your finger, round and round
+      while (d > 180) { d -= 360; grab += 360; }
+      while (d < -180) { d += 360; grab -= 360; }
+      turnTo(grabRot + d);
     });
     const release = () => {
       if (!dragging) return;
       dragging = false; dial.classList.remove('drag');
-      let d = angleOf(pick) * 180 / Math.PI; while (d - handDeg > 180) d -= 360; while (d - handDeg < -180) d += 360;
-      point(pick, d); // the hand settles on the badge
+      turnTo(-Math.round(-rot / STEP) * STEP); // it clicks into place
       choose(pick);
     };
     dial.addEventListener('pointerup', release);
     dial.addEventListener('pointercancel', release);
     const notch = (n) => {
-      let d = angleOf(pick + n) * 180 / Math.PI; while (d - handDeg > 180) d -= 360; while (d - handDeg < -180) d += 360;
-      point(pick + n, d);
+      turnTo(-(Math.round(-rot / STEP) + n) * STEP);
       clearTimeout(wheelT); wheelT = setTimeout(() => choose(pick), 450);
     };
     dial.addEventListener('wheel', (e) => { e.preventDefault(); notch(e.deltaY > 0 ? 1 : -1); }, { passive: false });
@@ -207,11 +257,7 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
       if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') { notch(-1); e.preventDefault(); }
     });
     $('rwClose').addEventListener('click', (e) => { e.stopPropagation(); open(false); });
-    $('rwVol').addEventListener('input', (e) => {
-      prefs.vol = +e.target.value / 100; keep();
-      if (audio) audio.volume = prefs.vol;
-      if (hiss) hiss.g.gain.value = 0.12 * prefs.vol;
-    });
+    $('rwVol').addEventListener('input', (e) => { prefs.vol = +e.target.value / 100; keep(); setVolume(); });
     wheel.addEventListener('pointerdown', (e) => { if (e.target === wheel) open(false); });
     btn.addEventListener('click', (e) => { e.stopPropagation(); open(wheel.hidden); });
     addEventListener('keydown', (e) => {

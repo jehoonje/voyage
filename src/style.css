@@ -1257,29 +1257,27 @@ body.touring #radioBtn{display:none!important}
 #radioWheel{position:fixed;inset:0;z-index:46;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
   background:radial-gradient(circle at 50% 46%,rgba(6,8,12,.45),rgba(6,8,12,.88));padding:var(--st) 12px var(--sb);-webkit-user-select:none;user-select:none}
 #radioWheel[hidden]{display:none}
-/* the dial: a dark disc, a faint track for the badges, the hand from the middle to the one it points at */
-.rw-dial{--d:min(86vw,64vh,460px);--s:clamp(36px,calc(var(--d) * .118),54px);position:relative;width:var(--d);height:var(--d);border-radius:50%;touch-action:none;cursor:grab;outline:none;
-  background:radial-gradient(circle,rgba(14,16,20,.9) 0 34%,rgba(14,16,20,.55) 34% 62%,rgba(0,0,0,0) 62%);
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+/* the dial, in the HUD's own look: dark glass, white edges, amber for what is picked. The ring turns (--rot); the
+   badges turn back by the same amount so their pictures stay upright */
+.rw-dial{--d:min(86vw,64vh,460px);--s:clamp(32px,calc(var(--d) * .1),46px);--rot:0deg;position:relative;width:var(--d);height:var(--d);border-radius:50%;touch-action:none;cursor:grab;outline:none}
 .rw-dial:active{cursor:grabbing}
-.rw-dial::before{content:"";position:absolute;inset:calc(var(--s) * .62 - 2px);border-radius:50%;border:2px solid rgba(255,255,255,.07)}
-#rwRing{position:absolute;inset:0;pointer-events:none}
+.rw-dial::before{content:"";position:absolute;inset:calc(var(--s) * .62 - 1px);border-radius:50%;border:1px solid rgba(255,255,255,.18)}
+.rw-dial::after{content:"";position:absolute;left:50%;top:50%;width:calc(var(--d) * .44);height:calc(var(--d) * .44);transform:translate(-50%,-50%);
+  background:rgba(10,10,10,.62);border:2px solid rgba(255,255,255,.85)}
+#rwRing{position:absolute;inset:0;pointer-events:none;transform:rotate(var(--rot));transition:transform .18s cubic-bezier(.3,1.4,.5,1)}
+.rw-dial.drag #rwRing{transition:none}
 .rw-st{position:absolute;left:calc(50% + var(--x) * (var(--d) / 2 - var(--s) * .62) - var(--s) / 2);top:calc(50% + var(--y) * (var(--d) / 2 - var(--s) * .62) - var(--s) / 2);
-  width:var(--s);height:var(--s);border-radius:50%;display:grid;place-items:center;color:#fff;
-  background:radial-gradient(circle at 34% 28%,hsl(var(--h) 72% 60%),hsl(var(--h) 62% 34%) 62%,hsl(var(--h) 55% 22%));
-  box-shadow:0 3px 8px rgba(0,0,0,.55),inset 0 -3px 6px rgba(0,0,0,.25),inset 0 2px 3px rgba(255,255,255,.25);
-  transform:scale(.86);opacity:.72;transition:transform .14s ease,opacity .14s ease,box-shadow .14s ease}
-.rw-st svg{width:56%;height:56%;filter:drop-shadow(0 1px 1px rgba(0,0,0,.45))}
-.rw-st.off{background:radial-gradient(circle at 34% 28%,#5a5f66,#2a2d31 62%,#1b1d20)}
-.rw-st.pick{transform:scale(1.22);opacity:1;z-index:2;box-shadow:0 0 0 3px #fff,0 0 22px rgba(255,255,255,.45),0 4px 10px rgba(0,0,0,.6)}
-.rw-st.now:not(.pick){opacity:1;box-shadow:0 0 0 2px var(--amber),0 3px 8px rgba(0,0,0,.55)}
-.rw-hand{position:absolute;left:50%;top:50%;width:0;height:0;transform:rotate(var(--a,0deg));transition:transform .12s ease-out;pointer-events:none}
-.rw-dial.drag .rw-hand{transition:none}
-.rw-hand i{position:absolute;left:calc(var(--d) * .17);top:-2px;width:calc(var(--d) / 2 - var(--s) * 1.28 - var(--d) * .17);height:4px;border-radius:2px;
-  background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.85));box-shadow:0 0 10px rgba(255,255,255,.35)}
-.rw-hand i::after{content:"";position:absolute;right:-5px;top:-4px;border:6px solid transparent;border-left:8px solid #fff;border-right:0}
-.rw-now{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:calc(var(--d) * .58);text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none}
-.rw-now b{font:400 clamp(19px,calc(var(--d) * .068),30px)/1.05 var(--display);color:#fff;font-style:italic;text-shadow:0 2px 8px rgba(0,0,0,.6)}
+  width:var(--s);height:var(--s);display:grid;place-items:center;color:#fff;background:rgba(10,10,10,.72);border:2px solid rgba(255,255,255,.55);
+  transform:rotate(calc(var(--rot) * -1)) scale(.86);opacity:.8;transition:transform .18s ease,opacity .14s,background .14s,border-color .14s}
+.rw-dial.drag .rw-st{transition:opacity .14s,background .14s,border-color .14s}
+.rw-st svg{width:58%;height:58%}
+.rw-st.now:not(.pick){border-color:var(--amber);color:var(--amber);opacity:1}
+.rw-st.pick{transform:rotate(calc(var(--rot) * -1)) scale(1.2);opacity:1;z-index:2;background:var(--amber);border-color:#fff;color:var(--amber-ink)}
+/* the marker: an amber notch over the badge at the top */
+.rw-mark{position:absolute;left:50%;top:calc(var(--s) * .02 - 16px);transform:translateX(-50%);width:0;height:0;border:9px solid transparent;border-top:12px solid var(--amber);border-bottom:0;
+  filter:drop-shadow(0 2px 2px rgba(0,0,0,.6));pointer-events:none;z-index:3}
+.rw-now{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:calc(var(--d) * .4);z-index:1;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none}
+.rw-now b{font:400 clamp(17px,calc(var(--d) * .06),27px)/1.08 var(--display);color:#fff;text-transform:uppercase;letter-spacing:.01em}
 /* on air: an equaliser; tuning: the bars breathe slowly; no signal or off: flat */
 .rw-state{display:flex;gap:3px;align-items:flex-end;height:16px}
 .rw-state i{width:4px;height:3px;background:var(--amber);border-radius:1px}

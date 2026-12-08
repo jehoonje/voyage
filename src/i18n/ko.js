@@ -614,7 +614,7 @@ export default {
   'Too dangerous for you yet': '아직은 너무 위험해요', 'Hunting grounds open at Lv.{n} · you are Lv.{m}': '위험지역은 Lv.{n}부터 들어갈 수 있어요 · 지금 Lv.{m}',
   'Wolves and bears hunt here too · raise the scope with Aim': '늑대와 곰도 이곳에서 사냥해요 · 조준하기로 스코프를 올리세요',
   'Wolves and bears hunt here · a rifle would help': '늑대와 곰이 사는 곳이에요 · 사냥총이 있으면 좋아요',
-  'head': '머리', 'Aim': '조준하기', 'Dress the {animal}': '{animal} 손질하기',
+  'head': '머리', 'You have a hunting rifle now': '이제 사냥총을 갖고 다녀요', 'Raise the scope with Aim in a hunting ground': '위험지역에서 조준하기로 스코프를 올리세요', 'Aim': '조준하기', 'Dress the {animal}': '{animal} 손질하기',
   'Working the bolt…': '장전 중…', 'Lower': '내리기', 'Hold breath': '숨 참기', 'Fire': '발사', 'fire': '발사', 'hold breath': '숨 참기', 'lower': '내리기',
   'Too dangerous for you yet · it opens at Lv.6': '아직은 너무 위험해요 · Lv.6부터 들어갈 수 있어요',
   'Hunting Rifle': '사냥총', 'A walnut stock, a crystal-glassed scope': '호두나무 개머리판, 수정 렌즈 스코프',

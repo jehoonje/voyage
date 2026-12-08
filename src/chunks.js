@@ -205,9 +205,12 @@ export class ChunkManager {
     if (sync) { for (const q of this.queue) this.build(q[0], q[1]); this.queue = []; }
   }
 
-  /** build a few queued chunks per frame to avoid hitches */
+  /** build queued chunks a few at a time: at least one a frame, then more only while the frame's time allows
+   *  (a phone builds one; a quick computer two) — new ground comes in at the fogged edge, never all at once */
   pump(perFrame = 2) {
+    const t0 = performance.now(), budget = touch ? 3 : 5;
     for (let n = 0; n < perFrame && this.queue.length; n++) {
+      if (n > 0 && performance.now() - t0 > budget) break;
       const q = this.queue.shift();
       if (!this.chunks.has(q[0] + ',' + q[1])) this.build(q[0], q[1]);
     }

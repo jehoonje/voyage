@@ -17,12 +17,12 @@ import { zoneAt } from './zones.js';
 
 /* what each animal is like. hit: [bone, radius, drop] spheres for a shot (the head is the clean one) */
 export const SPECIES = {
-  deer: { name: 'Red deer', prey: true, hp: 1, walk: 1.3, run: 10.5, stride: 1.45, runStride: 3.4, flee: 36, herd: [2, 4], wide: 0.2,
+  deer: { name: 'Red deer', prey: true, hp: 1, walk: 1.3, run: 10.5, stride: 1.45, runStride: 3.4, flee: 26, herd: [2, 4], wide: 0.2,
     neckGraze: 1.05, hit: [['chest', 0.27, 0.05], ['spine', 0.25, 0.05], ['hips', 0.22, 0.06], ['head', 0.13, 0, 0.18]],
     loot: { meat: 3, hide: 1, antler: 1 }, xp: 45 },
-  rabbit: { name: 'Hare', prey: true, hp: 1, walk: 0.7, run: 8, stride: 0.5, runStride: 1.1, flee: 15, herd: [1, 3], wide: 0.07, hop: true,
+  rabbit: { name: 'Hare', prey: true, hp: 1, walk: 0.7, run: 8, stride: 0.5, runStride: 1.1, flee: 11, herd: [1, 3], wide: 0.07, hop: true,
     neckGraze: 0.55, hit: [['spine', 0.1, 0], ['chest', 0.08, 0], ['head', 0.06, 0, 0.05]], loot: { meat: 1 }, xp: 15 },
-  boar: { name: 'Wild boar', prey: true, hp: 2, walk: 1.0, run: 7.5, stride: 1.0, runStride: 2.2, flee: 24, herd: [2, 3], wide: 0.2,
+  boar: { name: 'Wild boar', prey: true, hp: 2, walk: 1.0, run: 7.5, stride: 1.0, runStride: 2.2, flee: 18, herd: [2, 3], wide: 0.2,
     neckGraze: 0.7, hit: [['chest', 0.3, 0.06], ['spine', 0.27, 0.06], ['hips', 0.22, 0.04], ['head', 0.16, 0, 0.22]],
     loot: { meat: 3, hide: 1 }, xp: 55 },
   wolf: { name: 'Grey wolf', predator: true, hp: 1, walk: 1.5, run: 11, stride: 1.3, runStride: 3.0, sight: 44, bite: 12, reach: 1.8, cool: 1.15,
@@ -104,7 +104,7 @@ export function createAnimals(scene, { protos = null } = {}) {
   const animals = [];
   const groups = new Map(); // cell key → { members, until? }
   const gone = new Map();   // cell key → time it may come back (hunted)
-  let scanT = 0, alarmAt = null;
+  let scanT = 0, alarmAt = null, warmed = false;
 
   /* ---------- making one ---------- */
   function make(kind, x, z, hdg, groupKey, zone) {
@@ -144,9 +144,9 @@ export function createAnimals(scene, { protos = null } = {}) {
     if (s.h < 1 || b === 'sea' || b === 'river') return null;
     const zone = zoneAt(cx, cz);
     const r = hash2(i * 31 + 7, j * 17 - 3), k = hash2(i * 5 - 11, j * 23 + 2);
-    if (zone) {
-      if (r > 0.55) return null;
-      if (k < 0.42) return { kind: hash2(i + 3, j * 7) < 0.72 ? 'wolf' : 'bear', zone };
+    if (zone) { // a hunting ground is thick with game: nearly every cell holds a herd or a pack
+      if (r > 0.92) return null;
+      if (k < 0.3) return { kind: hash2(i + 3, j * 7) < 0.72 ? 'wolf' : 'bear', zone };
       if (b === 'desert' || b === 'snow') return { kind: 'wolf', zone };
       return { kind: k < 0.72 ? 'deer' : k < 0.9 ? 'boar' : 'rabbit', zone };
     }
@@ -157,6 +157,7 @@ export function createAnimals(scene, { protos = null } = {}) {
     if (b === 'beach' || b === 'mountain' || b === 'snow') return k < 0.5 ? { kind: 'rabbit' } : null;
     return null;
   }
+  const life0 = (i, j) => !!zoneAt((i + 0.5) * SPAWN, (j + 0.5) * SPAWN);
   function scan(px, pz, now) {
     // let go of herds left far behind
     for (const [key, g] of groups) {
@@ -174,15 +175,17 @@ export function createAnimals(scene, { protos = null } = {}) {
       if (groups.has(key)) continue;
       if (gone.has(key) && gone.get(key) > now) continue;
       const cx = (i + 0.5) * SPAWN, cz = (j + 0.5) * SPAWN, d = Math.hypot(cx - px, cz - pz);
-      if (d > NEAR || d < 70) continue; // they come in out of sight, not under your feet
+      if (d > NEAR || d < (life0(i, j) ? 45 : 70)) continue; // they come in out of sight, not under your feet
       const life = cellLife(i, j);
       if (life) cells.push({ key, i, j, d, ...life });
     }
     cells.sort((a, b) => a.d - b.d);
+    let made = 0;
     for (const c of cells) {
-      if (animals.length >= MAX) break;
+      if (animals.length >= MAX || made >= 1) break; // one herd a scan: no frame has to build several bodies at once
       const sp = SPECIES[c.kind], [lo, hi] = sp.herd;
-      const n = lo + Math.floor(hash2(c.i * 9 + 1, c.j * 3 - 7) * (hi - lo + 1));
+      const extra = c.zone && sp.prey ? 1 + Math.floor(hash2(c.i - 5, c.j + 9) * 2) : 0; // bigger herds in the hunting grounds
+      const n = Math.min(lo + Math.floor(hash2(c.i * 9 + 1, c.j * 3 - 7) * (hi - lo + 1)) + extra, MAX - animals.length);
       const gx = (c.i + 0.2 + hash2(c.i, c.j * 13) * 0.6) * SPAWN, gz = (c.j + 0.2 + hash2(c.i * 13, c.j) * 0.6) * SPAWN;
       const members = [];
       for (let m = 0; m < n; m++) {
@@ -191,7 +194,7 @@ export function createAnimals(scene, { protos = null } = {}) {
         if (sample(x, z).h < 0.6) continue;
         members.push(make(c.kind, x, z, hash2(c.i + m, c.j) * Math.PI * 2, c.key, c.zone || null));
       }
-      if (members.length) groups.set(c.key, { members });
+      if (members.length) { groups.set(c.key, { members }); made++; }
     }
   }
 
@@ -452,7 +455,7 @@ export function createAnimals(scene, { protos = null } = {}) {
     update(dt, now, px, pz, ctx) {
       dt = Math.min(dt, 0.1);
       scanT += dt;
-      if (scanT > 0.8) { scanT = 0; scan(px, pz, Date.now()); }
+      if (scanT > 0.4) { scanT = 0; scan(px, pz, Date.now()); }
       if (alarmAt && performance.now() > alarmAt.until) alarmAt = null;
       for (let i = animals.length - 1; i >= 0; i--) {
         const a = animals[i];
@@ -466,6 +469,16 @@ export function createAnimals(scene, { protos = null } = {}) {
         if (sh !== a.shadow) { a.shadow = sh; for (const m of a.meshes) m.castShadow = sh; }
         place(a);
       }
+    },
+    /** get each animal's shaders built before the first one walks in (no hitch the first time a wolf shows up) */
+    warm(renderer, camera) {
+      if (!ready || warmed) return;
+      warmed = true;
+      const tmp = new THREE.Group(); tmp.position.set(0, -500, 0);
+      for (const k of KINDS) if (proto[k]) tmp.add(cloneSkinned(proto[k]));
+      scene.add(tmp);
+      const done = () => { scene.remove(tmp); tmp.traverse((m) => { if (m.isSkinnedMesh) m.skeleton.dispose(); }); };
+      if (renderer.compileAsync) renderer.compileAsync(tmp, camera, scene).then(done, done); else { renderer.compile(tmp, camera, scene); done(); }
     },
     /** testing aid: a few of a kind right here */
     spawnHere(kind, x, z, n = 1) {
