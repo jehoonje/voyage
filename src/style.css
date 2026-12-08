@@ -1254,33 +1254,46 @@ body.breath-out #scope .sc-bb i{background:#ff8a6a}
 #radioBtn.on svg circle{animation:rd-pulse 1.1s ease-in-out infinite}
 @keyframes rd-pulse{50%{opacity:.35}}
 body.touring #radioBtn{display:none!important}
-#radioWheel{position:fixed;inset:0;z-index:46;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
-  background:radial-gradient(circle at 50% 45%,rgba(8,10,14,.55),rgba(8,10,14,.86));padding:var(--st) 12px var(--sb)}
+#radioWheel{position:fixed;inset:0;z-index:46;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+  background:radial-gradient(circle at 50% 46%,rgba(6,8,12,.45),rgba(6,8,12,.88));padding:var(--st) 12px var(--sb);-webkit-user-select:none;user-select:none}
 #radioWheel[hidden]{display:none}
-.rw-dial{--d:min(80vw,58vh,420px);position:relative;width:var(--d);height:var(--d);border-radius:50%;
-  background:radial-gradient(circle,rgba(255,255,255,.04) 0 58%,rgba(255,255,255,.08) 58% 59%,rgba(0,0,0,0) 59%);box-shadow:0 0 0 1px rgba(255,255,255,.12)}
-#rwRing{position:absolute;inset:0}
-.rw-st{--s:clamp(34px,calc(var(--d) * .115),48px);position:absolute;left:calc(50% + var(--x) * (var(--d) / 2 - var(--s) * .62) - var(--s) / 2);top:calc(50% + var(--y) * (var(--d) / 2 - var(--s) * .62) - var(--s) / 2);
-  width:var(--s);height:var(--s);border-radius:50%;border:2px solid rgba(255,255,255,.35);cursor:pointer;padding:0;
-  background:radial-gradient(circle at 35% 30%,hsl(var(--h) 70% 62%),hsl(var(--h) 55% 30%));color:#fff;font:400 12px/1 var(--num);
-  box-shadow:0 2px 6px rgba(0,0,0,.5);transition:transform .12s}
-.rw-st i{font-style:normal;font:500 9.5px/1.05 system-ui,sans-serif;letter-spacing:-.02em;text-shadow:0 1px 2px rgba(0,0,0,.7);display:block;padding:0 2px;word-break:keep-all;overflow-wrap:anywhere}
-.rw-st:hover,.rw-st:focus-visible{transform:scale(1.15);outline:none}
-.rw-st.now{border-color:var(--amber);box-shadow:0 0 0 3px rgba(242,181,60,.55),0 0 18px rgba(242,181,60,.6)}
-.rw-off{position:absolute;left:50%;top:27%;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%;border:2px solid rgba(255,255,255,.4);
-  background:rgba(20,20,20,.7);color:#ddd;cursor:pointer;display:grid;place-items:center}
-.rw-off svg{width:20px;height:20px}
-.rw-off.now{border-color:var(--amber);color:var(--amber)}
-.rw-now{position:absolute;left:50%;top:55%;transform:translate(-50%,-50%);width:62%;text-align:center;display:flex;flex-direction:column;gap:5px;pointer-events:none}
-.rw-now b{font:400 clamp(18px,calc(var(--d) * .07),28px)/1.05 var(--display);color:#fff;font-style:italic}
-.rw-now small{font-size:12px;color:rgba(255,255,255,.75)}
-.rw-now em{font-style:normal;font-size:11px;color:var(--amber);min-height:13px}
-.rw-ctl{display:flex;align-items:center;gap:12px}
-.rw-ctl button{width:40px;height:40px;border:2px solid rgba(255,255,255,.45);background:rgba(10,10,10,.6);color:#fff;font-size:22px;cursor:pointer}
-.rw-vol{display:flex;align-items:center;gap:8px;font-size:12px;color:#ddd}
-.rw-vol input{width:min(46vw,200px);accent-color:var(--amber)}
-.rw-ride{display:flex;align-items:center;gap:8px;font-size:12px;color:#ddd}
-.rw-ride input{accent-color:var(--amber)}
+/* the dial: a dark disc, a faint track for the badges, the hand from the middle to the one it points at */
+.rw-dial{--d:min(86vw,64vh,460px);--s:clamp(36px,calc(var(--d) * .118),54px);position:relative;width:var(--d);height:var(--d);border-radius:50%;touch-action:none;cursor:grab;outline:none;
+  background:radial-gradient(circle,rgba(14,16,20,.9) 0 34%,rgba(14,16,20,.55) 34% 62%,rgba(0,0,0,0) 62%);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.rw-dial:active{cursor:grabbing}
+.rw-dial::before{content:"";position:absolute;inset:calc(var(--s) * .62 - 2px);border-radius:50%;border:2px solid rgba(255,255,255,.07)}
+#rwRing{position:absolute;inset:0;pointer-events:none}
+.rw-st{position:absolute;left:calc(50% + var(--x) * (var(--d) / 2 - var(--s) * .62) - var(--s) / 2);top:calc(50% + var(--y) * (var(--d) / 2 - var(--s) * .62) - var(--s) / 2);
+  width:var(--s);height:var(--s);border-radius:50%;display:grid;place-items:center;color:#fff;
+  background:radial-gradient(circle at 34% 28%,hsl(var(--h) 72% 60%),hsl(var(--h) 62% 34%) 62%,hsl(var(--h) 55% 22%));
+  box-shadow:0 3px 8px rgba(0,0,0,.55),inset 0 -3px 6px rgba(0,0,0,.25),inset 0 2px 3px rgba(255,255,255,.25);
+  transform:scale(.86);opacity:.72;transition:transform .14s ease,opacity .14s ease,box-shadow .14s ease}
+.rw-st svg{width:56%;height:56%;filter:drop-shadow(0 1px 1px rgba(0,0,0,.45))}
+.rw-st.off{background:radial-gradient(circle at 34% 28%,#5a5f66,#2a2d31 62%,#1b1d20)}
+.rw-st.pick{transform:scale(1.22);opacity:1;z-index:2;box-shadow:0 0 0 3px #fff,0 0 22px rgba(255,255,255,.45),0 4px 10px rgba(0,0,0,.6)}
+.rw-st.now:not(.pick){opacity:1;box-shadow:0 0 0 2px var(--amber),0 3px 8px rgba(0,0,0,.55)}
+.rw-hand{position:absolute;left:50%;top:50%;width:0;height:0;transform:rotate(var(--a,0deg));transition:transform .12s ease-out;pointer-events:none}
+.rw-dial.drag .rw-hand{transition:none}
+.rw-hand i{position:absolute;left:calc(var(--d) * .17);top:-2px;width:calc(var(--d) / 2 - var(--s) * 1.28 - var(--d) * .17);height:4px;border-radius:2px;
+  background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.85));box-shadow:0 0 10px rgba(255,255,255,.35)}
+.rw-hand i::after{content:"";position:absolute;right:-5px;top:-4px;border:6px solid transparent;border-left:8px solid #fff;border-right:0}
+.rw-now{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:calc(var(--d) * .58);text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none}
+.rw-now b{font:400 clamp(19px,calc(var(--d) * .068),30px)/1.05 var(--display);color:#fff;font-style:italic;text-shadow:0 2px 8px rgba(0,0,0,.6)}
+/* on air: an equaliser; tuning: the bars breathe slowly; no signal or off: flat */
+.rw-state{display:flex;gap:3px;align-items:flex-end;height:16px}
+.rw-state i{width:4px;height:3px;background:var(--amber);border-radius:1px}
+.rw-state.on i{animation:rw-eq .9s ease-in-out infinite}
+.rw-state.on i:nth-child(2){animation-delay:-.3s}.rw-state.on i:nth-child(3){animation-delay:-.6s}.rw-state.on i:nth-child(4){animation-delay:-.15s}
+.rw-state.tuning i{animation:rw-eq 2.2s ease-in-out infinite;opacity:.55}
+.rw-state.tuning i:nth-child(2){animation-delay:-.5s}.rw-state.tuning i:nth-child(3){animation-delay:-1s}.rw-state.tuning i:nth-child(4){animation-delay:-1.5s}
+.rw-state.fail i{background:#d8442e}
+.rw-state.off i{background:rgba(255,255,255,.3)}
+@keyframes rw-eq{0%,100%{height:3px}50%{height:16px}}
+@media (prefers-reduced-motion:reduce){.rw-state i{animation:none!important;height:9px}}
+.rw-vol{display:flex;align-items:center;gap:10px;color:#ddd}
+.rw-vol svg{width:22px;height:22px;flex:none}
+.rw-vol input{width:min(58vw,240px);accent-color:var(--amber)}
 #rwClose{position:absolute;right:calc(14px + var(--sr));top:calc(14px + var(--st))}
 #radioBanner{position:fixed;left:50%;top:calc(var(--edge) + var(--st) + 64px);transform:translate(-50%,-14px);z-index:29;pointer-events:none;opacity:0;
   display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;text-shadow:0 2px 6px rgba(0,0,0,.7)}

@@ -229,19 +229,18 @@
     <button id="scFire" type="button" class="sc-fire" data-i18n>Fire</button>
     <p class="sc-hint kb"><kbd>F</kbd> <span data-i18n>fire</span> · <kbd>Shift</kbd> <span data-i18n>hold breath</span> · <kbd>Q</kbd> <span data-i18n>lower</span></p>
   </div>
-  <!-- the radio: a wheel of stations, and the name of the one that comes on -->
+  <!-- the radio: a GTA-style wheel — every station's badge round a dial, Off at the top; turn the dial (drag round
+       it, or scroll) and let go to tune -->
   <div id="radioWheel" hidden>
-    <div class="rw-dial">
+    <div id="rwDial" class="rw-dial" role="listbox" aria-label="Radio" data-i18n-aria tabindex="0">
       <div id="rwRing"></div>
-      <button type="button" id="rwOff" class="rw-off" aria-label="Radio off" data-i18n-aria><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/></svg></button>
-      <div class="rw-now"><b id="rwName"></b><small id="rwSub"></small><em id="rwState"></em></div>
+      <div id="rwHand" class="rw-hand" aria-hidden="true"><i></i></div>
+      <div class="rw-now"><b id="rwName"></b><span id="rwState" class="rw-state" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
     </div>
-    <div class="rw-ctl">
-      <button type="button" id="rwPrev" aria-label="Previous station" data-i18n-aria>‹</button>
-      <label class="rw-vol"><span data-i18n>Volume</span><input type="range" id="rwVol" min="0" max="100" step="1"></label>
-      <button type="button" id="rwNext" aria-label="Next station" data-i18n-aria>›</button>
-    </div>
-    <label class="rw-ride"><input type="checkbox" id="rwRide"><span data-i18n>Turn on when I get on a ride</span></label>
+    <label class="rw-vol" aria-label="Volume" data-i18n-aria>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 10h4l5-4v12l-5-4H4z"/><path d="M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg>
+      <input type="range" id="rwVol" min="0" max="100" step="1">
+    </label>
     <button type="button" id="rwClose" class="close-x" aria-label="Close" data-i18n-aria>✕</button>
   </div>
   <div id="radioBanner" aria-live="polite"><b></b><small></small></div>

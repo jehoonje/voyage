@@ -1,10 +1,11 @@
-// The radio: twenty real stations from round the world, one for each kind of music, picked on a wheel the way you
-// pick a station in a car in GTA. It comes on by itself when you get on a ride (and goes off when you get down, if
-// that is what turned it on); on foot you can turn it on from its button. Tuning hisses with static until the
-// station's stream comes in; a station that won't answer says so and you can turn the dial on.
+// The radio: twenty real stations from round the world, one for each kind of music, picked on a dial the way you
+// pick a station in a car in GTA — each station a badge with a little picture of its music round the wheel, Off at
+// the top; drag round it and let go. It comes on by itself when you get on a ride and goes off when you get down;
+// on foot you can turn it on from its button. Tuning hisses with static until the station's stream comes in; a
+// station that won't answer says so and you can turn the dial on.
 //
 // The streams are the stations' own free public streams (https, played by an <audio> element — no API, no key).
-// The last station, the volume and whether rides turn it on are kept on this device.
+// Until you choose: the indie station at a fifth of full volume. What you choose is kept on this device.
 
 export const STATIONS = [
   { id: 'groove', name: 'Groove Salad', genre: 'Chill', where: 'USA', url: 'https://ice1.somafm.com/groovesalad-128-mp3', hue: 160 },
@@ -33,7 +34,8 @@ const KEY = 'echo-radio';
 export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
   const $ = (id) => document.getElementById(id);
   const wheel = $('radioWheel'), btn = $('radioBtn'), banner = $('radioBanner');
-  let prefs = { st: 0, vol: 0.7, ride: true, on: false };
+  // until you choose otherwise: the indie station, quietly (a fifth of full volume)
+  let prefs = { st: Math.max(0, STATIONS.findIndex((s) => s.id === 'current')), vol: 0.2, ride: true, on: false };
   try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* defaults */ }
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch { /* not kept */ } };
 
@@ -72,7 +74,7 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
   function tune(i, fromRide = false) {
     if (!audio) return;
     i = ((i % STATIONS.length) + STATIONS.length) % STATIONS.length;
-    prefs.st = i; prefs.on = true; keep();
+    if (!fromRide) { prefs.st = i; prefs.on = true; keep(); } // a choice you made is kept; a ride just plays the one you had
     const s = STATIONS[i];
     on = true; byRide = fromRide; status = 'tuning'; tuneT = performance.now();
     staticOn();
@@ -89,8 +91,7 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
     render(); onState();
   }
   function off(fromRide = false) {
-    if (!audio) return;
-    if (fromRide && !byRide) return; // you turned it on yourself: getting down from a ride leaves it playing
+    if (!audio || !on) return;
     on = false; byRide = false; status = 'off'; staticOff();
     audio.pause(); audio.removeAttribute('src'); audio.load();
     if (!fromRide) { prefs.on = false; keep(); }
@@ -103,50 +104,114 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
     audio.addEventListener('stalled', () => { if (on && status === 'on') { status = 'tuning'; staticOn(); render(); } });
   }
 
-  /* the wheel: the stations round a ring, Off in the middle */
+  /* the wheel (GTA-style): every station as a badge round a dial, Off at the top. Drag round the dial — the hand
+     follows your finger and the badge it points at lifts — and let go to tune; a scroll or the arrow keys turn it a
+     notch at a time. Each badge is a little picture of its music, no words. */
+  const SLOTS = STATIONS.length + 1; // 0 is Off
+  const ICON = {
+    Chill: '<path d="M15 4a8 8 0 1 0 5 13A7 7 0 0 1 15 4z"/>',
+    Ambient: '<path d="M3 12c2-3 4-3 6 0s4 3 6 0 4-3 6 0"/><path d="M3 17c2-3 4-3 6 0s4 3 6 0 4-3 6 0" opacity=".55"/><path d="M3 7c2-3 4-3 6 0s4 3 6 0 4-3 6 0" opacity=".55"/>',
+    Balearic: '<circle cx="12" cy="10" r="4"/><path d="M12 2.5v1.5M5.6 5.6l1 1M18.4 5.6l-1 1M3 17c2-1.6 4-1.6 6 0s4 1.6 6 0 4-1.6 6 0M5 21c1.6-1 3.4-1 5 0s3.4 1 5 0 3.4-1 4 0"/>',
+    Lounge: '<path d="M5 4h14l-7 8z"/><path d="M12 12v8M8 20h8M15 4l3-2"/>',
+    Eclectic: '<path d="M12 3l2.3 5.6 6 .5-4.6 3.9 1.4 5.9L12 15.8 6.9 18.9l1.4-5.9L3.7 9.1l6-.5z"/>',
+    Indie: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="8.5" cy="12" r="2"/><circle cx="15.5" cy="12" r="2"/><path d="M10.5 12h3M7 18l2-3h6l2 3"/>',
+    'Rock & more': '<path d="M13 2L5 13h6l-1 9 8-12h-6z"/>',
+    Rock: '<path d="M14 3l4 4-6 6"/><path d="M12 13l-1.5-1.5c-2-2-5-1-5.5 1.5-.3 1.5-2 2-2 4 0 2.5 2.5 4.5 5 4 2-.4 2.5-2 4-2.3 2.5-.5 3.5-3.5 1.5-5.5z"/><circle cx="8.5" cy="16" r="1.3"/>',
+    Metal: '<path d="M12 21c-4 0-7-2.6-7-6.5 0-3 2-5 3-7 .4 2 1.5 3 2.5 3.4C10 7 11.5 4.5 14 3c-.5 3 1 4.5 2.5 6.5 1.2 1.5 2.5 3 2.5 5 0 3.9-3 6.5-7 6.5z"/>',
+    Jazz: '<path d="M3 9.5h3.5l2-1h6l6-4.5v14l-6-4.5h-6l-2-1H3z"/><path d="M10 13.5v3.5M12.5 13.5v3.5M15 13.5v3.5"/>',
+    'Afro jazz': '<path d="M5 4h14c0 3-3 5-5 6v1c2 1 3 4 3 9H7c0-5 1-8 3-9v-1C8 9 5 7 5 4z"/><path d="M5 4c3 1.3 11 1.3 14 0M9 15l6 0"/>',
+    'Funk & soul': '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 6.5a5.5 5.5 0 0 1 5.5 5.5" opacity=".6"/>',
+    'Hip-hop': '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/>',
+    Electronic: '<path d="M2 12h3l2-6 3 12 3-14 3 12 2-4h4"/>',
+    Reggae: '<path d="M12 21V11"/><path d="M12 11c-1-4-4-6-8-6 1 3 4 5 8 6zM12 11c1-4 4-6 8-6-1 3-4 5-8 6zM12 11c-2-3-2-6 0-8 2 2 2 5 0 8z"/>',
+    World: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 3.8 5.5 3.8 9S14.6 18.5 12 21c-2.6-2.5-3.8-5.5-3.8-9S9.4 5.5 12 3z"/>',
+    Classical: '<path d="M9 18V6l10-2v12"/><circle cx="7" cy="18" r="2.5"/><circle cx="17" cy="16" r="2.5"/>',
+    Folk: '<circle cx="9" cy="16" r="4.5"/><circle cx="9" cy="16" r="1.3"/><path d="M12 12.5L19 5.5M17.5 3.5l3 3"/>',
+    'J-pop': '<path d="M12 12c-1.5-2.5-1.5-5 0-7 1.5 2 1.5 4.5 0 7zM12 12c2-2 4.5-2.7 7-2-.8 2.4-3.3 3-7 2zM12 12c2.6.8 4 3 4 5.7-2.6.2-4-2-4-5.7zM12 12c0 3.7-1.4 5.9-4 5.7 0-2.7 1.4-4.9 4-5.7zM12 12c-3.7 1-6.2.4-7-2 2.5-.7 5 0 7 2z"/>',
+    'K-pop': '<path d="M12 20s-7-4.4-7-9.5A4 4 0 0 1 12 8a4 4 0 0 1 7 2.5C19 15.6 12 20 12 20z"/><path d="M9 4.5l1 1.5M15 4.5l-1 1.5M12 3v2"/>',
+  };
+  const POWER = '<path d="M12 3v8"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/>';
+  const svg = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`;
+  const angleOf = (slot) => (slot / SLOTS) * Math.PI * 2 - Math.PI / 2;
+  let pick = 0, handDeg = -90;
   function build() {
-    const ring = $('rwRing'), n = STATIONS.length;
-    ring.innerHTML = STATIONS.map((s, i) => {
-      const a = (i / n) * Math.PI * 2 - Math.PI / 2;
-      return `<button type="button" class="rw-st" data-st="${i}" style="--x:${Math.cos(a).toFixed(3)};--y:${Math.sin(a).toFixed(3)};--h:${s.hue}" aria-label="${s.name}">`
-        + `<i>${tt(s.genre)}</i></button>`;
+    const ring = $('rwRing');
+    ring.innerHTML = Array.from({ length: SLOTS }, (_, k) => {
+      const a = angleOf(k), s = k ? STATIONS[k - 1] : null;
+      return `<span class="rw-st${s ? '' : ' off'}" data-slot="${k}" style="--x:${Math.cos(a).toFixed(3)};--y:${Math.sin(a).toFixed(3)};--h:${s ? s.hue : 0}">`
+        + svg(s ? ICON[s.genre] || ICON.World : POWER) + '</span>';
     }).join('');
-    for (const b of ring.querySelectorAll('[data-st]')) {
-      b.addEventListener('pointerenter', () => peek(+b.dataset.st));
-      b.addEventListener('click', (e) => { e.stopPropagation(); tune(+b.dataset.st); });
-    }
   }
-  function peek(i) {
-    const s = i < 0 ? null : STATIONS[i];
-    $('rwName').textContent = s ? s.name : tt('Radio is off');
-    $('rwSub').textContent = s ? label(s) : tt('Pick a station');
+  function point(slot, deg = null) {
+    pick = ((slot % SLOTS) + SLOTS) % SLOTS;
+    handDeg = deg != null ? deg : angleOf(pick) * 180 / Math.PI;
+    $('rwHand').style.setProperty('--a', handDeg + 'deg');
+    for (const b of wheel.querySelectorAll('[data-slot]')) b.classList.toggle('pick', +b.dataset.slot === pick);
+    const s = pick ? STATIONS[pick - 1] : null;
+    $('rwName').textContent = s ? s.name : '';
+    $('rwDial').setAttribute('aria-label', s ? `${s.name} · ${label(s)}` : tt('Radio is off'));
   }
+  function choose(slot) { if (slot === 0) off(); else if (!on || slot - 1 !== prefs.st || status === 'fail') tune(slot - 1); }
   function render() {
-    for (const b of wheel.querySelectorAll('[data-st]')) b.classList.toggle('now', on && +b.dataset.st === prefs.st);
-    $('rwOff').classList.toggle('now', !on);
-    peek(on ? prefs.st : -1);
-    $('rwState').textContent = !on ? '' : status === 'tuning' ? tt('Tuning…') : status === 'fail' ? tt('No signal') : tt('On air');
+    for (const b of wheel.querySelectorAll('[data-slot]')) b.classList.toggle('now', on ? +b.dataset.slot === prefs.st + 1 : +b.dataset.slot === 0);
+    if (!wheel.hidden && !dragging) point(on ? prefs.st + 1 : 0);
+    $('rwState').className = 'rw-state ' + (!on ? 'off' : status);
     $('rwVol').value = Math.round(prefs.vol * 100);
-    $('rwRide').checked = prefs.ride;
     btn.classList.toggle('on', on);
     btn.setAttribute('aria-pressed', String(on));
   }
   function open(v) {
     wheel.hidden = !v; btn.setAttribute('aria-expanded', String(v));
-    if (v) render();
+    if (v) { render(); point(on ? prefs.st + 1 : 0); }
   }
+  let dragging = false, wheelT = 0;
   if (wheel) {
     build();
-    $('rwOff').addEventListener('click', (e) => { e.stopPropagation(); off(); });
+    const dial = $('rwDial');
+    const slotAt = (e) => {
+      const r = dial.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      const a = Math.atan2(dy, dx);
+      return { slot: Math.round((((a + Math.PI / 2) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) / (Math.PI * 2) * SLOTS) % SLOTS, deg: a * 180 / Math.PI, far: Math.hypot(dx, dy) > r.width * 0.16 };
+    };
+    dial.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const h = slotAt(e); if (!h.far) return; // the middle is just the name
+      dragging = true; dial.classList.add('drag'); dial.setPointerCapture(e.pointerId);
+      // keep the hand's turn continuous (no spin the long way round at ±180°)
+      let d = h.deg; while (d - handDeg > 180) d -= 360; while (d - handDeg < -180) d += 360;
+      point(h.slot, d);
+    });
+    dial.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const h = slotAt(e);
+      let d = h.deg; while (d - handDeg > 180) d -= 360; while (d - handDeg < -180) d += 360;
+      point(h.slot, d);
+    });
+    const release = () => {
+      if (!dragging) return;
+      dragging = false; dial.classList.remove('drag');
+      let d = angleOf(pick) * 180 / Math.PI; while (d - handDeg > 180) d -= 360; while (d - handDeg < -180) d += 360;
+      point(pick, d); // the hand settles on the badge
+      choose(pick);
+    };
+    dial.addEventListener('pointerup', release);
+    dial.addEventListener('pointercancel', release);
+    const notch = (n) => {
+      let d = angleOf(pick + n) * 180 / Math.PI; while (d - handDeg > 180) d -= 360; while (d - handDeg < -180) d += 360;
+      point(pick + n, d);
+      clearTimeout(wheelT); wheelT = setTimeout(() => choose(pick), 450);
+    };
+    dial.addEventListener('wheel', (e) => { e.preventDefault(); notch(e.deltaY > 0 ? 1 : -1); }, { passive: false });
+    dial.addEventListener('keydown', (e) => {
+      if (e.code === 'ArrowRight' || e.code === 'ArrowDown') { notch(1); e.preventDefault(); }
+      if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') { notch(-1); e.preventDefault(); }
+    });
     $('rwClose').addEventListener('click', (e) => { e.stopPropagation(); open(false); });
-    $('rwPrev').addEventListener('click', (e) => { e.stopPropagation(); tune(prefs.st - 1); });
-    $('rwNext').addEventListener('click', (e) => { e.stopPropagation(); tune(prefs.st + 1); });
     $('rwVol').addEventListener('input', (e) => {
       prefs.vol = +e.target.value / 100; keep();
       if (audio) audio.volume = prefs.vol;
       if (hiss) hiss.g.gain.value = 0.12 * prefs.vol;
     });
-    $('rwRide').addEventListener('change', (e) => { prefs.ride = e.target.checked; keep(); });
     wheel.addEventListener('pointerdown', (e) => { if (e.target === wheel) open(false); });
     btn.addEventListener('click', (e) => { e.stopPropagation(); open(wheel.hidden); });
     addEventListener('keydown', (e) => {
@@ -164,9 +229,10 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
     get status() { return status; },
     open, tune, off,
     get isOpen() { return wheel && !wheel.hidden; },
-    /** you got on a ride: on comes the station you had (GTA-style), unless you turned that off */
+    get prefs() { return { ...prefs }; },
+    /** you got on a ride: on comes the station you had (GTA-style) */
     rideOn() { if (prefs.ride && !on) tune(prefs.st, true); },
-    /** you got down: the ride's radio goes off with it */
+    /** you got down: the radio goes off with the ride */
     rideOff() { off(true); },
     /** stalled too long: say so (a stream that never answers fires no error) */
     update() { if (on && status === 'tuning' && performance.now() - tuneT > 9000) failed(); },
