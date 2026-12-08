@@ -1353,13 +1353,12 @@ body.touring #radioNow{display:none!important}
 #pcard[hidden]{display:none}
 /* a tap on someone's avatar: a small bubble over their head */
 #pchip{position:fixed;z-index:41;display:flex;align-items:stretch;gap:0;max-width:calc(100vw - 16px);background:rgba(10,10,10,.92);border:2px solid #fff;
-  box-shadow:0 6px 18px rgba(0,0,0,.4);animation:pk-in .18s ease both}
+  box-shadow:0 6px 18px rgba(0,0,0,.4)}
 #pchip[hidden]{display:none}
 #pchip button{border:0;background:none;color:#fff;font:400 13px/1.1 var(--display);padding:7px 10px;cursor:pointer;white-space:nowrap}
 #pchip .pk-name{max-width:120px;overflow:hidden;text-overflow:ellipsis;border-right:2px solid rgba(255,255,255,.25)}
 #pchip .pk-fr{color:#0a0a0a;background:var(--amber)}
 #pchip .pk-fr:disabled{background:none;color:rgba(255,255,255,.65);cursor:default}
-@keyframes pk-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 #pcard .pc-who{display:flex;align-items:center;gap:10px}
 #pcard .pc-who b{flex:1;min-width:0;font:400 20px/1.1 var(--display);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #pcard .av{display:grid;place-items:center;width:34px;height:34px;flex:none;background:var(--amber);color:#0a0a0a;font:400 18px/1 var(--display);font-style:normal}
