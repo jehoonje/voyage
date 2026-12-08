@@ -37,6 +37,7 @@ const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)
 const SPAWN = 90, NEAR = 230, FAR = 320, MAX = touch ? 14 : 20, GONE_MS = 10 * 60 * 1000;
 const SHADOW_M = touch ? 45 : 70; // only animals this close cast shadows (each one is drawn again into the shadow maps)
 const POOL = 6; // bodies of each kind kept for reuse
+const SIZE = 1.15; // every animal a little bigger than life: easier to see (and to hit) out in the grass
 const LAMP_FEAR = 40; // m: a lit lantern sends wolves off this far (they won't come in while it burns)
 
 const tq = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -160,7 +161,7 @@ export function createAnimals(scene, { protos = null } = {}) {
     const { holder, root, bones, rest, meshes, mark } = body(kind);
     for (const n in bones) bones[n].quaternion.copy(rest[n]);
     for (const m of meshes) m.castShadow = true;
-    const scale = kind === 'deer' ? 0.92 + hash2(x | 0, z | 0) * 0.16 : kind === 'bear' ? 0.9 + hash2(x | 0, z | 0) * 0.2 : 0.95 + hash2(x | 0, z | 0) * 0.1;
+    const scale = SIZE * (kind === 'deer' ? 0.92 + hash2(x | 0, z | 0) * 0.16 : kind === 'bear' ? 0.9 + hash2(x | 0, z | 0) * 0.2 : 0.95 + hash2(x | 0, z | 0) * 0.1);
     holder.scale.setScalar(scale);
     holder.position.set(x, sample(x, z).h, z); holder.rotation.set(0, hdg, 0);
     scene.add(holder);
@@ -333,7 +334,14 @@ export function createAnimals(scene, { protos = null } = {}) {
     const sp = a.sp, d = Math.hypot(a.x - px, a.z - pz);
     const scare = sp.flee * (ctx.running ? 1.35 : ctx.riding ? 1.6 : 1) * (ctx.crouch ? 0.6 : 1);
     const alarmed = alarmAt && Math.hypot(alarmAt.x - a.x, alarmAt.z - a.z) < alarmAt.r;
-    if (a.state !== 'flee' && (d < scare || alarmed)) { a.state = 'flee'; a.t = 7 + Math.random() * 4; }
+    if (a.state !== 'flee' && (d < scare || alarmed)) {
+      // a deer doesn't always bolt: about half stand and watch you instead — until you come right up, or a shot
+      if (a.kind === 'deer' && !alarmed && d > scare * 0.4) {
+        if (a.calm === undefined) a.calm = Math.random() < 0.5;
+        if (!a.calm) { a.state = 'flee'; a.t = 7 + Math.random() * 4; }
+        else if (a.state !== 'alert') { a.state = 'alert'; a.t = 2 + Math.random() * 3; }
+      } else { a.state = 'flee'; a.t = 7 + Math.random() * 4; }
+    }
     a.t -= dt;
     if (a.state === 'flee') {
       a.want = Math.atan2(a.x - px, a.z - pz) + Math.sin(a.seed + a.t * 0.7) * 0.4;
@@ -343,7 +351,7 @@ export function createAnimals(scene, { protos = null } = {}) {
     } else if (a.state === 'alert') {
       go(a, dt, 0, 5);
       a.want = Math.atan2(px - a.x, pz - a.z); steer(a, dt, 1.5); // turns to look at you
-      if (a.t < 0) { a.state = d < scare * 1.7 ? 'alert' : 'graze'; a.t = 3 + Math.random() * 5; }
+      if (a.t < 0) { a.state = d < scare * 1.7 ? 'alert' : 'graze'; a.t = 3 + Math.random() * 5; if (a.state === 'graze') a.calm = undefined; } // settled: next time, it may go either way
     } else if (a.state === 'walk') {
       if (a.target) { a.want = Math.atan2(a.target.x - a.x, a.target.z - a.z); steer(a, dt, 1.8); }
       go(a, dt, sp.walk, 2);

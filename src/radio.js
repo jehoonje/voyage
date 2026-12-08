@@ -110,8 +110,21 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
     nowEl.hidden = false; nowEl.classList.remove('gone');
     if (fresh) { nowEl.classList.add('snap', 'intro', 'enter'); void nowEl.offsetWidth; nowEl.classList.remove('snap'); } // straight in, large
     else nowEl.classList.add('intro'); // already up there: it comes down large again, then goes back up
+    fitNow();
     dockT = setTimeout(() => nowEl.classList.remove('intro', 'enter'), 2300);
   }
+  /** the pill stays clear of the map on the left and the level and buttons on the right: as wide as the gap
+   *  between them allows, or (a narrow phone held upright) just under the map */
+  function fitNow() {
+    if (!nowEl || nowEl.hidden) return;
+    const ls = $('leftStack'), st = $('stats');
+    const L = ls ? ls.getBoundingClientRect().right : 0, R = st ? innerWidth - st.getBoundingClientRect().left : 0;
+    const room = innerWidth - 2 * (Math.max(L, R) + 10);
+    if (room >= 130) { nowEl.style.maxWidth = Math.min(320, room) + 'px'; nowEl.style.top = ''; }
+    else { nowEl.style.maxWidth = Math.min(320, innerWidth - 2 * (R + 10)) + 'px'; nowEl.style.top = Math.round(ls.getBoundingClientRect().bottom + 8) + 'px'; }
+  }
+  addEventListener('resize', fitNow);
+  let fitT = 0;
   function hideNow() {
     if (!nowEl || nowEl.hidden) return;
     clearTimeout(dockT); clearTimeout(goneT);
@@ -305,6 +318,9 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
     get via() { return via; },
     get decodes() { return useStream; },
     /** stalled too long: say so (a stream that never answers fires no error) */
-    update() { if (on && status === 'tuning' && performance.now() - tuneT > 9000) failed(); },
+    update() {
+      if (on && status === 'tuning' && performance.now() - tuneT > 9000) failed();
+      if (++fitT > 30) { fitT = 0; fitNow(); } // the map folds and unfolds, the level grows: keep clear of them
+    },
   };
 }

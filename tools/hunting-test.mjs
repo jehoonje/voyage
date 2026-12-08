@@ -59,8 +59,9 @@ const clearAll = () => { for (const a of [...animals.list]) { a.dead = true; a.b
 { // a wolf comes for you, and bites
   const bites = [];
   const [w] = animals.spawnHere('wolf', P.x + 25, P.z, 1);
-  run(14, { onBite: (d, a) => { if (a === w) bites.push([d, a.kind]); } });
-  ok('a wolf in its ground comes for you', Math.hypot(w.x - P.x, w.z - P.z) < 6, `${Math.hypot(w.x - P.x, w.z - P.z).toFixed(1)} m away after 14 s`);
+  let closest = Infinity;
+  for (let t = 0; t < 14; t += 0.05) { animals.update(0.05, t * 1000, P.x, P.z, { onBite: (d, a) => { if (a === w) bites.push([d, a.kind]); } }); closest = Math.min(closest, Math.hypot(w.x - P.x, w.z - P.z)); }
+  ok('a wolf in its ground comes for you', closest < 3, `${closest.toFixed(1)} m at its closest`);
   ok('and bites', bites.length >= 2 && bites.every(([d]) => d === SPECIES.wolf.bite), `${bites.length} bites`);
   ok('it is on the HUD as a threat', !!animals.threat(P.x, P.z));
   clearAll();
