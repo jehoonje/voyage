@@ -27,7 +27,9 @@ function goodSpot(x, z) {
   return true;
 }
 
-let hubs = null;
+let hubs = null, hubsDone = false;
+/** the meeting camps have all been found (they are being looked for until then) */
+export const meetingCampsReady = () => hubsDone;
 /** the meeting camps: [{ id, x, z, y, face }] (worked out once) */
 export function meetingCamps() {
   if (hubs) return hubs;
@@ -43,6 +45,7 @@ export function meetingCamps() {
     }
     if (found) hubs.push({ id: 'hub-' + k, x: found.x, z: found.z, y: sample(found.x, found.z).h, face: base + Math.PI });
   }
+  hubsDone = true;
   return hubs;
 }
 

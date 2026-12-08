@@ -30,6 +30,9 @@ function at(kind, ci, cj) {
   return s;
 }
 
+/** forget what was worked out (the meeting camps' own mines came in after some cells were looked at) */
+export function forgetLandmarks() { cache.clear(); }
+
 /** every landmark whose centre lies inside the world rectangle x0..x1, z0..z1 (metres) */
 export function landmarksIn(x0, x1, z0, z1) {
   if (x1 < x0) { const t = x0; x0 = x1; x1 = t; }

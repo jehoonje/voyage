@@ -102,13 +102,19 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
   /* what's on: the station's name comes up large under the top of the screen, then shrinks up into a small pill at
      the top and stays there while the radio plays (a tap on it brings up the dial); gone when the radio is off */
   let dockT = 0, goneT = 0;
-  function showBanner(text, sub) {
+  function showBanner(text, sub, quiet = false) {
     if (!nowEl) return;
     clearTimeout(dockT); clearTimeout(goneT);
     nowEl.querySelector('b').textContent = text; nowEl.querySelector('small').textContent = sub || '';
     const fresh = nowEl.hidden || nowEl.classList.contains('gone');
     nowEl.hidden = false; nowEl.classList.remove('gone');
     if (wheel && !wheel.hidden) { nowEl.classList.remove('intro', 'enter'); fitNow(); return; } // the dial is up: its own name flies up there when it closes
+    if (quiet) { // on with a ride: the pill just fades in where it lives, no large name first
+      nowEl.classList.remove('intro');
+      if (fresh) { nowEl.classList.remove('enter'); void nowEl.offsetWidth; nowEl.classList.add('enter'); dockT = setTimeout(() => nowEl.classList.remove('enter'), 500); }
+      fitNow();
+      return;
+    }
     if (fresh) { nowEl.classList.add('snap', 'intro', 'enter'); void nowEl.offsetWidth; nowEl.classList.remove('snap'); } // straight in, large
     else nowEl.classList.add('intro'); // already up there: it comes down large again, then goes back up
     fitNow();
@@ -145,7 +151,7 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
     on = true; byRide = fromRide; status = 'tuning'; tuneT = performance.now();
     staticOn();
     play(s);
-    showBanner(s.name, label(s));
+    showBanner(s.name, label(s), fromRide);
     render(); onState();
   }
   const quietElement = () => { if (direct && direct.getAttribute('src')) { direct.pause(); direct.removeAttribute('src'); direct.load(); } };

@@ -1434,7 +1434,7 @@ body.trading :is(.act-btn,#ctxBtn,#ctxAlt,#joy,#actFold){visibility:hidden}
 body.brewing :is(.act-btn,#ctxBtn,#ctxAlt,#joy,#actFold,#radioNow){visibility:hidden}
 
 #radioWheel .rw-note{margin-top:-8px;font-size:12px;color:rgba(255,255,255,.7)}
-#radioWheel .rw-note[hidden]{display:none}
+#radioWheel .rw-note[hidden]{display:block!important;visibility:hidden} /* its line is kept even when it says nothing, so the dial never jumps */
 
 @media (max-height:500px){#radioNow b{font-size:11px}}
 
@@ -1534,3 +1534,8 @@ body.watching .hud{visibility:hidden}
 .wb-acts button{height:44px;padding:0 18px;white-space:nowrap;border:2px solid #fff;background:rgba(10,10,10,.6);color:#fff;font:400 15px/1 var(--display);cursor:pointer}
 .wb-acts .wb-next{background:var(--amber);border-color:var(--amber);color:#0a0a0a}
 #stWatch{align-self:center;margin-top:6px;height:40px;padding:0 18px;border:2px solid var(--amber);background:var(--amber);color:#0a0a0a;font-family:var(--display);font-size:15px;cursor:pointer}
+
+#mapOnline .mo-sep{width:1px;height:14px;margin:0 2px;background:rgba(255,255,255,.25)}
+
+.fr-ask .ask-box{border-top-color:var(--amber)}
+.fr-ask .fr-yes{background:var(--amber);color:#0a0a0a}

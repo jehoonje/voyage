@@ -222,12 +222,43 @@ const friends = createFriends({
   getOnline: () => net.onlinePeers,
   onChange: () => renderSocial(),
   // a friend request while you play: asked right there, with its answer (it also waits in Settings › Friends)
-  onRequest: (r) => askBar.show({
-    key: 'friend:' + r.id, text: tt('{name} wants to be friends', { name: r.name }), sub: tt('Or answer later in Settings › Friends'),
-    yesLabel: tt('Accept'), noLabel: tt('Later'), secs: 30,
-    yes: async () => { const ok = await friends.accept(r.id); progress.toast('Friends', tt(ok === true ? 'You are friends now' : 'Could not reach the server · try again'), ''); renderSocial(); },
-  }),
+  onRequest: (r) => friendAsk(r),
 });
+/* a friend request: a window in the middle of the screen, once for each request (not again on the next visit). If
+   something is already asking at the top of the screen or a window is up, it waits its turn rather than pile on;
+   'Later' leaves it in Settings › Friends */
+const FR_ASKED = 'echo-fr-asked';
+const frWaiting = [];
+let frModal = null;
+function frAskedSet() { try { return new Set(JSON.parse(localStorage.getItem(FR_ASKED) || '[]')); } catch { return new Set(); } }
+function friendAsk(r) {
+  if (!r || frAskedSet().has(r.id) || frWaiting.some((q) => q.id === r.id)) return;
+  frWaiting.push(r);
+  frShowNext();
+}
+function frShowNext() {
+  if (frModal && !frModal.hidden) return;
+  const busy = askBar.busy || !document.getElementById('resetAsk').hidden || (letter && letter.open) || !started;
+  if (busy) { setTimeout(frShowNext, 1500); return; }
+  const r = frWaiting.shift();
+  if (!r) return;
+  const asked = frAskedSet(); asked.add(r.id);
+  try { localStorage.setItem(FR_ASKED, JSON.stringify([...asked].slice(-200))); } catch { /* asked again next time */ }
+  if (!frModal) {
+    frModal = document.createElement('div');
+    frModal.className = 'ask fr-ask'; frModal.hidden = true; frModal.setAttribute('role', 'alertdialog'); frModal.setAttribute('aria-modal', 'true');
+    frModal.innerHTML = '<div class="ask-box"><h2></h2><p></p><div class="ask-row"><button type="button" class="go ghost fr-no"></button><button type="button" class="go fr-yes"></button></div></div>';
+    document.body.appendChild(frModal);
+  }
+  frModal.querySelector('h2').textContent = tt('{name} wants to be friends', { name: r.name });
+  frModal.querySelector('p').textContent = tt('Become friends and you can see where each other is on the map, and travel to each other.');
+  const no = frModal.querySelector('.fr-no'), yes = frModal.querySelector('.fr-yes');
+  no.textContent = tt('Later'); yes.textContent = tt('Accept');
+  const close = () => { frModal.hidden = true; setTimeout(frShowNext, 400); };
+  no.onclick = () => { close(); progress.toast('Friends', tt('Answer it any time'), tt('Settings › Friends')); };
+  yes.onclick = async () => { close(); const ok = await friends.accept(r.id); progress.toast('Friends', tt(ok === true ? 'You are friends now' : 'Could not reach the server · try again'), ''); renderSocial(); };
+  frModal.hidden = false;
+}
 // questions from other players (a trade, a friend request) at the top of the screen, with their answers
 const askBar = createAskBar({ tt });
 if (NET_LOCAL) window.__net = net; // testing aid
@@ -247,6 +278,7 @@ const map = createMap(progress, () => P, {
   getGame: () => (hunting.zone ? animals.list : []), // in a hunting ground the radar picks out the game round you
   radarZoom: () => (hunting.zone ? 2.5 : 1),
   getHubs: () => meetingCamps(),
+  getVisits: () => visitsToday,
   isFriend: (peerId) => { const a = friends.accountOf(peerId); return !!a && friends.relation(a) === 'friend'; },
   placeNote: () => (placeFirst ? (placeFirst === 'you' ? tt('you found this region first') : tt('first found by {name}', { name: placeFirst })) : ''),
   onTravel: travelTo,
@@ -495,6 +527,14 @@ function findSpawn() {
 
 let started = false, last = performance.now();
 let ruinVisitT = 0;
+/* how many came today (the map shows it beside who is online): each start of the game counts once */
+let visitsToday = null, visitCounted = false;
+function noteVisit() {
+  if (visitCounted) return;
+  visitCounted = true;
+  wdb.countVisit().then((n) => { if (n != null) visitsToday = n; });
+  setInterval(() => { if (map.open) wdb.visitsToday().then((n) => { if (n != null) visitsToday = n; }); }, 60e3);
+}
 
 /** put the player down at (x, z) facing `face`, the camera behind them, the land around already built */
 function placeAt(x, z, face) {
@@ -1757,6 +1797,7 @@ function begin(cont) {
   document.getElementById('start').hidden = true;
   hero.root.visible = true;
   started = true;
+  noteVisit();
   sfx.music(null, 0, 2.5); // into the world: the menu music fades away (the game itself has none)
   camp.setOwner(myName());
   camp.restore(); // a tent and a telescope left standing from last time
@@ -1786,6 +1827,7 @@ function beginTour() {
   tour.setBase(base);
   P.riding = false;
   started = true;
+  noteVisit();
   hero.root.visible = true;
   // the walk speaks for itself: only its own notes, a catch and a word about wood or the fire get through
   progress.setToastFilter(() => false); // the walk's own box says everything (a fishing toast would talk over it); each step ends on a big Done!

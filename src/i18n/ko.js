@@ -695,6 +695,8 @@ export default {
   'By a campfire': '모닥불 곁', 'On a beach': '바닷가', 'At a lookout': '전망대', 'In a meadow': '풀밭', 'At an old ruin': '오래된 유적', 'On a mountaintop': '산꼭대기', 'In the forest': '숲속', 'On the water': '물 위',
   'Watch other explorers': '다른 탐험가 구경하기', 'In the telescope': '망원경 속', 'An explorer': '어느 탐험가', 'Someone else': '다른 사람 보기',
   'No one in sight just now': '지금은 망원경에 보이는 탐험가가 없어요', 'Explorers within a few hundred metres show up in the glass': '몇백 미터 안에 있는 탐험가가 보여요',
+  'Today: {n}': '오늘 방문 {n}명',
+  'Become friends and you can see where each other is on the map, and travel to each other.': '친구가 되면 지도에서 서로 어디 있는지 보이고, 서로에게 이동할 수도 있어요.', 'Answer it any time': '언제든 답할 수 있어요', 'Settings › Friends': '설정 › 친구',
   // message bottles (bottles.js)
   'Notes': '쪽지', '{n} notes kept · tap one to read it again': '쪽지 {n}장 · 눌러서 다시 읽어요', 'Notes you find in bottles by the sea are kept here': '바닷가 유리병에서 찾은 쪽지가 여기 모여요',
   "{name}'s note": '{name}님의 쪽지', "Someone's note": '누군가의 쪽지', 'A note in a bottle': '유리병 쪽지', "And, folded inside, today's fortune": '함께 접혀 있던 오늘의 운세', 'Found {date}': '{date}에 주움',
