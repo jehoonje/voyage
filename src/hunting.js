@@ -132,7 +132,7 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
     if (hp <= 0 && !down) knockOut(why);
   }
   function hud() {
-    const show = hp < MAX_HP || !!zone;
+    const show = !!zone; // only in a hunting ground (outside one, whatever you are doing, it heals out of sight)
     hpEl.hidden = !show;
     hpBar.style.width = (hp / MAX_HP) * 100 + '%';
     hpTxt.textContent = Math.ceil(hp);

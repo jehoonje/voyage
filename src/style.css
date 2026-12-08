@@ -1307,7 +1307,7 @@ body.touring #radioBtn{display:none!important}
   transition:transform .8s cubic-bezier(.22,.9,.24,1),background-color .55s,border-color .55s,box-shadow .55s,opacity .35s}
 #radioNow[hidden]{display:none}
 #radioNow .rn-txt{display:flex;flex-direction:column;align-items:center;min-width:0;text-shadow:0 2px 6px rgba(0,0,0,.6)}
-#radioNow b{font:400 13px/1.2 var(--display);font-style:italic;letter-spacing:.02em;white-space:normal;overflow-wrap:anywhere;text-align:center;max-width:100%} /* as big as the XP line; a long name wraps */
+#radioNow b{font:400 13px/1.2 var(--display);font-style:italic;letter-spacing:.02em;white-space:normal;overflow-wrap:break-word;text-align:center;max-width:100%} /* as big as the XP line; a long name wraps */
 #radioNow small{font-size:11px;line-height:1.2;color:var(--amber);white-space:nowrap;max-height:0;opacity:0;overflow:hidden;transition:max-height .5s,opacity .35s}
 #radioNow .rw-state{flex:none}
 #radioNow.intro{transform:translateY(50px) scale(1.9);background-color:transparent;border-color:transparent;box-shadow:none;cursor:default}

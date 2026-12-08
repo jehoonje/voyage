@@ -117,11 +117,14 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
    *  between them allows, or (a narrow phone held upright) just under the map */
   function fitNow() {
     if (!nowEl || nowEl.hidden) return;
-    const ls = $('leftStack'), st = $('stats');
-    const L = ls ? ls.getBoundingClientRect().right : 0, R = st ? innerWidth - st.getBoundingClientRect().left : 0;
-    const room = innerWidth - 2 * (Math.max(L, R) + 10);
-    if (room >= 130) { nowEl.style.maxWidth = Math.min(320, room) + 'px'; nowEl.style.top = ''; }
-    else { nowEl.style.maxWidth = Math.min(320, innerWidth - 2 * (R + 10)) + 'px'; nowEl.style.top = Math.round(ls.getBoundingClientRect().bottom + 8) + 'px'; }
+    // measured against the map itself (round or folded), not what hangs under it (health, buffs), so the pill
+    // doesn't drop down when those come and go
+    const map = [$('radar'), $('radarMini')].map((e) => e && e.getBoundingClientRect()).find((r) => r && r.width > 0);
+    const st = $('stats');
+    const L = map ? map.right : 0, R = st ? innerWidth - st.getBoundingClientRect().left : 0;
+    const room = innerWidth - 2 * (Math.max(L, R) + 8);
+    if (room >= 104 || !map) { nowEl.style.maxWidth = Math.min(320, Math.max(104, room)) + 'px'; nowEl.style.top = ''; }
+    else { nowEl.style.maxWidth = Math.min(320, innerWidth - 2 * (R + 10)) + 'px'; nowEl.style.top = Math.round(map.bottom + 8) + 'px'; }
   }
   addEventListener('resize', fitNow);
   let fitT = 0;
