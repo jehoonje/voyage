@@ -57,22 +57,61 @@ export function createProgress() {
   const refreshPerks = () => { perks = perksFor(st.biomes); itemListeners.forEach((f) => f()); };
   const slotsUsed = () => Object.keys(st.items).filter((k) => st.items[k] > 0 && !NO_SLOT.has(k)).length;
 
-  // toasts
+  // toasts: one at a time in the middle. So that a burst of them never piles up into a long string of notices:
+  //  - a notice of the kind already showing replaces it (its words updated, its time started again);
+  //  - one of a kind already waiting replaces the waiting one (the newest news wins);
+  //  - at most three wait; the oldest goes (a level-up is never the one dropped);
+  //  - a notice that waited more than 6 s is let go unread (it's old news by then);
+  //  - with others waiting, each stays up only briefly; a tap puts the one showing away.
   const queue = [];
-  let busy = false;
-  function next() {
-    const q = queue.shift();
-    if (!q) { busy = false; return; }
-    busy = true;
-    $('toastK').textContent = tt(q[0]); $('toastT').textContent = q[1]; $('toastX').textContent = q[2]; // the kind is an English key (filters use it)
-    const el = $('toast');
-    el.classList.add('on');
-    // long enough to read: 3.4 s, plus a little for every letter (up to 7 s); a bit quicker only while
-    // more notices are waiting behind this one
+  const MAX_WAITING = 3, STALE_MS = 6000;
+  let busy = false, cur = null, holdT = 0, gapT = 0;
+  function paint(q) { $('toastK').textContent = tt(q[0]); $('toastT').textContent = q[1]; $('toastX').textContent = q[2]; } // the kind is an English key (filters use it)
+  function holdFor(q) {
+    // long enough to read: 3.4 s, plus a little for every letter (up to 6 s); quicker while more are waiting
     const letters = (q[1] || '').length + (q[2] || '').length;
-    let hold = Math.min(7000, 3400 + letters * 45);
-    if (queue.length >= 2) hold = Math.max(2800, hold * 0.8);
-    setTimeout(() => { el.classList.remove('on'); setTimeout(next, 500); }, hold);
+    const hold = Math.min(6000, 3400 + letters * 45);
+    return queue.length ? Math.max(1800, Math.min(2600, hold * 0.55)) : hold;
+  }
+  function hide() {
+    clearTimeout(holdT); clearTimeout(gapT);
+    $('toast').classList.remove('on');
+    cur = null;
+    gapT = setTimeout(next, queue.length ? 260 : 500);
+  }
+  function next() {
+    const now = Date.now();
+    while (queue.length && now - queue[0].at > STALE_MS && queue[0][0] !== 'Level up') queue.shift(); // old news
+    const q = queue.shift();
+    if (!q) { busy = false; cur = null; return; }
+    busy = true; cur = q; q.shownAt = Date.now();
+    paint(q);
+    $('toast').classList.add('on');
+    clearTimeout(holdT); holdT = setTimeout(hide, holdFor(q));
+  }
+  /** a notice came in while another shows: if it is waiting too long, cut the one showing short */
+  function hurry() {
+    if (!cur || !queue.length) return;
+    clearTimeout(holdT);
+    const shown = Date.now() - cur.shownAt;
+    holdT = setTimeout(hide, Math.max(0, Math.min(2200, holdFor(cur)) - shown));
+  }
+  if (typeof document !== 'undefined') { const el = document.getElementById('toast'); if (el) { el.addEventListener('click', () => { if (cur) hide(); }); } }
+  function enqueue(item) {
+    item.at = Date.now();
+    if (cur && cur[0] === item[0]) { // the same kind showing now: say the new thing in its place
+      cur[1] = item[1]; cur[2] = item[2]; paint(cur);
+      clearTimeout(holdT); holdT = setTimeout(hide, holdFor(cur)); cur.shownAt = Date.now();
+      return;
+    }
+    const same = queue.findIndex((q) => q[0] === item[0]);
+    if (same >= 0) queue.splice(same, 1);
+    queue.push(item);
+    while (queue.length > MAX_WAITING) {
+      const drop = queue.findIndex((q) => q[0] !== 'Level up');
+      queue.splice(drop >= 0 ? drop : 0, 1);
+    }
+    if (!busy) next(); else hurry();
   }
   // the place name at the side: held back while notices are up in the middle, then 2 s more
   const PLACE_AFTER = 2000;
@@ -99,7 +138,7 @@ export function createProgress() {
     placeTimer = setTimeout(tick, 60); // the region's own notice is queued in the same step: let it start first
   }
   let toastFilter = null; // the first-visit walk keeps its own few words on screen and lets the rest go
-  const toast = (k, t, x) => { if (toastFilter && !toastFilter(k)) return; queue.push([k, t, x]); if (!busy) next(); };
+  const toast = (k, t, x) => { if (toastFilter && !toastFilter(k)) return; enqueue([k, t, x]); };
   // regions passed one after another while earlier notices are still up: one notice for them all, the newest
   // name, how many, and the XP together (instead of a string of notices blinking on and off)
   const REGIONISH = new Set(['Region discovered', 'First discovery!']);
@@ -116,7 +155,7 @@ export function createProgress() {
     }
     const q = [kind, name, kind === 'First discovery!' ? tt('No one has been here before you') + ` · +${xp} XP` : `+${xp} XP`];
     q.region = { n: 1, xp, first: firstCount };
-    queue.push(q); if (!busy) next();
+    enqueue(q);
   }
   // asks the world whether this region was anyone's before (set by main.js; resolves { first } or null)
   let claimRegion = null;
