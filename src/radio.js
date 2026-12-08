@@ -16,7 +16,7 @@ export const STATIONS = [
   { id: 'current', name: 'The Current', genre: 'Indie', where: 'USA', url: 'https://current.stream.publicradio.org/current.mp3', hue: 15 },
   { id: 'paradise', name: 'Radio Paradise', genre: 'Rock & more', where: 'USA', url: 'https://stream.radioparadise.com/mp3-192', hue: 45 },
   { id: 'fiprock', name: 'FIP Rock', genre: 'Rock', where: 'France', url: 'https://icecast.radiofrance.fr/fiprock-midfi.mp3?id=radiofrance', hue: 0 },
-  { id: 'metal', name: 'Metal Detector', genre: 'Metal', where: 'USA', url: 'https://ice1.somafm.com/metal-128-aac', hue: 350 },
+  { id: 'metal', name: 'Metal Detector', genre: 'Metal', where: 'USA', url: 'https://ice1.somafm.com/metal-128-mp3', hue: 350 },
   { id: 'jazz24', name: 'Jazz24', genre: 'Jazz', where: 'USA', url: 'https://knkx-live-a.edge.audiocdn.com/6285_256k', hue: 220 },
   { id: 'afrojazz', name: 'Jazz Radio Afro', genre: 'Afro jazz', where: 'France', url: 'https://jazz-radio-afro.ice.infomaniak.ch/jazz-radio-afro.mp3', hue: 25 },
   { id: 'fipgroove', name: 'FIP Groove', genre: 'Funk & soul', where: 'France', url: 'https://icecast.radiofrance.fr/fipgroove-midfi.mp3?id=radiofrance', hue: 300 },
@@ -26,10 +26,12 @@ export const STATIONS = [
   { id: 'fipworld', name: 'FIP World', genre: 'World', where: 'France', url: 'https://icecast.radiofrance.fr/fipworld-midfi.mp3?id=radiofrance', hue: 70 },
   { id: 'wfmt', name: 'WFMT', genre: 'Classical', where: 'USA', url: 'https://wfmt.streamguys1.com/main-source', hue: 240 },
   { id: 'folkalley', name: 'Folk Alley', genre: 'Folk', where: 'USA', url: 'https://freshgrass.streamguys1.com/folkalley-128mp3', hue: 90 },
-  { id: 'jpop', name: 'LISTEN.moe', genre: 'J-pop', where: 'Japan', url: 'https://listen.moe/stream', hue: 320 },
-  { id: 'kpop', name: 'LISTEN.moe K-pop', genre: 'K-pop', where: 'Japan', url: 'https://listen.moe/kpop/stream', hue: 260 },
+  { id: 'jpop', name: 'LISTEN.moe', genre: 'J-pop', where: 'Japan', url: 'https://listen.moe/fallback', hue: 320 },
+  { id: 'kpop', name: 'LISTEN.moe K-pop', genre: 'K-pop', where: 'Japan', url: 'https://listen.moe/kpop/fallback', hue: 260 },
 ];
 const KEY = 'echo-radio';
+
+import { createStreamPlayer } from './radioStream.js';
 
 export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
   const $ = (id) => document.getElementById(id);
@@ -39,42 +41,44 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
   try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* defaults */ }
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch { /* not kept */ } };
 
-  /* Two players. On most devices an <audio> element's own volume works, and the radio is just that. On an
-     iPhone it is fixed at full: there the stream goes through a WebAudio gain instead (the radio's 100% is the
-     phone's own volume, whatever the earphones or speaker are set to). That needs the station to allow it
-     (CORS); one that won't is played straight, at the phone's volume. */
+  /* Two ways to play. On most devices an <audio> element's own volume works, and the radio is just that. On an
+     iPhone or iPad it is fixed at full, and wiring the element into Web Audio is unreliable there; so the radio
+     reads and decodes the stream itself and plays it through a gain (radioStream.js) — the radio's 100% is the
+     phone's own volume. That needs the station to allow it (CORS); one that won't is played the plain way, at the
+     phone's volume, and the dial says so under the slider. */
   const hasAudio = typeof Audio !== 'undefined';
-  const direct = hasAudio ? new Audio() : null, routed = hasAudio ? new Audio() : null;
+  const direct = hasAudio ? new Audio() : null;
   const volumeWorks = (() => { if (!direct) return true; const v = direct.volume; direct.volume = 0.5; const ok = Math.abs(direct.volume - 0.5) < 0.01; direct.volume = v; return ok; })();
-  const noCors = new Set();
-  let audio = direct, gain = null, routedReady = false;
-  for (const el of [direct, routed]) if (el) { el.preload = 'none'; el.setAttribute('playsinline', ''); }
-  if (routed) routed.crossOrigin = 'anonymous';
+  const apple = typeof navigator !== 'undefined' && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+  const canStream = typeof fetch === 'function' && typeof ReadableStream !== 'undefined' && hasAudio;
+  const DEBUG_STREAM = typeof location !== 'undefined' && /[?&]radiowa=1/.test(location.search); // testing: the decoder on any device
+  const DEBUG_SRC = typeof location !== 'undefined' && /[?&]radiosrc=([^&]+)/.exec(location.search); // testing: every station plays this
+  const urlOf = (s) => (DEBUG_SRC ? decodeURIComponent(DEBUG_SRC[1]) : s.url);
+  const useStream = canStream && (apple || !volumeWorks || DEBUG_STREAM);
+  const stream = useStream ? createStreamPlayer() : null;
+  const noStream = new Set(); // stations that won't be read (no CORS, or a format the decoder doesn't know)
+  let via = 'element', vol = null, retries = 0;
+  if (direct) { direct.preload = 'none'; direct.setAttribute('playsinline', ''); }
   let on = false, byRide = false, status = 'off', tuneT = 0;
 
-  /* static while tuning: filtered noise, a little crackle */
+  /* the audio context: the stream's pieces and the static while tuning */
   let ac = null, hiss = null;
   function ctx() {
     if (!ac) {
       try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older Safari */ } // play through the silent switch, like a music app
-      ac = new (window.AudioContext || window.webkitAudioContext)();
+      const AC = window.AudioContext || window.webkitAudioContext;
+      try { ac = new AC({ latencyHint: 'playback', sampleRate: 44100 }); } catch { ac = new AC(); } // most stations are 44.1 kHz: no resampling
+      vol = ac.createGain(); vol.gain.value = prefs.vol; vol.connect(ac.destination);
     }
     if (ac.state === 'suspended') ac.resume();
     return ac;
   }
-  function route() { // the routed player, through the gain (once: an element can only be wired up one time)
-    if (routedReady) return true;
-    try {
-      const c = ctx(); gain = c.createGain(); gain.gain.value = prefs.vol;
-      c.createMediaElementSource(routed).connect(gain); gain.connect(c.destination);
-      routedReady = true;
-    } catch { routedReady = false; }
-    return routedReady;
-  }
   function setVolume() {
-    if (direct) direct.volume = audio === direct && !volumeWorks ? 1 : prefs.vol;
-    if (gain) gain.gain.setTargetAtTime(prefs.vol, ac.currentTime, 0.05);
+    if (direct) direct.volume = useStream ? 1 : prefs.vol;
+    if (vol) vol.gain.setTargetAtTime(prefs.vol, ac.currentTime, 0.05);
     if (hiss) hiss.g.gain.value = 0.12 * prefs.vol;
+    const note = $('rwVolNote');
+    if (note) note.hidden = !(useStream && on && via === 'element');
   }
   function staticOn() {
     try {
@@ -127,36 +131,53 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
     showBanner(s.name, label(s));
     render(); onState();
   }
+  const quietElement = () => { if (direct && direct.getAttribute('src')) { direct.pause(); direct.removeAttribute('src'); direct.load(); } };
   function play(s) {
-    const viaGain = !volumeWorks && !noCors.has(s.id) && route();
-    const el = viaGain ? routed : direct, other = viaGain ? direct : routed;
-    if (other && other.src) { other.pause(); other.removeAttribute('src'); other.load(); }
-    audio = el;
-    el.src = s.url;
+    if (stream) stream.stop();
+    if (useStream && !noStream.has(s.id)) { // read and decode it here: the volume is ours
+      via = 'stream'; quietElement();
+      const c = ctx();
+      stream.play(urlOf(s), {
+        ctx: c, out: vol,
+        onPlaying: () => { if (on && STATIONS[prefs.st] === s) { retries = 0; status = 'on'; staticOff(); render(); onState(); } },
+        onFail: (why, left = 0) => {
+          if (!on || STATIONS[prefs.st] !== s) return;
+          if (why === 'ended' && retries < 3) { // it hung up: let what came play out, then call again
+            retries++;
+            setTimeout(() => { if (on && STATIONS[prefs.st] === s) { tuneT = performance.now(); status = 'tuning'; staticOn(); render(); play(s); } }, Math.max(800, left * 1000 - 300));
+            return;
+          }
+          noStream.add(s.id); play(s); // won't be read here: the plain player (at the phone's volume)
+        },
+      });
+      setVolume();
+      return;
+    }
+    via = 'element';
+    direct.src = urlOf(s);
     setVolume();
-    const p = el.play();
-    if (p && p.catch) p.catch(() => { if (STATIONS[prefs.st] === s && audio === el) failed(); });
+    const p = direct.play();
+    if (p && p.catch) p.catch(() => { if (STATIONS[prefs.st] === s && via === 'element') failed(); });
   }
   function failed() {
-    // through the gain, a station that doesn't allow it fails: try it once more, straight
-    if (audio === routed && on && !noCors.has(STATIONS[prefs.st].id)) { noCors.add(STATIONS[prefs.st].id); play(STATIONS[prefs.st]); return; }
     status = 'fail'; staticOff();
+    if (stream) stream.stop();
     showBanner(STATIONS[prefs.st].name, tt('No signal · try another station'));
     render(); onState();
   }
   function off(fromRide = false) {
     if (!direct || !on) return;
     on = false; byRide = false; status = 'off'; staticOff();
-    for (const el of [direct, routed]) if (el && el.getAttribute('src')) { el.pause(); el.removeAttribute('src'); el.load(); }
+    if (stream) stream.stop();
+    quietElement();
     if (!fromRide) { prefs.on = false; keep(); }
     hideNow();
     render(); onState();
   }
-  for (const el of [direct, routed]) {
-    if (!el) continue;
-    el.addEventListener('playing', () => { if (on && el === audio) { status = 'on'; staticOff(); render(); onState(); } });
-    el.addEventListener('error', () => { if (on && el === audio && el.getAttribute('src')) failed(); });
-    el.addEventListener('stalled', () => { if (on && el === audio && status === 'on') { status = 'tuning'; staticOn(); render(); } });
+  if (direct) {
+    direct.addEventListener('playing', () => { if (on && via === 'element') { status = 'on'; staticOff(); render(); onState(); } });
+    direct.addEventListener('error', () => { if (on && via === 'element' && direct.getAttribute('src')) failed(); });
+    direct.addEventListener('stalled', () => { if (on && via === 'element' && status === 'on') { status = 'tuning'; staticOn(); render(); } });
   }
 
   /* the wheel (GTA-style): every station round a dial, Off among them, each written as its kind of music along a
@@ -208,6 +229,7 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
     $('rwState').className = 'rw-state ' + (!on ? 'off' : status);
     if (nowEl) { nowEl.querySelector('.rw-state').className = 'rw-state ' + (!on ? 'off' : status); if (!on) hideNow(); }
     $('rwVol').value = Math.round(prefs.vol * 100);
+    setVolume();
     btn.classList.toggle('on', on);
     btn.setAttribute('aria-pressed', String(on));
   }
@@ -279,6 +301,9 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
     rideOn() { if (prefs.ride && !on) tune(prefs.st, true); },
     /** you got down: the radio goes off with the ride */
     rideOff() { off(true); },
+    /** how it plays here: 'stream' (decoded here, our volume) or 'element' (the plain player) — testing aid */
+    get via() { return via; },
+    get decodes() { return useStream; },
     /** stalled too long: say so (a stream that never answers fires no error) */
     update() { if (on && status === 'tuning' && performance.now() - tuneT > 9000) failed(); },
   };

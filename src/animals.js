@@ -136,21 +136,23 @@ export function createAnimals(scene, { protos = null } = {}) {
     });
     return { kind, holder, root, bones, rest, meshes };
   }
-  /* a wolf or a bear in the tall grass is hard to see until it is on you: a small red marker rides over each one
-     near you (over the grass and the leaves), and throbs while it is coming for you */
+  /* an animal in the tall grass is hard to see: a small marker rides over each one near you (over the grass and
+     the leaves) — red over a wolf or a bear, throbbing while it comes for you; white over the deer, boar and hares */
   const MARK_M = 75;
-  const markMat = typeof document === 'undefined' ? null : (() => {
+  const MARK_UP = { deer: 1.95, boar: 1.25, rabbit: 0.7, wolf: 1.35, bear: 2.0 }; // m above the ground, at scale 1
+  const markTex = (fill) => {
     const cv = document.createElement('canvas'); cv.width = cv.height = 64;
     const c = cv.getContext('2d');
     c.beginPath(); c.moveTo(10, 14); c.lineTo(54, 14); c.lineTo(32, 52); c.closePath();
     c.lineJoin = 'round'; c.lineWidth = 7; c.strokeStyle = 'rgba(10,10,10,.85)'; c.stroke();
-    c.fillStyle = '#ff4a2e'; c.fill();
+    c.fillStyle = fill; c.fill();
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
     return new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, toneMapped: false });
-  })();
+  };
+  const markMat = typeof document === 'undefined' ? null : { predator: markTex('#ff4a2e'), prey: markTex('#ffffff') };
   function markOf(a) {
-    if (!markMat || !a.sp.predator) return null;
-    if (!a.mark) { a.mark = new THREE.Sprite(markMat.clone()); a.mark.renderOrder = 20; a.mark.scale.set(0.042, 0.042, 1); }
+    if (!markMat) return null;
+    if (!a.mark) { a.mark = new THREE.Sprite(markMat[a.sp.predator ? 'predator' : 'prey'].clone()); a.mark.renderOrder = 20; }
     return a.mark;
   }
   function make(kind, x, z, hdg, groupKey, zone) {
@@ -590,11 +592,11 @@ export function createAnimals(scene, { protos = null } = {}) {
           const show = !a.dead && d < MARK_M && a.state !== 'shy';
           a.mark.visible = show;
           if (show) {
-            const coming = a.state === 'stalk' || a.state === 'charge' || a.state === 'back';
-            a.mark.position.set(a.x, a.y + (a.kind === 'bear' ? 2.0 : 1.35) * a.scale + Math.sin(now / 260 + a.seed) * 0.06, a.z);
-            const k = coming ? 1.15 + Math.sin(now / 110) * 0.2 : 0.85;
-            a.mark.scale.set(0.042 * k, 0.042 * k, 1);
-            a.mark.material.opacity = coming ? 1 : 0.75;
+            const coming = a.sp.predator && (a.state === 'stalk' || a.state === 'charge' || a.state === 'back');
+            a.mark.position.set(a.x, a.y + (MARK_UP[a.kind] || 1.3) * a.scale + Math.sin(now / 260 + a.seed) * 0.06, a.z);
+            const k = coming ? 1.15 + Math.sin(now / 110) * 0.2 : a.sp.predator ? 0.9 : 0.78; // (a share of the screen's height)
+            a.mark.scale.set(0.06 * k, 0.06 * k, 1);
+            a.mark.material.opacity = coming ? 1 : a.sp.predator ? 0.8 : 0.7;
           }
         }
       }

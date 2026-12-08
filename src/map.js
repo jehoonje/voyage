@@ -8,7 +8,7 @@ import { clamp, mix, sstep } from './noise.js';
 import { sample, groundColor } from './world.js';
 import { CELL } from './progress.js';
 import { KINDS, landmarksIn, sitesWithin, LANDMARK_NAME } from './landmarks.js';
-import { zonesNear, HUNT_LVL } from './zones.js';
+import { zonesNear } from './zones.js';
 const ZONE_INK = '#d8442e', GAME_INK = '#f3e3bf', PREDATOR_INK = '#ff5236';
 import { t as tt } from './i18n.js';
 
@@ -322,8 +322,7 @@ export function createMap(progress, getPlayer, extra = {}) {
         ctx.save();
         ctx.beginPath(); ctx.arc(sx, sy, Math.max(rr, 4), 0, Math.PI * 2);
         ctx.setLineDash([6, 4]); ctx.lineWidth = 2; ctx.strokeStyle = ZONE_INK; ctx.stroke();
-        ctx.restore();
-        if (rr > 14) pinLabel(tt('Hunting ground') + ' · ' + tt('Lv.{n}', { n: HUNT_LVL }), sx, sy, ZONE_INK);
+        ctx.restore(); // no words on it: the red hatching says it (the legend explains it)
       }
     }
     // meeting camps: always on the map (everyone knows where they are), a flame in a pale ring with its name

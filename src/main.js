@@ -60,6 +60,9 @@ import { createAnimals } from './animals.js';
 import { nearestZone, zoneAt } from './zones.js';
 import { createHunting } from './hunting.js';
 import { createRadio } from './radio.js';
+import { createCoffee } from './coffee.js';
+import { createTrade, createPlayerCard } from './trade.js';
+import { createAskBar } from './askbar.js';
 import '@fontsource/anton/latin-400.css'; // numbers and Latin headings: tall and condensed (bundled, no font server needed)
 import '@fontsource/black-han-sans/400.css'; // Korean headings and buttons (split by unicode-range: a page loads only the glyphs it shows)
 import { t as tt, tn as ttn, applyDom, lang as curLang, setLang } from './i18n.js';
@@ -212,8 +215,15 @@ const friends = createFriends({
   getMe: () => ({ uid: NET_LOCAL ? (/^local-[a-z0-9]+$/.test(DEBUG.get('as') || '') ? DEBUG.get('as') : null) : (store.mode === 'account' ? store.uid : null), name: myName(), lvl: progress.state.lvl }),
   getOnline: () => net.onlinePeers,
   onChange: () => renderSocial(),
-  onRequest: (r) => (!document.getElementById('setMenu').hidden && socialTab === 'friends') ? renderSocial() : progress.toast('Friends', tt('Friend request'), tt('{name} wants to be friends · Settings › Friends', { name: r.name })),
+  // a friend request while you play: asked right there, with its answer (it also waits in Settings › Friends)
+  onRequest: (r) => askBar.show({
+    key: 'friend:' + r.id, text: tt('{name} wants to be friends', { name: r.name }), sub: tt('Or answer later in Settings › Friends'),
+    yesLabel: tt('Accept'), noLabel: tt('Later'), secs: 30,
+    yes: async () => { const ok = await friends.accept(r.id); progress.toast('Friends', tt(ok === true ? 'You are friends now' : 'Could not reach the server · try again'), ''); renderSocial(); },
+  }),
 });
+// questions from other players (a trade, a friend request) at the top of the screen, with their answers
+const askBar = createAskBar({ tt });
 if (NET_LOCAL) window.__net = net; // testing aid
 // bot explorers wandering about (?bots=N to change how many, 0 for none) — made below, once the world props they like are in
 let myCamps = []; // { id, x, y, z, litUntil } — your camps, for travelling between them
@@ -238,6 +248,7 @@ const map = createMap(progress, () => P, {
 const inventory = createInventory(progress, {
   canCook: () => actions.sitting && actions.fire && fires.isLit(actions.fire),
   onCook: cook,
+  onEat: (id) => eatFruit(id),
   bitingNow: () => fishing.bitingNow(),
   // the gear you have made lives in the bag too; the compass comes out with a double tap
   gear: () => { try { return gearOwned(); } catch { return []; } }, // (crafting is set up a little further down)
@@ -285,7 +296,7 @@ const actions = createActions({ P, fires, fx, progress, onPickup: (txt) => inven
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post }; window.__map = map; }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net }; window.__map = map; }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); },
@@ -340,6 +351,37 @@ vehicles.setGate((x, z) => hunting.gate(x, z));
 let wasScoped = false, wasRiding = false;
 // the radio: twenty stations on a wheel, on by itself when you get on a ride (radio.js)
 const radio = createRadio({ tt });
+// hand-drip coffee by the fire: a little game; the cup is drunk for health, quicker feet and steadier aim (coffee.js)
+const coffee = createCoffee({
+  tt,
+  onDone(r) {
+    const e = r.effect;
+    hunting.heal(e.hp);
+    progress.addBuff('speed', e.speed, e.secs);
+    progress.addBuff('steady', e.steady, e.secs);
+    progress.toast('Coffee', `${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)} · ${tt(r.notes[0])}`,
+      tt('Health +{hp} · {s}% quicker · steadier aim for {m} min', { hp: e.hp, s: Math.round(e.speed * 100), m: Math.round(e.secs / 60) }));
+    saveAll();
+  },
+  onClose: () => refreshContext(),
+});
+// trading with a player near you, and the card a tap on their name opens: befriend them, or trade (trade.js)
+const trade = createTrade({
+  net, progress, items: ITEMS, me: () => P, tt, ask: (q) => askBar.show(q),
+  toast: (k, t, x) => progress.toast(k, t, x),
+  onTraded: () => { inventory.refresh(); saveAll(); },
+});
+const playerCard = createPlayerCard({ net, friends, trade, me: () => P, tt, toast: (k, t, x) => progress.toast(k, t, x) });
+document.getElementById('names').addEventListener('click', (e) => {
+  const el = e.target.closest('[data-peer]');
+  if (el) { e.stopPropagation(); playerCard.open(el.dataset.peer); }
+});
+function openCoffee() {
+  if (!actions.sitting || !fires.isLit(actions.fire)) { progress.toast('Coffee', tt('You need a lit campfire'), tt('Sit down by one first')); return; }
+  if (roasting) return;
+  setMenu(false); inventory.close(); emotes.stop();
+  coffee.open();
+}
 const input = createInput({
   onJump() {
     if (tour.blocking || !tour.allows('jump') || hunting.scoped || hunting.down) return;
@@ -449,8 +491,12 @@ function refreshContext() {
     const k = raft.nearRaft().kind || 'raft';
     mode = 'board'; label = k === 'raft' ? tt('Board the raft') : tt('Board the {boat}', { boat: tt(BOATS[k].name).toLowerCase() });
   }
-  else if (actions.sitting && !roasting && fires.isLit(actions.fire) && roastPick()) {
-    mode = 'roast'; label = tt('Roast a fish'); alt = 'stand'; altLabel = tt('Stand up');
+  else if (actions.sitting && !roasting && !coffee.active && fires.isLit(actions.fire)) {
+    // by a lit fire: roast what you hunted, else a fish, else make coffee (all of them are in Make, too)
+    if (progress.count('meat') > 0) { mode = 'roastMeat'; label = tt('Roast meat'); }
+    else if (roastPick()) { mode = 'roast'; label = tt('Roast a fish'); }
+    else { mode = 'coffee'; label = tt('Hand-drip coffee'); }
+    alt = 'stand'; altLabel = tt('Stand up');
   }
   else if (actions.sitting) { mode = 'stand'; label = tt('Stand up'); }
   else if (!actions.busy && !props.busy && !mines.busy && !ruins.busy && !P.swim) {
@@ -513,6 +559,8 @@ function refreshContext() {
 function doContext(e, which = ctxBtn) {
   const mode = which.dataset.mode;
   if (mode === 'roast') { const id = roastPick(); if (id) cook(id); return; }
+  if (mode === 'roastMeat') { cook('meat'); return; }
+  if (mode === 'coffee') { openCoffee(); return; }
   if (mode === 'glide') { glider.deploy(); refreshContext(); return; }
   if (mode === 'aim') { emotes.stop(); hunting.enterScope(cam.yaw); refreshContext(); return; }
   if (mode === 'butcher' && nearCarcass) { hunting.butcher(nearCarcass); refreshContext(); return; }
@@ -543,7 +591,8 @@ function menuItems() {
   if (actions.sitting) {
     const f = actions.fire, fish = Object.keys(SPECIES).some((id) => progress.count('fish_' + id) > 0);
     items.push(['cook', tt('Cook a fish'), fish ? tt('Eat it for a speed boost') : tt('No fish in your bag'), !fish || !fires.isLit(f)]);
-    if (progress.count('meat') > 0 || hunting.has()) items.push(['meat', tt('Roast meat'), progress.count('meat') ? tt('Heals you · {n} in your bag', { n: progress.count('meat') }) : tt('No meat in your bag'), !progress.count('meat') || !fires.isLit(f)]);
+    items.push(['meat', tt('Roast meat'), progress.count('meat') ? tt('Heals you · {n} in your bag', { n: progress.count('meat') }) : tt('Hunt in a hunting ground for meat'), !progress.count('meat') || !fires.isLit(f)]);
+    items.push(['coffee', tt('Hand-drip coffee'), fires.isLit(f) ? tt('Brew a cup · quicker feet, steadier aim') : tt('The fire is out'), !fires.isLit(f)]);
     const away = myCamps.filter((c) => Math.hypot(c.x - f.x, c.z - f.z) > 20);
     items.push(['travel', tt('Travel to a camp'), away.length ? ttn(away.length, '{n} of your camps elsewhere', '{n} of your camps elsewhere') : tt('Make camps in other places to travel between them'), !away.length]);
     if (f && f.mine && fires.isLit(f)) items.push(['douse', tt('Put out the fire'), tt('It stays on as your camp')]);
@@ -595,6 +644,8 @@ const WHEEL_ICON = {
   sign: '<path d="M4 5h16v8H4zM12 13v8"/><path d="M7 9h7"/>',
   craft: '<path d="M14.5 6.5l3 3M4 20l9.5-9.5M13 4l7 7-2.5 2.5-7-7z"/>',
   cook: '<path d="M3 12c3-4 7-5 11-3 2 1 3 2 4 3-1 1-2 2-4 3-4 2-8 1-11-3z"/><path d="M18 12l3-3v6z"/>',
+  meat: '<path d="M5 14c-1-5 3-9 8-9 4 0 7 3 6 7-1 5-5 7-9 7-3 0-5-2-5-5z"/><path d="M8 13c0-3 2-5 5-5"/><path d="M17 16l4 4"/>',
+  coffee: '<path d="M6 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M9 3c-1 1.5 1 2.5 0 4M13 3c-1 1.5 1 2.5 0 4"/>',
   travel: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
   douse: '<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>',
   stand: '<path d="M12 4v12M6 10l6-6 6 6"/><path d="M5 20h14"/>',
@@ -651,6 +702,7 @@ campMenu.addEventListener('click', (e) => {
   else if (k === 'sign') openSignDialog();
   else if (k === 'cook') { const id = roastPick(); if (id) cook(id); }
   else if (k === 'meat') cook('meat');
+  else if (k === 'coffee') openCoffee();
   else if (k === 'craft') crafting.open();
   else if (k === 'tent') camp.pitchTent();
   else if (k === 'scope') camp.setTelescope();
@@ -888,6 +940,7 @@ function cook(species) {
   setMenu(false);
   roasting = { species };
   emotes.stop();
+  if (hero.stickFood) hero.stickFood(meat ? 'meat' : 'fish');
   hero.play('roast');
   net.event('clip', { k: 'roast' }); // the others see the fish go on the stick and get eaten
   refreshContext();
@@ -919,6 +972,17 @@ function roastStep() {
   inventory.flash(`${sp.label} −1`);
   inventory.refresh();
 }
+/* fruit from the bag, eaten anywhere: a little health back (a cactus fruit a little more, and a moment's spring) */
+const FRUIT = { berry: { hp: 8 }, fruit: { hp: 15, speed: 0.04, secs: 60 } };
+function eatFruit(id) {
+  const f = FRUIT[id];
+  if (!f || !progress.takeItem(id, 1)) return;
+  hunting.heal(f.hp);
+  if (f.speed) progress.addBuff('speed', f.speed, f.secs);
+  progress.toast('Eaten', tt(ITEMS[id].name), f.speed ? tt('Health +{n} · a little quicker for a minute', { n: f.hp }) : tt('Health +{n}', { n: f.hp }));
+  inventory.flash(`${ITEMS[id].name} −1`);
+  inventory.refresh();
+}
 function stopRoast() {
   if (!roasting) return;
   roasting = null;
@@ -945,6 +1009,7 @@ function travelTo(c) {
 }
 /* what other players do: fires, signs, catches */
 function netEvent(m) {
+  if (m.type === 'dm') { trade.hear(m); return; } // a word for you alone: trading (trade.js)
   const near = (x, z) => Number.isFinite(x) && Number.isFinite(z) && Math.hypot(x - P.x, z - P.z) < 900;
   if (typeof m.id === 'string' && m.id.length > 64) return;
   // only whoever put a fire or a sign there may put it out or take it down (or relight it)
@@ -1170,6 +1235,8 @@ function renderSocial() {
   // the badge: requests waiting for an answer
   const nIn = friends.signedIn ? friends.incoming.length : 0;
   const badge = $s('smBadge'); badge.hidden = !nIn; badge.textContent = nIn > 9 ? '9+' : String(nIn);
+  $s('setBtn').classList.toggle('has-req', nIn > 0); // a dot on the gear too: someone is waiting for an answer
+  try { playerCard.refresh(); } catch { /* not made yet */ }
   if ($s('setMenu').hidden || socialTab === 'set') return;
   if (socialTab === 'friends') renderFriends(); else renderMe();
 }
@@ -1372,6 +1439,7 @@ function step(now) {
   hero.animate(dt, P, hs, glidePose || lookPose || campPose || raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
   raft.postUpdate(now, dt);
   roastStep();
+  if (coffee.active && coffee.state.step !== 'done' && (!actions.sitting || !fires.isLit(actions.fire))) coffee.close(); // stood up, or the fire went out (a cup already made can still be drunk)
   fishing.update(dt);
 
   // the camera comes round behind you while you travel (walking, riding, rowing, flying), unless you just
@@ -1423,6 +1491,7 @@ function step(now) {
   });
   hunting.update(dt);
   radio.update();
+  trade.update(dt);
   { const riding = vehicles.riding || raft.aboard; if (riding !== wasRiding) { wasRiding = riding; if (riding) radio.rideOn(); else radio.rideOff(); } }
   if (seasons) seasons.update(dt, P.x, P.y, P.z);
   updateBio(dt, P.x, P.z);

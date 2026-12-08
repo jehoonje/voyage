@@ -429,8 +429,31 @@ export function createCharacter(scene) {
   const stick = new THREE.Group();
   J.handR.add(stick);
   stick.visible = false;
-  let stickFish = null, stickMat = null;
+  let stickFish = null, stickMat = null, stickMeat = null, stickFoodKind = 'fish';
   const RAW = new THREE.Color(0x8fa3ae), COOKED = new THREE.Color(0xa8652a), FISH_NEAR = -0.4;
+  // meat from the hunt goes on the same stick: three chunks where the fish would be, browning as it roasts
+  const MEAT_RAW = new THREE.Color(0xb8453f), MEAT_DONE = new THREE.Color(0x6e3a1e);
+  const meatMat = new THREE.MeshStandardMaterial({ color: MEAT_RAW, roughness: 0.62 });
+  function fitMeat() {
+    if (stickMeat || !stickFish) return;
+    stickFish.geometry.computeBoundingBox();
+    const bb = stickFish.geometry.boundingBox, len = bb.max.y - bb.min.y;
+    const thick = Math.max(0.03, Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) * 0.42);
+    const cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
+    stickMeat = new THREE.Group();
+    stickMeat.position.copy(stickFish.position); stickMeat.quaternion.copy(stickFish.quaternion); stickMeat.scale.copy(stickFish.scale);
+    const ball = new THREE.SphereGeometry(1, 10, 8);
+    for (let k = 0; k < 3; k++) {
+      const m = new THREE.Mesh(ball, meatMat);
+      m.scale.set(thick * (1 - k * 0.08), len / 6.4, thick * 0.82);
+      m.position.set(cx + (k - 1) * thick * 0.08, bb.min.y + len * (0.2 + k * 0.29), cz);
+      m.rotation.set(0.3 * k, 0.8 * k, 0);
+      m.castShadow = true;
+      stickMeat.add(m);
+    }
+    stickMeat.visible = false;
+    stickFish.parent.add(stickMeat);
+  }
   function fitStick() {
     if (stick.children.length) return;
     const m = models.make('fishStick', { raw: true });
@@ -441,6 +464,7 @@ export function createCharacter(scene) {
       if ((o.name || '').startsWith('fish')) { stickFish = o; o.material = stickMat = o.material.clone(); }
     });
     stick.add(m);
+    fitMeat();
   }
   fitStick();
   models.whenReady(fitStick);
@@ -604,6 +628,8 @@ export function createCharacter(scene) {
     lantern(on) { lanternOn = !!on; },
     /** k 0..1: the lantern out in your hand, turned up bright (inventory double-tap) */
     lanternHold(k) { lanternHeld = Math.max(0, Math.min(1, Number(k) || 0)); },
+    /** what goes on the roasting stick: 'fish' or 'meat' */
+    stickFood(kind) { stickFoodKind = kind === 'meat' ? 'meat' : 'fish'; },
     /** a crafted lantern throws its light further (1 = the plain one) */
     lanternBoost(k) { lanternBoost = Math.max(1, Number(k) || 1); },
     /** a prop for the right fist to carry along (the hunting rifle), or null. Built with its grip at its origin,
@@ -825,10 +851,13 @@ export function createCharacter(scene) {
         stick.visible = !!ov && PC.show[i] > 0.5;
         if (stickFish) {
           const left = 1 - PC.eaten[i]; // bitten off from the far end, toward the fist
-          stickFish.visible = left > 0.02;
-          stickFish.scale.set(0.85 + 0.15 * left, left, 0.85 + 0.15 * left);
-          stickFish.position.y = FISH_NEAR * (1 - left);
-          stickMat.color.lerpColors(RAW, COOKED, PC.cook[i]);
+          const food = stickFoodKind === 'meat' && stickMeat ? stickMeat : stickFish;
+          stickFish.visible = food === stickFish && left > 0.02;
+          if (stickMeat) stickMeat.visible = food === stickMeat && left > 0.02;
+          food.scale.set(0.85 + 0.15 * left, left, 0.85 + 0.15 * left);
+          food.position.y = FISH_NEAR * (1 - left);
+          if (food === stickFish) stickMat.color.lerpColors(RAW, COOKED, PC.cook[i]);
+          else meatMat.color.lerpColors(MEAT_RAW, MEAT_DONE, PC.cook[i]);
         }
       } else stick.visible = false;
       axe.visible = !!(target && target.axe);

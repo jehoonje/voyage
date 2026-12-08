@@ -201,7 +201,8 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
   /** where the rifle points this moment (sway, the kick and any shaking included) */
   function aimDir(out) {
     const steady = holding ? 0.15 : winded > 0 ? 2.4 : 1;
-    const s = SWAY * steady * (1 + shake * 3);
+    const calm = 1 - Math.min(0.6, progress.buff ? progress.buff('steady').k : 0); // a good cup of coffee: steadier hands
+    const s = SWAY * steady * calm * (1 + shake * 3);
     const t = swayT;
     const yy = yaw + Math.sin(t * 0.85) * s + Math.sin(t * 2.3 + 1) * s * 0.35;
     const pp = pitch + kick + Math.sin(t * 1.7) * s * 0.6 + Math.sin(t * 0.55 + 2) * s * 0.4;

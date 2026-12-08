@@ -81,7 +81,9 @@ for (const [id, sp] of Object.entries(SPECIES)) {
 
 const TERRAINS = ['meadow', 'forest', 'jungle', 'beach', 'desert', 'river', 'sea', 'mountain', 'snow'];
 
-export function createInventory(progress, { canCook, onCook, bitingNow, gear = () => [], onGear = () => {} } = {}) {
+const EDIBLE = new Set(['berry', 'fruit']); // fruit you can eat from the bag, anywhere
+
+export function createInventory(progress, { canCook, onCook, onEat, bitingNow, gear = () => [], onGear = () => {} } = {}) {
   const $ = (id) => document.getElementById(id);
   const btn = $('bagBtn'), panel = $('bag'), list = $('bagList'), empty = $('bagEmpty'), badge = $('bagCount'), pickup = $('pickup');
   let tab = 'bag';
@@ -102,7 +104,8 @@ export function createInventory(progress, { canCook, onCook, bitingNow, gear = (
     list.innerHTML = owned.map((g) => `<li class="gear" data-gear="${g.id}"><span class="ico">${g.icon}</span><span class="txt"><b>${tt(g.name)}</b><small>${tt(g.desc)} <em>${tt('Takes no slot')}</em></small></span>`
       + `<span class="num">×1${g.use ? `<em>${tt(g.use)}</em>` : ''}</span></li>`).join('') + rows.map((id) => {
       const it = ITEMS[id];
-      const use = cook && it.species ? `<button class="use" data-cook="${it.species}">${tt('Cook')}</button>` : '';
+      const use = cook && it.species ? `<button class="use" data-cook="${it.species}">${tt('Cook')}</button>`
+        : EDIBLE.has(id) && onEat ? `<button class="use" data-eat="${id}">${tt('Eat')}</button>` : '';
       const desc = it.free ? `${tt(it.desc)} <em>${tt('Takes no slot')}</em>` : tt(it.desc);
       return `<li><span class="ico">${it.icon}</span><span class="txt"><b>${tt(it.name)}</b><small>${desc}</small></span><span class="num">×${progress.count(id)}${use}</span></li>`;
     }).join('');
@@ -166,7 +169,10 @@ export function createInventory(progress, { canCook, onCook, bitingNow, gear = (
   btn.addEventListener('click', () => setOpen(panel.hidden));
   $('bagClose').addEventListener('click', () => setOpen(false));
   panel.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab); });
-  list.addEventListener('click', (e) => { const b = e.target.closest('[data-cook]'); if (b && onCook) onCook(b.dataset.cook); });
+  list.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cook]'); if (b && onCook) onCook(b.dataset.cook);
+    const f = e.target.closest('[data-eat]'); if (f && onEat) onEat(f.dataset.eat);
+  });
   // a double tap (or double click) on a piece of gear uses it: two taps on the same row in quick succession
   let lastTap = { id: null, t: 0, x: 0, y: 0 };
   list.addEventListener('pointerup', (e) => {
