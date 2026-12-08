@@ -378,7 +378,8 @@ export function createMap(progress, getPlayer, extra = {}) {
     }
     if (extra.getOnline) {
       const mo = $('mapOnline');
-      if (mo) mo.innerHTML = `<i></i>${tt('Online: {n}', { n: `<b>${1 + others.length}</b>` })}`;
+      const today = extra.getVisits ? extra.getVisits() : null; // and how many came today
+      if (mo) mo.innerHTML = `<i></i>${tt('Online: {n}', { n: `<b>${1 + others.length}</b>` })}` + (today != null ? `<span class="mo-sep"></span>${tt('Today: {n}', { n: `<b>${today}</b>` })}` : '');
     }
     if (open) { clearTimeout(liveT); liveT = setTimeout(request, 3000); } // others move: keep the dots current while the map is up
     const px = w / 2 + (p.x / CELL - cx) * zoom, py = h / 2 + (p.z / CELL - cz) * zoom;

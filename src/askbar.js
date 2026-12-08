@@ -49,5 +49,7 @@ export function createAskBar({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
       };
     },
     clear() { queue.length = 0; cur = null; next(); },
+    /** a question is up at the top of the screen right now */
+    get busy() { return !!cur; },
   };
 }

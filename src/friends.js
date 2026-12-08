@@ -120,7 +120,7 @@ export function createFriends({ local = false, getMe, getOnline, onChange = () =
       for (const r of rows) {
         if (r.status !== 'pending' || !r.incoming || seenIncoming.has(r.id)) continue;
         seenIncoming.add(r.id);
-        if (!first) { try { onRequest(r); } catch { /* the UI's own problem */ } }
+        try { onRequest(r, first); } catch { /* the UI's own problem */ } // (also ones waiting when you sign in: the UI asks each only once)
       }
       changed();
     } catch { /* offline: keep what we had */ } finally { busy = false; }

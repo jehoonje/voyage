@@ -13,6 +13,8 @@ import { sample, biome } from './world.js';
 import { models } from './glb.js';
 import { t as tt } from './i18n.js';
 import { sfx } from './sfx.js';
+import { meetingCamps, meetingCampsReady } from './hubs.js';
+import { forgetLandmarks } from './landmarks.js';
 
 const CELL = 132; // one candidate mine per 132 m cell
 const SCAN = 2; // cells searched around the player
@@ -145,6 +147,8 @@ function groundSpan(x, z, r) {
  * mouth looking downhill. The same answer every time, for every player.
  */
 export function site(ci, cj) {
+  const near = hubMineCells(); // a meeting camp's own mine, a short walk from its fire
+  if (near && near.has(ci + ',' + cj)) return near.get(ci + ',' + cj);
   const r = hash2(ci * 19 + 3, cj * 23 - 7);
   if (r > 0.62) return null;
   const x = (ci + 0.18 + hash2(ci + 41, cj + 11) * 0.64) * CELL;
@@ -161,6 +165,37 @@ export function site(ci, cj) {
   const g = Math.hypot(gx, gz);
   const face = g > 1e-3 ? Math.atan2(-gx, -gz) : hash2(ci, cj) * 6.283; // downhill, or any way on a flat top
   return { key: ci + ',' + cj, x, z, y: span.hi, lo: span.lo, face };
+}
+
+/* Every meeting camp has a mine of its own a short walk away (70–170 m), so a newcomer finds one without crossing
+   the map: on the nearest flat, dry ground round the fire, its mouth turned toward the camp. Worked out once (the
+   camps are found by looking for ground clear of mines, so while that is going on this answers nothing). */
+let hubMines = null, findingHubs = false;
+function hubMineCells() {
+  if (hubMines) return hubMines;
+  if (findingHubs) return null;
+  findingHubs = true;
+  try {
+    const camps = meetingCamps();
+    if (!meetingCampsReady()) return null; // asked while the camps themselves are being found: not yet
+    const out = new Map();
+    camps.forEach((h, k) => {
+      for (let r = 70; r <= 170; r += 10) {
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * Math.PI * 2 + k * 0.7, x = h.x + Math.sin(a) * r, z = h.z + Math.cos(a) * r, sm = sample(x, z);
+          if (sm.h < 1.2 || sm.riv || slope(x, z) > 0.22) continue;
+          const span = groundSpan(x, z, R);
+          if (span.hi - span.lo > 0.6) continue;
+          const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL);
+          out.set(ci + ',' + cj, { key: 'camp' + k, x, z, y: span.hi, lo: span.lo, face: Math.atan2(h.x - x, h.z - z), camp: h.id });
+          return;
+        }
+      }
+    });
+    hubMines = out;
+    forgetLandmarks(); // cells looked at while the camps were being found must be looked at again
+  } finally { findingHubs = false; }
+  return hubMines;
 }
 
 /** every mine site in the cells around (px,pz), nearest first */
