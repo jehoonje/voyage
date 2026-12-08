@@ -131,9 +131,18 @@ const clearAll = () => { for (const a of [...animals.list]) { a.dead = true; a.b
 }
 
 { // the game stays in its hunting ground
-  const [d] = animals.spawnHere('boar', G.x + G.r - 20, G.z, 1); // near the edge, you coming from the middle
+  // a stretch of the edge with dry ground along it (no lake to pin it against)
+  let ea = 0;
+  for (let k = 0; k < 36; k++) {
+    const t = k / 36 * Math.PI * 2;
+    let ok = true;
+    for (let u = -0.25; u <= 0.25 && ok; u += 0.05) for (const rr of [G.r - 30, G.r - 12, G.r - 4]) if (sample(G.x + Math.sin(t + u) * rr, G.z + Math.cos(t + u) * rr).h < 1) ok = false;
+    if (ok) { ea = t; break; }
+  }
+  const ex = Math.sin(ea), ez = Math.cos(ea);
+  const [d] = animals.spawnHere('boar', G.x + ex * (G.r - 20), G.z + ez * (G.r - 20), 1); // near the edge, you coming from the middle
   let speed = 0;
-  for (let t = 0; t < 8; t += 0.05) { animals.update(0.05, t * 1000, d.x - 10, d.z, { running: true }); speed = Math.max(speed, t > 4 ? d.speed : 0); } // you right behind it
+  for (let t = 0; t < 8; t += 0.05) { animals.update(0.05, t * 1000, d.x - ex * 10, d.z - ez * 10, { running: true }); speed = Math.max(speed, t > 4 ? d.speed : 0); } // you right behind it
   const out = Math.hypot(d.x - G.x, d.z - G.z) - G.r;
   ok('a boar running from you stops at the edge of its ground and runs along it', out <= 0, `${out.toFixed(1)} m from the edge`);
   ok('and keeps running along it (not stuck)', speed > 3, `${speed.toFixed(1)} m/s`);

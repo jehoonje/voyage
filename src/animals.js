@@ -322,17 +322,25 @@ export function createAnimals(scene, { protos = null } = {}) {
   function go(a, dt, speed, accel = 3) {
     a.speed += (speed - a.speed) * Math.min(1, dt * accel);
     if (a.speed < 0.01) return;
-    const nx = a.x + Math.sin(a.hdg) * a.speed * dt, nz = a.z + Math.cos(a.hdg) * a.speed * dt;
-    if (!dry(nx + Math.sin(a.hdg) * 2, nz + Math.cos(a.hdg) * 2)) { a.want = a.hdg + a.side * 1.6; a.speed *= 0.6; return; } // water ahead: turn along the shore
-    a.x = nx; a.z = nz;
-    if (keepIn(a)) { // at the edge of its ground: it runs on along the edge, turned the way it was mostly going
-      const ox = a.x - a.zone.x, oz = a.z - a.zone.z, l = Math.hypot(ox, oz) || 1;
-      let tx = -oz / l, tz = ox / l;
-      if (tx * Math.sin(a.hdg) + tz * Math.cos(a.hdg) < 0) { tx = -tx; tz = -tz; }
-      const along = Math.atan2(tx - ox / l * 0.35, tz - oz / l * 0.35); // and a little back in
-      a.hdg = wrap(a.hdg + clamp(wrap(along - a.hdg), -6 * dt, 6 * dt));
-      a.want = along;
+    let dx = Math.sin(a.hdg), dz = Math.cos(a.hdg);
+    // at the edge of its ground, heading out: it runs on along the edge instead (the way it was mostly going,
+    // and a little back in), turning to face that way
+    const zn = a.zone;
+    if (zn) {
+      const ox = a.x - zn.x, oz = a.z - zn.z, l = Math.hypot(ox, oz) || 1;
+      if (l > zn.r - EDGE - 1.5 && dx * ox / l + dz * oz / l > 0) {
+        let tx = -oz / l, tz = ox / l;
+        if (tx * dx + tz * dz < 0) { tx = -tx; tz = -tz; }
+        dx = tx - ox / l * 0.3; dz = tz - oz / l * 0.3; const k = Math.hypot(dx, dz); dx /= k; dz /= k;
+        const along = Math.atan2(dx, dz);
+        a.hdg = wrap(a.hdg + clamp(wrap(along - a.hdg), -7 * dt, 7 * dt));
+        a.want = along;
+      }
     }
+    const nx = a.x + dx * a.speed * dt, nz = a.z + dz * a.speed * dt;
+    if (!dry(nx + dx * 2, nz + dz * 2)) { a.want = a.hdg + a.side * 1.6; a.speed *= 0.6; return; } // water ahead: turn along the shore
+    a.x = nx; a.z = nz;
+    keepIn(a);
   }
   /** never past its ground's edge: put back on it (true when it had to be) */
   function keepIn(a) {
