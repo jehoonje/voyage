@@ -33,7 +33,7 @@ const MD_RE = /^(?:r:(?:scooter|buggy|hover)|b:(?:raft|rowboat|motor):[0-9]|g)$/
 const MAX_PEERS = 40, BURST = 30, REFILL = 12; // messages: a burst of 30, then 12 a second
 // presence is rate-limited per client by Supabase (past it, the server closes the channel), so where you stand
 // goes out at most every 15 s while you move and every 45 s while you don't: plenty for dots on a world map
-const WORLD = 'presence:world', PRESENCE_EVERY = 15, PRESENCE_BEAT = 45, PRESENCE_MAX = 200, PRESENCE_FORGET = 30;
+const WORLD = 'presence:world', WORLD_GRID = 25, PRESENCE_EVERY = 15, PRESENCE_BEAT = 45, PRESENCE_MAX = 200, PRESENCE_FORGET = 30;
 const REJOIN_MIN = 30, REJOIN_MAX = 300; // after the channel is closed on us: wait, then join again (backing off)
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const CLIPS_SHARED = new Set(['roast']); // body clips another player can be seen playing
@@ -380,6 +380,26 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
       const b = p.buf[p.buf.length - 1];
       return { id, name: p.name, x: b.x, z: b.z };
     },
+    /** the player whose body is under a tap at (cx, cy) on screen, nearest the tap: { id, name, sx, sy (above
+     *  their head, on screen) } or null */
+    pick(cx, cy) {
+      let best = null, bd = Infinity;
+      const w = innerWidth, h = innerHeight;
+      for (const [id, p] of peers) {
+        if (!p.char || !p.char.root.visible) continue;
+        const { x, y, z } = p.P;
+        tmpV.set(x, y + 0.1, z).project(camera); if (tmpV.z > 1) continue;
+        const fx = (tmpV.x + 1) / 2 * w, fy = (1 - tmpV.y) / 2 * h;
+        tmpV.set(x, y + 1.85, z).project(camera);
+        const hx = (tmpV.x + 1) / 2 * w, hy = (1 - tmpV.y) / 2 * h;
+        // distance from the tap to the line feet–head, against a body about a third as wide as tall (and never thin)
+        const vx = hx - fx, vy = hy - fy, l2 = vx * vx + vy * vy || 1;
+        const t = Math.max(0, Math.min(1, ((cx - fx) * vx + (cy - fy) * vy) / l2));
+        const d = Math.hypot(cx - (fx + vx * t), cy - (fy + vy * t)), reach = Math.max(26, Math.sqrt(l2) * 0.3);
+        if (d < reach && d < bd) { bd = d; best = { id, name: p.name, sx: hx, sy: hy }; }
+      }
+      return best;
+    },
     /** s: { x, y, z, face, speed, swim, grounded, sitting, fishing } */
     update(dt, s) {
       if (!enabled || !me.id) return;
@@ -395,10 +415,13 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
       // tell the whole world where I am standing (only when it changes, and now and then anyway)
       if (presenceCh && wall >= presenceAt) {
         presenceAt = wall + PRESENCE_EVERY;
-        const sig = `${s.x.toFixed(0)},${s.z.toFixed(0)},${me.name}`;
+        // only roughly: this channel reaches everyone online (the map's dots, a friend's whereabouts), so it says
+        // which 25 m square you are in, never the spot; those near you get the exact one over the cells above
+        const gx = Math.round(s.x / WORLD_GRID) * WORLD_GRID, gz = Math.round(s.z / WORLD_GRID) * WORLD_GRID;
+        const sig = `${gx},${gz},${me.name}`;
         if (sig !== presenceSig || wall >= presenceBeat) {
           presenceSig = sig; presenceBeat = wall + PRESENCE_BEAT;
-          presenceCh.track({ id: me.id, name: me.name, x: +s.x.toFixed(1), z: +s.z.toFixed(1) });
+          presenceCh.track({ id: me.id, name: me.name, x: gx, z: gz });
         }
       }
 

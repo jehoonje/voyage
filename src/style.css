@@ -257,7 +257,7 @@ body:has(.menu:not([hidden])) #ctxBtn{opacity:0;pointer-events:none}
 #mapTop h2{margin:0;font-family:var(--display);font-size:21px}
 #mapTop p{margin:3px 0 0;font-size:12px;line-height:1.4;color:var(--ink-2);font-variant-numeric:tabular-nums}
 #mapTop > *{pointer-events:auto}
-#mapRight{display:flex;align-items:center;gap:10px;flex:none}
+#mapRight{display:flex;align-items:flex-start;gap:10px;flex:none} /* the count's top in line with the title's and the ✕'s */
 #mapOnline{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px 0 10px;border-radius:12px;
   background:var(--glass);border:1px solid var(--line);color:var(--ink-2);
   backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 6px 20px rgba(0,0,0,.3);
@@ -1317,6 +1317,7 @@ body.touring #radioBtn{display:none!important}
 #radioNow.snap{transition:none}
 #radioNow.enter{animation:rn-in .4s ease both}
 #radioNow.gone{opacity:0;pointer-events:none}
+body.map-open #radioNow{z-index:19} /* behind the open map */
 @keyframes rn-in{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){#radioNow{transition:opacity .2s}}
 body.touring #radioNow{display:none!important}
@@ -1350,6 +1351,14 @@ body.touring #radioNow{display:none!important}
 #pcard{position:fixed;left:50%;top:calc(var(--edge) + var(--st) + 56px);transform:translateX(-50%);z-index:41;width:min(320px,calc(100vw - 32px));box-sizing:border-box;
   padding:12px;background:rgba(10,10,10,.92);border:2px solid #fff;box-shadow:0 8px 24px rgba(0,0,0,.45);color:#fff}
 #pcard[hidden]{display:none}
+/* a tap on someone's avatar: a small bubble over their head */
+#pchip{position:fixed;z-index:41;display:flex;align-items:stretch;gap:0;max-width:calc(100vw - 16px);background:rgba(10,10,10,.92);border:2px solid #fff;
+  box-shadow:0 6px 18px rgba(0,0,0,.4)}
+#pchip[hidden]{display:none}
+#pchip button{border:0;background:none;color:#fff;font:400 13px/1.1 var(--display);padding:7px 10px;cursor:pointer;white-space:nowrap}
+#pchip .pk-name{max-width:120px;overflow:hidden;text-overflow:ellipsis;border-right:2px solid rgba(255,255,255,.25)}
+#pchip .pk-fr{color:#0a0a0a;background:var(--amber)}
+#pchip .pk-fr:disabled{background:none;color:rgba(255,255,255,.65);cursor:default}
 #pcard .pc-who{display:flex;align-items:center;gap:10px}
 #pcard .pc-who b{flex:1;min-width:0;font:400 20px/1.1 var(--display);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #pcard .av{display:grid;place-items:center;width:34px;height:34px;flex:none;background:var(--amber);color:#0a0a0a;font:400 18px/1 var(--display);font-style:normal}
@@ -1539,3 +1548,93 @@ body.watching .hud{visibility:hidden}
 
 .fr-ask .ask-box{border-top-color:var(--amber)}
 .fr-ask .fr-yes{background:var(--amber);color:#0a0a0a}
+
+
+/* the start card: one tap in */
+#auSso{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
+#auSso .sso + .sso{margin-top:0}
+.sso,#auOpen{position:relative}
+.au-last{position:absolute;right:12px;top:50%;transform:translateY(-50%);font:700 10.5px/1 var(--display);font-style:normal;letter-spacing:.04em;
+  padding:4px 7px;background:#0a0a0a;color:#fff}
+#auOpen .au-last{position:static;transform:none;display:inline-block;margin-left:8px;vertical-align:1px;background:var(--amber);color:#0a0a0a}
+#auOpen{display:block;margin:14px auto 0;padding:8px 4px;text-align:center}
+.au-carry{margin:0 0 12px!important;padding:10px 12px;border:2px solid var(--amber);color:#fff;font-size:13px!important;line-height:1.45!important}
+.au-note a{color:inherit;text-decoration:underline}
+/* the consent line under the ways in: centred like the email link above it, quiet, kept to the buttons' width */
+.au-legal{margin:14px 0 0!important;padding-top:14px;border-top:1px solid rgba(255,255,255,.14);text-align:center;font-size:11.5px!important;line-height:1.6!important;
+  color:rgba(255,255,255,.62)!important;text-wrap:balance;word-break:keep-all}
+.au-legal a{color:rgba(255,255,255,.85);text-decoration:underline;text-underline-offset:2px}
+#idleMsg{margin:0 0 12px}
+
+/* "keep this trip?" (a guest after a while) and "still there?" (after a long idle) */
+#keepCard,#idleCard{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(120px + env(safe-area-inset-bottom));z-index:45;width:min(360px,calc(100vw - 32px));
+  box-sizing:border-box;padding:14px 16px;background:rgba(10,10,10,.94);border:2px solid #fff;box-shadow:0 10px 28px rgba(0,0,0,.45);color:#fff;display:flex;flex-direction:column;gap:6px}
+#keepCard[hidden],#idleCard[hidden]{display:none}
+#keepCard b,#idleCard b{font:400 17px/1.2 var(--display)}
+#keepCard small,#idleCard small{font-size:13px;line-height:1.45;color:rgba(255,255,255,.78)}
+.kc-acts{display:flex;gap:8px;margin-top:6px}
+#keepCard button,#idleCard button{flex:1;height:40px;border:0;font:400 14px/1 var(--display);cursor:pointer}
+.kc-go{background:var(--amber);color:#0a0a0a}
+.kc-later{background:rgba(255,255,255,.12);color:#fff}
+#idleCard{top:50%;bottom:auto;transform:translate(-50%,-50%)}
+
+/* the email panel: a heading with a way back, sign in · new account as two tabs, labelled fields */
+.au-head{display:flex;align-items:center;gap:10px;margin:0 0 14px}
+.au-head b{font:400 20px/1.1 var(--display);color:#fff}
+.au-back{flex:none;width:40px;height:40px;border:2px solid rgba(255,255,255,.3);background:rgba(10,10,10,.5);color:#fff;font-size:18px;cursor:pointer}
+.au-tabs{display:grid;grid-template-columns:1fr 1fr;margin:0 0 16px;border:2px solid rgba(255,255,255,.3);background:rgba(10,10,10,.55)}
+.au-tabs button{height:42px;border:0;background:none;color:rgba(255,255,255,.7);font:400 15px/1 var(--display);cursor:pointer}
+.au-tabs button[aria-selected="true"]{background:#fff;color:#0a0a0a}
+#auForm{display:flex;flex-direction:column;gap:12px;margin:0}
+.au-field{display:flex;flex-direction:column;gap:6px;text-align:left}
+.au-field > span{font-size:12.5px;font-weight:700;letter-spacing:.02em;color:rgba(255,255,255,.85)}
+#auForm .au-field input{margin:0;height:50px;font-size:16px} /* 16px: phones don't zoom in on focus */
+#auForm input::placeholder{color:rgba(255,255,255,.35)}
+.au-pass{position:relative;display:block}
+.au-pass input{padding-right:64px!important}
+.au-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);height:36px;padding:0 10px;border:0;background:none;color:rgba(255,255,255,.8);
+  font-size:13px;font-weight:700;cursor:pointer}
+.au-hint{font-size:12px;color:rgba(255,255,255,.6)}
+.au-hint[hidden]{display:none}
+/* the age box: a square tick drawn here, not the browser's */
+.au-age{position:relative;display:flex;gap:10px;align-items:flex-start;margin:2px 0 0;padding:12px;border:2px solid rgba(255,255,255,.2);background:rgba(10,10,10,.55);
+  font-size:13px;line-height:1.5;color:rgba(255,255,255,.88);text-align:left;cursor:pointer}
+.au-age[hidden]{display:none}
+.au-age input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+.au-age i{flex:none;width:20px;height:20px;margin-top:1px;border:2px solid rgba(255,255,255,.7);box-sizing:border-box;display:grid;place-items:center}
+.au-age input:checked + i{background:var(--amber);border-color:var(--amber)}
+.au-age input:checked + i::after{content:'';width:9px;height:5px;border:solid #0a0a0a;border-width:0 0 2.5px 2.5px;transform:translateY(-1px) rotate(-45deg)}
+.au-age input:focus-visible + i{outline:2px solid var(--amber);outline-offset:2px}
+.au-age a{color:inherit;text-decoration:underline}
+.au-age.nudge{border-color:var(--amber);animation:au-nudge .4s ease}
+@keyframes au-nudge{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
+#auForm .au-submit{margin:4px 0 0;height:52px;width:100%;justify-content:center;text-align:center;font-size:17px}
+#auForm .au-submit::after{display:none}
+#auForm .au-forgot{margin:0 auto;padding:6px 8px;text-align:center}
+#auForm .au-forgot[hidden]{display:none}
+/* while the email panel is open, the start card sheds its tips so the form fits above a phone's keyboard */
+#start.au-email .tip,#start.au-email .howto,#start.au-email .pitch,#start.au-email .eyebrow{display:none}
+@media (max-height:700px){#start.au-email h1{font-size:clamp(44px,15vw,72px)!important;margin-bottom:12px!important}}
+/* the guest way in sits in the same stack as Kakao and Google: same height, type and inset */
+#authChoice #goGuest{margin:8px 0 0;width:100%;height:52px;padding:0 16px;justify-content:flex-start;text-align:left;font-family:inherit;font-size:15px;font-weight:700;letter-spacing:0;
+  background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.22);color:#fff}
+#authChoice #goGuest::after{display:none}
+
+/* the start card, signed in (or a guest): who you are, then [Continue ▶][look], then sign out · start over */
+#playBox .who{margin:0 0 14px;font-size:14px;color:rgba(255,255,255,.85)}
+.pb-main{display:flex;gap:6px;align-items:stretch}
+.pb-main .go{flex:1;min-width:0;margin:0}
+.pb-look{flex:none;width:58px;border:2px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);display:grid;place-items:center;cursor:pointer;padding:0}
+.pb-look[hidden]{display:none}
+.pb-look svg{width:24px;height:24px;fill:none;stroke:#fff;stroke-width:2;stroke-linejoin:round}
+.pb-look:hover,.pb-look:focus-visible{background:rgba(255,255,255,.2);border-color:#fff}
+.pb-under{display:flex;justify-content:space-between;align-items:center;margin:10px 0 0}
+.pb-under .link{margin:0;padding:8px 2px;font-size:14px}
+.pb-over{color:#ff9c8c!important;text-decoration:none!important}
+.pb-over[hidden]{display:none}
+/* goCont follows the hidden goNew in the markup: it is still the main button, not the quieter "second" one */
+.pb-main .go,.pb-main .go + .go{height:58px;margin:0;background:#fff;color:#0a0a0a;border:0;font-size:22px}
+.pb-main .go + .go::after{display:block}
+.pb-main .pb-look{height:58px}
+.pb-under .link{padding:8px 0}
+.card:has(#goOver:not([hidden])) .howto{display:none} /* been here before: the controls hint can go */

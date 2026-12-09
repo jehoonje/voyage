@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { sample } from './world.js';
 import { mix, sstep } from './noise.js';
 import { worldTime } from './clock.js';
+import { Q } from './quality.js';
 
 const SHAFTS = 18, MOTES = 240, GULLS = 6;
 
@@ -166,7 +167,7 @@ export function createAmbience(scene) {
         if (dayMist > desertDust) { moteU.uColor.value.setRGB(0.85, 0.95, 0.9); moteU.uAlpha.value = dayMist * 0.35; moteU.uSize.value = 26; }
         else { moteU.uColor.value.setRGB(1, 0.85, 0.6); moteU.uAlpha.value = desertDust * 0.3; moteU.uSize.value = 18; }
       }
-      moteU.uSize.value *= Math.min(devicePixelRatio, 1.75);
+      moteU.uSize.value *= Math.min(devicePixelRatio, Q.pixelRatio);
       motes.visible = moteU.uAlpha.value > 0.01;
 
       // gulls over the sea by day

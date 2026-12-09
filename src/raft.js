@@ -15,6 +15,7 @@ import { SWIM_Y, SWIM_DEPTH } from './physics.js';
 
 import { t as tt } from './i18n.js';
 import { sfx } from './sfx.js';
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export const RAFT_COST = 4; // wood, against 6 for a campfire
 const BOARD_DIST = 5.2, SWIM_BOARD_DIST = 3.0;
@@ -440,10 +441,10 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
       const who = riderName(riding, s);
       const on = s.id === seatId;
       const seatName = tt('Seat {n}', { n: s.id + 1 });
-      const label = who === 'You' ? `${seatName} · ${tt('you')}` : who ? `${seatName} · ${who === 'A traveller' ? tt(who) : who}` : `${seatName} · ${tt('empty')}`;
+      const label = esc(who === 'You' ? `${seatName} · ${tt('you')}` : who ? `${seatName} · ${who === 'A traveller' ? tt(who) : who}` : `${seatName} · ${tt('empty')}`); // (a rider's name is theirs to choose)
       const job = who || on ? tt(s.job) : tt('Tap to sit here');
       return `<li><button type="button" class="rs-seat${on ? ' on' : ''}${who && !on ? ' taken' : ''}" data-seat="${s.id}" aria-pressed="${on}">`
-        + `<span class="dot"></span><span class="txt"><b>${label}</b><small>${job}</small></span></button></li>`;
+        + `<span class="dot"></span><span class="txt"><b>${label}</b><small>${esc(job)}</small></span></button></li>`;
     }).join('');
     paintPanel();
   }
