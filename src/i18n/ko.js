@@ -738,4 +738,5 @@ export default {
   'Back to the start screen in {t} · your trip is saved.': '{t} 뒤 시작 화면으로 돌아가요 · 여행은 저장돼요.', "I'm here": '여기 있어요',
   'Continue with email': '이메일로 계속하기', 'Create account and start': '가입하고 시작하기', 'Show': '보기', 'Hide': '숨기기',
   '8 characters or more': '8자 이상', 'Password': '비밀번호',
+  'Start over': '처음부터 하기', 'Change your look and play': '외형 바꿔 하기',
 };

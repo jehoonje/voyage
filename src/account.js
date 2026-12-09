@@ -175,7 +175,7 @@ export function createAccount({ onReady }) {
     const fromGuest = store.mode === 'guest'; // "Sign in instead": straight to the sign-in methods
     if (!fromGuest) { await store.flush(); await supabase.auth.signOut(); }
     readyFor = null; store.useGuest();
-    methods(fromGuest); show('auth');
+    methods(false); show('auth'); // (the first screen: Kakao, Google, email — whichever they like)
   });
 
   // back from a password-reset email: ask for the new password before going in

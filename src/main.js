@@ -1945,7 +1945,15 @@ if (FIRST_VISIT) {
 // sign in (or play as a guest) first; then the buttons reflect that player's save
 createAccount({
   onReady({ imported }) {
-    contBtn.hidden = editBtn.hidden = !progress.hasSave();
+    const has = progress.hasSave();
+    contBtn.hidden = editBtn.hidden = !has;
+    // a save to go back to: Continue first, Change your look second, Start over last and quiet; none: just Start
+    const newBtn = document.getElementById('goNew'), box = document.getElementById('playBox');
+    newBtn.className = has ? 'link' : 'go';
+    newBtn.textContent = has ? tt('Start over') : tt('Start exploring');
+    editBtn.className = has ? 'go ghost' : 'link';
+    editBtn.textContent = tt('Change your look and play');
+    if (has) box.append(contBtn, editBtn, newBtn); else box.append(newBtn, contBtn, editBtn);
     const spec = loadSpec();
     if (spec) hero.apply(spec).catch(() => { /* retried when the creator opens */ });
     if (imported) progress.toast('Welcome back', tt('Your progress now lives in your account'), '');
