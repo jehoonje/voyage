@@ -5,6 +5,8 @@ import { EYES, HAIR, HATS, TOPS, BOTTOMS, SHOES, ACCESSORIES, DEFAULT_SPEC, HEAD
 import { BONES, BONE } from './rig.js';
 import MOCAP from './mocap.js';
 import CLIPS from './clips.js';
+import DRINK from './drink.js';
+import { MUG, MUG_IN } from './mug.js';
 import POSES from './poses.js';
 import { models } from '../glb.js';
 import { SWIM_Y } from '../physics.js';
@@ -109,6 +111,74 @@ function outlineMat() {
 }
 const _res = new THREE.Vector2();
 function outlineBeforeRender(r) { r.getDrawingBufferSize(_res); OUTLINE_U.uRes.value.copy(_res); OUTLINE_U.uPx.value = 1.9 * r.getPixelRatio(); }
+/** the same ink line for a plain (unskinned) prop */
+let OUTLINE_PROP = null;
+function propOutlineMat() {
+  if (OUTLINE_PROP) return OUTLINE_PROP;
+  OUTLINE_PROP = new THREE.MeshBasicMaterial({ color: 0x2a211c, side: THREE.BackSide });
+  OUTLINE_PROP.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, OUTLINE_U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uPx; uniform vec2 uRes;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+{ vec3 vn = normalize(normalMatrix * normal); vec2 d = (projectionMatrix * vec4(vn, 0.)).xy;
+  float l = length(d); if (l > 1e-5) gl_Position.xy += d / l * uPx * 2. / uRes * gl_Position.w; }`);
+  };
+  return OUTLINE_PROP;
+}
+
+/* ================= the coffee mug (mug.js): cream enamel, a navy rim, coffee in it that stays level ================= */
+const MUG_SEG = 40;
+function buildMug() {
+  const { r, h, wall, base, handle: H } = MUG;
+  const g = new THREE.Group(); g.name = 'coffeeMug'; g.visible = false;
+  const enamel = toon({ color: 0xefe8da, emissive: 0xefe8da, emissiveIntensity: 0.08 }), navy = toon({ color: 0x1f3a5e });
+  const ink = (geo) => { const o = new THREE.Mesh(geo, propOutlineMat()); o.onBeforeRender = outlineBeforeRender; o.castShadow = false; return o; };
+  // the body: the outside up, over a rolled brim, the inside down to its floor
+  const body = new THREE.LatheGeometry([[0, 0], [r - 0.004, 0], [r - 0.0006, 0.0014], [r, 0.005], [r, h - 0.003], [r + 0.0005, h - 0.0012],
+    [r - 0.0013, h + 0.0005], [r - wall, h - 0.0016], [r - wall, base + 0.002], [r - wall - 0.002, base], [0, base]].map(([x, y]) => new THREE.Vector2(x, y)), MUG_SEG);
+  body.computeVertexNormals();
+  const bodyM = new THREE.Mesh(body, enamel); bodyM.castShadow = true; g.add(bodyM, ink(body));
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(r - wall * 0.45, 0.0019, 6, MUG_SEG), navy); rim.rotation.x = Math.PI / 2; rim.position.y = h - 0.0004; g.add(rim);
+  const foot = new THREE.Mesh(new THREE.TorusGeometry(r - 0.0022, 0.0014, 5, MUG_SEG), navy); foot.rotation.x = Math.PI / 2; foot.position.y = 0.0018; g.add(foot);
+  // the handle: a D out to +x, rolled from the same enamel
+  const hc = new THREE.CatmullRomCurve3([[r - 0.003, H.y1], [r + 0.009, H.y1 + 0.0016], [r + 0.019, H.y1 - 0.004], [r + H.out, (H.y0 + H.y1) / 2 + 0.005],
+    [r + H.out - 0.003, H.y0 + 0.009], [r + 0.011, H.y0 - 0.0006], [r - 0.003, H.y0]].map((q) => new THREE.Vector3(q[0], q[1], 0)));
+  const hg = new THREE.TubeGeometry(hc, 28, H.thick * 0.85, 8);
+  const hm = new THREE.Mesh(hg, enamel); hm.castShadow = true; g.add(hm, ink(hg));
+  // the coffee: a fan whose rim runs round the inside wall at the height a level surface meets it (rebuilt as the mug tips)
+  const cg = new THREE.BufferGeometry(), N = 32;
+  cg.setAttribute('position', new THREE.BufferAttribute(new Float32Array((N + 1) * 3), 3));
+  const uv = new Float32Array((N + 1) * 2); uv[0] = uv[1] = 0.5;
+  const idx = [];
+  for (let i = 0; i < N; i++) { const a = (i / N) * Math.PI * 2; uv[(i + 1) * 2] = 0.5 + 0.5 * Math.cos(a); uv[(i + 1) * 2 + 1] = 0.5 + 0.5 * Math.sin(a); idx.push(0, 1 + ((i + 1) % N), 1 + i); }
+  cg.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); cg.setIndex(idx);
+  const crema = (() => {
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 2, 32, 32, 32);
+    gr.addColorStop(0, '#3a1d0c'); gr.addColorStop(0.62, '#4a2711'); gr.addColorStop(0.9, '#8a5a32'); gr.addColorStop(1, '#a87446');
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  })();
+  const coffee = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ map: crema, color: 0xffffff }));
+  g.add(coffee);
+  const up = new THREE.Vector3(), wq = new THREE.Quaternion(), ri = MUG_IN.r - 0.0004;
+  /** level 0..1 of the inside: the surface kept level in the world, wherever the mug is tipped */
+  function pour(level) {
+    coffee.visible = level > 0.02;
+    if (!coffee.visible) return;
+    g.getWorldQuaternion(wq); up.set(0, 1, 0).applyQuaternion(wq.invert());
+    const ny = Math.max(0.2, up.y), y = MUG_IN.y0 + (MUG_IN.y1 - MUG_IN.y0) * level, a = cg.attributes.position.array;
+    a[0] = 0; a[1] = y; a[2] = 0;
+    for (let i = 0; i < N; i++) {
+      const t = (i / N) * Math.PI * 2, cx = Math.cos(t) * ri, cz = Math.sin(t) * ri;
+      a[(i + 1) * 3] = cx; a[(i + 1) * 3 + 2] = cz;
+      a[(i + 1) * 3 + 1] = Math.min(MUG_IN.y1, Math.max(MUG_IN.y0 + 0.001, y - (up.x * cx + up.z * cz) / ny));
+    }
+    cg.attributes.position.needsUpdate = true; cg.computeBoundingSphere();
+  }
+  return { g, pour };
+}
 
 function cloth(color, texName = 'cotton', scale = 22) {
   const m = toon({ color });
@@ -282,7 +352,8 @@ function buildFace(face, s) {
       const ir = new THREE.Mesh(new THREE.SphereGeometry(r * 1.006, 24, 14, 0, Math.PI * 2, 0, E.irisSize ?? 0.64), iris); ir.rotation.x = Math.PI / 2; look.add(ir);
       const pu = new THREE.Mesh(new THREE.SphereGeometry(r * 1.009, 24, 14, 0, Math.PI * 2, 0, (E.irisSize ?? 0.64) * 0.46), pupil); pu.rotation.x = Math.PI / 2; look.add(pu);
       const sh1 = new THREE.Mesh(new THREE.SphereGeometry(0.0072, 10, 8), shine); sh1.position.set(0.011, 0.012, r * 0.97); g.add(sh1);
-      if ((E.shine ?? 1) > 1) { const sh2 = new THREE.Mesh(new THREE.SphereGeometry(0.0038, 8, 6), shine); sh2.position.set(-0.008, -0.009, r * 0.99); g.add(sh2); }
+      const shines = [sh1]; // (they stand proud of the eye: put away while the lid is down)
+      if ((E.shine ?? 1) > 1) { const sh2 = new THREE.Mesh(new THREE.SphereGeometry(0.0038, 8, 6), shine); sh2.position.set(-0.008, -0.009, r * 0.99); g.add(sh2); shines.push(sh2); }
       const lid = new THREE.Group(); lid.rotation.x = 0.12; g.add(lid);
       const rl = r * 1.04;
       lid.add(new THREE.Mesh(new THREE.SphereGeometry(rl, 24, 12, 0, Math.PI * 2, 0, cover), lidMat));
@@ -290,9 +361,13 @@ function buildFace(face, s) {
       rim.position.y = rl * Math.cos(cover); lid.add(rim);
       if (E.flick) for (const k of [0, 1]) { const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.0022, 0.012, 3, 6), lash); f.position.set(sd * (rl * Math.sin(cover) - 0.002), rl * Math.cos(cover) + 0.006 + k * 0.004, 0.012 - k * 0.008); f.rotation.z = -sd * (0.9 + k * 0.3); lid.add(f); }
       if (E.lower) { const lo = new THREE.Group(); lo.rotation.x = -0.35; g.add(lo); lo.add(new THREE.Mesh(new THREE.SphereGeometry(rl * 0.99, 24, 8, 0, Math.PI * 2, Math.PI - E.lower, E.lower), lidMat)); }
-      // blink: a full-cover lid shown for a moment
-      const blink = new THREE.Mesh(new THREE.SphereGeometry(rl * 1.004, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), lidMat);
-      blink.rotation.x = 0.12; blink.visible = false; g.add(blink); lids.push(blink);
+      // the lid that closes: a full cover with its lash line at the edge, turned down over the eye by degrees
+      // (a blink, or eyes shut to taste something). Open, its edge sits where the resting lid's does.
+      const SHUT = Math.PI * 0.62, shut = new THREE.Group(); shut.rotation.x = 0.12; shut.visible = false; shut.userData.span = SHUT - cover; shut.userData.shines = shines;
+      shut.add(new THREE.Mesh(new THREE.SphereGeometry(rl * 1.004, 20, 10, 0, Math.PI * 2, 0, SHUT), lidMat));
+      const edge = new THREE.Mesh(new THREE.TorusGeometry(rl * 1.004 * Math.sin(SHUT), 0.0021 * (E.lash ?? 1), 6, 30, Math.PI).rotateX(Math.PI / 2), lash);
+      edge.position.y = rl * 1.004 * Math.cos(SHUT); shut.add(edge);
+      g.add(shut); lids.push(shut);
     }
     const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.0062, 0.038, 4, 8).rotateZ(Math.PI / 2 - sd * (0.1 + (E.brow ?? 0))), browMat);
     brow.position.set(sd * 0.064, 1.098 + (E.brow ?? 0) * 0.01, 0.16); face.add(brow);
@@ -351,7 +426,7 @@ const RUN_ARM = {
 };
 
 /* ================= mocap walk / run (Mixamo, retargeted by tools/mocap-convert.mjs) ================= */
-Object.assign(MOCAP, CLIPS, POSES); // clips keyframed in Blender (tools/roast.blend.py) and held Mixamo poses (tools/pose-convert.mjs) play like the mocap ones
+Object.assign(MOCAP, CLIPS, DRINK, POSES); // clips keyframed in Blender (tools/roast.blend.py) or solved in node (tools/drink-clip.mjs), and held Mixamo poses (tools/pose-convert.mjs), play like the mocap ones
 const NB = BONES.length;
 const UPPER_END = BONE.thighL; // bones 1 … 9: spine, neck, head and both arms (rig.js order)
 /** cartoon pacing: how much faster than real time a clip may play before the feet start to slide */
@@ -468,6 +543,31 @@ export function createCharacter(scene) {
   }
   fitStick();
   models.whenReady(fitStick);
+  // the coffee mug (tools/drink-clip.mjs): held in both hands, riding the right one where the clip's grip puts it;
+  // set down by your side at the end, it stays there on the ground until you walk away from it
+  const mug = buildMug(), GRIP = MOCAP.drink.props.grip;
+  let mugDown = false, mugGone = 0;
+  function mugToHand() {
+    J.handR.add(mug.g);
+    mug.g.position.set(GRIP[0], GRIP[1], GRIP[2]); mug.g.quaternion.set(GRIP[3], GRIP[4], GRIP[5], GRIP[6]); mug.g.scale.setScalar(1);
+    mugDown = false; mugGone = 0;
+  }
+  mugToHand();
+  // steam off the hot coffee: soft puffs that rise and spread from its surface (in the body's own space)
+  const steamTex = (() => {
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(0.5, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  })();
+  const puffs = Array.from({ length: 6 }, () => {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: steamTex, transparent: true, depthWrite: false, opacity: 0 }));
+    sp.visible = false; sp.userData = { life: 0, vx: 0, vz: 0 }; root.add(sp); return sp;
+  });
+  let puffT = 0;
+  const mugTop = new THREE.Vector3();
   models.whenReady(fitPick);
   // a lantern to carry into a mine: a downloaded storm lantern held by its bail in the left fist, hanging
   // straight down from it and swinging a little as you walk, with a warm flame bead inside its glass (the light
@@ -617,7 +717,7 @@ export function createCharacter(scene) {
     /** play the grab-the-bank clip; drop = how far below the new ground the body started (world m) */
     edge(drop) { edgeT = 0; edgeDrop = Math.min(1.4, drop) / SCALE; },
     /** play a mocap clip over the body (null stops it, fading back) */
-    play(name, { loop = false, rate = 1, upper = false } = {}) { ov = name; ovLast = name || ovLast; ovT = 0; ovLoop = loop; ovRate = rate; if (name) ovUpper = upper; },
+    play(name, { loop = false, rate = 1, upper = false } = {}) { ov = name; ovLast = name || ovLast; if (name) ovT = 0; ovLoop = loop; ovRate = rate; if (name) ovUpper = upper; }, // (stopped, it fades out from where it was, not from its start)
     /** seconds into the clip that's playing */
     get clipTime() { return ovT; },
     /** has a one-shot clip reached its end */
@@ -861,7 +961,7 @@ export function createCharacter(scene) {
       }
       // the roast's stick follows the clip's own curves
       const PC = ovW > 0.001 && ovLast && MOCAP[ovLast].props;
-      if (PC) {
+      if (PC && PC.show) {
         const C = MOCAP[ovLast], i = Math.min(C.n - 1, Math.floor((ovT / C.duration) * C.n));
         stick.visible = !!ov && PC.show[i] > 0.5;
         if (stickFish) {
@@ -875,6 +975,40 @@ export function createCharacter(scene) {
           else meatMat.color.lerpColors(MEAT_RAW, MEAT_DONE, PC.cook[i]);
         }
       } else stick.visible = false;
+      // the coffee: the mug in the hands, its coffee going down with each sip, the eyelids as the clip has them
+      let eyesK = -1;
+      if (PC && PC.hold) {
+        const C = MOCAP[ovLast], fx = Math.min(C.n - 1, (ovT / C.duration) * C.n), i = Math.floor(fx), j = Math.min(C.n - 1, i + 1), u = fx - i;
+        if (ov && PC.hold[i] > 0.5) {
+          if (mugDown) mugToHand(); // a fresh cup: the last one comes back off the ground
+          mug.g.visible = ovW > 0.3;
+          if (mug.g.visible) mug.pour(PC.level[i] + (PC.level[j] - PC.level[i]) * u);
+          if (mug.g.visible && ov && PC.level[i] > 0.1 && ovT < C.duration * 0.78 && (puffT -= dt) <= 0) { // a wisp of steam
+            puffT = 0.3 + Math.random() * 0.2;
+            const sp = puffs.find((q) => q.userData.life <= 0);
+            if (sp) {
+              mug.g.localToWorld(mugTop.set((Math.random() - 0.5) * 0.02, MUG.h * 0.9, (Math.random() - 0.5) * 0.02)); root.worldToLocal(mugTop);
+              sp.position.copy(mugTop); sp.userData.life = 1.7; sp.userData.vx = (Math.random() - 0.5) * 0.02; sp.userData.vz = (Math.random() - 0.5) * 0.02; sp.visible = true;
+            }
+          }
+        } else if (ov && !mugDown && mug.g.visible) { // set down: it stays on the ground where it is
+          scene.attach(mug.g); mugDown = true; mug.pour(PC.level[i]);
+        } else if (!ov && !mugDown) mug.g.visible = false; // stopped before it was set down: put away
+        if (ov && ovW > 0.2) eyesK = PC.eyes[i] + (PC.eyes[j] - PC.eyes[i]) * u;
+      } else if (!mugDown) mug.g.visible = false;
+      if (mugDown && mug.g.parent) { // walked away from it: it is gone
+        if (Math.hypot(mug.g.position.x - root.position.x, mug.g.position.z - root.position.z) > 1.8 || mugGone > 0) {
+          mugGone += dt; mug.g.scale.setScalar(SCALE * Math.max(0.001, 1 - mugGone / 0.3));
+          if (mugGone >= 0.3) { mugToHand(); mug.g.visible = false; }
+        }
+      }
+      for (const sp of puffs) {
+        const d = sp.userData;
+        if (d.life <= 0) { sp.visible = false; continue; }
+        d.life -= dt; const k = 1 - d.life / 1.7;
+        sp.position.x += d.vx * dt; sp.position.z += d.vz * dt; sp.position.y += (0.05 + 0.03 * k) * dt;
+        sp.scale.setScalar(0.022 + k * 0.06); sp.material.opacity = Math.sin(Math.min(1, k) * Math.PI) * 0.2;
+      }
       axe.visible = !!(target && target.axe);
       pick.visible = !!(target && target.pick);
       lantern.visible = lit;
@@ -904,10 +1038,10 @@ export function createCharacter(scene) {
         bloom.scale.setScalar(1.6 * up * 0.75);
       }
       else { glow.visible = false; glow.intensity = 0; }
-      // blink every few seconds
+      // blink every few seconds (a clip may hold the eyelids itself: shut to taste the coffee)
       blinkT -= dt;
-      const shut = blinkT < 0.12;
-      for (const l of lids) l.visible = shut;
+      const shut = eyesK >= 0 ? Math.min(1, Math.max(0, eyesK)) : blinkT < 0.12 ? 1 : 0;
+      for (const l of lids) { l.visible = shut > 0.02; l.rotation.x = 0.12 - (1 - shut) * l.userData.span; for (const sh of l.userData.shines) sh.visible = shut < 0.55; }
       if (blinkT < 0) blinkT = 2.5 + Math.random() * 3;
     },
   };

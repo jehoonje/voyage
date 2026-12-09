@@ -78,6 +78,7 @@ import { sfx } from './sfx.js';
 import { createSoundscape } from './soundscape.js';
 import { Q, QUALITY, setQuality } from './quality.js';
 import { createTips } from './tips.js';
+import DRINK_CLIP from './character/drink.js';
 applyDom(); // the page's own words, in the chosen language, before anything shows
 createLangPicker(); // the flag in the corner of the start screens
 
@@ -430,17 +431,20 @@ let wasScoped = false, wasRiding = false;
 // the radio: twenty stations on a wheel, on by itself when you get on a ride (radio.js)
 const radio = createRadio({ tt });
 // hand-drip coffee by the fire: a little game; the cup is drunk for health, quicker feet and steadier aim (coffee.js)
+/** a cup drunk: its good */
+function coffeeDrunk(r) {
+  const e = r.effect;
+  hunting.heal(e.hp);
+  progress.addBuff('speed', e.speed, e.secs);
+  progress.addBuff('steady', e.steady, e.secs);
+  progress.toast('Coffee', `${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)} · ${tt(r.notes[0])}`,
+    tt('Health +{hp} · {s}% quicker · steadier aim for {m} min', { hp: e.hp, s: Math.round(e.speed * 100), m: Math.round(e.secs / 60) }));
+  saveAll();
+}
 const coffee = createCoffee({
   tt,
-  onDone(r) {
-    const e = r.effect;
-    hunting.heal(e.hp);
-    progress.addBuff('speed', e.speed, e.secs);
-    progress.addBuff('steady', e.steady, e.secs);
-    progress.toast('Coffee', `${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)} · ${tt(r.notes[0])}`,
-      tt('Health +{hp} · {s}% quicker · steadier aim for {m} min', { hp: e.hp, s: Math.round(e.speed * 100), m: Math.round(e.secs / 60) }));
-    saveAll();
-  },
+  onDrink: (r) => startDrink(r), // the cup goes into your hands (and the camera comes in): its good is done once it is drunk
+  onDone: coffeeDrunk,
   onClose: () => refreshContext(),
 });
 // trading with a player near you, and the card a tap on their name opens: befriend them, or trade (trade.js)
@@ -454,6 +458,64 @@ document.getElementById('names').addEventListener('click', (e) => {
   const el = e.target.closest('[data-peer]');
   if (el) { e.stopPropagation(); playerCard.open(el.dataset.peer); }
 });
+/* The cup, drunk: every screen fades away, the hiker has the mug in both hands as the brewing board fades, the camera
+   comes in close; a breath of its smell, a sip, eyes shut to taste it, a look at the fire, and down by their side it
+   goes (the clip: tools/drink-clip.mjs). The screens come back as the hands come away, and the coffee does its good. */
+const DRINK_LEN = DRINK_CLIP.drink.duration, DRINK_FOV = 42;
+const drinking = { on: false, t: 0, r: null, w: 0, fov0: 60, fovSet: false };
+const drinkLook = new THREE.Vector3(), drinkEye = new THREE.Vector3(), drinkV = new THREE.Vector3();
+const smoothstep = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+function startDrink(r) {
+  Object.assign(drinking, { on: true, t: 0, r, w: 0, fov0: camera.fov });
+  document.body.classList.add('cinema', 'cinema-fade');
+  setMenu(false); setEmoteMenu(false); inventory.close(); emotes.stop();
+  hero.play('drink');
+  net.event('clip', { k: 'drink' });
+}
+function drinkStep(dt) {
+  if (!drinking.on) return;
+  drinking.t += dt;
+  if (drinking.t > DRINK_LEN - 0.75) document.body.classList.remove('cinema'); // the screens fade back in as the arms come away
+  if (drinking.t >= DRINK_LEN || !actions.sitting) {
+    drinking.on = false;
+    hero.play(null); net.event('clip', { k: null });
+    document.body.classList.remove('cinema');
+    setTimeout(() => document.body.classList.remove('cinema-fade'), 700);
+    coffeeDrunk(drinking.r);
+  }
+}
+/** the camera for it: once the board has faded, round from where it was (an orbit about the hiker, never through
+ *  them) to the face and the mug, seen from the front on the fire's side; it drifts slowly round and in while they
+ *  drink, follows the mug down to the ground, and goes back round as the screens return. Framed to keep the head, the
+ *  hands and the mug in on a tall phone as on a wide screen. (eye and look come in as the usual camera's.) */
+const DRINK_IN = [0.6, 2.9], DRINK_OUT = 1.25;
+function drinkCam(eye, look) {
+  const t = drinking.t, L = DRINK_LEN;
+  const w = drinking.on ? smoothstep(DRINK_IN[0], DRINK_IN[1], t) * (1 - smoothstep(L - DRINK_OUT, L, t)) : 0;
+  drinking.w = w;
+  if (drinking.on || drinking.fovSet) { // a longer lens for the close-up, and back
+    camera.fov = drinking.fov0 + (DRINK_FOV - drinking.fov0) * w; camera.updateProjectionMatrix(); drinking.fovSet = drinking.on;
+  }
+  if (w <= 0) return;
+  // the shot, in the body's own units: what to keep in frame (hat to lap, elbow to elbow) sets how far back
+  const tv = Math.tan(THREE.MathUtils.degToRad(DRINK_FOV) / 2), asp = camera.aspect || 1;
+  const down = smoothstep(L - 2.25, L - 1.45, t);                  // setting the mug down by the right hip
+  const d = Math.max(0.8 / (2 * tv), 0.64 / (2 * tv * asp)) * (1 - 0.08 * smoothstep(2.5, 8, t));
+  const a = 0.95 - 0.24 * smoothstep(1, L - 2, t) + 0.12 * down; // round toward the front, then a little back for the ground
+  const ly = 0.49 - 0.13 * down, lx = 0.07 * down;
+  hero.root.updateMatrixWorld();
+  hero.root.localToWorld(drinkLook.set(lx, ly, 0.03));
+  hero.root.localToWorld(drinkEye.set(lx + Math.sin(a) * d, ly + 0.17 + 0.1 * down, 0.03 + Math.cos(a) * d));
+  drinkEye.y = Math.max(drinkEye.y, sample(drinkEye.x, drinkEye.z).h + 0.3);
+  // blend as an orbit: about the look point, turning the short way round, the distance easing in proportion
+  const ox = eye.x - look.x, oy = eye.y - look.y, oz = eye.z - look.z, ol = Math.hypot(ox, oy, oz) || 1;
+  const cx = drinkEye.x - drinkLook.x, cy = drinkEye.y - drinkLook.y, cz = drinkEye.z - drinkLook.z, cl = Math.hypot(cx, cy, cz) || 1;
+  const y0 = Math.atan2(ox, oz), y1 = Math.atan2(cx, cz), p0 = Math.asin(clamp(oy / ol, -1, 1)), p1 = Math.asin(clamp(cy / cl, -1, 1));
+  const yaw = y0 + Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0)) * w, pitch = p0 + (p1 - p0) * w, len = Math.exp(Math.log(ol) + (Math.log(cl) - Math.log(ol)) * w);
+  look.lerp(drinkLook, w);
+  eye.set(look.x + Math.sin(yaw) * Math.cos(pitch) * len, look.y + Math.sin(pitch) * len, look.z + Math.cos(yaw) * Math.cos(pitch) * len);
+  eye.y = Math.max(eye.y, sample(eye.x, eye.z).h + 0.3);
+}
 function openCoffee() {
   if (!actions.sitting || !fires.isLit(actions.fire)) { progress.toast('Coffee', tt('You need a lit campfire'), tt('Sit down by one first')); return; }
   if (roasting) return;
@@ -631,14 +693,7 @@ function refreshContext() {
     const k = raft.nearRaft().kind || 'raft';
     mode = 'board'; label = k === 'raft' ? tt('Board the raft') : tt('Board the {boat}', { boat: tt(BOATS[k].name).toLowerCase() });
   }
-  else if (actions.sitting && !roasting && !coffee.active && fires.isLit(actions.fire)) {
-    // by a lit fire: roast what you hunted, else a fish, else make coffee (all of them are in Make, too)
-    if (progress.count('meat') > 0) { mode = 'roastMeat'; label = tt('Roast meat'); }
-    else if (roastPick()) { mode = 'roast'; label = tt('Roast a fish'); }
-    else { mode = 'coffee'; label = tt('Hand-drip coffee'); }
-    alt = 'stand'; altLabel = tt('Stand up');
-  }
-  else if (actions.sitting) { mode = 'stand'; label = tt('Stand up'); }
+  else if (actions.sitting) { /* by the fire: what you can do is all in Make (it wears a dot while you sit); the stick stands you up */ }
   else if (!actions.busy && !props.busy && !mines.busy && !ruins.busy && !P.swim) {
     nearTree = world.nearestTree(P.x, P.z, 2.8);
     nearSign = signs.nearest(P.x, P.z, 2);
@@ -689,7 +744,7 @@ function refreshContext() {
   // second one saying the same thing, so it waits until the eye comes away from the barrel
   // (worked out afresh every time, so nothing stays hidden once its reason has passed)
   ctxBtn.hidden = !ctxBtn.dataset.mode || camp.observing || !tour.allowsCtx(ctxBtn.dataset.mode); // the first-visit walk: only the step's own action
-  // a second, smaller choice above it (by the fire: Stand up; on a boat at rest: Step off)
+  // a second, smaller choice above it (on a boat at rest: Step off)
   if (ctxAlt.dataset.mode !== alt || ctxAlt.textContent !== altLabel) { ctxAlt.dataset.mode = alt; ctxAlt.textContent = altLabel; }
   ctxAlt.hidden = !alt || ctxBtn.hidden || tour.active;
   document.body.classList.toggle('observing', camp.observing);
@@ -697,6 +752,7 @@ function refreshContext() {
   document.body.classList.toggle('fight', fishing.state === 'fight');
   const busy = (actions.busy && !actions.sitting) || raft.busy || props.busy || mines.busy || ruins.busy || lookouts.holding || camp.busy || camp.building || camp.observing; // sitting by a fire you can still open the camp menu
   document.body.classList.toggle('busy', busy); // aboard a raft the stick still rows, so it stays live
+  campBtn.classList.toggle('ping', actions.sitting && !roasting && !coffee.active); // sitting by a fire: there is something to make
   document.body.classList.toggle('aboard', raft.aboard || vehicles.riding || glider.active); // emotes need both feet on the ground
   document.body.classList.toggle('ride-lamp', vehicles.hasLamps); // buggy / hovercraft: a lights button, no jump
   document.body.classList.toggle('can-travel', !tour.active); // the Travel tile, over Ride
@@ -1643,16 +1699,36 @@ function step(now) {
   if (inp.mag > 0.15 && emotes.current) emotes.stop(); // walking off ends an emote
   const emotePose = emotes.update(dt);
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
+  if (actions.sitting && inp.mag > 0.35 && !coffee.active && !drinking.on && !feedback.active) { stopRoast(); actions.endCamp(); setMenu(false); refreshContext(); } // walking off: up from the fire
   const frozen = tour.blocking || feedback.active || bottles.busy || bottles.writing || hunting.scoped || hunting.down || lookouts.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
   let mag = frozen ? 0 : inp.mag;
   // the stick's frame: the camera's when you press it, then held for as long as you keep it down
   driverView.check();
   const camP = camNow();
-  if (inp.mag > 0.12 && !camP.steer) { if (moveRef === null) moveRef = cam.yaw; } else moveRef = null;
   if (input.touching.look) lookedAt = performance.now() / 1000; // the view is in your thumb's hands
+  // The keyboard, with the camera coming round behind you (and always in the driver's seat): keys are on or off where a
+  // thumb glides, so they steer as you would drive — W goes on the way you face, A/D turn you for as long as they are
+  // held, and letting go leaves you going straight on (not swinging back to wherever forward was when the keys went
+  // down, nor to where the camera has got to). A/D alone turn you on the spot (a ride creeps round). S still turns
+  // you back toward the camera, as the stick pulled down does. Turning the view with the mouse while "turning the
+  // camera turns your walk" is on walks you where it looks, as before. The stick (a phone) keeps its own feel.
+  const lookingNow = input.touching.look || performance.now() / 1000 - lookedAt < 0.35;
+  const tank = inp.key && inp.mag > 0 && inp.kf >= 0 && camP.follow && !(camP.steer && lookingNow);
+  if (inp.mag > 0.12 && !camP.steer && !tank) { if (moveRef === null) moveRef = cam.yaw; } else moveRef = null;
   const refYaw = moveRef === null ? cam.yaw : moveRef;
   const fwdX = -Math.sin(refYaw), fwdZ = -Math.cos(refYaw), rgtX = Math.cos(refYaw), rgtZ = -Math.sin(refYaw);
   let mx = fwdX * -inp.y + rgtX * inp.x, mz = fwdZ * -inp.y + rgtZ * inp.x;
+  const riding = raft.aboard || vehicles.riding || glider.active;
+  let wishMag = Math.min(1, inp.mag);
+  if (tank) {
+    // a little off the way you face, every frame: a steady turn (a walk ~2 rad/s; a ride or a wing at its own best rate)
+    const a = P.face + inp.kt * (glider.active ? 0.9 : riding ? 0.6 : 0.17);
+    mx = Math.sin(a); mz = Math.cos(a);
+    if (inp.kf === 0) { // A or D alone
+      if (riding) wishMag = 0.45;
+      else { if (!frozen) P.face = Math.atan2(Math.sin(P.face + inp.kt * 2.2 * dt), Math.cos(P.face + inp.kt * 2.2 * dt)); mag = 0; }
+    }
+  }
   const ml = Math.hypot(mx, mz);
   let wx = 0, wz = 0;
   if (!frozen && ml > 0.01 && mag > 0.08) {
@@ -1672,9 +1748,8 @@ function step(now) {
   /* aboard a raft the stick rows instead of walking (see raft.js) */
   let wish = null;
   if ((raft.aboard || vehicles.riding || glider.active) && !actions.busy && !hero.edging) {
-    const rx = fwdX * -inp.y + rgtX * inp.x, rz = fwdZ * -inp.y + rgtZ * inp.x;
-    const rl = Math.hypot(rx, rz);
-    wish = rl > 0.01 ? { x: rx / rl, z: rz / rl, mag: Math.min(1, inp.mag) } : { x: 0, z: 0, mag: 0 };
+    const rl = Math.hypot(mx, mz);
+    wish = rl > 0.01 ? { x: mx / rl, z: mz / rl, mag: wishMag } : { x: 0, z: 0, mag: 0 };
     wish = driverView.hold(wish); // changing seat: the ride goes on as the stick last asked
   }
   const flying = glider.active;
@@ -1700,6 +1775,7 @@ function step(now) {
   hero.animate(dt, P, hs, feedback.pose || bottles.pose || glidePose || lookPose || campPose || raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
   raft.postUpdate(now, dt);
   roastStep();
+  drinkStep(dt);
   if (coffee.active && coffee.state.step !== 'done' && (!actions.sitting || !fires.isLit(actions.fire))) coffee.close(); // stood up, or the fire went out (a cup already made can still be drunk)
   fishing.update(dt);
   bottles.update(dt, now);
@@ -1735,11 +1811,14 @@ function step(now) {
     forestry.occlude(dt, e.x, e.y, e.z, e.x, e.y, e.z);
   } else {
     cam.cur += (Math.min(cam.dist, mines.cameraMax(), lookouts.cameraMax()) * (1 - 0.45 * up) - cam.cur) * Math.min(1, dt * 10);
-    forestry.occlude(dt, P.x, headY, P.z, P.x + ox * (cam.cur + 1), headY + oy * (cam.cur + 1), P.z + oz * (cam.cur + 1));
     const cx = P.x + ox * cam.cur, cz = P.z + oz * cam.cur;
     const cy = Math.max(headY + oy * cam.cur, Math.max(sample(cx, cz).h, 0) + 0.6);
     camera.position.set(cx, cy, cz);
-    camera.lookAt(P.x, headY + Math.tan(up * 1.15) * cam.cur, P.z);
+    drinkV.set(P.x, headY + Math.tan(up * 1.15) * cam.cur, P.z);
+    drinkCam(camera.position, drinkV); // drinking a cup by the fire: in close
+    { const ex = camera.position.x - P.x, ey = camera.position.y - headY, ez = camera.position.z - P.z, ek = (Math.hypot(ex, ey, ez) + 1) / (Math.hypot(ex, ey, ez) || 1);
+      forestry.occlude(dt, P.x, headY, P.z, P.x + ex * ek, headY + ey * ek, P.z + ez * ek); }
+    camera.lookAt(drinkV);
     camera.updateMatrixWorld();
   }
   if (camp.observing) camp.aim(camera, now);
@@ -1803,7 +1882,7 @@ function step(now) {
   tour.update(dt, hs, inp.run);
   socialTick(dt);
   autoRes(now);
-  draw(now);
+  if (!coffee.active) draw(now); // brewing: the coffee draws its own scene; the world's last frame waits behind it
 }
 
 let socialT = 0, hudT = 0, radarT = 0;

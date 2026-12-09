@@ -36,7 +36,7 @@ const MAX_PEERS = 40, BURST = 30, REFILL = 12; // messages: a burst of 30, then 
 const WORLD = 'presence:world', WORLD_GRID = 25, PRESENCE_EVERY = 15, PRESENCE_BEAT = 45, PRESENCE_MAX = 200, PRESENCE_FORGET = 30;
 const REJOIN_MIN = 30, REJOIN_MAX = 300; // after the channel is closed on us: wait, then join again (backing off)
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
-const CLIPS_SHARED = new Set(['roast']); // body clips another player can be seen playing
+const CLIPS_SHARED = new Set(['roast', 'drink']); // body clips another player can be seen playing
 const DM_KINDS = new Set(['ask', 'yes', 'no', 'offer', 'ready', 'done', 'bye']); // what a direct word can be (trade.js)
 const LOOK_KEYS = Object.keys(DEFAULT_SPEC);
 
