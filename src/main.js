@@ -631,14 +631,7 @@ function refreshContext() {
     const k = raft.nearRaft().kind || 'raft';
     mode = 'board'; label = k === 'raft' ? tt('Board the raft') : tt('Board the {boat}', { boat: tt(BOATS[k].name).toLowerCase() });
   }
-  else if (actions.sitting && !roasting && !coffee.active && fires.isLit(actions.fire)) {
-    // by a lit fire: roast what you hunted, else a fish, else make coffee (all of them are in Make, too)
-    if (progress.count('meat') > 0) { mode = 'roastMeat'; label = tt('Roast meat'); }
-    else if (roastPick()) { mode = 'roast'; label = tt('Roast a fish'); }
-    else { mode = 'coffee'; label = tt('Hand-drip coffee'); }
-    alt = 'stand'; altLabel = tt('Stand up');
-  }
-  else if (actions.sitting) { mode = 'stand'; label = tt('Stand up'); }
+  else if (actions.sitting) { /* by the fire: what you can do is all in Make (it wears a dot while you sit); the stick stands you up */ }
   else if (!actions.busy && !props.busy && !mines.busy && !ruins.busy && !P.swim) {
     nearTree = world.nearestTree(P.x, P.z, 2.8);
     nearSign = signs.nearest(P.x, P.z, 2);
@@ -689,7 +682,7 @@ function refreshContext() {
   // second one saying the same thing, so it waits until the eye comes away from the barrel
   // (worked out afresh every time, so nothing stays hidden once its reason has passed)
   ctxBtn.hidden = !ctxBtn.dataset.mode || camp.observing || !tour.allowsCtx(ctxBtn.dataset.mode); // the first-visit walk: only the step's own action
-  // a second, smaller choice above it (by the fire: Stand up; on a boat at rest: Step off)
+  // a second, smaller choice above it (on a boat at rest: Step off)
   if (ctxAlt.dataset.mode !== alt || ctxAlt.textContent !== altLabel) { ctxAlt.dataset.mode = alt; ctxAlt.textContent = altLabel; }
   ctxAlt.hidden = !alt || ctxBtn.hidden || tour.active;
   document.body.classList.toggle('observing', camp.observing);
@@ -697,6 +690,7 @@ function refreshContext() {
   document.body.classList.toggle('fight', fishing.state === 'fight');
   const busy = (actions.busy && !actions.sitting) || raft.busy || props.busy || mines.busy || ruins.busy || lookouts.holding || camp.busy || camp.building || camp.observing; // sitting by a fire you can still open the camp menu
   document.body.classList.toggle('busy', busy); // aboard a raft the stick still rows, so it stays live
+  campBtn.classList.toggle('ping', actions.sitting && !roasting && !coffee.active); // sitting by a fire: there is something to make
   document.body.classList.toggle('aboard', raft.aboard || vehicles.riding || glider.active); // emotes need both feet on the ground
   document.body.classList.toggle('ride-lamp', vehicles.hasLamps); // buggy / hovercraft: a lights button, no jump
   document.body.classList.toggle('can-travel', !tour.active); // the Travel tile, over Ride
@@ -1643,6 +1637,7 @@ function step(now) {
   if (inp.mag > 0.15 && emotes.current) emotes.stop(); // walking off ends an emote
   const emotePose = emotes.update(dt);
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
+  if (actions.sitting && inp.mag > 0.35 && !coffee.active && !feedback.active) { stopRoast(); actions.endCamp(); setMenu(false); refreshContext(); } // walking off: up from the fire
   const frozen = tour.blocking || feedback.active || bottles.busy || bottles.writing || hunting.scoped || hunting.down || lookouts.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
   let mag = frozen ? 0 : inp.mag;
   // the stick's frame: the camera's when you press it, then held for as long as you keep it down

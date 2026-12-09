@@ -1,10 +1,12 @@
 // Hand-drip coffee at the campfire, brewed the way it is really done, in 3D on a wooden board by the fire.
 //
 //   1. Grind   choose the grind (fine · medium · coarse) and 15 g of grounds fall into the paper filter
-//   2. Heat    the gooseneck kettle sits on the grate over the fire; take it off between 90 and 96 °C
-//   3. Brew    on a scale with its own timer: tare it, start the timer, pour 30–45 g to bloom, wait 30–45 s, then
-//              pour in slow circles over the middle of the bed (not on the paper) up to 250 g (1:16.7), and let it
-//              draw down
+//   2. Heat    the gooseneck kettle sits on the grate; the fire flares and dies and the thermometer's needle swings
+//              with it: catch it between 90 and 96 °C (a timing game, one tap)
+//   3. Brew    on a scale with its own timer: tare it, start the timer (their buttons blink in turn), then hold the
+//              kettle grip on the right and move it to pour: 30–45 g to bloom (the scale warns past 40 g), wait 30–45 s
+//              (a ring counts it), then slow circles inside the dashed ring on the bed (not on the paper) up to 250 g
+//              (1:16.7), and wait for it to run through. The finger never covers the dripper, so the stream shows.
 //   4. Cup     the dripper comes off, and the cup is judged as a barista would: extraction yield and strength
 //              (TDS) against the brewing chart's ideal box, from the grind, the water's heat, the bloom, how
 //              evenly you poured, how much ran down the paper, and the total time
@@ -160,7 +162,7 @@ export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
   root.id = 'coffee'; root.hidden = true;
   root.innerHTML = `<div class="cf-card" role="dialog" aria-label="${tt('Hand-drip coffee')}">
       <div class="cf-head"><b class="cf-title"></b><span class="cf-hint"></span><small class="cf-recipe"></small></div>
-      <div class="cf-stage"><canvas class="cf-cv" aria-hidden="true"></canvas></div>
+      <div class="cf-stage"><canvas class="cf-cv" aria-hidden="true"></canvas><canvas class="cf-hud" aria-hidden="true"></canvas></div>
       <div class="cf-foot">
         <span class="cf-steps"><i></i><i></i><i></i><i></i></span>
         <span class="cf-tools"><button type="button" class="cf-tare"></button><button type="button" class="cf-timer"></button></span>
@@ -171,7 +173,7 @@ export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
     </div>`;
   document.body.appendChild(root);
   const $ = (s) => root.querySelector(s);
-  const cv = $('.cf-cv');
+  const cv = $('.cf-cv'), hud = $('.cf-hud');
 
   /* ============================= the 3D scene (built the first time it opens) ============================= */
   let R = null; // { renderer, scene, camera, parts… }
@@ -278,6 +280,15 @@ export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
     const bubMat = new THREE.MeshPhysicalMaterial({ color: 0xb98a5c, roughness: 0.2, transparent: true, opacity: 0.85, clearcoat: 1 });
     const bubbles = new THREE.InstancedMesh(bubGeo, bubMat, 40); bubbles.count = 0; dripG.add(bubbles);
     const bubs = [];
+    // where to pour: a dashed ring on the bed (inside it the water goes through the coffee; outside, down the paper)
+    const guide = new THREE.Group(); guide.visible = false; guide.rotation.x = -Math.PI / 2; dripG.add(guide);
+    const guideMat = new THREE.MeshBasicMaterial({ color: 0xffc04a, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+    const guideDark = new THREE.MeshBasicMaterial({ color: 0x1a0d05, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide });
+    for (let i = 0; i < 20; i++) { // amber dashes on a dark edge, so they read on dry grounds and on pale foam alike
+      const a = (i / 20) * Math.PI * 2, l = (Math.PI * 2 / 20) * 0.55;
+      const under = new THREE.Mesh(new THREE.RingGeometry(0.88, 1.05, 3, 1, a - 0.03, l + 0.06), guideDark); under.renderOrder = 4; guide.add(under);
+      const dash = new THREE.Mesh(new THREE.RingGeometry(0.92, 1.01, 3, 1, a, l), guideMat); dash.position.z = 0.0004; dash.renderOrder = 5; guide.add(dash);
+    }
 
     /* --- the gooseneck kettle --- */
     const steel = new THREE.MeshStandardMaterial({ color: 0xd2d5da, metalness: 1, roughness: 0.22, envMapIntensity: 1.3 });
@@ -333,7 +344,7 @@ export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
     const fallGeo = new THREE.BoxGeometry(1, 1, 1), fallMat = new THREE.MeshStandardMaterial({ color: 0x6a4529, roughness: 1 });
     const falls = new THREE.InstancedMesh(fallGeo, fallMat, 90); falls.count = 0; scene.add(falls);
 
-    R = { renderer, scene, camera, fire, kettle, tip, tipDir, dial, dialC, dialTex, lcdC, lcdTex, btnTare, btnTime, brew, crema, dripG, bed, bedMat, dryTex, wetTex, slurry, bubbles, bubs, stream, splash, drops, dripStream, steam, falls, flames, coals, kShadow, sx, sz, camPos: new THREE.Vector3(), camLook: new THREE.Vector3(), corr: new THREE.Vector2() };
+    R = { renderer, scene, camera, fire, kettle, tip, tipDir, dial, dialC, dialTex, lcdC, lcdTex, btnTare, btnTime, brew, crema, dripG, bed, bedMat, dryTex, wetTex, slurry, bubbles, bubs, guide, stream, splash, drops, dripStream, steam, falls, flames, coals, kShadow, sx, sz, camPos: new THREE.Vector3(), camLook: new THREE.Vector3(), corr: new THREE.Vector2() };
   }
 
   /* ============================= state ============================= */
@@ -343,11 +354,11 @@ export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
   function fresh() {
     return {
       step: 'grind', t: 0, grind: null, groundsIn: 0,
-      temp: 71, tempOff: 0, boiledT: 0, kettleAt: 0,
+      temp: 79, tempOff: 0, phase: -Math.PI / 2, caught: -1, kettleAt: 0,
       water: 0, absorbed: 0, free: 0, server: 0, flow: 0, poured: false,
       tare: 0, timerOn: false, timer: 0, brewT: 0, firstPour: -1, segs: [], segOn: false,
       bypassG: 0, evenG: 0, spin: 0, prevAng: null, overflow: 0, overNow: false, swell: 0, wetness: 0,
-      drawdown: 0, endT: 0, lift: 0, result: null, cam: 'grind',
+      drawdown: 0, free0: 1, endT: 0, lift: 0, result: null, cam: 'grind',
     };
   }
   const mass = () => BASE_MASS + st.groundsIn * DOSE + st.water;   // what is on the scale
@@ -397,14 +408,20 @@ export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
       acts(Object.entries(GRIND).map(([k, v]) => [v.label, () => chooseGrind(k), k === 'medium']));
       tools(false); st.cam = 'grind';
     } else if (step === 'heat') {
-      say('Heat the water', 'Take the kettle off the fire between 90 and 96 °C');
-      acts([['Off the fire', takeOff, true]]); tools(false); st.cam = 'heat';
+      say('Heat the water', 'Tap when the needle is in the green');
+      acts([['Now!', takeOff, true]]); tools(false); st.cam = 'heat';
     } else if (step === 'brew') {
       acts([]); tools(true); st.cam = 'pour'; hintBrew();
     }
   }
   function chooseGrind(k) { if (st.step !== 'grind' || st.grind) return; st.grind = k; acts([]); }
-  function takeOff() { if (st.step !== 'heat') return; st.tempOff = st.temp; go('brew'); }
+  /** the heat's timing game: the needle is caught where it is, and the kettle comes off the fire at that */
+  function takeOff() {
+    if (!st || st.step !== 'heat' || st.caught >= 0) return;
+    st.tempOff = st.temp; st.caught = 0; acts([]);
+    const T = st.tempOff;
+    say(T >= 90 && T <= 96 ? 'Just right' : T > 96 ? 'Too hot' : 'A little cool', `${Math.round(T)} °C`);
+  }
   function tare() { if (!st || st.step === 'done') return; st.tare = mass(); press3d(R && R.btnTare); tools(st.step === 'brew' || st.step === 'drain'); }
   function timerBtn() {
     if (!st || st.step === 'done') return;
@@ -418,10 +435,10 @@ export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
     const n = st.segs.length - (st.segOn ? 1 : 0); // pours finished
     const tared = Math.abs(st.tare - (BASE_MASS + DOSE)) < 1;
     if (st.step === 'drain') h = ['Drawing down', 'Let the last of the water run through'];
-    else if (!n && !st.segOn) h = tared ? (st.timerOn ? ['Bloom', 'Hold to pour 30–45 g over the grounds, then let go'] : ['Bloom', 'Start the timer, then hold to pour 30–45 g']) : ['Ready the scale', 'Tare the scale so it reads the water only, and start the timer'];
+    else if (!n && !st.segOn) h = tared || st.timerOn ? (st.timerOn ? ['Bloom', 'Hold the kettle on the right to pour · 30–45 g, then let go'] : ['Bloom', 'Start the timer, then hold to pour 30–45 g']) : ['Ready the scale', 'Tap the blinking buttons: tare, then the timer'];
     else if (st.segOn && n === 0) h = ['Bloom', 'Wet all the grounds · about 30–45 g, then let go'];
-    else if (n === 1 && !st.segOn) h = ['Let it bloom', 'The grounds swell and breathe out · wait 30–45 s by the timer'];
-    else h = ['Pour', 'Slow circles over the middle, not on the paper · in a few pours, up to 250 g'];
+    else if (n === 1 && !st.segOn) h = ['Let it bloom', 'Wait until the ring turns green'];
+    else h = ['Pour', 'Move the kettle in circles inside the ring · up to 250 g'];
     const key = h.join('|');
     if (key !== lastHint) { lastHint = key; say(h[0], h[1]); }
   }
@@ -449,6 +466,7 @@ export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
     else if (ey > EY_BOX[1]) notes.push('Bitter and drying: over-extracted');
     else notes.push(tds < TDS_BOX[0] ? 'Balanced but watery' : 'Balanced but heavy');
     if (inEY && !inTDS) notes.push(tds < TDS_BOX[0] ? 'a little weak' : 'a little strong');
+    if (T > 96.5) notes.push('water too hot'); else if (T < 89.5) notes.push('water too cool');
     if (!bloomOk || !waitOk) notes.push('bloom 30–45 g for 30–45 s');
     if (bypass > 0.12) notes.push('water ran down the paper');
     if (even < 0.45) notes.push('pour in circles');
@@ -498,8 +516,9 @@ export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
     if (st.step === 'grind') {
       if (st.grind) { st.groundsIn = Math.min(1, st.groundsIn + dt / 1.4); if (st.groundsIn >= 1 && st.t > 0.4) go('heat'); }
     } else if (st.step === 'heat') {
-      st.temp = 100 - 29 * Math.exp(-st.t / 3.4);
-      if (st.temp > 99.4) { st.boiledT += dt; if (st.boiledT > 1.4) { st.temp = 100; takeOff(); } }
+      // the fire flares and dies, and the needle swings with it (79–101 °C, about 2.8 s a swing)
+      if (st.caught < 0) { st.phase += dt * (Math.PI * 2 / 2.8); st.temp = 90 + 11 * Math.sin(st.phase); }
+      else { st.caught += dt; if (st.caught > 1.15) go('brew'); }
     }
     if (st.step === 'brew' || st.step === 'drain') {
       st.kettleAt = Math.min(1, st.kettleAt + dt / 0.9);
@@ -539,7 +558,7 @@ export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
       if (lvlG > CAP) { st.free -= lvlG - CAP; st.server += 0; if (!st.overNow) { st.overNow = true; st.overflow++; } } else if (lvlG < CAP * 0.9) st.overNow = false;
       if (st.step === 'brew') {
         hintBrew();
-        if (!pressing && st.flow < 0.02 && st.water >= 150 && (st.segs.length >= 2 || st.water >= 200)) { st.step = 'drain'; st.t = 0; hintBrew(); acts([]); }
+        if (!pressing && st.flow < 0.02 && st.water >= 150 && (st.segs.length >= 2 || st.water >= 200)) { st.step = 'drain'; st.t = 0; st.free0 = Math.max(1, st.free); hintBrew(); acts([]); }
       } else if (st.step === 'drain') {
         if (pressing && st.water < KETTLE_MAX) { st.step = 'brew'; hintBrew(); } // one more pour after all
         if (st.free < 0.6) { st.drawdown += dt; if (st.drawdown > 0.6) { st.endT = st.brewT; st.step = 'lift'; st.t = 0; say('Off comes the dripper', ''); tools(false); st.cam = 'cup'; } } else st.drawdown = 0;
@@ -551,6 +570,15 @@ export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
     }
   }
   const bedVol = () => (st.groundsIn * DOSE * 2.4) * (1 + 0.14 * st.swell);     // the grounds' own room in the cone
+  const finished = () => st.segs.length - (st.segOn ? 1 : 0);                      // pours done
+  const tared = () => Math.abs(st.tare - (BASE_MASS + DOSE)) < 1;
+  /** the scale asks for its buttons in turn at the start: tare, then the timer */
+  const blinkTare = () => st.step === 'brew' && !tared() && st.water < 0.5;
+  const blinkTimer = () => st.step === 'brew' && !blinkTare() && !st.timerOn && st.timer === 0 && finished() === 0;
+  /** pouring the bloom past 40 g: 0 (fine) to 1 (45 g and over) */
+  const bloomWarn = () => (st.segs.length === 1 && st.segOn ? clamp((st.segs[0].g - 36) / 9, 0, 1) : 0);
+  const YAW = -0.18;                                                              // the camera's turn about the dripper
+  const blinkOn = (hz) => Math.sin(performance.now() / 1000 * Math.PI * 2 * hz) > 0;
   const levelY = () => yOfVol(bedVol() + (st ? st.free : 0));
 
   /* ============================= drawing ============================= */
@@ -559,7 +587,9 @@ export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
     const c = R.lcdC, g = c.getContext('2d'), W = c.width, H = c.height;
     g.fillStyle = '#0a1210'; g.fillRect(0, 0, W, H);
     const on = st.step !== 'done';
-    g.fillStyle = on ? '#9ff0c4' : '#2a4038';
+    const wv = bloomWarn();
+    g.fillStyle = !on ? '#2a4038' : wv > 0 ? `rgb(255,${Math.round(mix(181, 70, wv))},${Math.round(mix(60, 50, wv))})` : '#9ff0c4';
+    if (wv > 0.45 && !blinkOn(2 + wv * 5)) g.fillStyle = 'rgba(255,90,60,.25)';
     g.textBaseline = 'alphabetic';
     const gr = reading();
     g.font = '700 78px ui-monospace, "SF Mono", Menlo, monospace'; g.textAlign = 'right';
@@ -567,7 +597,7 @@ export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
     g.font = '700 36px ui-monospace, monospace'; g.textAlign = 'left'; g.fillText('g', W * 0.575, H * 0.7);
     g.fillStyle = 'rgba(159,240,196,.25)'; g.fillRect(W * 0.66, H * 0.18, 3, H * 0.64);
     g.font = '700 50px ui-monospace, monospace'; g.textAlign = 'right';
-    g.fillStyle = st.timerOn ? '#9ff0c4' : 'rgba(159,240,196,.55)';
+    g.fillStyle = st.timerOn ? '#9ff0c4' : blinkTimer() ? (blinkOn(1.4) ? '#f2b53c' : 'rgba(242,181,60,.2)') : 'rgba(159,240,196,.55)';
     g.fillText(mmss(st.timer), W - 14, H * 0.68);
     R.lcdTex.needsUpdate = true;
   }
@@ -647,6 +677,14 @@ export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
       R.slurry.visible = true; R.slurry.position.y = y; R.slurry.scale.set(r, r, 1);
       R.slurry.rotation.z += 0.002 + st.flow * 0.02;
     } else R.slurry.visible = false;
+    // the dashed ring: where to pour; it turns while you pour in circles (after the bloom)
+    const gd = R.guide;
+    gd.visible = st.step === 'brew' && st.kettleAt > 0.85;
+    if (gd.visible) {
+      const ly = Math.max(levelY(), bv > 0.5 ? yOfVol(bv) + 0.003 * st.swell : 0);
+      gd.position.y = ly + 0.0016; gd.scale.setScalar((rIn(levelY()) - 0.004) * 0.78);
+      if (finished() >= 1 || st.segs.length > 1) gd.rotation.z += 0.012;
+    }
     // bloom bubbles
     const blooming = st.segs.length && st.brewT - st.segs[0].t0 < 45 && st.free < 25;
     if (blooming && Math.random() < 0.5 && R.bubs.length < 40) {
@@ -702,9 +740,10 @@ export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
   }
   function drawFire(dt) {
     const t = st.t + st.firstPour;
-    R.flames.forEach((s, i) => { const u = s.userData, f = 0.75 + 0.25 * Math.sin(performance.now() * 0.012 * u.k + u.ph) + 0.12 * Math.sin(performance.now() * 0.031 + i);
+    const flare = st.step === 'heat' && st.caught < 0 ? 1 + 0.4 * Math.cos(st.phase) : 1; // rising needle, roaring fire
+    R.flames.forEach((s, i) => { const u = s.userData, f = (0.75 + 0.25 * Math.sin(performance.now() * 0.012 * u.k + u.ph) + 0.12 * Math.sin(performance.now() * 0.031 + i)) * flare;
       s.position.set(u.x, 0.022 + 0.018 * f, u.z); s.scale.set(0.035 * f, 0.07 * f, 1); s.material.opacity = 0.75; });
-    R.fire.intensity = 1.25 + Math.sin(performance.now() * 0.02) * 0.15 + Math.sin(performance.now() * 0.047) * 0.1;
+    R.fire.intensity = (1.25 + Math.sin(performance.now() * 0.02) * 0.15 + Math.sin(performance.now() * 0.047) * 0.1) * flare;
     void t; void dt;
   }
   /** the camera: frames what the step is about, easing from one to the next; fits the card's shape */
@@ -718,7 +757,7 @@ export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
     const w = cv.clientWidth || 1, h = cv.clientHeight || 1, asp = w / h;
     const v = VIEWS[st.cam], f = THREE.MathUtils.degToRad(R.camera.fov);
     const d = Math.max((v.span / 2) / (Math.tan(f / 2) * asp), (v.h / 2) / Math.tan(f / 2)) * 1.08;
-    const look = V.set(...v.look), pos = V2.set(look.x + Math.sin(-0.18) * Math.cos(v.el) * d, look.y + Math.sin(v.el) * d, look.z + Math.cos(-0.18) * Math.cos(v.el) * d);
+    const look = V.set(...v.look), pos = V2.set(look.x + Math.sin(YAW) * Math.cos(v.el) * d, look.y + Math.sin(v.el) * d, look.z + Math.cos(YAW) * Math.cos(v.el) * d);
     const k = snap ? 1 : Math.min(1, dt * 2.6);
     R.camPos.lerp(pos, k); R.camLook.lerp(look, k);
     R.camera.position.copy(R.camPos); R.camera.lookAt(R.camLook);
@@ -730,6 +769,133 @@ export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { R.renderer.setSize(w, h, false); }
     R.camera.aspect = w / h; R.camera.updateProjectionMatrix();
   }
+  /* ============================= the flat signs over the scene (fewer words: gauges, rings, a grip) ============================= */
+  let gripR = 50;                       // the kettle grip's radius (px)
+  const GRIP_REACH = 1.25;              // the dripper's brim is this far out (× the grip's radius): circles inside it pour on the coffee
+  const GREEN = '#6edc82', AMBER = '#f2b53c', RED = '#ff5a3c', MONO = 'ui-monospace, "SF Mono", Menlo, monospace';
+  const circle = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); };
+  function drawHUD() {
+    const w = hud.clientWidth, h = hud.clientHeight;
+    if (!w || !h) return;
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    if (hud.width !== Math.round(w * dpr) || hud.height !== Math.round(h * dpr)) { hud.width = Math.round(w * dpr); hud.height = Math.round(h * dpr); }
+    const g = hud.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    const now = performance.now() / 1000;
+    if (st.step === 'heat') heatGauge(g, w, h);
+    else if (st.step === 'brew' || st.step === 'drain') { waterGauge(g, w, h, now); clockRing(g, w, h, now); grip(g, w, h, now); }
+  }
+  /** the heat: a big thermometer arc, its green 90–96 °C, the needle swinging; caught, it says how it went */
+  function heatGauge(g, w, h) {
+    const wide = w > h * 1.2; // on a wide screen it sits to the right, clear of the kettle on the fire
+    const r = wide ? Math.min(h * 0.55, w * 0.19, 132) : Math.min(w * 0.36, h * 0.5, 132), cx = wide ? w - r - Math.max(40, w * 0.06) : w / 2, cy = h - Math.max(14, h * 0.04);
+    const T0 = 76, T1 = 104, A = (T) => Math.PI + (clamp(T, T0, T1) - T0) / (T1 - T0) * Math.PI;
+    const lw = Math.max(12, r * 0.15);
+    g.fillStyle = 'rgba(10,8,8,.6)'; g.beginPath(); g.arc(cx, cy, r + lw, Math.PI, 0); g.closePath(); g.fill();
+    g.lineCap = 'butt'; g.lineWidth = lw;
+    const arc = (a, b, col) => { g.strokeStyle = col; g.beginPath(); g.arc(cx, cy, r, a, b); g.stroke(); };
+    arc(Math.PI, A(90), 'rgba(110,170,255,.32)');           // too cool
+    arc(A(96), Math.PI * 2, 'rgba(255,90,60,.42)');          // too hot
+    const caught = st.caught >= 0, T = caught ? st.tempOff : st.temp, ok = T >= 90 && T <= 96;
+    const pop = caught ? Math.max(0, 1 - st.caught * 2.2) : 0;
+    g.lineWidth = lw * (1 + (caught && ok ? pop * 0.5 : 0));
+    arc(A(90), A(96), caught && !ok ? 'rgba(110,220,130,.45)' : GREEN);
+    g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.55)';
+    for (let t = 80; t <= 100; t += 5) { const a = A(t); g.beginPath(); g.moveTo(cx + Math.cos(a) * (r - lw * 0.5), cy + Math.sin(a) * (r - lw * 0.5)); g.lineTo(cx + Math.cos(a) * (r - lw * 0.5 - 7), cy + Math.sin(a) * (r - lw * 0.5 - 7)); g.stroke(); }
+    // the needle: a pointer across the band
+    const a = A(T), c = Math.cos(a), s = Math.sin(a);
+    g.strokeStyle = caught ? (ok ? GREEN : RED) : '#fff'; g.lineWidth = 5; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(cx + c * (r * 0.5), cy + s * (r * 0.5)); g.lineTo(cx + c * (r + lw * 0.75), cy + s * (r + lw * 0.75)); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.85)'; circle(g, cx, cy, 5); g.fill();
+    // the reading, big; once caught, a tick or a cross over it
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    g.fillStyle = caught ? (ok ? GREEN : RED) : '#fff';
+    g.font = `700 ${Math.round(r * 0.3)}px ${MONO}`; g.fillText(`${Math.round(T)}°`, cx, cy - r * 0.14);
+    if (caught) { g.font = `700 ${Math.round(r * 0.26 * (1 + pop * 0.4))}px system-ui, sans-serif`; g.fillText(ok ? '✓' : '✕', cx, cy - r * 0.5); }
+  }
+  /** the water so far, as a tall gauge on the left: the bloom's band (30–45 g) and the 250 g line */
+  function waterGauge(g, w, h, now) {
+    const x = 18, bw = 12, top = Math.max(14, h * 0.12), bot = h - Math.max(18, h * 0.1), MAX = 280;
+    const Y = (v) => bot - (bot - top) * clamp(v / MAX, 0, 1);
+    const n = finished(), v = st.water, wv = bloomWarn();
+    g.fillStyle = 'rgba(10,8,8,.55)'; g.fillRect(x - 5, top - 5, bw + 10, bot - top + 10);
+    g.fillStyle = 'rgba(255,255,255,.1)'; g.fillRect(x, top, bw, bot - top);
+    g.fillStyle = n >= 1 ? 'rgba(242,181,60,.18)' : 'rgba(242,181,60,.5)'; g.fillRect(x - 4, Y(45), bw + 8, Y(30) - Y(45));
+    let col = '#8fd3ff';
+    if (wv > 0) col = wv >= 1 && !blinkOn(5) ? 'rgba(255,90,60,.35)' : `rgb(255,${Math.round(mix(181, 70, wv))},${Math.round(mix(60, 50, wv))})`;
+    else if (n >= 1 && v >= 238 && v <= 262) col = GREEN;
+    else if (v > 262) col = AMBER;
+    g.fillStyle = col; g.fillRect(x, Y(v), bw, bot - Y(v));
+    g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(x - 6, Y(250)); g.lineTo(x + bw + 6, Y(250)); g.stroke();
+    g.font = `700 10px ${MONO}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    const label = (t, y, col) => { g.lineWidth = 3.5; g.strokeStyle = 'rgba(10,8,8,.85)'; g.strokeText(t, x + bw + 9, y); g.fillStyle = col; g.fillText(t, x + bw + 9, y); };
+    label('250', Y(250), 'rgba(255,255,255,.9)');
+    label('30–45', Y(37.5), n >= 1 ? 'rgba(242,181,60,.6)' : AMBER);
+    if (v > 0.5) { // the level now, with its number when it is clear of the marks
+      const y = Y(v);
+      g.fillStyle = '#fff'; g.beginPath(); g.moveTo(x - 9, y - 5); g.lineTo(x - 3, y); g.lineTo(x - 9, y + 5); g.fill();
+      if (Math.abs(y - Y(250)) > 12 && Math.abs(y - Y(37.5)) > 12) { g.font = `700 12px ${MONO}`; label(`${Math.round(v)}`, y, '#fff'); }
+    }
+    void now;
+  }
+  /** a round clock at the top right: the bloom's wait (green from 30 to 45 s), then the last of it running through */
+  function clockRing(g, w, h, now) {
+    const n = finished(), waiting = st.step === 'brew' && n === 1 && !st.segOn, drain = st.step === 'drain';
+    if (!waiting && !drain) return;
+    const r = Math.min(30, Math.max(22, h * 0.07)), cx = w - r - 22, cy = r + 18, lw = 6;
+    const A = (f) => -Math.PI / 2 + clamp(f, 0, 1) * Math.PI * 2;
+    g.fillStyle = 'rgba(10,8,8,.6)'; circle(g, cx, cy, r + lw + 4); g.fill();
+    g.lineWidth = lw; g.lineCap = 'butt'; g.strokeStyle = 'rgba(255,255,255,.14)'; circle(g, cx, cy, r); g.stroke();
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (waiting) {
+      const e = st.brewT - st.segs[0].t1, go = e >= 30 && e <= 45;
+      g.strokeStyle = 'rgba(110,220,130,.4)'; g.beginPath(); g.arc(cx, cy, r, A(30 / 60), A(45 / 60)); g.stroke();
+      g.strokeStyle = e < 30 ? AMBER : go ? GREEN : RED; g.lineCap = 'round'; g.beginPath(); g.arc(cx, cy, r, A(0), A(e / 60)); g.stroke();
+      if (go) { const p = (now % 1.1) / 1.1; g.lineWidth = 3; g.strokeStyle = `rgba(110,220,130,${1 - p})`; circle(g, cx, cy, r + lw + 4 + p * 14); g.stroke(); }
+      g.fillStyle = go ? GREEN : '#fff'; g.font = `700 ${Math.round(r * 0.62)}px ${MONO}`; g.fillText(`${Math.floor(e)}`, cx, cy + 1);
+    } else {
+      const f = 1 - st.free / Math.max(1, st.free0);
+      g.strokeStyle = AMBER; g.lineCap = 'round'; g.beginPath(); g.arc(cx, cy, r, A(0), A(f)); g.stroke();
+      // a drop falling through the middle
+      const p = (now % 0.9) / 0.9, dy = -r * 0.42 + p * r * 0.84, s = r * 0.2;
+      g.fillStyle = `rgba(180,110,60,${1 - p * 0.7})`;
+      g.beginPath(); g.moveTo(cx, dy + cy - s * 1.5); g.bezierCurveTo(cx + s, dy + cy - s * 0.2, cx + s, dy + cy + s, cx, dy + cy + s); g.bezierCurveTo(cx - s, dy + cy + s, cx - s, dy + cy - s * 0.2, cx, dy + cy - s * 1.5); g.fill();
+    }
+  }
+  /** a gooseneck kettle, drawn small (for the grip's knob) */
+  function kettleGlyph(g, x, y, size, col) {
+    g.save(); g.translate(x, y); g.scale(size / 12, size / 12);
+    g.fillStyle = col; g.strokeStyle = col; g.lineWidth = 1.9; g.lineCap = 'round'; g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(-6.5, 7); g.lineTo(5.5, 7); g.lineTo(4.4, -1.5); g.quadraticCurveTo(-0.5, -5.2, -5.4, -1.5); g.closePath(); g.fill();
+    circle(g, -0.5, -5.4, 1.4); g.fill();
+    g.beginPath(); g.moveTo(4.6, 4.5); g.quadraticCurveTo(8.6, 3.6, 9, -2.2); g.quadraticCurveTo(9.4, -5.6, 12, -6); g.stroke();
+    g.beginPath(); g.moveTo(-5.6, -0.5); g.quadraticCurveTo(-11, 0.5, -6.6, 5.6); g.stroke();
+    g.restore();
+  }
+  /** the kettle grip (bottom right): a map of the dripper seen from above; hold anywhere to pour and move to steer
+     the spout, so the finger stays off the dripper and the stream shows */
+  function grip(g, w, h, now) {
+    const R0 = gripR = clamp(Math.min(w, h) * 0.17, 46, 64), cx = w - R0 - 20, cy = h - R0 - 20, k = DRIP.rTop / (R0 * GRIP_REACH);
+    g.fillStyle = 'rgba(10,8,8,.55)'; circle(g, cx, cy, R0); g.fill();
+    g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.55)'; circle(g, cx, cy, R0); g.stroke();
+    const zone = (rIn(levelY()) - 0.004) * 0.78 / k, n = finished(), circling = st.step === 'brew' && n >= 1 && !(n === 1 && !st.segOn);
+    g.setLineDash([4, 5]); g.lineDashOffset = circling ? -now * 14 : 0; g.strokeStyle = 'rgba(255,255,255,.6)'; circle(g, cx, cy, zone); g.stroke(); g.setLineDash([]);
+    if (circling && !pressing) { // an arrow going round: pour in circles
+      const a0 = now * 1.6, a1 = a0 + Math.PI * 1.3, rr = zone;
+      g.strokeStyle = AMBER; g.lineWidth = 2.5; g.lineCap = 'round'; g.beginPath(); g.arc(cx, cy, rr, a0, a1); g.stroke();
+      const hx = cx + Math.cos(a1) * rr, hy = cy + Math.sin(a1) * rr, tx = -Math.sin(a1), ty = Math.cos(a1);
+      g.fillStyle = AMBER; g.beginPath(); g.moveTo(hx + tx * 6, hy + ty * 6); g.lineTo(hx - tx * 2 + Math.cos(a1) * 5, hy - ty * 2 + Math.sin(a1) * 5); g.lineTo(hx - tx * 2 - Math.cos(a1) * 5, hy - ty * 2 - Math.sin(a1) * 5); g.fill();
+    }
+    // the knob: where the spout is over the dripper
+    const c = Math.cos(YAW), s = Math.sin(YAW);
+    const kx = cx + (c * aim.x - s * aim.y) / k, ky = cy + (s * aim.x + c * aim.y) / k, kr = R0 * 0.4;
+    if (st.water < 0.5 && st.step === 'brew' && !blinkTare() && !blinkTimer() && !pressing) { // hold me
+      const p = (now % 1.3) / 1.3; g.lineWidth = 3; g.strokeStyle = `rgba(242,181,60,${1 - p})`; circle(g, cx, cy, kr + p * R0 * 0.75); g.stroke();
+    }
+    g.fillStyle = pressing ? AMBER : 'rgba(245,242,236,.94)'; circle(g, kx, ky, kr); g.fill();
+    kettleGlyph(g, kx - kr * 0.08, ky + kr * 0.04, kr * 0.78, '#141414');
+  }
+
   function render(dt) {
     resize();
     placeKettle(dt);
@@ -739,9 +905,19 @@ export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
     drawSteam(dt);
     drawFire(dt);
     for (const b of [R.btnTare, R.btnTime]) { const p = b.userData.pressT || 0; b.position.y = SCALE.h + 0.0015 - (p > 0 ? 0.0012 : 0); b.userData.pressT = Math.max(0, p - dt); }
+    // the scale's signals: its buttons blink in turn at the start; past 40 g in the bloom the tare glows red
+    const tNow = performance.now() / 1000, wv = bloomWarn(), bT = blinkTare(), bR = blinkTimer();
+    const glow = (b, col, k) => { b.material.emissive.setHex(col); b.material.emissiveIntensity = k; };
+    if (wv > 0) glow(R.btnTare, 0xff3a24, wv * (0.55 + 0.45 * Math.sin(tNow * (8 + wv * 18))));
+    else glow(R.btnTare, 0xf2b53c, bT ? 0.5 + 0.5 * Math.sin(tNow * 6) : 0);
+    glow(R.btnTime, 0xf2b53c, bR ? 0.5 + 0.5 * Math.sin(tNow * 6) : 0);
+    const tb = $('.cf-tare'), rb = $('.cf-timer');
+    tb.classList.toggle('blink', bT && !wv); tb.classList.toggle('warn', wv > 0 && wv < 1); tb.classList.toggle('danger', wv >= 1);
+    rb.classList.toggle('blink', bR);
     paintLCD(); paintDial();
     placeCamera(dt);
     R.renderer.render(R.scene, R.camera);
+    drawHUD();
     // the recipe card in the corner (the numbers to brew by)
     const rc = $('.cf-recipe');
     rc.textContent = st.step === 'grind' ? '' : `${DOSE} g · ${TARGET} g · 1:16.7 · 90–96 °C · ${tt('bloom')} 30–45 g / 30–45 s · 2:30–3:30`;
@@ -756,17 +932,19 @@ export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
   }
 
   /* ============================= input ============================= */
-  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   function pointAt(e) {
     const r = cv.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, R.camera);
   }
-  function aimAt(e) {
-    pointAt(e);
-    plane.constant = -DRIP.rim;
-    if (!ray.ray.intersectPlane(plane, hit)) return;
-    let x = hit.x - R.sx, z = hit.z - R.sz; const l = Math.hypot(x, z), m = DRIP.rTop * 0.98;
+  /* the kettle is held, not pointed: a press anywhere picks it up with the spout over the middle, and the finger's
+     travel from there steers it (the grip at the bottom right maps the dripper's brim to its rim), so the
+     finger never has to be over the dripper */
+  let drag = null;
+  function dragAim(e) {
+    const k = DRIP.rTop / (gripR * GRIP_REACH), dx = (e.clientX - drag.x) * k, dy = (e.clientY - drag.y) * k, c = Math.cos(YAW), s = Math.sin(YAW);
+    let x = c * dx + s * dy, z = -s * dx + c * dy; const l = Math.hypot(x, z), m = DRIP.rTop * 0.98;
     if (l > m) { x *= m / l; z *= m / l; }
     aimWant.set(x, z);
   }
@@ -776,11 +954,18 @@ export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
     pointAt(e);
     const hits = ray.intersectObjects([R.btnTare, R.btnTime], false);
     if (hits.length) { e.preventDefault(); if (hits[0].object === R.btnTare) tare(); else timerBtn(); return; }
-    if (!brewing()) return;
-    e.preventDefault(); cv.setPointerCapture(e.pointerId); aimAt(e); pressing = true; water(true);
+    if (st.step === 'heat') { e.preventDefault(); takeOff(); return; } // the timing game: a tap anywhere catches it
+    if (!brewing() || pressing) return;
+    e.preventDefault(); cv.setPointerCapture(e.pointerId);
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; aimWant.set(0, 0);
+    pressing = true; water(true);
   });
-  cv.addEventListener('pointermove', (e) => { if (pressing) aimAt(e); });
-  const up = () => { if (pressing) { pressing = false; water(false); } };
+  cv.addEventListener('pointermove', (e) => { if (pressing && drag && e.pointerId === drag.id) dragAim(e); });
+  const up = (e) => {
+    if (e && drag && e.pointerId !== undefined && e.pointerId !== drag.id) return;
+    drag = null;
+    if (pressing) { pressing = false; water(false); aimWant.set(0, 0); }
+  };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   $('.cf-tare').addEventListener('click', (e) => { e.stopPropagation(); tare(); });
   $('.cf-timer').addEventListener('click', (e) => { e.stopPropagation(); timerBtn(); });
@@ -802,22 +987,27 @@ export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
     const mv = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] }[e.code];
     if (mv) { e.preventDefault(); aimWant.set(clamp(aimWant.x + mv[0] * 0.008, -0.05, 0.05), clamp(aimWant.y + mv[1] * 0.008, -0.05, 0.05)); }
   }, true);
-  addEventListener('keyup', (e) => { if (st && e.code === 'Space') { up(); e.stopPropagation(); } }, true);
+  addEventListener('keyup', (e) => { if (st && e.code === 'Space') { drag = null; if (pressing) { pressing = false; water(false); } e.stopPropagation(); } }, true);
 
+  let hideT = 0;
   function open() {
     if (!R) build();
-    st = fresh(); pressing = false; last = 0; aim.set(0, 0); aimWant.set(0, 0); lastHint = '';
+    st = fresh(); pressing = false; drag = null; last = 0; aim.set(0, 0); aimWant.set(0, 0); lastHint = '';
     R.bubs.length = 0; R._drops = []; R.corr.set(0, 0);
     $('.cf-done').hidden = true;
-    root.hidden = false; document.body.classList.add('brewing');
+    clearTimeout(hideT);
+    root.hidden = false; root.classList.remove('on'); document.body.classList.add('brewing');
+    void root.offsetWidth; root.classList.add('on'); // fades in, full screen
     go('grind');
     resize(); placeCamera(0, true);
+    R.camPos.sub(R.camLook).multiplyScalar(1.35).add(R.camLook); // and the camera drifts in to the board
     cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
   }
   function close() {
     if (!st) return;
-    st = null; pressing = false; water(false); cancelAnimationFrame(raf);
-    root.hidden = true; document.body.classList.remove('brewing');
+    st = null; pressing = false; drag = null; water(false); cancelAnimationFrame(raf);
+    root.classList.remove('on'); document.body.classList.remove('brewing');
+    clearTimeout(hideT); hideT = setTimeout(() => { if (!st) root.hidden = true; }, 420);
     onClose();
   }
   return {
