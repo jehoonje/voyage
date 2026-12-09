@@ -155,8 +155,9 @@ function roundBox(w, h, d, r) {
   return g;
 }
 
-/** onDone({ stars, notes: [..], effect, temp, time }) when a cup is drunk; onClose() when the game is put away */
-export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/g, (m, k) => (k in p ? p[k] : m)) : s), onDone = () => {}, onClose = () => {} } = {}) {
+/** onDrink(result) when Drink is tapped (the game shows it drunk, then does the cup's good itself) — without it,
+ *  onDone({ stars, notes: [..], effect, temp, time }) straight away; onClose() when the game is put away */
+export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/g, (m, k) => (k in p ? p[k] : m)) : s), onDone = () => {}, onDrink = null, onClose = () => {} } = {}) {
   if (typeof document === 'undefined') return { open() {}, close() {}, get active() { return false; }, get state() { return null; }, tick() {}, press() {}, takeOff() {} };
   const root = document.createElement('div');
   root.id = 'coffee'; root.hidden = true;
@@ -969,7 +970,15 @@ export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   $('.cf-tare').addEventListener('click', (e) => { e.stopPropagation(); tare(); });
   $('.cf-timer').addEventListener('click', (e) => { e.stopPropagation(); timerBtn(); });
-  $('.cf-drink').addEventListener('click', () => { const r = st && st.result; close(); if (r) onDone(r); });
+  // Drink: every word and button fades off the board first, then the board itself, as the game takes the cup
+  $('.cf-drink').addEventListener('click', () => {
+    const r = st && st.result;
+    if (!r || root.classList.contains('leaving')) return;
+    if (!onDrink) { close(); onDone(r); return; }
+    root.classList.add('leaving');
+    onDrink(r);
+    setTimeout(() => close(), 480);
+  });
   $('.cf-x').addEventListener('click', () => close());
   addEventListener('keydown', (e) => {
     if (!st) return;
@@ -996,7 +1005,7 @@ export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
     R.bubs.length = 0; R._drops = []; R.corr.set(0, 0);
     $('.cf-done').hidden = true;
     clearTimeout(hideT);
-    root.hidden = false; root.classList.remove('on'); document.body.classList.add('brewing');
+    root.hidden = false; root.classList.remove('on', 'leaving'); document.body.classList.add('brewing');
     void root.offsetWidth; root.classList.add('on'); // fades in, full screen
     go('grind');
     resize(); placeCamera(0, true);
@@ -1007,7 +1016,7 @@ export function createCoffee({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
     if (!st) return;
     st = null; pressing = false; drag = null; water(false); cancelAnimationFrame(raf);
     root.classList.remove('on'); document.body.classList.remove('brewing');
-    clearTimeout(hideT); hideT = setTimeout(() => { if (!st) root.hidden = true; }, 420);
+    clearTimeout(hideT); hideT = setTimeout(() => { if (!st) { root.hidden = true; root.classList.remove('leaving'); } }, 600);
     onClose();
   }
   return {
