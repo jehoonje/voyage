@@ -1803,7 +1803,7 @@ function step(now) {
   tour.update(dt, hs, inp.run);
   socialTick(dt);
   autoRes(now);
-  draw(now);
+  if (!coffee.active) draw(now); // brewing: the coffee draws its own scene; the world's last frame waits behind it
 }
 
 let socialT = 0, hudT = 0, radarT = 0;
