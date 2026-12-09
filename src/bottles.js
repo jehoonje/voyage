@@ -6,6 +6,7 @@
 // people; a guest's still drifts away. Bottles you set afloat yourself never wash up for you.
 import * as THREE from 'three';
 import { sample, biome, WATER_LEVEL } from './world.js';
+import { isClean } from './clean.js';
 
 const REACH = 2.6;          // how close you stand to pick one up
 const SEA_REACH = 7;        // how close the open sea must be to set one afloat
@@ -67,7 +68,7 @@ export function createBottles({ scene, camera, P, progress, fx, models, db, hero
     const count = () => { desk.querySelector('.fb-count').textContent = `${ta.value.length} / ${NOTE_MAX}`; desk.querySelector('.fb-send').disabled = ta.value.trim().length < 1; };
     ta.addEventListener('input', count);
     desk.querySelector('.fb-cancel').addEventListener('click', () => { desk.hidden = true; onWrite = null; });
-    desk.addEventListener('submit', (e) => { e.preventDefault(); const text = ta.value.trim(); if (!text) return; desk.hidden = true; if (doc.activeElement && doc.activeElement.blur) doc.activeElement.blur(); const f = onWrite; onWrite = null; if (f && f(text)) ta.value = ''; });
+    desk.addEventListener('submit', (e) => { e.preventDefault(); const text = ta.value.trim(); if (!text) return; if (!isClean(text)) { desk.querySelector('.fb-count').textContent = tt('That word can’t go in a note · others read it'); return; } desk.hidden = true; if (doc.activeElement && doc.activeElement.blur) doc.activeElement.blur(); const f = onWrite; onWrite = null; if (f && f(text)) ta.value = ''; });
     desk.addEventListener('keydown', (e) => e.stopPropagation()); // typing isn't walking
     desk._count = count;
   }

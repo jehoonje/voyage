@@ -3,6 +3,7 @@
 // Rain streaks, snowflakes and dust are GPU-animated particles in a box around the camera.
 import * as THREE from 'three';
 import { sstep, mix } from './noise.js';
+import { Q } from './quality.js';
 
 /** each state's targets; rain doubles as snow / dust depending on the land */
 const STATES = {
@@ -169,11 +170,11 @@ export function createWeather(scene, { force = null } = {}) {
       fu.uCam.value.copy(camera.position); fu.uTime.value = t;
       if (isDust) { // sand blows sideways, low and fast
         fu.uFall.value.set(0, -0.8, 0); fu.uWind.value.set(11, 0, 4); fu.uSway.value = 0.6;
-        fu.uSize.value = 70 * Math.min(devicePixelRatio, 1.75); fu.uAmount.value = out.dust;
+        fu.uSize.value = 70 * Math.min(devicePixelRatio, Q.pixelRatio); fu.uAmount.value = out.dust;
         fu.uColor.value.setRGB(0.88, 0.64, 0.4).multiplyScalar(mix(1, 0.3, night)); fu.uOpacity.value = 0.45;
       } else {
         fu.uFall.value.set(0, -1.6, 0); fu.uWind.value.set(0.8 + out.storm * 3, 0, 0.4); fu.uSway.value = 0.5;
-        fu.uSize.value = 42 * Math.min(devicePixelRatio, 1.75); fu.uAmount.value = out.snow;
+        fu.uSize.value = 42 * Math.min(devicePixelRatio, Q.pixelRatio); fu.uAmount.value = out.snow;
         fu.uColor.value.setRGB(1, 1, 1).multiplyScalar(mix(1, 0.55, night)); fu.uOpacity.value = 0.9;
       }
       flakes.visible = fu.uAmount.value > 0.02;
