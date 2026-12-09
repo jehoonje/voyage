@@ -57,7 +57,7 @@ ${NOISE}
 vec3 aurora(vec3 d, float t){
   vec3 acc = vec3(0.);
   float hd = max(d.y, .025);
-  float jit = h21(d.xz * 731. + d.y * 97.);            // each pixel starts the layers a little apart: no banding
+  float jit = .5 + (h21(d.xz * 731. + d.y * 97.) - .5) * .5; // each pixel starts the layers a little apart (no banding), but only a little: no powder
   for (int i = 0; i < 30; i++){
     float fi = (float(i) + jit) / 30.;
     float alt = 1. + fi * 2.2;                         // this layer's height: the lowest is the hem
@@ -416,6 +416,8 @@ export function createEnvironment(scene, startTime = 0.3) {
     /** 0..1: the lantern turned up, seeing further into the dark */
     setLamp(k) { lamp = k; },
     get time() { return time; },
+    /** 0..1: how much aurora is in the sky now (post.js eases its grain there) */
+    get aurora() { return skyU.uAurora.value; },
     set time(t) { time = ((t % 1) + 1) % 1; apply(null); },
     /** keep in step with the shared world clock without an extra lighting pass */
     follow(t) { time = ((t % 1) + 1) % 1; },
