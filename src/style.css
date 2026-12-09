@@ -1638,3 +1638,21 @@ body.watching .hud{visibility:hidden}
 .pb-main .pb-look{height:58px}
 .pb-under .link{padding:8px 0}
 .card:has(#goOver:not([hidden])) .howto{display:none} /* been here before: the controls hint can go */
+/* the fishing fight: its two gauges start below the column of buttons at the top right (bag, radio…) instead of
+   on top of them, and the Make · Ride · Travel · Emote column steps aside until the fish is landed */
+body.fight #fishMeter .fm-row:first-child,body.fight #fishMeter .fm-row:nth-child(2){top:var(--side-top,calc(var(--edge) + 196px + var(--st)))}
+body.fight #fishMeter p{top:calc(var(--side-top,calc(var(--edge) + 196px + var(--st))) + 36px)}
+body.fight #fishMeter .fm-row:first-child .fm-bar{height:min(30vh,240px)}
+body.fight :is(#actFold,#campBtn,#rideBtn,#travelBtn,#emoteBtn,#lightBtn){visibility:hidden;pointer-events:none}
+/* notices: a size smaller */
+#toast{width:min(300px,calc(100vw - 48px))}
+#toast .t{font-size:clamp(19px,5.4vw,26px)}
+#toast .x{font-size:12px}
+#toast .k{font-size:13px}
+
+/* a tip now and then, at the very top: small and pale, fading in and out (tips.js) */
+#gameTip{position:fixed;top:calc(8px + var(--st,0px));z-index:18;box-sizing:border-box;padding:0 4px;text-align:center;pointer-events:none;
+  font-size:11.5px;line-height:1.45;color:rgba(255,255,255,.88);text-shadow:0 1px 2px rgba(0,0,0,.85),0 0 8px rgba(0,0,0,.45);word-break:keep-all;
+  opacity:0;transform:translateY(-4px);transition:opacity .9s ease,transform .9s ease}
+#gameTip.on{opacity:1;transform:none}
+#gameTip[hidden]{display:none}
