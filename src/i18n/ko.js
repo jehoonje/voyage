@@ -781,7 +781,7 @@ export default {
   'The further you go, the more you can do.': '멀리 갈수록 새 능력이 생겨요',
   'Tap the small map for the whole map.': '작은 지도를 누르면 크게 보여요',
   'A "?" on the radar: a place not found yet.': '레이더 "?"는 못 찾은 장소예요',
-  'From a treehouse you can see other explorers.': '트리하우스에선 탐험가가 보여요',
+  'From a treehouse you can see other players.': '트리하우스에선 다른 사용자가 보여요',
   'Mushrooms and fruit raise your stats.': '버섯과 과일로 능력치가 올라요',
   'Soak in a hot spring. You will feel good.': '온천에 몸을 담가 기운을 내요',
   'Rest by a campfire. You will feel good.': '모닥불 앞에서 쉬면 기운이 나요',
@@ -790,7 +790,7 @@ export default {
   'Some fish bite only at night or in the rain.': '밤에만 잡히는 물고기도 있어요',
   'Ore from mines makes better tools.': '광석으로 더 좋은 도구를 만들어요',
   'At night, find the stars with a telescope.': '밤엔 망원경으로 별자리를 봐요',
-  'Tap another explorer to become friends.': '탐험가를 누르면 친구가 돼요',
+  'Tap another player to become friends.': '다른 사용자를 누르면 친구가 돼요',
   'Float a note in a bottle out to sea.': '유리병 편지를 바다에 띄워 봐요',
   'A bottle on the beach holds a note.': '해변의 유리병엔 편지가 있어요',
   'Everyone can read the signs you put up.': '팻말에 쓴 글은 모두가 읽어요',
@@ -804,4 +804,5 @@ export default {
   'Lv.6: the hovercraft and hunting.': 'Lv.6 호버크래프트·사냥이 열려요',
   'Lv.7: build a motorboat.': 'Lv.7 모터보트가 열려요',
   'Lv.8: paragliding from up high.': 'Lv.8 패러글라이딩이 열려요',
+  'The fish you catch change with the weather.': '날씨에 따라 잡히는 물고기가 달라요',
 };
