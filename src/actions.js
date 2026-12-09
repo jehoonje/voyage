@@ -19,7 +19,7 @@ const FIRE_DIST = 1.35, SWING = 0.85, SWINGS = 3, SIT_REACH = 3;
 const CHOP_STAND = 1.02; // m from the trunk's centre where the axe blade meets the bark (times the tree's size)
 export const CAMP_COST = 6, RELIGHT_COST = 2, SIGN_COST = 3, BURN_MIN = 5; // a fire burns this long, then goes out by itself and stays as a cold camp
 
-export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign, chopSwings = () => SWINGS }) {
+export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign, onFelled, chopSwings = () => SWINGS }) {
   let kind = null, phase = '', t = 0, fire = null, tree = null, swings = 0, hit = false, wobT = 9;
   let dir = [0, 1], th = 0, om = 0, bounced = false, settled = 0, stand = null;
   const pose = { ...STAND, axe: false };
@@ -195,6 +195,7 @@ export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign
         poseTree(tree, 0, 0, 1, 0);
         tree.hidden = true; tree.busy = false;
         felled.set(tree.key, now + RESPAWN_MS);
+        if (onFelled) onFelled(tree); // a tree on your own plot stays down while your house stands (homes.js)
         const got = 1 + Math.floor(Math.random() * progress.perks.woodMax); // 1–3 pieces (1–4 once you've found a forest)
         progress.addItem('wood', got);
         onPickup && onPickup(`Wood +${got}`);

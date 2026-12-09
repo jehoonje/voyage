@@ -14,21 +14,58 @@ export function createWorldDB({ offline = false } = {}) {
 
   const fireRow = (r) => ({ id: r.id, x: r.x, y: r.y, z: r.z, owner: r.owner, ownerName: r.owner_name, mine: r.owner === store.uid, litUntil: Date.parse(r.lit_until) });
   const signRow = (r) => ({ id: r.id, owner: r.owner, x: r.x, y: r.y, z: r.z, face: r.face, text: r.text, ownerName: r.owner_name, mine: r.owner === store.uid });
+  const homeRow = (r) => ({ kind: r.kind, x: r.x, z: r.z, face: r.face, tier: r.tier, stage: r.stage, shape: r.shape, done: r.done, name: r.owner_name, owner: r.owner, mine: !!store.uid && r.owner === store.uid });
+  const HOMES_MAX = 200;
 
   return {
     get canWrite() { return canWrite(); },
-    /** fires and signs around a point; skipped if we loaded nearby recently */
+    /** fires, signs and homes around a point; skipped if we loaded nearby recently.
+     *  { fires, signs, homes, box: [x, z, half], full } (full: every home in the box came back) */
     async nearby(x, z, force = false) {
       if (offline) return null;
       if (!force && loadedAt && Math.hypot(loadedAt[0] - x, loadedAt[1] - z) < NEAR / 3) return null;
       loadedAt = [x, z];
       const box = (q) => q.gte('x', x - NEAR).lte('x', x + NEAR).gte('z', z - NEAR).lte('z', z + NEAR);
       try {
-        const [f, s] = await Promise.all([
+        const [f, s, h] = await Promise.all([
           box(supabase.from('campfires').select('id,x,y,z,owner,owner_name,lit_until')).limit(200),
           box(supabase.from('signposts').select('id,x,y,z,face,text,owner,owner_name')).limit(200),
+          box(supabase.from('homes').select('kind,x,z,face,tier,stage,shape,done,owner,owner_name')).limit(HOMES_MAX),
         ]);
-        return { fires: (f.data || []).map(fireRow), signs: (s.data || []).map(signRow) };
+        const homes = h.error ? null : (h.data || []).map(homeRow);
+        return { fires: (f.data || []).map(fireRow), signs: (s.data || []).map(signRow), homes, box: [x, z, NEAR], full: !!homes && homes.length < HOMES_MAX };
+      } catch { return null; }
+    },
+    /* ---- homes: your house and igloo (one of each), for everyone to see ---- */
+    /** put it there, or bring it up to date; { ok } or { ok: false, why } ('another home is too close', …) */
+    async saveHome(kind, rec, name) {
+      if (!canWrite()) return { ok: false, why: 'offline' };
+      try {
+        const { error } = await supabase.from('homes').upsert({
+          kind, x: rec.x, z: rec.z, face: rec.face, tier: rec.tier || 1, stage: rec.stage || 0, shape: rec.shape || '0', done: !!rec.done, owner_name: String(name || '').slice(0, 24) || 'Explorer',
+        }, { onConflict: 'owner,kind' });
+        return error ? { ok: false, why: error.message || '' } : { ok: true };
+      } catch { return { ok: false, why: 'network' }; }
+    },
+    async removeHome(kind) {
+      if (!canWrite()) return false;
+      try { const { error } = await supabase.from('homes').delete().eq('owner', store.uid).eq('kind', kind); return !error; } catch { return false; }
+    },
+    /** your own, as the server has them: [{ kind, x, z, …, at (ms, last changed) }] (null if it couldn't be asked) */
+    async myHomes() {
+      if (!canWrite()) return null;
+      try {
+        const { data, error } = await supabase.from('homes').select('kind,x,z,face,tier,stage,shape,done,owner,owner_name,updated_at').eq('owner', store.uid);
+        return error ? null : (data || []).map((r) => ({ ...homeRow(r), at: Date.parse(r.updated_at) }));
+      } catch { return null; }
+    },
+    /** is there anyone's home overlapping a plot here? (a last check before claiming one: the cached rows may be old) */
+    async homesNear(x, z, r = 15) {
+      if (offline) return [];
+      try {
+        const { data, error } = await supabase.from('homes').select('kind,x,z,face,tier,stage,shape,done,owner,owner_name')
+          .gte('x', x - r).lte('x', x + r).gte('z', z - r).lte('z', z + r).limit(20);
+        return error ? null : (data || []).map(homeRow);
       } catch { return null; }
     },
     /** your own camps anywhere in the world (travel targets) */

@@ -160,7 +160,7 @@ function localPresence() {
 
 /**
  * ghost(md) → a stand-in for what another player rides ({ place(q, dt) → pose, show(on), dispose() }) or null;
- * share() → what you have put up nearby, told to the cells with your hello: { tent, scope, fires, signs }
+ * share() → what you have put up nearby, told to the cells with your hello: { tent, scope, fires, signs, homes }
  */
 export function createNet({ scene, camera, local = false, onEvent, ghost = null, share = null }) {
   const transport = local ? localTransport() : supabaseTransport();
@@ -296,7 +296,7 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
         if (m.big) p.trophy = 0.001;
         p.say = `${tt(SPECIES[m.sp].label)} · ${cm} cm${m.big ? '!' : ''}`; p.sayT = 4;
         onEvent && onEvent({ type: 'catch', from: p.id, name: p.name, species: m.sp, cm, big: !!m.big, near: true });
-      } else if (e === 'fire' || e === 'fireOut' || e === 'sign' || e === 'signGone') {
+      } else if (e === 'fire' || e === 'fireOut' || e === 'sign' || e === 'signGone' || e === 'home' || e === 'homeGone') {
         onEvent && onEvent({ ...m, type: e, from: p.id, by: p.name });
       }
     }
@@ -312,6 +312,9 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
       scope: pt(w.s, 2) ? { x: w.s[0], z: w.s[1] } : null,
       fires: (Array.isArray(w.f) ? w.f.slice(0, 4) : []).filter((f) => Array.isArray(f) && id(f[0]) && pt(f.slice(1), 3)).map((f) => ({ id: f[0], x: f[1], z: f[2], lu: f[3] })),
       signs: (Array.isArray(w.g) ? w.g.slice(0, 4) : []).filter((g) => Array.isArray(g) && id(g[0]) && pt(g.slice(1), 3) && typeof g[4] === 'string').map((g) => ({ id: g[0], x: g[1], z: g[2], f: g[3], tx: g[4].slice(0, 40) })),
+      // their house and igloo: [kind, x, z, face, tier, stage, shape]
+      homes: (Array.isArray(w.h) ? w.h.slice(0, 2) : []).filter((h) => Array.isArray(h) && (h[0] === 'house' || h[0] === 'igloo') && pt(h.slice(1), 5) && typeof h[6] === 'string' && /^[0-9a-f]{1,32}$/.test(h[6]))
+        .map((h) => ({ kind: h[0], x: h[1], z: h[2], face: h[3], tier: h[4], stage: h[5], shape: h[6] })),
     });
   }
 
