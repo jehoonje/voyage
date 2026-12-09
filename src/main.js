@@ -1945,15 +1945,11 @@ if (FIRST_VISIT) {
 // sign in (or play as a guest) first; then the buttons reflect that player's save
 createAccount({
   onReady({ imported }) {
+    // a save to go back to: [Continue ▶][look], and Start over down by Sign out; none: just Start
     const has = progress.hasSave();
     contBtn.hidden = editBtn.hidden = !has;
-    // a save to go back to: Continue first, Change your look second, Start over last and quiet; none: just Start
-    const newBtn = document.getElementById('goNew'), box = document.getElementById('playBox');
-    newBtn.className = has ? 'link' : 'go';
-    newBtn.textContent = has ? tt('Start over') : tt('Start exploring');
-    editBtn.className = has ? 'go ghost' : 'link';
-    editBtn.textContent = tt('Change your look and play');
-    if (has) box.append(contBtn, editBtn, newBtn); else box.append(newBtn, contBtn, editBtn);
+    document.getElementById('goNew').hidden = has;
+    document.getElementById('goOver').hidden = !has;
     const spec = loadSpec();
     if (spec) hero.apply(spec).catch(() => { /* retried when the creator opens */ });
     if (imported) progress.toast('Welcome back', tt('Your progress now lives in your account'), '');
@@ -1978,10 +1974,12 @@ function askReset(open) {
   resetAsk.hidden = !open;
   if (open) document.getElementById('raNo').focus();
 }
-document.getElementById('goNew').addEventListener('click', () => {
+const startNew = () => {
   if (progress.hasSave()) askReset(true); // a save exists: starting fresh wipes it, so ask first
   else openCreator(false);
-});
+};
+document.getElementById('goNew').addEventListener('click', startNew);
+document.getElementById('goOver').addEventListener('click', startNew);
 document.getElementById('raNo').addEventListener('click', () => askReset(false));
 document.getElementById('raYes').addEventListener('click', () => { askReset(false); openCreator(false); });
 resetAsk.addEventListener('click', (e) => { if (e.target === resetAsk) askReset(false); });

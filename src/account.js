@@ -23,7 +23,7 @@ function displayName(user) {
   const md = user.user_metadata || {};
   const name = md.full_name || md.name || md.nickname || md.preferred_username || user.email || tt('Explorer');
   const via = tt({ google: 'Google', kakao: 'Kakao', email: 'email' }[user.app_metadata?.provider] || '');
-  return via ? `${name} (${via})` : name;
+  return via ? `${name} · ${tt('{via} account', { via })}` : name;
 }
 
 export function createAccount({ onReady }) {

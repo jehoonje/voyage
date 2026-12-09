@@ -1619,3 +1619,22 @@ body.watching .hud{visibility:hidden}
 #authChoice #goGuest{margin:8px 0 0;width:100%;height:52px;padding:0 16px;justify-content:flex-start;text-align:left;font-family:inherit;font-size:15px;font-weight:700;letter-spacing:0;
   background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.22);color:#fff}
 #authChoice #goGuest::after{display:none}
+
+/* the start card, signed in (or a guest): who you are, then [Continue ▶][look], then sign out · start over */
+#playBox .who{margin:0 0 14px;font-size:14px;color:rgba(255,255,255,.85)}
+.pb-main{display:flex;gap:6px;align-items:stretch}
+.pb-main .go{flex:1;min-width:0;margin:0}
+.pb-look{flex:none;width:58px;border:2px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);display:grid;place-items:center;cursor:pointer;padding:0}
+.pb-look[hidden]{display:none}
+.pb-look svg{width:24px;height:24px;fill:none;stroke:#fff;stroke-width:2;stroke-linejoin:round}
+.pb-look:hover,.pb-look:focus-visible{background:rgba(255,255,255,.2);border-color:#fff}
+.pb-under{display:flex;justify-content:space-between;align-items:center;margin:10px 0 0}
+.pb-under .link{margin:0;padding:8px 2px;font-size:14px}
+.pb-over{color:#ff9c8c!important;text-decoration:none!important}
+.pb-over[hidden]{display:none}
+/* goCont follows the hidden goNew in the markup: it is still the main button, not the quieter "second" one */
+.pb-main .go,.pb-main .go + .go{height:58px;margin:0;background:#fff;color:#0a0a0a;border:0;font-size:22px}
+.pb-main .go + .go::after{display:block}
+.pb-main .pb-look{height:58px}
+.pb-under .link{padding:8px 0}
+.card:has(#goOver:not([hidden])) .howto{display:none} /* been here before: the controls hint can go */

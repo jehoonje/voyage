@@ -380,10 +380,17 @@
       <!-- signed in (or guest): play -->
       <p class="au-msg" id="idleMsg" role="status" hidden></p>
       <div id="playBox" hidden>
-        <p class="who"><span id="whoName"></span> · <button class="inline" id="auOut" type="button" data-i18n>Sign out</button></p>
-        <button class="go" id="goNew" data-i18n>Start exploring</button>
-        <button class="go" id="goCont" hidden data-i18n>Continue</button>
-        <button class="link" id="goEdit" hidden data-i18n>Change your look, then continue</button>
+        <!-- who you are; one big way in (Continue, or Start) with the look beside it; sign out and start over below -->
+        <p class="who" id="whoName"></p>
+        <div class="pb-main">
+          <button class="go" id="goNew" data-i18n>Start exploring</button>
+          <button class="go" id="goCont" hidden data-i18n>Continue</button>
+          <button class="pb-look" id="goEdit" type="button" hidden aria-label="Change your look, then continue" title="Change your look, then continue" data-i18n-aria><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3l-5 3 2 4 3-1v12h8V9l3 1 2-4-5-3c-.5 1.5-2 2.5-4 2.5S8.5 4.5 8 3z"/></svg></button>
+        </div>
+        <div class="pb-under">
+          <button class="link" id="auOut" type="button" data-i18n>Sign out</button>
+          <button class="link pb-over" id="goOver" type="button" hidden data-i18n>Start over</button>
+        </div>
       </div>
     </div>
   </div>
