@@ -1557,9 +1557,13 @@ body.watching .hud{visibility:hidden}
 .au-last{position:absolute;right:12px;top:50%;transform:translateY(-50%);font:700 10.5px/1 var(--display);font-style:normal;letter-spacing:.04em;
   padding:4px 7px;background:#0a0a0a;color:#fff}
 #auOpen .au-last{position:static;transform:none;display:inline-block;margin-left:8px;vertical-align:1px;background:var(--amber);color:#0a0a0a}
-#auOpen{display:block;margin:12px auto 0}
+#auOpen{display:block;margin:14px auto 0;padding:8px 4px;text-align:center}
 .au-carry{margin:0 0 12px!important;padding:10px 12px;border:2px solid var(--amber);color:#fff;font-size:13px!important;line-height:1.45!important}
 .au-note a{color:inherit;text-decoration:underline}
+/* the consent line under the ways in: centred like the email link above it, quiet, kept to the buttons' width */
+.au-legal{margin:14px 0 0!important;padding-top:14px;border-top:1px solid rgba(255,255,255,.14);text-align:center;font-size:11.5px!important;line-height:1.6!important;
+  color:rgba(255,255,255,.62)!important;text-wrap:balance;word-break:keep-all}
+.au-legal a{color:rgba(255,255,255,.85);text-decoration:underline;text-underline-offset:2px}
 #idleMsg{margin:0 0 12px}
 
 /* "keep this trip?" (a guest after a while) and "still there?" (after a long idle) */
@@ -1611,3 +1615,7 @@ body.watching .hud{visibility:hidden}
 /* while the email panel is open, the start card sheds its tips so the form fits above a phone's keyboard */
 #start.au-email .tip,#start.au-email .howto,#start.au-email .pitch,#start.au-email .eyebrow{display:none}
 @media (max-height:700px){#start.au-email h1{font-size:clamp(44px,15vw,72px)!important;margin-bottom:12px!important}}
+/* the guest way in sits in the same stack as Kakao and Google: same height, type and inset */
+#authChoice #goGuest{margin:8px 0 0;width:100%;height:52px;padding:0 16px;justify-content:flex-start;text-align:left;font-family:inherit;font-size:15px;font-weight:700;letter-spacing:0;
+  background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.22);color:#fff}
+#authChoice #goGuest::after{display:none}

@@ -728,7 +728,7 @@ export default {
   'Low draws less of the world round you, with softer shadows: smoother on older phones.': '낮음은 주변을 덜 그리고 그림자를 부드럽게 해요. 오래된 폰에서 더 매끄러워요.',
   'Change the graphics?': '그래픽 설정을 바꿀까요?', 'The game starts again with the new setting. Your trip so far is saved.': '새 설정으로 게임을 다시 시작해요. 지금까지의 여행은 저장돼요.',
   'Sign in, and the trip you made as a guest is kept.': '로그인하면 게스트로 다닌 여행이 그대로 저장돼요.', 'Last used': '최근 사용',
-  'Sign in or sign up with email': '이메일로 로그인 · 가입', 'By continuing you agree to the': '계속하면', ', and confirm you are 14 or older.': '에 동의하고 만 14세 이상임을 확인한 것으로 봐요.',
+  'Sign in or sign up with email': '이메일로 로그인 · 가입', 'By continuing you agree to the': '계속하면', ', and confirm you are 14 or older.': '에 동의하며, 만 14세 이상임을 확인합니다.',
   "A guest's trip can be kept by signing in later.": '게스트로 시작해도 나중에 로그인하면 이어서 저장돼요.',
   'For a new account: I am 14 or older, and I agree to the': '새 계정: 만 14세 이상이며,',
   'You were away for a while, so the guest trip ended.': '오래 자리를 비워서 게스트 여행이 끝났어요.', 'You were away for a while, so the trip was paused. Your place is kept.': '오래 자리를 비워서 여행을 잠시 멈췄어요. 있던 자리는 저장돼 있어요.',
