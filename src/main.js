@@ -51,7 +51,7 @@ import { isClean } from './clean.js';
 import { createWorldDB } from './worlddb.js';
 import { createSigns } from './signs.js';
 import { createBots } from './bots.js';
-import { createBiomeProps, BOTTLE_TIPS } from './biomeProps.js';
+import { createBiomeProps } from './biomeProps.js';
 import { COOK, buffChips } from './cooking.js';
 import { CAMP_COST, RELIGHT_COST, SIGN_COST } from './actions.js';
 import { createTour, wantsTour, markTour, tourResult } from './tour.js';
@@ -907,7 +907,7 @@ const TIPS = [
   'Every new kind of terrain you reach gives you a perk.',
 ];
 // in play: a tip now and then at the very top (tips.js)
-const gameTips = createTips({ tt, lists: [TIPS, BOTTLE_TIPS], canShow: () => started && !tour.active && !document.hidden
+const gameTips = createTips({ tt, canShow: () => started && !tour.active && !document.hidden
   && !document.body.classList.contains('map-open') && !document.body.classList.contains('fight') && !document.body.classList.contains('watching')
   && !document.getElementById('toast').classList.contains('on') && document.getElementById('setMenu').hidden });
 setInterval(() => gameTips.update(), 1000);

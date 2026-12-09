@@ -1,24 +1,42 @@
 // Now and then, while you play, a line at the very top of the screen tells you about something you could do: small,
-// pale, fading in and out on its own, never in the way. Every few minutes, a different one each time (round the whole
-// list before any comes again); not during the first-visit walk, with the map open, at a menu or while a notice is up.
-const NEW_TIPS = [
-  'Tap another explorer to add them as a friend.',
-  'By the sea, write a note, seal it in a bottle and let the waves carry it to someone.',
-  'Bottles wash up on beaches. Open one for a note from another explorer and today’s fortune.',
-  'At a camp telescope you can watch other explorers wandering far away.',
+// pale, fading in and out on its own, never in the way. Said simply: what is worth trying, and what each level opens.
+// Every few minutes, a different one each time (round the whole list before any comes again); not during the
+// first-visit walk, with the map open, at a menu or while a notice is up.
+const TIPS = [
+  'Every new kind of land you step on raises your stats.',
+  'The further you go, the more new abilities you will find.',
+  'Tap the small map at the top left for the whole map. The places you found are on it.',
+  'A "?" on the radar is a place you have not found yet.',
+  'Climb a treehouse in the forest and you can see other explorers.',
+  'Mushrooms and fruit in the forest raise your stats.',
+  'Try a soak in a hot spring. You will feel good.',
+  'Sit by a campfire to eat, rest and have fun. You will feel good.',
+  'Make a tent and you can go back to it any time.',
+  'Chop trees for wood, and make a raft or a tent from it.',
+  'Some fish only bite at night, at dawn or in the rain.',
+  'Dig ore in a mine and make better tools from it.',
+  'Look for the constellations through a camp telescope at night.',
+  'Tap another explorer to become friends.',
+  'Put a note in a bottle by the sea and let it float. It will reach someone.',
+  'Open a bottle washed up on the beach. There is a note and today’s fortune inside.',
+  'Write a few words on a sign. Everyone who passes can read it.',
   'Rides that bump into each other bounce apart like bumper cars.',
   'The radio comes on when you ride. Tap the dial to change the station.',
-  'Settings › Send a letter to the team: your idea flies off as a paper plane.',
-  'Put up a sign with a few words. Everyone who passes can read it.',
-  'Chop trees for wood, then build rafts, tents and more from the Make menu.',
-  'Settings › Graphics › Low makes the game smoother on older phones.',
+  'You can send the team a note from Settings. It flies off as a paper plane.',
+  'If the game stutters, set Graphics to Low in Settings.',
+  // what each level opens, a line each
+  'From Lv.2 you can fish by the water and ride a kick scooter.',
+  'From Lv.4 you can ride a trail buggy.',
+  'From Lv.5 you can build a rowboat.',
+  'From Lv.6 you can ride a hovercraft and hunt in the hunting grounds.',
+  'From Lv.7 you can build a motorboat.',
+  'From Lv.8 you can paraglide from somewhere high.',
 ];
 const FIRST = 90e3, EVERY = 150e3, HOLD = 7000;
 
-export function createTips({ tt = (s) => s, lists = [], canShow = () => true }) {
+export function createTips({ tt = (s) => s, canShow = () => true }) {
   if (typeof document === 'undefined') return { update() {} };
-  // only the short ones: two small lines at most up there
-  const all = [...new Set([...lists.flat(), ...NEW_TIPS])].filter((k) => { const t = String(tt(k)); return t.length <= (/[가-힣]/.test(t) ? 52 : 96); });
+  const all = TIPS;
   const el = document.createElement('div');
   el.id = 'gameTip'; el.setAttribute('aria-live', 'polite'); el.hidden = true;
   document.body.appendChild(el);
@@ -34,6 +52,9 @@ export function createTips({ tt = (s) => s, lists = [], canShow = () => true }) 
     let top = 0, l = 12, r = innerWidth - 12;
     if (pill && !pill.hidden && !pill.classList.contains('gone') && pill.offsetWidth) top = pill.getBoundingClientRect().bottom + 6;
     else {
+      // the top of the line level with the top of what stands either side (the small map, the clock)
+      const tops = [left, stats].filter((e) => e && e.offsetWidth).map((e) => e.getBoundingClientRect().top);
+      if (tops.length) top = Math.max(...tops) - 2; // (less the line's own half-leading, so the letters line up)
       if (left && left.offsetWidth) l = Math.max(l, left.getBoundingClientRect().right + 10);
       if (stats && stats.offsetWidth) r = Math.min(r, stats.getBoundingClientRect().left - 10);
       if (r - l < 150) { l = 12; r = innerWidth - 12; top = Math.max(left ? left.getBoundingClientRect().bottom : 0, stats ? stats.getBoundingClientRect().bottom : 0) + 6; }
@@ -57,4 +78,4 @@ export function createTips({ tt = (s) => s, lists = [], canShow = () => true }) 
     showNow() { next = 0; hideAt = 0; },
   };
 }
-export { NEW_TIPS };
+export { TIPS };
