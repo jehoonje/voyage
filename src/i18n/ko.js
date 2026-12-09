@@ -805,4 +805,5 @@ export default {
   'Lv.7: build a motorboat.': 'Lv.7 모터보트가 열려요',
   'Lv.8: paragliding from up high.': 'Lv.8 패러글라이딩이 열려요',
   'The fish you catch change with the weather.': '날씨에 따라 잡히는 물고기가 달라요',
+  'Watch other players': '다른 사용자 구경하기',
 };

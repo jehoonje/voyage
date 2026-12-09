@@ -112,7 +112,7 @@ addEventListener('orientationchange', () => setTimeout(resize, 250));
 if (window.visualViewport) visualViewport.addEventListener('resize', resize);
 resize();
 post = createPost(renderer);
-const draw = (now) => post.render(scene, camera, now / 1000, env.light.dusk, env.light.night);
+const draw = (now) => post.render(scene, camera, now / 1000, env.light.dusk, env.light.night, env.aurora);
 /* automatic resolution: when frames run slow (a phone working hard), the scene is drawn at a little less than the
    screen's resolution and scaled up, step by step down to 65%; when there is room again it climbs back to full.
    A step at most every 1.5 s (down) or 4 s (up), so it never flickers between sizes. */
@@ -885,12 +885,25 @@ const watcher = createWatcher({
     for (const b of bots.list) if (b.char && b.char.root.visible && !b.away) out.push({ key: 'b:' + b.name, name: b.name, pos: b.char.root.position });
     return out;
   },
-  onStop: () => { camp.stopLooking(); refreshContext(); },
+  onStop: () => { if (watchFrom === 'camp') camp.stopLooking(); watchFrom = ''; refreshContext(); },
+  treeAt: (x, z) => !!world.nearestTree(x, z, 0.9),
 });
+let watchFrom = ''; // 'camp' (the camp telescope) or 'tree' (a treehouse's spyglass)
 document.getElementById('stWatch').addEventListener('click', () => {
   const s = camp.scope;
   if (!s) return;
-  if (!watcher.start({ x: s.x, y: s.y + 1.55, z: s.z })) progress.toast('Telescope', tt('No one in sight just now'), tt('Explorers within a few hundred metres show up in the glass'));
+  watchFrom = 'camp';
+  if (!watcher.start({ x: s.x, y: s.y + 1.55, z: s.z })) { watchFrom = ''; progress.toast('Telescope', tt('No one in sight just now'), tt('Explorers within a few hundred metres show up in the glass')); }
+});
+// up in a treehouse, at the spyglass: the same glass turned on other players
+const scopeWatch = document.getElementById('scopeWatch');
+scopeWatch.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const eye = lookouts.eye;
+  if (!eye) return;
+  watchFrom = 'tree';
+  // (the glass looks from a little way short of them, under the leaves: watcher.js)
+  if (!watcher.start(eye, 0.7, 6.5)) { watchFrom = ''; progress.toast('Telescope', tt('No one in sight just now'), tt('Explorers within a few hundred metres show up in the glass')); }
 });
 document.getElementById('workStop').addEventListener('click', () => { work.cancel('Stopped by hand'); refreshContext(); });
 campBtn.addEventListener('click', () => setMenu(campMenu.hidden));
@@ -1730,12 +1743,13 @@ function step(now) {
     camera.updateMatrixWorld();
   }
   if (camp.observing) camp.aim(camera, now);
-  if (watcher.active && !camp.observing) watcher.stop(); else watcher.aim(dt); // the glass on someone wandering about
+  if (watcher.active && !(watchFrom === 'tree' ? lookouts.scoping : camp.observing)) watcher.stop(); else watcher.aim(dt); // the glass on someone wandering about
+  scopeWatch.hidden = !lookouts.scoping || watcher.active;
   if (hunting.scoped) hunting.aim(camera); // the eye at the rifle's scope
   if (wasScoped && !hunting.scoped) { cam.yaw = hunting.camYaw; cam.pitch = 0.22; refreshContext(); } // the scope comes down: look the way the rifle pointed
   wasScoped = hunting.scoped;
   feedback.aim(camera); // the paper plane: in over your shoulder, and up after it
-  if (lookouts.scoping) lookouts.aim(camera, now); // the eye at the spyglass, out over the treetops // the eye at the telescope, slowly crossing the sky
+  if (lookouts.scoping && !watcher.active) lookouts.aim(camera, now); // the eye at the spyglass, out over the treetops // the eye at the telescope, slowly crossing the sky
 
   world.update(P.x, P.z);
   // in the driver's seat the eye looks out level to the horizon: new ground comes in more slowly, and the land

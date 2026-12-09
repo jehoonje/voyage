@@ -1656,3 +1656,9 @@ body.fight :is(#actFold,#campBtn,#rideBtn,#travelBtn,#emoteBtn,#lightBtn){visibi
   opacity:0;transform:translateY(-4px);transition:opacity .9s ease,transform .9s ease}
 #gameTip.on{opacity:1;transform:none}
 #gameTip[hidden]{display:none}
+
+/* at a treehouse's spyglass: turn it on other players */
+#scopeWatch{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(190px + var(--sb,0px));z-index:31;height:42px;padding:0 18px;border:2px solid var(--amber);
+  background:var(--amber);color:#0a0a0a;font-family:var(--display);font-size:15px;cursor:pointer}
+#scopeWatch[hidden]{display:none}
+body.watching.scoping #ctxBtn{visibility:hidden} /* the spyglass's own Step back: the watching bar has its own */
