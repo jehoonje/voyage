@@ -1722,11 +1722,11 @@ function step(now) {
   let wishMag = Math.min(1, inp.mag);
   if (tank) {
     // a little off the way you face, every frame: a steady turn (a walk ~2 rad/s; a ride or a wing at its own best rate)
-    const a = P.face + inp.kt * (glider.active ? 0.9 : riding ? 0.6 : 0.17);
+    const a = P.face - inp.kt * (glider.active ? 0.9 : riding ? 0.6 : 0.17); // (a heading grows to the left: D turns it down)
     mx = Math.sin(a); mz = Math.cos(a);
     if (inp.kf === 0) { // A or D alone
       if (riding) wishMag = 0.45;
-      else { if (!frozen) P.face = Math.atan2(Math.sin(P.face + inp.kt * 2.2 * dt), Math.cos(P.face + inp.kt * 2.2 * dt)); mag = 0; }
+      else { if (!frozen) P.face = Math.atan2(Math.sin(P.face - inp.kt * 2.2 * dt), Math.cos(P.face - inp.kt * 2.2 * dt)); mag = 0; }
     }
   }
   const ml = Math.hypot(mx, mz);
