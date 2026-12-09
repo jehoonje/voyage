@@ -117,7 +117,10 @@ export function createInput({ onJump, onMap, onLook, onZoom, onTap = () => {}, a
       if (keys.KeyS || keys.ArrowDown) y = 1;
       if (keys.KeyA || keys.ArrowLeft) x = -1;
       if (keys.KeyD || keys.ArrowRight) x = 1;
-      return { x, y, mag: clamp(Math.hypot(x, y), 0, 1), run: running || keys.ShiftLeft || keys.ShiftRight };
+      // the keys on their own (the stick untouched): kf forward +1 / back −1, kt right +1 / left −1
+      const kf = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+      const kt = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+      return { x, y, mag: clamp(Math.hypot(x, y), 0, 1), run: running || keys.ShiftLeft || keys.ShiftRight, key: joy.id === null && (kf !== 0 || kt !== 0), kf, kt };
     },
   };
 }

@@ -1705,11 +1705,30 @@ function step(now) {
   // the stick's frame: the camera's when you press it, then held for as long as you keep it down
   driverView.check();
   const camP = camNow();
-  if (inp.mag > 0.12 && !camP.steer) { if (moveRef === null) moveRef = cam.yaw; } else moveRef = null;
   if (input.touching.look) lookedAt = performance.now() / 1000; // the view is in your thumb's hands
+  // The keyboard, with the camera coming round behind you (and always in the driver's seat): keys are on or off where a
+  // thumb glides, so they steer as you would drive — W goes on the way you face, A/D turn you for as long as they are
+  // held, and letting go leaves you going straight on (not swinging back to wherever forward was when the keys went
+  // down, nor to where the camera has got to). A/D alone turn you on the spot (a ride creeps round). S still turns
+  // you back toward the camera, as the stick pulled down does. Turning the view with the mouse while "turning the
+  // camera turns your walk" is on walks you where it looks, as before. The stick (a phone) keeps its own feel.
+  const lookingNow = input.touching.look || performance.now() / 1000 - lookedAt < 0.35;
+  const tank = inp.key && inp.mag > 0 && inp.kf >= 0 && camP.follow && !(camP.steer && lookingNow);
+  if (inp.mag > 0.12 && !camP.steer && !tank) { if (moveRef === null) moveRef = cam.yaw; } else moveRef = null;
   const refYaw = moveRef === null ? cam.yaw : moveRef;
   const fwdX = -Math.sin(refYaw), fwdZ = -Math.cos(refYaw), rgtX = Math.cos(refYaw), rgtZ = -Math.sin(refYaw);
   let mx = fwdX * -inp.y + rgtX * inp.x, mz = fwdZ * -inp.y + rgtZ * inp.x;
+  const riding = raft.aboard || vehicles.riding || glider.active;
+  let wishMag = Math.min(1, inp.mag);
+  if (tank) {
+    // a little off the way you face, every frame: a steady turn (a walk ~2 rad/s; a ride or a wing at its own best rate)
+    const a = P.face + inp.kt * (glider.active ? 0.9 : riding ? 0.6 : 0.17);
+    mx = Math.sin(a); mz = Math.cos(a);
+    if (inp.kf === 0) { // A or D alone
+      if (riding) wishMag = 0.45;
+      else { if (!frozen) P.face = Math.atan2(Math.sin(P.face + inp.kt * 2.2 * dt), Math.cos(P.face + inp.kt * 2.2 * dt)); mag = 0; }
+    }
+  }
   const ml = Math.hypot(mx, mz);
   let wx = 0, wz = 0;
   if (!frozen && ml > 0.01 && mag > 0.08) {
@@ -1729,9 +1748,8 @@ function step(now) {
   /* aboard a raft the stick rows instead of walking (see raft.js) */
   let wish = null;
   if ((raft.aboard || vehicles.riding || glider.active) && !actions.busy && !hero.edging) {
-    const rx = fwdX * -inp.y + rgtX * inp.x, rz = fwdZ * -inp.y + rgtZ * inp.x;
-    const rl = Math.hypot(rx, rz);
-    wish = rl > 0.01 ? { x: rx / rl, z: rz / rl, mag: Math.min(1, inp.mag) } : { x: 0, z: 0, mag: 0 };
+    const rl = Math.hypot(mx, mz);
+    wish = rl > 0.01 ? { x: mx / rl, z: mz / rl, mag: wishMag } : { x: 0, z: 0, mag: 0 };
     wish = driverView.hold(wish); // changing seat: the ride goes on as the stick last asked
   }
   const flying = glider.active;
