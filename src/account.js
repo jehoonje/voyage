@@ -30,7 +30,7 @@ export function createAccount({ onReady }) {
   const loading = $('auLoading'), authBox = $('authBox'), playBox = $('playBox'), resetForm = $('auReset');
   const msg = (text) => { $('auMsg').textContent = text || ''; };
   // the first screen is just two choices; the sign-in methods open on demand
-  const methods = (open) => { $('authChoice').hidden = open; $('authMethods').hidden = !open; msg(''); };
+  const methods = (open) => { $('authChoice').hidden = open; $('authMethods').hidden = !open; $('start').classList.toggle('au-email', open); msg(''); };
   $('auOpen').addEventListener('click', () => methods(true));
   $('auBack').addEventListener('click', () => methods(false));
   const show = (which) => {
@@ -92,7 +92,7 @@ export function createAccount({ onReady }) {
   const ageOk = () => {
     if ($('auAge').checked) return true;
     msg(tt('Tick the box first: you need to be 14 or older (or have a parent’s consent).'));
-    $('auAge').closest('label').classList.remove('nudge'); void $('auAge').offsetWidth; $('auAge').closest('label').classList.add('nudge');
+    $('auAgeRow').classList.remove('nudge'); void $('auAgeRow').offsetWidth; $('auAgeRow').classList.add('nudge');
     return false;
   };
   // the way you came in last time, marked; Kakao first in Korean, Google first otherwise
@@ -114,29 +114,47 @@ export function createAccount({ onReady }) {
   }
 
   const creds = () => ({ email: $('auEmail').value.trim(), password: $('auPass').value });
-  const busy = (on) => { for (const id of ['auIn', 'auUp']) $(id).disabled = on; };
+  // email: sign in or make an account, one at a time — the tab says which, the button says what happens
+  let auMode = 'in';
+  function setAuMode(m) {
+    auMode = m;
+    for (const t of document.querySelectorAll('[data-au]')) t.setAttribute('aria-selected', String(t.dataset.au === m));
+    const up = m === 'up';
+    $('auSubmit').textContent = up ? tt('Create account and start') : tt('Sign in');
+    $('auPass').autocomplete = up ? 'new-password' : 'current-password';
+    $('auPassHint').hidden = !up; $('auAgeRow').hidden = !up; $('auForgot').hidden = up;
+    msg('');
+  }
+  for (const t of document.querySelectorAll('[data-au]')) t.addEventListener('click', () => setAuMode(t.dataset.au));
+  $('auEye').addEventListener('click', () => {
+    const show = $('auPass').type === 'password';
+    $('auPass').type = show ? 'text' : 'password';
+    $('auEye').textContent = show ? tt('Hide') : tt('Show');
+    $('auEye').setAttribute('aria-pressed', String(show));
+  });
+  const busy = (on) => { $('auSubmit').disabled = on; };
   $('auForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const c = creds();
+    if (auMode === 'up') { signUp(c); return; }
     if (!c.email || !c.password) { msg(tt('Enter your email and password.')); return; }
     busy(true); msg(tt('Signing in…'));
     const { data, error } = await supabase.auth.signInWithPassword(c);
     busy(false);
     if (error) msg(explain(error)); else { msg(''); remember('email'); enter(data.user); }
   });
-  $('auUp').addEventListener('click', async () => {
-    const c = creds();
-    if (!ageOk()) return;
+  async function signUp(c) {
     if (!/^\S+@\S+\.\S+$/.test(c.email)) { msg(tt('Enter a valid email address.')); return; }
     if (c.password.length < 8) { msg(tt('Use a password of at least 8 characters.')); return; }
+    if (!ageOk()) return;
     busy(true); msg(tt('Creating your account…')); remember('email');
     const { data, error } = await supabase.auth.signUp({ ...c, options: { emailRedirectTo: here() } });
     busy(false);
     if (error) msg(explain(error));
     else if (data.session) { msg(''); enter(data.user); }
-    else if (data.user && !data.user.identities?.length) msg(tt('That email already has an account. Sign in instead.'));
+    else if (data.user && !data.user.identities?.length) { setAuMode('in'); msg(tt('That email already has an account. Sign in instead.')); }
     else msg(tt('Almost there. We sent a link to {email}. Open it on this device to start.', { email: c.email }));
-  });
+  }
   $('auForgot').addEventListener('click', async () => {
     const email = $('auEmail').value.trim();
     if (!/^\S+@\S+\.\S+$/.test(email)) { msg(tt('Enter your email above first, then tap this again.')); return; }

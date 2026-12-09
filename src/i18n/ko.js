@@ -736,4 +736,6 @@ export default {
   'A guest trip ends when the page closes. Sign in and pick it up any time, on any device.': '게스트 여행은 창을 닫으면 사라져요. 로그인하면 언제든, 어느 기기에서든 이어서 할 수 있어요.',
   'Still there?': '아직 계세요?', 'The guest trip ends in {t} unless you touch the screen.': '{t} 안에 화면을 만지지 않으면 게스트 여행이 끝나요.',
   'Back to the start screen in {t} · your trip is saved.': '{t} 뒤 시작 화면으로 돌아가요 · 여행은 저장돼요.', "I'm here": '여기 있어요',
+  'Continue with email': '이메일로 계속하기', 'Create account and start': '가입하고 시작하기', 'Show': '보기', 'Hide': '숨기기',
+  '8 characters or more': '8자 이상', 'Password': '비밀번호',
 };

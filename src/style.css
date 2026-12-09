@@ -1549,12 +1549,6 @@ body.watching .hud{visibility:hidden}
 .fr-ask .ask-box{border-top-color:var(--amber)}
 .fr-ask .fr-yes{background:var(--amber);color:#0a0a0a}
 
-/* the age box over the sign-in methods */
-.au-age{display:flex;gap:10px;align-items:flex-start;margin:0 0 12px;font-size:12.5px;line-height:1.45;color:var(--ink-2);text-align:left;cursor:pointer}
-.au-age input{flex:none;width:18px;height:18px;margin:1px 0 0;accent-color:var(--amber)}
-.au-age a{color:inherit;text-decoration:underline}
-.au-age.nudge{animation:au-nudge .4s ease}
-@keyframes au-nudge{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
 
 /* the start card: one tap in */
 #auSso{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
@@ -1579,3 +1573,41 @@ body.watching .hud{visibility:hidden}
 .kc-go{background:var(--amber);color:#0a0a0a}
 .kc-later{background:rgba(255,255,255,.12);color:#fff}
 #idleCard{top:50%;bottom:auto;transform:translate(-50%,-50%)}
+
+/* the email panel: a heading with a way back, sign in · new account as two tabs, labelled fields */
+.au-head{display:flex;align-items:center;gap:10px;margin:0 0 14px}
+.au-head b{font:400 20px/1.1 var(--display);color:#fff}
+.au-back{flex:none;width:40px;height:40px;border:2px solid rgba(255,255,255,.3);background:rgba(10,10,10,.5);color:#fff;font-size:18px;cursor:pointer}
+.au-tabs{display:grid;grid-template-columns:1fr 1fr;margin:0 0 16px;border:2px solid rgba(255,255,255,.3);background:rgba(10,10,10,.55)}
+.au-tabs button{height:42px;border:0;background:none;color:rgba(255,255,255,.7);font:400 15px/1 var(--display);cursor:pointer}
+.au-tabs button[aria-selected="true"]{background:#fff;color:#0a0a0a}
+#auForm{display:flex;flex-direction:column;gap:12px;margin:0}
+.au-field{display:flex;flex-direction:column;gap:6px;text-align:left}
+.au-field > span{font-size:12.5px;font-weight:700;letter-spacing:.02em;color:rgba(255,255,255,.85)}
+#auForm .au-field input{margin:0;height:50px;font-size:16px} /* 16px: phones don't zoom in on focus */
+#auForm input::placeholder{color:rgba(255,255,255,.35)}
+.au-pass{position:relative;display:block}
+.au-pass input{padding-right:64px!important}
+.au-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);height:36px;padding:0 10px;border:0;background:none;color:rgba(255,255,255,.8);
+  font-size:13px;font-weight:700;cursor:pointer}
+.au-hint{font-size:12px;color:rgba(255,255,255,.6)}
+.au-hint[hidden]{display:none}
+/* the age box: a square tick drawn here, not the browser's */
+.au-age{position:relative;display:flex;gap:10px;align-items:flex-start;margin:2px 0 0;padding:12px;border:2px solid rgba(255,255,255,.2);background:rgba(10,10,10,.55);
+  font-size:13px;line-height:1.5;color:rgba(255,255,255,.88);text-align:left;cursor:pointer}
+.au-age[hidden]{display:none}
+.au-age input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+.au-age i{flex:none;width:20px;height:20px;margin-top:1px;border:2px solid rgba(255,255,255,.7);box-sizing:border-box;display:grid;place-items:center}
+.au-age input:checked + i{background:var(--amber);border-color:var(--amber)}
+.au-age input:checked + i::after{content:'';width:9px;height:5px;border:solid #0a0a0a;border-width:0 0 2.5px 2.5px;transform:translateY(-1px) rotate(-45deg)}
+.au-age input:focus-visible + i{outline:2px solid var(--amber);outline-offset:2px}
+.au-age a{color:inherit;text-decoration:underline}
+.au-age.nudge{border-color:var(--amber);animation:au-nudge .4s ease}
+@keyframes au-nudge{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
+#auForm .au-submit{margin:4px 0 0;height:52px;width:100%;justify-content:center;text-align:center;font-size:17px}
+#auForm .au-submit::after{display:none}
+#auForm .au-forgot{margin:0 auto;padding:6px 8px;text-align:center}
+#auForm .au-forgot[hidden]{display:none}
+/* while the email panel is open, the start card sheds its tips so the form fits above a phone's keyboard */
+#start.au-email .tip,#start.au-email .howto,#start.au-email .pitch,#start.au-email .eyebrow{display:none}
+@media (max-height:700px){#start.au-email h1{font-size:clamp(44px,15vw,72px)!important;margin-bottom:12px!important}}

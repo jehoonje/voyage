@@ -346,15 +346,26 @@
           <button class="link" id="auOpen" type="button"><span data-i18n>Sign in or sign up with email</span><i class="au-last" hidden data-i18n>Last used</i></button>
           <p class="au-note"><span data-i18n>By continuing you agree to the</span> <a href="/terms/" target="_blank" rel="noopener" data-i18n>Terms</a> <span data-i18n>and the</span> <a href="/privacy/" target="_blank" rel="noopener" data-i18n>Privacy Policy</a><span data-i18n>, and confirm you are 14 or older.</span> <span data-i18n>A guest's trip can be kept by signing in later.</span></p>
         </div>
+        <!-- email: one form, two modes (sign in · new account), clearly told apart -->
         <div id="authMethods" hidden>
+          <div class="au-head">
+            <button class="au-back" id="auBack" type="button" aria-label="Back" data-i18n-aria>←</button>
+            <b data-i18n>Continue with email</b>
+          </div>
+          <div class="au-tabs" role="tablist">
+            <button type="button" role="tab" id="auTabIn" data-au="in" aria-selected="true" data-i18n>Sign in</button>
+            <button type="button" role="tab" id="auTabUp" data-au="up" aria-selected="false" data-i18n>Create account</button>
+          </div>
           <form id="auForm" novalidate>
-            <input id="auEmail" type="email" autocomplete="email" inputmode="email" placeholder="Email" aria-label="Email" data-i18n-ph data-i18n-aria required>
-            <input id="auPass" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" data-i18n-ph data-i18n-aria minlength="6" required>
-            <div class="au-row"><button class="go" id="auIn" type="submit" data-i18n>Sign in</button><button class="go ghost" id="auUp" type="button" data-i18n>Create account</button></div>
-            <label class="au-age"><input type="checkbox" id="auAge"><span><span data-i18n>For a new account: I am 14 or older, and I agree to the</span> <a href="/terms/" target="_blank" rel="noopener" data-i18n>Terms</a> <span data-i18n>and the</span> <a href="/privacy/" target="_blank" rel="noopener" data-i18n>Privacy Policy</a><span data-i18n>.</span></span></label>
+            <label class="au-field"><span data-i18n>Email</span>
+              <input id="auEmail" type="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="you@example.com" required></label>
+            <label class="au-field"><span data-i18n>Password</span>
+              <span class="au-pass"><input id="auPass" type="password" autocomplete="current-password" minlength="6" required><button type="button" class="au-eye" id="auEye" aria-pressed="false" data-i18n>Show</button></span>
+              <small class="au-hint" id="auPassHint" hidden data-i18n>8 characters or more</small></label>
+            <label class="au-age" id="auAgeRow" hidden><input type="checkbox" id="auAge"><i aria-hidden="true"></i><span><span data-i18n>I am 14 or older, and I agree to the</span> <a href="/terms/" target="_blank" rel="noopener" data-i18n>Terms</a> <span data-i18n>and the</span> <a href="/privacy/" target="_blank" rel="noopener" data-i18n>Privacy Policy</a><span data-i18n>.</span></span></label>
+            <button class="go au-submit" id="auSubmit" type="submit" data-i18n>Sign in</button>
+            <button class="link au-forgot" id="auForgot" type="button" data-i18n>Forgot your password?</button>
           </form>
-          <button class="link" id="auForgot" type="button" data-i18n>Forgot your password?</button>
-          <button class="link" id="auBack" type="button" data-i18n>← Back</button>
         </div>
         <p class="au-msg" id="auMsg" role="status" aria-live="polite"></p>
       </div>
