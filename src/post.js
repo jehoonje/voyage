@@ -9,7 +9,7 @@ void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
 
 const FRAG = /* glsl */ `
 uniform sampler2D tDiffuse;
-uniform float uTime, uCell, uLevels, uDusk, uNight;
+uniform float uTime, uCell, uLevels, uDusk, uNight, uAurora;
 varying vec2 vUv;
 float bayer4(vec2 p){
   // 4×4 Bayer = 4·M2(low bits) + M2(high bits), with M2 = [0 2; 3 1]
@@ -42,12 +42,15 @@ void main(){
   vec2 q = vUv - .5;
   c *= 1. - dot(q, q) * .6;
 
-  // texture: ordered dither into a reduced palette, plus soft moving grain
+  // texture: ordered dither into a reduced palette, plus soft moving grain. Not in an aurora's light: its soft
+  // green-teal glow would break into dots; there the palette is fine enough not to band, and the grain light
+  float aur = uAurora * smoothstep(.04, .14, c.g - c.r) * smoothstep(.02, .08, c.g + c.b - 2. * c.r);
   vec2 cell = floor(gl_FragCoord.xy / uCell);
-  float bd = bayer4(cell);
-  c = floor(c * uLevels + bd) / uLevels;
+  float bd = mix(bayer4(cell), .5, aur);
+  float lv = mix(uLevels, 255., aur);
+  c = floor(c * lv + bd) / lv;
   float n = fract(sin(dot(cell + floor(uTime * 18.) * 1.37, vec2(12.9898, 78.233))) * 43758.5453);
-  c += (n - .5) * .03;
+  c += (n - .5) * .03 * (1. - .75 * aur);
 
   gl_FragColor = vec4(c, 1.);
 }`;
@@ -58,7 +61,7 @@ export function createPost(renderer) {
   rt.samples = renderer.getPixelRatio() < 2 ? 4 : 2; // MSAA inside the target (the canvas' own AA is bypassed)
   const uniforms = {
     tDiffuse: { value: rt.texture }, uTime: { value: 0 }, uCell: { value: 1 },
-    uLevels: { value: 30 }, uDusk: { value: 0 }, uNight: { value: 0 },
+    uLevels: { value: 30 }, uDusk: { value: 0 }, uNight: { value: 0 }, uAurora: { value: 0 },
   };
   const quad = new THREE.Mesh(
     new THREE.PlaneGeometry(2, 2),
@@ -84,8 +87,9 @@ export function createPost(renderer) {
     get scale() { return scale; },
     setScale(k) { if (Math.abs(k - scale) < 0.001) return; scale = k; resize(); },
     /** dusk 0..1, night 0..1 drive the grade */
-    render(scene, camera, time, dusk, night) {
+    render(scene, camera, time, dusk, night, aurora = 0) {
       uniforms.uTime.value = time;
+      uniforms.uAurora.value = aurora;
       uniforms.uDusk.value = dusk;
       uniforms.uNight.value = night;
       renderer.setRenderTarget(rt);

@@ -234,6 +234,12 @@ export function createLookouts({ scene, world, P, progress, sitesWithin = () => 
     /** climbing, at the glass or in the hammock: the walker is placed by hand, not by the physics */
     get holding() { return !!act; },
     get scoping() { return !!act && act.kind === 'scope' && act.t > 0.45; },
+    /** the spyglass's eye, out over the treetops (as aim() takes it): { x, y, z }, or null when not at the glass */
+    get eye() {
+      if (!act || act.kind !== 'scope') return null;
+      const L = act.L, lens = toWorld(L, SCOPE.x - 7.5 * K, SCOPE.z);
+      return { x: lens.x, y: Math.max(L.deckY + SCOPE_H, sample(lens.x, lens.z).h) + 11 * K, z: lens.z };
+    },
     get lying() { return !!act && act.kind === 'hammock'; },
     get list() { return [...built.values()]; },
     /** other explorers' fires seen through a spyglass, still worth a pin */
