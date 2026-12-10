@@ -417,6 +417,7 @@ function plotBlocked(x, z, R) {
 const homes = createHomes({
   scene, world, P, progress, fx, sfx, build: work, blocked: plotBlocked, onSave: homeSaved,
   night: () => env.light.night, tentAt: () => camp.tent, me: myName,
+  moveTo: (x, z, face) => placeAt(x, z, face), // out of a house whose walls went up round you
 });
 homes.onRested = (r) => { hunting.heal(r.hp); saveAll(); };
 // stacking the igloo: its own full-screen game

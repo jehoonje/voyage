@@ -180,7 +180,14 @@ function floatGeo(src, matrix) {
  *   night() → 0..1                    for lit windows and the doorway glow
  *   tentAt() → { x, z } | null        your tent (a plot can't go over it)
  */
-export function createHomes({ scene, world, P, progress, fx, sfx = null, build = null, blocked = () => null, onSave = () => {}, night = () => 0, tentAt = () => null, me = () => '' }) {
+/** the rooms a house closes in at a tier and step (its own frame): no way out of these once the walls are up */
+function enclosures(tier, stage) {
+  const has = (t, s) => tier > t || (tier === t && stage >= s), out = [];
+  if (has(1, 1)) out.push([-1.35, -2.2, 3.85, 2.2]);   // the cabin
+  if (has(3, 1)) out.push([-4.35, -1.7, -1.35, 1.9]);  // the wing
+  return out;
+}
+export function createHomes({ scene, world, P, progress, fx, sfx = null, build = null, blocked = () => null, onSave = () => {}, night = () => 0, tentAt = () => null, me = () => '', moveTo = null }) {
   const group = new THREE.Group(); group.name = 'homes';
   scene.add(group);
   const mine = { house: null, igloo: null };     // { kind, x, y, z, face, tier, stage, cut: [], shape, g, solids }
@@ -443,6 +450,9 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     if (!has(st.cost)) { progress.toast('House', tt('Not enough materials'), costText(st.cost) + ' · ' + Object.keys(st.cost).map((k) => `${tt(STUFF[k])} ${progress.count(k)}`).join(' · ')); return false; }
     if (!rec.dressed || !rec.next) { dress(rec); if (!rec.dressed) { progress.toast('House', tt('One moment'), tt('The house is still loading')); return false; } }
     const nodes = rec.next || [];
+    // standing where the walls will go: out to the doorstep first, to work from there
+    { const c = Math.cos(rec.face), s = Math.sin(rec.face), dx = P.x - rec.x, dz = P.z - rec.z, lx = dx * c - dz * s, lz = dx * s + dz * c;
+      if (lx > -4.9 && lx < 4.4 && lz > -2.8 && lz < 2.8) letOut(rec); }
     P.face = Math.atan2(rec.x - P.x, rec.z - P.z); P.vx = P.vz = 0;
     const ok = build && build.start ? build.start({
       label: tt(st.label), secs: STEP_SECS,
@@ -636,8 +646,27 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
   /* ---------- per frame ---------- */
   let clearT = 0, dressT = 0;
   const tmpV = new THREE.Vector3();
+  /** is the walker shut inside a house (walls raised round where they stood)? → that house, or null */
+  function shutIn() {
+    for (const rec of [mine.house, ...others.values()]) {
+      if (!rec || rec.kind !== 'house' || Math.abs(rec.x - P.x) > 9 || Math.abs(rec.z - P.z) > 9) continue;
+      const c = Math.cos(rec.face), s = Math.sin(rec.face), dx = P.x - rec.x, dz = P.z - rec.z;
+      const lx = dx * c - dz * s, lz = dx * s + dz * c; // (the inverse of worldOf)
+      if (enclosures(rec.tier, rec.stage).some(([x0, z0, x1, z1]) => lx > x0 && lx < x1 && lz > z0 && lz < z1)) return rec;
+    }
+    return null;
+  }
+  /** out of it: to the doorstep, facing the door */
+  function letOut(rec) {
+    const r = worldOf(rec, { x: restAt(rec).x, z: restAt(rec).z + 0.8 }), face = Math.atan2(rec.x - r.x, rec.z - r.z);
+    if (moveTo) moveTo(r.x, r.z, face); else { P.x = r.x; P.z = r.z; P.face = face; }
+    P.vx = P.vz = 0;
+    fx.smoke(r.x, rec.y + 0.3, r.z, 3);
+  }
+  let shutT = 0;
   function update(dt, now) {
     if (placing) updatePlacing();
+    if ((shutT -= dt) <= 0) { shutT = 0.25; if (!restPhase) { const rec = shutIn(); if (rec) letOut(rec); } }
     if ((clearT -= dt) <= 0) { clearT = 1.2; keepClear(); if (mine.house && needsClearing(mine.house) || mine.igloo && needsClearing(mine.igloo)) markTrees(); }
     // houses drawn before their model arrived get dressed once it is in
     if ((dressT -= dt) <= 0) {
