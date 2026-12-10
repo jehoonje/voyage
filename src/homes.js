@@ -102,6 +102,17 @@ function houseSolids(tier, stage) {
   return out;
 }
 
+/** the undersides of the house's roofs, in its own frame: [x0, x1, z0, z1, y(x, z)] (a jump stops under them) */
+function houseCeilings(tier, stage) {
+  const out = [];
+  const has = (t, s) => tier > t || (tier === t && stage >= s);
+  if (has(1, 4)) out.push([-2.0, 4.5, -2.8, 2.8, (x, z) => 2.47 + 0.7 * Math.max(0, 2.74 - Math.abs(z))]); // the cabin's roof, ridge along x
+  if (has(2, 3)) out.push([-1.78, 4.28, 1.9, 4.34, (x, z) => 3.09 - 0.31 * (z - 1.88)]);                   // the porch roof
+  if (has(3, 3)) out.push([-4.84, -1.35, -2.0, 2.1, (x) => 2.69 - 0.22 * (-1.35 - x)]);                     // the wing's lean-to
+  if (has(3, 4)) out.push([1.55, 4.49, -4.75, -2.75, () => 2.1]);                                           // the woodshed
+  return out;
+}
+
 /* ---------------------------------------------------------------- bits drawn here */
 /** empty a home's group, letting go of what was made for it alone (the house model's own pieces, shared with the
  *  loaded file, are kept) */
@@ -250,7 +261,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     }
     // the shakes and boards are single sheets: drawn from both sides, or the roof shows the sky through it from above
     // (the shakes lap, but the deck under them faced only down) and from inside
-    for (const { mat } of byMat.values()) if (/^(shake|plank)_vc/.test(mat.name || '')) mat.side = THREE.DoubleSide;
+    for (const { mat } of byMat.values()) if (/_vc$/.test(mat.name || '')) mat.side = THREE.DoubleSide;
     // what the model leaves open, closed: under the bottom logs on the plinth (the gable walls' first logs ride half a
     // log up, as notched logs do), and behind the door's boards
     if (rec.tier > 1 || rec.stage >= 2) {
@@ -308,6 +319,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     if (rec.kind === 'house') dressHouse(rec);
     else dressIgloo(rec);
     rec.solids = solidsOf(rec);
+    rec.ceils = rec.kind === 'house' ? houseCeilings(rec.tier, rec.stage) : null;
   }
   function solidsOf(rec) {
     const c = Math.cos(rec.face), s = Math.sin(rec.face);
@@ -868,6 +880,16 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
       return null;
     },
     /** solid circles for the walker */
+    /** the lowest roof over (x, z) (world y), or Infinity: a jump stops under it (physics.setCeilings) */
+    ceilingAt(x, z) {
+      let best = Infinity;
+      for (const rec of [mine.house, ...others.values()]) {
+        if (!rec || !rec.ceils || !rec.ceils.length || Math.abs(rec.x - x) > 9 || Math.abs(rec.z - z) > 9) continue;
+        const c = Math.cos(rec.face), s = Math.sin(rec.face), dx = x - rec.x, dz = z - rec.z, lx = dx * c - dz * s, lz = dx * s + dz * c;
+        for (const [x0, x1, z0, z1, f] of rec.ceils) if (lx > x0 && lx < x1 && lz > z0 && lz < z1) best = Math.min(best, rec.y + f(lx, lz));
+      }
+      return best;
+    },
     colliders() {
       const out = [];
       for (const rec of [mine.house, mine.igloo, ...others.values()]) {

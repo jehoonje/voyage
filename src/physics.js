@@ -5,7 +5,7 @@ import { sample } from './world.js';
 
 export const WALK = 2.3, RUN = 4.8;
 export const SWIM_DEPTH = -1.15, SWIM_Y = -1.1;
-const G = 26, RADIUS = 0.35, JUMP_V = 9.5;
+const G = 26, RADIUS = 0.35, JUMP_V = 9.5, HEAD = 1.72; // (the top of the head, over the feet)
 const RATE = { ground: 9, brake: 12, air: 1.6, water: 3 }; // how fast velocity follows input (1/s)
 const SLIDE_FROM = 1.15; // grade (rise/run) where the ground starts pushing you down (~49°)
 const STICK = 0.6; // stay glued to downhill ground within this gap
@@ -16,6 +16,7 @@ export function createPhysics(world, fires) {
   const solids = [];
   let hulls = null; // () => [{x, z, r}]: raft hulls you walk into but cannot stand on
   let statics = null; // () => [{x, z, r, top}]: fixed walls (mine walls, door posts)
+  let ceilings = null; // (x, z) => the underside of a roof over here (world y), or Infinity
 
   /**
    * Hulls are low: a walker or swimmer is pushed off them from any height, and
@@ -61,6 +62,8 @@ export function createPhysics(world, fires) {
     setHulls(fn) { hulls = fn; },
     /** fixed walls that are not part of the terrain (mine walls): a function returning circles */
     setStatics(fn) { statics = fn; },
+    /** roofs to bump your head on: a function (x, z) → the height of the roof's underside there, or Infinity */
+    setCeilings(fn) { ceilings = fn; },
     jump(P) {
       if (!P.grounded || P.swim) return false;
       P.vy = JUMP_V; P.grounded = false; P.jumping = true;
@@ -122,7 +125,13 @@ export function createPhysics(world, fires) {
       } else {
         P.swim = false;
         P.vy -= G * dt;
+        const y0 = P.y;
         P.y += P.vy * dt;
+        // a jump under eaves (or indoors) stops at the roof: the head bumps it instead of going through
+        if (ceilings && P.vy > 0) {
+          const c = ceilings(P.x, P.z);
+          if (c < Infinity && y0 + HEAD <= c + 0.05 && P.y + HEAD > c) { P.y = Math.max(ground, c - HEAD); P.vy = 0; }
+        }
         if (P.y <= ground) {
           if (!P.grounded) out.impact = -P.vy;
           P.y = ground; P.vy = 0; P.grounded = true; P.jumping = false;

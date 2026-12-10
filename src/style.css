@@ -1896,5 +1896,10 @@ body.watching.scoping #ctxBtn{visibility:hidden} /* the spyglass's own Step back
 
 /* the igloo's Entrance button: lit while the porch is up */
 #igloo .ig-door{height:46px;padding:0 12px;white-space:nowrap;flex:none;margin-left:6px;border:2px solid rgba(255,255,255,.6);background:rgba(16,28,44,.3);color:#fff;font:400 16px/1 var(--display);cursor:pointer}
+#igloo .ig-auto{height:46px;padding:0 12px;white-space:nowrap;flex:none;border:2px solid rgba(255,255,255,.6);background:rgba(16,28,44,.3);color:#fff;font:400 16px/1 var(--display);cursor:pointer}
+#igloo .ig-auto.on{border-color:var(--amber,#f2b53c);color:var(--amber,#f2b53c)}
+#igloo .ig-auto:disabled:not(.on){opacity:.45;cursor:default}
+@media (max-width:440px){#igloo .ig-foot{gap:6px;padding-left:calc(10px + var(--sl));padding-right:calc(10px + var(--sr))}#igloo .ig-turn{width:40px}#igloo .ig-reset{width:40px;margin-left:0}#igloo .ig-door,#igloo .ig-auto{padding:0 8px;font-size:15px;margin-left:0}#igloo .ig-done{padding:0 14px}#igloo .ig-count{display:none}}
+#igloo.ig-busy .ig-turn,#igloo.ig-busy .ig-reset,#igloo.ig-busy .ig-door{opacity:.45;pointer-events:none}
 #igloo .ig-door.on{background:var(--amber,#f2b53c);border-color:var(--amber,#f2b53c);color:#0a0a0a}
 #igloo .ig-done{white-space:nowrap;flex:none}

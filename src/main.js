@@ -494,6 +494,7 @@ async function syncMyHomes() {
   }
 }
 physics.setStatics(() => [...mines.colliders(), ...ruins.colliders(), ...lookouts.colliders(), ...automaton.colliders(), ...camp.colliders(), ...homes.colliders()]); // walls, columns, automaton, tent and telescope, homes
+physics.setCeilings((x, z) => homes.ceilingAt(x, z)); // (roofs: a jump bumps its head under the eaves, not through)
 // the first visit: a short walk through the basics before any sign-in, then a reel of what else is out there
 const tour = createTour({
   scene, camera, P, cam, world, progress, actions, fires, fishing, inventory, map, campCost: CAMP_COST,
