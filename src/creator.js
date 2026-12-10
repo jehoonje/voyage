@@ -2,7 +2,7 @@
 // Renders with the main renderer into the area above (or beside) the panel.
 import * as THREE from 'three';
 import { EYES, HAIR, HATS, TOPS, BOTTOMS, SHOES, ACCESSORIES, SKIN_TONES, HAIR_COLORS, IRIS_COLORS, GEAR_COLORS } from './character/parts.js';
-import { sanitize, saveSpec } from './character/character.js';
+import { sanitize, saveSpec, SCALE } from './character/character.js';
 import { WALK, RUN, SWIM_Y } from './physics.js';
 import { t as tt } from './i18n.js';
 
@@ -31,6 +31,26 @@ export function randomSpec() {
   });
 }
 
+/** what each tab styles: its own shuffle takes a fresh draw of just these */
+const PART_KEYS = { face: ['skin', 'eyes', 'iris', 'freckles'], hair: ['hair', 'hairColor'], hat: ['hat', 'hatColor'], top: ['top', 'topColor', 'topAccent'],
+  bottom: ['bottom', 'bottomColor'], shoes: ['shoes', 'shoesColor', 'soleColor'], acc: ['acc'] };
+/* the camera leans in on the part being styled: cy/h in world metres (the explorer stands about 1.7 m, hat to
+   shoes; head from about 1.0 m), the turn that shows it best, and how far above it looks down. Extras and anything
+   in motion get the whole body. */
+const FULL = { cy: 0.86, h: 2.05, w: 1.1, yaw: 0.35, tilt: 0.12 };
+const FOCUS = {
+  face: { cy: 1.34, h: 1.08, w: 0.95, yaw: 0.14, tilt: 0.05 },
+  hair: { cy: 1.36, h: 1.05, w: 1.0, yaw: 0.62, tilt: 0.1 },
+  hat: { cy: 1.4, h: 1.0, w: 0.95, yaw: 0.36, tilt: 0.14 },
+  top: { cy: 0.88, h: 1.25, w: 1.1, yaw: 0.4, tilt: 0.1 },
+  bottom: { cy: 0.44, h: 1.28, w: 1.0, yaw: 0.4, tilt: 0.14 },
+  shoes: { cy: 0.2, h: 0.8, w: 0.95, yaw: 0.7, tilt: 0.3 },
+  acc: { ...FULL, yaw: 0.9 },
+};
+const SVG = {
+  dice: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8.5" cy="8.5" r="1.6" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.6" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.6" fill="currentColor"/></svg>',
+};
+
 export function createCreator({ renderer, hero, onDone, onWardrobe = () => {} }) {
   const $ = (id) => document.getElementById(id);
   const el = $('creator'), stage = $('crStage'), tabsEl = $('crTabs'), body = $('crBody'), busy = $('crBusy');
@@ -50,7 +70,7 @@ export function createCreator({ renderer, hero, onDone, onWardrobe = () => {} })
   const water = new THREE.Mesh(new THREE.CircleGeometry(1.3, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x3f8fb0, transparent: true, opacity: 0.6, depthWrite: false }));
   water.renderOrder = 2; water.visible = false; scene.add(water);
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 30);
-  const view = { yaw: 0.35, ty: 0.86, dist: 5 };
+  const view = { yaw: 0.35, yawGoal: 0.35, cy: FULL.cy, h: FULL.h, w: FULL.w, tilt: FULL.tilt, dist: 5, zoom: 1, whole: false };
 
   /* ---------- state ---------- */
   let spec = null, tab = 'face', accSel = null, active = false, motion = 'idle', mt = 0, prevParent = null;
@@ -61,17 +81,61 @@ export function createCreator({ renderer, hero, onDone, onWardrobe = () => {} })
     const n = ++applying;
     clearTimeout(busyTimer);
     busyTimer = setTimeout(() => { if (n === applying) busy.hidden = false; }, 150);
-    hero.apply(spec).then((done) => { if (done && n === applying) { clearTimeout(busyTimer); busy.hidden = true; } })
+    hero.apply(spec).then((done) => { if (done && n === applying) { clearTimeout(busyTimer); busy.hidden = true; pop = 1; } })
       .catch((e) => { busy.hidden = false; busy.textContent = tt("Couldn't build it · {why}", { why: e.message }); });
   }
-  function change(patch) { Object.assign(spec, patch); spec = sanitize(spec); render(); rebuild(); }
+  /* undo / redo: every change keeps the outfit before it, so a shuffle is never a loss */
+  let past = [], ahead = [], pop = 0;
+  const histEl = $('crHist');
+  function remember(before) {
+    if (before === JSON.stringify(spec)) return;
+    past.push(before); if (past.length > 80) past.shift();
+    ahead = []; syncHist();
+  }
+  function syncHist() { histEl.querySelector('[data-h=undo]').disabled = !past.length; histEl.querySelector('[data-h=redo]').disabled = !ahead.length; }
+  function travel(from, to) {
+    if (!from.length) return;
+    to.push(JSON.stringify(spec)); spec = sanitize(JSON.parse(from.pop()));
+    accSel = null; render(); rebuild(); syncHist();
+  }
+  function change(patch) { const before = JSON.stringify(spec); Object.assign(spec, patch); spec = sanitize(spec); remember(before); render(); rebuild(); }
+  function shufflePart(part) {
+    const r = randomSpec(), patch = {};
+    for (const k of PART_KEYS[part]) patch[k] = r[k];
+    change(patch);
+    if (part === 'acc') accSel = null;
+  }
 
   /* ---------- UI ---------- */
   const TABS = [['face', 'Face'], ['hair', 'Hair'], ['hat', 'Hat'], ['top', 'Top'], ['bottom', 'Bottoms'], ['shoes', 'Shoes'], ['acc', 'Extras']];
   tabsEl.innerHTML = TABS.map(([k, n]) => `<button role="tab" data-tab="${k}">${tt(n)}</button>`).join('');
-  tabsEl.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; render(); } });
+  tabsEl.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { setTab(b.dataset.tab); } });
+  function setTab(t) {
+    tab = t; view.whole = false; view.zoom = 1; aim();
+    render(); body.scrollTop = 0; fades();
+    tabsEl.querySelector(`[data-tab="${t}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  /** turn the explorer to show off the part being styled (unless they're turning it themselves) */
+  function aim() {
+    const f = target();
+    let g = f.yaw; const TAU = Math.PI * 2;
+    g += Math.round((view.yaw - g) / TAU) * TAU; // the nearest way round
+    view.yawGoal = g;
+    zoomBtn.hidden = !FOCUS[tab] || FOCUS[tab].h >= FULL.h || motion !== 'idle';
+    zoomBtn.textContent = tt(view.whole ? 'Close up' : 'Whole look');
+  }
+  const target = () => (view.whole || motion !== 'idle' || !FOCUS[tab] ? { ...FULL, yaw: FOCUS[tab]?.yaw ?? FULL.yaw } : FOCUS[tab]);
+  const zoomBtn = $('crZoom');
+  zoomBtn.addEventListener('click', () => { view.whole = !view.whole; view.zoom = 1; aim(); });
+  // the list scrolls under soft edges that say there's more above / below
+  function fades() {
+    const top = body.scrollTop > 4, more = body.scrollTop + body.clientHeight < body.scrollHeight - 4;
+    body.classList.toggle('fade-t', top); body.classList.toggle('fade-b', more);
+  }
+  body.addEventListener('scroll', fades, { passive: true });
+  addEventListener('resize', () => { if (active) fades(); });
 
-  const sec = (title, inner, note = '') => `<section><h3>${tt(title)}${note ? ` <small>${tt(note)}</small>` : ''}</h3>${inner}</section>`;
+  const sec = (title, inner, note = '') => `<section><h3><span>${tt(title)}${note ? ` <small>${tt(note)}</small>` : ''}</span></h3>${inner}</section>`;
   const chips = (field, cat, cur) => `<div class="chips">${Object.entries(cat).map(([k, v]) =>
     `<button class="chip" data-f="${field}" data-v="${k}" aria-pressed="${k === cur}">${tt(v.name)}</button>`).join('')}</div>`;
   const swatches = (field, pal, cur) => `<div class="sw">${pal.map((c) =>
@@ -108,7 +172,9 @@ export function createCreator({ renderer, hero, onDone, onWardrobe = () => {} })
         if (A.c2 !== undefined) h += sec(`${tt(A.name)} · ${tt('strap colour')}`, swatches('accC2', GEAR_COLORS, s.acc[accSel].c2));
       }
     }
-    body.innerHTML = h;
+    // this part's own shuffle sits on the first heading's line
+    body.innerHTML = h.replace('</h3>', `<button type="button" class="cr-part-rand" data-f="partRand">${SVG.dice}${tt('Shuffle just this')}</button></h3>`);
+    requestAnimationFrame(fades);
   }
 
   function pick(f, v) {
@@ -120,6 +186,7 @@ export function createCreator({ renderer, hero, onDone, onWardrobe = () => {} })
     else if (f === 'bottom') change({ bottom: v, bottomColor: BOTTOMS[v].c });
     else if (f === 'shoes') change({ shoes: v, shoesColor: SHOES[v].c, soleColor: SHOES[v].sole });
     else if (f === 'accSel') { accSel = v; render(); }
+    else if (f === 'partRand') shufflePart(tab);
     else if (f === 'acc') {
       const acc = { ...s.acc }, A = ACCESSORIES[v];
       if (acc[v]) delete acc[v];
@@ -131,24 +198,55 @@ export function createCreator({ renderer, hero, onDone, onWardrobe = () => {} })
       change({ acc });
     }
   }
-  function colour(f, c) {
+  function colour(f, c, live = false) {
+    let patch;
     if (f === 'accC' || f === 'accC2') {
       const acc = { ...spec.acc }; acc[accSel] = { ...acc[accSel], [f === 'accC' ? 'c' : 'c2']: c };
-      change({ acc });
-    } else change({ [f]: c });
+      patch = { acc };
+    } else patch = { [f]: c };
+    if (!live) { change(patch); return; }
+    Object.assign(spec, patch); spec = sanitize(spec);
+    const sw = body.querySelector(`label.pick input[data-f="${f}"]`)?.parentElement;
+    if (sw) sw.style.setProperty('--c', hex(c));
+    rebuild();
   }
+  let pickFrom = null, pickT = 0;
   body.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-f]'); if (!b) return;
     if (b.dataset.c !== undefined) colour(b.dataset.f, +b.dataset.c); else pick(b.dataset.f, b.dataset.v);
   });
-  body.addEventListener('change', (e) => { const i = e.target; if (i.type === 'color') colour(i.dataset.f, parseInt(i.value.slice(1), 16)); });
+  body.addEventListener('input', (e) => {
+    const i = e.target; if (i.type !== 'color') return;
+    if (pickFrom === null) pickFrom = JSON.stringify(spec);
+    const now = performance.now(); if (now - pickT < 90) return; pickT = now; // the model rebuilds; don't flood it
+    colour(i.dataset.f, parseInt(i.value.slice(1), 16), true);
+  });
+  body.addEventListener('change', (e) => {
+    const i = e.target; if (i.type !== 'color') return;
+    const before = pickFrom ?? JSON.stringify(spec); pickFrom = null;
+    colour(i.dataset.f, parseInt(i.value.slice(1), 16), true);
+    remember(before); render();
+  });
 
   // the wardrobe: open it to change into a saved outfit, or keep this one in it (lookbook.js)
   $('crWardrobe').addEventListener('click', () => { if (hero.ready) onWardrobe('wear'); });
   $('crKeep').addEventListener('click', () => { if (hero.ready) onWardrobe('save'); });
-  $('crRandom').addEventListener('click', () => {
-    spec = randomSpec();
+  const rnd = $('crRandom');
+  rnd.innerHTML = SVG.dice; rnd.title = tt('Shuffle everything'); rnd.setAttribute('aria-label', tt('Shuffle everything'));
+  rnd.addEventListener('click', () => {
+    const before = JSON.stringify(spec);
+    spec = randomSpec(); remember(before);
     accSel = null; render(); rebuild();
+    rnd.classList.remove('roll'); void rnd.offsetWidth; rnd.classList.add('roll');
+  });
+  histEl.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-h]'); if (!b) return;
+    if (b.dataset.h === 'undo') travel(past, ahead); else travel(ahead, past);
+  });
+  addEventListener('keydown', (e) => {
+    if (!active || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || e.target.matches?.('input[type=text],input:not([type])')) return;
+    e.preventDefault();
+    if (e.shiftKey) travel(ahead, past); else travel(past, ahead);
   });
   $('crDone').addEventListener('click', () => {
     if (!hero.ready) return;
@@ -160,26 +258,53 @@ export function createCreator({ renderer, hero, onDone, onWardrobe = () => {} })
     const b = e.target.closest('[data-m]'); if (!b) return;
     motion = b.dataset.m; mt = 0;
     for (const x of $('crMotion').children) x.setAttribute('aria-pressed', x === b);
+    aim();
   });
 
   // drag to turn the hiker
   let drag = null;
-  stage.addEventListener('pointerdown', (e) => { drag = { id: e.pointerId, x: e.clientX }; stage.setPointerCapture(e.pointerId); });
-  stage.addEventListener('pointermove', (e) => { if (drag && e.pointerId === drag.id) { view.yaw -= (e.clientX - drag.x) * 0.01; drag.x = e.clientX; } });
-  const end = (e) => { if (drag && e.pointerId === drag.id) drag = null; };
+  const fingers = new Map();
+  let pinch = 0;
+  const hint = $('crHint');
+  let hintT = 0;
+  const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  stage.addEventListener('pointerdown', (e) => {
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    stage.setPointerCapture(e.pointerId);
+    if (fingers.size === 2) { drag = null; pinch = spread(); } else drag = { id: e.pointerId, x: e.clientX };
+  });
+  stage.addEventListener('pointermove', (e) => {
+    if (!fingers.has(e.pointerId)) return;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size === 2 && pinch) { const d = spread(); zoomBy(pinch / d); pinch = d; return; }
+    if (drag && e.pointerId === drag.id) {
+      view.yaw -= (e.clientX - drag.x) * 0.01; view.yawGoal = null; drag.x = e.clientX;
+      if (!hint.hidden) { hint.classList.add('gone'); try { localStorage.setItem('voyage-cr-turned', '1'); } catch { /* fine */ } }
+    }
+  });
+  const end = (e) => { fingers.delete(e.pointerId); if (fingers.size < 2) pinch = 0; if (drag && e.pointerId === drag.id) drag = null; };
   stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end);
+  stage.addEventListener('wheel', (e) => { e.preventDefault(); zoomBy(Math.exp(e.deltaY * 0.0015)); }, { passive: false });
+  function zoomBy(k) { view.zoom = Math.min(1.7, Math.max(0.55, view.zoom * k)); }
 
   function open(s) {
     spec = sanitize(s);
     tab = 'face'; accSel = null; motion = 'idle';
     for (const x of $('crMotion').children) x.setAttribute('aria-pressed', x.dataset.m === 'idle');
+    past = []; ahead = []; syncHist();
+    for (const b of histEl.children) b.title = b.getAttribute('aria-label');
+    view.whole = false; view.zoom = 1; aim(); view.yaw = view.yawGoal;
+    let turned = false; try { turned = !!localStorage.getItem('voyage-cr-turned'); } catch { /* fine */ }
+    hint.hidden = turned; hint.classList.remove('gone');
+    clearTimeout(hintT); if (!turned) hintT = setTimeout(() => hint.classList.add('gone'), 6000);
     prevParent = hero.root.parent;
     scene.add(hero.root);
     el.hidden = false; active = true; document.body.classList.add('creating');
-    render();
+    render(); body.scrollTop = 0;
     rebuild();
   }
   function close() {
+    hero.root.scale.setScalar(SCALE); pop = 0;
     active = false; el.hidden = true; document.body.classList.remove('creating');
     (prevParent || scene).add(hero.root);
     const cv = renderer.domElement;
@@ -194,7 +319,7 @@ export function createCreator({ renderer, hero, onDone, onWardrobe = () => {} })
     if (!hero.ready) return null;
     if (!snapRT) snapRT = new THREE.WebGLRenderTarget(SW, SH, { samples: 4 });
     const root = hero.root, parent = root.parent, vis = root.visible, pos = root.position.clone(), rot = root.rotation.y;
-    scene.add(root); root.visible = true; root.position.set(0, 0, 0); root.rotation.y = 0;
+    scene.add(root); root.visible = true; root.position.set(0, 0, 0); root.rotation.y = 0; root.scale.setScalar(SCALE);
     const Q = { x: 0, y: 0, z: 0, face: 0, grounded: true, swim: false, land: 0 };
     for (let i = 0; i < 4; i++) hero.animate(0.05, Q, 0, null);
     const bg = scene.background, fl = floor.visible, wv = water.visible;
@@ -222,7 +347,7 @@ export function createCreator({ renderer, hero, onDone, onWardrobe = () => {} })
     /** the outfit on the explorer right now */
     get spec() { return spec; },
     /** dress in this (from the wardrobe) and carry on styling it */
-    setSpec(s) { spec = sanitize(s); accSel = null; render(); rebuild(); },
+    setSpec(s) { const before = JSON.stringify(spec); spec = sanitize(s); remember(before); accSel = null; render(); rebuild(); },
     snapshot,
     open,
     close,
@@ -241,21 +366,31 @@ export function createCreator({ renderer, hero, onDone, onWardrobe = () => {} })
       hero.root.position.y = swim ? SWIM_Y : P.y;
       hero.root.rotation.y = 0;
 
-      // camera eases to a full-body framing
-      const k = Math.min(1, dt * 6);
+      // a little bounce as the new piece goes on
+      if (pop > 0) {
+        pop = Math.max(0, pop - dt * 3.2);
+        const u = 1 - pop;
+        hero.root.scale.setScalar(SCALE * (1 + 0.045 * Math.sin(u * Math.PI) * (1 - u * 0.5)));
+      }
+
+      // the camera eases to frame the part being styled (or the whole explorer)
+      const k = Math.min(1, dt * 5);
+      const f = target();
+      view.cy += (f.cy - view.cy) * k; view.h += (f.h - view.h) * k; view.w += (f.w - view.w) * k; view.tilt += (f.tilt - view.tilt) * k;
+      if (view.yawGoal !== null) { view.yaw += (view.yawGoal - view.yaw) * Math.min(1, dt * 3.5); if (Math.abs(view.yawGoal - view.yaw) < 0.002) view.yawGoal = null; }
       const r = stage.getBoundingClientRect();
       const w = Math.max(1, r.width), h = Math.max(1, r.height);
       camera.aspect = w / h;
-      // always frame the whole body (hat to shoes), clear of the motion bar along the bottom
+      // keep the framed part clear of the motion bar along the bottom
       const tanV = Math.tan(camera.fov * Math.PI / 360), pad = Math.min(64, h * 0.18), use = (h - pad) / h;
-      const bodyH = swim ? 1.9 : 2.05, bodyW = swim ? 2.6 : 1.1;
-      const dFit = Math.max(bodyH / 2 / tanV / use, bodyW / 2 / (tanV * camera.aspect));
+      const bodyH = swim ? 1.9 : view.h, bodyW = swim ? 2.6 : view.w;
+      const dFit = Math.max(bodyH / 2 / tanV / use, bodyW / 2 / (tanV * camera.aspect)) * view.zoom;
       view.dist += (dFit - view.dist) * k;
       const d = view.dist, seen = 2 * d * tanV;
-      view.ty = (swim ? 0.8 : 0.86) - (pad / 2 / h) * seen; // nudge up past the bar
+      const ty = (swim ? 0.8 : view.cy) - (pad / 2 / h) * seen; // nudge up past the bar
       const oy = swim ? SWIM_Y + 0.5 : 0; // swimming sits low in the water
-      camera.position.set(Math.sin(view.yaw) * d, view.ty + oy + d * 0.12, Math.cos(view.yaw) * d);
-      camera.lookAt(0, view.ty + oy, 0);
+      camera.position.set(Math.sin(view.yaw) * d, ty + oy + d * view.tilt, Math.cos(view.yaw) * d);
+      camera.lookAt(0, ty + oy, 0);
       camera.updateProjectionMatrix();
       const cb = renderer.domElement.getBoundingClientRect(); // the canvas, not the window: they can disagree on iPhones
       renderer.setViewport(r.left - cb.left, cb.bottom - r.bottom, w, h);

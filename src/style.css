@@ -1786,3 +1786,49 @@ body.fight :is(#actFold,#campBtn,#rideBtn,#travelBtn,#emoteBtn,#lightBtn){visibi
   background:var(--amber);color:#0a0a0a;font-family:var(--display);font-size:15px;cursor:pointer}
 #scopeWatch[hidden]{display:none}
 body.watching.scoping #ctxBtn{visibility:hidden} /* the spyglass's own Step back: the watching bar has its own */
+
+/* ---- creator: the part being styled, undo/redo, zoom, turn hint, per-part shuffle ---- */
+#crHist{position:absolute;left:12px;top:calc(12px + var(--st));display:flex;gap:6px;z-index:2}
+#crHist button,#crZoom{height:40px;border:0;background:rgba(10,10,10,.62);color:#fff;cursor:pointer;display:grid;place-items:center;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+#crHist button{width:40px;padding:0}
+#crHist svg{width:20px;height:20px}
+#crHist button:disabled{opacity:.28;cursor:default}
+#crHist button:not(:disabled):active,#crZoom:active{transform:scale(.94)}
+#crZoom{position:absolute;right:12px;top:calc(12px + var(--st));padding:0 12px;font-family:var(--display);font-size:14px;z-index:2}
+#crZoom[hidden]{display:none}
+#crHint{position:absolute;left:50%;top:calc(66px + var(--st));transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:7px 14px;background:rgba(10,10,10,.55);color:#f3ead6;font-size:12.5px;white-space:nowrap;pointer-events:none;animation:cr-hint 2.4s ease-in-out infinite;transition:opacity .5s}
+#crHint b{font-weight:400}
+#crHint span{font-size:16px;opacity:.8}
+#crHint.gone{opacity:0}
+#crHint[hidden]{display:none}
+@keyframes cr-hint{0%,100%{transform:translateX(-50%)}25%{transform:translateX(calc(-50% - 6px))}75%{transform:translateX(calc(-50% + 6px))}}
+#crRandom{width:40px;height:36px;padding:0;display:grid;place-items:center}
+#crRandom svg{width:20px;height:20px}
+#crRandom.roll svg{animation:cr-roll .5s cubic-bezier(.3,1.4,.5,1)}
+@keyframes cr-roll{from{transform:rotate(-200deg) scale(.7)}to{transform:none}}
+#crBody section:first-child h3{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px}
+.cr-part-rand{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid var(--line-2);background:transparent;color:var(--ink);font-size:12.5px;cursor:pointer;flex:none}
+.cr-part-rand svg{width:15px;height:15px;transition:transform .3s}
+.cr-part-rand:active svg{transform:rotate(90deg)}
+#crBody{--fade-t:0px;--fade-b:0px;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 var(--fade-t),#000 calc(100% - var(--fade-b)),transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 var(--fade-t),#000 calc(100% - var(--fade-b)),transparent 100%)}
+#crBody.fade-t{--fade-t:22px}
+#crBody.fade-b{--fade-b:30px}
+.chip,.swc{transition:transform .12s ease,background-color .15s,border-color .15s}
+.chip:active,.swc:active{transform:scale(.94)}
+@media (min-width:760px) and (min-aspect-ratio:1/1){
+  #crHint{left:calc((100% - var(--panel-w)) / 2)}
+  #crZoom{right:calc(var(--panel-w) + 12px)}
+}
+/* short landscape phones: the panel is only ~390px tall, so the name and Set off share one row and the list gets the room */
+@media (orientation:landscape) and (max-height:520px){
+  .cr-head{padding:8px 14px 4px}
+  .cr-head h2{font-size:19px}
+  #crTabs button{height:38px}
+  .cr-foot{display:flex;align-items:center;gap:8px;padding:8px 14px calc(8px + var(--sb))}
+  .cr-name{flex:1;margin:0;min-width:0}
+  .cr-name > span{display:none}
+  .cr-name input{height:44px}
+  .cr-foot .go{width:auto;flex:none;height:44px;padding:0 16px;gap:12px;font-size:17px}
+  .cr-foot .go::after{border-left-width:11px;border-top-width:7px;border-bottom-width:7px}
+  #crHist button{width:36px;height:36px}#crZoom{height:36px}
+}

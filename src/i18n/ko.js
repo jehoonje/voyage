@@ -929,6 +929,7 @@ export default {
   'Tier 1 · no materials needed for now': '1단계 · 지금은 재료 없이 지을 수 있어요', 'Tier {t} · step by step, no materials needed': '{t}단계 · 재료 없이 한 단계씩',
   'The trees on the plot grow again': '집터의 나무가 다시 자라요', 'Build it step by step at the house': '집에서 한 단계씩 지어요',
   /* ---------- the wardrobe (lookbook.js) ---------- */
+  'Close up': '부위 확대', 'Whole look': '전신 보기', 'Shuffle just this': '이 부위만 랜덤', 'Shuffle everything': '전체 랜덤', 'Undo': '되돌리기', 'Redo': '다시 하기', 'History': '변경 기록', 'Drag to turn · pinch to zoom': '드래그해서 돌리고 · 두 손가락으로 확대',
   'Wardrobe': '옷장', 'Save to wardrobe': '옷장에 저장', 'Look {n}': '룩 {n}', 'Empty': '비어 있음', 'saved': '저장됨',
   'Previous outfit': '이전 착장', 'Next outfit': '다음 착장',
   'Choose a place to keep what you are wearing': '지금 착장을 저장할 칸을 골라요', 'Five outfits to change into at once': '저장해 둔 착장 다섯 가지로 바로 갈아입어요',
