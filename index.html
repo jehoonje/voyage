@@ -436,8 +436,13 @@
       <button data-m="idle" aria-pressed="true" data-i18n>Stand</button><button data-m="walk" aria-pressed="false" data-i18n>Walk</button><button data-m="run" aria-pressed="false" data-i18n>Run</button><button data-m="jump" aria-pressed="false" data-i18n>Jump</button><button data-m="swim" aria-pressed="false" data-i18n>Swim</button>
     </div>
     <div id="crBusy" role="status" hidden data-i18n>Getting ready…</div>
+    <div id="crHist" role="group" aria-label="History" data-i18n-aria>
+      <button type="button" data-h="undo" aria-label="Undo" title="Undo" data-i18n-aria disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5M4.5 12H15a5 5 0 0 1 0 10h-3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/></svg></button><button type="button" data-h="redo" aria-label="Redo" title="Redo" data-i18n-aria disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 7 5 5-5 5M19.5 12H9a5 5 0 0 0 0 10h3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/></svg></button>
+    </div>
+    <button type="button" id="crZoom" hidden></button>
+    <div id="crHint" aria-hidden="true" hidden><span>‹</span><b data-i18n>Drag to turn · pinch to zoom</b><span>›</span></div>
     <div id="crPanel">
-      <div class="cr-head"><h2 data-i18n>Make your explorer</h2><button id="crRandom" data-i18n>Shuffle</button></div>
+      <div class="cr-head"><h2 data-i18n>Make your explorer</h2><div class="cr-acts"><button id="crWardrobe" type="button" data-i18n>Wardrobe</button><button id="crKeep" type="button" data-i18n>Save to wardrobe</button><button id="crRandom" data-i18n>Shuffle</button></div></div>
       <div id="crTabs" role="tablist" aria-label="Part to style" data-i18n-aria></div>
       <div id="crBody"></div>
       <div class="cr-foot">

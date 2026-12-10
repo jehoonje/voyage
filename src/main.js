@@ -4,9 +4,10 @@ import { clamp, mix } from './noise.js';
 import { sample, biome, weights, winterAt } from './world.js';
 import { ChunkManager } from './chunks.js';
 import { createEnvironment } from './sky.js';
-import { createCharacter, loadSpec } from './character/character.js';
+import { createCharacter, loadSpec, saveSpec } from './character/character.js';
 import { DEFAULT_SPEC } from './character/parts.js';
 import { createCreator, randomSpec } from './creator.js';
+import { createLookbook } from './lookbook.js';
 import { preventPageZoom } from './nozoom.js';
 preventPageZoom();
 import { createInput } from './input.js';
@@ -353,7 +354,7 @@ function readLetter({ from = '', note = '' } = {}) {
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt), onLetter: (o) => readLetter(o) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, feedback, letter, signs, input, homes, iglooGame, openIgloo, claimPlot, wdb }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); },
@@ -2296,8 +2297,19 @@ createAccount({
   },
 });
 let pendingCont = false;
-const creator = createCreator({ renderer, hero, onDone: () => { resize(); begin(pendingCont); } });
-function openCreator(cont) {
+const creator = createCreator({ renderer, hero, onDone: () => { resize(); begin(pendingCont); }, onWardrobe: (m) => lookbook.open(m) });
+/* the wardrobe as a lookbook: five outfits kept to change into at once (lookbook.js). From the start screen's
+   "change your look", it comes first: slide to an outfit and set off in it, or go and style one. */
+const lookbook = createLookbook({
+  hero, creator, tt,
+  async onWear(spec, mode) {
+    if (mode === 'continue') { saveSpec(spec); await hero.apply(spec).catch(() => {}); hero.root.visible = true; resize(); begin(true); }
+    else if (mode === 'wear') creator.setSpec(spec);
+  },
+  onStyle: (spec) => openCreator(true, spec),
+  onClose: (mode) => { if (mode === 'continue') startEl.hidden = false; },
+});
+function openCreator(cont, spec = null) {
   pendingCont = cont;
   const nameEl = document.getElementById('crName');
   // a new explorer already has a name to keep or change (탐험가1234, no space); carrying on keeps the old one
@@ -2307,7 +2319,7 @@ function openCreator(cont) {
   startEl.hidden = true;
   hero.root.visible = true;
   sfx.music('vibes', 1, 1.5); // dressing up has its own tune
-  creator.open(hero.spec || loadSpec() || DEFAULT_SPEC);
+  creator.open(spec || hero.spec || loadSpec() || DEFAULT_SPEC);
 }
 const resetAsk = document.getElementById('resetAsk');
 function askReset(open) {
@@ -2324,7 +2336,7 @@ document.getElementById('raNo').addEventListener('click', () => askReset(false))
 document.getElementById('raYes').addEventListener('click', () => { askReset(false); openCreator(false); });
 resetAsk.addEventListener('click', (e) => { if (e.target === resetAsk) askReset(false); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !resetAsk.hidden) askReset(false); });
-editBtn.addEventListener('click', () => openCreator(true));
+editBtn.addEventListener('click', () => { startEl.hidden = true; lookbook.open('continue'); });
 contBtn.addEventListener('click', async () => {
   if (!loadSpec()) { openCreator(true); return; } // saved before characters existed
   if (!hero.ready) {
