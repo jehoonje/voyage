@@ -82,6 +82,7 @@ export function createAccount({ onReady }) {
   fetch(SUPABASE_URL + '/auth/v1/settings', { headers: { apikey: supabase.supabaseKey } })
     .then((r) => r.json()).then((s) => {
       for (const [id, p, label] of [['auApple', 'apple', 'Apple'], ['auGoogle', 'google', 'Google'], ['auKakao', 'kakao', 'Kakao']]) {
+        if (!$(id)) continue; // (Apple: not on the web)
         if (!s.external?.[p]) { $(id).disabled = true; $(id).textContent = tt('{name} sign-in · coming soon', { name: tt(label) }); }
       }
     }).catch(() => { /* offline: the buttons will explain on tap */ });
@@ -104,13 +105,15 @@ export function createAccount({ onReady }) {
   try {
     const last = localStorage.getItem(LAST_KEY);
     const btn = { apple: 'auApple', kakao: 'auKakao', google: 'auGoogle', email: 'auOpen' }[last];
-    if (btn) $(btn).querySelector('.au-last').hidden = false;
+    if (btn && $(btn)) $(btn).querySelector('.au-last').hidden = false;
   } catch { /* nothing marked */ }
   if (lang !== 'ko') $('auSso').insertBefore($('auGoogle'), $('auKakao'));
   // Apple first in the iPhone app; on the web after the others
-  if (isApp()) $('auSso').prepend($('auApple')); else $('auSso').append($('auApple'));
+  // Apple: only in the iPhone app (first there); the web has no Apple sign-in set up, so no button
+  if (isApp()) $('auSso').prepend($('auApple')); else $('auApple').remove();
   appLinks();
   for (const [id, provider] of [['auApple', 'apple'], ['auGoogle', 'google'], ['auKakao', 'kakao']]) {
+    if (!$(id)) continue;
     $(id).addEventListener('click', async () => {
       remember(provider);
       msg('');
