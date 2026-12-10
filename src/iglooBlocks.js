@@ -19,11 +19,12 @@ import * as THREE from 'three';
 import { merge, outlineMat, outlineBefore, snowMat, iglooMats } from './iglooShape.js';
 
 export const BL = { L: 1.0, H: 0.45, D: 0.4, MIN: 0.5, MAX: 1.5 };   // a block: long, high, deep (m); MIN–MAX: lengths kept by older igloos
-export const BUILD_R = 2.3;                       // a block's middle within this of the igloo's middle
+export const BUILD_R = 2.7;                       // a block's middle within this of the igloo's middle
 export const MAX_TOP = 4.2;                       // and its top no higher
 export const MAX_BLOCKS = 110;
-export const DOOR = { w: 0.95, h: 1.0 };          // the doorway: this wide and high, from the middle out toward +z
-export const QUARRY = [2.9, 5.6];                 // the ring of snow round about where blocks are cut
+export const DOOR = { w: 0.95, h: 1.8 };          // the doorway: this wide and high (you walk in upright), from the middle out toward +z
+export const QUARRY = [3.3, 6.2];                 // the ring of snow round about where blocks are cut
+export const START_N = 12;                        // the ring an igloo starts on: 12 blocks round, about 4 m across inside
 const EPS = 0.03;                                 // a block sits on another when its foot is this near the other's top
 
 /* ---------------------------------------------------------------- the ground plan */
@@ -123,11 +124,15 @@ export const RINGS = (() => {
     let lo = 0.05, hi = 4;
     for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (fits(m)) hi = m; else lo = m; }
     const R = Math.ceil((hi + 0.012) * 100) / 100;
-    if (n <= 11) out.push({ n, R }); // (a bigger ring couldn't close under MAX_TOP, one ring in at a time)
+    if (n <= 12) out.push({ n, R }); // (a bigger ring couldn't close under MAX_TOP)
   }
   return out;
 })();
 const ringOf = (n) => RINGS.find((q) => q.n === n) || null;
+/** the ring a course goes round, over a course on ring n (k: the new course's number from the snow): the wall goes up
+ *  straight once by the doorway, then closes in, a ring at a time low down and two at a time higher up, so the
+ *  igloo comes out as a dome and not a cone (blocks two rings in lean on their neighbours: see unstable) */
+export const nextRing = (n, k) => (k === 1 && n >= 10 ? n : n >= 11 ? n - 1 : n - 2);
 /** the ring a block is on (its n), from how far out it is */
 export const ringAt = (b) => { const r = Math.hypot(b.x, b.z); let q = RINGS[0]; for (const o of RINGS) if (Math.abs(o.R - r) < Math.abs(q.R - r)) q = o; return Math.abs(q.R - r) < 0.08 ? q.n : 0; };
 /**
@@ -171,7 +176,7 @@ export function place(blocks, want) {
   const r = Math.hypot(want.x, want.z);
   let rings = null;
   if (here.length) rings = [mode(here)];
-  else if (under.length) { const n = mode(under); rings = [n, n - 1].filter((m) => m >= 4); }
+  else if (under.length) { const n = mode(under); rings = [n, n - 1, n - 2].filter((m) => m >= 4); }
   if (rings && rings.length && Math.min(...rings.map((n) => Math.abs((ringOf(n) || { R: 9 }).R - r))) > 0.45 && r > RINGS[0].R * 0.6) rings = null; // (aimed well away: let it go there)
   if (rings && !rings.length) rings = [];
   const opt = { rings, capYaw: qa(capYaw) };
@@ -220,7 +225,7 @@ export function nextSlots(blocks) {
     const a0 = Math.atan2(last.x, last.z), off = (b) => Math.abs(Math.atan2(Math.sin(Math.atan2(b.x, b.z) - a0), Math.cos(Math.atan2(b.x, b.z) - a0)));
     return out.sort((p, q) => off(p) - off(q));
   };
-  if (!blocks.length) return { kind: 'start', y: 0, n: 8, slots: fits(0, 8) };
+  if (!blocks.length) return { kind: 'start', y: 0, n: START_N, slots: fits(0, START_N) };
   const courses = new Map();
   for (const b of blocks) { const k = Math.round(b.y / BL.H); if (!courses.has(k)) courses.set(k, []); courses.get(k).push(b); }
   const ks = [...courses.keys()].sort((a, b) => a - b);
@@ -232,7 +237,7 @@ export function nextSlots(blocks) {
   }
   const top = ks[ks.length - 1], rs = courses.get(top).map(ringAt).filter(Boolean);
   if (!rs.length) { const free = fits(top * BL.H, 0); return free.length ? { kind: 'cap', y: top * BL.H, n: 0, slots: free } : { kind: '', y: 0, n: 0, slots: [] }; }
-  const n = mode(rs) - 1, y = (top + 1) * BL.H;
+  const n = nextRing(mode(rs), top + 1), y = (top + 1) * BL.H;
   const free = n >= 4 ? fits(y, n) : fits(y, 0);
   return free.length ? { kind: n >= 4 ? 'up' : 'cap', y, n: Math.max(0, n), slots: free } : { kind: '', y: 0, n: 0, slots: [] };
 }
@@ -288,7 +293,7 @@ export function unstable(blocks) {
       const { ux, uz } = axes(b), along = dir[0] * ux + dir[1] * uz;
       // (packed snow sticks a little too: a block alone can lean in a touch past its footing)
       let allow = 0.06 * BL.D;
-      if (inward > 0.45) allow = [0.25, 0.5, 0.8][Math.min(2, nb.ends.size)] * BL.D;
+      if (inward > 0.45) allow = [0.4, 0.55, 0.8][Math.min(2, nb.ends.size)] * BL.D;
       if (Math.abs(along) > 0.5 && nb.ends.has(Math.sign(along))) allow = Math.max(allow, 0.3 * lenOf(b));
       if (o.d > allow) { out.push({ i, at: o.at, dir }); continue; }
       at = o.at;
@@ -379,17 +384,26 @@ const get24 = (s, i) => (B64.indexOf(s[i]) << 18) | (B64.indexOf(s[i + 1]) << 12
 export const isBlocks = (shape) => typeof shape === 'string' && shape[0] === 'w';
 export const SHAPE_RE = /^(?:[0-9a-f]{1,32}|w[A-Za-z0-9_-]{0,880})$/;
 /** 'w' + eight characters a block: x and z in cm (12 bits each, about the middle), its foot in cm (10), its turn (8),
- *  its length (6: 0.5 m and 2 cm steps) */
-export function encodeBlocks(blocks) {
+ *  its length (6: 0.5 m and 2 cm steps). The entrance, when there is one, is one more record of eight with the length
+ *  code 63 (no block is that long), so it fits in the same field. */
+const ENTRANCE_CODE = 63;
+export function encodeBlocks(blocks, { entrance = false } = {}) {
   let s = 'w';
-  for (const b of blocks.slice(0, MAX_BLOCKS)) {
+  for (const b of blocks.slice(0, MAX_BLOCKS - (entrance ? 1 : 0))) {
     const x = Math.max(0, Math.min(4095, Math.round(b.x * 100) + 2048)), z = Math.max(0, Math.min(4095, Math.round(b.z * 100) + 2048));
     const y = Math.max(0, Math.min(1023, Math.round(b.y * 100)));
     const t = ((Math.round((b.yaw / (Math.PI * 2)) * 256) % 256) + 256) % 256;
     const l = Math.max(0, Math.min(63, Math.round((lenOf(b) - BL.MIN) / 0.02)));
-    s += put24((x << 12) | z) + put24((y << 14) | (t << 6) | l);
+    s += put24((x << 12) | z) + put24((y << 14) | (t << 6) | Math.min(l, ENTRANCE_CODE - 1));
   }
+  if (entrance) s += put24((2048 << 12) | 2048) + put24(ENTRANCE_CODE);
   return s;
+}
+/** does this igloo have its entrance (the arched porch over the doorway) */
+export function hasEntrance(shape) {
+  if (!isBlocks(shape) || (shape.length - 1) % 8) return false;
+  for (let i = 1; i + 8 <= shape.length; i += 8) if ((get24(shape, i + 4) & 63) === ENTRANCE_CODE) return true;
+  return false;
 }
 /** the blocks back (an old-style igloo, or anything that is not this, has none) */
 export function decodeBlocks(shape) {
@@ -397,11 +411,12 @@ export function decodeBlocks(shape) {
   const out = [];
   for (let i = 1; i + 8 <= shape.length; i += 8) {
     const a = get24(shape, i), c = get24(shape, i + 4);
+    if ((c & 63) === ENTRANCE_CODE) continue; // (the entrance: hasEntrance)
     out.push({ x: ((a >> 12) - 2048) / 100, z: ((a & 4095) - 2048) / 100, y: (c >> 14) / 100, yaw: (((c >> 6) & 255) / 256) * Math.PI * 2, l: +(BL.MIN + (c & 63) * 0.02).toFixed(2) });
   }
   return out;
 }
-export const blockCount = (shape) => (isBlocks(shape) ? Math.floor((shape.length - 1) / 8) : 0);
+export const blockCount = (shape) => (isBlocks(shape) ? Math.floor((shape.length - 1) / 8) - (hasEntrance(shape) ? 1 : 0) : 0);
 
 /* ---------------------------------------------------------------- the block itself */
 const GEO = new Map();
@@ -435,6 +450,115 @@ export function blockGeo(l = BL.L) {
   GEO.set(key, g);
   return g;
 }
+/**
+ * A block as it is in a finished igloo: trimmed to the dome. A block on a ring is a piece of the round wall — its
+ * outside and inside faces curve round the middle, its ends are cut toward the middle so it meets its neighbours
+ * edge to edge, and its faces lean in a little, the way blocks are trimmed so the next course sits in further. A
+ * cap is half of a low, round lid. (Same frame as blockGeo: the middle of the block, its length along x, out along z.)
+ */
+const CARVED = new Map();
+const LEAN = 0.07, JOINT = 0.01;
+function tint(g, pick) {
+  const p = g.attributes.position, n = g.attributes.normal, col = [];
+  for (let i = 0; i < p.count; i++) col.push(...pick(p.getX(i), p.getY(i), p.getZ(i), n.getX(i), n.getY(i), n.getZ(i)));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const ix = []; for (let i = 0; i < p.count; i++) ix.push(i);
+  g.setIndex(ix); g.userData.shared = true;
+  return g;
+}
+export function carvedGeo(n, lean = LEAN) {
+  const key = n + ':' + lean.toFixed(3);
+  if (CARVED.has(key)) return CARVED.get(key);
+  const q = ringOf(n); if (!q) return blockGeo();
+  const R = q.R, half = Math.PI / n - JOINT / R, segs = 8, H = BL.H, ri = R - BL.D / 2, ro = R + BL.D / 2;
+  // a point on the shell: radius r from the igloo's middle, at angle a (0: straight out), height y (−H/2..H/2), the
+  // faces leaning in toward the top
+  const pt = (r, a, y) => { const k = (y + H / 2) / H, rr = r - lean * k; return [rr * Math.sin(a), y, rr * Math.cos(a) - R]; };
+  const pos = [], tri = (A, B, C) => pos.push(...A, ...B, ...C), quad = (A, B, C, D) => { tri(A, B, C); tri(A, C, D); };
+  for (let i = 0; i < segs; i++) {
+    const a0 = -half + (2 * half * i) / segs, a1 = -half + (2 * half * (i + 1)) / segs;
+    quad(pt(ro, a0, -H / 2), pt(ro, a1, -H / 2), pt(ro, a1, H / 2), pt(ro, a0, H / 2));   // outside
+    quad(pt(ri, a1, -H / 2), pt(ri, a0, -H / 2), pt(ri, a0, H / 2), pt(ri, a1, H / 2));   // inside
+    quad(pt(ri, a0, H / 2), pt(ro, a0, H / 2), pt(ro, a1, H / 2), pt(ri, a1, H / 2));     // top
+    quad(pt(ri, a1, -H / 2), pt(ro, a1, -H / 2), pt(ro, a0, -H / 2), pt(ri, a0, -H / 2)); // bottom
+  }
+  quad(pt(ri, -half, -H / 2), pt(ro, -half, -H / 2), pt(ro, -half, H / 2), pt(ri, -half, H / 2)); // the two ends
+  quad(pt(ro, half, -H / 2), pt(ri, half, -H / 2), pt(ri, half, H / 2), pt(ro, half, H / 2));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  tint(g, (x, y, z, nx, ny, nz) => {
+    const out = nx * x + nz * (z + R); // facing away from the middle
+    const edge = Math.abs(Math.atan2(x, z + R)) > half - 0.03 || Math.abs(y) > H / 2 - 0.02;
+    const c = ny > 0.6 ? [0.93, 0.96, 1] : ny < -0.6 ? [0.62, 0.68, 0.78] : out > 0.2 ? [0.9, 0.94, 1] : out < -0.2 ? [0.6, 0.68, 0.8] : [0.72, 0.78, 0.88];
+    return edge ? c.map((v) => v * 0.9) : c;
+  });
+  CARVED.set(key, g);
+  return g;
+}
+/** a cap: half a low round lid over the hole at the top (side ±1 of its line) */
+export function capGeo() {
+  if (CARVED.has('cap')) return CARVED.get('cap');
+  const rc = (ringOf(4) || { R: 0.68 }).R + 0.12, H = BL.H, segs = 10, rings = 5, off = 0.2;
+  // the half lid on the +z side of its line, seen from the block's middle (which is `off` out from the line)
+  const top = (r) => -H / 2 + H * (0.45 + 0.55 * Math.sqrt(Math.max(0, 1 - (r / rc) ** 2)));
+  const P = (r, a, up) => [r * Math.cos(a), up ? top(r) : -H / 2, r * Math.sin(a) - off];
+  const pos = [], tri = (A, B, C) => pos.push(...A, ...B, ...C);
+  for (let j = 0; j < rings; j++) for (let i = 0; i < segs; i++) {
+    const r0 = (rc * j) / rings, r1 = (rc * (j + 1)) / rings, a0 = (Math.PI * i) / segs, a1 = (Math.PI * (i + 1)) / segs;
+    tri(P(r0, a0, 1), P(r1, a1, 1), P(r1, a0, 1)); if (j) tri(P(r0, a0, 1), P(r0, a1, 1), P(r1, a1, 1));
+    tri(P(r0, a0, 0), P(r1, a0, 0), P(r1, a1, 0)); if (j) tri(P(r0, a0, 0), P(r1, a1, 0), P(r0, a1, 0));
+  }
+  for (let i = 0; i < segs; i++) { const a0 = (Math.PI * i) / segs, a1 = (Math.PI * (i + 1)) / segs; // the round rim
+    const A = P(rc, a0, 0), B = P(rc, a1, 0), C = P(rc, a1, 1), D = P(rc, a0, 1); tri(A, C, B); tri(A, D, C); }
+  for (let j = 0; j < rings; j++) for (const a of [0, Math.PI]) { // the flat cut along its line
+    const r0 = (rc * j) / rings, r1 = (rc * (j + 1)) / rings, A = P(r0, a, 0), B = P(r1, a, 0), C = P(r1, a, 1), D = P(r0, a, 1);
+    if (a) { tri(A, B, C); tri(A, C, D); } else { tri(A, C, B); tri(A, D, C); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  tint(g, (x, y, z, nx, ny) => (ny > 0.4 ? [0.94, 0.97, 1] : ny < -0.6 ? [0.62, 0.68, 0.8] : [0.78, 0.84, 0.94]));
+  CARVED.set('cap', g);
+  return g;
+}
+/** the shape a laid block shows: carved to the dome on its ring, a lid on top, or (an older igloo's) a plain block */
+export function geoFor(b) {
+  const n = ringAt(b);
+  if (n && Math.abs(lenOf(b) - BL.L) < 0.01) {
+    // its faces lean in just as far as the course above steps in, so the outside runs on smooth from course to course
+    const up = nextRing(n, Math.round(b.y / BL.H) + 1), next = up >= 4 ? ringOf(up).R : 0.2;
+    return carvedGeo(n, Math.round(Math.max(0, Math.min(0.42, ringOf(n).R - next)) * 100) / 100);
+  }
+  if (!n && b.y > EPS && Math.hypot(b.x, b.z) < 0.35 && Math.abs(lenOf(b) - BL.L) < 0.01) return capGeo();
+  return blockGeo(lenOf(b));
+}
+/* ---------------------------------------------------------------- the entrance */
+/** the arched porch over the doorway, standing out from the wall at z0: you walk in through it upright */
+export const ENTRANCE = { w: 1.0, h: 1.85, depth: 1.05, wall: 0.24 };
+let ENT = null;
+export function entranceGeo() {
+  if (ENT) return ENT;
+  const { w, h, depth, wall } = ENTRANCE, r = w / 2, spring = h - r; // a round arch on straight sides
+  const out = new THREE.Shape();
+  out.moveTo(-r - wall, 0); out.lineTo(r + wall, 0); out.lineTo(r + wall, spring); out.absarc(0, spring, r + wall, 0, Math.PI, false); out.lineTo(-r - wall, 0);
+  const hole = new THREE.Path();
+  hole.moveTo(-r, 0.001); hole.lineTo(-r, spring); hole.absarc(0, spring, r, Math.PI, 0, true); hole.lineTo(r, 0.001); hole.lineTo(-r, 0.001);
+  out.holes.push(hole);
+  let g = new THREE.ExtrudeGeometry(out, { depth, steps: 3, curveSegments: 18, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 2 });
+  if (g.index) { const ng = g.toNonIndexed(); g.dispose(); g = ng; }
+  g.computeVertexNormals();
+  // courses of snow blocks round the arch: darker joint lines every block height, and between the block ends
+  tint(g, (x, y, z, nx, ny, nz) => {
+    const band = Math.abs(((y + 0.02) / BL.H) % 1 - 0.5) > 0.47, seam = Math.abs(((z / (depth / 2)) % 1) - 0.5) > 0.48;
+    let c = Math.abs(nz) > 0.6 ? [0.9, 0.94, 1] : ny > 0.5 ? [0.93, 0.96, 1] : [0.78, 0.85, 0.95];
+    if (band || seam) c = c.map((v) => v * 0.86);
+    return c;
+  });
+  ENT = g;
+  return g;
+}
+/** where the entrance stands: from just inside the wall at the doorway, out */
+export const entranceAt = (blocks) => Math.max(1.2, iglooExtent(blocks).door - 0.28);
+
 export function blockMatrix(b, out = new THREE.Matrix4()) {
   return out.compose(_v.set(b.x, b.y + BL.H / 2, b.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.yaw), new THREE.Vector3(1, 1, 1));
 }
@@ -451,12 +575,13 @@ export function iglooExtent(blocks) {
 }
 /** the igloo for the world, as it was built: one mesh for its blocks (and an ink line round it, so it shows on white
  *  snow), a dark ring of trodden snow, a pennant once it is under way; userData.glow lights its doorway at night */
-export function buildIglooFree(blocks, { flag = true, done = false } = {}) {
+export function buildIglooFree(blocks, { flag = true, done = false, entrance = false } = {}) {
   const g = new THREE.Group(), M = iglooMats();
-  if (blocks.length) {
+  if (blocks.length || entrance) {
     const m = new THREE.Matrix4(), geos = [];
+    if (entrance) { const q = entranceGeo().clone(); q.translate(0, 0, entranceAt(blocks)); geos.push(q); }
     blocks.forEach((b, k) => {
-      const q = blockGeo(lenOf(b)).clone(); q.applyMatrix4(blockMatrix(b, m));
+      const q = geoFor(b).clone(); q.applyMatrix4(blockMatrix(b, m));
       const tone = 0.95 + ((Math.sin(k * 12.9898 + b.x * 78.233) * 43758.5453) % 1 + 1) % 1 * 0.07; // each block a shade of its own
       const c = q.attributes.color; for (let i = 0; i < c.count; i++) c.setXYZ(i, Math.min(1, c.getX(i) * tone), Math.min(1, c.getY(i) * tone), Math.min(1, c.getZ(i) * tone));
       geos.push(q);
@@ -481,15 +606,19 @@ export function buildIglooFree(blocks, { flag = true, done = false } = {}) {
     g.add(pen);
   }
   if (done) {
-    const glow = new THREE.Mesh(new THREE.PlaneGeometry(DOOR.w * 0.9, 0.85), M.glow);
-    glow.position.set(0, 0.45, Math.max(0.3, door - BL.D - 0.05)); g.add(glow);
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(DOOR.w * 0.9, 1.5), M.glow);
+    glow.position.set(0, 0.75, Math.max(0.3, door - BL.D - 0.05)); g.add(glow);
     g.userData.glow = glow;
   }
   return g;
 }
 /** solid circles for the walker, in the igloo's own frame: two along each block (the doorway left open to walk in) */
-export function iglooSolids(blocks) {
+export function iglooSolids(blocks, { entrance = false } = {}) {
   const out = [];
+  if (entrance) { // the porch's two sides (you walk in between them)
+    const z0 = entranceAt(blocks);
+    for (const s of [-1, 1]) for (let t = 0; t <= ENTRANCE.depth + 0.01; t += 0.26) out.push({ x: s * (ENTRANCE.w / 2 + ENTRANCE.wall / 2 + 0.03), z: z0 + t, r: 0.16 });
+  }
   for (const b of blocks) {
     if (b.y > 1.6) continue; // (none up there to walk into)
     const { ux, uz } = axes(b), l = lenOf(b), n = Math.max(2, Math.ceil(l / 0.5));

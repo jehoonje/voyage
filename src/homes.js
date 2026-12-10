@@ -22,9 +22,9 @@ import { models } from './glb.js';
 import { sample, biome, winterAt } from './world.js';
 import { felled, poseTree } from './forestry.js';
 import { t as tt } from './i18n.js';
-import { decodeBlocks, blockCount, buildIglooFree, iglooSolids, iglooExtent, enclosure, SHAPE_RE } from './iglooBlocks.js';
+import { decodeBlocks, blockCount, buildIglooFree, iglooSolids, iglooExtent, enclosure, SHAPE_RE, hasEntrance, entranceAt, ENTRANCE } from './iglooBlocks.js';
 
-export const HOUSE_R = 7.2, IGLOO_R = 3.6;
+export const HOUSE_R = 7.2, IGLOO_R = 4.4; // (an igloo is about 4.4 m across, and its entrance stands out a metre)
 export const PLOT_R = { house: HOUSE_R, igloo: IGLOO_R };
 const STUFF = { wood: 'Wood', iron: 'Iron ore', quartz: 'Crystal', copper: 'Copper ore', coal: 'Coal' };
 /** the three tiers: each step's job and what it takes (tier 1 is wood alone: easy to begin) */
@@ -280,7 +280,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     const blocks = decodeBlocks(rec.shape);
     if (!blocks.length) { dressPlot(rec); return; }
     dropRing(rec);
-    const ig = buildIglooFree(blocks, { done: rec.kind === 'igloo' && !!rec.done });
+    const ig = buildIglooFree(blocks, { done: rec.kind === 'igloo' && !!rec.done, entrance: hasEntrance(rec.shape) });
     g.add(ig); rec.glow = ig.userData.glow || null; rec.pennant = ig.getObjectByName('pennant');
     let top = 0; for (const b of blocks) top = Math.max(top, b.y + 0.45);
     const tag = nameTag(rec.own ? tt('{name}\'s igloo', { name: me() || tt('Me') }) : tt('{name}\'s igloo', { name: rec.name || tt('Someone') }));
@@ -300,7 +300,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
       if (rec.tier === 1 && rec.stage === 0) return [];
       return houseSolids(rec.tier, rec.stage).map(([lx, lz, r, top]) => ({ ...w(lx, lz), r, top: rec.y + top, kind: 'house' }));
     }
-    return iglooSolids(decodeBlocks(rec.shape)).map((q) => ({ ...w(q.x, q.z), r: q.r, top: Infinity, kind: 'igloo' }));
+    return iglooSolids(decodeBlocks(rec.shape), { entrance: hasEntrance(rec.shape) }).map((q) => ({ ...w(q.x, q.z), r: q.r, top: Infinity, kind: 'igloo' }));
   }
   function drop(rec) {
     if (!rec) return;
@@ -563,7 +563,9 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
 
   /* ---------- resting at home ---------- */
   function restAt(rec) {
-    return rec.kind === 'house' ? REST_AT(rec.tier) : { x: 0, z: iglooExtent(decodeBlocks(rec.shape)).door + 0.9 };
+    if (rec.kind === 'house') return REST_AT(rec.tier);
+    const bl = decodeBlocks(rec.shape);
+    return { x: 0, z: hasEntrance(rec.shape) ? entranceAt(bl) + ENTRANCE.depth + 0.6 : iglooExtent(bl).door + 0.9 };
   }
   function worldOf(rec, l) {
     const c = Math.cos(rec.face), s = Math.sin(rec.face);
@@ -773,8 +775,20 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     return null;
   }
 
+  /** standing inside an igloo, the camera stays inside too (else the walls hide you): how far it may stand back */
+  function cameraMax(x, z) {
+    for (const rec of [mine.igloo, ...others.values()]) {
+      if (!rec || rec.kind !== 'igloo' || !rec.shape) continue;
+      const dx = x - rec.x, dz = z - rec.z; if (dx * dx + dz * dz > 9) continue;
+      if (!rec._in) { const bl = decodeBlocks(rec.shape); rec._in = { shape: rec.shape, r: bl.filter((b) => b.y < 0.1).reduce((m, b) => Math.max(m, Math.hypot(b.x, b.z)), 0) - 0.3 }; }
+      if (rec._in.shape !== rec.shape) { rec._in = null; continue; }
+      const r = Math.hypot(dx, dz);
+      if (rec._in.r > 1 && r < rec._in.r) return Math.max(0.9, rec._in.r - r + 0.4);
+    }
+    return Infinity;
+  }
   return {
-    group,
+    group, cameraMax,
     get placing() { return placing ? placing.kind : ''; },
     get busy() { return !!job || !!restPhase; },
     get building() { return !!job; },
@@ -861,7 +875,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     /** testing aid */
     debug() {
       const pl = placing && { kind: placing.kind, ok: placing.ok, why: placing.why, x: +placing.x.toFixed(1), z: +placing.z.toFixed(1) };
-      const r = (x) => x && { x: +x.x.toFixed(1), z: +x.z.toFixed(1), tier: x.tier, stage: x.stage, cut: x.cut.length, shape: x.shape, done: x.done, dressed: x.dressed, standing: standing(x) };
+      const r = (x) => x && { x: +x.x.toFixed(1), z: +x.z.toFixed(1), face: x.face, tier: x.tier, stage: x.stage, cut: x.cut.length, shape: x.shape, done: x.done, dressed: x.dressed, standing: standing(x) };
       return { placing: pl, house: r(mine.house), igloo: r(mine.igloo), others: others.size, job: !!job };
     },
   };

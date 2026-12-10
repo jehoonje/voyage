@@ -9,7 +9,7 @@
 // (iglooBlocks.js works out what stands). Close the walls and the roof and it is done. A laid block with nothing on it
 // can be dragged off again. Walk round it with the arrows, or drag the sky (up and down to look from higher).
 import * as THREE from 'three';
-import { BL, QUARRY, BUILD_R, DOOR, MAX_BLOCKS, place, unstable, restingOn, enclosure, encodeBlocks, decodeBlocks, blockGeo, blockMatrix, lenOf, nextSlots } from './iglooBlocks.js';
+import { BL, QUARRY, BUILD_R, DOOR, MAX_BLOCKS, place, unstable, restingOn, enclosure, encodeBlocks, decodeBlocks, blockGeo, blockMatrix, lenOf, nextSlots, geoFor, entranceGeo, entranceAt, hasEntrance } from './iglooBlocks.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -37,6 +37,7 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
         <button type="button" class="ig-turn" data-d="-1" aria-label="${tt('Walk round to the left')}">◀</button>
         <button type="button" class="ig-turn" data-d="1" aria-label="${tt('Walk round to the right')}">▶</button>
         <button type="button" class="ig-reset" aria-label="${tt('Knock it all down')}">↺</button>
+        <button type="button" class="ig-door" aria-pressed="false">${tt('Entrance')}</button>
         <span class="ig-gap"></span>
         <span class="ig-count"></span>
         <button type="button" class="ig-done">${tt('Done')}</button>
@@ -151,6 +152,8 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
       m.visible = false; m.renderOrder = 2; scene.add(m); slots.push(m);
     }
     const laid = new THREE.Group(); scene.add(laid);
+    // the entrance: an arched porch over the doorway (the Entrance button puts it up, or takes it down)
+    const entrance = new THREE.Mesh(entranceGeo(), blockMat); entrance.castShadow = entrance.receiveShadow = true; entrance.visible = false; scene.add(entrance);
     const cutMark = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x5a7da8, transparent: true, opacity: 0.6, depthWrite: false }));
     cutMark.rotation.x = -Math.PI / 2; cutMark.visible = false; scene.add(cutMark);
     const hollowMat = new THREE.MeshBasicMaterial({ color: 0x8aa6ca, transparent: true, opacity: 0.4, depthWrite: false });
@@ -167,7 +170,7 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     flakes.frustumCulled = false; scene.add(flakes);
     const chunkGeo = new THREE.BoxGeometry(0.16, 0.12, 0.14);
     { const n = chunkGeo.attributes.position.count, c = []; for (let i = 0; i < n; i++) c.push(0.85, 0.9, 0.97); chunkGeo.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); } // (the blocks' material takes its colour from the vertices)
-    R = { renderer, scene, camera, blockMat, ghostOk, ghostBad, ghost, laid, cutMark, hollowMat, hollows, hint, puffs, flakes, chunkGeo, chunks: [], slots, slotMat, slotLine };
+    R = { renderer, scene, camera, blockMat, entrance, sticks: scene.children.filter((o) => o.isMesh && (o.material === stickMat || o.material === ragMat)), ghostOk, ghostBad, ghost, laid, cutMark, hollowMat, hollows, hint, puffs, flakes, chunkGeo, chunks: [], slots, slotMat, slotLine };
   }
 
   /* ============================= state ============================= */
@@ -181,10 +184,10 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
   const flying = [];   // blocks swinging into place: { mesh, b, from, fromQ, t }
   const falling = [];  // blocks toppling and falling: { mesh, phase, pivot, axis, th, om, p0, q0, vel, spin }
   const play = (name, o) => { if (sfx) try { sfx.play(name, o); } catch { /* no sound */ } };
-  const blockMesh = (l) => { const m = new THREE.Mesh(blockGeo(l), R.blockMat); m.castShadow = m.receiveShadow = true; return m; };
+  const blockMesh = (geo) => { const m = new THREE.Mesh(geo, R.blockMat); m.castShadow = m.receiveShadow = true; return m; };
   const poseOf = (m, b) => { blockMatrix(b, m.matrix); m.matrix.decompose(m.position, m.quaternion, m.scale); return m; };
-  function addLaid(b) {
-    const m = poseOf(blockMesh(lenOf(b)), b); m.userData.b = b;
+  function addLaid(b, fresh = false) {
+    const m = poseOf(blockMesh(fresh ? blockGeo(lenOf(b)) : geoFor(b)), b); m.userData.b = b;
     blocks.push(b); meshes.push(m); R.laid.add(m);
     return m;
   }
@@ -198,7 +201,14 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     const list = blocks; blocks = []; meshes = [];
     for (const b of list) addLaid(b);
   }
-  const shape = () => encodeBlocks(blocks);
+  let entrance = false; // the arched porch over the doorway
+  const shape = () => encodeBlocks(blocks, { entrance });
+  function showEntrance() {
+    if (!R) return;
+    R.entrance.visible = entrance; R.entrance.position.set(0, 0, entranceAt(blocks));
+    for (const o of R.sticks) o.visible = !entrance;
+    const b = $('.ig-door'); b.setAttribute('aria-pressed', String(entrance)); b.classList.toggle('on', entrance);
+  }
   function say(text, secs = 3) { note = text; noteT = secs; words(); }
   function words() {
     const n = blocks.length;
@@ -228,7 +238,7 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
       play('pluck', { rate: 0.8 });
     }
   }
-  function changed() { sug = nextSlots(blocks); checkClosed(); words(); onChange(shape()); }
+  function changed() { sug = nextSlots(blocks); checkClosed(); showEntrance(); words(); onChange(shape()); }
   /** what can't stand now falls (and then whatever that leaves without a footing, a moment later) */
   function settle() {
     const u = unstable(blocks);
@@ -317,6 +327,12 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(ev, onUp);
   root.querySelectorAll('.ig-turn').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); viewWant += Number(b.dataset.d) * Math.PI / 4; }));
   $('.ig-reset').addEventListener('click', () => knockDown());
+  $('.ig-door').addEventListener('click', () => {
+    entrance = !entrance;
+    if (R && entrance) { const z = entranceAt(blocks); for (let k = 0; k < 3; k++) puff(new THREE.Vector3(0, 0.6 + k * 0.6, z + 0.5), 6, 0.9); play('chop', { rate: 0.5, vol: 0.8 }); bump = 1; }
+    say(tt(entrance ? 'The entrance is up · walk in upright' : 'The entrance is down'), 2.5);
+    changed();
+  });
   $('.ig-done').addEventListener('click', () => { if (closed) close(true); });
   $('.ig-x').addEventListener('click', () => close(false));
   addEventListener('keydown', (e) => {
@@ -380,7 +396,7 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     } else {
       carry.cand = null; R.ghost.visible = false; carry.want = null;
       const p = ray.ray.intersectPlane(groundPlane, V);
-      const d = p ? clamp(p.distanceTo(R.camera.position), 3.2, 8) : 3.4;
+      const d = p ? clamp(p.distanceTo(R.camera.position), 3.2, 10) : 3.4;
       carry.target.copy(ray.ray.origin).addScaledVector(ray.ray.direction, d);
       carry.target.y = Math.max(0.5, carry.target.y + 0.4);
     }
@@ -550,7 +566,7 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
         R.scene.remove(f.mesh);
         const fresh = place(blocks, { x: f.b.x, z: f.b.z, y: f.b.y, l: f.b.l, yaw: f.b.yaw }); // (still room? something may have fallen meanwhile)
         if (!fresh.ok || Math.abs(fresh.b.y - f.b.y) > 0.01) { burst(f.mesh); continue; }
-        const m = addLaid(f.b); m.userData.land = 0.28;
+        const m = addLaid(f.b, true); m.userData.land = 0.28; m.userData.carve = 0.42; // (trimmed to the dome in a moment)
         puff(to, 6); play('chop', { rate: 0.45, vol: 0.8 }); bump = 1;
         placedThisTime++;
         settle();
@@ -579,6 +595,10 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     // a block just set down squashes and settles; one that holds others up shivers when you try to lift it
     for (const m of meshes) {
       if (m.userData.land > 0) { m.userData.land -= dt; const k = Math.max(0, m.userData.land / 0.28); m.scale.set(1 + 0.04 * k, 1 - 0.08 * k, 1 + 0.04 * k); }
+      if (m.userData.carve > 0 && (m.userData.carve -= dt) <= 0) { // trimmed: its faces shaved to the round of the dome, a little spray of snow
+        m.geometry = geoFor(m.userData.b);
+        puff(m.position, 5, 0.6); play('pluck', { rate: 1.35, vol: 0.6 });
+      }
       if (m.userData.shake > 0) {
         m.userData.shake -= dt;
         poseOf(m, m.userData.b);
@@ -610,7 +630,7 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     if (!w || !h) return;
     const asp = w / h;
     // a tall phone stands back a little and sees more, so the whole circle stays in view
-    viewR = clamp(5.8 + (1.2 - asp) * 1.4, 5.8, 7);
+    viewR = clamp(7.2 + (1.2 - asp) * 1.6, 7.2, 8.8); // (room for the whole igloo, four metres across)
     const fov = clamp(50 + (1.2 - asp) * 30, 50, 70);
     R.renderer.getSize(SZ);
     if (SZ.x !== w || SZ.y !== h) R.renderer.setSize(w, h, false);
@@ -628,7 +648,7 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
   /** shape: the igloo as it stands */
   function open(shapeStr = '') {
     if (!R) build();
-    blocks = decodeBlocks(shapeStr); relay();
+    blocks = decodeBlocks(shapeStr); relay(); entrance = hasEntrance(shapeStr); showEntrance();
     carry = null; drag = null; waiting = null; flying.length = 0; falling.length = 0; last = 0; note = ''; cascadeT = 0;
     R.ghost.visible = false;
     while (R.hollows.children.length) { const o = R.hollows.children[0]; R.hollows.remove(o); o.geometry.dispose(); }
