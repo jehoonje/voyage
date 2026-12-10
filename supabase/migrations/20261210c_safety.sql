@@ -10,8 +10,7 @@ returns boolean language sql immutable set search_path = '' as $$
     !~ '(씨발|씨빨|씨벌|시발(?!점)|ㅅㅂ|ㅆㅂ|ㅆㅃ|병신|븅신|빙신|ㅂㅅ|좆|좃|존나|졸라|ㅈㄴ|개새끼|개새기|개색기|개색끼|개쌔끼|니미|느금|니애미|느개비|엠창|섹스|자위|강간|창녀|야동|fuck|fuk|shit|bitch|cunt|nigger|nigga|faggot|whore|slut|asshole|dick|pussy|porn|rape)';
 $$;
 
--- names on homes are read by others too
-alter table public.homes add constraint homes_name_clean check (public.text_is_clean(owner_name)) not valid;
+-- (names on homes already have their check: homes_name_clean, from 20261210_homes.sql)
 
 create table if not exists public.reports (
   id bigint generated always as identity primary key,
