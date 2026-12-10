@@ -68,6 +68,8 @@ import { nearestZone, zoneAt } from './zones.js';
 import { createHunting } from './hunting.js';
 import { createRadio } from './radio.js';
 import { createCoffee } from './coffee.js';
+import { createHomes, TIERS, costText, tierCost, PLOT_R, FREE_BUILD } from './homes.js';
+import { createIglooGame } from './igloo.js';
 import { createTrade, createPlayerCard } from './trade.js';
 import { createAskBar } from './askbar.js';
 import '@fontsource/anton/latin-400.css'; // numbers and Latin headings: tall and condensed (bundled, no font server needed)
@@ -217,6 +219,7 @@ const net = createNet({
       s: c.scope && near(c.scope[0], c.scope[1]) ? c.scope : null,
       f: fires.list.filter((f) => f.mine && fires.isLit(f) && near(f.x, f.z)).slice(0, 4).map((f) => [f.id, +f.x.toFixed(2), +f.z.toFixed(2), Math.round((f.litUntil - now) / 1000)]),
       g: signs.list.filter((q) => q.mine && near(q.x, q.z)).slice(0, 4).map((q) => [q.id, +q.x.toFixed(2), +q.z.toFixed(2), +(q.face || 0).toFixed(3), q.text]),
+      h: homes.shareable, // your house and igloo close by
     };
   },
 });
@@ -277,6 +280,7 @@ const hudLayout = createHudLayout(); // the top of the screen: nothing in the mi
 const map = createMap(progress, () => P, {
   getCamps: () => myCamps.map((c) => ({ ...c, lit: c.litUntil > serverNow() })),
   getSigns: () => signs.list,
+  getHomes: () => homes.list(), // your house and igloo (and everyone else's about)
   getSpotted: () => lookouts.spottedFires,
   getOnline: () => net.onlinePeers,
   getGame: () => (hunting.zone ? animals.list : []), // in a hunting ground the radar picks out the game round you
@@ -334,7 +338,8 @@ const compassView = createCompassView({
 // making and building takes a few seconds: one gauge for gear, a tent, a telescope and a raft
 const work = createWork({ progress, rate: DEBUG.has('fast') ? 12 : 1 }); // ?fast: for screenshots and testing
 const actions = createActions({ P, fires, fx, progress, onPickup: (txt) => inventory.flash(txt), onCamp: campChanged, onSign: signPlaced,
-  chopSwings: () => (crafting.has('pickaxe') ? 2 : 3) }); // the sturdy pick fells a tree in two
+  chopSwings: () => (crafting.has('pickaxe') ? 2 : 3), // the sturdy pick fells a tree in two
+  onFelled: (tree) => homes.onFelled(tree) }); // a tree felled on your plot stays down while your home stands
 // what grows on each terrain and can be picked where it stands (see biomeProps.js)
 // a lucky letter: what a message bottle holds (fortunes.js)
 const letter = createLetter({ tt });
@@ -348,7 +353,7 @@ function readLetter({ from = '', note = '' } = {}) {
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt), onLetter: (o) => readLetter(o) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, feedback, letter, signs }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, feedback, letter, signs, input, homes, iglooGame, openIgloo, claimPlot, wdb }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); },
@@ -396,7 +401,83 @@ const lookouts = createLookouts({ scene, world, P, progress, sitesWithin,
 const camp = createCamp({ scene, world, P, progress, fx, time: serverNow, build: work });
 // a CC0 automaton (GLTFLoader) stands by the nearest mine and waves you in
 const automaton = createAutomaton({ scene, P, mines });
-physics.setStatics(() => [...mines.colliders(), ...ruins.colliders(), ...lookouts.colliders(), ...automaton.colliders(), ...camp.colliders()]); // walls, columns, automaton, tent and telescope
+/* homes: a log house raised step by step from wood and ore, and an igloo stacked from snow blocks in a little game of
+   its own (homes.js, igloo.js). Everyone's are kept on the server, so a home stands for all to see when its owner is
+   away, and no one can build over it. */
+/** the world's own places a plot must keep clear of (and what stands there), or null */
+function plotBlocked(x, z, R) {
+  for (const h of meetingCamps()) if (Math.hypot(h.x - x, h.z - z) < R + 26) return 'Too close to a meeting camp';
+  if (sitesWithin('mine', x, z, R + 22).length) return 'Too close to a mine';
+  if (sitesWithin('ruin', x, z, R + 18).length) return 'Too close to the ruins';
+  if (sitesWithin('lookout', x, z, R + 9).length) return 'Too close to a treehouse';
+  for (const f of fires.list) if (Math.hypot(f.x - x, f.z - z) < R + 1.5) return 'A campfire is in the way';
+  for (const s of signs.list) if (Math.hypot(s.x - x, s.z - z) < R + 0.5) return 'A sign is in the way';
+  return null;
+}
+const homes = createHomes({
+  scene, world, P, progress, fx, sfx, build: work, blocked: plotBlocked, onSave: homeSaved,
+  night: () => env.light.night, tentAt: () => camp.tent, me: myName,
+  moveTo: (x, z, face) => placeAt(x, z, face), // out of a house whose walls went up round you
+});
+homes.onRested = (r) => { hunting.heal(r.hp); saveAll(); };
+// stacking the igloo: its own full-screen game
+const iglooGame = createIglooGame({
+  tt, sfx,
+  onChange: (shape) => homes.noteIglooShape(shape),
+  onSave: (shape, done) => homes.setIglooShape(shape, done),
+  onClose: () => { input.reset(); refreshContext(); saveAll(); }, // (no finger left held down on the world)
+});
+function openIgloo() {
+  const ig = homes.igloo;
+  if (!ig || homes.busy) return;
+  setMenu(false); setHomeMenu(false); inventory.close(); emotes.stop();
+  P.vx = P.vz = 0;
+  input.reset();
+  iglooGame.open(ig.shape);
+}
+const homesWrite = () => NET_LOCAL || wdb.canWrite; // a home is for everyone to see: it needs an account
+/* a home changed (or came down): to the server (a moment later, so a run of changes is one write) and to the players
+   about you now */
+const homeSaveT = {}, homeTries = {};
+function homeSaved(kind, rec, old = null) {
+  clearTimeout(homeSaveT[kind]);
+  if (!rec) {
+    const at = old || {};
+    net.event('homeGone', { k: kind, x: at.x, z: at.z });
+    if (!NET_LOCAL) wdb.removeHome(kind);
+    return;
+  }
+  net.event('home', { k: kind, x: rec.x, z: rec.z, f: +rec.face.toFixed(3), ti: rec.tier, st: rec.stage, sh: rec.shape || '0' });
+  if (NET_LOCAL) return;
+  homeTries[kind] = 0;
+  homeSaveT[kind] = setTimeout(() => pushHome(kind), 900);
+}
+async function pushHome(kind) {
+  const rec = kind === 'house' ? homes.house : homes.igloo;
+  if (!rec || !wdb.canWrite) return;
+  const r = await wdb.saveHome(kind, rec, myName());
+  const now = kind === 'house' ? homes.house : homes.igloo;
+  if (now !== rec) return; // taken down (or moved) meanwhile
+  if (r.ok) return;
+  if (/too close/i.test(r.why || '')) { // someone else's home was there first: ours is let go (and the players about hear so)
+    homes.lose(kind); wdb.removeHome(kind); net.event('homeGone', { k: kind, x: rec.x, z: rec.z });
+    refreshContext(); saveAll(); return;
+  }
+  if ((homeTries[kind] = (homeTries[kind] || 0) + 1) <= 4) homeSaveT[kind] = setTimeout(() => pushHome(kind), 15000 * homeTries[kind]); // (no connection: try again in a while)
+}
+/** on the way in: the server's copy of your homes is made to match your save (a write that was lost, a home taken
+ *  down on a save that was then reset) */
+async function syncMyHomes() {
+  if (NET_LOCAL || !wdb.canWrite) return;
+  const rows = await wdb.myHomes();
+  if (!rows) return;
+  for (const kind of ['house', 'igloo']) {
+    const rec = kind === 'house' ? homes.house : homes.igloo, row = rows.find((r) => r.kind === kind);
+    if (rec && (!row || Math.abs(row.x - rec.x) > 0.01 || Math.abs(row.z - rec.z) > 0.01 || row.tier !== rec.tier || row.stage !== rec.stage || row.shape !== rec.shape || row.done !== rec.done)) pushHome(kind);
+    else if (!rec && row && Date.now() - row.at > 10 * 60e3) wdb.removeHome(kind); // (a fresh one may be another device's, its save not in yet)
+  }
+}
+physics.setStatics(() => [...mines.colliders(), ...ruins.colliders(), ...lookouts.colliders(), ...automaton.colliders(), ...camp.colliders(), ...homes.colliders()]); // walls, columns, automaton, tent and telescope, homes
 // the first visit: a short walk through the basics before any sign-in, then a reel of what else is out there
 const tour = createTour({
   scene, camera, P, cam, world, progress, actions, fires, fishing, inventory, map, campCost: CAMP_COST,
@@ -572,7 +653,7 @@ function botCamp() {
   if (hubFire) { bots.sitAt(hubFire, 2, (q) => fires.isLit(q)); return; }
   for (let k = 0; k < 30; k++) {
     const a = Math.random() * Math.PI * 2, d = 9 + Math.random() * 6, x = P.x + Math.sin(a) * d, z = P.z + Math.cos(a) * d, h = sample(x, z).h;
-    if (h < 0.4 || world.nearestTree(x, z, 2.5)) continue;
+    if (h < 0.4 || world.nearestTree(x, z, 2.5) || homes.occupied(x, z, 1.5)) continue;
     const f = fires.spawn(x, h, z, { id: 'botfire-' + Math.random().toString(36).slice(2), mine: false, ownerName: '', litUntil: serverNow() + 8 * 60000 }, true);
     const names = bots.sitAt(f, 2, (q) => fires.isLit(q));
     f.ownerName = names[0] || 'Someone';
@@ -694,6 +775,7 @@ function refreshContext() {
     mode = 'board'; label = k === 'raft' ? tt('Board the raft') : tt('Board the {boat}', { boat: tt(BOATS[k].name).toLowerCase() });
   }
   else if (actions.sitting) { /* by the fire: what you can do is all in Make (it wears a dot while you sit); the stick stands you up */ }
+  else if (homes.busy) { /* raising a step of the house (the gauge has its own Stop), or resting at home */ }
   else if (!actions.busy && !props.busy && !mines.busy && !ruins.busy && !P.swim) {
     nearTree = world.nearestTree(P.x, P.z, 2.8);
     nearSign = signs.nearest(P.x, P.z, 2);
@@ -722,14 +804,26 @@ function refreshContext() {
     else if (nearTree) { mode = 'chop'; label = tt('Chop'); }
     else if (nearSign && nearSign.mine) { mode = 'unsign'; label = tt('Take down your sign'); }
   }
+  // your homes: choosing a plot (the stakes go ahead of you) takes the button, with Cancel above it; by your house or
+  // igloo, what there is to do there (shared with chopping and the like when both are at hand)
+  let homeOpt = null, plotOff = false;
+  if (homes.placing && (raft.aboard || vehicles.riding || glider.active || P.swim || tour.active)) homes.cancelPlacing();
+  if (!tour.active && !actions.busy && !actions.sitting && !raft.aboard && !vehicles.riding && !glider.active && !P.swim && !homes.busy && !iglooGame.active && !fishing.active) {
+    const hn = homes.near();
+    if (hn && hn.mode === 'plotClaim') { mode = hn.mode; label = hn.label; alt = hn.alt; altLabel = hn.altLabel; plotOff = !!hn.off; }
+    else if (hn && !mode) { mode = hn.mode; label = hn.label; }
+    else if (hn && MULTI_OK.has(mode) && hn.mode !== 'homeTrees') homeOpt = [hn.mode, hn.label]; // (by a tree on your plot: Chop says it)
+  }
+  ctxBtn.classList.toggle('off', plotOff);
   // by the sea on foot: one button for what the sea offers — fishing and message bottles (a menu: seaMenu)
   // (not on the first-visit walk: its fishing step wants the plain Cast button)
-  if (!tour.active && !raft.aboard && !vehicles.riding && !glider.active && !actions.busy && !actions.sitting && !fishing.active && !bottles.busy && !feedback.active && P.grounded) {
+  if (!tour.active && !raft.aboard && !vehicles.riding && !glider.active && !actions.busy && !actions.sitting && !fishing.active && !bottles.busy && !feedback.active && P.grounded && mode !== 'plotClaim') {
     if ((!mode || mode === 'fish' || mode === 'fishLocked' || mode === 'fishShallow') && bottles.canFloat()) { mode = 'sea'; label = tt('Fishing · Message bottle'); }
   }
   // more than one thing to do on foot right here: one button naming them all, and a menu of them (setSeaMenu)
   const others = [];
   if (mode && MULTI_OK.has(mode) && !tour.active && P.grounded && !actions.busy && !actions.sitting) {
+    if (homeOpt) others.push(homeOpt);
     if (glider.canDeploy()) others.push(['glide', tt('Paraglide')]);
     if (hunting.canAim()) others.push(['aim', tt('Aim')]);
   }
@@ -777,6 +871,12 @@ function doContext(e, which = ctxBtn) {
   if (mode === 'sea' || mode === 'multi') { setSeaMenu(seaMenu.hidden); return; }
   if (mode === 'roastMeat') { cook('meat'); return; }
   if (mode === 'coffee') { openCoffee(); return; }
+  if (mode === 'plotClaim') { claimPlot(); return; }
+  if (mode === 'plotCancel') { homes.cancelPlacing(); progress.toast('Home', tt('Stopped choosing a plot'), ''); refreshContext(); return; }
+  if (mode === 'homeBuild') { emotes.stop(); homes.buildStep(); refreshContext(); return; }
+  if (mode === 'homeTrees') { progress.toast('Home', tt('Fell the trees on your plot first'), tt('The amber rings mark them · they stay down while your home stands')); return; }
+  if (mode === 'homeRest' || mode === 'iglooRest') { emotes.stop(); homes.rest(mode === 'homeRest' ? 'house' : 'igloo'); refreshContext(); return; }
+  if (mode === 'iglooBuild') { openIgloo(); return; }
   if (mode === 'glide') { glider.deploy(); refreshContext(); return; }
   if (mode === 'aim') { emotes.stop(); hunting.enterScope(cam.yaw); refreshContext(); return; }
   if (mode === 'butcher' && nearCarcass) { hunting.butcher(nearCarcass); refreshContext(); return; }
@@ -818,17 +918,20 @@ function menuItems() {
   } else {
     const ab = raft.aboard || vehicles.riding; // a raft or a ride keeps your feet off the land: no camp or sign from the saddle
     const opt = actions.campOption();
+    const plot = !ab && homes.occupied(P.x, P.z, 1.2), onPlot = tt('Not on a home’s plot'); // a home's ground is kept clear
     items.push(['craft', tt('Craft gear'), tt('{a}/{b} made · from what you mine', { a: crafting.made.length, b: GEAR_ORDER.length }), false]);
     // your camp: a tent and a telescope, to pitch and to move as you go
     items.push(['tent', camp.pitch ? tt('Move the tent here') : tt('Pitch a tent'),
-      camp.pitch ? tt('Rest inside for a few minutes of quicker travel') : tt('{n} wood · a place to rest out in the wild', { n: TENT_COST.wood }), ab || wood < TENT_COST.wood]);
+      plot ? onPlot : camp.pitch ? tt('Rest inside for a few minutes of quicker travel') : tt('{n} wood · a place to rest out in the wild', { n: TENT_COST.wood }), ab || !!plot || wood < TENT_COST.wood]);
     items.push(['scope', camp.scope ? tt('Move the telescope here') : tt('Set up a telescope'),
-      camp.scope ? tt('Read the night sky wherever you camp') : tt('{w} wood · {i} iron · {q} crystal', { w: SCOPE_COST.wood, i: SCOPE_COST.iron, q: SCOPE_COST.quartz }),
-      ab || Object.entries(SCOPE_COST).some(([id, n]) => progress.count(id) < n)]);
+      plot ? onPlot : camp.scope ? tt('Read the night sky wherever you camp') : tt('{w} wood · {i} iron · {q} crystal', { w: SCOPE_COST.wood, i: SCOPE_COST.iron, q: SCOPE_COST.quartz }),
+      ab || !!plot || Object.entries(SCOPE_COST).some(([id, n]) => progress.count(id) < n)]);
+    items.push(['home', tt('Home'), homeLine(), false]);
     if (ab) items.push(['camp', tt('Make camp'), raft.aboard ? tt('Step off the raft first') : tt('Get off your ride first'), true]);
     else if (opt.kind === 'sit') items.push(['camp', tt('Sit by the fire'), opt.fire.mine ? tt('Your campfire') : tt("{name}'s campfire", { name: opt.fire.ownerName || tt('Someone') })]);
     else if (opt.kind === 'relight') items.push(['camp', tt('Relight your camp'), tt('{n} wood · you have {have}', { n: RELIGHT_COST, have: wood }), wood < RELIGHT_COST]);
     else if (opt.kind === 'theirs') items.push(['camp', tt("{name}'s old camp", { name: opt.fire.ownerName || tt('Someone') }), tt('Make your own a few steps away'), true]);
+    else if (plot) items.push(['camp', tt('Make camp'), onPlot, true]);
     else items.push(['camp', tt('Make camp'), tt('{n} wood · you have {have}', { n: CAMP_COST, have: wood }), wood < CAMP_COST]);
     if (!ab) {
       const spot = raft.launchSpot();
@@ -836,7 +939,7 @@ function menuItems() {
       items.push(['raft', tt('Launch a {boat}', { boat: tt(bk.name).toLowerCase() }), spot ? tt('{n} wood · you have {have}', { n: bk.cost, have: wood }) : tt('Stand by the water to launch one'), !spot || wood < bk.cost]);
     }
     const signed = wdb.canWrite || NET_LOCAL;
-    items.push(['sign', tt('Put up a sign'), ab ? tt('Step off the raft first') : signed ? tt('{n} wood · anyone can read it', { n: SIGN_COST }) : tt('Sign in to leave signs for others'), ab || !signed || wood < SIGN_COST]);
+    items.push(['sign', tt('Put up a sign'), ab ? tt('Step off the raft first') : plot ? onPlot : signed ? tt('{n} wood · anyone can read it', { n: SIGN_COST }) : tt('Sign in to leave signs for others'), ab || !!plot || !signed || wood < SIGN_COST]);
   }
   return items;
 }
@@ -864,6 +967,7 @@ const WHEEL_ICON = {
   cook: '<path d="M3 12c3-4 7-5 11-3 2 1 3 2 4 3-1 1-2 2-4 3-4 2-8 1-11-3z"/><path d="M18 12l3-3v6z"/>',
   meat: '<path d="M5 14c-1-5 3-9 8-9 4 0 7 3 6 7-1 5-5 7-9 7-3 0-5-2-5-5z"/><path d="M8 13c0-3 2-5 5-5"/><path d="M17 16l4 4"/>',
   coffee: '<path d="M6 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M9 3c-1 1.5 1 2.5 0 4M13 3c-1 1.5 1 2.5 0 4"/>',
+  home: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/><path d="M16 6V4h2v3.5"/>',
   travel: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
   douse: '<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>',
   stand: '<path d="M12 4v12M6 10l6-6 6 6"/><path d="M5 20h14"/>',
@@ -925,12 +1029,114 @@ campMenu.addEventListener('click', (e) => {
   else if (k === 'tent') camp.pitchTent();
   else if (k === 'scope') camp.setTelescope();
   else if (k === 'travel') map.openTravel();
+  else if (k === 'home') setHomeMenu(true);
   else if (k === 'douse') actions.douseCamp();
   else if (k === 'stand') { stopRoast(); actions.endCamp(); }
   refreshContext();
 });
 ctxBtn.addEventListener('click', doContext);
 ctxAlt.addEventListener('click', (e) => doContext(e, ctxAlt));
+
+/* Home, from the Make wheel: a sheet of what you can do with a house and an igloo — build one (choose a plot first),
+   go on with it, raise the next tier, or take it down (asked first) */
+const homeMenu = document.createElement('div');
+homeMenu.id = 'homeMenu'; homeMenu.className = 'hud menu'; homeMenu.hidden = true;
+document.body.appendChild(homeMenu);
+const onSnow = () => biome(sample(P.x, P.z)) === 'snow' || winterAt(P.x, P.z) > 0.5;
+const nearHome = (rec, r) => !!rec && Math.hypot(rec.x - P.x, rec.z - P.z) < r;
+/** the wheel's line under Home */
+function homeLine() {
+  const h = homes.house, ig = homes.igloo;
+  if (!homesWrite() && !h && !ig) return tt('Sign in to build a home');
+  if (!h && !ig) return tt('A log house, or an igloo on snow');
+  const parts = [];
+  if (h) parts.push(h.stage >= 5 ? tt(TIERS[h.tier].name) : tt('{tier} {n}/5', { tier: tt(TIERS[h.tier].name), n: h.stage }));
+  if (ig) parts.push(ig.done ? tt('Igloo') : tt('Igloo · {n} blocks', { n: homes.iglooBlocks }));
+  return parts.join(' · ');
+}
+function homeRows() {
+  const rows = [], h = homes.house, ig = homes.igloo, signed = homesWrite(), ab = raft.aboard || vehicles.riding || glider.active;
+  const why = !signed ? tt('Sign in to build a home') : ab ? tt('Get off your ride first') : '';
+  if (homes.placing) rows.push(['placeCancel', tt('Stop choosing a plot'), tt('The stakes come up again'), false]);
+  // the house
+  if (!h) rows.push(['houseNew', tt('Build a log house'), why || (FREE_BUILD ? tt('Tier 1 · no materials needed for now') : tt('Tier 1 · {cost} in all · wood alone to begin', { cost: costText(tierCost(1)) })), !!why || !!homes.placing]);
+  else {
+    const st = homes.nextStep(), near = nearHome(h, PLOT_R.house + 2.5);
+    if (st) rows.push(['houseStep', tt('{tier} · step {n} of 5', { tier: tt(TIERS[h.tier].name), n: st.n }), near ? (FREE_BUILD ? tt(st.label) : tt('{step} · {cost}', { step: tt(st.label), cost: costText(st.cost) })) : tt('Next: {step} · go to your house to build it', { step: tt(st.label) }), false]);
+    else if (h.tier < 3) rows.push(['houseUp', tt('Raise it to a {name}', { name: tt(TIERS[h.tier + 1].name).toLowerCase() }), (FREE_BUILD ? tt('Tier {t} · step by step, no materials needed', { t: h.tier + 1 }) : tt('Tier {t} · {cost} in all, step by step', { t: h.tier + 1, cost: costText(tierCost(h.tier + 1)) })), false]);
+    else rows.push(['', tt('Your homestead is complete'), tt('Rest at its door any time'), true]);
+    rows.push(['houseDown', tt('Take down the house'), FREE_BUILD ? tt('The trees on the plot grow again') : tt('Half of what went into it comes back · the trees grow again'), false, true]);
+  }
+  // the igloo
+  if (!ig) rows.push(['iglooNew', tt('Build an igloo'), why || (onSnow() ? tt('Here on the snow · cut blocks and stack them') : tt('Only on snow: high peaks, or the meeting camps in winter')), !!why || !!homes.placing]);
+  else {
+    const near = nearHome(ig, PLOT_R.igloo + 2.5);
+    rows.push(['iglooGo', ig.done ? tt('Add to your igloo') : tt('Keep building your igloo'), near ? (ig.done ? tt('Closed: {n} blocks', { n: homes.iglooBlocks }) : tt('{n} blocks laid · close the walls and the roof', { n: homes.iglooBlocks })) : tt('Go to your igloo to build it'), false]);
+    rows.push(['iglooDown', tt('Take down the igloo'), tt('The snow goes back · the trees grow again'), false, true]);
+  }
+  return rows;
+}
+function renderHomeMenu() {
+  homeMenu.innerHTML = `<div class="hm-head"><b>${esc(tt('Home'))}</b><small>${esc(tt('Wood {w} · Iron ore {i} · Crystal {q}', { w: progress.count('wood'), i: progress.count('iron'), q: progress.count('quartz') }))}</small></div>`
+    + homeRows().map(([k, b, sm, off, danger]) => `<button type="button" class="mi${danger ? ' danger' : ''}" data-hk="${k}"${off ? ' disabled' : ''}><b>${esc(b)}</b><small>${esc(sm)}</small></button>`).join('');
+}
+function setHomeMenu(open) {
+  if (open) { renderHomeMenu(); setMenu(false); setEmoteMenu(false); setTravelMenu(false); }
+  homeMenu.hidden = !open;
+}
+homeMenu.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-hk]');
+  if (!b || b.disabled || !b.dataset.hk) return;
+  e.stopPropagation();
+  const k = b.dataset.hk, h = homes.house, ig = homes.igloo;
+  setHomeMenu(false);
+  emotes.stop();
+  if (k === 'placeCancel') homes.cancelPlacing();
+  else if (k === 'houseNew' || k === 'iglooNew') { if (!homesWrite()) progress.toast('Home', tt('Sign in to build a home'), tt('Homes stay in the world for everyone to see')); else homes.startPlacing(k === 'houseNew' ? 'house' : 'igloo'); }
+  else if (k === 'houseStep') { if (nearHome(h, PLOT_R.house + 2.5)) homes.buildStep(); else askTravel('house'); }
+  else if (k === 'houseUp') homes.upgrade();
+  else if (k === 'iglooGo') { if (nearHome(ig, PLOT_R.igloo + 2.5)) openIgloo(); else askTravel('igloo'); }
+  else if (k === 'houseDown' || k === 'iglooDown') askDemolish(k === 'houseDown' ? 'house' : 'igloo');
+  refreshContext();
+});
+// taking a home down: asked first
+const homeDlg = document.createElement('form');
+homeDlg.id = 'homeDlg'; homeDlg.className = 'hud dlg'; homeDlg.hidden = true;
+homeDlg.innerHTML = '<label><b></b><small></small></label><div class="dlg-row"><button type="button" class="no"></button><button type="submit" class="ok"></button></div>';
+document.body.appendChild(homeDlg);
+let demolishKind = '';
+function askDemolish(kind) {
+  demolishKind = kind;
+  homeDlg.querySelector('b').textContent = tt(kind === 'house' ? 'Take down your house?' : 'Take down your igloo?');
+  homeDlg.querySelector('small').textContent = kind === 'house' && !FREE_BUILD ? tt('It comes down for good. Half of what went into it comes back, and the trees on the plot grow again.') : tt('It comes down for good, and the trees on the plot grow again.');
+  homeDlg.querySelector('.no').textContent = tt('Cancel');
+  homeDlg.querySelector('.ok').textContent = tt('Take it down');
+  homeDlg.hidden = false; homeDlg.querySelector('.no').focus();
+}
+homeDlg.querySelector('.no').addEventListener('click', () => { homeDlg.hidden = true; demolishKind = ''; });
+homeDlg.addEventListener('submit', (e) => {
+  e.preventDefault(); homeDlg.hidden = true;
+  const kind = demolishKind; demolishKind = '';
+  if (kind && homes.demolish(kind)) { inventory.refresh(); saveAll(); }
+  refreshContext();
+});
+/** claim the plot under the stakes: a last word with the server first (someone may have built there just now) */
+let claiming = false;
+async function claimPlot() {
+  const sp = homes.placingSpot;
+  if (!sp || claiming) return;
+  if (!sp.ok) { homes.claim(); refreshContext(); return; } // (it says why not)
+  if (!homesWrite()) { progress.toast('Home', tt('Sign in to build a home'), tt('Homes stay in the world for everyone to see')); return; }
+  if (!NET_LOCAL) {
+    claiming = true;
+    const rows = await wdb.homesNear(sp.x, sp.z, 16);
+    claiming = false;
+    if (rows) for (const r of rows) if (!r.mine) homes.showOther(r);
+    if (!homes.recheckPlot()) { homes.claim(); refreshContext(); return; } // someone's home turned up there: it says so
+  }
+  if (homes.claim()) saveAll();
+  refreshContext();
+}
 document.getElementById('stClose').addEventListener('click', () => { camp.stopLooking(); refreshContext(); });
 // the telescope turned down onto the land: watch someone wander about (watcher.js)
 const watcher = createWatcher({
@@ -1009,6 +1215,13 @@ function renderTravel() {
     rows.push(['camp', '', tt('Go to a meeting camp'), at ? tt('You are at one now') : (camp0.n ? ttn(camp0.n, '{n} player there · {d}', '{n} players there · {d}', { d: kmOrM(camp0.d) }) : tt('Where everyone starts out · {d}', { d: kmOrM(camp0.d) })), at]);
   }
   if (camp.tent) rows.push(['tent', '', tt('Go to your tent'), tt('Back to where you pitched it'), false]);
+  // your house and igloo: go home from anywhere (your tent too, if you'd rather)
+  for (const [kind, rec] of [['house', homes.house], ['igloo', homes.igloo]]) {
+    if (!rec) continue;
+    const d = Math.hypot(rec.x - P.x, rec.z - P.z), here = d < PLOT_R[kind] + 4;
+    const what = kind === 'house' ? (rec.tier === 1 && rec.stage === 0 ? tt('Your plot') : tt(TIERS[rec.tier].name)) : tt('Igloo');
+    rows.push([kind, '', tt(kind === 'house' ? 'Go to your house' : 'Go to your igloo'), here ? tt('You are there now') : tt('{what} · {d}', { what, d: kmOrM(d) }), here]);
+  }
   if (friends.signedIn) {
     const on = friends.friends.filter((f) => f.at);
     for (const f of on.slice(0, 6)) rows.push(['friend', f.id, tt('Go to {name}', { name: f.name }), tt('Friend · Lv.{n} · {d}', { n: f.lvl, d: kmOrM(Math.hypot(f.at.x - P.x, f.at.z - P.z)) }), false]);
@@ -1034,6 +1247,8 @@ function askTravel(kind, id) {
   if (kind === 'friend' && !f) return;
   travelPick = { kind, id, name: f ? f.name : '' };
   const [title, line] = kind === 'tent' ? [tt('Travel to your tent?'), tt('You will leave this place and arrive at your tent.')]
+    : kind === 'house' ? [tt('Travel to your house?'), tt('You will leave this place and arrive at its door.')]
+    : kind === 'igloo' ? [tt('Travel to your igloo?'), tt('You will leave this place and arrive at its door.')]
     : kind === 'camp' ? [tt('Travel to a meeting camp?'), tt('You will leave this place and arrive at the busiest meeting camp.')]
       : [tt('Travel to {name}?', { name: f.name }), tt('You will leave this place and arrive next to {name}.', { name: f.name })];
   travelDlg.querySelector('b').textContent = title;
@@ -1046,6 +1261,7 @@ travelDlg.addEventListener('submit', (e) => {
   const t = travelPick; travelPick = null;
   if (!t) return;
   if (t.kind === 'tent') goToTent();
+  else if (t.kind === 'house' || t.kind === 'igloo') goHome(t.kind);
   else if (t.kind === 'camp') goToCamp();
   else goToFriend(t.id);
 });
@@ -1073,6 +1289,12 @@ function goToTent() {
   if (!t) return;
   // at the tent's door (it looks out along its face), turned toward the tent
   teleport(t.x + Math.sin(t.face) * 3, t.z + Math.cos(t.face) * 3, t.face + Math.PI, tt('You arrive at your tent'));
+}
+function goHome(kind) {
+  const a = homes.arrival(kind);
+  if (!a) return;
+  if (homes.placing) homes.cancelPlacing();
+  teleport(a.x, a.z, a.face, tt(kind === 'house' ? 'You arrive at your house' : 'You arrive at your igloo'));
 }
 function goToCamp() {
   const h = busiestCamp(net.onlinePeers, P.x, P.z), sp = h && spotNear(h);
@@ -1285,6 +1507,12 @@ function netEvent(m) {
     camp.showOther(m.from, m.by, m.tent && near(m.tent.x, m.tent.z) ? m.tent : null, m.scope && near(m.scope.x, m.scope.z) ? m.scope : null);
     for (const f of m.fires) if (f.lu > 0) netEvent({ type: 'fire', id: f.id, x: f.x, z: f.z, lu: serverNow() + Math.min(f.lu, 3600) * 1000, from: m.from, by: m.by });
     for (const g of m.signs) netEvent({ type: 'sign', id: g.id, x: g.x, z: g.z, f: g.f, tx: g.tx, from: m.from, by: m.by });
+    for (const h of m.homes || []) if (near(h.x, h.z)) homes.showOther({ ...h, name: m.by, owner: m.from });
+  } else if (m.type === 'home' && (m.k === 'house' || m.k === 'igloo') && near(m.x, m.z)) {
+    // someone's home going up (or changed) close by: the same as the server will soon have it
+    homes.showOther({ kind: m.k, x: m.x, z: m.z, face: m.f, tier: m.ti, stage: m.st, shape: m.sh, name: m.by, owner: m.from });
+  } else if (m.type === 'homeGone' && (m.k === 'house' || m.k === 'igloo') && Number.isFinite(m.x) && Number.isFinite(m.z)) {
+    homes.hideOther(m.k, m.x, m.z, m.from); // (only its owner can say so)
   } else if (m.type === 'gone') camp.hideOther(m.from);
   else if (m.type === 'catch' && m.big) progress.toast('Nearby', tt('{name} landed a {fish}!', { name: m.name, fish: tt(SPECIES[m.species].label) }), `${m.cm} cm`);
 }
@@ -1297,6 +1525,8 @@ function loadNearby(r) {
   for (const sg of r.signs) signs.add(sg);
   for (const f of [...fires.list]) if (f !== actions.fire && Math.hypot(f.x - P.x, f.z - P.z) > 900) fires.remove(f);
   signs.prune(P.x, P.z, 900);
+  if (r.homes) homes.sync(r.homes, r.box, r.full); // everyone's homes round here, whether they are about or not
+  homes.prune(P.x, P.z, 900);
 }
 /* region first-finders: the name shows under the place as it comes in at the side, then steps aside */
 let firstT = 0, firstFor = '';
@@ -1403,6 +1633,7 @@ function sounds(sky, dt) {
     ['rideMenu', 'rideBtn', () => vehicles.toggleMenu()],
     ['bag', 'bagBtn', () => inventory.close()],
     ['craft', null, () => crafting.close()],
+    ['homeMenu', null, () => setHomeMenu(false)],
   ];
   addEventListener('pointerdown', (e) => {
     if (document.body.classList.contains('tour-lock')) return;
@@ -1413,6 +1644,7 @@ function sounds(sky, dt) {
       const b = bid && $id(bid);
       if (b && b.contains(e.target)) continue; // its own button toggles it
       if ($id('travelDlg') && !$id('travelDlg').hidden && $id('travelDlg').contains(e.target)) continue; // a dialog it opened
+      if ($id('homeDlg') && !$id('homeDlg').hidden && $id('homeDlg').contains(e.target)) continue;
       close();
     }
   }, true);
@@ -1640,6 +1872,7 @@ $s('meNameForm').addEventListener('submit', (e) => {
     const n = cleanName(raw);
     if (!isClean(n)) { progress.toast('Name', tt('That name can’t be used'), tt('Others see it · try another')); return; }
     progress.setName(n); net.setMe({ name: n }); friends.saveProfile(); saveAll();
+    homes.rename(); for (const kind of ['house', 'igloo']) if (!NET_LOCAL && (kind === 'house' ? homes.house : homes.igloo)) pushHome(kind); // the name over your homes
     progress.toast('Name', tt('You are now {name}', { name: n }), '');
   }
   $s('meNameForm').hidden = true; $s('meName').hidden = false; $s('meEdit').hidden = false;
@@ -1686,6 +1919,7 @@ function step(now) {
   const minePose = mines.update(dt, now);
   const ruinPose = ruins.update(dt, now);
   const campPose = camp.update(dt, now);
+  const homePose = homes.update(dt, now); // raising the house (an axe at work), resting at home
   const lookPose = lookouts.update(dt, now);
   if ((lookouts.scoping || lookouts.lying) && inp.mag > 0.35) { lookouts.stop(); refreshContext(); } // walking off: up and away
   work.update(dt, P); // the build gauge: fills, and throws the work down if the walker wanders off
@@ -1700,7 +1934,7 @@ function step(now) {
   const emotePose = emotes.update(dt);
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
   if (actions.sitting && inp.mag > 0.35 && !coffee.active && !drinking.on && !feedback.active) { stopRoast(); actions.endCamp(); setMenu(false); refreshContext(); } // walking off: up from the fire
-  const frozen = tour.blocking || feedback.active || bottles.busy || bottles.writing || hunting.scoped || hunting.down || lookouts.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
+  const frozen = tour.blocking || feedback.active || bottles.busy || bottles.writing || hunting.scoped || hunting.down || lookouts.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || homes.busy || iglooGame.active || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
   let mag = frozen ? 0 : inp.mag;
   // the stick's frame: the camera's when you press it, then held for as long as you keep it down
   driverView.check();
@@ -1772,7 +2006,7 @@ function step(now) {
 
   // animate from actual ground speed so inertia and slopes show in the stride
   const hs = Math.hypot(P.vx, P.vz);
-  hero.animate(dt, P, hs, feedback.pose || bottles.pose || glidePose || lookPose || campPose || raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
+  hero.animate(dt, P, hs, feedback.pose || bottles.pose || glidePose || lookPose || campPose || homePose || raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
   raft.postUpdate(now, dt);
   roastStep();
   drinkStep(dt);
@@ -1802,15 +2036,20 @@ function step(now) {
   // third-person camera, kept above terrain
   // trees between hero and camera dissolve (see forestry.occlude)
   const headY = P.y + 1.3;
+  // choosing a plot for a home: the camera stands back and looks down a little, so the whole plot is in view
+  placeView += ((homes.placing ? 1 : 0) - placeView) * Math.min(1, dt * 2.5);
+  if (placeView < 0.002) placeView = 0;
+  const pitchNow = cam.pitch + (Math.max(cam.pitch, 0.66) - cam.pitch) * placeView;
+  const distNow = cam.dist + (Math.max(cam.dist, homes.placing === 'igloo' ? 11 : 17) - cam.dist) * placeView;
   // below the horizon the camera stays low behind the hiker and tilts up toward the sky instead of digging into the ground
-  const up = Math.max(0, -cam.pitch) / -PITCH_MIN; // 0..1 how far we're looking up
-  const orbit = cam.pitch > 0 ? cam.pitch : cam.pitch * 0.25;
+  const up = Math.max(0, -pitchNow) / -PITCH_MIN; // 0..1 how far we're looking up
+  const orbit = pitchNow > 0 ? pitchNow : pitchNow * 0.25;
   const ox = Math.sin(cam.yaw) * Math.cos(orbit), oy = Math.sin(orbit), oz = Math.cos(cam.yaw) * Math.cos(orbit);
   if (driverView.aim(dt, goingNow)) { // the driver's seat: the eye is where the head was, nothing between to fade
     const e = driverView.eye;
     forestry.occlude(dt, e.x, e.y, e.z, e.x, e.y, e.z);
   } else {
-    cam.cur += (Math.min(cam.dist, mines.cameraMax(), lookouts.cameraMax()) * (1 - 0.45 * up) - cam.cur) * Math.min(1, dt * 10);
+    cam.cur += (Math.min(distNow, mines.cameraMax(), lookouts.cameraMax()) * (1 - 0.45 * up) - cam.cur) * Math.min(1, dt * 10);
     const cx = P.x + ox * cam.cur, cz = P.z + oz * cam.cur;
     const cy = Math.max(headY + oy * cam.cur, Math.max(sample(cx, cz).h, 0) + 0.6);
     camera.position.set(cx, cy, cz);
@@ -1882,10 +2121,10 @@ function step(now) {
   tour.update(dt, hs, inp.run);
   socialTick(dt);
   autoRes(now);
-  if (!coffee.active) draw(now); // brewing: the coffee draws its own scene; the world's last frame waits behind it
+  if (!coffee.active && !iglooGame.active) draw(now); // brewing, stacking an igloo: they draw their own scene; the world's last frame waits behind
 }
 
-let socialT = 0, hudT = 0, radarT = 0;
+let socialT = 0, hudT = 0, radarT = 0, placeView = 0;
 const walksGreeted = new Set();
 const WALK_BLURB = { sequoia: 'A park of tall copper trees, two rows to a side', reeds: 'A path winding through a sea of silver grass', maple: 'Maples crowd in on every side' };
 const rmArrow = document.getElementById('rmArrow');
@@ -1981,6 +2220,8 @@ function begin(cont) {
   camp.setOwner(myName());
   camp.restore(); // a tent and a telescope left standing from last time
   models.whenReady(() => camp.restore());
+  homes.restore(); // your house and igloo (drawn once the house model is in)
+  syncMyHomes();
 }
 
 /* the clock (night and day turn without a word: the sky says it well enough) */
@@ -2164,7 +2405,7 @@ function idleCheck() {
 setInterval(idleCheck, 1000);
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') idleCheck(); }); // back after hours in the background
 
-store.onReload(() => { if (started) progress.load(); }); // another device's save arrived: play from it
+store.onReload(() => { if (started) { progress.load(); homes.reload(); } }); // another device's save arrived: play from it
 addEventListener('pagehide', () => { saveAll(); store.flush(); });
 /* a tab in the background (or a window covered by another) stops drawing frames, and with them would stop telling
    the others it is still here: a worker's tick (not slowed down like the page's own timers) keeps it saying so */

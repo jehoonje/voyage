@@ -107,7 +107,13 @@ export function createInput({ onJump, onMap, onLook, onZoom, onTap = () => {}, a
   $('mapBtn').addEventListener('click', onMap);
   $('radar').addEventListener('click', onMap); // the radar is the map, small: a tap opens it whole
 
+  // a finger whose lifting never reached us (an overlay came up over it, the page lost the pointer): let go of it
+  const reset = () => { if (joy.id !== null) joyRelease(); look.id = null; pinch.id = null; first.id = null; };
+  touch.addEventListener('lostpointercapture', end);
+  addEventListener('blur', reset);
+
   return {
+    reset,
     /** which thumbs are down right now (the first-visit walk hides its demo while you're doing it yourself) */
     get touching() { return { joy: joy.id !== null, look: look.id !== null }; },
     /** movement intent in screen space: x right, y down, mag 0..1 */
