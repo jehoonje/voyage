@@ -24,7 +24,7 @@ import { felled, poseTree } from './forestry.js';
 import { t as tt } from './i18n.js';
 import { decodeBlocks, blockCount, buildIglooFree, iglooSolids, iglooExtent, enclosure, SHAPE_RE, hasEntrance, entranceAt, ENTRANCE } from './iglooBlocks.js';
 
-export const HOUSE_R = 7.2, IGLOO_R = 4.4; // (an igloo is about 4.4 m across, and its entrance stands out a metre)
+export const HOUSE_R = 7.2, IGLOO_R = 5.8; // (a big igloo is about 8 m across, and its entrance stands out a metre)
 export const PLOT_R = { house: HOUSE_R, igloo: IGLOO_R };
 const STUFF = { wood: 'Wood', iron: 'Iron ore', quartz: 'Crystal', copper: 'Copper ore', coal: 'Coal' };
 /** the three tiers: each step's job and what it takes (tier 1 is wood alone: easy to begin) */
@@ -69,7 +69,7 @@ export function groundCheck(kind, x, z) {
   if (wet) return { ok: false, why: 'Too close to the water', y };
   if (beach) return { ok: false, why: 'Not on the beach', y };
   if (kind === 'igloo' && snowy < n * 0.8) return { ok: false, why: 'An igloo needs snow', y };
-  if (hi - lo > (kind === 'house' ? 1.25 : 0.5)) return { ok: false, why: 'Too steep here', y };
+  if (hi - lo > (kind === 'house' ? 1.25 : 0.8)) return { ok: false, why: 'Too steep here', y };
   return { ok: true, why: '', y };
 }
 
@@ -779,11 +779,11 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
   function cameraMax(x, z) {
     for (const rec of [mine.igloo, ...others.values()]) {
       if (!rec || rec.kind !== 'igloo' || !rec.shape) continue;
-      const dx = x - rec.x, dz = z - rec.z; if (dx * dx + dz * dz > 9) continue;
+      const dx = x - rec.x, dz = z - rec.z; if (dx * dx + dz * dz > 49) continue;
       if (!rec._in) { const bl = decodeBlocks(rec.shape); rec._in = { shape: rec.shape, r: bl.filter((b) => b.y < 0.1).reduce((m, b) => Math.max(m, Math.hypot(b.x, b.z)), 0) - 0.3 }; }
       if (rec._in.shape !== rec.shape) { rec._in = null; continue; }
       const r = Math.hypot(dx, dz);
-      if (rec._in.r > 1 && r < rec._in.r) return Math.max(0.9, rec._in.r - r + 0.4);
+      if (rec._in.r > 1 && r < rec._in.r) return Math.max(0.9, rec._in.r - r - 0.4);
     }
     return Infinity;
   }
