@@ -1896,5 +1896,16 @@ body.watching.scoping #ctxBtn{visibility:hidden} /* the spyglass's own Step back
 
 /* the igloo's Entrance button: lit while the porch is up */
 #igloo .ig-door{height:46px;padding:0 12px;white-space:nowrap;flex:none;margin-left:6px;border:2px solid rgba(255,255,255,.6);background:rgba(16,28,44,.3);color:#fff;font:400 16px/1 var(--display);cursor:pointer}
+#igloo .ig-auto{height:46px;padding:0 12px;white-space:nowrap;flex:none;border:2px solid rgba(255,255,255,.6);background:rgba(16,28,44,.3);color:#fff;font:400 16px/1 var(--display);cursor:pointer}
+#igloo .ig-auto.on{border-color:var(--amber,#f2b53c);color:var(--amber,#f2b53c)}
+#igloo .ig-auto:disabled:not(.on){opacity:.45;cursor:default}
+#igloo .ig-win{height:46px;padding:0 12px;white-space:nowrap;flex:none;border:2px solid rgba(255,255,255,.6);background:rgba(16,28,44,.3);color:#fff;font:400 16px/1 var(--display);cursor:pointer}
+#igloo .ig-win.on{background:#bfe4ff;border-color:#bfe4ff;color:#0a2236}
+#igloo .ig-door.nudge{border-color:var(--amber,#f2b53c);animation:ig-nudge 1.2s ease-in-out infinite}
+@keyframes ig-nudge{0%,100%{box-shadow:0 0 0 0 rgba(242,181,60,.7)}50%{box-shadow:0 0 0 7px rgba(242,181,60,0)}}
+@media (prefers-reduced-motion:reduce){#igloo .ig-door.nudge{animation:none}}
+#igloo .ig-guide.carry .ig-finger,#igloo .ig-guide.carry .ig-pulse,#igloo .ig-guide.slot .ig-pulse{display:none}
+@media (max-width:560px){#igloo .ig-foot{flex-wrap:wrap;row-gap:8px;gap:6px;padding-left:calc(10px + var(--sl));padding-right:calc(10px + var(--sr))}#igloo .ig-door,#igloo .ig-win,#igloo .ig-auto{order:-2;margin-left:0;padding:0 10px;font-size:15px;height:40px}#igloo .ig-gap{order:-1;flex-basis:100%;height:0}#igloo .ig-turn{width:42px}#igloo .ig-reset{width:42px;margin-left:0}#igloo .ig-count{margin-left:auto}#igloo .ig-done{padding:0 16px}}
+#igloo.ig-busy .ig-turn,#igloo.ig-busy .ig-reset,#igloo.ig-busy .ig-door{opacity:.45;pointer-events:none}
 #igloo .ig-door.on{background:var(--amber,#f2b53c);border-color:var(--amber,#f2b53c);color:#0a0a0a}
 #igloo .ig-done{white-space:nowrap;flex:none}
