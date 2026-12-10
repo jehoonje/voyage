@@ -822,6 +822,57 @@ body.tour-done #view{filter:brightness(.78) saturate(.75)}
 #crPanel{border-radius:0;background:rgba(10,10,10,.94);border-top:3px solid var(--amber)}
 .cr-head h2{font-family:var(--display);font-size:24px}
 #crRandom{border-radius:0;border:2px solid #fff;font-family:var(--display);font-size:14px}
+/* the wardrobe's two buttons beside Shuffle */
+.cr-head{gap:8px}
+.cr-acts{display:flex;gap:6px;flex:none}
+#crWardrobe,#crKeep{height:36px;padding:0 11px;border:2px solid var(--line-2);background:transparent;font-family:var(--display);font-size:14px;cursor:pointer;white-space:nowrap}
+#crWardrobe{border-color:var(--amber);color:var(--amber)}
+@media (max-width:420px){.cr-head h2{font-size:19px}#crWardrobe,#crKeep,#crRandom{padding:0 8px;font-size:13px}}
+
+/* ---------- the wardrobe as a lookbook (lookbook.js): five outfits, sliding past in depth ---------- */
+#lookbook{position:fixed;inset:0;z-index:40;background:radial-gradient(120% 80% at 50% 38%,#2b2f33 0%,#131517 60%,#0a0b0c 100%);opacity:0;transition:opacity .3s ease;color:#fff;-webkit-user-select:none;user-select:none}
+#lookbook.on{opacity:1}
+#lookbook[hidden]{display:none}
+#lookbook .lb-card{position:absolute;inset:0;display:flex;flex-direction:column}
+#lookbook .lb-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:calc(16px + var(--st)) calc(16px + var(--sr)) 4px calc(18px + var(--sl))}
+#lookbook .lb-head b{display:block;font:400 28px/1.05 var(--display);color:var(--amber)}
+#lookbook .lb-head small{display:block;margin-top:6px;font-size:13px;color:rgba(255,255,255,.72)}
+#lookbook .lb-x{flex:none}
+#lookbook .lb-stage{position:relative;flex:1;min-height:0;perspective:900px;touch-action:pan-y;outline:none;overflow:hidden;cursor:grab}
+#lookbook .lb-stage:active{cursor:grabbing}
+#lookbook .lb-track{position:absolute;inset:0;transform-style:preserve-3d}
+#lookbook .lb-look{position:absolute;left:50%;top:50%;width:min(62vw,300px,calc((100vh - 230px) * .62));aspect-ratio:5/7;padding:0;border:2px solid rgba(255,255,255,.22);
+  background:linear-gradient(180deg,#e9e4d6 0%,#cfd3c8 62%,#b9bfb1 100%);color:#1b1d1f;cursor:pointer;display:flex;flex-direction:column;align-items:stretch;overflow:hidden;
+  transition:transform .5s cubic-bezier(.2,.8,.2,1),opacity .5s ease,border-color .3s ease,box-shadow .3s ease;will-change:transform;box-shadow:0 18px 40px rgba(0,0,0,.45)}
+#lookbook .lb-track.still .lb-look{transition:none}
+#lookbook .lb-look.front{border-color:var(--amber);box-shadow:0 22px 50px rgba(0,0,0,.55),0 0 0 3px rgba(242,181,60,.35)}
+#lookbook .lb-look.empty{background:repeating-linear-gradient(135deg,#2a2e31 0 10px,#25282b 10px 20px);color:rgba(255,255,255,.6);border-style:dashed}
+#lookbook .lb-pic{position:relative;flex:1;min-height:0;display:grid;place-items:center}
+#lookbook .lb-pic img{width:100%;height:100%;object-fit:contain;object-position:50% 100%;pointer-events:none;-webkit-user-drag:none}
+#lookbook .lb-pic svg{width:42%;height:auto;opacity:.7}
+#lookbook .lb-pic em{position:absolute;left:0;right:0;bottom:16%;text-align:center;font-style:normal;font-size:14px}
+#lookbook .lb-name{flex:none;padding:9px 12px 11px;font:400 17px/1 var(--display);letter-spacing:.04em;text-align:left;background:rgba(10,10,10,.86);color:#fff}
+#lookbook .lb-look.empty .lb-name{background:rgba(0,0,0,.35)}
+#lookbook .lb-look.chosen{animation:lb-chosen .42s ease forwards}
+#lookbook .lb-look.saved::after{content:'';position:absolute;inset:0;background:rgba(242,181,60,.55);animation:lb-flash .9s ease forwards}
+@keyframes lb-chosen{to{transform:translate(-50%,-50%) scale(1.12);opacity:0}}
+@keyframes lb-flash{0%{opacity:0}25%{opacity:1}100%{opacity:0}}
+#lookbook .lb-spin{width:30px;height:30px;border:3px solid rgba(0,0,0,.18);border-top-color:#1b1d1f;border-radius:50%;animation:lb-turn .9s linear infinite}
+@keyframes lb-turn{to{transform:rotate(360deg)}}
+#lookbook .lb-nav{position:absolute;top:50%;transform:translateY(-50%);z-index:20;width:44px;height:64px;border:0;background:rgba(0,0,0,.35);color:#fff;font-size:30px;cursor:pointer}
+#lookbook .lb-nav.prev{left:calc(6px + var(--sl))}
+#lookbook .lb-nav.next{right:calc(6px + var(--sr))}
+#lookbook .lb-dots{display:flex;justify-content:center;gap:10px;padding:6px 0 4px}
+#lookbook .lb-dots button{width:9px;height:9px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.3);cursor:pointer;transition:transform .2s ease,background .2s ease}
+#lookbook .lb-dots button[aria-selected="true"]{background:var(--amber);transform:scale(1.35)}
+#lookbook .lb-foot{display:flex;gap:10px;padding:12px calc(16px + var(--sr)) calc(16px + var(--sb)) calc(16px + var(--sl))}
+#lookbook .lb-foot button{min-height:52px;font:400 18px/1 var(--display);cursor:pointer;border-radius:0}
+#lookbook .lb-alt{flex:1;border:2px solid #fff;background:transparent;color:#fff}
+#lookbook .lb-go{flex:1.4;border:2px solid var(--amber);background:var(--amber);color:#0a0a0a}
+#lookbook .lb-go:disabled{opacity:.42;cursor:default}
+#lookbook .lb-alt[hidden]{display:none}
+@media (max-height:520px){#lookbook .lb-head b{font-size:22px}#lookbook .lb-head{padding-top:calc(8px + var(--st))}#lookbook .lb-foot{padding-top:6px;padding-bottom:calc(8px + var(--sb))}#lookbook .lb-foot button{min-height:44px}#lookbook .lb-look{width:min(30vw,calc((100vh - 170px) * .62))}}
+@media (prefers-reduced-motion:reduce){#lookbook .lb-look{transition:opacity .2s ease}}
 #crTabs button{font-family:var(--display);font-size:16px}
 #crTabs button[aria-selected="true"]{border-bottom:3px solid var(--amber)}
 #crMotion{border-radius:0;background:rgba(10,10,10,.7)}
@@ -1735,3 +1786,49 @@ body.fight :is(#actFold,#campBtn,#rideBtn,#travelBtn,#emoteBtn,#lightBtn){visibi
   background:var(--amber);color:#0a0a0a;font-family:var(--display);font-size:15px;cursor:pointer}
 #scopeWatch[hidden]{display:none}
 body.watching.scoping #ctxBtn{visibility:hidden} /* the spyglass's own Step back: the watching bar has its own */
+
+/* ---- creator: the part being styled, undo/redo, zoom, turn hint, per-part shuffle ---- */
+#crHist{position:absolute;left:12px;top:calc(12px + var(--st));display:flex;gap:6px;z-index:2}
+#crHist button,#crZoom{height:40px;border:0;background:rgba(10,10,10,.62);color:#fff;cursor:pointer;display:grid;place-items:center;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+#crHist button{width:40px;padding:0}
+#crHist svg{width:20px;height:20px}
+#crHist button:disabled{opacity:.28;cursor:default}
+#crHist button:not(:disabled):active,#crZoom:active{transform:scale(.94)}
+#crZoom{position:absolute;right:12px;top:calc(12px + var(--st));padding:0 12px;font-family:var(--display);font-size:14px;z-index:2}
+#crZoom[hidden]{display:none}
+#crHint{position:absolute;left:50%;top:calc(66px + var(--st));transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:7px 14px;background:rgba(10,10,10,.55);color:#f3ead6;font-size:12.5px;white-space:nowrap;pointer-events:none;animation:cr-hint 2.4s ease-in-out infinite;transition:opacity .5s}
+#crHint b{font-weight:400}
+#crHint span{font-size:16px;opacity:.8}
+#crHint.gone{opacity:0}
+#crHint[hidden]{display:none}
+@keyframes cr-hint{0%,100%{transform:translateX(-50%)}25%{transform:translateX(calc(-50% - 6px))}75%{transform:translateX(calc(-50% + 6px))}}
+#crRandom{width:40px;height:36px;padding:0;display:grid;place-items:center}
+#crRandom svg{width:20px;height:20px}
+#crRandom.roll svg{animation:cr-roll .5s cubic-bezier(.3,1.4,.5,1)}
+@keyframes cr-roll{from{transform:rotate(-200deg) scale(.7)}to{transform:none}}
+#crBody section:first-child h3{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px}
+.cr-part-rand{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid var(--line-2);background:transparent;color:var(--ink);font-size:12.5px;cursor:pointer;flex:none}
+.cr-part-rand svg{width:15px;height:15px;transition:transform .3s}
+.cr-part-rand:active svg{transform:rotate(90deg)}
+#crBody{--fade-t:0px;--fade-b:0px;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 var(--fade-t),#000 calc(100% - var(--fade-b)),transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 var(--fade-t),#000 calc(100% - var(--fade-b)),transparent 100%)}
+#crBody.fade-t{--fade-t:22px}
+#crBody.fade-b{--fade-b:30px}
+.chip,.swc{transition:transform .12s ease,background-color .15s,border-color .15s}
+.chip:active,.swc:active{transform:scale(.94)}
+@media (min-width:760px) and (min-aspect-ratio:1/1){
+  #crHint{left:calc((100% - var(--panel-w)) / 2)}
+  #crZoom{right:calc(var(--panel-w) + 12px)}
+}
+/* short landscape phones: the panel is only ~390px tall, so the name and Set off share one row and the list gets the room */
+@media (orientation:landscape) and (max-height:520px){
+  .cr-head{padding:8px 14px 4px}
+  .cr-head h2{font-size:19px}
+  #crTabs button{height:38px}
+  .cr-foot{display:flex;align-items:center;gap:8px;padding:8px 14px calc(8px + var(--sb))}
+  .cr-name{flex:1;margin:0;min-width:0}
+  .cr-name > span{display:none}
+  .cr-name input{height:44px}
+  .cr-foot .go{width:auto;flex:none;height:44px;padding:0 16px;gap:12px;font-size:17px}
+  .cr-foot .go::after{border-left-width:11px;border-top-width:7px;border-bottom-width:7px}
+  #crHist button{width:36px;height:36px}#crZoom{height:36px}
+}
