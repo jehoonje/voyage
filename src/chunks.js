@@ -249,6 +249,21 @@ export class ChunkManager {
     }
   }
 
+  /** every standing tree within r of a point (a plot to be cleared before a house goes up), written into out */
+  treesWithin(px, pz, r, out = []) {
+    out.length = 0;
+    const ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK), n = Math.ceil(r / CHUNK);
+    for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
+      const c = this.chunks.get(ccx + i + ',' + (ccz + j));
+      if (!c) continue;
+      for (const t of c.trees.values()) {
+        if (t.hidden) continue;
+        if ((t.x - px) ** 2 + (t.z - pz) ** 2 <= r * r) out.push(t);
+      }
+    }
+    return out;
+  }
+
   /** tree record by key "wi,wj", if its chunk is loaded */
   treeAt(key) {
     const [wi, wj] = key.split(',').map(Number), gn = CHUNK / VEG_GRID;

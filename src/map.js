@@ -29,9 +29,22 @@ const bear = (dx, dz) => DIRS[((Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) 
 const whereIs = (kind, d, dx, dz) => tt('{name} · {d} {dir}', { name: tt(LANDMARK_NAME[kind]), d: far(d), dir: tt(bear(dx, dz)) });
 
 /**
- * extra: getCamps() → your camps [{ x, z, lit }], getSpotted() → other explorers' fires seen through a spyglass [{ x, z }], getSigns() → nearby signs, placeNote() → text about where you are,
+ * extra: getCamps() → your camps [{ x, z, lit }], getHomes() → homes about [{ kind, x, z, mine }], getSpotted() → other explorers' fires seen through a spyglass [{ x, z }], getSigns() → nearby signs, placeNote() → text about where you are,
  * onTravel(camp) → travel there (only offered while sitting at a fire, via openTravel)
  */
+/** a home's mark: a little house with a pitched roof, or an igloo's dome */
+function homeIcon(c, x, y, r, fill, kind, ink = true) {
+  c.beginPath();
+  if (kind === 'igloo') { c.moveTo(x - r, y + r * 0.55); c.arc(x, y + r * 0.55, r, Math.PI, 0); c.closePath(); }
+  else {
+    c.moveTo(x - r, y - r * 0.05); c.lineTo(x, y - r); c.lineTo(x + r, y - r * 0.05);
+    c.lineTo(x + r * 0.72, y - r * 0.05); c.lineTo(x + r * 0.72, y + r * 0.8); c.lineTo(x - r * 0.72, y + r * 0.8); c.lineTo(x - r * 0.72, y - r * 0.05);
+    c.closePath();
+  }
+  c.fillStyle = fill; c.fill();
+  if (ink) { c.lineWidth = 1.5; c.strokeStyle = '#1a1208'; c.stroke(); }
+}
+
 export function createMap(progress, getPlayer, extra = {}) {
   const $ = (id) => document.getElementById(id);
   const el = $('map'), cv = $('mapCv'), ctx = cv.getContext('2d');
@@ -317,6 +330,11 @@ export function createMap(progress, getPlayer, extra = {}) {
       ctx.lineWidth = 2; ctx.strokeStyle = travel ? '#f3ead6' : '#2a1a06'; ctx.stroke();
       if (c.lit) { ctx.beginPath(); ctx.moveTo(sx, sy - r * 0.7); ctx.quadraticCurveTo(sx + r * 0.5, sy, sx, sy + r * 0.45); ctx.quadraticCurveTo(sx - r * 0.5, sy, sx, sy - r * 0.7); ctx.fillStyle = '#ffd870'; ctx.fill(); }
     }
+    // homes: yours in amber, everyone else's in grey (a little house, or a dome for an igloo)
+    for (const hm of (extra.getHomes ? extra.getHomes() : [])) {
+      const [sx, sy] = toScreen(hm.x, hm.z);
+      homeIcon(ctx, sx, sy, travel ? 9 : 7, hm.mine ? '#f2b53c' : '#a3a3a3', hm.kind);
+    }
     // other explorers' fires, seen through a spyglass: a flame in a dashed ring
     for (const f of (extra.getSpotted ? extra.getSpotted() : [])) {
       const [sx, sy] = toScreen(f.x, f.z), r = 7;
@@ -535,6 +553,14 @@ export function createMap(progress, getPlayer, extra = {}) {
       rc.beginPath(); rc.arc(sx, sy, 9, 0, Math.PI * 2); rc.fillStyle = '#0a0a0a'; rc.fill();
       rc.beginPath(); rc.moveTo(sx, sy - 6); rc.quadraticCurveTo(sx + 5, sy, sx, sy + 5); rc.quadraticCurveTo(sx - 5, sy, sx, sy - 6);
       rc.fillStyle = c.lit ? '#f2b53c' : '#7a7a7a'; rc.fill();
+    }
+    // your homes
+    for (const hm of (extra.getHomes ? extra.getHomes() : [])) {
+      if (!hm.mine) continue;
+      const [sx, sy] = toR(hm.x, hm.z);
+      if (Math.hypot(sx - R, sy - R) > R - 8) continue;
+      rc.beginPath(); rc.arc(sx, sy, 9, 0, Math.PI * 2); rc.fillStyle = '#0a0a0a'; rc.fill();
+      homeIcon(rc, sx, sy, 5.5, '#f2b53c', hm.kind, false);
     }
     // landmarks: the ones you know as gold dots; the nearest unknown of each kind as a "?" (on the rim if it is farther)
     for (const kind of KINDS) {

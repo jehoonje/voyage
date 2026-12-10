@@ -69,6 +69,7 @@ export const MODEL_FILES = {
   treehouse: 'assets/models/treehouse.glb',
   hammock: 'assets/models/hammock.glb',
   spyglass: 'assets/models/spyglass.glb',
+  house: 'assets/models/house.glb', // tools/house.blend.py: a log house in three tiers of five steps (homes.js)
 };
 
 // the oaks' own bark and leaf materials (vegetation.js TREE_MAT), handed over by chunks.js: models made to stand
@@ -102,7 +103,7 @@ export function createModels(files = MODEL_FILES) {
   /* Not all at once: a few files at a time, the ones the first minutes need first (rides, the camp, rocks and
      flowers about you), the big ones of rarer places last; and any model the game asks for before its turn
      (make, has, size) jumps the queue. As more models come, this keeps the start quick on a slow phone. */
-  const LATE = ['treehouse', 'hammock', 'spyglass', 'stela', 'rowboat', 'motorboat', 'hovercraft', 'glyphPanel', 'altarStone', 'lintel', 'brazier', 'column', 'rubblePile', 'standingStone', 'mineEntrance', 'oreCart', 'trackPanel', 'iceCrystal', 'cairn'];
+  const LATE = ['treehouse', 'hammock', 'spyglass', 'stela', 'rowboat', 'motorboat', 'hovercraft', 'glyphPanel', 'altarStone', 'lintel', 'brazier', 'column', 'rubblePile', 'standingStone', 'mineEntrance', 'oreCart', 'trackPanel', 'iceCrystal', 'cairn', 'house'];
   const AT_ONCE = 4;
   let queue = [], active = 0;
   function start() {
