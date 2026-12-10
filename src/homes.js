@@ -308,6 +308,11 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     if (!blocks.length) { dressPlot(rec); return; }
     dropRing(rec);
     const ig = buildIglooFree(blocks, { done: rec.kind === 'igloo' && !!rec.done, entrance: hasEntrance(rec.shape), footing: true });
+    // a cutaway for when you're inside: everything above head height clipped off (world-space plane, its height set
+    // each frame by update: far up while you're outside, so nothing is cut)
+    rec.clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
+    ig.traverse((o) => { if (o.isMesh && o.material) { o.material = o.material.clone(); o.material.clippingPlanes = [rec.clipPlane]; } });
+    rec.winMat = ig.userData.windows ? ig.userData.windows.material : null;
     g.add(ig); rec.glow = ig.userData.glow || null; rec.pennant = ig.getObjectByName('pennant');
     let top = 0; for (const b of blocks) top = Math.max(top, b.y + 0.45);
     const tag = nameTag(rec.own ? tt('{name}\'s igloo', { name: me() || tt('Me') }) : tt('{name}\'s igloo', { name: rec.name || tt('Someone') }));
@@ -705,7 +710,17 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     }
     // windows warm at night; the doorway of an igloo glows; smoke from a finished chimney
     const nt = night();
-    { const w = windowMat().emissive; w.setRGB(0.09 + 0.75 * nt, 0.2 + 0.42 * nt, 0.29 + 0.05 * nt); } // (ice windows: cold blue by day, lamp-lit at night)
+    { const w = windowMat().emissive; w.setRGB(0.04 + 0.6 * nt, 0.08 + 0.34 * nt, 0.12 + 0.04 * nt); } // (ice windows: clear by day, lamp-lit at night)
+    // inside an igloo: its top is cut away (the camera looks down in); out again, it's whole
+    inIgloo = null;
+    for (const rec of [mine.igloo, ...others.values()]) {
+      if (!rec || rec.kind !== 'igloo' || !rec.clipPlane) continue;
+      if (rec.winMat) rec.winMat.emissive.copy(windowMat().emissive);
+      const k = insideOf(rec, P.x, P.z);
+      rec.cutK = (rec.cutK || 0) + ((k ? 1 : 0) - (rec.cutK || 0)) * Math.min(1, dt * 4);
+      if (k) inIgloo = rec;
+      rec.clipPlane.constant = rec.cutK > 0.01 ? rec.y + 1.95 + (1 - rec.cutK) * 6 : 1e6;
+    }
     for (const rec of [mine.house, mine.igloo, ...others.values()]) {
       if (!rec || !rec.g) continue;
       if (rec.kind === 'igloo' && rec.glow) rec.glow.material.opacity = 0.55 * nt;
@@ -805,19 +820,49 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
   }
 
   /** standing inside an igloo, the camera stays inside too (else the walls hide you): how far it may stand back */
-  function cameraMax(x, z) {
+  /** is (x, z) inside this igloo's walls */
+  function insideOf(rec, x, z) {
+    if (!rec.shape) return false;
+    const dx = x - rec.x, dz = z - rec.z; if (dx * dx + dz * dz > 900) return false;
+    if (!rec._in || rec._in.shape !== rec.shape) { const bl = decodeBlocks(rec.shape); rec._in = { shape: rec.shape, r: bl.filter((b) => b.y < 0.1).reduce((m, b) => Math.max(m, Math.hypot(b.x, b.z)), 0) - 0.3 }; }
+    return rec._in.r > 1 && Math.hypot(dx, dz) < rec._in.r;
+  }
+  let inIgloo = null;
+  /** how far the camera may stand back from you along (ox, oz) (its sideways step per metre back) before it would go into
+   *  an igloo's dome: walking out of one, the camera stays outside it behind you instead of inside looking at the wall
+   *  (inside, the top is cut away and the camera looks down in from above: no limit) */
+  function cameraMax(x, z, ox = 0, oz = 0) {
+    let best = Infinity;
+    const a = ox * ox + oz * oz; if (a < 1e-6) return best;
     for (const rec of [mine.igloo, ...others.values()]) {
-      if (!rec || rec.kind !== 'igloo' || !rec.shape) continue;
-      const dx = x - rec.x, dz = z - rec.z; if (dx * dx + dz * dz > 49) continue;
-      if (!rec._in) { const bl = decodeBlocks(rec.shape); rec._in = { shape: rec.shape, r: bl.filter((b) => b.y < 0.1).reduce((m, b) => Math.max(m, Math.hypot(b.x, b.z)), 0) - 0.3 }; }
-      if (rec._in.shape !== rec.shape) { rec._in = null; continue; }
-      const r = Math.hypot(dx, dz);
-      if (rec._in.r > 1 && r < rec._in.r) return Math.max(0.9, rec._in.r - r - 0.4);
+      if (!rec || rec.kind !== 'igloo' || !rec.shape || insideOf(rec, x, z)) continue;
+      const px = x - rec.x, pz = z - rec.z, R = rec._in ? rec._in.r + 0.6 : 0;
+      if (R < 1.5 || px * px + pz * pz > 400) continue;
+      const b = px * ox + pz * oz, c = px * px + pz * pz - R * R, disc = b * b - a * c;
+      if (disc <= 0) continue;
+      const s = (-b - Math.sqrt(disc)) / a;
+      if (s > 0) best = Math.min(best, Math.max(0.9, s - 0.35));
     }
-    return Infinity;
+    // and the porch, a box sticking out of the doorway (in the igloo's own frame)
+    for (const rec of [mine.igloo, ...others.values()]) {
+      if (!rec || rec.kind !== 'igloo' || !rec.shape || !hasEntrance(rec.shape) || insideOf(rec, x, z)) continue;
+      if (!rec._porch || rec._porch.shape !== rec.shape) { const sp = entranceSpan(decodeBlocks(rec.shape)); rec._porch = { shape: rec.shape, z0: sp.z0, z1: sp.front + 0.15, w: ENTRANCE.w / 2 + ENTRANCE.wall + 0.25 }; }
+      const c = Math.cos(rec.face), sn = Math.sin(rec.face), px = x - rec.x, pz = z - rec.z;
+      const lx = px * c - pz * sn, lz = px * sn + pz * c, dx = ox * c - oz * sn, dz = ox * sn + oz * c, q = rec._porch;
+      let t0 = 0, t1 = Infinity;
+      for (const [p0, d, lo, hi] of [[lx, dx, -q.w, q.w], [lz, dz, q.z0, q.z1]]) {
+        if (Math.abs(d) < 1e-9) { if (p0 < lo || p0 > hi) { t0 = Infinity; break; } continue; }
+        let a0 = (lo - p0) / d, a1 = (hi - p0) / d; if (a0 > a1) [a0, a1] = [a1, a0];
+        t0 = Math.max(t0, a0); t1 = Math.min(t1, a1);
+      }
+      if (t0 < t1 && t0 > 0) best = Math.min(best, Math.max(0.9, t0 - 0.3));
+    }
+    return best;
   }
   return {
     group, cameraMax,
+    /** inside an igloo now (its top cut away): the camera rises and comes in to look down into it */
+    get inIgloo() { return !!inIgloo; },
     get placing() { return placing ? placing.kind : ''; },
     get busy() { return !!job || !!restPhase; },
     get building() { return !!job; },

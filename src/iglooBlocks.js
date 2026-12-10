@@ -588,7 +588,7 @@ export function geoFor(b, n0 = 0) {
 /** clear ice for a window block: see-through, blue-white, glowing warm when the igloo is lit (emissive set by homes) */
 const WIN_MAT = { m: null };
 export function windowMat() {
-  if (!WIN_MAT.m) WIN_MAT.m = new THREE.MeshLambertMaterial({ color: 0xbfe4ff, emissive: 0x16324a, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
+  if (!WIN_MAT.m) WIN_MAT.m = new THREE.MeshLambertMaterial({ color: 0xe6f6ff, emissive: 0x0a1822, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide }); // (nearly clear: from inside you see out)
   return WIN_MAT.m;
 }
 /** the outline of a block's shape (for the guide's pale places), kept with the shape */
