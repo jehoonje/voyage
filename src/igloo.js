@@ -9,7 +9,7 @@
 // (iglooBlocks.js works out what stands). Close the walls and the roof and it is done. A laid block with nothing on it
 // can be dragged off again. Walk round it with the arrows, or drag the sky (up and down to look from higher).
 import * as THREE from 'three';
-import { BL, QUARRY, BUILD_R, DOOR, MAX_BLOCKS, place, unstable, restingOn, enclosure, encodeBlocks, decodeBlocks, blockGeo, blockMatrix, lenOf, nextSlots, geoFor, baseRing, slotEdgesFor, entranceGeo, entranceAt, entranceSpan, hasEntrance } from './iglooBlocks.js';
+import { BL, QUARRY, BUILD_R, DOOR, MAX_BLOCKS, place, unstable, restingOn, enclosure, encodeBlocks, decodeBlocks, blockGeo, blockMatrix, lenOf, nextSlots, freeSlots, windowMat, ringAt, geoFor, baseRing, slotEdgesFor, entranceGeo, entranceAt, entranceSpan, hasEntrance } from './iglooBlocks.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -39,6 +39,7 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
         <button type="button" class="ig-turn" data-d="1" aria-label="${tt('Walk round to the right')}">▶</button>
         <button type="button" class="ig-reset" aria-label="${tt('Knock it all down')}">↺</button>
         <button type="button" class="ig-door" aria-pressed="false">${tt('Entrance')}</button>
+        <button type="button" class="ig-win" aria-pressed="false">${tt('Window')}</button>
         <button type="button" class="ig-auto">${tt('Auto-build')}</button>
         <span class="ig-gap"></span>
         <span class="ig-count"></span>
@@ -181,16 +182,18 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
   let drag = null;     // { id, x, y, kind: 'saw' | 'sky' | 'carry', start, view0, elev0 }
   let waiting = null;  // a block cut and lifted out, lying on the snow: { mesh, l }
   let carry = null;    // { mesh, l, vel, q, target, cand }
+  let winMode = false; // tapping a wall block turns it into a window of clear ice (and back)
+  let free = [];       // every place a block can go now (freeSlots): a carried block near one goes straight into it
   let auto = null; // auto-build under way: { t (till the next block), n (blocks so far) }
   let closed = false, cutThisTime = 0, placedThisTime = 0, note = '', noteT = 0, cascadeT = 0;
   let sug = { kind: '', slots: [] }; // where the next blocks go
   const flying = [];   // blocks swinging into place: { mesh, b, from, fromQ, t }
   const falling = [];  // blocks toppling and falling: { mesh, phase, pivot, axis, th, om, p0, q0, vel, spin }
   const play = (name, o) => { if (sfx) try { sfx.play(name, o); } catch { /* no sound */ } };
-  const blockMesh = (geo) => { const m = new THREE.Mesh(geo, R.blockMat); m.castShadow = m.receiveShadow = true; return m; };
+  const blockMesh = (geo, win = false) => { const m = new THREE.Mesh(geo, win ? windowMat() : R.blockMat); m.castShadow = !win; m.receiveShadow = true; if (win) m.renderOrder = 1; return m; };
   const poseOf = (m, b) => { blockMatrix(b, m.matrix); m.matrix.decompose(m.position, m.quaternion, m.scale); return m; };
   function addLaid(b, fresh = false) {
-    const m = poseOf(blockMesh(fresh ? blockGeo(lenOf(b)) : geoFor(b, baseRing(blocks.concat([b])))), b); m.userData.b = b;
+    const m = poseOf(blockMesh(fresh ? blockGeo(lenOf(b)) : geoFor(b, baseRing(blocks.concat([b]))), !!b.win), b); m.userData.b = b;
     blocks.push(b); meshes.push(m); R.laid.add(m);
     return m;
   }
@@ -216,7 +219,9 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
   function words() {
     const n = blocks.length;
     $('.ig-count').textContent = tt('Blocks {n}', { n });
-    $('.ig-done').disabled = !closed || !!auto;
+    $('.ig-done').disabled = !closed || !entrance || !!auto;
+    $('.ig-door').classList.toggle('nudge', closed && !entrance && !auto);
+    $('.ig-win').classList.toggle('on', winMode); $('.ig-win').setAttribute('aria-pressed', String(winMode));
     $('.ig-auto').disabled = closed || !!auto; $('.ig-auto').classList.toggle('on', !!auto);
     root.classList.toggle('ig-busy', !!auto);
     let h;
@@ -224,7 +229,8 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     else if (drag && drag.kind === 'saw') h = tt('Saw along the snow, then let go');
     else if (carry) h = carry.cand ? (carry.cand.ok ? tt('Let go to set it here') : tt(carry.cand.why)) : tt('Bring it into the circle');
     else if (waiting) h = tt('Drag the block into the circle and let go');
-    else if (closed) h = tt('Walls and roof are closed! Tap Done');
+    else if (winMode) h = tt('Tap a wall block to make it a window · tap again to undo');
+    else if (closed) h = entrance ? tt('Walls and roof are closed! Tap Done') : tt('Put up the entrance to finish');
     else if (!n) h = tt('Drag along the snow in the dotted ring to saw a block');
     else if (sug.kind === 'cap') h = tt('Nearly there: two blocks across the top close it');
     else h = tt('Fill the pale places · each ring a step further in, until the roof closes');
@@ -238,12 +244,12 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     const was = closed;
     closed = enclosure(blocks).closed && !falling.length;
     if (closed && !was) {
-      say(tt('Walls and roof are closed! Tap Done'), 4);
+      say(entrance ? tt('Walls and roof are closed! Tap Done') : tt('Walls and roof are closed! Put up the entrance to finish'), 4);
       for (let k = 0; k < 3; k++) puff(new THREE.Vector3(0, topH + 0.2, 0), 9, 1.4);
       play('pluck', { rate: 0.8 });
     }
   }
-  function changed() { sug = nextSlots(blocks); checkClosed(); showEntrance(); words(); onChange(shape()); }
+  function changed() { sug = nextSlots(blocks); free = auto ? [] : freeSlots(blocks); checkClosed(); showEntrance(); words(); onChange(shape()); }
   /** what can't stand now falls (and then whatever that leaves without a footing, a moment later) */
   function settle() {
     const u = unstable(blocks);
@@ -275,6 +281,17 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     if (waiting && ray.intersectObject(waiting.mesh, false).length) { startCarry(waiting.mesh, waiting.l, null); waiting = null; drag = { ...base, kind: 'carry' }; return; }
     // a laid block: take it back off, if nothing rests on it
     const hit = ray.intersectObjects(meshes, false)[0];
+    if (winMode) { // (or, making windows: turn it to clear ice, or back to snow)
+      const i = hit ? meshes.indexOf(hit.object) : -1, b = i >= 0 ? blocks[i] : null;
+      if (b && ringAt(b)) {
+        if (b.win) delete b.win; else b.win = true;
+        hit.object.material = b.win ? windowMat() : R.blockMat; hit.object.castShadow = !b.win; hit.object.renderOrder = b.win ? 1 : 0;
+        hit.object.userData.land = 0.2; puff(hit.point, 4, 0.7); play('pluck', { rate: b.win ? 1.6 : 1.1, vol: 0.7 });
+        changed();
+      } else if (b) say(tt('The top stays snow'), 1.5);
+      drag = { ...base, kind: 'sky', view0: viewWant, elev0: elevWant };
+      return;
+    }
     if (hit) {
       const i = meshes.indexOf(hit.object);
       if (i >= 0 && !restingOn(blocks, i).length) {
@@ -339,7 +356,8 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     say(tt(entrance ? 'The entrance is up · walk in upright' : 'The entrance is down'), 2.5);
     changed();
   });
-  $('.ig-done').addEventListener('click', () => { if (closed) close(true); });
+  $('.ig-done').addEventListener('click', () => { if (closed && entrance) close(true); });
+  $('.ig-win').addEventListener('click', (e) => { e.stopPropagation(); if (auto) return; winMode = !winMode; if (winMode && carry) winMode = false; say(winMode ? tt('Tap a wall block to make it a window · tap again to undo') : '', winMode ? 3 : 0); words(); });
   $('.ig-x').addEventListener('click', () => close(false));
   addEventListener('keydown', (e) => {
     if (!open_) return;
@@ -375,6 +393,18 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
   }
   /** where the block would go from here: set on whatever the finger points at (the snow in the circle, a block's top,
    *  or beside a block's face), then turned, slid snug and dropped onto its footing (iglooBlocks.place) */
+  /** the free place whose middle is nearest the finger on screen, within a thumb's width of it (or null) */
+  function nearestFree(e) {
+    const r = cv.getBoundingClientRect(), reach = Math.max(44, Math.min(r.width, r.height) * 0.09);
+    let best = null, bd = reach;
+    for (const b of free) {
+      V.set(b.x, b.y + BL.H / 2, b.z).project(R.camera);
+      if (V.z > 1) continue;
+      const d = Math.hypot(r.left + (V.x + 1) / 2 * r.width - e.clientX, r.top + (1 - V.y) / 2 * r.height - e.clientY);
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best;
+  }
   function aimCarry(e) {
     rayAt(e);
     const hit = ray.intersectObjects(meshes, false)[0];
@@ -392,8 +422,12 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
       const p = ray.ray.intersectPlane(groundPlane, V);
       if (p && Math.hypot(p.x, p.z) < BUILD_R + 0.9) want = { x: p.x, z: p.z, y: 0 };
     }
+    // near a free place on screen (a gap in a course, the block over the doorway, the next place up): straight into it
+    const snap = nearestFree(e);
+    if (snap) want = { x: snap.x, z: snap.z, y: snap.y, yaw: snap.yaw };
     if (want) {
-      want.l = carry.l; want.yaw = view;
+      if (!snap) want.yaw = view;
+      want.l = carry.l;
       carry.cand = place(blocks, want);
       const b = carry.cand.b;
       poseOf(R.ghost, b); R.ghost.material = carry.cand.ok ? R.ghostOk : R.ghostBad; R.ghost.visible = true;
@@ -412,6 +446,7 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     const c = carry; carry = null;
     R.ghost.visible = false;
     if (c.cand && c.cand.ok) {
+      if (c.from && c.from.win) c.cand.b.win = true; // (a window stays a window, moved)
       flying.push({ mesh: c.mesh, b: c.cand.b, from: c.mesh.position.clone(), fromQ: c.mesh.quaternion.clone(), t: 0 });
     } else {
       // nowhere it can go: down into the snow, and it breaks
@@ -447,7 +482,7 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     if (carry) { R.scene.remove(carry.mesh); carry = null; R.ghost.visible = false; }
     if (waiting) { R.scene.remove(waiting.mesh); waiting = null; }
     drag = null;
-    auto = { t: 0.15, n: 0 };
+    winMode = false; auto = { t: 0.15, n: 0 };
     say(tt('Building it for you…'), 3);
     play('chop', { rate: 0.6 });
     words();
@@ -476,7 +511,8 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
   }
   function endAuto() {
     const done = closed;
-    auto = null;
+    auto = null; changed();
+    if (done && !entrance) { entrance = true; const z = entranceSpan(blocks).front - 1; for (let k = 0; k < 3; k++) puff(new THREE.Vector3(0, 0.6 + k * 0.6, z + 0.5), 6, 0.9); play('chop', { rate: 0.5, vol: 0.8 }); bump = 1; changed(); say(tt('The entrance is up · walk in upright') + ' · ' + tt('Tap Done'), 4); }
     if (!done) say(tt('It can’t finish this one by itself · knock it down to start again'), 3.5);
     words();
   }
@@ -710,7 +746,7 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
   function open(shapeStr = '') {
     if (!R) build();
     blocks = decodeBlocks(shapeStr); relay(); entrance = hasEntrance(shapeStr); showEntrance();
-    carry = null; drag = null; waiting = null; auto = null; flying.length = 0; falling.length = 0; last = 0; note = ''; cascadeT = 0;
+    carry = null; drag = null; waiting = null; auto = null; winMode = false; flying.length = 0; falling.length = 0; last = 0; note = ''; cascadeT = 0;
     R.ghost.visible = false;
     while (R.hollows.children.length) { const o = R.hollows.children[0]; R.hollows.remove(o); o.geometry.dispose(); }
     view = viewWant = 0; elev = elevWant = 0.3; bump = 0; topH = 0;

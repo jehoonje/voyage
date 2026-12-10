@@ -22,7 +22,7 @@ import { models } from './glb.js';
 import { sample, biome, winterAt } from './world.js';
 import { felled, poseTree } from './forestry.js';
 import { t as tt } from './i18n.js';
-import { decodeBlocks, blockCount, buildIglooFree, iglooSolids, iglooExtent, enclosure, SHAPE_RE, hasEntrance, entranceAt, entranceSpan, ENTRANCE } from './iglooBlocks.js';
+import { decodeBlocks, blockCount, buildIglooFree, iglooSolids, iglooExtent, enclosure, SHAPE_RE, hasEntrance, entranceAt, entranceSpan, ENTRANCE, windowMat } from './iglooBlocks.js';
 
 export const HOUSE_R = 7.2, IGLOO_R = 5.8; // (a big igloo is about 8 m across, and its entrance stands out a metre)
 export const PLOT_R = { house: HOUSE_R, igloo: IGLOO_R };
@@ -705,6 +705,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     }
     // windows warm at night; the doorway of an igloo glows; smoke from a finished chimney
     const nt = night();
+    { const w = windowMat().emissive; w.setRGB(0.09 + 0.75 * nt, 0.2 + 0.42 * nt, 0.29 + 0.05 * nt); } // (ice windows: cold blue by day, lamp-lit at night)
     for (const rec of [mine.house, mine.igloo, ...others.values()]) {
       if (!rec || !rec.g) continue;
       if (rec.kind === 'igloo' && rec.glow) rec.glow.material.opacity = 0.55 * nt;

@@ -229,17 +229,32 @@ function keystone(blocks, b) {
  * there now); when every course is full, the next one up, a ring further in (or the two caps over the middle).
  * → { kind: 'start' | 'ring' | 'up' | 'cap' | '', y, n, slots: [block…] (nearest the last one laid first) }
  */
+/** the places free on ring n at height y (n 0: the two caps), where a block set exactly there stays exactly there */
+function fitsAt(blocks, y, n) {
+  const out = [], seen = new Set();
+  const want = n ? Array.from({ length: n }, (_, j) => slotNear(Math.sin(j * 2 * Math.PI / n) * ringOf(n).R, Math.cos(j * 2 * Math.PI / n) * ringOf(n).R, { rings: [n], j }))
+    : [1, -1].map((k) => slotNear(0, 0, { rings: [], k }));
+  for (const sl of want) {
+    const r = place(blocks, { x: sl.x, z: sl.z, y, yaw: sl.yaw });
+    const key = r.b.x + ',' + r.b.z;
+    if (r.ok && Math.abs(r.b.y - y) < 0.02 && Math.hypot(r.b.x - sl.x, r.b.z - sl.z) < 0.03 && !seen.has(key)) { seen.add(key); out.push(r.b); }
+  }
+  return out;
+}
+/** every place a block can go now and stay exactly there: the gaps in each course (a block knocked out, the one over
+ *  the doorway) and the next course up (or the caps) — for setting a carried block straight into one */
+export function freeSlots(blocks) {
+  const out = [], seen = new Set(), add = (list) => { for (const b of list) { const k = b.x + ',' + b.y + ',' + b.z; if (!seen.has(k)) { seen.add(k); out.push(b); } } };
+  const courses = new Map();
+  for (const b of blocks) { const k = Math.round(b.y / BL.H); if (!courses.has(k)) courses.set(k, []); courses.get(k).push(b); }
+  for (const [k, list] of courses) { const rs = list.map(ringAt).filter(Boolean); add(fitsAt(blocks, k * BL.H, rs.length ? mode(rs) : 0)); }
+  add(nextSlots(blocks).slots);
+  return out;
+}
 export function nextSlots(blocks) {
   const last = blocks[blocks.length - 1] || { x: 0, z: 1 };
   const fits = (y, n) => {
-    const out = [], seen = new Set();
-    const want = n ? Array.from({ length: n }, (_, j) => slotNear(Math.sin(j * 2 * Math.PI / n) * ringOf(n).R, Math.cos(j * 2 * Math.PI / n) * ringOf(n).R, { rings: [n], j }))
-      : [1, -1].map((k) => slotNear(0, 0, { rings: [], k }));
-    for (const sl of want) {
-      const r = place(blocks, { x: sl.x, z: sl.z, y, yaw: sl.yaw });
-      const key = r.b.x + ',' + r.b.z;
-      if (r.ok && Math.abs(r.b.y - y) < 0.02 && Math.hypot(r.b.x - sl.x, r.b.z - sl.z) < 0.03 && !seen.has(key)) { seen.add(key); out.push(r.b); }
-    }
+    const out = fitsAt(blocks, y, n);
     const a0 = Math.atan2(last.x, last.z), off = (b) => Math.abs(Math.atan2(Math.sin(Math.atan2(b.x, b.z) - a0), Math.cos(Math.atan2(b.x, b.z) - a0)));
     return out.sort((p, q) => off(p) - off(q));
   };
@@ -408,7 +423,7 @@ export const SHAPE_RE = /^(?:[0-9a-f]{1,32}|w[A-Za-z0-9_-]{0,1920})$/;
 /** 'w' + eight characters a block: x and z in cm (12 bits each, about the middle), its foot in cm (10), its turn (8),
  *  its length (6: 0.5 m and 2 cm steps). The entrance, when there is one, is one more record of eight with the length
  *  code 63 (no block is that long), so it fits in the same field. */
-const ENTRANCE_CODE = 63;
+const ENTRANCE_CODE = 63, WINDOW_CODE = 62; // (a window: a block of clear ice, a whole block long)
 export function encodeBlocks(blocks, { entrance = false } = {}) {
   let s = 'w';
   for (const b of blocks.slice(0, MAX_BLOCKS - (entrance ? 1 : 0))) {
@@ -416,7 +431,7 @@ export function encodeBlocks(blocks, { entrance = false } = {}) {
     const y = Math.max(0, Math.min(1023, Math.round(b.y * 100)));
     const t = ((Math.round((b.yaw / (Math.PI * 2)) * 256) % 256) + 256) % 256;
     const l = Math.max(0, Math.min(63, Math.round((lenOf(b) - BL.MIN) / 0.02)));
-    s += put24((x << 12) | z) + put24((y << 14) | (t << 6) | Math.min(l, ENTRANCE_CODE - 1));
+    s += put24((x << 12) | z) + put24((y << 14) | (t << 6) | (b.win ? WINDOW_CODE : Math.min(l, WINDOW_CODE - 1)));
   }
   if (entrance) s += put24((2048 << 12) | 2048) + put24(ENTRANCE_CODE);
   return s;
@@ -434,7 +449,10 @@ export function decodeBlocks(shape) {
   for (let i = 1; i + 8 <= shape.length; i += 8) {
     const a = get24(shape, i), c = get24(shape, i + 4);
     if ((c & 63) === ENTRANCE_CODE) continue; // (the entrance: hasEntrance)
-    out.push({ x: ((a >> 12) - 2048) / 100, z: ((a & 4095) - 2048) / 100, y: (c >> 14) / 100, yaw: (((c >> 6) & 255) / 256) * Math.PI * 2, l: +(BL.MIN + (c & 63) * 0.02).toFixed(2) });
+    const win = (c & 63) === WINDOW_CODE;
+    const b = { x: ((a >> 12) - 2048) / 100, z: ((a & 4095) - 2048) / 100, y: (c >> 14) / 100, yaw: (((c >> 6) & 255) / 256) * Math.PI * 2, l: win ? BL.L : +(BL.MIN + (c & 63) * 0.02).toFixed(2) };
+    if (win) b.win = true;
+    out.push(b);
   }
   return out;
 }
@@ -567,6 +585,12 @@ export function geoFor(b, n0 = 0) {
   }
   return blockGeo(lenOf(b));
 }
+/** clear ice for a window block: see-through, blue-white, glowing warm when the igloo is lit (emissive set by homes) */
+const WIN_MAT = { m: null };
+export function windowMat() {
+  if (!WIN_MAT.m) WIN_MAT.m = new THREE.MeshLambertMaterial({ color: 0xbfe4ff, emissive: 0x16324a, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
+  return WIN_MAT.m;
+}
 /** the outline of a block's shape (for the guide's pale places), kept with the shape */
 const EDGES = new WeakMap();
 export function slotEdgesFor(g) {
@@ -655,8 +679,10 @@ export function buildIglooFree(blocks, { flag = true, done = false, entrance = f
         const sill = new THREE.BoxGeometry(w + 0.02, FD, depth + 0.1).toNonIndexed(); sill.translate(0, -FD / 2 - 0.01, z0 + depth / 2); geos.push(tint(sill, () => [0.9, 0.94, 1]));
       }
     }
+    const wins = [];
     blocks.forEach((b, k) => {
       const q = geoFor(b, n0).clone(); q.applyMatrix4(blockMatrix(b, m));
+      if (b.win) { wins.push(q); return; }
       const tone = 0.95 + ((Math.sin(k * 12.9898 + b.x * 78.233) * 43758.5453) % 1 + 1) % 1 * 0.07; // each block a shade of its own
       const c = q.attributes.color; for (let i = 0; i < c.count; i++) c.setXYZ(i, Math.min(1, c.getX(i) * tone), Math.min(1, c.getY(i) * tone), Math.min(1, c.getZ(i) * tone));
       geos.push(q);
@@ -666,6 +692,12 @@ export function buildIglooFree(blocks, { flag = true, done = false, entrance = f
     const mesh = new THREE.Mesh(geo, snowMat()); mesh.castShadow = mesh.receiveShadow = true; mesh.name = 'iglooBlocks';
     const ink = new THREE.Mesh(geo, outlineMat()); ink.onBeforeRender = outlineBefore; ink.name = 'iglooInk';
     g.add(mesh, ink);
+    if (wins.length) { // the windows: clear ice, lit from inside at night (userData.windows)
+      const wg = merge(wins); wins.forEach((q) => q.dispose());
+      const wm = new THREE.Mesh(wg, windowMat()); wm.name = 'iglooWindows'; wm.renderOrder = 1;
+      const wi = new THREE.Mesh(wg, outlineMat()); wi.onBeforeRender = outlineBefore;
+      g.add(wm, wi); g.userData.windows = wm;
+    }
   }
   const { far, door } = iglooExtent(blocks);
   const shade = new THREE.Mesh(new THREE.RingGeometry(Math.max(0.3, far - 0.4), far + 0.5, 40), M.shade);
