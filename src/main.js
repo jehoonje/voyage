@@ -2119,7 +2119,7 @@ function step(now) {
     const e = driverView.eye;
     forestry.occlude(dt, e.x, e.y, e.z, e.x, e.y, e.z);
   } else {
-    cam.cur += (Math.min(distNow, mines.cameraMax(), lookouts.cameraMax()) * (1 - 0.45 * up) - cam.cur) * Math.min(1, dt * 10);
+    cam.cur += (Math.min(distNow, mines.cameraMax(), lookouts.cameraMax(), homes.cameraMax(P.x, P.z)) * (1 - 0.45 * up) - cam.cur) * Math.min(1, dt * 10);
     const cx = P.x + ox * cam.cur, cz = P.z + oz * cam.cur;
     const cy = Math.max(headY + oy * cam.cur, Math.max(sample(cx, cz).h, 0) + 0.6);
     camera.position.set(cx, cy, cz);

@@ -2,7 +2,7 @@
 // tiers and plots.
 //   node tools/homes-test.mjs
 import assert from 'assert';
-import { BL, DOOR, RINGS, place, unstable, restingOn, enclosure, encodeBlocks, decodeBlocks, blockCount, cutLength, nextSlots, SHAPE_RE, buildIglooFree, iglooSolids, iglooExtent } from '../src/iglooBlocks.js';
+import { BL, DOOR, RINGS, START_N, hasEntrance, entranceAt, ENTRANCE, carvedGeo, geoFor, place, unstable, restingOn, enclosure, encodeBlocks, decodeBlocks, blockCount, cutLength, nextSlots, SHAPE_RE, buildIglooFree, iglooSolids, iglooExtent } from '../src/iglooBlocks.js';
 import { TIERS, tierCost, costText, groundCheck, HOUSE_R, IGLOO_R, PLOT_R, FREE_BUILD } from '../src/homes.js';
 import { sample, biome } from '../src/world.js';
 
@@ -40,7 +40,7 @@ ok(restingOn(tower, 0).length === 1 && !restingOn(tower, 1).length, 'what rests 
 ok(cutLength(0.83) === 0.84, '(older igloos keep the lengths they were cut)');
 // a whole dome by the help alone: each time the first place it offers, from nothing until it is closed
 const d = [], kinds = new Set();
-for (let guard = 0; guard < 80 && !enclosure(d).closed; guard++) {
+for (let guard = 0; guard < 260 && !enclosure(d).closed; guard++) {
   const s = nextSlots(d); if (!s.slots.length) break; kinds.add(s.kind);
   const b = s.slots[0], r = place(d, { x: b.x, z: b.z, y: b.y, yaw: b.yaw });
   if (!r.ok) break; d.push(r.b); if (unstable(d).length) break;
@@ -48,13 +48,13 @@ for (let guard = 0; guard < 80 && !enclosure(d).closed; guard++) {
 ok(!unstable(d).length && ['start', 'ring', 'up', 'cap'].every((k) => kinds.has(k)), `following the help, a dome goes up ring by ring and stands (${d.length} blocks)`);
 const e = enclosure(d);
 ok(e.closed && e.roof > 1.25, `and it is closed (walls ${(e.walls * 100).toFixed(0)}%, roof ${e.roof.toFixed(2)} m)`);
-ok(d.some((b) => b.y > DOOR.h && Math.abs(b.x) < 0.05 && b.z > 0 && !d.some((q) => q.y < b.y - 0.1 && Math.abs(q.x) < 0.05 && q.z > 0)), 'the block over the doorway is held at its ends (a keystone)');
+ok(d.some((b) => b.y > DOOR.h - 0.01 && Math.abs(b.x) < 0.05 && b.z > 0 && !d.some((q) => q.y < b.y - 0.1 && Math.abs(q.x) < 0.05 && q.z > 0)), 'the block over the doorway is held at its ends (a keystone)');
 ok(!enclosure(d.slice(0, d.length - 1)).closed, 'without its last block, not closed');
 ok(!enclosure(d.filter((b) => b.y < 0.5)).closed, 'a ring alone is no igloo');
 // aimed a little carelessly, it still comes out round
 const careless = [];
 let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-for (let guard = 0; guard < 120 && !enclosure(careless).closed; guard++) {
+for (let guard = 0; guard < 400 && !enclosure(careless).closed; guard++) {
   const s = nextSlots(careless); if (!s.slots.length) break;
   const b = s.slots[0], a = Math.atan2(b.x, b.z) + (rnd() - 0.5) * 0.3, R = Math.hypot(b.x, b.z) + (rnd() - 0.5) * 0.2;
   const r = place(careless, { x: Math.sin(a) * R, z: Math.cos(a) * R, y: b.y, yaw: b.yaw });
@@ -75,7 +75,19 @@ const ig = buildIglooFree(d, { done: true });
 ok(ig.getObjectByName('iglooBlocks') && ig.getObjectByName('pennant') && ig.userData.glow, 'a finished igloo has its blocks, a pennant and a doorway glow');
 ok(!buildIglooFree(d.slice(0, 2)).getObjectByName('pennant'), 'two blocks: no pennant yet');
 ok(iglooSolids(d).length >= d.filter((b) => b.y < 1.6).length * 2, 'solid to walk into');
-ok(iglooExtent(d).door > 1 && iglooExtent(d).door < 2, 'its doorway is at its wall');
+ok(iglooExtent(d).door > 3.2 && iglooExtent(d).door < 4.1, 'its doorway is at its wall');
+// bigger, and walked into
+const ground = d.filter((b) => b.y < 0.1), inner = Math.min(...ground.map((b) => Math.hypot(b.x, b.z))) - BL.D / 2;
+ok(START_N === 21 && Math.PI * inner * inner > 3 * Math.PI * 1.81 * 1.81, `three times the floor of before (${(Math.PI * inner * inner).toFixed(1)} m² inside)`);
+ok(Math.max(...d.map((b) => b.y)) < 6.4 && d.filter((b) => Math.hypot(b.x, b.z) < 0.3).length === 2, 'it closes under its two caps');
+ok(DOOR.h >= 1.75 && !d.some((b) => b.y < DOOR.h - 0.01 && Math.abs(b.x) < DOOR.w / 2 && b.z > 0), 'a doorway tall enough to walk in upright');
+const sol = iglooSolids(d, { entrance: true }), z0 = entranceAt(d);
+ok([0.3, 1.0, 1.6, 2.4, 3.0, 3.6, 4.2].every((z) => !sol.some((q) => Math.hypot(q.x, q.z - z) < q.r + 0.3)), 'nothing in the way from the porch to the middle');
+// the entrance and the carved blocks
+const withDoor = encodeBlocks(d, { entrance: true });
+ok(hasEntrance(withDoor) && !hasEntrance(encodeBlocks(d)) && decodeBlocks(withDoor).length === d.length && blockCount(withDoor) === d.length && SHAPE_RE.test(withDoor), 'the entrance is saved with it, and is no block');
+ok(buildIglooFree(d, { entrance: true }).getObjectByName('iglooBlocks') && z0 > 1.6 && ENTRANCE.h >= 1.8, 'the entrance stands at the doorway');
+ok(geoFor(d[0], 21) === carvedGeo(21, 0) && carvedGeo(21, 0).attributes.color, 'a block on its ring is carved to the dome');
 
 /* ---------- the house ---------- */
 ok(TIERS.length === 4 && TIERS.slice(1).every((T) => T.steps.length === 5), 'three tiers of five steps');
