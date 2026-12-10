@@ -94,6 +94,7 @@ THREE.ColorManagement.enabled = false;
 
 const canvas = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: devicePixelRatio < 2 });
+renderer.localClippingEnabled = true; // (an igloo's cutaway while you're inside it)
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 renderer.setPixelRatio(Math.min(devicePixelRatio, Q.pixelRatio)); // (Settings → Graphics)
 renderer.shadowMap.enabled = true;
@@ -494,6 +495,7 @@ async function syncMyHomes() {
   }
 }
 physics.setStatics(() => [...mines.colliders(), ...ruins.colliders(), ...lookouts.colliders(), ...automaton.colliders(), ...camp.colliders(), ...homes.colliders()]); // walls, columns, automaton, tent and telescope, homes
+physics.setCeilings((x, z) => homes.ceilingAt(x, z)); // (roofs: a jump bumps its head under the eaves, not through)
 // the first visit: a short walk through the basics before any sign-in, then a reel of what else is out there
 const tour = createTour({
   scene, camera, P, cam, world, progress, actions, fires, fishing, inventory, map, campCost: CAMP_COST,
@@ -2109,8 +2111,13 @@ function step(now) {
   // choosing a plot for a home: the camera stands back and looks down a little, so the whole plot is in view
   placeView += ((homes.placing ? 1 : 0) - placeView) * Math.min(1, dt * 2.5);
   if (placeView < 0.002) placeView = 0;
-  const pitchNow = cam.pitch + (Math.max(cam.pitch, 0.66) - cam.pitch) * placeView;
-  const distNow = cam.dist + (Math.max(cam.dist, homes.placing === 'igloo' ? 11 : 17) - cam.dist) * placeView;
+  // inside an igloo: its top is cut away, and the camera comes in and up to look down into it
+  iglooView += ((homes.inIgloo ? 1 : 0) - iglooView) * Math.min(1, dt * 3);
+  if (iglooView < 0.002) iglooView = 0;
+  let pitchNow = cam.pitch + (Math.max(cam.pitch, 0.66) - cam.pitch) * placeView;
+  let distNow = cam.dist + (Math.max(cam.dist, homes.placing === 'igloo' ? 11 : 17) - cam.dist) * placeView;
+  pitchNow += (Math.max(pitchNow, 0.8) - pitchNow) * iglooView;
+  distNow += (Math.min(Math.max(distNow, 5.6), 6.6) - distNow) * iglooView;
   // below the horizon the camera stays low behind the hiker and tilts up toward the sky instead of digging into the ground
   const up = Math.max(0, -pitchNow) / -PITCH_MIN; // 0..1 how far we're looking up
   const orbit = pitchNow > 0 ? pitchNow : pitchNow * 0.25;
@@ -2119,7 +2126,7 @@ function step(now) {
     const e = driverView.eye;
     forestry.occlude(dt, e.x, e.y, e.z, e.x, e.y, e.z);
   } else {
-    cam.cur += (Math.min(distNow, mines.cameraMax(), lookouts.cameraMax(), homes.cameraMax(P.x, P.z)) * (1 - 0.45 * up) - cam.cur) * Math.min(1, dt * 10);
+    cam.cur += (Math.min(distNow, mines.cameraMax(), lookouts.cameraMax(), homes.cameraMax(P.x, P.z, ox, oz)) * (1 - 0.45 * up) - cam.cur) * Math.min(1, dt * 10);
     const cx = P.x + ox * cam.cur, cz = P.z + oz * cam.cur;
     const cy = Math.max(headY + oy * cam.cur, Math.max(sample(cx, cz).h, 0) + 0.6);
     camera.position.set(cx, cy, cz);
@@ -2194,7 +2201,7 @@ function step(now) {
   if (!coffee.active && !iglooGame.active) draw(now); // brewing, stacking an igloo: they draw their own scene; the world's last frame waits behind
 }
 
-let socialT = 0, hudT = 0, radarT = 0, placeView = 0;
+let socialT = 0, hudT = 0, radarT = 0, placeView = 0, iglooView = 0;
 const walksGreeted = new Set();
 const WALK_BLURB = { sequoia: 'A park of tall copper trees, two rows to a side', reeds: 'A path winding through a sea of silver grass', maple: 'Maples crowd in on every side' };
 const rmArrow = document.getElementById('rmArrow');

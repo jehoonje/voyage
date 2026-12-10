@@ -958,4 +958,7 @@ export default {
   'You can delete your account and its data at any time in Settings › My info.': '설정 › 내 정보에서 언제든 계정과 데이터를 삭제할 수 있어요.',
   'Drawing the world…': '세상을 불러오는 중…', 'Vibration': '진동',
   'Entrance': '입구', 'The entrance is up · walk in upright': '입구를 달았어요 · 서서 걸어 들어갈 수 있어요', 'The entrance is down': '입구를 뗐어요',
+  'Auto-build': '자동 완성', 'Building it for you…': '자동으로 짓고 있어요…', 'It can’t finish this one by itself · knock it down to start again': '이 모양은 자동으로 끝낼 수 없어요 · 허물고 다시 시작해 보세요',
+  'Window': '창문', 'Tap a wall block to make it a window · tap again to undo': '벽 블록을 누르면 얼음 창문이 돼요 · 다시 누르면 되돌려요', 'The top stays snow': '꼭대기는 창문으로 못 바꿔요', 'Put up the entrance to finish': '입구를 달아야 완성할 수 있어요', 'Walls and roof are closed! Put up the entrance to finish': '벽과 천장이 닫혔어요! 입구를 달면 완성할 수 있어요',
+  'Tap Done': '완성을 눌러요',
 };

@@ -2,7 +2,7 @@
 // tiers and plots.
 //   node tools/homes-test.mjs
 import assert from 'assert';
-import { BL, DOOR, RINGS, START_N, leanOf, hasEntrance, entranceAt, ENTRANCE, carvedGeo, geoFor, place, unstable, restingOn, enclosure, encodeBlocks, decodeBlocks, blockCount, cutLength, nextSlots, SHAPE_RE, buildIglooFree, iglooSolids, iglooExtent } from '../src/iglooBlocks.js';
+import { BL, DOOR, RINGS, START_N, leanOf, freeSlots, hasEntrance, entranceAt, ENTRANCE, carvedGeo, geoFor, place, unstable, restingOn, enclosure, encodeBlocks, decodeBlocks, blockCount, cutLength, nextSlots, SHAPE_RE, buildIglooFree, iglooSolids, iglooExtent } from '../src/iglooBlocks.js';
 import { TIERS, tierCost, costText, groundCheck, HOUSE_R, IGLOO_R, PLOT_R, FREE_BUILD } from '../src/homes.js';
 import { sample, biome } from '../src/world.js';
 
@@ -88,6 +88,16 @@ const withDoor = encodeBlocks(d, { entrance: true });
 ok(hasEntrance(withDoor) && !hasEntrance(encodeBlocks(d)) && decodeBlocks(withDoor).length === d.length && blockCount(withDoor) === d.length && SHAPE_RE.test(withDoor), 'the entrance is saved with it, and is no block');
 ok(buildIglooFree(d, { entrance: true }).getObjectByName('iglooBlocks') && z0 > 1.6 && ENTRANCE.h >= 1.8, 'the entrance stands at the doorway');
 ok(geoFor(d[0], 21) === carvedGeo(21, leanOf(d[0], 21)) && carvedGeo(21, 0).attributes.color, 'a block on its ring is carved to the dome');
+
+// windows, and filling a gap
+const withWin = d.map((b, i) => (i === 30 ? { ...b, win: true } : b));
+const winBack = decodeBlocks(encodeBlocks(withWin, { entrance: true }));
+ok(buildIglooFree(withWin).getObjectByName('iglooWindows') && !buildIglooFree(d).getObjectByName('iglooWindows'), 'windows show as clear ice in the world');
+ok(winBack.length === d.length && winBack[30].win && !winBack[29].win && winBack[30].l === BL.L, 'a window is saved as a window');
+const holed = d.filter((_, i) => i !== 40), gapB = d[40];
+ok(freeSlots(holed).some((b) => Math.hypot(b.x - gapB.x, b.z - gapB.z) < 0.02 && Math.abs(b.y - gapB.y) < 0.02), 'a block knocked out of a course leaves a place to set one straight back');
+const lintel = d.find((b) => b.y > DOOR.h - 0.05 && b.y < DOOR.h + 0.5 && Math.abs(b.x) < 0.3 && b.z > 0);
+ok(lintel && freeSlots(d.filter((b) => b !== lintel)).some((b) => Math.hypot(b.x - lintel.x, b.z - lintel.z) < 0.02), 'the block over the doorway has its place offered too');
 
 /* ---------- the house ---------- */
 ok(TIERS.length === 4 && TIERS.slice(1).every((T) => T.steps.length === 5), 'three tiers of five steps');
