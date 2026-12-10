@@ -2,23 +2,30 @@
 // tiers and plots.
 //   node tools/homes-test.mjs
 import assert from 'assert';
-import { BL, place, unstable, restingOn, enclosure, encodeBlocks, decodeBlocks, blockCount, cutLength, SHAPE_RE, buildIglooFree, iglooSolids, iglooExtent } from '../src/iglooBlocks.js';
+import { BL, DOOR, RINGS, place, unstable, restingOn, enclosure, encodeBlocks, decodeBlocks, blockCount, cutLength, nextSlots, SHAPE_RE, buildIglooFree, iglooSolids, iglooExtent } from '../src/iglooBlocks.js';
 import { TIERS, tierCost, costText, groundCheck, HOUSE_R, IGLOO_R, PLOT_R, FREE_BUILD } from '../src/homes.js';
 import { sample, biome } from '../src/world.js';
 
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
 
-/* ---------- the igloo: blocks set freely, and whether they stand ---------- */
+/* ---------- the igloo: blocks of one length set into rings, and whether they stand ---------- */
 const empty = [];
-const g0 = place(empty, { x: 1.4, z: -0.6, y: 0 });
-ok(g0.ok && g0.b.y === 0 && Math.abs(g0.b.yaw - Math.atan2(g0.b.x, g0.b.z)) < 0.03, 'a block on the snow runs round the middle');
-ok(!place(empty, { x: 0, z: 1.3, y: 0 }).ok, 'nothing in the doorway');
+const g0 = place(empty, { x: 1.25, z: -0.5, y: 0 });
+const ringR = (n) => RINGS.find((q) => q.n === n).R;
+ok(RINGS.length && RINGS[0].n === 4 && RINGS.every((q, i) => !i || q.R > RINGS[i - 1].R), `rings of 4 to ${RINGS[RINGS.length - 1].n} blocks`);
+ok(g0.ok && g0.b.y === 0 && g0.b.l === BL.L && Math.abs(g0.b.yaw - Math.atan2(g0.b.x, g0.b.z)) < 0.03, 'a block on the snow runs round the middle, its length the same as every other');
+ok(Math.abs(Math.hypot(g0.b.x, g0.b.z) - ringR(8)) < 0.02, 'and goes onto the nearest ring');
+ok(Math.abs(Math.atan2(g0.b.x, g0.b.z) / (Math.PI / 4) - Math.round(Math.atan2(g0.b.x, g0.b.z) / (Math.PI / 4))) < 0.02, 'into one of its places');
+ok(place(empty, { x: 1.4, z: -0.6, y: 0, l: 0.6 }).b.l === BL.L, 'no other lengths any more');
+ok(!place(empty, { x: 0, z: 1.36, y: 0 }).ok, 'nothing in the doorway');
 ok(place(empty, { x: 0, z: 1.3, y: 1.35 }).b.y === 0 && !place(empty, { x: 0, z: 1.3, y: 1.35 }).ok, 'a block set high over nothing drops (into the doorway: no)');
-ok(!place(empty, { x: 3, z: 0, y: 0 }).ok, 'nothing outside the ring');
-// two blocks set at the same spot: the second slides along clear of the first, snug against it
-const two = [g0.b], g1 = place(two, { x: 1.45, z: -0.55, y: 0 });
-ok(g1.ok && g1.b.y === 0 && Math.hypot(g1.b.x - g0.b.x, g1.b.z - g0.b.z) > 0.8, 'a second block slides clear of the first');
+// two blocks set at the same spot: the second takes the next place round the ring, touching the first
+const two = [g0.b], g1 = place(two, { x: 1.3, z: -0.45, y: 0 });
+ok(g1.ok && g1.b.y === 0 && Math.abs(Math.hypot(g1.b.x, g1.b.z) - ringR(8)) < 0.02 && Math.abs(Math.hypot(g1.b.x - g0.b.x, g1.b.z - g0.b.z) - 2 * ringR(8) * Math.sin(Math.PI / 8)) < 0.03, 'a second block takes the next place round');
+// over a course: the same ring again, or one in (aimed between, it goes to the nearer)
+const over = place([g0.b], { x: g0.b.x * 0.93, z: g0.b.z * 0.93, y: BL.H });
+ok(over.ok && Math.abs(over.b.y - BL.H) < 1e-6 && [ringR(8), ringR(7)].some((R) => Math.abs(Math.hypot(over.b.x, over.b.z) - R) < 0.02), 'on a course, the same ring or the next one in');
 // one on top, straight over: stands; one hung far out over the edge: falls
 const tower = [g0.b], up = place(tower, { x: g0.b.x, z: g0.b.z, y: BL.H });
 ok(up.ok && Math.abs(up.b.y - BL.H) < 1e-6, 'set on a block, it sits on its top');
@@ -30,36 +37,30 @@ ok(unstable(lean).length === 1 && unstable(lean)[0].i === 1, 'one hung far in, a
 const fly = [{ x: 0, z: -1.5, y: 0.9, yaw: 0, l: 1 }];
 ok(unstable(fly).length === 1 && unstable(fly)[0].dir[0] === 0, 'one with nothing under it falls straight');
 ok(restingOn(tower, 0).length === 1 && !restingOn(tower, 1).length, 'what rests on what');
-// cut lengths
-ok(cutLength(0.2) === BL.MIN && cutLength(3) === BL.MAX && Math.abs(cutLength(0.83) - 0.84) < 1e-9, 'blocks cut 0.5–1.5 m, in 2 cm');
-// a whole dome, ring by ring, each a little further in, shorter blocks near the top, a long one to close it
-function dome(R0, stepIn) {
-  const bl = [];
-  let R = R0, y = 0;
-  for (let c = 0; c < 12; c++) {
-    if (R < 0.5) {
-      for (let yaw = 0; yaw < Math.PI; yaw += 0.1) { const r = place(bl, { x: 0, z: 0.05, y, yaw, l: 1.5 }); if (r.ok && Math.abs(r.b.y - y) < 0.01) { bl.push(r.b); if (unstable(bl).length) bl.pop(); else break; } }
-      break;
-    }
-    const lens = [R > 1 ? 1 : R > 0.7 ? 0.8 : 0.6, 0.9, 0.8, 0.7, 0.6, 0.5];
-    let laid = 0;
-    for (const l of lens) for (let a = 0; a < Math.PI * 2; a += 0.03) {
-      const r = place(bl, { x: Math.sin(a) * R, z: Math.cos(a) * R, y, l });
-      if (!r.ok || Math.abs(r.b.y - y) > 0.01 || Math.abs(Math.hypot(r.b.x, r.b.z) - R) > 0.12) continue;
-      bl.push(r.b);
-      if (unstable(bl).length) bl.pop(); else laid++;
-    }
-    if (!laid) break;
-    y += BL.H; R -= stepIn;
-  }
-  return bl;
+ok(cutLength(0.83) === 0.84, '(older igloos keep the lengths they were cut)');
+// a whole dome by the help alone: each time the first place it offers, from nothing until it is closed
+const d = [], kinds = new Set();
+for (let guard = 0; guard < 80 && !enclosure(d).closed; guard++) {
+  const s = nextSlots(d); if (!s.slots.length) break; kinds.add(s.kind);
+  const b = s.slots[0], r = place(d, { x: b.x, z: b.z, y: b.y, yaw: b.yaw });
+  if (!r.ok) break; d.push(r.b); if (unstable(d).length) break;
 }
-const d = dome(1.3, 0.2);
-ok(!unstable(d).length, `a dome laid ring by ring stands (${d.length} blocks)`);
+ok(!unstable(d).length && ['start', 'ring', 'up', 'cap'].every((k) => kinds.has(k)), `following the help, a dome goes up ring by ring and stands (${d.length} blocks)`);
 const e = enclosure(d);
 ok(e.closed && e.roof > 1.25, `and it is closed (walls ${(e.walls * 100).toFixed(0)}%, roof ${e.roof.toFixed(2)} m)`);
+ok(d.some((b) => b.y > DOOR.h && Math.abs(b.x) < 0.05 && b.z > 0 && !d.some((q) => q.y < b.y - 0.1 && Math.abs(q.x) < 0.05 && q.z > 0)), 'the block over the doorway is held at its ends (a keystone)');
 ok(!enclosure(d.slice(0, d.length - 1)).closed, 'without its last block, not closed');
 ok(!enclosure(d.filter((b) => b.y < 0.5)).closed, 'a ring alone is no igloo');
+// aimed a little carelessly, it still comes out round
+const careless = [];
+let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+for (let guard = 0; guard < 120 && !enclosure(careless).closed; guard++) {
+  const s = nextSlots(careless); if (!s.slots.length) break;
+  const b = s.slots[0], a = Math.atan2(b.x, b.z) + (rnd() - 0.5) * 0.3, R = Math.hypot(b.x, b.z) + (rnd() - 0.5) * 0.2;
+  const r = place(careless, { x: Math.sin(a) * R, z: Math.cos(a) * R, y: b.y, yaw: b.yaw });
+  if (r.ok) { careless.push(r.b); if (unstable(careless).length) careless.pop(); }
+}
+ok(enclosure(careless).closed, `aimed roughly, the blocks still go into their places and it closes (${careless.length} blocks)`);
 // saved and back, it is the same igloo, still standing and closed
 const enc = encodeBlocks(d), back = decodeBlocks(enc);
 ok(enc[0] === 'w' && enc.length === 1 + 8 * d.length && SHAPE_RE.test(enc), 'saved as w + 8 characters a block');

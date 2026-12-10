@@ -6,6 +6,7 @@ import { perksFor, PERKS } from './perks.js';
 import { serverNow } from './clock.js';
 import { t as tt, isKo } from './i18n.js';
 import { sfx } from './sfx.js';
+import { toastBuzz } from './haptics.js';
 
 export const CELL = 16;
 export const REGION = 350;
@@ -138,7 +139,7 @@ export function createProgress() {
     placeTimer = setTimeout(tick, 60); // the region's own notice is queued in the same step: let it start first
   }
   let toastFilter = null; // the first-visit walk keeps its own few words on screen and lets the rest go
-  const toast = (k, t, x) => { if (toastFilter && !toastFilter(k)) return; enqueue([k, t, x]); };
+  const toast = (k, t, x) => { if (toastFilter && !toastFilter(k)) return; toastBuzz(k); enqueue([k, t, x]); };
   // regions passed one after another while earlier notices are still up: one notice for them all, the newest
   // name, how many, and the XP together (instead of a string of notices blinking on and off)
   const REGIONISH = new Set(['Region discovered', 'First discovery!']);

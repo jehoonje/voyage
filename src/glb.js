@@ -114,7 +114,9 @@ export function createModels(files = MODEL_FILES) {
     pump();
   }
   /** the game wants this one now: to the front of the queue */
+  const wanted = new Set(); let onWait = null; // models the game asked for and is waiting on (a little "loading" note)
   function hurry(key) {
+    if (files[key] && !wanted.has(key)) { wanted.add(key); if (onWait) onWait(wanted.size); }
     const i = queue.indexOf(key);
     if (i > 0) { queue.splice(i, 1); queue.unshift(key); }
   }
@@ -153,6 +155,7 @@ export function createModels(files = MODEL_FILES) {
       const size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
       templates.set(key, { scene: root, box, size, center, clips: gltf.animations || [] });
+      if (wanted.delete(key) && onWait) onWait(wanted.size);
       if (pending === 0) while (waiting.length) waiting.shift()(); // everyone is in: hand out the callbacks
   }
 
@@ -242,6 +245,8 @@ export function createModels(files = MODEL_FILES) {
 
   return {
     install, start,
+    /** f(n): how many models the game is waiting on now (0: none) */
+    onWaiting(f) { onWait = f; },
     get ready() { return templates.size > 0 && pending === 0; },
     get loaded() { return templates.size; },
     get failed() { return failed; },

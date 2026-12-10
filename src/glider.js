@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { sample, WATER_LEVEL } from './world.js';
 import { SWIM_Y, SWIM_DEPTH } from './physics.js';
 import { GLIDE_LVL } from './progress.js';
+import { buzz } from './haptics.js';
 export { GLIDE_LVL };
 
 const TRIM = 9, BAR = 12.5;          // m/s airspeed: hands up / speed bar
@@ -69,6 +70,7 @@ export function createGlider({ scene, P, progress, models, fx }) {
   function deploy() {
     if (!canDeploy() || !ensureWing()) return false;
     active = true; open = 0; launchT = 0;
+    buzz('medium'); // the wing snaps open
     hdg = P.face;
     const hs = Math.hypot(P.vx, P.vz);
     v = Math.max(6.5, Math.min(BAR, hs));

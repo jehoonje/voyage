@@ -9,11 +9,12 @@
 // (iglooBlocks.js works out what stands). Close the walls and the roof and it is done. A laid block with nothing on it
 // can be dragged off again. Walk round it with the arrows, or drag the sky (up and down to look from higher).
 import * as THREE from 'three';
-import { BL, QUARRY, BUILD_R, DOOR, MAX_BLOCKS, place, unstable, restingOn, enclosure, encodeBlocks, decodeBlocks, blockGeo, blockMatrix, lenOf, cutLength } from './iglooBlocks.js';
+import { BL, QUARRY, BUILD_R, DOOR, MAX_BLOCKS, place, unstable, restingOn, enclosure, encodeBlocks, decodeBlocks, blockGeo, blockMatrix, lenOf, nextSlots } from './iglooBlocks.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const LAND = 0.3;              // seconds for a block to swing into its place
+const SAW_MIN = 0.4;           // m: a saw stroke this long cuts a block out (every block BL.L long)
 const UP = new THREE.Vector3(0, 1, 0);
 
 /**
@@ -28,8 +29,10 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
   root.id = 'igloo'; root.hidden = true;
   root.innerHTML = `<div class="ig-card" role="dialog" aria-label="${tt('Build your igloo')}">
       <div class="ig-stage"><canvas class="ig-cv" aria-hidden="true"></canvas></div>
-      <div class="ig-guide" hidden><span class="ig-finger" aria-hidden="true"></span><span class="ig-bubble"></span></div>
-      <div class="ig-head"><b class="ig-title">${tt('Build your igloo')}</b><span class="ig-hint"></span></div>
+      <div class="ig-guide" hidden><span class="ig-pulse" aria-hidden="true"></span><span class="ig-finger" aria-hidden="true"></span><span class="ig-bubble"></span></div>
+      <div class="ig-head"><b class="ig-title">${tt('Build your igloo')}</b>
+        <ol class="ig-steps">${['Saw a block', 'Carry it', 'Ring by ring', 'Close the roof'].map((w, i) => `<li data-s="${i + 1}"><i>${i + 1}</i><span>${tt(w)}</span></li>`).join('')}</ol>
+        <span class="ig-hint"></span></div>
       <div class="ig-foot">
         <button type="button" class="ig-turn" data-d="-1" aria-label="${tt('Walk round to the left')}">◀</button>
         <button type="button" class="ig-turn" data-d="1" aria-label="${tt('Walk round to the right')}">▶</button>
@@ -42,7 +45,7 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     </div>`;
   document.body.appendChild(root);
   const $ = (s) => root.querySelector(s);
-  const cv = $('.ig-cv'), guide = $('.ig-guide');
+  const cv = $('.ig-cv'), guide = $('.ig-guide'), bubble = guide.querySelector('.ig-bubble');
 
   /* ============================= the scene (built the first time it opens) ============================= */
   let R = null;
@@ -138,6 +141,15 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     const ghostOk = new THREE.MeshBasicMaterial({ color: 0x7fd3ff, transparent: true, opacity: 0.38, depthWrite: false });
     const ghostBad = new THREE.MeshBasicMaterial({ color: 0xff6a55, transparent: true, opacity: 0.4, depthWrite: false });
     const ghost = new THREE.Mesh(blockGeo(), ghostOk); ghost.visible = false; scene.add(ghost);
+    // the places the next blocks go: pale blocks with a blue outline, breathing (iglooBlocks.nextSlots)
+    const slotMat = new THREE.MeshBasicMaterial({ color: 0xa8dcff, transparent: true, opacity: 0.22, depthWrite: false });
+    const slotEdges = new THREE.EdgesGeometry(new THREE.BoxGeometry(BL.L - 0.02, BL.H - 0.02, BL.D - 0.02));
+    const slotLine = new THREE.LineBasicMaterial({ color: 0x2f62a8, transparent: true, opacity: 0.7, depthWrite: false });
+    const slots = [];
+    for (let i = 0; i < 12; i++) {
+      const m = new THREE.Mesh(blockGeo(BL.L), slotMat); m.add(new THREE.LineSegments(slotEdges, slotLine));
+      m.visible = false; m.renderOrder = 2; scene.add(m); slots.push(m);
+    }
     const laid = new THREE.Group(); scene.add(laid);
     const cutMark = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x5a7da8, transparent: true, opacity: 0.6, depthWrite: false }));
     cutMark.rotation.x = -Math.PI / 2; cutMark.visible = false; scene.add(cutMark);
@@ -155,7 +167,7 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     flakes.frustumCulled = false; scene.add(flakes);
     const chunkGeo = new THREE.BoxGeometry(0.16, 0.12, 0.14);
     { const n = chunkGeo.attributes.position.count, c = []; for (let i = 0; i < n; i++) c.push(0.85, 0.9, 0.97); chunkGeo.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); } // (the blocks' material takes its colour from the vertices)
-    R = { renderer, scene, camera, blockMat, ghostOk, ghostBad, ghost, laid, cutMark, hollowMat, hollows, hint, puffs, flakes, chunkGeo, chunks: [] };
+    R = { renderer, scene, camera, blockMat, ghostOk, ghostBad, ghost, laid, cutMark, hollowMat, hollows, hint, puffs, flakes, chunkGeo, chunks: [], slots, slotMat, slotLine };
   }
 
   /* ============================= state ============================= */
@@ -165,6 +177,7 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
   let waiting = null;  // a block cut and lifted out, lying on the snow: { mesh, l }
   let carry = null;    // { mesh, l, vel, q, target, cand }
   let closed = false, cutThisTime = 0, placedThisTime = 0, note = '', noteT = 0, cascadeT = 0;
+  let sug = { kind: '', slots: [] }; // where the next blocks go
   const flying = [];   // blocks swinging into place: { mesh, b, from, fromQ, t }
   const falling = [];  // blocks toppling and falling: { mesh, phase, pivot, axis, th, om, p0, q0, vel, spin }
   const play = (name, o) => { if (sfx) try { sfx.play(name, o); } catch { /* no sound */ } };
@@ -193,13 +206,17 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     $('.ig-done').disabled = !closed;
     let h;
     if (note) h = note;
-    else if (drag && drag.kind === 'saw') h = tt('Block length {m} m · short ones for the top, a long one to close it', { m: (drag.len || 0).toFixed(1) });
+    else if (drag && drag.kind === 'saw') h = tt('Saw along the snow, then let go');
     else if (carry) h = carry.cand ? (carry.cand.ok ? tt('Let go to set it here') : tt(carry.cand.why)) : tt('Bring it into the circle');
     else if (waiting) h = tt('Drag the block into the circle and let go');
     else if (closed) h = tt('Walls and roof are closed! Tap Done');
     else if (!n) h = tt('Drag along the snow in the dotted ring to saw a block');
-    else h = tt('Ring by ring, a little further in each time, until the roof closes · blocks that can’t balance fall');
+    else if (sug.kind === 'cap') h = tt('Nearly there: two blocks across the top close it');
+    else h = tt('Fill the pale places · each ring a step further in, until the roof closes');
     $('.ig-hint').textContent = h;
+    // the steps along the top: what you're doing now, and what's done
+    const now = closed ? 5 : n ? (sug.kind === 'cap' ? 4 : 3) : carry || waiting ? 2 : 1;
+    root.querySelectorAll('.ig-steps li').forEach((li) => { const k = +li.dataset.s; li.classList.toggle('on', k === now); li.classList.toggle('done', k < now); });
   }
   /** the closed walls and roof: Done lights up (and the first time, a puff of snow over the top) */
   function checkClosed() {
@@ -211,7 +228,7 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
       play('pluck', { rate: 0.8 });
     }
   }
-  function changed() { checkClosed(); words(); onChange(shape()); }
+  function changed() { sug = nextSlots(blocks); checkClosed(); words(); onChange(shape()); }
   /** what can't stand now falls (and then whatever that leaves without a footing, a moment later) */
   function settle() {
     const u = unstable(blocks);
@@ -258,7 +275,7 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
       return;
     }
     const p = groundHit(e, new THREE.Vector3());
-    if (inQuarry(p) && !carry) { drag = { ...base, kind: 'saw', start: p.clone(), len: 0, a: 0 }; R.hint.visible = false; showGuide(false); words(); return; }
+    if (inQuarry(p) && !carry) { drag = { ...base, kind: 'saw', start: p.clone(), len: 0, a: 0 }; R.hint.visible = false; words(); return; }
     drag = { ...base, kind: 'sky', view0: viewWant, elev0: elevWant }; // turning round the igloo, or looking from higher
   }
   function onMove(e) {
@@ -272,11 +289,11 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     if (drag.kind === 'carry') { if (carry) aimCarry(e); return; }
     const p = groundHit(e, new THREE.Vector3());
     if (!p) return;
-    // the saw's groove along the snow, from where you began toward the finger (as long as a block can be)
-    const d = Math.min(BL.MAX, p.distanceTo(drag.start)), a = Math.atan2(p.z - drag.start.z, p.x - drag.start.x);
+    // the saw's groove along the snow, from where you began toward the finger (every block the same length)
+    const d = Math.min(BL.L, p.distanceTo(drag.start)), a = Math.atan2(p.z - drag.start.z, p.x - drag.start.x);
     drag.len = d; drag.a = a;
     R.cutMark.visible = d > 0.04;
-    R.cutMark.material.color.setHex(d >= BL.MIN ? 0x2f62a8 : 0x7d97b8);
+    R.cutMark.material.color.setHex(d >= SAW_MIN ? 0x2f62a8 : 0x7d97b8);
     R.cutMark.position.set(drag.start.x + Math.cos(a) * d / 2, 0.02, drag.start.z + Math.sin(a) * d / 2);
     R.cutMark.scale.set(Math.max(0.02, d), BL.D, 1);
     R.cutMark.rotation.set(-Math.PI / 2, 0, -a);
@@ -288,7 +305,7 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     const d = drag; drag = null;
     R.cutMark.visible = false;
     if (d.kind === 'saw') {
-      if (d.len >= BL.MIN - 0.05) cutOut(d.start, d.a, cutLength(d.len));
+      if (d.len >= SAW_MIN) cutOut(d.start, d.a, BL.L);
       else say(tt('Drag a little further to saw a block'), 2);
       words();
       return;
@@ -326,13 +343,12 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     R.hollows.add(h); if (R.hollows.children.length > 40) { const o = R.hollows.children[0]; R.hollows.remove(o); o.geometry.dispose(); }
     puff(mid, 9); play('chop', { rate: 0.62 });
     cutThisTime++;
-    if (cutThisTime === 1) showGuide(true, 'carry');
+    words();
   }
   function startCarry(m, l, from) {
     R.scene.add(m); m.scale.set(1, 1, 1); m.userData.rise = null;
     carry = { mesh: m, l, vel: new THREE.Vector3(0, 2, 0), target: m.position.clone().add(V.set(0, 0.6, 0)), q: m.quaternion.clone(), cand: null, from };
     R.ghost.geometry = blockGeo(l);
-    showGuide(false);
     words();
   }
   /** where the block would go from here: set on whatever the finger points at (the snow in the circle, a block's top,
@@ -427,14 +443,27 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
   }
 
   /* ============================= the guide ============================= */
-  let guideFor = '';
+  let guideFor = '', guideText = '';
+  const SUG_WORDS = { start: 'Set it here · then on round the circle', ring: 'Next to it, on round the ring', up: 'One row up, a step further in', cap: 'Last ones: across the top' };
   function showGuide(on, kind = 'cut') {
-    guideFor = on ? kind : '';
+    const text = !on ? '' : kind === 'cut' ? tt('Drag along the snow here to saw a block') : kind === 'carry' ? tt('Now drag the block into the circle') : tt(SUG_WORDS[sug.kind] || SUG_WORDS.ring);
+    if (guideFor === (on ? kind : '') && text === guideText) return;
+    guideFor = on ? kind : ''; guideText = text;
     guide.hidden = !on;
     if (on) {
-      guide.querySelector('.ig-bubble').textContent = kind === 'cut' ? tt('Drag along the snow here to saw a block') : tt('Now drag the block into the circle');
+      guide.querySelector('.ig-bubble').textContent = text;
       guide.classList.toggle('carry', kind === 'carry');
+      guide.classList.toggle('slot', kind === 'slot');
+      guide.classList.remove('pop'); void guide.offsetWidth; guide.classList.add('pop');
     }
+  }
+  /** which help shows now: how to saw (the first few blocks), to pick up the block that's waiting, where it goes */
+  function chooseGuide() {
+    if (closed || (drag && drag.kind === 'saw')) showGuide(false);
+    else if (carry) showGuide(!!sug.slots.length, 'slot');
+    else if (waiting) showGuide(true, 'carry');
+    else if (blocks.length < 3 && !flying.length) showGuide(true, 'cut');
+    else showGuide(false);
   }
   const SPOTS = [];
   for (const r of [3.5, 4.1, 3.2, 4.6]) for (const a of [0, 0.35, -0.35, 0.6, -0.6, 0.85, -0.85]) SPOTS.push([r, a]);
@@ -444,6 +473,7 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     const r = cv.getBoundingClientRect();
     let p = null;
     if (guideFor === 'carry' && waiting) p = waiting.mesh.position.clone();
+    else if (guideFor === 'slot') { const b = sug.slots[0]; p = b ? new THREE.Vector3(b.x, b.y + BL.H, b.z) : null; }
     else {
       for (const [rr, da] of SPOTS) {
         const a = view + da; V.set(Math.sin(a) * rr, 0, Math.cos(a) * rr).project(R.camera);
@@ -454,8 +484,13 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     if (!p) { guide.style.opacity = '0'; return; }
     p.project(R.camera);
     guide.style.opacity = '';
-    guide.style.left = `${(p.x * 0.5 + 0.5) * r.width}px`;
+    const gx = (p.x * 0.5 + 0.5) * r.width;
+    guide.style.left = `${gx}px`;
     guide.style.top = `${(-p.y * 0.5 + 0.5) * r.height}px`;
+    // the words stay on the screen (their tail still points at the spot)
+    const bw = bubble.offsetWidth, room = 10;
+    const dx = Math.max(room + bw / 2 - gx, Math.min(0, r.width - room - bw / 2 - gx));
+    bubble.style.setProperty('--dx', `${Math.round(dx)}px`);
   }
 
   /* ============================= every frame ============================= */
@@ -473,6 +508,17 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     const cx = Math.sin(view) * Math.cos(elev) * dist, cz = Math.cos(view) * Math.cos(elev) * dist;
     R.camera.position.set(cx, Math.max(1.2, ty + Math.sin(elev) * dist) - bump * 0.03, cz);
     R.camera.lookAt(0, ty, 0);
+    // the pale places the next blocks go (the one the carried block would take is the ghost)
+    const showSlots = !closed && sug.slots.length && (carry || waiting || blocks.length);
+    const pulse = 0.5 + 0.5 * Math.sin(now / 320);
+    R.slotMat.opacity = carry ? 0.18 + 0.16 * pulse : 0.1 + 0.08 * pulse; R.slotLine.opacity = carry ? 0.55 + 0.35 * pulse : 0.35;
+    const taken = carry && carry.cand && carry.cand.ok ? carry.cand.b : null;
+    R.slots.forEach((m, i) => {
+      const b = showSlots ? sug.slots[i] : null;
+      m.visible = !!b && !(taken && Math.hypot(taken.x - b.x, taken.z - b.z) < 0.05 && Math.abs(taken.y - b.y) < 0.05);
+      if (m.visible) poseOf(m, b);
+    });
+    chooseGuide();
     R.hint.visible = !blocks.length && !waiting && !carry && !(drag && drag.kind === 'saw') && guideFor === 'cut';
     if (R.hint.visible) R.hint.material.opacity = 0.35 + 0.3 * Math.sin(now / 260);
     placeGuide();
@@ -590,7 +636,8 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     for (const b of blocks) topH = Math.max(topH, b.y + BL.H);
     cutThisTime = placedThisTime = 0;
     closed = enclosure(blocks).closed;
-    showGuide(blocks.length < 3, 'cut');
+    sug = nextSlots(blocks);
+    guideFor = '__'; chooseGuide();
     words();
     clearTimeout(hideT);
     root.hidden = false; root.classList.remove('on'); void root.offsetWidth; root.classList.add('on');
@@ -626,9 +673,12 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     get blocks() { return blocks; },
     get closed() { return closed; },
     get carrying() { return !!carry; },
+    get aimOk() { return !!(carry && carry.cand && carry.cand.ok); },
     get waiting() { return !!waiting; },
     /** set a block straight down (as if carried there and let go): → place()'s answer */
     lay(want) { if (!R) return null; const r = place(blocks, { l: BL.L, yaw: view, ...want }); if (r.ok) { addLaid(r.b); settle(); } return r; },
+    /** where the next blocks would go (iglooBlocks.nextSlots) */
+    get next() { return sug; },
     preview(want) { return place(blocks, { l: BL.L, yaw: view, ...want }); },
     turn(d) { viewWant += d * Math.PI / 4; },
     look(e) { elevWant = clamp(e, 0.1, 1.15); },
