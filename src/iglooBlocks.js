@@ -563,10 +563,11 @@ export function slotEdgesFor(g) {
 /* ---------------------------------------------------------------- the entrance */
 /** the arched porch over the doorway, standing out from the wall at z0: you walk in through it upright */
 export const ENTRANCE = { w: 1.0, h: 1.85, depth: 1.05, wall: 0.24 };
-let ENT = null;
-export function entranceGeo() {
-  if (ENT) return ENT;
-  const { w, h, depth, wall } = ENTRANCE, r = w / 2, spring = h - r; // a round arch on straight sides
+const ENT = new Map();
+export function entranceGeo(depth = ENTRANCE.depth) {
+  depth = Math.round(depth * 20) / 20;
+  if (ENT.has(depth)) return ENT.get(depth);
+  const { w, h, wall } = ENTRANCE, r = w / 2, spring = h - r; // a round arch on straight sides
   const out = new THREE.Shape();
   out.moveTo(-r - wall, 0); out.lineTo(r + wall, 0); out.lineTo(r + wall, spring); out.absarc(0, spring, r + wall, 0, Math.PI, false); out.lineTo(-r - wall, 0);
   const hole = new THREE.Path();
@@ -582,11 +583,27 @@ export function entranceGeo() {
     if (band || seam) c = c.map((v) => v * 0.86);
     return c;
   });
-  ENT = g;
+  g.userData.shared = true;
+  ENT.set(depth, g);
   return g;
 }
-/** where the entrance stands: from just inside the wall at the doorway, out */
-export const entranceAt = (blocks) => Math.max(1.2, iglooExtent(blocks).door - 0.28);
+/** where the entrance stands: its front a metre out from the doorway; its back in as far as the dome's wall comes
+ *  over the doorway, up to the top of the arch (the wall leans in as it rises, and a porch stopping at the foot of
+ *  the wall would leave daylight between its top and the dome) → { z0 (its back), depth, front } */
+export function entranceSpan(blocks) {
+  const front = Math.max(1.2, iglooExtent(blocks).door - 0.28) + ENTRANCE.depth;
+  const half = ENTRANCE.w / 2 + ENTRANCE.wall, top = ENTRANCE.h + ENTRANCE.wall;
+  let back = front - ENTRANCE.depth;
+  for (const b of blocks) {
+    if (b.y > top || b.z <= 0) continue;
+    const { ux } = axes(b);
+    if (Math.abs(b.x) - Math.abs(ux) * lenOf(b) / 2 > half) continue; // (not over the porch)
+    back = Math.min(back, Math.hypot(b.x, b.z) - BL.D / 2 + 0.04);
+  }
+  back = Math.max(1.0, back);
+  return { z0: back, depth: front - back, front };
+}
+export const entranceAt = (blocks) => entranceSpan(blocks).z0;
 
 export function blockMatrix(b, out = new THREE.Matrix4()) {
   return out.compose(_v.set(b.x, b.y + BL.H / 2, b.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.yaw), new THREE.Vector3(1, 1, 1));
@@ -608,7 +625,7 @@ export function buildIglooFree(blocks, { flag = true, done = false, entrance = f
   const g = new THREE.Group(), M = iglooMats();
   if (blocks.length || entrance) {
     const m = new THREE.Matrix4(), geos = [], n0 = baseRing(blocks);
-    if (entrance) { const q = entranceGeo().clone(); q.translate(0, 0, entranceAt(blocks)); geos.push(q); }
+    if (entrance) { const sp = entranceSpan(blocks), q = entranceGeo(sp.depth).clone(); q.translate(0, 0, sp.z0); geos.push(q); }
     if (footing) {
       // out in the world the ground isn't quite flat: a buried course under the bottom one (and under the porch), so
       // the igloo sits down into the snow where the ground dips instead of standing off it
@@ -620,7 +637,7 @@ export function buildIglooFree(blocks, { flag = true, done = false, entrance = f
         geos.push(q);
       }
       if (entrance) {
-        const { w, depth, wall } = ENTRANCE, z0 = entranceAt(blocks);
+        const { w, wall } = ENTRANCE, { z0, depth } = entranceSpan(blocks);
         for (const sx of [-1, 1]) { const q = new THREE.BoxGeometry(wall + 0.1, FD, depth + 0.1).toNonIndexed(); q.translate(sx * (w / 2 + wall / 2), -FD / 2 + 0.02, z0 + depth / 2); geos.push(tint(q, () => [0.8, 0.86, 0.95])); }
         const sill = new THREE.BoxGeometry(w + 0.02, FD, depth + 0.1).toNonIndexed(); sill.translate(0, -FD / 2 - 0.01, z0 + depth / 2); geos.push(tint(sill, () => [0.9, 0.94, 1]));
       }
@@ -661,8 +678,8 @@ export function buildIglooFree(blocks, { flag = true, done = false, entrance = f
 export function iglooSolids(blocks, { entrance = false } = {}) {
   const out = [];
   if (entrance) { // the porch's two sides (you walk in between them)
-    const z0 = entranceAt(blocks);
-    for (const s of [-1, 1]) for (let t = 0; t <= ENTRANCE.depth + 0.01; t += 0.26) out.push({ x: s * (ENTRANCE.w / 2 + ENTRANCE.wall / 2 + 0.03), z: z0 + t, r: 0.16 });
+    const { z0, depth } = entranceSpan(blocks);
+    for (const s of [-1, 1]) for (let t = 0; t <= depth + 0.01; t += 0.26) out.push({ x: s * (ENTRANCE.w / 2 + ENTRANCE.wall / 2 + 0.03), z: z0 + t, r: 0.16 });
   }
   for (const b of blocks) {
     if (b.y > 1.6) continue; // (none up there to walk into)

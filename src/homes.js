@@ -22,7 +22,7 @@ import { models } from './glb.js';
 import { sample, biome, winterAt } from './world.js';
 import { felled, poseTree } from './forestry.js';
 import { t as tt } from './i18n.js';
-import { decodeBlocks, blockCount, buildIglooFree, iglooSolids, iglooExtent, enclosure, SHAPE_RE, hasEntrance, entranceAt, ENTRANCE } from './iglooBlocks.js';
+import { decodeBlocks, blockCount, buildIglooFree, iglooSolids, iglooExtent, enclosure, SHAPE_RE, hasEntrance, entranceAt, entranceSpan, ENTRANCE } from './iglooBlocks.js';
 
 export const HOUSE_R = 7.2, IGLOO_R = 5.8; // (a big igloo is about 8 m across, and its entrance stands out a metre)
 export const PLOT_R = { house: HOUSE_R, igloo: IGLOO_R };
@@ -130,6 +130,7 @@ function nameTag(text) {
   return sp;
 }
 const STAKE_GEO = typeof document !== 'undefined' ? new THREE.CylinderGeometry(0.035, 0.045, 0.9, 5) : null;
+const SILL_MAT = typeof document !== 'undefined' ? new THREE.MeshLambertMaterial({ color: 0x3a2618 }) : null; // (the house: what fills its gaps, dark wood mostly out of sight)
 const WOOD_MAT = new THREE.MeshLambertMaterial({ color: 0x8a6a48 });
 const ROPE_MAT = new THREE.MeshLambertMaterial({ color: 0xe9dfc4, emissive: 0x2a241a });
 /** stakes round a plot with a rope between them, standing on the ground wherever it is */
@@ -246,6 +247,21 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
       if (!merged) continue;
       const mesh = new THREE.Mesh(merged, mat); mesh.castShadow = mesh.receiveShadow = true;
       g.add(mesh);
+    }
+    // the shakes and boards are single sheets: drawn from both sides, or the roof shows the sky through it from above
+    // (the shakes lap, but the deck under them faced only down) and from inside
+    for (const { mat } of byMat.values()) if (/^(shake|plank)_vc/.test(mat.name || '')) mat.side = THREE.DoubleSide;
+    // what the model leaves open, closed: under the bottom logs on the plinth (the gable walls' first logs ride half a
+    // log up, as notched logs do), and behind the door's boards
+    if (rec.tier > 1 || rec.stage >= 2) {
+      const geos = [];
+      const box = (x0, x1, y0, y1, z0, z1) => { const q = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); q.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); geos.push(q); };
+      box(-1.58, -1.22, 0.44, 0.74, -2.2, 2.2); box(3.72, 4.08, 0.44, 0.74, -2.2, 2.2);  // the gable walls
+      box(-1.4, 3.9, 0.44, 0.58, -2.36, -2.04);                                          // the back wall
+      box(-1.4, 0.12, 0.44, 0.58, 2.04, 2.36); box(0.98, 3.9, 0.44, 0.58, 2.04, 2.36);   // the front, either side of the door
+      if (rec.tier > 1 || rec.stage >= 5) box(0.15, 0.95, 0.46, 2.36, 2.09, 2.12);       // behind the door
+      const fill = new THREE.Mesh(mergeGeometries(geos, false), SILL_MAT); fill.castShadow = fill.receiveShadow = true;
+      geos.forEach((q) => q.dispose()); g.add(fill);
     }
     // the next step's pieces, waiting (shown as the work goes on)
     rec.next = [];
@@ -565,7 +581,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
   function restAt(rec) {
     if (rec.kind === 'house') return REST_AT(rec.tier);
     const bl = decodeBlocks(rec.shape);
-    return { x: 0, z: hasEntrance(rec.shape) ? entranceAt(bl) + ENTRANCE.depth + 0.6 : iglooExtent(bl).door + 0.9 };
+    return { x: 0, z: hasEntrance(rec.shape) ? entranceSpan(bl).front + 0.6 : iglooExtent(bl).door + 0.9 };
   }
   function worldOf(rec, l) {
     const c = Math.cos(rec.face), s = Math.sin(rec.face);

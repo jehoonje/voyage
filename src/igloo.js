@@ -9,7 +9,7 @@
 // (iglooBlocks.js works out what stands). Close the walls and the roof and it is done. A laid block with nothing on it
 // can be dragged off again. Walk round it with the arrows, or drag the sky (up and down to look from higher).
 import * as THREE from 'three';
-import { BL, QUARRY, BUILD_R, DOOR, MAX_BLOCKS, place, unstable, restingOn, enclosure, encodeBlocks, decodeBlocks, blockGeo, blockMatrix, lenOf, nextSlots, geoFor, baseRing, slotEdgesFor, entranceGeo, entranceAt, hasEntrance } from './iglooBlocks.js';
+import { BL, QUARRY, BUILD_R, DOOR, MAX_BLOCKS, place, unstable, restingOn, enclosure, encodeBlocks, decodeBlocks, blockGeo, blockMatrix, lenOf, nextSlots, geoFor, baseRing, slotEdgesFor, entranceGeo, entranceAt, entranceSpan, hasEntrance } from './iglooBlocks.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -205,7 +205,7 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
   const shape = () => encodeBlocks(blocks, { entrance });
   function showEntrance() {
     if (!R) return;
-    R.entrance.visible = entrance; R.entrance.position.set(0, 0, entranceAt(blocks));
+    R.entrance.visible = entrance; if (entrance) { const sp = entranceSpan(blocks); R.entrance.geometry = entranceGeo(sp.depth); R.entrance.position.set(0, 0, sp.z0); }
     for (const o of R.sticks) o.visible = !entrance;
     const b = $('.ig-door'); b.setAttribute('aria-pressed', String(entrance)); b.classList.toggle('on', entrance);
   }
@@ -329,7 +329,7 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
   $('.ig-reset').addEventListener('click', () => knockDown());
   $('.ig-door').addEventListener('click', () => {
     entrance = !entrance;
-    if (R && entrance) { const z = entranceAt(blocks); for (let k = 0; k < 3; k++) puff(new THREE.Vector3(0, 0.6 + k * 0.6, z + 0.5), 6, 0.9); play('chop', { rate: 0.5, vol: 0.8 }); bump = 1; }
+    if (R && entrance) { const z = entranceSpan(blocks).front - 1; for (let k = 0; k < 3; k++) puff(new THREE.Vector3(0, 0.6 + k * 0.6, z + 0.5), 6, 0.9); play('chop', { rate: 0.5, vol: 0.8 }); bump = 1; }
     say(tt(entrance ? 'The entrance is up · walk in upright' : 'The entrance is down'), 2.5);
     changed();
   });
