@@ -956,4 +956,5 @@ export default {
   'Your account and its data are deleted. Thank you for walking with us.': '계정과 데이터를 모두 삭제했어요. 함께 걸어 줘서 고마워요.',
   'You can report what other players write and block them. The team looks at every report within 24 hours and removes what breaks these rules, along with the accounts behind it.': '다른 플레이어가 쓴 글은 신고하고, 그 사람을 차단할 수 있어요. 운영팀은 신고를 24시간 안에 확인하고, 규칙을 어긴 내용과 그 계정을 정리해요.',
   'You can delete your account and its data at any time in Settings › My info.': '설정 › 내 정보에서 언제든 계정과 데이터를 삭제할 수 있어요.',
+  'Drawing the world…': '세상을 불러오는 중…', 'Vibration': '진동',
 };

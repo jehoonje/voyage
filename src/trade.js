@@ -20,6 +20,7 @@ const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
  * items: ITEMS (what can change hands, and how each looks); me() → { x, z }
  * ask: askbar.show; toast(kind, title, text); onTraded() after a trade (save)
  */
+import { buzz } from './haptics.js';
 export function createTrade({ net, progress, items, me, tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/g, (m, k) => (k in p ? p[k] : m)) : s), toast = () => {}, ask = () => () => {}, onTraded = () => {} }) {
   let st = null, withdrawAsk = null;
   const ui = typeof document === 'undefined' ? null : buildWindow();
@@ -82,6 +83,7 @@ export function createTrade({ net, progress, items, me, tt = (s, p) => (p ? Stri
     net.direct(to, 'done', doneMsg);
     for (const ms of [500, 1100]) setTimeout(() => net.direct(to, 'done', doneMsg), ms); // said again, in case it went astray
     const got = Object.entries(st.theirs).map(([id, n]) => `${tt(items[id].name)} ×${n}`).join(', ');
+    buzz('success');
     toast('Trade', tt('Traded with {name}', { name: st.name }), got ? tt('You got {what}', { what: got }) : tt('A gift, given'));
     try { onTraded(); } catch { /* the saver's own problem */ }
     render();

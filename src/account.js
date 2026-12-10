@@ -4,7 +4,7 @@
 import { supabase, SUPABASE_URL } from './supabase.js';
 import { store } from './store.js';
 import { t as tt, lang } from './i18n.js';
-import { isApp, appSignIn, appLinks } from './native.js';
+import { isApp, appSignIn, appLinks, appBusy } from './native.js';
 
 const $ = (id) => document.getElementById(id);
 const here = () => location.origin + location.pathname; // OAuth and email links come back to this page
@@ -46,6 +46,7 @@ export function createAccount({ onReady }) {
   async function enter(user) {
     if (user && readyFor === user.id) return;
     show('loading');
+    if (user) appBusy('Signing in…');
     if (!user) {
       store.useGuest(); readyFor = null;
       $('whoName').textContent = tt('Guest · progress is not saved');
@@ -58,11 +59,11 @@ export function createAccount({ onReady }) {
       readyFor = user.id;
       $('whoName').textContent = displayName(user);
       $('auOut').textContent = tt('Sign out');
-      show('play');
+      show('play'); appBusy(false);
       $('auCarry').hidden = true;
       onReady({ mode: 'account', imported });
     } catch (e) {
-      show('auth'); msg(tt("Couldn't load your save: {why}", { why: explain(e) }));
+      show('auth'); appBusy(false); msg(tt("Couldn't load your save: {why}", { why: explain(e) }));
     }
   }
 
@@ -116,7 +117,7 @@ export function createAccount({ onReady }) {
       if (isApp()) {
         // the app: Apple's sheet, or the system browser; the session that comes back goes in through onAuthStateChange
         $(id).disabled = true; msg(tt('Signing in…'));
-        try { await appSignIn(provider); msg(''); } catch (e) { msg(e && e.cancelled ? tt('Sign-in was cancelled.') : explain(e)); } finally { $(id).disabled = false; }
+        try { await appSignIn(provider); msg(''); } catch (e) { appBusy(false); msg(e && e.cancelled ? tt('Sign-in was cancelled.') : explain(e)); } finally { $(id).disabled = false; }
         return;
       }
       const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: here() } });

@@ -9,7 +9,20 @@
   },
   "plugins": {
     "SocialLogin": {
-      "providers": { "google": false, "facebook": false, "apple": true, "twitter": false }
+      "providers": {
+        "google": false,
+        "facebook": false,
+        "apple": true,
+        "twitter": false
+      }
+    },
+    "SplashScreen": {
+      "launchAutoHide": false,
+      "launchFadeOutDuration": 450,
+      "backgroundColor": "#0a0a0a",
+      "showSpinner": true,
+      "iosSpinnerStyle": "small",
+      "spinnerColor": "#f2b53c"
     }
   }
 }

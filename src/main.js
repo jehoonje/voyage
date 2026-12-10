@@ -50,6 +50,7 @@ import { createEmotes, EMOTES } from './emotes.js';
 import { createNet, cleanName } from './net.js';
 import { isClean, shown } from './clean.js';
 import { createSafety } from './safety.js';
+import { appBooted, appBusy, appWaiting } from './native.js';
 import { supabase } from './supabase.js';
 import { createWorldDB } from './worlddb.js';
 import { createSigns } from './signs.js';
@@ -80,6 +81,7 @@ import '@fontsource/black-han-sans/400.css'; // Korean headings and buttons (spl
 import { t as tt, tn as ttn, applyDom, lang as curLang, setLang } from './i18n.js';
 import { createLangPicker } from './langPick.js';
 import { sfx } from './sfx.js';
+import { buzz, watchTaps, hapticsAvailable, hapticsOn, setHaptics } from './haptics.js';
 import { createSoundscape } from './soundscape.js';
 import { Q, QUALITY, setQuality } from './quality.js';
 import { createTips } from './tips.js';
@@ -375,6 +377,7 @@ const emotes = createEmotes({ onEmote: (k) => net.event('emote', { k }) });
 const raft = createRafts({ scene, P, hero, progress, fx, onPickup: (txt) => inventory.flash(txt), work, models });
 bots.setRafts(raft); // a bot may hop on your raft now and then
 fishing.setBoat(raft); // and you can fish from one lying still
+models.onWaiting((n) => { let on = false; try { on = started; } catch { /* not yet */ } appWaiting(on ? n : 0); }); // a model the game waits on: a small note in the app
 const glider = createGlider({ scene, P, progress, models, fx }); // paragliding from Lv.8
 // level-gated rides (V or the Ride panel): a scooter, a buggy, a hovercraft (see vehicles.js)
 const vehicles = createVehicles({ scene, P, progress, world, fires, fx, build: work, mountOnSummon: true }); // called behind the gauge, ridden at once, stowed on stepping off
@@ -627,7 +630,7 @@ const input = createInput({
     if (work.busy) return work.cancel('Stopped by hand');
     if (!P.grounded && glider.canDeploy()) { glider.deploy(); refreshContext(); return; } // in the air, high enough: open the wing
     if (glider.active) return;
-    if (vehicles.riding) { if (vehicles.hop()) sfx.play('jump', { jitter: 0.08 }); return; } // only the kick scooter hops
+    if (vehicles.riding) { if (vehicles.hop()) { sfx.play('jump', { jitter: 0.08 }); buzz('light'); } return; } // only the kick scooter hops
     if (!actions.busy && !raft.aboard && !camp.busy && !camp.observing && !lookouts.holding) { const was = P.grounded; physics.jump(P); if (P.vy > 0 || !P.grounded) { tour.event('jump'); if (was) sfx.play('jump', { jitter: 0.08 }); } }
   },
   onMap: () => { if (!tour.active) map.toggle(); },
@@ -1748,6 +1751,11 @@ function sounds(sky, dt) {
   const snd = document.getElementById('setSfx');
   snd.checked = sfx.enabled;
   snd.addEventListener('change', () => { sfx.enabled = snd.checked; });
+  // vibration: only in the iOS app
+  const hap = document.getElementById('setHap');
+  document.getElementById('setHapRow').hidden = !hapticsAvailable();
+  hap.checked = hapticsOn();
+  hap.addEventListener('change', () => { setHaptics(hap.checked); if (hap.checked) buzz('medium'); });
   document.getElementById('setTerms').addEventListener('click', () => { open(false); terms.hidden = false; document.getElementById('termsClose').focus(); });
   // the feedback box: a letter to the team, thrown as a paper plane
   document.getElementById('setFeedback').addEventListener('click', () => { open(false); feedback.openDesk(); });
@@ -2058,6 +2066,7 @@ function step(now) {
   if (wasSwim && !P.swim && P.grounded && P.y - SWIM_Y > 0.35) { // reached a bank: haul out
     hero.edge(P.y - SWIM_Y); P.vx *= 0.2; P.vz *= 0.2;
   }
+  if (ph.impact > 5) buzz(ph.impact > 11 ? 'medium' : 'light'); // feet back on the ground
   if (ph.impact > 11) {
     P.land = Math.min(1, (ph.impact - 9) / 10);
     fx.smoke(P.x, P.y + 0.1, P.z, 3);
@@ -2222,7 +2231,19 @@ function socialTick(dt) {
   }
 }
 
+/* the iOS app: a busy HUD while the world is first built, down once frames come smoothly again */
+function busyUntilSmooth(label) {
+  appBusy(label);
+  const t0 = performance.now(); let prev = t0, calm = 0;
+  const watch = (now) => {
+    calm = now - prev < 50 ? calm + 1 : 0; prev = now;
+    if ((calm >= 8 && now - t0 > 600) || now - t0 > 10000) { appBusy(false); return; }
+    requestAnimationFrame(watch);
+  };
+  requestAnimationFrame(watch);
+}
 function begin(cont) {
+  busyUntilSmooth('Drawing the world…');
   const pos = cont ? progress.load() : null;
   if (pos) { P.x = pos.x; P.z = pos.z; }
   else {
@@ -2302,6 +2323,7 @@ const showcase = createShowcase({ onDone: () => { startEl.hidden = false; } }); 
 const introEl = document.getElementById('tourIntro'), introGo = document.getElementById('tiGo');
 function beginTour() {
   introEl.hidden = true;
+  busyUntilSmooth('Drawing the world…');
   sfx.music('vibes', 0.2, 1.5); // the walk: the creator's tune, quietly underneath, until it ends
   preloadShowcase();
   const base = findNiceSpawn() || findSpawn();
@@ -2516,4 +2538,5 @@ function driftBg(dt) { bg.t += dt; bg.a += dt * 0.035; bgPose(); }
 requestAnimationFrame(step);
 // fade the whole screen in once it is ready in the right language: fonts loaded (or 1.5 s), two frames drawn
 Promise.race([document.fonts ? document.fonts.ready : Promise.resolve(), new Promise((r) => setTimeout(r, 1500))])
-  .then(() => requestAnimationFrame(() => requestAnimationFrame(() => { document.documentElement.classList.remove('boot'); revealStart(); })));
+  .then(() => requestAnimationFrame(() => requestAnimationFrame(() => { document.documentElement.classList.remove('boot'); revealStart(); appBooted(); })));
+watchTaps(); // the iOS app: a tick under the finger for menus and pickers

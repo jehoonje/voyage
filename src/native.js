@@ -5,6 +5,7 @@
 //    app at com.limjhoon.echo://auth with a code that Supabase swaps for a session (PKCE)
 // On the web none of this runs: every button goes through Supabase's own redirect, as before.
 import { supabase } from './supabase.js';
+import { t as tt } from './i18n.js';
 
 export const APP_SCHEME = 'com.limjhoon.echo';
 export const WEB = 'https://voyage-beta-one.vercel.app'; // the game on the web: its terms and privacy pages
@@ -66,4 +67,51 @@ export async function appSignIn(provider) {
 export function appLinks(root = document) {
   if (!isApp()) return;
   for (const a of root.querySelectorAll('a[href^="/"]')) { a.href = WEB + a.getAttribute('href'); a.removeAttribute('target'); }
+}
+
+/* ---------- loading, the app's way ----------
+   The launch screen (Capacitor's splash: the ECHO mark on black) stays up until the game has drawn its first frame,
+   then fades; entering the world and signing in show a small translucent HUD with a spinner; a model or sound
+   the game is waiting on shows a little pill at the bottom. All of it only in the app: the web is as it was. */
+let Splash = null;
+if (isApp()) import('@capacitor/splash-screen').then((m) => { Splash = m.SplashScreen; }).catch(() => {});
+/** the game's first frame is up: let the launch screen go */
+export function appBooted() {
+  if (!isApp()) return;
+  const go = () => { if (Splash) Splash.hide({ fadeOutDuration: 450 }).catch(() => {}); else setTimeout(go, 100); };
+  go();
+}
+let hud = null, hudT = 0, hudSince = 0;
+/** the busy HUD: appBusy('Drawing the world…') / appBusy(false) */
+export function appBusy(label) {
+  if (!isApp() || typeof document === 'undefined') return;
+  clearTimeout(hudT);
+  if (!hud) {
+    hud = document.createElement('div'); hud.id = 'appHud'; hud.setAttribute('role', 'status'); hud.setAttribute('aria-live', 'polite');
+    hud.innerHTML = '<i class="ah-spin" aria-hidden="true"></i><span></span>';
+    document.body.appendChild(hud);
+  }
+  if (label) {
+    hud.querySelector('span').textContent = tt(label);
+    hud.classList.add('on'); hudSince = performance.now();
+    hudT = setTimeout(() => appBusy(false), 12000); // never stuck on screen
+  } else {
+    const wait = Math.max(0, 350 - (performance.now() - hudSince)); // no flash for a quick one
+    hudT = setTimeout(() => hud.classList.remove('on'), wait);
+  }
+}
+let pill = null, pillT = 0, pillOff = 0;
+/** n models (or sounds) the game is waiting on: a pill at the bottom while it takes more than a moment */
+export function appWaiting(n) {
+  if (!isApp() || typeof document === 'undefined') return;
+  if (!pill) {
+    pill = document.createElement('div'); pill.id = 'appPill'; pill.setAttribute('role', 'status');
+    pill.innerHTML = '<i class="ah-spin" aria-hidden="true"></i><span></span>';
+    document.body.appendChild(pill);
+  }
+  clearTimeout(pillT);
+  if (n > 0) {
+    pill.querySelector('span').textContent = tt('Loading…');
+    pillT = setTimeout(() => { pill.classList.add('on'); clearTimeout(pillOff); pillOff = setTimeout(() => pill.classList.remove('on'), 8000); }, 900);
+  } else pill.classList.remove('on');
 }
