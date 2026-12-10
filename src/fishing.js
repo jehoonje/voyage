@@ -279,7 +279,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
             setState('bite');
             sfx.play('fishSplash', { vol: 0.45, rate: 1.25 }); // the float plunges
             fx.splash(spot.x, 0.05, spot.z, 6);
-            if (navigator.vibrate) navigator.vibrate(120);
+            if (navigator.vibrate) navigator.vibrate(120); // (Android browsers; the iOS app taps through the splash sound)
           }
         }
         if (state === 'bite') {

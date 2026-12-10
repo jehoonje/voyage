@@ -53,7 +53,9 @@ function boardTexture(text, by) {
   return tex;
 }
 
-export function createSigns(scene) {
+/** hide(s): a sign not to put up for you (someone you blocked, one you reported); words(t): what may be shown of
+ *  someone's words (safety.js, clean.js) */
+export function createSigns(scene, { hide = () => false, words = (t) => t } = {}) {
   const signs = new Map(); // id → sign
   return {
     get list() { return [...signs.values()]; },
@@ -61,10 +63,11 @@ export function createSigns(scene) {
     /** s: { id, x, y, z, face, text, ownerName, mine } */
     add(s) {
       if (signs.has(s.id)) return signs.get(s.id);
+      if (!s.mine && hide(s)) return null;
       const g = new THREE.Group();
       g.position.set(s.x, s.y - 0.05, s.z); g.rotation.y = s.face || 0;
       const post = new THREE.Mesh(postGeo, postMat); post.castShadow = true;
-      const tex = boardTexture(s.text, s.ownerName || 'someone');
+      const tex = s.mine ? boardTexture(s.text, s.ownerName || 'someone') : boardTexture(words(s.text) || '···', words(s.ownerName || 'someone') || '···');
       // a little light of its own, so the words still read in shade and at dusk
       const face = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.32 }), edge = new THREE.MeshLambertMaterial({ color: 0x7a5532 });
       const board = new THREE.Mesh(boardGeo, [edge, edge, edge, edge, face, face]);
@@ -85,6 +88,8 @@ export function createSigns(scene) {
       for (const o of signs.values()) { const d = (o.x - x) ** 2 + (o.z - z) ** 2; if (d < bd) { bd = d; best = o; } }
       return best;
     },
+    /** take down the ones that are now not to be shown (after a block or a report) */
+    recheck() { for (const o of [...signs.values()]) if (!o.mine && hide(o)) this.remove(o.id); },
     /** drop signs far away (they're loaded again when you come back) */
     prune(x, z, R) { for (const o of [...signs.values()]) if ((o.x - x) ** 2 + (o.z - z) ** 2 > R * R) this.remove(o.id); },
   };

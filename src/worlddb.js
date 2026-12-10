@@ -95,7 +95,7 @@ export function createWorldDB({ offline = false } = {}) {
       try {
         const { data } = await supabase.from('bottles').select('id,x,z,owner,owner_name').is('opened_at', null)
           .gte('x', x - NEAR).lte('x', x + NEAR).gte('z', z - NEAR).lte('z', z + NEAR).limit(60);
-        return (data || []).filter((r) => !store.uid || r.owner !== store.uid).map((r) => ({ id: r.id, x: r.x, z: r.z, from: r.owner_name || '' }));
+        return (data || []).filter((r) => !store.uid || r.owner !== store.uid).map((r) => ({ id: r.id, x: r.x, z: r.z, from: r.owner_name || '', owner: r.owner || null }));
       } catch { return []; }
     },
     /** false when it couldn't be (a guest, offline, too many in an hour) */

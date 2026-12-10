@@ -22,6 +22,7 @@ import { DEFAULT_SPEC } from './character/parts.js';
 import { EMOTES, trophyPose, FIRE_SIT } from './emotes.js';
 import { SPECIES } from './fishing.js';
 import { t as tt } from './i18n.js';
+import { isClean } from './clean.js';
 
 const CELL = 512, SEND_MOVING = 0.2, SEND_IDLE = 3, HELLO_EVERY = 10, FORGET_AFTER = 15, MAX_AVATARS = 12;
 // how far behind the others are drawn: their states are laid out on the sender's own clock (see receive), so this
@@ -162,7 +163,7 @@ function localPresence() {
  * ghost(md) → a stand-in for what another player rides ({ place(q, dt) → pose, show(on), dispose() }) or null;
  * share() → what you have put up nearby, told to the cells with your hello: { tent, scope, fires, signs, homes }
  */
-export function createNet({ scene, camera, local = false, onEvent, ghost = null, share = null }) {
+export function createNet({ scene, camera, local = false, onEvent, ghost = null, share = null, hidePeer = null }) {
   const transport = local ? localTransport() : supabaseTransport();
   const presence = local ? localPresence() : supabasePresence();
   // who is online anywhere, by their presence key (this tab's own entry is left out)
@@ -271,7 +272,7 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
       p.buf.push(s); if (p.buf.length > 16) p.buf.shift();
       if (!p.look && now - whoT > 2) { whoT = now; send({ t: 'who' }); }
     } else if (m.t === 'hi') {
-      p.name = cleanName(m.n); p.label.textContent = p.name;
+      p.name = cleanName(m.n); if (!isClean(p.name)) p.name = '···'; p.label.textContent = p.name; // (a name with words off the list: hidden)
       if (m.w && typeof m.w === 'object' && onEvent) shared(p, m.w);
       const look = cleanLook(m.l);
       if (look && JSON.stringify(look) !== JSON.stringify(p.look)) {
@@ -430,7 +431,7 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
 
       // draw the players around me
       const now = performance.now() / 1000, rt = now - DELAY;
-      const near = [...peers.values()].filter((p) => p.look && p.buf.length)
+      const near = [...peers.values()].filter((p) => p.look && p.buf.length && !(hidePeer && hidePeer(p.id))) // (someone you blocked: not drawn)
         .map((p) => { const q = p.buf[p.buf.length - 1]; return [p, (q.x - s.x) ** 2 + (q.z - s.z) ** 2]; })
         .sort((a, b) => a[1] - b[1]);
       const shown = new Set(near.slice(0, MAX_AVATARS).map(([p]) => p));

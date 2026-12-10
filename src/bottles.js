@@ -24,7 +24,7 @@ function tossPose(t) {
     legL: -0.18 * swing * (1 - down), kneeL: 0.04 + 0.2 * swing * (1 - down), headX: 0.12 * swing * (1 - down) };
 }
 
-export function createBottles({ scene, camera, P, progress, fx, models, db, hero, read, tt = (s) => s, name = () => '', isGuest = () => true, onChange = () => {} }) {
+export function createBottles({ scene, camera, P, progress, fx, models, db, hero, read, tt = (s) => s, name = () => '', isGuest = () => true, onChange = () => {}, skip = () => false }) {
   const group = new THREE.Group(); scene.add(group);
   const waiting = new Map(); // id → { id, x, z, from, g, seed }
   const drifting = [];       // your own on their way: { g, x, z, y, vx, vz, t, from: [x,y,z], to: [x,z] }
@@ -130,7 +130,7 @@ export function createBottles({ scene, camera, P, progress, fx, models, db, hero
     if (!force && loadedAt && Math.hypot(loadedAt[0] - P.x, loadedAt[1] - P.z) < 200 && now - loadedT < LOAD_EVERY) return;
     loading = true; loadedAt = [P.x, P.z]; loadedT = now;
     try {
-      const rows = await db.bottlesNear(P.x, P.z);
+      const rows = (await db.bottlesNear(P.x, P.z)).filter((r) => !skip(r)); // (not from someone you blocked)
       const keep = new Set(rows.map((r) => r.id));
       for (const [id, b] of waiting) if (!keep.has(id) && !String(id).startsWith('dbg')) forget(b);
       for (const r of rows) {
@@ -205,7 +205,7 @@ export function createBottles({ scene, camera, P, progress, fx, models, db, hero
       if (got && !got.ok) { progress.toast('Message bottle', tt('Someone opened this one just before you'), tt('Only the cork is left')); return false; }
       progress.gain(8);
       fx.sparkle(b.x, b.g.position.y + 0.3, b.z, 7, 0xbfe8d2);
-      read({ from: (got && got.from) || b.from || '', note: (got && got.message) || b.message || '' });
+      read({ from: (got && got.from) || b.from || '', note: (got && got.message) || b.message || '', id: b.id, owner: b.owner || null });
       return true;
     },
     update(dt, now) {

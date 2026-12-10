@@ -57,7 +57,14 @@ ${NOISE}
 vec3 aurora(vec3 d, float t){
   vec3 acc = vec3(0.);
   float hd = max(d.y, .025);
-  float jit = .5 + (h21(d.xz * 731. + d.y * 97.) - .5) * .5; // each pixel starts the layers a little apart (no banding), but only a little: no powder
+  // each pixel starts its layers somewhere across a whole gap, in an even screen-space pattern (interleaved
+  // gradient noise): the steps between layers become a fine, even grain the eye blends, not stripes or powder
+  float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+  // low in the sky a ray crosses the curtain at a grazing angle, so the layers land far apart on it and each one's
+  // thin band showed on its own: rippling stripes. Each band is widened by that gap (its light kept the same), so
+  // the layers flow into one smooth sheet at any angle.
+  float gap = length(d.xz) / hd * .5 * (2.2 / 30.), g2 = gap * gap * 1.35;
+  float k1 = 1. / (1. / 34. + g2), k2 = 1. / (1. / 26. + g2), n1 = sqrt(k1 / 34.), n2 = sqrt(k2 / 26.);
   for (int i = 0; i < 30; i++){
     float fi = (float(i) + jit) / 30.;
     float alt = 1. + fi * 2.2;                         // this layer's height: the lowest is the hem
@@ -67,7 +74,7 @@ vec3 aurora(vec3 d, float t){
     float fold = (vn(vec2(p.x * 1.1 + t * .05, t * .03)) - .5) * .9;
     float off = p.y - bend - fold;
     float d1 = abs(off - .9), d2 = abs(off + 1.6) * 1.15;
-    float sheet = exp(-d1 * d1 * 34.) + exp(-d2 * d2 * 26.) * .7;
+    float sheet = exp(-d1 * d1 * k1) * n1 + exp(-d2 * d2 * k2) * .7 * n2;
     if (sheet < .004) continue;                        // nowhere near a curtain at this height
     // rays: thin vertical streaks, brighter in clumps, shimmering
     float x = p.x * 1.0 + fold * 2.;

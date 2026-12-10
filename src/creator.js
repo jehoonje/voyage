@@ -312,7 +312,7 @@ export function createCreator({ renderer, hero, onDone, onWardrobe = () => {} })
   }
 
   /* ---------- a picture of the explorer as dressed now, for the wardrobe (full length, on nothing) ---------- */
-  const SW = 240, SH = 336;
+  const SW = 360, SH = 504; // sharp on a 3x phone screen
   let snapRT = null;
   const snapCam = new THREE.PerspectiveCamera(30, SW / SH, 0.1, 30);
   function snapshot() {

@@ -19,6 +19,7 @@
 // Without Web Audio (the headless tests) every call quietly does nothing.
 
 const BASE = 'assets/sfx/';
+import { soundBuzz } from './haptics.js';
 export const SOUNDS = {
   jump: { file: '01_jump.mp3', vol: 0.5 },
   fishCast: { file: '02_fishing_cast.mp3', vol: 0.6 },
@@ -163,6 +164,7 @@ function createSfx() {
     /** where the ears are (the player), for sounds placed in the world */
     listen(x, z) { listener.x = x; listener.z = z; },
     play(name, { vol = 1, rate = 1, at = null, jitter = 0.06 } = {}) {
+      soundBuzz(name, { rate, vol, far: at ? Math.hypot(at.x - listener.x, at.z - listener.z) : 0 }); // (the iOS app: a tap in the hand too)
       if (!ctx || !on || ctx.state !== 'running') return;
       const b = buffers.get(name), S = SOUNDS[name];
       if (!b || !S) return;
