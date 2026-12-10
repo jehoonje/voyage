@@ -68,9 +68,8 @@ import { nearestZone, zoneAt } from './zones.js';
 import { createHunting } from './hunting.js';
 import { createRadio } from './radio.js';
 import { createCoffee } from './coffee.js';
-import { createHomes, TIERS, costText, tierCost, PLOT_R } from './homes.js';
+import { createHomes, TIERS, costText, tierCost, PLOT_R, FREE_BUILD } from './homes.js';
 import { createIglooGame } from './igloo.js';
-import { LAYABLE as IGLOO_BLOCKS } from './iglooShape.js';
 import { createTrade, createPlayerCard } from './trade.js';
 import { createAskBar } from './askbar.js';
 import '@fontsource/anton/latin-400.css'; // numbers and Latin headings: tall and condensed (bundled, no font server needed)
@@ -354,7 +353,7 @@ function readLetter({ from = '', note = '' } = {}) {
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt), onLetter: (o) => readLetter(o) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, feedback, letter, signs, homes, iglooGame, openIgloo, claimPlot, wdb }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, feedback, letter, signs, input, homes, iglooGame, openIgloo, claimPlot, wdb }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); },
@@ -425,14 +424,15 @@ const iglooGame = createIglooGame({
   tt, sfx,
   onChange: (shape) => homes.noteIglooShape(shape),
   onSave: (shape, done) => homes.setIglooShape(shape, done),
-  onClose: () => { refreshContext(); saveAll(); },
+  onClose: () => { input.reset(); refreshContext(); saveAll(); }, // (no finger left held down on the world)
 });
 function openIgloo() {
   const ig = homes.igloo;
   if (!ig || homes.busy) return;
   setMenu(false); setHomeMenu(false); inventory.close(); emotes.stop();
   P.vx = P.vz = 0;
-  iglooGame.open(ig.shape, ig.done);
+  input.reset();
+  iglooGame.open(ig.shape);
 }
 const homesWrite = () => NET_LOCAL || wdb.canWrite; // a home is for everyone to see: it needs an account
 /* a home changed (or came down): to the server (a moment later, so a run of changes is one write) and to the players
@@ -1050,7 +1050,7 @@ function homeLine() {
   if (!h && !ig) return tt('A log house, or an igloo on snow');
   const parts = [];
   if (h) parts.push(h.stage >= 5 ? tt(TIERS[h.tier].name) : tt('{tier} {n}/5', { tier: tt(TIERS[h.tier].name), n: h.stage }));
-  if (ig) parts.push(ig.done ? tt('Igloo') : tt('Igloo {n}/{all}', { n: homes.iglooBlocks, all: IGLOO_BLOCKS }));
+  if (ig) parts.push(ig.done ? tt('Igloo') : tt('Igloo · {n} blocks', { n: homes.iglooBlocks }));
   return parts.join(' · ');
 }
 function homeRows() {
@@ -1058,19 +1058,19 @@ function homeRows() {
   const why = !signed ? tt('Sign in to build a home') : ab ? tt('Get off your ride first') : '';
   if (homes.placing) rows.push(['placeCancel', tt('Stop choosing a plot'), tt('The stakes come up again'), false]);
   // the house
-  if (!h) rows.push(['houseNew', tt('Build a log house'), why || tt('Tier 1 · {cost} in all · wood alone to begin', { cost: costText(tierCost(1)) }), !!why || !!homes.placing]);
+  if (!h) rows.push(['houseNew', tt('Build a log house'), why || (FREE_BUILD ? tt('Tier 1 · no materials needed for now') : tt('Tier 1 · {cost} in all · wood alone to begin', { cost: costText(tierCost(1)) })), !!why || !!homes.placing]);
   else {
     const st = homes.nextStep(), near = nearHome(h, PLOT_R.house + 2.5);
-    if (st) rows.push(['houseStep', tt('{tier} · step {n} of 5', { tier: tt(TIERS[h.tier].name), n: st.n }), near ? tt('{step} · {cost}', { step: tt(st.label), cost: costText(st.cost) }) : tt('Next: {step} · go to your house to build it', { step: tt(st.label) }), false]);
-    else if (h.tier < 3) rows.push(['houseUp', tt('Raise it to a {name}', { name: tt(TIERS[h.tier + 1].name).toLowerCase() }), tt('Tier {t} · {cost} in all, step by step', { t: h.tier + 1, cost: costText(tierCost(h.tier + 1)) }), false]);
+    if (st) rows.push(['houseStep', tt('{tier} · step {n} of 5', { tier: tt(TIERS[h.tier].name), n: st.n }), near ? (FREE_BUILD ? tt(st.label) : tt('{step} · {cost}', { step: tt(st.label), cost: costText(st.cost) })) : tt('Next: {step} · go to your house to build it', { step: tt(st.label) }), false]);
+    else if (h.tier < 3) rows.push(['houseUp', tt('Raise it to a {name}', { name: tt(TIERS[h.tier + 1].name).toLowerCase() }), (FREE_BUILD ? tt('Tier {t} · step by step, no materials needed', { t: h.tier + 1 }) : tt('Tier {t} · {cost} in all, step by step', { t: h.tier + 1, cost: costText(tierCost(h.tier + 1)) })), false]);
     else rows.push(['', tt('Your homestead is complete'), tt('Rest at its door any time'), true]);
-    rows.push(['houseDown', tt('Take down the house'), tt('Half of what went into it comes back · the trees grow again'), false, true]);
+    rows.push(['houseDown', tt('Take down the house'), FREE_BUILD ? tt('The trees on the plot grow again') : tt('Half of what went into it comes back · the trees grow again'), false, true]);
   }
   // the igloo
   if (!ig) rows.push(['iglooNew', tt('Build an igloo'), why || (onSnow() ? tt('Here on the snow · cut blocks and stack them') : tt('Only on snow: high peaks, or the meeting camps in winter')), !!why || !!homes.placing]);
   else {
     const near = nearHome(ig, PLOT_R.igloo + 2.5);
-    rows.push(['iglooGo', ig.done ? tt('Add to your igloo') : tt('Keep building your igloo'), near ? tt('{n} of {all} blocks laid', { n: homes.iglooBlocks, all: IGLOO_BLOCKS }) : tt('Go to your igloo to build it'), false]);
+    rows.push(['iglooGo', ig.done ? tt('Add to your igloo') : tt('Keep building your igloo'), near ? (ig.done ? tt('Closed: {n} blocks', { n: homes.iglooBlocks }) : tt('{n} blocks laid · close the walls and the roof', { n: homes.iglooBlocks })) : tt('Go to your igloo to build it'), false]);
     rows.push(['iglooDown', tt('Take down the igloo'), tt('The snow goes back · the trees grow again'), false, true]);
   }
   return rows;
@@ -1107,7 +1107,7 @@ let demolishKind = '';
 function askDemolish(kind) {
   demolishKind = kind;
   homeDlg.querySelector('b').textContent = tt(kind === 'house' ? 'Take down your house?' : 'Take down your igloo?');
-  homeDlg.querySelector('small').textContent = kind === 'house' ? tt('It comes down for good. Half of what went into it comes back, and the trees on the plot grow again.') : tt('It comes down for good, and the trees on the plot grow again.');
+  homeDlg.querySelector('small').textContent = kind === 'house' && !FREE_BUILD ? tt('It comes down for good. Half of what went into it comes back, and the trees on the plot grow again.') : tt('It comes down for good, and the trees on the plot grow again.');
   homeDlg.querySelector('.no').textContent = tt('Cancel');
   homeDlg.querySelector('.ok').textContent = tt('Take it down');
   homeDlg.hidden = false; homeDlg.querySelector('.no').focus();

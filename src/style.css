@@ -1487,10 +1487,23 @@ body.brewing :is(.act-btn,#ctxBtn,#ctxAlt,#joy,#actFold,#radioNow){visibility:hi
 #igloo .ig-gap{flex:1}
 #igloo .ig-turn{width:50px;height:46px;border:2px solid rgba(255,255,255,.85);background:rgba(16,28,44,.35);color:#fff;font-size:17px;cursor:pointer}
 #igloo .ig-count{font:400 15px/1 var(--num);letter-spacing:.02em;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.4);pointer-events:none;white-space:nowrap}
+#igloo .ig-reset{width:46px;height:46px;border:2px solid rgba(255,255,255,.6);background:rgba(16,28,44,.3);color:#fff;font-size:20px;cursor:pointer;margin-left:6px}
+/* the first time: a finger drawing along the good snow, and a word over it */
+#igloo .ig-guide{position:absolute;left:50%;top:60%;width:0;height:0;pointer-events:none;transition:opacity .3s ease;z-index:1}
+#igloo .ig-guide[hidden]{display:none}
+#igloo .ig-finger{position:absolute;left:-60px;top:-14px;width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,.92);box-shadow:0 0 0 3px rgba(47,98,168,.85),0 2px 8px rgba(0,0,0,.3);animation:ig-swipe 1.8s ease-in-out infinite}
+#igloo .ig-finger::after{content:'';position:absolute;right:26px;top:11px;width:0;height:6px;border-radius:3px;background:rgba(47,98,168,.55);animation:ig-trail 1.8s ease-in-out infinite}
+#igloo .ig-guide.carry .ig-finger{left:-14px;animation:ig-lift 1.8s ease-in-out infinite}
+#igloo .ig-guide.carry .ig-finger::after{display:none}
+#igloo .ig-bubble{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);white-space:nowrap;padding:7px 12px;background:rgba(16,28,44,.82);color:#fff;font-size:13px;line-height:1.3;border:1.5px solid rgba(255,255,255,.7)}
+@keyframes ig-swipe{0%{transform:translateX(0);opacity:0}12%{opacity:1}70%{transform:translateX(96px);opacity:1}100%{transform:translateX(96px);opacity:0}}
+@keyframes ig-trail{0%,12%{width:0}70%,100%{width:90px}}
+@keyframes ig-lift{0%{transform:translate(0,0);opacity:0}15%{opacity:1}75%{transform:translate(0,-80px);opacity:1}100%{transform:translate(0,-80px);opacity:0}}
+@media (prefers-reduced-motion:reduce){#igloo .ig-finger,#igloo .ig-finger::after{animation:none}}
 #igloo .ig-done{min-height:46px;padding:0 22px;border:2px solid var(--amber);background:var(--amber);color:#0a0a0a;font:400 17px/1 var(--display);cursor:pointer}
 #igloo .ig-done:disabled{opacity:.45;cursor:default}
 #igloo .ig-x{position:absolute;right:calc(10px + var(--sr));top:calc(10px + var(--st));width:40px;height:40px;z-index:2;color:#fff;border-color:#fff;background:rgba(16,28,44,.3)}
-@media (max-height:520px){#igloo .ig-head{padding-top:calc(8px + var(--st));padding-bottom:18px}#igloo .ig-title{font-size:18px}#igloo .ig-foot{padding-top:12px;padding-bottom:calc(8px + var(--sb))}#igloo .ig-turn,#igloo .ig-done{min-height:40px;height:40px}}
+@media (max-height:520px){#igloo .ig-head{padding-top:calc(8px + var(--st));padding-bottom:18px}#igloo .ig-title{font-size:18px}#igloo .ig-foot{padding-top:12px;padding-bottom:calc(8px + var(--sb))}#igloo .ig-turn,#igloo .ig-reset,#igloo .ig-done{min-height:40px;height:40px}}
 @media (prefers-reduced-motion:reduce){#igloo{transition:none}}
 body.igloo-on :is(.act-btn,#ctxBtn,#ctxAlt,#joy,#actFold,#radioNow){visibility:hidden}
 /* a home's sheet from the Make wheel: what you can build, and taking one down */

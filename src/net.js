@@ -313,7 +313,7 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
       fires: (Array.isArray(w.f) ? w.f.slice(0, 4) : []).filter((f) => Array.isArray(f) && id(f[0]) && pt(f.slice(1), 3)).map((f) => ({ id: f[0], x: f[1], z: f[2], lu: f[3] })),
       signs: (Array.isArray(w.g) ? w.g.slice(0, 4) : []).filter((g) => Array.isArray(g) && id(g[0]) && pt(g.slice(1), 3) && typeof g[4] === 'string').map((g) => ({ id: g[0], x: g[1], z: g[2], f: g[3], tx: g[4].slice(0, 40) })),
       // their house and igloo: [kind, x, z, face, tier, stage, shape]
-      homes: (Array.isArray(w.h) ? w.h.slice(0, 2) : []).filter((h) => Array.isArray(h) && (h[0] === 'house' || h[0] === 'igloo') && pt(h.slice(1), 5) && typeof h[6] === 'string' && /^[0-9a-f]{1,32}$/.test(h[6]))
+      homes: (Array.isArray(w.h) ? w.h.slice(0, 2) : []).filter((h) => Array.isArray(h) && (h[0] === 'house' || h[0] === 'igloo') && pt(h.slice(1), 5) && typeof h[6] === 'string' && /^(?:[0-9a-f]{1,32}|w[A-Za-z0-9_-]{0,880})$/.test(h[6]))
         .map((h) => ({ kind: h[0], x: h[1], z: h[2], face: h[3], tier: h[4], stage: h[5], shape: h[6] })),
     });
   }

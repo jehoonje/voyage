@@ -914,4 +914,18 @@ export default {
   'Lay the rings higher, each block across a joint below · or tap Done': '한 줄씩 위로, 아래 이음매에 걸치게 쌓아요 · 언제든 완성을 눌러도 돼요',
   'The dome is closed! Tap Done': '돔이 닫혔어요! 완성을 눌러요', 'A block above rests on this one': '위 블록이 이 블록에 얹혀 있어요',
   'Taken back · it broke in the snow': '빼낸 블록이 눈밭에 떨어져 부서졌어요', 'The ground ring is closed: the doorway is cut through': '첫 줄 완성: 입구 터널이 생겼어요',
+  // the free-built igloo (igloo.js, iglooBlocks.js) and building with no materials for now
+  'Knock it all down': '모두 허물기', 'Blocks {n}': '블록 {n}개',
+  'Block length {m} m · short ones for the top, a long one to close it': '블록 길이 {m}m · 위쪽엔 짧게, 천장을 덮을 땐 길게',
+  'Let go to set it here': '손을 떼면 여기에 놓여요', 'Bring it into the circle': '원 안으로 옮겨요',
+  'Drag the block into the circle and let go': '블록을 끌어다 원 안에 놓아요', 'Now drag the block into the circle': '이제 블록을 끌어다 원 안에 놓아요',
+  'Walls and roof are closed! Tap Done': '벽과 천장이 다 닫혔어요! 완성을 눌러요',
+  'Drag along the snow in the dotted ring to saw a block': '점선 안 눈밭을 드래그해 블록을 잘라 보세요',
+  'Drag along the snow here to saw a block': '여기 바닥을 드래그해 보세요',
+  'Ring by ring, a little further in each time, until the roof closes · blocks that can’t balance fall': '한 줄씩 조금씩 안쪽으로 쌓아 천장을 닫아요 · 균형을 못 잡은 블록은 떨어져요',
+  'It couldn’t balance and fell': '균형을 못 잡고 떨어졌어요', 'Drag a little further to saw a block': '조금 더 길게 드래그해야 잘려요',
+  'No room there': '자리가 없어요', 'Build inside the ring': '원 안에 쌓아요', 'That is high enough': '이제 충분히 높아요', 'Keep the doorway open': '입구 자리는 비워 둬요', 'That is enough blocks': '블록이 충분해요',
+  'Igloo · {n} blocks': '이글루 · 블록 {n}개', 'Closed: {n} blocks': '완성 · 블록 {n}개', '{n} blocks laid · close the walls and the roof': '블록 {n}개 · 벽과 천장을 닫아요',
+  'Tier 1 · no materials needed for now': '1단계 · 지금은 재료 없이 지을 수 있어요', 'Tier {t} · step by step, no materials needed': '{t}단계 · 재료 없이 한 단계씩',
+  'The trees on the plot grow again': '집터의 나무가 다시 자라요', 'Build it step by step at the house': '집에서 한 단계씩 지어요',
 };

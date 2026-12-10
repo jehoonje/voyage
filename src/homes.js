@@ -22,7 +22,7 @@ import { models } from './glb.js';
 import { sample, biome, winterAt } from './world.js';
 import { felled, poseTree } from './forestry.js';
 import { t as tt } from './i18n.js';
-import { buildIgloo, decode, groundDone, IG_R } from './iglooShape.js';
+import { decodeBlocks, blockCount, buildIglooFree, iglooSolids, iglooExtent, enclosure, SHAPE_RE } from './iglooBlocks.js';
 
 export const HOUSE_R = 7.2, IGLOO_R = 3.6;
 export const PLOT_R = { house: HOUSE_R, igloo: IGLOO_R };
@@ -39,9 +39,12 @@ export const TIERS = [null,
 export const IGLOO_REST = { k: 0.12, secs: 300, hp: 25 };
 export const STEP_SECS = 4.2;                 // a step's work under the gauge
 export const REST_MS = 6 * 60e3;              // a home rests you again after this long
+/** for now a house goes up with no materials at all (the costs above are kept for when it is earned again) */
+export const FREE_BUILD = true;
+const costOf = (cost) => (FREE_BUILD ? {} : cost);
 export const costText = (cost) => Object.entries(cost).map(([k, v]) => `${tt(STUFF[k] || k)} ${v}`).join(' · ');
 const sumCost = (list) => { const o = {}; for (const c of list) for (const [k, v] of Object.entries(c)) o[k] = (o[k] || 0) + v; return o; };
-export const tierCost = (tier) => sumCost(TIERS[tier].steps.map((s) => s[1]));
+export const tierCost = (tier) => sumCost(TIERS[tier].steps.map((s) => costOf(s[1])));
 
 /* ---------------------------------------------------------------- the ground */
 /** is the ground here fit for a plot? (height and biome only: what stands on it is checked by the caller)
@@ -267,13 +270,14 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
   function dressIgloo(rec) {
     const g = rec.g;
     clearGroup(g); rec.glow = rec.pennant = null;
-    const filled = decode(rec.shape || '0');
-    if (!filled.size) { dressPlot(rec); return; }
+    const blocks = decodeBlocks(rec.shape);
+    if (!blocks.length) { dressPlot(rec); return; }
     dropRing(rec);
-    const ig = buildIgloo(filled);
-    g.add(ig); rec.glow = ig.userData.glow; rec.pennant = ig.getObjectByName('pennant');
+    const ig = buildIglooFree(blocks, { done: rec.kind === 'igloo' && !!rec.done });
+    g.add(ig); rec.glow = ig.userData.glow || null; rec.pennant = ig.getObjectByName('pennant');
+    let top = 0; for (const b of blocks) top = Math.max(top, b.y + 0.45);
     const tag = nameTag(rec.own ? tt('{name}\'s igloo', { name: me() || tt('Me') }) : tt('{name}\'s igloo', { name: rec.name || tt('Someone') }));
-    tag.position.set(0, 3.0, 0); g.add(tag);
+    tag.position.set(0, top + 0.9, 0); g.add(tag);
   }
   function dress(rec) {
     if (!rec.g) { rec.g = new THREE.Group(); group.add(rec.g); }
@@ -289,11 +293,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
       if (rec.tier === 1 && rec.stage === 0) return [];
       return houseSolids(rec.tier, rec.stage).map(([lx, lz, r, top]) => ({ ...w(lx, lz), r, top: rec.y + top, kind: 'house' }));
     }
-    const filled = decode(rec.shape || '0');
-    if (!filled.size) return [];
-    const out = [{ ...w(0, 0), r: IG_R - 0.1, top: Infinity, kind: 'igloo' }];
-    if (groundDone(filled)) out.push({ ...w(0.55, IG_R + 0.35), r: 0.28, top: Infinity }, { ...w(-0.55, IG_R + 0.35), r: 0.28, top: Infinity });
-    return out;
+    return iglooSolids(decodeBlocks(rec.shape)).map((q) => ({ ...w(q.x, q.z), r: q.r, top: Infinity, kind: 'igloo' }));
   }
   function drop(rec) {
     if (!rec) return;
@@ -330,7 +330,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     }
     for (const o of others.values()) {
       if (Math.abs(o.x - P.x) > 220 || Math.abs(o.z - P.z) > 220) continue;
-      const built = o.kind === 'house' ? (o.tier > 1 || o.stage > 0) : decode(o.shape || '0').size > 0;
+      const built = o.kind === 'house' ? (o.tier > 1 || o.stage > 0) : blockCount(o.shape) > 0;
       if (built && world.hideTreesNear) world.hideTreesNear(o.x, o.z, PLOT_R[o.kind]);
     }
   }
@@ -430,7 +430,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     const rec = mine.house;
     if (!rec || rec.stage >= 5) return null;
     const [label, cost] = TIERS[rec.tier].steps[rec.stage];
-    return { label, cost, n: rec.stage + 1, tier: rec.tier };
+    return { label, cost: costOf(cost), n: rec.stage + 1, tier: rec.tier };
   }
   const has = (cost) => Object.entries(cost).every(([k, v]) => progress.count(k) >= v);
   function buildStep() {
@@ -475,7 +475,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     if (!rec || rec.stage < 5 || rec.tier >= 3) return false;
     rec.tier += 1; rec.stage = 0;
     save(rec); dress(rec);
-    progress.toast('House', tt(TIERS[rec.tier].name), tt('Build it step by step at the house · {cost} in all', { cost: costText(tierCost(rec.tier)) }));
+    progress.toast('House', tt(TIERS[rec.tier].name), FREE_BUILD ? tt('Build it step by step at the house') : tt('Build it step by step at the house · {cost} in all', { cost: costText(tierCost(rec.tier)) }));
     return true;
   }
   /** take it down: the pieces sink away, the plot's trees grow again, a part of what it took comes back */
@@ -500,7 +500,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     markTrees();
   }
   /** what has gone into the house so far */
-  const spentOn = (rec) => (rec.kind !== 'house' ? {} : sumCost([...TIERS.slice(1, rec.tier).flatMap((T) => T.steps.map((s) => s[1])), ...TIERS[rec.tier].steps.slice(0, rec.stage).map((s) => s[1])]));
+  const spentOn = (rec) => (rec.kind !== 'house' ? {} : sumCost([...TIERS.slice(1, rec.tier).flatMap((T) => T.steps.map((s) => costOf(s[1]))), ...TIERS[rec.tier].steps.slice(0, rec.stage).map((s) => costOf(s[1]))]));
   /** give back a share of it (half when you take it down yourself, all of it when the plot turns out to be taken) */
   function refund(rec, share) {
     const back = {};
@@ -534,7 +534,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     const rec = mine.igloo;
     if (!rec) return;
     const was = rec.done;
-    rec.shape = shape; rec.done = !!done && groundDone(decode(shape));
+    rec.shape = shape; rec.done = !!done && enclosure(decodeBlocks(shape)).closed;
     save(rec); dress(rec); markTrees();
     if (rec.done && !was) {
       progress.toast('Igloo', tt('Your igloo is built!'), tt('Rest inside · travel back to it from anywhere'));
@@ -553,7 +553,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
 
   /* ---------- resting at home ---------- */
   function restAt(rec) {
-    return rec.kind === 'house' ? REST_AT(rec.tier) : { x: 0, z: IG_R + 1.3 };
+    return rec.kind === 'house' ? REST_AT(rec.tier) : { x: 0, z: iglooExtent(decodeBlocks(rec.shape)).door + 0.9 };
   }
   function worldOf(rec, l) {
     const c = Math.cos(rec.face), s = Math.sin(rec.face);
@@ -585,7 +585,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     if (r.owner) for (const [k, o] of others) if (k !== key && o.kind === r.kind && o.owner === r.owner) { drop(o); others.delete(k); }
     const rec = {
       kind: r.kind, x: r.x, z: r.z, face: Number(r.face) || 0, tier: Math.max(1, Math.min(3, Math.round(r.tier) || 1)), stage: Math.max(0, Math.min(5, Math.round(r.stage) || 0)),
-      shape: typeof r.shape === 'string' && /^[0-9a-f]{1,32}$/.test(r.shape) ? r.shape : '0', name: String(r.name || '').slice(0, 24), owner: r.owner || (old && old.owner) || '', own: false,
+      shape: typeof r.shape === 'string' && SHAPE_RE.test(r.shape) ? r.shape : '0', name: String(r.name || '').slice(0, 24), owner: r.owner || (old && old.owner) || '', own: false,
     };
     rec.y = groundCheck(rec.kind, rec.x, rec.z).y;
     if (old && old.tier === rec.tier && old.stage === rec.stage && old.shape === rec.shape && old.name === rec.name && Math.abs(old.face - rec.face) < 1e-3) return;
@@ -733,7 +733,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
       const d = Math.hypot(ig.x - P.x, ig.z - P.z);
       if (!ig.done && d < IGLOO_R + 2.5) {
         const n = standing(ig);
-        if (!n) return { mode: 'iglooBuild', label: decode(ig.shape).size ? tt('Keep building the igloo') : tt('Build the igloo') };
+        if (!n) return { mode: 'iglooBuild', label: blockCount(ig.shape) ? tt('Keep building the igloo') : tt('Build the igloo') };
         return { mode: 'homeTrees', label: tt('{n} trees to fell first', { n }) };
       }
       if (ig.done) {
@@ -752,12 +752,12 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     get house() { return mine.house; },
     get igloo() { return mine.igloo; },
     /** how many blocks your igloo has */
-    get iglooBlocks() { return mine.igloo ? decode(mine.igloo.shape || '0').size : 0; },
+    get iglooBlocks() { return mine.igloo ? blockCount(mine.igloo.shape) : 0; },
     /** where to arrive when travelling to one of yours: at its door, facing it */
     arrival(kind) {
       const rec = mine[kind];
       if (!rec) return null;
-      const r = worldOf(rec, kind === 'house' ? { x: restAt(rec).x, z: restAt(rec).z + 0.8 } : { x: 0, z: IG_R + 2.0 });
+      const r = worldOf(rec, { x: restAt(rec).x, z: restAt(rec).z + 0.8 });
       return { x: r.x, z: r.z, face: Math.atan2(rec.x - r.x, rec.z - r.z) };
     },
     nextStep, startPlacing, cancelPlacing, claim, buildStep, upgrade, demolish, lose, rest, setIglooShape, noteIglooShape, near, onFelled,

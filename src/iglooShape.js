@@ -198,7 +198,7 @@ let OUTLINE = null;
 const OUT_U = { uPx: { value: 1.6 }, uRes: { value: new THREE.Vector2(1, 1) } };
 const _res = new THREE.Vector2();
 /** an ink line round it, so a white igloo reads on white snow (back faces pushed out a few pixels) */
-function outlineMat() {
+export function outlineMat() {
   if (OUTLINE) return OUTLINE;
   OUTLINE = new THREE.MeshBasicMaterial({ color: 0x35506b, side: THREE.BackSide });
   OUTLINE.onBeforeCompile = (sh) => {
@@ -210,9 +210,9 @@ function outlineMat() {
   };
   return OUTLINE;
 }
-function outlineBefore(r) { r.getDrawingBufferSize(_res); OUT_U.uRes.value.copy(_res); OUT_U.uPx.value = 1.6 * r.getPixelRatio(); }
+export function outlineBefore(r) { r.getDrawingBufferSize(_res); OUT_U.uRes.value.copy(_res); OUT_U.uPx.value = 1.6 * r.getPixelRatio(); }
 
-function merge(geos) {
+export function merge(geos) {
   let n = 0, m = 0;
   for (const g of geos) { n += g.attributes.position.count; m += g.index.count; }
   const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), nor = new Float32Array(n * 3), idx = new Uint32Array(m);
@@ -230,13 +230,13 @@ function merge(geos) {
   return out;
 }
 const SNOW_MAT = { m: null };
-function snowMat() {
+export function snowMat() {
   if (!SNOW_MAT.m) SNOW_MAT.m = new THREE.MeshLambertMaterial({ vertexColors: true, color: 0xffffff, emissive: 0x1a2533, side: THREE.DoubleSide });
   return SNOW_MAT.m;
 }
 // one of each for every igloo in the world (the doorway's glow is as strong at every one: it is the night's)
 let MATS = null;
-const mats = () => MATS || (MATS = {
+export const iglooMats = () => MATS || (MATS = {
   shade: new THREE.MeshBasicMaterial({ color: 0x6f86a0, transparent: true, opacity: 0.22, depthWrite: false }),
   pole: new THREE.MeshLambertMaterial({ color: 0x4b3a2c }),
   pennant: new THREE.MeshLambertMaterial({ color: 0xd8412f, side: THREE.DoubleSide, emissive: 0x3a0a05 }),
@@ -262,7 +262,7 @@ export function buildIgloo(filled, { flag = true } = {}) {
     g.add(mesh, ink);
   }
   // a dark ring of trodden snow round its foot, so it sits on the snow and does not float
-  const M = mats();
+  const M = iglooMats();
   const shade = new THREE.Mesh(new THREE.RingGeometry(IG_R - 0.25, IG_R + 0.55, 40), M.shade);
   shade.rotation.x = -Math.PI / 2; shade.position.y = 0.03; g.add(shade);
   if (flag && filled.size >= 6) {
