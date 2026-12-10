@@ -26,6 +26,9 @@ export const DOOR = { w: 0.95, h: 1.8 };          // the doorway: this wide and 
 export const QUARRY = [5.6, 8.6];                 // the ring of snow round about where blocks are cut
 export const START_N = 21;                        // the ring the guide starts on: 21 blocks round, about 7 m across inside
 const EPS = 0.03;                                 // a block sits on another when its foot is this near the other's top
+export const MAX_STEP = 3;                        // rings a course may close in over the one under it (up high, the blocks lean in hard)
+const LEAN_MAX = 0.56;                            // how far a block's top may lean in past its foot
+const TOUCH = 0.17;                               // snow packed this close counts as resting on it (the blocks of a dome lean in past their footing)
 
 /* ---------------------------------------------------------------- the ground plan */
 export const lenOf = (b) => b.l || BL.L;
@@ -134,13 +137,13 @@ const ringOf = (n) => RINGS.find((q) => q.n === n) || null;
  *  igloo comes out as a dome and not a cone (blocks two rings in lean on their neighbours: see unstable) */
 export function nextRing(n, k, n0 = n) {
   if (n <= 4) return 0;   // over the last ring: the cap
-  if (n <= 6) return 4;   // (so the last ring is always the one the cap fits)
-  // the ring nearest a dome as high as it is wide (and half a metre more) over its first ring, at this course's middle,
-  // but never more than two rings in at once (a block leans no further than that on its neighbours: see unstable)
-  const R0 = (ringOf(n0) || ringOf(n)).R, Hd = R0 + 0.5, y = k * BL.H + BL.H / 2;
+  // the ring nearest a round dome over its first ring (a little lower than a half sphere, as igloos are), at this
+  // course's middle, but never more than MAX_STEP rings in at once; and the last ring always the one the cap fits
+  const R0 = (ringOf(n0) || ringOf(n)).R, Hd = R0 * 0.9, y = k * BL.H + BL.H / 2;
   const t = R0 * Math.sqrt(Math.max(0, 1 - (y / Hd) ** 2));
   let best = n;
-  for (const m of [n - 1, n - 2]) if (m >= 4 && Math.abs(ringOf(m).R - t) < Math.abs(ringOf(best).R - t)) best = m;
+  for (let s = 1; s <= MAX_STEP; s++) { const m = n - s; if (m >= 4 && Math.abs(ringOf(m).R - t) < Math.abs(ringOf(best).R - t)) best = m; }
+  if (best !== n && n - 4 <= MAX_STEP) best = 4;
   return best;
 }
 /** the ring an igloo was started on (its bottom course's) */
@@ -191,7 +194,7 @@ export function place(blocks, want) {
   const r = Math.hypot(want.x, want.z);
   let rings = null;
   if (here.length) rings = [mode(here)];
-  else if (under.length) { const n = mode(under); rings = n <= 4 ? [] : [n, n - 1, n - 2].filter((m) => m >= 4); } // (over the last ring: the cap)
+  else if (under.length) { const n = mode(under); rings = n <= 4 ? [] : Array.from({ length: MAX_STEP + 1 }, (_, s) => n - s).filter((m) => m >= 4); } // (over the last ring: the cap)
   if (rings && rings.length && Math.min(...rings.map((n) => Math.abs((ringOf(n) || { R: 9 }).R - r))) > 0.45 && r > RINGS[0].R * 0.6) rings = null; // (aimed well away: let it go there)
   if (rings && !rings.length) rings = [];
   const opt = { rings, capYaw: qa(capYaw) };
@@ -263,7 +266,7 @@ function restOn(blocks, b, from) {
   for (const q of blocks) {
     const top = q.y + BL.H;
     if (top > from + EPS || top <= y) continue;
-    if (near2(q, b, reach(q, b)) && area(clip(fb, footprint(q))) > 0.003) y = top;
+    if (near2(q, b, reach(q, b)) && (area(clip(fb, footprint(q))) > 0.003 || (top > EPS + BL.H / 2 && area(clip(fb, footprint(q, TOUCH))) > 0.003))) y = top;
   }
   return y;
 }
@@ -285,7 +288,9 @@ export function unstable(blocks) {
     else for (let j = 0; j < n; j++) {
       const q = blocks[j];
       if (j === i || Math.abs(q.y + BL.H - b.y) > EPS || !near2(q, b, reach(q, b))) continue;
-      const poly = clip(fp[i], fp[j]), a = area(poly);
+      let poly = clip(fp[i], fp[j]), a = area(poly);
+      // (a course leaning in past the one under it: it rests on that one's inner edge)
+      if (a <= 0.004 && b.y > EPS) { poly = clip(fp[i], footprint(q, TOUCH)); a = area(poly) * 0.5; }
       if (a > 0.004) regions.push({ poly, area: a, j });
     }
     if (!regions.length) {
@@ -308,7 +313,7 @@ export function unstable(blocks) {
       const { ux, uz } = axes(b), along = dir[0] * ux + dir[1] * uz;
       // (packed snow sticks a little too: a block alone can lean in a touch past its footing)
       let allow = 0.06 * BL.D;
-      if (inward > 0.45) allow = [0.4, 0.55, 0.8][Math.min(2, nb.ends.size)] * BL.D;
+      if (inward > 0.45) allow = [0.4, 0.9, 1.0][Math.min(2, nb.ends.size)] * BL.D;
       if (Math.abs(along) > 0.5 && nb.ends.has(Math.sign(along))) allow = Math.max(allow, 0.3 * lenOf(b));
       if (o.d > allow) { out.push({ i, at: o.at, dir }); continue; }
       at = o.at;
@@ -352,8 +357,9 @@ function rayHit(blocks, ox, oy, oz, dx, dy, dz, maxT = 8) {
     const c = Math.cos(b.yaw), s = Math.sin(b.yaw);
     // into the block's own frame: u along its length, v across, y up from its middle
     const px = ox - b.x, py = oy - (b.y + BL.H / 2), pz = oz - b.z;
-    const lo = [px * c - pz * s, py, px * s + pz * c], ld = [dx * c - dz * s, dy, dx * s + dz * c];
-    const half = [lenOf(b) / 2 + 0.02, BL.H / 2 + 0.02, BL.D / 2 + 0.02];
+    const lean = b._lean || 0; // (a block leaning in reaches in by that much at its top: its box reaches in too)
+    const lo = [px * c - pz * s, py, px * s + pz * c + lean / 2], ld = [dx * c - dz * s, dy, dx * s + dz * c];
+    const half = [lenOf(b) / 2 + 0.02, BL.H / 2 + 0.02, BL.D / 2 + lean / 2 + 0.02];
     let t0 = 0, t1 = maxT;
     for (let k = 0; k < 3 && t0 <= t1; k++) {
       if (Math.abs(ld[k]) < 1e-9) { if (Math.abs(lo[k]) > half[k]) t0 = Infinity; continue; }
@@ -371,6 +377,7 @@ function rayHit(blocks, ox, oy, oz, dx, dy, dz, maxT = 8) {
  */
 export function enclosure(blocks) {
   if (blocks.length < 6) return { closed: false, roof: 0, walls: 0, why: 'walls' };
+  const n0 = baseRing(blocks), leaning = blocks.map((b) => ({ ...b, _lean: leanOf(b, n0) })); // (for the walls; the roof is the cap's)
   const up = rayHit(blocks, 0, 0.3, 0, 0, 1, 0);
   const roof = Number.isFinite(up) ? 0.3 + up : 0;
   let roofs = 0;
@@ -383,7 +390,7 @@ export function enclosure(blocks) {
       const c = Math.cos(el);
       _v.set(Math.sin(az) * c, Math.sin(el), Math.cos(az) * c);
       tried++;
-      if (Number.isFinite(rayHit(blocks, 0, h, 0, _v.x, _v.y, _v.z, 8))) met++;
+      if (Number.isFinite(rayHit(leaning, 0, h, 0, _v.x, _v.y, _v.z, 8))) met++;
       else if (enclosure.debug) enclosure.debug.push([Math.round(az * 180 / Math.PI), h, el]);
     }
   }
@@ -514,9 +521,9 @@ export function carvedGeo(n, lean = LEAN) {
 /** a cap: half a low round lid over the hole at the top (side ±1 of its line) */
 export function capGeo() {
   if (CARVED.has('cap')) return CARVED.get('cap');
-  // as wide as the top course is at its top (its faces lean in by up to 0.42), so the lid carries the dome on round
+  // as wide as the top course is at its top (its faces lean in by up to LEAN_MAX), so the lid carries the dome on round
   // instead of sitting on it like a plate
-  const q4 = ringOf(4) || { R: 0.7 }, rc = q4.R + BL.D / 2 - Math.min(0.42, q4.R - 0.2) - 0.01, H = BL.H, segs = 14, rings = 7, off = 0.2;
+  const q4 = ringOf(4) || { R: 0.7 }, rc = q4.R + BL.D / 2 - Math.min(LEAN_MAX, q4.R - 0.2) - 0.01, H = BL.H, segs = 14, rings = 7, off = 0.2;
   // the half lid on the +z side of its line, seen from the block's middle (which is `off` out from the line): a low
   // dome whose edge slopes on at the course's own lean (about 45°), with only a sliver of a rim
   const top = (r) => -H / 2 + 0.015 + (rc / 2) * Math.max(0, 1 - (r / rc) ** 2);
@@ -539,12 +546,18 @@ export function capGeo() {
   return g;
 }
 /** the shape a laid block shows: carved to the dome on its ring, a lid on top, or (an older igloo's) a plain block */
+/** how far a block on a ring leans in at its top: as far as the course over it steps in */
+export function leanOf(b, n0 = 0) {
+  const n = ringAt(b);
+  if (!n || Math.abs(lenOf(b) - BL.L) > 0.01) return 0;
+  const up = nextRing(n, Math.round(b.y / BL.H) + 1, n0 || n), next = up >= 4 ? ringOf(up).R : 0.2;
+  return Math.round(Math.max(0, Math.min(LEAN_MAX, ringOf(n).R - next)) * 100) / 100;
+}
 export function geoFor(b, n0 = 0) {
   const n = ringAt(b);
   if (n && Math.abs(lenOf(b) - BL.L) < 0.01) {
     // its faces lean in just as far as the course above steps in, so the outside runs on smooth from course to course
-    const up = nextRing(n, Math.round(b.y / BL.H) + 1, n0 || n), next = up >= 4 ? ringOf(up).R : 0.2;
-    return carvedGeo(n, Math.round(Math.max(0, Math.min(0.42, ringOf(n).R - next)) * 100) / 100);
+    return carvedGeo(n, leanOf(b, n0));
   }
   if (!n && b.y > EPS && Math.hypot(b.x, b.z) < 0.35 && Math.abs(lenOf(b) - BL.L) < 0.01) {
     // the half lid over its own side of the middle (caps laid before turned the same way as their partner: turned back)
