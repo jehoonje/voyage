@@ -48,7 +48,9 @@ import { createWork } from './work.js';
 import { syncClock, worldTime, pinTime, holdTime, unpinTime, serverNow } from './clock.js';
 import { createEmotes, EMOTES } from './emotes.js';
 import { createNet, cleanName } from './net.js';
-import { isClean } from './clean.js';
+import { isClean, shown } from './clean.js';
+import { createSafety } from './safety.js';
+import { supabase } from './supabase.js';
 import { createWorldDB } from './worlddb.js';
 import { createSigns } from './signs.js';
 import { createBots } from './bots.js';
@@ -203,10 +205,16 @@ try { const c = JSON.parse(localStorage.getItem('echo-cam') || '{}'); if (typeof
 const PITCH_MIN = -0.95, PITCH_MAX = 1.35, DIST_MIN = 2.2, DIST_MAX = 24;
 
 /* the shared world: other players nearby, lasting camps and signs, region first-finders */
-const signs = createSigns(scene);
+/* keeping it kind: report what others wrote, block a person (safety.js); what they wrote goes through the word list */
+const safety = createSafety({ tt, toast: (k, t, x) => progress.toast(k, t, x), accountOf: (peer) => friends.accountOf(peer) });
+const signs = createSigns(scene, {
+  hide: (sg) => safety.isBlocked(sg.owner) || safety.peerBlocked(sg.from) || safety.isHidden('sign', sg.id),
+  words: (t) => shown(t),
+});
 const wdb = createWorldDB({ offline: NET_LOCAL });
 const net = createNet({
   scene, camera, local: NET_LOCAL, onEvent: netEvent,
+  hidePeer: (id) => safety.peerBlocked(id), // someone you blocked isn't drawn
   // what another player rides or flies, drawn under them
   ghost: (md) => {
     const [k, kind, seat] = md.split(':');
@@ -250,6 +258,7 @@ function frShowNext() {
   if (busy) { setTimeout(frShowNext, 1500); return; }
   const r = frWaiting.shift();
   if (!r) return;
+  if (safety.isBlocked(r.id)) { frShowNext(); return; } // someone you blocked: not asked
   const asked = frAskedSet(); asked.add(r.id);
   try { localStorage.setItem(FR_ASKED, JSON.stringify([...asked].slice(-200))); } catch { /* asked again next time */ }
   if (!frModal) {
@@ -345,16 +354,19 @@ const actions = createActions({ P, fires, fx, progress, onPickup: (txt) => inven
 // a lucky letter: what a message bottle holds (fortunes.js)
 const letter = createLetter({ tt });
 /** a note out of a bottle: shown, with a fortune folded in, and kept in the bag's Notes to read again */
-function readLetter({ from = '', note = '' } = {}) {
+function readLetter({ from = '', note = '', id = null, owner = null } = {}) {
   const fortune = drawFortune();
-  progress.keepLetter({ from, note, fortune });
-  letter.show({ from, note, fortune });
+  from = shown(from, tt('Someone')); const said = shown(note, tt('(hidden for its words)'));
+  progress.keepLetter({ from, note: said, fortune });
+  // a note someone wrote: it can be reported, and its writer blocked
+  const about = note && (id || owner) ? () => safety.about({ kind: 'bottle', id, owner, name: from, body: note }) : null;
+  letter.show({ from, note: said, fortune, about, aboutLabel: tt('Report or block') });
   saveAll();
 }
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt), onLetter: (o) => readLetter(o) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); },
@@ -505,7 +517,10 @@ const hunting = createHunting({
 vehicles.setGate((x, z) => hunting.gate(x, z));
 // message bottles by the sea (bottles.js), and the feedback box's paper plane (feedback.js)
 const bottles = createBottles({ scene, camera, P, progress, fx, models, db: wdb, hero, read: (o) => readLetter(o), tt, name: myName,
-  isGuest: () => NET_LOCAL || store.mode !== 'account', onChange: () => refreshContext() });
+  isGuest: () => NET_LOCAL || store.mode !== 'account', onChange: () => refreshContext(),
+  skip: (r) => safety.isBlocked(r.owner) || safety.isHidden('bottle', r.id) });
+// a block or a report: what it covers stops showing at once
+safety.onChange(() => { signs.recheck(); bottles.reload(); if (socialTab === 'me' && !document.getElementById('setMenu').hidden) renderMe(); });
 const bumps = createBumps({ vehicles, raft, net, fx, sfx });
 const feedback = createFeedback({ scene, P, cam, hero, fx, progress, db: wdb, tt, name: myName,
   canThrow: () => !raft.aboard && !vehicles.riding && !glider.active && !P.swim && !actions.busy && !hunting.scoped && !hunting.down && !driverView.on && P.grounded });
@@ -535,7 +550,8 @@ const trade = createTrade({
   toast: (k, t, x) => progress.toast(k, t, x),
   onTraded: () => { inventory.refresh(); saveAll(); },
 });
-const playerCard = createPlayerCard({ net, friends, trade, me: () => P, tt, toast: (k, t, x) => progress.toast(k, t, x) });
+const playerCard = createPlayerCard({ net, friends, trade, me: () => P, tt, toast: (k, t, x) => progress.toast(k, t, x),
+  about: (peer, name) => safety.about({ kind: 'player', peer, owner: friends.accountOf(peer), name }) });
 document.getElementById('names').addEventListener('click', (e) => {
   const el = e.target.closest('[data-peer]');
   if (el) { e.stopPropagation(); playerCard.open(el.dataset.peer); }
@@ -804,6 +820,7 @@ function refreshContext() {
     else if ((nearFire = fires.nearest(P.x, P.z, 2.6, true)) && nearFire.mine) { mode = 'douseNear'; label = tt('Put out the fire'); }
     else if (nearTree) { mode = 'chop'; label = tt('Chop'); }
     else if (nearSign && nearSign.mine) { mode = 'unsign'; label = tt('Take down your sign'); }
+    else if (nearSign && (nearSign.owner || nearSign.from)) { mode = 'aboutSign'; label = tt('About this sign'); } // someone else's: report or block
   }
   // your homes: choosing a plot (the stakes go ahead of you) takes the button, with Cancel above it; by your house or
   // igloo, what there is to do there (shared with chopping and the like when both are at hand)
@@ -898,6 +915,7 @@ function doContext(e, which = ctxBtn) {
   else if (mode === 'mine' && nearOre) mines.use(nearOre);
   else if (mode === 'rune' && nearRune) ruins.use(nearRune);
   else if (mode === 'unsign' && nearSign) takeDownSign(nearSign);
+  else if (mode === 'aboutSign' && nearSign) safety.about({ kind: 'sign', id: nearSign.id, owner: nearSign.owner || null, peer: nearSign.from || null, name: nearSign.ownerName, body: nearSign.text });
   else if (mode === 'fish') fishing.start();
   else if (mode === 'fishShallow') progress.toast('Fishing', tt('The water is too shallow here'), tt('Walk to where it gets deeper, then cast'));
   else if (mode === 'fishLocked') progress.toast('Fishing', tt('Unlocks at Lv.{n}', { n: FISH_LVL }), tt('You are Lv.{n} · explore to level up', { n: progress.state.lvl }));
@@ -1485,7 +1503,7 @@ function travelTo(c) {
 }
 /* what other players do: fires, signs, catches */
 function netEvent(m) {
-  if (m.type === 'dm') { trade.hear(m); return; } // a word for you alone: trading (trade.js)
+  if (m.type === 'dm') { if (!safety.peerBlocked(m.from)) trade.hear(m); return; } // a word for you alone: trading (trade.js) — not from someone you blocked
   const near = (x, z) => Number.isFinite(x) && Number.isFinite(z) && Math.hypot(x - P.x, z - P.z) < 900;
   if (typeof m.id === 'string' && m.id.length > 64) return;
   // only whoever put a fire or a sign there may put it out or take it down (or relight it)
@@ -1498,7 +1516,7 @@ function netEvent(m) {
     const f = fires.list.find((q) => q.id === m.id); if (byOwner(f)) fires.douse(f);
   } else if (m.type === 'sign' && typeof m.id === 'string' && near(m.x, m.z) && typeof m.tx === 'string') {
     const text = m.tx.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 40);
-    if (text) signs.add({ id: m.id, from: m.from, x: m.x, y: sample(m.x, m.z).h, z: m.z, face: Number(m.f) || 0, text, ownerName: m.by, mine: false });
+    if (text) signs.add({ id: m.id, from: m.from, peer: m.from, x: m.x, y: sample(m.x, m.z).h, z: m.z, face: Number(m.f) || 0, text, ownerName: m.by, mine: false });
   } else if (m.type === 'signGone') {
     const sg = signs.list.find((q) => q.id === m.id); if (byOwner(sg)) signs.remove(m.id);
   }
@@ -1792,7 +1810,7 @@ function renderFriends() {
   if (!signed) return;
   $s('frCode').textContent = friends.code || '······';
   const list = friends.friends.sort((a, b) => (!!b.at - !!a.at) || a.name.localeCompare(b.name));
-  const inc = friends.incoming, out = friends.outgoing;
+  const inc = friends.incoming.filter((f) => !safety.isBlocked(f.id)), out = friends.outgoing;
   $s('frInSec').hidden = !inc.length; $s('frInN').textContent = inc.length || '';
   $s('frIn').innerHTML = inc.map((f) => friendRow(f, `<button type="button" class="sm-btn" data-fr="accept">${esc(tt('Accept'))}</button><button type="button" class="sm-btn sm-ghost" data-fr="remove">${esc(tt('Decline'))}</button>`)).join('');
   $s('frN').textContent = list.length || '';
@@ -1833,7 +1851,49 @@ function renderMe() {
   $s('meCodeRow').hidden = !friends.signedIn;
   $s('meCode').textContent = friends.code || '······';
   $s('meNote').textContent = friends.signedIn ? tt('Friends add you with this code') : tt('Sign in to keep your progress and add friends');
+  // the people you blocked (undo here), and leaving for good
+  const bl = safety.blocked;
+  $s('meBlockSec').hidden = !bl.length; $s('meBlockN').textContent = bl.length || '';
+  $s('meBlocked').innerHTML = bl.map((b) => `<li data-id="${esc(b.id)}"><i class="av">${initial(b.name || '?')}</i><div class="who"><b>${esc(shown(b.name, tt('Someone')) || tt('Someone'))}</b><small>${esc(tt('You blocked them'))}</small></div><div class="acts"><button type="button" class="sm-btn sm-ghost" data-unblock="1">${esc(tt('Unblock'))}</button></div></li>`).join('');
+  $s('meDelete').hidden = NET_LOCAL || store.mode !== 'account';
 }
+$s('meBlocked').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-unblock]'); if (!b) return;
+  const id = b.closest('li').dataset.id; safety.unblock(id);
+  progress.toast('Block', tt('Unblocked'), tt('Their signs and notes can show again'));
+});
+/* leaving for good (App Store 5.1.1(v)): the account and all it kept, gone from the server; then the title screen */
+let delModal = null;
+$s('meDelete').addEventListener('click', () => {
+  if (!delModal) {
+    delModal = document.createElement('div');
+    delModal.className = 'ask del-ask'; delModal.hidden = true; delModal.setAttribute('role', 'alertdialog'); delModal.setAttribute('aria-modal', 'true');
+    delModal.innerHTML = '<div class="ask-box"><h2></h2><p></p><label class="del-type"><span></span><input autocomplete="off" spellcheck="false"></label><div class="ask-row"><button type="button" class="go ghost del-no"></button><button type="button" class="go danger del-yes" disabled></button></div></div>';
+    document.body.appendChild(delModal);
+    delModal.addEventListener('pointerdown', (e) => { if (e.target === delModal) delModal.hidden = true; });
+  }
+  const word = tt('delete'), input = delModal.querySelector('input'), yes = delModal.querySelector('.del-yes'), no = delModal.querySelector('.del-no');
+  delModal.querySelector('h2').textContent = tt('Delete your account?');
+  delModal.querySelector('p').textContent = tt('Your level, map, items, friends, homes, signs and notes in bottles are deleted for good. This can’t be undone.');
+  delModal.querySelector('.del-type span').textContent = tt('Type “{word}” to confirm', { word });
+  input.value = ''; input.placeholder = word;
+  no.textContent = tt('Cancel'); yes.textContent = tt('Delete for good'); yes.disabled = true;
+  input.oninput = () => { yes.disabled = input.value.trim().toLowerCase() !== word.toLowerCase(); };
+  no.onclick = () => { delModal.hidden = true; };
+  yes.onclick = async () => {
+    yes.disabled = true; no.disabled = true; yes.textContent = tt('Deleting…');
+    const { error } = await supabase.rpc('delete_my_account');
+    no.disabled = false;
+    if (error) { delModal.hidden = true; progress.toast('Account', tt("Couldn't delete it · try again"), tt('Or write to {mail}', { mail: 'limjhoon8@gmail.com' })); return; }
+    started = false; // nothing more is saved
+    try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* the account is gone either way */ }
+    store.useGuest();
+    for (const k of ['voyage-lookbook', 'echo-hidden', 'echo-last-login']) { try { localStorage.removeItem(k); } catch { /* nothing kept */ } }
+    try { sessionStorage.setItem('echo-deleted', '1'); } catch { /* no note on the title screen */ }
+    location.reload();
+  };
+  delModal.hidden = false; setTimeout(() => input.focus(), 60);
+});
 $s('frAdd').addEventListener('submit', async (e) => {
   e.preventDefault();
   const v = $s('frInput').value;

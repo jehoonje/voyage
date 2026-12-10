@@ -1,8 +1,10 @@
-// Start-card sign-in: Google, Kakao, or email + password, or a one-time guest run.
+// Start-card sign-in: Apple, Google, Kakao, or email + password, or a one-time guest run. (In the iOS app the
+// Apple / Google / Kakao buttons go through native.js: Apple's own sheet and the system browser.)
 // Calls onReady({ mode, name }) once the player is signed in (or chose guest) and their save is loaded.
 import { supabase, SUPABASE_URL } from './supabase.js';
 import { store } from './store.js';
 import { t as tt, lang } from './i18n.js';
+import { isApp, appSignIn, appLinks } from './native.js';
 
 const $ = (id) => document.getElementById(id);
 const here = () => location.origin + location.pathname; // OAuth and email links come back to this page
@@ -22,7 +24,7 @@ function explain(err) {
 function displayName(user) {
   const md = user.user_metadata || {};
   const name = md.full_name || md.name || md.nickname || md.preferred_username || user.email || tt('Explorer');
-  const via = tt({ google: 'Google', kakao: 'Kakao', email: 'email' }[user.app_metadata?.provider] || '');
+  const via = tt({ apple: 'Apple', google: 'Google', kakao: 'Kakao', email: 'email' }[user.app_metadata?.provider] || '');
   return via ? `${name} · ${tt('{via} account', { via })}` : name;
 }
 
@@ -78,7 +80,7 @@ export function createAccount({ onReady }) {
   // which sign-in methods are switched on in the Supabase dashboard
   fetch(SUPABASE_URL + '/auth/v1/settings', { headers: { apikey: supabase.supabaseKey } })
     .then((r) => r.json()).then((s) => {
-      for (const [id, p, label] of [['auGoogle', 'google', 'Google'], ['auKakao', 'kakao', 'Kakao']]) {
+      for (const [id, p, label] of [['auApple', 'apple', 'Apple'], ['auGoogle', 'google', 'Google'], ['auKakao', 'kakao', 'Kakao']]) {
         if (!s.external?.[p]) { $(id).disabled = true; $(id).textContent = tt('{name} sign-in · coming soon', { name: tt(label) }); }
       }
     }).catch(() => { /* offline: the buttons will explain on tap */ });
@@ -100,14 +102,23 @@ export function createAccount({ onReady }) {
   const remember = (how) => { try { localStorage.setItem(LAST_KEY, how); } catch { /* not kept */ } };
   try {
     const last = localStorage.getItem(LAST_KEY);
-    const btn = { kakao: 'auKakao', google: 'auGoogle', email: 'auOpen' }[last];
+    const btn = { apple: 'auApple', kakao: 'auKakao', google: 'auGoogle', email: 'auOpen' }[last];
     if (btn) $(btn).querySelector('.au-last').hidden = false;
   } catch { /* nothing marked */ }
-  if (lang !== 'ko') $('auSso').prepend($('auGoogle'));
-  for (const [id, provider] of [['auGoogle', 'google'], ['auKakao', 'kakao']]) {
+  if (lang !== 'ko') $('auSso').insertBefore($('auGoogle'), $('auKakao'));
+  // Apple first in the iPhone app; on the web after the others
+  if (isApp()) $('auSso').prepend($('auApple')); else $('auSso').append($('auApple'));
+  appLinks();
+  for (const [id, provider] of [['auApple', 'apple'], ['auGoogle', 'google'], ['auKakao', 'kakao']]) {
     $(id).addEventListener('click', async () => {
       remember(provider);
       msg('');
+      if (isApp()) {
+        // the app: Apple's sheet, or the system browser; the session that comes back goes in through onAuthStateChange
+        $(id).disabled = true; msg(tt('Signing in…'));
+        try { await appSignIn(provider); msg(''); } catch (e) { msg(e && e.cancelled ? tt('Sign-in was cancelled.') : explain(e)); } finally { $(id).disabled = false; }
+        return;
+      }
       const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: here() } });
       if (error) msg(explain(error));
     });
@@ -184,6 +195,8 @@ export function createAccount({ onReady }) {
   const oauthErr = q.get('error_description') || hq.get('error_description');
   if (oauthErr) history.replaceState(null, '', here());
   const recovering = q.has('reset');
+  // just deleted your account (Settings › My info): a word to say it's done
+  let gone = false; try { gone = sessionStorage.getItem('echo-deleted') === '1'; sessionStorage.removeItem('echo-deleted'); } catch { /* no note */ }
   if (recovering) history.replaceState(null, '', here() + location.hash);
   supabase.auth.onAuthStateChange((event, session) => {
     // run outside the callback: supabase-js warns against awaiting its own calls in here
@@ -199,6 +212,7 @@ export function createAccount({ onReady }) {
     else if (data.session) enter(data.session.user);
     else {
       show('auth');
+      if (gone) msg(tt('Your account and its data are deleted. Thank you for walking with us.'));
       if (oauthErr) {
         methods(true);
         msg(/email/i.test(oauthErr) ? tt("Sign-in didn't finish: we couldn't get your email. Try again and allow email access.")

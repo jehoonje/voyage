@@ -48,16 +48,17 @@ export function sanitize(s) {
   return o;
 }
 // The look is kept with the wardrobe beside it: up to WARDROBE outfits saved to change into at once (lookbook.js).
-// The wardrobe rides along in the same saved field, never in the look itself (that one goes out to other players).
+// The wardrobe rides along in the same saved field, never in the look itself (that one goes out to other players);
+// so does the list of people you blocked (safety.js).
 export const WARDROBE = 5;
-const strip = (s) => { const { wardrobe: _w, ...rest } = s || {}; return rest; };
+const strip = (s) => { const { wardrobe: _w, blocked: _b, ...rest } = s || {}; return rest; };
 export function loadSpec() {
   const t = store.get(KEY);
   return t && t.skin !== undefined ? sanitize(strip(t)) : null;
 }
 export function saveSpec(s) {
   const t = store.get(KEY);
-  store.set(KEY, { ...strip(s), wardrobe: t && Array.isArray(t.wardrobe) ? t.wardrobe : [] });
+  store.set(KEY, { ...strip(s), wardrobe: t && Array.isArray(t.wardrobe) ? t.wardrobe : [], ...(t && Array.isArray(t.blocked) ? { blocked: t.blocked } : {}) });
 }
 /** the wardrobe's slots: [{ spec, at } | null] × WARDROBE */
 export function loadWardrobe() {

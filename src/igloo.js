@@ -673,6 +673,7 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     get blocks() { return blocks; },
     get closed() { return closed; },
     get carrying() { return !!carry; },
+    get aimOk() { return !!(carry && carry.cand && carry.cand.ok); },
     get waiting() { return !!waiting; },
     /** set a block straight down (as if carried there and let go): → place()'s answer */
     lay(want) { if (!R) return null; const r = place(blocks, { l: BL.L, yaw: view, ...want }); if (r.ok) { addLaid(r.b); settle(); } return r; },

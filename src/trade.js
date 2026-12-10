@@ -221,7 +221,7 @@ export function createTrade({ net, progress, items, me, tt = (s, p) => (p ? Stri
  * The card for another player: tap their name over their head. Their name; befriend them; ask to trade.
  * friends: friends.js; trade: createTrade's object
  */
-export function createPlayerCard({ net, friends, trade, me, tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/g, (m, k) => (k in p ? p[k] : m)) : s), toast = () => {} }) {
+export function createPlayerCard({ net, friends, trade, me, tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/g, (m, k) => (k in p ? p[k] : m)) : s), toast = () => {}, about = null }) {
   if (typeof document === 'undefined') return { open() {}, close() {}, chip() {}, refresh() {} };
   const el = document.createElement('div');
   el.id = 'pcard'; el.hidden = true; el.setAttribute('role', 'dialog');
@@ -245,7 +245,8 @@ export function createPlayerCard({ net, friends, trade, me, tt = (s, p) => (p ? 
     else fr = ['add', tt('Add friend'), false];
     el.innerHTML = `<div class="pc-who"><i class="av">${esc((at.name || '?').trim().charAt(0).toUpperCase() || '?')}</i><b>${esc(at.name)}</b><button type="button" class="pc-x close-x" aria-label="${esc(tt('Close'))}">✕</button></div>`
       + `<div class="pc-acts"><button type="button" class="pc-fr" data-act="${fr[0]}"${fr[2] ? ' disabled' : ''}>${esc(fr[1])}</button>`
-      + `<button type="button" class="pc-tr" data-act="trade"${near && !trade.active ? '' : ' disabled'}>${esc(trade.active ? tt('Trading') : near ? tt('Trade') : tt('Walk closer to trade'))}</button></div>`;
+      + `<button type="button" class="pc-tr" data-act="trade"${near && !trade.active ? '' : ' disabled'}>${esc(trade.active ? tt('Trading') : near ? tt('Trade') : tt('Walk closer to trade'))}</button></div>`
+      + (about ? `<button type="button" class="pc-about" data-act="about">${esc(tt('Report or block'))}</button>` : '');
   }
   function open(id) { peer = id; el.hidden = false; render(); }
   function close() { peer = null; el.hidden = true; }
@@ -255,6 +256,7 @@ export function createPlayerCard({ net, friends, trade, me, tt = (s, p) => (p ? 
     if (b.classList.contains('pc-x')) { close(); return; }
     const acc = peer && friends.accountOf(peer);
     if (b.dataset.act === 'trade') { if (trade.request(peer)) close(); return; }
+    if (b.dataset.act === 'about' && about) { const at = net.peerAt(peer), id = peer; close(); about(id, at ? at.name : ''); return; }
     if (b.dataset.act === 'add' && acc) { b.disabled = true; const r = await friends.addId(acc); toast('Friends', tt(FR[r] || FR.error), ''); render(); return; }
     if (b.dataset.act === 'accept' && acc) { b.disabled = true; const r = await friends.accept(acc); toast('Friends', tt(r === true ? FR.accepted : FR.error), ''); render(); }
   });

@@ -1696,6 +1696,9 @@ body.watching .hud{visibility:hidden}
 /* the start card: one tap in */
 #auSso{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
 #auSso .sso + .sso{margin-top:0}
+.sso.apple{background:#000;color:#fff;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.55)}
+.sso.apple .au-last{background:#fff;color:#000}
+.sso-ico{width:15px;height:18px;margin-right:9px;vertical-align:-3px}
 .sso,#auOpen{position:relative}
 .au-last{position:absolute;right:12px;top:50%;transform:translateY(-50%);font:700 10.5px/1 var(--display);font-style:normal;letter-spacing:.04em;
   padding:4px 7px;background:#0a0a0a;color:#fff}
@@ -1851,3 +1854,28 @@ body.watching.scoping #ctxBtn{visibility:hidden} /* the spyglass's own Step back
   .cr-foot .go::after{border-left-width:11px;border-top-width:7px;border-bottom-width:7px}
   #crHist button{width:36px;height:36px}#crZoom{height:36px}
 }
+
+/* ---------- keeping it kind (safety.js): report or block what someone else put in the world ---------- */
+#ugc .ug-box{border-top-color:var(--amber)}
+#ugc .ug-k{display:block;margin:0 0 6px;font:700 11.5px/1.2 var(--ui);color:var(--amber);letter-spacing:.02em}
+#ugc h2{word-break:break-all}
+#ugc .ug-q{margin:0 0 16px;padding:10px 12px;border-left:3px solid rgba(255,255,255,.3);background:rgba(255,255,255,.06);font:500 14.5px/1.55 var(--ui);color:rgba(255,255,255,.85);white-space:pre-wrap;word-break:break-word;max-height:30vh;overflow:auto}
+#ugc .ug-sub{margin:0 0 14px}
+#ugc .ug-acts{display:grid;gap:8px}
+#ugc .ug-acts .go{margin:0;height:50px;justify-content:center;font-size:17px}
+#ugc .go.danger{background:var(--ember);border:0;color:#fff;box-shadow:none}
+#ugc .go:disabled{opacity:.45}
+#ugc .go::after{display:none}
+#ugc .ug-why{display:grid;gap:8px;margin-bottom:4px}
+#ugc .ug-why button{min-height:48px;padding:8px 14px;border:1.5px solid rgba(255,255,255,.35);background:none;color:#fff;font:600 15px/1.2 var(--ui);text-align:left;cursor:pointer}
+#ugc .ug-why button:active{background:rgba(255,255,255,.1)}
+#ugc .link{margin:10px auto 0;text-align:center}
+#pcard .pc-about{display:block;width:100%;margin-top:8px;padding:8px 0 2px;border:0;background:none;color:rgba(255,255,255,.62);font:600 13px/1.2 var(--ui);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.lt-about{margin:12px auto 0;padding:6px 8px;border:0;background:none;color:#8a6a45;font:600 13px/1.2 var(--ui);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.lt-about[hidden]{display:none}
+.sm-danger{color:#ff8a7a}
+.del-ask .ask-box{border-top-color:var(--ember)}
+.del-type{display:block;margin:0 0 16px}
+.del-type span{display:block;margin:0 0 6px;font:600 13px/1.3 var(--ui);color:rgba(255,255,255,.7)}
+.del-type input{width:100%;box-sizing:border-box;height:46px;padding:0 12px;border:1.5px solid rgba(255,255,255,.35);background:#000;color:#fff;font:600 16px/1 var(--ui)}
+.del-ask .go.danger:disabled{opacity:.4}

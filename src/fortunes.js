@@ -49,19 +49,23 @@ export function createLetter({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
     <dl class="lt-lucky"><div><dt class="lt-c"></dt><dd><i class="lt-dot"></i><span class="lt-cv"></span></dd></div><div><dt class="lt-n"></dt><dd class="lt-nv"></dd></div><div><dt class="lt-p"></dt><dd class="lt-pv"></dd></div></dl>
     <p class="lt-from"></p>
     <button type="button" class="lt-close"></button>
+    <button type="button" class="lt-about link" hidden></button>
   </div>`;
   document.body.appendChild(el);
   const q = (s) => el.querySelector(s);
   let onClose = null;
   const close = () => { el.classList.remove('on'); setTimeout(() => { el.hidden = true; }, 260); if (onClose) { const f = onClose; onClose = null; f(); } };
   q('.lt-close').addEventListener('click', (e) => { e.stopPropagation(); close(); });
+  let about = null;
+  q('.lt-about').addEventListener('click', (e) => { e.stopPropagation(); const f = about; close(); if (f) f(); });
   el.addEventListener('pointerdown', (e) => { if (e.target === el) close(); });
   return {
     get open() { return !el.hidden; },
     /** from: a name, or '' (a bottle the sea brought); note: what they wrote; at: when you found it (a letter read
      *  again from the bag); then(): when it is put away */
-    show({ from = '', note = '', fortune = drawFortune(), at = 0, then = null } = {}) {
+    show({ from = '', note = '', fortune = drawFortune(), at = 0, then = null, about: aboutFn = null, aboutLabel = '' } = {}) {
       onClose = then;
+      about = aboutFn; q('.lt-about').hidden = !aboutFn; q('.lt-about').textContent = aboutLabel; // someone's note: report it, or block them
       el.classList.toggle('has-note', !!note);
       q('.lt-k').textContent = note ? tt('A note in a bottle') : tt('A lucky letter');
       q('#ltTitle').textContent = note ? (from ? tt("{name}'s note", { name: from }) : tt("Someone's note")) : tt("Today's fortune");
