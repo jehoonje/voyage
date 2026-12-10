@@ -499,9 +499,12 @@ export function carvedGeo(n, lean = LEAN) {
 /** a cap: half a low round lid over the hole at the top (side ±1 of its line) */
 export function capGeo() {
   if (CARVED.has('cap')) return CARVED.get('cap');
-  const rc = (ringOf(4) || { R: 0.68 }).R + 0.12, H = BL.H, segs = 10, rings = 5, off = 0.2;
-  // the half lid on the +z side of its line, seen from the block's middle (which is `off` out from the line)
-  const top = (r) => -H / 2 + H * (0.45 + 0.55 * Math.sqrt(Math.max(0, 1 - (r / rc) ** 2)));
+  // as wide as the top course is at its top (its faces lean in by up to 0.42), so the lid carries the dome on round
+  // instead of sitting on it like a plate
+  const q4 = ringOf(4) || { R: 0.7 }, rc = q4.R + BL.D / 2 - Math.min(0.42, q4.R - 0.2) - 0.01, H = BL.H, segs = 14, rings = 7, off = 0.2;
+  // the half lid on the +z side of its line, seen from the block's middle (which is `off` out from the line): a low
+  // dome whose edge slopes on at the course's own lean (about 45°), with only a sliver of a rim
+  const top = (r) => -H / 2 + 0.015 + (rc / 2) * Math.max(0, 1 - (r / rc) ** 2);
   const P = (r, a, up) => [r * Math.cos(a), up ? top(r) : -H / 2, r * Math.sin(a) - off];
   const pos = [], tri = (A, B, C) => pos.push(...A, ...B, ...C);
   for (let j = 0; j < rings; j++) for (let i = 0; i < segs; i++) {
@@ -575,11 +578,27 @@ export function iglooExtent(blocks) {
 }
 /** the igloo for the world, as it was built: one mesh for its blocks (and an ink line round it, so it shows on white
  *  snow), a dark ring of trodden snow, a pennant once it is under way; userData.glow lights its doorway at night */
-export function buildIglooFree(blocks, { flag = true, done = false, entrance = false } = {}) {
+export function buildIglooFree(blocks, { flag = true, done = false, entrance = false, footing = false } = {}) {
   const g = new THREE.Group(), M = iglooMats();
   if (blocks.length || entrance) {
     const m = new THREE.Matrix4(), geos = [];
     if (entrance) { const q = entranceGeo().clone(); q.translate(0, 0, entranceAt(blocks)); geos.push(q); }
+    if (footing) {
+      // out in the world the ground isn't quite flat: a buried course under the bottom one (and under the porch), so
+      // the igloo sits down into the snow where the ground dips instead of standing off it
+      const FD = 0.7;
+      for (const b of blocks) {
+        if (b.y > EPS) continue;
+        const n = ringAt(b), q = (n && Math.abs(lenOf(b) - BL.L) < 0.01 ? carvedGeo(n, 0) : blockGeo(lenOf(b))).clone();
+        q.scale(1, FD / BL.H, 1); q.applyMatrix4(blockMatrix({ ...b, y: -FD / 2 + 0.02 - BL.H / 2 }, m));
+        geos.push(q);
+      }
+      if (entrance) {
+        const { w, depth, wall } = ENTRANCE, z0 = entranceAt(blocks);
+        for (const sx of [-1, 1]) { const q = new THREE.BoxGeometry(wall + 0.1, FD, depth + 0.1).toNonIndexed(); q.translate(sx * (w / 2 + wall / 2), -FD / 2 + 0.02, z0 + depth / 2); geos.push(tint(q, () => [0.8, 0.86, 0.95])); }
+        const sill = new THREE.BoxGeometry(w + 0.02, FD, depth + 0.1).toNonIndexed(); sill.translate(0, -FD / 2 - 0.01, z0 + depth / 2); geos.push(tint(sill, () => [0.9, 0.94, 1]));
+      }
+    }
     blocks.forEach((b, k) => {
       const q = geoFor(b).clone(); q.applyMatrix4(blockMatrix(b, m));
       const tone = 0.95 + ((Math.sin(k * 12.9898 + b.x * 78.233) * 43758.5453) % 1 + 1) % 1 * 0.07; // each block a shade of its own

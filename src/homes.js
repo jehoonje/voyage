@@ -280,7 +280,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     const blocks = decodeBlocks(rec.shape);
     if (!blocks.length) { dressPlot(rec); return; }
     dropRing(rec);
-    const ig = buildIglooFree(blocks, { done: rec.kind === 'igloo' && !!rec.done, entrance: hasEntrance(rec.shape) });
+    const ig = buildIglooFree(blocks, { done: rec.kind === 'igloo' && !!rec.done, entrance: hasEntrance(rec.shape), footing: true });
     g.add(ig); rec.glow = ig.userData.glow || null; rec.pennant = ig.getObjectByName('pennant');
     let top = 0; for (const b of blocks) top = Math.max(top, b.y + 0.45);
     const tag = nameTag(rec.own ? tt('{name}\'s igloo', { name: me() || tt('Me') }) : tt('{name}\'s igloo', { name: rec.name || tt('Someone') }));

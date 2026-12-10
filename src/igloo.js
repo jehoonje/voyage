@@ -350,7 +350,7 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
   function cutOut(start, a, l) {
     if (waiting) { burst(waiting.mesh); waiting = null; }
     const mid = new THREE.Vector3(start.x + Math.cos(a) * l / 2, 0, start.z + Math.sin(a) * l / 2);
-    const m = blockMesh(l);
+    const m = blockMesh(blockGeo(l));
     m.position.set(mid.x, -BL.H / 2, mid.z); m.rotation.set(0, -a, 0);
     m.userData.rise = { t: 0, y0: -BL.H / 2, y1: BL.H / 2 + 0.02 };
     R.scene.add(m);
