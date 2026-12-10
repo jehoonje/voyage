@@ -2,7 +2,7 @@
 // tiers and plots.
 //   node tools/homes-test.mjs
 import assert from 'assert';
-import { BL, DOOR, RINGS, START_N, hasEntrance, entranceAt, ENTRANCE, carvedGeo, geoFor, place, unstable, restingOn, enclosure, encodeBlocks, decodeBlocks, blockCount, cutLength, nextSlots, SHAPE_RE, buildIglooFree, iglooSolids, iglooExtent } from '../src/iglooBlocks.js';
+import { BL, DOOR, RINGS, START_N, leanOf, hasEntrance, entranceAt, ENTRANCE, carvedGeo, geoFor, place, unstable, restingOn, enclosure, encodeBlocks, decodeBlocks, blockCount, cutLength, nextSlots, SHAPE_RE, buildIglooFree, iglooSolids, iglooExtent } from '../src/iglooBlocks.js';
 import { TIERS, tierCost, costText, groundCheck, HOUSE_R, IGLOO_R, PLOT_R, FREE_BUILD } from '../src/homes.js';
 import { sample, biome } from '../src/world.js';
 
@@ -32,7 +32,7 @@ ok(up.ok && Math.abs(up.b.y - BL.H) < 1e-6, 'set on a block, it sits on its top'
 tower.push(up.b);
 ok(!unstable(tower).length, 'a block straight on another stands');
 const r0 = Math.hypot(g0.b.x, g0.b.z), inx = g0.b.x / r0, inz = g0.b.z / r0;
-const lean = [g0.b, { ...up.b, x: g0.b.x - inx * 0.36, z: g0.b.z - inz * 0.36 }];
+const lean = [g0.b, { ...up.b, x: g0.b.x - inx * 0.62, z: g0.b.z - inz * 0.62 }];
 ok(unstable(lean).length === 1 && unstable(lean)[0].i === 1, 'one hung far in, alone, falls');
 const fly = [{ x: 0, z: -1.5, y: 0.9, yaw: 0, l: 1 }];
 ok(unstable(fly).length === 1 && unstable(fly)[0].dir[0] === 0, 'one with nothing under it falls straight');
@@ -87,7 +87,7 @@ ok([0.3, 1.0, 1.6, 2.4, 3.0, 3.6, 4.2].every((z) => !sol.some((q) => Math.hypot(
 const withDoor = encodeBlocks(d, { entrance: true });
 ok(hasEntrance(withDoor) && !hasEntrance(encodeBlocks(d)) && decodeBlocks(withDoor).length === d.length && blockCount(withDoor) === d.length && SHAPE_RE.test(withDoor), 'the entrance is saved with it, and is no block');
 ok(buildIglooFree(d, { entrance: true }).getObjectByName('iglooBlocks') && z0 > 1.6 && ENTRANCE.h >= 1.8, 'the entrance stands at the doorway');
-ok(geoFor(d[0], 21) === carvedGeo(21, 0) && carvedGeo(21, 0).attributes.color, 'a block on its ring is carved to the dome');
+ok(geoFor(d[0], 21) === carvedGeo(21, leanOf(d[0], 21)) && carvedGeo(21, 0).attributes.color, 'a block on its ring is carved to the dome');
 
 /* ---------- the house ---------- */
 ok(TIERS.length === 4 && TIERS.slice(1).every((T) => T.steps.length === 5), 'three tiers of five steps');
