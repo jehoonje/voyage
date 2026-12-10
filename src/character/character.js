@@ -47,11 +47,27 @@ export function sanitize(s) {
   o.acc = acc;
   return o;
 }
+// The look is kept with the wardrobe beside it: up to WARDROBE outfits saved to change into at once (lookbook.js).
+// The wardrobe rides along in the same saved field, never in the look itself (that one goes out to other players).
+export const WARDROBE = 5;
+const strip = (s) => { const { wardrobe: _w, ...rest } = s || {}; return rest; };
 export function loadSpec() {
-  const t = store.get(KEY); return t ? sanitize(t) : null;
+  const t = store.get(KEY);
+  return t && t.skin !== undefined ? sanitize(strip(t)) : null;
 }
 export function saveSpec(s) {
-  store.set(KEY, s);
+  const t = store.get(KEY);
+  store.set(KEY, { ...strip(s), wardrobe: t && Array.isArray(t.wardrobe) ? t.wardrobe : [] });
+}
+/** the wardrobe's slots: [{ spec, at } | null] × WARDROBE */
+export function loadWardrobe() {
+  const t = store.get(KEY), w = t && Array.isArray(t.wardrobe) ? t.wardrobe : [];
+  return Array.from({ length: WARDROBE }, (_, i) => (w[i] && typeof w[i] === 'object' && w[i].spec && typeof w[i].spec === 'object'
+    ? { spec: sanitize(strip(w[i].spec)), at: Number(w[i].at) || 0 } : null));
+}
+export function saveWardrobe(slots) {
+  const t = store.get(KEY) || {};
+  store.set(KEY, { ...t, wardrobe: slots.slice(0, WARDROBE).map((x) => (x ? { spec: strip(x.spec), at: x.at } : null)) });
 }
 
 /* ================= textures & materials ================= */

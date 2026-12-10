@@ -31,7 +31,7 @@ export function randomSpec() {
   });
 }
 
-export function createCreator({ renderer, hero, onDone }) {
+export function createCreator({ renderer, hero, onDone, onWardrobe = () => {} }) {
   const $ = (id) => document.getElementById(id);
   const el = $('creator'), stage = $('crStage'), tabsEl = $('crTabs'), body = $('crBody'), busy = $('crBusy');
 
@@ -143,6 +143,9 @@ export function createCreator({ renderer, hero, onDone }) {
   });
   body.addEventListener('change', (e) => { const i = e.target; if (i.type === 'color') colour(i.dataset.f, parseInt(i.value.slice(1), 16)); });
 
+  // the wardrobe: open it to change into a saved outfit, or keep this one in it (lookbook.js)
+  $('crWardrobe').addEventListener('click', () => { if (hero.ready) onWardrobe('wear'); });
+  $('crKeep').addEventListener('click', () => { if (hero.ready) onWardrobe('save'); });
   $('crRandom').addEventListener('click', () => {
     spec = randomSpec();
     accSel = null; render(); rebuild();
@@ -183,9 +186,46 @@ export function createCreator({ renderer, hero, onDone }) {
     renderer.setViewport(0, 0, cv.clientWidth || innerWidth, cv.clientHeight || innerHeight);
   }
 
+  /* ---------- a picture of the explorer as dressed now, for the wardrobe (full length, on nothing) ---------- */
+  const SW = 240, SH = 336;
+  let snapRT = null;
+  const snapCam = new THREE.PerspectiveCamera(30, SW / SH, 0.1, 30);
+  function snapshot() {
+    if (!hero.ready) return null;
+    if (!snapRT) snapRT = new THREE.WebGLRenderTarget(SW, SH, { samples: 4 });
+    const root = hero.root, parent = root.parent, vis = root.visible, pos = root.position.clone(), rot = root.rotation.y;
+    scene.add(root); root.visible = true; root.position.set(0, 0, 0); root.rotation.y = 0;
+    const Q = { x: 0, y: 0, z: 0, face: 0, grounded: true, swim: false, land: 0 };
+    for (let i = 0; i < 4; i++) hero.animate(0.05, Q, 0, null);
+    const bg = scene.background, fl = floor.visible, wv = water.visible;
+    scene.background = null; floor.visible = false; water.visible = false;
+    snapCam.position.set(Math.sin(0.42) * 5.4, 1.2, Math.cos(0.42) * 5.4); snapCam.lookAt(0, 0.98, 0);
+    const prev = renderer.getRenderTarget(), cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+    renderer.setRenderTarget(snapRT); renderer.setClearColor(0x000000, 0); renderer.clear();
+    renderer.render(scene, snapCam);
+    const px = new Uint8Array(SW * SH * 4);
+    renderer.readRenderTargetPixels(snapRT, 0, 0, SW, SH, px);
+    renderer.setRenderTarget(prev); renderer.setClearColor(cc, ca);
+    scene.background = bg; floor.visible = fl; water.visible = wv;
+    root.position.copy(pos); root.rotation.y = rot; root.visible = vis;
+    if (parent && parent !== scene) parent.add(root);
+    const c = document.createElement('canvas'); c.width = SW; c.height = SH;
+    const g = c.getContext('2d'), img = g.createImageData(SW, SH);
+    for (let y = 0; y < SH; y++) img.data.set(px.subarray((SH - 1 - y) * SW * 4, (SH - y) * SW * 4), y * SW * 4); // (read bottom up)
+    g.putImageData(img, 0, 0);
+    const url = c.toDataURL('image/webp', 0.86);
+    return url.startsWith('data:image/webp') ? url : c.toDataURL('image/png');
+  }
+
   return {
     get active() { return active; },
+    /** the outfit on the explorer right now */
+    get spec() { return spec; },
+    /** dress in this (from the wardrobe) and carry on styling it */
+    setSpec(s) { spec = sanitize(s); accSel = null; render(); rebuild(); },
+    snapshot,
     open,
+    close,
     frame(dt) {
       // pose: idle / walk / run in place, or a hop
       mt += dt;
