@@ -916,7 +916,12 @@ export default {
   'Taken back · it broke in the snow': '빼낸 블록이 눈밭에 떨어져 부서졌어요', 'The ground ring is closed: the doorway is cut through': '첫 줄 완성: 입구 터널이 생겼어요',
   // the free-built igloo (igloo.js, iglooBlocks.js) and building with no materials for now
   'Knock it all down': '모두 허물기', 'Blocks {n}': '블록 {n}개',
-  'Block length {m} m · short ones for the top, a long one to close it': '블록 길이 {m}m · 위쪽엔 짧게, 천장을 덮을 땐 길게',
+  'Saw a block': '눈 자르기', 'Carry it': '옮기기', 'Ring by ring': '빙 둘러 쌓기', 'Close the roof': '천장 덮기',
+  'Saw along the snow, then let go': '쭉 그은 뒤 손을 떼면 잘려요',
+  'Nearly there: two blocks across the top close it': '거의 다 왔어요! 꼭대기에 두 개를 나란히 덮으면 완성',
+  'Fill the pale places · each ring a step further in, until the roof closes': '파란 자리를 채워요 · 한 단 올라갈 때마다 한 칸씩 안쪽으로',
+  'Set it here · then on round the circle': '여기에 놓고, 원을 따라 빙 둘러요', 'Next to it, on round the ring': '옆에 이어서 놓아요',
+  'One row up, a step further in': '한 단 위, 조금 안쪽으로', 'Last ones: across the top': '마지막! 꼭대기를 덮어요',
   'Let go to set it here': '손을 떼면 여기에 놓여요', 'Bring it into the circle': '원 안으로 옮겨요',
   'Drag the block into the circle and let go': '블록을 끌어다 원 안에 놓아요', 'Now drag the block into the circle': '이제 블록을 끌어다 원 안에 놓아요',
   'Walls and roof are closed! Tap Done': '벽과 천장이 다 닫혔어요! 완성을 눌러요',

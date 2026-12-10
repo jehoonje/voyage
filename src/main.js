@@ -775,7 +775,7 @@ function refreshContext() {
     const k = raft.nearRaft().kind || 'raft';
     mode = 'board'; label = k === 'raft' ? tt('Board the raft') : tt('Board the {boat}', { boat: tt(BOATS[k].name).toLowerCase() });
   }
-  else if (actions.sitting) { /* by the fire: what you can do is all in Make (it wears a dot while you sit); the stick stands you up */ }
+  else if (actions.sitting) { /* by the fire: what you can do is all in Make (it pulses while you sit); the stick stands you up */ }
   else if (homes.busy) { /* raising a step of the house (the gauge has its own Stop), or resting at home */ }
   else if (!actions.busy && !props.busy && !mines.busy && !ruins.busy && !P.swim) {
     nearTree = world.nearestTree(P.x, P.z, 2.8);

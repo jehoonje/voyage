@@ -2,8 +2,10 @@
 //
 // A block is { x, y, z, yaw, l }: its middle on the ground plan (x, z, round the igloo's middle at 0,0), its foot (y),
 // its turn (yaw: three's rotation.y; its length runs along (cos yaw, −sin yaw), its depth along (sin yaw, cos yaw)) and
-// its length (as long as you sawed it: short ones for the tight rings near the top, a long one to close it). A block
-// set down is turned to run round the middle, as an igloo's blocks do, and slid snug against its neighbours.
+// its length (every block is sawn the same; igloos from before kept their own lengths). A block set down goes into the
+// nearest place on a ring round the middle, as an igloo's blocks do: each ring holds a whole number of blocks touching
+// side by side (8 on the ground, then 7, 6, 5, 4 as it closes in), one place facing the doorway, and a cap in the
+// middle on top.
 //
 // Whether it stands is plain statics, worked from the top down: each block carries its own weight and whatever rests on
 // it, and that load must come down inside what holds it up (the patches where it sits on the blocks below, or the snow).
@@ -16,7 +18,7 @@
 import * as THREE from 'three';
 import { merge, outlineMat, outlineBefore, snowMat, iglooMats } from './iglooShape.js';
 
-export const BL = { L: 1.0, H: 0.45, D: 0.4, MIN: 0.5, MAX: 1.5 };   // a block: long (as cut: MIN–MAX), high, deep (m)
+export const BL = { L: 1.0, H: 0.45, D: 0.4, MIN: 0.5, MAX: 1.5 };   // a block: long, high, deep (m); MIN–MAX: lengths kept by older igloos
 export const BUILD_R = 2.3;                       // a block's middle within this of the igloo's middle
 export const MAX_TOP = 4.2;                       // and its top no higher
 export const MAX_BLOCKS = 110;
@@ -26,7 +28,7 @@ const EPS = 0.03;                                 // a block sits on another whe
 
 /* ---------------------------------------------------------------- the ground plan */
 export const lenOf = (b) => b.l || BL.L;
-export const cutLength = (d) => Math.round(Math.max(BL.MIN, Math.min(BL.MAX, d)) / 0.02) * 0.02;
+export const cutLength = (d) => Math.round(Math.max(BL.MIN, Math.min(BL.MAX, d)) / 0.02) * 0.02; // (older igloos)
 export const yawAt = (x, z, fallback = 0) => (Math.hypot(x, z) > 0.25 ? Math.atan2(x, z) : fallback);
 const axes = (b) => { const c = Math.cos(b.yaw), s = Math.sin(b.yaw); return { ux: c, uz: -s, vx: s, vz: c }; };
 /** a block's footprint, anticlockwise in (x, z) */
@@ -100,6 +102,7 @@ function gap(a, b) {
   }
   return best;
 }
+const mode = (a) => { const c = new Map(); let best = a[0]; for (const v of a) { c.set(v, (c.get(v) || 0) + 1); if (c.get(v) > c.get(best)) best = v; } return best; };
 const near2 = (a, b, r) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2 < r * r;
 const reach = (a, b) => (lenOf(a) + lenOf(b)) / 2 + 0.1; // two blocks farther apart than this can't touch
 
@@ -108,6 +111,39 @@ function clash(a, b, fa = footprint(a), fb = footprint(b)) {
   if (a.y >= b.y + BL.H - EPS || b.y >= a.y + BL.H - EPS) return false;
   if (!near2(a, b, reach(a, b))) return false;
   return area(clip(fa, fb)) > 0.003;
+}
+ /* ---------------------------------------------------------------- the rings */
+/** the rings blocks go into: n blocks of BL.L round the middle, as tight as they go without one cutting into the next
+ *  (their inner corners touch; the outside opens in small V's, as a real igloo's joints do) */
+export const RINGS = (() => {
+  const out = [];
+  for (let n = 4; n <= 16; n++) {
+    const ring = (R) => Array.from({ length: 2 }, (_, j) => { const t = j * 2 * Math.PI / n; return { x: R * Math.sin(t), z: R * Math.cos(t), yaw: t, l: BL.L }; });
+    const fits = (R) => { const [a, b] = ring(R).map((q) => footprint(q)); return area(clip(a, b)) < 0.0015; };
+    let lo = 0.05, hi = 4;
+    for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (fits(m)) hi = m; else lo = m; }
+    const R = Math.ceil((hi + 0.012) * 100) / 100;
+    if (n <= 11) out.push({ n, R }); // (a bigger ring couldn't close under MAX_TOP, one ring in at a time)
+  }
+  return out;
+})();
+const ringOf = (n) => RINGS.find((q) => q.n === n) || null;
+/** the ring a block is on (its n), from how far out it is */
+export const ringAt = (b) => { const r = Math.hypot(b.x, b.z); let q = RINGS[0]; for (const o of RINGS) if (Math.abs(o.R - r) < Math.abs(q.R - r)) q = o; return Math.abs(q.R - r) < 0.08 ? q.n : 0; };
+/**
+ * The place nearest (x, z): on the nearest of the rings allowed (all of them, by default), { R, n, j, x, z, yaw }; or,
+ * close in, one of the two caps that lie side by side across the middle on top (n 0, k ±1, turned to capYaw).
+ */
+export function slotNear(x, z, { rings = null, j = null, capYaw = 0, k = null } = {}) {
+  const r = Math.hypot(x, z), list = (rings || RINGS.map((q) => q.n)).map(ringOf).filter(Boolean);
+  if (!list.length || r < RINGS[0].R * 0.6) {
+    const vx = Math.sin(capYaw), vz = Math.cos(capYaw), side = k ?? ((x * vx + z * vz) >= 0 ? 1 : -1);
+    return { R: 0, n: 0, j: side, x: vx * 0.2 * side, z: vz * 0.2 * side, yaw: capYaw };
+  }
+  let ring = list[0];
+  for (const q of list) if (Math.abs(q.R - r) < Math.abs(ring.R - r)) ring = q;
+  const step = (Math.PI * 2) / ring.n, jj = j ?? Math.round(Math.atan2(x, z) / step), a = jj * step;
+  return { R: ring.R, n: ring.n, j: jj, x: ring.R * Math.sin(a), z: ring.R * Math.cos(a), yaw: a };
 }
 const DOOR_POLY = [[-DOOR.w / 2, 0], [DOOR.w / 2, 0], [DOOR.w / 2, 4], [-DOOR.w / 2, 4]].reverse(); // anticlockwise in (x, z)
 const fixCcw = (p) => (area(p) < 0 ? p.slice().reverse() : p);
@@ -120,58 +156,85 @@ const DOOR_CCW = fixCcw(DOOR_POLY);
  * is under it. → { ok, b, why }
  */
 export function place(blocks, want) {
-  const fallback = want.yaw || 0;
-  const l = cutLength(want.l || BL.L);
+  const l = BL.L;
   // (in the steps it is saved in, so what is saved stands exactly as what was built)
   const qa = (a) => (Math.round((a / (Math.PI * 2)) * 256) / 256) * Math.PI * 2, qc = (v) => Math.round(v * 100) / 100;
-  const make = (x, z, y) => ({ x: qc(x), z: qc(z), y, yaw: qa(yawAt(x, z, fallback)), l });
-  const local = blocks.filter((q) => near2(q, want, BL.MAX * 2.2));
+  // the cap lies the way you're looking (an eighth of a turn at a time); a ring block runs round the middle
+  const capYaw = Math.round((want.yaw || 0) / (Math.PI / 4)) * (Math.PI / 4);
+  const make = (s, y) => ({ x: qc(s.x), z: qc(s.z), y, yaw: qa(s.yaw), l });
+  const local = blocks.filter((q) => near2(q, want, BL.MAX * 2.6));
   const clear = (b) => { const fb = footprint(b); return !local.some((q) => clash(b, q, fb)); };
-  let b = make(want.x, want.z, Math.max(0, want.y));
-  if (!clear(b)) {
-    // slide along its length first (round the ring), then in or out, the least way that clears it
-    const { ux, uz, vx, vz } = axes(b);
-    let found = null;
-    outer: for (let k = 1; k <= 32; k++) {
-      const t = k * 0.05;
-      for (const [dx, dz] of [[ux * t, uz * t], [-ux * t, -uz * t], ...(k <= 6 ? [[vx * t, vz * t], [-vx * t, -vz * t]] : [])]) {
-        const c = make(b.x + dx, b.z + dz, b.y);
-        if (clear(c)) { found = c; break outer; }
-      }
-    }
-    if (!found) return { ok: false, b, why: 'No room there' };
-    b = found;
+  // which rings: the one this course is already going round; else, over a course, the same ring again or the next one
+  // in (the way an igloo closes); on bare snow, any
+  const y = Math.max(0, want.y), at = (q, h) => Math.abs(q.y - h) < EPS && near2(q, want, 2.2);
+  const here = local.filter((q) => at(q, y)).map(ringAt).filter(Boolean), under = local.filter((q) => at(q, y - BL.H)).map(ringAt).filter(Boolean);
+  const r = Math.hypot(want.x, want.z);
+  let rings = null;
+  if (here.length) rings = [mode(here)];
+  else if (under.length) { const n = mode(under); rings = [n, n - 1].filter((m) => m >= 4); }
+  if (rings && rings.length && Math.min(...rings.map((n) => Math.abs((ringOf(n) || { R: 9 }).R - r))) > 0.45 && r > RINGS[0].R * 0.6) rings = null; // (aimed well away: let it go there)
+  if (rings && !rings.length) rings = [];
+  const opt = { rings, capYaw: qa(capYaw) };
+  const first = slotNear(want.x, want.z, opt);
+  // the nearest free place on that ring at that height (the next ones round, either way, if it's taken)
+  const tries = first.n ? [0, 1, -1, 2, -2].map((d) => slotNear(want.x, want.z, { ...opt, j: first.j + d })) : [first, slotNear(want.x, want.z, { ...opt, k: -first.j })];
+  let b = null;
+  for (const sl of tries) {
+    const c = make(sl, Math.max(0, want.y));
+    if (clear(c)) { b = c; break; }
   }
-  // down onto what is under it (nothing under it at this level: it drops to whatever is lower, or the snow)
-  b.y = restOn(local, b, b.y);
+  if (!b) return { ok: false, b: make(first, Math.max(0, want.y)), why: 'No room there' };
+  // down onto what is under it (nothing under it at this level: it drops to whatever is lower, or the snow) — unless it
+  // is wedged in between two blocks of its ring, a keystone, as over the doorway
+  const y0 = b.y;
+  b.y = Math.round(restOn(local, b, b.y) * 100) / 100;
+  if (b.y < y0 - EPS && keystone(local, { ...b, y: y0 })) b.y = y0;
   if (!clear(b)) return { ok: false, b, why: 'No room there' };
-  // snug: a block in the same course a little way off along its length is slid up against
-  const fb = footprint(b), { ux, uz, vx, vz } = axes(b);
-  let slide = 0;
-  for (const q of local) {
-    if (Math.abs(q.y - b.y) > EPS) continue;
-    let lo = Infinity, hi = -Infinity, vlo = Infinity, vhi = -Infinity;
-    for (const [x, z] of footprint(q)) {
-      const u = (x - b.x) * ux + (z - b.z) * uz, v = (x - b.x) * vx + (z - b.z) * vz;
-      lo = Math.min(lo, u); hi = Math.max(hi, u); vlo = Math.min(vlo, v); vhi = Math.max(vhi, v);
-    }
-    if (vhi < -BL.D / 2 + 0.05 || vlo > BL.D / 2 - 0.05) continue; // not in line with it
-    const gp = lo - l / 2, gm = -l / 2 - hi; // the gap ahead along its length, and behind
-    if (gp > 0.004 && gp < 0.22 && (!slide || Math.abs(gp) < Math.abs(slide))) slide = gp - 0.003;
-    if (gm > 0.004 && gm < 0.22 && (!slide || Math.abs(gm) < Math.abs(slide))) slide = -(gm - 0.003);
-  }
-  void fb;
-  if (slide) {
-    const c = make(b.x + ux * slide, b.z + uz * slide, b.y);
-    c.y = restOn(local, c, b.y);
-    if (clear(c) && c.y === b.y) b = c;
-  }
-  b = { x: b.x, y: Math.round(b.y * 100) / 100, z: b.z, yaw: b.yaw, l };
-  if (Math.hypot(b.x, b.z) > BUILD_R) return { ok: false, b, why: 'Build inside the ring' };
   if (b.y + BL.H > MAX_TOP) return { ok: false, b, why: 'That is high enough' };
   if (b.y < DOOR.h - EPS && area(clip(footprint(b), DOOR_CCW)) > 0.002) return { ok: false, b, why: 'Keep the doorway open' };
   if (blocks.length >= MAX_BLOCKS) return { ok: false, b, why: 'That is enough blocks' };
   return { ok: true, b, why: '' };
+}
+/** is it held at both ends by blocks of its own course (and so can span a gap, as a lintel does) */
+function keystone(blocks, b) {
+  if (b.y < EPS) return false;
+  const all = blocks.concat([b]);
+  return neighbours(all, all.map((q) => footprint(q)), all.length - 1).ends.size === 2;
+}
+/**
+ * Where the next blocks go, to help: the lowest course with places still free on its ring (those that would stand
+ * there now); when every course is full, the next one up, a ring further in (or the two caps over the middle).
+ * → { kind: 'start' | 'ring' | 'up' | 'cap' | '', y, n, slots: [block…] (nearest the last one laid first) }
+ */
+export function nextSlots(blocks) {
+  const last = blocks[blocks.length - 1] || { x: 0, z: 1 };
+  const fits = (y, n) => {
+    const out = [], seen = new Set();
+    const want = n ? Array.from({ length: n }, (_, j) => slotNear(Math.sin(j * 2 * Math.PI / n) * ringOf(n).R, Math.cos(j * 2 * Math.PI / n) * ringOf(n).R, { rings: [n], j }))
+      : [1, -1].map((k) => slotNear(0, 0, { rings: [], k }));
+    for (const sl of want) {
+      const r = place(blocks, { x: sl.x, z: sl.z, y, yaw: sl.yaw });
+      const key = r.b.x + ',' + r.b.z;
+      if (r.ok && Math.abs(r.b.y - y) < 0.02 && Math.hypot(r.b.x - sl.x, r.b.z - sl.z) < 0.03 && !seen.has(key)) { seen.add(key); out.push(r.b); }
+    }
+    const a0 = Math.atan2(last.x, last.z), off = (b) => Math.abs(Math.atan2(Math.sin(Math.atan2(b.x, b.z) - a0), Math.cos(Math.atan2(b.x, b.z) - a0)));
+    return out.sort((p, q) => off(p) - off(q));
+  };
+  if (!blocks.length) return { kind: 'start', y: 0, n: 8, slots: fits(0, 8) };
+  const courses = new Map();
+  for (const b of blocks) { const k = Math.round(b.y / BL.H); if (!courses.has(k)) courses.set(k, []); courses.get(k).push(b); }
+  const ks = [...courses.keys()].sort((a, b) => a - b);
+  for (const k of ks) {
+    const rs = courses.get(k).map(ringAt).filter(Boolean);
+    if (!rs.length) continue; // (the caps, or an older igloo's own blocks)
+    const free = fits(k * BL.H, mode(rs));
+    if (free.length) return { kind: 'ring', y: k * BL.H, n: mode(rs), slots: free };
+  }
+  const top = ks[ks.length - 1], rs = courses.get(top).map(ringAt).filter(Boolean);
+  if (!rs.length) { const free = fits(top * BL.H, 0); return free.length ? { kind: 'cap', y: top * BL.H, n: 0, slots: free } : { kind: '', y: 0, n: 0, slots: [] }; }
+  const n = mode(rs) - 1, y = (top + 1) * BL.H;
+  const free = n >= 4 ? fits(y, n) : fits(y, 0);
+  return free.length ? { kind: n >= 4 ? 'up' : 'cap', y, n: Math.max(0, n), slots: free } : { kind: '', y: 0, n: 0, slots: [] };
 }
 /** the height a block's foot comes down to from `from`: the highest top under its footprint that is not above it */
 function restOn(blocks, b, from) {
@@ -205,7 +268,15 @@ export function unstable(blocks) {
       const poly = clip(fp[i], fp[j]), a = area(poly);
       if (a > 0.004) regions.push({ poly, area: a, j });
     }
-    if (!regions.length) { out.push({ i, at: [b.x, b.z], dir: [0, 0] }); continue; }
+    if (!regions.length) {
+      // a keystone: held between its neighbours in the ring, it hands its load to them
+      const nb = b.y > EPS ? neighbours(blocks, fp, i) : null;
+      if (nb && nb.ends.size === 2) {
+        for (const j of nb.who) { const w = L.w / nb.who.length; load[j].w += w; load[j].x += w * blocks[j].x; load[j].z += w * blocks[j].z; }
+        continue;
+      }
+      out.push({ i, at: [b.x, b.z], dir: [0, 0] }); continue;
+    }
     const H = hull(regions.flatMap((r) => r.poly));
     const o = outside(R, H);
     let at = R;
@@ -235,15 +306,15 @@ export function unstable(blocks) {
 }
 /** the blocks in the same course touching this one at its ends: { ends: Set of +1 / −1 along its length } */
 function neighbours(blocks, fp, i) {
-  const b = blocks[i], { ux, uz } = axes(b), ends = new Set();
+  const b = blocks[i], { ux, uz } = axes(b), ends = new Set(), who = [];
   for (let j = 0; j < blocks.length; j++) {
     const q = blocks[j];
     if (j === i || Math.abs(q.y - b.y) > BL.H * 0.5 || !near2(q, b, reach(q, b) + 0.2)) continue;
     if (gap(fp[i], fp[j]) > 0.06) continue;
     const t = (q.x - b.x) * ux + (q.z - b.z) * uz;
-    if (Math.abs(t) > lenOf(b) * 0.35) ends.add(Math.sign(t));
+    if (Math.abs(t) > lenOf(b) * 0.35) { ends.add(Math.sign(t)); who.push(j); }
   }
-  return { ends };
+  return { ends, who };
 }
 /** which blocks rest on this one (directly) */
 export function restingOn(blocks, i) {
