@@ -17,7 +17,7 @@ import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const src = fs.readFileSync(path.join(ROOT, 'src/glb.js'), 'utf8');
-const files = [...src.matchAll(/'(assets\/models\/[\w-]+\.glb)'/g)].map((m) => m[1]).filter((f) => !/treehouse/.test(f));
+const files = [...src.matchAll(/'(assets\/models\/[\w-]+\.glb)'/g)].map((m) => m[1]).filter((f) => !/treehouse|boat-water/.test(f)); // (boat-water: its UVs run past 1, and wake.js scrolls them)
 
 await MeshoptDecoder.ready; await MeshoptEncoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
