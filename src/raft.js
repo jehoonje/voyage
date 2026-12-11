@@ -539,7 +539,8 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
   }
 
   /* ---------- boarding, stepping off ---------- */
-  const ghosts = new Set(); // other players' boats you could climb into
+  const ghosts = new Set(), ghostById = new Map(); // other players' boats (you could climb into), by their peer id
+  let myId = () => null;
   function nearRaft() {
     let best = null, bd = Infinity;
     const reach = P.swim ? SWIM_BOARD_DIST : BOARD_DIST;
@@ -571,6 +572,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
     if (!seat) return false;
     r.taken[seat.id] = { kind: 'you' };
     riding = r; seatId = seat.id;
+    r.sx = r.sz = undefined; // (a boat you ride along on: picked up from where its driver is)
     r.left = null; // aboard again: it stays
     P.riding = true;
     P.swim = false; P.grounded = true; P.vy = 0;
@@ -657,24 +659,37 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
     /** a stand-in for another player's boat (md 'b:<kind>:<seat>'): drawn under them, sailed by them. You can climb
      *  into its free seat and ride along (they drive). A rider along on someone's boat sends 'b:<kind>:<seat>:p':
      *  drawn sitting, with no hull of their own (the driver's is the boat) */
-    ghost(kind, seat = 0, passenger = false) {
+    ghost(kind, seat = 0, driver = null, id = null) {
       if (!BOATS[kind]) return null;
+      const passenger = !!driver;
       const r = makeRaft(0, 0, 0, kind);
       const st = seatsOf(r).find((q) => q.id === seat) || seatsOf(r)[0];
-      const entry = { r, st, kind, t: 0 };
+      const entry = { r, st, kind, t: 0, id, q: null };
       r.remote = entry; r.taken[st.id] = { kind: 'other' };
-      if (passenger) r.g.visible = false; else ghosts.add(entry);
+      if (passenger) r.g.visible = false; else { ghosts.add(entry); if (id) ghostById.set(id, entry); }
+      const pin = (PP, b, lz) => { const w = seatWorld(b, lz); PP.x = w.x; PP.z = w.z; PP.y = b.deckY; PP.face = b.hdg; };
       return {
-        place(q, dt) {
+        place(q, dt, PP) {
           const now = performance.now();
-          r.hdg = q.f; r.speed = q.v || 0; entry.t = now;
-          // they sit on a seat: the boat's middle is back (or ahead) along its heading from them
-          r.x = q.x - Math.sin(q.f) * st.lz; r.z = q.z - Math.cos(q.f) * st.lz;
-          r.g.position.set(r.x, WATER_LEVEL + wave(now, r.seed), r.z);
-          r.g.rotation.set(0, q.f, 0);
-          r.deckY = r.g.position.y + BOATS[kind].deck;
-          if (riding === r) sitOn(r); // riding along: in your seat on it, this very frame (no lag behind the hull)
-          if (passenger) return kind === 'raft' ? GUIDE : seatPose(now);
+          entry.t = now; entry.q = q;
+          // along on someone's boat: sat on it where that boat is drawn this frame (theirs as you see it, or yours)
+          if (passenger) {
+            const mine = riding && !riding.remote && driver === myId() ? riding : null;
+            const on = mine || (ghostById.get(driver) || {}).r;
+            if (on && PP && on.deckY !== undefined) pin(PP, on, st.lz);
+            return kind === 'raft' ? GUIDE : seatPose(now);
+          }
+          // the boat you're riding along on is moved by raft.update with you on it (hull, you and its driver all in
+          // the same frame's place): here it only notes where they are
+          if (riding === r) { if (PP && r.deckY !== undefined) pin(PP, r, st.lz); }
+          else {
+            r.hdg = q.f; r.speed = q.v || 0;
+            // they sit on a seat: the boat's middle is back (or ahead) along its heading from them
+            r.x = q.x - Math.sin(q.f) * st.lz; r.z = q.z - Math.cos(q.f) * st.lz;
+            r.g.position.set(r.x, WATER_LEVEL + wave(now, r.seed), r.z);
+            r.g.rotation.set(0, q.f, 0);
+            r.deckY = r.g.position.y + BOATS[kind].deck;
+          }
           if (kind !== 'raft') { const K = BOATS[kind]; wake.emit({ x: r.x, z: r.z, hdg: q.f, speed: q.v || 0, halfL: K.halfL, halfW: K.halfW, top: K.speed, turn: 0, motor: kind === 'motor' }, dt, r); }
           const effort = Math.min(1, q.v / 2);
           r.u = (r.u + dt * (0.45 + q.v * 0.12) * (effort > 0.05 ? 1 : 0)) % 1;
@@ -685,10 +700,12 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
           return GUIDE; // a raft's rower without the oar in hand: sitting, watching the water
         },
         show(on) { r.g.visible = on && !passenger; },
-        dispose() { if (riding === r) stepOff(); ghosts.delete(entry); scene.remove(r.g); },
+        dispose() { if (riding === r) stepOff(); ghosts.delete(entry); if (id && ghostById.get(id) === entry) ghostById.delete(id); scene.remove(r.g); },
       };
     },
     get aboard() { return !!riding; },
+    /** who you are on the shared world (net's peer id), to know a rider along on your own boat */
+    setMe(fn) { myId = fn; },
     /** lying still on the water (you can fish from it) */
     get still() { return !!riding && Math.abs(riding.speed) < 0.35; },
     /** hands on a rod: the raft's paddle is laid down */
@@ -763,7 +780,19 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
       const r = riding;
       // riding along on someone else's boat: they drive it; you sit (and get off if it's gone)
       if (r.remote) {
-        if (now - r.remote.t > 2500) { stepOff(); return null; }
+        const e = r.remote, q = e.q;
+        if (!q || performance.now() - e.t > 2500) { stepOff(); return null; }
+        // the hull goes where its driver is (as last heard, smoothed: no surging fore and aft), and you with it
+        const tx = q.x - Math.sin(q.f) * e.st.lz, tz = q.z - Math.cos(q.f) * e.st.lz;
+        if (r.sx === undefined || Math.hypot(tx - r.sx, tz - r.sz) > 6) { r.sx = tx; r.sz = tz; }
+        r.speed = q.v || 0;
+        let dh = q.f - r.hdg; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+        r.hdg += dh * Math.min(1, dt * 8);
+        r.sx += Math.sin(r.hdg) * r.speed * dt; r.sz += Math.cos(r.hdg) * r.speed * dt; // carried on its way…
+        const pull = Math.min(1, dt * 3); r.sx += (tx - r.sx) * pull; r.sz += (tz - r.sz) * pull; // …and eased onto where it is
+        r.x = r.sx; r.z = r.sz;
+        r.g.position.set(r.x, WATER_LEVEL + wave(now, r.seed), r.z); r.g.rotation.set(0, r.hdg, 0);
+        r.deckY = r.g.position.y + BOATS[r.kind].deck;
         sitOn(r); hud();
         if (r.kind === 'motor') sfx.loop('boatMotor', 0.35 + 0.65 * Math.min(1, Math.abs(r.speed) / BOATS.motor.speed), 0.85);
         return r.kind === 'raft' ? GUIDE : seatPose(now);
