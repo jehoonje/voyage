@@ -220,8 +220,8 @@ const net = createNet({
   hidePeer: (id) => safety.peerBlocked(id), // someone you blocked isn't drawn
   // what another player rides or flies, drawn under them
   ghost: (md) => {
-    const [k, kind, seat] = md.split(':');
-    return k === 'r' ? vehicles.ghost(kind) : k === 'b' ? raft.ghost(kind, Number(seat) || 0) : k === 'g' ? glider.ghost() : null;
+    const [k, kind, seat, along] = md.split(':');
+    return k === 'r' ? vehicles.ghost(kind) : k === 'b' ? raft.ghost(kind, Number(seat) || 0, along === 'p') : k === 'g' ? glider.ghost() : null;
   },
   // what you have put up close by, for the players around you (and anyone who turns up later)
   share: () => {
@@ -2199,7 +2199,7 @@ function step(now) {
   lastFrameAt = performance.now();
   net.update(dt, netState = {
     x: P.x, y: P.y, z: P.z, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: actions.sitting, fishing: fishing.active && fishing.state !== 'trophy',
-    md: vehicles.rideKind ? 'r:' + vehicles.rideKind : raft.aboard && raft.raft ? `b:${raft.raft.kind}:${raft.seat}` : glider.active ? 'g' : '',
+    md: vehicles.rideKind ? 'r:' + vehicles.rideKind : raft.aboard && raft.raft ? `b:${raft.raft.kind}:${raft.seat}${raft.raft.remote ? ':p' : ''}` : glider.active ? 'g' : '',
   });
   automaton.update(dt);
   bots.update(dt, P);
