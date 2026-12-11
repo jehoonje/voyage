@@ -4,8 +4,9 @@
 #     python3.11 tools/fern.blend.py SOURCE.blend DIFFUSE.jpg ALPHA.png
 #
 # (the 1k .blend and its diffuse and alpha maps as Poly Haven gives them). Writes public/assets/models/fern.glb:
-#   fern_a, fern_b   two of its clumps, each cut down to a few hundred triangles, standing on y = 0 with their
-#                    height 1 (grass.js scales each one), centred on their own footprint
+#   fern             all four of its clumps, each cut down to ~250 triangles and set round one centre (turned a
+#                    quarter each), so one instance is a full rosette of fronds: standing on y = 0, height 1
+#                    (grass.js scales each one)
 #   one material     the diffuse with the alpha map folded in, 512 px (the normal and roughness maps are not used:
 #                    the grass shader lights by its own simple rule)
 import sys, os
@@ -15,8 +16,9 @@ import bpy
 SRC, DIFF, ALPHA = sys.argv[-3:]
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'public', 'assets', 'models', 'fern.glb')
-TRIS = 300            # per clump
-KEEP = {'fern_02_a': 'fern_a', 'fern_02_d': 'fern_b'}   # the two smaller, rounder clumps (b and c are big sprawls)
+import math
+TRIS = 250            # per clump
+KEEP = {'fern_02_a': 0, 'fern_02_b': 1, 'fern_02_c': 2, 'fern_02_d': 3}   # → a quarter turn each
 
 bpy.ops.wm.open_mainfile(filepath=SRC, load_ui=False, use_scripts=False)
 
@@ -43,13 +45,24 @@ for o in list(bpy.data.objects):
     o.data.materials.clear(); o.data.materials.append(mat)
     # standing on its own footprint's middle at z = 0, height 1
     vs = np.array([v.co[:] for v in o.data.vertices]); lo, hi = vs.min(0), vs.max(0)
-    mid = (lo + hi) / 2; h = hi[2] - lo[2]
+    mid = (lo + hi) / 2; h = max(0.21, hi[2] - lo[2]) * (1.6 if KEEP[o.name] in (1, 2) else 1.25)  # the big sprawls a little smaller
+    a = KEEP[o.name] * math.pi / 2 + 0.35; ca, sa = math.cos(a), math.sin(a)
     for v in o.data.vertices:
-        v.co.x = (v.co.x - mid[0]) / h; v.co.y = (v.co.y - mid[1]) / h; v.co.z = (v.co.z - lo[2]) / h
+        x, y = (v.co.x - mid[0]) / h, (v.co.y - mid[1]) / h
+        v.co.x = x * ca - y * sa; v.co.y = x * sa + y * ca; v.co.z = (v.co.z - lo[2]) / h
     o.location = (0, 0, 0); o.rotation_euler = (0, 0, 0); o.scale = (1, 1, 1)
-    o.name = o.data.name = KEEP[o.name]
-    print(o.name, 'tris', sum(len(p.vertices) - 2 for p in o.data.polygons), 'footprint', round((hi[0] - lo[0]) / h, 2), 'x', round((hi[1] - lo[1]) / h, 2))
     keep.append(o)
+# one rosette
+bpy.ops.object.select_all(action='DESELECT')
+for o in keep: o.select_set(True)
+bpy.context.view_layer.objects.active = keep[0]
+bpy.ops.object.join()
+fern = bpy.context.view_layer.objects.active
+top = max(v.co.z for v in fern.data.vertices)
+for v in fern.data.vertices: v.co /= top                       # height 1
+fern.name = fern.data.name = 'fern'
+print('fern tris', sum(len(p.vertices) - 2 for p in fern.data.polygons))
+keep = [fern]
 
 for o in keep: o.select_set(True)
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, export_yup=True, export_animations=False,
