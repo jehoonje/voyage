@@ -13,6 +13,7 @@ const PART = { value: 0 };
 import { natureTextures, blades, silverGrass, fallenLeaves } from './textures.js';
 import { meetingCamps } from './hubs.js';
 import { walkAt } from './walks.js';
+import { models } from './glb.js';
 
 const touch = matchMedia('(pointer: coarse)').matches;
 
@@ -47,11 +48,12 @@ const VERT = /* glsl */ `
 #include <shadowmap_pars_vertex>
 attribute vec4 aOff;   // world xyz, scale (0 = hidden)
 attribute vec3 aCol;   // tint
-uniform float uTime; uniform vec3 uPlayer; uniform float uRadius; uniform float uStiff; uniform float uInner; uniform float uPart;
-varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv;
+uniform float uTime; uniform vec3 uPlayer; uniform float uRadius; uniform float uStiff; uniform float uInner; uniform float uPart; uniform float uMeshH;
+varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv; varying float vH;
 void main(){
   vUv = uv;
-  float h = uv.y;
+  float h = uMeshH > 0. ? clamp(position.y, 0., 1.) : uv.y; // a card's height is its v; a modelled plant's, its own y
+  vH = h;
   float rnd = fract(sin(dot(aOff.xz, vec2(12.9898, 78.233))) * 43758.5453);
   float a = rnd * 6.2831, c = cos(a), s = sin(a);
   vec3 p = position;
@@ -89,12 +91,12 @@ const FRAG = /* glsl */ `
 #include <shadowmask_pars_fragment>
 uniform sampler2D uTex;
 uniform vec3 uAmb; uniform vec3 uSun; uniform vec4 uFire;
-varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv;
+varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv; varying float vH;
 void main(){
   vec4 t = texture2D(uTex, vUv);
   if (t.a < .4) discard;
   // the lower part of a meadow sits in its own shade
-  vec3 lit = uAmb * (.65 + .5 * vUv.y) + uSun * getShadowMask() * (.75 + .35 * vUv.y);
+  vec3 lit = uAmb * (.65 + .5 * vH) + uSun * getShadowMask() * (.75 + .35 * vH);
   float fd = distance(vWorld, uFire.xyz);
   lit += vec3(1., .55, .25) * uFire.w / (1. + fd * fd * .3);
   gl_FragColor = vec4(t.rgb * vCol * lit * 1.35, 1.);
@@ -115,7 +117,7 @@ function nearAndFar(scene, opts, { grid, spacing, width, cards = 3 }) {
 }
 
 /** One wrapped field. place(x, z, r, s, out, jx) returns a scale (0 = none) and writes a tint into out. */
-function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0, place }) {
+function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0, meshH = false, place }) {
   const N = grid * grid, radius = (grid * spacing) / 2;
   const geo = geometry;
   const off = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4).setUsage(THREE.DynamicDrawUsage);
@@ -125,7 +127,7 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
   geo.instanceCount = N;
 
   const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, THREE.UniformsLib.lights, {
-    uPlayer: { value: new THREE.Vector3() }, uRadius: { value: radius }, uStiff: { value: stiff }, uInner: { value: inner },
+    uPlayer: { value: new THREE.Vector3() }, uRadius: { value: radius }, uStiff: { value: stiff }, uInner: { value: inner }, uMeshH: { value: meshH ? 1 : 0 },
     uAmb: { value: new THREE.Color(0x8c8c8c) }, uSun: { value: new THREE.Color(0x737373) }, uFire: { value: new THREE.Vector4(0, -999, 0, 0) },
   }]);
   uniforms.uTime = windTime; // shared reference, not a copy
@@ -314,6 +316,46 @@ export function createGrass(scene) {
     autumnFields = [fall, silver, litter];
     if (light) for (const f of autumnFields) f.setLight(...light);
   }
+  // ferns on the jungle floor (fern.glb: Poly Haven's Fern 02, cut down by tools/fern.blend.py), in clumps where it's
+  // shady and damp; two fields, one per clump shape. Made once there is jungle near and the model is in; asleep elsewhere.
+  let ferns = [], fernsAwake = false;
+  function makeFerns() {
+    const g = models.make('fern', { raw: true });
+    if (!g) return false;
+    const by = {}; g.traverse((o) => { if (o.isMesh) by[o.name] = o; });
+    if (!by.fern_a || !by.fern_b) return false;
+    const map = by.fern_a.material.map;
+    map.colorSpace = THREE.NoColorSpace; map.anisotropy = 4; map.needsUpdate = true; // (like the painted cards: read as it is)
+    for (const [name, wide] of [['fern_a', 1], ['fern_b', 1.4]]) {
+      const src = by[name].geometry, geo = new THREE.InstancedBufferGeometry();
+      geo.setAttribute('position', src.attributes.position); geo.setAttribute('uv', src.attributes.uv);
+      geo.setIndex(src.index);
+      const salt = wide > 1 ? 37 : 0;
+      const f = createField(scene, {
+        grid: touch ? 22 : 30, spacing: 2.3 * wide, geometry: geo, map, stiff: 0.45, meshH: true,
+        place(x, z, r, s, out, jx) {
+          if (s.h < 0.7 || s.riv) return 0;
+          if (biome(s) !== 'jungle') return 0;
+          if (trampled(x, z) < 1 || winterAt(x, z)) return 0;
+          // drifts of them: thick in damp hollows, none in between
+          const drift = sstep(0.4, 0.75, vnoise(x * 0.05 + 3 + salt, z * 0.05 - 9) * 0.5 + 0.5);
+          if (r >= 0.85 * drift) return 0;
+          const v = 0.72 + jx * 0.22;
+          out[0] = 0.92 * v; out[1] = v; out[2] = 0.86 * v;
+          return (wide > 1 ? 0.65 : 0.8) + r * 0.4;
+        },
+      });
+      if (light) f.setLight(...light);
+      ferns.push(f); fields.push(f);
+    }
+    return true;
+  }
+  /** is there jungle about (under you, or within ~40 m)? */
+  function jungleNear(px, pz) {
+    if (biome(sample(px, pz)) === 'jungle') return true;
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; if (biome(sample(px + Math.cos(a) * 40, pz + Math.sin(a) * 40)) === 'jungle') return true; }
+    return false;
+  }
   let autumnFields = [], awake = false, checkAt = 0;
   return {
     setLight(amb, sun, fire) { light = [amb, sun, fire]; for (const f of fields) f.setLight(amb, sun, fire); },
@@ -322,8 +364,11 @@ export function createGrass(scene) {
     update(px, pz) {
       // the autumn fields only wake near autumn ground (a walk, or the preview): asleep they cost nothing
       const now = performance.now();
-      if (now > checkAt) { checkAt = now + 700; awake = autumnNear(px, pz, 160); if (awake && !fall) makeFall(); for (const f of autumnFields) f.visible = awake; }
-      for (const f of fields) if (awake || !autumnFields.includes(f)) f.update(px, pz);
+      if (now > checkAt) {
+        checkAt = now + 700; awake = autumnNear(px, pz, 160); if (awake && !fall) makeFall(); for (const f of autumnFields) f.visible = awake;
+        fernsAwake = jungleNear(px, pz); if (fernsAwake && !ferns.length) makeFerns(); for (const f of ferns) f.visible = fernsAwake;
+      }
+      for (const f of fields) if ((awake || !autumnFields.includes(f)) && (fernsAwake || !ferns.includes(f))) f.update(px, pz);
     },
   };
 }

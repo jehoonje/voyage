@@ -26,6 +26,7 @@ export const MODEL_FILES = {
   hovercraft: 'assets/models/hovercraft.glb',
   rowboat: 'assets/models/rowboat.glb',
   motorboat: 'assets/models/motorboat.glb',
+  fern: 'assets/models/fern.glb', // the jungle's ferns (grass.js): Poly Haven Fern 02, cut down by tools/fern.blend.py
   paraglider: 'assets/models/paraglider.glb',
   fishStick: 'assets/models/fish-stick.glb',
   mineEntrance: 'assets/models/mine-entrance.glb',
