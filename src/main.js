@@ -235,7 +235,6 @@ const net = createNet({
     };
   },
 });
-raft.setMe(() => net.myId);
 const friends = createFriends({
   local: NET_LOCAL,
   getMe: () => ({ uid: NET_LOCAL ? (/^local-[a-z0-9]+$/.test(DEBUG.get('as') || '') ? DEBUG.get('as') : null) : (store.mode === 'account' ? store.uid : null), name: myName(), lvl: progress.state.lvl }),
@@ -377,6 +376,7 @@ const fishing = createFishing({
 });
 const emotes = createEmotes({ onEmote: (k) => net.event('emote', { k }) });
 const raft = createRafts({ scene, P, hero, progress, fx, onPickup: (txt) => inventory.flash(txt), work, models });
+raft.setMe(() => net.myId); // (who you are on the shared world: a rider along on your boat sits in it)
 bots.setRafts(raft); // a bot may hop on your raft now and then
 fishing.setBoat(raft); // and you can fish from one lying still
 models.onWaiting((n) => { let on = false; try { on = started; } catch { /* not yet */ } appWaiting(on ? n : 0); }); // a model the game waits on: a small note in the app
