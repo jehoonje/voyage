@@ -2095,7 +2095,8 @@ function step(now) {
   const seat = driverView.on, idle = performance.now() / 1000 - lookedAt > FOLLOW.wait;
   let goingNow = false;
   if (camP.follow && started && !camp.observing && !lookouts.holding && !fishing.active && !tour.blocking && idle) {
-    const going = glider.active || ((raft.aboard || vehicles.riding) ? inp.mag > 0.1 || (seat && Math.abs(P.vx) + Math.abs(P.vz) > 1.5) : (inp.mag > 0.12 && Math.hypot(P.vx, P.vz) > 0.6));
+    const along = raft.aboard && raft.raft && raft.raft.remote; // riding along: they steer, your view turns with the boat
+    const going = glider.active || ((raft.aboard || vehicles.riding) ? inp.mag > 0.1 || ((seat || along) && Math.abs(P.vx) + Math.abs(P.vz) > 1.5) : (inp.mag > 0.12 && Math.hypot(P.vx, P.vz) > 0.6));
     goingNow = going;
     if (going) {
       const d = Math.atan2(Math.sin(P.face + Math.PI - cam.yaw), Math.cos(P.face + Math.PI - cam.yaw));

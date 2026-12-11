@@ -809,7 +809,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
         let dh = q.f - r.hdg; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
         r.hdg += dh * Math.min(1, dt * 8);
         r.sx += Math.sin(r.hdg) * r.speed * dt; r.sz += Math.cos(r.hdg) * r.speed * dt; // carried on its way…
-        const pull = Math.min(1, dt * 3); r.sx += (tx - r.sx) * pull; r.sz += (tz - r.sz) * pull; // …and eased onto where it is
+        const pull = Math.min(1, dt * 1.5); r.sx += (tx - r.sx) * pull; r.sz += (tz - r.sz) * pull; // …and eased onto where it is
         r.x = r.sx; r.z = r.sz;
         r.g.position.set(r.x, WATER_LEVEL + wave(now, r.seed), r.z); r.g.rotation.set(0, r.hdg, 0);
         r.deckY = r.g.position.y + BOATS[r.kind].deck;
