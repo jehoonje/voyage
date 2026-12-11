@@ -280,7 +280,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
   const rafts = [];
   let riding = null, seatId = 0;
   let wakeT = 0, hudKey = '';
-  const wake = createWake(scene);
+  const wake = createWake(scene, models);
   let craft = null; // the raft being built: { t, x, z, a, d, chip }
 
   /* ---------- what a raft is made of (shared between rafts) ---------- */

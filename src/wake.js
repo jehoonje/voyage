@@ -1,185 +1,222 @@
-// A boat's water under way: spray thrown off the bow's shoulders, the wash boiling up behind the stern, and foam
-// left lying on the water in a spreading V (the Kelvin wake) that widens and thins away behind the boat.
-// Two pools, one draw each: spray as soft round points, foam as flat discs on the water.
+// A boat's water under way, from boat-water.glb (tools/boatwater.blend.py):
+//   - the bow wave: a sheet of water peeled up off each shoulder, rising and curling out as it runs aft, its torn
+//     lip flowing (the texture runs aft along it), taller and wider the faster the boat goes
+//   - the stern wash: white water boiling up over the prop behind the transom
+//   - spray: bursts torn off the bow wave's lip, flown as streaked cards that face the eye and lie along their flight
+//   - foam left on the water: a churned lane behind and the V's two arms spreading out, laid as ribbons of lace
+//     that widen and thin away
+// Boats (raft.js) call emit() every frame they move; update() runs every frame.
 import * as THREE from 'three';
 import { WATER_LEVEL } from './world.js';
 
-const SPRAY = 700, FOAM = 520, G = 9.8;
+const CARDS = 90, TRAIL_N = 70, STEP = 0.55;
+const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const rnd = (a, b) => a + Math.random() * (b - a);
 
-function softDisc(n = 64) {
-  if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null; // (headless tests)
-  const c = document.createElement('canvas'); c.width = c.height = n;
-  const x = c.getContext('2d'), g = x.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
-  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,0.75)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-  x.fillStyle = g; x.fillRect(0, 0, n, n);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
-/** foam: a lacy patch (bubbles clumped and broken), not a clean disc */
-function foamTex(n = 128) {
-  if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
-  const c = document.createElement('canvas'); c.width = c.height = n;
-  const x = c.getContext('2d');
-  for (let i = 0; i < 260; i++) {
-    const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * n * 0.44;
-    const px = n / 2 + Math.cos(a) * r, py = n / 2 + Math.sin(a) * r, s = 1.5 + Math.random() * 5 * (1 - r / (n * 0.5));
-    x.fillStyle = `rgba(255,255,255,${0.25 + Math.random() * 0.5})`;
-    x.beginPath(); x.arc(px, py, s, 0, 6.283); x.fill();
-  }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+/** Lambert (so it takes the day's light and the fog) with a per-instance alpha */
+function withInstanceAlpha(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'attribute float aAlpha;\nvarying float vIA;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvIA = aAlpha;');
+    sh.fragmentShader = 'varying float vIA;\n' + sh.fragmentShader.replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\ndiffuseColor.a *= vIA;');
+  };
+  return mat;
 }
 
-export function createWake(scene) {
-  /* ---------- spray: points with their own size and alpha ---------- */
-  const sp = { pos: new Float32Array(SPRAY * 3), vel: new Float32Array(SPRAY * 3), life: new Float32Array(SPRAY), max: new Float32Array(SPRAY),
-    size: new Float32Array(SPRAY), alpha: new Float32Array(SPRAY), drag: new Float32Array(SPRAY), next: 0 };
-  const sGeo = new THREE.BufferGeometry();
-  sGeo.setAttribute('position', new THREE.BufferAttribute(sp.pos, 3).setUsage(THREE.DynamicDrawUsage));
-  sGeo.setAttribute('aSize', new THREE.BufferAttribute(sp.size, 1).setUsage(THREE.DynamicDrawUsage));
-  sGeo.setAttribute('aAlpha', new THREE.BufferAttribute(sp.alpha, 1).setUsage(THREE.DynamicDrawUsage));
-  const sMat = new THREE.ShaderMaterial({
-    uniforms: { uMap: { value: softDisc() }, uScale: { value: 600 } },
-    vertexShader: `attribute float aSize; attribute float aAlpha; varying float vA; uniform float uScale;
-      void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vA = aAlpha; gl_PointSize = aSize * uScale / max(0.1, -mv.z); gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `uniform sampler2D uMap; varying float vA;
-      void main(){ vec4 t = texture2D(uMap, gl_PointCoord); if (t.a * vA < 0.01) discard; gl_FragColor = vec4(vec3(0.93,0.97,1.0), t.a * vA); }`,
-    transparent: true, depthWrite: false,
-  });
-  const sPts = new THREE.Points(sGeo, sMat);
-  sPts.frustumCulled = false; sPts.renderOrder = 3;
-  sPts.onBeforeRender = (r, s, cam) => { const h = r.getDrawingBufferSize(tmp2).y; sMat.uniforms.uScale.value = h / (2 * Math.tan((cam.fov || 50) * Math.PI / 360)); };
-  const tmp2 = new THREE.Vector2();
-
-  /* ---------- foam: flat discs lying on the water, growing and thinning ---------- */
-  const fo = { x: new Float32Array(FOAM), z: new Float32Array(FOAM), vx: new Float32Array(FOAM), vz: new Float32Array(FOAM), life: new Float32Array(FOAM),
-    max: new Float32Array(FOAM), s0: new Float32Array(FOAM), s1: new Float32Array(FOAM), a0: new Float32Array(FOAM), rot: new Float32Array(FOAM), next: 0 };
-  const fAlpha = new Float32Array(FOAM);
-  const fGeo = new THREE.PlaneGeometry(1, 1); fGeo.rotateX(-Math.PI / 2);
-  fGeo.setAttribute('aAlpha', new THREE.InstancedBufferAttribute(fAlpha, 1).setUsage(THREE.DynamicDrawUsage));
-  const fMat = new THREE.ShaderMaterial({
-    uniforms: { uMap: { value: foamTex() } },
-    vertexShader: `attribute float aAlpha; varying float vA; varying vec2 vUv;
-      void main(){ vA = aAlpha; vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position,1.0); }`,
-    fragmentShader: `uniform sampler2D uMap; varying float vA; varying vec2 vUv;
-      void main(){ vec4 t = texture2D(uMap, vUv); float a = t.a * vA; if (a < 0.01) discard; gl_FragColor = vec4(vec3(0.95,0.98,1.0), a); }`,
-    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-  });
-  const fMesh = new THREE.InstancedMesh(fGeo, fMat, FOAM);
-  fMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); fMesh.frustumCulled = false; fMesh.renderOrder = 2;
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v3 = new THREE.Vector3(), sc = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
-  for (let i = 0; i < FOAM; i++) { m4.makeScale(0, 0, 0); fMesh.setMatrixAt(i, m4); }
-  let added = false; // into the scene with the first wake (nothing to draw before a boat moves)
-
-  function drop(x, y, z, vx, vy, vz, size, life, alpha, drag = 0.6) {
-    const i = sp.next; sp.next = (i + 1) % SPRAY;
-    sp.pos[i * 3] = x; sp.pos[i * 3 + 1] = y; sp.pos[i * 3 + 2] = z;
-    sp.vel[i * 3] = vx; sp.vel[i * 3 + 1] = vy; sp.vel[i * 3 + 2] = vz;
-    sp.life[i] = sp.max[i] = life; sp.size[i] = size; sp.alpha[i] = alpha; sp.drag[i] = drag;
+export function createWake(scene, models) {
+  let T = null;
+  /** the file's shapes and textures, once it is in */
+  function grab() {
+    if (T || !models) return T;
+    const g = models.make('boatWater', { raw: true });
+    if (!g) return null;
+    const by = {};
+    g.traverse((o) => { if (o.isMesh) by[o.name] = o; });
+    if (!by.bow_sheet || !by.stern_wash || !by.tex_spray || !by.tex_trail) return null;
+    const look = (map, extra = {}) => new THREE.MeshLambertMaterial({ map, emissive: 0xffffff, emissiveIntensity: 0.22, emissiveMap: map,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, ...extra });
+    const sheetMap = by.bow_sheet.material.map, washMap = by.stern_wash.material.map;
+    for (const m of [sheetMap, washMap, by.tex_trail.material.map]) { m.wrapS = m.wrapT = THREE.RepeatWrapping; m.needsUpdate = true; }
+    T = {
+      sheetGeo: by.bow_sheet.geometry, washGeo: by.stern_wash.geometry,
+      sheetMat: look(sheetMap, { vertexColors: true }), washMat: look(washMap, { vertexColors: true }),
+      sheetMap, washMap, sprayMap: by.tex_spray.material.map, trailMap: by.tex_trail.material.map,
+      cardGeo: by.tex_spray.geometry,
+    };
+    // spray cards: one draw for all of them
+    const geo = T.cardGeo.clone();
+    geo.setAttribute('aAlpha', new THREE.InstancedBufferAttribute(cardA, 1).setUsage(THREE.DynamicDrawUsage));
+    cards = new THREE.InstancedMesh(geo, withInstanceAlpha(look(T.sprayMap, { emissiveIntensity: 0.3 })), CARDS);
+    cards.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    cards.frustumCulled = false; cards.renderOrder = 4;
+    cards.onBeforeRender = (r, s, cam) => orientCards(cam);
+    for (let i = 0; i < CARDS; i++) cards.setMatrixAt(i, ZERO);
+    scene.add(cards);
+    T.trailMat = look(T.trailMap, { vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    return T;
   }
-  function foam(x, z, vx, vz, s0, s1, life, a0) {
-    const i = fo.next; fo.next = (i + 1) % FOAM;
-    fo.x[i] = x; fo.z[i] = z; fo.vx[i] = vx; fo.vz[i] = vz; fo.s0[i] = s0; fo.s1[i] = s1;
-    fo.life[i] = fo.max[i] = life; fo.a0[i] = a0; fo.rot[i] = Math.random() * 6.283;
-  }
-  const rnd = (a, b) => a + Math.random() * (b - a);
 
-  /** per boat (keyed by its record): what was carried over between frames */
-  const acc = new WeakMap();
+  /* ---------- spray cards ---------- */
+  const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+  const cardA = new Float32Array(CARDS);
+  const cd = Array.from({ length: CARDS }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0, max: 1, s: 1, a: 1 }));
+  let cards = null, nextCard = 0;
+  function spray(x, y, z, vx, vy, vz, size, life, a) {
+    const c = cd[nextCard]; nextCard = (nextCard + 1) % CARDS;
+    c.p.set(x, y, z); c.v.set(vx, vy, vz); c.life = c.max = life; c.s = size; c.a = a;
+  }
+  const f = new THREE.Vector3(), d = new THREE.Vector3(), ax = new THREE.Vector3(), bx = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), m4 = new THREE.Matrix4();
+  /** each card faces the eye, its streaks (drawn from its corner up its diagonal) laid along its flight */
+  function orientCards(cam) {
+    for (let i = 0; i < CARDS; i++) {
+      const c = cd[i];
+      if (c.life <= 0) { cardA[i] = 0; cards.setMatrixAt(i, ZERO); continue; }
+      f.subVectors(c.p, cam.position).normalize();
+      d.copy(c.v); if (d.lengthSq() < 1e-6) d.set(0, 1, 0); d.normalize();
+      ax.copy(d).addScaledVector(f, -d.dot(f)); if (ax.lengthSq() < 1e-6) ax.set(0, 1, 0); ax.normalize();
+      bx.crossVectors(f, ax).normalize();
+      if (bx.y < 0) bx.negate();
+      const age = 1 - c.life / c.max, s = c.s * (0.7 + age * 0.9);
+      X.copy(ax).sub(bx).multiplyScalar(s * Math.SQRT1_2); Y.copy(ax).add(bx).multiplyScalar(s * Math.SQRT1_2);
+      m4.makeBasis(X, Y, f); m4.setPosition(c.p);
+      cards.setMatrixAt(i, m4);
+      cardA[i] = c.a * Math.min(1, age * 10) * (1 - age) ** 1.4;
+    }
+    cards.instanceMatrix.needsUpdate = true; cards.geometry.attributes.aAlpha.needsUpdate = true;
+  }
+
+  /* ---------- foam ribbons on the water ---------- */
+  function makeTrail() {
+    const pos = new Float32Array(TRAIL_N * 2 * 3), uv = new Float32Array(TRAIL_N * 2 * 2), col = new Float32Array(TRAIL_N * 2 * 4).fill(1);
+    const idx = [];
+    for (let i = 0; i < TRAIL_N - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 4).setUsage(THREE.DynamicDrawUsage));
+    const nrm = new Float32Array(TRAIL_N * 2 * 3); for (let i = 1; i < nrm.length; i += 3) nrm[i] = 1;
+    geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    geo.setIndex(idx); geo.setDrawRange(0, 0);
+    const mesh = new THREE.Mesh(geo, T.trailMat); mesh.frustumCulled = false; mesh.renderOrder = 2;
+    scene.add(mesh);
+    return { mesh, pts: [] }; // pts: newest first { x, z, vx, vz, w, grow, age, life, a, u }
+  }
+  function drawTrail(t) {
+    const pts = t.pts, n = Math.min(pts.length, TRAIL_N), geo = t.mesh.geometry;
+    const P = geo.attributes.position.array, U = geo.attributes.uv.array, C = geo.attributes.color.array;
+    for (let i = 0; i < n; i++) {
+      const p = pts[i], q = pts[Math.max(0, i - 1)], r = pts[Math.min(n - 1, i + 1)];
+      let tx = q.x - r.x, tz = q.z - r.z; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+      const w = p.w * (1 + p.age * p.grow) * 0.5;
+      const k = i * 2;
+      P[k * 3] = p.x - tz * w; P[k * 3 + 1] = WATER_LEVEL + 0.03; P[k * 3 + 2] = p.z + tx * w;
+      P[k * 3 + 3] = p.x + tz * w; P[k * 3 + 4] = WATER_LEVEL + 0.03; P[k * 3 + 5] = p.z - tx * w;
+      U[k * 2] = p.u; U[k * 2 + 1] = 0; U[k * 2 + 2] = p.u; U[k * 2 + 3] = 1;
+      const age = p.age / p.life;
+      const a = p.a * Math.min(1, p.age * 3) * (1 - age) ** 1.6 * (i === n - 1 ? 0 : 1);
+      C[k * 4 + 3] = a; C[k * 4 + 7] = a;
+    }
+    geo.setDrawRange(0, Math.max(0, n - 1) * 6);
+    geo.attributes.position.needsUpdate = geo.attributes.uv.needsUpdate = geo.attributes.color.needsUpdate = true;
+  }
+
+  /* ---------- one rig per boat ---------- */
+  const rigs = new Map();
+  function rig(key) {
+    let R = rigs.get(key);
+    if (R) return R;
+    if (!grab()) return null;
+    const g = new THREE.Group();
+    const sheet = T.sheetMat.clone(), wash = T.washMat.clone();
+    const mk = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 3; g.add(m); return m; };
+    R = { g, bowR: mk(T.sheetGeo, sheet), bowL: mk(T.sheetGeo, sheet), stern: mk(T.washGeo, wash), mats: [sheet, wash],
+      k: 0, seen: 0, sp: 0, dist: 0, fd: 0, trails: [makeTrail(), makeTrail(), makeTrail()], idle: 0 };
+    scene.add(g); rigs.set(key, R);
+    return R;
+  }
+  function drop(key, R) {
+    scene.remove(R.g); R.mats.forEach((m) => m.dispose());
+    for (const t of R.trails) { scene.remove(t.mesh); t.mesh.geometry.dispose(); }
+    rigs.delete(key);
+  }
 
   return {
-    /**
-     * the water a boat throws up this frame. b: { x, z, hdg, speed, halfL, halfW, top (its full speed), turn, motor }
-     */
+    /** b: { x, z, hdg, speed, halfL, halfW, top (its full speed), turn, motor } */
     emit(b, dt, key = b) {
-      if (!added) { added = true; scene.add(sPts, fMesh); }
-      const v = Math.abs(b.speed);
-      let a = acc.get(key);
-      if (!a) { a = { sp: 0, st: 0, fd: 0 }; acc.set(key, a); }
-      if (v < 0.8 || dt <= 0) { a.fd = 0; return; }
-      const k = Math.min(1, (v - 0.8) / Math.max(1, b.top - 0.8)); // 0 drifting … 1 flat out
-      const s = Math.sin(b.hdg), c = Math.cos(b.hdg), dirn = Math.sign(b.speed) || 1;
-      const fx = s * dirn, fz = c * dirn;   // the way the boat is going
-      const rx = c, rz = -s;                // its starboard
-      const W = WATER_LEVEL;
-      const mot = b.motor ? 1 : 0.35;
-
-      // bow spray: sheets peeled off each shoulder, thrown out and up; the outside of a turn throws more
-      a.sp += dt * (30 + 230 * k * k) * mot;
-      while (a.sp >= 1) {
-        a.sp -= 1;
-        const side = Math.random() < 0.5 ? -1 : 1, turnK = 1 + Math.max(0, -side * (b.turn || 0)) * 0.6;
-        const along = b.halfL * rnd(0.35, 0.8) * dirn, across = b.halfW * rnd(0.7, 1.05) * side;
-        const px = b.x + s * along + rx * across, pz = b.z + c * along + rz * across;
-        const out = rnd(1.2, 3.2) * (0.4 + k) * turnK, up = rnd(0.8, 2.6) * (0.35 + k) * turnK, fwd = v * rnd(0.05, 0.25);
-        drop(px, W + 0.05, pz, rx * side * out + fx * fwd, up, rz * side * out + fz * fwd, rnd(0.05, 0.16), rnd(0.5, 1.1), rnd(0.55, 0.9));
-        if (Math.random() < 0.25) drop(px, W + 0.1, pz, rx * side * out * 0.5, up * 0.6, rz * side * out * 0.5, rnd(0.3, 0.6), rnd(0.6, 1.0), rnd(0.12, 0.22), 2.2); // a little mist
-      }
-      // the stern: water boiling up off the prop (a motorboat) or curling off the transom, left behind the boat
-      a.st += dt * (b.motor ? 20 + 200 * k : 10 + 40 * k);
-      while (a.st >= 1) {
-        a.st -= 1;
-        const across = b.halfW * rnd(-0.45, 0.45), back = -b.halfL * rnd(0.95, 1.15) * dirn;
-        const px = b.x + s * back + rx * across, pz = b.z + c * back + rz * across;
-        const up = b.motor ? rnd(0.6, 2.2) * (0.3 + k) : rnd(0.3, 0.9) * k, spread = rnd(-0.9, 0.9) * (0.3 + k);
-        const keep = v * rnd(0.1, 0.45); // the wash still carries some of the boat's way
-        drop(px, W + 0.04, pz, fx * keep + rx * spread, up, fz * keep + rz * spread, rnd(0.06, 0.2), rnd(0.4, 0.9), rnd(0.5, 0.85));
-        if (b.motor && Math.random() < 0.3) drop(px, W + 0.15, pz, fx * keep * 0.6 + rx * spread, up * 0.5 + 0.3, fz * keep * 0.6 + rz * spread, rnd(0.45, 0.9), rnd(0.8, 1.4), rnd(0.1, 0.2), 2.5);
-      }
-      // foam laid down by distance run: a churned lane behind, and the V's two arms spreading from the bow
-      a.fd += v * dt;
-      const step = 0.32;
-      while (a.fd >= step) {
-        a.fd -= step;
-        const life = rnd(2.4, 4.2) * (0.6 + 0.6 * k);
-        // the lane behind the stern
-        for (let n = 0; n < (b.motor ? 2 : 1); n++) {
-          const across = b.halfW * rnd(-0.6, 0.6), back = -b.halfL * rnd(0.9, 1.2) * dirn;
-          foam(b.x + s * back + rx * across, b.z + c * back + rz * across, rx * rnd(-0.25, 0.25), rz * rnd(-0.25, 0.25),
-            b.halfW * rnd(0.8, 1.2), b.halfW * rnd(1.8, 2.8) * (0.6 + 0.6 * k), life, rnd(0.45, 0.75) * (0.5 + 0.5 * k));
+      const R = rig(key);
+      if (!R || dt <= 0) return;
+      R.seen = 0;
+      const v = Math.max(0, b.speed), want = ss(0.8, b.top * 0.85, v);
+      R.k += (want - R.k) * Math.min(1, dt * 2.5);
+      const k = R.k, hm = b.motor ? 1 : 0.42;
+      const s = Math.sin(b.hdg), c = Math.cos(b.hdg), rx = c, rz = -s;
+      R.g.position.set(b.x, WATER_LEVEL, b.z); R.g.rotation.set(0, b.hdg, 0);
+      // the bow wave off each shoulder, and the wash behind
+      const sx = 0.5 + 0.65 * k, sy = (0.12 + 0.95 * k) * hm, sz = (b.halfL / 2.6) * (0.55 + 0.55 * k);
+      R.bowR.position.set(b.halfW * 0.88, 0, b.halfL * 0.62); R.bowR.scale.set(sx, sy, sz);
+      R.bowL.position.set(-b.halfW * 0.88, 0, b.halfL * 0.62); R.bowL.scale.set(-sx, sy, sz);
+      R.stern.position.set(0, 0, -b.halfL * 0.96); R.stern.scale.set(b.halfW / 0.95, k * (b.motor ? 1 : 0.25), 0.35 + 0.75 * k);
+      const op = ss(0.03, 0.25, k);
+      R.mats[0].opacity = op * 0.95; R.mats[1].opacity = op * (b.motor ? 1 : 0.6);
+      R.g.visible = op > 0.01;
+      // spray torn off the lip, more on the outside of a turn
+      if (k > 0.25) {
+        R.sp += dt * 26 * (k - 0.25) * hm;
+        while (R.sp >= 1) {
+          R.sp -= 1;
+          const side = Math.random() < 0.5 ? -1 : 1, outer = 1 + Math.max(0, -side * (b.turn || 0)) * 0.8;
+          const u = rnd(0.15, 0.55), along = b.halfL * 0.62 - 3.0 * u * sz, across = side * (b.halfW * 0.88 + 0.9 * sx * (0.4 + u));
+          const px = b.x + s * along + rx * across, pz = b.z + c * along + rz * across, py = WATER_LEVEL + 0.55 * sy;
+          const out = rnd(1.2, 3.0) * k * outer, up = rnd(0.8, 2.4) * k, fw = v * rnd(0.05, 0.2);
+          spray(px, py, pz, rx * side * out + s * fw, up, rz * side * out + c * fw, rnd(0.45, 1.0) * (0.5 + 0.6 * k) * hm, rnd(0.45, 0.8), rnd(0.35, 0.7));
         }
-        // the arms: born at the shoulders, drifting out sideways (~19.5° to the track as the boat runs on)
-        for (const side of [-1, 1]) {
-          const along = b.halfL * rnd(0.2, 0.6) * dirn, across = b.halfW * 1.05 * side;
-          const outV = v * 0.35 * rnd(0.8, 1.1);
-          foam(b.x + s * along + rx * across, b.z + c * along + rz * across, rx * side * outV * 0.5, rz * side * outV * 0.5,
-            rnd(0.35, 0.6), rnd(1.0, 1.8) * (0.6 + 0.5 * k), life * 0.8, rnd(0.35, 0.6) * (0.4 + 0.6 * k));
+      }
+      // foam laid on the water as the boat runs: the lane behind, the two arms from the shoulders
+      R.dist += v * dt; R.fd += v * dt;
+      if (R.fd >= Math.max(STEP, v * 0.09) && k > 0.05) {
+        R.fd = 0;
+        const life = (b.motor ? 6 : 4) * (0.6 + 0.5 * k), u = R.dist / 4;
+        const back = -b.halfL * 1.05, armZ = b.halfL * 0.2;
+        const push = (t, x, z, vx, vz, w, grow, a) => { t.pts.unshift({ x, z, vx, vz, w, grow, age: 0, life, a, u }); if (t.pts.length > TRAIL_N) t.pts.length = TRAIL_N; };
+        push(R.trails[0], b.x + s * back, b.z + c * back, 0, 0, b.halfW * 2.2 * (0.5 + 0.6 * k), 0.35, 0.85 * Math.min(1, k * 1.6) * hm);
+        for (const [t, side] of [[R.trails[1], -1], [R.trails[2], 1]]) {
+          const across = side * (b.halfW * 1.1 + 0.6 * sx);
+          const out = v * 0.22 * k;
+          push(t, b.x + s * armZ + rx * across, b.z + c * armZ + rz * across, rx * side * out, rz * side * out, 0.5 + 0.9 * k, 0.6, 0.75 * k * hm);
         }
       }
     },
 
     update(dt) {
-      // spray: flies, slows in the air, falls; where it lands it is gone
-      let live = false;
-      for (let i = 0; i < SPRAY; i++) {
-        if (sp.life[i] <= 0) { sp.alpha[i] = 0; continue; }
-        live = true;
-        sp.life[i] -= dt;
-        const d = Math.exp(-sp.drag[i] * dt), j = i * 3;
-        sp.vel[j] *= d; sp.vel[j + 2] *= d; sp.vel[j + 1] -= G * dt * (sp.drag[i] > 1 ? 0.25 : 1);
-        sp.pos[j] += sp.vel[j] * dt; sp.pos[j + 1] += sp.vel[j + 1] * dt; sp.pos[j + 2] += sp.vel[j + 2] * dt;
-        const age = 1 - sp.life[i] / sp.max[i];
-        if (sp.pos[j + 1] < WATER_LEVEL && sp.vel[j + 1] < 0) sp.life[i] = 0;
-        sp.alpha[i] = sp.life[i] <= 0 ? 0 : (sp.alpha[i] > 0 ? sp.alpha[i] : 0) * (1 - dt * 0.6 * (age > 0.6 ? 2 : 1));
-        if (sp.drag[i] > 1) sp.size[i] += dt * 0.6; // mist billows
+      if (!T) return;
+      // the water runs aft along the bow wave and the wash
+      T.sheetMap.offset.x -= dt * 0.85;
+      T.washMap.offset.y += dt * 0.7;
+      for (const [key, R] of rigs) {
+        R.seen += dt;
+        if (R.seen > 0.2) { // no longer under way here (stopped, gone, out of sight): settle
+          R.k += (0 - R.k) * Math.min(1, dt * 3);
+          const op = ss(0.03, 0.25, R.k); R.mats[0].opacity = op * 0.95; R.mats[1].opacity = op; R.g.visible = op > 0.01;
+        }
+        let any = false;
+        for (const t of R.trails) {
+          for (const p of t.pts) {
+            p.age += dt;
+            const kk = Math.exp(-0.5 * dt); p.vx *= kk; p.vz *= kk;
+            p.x += p.vx * dt; p.z += p.vz * dt;
+          }
+          while (t.pts.length && t.pts[t.pts.length - 1].age >= t.pts[t.pts.length - 1].life) t.pts.pop();
+          if (t.pts.length) any = true;
+          drawTrail(t);
+        }
+        R.idle = any || R.g.visible ? 0 : R.idle + dt;
+        if (R.idle > 8) drop(key, R);
       }
-      if (live || sp.dirty) {
-        sGeo.attributes.position.needsUpdate = true; sGeo.attributes.aSize.needsUpdate = true; sGeo.attributes.aAlpha.needsUpdate = true;
-        sp.dirty = live;
+      for (const c of cd) {
+        if (c.life <= 0) continue;
+        c.life -= dt;
+        c.v.multiplyScalar(Math.exp(-0.9 * dt)); c.v.y -= 9 * dt;
+        c.p.addScaledVector(c.v, dt);
       }
-      // foam: spreads, drifts out, thins
-      let any = false;
-      for (let i = 0; i < FOAM; i++) {
-        if (fo.life[i] <= 0) { if (fAlpha[i] !== 0) { fAlpha[i] = 0; m4.makeScale(0, 0, 0); fMesh.setMatrixAt(i, m4); any = true; } continue; }
-        any = true;
-        fo.life[i] -= dt;
-        const age = 1 - Math.max(0, fo.life[i]) / fo.max[i];
-        const k = Math.exp(-0.4 * dt); fo.vx[i] *= k; fo.vz[i] *= k;
-        fo.x[i] += fo.vx[i] * dt; fo.z[i] += fo.vz[i] * dt;
-        const size = fo.s0[i] + (fo.s1[i] - fo.s0[i]) * (1 - (1 - age) * (1 - age));
-        fAlpha[i] = fo.a0[i] * Math.min(1, age * 8) * (1 - age) * (1 - age);
-        q.setFromAxisAngle(UP, fo.rot[i] + age * 0.4);
-        fMesh.setMatrixAt(i, m4.compose(v3.set(fo.x[i], WATER_LEVEL + 0.03, fo.z[i]), q, sc.set(size, 1, size)));
-      }
-      if (any) { fMesh.instanceMatrix.needsUpdate = true; fGeo.attributes.aAlpha.needsUpdate = true; }
     },
   };
 }

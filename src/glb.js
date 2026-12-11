@@ -26,6 +26,7 @@ export const MODEL_FILES = {
   hovercraft: 'assets/models/hovercraft.glb',
   rowboat: 'assets/models/rowboat.glb',
   motorboat: 'assets/models/motorboat.glb',
+  boatWater: 'assets/models/boat-water.glb', // made here (tools/boatwater.blend.py): the bow wave, the wash, spray and foam (wake.js)
   paraglider: 'assets/models/paraglider.glb',
   fishStick: 'assets/models/fish-stick.glb',
   mineEntrance: 'assets/models/mine-entrance.glb',
