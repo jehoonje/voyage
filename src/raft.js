@@ -15,6 +15,7 @@ import { SWIM_Y, SWIM_DEPTH } from './physics.js';
 
 import { t as tt } from './i18n.js';
 import { sfx } from './sfx.js';
+import { createWake } from './wake.js';
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export const RAFT_COST = 4; // wood, against 6 for a campfire
@@ -279,6 +280,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
   const rafts = [];
   let riding = null, seatId = 0;
   let wakeT = 0, hudKey = '';
+  const wake = createWake(scene);
   let craft = null; // the raft being built: { t, x, z, a, d, chip }
 
   /* ---------- what a raft is made of (shared between rafts) ---------- */
@@ -631,13 +633,8 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
   function boatWake(dt) {
     const r = riding;
     if (!r || r.kind === 'raft') return;
-    const K = BOATS[r.kind], sp = Math.abs(r.speed);
-    wakeT -= dt;
-    if (wakeT > 0 || sp < 2) return;
-    wakeT = r.kind === 'motor' ? 0.12 : 0.3;
-    const s = Math.sin(r.hdg), c = Math.cos(r.hdg);
-    fx.splash(r.x + s * (K.halfL + 0.1), WATER_LEVEL + 0.05, r.z + c * (K.halfL + 0.1), 2);
-    if (r.kind === 'motor') fx.splash(r.x - s * (K.halfL + 0.2), WATER_LEVEL + 0.08, r.z - c * (K.halfL + 0.2), 2 + Math.round(sp / 6));
+    const K = BOATS[r.kind];
+    wake.emit({ x: r.x, z: r.z, hdg: r.hdg, speed: r.speed, halfL: K.halfL, halfW: K.halfW, top: K.speed, turn: r.turn, motor: r.kind === 'motor' }, dt, r);
   }
 
   return {
@@ -654,6 +651,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
           r.x = q.x - Math.sin(q.f) * st.lz; r.z = q.z - Math.cos(q.f) * st.lz;
           r.g.position.set(r.x, WATER_LEVEL + wave(now, r.seed), r.z);
           r.g.rotation.set(0, q.f, 0);
+          if (kind !== 'raft') { const K = BOATS[kind]; wake.emit({ x: r.x, z: r.z, hdg: q.f, speed: q.v || 0, halfL: K.halfL, halfW: K.halfW, top: K.speed, turn: 0, motor: kind === 'motor' }, dt, r); }
           const effort = Math.min(1, q.v / 2);
           r.u = (r.u + dt * (0.45 + q.v * 0.12) * (effort > 0.05 ? 1 : 0)) % 1;
           for (const o of r.oars) o.pivot.rotation.set(0, o.side * Math.sin(r.u * Math.PI * 2) * 0.55 * (0.25 + 0.75 * effort), 0);
@@ -715,6 +713,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
 
     /** move the hero (and every raft's bob) — returns the rowing pose while aboard */
     update(dt, now, wish) {
+      wake.update(dt);
       // a raft left behind waits a minute, then slips under with a splash and is gone
       for (let i = rafts.length - 1; i >= 0; i--) {
         const r = rafts[i];
@@ -782,6 +781,12 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
         const k = Math.exp(-2.4 * dt); r.kx = (r.kx || 0) * k; r.kz = (r.kz || 0) * k; r.kspin = (r.kspin || 0) * Math.exp(-3 * dt);
         if (Math.hypot(r.kx, r.kz) < 0.05 && Math.abs(r.kspin) < 0.05) r.kx = r.kz = r.kspin = 0;
       }
+
+      // the hull where it is now: it was set above from last frame's place, and the hero is about to sit at this
+      // frame's (the boat would trail them by a frame's run — a jitter fore and aft at speed)
+      r.g.position.set(r.x, WATER_LEVEL + wave(now, r.seed), r.z);
+      r.g.rotation.set(r.pitch, r.hdg, r.roll);
+      r.deckY = r.g.position.y + BOATS[r.kind].deck;
 
       // the stroke keeps its own rhythm, quicker the harder you pull; at rest it
       // eases back to the phase where the blade is carried clear of the water
