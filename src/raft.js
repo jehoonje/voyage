@@ -540,6 +540,18 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
 
   /* ---------- boarding, stepping off ---------- */
   const ghosts = new Set(), ghostById = new Map(); // other players' boats (you could climb into), by their peer id
+  const alongMine = new Map(); // riders along on your own boat (their stand-ins) → when last seen there
+  /** take over the boat you were riding along on (its driver stepped off): a boat of your own, in the same place */
+  function adopt(g) {
+    const nr = makeRaft(g.x, g.z, g.hdg, g.kind);
+    nr.speed = g.speed || 0; nr.left = null;
+    rafts.push(nr);
+    nr.taken[seatId] = { kind: 'you' };
+    riding = nr;
+    nr.g.position.copy(g.g.position); nr.g.rotation.set(0, g.hdg, 0); nr.deckY = g.deckY;
+    progress.toast('Raft', tt('The boat is yours now'), tt('Move to the front seat to drive'));
+    hud();
+  }
   let myId = () => null;
   function nearRaft() {
     let best = null, bd = Infinity;
@@ -625,6 +637,12 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
     r.taken[seatId] = null;
     riding = null; P.riding = false;
     if (!r.remote) r.left = 0; // your own: the clock starts, a minute, then it drifts off
+    // someone still riding along: it's theirs now (their screen keeps it, under them), not left behind on yours too
+    const t = performance.now();
+    if (!r.remote && [...alongMine.values()].some((at) => t - at < 1500)) {
+      const i = rafts.indexOf(r); if (i >= 0) rafts.splice(i, 1);
+      scene.remove(r.g);
+    }
     const land = landingNear(r.x, r.z);
     if (land) {
       const s = sample(land.x, land.z);
@@ -675,6 +693,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
           // along on someone's boat: sat on it where that boat is drawn this frame (theirs as you see it, or yours)
           if (passenger) {
             const mine = riding && !riding.remote && driver === myId() ? riding : null;
+            if (driver === myId()) alongMine.set(entry, now); else alongMine.delete(entry);
             const on = mine || (ghostById.get(driver) || {}).r;
             if (on && PP && on.deckY !== undefined) pin(PP, on, st.lz);
             return kind === 'raft' ? GUIDE : seatPose(now);
@@ -700,7 +719,8 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
           return GUIDE; // a raft's rower without the oar in hand: sitting, watching the water
         },
         show(on) { r.g.visible = on && !passenger; },
-        dispose() { if (riding === r) stepOff(); ghosts.delete(entry); if (id && ghostById.get(id) === entry) ghostById.delete(id); scene.remove(r.g); },
+        // the driver got off (or left): the boat is yours now, where it is, you still in your seat
+        dispose() { if (riding === r) adopt(r); alongMine.delete(entry); ghosts.delete(entry); if (id && ghostById.get(id) === entry) ghostById.delete(id); scene.remove(r.g); },
       };
     },
     get aboard() { return !!riding; },

@@ -204,8 +204,12 @@ ok('no pose when nobody rows', raft.update(1 / 60, 9500, null) === null);
   ok('carried along in the back seat as they drive', steps.every(([, d]) => d < 0.01) && Math.abs(near.hdg) < 1e-3, `off by ${Math.max(...steps.map(([, d]) => d)).toFixed(3)}`);
   const dz = steps.slice(60).map(([z], i, a) => i ? z - a[i - 1][0] : 0).slice(1);
   ok('and smoothly: no surging fore and aft', Math.max(...dz) - Math.min(...dz) < 0.02, `step ${Math.min(...dz).toFixed(3)}..${Math.max(...dz).toFixed(3)}`);
+  const n0 = raft.all.length, was = { x: near.x, z: near.z };
   g.dispose();
-  ok('when their boat goes, you are off it', !raft.aboard && !P.riding);
+  ok('when its driver steps off, the boat is yours, where it was, you still aboard', raft.aboard && raft.all.length === n0 + 1 && !raft.raft.remote
+    && Math.hypot(raft.raft.x - was.x, raft.raft.z - was.z) < 0.01 && raft.seat === 1);
+  ok('and from the front seat you can drive it', raft.switchSeat(0) && raft.seat === 0);
+  raft.stepOff();
   const g2 = raft.ghost('motor', 1, 'drv'); g2.place({ x: P.x, z: P.z, f: 0, v: 0 }, 1 / 60, {});
   ok('a rider along is drawn without a hull of their own', raft.nearRaft() === null || !raft.nearRaft().remote);
   // on the driver's own screen, a rider along on their boat sits in its back seat, not where they were last heard
