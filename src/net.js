@@ -24,10 +24,11 @@ import { SPECIES } from './fishing.js';
 import { t as tt } from './i18n.js';
 import { isClean } from './clean.js';
 
-const CELL = 512, SEND_MOVING = 0.2, SEND_IDLE = 3, HELLO_EVERY = 10, FORGET_AFTER = 15, MAX_AVATARS = 12;
+const CELL = 512, SEND_MOVING = 0.1, SEND_IDLE = 3, HELLO_EVERY = 10, FORGET_AFTER = 15, MAX_AVATARS = 12;
 // how far behind the others are drawn: their states are laid out on the sender's own clock (see receive), so this
-// only has to cover one gap between messages plus the network's jitter; a little more on a slow link
-const DELAY = 0.42, MAX_AHEAD = 0.3;
+// only has to cover one gap between their messages plus how late they arrive — measured per player, so a good link
+// is drawn close to live (~0.15 s) and only a ragged one further back (up to half a second)
+const DELAY_MIN = 0.12, DELAY_MAX = 0.5, MAX_AHEAD = 0.3;
 const MD_RE = /^(?:r:(?:scooter|buggy|hover)|b:(?:raft|rowboat|motor):[0-9](?::p:[A-Za-z0-9_-]{1,64})?|g)$/; // what they are riding or flying (':p:<id>': along on <id>'s boat)
 // anyone holding the public key can post to a cell, so a flood is capped on arrival:
 // at most MAX_PEERS strangers are tracked at once, and each one gets a small message budget
@@ -261,8 +262,11 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
         if (p.lastTs && ts <= p.lastTs) return; // late or repeated: already past it
         const o = now - ts;
         p.off = p.off === undefined || p.lastTs && ts - p.lastTs > 30 ? o : Math.min(o, p.off + (now - p.offAt) * 0.02); // creep up if the link slows
+        // how this player's messages come: the gap between them, and how late the late ones are
+        if (p.lastTs) p.gap = p.gap === undefined ? ts - p.lastTs : p.gap + (Math.min(1, ts - p.lastTs) - p.gap) * 0.1;
         p.offAt = now; p.lastTs = ts;
         at = ts + p.off;
+        p.late = Math.max(now - at, (p.late || 0) * 0.97);
       }
       const md = typeof m.md === 'string' && MD_RE.test(m.md) ? m.md : '';
       const s = { at, x: num(m.x), y: num(m.y, 2000), z: num(m.z), f: num(m.f, 10), v: Math.min(40, Math.abs(num(m.v))), sw: !!m.sw, si: !!m.si, fi: !!m.fi, g: m.g !== false, md };
@@ -430,7 +434,7 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
       }
 
       // draw the players around me
-      const now = performance.now() / 1000, rt = now - DELAY;
+      const now = performance.now() / 1000;
       const near = [...peers.values()].filter((p) => p.look && p.buf.length && !(hidePeer && hidePeer(p.id))) // (someone you blocked: not drawn)
         .map((p) => { const q = p.buf[p.buf.length - 1]; return [p, (q.x - s.x) ** 2 + (q.z - s.z) ** 2]; })
         .sort((a, b) => a[1] - b[1]);
@@ -443,7 +447,9 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
         if (p.char) p.char.root.visible = vis;
         if (p.ghost) p.ghost.show(vis);
         if (!vis) { p.label.hidden = true; continue; }
-        const q = sampleAt(p, rt);
+        const want = Math.min(DELAY_MAX, Math.max(DELAY_MIN, Math.min(0.25, p.gap || 0.2) + (p.late || 0) + 0.03));
+        p.delay = p.delay === undefined ? want : p.delay + (want - p.delay) * Math.min(1, dt * 1.5); // (eased: no lurch)
+        const q = sampleAt(p, now - p.delay);
         Object.assign(p.P, { x: q.x, y: q.y, z: q.z, face: q.f, swim: q.sw, grounded: q.g }); p.v = q.v || 0;
         // what they ride or fly: a stand-in under them, and the body posed on it
         if ((q.md || '') !== (p.md || '')) {
