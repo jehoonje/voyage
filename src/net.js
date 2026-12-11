@@ -453,7 +453,8 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
         }
         // what the body is doing: riding, a trophy, an emote, sitting, fishing, or walking about
         let pose = null;
-        if (p.ghost) { pose = p.ghost.place(q, dt, p.P) || null; // (it may set them where they sit: on the boat as it is drawn this frame) if (pose) { p.emote = null; p.P.grounded = true; p.P.swim = false; } }
+        // (a ride may set them where they sit: on the boat as it is drawn this frame)
+        if (p.ghost) { pose = p.ghost.place(q, dt, p.P) || null; if (pose) { p.emote = null; p.P.grounded = true; p.P.swim = false; } }
         if (pose) { /* on a ride: nothing else */ }
         else if (p.trophy > 0) { p.trophy += dt; pose = trophyPose(p.trophy); if (p.trophy > 2.8) p.trophy = 0; }
         else if (p.emote && q.v < 0.3) { p.emoteT += dt; const e = EMOTES[p.emote]; pose = e.pose(p.emoteT); if (e.dur && p.emoteT > e.dur) p.emote = null; }
