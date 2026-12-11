@@ -219,9 +219,9 @@ const net = createNet({
   scene, camera, local: NET_LOCAL, onEvent: netEvent,
   hidePeer: (id) => safety.peerBlocked(id), // someone you blocked isn't drawn
   // what another player rides or flies, drawn under them
-  ghost: (md) => {
-    const [k, kind, seat, along] = md.split(':');
-    return k === 'r' ? vehicles.ghost(kind) : k === 'b' ? raft.ghost(kind, Number(seat) || 0, along === 'p') : k === 'g' ? glider.ghost() : null;
+  ghost: (md, id) => {
+    const [k, kind, seat, along, driver] = md.split(':');
+    return k === 'r' ? vehicles.ghost(kind) : k === 'b' ? raft.ghost(kind, Number(seat) || 0, along === 'p' ? driver : null, id) : k === 'g' ? glider.ghost() : null;
   },
   // what you have put up close by, for the players around you (and anyone who turns up later)
   share: () => {
@@ -235,6 +235,7 @@ const net = createNet({
     };
   },
 });
+raft.setMe(() => net.myId);
 const friends = createFriends({
   local: NET_LOCAL,
   getMe: () => ({ uid: NET_LOCAL ? (/^local-[a-z0-9]+$/.test(DEBUG.get('as') || '') ? DEBUG.get('as') : null) : (store.mode === 'account' ? store.uid : null), name: myName(), lvl: progress.state.lvl }),
@@ -2199,7 +2200,7 @@ function step(now) {
   lastFrameAt = performance.now();
   net.update(dt, netState = {
     x: P.x, y: P.y, z: P.z, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: actions.sitting, fishing: fishing.active && fishing.state !== 'trophy',
-    md: vehicles.rideKind ? 'r:' + vehicles.rideKind : raft.aboard && raft.raft ? `b:${raft.raft.kind}:${raft.seat}${raft.raft.remote ? ':p' : ''}` : glider.active ? 'g' : '',
+    md: vehicles.rideKind ? 'r:' + vehicles.rideKind : raft.aboard && raft.raft ? `b:${raft.raft.kind}:${raft.seat}${raft.raft.remote ? ':p:' + raft.raft.remote.id : ''}` : glider.active ? 'g' : '',
   });
   automaton.update(dt);
   bots.update(dt, P);

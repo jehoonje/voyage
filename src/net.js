@@ -28,7 +28,7 @@ const CELL = 512, SEND_MOVING = 0.2, SEND_IDLE = 3, HELLO_EVERY = 10, FORGET_AFT
 // how far behind the others are drawn: their states are laid out on the sender's own clock (see receive), so this
 // only has to cover one gap between messages plus the network's jitter; a little more on a slow link
 const DELAY = 0.42, MAX_AHEAD = 0.3;
-const MD_RE = /^(?:r:(?:scooter|buggy|hover)|b:(?:raft|rowboat|motor):[0-9]|g)$/; // what they are riding or flying
+const MD_RE = /^(?:r:(?:scooter|buggy|hover)|b:(?:raft|rowboat|motor):[0-9](?::p:[A-Za-z0-9_-]{1,64})?|g)$/; // what they are riding or flying (':p:<id>': along on <id>'s boat)
 // anyone holding the public key can post to a cell, so a flood is capped on arrival:
 // at most MAX_PEERS strangers are tracked at once, and each one gets a small message budget
 const MAX_PEERS = 40, BURST = 30, REFILL = 12; // messages: a burst of 30, then 12 a second
@@ -344,7 +344,7 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
     get count() { let n = 0; for (const p of peers.values()) if (p.char && p.char.root.visible) n++; return n; },
     get peers() { return peers; },
     /** the rides other players are on, here and drawn: { id, x, z, md, f (heading), v (speed) } — to knock into */
-    rides() { const out = []; for (const p of peers.values()) if (p.md && p.char && p.char.root.visible) out.push({ id: p.id, x: p.P.x, z: p.P.z, md: p.md, f: p.P.face, v: p.v || 0 }); return out; },
+    rides() { const out = []; for (const p of peers.values()) if (p.md && p.char && p.char.root.visible) out.push({ id: p.id, x: p.P.x, z: p.P.z, md: p.md, f: p.P.face, v: p.v || 0 }); return out.filter((o) => !/:p:/.test(o.md)); }, // (a rider along is on the driver's boat, not one of their own)
     /** everyone online in the world, you included (1 when nobody else is) */
     get online() { return 1 + this.onlinePeers.length; },
     /** the other explorers online, anywhere: [{ id, name, x, z }] for the map */
@@ -449,11 +449,11 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
         if ((q.md || '') !== (p.md || '')) {
           if (p.ghost) { p.ghost.dispose(); p.ghost = null; }
           p.md = q.md || '';
-          if (p.md && ghost) { try { p.ghost = ghost(p.md); } catch { p.ghost = null; } }
+          if (p.md && ghost) { try { p.ghost = ghost(p.md, p.id); } catch { p.ghost = null; } }
         }
         // what the body is doing: riding, a trophy, an emote, sitting, fishing, or walking about
         let pose = null;
-        if (p.ghost) { pose = p.ghost.place(q, dt) || null; if (pose) { p.emote = null; p.P.grounded = true; p.P.swim = false; } }
+        if (p.ghost) { pose = p.ghost.place(q, dt, p.P) || null; // (it may set them where they sit: on the boat as it is drawn this frame) if (pose) { p.emote = null; p.P.grounded = true; p.P.swim = false; } }
         if (pose) { /* on a ride: nothing else */ }
         else if (p.trophy > 0) { p.trophy += dt; pose = trophyPose(p.trophy); if (p.trophy > 2.8) p.trophy = 0; }
         else if (p.emote && q.v < 0.3) { p.emoteT += dt; const e = EMOTES[p.emote]; pose = e.pose(p.emoteT); if (e.dur && p.emoteT > e.dur) p.emote = null; }
@@ -463,8 +463,8 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
         if (p.clip && !q.si) { p.clip = null; p.char.play(null); } // stood up: the stick goes away
         p.char.animate(dt, p.P, q.v, pose);
         // name tag (and what they just caught) above the head
-        tmpV.set(q.x, q.y + 2.05, q.z).project(camera);
-        const dist = Math.sqrt((q.x - s.x) ** 2 + (q.z - s.z) ** 2);
+        tmpV.set(p.P.x, p.P.y + 2.05, p.P.z).project(camera);
+        const dist = Math.sqrt((p.P.x - s.x) ** 2 + (p.P.z - s.z) ** 2);
         if (tmpV.z > 1 || dist > 70) { p.label.hidden = true; }
         else {
           p.label.hidden = false;

@@ -187,20 +187,40 @@ ok('no pose when nobody rows', raft.update(1 / 60, 9500, null) === null);
 // --- riding along on someone else's motorboat: they drive (front seat), you sit behind
 {
   P.riding = false;
-  const g = raft.ghost('motor', 0);
+  const g = raft.ghost('motor', 0, null, 'drv');
   const q = { x: P.x + 1, z: P.z, f: 0, v: 0 };
   g.place(q, 1 / 60);
   const near = raft.nearRaft();
   ok('someone else\'s boat (driver at the helm) can be climbed into', near && near.remote, near ? 'not theirs' : 'none near');
   ok('boarding takes the seat behind the driver', raft.board(near) && raft.aboard && raft.seat === 1);
   ok('you can\'t take their helm', raft.switchSeat(0) === false && raft.seat === 1);
-  for (let i = 0; i < 60; i++) { q.z += 0.2; g.place({ ...q, v: 12 }, 1 / 60); raft.update(1 / 60, performance.now(), { x: 1, z: 0, mag: 1 }); }
-  const seat = raft.seatPos(near, 1);
-  ok('carried along in the back seat as they drive', Math.hypot(P.x - seat.x, P.z - seat.z) < 0.05 && Math.abs(near.hdg) < 1e-6, `off by ${Math.hypot(P.x - seat.x, P.z - seat.z).toFixed(2)}`);
+  const steps = [];
+  for (let i = 0; i < 120; i++) {
+    q.z += 0.2; raft.update(1 / 60, performance.now(), { x: 1, z: 0, mag: 1 });
+    const seat = raft.seatPos(near, 1); steps.push([P.z, Math.hypot(P.x - seat.x, P.z - seat.z)]);
+    const drv = {}; g.place({ ...q, v: 12 }, 1 / 60, drv);
+    if (i === 119) ok('their driver sits at the helm of the hull you see', Math.abs(drv.z - raft.seatPos(near, 0).z) < 0.01);
+  }
+  ok('carried along in the back seat as they drive', steps.every(([, d]) => d < 0.01) && Math.abs(near.hdg) < 1e-3, `off by ${Math.max(...steps.map(([, d]) => d)).toFixed(3)}`);
+  const dz = steps.slice(60).map(([z], i, a) => i ? z - a[i - 1][0] : 0).slice(1);
+  ok('and smoothly: no surging fore and aft', Math.max(...dz) - Math.min(...dz) < 0.02, `step ${Math.min(...dz).toFixed(3)}..${Math.max(...dz).toFixed(3)}`);
   g.dispose();
   ok('when their boat goes, you are off it', !raft.aboard && !P.riding);
-  const g2 = raft.ghost('motor', 1, true); g2.place({ x: P.x, z: P.z, f: 0, v: 0 }, 1 / 60);
+  const g2 = raft.ghost('motor', 1, 'drv'); g2.place({ x: P.x, z: P.z, f: 0, v: 0 }, 1 / 60, {});
   ok('a rider along is drawn without a hull of their own', raft.nearRaft() === null || !raft.nearRaft().remote);
+  // on the driver's own screen, a rider along on their boat sits in its back seat, not where they were last heard
+  {
+    raft.setMe(() => 'me');
+    const mine = raft.all[0] || null;
+    if (mine) {
+      raft.board(mine);
+      const g3 = raft.ghost(mine.kind, 1, 'me'), at = { x: 0, z: 0, y: 0 };
+      g3.place({ x: mine.x + 30, z: mine.z, f: 0, v: 0 }, 1 / 60, at);
+      const seat = raft.seatPos(mine, 1);
+      ok('a rider along on your boat is drawn in its seat', Math.hypot(at.x - seat.x, at.z - seat.z) < 0.01, `off by ${Math.hypot(at.x - seat.x, at.z - seat.z).toFixed(2)}`);
+      g3.dispose(); raft.stepOff();
+    }
+  }
   g2.dispose();
 }
 
