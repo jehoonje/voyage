@@ -70,7 +70,7 @@ No attribution is required by CC0; it is given here because the work deserves it
 | `rowboat.glb` | Wooden rowboat with two oars | supplied by the project owner | Rowboat (Lv.5 on the water) |
 | `motorboat.glb` | Rigid inflatable with outboard and console | supplied by the project owner | Motorboat (Lv.7 on the water) |
 | `paraglider.glb` | Paraglider: canopy, lines, risers, harness | made for this game in Blender — `tools/paraglider.blend.py` | Paraglider (Lv.8) |
-| `fern.glb` | Two fern clumps, cut down to ~300 triangles each | **Fern 02** by Poly Haven, CC0 1.0 <https://polyhaven.com/a/fern_02>, reduced in Blender — `tools/fern.blend.py` | Ferns on the jungle floor |
+| `fern.glb` | One fern rosette (its four clumps, ~250 triangles each) | **Fern 02** by Poly Haven, CC0 1.0 <https://polyhaven.com/a/fern_02>, reduced in Blender — `tools/fern.blend.py` | Ferns on the jungle floor |
 
 - `models/treehouse.glb` — treehouse supplied with the project, restyled to the game's trees in Blender
   (`tools/treehouse.blend.py`): the trunk re-skinned with the game's bark, the clay crowns replaced by leaf cards

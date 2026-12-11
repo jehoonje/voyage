@@ -186,6 +186,8 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
 const GRASS_DENSITY = { meadow: 1, forest: 0.95, jungle: 0.95, mountain: 0.45, beach: 0.04 }; // sea beaches: bare sand, the odd tuft at the back
 const GRASS_HEIGHT = { meadow: 1.15, forest: 0.85, jungle: 1.0, mountain: 0.5, beach: 0.55 };
 const DRY = [1.25, 1.05, 0.62];
+/** where the jungle's ferns grow thick (0..1): their drifts, where the grass gives way to them */
+const fernDrift = (x, z, salt = 0) => sstep(0.45, 0.75, vnoise(x * 0.05 + 3 + salt, z * 0.05 - 9) * 0.5 + 0.5);
 const FLOWER_DENSITY = { meadow: 0.55, forest: 0.08, jungle: 0.2, mountain: 0.18 };
 
 /* a meeting camp's clearing: trampled flat around its fire (short tufts at the edge, bare in the middle) */
@@ -209,6 +211,7 @@ export function createGrass(scene) {
       splat(s, sw, 0);
       if (b === 'beach' && s.h < 1.8) return 0; // nothing on the open sand
       if (r >= dens * Math.max(sw[0], b === 'beach' ? 0.5 : 0)) return 0;
+      if (b === 'jungle' && jx < 0.75 * Math.max(fernDrift(x, z), fernDrift(x, z, 37))) return 0; // the ferns' ground
       const tr = trampled(x, z);
       if (!tr) return 0;
       if (jx < autumnAt(x, z)) return 0; // autumn ground: the straw-gold field (below) grows here instead
@@ -316,38 +319,36 @@ export function createGrass(scene) {
     autumnFields = [fall, silver, litter];
     if (light) for (const f of autumnFields) f.setLight(...light);
   }
-  // ferns on the jungle floor (fern.glb: Poly Haven's Fern 02, cut down by tools/fern.blend.py), in clumps where it's
-  // shady and damp; two fields, one per clump shape. Made once there is jungle near and the model is in; asleep elsewhere.
+  // ferns on the jungle floor (fern.glb: Poly Haven's Fern 02 made into one rosette of fronds by tools/fern.blend.py),
+  // in drifts where the grass gives way to them; one instanced field (one draw). Made once there is jungle near and
+  // the model is in; asleep elsewhere.
   let ferns = [], fernsAwake = false;
   function makeFerns() {
     const g = models.make('fern', { raw: true });
     if (!g) return false;
-    const by = {}; g.traverse((o) => { if (o.isMesh) by[o.name] = o; });
-    if (!by.fern_a || !by.fern_b) return false;
-    const map = by.fern_a.material.map;
+    let src = null; g.traverse((o) => { if (o.isMesh && !src) src = o; });
+    if (!src) return false;
+    const map = src.material.map;
     map.colorSpace = THREE.NoColorSpace; map.anisotropy = 4; map.needsUpdate = true; // (like the painted cards: read as it is)
-    for (const [name, wide] of [['fern_a', 1], ['fern_b', 1.4]]) {
-      const src = by[name].geometry, geo = new THREE.InstancedBufferGeometry();
-      geo.setAttribute('position', src.attributes.position); geo.setAttribute('uv', src.attributes.uv);
-      geo.setIndex(src.index);
-      const salt = wide > 1 ? 37 : 0;
-      const f = createField(scene, {
-        grid: touch ? 22 : 30, spacing: 2.3 * wide, geometry: geo, map, stiff: 0.45, meshH: true,
-        place(x, z, r, s, out, jx) {
-          if (s.h < 0.7 || s.riv) return 0;
-          if (biome(s) !== 'jungle') return 0;
-          if (trampled(x, z) < 1 || winterAt(x, z)) return 0;
-          // drifts of them: thick in damp hollows, none in between
-          const drift = sstep(0.4, 0.75, vnoise(x * 0.05 + 3 + salt, z * 0.05 - 9) * 0.5 + 0.5);
-          if (r >= 0.85 * drift) return 0;
-          const v = 0.72 + jx * 0.22;
-          out[0] = 0.92 * v; out[1] = v; out[2] = 0.86 * v;
-          return (wide > 1 ? 0.65 : 0.8) + r * 0.4;
-        },
-      });
-      if (light) f.setLight(...light);
-      ferns.push(f); fields.push(f);
-    }
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.setAttribute('position', src.geometry.attributes.position); geo.setAttribute('uv', src.geometry.attributes.uv);
+    geo.setIndex(src.geometry.index);
+    const f = createField(scene, {
+      grid: touch ? 18 : 24, spacing: 2.6, geometry: geo, map, stiff: 0.45, meshH: true,
+      place(x, z, r, s, out, jx) {
+        if (s.h < 0.7 || s.riv) return 0;
+        if (biome(s) !== 'jungle') return 0;
+        if (trampled(x, z) < 1 || winterAt(x, z)) return 0;
+        const drift = Math.max(fernDrift(x, z), fernDrift(x, z, 37));
+        if (r >= 0.95 * drift) return 0;
+        // (its photo texture is far darker than the painted grass cards: lifted to sit with them)
+        const v = 0.85 + jx * 0.3;
+        out[0] = 1.75 * v; out[1] = 2.0 * v; out[2] = 1.45 * v;
+        return 1.1 + r * 0.6; // jungle ferns: waist to head high
+      },
+    });
+    if (light) f.setLight(...light);
+    ferns.push(f); fields.push(f);
     return true;
   }
   /** is there jungle about (under you, or within ~40 m)? */

@@ -2206,7 +2206,7 @@ function step(now) {
   tour.update(dt, hs, inp.run);
   socialTick(dt);
   autoRes(now);
-  if (!coffee.active && !iglooGame.active) { raft.paintWake(renderer); draw(now); } // brewing, stacking an igloo: they draw their own scene; the world's last frame waits behind
+  if (!coffee.active && !iglooGame.active) draw(now); // brewing, stacking an igloo: they draw their own scene; the world's last frame waits behind
 }
 
 let socialT = 0, hudT = 0, radarT = 0, placeView = 0, iglooView = 0, iglooWant = false, iglooFade = -1, iglooSnap = false;
