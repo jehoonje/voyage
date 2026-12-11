@@ -184,5 +184,25 @@ ok('no pose when nobody rows', raft.update(1 / 60, 9500, null) === null);
   ok('and nothing is left to walk into', raft.colliders().length === 0);
 }
 
+// --- riding along on someone else's motorboat: they drive (front seat), you sit behind
+{
+  P.riding = false;
+  const g = raft.ghost('motor', 0);
+  const q = { x: P.x + 1, z: P.z, f: 0, v: 0 };
+  g.place(q, 1 / 60);
+  const near = raft.nearRaft();
+  ok('someone else\'s boat (driver at the helm) can be climbed into', near && near.remote, near ? 'not theirs' : 'none near');
+  ok('boarding takes the seat behind the driver', raft.board(near) && raft.aboard && raft.seat === 1);
+  ok('you can\'t take their helm', raft.switchSeat(0) === false && raft.seat === 1);
+  for (let i = 0; i < 60; i++) { q.z += 0.2; g.place({ ...q, v: 12 }, 1 / 60); raft.update(1 / 60, performance.now(), { x: 1, z: 0, mag: 1 }); }
+  const seat = raft.seatPos(near, 1);
+  ok('carried along in the back seat as they drive', Math.hypot(P.x - seat.x, P.z - seat.z) < 0.05 && Math.abs(near.hdg) < 1e-6, `off by ${Math.hypot(P.x - seat.x, P.z - seat.z).toFixed(2)}`);
+  g.dispose();
+  ok('when their boat goes, you are off it', !raft.aboard && !P.riding);
+  const g2 = raft.ghost('motor', 1, true); g2.place({ x: P.x, z: P.z, f: 0, v: 0 }, 1 / 60);
+  ok('a rider along is drawn without a hull of their own', raft.nearRaft() === null || !raft.nearRaft().remote);
+  g2.dispose();
+}
+
 console.log(failed === 0 ? '\nraft checks passed' : `\n${failed} raft check(s) failed`);
 process.exit(failed ? 1 : 0);

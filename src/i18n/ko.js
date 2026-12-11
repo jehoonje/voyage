@@ -279,7 +279,7 @@ export default {
   'Not enough wood': '목재가 부족해요', '{have} / {need} · chop trees for more': '{have} / {need} · 나무를 베서 모으세요',
   'Lashing the raft together': '뗏목 만드는 중', 'Raft left unfinished': '뗏목 제작 중단',
   'Your {n} wood is back in your bag': '목재 {n}개를 가방에 돌려놨어요', 'Raft launched': '뗏목을 띄웠어요!',
-  'Wade out and climb aboard': '물에 들어가서 올라타세요', 'Climb aboard': '탑승하기', 'Aboard': '탑승', 'Aboard · bow seat': '탑승 · 앞자리',
+  'Wade out and climb aboard': '물에 들어가서 올라타세요', 'Climb aboard': '탑승하기', 'Aboard': '탑승', 'Aboard · bow seat': '탑승 · 앞자리', 'Riding along': '같이 타는 중', 'They drive · step off any time': '운전은 앞자리 사람이 해요 · 언제든 내릴 수 있어요',
   'Push the stick to row': '스틱을 밀어서 노를 저어요', 'Watching the water ahead': '앞쪽 물길을 살피는 중',
   'That seat is taken': '이미 누가 앉아 있어요', '{name} is sitting there': '{name} 님이 앉아 있어요',
   'Ashore': '뭍에 내렸어요', 'The raft waits a minute, then drifts away': '뗏목은 1분 뒤에 떠내려가요',
