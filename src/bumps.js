@@ -24,6 +24,7 @@ export function createBumps({ vehicles, raft, net, fx, sfx }) {
     }
     if (raft.aboard && raft.raft) {
       const r = raft.raft;
+      if (r.remote) return null; // riding along on someone's boat: it's theirs that knocks (and not into itself)
       return { o: r, md: 'b:' + r.kind, x: r.x, z: r.z, r: Math.max(0.9, BOATS[r.kind].halfW * 1.35), vx: Math.sin(r.hdg) * r.speed, vz: Math.cos(r.hdg) * r.speed, water: true, boat: true };
     }
     return null;
