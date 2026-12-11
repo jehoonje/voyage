@@ -711,6 +711,8 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
     launchSpot,
     build, board, stepOff, nearRaft, switchSeat,
 
+    /** the boats' foam onto the sea, before the frame is drawn (wake.js, wakeMap.js) */
+    paintWake(renderer) { wake.paint(renderer, P.x, P.z); },
     /** move the hero (and every raft's bob) — returns the rowing pose while aboard */
     update(dt, now, wish) {
       wake.update(dt);

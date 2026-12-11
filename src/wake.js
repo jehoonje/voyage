@@ -51,7 +51,12 @@ export function createWake(scene, models) {
     cards.onBeforeRender = (r, s, cam) => orientCards(cam);
     for (let i = 0; i < CARDS; i++) cards.setMatrixAt(i, ZERO);
     scene.add(cards);
-    T.trailMat = look(T.trailMap, { vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    // the foam on the water is painted (wakeMap.js): plain white by its alpha, piled up where trails cross
+    const paintLook = (map, extra = {}) => new THREE.MeshBasicMaterial({ map, transparent: true, depthTest: false, depthWrite: false,
+      blending: THREE.AdditiveBlending, side: THREE.DoubleSide, ...extra });
+    T.trailMat = paintLook(T.trailMap, { vertexColors: true });
+    T.washPaint = paintLook(T.washMap);
+    T.washQuad = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, -0.5); // its near edge at the transom
     return T;
   }
 
@@ -96,8 +101,8 @@ export function createWake(scene, models) {
     const nrm = new Float32Array(TRAIL_N * 2 * 3); for (let i = 1; i < nrm.length; i += 3) nrm[i] = 1;
     geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
     geo.setIndex(idx); geo.setDrawRange(0, 0);
-    const mesh = new THREE.Mesh(geo, T.trailMat); mesh.frustumCulled = false; mesh.renderOrder = 2;
-    scene.add(mesh);
+    const mesh = new THREE.Mesh(geo, T.trailMat); mesh.frustumCulled = false;
+    paintScene.add(mesh);
     return { mesh, pts: [] }; // pts: newest first { x, z, vx, vz, w, grow, age, life, a, u }
   }
   function drawTrail(t) {
@@ -108,8 +113,8 @@ export function createWake(scene, models) {
       let tx = q.x - r.x, tz = q.z - r.z; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
       const w = p.w * (1 + p.age * p.grow) * 0.5;
       const k = i * 2;
-      P[k * 3] = p.x - tz * w; P[k * 3 + 1] = WATER_LEVEL + 0.03; P[k * 3 + 2] = p.z + tx * w;
-      P[k * 3 + 3] = p.x + tz * w; P[k * 3 + 4] = WATER_LEVEL + 0.03; P[k * 3 + 5] = p.z - tx * w;
+      P[k * 3] = p.x - tz * w; P[k * 3 + 1] = 0; P[k * 3 + 2] = p.z + tx * w;
+      P[k * 3 + 3] = p.x + tz * w; P[k * 3 + 4] = 0; P[k * 3 + 5] = p.z - tx * w;
       U[k * 2] = p.u; U[k * 2 + 1] = 0; U[k * 2 + 2] = p.u; U[k * 2 + 3] = 1;
       const age = p.age / p.life;
       const a = p.a * Math.min(1, p.age * 3) * (1 - age) ** 1.6 * (i === n - 1 ? 0 : 1);
@@ -118,6 +123,14 @@ export function createWake(scene, models) {
     geo.setDrawRange(0, Math.max(0, n - 1) * 6);
     geo.attributes.position.needsUpdate = geo.attributes.uv.needsUpdate = geo.attributes.color.needsUpdate = true;
   }
+
+  /* ---------- the foam on the water: every trail drawn from above into one map round the hero, and that map laid
+     on the water as one flat sheet (no ribbons standing apart, crossings blend, nothing flickers on the sea) ---------- */
+  const paintScene = new THREE.Scene();
+  const SPAN = 140, RES = 1024;
+  let rt = null, surface = null;
+  const top = new THREE.OrthographicCamera(-SPAN / 2, SPAN / 2, SPAN / 2, -SPAN / 2, 0.1, 100);
+  top.up.set(0, 0, -1);
 
   /* ---------- one rig per boat ---------- */
   const rigs = new Map();
@@ -128,13 +141,14 @@ export function createWake(scene, models) {
     const g = new THREE.Group();
     const sheet = T.sheetMat.clone(), wash = T.washMat.clone();
     const mk = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 3; g.add(m); return m; };
-    R = { g, bowR: mk(T.sheetGeo, sheet), bowL: mk(T.sheetGeo, sheet), stern: mk(T.washGeo, wash), mats: [sheet, wash],
+    const pm = T.washPaint.clone(), foot = new THREE.Mesh(T.washQuad, pm); foot.frustumCulled = false; paintScene.add(foot);
+    R = { g, foot, bowR: mk(T.sheetGeo, sheet), bowL: mk(T.sheetGeo, sheet), stern: mk(T.washGeo, wash), mats: [sheet, wash, pm],
       k: 0, seen: 0, sp: 0, dist: 0, fd: 0, trails: [makeTrail(), makeTrail(), makeTrail()], idle: 0 };
     scene.add(g); rigs.set(key, R);
     return R;
   }
   function drop(key, R) {
-    scene.remove(R.g); R.mats.forEach((m) => m.dispose());
+    scene.remove(R.g); paintScene.remove(R.foot); R.mats.forEach((m) => m.dispose());
     for (const t of R.trails) { scene.remove(t.mesh); t.mesh.geometry.dispose(); }
     rigs.delete(key);
   }
@@ -151,20 +165,25 @@ export function createWake(scene, models) {
       const s = Math.sin(b.hdg), c = Math.cos(b.hdg), rx = c, rz = -s;
       R.g.position.set(b.x, WATER_LEVEL, b.z); R.g.rotation.set(0, b.hdg, 0);
       // the bow wave off each shoulder, and the wash behind
-      const sx = 0.5 + 0.65 * k, sy = (0.12 + 0.95 * k) * hm, sz = (b.halfL / 2.6) * (0.55 + 0.55 * k);
-      R.bowR.position.set(b.halfW * 0.88, 0, b.halfL * 0.62); R.bowR.scale.set(sx, sy, sz);
-      R.bowL.position.set(-b.halfW * 0.88, 0, b.halfL * 0.62); R.bowL.scale.set(-sx, sy, sz);
-      R.stern.position.set(0, 0, -b.halfL * 0.96); R.stern.scale.set(b.halfW / 0.95, k * (b.motor ? 1 : 0.25), 0.35 + 0.75 * k);
+      const sx = 0.3 + 0.35 * k, sy = (0.1 + 0.6 * k) * hm, sz = (b.halfL / 2.6) * (0.5 + 0.35 * k); // (hugging the hull: a low peeled-back wave, not wings)
+      R.bowR.position.set(b.halfW * 1.04, 0, b.halfL * 0.7); R.bowR.scale.set(sx, sy, sz);
+      R.bowL.position.set(-b.halfW * 1.04, 0, b.halfL * 0.7); R.bowL.scale.set(-sx, sy, sz);
+      // only the boil right at the transom stands up; the white water it spreads into is painted on the sea
+      R.stern.position.set(0, 0, -b.halfL * 0.96); R.stern.scale.set(b.halfW / 0.95 * 0.8, k * (b.motor ? 0.8 : 0.2), 0.18 + 0.22 * k);
       const op = ss(0.03, 0.25, k);
-      R.mats[0].opacity = op * 0.95; R.mats[1].opacity = op * (b.motor ? 1 : 0.6);
+      R.mats[0].opacity = op * 0.95; R.mats[1].opacity = op * (b.motor ? 0.9 : 0.5);
       R.g.visible = op > 0.01;
+      const back = -b.halfL * 0.95;
+      R.foot.position.set(b.x + s * back, 0, b.z + c * back); R.foot.rotation.set(0, b.hdg, 0);
+      R.foot.scale.set(b.halfW * (1.5 + 0.9 * k), 1, (b.motor ? 5 : 2.5) * (0.4 + 0.8 * k));
+      R.mats[2].opacity = op * (b.motor ? 0.95 : 0.5); R.foot.visible = op > 0.01;
       // spray torn off the lip, more on the outside of a turn
       if (k > 0.25) {
         R.sp += dt * 26 * (k - 0.25) * hm;
         while (R.sp >= 1) {
           R.sp -= 1;
           const side = Math.random() < 0.5 ? -1 : 1, outer = 1 + Math.max(0, -side * (b.turn || 0)) * 0.8;
-          const u = rnd(0.15, 0.55), along = b.halfL * 0.62 - 3.0 * u * sz, across = side * (b.halfW * 0.88 + 0.9 * sx * (0.4 + u));
+          const u = rnd(0.15, 0.55), along = b.halfL * 0.7 - 3.0 * u * sz, across = side * (b.halfW * 1.04 + 0.9 * sx * (0.4 + u));
           const px = b.x + s * along + rx * across, pz = b.z + c * along + rz * across, py = WATER_LEVEL + 0.55 * sy;
           const out = rnd(1.2, 3.0) * k * outer, up = rnd(0.8, 2.4) * k, fw = v * rnd(0.05, 0.2);
           spray(px, py, pz, rx * side * out + s * fw, up, rz * side * out + c * fw, rnd(0.45, 1.0) * (0.5 + 0.6 * k) * hm, rnd(0.45, 0.8), rnd(0.35, 0.7));
@@ -176,14 +195,36 @@ export function createWake(scene, models) {
         R.fd = 0;
         const life = (b.motor ? 6 : 4) * (0.6 + 0.5 * k), u = R.dist / 4;
         const back = -b.halfL * 1.05, armZ = b.halfL * 0.2;
-        const push = (t, x, z, vx, vz, w, grow, a) => { t.pts.unshift({ x, z, vx, vz, w, grow, age: 0, life, a, u }); if (t.pts.length > TRAIL_N) t.pts.length = TRAIL_N; };
-        push(R.trails[0], b.x + s * back, b.z + c * back, 0, 0, b.halfW * 2.2 * (0.5 + 0.6 * k), 0.35, 0.85 * Math.min(1, k * 1.6) * hm);
+        const push = (t, x, z, vx, vz, w, grow, a, dec) => { t.pts.unshift({ x, z, vx, vz, w, grow, age: 0, life, a, u, dec }); if (t.pts.length > TRAIL_N) t.pts.length = TRAIL_N; };
+        // the lane: churned white straight behind, spreading and settling
+        push(R.trails[0], b.x + s * back, b.z + c * back, 0, 0, b.halfW * 1.8 * (0.5 + 0.6 * k), 0.3, 0.9 * Math.min(1, k * 1.6) * hm, 0);
+        // the arms: thin broken crests leaving the shoulders, running out sideways at a steady pace, so they lie in
+        // a V at ~19.5° to the track whatever the speed (the Kelvin wake)
         for (const [t, side] of [[R.trails[1], -1], [R.trails[2], 1]]) {
-          const across = side * (b.halfW * 1.1 + 0.6 * sx);
-          const out = v * 0.22 * k;
-          push(t, b.x + s * armZ + rx * across, b.z + c * armZ + rz * across, rx * side * out, rz * side * out, 0.5 + 0.9 * k, 0.6, 0.75 * k * hm);
+          const across = side * b.halfW * 1.0;
+          const out = v * 0.354;
+          push(t, b.x + s * armZ + rx * across, b.z + c * armZ + rz * across, rx * side * out, rz * side * out, 0.35 + 0.45 * k, 0.5, 0.7 * k * hm, 1);
         }
       }
+    },
+
+    /** draw the foam into its map (before the frame is drawn); cx, cz: where the hero is */
+    paint(renderer, cx, cz) {
+      const live = [...rigs.values()].some((R) => R.foot.visible || R.trails.some((t) => t.pts.length));
+      if (!live) { if (surface) surface.visible = false; return; }
+      if (!rt) {
+        rt = new THREE.WebGLRenderTarget(RES, RES, { depthBuffer: false });
+        surface = new THREE.Mesh(new THREE.PlaneGeometry(SPAN, SPAN).rotateX(-Math.PI / 2),
+          new THREE.MeshLambertMaterial({ color: 0xf2f8ff, emissive: 0xffffff, emissiveIntensity: 0.18, alphaMap: rt.texture, transparent: true, depthWrite: false }));
+        surface.frustumCulled = false; surface.renderOrder = 2; scene.add(surface);
+      }
+      const px = SPAN / RES; cx = Math.round(cx / px) * px; cz = Math.round(cz / px) * px; // (whole texels: no crawl)
+      top.position.set(cx, 50, cz); top.lookAt(cx, 0, cz); top.updateMatrixWorld();
+      const was = renderer.getRenderTarget(), clr = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+      renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(true, false, false);
+      renderer.render(paintScene, top);
+      renderer.setRenderTarget(was); renderer.setClearColor(clr, ca);
+      surface.position.set(cx, WATER_LEVEL + 0.025, cz); surface.visible = true;
     },
 
     update(dt) {
@@ -201,13 +242,14 @@ export function createWake(scene, models) {
         for (const t of R.trails) {
           for (const p of t.pts) {
             p.age += dt;
-            const kk = Math.exp(-0.5 * dt); p.vx *= kk; p.vz *= kk;
+            const kk = Math.exp(-(p.dec ? 0.08 : 0.5) * dt); p.vx *= kk; p.vz *= kk;
             p.x += p.vx * dt; p.z += p.vz * dt;
           }
           while (t.pts.length && t.pts[t.pts.length - 1].age >= t.pts[t.pts.length - 1].life) t.pts.pop();
           if (t.pts.length) any = true;
           drawTrail(t);
         }
+        if (R.seen > 0.2) { R.mats[2].opacity = ss(0.03, 0.25, R.k); R.foot.visible = R.mats[2].opacity > 0.01; }
         R.idle = any || R.g.visible ? 0 : R.idle + dt;
         if (R.idle > 8) drop(key, R);
       }
