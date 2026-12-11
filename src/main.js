@@ -2111,13 +2111,20 @@ function step(now) {
   // choosing a plot for a home: the camera stands back and looks down a little, so the whole plot is in view
   placeView += ((homes.placing ? 1 : 0) - placeView) * Math.min(1, dt * 2.5);
   if (placeView < 0.002) placeView = 0;
-  // inside an igloo: its top is cut away, and the camera comes in and up to look down into it
-  iglooView += ((homes.inIgloo ? 1 : 0) - iglooView) * Math.min(1, dt * 3);
-  if (iglooView < 0.002) iglooView = 0;
+  // through an igloo's door: a dip to dark, and on the far side of it you're in a room of its own, the camera in
+  // close by you (and out again the same way)
+  if (homes.inIgloo !== iglooWant) { iglooWant = homes.inIgloo; iglooFade = 0; }
+  if (iglooFade >= 0) {
+    const was = iglooFade; iglooFade += dt;
+    const CUT = 0.2, OUT = 0.45;
+    if (was < CUT && iglooFade >= CUT) { iglooView = iglooWant ? 1 : 0; iglooSnap = true; }
+    roomVeil.style.opacity = String(iglooFade < CUT ? iglooFade / CUT : Math.max(0, 1 - (iglooFade - CUT) / OUT));
+    if (iglooFade >= CUT + OUT) { iglooFade = -1; roomVeil.style.opacity = '0'; }
+  }
   let pitchNow = cam.pitch + (Math.max(cam.pitch, 0.66) - cam.pitch) * placeView;
   let distNow = cam.dist + (Math.max(cam.dist, homes.placing === 'igloo' ? 11 : 17) - cam.dist) * placeView;
-  pitchNow += (Math.max(pitchNow, 0.8) - pitchNow) * iglooView;
-  distNow += (Math.min(Math.max(distNow, 5.6), 6.6) - distNow) * iglooView;
+  pitchNow += (Math.min(Math.max(pitchNow, -0.05), 0.38) - pitchNow) * iglooView;
+  distNow += (Math.min(Math.max(distNow, 1.5), 2.3) - distNow) * iglooView;
   // below the horizon the camera stays low behind the hiker and tilts up toward the sky instead of digging into the ground
   const up = Math.max(0, -pitchNow) / -PITCH_MIN; // 0..1 how far we're looking up
   const orbit = pitchNow > 0 ? pitchNow : pitchNow * 0.25;
@@ -2126,9 +2133,10 @@ function step(now) {
     const e = driverView.eye;
     forestry.occlude(dt, e.x, e.y, e.z, e.x, e.y, e.z);
   } else {
-    cam.cur += (Math.min(distNow, mines.cameraMax(), lookouts.cameraMax(), homes.cameraMax(P.x, P.z, ox, oz)) * (1 - 0.45 * up) - cam.cur) * Math.min(1, dt * 10);
+    const camWant = Math.min(distNow, mines.cameraMax(), lookouts.cameraMax(), homes.cameraMax(P.x, P.z, ox, oz)) * (1 - 0.45 * up);
+    cam.cur += (camWant - cam.cur) * (iglooSnap ? 1 : Math.min(1, dt * 10)); iglooSnap = false; // (behind the dark: there at once)
     const cx = P.x + ox * cam.cur, cz = P.z + oz * cam.cur;
-    const cy = Math.max(headY + oy * cam.cur, Math.max(sample(cx, cz).h, 0) + 0.6);
+    const cy = Math.max(Math.min(headY + oy * cam.cur, homes.roomCeil(cx, cz)), Math.max(sample(cx, cz).h, 0) + 0.6);
     camera.position.set(cx, cy, cz);
     drinkV.set(P.x, headY + Math.tan(up * 1.15) * cam.cur, P.z);
     drinkCam(camera.position, drinkV); // drinking a cup by the fire: in close
@@ -2201,7 +2209,11 @@ function step(now) {
   if (!coffee.active && !iglooGame.active) { raft.paintWake(renderer); draw(now); } // brewing, stacking an igloo: they draw their own scene; the world's last frame waits behind
 }
 
-let socialT = 0, hudT = 0, radarT = 0, placeView = 0, iglooView = 0;
+let socialT = 0, hudT = 0, radarT = 0, placeView = 0, iglooView = 0, iglooWant = false, iglooFade = -1, iglooSnap = false;
+/** the dark you pass through at an igloo's door (over the world, under the controls) */
+const roomVeil = document.createElement('div');
+roomVeil.style.cssText = 'position:fixed;inset:0;background:#05070a;opacity:0;pointer-events:none;';
+canvas.insertAdjacentElement('afterend', roomVeil);
 const walksGreeted = new Set();
 const WALK_BLURB = { sequoia: 'A park of tall copper trees, two rows to a side', reeds: 'A path winding through a sea of silver grass', maple: 'Maples crowd in on every side' };
 const rmArrow = document.getElementById('rmArrow');

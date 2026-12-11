@@ -711,16 +711,18 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     // windows warm at night; the doorway of an igloo glows; smoke from a finished chimney
     const nt = night();
     { const w = windowMat().emissive; w.setRGB(0.04 + 0.6 * nt, 0.08 + 0.34 * nt, 0.12 + 0.04 * nt); } // (ice windows: clear by day, lamp-lit at night)
-    // inside an igloo: its top is cut away (the camera looks down in); out again, it's whole
+    // inside an igloo: a room of its own (main.js cuts to a close camera in it): whole, lamp-lit
     inIgloo = null;
     for (const rec of [mine.igloo, ...others.values()]) {
       if (!rec || rec.kind !== 'igloo' || !rec.clipPlane) continue;
       if (rec.winMat) rec.winMat.emissive.copy(windowMat().emissive);
-      const k = insideOf(rec, P.x, P.z);
-      rec.cutK = (rec.cutK || 0) + ((k ? 1 : 0) - (rec.cutK || 0)) * Math.min(1, dt * 4);
-      if (k) inIgloo = rec;
-      rec.clipPlane.constant = rec.cutK > 0.01 ? rec.y + 1.95 + (1 - rec.cutK) * 6 : 1e6;
+      if (insideOf(rec, P.x, P.z)) inIgloo = rec;
+      rec.clipPlane.constant = 1e6;
     }
+    if (inIgloo) roomLight.position.set(inIgloo.x, inIgloo.y + Math.min(2.2, inIgloo._in.r * 0.6), inIgloo.z);
+    roomK += ((inIgloo ? 1 : 0) - roomK) * Math.min(1, dt * 4);
+    roomLight.intensity = roomK * (3.5 + 5 * nt);
+    roomLight.visible = roomK > 0.01;
     for (const rec of [mine.house, mine.igloo, ...others.values()]) {
       if (!rec || !rec.g) continue;
       if (rec.kind === 'igloo' && rec.glow) rec.glow.material.opacity = 0.55 * nt;
@@ -824,16 +826,24 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
   function insideOf(rec, x, z) {
     if (!rec.shape) return false;
     const dx = x - rec.x, dz = z - rec.z; if (dx * dx + dz * dz > 900) return false;
-    if (!rec._in || rec._in.shape !== rec.shape) { const bl = decodeBlocks(rec.shape); rec._in = { shape: rec.shape, r: bl.filter((b) => b.y < 0.1).reduce((m, b) => Math.max(m, Math.hypot(b.x, b.z)), 0) - 0.3 }; }
+    if (!rec._in || rec._in.shape !== rec.shape) { const bl = decodeBlocks(rec.shape); rec._in = { shape: rec.shape, r: bl.filter((b) => b.y < 0.1).reduce((m, b) => Math.max(m, Math.hypot(b.x, b.z)), 0) - 0.3, top: bl.reduce((m, b) => Math.max(m, b.y), 0) }; }
     return rec._in.r > 1 && Math.hypot(dx, dz) < rec._in.r;
   }
-  let inIgloo = null;
+  let inIgloo = null, roomK = 0;
+  // the lamp of the igloo you are in: snow lit warm from within
+  const roomLight = new THREE.PointLight(0xffc28a, 0, 9, 1.4); roomLight.visible = false; group.add(roomLight);
   /** how far the camera may stand back from you along (ox, oz) (its sideways step per metre back) before it would go into
    *  an igloo's dome: walking out of one, the camera stays outside it behind you instead of inside looking at the wall
    *  (inside, the top is cut away and the camera looks down in from above: no limit) */
   function cameraMax(x, z, ox = 0, oz = 0) {
     let best = Infinity;
     const a = ox * ox + oz * oz; if (a < 1e-6) return best;
+    // in one: the camera stays in the room, off its walls
+    if (inIgloo && inIgloo._in) {
+      const px = x - inIgloo.x, pz = z - inIgloo.z, R = Math.max(0.8, inIgloo._in.r - 0.45);
+      const b = px * ox + pz * oz, c = px * px + pz * pz - R * R, disc = b * b - a * c;
+      if (disc > 0) best = Math.min(best, Math.max(0.5, (-b + Math.sqrt(disc)) / a));
+    }
     for (const rec of [mine.igloo, ...others.values()]) {
       if (!rec || rec.kind !== 'igloo' || !rec.shape || insideOf(rec, x, z)) continue;
       const px = x - rec.x, pz = z - rec.z, R = rec._in ? rec._in.r + 0.6 : 0;
@@ -861,7 +871,13 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
   }
   return {
     group, cameraMax,
-    /** inside an igloo now (its top cut away): the camera rises and comes in to look down into it */
+    /** in an igloo: how high the camera may be over (x, z) and still be under its dome (world y), else Infinity */
+    roomCeil(x, z) {
+      if (!inIgloo || !inIgloo._in) return Infinity;
+      const R = inIgloo._in.r + 0.3, r = Math.hypot(x - inIgloo.x, z - inIgloo.z);
+      return inIgloo.y + Math.max(0.9, inIgloo._in.top * Math.sqrt(Math.max(0, 1 - (r / R) ** 2)) - 0.3);
+    },
+    /** inside an igloo now: the camera cuts to a close view in its room */
     get inIgloo() { return !!inIgloo; },
     get placing() { return placing ? placing.kind : ''; },
     get busy() { return !!job || !!restPhase; },
