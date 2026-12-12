@@ -31,8 +31,8 @@ import { createModels } from './glb.js';
    The house's frame: metres, y up from the plot's ground (plus UP for the room), the door toward +z. */
 export const UP = 60;
 export const FLOOR = 0.45;                                    // the floor's top over the plot's ground
-export const ROOM = { x0: -10.2, x1: 12.7, z0: -9.05, z1: 9.05 }; // the logs' inner faces: 22.9 × 18.1 m (a hall: eight times the first room's floor)
-export const WALL_H = 3.0;                                    // the walls (the roof rises to a ridge 3.2 m higher)
+export const ROOM = { x0: -6.85, x1: 9.35, z0: -6.4, z1: 6.4 }; // the logs' inner faces: 16.2 × 12.8 m (four times the floor of the 8.1 × 6.4 m room)
+export const WALL_H = 3.0;                                    // the walls (the roof rises to a ridge 2.2 m higher)
 export const ROOF_K = 0.35;                                   // the roof's pitch (metres up for each metre in from the eaves)
 export const DOOR_IN = { x: 1.25, z: ROOM.z1 - 0.85 };        // where you stand coming in (facing in)
 export const DOOR_OUT = { x: 0.55, z: 2.95 };                 // and going out (on the step or the porch, outside)
@@ -42,11 +42,11 @@ const DOOR_CLEAR = { x0: 0.45, x1: 2.05, z0: ROOM.z1 - 1.05, z1: ROOM.z1 }; // k
 const WIN = [1.0, 2.2];
 const win = (wall, mid) => [wall, mid - 0.6, mid + 0.6, ...WIN];
 const OPENINGS = [['front', 0.7, 1.8, 0, 2.1], // the door (always first), then the windows down each wall
-  ...[-7.6, -3.6, 6.1, 10.1].map((x) => win('front', x)), ...[-7.6, -3.2, 1.25, 5.7, 10.1].map((x) => win('back', x)),
-  ...[-5.5, -1.8, 1.8, 5.5].flatMap((z) => [win('left', z), win('right', z)])];
+  ...[-4.6, -1.6, 4.1, 7.1].map((x) => win('front', x)), ...[-4.6, -1.6, 1.25, 4.1, 7.1].map((x) => win('back', x)),
+  ...[-3.6, 0, 3.6].flatMap((z) => [win('left', z), win('right', z)])];
 /** the underside of the roof over a point of the room (above the floor's frame: the plot's ground) */
 export const roofAt = (lz) => FLOOR + WALL_H + ROOF_K * Math.max(0, ROOM.z1 - Math.abs(lz));
-export const MAX_ITEMS = 80;
+export const MAX_ITEMS = 60;
 const HANG = 1.5; // (how far a chandelier hangs under the roof on its chain)
 
 /* ---------------------------------------------------------------- the pieces
@@ -367,7 +367,7 @@ function buildShell(tex) {
   const box = (mat, x, y, z, w, h, d, rx = 0) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(0, h / 2, 0); if (rx) g.rotateX(rx); g.translate(x, y, z); add(mat, g); };
   const logA = lam(0x8a6038), logB = lam(0x7a5230), dark = MAT.dark, R = 0.15, ROW = 0.28;
   const floorMat = new THREE.MeshLambertMaterial({ map: tex.clone(), color: 0xffffff });
-  floorMat.map.repeat.set(9.6, 14.7); floorMat.map.needsUpdate = true;
+  floorMat.map.repeat.set(6.8, 10.4); floorMat.map.needsUpdate = true;
   // the floor
   { const g = new THREE.BoxGeometry(ROOM.x1 - ROOM.x0 + 0.5, 0.12, ROOM.z1 - ROOM.z0 + 0.5); g.translate((ROOM.x0 + ROOM.x1) / 2, FLOOR - 0.06, (ROOM.z0 + ROOM.z1) / 2); add(floorMat, g); }
   // a log from a to b along one wall (x along the front/back walls, z along the gables)
@@ -406,7 +406,7 @@ function buildShell(tex) {
   // the roof's underside: boards from the eaves up to the ridge, rafters under them, a ridge beam and two tie beams
   const run = ROOM.z1 + 0.1, rise = run * ROOF_K, slope = Math.atan2(rise, run), slant = Math.hypot(run, rise) + 0.1, L = ROOM.x1 - ROOM.x0 + 0.6;
   const roofMat = new THREE.MeshLambertMaterial({ map: tex.clone(), color: 0xc9a27a });
-  roofMat.map.repeat.set(11, 5); roofMat.map.needsUpdate = true;
+  roofMat.map.repeat.set(7.8, 3.5); roofMat.map.needsUpdate = true;
   for (const sz of [-1, 1]) {
     const g = new THREE.BoxGeometry(L, 0.05, slant);
     g.rotateX(sz * slope); g.translate((ROOM.x0 + ROOM.x1) / 2, FLOOR + WALL_H + rise / 2 + 0.06, sz * run / 2);
@@ -416,7 +416,7 @@ function buildShell(tex) {
     }
   }
   box(dark, (ROOM.x0 + ROOM.x1) / 2, FLOOR + WALL_H + rise - 0.12, 0, L, 0.2, 0.18);
-  for (let k = 1; k < 6; k++) box(dark, ROOM.x0 + (k * (ROOM.x1 - ROOM.x0)) / 6, FLOOR + WALL_H - 0.08, 0, 0.18, 0.22, ROOM.z1 - ROOM.z0 + 0.3); // (tie beams across the hall)
+  for (let k = 1; k < 4; k++) box(dark, ROOM.x0 + (k * (ROOM.x1 - ROOM.x0)) / 4, FLOOR + WALL_H - 0.08, 0, 0.18, 0.22, ROOM.z1 - ROOM.z0 + 0.3); // (tie beams across the hall)
   // the door (shut: you go out through it) and the windows (lit by the sky outside)
   { const [, a, b, , hi] = OPENINGS[0], mid = (a + b) / 2, z = ROOM.z1 + 0.04;
     box(MAT.wood, mid, FLOOR, z, b - a, hi, 0.06);

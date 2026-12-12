@@ -2194,7 +2194,7 @@ function step(now) {
   let distNow = cam.dist + (Math.max(cam.dist, homes.placing === 'igloo' ? 11 : 17) - cam.dist) * placeView;
   if (homes.roomSnap) { iglooSnap = true; const y = homes.cabin.snapYaw; if (y !== null) cam.yaw = y; } // (stood in the house's room behind the dark, or back out of it)
   pitchNow += (Math.min(Math.max(pitchNow, -0.05), roomWide ? 0.7 : 0.38) - pitchNow) * iglooView; // (the house's room is bigger: a little further back, a little higher)
-  distNow += (Math.min(Math.max(distNow, roomWide ? 2.2 : 1.5), roomWide ? 6.0 : 2.3) - distNow) * iglooView;
+  distNow += (Math.min(Math.max(distNow, roomWide ? 2.2 : 1.5), roomWide ? 5.0 : 2.3) - distNow) * iglooView;
   // below the horizon the camera stays low behind the hiker and tilts up toward the sky instead of digging into the ground
   const up = Math.max(0, -pitchNow) / -PITCH_MIN; // 0..1 how far we're looking up
   const orbit = pitchNow > 0 ? pitchNow : pitchNow * 0.25;
