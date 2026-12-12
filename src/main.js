@@ -437,8 +437,10 @@ const homes = createHomes({
   scene, world, P, progress, fx, sfx, build: work, blocked: plotBlocked, onSave: homeSaved,
   night: () => env.light.night, tentAt: () => camp.tent, me: myName,
   moveTo: (x, z, face) => placeAt(x, z, face), // out of a house whose walls went up round you
+  worldTime, // (the wall clock in the house's room)
 });
 homes.onRested = (r) => { hunting.heal(r.hp); saveAll(); };
+homes.onWarm = (hp) => hunting.heal(hp); // hands to the stove in the house's room
 // stacking the igloo: its own full-screen game
 const iglooGame = createIglooGame({
   tt, sfx,
@@ -638,7 +640,7 @@ const input = createInput({
     if (!P.grounded && glider.canDeploy()) { glider.deploy(); refreshContext(); return; } // in the air, high enough: open the wing
     if (glider.active) return;
     if (vehicles.riding) { if (vehicles.hop()) { sfx.play('jump', { jitter: 0.08 }); buzz('light'); } return; } // only the kick scooter hops
-    if (!actions.busy && !raft.aboard && !camp.busy && !camp.observing && !lookouts.holding) { const was = P.grounded; physics.jump(P); if (P.vy > 0 || !P.grounded) { tour.event('jump'); if (was) sfx.play('jump', { jitter: 0.08 }); } }
+    if (!actions.busy && !raft.aboard && !camp.busy && !camp.observing && !lookouts.holding && !homes.holding) { const was = P.grounded; physics.jump(P); if (P.vy > 0 || !P.grounded) { tour.event('jump'); if (was) sfx.play('jump', { jitter: 0.08 }); } }
   },
   onMap: () => { if (!tour.active) map.toggle(); },
   // drag the world with your thumb: push left and the scenery follows your thumb, bringing the right side round
@@ -837,8 +839,9 @@ function refreshContext() {
   let homeOpt = null, plotOff = false;
   if (homes.placing && (raft.aboard || vehicles.riding || glider.active || P.swim || tour.active)) homes.cancelPlacing();
   if (!tour.active && !actions.busy && !actions.sitting && !raft.aboard && !vehicles.riding && !glider.active && !P.swim && !homes.busy && !iglooGame.active && !fishing.active) {
-    const hn = homes.near();
+    const hn = homes.holding ? { mode: 'cabinUp', label: tt('Stand up') } : homes.near();
     if (hn && hn.mode === 'plotClaim') { mode = hn.mode; label = hn.label; alt = hn.alt; altLabel = hn.altLabel; plotOff = !!hn.off; }
+    else if (hn && hn.mode.startsWith('cabin')) { mode = hn.mode; label = hn.label; alt = hn.alt || ''; altLabel = hn.altLabel || ''; plotOff = !!hn.off; } // by a house's door, or in its room: these first
     else if (hn && !mode) { mode = hn.mode; label = hn.label; }
     else if (hn && MULTI_OK.has(mode) && hn.mode !== 'homeTrees') homeOpt = [hn.mode, hn.label]; // (by a tree on your plot: Chop says it)
   }
@@ -905,6 +908,12 @@ function doContext(e, which = ctxBtn) {
   if (mode === 'homeTrees') { progress.toast('Home', tt('Fell the trees on your plot first'), tt('The amber rings mark them · they stay down while your home stands')); return; }
   if (mode === 'homeRest' || mode === 'iglooRest') { emotes.stop(); homes.rest(mode === 'homeRest' ? 'house' : 'igloo'); refreshContext(); return; }
   if (mode === 'iglooBuild') { openIgloo(); return; }
+  if (mode === 'cabinUp') { homes.cabin.standUp(); refreshContext(); return; }
+  if (mode === 'cabinIn') { emotes.stop(); setCabinMenu(false); homes.goIn(); refreshContext(); return; }
+  if (mode === 'cabinOut') { emotes.stop(); setCabinMenu(false); homes.cabin.leave(); refreshContext(); return; }
+  if (mode === 'cabinUse') { emotes.stop(); setCabinMenu(false); homes.cabin.use(homes.cabin.inside); refreshContext(); return; }
+  if (mode === 'cabinDecor') { setCabinMenu(cabinMenu.hidden); return; }
+  if (mode === 'cabinPlace') { homes.cabin.placeEdit(); refreshContext(); return; }
   if (mode === 'glide') { glider.deploy(); refreshContext(); return; }
   if (mode === 'aim') { emotes.stop(); hunting.enterScope(cam.yaw); refreshContext(); return; }
   if (mode === 'butcher' && nearCarcass) { hunting.butcher(nearCarcass); refreshContext(); return; }
@@ -1065,6 +1074,54 @@ campMenu.addEventListener('click', (e) => {
 });
 ctxBtn.addEventListener('click', doContext);
 ctxAlt.addEventListener('click', (e) => doContext(e, ctxAlt));
+
+/* The house's room: Decorate opens a list of the pieces you can furnish it with (cabin.js). Pick one to place it
+   (it stands ahead of you: walk to move it, Turn, then the main button places it), or put one away. */
+const cabinMenu = document.createElement('div');
+cabinMenu.id = 'cabinMenu'; cabinMenu.className = 'hud menu'; cabinMenu.hidden = true;
+document.body.appendChild(cabinMenu);
+const cabinBar = document.createElement('div');
+cabinBar.id = 'cabinBar'; cabinBar.className = 'hud'; cabinBar.hidden = true;
+cabinBar.innerHTML = '<button type="button" data-cb="turn"></button><button type="button" data-cb="cancel"></button>';
+document.body.appendChild(cabinBar);
+function renderCabinMenu() {
+  const { all, rows } = homes.cabin.counts();
+  cabinMenu.innerHTML = `<div class="hm-head"><b>${esc(tt('Decorate'))}</b><small>${esc(tt('{n} of {max} pieces', { n: all, max: 24 }))}</small></div>`
+    + rows.map((r) => `<div class="cm-row"><button type="button" class="mi" data-ck="${r.key}"${r.n >= r.max || all >= 24 ? ' disabled' : ''}><b>${esc(tt(r.name))}</b><small>${esc(r.n ? tt('{n} of {max} in the room', { n: r.n, max: r.max }) : tt('Place one'))}</small></button>`
+      + (r.n ? `<button type="button" class="cm-away" data-away="${r.key}">${esc(tt('Put away'))}</button>` : '') + '</div>').join('');
+}
+function setCabinMenu(open) {
+  if (open && !homes.cabin.placed) open = false;
+  if (open) { renderCabinMenu(); setMenu(false); setEmoteMenu(false); setHomeMenu(false); }
+  cabinMenu.hidden = !open;
+}
+cabinMenu.addEventListener('click', (e) => {
+  const away = e.target.closest('[data-away]');
+  if (away) { e.stopPropagation(); homes.cabin.putAway(away.dataset.away); renderCabinMenu(); refreshContext(); return; }
+  const b = e.target.closest('[data-ck]');
+  if (!b || b.disabled) return;
+  e.stopPropagation();
+  setCabinMenu(false);
+  homes.cabin.startEdit(b.dataset.ck);
+  refreshContext();
+});
+cabinBar.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cb]');
+  if (!b) return;
+  if (b.dataset.cb === 'turn') homes.cabin.turnEdit(); else homes.cabin.cancelEdit();
+  refreshContext();
+});
+function cabinTick() {
+  const ed = homes.cabin.editing;
+  cabinBar.hidden = !ed;
+  if (ed) {
+    const [t, c] = cabinBar.children, tl = tt('Turn'), cl = tt('Cancel');
+    if (t.textContent !== tl) t.textContent = tl;
+    if (c.textContent !== cl) c.textContent = cl;
+    t.hidden = !homes.cabin.editTurns;
+  }
+  if (!cabinMenu.hidden && !homes.cabin.placed) setCabinMenu(false);
+}
 
 /* Home, from the Make wheel: a sheet of what you can do with a house and an igloo — build one (choose a plot first),
    go on with it, raise the next tier, or take it down (asked first) */
@@ -1663,6 +1720,7 @@ function sounds(sky, dt) {
     ['bag', 'bagBtn', () => inventory.close()],
     ['craft', null, () => crafting.close()],
     ['homeMenu', null, () => setHomeMenu(false)],
+    ['cabinMenu', null, () => setCabinMenu(false)],
   ];
   addEventListener('pointerdown', (e) => {
     if (document.body.classList.contains('tour-lock')) return;
@@ -1998,6 +2056,8 @@ function step(now) {
   const homePose = homes.update(dt, now); // raising the house (an axe at work), resting at home
   const lookPose = lookouts.update(dt, now);
   if ((lookouts.scoping || lookouts.lying) && inp.mag > 0.35) { lookouts.stop(); refreshContext(); } // walking off: up and away
+  if (homes.holding && !homes.busy && inp.mag > 0.35) { homes.cabin.standUp(); refreshContext(); } // (off the chair, the bed, away from the stove)
+  cabinTick();
   work.update(dt, P); // the build gauge: fills, and throws the work down if the walker wanders off
   if (!tour.active) hubTick();
   // walked up to a ruin: it is ticked on the map as visited, so you know not to go again
@@ -2010,7 +2070,7 @@ function step(now) {
   const emotePose = emotes.update(dt);
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
   if (actions.sitting && inp.mag > 0.35 && !coffee.active && !drinking.on && !feedback.active) { stopRoast(); actions.endCamp(); setMenu(false); refreshContext(); } // walking off: up from the fire
-  const frozen = tour.blocking || feedback.active || bottles.busy || bottles.writing || hunting.scoped || hunting.down || lookouts.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || homes.busy || iglooGame.active || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
+  const frozen = tour.blocking || feedback.active || bottles.busy || bottles.writing || hunting.scoped || hunting.down || lookouts.holding || homes.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || homes.busy || iglooGame.active || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
   let mag = frozen ? 0 : inp.mag;
   // the stick's frame: the camera's when you press it, then held for as long as you keep it down
   driverView.check();
@@ -2068,7 +2128,7 @@ function step(now) {
   bumps.update(dt); // rides knocking into each other, bumper-car style
   const raftPose = raft.update(dt, now, flying || fishing.active ? null : wish);
   const vehPose = vehicles.update(dt, now, raft.aboard || flying ? null : wish);
-  const ph = raft.aboard || vehicles.riding || flying || lookouts.holding ? { impact: 0, splash: 0 } : physics.step(P, dt, wx, wz, inp.run && !actions.busy);
+  const ph = raft.aboard || vehicles.riding || flying || lookouts.holding || homes.holding ? { impact: 0, splash: 0 } : physics.step(P, dt, wx, wz, inp.run && !actions.busy);
   if (flying && !glider.active) refreshContext(); // just landed
   if (wasSwim && !P.swim && P.grounded && P.y - SWIM_Y > 0.35) { // reached a bank: haul out
     hero.edge(P.y - SWIM_Y); P.vx *= 0.2; P.vz *= 0.2;
@@ -2123,14 +2183,15 @@ function step(now) {
   if (iglooFade >= 0) {
     const was = iglooFade; iglooFade += dt;
     const CUT = 0.2, OUT = 0.45;
-    if (was < CUT && iglooFade >= CUT) { iglooView = iglooWant ? 1 : 0; iglooSnap = true; }
+    if (was < CUT && iglooFade >= CUT) { iglooView = iglooWant ? 1 : 0; iglooSnap = true; roomWide = homes.inCabin; }
     roomVeil.style.opacity = String(iglooFade < CUT ? iglooFade / CUT : Math.max(0, 1 - (iglooFade - CUT) / OUT));
     if (iglooFade >= CUT + OUT) { iglooFade = -1; roomVeil.style.opacity = '0'; }
   }
   let pitchNow = cam.pitch + (Math.max(cam.pitch, 0.66) - cam.pitch) * placeView;
   let distNow = cam.dist + (Math.max(cam.dist, homes.placing === 'igloo' ? 11 : 17) - cam.dist) * placeView;
-  pitchNow += (Math.min(Math.max(pitchNow, -0.05), 0.38) - pitchNow) * iglooView;
-  distNow += (Math.min(Math.max(distNow, 1.5), 2.3) - distNow) * iglooView;
+  if (homes.roomSnap) { iglooSnap = true; const y = homes.cabin.snapYaw; if (y !== null) cam.yaw = y; } // (stood in the house's room behind the dark, or back out of it)
+  pitchNow += (Math.min(Math.max(pitchNow, -0.05), roomWide ? 0.55 : 0.38) - pitchNow) * iglooView; // (the house's room is bigger: a little further back, a little higher)
+  distNow += (Math.min(Math.max(distNow, roomWide ? 1.8 : 1.5), roomWide ? 3.0 : 2.3) - distNow) * iglooView;
   // below the horizon the camera stays low behind the hiker and tilts up toward the sky instead of digging into the ground
   const up = Math.max(0, -pitchNow) / -PITCH_MIN; // 0..1 how far we're looking up
   const orbit = pitchNow > 0 ? pitchNow : pitchNow * 0.25;
@@ -2215,7 +2276,7 @@ function step(now) {
   if (!coffee.active && !iglooGame.active) { draw(now); diary.afterDraw(renderer.domElement); } // brewing, stacking an igloo: they draw their own scene; the world's last frame waits behind
 }
 
-let socialT = 0, hudT = 0, radarT = 0, placeView = 0, iglooView = 0, iglooWant = false, iglooFade = -1, iglooSnap = false;
+let socialT = 0, hudT = 0, radarT = 0, placeView = 0, iglooView = 0, iglooWant = false, iglooFade = -1, iglooSnap = false, roomWide = false;
 /** the dark you pass through at an igloo's door (over the world, under the controls) */
 const roomVeil = document.createElement('div');
 roomVeil.style.cssText = 'position:fixed;inset:0;background:#05070a;opacity:0;pointer-events:none;';

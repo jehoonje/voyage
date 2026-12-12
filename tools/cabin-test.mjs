@@ -1,0 +1,60 @@
+// The house's room (cabin.js): the layout's short code (kept in the house's shape, read by the server and the
+// players about you), where each piece may go, and the spots to sit, lie and warm up at.
+//   node tools/cabin-test.mjs
+import assert from 'assert';
+import { CATALOG, BY_KEY, MAX_ITEMS, ROOM, FLOOR, DOOR_IN, encodeLayout, decodeLayout, canPlace, snapItem, toWall, baseOf, spotsOf, roofAt } from '../src/cabin.js';
+import { SHAPE_RE } from '../src/iglooBlocks.js';
+
+let n = 0;
+const ok = (c, m) => { assert.ok(c, m); n++; };
+const S = (key, x, z, r = 0) => snapItem({ key, x, z, r });
+
+/* ---------- the pieces ---------- */
+ok(CATALOG.length === 17 && new Set(CATALOG.map((c) => c.key)).size === 17, 'seventeen pieces, each its own');
+ok(CATALOG.every((c) => c.w > 0 && c.d > 0 && c.h > 0 && c.max >= 1 && c.src), 'each with a size, a most-of and the Poly Haven asset it stands for');
+ok(CATALOG.reduce((a, c) => a + c.max, 0) >= MAX_ITEMS, 'enough of them to fill the room');
+
+/* ---------- the code ---------- */
+ok(encodeLayout([]) === '0' && decodeLayout('0').length === 0, 'an empty room: "0", as a house always had');
+const room = [S('bed', 2.6, -1.5), S('chair', 0, 0, Math.PI / 2), S('stove', -0.7, -1.2, 0.4), S('clock', 1.2, -2)];
+const code = encodeLayout(room);
+ok(code[0] === 'w' && code.length === 1 + 4 * room.length, 'four characters a piece after a w');
+ok(SHAPE_RE.test(code) && /^(?:[0-9a-f]{1,32}|w[A-Za-z0-9_-]{0,880})$/.test(code), "within what the server and the players' news take for a shape");
+const back = decodeLayout(code);
+ok(back.length === room.length && back.every((it, i) => it.key === room[i].key && Math.abs(it.x - room[i].x) < 1e-9 && Math.abs(it.z - room[i].z) < 1e-9 && Math.abs(it.r - room[i].r) < 1e-9), 'and back the same');
+ok(encodeLayout(back) === code, 'the same code again');
+ok(SHAPE_RE.test(encodeLayout(Array.from({ length: MAX_ITEMS }, () => S('pot', 0, 0)))), 'a full room still fits');
+ok(decodeLayout('w' + 'AAAA'.repeat(5)).length === BY_KEY.stove.max, 'no more of a piece than it allows, whatever the code says');
+ok(decodeLayout('wA$AA').length === 0 && decodeLayout('wAAA').length === 0 && decodeLayout('0123abc').length === 0, 'a broken code (or an igloo-like one): an empty room');
+
+/* ---------- where things may go ---------- */
+ok(canPlace([], S('bed', 2.6, -1.5)).ok, 'the bed against the back wall');
+ok(!canPlace([], S('bed', 3.4, -1.5)).ok, 'not through the side wall');
+ok(canPlace([], S('chair', DOOR_IN.x, DOOR_IN.z)).why === 'Keep the door clear', 'nothing just inside the door');
+ok(!canPlace([S('bed', 2.6, -1.5)], S('stove', 2.6, -1.5)).ok, 'not on top of another piece');
+ok(canPlace([S('stove', -0.7, -1.2)], S('stove', 2, 0)).why === 'No more of these', 'one stove');
+const w = toWall(BY_KEY.shelves, 1, -1.6);
+ok(w.wall === 'back' && Math.abs(w.z - (ROOM.z0 + BY_KEY.shelves.d / 2)) < 0.1 && w.r === 0, 'shelves go back to the nearest wall, facing in');
+const side = toWall(BY_KEY.cabinet, 3.3, -0.3);
+ok(side.wall === 'right' && Math.abs(side.r + Math.PI / 2) < 1e-9 && canPlace([], snapItem({ key: 'cabinet', ...side })).ok, 'and to the side wall, turned');
+ok(!canPlace([], snapItem({ key: 'shelves', ...toWall(BY_KEY.shelves, 2.5, 1.9) })).ok, 'not over the front window');
+ok(!canPlace([], snapItem({ key: 'clock', ...toWall(BY_KEY.clock, 0.55, 1.9) })).ok, 'nothing hung over the door');
+ok(canPlace([], snapItem({ key: 'clock', ...toWall(BY_KEY.clock, 1.6, -1.9) })).ok, 'the clock on the back wall');
+// small things: onto a table if over one
+const tbl = S('smallTable', 2, 0.2), lamp = S('oilLantern', 2, 0.2);
+ok(canPlace([tbl], lamp).ok && Math.abs(baseOf([tbl, lamp], lamp, 1) - BY_KEY.smallTable.top) < 1e-9, 'a lantern stands up on the table it is over');
+ok(baseOf([lamp], lamp, 0) === 0, 'or on the floor');
+ok(canPlace([S('bench', 1.6, -1.8)], S('pillows', 1.6, -1.8)).ok, 'cushions onto the bench');
+ok(!canPlace([S('bench', 1.6, -1.8)], S('pot', 1.6, -1.8)).ok, 'but a pot not onto the bench');
+const ch = S('chandelier', 1.25, 0);
+ok(canPlace([S('diningTable', 1.25, 0)], ch).ok && baseOf([], ch) + FLOOR + BY_KEY.chandelier.h < roofAt(0), 'the chandelier hangs over the table, under the roof');
+
+/* ---------- time spent there ---------- */
+const sp = spotsOf(S('bench', 1.6, -1.8));
+ok(sp.length === 2 && sp.every((s) => s.y === BY_KEY.bench.seat), 'two can sit on the bench');
+const bed = spotsOf(S('bed', 2.6, -1.5))[0];
+ok(Math.abs(bed.x - (2.6 + 1 - 0.22)) < 0.02 && bed.y === BY_KEY.bed.top, 'lying down from the foot of the bed');
+const st = spotsOf(S('stove', 1, -1.2))[0];
+ok(st.z > -1.2 && Math.abs(st.face - Math.PI) < 1e-9, 'warming up in front of the stove, facing it');
+
+console.log(`cabin: ${n} checks passed`);

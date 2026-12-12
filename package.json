@@ -31,7 +31,7 @@
     "test:hunting": "node tools/hunting-test.mjs",
     "test:radio": "node tools/radio-test.mjs",
     "test:pits": "node tools/pits-test.mjs",
-    "test:homes": "node tools/homes-test.mjs",
+    "test:homes": "node tools/homes-test.mjs && node tools/cabin-test.mjs",
     "ios": "vite build && npx cap sync ios"
   },
   "dependencies": {

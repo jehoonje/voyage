@@ -22,6 +22,7 @@ import { models } from './glb.js';
 import { sample, biome, winterAt } from './world.js';
 import { felled, poseTree } from './forestry.js';
 import { t as tt } from './i18n.js';
+import { createCabin } from './cabin.js';
 import { decodeBlocks, blockCount, buildIglooFree, iglooSolids, iglooExtent, enclosure, SHAPE_RE, hasEntrance, entranceAt, entranceSpan, ENTRANCE, windowMat } from './iglooBlocks.js';
 
 export const HOUSE_R = 7.2, IGLOO_R = 5.8; // (a big igloo is about 8 m across, and its entrance stands out a metre)
@@ -199,7 +200,7 @@ function enclosures(tier, stage) {
   if (has(3, 1)) out.push([-4.35, -1.7, -1.35, 1.9]);  // the wing
   return out;
 }
-export function createHomes({ scene, world, P, progress, fx, sfx = null, build = null, blocked = () => null, onSave = () => {}, night = () => 0, tentAt = () => null, me = () => '', moveTo = null }) {
+export function createHomes({ scene, world, P, progress, fx, sfx = null, build = null, blocked = () => null, onSave = () => {}, night = () => 0, tentAt = () => null, me = () => '', moveTo = null, worldTime = () => 0.5 }) {
   const group = new THREE.Group(); group.name = 'homes';
   scene.add(group);
   const mine = { house: null, igloo: null };     // { kind, x, y, z, face, tier, stage, cut: [], shape, g, solids }
@@ -337,6 +338,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
   }
   function drop(rec) {
     if (!rec) return;
+    if (rec.kind === 'house') cabin.forget(rec);
     dropRing(rec);
     if (rec.g) { group.remove(rec.g); clearGroup(rec.g); rec.g = null; }
   }
@@ -685,6 +687,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
   function shutIn() {
     for (const rec of [mine.house, ...others.values()]) {
       if (!rec || rec.kind !== 'house' || Math.abs(rec.x - P.x) > 9 || Math.abs(rec.z - P.z) > 9) continue;
+      if (rec === cabin.inside) continue; // (gone in by its door)
       const c = Math.cos(rec.face), s = Math.sin(rec.face), dx = P.x - rec.x, dz = P.z - rec.z;
       const lx = dx * c - dz * s, lz = dx * s + dz * c; // (the inverse of worldOf)
       if (enclosures(rec.tier, rec.stage).some(([x0, z0, x1, z1]) => lx > x0 && lx < x1 && lz > z0 && lz < z1)) return rec;
@@ -719,9 +722,11 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
       if (insideOf(rec, P.x, P.z)) inIgloo = rec;
       rec.clipPlane.constant = 1e6;
     }
+    const cabinPose = cabin.update(dt, now, houses());
     if (inIgloo) roomLight.position.set(inIgloo.x, inIgloo.y + Math.min(2.2, inIgloo._in.r * 0.6), inIgloo.z);
-    roomK += ((inIgloo ? 1 : 0) - roomK) * Math.min(1, dt * 4);
-    roomLight.intensity = roomK * (3.5 + 5 * nt);
+    else if (cabin.placed) { const l = cabin.lightAt(); roomLight.position.set(l.x, l.y, l.z); }
+    roomK += ((inIgloo || cabin.placed ? 1 : 0) - roomK) * Math.min(1, dt * 4);
+    roomLight.intensity = roomK * (inIgloo ? 3.5 + 5 * nt : cabin.lightK * (1.6 + 3.4 * nt));
     roomLight.visible = roomK > 0.01;
     for (const rec of [mine.house, mine.igloo, ...others.values()]) {
       if (!rec || !rec.g) continue;
@@ -765,6 +770,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
       const a = ph < 0.55 ? -0.3 - 2.3 * (ph / 0.55) : -2.6 + 2.2 * ((ph - 0.55) / 0.45);
       return { drop: 0, back: 0, lean: 0.12, twist: 0.15, legL: -0.3, legR: 0.25, kneeL: 0.25, kneeR: 0.2, armLX: a + 0.15, armRX: a, armLZ: 0.35, armRZ: -0.1, elbowL: -0.35, elbowR: -0.15, axe: true };
     }
+    if (cabinPose) return cabinPose;
     if (restPhase) {
       resting += dt;
       if (restPhase === 'down' && resting > 0.9) { if (fadeEl) fadeEl.classList.add('on'); restPhase = 'rest'; resting = 0; }
@@ -791,7 +797,18 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
   /** what you can do here with your homes: { mode, label } for the action button, or null */
   function near() {
     if (placing) return { mode: 'plotClaim', label: placing.ok ? tt('Claim this plot') : tt(placing.why || 'Not here'), alt: 'plotCancel', altLabel: tt('Cancel'), off: !placing.ok };
+    if (cabin.inside) return cabin.near(houses());
+    const door = cabin.near(houses());
     const h = mine.house;
+    if (door) { // by a door: in (and by your own, building or resting too)
+      if (door.rec === h) {
+        const st = nextStep(), n = st && needsClearing(h) ? standing(h) : 0;
+        if (st && !n) return { ...door, alt: 'homeBuild', altLabel: tt('Build · {step}', { step: tt(st.label) }) };
+        const r = worldOf(h, restAt(h));
+        if (Math.hypot(r.x - P.x, r.z - P.z) < 2.6) return { ...door, alt: 'homeRest', altLabel: tt('Rest at home') };
+      }
+      return door;
+    }
     if (h) {
       const d = Math.hypot(h.x - P.x, h.z - P.z);
       const st = nextStep();
@@ -830,6 +847,27 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     return rec._in.r > 1 && Math.hypot(dx, dz) < rec._in.r;
   }
   let inIgloo = null, roomK = 0;
+  /* ---------- inside the house: its room (cabin.js) ---------- */
+  let onWarm = null;
+  const cabin = createCabin({
+    group, P, progress, fx, sfx, worldTime, night, moveTo,
+    save: (rec) => { if (rec.own) save(rec); },
+    onWarm: (hp) => { if (onWarm) onWarm(hp); },
+    // asleep in your own bed: the home's rest, a little better than at the door (the same wait before the next)
+    rested: (rec) => {
+      if (!rec.own) return '';
+      const left = (progress.state.homeRestAt || 0) + REST_MS - Date.now();
+      if (left > 0) { progress.toast('Home', tt("You're already rested"), tt('Rest again in {n} min', { n: Math.ceil(left / 60000) })); return ''; }
+      const R = TIERS[rec.tier].rest, base = rec.stage < 5 && rec.tier > 1 ? TIERS[rec.tier - 1].rest : R;
+      const bed = { k: +(base.k + 0.05).toFixed(2), secs: Math.round(base.secs * 1.5), hp: base.hp + 20 };
+      progress.state.homeRestAt = Date.now(); progress.touch();
+      progress.addBuff('speed', bed.k, bed.secs);
+      if (onRested) onRested(bed);
+      progress.gain(20);
+      return tt('+{p}% pace for {m} min · health +{hp}', { p: Math.round(bed.k * 100), m: Math.round(bed.secs / 60), hp: bed.hp });
+    },
+  });
+  const houses = () => [mine.house, ...others.values()].filter((r) => r && r.kind === 'house');
   // the lamp of the igloo you are in: snow lit warm from within
   const roomLight = new THREE.PointLight(0xffc28a, 0, 9, 1.4); roomLight.visible = false; group.add(roomLight);
   /** how far the camera may stand back from you along (ox, oz) (its sideways step per metre back) before it would go into
@@ -839,6 +877,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     let best = Infinity;
     const a = ox * ox + oz * oz; if (a < 1e-6) return best;
     // in one: the camera stays in the room, off its walls
+    if (cabin.placed) return cabin.cameraMax(x, z, ox, oz);
     if (inIgloo && inIgloo._in) {
       const px = x - inIgloo.x, pz = z - inIgloo.z, R = Math.max(0.8, inIgloo._in.r - 0.45);
       const b = px * ox + pz * oz, c = px * px + pz * pz - R * R, disc = b * b - a * c;
@@ -873,14 +912,26 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     group, cameraMax,
     /** in an igloo: how high the camera may be over (x, z) and still be under its dome (world y), else Infinity */
     roomCeil(x, z) {
+      if (cabin.placed) return cabin.roomCeil(x, z);
       if (!inIgloo || !inIgloo._in) return Infinity;
       const R = inIgloo._in.r + 0.3, r = Math.hypot(x - inIgloo.x, z - inIgloo.z);
       return inIgloo.y + Math.max(0.9, inIgloo._in.top * Math.sqrt(Math.max(0, 1 - (r / R) ** 2)) - 0.3);
     },
     /** inside an igloo now: the camera cuts to a close view in its room */
-    get inIgloo() { return !!inIgloo; },
+    get inIgloo() { return !!inIgloo || cabin.room; },
+    /** …and that room is the house's (a bigger one: the camera may stand further back) */
+    get inCabin() { return cabin.room; },
+    /** the camera should be where it goes at once this frame (behind the dark of a door) */
+    get roomSnap() { return cabin.snap; },
+    /** sitting, lying or warming up indoors: the walker is held (main.js skips its steps; the stick stands you up) */
+    get holding() { return cabin.holding; },
+    /** the room of the house you are in */
+    cabin,
+    /** through the door of the house you are by */
+    goIn() { const d = cabin.inside ? null : cabin.near(houses()); return !!(d && d.rec && cabin.enter(d.rec)); },
+    set onWarm(f) { onWarm = f; },
     get placing() { return placing ? placing.kind : ''; },
-    get busy() { return !!job || !!restPhase; },
+    get busy() { return !!job || !!restPhase || cabin.busy; },
     get building() { return !!job; },
     get house() { return mine.house; },
     get igloo() { return mine.igloo; },
@@ -954,6 +1005,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     },
     colliders() {
       const out = [];
+      if (cabin.placed) cabin.colliders(cabin.inside, out);
       for (const rec of [mine.house, mine.igloo, ...others.values()]) {
         if (!rec || !rec.solids || Math.abs(rec.x - P.x) > 14 || Math.abs(rec.z - P.z) > 14) continue;
         for (const s of rec.solids) out.push(s);
