@@ -31,43 +31,46 @@ import { createModels } from './glb.js';
    The house's frame: metres, y up from the plot's ground (plus UP for the room), the door toward +z. */
 export const UP = 60;
 export const FLOOR = 0.45;                                    // the floor's top over the plot's ground
-export const ROOM = { x0: -2.8, x1: 5.3, z0: -3.2, z1: 3.2 }; // the logs' inner faces: 8.1 × 6.4 m
-export const WALL_H = 2.4;                                    // the walls (the roof rises to a ridge 1.6 m higher)
-export const DOOR_IN = { x: 1.25, z: 2.35 };                  // where you stand coming in (facing in)
+export const ROOM = { x0: -10.2, x1: 12.7, z0: -9.05, z1: 9.05 }; // the logs' inner faces: 22.9 × 18.1 m (a hall: eight times the first room's floor)
+export const WALL_H = 3.0;                                    // the walls (the roof rises to a ridge 3.2 m higher)
+export const ROOF_K = 0.35;                                   // the roof's pitch (metres up for each metre in from the eaves)
+export const DOOR_IN = { x: 1.25, z: ROOM.z1 - 0.85 };        // where you stand coming in (facing in)
 export const DOOR_OUT = { x: 0.55, z: 2.95 };                 // and going out (on the step or the porch, outside)
 const CABIN = { x0: -1.21, x1: 3.71, z0: -2.06, z1: 2.06 };   // the cabin's own walls (outside, where the others see you)
-const DOOR_CLEAR = { x0: 0.45, x1: 2.05, z0: 2.15, z1: 3.2 }; // kept clear inside the door
+const DOOR_CLEAR = { x0: 0.45, x1: 2.05, z0: ROOM.z1 - 1.05, z1: ROOM.z1 }; // kept clear inside the door
 /** openings in the walls: [wall, from, to, bottom, top] (along x for the front and back walls, z for the gables) */
-const WIN = [1.0, 2.0];
-const OPENINGS = [['front', 0.7, 1.8, 0, 2.1], ['front', -1.75, -0.75, ...WIN], ['front', 3.25, 4.25, ...WIN],
-  ['back', -1.75, -0.75, ...WIN], ['back', 3.25, 4.25, ...WIN], ['left', -0.5, 0.5, ...WIN], ['right', -0.5, 0.5, ...WIN]];
+const WIN = [1.0, 2.2];
+const win = (wall, mid) => [wall, mid - 0.6, mid + 0.6, ...WIN];
+const OPENINGS = [['front', 0.7, 1.8, 0, 2.1], // the door (always first), then the windows down each wall
+  ...[-7.6, -3.6, 6.1, 10.1].map((x) => win('front', x)), ...[-7.6, -3.2, 1.25, 5.7, 10.1].map((x) => win('back', x)),
+  ...[-5.5, -1.8, 1.8, 5.5].flatMap((z) => [win('left', z), win('right', z)])];
 /** the underside of the roof over a point of the room (above the floor's frame: the plot's ground) */
-export const roofAt = (lz) => FLOOR + WALL_H + 0.5 * Math.max(0, ROOM.z1 - Math.abs(lz));
-export const MAX_ITEMS = 40;
-const HANG = 0.9; // (how far a chandelier hangs under the roof on its chain)
+export const roofAt = (lz) => FLOOR + WALL_H + ROOF_K * Math.max(0, ROOM.z1 - Math.abs(lz));
+export const MAX_ITEMS = 80;
+const HANG = 1.5; // (how far a chandelier hangs under the roof on its chain)
 
 /* ---------------------------------------------------------------- the pieces
    w × d × h: the footprint (w along the piece's own x, d toward its front, +z) and height, metres.
    place: floor | wall (stands on the floor, back to a wall) | hang (on a wall, up high) | ceiling | small (on the floor,
    or up on a surface it is over). top: a surface small pieces can stand on. use: what you can do with it. */
 export const CATALOG = [
-  { key: 'stove', name: 'Barrel stove', w: 0.62, d: 0.95, h: 0.8, place: 'floor', use: 'warm', light: 1, max: 1, src: 'barrel_stove' },
-  { key: 'chandelier', name: 'Lantern chandelier', w: 0.8, d: 0.8, h: 0.75, place: 'ceiling', light: 3, max: 1, src: 'lantern_chandelier_01' },
-  { key: 'woodLantern', name: 'Wooden lantern', w: 0.24, d: 0.24, h: 0.42, place: 'small', light: 1, max: 4, src: 'wooden_lantern_01' },
-  { key: 'oilLantern', name: 'Brass oil lantern', w: 0.2, d: 0.2, h: 0.34, place: 'small', light: 1, max: 4, src: 'Lantern_01' },
-  { key: 'diningTable', name: 'Dining table', w: 1.5, d: 0.85, h: 0.76, place: 'floor', top: 0.76, max: 1, src: 'dining_table' },
-  { key: 'smallTable', name: 'Small table', w: 0.6, d: 0.6, h: 0.68, place: 'floor', top: 0.68, max: 3, src: 'small_wooden_table_01' },
-  { key: 'simpleTable', name: 'Plain table', w: 1.0, d: 0.6, h: 0.72, place: 'floor', top: 0.72, max: 1, src: 'wooden_table_02' },
-  { key: 'chair', name: 'Wooden chair', w: 0.46, d: 0.5, h: 0.95, place: 'floor', use: 'sit', seat: 0.46, max: 6, src: 'painted_wooden_chair_01' },
-  { key: 'bench', name: 'Wooden bench', w: 1.3, d: 0.4, h: 0.48, place: 'floor', top: 0.47, use: 'sit', seat: 0.46, seats: 2, max: 2, src: 'painted_wooden_bench' },
-  { key: 'armchair', name: 'Armchair', w: 0.82, d: 0.82, h: 0.95, place: 'floor', top: 0.55, use: 'sit', seat: 0.43, cozy: 1, max: 1, src: 'ArmChair_01' },
-  { key: 'bed', name: 'Day bed', w: 2.0, d: 0.95, h: 0.9, place: 'floor', use: 'lie', top: 0.52, max: 1, src: 'vintage_day_bed' },
-  { key: 'shelves', name: 'Display shelves', w: 1.0, d: 0.36, h: 1.8, place: 'wall', max: 3, src: 'wooden_display_shelves_01' },
-  { key: 'cabinet', name: 'Cabinet', w: 0.9, d: 0.45, h: 1.0, place: 'wall', top: 1.0, max: 2, src: 'painted_wooden_cabinet' },
-  { key: 'crate', name: 'Wooden crate', w: 0.6, d: 0.45, h: 0.45, place: 'floor', top: 0.45, use: 'sit', seat: 0.45, max: 4, src: 'wooden_crate_02' },
-  { key: 'clock', name: 'Wall clock', w: 0.36, d: 0.08, h: 0.36, place: 'hang', at: 1.62, max: 1, src: 'wall_clock' },
-  { key: 'pillows', name: 'Throw pillows', w: 0.6, d: 0.4, h: 0.3, place: 'small', use: 'floorSit', max: 4, src: 'throw_pillows_01' },
-  { key: 'pot', name: 'Ceramic pot', w: 0.36, d: 0.36, h: 0.4, place: 'small', max: 5, src: 'ceramic_pot' },
+  { key: 'stove', name: 'Barrel stove', w: 0.62, d: 0.95, h: 0.8, place: 'floor', use: 'warm', light: 1, max: 2, src: 'barrel_stove' },
+  { key: 'chandelier', name: 'Lantern chandelier', w: 0.8, d: 0.8, h: 0.75, place: 'ceiling', light: 3, max: 3, src: 'lantern_chandelier_01' },
+  { key: 'woodLantern', name: 'Wooden lantern', w: 0.24, d: 0.24, h: 0.42, place: 'small', light: 1, max: 8, src: 'wooden_lantern_01' },
+  { key: 'oilLantern', name: 'Brass oil lantern', w: 0.2, d: 0.2, h: 0.34, place: 'small', light: 1, max: 8, src: 'Lantern_01' },
+  { key: 'diningTable', name: 'Dining table', w: 1.5, d: 0.85, h: 0.76, place: 'floor', top: 0.76, max: 2, src: 'dining_table' },
+  { key: 'smallTable', name: 'Small table', w: 0.6, d: 0.6, h: 0.68, place: 'floor', top: 0.68, max: 6, src: 'small_wooden_table_01' },
+  { key: 'simpleTable', name: 'Plain table', w: 1.0, d: 0.6, h: 0.72, place: 'floor', top: 0.72, max: 3, src: 'wooden_table_02' },
+  { key: 'chair', name: 'Wooden chair', w: 0.46, d: 0.5, h: 0.95, place: 'floor', use: 'sit', seat: 0.46, max: 12, src: 'painted_wooden_chair_01' },
+  { key: 'bench', name: 'Wooden bench', w: 1.3, d: 0.4, h: 0.48, place: 'floor', top: 0.47, use: 'sit', seat: 0.46, seats: 2, max: 4, src: 'painted_wooden_bench' },
+  { key: 'armchair', name: 'Armchair', w: 0.82, d: 0.82, h: 0.95, place: 'floor', top: 0.55, use: 'sit', seat: 0.43, cozy: 1, max: 3, src: 'ArmChair_01' },
+  { key: 'bed', name: 'Day bed', w: 2.0, d: 0.95, h: 0.9, place: 'floor', use: 'lie', top: 0.52, max: 2, src: 'vintage_day_bed' },
+  { key: 'shelves', name: 'Display shelves', w: 1.0, d: 0.36, h: 1.8, place: 'wall', max: 6, src: 'wooden_display_shelves_01' },
+  { key: 'cabinet', name: 'Cabinet', w: 0.9, d: 0.45, h: 1.0, place: 'wall', top: 1.0, max: 4, src: 'painted_wooden_cabinet' },
+  { key: 'crate', name: 'Wooden crate', w: 0.6, d: 0.45, h: 0.45, place: 'floor', top: 0.45, use: 'sit', seat: 0.45, max: 8, src: 'wooden_crate_02' },
+  { key: 'clock', name: 'Wall clock', w: 0.36, d: 0.08, h: 0.36, place: 'hang', at: 1.62, max: 2, src: 'wall_clock' },
+  { key: 'pillows', name: 'Throw pillows', w: 0.6, d: 0.4, h: 0.3, place: 'small', use: 'floorSit', max: 8, src: 'throw_pillows_01' },
+  { key: 'pot', name: 'Ceramic pot', w: 0.36, d: 0.36, h: 0.4, place: 'small', max: 10, src: 'ceramic_pot' },
 ];
 export const BY_KEY = Object.fromEntries(CATALOG.map((c, i) => [c.key, { ...c, id: i }]));
 const BY_ID = CATALOG.map((c) => BY_KEY[c.key]);
@@ -78,9 +81,9 @@ const SOFT = new Set(['bench', 'bed', 'armchair', 'crate']);
    (which, x, z, turn: 64 steps across the room each way, 16 turns), the URL-safe base-64 letters the server's shape
    check allows ('0': an empty room) */
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-const QX = (ROOM.x1 - ROOM.x0) / 64, QZ = (ROOM.z1 - ROOM.z0) / 64, TURNS = 16;
-const qx = (x) => Math.max(0, Math.min(63, Math.round((x - ROOM.x0) / QX - 0.5)));
-const qz = (z) => Math.max(0, Math.min(63, Math.round((z - ROOM.z0) / QZ - 0.5)));
+const STEPS = 512, QX = (ROOM.x1 - ROOM.x0) / STEPS, QZ = (ROOM.z1 - ROOM.z0) / STEPS, TURNS = 16;
+const qx = (x) => Math.max(0, Math.min(STEPS - 1, Math.round((x - ROOM.x0) / QX - 0.5)));
+const qz = (z) => Math.max(0, Math.min(STEPS - 1, Math.round((z - ROOM.z0) / QZ - 0.5)));
 const ux = (i) => ROOM.x0 + (i + 0.5) * QX, uz = (i) => ROOM.z0 + (i + 0.5) * QZ;
 const qr = (r) => ((Math.round(r / (Math.PI * 2 / TURNS)) % TURNS) + TURNS) % TURNS;
 /** a turn to one of the sixteen the code keeps */
@@ -88,23 +91,31 @@ export const snapTurn = (r) => qr(r) * (Math.PI * 2 / TURNS);
 /** a piece as the code keeps it (its place rounded to the code's steps) */
 export const snapItem = (it) => ({ key: it.key, x: ux(qx(it.x)), z: uz(qz(it.z)), r: snapTurn(it.r || 0) });
 
+// 'w_' then five letters a piece: which (6 bits), x and z (9 bits each: 512 steps), turn (4 bits).
+// (An older 'w' code, four letters a piece with 64 steps, still reads: each piece where it was across the room.)
 export function encodeLayout(items) {
   if (!items || !items.length) return '0';
-  let s = 'w';
+  let s = 'w_';
   for (const it of items.slice(0, MAX_ITEMS)) {
     const c = BY_KEY[it.key];
     if (!c) continue;
-    s += B64[c.id] + B64[qx(it.x)] + B64[qz(it.z)] + B64[qr(it.r || 0)];
+    const v = c.id * 2 ** 22 + qx(it.x) * 2 ** 13 + qz(it.z) * 16 + qr(it.r || 0); // 28 bits
+    for (let k = 4; k >= 0; k--) s += B64[Math.floor(v / 64 ** k) % 64];
   }
-  return s.length > 1 ? s : '0';
+  return s.length > 2 ? s : '0';
 }
 export function decodeLayout(shape) {
   const out = [];
-  if (typeof shape !== 'string' || shape[0] !== 'w' || (shape.length - 1) % 4) return out;
+  if (typeof shape !== 'string' || shape[0] !== 'w') return out;
+  const wide = shape[1] === '_', from = wide ? 2 : 1, per = wide ? 5 : 4;
+  if ((shape.length - from) % per) return out;
   const count = {};
-  for (let i = 1; i + 4 <= shape.length && out.length < MAX_ITEMS; i += 4) {
-    const v = [0, 1, 2, 3].map((k) => B64.indexOf(shape[i + k]));
-    if (v.some((n) => n < 0)) return [];
+  for (let i = from; i + per <= shape.length && out.length < MAX_ITEMS; i += per) {
+    const d = Array.from({ length: per }, (_, k) => B64.indexOf(shape[i + k]));
+    if (d.some((n) => n < 0)) return [];
+    let v;
+    if (wide) { const n = d.reduce((a, b) => a * 64 + b, 0); v = [Math.floor(n / 2 ** 22), Math.floor(n / 2 ** 13) % STEPS, Math.floor(n / 16) % STEPS, n % 16]; }
+    else v = [d[0], d[1] * 8 + 4, d[2] * 8 + 4, d[3]];
     const c = BY_ID[v[0]];
     if (!c || v[3] >= TURNS) continue;
     if ((count[c.key] = (count[c.key] || 0) + 1) > c.max) continue;
@@ -192,7 +203,7 @@ export function canPlace(items, it, skip = -1) {
   if (c.place === 'wall' || c.place === 'hang') {
     const wall = wallOf(it), y0 = c.place === 'hang' ? c.at - c.h / 2 : 0, y1 = y0 + c.h;
     const along = wall === 'front' || wall === 'back' ? it.x : it.z, half = c.w / 2;
-    for (const [w, a, b, lo, hi] of OPENINGS) if (w === wall && along + half > a && along - half < b && y1 > lo && y0 < hi) return { ok: false, why: w === 'front' && a < 1 ? 'Keep the door clear' : 'A window is there' };
+    for (const [w, a, b, lo, hi] of OPENINGS) if (w === wall && along + half > a && along - half < b && y1 > lo && y0 < hi) return { ok: false, why: lo === 0 ? 'Keep the door clear' : 'A window is there' };
   }
   if (c.place === 'hang') {
     for (const o of others) {
@@ -356,7 +367,7 @@ function buildShell(tex) {
   const box = (mat, x, y, z, w, h, d, rx = 0) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(0, h / 2, 0); if (rx) g.rotateX(rx); g.translate(x, y, z); add(mat, g); };
   const logA = lam(0x8a6038), logB = lam(0x7a5230), dark = MAT.dark, R = 0.15, ROW = 0.28;
   const floorMat = new THREE.MeshLambertMaterial({ map: tex.clone(), color: 0xffffff });
-  floorMat.map.repeat.set(3.4, 5.2); floorMat.map.needsUpdate = true;
+  floorMat.map.repeat.set(9.6, 14.7); floorMat.map.needsUpdate = true;
   // the floor
   { const g = new THREE.BoxGeometry(ROOM.x1 - ROOM.x0 + 0.5, 0.12, ROOM.z1 - ROOM.z0 + 0.5); g.translate((ROOM.x0 + ROOM.x1) / 2, FLOOR - 0.06, (ROOM.z0 + ROOM.z1) / 2); add(floorMat, g); }
   // a log from a to b along one wall (x along the front/back walls, z along the gables)
@@ -388,14 +399,14 @@ function buildShell(tex) {
   }
   // the gable ends: shorter logs up under the roof
   for (let i = 0; ; i++) {
-    const hh = (i + 0.5) * ROW, half = ROOM.z1 - hh / 0.5;
+    const hh = (i + 0.5) * ROW, half = ROOM.z1 - hh / ROOF_K;
     if (half < 0.15) break;
     for (const wall of ['left', 'right']) log(wall, -half, half, FLOOR + WALL_H + hh, i);
   }
   // the roof's underside: boards from the eaves up to the ridge, rafters under them, a ridge beam and two tie beams
-  const run = ROOM.z1 + 0.1, rise = run * 0.5, slope = Math.atan2(rise, run), slant = Math.hypot(run, rise) + 0.1, L = ROOM.x1 - ROOM.x0 + 0.6;
+  const run = ROOM.z1 + 0.1, rise = run * ROOF_K, slope = Math.atan2(rise, run), slant = Math.hypot(run, rise) + 0.1, L = ROOM.x1 - ROOM.x0 + 0.6;
   const roofMat = new THREE.MeshLambertMaterial({ map: tex.clone(), color: 0xc9a27a });
-  roofMat.map.repeat.set(4, 2); roofMat.map.needsUpdate = true;
+  roofMat.map.repeat.set(11, 5); roofMat.map.needsUpdate = true;
   for (const sz of [-1, 1]) {
     const g = new THREE.BoxGeometry(L, 0.05, slant);
     g.rotateX(sz * slope); g.translate((ROOM.x0 + ROOM.x1) / 2, FLOOR + WALL_H + rise / 2 + 0.06, sz * run / 2);
@@ -405,7 +416,7 @@ function buildShell(tex) {
     }
   }
   box(dark, (ROOM.x0 + ROOM.x1) / 2, FLOOR + WALL_H + rise - 0.12, 0, L, 0.2, 0.18);
-  for (const x of [ROOM.x0 + (ROOM.x1 - ROOM.x0) / 3, ROOM.x0 + 2 * (ROOM.x1 - ROOM.x0) / 3]) box(dark, x, FLOOR + WALL_H - 0.08, 0, 0.16, 0.18, ROOM.z1 - ROOM.z0 + 0.3);
+  for (let k = 1; k < 6; k++) box(dark, ROOM.x0 + (k * (ROOM.x1 - ROOM.x0)) / 6, FLOOR + WALL_H - 0.08, 0, 0.18, 0.22, ROOM.z1 - ROOM.z0 + 0.3); // (tie beams across the hall)
   // the door (shut: you go out through it) and the windows (lit by the sky outside)
   { const [, a, b, , hi] = OPENINGS[0], mid = (a + b) / 2, z = ROOM.z1 + 0.04;
     box(MAT.wood, mid, FLOOR, z, b - a, hi, 0.06);
@@ -793,7 +804,7 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
       const room = rooms.get(inside);
       let k = 0.9, stove = false;
       if (room) for (const it of room.layout) { const c = BY_KEY[it.key]; if (c.light) k += c.light * (it.key === 'stove' ? 0.5 : 0.45); if (it.key === 'stove') stove = true; }
-      lightK = k * (1 + (stove ? 0.08 * Math.sin(flick * 8) * Math.sin(flick * 3.1) : 0));
+      lightK = Math.min(k, 4) * (1 + (stove ? 0.08 * Math.sin(flick * 8) * Math.sin(flick * 3.1) : 0));
       if (stove && sfx) sfx.loop('fire', act && act.kind === 'warm' ? 0.75 : 0.35);
     }
     return pose;
@@ -832,8 +843,9 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     const w = (lx, lz) => ({ x: rec.x + lx * c + lz * s, z: rec.z - lx * s + lz * c });
     // the floor: circles you stand on (near you: the walker looks only a few metres round); the walls round it
     const l = toLocal(rec, P.x, P.z), top = floorY(rec);
-    for (let x = ROOM.x0 + 0.42; x <= ROOM.x1 - 0.3; x += 0.55) for (let z = ROOM.z0 + 0.42; z <= ROOM.z1 - 0.3; z += 0.55) {
-      if (Math.abs(x - l.x) < 3.2 && Math.abs(z - l.z) < 3.2) out.push({ ...w(x, z), r: 0.42, top, kind: 'floor' });
+    const F = 0.55, i0 = Math.max(0, Math.ceil((l.x - 3.2 - ROOM.x0 - 0.42) / F)), j0 = Math.max(0, Math.ceil((l.z - 3.2 - ROOM.z0 - 0.42) / F));
+    for (let i = i0; ROOM.x0 + 0.42 + i * F <= Math.min(ROOM.x1 - 0.3, l.x + 3.2); i++) {
+      for (let j = j0; ROOM.z0 + 0.42 + j * F <= Math.min(ROOM.z1 - 0.3, l.z + 3.2); j++) out.push({ ...w(ROOM.x0 + 0.42 + i * F, ROOM.z0 + 0.42 + j * F), r: 0.42, top, kind: 'floor' });
     }
     const R = 0.3, wallAt = (x, z) => { if (Math.abs(x - l.x) < 3.5 && Math.abs(z - l.z) < 3.5) out.push({ ...w(x, z), r: R, top: Infinity, kind: 'wall' }); };
     for (let x = ROOM.x0; x <= ROOM.x1 + 0.01; x += 0.4) { wallAt(x, ROOM.z0 - R); wallAt(x, ROOM.z1 + R); }
@@ -902,7 +914,12 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     get editTurns() { return !!edit && edit.c.place !== 'wall' && edit.c.place !== 'hang'; },
     /** the lamp of the room you are in: brighter for each light in it */
     get lightK() { return lightK; },
-    lightAt() { if (!inside) return null; const w = toWorld(inside, (ROOM.x0 + ROOM.x1) / 2, 0); return { x: w.x, y: inside.y + UP + FLOOR + 3.0, z: w.z }; },
+    /** the room's light: over where you are (the hall is too big for one lamp to fill), under the beams */
+    lightAt() {
+      if (!inside) return null;
+      const l = toLocal(inside, P.x, P.z), w = toWorld(inside, Math.max(ROOM.x0 + 1, Math.min(ROOM.x1 - 1, l.x)), Math.max(ROOM.z0 + 1, Math.min(ROOM.z1 - 1, l.z * 0.85)));
+      return { x: w.x, y: inside.y + UP + FLOOR + WALL_H - 0.3, z: w.z };
+    },
     ceilingAt,
     /** where the players about you see you while you are in the room: in the cabin itself, moving as you move */
     netPos() {

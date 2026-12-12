@@ -726,8 +726,8 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     if (inIgloo) roomLight.position.set(inIgloo.x, inIgloo.y + Math.min(2.2, inIgloo._in.r * 0.6), inIgloo.z);
     else if (cabin.placed) { const l = cabin.lightAt(); roomLight.position.set(l.x, l.y, l.z); }
     roomK += ((inIgloo || cabin.placed ? 1 : 0) - roomK) * Math.min(1, dt * 4);
-    roomLight.distance = inIgloo ? 9 : 15;
-    roomLight.intensity = roomK * (inIgloo ? 3.5 + 5 * nt : cabin.lightK * (1.6 + 3.4 * nt));
+    roomLight.distance = inIgloo ? 9 : 20; // (the house's hall: a lamp over wherever you are)
+    roomLight.intensity = roomK * (inIgloo ? 3.5 + 5 * nt : cabin.lightK * (2.0 + 3.8 * nt));
     roomLight.visible = roomK > 0.01;
     for (const rec of [mine.house, mine.igloo, ...others.values()]) {
       if (!rec || !rec.g) continue;
