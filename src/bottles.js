@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { sample, biome, WATER_LEVEL } from './world.js';
 import { isClean } from './clean.js';
+import { lang } from './i18n.js';
 
 const REACH = 2.6;          // how close you stand to pick one up
 const SEA_REACH = 7;        // how close the open sea must be to set one afloat
@@ -104,8 +105,8 @@ export function createBottles({ scene, camera, P, progress, fx, models, db, hero
     return best;
   }
   /** a shore some way off where a bottle can wash up: dry sand (or grass) with the sea right beside it */
-  function shoreNear(x0, z0) {
-    for (const [r0, r1] of [[280, 900], [90, 300]]) {
+  function shoreNear(x0, z0, rings = [[280, 900], [90, 300]]) {
+    for (const [r0, r1] of rings) {
       for (let k = 0; k < 90; k++) {
         const a = Math.random() * Math.PI * 2, r = r0 + Math.random() * (r1 - r0);
         const x = x0 + Math.sin(a) * r, z = z0 + Math.cos(a) * r, s = sample(x, z);
@@ -124,6 +125,24 @@ export function createBottles({ scene, camera, P, progress, fx, models, db, hero
     b.g.position.set(b.x, Math.max(s.h, WATER_LEVEL) + 0.01, b.z);
   }
   function forget(b) { group.remove(b.g); dropTag(b); waiting.delete(b.id); }
+  /* the sea's replies to your bottles: when one is ready it washes up on the shore nearest you (when you're by the sea) */
+  let replyAt = performance.now() + 20e3, replyBusy = false;
+  async function seaReplies() {
+    if (replyBusy || isGuest() || !db || !db.seaReplies || performance.now() < replyAt) return;
+    replyAt = performance.now() + 60e3; replyBusy = true;
+    try {
+      if ([...waiting.values()].some((b) => b.sea)) return;
+      const shore = seaWay() !== null ? shoreNear(P.x, P.z, [[4, 22]]) : null;
+      if (!shore) return;
+      const [r] = await db.seaReplies();
+      if (!r) return;
+      const g = bottleMesh(); g.rotation.y = Math.random() * Math.PI * 2;
+      g.traverse((o) => { if (o.isMesh && o.material && o.material.color) { o.material = o.material.clone(); o.material.color.lerp(new THREE.Color(0x7fc8ff), 0.45); } }); // (sea-blue glass)
+      const b = { id: 'sea:' + r.id, sea: r.id, x: shore.x, z: shore.z, g, seed: Math.random() * 10 };
+      place(b); group.add(g); waiting.set(b.id, b); onChange();
+      progress.toast('Message bottle', tt('A blue bottle has washed up nearby'), tt('The sea wrote back'));
+    } finally { replyBusy = false; }
+  }
   async function load(force = false) {
     if (loading || !db) return;
     const now = performance.now();
@@ -132,7 +151,7 @@ export function createBottles({ scene, camera, P, progress, fx, models, db, hero
     try {
       const rows = (await db.bottlesNear(P.x, P.z)).filter((r) => !skip(r)); // (not from someone you blocked)
       const keep = new Set(rows.map((r) => r.id));
-      for (const [id, b] of waiting) if (!keep.has(id) && !String(id).startsWith('dbg')) forget(b);
+      for (const [id, b] of waiting) if (!keep.has(id) && !String(id).startsWith('dbg') && !b.sea) forget(b);
       for (const r of rows) {
         if (waiting.has(r.id)) continue;
         const g = bottleMesh(); g.rotation.y = Math.random() * Math.PI * 2;
@@ -193,7 +212,11 @@ export function createBottles({ scene, camera, P, progress, fx, models, db, hero
       drifting.push({ g, t: -0.58, a, to, vx: Math.sin(a) * 0.95, vz: Math.cos(a) * 0.95, x: to[0], z: to[1], from: null, spin: (Math.random() - 0.5) * 0.6 });
       // its shore, and off it goes into the shared sea (a guest's stays a memory)
       const shore = shoreNear(P.x, P.z);
-      if (!isGuest() && shore) db.floatBottle({ x: shore.x, z: shore.z, name: name(), message: String(message).slice(0, NOTE_MAX) }).then((ok) => { if (!ok) progress.toast('Message bottle', tt('The sea didn\'t take this one'), tt('Try again in a while')); });
+      if (!isGuest() && shore) db.floatBottle({ x: shore.x, z: shore.z, name: name(), message: String(message).slice(0, NOTE_MAX), lang }).then((r) => {
+        if (r && r.ok) { replyAt = performance.now() + 9 * 60e3; return; } // (the sea writes back: look for it in a while)
+        if (r && r.why === 'words') progress.toast('Message bottle', tt('The sea gave this one back'), tt('Notes travel to strangers: keep it kind, and leave out names and contacts'));
+        else progress.toast('Message bottle', tt('The sea didn\'t take this one'), tt('Try again in a while'));
+      });
       setTimeout(() => progress.toast('Message bottle', tt('Off it goes on the waves'), isGuest() ? tt('Sign in, and your bottles reach other explorers') : tt('One day it washes up on a shore, and someone opens it')), 1300);
       return true;
     },
@@ -201,15 +224,25 @@ export function createBottles({ scene, camera, P, progress, fx, models, db, hero
     async open(b = api.near()) {
       if (!b) return false;
       forget(b); onChange();
+      // the sea's own reply to one of yours
+      if (b.sea) {
+        const words = await db.readSeaReply(b.sea);
+        fx.sparkle(b.x, b.g.position.y + 0.3, b.z, 12, 0x9fd8ff);
+        if (words) { progress.gain(8); read({ from: tt('The sea'), note: words, sea: true }); }
+        return !!words;
+      }
       const got = String(b.id).startsWith('dbg') ? { ok: true, from: b.from, message: b.message } : await db.claimBottle(b.id);
       if (got && !got.ok) { progress.toast('Message bottle', tt('Someone opened this one just before you'), tt('Only the cork is left')); return false; }
       progress.gain(8);
       fx.sparkle(b.x, b.g.position.y + 0.3, b.z, 7, 0xbfe8d2);
-      read({ from: (got && got.from) || b.from || '', note: (got && got.message) || b.message || '', id: b.id, owner: b.owner || null });
+      // in your language where the sea put it into it (the words as written kept underneath)
+      const orig = (got && got.message) || b.message || '', mine = got && (lang === 'ko' ? got.ko : got.en);
+      const note = mine && mine !== orig ? mine : orig;
+      read({ from: (got && got.from) || b.from || '', note, orig: note !== orig ? orig : '', id: b.id, owner: b.owner || null });
       return true;
     },
     update(dt, now) {
-      load();
+      load(); seaReplies();
       if (tossT >= 0) { tossT += dt; if (tossT > 1.45) tossT = -1; }
       // your own, flying from the hand into the water, then drifting out, rocking, until it is gone from sight
       for (let i = drifting.length - 1; i >= 0; i--) {

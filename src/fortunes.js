@@ -42,6 +42,7 @@ export function createLetter({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
     <small class="lt-k"></small>
     <h2 id="ltTitle"></h2>
     <p class="lt-note"></p>
+    <p class="lt-orig" hidden></p>
     <p class="lt-sign"></p>
     <small class="lt-also"></small>
     <div class="lt-stars" aria-hidden="true"></div>
@@ -63,13 +64,15 @@ export function createLetter({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)\}/
     get open() { return !el.hidden; },
     /** from: a name, or '' (a bottle the sea brought); note: what they wrote; at: when you found it (a letter read
      *  again from the bag); then(): when it is put away */
-    show({ from = '', note = '', fortune = drawFortune(), at = 0, then = null, about: aboutFn = null, aboutLabel = '' } = {}) {
+    /** orig: the words as written, when note is the sea's translation of them; sea: the sea's own reply to yours */
+    show({ from = '', note = '', orig = '', sea = false, fortune = drawFortune(), at = 0, then = null, about: aboutFn = null, aboutLabel = '' } = {}) {
       onClose = then;
       about = aboutFn; q('.lt-about').hidden = !aboutFn; q('.lt-about').textContent = aboutLabel; // someone's note: report it, or block them
       el.classList.toggle('has-note', !!note);
       q('.lt-k').textContent = note ? tt('A note in a bottle') : tt('A lucky letter');
-      q('#ltTitle').textContent = note ? (from ? tt("{name}'s note", { name: from }) : tt("Someone's note")) : tt("Today's fortune");
+      q('#ltTitle').textContent = sea ? tt('The sea wrote back') : note ? (from ? tt("{name}'s note", { name: from }) : tt("Someone's note")) : tt("Today's fortune");
       q('.lt-note').textContent = note;
+      q('.lt-orig').hidden = !orig; q('.lt-orig').textContent = orig ? `${tt('As written')} · ${orig}` : '';
       q('.lt-sign').textContent = note && from ? `— ${from}` : '';
       q('.lt-also').textContent = note ? tt("And, folded inside, today's fortune") : '';
       q('.lt-stars').textContent = '★'.repeat(fortune.stars) + '☆'.repeat(5 - fortune.stars);
