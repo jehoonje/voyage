@@ -72,5 +72,26 @@ for (let i = 0; i < 3; i++) { wake.update(dt); boat.z += boat.speed * dt; emit(d
 const wp3 = wash.geometry.attributes.position.array, m3 = wash.geometry.drawRange.count / 6 + 1;
 ok('a jump starts the wash over', Math.abs((wp3[(m3 - 1) * 6 + 2] + wp3[(m3 - 1) * 6 + 5]) / 2 - boat.z) < 5);
 
+// a hovercraft over water: a ring under its skirt even at rest, a wide lane under way, no hull curl
+{
+  const sc = new THREE.Scene(), wk = createWake(sc), hk = {};
+  const h = { x: 0, z: 0, hdg: 0, speed: 0 };
+  const hemit = () => wk.emit({ ...h, halfL: 2.1, halfW: 1.1, top: 10.2, turn: 0, hover: true }, dt, hk);
+  for (let i = 0; i < 60; i++) { wk.update(dt); hemit(); }
+  const ms = () => sc.children.filter((m) => m.isMesh && !m.isInstancedMesh && m.visible);
+  const ring = ms().find((m) => m.renderOrder === 4);
+  ok('hovering at rest: the ring under the skirt shows', !!ring, `meshes ${ms().length}`);
+  ok('…and no wake is laid while still', sc.children.filter((m) => m.renderOrder === 3)[0]?.geometry.drawRange.count === 0);
+  h.speed = 10.2;
+  for (let i = 0; i < 120; i++) { wk.update(dt); h.z += h.speed * dt; hemit(); }
+  const lane = sc.children.find((m) => m.renderOrder === 3);
+  ok('under way: a lane behind it', lane.geometry.drawRange.count > 6);
+  ok('…as wide as the skirt (wider than a boat\'s)', lane.geometry.attributes.aHalf.array[0] > 1.1, `half ${lane.geometry.attributes.aHalf.array[0].toFixed(2)}`);
+  ok('the ring rides where it is now', Math.abs(ring.position.z - h.z) < 1e-6);
+  h.speed = 0;
+  for (let i = 0; i < 60 * 5; i++) wk.update(dt); // ashore: no more emits
+  ok('ashore: it all fades and leaves the scene', ms().length === 0, `meshes ${ms().length}`);
+}
+
 console.log(failed ? `\n${failed} failed` : '\nall passed');
 process.exit(failed ? 1 : 0);

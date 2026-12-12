@@ -5,10 +5,13 @@
 //   - the water peeled off the hull: a low curling sheet along each side, rising at the bow's shoulder and laid
 //     out sideways and aft, its white water flowing back along it at the boat's speed (more on the outside of a turn)
 //   - spray: short soft dashes of water torn off that curl's lip, and kicked up off the prop
+// A hovercraft over water rides on air, not through it: a wide misty lane and only a faint V behind, no curl, but
+// a ring of water beaten flat and blown outward all round its skirt (even at rest), a low curtain of spray off the
+// skirt and the fans' blast throwing it back.
 // Foam and lace come from one small tiling noise map made here (no texture files). The look follows the ribbon
 // wakes in open-sea (Wake.ts: WASH and KELVIN trails) and the Tidewater guide (world-space rows, setDrawRange);
 // the code is written for this game.
-// Boats (raft.js) call emit() every frame they're under way; update() runs every frame.
+// Boats (raft.js) and the hovercraft (vehicles.js) call emit() every frame they're on the water; update() runs every frame.
 import * as THREE from 'three';
 import { WATER_LEVEL } from './world.js';
 
@@ -136,7 +139,7 @@ const SHEET_GLSL = /* glsl */ `
 
 /* ---------- a ribbon on the water ---------- */
 const STYLES = {
-  wash: { max: 72, life: 3.0, step: (v) => Math.max(0.4, v * 0.05), width: (b) => b.halfW * 1.6, spread: 0.05, y: 0.075, order: 3 },
+  wash: { max: 72, life: 3.0, step: (v) => Math.max(0.4, v * 0.05), width: (b) => b.halfW * (b.hover ? 2.2 : 1.6), spread: 0.05, y: 0.075, order: 3 },
   kelvin: { max: 72, life: 3.4, step: (v) => Math.max(0.45, v * 0.06), width: (b) => b.halfW * 1.75, spread: KELVIN_TAN, y: 0.068, order: 2 },
 };
 let MATS = null;
@@ -337,6 +340,60 @@ function sprayPool(scene) {
     },
   };
 }
+/* ---------- a hovercraft's footprint: the ring of water its skirt's air beats flat and blows outward ---------- */
+const SKIRT_GLSL = /* glsl */ `
+  // vR: 0 at the skirt's edge … 1 where the ring fades; vS: metres out from the edge, less the air's run outward
+  float n1 = texture2D(uNoise, vec2(vA * 3.0, vS * 0.45)).r;
+  float n2 = texture2D(uNoise, vec2(vA * 7.0 + 0.3, vS * 1.2)).b;
+  float lace = texture2D(uNoise, vec2(vA * 5.0, vS * 0.8)).g;
+  float n = n1 * 0.55 + n2 * 0.45 + lace * 0.25;
+  float cut = 0.34 + vR * 0.36;
+  float foam = smoothstep(cut, cut + 0.2, n);
+  float mist = (1.0 - smoothstep(0.0, 0.7, vR)) * 0.2; // the spray-whitened water close under the skirt
+  falpha = (foam * (1.0 - vR) + mist * (1.0 - foam)) * smoothstep(0.0, 0.08, vR + 0.08) * vStr;
+  fcol = mix(vec3(0.8, 0.9, 0.93), vec3(1.0), clamp(foam * 1.6, 0.0, 1.0));
+`;
+const NA = 40, NR = 4;
+function makeSkirt() {
+  const m = mats();
+  if (!m.skirt) m.skirt = foamMaterial('skirt', [['R'], ['A'], ['S'], ['Str']], '', SKIRT_GLSL);
+  const geo = new THREE.BufferGeometry(), V = NA * NR;
+  const pos = new Float32Array(V * 3), nrm = new Float32Array(V * 3), r = new Float32Array(V), a = new Float32Array(V), s = new Float32Array(V), str = new Float32Array(V);
+  const idx = [];
+  for (let i = 0; i < NA; i++) for (let j = 0; j < NR - 1; j++) {
+    const p = i * NR + j, q = ((i + 1) % NA) * NR + j;
+    idx.push(p, p + 1, q, p + 1, q + 1, q); // (faces up)
+  }
+  geo.setIndex(idx);
+  for (let v = 0; v < V; v++) { nrm[v * 3 + 1] = 1; r[v] = (v % NR) / (NR - 1); a[v] = Math.floor(v / NR) / NA; }
+  const dyn = (arr, n) => new THREE.BufferAttribute(arr, n).setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('position', dyn(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  geo.setAttribute('aR', new THREE.BufferAttribute(r, 1)); geo.setAttribute('aA', new THREE.BufferAttribute(a, 1));
+  geo.setAttribute('aS', dyn(s, 1)); geo.setAttribute('aStr', dyn(str, 1));
+  const mesh = new THREE.Mesh(geo, m.skirt);
+  mesh.frustumCulled = false; mesh.renderOrder = 4;
+  return {
+    mesh,
+    /** k: 0..1 how strongly the air is blowing (it blows at rest too); fwd: 0..1 how fast it's going; puff: metres
+     *  the air has run outward. Going fast the ring trails: thin ahead, drawn out behind and to the sides */
+    shape(b, k, fwd, puff) {
+      const L = b.halfL, W = b.halfW, fl = puff % 64;
+      for (let i = 0; i < NA; i++) {
+        const th = (i / NA) * Math.PI * 2, cs = Math.cos(th), sn = Math.sin(th); // th = 0 dead ahead
+        const ex = sn * W, ez = cs * L; // the skirt's edge (an ellipse)
+        const ahead = Math.max(0, cs), behind = Math.max(0, -cs);
+        const reach = (0.5 + 0.9 * k) * (1 - 0.55 * fwd * ahead) * (1 + 0.8 * fwd * behind);
+        const nx = sn * L, nz = cs * W, nl = Math.hypot(nx, nz) || 1; // out from the ellipse
+        for (let j = 0; j < NR; j++) {
+          const t = j / (NR - 1), d = -0.08 + t * reach, v = i * NR + j;
+          pos[v * 3] = ex + (nx / nl) * d; pos[v * 3 + 1] = 0.085; pos[v * 3 + 2] = ez + (nz / nl) * d - fwd * behind * t * 0.6;
+          s[v] = d - fl; str[v] = k * (1 - 0.6 * fwd * ahead);
+        }
+      }
+      geo.attributes.position.needsUpdate = true; geo.attributes.aS.needsUpdate = true; geo.attributes.aStr.needsUpdate = true;
+    },
+  };
+}
 
 export function createWake(scene) {
   let T = 0, spray = null;
@@ -345,31 +402,45 @@ export function createWake(scene) {
   function boatState(key) {
     let st = byKey.get(key);
     if (st) return st;
-    st = spare.pop() || { wash: makeTrail('wash'), kelvin: makeTrail('kelvin'), sheet: makeSheet() };
-    Object.assign(st, { key, b: null, k: 0, kw: 0, flow: 0, last: -1e9, sp: 0, st: 0, inScene: false });
+    st = spare.pop() || { wash: makeTrail('wash'), kelvin: makeTrail('kelvin') };
+    Object.assign(st, { key, b: null, k: 0, flow: 0, last: -1e9, sp: 0, st: 0, inScene: false });
     st.wash.clear(); st.kelvin.clear();
     byKey.set(key, st); live.add(st);
     return st;
   }
-  /** lay the ribbons and put the curl on the hull where the boat is now (called again by emit once it has moved,
-   *  so nothing trails the hull by a frame's run) */
+  /** the boat's curl or the hovercraft's ring (made the first time a state needs it) */
+  const part = (st) => (st.b && st.b.hover ? (st.skirt || (st.skirt = makeSkirt())) : (st.sheet || (st.sheet = makeSheet())));
+  /** lay the ribbons and put the curl (or the ring) where the craft is now (called again by emit once it has
+   *  moved, so nothing trails the hull by a frame's run) */
   function draw(st) {
     const b = st.b;
     st.wash.build(T, b); st.kelvin.build(T, b);
+    if (st.sheet) st.sheet.mesh.visible = false;
+    if (st.skirt) st.skirt.mesh.visible = false;
     if (b && st.k > 0.01) {
-      st.sheet.mesh.visible = true;
-      st.sheet.mesh.position.set(b.x, WATER_LEVEL, b.z); st.sheet.mesh.rotation.set(0, b.hdg, 0);
-      st.sheet.shape(b, st.k, Math.max(-2, Math.min(2, b.turn || 0)), st.flow);
-    } else st.sheet.mesh.visible = false;
+      const p = part(st);
+      if (p.mesh.parent !== scene) scene.add(p.mesh);
+      p.mesh.visible = true;
+      p.mesh.position.set(b.x, WATER_LEVEL, b.z); p.mesh.rotation.set(0, b.hdg, 0);
+      if (b.hover) p.shape(b, st.k, ss(0.5, b.top || 10, Math.max(0, b.speed)), st.flow);
+      else p.shape(b, st.k, Math.max(-2, Math.min(2, b.turn || 0)), st.flow);
+    }
   }
-  const show = (st) => { if (!st.inScene) { st.inScene = true; scene.add(st.kelvin.mesh, st.wash.mesh, st.sheet.mesh); } };
+  const show = (st) => { if (!st.inScene) { st.inScene = true; scene.add(st.kelvin.mesh, st.wash.mesh); } };
+  const target = (st, on) => {
+    const b = st.b;
+    if (!on || !b) return 0;
+    const k = ss(0.8, (b.top || 10) * 0.85, Math.max(0, b.speed));
+    return b.hover ? 0.4 + 0.6 * k : k; // a hovercraft's air beats the water even at rest
+  };
 
   return {
-    /** b: { x, z, hdg, speed, halfL, halfW, top (its full speed), turn, motor, hull (raft.js's outline) } */
+    /** b: { x, z, hdg, speed, halfL, halfW, top (its full speed), turn, motor, hull (raft.js's outline) }, or for a
+     *  hovercraft over water { …, hover: true } (halfL / halfW: its skirt) */
     emit(b, dt, key = b) {
-      const v = Math.max(0, b.speed);
+      const v = Math.max(0, b.speed), hover = !!b.hover;
       let st = byKey.get(key);
-      if (v < 0.8 || dt <= 0) { if (st) st.b = b; return; }
+      if ((v < 0.8 && !hover) || dt <= 0) { if (st) st.b = b; return; }
       st = boatState(key); show(st);
       if (!spray) spray = sprayPool(scene);
       spray.add();
@@ -377,6 +448,34 @@ export function createWake(scene) {
       const motor = !!b.motor, hm = motor ? 1 : 0.45, top = b.top || 10;
       const k = ss(0.8, top * 0.85, v), turn = Math.max(-2, Math.min(2, b.turn || 0));
       const fx = Math.sin(b.hdg), fz = Math.cos(b.hdg), rx = fz, rz = -fx;
+      if (hover) {
+        st.flow += dt * (1.6 + 1.4 * k); // the air under the skirt runs outward whatever the speed
+        if (v >= 0.8) {
+          // a wide, misty lane the width of the skirt, and only a faint V: it rides on air, not through the water
+          st.wash.feed(b.x - fx * b.halfL * 0.95, b.z - fz * b.halfL * 0.95, fx, fz, v, ss(0.8, top * 0.5, v) * 0.75, 0, T);
+          st.kelvin.feed(b.x + fx * b.halfL * 0.3, b.z + fz * b.halfL * 0.3, fx, fz, v, ss(2, top * 0.7, v) * 0.35, 0, T);
+        }
+        // spray: a low curtain blown out from all round the skirt, and the fans' blast throwing it back
+        st.sp += dt * (18 + 55 * k);
+        while (st.sp >= 1) {
+          st.sp -= 1;
+          const th = Math.random() * Math.PI * 2, cs = Math.cos(th), sn = Math.sin(th);
+          const lx = sn * b.halfW * 1.02, lz = cs * b.halfL * 1.02, ol = Math.hypot(sn * b.halfL, cs * b.halfW) || 1;
+          const ox = (sn * b.halfL) / ol, oz = (cs * b.halfW) / ol, out = rnd(0.9, 2.4) * (0.6 + 0.6 * k);
+          const wx = rx * ox + fx * oz, wz = rz * ox + fz * oz; // outward, in the world
+          spray.drop(b.x + rx * lx + fx * lz, WATER_LEVEL + 0.1, b.z + rz * lx + fz * lz,
+            wx * out + fx * v * 0.5, rnd(0.3, 1.0), wz * out + fz * v * 0.5, rnd(0.18, 0.32), rnd(0.1, 0.16), rnd(0.35, 0.6), rnd(0.35, 0.6));
+        }
+        st.st += dt * (4 + 36 * k);
+        while (st.st >= 1) {
+          st.st -= 1;
+          const across = b.halfW * rnd(-0.55, 0.55), blast = rnd(2.5, 5.5);
+          spray.drop(b.x - fx * b.halfL * rnd(1.0, 1.15) + rx * across, WATER_LEVEL + 0.12, b.z - fz * b.halfL * rnd(1.0, 1.15) + rz * across,
+            -fx * blast + rx * rnd(-0.6, 0.6), rnd(0.4, 1.1), -fz * blast + rz * rnd(-0.6, 0.6), rnd(0.2, 0.36), rnd(0.1, 0.15), rnd(0.3, 0.5), rnd(0.4, 0.65));
+        }
+        draw(st);
+        return;
+      }
       st.flow += v * dt;
 
       // the wake: the wash from the transom, the V from the bow's shoulders
@@ -386,11 +485,12 @@ export function createWake(scene) {
       st.kelvin.feed(bowX, bowZ, fx, fz, v, ss(1.5, top * 0.6, v) * (motor ? 1 : 0.6), 0, T);
 
       // spray off the curl's lip, near where it stands highest (more on the outside of a turn)
+      const sheet = part(st);
       st.sp += dt * (6 + 70 * k * k) * hm;
       while (st.sp >= 1) {
         st.sp -= 1;
         const side = Math.random() < 0.5 ? -1 : 1, outer = 1 + Math.max(0, -side * turn) * 0.5;
-        const L = st.sheet.lip(b, k, rnd(0.12, 0.42));
+        const L = sheet.lip(b, k, rnd(0.12, 0.42));
         const px = b.x + fx * L.lz + rx * side * L.x, pz = b.z + fz * L.lz + rz * side * L.x;
         const out = rnd(0.7, 1.9) * (0.35 + k) * outer, up = rnd(0.8, 1.9) * (0.3 + k) * hm, fwd = v * rnd(0.02, 0.14);
         spray.drop(px, WATER_LEVEL + L.y + 0.03, pz, rx * side * out + fx * fwd, up, rz * side * out + fz * fwd,
@@ -412,14 +512,15 @@ export function createWake(scene) {
       T += dt; U.uTime.value = T;
       if (spray) spray.update(dt);
       for (const st of live) {
-        const b = st.b, on = T - st.last < 0.12;
-        // the curl swells and settles with the speed (eased, so a throttle change doesn't snap it)
-        const v = b ? Math.max(0, b.speed) : 0, kt = on && b ? ss(0.8, (b.top || 10) * 0.85, v) : 0;
-        st.k += (kt - st.k) * Math.min(1, dt * 3);
+        const on = T - st.last < 0.12;
+        // the curl (or ring) swells and settles with the speed (eased, so a throttle change doesn't snap it)
+        st.k += (target(st, on) - st.k) * Math.min(1, dt * 3);
         draw(st);
-        // all faded: off the scene, kept for the next boat
+        // all faded: off the scene, kept for the next craft
         if (!on && st.wash.n === 0 && st.kelvin.n === 0 && st.k <= 0.01) {
-          if (st.inScene) scene.remove(st.kelvin.mesh, st.wash.mesh, st.sheet.mesh);
+          if (st.inScene) scene.remove(st.kelvin.mesh, st.wash.mesh);
+          if (st.sheet) scene.remove(st.sheet.mesh);
+          if (st.skirt) scene.remove(st.skirt.mesh);
           st.inScene = false; live.delete(st); byKey.delete(st.key); st.key = null; st.b = null; spare.push(st);
         }
       }
