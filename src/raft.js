@@ -665,12 +665,12 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
   let shoalT = 0, shoalAt = -1e9; // seconds spent pushing into the shallows, and when we last said so
   const clearWater = (x, z, hdg) => hullAfloat(x, z, hdg, depth, BOATS[riding ? riding.kind : 'raft']);
 
-  /** bow wave and, for the motorboat, a stern wash: the boats' own spray (the raft's comes with its oar) */
+  /** the boat's water under way (wake.js): the wake on the water, the curl off the hull, spray (the raft's comes with its oar) */
   function boatWake(dt) {
     const r = riding;
     if (!r || r.kind === 'raft') return;
     const K = BOATS[r.kind];
-    wake.emit({ x: r.x, z: r.z, hdg: r.hdg, speed: r.speed, halfL: K.halfL, halfW: K.halfW, top: K.speed, turn: r.turn, motor: r.kind === 'motor' }, dt, r);
+    wake.emit({ x: r.x, z: r.z, hdg: r.hdg, speed: r.speed, halfL: K.halfL, halfW: K.halfW, top: K.speed, turn: r.turn, motor: r.kind === 'motor', hull: K.hull }, dt, r);
   }
 
   return {
@@ -709,7 +709,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
             r.g.rotation.set(0, q.f, 0);
             r.deckY = r.g.position.y + BOATS[kind].deck;
           }
-          if (kind !== 'raft') { const K = BOATS[kind]; wake.emit({ x: r.x, z: r.z, hdg: q.f, speed: q.v || 0, halfL: K.halfL, halfW: K.halfW, top: K.speed, turn: 0, motor: kind === 'motor' }, dt, r); }
+          if (kind !== 'raft') { const K = BOATS[kind]; wake.emit({ x: r.x, z: r.z, hdg: q.f, speed: q.v || 0, halfL: K.halfL, halfW: K.halfW, top: K.speed, turn: 0, motor: kind === 'motor', hull: K.hull }, dt, r); }
           const effort = Math.min(1, q.v / 2);
           r.u = (r.u + dt * (0.45 + q.v * 0.12) * (effort > 0.05 ? 1 : 0)) % 1;
           for (const o of r.oars) o.pivot.rotation.set(0, o.side * Math.sin(r.u * Math.PI * 2) * 0.55 * (0.25 + 0.75 * effort), 0);

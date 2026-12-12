@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { sample, WATER_LEVEL } from './world.js';
 import { models } from './glb.js';
 import { SWIM_Y, SWIM_DEPTH } from './physics.js';
+import { createWake } from './wake.js';
 
 const REACH = 2.6; // how close you stand to board
 const LAMPED = new Set(['buggy', 'hover']);
@@ -288,6 +289,13 @@ function hoverPose(bob, lean) {
  * ride is parked beside you at once, to walk up to and board.
  */
 export function createVehicles({ scene, P, progress, world, fires, fx, build = null, mountOnSummon = false }) {
+  const wake = createWake(scene); // a hovercraft's water (wake.js)
+  /** a hovercraft over open water: its trail, the ring its skirt's air beats on the water, the spray */
+  const hoverWater = (kind, x, z, hdg, spd, turn, dt, key) => {
+    const D = VEHICLES[kind];
+    if (!D.amphibious || sample(x, z).h > -0.25) return;
+    wake.emit({ x, z, hdg, speed: spd, halfL: D.hull.l * 1.3, halfW: D.hull.w * 1.3, top: D.speed, turn, hover: true }, dt, key);
+  };
   const els = new Map();
   const el = (id) => {
     if (!els.has(id)) {
@@ -724,14 +732,14 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     for (const s of v.steer) s.rotation.y = clamp(turn / Math.max(dt, 1e-4) * 0.13, -0.42, 0.42);
     for (const f of v.fans) f.rotation.z += dt * (6 + Math.abs(v.spd) * 2.2);
 
-    // dust off the wheels, spray under a hovercraft
+    // dust off the wheels; on water a hovercraft's spray, trail and the ring under its skirt
+    hoverWater(v.kind, v.x, v.z, v.hdg, v.spd, Math.max(-2, Math.min(2, v.turnLean || 0)), dt, v);
     dustT -= dt;
     if (dustT <= 0 && Math.abs(v.spd) > 3) {
       dustT = 0.12;
       const back = v.hdg + Math.PI;
       const bx = v.x + Math.sin(back) * D.hull.l * 0.8, bz = v.z + Math.cos(back) * D.hull.l * 0.8;
-      if (D.amphibious && sample(v.x, v.z).h < -0.2) fx.splash(bx, WATER_LEVEL + 0.12, bz, 2);
-      else fx.smoke(bx, v.y + 0.12, bz, 1, 0xb5a58c);
+      if (!(D.amphibious && sample(v.x, v.z).h < -0.2)) fx.smoke(bx, v.y + 0.12, bz, 1, 0xb5a58c); // (on water: wake.js)
     }
     return pose(v, dt);
   }
@@ -844,6 +852,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
           built.group.rotation.set(0, q.f, 0);
           for (const w of built.wheels) w.rotation.x += (v.spd * dt) / 0.26;
           for (const f of built.fans) f.rotation.z += dt * (6 + Math.abs(v.spd) * 2.2);
+          hoverWater(kind, q.x, q.z, q.f, q.v || 0, 0, dt, v);
           return pose(v, dt);
         },
         show(on) { built.group.visible = on; },
@@ -880,6 +889,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     closeMenu() { setMenu(false); },
     /** step the ride; returns the rider's pose while aboard, else null */
     update(dt, now, wish) {
+      wake.update(dt);
       checkUnlocks();
       if (!ride) return null;
       if (!aboard) { // parked: settle and let the fans wind down
