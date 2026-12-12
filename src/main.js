@@ -64,6 +64,7 @@ import { createHudLayout } from './hudLayout.js';
 import { createDriverView } from './driverView.js';
 import { createLetter, drawFortune } from './fortunes.js';
 import { createBottles } from './bottles.js';
+import { createDiary } from './diary.js';
 import { createFeedback } from './feedback.js';
 import { createBumps } from './bumps.js';
 import { createWatcher } from './watcher.js';
@@ -357,22 +358,22 @@ const actions = createActions({ P, fires, fx, progress, onPickup: (txt) => inven
 // a lucky letter: what a message bottle holds (fortunes.js)
 const letter = createLetter({ tt });
 /** a note out of a bottle: shown, with a fortune folded in, and kept in the bag's Notes to read again */
-function readLetter({ from = '', note = '', id = null, owner = null } = {}) {
+function readLetter({ from = '', note = '', orig = '', sea = false, id = null, owner = null } = {}) {
   const fortune = drawFortune();
   from = shown(from, tt('Someone')); const said = shown(note, tt('(hidden for its words)'));
   progress.keepLetter({ from, note: said, fortune });
   // a note someone wrote: it can be reported, and its writer blocked
   const about = note && (id || owner) ? () => safety.about({ kind: 'bottle', id, owner, name: from, body: note }) : null;
-  letter.show({ from, note: said, fortune, about, aboutLabel: tt('Report or block') });
+  letter.show({ from, note: said, orig: orig ? shown(orig, '') : '', sea, fortune, about, aboutLabel: tt('Report or block') });
   saveAll();
 }
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt), onLetter: (o) => readLetter(o) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
-  onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); },
+  onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); diary.note('fish', tt(species)); },
 });
 const emotes = createEmotes({ onEmote: (k) => net.event('emote', { k }) });
 const raft = createRafts({ scene, P, hero, progress, fx, onPickup: (txt) => inventory.flash(txt), work, models });
@@ -522,12 +523,15 @@ const hunting = createHunting({
 });
 vehicles.setGate((x, z) => hunting.gate(x, z));
 // message bottles by the sea (bottles.js), and the feedback box's paper plane (feedback.js)
-const bottles = createBottles({ scene, camera, P, progress, fx, models, db: wdb, hero, read: (o) => readLetter(o), tt, name: myName,
+const bottles = createBottles({ scene, camera, P, progress, fx, models, db: wdb, hero, read: (o) => { if (!o.sea) diary.note('bottle'); readLetter(o); }, tt, name: myName,
   isGuest: () => NET_LOCAL || store.mode !== 'account', onChange: () => refreshContext(),
   skip: (r) => safety.isBlocked(r.owner) || safety.isHidden('bottle', r.id) });
 // a block or a report: what it covers stops showing at once
 safety.onChange(() => { signs.recheck(); bottles.reload(); if (socialTab === 'me' && !document.getElementById('setMenu').hidden) renderMe(); });
 const bumps = createBumps({ vehicles, raft, net, fx, sfx });
+// today's journal: written by the muse after a rest, once a day (diary.js)
+const diary = createDiary({ P, progress, db: wdb, tt, canAsk: () => !NET_LOCAL && store.mode === 'account',
+  weather: () => String(weather.state || ''), placeName: () => document.getElementById('placeName')?.textContent || '' });
 const feedback = createFeedback({ scene, P, cam, hero, fx, progress, db: wdb, tt, name: myName,
   canThrow: () => !raft.aboard && !vehicles.riding && !glider.active && !P.swim && !actions.busy && !hunting.scoped && !hunting.down && !driverView.on && P.grounded });
 let wasScoped = false, wasRiding = false;
@@ -2086,6 +2090,7 @@ function step(now) {
   if (coffee.active && coffee.state.step !== 'done' && (!actions.sitting || !fires.isLit(actions.fire))) coffee.close(); // stood up, or the fire went out (a cup already made can still be drunk)
   fishing.update(dt);
   bottles.update(dt, now);
+  diary.update(dt);
   feedback.update(dt);
   document.body.classList.toggle('throwing', feedback.active);
 
@@ -2207,7 +2212,7 @@ function step(now) {
   tour.update(dt, hs, inp.run);
   socialTick(dt);
   autoRes(now);
-  if (!coffee.active && !iglooGame.active) draw(now); // brewing, stacking an igloo: they draw their own scene; the world's last frame waits behind
+  if (!coffee.active && !iglooGame.active) { draw(now); diary.afterDraw(renderer.domElement); } // brewing, stacking an igloo: they draw their own scene; the world's last frame waits behind
 }
 
 let socialT = 0, hudT = 0, radarT = 0, placeView = 0, iglooView = 0, iglooWant = false, iglooFade = -1, iglooSnap = false;
