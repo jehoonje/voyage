@@ -98,18 +98,41 @@ export function createWorldDB({ offline = false } = {}) {
         return (data || []).filter((r) => !store.uid || r.owner !== store.uid).map((r) => ({ id: r.id, x: r.x, z: r.z, from: r.owner_name || '', owner: r.owner || null }));
       } catch { return []; }
     },
-    /** false when it couldn't be (a guest, offline, too many in an hour) */
-    async floatBottle({ x, z, name, message }) {
-      if (!canWrite()) return false;
-      try { const { error } = await supabase.from('bottles').insert({ x, z, owner_name: name, message: message || null }); return !error; } catch { return false; }
+    /** { ok } — through the muse (the sea reads it: kind notes go, in both languages, and it writes back), or
+     *  straight in if the muse can't be reached. { ok: false, why: 'words' } when the sea won't take its words */
+    async floatBottle({ x, z, name, message, lang = 'en' }) {
+      if (!canWrite()) return { ok: false };
+      try {
+        const { data, error } = await supabase.functions.invoke('muse', { body: { act: 'bottle', x, z, name, message, lang } });
+        if (!error && data && (data.ok === true || data.why === 'words')) return data; // (any other trouble: straight in, as before)
+      } catch { /* the muse isn't there: as before */ }
+      try { const { error } = await supabase.from('bottles').insert({ x, z, owner_name: name, message: message || null }); return { ok: !error }; } catch { return { ok: false }; }
+    },
+    /** the sea's replies to your bottles that have washed up by now: [{ id }] (their words come when opened) */
+    async seaReplies() {
+      if (!canWrite()) return [];
+      try {
+        const { data } = await supabase.from('sea_replies').select('id').is('read_at', null).lte('ready_at', new Date(serverNow()).toISOString()).limit(3);
+        return data || [];
+      } catch { return []; }
+    },
+    async readSeaReply(id) {
+      try { const { data, error } = await supabase.rpc('read_sea_reply', { rid: id }); return error ? null : data; } catch { return null; }
+    },
+    /** a few lines of today's journal from the muse (Gemini), or null */
+    async diary(stats, lang = 'en') {
+      if (!canWrite()) return null;
+      try { const { data, error } = await supabase.functions.invoke('muse', { body: { act: 'diary', stats, lang } }); return !error && data && data.text ? data.text : null; } catch { return null; }
     },
     /** { ok: true, from, message } if you are the one who opens it; { ok: false } if someone got there first; null offline */
     async claimBottle(id) {
       if (offline) return null;
       try {
-        const { data, error } = await supabase.rpc('claim_bottle', { bid: id });
+        // (with the note in both languages where the sea translated it; the older call if this one isn't there yet)
+        let { data, error } = await supabase.rpc('claim_bottle2', { bid: id });
+        if (error && /claim_bottle2/.test(error.message || '')) ({ data, error } = await supabase.rpc('claim_bottle', { bid: id }));
         if (error) return null;
-        return data && data.length ? { ok: true, from: data[0].owner_name || '', message: data[0].message || '' } : { ok: false };
+        return data && data.length ? { ok: true, from: data[0].owner_name || '', message: data[0].message || '', ko: data[0].message_ko || '', en: data[0].message_en || '' } : { ok: false };
       } catch { return null; }
     },
     /* ---- visits: every start of the game counts once; how many today (Korean time) ---- */
