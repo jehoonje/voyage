@@ -449,6 +449,7 @@ const UPPER_END = BONE.thighL; // bones 1 … 9: spine, neck, head and both arms
 /** cartoon pacing: how much faster than real time a clip may play before the feet start to slide */
 const MAX_RATE = { walk: 1.3, run: 1.25 }; // unhurried steps: long strides, calm cadence
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
+const _piv = new THREE.Vector3();
 /** pose at phase u (0..1) into out quats / out hip offset, wrapping smoothly */
 function sampleClip(c, u, outQ, outP) {
   const x = (u - Math.floor(u)) * c.n, i = Math.floor(x) % c.n, j = (i + 1) % c.n, t = x - Math.floor(x);
@@ -874,6 +875,11 @@ export function createCharacter(scene) {
 
       root.position.set(p.x, p.y, p.z);
       root.rotation.set(p.tiltX || 0, p.face, p.tiltZ || 0);
+      // a tilt about a point above the feet (a paraglider pilot swings from the risers at the shoulders)
+      if (p.tiltPivot && (p.tiltX || p.tiltZ)) {
+        _piv.set(0, -p.tiltPivot, 0).applyEuler(root.rotation);
+        root.position.x += _piv.x; root.position.y += _piv.y + p.tiltPivot; root.position.z += _piv.z;
+      }
       for (const b of bones) b.quaternion.identity(); // start clean: the mocap blend below writes full rotations
       J.hips.position.set(rest[0].x + cur.shiftX, rest[0].y + cur.drop * DROP_K, rest[0].z + cur.back * DROP_K);
       J.hips.rotation.set(0, cur.hipYaw, cur.sway);

@@ -342,26 +342,29 @@ function sprayPool(scene) {
 }
 /* ---------- a hovercraft's footprint: the ring of water its skirt's air beats flat and blows outward ---------- */
 const SKIRT_GLSL = /* glsl */ `
-  // vR: 0 at the skirt's edge … 1 where the ring fades; vS: metres out from the edge, less the air's run outward
+  // vR: 0 at the skirt's edge … 1 where the ring fades; vS: metres out from the edge, less the air's run outward.
+  // Broken white spray in clumps round the skirt, nothing in between: a solid pale band read as a shadow
   float n1 = texture2D(uNoise, vec2(vA * 3.0, vS * 0.45)).r;
   float n2 = texture2D(uNoise, vec2(vA * 7.0 + 0.3, vS * 1.2)).b;
   float lace = texture2D(uNoise, vec2(vA * 5.0, vS * 0.8)).g;
-  float n = n1 * 0.55 + n2 * 0.45 + lace * 0.25;
-  float cut = 0.34 + vR * 0.36;
-  float foam = smoothstep(cut, cut + 0.2, n);
-  float mist = (1.0 - smoothstep(0.0, 0.7, vR)) * 0.2; // the spray-whitened water close under the skirt
-  falpha = (foam * (1.0 - vR) + mist * (1.0 - foam)) * smoothstep(0.0, 0.08, vR + 0.08) * vStr;
-  fcol = mix(vec3(0.8, 0.9, 0.93), vec3(1.0), clamp(foam * 1.6, 0.0, 1.0));
+  float clumps = smoothstep(0.32, 0.62, texture2D(uNoise, vec2(vA * 2.0 + 0.6, 0.37 + uTime * 0.04)).r);
+  float n = n1 * 0.5 + n2 * 0.4 + lace * 0.3;
+  float cut = 0.44 + vR * 0.3;
+  float foam = smoothstep(cut, cut + 0.12, n);
+  float rim = smoothstep(0.0, 0.3, vR) * (1.0 - smoothstep(0.5, 1.0, vR)); // soft both sides: no ruled edge
+  falpha = foam * rim * (0.3 + 0.7 * clumps) * vStr;
+  fcol = vec3(1.0);
 `;
 const NA = 40, NR = 4;
 function makeSkirt() {
   const m = mats();
-  if (!m.skirt) m.skirt = foamMaterial('skirt', [['R'], ['A'], ['S'], ['Str']], '', SKIRT_GLSL);
-  const geo = new THREE.BufferGeometry(), V = NA * NR;
+  if (!m.skirt) m.skirt = foamMaterial('skirt', [['R'], ['A'], ['S'], ['Str']], '', SKIRT_GLSL, { emissiveIntensity: 0.35 });
+  // NA + 1 columns: the last repeats the first at aA = 1, so the noise runs on round the seam instead of back
+  const geo = new THREE.BufferGeometry(), V = (NA + 1) * NR;
   const pos = new Float32Array(V * 3), nrm = new Float32Array(V * 3), r = new Float32Array(V), a = new Float32Array(V), s = new Float32Array(V), str = new Float32Array(V);
   const idx = [];
   for (let i = 0; i < NA; i++) for (let j = 0; j < NR - 1; j++) {
-    const p = i * NR + j, q = ((i + 1) % NA) * NR + j;
+    const p = i * NR + j, q = (i + 1) * NR + j;
     idx.push(p, p + 1, q, p + 1, q + 1, q); // (faces up)
   }
   geo.setIndex(idx);
@@ -378,7 +381,7 @@ function makeSkirt() {
      *  the air has run outward. Going fast the ring trails: thin ahead, drawn out behind and to the sides */
     shape(b, k, fwd, puff) {
       const L = b.halfL, W = b.halfW, fl = puff % 64;
-      for (let i = 0; i < NA; i++) {
+      for (let i = 0; i <= NA; i++) {
         const th = (i / NA) * Math.PI * 2, cs = Math.cos(th), sn = Math.sin(th); // th = 0 dead ahead
         const ex = sn * W, ez = cs * L; // the skirt's edge (an ellipse)
         const ahead = Math.max(0, cs), behind = Math.max(0, -cs);

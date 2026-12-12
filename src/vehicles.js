@@ -114,6 +114,9 @@ export const VEHICLES = {
     speed: 10.2, accel: 2.9, brake: 3.5, turn: 1.5, radius: 1.15,
     climb: 1.05, stepUp: 0.7, drop: Infinity, wade: Infinity, clearance: 0.24, deck: 0.76,
     hull: { l: 1.6, w: 0.85 }, seat: 'stand', amphibious: true,
+    // what trees and rocks stop: circles [metres ahead of the origin, radius] along the hull, nose to stern
+    // (the model sits 0.95 m ahead of the origin, MODELS.hover.zOff, so one circle there let the nose in)
+    body: [[2.25, 0.92], [0.95, 1.15], [-0.3, 1.0]],
     bar: { x: 0.2, y: 1.3, z: 0.26 }, // the tiller bar on the stern deck, measured to the hands
   },
 };
@@ -294,7 +297,10 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
   const hoverWater = (kind, x, z, hdg, spd, turn, dt, key) => {
     const D = VEHICLES[kind];
     if (!D.amphibious || sample(x, z).h > -0.25) return;
-    wake.emit({ x, z, hdg, speed: spd, halfL: D.hull.l * 1.3, halfW: D.hull.w * 1.3, top: D.speed, turn, hover: true }, dt, key);
+    // the craft's own middle, not the ride's origin: the model sits zOff ahead of it (MODELS), and a ring
+    // centred on the origin hung out behind the stern like a shadow
+    const zo = (MODELS[kind] && MODELS[kind].zOff) || 0;
+    wake.emit({ x: x + Math.sin(hdg) * zo, z: z + Math.cos(hdg) * zo, hdg, speed: spd, halfL: D.hull.l * 1.35, halfW: D.hull.w * 1.3, top: D.speed, turn, hover: true }, dt, key);
   };
   const els = new Map();
   const el = (id) => {
@@ -313,6 +319,28 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
 
   const list = (id) => VEHICLES[id];
   const unlocked = (id) => (progress.state.lvl || 1) >= VEHICLES[id].lvl;
+  /** the circles a ride's hull is made of, [ahead, r]: one round the origin unless the kind lists its own */
+  const bodyOf = (D) => D.body || [[0, D.radius]];
+  /** gather the solids near the hull (around its middle, so a long nose still finds the tree ahead of it) */
+  function solidsFor(D, x, z, hdg, out) {
+    const b = bodyOf(D), mid = (b[0][0] + b[b.length - 1][0]) / 2;
+    world.solidsNear(x + Math.sin(hdg) * mid, z + Math.cos(hdg) * mid, out);
+    if (fires) for (const f of fires.colliders()) out.push(f);
+    return out;
+  }
+  /** how far solid s is into the hull at (x, z) facing hdg, in metres (0 or less: not touching) */
+  function bodyDepth(D, x, z, hdg, s) {
+    const sh = Math.sin(hdg), ch = Math.cos(hdg);
+    let d = -Infinity;
+    for (const [lz, r] of bodyOf(D)) d = Math.max(d, r + (s.r || 0.4) - Math.hypot(s.x - (x + sh * lz), s.z - (z + ch * lz)));
+    return d;
+  }
+  /** does solid s stop the hull at (x, z, hdg)? A ride already pressed into one (knocked there, or the nose
+   *  swung round) may always ease back out of it, just never further in */
+  const bodyHits = (D, x, z, hdg, s, v) => {
+    const d = bodyDepth(D, x, z, hdg, s);
+    return d > 0 && !(v && d <= bodyDepth(D, v.x, v.z, v.hdg, s) - 1e-4);
+  };
   const hullPts = (D) => [[0, D.hull.l], [0, -D.hull.l], [D.hull.w, 0], [-D.hull.w, 0], [0, 0]];
 
   /** the highest ground under the hull at (x, z) facing hdg */
@@ -338,13 +366,10 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     }
     if (fromY !== undefined && here - top > D.drop) return 'cliff';
     // trunks, boulders, campfires: pushed out of, never through
-    const solids = [];
-    world.solidsNear(x, z, solids);
-    if (fires) for (const f of fires.colliders()) solids.push(f);
+    const solids = solidsFor(D, x, z, hdg, []);
     for (const s of solids) {
       if (s.top !== undefined && s.top !== Infinity && s.top < top + 0.25) continue; // low enough to roll over
-      const rr = D.radius + (s.r || 0.4);
-      if ((s.x - x) ** 2 + (s.z - z) ** 2 < rr * rr) return 'rock';
+      if (bodyHits(D, x, z, hdg, s)) return 'rock'; // trunks, boulders, campfires: nose first, never through
     }
     return '';
   }
@@ -651,13 +676,10 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
       if ((ahead - top) / GRADE_E > D.climb) return 'steep';
     }
     if (v.y - top > D.drop) return 'cliff';
-    const solids = [];
-    world.solidsNear(x, z, solids);
-    if (fires) for (const f of fires.colliders()) solids.push(f);
+    const solids = solidsFor(D, x, z, hdg, []);
     for (const s of solids) {
       if (s.top !== undefined && s.top !== Infinity && s.top < top + 0.25) continue;
-      const rr = D.radius + (s.r || 0.4);
-      if ((s.x - x) ** 2 + (s.z - z) ** 2 < rr * rr) return 'rock';
+      if (bodyHits(D, x, z, hdg, s, v)) return 'rock'; // trunks, boulders, campfires: nose first, never through
     }
     return '';
   }
@@ -692,6 +714,8 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
       const want2 = clamp(d, -maxStep, maxStep) * (D.seat === 'sit' ? 1 : 0.9) / Math.max(dt, 1e-4);
       v.yawV = (v.yawV || 0) + (want2 - (v.yawV || 0)) * Math.min(1, dt * 7);
       turn = clamp(v.yawV * dt, -Math.abs(d), Math.abs(d));
+      // a long hull swings its nose: turning on the spot next to a trunk stops where the nose meets it
+      if (D.body && turn && clear(v, v.x, v.z, angle(v.hdg + turn)) === 'rock') { turn = 0; v.yawV = 0; }
       v.hdg = angle(v.hdg + turn);
       const pull = Math.max(0, Math.cos(d)); // thrust only where the nose points
       const reverse = Math.cos(d) < -0.55 && D.seat === 'sit';
@@ -874,9 +898,8 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
       if (!ride || aboard) return []; // aboard, the ride carries you: no pushing out of your own seat
       const D = VEHICLES[ride.kind], out = [];
       const c = Math.cos(ride.hdg), s = Math.sin(ride.hdg);
-      for (const [lx, lz, k] of [[0, D.hull.l * 0.7, 0.75], [0, 0, 1], [0, -D.hull.l * 0.7, 0.75]]) {
-        out.push({ x: ride.x + lx * c + lz * s, z: ride.z - lx * s + lz * c, r: D.radius * k });
-      }
+      const parts = D.body || [[D.hull.l * 0.7, D.radius * 0.75], [0, D.radius], [-D.hull.l * 0.7, D.radius * 0.75]];
+      for (const [lz, r] of parts) out.push({ x: ride.x + lz * s, z: ride.z + lz * c, r });
       return out;
     },
     summon, board, dismount, nearVehicle,

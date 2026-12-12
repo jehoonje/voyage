@@ -22,17 +22,42 @@ const G = 9.8;
 const DEPLOY_CLEAR = 3.2;            // metres of air under your feet before the wing will open in a fall
 const SHOULDER = 1.02;               // metres above P.y where the risers clip in (seated pose)
 
-/** hanging in the harness: legs out in front, hands up on the brake toggles; the brake side pulls down */
+/** hanging in the harness: legs out in front, hands up on the brake toggles; the brake side pulls down, and the
+ *  body shifts its weight into the turn */
 function flyPose(bank, now) {
   const sway = Math.sin(now * 0.0017) * 0.03;
   const l = Math.max(0, bank) / MAX_BANK, r = Math.max(0, -bank) / MAX_BANK; // which hand is pulling
   return {
-    drop: -0.36, back: -0.05, lean: -0.12, twist: sway - bank * 0.15,
+    drop: -0.36, back: -0.05, lean: -0.12, twist: sway - bank * 0.15, chestRoll: -bank * 0.22, shiftX: bank * 0.04,
     legL: -1.28 + sway, legR: -1.22 - sway, kneeL: 0.75, kneeR: 0.8,
     armLX: -2.5 + 0.9 * r, armRX: -2.5 + 0.9 * l, armLZ: 0.32, armRZ: -0.32,
     elbowL: -0.9 - 0.4 * r, elbowR: -0.9 - 0.4 * l, headX: 0.12,
   };
 }
+
+/* The wing and the pilot hang together as one rig that turns about the risers (the shoulders): bank into a turn
+ * and the canopy swings in while the pilot's legs swing out, with a pendulum's lag and a small overshoot; speed up
+ * and the wing surges ahead of you, brake and you swing forward under it. One rig, so the harness never slides
+ * through the body. */
+const swing = () => ({ r: 0, rv: 0, p: 0, pv: 0 });
+function swingStep(sw, dt, rollT, pitchT) {
+  for (let t = Math.min(dt, 0.25); t > 1e-6; t -= 0.03) {
+    const h = Math.min(t, 0.03);
+    sw.rv += ((rollT - sw.r) * 6.8 - sw.rv * 2.7) * h; // ~2.6 rad/s, a little under-damped: it settles in a swing or two
+    sw.r += sw.rv * h;
+    sw.pv += ((pitchT - sw.p) * 9 - sw.pv * 2.4) * h;
+    sw.p += sw.pv * h;
+  }
+}
+/** the rig's roll and pitch for a bank and a change of airspeed (m/s²), plus a little rough air */
+const rollFor = (bank, now) => -bank * 0.9 + Math.sin(now * 0.0011) * 0.022 + Math.sin(now * 0.0029 + 1.3) * 0.012;
+const pitchFor = (acc, now) => -0.04 + Math.max(-0.28, Math.min(0.28, acc * 0.07)) + Math.sin(now * 0.0013 + 0.4) * 0.012;
+/** pose the rig: the wing about the shoulders, and the pilot (the character root) about the same point */
+function hang(group, PP, sw, hdg) {
+  group.rotation.set(sw.p, hdg, sw.r);
+  PP.tiltX = sw.p; PP.tiltZ = sw.r; PP.tiltPivot = SHOULDER;
+}
+const unhang = (PP) => { if (PP) { PP.tiltX = PP.tiltZ = 0; PP.tiltPivot = 0; } };
 
 export function createGlider({ scene, P, progress, models, fx }) {
   const g = new THREE.Group();
@@ -52,6 +77,7 @@ export function createGlider({ scene, P, progress, models, fx }) {
   };
 
   let active = false, v = 0, vy = 0, hdg = 0, bank = 0, open = 0, launchT = 0;
+  const sw = swing();
 
   const ground = (x, z) => Math.max(sample(x, z).h, WATER_LEVEL);
   const clearance = () => P.y - ground(P.x, P.z);
@@ -77,11 +103,14 @@ export function createGlider({ scene, P, progress, models, fx }) {
     vy = P.grounded ? 0.6 : P.vy; // a run-off launch lifts you clear; a fall keeps its speed until the wing bites
     P.grounded = false; P.jumping = false;
     g.visible = true;
+    // the canopy fills behind you and surges overhead: the rig starts tipped back and swings through
+    Object.assign(sw, swing(), { p: -0.18, pv: vy > 0 ? 0.2 : 0.6 });
     return true;
   }
 
   function land(water) {
     active = false; g.visible = false;
+    unhang(P); // on your feet (or swimming): upright again
     P.vy = 0; P.jumping = false;
     const s = Math.sin(hdg), c = Math.cos(hdg);
     if (water) {
@@ -113,8 +142,9 @@ export function createGlider({ scene, P, progress, models, fx }) {
     hdg += turn * dt;
 
     // airspeed and sink
-    const trim = bar ? BAR : TRIM;
+    const trim = bar ? BAR : TRIM, v0 = v;
     v += (trim - v) * Math.min(1, dt * 0.7);
+    const acc = dt > 0 ? (v - v0) / dt : 0;
     let sink = (bar ? BAR_SINK : SINK) / Math.max(0.6, Math.cos(bank)) ** 2; // load factor in a turn
     // ridge lift: the slope you fly toward pushes air up it
     const s = Math.sin(hdg), c = Math.cos(hdg);
@@ -136,9 +166,10 @@ export function createGlider({ scene, P, progress, models, fx }) {
     if (P.y <= gH + 0.04 && launchT > 0.5) { land(false); return null; }
     if (P.y < gH) P.y = gH; // brushing the hill on the run-off
 
-    // the wing above: over the shoulders, rolled with the bank, a little pitch with speed
+    // the wing above, clipped in at the shoulders; wing and pilot swing as one rig about that point
+    swingStep(sw, dt, rollFor(bank, now), pitchFor(acc, now));
     g.position.set(P.x, P.y + SHOULDER, P.z);
-    g.rotation.set(-0.05 - (v - TRIM) * 0.02, hdg, -bank * 0.9);
+    hang(g, P, sw, hdg);
     const sc = 0.35 + 0.65 * open; // it unfurls as it fills
     g.scale.set(sc, 0.6 + 0.4 * open, 1);
     if (Math.random() < dt * 0.6 && Math.abs(v) > 10) fx.smoke(P.x - s * 0.5, P.y + 0.4, P.z - c * 0.5, 1);
@@ -154,23 +185,29 @@ export function createGlider({ scene, P, progress, models, fx }) {
       const m = models && models.make('paraglider', { fit: 'x', size: 7.47, center: false, ground: true });
       if (m) { m.position.y += -0.65; gg.add(m); }
       scene.add(gg);
-      let lastF = null, bk = 0;
+      let lastF = null, lastV = null, bk = 0, acc = 0, PP = null;
+      const gs = swing();
       return {
-        place(q, dt) {
+        place(q, dt, peerP) {
           if (lastF !== null) { let d = q.f - lastF; d = Math.atan2(Math.sin(d), Math.cos(d)); bk += (Math.max(-0.5, Math.min(0.5, (d / Math.max(dt, 1e-3)) * 0.9)) - bk) * Math.min(1, dt * 3); }
           lastF = q.f;
+          const qv = Number(q.v) || 0; // their airspeed, when it is sent: speeding up or slowing swings the rig
+          if (lastV !== null && dt > 0) acc += ((qv - lastV) / dt - acc) * Math.min(1, dt * 4);
+          lastV = qv;
+          const now = performance.now();
+          swingStep(gs, dt, rollFor(bk, now), pitchFor(acc, now));
           gg.position.set(q.x, q.y + SHOULDER, q.z);
-          gg.rotation.set(-0.05, q.f, -bk * 0.9);
-          return flyPose(bk, performance.now());
+          if (peerP) { PP = peerP; hang(gg, PP, gs, q.f); } else gg.rotation.set(gs.p, q.f, gs.r);
+          return flyPose(bk, now);
         },
         show(on) { gg.visible = on; },
-        dispose() { scene.remove(gg); },
+        dispose() { scene.remove(gg); unhang(PP); },
       };
     },
     /** heading to show on screen while flying (km/h, m/s up or down) */
     get readout() { return active ? { speed: v * 3.6, climb: vy } : null; },
     canDeploy, deploy, update,
     /** stow the wing without landing (a respawn, the title screen) */
-    reset() { active = false; g.visible = false; },
+    reset() { if (active) unhang(P); active = false; g.visible = false; },
   };
 }
