@@ -109,8 +109,8 @@ export function createWeather(scene, { force = null } = {}) {
     release() { if (!force) timer = 60 + Math.random() * 90; },
     /** called with the new state name when the weather turns */
     onChange(f) { listeners.push(f); },
-    /** bio: biome weights at the player; light: env.light (day / night); alt: how high they stand */
-    update(dt, camera, bio, light, alt = 0) {
+    /** bio: biome weights at the player; light: env.light (day / night); alt: how high they stand; sheltered: under a roof of its own (no rain or snow falls in there) */
+    update(dt, camera, bio, light, alt = 0, sheltered = false) {
       t += dt;
       if ((timer -= dt) <= 0) {
         const next = pick();
@@ -164,7 +164,7 @@ export function createWeather(scene, { force = null } = {}) {
         ru.uColor.value.setRGB(0.75, 0.8, 0.88).multiplyScalar(mix(1, 0.35, night));
         ru.uOpacity.value = 0.45;
       }
-      rain.visible = ru.uAmount.value > 0.02;
+      rain.visible = !sheltered && ru.uAmount.value > 0.02;
 
       const fu = flakeMat.uniforms, isDust = out.dust > out.snow;
       fu.uCam.value.copy(camera.position); fu.uTime.value = t;
@@ -177,7 +177,7 @@ export function createWeather(scene, { force = null } = {}) {
         fu.uSize.value = 42 * Math.min(devicePixelRatio, Q.pixelRatio); fu.uAmount.value = out.snow;
         fu.uColor.value.setRGB(1, 1, 1).multiplyScalar(mix(1, 0.55, night)); fu.uOpacity.value = 0.9;
       }
-      flakes.visible = fu.uAmount.value > 0.02;
+      flakes.visible = !sheltered && fu.uAmount.value > 0.02;
       return out;
     },
   };

@@ -726,6 +726,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     if (inIgloo) roomLight.position.set(inIgloo.x, inIgloo.y + Math.min(2.2, inIgloo._in.r * 0.6), inIgloo.z);
     else if (cabin.placed) { const l = cabin.lightAt(); roomLight.position.set(l.x, l.y, l.z); }
     roomK += ((inIgloo || cabin.placed ? 1 : 0) - roomK) * Math.min(1, dt * 4);
+    roomLight.distance = inIgloo ? 9 : 15;
     roomLight.intensity = roomK * (inIgloo ? 3.5 + 5 * nt : cabin.lightK * (1.6 + 3.4 * nt));
     roomLight.visible = roomK > 0.01;
     for (const rec of [mine.house, mine.igloo, ...others.values()]) {
@@ -995,6 +996,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     /** solid circles for the walker */
     /** the lowest roof over (x, z) (world y), or Infinity: a jump stops under it (physics.setCeilings) */
     ceilingAt(x, z) {
+      if (cabin.placed) return cabin.ceilingAt(x, z);
       let best = Infinity;
       for (const rec of [mine.house, ...others.values()]) {
         if (!rec || !rec.ceils || !rec.ceils.length || Math.abs(rec.x - x) > 9 || Math.abs(rec.z - z) > 9) continue;
@@ -1005,11 +1007,18 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     },
     colliders() {
       const out = [];
-      if (cabin.placed) cabin.colliders(cabin.inside, out);
+      if (cabin.placed) return out; // (the room's own walls come through indoorSolids)
       for (const rec of [mine.house, mine.igloo, ...others.values()]) {
         if (!rec || !rec.solids || Math.abs(rec.x - P.x) > 14 || Math.abs(rec.z - P.z) > 14) continue;
         for (const s of rec.solids) out.push(s);
       }
+      return out;
+    },
+    /** the room you are in, if it is a room of its own (the cabin's): its walls, floor and furniture, and nothing outside counts */
+    indoorSolids() {
+      if (!cabin.placed) return null;
+      const out = [];
+      cabin.colliders(cabin.inside, out);
       return out;
     },
     /** after a save loads: put back your house and igloo, and keep their plots clear */

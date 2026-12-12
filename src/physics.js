@@ -17,13 +17,14 @@ export function createPhysics(world, fires) {
   let hulls = null; // () => [{x, z, r}]: raft hulls you walk into but cannot stand on
   let statics = null; // () => [{x, z, r, top}]: fixed walls (mine walls, door posts)
   let ceilings = null; // (x, z) => the underside of a roof over here (world y), or Infinity
+  let indoors = null; // () => the walls of a room you are inside (and nothing of the world outside), or null
 
   /**
    * Hulls are low: a walker or swimmer is pushed off them from any height, and
    * nobody stands on a hull by walking — a raft is boarded with E (see raft.board).
    */
   function collideHulls(P) {
-    if (!hulls || P.riding) return;
+    if (!hulls || P.riding || (indoors && indoors())) return;
     for (const s of hulls()) {
       const dx = P.x - s.x, dz = P.z - s.z, rr = s.r + RADIUS, d2 = dx * dx + dz * dz;
       if (d2 >= rr * rr) continue;
@@ -36,9 +37,12 @@ export function createPhysics(world, fires) {
   }
 
   function collide(P) {
-    world.solidsNear(P.x, P.z, solids);
-    for (const f of fires.colliders()) solids.push(f);
-    if (statics) for (const s of statics()) if (Math.abs(s.x - P.x) < 4 && Math.abs(s.z - P.z) < 4) solids.push(s);
+    const room = indoors && indoors();
+    if (room) { solids.length = 0; for (const s of room) solids.push(s); } else {
+      world.solidsNear(P.x, P.z, solids);
+      for (const f of fires.colliders()) solids.push(f);
+      if (statics) for (const s of statics()) if (Math.abs(s.x - P.x) < 4 && Math.abs(s.z - P.z) < 4) solids.push(s);
+    }
     let support = -Infinity;
     for (const s of solids) {
       const dx = P.x - s.x, dz = P.z - s.z, rr = s.r + RADIUS, d2 = dx * dx + dz * dz;
@@ -64,6 +68,8 @@ export function createPhysics(world, fires) {
     setStatics(fn) { statics = fn; },
     /** roofs to bump your head on: a function (x, z) → the height of the roof's underside there, or Infinity */
     setCeilings(fn) { ceilings = fn; },
+    /** a room of its own (the cabin's): a function returning its walls while you are in it, else null — the world outside is skipped */
+    setIndoors(fn) { indoors = fn; },
     jump(P) {
       if (!P.grounded || P.swim) return false;
       P.vy = JUMP_V; P.grounded = false; P.jumping = true;

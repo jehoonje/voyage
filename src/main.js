@@ -74,6 +74,7 @@ import { createHunting } from './hunting.js';
 import { createRadio } from './radio.js';
 import { createCoffee } from './coffee.js';
 import { createHomes, TIERS, costText, tierCost, PLOT_R, FREE_BUILD } from './homes.js';
+import { MAX_ITEMS } from './cabin.js';
 import { createIglooGame } from './igloo.js';
 import { createTrade, createPlayerCard } from './trade.js';
 import { createAskBar } from './askbar.js';
@@ -382,6 +383,7 @@ bots.setRafts(raft); // a bot may hop on your raft now and then
 fishing.setBoat(raft); // and you can fish from one lying still
 models.onWaiting((n) => { let on = false; try { on = started; } catch { /* not yet */ } appWaiting(on ? n : 0); }); // a model the game waits on: a small note in the app
 const glider = createGlider({ scene, P, progress, models, fx }); // paragliding from Lv.8
+const canGlide = () => !homes.cabin.placed && glider.canDeploy(); // (never off a floor up in the house's room)
 // level-gated rides (V or the Ride panel): a scooter, a buggy, a hovercraft (see vehicles.js)
 const vehicles = createVehicles({ scene, P, progress, world, fires, fx, build: work, mountOnSummon: true }); // called behind the gauge, ridden at once, stowed on stepping off
 physics.setHulls(() => [...raft.colliders(), ...vehicles.colliders()]); // a raft and a parked ride are things you walk into
@@ -499,6 +501,7 @@ async function syncMyHomes() {
   }
 }
 physics.setStatics(() => [...mines.colliders(), ...ruins.colliders(), ...lookouts.colliders(), ...automaton.colliders(), ...camp.colliders(), ...homes.colliders()]); // walls, columns, automaton, tent and telescope, homes
+physics.setIndoors(() => homes.indoorSolids()); // (in the house's room nothing of the world outside is in the way)
 physics.setCeilings((x, z) => homes.ceilingAt(x, z)); // (roofs: a jump bumps its head under the eaves, not through)
 // the first visit: a short walk through the basics before any sign-in, then a reel of what else is out there
 const tour = createTour({
@@ -637,7 +640,7 @@ const input = createInput({
     if (driverView.locked || feedback.active || bottles.busy) return;
     if (tour.blocking || !tour.allows('jump') || hunting.scoped || hunting.down) return;
     if (work.busy) return work.cancel('Stopped by hand');
-    if (!P.grounded && glider.canDeploy()) { glider.deploy(); refreshContext(); return; } // in the air, high enough: open the wing
+    if (!P.grounded && canGlide()) { glider.deploy(); refreshContext(); return; } // in the air, high enough: open the wing
     if (glider.active) return;
     if (vehicles.riding) { if (vehicles.hop()) { sfx.play('jump', { jitter: 0.08 }); buzz('light'); } return; } // only the kick scooter hops
     if (!actions.busy && !raft.aboard && !camp.busy && !camp.observing && !lookouts.holding && !homes.holding) { const was = P.grounded; physics.jump(P); if (P.vy > 0 || !P.grounded) { tour.event('jump'); if (was) sfx.play('jump', { jitter: 0.08 }); } }
@@ -781,7 +784,7 @@ function refreshContext() {
   nearProp = null; nearOre = null; nearRune = null; nearCarcass = null;
   if (hunting.scoped || hunting.down) { /* the scope has its own buttons; down, nothing */ }
   else if (glider.active) { /* flying: the stick steers, Run is the speed bar, the ground lands you */ }
-  else if (!P.grounded && glider.canDeploy()) { mode = 'glide'; label = tt('Paraglide'); }
+  else if (!P.grounded && canGlide()) { mode = 'glide'; label = tt('Paraglide'); }
   else if (raft.busy) { /* lashing logs together: no other action while the hands are full */ }
   else if (lookouts.scoping) { mode = 'scopeOff'; label = tt('Step back'); }
   else if (lookouts.lying) { mode = 'getUp'; label = tt('Get up'); }
@@ -855,13 +858,13 @@ function refreshContext() {
   const others = [];
   if (mode && MULTI_OK.has(mode) && !tour.active && P.grounded && !actions.busy && !actions.sitting) {
     if (homeOpt) others.push(homeOpt);
-    if (glider.canDeploy()) others.push(['glide', tt('Paraglide')]);
+    if (canGlide()) others.push(['glide', tt('Paraglide')]);
     if (hunting.canAim()) others.push(['aim', tt('Aim')]);
   }
   ctxOpts = others.length || mode === 'sea' ? [[mode, label], ...others] : [];
   if (others.length) { label = ctxOpts.map((o) => o[1]).join(' · '); mode = 'multi'; }
   if (mode !== 'sea' && mode !== 'multi' && !seaMenu.hidden) setSeaMenu(false); // walked away
-  if (!mode && glider.canDeploy()) { mode = 'glide'; label = tt('Paraglide'); } // at the top of a slope, facing down it
+  if (!mode && canGlide()) { mode = 'glide'; label = tt('Paraglide'); } // at the top of a slope, facing down it
   if (!mode && !actions.busy && hunting.canAim()) { mode = 'aim'; label = tt('Aim'); } // in a hunting ground with the rifle
   const lbl = mode + label;
   if (lbl !== ctxMode) { ctxMode = lbl; ctxBtn.hidden = !mode; ctxBtn.textContent = label; ctxBtn.dataset.mode = mode; }
@@ -1086,7 +1089,7 @@ cabinBar.innerHTML = '<button type="button" data-cb="turn"></button><button type
 document.body.appendChild(cabinBar);
 function renderCabinMenu() {
   const { all, rows } = homes.cabin.counts();
-  cabinMenu.innerHTML = `<div class="hm-head"><b>${esc(tt('Decorate'))}</b><small>${esc(tt('{n} of {max} pieces', { n: all, max: 24 }))}</small></div>`
+  cabinMenu.innerHTML = `<div class="hm-head"><b>${esc(tt('Decorate'))}</b><small>${esc(tt('{n} of {max} pieces', { n: all, max: MAX_ITEMS }))}</small></div>`
     + rows.map((r) => `<div class="cm-row"><button type="button" class="mi" data-ck="${r.key}"${r.n >= r.max || all >= 24 ? ' disabled' : ''}><b>${esc(tt(r.name))}</b><small>${esc(r.n ? tt('{n} of {max} in the room', { n: r.n, max: r.max }) : tt('Place one'))}</small></button>`
       + (r.n ? `<button type="button" class="cm-away" data-away="${r.key}">${esc(tt('Put away'))}</button>` : '') + '</div>').join('');
 }
@@ -2190,8 +2193,8 @@ function step(now) {
   let pitchNow = cam.pitch + (Math.max(cam.pitch, 0.66) - cam.pitch) * placeView;
   let distNow = cam.dist + (Math.max(cam.dist, homes.placing === 'igloo' ? 11 : 17) - cam.dist) * placeView;
   if (homes.roomSnap) { iglooSnap = true; const y = homes.cabin.snapYaw; if (y !== null) cam.yaw = y; } // (stood in the house's room behind the dark, or back out of it)
-  pitchNow += (Math.min(Math.max(pitchNow, -0.05), roomWide ? 0.55 : 0.38) - pitchNow) * iglooView; // (the house's room is bigger: a little further back, a little higher)
-  distNow += (Math.min(Math.max(distNow, roomWide ? 1.8 : 1.5), roomWide ? 3.0 : 2.3) - distNow) * iglooView;
+  pitchNow += (Math.min(Math.max(pitchNow, -0.05), roomWide ? 0.62 : 0.38) - pitchNow) * iglooView; // (the house's room is bigger: a little further back, a little higher)
+  distNow += (Math.min(Math.max(distNow, roomWide ? 2.0 : 1.5), roomWide ? 4.2 : 2.3) - distNow) * iglooView;
   // below the horizon the camera stays low behind the hiker and tilts up toward the sky instead of digging into the ground
   const up = Math.max(0, -pitchNow) / -PITCH_MIN; // 0..1 how far we're looking up
   const orbit = pitchNow > 0 ? pitchNow : pitchNow * 0.25;
@@ -2242,12 +2245,13 @@ function step(now) {
   radio.update();
   trade.update(dt);
   { const riding = vehicles.riding || raft.aboard; if (riding !== wasRiding) { wasRiding = riding; if (riding) radio.rideOn(); else radio.rideOff(); } }
-  if (seasons) seasons.update(dt, P.x, P.y, P.z);
+  const indoors = homes.cabin.placed, standY = indoors ? homes.cabin.groundY : P.y; // (the house's room is a room of its own up above: the weather and the world go by the house itself)
+  if (seasons) seasons.update(dt, P.x, standY, P.z);
   updateBio(dt, P.x, P.z);
-  const sky = weather.update(dt, camera, bio, env.light, P.y);
+  const sky = weather.update(dt, camera, bio, env.light, standY, indoors);
   env.follow(worldTime()); // one shared clock for every player
   env.update(dt, now, P.x, P.z, P.y, camera, bio, sky);
-  ambience.update(dt, now, camera, P.x, P.y, P.z, bio, env.light, sky, env.sun);
+  ambience.update(dt, now, camera, P.x, standY, P.z, bio, env.light, sky, env.sun);
   fish.update(dt, P);
   fires.setNight(env.light.night);
   const lampGlow = lamp.k > 0 ? Object.assign(lampLight, { x: P.x, y: P.y + 0.9, z: P.z, strength: 4.5 * lamp.k * env.light.night + 1.5 * lamp.k }) : null;
@@ -2264,8 +2268,9 @@ function step(now) {
   progress.explore(P.x, P.z);
   if (map.open && mag > 0) map.request();
   lastFrameAt = performance.now();
+  const seen = homes.cabin.netPos(); // (in the house's room: the others see you in the cabin itself)
   net.update(dt, netState = {
-    x: P.x, y: P.y, z: P.z, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: actions.sitting, fishing: fishing.active && fishing.state !== 'trophy',
+    x: seen ? seen.x : P.x, y: seen ? seen.y : P.y, z: seen ? seen.z : P.z, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: actions.sitting, fishing: fishing.active && fishing.state !== 'trophy',
     md: vehicles.rideKind ? 'r:' + vehicles.rideKind : raft.aboard && raft.raft ? `b:${raft.raft.kind}:${raft.seat}${raft.raft.remote ? ':p:' + raft.raft.remote.id : ''}` : glider.active ? 'g' : '',
   });
   automaton.update(dt);
