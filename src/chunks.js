@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { hash2, vnoise } from './noise.js';
 import { sample, biome, groundColor, splat, weights, autumnAt, winterAt } from './world.js';
 import { createTerrainMaterial } from './terrainMaterial.js';
-import { TYPES, TINT, TREE_MAT, pickVegetation } from './vegetation.js';
+import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation } from './vegetation.js';
 import { useTreeMaterials } from './glb.js';
 import { compileFor } from './warm.js';
 
@@ -18,6 +18,9 @@ const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)
 const WINTER_KIND = { pine: 'snowpine', broad: 'snowpine', birch: 'snowpine', willow: 'snowpine', jungle: 'snowpine', rock: 'snowrock' };
 const WINTER_SLEEP = new Set(['bush', 'fern', 'bigleaf', 'palm']);
 const SEG = 32, RADIUS = CHUNK_RADIUS, R1 = CHUNK_RADIUS + 1, STEP = CHUNK / SEG, VEG_GRID = 4;
+/** the tall wood throws shadows only from chunks this close to yours (in chunks, rows and columns); the sun's
+ *  shadow box (sky.js, 40-55 m) barely reaches further, so only its outer strip loses them */
+const NEAR = 1;
 /** collider radius per type, before instance scale: the trunk as it stands at body height, flare included —
  *  the jungle giant's root flare and buttress fins reach about a metre out, so its circle covers them */
 const SHADOW_TALL = 24, SHADOW_SPREAD = 10; // m: the tallest thing a chunk grows above its ground, and how far a crown leans out
@@ -191,7 +194,9 @@ export class ChunkManager {
         geo.setAttribute('aFade', new THREE.InstancedBufferAttribute(new Float32Array(cnt).fill(1), 1));
         const im = new THREE.InstancedMesh(geo, mat, cnt);
         im.frustumCulled = false; // culled per chunk instead
-        im.castShadow = true;
+        // what it may throw shadows as (cull decides when, see _dress): the wood only close by, ground cover never
+        im.userData.shadow = LOW_GROWTH.has(t) ? 'never' : TALL.has(t) ? 'near' : 'always';
+        im.castShadow = im.userData.shadow !== 'never';
         if (mat.userData.depth) im.customDepthMaterial = mat.userData.depth; // leaf-shaped shadows
         for (let q = 0; q < cnt; q++) {
           const rr = L[q * 6 + 3], P = PROPS[t], sc = P ? P[1] + rr * P[2] : 0.75 + rr * 0.6;
@@ -476,6 +481,7 @@ export class ChunkManager {
     this._pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this._frustum.setFromProjectionMatrix(this._pm);
     let shown = false;
+    const ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK);
     for (const c of this.chunks.values()) {
       // made ahead of you: out of sight until you reach it; then into view one a frame (each one's buffers go up to
       // the graphics card the first time it is drawn, so a whole row of them coming in at once would stall a frame)
@@ -499,7 +505,17 @@ export class ChunkManager {
         const e = box.ext + 2;
         cast = u1 > -e && u0 < e && v1 > -e && v0 < e;
       }
-      if (cast !== c.cast) { c.cast = cast; for (const m of c.meshes) m.castShadow = cast; }
+      const near = Math.abs(c.cx - ccx) <= NEAR && Math.abs(c.cz - ccz) <= NEAR;
+      if (cast !== c.cast || near !== c.near) { c.cast = cast; c.near = near; this._dress(c); }
+    }
+  }
+
+  /** which of a chunk's plants go into the shadow maps: none outside the sun's box; inside it the rocks and the
+   *  like always, the tall wood only from chunks near you, ground cover never */
+  _dress(c) {
+    for (const m of c.meshes) {
+      const s = m.userData.shadow;
+      m.castShadow = c.cast && s !== 'never' && (s !== 'near' || c.near);
     }
   }
 }

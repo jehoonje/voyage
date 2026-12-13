@@ -114,6 +114,11 @@ export const TINT = {
   dry: [1.2, 0.86, 0.5], fern: [0.95, 1.05, 0.9], bigleaf: [1, 1.05, 0.95],
 };
 
+/** ground cover: low plants whose shadows are not worth the alpha-cutout pass (chunks.js leaves them out of it) */
+export const LOW_GROWTH = new Set(['bush', 'fern', 'bigleaf', 'dryshrub']);
+/** the tall wood: throws shadows only from chunks close to you (chunks.js NEAR) */
+export const TALL = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'birch', 'willow']);
+
 /** each type: list of [geometry, material, tintKey?] parts sharing one transform */
 export const TYPES = {
   pine: [[G.pineTrunk, M.bark], [G.pineLeaves, M.pine, 'pine']],

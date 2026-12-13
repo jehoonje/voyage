@@ -102,5 +102,39 @@ const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
   ok('...holding only its own fade buffer as it goes (the shared models stay on the graphics card)', seen.every(([k, idx]) => k.length === 1 && k[0] === 'aFade' && idx === null));
 }
 
+/* ---------- which plants go into the shadow maps ---------- */
+{
+  const { LOW_GROWTH, TALL } = await import('../src/vegetation.js');
+  const cm = new ChunkManager(new THREE.Scene());
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 2000);
+  const kindOf = new Map(); // mesh -> what grows there
+  let ground = 0, tallNear = 0, tallFar = 0, other = 0, wrong = 0;
+  for (const [x, z] of [[20, 20], [3000, -1800], [-2400, 900], [700, 4100]]) {
+    cm.update(x, z, true);
+    camera.position.set(x, 200, z); camera.lookAt(x, 0, z + 1); camera.updateMatrixWorld();
+    const all = { focus: new THREE.Vector3(x, 0, z), lx: new THREE.Vector3(1, 0, 0), ly: new THREE.Vector3(0, 0, 1), ext: 1e6 };
+    cm.cull(camera, x, z, all);
+    const ccx = Math.floor(x / CHUNK), ccz = Math.floor(z / CHUNK);
+    for (const c of cm.chunks.values()) {
+      if (!c.group.visible) continue; // (a hidden chunk draws nothing, shadows included)
+      const near = Math.abs(c.cx - ccx) <= 1 && Math.abs(c.cz - ccz) <= 1;
+      for (const m of c.meshes) {
+        const s = m.userData.shadow;
+        if (s === 'never') { ground++; if (m.castShadow) wrong++; }
+        else if (s === 'near') { if (near) tallNear++; else tallFar++; if (m.castShadow !== near) wrong++; }
+        else { other++; if (!m.castShadow) wrong++; }
+      }
+    }
+    // outside the sun's box nothing throws, as before
+    const none = { focus: new THREE.Vector3(x + 1e5, 0, z), lx: new THREE.Vector3(1, 0, 0), ly: new THREE.Vector3(0, 0, 1), ext: 10 };
+    cm.cull(camera, x, z, none);
+    for (const c of cm.chunks.values()) if (c.group.visible) for (const m of c.meshes) if (m.castShadow) wrong++; // (a hidden chunk draws nothing)
+    cm.dropAll();
+  }
+  ok('ground cover, tall wood near and far, and rocks all turn up', ground > 0 && tallNear > 0 && tallFar > 0 && other > 0, `${ground} ground cover, ${tallNear}+${tallFar} tall, ${other} other`);
+  ok('ground cover never throws a shadow; tall wood only from the chunks next to yours; the rest as before', wrong === 0, `${wrong} wrong`);
+  ok('the sets cover what they mean to', LOW_GROWTH.has('fern') && LOW_GROWTH.has('bush') && TALL.has('jungle') && !TALL.has('rock'));
+}
+
 console.log(failed ? `\n${failed} failed` : '\nall passed');
 process.exit(failed ? 1 : 0);
