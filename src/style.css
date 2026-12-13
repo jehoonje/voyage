@@ -961,6 +961,15 @@ body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#compass,#place,#sta
 #hookBtn.ready svg{opacity:1;stroke:var(--amber)}
 #hookBtn.on{background:var(--amber);border-color:var(--amber)}
 #hookBtn.on svg{stroke:#0a0a0a;opacity:1}
+#hookBtn .hk-drop,#hookBtn.drop .hk-hook{display:none}
+#hookBtn.drop .hk-drop{display:block;opacity:1}
+#hookBtn.drop{border-color:#fff;background:rgba(10,10,10,.5)}
+/* a hard landing: the edges of the screen go dark and soft, and clear over the five seconds you are slowed */
+#daze{position:fixed;inset:0;z-index:37;pointer-events:none;opacity:0;
+  background:radial-gradient(ellipse at center,rgba(20,14,8,0) 38%,rgba(20,14,8,.5) 72%,rgba(10,6,2,.82) 100%)}
+#daze.on{animation:daze var(--daze,5s) ease-in forwards}
+@keyframes daze{0%{opacity:1;backdrop-filter:blur(2.5px)}6%{opacity:.95}14%{opacity:1}40%{opacity:.7;backdrop-filter:blur(1px)}100%{opacity:0;backdrop-filter:blur(0)}}
+@media (prefers-reduced-motion:reduce){#daze.on{animation-duration:var(--daze,5s);animation-timing-function:linear}}
 #jumpBtn{width:76px;height:76px;font-size:16px}
 @media (min-height:501px){
   #jumpBtn{right:calc(18px + var(--sr));bottom:calc(50px + var(--sb))}

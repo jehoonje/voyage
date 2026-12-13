@@ -543,7 +543,7 @@ export default {
   'Wants to be friends': '친구 요청을 보냈어요',
   'Waiting for an answer': '수락을 기다리는 중',
   'Accept': '수락',
-  'Grapple': '와이어 훅', 'Now you can use the grapple · tap the hook over Run near trees': '이제 와이어 훅을 쓸 수 있어요 · 나무 근처에서 달리기 위 갈고리 버튼을 누르세요',
+  'Grapple': '와이어 훅', 'Let go of the wing': '날개 놓기', 'Now you can use the grapple · tap the hook over Run near trees': '이제 와이어 훅을 쓸 수 있어요 · 나무 근처에서 달리기 위 갈고리 버튼을 누르세요',
   'Decline': '거절',
   'Remove friend': '친구 삭제',
   'Remove': '삭제',

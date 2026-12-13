@@ -246,6 +246,14 @@ export function createGlider({ scene, P, progress, models, fx, obstacles = null 
     /** heading to show on screen while flying (km/h, m/s up or down) */
     get readout() { return active ? { speed: v * 3.6, climb: vy } : null; },
     canDeploy, deploy, update,
+    /** let go of the wing in the air (Lv.20, the button over Run): you fall from here, carrying the wing's speed */
+    drop() {
+      if (!active) return false;
+      unhang(P); active = false; g.visible = false;
+      P.grounded = false; P.jumping = true; P.vy = Math.min(P.vy, 0);
+      buzz('medium');
+      return true;
+    },
     /** stow the wing without landing (a respawn, the title screen) */
     reset() { if (active) unhang(P); active = false; g.visible = false; },
   };

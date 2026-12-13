@@ -250,6 +250,21 @@ function createSfx() {
       const ng = ctx.createGain(), f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900; ng.gain.value = 0.5;
       n.buffer = nb; n.connect(f).connect(ng).connect(out); n.start(t);
     },
+    /** a hard landing from a height: a deep body-thud into the ground, a crunch of earth under it (k 0..1: how hard) */
+    thud(k = 0.8) {
+      if (!ctx || !on || ctx.state !== 'running') return;
+      const t = ctx.currentTime, out = ctx.createGain();
+      out.gain.value = (0.6 + 0.4 * k) * 3.2; out.connect(master);
+      const low = ctx.createOscillator(), lg = ctx.createGain();
+      low.type = 'sine'; low.frequency.setValueAtTime(120, t); low.frequency.exponentialRampToValueAtTime(36, t + 0.3);
+      lg.gain.setValueAtTime(0.0001, t); lg.gain.exponentialRampToValueAtTime(1, t + 0.006); lg.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+      low.connect(lg).connect(out); low.start(t); low.stop(t + 0.45);
+      const len = Math.floor(ctx.sampleRate * 0.32), nb = ctx.createBuffer(1, len, ctx.sampleRate), d = nb.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.07));
+      const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), ng = ctx.createGain();
+      f.type = 'bandpass'; f.frequency.value = 420; f.Q.value = 0.8; ng.gain.value = 0.9;
+      n.buffer = nb; n.connect(f).connect(ng).connect(out); n.start(t);
+    },
     /** a bed's wanted level this frame (0..1, already counting distance if it has a place) */
     loop(name, level, rate = 1) {
       const S = SOUNDS[name];

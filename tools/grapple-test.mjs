@@ -126,7 +126,7 @@ if (spot) {
 /* ---------- in the game ---------- */
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 ok('a small round button over Run', /<button id="runBtn"[^\n]*\n\s*<button id="hookBtn" class="hud act-btn"/.test(html) && /function placeHookBtn\(\)/.test(main));
-ok('shown from Lv.20, on foot', /hookBtn\.hidden = !grapple\.unlocked \|\| !grappleOk\(onFoot\);/.test(main));
+ok('shown from Lv.20, on foot (and on the wing, to let go of it)', /hookBtn\.hidden = !grapple\.unlocked \|\| !\(grappleOk\(onFoot\) \|\| dropMode\);/.test(main));
 ok('Q on a keyboard', /e\.code === 'KeyQ'[^\n]*fireGrapple\(\)/.test(main));
 ok('Jump on the wire lets go', /if \(grapple\.busy\) \{ grapple\.release\(4\); return; \}/.test(main));
 ok('aimed where you push the stick, else where the camera looks', /grappleAim = Math\.hypot\(wx, wz\) > 0\.2 \? \[wx, wz\] : \[-Math\.sin\(cam\.yaw\), -Math\.cos\(cam\.yaw\)\];/.test(main));

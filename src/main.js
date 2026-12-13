@@ -38,6 +38,7 @@ import { createFishing, SPECIES } from './fishing.js';
 import { createRafts, BOATS } from './raft.js';
 import { createGlider } from './glider.js';
 import { createGrapple, GRAPPLE_LVL } from './grapple.js';
+import { createFalls, DAZE_SECS } from './falls.js';
 import { createVehicles, VEHICLES } from './vehicles.js';
 import { models } from './glb.js';
 import { createMines, sitesNear as mineSites } from './mines.js';
@@ -779,7 +780,7 @@ function noteVisit() {
 
 /** put the player down at (x, z) facing `face`, the camera behind them, the land around already built */
 function placeAt(x, z, face) {
-  grapple.reset();
+  grapple.reset(); falls.reset();
   P.x = x; P.z = z; P.y = Math.max(sample(x, z).h, SWIM_Y); P.vx = P.vz = P.vy = 0; P.face = face;
   P.swim = false; P.grounded = true; P.riding = false;
   cam.yaw = face + Math.PI; cam.pitch = 0.3; cam.dist = cam.cur = 8.5;
@@ -2158,6 +2159,7 @@ const grappleOk = (onFoot) => onFoot && started && !P.swim && !actions.busy && !
   && !tour.active && !homes.cabin.placed && !fishing.active && !feedback.active;
 function fireGrapple() {
   if (!grapple.unlocked) return;
+  if (glider.active) { if (glider.drop()) { falls.startAt(P.y); refreshContext(); } return; } // on the wing: let go of it, and fall
   if (!grappleOk(!(raft.aboard || vehicles.riding || glider.active || lookouts.holding || homes.holding))) return;
   if (!grapple.fire(grappleAim[0], grappleAim[1])) { sfx.play('menuDenied', { jitter: 0 }); buzz('light'); } // no tree in reach
 }
@@ -2173,6 +2175,18 @@ function placeHookBtn() {
 addEventListener('resize', () => requestAnimationFrame(placeHookBtn));
 onFit(() => requestAnimationFrame(placeHookBtn));
 setInterval(() => { if (!hookBtn.hidden) placeHookBtn(); }, 1000);
+
+/* a hard landing (falls.js): a thud, a burst of dust, the edges of the screen dark, and slow for a while */
+const dazeEl = document.getElementById('daze');
+const falls = createFalls(P, hardLanding);
+function hardLanding(h) {
+  P.vx *= 0.15; P.vz *= 0.15; P.land = 1;
+  fx.dust(P.x, P.y, P.z);
+  sfx.thud(Math.min(1, (h - 8) / 20 + 0.5));
+  buzz('heavy');
+  dazeEl.style.setProperty('--daze', DAZE_SECS + 's');
+  dazeEl.classList.remove('on'); void dazeEl.offsetWidth; dazeEl.classList.add('on');
+}
 
 function step(now) {
   requestAnimationFrame(step);
@@ -2253,7 +2267,7 @@ function step(now) {
   if (actions.busy) { P.vx *= 0.8; P.vz *= 0.8; }
   const wasSwim = P.swim;
   const perks = progress.perks;
-  P.pace = paceFor(progress.state.lvl) * (1 + progress.buff('speed').k) * crafting.bonus('boots');
+  P.pace = paceFor(progress.state.lvl) * (1 + progress.buff('speed').k) * crafting.bonus('boots') * falls.pace; // (dazed after a hard landing: slow, coming back)
   // snow underfoot: slippery on a slope until you've earned crampons (several snowfields found)
   P.grip = biome(sample(P.x, P.z)) === 'snow' && winterAt(P.x, P.z) < 0.5 ? (progress.crampons ? 'spikes' : 'slick') : null; // a snowy meadow isn't an icy peak
   P.runPace = runPaceFor(store.mode === 'account' ? store.uid : null, perks.run, P.swim); P.swimPace = perks.swim; // the admin runs twice as fast
@@ -2277,8 +2291,12 @@ function step(now) {
   grapple.pre(dt, grappleAim[0], grappleAim[1], wx, wz, grappleOk(onFoot));
   const ph = !onFoot ? { impact: 0, splash: 0 } : physics.step(P, dt, wx, wz, inp.run && !actions.busy);
   grapple.post();
-  hookBtn.hidden = !grapple.unlocked || !grappleOk(onFoot);
-  hookBtn.classList.toggle('ready', grapple.ready); hookBtn.classList.toggle('on', grapple.busy);
+  // on the wing (Lv.20) the same button lets go of it
+  const dropMode = glider.active && grapple.unlocked && !tour.active;
+  hookBtn.hidden = !grapple.unlocked || !(grappleOk(onFoot) || dropMode);
+  if (hookBtn.classList.contains('drop') !== dropMode) { hookBtn.classList.toggle('drop', dropMode); hookBtn.setAttribute('aria-label', tt(dropMode ? 'Let go of the wing' : 'Grapple')); }
+  hookBtn.classList.toggle('ready', !dropMode && grapple.ready); hookBtn.classList.toggle('on', !dropMode && grapple.busy);
+  falls.update(dt, onFoot && !glider.active && !grapple.busy, tour.active);
   if (flying && !glider.active) refreshContext(); // just landed
   if (wasSwim && !P.swim && P.grounded && P.y - SWIM_Y > 0.35) { // reached a bank: haul out
     hero.edge(P.y - SWIM_Y); P.vx *= 0.2; P.vz *= 0.2;
