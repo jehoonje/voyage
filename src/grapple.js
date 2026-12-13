@@ -25,8 +25,9 @@ const G_WIRE = 15;                   // m/s²: your weight on the wire
 const STEER_A = 16;                  // m/s²: the stick, pushing you about on the wire
 const HOLD = 3;                      // s: the longest one wire holds before it lets go
 const ANCHOR = 0.62;                 // how far up the tree the hook bites (share of its height; 9 m at most)
-const HIP = 1.0;                     // m above P.y where the wire clips on
+export const HIP = 1.35;             // m above P.y where the wire is held: the hands, up over the head (the hang clip)
 const LET_GO_KICK = 5.5;             // m/s up as you let go by the tree
+export const THROW_LEAD = 0.18;      // s: the arm's swing (the throw clip) before the hook leaves the hand
 
 export function createGrapple({ scene, P, world, progress, fx, sfx, buzz = () => {} }) {
   /* ---------- the wire and the hook, drawn ---------- */
@@ -43,7 +44,8 @@ export function createGrapple({ scene, P, world, progress, fx, sfx, buzz = () =>
   scene.add(mark);
 
   const trees = [];
-  let state = 'idle'; // idle · flying (the hook on its way) · hooked
+  let state = 'idle'; // idle · winding (the arm swings) · flying (the hook on its way) · hooked
+  let windT = 0;
   let anchor = null, tree = null, len = 0, flyT = 0, flyDur = 0, heldT = 0, lookT = 0, aimed = null, cool = 0;
   const from = new THREE.Vector3(), to = new THREE.Vector3(), tip = new THREE.Vector3();
 
@@ -101,6 +103,8 @@ export function createGrapple({ scene, P, world, progress, fx, sfx, buzz = () =>
     /** a tree is in reach, where you aim (the button lights up) */
     get ready() { return !!aimed && state === 'idle'; },
     get hooked() { return state === 'hooked'; },
+    /** the arm is swinging to throw (the throw clip plays) */
+    get winding() { return state === 'winding'; },
     get busy() { return state !== 'idle'; },
     /** for checking: where the hook is, and how long the wire is */
     get debug() { return { state, anchor: anchor && { ...anchor }, len, tree: tree && tree.key }; },
@@ -113,10 +117,7 @@ export function createGrapple({ scene, P, world, progress, fx, sfx, buzz = () =>
       const got = pick(ax, az) || aimed;
       if (!got) return false;
       tree = got.t; anchor = got.a;
-      const d = Math.hypot(anchor.x - P.x, anchor.y - (P.y + HIP), anchor.z - P.z);
-      state = 'flying'; flyT = 0; flyDur = d / HOOK_V; heldT = 0;
-      wire.visible = hookHead.visible = true; mark.visible = false;
-      if (sfx) sfx.play('fishCast', { rate: 1.35, vol: 0.9 });
+      state = 'winding'; windT = 0; heldT = 0; mark.visible = false; // the arm swings first; the hook leaves at THROW_LEAD
       buzz('light');
       return true;
     },
@@ -140,6 +141,16 @@ export function createGrapple({ scene, P, world, progress, fx, sfx, buzz = () =>
         return;
       }
       mark.visible = false;
+      if (state === 'winding') {
+        windT += dt;
+        P.face = Math.atan2(anchor.x - P.x, anchor.z - P.z); // turned to the tree as you throw
+        if (windT < THROW_LEAD) return;
+        const d = Math.hypot(anchor.x - P.x, anchor.y - (P.y + HIP), anchor.z - P.z);
+        state = 'flying'; flyT = 0; flyDur = d / HOOK_V;
+        wire.visible = hookHead.visible = true;
+        if (sfx) sfx.play('fishCast', { rate: 1.35, vol: 0.9 });
+        return;
+      }
       if (state === 'flying') {
         flyT += dt;
         const f = Math.min(1, flyT / Math.max(1e-3, flyDur));
@@ -170,6 +181,7 @@ export function createGrapple({ scene, P, world, progress, fx, sfx, buzz = () =>
       if (sp > MAX_V) { const k = MAX_V / sp; P.vx *= k; P.vy *= k; P.vz *= k; }
       len = Math.max(0.5, Math.min(len, d) - REEL_V * dt); // wound in, never let out
       P.hooked = true; P.jumping = true; P.flung = false;
+      P.face = Math.atan2(dx, dz); // the body hangs facing the tree (dx, dz: toward the anchor)
     },
     /** each frame after physics.step: the wire as a rope (no further than its length), and drawn */
     post() {

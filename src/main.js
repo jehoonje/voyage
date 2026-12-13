@@ -2179,7 +2179,24 @@ setInterval(() => { if (!hookBtn.hidden) placeHookBtn(); }, 1000);
 /* a hard landing (falls.js): a thud, a burst of dust, the edges of the screen dark, and slow for a while */
 const dazeEl = document.getElementById('daze');
 const falls = createFalls(P, hardLanding);
+/* the grapple's moves on the body (character/grappleClips.js): the throw (arms only), hanging from the wire, falling
+   after letting go or from high, and a hard landing; only these, so they never cut into fishing, a drink, a roast */
+const GR_CLIPS = new Set(['grThrow', 'grHang', 'grFall', 'grLand']);
+let grClip = null;
+function grPlay(name, o) { if (grClip === name) return; grClip = name; hero.play(name, o); }
+function grMoves(onFoot) {
+  if (grClip && !GR_CLIPS.has(grClip)) grClip = null;
+  if (!onFoot || P.swim) { if (grClip) { grClip = null; hero.play(null); } return; }
+  if (grapple.winding) return grPlay('grThrow', { upper: true, rate: 1.4 });
+  if (grapple.hooked) return grPlay('grHang', { loop: true });
+  if (grClip === 'grThrow' && grapple.busy) return; // (the hook still on its way)
+  if (grClip === 'grLand') { if (hero.clipDone) { grClip = null; hero.play(null); } return; } // the landing plays out
+  const high = !P.grounded && (P.flung || (P.vy < -5 && P.y - sample(P.x, P.z).h > 3.5));
+  if (high) return grPlay('grFall', { loop: true });
+  if (grClip && P.grounded) { grClip = null; hero.play(null); }
+}
 function hardLanding(h) {
+  grClip = 'grLand'; hero.play('grLand');
   P.vx *= 0.15; P.vz *= 0.15; P.land = 1;
   fx.dust(P.x, P.y, P.z);
   sfx.thud(Math.min(1, (h - 8) / 20 + 0.5));
@@ -2297,6 +2314,7 @@ function step(now) {
   if (hookBtn.classList.contains('drop') !== dropMode) { hookBtn.classList.toggle('drop', dropMode); hookBtn.setAttribute('aria-label', tt(dropMode ? 'Let go of the wing' : 'Grapple')); }
   hookBtn.classList.toggle('ready', !dropMode && grapple.ready); hookBtn.classList.toggle('on', !dropMode && grapple.busy);
   falls.update(dt, onFoot && !glider.active && !grapple.busy, tour.active);
+  grMoves(onFoot && !glider.active);
   if (flying && !glider.active) refreshContext(); // just landed
   if (wasSwim && !P.swim && P.grounded && P.y - SWIM_Y > 0.35) { // reached a bank: haul out
     hero.edge(P.y - SWIM_Y); P.vx *= 0.2; P.vz *= 0.2;

@@ -5,6 +5,7 @@ import { EYES, HAIR, HATS, TOPS, BOTTOMS, SHOES, ACCESSORIES, DEFAULT_SPEC, HEAD
 import { BONES, BONE } from './rig.js';
 import MOCAP from './mocap.js';
 import CLIPS from './clips.js';
+import GRAPPLE_CLIPS from './grappleClips.js'; // the grapple's throw, hang and fall, and a hard landing (tools/grapple-clips.mjs)
 import DRINK from './drink.js';
 import { MUG, MUG_IN } from './mug.js';
 import POSES from './poses.js';
@@ -443,7 +444,7 @@ const RUN_ARM = {
 };
 
 /* ================= mocap walk / run (Mixamo, retargeted by tools/mocap-convert.mjs) ================= */
-Object.assign(MOCAP, CLIPS, DRINK, POSES); // clips keyframed in Blender (tools/roast.blend.py) or solved in node (tools/drink-clip.mjs), and held Mixamo poses (tools/pose-convert.mjs), play like the mocap ones
+Object.assign(MOCAP, CLIPS, DRINK, POSES, GRAPPLE_CLIPS); // clips keyframed in Blender (tools/roast.blend.py) or solved in node (tools/drink-clip.mjs), and held Mixamo poses (tools/pose-convert.mjs), play like the mocap ones
 const NB = BONES.length;
 const UPPER_END = BONE.thighL; // bones 1 … 9: spine, neck, head and both arms (rig.js order)
 /** cartoon pacing: how much faster than real time a clip may play before the feet start to slide */

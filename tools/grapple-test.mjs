@@ -8,7 +8,7 @@
 //   node tools/grapple-test.mjs
 import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
-import { createGrapple, GRAPPLE_LVL } from '../src/grapple.js';
+import { createGrapple, GRAPPLE_LVL, HIP } from '../src/grapple.js';
 import { createPhysics, RUN } from '../src/physics.js';
 import { sample } from '../src/world.js';
 
@@ -62,7 +62,7 @@ if (spot) {
     const d = r.g.debug;
     if (bit < 0 && d.state === 'hooked') { bit = t; len0 = d.len; }
     if (d.state === 'hooked') {
-      const a = d.anchor, dist = Math.hypot(a.x - r.P.x, a.y - (r.P.y + 1), a.z - r.P.z);
+      const a = d.anchor, dist = Math.hypot(a.x - r.P.x, a.y - (r.P.y + HIP), a.z - r.P.z);
       if (dist > d.len + 0.05) ropeOk = false;
       maxLen = Math.max(maxLen, d.len);
       minD = Math.min(minD, Math.hypot(T.x - r.P.x, T.z - r.P.z));
@@ -70,7 +70,7 @@ if (spot) {
     top = Math.max(top, r.P.y - spot.h);
     if (bit >= 0 && gone < 0 && d.state === 'idle') { gone = t; break; }
   }
-  ok('the hook flies out and bites a moment later', bit > 0.05 && bit < 0.3, `${bit.toFixed(2)} s`);
+  ok('the arm swings, the hook flies out and bites a moment later', bit > 0.2 && bit < 0.4, `${bit.toFixed(2)} s`);
   ok('the wire hauls you off the ground and up toward it', top > 3, `up to ${top.toFixed(1)} m`);
   ok('fast, like a magnet: there in about a second', gone > 0 && gone - bit < 2, `${(gone - bit).toFixed(2)} s on the wire`);
   ok('a rope, never a spring: never further than its length, which only ever shortens', ropeOk && maxLen <= len0 + 1e-6);
@@ -131,6 +131,17 @@ ok('Q on a keyboard', /e\.code === 'KeyQ'[^\n]*fireGrapple\(\)/.test(main));
 ok('Jump on the wire lets go', /if \(grapple\.busy\) \{ grapple\.release\(4\); return; \}/.test(main));
 ok('aimed where you push the stick, else where the camera looks', /grappleAim = Math\.hypot\(wx, wz\) > 0\.2 \? \[wx, wz\] : \[-Math\.sin\(cam\.yaw\), -Math\.cos\(cam\.yaw\)\];/.test(main));
 ok('the Lv.20 notice says so', /st\.lvl === GRAPPLE_LVL \? tt\('Now you can use the grapple/.test(readFileSync(new URL('../src/progress.js', import.meta.url), 'utf8')));
+
+/* ---------- the moves on the body ---------- */
+const clips = (await import('../src/character/grappleClips.js')).default;
+ok('four moves: the throw, the hang, the fall, a hard landing', ['grThrow', 'grHang', 'grFall', 'grLand'].every((k) => clips[k] && clips[k].n > 0 && clips[k].q.length === clips[k].n * 16 * 4));
+ok('on the wire the arms are up over the head', (() => {
+  const q = clips.grHang.q, i = 4 * 4; // upperArmL, frame 0
+  const v = new THREE.Vector3(0, -1, 0).applyQuaternion(new THREE.Quaternion(q[i], q[i + 1], q[i + 2], q[i + 3]));
+  return v.y > 0.8;
+})());
+ok('the game plays them: throw on the arms, hang on the wire, fall when flung or falling fast, the landing out to its end', /if \(grapple\.winding\) return grPlay\('grThrow', \{ upper: true/.test(main) && /if \(grapple\.hooked\) return grPlay\('grHang', \{ loop: true \}\)/.test(main) && /grPlay\('grFall', \{ loop: true \}\)/.test(main) && /grClip = 'grLand'; hero\.play\('grLand'\);/.test(main));
+ok('the Mixamo files themselves stay out of the repo (their terms)', /tools\/mocap\//.test(readFileSync(new URL('../.gitignore', import.meta.url), 'utf8')));
 
 console.log(failed ? `\n${failed} FAILED` : '\nall grapple checks passed');
 process.exit(failed ? 1 : 0);
