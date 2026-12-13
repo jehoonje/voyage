@@ -504,13 +504,8 @@ export function createMap(progress, getPlayer, extra = {}) {
     }
     if (extra.getOnline) {
       const mo = $('mapOnline');
-      // how many are online is for the team only (extra.showOnlineCount: the signed-in account is an admin)
-      const count = !!(extra.showOnlineCount && extra.showOnlineCount());
       const today = extra.getVisits ? extra.getVisits() : null; // and how many came today
-      const parts = [];
-      if (count) parts.push(tt('Online: {n}', { n: `<b>${1 + others.length}</b>` }));
-      if (today != null) parts.push(tt('Today: {n}', { n: `<b>${today}</b>` }));
-      if (mo) { mo.innerHTML = parts.length ? '<i></i>' + parts.join('<span class="mo-sep"></span>') : ''; mo.hidden = !parts.length; }
+      if (mo) mo.innerHTML = `<i></i>${tt('Online: {n}', { n: `<b>${1 + others.length}</b>` })}` + (today != null ? `<span class="mo-sep"></span>${tt('Today: {n}', { n: `<b>${today}</b>` })}` : '');
     }
     if (open) { clearTimeout(liveT); liveT = setTimeout(request, 3000); } // others move: keep the dots current while the map is up
     const px = w / 2 + (p.x / CELL - cx) * zoom, py = h / 2 + (p.z / CELL - cz) * zoom;

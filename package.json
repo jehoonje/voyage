@@ -25,7 +25,7 @@
     "test:guest": "node tools/guest-save-test.mjs",
     "test:all": "npm run test:walks && npm run test:social && npm run test:raft && npm run test:wake && npm run test:props && npm run test:vehicles && npm run test:mines && npm run test:craft && npm run test:assets && npm run test:ruins && npm run test:lookouts && npm run test:presence && npm run test:landmarks && npm run test:camp && npm run test:work && npm run test:collision && npm run test:edge && npm run -s test:fishing && npm run test:hunting && npm run test:radio && npm run test:trade && npm run test:pits && npm run test:homes && npm run test:map && npm run test:admin && npm run test:stream && npm run test:guest && npm run test:ui",
     "test:edge": "node tools/edge-test.mjs",
-    "test:admin": "node tools/admin-online-test.mjs",
+    "test:admin": "node tools/admin-test.mjs",
     "test:map": "node tools/map-zoom-test.mjs",
     "test:stream": "node tools/chunk-stream-test.mjs && node tools/warm-test.mjs && node tools/shadow-turns-test.mjs",
     "test:ui": "node tools/ui-size-test.mjs",
