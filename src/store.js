@@ -1,5 +1,6 @@
 // Where the game keeps its saves.
-//  · guest: this tab only (memory). A one-time session: reload and it's gone.
+//  · guest: this device (localStorage, one key). Reloading, closing the tab or the app and coming back as a guest
+//    picks the trip up again; the start card offers to carry on or start fresh. Signing in moves it into the account.
 //  · account: one row in Supabase per player (public.saves), plus a copy in this browser so a save that
 //    didn't reach the server (offline, tab closed mid-upload) is pushed up next time instead of lost.
 // Keys are the game's old localStorage names; values are plain objects / numbers.
@@ -24,12 +25,26 @@ let mode = 'guest', uid = null, row = {}, timer = 0, flushing = null, queued = f
 let hasRow = false, seenAt = null; // the server row this tab knows: whether it exists, and its updated_at
 const dirty = new Set(); // fields changed here and not yet written
 const reloads = []; // told when the save this tab holds was replaced by a newer one (the game reloads)
-const mem = new Map();
+const mem = new Map(); // a guest's save, as read from / written to this device (GUEST_KEY)
+const GUEST_KEY = 'echo-guest'; // { 'mjdr-save', 'mjdr-hero', 'mjdr-time', at }
 const backupKey = () => 'voyage-save:' + uid;
 const hiddenNow = () => typeof document !== 'undefined' && document.hidden;
 
 function readLocal(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } }
 function writeLocal(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } }
+function dropLocal(k) { try { localStorage.removeItem(k); } catch { /* storage unavailable */ } }
+
+/** the guest save kept on this device, into `mem` */
+function loadGuest() {
+  mem.clear();
+  const g = readLocal(GUEST_KEY);
+  if (g && typeof g === 'object') for (const k of Object.keys(FIELD)) if (g[k] != null) mem.set(k, g[k]);
+}
+function saveGuest() {
+  const g = { at: Date.now() };
+  for (const [k, v] of mem) g[k] = v;
+  writeLocal(GUEST_KEY, g);
+}
 
 const cells = (v) => (Array.isArray(v) ? v : []);
 const un = (a, b) => [...new Set([...cells(a), ...cells(b)])];
@@ -145,7 +160,7 @@ export const store = {
   set(key, value) {
     const f = FIELD[key];
     if (!f) return;
-    if (mode === 'guest') { mem.set(key, value); return; }
+    if (mode === 'guest') { if (mem.get(key) === value) return; mem.set(key, value); saveGuest(); return; }
     if (row[f] === value) return; // nothing changed (a background tab's clock stands still)
     row[f] = value;
     dirty.add(f);
@@ -173,12 +188,15 @@ export const store = {
     if (mode !== 'guest' || !mem.get('mjdr-save')) return false;
     try { sessionStorage.setItem(CARRY, JSON.stringify({ at: Date.now(), progress: mem.get('mjdr-save'), look: mem.get('mjdr-hero') ?? null, time_of_day: mem.get('mjdr-time') ?? null })); return true; } catch { return false; }
   },
+  /** a guest trip is kept on this device (it has ground on its map) */
+  guestSaved() { const g = readLocal(GUEST_KEY); return !!(g && g['mjdr-save'] && cells(g['mjdr-save'].cells).length); },
   /** a guest's trip is waiting to be kept by signing in */
   carryWaiting() { try { const c = JSON.parse(sessionStorage.getItem(CARRY) || 'null'); return !!(c && Date.now() - c.at < CARRY_FOR); } catch { return false; } },
 
   useGuest() {
     mode = 'guest'; uid = null; row = {}; hasRow = false; seenAt = null;
-    dirty.clear(); clearTimeout(timer); timer = 0; mem.clear();
+    dirty.clear(); clearTimeout(timer); timer = 0;
+    loadGuest(); // the trip this device kept, if any: the start card offers Continue / Start over
   },
 
   /** switch to a signed-in player's save; returns whether an old, pre-account save was brought in */
@@ -194,6 +212,10 @@ export const store = {
       row = data ? { progress: had ? joinProgress(had, carry.progress) : carry.progress, look: data.look ?? carry.look, time_of_day: data.time_of_day ?? carry.time_of_day }
         : { progress: carry.progress, look: carry.look, time_of_day: carry.time_of_day };
       ALL.forEach((f) => dirty.add(f));
+      // kept here first, so a failed upload is pushed next time; then this device's guest trip has moved into the
+      // account and is no longer a guest's to carry on (or to be taken in a second time)
+      writeLocal(backupKey(), { ...row, pending: true, at: Date.now() });
+      dropLocal(GUEST_KEY); mem.clear();
       await flush();
       return true;
     }
@@ -220,4 +242,5 @@ export const store = {
   },
 };
 
+loadGuest(); // before anyone picks: a guest write (the clock behind the start card) must not drop the kept trip
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
