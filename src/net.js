@@ -24,6 +24,7 @@ import { SPECIES } from './fishing.js';
 import { t as tt } from './i18n.js';
 import { isClean } from './clean.js';
 
+const byD2 = (a, b) => a.d2 - b.d2;
 const CELL = 512, SEND_MOVING = 0.1, SEND_IDLE = 3, HELLO_EVERY = 10, FORGET_AFTER = 15, MAX_AVATARS = 12;
 // how far behind the others are drawn: their states are laid out on the sender's own clock (see receive), so this
 // only has to cover one gap between their messages plus how late they arrive — measured per player, so a good link
@@ -164,7 +165,7 @@ function localPresence() {
  * ghost(md) → a stand-in for what another player rides ({ place(q, dt) → pose, show(on), dispose() }) or null;
  * share() → what you have put up nearby, told to the cells with your hello: { tent, scope, fires, signs, homes }
  */
-export function createNet({ scene, camera, local = false, onEvent, ghost = null, share = null, hidePeer = null }) {
+export function createNet({ scene, camera, local = false, onEvent, ghost = null, share = null, hidePeer = null, warm = null }) {
   const transport = local ? localTransport() : supabaseTransport();
   const presence = local ? localPresence() : supabasePresence();
   // who is online anywhere, by their presence key (this tab's own entry is left out)
@@ -324,6 +325,7 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
   }
 
   const tmpV = new THREE.Vector3();
+  const nearList = [], dropList = [], shown = new Set(); // (reused every frame by update)
   /** interpolated state of a peer at render time */
   function sampleAt(p, t) {
     const b = p.buf;
@@ -435,15 +437,39 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
 
       // draw the players around me
       const now = performance.now() / 1000;
-      const near = [...peers.values()].filter((p) => p.look && p.buf.length && !(hidePeer && hidePeer(p.id))) // (someone you blocked: not drawn)
-        .map((p) => { const q = p.buf[p.buf.length - 1]; return [p, (q.x - s.x) ** 2 + (q.z - s.z) ** 2]; })
-        .sort((a, b) => a[1] - b[1]);
-      const shown = new Set(near.slice(0, MAX_AVATARS).map(([p]) => p));
-      for (const p of shown) if (!p.char) { p.char = createCharacter(scene); p.char.root.visible = false; p.char.apply(p.look).catch(() => {}); if (p.clip) p.char.play(p.clip); }
+      // (the same few arrays each frame: nothing new to throw away 60 times a second)
+      nearList.length = 0;
+      for (const p of peers.values()) {
+        if (!p.look || !p.buf.length || (hidePeer && hidePeer(p.id))) continue; // (someone you blocked: not drawn)
+        const q = p.buf[p.buf.length - 1];
+        p.d2 = (q.x - s.x) ** 2 + (q.z - s.z) ** 2;
+        nearList.push(p);
+      }
+      nearList.sort(byD2);
+      shown.clear();
+      for (let i = 0; i < nearList.length && i < MAX_AVATARS; i++) shown.add(nearList[i]);
+      // a crowd coming into view is dressed one body a frame, nearest first (each is a set of skinned meshes and
+      // their materials: a dozen at once is a dropped frame), and shown only once its shaders are built
+      let made = false, warming = false;
+      for (const p of nearList) {
+        if (!shown.has(p)) break;
+        if (!p.char) {
+          if (made) continue;
+          made = true;
+          p.char = createCharacter(scene); p.char.root.visible = false; p.char.apply(p.look).catch(() => {}); if (p.clip) p.char.play(p.clip);
+        } else if (p.char.ready && !p.warm && !warming && warm) {
+          warming = true;
+          p.warm = 'pending'; p.warmAt = now;
+          const c = p.char;
+          Promise.resolve().then(() => warm(c.root)).catch(() => {}).then(() => { if (p.char === c) p.warm = 'done'; });
+        }
+      }
       const w = innerWidth, h = innerHeight;
-      for (const p of [...peers.values()]) {
-        if (now - p.heard > FORGET_AFTER) { drop(p); continue; }
-        const vis = shown.has(p) && p.char.ready;
+      dropList.length = 0;
+      for (const p of peers.values()) if (now - p.heard > FORGET_AFTER) dropList.push(p);
+      for (const p of dropList) drop(p);
+      for (const p of peers.values()) {
+        const vis = shown.has(p) && !!p.char && p.char.ready && (!warm || p.warm === 'done' || (p.warm === 'pending' && now - p.warmAt > 1.5)); // (never held back long)
         if (p.char) p.char.root.visible = vis;
         if (p.ghost) p.ghost.show(vis);
         if (!vis) { p.label.hidden = true; continue; }
@@ -477,8 +503,10 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
           p.label.hidden = false;
           if (p.sayT > 0) { p.sayT -= dt; p.label.textContent = `${p.name} · ${p.say}`; p.label.classList.add('say'); }
           else if (p.label.classList.contains('say')) { p.label.textContent = p.name; p.label.classList.remove('say'); }
-          p.label.style.transform = `translate(${((tmpV.x + 1) / 2) * w}px, ${((1 - tmpV.y) / 2) * h}px) translate(-50%, -100%)`;
-          p.label.style.opacity = String(Math.max(0.35, 1 - dist / 70));
+          const lx = Math.round(((tmpV.x + 1) / 2) * w), ly = Math.round(((1 - tmpV.y) / 2) * h);
+          if (lx !== p.lx || ly !== p.ly) { p.lx = lx; p.ly = ly; p.label.style.transform = `translate(${lx}px, ${ly}px) translate(-50%, -100%)`; } // (whole pixels: no restyle for a sliver)
+          const op = Math.round(Math.max(0.35, 1 - dist / 70) * 50) / 50;
+          if (op !== p.op) { p.op = op; p.label.style.opacity = String(op); }
         }
       }
     },

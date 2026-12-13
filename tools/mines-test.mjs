@@ -247,5 +247,35 @@ const walkPast = (from, dir, target, secs = 6) => {
   ok('mines far behind are dropped', mines.list.every((m) => Math.hypot(m.x - P.x, m.z - P.z) < 700), `${mines.list.length} still built`);
 }
 
+/* ---------- 9. a mine on its way in goes up a part a frame, out of sight till whole ---------- */
+{
+  // stand ~200 m off a mine with nothing else close, so the scan queues it rather than building it at once
+  const P0 = { x: found.x + 200, z: found.z };
+  P.x = P0.x; P.z = P0.z;
+  mines.update(1.6, 0); // a scan
+  const queued = !mines.list.some((m) => m.key === found.key);
+  ok('a mine 200 m off is not built in one go', queued);
+  let frames = 0, worst = 0;
+  while (!mines.list.some((m) => m.key === found.key) && frames < 400) {
+    const t0 = performance.now();
+    mines.update(1 / 60, frames * 16);
+    worst = Math.max(worst, performance.now() - t0);
+    frames++;
+  }
+  const m = mines.list.find((x) => x.key === found.key);
+  ok('it is finished over a few frames', !!m && frames > 1, `${frames} frames, worst ${worst.toFixed(1)} ms`);
+  ok('and shown once whole', !!m && m.g.visible && m.nodes.length > 0 && m.solids.length > 0);
+  // the same again, but walk straight up to it before it is done: it is finished then and there
+  P.x = found.x + 3000; P.z = found.z + 3000;
+  mines.update(1.6, 0);
+  P.x = P0.x; P.z = P0.z;
+  mines.update(1.6, 0);
+  P.x = found.x + 20; P.z = found.z;
+  mines.update(1 / 60, 0);
+  const m2 = mines.list.find((x) => x.key === found.key);
+  ok('walking up to a half-built mine finishes it at once', !!m2 && m2.g.visible);
+  ok('only one of it stands', mines.list.filter((x) => x.key === found.key).length === 1);
+}
+
 console.log(failed === 0 ? '\nall checks passed' : `\n${failed} check(s) failed`);
 process.exit(failed ? 1 : 0);

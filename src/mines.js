@@ -236,11 +236,20 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
 
   const nodeId = (mine, i) => mine.key + ':' + i;
 
-  /** build one mine where the site says */
+  /** build one mine where the site says, all at once (the ground you stand on, and the tests) */
   function build(site) {
+    const it = buildSteps(site);
+    let r = it.next();
+    while (!r.done) r = it.next();
+    return r.value;
+  }
+
+  /** the same, a part at a time: each yield is a place to stop for this frame (pump) */
+  function* buildSteps(site) {
     const g = new THREE.Group();
     g.position.set(site.x, 0, site.z);
     group.add(g);
+    yield g; // the pump hides it here, till it is whole
     const nodes = [], solids = [];
 
     // ---- the ring of walls: slabs laid along the arc between the two jambs, each one overlapping
@@ -264,8 +273,10 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
       for (const k of [-0.8, 0.8]) {
         solids.push({ x: site.x + x + tx * k, z: site.z + z + tz * k, r: 0.6, top: Infinity, mine: site.key, kind: 'wall' });
       }
+      if (i % 5 === 4) yield;
     }
 
+    yield;
     // ---- the roof: overlapping slabs just under the wall tops, comfortably above the head
     const ceilY = site.y + CEIL;
     for (let i = 0; i < 4; i++) {
@@ -293,7 +304,9 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
         const y = capY + 1.2 - (d / 3.9) * (d / 3.9) * 1.9 + hash2(i, 29) * 0.3;
         rock(g, x, y, z, size, [hash2(i, 31) * 0.5, hash2(i, 37) * 6, 0], [1.25, 0.72, 1.15], i % 4 === 1);
       }
+      yield;
     }
+    yield;
     // ---- a skirt of boulders at the foot, so the knoll grows out of the hill.
     //      The way in, the rails and the cart keep their own clear ground: no stone is put down
     //      within reach of them, on either side.
@@ -311,6 +324,7 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
       rock(g, x, gh - 0.2, z, rs, [0, hash2(i, 61) * 6, 0], [1.15, 0.7 + hash2(i, 71) * 0.3, 1], i % 5 === 2);
       solids.push({ x: site.x + x, z: site.z + z, r: rs * 0.62, top: Infinity, mine: site.key, kind: 'skirt' });
     }
+    yield;
     // ---- worked ground inside: a scatter of broken stone
     for (let i = 0; i < 8; i++) {
       const a = hash2(i, 83) * 6.283, d = 0.9 + hash2(i, 89) * 3.0;
@@ -319,6 +333,7 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
       rock(g, x, gh - 0.06, z, 0.42 + hash2(i, 101) * 0.5, [0, hash2(i, 97) * 6, 0], [1.3, 0.35, 1]);
     }
 
+    yield;
     // ---- the mouth: a real timbered mine entrance standing in the hillside, a cart on its rails
     const dx = Math.sin(site.face) * R, dz = Math.cos(site.face) * R;
     const gh0 = sample(site.x + dx, site.z + dz).h;
@@ -358,6 +373,7 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
       const px = dx + Math.cos(site.face) * jamb * 1.12 * k, pz = dz - Math.sin(site.face) * jamb * 1.12 * k;
       solids.push({ x: site.x + px, z: site.z + pz, r: 0.3, top: Infinity, mine: site.key, kind: 'post' });
     }
+    yield;
     // ---- the adit is timbered like a working mine: two posts and a collar framing the opening,
     //      then a set of props and a cross beam a step inside, and crown bars above them.
     //      (a box's width runs along local x, so a yaw of the face turns it along the mouth)
@@ -395,6 +411,7 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
       const gyy = sample(site.x + px, site.z + pz).h + 2.68;
       add(g, box(3.2, 0.2, 0.22), M.wood, [px, gyy, pz], [0, site.face + Math.PI * 0.5, 0]);
     }
+    yield;
     // ---- a stack of sawn props outside, against the wall of the knoll
     const stackA = site.face - 0.66;
     const sx = Math.sin(stackA) * (R + 1.35), sz = Math.cos(stackA) * (R + 1.35);
@@ -425,6 +442,7 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
       g.add(track);
     }
 
+    yield;
     // ---- braziers along the walls: real stone bowls with a live ember light in each
     for (let i = 0; i < 4; i++) {
       const a = site.face + Math.PI * (0.35 + i * 0.42);
@@ -437,6 +455,7 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
       solids.push({ x: site.x + x, z: site.z + z, r: 0.38, top: Infinity, mine: site.key, kind: 'brazier' });
     }
 
+    yield;
     // ---- seams: four to six in the walls, plus one on the outside of the knoll
     const count = 4 + Math.floor(hash2(site.key.length, 7) * 3);
     const veins = [];
@@ -505,6 +524,11 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
     if (act && act.node.site === mine.key) act = null;
   }
 
+  // mines still being put up, a part a frame (see pump): key → { it, g }
+  const making = new Map();
+  const NEAR_NOW = 60; // m: a mine this close (or the first look round) goes up at once, so you never meet a half one
+  let firstScan = true;
+
   function scan() {
     for (const m of built.values()) if (world.hideTreesNear) world.hideTreesNear(m.x, m.z, R + 2.2);
     const list = sitesNear(P.x, P.z);
@@ -513,9 +537,38 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
       const d = Math.hypot(s.x - P.x, s.z - P.z);
       if (d > CELL * (SCAN + 0.5)) continue;
       keep.add(s.key);
-      if (!built.has(s.key)) place(build(s));
+      if (built.has(s.key)) continue;
+      if (firstScan || d < NEAR_NOW) { finish(s.key); if (!built.has(s.key)) place(build(s)); }
+      else if (!making.has(s.key)) making.set(s.key, { it: buildSteps(s), g: null, site: s });
     }
     for (const m of [...built.values()]) if (!keep.has(m.key)) drop(m);
+    for (const [k, j] of [...making]) if (!keep.has(k)) { making.delete(k); if (j.g) group.remove(j.g); }
+    firstScan = false;
+  }
+
+  /** run a half-built mine to the end now */
+  function finish(key) {
+    const j = making.get(key);
+    if (!j) return;
+    making.delete(key);
+    let r = j.it.next();
+    while (!r.done) r = j.it.next();
+    r.value.g.visible = true; // it may have been hidden by the pump
+    place(r.value);
+  }
+
+  /** put up the mines on their way in, a part at a time within a small budget each frame (one would cost a
+   *  frame its whole budget at once: a ring of split-stone slabs, a cap of boulders, the timbering) */
+  function pump(budget = 1.5) {
+    const t0 = performance.now();
+    for (const [key, j] of making) {
+      do {
+        const r = j.it.next();
+        if (!j.g && r.value && r.value.isGroup) { j.g = r.value; j.g.visible = false; } // out of sight till whole
+        if (r.done) { making.delete(key); r.value.g.visible = true; place(r.value); break; }
+      } while (performance.now() - t0 < budget);
+      break; // one mine at a time
+    }
   }
 
   /** the seam you could work right now: close, and roughly in front of you */
@@ -587,6 +640,9 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
     update(dt, now) {
       scanT += dt;
       if (scanT > 1.5) { scanT = 0; scan(); }
+      else if (making.size) pump();
+      // walked up on one still going up: finish it before you reach the door
+      for (const [key, j] of making) if (j.site && Math.hypot(j.site.x - P.x, j.site.z - P.z) < NEAR_NOW) finish(key);
 
       const m = inside();
       const wantLantern = !!m;

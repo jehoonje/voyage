@@ -195,11 +195,27 @@ export function createRuins({ scene, world, P, progress, fx }) {
     group.remove(r.g);
     built.delete(r.key);
   }
+  // ruins coming into range are put up one a frame, nearest first (four at once, each a ring of carved stones,
+  // was a frame's whole budget); the first look round, and one you are already close to, at once
+  const waiting = [];
+  let firstScan = true;
   function scan() {
     const list = sitesNear(P.x, P.z);
     const keep = new Set();
-    for (const s of list) { keep.add(s.key); if (!built.has(s.key)) place(build(s)); }
+    waiting.length = 0;
+    for (const s of list) {
+      keep.add(s.key);
+      if (built.has(s.key)) continue;
+      if (firstScan || Math.hypot(s.x - P.x, s.z - P.z) < 60) place(build(s));
+      else waiting.push(s);
+    }
+    waiting.sort((a, b) => Math.hypot(b.x - P.x, b.z - P.z) - Math.hypot(a.x - P.x, a.z - P.z)); // nearest last: popped first
     for (const r of [...built.values()]) if (!keep.has(r.key)) drop(r);
+    firstScan = false;
+  }
+  function buildOne() {
+    const s = waiting.pop();
+    if (s && !built.has(s.key)) place(build(s));
   }
 
   /** the rune you could touch now (or the altar, once it is open) */
@@ -244,6 +260,7 @@ export function createRuins({ scene, world, P, progress, fx }) {
     update(dt) {
       scanT += dt;
       if (scanT >= 1.5) { scanT = 0; scan(); } // scanT starts at 2, so the ground you stand on is built at once
+      else if (waiting.length) buildOne();
       // the open altars breathe a little light
       glow += dt;
       for (const r of built.values()) if (solved.has(r.key)) r.prize.visible = true;

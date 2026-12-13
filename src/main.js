@@ -29,7 +29,7 @@ import { createActions } from './actions.js';
 import { createInventory, ITEMS } from './inventory.js';
 import { createPhysics, SWIM_Y } from './physics.js';
 import { createPost } from './post.js';
-import { createModelWarmer } from './warm.js';
+import { compileFor, createModelWarmer, createLightWarmer } from './warm.js';
 import { createWeather } from './weather.js';
 import { createAmbience } from './ambience.js';
 import { createFish } from './fish.js';
@@ -128,6 +128,8 @@ post = createPost(renderer);
 const draw = (now) => post.render(scene, camera, now / 1000, env.light.dusk, env.light.night, env.aurora);
 // shaders built ahead of need: each downloaded model as it arrives, and every kind of tree and rock (see warm.js)
 const modelWarmer = createModelWarmer({ renderer, scene, camera, models, target: () => post.target });
+// and for one light more, so the lantern coming on in a mine (or a house's lamp) finds its shaders built
+const lightWarmer = createLightWarmer({ renderer, scene, camera, target: () => post.target });
 /* automatic resolution: when frames run slow (a phone working hard), the scene is drawn at a little less than the
    screen's resolution and scaled up, step by step down to 65%; when there is room again it climbs back to full.
    A step at most every 1.5 s (down) or 4 s (up), so it never flickers between sizes. */
@@ -224,6 +226,8 @@ const wdb = createWorldDB({ offline: NET_LOCAL });
 const net = createNet({
   scene, camera, local: NET_LOCAL, onEvent: netEvent,
   hidePeer: (id) => safety.peerBlocked(id), // someone you blocked isn't drawn
+  // a player's body has its shaders built before it is shown, so someone walking up doesn't stall the frame
+  warm: (root) => compileFor(renderer, root, camera, scene, post.target),
   // what another player rides or flies, drawn under them
   ghost: (md, id) => {
     const [k, kind, seat, along, driver] = md.split(':');
@@ -2250,6 +2254,7 @@ function step(now) {
   animals.warm(renderer, camera, post.target);
   world.warm(renderer, camera, post.target);
   modelWarmer.tick(dt);
+  lightWarmer.tick(dt);
   camera.getWorldDirection(lookV);
   { const l = Math.hypot(lookV.x, lookV.z) || 1; animalView.x = lookV.x / l; animalView.z = lookV.z / l; }
   animals.update(dt, now, P.x, P.z, {
@@ -2316,7 +2321,8 @@ function socialTick(dt) {
   }
   if ((hudT -= dt) <= 0) {
     hudT = 0.5;
-    buffsEl.innerHTML = buffChips(progress).map((t) => `<span>${t}</span>`).join('');
+    const bh = buffChips(progress).map((t) => `<span>${t}</span>`).join('');
+    if (bh !== buffsEl.dataset.was) { buffsEl.dataset.was = bh; buffsEl.innerHTML = bh; } // (unchanged: the page isn't laid out again for nothing)
     // stepping onto an autumn walk: its name, once a visit
     const wk = walkAt(P.x, P.z);
     if (wk && wk.d < wk.w.K.half * 0.8 && !walksGreeted.has(wk.w.id)) {

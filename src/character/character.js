@@ -462,6 +462,28 @@ function sampleClip(c, u, outQ, outP) {
   outP.set(c.p[i * 3] + (c.p[j * 3] - c.p[i * 3]) * t, c.p[i * 3 + 1] + (c.p[j * 3 + 1] - c.p[i * 3 + 1]) * t, c.p[i * 3 + 2] + (c.p[j * 3 + 2] - c.p[i * 3 + 2]) * t);
 }
 
+// the soft puff of steam and the lantern's halo: drawn once and shared by every character (a player coming into
+// view shouldn't paint and upload two textures of its own, and they were never let go of when one left)
+let steamTexShared, haloTexShared;
+function sharedSteamTex() {
+  if (steamTexShared !== undefined) return steamTexShared;
+  if (typeof document === 'undefined') return (steamTexShared = null);
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(0.5, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  return (steamTexShared = new THREE.CanvasTexture(c));
+}
+function sharedHaloTex() {
+  if (haloTexShared !== undefined) return haloTexShared;
+  if (typeof document === 'undefined') return (haloTexShared = null);
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const c = cv.getContext('2d'), g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,236,190,1)'); g.addColorStop(0.12, 'rgba(255,200,120,.75)'); g.addColorStop(0.35, 'rgba(255,150,60,.22)'); g.addColorStop(1, 'rgba(255,120,40,0)');
+  c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+  return (haloTexShared = new THREE.CanvasTexture(cv));
+}
+
 /* ================= the character ================= */
 export function createCharacter(scene) {
   const root = new THREE.Group();
@@ -572,14 +594,7 @@ export function createCharacter(scene) {
   }
   mugToHand();
   // steam off the hot coffee: soft puffs that rise and spread from its surface (in the body's own space)
-  const steamTex = (() => {
-    if (typeof document === 'undefined') return null;
-    const c = document.createElement('canvas'); c.width = c.height = 64;
-    const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-    gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(0.5, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-    x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
-    return new THREE.CanvasTexture(c);
-  })();
+  const steamTex = sharedSteamTex();
   const puffs = Array.from({ length: 6 }, () => {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: steamTex, transparent: true, depthWrite: false, opacity: 0 }));
     sp.visible = false; sp.userData = { life: 0, vx: 0, vz: 0 }; root.add(sp); return sp;
@@ -610,14 +625,7 @@ export function createCharacter(scene) {
   const CHIMNEY = new THREE.Color(0xffc477);
   const chimney = new THREE.MeshBasicMaterial({ color: CHIMNEY, transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false });
   // the glow round it: a soft halo on the glass, and a wide faint bloom in the air (both always face you)
-  const haloTex = (() => {
-    if (typeof document === 'undefined') return null;
-    const cv = document.createElement('canvas'); cv.width = cv.height = 128;
-    const c = cv.getContext('2d'), g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
-    g.addColorStop(0, 'rgba(255,236,190,1)'); g.addColorStop(0.12, 'rgba(255,200,120,.75)'); g.addColorStop(0.35, 'rgba(255,150,60,.22)'); g.addColorStop(1, 'rgba(255,120,40,0)');
-    c.fillStyle = g; c.fillRect(0, 0, 128, 128);
-    return new THREE.CanvasTexture(cv);
-  })();
+  const haloTex = sharedHaloTex();
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
   halo.scale.setScalar(0.42); halo.position.y = GLASS_Y;
   const bloom = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: 0xffb86a, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
