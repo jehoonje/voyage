@@ -100,7 +100,7 @@ export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUs
     if (state === 'idle') return;
     state = 'idle'; anchor = tree = null;
     wire.visible = hookHead.visible = tail.visible = false;
-    P.hooked = false;
+    P.hooked = false; P.ropeYaw = undefined;
     if (!P.grounded) { P.flung = true; P.jumping = true; }
     if (kick) P.vy = Math.max(P.vy, kick);
     cool = 0.2;
@@ -188,7 +188,16 @@ export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUs
       if (sp > MAX_V) { const k = MAX_V / sp; P.vx *= k; P.vy *= k; P.vz *= k; }
       len = Math.max(0.5, Math.min(len, d) - REEL_V * dt); // wound in, never let out
       P.hooked = true; P.jumping = true; P.flung = false;
-      P.face = Math.atan2(dx, dz); // the body hangs facing the tree (dx, dz: toward the anchor)
+      // the body faces where you steer (the stick; let go of it and it turns to where you're flying), and the chest
+      // turns toward the rope so the hands stay on it (P.ropeYaw: the rope's bearing from the body, character.js)
+      const sw = Math.hypot(wx, wz), hv = Math.hypot(P.vx, P.vz);
+      if (sw > 0.2 || hv > 1.5) {
+        const want = sw > 0.2 ? Math.atan2(wx, wz) : Math.atan2(P.vx, P.vz);
+        const d = Math.atan2(Math.sin(want - P.face), Math.cos(want - P.face));
+        P.face += d * Math.min(1, dt * 8);
+      }
+      const rb = Math.atan2(dx, dz) - P.face;
+      P.ropeYaw = Math.atan2(Math.sin(rb), Math.cos(rb));
     },
     /** each frame after physics.step: the wire as a rope (no further than its length), and drawn */
     post() {

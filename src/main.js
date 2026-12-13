@@ -2206,7 +2206,7 @@ const falls = createFalls(P, hardLanding);
 /* the grapple's moves on the body (character/grappleClips.js): the throw (arms only), hanging from the wire, falling
    after letting go or from high, and a hard landing; only these, so they never cut into fishing, a drink, a roast */
 const GR_CLIPS = new Set(['grThrow', 'grHang', 'grFall', 'grLand']);
-const WING_FALL = 8; // m: let go of the wing higher than this over the ground, and you fall in the falling pose
+const WING_FALL = 20; // m: let go of the wing higher than this over the ground, and you fall in the falling pose
 let wingFall = false;
 let grClip = null;
 function grPlay(name, o) { if (grClip === name) return; grClip = name; hero.play(name, o); }

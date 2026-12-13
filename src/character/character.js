@@ -447,6 +447,7 @@ const RUN_ARM = {
 /* ================= mocap walk / run (Mixamo, retargeted by tools/mocap-convert.mjs) ================= */
 Object.assign(MOCAP, CLIPS, DRINK, POSES, GRAPPLE_CLIPS, GRAPPLE_MOVES); // clips keyframed in Blender (tools/roast.blend.py) or solved in node (tools/drink-clip.mjs), and held Mixamo poses (tools/pose-convert.mjs), play like the mocap ones
 const NB = BONES.length;
+const _reach = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
 const UPPER_END = BONE.thighL; // bones 1 … 9: spine, neck, head and both arms (rig.js order)
 /** cartoon pacing: how much faster than real time a clip may play before the feet start to slide */
 const MAX_RATE = { walk: 1.3, run: 1.25 }; // unhurried steps: long strides, calm cadence
@@ -983,6 +984,13 @@ export function createCharacter(scene) {
           J.hips.position.x += (rest[0].x + ovP.x - J.hips.position.x) * ovW;
           J.hips.position.y += (rest[0].y + ovP.y - J.hips.position.y) * ovW;
           J.hips.position.z += (rest[0].z + (C.pz ? ovP.z : 0) - J.hips.position.z) * ovW;
+        }
+        // on the grapple's wire the body faces where you steer, the rope off to one side: the chest (and the arms on
+        // it) turns toward the rope, the head turning back a little to look where you're going
+        if (ovLast === 'grHang' && typeof p.ropeYaw === 'number') {
+          const tw = Math.max(-1.1, Math.min(1.1, p.ropeYaw * 0.7)) * ovW;
+          _reach.setFromAxisAngle(_up, tw); J.spine.quaternion.premultiply(_reach);
+          _reach.setFromAxisAngle(_up, -tw * 0.45); J.head.quaternion.premultiply(_reach);
         }
       }
       // carrying: the lantern held out a little at the left side, the rifle hanging from the right fist — only on

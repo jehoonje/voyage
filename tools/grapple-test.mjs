@@ -147,10 +147,13 @@ if (spot) {
     const w = wireMesh();
     if (w) { worst = Math.max(worst, w.position.distanceTo(fist)); frames++; }
   }
+  ok('on the wire the body faces where you steer, and knows where the rope is', Math.abs(Math.atan2(Math.sin(P.face - Math.PI / 2), Math.cos(P.face - Math.PI / 2))) < 0.3 && typeof P.ropeYaw === 'number' || !g.busy, `face ${P.face.toFixed(2)} rad (steering east: ${(Math.PI / 2).toFixed(2)})`);
   ok('swinging round the trunk, turning as it goes, the line\'s end never leaves the fist', frames > 20 && worst < 1e-6 && turned > 1, `${frames} frames, turned ${turned.toFixed(1)} rad, ${worst.toExponential(1)} m off at worst`);
 }
 
 /* ---------- in the game ---------- */
+const charSrc = readFileSync(new URL('../src/character/character.js', import.meta.url), 'utf8');
+ok('the chest turns toward the rope so the hands stay on it', /if \(ovLast === 'grHang' && typeof p\.ropeYaw === 'number'\)/.test(charSrc));
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 ok('the line is drawn after the body is posed this frame (not from where the hand was a frame ago)', main.indexOf('grapple.render();') > main.indexOf('hero.animate(dt, P, hs') && /hands: \(top, low\) => \{[^\n]*hero\.point\('handR', FIST, top\)/.test(main));
 ok('a small round button over Run', /<button id="runBtn"[^\n]*\n\s*<button id="hookBtn" class="hud act-btn"/.test(html) && /function placeHookBtn\(\)/.test(main));

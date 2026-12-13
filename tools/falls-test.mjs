@@ -1,6 +1,6 @@
 // Headless checks for hard landings (src/falls.js) on the real player physics over real terrain, and for letting go
 // of the paraglider in the air (src/glider.js drop, the grapple button's other job from Lv.20):
-//   · a fall from high (8 m, or more than your own jumps reach) lands with a thud: slow for 5 s, quicker and quicker
+//   · a fall from high (20 m, or more than your own jumps reach) lands with a thud: slow for 5 s, quicker and quicker
 //   · a lower drop is nothing; nor a fall off a grapple wire, into water, or during the tour
 //
 //   node tools/falls-test.mjs
@@ -36,16 +36,16 @@ function drop(h, extra = {}, quiet = false) {
 }
 
 if (spot) {
-  const hi = drop(14), lo = drop(5);
-  ok('a fall from 14 m is a hard landing', hi.hits.length === 1 && Math.abs(hi.hits[0] - 14) < 0.6, `${hi.hits[0] && hi.hits[0].toFixed(1)} m`);
-  ok('a drop of 5 m is nothing', lo.hits.length === 0 && !lo.falls.dazed);
-  ok(`the line is ${FALL_MIN} m at least`, FALL_MIN === 8 && createFalls({}, () => {}).hurtFrom === 8);
+  const hi = drop(26), lo = drop(14);
+  ok('a fall from 26 m is a hard landing', hi.hits.length === 1 && Math.abs(hi.hits[0] - 26) < 0.8, `${hi.hits[0] && hi.hits[0].toFixed(1)} m`);
+  ok('a drop of 14 m is nothing', lo.hits.length === 0 && !lo.falls.dazed);
+  ok(`the line is ${FALL_MIN} m at least`, FALL_MIN === 20 && createFalls({}, () => {}).hurtFrom === 20);
   {
     const P = { jumpReach: jumpReach(jumpFor(25), true) };
     ok('and higher than your own jumps reach (a Lv.25 explorer with the double jump)', createFalls(P, () => {}).hurtFrom > P.jumpReach + 1.5, `${createFalls(P, () => {}).hurtFrom.toFixed(1)} m`);
   }
-  ok('off a grapple wire: no harm, however high', drop(20, { flung: true }).hits.length === 0);
-  ok('during the tour: no harm', drop(20, {}, true).hits.length === 0);
+  ok('off a grapple wire: no harm, however high', drop(30, { flung: true }).hits.length === 0);
+  ok('during the tour: no harm', drop(30, {}, true).hits.length === 0);
 
   /* slowed for five seconds, coming back quicker and quicker */
   const f = hi.falls, paces = [];

@@ -3,7 +3,7 @@
 // A drop no higher than your own jumps reach (and a bit; never less than 8 m) is nothing. A fall off a grapple
 // wire (P.flung), onto water, or while the tour runs doesn't count.
 export const DAZE_SECS = 5, DAZE_SLOW = 0.3; // s; how slow you are just after (share of your pace)
-export const FALL_MIN = 8; // m
+export const FALL_MIN = 20; // m
 
 /** onHard(h): called on a hard landing, with how far you fell */
 export function createFalls(P, onHard) {
