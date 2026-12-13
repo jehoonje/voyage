@@ -27,7 +27,7 @@ const progress = {
 /* ---------- 1. the recipes ---------- */
 ok('six pieces of gear', GEAR_ORDER.length === 6 && GEAR_ORDER.every((id) => GEAR[id]));
 ok('the rifle waits for Lv.6', GEAR.rifle.lvl === 6);
-ok('the grapple hook: Lv.10, 30 iron ore and 10 wood', GEAR.grapple.lvl === 10 && GEAR.grapple.cost.iron === 30 && GEAR.grapple.cost.wood === 10 && Object.keys(GEAR.grapple.cost).length === 2);
+ok('the grapple hook: Lv.10, 20 iron ore and 10 copper ore', GEAR.grapple.lvl === 10 && GEAR.grapple.cost.iron === 20 && GEAR.grapple.cost.copper === 10 && Object.keys(GEAR.grapple.cost).length === 2);
 ok('every cost is something the world gives', GEAR_ORDER.every((id) => Object.keys(GEAR[id].cost).every((k) => ITEM_IDS.has(k))),
   GEAR_ORDER.map((id) => `${id}: ${Object.keys(GEAR[id].cost).join('+')}`).join(' | '));
 ok('every recipe costs something', GEAR_ORDER.every((id) => Object.values(GEAR[id].cost).some((n) => n > 0)));
@@ -59,10 +59,10 @@ for (const id of GEAR_ORDER) if (!craft.has(id)) craft.make(id);
 ok('the five with small recipes are made from a bag of nine of everything', craft.made.length === 5 && !craft.has('grapple'), craft.made.join(', '));
 { // the grapple hook: a big recipe, and Lv.10
   const lvl0 = progress.state.lvl;
-  items.iron = 30; items.wood = 10; progress.state.lvl = 9;
+  items.iron = 20; items.copper = 10; progress.state.lvl = 9;
   ok('the grapple hook waits for Lv.10', craft.make('grapple') === false && !craft.has('grapple'));
   progress.state.lvl = 10;
-  ok('at Lv.10, with 30 iron ore and 10 wood, it is made and spends them all', craft.make('grapple') === true && craft.has('grapple') && items.iron === 0 && items.wood === 0);
+  ok('at Lv.10, with 20 iron ore and 10 copper ore, it is made and spends them all', craft.make('grapple') === true && craft.has('grapple') && items.iron === 0 && items.copper === 0);
   progress.state.lvl = lvl0;
 }
 ok('all six made', craft.made.length === 6, craft.made.join(', '));

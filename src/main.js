@@ -230,6 +230,8 @@ const wdb = createWorldDB({ offline: NET_LOCAL });
 const net = createNet({
   scene, camera, local: NET_LOCAL, onEvent: netEvent,
   hidePeer: (id) => safety.peerBlocked(id), // someone you blocked isn't drawn
+  // a house's room is one place: whoever is in it with you is in there with you (cabin.js)
+  roomPos: (x, z, lx, lz) => homes.cabin.roomPos(x, z, lx, lz),
   // a player's body has its shaders built before it is shown, so someone walking up doesn't stall the frame
   warm: (root) => compileFor(renderer, root, camera, scene, post.target),
   // what another player rides or flies, drawn under them
@@ -2335,6 +2337,7 @@ function step(now) {
   grappleAim = Math.hypot(wx, wz) > 0.2 ? [wx, wz] : [-Math.sin(cam.yaw), -Math.cos(cam.yaw)];
   grapple.pre(dt, grappleAim[0], grappleAim[1], wx, wz, grappleOk(onFoot));
   const ph = !onFoot ? { impact: 0, splash: 0 } : physics.step(P, dt, wx, wz, inp.run && !actions.busy);
+  homes.cabin.keep(); // (in a house's room: its walls hold you, whatever pushed you)
   grapple.post();
   // on the wing (Lv.20) the same button lets go of it
   const dropMode = glider.active && progress.state.lvl >= DROP_LVL && !tour.active;
@@ -2492,7 +2495,7 @@ function step(now) {
   lastFrameAt = performance.now();
   const seen = homes.cabin.netPos(); // (in the house's room: the others see you in the cabin itself)
   net.update(dt, netState = {
-    x: seen ? seen.x : P.x, y: seen ? seen.y : P.y, z: seen ? seen.z : P.z, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: actions.sitting, fishing: fishing.active && fishing.state !== 'trophy',
+    x: seen ? seen.x : P.x, y: seen ? seen.y : P.y, z: seen ? seen.z : P.z, rm: seen ? seen.rm : null, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: actions.sitting, fishing: fishing.active && fishing.state !== 'trophy',
     md: vehicles.rideKind ? 'r:' + vehicles.rideKind : raft.aboard && raft.raft ? `b:${raft.raft.kind}:${raft.seat}${raft.raft.remote ? ':p:' + raft.raft.remote.id : ''}` : glider.active ? 'g' : '',
   });
   automaton.update(dt);

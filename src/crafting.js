@@ -32,7 +32,7 @@ export const GEAR = {
   // worn from the bag (a double tap); its button sits over Run (grapple.js, main.js)
   grapple: {
     name: 'Grapple Hook', at: 'Forged iron prongs, a coil of line',
-    cost: { iron: 30, wood: 10 }, text: 'Shoot a line into a tree and be hauled to it · from tree to tree in the air', lvl: 10,
+    cost: { iron: 20, copper: 10 }, text: 'Shoot a line into a tree and be hauled to it · from tree to tree in the air', lvl: 10,
   },
 };
 export const GEAR_ORDER = ['pickaxe', 'lantern', 'boots', 'compass', 'rifle', 'grapple'];

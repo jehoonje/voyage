@@ -570,6 +570,19 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     P.vx = P.vz = 0;
     return true;
   }
+  /** the room's walls are walls: never a step past them, and never through the floor — held where you stand (no
+   *  more falling and being put back by the door) */
+  function keepIn(rec) {
+    const l = toLocal(rec, P.x, P.z), m = 0.36;
+    const cx = Math.max(ROOM.x0 + m, Math.min(ROOM.x1 - m, l.x)), cz = Math.max(ROOM.z0 + m, Math.min(ROOM.z1 - m, l.z));
+    if (cx !== l.x || cz !== l.z) {
+      const w = toWorld(rec, cx, cz), nx = P.x - w.x, nz = P.z - w.z, d = Math.hypot(nx, nz) || 1;
+      const out = (P.vx * nx + P.vz * nz) / d; if (out > 0) { P.vx -= out * nx / d; P.vz -= out * nz / d; } // (slide along the wall)
+      P.x = w.x; P.z = w.z;
+    }
+    const top = floorY(rec);
+    if (P.y < top - 0.02) { P.y = top; if (P.vy < 0) P.vy = 0; P.grounded = true; }
+  }
   function setPlayer(rec, lx, lz, face, y) {
     const w = toWorld(rec, lx, lz);
     P.x = w.x; P.z = w.z; P.y = y; P.vx = P.vz = P.vy = 0; P.face = face + rec.face;
@@ -785,8 +798,8 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
       }
       if (trans.t >= 0.5) trans = null;
     }
-    if (inside && placed && !trans && (!inRoom(inside, P.x, P.z, 0.6) || P.y < inside.y + UP / 2)) { placed = false; clearInside(); } // (sent somewhere else: travel, a reload)
-    else if (inside && placed && !trans && !act && P.y < floorY(inside) - 0.8) setPlayer(inside, DOOR_IN.x, DOOR_IN.z, Math.PI, floorY(inside)); // (never through the floor)
+    if (inside && placed && !trans && (!inRoom(inside, P.x, P.z, 3) || P.y < inside.y + UP / 2)) { placed = false; clearInside(); } // (sent somewhere else: travel, a reload)
+    else if (inside && placed && !trans && !act) keepIn(inside);
     if (act) pose = actPose(dt);
     if (edit) updateEdit();
     // the clocks, the stove's glow, the lamps
@@ -843,9 +856,14 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     const w = (lx, lz) => ({ x: rec.x + lx * c + lz * s, z: rec.z - lx * s + lz * c });
     // the floor: circles you stand on (near you: the walker looks only a few metres round); the walls round it
     const l = toLocal(rec, P.x, P.z), top = floorY(rec);
-    const F = 0.55, i0 = Math.max(0, Math.ceil((l.x - 3.2 - ROOM.x0 - 0.42) / F)), j0 = Math.max(0, Math.ceil((l.z - 3.2 - ROOM.z0 - 0.42) / F));
-    for (let i = i0; ROOM.x0 + 0.42 + i * F <= Math.min(ROOM.x1 - 0.3, l.x + 3.2); i++) {
-      for (let j = j0; ROOM.z0 + 0.42 + j * F <= Math.min(ROOM.z1 - 0.3, l.z + 3.2); j++) out.push({ ...w(ROOM.x0 + 0.42 + i * F, ROOM.z0 + 0.42 + j * F), r: 0.42, top, kind: 'floor' });
+    // (a grid of circles 0.55 m apart, r 0.42, from wall to wall: the last row and column sit on the far walls'
+    // own line, so the floor goes right up to every wall — before, it stopped 40 cm short of the front wall and you
+    // fell through there)
+    const F = 0.55, cols = Math.ceil((ROOM.x1 - ROOM.x0 - 0.84) / F), rows = Math.ceil((ROOM.z1 - ROOM.z0 - 0.84) / F);
+    const fx = (i) => ROOM.x0 + 0.42 + (i / cols) * (ROOM.x1 - ROOM.x0 - 0.84), fz = (j) => ROOM.z0 + 0.42 + (j / rows) * (ROOM.z1 - ROOM.z0 - 0.84);
+    for (let i = 0; i <= cols; i++) {
+      const x = fx(i); if (Math.abs(x - l.x) > 3.2) continue;
+      for (let j = 0; j <= rows; j++) { const z = fz(j); if (Math.abs(z - l.z) <= 3.2) out.push({ ...w(x, z), r: 0.42, top, kind: 'floor' }); }
     }
     const R = 0.3, wallAt = (x, z) => { if (Math.abs(x - l.x) < 3.5 && Math.abs(z - l.z) < 3.5) out.push({ ...w(x, z), r: R, top: Infinity, kind: 'wall' }); };
     for (let x = ROOM.x0; x <= ROOM.x1 + 0.01; x += 0.4) { wallAt(x, ROOM.z0 - R); wallAt(x, ROOM.z1 + R); }
@@ -927,7 +945,18 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
       const l = toLocal(inside, P.x, P.z);
       const kx = (CABIN.x1 - CABIN.x0 - 0.8) / (ROOM.x1 - ROOM.x0), kz = (CABIN.z1 - CABIN.z0 - 0.8) / (ROOM.z1 - ROOM.z0);
       const w = toWorld(inside, (CABIN.x0 + CABIN.x1) / 2 + (l.x - (ROOM.x0 + ROOM.x1) / 2) * kx, (l.z - (ROOM.z0 + ROOM.z1) / 2) * kz);
-      return { x: w.x, y: P.y - UP, z: w.z };
+      return { x: w.x, y: P.y - UP, z: w.z, rm: [+l.x.toFixed(2), +l.z.toFixed(2)] };
+    },
+    /** after each step of the body: still inside the room's walls, and on its floor */
+    keep() { if (inside && placed && !trans && !act) keepIn(inside); },
+    /** another player is in a house's room, seen at (x, z) in the cabin and standing at (lx, lz) in its room: if it is
+     *  the room you are in, where they really are (world x, z, and how far up the room is), else null */
+    roomPos(x, z, lx, lz) {
+      if (!inside || !placed) return null;
+      const l = toLocal(inside, x, z);
+      if (l.x < CABIN.x0 - 1 || l.x > CABIN.x1 + 1 || l.z < CABIN.z0 - 1 || l.z > CABIN.z1 + 1) return null; // (another house)
+      const w = toWorld(inside, Math.max(ROOM.x0, Math.min(ROOM.x1, lx)), Math.max(ROOM.z0, Math.min(ROOM.z1, lz)));
+      return { x: w.x, z: w.z, up: UP };
     },
     /** the ground the room stands over (world y), for what goes by how high you are (weather, seasons) */
     get groundY() { return inside && placed ? inside.y + FLOOR : null; },
