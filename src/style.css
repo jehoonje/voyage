@@ -1933,7 +1933,7 @@ body.watching.scoping #ctxBtn{visibility:hidden} /* the spyglass's own Step back
    each about its own corner of the screen; the stick scales about its centre (input.js moves it with `translate`);
    the notices scale about the point they are pinned to. */
 .sm-seg.sm-size button{padding:0 7px;min-width:38px}
-body.ui-sized #joy{scale:var(--ui)}
+body.ui-sized #joy{scale:var(--ui-scale)}
 body.nt-sized #toast{scale:var(--nt);transform-origin:0 0}
 body.nt-sized.toast-side #toast{transform-origin:100% 0}
 body.nt-sized #pickup{scale:var(--nt);transform-origin:0 100%}

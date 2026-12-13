@@ -110,7 +110,7 @@ export function requestFit() {
 
 function paint() {
   const root = document.documentElement;
-  root.style.setProperty('--ui', String(ui));
+  root.style.setProperty('--ui-scale', String(ui)); // (--ui is the interface font)
   root.style.setProperty('--nt', String(nt));
   document.body.classList.toggle('ui-sized', ui !== 1);
   document.body.classList.toggle('nt-sized', nt !== 1);
@@ -142,12 +142,13 @@ export function initUiSize() {
   if (typeof MutationObserver !== 'undefined') {
     // shown or hidden, a class that moves it, a piece made later
     new MutationObserver((list) => {
-      let hit = false;
+      let hit = false, shown = false;
       for (const m of list) {
         if (m.type === 'childList') { for (const n of m.addedNodes) if (n.nodeType === 1 && n.classList.contains('hud')) { watch(n); hit = true; } }
-        else if (m.target === document.body || (m.target.classList && m.target.classList.contains('hud'))) hit = true;
+        else if (m.target === document.body || (m.target.classList && m.target.classList.contains('hud'))) { hit = true; if (m.attributeName === 'hidden' && !m.target.hidden) shown = true; }
       }
-      if (hit) requestFit();
+      // a piece just shown is fitted before it is drawn (no flash at full size); the rest in a moment
+      if (shown && ui !== 1) refit(); else if (hit) requestFit();
     }).observe(document.body, { childList: true, attributes: true, subtree: true, attributeFilter: ['hidden', 'class'] });
   }
   // and now and then, for anything that moved across the middle of the screen without any of the above

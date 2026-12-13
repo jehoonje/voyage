@@ -80,7 +80,10 @@ ok('Settings has a button for each interface size', String(seg('setui')) === Str
 ok('Settings has a button for each notice size', String(seg('setnt')) === String(NOTE_STEPS));
 for (const k of ['Interface size', 'Notice size', 'On a small screen, make the buttons and panels or the notices smaller.']) ok(`Korean for "${k}"`, ko.includes(`'${k}':`));
 ok('the notices take their size from --nt', /body\.nt-sized #toast\{scale:var\(--nt\)/.test(css) && /body\.nt-sized #pickup\{scale:var\(--nt\)/.test(css));
-ok('the stick is moved with translate, so its size scales about its centre', /joyEl\.style\.translate/.test(input) && !/joyEl\.style\.transform/.test(input) && /body\.ui-sized #joy\{scale:var\(--ui\)\}/.test(css));
+ok('the stick is moved with translate, so its size scales about its centre', /joyEl\.style\.translate/.test(input) && !/joyEl\.style\.transform/.test(input) && /body\.ui-sized #joy\{scale:var\(--ui-scale\)\}/.test(css));
+
+const mod = readFileSync(new URL('../src/uiSize.js', import.meta.url), 'utf8');
+ok("the size never lands on --ui (that's the interface font)", !/setProperty\('--ui'/.test(mod) && /--ui:"/.test(css));
 
 console.log(failed ? `\n${failed} failed` : '\nall passed');
 process.exit(failed ? 1 : 0);
