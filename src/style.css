@@ -376,7 +376,7 @@ body.creating .hud{display:none!important}
 /* ---------- the first visit: what shows, what hides ---------- */
 body.touring #rideBtn,body.touring #emoteBtn,body.touring #bagBtn,body.touring #mapBtn,
 body.touring #compass,body.touring #emoteMenu,body.touring #rideMenu{display:none!important}
-body.touring:not(.tour-make) #campBtn{display:none!important}
+body.touring:not(.tour-make) #campBtn,body.tour-warm #campBtn{display:none!important} /* (the fire lit: waiting by it, nothing to make) */
 body.touring #campMenu .mi:not([data-k="camp"]){display:none}
 /* a soft dark band at the top while touring, so the objective reads on any sky (not a panel) */
 body.touring::before{content:"";position:fixed;left:0;right:0;top:0;height:calc(240px + var(--st));z-index:4;pointer-events:none;
@@ -388,6 +388,9 @@ body.touring::before{content:"";position:fixed;left:0;right:0;top:0;height:calc(
 .tour-hl{animation:tr-ring 1.4s ease-out infinite!important}
 /* the tour holds the screen still for a moment (pointing something out): nothing can be pressed */
 body.tour-lock::after{content:"";position:fixed;inset:0;z-index:9999}
+/* the camera-settings step: the settings screen dims everything behind it, so the tour's line comes out in front of
+   it, at the foot of the screen under the panel (the panel's two switches are ringed) */
+body.tour-lock #tour{z-index:41;top:auto;bottom:calc(16px + var(--sb))}
 .sm-row.tour-hl{border-radius:10px;background:rgba(242,181,79,.22);box-shadow:0 0 0 2px var(--amber)}
 @keyframes tr-ring{0%{box-shadow:0 0 0 0 rgba(242,181,79,.75)}70%{box-shadow:0 0 0 14px rgba(242,181,79,0)}100%{box-shadow:0 0 0 0 rgba(242,181,79,0)}}
 /* the ghost hand: drags on the screen ... */
@@ -1748,6 +1751,13 @@ body.observing :is(#leftStack,#stats,.act-btn,#ctxBtn,#ctxAlt,#joy,#bagBtn,#radi
 
 .fr-ask .ask-box{border-top-color:var(--amber)}
 .fr-ask .fr-yes{background:var(--amber);color:#0a0a0a}
+.fr-ask .ask-box{position:relative}
+.fr-ask .ask-row{grid-template-columns:1fr}
+.fr-ask .fr-x{position:absolute;top:8px;right:8px;width:40px;height:40px;padding:0;border:0;background:none;cursor:pointer;display:grid;place-items:center}
+.fr-ask .fr-x svg{width:20px;height:20px;fill:none;stroke:rgba(255,255,255,.75);stroke-width:2.4;stroke-linecap:round}
+.fr-ask .fr-x:hover svg,.fr-ask .fr-x:focus-visible svg{stroke:#fff}
+.fr-ask .fr-x:disabled{opacity:.4}
+.fr-ask h2{padding-right:34px}
 
 
 /* the start card: one tap in */

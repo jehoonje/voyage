@@ -66,6 +66,7 @@ const ALLOW = {
   chop: ['move', 'look'], camp: ['move', 'look'], warm: ['look'], horizon: ['look'],
 };
 const LEASH = 18; // m: how far you may wander from where you started fishing
+const LANE = 3.5; // m: the walk to the light keeps within this of the line from where you stood to the light
 // what the action button may offer on each step: anything else (Chop by the fire, Pick flowers on the bank)
 // stays hidden, so there is only ever the one thing to do
 const CTX = { chop: ['chop'], cast: ['fish'], catch: ['fish', 'reel'] };
@@ -99,7 +100,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
 
   let pausing = false; // between a Done! and the next goal
   let si = -1, step = -1, active = false, blocking = false, target = null, pulse = 0;
-  let turned = 0, runT = 0, warmT = 0, woodAt = 0, caught = false, leash = null, camLock = 0;
+  let turned = 0, runT = 0, warmT = 0, woodAt = 0, caught = false, leash = null, lane = null, camLock = 0;
   const fwd = new THREE.Vector3();
 
   dotsEl.innerHTML = ALL.map(() => '<i></i>').join('');
@@ -403,10 +404,12 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     highlight(s.hl);
     hand('');
     document.body.classList.toggle('tour-make', id === 'camp' || id === 'warm');
+    document.body.classList.toggle('tour-warm', id === 'warm'); // the fire is lit: nothing more to make while you sit
     document.body.classList.toggle('tour-norun', i < ALL.indexOf('run'));   // buttons appear as they're taught
     document.body.classList.toggle('tour-nojump', i < ALL.indexOf('jump'));
     turned = 0; runT = 0; warmT = 0; camLock = 0;
     leash = id === 'catch' ? { x: P.x, z: P.z } : null;
+    lane = null;
     if (id !== 'catch') caught = false;
     woodAt = progress.count('wood');
     if (id !== 'horizon') setTarget(null);
@@ -418,7 +421,10 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
         const a = yaw + Math.PI + da, x = P.x + Math.sin(a) * 12, z = P.z + Math.cos(a) * 12;
         if (dry(x, z) && !world.nearestTree(x, z, 1.6)) { spot = { x, z }; break; }
       }
-      setTarget(spot || { x: P.x + 10, z: P.z });
+      const goal = spot || { x: P.x + 10, z: P.z };
+      setTarget(goal);
+      // unseen walls either side: from where you stand to the light, and nowhere else
+      lane = { ax: P.x, az: P.z, bx: goal.x, bz: goal.z };
     } else if (id === 'chop') {
       const t = places.forest && places.forest.tree && !places.forest.tree.hidden ? places.forest.tree : world.nearestTree(P.x, P.z, 60);
       if (t) setTarget({ x: t.x, z: t.z });
@@ -498,7 +504,8 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     box.hidden = true; skipBtn.hidden = true; card.hidden = true; card.classList.remove('low'); hand(''); highlight(); setTarget(null);
     document.body.classList.remove('tour-finale');
     if (map && map.open) map.toggle();
-    document.body.classList.remove('touring', 'tour-make', 'tour-norun', 'tour-nojump', 'tour-done', 'tour-lock');
+    document.body.classList.remove('touring', 'tour-make', 'tour-warm', 'tour-norun', 'tour-nojump', 'tour-done', 'tour-lock');
+    lane = null;
     fishing.setEasy(false); holdSky(false);
     onDone && onDone(completed);
   }
@@ -566,6 +573,16 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
         if (d > LEASH) { P.x = leash.x + dx / d * LEASH; P.z = leash.z + dz / d * LEASH; const out = (P.vx * dx + P.vz * dz) / d; if (out > 0) { P.vx -= out * dx / d; P.vz -= out * dz / d; } }
       }
 
+      if (lane) { // the walk to the light: an unseen wall all round the way there
+        const ex = lane.bx - lane.ax, ez = lane.bz - lane.az, len2 = ex * ex + ez * ez || 1;
+        const k = Math.max(0, Math.min(1, ((P.x - lane.ax) * ex + (P.z - lane.az) * ez) / len2));
+        const qx = lane.ax + ex * k, qz = lane.az + ez * k, dx = P.x - qx, dz = P.z - qz, d = Math.hypot(dx, dz);
+        if (d > LANE) {
+          const nx = dx / d, nz = dz / d;
+          P.x = qx + nx * LANE; P.z = qz + nz * LANE;
+          const out = P.vx * nx + P.vz * nz; if (out > 0) { P.vx -= out * nx; P.vz -= out * nz; } // slide along the wall
+        }
+      }
       if (id === 'walk' && target && Math.hypot(target.x - P.x, target.z - P.z) < 2.6) return next();
       if (id === 'look') { meterEl.style.width = Math.min(100, (turned / 2.4) * 100) + '%'; if (turned >= 2.4) return next(); }
       if (id === 'camset') camStep(dt);
