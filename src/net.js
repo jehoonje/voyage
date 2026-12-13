@@ -165,7 +165,9 @@ function localPresence() {
  * ghost(md) → a stand-in for what another player rides ({ place(q, dt) → pose, show(on), dispose() }) or null;
  * share() → what you have put up nearby, told to the cells with your hello: { tent, scope, fires, signs, homes }
  */
-export function createNet({ scene, camera, local = false, onEvent, ghost = null, share = null, hidePeer = null, warm = null }) {
+/* roomPos(x, z, lx, lz) → { x, z, up } | null: someone in a house's room (rl, rz: where in it) is shown there with you
+ * when you are in the same room; anyone else sees them in the cabin itself (x, y, z as sent) */
+export function createNet({ scene, camera, local = false, onEvent, ghost = null, share = null, hidePeer = null, warm = null, roomPos = null }) {
   const transport = local ? localTransport() : supabaseTransport();
   const presence = local ? localPresence() : supabasePresence();
   // who is online anywhere, by their presence key (this tab's own entry is left out)
@@ -271,6 +273,8 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
       }
       const md = typeof m.md === 'string' && MD_RE.test(m.md) ? m.md : '';
       const s = { at, x: num(m.x), y: num(m.y, 2000), z: num(m.z), f: num(m.f, 10), v: Math.min(40, Math.abs(num(m.v))), sw: !!m.sw, si: !!m.si, fi: !!m.fi, g: m.g !== false, md };
+      // in a house's room: where in it (its own frame, metres)
+      if (Array.isArray(m.rm) && m.rm.length === 2 && m.rm.every((v) => Number.isFinite(v) && Math.abs(v) < 20)) { s.rl = m.rm[0]; s.rz = m.rm[1]; }
       // a jump across the map (travel): start again from there, rather than sliding all the way
       const last = p.buf[p.buf.length - 1];
       if (last && (s.x - last.x) ** 2 + (s.z - last.z) ** 2 > 25 * 25) p.buf.length = 0;
@@ -336,7 +340,8 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
       if (t >= a.at && t <= c.at) {
         const u = (t - a.at) / Math.max(1e-3, c.at - a.at);
         let df = c.f - a.f; df = Math.atan2(Math.sin(df), Math.cos(df));
-        return { ...c, x: a.x + (c.x - a.x) * u, y: a.y + (c.y - a.y) * u, z: a.z + (c.z - a.z) * u, f: a.f + df * u, v: a.v + (c.v - a.v) * u };
+        const r = a.rl !== undefined && c.rl !== undefined ? { rl: a.rl + (c.rl - a.rl) * u, rz: a.rz + (c.rz - a.rz) * u } : null;
+        return { ...c, ...r, x: a.x + (c.x - a.x) * u, y: a.y + (c.y - a.y) * u, z: a.z + (c.z - a.z) * u, f: a.f + df * u, v: a.v + (c.v - a.v) * u };
       }
     }
     // past the newest (a message is late): carry on along their last heading for a moment, then hold
@@ -416,10 +421,10 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
       updateCells(s.x, s.z);
       // send my state: often while it changes, now and then while still
       const wall = performance.now() / 1000;
-      const sig = `${s.x.toFixed(1)},${s.y.toFixed(1)},${s.z.toFixed(1)},${s.face.toFixed(2)},${s.swim},${s.sitting},${s.fishing},${s.md || ''}`;
+      const sig = `${s.x.toFixed(1)},${s.y.toFixed(1)},${s.z.toFixed(1)},${s.face.toFixed(2)},${s.swim},${s.sitting},${s.fishing},${s.md || ''},${s.rm ? s.rm.join(',') : ''}`;
       if ((sig !== lastSig && wall >= sendAt) || wall >= sendAt + SEND_IDLE) {
         lastSig = sig; sendAt = wall + SEND_MOVING;
-        send({ t: 'st', ts: Math.round(performance.now()), x: +s.x.toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), f: +s.face.toFixed(3), v: +s.speed.toFixed(2), sw: s.swim, si: s.sitting, fi: s.fishing, g: s.grounded, md: s.md || '' });
+        send({ t: 'st', ts: Math.round(performance.now()), x: +s.x.toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), f: +s.face.toFixed(3), v: +s.speed.toFixed(2), sw: s.swim, si: s.sitting, fi: s.fishing, g: s.grounded, md: s.md || '', ...(s.rm ? { rm: s.rm } : {}) });
       }
       if (wall >= helloAt) { helloAt = wall + HELLO_EVERY; hello(); }
       // tell the whole world where I am standing (only when it changes, and now and then anyway)
@@ -475,7 +480,9 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
         if (!vis) { p.label.hidden = true; continue; }
         const want = Math.min(DELAY_MAX, Math.max(DELAY_MIN, Math.min(0.25, p.gap || 0.2) + (p.late || 0) + 0.03));
         p.delay = p.delay === undefined ? want : p.delay + (want - p.delay) * Math.min(1, dt * 1.5); // (eased: no lurch)
-        const q = sampleAt(p, now - p.delay);
+        let q = sampleAt(p, now - p.delay);
+        // in the room you are in too: with you in there, not in the cabin's little outside
+        if (roomPos && q.rl !== undefined) { const w = roomPos(q.x, q.z, q.rl, q.rz); if (w) q = { ...q, x: w.x, y: q.y + w.up, z: w.z }; }
         Object.assign(p.P, { x: q.x, y: q.y, z: q.z, face: q.f, swim: q.sw, grounded: q.g }); p.v = q.v || 0;
         // what they ride or fly: a stand-in under them, and the body posed on it
         if ((q.md || '') !== (p.md || '')) {

@@ -29,8 +29,13 @@ export const GEAR = {
     name: 'Hunting Rifle', at: 'A walnut stock, a crystal-glassed scope',
     cost: { iron: 3, copper: 1, quartz: 1, wood: 4 }, text: 'Raise the scope and hunt in the hunting grounds', lvl: 6,
   },
+  // worn from the bag (a double tap); its button sits over Run (grapple.js, main.js)
+  grapple: {
+    name: 'Grapple Hook', at: 'Forged iron prongs, a coil of line',
+    cost: { iron: 20, copper: 10 }, text: 'Shoot a line into a tree and be hauled to it · from tree to tree in the air', lvl: 10,
+  },
 };
-export const GEAR_ORDER = ['pickaxe', 'lantern', 'boots', 'compass', 'rifle'];
+export const GEAR_ORDER = ['pickaxe', 'lantern', 'boots', 'compass', 'rifle', 'grapple'];
 
 const STUFF = { wood: 'Wood', iron: 'Iron ore', copper: 'Copper ore', coal: 'Coal', quartz: 'Crystal' };
 const ORE_NAME = (id) => tt(STUFF[id] || (ORES[id] ? ORES[id].label : id));
@@ -40,6 +45,7 @@ export const GEAR_ICON = {
   boots: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M12 8h8v14l8 5v5H10V8z" fill="#7a5532"/><path d="M10 28h18v4H10z" fill="#4b3a26"/><path d="M14 12h4M14 17h4" stroke="#c9a06a" stroke-width="1.4"/></svg>`,
   compass: `<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="14" fill="#8d9aa8"/><circle cx="20" cy="20" r="10" fill="#f0e6cf"/><path d="M20 12l3 9h-6z" fill="#c2452f"/><path d="M20 28l-3-9h6z" fill="#4b5a66"/></svg>`,
   rifle: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M4 26l10-3 20-6 2 3-19 6-3 6-5 1z" fill="#7a4e2c"/><path d="M14 22l22-7 1 2-22 7z" fill="#3a3d42"/><rect x="17" y="14" width="11" height="4" rx="2" fill="#2b2d30" transform="rotate(-17 22 16)"/><circle cx="28.5" cy="12.8" r="2.2" fill="#9fd8ff" opacity=".7"/></svg>`,
+  grapple: '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 8v20" stroke="#3a3f45" stroke-width="3" stroke-linecap="round"/><path d="M20 28c-6 0-9-3-9-7M20 28c6 0 9-3 9-7M20 30v3" stroke="#b8bec4" stroke-width="2.6" fill="none" stroke-linecap="round"/><circle cx="20" cy="7" r="3" fill="none" stroke="#3a3f45" stroke-width="2"/><path d="M23 9c6 1 9 5 8 9" stroke="#d9d2bf" stroke-width="1.8" fill="none"/></svg>',
 };
 
 /** how long a piece of gear takes to make at the bench */
