@@ -2192,11 +2192,27 @@ function fireGrapple() {
 hookBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fireGrapple(); });
 addEventListener('keydown', (e) => { if (e.code === 'KeyQ' && !e.repeat && !hunting.scoped && !map.open && document.getElementById('setMenu').hidden) fireGrapple(); });
 /** keep the button sitting just over Run, whatever size and place Run has on this screen */
+/* as big as Run, up and to the left of Jump: between the two, just above them, where the thumb slides after a jump;
+   moved left if it would cover another button (the tiles of Camp, Emote, Ride, Travel…) */
 function placeHookBtn() {
-  const r = document.getElementById('runBtn').getBoundingClientRect();
-  if (!r.width) return;
-  const s = Math.round(r.width * 0.68);
-  Object.assign(hookBtn.style, { width: s + 'px', height: s + 'px', left: Math.round(r.left + (r.width - s) / 2) + 'px', top: Math.round(r.top - s - 10) + 'px', right: 'auto', bottom: 'auto' });
+  const j = document.getElementById('jumpBtn').getBoundingClientRect(), r = document.getElementById('runBtn').getBoundingClientRect();
+  if (!r.width || !j.width) return;
+  const s = Math.round(r.width), gap = 10;
+  const cx = (r.left + r.width / 2 + j.left + j.width / 2) / 2;
+  let left = Math.round(cx - s / 2 - s * 0.2), top = Math.round(Math.min(r.top, j.top) - s - gap);
+  const others = ['campBtn', 'emoteBtn', 'rideBtn', 'travelBtn', 'actFold', 'lightBtn', 'jumpBtn', 'runBtn']
+    .map((id) => document.getElementById(id)).filter((e) => e && !e.hidden && getComputedStyle(e).visibility !== 'hidden').map((e) => e.getBoundingClientRect()).filter((b) => b.width); // (fixed buttons: no offsetParent)
+  const hits = (l, t) => others.some((b) => l < b.right + 6 && l + s > b.left - 6 && t < b.bottom + 6 && t + s > b.top - 6);
+  if (hits(left, top)) { // (the nearest clear spot: a little left, or up over a row of tiles)
+    let best = null;
+    for (let dy = -160; dy <= 80; dy += 8) for (let dx = -240; dx <= 0; dx += 8) {
+      const l = left + dx, t = top + dy;
+      if (l < 4 || t < 4 || t + s > innerHeight - 4 || hits(l, t)) continue;
+      const d = Math.hypot(dx, dy); if (!best || d < best.d) best = { d, l, t };
+    }
+    if (best) { left = best.l; top = best.t; }
+  }
+  Object.assign(hookBtn.style, { width: s + 'px', height: s + 'px', left: Math.max(4, left) + 'px', top: Math.max(4, top) + 'px', right: 'auto', bottom: 'auto' });
 }
 addEventListener('resize', () => requestAnimationFrame(placeHookBtn));
 onFit(() => requestAnimationFrame(placeHookBtn));
@@ -2341,7 +2357,7 @@ function step(now) {
   grapple.post();
   // on the wing (Lv.20) the same button lets go of it
   const dropMode = glider.active && progress.state.lvl >= DROP_LVL && !tour.active;
-  hookBtn.hidden = !(dropMode || (grapple.unlocked && grappleOk(onFoot)));
+  { const hide = !(dropMode || (grapple.unlocked && grappleOk(onFoot))); if (hookBtn.hidden && !hide) { hookBtn.hidden = false; placeHookBtn(); } else hookBtn.hidden = hide; }
   if (hookBtn.classList.contains('drop') !== dropMode) { hookBtn.classList.toggle('drop', dropMode); hookBtn.setAttribute('aria-label', tt(dropMode ? 'Let go of the wing' : 'Grapple')); }
   hookBtn.classList.toggle('ready', !dropMode && grapple.ready); hookBtn.classList.toggle('on', !dropMode && grapple.busy);
   falls.update(dt, onFoot && !glider.active && !grapple.busy, tour.active);
