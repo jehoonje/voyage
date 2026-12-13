@@ -706,7 +706,7 @@ const input = createInput({
     if (glider.active) return;
     if (vehicles.riding) { if (vehicles.hop()) { sfx.play('jump', { jitter: 0.08 }); buzz('light'); } return; } // only the kick scooter hops
     if (!actions.busy && !raft.aboard && !camp.busy && !camp.observing && !lookouts.holding && !homes.holding) {
-      // Lv.15: a second press in the air is a flash jump (once per time off the ground)
+      // Lv.10: a second press in the air is a flash jump (once per time off the ground)
       if (!P.grounded && progress.state.lvl >= FLASH_LVL && physics.flash(P)) {
         sfx.play('flashJump', { jitter: 0.04 }); buzz('medium'); fx.flash(P.x, P.y + 0.05, P.z, Math.sin(P.face), Math.cos(P.face)); return; // pat!
       }
@@ -2334,7 +2334,7 @@ function step(now) {
   // snow underfoot: slippery on a slope until you've earned crampons (several snowfields found)
   P.grip = biome(sample(P.x, P.z)) === 'snow' && winterAt(P.x, P.z) < 0.5 ? (progress.crampons ? 'spikes' : 'slick') : null; // a snowy meadow isn't an icy peak
   P.runPace = runPaceFor(store.mode === 'account' ? store.uid : null, perks.run, P.swim); P.swimPace = perks.swim; // the admin runs twice as fast
-  P.jumpH = jumpFor(progress.state.lvl); P.jumpReach = jumpReach(P.jumpH, progress.state.lvl >= FLASH_LVL); // Lv.10: twice as high, then higher each level
+  P.jumpH = jumpFor(progress.state.lvl); P.jumpReach = jumpReach(P.jumpH, progress.state.lvl >= FLASH_LVL); // Lv.10: higher (2.5 m), then higher each level; and the flash jump
   /* aboard a raft the stick rows instead of walking (see raft.js) */
   let wish = null;
   if ((raft.aboard || vehicles.riding || glider.active) && !actions.busy && !hero.edging) {
@@ -2601,8 +2601,9 @@ function begin(cont) {
   }
   // a quiet start: the first seconds are for looking around, so only a welcome (or a level) speaks; weather,
   // night and day and the like stay silent until then
-  progress.setToastFilter((k) => k === 'Welcome' || k === 'Welcome back' || k === 'Level up');
+  progress.setToastFilter((k) => k === 'Welcome' || k === 'Welcome back' || k === 'Level up' || k === 'New move');
   setTimeout(() => { if (!tour.active) progress.setToastFilter(null); }, 20000);
+  setTimeout(() => progress.tellFlash(), 3500); // already past Lv.10 when the flash jump came to Lv.10: told once, now
   myCamps = [];
   vehicles.syncLevel();
   wdb.myCamps().then((list) => { if (list.length) myCamps = list; });

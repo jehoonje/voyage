@@ -22,7 +22,10 @@ const need = (l) => 100 + 60 * (l - 1) + 15 * (l - 1) ** 2;
 const CELL_XP = 0.5;
 export const TERRAIN_XP = 60, REGION_XP = 15;
 /** each level up to 6 makes you a little quicker on your feet: ×1.00 at Lv.1 … ×1.30 at Lv.6 */
-export const PACE_MAX_LVL = 6, FISH_LVL = 2, GLIDE_LVL = 8, FLASH_LVL = 15, DROP_LVL = 20; // DROP: letting go of the wing in the air // fishing opens with the first level: the walk has just taught it
+export const PACE_MAX_LVL = 6, FISH_LVL = 2, GLIDE_LVL = 8, FLASH_LVL = 10, DROP_LVL = 20; // DROP: letting go of the wing in the air // fishing opens with the first level: the walk has just taught it
+/** how to flash jump, in the words of the hands you play with: a Jump button, or Space */
+const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+const FLASH_HOW = () => tt(TOUCH ? 'Tap Jump again in the air to double jump' : 'Press Space again in the air to double jump');
 // every level is a little quicker: 6% a level to Lv.6, then 3% a level (a ceiling only far beyond play, ×2)
 export const paceFor = (lvl) => Math.min(2, 1 + 0.06 * (Math.min(lvl, PACE_MAX_LVL) - 1) + 0.03 * Math.max(0, lvl - PACE_MAX_LVL));
 export const CRAMPON_SNOWFIELDS = 3; // snowfield regions found before you earn crampons
@@ -49,7 +52,7 @@ export function regionName(rx, rz, b) {
 export function createProgress() {
   const $ = (id) => document.getElementById(id);
   // codex: per fish { n, best (cm), where (terrain of the first one) }; buffs: { speed|bite: { until (server ms), k } }
-  const st = { xp: 0, lvl: 1, items: {}, cells: new Set(), regions: new Set(), biomes: new Set(), codex: {}, buffs: {}, name: '', guideDone: false, mines: new Set(), craft: {}, ruins: new Set(), tent: null, scope: null, stars: [], restAt: 0, spotted: new Set(), lookouts: [], visited: new Set(), letters: [], house: null, igloo: null, homeRestAt: 0 };
+  const st = { xp: 0, lvl: 1, items: {}, cells: new Set(), regions: new Set(), biomes: new Set(), codex: {}, buffs: {}, name: '', guideDone: false, mines: new Set(), craft: {}, ruins: new Set(), tent: null, scope: null, stars: [], restAt: 0, spotted: new Set(), lookouts: [], visited: new Set(), letters: [], house: null, igloo: null, homeRestAt: 0, flashTold: false };
   let dirty = false, lastCell = '', lastPlace = '', perks = perksFor(st.biomes), cellXp = 0;
   const itemListeners = [], regionListeners = [];
   /** +1 to how far you can see (map reveal) while a sight buff is running */
@@ -202,14 +205,25 @@ export function createProgress() {
         : st.lvl === 5 ? tt('Now you can build a rowboat by the water')
           : st.lvl === 7 ? tt('Now you can build a motorboat by the water')
             : st.lvl === GLIDE_LVL ? tt('Now you can paraglide · jump from somewhere high')
-              : st.lvl === FLASH_LVL ? tt('Now you can double jump · press jump again in the air')
-                : st.lvl === 10 ? tt('You jump higher now')
+              : st.lvl === 10 ? tt('You jump higher now') // (and the flash jump opens: its own notice follows, tellFlash)
                   : st.lvl > 10 && st.lvl <= 20 ? tt('You walk a little faster · and jump a little higher') // (physics.jumpFor tops out at Lv.20)
                     : tt('You walk a little faster');
       toast('Level up', tt('Lv.{n}', { n: st.lvl }), note);
       sfx.play('levelup', { jitter: 0 });
     }
+    tellFlash();
     hud();
+  }
+
+  /** the flash jump (Lv.10): its own notice, once per explorer, right after the level-up that opens it — or on the
+   *  next visit for one who was already past Lv.10 when it came in at 10 (it used to open at Lv.15: those at 15 and
+   *  up have had it all along and are not told again; load). A notice the quiet start keeps back is told later. */
+  function tellFlash() {
+    if (st.flashTold || st.lvl < FLASH_LVL) return false;
+    if (toastFilter && !toastFilter('New move')) return false;
+    st.flashTold = true; dirty = true;
+    toast('New move', tt('Flash jump'), FLASH_HOW());
+    return true;
   }
 
   function readSave() {
@@ -269,6 +283,8 @@ export function createProgress() {
     setRegionClaim(fn) { claimRegion = fn; },
     setToastFilter(f) { toastFilter = f; if (f) for (let i = queue.length - 1; i >= 0; i--) if (!f(queue[i][0])) queue.splice(i, 1); },
     setGuideDone() { st.guideDone = true; dirty = true; },
+    /** tell the flash jump if it's open and not yet told (a loaded save past Lv.10); true if told now */
+    tellFlash,
     /** f(regionKey, name, isNewForMe) when the player walks into a region */
     onRegion(f) { regionListeners.push(f); },
     /** remove n of an item; false (and nothing removed) if there aren't enough */
@@ -293,6 +309,7 @@ export function createProgress() {
       st.spotted = new Set(s.spotted || []); st.lookouts = s.lookouts || []; st.visited = new Set(s.visited || []); st.letters = Array.isArray(s.letters) ? s.letters.slice(0, 60) : [];
       st.house = s.house || null; st.igloo = s.igloo || null; st.homeRestAt = s.homeRestAt || 0;
       st.guideDone = s.guideDone ?? (s.lvl >= 2); // saves from before the guide: only new-ish players get it
+      st.flashTold = s.flashTold ?? (s.lvl >= 15); // saves from before: at Lv.15 and up the flash jump was already theirs
       refreshPerks();
       lastCell = ''; // reveal the ground around the player again (a reloaded save may not know it yet)
       hud();
@@ -302,7 +319,7 @@ export function createProgress() {
       st.xp = 0; st.lvl = 1; st.items = {}; st.cells.clear(); st.regions.clear(); st.biomes.clear(); st.codex = {}; st.buffs = {}; st.guideDone = false; st.mines.clear(); st.craft = {}; st.ruins.clear();
       st.name = ''; // a new explorer gets a new name (탐험가1234) rather than the last one
       st.tent = null; st.scope = null; st.stars = []; st.restAt = 0; st.spotted.clear(); st.lookouts = []; st.visited.clear(); st.letters = [];
-      st.house = null; st.igloo = null; st.homeRestAt = 0;
+      st.house = null; st.igloo = null; st.homeRestAt = 0; st.flashTold = false;
       refreshPerks();
       dirty = true; hud();
     },
@@ -313,7 +330,7 @@ export function createProgress() {
         xp: st.xp, lvl: st.lvl, items: st.items, cells: [...st.cells], regions: [...st.regions], biomes: [...st.biomes], x: px, z: pz,
         codex: st.codex, buffs: st.buffs, name: st.name, guideDone: st.guideDone, mines: [...st.mines], craft: st.craft, ruins: [...st.ruins],
         tent: st.tent, scope: st.scope, stars: st.stars, restAt: st.restAt, spotted: [...st.spotted], lookouts: st.lookouts, visited: [...st.visited], letters: st.letters,
-        house: st.house, igloo: st.igloo, homeRestAt: st.homeRestAt,
+        house: st.house, igloo: st.igloo, homeRestAt: st.homeRestAt, flashTold: st.flashTold,
       });
     },
     /** chart every cell within R cells of (x, z) at once (a spyglass); new ground pays as if walked (× xpRate). Returns how many were new */
