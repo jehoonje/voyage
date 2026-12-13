@@ -30,6 +30,10 @@ function at(kind, ci, cj) {
   return s;
 }
 
+/** the landmark of a kind on its own grid square (ci, cj), or null; and how wide each kind's squares are */
+export const siteAt = (kind, ci, cj) => at(kind, ci, cj);
+export const LANDMARK_GRID = GRID;
+
 /** forget what was worked out (the meeting camps' own mines came in after some cells were looked at) */
 export function forgetLandmarks() { cache.clear(); }
 

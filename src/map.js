@@ -7,7 +7,7 @@
 import { clamp, mix, sstep } from './noise.js';
 import { sample, groundColor } from './world.js';
 import { CELL } from './progress.js';
-import { KINDS, landmarksIn, sitesWithin, LANDMARK_NAME } from './landmarks.js';
+import { KINDS, landmarksIn, sitesWithin, LANDMARK_NAME, siteAt, LANDMARK_GRID } from './landmarks.js';
 import { zonesNear } from './zones.js';
 const ZONE_INK = '#d8442e', GAME_INK = '#f3e3bf', PREDATOR_INK = '#ff5236';
 import { t as tt } from './i18n.js';
@@ -17,6 +17,11 @@ const LEGEND = [['Forest', '#527f3a'], ['Jungle', '#30702b'], ['Meadow', '#94bf5
 const LANDMARKS = [['Mine', 'mine'], ['Ruin', 'ruin'], ['Lookout', 'lookout'], ['Uncharted', 'hint']];
 const HINT_M = 2800; // a landmark still in the dark this close shows as a faint pin (the nearest few)
 const HINT_N = 3; // per kind
+// zoom is screen pixels per map cell (16 m). Out to 1.5 the map is drawn as it always was; past that it may draw
+// back as far as it takes to fit all the ground you have charted on one screen, but no further than ZOOM_FLOOR
+const ZOOM_IN = 24, ZOOM_NEAR = 1.5, ZOOM_FLOOR = 0.02; // 0.02 px a cell: some 320 km across a phone
+const FAR_SCAN = 6000; // landmark squares one look may work through before the map keeps to the ones you know
+const ZONE_REACH = 30000; // hunting grounds are looked up this far from the middle of the map at most
 const DIRS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 const MINE_INK = '#f2c35c', RUIN_INK = '#e6dcc6', LOOKOUT_INK = '#a9d48a', ONLINE_INK = '#7fe6d4', FRIEND_INK = '#ffb347', HUB_INK = '#ff8a3d';
 const inkOf = (kind) => (kind === 'mine' ? MINE_INK : kind === 'lookout' ? LOOKOUT_INK : RUIN_INK);
@@ -70,6 +75,90 @@ export function createMap(progress, getPlayer, extra = {}) {
     try { localStorage.setItem('echo-map-all', revealAll ? '1' : ''); } catch { /* not remembered */ }
     if (progress.toast) progress.toast('Map', revealAll ? tt('The whole map is lit') : tt('Back to your own map'), revealAll ? tt('Do it again to put it back') : '');
     request();
+  }
+  /* the charted cells as numbers (kept in step with st.cells, which only grows, or is cleared on a fresh start),
+     their bounds, and the same cells gathered into blocks of a few for a map drawn far out */
+  let cellList = [], cellsSeen = 0, bbox = null;
+  const blocks = new Map(); // block size (cells) → flat [i, j, colour, …]
+  let farDone = new Set(), farList = [], farUpTo = 0; // landmarks on or beside charted ground, gathered as it grows
+  function syncCells() {
+    const n = st.cells.size;
+    if (n === cellsSeen) return;
+    if (n < cellsSeen) { cellList = []; cellsSeen = 0; bbox = null; farDone = new Set(); farList = []; farUpTo = 0; }
+    let k = 0;
+    for (const key of st.cells) {
+      if (k++ < cellsSeen) continue;
+      const c = key.indexOf(','), i = +key.slice(0, c), j = +key.slice(c + 1);
+      cellList.push(i, j);
+      if (!bbox) bbox = [i, i, j, j];
+      else { if (i < bbox[0]) bbox[0] = i; if (i > bbox[1]) bbox[1] = i; if (j < bbox[2]) bbox[2] = j; if (j > bbox[3]) bbox[3] = j; }
+    }
+    cellsSeen = n;
+    blocks.clear();
+  }
+  /** the charted cells in blocks of `step` cells a side, each block coloured by the first cell found in it */
+  function blocksOf(step) {
+    let b = blocks.get(step);
+    if (b) return b;
+    if (blocks.size > 4) blocks.clear();
+    const have = new Set();
+    b = [];
+    for (let n = 0; n < cellList.length; n += 2) {
+      const i = cellList[n], j = cellList[n + 1], bi = Math.floor(i / step) * step, bj = Math.floor(j / step) * step;
+      const bk = bi + ',' + bj;
+      if (have.has(bk)) continue;
+      have.add(bk);
+      b.push(bi, bj, cellColor(i, j, i + ',' + j));
+    }
+    blocks.set(step, b);
+    return b;
+  }
+  /** how far the map may draw back from where it is looking: far enough to take in every cell you have charted
+   *  (and where you stand), but never past ZOOM_FLOOR, and never less far than it always could */
+  function minZoom() {
+    syncCells();
+    if (!bbox) return ZOOM_NEAR;
+    const w = cv.clientWidth || 360, h = cv.clientHeight || 640, p = getPlayer();
+    const pi = p.x / CELL, pj = p.z / CELL;
+    const lo0 = Math.min(bbox[0], pi), hi0 = Math.max(bbox[1] + 1, pi), lo1 = Math.min(bbox[2], pj), hi1 = Math.max(bbox[3] + 1, pj);
+    const hx = Math.max(cx - lo0, hi0 - cx) + 2, hz = Math.max(cz - lo1, hi1 - cz) + 2;
+    // keep clear of the buttons on the sides and the lines across the top and bottom
+    const fit = Math.min(Math.max(w * 0.3, w / 2 - 40) / hx, Math.max(h * 0.25, h / 2 - 130) / hz);
+    return clamp(fit, ZOOM_FLOOR, ZOOM_NEAR);
+  }
+  /** a zoom the hand asked for, held between all the way in and as far out as the charted ground needs */
+  const zoomTo = (z) => clamp(z, Math.min(zoom, minZoom()), ZOOM_IN);
+  /** the landmarks the map can name when it is drawn too far out to look the whole view up: those on or beside
+   *  charted ground (gathered once as the ground grows), and those found or spotted through a spyglass */
+  function knownLandmarks() {
+    syncCells();
+    for (; farUpTo < cellList.length; farUpTo += 2) {
+      const i = cellList[farUpTo], j = cellList[farUpTo + 1];
+      for (let t = 0; t < KINDS.length; t++) {
+        const kind = KINDS[t], g = LANDMARK_GRID[kind];
+        const ci0 = Math.floor((i - 1) * CELL / g), ci1 = Math.floor((i + 2) * CELL / g);
+        const cj0 = Math.floor((j - 1) * CELL / g), cj1 = Math.floor((j + 2) * CELL / g);
+        for (let cj = cj0; cj <= cj1; cj++) for (let ci = ci0; ci <= ci1; ci++) {
+          const nk = ((ci + 60000) * 120000 + (cj + 60000)) * 3 + t;
+          if (farDone.has(nk)) continue;
+          farDone.add(nk);
+          const s = siteAt(kind, ci, cj);
+          if (s) farList.push(s);
+        }
+      }
+    }
+    const out = farList.slice(), have = new Set(out.map((s) => s.kind + ':' + s.key));
+    const add = (kind, key) => {
+      if (have.has(kind + ':' + key)) return;
+      const c = String(key).split(','), ci = +c[0], cj = +c[1];
+      if (c.length !== 2 || !Number.isFinite(ci) || !Number.isFinite(cj)) return; // (a meeting camp's own mine: charted anyway)
+      const s = siteAt(kind, ci, cj);
+      if (s) { out.push(s); have.add(kind + ':' + key); }
+    };
+    for (const k of st.mines) add('mine', k);
+    for (const k of st.ruins) add('ruin', k);
+    if (st.spotted) for (const k of st.spotted) { const c = k.indexOf(':'); if (KINDS.includes(k.slice(0, c))) add(k.slice(0, c), k.slice(c + 1)); }
+    return out;
   }
   const marks = []; // where each landmark was drawn last, for tapping
   const labelBoxes = [];
@@ -231,7 +320,12 @@ export function createMap(progress, getPlayer, extra = {}) {
   function drawLandmarks(x0, x1, z0, z1, w, h, toScreen, p) {
     labelBoxes.length = 0;
     const onScreen = (sx, sy) => sx > -30 && sy > -30 && sx < w + 30 && sy < h + 30;
-    const inView = landmarksIn(x0, x1, z0, z1), chartedHere = inView.filter(known);
+    // a view too wide to look up square by square keeps to the landmarks already known
+    const scan = ((x1 - x0) / LANDMARK_GRID.mine + 1) * ((z1 - z0) / LANDMARK_GRID.mine + 1);
+    const inView = scan > FAR_SCAN
+      ? knownLandmarks().filter((s) => s.x >= x0 && s.x <= x1 && s.z >= z0 && s.z <= z1)
+      : landmarksIn(x0, x1, z0, z1);
+    const chartedHere = inView.filter(known);
     if (showAll) { // the first-visit walk's last look: every mine, lookout and ruin out there, charted or not
       for (const s of inView) {
         if (known(s)) continue;
@@ -300,16 +394,30 @@ export function createMap(progress, getPlayer, extra = {}) {
     ctx.save(); ctx.scale(1 / dpr, 1 / dpr); ctx.fillStyle = mapHatch(); ctx.fillRect(0, 0, w * dpr, h * dpr); ctx.restore();
     const i0 = Math.floor(cx - w / 2 / zoom) - 1, i1 = Math.ceil(cx + w / 2 / zoom) + 1;
     const j0 = Math.floor(cz - h / 2 / zoom) - 1, j1 = Math.ceil(cz + h / 2 / zoom) + 1;
-    // the whole map lit and zoomed far out: draw it in blocks of a few cells (one colour each), not every cell
-    const step = revealAll ? Math.max(1, Math.ceil(2.5 / zoom)) : 1;
-    const snap = (v) => Math.floor(v / step) * step;
-    for (let j = snap(j0); j <= j1; j += step) {
-      const sy = h / 2 + (j - cz) * zoom;
-      for (let i = snap(i0); i <= i1; i += step) {
-        const k = i + ',' + j;
-        if (!seen(k)) continue;
-        ctx.fillStyle = cellColor(i, j, k);
-        ctx.fillRect(w / 2 + (i - cx) * zoom, sy, zoom * step + 0.6, zoom * step + 0.6);
+    syncCells();
+    if (revealAll || (i1 - i0 + 1) * (j1 - j0 + 1) <= cellsSeen) {
+      // walk the view cell by cell (the whole map lit and zoomed far out: in blocks of a few cells, one colour each)
+      const step = revealAll ? Math.max(1, Math.ceil(2.5 / zoom)) : 1;
+      const snap = (v) => Math.floor(v / step) * step;
+      for (let j = snap(j0); j <= j1; j += step) {
+        const sy = h / 2 + (j - cz) * zoom;
+        for (let i = snap(i0); i <= i1; i += step) {
+          const k = i + ',' + j;
+          if (!seen(k)) continue;
+          ctx.fillStyle = cellColor(i, j, k);
+          ctx.fillRect(w / 2 + (i - cx) * zoom, sy, zoom * step + 0.6, zoom * step + 0.6);
+        }
+      }
+    } else {
+      // a wide view holds more cells than you have charted: draw your cells (drawn far out, a block of them to two pixels or so, so a far patch still shows)
+      const step = zoom < 1 ? Math.ceil(2 / zoom) : 1;
+      const list = step === 1 ? null : blocksOf(step), n = list ? list.length : cellList.length, by = list ? 3 : 2;
+      const sz = zoom * step + 0.6;
+      for (let q = 0; q < n; q += by) {
+        const i = list ? list[q] : cellList[q], j = list ? list[q + 1] : cellList[q + 1];
+        if (i + step < i0 || i > i1 || j + step < j0 || j > j1) continue;
+        ctx.fillStyle = list ? list[q + 2] : cellColor(i, j, i + ',' + j);
+        ctx.fillRect(w / 2 + (i - cx) * zoom, h / 2 + (j - cz) * zoom, sz, sz);
       }
     }
     const toScreen = (x, z) => [w / 2 + (x / CELL - cx) * zoom, h / 2 + (z / CELL - cz) * zoom];
@@ -346,7 +454,7 @@ export function createMap(progress, getPlayer, extra = {}) {
     }
     // hunting grounds: always on the map, a red hatched ring (wolves and bears; Lv.6)
     {
-      const vx = cx * CELL, vz = cz * CELL, reach = Math.hypot(w, h) / 2 / zoom * CELL;
+      const vx = cx * CELL, vz = cz * CELL, reach = Math.min(ZONE_REACH, Math.hypot(w, h) / 2 / zoom * CELL);
       for (const zn of zonesNear(vx, vz, reach)) {
         const [sx, sy] = toScreen(zn.x, zn.z), rr = zn.r / CELL * zoom;
         if (sx + rr < -10 || sy + rr < -10 || sx - rr > w + 10 || sy - rr > h + 10) continue;
@@ -433,12 +541,12 @@ export function createMap(progress, getPlayer, extra = {}) {
     const camps = extra.getCamps ? extra.getCamps() : [], p = getPlayer();
     let farAway = 0; for (const c of camps) farAway = Math.max(farAway, Math.abs(c.x - p.x), Math.abs(c.z - p.z));
     if (!open) toggle();
-    zoom = clamp((Math.min(cv.clientWidth, cv.clientHeight) * 0.42) / Math.max(4, farAway / CELL), 1.5, 12);
+    zoom = clamp((Math.min(cv.clientWidth, cv.clientHeight) * 0.42) / Math.max(4, farAway / CELL), Math.min(ZOOM_NEAR, minZoom()), 12);
     request();
   }
   $('closeMap').addEventListener('click', toggle);
-  $('zin').addEventListener('click', () => { zoom = Math.min(24, zoom * 1.5); cheatPress(1); request(); });
-  $('zout').addEventListener('click', () => { zoom = Math.max(1.5, zoom / 1.5); cheatPress(-1); request(); });
+  $('zin').addEventListener('click', () => { zoom = Math.min(ZOOM_IN, zoom * 1.5); cheatPress(1); request(); });
+  $('zout').addEventListener('click', () => { zoom = zoomTo(zoom / 1.5); cheatPress(-1); request(); });
   $('zme').addEventListener('click', () => { center(); request(); });
 
   const ptrs = new Map();
@@ -452,7 +560,7 @@ export function createMap(progress, getPlayer, extra = {}) {
     } else {
       const o = [...ptrs.entries()].find(([k]) => k !== e.pointerId)[1];
       const d0 = Math.hypot(p[0] - o[0], p[1] - o[1]), d1 = Math.hypot(e.clientX - o[0], e.clientY - o[1]);
-      if (d0 > 0) zoom = clamp((zoom * d1) / d0, 1.5, 24);
+      if (d0 > 0) zoom = zoomTo((zoom * d1) / d0);
     }
     ptrs.set(e.pointerId, [e.clientX, e.clientY]);
     request();
@@ -483,7 +591,7 @@ export function createMap(progress, getPlayer, extra = {}) {
   };
   cv.addEventListener('pointerup', up);
   cv.addEventListener('pointercancel', up);
-  cv.addEventListener('wheel', (e) => { zoom = clamp(zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15), 1.5, 24); request(); }, { passive: true });
+  cv.addEventListener('wheel', (e) => { zoom = zoomTo(zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15)); request(); }, { passive: true });
   addEventListener('resize', () => { if (open) request(); });
 
   /* --------------------------------- the radar ---------------------------------
