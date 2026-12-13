@@ -3,14 +3,17 @@
 // the walker bumps into, and both are remembered in the save.
 //
 //   E by the tent      rest: a long fade, a rested buff (+speed) and a little XP, once in a while
-//   E by the telescope look up: the camera turns to the sky and a constellation is drawn, its name
-//                      and line recorded in the journal (once; after that the sky is just the sky)
+//   E by the telescope look up: the eye goes to a wide round glass on a sky full of stars and the Milky Way
+//                      (starglass.js). Sweep it about (drag, or the stick); hold a constellation in the
+//                      middle and it lights up, its lines draw in and its name comes up. The first time,
+//                      it is written in the journal and pays XP.
 //
 // The tent is pitched from the Camp menu (8 wood) and the telescope set up there too (5 wood, iron,
 // crystal). Pitching again moves them.
 import * as THREE from 'three';
 import { models } from './glb.js';
 import { sample } from './world.js';
+import { SKY, createStarGlass, GLASS_FOV } from './starglass.js';
 
 import { t as tt } from './i18n.js';
 
@@ -24,17 +27,19 @@ export const REST_BUFF = { k: 0.12, secs: 240 }; // +12% pace for four minutes
 export const REST_XP = 12;
 export const STAR_XP = 25;
 
-/** the eight constellations the telescope can find, with a line of their own */
-export const CONSTELLATIONS = [
-  { id: 'plough', name: 'The Plough', line: 'Seven stars that point the way north', stars: [[0.1, 0.62], [0.23, 0.66], [0.36, 0.7], [0.49, 0.71], [0.55, 0.55], [0.44, 0.28], [0.3, 0.3]], lines: [[0, 1], [1, 2], [2, 3], [2, 4], [3, 4], [4, 5], [5, 6], [6, 1]] },
-  { id: 'hunter', name: 'The Hunter', line: 'A belt of three, a sword below it', stars: [[0.17, 0.36], [0.2, 0.72], [0.35, 0.44], [0.47, 0.5], [0.59, 0.46], [0.55, 0.66], [0.63, 0.16], [0.44, 0.18]], lines: [[0, 2], [2, 3], [3, 4], [4, 1], [0, 1], [3, 5], [2, 7], [4, 6]] },
-  { id: 'swan', name: 'The Swan', line: 'A long cross flying down the river of stars', stars: [[0.35, 0.82], [0.4, 0.6], [0.45, 0.38], [0.63, 0.24], [0.18, 0.52], [0.52, 0.55], [0.62, 0.58]], lines: [[0, 1], [1, 2], [2, 3], [1, 4], [1, 5], [1, 6]] },
-  { id: 'crown', name: 'The Crown', line: 'A small arc of stars, like a jewelled half-ring', stars: [[0.28, 0.62], [0.37, 0.49], [0.48, 0.44], [0.6, 0.47], [0.7, 0.56], [0.56, 0.6]], lines: [[0, 1], [1, 2], [2, 3], [3, 4], [2, 5]] },
-  { id: 'serpent', name: 'The Serpent', line: 'It coils up from the horizon, holding a cup', stars: [[0.2, 0.2], [0.3, 0.32], [0.27, 0.46], [0.38, 0.58], [0.52, 0.6], [0.58, 0.44], [0.52, 0.3], [0.4, 0.14]], lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7]] },
-  { id: 'ship', name: 'The Ship', line: 'A broad hull of dim stars, and a mast', stars: [[0.12, 0.58], [0.26, 0.66], [0.42, 0.68], [0.58, 0.64], [0.74, 0.58], [0.42, 0.4], [0.42, 0.2], [0.42, 0.86]], lines: [[0, 1], [1, 2], [2, 3], [3, 4], [5, 6], [2, 5]] },
-  { id: 'twins', name: 'The Twins', line: 'Two pale stars side by side, hands together', stars: [[0.28, 0.22], [0.34, 0.38], [0.4, 0.56], [0.6, 0.24], [0.56, 0.4], [0.52, 0.58], [0.44, 0.72], [0.48, 0.84]], lines: [[0, 1], [1, 2], [3, 4], [4, 5], [2, 6], [5, 6], [6, 7]] },
-  { id: 'lantern', name: 'The Lantern', line: 'One bright star in a little square of four', stars: [[0.34, 0.36], [0.58, 0.32], [0.62, 0.62], [0.36, 0.66], [0.48, 0.48]], lines: [[0, 1], [1, 2], [2, 3], [3, 0], [0, 4], [2, 4]] },
-];
+/** the eight constellations the telescope can find, with a line of their own; their stars are real ones
+ *  (starglass.js: right ascension, declination, brightness) */
+const NAMES = {
+  plough: ['The Plough', 'Seven stars that point the way north'],
+  hunter: ['The Hunter', 'A belt of three, a sword below it'],
+  swan: ['The Swan', 'A long cross flying down the river of stars'],
+  crown: ['The Crown', 'A small arc of stars, like a jewelled half-ring'],
+  serpent: ['The Serpent', 'It coils up from the horizon, holding a cup'],
+  ship: ['The Ship', 'A broad hull of dim stars, and a mast'],
+  twins: ['The Twins', 'Two pale stars side by side, hands together'],
+  lantern: ['The Lantern', 'One bright star in a little square of four'],
+};
+export const CONSTELLATIONS = SKY.map((c) => ({ id: c.id, name: NAMES[c.id][0], line: NAMES[c.id][1], stars: c.stars, lines: c.lines }));
 const STAR_OF = Object.fromEntries(CONSTELLATIONS.map((c) => [c.id, c]));
 
 /* a resting pose: down on one knee inside the tent door, then sitting */
@@ -45,16 +50,18 @@ const REST = { ...STAND, drop: -0.72, back: -0.28, lean: 0.12, legL: -1.9, legR:
 export const BUILD_SECS = { tent: 2.6, scope: 3.2 };
 
 /** now defaults to this device's clock; the game hands in the shared server clock (see clock.js) */
-export function createCamp({ scene, world, P, progress, fx, time = () => Date.now(), build = null }) {
+export function createCamp({ scene, world, P, progress, fx, time = () => Date.now(), build = null, onFind = null }) {
   const group = new THREE.Group();
   scene.add(group);
   let tent = null, scope = null; // { x, y, z, face, g }
   let resting = 0, restPhase = '', restDone = false; // seconds into a rest
   let campJob = false; // a tent or a telescope going up behind the work gauge
-  let observing = null, lookT = 0, lookCool = 0; // the constellation on show
+  let observing = null, lookCool = 0; // at the eyepiece: { yaw, pitch, lock }
   let mixer = null, tilt = null; // the telescope's own tilt animation
   let lampPivot = null, lampGlow = null; // the lantern hanging by the tent, swinging a little
-  let skyCon = null, skyT = 0, skyTw = 0; // what is drawn on the star canvas, and its slow twinkle
+  const glass = createStarGlass(scene); // the sky in the telescope
+  let camRef = null, fovSaved = null; // the camera's own field of view, given back when you step away
+  const eye = new THREE.Vector3(), view = new THREE.Vector3();
   const fadeEl = typeof document !== 'undefined' ? document.getElementById('fade') : null;
 
   const starsSeen = () => (progress.state.stars ? [...progress.state.stars] : []);
@@ -262,104 +269,64 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
     return true;
   }
 
-  /** look up: pick the next constellation the player has not seen, or any one of them */
+  /** look up: the eye to the glass, pointing the way the barrel faces */
   function look() {
     if (observing) return stopLooking();
     if (restPhase) return false; // a rest is in progress: lie still until it is done
     if (campJob || (build && build.busy)) return false; // something is going up under the gauge
     if (!scope) return false;
-    const unseen = CONSTELLATIONS.filter((c) => !bygone(c.id));
-    const pick = unseen.length ? unseen[Math.floor(Math.random() * unseen.length)] : CONSTELLATIONS[Math.floor(Math.random() * CONSTELLATIONS.length)];
-    observing = { con: pick, first: !bygone(pick.id), t: 0 };
-    lookT = 0; skyT = 0; skyTw = 0;
+    observing = { yaw: P.face + Math.PI, pitch: 0.8, lock: -1, near: -1 };
     if (tilt) { tilt.reset(); tilt.paused = false; tilt.play(); } // the barrel lifts to the sky
     P.vx = P.vz = 0;
     if (!progress.state.stars) progress.state.stars = [];
-    // named and written down before it is drawn, so the count on the panel includes it
-    if (observing.first) { progress.state.stars.push(pick.id); progress.gain(STAR_XP); }
-    drawSky(pick);
+    glass.show(true);
+    fovSaved = null;
     const panel = document.getElementById('stars');
-    if (panel) panel.hidden = false;
-    if (observing.first) progress.toast('A constellation', tt(pick.name), `${tt(pick.line)} · +${STAR_XP} XP`);
+    if (panel) { panel.hidden = false; panel.classList.remove('found', 'near'); }
+    writePanel();
     return true;
   }
   function stopLooking() {
     if (!observing) return false;
     observing = null;
     if (tilt) { tilt.paused = true; }
+    glass.show(false);
+    if (camRef && fovSaved !== null) { camRef.fov = fovSaved; camRef.updateProjectionMatrix(); }
+    fovSaved = null;
     const panel = document.getElementById('stars');
-    if (panel) panel.hidden = true;
+    if (panel) { panel.hidden = true; panel.classList.remove('found', 'near'); }
     return true;
   }
 
-  /** the canvas with the stars and their lines */
-  /** the field stars behind the constellation: fixed where they are, brighter than before so the
-   *  pane reads as a sky and not a black tile (computed once per constellation) */
-  function fieldStars() {
-    const out = [];
-    for (let i = 0; i < 110; i++) {
-      const x = (Math.sin(i * 12.9898) * 43758.5453 % 1 + 1) % 1;
-      const y = (Math.sin(i * 78.233) * 12345.678 % 1 + 1) % 1;
-      out.push([x, y, 0.275 + ((i % 7) / 7) * 0.38, (i % 11) / 11]);
-    }
-    return out;
-  }
-  let skyField = null;
-
-  function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
-
-  /** the canvas with the stars and their lines; tw is the twinkle phase (0 when it is still) */
-  function drawSky(con = skyCon, tw = 0) {
-    if (!con) return;
-    skyCon = con;
-    const cv = typeof document !== 'undefined' ? document.getElementById('starCv') : null;
-    if (!cv || !cv.getContext) return;
-    if (!skyField) skyField = fieldStars();
-    const W = cv.width, H = cv.height;
-    const ctx = cv.getContext('2d');
-    ctx.clearRect(0, 0, W, H);
-    const bg = ctx.createRadialGradient(W * 0.5, H * 0.28, 10, W * 0.5, H * 0.5, Math.max(W, H) * 0.72);
-    bg.addColorStop(0, 'rgba(30,40,74,0.96)');
-    bg.addColorStop(1, 'rgba(7,10,22,0.99)');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, H);
-    // the scatter of faint field stars, a few of them breathing
-    for (const [fx, fy, fa, ph] of skyField) {
-      const a = clamp01(fa + (tw ? Math.sin(tw * 1.7 + ph * 6.283) * 0.14 : 0));
-      ctx.globalAlpha = a;
-      ctx.fillStyle = '#dbe8ff';
-      const s = 1.3 + (ph > 0.75 ? 0.7 : 0);
-      ctx.fillRect(fx * W, fy * H, s, s);
-    }
-    ctx.globalAlpha = 1;
-    // the constellation: a soft wide halo under a crisp line, so it reads on any screen
-    const line = (w, style) => {
-      ctx.beginPath();
-      for (const [a, b] of con.lines) {
-        ctx.moveTo(con.stars[a][0] * W, con.stars[a][1] * H);
-        ctx.lineTo(con.stars[b][0] * W, con.stars[b][1] * H);
-      }
-      ctx.strokeStyle = style; ctx.lineWidth = w; ctx.stroke();
-    };
-    line(6, 'rgba(110,170,255,0.20)');
-    line(2.2, 'rgba(186,222,255,0.92)');
-    for (let i = 0; i < con.stars.length; i++) {
-      const [sx, sy] = con.stars[i];
-      const x = sx * W, y = sy * H;
-      const pulse = tw ? 1 + Math.sin(tw * 1.3 + i * 1.1) * 0.12 : 1;
-      const glow = ctx.createRadialGradient(x, y, 0, x, y, 14 * pulse);
-      glow.addColorStop(0, 'rgba(255,255,240,1)');
-      glow.addColorStop(0.35, 'rgba(210,235,255,0.55)');
-      glow.addColorStop(1, 'rgba(150,195,255,0)');
-      ctx.fillStyle = glow;
-      ctx.beginPath(); ctx.arc(x, y, 14 * pulse, 0, 6.283); ctx.fill();
-      ctx.fillStyle = '#fffef6';
-      ctx.beginPath(); ctx.arc(x, y, 2.9, 0, 6.283); ctx.fill();
-    }
-    const nameEl = document.getElementById('stName'), descEl = document.getElementById('stDesc'), cnt = document.getElementById('stCount');
-    if (nameEl) nameEl.textContent = tt(con.name);
-    if (descEl) descEl.textContent = tt(con.line);
+  /** the glass's words: the one in the middle (its name and line), or a nudge, and the count */
+  function writePanel() {
+    const lockC = observing && observing.lock >= 0 ? CONSTELLATIONS[observing.lock] : null;
+    const nameEl = document.getElementById('stName'), descEl = document.getElementById('stDesc'), cnt = document.getElementById('stCount'), hint = document.getElementById('stHint');
+    if (nameEl) nameEl.textContent = lockC ? tt(lockC.name) : '';
+    if (descEl) descEl.textContent = lockC ? tt(lockC.line) : '';
+    if (hint) hint.textContent = lockC ? '' : observing && observing.near >= 0 ? tt('Something there · bring it to the middle') : tt('Drag to sweep the sky · find a constellation');
     if (cnt) cnt.textContent = tt('{n} of {all} constellations found', { n: starsSeen().length, all: CONSTELLATIONS.length });
+    const panel = document.getElementById('stars');
+    if (panel) { panel.classList.toggle('found', !!lockC); panel.classList.toggle('near', !lockC && !!observing && observing.near >= 0); }
+  }
+
+  /** where the middle of the glass points */
+  function viewDir(out = view) {
+    const o = observing;
+    return out.set(Math.sin(o.yaw) * Math.cos(o.pitch), Math.sin(o.pitch), Math.cos(o.yaw) * Math.cos(o.pitch));
+  }
+  const PITCH_LO = 0.2, PITCH_HI = 1.5;
+
+  /** a figure has come into the middle of the glass: the first time, it goes in the journal */
+  function sighted(i) {
+    const c = CONSTELLATIONS[i];
+    if (!c) return;
+    if (!bygone(c.id)) {
+      progress.state.stars.push(c.id);
+      progress.gain(STAR_XP);
+      progress.toast('A constellation', tt(c.name), `${tt(c.line)} · +${STAR_XP} XP`);
+      if (onFind) onFind(c, true);
+    } else if (onFind) onFind(c, false);
   }
 
   /* ---------------------------------- walking into them ---------------------------------- */
@@ -438,7 +405,8 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
     get pitch() { return tent ? { ...tent, g: undefined } : null; },
     get scope() { return scope ? { ...scope, g: undefined } : null; },
     get observing() { return !!observing; },
-    get constellation() { return observing ? observing.con : null; },
+    /** the constellation held in the middle of the glass, if any */
+    get constellation() { return observing && observing.lock >= 0 ? CONSTELLATIONS[observing.lock] : null; },
     get busy() { return !!restPhase; },
     get building() { return campJob; },
     /** the telescope's own tilt clip is running (the barrel lifting to the sky) */
@@ -486,19 +454,47 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
         group.add(g); scope = { ...s, g };
       }
     },
-    /** the camera in the telescope: a slow drift across the sky */
-    aim(camera, now) {
+    /** the camera in the telescope: the eye at the eyepiece, looking where you have swung the glass.
+     *  away: the glass is turned on someone else (watcher.js), so the sky is put away meanwhile */
+    aim(camera, now, away = false) {
       if (!observing || !scope) return;
-      const t = now / 1000;
-      const yaw = (P.face + Math.PI) + Math.sin(t * 0.08) * 0.16;
-      const pitch = 0.82 + Math.sin(t * 0.11) * 0.05;
-      const eyeX = scope.x + Math.sin(P.face + Math.PI) * 0.55;
-      const eyeZ = scope.z + Math.cos(P.face + Math.PI) * 0.55;
-      const eyeY = scope.y + 1.75;
-      camera.position.set(eyeX, eyeY, eyeZ);
-      camera.lookAt(eyeX + Math.sin(yaw) * Math.cos(pitch), eyeY + Math.sin(pitch), eyeZ + Math.cos(yaw) * Math.cos(pitch));
+      glass.group.visible = !away;
+      if (away) return;
+      if (fovSaved === null) { camRef = camera; fovSaved = camera.fov; }
+      eye.set(scope.x + Math.sin(P.face + Math.PI) * 0.55, scope.y + 1.75, scope.z + Math.cos(P.face + Math.PI) * 0.55);
+      viewDir();
+      camera.position.copy(eye);
+      camera.lookAt(eye.x + view.x, eye.y + view.y, eye.z + view.z);
+      if (Math.abs(camera.fov - GLASS_FOV) > 0.01) { camera.fov = GLASS_FOV; camera.updateProjectionMatrix(); }
       camera.updateMatrixWorld();
+      glass.place(eye);
+      void now;
     },
+    /** a drag across the glass: the sky follows your finger, slowly, as a big lens magnifies */
+    pan(dx, dy) {
+      if (!observing) return;
+      const k = 0.006 * GLASS_FOV / 60;
+      observing.yaw -= dx * k;
+      observing.pitch = Math.max(PITCH_LO, Math.min(PITCH_HI, observing.pitch - dy * k));
+    },
+    /** the stick (or W A S D) swings the glass steadily */
+    steer(x, y, dt) {
+      if (!observing || (Math.abs(x) < 0.08 && Math.abs(y) < 0.08)) return;
+      const rate = 0.55;
+      observing.yaw -= x * rate * dt;
+      observing.pitch = Math.max(PITCH_LO, Math.min(PITCH_HI, observing.pitch - y * rate * dt));
+    },
+    /** testing aid: swing the glass straight at a constellation */
+    pointAt(id, now = time()) {
+      if (!observing) return false;
+      const i = CONSTELLATIONS.findIndex((c) => c.id === id);
+      if (i < 0) return false;
+      const d = glass.centre(i, now / 1000);
+      observing.yaw = Math.atan2(d.x, d.z);
+      observing.pitch = Math.asin(Math.max(-1, Math.min(1, d.y)));
+      return true;
+    },
+    glass,
     /** per-frame: a rest in progress, and the look-up timer */
     update(dt, now) {
       if (restPhase) {
@@ -526,8 +522,14 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
       }
       if (lookCool > 0) lookCool = Math.max(0, lookCool - dt);
       if (observing && (!scope || Math.hypot(scope.x - P.x, scope.z - P.z) > 3.2)) stopLooking(); // walked off
-      // the sky pane breathes while you look through the barrel (about six frames a second)
-      if (observing) { skyT += dt; skyTw += dt; if (skyT > 0.16) { skyT = 0; drawSky(skyCon, skyTw); } }
+      // the glass reads the sky: what is near the middle, and what has just locked there
+      if (observing) {
+        const r = glass.update(dt, time() / 1000, viewDir());
+        const was = observing.lock, wasNear = observing.near;
+        observing.lock = r.lock; observing.near = r.near;
+        if (r.found >= 0) sighted(r.found);
+        if (was !== r.lock || wasNear !== r.near || r.found >= 0) writePanel();
+      }
       void now;
       return null;
     },
@@ -536,7 +538,7 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
       return {
         tent: tent ? { x: +tent.x.toFixed(1), z: +tent.z.toFixed(1) } : null,
         scope: scope ? { x: +scope.x.toFixed(1), z: +scope.z.toFixed(1) } : null,
-        stars: starsSeen().length, observing: observing ? observing.con.id : null, resting: restPhase, tilt: !!tilt,
+        stars: starsSeen().length, observing: observing ? (observing.lock >= 0 ? CONSTELLATIONS[observing.lock].id : '') : null, resting: restPhase, tilt: !!tilt,
       };
     },
     CONSTELLATIONS,

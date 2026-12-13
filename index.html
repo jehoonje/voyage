@@ -327,9 +327,17 @@
     <button class="go" id="shGo" type="button" hidden data-i18n>Begin your journey</button>
   </div>
 
-  <div id="stars" class="hud" role="dialog" aria-labelledby="stName" hidden>
-    <canvas id="starCv" width="560" height="380" aria-label="The night sky" data-i18n-aria></canvas>
-    <div class="st-txt"><b id="stName"></b><small id="stDesc"></small><small id="stCount"></small></div>
+  <!-- the camp telescope: a wide round glass on the night sky (camp.js, starglass.js). Drag or the stick sweeps it;
+       a constellation held in the middle lights up and is named under the glass -->
+  <div id="stars" role="dialog" aria-labelledby="stName" hidden>
+    <div class="st-glass" aria-hidden="true">
+      <svg class="st-ret" viewBox="-100 -100 200 200"><circle r="99.4" fill="none" stroke="rgba(255,226,170,.22)" stroke-width=".8"/>
+        <circle class="st-lock" r="39" fill="none" stroke-width=".7" stroke-dasharray="2.2 3.4"/>
+        <path d="M-99 0H-88M88 0H99M0 -99V-88M0 88V99M-4 0H-1.6M1.6 0H4M0 -4V-1.6M0 1.6V4" stroke="rgba(255,226,170,.45)" stroke-width=".7"/></svg>
+    </div>
+    <small id="stCount" class="st-count"></small>
+    <div class="st-txt" aria-live="polite"><b id="stName"></b><small id="stDesc"></small></div>
+    <p id="stHint" class="st-hint"></p>
     <button id="stWatch" type="button" data-i18n>Watch other explorers</button>
     <button id="stClose" type="button"><span data-i18n>Step back</span> <kbd>E</kbd></button>
   </div>

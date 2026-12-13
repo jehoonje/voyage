@@ -429,7 +429,7 @@ const ruins = createRuins({ scene, world, P, progress, fx });
 const lookouts = createLookouts({ scene, world, P, progress, sitesWithin,
   otherFires: () => fires.list.filter((f) => !f.mine && fires.isLit(f)) });
 // your camp: a tent to rest in and a telescope for the night sky (see camp.js)
-const camp = createCamp({ scene, world, P, progress, fx, time: serverNow, build: work });
+const camp = createCamp({ scene, world, P, progress, fx, time: serverNow, build: work, onFind: (c, first) => buzz(first ? 'medium' : 'light') }); // a constellation lit up in the glass
 // a CC0 automaton (GLTFLoader) stands by the nearest mine and waves you in
 const automaton = createAutomaton({ scene, P, mines });
 /* homes: a log house raised step by step from wood and ore, and an igloo stacked from snow blocks in a little game of
@@ -658,7 +658,7 @@ const input = createInput({
   onMap: () => { if (!tour.active) map.toggle(); },
   // drag the world with your thumb: push left and the scenery follows your thumb, bringing the right side round
   // look the way you push: right turns the view right, up looks up (and the camera stops following for a moment)
-  onLook(dx, dy) { if (driverView.locked || feedback.active) return; if (hunting.scoped) { hunting.look(dx, dy); return; } if (!tour.allows('look')) return; cam.yaw -= dx * 0.006; cam.pitch = driverView.on ? driverView.clampPitch(cam.pitch + dy * 0.004) : clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; tour.look(dx, dy); },
+  onLook(dx, dy) { if (driverView.locked || feedback.active) return; if (hunting.scoped) { hunting.look(dx, dy); return; } if (camp.observing && !watcher.active) { camp.pan(dx, dy); return; } if (!tour.allows('look')) return; cam.yaw -= dx * 0.006; cam.pitch = driverView.on ? driverView.clampPitch(cam.pitch + dy * 0.004) : clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; tour.look(dx, dy); },
   // d > 0 zooms out; multiplicative so it feels the same near and far
   onZoom(d) { if (!tour.allows('look') || hunting.scoped || driverView.on || driverView.locked) return; cam.dist = clamp(cam.dist * Math.exp(d * 0.0015), DIST_MIN, DIST_MAX); },
   allow: (k) => tour.allows(k),
@@ -2072,6 +2072,7 @@ function step(now) {
   const propPose = props.update(dt, now);
   const minePose = mines.update(dt, now);
   const ruinPose = ruins.update(dt, now);
+  if (camp.observing && !watcher.active) camp.steer(inp.x, inp.y, dt); // the stick (or W A S D) swings the telescope's glass
   const campPose = camp.update(dt, now);
   const homePose = homes.update(dt, now); // raising the house (an axe at work), resting at home
   const lookPose = lookouts.update(dt, now);
@@ -2232,7 +2233,7 @@ function step(now) {
     camera.lookAt(drinkV);
     camera.updateMatrixWorld();
   }
-  if (camp.observing) camp.aim(camera, now);
+  if (camp.observing) camp.aim(camera, now, watcher.active); // at the eyepiece (the sky is put away while the glass is on someone)
   if (watcher.active && !(watchFrom === 'tree' ? lookouts.scoping : camp.observing)) watcher.stop(); else watcher.aim(dt); // the glass on someone wandering about
   scopeWatch.hidden = !lookouts.scoping || watcher.active;
   if (hunting.scoped) hunting.aim(camera); // the eye at the rifle's scope

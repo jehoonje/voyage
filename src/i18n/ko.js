@@ -258,6 +258,7 @@ export default {
   "Can't set it up here": '여기엔 설치할 수 없어요', 'Telescope set up': '망원경 설치 완료',
   'On a clear night, look up · every star has a name': '맑은 밤에 올려다보세요 · 별마다 이름이 있어요',
   'A constellation': 'NEW STAR', '{n} of {all} constellations found': '별자리 {n} / {all} 발견',
+  'Drag to sweep the sky · find a constellation': '하늘을 끌어 둘러보며 별자리를 찾아보세요', 'Something there · bring it to the middle': '뭔가 보여요 · 렌즈 가운데로 가져와 보세요',
   'Rested': '휴식 완료', 'The road feels shorter': '몸이 가뿐해졌어요', '+{p}% pace for {m} min': '{m}분간 이동 속도 +{p}%',
   'Moving the tent': '텐트 옮기는 중', 'Pitching the tent': '텐트 치는 중', 'Moving the telescope': '망원경 옮기는 중', 'Setting up the telescope': '망원경 설치 중',
   'Working…': '작업 중…', 'Stopped by hand': '작업을 취소했어요', 'You walked away from it': '자리를 벗어나서 중단됐어요',

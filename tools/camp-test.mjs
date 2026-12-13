@@ -7,6 +7,7 @@
 //   node tools/camp-test.mjs
 import * as THREE from 'three';
 import { createCamp, CONSTELLATIONS, TENT_COST, SCOPE_COST, REST_MS, REST_BUFF, REST_XP, STAR_XP, BUILD_SECS } from '../src/camp.js';
+import { LENS, GLASS_FOV } from '../src/starglass.js';
 import { sample } from '../src/world.js';
 import { models } from '../src/glb.js';
 
@@ -177,44 +178,79 @@ const camp = createCamp({ scene, world, P, progress, fx, time: () => clock });
   P.swim = false;
 }
 
-/* ---------- 5. looking up: one new constellation at a time, once each ---------- */
+/* ---------- 5. looking up: a sky to sweep, each constellation named the first time it is held in the glass ---------- */
 {
   ok('the sky has eight constellations', CONSTELLATIONS.length === 8);
   ok('every one has a name and a line', CONSTELLATIONS.every((c) => c.name && c.line && c.stars.length >= 4 && c.lines.length >= 4));
   ok('no two share an id', new Set(CONSTELLATIONS.map((c) => c.id)).size === 8);
+  ok('their stars are real ones (right ascension, declination, brightness)', CONSTELLATIONS.every((c) => c.stars.every(([ra, dec, m]) => ra >= 0 && ra < 360 && Math.abs(dec) <= 90 && m > -2 && m < 6)));
+  ok('and every line joins two of its stars', CONSTELLATIONS.every((c) => c.lines.every(([i, j]) => c.stars[i] && c.stars[j] && i !== j)));
+
+  // laid on the dome, every figure is up at once, apart from the others and inside the lens
+  const g = camp.glass, sec = clock / 1000;
+  let apart = true, low = 90, fits = true;
+  for (let i = 0; i < g.count; i++) {
+    const ci = g.centre(i, sec);
+    for (let j = i + 1; j < g.count; j++) if (ci.angleTo(g.centre(j, sec)) < 24 * Math.PI / 180) apart = false;
+    for (const d of g.starDirs(i, sec)) { low = Math.min(low, Math.asin(d.y) * 180 / Math.PI); if (d.angleTo(ci) > LENS) fits = false; }
+  }
+  ok('no two constellations crowd each other on the dome', apart);
+  ok('every star of them is well above the horizon', low > 12, `${low.toFixed(1)}°`);
+  ok('each one fits inside the glass', fits);
+  ok('the glass sees far more than the rifle scope (10°)', GLASS_FOV >= 30, `${GLASS_FOV}°`);
 
   const xp0 = xp;
   ok('looking through the telescope starts', camp.look() === true);
   ok('and the telescope model tilts its barrel to the sky', camp.tilting === true);
-  ok('the sky panel is shown', el('stars').hidden === false);
+  ok('the glass is up', el('stars').hidden === false && g.visible === true);
+  ok('a sky of thousands of stars', g.debug().stars > 4000, `${g.debug().stars}`);
+  ok('the count is shown', /0 of 8/.test(el('stCount').textContent), el('stCount').textContent);
+  ok('and nothing is named until you find it', camp.constellation === null && progress.state.stars.length === 0);
+
+  // swing the glass somewhere empty: nothing locks
+  const run = (secs) => { for (let t = 0; t < secs; t += 1 / 30) camp.update(1 / 30, 0); };
+  camp.pan(0, 99999); // all the way down to the lowest the barrel goes
+  run(1);
+  ok('low over the horizon nothing is held', camp.constellation === null);
+
+  camp.pointAt('plough');
+  run(0.1);
+  ok('in the middle for a blink it is not held yet', camp.constellation === null);
+  run(0.6);
   const first = camp.constellation;
-  ok('a constellation is on show', !!first && !!first.name, first ? first.name : 'none');
-  ok('its name and line are written on the panel', el('stName').textContent === first.name && el('stDesc').textContent === first.line);
-  ok('and the count is shown', /1 of 8/.test(el('stCount').textContent), el('stCount').textContent);
-  ok('it is recorded in the journal', progress.state.stars.includes(first.id));
+  ok('held a moment in the middle it lights up', !!first && first.id === 'plough', first ? first.id : 'none');
+  ok('its stars are brightened and its lines drawing in', g.debug().boost[0] > 0.5 && g.debug().draw[0] > 0.1, JSON.stringify(g.debug().draw));
+  ok('its name and line are written under the glass', el('stName').textContent === first.name && el('stDesc').textContent === first.line);
+  ok('and the count goes up', /1 of 8/.test(el('stCount').textContent), el('stCount').textContent);
+  ok('it is recorded in the journal', progress.state.stars.includes('plough'));
   ok('and pays its XP', xp === xp0 + STAR_XP, `+${xp - xp0}`);
+  run(2);
+  ok('held there, its lines are drawn all the way', g.debug().draw[0] === 1);
+  ok('and it pays only once', xp === xp0 + STAR_XP);
+
+  // swing away: it lets go, and its lines fade
+  camp.pointAt('ship');
+  run(0.05);
+  ok('swung away, the first lets go', camp.constellation === null || camp.constellation.id === 'ship');
+  run(1.5);
+  ok('the next one is found where it stands', camp.constellation && camp.constellation.id === 'ship' && progress.state.stars.length === 2);
+  ok('and the first one\'s lines are gone', g.debug().draw[0] === 0);
 
   clearToasts();
-  ok('stepping back closes the sky', camp.stopLooking() === true && el('stars').hidden === true && camp.observing === false);
+  ok('stepping back closes the glass', camp.stopLooking() === true && el('stars').hidden === true && camp.observing === false && g.visible === false);
   ok('and the barrel rests again', camp.tilting === false);
 
-  // every other one, one per look, never the same twice
-  const seen = new Set(progress.state.stars);
-  let repeats = 0;
-  while (seen.size < CONSTELLATIONS.length) {
-    camp.look();
-    const c = camp.constellation;
-    if (seen.has(c.id)) repeats++;
-    seen.add(c.id);
-    camp.stopLooking();
-  }
-  ok('each look shows one you have not seen before', repeats === 0, `${repeats} repeat(s)`);
-  ok('all eight end up in the journal', progress.state.stars.length === 8, progress.state.stars.join(', '));
+  // every other one, found by sweeping to it
+  camp.look();
+  for (const c of CONSTELLATIONS) { camp.pointAt(c.id); run(0.8); }
+  camp.stopLooking();
+  ok('all eight end up in the journal, once each', progress.state.stars.length === 8 && new Set(progress.state.stars).size === 8, progress.state.stars.join(', '));
 
-  // with the sky known, looking again still shows a sky but pays nothing more
+  // with the sky known, looking again still lights them but pays nothing more
   const xp1 = xp;
   camp.look();
-  ok('a sky you have already read still shows', camp.observing === true && !!camp.constellation);
+  camp.pointAt('swan'); run(0.8);
+  ok('a constellation you have already found still lights up', camp.observing === true && !!camp.constellation && camp.constellation.id === 'swan');
   ok('but pays no more XP', xp === xp1);
   camp.stopLooking();
 }
