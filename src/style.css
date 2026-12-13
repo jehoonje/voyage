@@ -1937,3 +1937,7 @@ body.ui-sized #joy{scale:var(--ui-scale)}
 body.nt-sized #toast{scale:var(--nt);transform-origin:0 0}
 body.nt-sized.toast-side #toast{transform-origin:100% 0}
 body.nt-sized #pickup{scale:var(--nt);transform-origin:0 100%}
+/* the gap at the top too narrow for the station's name (a small phone held upright): just the equaliser, in its
+   place (radio.js fitNow); the name still comes in large when a station starts, and the dial still says it all */
+#radioNow.eq-only:not(.intro){padding:5px 12px}
+#radioNow.eq-only:not(.intro) .rn-txt{display:none}

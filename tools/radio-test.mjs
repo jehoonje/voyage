@@ -3,7 +3,7 @@
 //
 //   node tools/radio-test.mjs
 import { readFileSync } from 'node:fs';
-import { STATIONS } from '../src/radio.js';
+import { STATIONS, nowMode, NOW_EQ } from '../src/radio.js';
 import { frameAt, createFramer } from '../src/radioStream.js';
 import KO from '../src/i18n/ko.js';
 
@@ -40,5 +40,19 @@ ok('every genre and country reads in Korean', STATIONS.every((s) => KO[s.genre] 
   for (let i = 0; i < all.length; i += 333) n += fr.push(all.subarray(i, i + 333)).length;
   ok('a stream cut anywhere comes out in whole frames, junk skipped', n === 30 && fr.locked && fr.locked.kind === 'mp3', `${n} frames`);
 }
+
+// the playing-now pill at the top: the name where the gap allows, just the equaliser where only that fits, under
+// the map only where not even that does; a big screen is as it was
+ok('a wide gap: the whole pill', nowMode(180) === 'full' && nowMode(104) === 'full');
+ok('a gap too narrow for the name: just the equaliser, at the top', nowMode(103) === 'eq' && nowMode(NOW_EQ) === 'eq');
+ok('not even room for the equaliser: under the map, as before', nowMode(NOW_EQ - 1) === 'below' && nowMode(-20) === 'below');
+ok('no map on screen: the whole pill', nowMode(10, false) === 'full');
+{
+  const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+  ok('the equaliser-only pill hides the name, but not while the name comes in large', /#radioNow\.eq-only:not\(\.intro\) \.rn-txt\{display:none\}/.test(css));
+  // its width on screen: border 2+2, padding 12+12, four 4 px bars with 3 px between = 53 px, inside NOW_EQ
+  ok('the equaliser-only pill fits the gap it is chosen for', 2 * 2 + 12 * 2 + 4 * 4 + 3 * 3 <= NOW_EQ);
+}
+
 console.log(failed ? `${failed} check(s) failed` : 'all checks passed');
 process.exit(failed ? 1 : 0);

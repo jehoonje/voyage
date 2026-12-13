@@ -7,6 +7,14 @@
 // The streams are the stations' own free public streams (https, played by an <audio> element — no API, no key).
 // Until you choose: the indie station at a fifth of full volume. What you choose is kept on this device.
 
+/** how the playing-now pill fits the gap at the top between the map and the level: 'full' (name and all),
+ *  'eq' (just the equaliser: the gap is too narrow for the name) or 'below' (not even that: under the map) */
+export const NOW_FULL = 104, NOW_EQ = 60;
+export function nowMode(room, hasMap = true) {
+  if (room >= NOW_FULL || !hasMap) return 'full';
+  return room >= NOW_EQ ? 'eq' : 'below';
+}
+
 export const STATIONS = [
   { id: 'groove', name: 'Groove Salad', genre: 'Chill', where: 'USA', url: 'https://ice1.somafm.com/groovesalad-128-mp3', hue: 160 },
   { id: 'slowfocus', name: 'NTS Slow Focus', genre: 'Ambient', where: 'UK', url: 'https://stream-mixtape-geo.ntslive.net/mixtape', hue: 200 },
@@ -140,7 +148,9 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
     dockT = setTimeout(() => nowEl.classList.remove('intro', 'enter'), 2300);
   }
   /** the pill stays clear of the map on the left and the level and buttons on the right: as wide as the gap
-   *  between them allows, or (a narrow phone held upright) just under the map */
+   *  between them allows; where the gap is too narrow for the name (a small phone held upright) only the
+   *  equaliser shows, in its place at the top; and only where even that won't fit, the whole pill goes just
+   *  under the map. Measured on screen, so Settings › Interface size counts. */
   function fitNow() {
     if (!nowEl || nowEl.hidden) return;
     // measured against the map itself (round or folded), not what hangs under it (health, buffs), so the pill
@@ -149,7 +159,11 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
     const st = $('stats');
     const L = map ? map.right : 0, R = st ? innerWidth - st.getBoundingClientRect().left : 0;
     const room = innerWidth - 2 * (Math.max(L, R) + 8);
-    if (room >= 104 || !map) { nowEl.style.maxWidth = Math.min(320, Math.max(104, room)) + 'px'; nowEl.style.top = ''; }
+    const mode = nowMode(room, !!map);
+    nowEl.classList.toggle('eq-only', mode === 'eq');
+    if (mode === 'eq') nowEl.setAttribute('aria-label', nowEl.querySelector('b').textContent); else nowEl.removeAttribute('aria-label');
+    if (mode === 'full') { nowEl.style.maxWidth = Math.min(320, Math.max(104, room)) + 'px'; nowEl.style.top = ''; }
+    else if (mode === 'eq') { nowEl.style.maxWidth = Math.min(320, innerWidth - 2 * (R + 10)) + 'px'; nowEl.style.top = ''; } // (wide enough for the large name as it comes in)
     else { nowEl.style.maxWidth = Math.min(320, innerWidth - 2 * (R + 10)) + 'px'; nowEl.style.top = Math.round(map.bottom + 8) + 'px'; }
   }
   addEventListener('resize', fitNow);
