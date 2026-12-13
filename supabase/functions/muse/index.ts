@@ -1,4 +1,4 @@
-// The muse: what the game asks Gemini (gemini-2.5-flash-lite, the cheapest). Called by signed-in explorers only.
+// The muse: what the game asks Gemini (gemini-3.5-flash-lite, the cheapest). Called by signed-in explorers only.
 //
 //   { act: 'bottle', message, x, z, name, lang }
 //       a note for a bottle: Gemini reads it once and says whether it may go to strangers (no insults, sex,
@@ -13,7 +13,7 @@
 // URL, anon and service keys come with every function.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 
-const MODEL = 'gemini-2.5-flash-lite';
+const MODEL = 'gemini-3.5-flash-lite';
 const CAP = { bottle: 12, diary: 3 };
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -25,7 +25,7 @@ const clip = (s: unknown, n: number) => String(s ?? '').replace(/\s+/g, ' ').tri
 
 async function gemini(prompt: string, schema: Record<string, unknown>, maxTokens = 400) {
   const key = Deno.env.get('GEMINI_API_KEY');
-  if (!key) return null;
+  if (!key) { console.error('gemini: GEMINI_API_KEY is not set'); return null; }
   try {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${key}`, {
       method: 'POST',
@@ -36,11 +36,12 @@ async function gemini(prompt: string, schema: Record<string, unknown>, maxTokens
       }),
       signal: AbortSignal.timeout(12000),
     });
-    if (!res.ok) return null;
+    if (!res.ok) { console.error('gemini: http', res.status, (await res.text()).slice(0, 600)); return null; }
     const j = await res.json();
     const text = j?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) console.error('gemini: no text', JSON.stringify(j).slice(0, 600));
     return text ? JSON.parse(text) : null;
-  } catch { return null; }
+  } catch (e) { console.error('gemini: threw', String(e).slice(0, 300)); return null; }
 }
 
 const BOTTLE_PROMPT = (msg: string, lang: string) => `You look after the message bottles in ECHO, a calm exploration game for all ages.
