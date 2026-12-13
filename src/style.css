@@ -953,8 +953,13 @@ body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#compass,#place,#sta
 .act-btn.sm:active,.act-btn.sm.on{background:rgba(242,181,60,.3)}
 .act-btn.sm[aria-expanded="true"]{background:var(--amber);color:#0a0a0a}
 #runBtn,#lightBtn{width:58px;height:58px;font-size:14px}
-/* the grapple (Lv.20): a small round button over Run, placed by main.js placeHookBtn; it glows when a tree is in reach */
-#hookBtn{position:fixed;display:grid;place-items:center;padding:0;border-radius:50%;width:40px;height:40px}
+/* the grapple: as big as Run, up and to the left of Jump (where the thumb goes after a jump), placed by main.js
+   placeHookBtn; it takes a touch a little outside its ring, and glows and swells once when a tree comes in reach */
+#hookBtn{position:fixed;display:grid;place-items:center;padding:0;border-radius:50%;width:58px;height:58px;touch-action:none}
+#hookBtn::after{content:"";position:absolute;inset:-9px;border-radius:50%} /* (the wider place to touch) */
+#hookBtn.ready:not(.on):not(.drop){animation:hkReady .38s ease-out}
+@keyframes hkReady{0%{transform:scale(1)}45%{transform:scale(1.16)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){#hookBtn.ready:not(.on):not(.drop){animation:none}}
 #hookBtn[hidden]{display:none}
 #hookBtn svg{width:58%;height:58%;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;opacity:.55}
 #hookBtn.ready{border-color:var(--amber)}
