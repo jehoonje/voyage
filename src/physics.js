@@ -9,14 +9,15 @@ const G = 26, RADIUS = 0.35, JUMP_V = 9.5, HEAD = 1.72; // (the top of the head,
 const RATE = { ground: 9, brake: 12, air: 1.6, water: 3 }; // how fast velocity follows input (1/s)
 const SLIDE_FROM = 1.15; // grade (rise/run) where the ground starts pushing you down (~49°)
 const STICK = 0.6; // stay glued to downhill ground within this gap
-/** the flash jump (Lv.15, progress.FLASH_LVL): a second press in the air kicks you up again and flings you forward,
- *  once per time off the ground. Its top stays under the paraglider's 3.2 m (glider.js), so on flat ground a
- *  double jump never opens the wing by itself. */
-export const FLASH_V = 7.5, FLASH_H = 8.5;
-/** how high you jump, by level (a multiple of the first jump's 1.74 m): as ever up to Lv.9; twice as high at Lv.10;
- *  then 8 % of the first jump higher each level, up to three times at Lv.23. P.jumpH carries it (main.js). */
-export const JUMP_LVL = 10;
-export const jumpFor = (lvl) => (lvl < JUMP_LVL ? 1 : Math.min(3, 2 + 0.08 * (lvl - JUMP_LVL)));
+/** the flash jump (Lv.15, progress.FLASH_LVL): a second press in the air kicks you up again as hard as a first jump
+ *  from the ground (+1.74 m) and flings you forward, once per time off the ground. (The paraglider waits until you
+ *  are above where your own jumps reach: glider.js, P.jumpReach.) */
+export const FLASH_V = 9.5, FLASH_H = 8.5;
+/** how high you jump, by level, as a multiple of the first jump's 1.74 m: as ever up to Lv.9; 2.5 m at Lv.10; then
+ *  10 cm higher each level, up to 3.5 m at Lv.20. P.jumpH carries it (main.js). */
+export const JUMP_LVL = 10, JUMP_TOP_LVL = 20;
+const JUMP_BASE = (9.5 * 9.5) / (2 * 26); // 1.74 m: the first jump (JUMP_V, G below)
+export const jumpFor = (lvl) => (lvl < JUMP_LVL ? 1 : (2.5 + 0.1 * (Math.min(lvl, JUMP_TOP_LVL) - JUMP_LVL)) / JUMP_BASE);
 /** the highest your feet get over flat ground: one jump of height jumpH, with a flash jump at its top if you have one */
 export const jumpReach = (jumpH = 1, flash = false) => (JUMP_V * JUMP_V * jumpH + (flash ? FLASH_V * FLASH_V : 0)) / (2 * G);
 

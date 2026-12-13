@@ -663,7 +663,7 @@ const input = createInput({
     if (!actions.busy && !raft.aboard && !camp.busy && !camp.observing && !lookouts.holding && !homes.holding) {
       // Lv.15: a second press in the air is a flash jump (once per time off the ground)
       if (!P.grounded && progress.state.lvl >= FLASH_LVL && physics.flash(P)) {
-        sfx.play('jump', { jitter: 0.12 }); buzz('light'); fx.smoke(P.x, P.y + 0.2, P.z, 6, 0xdfe6ea); return;
+        sfx.play('flashJump', { jitter: 0.04 }); buzz('medium'); fx.flash(P.x, P.y + 0.05, P.z, Math.sin(P.face), Math.cos(P.face)); return; // pat!
       }
       const was = P.grounded; physics.jump(P); if (P.vy > 0 || !P.grounded) { tour.event('jump'); if (was) sfx.play('jump', { jitter: 0.08 }); }
     }

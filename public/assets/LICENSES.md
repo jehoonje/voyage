@@ -97,6 +97,7 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
 | 10_axe_chop.mp3 | Freesound 452554 · kyles | CC0 |
 | 11_tree_fall.mp3 | Freesound 441617 · Danielajq | CC0 |
 | 12_paragliding_loop.wav | project ambience pack (paragliding) | supplied with the project |
+| 17_flash_jump.mp3 | synthesised for the project (`tools/sfx-synth.py`) | project's own |
 | 14_mining_pick.mp3 | Kenney *Impact Sounds* | CC0 |
 | 15_harvest_pluck.mp3 | Kenney *Interface Sounds* | CC0 |
 | 16_levelup.mp3 | project ambience pack (levelup) | supplied with the project |

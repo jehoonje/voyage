@@ -38,7 +38,43 @@ export function createFx(scene) {
     return { m, life: 0, max: 1, vx: 0, vy: 0, vz: 0, spin: 0 };
   });
 
+  // the flash jump's burst: a small flat ring of light opening under your feet, and a few streaks thrown back
+  const ringGeo = new THREE.RingGeometry(0.34, 0.42, 28);
+  ringGeo.rotateX(-Math.PI / 2);
+  const rings = Array.from({ length: 3 }, () => {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xdff4ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const m = new THREE.Mesh(ringGeo, mat);
+    m.visible = false;
+    scene.add(m);
+    return { m, life: 0, max: 0.24 };
+  });
+  const streakGeo = new THREE.BoxGeometry(0.03, 0.03, 0.34);
+  const streaks = Array.from({ length: 12 }, () => {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xe8f8ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+    const m = new THREE.Mesh(streakGeo, mat);
+    m.visible = false;
+    scene.add(m);
+    return { m, life: 0, max: 0.2, vx: 0, vy: 0, vz: 0 };
+  });
+
   return {
+    /** the flash jump: a small ring of light at your feet and a few short streaks flung back (dx, dz: the way you go) */
+    flash(x, y, z, dx = 0, dz = 1) {
+      const r = rings.find((q) => q.life <= 0) || rings[0];
+      r.life = r.max; r.m.position.set(x, y, z); r.m.scale.setScalar(0.3); r.m.visible = true;
+      const l = Math.hypot(dx, dz) || 1, bx = -dx / l, bz = -dz / l;
+      let k = 0;
+      for (const s of streaks) {
+        if (s.life > 0) continue;
+        const a = (Math.random() - 0.5) * 1.4, c = Math.cos(a), sn = Math.sin(a), sp = 3 + Math.random() * 2.5;
+        const vx = (bx * c - bz * sn) * sp, vz = (bx * sn + bz * c) * sp, vy = -0.6 - Math.random() * 1.4;
+        Object.assign(s, { life: s.max, vx, vy, vz });
+        s.m.position.set(x + (Math.random() - 0.5) * 0.3, y + 0.15 + Math.random() * 0.5, z + (Math.random() - 0.5) * 0.3);
+        s.m.lookAt(s.m.position.x + vx, s.m.position.y + vy, s.m.position.z + vz);
+        s.m.visible = true;
+        if (++k >= 5) break;
+      }
+    },
     chips(x, y, z, n = 7, floor = y - 1) {
       let k = 0;
       for (const c of chips) {
@@ -89,6 +125,23 @@ export function createFx(scene) {
     },
     /** eye: the camera's position — a puff right in front of it (the buggy's driver's seat) thins away */
     update(dt, eye = null) {
+      for (const r of rings) {
+        if (r.life <= 0) continue;
+        r.life -= dt;
+        const age = 1 - Math.max(0, r.life) / r.max;
+        r.m.scale.setScalar(0.3 + 1.5 * (1 - (1 - age) ** 3)); // snaps open, then eases
+        r.m.material.opacity = 0.9 * (1 - age) ** 1.5;
+        if (r.life <= 0) r.m.visible = false;
+      }
+      for (const s of streaks) {
+        if (s.life <= 0) continue;
+        s.life -= dt;
+        const q = s.m.position;
+        q.x += s.vx * dt; q.y += s.vy * dt; q.z += s.vz * dt;
+        const k = Math.max(0, s.life) / s.max;
+        s.m.material.opacity = 0.8 * k; s.m.scale.z = 0.4 + 0.6 * k;
+        if (s.life <= 0) s.m.visible = false;
+      }
       for (const c of [...chips, ...drops]) {
         if (c.life <= 0) continue;
         c.life -= dt;

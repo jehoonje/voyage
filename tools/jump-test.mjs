@@ -57,8 +57,8 @@ if (spot) {
   ok('a second press in the air flashes', two.results[0] === true);
   ok('it carries you a good deal farther', two.dist > one.dist + 3, `${one.dist.toFixed(1)} m → ${two.dist.toFixed(1)} m`);
   ok('and keeps you up longer', two.air > one.air + 0.3, `${one.air.toFixed(2)} s → ${two.air.toFixed(2)} s`);
-  ok('higher than a single jump', two.top > one.top, `${one.top.toFixed(2)} m → ${two.top.toFixed(2)} m`);
-  ok('but under the paraglider\'s 3.2 m, so the wing never opens by itself on flat ground', two.top < 3.2);
+  ok('and well higher than a single jump', two.top > one.top * 1.6, `${one.top.toFixed(2)} m → ${two.top.toFixed(2)} m`);
+  ok('a second kick as hard as a first jump from the ground', FLASH_V === 9.5);
   ok('only once per time off the ground', many.results[0] === true && many.results[1] === false && many.results[2] === false);
   ok('a third press changes nothing', Math.abs(many.dist - two.dist) < 0.05);
   ok('landing gives it back', many.P.grounded && !many.P.flashed && phys.jump(many.P) && phys.flash(many.P));
@@ -76,26 +76,44 @@ if (spot) {
 
 /* ---------- jump height by level: Lv.10 twice as high, then a little higher each level ---------- */
 ok('as ever up to Lv.9', jumpFor(1) === 1 && jumpFor(9) === 1);
-ok('Lv.10 jumps twice as high', JUMP_LVL === 10 && jumpFor(10) === 2);
-ok('each level after a little higher', jumpFor(11) > jumpFor(10) && jumpFor(15) > jumpFor(14) && jumpFor(20) > jumpFor(19), `Lv.15 ×${jumpFor(15).toFixed(2)} · Lv.20 ×${jumpFor(20).toFixed(2)}`);
-ok('up to three times, and never more', jumpFor(23) === 3 && jumpFor(60) === 3);
-ok('it comes from the level alone, so explorers already past Lv.10 have it at once', jumpFor(30) === 3 && jumpFor(12) > 2);
-ok('the Lv.10 notice says so', prog.includes("st.lvl === 10 ? tt('You jump twice as high now')") && typeof KO['You jump twice as high now'] === 'string');
-ok('each level up to Lv.23 says the jump grew', prog.includes("st.lvl > 10 && st.lvl <= 23 ? tt('You walk a little faster · and jump a little higher')") && typeof KO['You walk a little faster · and jump a little higher'] === 'string');
+const M = (lvl) => jumpFor(lvl) * jumpReach(1); // metres over flat ground
+ok('Lv.10 jumps 2.5 m', JUMP_LVL === 10 && Math.abs(M(10) - 2.5) < 1e-9);
+ok('10 cm higher each level after', Math.abs(M(11) - 2.6) < 1e-9 && Math.abs(M(15) - 3.0) < 1e-9, `Lv.15 ${M(15).toFixed(2)} m · Lv.20 ${M(20).toFixed(2)} m`);
+ok('up to 3.5 m at Lv.20, and never more', Math.abs(M(20) - 3.5) < 1e-9 && M(60) === M(20));
+ok('it comes from the level alone, so explorers already past Lv.10 have it at once', M(30) === M(20) && M(12) > 2.5);
+ok('the Lv.10 notice says so', prog.includes("st.lvl === 10 ? tt('You jump higher now')") && typeof KO['You jump higher now'] === 'string');
+ok('each level up to Lv.20 says the jump grew', prog.includes("st.lvl > 10 && st.lvl <= 20 ? tt('You walk a little faster · and jump a little higher')") && typeof KO['You walk a little faster · and jump a little higher'] === 'string');
 if (spot) {
-  const lo = hop([], jumpFor(9)), hi = hop([], jumpFor(10)), top = hop([], jumpFor(23));
-  ok('on the real physics, Lv.10 jumps about twice as high', hi.top / lo.top > 1.85 && hi.top / lo.top < 2.15, `${lo.top.toFixed(2)} m → ${hi.top.toFixed(2)} m`);
-  ok('Lv.23 about three times', top.top / lo.top > 2.8 && top.top / lo.top < 3.2, `${top.top.toFixed(2)} m`);
-  ok('jumpReach matches the jump', Math.abs(jumpReach(2) - hi.top) < 0.15, `${jumpReach(2).toFixed(2)} vs ${hi.top.toFixed(2)} m`);
+  const lo = hop([], jumpFor(9)), hi = hop([], jumpFor(10)), top = hop([], jumpFor(20));
+  ok('on the real physics, Lv.10 jumps about 2.5 m', Math.abs(hi.top - 2.5) < 0.12, `${lo.top.toFixed(2)} m → ${hi.top.toFixed(2)} m`);
+  ok('Lv.20 about 3.5 m', Math.abs(top.top - 3.5) < 0.15, `${top.top.toFixed(2)} m`);
+  ok('jumpReach matches the jump', Math.abs(jumpReach(jumpFor(10)) - hi.top) < 0.15, `${jumpReach(jumpFor(10)).toFixed(2)} vs ${hi.top.toFixed(2)} m`);
   const fl = hop([0.5], jumpFor(15));
   ok('a flash jump on a high jump still reaches less than jumpReach says', fl.top <= jumpReach(jumpFor(15), true) + 0.05, `${fl.top.toFixed(2)} m ≤ ${jumpReach(jumpFor(15), true).toFixed(2)} m`);
   ok('a higher jump lands as softly as the first one (no heavy landing every hop)', (() => {
     const [x, z] = spot;
-    const P = { x, z, y: sample(x, z).h, vx: 0, vz: 0, vy: 0, face: EAST, grounded: true, swim: false, jumping: false, jumpH: 3 };
+    const P = { x, z, y: sample(x, z).h, vx: 0, vz: 0, vy: 0, face: EAST, grounded: true, swim: false, jumping: false, jumpH: jumpFor(20) };
     phys.jump(P); let imp = 0;
     for (let t = 0; t < 4 && !imp; t += DT) imp = phys.step(P, DT, 0, 0, false).impact;
     return imp > 0 && imp < 11;
   })());
+}
+/* ---------- the pat! and the burst ---------- */
+const { SOUNDS } = await import('../src/sfx.js');
+import { existsSync } from 'node:fs';
+ok('the flash jump has its own sound', SOUNDS.flashJump && existsSync(new URL('../public/assets/sfx/' + SOUNDS.flashJump.file, import.meta.url)), SOUNDS.flashJump && SOUNDS.flashJump.file);
+ok('the jump button plays it with the small burst', /sfx\.play\('flashJump'[^\n]*fx\.flash\(/.test(main));
+{
+  const THREE = await import('three');
+  const { createFx } = await import('../src/fx.js');
+  const scene = new THREE.Scene(), fx = createFx(scene), before = scene.children.filter((m) => m.visible).length;
+  fx.flash(0, 0, 0, 1, 0);
+  const lit = scene.children.filter((m) => m.visible);
+  const ring = lit.find((m) => m.geometry.type === 'RingGeometry');
+  ok('the burst is small: one ring and a handful of streaks', ring && lit.length - before <= 6, `${lit.length - before} pieces`);
+  for (let i = 0; i < 30; i++) fx.update(1 / 60);
+  ok('it is over in about a quarter of a second', scene.children.filter((m) => m.visible).length === before);
+  ok('the ring stays under a metre and a half across', ring.geometry.parameters.outerRadius * 2 * 1.8 < 1.6);
 }
 const glider = readFileSync(new URL('../src/glider.js', import.meta.url), 'utf8');
 ok('the paraglider never opens at the top of your own jump', glider.includes('Math.max(DEPLOY_CLEAR, (P.jumpReach || 0) + 0.8)') && /P\.jumpReach = jumpReach\(P\.jumpH, progress\.state\.lvl >= FLASH_LVL\)/.test(main));

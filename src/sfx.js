@@ -36,6 +36,7 @@ export const SOUNDS = {
   mine: { file: '14_mining_pick.mp3', vol: 0.5 },
   pluck: { file: '15_harvest_pluck.mp3', vol: 0.55 },
   levelup: { file: '16_levelup.mp3', vol: 0.5 },
+  flashJump: { file: '17_flash_jump.mp3', vol: 0.6 }, // the second jump in the air: a crisp pat! (tools/sfx-synth.py)
 };
 // the place ambiences: very soft, a bed under everything, slow to come and go
 for (const n of ['beach', 'beach-rainny', 'forest', 'forest-night', 'forest-rainy', 'grassfield', 'grassfield-night', 'grassfield-rainny',

@@ -80,7 +80,7 @@ export default {
   'Now you can build a rowboat by the water': '이제 물가에서 나무 보트를 만들 수 있어요',
   'Now you can build a motorboat by the water': '이제 물가에서 모터보트를 만들 수 있어요',
   'Now you can paraglide · jump from somewhere high': '이제 패러글라이딩을 할 수 있어요 · 높은 곳에서 뛰어내리세요',
-  'You jump twice as high now': '이제 점프가 두 배 높아졌어요',
+  'You jump higher now': '이제 점프가 더 높아졌어요',
   'You walk a little faster · and jump a little higher': '이동 속도가 조금 오르고 · 점프도 조금 더 높아졌어요',
   'Now you can double jump · press jump again in the air': '이제 2단 점프를 할 수 있어요 · 공중에서 점프를 한 번 더 누르세요',
   'New gear': 'NEW GEAR', 'Crampons': '아이젠', 'No more slipping on snowy slopes': '이제 눈 덮인 비탈에서 미끄러지지 않아요',

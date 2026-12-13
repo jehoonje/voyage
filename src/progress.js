@@ -195,8 +195,8 @@ export function createProgress() {
           : st.lvl === 7 ? tt('Now you can build a motorboat by the water')
             : st.lvl === GLIDE_LVL ? tt('Now you can paraglide · jump from somewhere high')
               : st.lvl === FLASH_LVL ? tt('Now you can double jump · press jump again in the air')
-                : st.lvl === 10 ? tt('You jump twice as high now')
-                  : st.lvl > 10 && st.lvl <= 23 ? tt('You walk a little faster · and jump a little higher') // (physics.jumpFor tops out at Lv.23)
+                : st.lvl === 10 ? tt('You jump higher now')
+                  : st.lvl > 10 && st.lvl <= 20 ? tt('You walk a little faster · and jump a little higher') // (physics.jumpFor tops out at Lv.20)
                     : tt('You walk a little faster');
       toast('Level up', tt('Lv.{n}', { n: st.lvl }), note);
       sfx.play('levelup', { jitter: 0 });
