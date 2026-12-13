@@ -46,6 +46,7 @@ ok('General: language, a letter to the team, terms, back to the main screen', ho
 ok('Sound: effects and background on/off, and their levels', holds('sound', ['id="setSfx"', 'id="setBg"', 'id="setSfxVol"', 'id="setBgVol"']));
 ok('Graphics: quality, interface and notice size, the top display, centre notices, the two camera switches', holds('gfx', ['data-setq', 'data-setui', 'data-setnt', 'setTopOff', 'setToastOff', 'setCamFollow', 'setCamSteer']));
 ok('the tour rings the camera switches on the Graphics tab', read('src/tour.js').includes("$('smTabGfx')"));
+ok('and its line shows in front of the dimmed screen, under the panel', /body\.tour-lock #tour\{z-index:41;top:auto;bottom:calc\(16px \+ var\(--sb\)\)\}/.test(css));
 ok('every setting is still there', ['setBg', 'setSfxVol', 'setBgVol', 'setTopOff', 'setToastOff', 'setSfx', 'setHap', 'setCamFollow', 'setCamSteer', 'setFeedback', 'setTerms', 'setExit'].every((id) => block.includes(`id="${id}"`)));
 const opens = (block.match(/<div\b/g) || []).length, closes = (block.match(/<\/div>/g) || []).length;
 ok('its markup is balanced', opens === closes, `${opens} open / ${closes} close`);
