@@ -1,6 +1,7 @@
 // Touch joystick (left half), camera drag (right half), pinch to zoom (two fingers on the camera side, or both
 // thumbs landing together anywhere), keyboard, jump/run buttons.
 import { clamp } from './noise.js';
+import { uiSize } from './uiSize.js';
 
 export function createInput({ onJump, onMap, onLook, onZoom, onTap = () => {}, allow = () => true }) {
   const $ = (id) => document.getElementById(id);
@@ -16,7 +17,7 @@ export function createInput({ onJump, onMap, onLook, onZoom, onTap = () => {}, a
   function joyHome() {
     joy.ox = Math.max(90, innerWidth * 0.16);
     joy.oy = innerHeight - 110;
-    joyEl.style.transform = `translate(${joy.ox}px,${joy.oy}px)`;
+    joyEl.style.translate = `${joy.ox}px ${joy.oy}px`; // `translate`, not `transform`: Settings › Interface size scales it about its centre
     knob.style.transform = '';
   }
   joyHome();
@@ -42,7 +43,7 @@ export function createInput({ onJump, onMap, onLook, onZoom, onTap = () => {}, a
     if (left ? !allow('move') && joy.id === null : !allow('look')) return;
     if (left && joy.id === null) {
       Object.assign(joy, { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 });
-      joyEl.style.transform = `translate(${joy.ox}px,${joy.oy}px)`;
+      joyEl.style.translate = `${joy.ox}px ${joy.oy}px`; // `translate`, not `transform`: Settings › Interface size scales it about its centre
       joyEl.classList.add('act');
     } else if (look.id === null) {
       Object.assign(look, { id: e.pointerId, lx: e.clientX, ly: e.clientY });
@@ -58,10 +59,10 @@ export function createInput({ onJump, onMap, onLook, onZoom, onTap = () => {}, a
     }
     if (e.pointerId === joy.id) {
       let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy;
-      const l = Math.hypot(dx, dy), max = 56;
+      const k = uiSize(), l = Math.hypot(dx, dy), max = 56 * k; // the stick's reach on screen, at its drawn size
       if (l > max) { dx *= max / l; dy *= max / l; }
       joy.x = dx / max; joy.y = dy / max;
-      knob.style.transform = `translate(${dx}px,${dy}px)`;
+      knob.style.transform = `translate(${dx / k}px,${dy / k}px)`;
     } else if (e.pointerId === look.id || e.pointerId === pinch.id) {
       if (pinch.id !== null) { // two fingers: spread to zoom in, pinch to zoom out
         if (e.pointerId === look.id) { look.lx = e.clientX; look.ly = e.clientY; } else { pinch.x = e.clientX; pinch.y = e.clientY; }

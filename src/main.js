@@ -61,6 +61,7 @@ import { CAMP_COST, RELIGHT_COST, SIGN_COST } from './actions.js';
 import { createTour, wantsTour, markTour, tourResult } from './tour.js';
 import { createShowcase, preloadShowcase } from './showcase.js';
 import { createHudLayout } from './hudLayout.js';
+import { initUiSize, uiSize, noteSize, setUiSize, setNoteSize, onFit } from './uiSize.js';
 import { createDriverView } from './driverView.js';
 import { createLetter, drawFortune } from './fortunes.js';
 import { createBottles } from './bottles.js';
@@ -291,7 +292,9 @@ const myName = () => progress.state.name || 'Explorer';
 /** a new explorer's name, ready in the creator: 탐험가1234 / Explorer1234 (no space, four digits) */
 const defaultName = () => tt('Explorer') + (1000 + Math.floor(Math.random() * 9000));
 
+initUiSize(); // Settings › Interface size / Notice size, as kept on this device
 const hudLayout = createHudLayout(); // the top of the screen: nothing in the middle runs into the card or the buttons
+onFit(() => hudLayout.request()); // pieces drawn smaller or larger: the top of the screen is laid out again
 const map = createMap(progress, () => P, {
   getCamps: () => myCamps.map((c) => ({ ...c, lit: c.litUntil > serverNow() })),
   getSigns: () => signs.list,
@@ -1802,6 +1805,13 @@ function sounds(sky, dt) {
     langModal.querySelector('.la-no').textContent = tt('Cancel');
     langModal.querySelector('.la-yes').textContent = yes;
     langModal.querySelector('.la-yes').onclick = async () => { langModal.querySelector('.la-yes').disabled = true; await then(); };
+  }
+  // interface size and notice size (uiSize.js): take effect at once, kept on this device
+  for (const [attr, get, set] of [['setui', uiSize, setUiSize], ['setnt', noteSize, setNoteSize]]) {
+    const bs = [...menu.querySelectorAll(`[data-${attr}]`)];
+    const paint = () => { for (const b of bs) b.setAttribute('aria-pressed', String(parseFloat(b.dataset[attr]) === get())); };
+    paint();
+    for (const b of bs) b.addEventListener('click', (e) => { e.stopPropagation(); set(parseFloat(b.dataset[attr])); paint(); hudLayout.request(); });
   }
   const top = document.getElementById('setTopOff');
   const setTop = (off) => { document.body.classList.toggle('top-off', off); top.checked = off; try { localStorage.setItem('echo-top-off', off ? '1' : ''); } catch { /* not remembered */ } };
