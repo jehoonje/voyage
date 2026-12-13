@@ -11,7 +11,7 @@ import { sample } from '../src/world.js';
 let failed = 0;
 const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`); };
 
-ok('the address picks the draft', pickRuneFx('?runefx=2') === 2 && pickRuneFx('?runefx=3&runedemo') === 3 && pickRuneFx('') === 1 && pickRuneFx('?runefx=9') === 1);
+ok('the address holds one, or leaves it to chance', pickRuneFx('?runefx=2') === 2 && pickRuneFx('?runefx=3&runedemo') === 3 && pickRuneFx('') === 0 && pickRuneFx('?runefx=9') === 0);
 
 const veil = { style: { opacity: '0', background: '' } };
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 320);
@@ -52,6 +52,26 @@ for (let v = 1; v <= RUNE_FX_KINDS; v++) {
   ok(`draft ${v}: walking off gives the camera back`, before > 0.9 && fx.cine.w < 0.01 && fx.active, `${before.toFixed(2)} → ${fx.cine.w.toFixed(2)}`);
 }
 
+/* ---------- left to chance: a different one each time, and only the one playing shows ---------- */
+{
+  const scene = new THREE.Scene();
+  const fx = createRuneFx({ scene, camera, ground: () => 0, pxHeight: () => 900, veil });
+  const seen = [];
+  let onlyOne = true;
+  for (let i = 0; i < 12; i++) {
+    fx.play(0, 1, 0, i % 3 === 2 ? 1 : 0.5, { from: { x: 5, z: 0 } });
+    seen.push(fx.playing);
+    for (let k = 0; k < 30; k++) fx.update(1 / 60);
+    const shown = scene.children[0].children.filter((g) => g.visible).length;
+    if (shown !== 1) onlyOne = false;
+  }
+  ok('at random, all three come up', new Set(seen).size === 3, seen.join(''));
+  ok('at random, never the same one twice running', seen.every((k, i) => i === 0 || k !== seen[i - 1]));
+  ok('a new one cuts off the one still playing', onlyOne);
+  while (fx.active) fx.update(1 / 60);
+  ok('and when it ends, nothing is left showing', !scene.children[0].visible && fx.cine.w === 0);
+}
+
 /* ---------- the ruins call it as each rune lights ---------- */
 {
   let found = null;
@@ -70,6 +90,8 @@ for (let v = 1; v <= RUNE_FX_KINDS; v++) {
     ruins.use({ ruin, i, x: w.x, z: w.z, y: w.y, name: '' });
     for (let k = 0; k < 70; k++) ruins.update(1 / 60);
   }
+  for (let k = 0; k < 1200; k++) ruins.update(1 / 60); // twenty seconds by the open altar
+  ok('an open altar never calls it again', lit.length === 3 && ruins.nearest(ruin.runes[2].getWorldPosition(new THREE.Vector3()).x, ruin.runes[2].getWorldPosition(new THREE.Vector3()).z, 3) === null);
   ok('each rune that lights calls the great light, the third at full', lit.length === 3 && lit.map((l) => l[1]).join() === '1,2,3' && lit.every((l) => l[2] === 3 && l[0] === found.key && isFinite(l[3])), JSON.stringify(lit.map((l) => l[1])));
 }
 

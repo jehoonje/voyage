@@ -1,4 +1,4 @@
-// The great light over a ruin's altar when a rune lights: three drafts to choose between (?runefx=1|2|3).
+// The great light over a ruin's altar when a rune lights: one of three, at random each time (?runefx=1|2|3 holds one).
 //   1 · a pillar of light to the sky, with rings of runes climbing it and a wave along the ground
 //   2 · sparks fly up from the altar and draw the altar's sigil, huge, in the sky; then it falls as glitter
 //   3 · a flash and a dome of light that rolls out over the land, then three ribbons of aurora spiral up
@@ -10,10 +10,10 @@
 import * as THREE from 'three';
 
 export const RUNE_FX_KINDS = 3;
-/** which draft the address asks for (1 when it names none) */
+/** which one the address holds to (0, when it names none: a different one at random each time) */
 export function pickRuneFx(search = '') {
   const v = parseInt(new URLSearchParams(search).get('runefx'), 10);
-  return v >= 1 && v <= RUNE_FX_KINDS ? v : 1;
+  return v >= 1 && v <= RUNE_FX_KINDS ? v : 0;
 }
 
 const TEAL = new THREE.Color(0x7fe6c6), GOLD = new THREE.Color(0xffd88a), WHITE = new THREE.Color(0xf4fff9);
@@ -190,14 +190,15 @@ void main(){
 }`;
 
 /** the effect itself; ground(x, z) gives the land's height (for the camera), pxHeight() the height in pixels of what is drawn */
-export function createRuneFx({ scene, camera = null, variant = 1, ground = () => -Infinity, pxHeight = () => 800, veil = null }) {
+export function createRuneFx({ scene, camera = null, variant = 0, random = Math.random, ground = () => -Infinity, pxHeight = () => 800, veil = null }) {
   const root = new THREE.Group();
   root.visible = false;
   scene.add(root);
   const rimUni = (c, a = 0) => ({ uC: { value: c.clone() }, uA: { value: a }, uT: { value: 0 } });
-  const mesh = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 5; root.add(m); return m; };
+  let into = root; // the group of the one being built
+  const mesh = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 5; into.add(m); return m; };
   const disc = (mat) => { const m = mesh(new THREE.PlaneGeometry(2, 2), mat); m.rotation.x = -Math.PI / 2; return m; }; // lying flat
-  const points = (geo, mat) => { const m = new THREE.Points(geo, mat); m.frustumCulled = false; m.renderOrder = 6; root.add(m); return m; };
+  const points = (geo, mat) => { const m = new THREE.Points(geo, mat); m.frustumCulled = false; m.renderOrder = 6; into.add(m); return m; };
   const seeds = (n) => { const a = new Float32Array(n * 3); for (let i = 0; i < a.length; i++) a[i] = Math.random(); return a; };
   const pointGeo = (n, extra = {}) => {
     const g = new THREE.BufferGeometry();
@@ -338,13 +339,23 @@ export function createRuneFx({ scene, camera = null, variant = 1, ground = () =>
     },
   };
 
-  const kind = DRAFTS[variant] ? variant : 1;
-  const draft = DRAFTS[kind];
-  let built = false, cur = null;
+  const fixed = DRAFTS[variant] ? variant : 0;
+  let cur = null, last = 0;
+  /** the one to play: the one the address holds to, or any but the last one played */
+  function choose() {
+    if (fixed) return fixed;
+    let k = 1 + Math.floor(random() * RUNE_FX_KINDS);
+    if (k === last) k = (k % RUNE_FX_KINDS) + 1;
+    return k;
+  }
   const cine = { w: 0, pos: new THREE.Vector3(), look: new THREE.Vector3() };
 
   function play(x, y, z, strength = 1, { cinematic = strength >= 0.99, from = null } = {}) {
-    if (!built) { draft.build(); built = true; }
+    const kind = choose();
+    const draft = DRAFTS[kind];
+    if (!draft.g) { draft.g = into = new THREE.Group(); root.add(draft.g); draft.build(); into = root; }
+    for (const d of Object.values(DRAFTS)) if (d.g) d.g.visible = d === draft; // (a new one cuts off the one still playing)
+    last = kind;
     const s = Math.max(0.2, Math.min(1, strength));
     // which way the viewer is: from the altar toward the player (or the camera), along the ground
     const dir = new THREE.Vector3(0, 0, 1);
@@ -352,22 +363,25 @@ export function createRuneFx({ scene, camera = null, variant = 1, ground = () =>
     if (dir.lengthSq() < 0.25 && camera) dir.set(camera.position.x - x, 0, camera.position.z - z);
     if (dir.lengthSq() < 0.01) dir.set(0, 0, 1);
     dir.normalize();
-    cur = { x, y, z, s, m: 0.42 + 0.58 * s, rate: 1 / (0.62 + 0.38 * s), t: 0, dir, cinematic, flashed: false, px: 400, release: Infinity };
+    cur = { draft, kind, x, y, z, s, m: 0.42 + 0.58 * s, rate: 1 / (0.62 + 0.38 * s), t: 0, dir, cinematic, flashed: false, px: 400, release: Infinity };
     root.position.set(x, y, z);
     root.visible = true;
-    for (const c of root.children) c.visible = true;
+    for (const c of draft.g.children) c.visible = true;
     if (draft.start) draft.start(cur);
     return true;
   }
   function flash(c) {
     if (!veil) return;
-    const [r, g, b] = draft.flash;
+    const [r, g, b] = c.draft.flash;
     veil.style.background = `radial-gradient(circle at 50% 42%, rgba(${r},${g},${b},0.9), rgba(${r},${g},${b},0.35) 45%, rgba(${r},${g},${b},0) 75%)`;
     c.flashT = 0;
   }
 
   return {
-    variant: kind,
+    /** the one the address holds to (0: at random) */
+    variant: fixed,
+    /** the one playing now (0: none) */
+    get playing() { return cur ? cur.kind : 0; },
     get active() { return !!cur; },
     /** where the camera should be while it plays whole: w (0..1) is how much */
     cine,
@@ -375,10 +389,10 @@ export function createRuneFx({ scene, camera = null, variant = 1, ground = () =>
     /** the player moved: give the camera back */
     release() { if (cur && cur.release === Infinity) cur.release = cur.t; },
     /** what is playing (for tests) */
-    debug() { return cur ? { t: +cur.t.toFixed(2), s: cur.s, variant: kind, cine: +cine.w.toFixed(2) } : null; },
+    debug() { return cur ? { t: +cur.t.toFixed(2), s: cur.s, variant: cur.kind, cine: +cine.w.toFixed(2) } : null; },
     update(dt) {
       if (!cur) { cine.w = 0; return; }
-      const c = cur;
+      const c = cur, draft = c.draft;
       c.t += dt * c.rate;
       c.px = pxHeight() / (2 * Math.tan(((camera ? camera.fov : 60) * Math.PI) / 360));
       if (!c.flashed && c.t >= draft.flashAt) { c.flashed = true; flash(c); }

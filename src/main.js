@@ -425,12 +425,12 @@ if (crafting.has('lantern')) hero.lanternBoost(crafting.bonus('lantern'));
 // mines in the mountains: a timbered mouth, a stone tunnel and seams of ore to work (see mines.js)
 const mines = createMines({ scene, world, P, progress, fx, hero, hasGear: (id) => crafting.has(id) });
 // old ruins: a broken ring of columns with an altar and three runes (see ruins.js)
-// the great light over the altar when a rune lights (three drafts: ?runefx=1|2|3; ?runedemo plays it on a loop)
+// the great light over the altar when a rune lights: one of three at random (?runefx=1|2|3 holds one; ?runedemo shows them)
 const runeVeil = document.createElement('div'); // its flash over the screen (over the world, under the controls)
 runeVeil.style.cssText = 'position:fixed;inset:0;opacity:0;pointer-events:none;';
 canvas.insertAdjacentElement('afterend', runeVeil);
 const runeFx = createRuneFx({ scene, camera, variant: pickRuneFx(location.search), ground: (x, z) => Math.max(sample(x, z).h, 0), pxHeight: () => (post.target ? post.target.height : renderer.domElement.height), veil: runeVeil });
-const ruins = createRuins({ scene, world, P, progress, fx, onLit: (r, step, n) => runeFx.play(r.x, r.altarY, r.z, step / n, { from: P }) });
+const ruins = createRuins({ scene, world, P, progress, fx, onLit: (r, step, n) => { runeDemoLeft = 0; runeFx.play(r.x, r.altarY, r.z, step / n, { from: P }); } }); // (a real rune ends the demo)
 // treehouse lookouts in the forest and the jungle: a ladder, a spyglass, a hammock (see lookouts.js)
 const lookouts = createLookouts({ scene, world, P, progress, sitesWithin,
   otherFires: () => fires.list.filter((f) => !f.mine && fires.isLit(f)) });
@@ -727,16 +727,17 @@ function findSpawn() {
 
 let started = false, last = performance.now();
 let ruinVisitT = 0;
-/* testing aid: ?runedemo plays the altar's great light over and over, at the ruin you stand in (or a little
-   ahead of you anywhere else), so the drafts can be looked at without solving one; ?runedemo=steps plays the
-   first rune's, the second's and the third's in turn */
+/* testing aid: ?runedemo plays the altar's great light three times soon after you start, at the ruin you stand in
+   (or a little ahead of you anywhere else), so it can be looked at without solving one; then it stops, and it
+   stops at once when you light a real rune. ?runedemo=steps plays the first rune's, the second's and the third's */
 const RUNE_DEMO = DEBUG.has('runedemo');
-let runeDemoT = 2.5, runeDemoN = 0;
+let runeDemoT = 2.5, runeDemoN = 0, runeDemoLeft = RUNE_DEMO ? 3 : 0;
 function runeDemo() {
   const near = ruins.list.filter((r) => Math.hypot(r.x - P.x, r.z - P.z) < 40).sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0];
   const x = near ? near.x : P.x + Math.sin(P.face) * 14, z = near ? near.z : P.z + Math.cos(P.face) * 14;
   const y = near ? near.altarY : Math.max(sample(x, z).h, 0) + 0.72;
   const s = DEBUG.get('runedemo') === 'steps' ? [1 / 3, 2 / 3, 1][runeDemoN++ % 3] : 1;
+  runeDemoLeft--;
   runeFx.play(x, y, z, s, { from: P });
 }
 /* how many came today (the map shows it beside who is online): each start of the game counts once */
@@ -2092,7 +2093,7 @@ function step(now) {
   const ruinPose = ruins.update(dt, now);
   runeFx.update(dt);
   if (runeFx.cine.w > 0 && inp.mag > 0.35) runeFx.release(); // walking off: the camera comes back to you
-  if (RUNE_DEMO) { if (runeFx.active) runeDemoT = 2.5; else if ((runeDemoT -= dt) <= 0) runeDemo(); }
+  if (runeDemoLeft > 0) { if (runeFx.active) runeDemoT = 2.5; else if ((runeDemoT -= dt) <= 0) runeDemo(); }
   if (camp.observing && !watcher.active) camp.steer(inp.x, inp.y, dt); // the stick (or W A S D) swings the telescope's glass
   const campPose = camp.update(dt, now);
   const homePose = homes.update(dt, now); // raising the house (an axe at work), resting at home
