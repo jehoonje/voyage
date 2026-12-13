@@ -122,8 +122,37 @@ if (spot) {
   }
 }
 
+/* ---------- the line stays in the fist, round a trunk and back ---------- */
+if (spot) {
+  const T = tree(0, 12);
+  const world = { grappleTrees(px, pz, r, out) { out.length = 0; out.push(T); return out; }, solidsNear(x, z, out) { out.length = 0; out.push({ x: T.x, z: T.z, r: T.r, top: Infinity }); return out; } };
+  const P = { x: spot.x, z: spot.z, y: spot.h, vx: 0, vz: 0, vy: 0, face: 0, grounded: true, swim: false, jumping: false, pace: 1 };
+  const scene = new THREE.Scene(), fist = new THREE.Vector3(), other = new THREE.Vector3();
+  // the body's fists, wherever the pose put them this frame (here: swinging about the body as it turns)
+  const hands = (top, low) => { top.copy(fist); low.copy(other); return true; };
+  const g = createGrapple({ scene, P, world, fx: null, sfx: null, canUse: () => true, hands });
+  const phys = createPhysics(world, { colliders: () => [] });
+  const wireMesh = () => scene.children.find((m) => m.isMesh && m.geometry.type === 'CylinderGeometry' && m.visible);
+  for (let i = 0; i < 10; i++) { g.pre(DT, 0, 1, 0, 0, true); phys.step(P, DT, 0, 0, false); g.post(); }
+  g.fire(0, 1);
+  let worst = 0, frames = 0, turned = 0, lastFace = null;
+  for (let t = 0; t < 2.5 && g.busy; t += DT) {
+    g.pre(DT, 0, 1, 1, 0, true); phys.step(P, DT, 1, 0, false); g.post(); // pushing sideways: round the trunk
+    if (lastFace !== null) turned += Math.abs(Math.atan2(Math.sin(P.face - lastFace), Math.cos(P.face - lastFace)));
+    lastFace = P.face;
+    const s = Math.sin(t * 9) * 0.3; // the arm moving in the pose
+    fist.set(P.x + Math.cos(P.face) * 0.2 + s, P.y + 1.3, P.z + Math.sin(P.face) * 0.2);
+    other.copy(fist).add(new THREE.Vector3(0, -0.1, 0));
+    g.render();
+    const w = wireMesh();
+    if (w) { worst = Math.max(worst, w.position.distanceTo(fist)); frames++; }
+  }
+  ok('swinging round the trunk, turning as it goes, the line\'s end never leaves the fist', frames > 20 && worst < 1e-6 && turned > 1, `${frames} frames, turned ${turned.toFixed(1)} rad, ${worst.toExponential(1)} m off at worst`);
+}
+
 /* ---------- in the game ---------- */
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+ok('the line is drawn after the body is posed this frame (not from where the hand was a frame ago)', main.indexOf('grapple.render();') > main.indexOf('hero.animate(dt, P, hs') && /hands: \(top, low\) => \{[^\n]*hero\.point\('handR', FIST, top\)/.test(main));
 ok('a small round button over Run', /<button id="runBtn"[^\n]*\n\s*<button id="hookBtn" class="hud act-btn"/.test(html) && /function placeHookBtn\(\)/.test(main));
 ok('its button shows only while it is worn, on foot (or on the wing from Lv.20, to let go of it)', /hookBtn\.hidden = !\(dropMode \|\| \(grapple\.unlocked && grappleOk\(onFoot\)\)\);/.test(main) && /canUse: \(\) => grappleWorn && grappleOwned\(\)/.test(main));
 ok('an item only the admin account has, worn and taken off with a double tap in the bag', /const grappleOwned = \(\) => !NET_LOCAL \? store\.mode === 'account' && isAdmin\(store\.uid\)/.test(main) && /if \(id === 'grapple'\) \{ wearGrapple\(!grappleWorn\);/.test(main) && /const hook = grappleOwned\(\) \? \[\{ id: 'grapple'/.test(main));

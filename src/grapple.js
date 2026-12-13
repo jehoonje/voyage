@@ -28,16 +28,19 @@ export const HIP = 1.35;             // m above P.y where the wire is held: the 
 const LET_GO_KICK = 5.5;             // m/s up as you let go by the tree
 export const THROW_LEAD = 0.14;      // s: the arm's whip forward (the throw clip, tools/grapple.blend.py RELEASE) before the hook leaves the hand
 
-/** canUse(): whether you have it on (the item, worn: main.js); handAt(out): where the fists hold the line (world), or
- *  null to use HIP; hookModel(): a copy of the hook to fly out, or null for a plain one */
-export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUse = () => true, handAt = null, hookModel = null }) {
+/** canUse(): whether you have it on (the item, worn: main.js); hands(top, low, hooked): where the fists hold the line
+ *  this frame (world; top: the fist the line leaves from, low: the other one on it; false: no body drawn, use HIP);
+ *  hookModel(): a copy of the hook to fly out, or null for a plain one */
+export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUse = () => true, hands = null, hookModel = null }) {
   /* ---------- the wire and the hook, drawn ---------- */
   const wireMat = new THREE.MeshLambertMaterial({ color: 0x3a3f45 });
   const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 1, 5, 1, true).translate(0, 0.5, 0).rotateX(Math.PI / 2), wireMat);
   const hookHead = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.22, 6).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x8c9196 }));
-  wire.visible = hookHead.visible = false;
-  wire.frustumCulled = false;
-  scene.add(wire, hookHead);
+  // on the wire, the line runs on through the lower fist and hangs a little below it
+  const tail = new THREE.Mesh(wire.geometry, wireMat);
+  wire.visible = hookHead.visible = tail.visible = false;
+  wire.frustumCulled = tail.frustumCulled = false;
+  scene.add(wire, hookHead, tail);
   // where the hook would go: a small ring on the tree, so you can see what you'll hit
   const markMat = new THREE.MeshBasicMaterial({ color: 0xf2b53c, transparent: true, opacity: 0.85, depthTest: false, side: THREE.DoubleSide });
   const mark = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.3, 24), markMat);
@@ -82,10 +85,10 @@ export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUs
     return best;
   }
 
-  let realHook = null;
-  const hand = new THREE.Vector3();
+  let realHook = null, flyF = 0;
+  const top = new THREE.Vector3(), low = new THREE.Vector3(), lowEnd = new THREE.Vector3();
+  /** the line from the fist (from: set by render) to (hx, hy, hz) */
   function drawWire(hx, hy, hz) {
-    if (handAt && handAt(hand)) from.copy(hand); else from.set(P.x, P.y + HIP, P.z);
     to.set(hx, hy, hz);
     if (!realHook && hookModel) { const m = hookModel(); if (m) { realHook = m; hookHead.add(m); hookHead.material.visible = false; m.scale.setScalar(1.6); m.rotation.set(-Math.PI / 2, 0, 0); } }
     const d = from.distanceTo(to);
@@ -96,7 +99,7 @@ export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUs
   function release(kick = 0) {
     if (state === 'idle') return;
     state = 'idle'; anchor = tree = null;
-    wire.visible = hookHead.visible = false;
+    wire.visible = hookHead.visible = tail.visible = false;
     P.hooked = false;
     if (!P.grounded) { P.flung = true; P.jumping = true; }
     if (kick) P.vy = Math.max(P.vy, kick);
@@ -159,8 +162,7 @@ export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUs
       if (state === 'flying') {
         flyT += dt;
         const f = Math.min(1, flyT / Math.max(1e-3, flyDur));
-        tip.set(P.x, P.y + HIP, P.z).lerp(to.set(anchor.x, anchor.y, anchor.z), f);
-        drawWire(tip.x, tip.y, tip.z);
+        flyF = f; // (drawn from the fist in render, once the body is posed)
         if (f >= 1) { // it bites
           state = 'hooked';
           len = Math.hypot(anchor.x - P.x, anchor.y - (P.y + HIP), anchor.z - P.z);
@@ -201,7 +203,23 @@ export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUs
         const out = P.vx * nx + P.vy * ny + P.vz * nz; // moving away along the wire: the wire takes it (a swing)
         if (out > 0) { P.vx -= out * nx; P.vy -= out * ny; P.vz -= out * nz; }
       }
+    },
+    /** each frame after the body is posed (hero.animate): the line drawn from the fist, wherever it is now — round a
+     *  trunk, turning, swinging — so its end never comes away from the hand */
+    render() {
+      if (state === 'idle' || state === 'winding') { tail.visible = false; return; }
+      const hooked = state === 'hooked';
+      if (!(hands && hands(top, low, hooked))) { top.set(P.x, P.y + HIP, P.z); low.copy(top); }
+      from.copy(top);
+      if (state === 'flying') { tip.copy(top).lerp(to.set(anchor.x, anchor.y, anchor.z), flyF); drawWire(tip.x, tip.y, tip.z); tail.visible = false; return; }
       drawWire(anchor.x, anchor.y, anchor.z);
+      // through the lower fist: from the upper one, past the lower, a hand's breadth on
+      lowEnd.copy(low).sub(top);
+      const k = lowEnd.length();
+      if (k > 0.02) {
+        lowEnd.multiplyScalar((k + 0.25) / k).add(top);
+        tail.position.copy(top); tail.lookAt(lowEnd); tail.scale.set(1, 1, top.distanceTo(lowEnd)); tail.visible = true;
+      } else tail.visible = false;
     },
     /** stow it all (a respawn, a ride, the title screen) */
     reset() { release(); aimed = null; mark.visible = false; P.hooked = false; P.flung = false; },

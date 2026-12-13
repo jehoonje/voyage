@@ -337,3 +337,4 @@ Lv.15가 되는 순간 레벨업 알림으로 알려 준다.
 - 훅 모델(`public/assets/models/grapple-hook.glb`)도 Blender로 만들었다: 손잡이 겸 몸통(shank), 갈고리 세 개, 고리와 감긴 줄. 손에 쥘 때와 날아갈 때 같은 모델을 쓴다.
 - 와이어는 손에서 나간다(던질 때는 오른손, 매달릴 때는 두 손 사이).
 - Mixamo 원본 FBX는 `tools/mocap/`(깃 무시). Blender 쪽은 `python tools/grapple.blend.py [--preview DIR]`로 다시 만든다(`pip install bpy`).
+- 와이어 시작점은 매 프레임 **몸의 자세가 정해진 뒤**(`hero.animate` 다음, `grapple.render()`)에 오른손 주먹(손목에서 6 cm 아래, `hero.point`)에서 그린다. 전에는 한 프레임 전의 손 위치에서 그려서 빠르게 돌거나 방향을 틀면 손에서 떨어져 보였다. 매달린 동안은 로프가 아래쪽 왼손 주먹까지 이어지고 조금 늘어진다.

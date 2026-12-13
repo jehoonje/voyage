@@ -429,11 +429,12 @@ function wearGrapple(on) {
   if (!grappleWorn) grapple.reset();
   progress.toast('Grapple Hook', tt(grappleWorn ? 'On · its button is over Run' : 'Taken off'), '');
 }
-const handMid = new THREE.Vector3(), handB = new THREE.Vector3();
+const FIST = [0, -0.06, 0];
 const grapple = createGrapple({ scene, P, world, fx, sfx, buzz,
   canUse: () => grappleWorn && grappleOwned(),
-  // the line runs from the fists (between them, as both hold it on the wire)
-  handAt: (out) => { if (!hero.root.visible) return false; hero.bone('handR', out); hero.bone('handL', handB); handMid.copy(out).lerp(handB, grapple.hooked ? 0.5 : 0); out.copy(handMid); return true; },
+  // the line leaves the right fist (the one it is thrown with, and the upper one on the rope); on the wire it runs on
+  // through the left fist below it. The fist: 6 cm down the hand from the wrist (as tools/grapple.blend.py has it)
+  hands: (top, low) => { if (!hero.root.visible) return false; hero.point('handR', FIST, top); hero.point('handL', FIST, low); return true; },
   hookModel: () => models.make('grappleHook', { raw: true }) });
 const glider = createGlider({ scene, P, progress, models, fx, obstacles: (x, z, out) => world.obstaclesNear(x, z, out) }); // (trees, rocks and pillars: glanced off) // paragliding from Lv.8
 const canGlide = () => !homes.cabin.placed && glider.canDeploy(); // (never off a floor up in the house's room)
@@ -2355,6 +2356,7 @@ function step(now) {
   // animate from actual ground speed so inertia and slopes show in the stride
   const hs = Math.hypot(P.vx, P.vz);
   hero.animate(dt, P, hs, feedback.pose || bottles.pose || glidePose || lookPose || campPose || homePose || raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
+  grapple.render(); // the wire from the fist as the body now stands (after the pose, not a frame behind it)
   raft.postUpdate(now, dt);
   roastStep();
   drinkStep(dt);

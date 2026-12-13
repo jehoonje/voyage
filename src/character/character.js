@@ -764,6 +764,8 @@ export function createCharacter(scene) {
     get clipTime() { return ovT; },
     /** has a one-shot clip reached its end */
     get clipDone() { return !!ov && !ovLoop && ovT >= MOCAP[ov].duration; },
+    /** world position of a point in a bone's own space (model metres from the bone, e.g. the fist: 'handR', [0, -0.06, 0]) */
+    point(name, local, out = new THREE.Vector3()) { const b = J[name]; if (!b) return out; b.updateWorldMatrix(true, false); return out.set(local[0], local[1], local[2]).applyMatrix4(b.matrixWorld); },
     /** world position of any bone ('footL', 'head', …) — for fitting rides and props to the body */
     bone(name, out = new THREE.Vector3()) { root.updateMatrixWorld(true); const b = J[name]; return b ? b.getWorldPosition(out) : out; },
     /** the eye at the driver's seat (driverView.js): the head and neck, and all they wear, fold away to nothing so
