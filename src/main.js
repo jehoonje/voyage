@@ -13,6 +13,7 @@ preventPageZoom();
 import { createInput } from './input.js';
 import { createProgress, paceFor, FISH_LVL } from './progress.js';
 import { store } from './store.js';
+import { isAdmin } from './admin.js';
 import { createAccount } from './account.js';
 import { createMap } from './map.js';
 import { meetingCamps, busiestCamp, spotNear, HUB_NEAR } from './hubs.js';
@@ -308,6 +309,7 @@ const map = createMap(progress, () => P, {
   getHomes: () => homes.list(), // your house and igloo (and everyone else's about)
   getSpotted: () => lookouts.spottedFires,
   getOnline: () => net.onlinePeers,
+  showOnlineCount: () => isAdmin(store.mode === 'account' ? store.uid : null), // only the team sees how many are online
   getGame: () => (hunting.zone ? animals.list : []), // in a hunting ground the radar picks out the game round you
   radarZoom: () => (hunting.zone ? 2.5 : 1),
   getHubs: () => meetingCamps(),
