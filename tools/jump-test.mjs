@@ -2,9 +2,9 @@
 // once per time off the ground, like a flash jump. Checked on the real player physics (src/physics.js) over the
 // real terrain, plus the level gate and its level-up notice (src/progress.js, src/i18n/ko.js).
 //
-//   node tools/flash-jump-test.mjs
+//   node tools/jump-test.mjs
 import { readFileSync } from 'node:fs';
-import { createPhysics, FLASH_V, FLASH_H, SWIM_DEPTH } from '../src/physics.js';
+import { createPhysics, FLASH_V, FLASH_H, SWIM_DEPTH, jumpFor, jumpReach, JUMP_LVL } from '../src/physics.js';
 import { sample } from '../src/world.js';
 import KO from '../src/i18n/ko.js';
 
@@ -37,9 +37,9 @@ const phys = createPhysics({ solidsNear(x, z, out) { out.length = 0; } }, { coll
 const DT = 1 / 60, EAST = Math.PI / 2; // face +x
 
 /** run east, jump, and press again `presses` times (at the times given, s after take-off); how far and how high */
-function hop(flashAt = []) {
+function hop(flashAt = [], jumpH = 1) {
   const [x, z] = spot;
-  const P = { x, z, y: sample(x, z).h, vx: 0, vz: 0, vy: 0, face: EAST, grounded: true, swim: false, jumping: false, riding: false, pace: 1 };
+  const P = { x, z, y: sample(x, z).h, vx: 0, vz: 0, vy: 0, face: EAST, grounded: true, swim: false, jumping: false, riding: false, pace: 1, jumpH };
   for (let t = 0; t < 1.5; t += DT) phys.step(P, DT, 1, 0, true); // up to running speed
   const x0 = P.x, results = [];
   phys.jump(P);
@@ -74,5 +74,31 @@ if (spot) {
   ok('never slows you down', fast.vx === 12 && FLASH_H < 12);
 }
 
-console.log(failed ? `\n${failed} FAILED` : '\nall flash-jump checks passed');
+/* ---------- jump height by level: Lv.10 twice as high, then a little higher each level ---------- */
+ok('as ever up to Lv.9', jumpFor(1) === 1 && jumpFor(9) === 1);
+ok('Lv.10 jumps twice as high', JUMP_LVL === 10 && jumpFor(10) === 2);
+ok('each level after a little higher', jumpFor(11) > jumpFor(10) && jumpFor(15) > jumpFor(14) && jumpFor(20) > jumpFor(19), `Lv.15 ×${jumpFor(15).toFixed(2)} · Lv.20 ×${jumpFor(20).toFixed(2)}`);
+ok('up to three times, and never more', jumpFor(23) === 3 && jumpFor(60) === 3);
+ok('it comes from the level alone, so explorers already past Lv.10 have it at once', jumpFor(30) === 3 && jumpFor(12) > 2);
+ok('the Lv.10 notice says so', prog.includes("st.lvl === 10 ? tt('You jump twice as high now')") && typeof KO['You jump twice as high now'] === 'string');
+ok('each level up to Lv.23 says the jump grew', prog.includes("st.lvl > 10 && st.lvl <= 23 ? tt('You walk a little faster · and jump a little higher')") && typeof KO['You walk a little faster · and jump a little higher'] === 'string');
+if (spot) {
+  const lo = hop([], jumpFor(9)), hi = hop([], jumpFor(10)), top = hop([], jumpFor(23));
+  ok('on the real physics, Lv.10 jumps about twice as high', hi.top / lo.top > 1.85 && hi.top / lo.top < 2.15, `${lo.top.toFixed(2)} m → ${hi.top.toFixed(2)} m`);
+  ok('Lv.23 about three times', top.top / lo.top > 2.8 && top.top / lo.top < 3.2, `${top.top.toFixed(2)} m`);
+  ok('jumpReach matches the jump', Math.abs(jumpReach(2) - hi.top) < 0.15, `${jumpReach(2).toFixed(2)} vs ${hi.top.toFixed(2)} m`);
+  const fl = hop([0.5], jumpFor(15));
+  ok('a flash jump on a high jump still reaches less than jumpReach says', fl.top <= jumpReach(jumpFor(15), true) + 0.05, `${fl.top.toFixed(2)} m ≤ ${jumpReach(jumpFor(15), true).toFixed(2)} m`);
+  ok('a higher jump lands as softly as the first one (no heavy landing every hop)', (() => {
+    const [x, z] = spot;
+    const P = { x, z, y: sample(x, z).h, vx: 0, vz: 0, vy: 0, face: EAST, grounded: true, swim: false, jumping: false, jumpH: 3 };
+    phys.jump(P); let imp = 0;
+    for (let t = 0; t < 4 && !imp; t += DT) imp = phys.step(P, DT, 0, 0, false).impact;
+    return imp > 0 && imp < 11;
+  })());
+}
+const glider = readFileSync(new URL('../src/glider.js', import.meta.url), 'utf8');
+ok('the paraglider never opens at the top of your own jump', glider.includes('Math.max(DEPLOY_CLEAR, (P.jumpReach || 0) + 0.8)') && /P\.jumpReach = jumpReach\(P\.jumpH, progress\.state\.lvl >= FLASH_LVL\)/.test(main));
+
+console.log(failed ? `\n${failed} FAILED` : '\nall jump checks passed');
 process.exit(failed ? 1 : 0);

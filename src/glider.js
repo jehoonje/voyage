@@ -89,7 +89,7 @@ export function createGlider({ scene, P, progress, models, fx }) {
 
   function canDeploy() {
     if (active || P.swim || P.riding || progress.state.lvl < GLIDE_LVL) return false;
-    if (!P.grounded) return clearance() > DEPLOY_CLEAR && P.vy < 2;
+    if (!P.grounded) return clearance() > Math.max(DEPLOY_CLEAR, (P.jumpReach || 0) + 0.8) && P.vy < 2; // (never at the top of your own jump)
     return launchEdge();
   }
 

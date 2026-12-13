@@ -367,5 +367,24 @@ if (steep) {
   ok('walking away from the gauge calls nothing', vehicles.vehicle === null && vehicles.calling === null && vehicles.summon('scooter') === true);
 }
 
+/* ---------- the rider's own speed rides along: top speed = the ride's + how fast the rider runs ---------- */
+{
+  const topWith = (own) => {
+    progress.state.lvl = 6; toasts.length = 0;
+    const P = { x: flat.x, y: 0, z: flat.z, vx: 0, vz: 0, vy: 0, face: 0.4, grounded: true, swim: false, jumping: false, riding: false };
+    const vehicles = createVehicles({ scene, P, progress, world, fires: { colliders: () => [] }, fx, ownSpeed: () => own });
+    vehicles.syncLevel();
+    vehicles.summon('scooter'); vehicles.board();
+    const v = vehicles.vehicle, wish = { x: Math.sin(v.hdg), z: Math.cos(v.hdg), mag: 1 };
+    let top = 0;
+    for (let t = 0; t < 3; t += DH) { vehicles.update(DH, t * 1000, wish); top = Math.max(top, v.spd); }
+    vehicles.stepOff && vehicles.stepOff();
+    return top;
+  };
+  const base = topWith(0), own = 4.8 * 1.3, plus = topWith(own);
+  ok('without a rider\'s speed the scooter tops out at its own', base <= VEHICLES.scooter.speed + 1e-6 && base > VEHICLES.scooter.speed * 0.9, `${base.toFixed(2)} m/s`);
+  ok('with it, the rider\'s own speed is added on top', plus > VEHICLES.scooter.speed + own * 0.85 && plus <= VEHICLES.scooter.speed + own + 1e-6, `${plus.toFixed(2)} m/s (${VEHICLES.scooter.speed} + ${own.toFixed(2)})`);
+}
+
 console.log(failed === 0 ? '\nall checks passed' : `\n${failed} check(s) failed`);
 process.exit(failed ? 1 : 0);

@@ -291,7 +291,9 @@ function hoverPose(bob, lean) {
  * moment, then you are on it where you stand; stepping off stows it. Without them (the tests) a summoned
  * ride is parked beside you at once, to walk up to and board.
  */
-export function createVehicles({ scene, P, progress, world, fires, fx, build = null, mountOnSummon = false }) {
+export function createVehicles({ scene, P, progress, world, fires, fx, build = null, mountOnSummon = false, ownSpeed = () => 0 }) {
+  /** a ride's top speed: its own, plus the rider's own (ownSpeed, m/s: how fast they run on foot) */
+  const topOf = (D) => D.speed + Math.max(0, ownSpeed() || 0);
   const wake = createWake(scene); // a hovercraft's water (wake.js)
   /** a hovercraft over open water: its trail, the ring its skirt's air beats on the water, the spray */
   const hoverWater = (kind, x, z, hdg, spd, turn, dt, key) => {
@@ -300,7 +302,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     // the craft's own middle, not the ride's origin: the model sits zOff ahead of it (MODELS), and a ring
     // centred on the origin hung out behind the stern like a shadow
     const zo = (MODELS[kind] && MODELS[kind].zOff) || 0;
-    wake.emit({ x: x + Math.sin(hdg) * zo, z: z + Math.cos(hdg) * zo, hdg, speed: spd, halfL: D.hull.l * 1.35, halfW: D.hull.w * 1.3, top: D.speed, turn, hover: true }, dt, key);
+    wake.emit({ x: x + Math.sin(hdg) * zo, z: z + Math.cos(hdg) * zo, hdg, speed: spd, halfL: D.hull.l * 1.35, halfW: D.hull.w * 1.3, top: topOf(D), turn, hover: true }, dt, key);
   };
   const els = new Map();
   const el = (id) => {
@@ -719,7 +721,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
       v.hdg = angle(v.hdg + turn);
       const pull = Math.max(0, Math.cos(d)); // thrust only where the nose points
       const reverse = Math.cos(d) < -0.55 && D.seat === 'sit';
-      const target = (reverse ? -0.32 : 1) * D.speed * mag * (0.3 + 0.7 * pull);
+      const target = (reverse ? -0.32 : 1) * topOf(D) * mag * (0.3 + 0.7 * pull);
       const uphill = Math.max(0, (topAt(v.kind, v.x + Math.sin(v.hdg) * GRADE_E, v.z + Math.cos(v.hdg) * GRADE_E, v.hdg) - v.y) / GRADE_E);
       const slope = uphill > 0.18 ? 1 / (1 + uphill * 1.1) : 1 + Math.min(0.12, -uphill * 0.12);
       v.spd += (target * slope - v.spd) * Math.min(1, dt * (Math.abs(target) > Math.abs(v.spd) ? D.accel : D.brake));
@@ -727,7 +729,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
       v.spd += (0 - v.spd) * Math.min(1, dt * D.brake);
       v.yawV = (v.yawV || 0) * Math.max(0, 1 - dt * 7);
     }
-    v.spd = clamp(v.spd, -D.speed * 0.35, D.speed);
+    v.spd = clamp(v.spd, -D.speed * 0.35, topOf(D));
     // the lean into a turn builds and fades over a few tenths of a second (a raw per-frame rate shivers)
     v.turnLean += (turn / Math.max(dt, 1e-4) - v.turnLean) * Math.min(1, dt * 4);
 

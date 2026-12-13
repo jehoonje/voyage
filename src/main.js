@@ -28,7 +28,7 @@ import { createCampfires } from './campfire.js';
 import { createForestry } from './forestry.js';
 import { createActions } from './actions.js';
 import { createInventory, ITEMS } from './inventory.js';
-import { createPhysics, SWIM_Y } from './physics.js';
+import { createPhysics, SWIM_Y, RUN, jumpFor, jumpReach } from './physics.js';
 import { createPost } from './post.js';
 import { compileFor, createModelWarmer, createLightWarmer } from './warm.js';
 import { createWeather } from './weather.js';
@@ -397,7 +397,7 @@ models.onWaiting((n) => { let on = false; try { on = started; } catch { /* not y
 const glider = createGlider({ scene, P, progress, models, fx }); // paragliding from Lv.8
 const canGlide = () => !homes.cabin.placed && glider.canDeploy(); // (never off a floor up in the house's room)
 // level-gated rides (V or the Ride panel): a scooter, a buggy, a hovercraft (see vehicles.js)
-const vehicles = createVehicles({ scene, P, progress, world, fires, fx, build: work, mountOnSummon: true }); // called behind the gauge, ridden at once, stowed on stepping off
+const vehicles = createVehicles({ scene, P, progress, world, fires, fx, build: work, mountOnSummon: true, ownSpeed: () => RUN * (P.pace || 1) * (progress.perks.run || 1) }); // called behind the gauge, ridden at once, stowed on stepping off
 physics.setHulls(() => [...raft.colliders(), ...vehicles.colliders()]); // a raft and a parked ride are things you walk into
 // the buggy's driver's seat: a first-person view, with the camera settings it needs laid over the player's own
 const driverView = createDriverView({
@@ -2165,6 +2165,7 @@ function step(now) {
   // snow underfoot: slippery on a slope until you've earned crampons (several snowfields found)
   P.grip = biome(sample(P.x, P.z)) === 'snow' && winterAt(P.x, P.z) < 0.5 ? (progress.crampons ? 'spikes' : 'slick') : null; // a snowy meadow isn't an icy peak
   P.runPace = runPaceFor(store.mode === 'account' ? store.uid : null, perks.run, P.swim); P.swimPace = perks.swim; // the admin runs twice as fast
+  P.jumpH = jumpFor(progress.state.lvl); P.jumpReach = jumpReach(P.jumpH, progress.state.lvl >= FLASH_LVL); // Lv.10: twice as high, then higher each level
   /* aboard a raft the stick rows instead of walking (see raft.js) */
   let wish = null;
   if ((raft.aboard || vehicles.riding || glider.active) && !actions.busy && !hero.edging) {
