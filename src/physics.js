@@ -9,6 +9,17 @@ const G = 26, RADIUS = 0.35, JUMP_V = 9.5, HEAD = 1.72; // (the top of the head,
 const RATE = { ground: 9, brake: 12, air: 1.6, water: 3 }; // how fast velocity follows input (1/s)
 const SLIDE_FROM = 1.15; // grade (rise/run) where the ground starts pushing you down (~49°)
 const STICK = 0.6; // stay glued to downhill ground within this gap
+/** the flash jump (Lv.15, progress.FLASH_LVL): a second press in the air kicks you up again as hard as a first jump
+ *  from the ground (+1.74 m) and flings you forward, once per time off the ground. (The paraglider waits until you
+ *  are above where your own jumps reach: glider.js, P.jumpReach.) */
+export const FLASH_V = 9.5, FLASH_H = 8.5;
+/** how high you jump, by level, as a multiple of the first jump's 1.74 m: as ever up to Lv.9; 2.5 m at Lv.10; then
+ *  10 cm higher each level, up to 3.5 m at Lv.20. P.jumpH carries it (main.js). */
+export const JUMP_LVL = 10, JUMP_TOP_LVL = 20;
+const JUMP_BASE = (9.5 * 9.5) / (2 * 26); // 1.74 m: the first jump (JUMP_V, G below)
+export const jumpFor = (lvl) => (lvl < JUMP_LVL ? 1 : (2.5 + 0.1 * (Math.min(lvl, JUMP_TOP_LVL) - JUMP_LVL)) / JUMP_BASE);
+/** the highest your feet get over flat ground: one jump of height jumpH, with a flash jump at its top if you have one */
+export const jumpReach = (jumpH = 1, flash = false) => (JUMP_V * JUMP_V * jumpH + (flash ? FLASH_V * FLASH_V : 0)) / (2 * G);
 
 const h = (x, z) => sample(x, z).h;
 
@@ -72,7 +83,16 @@ export function createPhysics(world, fires) {
     setIndoors(fn) { indoors = fn; },
     jump(P) {
       if (!P.grounded || P.swim) return false;
-      P.vy = JUMP_V; P.grounded = false; P.jumping = true;
+      P.vy = JUMP_V * Math.sqrt(P.jumpH || 1); P.grounded = false; P.jumping = true; P.flashed = false;
+      return true;
+    },
+    /** the second jump, in the air: up again and forward along P.face (dx, dz: another heading, optional) */
+    flash(P, dx = Math.sin(P.face), dz = Math.cos(P.face)) {
+      if (P.grounded || P.swim || P.riding || P.flashed) return false;
+      const l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
+      const along = P.vx * ux + P.vz * uz, kick = Math.max(0, FLASH_H - along); // never slower than you were going
+      P.vx += ux * kick; P.vz += uz * kick;
+      P.vy = Math.max(P.vy, FLASH_V); P.jumping = true; P.flashed = true;
       return true;
     },
 
@@ -127,7 +147,7 @@ export function createPhysics(world, fires) {
         P.swim = true;
         P.vy += ((SWIM_Y - P.y) * 30 - P.vy * 6) * dt;
         P.y += P.vy * dt;
-        P.grounded = true; P.jumping = false;
+        P.grounded = true; P.jumping = false; P.flashed = false;
       } else {
         P.swim = false;
         P.vy -= G * dt;
@@ -139,8 +159,8 @@ export function createPhysics(world, fires) {
           if (c < Infinity && y0 + HEAD <= c + 0.05 && P.y + HEAD > c) { P.y = Math.max(ground, c - HEAD); P.vy = 0; }
         }
         if (P.y <= ground) {
-          if (!P.grounded) out.impact = -P.vy;
-          P.y = ground; P.vy = 0; P.grounded = true; P.jumping = false;
+          if (!P.grounded) out.impact = -P.vy / (P.jumping ? Math.sqrt(P.jumpH || 1) : 1); // (a higher jump lands as softly)
+          P.y = ground; P.vy = 0; P.grounded = true; P.jumping = false; P.flashed = false;
         } else if (P.grounded && !P.jumping && P.y - ground < STICK) {
           P.y = ground; P.vy = 0; // follow the slope down instead of hopping
         } else {

@@ -394,6 +394,33 @@ export class ChunkManager {
     return out;
   }
 
+  /** what a paraglider can fly into near (px, pz), as upright cylinders { x, z, r, y0, y1, leafy } in world height:
+   *  a tree's trunk and its crown (the OCCLUDERS spheres, a little inside the leaves), rocks and pillars up to their
+   *  tops (an unknown top: 4.5 m above the ground). Written into out. */
+  obstaclesNear(px, pz, out, reach = 9) {
+    out.length = 0;
+    const ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK);
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const c = this.chunks.get(ccx + i + ',' + (ccz + j));
+      if (!c) continue;
+      for (const s of c.solids) {
+        if (Math.abs(s.x - px) > reach || Math.abs(s.z - pz) > reach) continue;
+        const t = s.tree;
+        if (t) {
+          if (t.hidden) continue;
+          const parts = OCCLUDERS[t.type];
+          const top = parts ? Math.max(...parts.map(([h, r]) => h + r)) * t.sc : 6 * t.sc;
+          out.push({ x: s.x, z: s.z, r: s.r, y0: t.y - 1, y1: t.y + top * 0.9, leafy: false }); // the trunk, up through the crown
+          if (parts) for (const [h, r] of parts) if (r > 0.7) out.push({ x: s.x, z: s.z, r: r * t.sc * 0.75, y0: t.y + (h - r * 0.7) * t.sc, y1: t.y + (h + r * 0.7) * t.sc, leafy: true });
+        } else {
+          const g = sample(s.x, s.z).h;
+          out.push({ x: s.x, z: s.z, r: s.r, y0: g - 1, y1: s.top < Infinity ? s.top : g + 4.5, leafy: false });
+        }
+      }
+    }
+    return out;
+  }
+
   /** hide (and clear a way through) every tree within r of a point — a mine is dug where nothing grows */
   hideTreesNear(px, pz, r) {
     const ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK);

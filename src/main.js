@@ -11,7 +11,7 @@ import { createLookbook } from './lookbook.js';
 import { preventPageZoom } from './nozoom.js';
 preventPageZoom();
 import { createInput } from './input.js';
-import { createProgress, paceFor, FISH_LVL } from './progress.js';
+import { createProgress, paceFor, FISH_LVL, FLASH_LVL } from './progress.js';
 import { store } from './store.js';
 import { runPaceFor } from './admin.js';
 import { createAccount } from './account.js';
@@ -28,7 +28,7 @@ import { createCampfires } from './campfire.js';
 import { createForestry } from './forestry.js';
 import { createActions } from './actions.js';
 import { createInventory, ITEMS } from './inventory.js';
-import { createPhysics, SWIM_Y } from './physics.js';
+import { createPhysics, SWIM_Y, RUN, jumpFor, jumpReach } from './physics.js';
 import { createPost } from './post.js';
 import { compileFor, createModelWarmer, createLightWarmer } from './warm.js';
 import { createWeather } from './weather.js';
@@ -394,10 +394,10 @@ raft.setMe(() => net.myId); // (who you are on the shared world: a rider along o
 bots.setRafts(raft); // a bot may hop on your raft now and then
 fishing.setBoat(raft); // and you can fish from one lying still
 models.onWaiting((n) => { let on = false; try { on = started; } catch { /* not yet */ } appWaiting(on ? n : 0); }); // a model the game waits on: a small note in the app
-const glider = createGlider({ scene, P, progress, models, fx }); // paragliding from Lv.8
+const glider = createGlider({ scene, P, progress, models, fx, obstacles: (x, z, out) => world.obstaclesNear(x, z, out) }); // (trees, rocks and pillars: glanced off) // paragliding from Lv.8
 const canGlide = () => !homes.cabin.placed && glider.canDeploy(); // (never off a floor up in the house's room)
 // level-gated rides (V or the Ride panel): a scooter, a buggy, a hovercraft (see vehicles.js)
-const vehicles = createVehicles({ scene, P, progress, world, fires, fx, build: work, mountOnSummon: true }); // called behind the gauge, ridden at once, stowed on stepping off
+const vehicles = createVehicles({ scene, P, progress, world, fires, fx, build: work, mountOnSummon: true, ownSpeed: () => RUN * (P.pace || 1) * (progress.perks.run || 1) }); // called behind the gauge, ridden at once, stowed on stepping off
 physics.setHulls(() => [...raft.colliders(), ...vehicles.colliders()]); // a raft and a parked ride are things you walk into
 // the buggy's driver's seat: a first-person view, with the camera settings it needs laid over the player's own
 const driverView = createDriverView({
@@ -660,7 +660,13 @@ const input = createInput({
     if (!P.grounded && canGlide()) { glider.deploy(); refreshContext(); return; } // in the air, high enough: open the wing
     if (glider.active) return;
     if (vehicles.riding) { if (vehicles.hop()) { sfx.play('jump', { jitter: 0.08 }); buzz('light'); } return; } // only the kick scooter hops
-    if (!actions.busy && !raft.aboard && !camp.busy && !camp.observing && !lookouts.holding && !homes.holding) { const was = P.grounded; physics.jump(P); if (P.vy > 0 || !P.grounded) { tour.event('jump'); if (was) sfx.play('jump', { jitter: 0.08 }); } }
+    if (!actions.busy && !raft.aboard && !camp.busy && !camp.observing && !lookouts.holding && !homes.holding) {
+      // Lv.15: a second press in the air is a flash jump (once per time off the ground)
+      if (!P.grounded && progress.state.lvl >= FLASH_LVL && physics.flash(P)) {
+        sfx.play('flashJump', { jitter: 0.04 }); buzz('medium'); fx.flash(P.x, P.y + 0.05, P.z, Math.sin(P.face), Math.cos(P.face)); return; // pat!
+      }
+      const was = P.grounded; physics.jump(P); if (P.vy > 0 || !P.grounded) { tour.event('jump'); if (was) sfx.play('jump', { jitter: 0.08 }); }
+    }
   },
   onMap: () => { if (!tour.active) map.toggle(); },
   // drag the world with your thumb: push left and the scenery follows your thumb, bringing the right side round
@@ -1770,11 +1776,40 @@ function sounds(sky, dt) {
   }, true);
 }
 
+/* a menu item that can't be chosen yet (locked, waiting, full), pressed: a short "no" sound. The menus are all built
+   of .mi buttons (camp wheel, sea, rides, travel, home, cabin) plus the crafting list's Make buttons. pointerdown
+   reaches a disabled button where click does not; click is the backstop, and one press only ever sounds once. */
+{
+  const DENIED = '.mi, #craft .use, .use[data-make]';
+  let deniedAt = -1e9;
+  const denied = (e) => {
+    const b = e.target && e.target.closest && e.target.closest(DENIED);
+    if (!b || !b.disabled) return;
+    const now = performance.now();
+    if (now - deniedAt < 250) return;
+    deniedAt = now; sfx.play('menuDenied', { jitter: 0.03 }); buzz('light');
+  };
+  addEventListener('pointerdown', denied, { capture: true, passive: true });
+  addEventListener('click', denied, { capture: true, passive: true });
+}
+
+/* which settings tab is showing: General · Sound · Graphics (settings) or Friends · My info (drawn from live data).
+   Declared before the settings block below, which picks the remembered tab as the page loads. */
+let socialTab = 'set';
+const SOCIAL = new Set(['friends', 'me']);
+
 /* settings, from the gear beside the clock */
 {
   const btn = document.getElementById('setBtn'), menu = document.getElementById('setMenu'), terms = document.getElementById('terms');
-  const open = (on) => { menu.hidden = !on; btn.setAttribute('aria-expanded', String(on)); };
+  const open = (on) => {
+    if (on && menu.hidden) sfx.play('openSettings', { jitter: 0 }); // (only when it opens, not when it was open already)
+    menu.hidden = !on; btn.setAttribute('aria-expanded', String(on));
+    sfx.muffle(on); radio.muffle(on); // the world outside goes far off and muffled while you are in the settings
+  };
   btn.addEventListener('click', (e) => { e.stopPropagation(); open(menu.hidden); });
+  // the dimmed screen round the panel, and its ✕, put it away
+  menu.addEventListener('pointerdown', (e) => { if (e.target === menu && !document.body.classList.contains('tour-lock')) open(false); });
+  document.getElementById('setClose').addEventListener('click', (e) => { e.stopPropagation(); open(false); });
   addEventListener('pointerdown', (e) => { if (document.body.classList.contains('tour-lock')) return; if (!menu.hidden && !menu.contains(e.target) && !btn.contains(e.target)) open(false); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape') { open(false); terms.hidden = true; } });
   for (const b of menu.querySelectorAll('[data-setlang]')) {
@@ -1853,9 +1888,20 @@ function sounds(sky, dt) {
     el.checked = camPrefs[key];
     el.addEventListener('change', () => { if (driverView.on) { paintCamPrefs(); return; } camPrefs[key] = el.checked; try { localStorage.setItem('echo-cam', JSON.stringify(camPrefs)); } catch { /* not kept */ } });
   }
+  // Sound: effects and background, each on/off and its level (sfx.js keeps them)
   const snd = document.getElementById('setSfx');
   snd.checked = sfx.enabled;
   snd.addEventListener('change', () => { sfx.enabled = snd.checked; });
+  const bg = document.getElementById('setBg');
+  bg.checked = sfx.bgEnabled;
+  bg.addEventListener('change', () => { sfx.bgEnabled = bg.checked; });
+  for (const [id, key, sample] of [['setSfxVol', 'sfxVolume', 'pluck'], ['setBgVol', 'bgVolume', null]]) {
+    const el = document.getElementById(id), num = document.getElementById(id + 'N');
+    const paint = () => { const v = Math.round(sfx[key] * 100); el.value = v; num.textContent = v + '%'; el.style.setProperty('--v', v + '%'); };
+    paint();
+    el.addEventListener('input', () => { sfx[key] = el.value / 100; paint(); });
+    if (sample) el.addEventListener('change', () => sfx.play(sample, { jitter: 0, ui: true })); // let go: a sound at the new level (clear, not muffled)
+  }
   // vibration: only in the iOS app
   const hap = document.getElementById('setHap');
   document.getElementById('setHapRow').hidden = !hapticsAvailable();
@@ -1873,7 +1919,7 @@ function sounds(sky, dt) {
     for (const p of menu.querySelectorAll('[data-pane]')) p.hidden = p.dataset.pane !== name;
     socialTab = name;
     try { localStorage.setItem('echo-set-tab', name); } catch { /* not kept */ }
-    if (name !== 'set') { renderSocial(); if (name === 'friends') friends.refresh(); }
+    if (SOCIAL.has(name)) { renderSocial(); if (name === 'friends') friends.refresh(); }
   };
   for (const t of tabs) t.addEventListener('click', () => pick(t.dataset.smtab));
   try { const last = localStorage.getItem('echo-set-tab'); if (last && tabs.some((t) => t.dataset.smtab === last)) pick(last); } catch { /* the first tab */ }
@@ -1887,7 +1933,7 @@ function sounds(sky, dt) {
   });
 }
 /* Settings › Friends and Settings › My info */
-let socialTab = 'set', frMsgT = 0;
+let frMsgT = 0;
 const $s = (id) => document.getElementById(id);
 const initial = (n) => esc((Array.from(String(n || '?').trim())[0] || '?').toUpperCase());
 function frSay(text, ok = true) {
@@ -1907,7 +1953,7 @@ function renderSocial() {
   const badge = $s('smBadge'); badge.hidden = !nIn; badge.textContent = nIn > 9 ? '9+' : String(nIn);
   $s('setBtn').classList.toggle('has-req', nIn > 0); // a dot on the gear too: someone is waiting for an answer
   try { playerCard.refresh(); } catch { /* not made yet */ }
-  if ($s('setMenu').hidden || socialTab === 'set') return;
+  if ($s('setMenu').hidden || !SOCIAL.has(socialTab)) return;
   if (socialTab === 'friends') renderFriends(); else renderMe();
 }
 function friendRow(f, acts) {
@@ -1945,6 +1991,8 @@ function renderFriends() {
   $s('frNearSec').hidden = !near.length;
   $s('frNear').innerHTML = near.slice(0, 6).map((o) => `<li data-id="${esc(o.id)}"><i class="av on">${initial(o.name)}</i><div class="who"><b>${esc(o.name)}</b><small>${esc(kmOrM(o.d))}</small></div><div class="acts"><button type="button" class="sm-btn" data-fr="ask">${esc(tt('Add friend'))}</button></div></li>`).join('');
 }
+/** My info's jump and speed are shown at this share of the game's own figures (Lv.1: 0.9 m, 8.6 km/h) */
+const ME_SCALE = 0.5;
 function renderMe() {
   const st = progress.state, name = myName();
   $s('meAvatar').innerHTML = initial(name);
@@ -1955,6 +2003,10 @@ function renderMe() {
   const need = progress.xpNeed;
   $s('meBar').style.width = Math.min(100, (st.xp / need) * 100).toFixed(1) + '%';
   $s('meXp').textContent = `${st.xp} / ${need} XP`;
+  // your jump and your running speed as they are right now (level, perks, gear and any buff counted), shown at half
+  // (ME_SCALE): the game's own figures read too big for a first-level explorer
+  $s('meJump').innerHTML = (jumpReach(jumpFor(st.lvl)) * ME_SCALE).toFixed(1) + '<small>m</small>';
+  $s('meSpeed').innerHTML = (RUN * (P.pace || 1) * (P.runPace || 1) * 3.6 * ME_SCALE).toFixed(1) + '<small>km/h</small>';
   $s('meArea').textContent = progress.areaKm2().toFixed(2) + ' km²';
   $s('meRegions').textContent = st.regions.size;
   $s('meBiomes').textContent = st.biomes.size + ' / 9';
@@ -2053,7 +2105,7 @@ $s('meNameForm').addEventListener('submit', (e) => {
   renderSocial();
 });
 // while the panel is up, the friends' places and the numbers keep current
-setInterval(() => { if (started && !$s('setMenu').hidden && socialTab !== 'set') renderSocial(); }, 3000);
+setInterval(() => { if (started && !$s('setMenu').hidden && SOCIAL.has(socialTab)) renderSocial(); }, 3000);
 
 foldable(document.getElementById('actFold'), 'acts-min', 'echo-acts-min', ['Hide Ride, Emote and Make', 'Show Ride, Emote and Make']);
 
@@ -2159,6 +2211,7 @@ function step(now) {
   // snow underfoot: slippery on a slope until you've earned crampons (several snowfields found)
   P.grip = biome(sample(P.x, P.z)) === 'snow' && winterAt(P.x, P.z) < 0.5 ? (progress.crampons ? 'spikes' : 'slick') : null; // a snowy meadow isn't an icy peak
   P.runPace = runPaceFor(store.mode === 'account' ? store.uid : null, perks.run, P.swim); P.swimPace = perks.swim; // the admin runs twice as fast
+  P.jumpH = jumpFor(progress.state.lvl); P.jumpReach = jumpReach(P.jumpH, progress.state.lvl >= FLASH_LVL); // Lv.10: twice as high, then higher each level
   /* aboard a raft the stick rows instead of walking (see raft.js) */
   let wish = null;
   if ((raft.aboard || vehicles.riding || glider.active) && !actions.busy && !hero.edging) {

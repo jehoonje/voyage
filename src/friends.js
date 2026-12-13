@@ -85,6 +85,11 @@ export function createFriends({ local = false, getMe, getOnline, onChange = () =
   let backend = null, uid = null, code = '', rows = [], loaded = false, pollT = 0, savedSig = '', busy = false;
   const seenIncoming = new Set();
   const changed = () => { try { onChange(); } catch { /* the UI's own problem */ } };
+  // what we last heard for this account, kept on this device: the Friends and My info tabs show it at once (even the
+  // first time they are opened after signing in), and the server's answer replaces it a moment later
+  const cacheKey = () => 'echo-friends:' + uid;
+  const readCache = () => { try { const c = JSON.parse(localStorage.getItem(cacheKey()) || 'null'); return c && Array.isArray(c.rows) ? c : null; } catch { return null; } };
+  const writeCache = () => { if (!uid) return; try { localStorage.setItem(cacheKey(), JSON.stringify({ code, rows })); } catch { /* not kept */ } };
 
   /** the player is in (or has switched account): set up for them */
   async function start() {
@@ -93,6 +98,8 @@ export function createFriends({ local = false, getMe, getOnline, onChange = () =
     rows = []; loaded = false; code = ''; savedSig = ''; seenIncoming.clear();
     uid = me.uid || null;
     backend = uid ? (local ? localBackend(uid) : supabaseBackend(uid)) : null;
+    const cached = backend && readCache();
+    if (cached) { rows = cached.rows; code = cached.code || ''; loaded = true; }
     changed();
     if (!backend) return;
     await saveProfile();
@@ -107,7 +114,7 @@ export function createFriends({ local = false, getMe, getOnline, onChange = () =
     if (!backend) return;
     const me = getMe(), sig = me.name + '|' + me.lvl;
     if (sig === savedSig) return;
-    try { code = (await backend.saveProfile(me.name, me.lvl)) || code; savedSig = sig; changed(); } catch { /* next time */ }
+    try { code = (await backend.saveProfile(me.name, me.lvl)) || code; savedSig = sig; writeCache(); changed(); } catch { /* next time */ }
   }
 
   async function refresh(first = false) {
@@ -116,7 +123,7 @@ export function createFriends({ local = false, getMe, getOnline, onChange = () =
     try {
       const list = await backend.list();
       rows = Array.isArray(list) ? list : [];
-      loaded = true;
+      loaded = true; writeCache();
       for (const r of rows) {
         if (r.status !== 'pending' || !r.incoming || seenIncoming.has(r.id)) continue;
         seenIncoming.add(r.id);

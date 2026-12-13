@@ -36,6 +36,10 @@ export const SOUNDS = {
   mine: { file: '14_mining_pick.mp3', vol: 0.5 },
   pluck: { file: '15_harvest_pluck.mp3', vol: 0.55 },
   levelup: { file: '16_levelup.mp3', vol: 0.5 },
+  flashJump: { file: '17_flash_jump.mp3', vol: 0.18 }, // the second jump in the air: a deep, punchy pat! (at 30 %: it is a loud file)
+  statUp: { file: '18_stat_up.mp3', vol: 0.55 }, // your stats go up: a new terrain's perk, a buff from food, rest or coffee
+  menuDenied: { file: '19_menu_denied.mp3', vol: 0.5, ui: true }, // a menu item that can't be chosen yet, pressed
+  openSettings: { file: '20_open_settings.mp3', vol: 0.55, ui: true }, // the settings screen opening
 };
 // the place ambiences: very soft, a bed under everything, slow to come and go
 for (const n of ['beach', 'beach-rainny', 'forest', 'forest-night', 'forest-rainy', 'grassfield', 'grassfield-night', 'grassfield-rainny',
@@ -46,6 +50,12 @@ const MUSIC = 0.6; // the menus' music, at full level (the tracks are mastered q
 const MASTER = 0.17; // the whole lot, kept well under the game: a soft layer, not a soundtrack
 const HEAR = 26; // a sound out in the world fades to nothing this far away (m)
 const KEY = 'echo-sfx-off';
+// the sound settings (Settings › Sound): effects and the background (the menus' music and the place ambiences) are
+// switched and levelled apart; each level 0..1 scales its bus
+const BG_KEY = 'echo-bg-off', SFX_VOL_KEY = 'echo-sfx-vol', BG_VOL_KEY = 'echo-bg-vol';
+const isBg = (name) => name.startsWith('amb:');
+/** muffled (Settings open): the world's sounds as if through a wall — this much of their level, the highs cut here */
+const MUFFLE_GAIN = 0.4, MUFFLE_HZ = 600;
 
 /** a short silent WAV, as a blob URL (for the iOS unlock below) */
 function silentWav() {
@@ -73,7 +83,7 @@ function seam(b) {
 
 function createSfx() {
   const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
-  let ctx = null, master = null, on = true, listener = { x: 0, z: 0 };
+  let ctx = null, master = null, ambBus = null, uiBus = null, world = null, duck = null, muffled = false, on = true, bgOn = true, sfxVol = 1, bgVol = 1, listener = { x: 0, z: 0 };
   const buffers = new Map(), loading = new Map(), beds = new Map();
   // menu music: one <audio> per track, routed through Web Audio so its level can be set (and faded) everywhere,
   // iPhones included (they ignore an <audio>'s own volume)
@@ -104,6 +114,19 @@ function createSfx() {
     }
   }
   try { on = localStorage.getItem(KEY) !== '1'; } catch { /* default on */ }
+  const readVol = (k) => { try { const v = parseFloat(localStorage.getItem(k)); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1; } catch { return 1; } };
+  try { bgOn = localStorage.getItem(BG_KEY) !== '1'; } catch { /* default on */ }
+  sfxVol = readVol(SFX_VOL_KEY); bgVol = readVol(BG_VOL_KEY);
+  const fxLevel = () => (on ? MASTER * sfxVol : 0), ambLevel = () => (bgOn ? MASTER * bgVol : 0), musicLevel = () => (bgOn ? MUSIC * bgVol : 0);
+  /** every bus to where the settings say, gliding */
+  function levels() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    master.gain.setTargetAtTime(fxLevel(), t, 0.08);
+    uiBus.gain.setTargetAtTime(fxLevel(), t, 0.08);
+    ambBus.gain.setTargetAtTime(ambLevel(), t, 0.08);
+    musicBus.gain.setTargetAtTime(musicLevel(), t, 0.08);
+  }
 
   function load(name) {
     if (!ctx || buffers.has(name) || loading.has(name)) return;
@@ -126,11 +149,18 @@ function createSfx() {
   }
   function wake() {
     if (!AC) return;
-    if (on) playbackSession();
+    if (on || bgOn) playbackSession();
     if (!ctx) {
       try { ctx = new AC(); } catch { return; }
-      master = ctx.createGain(); master.gain.value = on ? MASTER : 0; master.connect(ctx.destination);
-      musicBus = ctx.createGain(); musicBus.gain.value = on ? MUSIC : 0; musicBus.connect(ctx.destination);
+      // the world's sounds (effects and place ambiences) go through a low-pass and a level of their own, so the settings
+      // screen can make them sound far off and muffled (muffle); the screen's own sounds (S.ui) go round it, clear
+      world = ctx.createBiquadFilter(); world.type = 'lowpass'; world.Q.value = 0.7; world.frequency.value = muffled ? MUFFLE_HZ : 20000;
+      duck = ctx.createGain(); duck.gain.value = muffled ? MUFFLE_GAIN : 1;
+      world.connect(duck).connect(ctx.destination);
+      master = ctx.createGain(); master.gain.value = fxLevel(); master.connect(world);
+      ambBus = ctx.createGain(); ambBus.gain.value = ambLevel(); ambBus.connect(world); // the place ambiences
+      uiBus = ctx.createGain(); uiBus.gain.value = fxLevel(); uiBus.connect(ctx.destination);
+      musicBus = ctx.createGain(); musicBus.gain.value = musicLevel(); musicBus.connect(ctx.destination);
       for (const name in SOUNDS) if (!SOUNDS[name].lazy) load(name);
     }
     if (ctx.state === 'suspended') ctx.resume().then(applyMusic).catch(() => {});
@@ -139,7 +169,7 @@ function createSfx() {
   }
   if (AC) {
     for (const ev of ['pointerdown', 'keydown', 'touchend']) addEventListener(ev, wake, { capture: true, passive: true });
-    document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend().catch(() => {}); else if (on) ctx.resume().catch(() => {}); });
+    document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend().catch(() => {}); else if (on || bgOn) ctx.resume().catch(() => {}); });
   }
   const near = (at) => (at ? Math.max(0, 1 - Math.hypot(at.x - listener.x, at.z - listener.z) / HEAR) ** 1.6 : 1);
 
@@ -150,9 +180,32 @@ function createSfx() {
     set enabled(v) {
       on = !!v;
       try { localStorage.setItem(KEY, on ? '' : '1'); } catch { /* not remembered */ }
-      if (master) master.gain.setTargetAtTime(on ? MASTER : 0, ctx.currentTime, 0.08);
-      if (musicBus) musicBus.gain.setTargetAtTime(on ? MUSIC : 0, ctx.currentTime, 0.08);
+      levels();
     },
+    /** the settings screen: the world's sounds go far off and muffled (on), or come back (off); its own sounds stay clear */
+    muffle(v) {
+      muffled = !!v;
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      world.frequency.cancelScheduledValues(t); duck.gain.cancelScheduledValues(t);
+      world.frequency.setTargetAtTime(muffled ? MUFFLE_HZ : 20000, t, muffled ? 0.06 : 0.12);
+      duck.gain.setTargetAtTime(muffled ? MUFFLE_GAIN : 1, t, muffled ? 0.06 : 0.12);
+    },
+    get muffled() { return muffled; },
+    /** the background: the menus' music and the place ambiences (forest, beach, river …) */
+    get bgEnabled() { return bgOn; },
+    set bgEnabled(v) {
+      bgOn = !!v;
+      try { localStorage.setItem(BG_KEY, bgOn ? '' : '1'); } catch { /* not remembered */ }
+      if (bgOn) wake();
+      levels();
+    },
+    /** how loud the effects are, 0..1 (on top of each sound's own level) */
+    get sfxVolume() { return sfxVol; },
+    set sfxVolume(v) { sfxVol = Math.max(0, Math.min(1, +v || 0)); try { localStorage.setItem(SFX_VOL_KEY, String(sfxVol)); } catch { /* not kept */ } levels(); },
+    /** how loud the background is, 0..1 */
+    get bgVolume() { return bgVol; },
+    set bgVolume(v) { bgVol = Math.max(0, Math.min(1, +v || 0)); try { localStorage.setItem(BG_VOL_KEY, String(bgVol)); } catch { /* not kept */ } levels(); },
     /** the menus' music: name (null = none), its level 0..1, over fade seconds */
     music(name, level = 1, fade = 1.2) {
       wantTrack = name; wantLevel = name ? level : 0; wantFade = fade;
@@ -163,7 +216,7 @@ function createSfx() {
     get playing() { return wantTrack && wantLevel ? { name: wantTrack, level: wantLevel } : null; },
     /** where the ears are (the player), for sounds placed in the world */
     listen(x, z) { listener.x = x; listener.z = z; },
-    play(name, { vol = 1, rate = 1, at = null, jitter = 0.06 } = {}) {
+    play(name, { vol = 1, rate = 1, at = null, jitter = 0.06, ui = false } = {}) {
       soundBuzz(name, { rate, vol, far: at ? Math.hypot(at.x - listener.x, at.z - listener.z) : 0 }); // (the iOS app: a tap in the hand too)
       if (!ctx || !on || ctx.state !== 'running') return;
       const b = buffers.get(name), S = SOUNDS[name];
@@ -174,7 +227,7 @@ function createSfx() {
       src.buffer = b;
       src.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * jitter);
       gain.gain.value = g;
-      src.connect(gain).connect(master);
+      src.connect(gain).connect(S.ui || ui ? uiBus : master); // (an interface sound stays clear while the world is muffled)
       src.start();
     },
     /** two rides knocking together, bumper-car style: a rubbery thump and a springy boing (made here, no file).
@@ -215,7 +268,7 @@ function createSfx() {
         if (!ctx || ctx.state !== 'running') continue;
         const b = buffers.get(name), S = SOUNDS[name], on0 = S.lazy ? 0.002 : 0.01;
         if (!bed.src && want > on0 && b) {
-          bed.gain = ctx.createGain(); bed.gain.gain.value = 0; bed.gain.connect(master);
+          bed.gain = ctx.createGain(); bed.gain.gain.value = 0; bed.gain.connect(isBg(name) ? ambBus : master);
           bed.src = ctx.createBufferSource(); bed.src.buffer = b; bed.src.loop = true;
           const a = b.loopA || 0, z = b.loopZ || b.duration;
           if (a > 0 || z < b.duration) { bed.src.loopStart = a; bed.src.loopEnd = z; }

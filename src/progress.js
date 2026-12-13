@@ -22,7 +22,7 @@ const need = (l) => 100 + 60 * (l - 1) + 15 * (l - 1) ** 2;
 const CELL_XP = 0.5;
 export const TERRAIN_XP = 60, REGION_XP = 15;
 /** each level up to 6 makes you a little quicker on your feet: ×1.00 at Lv.1 … ×1.30 at Lv.6 */
-export const PACE_MAX_LVL = 6, FISH_LVL = 2, GLIDE_LVL = 8; // fishing opens with the first level: the walk has just taught it
+export const PACE_MAX_LVL = 6, FISH_LVL = 2, GLIDE_LVL = 8, FLASH_LVL = 15; // fishing opens with the first level: the walk has just taught it
 // every level is a little quicker: 6% a level to Lv.6, then 3% a level (a ceiling only far beyond play, ×2)
 export const paceFor = (lvl) => Math.min(2, 1 + 0.06 * (Math.min(lvl, PACE_MAX_LVL) - 1) + 0.03 * Math.max(0, lvl - PACE_MAX_LVL));
 export const CRAMPON_SNOWFIELDS = 3; // snowfield regions found before you earn crampons
@@ -186,6 +186,14 @@ export function createProgress() {
   }
   const areaKm2 = () => (st.cells.size * CELL * CELL) / 1e6;
 
+  /** your stats just went up (a new terrain's perk, a buff): its sound, once for a burst (coffee gives two buffs at once) */
+  let statAt = -1e9;
+  function statUp() {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - statAt < 800) return;
+    statAt = now; sfx.play('statUp', { jitter: 0 });
+  }
+
   function gain(n) {
     st.xp += n; dirty = true;
     while (st.xp >= need(st.lvl)) {
@@ -194,7 +202,10 @@ export function createProgress() {
         : st.lvl === 5 ? tt('Now you can build a rowboat by the water')
           : st.lvl === 7 ? tt('Now you can build a motorboat by the water')
             : st.lvl === GLIDE_LVL ? tt('Now you can paraglide · jump from somewhere high')
-              : tt('You walk a little faster');
+              : st.lvl === FLASH_LVL ? tt('Now you can double jump · press jump again in the air')
+                : st.lvl === 10 ? tt('You jump higher now')
+                  : st.lvl > 10 && st.lvl <= 20 ? tt('You walk a little faster · and jump a little higher') // (physics.jumpFor tops out at Lv.20)
+                    : tt('You walk a little faster');
       toast('Level up', tt('Lv.{n}', { n: st.lvl }), note);
       sfx.play('levelup', { jitter: 0 });
     }
@@ -238,6 +249,7 @@ export function createProgress() {
       const left = cur && cur.until > now ? cur.until - now : 0;
       st.buffs[kind] = { k: Math.max(k, cur && left ? cur.k : 0), until: now + Math.max(left, secs * 1000) };
       dirty = true;
+      statUp();
     },
     /** current strength of a buff (0 if none), and ms left */
     buff(kind) { const b = st.buffs[kind]; const left = b ? b.until - serverNow() : 0; return left > 0 ? { k: b.k, left } : { k: 0, left: 0 }; },
@@ -358,6 +370,7 @@ export function createProgress() {
           st.biomes.add(b); refreshPerks();
           if (!home) askFirst(rk).then((r) => {
             const first = !!(r && r.first && !r.again);
+            statUp();
             toast('New terrain', tt(BIOME_NAME[b]), tt(PERKS[b].text) + (first ? ' · ' + tt('found first') : '') + ` · +${TERRAIN_XP + (first ? FIRST_XP : 0)} XP`);
             gain(TERRAIN_XP + (first ? FIRST_XP : 0));
           });
