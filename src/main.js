@@ -1991,6 +1991,8 @@ function renderFriends() {
   $s('frNearSec').hidden = !near.length;
   $s('frNear').innerHTML = near.slice(0, 6).map((o) => `<li data-id="${esc(o.id)}"><i class="av on">${initial(o.name)}</i><div class="who"><b>${esc(o.name)}</b><small>${esc(kmOrM(o.d))}</small></div><div class="acts"><button type="button" class="sm-btn" data-fr="ask">${esc(tt('Add friend'))}</button></div></li>`).join('');
 }
+/** My info's jump and speed are shown at this share of the game's own figures (Lv.1: 0.9 m, 8.6 km/h) */
+const ME_SCALE = 0.5;
 function renderMe() {
   const st = progress.state, name = myName();
   $s('meAvatar').innerHTML = initial(name);
@@ -2001,9 +2003,10 @@ function renderMe() {
   const need = progress.xpNeed;
   $s('meBar').style.width = Math.min(100, (st.xp / need) * 100).toFixed(1) + '%';
   $s('meXp').textContent = `${st.xp} / ${need} XP`;
-  // your jump and your running speed as they are right now (level, perks, gear and any buff counted)
-  $s('meJump').innerHTML = (jumpReach(jumpFor(st.lvl))).toFixed(1) + '<small>m</small>';
-  $s('meSpeed').innerHTML = (RUN * (P.pace || 1) * (P.runPace || 1) * 3.6).toFixed(1) + '<small>km/h</small>';
+  // your jump and your running speed as they are right now (level, perks, gear and any buff counted), shown at half
+  // (ME_SCALE): the game's own figures read too big for a first-level explorer
+  $s('meJump').innerHTML = (jumpReach(jumpFor(st.lvl)) * ME_SCALE).toFixed(1) + '<small>m</small>';
+  $s('meSpeed').innerHTML = (RUN * (P.pace || 1) * (P.runPace || 1) * 3.6 * ME_SCALE).toFixed(1) + '<small>km/h</small>';
   $s('meArea').textContent = progress.areaKm2().toFixed(2) + ' km²';
   $s('meRegions').textContent = st.regions.size;
   $s('meBiomes').textContent = st.biomes.size + ' / 9';

@@ -74,7 +74,7 @@ ok('all four are remembered on this device', ['echo-sfx-off', 'echo-bg-off', 'ec
 
 /* ---------- My info: your jump and your running speed ---------- */
 ok('My info shows your jump height and running speed first', /<dl class="me-stats">\s*<div class="me-ab"><dt data-i18n>Jump height<\/dt><dd id="meJump"><\/dd><\/div>\s*<div class="me-ab"><dt data-i18n>Run speed<\/dt><dd id="meSpeed">/.test(html));
-ok('jump in metres from your level, speed in km/h as you run now', /jumpReach\(jumpFor\(st\.lvl\)\)\)\.toFixed\(1\) \+ '<small>m<\/small>'/.test(main) && /\(RUN \* \(P\.pace \|\| 1\) \* \(P\.runPace \|\| 1\) \* 3\.6\)\.toFixed\(1\) \+ '<small>km\/h<\/small>'/.test(main));
+ok('jump in metres from your level, speed in km/h as you run now, both shown at half', /jumpReach\(jumpFor\(st\.lvl\)\) \* ME_SCALE\)\.toFixed\(1\) \+ '<small>m<\/small>'/.test(main) && /\(RUN \* \(P\.pace \|\| 1\) \* \(P\.runPace \|\| 1\) \* 3\.6 \* ME_SCALE\)\.toFixed\(1\) \+ '<small>km\/h<\/small>'/.test(main) && /const ME_SCALE = 0\.5;/.test(main));
 ok('eight figures in four columns, so the panel stays the same size', /\.me-stats\{display:grid;grid-template-columns:repeat\(4,1fr\)/.test(css));
 
 /* ---------- in the settings, the world sounds far off ---------- */
