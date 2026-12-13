@@ -246,13 +246,23 @@ export function createEnvironment(scene, startTime = 0.3) {
     sl.lx.crossVectors(UP, sl.lz).normalize();
     sl.ly.crossVectors(sl.lz, sl.lx);
   }
+  // While the two cross-fade (most of the time: a fade lasts nearly as long as the sun takes to move on a degree),
+  // their maps are drawn on alternate frames, one a frame, not both every frame: a map is then a frame old at most
+  // (a walker's shadow a few centimetres behind, half-faded), and the shadow drawing is about halved.
+  let turn = 0;
   function shareLight() {
+    const both = nxt >= 0 && fade > 0;
     for (let i = 0; i < 2; i++) {
       const w = i === cur ? 1 - fade : i === nxt ? fade : 0, l = slots[i].l;
       l.color.copy(key.color);
       l.intensity = key.intensity * w;
-      l.shadow.autoUpdate = w > 0; // a light at rest draws no shadow map
-      if (w > 0 && !l.visibleBefore) l.shadow.needsUpdate = true;
+      if (both) {
+        l.shadow.autoUpdate = false;
+        if (i === turn || !l.visibleBefore) l.shadow.needsUpdate = true; // its turn, or just come on: drawn now
+      } else {
+        l.shadow.autoUpdate = w > 0; // a light at rest draws no shadow map
+        if (w > 0 && !l.visibleBefore) l.shadow.needsUpdate = true;
+      }
       l.visibleBefore = w > 0;
     }
   }
@@ -441,6 +451,7 @@ export function createEnvironment(scene, startTime = 0.3) {
       const step = lastNow ? Math.min(0.5, Math.max(0, (now - lastNow) / 1000)) : 0;
       lastNow = now;
       if (nxt >= 0 && (fade += step / FADE) >= 1) { cur = nxt; nxt = -1; fade = 0; } // the cross-fade is done
+      turn ^= 1; // (whose shadow map is drawn this frame, while the two cross-fade)
       skyU.uTime.value = now / 1000;
       starU.uPx.value = Math.min(devicePixelRatio, Q.pixelRatio);
       apply(camera, bio, wx);
