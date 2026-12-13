@@ -18,11 +18,12 @@ for (const [key, file] of [['flashJump', '17_flash_jump.mp3'], ['statUp', '18_st
   const s = SOUNDS[key];
   ok(`${key} is in the pack as ${file}`, s && s.file === file && !s.loop && existsSync(new URL('../public/assets/sfx/' + file, import.meta.url)));
   ok(`${file} is credited`, lic.includes(`| ${file} |`));
-  ok(`${key} sits at a quiet level like the rest`, s && s.vol > 0.3 && s.vol <= 0.7, s && String(s.vol));
+  ok(`${key} sits at a quiet level like the rest`, s && s.vol > 0.1 && s.vol <= 0.7, s && String(s.vol));
 }
 
 /* ---------- where each plays ---------- */
 ok('the flash jump plays its pat!', /sfx\.play\('flashJump'/.test(main));
+ok('the flash jump at 30 % of where it was (0.6 → 0.18)', SOUNDS.flashJump.vol === 0.18);
 ok('stats going up: a buff (food, coffee, a rest) plays it', /addBuff\(kind, k, secs\) \{[\s\S]{0,400}statUp\(\);/.test(prog));
 ok('stats going up: a new terrain\'s perk plays it', /statUp\(\);\s*\n\s*toast\('New terrain'/.test(prog));
 ok('one sound for a burst of buffs (coffee gives two)', /now - statAt < 800/.test(prog));
@@ -37,18 +38,39 @@ const block = html.slice(at, end);
 ok('settings is a modal dialog', /role="dialog" aria-modal="true"/.test(block.slice(0, 200)));
 ok('its panel sits inside the dimmed screen', block.includes('<div class="sm-panel">') && block.indexOf('sm-panel') < block.indexOf('sm-tabs'));
 ok('with a title and a close button', /<div class="sm-head"><h2 data-i18n>Settings<\/h2><button type="button" id="setClose"/.test(block));
-ok('the three tabs are all still there', ['smTabSet', 'smTabFr', 'smTabMe'].every((id) => block.includes(`id="${id}"`)));
-ok('every setting is still there', ['setTopOff', 'setToastOff', 'setSfx', 'setHap', 'setCamFollow', 'setCamSteer', 'setFeedback', 'setTerms', 'setExit'].every((id) => block.includes(`id="${id}"`)));
+const tabs = [...block.matchAll(/role="tab" id="(\w+)" data-smtab="(\w+)"[^>]*>(?:<span data-i18n>)?([^<]+)/g)].map((m) => [m[1], m[2], m[3]]);
+ok('five tabs: General · Sound · Graphics · Friends · My info', JSON.stringify(tabs.map((t) => t[2])) === JSON.stringify(['General', 'Sound', 'Graphics', 'Friends', 'My info']), tabs.map((t) => t[2]).join(' · '));
+const pane = (name) => { const i = block.indexOf(`data-pane="${name}"`); return block.slice(i, block.indexOf('<div class="sm-pane"', i + 10) > 0 ? block.indexOf('<div class="sm-pane"', i + 10) : undefined); };
+const holds = (name, ids) => ids.every((id) => pane(name).includes(id));
+ok('General: language, a letter to the team, terms, back to the main screen', holds('set', ['data-setlang', 'setFeedback', 'setTerms', 'setExit']) && !pane('set').includes('setSfx') && !pane('set').includes('data-setq'));
+ok('Sound: effects and background on/off, and their levels', holds('sound', ['id="setSfx"', 'id="setBg"', 'id="setSfxVol"', 'id="setBgVol"']));
+ok('Graphics: quality, interface and notice size, the top display, centre notices, the two camera switches', holds('gfx', ['data-setq', 'data-setui', 'data-setnt', 'setTopOff', 'setToastOff', 'setCamFollow', 'setCamSteer']));
+ok('the tour rings the camera switches on the Graphics tab', read('src/tour.js').includes("$('smTabGfx')"));
+ok('every setting is still there', ['setBg', 'setSfxVol', 'setBgVol', 'setTopOff', 'setToastOff', 'setSfx', 'setHap', 'setCamFollow', 'setCamSteer', 'setFeedback', 'setTerms', 'setExit'].every((id) => block.includes(`id="${id}"`)));
 const opens = (block.match(/<div\b/g) || []).length, closes = (block.match(/<\/div>/g) || []).length;
 ok('its markup is balanced', opens === closes, `${opens} open / ${closes} close`);
 const rule = (sel) => { const i = css.indexOf(sel + '{'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
 const sm = rule('#setMenu');
+ok('one size for every tab: My info on a phone (≈560 px tall, 400 px wide at most)', /width:min\(400px,100%\);height:min\(var\(--sm-h,560px\),100%\)/.test(rule('.sm-panel')));
+ok('a longer tab scrolls inside, under the title and tabs', /overflow-y:auto/.test(rule('.sm-pane')) && /overflow:hidden/.test(rule('.sm-panel')));
 ok('it covers the whole screen', /position:fixed;inset:0/.test(sm));
 ok('the world behind is dimmed and softened', /background:rgba\(4,4,4,\.62\)/.test(sm) && /backdrop-filter:blur\(6px\)/.test(sm));
 ok('above the game\'s panels, under the yes/no boxes and the terms it opens', /z-index:39/.test(sm) && /\.ask\{position:fixed;inset:0;z-index:60/.test(css) && /#terms\{inset:0;z-index:60/.test(css));
 ok('the panel keeps its look: dark, the amber edge on top', /background:rgba\(10,10,10,\.94\);border-top:3px solid var\(--amber\)/.test(rule('.sm-panel')));
 ok('a tap on the dimmed part closes it', /menu\.addEventListener\('pointerdown', \(e\) => \{ if \(e\.target === menu/.test(main));
 ok('and so does the ✕', /getElementById\('setClose'\)\.addEventListener\('click'/.test(main));
+
+/* ---------- Friends and My info show at once, the first time too ---------- */
+ok('the open tab is known from the moment the page loads (declared before the settings pick the remembered tab)', main.indexOf("let socialTab = 'set';") > 0 && main.indexOf("let socialTab = 'set';") < main.indexOf("const pick = (name) =>"));
+ok('Friends and My info draw whenever their tab is open', /if \(\$s\('setMenu'\)\.hidden \|\| !SOCIAL\.has\(socialTab\)\) return;/.test(main));
+const fr = read('src/friends.js');
+ok('the friend list and code are kept per account on this device and shown at once', /const cached = backend && readCache\(\);/.test(fr) && /loaded = true; writeCache\(\);/.test(fr));
+
+/* ---------- the sound settings, in sfx.js ---------- */
+const sx = read('src/sfx.js');
+ok('the background (menu music and place ambiences) has its own switch and level', /get bgEnabled\(\)/.test(sx) && /get bgVolume\(\)/.test(sx) && /bed\.gain\.connect\(isBg\(name\) \? ambBus : master\)/.test(sx));
+ok('the effects have a level as well as their switch', /get sfxVolume\(\)/.test(sx) && /fxLevel = \(\) => \(on \? MASTER \* sfxVol : 0\)/.test(sx));
+ok('all four are remembered on this device', ['echo-sfx-off', 'echo-bg-off', 'echo-sfx-vol', 'echo-bg-vol'].every((k) => sx.includes(k)));
 
 console.log(failed ? `\n${failed} FAILED` : '\nall interface-sound checks passed');
 process.exit(failed ? 1 : 0);

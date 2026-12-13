@@ -1793,6 +1793,11 @@ function sounds(sky, dt) {
   addEventListener('click', denied, { capture: true, passive: true });
 }
 
+/* which settings tab is showing: General · Sound · Graphics (settings) or Friends · My info (drawn from live data).
+   Declared before the settings block below, which picks the remembered tab as the page loads. */
+let socialTab = 'set';
+const SOCIAL = new Set(['friends', 'me']);
+
 /* settings, from the gear beside the clock */
 {
   const btn = document.getElementById('setBtn'), menu = document.getElementById('setMenu'), terms = document.getElementById('terms');
@@ -1882,9 +1887,20 @@ function sounds(sky, dt) {
     el.checked = camPrefs[key];
     el.addEventListener('change', () => { if (driverView.on) { paintCamPrefs(); return; } camPrefs[key] = el.checked; try { localStorage.setItem('echo-cam', JSON.stringify(camPrefs)); } catch { /* not kept */ } });
   }
+  // Sound: effects and background, each on/off and its level (sfx.js keeps them)
   const snd = document.getElementById('setSfx');
   snd.checked = sfx.enabled;
   snd.addEventListener('change', () => { sfx.enabled = snd.checked; });
+  const bg = document.getElementById('setBg');
+  bg.checked = sfx.bgEnabled;
+  bg.addEventListener('change', () => { sfx.bgEnabled = bg.checked; });
+  for (const [id, key, sample] of [['setSfxVol', 'sfxVolume', 'pluck'], ['setBgVol', 'bgVolume', null]]) {
+    const el = document.getElementById(id), num = document.getElementById(id + 'N');
+    const paint = () => { const v = Math.round(sfx[key] * 100); el.value = v; num.textContent = v + '%'; el.style.setProperty('--v', v + '%'); };
+    paint();
+    el.addEventListener('input', () => { sfx[key] = el.value / 100; paint(); });
+    if (sample) el.addEventListener('change', () => sfx.play(sample, { jitter: 0 })); // let go: a sound at the new level
+  }
   // vibration: only in the iOS app
   const hap = document.getElementById('setHap');
   document.getElementById('setHapRow').hidden = !hapticsAvailable();
@@ -1902,7 +1918,7 @@ function sounds(sky, dt) {
     for (const p of menu.querySelectorAll('[data-pane]')) p.hidden = p.dataset.pane !== name;
     socialTab = name;
     try { localStorage.setItem('echo-set-tab', name); } catch { /* not kept */ }
-    if (name !== 'set') { renderSocial(); if (name === 'friends') friends.refresh(); }
+    if (SOCIAL.has(name)) { renderSocial(); if (name === 'friends') friends.refresh(); }
   };
   for (const t of tabs) t.addEventListener('click', () => pick(t.dataset.smtab));
   try { const last = localStorage.getItem('echo-set-tab'); if (last && tabs.some((t) => t.dataset.smtab === last)) pick(last); } catch { /* the first tab */ }
@@ -1916,7 +1932,7 @@ function sounds(sky, dt) {
   });
 }
 /* Settings › Friends and Settings › My info */
-let socialTab = 'set', frMsgT = 0;
+let frMsgT = 0;
 const $s = (id) => document.getElementById(id);
 const initial = (n) => esc((Array.from(String(n || '?').trim())[0] || '?').toUpperCase());
 function frSay(text, ok = true) {
@@ -1936,7 +1952,7 @@ function renderSocial() {
   const badge = $s('smBadge'); badge.hidden = !nIn; badge.textContent = nIn > 9 ? '9+' : String(nIn);
   $s('setBtn').classList.toggle('has-req', nIn > 0); // a dot on the gear too: someone is waiting for an answer
   try { playerCard.refresh(); } catch { /* not made yet */ }
-  if ($s('setMenu').hidden || socialTab === 'set') return;
+  if ($s('setMenu').hidden || !SOCIAL.has(socialTab)) return;
   if (socialTab === 'friends') renderFriends(); else renderMe();
 }
 function friendRow(f, acts) {
@@ -2082,7 +2098,7 @@ $s('meNameForm').addEventListener('submit', (e) => {
   renderSocial();
 });
 // while the panel is up, the friends' places and the numbers keep current
-setInterval(() => { if (started && !$s('setMenu').hidden && socialTab !== 'set') renderSocial(); }, 3000);
+setInterval(() => { if (started && !$s('setMenu').hidden && SOCIAL.has(socialTab)) renderSocial(); }, 3000);
 
 foldable(document.getElementById('actFold'), 'acts-min', 'echo-acts-min', ['Hide Ride, Emote and Make', 'Show Ride, Emote and Make']);
 

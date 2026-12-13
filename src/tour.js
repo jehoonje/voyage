@@ -184,7 +184,7 @@ export function createTour({ scene, camera, P, cam, world, progress, actions, fi
     if (!camLock) {
       if (menu.hidden) return;
       camLock = 0.5;
-      const tab = $('smTabSet'); if (tab && tab.getAttribute('aria-selected') !== 'true') tab.click(); // the Settings tab, not Friends
+      const tab = $('smTabGfx'); if (tab && tab.getAttribute('aria-selected') !== 'true') tab.click(); // the camera switches live under Graphics
       document.body.classList.add('tour-lock');
       for (const id of CAM_ROWS) { const row = $(id) && $(id).closest('.sm-row'); if (row) { row.classList.add('tour-hl'); row.scrollIntoView({ block: 'nearest' }); } }
       hintEl.textContent = tt('These two switches change how the camera turns');
