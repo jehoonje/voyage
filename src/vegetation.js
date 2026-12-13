@@ -2,11 +2,27 @@
 import * as THREE from 'three';
 import { windTime, rimLight } from './wind.js';
 import { addFade } from './forestry.js';
-import { buildModels } from './treeModels.js';
+import { buildModels, thinCards } from './treeModels.js';
 import { natureTextures } from './textures.js';
 import { ATMOS } from './atmos.js';
 
 const G = buildModels();
+
+/**
+ * Far-off leaves: every other card of a crown kept and grown a little (thinCards), for the chunks beyond the near
+ * ring (chunks.js) — one copy of each per model, shared by every chunk that stands there.
+ */
+const THIN = {
+  broad: thinCards(G.broadCrown, 2, 1.18), birch: thinCards(G.birchCrown, 2, 1.18),
+  pine: thinCards(G.pineLeaves, 3, 1.15), // a fir's sprays meet edge to edge: it keeps two of three
+  jungle: thinCards(G.jungCrown, 2, 1.18), vines: thinCards(G.jungVines, 2, 1.18),
+  willowDome: thinCards(G.willowDome, 2, 1.18), willowCurtain: thinCards(G.willowCurtain, 2, 1.18),
+};
+
+/** ground cover: low plants whose shadows are not worth the alpha-cutout pass (chunks.js leaves them out of it) */
+export const LOW_GROWTH = new Set(['bush', 'fern', 'bigleaf', 'dryshrub']);
+/** the tall wood: its trunks and crowns are what an InstancedMesh of a chunk throws shadows with */
+export const TALL = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'birch', 'willow']);
 
 /**
  * Whole tree bends with the wind (more toward the top, trunk and crown together);
@@ -114,13 +130,13 @@ export const TINT = {
   dry: [1.2, 0.86, 0.5], fern: [0.95, 1.05, 0.9], bigleaf: [1, 1.05, 0.95],
 };
 
-/** each type: list of [geometry, material, tintKey?] parts sharing one transform */
+/** each type: list of [geometry, material, tintKey?, far LOD geometry?] parts sharing one transform */
 export const TYPES = {
-  pine: [[G.pineTrunk, M.bark], [G.pineLeaves, M.pine, 'pine']],
-  birch: [[G.birchTrunk, M.birchBark], [G.birchCrown, M.birch, 'birch']],
-  willow: [[G.willowTrunk, M.bark], [G.willowDome, M.willow, 'willow'], [G.willowCurtain, M.willow, 'willow']],
-  broad: [[G.broadTrunk, M.bark], [G.broadCrown, M.broad, 'broad']],
-  jungle: [[G.jungTrunk, M.bark], [G.jungCrown, M.jungle, 'jungle'], [G.jungVines, M.willow, 'jungle']],
+  pine: [[G.pineTrunk, M.bark], [G.pineLeaves, M.pine, 'pine', THIN.pine]],
+  birch: [[G.birchTrunk, M.birchBark], [G.birchCrown, M.birch, 'birch', THIN.birch]],
+  willow: [[G.willowTrunk, M.bark], [G.willowDome, M.willow, 'willow', THIN.willowDome], [G.willowCurtain, M.willow, 'willow', THIN.willowCurtain]],
+  broad: [[G.broadTrunk, M.bark], [G.broadCrown, M.broad, 'broad', THIN.broad]],
+  jungle: [[G.jungTrunk, M.bark], [G.jungCrown, M.jungle, 'jungle', THIN.jungle], [G.jungVines, M.willow, 'jungle', THIN.vines]],
   palm: [[G.palmTrunk, M.palmBark], [G.palmFronds, M.palm, 'palm']],
   cactus: [[G.cactus, M.cact]],
   rock: [[G.rock, M.rock]],
@@ -128,7 +144,7 @@ export const TYPES = {
   fern: [[G.fern, M.fern, 'fern']],
   bigleaf: [[G.bigleaf, M.bigleaf, 'bigleaf']],
   dryshrub: [[G.bush, M.bush, 'dry']],
-  snowpine: [[G.pineTrunk, M.snowBark], [G.pineLeaves, M.snowPine, 'pine']],
+  snowpine: [[G.pineTrunk, M.snowBark], [G.pineLeaves, M.snowPine, 'pine', THIN.pine]],
   snowrock: [[G.boulder, M.snowRock]],
   seastack: [[G.seastack, M.stone]],
   crag: [[G.seastack, M.stone]],

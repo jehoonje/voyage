@@ -110,6 +110,46 @@ class Cards {
 }
 
 /**
+ * A far-off copy of a sheet of leaf cards: of every `of` cards it drops the last one, and grows each kept card a
+ * little about its own middle, so a crown still reads solid (same silhouette) at a fraction of the overdraw.
+ * A fir's sprays meet edge to edge rather than overlapping, so it keeps two of three (pineLeaves) where a rounded
+ * crown of oak-like cards keeps one of two. Cards.quad writes two triangles — six vertices — per card, so a card
+ * is a run of six. Only card clouds are thinned this way; a strip built from joined quads (palm fronds, fern
+ * fronds) would come apart, so it is left whole (null).
+ */
+export function thinCards(geo, of = 2, grow = 1.16) {
+  const pos = geo.attributes.position;
+  if (!pos || geo.index || pos.count % 6) return null;
+  const quads = pos.count / 6, names = Object.keys(geo.attributes);
+  const kept = quads - Math.floor(quads / of), out = {};
+  for (const name of names) {
+    const a = geo.attributes[name];
+    out[name] = { src: a, size: a.itemSize, arr: new Float32Array(kept * 6 * a.itemSize) };
+  }
+  const P = out.position.arr, c = [0, 0, 0];
+  let w = 0;
+  for (let q = 0; q < quads; q++) {
+    if (of > 1 && q % of === of - 1) continue; // one in `of` let go
+    const at = q * 6;
+    c[0] = (pos.array[at * 3] + pos.array[(at + 1) * 3] + pos.array[(at + 2) * 3] + pos.array[(at + 5) * 3]) / 4;
+    c[1] = (pos.array[at * 3 + 1] + pos.array[(at + 1) * 3 + 1] + pos.array[(at + 2) * 3 + 1] + pos.array[(at + 5) * 3 + 1]) / 4;
+    c[2] = (pos.array[at * 3 + 2] + pos.array[(at + 1) * 3 + 2] + pos.array[(at + 2) * 3 + 2] + pos.array[(at + 5) * 3 + 2]) / 4;
+    for (let v = 0; v < 6; v++, w++) {
+      const i = at + v;
+      for (const name of names) {
+        const o = out[name], n = o.size, from = i * n, to = w * n;
+        for (let a = 0; a < n; a++) o.arr[to + a] = o.src.array[from + a];
+      }
+      if (grow !== 1) for (let a = 0; a < 3; a++) P[w * 3 + a] = c[a] + (P[w * 3 + a] - c[a]) * grow;
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  for (const name of names) g.setAttribute(name, new THREE.BufferAttribute(out[name].arr, out[name].size));
+  g.computeBoundingSphere();
+  return g;
+}
+
+/**
  * Fill an ellipsoid crown with leaf cards, mostly near its surface and facing outward.
  * The texture's bottom (twig base) points back toward the crown centre.
  */

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { hash2, vnoise } from './noise.js';
 import { sample, biome, groundColor, splat, weights, autumnAt, winterAt } from './world.js';
 import { createTerrainMaterial } from './terrainMaterial.js';
-import { TYPES, TINT, TREE_MAT, pickVegetation } from './vegetation.js';
+import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation } from './vegetation.js';
 import { useTreeMaterials } from './glb.js';
 
 useTreeMaterials(TREE_MAT); // models built to stand among the oaks wear the oaks' bark and leaves
@@ -17,6 +17,10 @@ const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)
 const WINTER_KIND = { pine: 'snowpine', broad: 'snowpine', birch: 'snowpine', willow: 'snowpine', jungle: 'snowpine', rock: 'snowrock' };
 const WINTER_SLEEP = new Set(['bush', 'fern', 'bigleaf', 'palm']);
 const SEG = 32, RADIUS = CHUNK_RADIUS, STEP = CHUNK / SEG, VEG_GRID = 4;
+/** chunks this close to yours (in chunks, rows and columns) keep their leaves whole and their trees in the shadow
+ *  maps; every chunk further off draws thinned leaves and lets the shadow pass go — the same wood, a fraction of
+ *  the overdraw and of the alpha-cutout shadow work */
+const NEAR = 1;
 /** collider radius per type, before instance scale: the trunk as it stands at body height, flare included —
  *  the jungle giant's root flare and buttress fins reach about a metre out, so its circle covers them */
 const SHADOW_TALL = 24, SHADOW_SPREAD = 10; // m: the tallest thing a chunk grows above its ground, and how far a crown leans out
@@ -39,7 +43,8 @@ export class ChunkManager {
     this.scene = scene;
     this.mat = createTerrainMaterial();
     this.chunks = new Map();
-    this.queue = [];
+    this.queue = []; // ground still to lay
+    this.plant = []; // chunks whose ground stands, waiting for what grows on it (grow)
     this.center = '';
     this._dummy = new THREE.Object3D();
     this._col = new THREE.Color();
@@ -48,6 +53,8 @@ export class ChunkManager {
     this._pm = new THREE.Matrix4();
   }
 
+  /** lay a chunk's ground: the height field and its mesh. What grows on it follows a frame later (grow), so a
+   *  frame that takes in new country pays for one of the two, never both */
   build(cx, cz) {
     const n = SEG + 1, W = SEG + 3, hg = new Float32Array(W * W);
     const pos = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3);
@@ -93,7 +100,6 @@ export class ChunkManager {
     const ground = new THREE.Mesh(geo, this.mat);
     ground.receiveShadow = true;
     group.add(ground);
-    const { meshes, trees, solids } = this._vegetation(cx, cz, group);
 
     this.scene.add(group);
     const sphere = new THREE.Sphere(
@@ -102,7 +108,39 @@ export class ChunkManager {
     );
     // the box everything in it stays inside (crowns lean a little over the edge; trees stand tall above the ground)
     const box = { x0: x0 - SHADOW_SPREAD, x1: x0 + CHUNK + SHADOW_SPREAD, z0: z0 - SHADOW_SPREAD, z1: z0 + CHUNK + SHADOW_SPREAD, y0: hmin - 2, y1: hmax + SHADOW_TALL };
-    this.chunks.set(cx + ',' + cz, { group, geo, sphere, box, meshes, trees, solids });
+    const key = cx + ',' + cz;
+    // (trees, meshes and solids are filled in place by grow: other modules hold on to those)
+    this.chunks.set(key, { cx, cz, group, geo, sphere, box, meshes: [], trees: new Map(), solids: [], grown: false, near: this._near(cx, cz), cast: true });
+    this.plant.push(key);
+  }
+
+  /** set out what grows on a chunk that already stands (see build). Kept off the frame that laid the ground, so
+   *  walking into new country never pays for both in one frame */
+  grow(key) {
+    const c = this.chunks.get(key);
+    if (!c || c.grown) return;
+    const { meshes, trees, solids } = this._vegetation(c.cx, c.cz, c.group);
+    for (const m of meshes) c.meshes.push(m);
+    for (const [k, t] of trees) c.trees.set(k, t);
+    for (const s of solids) c.solids.push(s);
+    c.grown = true;
+    this._dress(c);
+  }
+
+  /** does this chunk stand close enough to be drawn whole and cast shadows? */
+  _near(cx, cz) {
+    if (!this.center) return false;
+    const [kx, kz] = this.center.split(',').map(Number);
+    return Math.abs(cx - kx) <= NEAR && Math.abs(cz - kz) <= NEAR;
+  }
+
+  /** dress a chunk for where it stands: leaves whole or thinned, its wood in the shadow maps or out of them */
+  _dress(c) {
+    for (const m of c.meshes) {
+      const u = m.userData;
+      m.castShadow = c.cast && (u.shadow === 'always' || (u.shadow === 'near' && c.near));
+      if (u.thin) m.geometry = c.near ? u.full : u.thin;
+    }
   }
 
   _vegetation(cx, cz, group) {
@@ -131,15 +169,17 @@ export class ChunkManager {
     const meshes = [], trees = new Map(), solids = [], dummy = this._dummy, col = this._col;
     for (const t in lists) {
       const L = lists[t], cnt = L.length / 6, typeMeshes = [];
-      for (const [g, mat, tint] of TYPES[t]) {
-        // per-chunk geometry wrapper: shares the vertex buffers, adds a per-instance fade
-        const geo = new THREE.BufferGeometry();
-        geo.setIndex(g.index);
-        for (const name in g.attributes) geo.setAttribute(name, g.attributes[name]);
-        geo.setAttribute('aFade', new THREE.InstancedBufferAttribute(new Float32Array(cnt).fill(1), 1));
+      for (const [g, mat, tint, lod] of TYPES[t]) {
+        // per-chunk geometry wrapper: shares the vertex buffers (and, for the far LOD, the thinned copy's), adds a
+        // per-instance fade — the two dressings share one fade, so a tree stays half-faded whichever is drawn
+        const geo = this._wrap(g, cnt);
+        const lodGeo = lod ? this._wrap(lod, cnt, geo.attributes.aFade) : null;
         const im = new THREE.InstancedMesh(geo, mat, cnt);
         im.frustumCulled = false; // culled per chunk instead
         im.castShadow = true;
+        // what it may throw shadows as (cull decides when, see _dress): the wood only close by, ground cover never
+        im.userData.shadow = LOW_GROWTH.has(t) ? 'never' : TALL.has(t) ? 'near' : 'always';
+        if (lodGeo) { im.userData.full = geo; im.userData.thin = lodGeo; }
         if (mat.userData.depth) im.customDepthMaterial = mat.userData.depth; // leaf-shaped shadows
         for (let q = 0; q < cnt; q++) {
           const rr = L[q * 6 + 3], P = PROPS[t], sc = P ? P[1] + rr * P[2] : 0.75 + rr * 0.6;
@@ -183,12 +223,27 @@ export class ChunkManager {
     return { meshes, trees, solids };
   }
 
+  /** one part's geometry for a chunk: shares the model's buffers, has its own index and a per-instance fade */
+  _wrap(src, cnt, fade = null) {
+    const geo = new THREE.BufferGeometry();
+    geo.setIndex(src.index);
+    for (const name in src.attributes) geo.setAttribute(name, src.attributes[name]);
+    geo.setAttribute('aFade', fade || new THREE.InstancedBufferAttribute(new Float32Array(cnt).fill(1), 1));
+    return geo;
+  }
+
   drop(key) {
     const c = this.chunks.get(key);
     this.scene.remove(c.group);
     c.geo.dispose();
-    for (const m of c.meshes) { m.geometry.dispose(); m.dispose(); }
+    for (const m of c.meshes) {
+      if (m.userData.thin) m.userData.thin.dispose();
+      m.geometry.dispose();
+      m.dispose();
+    }
     this.chunks.delete(key);
+    const p = this.plant.indexOf(key);
+    if (p >= 0) this.plant.splice(p, 1);
   }
 
   /** queue chunks around (px,pz); sync builds everything immediately */
@@ -205,17 +260,33 @@ export class ChunkManager {
       if (!this.chunks.has(ccx + i + ',' + (ccz + j))) this.queue.push([ccx + i, ccz + j, i * i + j * j]);
     }
     this.queue.sort((a, b) => a[2] - b[2]);
-    if (sync) { for (const q of this.queue) this.build(q[0], q[1]); this.queue = []; }
+    if (sync) {
+      for (const q of this.queue) this.build(q[0], q[1]);
+      this.queue = [];
+      for (const k of this.plant) this.grow(k);
+      this.plant = [];
+    } else {
+      // rows already standing close in keep their dressing in step with where you now are
+      for (const c of this.chunks.values()) {
+        const near = Math.abs(c.cx - ccx) <= NEAR && Math.abs(c.cz - ccz) <= NEAR;
+        if (near !== c.near) { c.near = near; this._dress(c); }
+      }
+    }
   }
 
   /** build queued chunks a few at a time: at least one a frame, then more only while the frame's time allows
-   *  (a phone builds one; a quick computer two) — new ground comes in at the fogged edge, never all at once */
+   *  (a phone builds one; a quick computer two). The ground goes down first and what grows on it the frame after,
+   *  so new country comes in at the fogged edge without a hitch. */
   pump(perFrame = 2) {
     const t0 = performance.now(), budget = touch ? 3 : 5;
     for (let n = 0; n < perFrame && this.queue.length; n++) {
-      if (n > 0 && performance.now() - t0 > budget) break;
+      if (n > 0 && performance.now() - t0 > budget * 0.6) break;
       const q = this.queue.shift();
       if (!this.chunks.has(q[0] + ',' + q[1])) this.build(q[0], q[1]);
+    }
+    for (let n = 0; n < perFrame && this.plant.length; n++) {
+      if (n > 0 && performance.now() - t0 > budget) break;
+      this.grow(this.plant.shift());
     }
   }
 
@@ -320,6 +391,7 @@ export class ChunkManager {
   cull(camera, px, pz, box = null, farCut = Infinity) {
     this._pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this._frustum.setFromProjectionMatrix(this._pm);
+    const ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK);
     for (const c of this.chunks.values()) {
       const dx = c.sphere.center.x - px, dz = c.sphere.center.z - pz;
       const dist = Math.hypot(dx, dz);
@@ -337,7 +409,9 @@ export class ChunkManager {
         const e = box.ext + 2;
         cast = u1 > -e && u0 < e && v1 > -e && v0 < e;
       }
-      if (cast !== c.cast) { c.cast = cast; for (const m of c.meshes) m.castShadow = cast; }
+      // near: whole leaves and a place in the shadow maps (only the wood may throw; ground cover never does)
+      const near = Math.abs(c.cx - ccx) <= NEAR && Math.abs(c.cz - ccz) <= NEAR;
+      if (cast !== c.cast || near !== c.near) { c.cast = cast; c.near = near; this._dress(c); }
     }
   }
 }
