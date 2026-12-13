@@ -1922,7 +1922,7 @@ function renderMe() {
   const st = progress.state, name = myName();
   $s('meAvatar').innerHTML = initial(name);
   if ($s('meNameForm').hidden) $s('meName').textContent = name;
-  const via = store.mode !== 'account' && !friends.signedIn ? tt('Guest · progress is not saved') : (document.getElementById('whoName').textContent || tt('Signed in'));
+  const via = store.mode !== 'account' && !friends.signedIn ? tt('Guest · saved on this device only') : (document.getElementById('whoName').textContent || tt('Signed in'));
   $s('meVia').textContent = via;
   $s('meLvl').textContent = 'LV.' + st.lvl;
   const need = progress.xpNeed;
@@ -2536,7 +2536,7 @@ function saveAll() {
 }
 setInterval(saveAll, 5000);
 
-/* a guest who'd like to keep their trip: it is set aside for this tab (store.stashGuest), and the start screen
+/* a guest who'd like to keep their trip in an account (it is already kept on this device): it is set aside for this tab (store.stashGuest), and the start screen
    opens on the sign-in buttons; whichever account they come back with takes it in (store.useAccount) */
 async function signInKeeping() {
   if (started) saveAll();
@@ -2562,12 +2562,12 @@ setInterval(() => {
   if (!guestSince) guestSince = Date.now();
   if (!keepAsked && Date.now() - guestSince > 10 * 60e3 && !tour.active && !document.body.classList.contains('map-open')) {
     keepAsked = true;
-    showKeep(tt('Keep this trip?'), tt('A guest trip ends when the page closes. Sign in and pick it up any time, on any device.'));
+    showKeep(tt('Keep this trip?'), tt('A guest trip is kept on this device only. Sign in and pick it up any time, on any device.'));
   }
 }, 4000);
 
 /* nobody there for a long while: say so at 25 minutes, and at 30 step out to the start screen (the trip saved, the
-   account still signed in; a guest's trip ends), so a left-open tab doesn't stand in the world for hours */
+   account still signed in; a guest's kept on this device), so a left-open tab doesn't stand in the world for hours */
 const IDLE_WARN = 25 * 60e3, IDLE_OUT = 30 * 60e3;
 let lastInput = Date.now(), idleLeaving = false;
 const idleCard = document.createElement('div');
@@ -2591,9 +2591,8 @@ function idleCheck() {
   if (away >= IDLE_OUT) { idleOut(); return; }
   if (away >= IDLE_WARN) {
     const s = Math.max(0, Math.ceil((IDLE_OUT - away) / 1000));
-    const guest = store.mode === 'guest';
-    idleCard.innerHTML = `<b>${esc(tt('Still there?'))}</b><small>${esc(guest ? tt('The guest trip ends in {t} unless you touch the screen.', { t: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` })
-      : tt('Back to the start screen in {t} · your trip is saved.', { t: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }))}</small><button type="button" class="kc-go">${esc(tt("I'm here"))}</button>`;
+    // a guest's trip is kept on this device too, so both hear the same
+    idleCard.innerHTML = `<b>${esc(tt('Still there?'))}</b><small>${esc(tt('Back to the start screen in {t} · your trip is saved.', { t: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }))}</small><button type="button" class="kc-go">${esc(tt("I'm here"))}</button>`;
     idleCard.hidden = false;
   }
 }

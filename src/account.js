@@ -1,4 +1,4 @@
-// Start-card sign-in: Apple, Google, Kakao, or email + password, or a one-time guest run. (In the iOS app the
+// Start-card sign-in: Apple, Google, Kakao, or email + password, or a guest run kept on this device. (In the iOS app the
 // Apple / Google / Kakao buttons go through native.js: Apple's own sheet and the system browser.)
 // Calls onReady({ mode, name }) once the player is signed in (or chose guest) and their save is loaded.
 import { supabase, SUPABASE_URL } from './supabase.js';
@@ -49,7 +49,7 @@ export function createAccount({ onReady }) {
     if (user) appBusy('Signing in…');
     if (!user) {
       store.useGuest(); readyFor = null;
-      $('whoName').textContent = tt('Guest · progress is not saved');
+      $('whoName').textContent = tt('Guest · saved on this device only');
       $('auOut').textContent = tt('Sign in instead');
       show('play'); onReady({ mode: 'guest' });
       return;
@@ -74,7 +74,7 @@ export function createAccount({ onReady }) {
     if (idle) {
       sessionStorage.removeItem('echo-idle-out');
       $('idleMsg').hidden = false;
-      $('idleMsg').textContent = idle === 'guest' ? tt('You were away for a while, so the guest trip ended.') : tt('You were away for a while, so the trip was paused. Your place is kept.');
+      $('idleMsg').textContent = tt('You were away for a while, so the trip was paused. Your place is kept.'); // a guest's too (kept on this device)
     }
   } catch { /* nothing */ }
 
