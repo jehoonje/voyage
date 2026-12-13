@@ -1,14 +1,14 @@
 // Headless checks for the grapple (src/grapple.js), on the real player physics (src/physics.js) over real terrain:
-//   · from Lv.20 only; it picks a tree where you aim, a good way off, not behind a hill
+//   · only worn (an item, the team's alone for now); it picks a tree where you aim, a good way off, not behind a hill
 //   · the hook flies, bites, and the wire hauls you up and over to the tree like a magnet, then lets go by it
 //   · the wire is a rope: never longer than it was, so pushing sideways swings you instead of stretching it
 //   · let go in the air and you fly on (the air barely slows you), and can fire again at the next tree
-// and that the game gives it its button over Run, the Q key, and the Lv.20 notice.
+// and that the game gives it as gear to the admin account, worn from the bag, with its button over Run and the Q key.
 //
 //   node tools/grapple-test.mjs
 import * as THREE from 'three';
-import { readFileSync } from 'node:fs';
-import { createGrapple, GRAPPLE_LVL, HIP } from '../src/grapple.js';
+import { readFileSync, existsSync } from 'node:fs';
+import { createGrapple, HIP, THROW_LEAD } from '../src/grapple.js';
 import { createPhysics, RUN } from '../src/physics.js';
 import { sample } from '../src/world.js';
 
@@ -27,13 +27,13 @@ for (let r = 0; r < 5000 && !spot; r += 25) for (let a = 0; a < 6.28 && !spot; a
 ok('found open, level ground', !!spot);
 
 const tree = (dx, dz, top = 12) => ({ x: spot.x + dx, z: spot.z + dz, y: sample(spot.x + dx, spot.z + dz).h, top, r: 0.35, key: `${dx},${dz}` });
-function rig(lvl, trees) {
+function rig(worn, trees) {
   const world = {
     grappleTrees(px, pz, r, out) { out.length = 0; for (const t of trees) if (Math.hypot(t.x - px, t.z - pz) <= r) out.push(t); return out; },
     solidsNear(x, z, out) { out.length = 0; for (const t of trees) out.push({ x: t.x, z: t.z, r: t.r, top: Infinity }); return out; },
   };
   const P = { x: spot.x, z: spot.z, y: spot.h, vx: 0, vz: 0, vy: 0, face: 0, grounded: true, swim: false, jumping: false, riding: false, pace: 1 };
-  const g = createGrapple({ scene: new THREE.Scene(), P, world, progress: { state: { lvl } }, fx: null, sfx: null });
+  const g = createGrapple({ scene: new THREE.Scene(), P, world, fx: null, sfx: null, canUse: () => worn === true || worn >= 20 });
   const phys = createPhysics(world, { colliders: () => [] });
   return { P, g, phys };
 }
@@ -41,20 +41,19 @@ const DT = 1 / 60;
 /** a frame of the game: the grapple, the physics, the wire as a rope */
 const frame = ({ P, g, phys }, aim = [0, 1], wish = [0, 0]) => { g.pre(DT, aim[0], aim[1], wish[0], wish[1], true); phys.step(P, DT, wish[0], wish[1], false); g.post(); };
 
-ok('it opens at Lv.20, the same in the game\'s level list', GRAPPLE_LVL === 20 && /GRAPPLE_LVL = 20;/.test(readFileSync(new URL('../src/progress.js', import.meta.url), 'utf8')));
 
 if (spot) {
   /* ---------- locked ---------- */
   {
-    const r = rig(19, [tree(0, 16)]);
+    const r = rig(false, [tree(0, 16)]);
     for (let i = 0; i < 10; i++) frame(r);
-    ok('at Lv.19 nothing to aim at, and it will not fire', !r.g.ready && r.g.fire(0, 1) === false);
+    ok('not worn: nothing to aim at, and it will not fire', !r.g.ready && r.g.fire(0, 1) === false);
   }
   /* ---------- a shot, the haul, letting go ---------- */
   const T = tree(0, 16);
   const r = rig(20, [T]);
   for (let i = 0; i < 10; i++) frame(r);
-  ok('at Lv.20 the tree ahead is in reach (the button lights)', r.g.ready);
+  ok('worn: the tree ahead is in reach (the button lights)', r.g.ready);
   ok('it fires', r.g.fire(0, 1) === true && r.g.busy);
   let t = 0, bit = -1, top = 0, maxLen = 0, len0 = 0, gone = -1, minD = Infinity, ropeOk = true;
   for (; t < 5; t += DT) {
@@ -126,21 +125,38 @@ if (spot) {
 /* ---------- in the game ---------- */
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 ok('a small round button over Run', /<button id="runBtn"[^\n]*\n\s*<button id="hookBtn" class="hud act-btn"/.test(html) && /function placeHookBtn\(\)/.test(main));
-ok('shown from Lv.20, on foot (and on the wing, to let go of it)', /hookBtn\.hidden = !grapple\.unlocked \|\| !\(grappleOk\(onFoot\) \|\| dropMode\);/.test(main));
+ok('its button shows only while it is worn, on foot (or on the wing from Lv.20, to let go of it)', /hookBtn\.hidden = !\(dropMode \|\| \(grapple\.unlocked && grappleOk\(onFoot\)\)\);/.test(main) && /canUse: \(\) => grappleWorn && grappleOwned\(\)/.test(main));
+ok('an item only the admin account has, worn and taken off with a double tap in the bag', /const grappleOwned = \(\) => !NET_LOCAL \? store\.mode === 'account' && isAdmin\(store\.uid\)/.test(main) && /if \(id === 'grapple'\) \{ wearGrapple\(!grappleWorn\);/.test(main) && /const hook = grappleOwned\(\) \? \[\{ id: 'grapple'/.test(main));
 ok('Q on a keyboard', /e\.code === 'KeyQ'[^\n]*fireGrapple\(\)/.test(main));
 ok('Jump on the wire lets go', /if \(grapple\.busy\) \{ grapple\.release\(4\); return; \}/.test(main));
 ok('aimed where you push the stick, else where the camera looks', /grappleAim = Math\.hypot\(wx, wz\) > 0\.2 \? \[wx, wz\] : \[-Math\.sin\(cam\.yaw\), -Math\.cos\(cam\.yaw\)\];/.test(main));
-ok('the Lv.20 notice says so', /st\.lvl === GRAPPLE_LVL \? tt\('Now you can use the grapple/.test(readFileSync(new URL('../src/progress.js', import.meta.url), 'utf8')));
+ok('no level notice for it any more (it is gear, not a level\'s gift)', !/grapple/i.test(readFileSync(new URL('../src/progress.js', import.meta.url), 'utf8')));
 
 /* ---------- the moves on the body ---------- */
-const clips = (await import('../src/character/grappleClips.js')).default;
-ok('four moves: the throw, the hang, the fall, a hard landing', ['grThrow', 'grHang', 'grFall', 'grLand'].every((k) => clips[k] && clips[k].n > 0 && clips[k].q.length === clips[k].n * 16 * 4));
-ok('on the wire the arms are up over the head', (() => {
-  const q = clips.grHang.q, i = 4 * 4; // upperArmL, frame 0
-  const v = new THREE.Vector3(0, -1, 0).applyQuaternion(new THREE.Quaternion(q[i], q[i + 1], q[i + 2], q[i + 3]));
-  return v.y > 0.8;
-})());
-ok('the game plays them: throw on the arms, hang on the wire, fall when flung or falling fast, the landing out to its end', /if \(grapple\.winding\) return grPlay\('grThrow', \{ upper: true/.test(main) && /if \(grapple\.hooked\) return grPlay\('grHang', \{ loop: true \}\)/.test(main) && /grPlay\('grFall', \{ loop: true \}\)/.test(main) && /grClip = 'grLand'; hero\.play\('grLand'\);/.test(main));
+const moves = (await import('../src/character/grappleMoves.js')).default, mix = (await import('../src/character/grappleClips.js')).default;
+const { BONES, BONE } = await import('../src/character/rig.js');
+ok('from Blender: the throw and the hang; from Mixamo: the fall and the landing', ['grThrow', 'grHang'].every((k) => moves[k] && moves[k].q.length === moves[k].n * BONES.length * 4) && ['grFall', 'grLand'].every((k) => mix[k]) && !mix.grThrow && !mix.grHang);
+ok('the throw is quick, the hook leaving the hand as the arm whips forward', moves.grThrow.duration <= 0.45 && THROW_LEAD < 0.2, `${moves.grThrow.duration} s, released at ${THROW_LEAD} s`);
+{
+  const h = moves.grThrow.props.hook, n = moves.grThrow.n, at = Math.round(THROW_LEAD * n / moves.grThrow.duration);
+  ok('the hook is in the hand until then, and gone after', h[0] === 1 && h[at - 1] === 1 && h[at + 1] === 0 && h.at(-1) === 0, h.join(''));
+}
+{
+  // on the wire: both fists together on the rope, up in front of the face (forward kinematics on the game's rig)
+  const C = moves.grHang, q = (b) => { const i = b * 4; return new THREE.Quaternion(C.q[i], C.q[i + 1], C.q[i + 2], C.q[i + 3]); };
+  const V = (a) => new THREE.Vector3(...a);
+  const chain = (names) => { // world position of the last bone's tip (the fist) from the hips down the chain
+    let rot = new THREE.Quaternion(), pos = V(BONES[BONE.hips].pos).add(V(C.p.slice(0, 3)));
+    let prev = 'hips'; rot.multiply(q(BONE.hips));
+    for (const nm of names) { pos = pos.clone().add(V(BONES[BONE[nm]].pos).sub(V(BONES[BONE[prev]].pos)).applyQuaternion(rot)); rot = rot.clone().multiply(q(BONE[nm])); prev = nm; }
+    return pos.add(new THREE.Vector3(0, -0.06, 0).applyQuaternion(rot));
+  };
+  const L = chain(['spine', 'upperArmL', 'foreArmL', 'handL']), R = chain(['spine', 'upperArmR', 'foreArmR', 'handR']);
+  ok('on the wire both hands hold the rope together, up in front of the face', L.distanceTo(R) < 0.16 && Math.min(L.y, R.y) > 0.78 && Math.min(L.z, R.z) > 0.12, `L ${L.toArray().map((v) => v.toFixed(2))} R ${R.toArray().map((v) => v.toFixed(2))}`);
+}
+ok('the hook model made in Blender, held in the hand and flown out', existsSync(new URL('../public/assets/models/grapple-hook.glb', import.meta.url)) && /grappleHook: 'assets\/models\/grapple-hook\.glb'/.test(readFileSync(new URL('../src/glb.js', import.meta.url), 'utf8')));
+ok('the game plays them: the throw on the arms, the hang on the wire', /if \(grapple\.winding\) return grPlay\('grThrow', \{ upper: true, snap: true \}\)/.test(main) && /grPlay\('grHang', \{ loop: true \}\)/.test(main));
+ok('the falling pose only after letting go of the wing up high', /if \(wingFall && !P\.grounded\) return grPlay\('grFall'/.test(main) && /wingFall = P\.y - sample\(P\.x, P\.z\)\.h > WING_FALL/.test(main) && !/grPlay\('grFall'[^\n]*P\.flung/.test(main));
 ok('the Mixamo files themselves stay out of the repo (their terms)', /tools\/mocap\//.test(readFileSync(new URL('../.gitignore', import.meta.url), 'utf8')));
 
 console.log(failed ? `\n${failed} FAILED` : '\nall grapple checks passed');

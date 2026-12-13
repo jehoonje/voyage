@@ -29,6 +29,7 @@ export const MODEL_FILES = {
   fern: 'assets/models/fern.glb', // the jungle's ferns (grass.js): Poly Haven Fern 02, made into one light rosette by tools/fern.blend.py
   paraglider: 'assets/models/paraglider.glb',
   fishStick: 'assets/models/fish-stick.glb',
+  grappleHook: 'assets/models/grapple-hook.glb', // the grapple launcher, in the right hand's space (tools/grapple.blend.py)
   mineEntrance: 'assets/models/mine-entrance.glb',
   oreCart: 'assets/models/ore-cart.glb',
   trackPanel: 'assets/models/track-panel.glb',

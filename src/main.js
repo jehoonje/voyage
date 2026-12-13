@@ -11,9 +11,9 @@ import { createLookbook } from './lookbook.js';
 import { preventPageZoom } from './nozoom.js';
 preventPageZoom();
 import { createInput } from './input.js';
-import { createProgress, paceFor, FISH_LVL, FLASH_LVL } from './progress.js';
+import { createProgress, paceFor, FISH_LVL, FLASH_LVL, DROP_LVL } from './progress.js';
 import { store } from './store.js';
-import { runPaceFor } from './admin.js';
+import { runPaceFor, isAdmin } from './admin.js';
 import { createAccount } from './account.js';
 import { createMap } from './map.js';
 import { meetingCamps, busiestCamp, spotNear, HUB_NEAR } from './hubs.js';
@@ -37,7 +37,7 @@ import { createFish } from './fish.js';
 import { createFishing, SPECIES } from './fishing.js';
 import { createRafts, BOATS } from './raft.js';
 import { createGlider } from './glider.js';
-import { createGrapple, GRAPPLE_LVL } from './grapple.js';
+import { createGrapple } from './grapple.js';
 import { createFalls, DAZE_SECS } from './falls.js';
 import { createVehicles, VEHICLES } from './vehicles.js';
 import { models } from './glb.js';
@@ -348,6 +348,7 @@ const inventory = createInventory(progress, {
   onGear: (id) => {
     if (id === 'compass') { inventory.close(); compassView.show(); document.body.classList.add('compass-out'); }
     if (id === 'lantern') { inventory.close(); turnLamp(!lamp.until); }
+    if (id === 'grapple') { wearGrapple(!grappleWorn); inventory.refresh(); }
   },
 });
 const compassAim = { t: 0, x: 0, z: 0, site: null };
@@ -366,8 +367,11 @@ function updateLamp(dt) {
   hero.lanternHold(lamp.k);
   env.setLamp(lamp.k);
 }
+const GRAPPLE_ICON = '<svg viewBox="0 0 40 40" aria-hidden="true"><rect x="9" y="17" width="17" height="8" rx="2" fill="#2d3136"/><rect x="12" y="24" width="6" height="11" rx="2" fill="#7a4a2a"/><circle cx="17" cy="21" r="5" fill="none" stroke="#d9d2bf" stroke-width="2"/><path d="M26 21h5M31 21l4-5M31 21l4 5M31 21l5 0" stroke="#b8bec4" stroke-width="2" stroke-linecap="round"/></svg>';
 function gearOwned() {
-  return GEAR_ORDER.filter((id) => crafting.has(id)).map((id) => ({ id, name: GEAR[id].name, desc: GEAR[id].text, icon: GEAR_ICON[id], use: id === 'compass' ? 'Double-tap to take it out' : id === 'lantern' ? 'Double-tap to light it for 2 minutes' : '' }));
+  const hook = grappleOwned() ? [{ id: 'grapple', name: 'Grapple Hook', desc: 'Shoot a line into a tree and be hauled to it · from tree to tree in the air', icon: GRAPPLE_ICON,
+    use: grappleWorn ? 'Worn · double-tap to take it off' : 'Double-tap to put it on' }] : [];
+  return hook.concat(GEAR_ORDER.filter((id) => crafting.has(id)).map((id) => ({ id, name: GEAR[id].name, desc: GEAR[id].text, icon: GEAR_ICON[id], use: id === 'compass' ? 'Double-tap to take it out' : id === 'lantern' ? 'Double-tap to light it for 2 minutes' : '' })));
 }
 const compassView = createCompassView({
   getView: () => {
@@ -414,7 +418,23 @@ bots.setRafts(raft); // a bot may hop on your raft now and then
 fishing.setBoat(raft); // and you can fish from one lying still
 models.onWaiting((n) => { let on = false; try { on = started; } catch { /* not yet */ } appWaiting(on ? n : 0); }); // a model the game waits on: a small note in the app
 // the grapple (Lv.20): a wire into a tree ahead, hauled to it, from tree to tree in the air (grapple.js)
-const grapple = createGrapple({ scene, P, world, progress, fx, sfx, buzz });
+/* the grapple hook is a piece of gear (for now the team's alone: admin.js), worn or not from the bag with a
+   double tap; worn, its button sits over Run */
+const GRAPPLE_WORN = 'echo-grapple-worn';
+const grappleOwned = () => !NET_LOCAL ? store.mode === 'account' && isAdmin(store.uid) : DEBUG.has('grapple');
+let grappleWorn = (() => { try { return localStorage.getItem(GRAPPLE_WORN) === '1'; } catch { return false; } })();
+function wearGrapple(on) {
+  grappleWorn = !!on;
+  try { localStorage.setItem(GRAPPLE_WORN, grappleWorn ? '1' : ''); } catch { /* not kept */ }
+  if (!grappleWorn) grapple.reset();
+  progress.toast('Grapple Hook', tt(grappleWorn ? 'On · its button is over Run' : 'Taken off'), '');
+}
+const handMid = new THREE.Vector3(), handB = new THREE.Vector3();
+const grapple = createGrapple({ scene, P, world, fx, sfx, buzz,
+  canUse: () => grappleWorn && grappleOwned(),
+  // the line runs from the fists (between them, as both hold it on the wire)
+  handAt: (out) => { if (!hero.root.visible) return false; hero.bone('handR', out); hero.bone('handL', handB); handMid.copy(out).lerp(handB, grapple.hooked ? 0.5 : 0); out.copy(handMid); return true; },
+  hookModel: () => models.make('grappleHook', { raw: true }) });
 const glider = createGlider({ scene, P, progress, models, fx, obstacles: (x, z, out) => world.obstaclesNear(x, z, out) }); // (trees, rocks and pillars: glanced off) // paragliding from Lv.8
 const canGlide = () => !homes.cabin.placed && glider.canDeploy(); // (never off a floor up in the house's room)
 // level-gated rides (V or the Ride panel): a scooter, a buggy, a hovercraft (see vehicles.js)
@@ -2158,8 +2178,11 @@ let grappleAim = [0, 1];
 const grappleOk = (onFoot) => onFoot && started && !P.swim && !actions.busy && !work.busy && !hunting.scoped && !driverView.on
   && !tour.active && !homes.cabin.placed && !fishing.active && !feedback.active;
 function fireGrapple() {
+  if (glider.active) { // on the wing (Lv.20): let go of it, and fall
+    if (progress.state.lvl >= DROP_LVL && glider.drop()) { falls.startAt(P.y); wingFall = P.y - sample(P.x, P.z).h > WING_FALL; refreshContext(); }
+    return;
+  }
   if (!grapple.unlocked) return;
-  if (glider.active) { if (glider.drop()) { falls.startAt(P.y); refreshContext(); } return; } // on the wing: let go of it, and fall
   if (!grappleOk(!(raft.aboard || vehicles.riding || glider.active || lookouts.holding || homes.holding))) return;
   if (!grapple.fire(grappleAim[0], grappleAim[1])) { sfx.play('menuDenied', { jitter: 0 }); buzz('light'); } // no tree in reach
 }
@@ -2182,17 +2205,19 @@ const falls = createFalls(P, hardLanding);
 /* the grapple's moves on the body (character/grappleClips.js): the throw (arms only), hanging from the wire, falling
    after letting go or from high, and a hard landing; only these, so they never cut into fishing, a drink, a roast */
 const GR_CLIPS = new Set(['grThrow', 'grHang', 'grFall', 'grLand']);
+const WING_FALL = 8; // m: let go of the wing higher than this over the ground, and you fall in the falling pose
+let wingFall = false;
 let grClip = null;
 function grPlay(name, o) { if (grClip === name) return; grClip = name; hero.play(name, o); }
 function grMoves(onFoot) {
   if (grClip && !GR_CLIPS.has(grClip)) grClip = null;
   if (!onFoot || P.swim) { if (grClip) { grClip = null; hero.play(null); } return; }
-  if (grapple.winding) return grPlay('grThrow', { upper: true, rate: 1.4 });
-  if (grapple.hooked) return grPlay('grHang', { loop: true });
+  if (grapple.winding) return grPlay('grThrow', { upper: true, snap: true }); // (at once: the whole throw is 0.4 s)
+  if (grapple.hooked) { wingFall = false; return grPlay('grHang', { loop: true }); }
   if (grClip === 'grThrow' && grapple.busy) return; // (the hook still on its way)
   if (grClip === 'grLand') { if (hero.clipDone) { grClip = null; hero.play(null); } return; } // the landing plays out
-  const high = !P.grounded && (P.flung || (P.vy < -5 && P.y - sample(P.x, P.z).h > 3.5));
-  if (high) return grPlay('grFall', { loop: true });
+  if (P.grounded || P.swim) wingFall = false;
+  if (wingFall && !P.grounded) return grPlay('grFall', { loop: true }); // falling from the wing, let go of up high
   if (grClip && P.grounded) { grClip = null; hero.play(null); }
 }
 function hardLanding(h) {
@@ -2309,8 +2334,8 @@ function step(now) {
   const ph = !onFoot ? { impact: 0, splash: 0 } : physics.step(P, dt, wx, wz, inp.run && !actions.busy);
   grapple.post();
   // on the wing (Lv.20) the same button lets go of it
-  const dropMode = glider.active && grapple.unlocked && !tour.active;
-  hookBtn.hidden = !grapple.unlocked || !(grappleOk(onFoot) || dropMode);
+  const dropMode = glider.active && progress.state.lvl >= DROP_LVL && !tour.active;
+  hookBtn.hidden = !(dropMode || (grapple.unlocked && grappleOk(onFoot)));
   if (hookBtn.classList.contains('drop') !== dropMode) { hookBtn.classList.toggle('drop', dropMode); hookBtn.setAttribute('aria-label', tt(dropMode ? 'Let go of the wing' : 'Grapple')); }
   hookBtn.classList.toggle('ready', !dropMode && grapple.ready); hookBtn.classList.toggle('on', !dropMode && grapple.busy);
   falls.update(dt, onFoot && !glider.active && !grapple.busy, tour.active);

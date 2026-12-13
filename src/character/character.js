@@ -5,7 +5,8 @@ import { EYES, HAIR, HATS, TOPS, BOTTOMS, SHOES, ACCESSORIES, DEFAULT_SPEC, HEAD
 import { BONES, BONE } from './rig.js';
 import MOCAP from './mocap.js';
 import CLIPS from './clips.js';
-import GRAPPLE_CLIPS from './grappleClips.js'; // the grapple's throw, hang and fall, and a hard landing (tools/grapple-clips.mjs)
+import GRAPPLE_CLIPS from './grappleClips.js'; // falling from the wing and a hard landing (Mixamo: tools/grapple-clips.mjs)
+import GRAPPLE_MOVES from './grappleMoves.js'; // the grapple's throw and two-handed hang (Blender: tools/grapple.blend.py)
 import DRINK from './drink.js';
 import { MUG, MUG_IN } from './mug.js';
 import POSES from './poses.js';
@@ -444,7 +445,7 @@ const RUN_ARM = {
 };
 
 /* ================= mocap walk / run (Mixamo, retargeted by tools/mocap-convert.mjs) ================= */
-Object.assign(MOCAP, CLIPS, DRINK, POSES, GRAPPLE_CLIPS); // clips keyframed in Blender (tools/roast.blend.py) or solved in node (tools/drink-clip.mjs), and held Mixamo poses (tools/pose-convert.mjs), play like the mocap ones
+Object.assign(MOCAP, CLIPS, DRINK, POSES, GRAPPLE_CLIPS, GRAPPLE_MOVES); // clips keyframed in Blender (tools/roast.blend.py) or solved in node (tools/drink-clip.mjs), and held Mixamo poses (tools/pose-convert.mjs), play like the mocap ones
 const NB = BONES.length;
 const UPPER_END = BONE.thighL; // bones 1 … 9: spine, neck, head and both arms (rig.js order)
 /** cartoon pacing: how much faster than real time a clip may play before the feet start to slide */
@@ -539,6 +540,20 @@ export function createCharacter(scene) {
     pickModel = p;
   }
   fitPick();
+  // the grapple hook in the right fist while it is thrown (tools/grapple.blend.py: modelled in the hand's own
+  // space; the throw clip's 'hook' curve says when it is in the hand — then it flies out on its own, grapple.js)
+  const hookProp = new THREE.Group();
+  J.handR.add(hookProp);
+  hookProp.visible = false;
+  const fitHook = () => {
+    if (hookProp.children.length) return;
+    const m = models.make('grappleHook', { raw: true });
+    if (!m) return;
+    m.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    hookProp.add(m);
+  };
+  fitHook();
+  models.whenReady(fitHook);
   // the campfire roast's prop (tools/roast.blend.py): a fish skewered on a green stick, gripped in the right
   // fist. Its file is modelled in the hand's own space, so it goes in as it is; the clip says when it shows,
   // how cooked the fish is and how much of it is left
@@ -730,7 +745,7 @@ export function createCharacter(scene) {
   const walkQ = mk(), runQ = mk(), walkP = new THREE.Vector3(), runP = new THREE.Vector3(), swimQ = mk(), swimP = new THREE.Vector3();
   const E = MOCAP.edge, edgeEndY = E.p[(E.n - 1) * 3 + 1];
   // a clip played on demand over everything else (fishing): name, time, loop, rate, and a fade weight
-  let ov = null, ovT = 0, ovLoop = false, ovRate = 1, ovW = 0, ovLast = null, ovUpper = false, holding = null;
+  let ov = null, ovT = 0, ovLoop = false, ovRate = 1, ovW = 0, ovLast = null, ovUpper = false, ovSnap = false, holding = null;
   const ovQ = mk(), ovP = new THREE.Vector3(), handTmp = new THREE.Vector3();
   const sat = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
   const pos = (v) => (v > 0 ? v : 0);
@@ -744,7 +759,7 @@ export function createCharacter(scene) {
     /** play the grab-the-bank clip; drop = how far below the new ground the body started (world m) */
     edge(drop) { edgeT = 0; edgeDrop = Math.min(1.4, drop) / SCALE; },
     /** play a mocap clip over the body (null stops it, fading back) */
-    play(name, { loop = false, rate = 1, upper = false } = {}) { ov = name; ovLast = name || ovLast; if (name) ovT = 0; ovLoop = loop; ovRate = rate; if (name) ovUpper = upper; }, // (stopped, it fades out from where it was, not from its start)
+    play(name, { loop = false, rate = 1, upper = false, snap = false } = {}) { ov = name; ovLast = name || ovLast; if (name) ovT = 0; ovLoop = loop; ovRate = rate; if (name) { ovUpper = upper; ovSnap = snap; } }, // snap: blend in at once (a quick move, e.g. the grapple's throw) // (stopped, it fades out from where it was, not from its start)
     /** seconds into the clip that's playing */
     get clipTime() { return ovT; },
     /** has a one-shot clip reached its end */
@@ -794,7 +809,7 @@ export function createCharacter(scene) {
       // a pose can ask for a held clip (lying down): it plays over the body for as long as the pose asks
       const wantHold = (target && target.clip) || null;
       if (wantHold !== holding) {
-        if (wantHold) { ov = wantHold; ovLast = wantHold; ovT = 0; ovLoop = true; ovRate = 1; ovUpper = false; }
+        if (wantHold) { ov = wantHold; ovLast = wantHold; ovT = 0; ovLoop = true; ovRate = 1; ovUpper = false; ovSnap = false; }
         else if (ov === holding) ov = null;
         holding = wantHold;
       }
@@ -953,7 +968,7 @@ export function createCharacter(scene) {
         }
       }
       // on-demand clip (fishing) over everything else
-      ovW += ((ov ? 1 : 0) - ovW) * Math.min(1, dt * (holding || ovLast === 'lie' ? 2.6 : 6)); // lying down (and getting up) takes its time
+      ovW += ((ov ? 1 : 0) - ovW) * Math.min(1, dt * (ovSnap && ov ? 40 : holding || ovLast === 'lie' ? 2.6 : 6)); // lying down (and getting up) takes its time; a snap move is there at once
       if (ov) ovT += dt * ovRate;
       if (ovW > 0.001 && ovLast) {
         const C = MOCAP[ovLast];
@@ -993,6 +1008,7 @@ export function createCharacter(scene) {
       }
       // the roast's stick follows the clip's own curves
       const PC = ovW > 0.001 && ovLast && MOCAP[ovLast].props;
+      if (PC && PC.hook) { const C = MOCAP[ovLast], i = Math.min(C.n - 1, Math.floor((ovT / C.duration) * C.n)); hookProp.visible = !!ov && PC.hook[i] > 0.5; } else hookProp.visible = false;
       if (PC && PC.show) {
         const C = MOCAP[ovLast], i = Math.min(C.n - 1, Math.floor((ovT / C.duration) * C.n));
         stick.visible = !!ov && PC.show[i] > 0.5;

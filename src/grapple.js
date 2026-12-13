@@ -14,7 +14,6 @@
 import * as THREE from 'three';
 import { sample } from './world.js';
 
-export const GRAPPLE_LVL = 20;
 const RANGE = 30, MIN_RANGE = 6;     // m: how far the hook reaches, and the nearest a tree is worth a shot
 const CONE = 1.1;                    // rad either side of where you aim that a tree can be picked
 const HOOK_V = 140;                  // m/s: the hook in flight
@@ -27,9 +26,11 @@ const HOLD = 3;                      // s: the longest one wire holds before it 
 const ANCHOR = 0.62;                 // how far up the tree the hook bites (share of its height; 9 m at most)
 export const HIP = 1.35;             // m above P.y where the wire is held: the hands, up over the head (the hang clip)
 const LET_GO_KICK = 5.5;             // m/s up as you let go by the tree
-export const THROW_LEAD = 0.18;      // s: the arm's swing (the throw clip) before the hook leaves the hand
+export const THROW_LEAD = 0.14;      // s: the arm's whip forward (the throw clip, tools/grapple.blend.py RELEASE) before the hook leaves the hand
 
-export function createGrapple({ scene, P, world, progress, fx, sfx, buzz = () => {} }) {
+/** canUse(): whether you have it on (the item, worn: main.js); handAt(out): where the fists hold the line (world), or
+ *  null to use HIP; hookModel(): a copy of the hook to fly out, or null for a plain one */
+export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUse = () => true, handAt = null, hookModel = null }) {
   /* ---------- the wire and the hook, drawn ---------- */
   const wireMat = new THREE.MeshLambertMaterial({ color: 0x3a3f45 });
   const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 1, 5, 1, true).translate(0, 0.5, 0).rotateX(Math.PI / 2), wireMat);
@@ -49,7 +50,7 @@ export function createGrapple({ scene, P, world, progress, fx, sfx, buzz = () =>
   let anchor = null, tree = null, len = 0, flyT = 0, flyDur = 0, heldT = 0, lookT = 0, aimed = null, cool = 0;
   const from = new THREE.Vector3(), to = new THREE.Vector3(), tip = new THREE.Vector3();
 
-  const unlocked = () => (progress.state.lvl || 1) >= GRAPPLE_LVL;
+  const unlocked = () => !!canUse();
   const anchorOf = (t) => ({ x: t.x, y: t.y + Math.min(9, Math.max(2.2, t.top * ANCHOR)), z: t.z });
 
   /** the hill in the way? (the terrain between your hip and the point, sampled along the line) */
@@ -81,8 +82,12 @@ export function createGrapple({ scene, P, world, progress, fx, sfx, buzz = () =>
     return best;
   }
 
+  let realHook = null;
+  const hand = new THREE.Vector3();
   function drawWire(hx, hy, hz) {
-    from.set(P.x, P.y + HIP, P.z); to.set(hx, hy, hz);
+    if (handAt && handAt(hand)) from.copy(hand); else from.set(P.x, P.y + HIP, P.z);
+    to.set(hx, hy, hz);
+    if (!realHook && hookModel) { const m = hookModel(); if (m) { realHook = m; hookHead.add(m); hookHead.material.visible = false; m.scale.setScalar(1.6); m.rotation.set(-Math.PI / 2, 0, 0); } }
     const d = from.distanceTo(to);
     wire.position.copy(from); wire.lookAt(to); wire.scale.set(1, 1, Math.max(0.01, d));
     hookHead.position.copy(to); hookHead.lookAt(from); hookHead.rotateY(Math.PI);
