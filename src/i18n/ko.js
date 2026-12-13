@@ -728,6 +728,7 @@ export default {
   'That word can’t go on a sign': '그 말은 푯말에 쓸 수 없어요', 'Others read it · try other words': '다른 사람도 읽어요 · 다른 말로 써 주세요',
   'That name can’t be used': '그 이름은 쓸 수 없어요', 'Others see it · try another': '다른 사람에게 보여요 · 다른 이름으로 해 주세요',
   'That word can’t go in a note · others read it': '그 말은 편지에 쓸 수 없어요 · 다른 사람이 읽어요',
+  'Jump height': '점프력', 'Run speed': '달리기 속도',
   'General': '일반', 'Sound': '소리', 'Graphics quality': '그래픽 품질', 'Background sound': '배경음',
   'Effects volume': '효과음 음량', 'Background volume': '배경음 음량',
   "Background is the menus' music and the sounds of the places you walk through: forest, sea, river, rain.": '배경음은 메뉴 음악과 지나가는 곳의 소리(숲, 바다, 강, 비)예요.',

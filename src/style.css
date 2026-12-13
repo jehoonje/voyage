@@ -1131,10 +1131,12 @@ body:has(#campMenu:not([hidden])) :is(#actFold,#radarFold){visibility:hidden}
 .me-bar{flex:1;height:6px;background:rgba(255,255,255,.14)}
 .me-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--amber-deep),var(--amber))}
 #meXp{font:500 11px/1 var(--ui);color:rgba(255,255,255,.6);font-variant-numeric:tabular-nums;white-space:nowrap}
-.me-stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1px;margin:10px 14px 4px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.1)}
+.me-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;margin:10px 14px 4px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.1)}
 .me-stats div{padding:9px 6px 8px;background:#0e0e0e;text-align:center}
 .me-stats dt{font-size:10.5px;color:rgba(255,255,255,.55);white-space:nowrap}
 .me-stats dd{margin:5px 0 0;font:400 17px/1 var(--num);color:#fff;white-space:nowrap}
+.me-stats dd small{margin-left:2px;font:400 11px/1 var(--num);color:rgba(255,255,255,.6)}
+.me-stats .me-ab dd{color:var(--amber)} /* what you can do now: your jump and your running speed */
 #meNote:empty{display:none}
 .sm-row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;box-sizing:border-box;padding:0 14px;
   border:0;background:none;color:#fff;font:inherit;font-family:var(--display);font-size:14px;text-align:left;cursor:pointer}

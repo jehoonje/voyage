@@ -394,7 +394,7 @@ raft.setMe(() => net.myId); // (who you are on the shared world: a rider along o
 bots.setRafts(raft); // a bot may hop on your raft now and then
 fishing.setBoat(raft); // and you can fish from one lying still
 models.onWaiting((n) => { let on = false; try { on = started; } catch { /* not yet */ } appWaiting(on ? n : 0); }); // a model the game waits on: a small note in the app
-const glider = createGlider({ scene, P, progress, models, fx }); // paragliding from Lv.8
+const glider = createGlider({ scene, P, progress, models, fx, obstacles: (x, z, out) => world.obstaclesNear(x, z, out) }); // (trees, rocks and pillars: glanced off) // paragliding from Lv.8
 const canGlide = () => !homes.cabin.placed && glider.canDeploy(); // (never off a floor up in the house's room)
 // level-gated rides (V or the Ride panel): a scooter, a buggy, a hovercraft (see vehicles.js)
 const vehicles = createVehicles({ scene, P, progress, world, fires, fx, build: work, mountOnSummon: true, ownSpeed: () => RUN * (P.pace || 1) * (progress.perks.run || 1) }); // called behind the gauge, ridden at once, stowed on stepping off
@@ -2001,6 +2001,9 @@ function renderMe() {
   const need = progress.xpNeed;
   $s('meBar').style.width = Math.min(100, (st.xp / need) * 100).toFixed(1) + '%';
   $s('meXp').textContent = `${st.xp} / ${need} XP`;
+  // your jump and your running speed as they are right now (level, perks, gear and any buff counted)
+  $s('meJump').innerHTML = (jumpReach(jumpFor(st.lvl))).toFixed(1) + '<small>m</small>';
+  $s('meSpeed').innerHTML = (RUN * (P.pace || 1) * (P.runPace || 1) * 3.6).toFixed(1) + '<small>km/h</small>';
   $s('meArea').textContent = progress.areaKm2().toFixed(2) + ' km²';
   $s('meRegions').textContent = st.regions.size;
   $s('meBiomes').textContent = st.biomes.size + ' / 9';

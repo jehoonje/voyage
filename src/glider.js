@@ -6,6 +6,8 @@
 //   · steering banks the wing toward where the stick points, and the turn rate follows the bank;
 //   · air rising up a slope you fly at (ridge lift) can hold you up or carry you higher;
 //   · coming out of a fall, the canopy's opening shock brakes the drop over about a second.
+// Fly into a tree, a rock or a pillar and you glance off it: the wing slides along it, losing some speed (more the
+// straighter you hit), instead of passing through.
 // Touch the ground and you land on your feet (water: you're swimming). The wing is a Blender model
 // (tools/paraglider.blend.py → public/assets/models/paraglider.glb); its origin sits at the pilot's shoulders.
 import * as THREE from 'three';
@@ -59,7 +61,41 @@ function hang(group, PP, sw, hdg) {
 }
 const unhang = (PP) => { if (PP) { PP.tiltX = PP.tiltZ = 0; PP.tiltPivot = 0; } };
 
-export function createGlider({ scene, P, progress, models, fx }) {
+/** the pilot's reach for obstacles: harness to canopy (m above P.y), and how far round the body counts */
+const BODY_LO = 0.1, BODY_HI = 2.6, BODY_R = 0.55;
+export function createGlider({ scene, P, progress, models, fx, obstacles = null }) {
+  const near = [];
+  let bumpAt = -1e9;
+  /** glance off whatever the pilot is flying into: pushed back out to its side, the heading turned along it */
+  function glance(now) {
+    if (!obstacles) return false;
+    obstacles(P.x, P.z, near);
+    let hit = false;
+    for (const o of near) {
+      if (P.y + BODY_HI < o.y0 || P.y + BODY_LO > o.y1) continue; // over it or under its crown
+      const dx = P.x - o.x, dz = P.z - o.z, rr = o.r + BODY_R, d2 = dx * dx + dz * dz;
+      if (d2 >= rr * rr) continue;
+      const d = Math.sqrt(d2) || 1e-4, nx = dx / d, nz = dz / d;
+      P.x = o.x + nx * rr; P.z = o.z + nz * rr; // back out to its surface
+      let hx = Math.sin(hdg), hz = Math.cos(hdg);
+      const into = hx * nx + hz * nz;
+      if (into < 0) {
+        // keep only the part of the heading along the surface: a glancing blow barely turns you, a straight one
+        // swings you round to whichever side you were already leaning (or the nearer one)
+        hx -= nx * into; hz -= nz * into;
+        if (Math.hypot(hx, hz) < 0.15) { const side = bank !== 0 ? Math.sign(bank) : (Math.random() < 0.5 ? -1 : 1); hx = -nz * side; hz = nx * side; }
+        hdg = Math.atan2(hx, hz);
+        v = Math.max(5.5, v * (1 - 0.4 * -into)); // the straighter the hit, the more speed it costs
+        bank *= 0.4;
+        hit = true;
+        if (now - bumpAt > 350) {
+          bumpAt = now; buzz(-into > 0.6 ? 'medium' : 'light');
+          if (fx) fx.smoke(P.x - nx * BODY_R, P.y + 1.2, P.z - nz * BODY_R, 2, o.leafy ? 0x6f8f4e : 0x9a9690); // leaves or dust knocked off
+        }
+      }
+    }
+    return hit;
+  }
   const g = new THREE.Group();
   g.rotation.order = 'YXZ';
   g.visible = false;
@@ -159,6 +195,9 @@ export function createGlider({ scene, P, progress, models, fx }) {
     P.vx = s * v; P.vz = c * v; P.vy = vy;
     P.x += P.vx * dt; P.z += P.vz * dt; P.y += vy * dt;
     P.face = hdg; P.grounded = false; P.swim = false;
+
+    // trees, rocks and pillars: glance off and slide along them
+    if (glance(now)) { P.vx = Math.sin(hdg) * v; P.vz = Math.cos(hdg) * v; P.face = hdg; }
 
     // the ground (or the sea) comes up: land
     const gH = sample(P.x, P.z).h;

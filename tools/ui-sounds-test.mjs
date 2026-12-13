@@ -72,6 +72,11 @@ ok('the background (menu music and place ambiences) has its own switch and level
 ok('the effects have a level as well as their switch', /get sfxVolume\(\)/.test(sx) && /fxLevel = \(\) => \(on \? MASTER \* sfxVol : 0\)/.test(sx));
 ok('all four are remembered on this device', ['echo-sfx-off', 'echo-bg-off', 'echo-sfx-vol', 'echo-bg-vol'].every((k) => sx.includes(k)));
 
+/* ---------- My info: your jump and your running speed ---------- */
+ok('My info shows your jump height and running speed first', /<dl class="me-stats">\s*<div class="me-ab"><dt data-i18n>Jump height<\/dt><dd id="meJump"><\/dd><\/div>\s*<div class="me-ab"><dt data-i18n>Run speed<\/dt><dd id="meSpeed">/.test(html));
+ok('jump in metres from your level, speed in km/h as you run now', /jumpReach\(jumpFor\(st\.lvl\)\)\)\.toFixed\(1\) \+ '<small>m<\/small>'/.test(main) && /\(RUN \* \(P\.pace \|\| 1\) \* \(P\.runPace \|\| 1\) \* 3\.6\)\.toFixed\(1\) \+ '<small>km\/h<\/small>'/.test(main));
+ok('eight figures in four columns, so the panel stays the same size', /\.me-stats\{display:grid;grid-template-columns:repeat\(4,1fr\)/.test(css));
+
 /* ---------- in the settings, the world sounds far off ---------- */
 ok('opening or closing settings muffles or clears the world (effects, places, radio)', /sfx\.muffle\(on\); radio\.muffle\(on\);/.test(main));
 ok('muffled: quieter and the highs cut (a low-pass), gliding in', /MUFFLE_GAIN = 0\.4, MUFFLE_HZ = 600/.test(sx) && /world\.frequency\.setTargetAtTime\(muffled \? MUFFLE_HZ : 20000/.test(sx));
