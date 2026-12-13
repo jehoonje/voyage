@@ -8,7 +8,37 @@
 // with the same answers the database gives.
 import { supabase } from './supabase.js';
 
-const POLL = 60; // s: how often the list is refreshed while you play (a new request shows within a minute)
+const POLL = 60; // s: how often the list is refreshed while you play (the fallback: a ping, below, brings it at once)
+
+/* a nudge to another account: "your friends list changed, look again" — sent on a broadcast channel of its own per
+   account (fr:<account id>), so a request, an answer or a removal shows on the other player's screen within a moment
+   instead of at their next poll. It carries nothing: the list itself is only ever read through the database. */
+const inboxName = (id) => 'fr:' + id;
+function supabaseInbox(uid, onPing) {
+  const ch = supabase.channel(inboxName(uid), { config: { broadcast: { self: false, ack: false } } });
+  ch.on('broadcast', { event: 'ping' }, () => onPing());
+  ch.subscribe();
+  return {
+    ping(id) {
+      // (the other account's channel for a moment: joined, the nudge sent, left again)
+      const to = supabase.channel(inboxName(id), { config: { broadcast: { self: false, ack: false } } });
+      let done = false;
+      const end = () => { if (done) return; done = true; setTimeout(() => supabase.removeChannel(to), 500); };
+      to.subscribe((status) => {
+        if (status === 'SUBSCRIBED') to.send({ type: 'broadcast', event: 'ping', payload: {} }).catch(() => {}).finally(end);
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') end();
+      });
+      setTimeout(end, 8000);
+    },
+    close() { supabase.removeChannel(ch); },
+  };
+}
+function localInbox(uid, onPing) {
+  if (typeof BroadcastChannel === 'undefined') return { ping() {}, close() {} };
+  const bc = new BroadcastChannel('echo-fr-inbox');
+  bc.onmessage = (e) => { if (e.data && e.data.to === uid) onPing(); };
+  return { ping(id) { bc.postMessage({ to: id }); }, close() { bc.close(); } };
+}
 const CODE_RE = /^[A-Z2-9]{6}$/;
 
 /** the database, acting as the signed-in player */
@@ -83,6 +113,7 @@ function localBackend(uid) {
  */
 export function createFriends({ local = false, getMe, getOnline, onChange = () => {}, onRequest = () => {} }) {
   let backend = null, uid = null, code = '', rows = [], loaded = false, pollT = 0, savedSig = '', busy = false;
+  let inbox = null, pingT = 0, again = false;
   const seenIncoming = new Set();
   const changed = () => { try { onChange(); } catch { /* the UI's own problem */ } };
   // what we last heard for this account, kept on this device: the Friends and My info tabs show it at once (even the
@@ -98,6 +129,9 @@ export function createFriends({ local = false, getMe, getOnline, onChange = () =
     rows = []; loaded = false; code = ''; savedSig = ''; seenIncoming.clear();
     uid = me.uid || null;
     backend = uid ? (local ? localBackend(uid) : supabaseBackend(uid)) : null;
+    if (inbox) { inbox.close(); inbox = null; }
+    // nudged by another player (a request, an answer): look again now (a burst of nudges: once)
+    if (uid) { try { inbox = (local ? localInbox : supabaseInbox)(uid, () => { clearTimeout(pingT); pingT = setTimeout(() => refresh(), 250); }); } catch { inbox = null; } }
     const cached = backend && readCache();
     if (cached) { rows = cached.rows; code = cached.code || ''; loaded = true; }
     changed();
@@ -106,7 +140,7 @@ export function createFriends({ local = false, getMe, getOnline, onChange = () =
     await refresh(true);
     poll();
   }
-  function stop() { clearTimeout(pollT); backend = null; uid = null; rows = []; code = ''; changed(); }
+  function stop() { clearTimeout(pollT); clearTimeout(pingT); if (inbox) { inbox.close(); inbox = null; } backend = null; uid = null; rows = []; code = ''; changed(); }
   function poll() { clearTimeout(pollT); pollT = setTimeout(async () => { await saveProfile(); await refresh(); if (backend) poll(); }, POLL * 1000); }
 
   /** your name and level, where your friends can read them (only when they change) */
@@ -118,12 +152,15 @@ export function createFriends({ local = false, getMe, getOnline, onChange = () =
   }
 
   async function refresh(first = false) {
-    if (!backend || busy) return;
+    if (!backend) return;
+    if (busy) { again = true; return; } // (asked while a look was under way: one more after it)
     busy = true;
     try {
       const list = await backend.list();
       rows = Array.isArray(list) ? list : [];
       loaded = true; writeCache();
+      // a request no longer waiting (answered, declined, taken back) is forgotten: a new one from them asks again
+      for (const id of [...seenIncoming]) if (!rows.some((r) => r.id === id && r.status === 'pending' && r.incoming)) seenIncoming.delete(id);
       for (const r of rows) {
         if (r.status !== 'pending' || !r.incoming || seenIncoming.has(r.id)) continue;
         seenIncoming.add(r.id);
@@ -131,6 +168,7 @@ export function createFriends({ local = false, getMe, getOnline, onChange = () =
       }
       changed();
     } catch { /* offline: keep what we had */ } finally { busy = false; }
+    if (again) { again = false; refresh(); }
   }
 
   /** where a friend is, if they are online: their freshest presence entry */
@@ -144,9 +182,17 @@ export function createFriends({ local = false, getMe, getOnline, onChange = () =
     return m ? m[1] : null;
   };
 
+  /** do something to the list, then nudge every account it touched (a new request, an answer, a removal) */
   const act = async (fn) => {
     if (!backend) return 'guest';
-    try { const r = await fn(); await refresh(); return r; } catch { return 'error'; }
+    const before = new Map(rows.map((r) => [r.id, r.status]));
+    try {
+      const r = await fn();
+      await refresh();
+      const after = new Map(rows.map((q) => [q.id, q.status]));
+      if (inbox) for (const id of new Set([...before.keys(), ...after.keys()])) if (before.get(id) !== after.get(id)) inbox.ping(id);
+      return r;
+    } catch { return 'error'; }
   };
 
   return {

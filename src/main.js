@@ -251,45 +251,62 @@ const friends = createFriends({
   local: NET_LOCAL,
   getMe: () => ({ uid: NET_LOCAL ? (/^local-[a-z0-9]+$/.test(DEBUG.get('as') || '') ? DEBUG.get('as') : null) : (store.mode === 'account' ? store.uid : null), name: myName(), lvl: progress.state.lvl }),
   getOnline: () => net.onlinePeers,
-  onChange: () => renderSocial(),
+  onChange: () => { renderSocial(); frCheckOpen(); },
   // a friend request while you play: asked right there, with its answer (it also waits in Settings › Friends)
   onRequest: (r) => friendAsk(r),
 });
-/* a friend request: a window in the middle of the screen, once for each request (not again on the next visit). If
-   something is already asking at the top of the screen or a window is up, it waits its turn rather than pile on;
-   'Later' leaves it in Settings › Friends */
-const FR_ASKED = 'echo-fr-asked';
+/* a friend request: a window in the middle of the screen that stays until it is answered — ✕ declines, Accept makes
+   you friends. One at a time (the next waits its turn), and not on top of another question or window. A request
+   still unanswered comes back the next time you play; one answered elsewhere (Settings › Friends, or withdrawn by
+   the sender) takes its window away. */
 const frWaiting = [];
-let frModal = null;
-function frAskedSet() { try { return new Set(JSON.parse(localStorage.getItem(FR_ASKED) || '[]')); } catch { return new Set(); } }
+let frModal = null, frShowing = null;
 function friendAsk(r) {
-  if (!r || frAskedSet().has(r.id) || frWaiting.some((q) => q.id === r.id)) return;
+  if (!r || (frShowing && frShowing.id === r.id) || frWaiting.some((q) => q.id === r.id)) return;
   frWaiting.push(r);
   frShowNext();
 }
+/** is this request still waiting for an answer from you? */
+const frStillAsking = (id) => friends.incoming.some((q) => q.id === id);
 function frShowNext() {
   if (frModal && !frModal.hidden) return;
   const busy = askBar.busy || !document.getElementById('resetAsk').hidden || (letter && letter.open) || !started;
   if (busy) { setTimeout(frShowNext, 1500); return; }
   const r = frWaiting.shift();
   if (!r) return;
-  if (safety.isBlocked(r.id)) { frShowNext(); return; } // someone you blocked: not asked
-  const asked = frAskedSet(); asked.add(r.id);
-  try { localStorage.setItem(FR_ASKED, JSON.stringify([...asked].slice(-200))); } catch { /* asked again next time */ }
+  if (safety.isBlocked(r.id) || !frStillAsking(r.id)) { frShowNext(); return; } // someone you blocked, or already answered
   if (!frModal) {
     frModal = document.createElement('div');
     frModal.className = 'ask fr-ask'; frModal.hidden = true; frModal.setAttribute('role', 'alertdialog'); frModal.setAttribute('aria-modal', 'true');
-    frModal.innerHTML = '<div class="ask-box"><h2></h2><p></p><div class="ask-row"><button type="button" class="go ghost fr-no"></button><button type="button" class="go fr-yes"></button></div></div>';
+    frModal.innerHTML = '<div class="ask-box"><button type="button" class="fr-x"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><h2></h2><p></p><div class="ask-row"><button type="button" class="go fr-yes"></button></div></div>';
     document.body.appendChild(frModal);
   }
+  frShowing = r;
   frModal.querySelector('h2').textContent = tt('{name} wants to be friends', { name: r.name });
   frModal.querySelector('p').textContent = tt('Become friends and you can see where each other is on the map, and travel to each other.');
-  const no = frModal.querySelector('.fr-no'), yes = frModal.querySelector('.fr-yes');
-  no.textContent = tt('Later'); yes.textContent = tt('Accept');
-  const close = () => { frModal.hidden = true; setTimeout(frShowNext, 400); };
-  no.onclick = () => { close(); progress.toast('Friends', tt('Answer it any time'), tt('Settings › Friends')); };
-  yes.onclick = async () => { close(); const ok = await friends.accept(r.id); progress.toast('Friends', tt(ok === true ? 'You are friends now' : 'Could not reach the server · try again'), ''); renderSocial(); };
+  const x = frModal.querySelector('.fr-x'), yes = frModal.querySelector('.fr-yes');
+  x.setAttribute('aria-label', tt('Decline')); yes.textContent = tt('Accept');
+  x.disabled = yes.disabled = false;
+  const close = () => { frModal.hidden = true; frShowing = null; setTimeout(frShowNext, 400); };
+  x.onclick = async () => {
+    x.disabled = yes.disabled = true;
+    const ok = await friends.remove(r.id);
+    close();
+    progress.toast('Friends', tt(ok === 'error' ? 'Could not reach the server · try again' : 'Request declined'), '');
+    renderSocial();
+  };
+  yes.onclick = async () => {
+    x.disabled = yes.disabled = true;
+    const ok = await friends.accept(r.id);
+    close();
+    progress.toast('Friends', tt(ok === true ? 'You are friends now' : 'Could not reach the server · try again'), '');
+    renderSocial();
+  };
   frModal.hidden = false;
+}
+/** the list moved on (answered in Settings, or the sender took it back): its window goes */
+function frCheckOpen() {
+  if (frShowing && frModal && !frModal.hidden && friends.loaded && !frStillAsking(frShowing.id)) { frModal.hidden = true; frShowing = null; setTimeout(frShowNext, 400); }
 }
 // questions from other players (a trade, a friend request) at the top of the screen, with their answers
 const askBar = createAskBar({ tt });
