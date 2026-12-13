@@ -167,7 +167,7 @@ ok('no level notice for it any more (it is gear, not a level\'s gift)', !/grappl
 /* ---------- the moves on the body ---------- */
 const moves = (await import('../src/character/grappleMoves.js')).default, mix = (await import('../src/character/grappleClips.js')).default;
 const { BONES, BONE } = await import('../src/character/rig.js');
-ok('from Blender: the throw and the hang; from Mixamo: the fall and the landing', ['grThrow', 'grHang'].every((k) => moves[k] && moves[k].q.length === moves[k].n * BONES.length * 4) && ['grFall', 'grLand'].every((k) => mix[k]) && !mix.grThrow && !mix.grHang);
+ok('from Blender: the throw, the hang and letting go; from Mixamo: the fall and the landing', ['grThrow', 'grHang', 'grLetGo'].every((k) => moves[k] && moves[k].q.length === moves[k].n * BONES.length * 4) && ['grFall', 'grLand'].every((k) => mix[k]) && !mix.grThrow && !mix.grHang);
 ok('the throw is quick, the hook leaving the hand as the arm whips forward', moves.grThrow.duration <= 0.45 && THROW_LEAD < 0.2, `${moves.grThrow.duration} s, released at ${THROW_LEAD} s`);
 {
   const h = moves.grThrow.props.hook, n = moves.grThrow.n, at = Math.round(THROW_LEAD * n / moves.grThrow.duration);
@@ -187,6 +187,8 @@ ok('the throw is quick, the hook leaving the hand as the arm whips forward', mov
   ok('on the wire both hands hold the rope together, up in front of the face', L.distanceTo(R) < 0.16 && Math.min(L.y, R.y) > 0.78 && Math.min(L.z, R.z) > 0.12, `L ${L.toArray().map((v) => v.toFixed(2))} R ${R.toArray().map((v) => v.toFixed(2))}`);
 }
 ok('the hook model made in Blender, held in the hand and flown out', existsSync(new URL('../public/assets/models/grapple-hook.glb', import.meta.url)) && /grappleHook: 'assets\/models\/grapple-hook\.glb'/.test(readFileSync(new URL('../src/glb.js', import.meta.url), 'utf8')));
+ok('letting go of the rope has its own move from Blender: hands off it, arms out wide, knees tucking, about half a second', moves.grLetGo && moves.grLetGo.duration >= 0.4 && moves.grLetGo.duration <= 0.6);
+ok('played the moment you let go of the rope (not when the hook only missed), cut short on landing', /if \(grapple\.takeLetGo\(\)\) \{ grClip = 'grLetGo'; return hero\.play\('grLetGo', \{ snap: true \}\); \}/.test(main) && /letGo = state === 'hooked';/.test(readFileSync(new URL('../src/grapple.js', import.meta.url), 'utf8')));
 ok('the game plays them: the throw on the arms, the hang on the wire', /if \(grapple\.winding\) return grPlay\('grThrow', \{ upper: true, snap: true \}\)/.test(main) && /grPlay\('grHang', \{ loop: true \}\)/.test(main));
 ok('the falling pose only after letting go of the wing up high', /if \(wingFall && !P\.grounded\) return grPlay\('grFall'/.test(main) && /wingFall = P\.y - sample\(P\.x, P\.z\)\.h > WING_FALL/.test(main) && !/grPlay\('grFall'[^\n]*P\.flung/.test(main));
 ok('the Mixamo files themselves stay out of the repo (their terms)', /tools\/mocap\//.test(readFileSync(new URL('../.gitignore', import.meta.url), 'utf8')));

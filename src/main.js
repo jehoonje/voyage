@@ -2205,7 +2205,7 @@ const dazeEl = document.getElementById('daze');
 const falls = createFalls(P, hardLanding);
 /* the grapple's moves on the body (character/grappleClips.js): the throw (arms only), hanging from the wire, falling
    after letting go or from high, and a hard landing; only these, so they never cut into fishing, a drink, a roast */
-const GR_CLIPS = new Set(['grThrow', 'grHang', 'grFall', 'grLand']);
+const GR_CLIPS = new Set(['grThrow', 'grHang', 'grLetGo', 'grFall', 'grLand']);
 const WING_FALL = 20; // m: let go of the wing higher than this over the ground, and you fall in the falling pose
 let wingFall = false;
 let grClip = null;
@@ -2216,6 +2216,8 @@ function grMoves(onFoot) {
   if (grapple.winding) return grPlay('grThrow', { upper: true, snap: true }); // (at once: the whole throw is 0.4 s)
   if (grapple.hooked) { wingFall = false; return grPlay('grHang', { loop: true }); }
   if (grClip === 'grThrow' && grapple.busy) return; // (the hook still on its way)
+  if (grapple.takeLetGo()) { grClip = 'grLetGo'; return hero.play('grLetGo', { snap: true }); } // let go of the rope: hands open, arms out
+  if (grClip === 'grLetGo') { if (!hero.clipDone && !P.grounded) return; grClip = null; hero.play(null); } // (cut short on landing)
   if (grClip === 'grLand') { if (hero.clipDone) { grClip = null; hero.play(null); } return; } // the landing plays out
   if (P.grounded || P.swim) wingFall = false;
   if (wingFall && !P.grounded) return grPlay('grFall', { loop: true }); // falling from the wing, let go of up high

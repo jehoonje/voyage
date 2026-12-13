@@ -85,7 +85,7 @@ export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUs
     return best;
   }
 
-  let realHook = null, flyF = 0;
+  let realHook = null, flyF = 0, letGo = false;
   const top = new THREE.Vector3(), low = new THREE.Vector3(), lowEnd = new THREE.Vector3();
   /** the line from the fist (from: set by render) to (hx, hy, hz) */
   function drawWire(hx, hy, hz) {
@@ -98,6 +98,7 @@ export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUs
 
   function release(kick = 0) {
     if (state === 'idle') return;
+    letGo = state === 'hooked'; // (let go of the rope: the body shows it — main.js plays grLetGo)
     state = 'idle'; anchor = tree = null;
     wire.visible = hookHead.visible = tail.visible = false;
     P.hooked = false; P.ropeYaw = undefined;
@@ -111,6 +112,8 @@ export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUs
     /** a tree is in reach, where you aim (the button lights up) */
     get ready() { return !!aimed && state === 'idle'; },
     get hooked() { return state === 'hooked'; },
+    /** true once, just after you let go of the rope (for the let-go move) */
+    takeLetGo() { const v = letGo; letGo = false; return v; },
     /** the arm is swinging to throw (the throw clip plays) */
     get winding() { return state === 'winding'; },
     get busy() { return state !== 'idle'; },
@@ -231,6 +234,6 @@ export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUs
       } else tail.visible = false;
     },
     /** stow it all (a respawn, a ride, the title screen) */
-    reset() { release(); aimed = null; mark.visible = false; P.hooked = false; P.flung = false; },
+    reset() { release(); letGo = false; aimed = null; mark.visible = false; P.hooked = false; P.flung = false; },
   };
 }
