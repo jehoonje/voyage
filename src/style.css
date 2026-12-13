@@ -953,6 +953,14 @@ body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#compass,#place,#sta
 .act-btn.sm:active,.act-btn.sm.on{background:rgba(242,181,60,.3)}
 .act-btn.sm[aria-expanded="true"]{background:var(--amber);color:#0a0a0a}
 #runBtn,#lightBtn{width:58px;height:58px;font-size:14px}
+/* the grapple (Lv.20): a small round button over Run, placed by main.js placeHookBtn; it glows when a tree is in reach */
+#hookBtn{position:fixed;display:grid;place-items:center;padding:0;border-radius:50%;width:40px;height:40px}
+#hookBtn[hidden]{display:none}
+#hookBtn svg{width:58%;height:58%;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;opacity:.55}
+#hookBtn.ready{border-color:var(--amber)}
+#hookBtn.ready svg{opacity:1;stroke:var(--amber)}
+#hookBtn.on{background:var(--amber);border-color:var(--amber)}
+#hookBtn.on svg{stroke:#0a0a0a;opacity:1}
 #jumpBtn{width:76px;height:76px;font-size:16px}
 @media (min-height:501px){
   #jumpBtn{right:calc(18px + var(--sr));bottom:calc(50px + var(--sb))}

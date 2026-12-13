@@ -37,6 +37,7 @@ import { createFish } from './fish.js';
 import { createFishing, SPECIES } from './fishing.js';
 import { createRafts, BOATS } from './raft.js';
 import { createGlider } from './glider.js';
+import { createGrapple, GRAPPLE_LVL } from './grapple.js';
 import { createVehicles, VEHICLES } from './vehicles.js';
 import { models } from './glb.js';
 import { createMines, sitesNear as mineSites } from './mines.js';
@@ -411,6 +412,8 @@ raft.setMe(() => net.myId); // (who you are on the shared world: a rider along o
 bots.setRafts(raft); // a bot may hop on your raft now and then
 fishing.setBoat(raft); // and you can fish from one lying still
 models.onWaiting((n) => { let on = false; try { on = started; } catch { /* not yet */ } appWaiting(on ? n : 0); }); // a model the game waits on: a small note in the app
+// the grapple (Lv.20): a wire into a tree ahead, hauled to it, from tree to tree in the air (grapple.js)
+const grapple = createGrapple({ scene, P, world, progress, fx, sfx, buzz });
 const glider = createGlider({ scene, P, progress, models, fx, obstacles: (x, z, out) => world.obstaclesNear(x, z, out) }); // (trees, rocks and pillars: glanced off) // paragliding from Lv.8
 const canGlide = () => !homes.cabin.placed && glider.canDeploy(); // (never off a floor up in the house's room)
 // level-gated rides (V or the Ride panel): a scooter, a buggy, a hovercraft (see vehicles.js)
@@ -674,6 +677,7 @@ const input = createInput({
     if (driverView.locked || feedback.active || bottles.busy) return;
     if (tour.blocking || !tour.allows('jump') || hunting.scoped || hunting.down) return;
     if (work.busy) return work.cancel('Stopped by hand');
+    if (grapple.busy) { grapple.release(4); return; } // on the wire: Jump lets go, with a little spring
     if (!P.grounded && canGlide()) { glider.deploy(); refreshContext(); return; } // in the air, high enough: open the wing
     if (glider.active) return;
     if (vehicles.riding) { if (vehicles.hop()) { sfx.play('jump', { jitter: 0.08 }); buzz('light'); } return; } // only the kick scooter hops
@@ -775,6 +779,7 @@ function noteVisit() {
 
 /** put the player down at (x, z) facing `face`, the camera behind them, the land around already built */
 function placeAt(x, z, face) {
+  grapple.reset();
   P.x = x; P.z = z; P.y = Math.max(sample(x, z).h, SWIM_Y); P.vx = P.vz = P.vy = 0; P.face = face;
   P.swim = false; P.grounded = true; P.riding = false;
   cam.yaw = face + Math.PI; cam.pitch = 0.3; cam.dist = cam.cur = 8.5;
@@ -1616,6 +1621,7 @@ function travelTo(c) {
     actions.leave();
     let f = fires.nearest(c.x, c.z, 3);
     if (!f) f = fires.spawn(c.x, sample(c.x, c.z).h, c.z, { id: c.id, mine: true, ownerName: myName(), litUntil: c.litUntil }, true);
+    grapple.reset();
     P.x = c.x + 1.6; P.z = c.z + 0.4; P.y = Math.max(sample(P.x, P.z).h, SWIM_Y); P.vx = P.vz = P.vy = 0;
     P.face = Math.atan2(c.x - P.x, c.z - P.z);
     world.update(P.x, P.z, true); updateBio(0, P.x, P.z, true);
@@ -2145,6 +2151,29 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => { if (e.code === 'KeyE') holdOff(); });
 
 const startScreen = document.getElementById('start'), introScreen = document.getElementById('tourIntro');
+/* the grapple's button: a small round one over Run, from Lv.20, on foot (Q on a keyboard) */
+const hookBtn = document.getElementById('hookBtn');
+let grappleAim = [0, 1];
+const grappleOk = (onFoot) => onFoot && started && !P.swim && !actions.busy && !work.busy && !hunting.scoped && !driverView.on
+  && !tour.active && !homes.cabin.placed && !fishing.active && !feedback.active;
+function fireGrapple() {
+  if (!grapple.unlocked) return;
+  if (!grappleOk(!(raft.aboard || vehicles.riding || glider.active || lookouts.holding || homes.holding))) return;
+  if (!grapple.fire(grappleAim[0], grappleAim[1])) { sfx.play('menuDenied', { jitter: 0 }); buzz('light'); } // no tree in reach
+}
+hookBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fireGrapple(); });
+addEventListener('keydown', (e) => { if (e.code === 'KeyQ' && !e.repeat && !hunting.scoped && !map.open && document.getElementById('setMenu').hidden) fireGrapple(); });
+/** keep the button sitting just over Run, whatever size and place Run has on this screen */
+function placeHookBtn() {
+  const r = document.getElementById('runBtn').getBoundingClientRect();
+  if (!r.width) return;
+  const s = Math.round(r.width * 0.68);
+  Object.assign(hookBtn.style, { width: s + 'px', height: s + 'px', left: Math.round(r.left + (r.width - s) / 2) + 'px', top: Math.round(r.top - s - 10) + 'px', right: 'auto', bottom: 'auto' });
+}
+addEventListener('resize', () => requestAnimationFrame(placeHookBtn));
+onFit(() => requestAnimationFrame(placeHookBtn));
+setInterval(() => { if (!hookBtn.hidden) placeHookBtn(); }, 1000);
+
 function step(now) {
   requestAnimationFrame(step);
   const dt = Math.min(0.05, (now - last) / 1000);
@@ -2242,7 +2271,14 @@ function step(now) {
   bumps.update(dt); // rides knocking into each other, bumper-car style
   const raftPose = raft.update(dt, now, flying || fishing.active ? null : wish);
   const vehPose = vehicles.update(dt, now, raft.aboard || flying ? null : wish);
-  const ph = raft.aboard || vehicles.riding || flying || lookouts.holding || homes.holding ? { impact: 0, splash: 0 } : physics.step(P, dt, wx, wz, inp.run && !actions.busy);
+  // the grapple: aimed where you push the stick, else where the camera looks; only on foot and free
+  const onFoot = !(raft.aboard || vehicles.riding || flying || lookouts.holding || homes.holding);
+  grappleAim = Math.hypot(wx, wz) > 0.2 ? [wx, wz] : [-Math.sin(cam.yaw), -Math.cos(cam.yaw)];
+  grapple.pre(dt, grappleAim[0], grappleAim[1], wx, wz, grappleOk(onFoot));
+  const ph = !onFoot ? { impact: 0, splash: 0 } : physics.step(P, dt, wx, wz, inp.run && !actions.busy);
+  grapple.post();
+  hookBtn.hidden = !grapple.unlocked || !grappleOk(onFoot);
+  hookBtn.classList.toggle('ready', grapple.ready); hookBtn.classList.toggle('on', grapple.busy);
   if (flying && !glider.active) refreshContext(); // just landed
   if (wasSwim && !P.swim && P.grounded && P.y - SWIM_Y > 0.35) { // reached a bank: haul out
     hero.edge(P.y - SWIM_Y); P.vx *= 0.2; P.vz *= 0.2;
