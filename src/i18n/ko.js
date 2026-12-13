@@ -80,6 +80,7 @@ export default {
   'Now you can build a rowboat by the water': '이제 물가에서 나무 보트를 만들 수 있어요',
   'Now you can build a motorboat by the water': '이제 물가에서 모터보트를 만들 수 있어요',
   'Now you can paraglide · jump from somewhere high': '이제 패러글라이딩을 할 수 있어요 · 높은 곳에서 뛰어내리세요',
+  'Now you can double jump · press jump again in the air': '이제 2단 점프를 할 수 있어요 · 공중에서 점프를 한 번 더 누르세요',
   'New gear': 'NEW GEAR', 'Crampons': '아이젠', 'No more slipping on snowy slopes': '이제 눈 덮인 비탈에서 미끄러지지 않아요',
   'mind if I ride along?': '나도 타도 돼?', 'nice raft': '뗏목 좋다', 'thanks for the ride': '태워줘서 고마워',
   'Settings': '설정', 'Language': '언어', 'Changing it takes you back to the start screen.': '바꾸면 처음 화면으로 돌아가요.',

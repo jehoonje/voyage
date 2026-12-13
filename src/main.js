@@ -11,7 +11,7 @@ import { createLookbook } from './lookbook.js';
 import { preventPageZoom } from './nozoom.js';
 preventPageZoom();
 import { createInput } from './input.js';
-import { createProgress, paceFor, FISH_LVL } from './progress.js';
+import { createProgress, paceFor, FISH_LVL, FLASH_LVL } from './progress.js';
 import { store } from './store.js';
 import { runPaceFor } from './admin.js';
 import { createAccount } from './account.js';
@@ -660,7 +660,13 @@ const input = createInput({
     if (!P.grounded && canGlide()) { glider.deploy(); refreshContext(); return; } // in the air, high enough: open the wing
     if (glider.active) return;
     if (vehicles.riding) { if (vehicles.hop()) { sfx.play('jump', { jitter: 0.08 }); buzz('light'); } return; } // only the kick scooter hops
-    if (!actions.busy && !raft.aboard && !camp.busy && !camp.observing && !lookouts.holding && !homes.holding) { const was = P.grounded; physics.jump(P); if (P.vy > 0 || !P.grounded) { tour.event('jump'); if (was) sfx.play('jump', { jitter: 0.08 }); } }
+    if (!actions.busy && !raft.aboard && !camp.busy && !camp.observing && !lookouts.holding && !homes.holding) {
+      // Lv.15: a second press in the air is a flash jump (once per time off the ground)
+      if (!P.grounded && progress.state.lvl >= FLASH_LVL && physics.flash(P)) {
+        sfx.play('jump', { jitter: 0.12 }); buzz('light'); fx.smoke(P.x, P.y + 0.2, P.z, 6, 0xdfe6ea); return;
+      }
+      const was = P.grounded; physics.jump(P); if (P.vy > 0 || !P.grounded) { tour.event('jump'); if (was) sfx.play('jump', { jitter: 0.08 }); }
+    }
   },
   onMap: () => { if (!tour.active) map.toggle(); },
   // drag the world with your thumb: push left and the scenery follows your thumb, bringing the right side round
