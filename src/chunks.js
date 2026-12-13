@@ -421,6 +421,26 @@ export class ChunkManager {
     return out;
   }
 
+  /** standing trees within r of (px, pz) a grapple can bite into: { x, z, y (its foot), top (its height, m), r (its
+   *  trunk) }, written into out */
+  grappleTrees(px, pz, r, out = []) {
+    out.length = 0;
+    const ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK), n = Math.ceil(r / CHUNK);
+    for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
+      const c = this.chunks.get(ccx + i + ',' + (ccz + j));
+      if (!c) continue;
+      for (const t of c.trees.values()) {
+        if (t.hidden || t.busy) continue;
+        const dx = t.x - px, dz = t.z - pz;
+        if (dx * dx + dz * dz > r * r) continue;
+        const parts = OCCLUDERS[t.type];
+        const top = (parts ? Math.max(...parts.map(([h, rr]) => h + rr)) : 6) * t.sc;
+        out.push({ x: t.x, z: t.z, y: t.y, top, r: (TRUNK_R[t.type] || 0.3) * t.sc, key: t.key });
+      }
+    }
+    return out;
+  }
+
   /** hide (and clear a way through) every tree within r of a point — a mine is dug where nothing grows */
   hideTreesNear(px, pz, r) {
     const ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK);

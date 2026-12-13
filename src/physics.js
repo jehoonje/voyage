@@ -6,7 +6,7 @@ import { sample } from './world.js';
 export const WALK = 2.3, RUN = 4.8;
 export const SWIM_DEPTH = -1.15, SWIM_Y = -1.1;
 const G = 26, RADIUS = 0.35, JUMP_V = 9.5, HEAD = 1.72; // (the top of the head, over the feet)
-const RATE = { ground: 9, brake: 12, air: 1.6, water: 3 }; // how fast velocity follows input (1/s)
+const RATE = { ground: 9, brake: 12, air: 1.6, water: 3, flung: 0.35 }; // how fast velocity follows input (1/s)
 const SLIDE_FROM = 1.15; // grade (rise/run) where the ground starts pushing you down (~49°)
 const STICK = 0.6; // stay glued to downhill ground within this gap
 /** the flash jump (Lv.15, progress.FLASH_LVL): a second press in the air kicks you up again as hard as a first jump
@@ -120,15 +120,17 @@ export function createPhysics(world, fires) {
         if (grade > wall && up > 0) f *= Math.max(0, 1 - (grade - wall) * 1.5); // walls stop you
         tx *= f; tz *= f;
       }
-      const rate = P.swim ? RATE.water : !P.grounded ? RATE.air : tl > 0 ? RATE.ground : RATE.brake;
-      const k = Math.min(1, dt * rate);
+      // on a grapple wire the wire steers you (grapple.js sets the velocity); flung off one, the air barely
+      // slows you, so the swing carries on
+      const rate = P.swim ? RATE.water : !P.grounded ? (P.flung ? RATE.flung : RATE.air) : tl > 0 ? RATE.ground : RATE.brake;
+      const k = P.hooked ? 0 : Math.min(1, dt * rate);
       P.vx += (tx - P.vx) * k;
       P.vz += (tz - P.vz) * k;
 
       // very steep ground pushes you downhill
       // snow without crampons slips on far gentler slopes; with them you hold on where bare ground would not
       const slideFrom = P.grip === 'slick' ? 0.55 : P.grip === 'spikes' ? 1.9 : SLIDE_FROM;
-      P.sliding = P.grounded && !P.swim && grade > slideFrom;
+      P.sliding = P.grounded && !P.swim && !P.hooked && grade > slideFrom;
       if (P.sliding) {
         const s = (grade - slideFrom) * (P.grip === 'slick' ? 26 : 40) * dt;
         P.vx -= (gx / grade) * s;
@@ -147,10 +149,10 @@ export function createPhysics(world, fires) {
         P.swim = true;
         P.vy += ((SWIM_Y - P.y) * 30 - P.vy * 6) * dt;
         P.y += P.vy * dt;
-        P.grounded = true; P.jumping = false; P.flashed = false;
+        P.grounded = true; P.jumping = false; P.flashed = false; P.flung = false;
       } else {
         P.swim = false;
-        P.vy -= G * dt;
+        if (!P.hooked) P.vy -= G * dt; // (on a wire, grapple.js pulls and weighs you)
         const y0 = P.y;
         P.y += P.vy * dt;
         // a jump under eaves (or indoors) stops at the roof: the head bumps it instead of going through
@@ -160,7 +162,7 @@ export function createPhysics(world, fires) {
         }
         if (P.y <= ground) {
           if (!P.grounded) out.impact = -P.vy / (P.jumping ? Math.sqrt(P.jumpH || 1) : 1); // (a higher jump lands as softly)
-          P.y = ground; P.vy = 0; P.grounded = true; P.jumping = false; P.flashed = false;
+          P.y = ground; P.vy = Math.max(0, P.vy); P.grounded = true; P.jumping = false; P.flashed = false; P.flung = false;
         } else if (P.grounded && !P.jumping && P.y - ground < STICK) {
           P.y = ground; P.vy = 0; // follow the slope down instead of hopping
         } else {

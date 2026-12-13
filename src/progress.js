@@ -22,7 +22,7 @@ const need = (l) => 100 + 60 * (l - 1) + 15 * (l - 1) ** 2;
 const CELL_XP = 0.5;
 export const TERRAIN_XP = 60, REGION_XP = 15;
 /** each level up to 6 makes you a little quicker on your feet: ×1.00 at Lv.1 … ×1.30 at Lv.6 */
-export const PACE_MAX_LVL = 6, FISH_LVL = 2, GLIDE_LVL = 8, FLASH_LVL = 15; // fishing opens with the first level: the walk has just taught it
+export const PACE_MAX_LVL = 6, FISH_LVL = 2, GLIDE_LVL = 8, FLASH_LVL = 15, DROP_LVL = 20; // DROP: letting go of the wing in the air // fishing opens with the first level: the walk has just taught it
 // every level is a little quicker: 6% a level to Lv.6, then 3% a level (a ceiling only far beyond play, ×2)
 export const paceFor = (lvl) => Math.min(2, 1 + 0.06 * (Math.min(lvl, PACE_MAX_LVL) - 1) + 0.03 * Math.max(0, lvl - PACE_MAX_LVL));
 export const CRAMPON_SNOWFIELDS = 3; // snowfield regions found before you earn crampons

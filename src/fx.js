@@ -101,6 +101,7 @@ export function createFx(scene) {
     const p = vapour.find((q) => q.life <= 0);
     if (!p) return;
     Object.assign(p, { life: max, max, vx, vy, vz, s0, s1, a, spin: (Math.random() - 0.5) * 2.5 });
+    p.m.material.color.setHex(0xf1f5f8);
     p.m.position.set(x, y, z); p.m.scale.setScalar(s0); p.m.material.rotation = Math.random() * 6.283; p.m.material.opacity = 0; p.m.visible = true;
   }
 
@@ -112,6 +113,7 @@ export function createFx(scene) {
       for (const [delay, to, peak, max] of [[0, 2.6, 0.8, 0.34], [0.05, 1.7, 0.42, 0.3]]) {
         const r = rings.find((q) => q.life <= 0 && q.delay <= 0) || rings[0];
         Object.assign(r, { life: 0, delay: delay || 1e-4, max, from: 0.45, to, peak });
+        r.m.material.color.setHex(0xf4f9fc);
         r.m.position.set(x, y - 0.02, z);
       }
       // the flash where the foot pushed
@@ -126,6 +128,19 @@ export function createFx(scene) {
         puff(x + cx * 0.25, y + 0.05 + Math.random() * 0.15, z + cz * 0.25, cx * sp, -1.2 - Math.random() * 1.2, cz * sp,
           0.42 + Math.random() * 0.25, 0.28 + Math.random() * 0.12, 0.9 + Math.random() * 0.5 + back * 0.3, 0.42 + back * 0.15);
       }
+    },
+    /** a hard landing: a low ring of dust kicked out round your feet, and dust rolling out along the ground */
+    dust(x, y, z) {
+      const r = rings.find((q) => q.life <= 0 && q.delay <= 0) || rings[0];
+      Object.assign(r, { life: 0, delay: 1e-4, max: 0.6, from: 0.6, to: 3.8, peak: 0.7 });
+      r.m.material.color.setHex(0xb9ab92); r.m.position.set(x, y + 0.05, z);
+      const n = 18;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * 6.283 + Math.random() * 0.4, sp = 2.6 + Math.random() * 2.4;
+        puff(x + Math.cos(a) * 0.3, y + 0.15 + Math.random() * 0.2, z + Math.sin(a) * 0.3, Math.cos(a) * sp, 0.4 + Math.random() * 0.6, Math.sin(a) * sp,
+          0.9 + Math.random() * 0.5, 0.5, 1.9 + Math.random() * 0.8, 0.7);
+      }
+      for (const p of vapour) if (p.life > 0 && p.max >= 0.8) p.m.material.color.setHex(0xa89a82); // (the vapour sprites, in dust's colour)
     },
     chips(x, y, z, n = 7, floor = y - 1) {
       let k = 0;
