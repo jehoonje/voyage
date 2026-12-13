@@ -13,7 +13,7 @@ preventPageZoom();
 import { createInput } from './input.js';
 import { createProgress, paceFor, FISH_LVL } from './progress.js';
 import { store } from './store.js';
-import { isAdmin } from './admin.js';
+import { runPaceFor } from './admin.js';
 import { createAccount } from './account.js';
 import { createMap } from './map.js';
 import { meetingCamps, busiestCamp, spotNear, HUB_NEAR } from './hubs.js';
@@ -310,7 +310,6 @@ const map = createMap(progress, () => P, {
   getHomes: () => homes.list(), // your house and igloo (and everyone else's about)
   getSpotted: () => lookouts.spottedFires,
   getOnline: () => net.onlinePeers,
-  showOnlineCount: () => isAdmin(store.mode === 'account' ? store.uid : null), // only the team sees how many are online
   getGame: () => (hunting.zone ? animals.list : []), // in a hunting ground the radar picks out the game round you
   radarZoom: () => (hunting.zone ? 2.5 : 1),
   getHubs: () => meetingCamps(),
@@ -2159,7 +2158,7 @@ function step(now) {
   P.pace = paceFor(progress.state.lvl) * (1 + progress.buff('speed').k) * crafting.bonus('boots');
   // snow underfoot: slippery on a slope until you've earned crampons (several snowfields found)
   P.grip = biome(sample(P.x, P.z)) === 'snow' && winterAt(P.x, P.z) < 0.5 ? (progress.crampons ? 'spikes' : 'slick') : null; // a snowy meadow isn't an icy peak
-  P.runPace = perks.run; P.swimPace = perks.swim;
+  P.runPace = runPaceFor(store.mode === 'account' ? store.uid : null, perks.run, P.swim); P.swimPace = perks.swim; // the admin runs twice as fast
   /* aboard a raft the stick rows instead of walking (see raft.js) */
   let wish = null;
   if ((raft.aboard || vehicles.riding || glider.active) && !actions.busy && !hero.edging) {
