@@ -10,6 +10,7 @@
 // have animals of their own in the same places.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { compileFor } from './warm.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { sample, biome } from './world.js';
 import { hash2 } from './noise.js';
@@ -641,7 +642,7 @@ export function createAnimals(scene, { protos = null } = {}) {
       }
     },
     /** get each animal's shaders built before the first one walks in (no hitch the first time a wolf shows up) */
-    warm(renderer, camera) {
+    warm(renderer, camera, target = null) {
       if (!ready || warmed) return;
       warmed = true;
       const tmp = new THREE.Group(); tmp.position.set(0, -500, 0);
@@ -652,7 +653,7 @@ export function createAnimals(scene, { protos = null } = {}) {
         scene.remove(tmp);
         for (const b of made) { tmp.remove(b.holder); (pool[b.kind] || (pool[b.kind] = [])).push(b); }
       };
-      if (renderer.compileAsync) renderer.compileAsync(tmp, camera, scene).then(done, done); else { renderer.compile(tmp, camera, scene); done(); }
+      compileFor(renderer, tmp, camera, scene, target).then(done, done); // (built for the target the world is drawn into)
     },
     /** testing aid: a few of a kind right here */
     spawnHere(kind, x, z, n = 1) {

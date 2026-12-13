@@ -29,6 +29,7 @@ import { createActions } from './actions.js';
 import { createInventory, ITEMS } from './inventory.js';
 import { createPhysics, SWIM_Y } from './physics.js';
 import { createPost } from './post.js';
+import { createModelWarmer } from './warm.js';
 import { createWeather } from './weather.js';
 import { createAmbience } from './ambience.js';
 import { createFish } from './fish.js';
@@ -125,6 +126,8 @@ if (window.visualViewport) visualViewport.addEventListener('resize', resize);
 resize();
 post = createPost(renderer);
 const draw = (now) => post.render(scene, camera, now / 1000, env.light.dusk, env.light.night, env.aurora);
+// shaders built ahead of need: each downloaded model as it arrives, and every kind of tree and rock (see warm.js)
+const modelWarmer = createModelWarmer({ renderer, scene, camera, models, target: () => post.target });
 /* automatic resolution: when frames run slow (a phone working hard), the scene is drawn at a little less than the
    screen's resolution and scaled up, step by step down to 65%; when there is room again it climbs back to full.
    A step at most every 1.5 s (down) or 4 s (up), so it never flickers between sizes. */
@@ -2055,7 +2058,7 @@ function step(now) {
   last = now;
   if (sizeChanged()) resize(); // the screen changed under us without saying so (see resize)
   if (creator.active) { creator.frame(dt); return; }
-  if (!started) { if (!startScreen.hidden || !introScreen.hidden) driftBg(dt); draw(now); return; }
+  if (!started) { if (!startScreen.hidden || !introScreen.hidden) driftBg(dt); world.warm(renderer, camera, post.target); modelWarmer.tick(dt); draw(now); return; }
 
   // movement relative to camera
   const inp = input.read();
@@ -2244,7 +2247,9 @@ function step(now) {
   rimLight.value = 0.06 + 0.3 * env.light.day;
   grass.part(driverView.on ? 1.5 : 0); // from the driver's seat the grass under and round the buggy lies flat
   grass.update(P.x, P.z);
-  animals.warm(renderer, camera);
+  animals.warm(renderer, camera, post.target);
+  world.warm(renderer, camera, post.target);
+  modelWarmer.tick(dt);
   camera.getWorldDirection(lookV);
   { const l = Math.hypot(lookV.x, lookV.z) || 1; animalView.x = lookV.x / l; animalView.z = lookV.z / l; }
   animals.update(dt, now, P.x, P.z, {

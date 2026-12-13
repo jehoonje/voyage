@@ -298,7 +298,7 @@ export function createSeasons(scene, world, start = null) {
     sites = { autumn: a, winter: w };
     layAutumn(a.x, a.z);
     layWinter(w.x, w.z);
-    for (const k of [...world.chunks.keys()]) world.drop(k); // rebuilt with season ground, without the summer trees
+    world.dropAll(); // rebuilt with season ground, without the summer trees
     fetchModels();
     // you start a few steps from the scarecrow (or the snowman), facing it
     const c = start === 'winter' ? w : a, px = c.x + Math.sin(0.6) * 6, pz = c.z + Math.cos(0.6) * 6;

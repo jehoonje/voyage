@@ -168,17 +168,23 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
       const key = Math.floor(fx * 2) * 65536 + Math.floor(fz * 2); // the wrap only moves on whole/half cells
       if (key === lastKey) return;
       lastKey = key;
-      let changed = false;
+      let lo = N, hi = -1;
       for (let i = 0; i < N; i++) {
         const gx = i % grid, gz = (i / grid) | 0;
         const cx = gx + grid * Math.round((fx - gx) / grid), cz = gz + grid * Math.round((fz - gz) / grid);
         if (cx !== cellX[i] || cz !== cellZ[i]) {
           cellX[i] = cx; cellZ[i] = cz;
           put(i, cx, cz);
-          changed = true;
+          if (i < lo) lo = i;
+          hi = i;
         }
       }
-      if (changed) { off.needsUpdate = true; col.needsUpdate = true; }
+      if (hi >= 0) {
+        // only the stretch that changed goes up to the graphics card (walking north or south that is a row or two of
+        // the field, not all of it, every half step)
+        off.addUpdateRange(lo * 4, (hi - lo + 1) * 4); off.needsUpdate = true; // (three merges ranges not yet sent, and clears them once sent)
+        col.addUpdateRange(lo * 3, (hi - lo + 1) * 3); col.needsUpdate = true;
+      }
     },
   };
 }

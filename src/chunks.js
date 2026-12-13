@@ -5,6 +5,7 @@ import { sample, biome, groundColor, splat, weights, autumnAt, winterAt } from '
 import { createTerrainMaterial } from './terrainMaterial.js';
 import { TYPES, TINT, TREE_MAT, pickVegetation } from './vegetation.js';
 import { useTreeMaterials } from './glb.js';
+import { compileFor } from './warm.js';
 
 useTreeMaterials(TREE_MAT); // models built to stand among the oaks wear the oaks' bark and leaves
 import { CHOPPABLE, felled, poseTree, treeStretch } from './forestry.js';
@@ -16,7 +17,7 @@ const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)
 // what grows in winter in place of each summer thing (chunks below)
 const WINTER_KIND = { pine: 'snowpine', broad: 'snowpine', birch: 'snowpine', willow: 'snowpine', jungle: 'snowpine', rock: 'snowrock' };
 const WINTER_SLEEP = new Set(['bush', 'fern', 'bigleaf', 'palm']);
-const SEG = 32, RADIUS = CHUNK_RADIUS, STEP = CHUNK / SEG, VEG_GRID = 4;
+const SEG = 32, RADIUS = CHUNK_RADIUS, R1 = CHUNK_RADIUS + 1, STEP = CHUNK / SEG, VEG_GRID = 4;
 /** collider radius per type, before instance scale: the trunk as it stands at body height, flare included —
  *  the jungle giant's root flare and buttress fins reach about a metre out, so its circle covers them */
 const SHADOW_TALL = 24, SHADOW_SPREAD = 10; // m: the tallest thing a chunk grows above its ground, and how far a crown leans out
@@ -34,6 +35,31 @@ const OCCLUDERS = {
   willow: [[1.3, 0.6], [3.6, 2.7]],
 };
 
+/** the ground's triangles are the same in every chunk: one index list, shared (read only) by all of them */
+const GROUND_INDEX = (() => {
+  const n = SEG + 1, idx = new Uint16Array(SEG * SEG * 6);
+  let o = 0;
+  for (let j = 0; j < SEG; j++) for (let i = 0; i < SEG; i++) {
+    const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
+    idx[o++] = a; idx[o++] = c; idx[o++] = b; idx[o++] = b; idx[o++] = c; idx[o++] = d;
+  }
+  return idx;
+})();
+
+/**
+ * Let go of one chunk's dressing of a shared model: its own fade buffer and its own vertex-array state, but not the
+ * model's vertex and index buffers. Those are shared by every chunk (and three's geometry dispose would delete them
+ * from the graphics card, so every chunk still standing would send the whole tree model up again on the next frame:
+ * a stall each time a row of chunks was dropped behind you).
+ */
+function disposeDressing(m) {
+  const g = m.geometry;
+  for (const name of Object.keys(g.attributes)) if (name !== 'aFade') g.deleteAttribute(name);
+  g.setIndex(null);
+  g.dispose();
+  m.dispose(); // (its per-instance matrices and colours)
+}
+
 export class ChunkManager {
   constructor(scene) {
     this.scene = scene;
@@ -41,14 +67,30 @@ export class ChunkManager {
     this.chunks = new Map();
     this.queue = [];
     this.center = '';
+    this.job = null; // the chunk being made a slice at a time: { cx, cz, key, it }
     this._dummy = new THREE.Object3D();
     this._col = new THREE.Color();
     this._tmp = [0, 0, 0];
     this._frustum = new THREE.Frustum();
     this._pm = new THREE.Matrix4();
+    // which way (and how fast) you are going, in metres a frame, smoothed: chunks one crossing ahead are made early
+    this._last = null; this._vx = 0; this._vz = 0;
+    this._warm = 0;
+    this.budget = touch ? 2.5 : 4; // ms a frame for making chunks
   }
 
+  /** make a chunk now, whole (the start, a jump across the map) */
   build(cx, cz) {
+    const it = this._make(cx, cz);
+    while (!it.next().done);
+  }
+
+  /**
+   * A chunk, made in slices: each yield is a fraction of a millisecond of work, so pump() can stop between them when
+   * the frame's time is spent and carry on next frame. Same steps and same result as making it in one go; the chunk
+   * joins the world (this.chunks, the scene) only at the very end, whole.
+   */
+  *_make(cx, cz) {
     const n = SEG + 1, W = SEG + 3, hg = new Float32Array(W * W);
     const pos = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3);
     const cl = new Float32Array(n * n * 3), sw = new Float32Array(n * n * 4), dz = new Float32Array(n * n);
@@ -56,29 +98,30 @@ export class ChunkManager {
     let hmin = 1e9, hmax = -1e9;
     const ss = [];
     // one extra ring of samples so normals match across chunk seams
-    for (let j = -1; j <= SEG + 1; j++) for (let i = -1; i <= SEG + 1; i++) {
-      const s = sample(x0 + i * STEP, z0 + j * STEP);
-      hg[(j + 1) * W + i + 1] = s.h;
-      if (i >= 0 && j >= 0 && i <= SEG && j <= SEG) ss[j * n + i] = s;
+    for (let j = -1; j <= SEG + 1; j++) {
+      for (let i = -1; i <= SEG + 1; i++) {
+        const s = sample(x0 + i * STEP, z0 + j * STEP);
+        hg[(j + 1) * W + i + 1] = s.h;
+        if (i >= 0 && j >= 0 && i <= SEG && j <= SEG) ss[j * n + i] = s;
+      }
+      if ((j & 3) === 3) yield;
     }
     const tmp = this._tmp;
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const k = j * n + i, s = ss[k], x = x0 + i * STEP, z = z0 + j * STEP, a = (j + 1) * W + i + 1;
-      pos[k * 3] = x; pos[k * 3 + 1] = s.h; pos[k * 3 + 2] = z;
-      const nx = hg[a - 1] - hg[a + 1], ny = 2 * STEP, nz = hg[a - W] - hg[a + W];
-      const l = Math.hypot(nx, ny, nz);
-      nor[k * 3] = nx / l; nor[k * 3 + 1] = ny / l; nor[k * 3 + 2] = nz / l;
-      groundColor(s, x, z, tmp);
-      cl[k * 3] = tmp[0]; cl[k * 3 + 1] = tmp[1]; cl[k * 3 + 2] = tmp[2];
-      splat(s, sw, k * 4);
-      dz[k] = weights(s)[0];
-      if (s.h < hmin) hmin = s.h;
-      if (s.h > hmax) hmax = s.h;
-    }
-    const idx = [];
-    for (let j = 0; j < SEG; j++) for (let i = 0; i < SEG; i++) {
-      const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
-      idx.push(a, c, b, b, c, d);
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const k = j * n + i, s = ss[k], x = x0 + i * STEP, z = z0 + j * STEP, a = (j + 1) * W + i + 1;
+        pos[k * 3] = x; pos[k * 3 + 1] = s.h; pos[k * 3 + 2] = z;
+        const nx = hg[a - 1] - hg[a + 1], ny = 2 * STEP, nz = hg[a - W] - hg[a + W];
+        const l = Math.hypot(nx, ny, nz);
+        nor[k * 3] = nx / l; nor[k * 3 + 1] = ny / l; nor[k * 3 + 2] = nz / l;
+        groundColor(s, x, z, tmp);
+        cl[k * 3] = tmp[0]; cl[k * 3 + 1] = tmp[1]; cl[k * 3 + 2] = tmp[2];
+        splat(s, sw, k * 4);
+        dz[k] = weights(s)[0];
+        if (s.h < hmin) hmin = s.h;
+        if (s.h > hmax) hmax = s.h;
+      }
+      if ((j & 7) === 7) yield;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -86,14 +129,17 @@ export class ChunkManager {
     geo.setAttribute('color', new THREE.BufferAttribute(cl, 3));
     geo.setAttribute('aW', new THREE.BufferAttribute(sw, 4));
     geo.setAttribute('aD', new THREE.BufferAttribute(dz, 1));
-    geo.setIndex(idx);
+    geo.setIndex(new THREE.BufferAttribute(GROUND_INDEX, 1));
     geo.computeBoundingSphere();
 
     const group = new THREE.Group();
     const ground = new THREE.Mesh(geo, this.mat);
     ground.receiveShadow = true;
     group.add(ground);
-    const { meshes, trees, solids } = this._vegetation(cx, cz, group);
+    yield;
+    const veg = { meshes: null, trees: null, solids: null };
+    yield* this._vegetation(cx, cz, group, veg);
+    const { meshes, trees, solids } = veg;
 
     this.scene.add(group);
     const sphere = new THREE.Sphere(
@@ -102,31 +148,37 @@ export class ChunkManager {
     );
     // the box everything in it stays inside (crowns lean a little over the edge; trees stand tall above the ground)
     const box = { x0: x0 - SHADOW_SPREAD, x1: x0 + CHUNK + SHADOW_SPREAD, z0: z0 - SHADOW_SPREAD, z1: z0 + CHUNK + SHADOW_SPREAD, y0: hmin - 2, y1: hmax + SHADOW_TALL };
-    this.chunks.set(cx + ',' + cz, { group, geo, sphere, box, meshes, trees, solids });
+    // made ahead of you (beyond the ring you see): kept out of sight until you get there
+    const ahead = this._outside(cx, cz);
+    if (ahead) group.visible = false;
+    this.chunks.set(cx + ',' + cz, { cx, cz, group, geo, sphere, box, meshes, trees, solids, ahead });
   }
 
-  _vegetation(cx, cz, group) {
+  *_vegetation(cx, cz, group, out) {
     const lists = {}, gn = CHUNK / VEG_GRID;
-    for (let gj = 0; gj < gn; gj++) for (let gi = 0; gi < gn; gi++) {
-      const wi = cx * gn + gi, wj = cz * gn + gj;
-      const r = hash2(wi * 3 + 1, wj * 7 + 2);
-      if (r > 0.82) continue;
-      const x = (wi + hash2(wi, wj * 5 + 9)) * VEG_GRID, z = (wj + hash2(wi * 11 + 3, wj)) * VEG_GRID;
-      const s = sample(x, z), b = biome(s);
-      // landmarks: a rare colossal stone head somewhere in the dunes
-      let t = b === 'desert' && hash2(wi * 13 + 5, wj * 29 + 1) < 0.00005 && s.h < 30 ? 'stonehead'
-        : pickVegetation(b, r, s.h, vnoise(x * 0.0035 + 61, z * 0.0035 - 14)); // stand: which kind of wood grows here
-      if (!t) continue;
-      // autumn ground grows its own trees (seasons.js): the summer ones (and the mossy rocks) give way
-      if (t !== 'stonehead' && autumnAt(x, z) > hash2(wi * 5 + 1, wj * 3 - 7)) continue;
-      // winter: the woods stand as snowy firs (fewer of them), the rocks wear snow, the undergrowth sleeps; the
-      // desert's own things stay as they are
-      const wa = winterAt(x, z);
-      if (wa > 0.3) {
-        if (WINTER_KIND[t]) { if (hash2(wi * 11 - 3, wj * 7 + 5) < 0.3 * wa) continue; t = WINTER_KIND[t]; }
-        else if (WINTER_SLEEP.has(t) && wa > hash2(wi * 3 + 8, wj * 13 - 2)) continue;
+    for (let gj = 0; gj < gn; gj++) {
+      for (let gi = 0; gi < gn; gi++) {
+        const wi = cx * gn + gi, wj = cz * gn + gj;
+        const r = hash2(wi * 3 + 1, wj * 7 + 2);
+        if (r > 0.82) continue;
+        const x = (wi + hash2(wi, wj * 5 + 9)) * VEG_GRID, z = (wj + hash2(wi * 11 + 3, wj)) * VEG_GRID;
+        const s = sample(x, z), b = biome(s);
+        // landmarks: a rare colossal stone head somewhere in the dunes
+        let t = b === 'desert' && hash2(wi * 13 + 5, wj * 29 + 1) < 0.00005 && s.h < 30 ? 'stonehead'
+          : pickVegetation(b, r, s.h, vnoise(x * 0.0035 + 61, z * 0.0035 - 14)); // stand: which kind of wood grows here
+        if (!t) continue;
+        // autumn ground grows its own trees (seasons.js): the summer ones (and the mossy rocks) give way
+        if (t !== 'stonehead' && autumnAt(x, z) > hash2(wi * 5 + 1, wj * 3 - 7)) continue;
+        // winter: the woods stand as snowy firs (fewer of them), the rocks wear snow, the undergrowth sleeps; the
+        // desert's own things stay as they are
+        const wa = winterAt(x, z);
+        if (wa > 0.3) {
+          if (WINTER_KIND[t]) { if (hash2(wi * 11 - 3, wj * 7 + 5) < 0.3 * wa) continue; t = WINTER_KIND[t]; }
+          else if (WINTER_SLEEP.has(t) && wa > hash2(wi * 3 + 8, wj * 13 - 2)) continue;
+        }
+        (lists[t] || (lists[t] = [])).push(x, s.h - 0.15, z, hash2(wi + 77, wj - 31), wi, wj);
       }
-      (lists[t] || (lists[t] = [])).push(x, s.h - 0.15, z, hash2(wi + 77, wj - 31), wi, wj);
+      if ((gj & 3) === 3) yield;
     }
     const meshes = [], trees = new Map(), solids = [], dummy = this._dummy, col = this._col;
     for (const t in lists) {
@@ -179,43 +231,146 @@ export class ChunkManager {
           }
         }
       }
+      yield;
     }
-    return { meshes, trees, solids };
+    out.meshes = meshes; out.trees = trees; out.solids = solids;
   }
 
   drop(key) {
     const c = this.chunks.get(key);
     this.scene.remove(c.group);
     c.geo.dispose();
-    for (const m of c.meshes) { m.geometry.dispose(); m.dispose(); }
+    for (const m of c.meshes) disposeDressing(m);
     this.chunks.delete(key);
+  }
+
+  /** drop every chunk (and the one half made): the land changed under them (seasons.js), they are made again */
+  dropAll() {
+    for (const k of [...this.chunks.keys()]) this.drop(k);
+    this.job = null; this.queue = []; this.center = '';
+  }
+
+  /** chunks beyond the ring round your chunk (made ahead of you, or left behind) */
+  _outside(cx, cz) {
+    return !!this.center && (Math.abs(cx - this._ccx) > RADIUS || Math.abs(cz - this._ccz) > RADIUS);
   }
 
   /** queue chunks around (px,pz); sync builds everything immediately */
   update(px, pz, sync = false) {
+    // which way you are going: smoothed metres a frame (a jump of more than a chunk is not a way of going)
+    if (this._last && !sync) {
+      const dx = px - this._last[0], dz = pz - this._last[1];
+      if (Math.abs(dx) < CHUNK && Math.abs(dz) < CHUNK) { this._vx += (dx - this._vx) * 0.1; this._vz += (dz - this._vz) * 0.1; }
+    } else { this._vx = this._vz = 0; }
+    this._last = [px, pz];
     const ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK), key = ccx + ',' + ccz;
     if (key === this.center && !sync) return;
-    this.center = key;
+    this.center = key; this._ccx = ccx; this._ccz = ccz;
     for (const k of [...this.chunks.keys()]) {
       const [a, b] = k.split(',').map(Number);
       if (Math.abs(a - ccx) > RADIUS + 1 || Math.abs(b - ccz) > RADIUS + 1) this.drop(k);
     }
+    // a chunk half made that is now out of reach is let go
+    if (this.job && (sync || Math.abs(this.job.cx - ccx) > RADIUS + 1 || Math.abs(this.job.cz - ccz) > RADIUS + 1)) this.job = null;
+    // nearest first; at the same distance, the ones ahead of you before the ones behind
+    const sp = Math.hypot(this._vx, this._vz), hx = sp > 1e-4 ? this._vx / sp : 0, hz = sp > 1e-4 ? this._vz / sp : 0;
     this.queue = [];
     for (let j = -RADIUS; j <= RADIUS; j++) for (let i = -RADIUS; i <= RADIUS; i++) {
-      if (!this.chunks.has(ccx + i + ',' + (ccz + j))) this.queue.push([ccx + i, ccz + j, i * i + j * j]);
+      if (!this.chunks.has(ccx + i + ',' + (ccz + j))) this.queue.push([ccx + i, ccz + j, i * i + j * j - (i * hx + j * hz) * 0.5]);
     }
     this.queue.sort((a, b) => a[2] - b[2]);
-    if (sync) { for (const q of this.queue) this.build(q[0], q[1]); this.queue = []; }
+    if (sync) { for (const q of this.queue) if (!this.chunks.has(q[0] + ',' + q[1])) this.build(q[0], q[1]); this.queue = []; }
   }
 
-  /** build queued chunks a few at a time: at least one a frame, then more only while the frame's time allows
-   *  (a phone builds one; a quick computer two) — new ground comes in at the fogged edge, never all at once */
+  /** the chunks you will need after your next crossing, if you are on the move: those of the rings round the chunks
+   *  you may cross into next (east or west, north or south, or the corner between, as you are heading) that aren't
+   *  there yet, those you are heading most straight at first. All of them lie within the reach update() keeps. */
+  _ahead() {
+    const vx = this._vx, vz = this._vz, sp = Math.hypot(vx, vz);
+    if (sp < 0.03 || !this._last || !this.center) return null; // under ~2 m/s: nothing to get ahead of
+    const ccx = this._ccx, ccz = this._ccz, hx = vx / sp, hz = vz / sp;
+    const sx = hx > 0.1 ? 1 : hx < -0.1 ? -1 : 0, sz = hz > 0.1 ? 1 : hz < -0.1 ? -1 : 0;
+    let best = null, bd = Infinity;
+    for (let j = -R1; j <= R1; j++) for (let i = -R1; i <= R1; i++) {
+      // in the ring round one of the chunks next along: east/west, north/south or the corner
+      const inRing = (ox, oz) => (ox || oz) && Math.abs(i - ox) <= RADIUS && Math.abs(j - oz) <= RADIUS;
+      if (!(inRing(sx, 0) || inRing(0, sz) || inRing(sx, sz))) continue;
+      const x = ccx + i, z = ccz + j;
+      if (this.chunks.has(x + ',' + z) || (this.job && this.job.cx === x && this.job.cz === z)) continue;
+      const d = Math.max(Math.abs(i), Math.abs(j)) * 4 + (i * i + j * j) * 0.01 - (i * hx + j * hz);
+      if (d < bd) { bd = d; best = [x, z]; }
+    }
+    return best;
+  }
+
+  /** make queued chunks a slice at a time while the frame's time allows (a phone ~2.5 ms, a computer ~4 ms; a little
+   *  more while a whole row is still missing), and at least one slice a frame; no more than perFrame chunks finished
+   *  a frame. Once the ring round you is whole, the time left goes to the chunks ahead of you, so a crossing finds
+   *  them already made. */
   pump(perFrame = 2) {
-    const t0 = performance.now(), budget = touch ? 3 : 5;
-    for (let n = 0; n < perFrame && this.queue.length; n++) {
-      if (n > 0 && performance.now() - t0 > budget) break;
-      const q = this.queue.shift();
-      if (!this.chunks.has(q[0] + ',' + q[1])) this.build(q[0], q[1]);
+    const behind = this.queue.length > 2 * RADIUS + 1;
+    const t0 = performance.now(), budget = this.budget * (behind ? 1.25 : 1);
+    let done = 0, first = true;
+    while (done < perFrame) {
+      if (!first && performance.now() - t0 > budget) break;
+      if (!this.job) {
+        let q = null;
+        while (this.queue.length) { const c = this.queue.shift(); if (!this.chunks.has(c[0] + ',' + c[1])) { q = c; break; } }
+        if (!q) {
+          q = this._ahead();
+          if (!q || done > 0) break; // (ahead: only on a frame with nothing else made)
+        }
+        this.job = { cx: q[0], cz: q[1], it: this._make(q[0], q[1]) };
+      }
+      first = false;
+      if (this.job.it.next().done) { this.job = null; done++; }
+    }
+  }
+
+  /**
+   * Every kind of tree, bush and rock, built once out of sight so its shaders are ready before the first wood of
+   * that kind comes into view (from a glider, a whole new kind of forest can come in at once). First the programs
+   * for drawing them (compileFor, in the background where the browser can), then one copy of each stands for a few
+   * frames far under the ground, so the programs that draw their shadows get built too. Call once a frame until
+   * it is done; target: the render target the world is drawn into (post.js).
+   */
+  warm(renderer, camera, target = null) {
+    if (this._warm === 0) {
+      this._warm = 1;
+      const g = new THREE.Group(), dummy = this._dummy, col = this._col.setRGB(1, 1, 1), made = new Set();
+      dummy.position.set(camera.position.x, camera.position.y - 4000, camera.position.z); // under the ground, past every far plane
+      dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
+      for (const t in TYPES) {
+        for (const [geo, mat, tint] of TYPES[t]) {
+          const id = mat.uuid + (tint ? '+c' : '');
+          if (made.has(id)) continue; // the same material, tinted or not, is the same program
+          made.add(id);
+          const wrap = new THREE.BufferGeometry(); // as a chunk dresses it: the shared buffers plus a fade
+          wrap.setIndex(geo.index);
+          for (const name in geo.attributes) wrap.setAttribute(name, geo.attributes[name]);
+          wrap.setAttribute('aFade', new THREE.InstancedBufferAttribute(new Float32Array(1).fill(1), 1));
+          const im = new THREE.InstancedMesh(wrap, mat, 1);
+          im.frustumCulled = false;
+          im.castShadow = true;
+          if (mat.userData.depth) im.customDepthMaterial = mat.userData.depth;
+          im.setMatrixAt(0, dummy.matrix);
+          if (tint) im.setColorAt(0, col);
+          g.add(im);
+        }
+      }
+      this._warmGroup = g;
+      const next = () => { this._warm = 2; this._warmFrames = 3; };
+      compileFor(renderer, g, camera, this.scene, target).then(next, next);
+      return;
+    }
+    if (this._warm === 2) {
+      if (!this._warmGroup.parent) this.scene.add(this._warmGroup);
+      else if (--this._warmFrames <= 0) {
+        this.scene.remove(this._warmGroup);
+        for (const m of this._warmGroup.children) disposeDressing(m);
+        this._warmGroup = null;
+        this._warm = 3;
+      }
     }
   }
 
@@ -320,7 +475,14 @@ export class ChunkManager {
   cull(camera, px, pz, box = null, farCut = Infinity) {
     this._pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this._frustum.setFromProjectionMatrix(this._pm);
+    let shown = false;
     for (const c of this.chunks.values()) {
+      // made ahead of you: out of sight until you reach it; then into view one a frame (each one's buffers go up to
+      // the graphics card the first time it is drawn, so a whole row of them coming in at once would stall a frame)
+      if (c.ahead) {
+        if (shown || this._outside(c.cx, c.cz)) { c.group.visible = false; continue; }
+        c.ahead = false; shown = true;
+      }
       const dx = c.sphere.center.x - px, dz = c.sphere.center.z - pz;
       const dist = Math.hypot(dx, dz);
       c.group.visible = dist - c.sphere.radius < farCut && (this._frustum.intersectsSphere(c.sphere) || dist < c.sphere.radius + 60);

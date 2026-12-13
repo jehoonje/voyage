@@ -85,6 +85,8 @@ export function createPost(renderer) {
   return {
     resize,
     get scale() { return scale; },
+    /** where the world is drawn (shaders are built for it: warm.js) */
+    get target() { return rt; },
     setScale(k) { if (Math.abs(k - scale) < 0.001) return; scale = k; resize(); },
     /** dusk 0..1, night 0..1 drive the grade */
     render(scene, camera, time, dusk, night, aurora = 0) {
