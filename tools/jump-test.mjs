@@ -1,6 +1,6 @@
-// Headless checks for the flash jump (Lv.15): a second press in the air kicks you up again and flings you forward,
+// Headless checks for the flash jump (Lv.10): a second press in the air kicks you up again and flings you forward,
 // once per time off the ground, like a flash jump. Checked on the real player physics (src/physics.js) over the
-// real terrain, plus the level gate and its level-up notice (src/progress.js, src/i18n/ko.js).
+// real terrain, plus the level gate and its notice (src/progress.js, src/i18n/ko.js).
 //
 //   node tools/jump-test.mjs
 import { readFileSync } from 'node:fs';
@@ -12,16 +12,27 @@ let failed = 0;
 const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`); };
 
 /* ---------- the gate and its notice ---------- */
-const NOTE = 'Now you can double jump · press jump again in the air';
 const prog = readFileSync(new URL('../src/progress.js', import.meta.url), 'utf8'); // (progress.js wants a page to import)
 const lvlOf = (name) => Number((prog.match(new RegExp(`\\b${name} = (\\d+)`)) || [])[1]);
 const FLASH_LVL = lvlOf('FLASH_LVL'), GLIDE_LVL = lvlOf('GLIDE_LVL');
-ok('the flash jump opens at Lv.15', FLASH_LVL === 15);
+ok('the flash jump opens at Lv.10', FLASH_LVL === 10);
 ok('after the paraglider', FLASH_LVL > GLIDE_LVL, `Lv.${GLIDE_LVL}`);
-ok('reaching Lv.15 says so in the level-up notice', prog.includes(`st.lvl === FLASH_LVL ? tt('${NOTE}')`));
-ok('in Korean too', typeof KO[NOTE] === 'string' && KO[NOTE].includes('2단 점프'), KO[NOTE] || '(missing)');
+ok('opens with the higher jump (physics JUMP_LVL)', FLASH_LVL === JUMP_LVL);
+// its own notice: once per explorer, after the level-up that opens it, or on the next visit for one already past it
+const tell = prog.slice(prog.indexOf('function tellFlash'), prog.indexOf('function tellFlash') + 400);
+ok('reaching Lv.10 tells it (tellFlash after the level-ups)', /sfx\.play\('levelup'[^\n]*\n\s*\}\n\s*tellFlash\(\);/.test(prog));
+ok('told once: a flag, saved and loaded', tell.includes('if (st.flashTold || st.lvl < FLASH_LVL) return false;') && tell.includes('st.flashTold = true; dirty = true;')
+  && prog.includes('flashTold: st.flashTold') && prog.includes('st.flashTold = s.flashTold ??'));
+ok('old saves at Lv.15+ had it already: not told again; Lv.10–14: told', prog.includes('st.flashTold = s.flashTold ?? (s.lvl >= 15)'));
+ok('a fresh start forgets it', /st\.homeRestAt = 0; st\.flashTold = false;/.test(prog));
+ok('a notice the quiet start would drop is kept for later', tell.includes("if (toastFilter && !toastFilter('New move')) return false;"));
+ok('says how, for the hands in use', tell.includes("toast('New move', tt('Flash jump'), FLASH_HOW())"));
+for (const k of ['New move', 'Flash jump', 'Tap Jump again in the air to double jump', 'Press Space again in the air to double jump'])
+  ok(`"${k}" in Korean`, typeof KO[k] === 'string' && KO[k].length > 0, KO[k] || '(missing)');
+ok('the Korean how-to names the double jump', KO['Tap Jump again in the air to double jump'].includes('2단 점프') && KO['Press Space again in the air to double jump'].includes('스페이스'));
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-ok('the jump button only flashes from Lv.15', /!P\.grounded && progress\.state\.lvl >= FLASH_LVL && physics\.flash\(P\)/.test(main));
+ok('the quiet start lets it through, and a loaded save past Lv.10 is told', main.includes("k === 'Level up' || k === 'New move'") && main.includes('progress.tellFlash()'));
+ok('the jump button only flashes from Lv.10', /!P\.grounded && progress\.state\.lvl >= FLASH_LVL && physics\.flash\(P\)/.test(main));
 
 /* ---------- on the real physics: flat dry ground ---------- */
 let spot = null;

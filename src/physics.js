@@ -9,7 +9,7 @@ const G = 26, RADIUS = 0.35, JUMP_V = 9.5, HEAD = 1.72; // (the top of the head,
 const RATE = { ground: 9, brake: 12, air: 1.6, water: 3, flung: 0.35 }; // how fast velocity follows input (1/s)
 const SLIDE_FROM = 1.15; // grade (rise/run) where the ground starts pushing you down (~49°)
 const STICK = 0.6; // stay glued to downhill ground within this gap
-/** the flash jump (Lv.15, progress.FLASH_LVL): a second press in the air kicks you up again as hard as a first jump
+/** the flash jump (Lv.10, progress.FLASH_LVL): a second press in the air kicks you up again as hard as a first jump
  *  from the ground (+1.74 m) and flings you forward, once per time off the ground. (The paraglider waits until you
  *  are above where your own jumps reach: glider.js, P.jumpReach.) */
 export const FLASH_V = 9.5, FLASH_H = 8.5;
