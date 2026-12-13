@@ -1776,11 +1776,34 @@ function sounds(sky, dt) {
   }, true);
 }
 
+/* a menu item that can't be chosen yet (locked, waiting, full), pressed: a short "no" sound. The menus are all built
+   of .mi buttons (camp wheel, sea, rides, travel, home, cabin) plus the crafting list's Make buttons. pointerdown
+   reaches a disabled button where click does not; click is the backstop, and one press only ever sounds once. */
+{
+  const DENIED = '.mi, #craft .use, .use[data-make]';
+  let deniedAt = -1e9;
+  const denied = (e) => {
+    const b = e.target && e.target.closest && e.target.closest(DENIED);
+    if (!b || !b.disabled) return;
+    const now = performance.now();
+    if (now - deniedAt < 250) return;
+    deniedAt = now; sfx.play('menuDenied', { jitter: 0.03 }); buzz('light');
+  };
+  addEventListener('pointerdown', denied, { capture: true, passive: true });
+  addEventListener('click', denied, { capture: true, passive: true });
+}
+
 /* settings, from the gear beside the clock */
 {
   const btn = document.getElementById('setBtn'), menu = document.getElementById('setMenu'), terms = document.getElementById('terms');
-  const open = (on) => { menu.hidden = !on; btn.setAttribute('aria-expanded', String(on)); };
+  const open = (on) => {
+    if (on && menu.hidden) sfx.play('openSettings', { jitter: 0 }); // (only when it opens, not when it was open already)
+    menu.hidden = !on; btn.setAttribute('aria-expanded', String(on));
+  };
   btn.addEventListener('click', (e) => { e.stopPropagation(); open(menu.hidden); });
+  // the dimmed screen round the panel, and its ✕, put it away
+  menu.addEventListener('pointerdown', (e) => { if (e.target === menu && !document.body.classList.contains('tour-lock')) open(false); });
+  document.getElementById('setClose').addEventListener('click', (e) => { e.stopPropagation(); open(false); });
   addEventListener('pointerdown', (e) => { if (document.body.classList.contains('tour-lock')) return; if (!menu.hidden && !menu.contains(e.target) && !btn.contains(e.target)) open(false); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape') { open(false); terms.hidden = true; } });
   for (const b of menu.querySelectorAll('[data-setlang]')) {

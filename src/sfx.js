@@ -36,7 +36,10 @@ export const SOUNDS = {
   mine: { file: '14_mining_pick.mp3', vol: 0.5 },
   pluck: { file: '15_harvest_pluck.mp3', vol: 0.55 },
   levelup: { file: '16_levelup.mp3', vol: 0.5 },
-  flashJump: { file: '17_flash_jump.mp3', vol: 0.6 }, // the second jump in the air: a crisp pat! (tools/sfx-synth.py)
+  flashJump: { file: '17_flash_jump.mp3', vol: 0.6 }, // the second jump in the air: a deep, punchy pat!
+  statUp: { file: '18_stat_up.mp3', vol: 0.55 }, // your stats go up: a new terrain's perk, a buff from food, rest or coffee
+  menuDenied: { file: '19_menu_denied.mp3', vol: 0.5 }, // a menu item that can't be chosen yet, pressed
+  openSettings: { file: '20_open_settings.mp3', vol: 0.55 }, // the settings screen opening
 };
 // the place ambiences: very soft, a bed under everything, slow to come and go
 for (const n of ['beach', 'beach-rainny', 'forest', 'forest-night', 'forest-rainy', 'grassfield', 'grassfield-night', 'grassfield-rainny',

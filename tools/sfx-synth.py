@@ -79,29 +79,3 @@ swim = body + trickle + bub
 swim = band(swim, hi=5000, order=2, zero_phase=True)
 write(level(swim, -30), '07_swim_loop.mp3')
 
-# ---------------------------------------------------------------- flash jump (17_flash_jump.mp3)
-# The second jump in the air (Lv.15): a crisp "pat!" — a bright snap of air with a short pop under it — then a
-# quick airy zip upward and a faint glint on top. ~0.42 s, everything synthesised here (own rng, so the two
-# sounds above come out the same as before).
-rng2 = np.random.default_rng(15)
-D = 0.42
-t = np.arange(int(SR * D)) / SR
-on = lambda ms: np.minimum(1, t / (ms / 1000))  # a fade-in over ms, so nothing clicks
-# the snap: bright noise, gone in ~15 ms
-snap = band(rng2.standard_normal(t.size), 2200, 9000, order=2) * np.exp(-t / 0.012) * on(1.2)
-# the pop under it: a short tone falling fast (1.5 kHz → 0.5 kHz in 40 ms)
-f = 500 + 1000 * np.exp(-t / 0.018)
-pop = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.03) * on(1.0) * 0.55
-# the zip: noise through a band that sweeps up as you are flung, swelling in and dying away
-z = rng2.standard_normal(t.size)
-zip_ = np.zeros(t.size)
-for lo, hi, a, b in [(700, 1400, 0.03, 0.10), (1200, 2600, 0.07, 0.17), (2000, 4200, 0.12, 0.25), (3200, 6500, 0.18, 0.34)]:
-    seg = band(z, lo, hi, order=2)
-    w = np.clip((t - a) / (b - a), 0, 1)
-    zip_ += seg * np.sin(np.pi * w) ** 2
-zip_ *= 0.32 * np.exp(-np.maximum(0, t - 0.15) / 0.12)
-# a faint glint: two high partials, ringing briefly
-glint = (np.sin(2 * np.pi * 2650 * t) + 0.6 * np.sin(2 * np.pi * 3980 * t)) * np.exp(-np.maximum(0, t - 0.01) / 0.09) * on(8) * 0.07
-flash = snap + pop + zip_ + glint
-flash *= np.minimum(1, (D - t) / 0.04)  # round off the end
-write(level(flash, -20), '17_flash_jump.mp3')

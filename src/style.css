@@ -1038,10 +1038,23 @@ body:has(#campMenu:not([hidden])) :is(#actFold,#radarFold){visibility:hidden}
 #setBtn::after{content:"";position:absolute;inset:-10px}
 #setBtn svg{width:17px;height:17px;fill:none;stroke:#fff;stroke-width:2;stroke-linejoin:round;filter:drop-shadow(1px 1px 0 #000) drop-shadow(-1px -1px 0 #000)}
 #setBtn[aria-expanded="true"] svg{stroke:var(--amber)}
-#setMenu{right:calc(var(--edge) + var(--sr));top:calc(var(--edge) + 26px + var(--st));z-index:30;width:min(300px,calc(100vw - 24px));box-sizing:border-box;padding:0 0 6px;
-  max-height:calc(100dvh - var(--edge) - 40px - var(--st) - var(--sb));overflow-y:auto;overscroll-behavior:contain;
-  background:rgba(10,10,10,.92);border-top:3px solid var(--amber);box-shadow:0 8px 24px rgba(0,0,0,.45);font-size:14px;color:#fff;text-shadow:none}
+/* settings: a screen of its own over the game (like a pause menu): the world dimmed and softened behind, the
+   panel in the middle, in the panel's own look */
+#setMenu{position:fixed;inset:0;z-index:39;display:grid;place-items:center;box-sizing:border-box;
+  padding:calc(16px + var(--st)) calc(16px + var(--sr)) calc(16px + var(--sb)) calc(16px + var(--sl, 0px));
+  background:rgba(4,4,4,.62);-webkit-backdrop-filter:blur(6px) saturate(.8);backdrop-filter:blur(6px) saturate(.8);
+  font-size:14px;color:#fff;text-shadow:none;pointer-events:auto;animation:smIn .18s ease-out}
 #setMenu[hidden]{display:none}
+@keyframes smIn{from{opacity:0}to{opacity:1}}
+.sm-panel{position:relative;width:min(460px,100%);max-height:100%;box-sizing:border-box;padding:0 0 10px;overflow-y:auto;overscroll-behavior:contain;
+  background:rgba(10,10,10,.94);border-top:3px solid var(--amber);box-shadow:0 18px 48px rgba(0,0,0,.6);animation:smUp .22s cubic-bezier(.2,.8,.3,1)}
+@keyframes smUp{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
+.sm-head{display:flex;align-items:center;justify-content:space-between;padding:16px 10px 6px 16px}
+.sm-head h2{margin:0;font:400 26px/1 var(--display);letter-spacing:.01em}
+#setClose{width:40px;height:40px;padding:0;border:0;background:none;cursor:pointer;display:grid;place-items:center}
+#setClose svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round}
+#setClose:hover svg,#setClose:focus-visible svg{stroke:var(--amber)}
+@media (prefers-reduced-motion:reduce){#setMenu,.sm-panel{animation:none}}
 /* the panel's three tabs: Settings · Friends · My info */
 .sm-tabs{position:sticky;top:0;z-index:1;display:flex;background:#0a0a0a;border-bottom:1px solid rgba(255,255,255,.12)}
 .sm-tabs button{position:relative;flex:1;height:42px;padding:0 4px;border:0;background:none;color:rgba(255,255,255,.55);font:400 14px/1 var(--display);cursor:pointer}

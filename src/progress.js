@@ -186,6 +186,14 @@ export function createProgress() {
   }
   const areaKm2 = () => (st.cells.size * CELL * CELL) / 1e6;
 
+  /** your stats just went up (a new terrain's perk, a buff): its sound, once for a burst (coffee gives two buffs at once) */
+  let statAt = -1e9;
+  function statUp() {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - statAt < 800) return;
+    statAt = now; sfx.play('statUp', { jitter: 0 });
+  }
+
   function gain(n) {
     st.xp += n; dirty = true;
     while (st.xp >= need(st.lvl)) {
@@ -241,6 +249,7 @@ export function createProgress() {
       const left = cur && cur.until > now ? cur.until - now : 0;
       st.buffs[kind] = { k: Math.max(k, cur && left ? cur.k : 0), until: now + Math.max(left, secs * 1000) };
       dirty = true;
+      statUp();
     },
     /** current strength of a buff (0 if none), and ms left */
     buff(kind) { const b = st.buffs[kind]; const left = b ? b.until - serverNow() : 0; return left > 0 ? { k: b.k, left } : { k: 0, left: 0 }; },
@@ -361,6 +370,7 @@ export function createProgress() {
           st.biomes.add(b); refreshPerks();
           if (!home) askFirst(rk).then((r) => {
             const first = !!(r && r.first && !r.again);
+            statUp();
             toast('New terrain', tt(BIOME_NAME[b]), tt(PERKS[b].text) + (first ? ' · ' + tt('found first') : '') + ` · +${TERRAIN_XP + (first ? FIRST_XP : 0)} XP`);
             gain(TERRAIN_XP + (first ? FIRST_XP : 0));
           });
