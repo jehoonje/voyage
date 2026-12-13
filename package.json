@@ -13,7 +13,7 @@
     "test:mines": "node tools/mines-test.mjs",
     "test:craft": "node tools/crafting-test.mjs",
     "test:assets": "node tools/assets-test.mjs",
-    "test:ruins": "node tools/ruins-test.mjs",
+    "test:ruins": "node tools/ruins-test.mjs && node tools/rune-fx-test.mjs",
     "test:lookouts": "node tools/lookouts-test.mjs",
     "test:presence": "node tools/presence-test.mjs",
     "test:landmarks": "node tools/landmarks-test.mjs",
