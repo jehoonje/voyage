@@ -238,15 +238,6 @@ body:has(.menu:not([hidden])) #ctxBtn{opacity:0;pointer-events:none}
 .dlg-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .dlg-row button{height:44px;border-radius:12px;border:1px solid var(--line-2);background:transparent;font-size:15px;cursor:pointer}
 .dlg-row .ok{background:linear-gradient(180deg,var(--amber),var(--amber-deep));color:var(--amber-ink);border:0;font-weight:700}
-#stars{left:50%;top:50%;transform:translate(-50%,-50%);z-index:28;width:min(540px,calc(100vw - 28px));box-sizing:border-box;padding:14px;border-radius:20px;
-  background:rgba(8,12,24,.92);border:1px solid var(--line);display:flex;flex-direction:column;gap:10px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-#starCv{width:100%;height:auto;display:block;border-radius:12px;background:#04060f}
-.st-txt{display:flex;flex-direction:column;gap:3px;text-align:center}
-.st-txt b{font-family:var(--display);font-size:22px}
-.st-txt small{font-size:13px;color:var(--ink-2);line-height:1.45}
-#stCount{color:var(--amber)!important;letter-spacing:.04em}
-#stClose{align-self:center;height:40px;padding:0 18px;border-radius:20px;border:1px solid var(--line-2);background:rgba(255,255,255,.08);font-size:14px;cursor:pointer}
-#stClose kbd{margin-left:6px}
 @media (pointer:coarse){#stClose kbd{display:none}}
 
 /* ---------- the map ---------- */
@@ -743,10 +734,6 @@ body:has(#fishMeter:not([hidden])) #place{visibility:hidden}
 .dlg input{border-radius:0;border:2px solid rgba(255,255,255,.28)}
 .dlg-row button{border-radius:0;border:2px solid #fff;font-family:var(--display);font-size:16px}
 .dlg-row .ok{background:var(--amber);color:#0a0a0a;border-color:var(--amber)}
-#stars{border-radius:0;border:0;border-top:3px solid var(--amber);background:rgba(8,10,16,.94)}
-#starCv{border-radius:0}
-.st-txt b{font-family:var(--display);font-size:24px}
-#stClose{border-radius:0;border:2px solid #fff;background:none;font-family:var(--display);font-size:15px}
 #names .name{border-radius:0;background:rgba(10,10,10,.62);font-weight:700}
 #names .name.say{background:var(--amber);color:#0a0a0a}
 
@@ -1701,7 +1688,33 @@ body.watching .hud{visibility:hidden}
 .wb-acts{display:flex;gap:8px}
 .wb-acts button{height:44px;padding:0 18px;white-space:nowrap;border:2px solid #fff;background:rgba(10,10,10,.6);color:#fff;font:400 15px/1 var(--display);cursor:pointer}
 .wb-acts .wb-next{background:var(--amber);border-color:var(--amber);color:#0a0a0a}
-#stWatch{align-self:center;margin-top:6px;height:40px;padding:0 18px;border:2px solid var(--amber);background:var(--amber);color:#0a0a0a;font-family:var(--display);font-size:15px;cursor:pointer}
+/* the camp telescope: a wide round glass (much wider than the rifle's scope), the rest of the screen the dark of the
+   barrel; the sky in it is the 3D world's (starglass.js). Nothing here takes a touch but the two buttons, so a drag
+   anywhere swings the glass */
+#stars{position:fixed;inset:0;z-index:28;--r:min(48vw,48vh);pointer-events:none;animation:st-in .5s ease-out}
+#stars[hidden]{display:none}
+@keyframes st-in{from{opacity:0}to{opacity:1}}
+#stars .st-glass{position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,rgba(0,0,0,0) 0,rgba(0,0,0,0) calc(var(--r) - 26px),rgba(4,5,10,.6) calc(var(--r) - 3px),#2c2010 var(--r),#5a4422 calc(var(--r) + 3px),#08080a calc(var(--r) + 9px),#050507 100%)}
+#stars .st-glass::after{content:"";position:absolute;left:50%;top:50%;width:calc(var(--r) * 2);height:calc(var(--r) * 2);transform:translate(-50%,-50%);border-radius:50%;
+  box-shadow:inset 0 0 60px 14px rgba(0,0,0,.5);background:radial-gradient(circle at 36% 30%,rgba(170,200,255,.05),rgba(0,0,0,0) 50%)}
+#stars .st-ret{position:absolute;left:50%;top:50%;width:calc(var(--r) * 2);height:calc(var(--r) * 2);transform:translate(-50%,-50%);overflow:visible}
+#stars .st-lock{stroke:rgba(255,226,170,.22);transition:stroke .3s,stroke-width .3s}
+#stars.near .st-lock{stroke:rgba(255,226,170,.5)}
+#stars.found .st-lock{stroke:rgba(150,205,255,.75);stroke-width:1}
+#stars .st-count{position:absolute;left:50%;top:calc(50% - var(--r) + 14px);transform:translateX(-50%);font:400 13px/1 var(--display);letter-spacing:.06em;color:var(--amber);text-shadow:0 0 6px #000;white-space:nowrap}
+#stars .st-txt{position:absolute;left:50%;top:calc(50% + var(--r) * .6);transform:translate(-50%,8px);display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;
+  width:calc(var(--r) * 1.5);opacity:0;transition:opacity .5s,transform .5s;text-shadow:0 0 8px #000,0 0 3px #000}
+#stars.found .st-txt{opacity:1;transform:translate(-50%,0)}
+#stars .st-txt b{font:400 26px/1.1 var(--display);color:#eaf3ff;letter-spacing:.02em}
+#stars .st-txt small{font-size:13px;line-height:1.4;color:rgba(225,236,255,.85)}
+#stars .st-hint{position:absolute;left:50%;top:calc(50% + var(--r) * .72);transform:translateX(-50%);margin:0;font-size:12px;color:rgba(255,255,255,.62);text-shadow:0 0 6px #000;white-space:nowrap;transition:opacity .3s}
+#stars.found .st-hint{opacity:0}
+#stars button{pointer-events:auto;cursor:pointer;-webkit-user-select:none;user-select:none}
+#stClose{position:absolute;right:calc(18px + var(--sr,0px));top:calc(18px + var(--st,0px));height:42px;padding:0 16px;border:2px solid rgba(255,255,255,.7);background:rgba(10,10,10,.55);color:#fff;font:400 15px/1 var(--display)}
+#stClose kbd{margin-left:6px}
+#stWatch{position:absolute;left:calc(18px + var(--sl,0px));bottom:calc(18px + var(--sb,0px));height:42px;padding:0 16px;border:2px solid var(--amber);background:rgba(10,10,10,.55);color:var(--amber);font:400 15px/1 var(--display)}
+body.watching #stars{display:none}
+body.observing :is(#leftStack,#stats,.act-btn,#ctxBtn,#ctxAlt,#joy,#bagBtn,#radioBtn,#radioNow,#mapBtn,#place,#names,#actFold,#compassView,#tour,#minimap){visibility:hidden!important}
 
 #mapOnline .mo-sep{width:1px;height:14px;margin:0 2px;background:rgba(255,255,255,.25)}
 
