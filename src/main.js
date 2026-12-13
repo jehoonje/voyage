@@ -367,11 +367,10 @@ function updateLamp(dt) {
   hero.lanternHold(lamp.k);
   env.setLamp(lamp.k);
 }
-const GRAPPLE_ICON = '<svg viewBox="0 0 40 40" aria-hidden="true"><rect x="9" y="17" width="17" height="8" rx="2" fill="#2d3136"/><rect x="12" y="24" width="6" height="11" rx="2" fill="#7a4a2a"/><circle cx="17" cy="21" r="5" fill="none" stroke="#d9d2bf" stroke-width="2"/><path d="M26 21h5M31 21l4-5M31 21l4 5M31 21l5 0" stroke="#b8bec4" stroke-width="2" stroke-linecap="round"/></svg>';
 function gearOwned() {
-  const hook = grappleOwned() ? [{ id: 'grapple', name: 'Grapple Hook', desc: 'Shoot a line into a tree and be hauled to it · from tree to tree in the air', icon: GRAPPLE_ICON,
+  const hook = grappleOwned() ? [{ id: 'grapple', name: GEAR.grapple.name, desc: GEAR.grapple.text, icon: GEAR_ICON.grapple,
     use: grappleWorn ? 'Worn · double-tap to take it off' : 'Double-tap to put it on' }] : [];
-  return hook.concat(GEAR_ORDER.filter((id) => crafting.has(id)).map((id) => ({ id, name: GEAR[id].name, desc: GEAR[id].text, icon: GEAR_ICON[id], use: id === 'compass' ? 'Double-tap to take it out' : id === 'lantern' ? 'Double-tap to light it for 2 minutes' : '' })));
+  return hook.concat(GEAR_ORDER.filter((id) => id !== 'grapple' && crafting.has(id)).map((id) => ({ id, name: GEAR[id].name, desc: GEAR[id].text, icon: GEAR_ICON[id], use: id === 'compass' ? 'Double-tap to take it out' : id === 'lantern' ? 'Double-tap to light it for 2 minutes' : '' })));
 }
 const compassView = createCompassView({
   getView: () => {
@@ -418,10 +417,11 @@ bots.setRafts(raft); // a bot may hop on your raft now and then
 fishing.setBoat(raft); // and you can fish from one lying still
 models.onWaiting((n) => { let on = false; try { on = started; } catch { /* not yet */ } appWaiting(on ? n : 0); }); // a model the game waits on: a small note in the app
 // the grapple (Lv.20): a wire into a tree ahead, hauled to it, from tree to tree in the air (grapple.js)
-/* the grapple hook is a piece of gear (for now the team's alone: admin.js), worn or not from the bag with a
-   double tap; worn, its button sits over Run */
+/* the grapple hook is a piece of gear: made at the workbench from Lv.10 (crafting.js: 30 iron ore, 10 wood), and the
+   team always has one (admin.js); worn or not from the bag with a double tap; worn, its button sits over Run */
 const GRAPPLE_WORN = 'echo-grapple-worn';
-const grappleOwned = () => !NET_LOCAL ? store.mode === 'account' && isAdmin(store.uid) : DEBUG.has('grapple');
+const madeGrapple = () => { try { return crafting.has('grapple'); } catch { return false; } }; // (crafting is set up a little further down)
+const grappleOwned = () => madeGrapple() || (!NET_LOCAL ? store.mode === 'account' && isAdmin(store.uid) : DEBUG.has('grapple'));
 let grappleWorn = (() => { try { return localStorage.getItem(GRAPPLE_WORN) === '1'; } catch { return false; } })();
 function wearGrapple(on) {
   grappleWorn = !!on;
@@ -463,7 +463,7 @@ function paintCamPrefs() {
   if (note) note.hidden = !driverView.on;
 }
 // gear made from what you bring back (see crafting.js), and the mines that ask whether you carry it
-const crafting = createCrafting({ progress, P, build: work, onMade: (id) => { if (id === 'lantern') hero.lanternBoost(crafting.bonus('lantern')); inventory.refresh(); } });
+const crafting = createCrafting({ progress, P, build: work, onMade: (id) => { if (id === 'lantern') hero.lanternBoost(crafting.bonus('lantern')); if (id === 'grapple' && !grappleWorn) wearGrapple(true); inventory.refresh(); } }); // (a new grapple goes straight on)
 if (crafting.has('lantern')) hero.lanternBoost(crafting.bonus('lantern'));
 // mines in the mountains: a timbered mouth, a stone tunnel and seams of ore to work (see mines.js)
 const mines = createMines({ scene, world, P, progress, fx, hero, hasGear: (id) => crafting.has(id) });
