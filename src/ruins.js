@@ -85,7 +85,7 @@ function touchPose(u) {
   };
 }
 
-export function createRuins({ scene, world, P, progress, fx }) {
+export function createRuins({ scene, world, P, progress, fx, onLit = null }) {
   const group = new THREE.Group();
   scene.add(group);
   const built = new Map();
@@ -274,6 +274,7 @@ export function createRuins({ scene, world, P, progress, fx }) {
           r.step++;
           r.runes[i].material = M.runeOn;
           fx.sparkle(act.node.x, act.node.y + 0.2, act.node.z, 6, 0x9ff0da);
+          if (onLit) onLit(r, r.step, r.runes.length); // the great light over the altar (runeFx.js)
           if (r.step >= r.runes.length) {
             solved.set(r.key, Date.now());
             r.prize.visible = true;
