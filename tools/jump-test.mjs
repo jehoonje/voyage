@@ -102,18 +102,21 @@ if (spot) {
 const { SOUNDS } = await import('../src/sfx.js');
 import { existsSync } from 'node:fs';
 ok('the flash jump has its own sound', SOUNDS.flashJump && existsSync(new URL('../public/assets/sfx/' + SOUNDS.flashJump.file, import.meta.url)), SOUNDS.flashJump && SOUNDS.flashJump.file);
-ok('the jump button plays it with the small burst', /sfx\.play\('flashJump'[^\n]*fx\.flash\(/.test(main));
+ok('the jump button plays it with the burst', /sfx\.play\('flashJump'[^\n]*fx\.flash\(/.test(main));
 {
   const THREE = await import('three');
   const { createFx } = await import('../src/fx.js');
   const scene = new THREE.Scene(), fx = createFx(scene), before = scene.children.filter((m) => m.visible).length;
   fx.flash(0, 0, 0, 1, 0);
+  for (let i = 0; i < 8; i++) fx.update(1 / 60); // (the second ring waits a beat)
   const lit = scene.children.filter((m) => m.visible);
-  const ring = lit.find((m) => m.geometry.type === 'RingGeometry');
-  ok('the burst is small: one ring and a handful of streaks', ring && lit.length - before <= 6, `${lit.length - before} pieces`);
-  for (let i = 0; i < 30; i++) fx.update(1 / 60);
-  ok('it is over in about a quarter of a second', scene.children.filter((m) => m.visible).length === before);
-  ok('the ring stays under a metre and a half across', ring.geometry.parameters.outerRadius * 2 * 1.8 < 1.6);
+  const rings = lit.filter((m) => m.isMesh), puffs = lit.filter((m) => m.isSprite);
+  ok('a burst of vapour: two rings opening under your feet, a flash and puffs blown out', rings.length === 2 && puffs.length >= 10 && puffs.length <= 16, `${rings.length} rings · ${puffs.length} sprites`);
+  ok('drawn soft (no hard edges): see-through, never writing depth', lit.every((m) => m.material.transparent && m.material.depthWrite === false));
+  let widest = 0;
+  for (let i = 0; i < 60; i++) { fx.update(1 / 60); for (const m of scene.children) if (m.visible && m.isMesh) widest = Math.max(widest, m.scale.x); }
+  ok('the ring stays under about 2.6 m across', widest <= 2.61 && widest > 1.5, `${widest.toFixed(2)} m`);
+  ok('it is all gone in well under a second', scene.children.filter((m) => m.visible).length === before);
 }
 const glider = readFileSync(new URL('../src/glider.js', import.meta.url), 'utf8');
 ok('the paraglider never opens at the top of your own jump', glider.includes('Math.max(DEPLOY_CLEAR, (P.jumpReach || 0) + 0.8)') && /P\.jumpReach = jumpReach\(P\.jumpH, progress\.state\.lvl >= FLASH_LVL\)/.test(main));

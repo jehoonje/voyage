@@ -1804,6 +1804,7 @@ const SOCIAL = new Set(['friends', 'me']);
   const open = (on) => {
     if (on && menu.hidden) sfx.play('openSettings', { jitter: 0 }); // (only when it opens, not when it was open already)
     menu.hidden = !on; btn.setAttribute('aria-expanded', String(on));
+    sfx.muffle(on); radio.muffle(on); // the world outside goes far off and muffled while you are in the settings
   };
   btn.addEventListener('click', (e) => { e.stopPropagation(); open(menu.hidden); });
   // the dimmed screen round the panel, and its ✕, put it away
@@ -1899,7 +1900,7 @@ const SOCIAL = new Set(['friends', 'me']);
     const paint = () => { const v = Math.round(sfx[key] * 100); el.value = v; num.textContent = v + '%'; el.style.setProperty('--v', v + '%'); };
     paint();
     el.addEventListener('input', () => { sfx[key] = el.value / 100; paint(); });
-    if (sample) el.addEventListener('change', () => sfx.play(sample, { jitter: 0 })); // let go: a sound at the new level
+    if (sample) el.addEventListener('change', () => sfx.play(sample, { jitter: 0, ui: true })); // let go: a sound at the new level (clear, not muffled)
   }
   // vibration: only in the iOS app
   const hap = document.getElementById('setHap');

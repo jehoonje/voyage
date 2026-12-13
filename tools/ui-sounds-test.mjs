@@ -72,5 +72,13 @@ ok('the background (menu music and place ambiences) has its own switch and level
 ok('the effects have a level as well as their switch', /get sfxVolume\(\)/.test(sx) && /fxLevel = \(\) => \(on \? MASTER \* sfxVol : 0\)/.test(sx));
 ok('all four are remembered on this device', ['echo-sfx-off', 'echo-bg-off', 'echo-sfx-vol', 'echo-bg-vol'].every((k) => sx.includes(k)));
 
+/* ---------- in the settings, the world sounds far off ---------- */
+ok('opening or closing settings muffles or clears the world (effects, places, radio)', /sfx\.muffle\(on\); radio\.muffle\(on\);/.test(main));
+ok('muffled: quieter and the highs cut (a low-pass), gliding in', /MUFFLE_GAIN = 0\.4, MUFFLE_HZ = 600/.test(sx) && /world\.frequency\.setTargetAtTime\(muffled \? MUFFLE_HZ : 20000/.test(sx));
+ok('the effects and the place sounds both pass through it', /master\.connect\(world\)/.test(sx) && /ambBus\.connect\(world\)/.test(sx));
+ok('the settings screen\'s own sounds stay clear', SOUNDS.openSettings.ui && SOUNDS.menuDenied.ui && /connect\(S\.ui \|\| ui \? uiBus : master\)/.test(sx) && /sfx\.play\(sample, \{ jitter: 0, ui: true \}\)/.test(main));
+const rd = read('src/radio.js');
+ok('the radio too, through a low-pass of its own', /muffle\(v\) \{/.test(rd) && /vol\.connect\(filt\)\.connect\(ac\.destination\)/.test(rd));
+
 console.log(failed ? `\n${failed} FAILED` : '\nall interface-sound checks passed');
 process.exit(failed ? 1 : 0);

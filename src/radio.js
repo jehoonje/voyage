@@ -41,6 +41,9 @@ const KEY = 'echo-radio';
 
 import { createStreamPlayer } from './radioStream.js';
 
+/** muffled (Settings open): what's left of the radio — its level, and the low-pass's corner */
+const MUFFLE_GAIN = 0.45, MUFFLE_HZ = 650;
+
 export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
   const $ = (id) => document.getElementById(id);
   const wheel = $('radioWheel'), btn = $('radioBtn'), nowEl = $('radioNow');
@@ -70,14 +73,16 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
   let on = false, byRide = false, status = 'off', tuneT = 0;
 
   /* the audio context: the stream's pieces and the static while tuning */
-  let ac = null, hiss = null;
+  let ac = null, hiss = null, filt = null, muffled = false; // filt: the low-pass the settings screen closes (muffle)
   function ctx() {
-    if (ac && ac.state === 'closed') { ac = null; vol = null; hiss = null; } // gone for good (the system took it): a new one
+    if (ac && ac.state === 'closed') { ac = null; vol = null; hiss = null; filt = null; } // gone for good (the system took it): a new one
     if (!ac) {
       try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older Safari */ } // play through the silent switch, like a music app
       const AC = window.AudioContext || window.webkitAudioContext;
       try { ac = new AC({ latencyHint: 'playback', sampleRate: 44100 }); } catch { ac = new AC(); } // most stations are 44.1 kHz: no resampling
-      vol = ac.createGain(); vol.gain.value = prefs.vol; vol.connect(ac.destination);
+      vol = ac.createGain(); vol.gain.value = prefs.vol * (muffled ? MUFFLE_GAIN : 1);
+      filt = ac.createBiquadFilter(); filt.type = 'lowpass'; filt.Q.value = 0.7; filt.frequency.value = muffled ? MUFFLE_HZ : 20000;
+      vol.connect(filt).connect(ac.destination);
     }
     wake();
     return ac;
@@ -101,8 +106,9 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
     for (const ev of ['pointerdown', 'touchend', 'keydown']) addEventListener(ev, () => { if (on || hiss) wake(); }, { capture: true, passive: true });
   }
   function setVolume() {
-    if (direct) direct.volume = useStream ? 1 : prefs.vol;
-    if (vol) vol.gain.setTargetAtTime(prefs.vol, ac.currentTime, 0.05);
+    const k = muffled ? MUFFLE_GAIN : 1;
+    if (direct) direct.volume = useStream ? 1 : prefs.vol * k;
+    if (vol) vol.gain.setTargetAtTime(prefs.vol * k, ac.currentTime, 0.05);
     if (hiss) hiss.g.gain.value = 0.12 * prefs.vol;
     const note = $('rwVolNote');
     if (note) note.hidden = !(useStream && on && via === 'element');
@@ -391,6 +397,13 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
 
   return {
     STATIONS,
+    /** the settings screen is open: the radio sounds as if from the next room (quieter, the highs gone) */
+    muffle(v) {
+      if (muffled === !!v) return;
+      muffled = !!v;
+      setVolume();
+      if (filt && ac) { const t = ac.currentTime; filt.frequency.cancelScheduledValues(t); filt.frequency.setTargetAtTime(muffled ? MUFFLE_HZ : 20000, t, muffled ? 0.06 : 0.12); }
+    },
     get on() { return on; },
     get station() { return STATIONS[prefs.st]; },
     get status() { return status; },

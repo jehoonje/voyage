@@ -38,8 +38,8 @@ export const SOUNDS = {
   levelup: { file: '16_levelup.mp3', vol: 0.5 },
   flashJump: { file: '17_flash_jump.mp3', vol: 0.18 }, // the second jump in the air: a deep, punchy pat! (at 30 %: it is a loud file)
   statUp: { file: '18_stat_up.mp3', vol: 0.55 }, // your stats go up: a new terrain's perk, a buff from food, rest or coffee
-  menuDenied: { file: '19_menu_denied.mp3', vol: 0.5 }, // a menu item that can't be chosen yet, pressed
-  openSettings: { file: '20_open_settings.mp3', vol: 0.55 }, // the settings screen opening
+  menuDenied: { file: '19_menu_denied.mp3', vol: 0.5, ui: true }, // a menu item that can't be chosen yet, pressed
+  openSettings: { file: '20_open_settings.mp3', vol: 0.55, ui: true }, // the settings screen opening
 };
 // the place ambiences: very soft, a bed under everything, slow to come and go
 for (const n of ['beach', 'beach-rainny', 'forest', 'forest-night', 'forest-rainy', 'grassfield', 'grassfield-night', 'grassfield-rainny',
@@ -54,6 +54,8 @@ const KEY = 'echo-sfx-off';
 // switched and levelled apart; each level 0..1 scales its bus
 const BG_KEY = 'echo-bg-off', SFX_VOL_KEY = 'echo-sfx-vol', BG_VOL_KEY = 'echo-bg-vol';
 const isBg = (name) => name.startsWith('amb:');
+/** muffled (Settings open): the world's sounds as if through a wall — this much of their level, the highs cut here */
+const MUFFLE_GAIN = 0.4, MUFFLE_HZ = 600;
 
 /** a short silent WAV, as a blob URL (for the iOS unlock below) */
 function silentWav() {
@@ -81,7 +83,7 @@ function seam(b) {
 
 function createSfx() {
   const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
-  let ctx = null, master = null, ambBus = null, on = true, bgOn = true, sfxVol = 1, bgVol = 1, listener = { x: 0, z: 0 };
+  let ctx = null, master = null, ambBus = null, uiBus = null, world = null, duck = null, muffled = false, on = true, bgOn = true, sfxVol = 1, bgVol = 1, listener = { x: 0, z: 0 };
   const buffers = new Map(), loading = new Map(), beds = new Map();
   // menu music: one <audio> per track, routed through Web Audio so its level can be set (and faded) everywhere,
   // iPhones included (they ignore an <audio>'s own volume)
@@ -121,6 +123,7 @@ function createSfx() {
     if (!ctx) return;
     const t = ctx.currentTime;
     master.gain.setTargetAtTime(fxLevel(), t, 0.08);
+    uiBus.gain.setTargetAtTime(fxLevel(), t, 0.08);
     ambBus.gain.setTargetAtTime(ambLevel(), t, 0.08);
     musicBus.gain.setTargetAtTime(musicLevel(), t, 0.08);
   }
@@ -149,8 +152,14 @@ function createSfx() {
     if (on || bgOn) playbackSession();
     if (!ctx) {
       try { ctx = new AC(); } catch { return; }
-      master = ctx.createGain(); master.gain.value = fxLevel(); master.connect(ctx.destination);
-      ambBus = ctx.createGain(); ambBus.gain.value = ambLevel(); ambBus.connect(ctx.destination); // the place ambiences
+      // the world's sounds (effects and place ambiences) go through a low-pass and a level of their own, so the settings
+      // screen can make them sound far off and muffled (muffle); the screen's own sounds (S.ui) go round it, clear
+      world = ctx.createBiquadFilter(); world.type = 'lowpass'; world.Q.value = 0.7; world.frequency.value = muffled ? MUFFLE_HZ : 20000;
+      duck = ctx.createGain(); duck.gain.value = muffled ? MUFFLE_GAIN : 1;
+      world.connect(duck).connect(ctx.destination);
+      master = ctx.createGain(); master.gain.value = fxLevel(); master.connect(world);
+      ambBus = ctx.createGain(); ambBus.gain.value = ambLevel(); ambBus.connect(world); // the place ambiences
+      uiBus = ctx.createGain(); uiBus.gain.value = fxLevel(); uiBus.connect(ctx.destination);
       musicBus = ctx.createGain(); musicBus.gain.value = musicLevel(); musicBus.connect(ctx.destination);
       for (const name in SOUNDS) if (!SOUNDS[name].lazy) load(name);
     }
@@ -173,6 +182,16 @@ function createSfx() {
       try { localStorage.setItem(KEY, on ? '' : '1'); } catch { /* not remembered */ }
       levels();
     },
+    /** the settings screen: the world's sounds go far off and muffled (on), or come back (off); its own sounds stay clear */
+    muffle(v) {
+      muffled = !!v;
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      world.frequency.cancelScheduledValues(t); duck.gain.cancelScheduledValues(t);
+      world.frequency.setTargetAtTime(muffled ? MUFFLE_HZ : 20000, t, muffled ? 0.06 : 0.12);
+      duck.gain.setTargetAtTime(muffled ? MUFFLE_GAIN : 1, t, muffled ? 0.06 : 0.12);
+    },
+    get muffled() { return muffled; },
     /** the background: the menus' music and the place ambiences (forest, beach, river …) */
     get bgEnabled() { return bgOn; },
     set bgEnabled(v) {
@@ -197,7 +216,7 @@ function createSfx() {
     get playing() { return wantTrack && wantLevel ? { name: wantTrack, level: wantLevel } : null; },
     /** where the ears are (the player), for sounds placed in the world */
     listen(x, z) { listener.x = x; listener.z = z; },
-    play(name, { vol = 1, rate = 1, at = null, jitter = 0.06 } = {}) {
+    play(name, { vol = 1, rate = 1, at = null, jitter = 0.06, ui = false } = {}) {
       soundBuzz(name, { rate, vol, far: at ? Math.hypot(at.x - listener.x, at.z - listener.z) : 0 }); // (the iOS app: a tap in the hand too)
       if (!ctx || !on || ctx.state !== 'running') return;
       const b = buffers.get(name), S = SOUNDS[name];
@@ -208,7 +227,7 @@ function createSfx() {
       src.buffer = b;
       src.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * jitter);
       gain.gain.value = g;
-      src.connect(gain).connect(master);
+      src.connect(gain).connect(S.ui || ui ? uiBus : master); // (an interface sound stays clear while the world is muffled)
       src.start();
     },
     /** two rides knocking together, bumper-car style: a rubbery thump and a springy boing (made here, no file).
