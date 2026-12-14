@@ -2840,7 +2840,8 @@ addEventListener('visibilitychange', () => { if (document.visibilityState === 'v
 store.onReload(() => { if (started) { progress.load(); homes.reload(); } }); // another device's save arrived: play from it
 addEventListener('pagehide', () => { saveAll(); store.flush(); });
 /* a tab in the background (or a window covered by another) stops drawing frames, and with them would stop telling
-   the others it is still here: a worker's tick (not slowed down like the page's own timers) keeps it saying so */
+   the others it is still here: a worker's tick (not slowed down like the page's own timers) keeps it saying so
+   (for a minute: out of sight longer than that, the net counts you away — see AWAY_AFTER in net.js) */
 let netState = null, lastFrameAt = 0;
 try {
   const tick = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1000);'], { type: 'text/javascript' })));

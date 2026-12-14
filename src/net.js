@@ -12,7 +12,7 @@
 // Transports: Supabase Realtime broadcast, or (testing, ?net=local) BroadcastChannel between tabs.
 //
 // Presence: the cells only carry what is close by, so a second, world-wide presence channel says who is
-// online anywhere on the continent and roughly where they stand ({ id, name, x, z }). The map draws them,
+// online anywhere on the continent and roughly where they stand ({ id, name, x, z, b: a beat }). The map draws them,
 // the HUD counts them. Supabase's own presence is used in the real game; ?net=local stands in with the same
 // BroadcastChannel the cells use (a heartbeat and a goodbye). One entry per open tab, bots never appear.
 import * as THREE from 'three';
@@ -38,6 +38,14 @@ const MAX_PEERS = 40, BURST = 30, REFILL = 12; // messages: a burst of 30, then 
 // goes out at most every 15 s while you move and every 45 s while you don't: plenty for dots on a world map
 const WORLD = 'presence:world', WORLD_GRID = 25, PRESENCE_EVERY = 15, PRESENCE_BEAT = 45, PRESENCE_MAX = 200, PRESENCE_FORGET = 30;
 const REJOIN_MIN = 30, REJOIN_MAX = 300; // after the channel is closed on us: wait, then join again (backing off)
+/* Keeping the list honest. Each state says itself with a beat number (b) that changes every time it is tracked
+   (at least every PRESENCE_BEAT), so an entry that stops changing has gone quiet even if the server still lists it
+   (a phone put to sleep keeps its socket "open" for a while): past PRESENCE_STALE it is left off. Players on 1.1.1
+   and older send no beat and are listed just as the server lists them. Your own entry coming back with the beat
+   you sent is how a channel shows it still carries what you say; when it does not (ECHO_WAIT) it is joined anew.
+   Out of sight for AWAY_AFTER (another app, a hidden tab) you are away: off everyone's list, and quiet to those
+   near you; back in sight after RESUME_FRESH or more, the channel is joined anew, so the list is fresh at once. */
+const PRESENCE_STALE = PRESENCE_BEAT * 3 + 15, ECHO_WAIT = 30, REFRESH_GAP = 120, AWAY_AFTER = 60, RESUME_FRESH = 20;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const CLIPS_SHARED = new Set(['roast', 'drink']); // body clips another player can be seen playing
 const DM_KINDS = new Set(['ask', 'yes', 'no', 'offer', 'ready', 'done', 'bye']); // what a direct word can be (trade.js)
@@ -121,6 +129,18 @@ function supabasePresence() {
       open();
       return {
         track(state) { pending = state; if (ready && ch) ch.track(state).catch(() => {}); },
+        /** off the list, still hearing who is on it */
+        untrack() { pending = null; if (ready && ch) { try { ch.untrack().catch(() => {}); } catch { /* closing */ } } },
+        /** whether the channel says it is joined */
+        live() { return ready && !!ch; },
+        /** join anew now (a fresh list), whatever wait there was */
+        refresh() {
+          if (closed) return;
+          clearTimeout(retryT); retryT = 0; wait = REJOIN_MIN;
+          const old = ch; ch = null; ready = false;
+          if (old) { try { supabase.removeChannel(old); } catch { /* gone */ } }
+          open();
+        },
         leave() {
           closed = true; clearTimeout(retryT);
           if (ch) { try { ch.untrack().catch(() => {}); } catch { /* already gone */ } supabase.removeChannel(ch); ch = null; }
@@ -136,7 +156,8 @@ function localPresence() {
       const others = new Map(); // session key → { state, at }
       let mine = null;
       // hand the net the same shape Supabase's presenceState() has: { key: [state] }
-      const emit = () => onSync(Object.fromEntries([...others].map(([k, v]) => [k, [v.state]])));
+      // (your own entry included, as Supabase's is)
+      const emit = () => onSync({ ...Object.fromEntries([...others].map(([k, v]) => [k, [v.state]])), ...(mine ? { [key]: [mine] } : {}) });
       const beat = () => {
         const now = performance.now() / 1000;
         let gone = false;
@@ -154,7 +175,10 @@ function localPresence() {
       const timer = setInterval(beat, 2000), bye = () => bc.postMessage({ k: key, bye: 1 });
       addEventListener('pagehide', bye);
       return {
-        track(state) { mine = state; bc.postMessage({ k: key, s: state }); },
+        track(state) { mine = state; bc.postMessage({ k: key, s: state }); emit(); },
+        untrack() { mine = null; bye(); },
+        live() { return true; },
+        refresh() { emit(); },
         leave() { clearInterval(timer); removeEventListener('pagehide', bye); bye(); bc.close(); },
       };
     },
@@ -181,6 +205,15 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
     return ID_RE.test(id) ? id : 'g-' + sessionKey;
   };
   let presenceCh = null, presenceKey = null, presenceAt = 0, presenceSig = '', presenceBeat = 0;
+  let beatN = 0, echoWant = -1, echoSince = 0, echoSeen = false, refreshedAt = -Infinity, lastState = null, staleAt = 0;
+  const fresh = new Map(); // key → { sig, at }: when an entry last changed
+  // out of sight: since when (wall clock, which keeps counting while a phone sleeps), and whether you are away
+  let hiddenAt = 0, away = false;
+  try {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') { if (!hiddenAt) hiddenAt = Date.now(); }
+    });
+  } catch { /* no document */ }
   const me = { id: null, base: null, name: 'Explorer', look: null };
   const joined = new Map(); // cell key → channel
   const peers = new Map();
@@ -191,16 +224,32 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
   /** presence state ({ key: [state] }) → the others online, and only them */
   function readPresence(state) {
     if (!state || typeof state !== 'object') return;
-    const seen = new Set();
+    lastState = state;
+    const now = performance.now() / 1000, seen = new Set();
+    const mine = state[presenceKey], ml = Array.isArray(mine) ? mine[mine.length - 1] : mine;
+    if (ml && typeof ml === 'object') { echoSeen = true; if (ml.b === echoWant) echoWant = -1; }
     for (const key of Object.keys(state)) {
       if (key === presenceKey || seen.size >= PRESENCE_MAX) continue;
       const list = state[key], last = Array.isArray(list) ? list[list.length - 1] : list;
       if (!last || typeof last !== 'object') continue;
+      if (Number.isFinite(last.b)) { // (1.1.2 and newer: gone quiet → left off)
+        const sig = last.b + '|' + (last.presence_ref || ''), f = fresh.get(key);
+        if (!f || f.sig !== sig) fresh.set(key, { sig, at: now });
+        else if (now - f.at > PRESENCE_STALE) continue;
+      }
       const id = typeof last.id === 'string' && ID_RE.test(last.id) ? last.id : key;
       online.set(key, { id, name: cleanName(last.name), x: num(last.x), z: num(last.z) });
       seen.add(key);
     }
     for (const key of [...online.keys()]) if (!seen.has(key)) online.delete(key);
+    for (const key of [...fresh.keys()]) if (!(key in state)) fresh.delete(key);
+  }
+  /** forget the list and join the world channel anew (a fresh list arrives in a moment) */
+  function refreshPresence(wall) {
+    refreshedAt = wall; echoWant = -1;
+    online.clear(); fresh.clear(); lastState = null;
+    presenceAt = 0; presenceSig = ''; // and say where you are again straight away
+    if (presenceCh) presenceCh.refresh();
   }
   function startPresence() { if (!presenceCh) presenceCh = presence.join((presenceKey = me.id || 'g-' + sessionKey), readPresence); }
 
@@ -375,9 +424,9 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
       if (look) me.look = look;
       if (enabled) hello();
     },
-    start() { enabled = true; startPresence(); },
+    start() { enabled = true; away = false; hiddenAt = 0; startPresence(); },
     stop() {
-      enabled = false; for (const ch of joined.values()) ch.leave(); joined.clear(); home = null; for (const p of [...peers.values()]) drop(p);
+      enabled = false; echoWant = -1; fresh.clear(); lastState = null; for (const ch of joined.values()) ch.leave(); joined.clear(); home = null; for (const p of [...peers.values()]) drop(p);
       if (presenceCh) { presenceCh.leave(); presenceCh = null; } online.clear();
     },
     /** tell the players around you about yourself (and what you have put up) now, not at the next hello */
@@ -418,9 +467,22 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
     /** s: { x, y, z, face, speed, swim, grounded, sitting, fishing } */
     update(dt, s) {
       if (!enabled || !me.id) return;
+      const wall = performance.now() / 1000;
+      // out of sight a while (another app, a hidden tab): away — off the list, quiet to those near you
+      if (hiddenAt && document.visibilityState === 'hidden') {
+        if (!away && Date.now() - hiddenAt > AWAY_AFTER * 1000) {
+          away = true; echoWant = -1;
+          if (presenceCh) presenceCh.untrack();
+        }
+        if (away) return;
+      } else if (hiddenAt) {
+        // back in sight: after a while away (or asleep), whatever the channel shows is old
+        const gone = Date.now() - hiddenAt;
+        hiddenAt = 0;
+        if (away || gone > RESUME_FRESH * 1000) { away = false; helloAt = 0; sendAt = 0; refreshPresence(wall); }
+      }
       updateCells(s.x, s.z);
       // send my state: often while it changes, now and then while still
-      const wall = performance.now() / 1000;
       const sig = `${s.x.toFixed(1)},${s.y.toFixed(1)},${s.z.toFixed(1)},${s.face.toFixed(2)},${s.swim},${s.sitting},${s.fishing},${s.md || ''},${s.rm ? s.rm.join(',') : ''}`;
       if ((sig !== lastSig && wall >= sendAt) || wall >= sendAt + SEND_IDLE) {
         lastSig = sig; sendAt = wall + SEND_MOVING;
@@ -436,8 +498,19 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
         const sig = `${gx},${gz},${me.name}`;
         if (sig !== presenceSig || wall >= presenceBeat) {
           presenceSig = sig; presenceBeat = wall + PRESENCE_BEAT;
-          presenceCh.track({ id: me.id, name: me.name, x: gx, z: gz });
+          beatN = (beatN + 1) % 1e6;
+          if (echoSeen && echoWant < 0 && presenceCh.live()) { echoWant = beatN; echoSince = wall; } // (before: it can come back at once)
+          presenceCh.track({ id: me.id, name: me.name, x: gx, z: gz, b: beatN });
         }
+      }
+      if (presenceCh) {
+        // what I said never came back: the channel only thinks it is joined
+        if (echoWant >= 0 && wall - echoSince > ECHO_WAIT) {
+          echoWant = -1;
+          if (presenceCh.live() && wall - refreshedAt > REFRESH_GAP) refreshPresence(wall);
+        }
+        // nothing heard for a while still has to age: look over the last list now and then
+        if (lastState && wall >= staleAt) { staleAt = wall + 5; readPresence(lastState); }
       }
 
       // draw the players around me
