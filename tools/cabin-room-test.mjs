@@ -55,7 +55,7 @@ for (const how of ['walk', 'run', 'jump']) {
 const netMe = cabin.netPos();
 ok('the others are told where in the room you are', netMe && Array.isArray(netMe.rm) && Math.abs(netMe.rm[0] - local().x) < 0.01 && Math.abs(netMe.rm[1] - local().z) < 0.01);
 ok('…and see you in the cabin itself from outside', netMe && Math.abs(netMe.y - (P.y - 60)) < 1e-6 && Math.hypot(netMe.x - rec.x, netMe.z - rec.z) < 4);
-const friend = { lx: -4.2, lz: 3.1 }, seen = cabin.roomPos(netMe.x, netMe.z, friend.lx, friend.lz), fw = world(friend.lx, friend.lz);
+const friend = { lx: -1.9, lz: 1.6 }, seen = cabin.roomPos(netMe.x, netMe.z, friend.lx, friend.lz), fw = world(friend.lx, friend.lz);
 ok('a friend in the same house is drawn in the room with you, where they stand', seen && Math.hypot(seen.x - fw.x, seen.z - fw.z) < 1e-6 && seen.up === 60);
 ok('someone in another house is not', cabin.roomPos(rec.x + 30, rec.z, friend.lx, friend.lz) === null);
 cabin.leave();

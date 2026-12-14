@@ -80,19 +80,26 @@ const DOOR = { x: 0.55, z: 2.2 };
 const REST_AT = (tier) => (tier >= 2 ? { x: 0.55, z: 5.1 } : { x: 0.55, z: 3.2 });
 const CHIMNEY_TOP = new THREE.Vector3(4.82, 5.35, -0.8);
 /** solid circles of the house as built so far, in its own frame: [x, z, r, top (above the floor) | Infinity] */
-function houseSolids(tier, stage) {
+const STAIR = [[4.1, 0.36], [4.3, 0.27], [4.5, 0.18], [4.7, 0.09]]; // the porch stair's rows: [z, top]
+export function houseSolids(tier, stage) {
   const out = [];
   const has = (t, s) => tier > t || (tier === t && stage >= s);
   const wall = (x0, z0, x1, z1, r = 0.42, top = Infinity, step = 0.62) => {
     const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / step));
     for (let i = 0; i <= n; i++) out.push([x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n, r, top]);
   };
-  if (has(1, 1)) { // the plinth (and then the walls) round the cabin
-    wall(-1.35, -2.2, 3.85, -2.2); wall(-1.35, 2.2, 3.85, 2.2); wall(-1.35, -2.2, -1.35, 2.2); wall(3.85, -2.2, 3.85, 2.2);
+  if (has(1, 1)) { // the plinth (and then the walls) round the cabin: once the roof is on, they reach up to it (so a
+    // walker up on the roof is not pushed off it by the walls under it)
+    const top = has(1, 4) ? 2.45 : Infinity;
+    wall(-1.35, -2.2, 3.85, -2.2, 0.42, top); wall(-1.35, 2.2, 3.85, 2.2, 0.42, top); wall(-1.35, -2.2, -1.35, 2.2, 0.42, top); wall(3.85, -2.2, 3.85, 2.2, 0.42, top);
   }
-  if (has(2, 1)) { // the porch deck: stand on it (0.45 up)
-    for (let x = -1.1; x <= 3.7; x += 0.8) for (const z of [2.75, 3.55]) out.push([x, z, 0.5, 0.45]);
-    out.push([0.55, 4.45, 0.55, 0.3]);
+  if (has(2, 1)) { // the porch deck: stand on it (0.45 up), and its steps up from the ground in the middle (tools/house.blend.py
+    // t2_porch: two treads): for the walker a gentle stair of four, 9 cm each (a circle pushes you back from further off
+    // than it holds you up, so no circle within reach may be a full step, 0.3 m, over the one you stand on)
+    // (the deck's circles close enough that no gap is left between them to drop through: before, the middle of each
+    // square of four was 0.57 m from them all, outside their 0.5 m, and you fell off the deck there)
+    for (let x = -1.1; x <= 3.71; x += 0.6) for (const z of [2.65, 3.25, 3.85]) out.push([x, z, 0.45, 0.45]);
+    for (const [z, top] of STAIR) for (const x of [0.12, 0.55, 0.98]) out.push([x, z, 0.3, top]);
   }
   if (has(2, 2)) for (const x of [-1.33, -0.35, 2.3, 3.83]) out.push([x, 3.98, 0.16, Infinity]);
   if (has(2, 4)) wall(4.1, -1.3, 5.05, -1.3, 0.45); // the chimney
@@ -103,14 +110,31 @@ function houseSolids(tier, stage) {
   return out;
 }
 
-/** the undersides of the house's roofs, in its own frame: [x0, x1, z0, z1, y(x, z)] (a jump stops under them) */
-function houseCeilings(tier, stage) {
+/** the porch steps on a plot whose ground falls away in front of them: steps on down to it, a stride each, so you walk
+ *  up to the porch instead of jumping (world circles, like the house's own) */
+export function porchSteps(rec, ground = (x, z) => sample(x, z).h) {
+  const out = [];
+  if (!(rec.tier > 2 || (rec.tier === 2 && rec.stage >= 1))) return out;
+  const c = Math.cos(rec.face), s = Math.sin(rec.face), w = (lx, lz) => ({ x: rec.x + lx * c + lz * s, z: rec.z - lx * s + lz * c });
+  let top = rec.y + STAIR[STAIR.length - 1][1];
+  for (let k = 1, lz = STAIR[STAIR.length - 1][0] + 0.2; k <= 12; k++, lz += 0.2) {
+    const p = w(0.55, lz), g = ground(p.x, p.z);
+    if (top - g <= 0.18) break;
+    top -= 0.09;
+    for (const lx of [0.12, 0.55, 0.98]) out.push({ ...w(lx, lz), r: 0.3, top: Math.max(top, g), kind: 'house' });
+  }
+  return out;
+}
+
+/** the house's roofs, in its own frame: [x0, x1, z0, z1, underside y(x, z), thickness]. A jump stops under one; from
+ *  the side one is a wall (no jumping in through the eaves), and from above you stand on it (physics.setRoofs) */
+export function houseCeilings(tier, stage) {
   const out = [];
   const has = (t, s) => tier > t || (tier === t && stage >= s);
-  if (has(1, 4)) out.push([-2.0, 4.5, -2.8, 2.8, (x, z) => 2.47 + 0.7 * Math.max(0, 2.74 - Math.abs(z))]); // the cabin's roof, ridge along x
-  if (has(2, 3)) out.push([-1.78, 4.28, 1.9, 4.34, (x, z) => 3.09 - 0.31 * (z - 1.88)]);                   // the porch roof
-  if (has(3, 3)) out.push([-4.84, -1.35, -2.0, 2.1, (x) => 2.69 - 0.22 * (-1.35 - x)]);                     // the wing's lean-to
-  if (has(3, 4)) out.push([1.55, 4.49, -4.75, -2.75, () => 2.1]);                                           // the woodshed
+  if (has(1, 4)) out.push([-2.0, 4.5, -2.8, 2.8, (x, z) => 2.47 + 0.7 * Math.max(0, 2.74 - Math.abs(z)), 0.34]); // the cabin's roof, ridge along x
+  if (has(2, 3)) out.push([-1.78, 4.28, 1.9, 4.34, (x, z) => 3.09 - 0.31 * (z - 1.88), 0.24]);                   // the porch roof
+  if (has(3, 3)) out.push([-4.84, -1.35, -2.0, 2.1, (x) => 2.69 - 0.22 * (-1.35 - x), 0.24]);                     // the wing's lean-to
+  if (has(3, 4)) out.push([1.55, 4.49, -4.75, -2.75, () => 2.1, 0.2]);                                            // the woodshed
   return out;
 }
 
@@ -332,7 +356,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     const w = (lx, lz) => ({ x: rec.x + lx * c + lz * s, z: rec.z - lx * s + lz * c });
     if (rec.kind === 'house') {
       if (rec.tier === 1 && rec.stage === 0) return [];
-      return houseSolids(rec.tier, rec.stage).map(([lx, lz, r, top]) => ({ ...w(lx, lz), r, top: rec.y + top, kind: 'house' }));
+      return houseSolids(rec.tier, rec.stage).map(([lx, lz, r, top]) => ({ ...w(lx, lz), r, top: rec.y + top, kind: 'house' })).concat(porchSteps(rec));
     }
     return iglooSolids(decodeBlocks(rec.shape), { entrance: hasEntrance(rec.shape) }).map((q) => ({ ...w(q.x, q.z), r: q.r, top: Infinity, kind: 'igloo' }));
   }
@@ -1004,6 +1028,17 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
         for (const [x0, x1, z0, z1, f] of rec.ceils) if (lx > x0 && lx < x1 && lz > z0 && lz < z1) best = Math.min(best, rec.y + f(lx, lz));
       }
       return best;
+    },
+    /** the roofs over (x, z) as slabs (world y): [{ under, top }] — physics keeps you out of them and lets you stand on them */
+    roofsAt(x, z) {
+      const out = [];
+      if (cabin.placed) return out;
+      for (const rec of [mine.house, ...others.values()]) {
+        if (!rec || !rec.ceils || !rec.ceils.length || Math.abs(rec.x - x) > 9 || Math.abs(rec.z - z) > 9) continue;
+        const c = Math.cos(rec.face), s = Math.sin(rec.face), dx = x - rec.x, dz = z - rec.z, lx = dx * c - dz * s, lz = dx * s + dz * c;
+        for (const [x0, x1, z0, z1, f, t] of rec.ceils) if (lx > x0 && lx < x1 && lz > z0 && lz < z1) { const u = rec.y + f(lx, lz); out.push({ under: u, top: u + t }); }
+      }
+      return out;
     },
     colliders() {
       const out = [];
