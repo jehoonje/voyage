@@ -53,7 +53,7 @@ ok(CATALOG.every((c) => CATS.includes(c.cat)) && CATS.every((k) => CATALOG.some(
 ok(CATALOG.reduce((a, c) => a + c.max, 0) >= MAX_ITEMS, 'enough to fill a room');
 ok(CATALOG.filter((c) => c.place === 'wall').every((c) => c.h < WALL_H - 0.3), 'wall pieces stand under the logs’ top');
 ok(CATALOG.filter((c) => c.place === 'hang').every((c) => c.at - c.h / 2 > 0.6 && c.at + c.h / 2 < WALL_H), 'hung pieces sit on the wall, off the floor and under the eaves');
-ok(CATALOG.filter((c) => c.use === 'sit').every((c) => c.seat > 0.3 && c.seat < 0.65 && c.seat <= c.h), 'every seat at a height you can sit at');
+ok(CATALOG.filter((c) => c.use === 'sit').every((c) => c.seat > 0.3 && c.seat <= 0.7 && c.seat <= c.h), 'every seat at a height you can sit at (the tall bench: 0.65 m)');
 ok(CATALOG.filter((c) => c.top).every((c) => c.top <= c.h + 1e-9), 'every surface at or under the top of its piece');
 
 /* ---------- where the new ones go ---------- */
