@@ -1170,10 +1170,16 @@ const cabinBar = document.createElement('div');
 cabinBar.id = 'cabinBar'; cabinBar.className = 'hud'; cabinBar.hidden = true;
 cabinBar.innerHTML = '<button type="button" data-cb="turn"></button><button type="button" data-cb="cancel"></button>';
 document.body.appendChild(cabinBar);
+const CAB_TABS = { seat: 'Seats', table: 'Tables', storage: 'Storage', light: 'Lights', decor: 'Decor' };
+let cabinTab = 'seat';
 function renderCabinMenu() {
   const { all, rows } = homes.cabin.counts();
   cabinMenu.innerHTML = `<div class="hm-head"><b>${esc(tt('Decorate'))}</b><small>${esc(tt('{n} of {max} pieces', { n: all, max: MAX_ITEMS }))}</small></div>`
-    + rows.map((r) => `<div class="cm-row"><button type="button" class="mi" data-ck="${r.key}"${r.n >= r.max || all >= 24 ? ' disabled' : ''}><b>${esc(tt(r.name))}</b><small>${esc(r.n ? tt('{n} of {max} in the room', { n: r.n, max: r.max }) : tt('Place one'))}</small></button>`
+    + `<div class="cm-tabs">${Object.entries(CAB_TABS).map(([k, label]) => {
+      const n = rows.filter((r) => r.cat === k).reduce((a, r) => a + r.n, 0);
+      return `<button type="button" data-ctab="${k}"${k === cabinTab ? ' class="on"' : ''}>${esc(tt(label))}${n ? ` <i>${n}</i>` : ''}</button>`;
+    }).join('')}</div>`
+    + rows.filter((r) => r.cat === cabinTab).map((r) => `<div class="cm-row"><button type="button" class="mi" data-ck="${r.key}"${r.n >= r.max || all >= 24 ? ' disabled' : ''}><b>${esc(tt(r.name))}</b><small>${esc(r.n ? tt('{n} of {max} in the room', { n: r.n, max: r.max }) : tt('Place one'))}</small></button>`
       + (r.n ? `<button type="button" class="cm-away" data-away="${r.key}">${esc(tt('Put away'))}</button>` : '') + '</div>').join('');
 }
 function setCabinMenu(open) {
@@ -1182,6 +1188,8 @@ function setCabinMenu(open) {
   cabinMenu.hidden = !open;
 }
 cabinMenu.addEventListener('click', (e) => {
+  const tab = e.target.closest('[data-ctab]');
+  if (tab) { e.stopPropagation(); cabinTab = tab.dataset.ctab; renderCabinMenu(); return; }
   const away = e.target.closest('[data-away]');
   if (away) { e.stopPropagation(); homes.cabin.putAway(away.dataset.away); renderCabinMenu(); refreshContext(); return; }
   const b = e.target.closest('[data-ck]');

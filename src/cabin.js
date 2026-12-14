@@ -52,30 +52,64 @@ const HANG = 1.5; // (how far a chandelier hangs under the roof on its chain)
 /* ---------------------------------------------------------------- the pieces
    w × d × h: the footprint (w along the piece's own x, d toward its front, +z) and height, metres.
    place: floor | wall (stands on the floor, back to a wall) | hang (on a wall, up high) | ceiling | small (on the floor,
-   or up on a surface it is over). top: a surface small pieces can stand on. use: what you can do with it. */
+   or up on a surface it is over) | rug (flat on the floor: other pieces stand on it, only rugs keep apart from it).
+   top: a surface small pieces can stand on. use: what you can do with it (inset: how far in from its front you sit).
+   cat: its tab in the Decorate list. src: the Poly Haven model it is drawn from (null: drawn here only). */
 export const CATALOG = [
-  { key: 'stove', name: 'Barrel stove', w: 0.62, d: 0.95, h: 0.8, place: 'floor', use: 'warm', light: 1, max: 2, src: 'barrel_stove' },
-  { key: 'chandelier', name: 'Lantern chandelier', w: 0.8, d: 0.8, h: 0.75, place: 'ceiling', light: 3, max: 3, src: 'lantern_chandelier_01' },
-  { key: 'woodLantern', name: 'Wooden lantern', w: 0.24, d: 0.24, h: 0.42, place: 'small', light: 1, max: 8, src: 'wooden_lantern_01' },
-  { key: 'oilLantern', name: 'Brass oil lantern', w: 0.2, d: 0.2, h: 0.34, place: 'small', light: 1, max: 8, src: 'Lantern_01' },
-  { key: 'diningTable', name: 'Dining table', w: 1.5, d: 0.85, h: 0.76, place: 'floor', top: 0.76, max: 2, src: 'dining_table' },
-  { key: 'smallTable', name: 'Small table', w: 0.6, d: 0.6, h: 0.68, place: 'floor', top: 0.68, max: 6, src: 'small_wooden_table_01' },
-  { key: 'simpleTable', name: 'Plain table', w: 1.0, d: 0.6, h: 0.72, place: 'floor', top: 0.72, max: 3, src: 'wooden_table_02' },
-  { key: 'chair', name: 'Wooden chair', w: 0.46, d: 0.5, h: 0.95, place: 'floor', use: 'sit', seat: 0.46, max: 12, src: 'painted_wooden_chair_01' },
-  { key: 'bench', name: 'Wooden bench', w: 1.3, d: 0.4, h: 0.48, place: 'floor', top: 0.47, use: 'sit', seat: 0.46, seats: 2, max: 4, src: 'painted_wooden_bench' },
-  { key: 'armchair', name: 'Armchair', w: 0.82, d: 0.82, h: 0.95, place: 'floor', top: 0.55, use: 'sit', seat: 0.43, cozy: 1, max: 3, src: 'ArmChair_01' },
-  { key: 'bed', name: 'Day bed', w: 2.0, d: 0.95, h: 0.9, place: 'floor', use: 'lie', top: 0.52, max: 2, src: 'vintage_day_bed' },
-  { key: 'shelves', name: 'Display shelves', w: 1.0, d: 0.36, h: 1.8, place: 'wall', max: 6, src: 'wooden_display_shelves_01' },
-  { key: 'cabinet', name: 'Cabinet', w: 0.9, d: 0.45, h: 1.0, place: 'wall', top: 1.0, max: 4, src: 'painted_wooden_cabinet' },
-  { key: 'crate', name: 'Wooden crate', w: 0.6, d: 0.45, h: 0.45, place: 'floor', top: 0.45, use: 'sit', seat: 0.45, max: 8, src: 'wooden_crate_02' },
-  { key: 'clock', name: 'Wall clock', w: 0.36, d: 0.08, h: 0.36, place: 'hang', at: 1.62, max: 2, src: 'wall_clock' },
-  { key: 'pillows', name: 'Throw pillows', w: 0.6, d: 0.4, h: 0.3, place: 'small', use: 'floorSit', max: 8, src: 'throw_pillows_01' },
-  { key: 'pot', name: 'Ceramic pot', w: 0.36, d: 0.36, h: 0.4, place: 'small', max: 10, src: 'ceramic_pot' },
+  // (the first seventeen keep their order: a house's layout code names a piece by its place in this list, and the
+  // app's older versions know only these; new pieces go on the end, and an older version leaves out what it doesn't know)
+  { key: 'stove', name: 'Barrel stove', cat: 'light', w: 0.6, d: 0.6, h: 0.87, place: 'floor', use: 'warm', light: 1, max: 2, src: 'barrel_stove' },
+  { key: 'chandelier', name: 'Lantern chandelier', cat: 'light', w: 0.6, d: 0.59, h: 0.91, place: 'ceiling', light: 3, max: 3, src: 'lantern_chandelier_01' },
+  { key: 'woodLantern', name: 'Wooden lantern', cat: 'light', w: 0.22, d: 0.23, h: 0.53, place: 'small', light: 1, max: 8, src: 'wooden_lantern_01' },
+  { key: 'oilLantern', name: 'Oil lamp', cat: 'light', w: 0.15, d: 0.15, h: 0.55, place: 'small', light: 1, max: 8, src: 'vintage_oil_lamp' },
+  { key: 'diningTable', name: 'Dining table', cat: 'table', w: 1.95, d: 1.2, h: 0.76, place: 'floor', top: 0.76, max: 2, src: 'dining_table' },
+  { key: 'smallTable', name: 'Small table', cat: 'table', w: 0.92, d: 0.44, h: 0.53, place: 'floor', top: 0.53, max: 6, src: 'small_wooden_table_01' },
+  { key: 'simpleTable', name: 'Plain table', cat: 'table', w: 1.06, d: 0.66, h: 0.75, place: 'floor', top: 0.75, max: 3, src: 'wooden_table_02' },
+  { key: 'chair', name: 'Wooden chair', cat: 'seat', w: 0.43, d: 0.54, h: 0.95, place: 'floor', use: 'sit', seat: 0.46, max: 12, src: 'painted_wooden_chair_01' },
+  { key: 'bench', name: 'Wooden bench', cat: 'seat', w: 1.17, d: 0.5, h: 0.89, place: 'floor', top: 0.45, use: 'sit', seat: 0.45, seats: 2, max: 4, src: 'painted_wooden_bench' },
+  { key: 'armchair', name: 'Armchair', cat: 'seat', w: 0.85, d: 0.77, h: 1.07, place: 'floor', top: 0.5, use: 'sit', seat: 0.45, cozy: 1, inset: 0.06, max: 3, src: 'ArmChair_01' },
+  { key: 'bed', name: 'Day bed', cat: 'seat', w: 1.97, d: 0.86, h: 1.13, place: 'floor', use: 'lie', top: 0.5, max: 2, src: 'vintage_day_bed' },
+  { key: 'shelves', name: 'Display shelves', cat: 'storage', w: 1.08, d: 0.37, h: 1.56, place: 'wall', max: 6, src: 'wooden_display_shelves_01' },
+  { key: 'cabinet', name: 'Cabinet', cat: 'storage', w: 1.0, d: 0.52, h: 0.99, place: 'wall', top: 0.99, max: 4, src: 'painted_wooden_cabinet' },
+  { key: 'crate', name: 'Wooden crate', cat: 'storage', w: 0.95, d: 0.43, h: 0.38, place: 'floor', top: 0.38, use: 'sit', seat: 0.38, max: 8, src: 'wooden_crate_02' },
+  { key: 'clock', name: 'Wall clock', cat: 'decor', w: 0.34, d: 0.05, h: 0.34, place: 'hang', at: 1.62, max: 2, src: 'wall_clock' },
+  { key: 'pillows', name: 'Throw pillows', cat: 'decor', w: 0.7, d: 0.34, h: 0.34, place: 'small', use: 'floorSit', max: 8, src: 'throw_pillows_01' },
+  { key: 'pot', name: 'Lidded pot', cat: 'decor', w: 0.42, d: 0.32, h: 0.24, place: 'small', max: 10, src: 'ceramic_pot' },
+  // ---- added in 1.2 (an older app leaves these out of the room it draws)
+  { key: 'rockingChair', name: 'Rocking chair', cat: 'seat', w: 0.7, d: 0.83, h: 0.98, place: 'floor', use: 'sit', seat: 0.45, cozy: 1, inset: 0.04, max: 3, src: 'Rockingchair_01' },
+  { key: 'woodSofa', name: 'Painted settee', cat: 'seat', w: 2.0, d: 0.64, h: 1.04, place: 'floor', top: 0.43, use: 'sit', seat: 0.43, seats: 3, max: 2, src: 'painted_wooden_sofa' },
+  { key: 'sofa', name: 'Sofa', cat: 'seat', w: 1.6, d: 0.67, h: 0.81, place: 'floor', top: 0.43, use: 'sit', seat: 0.43, seats: 2, cozy: 1, inset: 0.04, max: 2, src: 'Sofa_01' },
+  { key: 'ottoman', name: 'Leather ottoman', cat: 'seat', w: 0.66, d: 0.46, h: 0.47, place: 'floor', top: 0.47, use: 'sit', seat: 0.47, max: 4, src: 'Ottoman_01' },
+  { key: 'stool', name: 'Wooden stool', cat: 'seat', w: 0.38, d: 0.4, h: 0.57, place: 'floor', top: 0.57, use: 'sit', seat: 0.57, max: 8, src: 'painted_wooden_stool' },
+  { key: 'chair2', name: 'Ladder-back chair', cat: 'seat', w: 0.5, d: 0.52, h: 0.99, place: 'floor', use: 'sit', seat: 0.47, max: 12, src: 'painted_wooden_chair_02' },
+  { key: 'paintedTable', name: 'Farmhouse table', cat: 'table', w: 1.9, d: 0.9, h: 0.76, place: 'floor', top: 0.76, max: 2, src: 'painted_wooden_table' },
+  { key: 'nightstand', name: 'Nightstand', cat: 'table', w: 0.5, d: 0.5, h: 0.61, place: 'floor', top: 0.61, max: 6, src: 'painted_wooden_nightstand' },
+  { key: 'sideTable', name: 'Side table', cat: 'table', w: 0.55, d: 0.45, h: 0.55, place: 'floor', top: 0.55, max: 6, src: 'side_table_01' },
+  { key: 'bookcase', name: 'Old bookcase', cat: 'storage', w: 1.15, d: 0.49, h: 1.73, place: 'wall', max: 4, src: 'wooden_bookshelf_worn' },
+  { key: 'paintedShelves', name: 'Painted shelf', cat: 'storage', w: 0.51, d: 0.37, h: 1.13, place: 'wall', top: 1.13, max: 6, src: 'painted_wooden_shelves' },
+  { key: 'tallShelf', name: 'Tall shelf', cat: 'storage', w: 0.9, d: 0.23, h: 1.87, place: 'wall', max: 4, src: 'Shelf_01' },
+  { key: 'hutch', name: 'Painted hutch', cat: 'storage', w: 0.8, d: 0.58, h: 2.06, place: 'wall', max: 3, src: 'painted_wooden_cabinet_02' },
+  { key: 'basket', name: 'Wicker basket', cat: 'storage', w: 0.35, d: 0.26, h: 0.2, place: 'small', max: 6, src: 'wicker_basket_02' },
+  { key: 'bucket', name: 'Wooden bucket', cat: 'storage', w: 0.37, d: 0.34, h: 0.55, place: 'small', max: 6, src: 'wooden_bucket_01' },
+  { key: 'candles', name: 'Candles', cat: 'light', w: 0.2, d: 0.18, h: 0.22, place: 'small', light: 1, max: 10, src: null },
+  { key: 'enamelPot', name: 'Enamel pot', cat: 'decor', w: 0.26, d: 0.18, h: 0.18, place: 'small', max: 6, src: 'pot_enamel_01' },
+  { key: 'succulent', name: 'Potted succulent', cat: 'decor', w: 0.17, d: 0.19, h: 0.27, place: 'small', max: 10, src: 'potted_plant_04' },
+  { key: 'clayPlanter', name: 'Clay planter', cat: 'decor', w: 0.27, d: 0.26, h: 0.22, place: 'small', max: 10, src: 'planter_pot_clay' },
+  { key: 'frame', name: 'Picture frame', cat: 'decor', w: 0.5, d: 0.02, h: 0.71, place: 'hang', at: 1.6, max: 8, src: 'hanging_picture_frame_01' },
+  { key: 'print', name: 'Framed print', cat: 'decor', w: 0.7, d: 0.03, h: 0.47, place: 'hang', at: 1.6, max: 8, src: 'hanging_picture_frame_02' },
+  { key: 'painting', name: 'Landscape painting', cat: 'decor', w: 0.6, d: 0.02, h: 0.46, place: 'hang', at: 1.6, max: 8, src: 'fancy_picture_frame_01' },
+  { key: 'mirror', name: 'Mirror', cat: 'decor', w: 0.49, d: 0.03, h: 0.74, place: 'hang', at: 1.55, max: 3, src: 'ornate_mirror_01' },
+  { key: 'axe', name: 'Wood axe', cat: 'decor', w: 0.21, d: 0.05, h: 0.63, place: 'hang', at: 1.4, max: 2, src: 'wooden_axe' },
+  { key: 'ukulele', name: 'Ukulele', cat: 'decor', w: 0.18, d: 0.05, h: 0.53, place: 'hang', at: 1.35, max: 3, src: 'Ukulele_01' },
+  { key: 'rugRound', name: 'Round rug', cat: 'decor', w: 2.0, d: 2.0, h: 0.02, place: 'rug', max: 4, src: null },
+  { key: 'rugWool', name: 'Wool rug', cat: 'decor', w: 2.4, d: 1.6, h: 0.02, place: 'rug', max: 4, src: null },
 ];
+/** the Decorate list's tabs, in order */
+export const CATS = ['seat', 'table', 'storage', 'light', 'decor'];
 export const BY_KEY = Object.fromEntries(CATALOG.map((c, i) => [c.key, { ...c, id: i }]));
 const BY_ID = CATALOG.map((c) => BY_KEY[c.key]);
 /** pillows go up onto the things you sit and lie on; lamps and pots onto tables and shelves */
-const SOFT = new Set(['bench', 'bed', 'armchair', 'crate']);
+const SOFT = new Set(['bench', 'bed', 'armchair', 'crate', 'woodSofa', 'sofa', 'ottoman']);
 
 /* ---------------------------------------------------------------- the layout code: 'w' then four characters a piece
    (which, x, z, turn: 64 steps across the room each way, 16 turns), the URL-safe base-64 letters the server's shape
@@ -183,6 +217,7 @@ export function baseOf(items, it, i = -1) {
   if (c.place === 'hang') return c.at - c.h / 2;
   if (c.place === 'ceiling') return roofAt(it.z) - FLOOR - HANG - c.h;
   if (c.place === 'small') { const s = surfaceUnder(items, it.key, it.x, it.z, i); return s ? s.top : 0; }
+  if (c.place === 'rug') return 0.004; // (just over the boards)
   return 0;
 }
 /** may this piece go here (with the others already in the room)? { ok, why } */
@@ -212,13 +247,17 @@ export function canPlace(items, it, skip = -1) {
     }
     return { ok: true, why: '' };
   }
+  if (c.place === 'rug') { // anywhere on the floor, under the rest; only not on another rug
+    for (const [i, o] of items.entries()) if (i !== skip && o.key && BY_KEY[o.key] && BY_KEY[o.key].place === 'rug' && overlap(P, corners(BY_KEY[o.key], o.x, o.z, o.r))) return { ok: false, why: 'Something is in the way' };
+    return { ok: true, why: '' };
+  }
   if (overlap(P, rectPoly(DOOR_CLEAR), 0)) return { ok: false, why: 'Keep the door clear' };
   if (c.place === 'small') {
     const s = surfaceUnder(items, it.key, it.x, it.z, skip);
     for (const [i, o] of items.entries()) {
       if (i === skip || (s && i === s.i)) continue;
       const oc = BY_KEY[o.key];
-      if (oc.place === 'ceiling' || oc.place === 'hang') continue;
+      if (oc.place === 'ceiling' || oc.place === 'hang' || oc.place === 'rug') continue;
       if (oc.place === 'small') { // another small one: only at its own height
         const os = surfaceUnder(items, o.key, o.x, o.z, i);
         if ((os ? os.i : -1) !== (s ? s.i : -1)) continue;
@@ -230,7 +269,7 @@ export function canPlace(items, it, skip = -1) {
   for (const [i, o] of items.entries()) {
     if (i === skip) continue;
     const oc = BY_KEY[o.key];
-    if (oc.place === 'ceiling' || oc.place === 'hang') continue;
+    if (oc.place === 'ceiling' || oc.place === 'hang' || oc.place === 'rug') continue;
     if (oc.place === 'small' && surfaceUnder(items, o.key, o.x, o.z, i)) continue; // (it goes where its surface goes)
     if (overlap(P, corners(oc, o.x, o.z, o.r))) return { ok: false, why: 'Something is in the way' };
   }
@@ -242,7 +281,7 @@ export function spotsOf(it) {
   const at = (a, b) => ({ x: it.x + a * co + b * si, z: it.z - a * si + b * co });
   if (c.use === 'sit' || c.use === 'floorSit') {
     const n = c.seats || 1, out = [];
-    for (let k = 0; k < n; k++) { const a = n > 1 ? (k - (n - 1) / 2) * (c.w / n) : 0; out.push({ ...at(a, c.key === 'armchair' ? 0.06 : 0.02), face: it.r, y: c.use === 'floorSit' ? 0 : c.seat }); }
+    for (let k = 0; k < n; k++) { const a = n > 1 ? (k - (n - 1) / 2) * (c.w / n) : 0; out.push({ ...at(a, c.inset || 0.02), face: it.r, y: c.use === 'floorSit' ? 0 : c.seat }); }
     return out;
   }
   if (c.use === 'lie') return [{ ...at(c.w / 2 - 0.22, 0), face: it.r + Math.PI / 2, y: c.top }]; // the feet at its +x end
@@ -315,7 +354,17 @@ function buildPiece(key) {
     case 'clock': cyl(M.dark, 0, 0.18, -0.04, 0.18, 0.18, 0.06, 20, Math.PI / 2); cyl(M.cream, 0, 0.18, 0.021, 0.155, 0.155, 0.005, 20, Math.PI / 2); break;
     case 'pillows': box(M.red, -0.14, 0, 0, 0.36, 0.3, 0.13); box(M.cream, 0.16, 0, 0.06, 0.34, 0.28, 0.12); box(M.glaze, 0.02, 0, -0.06, 0.3, 0.24, 0.11); break;
     case 'pot': cyl(M.clay, 0, 0, 0, 0.12, 0.17, 0.26, 14); cyl(M.clay, 0, 0.26, 0, 0.17, 0.11, 0.1, 14); cyl(M.clay, 0, 0.36, 0, 0.11, 0.13, 0.04, 14); break;
-    default: box(M.wood, 0, 0, 0, 0.4, 0.4, 0.4);
+    case 'candles': for (const [x, z, h] of [[-0.05, 0.02, 0.2], [0.05, 0.04, 0.14], [0.0, -0.05, 0.1]]) {
+      cyl(M.cream, x, 0, z, 0.032, 0.03, h, 10); cyl(M.fire, x, h, z, 0.012, 0.004, 0.03, 6);
+    } box(M.brass, 0, 0, 0, 0.2, 0.012, 0.18); break;
+    case 'rugRound': { // a braided rug: rings of wool round a middle, each a little higher than the one round it
+      const ring = [M.wool, M.linen, M.oak, M.linen, M.red, M.wool, M.linen, M.green, M.oak, M.linen];
+      ring.forEach((m, i) => cyl(m, 0, 0.001 * i, 0, 1.0 - i * 0.095, 1.0 - i * 0.095, 0.012, 40));
+      break;
+    }
+    case 'rugWool': box(M.red, 0, 0, 0, 2.4, 0.012, 1.6); box(M.cream, 0, 0.001, 0, 2.2, 0.012, 1.4); box(M.wool, 0, 0.002, 0, 2.08, 0.012, 1.28);
+      for (const z of [-0.3, 0, 0.3]) box(M.cream, 0, 0.003, z, 1.7, 0.012, 0.06); break;
+    default: { const c = BY_KEY[key] || { w: 0.4, d: 0.4, h: 0.4 }; box(M.wood, 0, 0, 0, c.w, c.h, Math.max(0.02, c.d)); } // (until its file is in)
   }
   const g = new THREE.Group();
   for (const [mat, list] of parts) {
@@ -511,15 +560,30 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
   const CABIN_FLOOR = typeof document === 'undefined' ? null : boardGeo(CABIN); // (the cabin's own floor, as seen through its door)
   let floorMat = null, shell = null;
   const floors = new Map(); // house rec → its floor (in the cabin itself)
-  // the pieces' own files, where they are in (CABIN_FILES): loaded when the first room is drawn
-  let files = null, filesIn = 0;
-  function fileModel(key) {
+  // the pieces' own files, where they are in (CABIN_FILES): each fetched the first time a room shows it (or it is
+  // picked from Decorate), not the whole set at once, so going in loads only what that room has; until it is in, the
+  // simple model stands there, the same size
+  const files = new Map(); let filesIn = 0;
+  function loaderOf(key) {
     if (!CABIN_FILES[key] || typeof document === 'undefined') return null;
-    if (!files) { files = createModels(CABIN_FILES); files.start(); }
-    const c = BY_KEY[key];
-    // scaled to the piece's own width (its front toward +z, as Poly Haven models stand)
-    return files.has(key) ? files.make(key, { fit: 'x', size: c.w }) : null;
+    let f = files.get(key);
+    if (!f) { f = createModels({ [key]: CABIN_FILES[key] }); f.start(); files.set(key, f); }
+    return f;
   }
+  // near a house, its room's pieces start coming in before you open the door (once per layout it has)
+  const fetched = new Set();
+  function prefetch(rec) {
+    if (!rec.shape || fetched.has(rec.shape)) return;
+    fetched.add(rec.shape);
+    for (const it of layoutOf(rec)) loaderOf(it.key);
+  }
+  function fileModel(key) {
+    const f = loaderOf(key);
+    if (!f) return null;
+    // scaled to the piece's own width (its front toward +z: tools/cabin.blend.py turns each so)
+    return f.has(key) ? f.make(key, { fit: 'x', size: BY_KEY[key].w }) : null;
+  }
+  const filesLoaded = () => { let n = 0; for (const f of files.values()) n += f.loaded; return n; };
   function dressRoom(rec, room) {
     while (room.items.length) room.g.remove(room.items.pop().g);
     room.layout = layoutOf(rec);
@@ -772,11 +836,17 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
       if (!hasWalls(rec)) continue;
       const d = Math.hypot(rec.x - P.x, rec.z - P.z);
       if (d < 45 || rec === inside || floors.has(rec) && d < 60) { near.add(rec); floorOf(rec); }
+      if (d < 14 && doorHung(rec)) prefetch(rec);
     }
     if (inside) roomOf(inside);
     for (const rec of new Set([...rooms.keys(), ...floors.keys()])) if (!near.has(rec)) dropRoom(rec);
     for (const rec of [...rooms.keys()]) if (rec !== inside) { const room = rooms.get(rec); group.remove(room.g); rooms.delete(rec); }
-    if (files && files.loaded !== filesIn) { filesIn = files.loaded; for (const [rec, room] of rooms) dressRoom(rec, room); } // a piece's file came in
+    if (files.size && filesLoaded() !== filesIn) { // a piece's file came in: draw the rooms (and a piece being placed) from it
+      filesIn = filesLoaded();
+      for (const [rec, room] of rooms) dressRoom(rec, room);
+      const room = edit && rooms.get(edit.rec);
+      if (room) { room.g.remove(edit.ghost.g); edit.ghost = makeItem({ key: edit.key, x: 0, z: 0, r: 0 }, layoutOf(edit.rec), -1); room.g.add(edit.ghost.g); updateEdit(true); }
+    }
     // through the door
     let pose = null;
     if (trans) {
@@ -870,7 +940,7 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     for (let z = ROOM.z0; z <= ROOM.z1 + 0.01; z += 0.4) { wallAt(ROOM.x0 - R, z); wallAt(ROOM.x1 + R, z); }
     for (const it of room.layout) {
       const cc = BY_KEY[it.key];
-      if (cc.place === 'ceiling' || cc.place === 'hang' || (cc.place === 'small' && surfaceUnder(room.layout, it.key, it.x, it.z))) continue;
+      if (cc.place === 'ceiling' || cc.place === 'hang' || cc.place === 'rug' || (cc.place === 'small' && surfaceUnder(room.layout, it.key, it.x, it.z))) continue;
       // the footprint as a row of circles along its longer side
       const long = Math.max(cc.w, cc.d), short = Math.min(cc.w, cc.d), r = Math.max(0.1, short / 2 - 0.04);
       const n = Math.max(1, Math.round(long / short)), alongX = cc.w >= cc.d;
@@ -963,7 +1033,7 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     /** your room's pieces, for the Decorate list: [{ key, name, n, max }] and how many in all */
     counts() {
       const items = inside ? layoutOf(inside) : [];
-      return { all: items.length, rows: CATALOG.map((c) => ({ key: c.key, name: c.name, n: items.filter((o) => o.key === c.key).length, max: c.max })) };
+      return { all: items.length, rows: CATALOG.map((c) => ({ key: c.key, name: c.name, cat: c.cat, n: items.filter((o) => o.key === c.key).length, max: c.max })) };
     },
     /** a house came down or changed hands: let its room go */
     forget(rec) { if (rec === inside) clearInside(); dropRoom(rec); },

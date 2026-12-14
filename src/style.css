@@ -1630,6 +1630,11 @@ body.igloo-on :is(.act-btn,#ctxBtn,#ctxAlt,#joy,#actFold,#radioNow){visibility:h
 #cabinMenu .hm-head b{font:400 18px/1.1 var(--display);color:var(--amber)}
 #cabinMenu .hm-head small{font-size:11.5px;color:rgba(255,255,255,.7)}
 #cabinMenu .cm-row{display:flex;gap:5px;align-items:stretch}
+#cabinMenu .cm-tabs{display:flex;gap:4px;padding:0 2px 6px;overflow-x:auto;scrollbar-width:none}
+#cabinMenu .cm-tabs::-webkit-scrollbar{display:none}
+#cabinMenu .cm-tabs button{flex:none;padding:6px 10px;border:1px solid rgba(255,255,255,.28);border-radius:999px;background:rgba(255,255,255,.04);color:rgba(255,255,255,.85);font-size:12.5px;cursor:pointer;white-space:nowrap}
+#cabinMenu .cm-tabs button.on{background:var(--amber);border-color:var(--amber);color:#2a1d10;font-weight:600}
+#cabinMenu .cm-tabs i{font-style:normal;opacity:.7;font-size:11px}
 #cabinMenu .mi{min-width:0;max-width:none;flex:1;box-sizing:border-box}
 #cabinMenu .cm-away{flex:none;padding:0 12px;border:1px solid rgba(255,255,255,.35);border-radius:11px;background:rgba(255,255,255,.04);color:#fff;font-size:13px;cursor:pointer}
 #cabinMenu .cm-away:active{background:rgba(255,255,255,.16)}

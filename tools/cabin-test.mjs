@@ -10,8 +10,10 @@ const ok = (c, m) => { assert.ok(c, m); n++; };
 const S = (key, x, z, r = 0) => snapItem({ key, x, z, r });
 
 /* ---------- the pieces ---------- */
-ok(CATALOG.length === 17 && new Set(CATALOG.map((c) => c.key)).size === 17, 'seventeen pieces, each its own');
-ok(CATALOG.every((c) => c.w > 0 && c.d > 0 && c.h > 0 && c.max >= 1 && c.src), 'each with a size, a most-of and the Poly Haven asset it stands for');
+const FIRST = ['stove', 'chandelier', 'woodLantern', 'oilLantern', 'diningTable', 'smallTable', 'simpleTable', 'chair', 'bench', 'armchair', 'bed', 'shelves', 'cabinet', 'crate', 'clock', 'pillows', 'pot'];
+ok(FIRST.every((k, i) => CATALOG[i].key === k), "the first seventeen pieces where they always were (a layout's code names each by its place in the list)");
+ok(new Set(CATALOG.map((c) => c.key)).size === CATALOG.length && CATALOG.length <= 64, 'each its own, and no more than the code can name (64)');
+ok(CATALOG.every((c) => c.w > 0 && c.d > 0 && c.h > 0 && c.max >= 1 && (c.src || c.src === null)), 'each with a size, a most-of and the Poly Haven asset it stands for (or none: drawn here)');
 ok(CATALOG.reduce((a, c) => a + c.max, 0) >= MAX_ITEMS, 'enough of them to fill the room');
 
 /* ---------- the code ---------- */
@@ -38,7 +40,7 @@ ok(!canPlace([S('bed', 2.6, -5.85)], S('stove', 2.6, -5.85)).ok, 'not on top of 
 ok(canPlace([S('stove', -0.7, -1.2), S('stove', -4, -1.2)], S('stove', 2, 0)).why === 'No more of these', 'two stoves at most');
 ok(canPlace([], S('chair', -6.4, 5.95)).ok && canPlace([], S('chair', 8.9, 5.95)).ok, 'the room runs out past the cabin you see from outside: a chair in each far corner');
 { // a room set out the way people do still leaves the floor to walk about
-  const set = [S('bed', 3.9, -5.85), S('diningTable', 1.25, -0.4), S('chair', 0.15, -0.4, Math.PI / 2), S('chair', 2.35, -0.4, -Math.PI / 2), S('stove', -2.1, -2.4, 0.6), S('armchair', -1.8, 1.0, Math.PI / 2), S('bench', 1.25, -6.0)];
+  const set = [S('bed', 3.9, -5.85), S('diningTable', 1.25, -0.4), S('chair', -0.05, -0.4, Math.PI / 2), S('chair', 2.55, -0.4, -Math.PI / 2), S('stove', -2.1, -2.4, 0.6), S('armchair', -1.8, 1.0, Math.PI / 2), S('bench', 1.25, -6.0)];
   let all = true; const done = [];
   for (const it of set) { const r = canPlace(done, it); if (!r.ok) { all = false; console.log('  could not place', it.key, r.why); } done.push(it); }
   let free = 0, cells = 0;
@@ -65,7 +67,7 @@ ok(canPlace([S('diningTable', 1.25, 0)], ch).ok && baseOf([], ch) + FLOOR + BY_K
 const sp = spotsOf(S('bench', 1.6, -6.0));
 ok(sp.length === 2 && sp.every((s) => s.y === BY_KEY.bench.seat), 'two can sit on the bench');
 const bed = spotsOf(S('bed', 2.6, -5.85))[0];
-ok(Math.abs(bed.x - (S('bed', 2.6, -5.85).x + 1 - 0.22)) < 0.02 && bed.y === BY_KEY.bed.top, 'lying down from the foot of the bed');
+ok(Math.abs(bed.x - (S('bed', 2.6, -5.85).x + BY_KEY.bed.w / 2 - 0.22)) < 0.02 && bed.y === BY_KEY.bed.top, 'lying down from the foot of the bed');
 const st = spotsOf(S('stove', 1, -1.2))[0];
 ok(st.z > -1.2 && Math.abs(st.face - Math.PI) < 1e-9, 'warming up in front of the stove, facing it');
 
