@@ -922,7 +922,7 @@ export default {
   'Go to your house': '집으로 이동', 'Go to your igloo': '이글루로 이동', 'You are there now': '지금 여기 있어요', '{what} · {d}': '{what} · {d}',
   'Travel to your house?': '집으로 이동할까요?', 'Travel to your igloo?': '이글루로 이동할까요?', 'You will leave this place and arrive at its door.': '지금 있는 곳을 떠나 문 앞으로 장소가 이동돼요.',
   'You arrive at your house': '집에 도착했어요', 'You arrive at your igloo': '이글루에 도착했어요',
-  'Too close to the water': '물가와 너무 가까워요', 'Not on the beach': '해변에는 지을 수 없어요', 'Too steep here': '여기는 너무 가팔라요', 'Not here': '여기는 안 돼요',
+  'Too close to the water': '물가와 너무 가까워요', 'Not on the beach': '해변에는 지을 수 없어요', 'Too steep here': '여기는 너무 가팔라요', 'Not in the metasequoia avenue': '메타세쿼이아길 안에는 지을 수 없어요', 'Not here': '여기는 안 돼요',
   'Too close to your house': '내 집과 너무 가까워요', 'Too close to your igloo': '내 이글루와 너무 가까워요', "Someone else's plot is here": '다른 사람의 집터예요',
   'Your tent is in the way': '텐트가 가로막고 있어요', 'A campfire is in the way': '모닥불이 가로막고 있어요', 'A sign is in the way': '팻말이 가로막고 있어요',
   'Not on a home’s plot': '집터 안에서는 안 돼요',

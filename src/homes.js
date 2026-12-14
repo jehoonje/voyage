@@ -21,9 +21,10 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { models } from './glb.js';
 import { sample, biome, winterAt } from './world.js';
 import { felled, poseTree } from './forestry.js';
+import { walkAt } from './walks.js';
 import { t as tt } from './i18n.js';
 import { createCabin } from './cabin.js';
-import { decodeBlocks, blockCount, buildIglooFree, iglooSolids, iglooExtent, enclosure, SHAPE_RE, hasEntrance, entranceAt, entranceSpan, ENTRANCE, windowMat } from './iglooBlocks.js';
+import { decodeBlocks, footprint, BL, blockCount, buildIglooFree, iglooSolids, iglooExtent, enclosure, SHAPE_RE, hasEntrance, entranceAt, entranceSpan, ENTRANCE, windowMat } from './iglooBlocks.js';
 
 export const HOUSE_R = 7.2, IGLOO_R = 5.8; // (a big igloo is about 8 m across, and its entrance stands out a metre)
 export const PLOT_R = { house: HOUSE_R, igloo: IGLOO_R };
@@ -48,11 +49,22 @@ const sumCost = (list) => { const o = {}; for (const c of list) for (const [k, v
 export const tierCost = (tier) => sumCost(TIERS[tier].steps.map((s) => costOf(s[1])));
 
 /* ---------------------------------------------------------------- the ground */
-/** is the ground here fit for a plot? (height and biome only: what stands on it is checked by the caller)
+/* How uneven the ground may be. What matters is what the home stands on: the house's floor goes on the highest ground
+   under it (out to 0.7 of the plot) and its stone plinth reaches 1.4 m down, so under it the ground may fall away no
+   further than that; an igloo sits down into the snow over a buried course (0.7 m), so under its dome a little less (as before).
+   The rest of the plot is yard, and may rise or fall gently on: so a broad ridge or a gentle hillside is fine, where
+   the whole plot's highest and lowest points alone (as before 1.2) turned away anything but flat ground. */
+export const UNEVEN = { house: { core: 1.3, plot: 2.6 }, igloo: { core: 0.8, plot: 1.6 } };
+/** is a plot here inside the metasequoia avenue (its park: the path, its rows and lawns), which is kept open? */
+export function inAvenue(x, z, r = 0) {
+  const h = walkAt(x, z);
+  return !!h && h.w.kind === 'sequoia' && h.d < h.w.K.half + r;
+}
+/** is the ground here fit for a plot? (height, biome and the avenue: what stands on it is checked by the caller)
  *  { ok, why, y }: y is where the floor goes (the highest ground under the cabin; the plinth reaches down to the rest) */
 export function groundCheck(kind, x, z) {
   const R = PLOT_R[kind];
-  let lo = Infinity, hi = -Infinity, core = -Infinity, wet = false, beach = false, snowy = 0, n = 0;
+  let lo = Infinity, hi = -Infinity, core = -Infinity, coreLo = Infinity, wet = false, beach = false, snowy = 0, n = 0;
   for (const [rr, k] of [[0, 1], [0.35, 8], [0.7, 12], [1, 16]]) {
     for (let i = 0; i < k; i++) {
       const a = (i / k) * Math.PI * 2, px = x + Math.sin(a) * rr * R, pz = z + Math.cos(a) * rr * R;
@@ -61,16 +73,18 @@ export function groundCheck(kind, x, z) {
       else if (b === 'beach' || s.h < 2.4) beach = true;
       if (b === 'snow' || winterAt(px, pz) > 0.5) snowy++;
       lo = Math.min(lo, s.h); hi = Math.max(hi, s.h); n++;
-      if (rr <= 0.7) core = Math.max(core, s.h);
+      if (rr <= 0.7) { core = Math.max(core, s.h); coreLo = Math.min(coreLo, s.h); }
     }
   }
   // the house's floor on the highest ground under it (its stone plinth reaches 1.4 m down to the rest); an igloo
-  // a little into the snow on its high side rather than standing off it on the low one
-  const y = kind === 'house' ? core : lo + (hi - lo) * 0.3 - 0.02;
+  // a little into the snow on its high side rather than standing off it on the low one (the ground under its dome)
+  const y = kind === 'house' ? core : coreLo + (core - coreLo) * 0.3 - 0.02;
+  if (inAvenue(x, z, R)) return { ok: false, why: 'Not in the metasequoia avenue', y };
   if (wet) return { ok: false, why: 'Too close to the water', y };
   if (beach) return { ok: false, why: 'Not on the beach', y };
   if (kind === 'igloo' && snowy < n * 0.8) return { ok: false, why: 'An igloo needs snow', y };
-  if (hi - lo > (kind === 'house' ? 1.25 : 0.8)) return { ok: false, why: 'Too steep here', y };
+  const U = UNEVEN[kind] || UNEVEN.house;
+  if (core - coreLo > U.core || hi - lo > U.plot) return { ok: false, why: 'Too steep here', y };
   return { ok: true, why: '', y };
 }
 
@@ -871,6 +885,69 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     if (!rec._in || rec._in.shape !== rec.shape) { const bl = decodeBlocks(rec.shape); rec._in = { shape: rec.shape, r: bl.filter((b) => b.y < 0.1).reduce((m, b) => Math.max(m, Math.hypot(b.x, b.z)), 0) - 0.3, top: bl.reduce((m, b) => Math.max(m, b.y), 0) }; }
     return rec._in.r > 1 && Math.hypot(dx, dz) < rec._in.r;
   }
+  /* Inside an igloo the snow is solid all round, overhead too: a jump stops under it (head bumping the blocks above),
+     and the camera stays in the room, never in or past a block. The dome is as the blocks were set (a free shape, not
+     a sphere): each block's footprint, grown a little, and the height of its underside. */
+  function snow(rec) {
+    if (!rec._snow || rec._snow.shape !== rec.shape) {
+      const bl = decodeBlocks(rec.shape);
+      const span = hasEntrance(rec.shape) ? entranceSpan(bl) : null;
+      const prep = (grow) => bl.map((b) => ({ y: b.y, p: footprint(b, grow) }));
+      const R = bl.filter((b) => b.y < 0.1).reduce((m, b) => Math.max(m, Math.hypot(b.x, b.z)), 0);
+      rec._snow = { shape: rec.shape, head: prep(0.2), cam: prep(0.3), body: prep(0.05), R: R + BL.D / 2 + 0.15,
+        porch: span ? { z0: span.z0 - 0.1, z1: span.front + 0.05, w: ENTRANCE.w / 2, ow: ENTRANCE.w / 2 + ENTRANCE.wall + 0.05 } : null };
+    }
+    return rec._snow;
+  }
+  const inPoly = (p, x, z) => { for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][0] - p[j][0]) * (z - p[j][1]) - (p[i][1] - p[j][1]) * (x - p[j][0]) < 0) return false; return true; };
+  const localOf = (rec, x, z) => { const c = Math.cos(rec.face), sn = Math.sin(rec.face), dx = x - rec.x, dz = z - rec.z; return [dx * c - dz * sn, dx * sn + dz * c]; };
+  /** in this igloo's room or its porch? → its snow at (x, z) in its own frame, else null */
+  function iglooRoom(rec, x, z) {
+    if (!rec || rec.kind !== 'igloo' || !rec.shape || !blockCount(rec.shape)) return null;
+    if (Math.abs(rec.x - x) > 9 || Math.abs(rec.z - z) > 9) return null;
+    const [lx, lz] = localOf(rec, x, z), sn = snow(rec), q = sn.porch;
+    const porch = !!q && Math.abs(lx) < q.w && lz > q.z0 && lz < q.z1;
+    if (!porch && !insideOf(rec, x, z)) return null;
+    return { lx, lz, sn, porch };
+  }
+  /** the underside of the lowest block over (x, z) in an igloo (world y) from local height `above` up, or Infinity */
+  function snowOver(rec, x, z, above, which = 'head') {
+    const r = iglooRoom(rec, x, z);
+    if (!r) return Infinity;
+    let best = r.porch ? ENTRANCE.h : Infinity;
+    for (const b of r.sn[which]) if (b.y >= above && b.y < best && inPoly(b.p, r.lx, r.lz)) best = b.y;
+    return best === Infinity ? best : rec.y + best;
+  }
+  /** the igloo's snow as slabs for the walker (physics.setRoofs): in its room, from the lowest block over your head up
+   *  to the dome's top there, so a jump that carries you sideways under a lower part of the dome stops at its edge
+   *  instead of passing up into it; in its walls (and the porch's), all of their height; from above, the blocks' tops
+   *  to land on */
+  function snowSlabs(rec, x, z, out) {
+    if (!rec || rec.kind !== 'igloo' || !rec.shape || !blockCount(rec.shape)) return;
+    if (Math.abs(rec.x - x) > 9 || Math.abs(rec.z - z) > 9) return;
+    const [lx, lz] = localOf(rec, x, z), sn = snow(rec), q = sn.porch;
+    let hi = -Infinity;
+    for (const b of sn.body) if (b.y + BL.H > hi && inPoly(b.p, lx, lz)) hi = b.y + BL.H;
+    const room = iglooRoom(rec, x, z);
+    if (room) {
+      const c = snowOver(rec, x, z, 1.3), under = Math.max(c, sample(x, z).h + HEAD_ROOM);
+      if (c < Infinity) out.push({ under, top: Math.max(rec.y + hi, under + BL.H) });
+      return;
+    }
+    const wall = Math.hypot(lx, lz) < sn.R || (q && Math.abs(lx) < q.ow && lz > q.z0 && lz < q.z1);
+    if (wall) out.push({ under: -Infinity, top: rec.y + (q && Math.abs(lx) < q.ow && lz > q.z0 && lz < q.z1 ? Math.max(hi, ENTRANCE.h + ENTRANCE.wall) : Math.max(hi, BL.H)) });
+  }
+  /** is (x, y, z) in a block of this igloo (grown a little: the camera's near plane) */
+  function inSnow(rec, x, y, z) {
+    const [lx, lz] = localOf(rec, x, z), ly = y - rec.y, sn = snow(rec), q = sn.porch;
+    for (const b of sn.cam) if (ly > b.y - 0.12 && ly < b.y + BL.H + 0.12 && inPoly(b.p, lx, lz)) return true;
+    // the porch: its two side walls and its arched roof (the way out through it is open)
+    if (q && lz > q.z0 + 0.1 - 0.12 && lz < q.z1 - 0.05 + 0.12 && Math.abs(lx) < q.ow + 0.12 && ly < ENTRANCE.h + ENTRANCE.wall + 0.12) {
+      if (Math.abs(lx) > q.w - 0.12 || ly > ENTRANCE.h - 0.12) return true;
+    }
+    return false;
+  }
+  const HEAD_ROOM = 1.8; // (the walker's head, 1.72 m over the feet, with a little to spare)
   let inIgloo = null, roomK = 0;
   /* ---------- inside the house: its room (cabin.js) ---------- */
   let onWarm = null;
@@ -898,15 +975,27 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
   /** how far the camera may stand back from you along (ox, oz) (its sideways step per metre back) before it would go into
    *  an igloo's dome: walking out of one, the camera stays outside it behind you instead of inside looking at the wall
    *  (inside, the top is cut away and the camera looks down in from above: no limit) */
+  /** how high the camera may be over (x, z) in this igloo (world y): under the lowest block above the walker's shoulders */
+  function iglooCamCeil(rec, x, z) {
+    const c = snowOver(rec, x, z, Math.max(1.0, P.y - rec.y + 1.0), 'cam');
+    return c === Infinity ? c : c - 0.15;
+  }
   function cameraMax(x, z, ox = 0, oz = 0) {
     let best = Infinity;
     const a = ox * ox + oz * oz; if (a < 1e-6) return best;
     // in one: the camera stays in the room, off its walls
     if (cabin.placed) return cabin.cameraMax(x, z, ox, oz);
     if (inIgloo && inIgloo._in) {
-      const px = x - inIgloo.x, pz = z - inIgloo.z, R = Math.max(0.8, inIgloo._in.r - 0.45);
-      const b = px * ox + pz * oz, c = px * px + pz * pz - R * R, disc = b * b - a * c;
-      if (disc > 0) best = Math.min(best, Math.max(0.5, (-b + Math.sqrt(disc)) / a));
+      // walk the camera back from you as main.js places it (its height clamped under the snow) until it would be in a
+      // block: it stops short of that, in the room
+      const oy = Math.sqrt(Math.max(0, 1 - a)), rec = inIgloo, head = P.y + 1.3;
+      let s = 0.3;
+      for (; s < 6; s += 0.08) {
+        const cx = x + ox * s, cz = z + oz * s;
+        const cy = Math.max(Math.min(head + oy * s, iglooCamCeil(rec, cx, cz)), Math.max(sample(cx, cz).h, 0) + 0.6);
+        if (inSnow(rec, cx, cy, cz)) break;
+      }
+      best = Math.min(best, Math.max(0.5, s - 0.12));
     }
     for (const rec of [mine.igloo, ...others.values()]) {
       if (!rec || rec.kind !== 'igloo' || !rec.shape || insideOf(rec, x, z)) continue;
@@ -939,8 +1028,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     roomCeil(x, z) {
       if (cabin.placed) return cabin.roomCeil(x, z);
       if (!inIgloo || !inIgloo._in) return Infinity;
-      const R = inIgloo._in.r + 0.3, r = Math.hypot(x - inIgloo.x, z - inIgloo.z);
-      return inIgloo.y + Math.max(0.9, inIgloo._in.top * Math.sqrt(Math.max(0, 1 - (r / R) ** 2)) - 0.3);
+      return iglooCamCeil(inIgloo, x, z);
     },
     /** inside an igloo now: the camera cuts to a close view in its room */
     get inIgloo() { return !!inIgloo || cabin.room; },
@@ -1022,6 +1110,11 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     ceilingAt(x, z) {
       if (cabin.placed) return cabin.ceilingAt(x, z);
       let best = Infinity;
+      // in an igloo: the blocks overhead (never lower than a head's height over the ground, so the bump always comes)
+      for (const rec of [mine.igloo, ...others.values()]) {
+        const c = snowOver(rec, x, z, 1.3);
+        if (c < Infinity) best = Math.min(best, Math.max(c, sample(x, z).h + HEAD_ROOM));
+      }
       for (const rec of [mine.house, ...others.values()]) {
         if (!rec || !rec.ceils || !rec.ceils.length || Math.abs(rec.x - x) > 9 || Math.abs(rec.z - z) > 9) continue;
         const c = Math.cos(rec.face), s = Math.sin(rec.face), dx = x - rec.x, dz = z - rec.z, lx = dx * c - dz * s, lz = dx * s + dz * c;
@@ -1033,6 +1126,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     roofsAt(x, z) {
       const out = [];
       if (cabin.placed) return out;
+      for (const rec of [mine.igloo, ...others.values()]) snowSlabs(rec, x, z, out);
       for (const rec of [mine.house, ...others.values()]) {
         if (!rec || !rec.ceils || !rec.ceils.length || Math.abs(rec.x - x) > 9 || Math.abs(rec.z - z) > 9) continue;
         const c = Math.cos(rec.face), s = Math.sin(rec.face), dx = x - rec.x, dz = z - rec.z, lx = dx * c - dz * s, lz = dx * s + dz * c;
