@@ -55,6 +55,7 @@ import { createNet, cleanName } from './net.js';
 import { isClean, shown } from './clean.js';
 import { createSafety } from './safety.js';
 import { appBooted, appBusy, appWaiting } from './native.js';
+import { watchForUpdate } from './update.js';
 import { supabase } from './supabase.js';
 import { createWorldDB } from './worlddb.js';
 import { createSigns } from './signs.js';
@@ -2871,5 +2872,5 @@ function driftBg(dt) { bg.t += dt; bg.a += dt * 0.035; bgPose(); }
 requestAnimationFrame(step);
 // fade the whole screen in once it is ready in the right language: fonts loaded (or 1.5 s), two frames drawn
 Promise.race([document.fonts ? document.fonts.ready : Promise.resolve(), new Promise((r) => setTimeout(r, 1500))])
-  .then(() => requestAnimationFrame(() => requestAnimationFrame(() => { document.documentElement.classList.remove('boot'); revealStart(); appBooted(); })));
+  .then(() => requestAnimationFrame(() => requestAnimationFrame(() => { document.documentElement.classList.remove('boot'); revealStart(); appBooted(); watchForUpdate(); })));
 watchTaps(); // the iOS app: a tick under the finger for menus and pickers
