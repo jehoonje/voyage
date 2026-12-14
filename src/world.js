@@ -169,13 +169,18 @@ export function weights(s) {
   ];
 }
 
+/** how snowed-over a peak is (0..1), out of the mountains' height and the climate: a peak in desert country stays
+ *  bare rock. The one measure for both what the ground shows (groundColor, splat) and what counts as a snowy peak
+ *  (biome): so a place is never called snowy (icy footing, igloos, the cold, its name) where no snow can be seen */
+export const peakSnow = (s, d = weights(s)[0]) => sstep(52, 60, s.h) * (1 - d);
+
 export function biome(s) {
   if (s.h < -0.3) return s.riv ? 'river' : 'sea';
   if (s.h < 2.2) return 'beach';
   const [d, w, f] = weights(s);
   if (WINTER.r && d < 0.5 && zoneAt(WINTER, s.x, s.z) > 0.5) return 'snow'; // the ?winter preview's ground: snowy meadow
   if (d > 0.5 && s.h < 52) return 'desert'; // mesas stay desert
-  if (s.h > 56) return 'snow';
+  if (peakSnow(s, d) > 0.6) return 'snow'; // (where the snow plainly shows: a desert's high ground is bare, a mountain)
   if (s.h > 36) return 'mountain';
   if (w > 0.5) return 'jungle';
   return f > 0.5 ? 'forest' : 'meadow';
@@ -205,8 +210,8 @@ export function groundColor(s, x, z, o) {
     g = mix(g, C.jungle[k], w);
     g = mix(g, C.desert[k], d);
     g = mix(g, C.mountain[k], sstep(30, 40, s.h) * (1 - d));
-    g = mix(g, C.snow[k], sstep(52, 60, s.h) * (1 - d));
     g = mix(g, C.mesa[k], d * sstep(10, 18, s.h) * 0.6); // higher desert ground reddens
+    g = mix(g, C.snow[k], peakSnow(s, d)); // (and the snow lies over it, white)
     if (fall) g = mix(g, mix(C.fallMeadow[k], C.fallFloor[k], Math.max(f, w, litter * 0.6)), fall * 0.85);
     if (trail) g = mix(g, C.path[k], trail * 0.9);
     if (litter) g = mix(g, C.leafFloor[k], litter * fall * 0.75); // russet under the maples
@@ -221,7 +226,7 @@ export function groundColor(s, x, z, o) {
 /** Splat weights for the terrain shader: grass, sand, rock, snow */
 export function splat(s, o, k) {
   const d = weights(s)[0];
-  const sn = Math.max(sstep(52, 60, s.h), sstep(0.15, 0.6, winterAt(s.x, s.z)) * sstep(1.6, 3, s.h)) * (1 - d);
+  const sn = Math.max(peakSnow(s, d), sstep(0.15, 0.6, winterAt(s.x, s.z)) * sstep(1.6, 3, s.h) * (1 - d));
   const rk = sstep(30, 40, s.h) * (1 - sn) * (1 - d);
   const sd = clamp(Math.max(1 - sstep(1.4, 3, s.h), d) * (1 - rk - sn), 0, 1);
   o[k] = Math.max(0, 1 - sn - rk - sd);
