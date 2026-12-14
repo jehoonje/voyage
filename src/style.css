@@ -2015,10 +2015,14 @@ body.nt-sized #pickup{scale:var(--nt);transform-origin:0 100%}
 #radioNow.eq-only:not(.intro){padding:5px 12px}
 #radioNow.eq-only:not(.intro) .rn-txt{display:none}
 
-/* a newer version on the App Store (update.js): over everything, until the game is updated */
-#mustUpdate{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;background:rgba(6,6,6,.82);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:24px}
-#mustUpdate .mu-card{width:min(340px,100%);text-align:center;color:#fff;background:rgba(18,18,18,.94);border:1.5px solid rgba(255,255,255,.18);border-radius:16px;padding:26px 22px 20px}
-#mustUpdate h2{margin:0 0 8px;font-family:var(--display);font-size:22px;letter-spacing:.01em}
-#mustUpdate p{margin:0 0 20px;font-size:15px;line-height:1.45;opacity:.8}
-#mustUpdate button{width:100%;min-height:50px;border:0;border-radius:12px;background:var(--amber);color:#0a0a0a;font-family:var(--display);font-size:17px;cursor:pointer}
-#mustUpdate button:active{filter:brightness(.92)}
+/* the windows as the game opens (update.js): a newer version on the App Store, and the notices */
+.mustUpdate{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;background:rgba(6,6,6,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:24px}
+.mustUpdate.stays{background:rgba(6,6,6,.82)}
+.mustUpdate .mu-card{box-sizing:border-box;width:min(340px,100%);max-height:80vh;overflow:auto;text-align:center;color:#fff;background:rgba(18,18,18,.94);border:1.5px solid rgba(255,255,255,.18);border-radius:16px;padding:26px 22px 20px}
+.mustUpdate h2{margin:0 0 8px;font-family:var(--display);font-size:22px;letter-spacing:.01em}
+.mustUpdate p{margin:0 0 20px;font-size:15px;line-height:1.5;opacity:.85;white-space:pre-line}
+.mustUpdate h2:last-child,.mustUpdate p:last-child{margin-bottom:0}
+.mustUpdate .mu-btns{display:flex;gap:10px}
+.mustUpdate button{flex:1;min-height:50px;border:0;border-radius:12px;background:var(--amber);color:#0a0a0a;font-family:var(--display);font-size:17px;cursor:pointer}
+.mustUpdate button.quiet{background:rgba(255,255,255,.12);color:#fff}
+.mustUpdate button:active{filter:brightness(.92)}
