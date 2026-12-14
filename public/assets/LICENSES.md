@@ -63,6 +63,12 @@ Each one: <https://creativecommons.org/publicdomain/zero/1.0/> · source page in
 
 No attribution is required by CC0; it is given here because the work deserves it.
 
+### The plazas' Christmas (`models/xmas/`)
+
+The reindeer and the sleigh (Rudolph leads them), presents, candy canes, lamp posts, nutcrackers, gingerbread folk,
+and benches: **Holiday Kit** by Kenney (kenney.nl), CC0 1.0
+<https://opengameart.org/content/holiday-kit>, packed for the web by `tools/xmas-assets.mjs` (`xmasParty.js`).
+
 ## Supplied with the project
 
 | File | What it is | Where it came from | Used as |

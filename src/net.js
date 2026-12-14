@@ -30,7 +30,7 @@ const CELL = 512, SEND_MOVING = 0.1, SEND_IDLE = 3, HELLO_EVERY = 10, FORGET_AFT
 // only has to cover one gap between their messages plus how late they arrive — measured per player, so a good link
 // is drawn close to live (~0.15 s) and only a ragged one further back (up to half a second)
 const DELAY_MIN = 0.12, DELAY_MAX = 0.5, MAX_AHEAD = 0.3;
-const MD_RE = /^(?:r:(?:scooter|buggy|hover)|b:(?:raft|rowboat|motor):[0-9](?::p:[A-Za-z0-9_-]{1,64})?|g)$/; // what they are riding or flying (':p:<id>': along on <id>'s boat)
+export const MD_RE = /^(?:r:(?:scooter|buggy|hover)|b:(?:raft|rowboat|motor):[0-9](?::p:[A-Za-z0-9_-]{1,64})?|g|h:[tk]:-?\d{1,6}(?:\.\d)?:-?\d{1,5}(?:\.\d)?:-?\d{1,6}(?:\.\d)?)$/; // what they are riding or flying (':p:<id>': along on <id>'s boat; 'h:…': on their grapple, grapple.js)
 // anyone holding the public key can post to a cell, so a flood is capped on arrival:
 // at most MAX_PEERS strangers are tracked at once, and each one gets a small message budget
 const MAX_PEERS = 40, BURST = 30, REFILL = 12; // messages: a burst of 30, then 12 a second
@@ -186,7 +186,7 @@ function localPresence() {
 }
 
 /**
- * ghost(md) → a stand-in for what another player rides ({ place(q, dt) → pose, show(on), dispose() }) or null;
+ * ghost(md, id, char()) → a stand-in for what another player rides (or their grapple's line) ({ place(q, dt) → pose, show(on), dispose() }) or null;
  * share() → what you have put up nearby, told to the cells with your hello: { tent, scope, fires, signs, homes }
  */
 /* roomPos(x, z, lx, lz) → { x, z, up } | null: someone in a house's room (rl, rz: where in it) is shown there with you
@@ -404,7 +404,7 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
     get count() { let n = 0; for (const p of peers.values()) if (p.char && p.char.root.visible) n++; return n; },
     get peers() { return peers; },
     /** the rides other players are on, here and drawn: { id, x, z, md, f (heading), v (speed) } — to knock into */
-    rides() { const out = []; for (const p of peers.values()) if (p.md && p.char && p.char.root.visible) out.push({ id: p.id, x: p.P.x, z: p.P.z, md: p.md, f: p.P.face, v: p.v || 0 }); return out.filter((o) => !/:p:/.test(o.md)); }, // (a rider along is on the driver's boat, not one of their own)
+    rides() { const out = []; for (const p of peers.values()) if (p.md && p.char && p.char.root.visible) out.push({ id: p.id, x: p.P.x, z: p.P.z, md: p.md, f: p.P.face, v: p.v || 0 }); return out.filter((o) => !/:p:/.test(o.md) && o.md[0] !== 'h'); }, // (a rider along is on the driver's boat, not one of their own; on a grapple is no ride)
     /** everyone online in the world, you included (1 when nobody else is) */
     get online() { return 1 + this.onlinePeers.length; },
     /** the other explorers online, anywhere: [{ id, name, x, z }] for the map */
@@ -561,7 +561,7 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
         if ((q.md || '') !== (p.md || '')) {
           if (p.ghost) { p.ghost.dispose(); p.ghost = null; }
           p.md = q.md || '';
-          if (p.md && ghost) { try { p.ghost = ghost(p.md, p.id); } catch { p.ghost = null; } }
+          if (p.md && ghost) { try { p.ghost = ghost(p.md, p.id, () => p.char); } catch { p.ghost = null; } }
         }
         // what the body is doing: riding, a trophy, an emote, sitting, fishing, or walking about
         let pose = null;
@@ -575,6 +575,7 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
         if (q.fi !== p.fishing) { p.fishing = q.fi; p.clip = null; p.char.play(q.fi ? 'fishIdle' : null, { loop: true }); }
         if (p.clip && !q.si) { p.clip = null; p.char.play(null); } // stood up: the stick goes away
         p.char.animate(dt, p.P, q.v, pose);
+        if (p.ghost && p.ghost.after) p.ghost.after(); // (drawn from the body as it is posed: a grapple's line from the fists)
         // name tag (and what they just caught) above the head
         tmpV.set(p.P.x, p.P.y + 2.05, p.P.z).project(camera);
         const dist = Math.sqrt((p.P.x - s.x) ** 2 + (p.P.z - s.z) ** 2);

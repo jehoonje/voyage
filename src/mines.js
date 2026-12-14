@@ -273,6 +273,12 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
       for (const k of [-0.8, 0.8]) {
         solids.push({ x: site.x + x + tx * k, z: site.z + z + tz * k, r: 0.6, top: Infinity, mine: site.key, kind: 'wall' });
       }
+      // and two along its outer face: the slab is 1.25 m thick, and from outside the walker came in to its middle,
+      // half into the stone (the ring of circles down the middle only stopped you from inside)
+      const ox = Math.sin(a) * (rr + 0.62), oz = Math.cos(a) * (rr + 0.62);
+      for (const k of [-0.75, 0.75]) {
+        solids.push({ x: site.x + ox + tx * k, z: site.z + oz + tz * k, r: 0.62, top: Infinity, mine: site.key, kind: 'wallOut' });
+      }
       if (i % 5 === 4) yield;
     }
 
@@ -358,8 +364,10 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
       const x = Math.sin(a) * d, z = Math.cos(a) * d;
       if (Math.hypot(x - gate.x, z - gate.z) < 5.4) continue;
       const gy = sample(site.x + x, site.z + z).h;
-      rock(g, x, gy + 0.7 + hash2(i, 137) * 0.6, z, 1.5 + hash2(i, 139) * 0.9,
+      const size = 1.5 + hash2(i, 139) * 0.9;
+      rock(g, x, gy + 0.7 + hash2(i, 137) * 0.6, z, size,
         [0.2, hash2(i, 149) * 6, 0.2], [1.1, 0.95, 1], i % 3 === 0);
+      solids.push({ x: site.x + x, z: site.z + z, r: size * 0.5, top: Infinity, mine: site.key, kind: 'heap' }); // (you walked into these)
     }
     for (const k of [-1, 1]) {
       const a = site.face + 0.46 * k;
@@ -480,7 +488,7 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
     solids.push({ x: site.x + ox, z: site.z + oz, r: 1.45, top: Infinity, mine: site.key, kind: 'outcrop' });
     nodes.push(makeNode(g, { id: nodeId(site, veins.length), kind: ORE_LIST[Math.floor(hash2(site.key.length, 9) * ORE_LIST.length)], lx: ox, lz: oz, ly: ogh + 0.75, face: oa, site: site.key, outside: true }));
 
-    const mine = { ...site, g, nodes, solids, camMax: R * 0.62 };
+    const mine = { ...site, g, nodes, solids, camMax: R * 0.62, ceilY };
     return mine;
   }
 
@@ -626,6 +634,12 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
     /** the nearest mine site (for the map and the first-visit toast), or null */
     nearestSite(px = P.x, pz = P.z) { return sitesNear(px, pz)[0] || null; },
     inside,
+    /** the underside of a mine's roof over (x, z) (world y), or Infinity: a jump inside stops under it (a Lv.20
+     *  jump took the head 5 m up, through the 2.9 m roof) */
+    ceilingAt(x, z) {
+      for (const m of built.values()) if (Math.hypot(x - m.x, z - m.z) < R + 0.3) return m.ceilY - 0.03;
+      return Infinity;
+    },
     /** a shorter arm inside a mine, so the camera does not sit in the rock */
     cameraMax() { return inside() ? R * 0.62 + 1.6 : Infinity; },
     /** testing aid */

@@ -640,7 +640,7 @@ export default {
   'Raise the scope and hunt in the hunting grounds': '위험지역에서 스코프로 조준해 사냥해요',
   'The {gear} opens at Lv.{n}': '{gear}은(는) Lv.{n}부터 만들 수 있어요', 'You are Lv.{n}': '지금 Lv.{n}',
   'Raw meat': '생고기', 'From the hunt. Roast it by a fire: it heals you.': '사냥으로 얻었어요. 모닥불에 구워 먹으면 체력이 회복돼요.',
-  'Hide': '가죽', 'From the hunt. Thick and warm; keep it dry.': '사냥으로 얻었어요. 두껍고 따뜻해요.',
+  'Leather hide': '가죽', 'From the hunt. Thick and warm; keep it dry.': '사냥으로 얻었어요. 두껍고 따뜻해요.',
   'Antler': '사슴뿔', 'From a red deer stag. Light, hard and branched.': '붉은사슴 수컷에게서 얻었어요. 가볍고 단단해요.',
   'Pickaxe, lantern, boots, compass, rifle': '곡괭이, 랜턴, 부츠, 나침반, 사냥총',
   'Roast meat': '고기 굽기', 'Heals you · {n} in your bag': '체력 회복 · 가방에 {n}개', 'No meat in your bag': '가방에 고기가 없어요',

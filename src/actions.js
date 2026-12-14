@@ -167,10 +167,10 @@ export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign
         sfx.play('chop', { at: tree, rate: 0.95 + swings * 0.04 });
         fx.chips(tree.x - dir[0] * 0.3, tree.y + 0.5, tree.z - dir[1] * 0.3, 7, tree.y + 0.05); // where the blade bites
       }
-      poseTree(tree, 0.07 * Math.exp(-wobT * 5) * Math.sin(wobT * 28), dir[0], dir[1]);
+      (tree.pose || poseTree)(tree, 0.07 * Math.exp(-wobT * 5) * Math.sin(wobT * 28), dir[0], dir[1]);
       if (sw >= SWING) {
         swings++; hit = false;
-        if (swings >= chopSwings()) { phase = 'fall'; t = 0; th = 0.08; om = 0.2; bounced = false; settled = 0; sfx.play('treeFall', { at: tree, jitter: 0.03 }); }
+        if (swings >= (tree.swings || chopSwings())) { phase = 'fall'; t = 0; th = 0.08; om = 0.2; bounced = false; settled = 0; sfx.play('treeFall', { at: tree, jitter: 0.03 }); }
       }
     } else if (phase === 'fall') {
       set(STAND, { armRX: -0.45, armLX: -0.3, axe: true });
@@ -184,12 +184,22 @@ export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign
           if (!bounced && om > 0.6) { om = -om * 0.22; bounced = true; } else { om = 0; settled = t; }
         }
       }
-      poseTree(tree, th, dir[0], dir[1]);
+      (tree.pose || poseTree)(tree, th, dir[0], dir[1]);
       if (th >= 1.45 && !hit) {
         hit = true;
         const reach = 3.5 * tree.sc;
         fx.chips(tree.x + dir[0] * reach, tree.y + 0.3, tree.z + dir[1] * reach, 8, tree.y);
         fx.smoke(tree.x + dir[0] * reach, tree.y + 0.1, tree.z + dir[1] * reach, 4);
+      }
+      if (settled && t > settled + 0.4 && tree.xmas) {
+        // a plaza's Christmas tree: it lies where it fell and fades away, then grows back by itself (xmasParty.js)
+        tree.down(tree);
+        const got = 4 + Math.floor(Math.random() * 3);
+        progress.addItem('wood', got);
+        onPickup && onPickup(`Wood +${got}`);
+        progress.gain(20);
+        kind = null; tree = null;
+        return null;
       }
       if (settled && t > settled + 0.4) {
         poseTree(tree, 0, 0, 1, 0);
