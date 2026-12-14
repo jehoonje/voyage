@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { sample } from './world.js';
 import { zoneAt, zonesNear } from './zones.js';
 import { createCharacter, sanitize } from './character/character.js';
-import { SKIN_TONES, HAIR_COLORS, IRIS_COLORS, GEAR_COLORS, EYES, HAIR, HATS, TOPS, BOTTOMS, SHOES } from './character/parts.js';
+import { SKIN_TONES, HAIR_COLORS, IRIS_COLORS, GEAR_COLORS, EYES, HAIR, HATS, TOPS, BOTTOMS, SHOES, BODY_KEYS, forBody } from './character/parts.js';
 import { EMOTES, FIRE_SIT } from './emotes.js';
 import { WALK, RUN } from './physics.js';
 import { t as tt } from './i18n.js';
@@ -46,8 +46,9 @@ const MAP_POSE = { ...STAND, lean: 0.12, armLX: -1.05, armRX: -1.1, armLZ: 0.16,
 /** a rod held out over the water */
 const FISH_POSE = { ...STAND, lean: 0.06, armRX: -1.15, armLX: -1.0, armLZ: 0.2, armRZ: -0.1, elbowL: -0.45, elbowR: -0.35, headX: 0.12 };
 
-/** a random, coherent outfit */
+/** a random, coherent outfit, on either body (and only what that body is offered) */
 function randomLook() {
+  const body = pick(BODY_KEYS), keys = (o) => forBody(o, body);
   const top = pick(keys(TOPS)), bottom = pick(keys(BOTTOMS)), shoes = pick(keys(SHOES)), hat = pick(keys(HATS));
   const acc = {};
   const bag = pick(['daypack', 'bigpack', 'campack', 'sling', null, null]);
@@ -56,7 +57,8 @@ function randomLook() {
   if (chance(0.2)) acc[pick(['socks', 'longsocks'])] = { c: pick(GEAR_COLORS) };
   if (chance(0.12)) acc.gloves = { c: pick(GEAR_COLORS) };
   return sanitize({
-    skin: pick(SKIN_TONES), eyes: pick(keys(EYES)), iris: pick(IRIS_COLORS), freckles: chance(0.25),
+    body,
+    skin: pick(SKIN_TONES), eyes: pick(Object.keys(EYES)), iris: pick(IRIS_COLORS), freckles: chance(0.25),
     hair: pick(keys(HAIR)), hairColor: pick(HAIR_COLORS),
     hat: chance(0.18) ? null : hat, hatColor: HATS[hat] && HATS[hat].tex ? 0xffffff : pick(GEAR_COLORS),
     top, topColor: chance(0.5) ? TOPS[top].c : pick(GEAR_COLORS), topAccent: TOPS[top].accent,
