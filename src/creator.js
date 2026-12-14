@@ -29,7 +29,7 @@ export function randomSpec(body = pickOf(BODY_KEYS)) {
     body,
     skin: pickOf(SKIN_TONES), eyes: pickOf(keys(EYES)), iris: pickOf(IRIS_COLORS), freckles: Math.random() < 0.2,
     hair: pickOf(keys(HAIR)), hairColor: pickOf(HAIR_COLORS), hat, hatColor: Math.random() < 0.6 ? (HAT_C[hat] ?? 0) : pickOf(GEAR_COLORS),
-    top, topColor: tint(TOPS[top].c), topAccent: tint(TOPS[top].accent), bottom, bottomColor: BOTTOMS[bottom].tex ? 0xffffff : tint(BOTTOMS[bottom].c),
+    top, topColor: tint(TOPS[top].c), topAccent: tint(TOPS[top].accent), bottom, bottomColor: BOTTOMS[bottom].c === 0xffffff ? 0xffffff : tint(BOTTOMS[bottom].c),
     shoes, shoesColor: tint(SHOES[shoes].c), soleColor: SHOES[shoes].sole, acc,
   });
 }
@@ -197,7 +197,7 @@ export function createCreator({ renderer, hero, onDone, onWardrobe = () => {} })
     } else if (tab === 'top') {
       h = sec('Top', chips('top', TOPS, s.top)) + sec('Colour', swatches('topColor', GEAR_COLORS, s.topColor)) + sec(tt('{part} colour', { part: tt(TOPS[s.top].accentName) }), swatches('topAccent', GEAR_COLORS, s.topAccent));
     } else if (tab === 'bottom') {
-      h = sec('Bottoms', chips('bottom', BOTTOMS, s.bottom)) + sec(BOTTOMS[s.bottom].tex ? 'Colour (tints the pattern)' : 'Colour', swatches('bottomColor', GEAR_COLORS, s.bottomColor));
+      h = sec('Bottoms', chips('bottom', BOTTOMS, s.bottom)) + sec(BOTTOMS[s.bottom].c === 0xffffff ? 'Colour (tints the pattern)' : 'Colour', swatches('bottomColor', GEAR_COLORS, s.bottomColor));
     } else if (tab === 'shoes') {
       h = sec('Shoes', chips('shoes', SHOES, s.shoes)) + sec('Colour', swatches('shoesColor', GEAR_COLORS, s.shoesColor)) + sec('Sole colour', swatches('soleColor', GEAR_COLORS, s.soleColor));
     } else {

@@ -8,6 +8,7 @@
 //     HAIR.wolfcut = { name: 'Wolf cut' }                 // shared (공용): offered to both bodies
 //     HAIR.pixie   = { name: 'Pixie', body: 'f' }         // only in the 'f' list (여)
 //     TOPS.blazer  = { name: 'Blazer', body: 'm', ... }   // only in the 'm' list (남)
+//  (Clothes are all shared for now, by choice: every top, bottom and pair of shoes is in both lists.)
 // The creator lists a body's own entries first, then the shared ones (forBody / byBody below); the random looks
 // draw from the same lists. A saved look may still wear an entry of the other body (sanitize keeps any key that
 // exists): the body tag only decides what is offered.
@@ -177,15 +178,27 @@ function makeTop(o, K) {
       }
       d = smin(d, sl, 0.012 + 0.022 * cl((y - 0.6) / 0.1, 0, 1));
     }
+    if (o.open) d = smax(d, -openFront(x, y, z, o.open), 0.006); // worn open: the layer under it shows down the front
     return smax(d, hem - y, 0.014);
   };
 }
+/** the gap down the front of an open jacket: o (its width at the collar) widening a little toward the hem */
+const openFront = (x, y, z, w) => Math.max(Math.abs(x) - (w + 0.05 * cl((0.7 - y) / 0.3, 0, 1)), 0.01 - z);
 /** thin raised strip lying on a garment surface, limited by mask (negative inside) */
 const strip = (g, mask, t = 0.0032) => (x, y, z) => smax(Math.abs(g(x, y, z) + 0.0016) - t, mask(x, y, z), 0.002);
 /** colour zones cut out of a top (negative inside) */
 const ZONES = {
   block: [(x, y) => 0.625 - y, (x, y) => smax(Math.abs(y - 0.47) - 0.04, 0.13 - Math.abs(x), 0.005)],
 };
+/** zones that depend on the body (the sleeves start where its shoulder does); a zone list: (K) => [mask, …] */
+const BODY_ZONES = {
+  // bands round the body (and across the sleeves) every P metres, half of each one the other colour
+  stripes: () => [(x, y) => (Math.abs((((y - 0.37) / 0.064) % 1 + 1) % 1 - 0.5) - 0.25) * 0.064],
+  rugby: () => [(x, y) => (Math.abs((((y - 0.37) / 0.09) % 1 + 1) % 1 - 0.5) - 0.25) * 0.09],
+  // the sleeves (and the caps of the shoulders) in another cloth
+  sleeves: (K) => { const x0 = K.ARM(1).sh[0] - 0.014; return [(x) => x0 - Math.abs(x)]; },
+};
+const zonesFor = (g, K) => (g.zones ? (ZONES[g.zones] || (BODY_ZONES[g.zones] ? BODY_ZONES[g.zones](K) : [])) : []);
 
 function makeBottom(o, K) {
   const { L0, L1, seat } = K, po = seat[0] - 0.112, SC = [0, K.B.seatY, 0]; // pockets move out with the seat
@@ -200,8 +213,12 @@ function makeBottom(o, K) {
         g = smin(cone(x, y, z, l.hip, l.kn, 0.068, 0.072), cone(x, y, z, l.kn, [l.an[0], 0.14, 0.004], 0.072, 0.082), 0.03);
         g = smin(g, cone(x, y, z, [l.an[0], 0.14, 0.004], [l.an[0], 0.09, 0], 0.05, 0.036), 0.03); // gathered cuff
       } else { // wide
-        g = smin(cone(x, y, z, l.hip, l.kn, 0.066, 0.062), cone(x, y, z, l.kn, l.an, 0.062, 0.066), 0.03);
+        const b = o.baggy ?? 1;
+        g = smin(cone(x, y, z, l.hip, l.kn, 0.066 * b, 0.062 * b), cone(x, y, z, l.kn, l.an, 0.062 * b, 0.066 * b), 0.03);
         g -= 0.005 * Math.sin(y * 120) * cl((0.16 - y) * 14, 0, 1); // stacking at the hem
+        if (o.crease) g -= 0.0035 * Math.exp(-((x - l.kn[0]) ** 2) / 0.0002) * (z > 0 ? 1 : 0) * cl((0.42 - y) * 8, 0, 1); // pressed down the front
+        if (o.pleats) g -= 0.003 * Math.exp(-((Math.abs(x) - 0.045) ** 2) / 0.00008) * (z > 0 ? 1 : 0) * cl((y - 0.3) * 8, 0, 1); // pleats from the waist
+        if (o.cuff) g -= 0.01 * cl((0.118 - y) / 0.004, 0, 1) * cl((y - 0.072) / 0.004, 0, 1) - 0.003; // turned up at the hem
       }
       if (o.cargo) {
         const py = o.type === 'shorts' ? 0.33 : 0.27;
@@ -214,7 +231,20 @@ function makeBottom(o, K) {
     return smax(d, end - y, 0.01);
   };
 }
-const skirt = (K) => { const k = K.seat[0] / 0.112; return (x, y, z) => smax(smax(cone(x, y, z / 0.82, [0, 0.45, 0], [0, 0.29, 0], 0.11 * k, 0.15 * k) * 0.82 - 0.004, 0.29 - y, 0.01), y - 0.47, 0.01); };
+const skirt = (K, o) => {
+  const k = K.seat[0] / 0.112;
+  if (!o || !o.hem) return (x, y, z) => smax(smax(cone(x, y, z / 0.82, [0, 0.45, 0], [0, 0.29, 0], 0.11 * k, 0.15 * k) * 0.82 - 0.004, 0.29 - y, 0.01), y - 0.47, 0.01);
+  // a skirt of its own length (hem: the height it ends at) and flare (r: its radius there), soft folds below the hips
+  const hem = o.hem, r1 = o.r * k, top = o.top ?? 0.47, folds = o.folds ?? 0.004, nf = o.nf ?? 9;
+  return (x, y, z) => {
+    let d = cone(x, y, z / 0.82, [0, top - 0.02, 0], [0, hem, 0], 0.12 * k, r1) * 0.82 - 0.004;
+    const below = cl((top - 0.06 - y) / 0.12, 0, 1);
+    if (folds) d -= folds * below * Math.sin(Math.atan2(x, z) * nf);
+    if (o.seam) d += 0.0025 * Math.exp(-(x * x) / 0.00004) * (z > 0 ? 1 : 0); // a seam down the front
+    if (o.fray) d -= 0.003 * Math.abs(Math.sin(Math.atan2(x, z) * 40)) * cl((hem + 0.012 - y) / 0.012, 0, 1); // a frayed hem
+    return smax(smax(d, hem - y, 0.01), y - top, 0.01);
+  };
+};
 const leggings = (K) => (x, y, z) => smax(K.bothLegs(x, y, z) - 0.005, y - 0.44, 0.01);
 const socks = (lo, hi, K) => (x, y, z) => smax(K.bothLegs(x, y, z) - 0.006, Math.max(lo - y, y - hi), 0.006);
 const gaiters = (K) => (x, y, z) => { // bunched gaiters from the shoe to below the knee, ruffled top
@@ -234,7 +264,9 @@ function shoes(type, K) {
     let d = Infinity;
     for (const a of [L0.an, L1.an]) {
       let b;
-      if (type === 'rain') b = smin(cone(x, y, z, [a[0], 0.215, -0.004], [a[0], 0.04, 0], 0.038, 0.044), ellipsoid(x, y, z, [a[0] * 1.04, 0.04, 0.05], [0.055, 0.04, 0.09]), 0.03);
+      if (type === 'dad') b = smin(cone(x, y, z, [a[0], 0.09, -0.012], [a[0], 0.045, 0], 0.04, 0.054), ellipsoid(x, y, z, [a[0] * 1.04, 0.05, 0.058], [0.061, 0.044, 0.1]), 0.03); // chunky, a padded collar
+      else if (type === 'hightop') b = smin(cone(x, y, z, [a[0], 0.16, -0.008], [a[0], 0.04, 0], 0.036, 0.046), ellipsoid(x, y, z, [a[0] * 1.04, 0.04, 0.045], [0.05, 0.034, 0.084]), 0.025); // canvas, up over the ankle
+      else if (type === 'rain') b = smin(cone(x, y, z, [a[0], 0.215, -0.004], [a[0], 0.04, 0], 0.038, 0.044), ellipsoid(x, y, z, [a[0] * 1.04, 0.04, 0.05], [0.055, 0.04, 0.09]), 0.03);
       else if (type === 'boot') b = smin(cone(x, y, z, [a[0], 0.13, -0.006], [a[0], 0.04, 0], 0.035, 0.05), ellipsoid(x, y, z, [a[0] * 1.04, 0.042, 0.055], [0.056, 0.042, 0.092]), 0.03);
       else b = smin(cone(x, y, z, [a[0], 0.085, -0.01], [a[0], 0.04, 0], 0.036, 0.048), ellipsoid(x, y, z, [a[0] * 1.04, 0.04, 0.055], [0.055, 0.038, 0.092]), 0.03);
       d = Math.min(d, b);
@@ -242,7 +274,11 @@ function shoes(type, K) {
     return d;
   });
 }
-const soles = (K) => footScaled(K, (x, y, z) => Math.min(roundBox(x, y, z, [K.L0.an[0] * 1.04, 0.009, 0.052], [0.051, 0.011, 0.096], 0.011), roundBox(x, y, z, [K.L1.an[0] * 1.04, 0.009, 0.052], [0.051, 0.011, 0.096], 0.011)));
+const soles = (K, type) => {
+  if (type === 'dad') return footScaled(K, (x, y, z) => Math.min(...[K.L0.an[0], K.L1.an[0]].map((ax) => roundBox(x, y, z, [ax * 1.04, 0.014, 0.056], [0.059, 0.017, 0.104], 0.014)))); // a thick, wide sole
+  if (type === 'hightop') return footScaled(K, (x, y, z) => Math.min(...[K.L0.an[0], K.L1.an[0]].map((ax) => smin(roundBox(x, y, z, [ax * 1.04, 0.014, 0.054], [0.052, 0.016, 0.096], 0.01), ellipsoid(x, y, z, [ax * 1.04, 0.03, 0.118], [0.045, 0.026, 0.036]), 0.012)))); // a flat sole and a rubber toe
+  return footScaled(K, (x, y, z) => Math.min(roundBox(x, y, z, [K.L0.an[0] * 1.04, 0.009, 0.052], [0.051, 0.011, 0.096], 0.011), roundBox(x, y, z, [K.L1.an[0] * 1.04, 0.009, 0.052], [0.051, 0.011, 0.096], 0.011)));
+};
 
 /* bags and straps (drawn on the m body; on another, partShape sizes them across with K.wide) */
 const packBody = (big) => (x, y, z) => {
@@ -760,6 +796,16 @@ export const TOPS = {
   armband: { name: 'Armband shell', g: { tex: 'ripstop', cinch: true, hem: 0.4, armband: true }, c: 0xb4b4ba, accent: 0xc8f040, accentName: 'Armband' },
   softshell: { name: 'Softshell', g: { tex: 'cotton', hem: 0.36 }, c: 0x963c78, accent: 0x6a6ac8, accentName: 'Zip' },
   knit: { name: 'Knit + tee', g: { tex: 'knit', loose: 0.008, collar: false, hood: 'none', tee: true }, c: 0x8a8e96, accent: 0x9fc4e0, accentName: 'Tee' },
+  /* from the lookbook. g: makeTop's options and, for what goes on it, zones + zoneColors (the zone's colour: 'accent', 'top'
+     or a fixed one) · zip: false (none) · placket / shirtcollar (their colour) · inner (worn under an open front, in the
+     accent) · arms (bare arms under short sleeves) · neckrib (a ribbed neck, in the accent) */
+  sherpa: { name: 'Sherpa fleece', g: { tex: 'boa', loose: 0.03, over: 0.012, hem: 0.395, sleeve: 0.018, zones: 'sleeves', zoneColors: ['accent'], zoneTex: 'nylon', zipColor: 0x5a3c8a }, c: 0xe6d8bc, accent: 0x5f6a46, accentName: 'Sleeves' },
+  stripeknit: { name: 'Striped sweater', g: { tex: 'knit', loose: 0.03, sleeve: 0.02, collar: false, hood: 'none', cinch: true, hem: 0.37, cuffCinch: true, zones: 'stripes', zoneColors: ['accent'], zip: false }, c: 0x8a9a9e, accent: 0x3c4a50, accentName: 'Stripes' },
+  snapfleece: { name: 'Snap fleece', g: { tex: 'fleece', loose: 0.024, hood: 'none', hem: 0.4, zip: false, placket: 'accent' }, c: 0x2a3140, accent: 0x7aa0b8, accentName: 'Placket' },
+  tee: { name: 'T-shirt', g: { tex: 'jersey', loose: 0.014, short: true, hood: 'none', collar: false, hem: 0.38, zip: false, arms: true, neckrib: true }, c: 0xa8c4e8, accent: 0x8aaad0, accentName: 'Neck rib' },
+  rugby: { name: 'Rugby shirt', g: { tex: 'jersey', loose: 0.031, over: 0.01, sleeve: 0.018, collar: false, hood: 'none', hem: 0.37, zones: 'rugby', zoneColors: ['accent'], zip: false, shirtcollar: 0xf0ece2, placket: 0xf0ece2 }, c: 0xb8bcc0, accent: 0x1e2a4a, accentName: 'Stripes' },
+  zipsweat: { name: 'Zip sweatshirt', g: { tex: 'jersey', loose: 0.024, cinch: true, hem: 0.39, cuffCinch: true, hood: 'none' }, c: 0x9a9ea2, accent: 0xd8d8d8, accentName: 'Zip' },
+  workjacket: { name: 'Work jacket', g: { tex: 'canvas', loose: 0.03, over: 0.012, sleeve: 0.02, cinch: true, hem: 0.41, cuffCinch: true, hood: 'none', collar: false, open: 0.022, inner: true, zip: false, shirtcollar: 'top' }, c: 0x8a74b8, accent: 0xe0703a, accentName: 'Inner layer' },
 };
 export const BOTTOMS = {
   wide: { name: 'Wide trousers', g: { type: 'wide' }, c: 0xa69c86 },
@@ -769,12 +815,22 @@ export const BOTTOMS = {
   shorts: { name: 'Shorts', g: { type: 'shorts' }, c: 0x4a4a52 },
   cargoshorts: { name: 'Cargo shorts', g: { type: 'shorts', cargo: true }, c: 0x9a7440 },
   skirt: { name: 'Skirt + inner shorts', g: { type: 'skirt' }, tex: 'floral', c: 0xffffff },
+  // from the lookbook (a skirt's s: hem height, r: its radius there, folds, seam, fray)
+  jeans: { name: 'Baggy jeans', g: { type: 'wide', baggy: 1.1, cuff: true }, tex: 'denim', c: 0x3a5480 },
+  chinos: { name: 'Pleated chinos', g: { type: 'wide', baggy: 1.15, crease: true, pleats: true }, c: 0x5f7a46 },
+  cordpants: { name: 'Corduroy trousers', g: { type: 'wide', baggy: 1.1 }, tex: 'cord', c: 0x9a6a3a },
+  miniskirt: { name: 'Denim mini skirt', g: { type: 'skirt', s: { hem: 0.335, r: 0.152, folds: 0.002, fray: true } }, tex: 'denim', texScale: 20, c: 0x8ab0cc },
+  quiltskirt: { name: 'Quilted midi skirt', g: { type: 'skirt', s: { hem: 0.17, r: 0.205, folds: 0.006, nf: 7 } }, tex: 'quilt', texScale: 12, c: 0x8a8a3c },
+  cordskirt: { name: 'Corduroy midi skirt', g: { type: 'skirt', s: { hem: 0.15, r: 0.165, folds: 0.002, seam: true } }, tex: 'cord', texScale: 20, c: 0x4a7a90 },
+  longskirt: { name: 'Long skirt', g: { type: 'skirt', s: { hem: 0.1, r: 0.175, folds: 0.003, nf: 11 } }, tex: 'jersey', texScale: 22, c: 0x2a2a2c },
 };
 export const SHOES = {
   trail: { name: 'Trail runners', g: { type: 'trail' }, tex: 'mesh', c: 0x5a5a56, sole: 0x2a2a28 },
   camo: { name: 'Camo trail', g: { type: 'trail' }, tex: 'camo', c: 0x6a6e62, sole: 0x2a2a28 },
   boot: { name: 'Hiking boots', g: { type: 'boot' }, tex: 'cotton', c: 0x3a3a38, sole: 0x1e1e1e },
   rain: { name: 'Rain boots', g: { type: 'rain' }, tex: 'cotton', c: 0xe6da8a, sole: 0xc8bc6a },
+  dad: { name: 'Chunky sneakers', g: { type: 'dad' }, tex: 'mesh', c: 0x9a9ea6, sole: 0xe8e4da },
+  hightop: { name: 'Canvas high-tops', g: { type: 'hightop' }, tex: 'canvas', c: 0x1e2230, sole: 0xf0ece2 },
 };
 /** accessories: toggled on/off; one per group at most. c2 is the strap/trim colour where present */
 export const ACCESSORIES = {
@@ -827,7 +883,12 @@ const ON_TRUNK = new Set(['straps', 'vest', 'sling', 'slingStrap', 'rope', 'rope
  * Params are plain data so the same request can be sent to a worker.
  */
 export function partShape(kind, p = {}) {
-  const K = kit(p.body), s = shapeOn(kind, p, K);
+  const K = kit(p.body);
+  let s = shapeOn(kind, p, K);
+  if (p.over && ON_TRUNK.has(kind)) { // over a bulky top (TOPS g.over: its extra thickness) things on the trunk sit further out
+    const f0 = s.sdf, sx = 1 + p.over / 0.1, sz = 1 + p.over / 0.085;
+    s = { ...s, sdf: (x, y, z) => f0(x / sx, y, (z + 0.005) / sz - 0.005) };
+  }
   if (K.flat && !(K.wide && ON_TRUNK.has(kind))) return s;
   // on another body: drawn on the m body's heights (and, for things on the trunk, its width), then squeezed to fit
   const f = s.sdf, { Yinv, Y } = K, w = ON_TRUNK.has(kind) ? K.wide : null;
@@ -850,7 +911,7 @@ function shapeOn(kind, p, K) {
     case 'hands': return { sdf: K.hands, box: LB.hands, cell: 0.0022, bones: 'hands' };
     case 'legs': return { sdf: K.bothLegs, box: LB.legs, cell: 0.004, bones: 'legs' };
     case 'top': case 'topZone': {
-      const f = makeTop(p.g, K), zones = ZONES[p.g.zones] || [];
+      const f = makeTop(p.g, K), zones = zonesFor(p.g, K);
       let sdf = f;
       if (kind === 'topZone') { const m = zones[p.zone]; sdf = (x, y, z) => smax(f(x, y, z), m(x, y, z), 0.002); }
       else if (zones.length) sdf = (x, y, z) => smax(f(x, y, z), -Math.min(...zones.map((m) => m(x, y, z))), 0.002);
@@ -860,20 +921,37 @@ function shapeOn(kind, p, K) {
       const f = makeTop(p.g, K), cw = K.B.chest.r[0] / 0.105; // the pit zips sit out at the side of the ribs
       let det = strip(f, (x, y, z) => Math.max(Math.abs(x) - 0.0035, -z));
       if (p.g.pitZips) det = unite(det, strip(f, (x, y, z) => Math.max(Math.abs(Math.abs(x) / cw - 0.06 - (0.62 - y) * 0.05) - 0.003, Math.abs(y - 0.58) - 0.06, -z)));
-      return { sdf: det, box: [[-0.12, 0.36, 0.0], [0.12, 0.8, 0.14]], cell: 0.003, bones: 'top' };
+      return { sdf: det, box: (p.g.loose ?? 0) > 0.026 ? [[-0.12, 0.36, 0.0], [0.12, 0.83, 0.16]] : [[-0.12, 0.36, 0.0], [0.12, 0.8, 0.14]], cell: 0.003, bones: 'top' }; // (a loose top's collar stands higher)
     }
     case 'armband': { // round the upper sleeve, wherever this body's arm hangs
       const x0 = 0.125 + (K.B.arm.sh[0] - 0.13);
       return { sdf: strip(makeTop(p.g, K), (x, y) => Math.max(Math.abs(y - 0.6) - 0.02, x0 - x), 0.005), box: [[0.08, 0.5, -0.08], [0.24, 0.7, 0.08]], cell: 0.003, bones: 'top' };
     }
     case 'tee': return { sdf: makeTop({ loose: 0.016, short: true, hood: 'none', collar: false, hem: 0.37 }, K), box: BOX.top, cell: 0.0045, bones: 'top' };
+    case 'inner': return { sdf: makeTop({ loose: 0.008, hood: 'none', collar: false, hem: 0.425, sleeve: 0.008 }, K), box: BOX.top, cell: 0.0045, bones: 'top' }; // what's worn under an open jacket
+    case 'arms': return { sdf: (x, y, z) => Math.min(K.armBody(x, y, z, K.ARM(-1)), K.armBody(x, y, z, K.ARM(1))), box: [[-0.24, 0.36, -0.08], [0.24, 0.72, 0.08]], cell: 0.004, bones: 'top' }; // bare arms under short sleeves
+    case 'shirtcollar': { // a shirt's collar: a band lying on the shoulders round the neck, open at the front
+      const f = makeTop(p.g, K);
+      const sdf = strip(f, (x, y, z) => Math.max(Math.hypot(x, (z + 0.008) * 1.15) - 0.1, 0.705 - y, z > 0.03 ? 0.02 - Math.abs(x) : -1), 0.0055);
+      return { sdf, box: [[-0.14, 0.66, -0.12], [0.14, 0.82, 0.13]], cell: 0.003, bones: 'top' };
+    }
+    case 'neckrib': { // the ribbed band round a tee's neck
+      const f = makeTop(p.g, K);
+      return { sdf: strip(f, (x, y, z) => Math.max(Math.abs(y - 0.752) - 0.013, Math.hypot(x, z + 0.005) - 0.088), 0.0035), box: [[-0.11, 0.7, -0.1], [0.11, 0.8, 0.1]], cell: 0.003, bones: 'top' };
+    }
+    case 'placket': { // a short button placket down the front of the neck, with its snaps (all lying on the cloth)
+      const f = makeTop(p.g, K);
+      const strap = strip(f, (x, y, z) => Math.max(Math.abs(x) - 0.014, Math.abs(y - 0.695) - 0.075, -z), 0.004);
+      const snaps = strip(f, (x, y, z) => Math.max(Math.min(...[0.745, 0.7, 0.655].map((sy) => Math.hypot(x, y - sy) - 0.0065)), -z), 0.0075);
+      return { sdf: (x, y, z) => Math.min(strap(x, y, z), snaps(x, y, z)), box: [[-0.05, 0.58, 0.0], [0.05, 0.8, 0.15]], cell: 0.003, bones: 'top' };
+    }
     case 'bottom': return { sdf: makeBottom(p.g, K), box: BOX.bottom, cell: 0.0045, bones: 'bottom' };
-    case 'skirt': return { sdf: skirt(K), box: [[-0.2, 0.26, -0.15], [0.2, 0.5, 0.15]], cell: 0.0045, bones: 'skirt' };
+    case 'skirt': return { sdf: skirt(K, p.s), box: p.s && p.s.hem ? [[-0.26, p.s.hem - 0.03, -0.22], [0.26, 0.5, 0.22]] : [[-0.2, 0.26, -0.15], [0.2, 0.5, 0.15]], cell: 0.0045, bones: p.s && p.s.hem < 0.25 ? 'longskirt' : 'skirt' };
     case 'leggings': return { sdf: leggings(K), box: LB.legs, cell: 0.004, bones: 'legs' };
     case 'socks': return { sdf: socks(p.lo, p.hi, K), box: LB.legs, cell: 0.004, bones: 'legs' };
     case 'gaiters': return { sdf: gaiters(K), box: LB.legs, cell: 0.004, bones: 'legs' };
     case 'shoes': return { sdf: shoes(p.type, K), box: BOX.shoes, cell: 0.0045, bones: 'feet' };
-    case 'soles': return { sdf: soles(K), box: BOX.shoes, cell: 0.004, bones: 'feet' };
+    case 'soles': return { sdf: soles(K, p.type), box: BOX.shoes, cell: 0.004, bones: 'feet' };
     case 'glove': return { sdf: glove(p.fingerless, K), box: LB.hands, cell: 0.0025, bones: 'hands' };
     case 'pack': return { sdf: packBody(p.big), box: BOX.bag, cell: 0.005, bones: 'chest' };
     case 'straps': return { sdf: straps(p), box: BOX.bag, cell: 0.0032, bones: p.hipBelt ? 'harness' : 'chest' };
