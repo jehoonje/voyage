@@ -51,8 +51,9 @@ def bounds(objs):
     return Vector([min(p[i] for p in pts) for i in range(3)]), Vector([max(p[i] for p in pts) for i in range(3)])
 
 def ground(objs, center=True):
-    """stood on z = 0, centred on x, y"""
-    mn, mx = bounds(objs)
+    """stood on z = 0, centred on x, y (measured off the vertices: a mesh's bounding box can be stale)"""
+    vs = [o.matrix_world @ v.co for o in objs for v in o.data.vertices]
+    mn = Vector([min(v[i] for v in vs) for i in range(3)]); mx = Vector([max(v[i] for v in vs) for i in range(3)])
     off = Vector(((mn.x + mx.x) / 2 if center else 0, (mn.y + mx.y) / 2 if center else 0, mn.z))
     for o in objs:
         o.data.transform(__import__('mathutils').Matrix.Translation(-off))
@@ -114,7 +115,7 @@ def export(name, objs):
                               export_normals=True, export_texcoords=True, export_apply=True, export_animations=False)
     print('wrote', name, os.path.getsize(path) // 1024, 'kB', sum(len(o.data.polygons) for o in objs), 'faces')
 
-def piece(name, path, faces=None, size=256, glow=False, rename=None, center=True, fallback=None):
+def piece(name, path, faces=None, size=256, glow=False, rename=None, center=True, fallback=None, each=False):
     fresh()
     objs = load(path)
     bake(objs)
@@ -123,16 +124,18 @@ def piece(name, path, faces=None, size=256, glow=False, rename=None, center=True
     if faces and total > faces:
         for o in objs: lighter(o, max(60, int(len(o.data.polygons) * faces / total)))
     for m in {s.material for o in objs for s in o.material_slots if s.material}: plain(m, size, glow, fallback)
-    ground(objs, center)
+    if each: # each part about its own middle, its foot on z = 0 (the game places them one by one)
+        for o in objs: ground([o])
+    else: ground(objs, center)
     if rename:
         for o in objs: o.name = rename(o.name)
     export(name, objs)
 
 # the presents: four, and a heap of them (each its own part)
-piece('gifts', find('*christmas_gifts*.usdz'), faces=3000,
+piece('gifts', find('*christmas_gifts*.usdz'), faces=3000, each=True,
       rename=lambda n: 'gift_extra' if 'Extra' in n else 'gift_' + n.split('Gift_')[1][:2])
 # the candy canes: six, each a part
-piece('canes', find('*candy_canes*.usdz'), rename=lambda n: 'cane_' + n.split('Cane_')[1][:2])
+piece('canes', find('*candy_canes*.usdz'), each=True, rename=lambda n: 'cane_' + n.split('Cane_')[1][:2])
 # the baubles: twelve, each a part (their colour map from the textures folder beside the .fbx)
 fresh()
 objs = load(find('*Tree_Balls.fbx'))
@@ -151,22 +154,19 @@ export('balls', objs)
 piece('sleigh', find('*Sleigh*.usdz'), faces=7000)
 piece('light', find('*street_light*.glb'), faces=2500, glow=True)
 piece('bench', find('*Bench*.usdz'), faces=2500)
-# the gingerbread folk: one figure in three icings
+# the gingerbread man: the lightest of his three bakes ('b'), stood up on the ground
 fresh()
-parts = []
-for k in 'abc':
-    for o in list(bpy.data.objects): o.select_set(False)
-    before = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=find(f'gingebreadman {k}.gltf'))
-    new = [o for o in bpy.data.objects if o not in before and o.type == 'MESH']
-    for o in new: o.name = 'ginger_' + k
-    parts += new
+bpy.ops.import_scene.gltf(filepath=find('gingebreadman b.gltf'))
+parts = [o for o in bpy.data.objects if o.type == 'MESH']
+for o in parts: o.name = 'ginger'
 bake(parts)
 parts = [o for o in bpy.data.objects if o.type == 'MESH']
 for m in {s.material for o in parts for s in o.material_slots if s.material}: plain(m, 128)
 import math
-for o in parts: # (it comes lying on its back: stood up, its face to the front)
+for o in parts: # (it comes lying on its back: stood up, its face to the front; its feet on z = 0, measured off its vertices)
     o.data.transform(__import__('mathutils').Matrix.Rotation(math.radians(90), 4, 'X'))
-    mn, mx = bounds([o])
+    vs = [v.co for v in o.data.vertices]
+    mn = Vector([min(v[i] for v in vs) for i in range(3)]); mx = Vector([max(v[i] for v in vs) for i in range(3)])
     o.data.transform(__import__('mathutils').Matrix.Translation(-Vector(((mn.x + mx.x) / 2, (mn.y + mx.y) / 2, mn.z))))
+    o.data.update()
 export('ginger', parts)

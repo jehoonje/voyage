@@ -8,7 +8,7 @@
 //   node tools/plaza-party-test.mjs
 import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
-import { createXmasParty, TREE_SC, XMAS_SWINGS, SMALL_SC, BENCH } from '../src/xmasParty.js';
+import { createXmasParty, TREE_SC, XMAS_SWINGS, BENCH } from '../src/xmasParty.js';
 import { existsSync, statSync } from 'node:fs';
 import { snowfallAt, plazaNear, plazaSnowAt, SNOW_IN, SNOW_OUT } from '../src/plazaSnow.js';
 import { meetingCamps } from '../src/hubs.js';
@@ -67,8 +67,11 @@ const big = tr.g, stars = [];
 group.traverse((o) => { if (o.isMesh && o.geometry && o.geometry.type === 'ExtrudeGeometry') stars.push(o); });
 ok('one star on the plaza, on top of the big tree', stars.length === 1 && stars[0].parent === big && stars[0].position.y > tr.H, `${stars.length}`);
 ok('white lights that sparkle, as well as the coloured garland', tr.sparkle && tr.sparkle.geometry.attributes.position.count >= 300 && tr.sparkle.userData.base.every((c) => c[0] === 1 && c[2] === 1));
-ok('two smaller dressed firs, not to be chopped', group.children.filter((g) => g.isGroup && g !== big && g.children.some((m) => m.isPoints)).length >= 2 && SMALL_SC < TREE_SC);
-ok('the baubles are the downloaded glass ones (hung once balls.glb is in)', /models\.make\('balls', \{ raw: true \}\)/.test(src('xmasParty.js')));
+ok('one tree only (no small firs)', group.children.filter((g) => g.isGroup && g.children.some((m) => m.isPoints)).length === 1);
+ok('the tree wears the downloaded baubles and candy canes, and wreaths', /hang\(tr, balls,/.test(src('xmasParty.js')) && /hang\(tr, canes,/.test(src('xmasParty.js')) && /hang\(tr, \[\{ geo: wreath\(\)/.test(src('xmasParty.js')));
+ok('no candy canes stuck in the ground any more', !/put\(g, 'canes'/.test(src('xmasParty.js')));
+ok('the presents are solid', /pick: 'gift_extra'[^\n]*\n\s*S\.push\(\{ x, z, r: 1\.0/.test(src('xmasParty.js')) && /pick: 'gift_0'[^\n]*\n\s*S\.push/.test(src('xmasParty.js')));
+ok('the street lights glow brighter, with a pool of light under each', /emissiveIntensity = 2\.2/.test(src('xmasParty.js')) && /P\.pools\.push\(pool\)/.test(src('xmasParty.js')));
 const X = src('xmasParty.js');
 ok('no soldiers, reindeer or old lamp posts now', !/nutcracker|reindeer|'lantern'/.test(X));
 ok('presents under the tree, canes, the sleigh, street lights, gingerbread men, benches', ['gift_extra', "'canes'", "'sleigh'", "'light'", "'ginger'", "'bench'"].every((k) => X.includes(k)));

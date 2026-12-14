@@ -1,17 +1,18 @@
 // Christmas at the plazas (the meeting camps, hubs.js) in December: each one keeps a party round its fire.
 //
-//   the tree   the game's snowy fir, four times the size it was (22 m), fuller, dressed in glass baubles (Saritasa's
-//              Christmas Tree Balls), a winding garland of coloured lights, white lights that sparkle, and one gold
-//              star on top. Presents heaped at its foot. Ten swings of the axe bring it down; once it lies on the
+//   the tree   the game's snowy fir, four times the size it was (22 m), fuller, dressed in glass baubles and candy
+//              canes (Saritasa's), wreaths, a winding garland of coloured lights, white lights that sparkle, and one
+//              gold star on top. Presents heaped at its foot. Ten swings of the axe bring it down; once it lies on the
 //              ground it fades away, and a little later it grows back, slowly, dressed again (on your own screen, as
 //              every tree the game has: actions.js chops it, this keeps it)
-//   the rest   two smaller dressed firs at the way in, street lights round the plaza with strings of coloured lights
-//              between them, Santa's sleigh full of presents, candy canes, gingerbread men here and there, and red
+//   the rest   street lights round the plaza, glowing warm, with strings of coloured lights between them, Santa's
+//              sleigh full of presents, gingerbread men standing here and there, and red
 //              benches round the fire you can sit on (tools/xmas.blend.py, tools/xmas-assets.mjs; credits in
 //              public/assets/LICENSES.md)
 //
 // Built only round the plazas near you, shown while you are near. Everything stands on solid circles (colliders).
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createModels } from './glb.js';
 import { sample } from './world.js';
 
@@ -22,7 +23,6 @@ const REGROW_AFTER = 80;          // s: then this long before it starts to grow 
 const REGROW = 14;                // s: growing back, slowly
 const NEAR = 260;                 // m: the parties built and shown within this of you
 const FILES = ['gifts', 'canes', 'balls', 'sleigh', 'bench', 'light', 'ginger'];
-export const SMALL_SC = 0.8;      // the two firs at the way in: 7.5 m
 // the bench (Curved Red Bench, 2 m long, at its own size): where you sit on it, in its own frame (+z its front)
 export const BENCH = { size: 2.0, seat: 0.52, spots: [[-0.5, 0.34], [0.5, 0.34]], solid: [[-0.62, -0.22], [0, -0.22], [0.62, -0.22]] };
 const BULB = [[1, 0.3, 0.25], [1, 0.82, 0.3], [0.35, 0.75, 1], [0.4, 1, 0.45], [1, 0.45, 0.85], [1, 1, 0.9]];
@@ -62,13 +62,11 @@ export function createXmasParty({ group, parts, hubs }) {
     tree = tree || at(h.face + 1.15, 16);
     // the sleigh on the other side of the fire from the tree, along the ring, its team ahead of it
     const sleigh = at(tree.a + Math.PI * 0.95, 12.5);
-    // the two smaller firs either side of the way in (the signpost's side)
-    const small = [-1, 1].map((k) => at(h.face + k * 0.62, 9.5));
-    return { tree, sleigh, small };
+    return { tree, sleigh };
   }
 
   /* ---------- the trees ---------- */
-  /** a dressed fir at p, sc times the forest's: the big one (star: one gold star on its top) or one of the two small */
+  /** a dressed fir at p, sc times the forest's (star: one gold star on its top) */
   function buildTree(p, sc = TREE_SC, star = true) {
     const T = new THREE.Group();
     T.position.set(p.x, ground(p.x, p.z) - 0.2, p.z);
@@ -101,7 +99,7 @@ export function createXmasParty({ group, parts, hubs }) {
       for (let b = 46; b >= 0; b--) prof[b] = Math.max(prof[b], prof[b + 1] * 0.98); // (a cone: never narrower lower down)
     }
     const reach = (y) => prof[Math.max(0, Math.min(47, Math.floor((y / H) * 48)))];
-    const k = sc / TREE_SC; // (the small ones: fewer lights, smaller)
+    const k = sc / TREE_SC; // (a smaller one: fewer lights, smaller)
     // a garland of little coloured lights winding up it, and white ones all over that sparkle
     const lights = points(Math.round(420 * k + 60), (i, n) => { const t = i / n, y = 1.6 * k + t * (H * 0.9 - 1.6 * k), a = t * Math.PI * 2 * (star ? 7.5 : 4.5), r = reach(y) * 0.97 + 0.12; return [Math.sin(a) * r, y, Math.cos(a) * r, BULB[i % BULB.length]]; }, 0.55 * Math.max(0.6, k));
     const sparkle = points(Math.round(320 * k + 50), (i, n) => { const y = 1.2 * k + (H * 0.93 - 1.2 * k) * Math.sqrt((i + 0.5) / n), a = i * 2.39996 + 0.7, r = reach(y) * (0.8 + ((i * 13) % 7) * 0.035); return [Math.sin(a) * r, y, Math.cos(a) * r, [1, 1, 1]]; }, 0.42 * Math.max(0.6, k));
@@ -134,31 +132,51 @@ export function createXmasParty({ group, parts, hubs }) {
     pts.userData.base = base; pts.frustumCulled = false;
     return pts;
   }
-  /** the glass baubles hung over its branches (once balls.glb is in): its twelve kinds, each an InstancedMesh */
-  function dress(tr) {
-    if (tr.dressed || !models || !models.has('balls')) return;
-    const src = models.make('balls', { raw: true });
-    if (!src) return;
-    tr.dressed = true;
-    const kinds = [];
-    src.traverse((o) => { if (o.isMesh) kinds.push(o); });
-    const k = tr.sc / TREE_SC, N = Math.round(132 * k + 18), per = Math.ceil(N / kinds.length);
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sv = new THREE.Vector3();
-    kinds.forEach((o, j) => {
-      const mat = o.material.clone(); mat.transparent = false;
-      const im = new THREE.InstancedMesh(o.geometry, mat, per);
+  /** hang copies of each kind of a model's parts (its meshes, at their own size) over the canopy, an InstancedMesh a kind:
+   *  n in all, from y0 (share of the height) up; size: how many times their own size; yaw(a): turned to face out */
+  function hang(tr, kinds, n, y0, size, salt) {
+    const k = tr.sc / TREE_SC, per = Math.ceil(n / kinds.length);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sv = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    kinds.forEach(({ geo, mat }, j) => {
+      const im = new THREE.InstancedMesh(geo, mat, per);
       let c = 0;
-      for (let n = 0; n < per; n++) {
-        const i = j + n * kinds.length; if (i >= N) break;
-        const y = 2.2 * k + (tr.H * 0.86 - 2.2 * k) * Math.sqrt((i + 0.5) / N), a = i * 2.39996, r = tr.reach(y) * 0.9;
+      for (let m = 0; m < per; m++) {
+        const i = j + m * kinds.length; if (i >= n) break;
+        const f = (i + 0.5) / n, y = tr.H * (y0 + (0.86 - y0) * Math.sqrt(f)), a = i * 2.39996 + salt, r = tr.reach(y) * 0.9;
         if (r < 0.4) continue;
-        const s = (4.2 + ((i * 7) % 5) * 0.5) * Math.max(0.55, k);
-        q.setFromAxisAngle(v.set(0, 1, 0), a * 1.3);
-        im.setMatrixAt(c++, m4.compose(v.set(Math.sin(a) * r, y - 0.3 * k, Math.cos(a) * r), q, sv.setScalar(s)));
+        q.setFromAxisAngle(up, a); // (facing out from the trunk)
+        im.setMatrixAt(c++, m4.compose(v.set(Math.sin(a) * r, y - 0.3 * k, Math.cos(a) * r), q, sv.setScalar(size(i) * Math.max(0.55, k))));
       }
       im.count = c; im.castShadow = true; im.receiveShadow = true;
       tr.g.add(im); tr.fade.push([im, 'opacity']);
     });
+  }
+  /** a model's meshes as { geo, mat } (each its own material, to fade with the tree) */
+  const kindsOf = (key) => { const src = models.make(key, { raw: true }), out = []; if (src) src.traverse((o) => { if (o.isMesh) { const mat = o.material.clone(); mat.transparent = false; out.push({ geo: o.geometry, mat }); } }); return out; };
+  /** a wreath: a ring of fir, red berries, a red bow at its foot (facing +z) */
+  let wreathGeo = null;
+  function wreath() {
+    if (wreathGeo) return wreathGeo;
+    const tint = (g, hex) => { const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const w = 0.85 + ((i * 7) % 5) * 0.06; a[i * 3] = c.r * w; a[i * 3 + 1] = c.g * w; a[i * 3 + 2] = c.b * w; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g; };
+    const parts = [tint(new THREE.TorusGeometry(0.42, 0.15, 7, 16), 0x2e7d3a)];
+    for (let i = 0; i < 7; i++) { const a = 0.5 + i * 0.75; parts.push(tint(new THREE.SphereGeometry(0.065, 6, 5).translate(Math.sin(a) * 0.42, Math.cos(a) * 0.42, 0.12), 0xd8262b)); }
+    for (const sgn of [-1, 1]) parts.push(tint(new THREE.ConeGeometry(0.13, 0.3, 6).rotateZ(sgn * Math.PI / 2).translate(sgn * 0.15, -0.42, 0.14), 0xd42a2a));
+    parts.push(tint(new THREE.SphereGeometry(0.08, 6, 5).translate(0, -0.42, 0.15), 0xb81e22));
+    for (const sgn of [-1, 1]) parts.push(tint(new THREE.BoxGeometry(0.07, 0.32, 0.03).rotateZ(sgn * 0.3).translate(sgn * 0.08, -0.62, 0.13), 0xd42a2a));
+    wreathGeo = mergeGeometries(parts.map((g) => g.toNonIndexed()));
+    wreathGeo.computeVertexNormals();
+    return wreathGeo;
+  }
+  /** the dressing that comes with the downloaded models (once balls.glb and canes.glb are in): glass baubles, candy
+   *  canes hung on the branches, and wreaths */
+  function dress(tr) {
+    if (tr.dressed || !models || !models.has('balls') || !models.has('canes')) return;
+    const balls = kindsOf('balls'), canes = kindsOf('canes');
+    if (!balls.length || !canes.length) return;
+    tr.dressed = true;
+    hang(tr, balls, 132, 0.1, (i) => 4.2 + ((i * 7) % 5) * 0.5, 0);
+    hang(tr, canes, 36, 0.12, (i) => 4.4 + ((i * 3) % 4) * 0.4, 1.1);
+    hang(tr, [{ geo: wreath(), mat: new THREE.MeshLambertMaterial({ vertexColors: true }) }], 14, 0.16, (i) => 1 + ((i * 5) % 3) * 0.15, 2.3);
   }
   /** felled (actions.js, once it lies still): it fades from there */
   function down(tr) { if (tr && tr.xmas) { tr.state = 'down'; tr.t = 0; tr.busy = false; } }
@@ -197,40 +215,45 @@ export function createXmasParty({ group, parts, hubs }) {
     const ring = (a, r) => ({ x: h.x + Math.sin(a) * r, z: h.z + Math.cos(a) * r });
     const face = (x, z, tx, tz) => Math.atan2(tx - x, tz - z);
     const sl = lay.sleigh;
-    const clear = (x, z, r) => Math.hypot(x - lay.tree.x, z - lay.tree.z) > 7.5 + r && Math.hypot(x - sl.x, z - sl.z) > 4.5 + r && lay.small.every((p) => Math.hypot(x - p.x, z - p.z) > 2.6 + r) && dry(x, z);
+    const clear = (x, z, r) => Math.hypot(x - lay.tree.x, z - lay.tree.z) > 7.5 + r && Math.hypot(x - sl.x, z - sl.z) > 4.5 + r && dry(x, z);
     // presents heaped round the tree's foot: four heaps, and single ones scattered further out
     for (let i = 0; i < 4; i++) {
-      const a = i * (Math.PI / 2) + 0.5, x = lay.tree.x + Math.sin(a) * 2.3, z = lay.tree.z + Math.cos(a) * 2.3;
-      put(g, 'gifts', x, z, { pick: 'gift_extra', fit: 'x', size: 2.9 }, a + 2.4);
+      const a = i * (Math.PI / 2) + 0.5, x = lay.tree.x + Math.sin(a) * 2.7, z = lay.tree.z + Math.cos(a) * 2.7;
+      put(g, 'gifts', x, z, { pick: 'gift_extra', fit: 'x', size: 2.3 }, a + 2.4);
+      S.push({ x, z, r: 1.0, top: Infinity }); // (solid: you walk round the presents, not through them)
     }
     for (let i = 0; i < 9; i++) {
-      const a = i * 2.3999 + 0.2, r = 3.6 + (i % 3) * 0.6, x = lay.tree.x + Math.sin(a) * r, z = lay.tree.z + Math.cos(a) * r;
-      put(g, 'gifts', x, z, { pick: 'gift_0' + (1 + (i % 4)), fit: 'y', size: 0.75 + ((i * 5) % 3) * 0.2 }, a * 1.7);
+      const a = i * 2.3999 + 0.2, r = 4.4 + (i % 3) * 0.6, x = lay.tree.x + Math.sin(a) * r, z = lay.tree.z + Math.cos(a) * r;
+      const sz = 0.75 + ((i * 5) % 3) * 0.2;
+      put(g, 'gifts', x, z, { pick: 'gift_0' + (1 + (i % 4)), fit: 'y', size: sz }, a * 1.7);
+      S.push({ x, z, r: sz * 0.72, top: Infinity });
     }
     // Santa's sleigh, full of presents, along the ring
     const dir = sl.a + Math.PI / 2, fx = Math.sin(dir), fz = Math.cos(dir);
     put(g, 'sleigh', sl.x, sl.z, { fit: 'x', size: 4.6 }, dir - Math.PI / 2);
     for (const u of [-1.5, -0.5, 0.5, 1.5]) S.push({ x: sl.x + fx * u, z: sl.z + fz * u, r: 0.8, top: Infinity });
-    // the small firs' trunks
-    for (const p of lay.small) S.push({ x: p.x, z: p.z, r: 0.45, top: Infinity });
     // street lights round the plaza with strings of lights between them (clear of the tree and the sleigh)
     const posts = [];
     for (let i = 0; i < 9; i++) {
       const a = h.face + 0.35 + (i / 9) * Math.PI * 2, p = ring(a, 11);
       if (!clear(p.x, p.z, 1)) { posts.push(null); continue; }
-      const yaw = face(p.x, p.z, h.x, h.z), lamp = put(g, 'light', p.x, p.z, { fit: 'y', size: 3.6 }, yaw);
+      const yaw = face(p.x, p.z, h.x, h.z), lamp = put(g, 'light', p.x, p.z, { fit: 'y', size: 3.6, tint: 1.7 }, yaw); // (a lighter iron than the model's)
       S.push({ x: p.x, z: p.z, r: 0.25, top: Infinity });
       posts.push({ ...p, y: ground(p.x, p.z) + 3.25 });
       // its lamp glows warm (a soft halo where the lamp's glass is)
       if (lamp) {
         lamp.updateMatrixWorld(true);
         const box = new THREE.Box3();
-        lamp.traverse((o) => { if (o.isMesh && o.material && o.material.emissiveMap) box.expandByObject(o); });
+        lamp.traverse((o) => { if (o.isMesh && o.material && o.material.emissiveMap) { box.expandByObject(o); o.material.emissive.set(0xffe2b0); o.material.emissiveIntensity = 2.2; } });
         if (!box.isEmpty()) {
           const c = box.getCenter(new THREE.Vector3());
-          const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xffd9a0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.75 }));
-          halo.position.copy(c); halo.position.y -= 0.05; halo.scale.setScalar(1.6);
+          const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xffdca8, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.9 }));
+          halo.position.copy(c); halo.position.y -= 0.05; halo.scale.setScalar(2.6);
           g.add(halo); P.glows.push(halo);
+          // and a warm pool of light on the snow under it
+          const pool = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glow, color: 0xffc98a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.5, polygonOffset: true, polygonOffsetFactor: -2 }));
+          pool.position.set(c.x, ground(c.x, c.z) + 0.06, c.z); pool.scale.set(7, 1, 7); pool.renderOrder = 2;
+          g.add(pool); P.pools.push(pool);
         }
       }
     }
@@ -247,18 +270,11 @@ export function createXmasParty({ group, parts, hubs }) {
       spans.forEach(([a, b]) => { for (let k = 0; k < 12; k++) for (const t of [k / 12, (k + 1) / 12]) wire.push(new THREE.Vector3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - sag(t) + 0.05, a.z + (b.z - a.z) * t)); });
       g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), new THREE.LineBasicMaterial({ color: 0x1e2a22 })));
     }
-    // candy canes along the ring, between the lights
-    for (let i = 0; i < 9; i++) {
-      const a = h.face + 0.35 + ((i + 0.5) / 9) * Math.PI * 2, p = ring(a, 8.4);
-      if (!clear(p.x, p.z, 0.5) || Math.abs(Math.atan2(Math.sin(a - h.face), Math.cos(a - h.face))) < 0.45) continue;
-      put(g, 'canes', p.x, p.z, { pick: 'cane_0' + (1 + (i % 6)), fit: 'y', size: 1.35 }, a + Math.PI / 2);
-      S.push({ x: p.x, z: p.z, r: 0.15, top: Infinity });
-    }
-    // gingerbread men about the plaza, here and there (the same spots every time)
+    // gingerbread men standing about the plaza, here and there (the same spots every time)
     for (let i = 0, n = 0; i < 40 && n < 6; i++) {
       const a = hash(h.id, i) * Math.PI * 2, r = 5.8 + hash(h.id, i + 99) * 7.5, p = ring(a, r);
       if (!clear(p.x, p.z, 0.6) || Math.abs(Math.atan2(Math.sin(a - h.face), Math.cos(a - h.face))) < 0.3 || Math.abs(Math.atan2(Math.sin(a - h.face - Math.PI), Math.cos(a - h.face - Math.PI))) < 1.6 && r < 6.5) continue;
-      put(g, 'ginger', p.x, p.z, { pick: 'ginger_' + 'abc'[n % 3], fit: 'y', size: 0.95 + hash(h.id, i + 7) * 0.3 }, face(p.x, p.z, h.x, h.z) + (hash(h.id, i + 3) - 0.5) * 1.2);
+      put(g, 'ginger', p.x, p.z, { fit: 'y', size: 1.0 + hash(h.id, i + 7) * 0.3 }, face(p.x, p.z, h.x, h.z) + (hash(h.id, i + 3) - 0.5) * 1.2);
       S.push({ x: p.x, z: p.z, r: 0.28, top: Infinity });
       n++;
     }
@@ -288,11 +304,11 @@ export function createXmasParty({ group, parts, hubs }) {
       const g = new THREE.Group();
       group.add(g);
       const lay = layout(h);
-      P = { hub: h, lay, g, solids: [], benches: [], seats: [], glows: [], tree: null, small: [], built: false, strings: null, trunk: { x: lay.tree.x, z: lay.tree.z, r: 1.0, top: Infinity } };
+      P = { hub: h, lay, g, solids: [], benches: [], seats: [], glows: [], pools: [], tree: null, built: false, strings: null, trunk: { x: lay.tree.x, z: lay.tree.z, r: 1.0, top: Infinity } };
       parties.set(h.id, P);
     }
-    if (!P.tree && parts('fir_leaves')) { P.tree = buildTree(P.lay.tree); P.small = P.lay.small.map((p) => buildTree(p, SMALL_SC, false)); }
-    if (P.tree) for (const tr of [P.tree, ...P.small]) dress(tr);
+    if (!P.tree && parts('fir_leaves')) P.tree = buildTree(P.lay.tree);
+    if (P.tree) dress(P.tree);
     if (!P.built && models && FILES.every((f) => models.has(f))) buildParty(P);
     return P;
   }
@@ -345,7 +361,7 @@ export function createXmasParty({ group, parts, hubs }) {
     /** where the land's own trees make room: [x, z, r] */
     clearings() {
       const out = [];
-      for (const h of hubs()) { const L = layout(h); out.push([h.x, h.z, 14], [L.tree.x, L.tree.z, 10], [L.sleigh.x, L.sleigh.z, 8], ...L.small.map((p) => [p.x, p.z, 4])); }
+      for (const h of hubs()) { const L = layout(h); out.push([h.x, h.z, 14], [L.tree.x, L.tree.z, 10], [L.sleigh.x, L.sleigh.z, 8]); }
       return out;
     },
     /** a chopped tree is down: it fades away, then grows back */
@@ -380,9 +396,9 @@ export function createXmasParty({ group, parts, hubs }) {
           }
         }
         if (d < 120) {
-          for (const tr of P.small) { twinkle(tr.lights, t + 3); sparkle(tr.sparkle, t + 5); }
           twinkle(P.strings, t * 0.8);
-          for (let i = 0; i < P.glows.length; i++) P.glows[i].material.opacity = 0.62 + 0.1 * Math.sin(t * 1.7 + i);
+          for (let i = 0; i < P.glows.length; i++) P.glows[i].material.opacity = 0.82 + 0.1 * Math.sin(t * 1.7 + i);
+          for (let i = 0; i < P.pools.length; i++) P.pools[i].material.opacity = 0.5 * (0.94 + 0.06 * Math.sin(t * 1.7 + i));
         }
       }
       if (!started && models && hubs().some((h) => Math.hypot(h.x - px, h.z - pz) < NEAR + 100)) { started = true; models.start(); }
