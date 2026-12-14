@@ -350,7 +350,7 @@ function partsFor(s) {
   if (A.ropeBelt) add('ropeBelt', {}, () => cloth(ac('ropeBelt'), 'knit', 60, 0.7));
 
   const hat = s.hat !== 'none' ? s.hat : null;
-  add('hair', { hair: s.hair, cut: hat ? (HATS[hat].cut ?? 1.13) : 0 }, () => plain(s.hairColor, 0.6));
+  add('hair', hat ? { hair: s.hair, hat } : { hair: s.hair }, () => plain(s.hairColor, 0.6)); // under a hat, fitted to it (parts.js HAT_FIT)
   if (hat) add('hat', { hat }, () => cloth(s.hatColor, HATS[hat].tex || 'cotton', HATS[hat].texScale || 22));
   return P;
 }
@@ -393,7 +393,8 @@ function buildFace(face, s) {
       g.add(shut); lids.push(shut);
     }
     const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.0062, 0.038, 4, 8).rotateZ(Math.PI / 2 - sd * (0.1 + (E.brow ?? 0))), browMat);
-    brow.position.set(sd * 0.064, 1.098 + (E.brow ?? 0) * 0.01, 0.16); face.add(brow);
+    brow.position.set(sd * 0.064, 1.098 + (E.brow ?? 0) * 0.01, 0.16);
+    if (s.hat !== 'bandana') face.add(brow); // (a bandana comes down over the brows)
   }
   const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0036, 6, 18, Math.PI * 0.72).rotateZ(Math.PI + 0.36), new THREE.MeshBasicMaterial({ color: 0x8a3c30 }));
   mouth.position.set(0.006, 0.928, 0.152); face.add(mouth);

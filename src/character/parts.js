@@ -23,6 +23,11 @@
 //     (sanitize), so a new entry never breaks them; never rename or remove an existing key.
 //  5. Look at it on both bodies, standing and in motion (walk, run, swim, the grapple, fishing, sitting).
 //     tools/body-test.mjs checks that every entry bakes on both bodies.
+//  Hair: build it from the pieces above HAIR_SDF's newer styles (shell / open / nape, fringe, strand + along, curls)
+//     and keep lists of points as constants outside the function (a bake asks the function ~a million times).
+//     Under a hat it is fitted for you (HAT_FIT: cut at the hat's rim, drawn in under it, cleared where the hat is);
+//     a style wider than the usual box gets its own in HAIR_BOX. tools/hair-test.mjs checks all of it, every hat
+//     included, and the bake time.
 import { cone, ellipsoid, roundBox, smin, smax } from './sculpt.js';
 
 const cl = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -311,6 +316,36 @@ const HAT_SDF = {
   bandana: (x, y, z) => smin(smax(ellipsoid(x, y, z, [0, 1.09, -0.02], [0.186, 0.165, 0.19]), 1.07 - y + 0.12 * Math.max(0, -z), 0.015), Math.min(cone(x, y, z, [0, 1.02, -0.18], [-0.04, 0.93, -0.21], 0.02, 0.01), cone(x, y, z, [0, 1.02, -0.18], [0.04, 0.92, -0.2], 0.02, 0.01)), 0.02),
   visor: (x, y, z) => smin(smax(Math.abs(ellipsoid(x, y, z, [0, 1.12, -0.02], [0.19, 0.1, 0.195])) - 0.006, Math.abs(y - 1.13) - 0.022, 0.006), brim(0.14, 0.15, 0.3)(x, y, z), 0.02),
 };
+/* How hair sits under each hat, so none of it comes through the hat:
+   rim(x, z)  how low the hat comes down there: the hair above it is inside the hat, so it goes (a visor has none: the
+              hair goes on over the top of its band)
+   pinch      just under the rim (or at the band) big hair is drawn in to about the hat's own size (a brim's, for a
+              bucket hat), so it doesn't stand out round the hat's edge in a flat ledge
+   and everywhere, hair is taken away where the hat itself is (a bill, a band, a brim, a bandana's tails), with a
+   few millimetres to spare. A new hat: add its line here (the default is a cap's). */
+const capRim = (x, z) => 1.13 + 0.05 * Math.max(0, -z);
+const HAT_FIT = {
+  _: { rim: capRim, pinch: 0.188 },
+  bucket: { rim: capRim, pinch: 0.235 }, // (out to just inside its brim)
+  pombeanie: { rim: (x, z) => 1.05 + 0.05 * Math.max(0, -z), pinch: 0.192 },
+  bandana: { rim: (x, z) => 1.07 + 0.12 * Math.max(0, -z), pinch: 0.184 },
+  visor: { rim: null, band: [1.1, 1.16], pinch: 0.182 },
+};
+const HEADC = [0, 1.07, -0.015];
+function underHat(f, hat) {
+  const F = HAT_FIT[hat] || HAT_FIT._, H = HAT_SDF[hat], P = F.pinch, R = [P, P * 0.93, P];
+  return (x, y, z) => {
+    let d = f(x, y, z);
+    if (d > 0.03 || y < 0.9) return d; // well outside the hair, or far below any hat: nothing to take away
+    let top;
+    if (F.rim) { top = F.rim(x, z); d = smax(d, y - top, 0.01); }
+    if (P) { // drawn in toward the rim (or round the band): free 13 cm below it, rounding in to the hat's size at it
+      const t = F.rim ? cl((y - (top - 0.13)) / 0.13, 0, 1) : cl(1 - Math.abs(y - (F.band[0] + F.band[1]) / 2) / 0.06, 0, 1);
+      if (t > 0) { const u = 1 - t; d = smax(d, ellipsoid(x, y, z, HEADC, R) - u * Math.sqrt(u) * 0.2, 0.015); }
+    }
+    return smax(d, 0.005 - H(x, y, z), 0.006); // nothing where the hat is
+  };
+}
 const goggles = (x, y, z) => {
   const band = smax(Math.abs(cone(x, y, z, [0, 1.17, -0.015], [0, 1.2, -0.015], 0.182, 0.172)) - 0.006, Math.abs(y - 1.185) - 0.012, 0.004);
   const lens = Math.min(...[-1, 1].map((s) => ellipsoid(x, y, z, [s * 0.055, 1.2, 0.165], [0.06, 0.03, 0.03])));
@@ -388,6 +423,293 @@ const HAIR_SDF = {
 const CURLS = [[-0.17, 0.98, 0.02], [0.17, 0.98, 0.02], [-0.18, 0.9, -0.04], [0.18, 0.9, -0.04], [-0.15, 0.82, -0.08], [0.15, 0.82, -0.08], [-0.08, 0.86, -0.17], [0.08, 0.86, -0.17], [0, 0.8, -0.18], [-0.12, 0.74, -0.12], [0.12, 0.74, -0.12], [0, 0.95, -0.2], [-0.1, 1.1, 0.14], [0.06, 1.13, 0.14]];
 const SPIKES = Array.from({ length: 16 }, (_, i) => { const a = i * 2.4, r = 0.04 + (i % 4) * 0.025; return [Math.cos(a) * r, Math.sin(a) * r - 0.01, i]; });
 
+/* ---- pieces the newer styles are built from (same shell, opening and hairline as the ones above) ---- */
+const TAU = Math.PI * 2;
+/** soft lumps over a mass (curls, waves): a few millimetres in and out */
+const wig = (x, y, z, a, f = 90) => a * Math.sin(x * f) * Math.sin(y * f * 0.9 + 1.3) * Math.sin(z * f * 1.1 + 0.7);
+/** the hairline: the hair ends at low at the back and sides, rising toward the face */
+const nape = (d, y, z, low, front = 0.3, k = 0.02) => smax(d, low - y + front * Math.max(0, z), k);
+/** a fringe over the forehead: the shell thickened, at the front only, down to y0 (tilt: longer to +x; jag: a ragged edge) */
+const fringe = (x, y, z, y0, k = 0.014, jag = 0, f = 55, tilt = 0) =>
+  smax(smax(shell(x, y, z, k), 0.05 - z, 0.03), y0 - tilt * x + jag * Math.abs(Math.sin(x * f)) - y, 0.01);
+/** a tapered lock of hair through points, radius r0 → r1: worked out once (each piece and its box, fattened by its
+ *  radius), then along(…) gives its distance, skipping whatever lies further off than the blend can reach */
+function strand(pts, r0, r1) {
+  const n = pts.length - 1, segs = [], box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b = pts[i + 1], ra = r0 + (r1 - r0) * i / n, rb = r0 + (r1 - r0) * (i + 1) / n, r = Math.max(ra, rb);
+    const lo = [Math.min(a[0], b[0]) - r, Math.min(a[1], b[1]) - r, Math.min(a[2], b[2]) - r], hi = [Math.max(a[0], b[0]) + r, Math.max(a[1], b[1]) + r, Math.max(a[2], b[2]) + r];
+    for (let k = 0; k < 3; k++) { box[k] = Math.min(box[k], lo[k]); box[k + 3] = Math.max(box[k + 3], hi[k]); }
+    segs.push({ a, b, ra, rb, lo, hi });
+  }
+  return { segs, box };
+}
+const outside = (x, y, z, lo, hi) => Math.max(lo[0] - x, x - hi[0], lo[1] - y, y - hi[1], lo[2] - z, z - hi[2]);
+function along(x, y, z, S, k, d = Infinity) {
+  const B = S.box;
+  if (Math.max(B[0] - x, x - B[3], B[1] - y, y - B[4], B[2] - z, z - B[5]) > d + k) return d; // the whole lock is out of reach
+  for (const g of S.segs) {
+    if (outside(x, y, z, g.lo, g.hi) > d + k) continue;
+    d = smin(d, cone(x, y, z, g.a, g.b, g.ra, g.rb), k);
+  }
+  return d;
+}
+/** round curls (or tufts) at the given centres */
+function blobs(x, y, z, list, r, k = 0.025, d = Infinity) {
+  const far = r * 1.1 + k;
+  for (const c of list) {
+    const dx = x - c[0], dy = (y - c[1]) / 1.08, dz = z - c[2]; // a curl: a ball a touch taller than wide
+    if (Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) - far > d) continue; // out of the blend's reach
+    d = smin(d, Math.sqrt(dx * dx + dy * dy + dz * dz) - r, k);
+  }
+  return d;
+}
+/** curls in groups (rings), each with its box: a whole ring out of the blend's reach is passed over at once */
+const curlSet = (groups, r) => groups.map((pts) => {
+  const f = r * 1.1, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const c of pts) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], c[k] - f); hi[k] = Math.max(hi[k], c[k] + f); }
+  return { pts, lo, hi, r };
+});
+function curls(x, y, z, set, k, d) {
+  for (const g of set) if (outside(x, y, z, g.lo, g.hi) <= d + k) d = blobs(x, y, z, g.pts, g.r, k, d);
+  return d;
+}
+/** n points round the head at height y (radius R, squashed front-to-back by zs), leaving out the face */
+const ring = (y, R, n, zs = 0.95, face = 0.06, off = 0) => Array.from({ length: n }, (_, i) => {
+  const a = (i + off) / n * TAU;
+  return [Math.sin(a) * R, y, Math.cos(a) * R * zs - 0.03];
+}).filter(([x, , z]) => !(z > face && Math.abs(x) < 0.15));
+/** forehead left bare where the hair parts (centred at cx) */
+const brow = (x, y, z, cx = 0, w = 0.085) => ellipsoid(x, y, z, [cx, 1.105, 0.17], [w, 0.075, 0.07]);
+/** a parting line drawn front to back at cx */
+const parting = (d, x, y, z, cx) => smax(d, -cone(x, y, z, [cx, 1.25, 0.12], [cx, 1.23, -0.12], 0.006, 0.006), 0.006);
+/** big shapes are only worked out near their bound; further off, the distance to the bound will do (it is never more) */
+const BIG = (x, y, z) => ellipsoid(x, y, z, [0, 0.98, -0.04], [0.3, 0.36, 0.3]);
+const bounded = (f) => (x, y, z) => { const b = BIG(x, y, z); return b > 0.04 ? b : f(x, y, z); };
+/** cut away hair in front of the ears below ytop (a clean edge framing the face, seen from the side) */
+const cheekEdge = (d, y, z, z0 = 0.07, ytop = 1.06) => smax(d, Math.min(z - z0, ytop - y), 0.025);
+/** a spiral ringlet hanging from top, length len */
+const ringlet = (top, len, r = 0.014, turns = 2.2) => Array.from({ length: 9 }, (_, i) => {
+  const t = i / 8, a = t * turns * TAU;
+  return [top[0] + Math.cos(a) * 0.012, top[1] - len * t, top[2] + Math.sin(a) * 0.012];
+});
+
+const EARS = [[-0.205, 1.0, -0.015], [0.205, 1.0, -0.015]];
+const RINGLETS = [-1, 1].map((s) => ringlet([s * 0.158, 1.06, 0.075], 0.15));
+const C_VOL = [ring(1.2, 0.14, 7, 1, 0.08, 0.5), ring(1.1, 0.2, 10, 0.95, 0.02), ring(0.98, 0.215, 10, 0.92, -0.02, 0.5), ring(0.86, 0.2, 9, 0.85, -0.04)];
+const C_TOP = [ring(1.215, 0.1, 6, 1, 0.2, 0.3), ring(1.17, 0.155, 9, 1, 0.2), [[-0.055, 1.135, 0.155], [0.01, 1.125, 0.168], [0.075, 1.135, 0.152]]];
+const C_BOB = [ring(1.17, 0.17, 9, 1, 0.08, 0.5), ring(1.05, 0.205, 10, 0.95, 0.0), ring(0.93, 0.2, 9, 0.9, -0.02, 0.5)];
+const C_MOP = [ring(1.17, 0.165, 9, 1, 0.08, 0.5), ring(1.06, 0.2, 10, 0.95, 0.03), ring(0.95, 0.19, 8, 0.9, -0.01, 0.5)];
+const C_MID = [ring(1.18, 0.16, 9, 1, 0.08), ring(1.07, 0.205, 10, 0.95, 0.02, 0.5), ring(0.96, 0.21, 10, 0.9, -0.02), ring(0.86, 0.19, 8, 0.85, -0.04, 0.5)];
+const C_UP = [ring(1.27, 0.06, 5, 1, 1), [[0, 1.31, -0.05]], ring(1.23, 0.075, 7, 1, 1, 0.5)].map((g) => g.map(([x, y, z]) => [x, y, z - 0.03]));
+const CS1 = curlSet(C_VOL, 0.058);
+const CS2 = curlSet(C_TOP, 0.04);
+const CS3 = curlSet(C_BOB, 0.05);
+const CS4 = curlSet(C_MOP, 0.048);
+const CS5 = curlSet(C_UP, 0.045);
+const CS6 = curlSet(C_MID, 0.05);
+/** tufts on the crown: [base, tip]; reach: how far they lean out, up: how far they rise */
+const tufts = (n, reach, up, fwd) => Array.from({ length: n }, (_, i) => {
+  const a = i * 2.39996, r = 0.025 + (i % 5) * 0.025, bx = Math.cos(a) * r, bz = Math.sin(a) * r;
+  const by = 1.215 - r * r * 1.6;
+  return [[bx, by, bz], [bx * (1 + reach) + 0.008 * Math.sin(i * 1.7), by + up * (1 - r * 3) + 0.01 * (i % 3), bz * (1 + reach) + fwd]];
+});
+const T_SHORT = tufts(15, 0.35, 0.05, 0.015), T_MESSY = tufts(14, 0.45, 0.075, 0.03);
+
+/* the locks and curls of the styles below, worked out once (not on every one of the ~million points a bake asks about) */
+const LK_FLICK = Array.from({ length: 9 }, (_, i) => {
+  const a = (i / 8 - 0.5) * 4.2 + Math.PI, c = Math.sin(a), e = Math.cos(a);
+  return [[c * 0.18, 0.95, e * 0.17 - 0.03], [c * 0.21, 0.88, e * 0.2 - 0.03], [c * 0.245, 0.855, e * 0.23 - 0.03]];
+});
+const LK_CURT = [-1, 1].map((s) => [[s * 0.02, 1.205, 0.14], [s * 0.08, 1.125, 0.176], [s * 0.15, 1.04, 0.13], [s * 0.18, 0.93, 0.07]]);
+const LK_FRAME = [-1, 1].map((s) => [[s * 0.17, 1.0, 0.04], [s * 0.19, 0.88, 0.03], [s * 0.2, 0.8, 0.02]]);
+const LK1 = [-1, 1].map((s) => [[s * 0.15, 1.05, 0.07], [s * 0.17, 0.93, 0.065], [s * 0.185, 0.84, 0.045], [s * 0.215, 0.8, 0.03]]);
+const LK2 = [[-0.13, 0.66], [-0.045, 0.62], [0.045, 0.63], [0.13, 0.665]].map(([bx, by]) => [[bx, 0.8, -0.13], [bx * 1.1, 0.7, -0.125], [bx * 1.45, by, -0.1]]);
+const LK3 = [-1, 1].map((s) => [[s * 0.02, 1.2, 0.145], [s * 0.075, 1.125, 0.175], [s * 0.135, 1.05, 0.148]]);
+const LK4 = [-0.085, -0.03, 0.025, 0.08].map((bx) => [[bx, 1.19, 0.13], [bx * 1.1, 1.12, 0.176], [bx * 1.15, 1.083, 0.172]]);
+const LK5 = [-1, 1].map((s) => [[s * 0.15, 1.05, 0.06], [s * 0.172, 0.95, 0.055], [s * 0.18, 0.84, 0.04]]);
+const LK6 = [-0.12, -0.06, 0, 0.06, 0.12].map((bx) => [[bx, 0.8, -0.13], [bx * 1.12, 0.7, -0.125], [bx * 1.25, 0.63 + Math.abs(bx) * 0.3, -0.11]]);
+const LK7 = [-0.14, -0.07, 0, 0.07, 0.14].map((bx) => [[bx, 0.82, -0.13], [bx * 1.12, 0.74, -0.125], [bx * 1.25, 0.68 + Math.abs(bx) * 0.25, -0.11]]);
+const LK8 = [-0.1, -0.035, 0.035, 0.1].map((bx) => [[bx, 1.02, -0.17], [bx * 1.1, 0.9, -0.175], [bx * 1.5, 0.81, -0.14]]);
+const LK9 = [-1, 1].map((s) => [[s * 0.015, 1.21, 0.14], [s * 0.07, 1.15, 0.172], [s * 0.13, 1.07, 0.15], [s * 0.165, 0.99, 0.095]]);
+const LK10 = [-0.07, -0.025, 0.02, 0.065].map((bx) => [[bx, 1.175, 0.135], [bx * 1.1, 1.118, 0.172]]);
+const LK11 = [-0.08, -0.02, 0.05].map((bx) => [[bx, 1.17, 0.14], [bx * 1.3 + 0.02, 1.1, 0.178]]);
+const LK12 = [-0.11, -0.04, 0.04, 0.11].map((bx) => [[bx, 1.0, -0.17], [bx * 1.1, 0.9, -0.165]]);
+const LK13 = [-0.11, -0.035, 0.04, 0.11].map((bx) => [[bx, 0.97, -0.165], [bx * 1.15, 0.89, -0.17], [bx * 1.35, 0.855, -0.14]]);
+const LK14 = [[-0.15, 1.08, 0.06], [-0.158, 1.0, 0.055]];
+const LK15 = [[0.05, 1.215, 0.15], [0.085, 1.16, 0.175], [0.1, 1.1, 0.165]];
+const LK16 = [[-0.07, 1.21, 0.13], [0.0, 1.165, 0.172], [0.08, 1.125, 0.165], [0.14, 1.085, 0.11]];
+const BL1 = [[-0.1, 1.12, 0.145], [-0.035, 1.105, 0.168], [0.035, 1.11, 0.168], [0.1, 1.12, 0.148]];
+const BL2 = [[-0.075, 1.145, 0.15], [0.015, 1.155, 0.155], [0.1, 1.135, 0.14]];
+const BL3 = [[-0.085, 1.13, 0.152], [-0.022, 1.112, 0.17], [0.045, 1.118, 0.165], [0.1, 1.135, 0.145]];
+const BL4 = [[0.0, 1.14, 0.16], [-0.07, 1.12, 0.152], [-0.12, 1.08, 0.13]];
+
+const ST1 = LK1.map((q) => strand(q, 0.045, 0.018));
+const ST2 = LK2.map((q) => strand(q, 0.055, 0.016));
+const ST3 = LK3.map((q) => strand(q, 0.032, 0.018));
+const ST4 = LK_FLICK.map((q) => strand(q, 0.04, 0.014));
+const ST5 = RINGLETS.map((q) => strand(q, 0.014, 0.009));
+const ST6 = LK4.map((q) => strand(q, 0.021, 0.009));
+const ST7 = LK5.map((q) => strand(q, 0.036, 0.013));
+const ST8 = LK6.map((q) => strand(q, 0.058, 0.02));
+const ST9 = LK_CURT.map((q) => strand(q, 0.034, 0.02));
+const ST10 = LK_FRAME.map((q) => strand(q, 0.04, 0.014));
+const ST11 = LK7.map((q) => strand(q, 0.058, 0.02));
+const ST12 = LK8.map((q) => strand(q, 0.05, 0.016));
+const ST13 = LK9.map((q) => strand(q, 0.032, 0.02));
+const ST14 = LK10.map((q) => strand(q, 0.022, 0.005));
+const ST15 = LK11.map((q) => strand(q, 0.03, 0.006));
+const ST16 = LK12.map((q) => strand(q, 0.042, 0.012));
+const ST17 = LK13.map((q) => strand(q, 0.038, 0.016));
+const ST18 = strand(LK14, 0.02, 0.011);
+const ST19 = T_SHORT.map((q) => strand(q, 0.024, 0.005));
+const ST20 = strand(LK15, 0.016, 0.008);
+const ST21 = T_MESSY.map((q) => strand(q, 0.036, 0.006));
+const ST22 = strand(LK16, 0.036, 0.022);
+
+Object.assign(HAIR_SDF, {
+  /* ---- added for the 여 list (from the lookbook) ---- */
+  pixie: (x, y, z) => { // short and close, ears out, soft on top, the fringe swept long from a left parting to the right
+    let d = nape(open(shell(x, y, z, -0.002), x, y, z), y, z, 0.975, 0.32);
+    d = smin(d, ellipsoid(x, y, z, [0.03, 1.17, 0.04], [0.16, 0.07, 0.15]), 0.05); // the longer top, falling right
+    d = smin(d, fringe(x, y, z, 1.13, 0.018, 0.006, 70, 0.42), 0.03); // short at the parting, down to the right brow
+    d = along(x, y, z, ST18, 0.02, d); // a wisp before the left ear
+    return parting(d, x, y, z, -0.07) - 0.004 * Math.sin(x * 50 - y * 90) * cl((y - 1.08) * 20, 0, 1);
+  },
+  volcurls: bounded((x, y, z) => { // a cloud of curls to the shoulders, parted on the left
+    let d = smin(shell(x, y, z, 0.022), ellipsoid(x, y, z, [0, 0.93, -0.06], [0.225, 0.16, 0.2]), 0.06);
+    d = curls(x, y, z, CS1, 0.03, d);
+    d = blobs(x, y, z, EARS, 0.062, 0.04, d) - wig(x, y, z, 0.011, 80); // no ear peeking out between the curls
+    d = parting(cheekEdge(open(d, x, y, z), y, z), x, y, z, -0.06);
+    return smax(d, 0.77 - y, 0.03);
+  }),
+  straightbob: (x, y, z) => { // a sleek chin-length bob parted in the middle, the ends turned under
+    let d = smin(shell(x, y, z, 0.004), ellipsoid(x, y, z, [0, 0.99, -0.02], [0.198, 0.16, 0.19]), 0.05);
+    d = smax(open(d, x, y, z), -brow(x, y, z), 0.02);
+    d = parting(d, x, y, z, 0) - 0.0015 * Math.sin(x * 300);
+    return smax(d, 0.872 - y + 0.06 * Math.max(0, -z), 0.035);
+  },
+  shortperm: (x, y, z) => { // a short curly crop: curls on the crown and tumbling on the forehead, close at the sides
+    let d = nape(open(shell(x, y, z, 0.002), x, y, z), y, z, 0.975, 0.3);
+    d = curls(x, y, z, CS2, 0.02, d);
+    return d - wig(x, y, z, 0.008, 110);
+  },
+  curlybob: bounded((x, y, z) => { // a round curly bob with curly bangs
+    let d = smin(shell(x, y, z, 0.018), ellipsoid(x, y, z, [0, 0.99, -0.03], [0.215, 0.15, 0.2]), 0.05);
+    d = curls(x, y, z, CS3, 0.025, d) - wig(x, y, z, 0.012, 85);
+    d = open(d, x, y, z);
+    d = blobs(x, y, z, BL1, 0.034, 0.02, d);
+    return smax(d, 0.86 - y, 0.03);
+  }),
+  layered: (x, y, z) => { // long, parted in the middle, layers flicking out at the ends
+    let d = smin(shell(x, y, z, 0.006), roundBox(x, y, z, [0, 0.86, -0.09], [0.168, 0.21, 0.075], 0.07), 0.05);
+    for (const q of ST1) d = along(x, y, z, q, 0.03, d);
+    for (const q of ST2) d = along(x, y, z, q, 0.03, d);
+    d = smax(open(d, x, y, z), -brow(x, y, z), 0.02);
+    return smax(parting(d, x, y, z, 0), 0.6 - y, 0.02) - 0.002 * Math.sin(x * 260);
+  },
+  curlymop: bounded((x, y, z) => { // a mop of curls over the ears, short at the nape
+    let d = smin(shell(x, y, z, 0.016), ellipsoid(x, y, z, [0, 1.0, -0.04], [0.2, 0.14, 0.19]), 0.05);
+    d = curls(x, y, z, CS4, 0.025, d) - wig(x, y, z, 0.011, 90);
+    d = open(d, x, y, z);
+    d = blobs(x, y, z, BL2, 0.036, 0.02, d);
+    return nape(d, y, z, 0.885, 0.4, 0.03);
+  }),
+  shagbob: (x, y, z) => { // a choppy wavy bob with curtain bangs, the ends flicked out round the jaw
+    let d = smin(shell(x, y, z, 0.01), ellipsoid(x, y, z, [0, 1.0, -0.03], [0.198, 0.15, 0.188]), 0.05);
+    d -= 0.008 * Math.sin(Math.atan2(x, z) * 9 + y * 40);
+    d = smax(open(d, x, y, z), -brow(x, y, z, 0, 0.06), 0.02);
+    for (const q of ST3) d = along(x, y, z, q, 0.025, d);
+    for (const q of ST4) d = along(x, y, z, q, 0.02, d);
+    return smax(d, 0.845 - y, 0.02);
+  },
+  curlyupdo: (x, y, z) => { // pulled up into a high bun of curls, curly bangs, a ringlet by each cheek
+    let d = nape(open(shell(x, y, z, 0), x, y, z), y, z, 0.975, 0.3);
+    d = curls(x, y, z, CS5, 0.03, d);
+    d = blobs(x, y, z, BL3, 0.03, 0.02, d);
+    for (const q of ST5) d = along(x, y, z, q, 0.012, d);
+    return d - wig(x, y, z, 0.007, 120);
+  },
+  wolflong: (x, y, z) => { // a long wolf cut: wispy bangs to the brows, short layers on the crown, long thin ends
+    let d = smin(shell(x, y, z, 0.008), ellipsoid(x, y, z, [0, 1.0, -0.04], [0.19, 0.14, 0.18]), 0.05);
+    d = smin(d, roundBox(x, y, z, [0, 0.83, -0.1], [0.15, 0.13, 0.07], 0.065), 0.05); // the long back, its ends in pieces below
+    d = open(d, x, y, z);
+    for (const q of ST6) d = along(x, y, z, q, 0.012, d);
+    for (const q of ST7) d = along(x, y, z, q, 0.025, d);
+    for (const q of ST8) d = along(x, y, z, q, 0.03, d);
+    return smax(d, 0.6 - y, 0.02) - 0.002 * Math.sin(x * 230);
+  },
+  /* ---- added for the 남 list ---- */
+  longshag: (x, y, z) => { // long layered shag past the shoulders, curtain bangs, pieces framing the face
+    let d = smin(shell(x, y, z, 0.012), ellipsoid(x, y, z, [0, 1.02, -0.04], [0.2, 0.14, 0.19]), 0.05);
+    d = smax(open(d, x, y, z), -brow(x, y, z, 0, 0.055), 0.02);
+    for (const q of ST9) d = along(x, y, z, q, 0.025, d);
+    for (const q of ST10) d = along(x, y, z, q, 0.025, d);
+    d = smin(d, roundBox(x, y, z, [0, 0.86, -0.1], [0.16, 0.12, 0.07], 0.065), 0.05);
+    for (const q of ST11) d = along(x, y, z, q, 0.03, d);
+    return smax(parting(d, x, y, z, 0), 0.66 - y, 0.02) - 0.002 * Math.sin(x * 240);
+  },
+  mullet: (x, y, z) => { // a wolf mullet: choppy bangs, the sides above the ears, the back long and flicking out
+    let d = smin(shell(x, y, z, 0.008), ellipsoid(x, y, z, [0, 1.19, 0], [0.16, 0.06, 0.16]), 0.04);
+    d = nape(open(d, x, y, z), y, z, 0.965, 0.32);
+    d = smin(d, fringe(x, y, z, 1.09, 0.014, 0.014, 48), 0.02);
+    for (const q of ST12) d = along(x, y, z, q, 0.025, d);
+    return d - 0.006 * Math.sin(Math.atan2(x, z) * 11 + y * 50);
+  },
+  wavy: (x, y, z) => { // ear-length waves parted in the middle, curtains falling to each side
+    let d = smin(shell(x, y, z, 0.012), ellipsoid(x, y, z, [0, 1.02, -0.03], [0.2, 0.12, 0.19]), 0.05);
+    d -= 0.009 * Math.sin(y * 55 + Math.atan2(x, z) * 3);
+    d = smax(open(d, x, y, z), -brow(x, y, z), 0.02);
+    for (const q of ST13) d = along(x, y, z, q, 0.025, d);
+    return nape(parting(d, x, y, z, 0), y, z, 0.9, 0.35);
+  },
+  textured: (x, y, z) => { // a short textured crop: tight sides, a top of short points, a little fringe of them
+    let d = nape(open(shell(x, y, z, -0.008), x, y, z), y, z, 0.99, 0.3);
+    d = smin(d, ellipsoid(x, y, z, [0, 1.185, 0.02], [0.14, 0.055, 0.15]), 0.04);
+    for (const q of ST19) d = along(x, y, z, q, 0.012, d);
+    for (const q of ST14) d = along(x, y, z, q, 0.012, d);
+    return d;
+  },
+  slick: (x, y, z) => { // slicked back off a high forehead, combed lines, a stray strand or two falling forward
+    let d = smin(shell(x, y, z, 0.004), ellipsoid(x, y, z, [0, 1.205, 0.05], [0.145, 0.06, 0.13]), 0.05); // lifted at the front, combed back
+    d -= 0.0035 * Math.abs(Math.sin(x * 110)) * cl((y - 1.1) * 12, 0, 1);
+    d = smax(open(d, x, y, z), -ellipsoid(x, y, z, [0, 1.12, 0.19], [0.13, 0.06, 0.08]), 0.03);
+    d = along(x, y, z, ST20, 0.012, d); // one stray piece
+    return nape(d, y, z, 0.95, 0.3);
+  },
+  tousled: (x, y, z) => { // a messy top of tufts every which way, short at the sides
+    let d = nape(open(shell(x, y, z, 0.004), x, y, z), y, z, 0.97, 0.3);
+    d = smin(d, ellipsoid(x, y, z, [0, 1.18, 0.02], [0.17, 0.07, 0.17]), 0.05);
+    for (const q of ST21) d = along(x, y, z, q, 0.018, d);
+    for (const q of ST15) d = along(x, y, z, q, 0.014, d);
+    return d;
+  },
+  curlymid: bounded((x, y, z) => { // curls to the neck, parted on the right, a curl or two across the forehead
+    let d = smin(shell(x, y, z, 0.018), ellipsoid(x, y, z, [0, 0.95, -0.04], [0.21, 0.15, 0.19]), 0.05);
+    d = curls(x, y, z, CS6, 0.025, d) - wig(x, y, z, 0.011, 85);
+    d = parting(cheekEdge(open(d, x, y, z), y, z), x, y, z, 0.06);
+    d = blobs(x, y, z, BL4, 0.033, 0.02, d);
+    return smax(d, 0.82 - y, 0.03);
+  }),
+  shaggy: (x, y, z) => { // a heavy choppy fringe to the brows, layered all round, short layers at the nape
+    let d = smin(shell(x, y, z, 0.012), ellipsoid(x, y, z, [0, 1.05, -0.02], [0.195, 0.12, 0.19]), 0.05);
+    d -= 0.008 * Math.sin(Math.atan2(x, z) * 12 + y * 30);
+    d = nape(open(d, x, y, z), y, z, 0.95, 0.4);
+    d = smin(d, fringe(x, y, z, 1.085, 0.016, 0.014, 40), 0.02);
+    for (const q of ST16) d = along(x, y, z, q, 0.02, d);
+    return d;
+  },
+  tucked: (x, y, z) => { // waves swept over from a left parting, tucked behind the right ear, flicking out at the nape
+    let d = smin(shell(x, y, z, 0.012), ellipsoid(x, y, z, [-0.01, 1.01, -0.05], [0.2, 0.12, 0.18]), 0.05);
+    d -= 0.008 * Math.sin(y * 50 + Math.atan2(x, z) * 2);
+    d = cheekEdge(open(d, x, y, z), y, z, 0.03, 1.07);
+    d = smax(d, -ellipsoid(x, y, z, [0.2, 1.0, 0.0], [0.06, 0.085, 0.07]), 0.025); // tucked behind the right ear
+    d = along(x, y, z, ST22, 0.03, d); // the wave swept over
+    for (const q of ST17) d = along(x, y, z, q, 0.02, d); // flicked out at the nape
+    return parting(smax(d, 0.845 - y, 0.02), x, y, z, -0.07);
+  },
+});
+
 /* ================= catalogs (names are what the player sees) ================= */
 export const SKIN_TONES = [0xf4cfb2, 0xf0c2a2, 0xe0a882, 0xd8a07a, 0xc68a62, 0xb07a56, 0x9a6444, 0x86583c, 0x6e4430, 0x553324];
 export const HAIR_COLORS = [0x1a1614, 0x2a1e16, 0x3a2818, 0x4a3020, 0x6a4026, 0x8a5a32, 0xb24a2a, 0xd8b06a, 0xe0c878, 0x9a9a9a, 0xe8e4dc, 0x3a4a6a];
@@ -409,14 +731,23 @@ export const EYES = {
   soft: { name: 'Soft', scale: [1.04, 1.04], cover: 0.58, tilt: -0.1, lower: 0.35 },
 };
 export const HAIR = {
-  crop: { name: 'Crop' }, sidepart: { name: 'Side part' }, bob: { name: 'Wavy bob' }, curly: { name: 'Long curls' }, long: { name: 'Long straight' },
-  ponytail: { name: 'Ponytail', tie: [0, 1.15, -0.17] }, sidebraid: { name: 'Side braid' }, spiky: { name: 'Spiky' }, bun: { name: 'Top bun' }, twinbraid: { name: 'Twin braids' },
+  // shared (공용)
+  crop: { name: 'Crop' }, sidepart: { name: 'Side part' }, long: { name: 'Long straight' }, ponytail: { name: 'Ponytail', tie: [0, 1.15, -0.17] }, bun: { name: 'Top bun' },
+  // 여
+  bob: { name: 'Wavy bob', body: 'f' }, curly: { name: 'Long curls', body: 'f' }, sidebraid: { name: 'Side braid', body: 'f' }, twinbraid: { name: 'Twin braids', body: 'f' },
+  pixie: { name: 'Pixie cut', body: 'f' }, straightbob: { name: 'Straight bob', body: 'f' }, shagbob: { name: 'Shag bob', body: 'f' }, curlybob: { name: 'Curly bob', body: 'f' },
+  volcurls: { name: 'Big curls', body: 'f' }, layered: { name: 'Long layers', body: 'f' }, wolflong: { name: 'Long wolf cut', body: 'f' }, curlymop: { name: 'Curly mop', body: 'f' },
+  shortperm: { name: 'Short perm', body: 'f' }, curlyupdo: { name: 'Curly updo', body: 'f' },
+  // 남
+  spiky: { name: 'Spiky', body: 'm' }, textured: { name: 'Textured crop', body: 'm' }, tousled: { name: 'Messy tufts', body: 'm' }, slick: { name: 'Slicked back', body: 'm' },
+  shaggy: { name: 'Shaggy fringe', body: 'm' }, mullet: { name: 'Wolf mullet', body: 'm' }, wavy: { name: 'Middle-part waves', body: 'm' }, tucked: { name: 'Tucked waves', body: 'm' },
+  curlymid: { name: 'Neck-length curls', body: 'm' }, longshag: { name: 'Long shag', body: 'm' },
 };
 export const HATS = {
   none: { name: 'None' },
   ballcap: { name: 'Ball cap' }, camp: { name: 'Camp cap' }, plaidcap: { name: 'Plaid cap', tex: 'plaid', texScale: 9 }, mesh: { name: 'Mesh running cap', tex: 'mesh' },
-  bucket: { name: 'Bucket hat' }, rollbeanie: { name: 'Roll-up beanie', tex: 'knit' }, pombeanie: { name: 'Pom-pom beanie', tex: 'knit', cut: 1.05 },
-  bandana: { name: 'Bandana' }, visor: { name: 'Visor', cut: 0 }, // a visor is only a band: the hair shows on top
+  bucket: { name: 'Bucket hat' }, rollbeanie: { name: 'Roll-up beanie', tex: 'knit' }, pombeanie: { name: 'Pom-pom beanie', tex: 'knit' },
+  bandana: { name: 'Bandana' }, visor: { name: 'Visor' }, // a visor is only a band: the hair shows on top (how hair sits under each hat: HAT_FIT)
 };
 /** tops: geometry params in g; accent is the zip/trim colour unless noted */
 export const TOPS = {
@@ -480,6 +811,11 @@ const BOX = {
   top: [[-0.24, 0.33, -0.13], [0.24, 0.8, 0.13]], bottom: [[-0.17, 0.06, -0.12], [0.17, 0.52, 0.12]], legs: [[-0.12, 0.05, -0.06], [0.12, 0.46, 0.06]],
   shoes: [[-0.15, -0.01, -0.07], [0.15, 0.23, 0.17]], head: [[-0.22, 0.68, -0.2], [0.22, 1.21, 0.21]], hair: [[-0.26, 0.6, -0.3], [0.26, 1.33, 0.25]], hat: [[-0.3, 1.0, -0.28], [0.3, 1.4, 0.38]],
   bag: [[-0.2, 0.38, -0.33], [0.2, 0.93, 0.15]], hands: [[-0.21, 0.26, -0.04], [0.21, 0.41, 0.06]],
+};
+/** hair that reaches past the usual box (a box that cuts a mesh leaves a hole where it cut) */
+const HAIR_BOX = {
+  volcurls: [[-0.31, 0.6, -0.3], [0.31, 1.33, 0.25]], curlymid: [[-0.31, 0.6, -0.3], [0.31, 1.33, 0.25]], shagbob: [[-0.31, 0.6, -0.3], [0.31, 1.33, 0.25]],
+  curlyupdo: [[-0.26, 0.6, -0.3], [0.26, 1.4, 0.25]],
 };
 const unite = (a, b) => (x, y, z) => Math.min(a(x, y, z), b(x, y, z));
 
@@ -551,8 +887,10 @@ function shapeOn(kind, p, K) {
     case 'hat': return { sdf: HAT_SDF[p.hat], box: BOX.hat, cell: 0.0042, bones: 'skull' };
     case 'hair': {
       const f = HAIR_SDF[p.hair];
-      const sdf = p.cut ? (x, y, z) => smax(f(x, y, z), y - p.cut - Math.max(0, -z) * 0.05, 0.01) : f;
-      return { sdf, box: BOX.hair, cell: 0.0042, bones: 'hair' };
+      let sdf = f;
+      if (p.hat && HAT_SDF[p.hat]) sdf = underHat(f, p.hat);
+      else if (p.cut) sdf = (x, y, z) => smax(f(x, y, z), y - p.cut - Math.max(0, -z) * 0.05, 0.01); // (a plain cut, as before hats were fitted)
+      return { sdf, box: HAIR_BOX[p.hair] || BOX.hair, cell: 0.0042, bones: 'hair' };
     }
   }
   throw new Error('unknown part ' + kind);
