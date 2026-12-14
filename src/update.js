@@ -1,11 +1,17 @@
-// In the iOS app: when the App Store has a newer version than the one installed, a window over everything that
-// stays until the person updates (its one button opens the game's App Store page). Only in the app, and only
-// from what the App Store itself says is out (its public lookup), so nobody is ever asked for an update that
-// can't be had yet. No network, a slow answer or anything odd: the game goes on as it is.
+// As the game opens: the update window (the iOS app) and the notices (everywhere), both set from the dashboard
+// with no new build (supabase/migrations/20261214_notices.sql).
+//  · update: when the App Store has a newer version than the one installed. app_config 'ios' says how:
+//    force (a window that stays until the game is updated: the default), suggest (with a Later button) or off;
+//    its `min` always forces versions below it. Only from what the App Store itself says is out (its public
+//    lookup), so nobody is asked for an update that can't be had yet.
+//  · notices: a window each, one after another, in their days; once per device unless set to repeat.
+// No network, a slow answer or anything odd: the game goes on as it is.
 import { isApp, APP_SCHEME } from './native.js';
-import { t as tt } from './i18n.js';
+import { t as tt, isKo } from './i18n.js';
 
 const LOOKUP = `https://itunes.apple.com/lookup?bundleId=${APP_SCHEME}&country=kr`;
+const SEEN = 'echo-notices-seen';
+const VER_RE = /^\d{1,6}(\.\d{1,6}){0,3}$/;
 
 /** '1.10.2' vs '1.9' → 1 (a newer), 0 (the same), -1 (older); anything that isn't numbers → 0 */
 export function compareVersions(a, b) {
@@ -27,49 +33,128 @@ export function readLookup(json) {
   return url ? { version: r.version, url } : null;
 }
 
-async function storeInfo() {
-  let json = null;
+/** the update rule from app_config 'ios' → { mode, min } (anything odd: force, no min) */
+export function readRule(value) {
+  const v = value && typeof value === 'object' ? value : {};
+  return { mode: ['force', 'suggest', 'off'].includes(v.mode) ? v.mode : 'force', min: typeof v.min === 'string' && VER_RE.test(v.min) ? v.min : null };
+}
+
+/** what to show for an update: 'force' | 'suggest' | null */
+export function updateWanted(installed, store, rule) {
+  if (!store || !installed || compareVersions(store, installed) <= 0) return null; // (nothing newer out yet)
+  if (rule.min && compareVersions(installed, rule.min) < 0 && compareVersions(store, rule.min) >= 0) return 'force';
+  return rule.mode === 'off' ? null : rule.mode;
+}
+
+/** the notices this player gets now, oldest first: [{ id, title, body, update }] */
+export function pickNotices(rows, { app, version, ko, seen, now = Date.now() }) {
+  const out = [];
+  for (const n of Array.isArray(rows) ? rows : []) {
+    if (!n || !Number.isFinite(n.id) || n.active === false) continue;
+    if (Date.parse(n.starts_at) > now || !(Date.parse(n.ends_at) > now)) continue;
+    if (n.audience === 'app' && !app) continue;
+    if (n.audience === 'web' && app) continue;
+    if (n.below_version) { if (!app || !version || compareVersions(version, n.below_version) >= 0) continue; }
+    if (!n.repeat && seen.includes(n.id)) continue;
+    const title = String((ko ? n.title_ko || n.title_en : n.title_en || n.title_ko) || '').slice(0, 80);
+    const body = String((ko ? n.body_ko || n.body_en : n.body_en || n.body_ko) || '').slice(0, 600);
+    if (!title && !body) continue;
+    out.push({ id: n.id, title, body, update: n.action === 'update' && app, at: Date.parse(n.starts_at) });
+  }
+  return out.sort((a, b) => a.at - b.at || a.id - b.id).slice(0, 3);
+}
+
+/* ---------- what the store, the dashboard and the app say ---------- */
+async function getJson(url) {
   try {
     const { CapacitorHttp } = await import('@capacitor/core'); // (the app's own request: no browser rules on it)
-    const res = await CapacitorHttp.get({ url: LOOKUP + '&t=' + Date.now(), connectTimeout: 6000, readTimeout: 6000 });
-    json = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+    const res = await CapacitorHttp.get({ url, connectTimeout: 6000, readTimeout: 6000 });
+    return typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
   } catch {
-    try { const r = await fetch(LOOKUP + '&t=' + Date.now(), { cache: 'no-store' }); json = await r.json(); } catch { return null; }
+    try { const r = await fetch(url, { cache: 'no-store' }); return await r.json(); } catch { return null; }
   }
-  return readLookup(json);
 }
-
-let shown = false;
-function block(url) {
-  if (shown) return;
-  shown = true;
-  const el = document.createElement('div');
-  el.id = 'mustUpdate';
-  el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true');
-  el.innerHTML = `<div class="mu-card"><h2></h2><p></p><button type="button"></button></div>`;
-  el.querySelector('h2').textContent = tt('A new version is out');
-  el.querySelector('p').textContent = tt('Update the game to keep playing');
-  const btn = el.querySelector('button');
-  btn.textContent = tt('Update');
-  btn.addEventListener('click', () => { location.href = url; }); // (the app hands a page off its own to the App Store)
-  for (const k of ['pointerdown', 'touchstart', 'keydown', 'wheel']) el.addEventListener(k, (e) => e.stopPropagation(), { passive: true });
-  document.body.appendChild(el);
-  btn.focus();
+const storeInfo = async () => readLookup(await getJson(LOOKUP + '&t=' + Date.now()));
+async function db() { try { return (await import('./supabase.js')).supabase; } catch { return null; } }
+async function rule() {
+  try { const s = await db(); const { data } = await s.from('app_config').select('value').eq('key', 'ios').maybeSingle(); return readRule(data && data.value); }
+  catch { return readRule(null); }
 }
-
-async function check(App) {
-  if (shown) return;
+async function liveNotices() {
   try {
-    const [mine, store] = await Promise.all([App.getInfo(), storeInfo()]);
-    if (store && mine && compareVersions(store.version, mine.version) > 0) block(store.url);
-  } catch { /* the game goes on */ }
+    const s = await db(), now = new Date().toISOString();
+    const { data, error } = await s.from('notices').select('id,title_ko,body_ko,title_en,body_en,audience,below_version,action,repeat,starts_at,ends_at,active')
+      .eq('active', true).lte('starts_at', now).gt('ends_at', now).order('starts_at').limit(10);
+    return error ? [] : data || [];
+  } catch { return []; }
+}
+const seenList = () => { try { const a = JSON.parse(localStorage.getItem(SEEN) || '[]'); return Array.isArray(a) ? a.filter(Number.isFinite) : []; } catch { return []; } };
+const markSeen = (id) => { try { localStorage.setItem(SEEN, JSON.stringify([...new Set([...seenList(), id])].slice(-50))); } catch { /* */ } };
+
+/* ---------- the windows ---------- */
+let open = null; // the window up now ('force' stays for good)
+const queue = [];
+function windowOf({ title, body, buttons, stays }) {
+  const el = document.createElement('div');
+  el.className = 'mustUpdate' + (stays ? ' stays' : '');
+  if (stays) el.id = 'mustUpdate';
+  el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true');
+  el.innerHTML = '<div class="mu-card"><h2></h2><p></p><div class="mu-btns"></div></div>';
+  const h = el.querySelector('h2'), p = el.querySelector('p');
+  if (title) h.textContent = title; else h.remove();
+  if (body) p.textContent = body; else p.remove();
+  const row = el.querySelector('.mu-btns');
+  for (const b of buttons) {
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.textContent = b.label; if (b.quiet) btn.className = 'quiet';
+    btn.addEventListener('click', b.go);
+    row.appendChild(btn);
+  }
+  for (const k of ['pointerdown', 'touchstart', 'keydown', 'wheel']) el.addEventListener(k, (e) => e.stopPropagation(), { passive: true });
+  return el;
+}
+function show(w) {
+  if (open && open.stays) return; // (the update that stays: nothing over it, nothing after it)
+  if (open) { if (w.stays) { open.el.remove(); open = null; } else { queue.push(w); return; } }
+  const close = () => { if (open && open.el === el) { el.remove(); open = null; if (w.done) w.done(); const next = queue.shift(); if (next) show(next); } };
+  const el = windowOf({ ...w, buttons: w.buttons.map((b) => ({ ...b, go: () => b.go(close) })) });
+  open = { el, stays: !!w.stays };
+  document.body.appendChild(el);
+  const first = el.querySelector('button'); if (first) first.focus();
+}
+const toStore = (url) => () => { location.href = url; }; // (the app hands a page off its own to the App Store)
+
+let asked = ''; // the store version already offered (Later): not again this run
+let noticesDone = false;
+async function check(App) {
+  if (open && open.stays) return;
+  const app = !!App;
+  const [info, store, r] = app ? await Promise.all([App.getInfo().catch(() => null), storeInfo(), rule()]) : [null, null, null];
+  const version = info && info.version;
+  const want = app ? updateWanted(version, store && store.version, r) : null;
+  if (want === 'force') {
+    show({ stays: true, title: tt('A new version is out'), body: tt('Update the game to keep playing'), buttons: [{ label: tt('Update'), go: toStore(store.url) }] });
+    return;
+  }
+  if (want === 'suggest' && asked !== store.version) {
+    asked = store.version;
+    show({ title: tt('A new version is out'), body: tt('Update for the newest of the game'), buttons: [{ label: tt('Later'), quiet: true, go: (close) => close() }, { label: tt('Update'), go: toStore(store.url) }] });
+  }
+  if (noticesDone) return; // (notices: once a run, as the game opens)
+  noticesDone = true;
+  for (const n of pickNotices(await liveNotices(), { app, version, ko: isKo, seen: seenList() })) {
+    const buttons = [{ label: tt('OK'), quiet: n.update && !!store, go: (close) => close() }];
+    if (n.update && store) buttons.push({ label: tt('Update'), go: toStore(store.url) });
+    show({ title: n.title, body: n.body, buttons, done: () => markSeen(n.id) });
+  }
 }
 
-/** at launch, and each time the app comes back to the front */
+/** as the game opens (and in the app, each time it comes back to the front, for the update) */
 export function watchForUpdate() {
-  if (!isApp()) return;
+  if (typeof document === 'undefined') return;
+  if (!isApp()) { check(null).catch(() => {}); return; }
   import('@capacitor/app').then(({ App }) => {
-    check(App);
-    App.addListener('resume', () => check(App));
-  }).catch(() => {});
+    check(App).catch(() => {});
+    App.addListener('resume', () => check(App).catch(() => {}));
+  }).catch(() => { check(null).catch(() => {}); });
 }

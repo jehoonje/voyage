@@ -992,5 +992,5 @@ export default {
   'The room is full': '방이 꽉 찼어요', 'Put something away first': '먼저 다른 가구를 치워 주세요', 'No more of these': '이건 더 놓을 수 없어요', 'Put one away first': '먼저 하나를 치워 주세요',
   'Walk to move it along the walls · then Place it': '걸으면 벽을 따라 움직여요 · 그다음 놓기를 눌러요', 'Walk to move it · Turn it · then Place it': '걸으면 따라와요 · 돌리고 · 놓기를 눌러요',
   'Too close to the wall': '벽에 너무 가까워요', 'Something is in the way': '다른 가구와 겹쳐요', 'Keep the door clear': '문 앞은 비워 두세요', 'A window is there': '거기엔 창문이 있어요',
-  'A new version is out': '새 버전이 나왔어요', 'Update the game to keep playing': '계속 플레이하려면 게임을 업데이트해 주세요', 'Update': '업데이트',
+  'A new version is out': '새 버전이 나왔어요', 'Update the game to keep playing': '계속 플레이하려면 게임을 업데이트해 주세요', 'Update': '업데이트', 'Update for the newest of the game': '최신 게임을 즐기려면 업데이트해 주세요', 'OK': '확인',
 };
