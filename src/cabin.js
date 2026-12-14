@@ -24,30 +24,33 @@ import { CABIN_FILES } from './cabinFiles.js';
 import { createModels } from './glb.js';
 
 /* ---------------------------------------------------------------- the room
-   Through the door you step into a room of its own (as into an igloo, behind a moment of dark): roomier than the cabin
-   looks from outside, so there is space to walk about among the furniture. It is drawn only for whoever is in it, UP
+   Through the door you step into a room of its own (as into an igloo, behind a moment of dark): a little roomier than
+   the cabin looks from outside, 8.1 × 6.4 m, so there is space to walk about among the furniture. It is drawn only for whoever is in it, UP
    metres over the house (out of everyone's sight, and the walker stands on its floor); the players about you see you
    in the cabin itself (netPos).
    The house's frame: metres, y up from the plot's ground (plus UP for the room), the door toward +z. */
 export const UP = 60;
 export const FLOOR = 0.45;                                    // the floor's top over the plot's ground
-export const ROOM = { x0: -6.85, x1: 9.35, z0: -6.4, z1: 6.4 }; // the logs' inner faces: 16.2 × 12.8 m (four times the floor of the 8.1 × 6.4 m room)
-export const WALL_H = 3.0;                                    // the walls (the roof rises to a ridge 2.2 m higher)
-export const ROOF_K = 0.35;                                   // the roof's pitch (metres up for each metre in from the eaves)
+export const ROOM = { x0: -2.8, x1: 5.3, z0: -3.2, z1: 3.2 }; // the logs' inner faces: 8.1 × 6.4 m
+/** the frame the layout code measures places in: 1.1's hall (16.2 × 12.8 m), with this room in its middle, so an
+ *  older app draws each piece where it stands here (in the middle of its bigger room) */
+export const CODE = { x0: -6.85, x1: 9.35, z0: -6.4, z1: 6.4 };
+export const WALL_H = 2.4;                                    // the walls (the roof rises to a ridge 1.6 m higher)
+export const ROOF_K = 0.5;                                    // the roof's pitch (metres up for each metre in from the eaves)
 export const DOOR_IN = { x: 1.25, z: ROOM.z1 - 0.85 };        // where you stand coming in (facing in)
 export const DOOR_OUT = { x: 0.55, z: 2.95 };                 // and going out (on the step or the porch, outside)
 const CABIN = { x0: -1.21, x1: 3.71, z0: -2.06, z1: 2.06 };   // the cabin's own walls (outside, where the others see you)
 const DOOR_CLEAR = { x0: 0.45, x1: 2.05, z0: ROOM.z1 - 1.05, z1: ROOM.z1 }; // kept clear inside the door
 /** openings in the walls: [wall, from, to, bottom, top] (along x for the front and back walls, z for the gables) */
-const WIN = [1.0, 2.2];
-const win = (wall, mid) => [wall, mid - 0.6, mid + 0.6, ...WIN];
+const WIN = [0.95, 1.95];
+const win = (wall, mid) => [wall, mid - 0.55, mid + 0.55, ...WIN];
 const OPENINGS = [['front', 0.7, 1.8, 0, 2.1], // the door (always first), then the windows down each wall
-  ...[-4.6, -1.6, 4.1, 7.1].map((x) => win('front', x)), ...[-4.6, -1.6, 1.25, 4.1, 7.1].map((x) => win('back', x)),
-  ...[-3.6, 0, 3.6].flatMap((z) => [win('left', z), win('right', z)])];
+  ...[-1.25, 3.75].map((x) => win('front', x)), ...[-1.25, 1.25, 3.75].map((x) => win('back', x)),
+  win('left', 0), win('right', 0)];
 /** the underside of the roof over a point of the room (above the floor's frame: the plot's ground) */
 export const roofAt = (lz) => FLOOR + WALL_H + ROOF_K * Math.max(0, ROOM.z1 - Math.abs(lz));
-export const MAX_ITEMS = 60;
-const HANG = 1.5; // (how far a chandelier hangs under the roof on its chain)
+export const MAX_ITEMS = 40;
+const HANG = 0.9; // (how far a chandelier hangs under the roof on its chain)
 
 /* ---------------------------------------------------------------- the pieces
    w × d × h: the footprint (w along the piece's own x, d toward its front, +z) and height, metres.
@@ -115,18 +118,19 @@ const SOFT = new Set(['bench', 'bed', 'armchair', 'crate', 'woodSofa', 'sofa', '
    (which, x, z, turn: 64 steps across the room each way, 16 turns), the URL-safe base-64 letters the server's shape
    check allows ('0': an empty room) */
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-const STEPS = 512, QX = (ROOM.x1 - ROOM.x0) / STEPS, QZ = (ROOM.z1 - ROOM.z0) / STEPS, TURNS = 16;
-const qx = (x) => Math.max(0, Math.min(STEPS - 1, Math.round((x - ROOM.x0) / QX - 0.5)));
-const qz = (z) => Math.max(0, Math.min(STEPS - 1, Math.round((z - ROOM.z0) / QZ - 0.5)));
-const ux = (i) => ROOM.x0 + (i + 0.5) * QX, uz = (i) => ROOM.z0 + (i + 0.5) * QZ;
+const STEPS = 512, QX = (CODE.x1 - CODE.x0) / STEPS, QZ = (CODE.z1 - CODE.z0) / STEPS, TURNS = 16;
+const qx = (x) => Math.max(0, Math.min(STEPS - 1, Math.round((x - CODE.x0) / QX - 0.5)));
+const qz = (z) => Math.max(0, Math.min(STEPS - 1, Math.round((z - CODE.z0) / QZ - 0.5)));
+const ux = (i) => CODE.x0 + (i + 0.5) * QX, uz = (i) => CODE.z0 + (i + 0.5) * QZ;
 const qr = (r) => ((Math.round(r / (Math.PI * 2 / TURNS)) % TURNS) + TURNS) % TURNS;
 /** a turn to one of the sixteen the code keeps */
 export const snapTurn = (r) => qr(r) * (Math.PI * 2 / TURNS);
 /** a piece as the code keeps it (its place rounded to the code's steps) */
 export const snapItem = (it) => ({ key: it.key, x: ux(qx(it.x)), z: uz(qz(it.z)), r: snapTurn(it.r || 0) });
 
-// 'w_' then five letters a piece: which (6 bits), x and z (9 bits each: 512 steps), turn (4 bits).
-// (An older 'w' code, four letters a piece with 64 steps, still reads: each piece where it was across the room.)
+// 'w_' then five letters a piece: which (6 bits), x and z (9 bits each: 512 steps across CODE), turn (4 bits).
+// (An older 'w' code, four letters a piece with 64 steps, still reads: each piece where it was across the room. A room
+// furnished in 1.1's hall, with pieces out past these walls, is drawn in to fit: fitLayout.)
 export function encodeLayout(items) {
   if (!items || !items.length) return '0';
   let s = 'w_';
@@ -155,7 +159,38 @@ export function decodeLayout(shape) {
     if ((count[c.key] = (count[c.key] || 0) + 1) > c.max) continue;
     out.push({ key: c.key, x: ux(v[1]), z: uz(v[2]), r: v[3] * (Math.PI * 2 / TURNS) });
   }
+  return out.some((it) => !inRect(it.x, it.z, ROOM)) ? fitLayout(out) : out;
+}
+/** a room furnished in 1.1's hall (16.2 × 12.8 m), into this room: each piece drawn in halfway to the middle, then
+ *  set down in order where it may go — where it lands, or the nearest free spot, or (no room left) put away. The same
+ *  code always comes out the same, for everyone who sees it. */
+export function fitLayout(items) {
+  const cx = (ROOM.x0 + ROOM.x1) / 2, cz = (ROOM.z0 + ROOM.z1) / 2, out = [];
+  for (const it0 of items) {
+    const c = BY_KEY[it0.key];
+    if (!c) continue;
+    let it = { key: it0.key, x: cx + (it0.x - cx) / 2, z: cz + (it0.z - cz) / 2, r: it0.r };
+    if (c.place === 'wall' || c.place === 'hang') { const w = toWall(c, it.x, it.z); it = { ...it, x: w.x, z: w.z, r: w.r }; }
+    const spot = freeSpot(out, snapItem(it));
+    if (spot) out.push(spot);
+  }
   return out;
+}
+/** the nearest place to it where a piece may go (rings out to maxR metres; wall pieces along the walls), or null */
+export function freeSpot(items, it, skip = -1, maxR = 3) {
+  if (canPlace(items, it, skip).ok) return it;
+  const c = BY_KEY[it.key];
+  for (let rad = 0.2; rad <= maxR + 0.01; rad += 0.2) {
+    const n = Math.max(8, Math.round(rad * 14));
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2;
+      let q = { key: it.key, x: it.x + Math.sin(a) * rad, z: it.z + Math.cos(a) * rad, r: it.r };
+      if (c.place === 'wall' || c.place === 'hang') { const w = toWall(c, q.x, q.z); q = { ...q, x: w.x, z: w.z, r: w.r }; }
+      q = snapItem(q);
+      if (canPlace(items, q, skip).ok) return q;
+    }
+  }
+  return null;
 }
 
 /* ---------------------------------------------------------------- where a piece may go */
@@ -411,17 +446,21 @@ function floorTexture() {
  *  with its beams (merged per material, made once, shared by whichever house you are in) */
 const PANE = typeof document === 'undefined' ? null : lam(0xd8e8f2, { emissive: 0xbcd6ee, emissiveIntensity: 0.8 });
 function buildShell(tex) {
+  // merged per material within each part of the room (floor, each wall, the roof), so a part can be hidden on its own
+  // (furnishing: the roof and the walls nearest the camera stand aside)
   const parts = new Map();
-  const add = (mat, g) => { if (!parts.has(mat)) parts.set(mat, []); parts.get(mat).push(g); };
+  let part = 'floor';
+  const add = (mat, g) => { const k = part + '#' + mat.uuid; if (!parts.has(k)) parts.set(k, { mat, part, list: [] }); parts.get(k).list.push(g); };
   const box = (mat, x, y, z, w, h, d, rx = 0) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(0, h / 2, 0); if (rx) g.rotateX(rx); g.translate(x, y, z); add(mat, g); };
   const logA = lam(0x8a6038), logB = lam(0x7a5230), dark = MAT.dark, R = 0.15, ROW = 0.28;
   const floorMat = new THREE.MeshLambertMaterial({ map: tex.clone(), color: 0xffffff });
-  floorMat.map.repeat.set(6.8, 10.4); floorMat.map.needsUpdate = true;
+  floorMat.map.repeat.set(3.4, 5.2); floorMat.map.needsUpdate = true;
   // the floor
   { const g = new THREE.BoxGeometry(ROOM.x1 - ROOM.x0 + 0.5, 0.12, ROOM.z1 - ROOM.z0 + 0.5); g.translate((ROOM.x0 + ROOM.x1) / 2, FLOOR - 0.06, (ROOM.z0 + ROOM.z1) / 2); add(floorMat, g); }
   // a log from a to b along one wall (x along the front/back walls, z along the gables)
   const log = (wall, a, b, y, row) => {
     if (b - a < 0.05) return;
+    part = wall;
     const len = b - a, mid = (a + b) / 2, g = new THREE.CylinderGeometry(R, R, len, 9);
     g.rotateZ(Math.PI / 2);
     if (wall === 'left' || wall === 'right') g.rotateY(Math.PI / 2);
@@ -453,9 +492,10 @@ function buildShell(tex) {
     for (const wall of ['left', 'right']) log(wall, -half, half, FLOOR + WALL_H + hh, i);
   }
   // the roof's underside: boards from the eaves up to the ridge, rafters under them, a ridge beam and two tie beams
+  part = 'roof';
   const run = ROOM.z1 + 0.1, rise = run * ROOF_K, slope = Math.atan2(rise, run), slant = Math.hypot(run, rise) + 0.1, L = ROOM.x1 - ROOM.x0 + 0.6;
   const roofMat = new THREE.MeshLambertMaterial({ map: tex.clone(), color: 0xc9a27a });
-  roofMat.map.repeat.set(7.8, 3.5); roofMat.map.needsUpdate = true;
+  roofMat.map.repeat.set(3.9, 1.75); roofMat.map.needsUpdate = true;
   for (const sz of [-1, 1]) {
     const g = new THREE.BoxGeometry(L, 0.05, slant);
     g.rotateX(sz * slope); g.translate((ROOM.x0 + ROOM.x1) / 2, FLOOR + WALL_H + rise / 2 + 0.06, sz * run / 2);
@@ -467,6 +507,7 @@ function buildShell(tex) {
   box(dark, (ROOM.x0 + ROOM.x1) / 2, FLOOR + WALL_H + rise - 0.12, 0, L, 0.2, 0.18);
   for (let k = 1; k < 4; k++) box(dark, ROOM.x0 + (k * (ROOM.x1 - ROOM.x0)) / 4, FLOOR + WALL_H - 0.08, 0, 0.18, 0.22, ROOM.z1 - ROOM.z0 + 0.3); // (tie beams across the hall)
   // the door (shut: you go out through it) and the windows (lit by the sky outside)
+  part = 'front';
   { const [, a, b, , hi] = OPENINGS[0], mid = (a + b) / 2, z = ROOM.z1 + 0.04;
     box(MAT.wood, mid, FLOOR, z, b - a, hi, 0.06);
     for (const y of [0.35, 1.0, 1.7]) box(dark, mid, FLOOR + y, z - 0.04, b - a - 0.06, 0.1, 0.03);
@@ -475,25 +516,26 @@ function buildShell(tex) {
     const k = new THREE.SphereGeometry(0.04, 8, 6); k.translate(b - 0.15, FLOOR + 1.0, z - 0.06); add(MAT.brass, k); }
   for (const [wall, a, b, lo, hi] of OPENINGS.slice(1)) {
     const mid = (a + b) / 2, w = b - a, h = hi - lo, y = FLOOR + lo, side = wall === 'left' || wall === 'right';
+    part = wall;
     const place = (g, inset) => {
       if (side) { g.rotateY(Math.PI / 2); g.translate(wall === 'left' ? ROOM.x0 - inset : ROOM.x1 + inset, 0, mid); }
       else g.translate(mid, 0, wall === 'back' ? ROOM.z0 - inset : ROOM.z1 + inset);
       return g;
     };
-    const part = (mat, x, yy, ww, hh, d, inset) => { const g = new THREE.BoxGeometry(ww, hh, d); g.translate(x, yy + hh / 2, 0); add(mat, place(g, inset)); };
-    part(PANE, 0, y, w, h, 0.02, 0.14);
-    for (const [x, ww] of [[-w / 2 - 0.04, 0.08], [w / 2 + 0.04, 0.08]]) part(dark, x, y - 0.06, ww, h + 0.12, 0.22, 0.04);
-    part(dark, 0, y - 0.08, w + 0.16, 0.08, 0.26, 0.02); part(dark, 0, y + h, w + 0.16, 0.08, 0.22, 0.04);
-    part(dark, 0, y, 0.04, h, 0.04, 0.12); part(dark, 0, y + h / 2 - 0.02, w, 0.04, 0.04, 0.12);
+    const piece = (mat, x, yy, ww, hh, d, inset) => { const g = new THREE.BoxGeometry(ww, hh, d); g.translate(x, yy + hh / 2, 0); add(mat, place(g, inset)); };
+    piece(PANE, 0, y, w, h, 0.02, 0.14);
+    for (const [x, ww] of [[-w / 2 - 0.04, 0.08], [w / 2 + 0.04, 0.08]]) piece(dark, x, y - 0.06, ww, h + 0.12, 0.22, 0.04);
+    piece(dark, 0, y - 0.08, w + 0.16, 0.08, 0.26, 0.02); piece(dark, 0, y + h, w + 0.16, 0.08, 0.22, 0.04);
+    piece(dark, 0, y, 0.04, h, 0.04, 0.12); piece(dark, 0, y + h / 2 - 0.02, w, 0.04, 0.04, 0.12);
   }
   const g = new THREE.Group();
-  for (const [mat, list] of parts) {
+  for (const { mat, part: pt, list } of parts.values()) {
     const flat = list.map((q) => (q.index ? q.toNonIndexed() : q));
     const merged = mergeGeometries(flat, false);
     list.forEach((q) => q.dispose()); flat.forEach((q) => { if (!list.includes(q)) q.dispose(); });
     if (!merged) continue;
     merged.userData.shared = true;
-    const m = new THREE.Mesh(merged, mat); m.castShadow = mat !== floorMat; m.receiveShadow = true; g.add(m);
+    const m = new THREE.Mesh(merged, mat); m.castShadow = mat !== floorMat; m.receiveShadow = true; m.userData.part = pt; g.add(m);
   }
   return g;
 }
@@ -524,7 +566,6 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
   let placed = false;                   // …and standing in its room (not yet, while the dark comes down)
   let trans = null;                     // { dir: 'in' | 'out', rec, t }
   let act = null;                       // sitting / lying / warming: { kind, rec, spot, t, slept }
-  let edit = null;                      // a piece being placed: { rec, it, ok, why, ghost, ring }
   let snap = false, snapYaw = null;
   const fadeEl = typeof document !== 'undefined' ? document.getElementById('fade') : null;
 
@@ -565,7 +606,7 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
   // simple model stands there, the same size
   const files = new Map(); let filesIn = 0;
   function loaderOf(key) {
-    if (!CABIN_FILES[key] || typeof document === 'undefined') return null;
+    if (!CABIN_FILES[key] || typeof document === 'undefined' || typeof window === 'undefined') return null; // (in a browser only)
     let f = files.get(key);
     if (!f) { f = createModels({ [key]: CABIN_FILES[key] }); f.start(); files.set(key, f); }
     return f;
@@ -595,7 +636,7 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     if (!room) {
       const g = new THREE.Group(); g.name = 'cabinRoom';
       if (!shell) shell = buildShell(floorTexture());
-      for (const m of shell.children) { const q = new THREE.Mesh(m.geometry, m.material); q.castShadow = m.castShadow; q.receiveShadow = true; g.add(q); }
+      for (const m of shell.children) { const q = new THREE.Mesh(m.geometry, m.material); q.castShadow = m.castShadow; q.receiveShadow = true; q.userData.part = m.userData.part; g.add(q); }
       room = { g, layout: [], shape: null, items: [] };
       rooms.set(rec, room); group.add(g);
     }
@@ -628,7 +669,7 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
   }
   function leave() {
     if (!inside || trans) return false;
-    if (edit) cancelEdit();
+    if (decor) endDecor();
     if (act) standUp(true);
     trans = { dir: 'out', rec: inside, t: 0 };
     P.vx = P.vz = 0;
@@ -727,84 +768,285 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
   }
   const tmpE = new THREE.Euler(), tmpE2 = new THREE.Euler(), tmpQ = new THREE.Quaternion();
 
-  /* ---------- furnishing ---------- */
-  const OKM = typeof document === 'undefined' ? null : new THREE.LineBasicMaterial({ color: 0x8fdc6e, transparent: true, opacity: 0.95, depthTest: false });
-  const BADM = typeof document === 'undefined' ? null : new THREE.LineBasicMaterial({ color: 0xe35a3f, transparent: true, opacity: 0.95, depthTest: false });
-  function startEdit(key) {
-    const rec = inside, c = BY_KEY[key];
-    if (!rec || !rec.own || !placed || !c || act || trans) return false;
-    const items = layoutOf(rec);
-    if (items.length >= MAX_ITEMS) { progress.toast('Home', tt('The room is full'), tt('Put something away first')); return false; }
-    if (items.filter((o) => o.key === key).length >= c.max) { progress.toast('Home', tt('No more of these'), tt('Put one away first')); return false; }
-    if (edit) cancelEdit();
-    const room = roomOf(rec);
-    const ghost = makeItem({ key, x: 0, z: 0, r: 0 }, items, -1);
-    const ring = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([0, 1, 2, 3].map(() => new THREE.Vector3())), OKM);
-    ring.renderOrder = 5; ring.frustumCulled = false;
-    room.g.add(ghost.g, ring);
-    edit = { rec, key, c, r: 0, ghost, ring, ok: false, why: '', at: '' };
-    updateEdit(true);
-    progress.toast('Home', tt(c.name), tt(c.place === 'wall' || c.place === 'hang' ? 'Walk to move it along the walls · then Place it' : 'Walk to move it · Turn it · then Place it'));
-    return true;
-  }
-  function cancelEdit() {
-    if (!edit) return;
-    const room = rooms.get(edit.rec);
-    if (room) { room.g.remove(edit.ghost.g, edit.ring); edit.ring.geometry.dispose(); }
-    edit = null;
-  }
-  function turnEdit() { if (!edit || edit.c.place === 'wall' || edit.c.place === 'hang') return; edit.r = snapTurn(edit.r + Math.PI / 4); updateEdit(true); }
-  function candidate() {
-    const e = edit, c = e.c, rec = e.rec, l = toLocal(rec, P.x, P.z);
-    const fl = P.face - rec.face, ahead = Math.max(0.85, Math.max(c.w, c.d) / 2 + 0.55);
-    let x = l.x + Math.sin(fl) * ahead, z = l.z + Math.cos(fl) * ahead, r = e.r;
-    if (c.place === 'wall' || c.place === 'hang') ({ x, z, r } = toWall(c, x, z));
-    // kept within the room (so the outline stays in sight while you stand by a wall)
-    const m = Math.max(c.w, c.d) / 2 + GAP;
-    if (c.place !== 'wall' && c.place !== 'hang') { x = Math.max(ROOM.x0 + m, Math.min(ROOM.x1 - m, x)); z = Math.max(ROOM.z0 + m, Math.min(ROOM.z1 - m, z)); }
-    else if (r === 0 || Math.abs(Math.abs(r) - Math.PI) < 0.01) x = Math.max(ROOM.x0 + c.w / 2 + GAP, Math.min(ROOM.x1 - c.w / 2 - GAP, x));
-    else z = Math.max(ROOM.z0 + c.w / 2 + GAP, Math.min(ROOM.z1 - c.w / 2 - GAP, z));
-    return snapItem({ key: c.key, x, z, r });
-  }
-  function updateEdit(force = false) {
-    const e = edit, it = candidate(), at = `${it.x.toFixed(2)},${it.z.toFixed(2)},${it.r.toFixed(2)}`;
-    if (!force && at === e.at) return;
-    e.at = at; e.it = it;
-    const items = layoutOf(e.rec), v = canPlace(items, it);
-    e.ok = v.ok; e.why = v.why;
-    e.ghost.g.position.set(it.x, FLOOR + baseOf(items, it), it.z); e.ghost.g.rotation.y = it.r;
-    const cs = corners(e.c, it.x, it.z, it.r), y = FLOOR + 0.02;
-    const pos = e.ring.geometry.attributes.position;
-    cs.forEach(([x, z], i) => pos.setXYZ(i, x, y, z)); pos.needsUpdate = true;
-    e.ring.material = e.ok ? OKM : BADM;
-  }
-  function placeEdit() {
-    const e = edit;
-    if (!e) return false;
-    updateEdit(true);
-    if (!e.ok) { progress.toast('Home', tt(e.why || 'Not here'), ''); return false; }
-    const items = layoutOf(e.rec); items.push(e.it);
-    const rec = e.rec, name = e.c.name;
-    cancelEdit();
-    rec.shape = encodeLayout(items);
-    save(rec); roomOf(rec);
-    if (sfx) sfx.play('chop', { vol: 0.5, rate: 1.5, at: { x: P.x, y: P.y + 0.5, z: P.z } });
-    progress.toast('Home', tt('{thing} is in place', { thing: tt(name) }), '');
-    return true;
-  }
-  /** put away the nearest of one kind */
-  function putAway(key) {
+  /* ---------- furnishing: the Interior mode (its controls: decorUI.js; its camera and fades: main.js) ----------
+     The room seen from above, the roof and the walls on the camera's side stood aside and the walker out of sight. Pick
+     a piece and drag it (what stands on it goes with it); turn it, copy it, put it away; add one from the list; undo and
+     redo; keep the room as a set to bring back later. Every change goes into the house's shape at once (the players
+     about you see it) and on to the server a moment after the last one (save). */
+  const lineMat = (color) => (typeof document === 'undefined' ? null : new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.95, depthTest: false }));
+  const OKM = lineMat(0x8fdc6e), BADM = lineMat(0xe35a3f), SELM = lineMat(0xf2c14e);
+  const tmpM = new THREE.Matrix4(), tmpO = new THREE.Vector3(), tmpD = new THREE.Vector3();
+  const PITCH = [0.55, 1.5], DIST = [3.2, 30];
+  const MID = { x: (ROOM.x0 + ROOM.x1) / 2, z: (ROOM.z0 + ROOM.z1) / 2 };
+  let decor = null; // { rec, items, sel, drag, undo, redo, ring, dirty, saveT, cam: { yaw, pitch, dist, tx, tz } }
+  const isWall = (c) => c.place === 'wall' || c.place === 'hang';
+  const decorToast = (a, b = '') => progress.toast('Home', tt(a), b);
+  function beginDecor() {
     const rec = inside;
-    if (!rec || !rec.own || act || trans) return false;
-    const items = layoutOf(rec), l = toLocal(rec, P.x, P.z);
-    let bi = -1, bd = Infinity;
-    items.forEach((it, i) => { if (it.key === key) { const d = Math.hypot(it.x - l.x, it.z - l.z); if (d < bd) { bd = d; bi = i; } } });
-    if (bi < 0) return false;
-    items.splice(bi, 1);
-    rec.shape = encodeLayout(items);
-    save(rec); roomOf(rec);
-    progress.toast('Home', tt('{thing} is put away', { thing: tt(BY_KEY[key].name) }), '');
+    if (!rec || !rec.own || !placed || act || trans || decor) return false;
+    const room = roomOf(rec);
+    const ring = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([0, 1, 2, 3].map(() => new THREE.Vector3())), SELM);
+    ring.renderOrder = 6; ring.frustumCulled = false; ring.visible = false; room.g.add(ring);
+    // under the room, a dark ground (it is up in the air, over the world: from above the world showed through)
+    const under = new THREE.Mesh(VOID_GEO, VOID_MAT); under.userData.decorOnly = true; room.g.add(under);
+    decor = { rec, items: layoutOf(rec), sel: -1, drag: null, undo: [], redo: [], ring, under, dirty: false, saveT: 0,
+      cam: { yaw: 0, pitch: 1.1, dist: 11, tx: MID.x, tz: MID.z } };
     return true;
+  }
+  const VOID_GEO = typeof document === 'undefined' ? null : (() => { const q = new THREE.CircleGeometry(40, 32); q.rotateX(-Math.PI / 2); q.translate(MID.x, FLOOR - 0.3, MID.z); q.userData.shared = true; return q; })();
+  const VOID_MAT = typeof document === 'undefined' ? null : new THREE.MeshBasicMaterial({ color: 0x15100c });
+  /** the whole room in view on a screen of this shape (aspect = width / height; fov: the camera's, degrees, upright):
+   *  on a tall screen the room's long side runs up it. top, bottom: the share of the screen the bars cover there */
+  function fit(aspect, fov = 50, top = 0.1, bottom = 0.24) {
+    const c = decor && decor.cam;
+    if (!c) return;
+    const v = (fov * Math.PI) / 360, hh = Math.atan(Math.tan(v) * aspect), tall = aspect < 1;
+    c.yaw = tall ? Math.PI / 2 : 0; c.pitch = 1.12;
+    const across = ((tall ? ROOM.z1 - ROOM.z0 : ROOM.x1 - ROOM.x0) / 2) + 0.5, along = ((tall ? ROOM.x1 - ROOM.x0 : ROOM.z1 - ROOM.z0) / 2) + 0.5;
+    const free = Math.max(0.4, 1 - top - bottom);
+    c.dist = Math.max(DIST[0], Math.min(DIST[1], Math.max(across / Math.tan(hh), (along * Math.sin(c.pitch) + 1.2 * Math.cos(c.pitch)) / (Math.tan(v) * free))));
+    // the room's middle a little up the screen, over the bars at the bottom
+    const k = ((bottom - top) / 2) * Math.tan(v) * c.dist / Math.sin(c.pitch);
+    c.tx = MID.x + Math.sin(c.yaw) * k; c.tz = MID.z + Math.cos(c.yaw) * k;
+  }
+  function endDecor() {
+    const d = decor;
+    if (!d) return;
+    if (d.drag) dragEnd(false);
+    const room = rooms.get(d.rec);
+    if (room) { room.g.remove(d.ring, d.under); for (const m of room.g.children) if (m.userData.part) m.visible = true; }
+    d.ring.geometry.dispose();
+    if (d.dirty) save(d.rec);
+    decor = null;
+  }
+  /** a new layout for the room (kept for undo) */
+  function commit(items) {
+    const d = decor, shape = encodeLayout(items);
+    if (shape === d.rec.shape) { d.items = layoutOf(d.rec); dressRoom(d.rec, roomOf(d.rec)); placeRing(); return false; }
+    d.undo.push(d.rec.shape); if (d.undo.length > 50) d.undo.shift();
+    d.redo.length = 0;
+    applyShape(shape);
+    if (sfx) sfx.play('chop', { vol: 0.35, rate: 1.6, at: { x: P.x, y: P.y + 0.5, z: P.z } });
+    return true;
+  }
+  function applyShape(shape) {
+    const d = decor;
+    d.rec.shape = shape; d.items = layoutOf(d.rec); d.dirty = true; d.saveT = 1.5;
+    if (d.sel >= d.items.length) d.sel = -1;
+    roomOf(d.rec); placeRing();
+  }
+  /** what stands on piece i (lamps, pots, cushions up on its top): their indices */
+  function ridersOf(items, i) {
+    if (!BY_KEY[items[i].key].top) return [];
+    const out = [];
+    items.forEach((o, j) => { if (j !== i && BY_KEY[o.key].place === 'small') { const s = surfaceUnder(items, o.key, o.x, o.z, j); if (s && s.i === i) out.push(j); } });
+    return out;
+  }
+  /** where a rider goes when what it stands on moves from a to b */
+  function carry(o, a, b) {
+    const dr = b.r - a.r, co = Math.cos(dr), si = Math.sin(dr), rx = o.x - a.x, rz = o.z - a.z;
+    return { key: o.key, x: b.x + rx * co + rz * si, z: b.z - rx * si + rz * co, r: o.r + dr };
+  }
+  /** a piece kept within the room as it is dragged: wall pieces along the walls */
+  function within(c, x, z, r) {
+    if (isWall(c)) {
+      ({ x, z, r } = toWall(c, x, z));
+      if (r === 0 || Math.abs(Math.abs(r) - Math.PI) < 0.01) x = Math.max(ROOM.x0 + c.w / 2 + GAP, Math.min(ROOM.x1 - c.w / 2 - GAP, x));
+      else z = Math.max(ROOM.z0 + c.w / 2 + GAP, Math.min(ROOM.z1 - c.w / 2 - GAP, z));
+    } else {
+      const m = Math.max(c.w, c.d) / 2 + 0.03;
+      x = Math.max(ROOM.x0 + m, Math.min(ROOM.x1 - m, x)); z = Math.max(ROOM.z0 + m, Math.min(ROOM.z1 - m, z));
+    }
+    return { x, z, r };
+  }
+  /** where a ray (THREE.Raycaster, world) meets the level y over the room's frame: { x, z }, or null */
+  function rayAt(ray, y = FLOOR) {
+    const room = decor && rooms.get(decor.rec);
+    if (!room) return null;
+    room.g.updateMatrixWorld();
+    tmpM.copy(room.g.matrixWorld).invert();
+    const o = tmpO.copy(ray.ray.origin).applyMatrix4(tmpM), dir = tmpD.copy(ray.ray.direction).transformDirection(tmpM);
+    if (Math.abs(dir.y) < 1e-5) return null;
+    const t = (y - o.y) / dir.y;
+    return t < 0 ? null : { x: o.x + dir.x * t, z: o.z + dir.z * t };
+  }
+  /** the piece under a ray: its index, or -1 (the nearest it touches; else the smallest whose footprint it meets) */
+  function pick(ray) {
+    const d = decor, room = d && rooms.get(d.rec);
+    if (!room) return -1;
+    let best = -1, bd = Infinity;
+    room.items.forEach((m, i) => { const hit = ray.intersectObject(m.g, true)[0]; if (hit && hit.distance < bd) { bd = hit.distance; best = i; } });
+    if (best >= 0) return best;
+    const p = rayAt(ray);
+    if (!p) return -1;
+    let area = Infinity;
+    d.items.forEach((it, i) => { const c = BY_KEY[it.key]; if (!isWall(c) && over({ ...c, w: c.w + 0.2, d: c.d + 0.2 }, it, p.x, p.z) && c.w * c.d < area) { area = c.w * c.d; best = i; } });
+    return best;
+  }
+  function select(i) { if (!decor) return; decor.sel = i >= 0 && i < decor.items.length ? i : -1; placeRing(); }
+  function placeRing() {
+    const d = decor;
+    if (!d) return;
+    const it = d.drag && d.drag.cand ? d.drag.cand : d.sel >= 0 ? d.items[d.sel] : null;
+    d.ring.visible = !!it;
+    if (!it) return;
+    const c = BY_KEY[it.key], y = FLOOR + (d.drag ? d.drag.base : baseOf(d.items, it, d.sel)) + 0.03;
+    const pos = d.ring.geometry.attributes.position;
+    corners({ ...c, w: c.w + 0.08, d: Math.max(c.d, 0.04) + 0.08 }, it.x, it.z, it.r).forEach(([x, z], k) => pos.setXYZ(k, x, y, z));
+    pos.needsUpdate = true;
+    d.ring.material = d.drag && !d.drag.ok ? BADM : d.drag ? OKM : SELM;
+  }
+  function dragStart(i, ray) {
+    const d = decor;
+    if (!d || !d.items[i]) return false;
+    const it = d.items[i], c = BY_KEY[it.key], y = FLOOR + (c.place === 'small' ? baseOf(d.items, it, i) : 0);
+    const p = rayAt(ray, y);
+    if (!p) return false;
+    d.sel = i;
+    d.drag = { i, it: { ...it }, off: { x: it.x - p.x, z: it.z - p.z }, y, riders: ridersOf(d.items, i), cand: null, ok: true, why: '', base: 0 };
+    placeRing();
+    return true;
+  }
+  function dragMove(ray) {
+    const d = decor, g = d && d.drag;
+    if (!g) return;
+    const p = rayAt(ray, g.y);
+    if (!p) return;
+    const c = BY_KEY[g.it.key], w = within(c, p.x + g.off.x, p.z + g.off.z, g.it.r);
+    const cand = snapItem({ key: g.it.key, ...w });
+    const rest = d.items.filter((_, j) => j !== g.i && !g.riders.includes(j));
+    const v = canPlace(rest, cand);
+    const s = c.place === 'small' ? surfaceUnder(rest, cand.key, cand.x, cand.z) : null;
+    Object.assign(g, { cand, ok: v.ok, why: v.why, base: c.place === 'small' ? (s ? s.top : 0) : baseOf(rest, cand) });
+    const room = rooms.get(d.rec), m = room && room.items[g.i];
+    if (m) { m.g.position.set(cand.x, FLOOR + g.base, cand.z); m.g.rotation.y = cand.r; }
+    for (const j of g.riders) {
+      const q = carry(d.items[j], g.it, cand), rm = room && room.items[j];
+      if (rm) { rm.g.position.set(q.x, FLOOR + (c.top || 0), q.z); rm.g.rotation.y = q.r; }
+    }
+    placeRing();
+  }
+  function dragEnd(keep = true) {
+    const d = decor, g = d && d.drag;
+    if (!g) return false;
+    d.drag = null;
+    if (keep && g.cand && g.ok) {
+      const items = d.items.map((o) => ({ ...o }));
+      items[g.i] = g.cand;
+      for (const j of g.riders) items[j] = snapItem(carry(d.items[j], g.it, g.cand));
+      return commit(items);
+    }
+    dressRoom(d.rec, roomOf(d.rec)); // (back where it was)
+    if (keep && g.cand && !g.ok) decorToast(g.why || 'Not here');
+    placeRing();
+    return false;
+  }
+  function turnSel(dir = 1) {
+    const d = decor;
+    if (!d || d.sel < 0) return false;
+    const it = d.items[d.sel], c = BY_KEY[it.key];
+    if (isWall(c)) { decorToast('It hangs flat to the wall'); return false; }
+    const rest = d.items.filter((_, j) => j !== d.sel && !ridersOf(d.items, d.sel).includes(j));
+    const q = freeSpot(rest, snapItem({ ...it, r: it.r + dir * Math.PI / 4 }));
+    if (!q) { decorToast('No room to turn it here'); return false; }
+    const items = d.items.map((o) => ({ ...o }));
+    items[d.sel] = q;
+    for (const j of ridersOf(d.items, d.sel)) items[j] = snapItem(carry(d.items[j], it, q));
+    return commit(items);
+  }
+  /** is there room for one more of this? '' or why not */
+  function roomFor(key) {
+    const d = decor, c = BY_KEY[key];
+    if (d.items.length >= MAX_ITEMS) return 'The room is full';
+    if (d.items.filter((o) => o.key === key).length >= c.max) return 'No more of these';
+    return '';
+  }
+  /** the nearest free place for a new piece of this kind, from (x, z): anywhere in the room if need be */
+  function spotFor(key, x, z, r = 0) {
+    const c = BY_KEY[key];
+    let q = { key, x, z, r };
+    if (isWall(c)) q = { key, ...within(c, x, z, r) };
+    const f = freeSpot(decor.items, snapItem(q), -1, 6);
+    return f;
+  }
+  function copySel() {
+    const d = decor;
+    if (!d || d.sel < 0) return false;
+    const it = d.items[d.sel], why = roomFor(it.key);
+    if (why) { decorToast(why); return false; }
+    const q = spotFor(it.key, it.x + 0.35, it.z + 0.35, it.r);
+    if (!q) { decorToast('No free spot for it'); return false; }
+    const items = d.items.concat([q]);
+    if (commit(items)) select(items.length - 1);
+    return true;
+  }
+  function removeSel() {
+    const d = decor;
+    if (!d || d.sel < 0) return false;
+    const name = BY_KEY[d.items[d.sel].key].name, items = d.items.filter((_, j) => j !== d.sel);
+    d.sel = -1;
+    commit(items);
+    progress.toast('Home', tt('{thing} is put away', { thing: tt(name) }), '');
+    return true;
+  }
+  function addPiece(key) {
+    const d = decor;
+    if (!d || !BY_KEY[key]) return false;
+    const why = roomFor(key);
+    if (why) { decorToast(why); return false; }
+    const q = spotFor(key, d.cam.tx, d.cam.tz);
+    if (!q) { decorToast('No free spot for it'); return false; }
+    const items = d.items.concat([q]);
+    if (commit(items)) select(items.length - 1);
+    loaderOf(key);
+    return true;
+  }
+  function undo() { const d = decor; if (!d || !d.undo.length) return false; d.redo.push(d.rec.shape); d.sel = -1; applyShape(d.undo.pop()); return true; }
+  function redo() { const d = decor; if (!d || !d.redo.length) return false; d.undo.push(d.rec.shape); d.sel = -1; applyShape(d.redo.pop()); return true; }
+  function clearAll() { const d = decor; if (!d || !d.items.length) return false; d.sel = -1; return commit([]); }
+  /** a kept set: its pieces into the room in place of what is there */
+  function loadSet(shape) {
+    const d = decor;
+    if (!d || typeof shape !== 'string') return false;
+    d.sel = -1;
+    const items = decodeLayout(shape);
+    for (const it of items) loaderOf(it.key);
+    return commit(items);
+  }
+  /* the camera: round the room (yaw), from low to straight down (pitch), near and far (dist), over a point (tx, tz) */
+  function orbit(dx, dy) { const c = decor && decor.cam; if (!c) return; c.yaw -= dx * 0.008; c.pitch = Math.max(PITCH[0], Math.min(PITCH[1], c.pitch + dy * 0.006)); }
+  function zoom(k) { const c = decor && decor.cam; if (!c) return; c.dist = Math.max(DIST[0], Math.min(DIST[1], c.dist * k)); }
+  /** slide the view by a drag of (dx, dy) pixels on a screen h pixels tall */
+  function pan(dx, dy, h = 800) {
+    const c = decor && decor.cam;
+    if (!c) return;
+    const k = (c.dist * 1.1) / h, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
+    // screen right is (cos yaw, -sin yaw) on the floor, screen up is away from the camera (-sin yaw, -cos yaw)
+    c.tx += (-dx * cy - dy * sy) * k; c.tz += (dx * sy - dy * cy) * k; // (the room follows the finger)
+    c.tx = Math.max(ROOM.x0, Math.min(ROOM.x1, c.tx)); c.tz = Math.max(ROOM.z0, Math.min(ROOM.z1, c.tz));
+  }
+  /** where the camera stands and looks (world): { eye, at } */
+  function view(eye, at) {
+    const d = decor, room = d && rooms.get(d.rec);
+    if (!room) return false;
+    const c = d.cam, cp = Math.cos(c.pitch);
+    at.set(c.tx, FLOOR + 0.4, c.tz);
+    eye.set(c.tx + Math.sin(c.yaw) * cp * c.dist, FLOOR + 0.4 + Math.sin(c.pitch) * c.dist, c.tz + Math.cos(c.yaw) * cp * c.dist);
+    room.g.updateMatrixWorld();
+    at.applyMatrix4(room.g.matrixWorld); eye.applyMatrix4(room.g.matrixWorld);
+    return true;
+  }
+  /** the roof and the walls between the camera and the room stand aside */
+  function dollhouse() {
+    const d = decor, room = d && rooms.get(d.rec);
+    if (!room) return;
+    const sx = Math.sin(d.cam.yaw), sz = Math.cos(d.cam.yaw);
+    const facing = { back: -sz, front: sz, left: -sx, right: sx };
+    for (const m of room.g.children) {
+      const pt = m.userData.part;
+      if (!pt) continue;
+      m.visible = pt === 'floor' || (pt !== 'roof' && !(facing[pt] > 0.3));
+    }
   }
 
   /* ---------- per frame ---------- */
@@ -814,7 +1056,7 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     if (act) { P.tiltX = P.tiltZ = 0; if (fadeEl && act.slept === 'dark') fadeEl.classList.remove('on'); }
     // still up in the room (its house went): down to its door, not a fall from the sky
     if (inside && P.y > inside.y + UP / 2) outAt(inside);
-    inside = null; placed = false; trans = null; act = null; cancelEdit();
+    endDecor(); inside = null; placed = false; trans = null; act = null;
   }
   /** out on the doorstep of this house, facing away from it */
   function outAt(rec) {
@@ -827,7 +1069,7 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     snap = false; snapYaw = null;
     if (inside && !houses.includes(inside)) { // its record was redrawn (news of it from the server): the same house
       const same = houses.find((r) => Math.abs(r.x - inside.x) < 0.5 && Math.abs(r.z - inside.z) < 0.5 && doorHung(r));
-      if (same) { if (edit) cancelEdit(); inside = same; if (act) act.rec = same; if (trans) trans.rec = same; }
+      if (same) { inside = same; if (act) act.rec = same; if (trans) trans.rec = same; if (decor) { decor.rec = same; decor.items = layoutOf(same); } }
       else clearInside();
     }
     // the room of the house you are in (furnished as its owner left it), and a plank floor in the cabins about you
@@ -841,11 +1083,10 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     if (inside) roomOf(inside);
     for (const rec of new Set([...rooms.keys(), ...floors.keys()])) if (!near.has(rec)) dropRoom(rec);
     for (const rec of [...rooms.keys()]) if (rec !== inside) { const room = rooms.get(rec); group.remove(room.g); rooms.delete(rec); }
-    if (files.size && filesLoaded() !== filesIn) { // a piece's file came in: draw the rooms (and a piece being placed) from it
+    if (files.size && filesLoaded() !== filesIn && !(decor && decor.drag)) { // a piece's file came in: draw the rooms from it (not mid-drag)
       filesIn = filesLoaded();
       for (const [rec, room] of rooms) dressRoom(rec, room);
-      const room = edit && rooms.get(edit.rec);
-      if (room) { room.g.remove(edit.ghost.g); edit.ghost = makeItem({ key: edit.key, x: 0, z: 0, r: 0 }, layoutOf(edit.rec), -1); room.g.add(edit.ghost.g); updateEdit(true); }
+      if (decor) placeRing();
     }
     // through the door
     let pose = null;
@@ -859,7 +1100,7 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
           { const lx = 3.6, lz = 0.6, c = Math.cos(rec.face), s = Math.sin(rec.face); snapYaw = Math.atan2(lx * c + lz * s, -lx * s + lz * c); } // (the camera back in the far front corner: the whole room in view)
           if (sfx) sfx.play('chop', { vol: 0.35, rate: 0.7, at: { x: P.x, y: P.y + 1, z: P.z } });
           const room = roomOf(rec);
-          if (rec.own && !room.layout.length && !progress.state.cabinHint) { progress.state.cabinHint = 1; progress.touch(); progress.toast('Home', tt('Your own room'), tt('Tap Decorate to furnish it · sit, sleep and warm up here')); }
+          if (rec.own && !room.layout.length && !progress.state.cabinHint) { progress.state.cabinHint = 1; progress.touch(); progress.toast('Home', tt('Your own room'), tt('Tap Interior to furnish it · sit, sleep and warm up here')); }
         } else {
           outAt(rec);
           inside = null; placed = false;
@@ -871,7 +1112,10 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     if (inside && placed && !trans && (!inRoom(inside, P.x, P.z, 3) || P.y < inside.y + UP / 2)) { placed = false; clearInside(); } // (sent somewhere else: travel, a reload)
     else if (inside && placed && !trans && !act) keepIn(inside);
     if (act) pose = actPose(dt);
-    if (edit) updateEdit();
+    if (decor) {
+      dollhouse();
+      if (decor.dirty && (decor.saveT -= dt) <= 0) { decor.dirty = false; save(decor.rec); } // (to the server a moment after the last change)
+    }
     // the clocks, the stove's glow, the lamps
     const nt = night(), wt = worldTime();
     flick += dt;
@@ -958,25 +1202,22 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     if (trans) return null;
     if (inside && placed) {
       const rec = inside;
-      if (edit) return { mode: 'cabinPlace', label: edit.ok ? tt('Place it here') : tt(edit.why || 'Not here'), off: !edit.ok };
-      if (act) return null;
-      const deco = rec.own ? { alt: 'cabinDecor', altLabel: tt('Decorate') } : {};
+      if (decor || act) return null;
       const l = toLocal(rec, P.x, P.z);
-      if (l.z > ROOM.z1 - 1.05 && Math.abs(l.x - DOOR_IN.x) < 0.85) return { mode: 'cabinOut', label: tt('Go outside'), ...deco };
+      if (l.z > ROOM.z1 - 1.05 && Math.abs(l.x - DOOR_IN.x) < 0.85) return { mode: 'cabinOut', label: tt('Go outside') };
       const u = nearestUse(rec, P.x, P.z);
       if (u) {
         const name = tt(u.c.name).toLowerCase();
         const label = u.c.use === 'lie' ? tt('Lie on the bed') : u.c.use === 'warm' ? tt('Warm up by the stove') : u.c.use === 'floorSit' ? tt('Sit on the cushions') : tt('Sit on the {thing}', { thing: name });
-        return { mode: 'cabinUse', label, ...deco };
+        return { mode: 'cabinUse', label };
       }
-      if (rec.own) return { mode: 'cabinDecor', label: tt('Decorate') };
       return null;
     }
     // by a house's door, outside it
     for (const rec of houses) {
       if (!doorHung(rec) || Math.abs(rec.x - P.x) > 9 || Math.abs(rec.z - P.z) > 9) continue;
       const l = toLocal(rec, P.x, P.z);
-      if (l.z > 2.3 && l.z < 4.1 && Math.abs(l.x - DOOR_IN.x) < 1.05) {
+      if (l.z > 2.3 && l.z < 4.1 && Math.abs(l.x - DOOR_OUT.x) < 1.05) { // (the cabin's own door, outside: DOOR_OUT, not the room's)
         return { mode: 'cabinIn', label: rec.own ? tt('Go inside') : tt('Visit {name}\'s house', { name: rec.name || tt('Someone') }), rec };
       }
     }
@@ -984,7 +1225,21 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
   }
 
   return {
-    update, cameraMax, roomCeil, colliders, enter, leave, use, standUp, startEdit, cancelEdit, turnEdit, placeEdit, putAway, near: nearHouse,
+    update, cameraMax, roomCeil, colliders, enter, leave, use, standUp, near: nearHouse,
+    /** the Interior mode (furnishing your own room from above): see its block above */
+    decor: {
+      begin: beginDecor, end: endDecor, pick, select, dragStart, dragMove, dragEnd, turn: turnSel, copy: copySel, remove: removeSel,
+      add: addPiece, undo, redo, clear: clearAll, load: loadSet, orbit, zoom, pan, view, fit, roomFor: (k) => (decor ? roomFor(k) : ''),
+      get on() { return !!decor; },
+      get can() { return !!inside && !!inside.own && placed && !act && !trans; },
+      get sel() { return decor && decor.sel >= 0 ? { i: decor.sel, ...decor.items[decor.sel], ...BY_KEY[decor.items[decor.sel].key] } : null; },
+      get dragging() { return !!(decor && decor.drag); },
+      get shape() { return decor ? decor.rec.shape : inside ? inside.shape : '0'; },
+      get count() { return decor ? decor.items.length : 0; },
+      get canUndo() { return !!decor && decor.undo.length > 0; },
+      get canRedo() { return !!decor && decor.redo.length > 0; },
+      get cam() { return decor ? { ...decor.cam } : null; },
+    },
     /** you are in a room (from the moment you step through the door) */
     get room() { return !!inside && (!trans || trans.dir === 'in'); },
     /** …and standing in it */
@@ -998,8 +1253,6 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     get busy() { return !!trans || (!!act && act.kind === 'lie' && act.slept === 'dark'); },
     /** sitting, lying or at the stove: the walker is held where it is (the stick stands you up) */
     get holding() { return !!act; },
-    get editing() { return edit ? edit.key : ''; },
-    get editTurns() { return !!edit && edit.c.place !== 'wall' && edit.c.place !== 'hang'; },
     /** the lamp of the room you are in: brighter for each light in it */
     get lightK() { return lightK; },
     /** the room's light: over where you are (the hall is too big for one lamp to fill), under the beams */
@@ -1038,6 +1291,6 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     /** a house came down or changed hands: let its room go */
     forget(rec) { if (rec === inside) clearInside(); dropRoom(rec); },
     /** testing aid */
-    debug() { return { inside: !!inside, placed, rooms: rooms.size, act: act && act.kind, edit: edit && { key: edit.key, ok: edit.ok, why: edit.why } }; },
+    debug() { return { inside: !!inside, placed, rooms: rooms.size, act: act && act.kind, decor: decor && { n: decor.items.length, sel: decor.sel, drag: !!decor.drag } }; },
   };
 }

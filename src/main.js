@@ -80,7 +80,7 @@ import { createHunting } from './hunting.js';
 import { createRadio } from './radio.js';
 import { createCoffee } from './coffee.js';
 import { createHomes, TIERS, costText, tierCost, PLOT_R, FREE_BUILD } from './homes.js';
-import { MAX_ITEMS } from './cabin.js';
+import { createDecorUI, cleanSets } from './decorUI.js';
 import { createIglooGame } from './igloo.js';
 import { createTrade, createPlayerCard } from './trade.js';
 import { createAskBar } from './askbar.js';
@@ -520,6 +520,8 @@ function openIgloo() {
   input.reset();
   iglooGame.open(ig.shape);
 }
+const decor = homes.cabin.decor; // furnishing your own room from above (the Interior mode: setDecor below)
+let decorFade = null; // { on, t, cut }: the dip to dark on the way in or out
 const homesWrite = () => NET_LOCAL || wdb.canWrite; // a home is for everyone to see: it needs an account
 /* a home changed (or came down): to the server (a moment later, so a run of changes is one write) and to the players
    about you now */
@@ -565,6 +567,7 @@ async function syncMyHomes() {
 physics.setStatics(() => [...mines.colliders(), ...ruins.colliders(), ...lookouts.colliders(), ...automaton.colliders(), ...camp.colliders(), ...homes.colliders()]); // walls, columns, automaton, tent and telescope, homes
 physics.setIndoors(() => homes.indoorSolids()); // (in the house's room nothing of the world outside is in the way)
 physics.setCeilings((x, z) => homes.ceilingAt(x, z)); // (roofs: a jump bumps its head under the eaves, not through)
+physics.setRoofs((x, z) => homes.roofsAt(x, z)); // (and from the side they are walls, from above a place to stand)
 // the first visit: a short walk through the basics before any sign-in, then a reel of what else is out there
 const tour = createTour({
   scene, camera, P, cam, world, progress, actions, fires, fishing, inventory, map, campCost: CAMP_COST,
@@ -699,7 +702,7 @@ function openCoffee() {
 }
 const input = createInput({
   onJump() {
-    if (driverView.locked || feedback.active || bottles.busy) return;
+    if (driverView.locked || feedback.active || bottles.busy || decor.on || decorFade) return;
     if (tour.blocking || !tour.allows('jump') || hunting.scoped || hunting.down) return;
     if (work.busy) return work.cancel('Stopped by hand');
     if (grapple.busy) { grapple.release(4); return; } // on the wire: Jump lets go, with a little spring
@@ -964,6 +967,13 @@ function refreshContext() {
   const busy = (actions.busy && !actions.sitting) || raft.busy || props.busy || mines.busy || ruins.busy || lookouts.holding || camp.busy || camp.building || camp.observing; // sitting by a fire you can still open the camp menu
   document.body.classList.toggle('busy', busy); // aboard a raft the stick still rows, so it stays live
   campBtn.classList.toggle('ping', actions.sitting && !roasting && !coffee.active); // sitting by a fire: there is something to make
+  { // in your own room the Make button is Interior (furnish it from above); in someone else's there is nothing to make
+    const own = decor.can || decor.on, lab = tt(own ? 'Interior' : 'Make');
+    if (campBtn.textContent !== lab) campBtn.textContent = lab;
+    campBtn.classList.toggle('interior', own);
+    campBtn.hidden = homes.cabin.placed && !own;
+    if (own) setMenu(false);
+  }
   document.body.classList.toggle('aboard', raft.aboard || vehicles.riding || glider.active); // emotes need both feet on the ground
   document.body.classList.toggle('ride-lamp', vehicles.hasLamps); // buggy / hovercraft: a lights button, no jump
   document.body.classList.toggle('can-travel', !tour.active); // the Travel tile, over Ride
@@ -995,11 +1005,9 @@ function doContext(e, which = ctxBtn) {
   if (mode === 'homeRest' || mode === 'iglooRest') { emotes.stop(); homes.rest(mode === 'homeRest' ? 'house' : 'igloo'); refreshContext(); return; }
   if (mode === 'iglooBuild') { openIgloo(); return; }
   if (mode === 'cabinUp') { homes.cabin.standUp(); refreshContext(); return; }
-  if (mode === 'cabinIn') { emotes.stop(); setCabinMenu(false); homes.goIn(); refreshContext(); return; }
-  if (mode === 'cabinOut') { emotes.stop(); setCabinMenu(false); homes.cabin.leave(); refreshContext(); return; }
-  if (mode === 'cabinUse') { emotes.stop(); setCabinMenu(false); homes.cabin.use(homes.cabin.inside); refreshContext(); return; }
-  if (mode === 'cabinDecor') { setCabinMenu(cabinMenu.hidden); return; }
-  if (mode === 'cabinPlace') { homes.cabin.placeEdit(); refreshContext(); return; }
+  if (mode === 'cabinIn') { emotes.stop(); homes.goIn(); refreshContext(); return; }
+  if (mode === 'cabinOut') { emotes.stop(); homes.cabin.leave(); refreshContext(); return; }
+  if (mode === 'cabinUse') { emotes.stop(); homes.cabin.use(homes.cabin.inside); refreshContext(); return; }
   if (mode === 'glide') { glider.deploy(); refreshContext(); return; }
   if (mode === 'aim') { emotes.stop(); hunting.enterScope(cam.yaw); refreshContext(); return; }
   if (mode === 'butcher' && nearCarcass) { hunting.butcher(nearCarcass); refreshContext(); return; }
@@ -1161,60 +1169,35 @@ campMenu.addEventListener('click', (e) => {
 ctxBtn.addEventListener('click', doContext);
 ctxAlt.addEventListener('click', (e) => doContext(e, ctxAlt));
 
-/* The house's room: Decorate opens a list of the pieces you can furnish it with (cabin.js). Pick one to place it
-   (it stands ahead of you: walk to move it, Turn, then the main button places it), or put one away. */
-const cabinMenu = document.createElement('div');
-cabinMenu.id = 'cabinMenu'; cabinMenu.className = 'hud menu'; cabinMenu.hidden = true;
-document.body.appendChild(cabinMenu);
-const cabinBar = document.createElement('div');
-cabinBar.id = 'cabinBar'; cabinBar.className = 'hud'; cabinBar.hidden = true;
-cabinBar.innerHTML = '<button type="button" data-cb="turn"></button><button type="button" data-cb="cancel"></button>';
-document.body.appendChild(cabinBar);
-const CAB_TABS = { seat: 'Seats', table: 'Tables', storage: 'Storage', light: 'Lights', decor: 'Decor' };
-let cabinTab = 'seat';
-function renderCabinMenu() {
-  const { all, rows } = homes.cabin.counts();
-  cabinMenu.innerHTML = `<div class="hm-head"><b>${esc(tt('Decorate'))}</b><small>${esc(tt('{n} of {max} pieces', { n: all, max: MAX_ITEMS }))}</small></div>`
-    + `<div class="cm-tabs">${Object.entries(CAB_TABS).map(([k, label]) => {
-      const n = rows.filter((r) => r.cat === k).reduce((a, r) => a + r.n, 0);
-      return `<button type="button" data-ctab="${k}"${k === cabinTab ? ' class="on"' : ''}>${esc(tt(label))}${n ? ` <i>${n}</i>` : ''}</button>`;
-    }).join('')}</div>`
-    + rows.filter((r) => r.cat === cabinTab).map((r) => `<div class="cm-row"><button type="button" class="mi" data-ck="${r.key}"${r.n >= r.max || all >= 24 ? ' disabled' : ''}><b>${esc(tt(r.name))}</b><small>${esc(r.n ? tt('{n} of {max} in the room', { n: r.n, max: r.max }) : tt('Place one'))}</small></button>`
-      + (r.n ? `<button type="button" class="cm-away" data-away="${r.key}">${esc(tt('Put away'))}</button>` : '') + '</div>').join('');
-}
-function setCabinMenu(open) {
-  if (open && !homes.cabin.placed) open = false;
-  if (open) { renderCabinMenu(); setMenu(false); setEmoteMenu(false); setHomeMenu(false); }
-  cabinMenu.hidden = !open;
-}
-cabinMenu.addEventListener('click', (e) => {
-  const tab = e.target.closest('[data-ctab]');
-  if (tab) { e.stopPropagation(); cabinTab = tab.dataset.ctab; renderCabinMenu(); return; }
-  const away = e.target.closest('[data-away]');
-  if (away) { e.stopPropagation(); homes.cabin.putAway(away.dataset.away); renderCabinMenu(); refreshContext(); return; }
-  const b = e.target.closest('[data-ck]');
-  if (!b || b.disabled) return;
-  e.stopPropagation();
-  setCabinMenu(false);
-  homes.cabin.startEdit(b.dataset.ck);
-  refreshContext();
+/* The house's room, furnished from above: Interior (on the Make button's place while you are in your own room) fades
+   to the room seen from over its walls, the walker out of sight; Done fades back (cabin.js decor, decorUI.js). */
+const decorUI = createDecorUI({
+  decor, camera, canvas, tt,
+  sets: () => cleanSets(progress.state.cabinSets),
+  keep: (list) => { progress.state.cabinSets = cleanSets(list); progress.touch(); },
+  onDone: () => setDecor(false),
 });
-cabinBar.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-cb]');
-  if (!b) return;
-  if (b.dataset.cb === 'turn') homes.cabin.turnEdit(); else homes.cabin.cancelEdit();
-  refreshContext();
-});
-function cabinTick() {
-  const ed = homes.cabin.editing;
-  cabinBar.hidden = !ed;
-  if (ed) {
-    const [t, c] = cabinBar.children, tl = tt('Turn'), cl = tt('Cancel');
-    if (t.textContent !== tl) t.textContent = tl;
-    if (c.textContent !== cl) c.textContent = cl;
-    t.hidden = !homes.cabin.editTurns;
+function setDecor(on) {
+  if (decorFade || on === decor.on || (on && !decor.can)) return false;
+  emotes.stop(); setMenu(false); setEmoteMenu(false);
+  decorFade = { on, t: 0, cut: false };
+  return true;
+}
+function decorTick(dt) {
+  if (decorFade) {
+    const f = decorFade, CUT = 0.22, OUT = 0.4;
+    f.t += dt;
+    if (!f.cut && f.t >= CUT) { // behind the dark: in (or out of) the view from above
+      f.cut = true;
+      if (f.on) { if (decor.begin()) { decor.fit(camera.aspect, camera.fov, 76 / innerHeight, (innerHeight > 560 ? 180 : 150) / innerHeight); decorUI.show(); hero.root.visible = false; document.body.classList.add('decor'); } }
+      else { decor.end(); decorUI.hide(); hero.root.visible = true; document.body.classList.remove('decor'); iglooSnap = true; }
+      refreshContext();
+    }
+    roomVeil.style.opacity = String(f.t < CUT ? f.t / CUT : Math.max(0, 1 - (f.t - CUT) / OUT));
+    if (f.t >= CUT + OUT) { decorFade = null; roomVeil.style.opacity = '0'; }
   }
-  if (!cabinMenu.hidden && !homes.cabin.placed) setCabinMenu(false);
+  if (decor.on && !decor.can && !decorFade) { decor.end(); decorUI.hide(); hero.root.visible = true; document.body.classList.remove('decor'); } // (sent out of the room)
+  decorUI.tick(dt);
 }
 
 /* Home, from the Make wheel: a sheet of what you can do with a house and an igloo — build one (choose a plot first),
@@ -1348,7 +1331,7 @@ scopeWatch.addEventListener('click', (e) => {
   if (!watcher.start(eye, 0.7, 6.5)) { watchFrom = ''; progress.toast('Telescope', tt('No one in sight just now'), tt('Explorers within a few hundred metres show up in the glass')); }
 });
 document.getElementById('workStop').addEventListener('click', () => { work.cancel('Stopped by hand'); refreshContext(); });
-campBtn.addEventListener('click', () => setMenu(campMenu.hidden));
+campBtn.addEventListener('click', () => { if (decor.can) setDecor(true); else setMenu(campMenu.hidden); });
 const rideBtn = document.getElementById('rideBtn');
 /* the sign-in card's tip: a different one every few seconds, fading between them */
 const TIPS = [
@@ -1815,7 +1798,6 @@ function sounds(sky, dt) {
     ['bag', 'bagBtn', () => inventory.close()],
     ['craft', null, () => crafting.close()],
     ['homeMenu', null, () => setHomeMenu(false)],
-    ['cabinMenu', null, () => setCabinMenu(false)],
   ];
   addEventListener('pointerdown', (e) => {
     if (document.body.classList.contains('tour-lock')) return;
@@ -2166,7 +2148,7 @@ setInterval(() => { if (started && !$s('setMenu').hidden && SOCIAL.has(socialTab
 foldable(document.getElementById('actFold'), 'acts-min', 'echo-acts-min', ['Hide Ride, Emote and Make', 'Show Ride, Emote and Make']);
 
 addEventListener('keydown', (e) => {
-  if (!started || e.target.tagName === 'INPUT' || driverView.locked) return;
+  if (!started || e.target.tagName === 'INPUT' || driverView.locked || decor.on || decorFade) return; // (the Interior mode has keys of its own: decorUI.js)
   if (tour.active) { // the walk asks for one thing at a time: E for the action, C once a campfire is the job
     if (tour.blocking) return;
     if (e.code === 'KeyE' && !e.repeat) { if (fishing.state === 'fight') holdOn(); else doContext(); }
@@ -2175,7 +2157,8 @@ addEventListener('keydown', (e) => {
   }
   if (camp.observing && e.code !== 'KeyE') return; // the eye is at the telescope: E is the only way back
   if (e.code === 'KeyE' && !e.repeat) { if (work.busy) work.cancel('Stopped by hand'); else if (fishing.state === 'fight') holdOn(); else doContext(); }
-  if (e.code === 'KeyC' && !fishing.active && !raft.busy && (!actions.busy || actions.sitting)) setMenu(campMenu.hidden);
+  if (e.code === 'KeyC' && decor.can) setDecor(true);
+  else if (e.code === 'KeyC' && !fishing.active && !raft.busy && (!actions.busy || actions.sitting)) setMenu(campMenu.hidden);
   if (e.code === 'KeyR' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open) { raft.build(); refreshContext(); }
   if (e.code === 'KeyB' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open) { crafting.toggle(); }
   if (e.code === 'KeyV' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open) { vehicles.summon(); refreshContext(); }
@@ -2271,6 +2254,7 @@ function step(now) {
   // movement relative to camera
   const inp = input.read();
   if (!tour.allows('move')) { inp.x = inp.y = inp.mag = 0; } // the first-visit walk: only what the step teaches
+  if (decor.on || decorFade) { inp.x = inp.y = inp.mag = 0; } // furnishing from above: the walker waits where they stood
   if (!tour.allows('run')) inp.run = false;
   const actPose = actions.update(dt, now);
   const propPose = props.update(dt, now);
@@ -2285,7 +2269,7 @@ function step(now) {
   const lookPose = lookouts.update(dt, now);
   if ((lookouts.scoping || lookouts.lying) && inp.mag > 0.35) { lookouts.stop(); refreshContext(); } // walking off: up and away
   if (homes.holding && !homes.busy && inp.mag > 0.35) { homes.cabin.standUp(); refreshContext(); } // (off the chair, the bed, away from the stove)
-  cabinTick();
+  decorTick(dt);
   work.update(dt, P); // the build gauge: fills, and throws the work down if the walker wanders off
   if (!tour.active) hubTick();
   // walked up to a ruin: it is ticked on the map as visited, so you know not to go again
@@ -2439,7 +2423,9 @@ function step(now) {
   const up = Math.max(0, -pitchNow) / -PITCH_MIN; // 0..1 how far we're looking up
   const orbit = pitchNow > 0 ? pitchNow : pitchNow * 0.25;
   const ox = Math.sin(cam.yaw) * Math.cos(orbit), oy = Math.sin(orbit), oz = Math.cos(cam.yaw) * Math.cos(orbit);
-  if (driverView.aim(dt, goingNow)) { // the driver's seat: the eye is where the head was, nothing between to fade
+  if (decor.on && decor.view(camera.position, decorAt)) { // furnishing: the room from above, where decorUI's fingers put the view
+    camera.lookAt(decorAt); camera.updateMatrixWorld();
+  } else if (driverView.aim(dt, goingNow)) { // the driver's seat: the eye is where the head was, nothing between to fade
     const e = driverView.eye;
     forestry.occlude(dt, e.x, e.y, e.z, e.x, e.y, e.z);
   } else {
@@ -2531,6 +2517,7 @@ function step(now) {
   if (!coffee.active && !iglooGame.active) { draw(now); diary.afterDraw(renderer.domElement); } // brewing, stacking an igloo: they draw their own scene; the world's last frame waits behind
 }
 
+const decorAt = new THREE.Vector3();
 let socialT = 0, hudT = 0, radarT = 0, placeView = 0, iglooView = 0, iglooWant = false, iglooFade = -1, iglooSnap = false, roomWide = false;
 /** the dark you pass through at an igloo's door (over the world, under the controls) */
 const roomVeil = document.createElement('div');

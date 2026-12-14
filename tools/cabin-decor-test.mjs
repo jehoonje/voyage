@@ -37,13 +37,13 @@ function oldDecode(shape) {
   }
   return out;
 }
-const mixed = [S('bed', 2.6, -5.85), S('rockingChair', 0, 0), S('rugRound', 1, 1), S('chair', -2, 0, Math.PI / 2), S('frame', 2.7, -6.3), S('stove', -3, -2)];
+const mixed = [S('bed', 2.6, -2.65), S('rockingChair', 0, 0), S('rugRound', 1, 1), S('chair', -2, 0, Math.PI / 2), snapItem({ key: 'frame', ...toWall(BY_KEY.frame, 2.5, -3.0) }), S('stove', -2, -2)];
 const code = encodeLayout(mixed);
 ok(SHAPE_RE.test(code) && code.length === 2 + 5 * mixed.length, 'a room with new pieces still makes a code the server takes');
 const old = oldDecode(code);
 ok(old.map((o) => o.key).join() === 'bed,chair,stove', 'an older app reads it: its own pieces in their places, the new ones left out');
 ok(decodeLayout(code).map((o) => o.key).join() === mixed.map((o) => o.key).join(), 'and this one reads all of it back');
-const onlyOld = [S('bed', 2.6, -5.85), S('chair', 0, 0), S('pot', 1, 1)];
+const onlyOld = [S('bed', 2.6, -2.65), S('chair', 0, 0), S('pot', 1, 1)];
 ok(oldDecode(encodeLayout(onlyOld)).length === 3, 'a room of the old pieces reads the same in both');
 ok(decodeLayout('w_' + B64[63] + 'AAAA').length === 0, 'a piece from a newer app than this one (an id past the list): left out, no error');
 
@@ -62,15 +62,15 @@ ok(canPlace([], rug).ok && baseOf([], rug) < 0.01, 'a rug lies flat on the floor
 ok(canPlace([rug], S('diningTable', 1.2, 0.4)).ok && canPlace([S('diningTable', 1.2, 0.4)], rug).ok, 'a table stands on a rug, and a rug goes under a table');
 ok(!canPlace([rug], S('rugRound', 1.6, 0.4)).ok, 'but not a rug over another rug');
 ok(canPlace([], S('rugRound', 1.25, ROOM.z1 - 1.2)).ok, 'a rug may lie at the door (you walk over it)');
-const ns = S('nightstand', 4, -4), lamp = S('candles', 4, -4);
+const ns = S('nightstand', 4, -2.2), lamp = S('candles', 4, -2.2);
 ok(canPlace([ns], lamp).ok && Math.abs(baseOf([ns, lamp], lamp, 1) - BY_KEY.nightstand.top) < 1e-9, 'candles up on the nightstand');
-const sofa = S('sofa', -2, -5.4);
-ok(canPlace([sofa], S('pillows', -2, -5.4)).ok && Math.abs(baseOf([sofa, S('pillows', -2, -5.4)], S('pillows', -2, -5.4), 1) - BY_KEY.sofa.top) < 1e-9, 'cushions onto the sofa');
+const sofa = S('sofa', -1.5, -2.6);
+ok(canPlace([sofa], S('pillows', -1.5, -2.6)).ok && Math.abs(baseOf([sofa, S('pillows', -1.5, -2.6)], S('pillows', -1.5, -2.6), 1) - BY_KEY.sofa.top) < 1e-9, 'cushions onto the sofa');
 ok(spotsOf(S('woodSofa', 0, 0)).length === 3 && spotsOf(S('sofa', 0, 0)).length === 2, 'three sit on the settee, two on the sofa');
-const fr = snapItem({ key: 'frame', ...toWall(BY_KEY.frame, 2.7, -6.2) });
-ok(canPlace([], fr).ok && !canPlace([fr], snapItem({ key: 'mirror', ...toWall(BY_KEY.mirror, 2.75, -6.2) })).ok, 'a picture on the back wall, and not a mirror over it');
-ok(!canPlace([], snapItem({ key: 'painting', ...toWall(BY_KEY.painting, 1.25, -6.2) })).ok, 'not over a window');
-ok(canPlace([], snapItem({ key: 'bookcase', ...toWall(BY_KEY.bookcase, -6.8, 1.8) })).ok, 'the bookcase against the end wall, between its windows');
+const fr = snapItem({ key: 'frame', ...toWall(BY_KEY.frame, 2.5, -3.0) });
+ok(canPlace([], fr).ok && !canPlace([fr], snapItem({ key: 'mirror', ...toWall(BY_KEY.mirror, 2.55, -3.0) })).ok, 'a picture on the back wall, and not a mirror over it');
+ok(!canPlace([], snapItem({ key: 'painting', ...toWall(BY_KEY.painting, 1.25, -3.0) })).ok, 'not over a window');
+ok(canPlace([], snapItem({ key: 'bookcase', ...toWall(BY_KEY.bookcase, -2.7, 1.8) })).ok, 'the bookcase against the end wall, beside its window');
 
 /* ---------- their files ---------- */
 const glb = (f) => { const b = fs.readFileSync(f), len = b.readUInt32LE(12); return { size: b.length, json: JSON.parse(b.slice(20, 20 + len).toString()) }; };
