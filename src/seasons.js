@@ -23,6 +23,8 @@ import { leafCluster } from './textures.js';
 import { windTime } from './wind.js';
 import { hash2, vnoise, sstep } from './noise.js';
 import { CHUNK } from './chunks.js';
+import { createXmasParty } from './xmasParty.js';
+import { plazaSnowAt } from './plazaSnow.js';
 
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const REGION_R = 115; // each region: all-in to ~70 m from its middle, fading out by 115 m
@@ -314,14 +316,12 @@ export function createSeasons(scene, world, start = null) {
     if (!Z.r) return;
     for (const h of meetingCamps()) {
       // the tree a few steps off the fire, the presents at its foot, a snowman keeping it company
+      // (the tree itself, four times the size, dressed, and the party round the fire: xmasParty.js)
       for (let k = 0; k < 8; k++) {
-        const a = h.face + 1.1 + k * 0.6, x = h.x + Math.sin(a) * 7, z = h.z + Math.cos(a) * 7;
-        if (!dry(x, z) || slope(x, z) > 0.25) continue;
-        xmasTrees.push({ x, z, y: ground(x, z) - 0.15, sc: XMAS_SCALE, yaw: 0 });
-        xmasGifts.push({ x, z, y: ground(x, z) - 0.02, sc: 1, yaw: 0.4 + k });
-        solids.push({ x, z, r: 0.5 }); hideAround.push([x, z, 5]);
-        const b = a + 0.9, mx = h.x + Math.sin(b) * 6, mz = h.z + Math.cos(b) * 6;
-        if (dry(mx, mz)) { decor.push({ kind: 'snowman', x: mx, z: mz, y: ground(mx, mz) - 0.06, sc: 1.05, yaw: Math.atan2(h.x - mx, h.z - mz), r: 0.45 }); solids.push({ x: mx, z: mz, r: 0.45 }); hideAround.push([mx, mz, 3]); }
+        const a = h.face + 1.1 + k * 0.6;
+        const b = h.face - 1.3 - k * 0.25, mx = h.x + Math.sin(b) * 6.5, mz = h.z + Math.cos(b) * 6.5; // (clear of the benches round the fire)
+        if (!dry(mx, mz) || slope(mx, mz) > 0.25) continue;
+        decor.push({ kind: 'snowman', x: mx, z: mz, y: ground(mx, mz) - 0.06, sc: 1.05, yaw: Math.atan2(h.x - mx, h.z - mz), r: 0.45 }); solids.push({ x: mx, z: mz, r: 0.45 }); hideAround.push([mx, mz, 3]);
         break;
       }
     }
@@ -339,6 +339,9 @@ export function createSeasons(scene, world, start = null) {
       }
     }
   })();
+  // the plazas' Christmas party (their trees are drawn there, not in the pools below)
+  const party = winterZone().r ? createXmasParty({ group, parts: (n) => (built ? parts[n] || null : null), hubs: meetingCamps }) : null;
+  if (party) for (const c of party.clearings()) hideAround.push(c);
   const zoneAt2 = (Z, x, z) => (Z.r ? 1 - sstep(Z.r * 0.62, Z.r, Math.hypot(x - Z.x, z - Z.z)) : 0);
   const winterNear = (px, pz) => besideWinter(px, pz, TREE_SIGHT + 100);
 
@@ -518,7 +521,7 @@ export function createSeasons(scene, world, start = null) {
 
   /* ---------- snow falling softly over the winter ground ---------- */
   let snow = null;
-  const FLAKES = touch ? 500 : 900, BOX = 34, TALL = 18;
+  const FLAKES = touch ? 700 : 1300, BOX = 34, TALL = 18;
   function makeSnow() {
     const c = document.createElement('canvas');
     c.width = c.height = 32;
@@ -529,14 +532,15 @@ export function createSeasons(scene, world, start = null) {
     for (let i = 0; i < FLAKES; i++) { pos[i * 3] = Math.random() * BOX; pos[i * 3 + 1] = Math.random() * TALL; pos[i * 3 + 2] = Math.random() * BOX; }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    snow = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.11, map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, opacity: 0 }));
+    snow = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.12, map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, opacity: 0 }));
     snow.frustumCulled = false;
     group.add(snow);
   }
   function updateSnow(dt, now, px, py, pz) {
     if (!snow) return;
-    const k = winterAt(px, pz);
-    snow.material.opacity = 0.9 * k;
+    // in December it snows over the plazas only, twenty hours a day (plazaSnow.js); the winter preview, always
+    const k = Math.max(winterL ? zoneAt2(WINTER, px, pz) : 0, plazaSnowAt(px, pz, Date.now()));
+    snow.material.opacity = 0.92 * k;
     snow.visible = k > 0.01;
     if (!snow.visible) return;
     const a = snow.geometry.attributes.position.array;
@@ -597,6 +601,9 @@ export function createSeasons(scene, world, start = null) {
       if ((tidyT -= dt) <= 0) { tidyT = 0.5; tidy(px, pz); }
       updateLeaves(dt, windTime.value);
       updateSnow(dt, windTime.value, px, py, pz);
+      if (party) party.update(dt, px, pz, performance.now());
     },
+    /** the plazas' Christmas trees and party (xmasParty.js): chopped by actions.js, solid for the walker */
+    get party() { return party; },
   };
 }

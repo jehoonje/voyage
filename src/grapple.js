@@ -27,6 +27,33 @@ const ANCHOR = 0.62;                 // how far up the tree the hook bites (shar
 export const HIP = 1.35;             // m above P.y where the wire is held: the hands, up over the head (the hang clip)
 const LET_GO_KICK = 5.5;             // m/s up as you let go by the tree
 export const THROW_LEAD = 0.14;      // s: the arm's whip forward (the throw clip, tools/grapple.blend.py RELEASE) before the hook leaves the hand
+const FIST = [0, -0.06, 0];          // the fist: 6 cm down the hand from the wrist (as main.js has it for you)
+
+/** what another player's game is told of your grapple (net.js 'md'): 'h:t:<x>:<y>:<z>' while the hook is thrown and on
+ *  its way to (x, y, z), 'h:k:…' while you hang from it there; '' otherwise. To a tenth of a metre. */
+export function grappleMd(state, anchor) {
+  if (!anchor || state === 'idle') return '';
+  const n = (v) => String(Math.round(v * 10) / 10);
+  return `h:${state === 'hooked' ? 'k' : 't'}:${n(anchor.x)}:${n(anchor.y)}:${n(anchor.z)}`;
+}
+/** back again: { k: 't' | 'k', x, y, z }, or null */
+export function parseGrappleMd(md) {
+  const m = /^h:([tk]):(-?\d{1,6}(?:\.\d)?):(-?\d{1,5}(?:\.\d)?):(-?\d{1,6}(?:\.\d)?)$/.exec(md || '');
+  return m ? { k: m[1], x: +m[2], y: +m[3], z: +m[4] } : null;
+}
+// after a let-go (or a throw that came to nothing), another player's body comes back to itself once it has landed
+function settleLater(char, peerP, name) {
+  char._grClip = name;
+  const t0 = performance.now();
+  const tick = () => {
+    if (char._grClip !== name) return; // (a new move of theirs took over)
+    if (char.clipDone || (name === 'grLetGo' && peerP && peerP.grounded && performance.now() - t0 > 250) || performance.now() - t0 > 3000) {
+      char._grClip = null; char.play(null); return;
+    }
+    setTimeout(tick, 100);
+  };
+  setTimeout(tick, 100);
+}
 
 /** canUse(): whether you have it on (the item, worn: main.js); hands(top, low, hooked): where the fists hold the line
  *  this frame (world; top: the fist the line leaves from, low: the other one on it; false: no body drawn, use HIP);
@@ -232,6 +259,69 @@ export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUs
         lowEnd.multiplyScalar((k + 0.25) / k).add(top);
         tail.position.copy(top); tail.lookAt(lowEnd); tail.scale.set(1, 1, top.distanceTo(lowEnd)); tail.visible = true;
       } else tail.visible = false;
+    },
+    /** for the players around you (net.js): what your grapple is doing, and where the hook is */
+    get md() { return grappleMd(state, anchor); },
+    /**
+     * another player on their grapple (md from grappleMd): the throw and the hang on their body (getChar()), their line
+     * from their fists to the tree (the hook flying out first), and the sounds where they are. Made again each time
+     * their md changes (net.js): thrown → hooked → '' (let go)
+     */
+    ghost(md, getChar) {
+      const g = parseGrappleMd(md);
+      if (!g) return null;
+      const char = getChar ? getChar() : null;
+      const w = new THREE.Mesh(wire.geometry, wireMat), hk = new THREE.Group(), tl = new THREE.Mesh(wire.geometry, wireMat);
+      const head = new THREE.Mesh(hookHead.geometry, hookHead.material);
+      const real = hookModel && hookModel();
+      if (real) { real.scale.setScalar(1.6); real.rotation.set(-Math.PI / 2, 0, 0); hk.add(real); } else hk.add(head);
+      w.frustumCulled = tl.frustumCulled = false;
+      w.visible = hk.visible = tl.visible = false;
+      scene.add(w, hk, tl);
+      const a = new THREE.Vector3(g.x, g.y, g.z), f0 = new THREE.Vector3(), f1 = new THREE.Vector3(), end = new THREE.Vector3();
+      let t = 0, cast = false, shown = true, PP = null, flyDur = 0;
+      if (char) {
+        if (g.k === 't') { char._grClip = 'grThrow'; char.play('grThrow', { upper: true, snap: true }); }
+        else { char._grClip = 'grHang'; char.play('grHang', { loop: true }); }
+      }
+      if (g.k === 'k' && sfx) sfx.play('chop', { vol: 0.55, rate: 1.4, at: { x: a.x, z: a.z } }); // it bites
+      const line = (from, to, m) => { m.position.copy(from); m.lookAt(to); m.scale.set(1, 1, Math.max(0.01, from.distanceTo(to))); };
+      return {
+        place(q, dt, peerP) {
+          PP = peerP || PP;
+          t += dt;
+          if (g.k === 't' && !cast && t >= THROW_LEAD) { // the hook leaves the hand
+            cast = true;
+            flyDur = Math.hypot(a.x - q.x, a.y - (q.y + HIP), a.z - q.z) / HOOK_V;
+            if (sfx) sfx.play('fishCast', { rate: 1.35, vol: 0.9, at: { x: q.x, z: q.z } });
+          }
+          if (PP && g.k === 'k') { const rb = Math.atan2(a.x - q.x, a.z - q.z) - q.f; PP.ropeYaw = Math.atan2(Math.sin(rb), Math.cos(rb)); }
+          return null; // (the body walks, falls and swings as sent; the moves are clips on it)
+        },
+        /** after the body is posed this frame: the line from its fists */
+        after() {
+          const c = getChar ? getChar() : null;
+          if (!shown || !c || !PP || (g.k === 't' && !cast)) { w.visible = hk.visible = tl.visible = false; return; }
+          c.point('handR', FIST, f0); c.point('handL', FIST, f1);
+          let to = a;
+          if (g.k === 't') { const k = Math.min(1, (t - THROW_LEAD) / Math.max(1e-3, flyDur)); to = end.copy(f0).lerp(a, k); }
+          line(f0, to, w); w.visible = true;
+          hk.position.copy(to); hk.lookAt(f0); hk.rotateY(Math.PI); hk.visible = true;
+          if (g.k === 'k') { // through the lower fist, a hand's breadth on
+            end.copy(f1).sub(f0); const k = end.length();
+            if (k > 0.02) { end.multiplyScalar((k + 0.25) / k).add(f0); line(f0, end, tl); tl.visible = true; } else tl.visible = false;
+          } else tl.visible = false;
+        },
+        show(on) { shown = on; if (!on) w.visible = hk.visible = tl.visible = false; },
+        dispose() {
+          scene.remove(w, hk, tl);
+          if (PP) PP.ropeYaw = undefined;
+          const c = getChar ? getChar() : null;
+          if (!c) return;
+          if (g.k === 'k' && c._grClip === 'grHang') { c.play('grLetGo', { snap: true }); settleLater(c, PP, 'grLetGo'); } // let go: hands open
+          else if (g.k === 't' && c._grClip === 'grThrow') settleLater(c, PP, 'grThrow');
+        },
+      };
     },
     /** stow it all (a respawn, a ride, the title screen) */
     reset() { release(); letGo = false; aimed = null; mark.visible = false; P.hooked = false; P.flung = false; },

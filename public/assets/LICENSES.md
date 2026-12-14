@@ -63,6 +63,21 @@ Each one: <https://creativecommons.org/publicdomain/zero/1.0/> · source page in
 
 No attribution is required by CC0; it is given here because the work deserves it.
 
+### The plazas' Christmas (`models/xmas/`)
+
+Made lighter in Blender (`tools/xmas.blend.py`: colour maps only, at most 512 px) and packed for the web
+(`tools/xmas-assets.mjs`); drawn by `xmasParty.js`.
+
+| File | What it is | Where it came from |
+|---|---|---|
+| `gifts.glb` | Presents, single and heaped | **Game Ready \| Free Christmas Gifts** by Saritasa, CC BY 4.0 <https://sketchfab.com/3d-models/ad99e7faf07c45d9b57324b4a0e94c53> |
+| `canes.glb` | Candy canes | **Game Ready \| Free Christmas Candy Canes** by Saritasa, CC BY 4.0 <https://sketchfab.com/3d-models/b9582312f4594a13b31aab0e4470e479> |
+| `balls.glb` | Glass baubles on the trees | **Game Ready \| Free Christmas Tree Balls** by Saritasa, CC BY 4.0 <https://sketchfab.com/3d-models/6b8374c4d6b54209813f4c91fb6a2501> |
+| `sleigh.glb` | Santa's sleigh | **Santa Claus's Sleigh** by unleasharun, CC BY 4.0 <https://sketchfab.com/3d-models/santa-clauss-sleigh-00dfee50afad4153880d3a04d9a040aa> |
+| `bench.glb` | The red benches by the fire | **Curved Red Bench** by tkkjee, CC BY 4.0 <https://sketchfab.com/3d-models/curved-red-bench-98730f3222344cf9bbc622d7b018a1df> |
+| `light.glb` | Street lights round the plaza | **Stylized Street Light** by WillowBoxArt, CC BY 4.0 <https://sketchfab.com/3d-models/stylized-street-light-877c0ac0ad414ac1a9c9f7689add01c4> |
+| `ginger.glb` | Gingerbread men | **Gingerbread Man** by Junagara (Fab, free) <https://www.fab.com/sellers/Junagara> |
+
 ## Supplied with the project
 
 | File | What it is | Where it came from | Used as |
