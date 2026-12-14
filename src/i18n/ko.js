@@ -161,7 +161,7 @@ export default {
   'Read the night sky wherever you camp': '어느 캠프에서든 별을 관측해요',
   '{w} wood · {i} iron · {q} crystal': '목재 {w} · 철 {i} · 수정 {q}',
   'Make camp': '캠프 만들기', 'Step off the raft first': '먼저 뗏목에서 내려 주세요', 'Get off your ride first': '먼저 탈것에서 내려 주세요',
-  'Sit by the fire': '모닥불 앞에 앉기', 'Your campfire': '내 모닥불', "{name}'s campfire": '{name}의 모닥불', 'Someone': '누군가',
+  'Sit by the fire': '모닥불 앞에 앉기', 'Sit on the bench': '벤치에 앉기', 'Your campfire': '내 모닥불', "{name}'s campfire": '{name}의 모닥불', 'Someone': '누군가',
   'Relight your camp': '캠프에 다시 불 붙이기', '{n} wood · you have {have}': '목재 {n} · 보유 {have}',
   "{name}'s old camp": '{name}의 옛 캠프', 'Make your own a few steps away': '몇 걸음 떨어진 곳에 내 캠프를 만들어 보세요',
   'Launch a raft': '뗏목 띄우기', 'Stand by the water to launch one': '물가에 서야 띄울 수 있어요',

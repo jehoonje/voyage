@@ -862,8 +862,8 @@ addEventListener('pointerdown', (e) => { if (!seaMenu.hidden && !seaMenu.contain
 
 let nearCarcass = null;
 // what can share the button with paragliding or aiming (on foot, by something to do)
-const MULTI_OK = new Set(['chop', 'sitFire', 'use', 'mine', 'rune', 'douseNear', 'unsign', 'fish', 'fishLocked', 'fishShallow', 'sea', 'look', 'stargaze', 'rest', 'bottleOpen', 'butcher', 'ride', 'board']);
-let tentOwner = null, ctxMode = '', nearLook = null, nearTree = null, nearSign = null, nearFire = null, nearProp = null, nearOre = null, nearRune = null, ctxTimer = 0, menuKey = '';
+const MULTI_OK = new Set(['chop', 'sitFire', 'sitBench', 'use', 'mine', 'rune', 'douseNear', 'unsign', 'fish', 'fishLocked', 'fishShallow', 'sea', 'look', 'stargaze', 'rest', 'bottleOpen', 'butcher', 'ride', 'board']);
+let tentOwner = null, ctxMode = '', nearSeat = null, nearLook = null, nearTree = null, nearSign = null, nearFire = null, nearProp = null, nearOre = null, nearRune = null, ctxTimer = 0, menuKey = '';
 const OreLabel = { iron: 'Mine iron', copper: 'Mine copper', coal: 'Mine coal', quartz: 'Mine crystal' };
 function refreshContext() {
   let mode = '', label = '', alt = '', altLabel = '';
@@ -892,6 +892,7 @@ function refreshContext() {
     const k = raft.nearRaft().kind || 'raft';
     mode = 'board'; label = k === 'raft' ? tt('Board the raft') : tt('Board the {boat}', { boat: tt(BOATS[k].name).toLowerCase() });
   }
+  else if (seasons.party && seasons.party.seated) { mode = 'benchUp'; label = tt('Stand up'); } // on a plaza's bench
   else if (actions.sitting) { /* by the fire: what you can do is all in Make (it pulses while you sit); the stick stands you up */ }
   else if (homes.busy) { /* raising a step of the house (the gauge has its own Stop), or resting at home */ }
   else if (!actions.busy && !props.busy && !mines.busy && !ruins.busy && !P.swim) {
@@ -919,6 +920,7 @@ function refreshContext() {
     }
     else if ((progress.state.lvl >= FISH_LVL || tour.fishingOpen) && fishing.shallowAhead()) { mode = 'fishShallow'; label = tt('Fishing · too shallow'); }
     else if ((nearFire = fires.nearest(P.x, P.z, 2.6, true)) && nearFire.mine) { mode = 'douseNear'; label = tt('Put out the fire'); }
+    else if (seasons.party && (nearSeat = seasons.party.nearestSeat(P.x, P.z, 1.6))) { mode = 'sitBench'; label = tt('Sit on the bench'); } // a plaza's red bench
     else if ((nearFire = fires.nearest(P.x, P.z, 2.9, true)) && nearFire.hub) { mode = 'sitFire'; label = tt('Sit by the fire'); } // a plaza's: never goes out, for everyone
     else if (nearTree) { mode = 'chop'; label = tt('Chop'); }
     else if (nearSign && nearSign.mine) { mode = 'unsign'; label = tt('Take down your sign'); }
@@ -1030,6 +1032,8 @@ function doContext(e, which = ctxBtn) {
   else if (mode === 'douseNear' && nearFire) actions.douseNear(nearFire);
   else if (mode === 'chop' && nearTree) actions.startChop(nearTree);
   else if (mode === 'sitFire') { emotes.stop(); actions.startCamp(); }
+  else if (mode === 'sitBench' && nearSeat) { emotes.stop(); seasons.party.sit(nearSeat, P); }
+  else if (mode === 'benchUp') seasons.party.stand();
   else if (mode === 'use' && nearProp) props.use(nearProp);
   else if (mode === 'mine' && nearOre) mines.use(nearOre);
   else if (mode === 'rune' && nearRune) ruins.use(nearRune);
@@ -2273,7 +2277,9 @@ function step(now) {
   const campPose = camp.update(dt, now);
   const homePose = homes.update(dt, now); // raising the house (an axe at work), resting at home
   const lookPose = lookouts.update(dt, now);
+  const benchPose = seasons.party ? seasons.party.seatPose(dt, P) : null; // sitting on a plaza's bench
   if ((lookouts.scoping || lookouts.lying) && inp.mag > 0.35) { lookouts.stop(); refreshContext(); } // walking off: up and away
+  if (seasons.party && seasons.party.seated && inp.mag > 0.35) { seasons.party.stand(); refreshContext(); } // walking off: up from the bench
   if (homes.holding && !homes.busy && inp.mag > 0.35) { homes.cabin.standUp(); refreshContext(); } // (off the chair, the bed, away from the stove)
   decorTick(dt);
   { // sat down or lying down at home, the bag comes off (it would stand through a chair's back or the bed), and on again after
@@ -2292,7 +2298,8 @@ function step(now) {
   const emotePose = emotes.update(dt);
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
   if (actions.sitting && inp.mag > 0.35 && !coffee.active && !drinking.on && !feedback.active) { stopRoast(); actions.endCamp(); setMenu(false); refreshContext(); } // walking off: up from the fire
-  const frozen = tour.blocking || feedback.active || bottles.busy || bottles.writing || hunting.scoped || hunting.down || lookouts.holding || homes.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || homes.busy || iglooGame.active || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
+  const benchSeated = !!(seasons.party && seasons.party.seated);
+  const frozen = benchSeated || tour.blocking || feedback.active || bottles.busy || bottles.writing || hunting.scoped || hunting.down || lookouts.holding || homes.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || homes.busy || iglooGame.active || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
   let mag = frozen ? 0 : inp.mag;
   // the stick's frame: the camera's when you press it, then held for as long as you keep it down
   driverView.check();
@@ -2379,7 +2386,7 @@ function step(now) {
 
   // animate from actual ground speed so inertia and slopes show in the stride
   const hs = Math.hypot(P.vx, P.vz);
-  hero.animate(dt, P, hs, feedback.pose || bottles.pose || glidePose || lookPose || campPose || homePose || raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
+  hero.animate(dt, P, hs, feedback.pose || bottles.pose || glidePose || benchPose || lookPose || campPose || homePose || raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
   grapple.render(); // the wire from the fist as the body now stands (after the pose, not a frame behind it)
   raft.postUpdate(now, dt);
   roastStep();

@@ -8,7 +8,8 @@
 //   node tools/plaza-party-test.mjs
 import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
-import { createXmasParty, TREE_SC, XMAS_SWINGS } from '../src/xmasParty.js';
+import { createXmasParty, TREE_SC, XMAS_SWINGS, SMALL_SC, BENCH } from '../src/xmasParty.js';
+import { existsSync, statSync } from 'node:fs';
 import { snowfallAt, plazaNear, plazaSnowAt, SNOW_IN, SNOW_OUT } from '../src/plazaSnow.js';
 import { meetingCamps } from '../src/hubs.js';
 import { grappleMd, parseGrappleMd, createGrapple } from '../src/grapple.js';
@@ -16,6 +17,7 @@ import { grappleMd, parseGrappleMd, createGrapple } from '../src/grapple.js';
 let failed = 0;
 const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`); };
 const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
+const M = src('main.js');
 
 /* ---------- the tree ---------- */
 const hubs = meetingCamps();
@@ -23,10 +25,9 @@ ok('there are plazas', hubs.length >= 2, `${hubs.length}`);
 const h = hubs[0];
 // the seasons' parts, stood in for: a 9.4 m fir (trunk and needles), the winter set's dressing
 const cone = new THREE.ConeGeometry(3, 8.4, 8).translate(0, 5.2, 0), trunk = new THREE.CylinderGeometry(0.3, 0.3, 2).translate(0, 1, 0);
-const parts = { fir_trunk: { geo: trunk, mat: new THREE.MeshLambertMaterial() }, fir_leaves: { geo: cone, mat: new THREE.MeshLambertMaterial() },
-  xmas_orn: { geo: new THREE.SphereGeometry(0.1), mat: new THREE.MeshLambertMaterial({ vertexColors: true }) } };
+const parts = { fir_trunk: { geo: trunk, mat: new THREE.MeshLambertMaterial() }, fir_leaves: { geo: cone, mat: new THREE.MeshLambertMaterial() } };
 const group = new THREE.Group();
-const party = createXmasParty({ group, parts: (n) => parts[n] || null, partsOf: (k) => Object.keys(parts).filter((n) => n.startsWith(k + '_')), hubs: () => hubs });
+const party = createXmasParty({ group, parts: (n) => parts[n] || null, hubs: () => hubs });
 let now = 0;
 const step = (secs, px = h.x, pz = h.z) => { for (let i = 0; i < secs * 10; i++) { now += 100; party.update(0.1, px, pz, now); } };
 step(0.2);
@@ -61,11 +62,41 @@ ok('slowly: part way up, standing straight', sc > 0.1 && sc < 0.95 && Math.abs(t
 step(15);
 ok('and stands again, dressed, to be chopped again', tr.state === 'up' && tr.g.scale.x === 1 && !!party.nearestTree(tr.x + 2, tr.z, 2.8));
 
+/* ---------- the tree's dressing, and the party's pieces ---------- */
+const big = tr.g, stars = [];
+group.traverse((o) => { if (o.isMesh && o.geometry && o.geometry.type === 'ExtrudeGeometry') stars.push(o); });
+ok('one star on the plaza, on top of the big tree', stars.length === 1 && stars[0].parent === big && stars[0].position.y > tr.H, `${stars.length}`);
+ok('white lights that sparkle, as well as the coloured garland', tr.sparkle && tr.sparkle.geometry.attributes.position.count >= 300 && tr.sparkle.userData.base.every((c) => c[0] === 1 && c[2] === 1));
+ok('two smaller dressed firs, not to be chopped', group.children.filter((g) => g.isGroup && g !== big && g.children.some((m) => m.isPoints)).length >= 2 && SMALL_SC < TREE_SC);
+ok('the baubles are the downloaded glass ones (hung once balls.glb is in)', /models\.make\('balls', \{ raw: true \}\)/.test(src('xmasParty.js')));
+const X = src('xmasParty.js');
+ok('no soldiers, reindeer or old lamp posts now', !/nutcracker|reindeer|'lantern'/.test(X));
+ok('presents under the tree, canes, the sleigh, street lights, gingerbread men, benches', ['gift_extra', "'canes'", "'sleigh'", "'light'", "'ginger'", "'bench'"].every((k) => X.includes(k)));
+const PIECES = ['gifts', 'canes', 'balls', 'sleigh', 'bench', 'light', 'ginger'];
+const sizes = PIECES.map((k) => { const f = new URL('../public/assets/models/xmas/' + k + '.glb', import.meta.url); return existsSync(f) ? statSync(f).size : -1; });
+ok('every piece is in, and light (each well under 2 MB)', sizes.every((b) => b > 0 && b < 600e3), sizes.map((b) => Math.round(b / 1024) + 'k').join(' '));
+ok('all together about a megabyte', sizes.reduce((a, b) => a + b, 0) < 1.5e6);
+const LIC = readFileSync(new URL('../public/assets/LICENSES.md', import.meta.url), 'utf8');
+ok('each is credited', PIECES.every((k) => LIC.includes('`' + k + '.glb`')) && /Saritasa/.test(LIC) && /unleasharun/.test(LIC) && /tkkjee/.test(LIC) && /WillowBoxArt/.test(LIC) && /Junagara/.test(LIC));
+
+/* ---------- sitting on a bench ---------- */
+const me = { x: h.x + 3, z: h.z, face: 0, vx: 1, vz: 0 };
+const seat = { x: h.x + 2, z: h.z + 1, face: 1.2, y: BENCH.seat, bench: {} };
+party.sit(seat, me);
+ok('sat down: the stick goes quiet', party.seated && me.vx === 0);
+let pose = null;
+for (let i = 0; i < 30; i++) pose = party.seatPose(1 / 30, me);
+ok('a step to the seat, turned to the bench\'s front', Math.hypot(me.x - seat.x, me.z - seat.z) < 0.01 && Math.abs(me.face - 1.2) < 0.01);
+ok('hips on the seat', pose && Math.abs(pose.drop - (BENCH.seat + 0.06 - 0.93)) < 0.03 && pose.kneeL > 1.2, pose && pose.drop.toFixed(2));
+party.stand();
+ok('and up again', !party.seated && party.seatPose(0.1, me) === null);
+ok('the bench\'s seat is at its model\'s seat height', BENCH.seat > 0.45 && BENCH.seat < 0.6 && BENCH.spots.length === 2);
+ok('the button offers to sit, the stick stands you up', /mode = 'sitBench'; label = tt\('Sit on the bench'\)/.test(M) && /seasons\.party\.sit\(nearSeat, P\)/.test(M) && /seasons\.party\.seated && inp\.mag > 0\.35\) \{ seasons\.party\.stand\(\)/.test(M) && /'Sit on the bench': '벤치에 앉기'/.test(src('i18n/ko.js')));
+
 /* ---------- actions.js: the Christmas tree takes its own swing count, and goes down to fade (not hidden) ---------- */
 const A = src('actions.js');
 ok('chopping counts the tree\'s own swings', /tree\.swings \|\| chopSwings\(\)/.test(A));
 ok('and lays a Christmas tree down to fade', /tree\.xmas\)[\s\S]{0,200}tree\.down\(tree\)/.test(A));
-const M = src('main.js');
 ok('the plaza tree is offered to chop', /seasons\.party\.nearestTree\(P\.x, P\.z, 2\.8\)/.test(M));
 ok('and is solid to walk into', /seasons\.party\.colliders\(P\.x, P\.z\)/.test(M));
 

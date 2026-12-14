@@ -1,13 +1,14 @@
 // Christmas at the plazas (the meeting camps, hubs.js) in December: each one keeps a party round its fire.
 //
-//   the tree   the game's snowy fir, four times the size it was (22 m), dressed: the winter set's lights and baubles
-//              (winter.glb 'xmas'), a gold star on top that shines, a hundred and more baubles, a garland of little
-//              lights winding up it that twinkle, and a heap of presents at its foot. Ten swings of the axe bring it
-//              down; once it lies on the ground it fades away, and a little later it grows back, slowly, dressed again
-//              (on your own screen, as every tree the game has: actions.js chops it, this keeps it)
-//   the rest   a sleigh piled with presents and its four reindeer, Rudolph's red nose leading them; lamp posts round
-//              the plaza with strings of coloured lights between them; candy canes, two nutcrackers at the way in,
-//              gingerbread folk by the tree, benches round the fire — Kenney's Holiday Kit (CC0, tools/xmas-assets.mjs)
+//   the tree   the game's snowy fir, four times the size it was (22 m), fuller, dressed in glass baubles (Saritasa's
+//              Christmas Tree Balls), a winding garland of coloured lights, white lights that sparkle, and one gold
+//              star on top. Presents heaped at its foot. Ten swings of the axe bring it down; once it lies on the
+//              ground it fades away, and a little later it grows back, slowly, dressed again (on your own screen, as
+//              every tree the game has: actions.js chops it, this keeps it)
+//   the rest   two smaller dressed firs at the way in, street lights round the plaza with strings of coloured lights
+//              between them, Santa's sleigh full of presents, candy canes, gingerbread men here and there, and red
+//              benches round the fire you can sit on (tools/xmas.blend.py, tools/xmas-assets.mjs; credits in
+//              public/assets/LICENSES.md)
 //
 // Built only round the plazas near you, shown while you are near. Everything stands on solid circles (colliders).
 import * as THREE from 'three';
@@ -20,9 +21,10 @@ const FADE_DOWN = 2.4;            // s: lying on the ground, it fades away over 
 const REGROW_AFTER = 80;          // s: then this long before it starts to grow back
 const REGROW = 14;                // s: growing back, slowly
 const NEAR = 260;                 // m: the parties built and shown within this of you
-const FILES = ['reindeer', 'sled-long', 'present-a-cube', 'present-a-rectangle', 'present-a-round', 'present-b-cube', 'present-b-round',
-  'candy-cane-red', 'candy-cane-green', 'lantern', 'nutcracker', 'gingerbread-man', 'gingerbread-woman', 'bench'];
-const BAUBLE = [0xd23a32, 0xe8b43a, 0xd9dde4, 0x2f6ed6, 0x9a3fc4, 0x2fa05a];
+const FILES = ['gifts', 'canes', 'balls', 'sleigh', 'bench', 'light', 'ginger'];
+export const SMALL_SC = 0.8;      // the two firs at the way in: 7.5 m
+// the bench (Curved Red Bench, 2 m long, at its own size): where you sit on it, in its own frame (+z its front)
+export const BENCH = { size: 2.0, seat: 0.52, spots: [[-0.5, 0.34], [0.5, 0.34]], solid: [[-0.62, -0.22], [0, -0.22], [0.62, -0.22]] };
 const BULB = [[1, 0.3, 0.25], [1, 0.82, 0.3], [0.35, 0.75, 1], [0.4, 1, 0.45], [1, 0.45, 0.85], [1, 1, 0.9]];
 
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -38,10 +40,10 @@ function glowTex() {
 }
 
 /**
- * group: where it is drawn;  parts(name): a { geo, mat } of the seasons' parts (fir_trunk, fir_leaves, the winter set's
- * xmas_* and gifts_*), or null until winter.glb is in;  partsOf(kind): their names;  hubs(): the plazas
+ * group: where it is drawn;  parts(name): a { geo, mat } of the seasons' parts (fir_trunk, fir_leaves), or null until
+ * the seasons' models are in;  hubs(): the plazas
  */
-export function createXmasParty({ group, parts, partsOf, hubs }) {
+export function createXmasParty({ group, parts, hubs }) {
   const models = typeof document === 'undefined' ? null : createModels(Object.fromEntries(FILES.map((k) => [k, `assets/models/xmas/${k}.glb`])));
   let started = false, glow = null;
   const parties = new Map(), out = []; // hub id → { hub, g, tree, solids, lights: [Points], built }
@@ -60,90 +62,103 @@ export function createXmasParty({ group, parts, partsOf, hubs }) {
     tree = tree || at(h.face + 1.15, 16);
     // the sleigh on the other side of the fire from the tree, along the ring, its team ahead of it
     const sleigh = at(tree.a + Math.PI * 0.95, 12.5);
-    return { tree, sleigh };
+    // the two smaller firs either side of the way in (the signpost's side)
+    const small = [-1, 1].map((k) => at(h.face + k * 0.62, 9.5));
+    return { tree, sleigh, small };
   }
 
-  /* ---------- the tree ---------- */
-  function buildTree(p) {
+  /* ---------- the trees ---------- */
+  /** a dressed fir at p, sc times the forest's: the big one (star: one gold star on its top) or one of the two small */
+  function buildTree(p, sc = TREE_SC, star = true) {
     const T = new THREE.Group();
     T.position.set(p.x, ground(p.x, p.z) - 0.2, p.z);
     T.rotation.order = 'YXZ';
     const fade = []; // [mesh, kind]: 'aFade' (the forest's dissolve) or 'opacity'
-    const addPart = (name, sc = TREE_SC) => {
+    const addPart = (name, s2 = sc) => {
       const q = parts(name);
       if (!q) return null;
       const geo = q.geo.clone();
-      // the fir wears the forest's own bark and needles, which dissolve by a per-vertex aFade (forestry.js); the
-      // winter set's lights and baubles get a material of their own here, to fade by its opacity
-      const fir = name.startsWith('fir_');
+      // the fir wears the forest's own bark and needles, which dissolve by a per-vertex aFade (forestry.js)
       geo.setAttribute('aFade', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count).fill(1), 1));
-      const mat = fir ? q.mat : q.mat.isMeshBasicMaterial
-        ? new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, transparent: true })
-        : new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x303030, transparent: true });
-      const m = new THREE.Mesh(geo, mat);
-      m.scale.setScalar(sc); m.castShadow = fir; m.receiveShadow = true;
-      if (fir && q.mat.userData && q.mat.userData.depth) m.customDepthMaterial = q.mat.userData.depth;
+      const m = new THREE.Mesh(geo, q.mat);
+      m.scale.setScalar(s2); m.castShadow = true; m.receiveShadow = true;
+      if (q.mat.userData && q.mat.userData.depth) m.customDepthMaterial = q.mat.userData.depth;
       T.add(m);
-      fade.push([m, fir ? 'aFade' : 'opacity']);
+      fade.push([m, 'aFade']);
       return m;
     };
     addPart('fir_trunk'); const leaves = addPart('fir_leaves');
     // fuller than a fir of the woods: two more layers of branches, turned between the first one's
-    for (const [turn, k] of [[0.55, 0.93], [1.1, 0.85]]) { const m = addPart('fir_leaves', TREE_SC * k); if (m) { m.rotation.y = turn; m.position.y = 0.7 * (1 - k) * 10; m.castShadow = false; } }
-    for (const n of partsOf('xmas')) addPart(n);
+    for (const [turn, k] of [[0.55, 0.93], [1.1, 0.85]]) { const m = addPart('fir_leaves', sc * k); if (m) { m.rotation.y = turn; m.position.y = 0.7 * (1 - k) * 10 * (sc / TREE_SC); m.castShadow = false; } }
     // the canopy's reach at each height (to dress it from the outside in)
     const prof = new Float32Array(48);
-    let H = 22;
+    let H = 9.4 * sc;
     if (leaves) {
       const a = leaves.geometry.attributes.position;
       leaves.geometry.computeBoundingBox();
-      H = leaves.geometry.boundingBox.max.y * TREE_SC;
-      for (let i = 0; i < a.count; i++) { const y = a.getY(i) * TREE_SC, r = Math.hypot(a.getX(i), a.getZ(i)) * TREE_SC, b = Math.max(0, Math.min(47, Math.floor((y / H) * 48))); if (r > prof[b]) prof[b] = r; }
+      H = leaves.geometry.boundingBox.max.y * sc;
+      for (let i = 0; i < a.count; i++) { const y = a.getY(i) * sc, r = Math.hypot(a.getX(i), a.getZ(i)) * sc, b = Math.max(0, Math.min(47, Math.floor((y / H) * 48))); if (r > prof[b]) prof[b] = r; }
       for (let b = 46; b >= 0; b--) prof[b] = Math.max(prof[b], prof[b + 1] * 0.98); // (a cone: never narrower lower down)
     }
     const reach = (y) => prof[Math.max(0, Math.min(47, Math.floor((y / H) * 48)))];
-    // baubles over the outside of the branches
-    const ball = new THREE.SphereGeometry(0.24, 10, 8);
-    const ballMat = new THREE.MeshLambertMaterial({ vertexColors: false, emissive: 0x222222 });
-    const NB = 140, balls = new THREE.InstancedMesh(ball, ballMat, NB);
-    const m4 = new THREE.Matrix4(), col = new THREE.Color();
-    let bi = 0;
-    for (let i = 0; i < NB; i++) {
-      const y = 2.4 + (H * 0.88 - 2.4) * Math.sqrt((i + 0.5) / NB), a = i * 2.39996, r = reach(y) * 0.9;
-      if (r < 0.5) continue;
-      const s = 0.8 + ((i * 7) % 5) * 0.12;
-      m4.makeScale(s, s, s).setPosition(Math.sin(a) * r, y - 0.2, Math.cos(a) * r);
-      balls.setMatrixAt(bi, m4); balls.setColorAt(bi, col.setHex(BAUBLE[i % BAUBLE.length])); bi++;
-    }
-    balls.count = bi; balls.castShadow = true;
-    T.add(balls); fade.push([balls, 'opacity']);
-    // a garland of little lights winding up it
-    const NL = 420, pos = new Float32Array(NL * 3), cols = new Float32Array(NL * 3), base = [];
-    for (let i = 0; i < NL; i++) {
-      const t = i / NL, y = 1.6 + t * (H * 0.9 - 1.6), a = t * Math.PI * 2 * 7.5, r = reach(y) * 0.97 + 0.12;
-      pos[i * 3] = Math.sin(a) * r; pos[i * 3 + 1] = y; pos[i * 3 + 2] = Math.cos(a) * r;
-      const c = BULB[i % BULB.length]; base.push(c);
-      cols.set(c, i * 3);
-    }
-    const lg = new THREE.BufferGeometry();
-    lg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    lg.setAttribute('color', new THREE.BufferAttribute(cols, 3).setUsage(THREE.DynamicDrawUsage));
-    const lights = new THREE.Points(lg, new THREE.PointsMaterial({ size: 0.55, map: glow, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-    lights.userData.base = base; lights.frustumCulled = false;
-    T.add(lights); fade.push([lights, 'opacity']);
-    // the star on top: gold, shining
-    const shape = new THREE.Shape();
-    for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2, r = i % 2 ? 0.48 : 1.15; shape[i ? 'lineTo' : 'moveTo'](Math.sin(a) * r, Math.cos(a) * r); }
-    const starGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.28, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.06, bevelSegments: 1 });
-    starGeo.translate(0, 0, -0.14);
-    const star = new THREE.Mesh(starGeo, new THREE.MeshBasicMaterial({ color: 0xffd34a }));
-    star.position.y = H + 0.9;
-    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xffd36a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.85 }));
-    halo.scale.setScalar(5.5); halo.position.y = H + 0.9;
-    T.add(star, halo); fade.push([star, 'opacity'], [halo, 'opacity']);
-    group.add(T);
-    return { key: 'xmas-' + p.x.toFixed(0) + ',' + p.z.toFixed(0), xmas: true, swings: XMAS_SWINGS, x: p.x, y: T.position.y, z: p.z, sc: TREE_SC, rr: 0, g: T, fade, lights, star, halo, H,
+    const k = sc / TREE_SC; // (the small ones: fewer lights, smaller)
+    // a garland of little coloured lights winding up it, and white ones all over that sparkle
+    const lights = points(Math.round(420 * k + 60), (i, n) => { const t = i / n, y = 1.6 * k + t * (H * 0.9 - 1.6 * k), a = t * Math.PI * 2 * (star ? 7.5 : 4.5), r = reach(y) * 0.97 + 0.12; return [Math.sin(a) * r, y, Math.cos(a) * r, BULB[i % BULB.length]]; }, 0.55 * Math.max(0.6, k));
+    const sparkle = points(Math.round(320 * k + 50), (i, n) => { const y = 1.2 * k + (H * 0.93 - 1.2 * k) * Math.sqrt((i + 0.5) / n), a = i * 2.39996 + 0.7, r = reach(y) * (0.8 + ((i * 13) % 7) * 0.035); return [Math.sin(a) * r, y, Math.cos(a) * r, [1, 1, 1]]; }, 0.42 * Math.max(0.6, k));
+    sparkle.userData.sparkle = true;
+    T.add(lights, sparkle); fade.push([lights, 'opacity'], [sparkle, 'opacity']);
+    const rec = { key: 'xmas-' + p.x.toFixed(0) + ',' + p.z.toFixed(0), xmas: true, swings: XMAS_SWINGS, x: p.x, y: T.position.y, z: p.z, sc, rr: 0, g: T, fade, lights, sparkle, star: null, halo: null, H, reach, dressed: false,
       state: 'up', t: 0, hidden: false, busy: false, pose: (tr, ...a) => poseTree(tr, ...a), down: (tr) => down(tr) };
+    if (star) { // one gold star on top, shining
+      const shape = new THREE.Shape();
+      for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2, r = i % 2 ? 0.48 : 1.15; shape[i ? 'lineTo' : 'moveTo'](Math.sin(a) * r, Math.cos(a) * r); }
+      const starGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.28, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.06, bevelSegments: 1 });
+      starGeo.translate(0, 0, -0.14);
+      rec.star = new THREE.Mesh(starGeo, new THREE.MeshBasicMaterial({ color: 0xffd34a }));
+      rec.star.position.y = H + 0.9;
+      rec.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xffd36a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.85 }));
+      rec.halo.scale.setScalar(5.5); rec.halo.position.y = H + 0.9;
+      T.add(rec.star, rec.halo); fade.push([rec.star, 'opacity'], [rec.halo, 'opacity']);
+    }
+    group.add(T);
+    return rec;
+  }
+  /** a set of glowing dots: at(i, n) → [x, y, z, [r, g, b]] */
+  function points(n, at, size) {
+    const pos = new Float32Array(n * 3), cols = new Float32Array(n * 3), base = [];
+    for (let i = 0; i < n; i++) { const [x, y, z, c] = at(i, n); pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z; cols.set(c, i * 3); base.push(c); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(cols, 3).setUsage(THREE.DynamicDrawUsage));
+    const pts = new THREE.Points(g, new THREE.PointsMaterial({ size, map: glow, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    pts.userData.base = base; pts.frustumCulled = false;
+    return pts;
+  }
+  /** the glass baubles hung over its branches (once balls.glb is in): its twelve kinds, each an InstancedMesh */
+  function dress(tr) {
+    if (tr.dressed || !models || !models.has('balls')) return;
+    const src = models.make('balls', { raw: true });
+    if (!src) return;
+    tr.dressed = true;
+    const kinds = [];
+    src.traverse((o) => { if (o.isMesh) kinds.push(o); });
+    const k = tr.sc / TREE_SC, N = Math.round(132 * k + 18), per = Math.ceil(N / kinds.length);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sv = new THREE.Vector3();
+    kinds.forEach((o, j) => {
+      const mat = o.material.clone(); mat.transparent = false;
+      const im = new THREE.InstancedMesh(o.geometry, mat, per);
+      let c = 0;
+      for (let n = 0; n < per; n++) {
+        const i = j + n * kinds.length; if (i >= N) break;
+        const y = 2.2 * k + (tr.H * 0.86 - 2.2 * k) * Math.sqrt((i + 0.5) / N), a = i * 2.39996, r = tr.reach(y) * 0.9;
+        if (r < 0.4) continue;
+        const s = (4.2 + ((i * 7) % 5) * 0.5) * Math.max(0.55, k);
+        q.setFromAxisAngle(v.set(0, 1, 0), a * 1.3);
+        im.setMatrixAt(c++, m4.compose(v.set(Math.sin(a) * r, y - 0.3 * k, Math.cos(a) * r), q, sv.setScalar(s)));
+      }
+      im.count = c; im.castShadow = true; im.receiveShadow = true;
+      tr.g.add(im); tr.fade.push([im, 'opacity']);
+    });
   }
   /** felled (actions.js, once it lies still): it fades from there */
   function down(tr) { if (tr && tr.xmas) { tr.state = 'down'; tr.t = 0; tr.busy = false; } }
@@ -165,7 +180,7 @@ export function createXmasParty({ group, parts, partsOf, hubs }) {
     tr.g.visible = f > 0.01;
   }
 
-  /* ---------- the party round the fire (Kenney's pieces) ---------- */
+  /* ---------- the party round the fire ---------- */
   function put(g, key, x, z, opts, yaw = 0, y = null) {
     const m = models && models.make(key, opts);
     if (!m) return null;
@@ -175,116 +190,110 @@ export function createXmasParty({ group, parts, partsOf, hubs }) {
     g.add(m);
     return m;
   }
+  /** (lx, lz) in the frame of a thing at (x, z) turned yaw (its +z its front) → the world */
+  const toWorld = (x, z, yaw, lx, lz) => ({ x: x + lx * Math.cos(yaw) + lz * Math.sin(yaw), z: z - lx * Math.sin(yaw) + lz * Math.cos(yaw) });
   function buildParty(P) {
     const { hub: h, lay } = P, g = P.g, S = P.solids;
     const ring = (a, r) => ({ x: h.x + Math.sin(a) * r, z: h.z + Math.cos(a) * r });
     const face = (x, z, tx, tz) => Math.atan2(tx - x, tz - z);
-    // presents heaped round the tree's foot
-    const pk = ['present-a-cube', 'present-a-rectangle', 'present-a-round', 'present-b-cube', 'present-b-round'];
-    for (let i = 0; i < 16; i++) {
-      const a = i * 2.3999 + 0.4, r = 2.2 + (i % 3) * 0.55, x = lay.tree.x + Math.sin(a) * r, z = lay.tree.z + Math.cos(a) * r;
-      put(g, pk[i % pk.length], x, z, { fit: 'y', size: 0.55 + ((i * 5) % 4) * 0.12 }, a * 1.7);
+    const sl = lay.sleigh;
+    const clear = (x, z, r) => Math.hypot(x - lay.tree.x, z - lay.tree.z) > 7.5 + r && Math.hypot(x - sl.x, z - sl.z) > 4.5 + r && lay.small.every((p) => Math.hypot(x - p.x, z - p.z) > 2.6 + r) && dry(x, z);
+    // presents heaped round the tree's foot: four heaps, and single ones scattered further out
+    for (let i = 0; i < 4; i++) {
+      const a = i * (Math.PI / 2) + 0.5, x = lay.tree.x + Math.sin(a) * 2.3, z = lay.tree.z + Math.cos(a) * 2.3;
+      put(g, 'gifts', x, z, { pick: 'gift_extra', fit: 'x', size: 2.9 }, a + 2.4);
     }
-    // gingerbread folk by the tree, looking out at the fire
-    for (const [k, key] of [[-1, 'gingerbread-man'], [1, 'gingerbread-woman']]) {
-      const a = face(lay.tree.x, lay.tree.z, h.x, h.z) + k * 0.5, x = lay.tree.x + Math.sin(a) * 4.0, z = lay.tree.z + Math.cos(a) * 4.0;
-      put(g, key, x, z, { fit: 'y', size: 1.5 }, face(x, z, h.x, h.z));
-      S.push({ x, z, r: 0.35, top: Infinity });
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.3999 + 0.2, r = 3.6 + (i % 3) * 0.6, x = lay.tree.x + Math.sin(a) * r, z = lay.tree.z + Math.cos(a) * r;
+      put(g, 'gifts', x, z, { pick: 'gift_0' + (1 + (i % 4)), fit: 'y', size: 0.75 + ((i * 5) % 3) * 0.2 }, a * 1.7);
     }
-    // the sleigh, piled with presents, and its team: two pairs, Rudolph leading
-    const sl = lay.sleigh, dir = sl.a + Math.PI / 2; // along the ring
-    const fx = Math.sin(dir), fz = Math.cos(dir), sx = Math.cos(dir), sz = -Math.sin(dir);
-    const sled = put(g, 'sled-long', sl.x, sl.z, { fit: 'z', size: 3.2 }, dir);
-    if (sled) for (let i = 0; i < 6; i++) {
-      const u = -0.9 + (i % 3) * 0.75, v = (Math.floor(i / 3) - 0.5) * 0.55;
-      put(g, pk[i % pk.length], sl.x + fx * u + sx * v, sl.z + fz * u + sz * v, { fit: 'y', size: 0.5 + (i % 2) * 0.2 }, dir + i, ground(sl.x, sl.z) + 0.95 + (i % 2) * 0.05);
-    }
-    for (const u of [-1.1, 0, 1.1]) S.push({ x: sl.x + fx * u, z: sl.z + fz * u, r: 0.75, top: Infinity });
-    const team = [[2.7, -0.6], [2.7, 0.6], [4.6, -0.6], [4.6, 0.6], [6.5, 0]];
-    P.nose = [];
-    for (const [u, v] of team) {
-      const x = sl.x + fx * u + sx * v, z = sl.z + fz * u + sz * v;
-      const deer = put(g, 'reindeer', x, z, { fit: 'y', size: u > 6 ? 1.95 : 1.8 }, dir);
-      S.push({ x, z, r: 0.5, top: Infinity }, { x: x - fx * 0.5, z: z - fz * 0.5, r: 0.45, top: Infinity });
-      if (deer && u > 6) { // Rudolph's nose shines
-        const nose = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xff3a2a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-        nose.position.set(x + fx * 0.86, ground(x, z) + 1.28, z + fz * 0.86); nose.scale.setScalar(0.9);
-        g.add(nose); P.nose.push(nose);
-      }
-      // the reins back to the sleigh
-      const rein = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x - fx * 0.3, ground(x, z) + 1.0, z - fz * 0.3), new THREE.Vector3(sl.x + fx * 1.55 + sx * v * 0.4, ground(sl.x, sl.z) + 0.75, sl.z + fz * 1.55 + sz * v * 0.4)]);
-      g.add(new THREE.Line(rein, new THREE.LineBasicMaterial({ color: 0x8a2420 })));
-    }
-    // lamp posts round the plaza with strings of lights between them (clear of the tree and the sleigh)
+    // Santa's sleigh, full of presents, along the ring
+    const dir = sl.a + Math.PI / 2, fx = Math.sin(dir), fz = Math.cos(dir);
+    put(g, 'sleigh', sl.x, sl.z, { fit: 'x', size: 4.6 }, dir - Math.PI / 2);
+    for (const u of [-1.5, -0.5, 0.5, 1.5]) S.push({ x: sl.x + fx * u, z: sl.z + fz * u, r: 0.8, top: Infinity });
+    // the small firs' trunks
+    for (const p of lay.small) S.push({ x: p.x, z: p.z, r: 0.45, top: Infinity });
+    // street lights round the plaza with strings of lights between them (clear of the tree and the sleigh)
     const posts = [];
-    for (let i = 0; i < 10; i++) {
-      const a = h.face + 0.32 + (i / 10) * Math.PI * 2, p = ring(a, 10.5);
-      if (Math.hypot(p.x - lay.tree.x, p.z - lay.tree.z) < 8.5 || Math.hypot(p.x - sl.x, p.z - sl.z) < 8 || !dry(p.x, p.z)) { posts.push(null); continue; }
-      put(g, 'lantern', p.x, p.z, { fit: 'y', size: 3.1 }, face(p.x, p.z, h.x, h.z));
-      S.push({ x: p.x, z: p.z, r: 0.22, top: Infinity });
-      posts.push({ ...p, y: ground(p.x, p.z) + 2.75 });
+    for (let i = 0; i < 9; i++) {
+      const a = h.face + 0.35 + (i / 9) * Math.PI * 2, p = ring(a, 11);
+      if (!clear(p.x, p.z, 1)) { posts.push(null); continue; }
+      const yaw = face(p.x, p.z, h.x, h.z), lamp = put(g, 'light', p.x, p.z, { fit: 'y', size: 3.6 }, yaw);
+      S.push({ x: p.x, z: p.z, r: 0.25, top: Infinity });
+      posts.push({ ...p, y: ground(p.x, p.z) + 3.25 });
+      // its lamp glows warm (a soft halo where the lamp's glass is)
+      if (lamp) {
+        lamp.updateMatrixWorld(true);
+        const box = new THREE.Box3();
+        lamp.traverse((o) => { if (o.isMesh && o.material && o.material.emissiveMap) box.expandByObject(o); });
+        if (!box.isEmpty()) {
+          const c = box.getCenter(new THREE.Vector3());
+          const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xffd9a0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.75 }));
+          halo.position.copy(c); halo.position.y -= 0.05; halo.scale.setScalar(1.6);
+          g.add(halo); P.glows.push(halo);
+        }
+      }
     }
     const spans = [];
-    for (let i = 0; i < posts.length; i++) {
-      const a = posts[i], b = posts[(i + 1) % posts.length];
-      if (a && b) spans.push([a, b]);
-    }
+    for (let i = 0; i < posts.length; i++) { const a = posts[i], b = posts[(i + 1) % posts.length]; if (a && b) spans.push([a, b]); }
     if (spans.length) {
-      const PER = 22, n = spans.length * PER, pos = new Float32Array(n * 3), cols = new Float32Array(n * 3), base = [];
-      spans.forEach(([a, b], s) => {
-        for (let k = 0; k < PER; k++) {
-          const t = (k + 0.5) / PER, i = s * PER + k;
-          pos[i * 3] = a.x + (b.x - a.x) * t; pos[i * 3 + 2] = a.z + (b.z - a.z) * t;
-          pos[i * 3 + 1] = a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * 0.55; // the string sags between the posts
-          const c = BULB[i % BULB.length]; base.push(c); cols.set(c, i * 3);
-        }
-      });
-      const lg = new THREE.BufferGeometry();
-      lg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      lg.setAttribute('color', new THREE.BufferAttribute(cols, 3).setUsage(THREE.DynamicDrawUsage));
-      const pts = new THREE.Points(lg, new THREE.PointsMaterial({ size: 0.42, map: glow, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-      pts.userData.base = base; pts.frustumCulled = false;
-      g.add(pts); P.strings = pts;
-      // and the wire they hang from
+      const PER = 24, sag = (t) => Math.sin(t * Math.PI) * 0.6;
+      P.strings = points(spans.length * PER, (i) => {
+        const [a, b] = spans[Math.floor(i / PER)], t = ((i % PER) + 0.5) / PER;
+        return [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - sag(t), a.z + (b.z - a.z) * t, BULB[i % BULB.length]];
+      }, 0.42);
+      g.add(P.strings);
       const wire = [];
-      spans.forEach(([a, b]) => { for (let k = 0; k < 12; k++) { const t0 = k / 12, t1 = (k + 1) / 12; for (const t of [t0, t1]) wire.push(new THREE.Vector3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * 0.55 + 0.05, a.z + (b.z - a.z) * t)); } });
+      spans.forEach(([a, b]) => { for (let k = 0; k < 12; k++) for (const t of [k / 12, (k + 1) / 12]) wire.push(new THREE.Vector3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - sag(t) + 0.05, a.z + (b.z - a.z) * t)); });
       g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), new THREE.LineBasicMaterial({ color: 0x1e2a22 })));
     }
-    // candy canes along the ring, between the posts
-    for (let i = 0; i < 10; i++) {
-      const a = h.face + 0.32 + ((i + 0.5) / 10) * Math.PI * 2, p = ring(a, 8.2);
-      if (Math.hypot(p.x - lay.tree.x, p.z - lay.tree.z) < 7.5 || Math.hypot(p.x - sl.x, p.z - sl.z) < 7 || !dry(p.x, p.z) || Math.abs(Math.atan2(Math.sin(a - h.face), Math.cos(a - h.face))) < 0.4) continue;
-      put(g, i % 2 ? 'candy-cane-green' : 'candy-cane-red', p.x, p.z, { fit: 'y', size: 1.4 }, a + Math.PI / 2);
-      S.push({ x: p.x, z: p.z, r: 0.18, top: Infinity });
+    // candy canes along the ring, between the lights
+    for (let i = 0; i < 9; i++) {
+      const a = h.face + 0.35 + ((i + 0.5) / 9) * Math.PI * 2, p = ring(a, 8.4);
+      if (!clear(p.x, p.z, 0.5) || Math.abs(Math.atan2(Math.sin(a - h.face), Math.cos(a - h.face))) < 0.45) continue;
+      put(g, 'canes', p.x, p.z, { pick: 'cane_0' + (1 + (i % 6)), fit: 'y', size: 1.35 }, a + Math.PI / 2);
+      S.push({ x: p.x, z: p.z, r: 0.15, top: Infinity });
     }
-    // two nutcrackers keeping the way in (by the signpost), looking out
-    for (const k of [-1, 1]) {
-      const p = ring(h.face + k * 0.42, 6.0);
-      put(g, 'nutcracker', p.x, p.z, { fit: 'y', size: 2.2 }, h.face);
-      S.push({ x: p.x, z: p.z, r: 0.38, top: Infinity });
+    // gingerbread men about the plaza, here and there (the same spots every time)
+    for (let i = 0, n = 0; i < 40 && n < 6; i++) {
+      const a = hash(h.id, i) * Math.PI * 2, r = 5.8 + hash(h.id, i + 99) * 7.5, p = ring(a, r);
+      if (!clear(p.x, p.z, 0.6) || Math.abs(Math.atan2(Math.sin(a - h.face), Math.cos(a - h.face))) < 0.3 || Math.abs(Math.atan2(Math.sin(a - h.face - Math.PI), Math.cos(a - h.face - Math.PI))) < 1.6 && r < 6.5) continue;
+      put(g, 'ginger', p.x, p.z, { pick: 'ginger_' + 'abc'[n % 3], fit: 'y', size: 0.95 + hash(h.id, i + 7) * 0.3 }, face(p.x, p.z, h.x, h.z) + (hash(h.id, i + 3) - 0.5) * 1.2);
+      S.push({ x: p.x, z: p.z, r: 0.28, top: Infinity });
+      n++;
     }
-    // benches round the fire, facing it, on the far side from the way in
+    // red benches round the fire, facing it, on the far side from the way in — to sit on
     for (const da of [-1.05, 0, 1.05]) {
-      const a = h.face + Math.PI + da, p = ring(a, 4.6);
-      put(g, 'bench', p.x, p.z, { fit: 'x', size: 2.1 }, face(p.x, p.z, h.x, h.z));
-      const tx = Math.cos(face(p.x, p.z, h.x, h.z)), tz = -Math.sin(face(p.x, p.z, h.x, h.z));
-      for (const k of [-0.6, 0.6]) S.push({ x: p.x + tx * k, z: p.z + tz * k, r: 0.38, top: 0.5 });
+      const a = h.face + Math.PI + da, p = ring(a, 4.9), yaw = face(p.x, p.z, h.x, h.z);
+      put(g, 'bench', p.x, p.z, { fit: 'x', size: BENCH.size }, yaw);
+      const b = { id: P.benches.length, solids: BENCH.solid.map(([lx, lz]) => ({ ...toWorld(p.x, p.z, yaw, lx, lz), r: 0.36, top: Infinity })) };
+      P.benches.push(b);
+      for (const [lx, lz] of BENCH.spots) P.seats.push({ ...toWorld(p.x, p.z, yaw, lx, lz), face: yaw, y: BENCH.seat, bench: b });
     }
     for (const s of S) if (s.top !== Infinity) s.top += ground(s.x, s.z); // (heights above the ground → in the world)
     P.built = true;
   }
+  const hash = (id, i) => { let x = Math.sin((id.length * 131 + id.charCodeAt(id.length - 1) * 17 + i * 12.9898) * 43758.5453); return x - Math.floor(x); };
 
+  /* ---------- sitting on a bench (the button by it; the stick stands you up) ---------- */
+  const STAND = { drop: 0, back: 0, lean: 0, twist: 0, legL: 0, legR: 0, kneeL: 0.04, kneeR: 0.04, armLX: 0, armRX: 0, armLZ: -0.06, armRZ: 0.06, elbowL: -0.2, elbowR: -0.2 };
+  /** hips on the seat (the poses' 0.93 m hip height), thighs level, shins down (as on the house's chairs, cabin.js) */
+  const SEATED = (seat) => ({ ...STAND, drop: seat + 0.06 - 0.93, back: -0.12, lean: -0.08, legL: -1.5, legR: -1.42, kneeL: 1.48, kneeR: 1.38,
+    armLX: -0.5, armRX: -0.45, armLZ: 0.16, armRZ: -0.16, elbowL: -0.7, elbowR: -0.65, headX: 0.06 });
+  const mix = (a, b, k) => { const o = {}; for (const c in b) o[c] = (a[c] || 0) + (b[c] - (a[c] || 0)) * k; return o; };
+  let seated = null; // { seat, from, t }
   function ensure(h) {
     let P = parties.get(h.id);
     if (!P) {
       const g = new THREE.Group();
       group.add(g);
       const lay = layout(h);
-      P = { hub: h, lay, g, solids: [], tree: null, built: false, nose: [], strings: null, trunk: { x: lay.tree.x, z: lay.tree.z, r: 1.0, top: Infinity } };
+      P = { hub: h, lay, g, solids: [], benches: [], seats: [], glows: [], tree: null, small: [], built: false, strings: null, trunk: { x: lay.tree.x, z: lay.tree.z, r: 1.0, top: Infinity } };
       parties.set(h.id, P);
     }
-    if (!P.tree && parts('fir_leaves')) P.tree = buildTree(P.lay.tree);
-    if (!P.built && models && models.has(FILES[0]) && models.has('lantern') && models.has('bench') && models.has('nutcracker')) buildParty(P);
+    if (!P.tree && parts('fir_leaves')) { P.tree = buildTree(P.lay.tree); P.small = P.lay.small.map((p) => buildTree(p, SMALL_SC, false)); }
+    if (P.tree) for (const tr of [P.tree, ...P.small]) dress(tr);
+    if (!P.built && models && FILES.every((f) => models.has(f))) buildParty(P);
     return P;
   }
 
@@ -295,6 +304,17 @@ export function createXmasParty({ group, parts, partsOf, hubs }) {
     for (let i = 0; i < base.length; i++) {
       const w = 0.45 + 0.55 * Math.max(0, Math.sin(t * (1.3 + (i % 5) * 0.37) + i * 1.7)) * k;
       c.setXYZ(i, base[i][0] * w, base[i][1] * w, base[i][2] * w);
+    }
+    c.needsUpdate = true;
+  }
+
+  /** the white lights sparkle: each one dim, then a quick bright flash now and then */
+  function sparkle(pts, t) {
+    if (!pts) return;
+    const c = pts.geometry.attributes.color;
+    for (let i = 0; i < c.count; i++) {
+      const f = Math.sin(t * (2.3 + (i % 7) * 0.41) + i * 2.17), w = 0.18 + 0.95 * Math.pow(Math.max(0, f), 10);
+      c.setXYZ(i, w, w, w * 0.96);
     }
     c.needsUpdate = true;
   }
@@ -318,13 +338,14 @@ export function createXmasParty({ group, parts, partsOf, hubs }) {
         if (Math.abs(P.hub.x - x) > 60 || Math.abs(P.hub.z - z) > 60) continue;
         if (P.tree && P.tree.state === 'up') out.push(P.trunk);
         for (const s of P.solids) out.push(s);
+        for (const b of P.benches) if (!seated || seated.seat.bench !== b) for (const s of b.solids) out.push(s);
       }
       return out;
     },
     /** where the land's own trees make room: [x, z, r] */
     clearings() {
       const out = [];
-      for (const h of hubs()) { const L = layout(h); out.push([h.x, h.z, 14], [L.tree.x, L.tree.z, 10], [L.sleigh.x, L.sleigh.z, 8]); }
+      for (const h of hubs()) { const L = layout(h); out.push([h.x, h.z, 14], [L.tree.x, L.tree.z, 10], [L.sleigh.x, L.sleigh.z, 8], ...L.small.map((p) => [p.x, p.z, 4])); }
       return out;
     },
     /** a chopped tree is down: it fades away, then grows back */
@@ -354,18 +375,41 @@ export function createXmasParty({ group, parts, partsOf, hubs }) {
             if (tr.t >= REGROW) { tr.state = 'up'; tr.hidden = false; poseTree(tr, 0); setFade(tr, 1); }
           }
           if (d < 120 && tr.g.visible) {
-            twinkle(tr.lights, t, tr.state === 'up' ? 1 : 0.5);
+            twinkle(tr.lights, t, tr.state === 'up' ? 1 : 0.5); sparkle(tr.sparkle, t);
             const s = 1 + Math.sin(t * 2.1) * 0.08; tr.halo.scale.setScalar(5.5 * s); tr.star.rotation.y = Math.sin(t * 0.6) * 0.35;
           }
         }
         if (d < 120) {
+          for (const tr of P.small) { twinkle(tr.lights, t + 3); sparkle(tr.sparkle, t + 5); }
           twinkle(P.strings, t * 0.8);
-          for (const n of P.nose) n.material.opacity = 0.65 + 0.35 * Math.sin(t * 3.2);
+          for (let i = 0; i < P.glows.length; i++) P.glows[i].material.opacity = 0.62 + 0.1 * Math.sin(t * 1.7 + i);
         }
       }
       if (!started && models && hubs().some((h) => Math.hypot(h.x - px, h.z - pz) < NEAR + 100)) { started = true; models.start(); }
     },
     down,
-    get debug() { return [...parties.values()].map((P) => ({ id: P.hub.id, tree: P.tree && { state: P.tree.state, x: +P.tree.x.toFixed(1), z: +P.tree.z.toFixed(1), H: +P.tree.H.toFixed(1) }, built: P.built, solids: P.solids.length })); },
+    /** the nearest free bench seat within r of (x, z), or null */
+    nearestSeat(x, z, r) {
+      let best = null, bd = r * r;
+      for (const P of parties.values()) for (const s of P.seats) { const d = (s.x - x) ** 2 + (s.z - z) ** 2; if (d < bd) { bd = d; best = s; } }
+      return best;
+    },
+    /** sit down on a bench seat (from where you stand: a step to it, turned to its front) */
+    sit(seat, P) { seated = { seat, from: { x: P.x, z: P.z, face: P.face }, t: 0 }; P.vx = P.vz = 0; },
+    stand() { seated = null; },
+    get seated() { return !!seated; },
+    /** each frame while sitting: where you are, and the pose on the bench */
+    seatPose(dt, P) {
+      if (!seated) return null;
+      const a = seated, s = a.seat;
+      a.t += dt;
+      const k = ease(a.t / 0.6);
+      P.x = a.from.x + (s.x - a.from.x) * k; P.z = a.from.z + (s.z - a.from.z) * k;
+      let df = s.face - a.from.face; df = Math.atan2(Math.sin(df), Math.cos(df));
+      P.face = a.from.face + df * k; P.vx = P.vz = 0;
+      const o = mix(STAND, SEATED(s.y), k); o.lean += Math.sin(a.t * 1.3) * 0.02 * k;
+      return o;
+    },
+    get debug() { return [...parties.values()].map((P) => ({ id: P.hub.id, sleigh: [+P.lay.sleigh.x.toFixed(1), +P.lay.sleigh.z.toFixed(1)], seats: P.seats.length, tree: P.tree && { state: P.tree.state, x: +P.tree.x.toFixed(1), z: +P.tree.z.toFixed(1), H: +P.tree.H.toFixed(1) }, built: P.built, solids: P.solids.length })); },
   };
 }

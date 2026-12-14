@@ -319,7 +319,7 @@ export function createSeasons(scene, world, start = null) {
       // (the tree itself, four times the size, dressed, and the party round the fire: xmasParty.js)
       for (let k = 0; k < 8; k++) {
         const a = h.face + 1.1 + k * 0.6;
-        const b = a + 0.9, mx = h.x + Math.sin(b) * 6, mz = h.z + Math.cos(b) * 6;
+        const b = h.face - 1.3 - k * 0.25, mx = h.x + Math.sin(b) * 6.5, mz = h.z + Math.cos(b) * 6.5; // (clear of the benches round the fire)
         if (!dry(mx, mz) || slope(mx, mz) > 0.25) continue;
         decor.push({ kind: 'snowman', x: mx, z: mz, y: ground(mx, mz) - 0.06, sc: 1.05, yaw: Math.atan2(h.x - mx, h.z - mz), r: 0.45 }); solids.push({ x: mx, z: mz, r: 0.45 }); hideAround.push([mx, mz, 3]);
         break;
@@ -340,7 +340,7 @@ export function createSeasons(scene, world, start = null) {
     }
   })();
   // the plazas' Christmas party (their trees are drawn there, not in the pools below)
-  const party = winterZone().r ? createXmasParty({ group, parts: (n) => (built ? parts[n] || null : null), partsOf, hubs: meetingCamps }) : null;
+  const party = winterZone().r ? createXmasParty({ group, parts: (n) => (built ? parts[n] || null : null), hubs: meetingCamps }) : null;
   if (party) for (const c of party.clearings()) hideAround.push(c);
   const zoneAt2 = (Z, x, z) => (Z.r ? 1 - sstep(Z.r * 0.62, Z.r, Math.hypot(x - Z.x, z - Z.z)) : 0);
   const winterNear = (px, pz) => besideWinter(px, pz, TREE_SIGHT + 100);
