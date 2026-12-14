@@ -28,6 +28,7 @@ export function createPhysics(world, fires) {
   let hulls = null; // () => [{x, z, r}]: raft hulls you walk into but cannot stand on
   let statics = null; // () => [{x, z, r, top}]: fixed walls (mine walls, door posts)
   let ceilings = null; // (x, z) => the underside of a roof over here (world y), or Infinity
+  let roofs = null; // (x, z) => the roofs over here as slabs: [{ under, top }] (world y)
   let indoors = null; // () => the walls of a room you are inside (and nothing of the world outside), or null
 
   /**
@@ -79,6 +80,9 @@ export function createPhysics(world, fires) {
     setStatics(fn) { statics = fn; },
     /** roofs to bump your head on: a function (x, z) → the height of the roof's underside there, or Infinity */
     setCeilings(fn) { ceilings = fn; },
+    /** roofs as slabs: a function (x, z) → [{ under, top }]. Nobody goes into one from the side (a jump at the eaves
+     *  stops at their edge instead of passing into the roof), and from above you land and stand on it */
+    setRoofs(fn) { roofs = fn; },
     /** a room of its own (the cabin's): a function returning its walls while you are in it, else null — the world outside is skipped */
     setIndoors(fn) { indoors = fn; },
     jump(P) {
@@ -137,11 +141,19 @@ export function createPhysics(world, fires) {
         P.vz -= (gz / grade) * s;
       }
 
+      const px = P.x, pz = P.z;
       P.x += P.vx * dt;
       P.z += P.vz * dt;
       const support = collide(P);
       collideHulls(P);
-      const ground = Math.max(h(P.x, P.z), support);
+      let onRoof = -Infinity;
+      if (roofs && !(indoors && indoors())) {
+        // in a roof's slab, side on: back to where you were (and stopped against it) — unless you were in it already
+        const inSlab = (x, z) => roofs(x, z).some((r) => P.y < r.top - 0.35 && P.y + HEAD > r.under + 0.02);
+        if (inSlab(P.x, P.z) && !inSlab(px, pz)) { P.x = px; P.z = pz; P.vx = P.vz = 0; }
+        for (const r of roofs(P.x, P.z)) if (P.y >= r.top - 0.35) onRoof = Math.max(onRoof, r.top); // up on it (or coming down onto it)
+      }
+      const ground = Math.max(h(P.x, P.z), support, onRoof);
 
       if (ground < SWIM_DEPTH && P.y < SWIM_Y + 0.6) {
         // buoyancy: a damped spring toward the surface gives a natural bob
