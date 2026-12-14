@@ -1921,6 +1921,16 @@ body.watching.scoping #ctxBtn{visibility:hidden} /* the spyglass's own Step back
 .cr-part-rand{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid var(--line-2);background:transparent;color:var(--ink);font-size:12.5px;cursor:pointer;flex:none}
 .cr-part-rand svg{width:15px;height:15px;transition:transform .3s}
 .cr-part-rand:active svg{transform:rotate(90deg)}
+/* the creator's first step: the body (남 / 여), two big choices, and the small labels over a list's groups */
+.cr-body{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cr-bd{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 8px 12px;border:1px solid var(--line);border-radius:0;background:rgba(255,255,255,.05);color:var(--ink-2);font:inherit;cursor:pointer;transition:transform .12s ease,background-color .15s,border-color .15s}
+.cr-bd svg{width:40px;height:52px}
+.cr-bd b{font:400 17px/1 var(--display);color:var(--ink)}
+.cr-bd[aria-pressed="true"]{background:rgba(242,181,60,.22);border-color:var(--amber);color:#fff}
+.cr-bd:active{transform:scale(.96)}
+.cr-note{margin:10px 0 0;font-size:12.5px;color:var(--ink-2)}
+.cr-group{margin:10px 0 6px;font-size:11.5px;color:var(--ink-2);letter-spacing:.02em}
+.cr-group:first-child{margin-top:0}
 #crBody{--fade-t:0px;--fade-b:0px;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 var(--fade-t),#000 calc(100% - var(--fade-b)),transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 var(--fade-t),#000 calc(100% - var(--fade-b)),transparent 100%)}
 #crBody.fade-t{--fade-t:22px}
 #crBody.fade-b{--fade-b:30px}

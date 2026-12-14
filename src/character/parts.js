@@ -1,27 +1,139 @@
 // Customisable hiker (feature-animation style, ~3.7 heads), as pure distance fields.
 // Every slot (eyes, iris, hair, hat, top, bottom, shoes, accessories) is chosen and
 // coloured on its own. No three.js here: the worker meshes these shapes off the main thread.
+//
+// ───────────── Adding a hairstyle or a garment (read this first) ─────────────
+// There are two bodies (BODIES below): 'm' (the hiker as it always was) and 'f'. A catalog entry (HAIR, HATS,
+// TOPS, BOTTOMS, SHOES, ACCESSORIES) is for both bodies unless it says otherwise:
+//     HAIR.wolfcut = { name: 'Wolf cut' }                 // shared (공용): offered to both bodies
+//     HAIR.pixie   = { name: 'Pixie', body: 'f' }         // only in the 'f' list (여)
+//     TOPS.blazer  = { name: 'Blazer', body: 'm', ... }   // only in the 'm' list (남)
+// The creator lists a body's own entries first, then the shared ones (forBody / byBody below); the random looks
+// draw from the same lists. A saved look may still wear an entry of the other body (sanitize keeps any key that
+// exists): the body tag only decides what is offered.
+//  1. Shape: hair goes in HAIR_SDF[key], a hat in HAT_SDF[key]; a top is makeTop(g, K) options, a bottom
+//     makeBottom(g, K) options (add a new option there rather than a new function when you can).
+//  2. Garment and accessory shapes take the body kit K (kit(body): ARM/LEG landmarks, torsoBody, armBody,
+//     bothLegs, seat, …) instead of fixed numbers, so the same garment fits both bodies: build a top from
+//     K.torsoBody / K.armBody, trousers round K.L0 / K.L1 and K.seat. Write heights on the m body (model metres:
+//     ankle 0.088, hip 0.42, neck 0.74, head pivot 0.88); partShape squeezes them to the f body's height itself.
+//     Hair and hats sit on the head, which is the same on both bodies (it only rides lower on 'f').
+//  3. Name: the English name in the catalog, its Korean in src/i18n/ko.js.
+//  4. Older apps (1.1.1 and before) also draw your look: a key they don't know falls back to their default
+//     (sanitize), so a new entry never breaks them; never rename or remove an existing key.
+//  5. Look at it on both bodies, standing and in motion (walk, run, swim, the grapple, fishing, sitting).
+//     tools/body-test.mjs checks that every entry bakes on both bodies.
 import { cone, ellipsoid, roundBox, smin, smax } from './sculpt.js';
 
 const cl = (v, a, b) => (v < a ? a : v > b ? b : v);
+const has = (T, k) => typeof k === 'string' && Object.hasOwn(T, k);
 
-/* ================= skeleton landmarks (rest pose, model metres) ================= */
-export const ARM = (s) => ({ sh: [s * 0.13, 0.672, 0], el: [s * 0.162, 0.53, -0.012], wr: [s * 0.176, 0.385, 0.008] });
-export const LEG = (s) => ({ hip: [s * 0.058, 0.42, 0], kn: [s * 0.064, 0.23, 0.008], an: [s * 0.068, 0.088, 0] });
-export const HEAD_PIVOT = [0, 0.88, 0];
+/* ================= bodies =================
+   'm' is the hiker as it always was: a look saved without a body, and anyone on an older app, is drawn on it.
+   'f' (from the lookbook: the same cute build) is narrower across the shoulders and ribs, in at the waist and out
+   at the hips, with slimmer arms, calves and hands, smaller feet, and a little shorter (legs and trunk; the head
+   is the same one, riding lower). Numbers are model metres on the m body's heights; tall squeezes them after. */
+export const BODIES = {
+  m: {
+    name: 'Male',
+    chest: { c: [0, 0.61, 0], r: [0.105, 0.13, 0.074] },
+    waist: { c: [0, 0.47, 0], r: [0.1, 0.08, 0.074] },
+    shoulder: { x: 0.112, y: 0.668, r: [0.034, 0.026] }, // sloped line from the neck to the arm
+    arm: { sh: [0.13, 0.672, 0], el: [0.162, 0.53, -0.012], wr: [0.176, 0.385, 0.008], r: [0.027, 0.024, 0.023, 0.019], seg: 0.138 },
+    leg: { hip: [0.058, 0.42, 0], kn: [0.064, 0.23, 0.008], an: [0.068, 0.088, 0], r: [0.046, 0.03, 0.03, 0.021] },
+    hand: 1, foot: 1,
+    seat: [0.112, 0.07, 0.086], seatY: 0.43, // the trousers' seat round the hips (makeBottom; radii, height); its width sizes the skirt
+    tall: [1, 1], // legs (ankle → hip), trunk (hip → neck)
+    wide: null, // accessories on the trunk (straps, belts, the sling) as drawn
+  },
+  f: {
+    name: 'Female',
+    chest: { c: [0, 0.615, 0], r: [0.093, 0.122, 0.07] },
+    bust: { c: [0.04, 0.588, 0.03], r: [0.041, 0.038, 0.042], k: 0.035 },
+    waist: { c: [0, 0.485, 0], r: [0.08, 0.072, 0.066] },
+    hips: { c: [0, 0.44, 0], r: [0.092, 0.05, 0.064], k: 0.04 }, // (ends where m's trunk does, inside the trousers' seat: the seat draws the hip line)
+    shoulder: { x: 0.092, y: 0.674, r: [0.03, 0.022] },
+    arm: { sh: [0.11, 0.676, 0], el: [0.139, 0.536, -0.014], wr: [0.162, 0.394, 0.01], r: [0.0235, 0.021, 0.0205, 0.0165], seg: 0.118 },
+    leg: { hip: [0.062, 0.42, 0], kn: [0.06, 0.232, 0.008], an: [0.063, 0.088, 0], r: [0.049, 0.0295, 0.0295, 0.0195] },
+    hand: 0.93, foot: 0.93,
+    seat: [0.12, 0.062, 0.09], seatY: 0.423, // (lower and flatter on top: it narrows with her waist instead of standing out round it)
+    tall: [0.955, 0.94],
+    // straps and belts on the trunk: across, as a share of the m body's (by height on the m body)
+    wide: [[0.38, 1.05], [0.43, 1.03], [0.47, 0.9], [0.55, 0.88], [0.62, 0.9], [0.68, 0.88], [0.8, 0.88]],
+  },
+};
+export const BODY_KEYS = Object.keys(BODIES);
+export const DEFAULT_BODY = 'm';
 
-/* ================= body ================= */
-function torsoBody(x, y, z) {
-  let d = ellipsoid(x, y, z, [0, 0.61, 0], [0.105, 0.13, 0.074]);
-  d = smin(d, ellipsoid(x, y, z, [0, 0.47, 0], [0.1, 0.08, 0.074]), 0.05);
-  // sloped shoulder line rather than a bar across the top
-  for (const s of [-1, 1]) d = smin(d, cone(x, y, z, [0, 0.72, -0.005], [s * 0.112, 0.668, -0.005], 0.034, 0.026), 0.05);
-  return d;
+/** the keys of a catalog this body is offered: its own (body: key) and the shared ones (no body) */
+export const forBody = (cat, body) => Object.keys(cat).filter((k) => !cat[k].body || cat[k].body === body);
+/** a catalog for this body in the creator's groups: { own: its own keys, shared: keys for both bodies } */
+export const byBody = (cat, body) => ({ own: Object.keys(cat).filter((k) => cat[k].body === body), shared: Object.keys(cat).filter((k) => !cat[k].body) });
+
+/* ================= body kits: landmarks and the body's own shapes, one per body ================= */
+const KITS = {};
+const lerpTable = (t, y) => { // piecewise-linear through [y, v] pairs, flat past the ends
+  if (y <= t[0][0]) return t[0][1];
+  for (let i = 1; i < t.length; i++) if (y <= t[i][0]) { const [y0, v0] = t[i - 1], [y1, v1] = t[i]; return v0 + (v1 - v0) * (y - y0) / (y1 - y0); }
+  return t[t.length - 1][1];
+};
+const ANKLE = 0.088, HIP = 0.42, NECK = 0.74;
+export function kit(key) {
+  key = has(BODIES, key) ? key : DEFAULT_BODY;
+  if (KITS[key]) return KITS[key];
+  const B = BODIES[key], A = B.arm, G = B.leg;
+  /* skeleton landmarks (rest pose, model metres, on the m body's heights) */
+  const ARM = (s) => ({ sh: [s * A.sh[0], A.sh[1], A.sh[2]], el: [s * A.el[0], A.el[1], A.el[2]], wr: [s * A.wr[0], A.wr[1], A.wr[2]] });
+  const LEG = (s) => ({ hip: [s * G.hip[0], G.hip[1], G.hip[2]], kn: [s * G.kn[0], G.kn[1], G.kn[2]], an: [s * G.an[0], G.an[1], G.an[2]] });
+  const SH0 = [0, 0.72, -0.005];
+  function torsoBody(x, y, z) {
+    let d = ellipsoid(x, y, z, B.chest.c, B.chest.r);
+    d = smin(d, ellipsoid(x, y, z, B.waist.c, B.waist.r), 0.05);
+    if (B.hips) d = smin(d, ellipsoid(x, y, z, B.hips.c, B.hips.r), B.hips.k);
+    if (B.bust) for (const s of [-1, 1]) d = smin(d, ellipsoid(x, y, z, [s * B.bust.c[0], B.bust.c[1], B.bust.c[2]], B.bust.r), B.bust.k);
+    // sloped shoulder line rather than a bar across the top
+    for (const s of [-1, 1]) d = smin(d, cone(x, y, z, SH0, [s * B.shoulder.x, B.shoulder.y, -0.005], B.shoulder.r[0], B.shoulder.r[1]), 0.05);
+    return d;
+  }
+  const armBody = (x, y, z, a) => smin(cone(x, y, z, a.sh, a.el, A.r[0], A.r[1]), cone(x, y, z, a.el, a.wr, A.r[2], A.r[3]), 0.02);
+  const legBody = (x, y, z, l) => smin(cone(x, y, z, l.hip, l.kn, G.r[0], G.r[1]), cone(x, y, z, l.kn, l.an, G.r[2], G.r[3]), 0.025);
+  const L0 = LEG(-1), L1 = LEG(1);
+  const bothLegs = (x, y, z) => Math.min(legBody(x, y, z, L0), legBody(x, y, z, L1));
+  const W0 = ARM(-1).wr, W1 = ARM(1).wr, hs = B.hand;
+  /** relaxed hand hanging at the side: palm toward the body, fingers loosely curled */
+  function hand(x, y, z, s) {
+    const w = s < 0 ? W0 : W1;
+    const lx = (x - w[0]) * s / hs, ly = (y - w[1]) / hs, lz = (z - w[2]) / hs; // lx > 0 = away from the body
+    let d = roundBox(lx, ly, lz, [0.002, -0.036, 0.004], [0.011, 0.03, 0.025], 0.01); // palm
+    for (const [fz, len] of FINGERS) {
+      const base = [0.0, -0.062, fz + 0.004], mid = [-0.003, -0.062 - len * 0.6, fz + 0.006], tip = [-0.011, -0.062 - len, fz + 0.005];
+      d = smin(d, smin(cone(lx, ly, lz, base, mid, 0.0072, 0.0064), cone(lx, ly, lz, mid, tip, 0.0064, 0.0055), 0.004), 0.005);
+    }
+    d = smin(d, smin(cone(lx, ly, lz, [-0.006, -0.018, 0.024], [-0.012, -0.04, 0.034], 0.0085, 0.0075),
+      cone(lx, ly, lz, [-0.012, -0.04, 0.034], [-0.016, -0.058, 0.036], 0.0075, 0.0062), 0.004), 0.006); // thumb
+    return smin(d, cone(lx, ly, lz, [0, 0.015, 0], [0, -0.012, 0.003], 0.02, 0.019), 0.012) * hs; // wrist
+  }
+  /* height: the m body's heights squeezed — legs between the ankle and the hip, the trunk up to the neck; above
+     the neck all is only lifted (the head keeps its shape). Y: m height → this body's; Yinv: back. */
+  const [tl, tt] = B.tall, yHip = ANKLE + (HIP - ANKLE) * tl, yNeck = yHip + (NECK - HIP) * tt, lift = yNeck - NECK;
+  const flat = tl === 1 && tt === 1;
+  const Y = flat ? (y) => y : (y) => (y <= ANKLE ? y : y <= HIP ? ANKLE + (y - ANKLE) * tl : y <= NECK ? yHip + (y - HIP) * tt : y + lift);
+  const Yinv = flat ? (y) => y : (y) => (y <= ANKLE ? y : y <= yHip ? ANKLE + (y - ANKLE) / tl : y <= yNeck ? HIP + (y - yHip) / tt : y - lift);
+  const wide = B.wide ? (y) => lerpTable(B.wide, y) : null;
+  return (KITS[key] = {
+    key, B, ARM, LEG, L0, L1, torsoBody, armBody, legBody, bothLegs, hand,
+    hands: (x, y, z) => Math.min(hand(x, y, z, -1), hand(x, y, z, 1)),
+    seat: B.seat, foot: B.foot, Y, Yinv, flat, wide,
+    /** the head's pivot on this body (the head bone) */
+    HEAD_PIVOT: [0, Y(0.88), 0],
+  });
 }
-const armBody = (x, y, z, a) => smin(cone(x, y, z, a.sh, a.el, 0.027, 0.024), cone(x, y, z, a.el, a.wr, 0.023, 0.019), 0.02);
-const legBody = (x, y, z, l) => smin(cone(x, y, z, l.hip, l.kn, 0.046, 0.03), cone(x, y, z, l.kn, l.an, 0.03, 0.021), 0.025);
-const L0 = LEG(-1), L1 = LEG(1);
-const bothLegs = (x, y, z) => Math.min(legBody(x, y, z, L0), legBody(x, y, z, L1));
+const FINGERS = [[-0.017, 0.038], [-0.006, 0.044], [0.006, 0.042], [0.017, 0.036]];
+
+/* the m body's landmarks, as they always were (rig.js and the tools read these) */
+export const ARM = (s) => kit('m').ARM(s);
+export const LEG = (s) => kit('m').LEG(s);
+export const HEAD_PIVOT = [0, 0.88, 0];
 
 const HC = [0, 1.02, 0.01];
 function head(x, y, z) {
@@ -37,33 +149,18 @@ function head(x, y, z) {
   }
   return smin(d, cone(x, y, z, [0, 0.7, -0.01], [0, 0.88, -0.005], 0.041, 0.044), 0.03); // neck
 }
-/** relaxed hand hanging at the side: palm toward the body, fingers loosely curled */
-function hand(x, y, z, s) {
-  const w = ARM(s).wr;
-  const lx = (x - w[0]) * s, ly = y - w[1], lz = z - w[2]; // lx > 0 = away from the body
-  let d = roundBox(lx, ly, lz, [0.002, -0.036, 0.004], [0.011, 0.03, 0.025], 0.01); // palm
-  const fingers = [[-0.017, 0.038], [-0.006, 0.044], [0.006, 0.042], [0.017, 0.036]];
-  for (const [fz, len] of fingers) {
-    const base = [0.0, -0.062, fz + 0.004], mid = [-0.003, -0.062 - len * 0.6, fz + 0.006], tip = [-0.011, -0.062 - len, fz + 0.005];
-    d = smin(d, smin(cone(lx, ly, lz, base, mid, 0.0072, 0.0064), cone(lx, ly, lz, mid, tip, 0.0064, 0.0055), 0.004), 0.005);
-  }
-  d = smin(d, smin(cone(lx, ly, lz, [-0.006, -0.018, 0.024], [-0.012, -0.04, 0.034], 0.0085, 0.0075),
-    cone(lx, ly, lz, [-0.012, -0.04, 0.034], [-0.016, -0.058, 0.036], 0.0075, 0.0062), 0.004), 0.006); // thumb
-  return smin(d, cone(lx, ly, lz, [0, 0.015, 0], [0, -0.012, 0.003], 0.02, 0.019), 0.012); // wrist
-}
-const hands = (x, y, z) => Math.min(hand(x, y, z, -1), hand(x, y, z, 1));
 
-/* ================= garments ================= */
+/* ================= garments (each takes the body kit K, so it fits both bodies) ================= */
 const tmp = {};
-function makeTop(o) {
+function makeTop(o, K) {
   const loose = o.loose ?? 0.022, hem = o.hem ?? 0.39;
-  const arms = [ARM(-1), ARM(1)];
+  const arms = [K.ARM(-1), K.ARM(1)], { torsoBody, armBody } = K, hoodX = 0.1 * (K.B.shoulder.x / 0.112);
   return (x, y, z) => {
     let d = torsoBody(x, y, z) - loose;
     if (o.crinkle) d -= 0.0028 * Math.sin(x * 150 + y * 95) * Math.sin(z * 130 - y * 70);
     d -= 0.003 * Math.sin(y * 85 + Math.abs(x) * 25) * cl((0.55 - y) * 8, 0, 1); // folds at the waist
     if (o.cinch) d += 0.013 * Math.exp(-((y - hem - 0.014) ** 2) / 0.00025); // elastic hem
-    if (o.hood !== 'none') d = smin(d, ellipsoid(x, y, z, [0, 0.745, -0.062], [0.1, 0.045, 0.06]), 0.03); // hood roll
+    if (o.hood !== 'none') d = smin(d, ellipsoid(x, y, z, [0, 0.745, -0.062], [hoodX, 0.045, 0.06]), 0.03); // hood roll
     if (o.collar !== false) d = smin(d, smax(Math.abs(cone(x, y, z, [0, 0.69, 0], [0, 0.785, -0.005], 0.066, 0.056)) - 0.012, Math.max(0.69 - y, y - 0.785), 0.006), 0.02);
     for (const a of arms) {
       let sl = armBody(x, y, z, a) - (o.sleeve ?? 0.014);
@@ -85,9 +182,10 @@ const ZONES = {
   block: [(x, y) => 0.625 - y, (x, y) => smax(Math.abs(y - 0.47) - 0.04, 0.13 - Math.abs(x), 0.005)],
 };
 
-function makeBottom(o) {
+function makeBottom(o, K) {
+  const { L0, L1, seat } = K, po = seat[0] - 0.112, SC = [0, K.B.seatY, 0]; // pockets move out with the seat
   return (x, y, z) => {
-    let d = ellipsoid(x, y, z, [0, 0.43, 0], [0.112, 0.07, 0.086]);
+    let d = ellipsoid(x, y, z, SC, seat);
     for (const s of [-1, 1]) {
       const l = s < 0 ? L0 : L1;
       let g;
@@ -102,8 +200,8 @@ function makeBottom(o) {
       }
       if (o.cargo) {
         const py = o.type === 'shorts' ? 0.33 : 0.27;
-        g = smin(g, roundBox(x, y, z, [s * (o.type === 'shorts' ? 0.124 : 0.118), py, 0.0], [0.013, 0.042, 0.04], 0.012), 0.012);
-        g = smin(g, roundBox(x, y, z, [s * (o.type === 'shorts' ? 0.13 : 0.125), py + 0.046, 0.0], [0.009, 0.008, 0.043], 0.005), 0.005);
+        g = smin(g, roundBox(x, y, z, [s * ((o.type === 'shorts' ? 0.124 : 0.118) + po), py, 0.0], [0.013, 0.042, 0.04], 0.012), 0.012);
+        g = smin(g, roundBox(x, y, z, [s * ((o.type === 'shorts' ? 0.13 : 0.125) + po), py + 0.046, 0.0], [0.009, 0.008, 0.043], 0.005), 0.005);
       }
       d = smin(d, g, 0.03);
     }
@@ -111,15 +209,23 @@ function makeBottom(o) {
     return smax(d, end - y, 0.01);
   };
 }
-const skirt = (x, y, z) => smax(smax(cone(x, y, z / 0.82, [0, 0.45, 0], [0, 0.29, 0], 0.11, 0.15) * 0.82 - 0.004, 0.29 - y, 0.01), y - 0.47, 0.01);
-const leggings = (x, y, z) => smax(bothLegs(x, y, z) - 0.005, y - 0.44, 0.01);
-const socks = (lo, hi) => (x, y, z) => smax(bothLegs(x, y, z) - 0.006, Math.max(lo - y, y - hi), 0.006);
-function gaiters(x, y, z) { // bunched gaiters from the shoe to below the knee, ruffled top
-  const d = bothLegs(x, y, z) - 0.026 - 0.006 * Math.sin(y * 70);
+const skirt = (K) => { const k = K.seat[0] / 0.112; return (x, y, z) => smax(smax(cone(x, y, z / 0.82, [0, 0.45, 0], [0, 0.29, 0], 0.11 * k, 0.15 * k) * 0.82 - 0.004, 0.29 - y, 0.01), y - 0.47, 0.01); };
+const leggings = (K) => (x, y, z) => smax(K.bothLegs(x, y, z) - 0.005, y - 0.44, 0.01);
+const socks = (lo, hi, K) => (x, y, z) => smax(K.bothLegs(x, y, z) - 0.006, Math.max(lo - y, y - hi), 0.006);
+const gaiters = (K) => (x, y, z) => { // bunched gaiters from the shoe to below the knee, ruffled top
+  const d = K.bothLegs(x, y, z) - 0.026 - 0.006 * Math.sin(y * 70);
   return smax(d, Math.max(0.085 - y, y - 0.205 - 0.006 * Math.sin(Math.atan2(x, z) * 9)), 0.008);
-}
-function shoes(type) {
-  return (x, y, z) => {
+};
+/** a foot's shape drawn at full size, shrunk about its ankle (and the ground) on a smaller-footed body */
+const footScaled = (K, f) => {
+  const fs = K.foot;
+  if (fs === 1) return f;
+  const a0 = K.L0.an[0], a1 = K.L1.an[0];
+  return (x, y, z) => { const a = x < 0 ? a0 : a1; return f(a + (x - a) / fs, y / fs, z / fs) * fs; };
+};
+function shoes(type, K) {
+  const { L0, L1 } = K;
+  return footScaled(K, (x, y, z) => {
     let d = Infinity;
     for (const a of [L0.an, L1.an]) {
       let b;
@@ -129,11 +235,11 @@ function shoes(type) {
       d = Math.min(d, b);
     }
     return d;
-  };
+  });
 }
-const soles = (x, y, z) => Math.min(roundBox(x, y, z, [L0.an[0] * 1.04, 0.009, 0.052], [0.051, 0.011, 0.096], 0.011), roundBox(x, y, z, [L1.an[0] * 1.04, 0.009, 0.052], [0.051, 0.011, 0.096], 0.011));
+const soles = (K) => footScaled(K, (x, y, z) => Math.min(roundBox(x, y, z, [K.L0.an[0] * 1.04, 0.009, 0.052], [0.051, 0.011, 0.096], 0.011), roundBox(x, y, z, [K.L1.an[0] * 1.04, 0.009, 0.052], [0.051, 0.011, 0.096], 0.011)));
 
-/* bags and straps */
+/* bags and straps (drawn on the m body; on another, partShape sizes them across with K.wide) */
 const packBody = (big) => (x, y, z) => {
   let d = big ? roundBox(x, y, z, [0, 0.63, -0.19], [0.135, 0.22, 0.09], 0.07) : roundBox(x, y, z, [0, 0.56, -0.16], [0.11, 0.13, 0.055], 0.05);
   if (big) d = smin(d, ellipsoid(x, y, z, [0, 0.86, -0.18], [0.13, 0.045, 0.09]), 0.03);
@@ -183,7 +289,7 @@ const phones = (overHat) => (x, y, z) => {
   const ax = Math.abs(x), R = overHat ? [0.222, 0.285, 0.05] : [0.2, 0.225, 0.05], cx = overHat ? 0.178 : 0.165;
   return smin(smax(Math.abs(ellipsoid(x, y, z, [0, 1.03, -0.02], R)) - 0.012, 1.03 - y, 0.01), cone(ax, y, z, [cx, 0.995, -0.02], [cx + 0.045, 0.995, -0.02], 0.06, 0.055), 0.015);
 };
-const glove = (fingerless) => (x, y, z) => Math.min(...[-1, 1].map((s) => smax(hand(x, y, z, s) - 0.0035, fingerless ? (ARM(s).wr[1] - 0.07) - y : -1, 0.003)));
+const glove = (fingerless, K) => (x, y, z) => Math.min(...[-1, 1].map((s) => smax(K.hand(x, y, z, s) - 0.0035, fingerless ? (K.ARM(s).wr[1] - 0.07) - y : -1, 0.003)));
 
 /* ================= hats ================= */
 const capCrown = (x, y, z, h = 0.15) => smax(ellipsoid(x, y, z, [0, 1.13, -0.02], [0.188, h, 0.194]), 1.12 - y + 0.05 * Math.max(0, -z), 0.02);
@@ -359,6 +465,7 @@ export const ACCESSORIES = {
 };
 
 export const DEFAULT_SPEC = {
+  body: DEFAULT_BODY,
   skin: 0xf0c2a2, eyes: 'almond', iris: 0x5a3a22, freckles: false,
   hair: 'bob', hairColor: 0x4a3020,
   hat: 'plaidcap', hatColor: 0xffffff,
@@ -376,38 +483,62 @@ const BOX = {
 };
 const unite = (a, b) => (x, y, z) => Math.min(a(x, y, z), b(x, y, z));
 
+/** accessories that lie on the trunk: sized across to the body (K.wide) */
+const ON_TRUNK = new Set(['straps', 'vest', 'sling', 'slingStrap', 'rope', 'ropeBelt']);
+
 /**
- * The distance field, bounds, cell size and bone group for one part.
+ * The distance field, bounds, cell size and bone group for one part, on body p.body ('m' when not given).
  * Params are plain data so the same request can be sent to a worker.
  */
 export function partShape(kind, p = {}) {
+  const K = kit(p.body), s = shapeOn(kind, p, K);
+  if (K.flat && !(K.wide && ON_TRUNK.has(kind))) return s;
+  // on another body: drawn on the m body's heights (and, for things on the trunk, its width), then squeezed to fit
+  const f = s.sdf, { Yinv, Y } = K, w = ON_TRUNK.has(kind) ? K.wide : null;
+  const sdf = w ? (x, y, z) => { const v = Yinv(y); return f(x / w(v), v, z); } : (x, y, z) => f(x, Yinv(y), z);
+  return { ...s, sdf, box: [[s.box[0][0], Y(s.box[0][1]), s.box[0][2]], [s.box[1][0], Y(s.box[1][1]), s.box[1][2]]] };
+}
+/** the boxes round the hands and legs, moved to where this body's wrists and thighs are (as drawn on m) */
+function limbBoxes(K) {
+  if (K.boxes) return K.boxes;
+  const dh = K.B.arm.wr[1] - BODIES.m.arm.wr[1], dz = Math.max(0, K.B.leg.r[0] - BODIES.m.leg.r[0]), dl = Math.max(0, K.B.leg.hip[0] - BODIES.m.leg.hip[0]) + dz;
+  return (K.boxes = {
+    hands: dh === 0 ? BOX.hands : [[BOX.hands[0][0], BOX.hands[0][1] + dh, BOX.hands[0][2]], [BOX.hands[1][0], BOX.hands[1][1] + dh, BOX.hands[1][2]]],
+    legs: dl === 0 ? BOX.legs : [[BOX.legs[0][0] - dl, BOX.legs[0][1], BOX.legs[0][2] - dz], [BOX.legs[1][0] + dl, BOX.legs[1][1], BOX.legs[1][2] + dz]],
+  });
+}
+function shapeOn(kind, p, K) {
+  const LB = limbBoxes(K);
   switch (kind) {
     case 'head': return { sdf: head, box: BOX.head, cell: 0.0035, bones: 'head' };
-    case 'hands': return { sdf: hands, box: BOX.hands, cell: 0.0022, bones: 'hands' };
-    case 'legs': return { sdf: bothLegs, box: BOX.legs, cell: 0.004, bones: 'legs' };
+    case 'hands': return { sdf: K.hands, box: LB.hands, cell: 0.0022, bones: 'hands' };
+    case 'legs': return { sdf: K.bothLegs, box: LB.legs, cell: 0.004, bones: 'legs' };
     case 'top': case 'topZone': {
-      const f = makeTop(p.g), zones = ZONES[p.g.zones] || [];
+      const f = makeTop(p.g, K), zones = ZONES[p.g.zones] || [];
       let sdf = f;
       if (kind === 'topZone') { const m = zones[p.zone]; sdf = (x, y, z) => smax(f(x, y, z), m(x, y, z), 0.002); }
       else if (zones.length) sdf = (x, y, z) => smax(f(x, y, z), -Math.min(...zones.map((m) => m(x, y, z))), 0.002);
       return { sdf, box: BOX.top, cell: 0.0045, bones: 'top' };
     }
     case 'zip': {
-      const f = makeTop(p.g);
+      const f = makeTop(p.g, K), cw = K.B.chest.r[0] / 0.105; // the pit zips sit out at the side of the ribs
       let det = strip(f, (x, y, z) => Math.max(Math.abs(x) - 0.0035, -z));
-      if (p.g.pitZips) det = unite(det, strip(f, (x, y, z) => Math.max(Math.abs(Math.abs(x) - 0.06 - (0.62 - y) * 0.05) - 0.003, Math.abs(y - 0.58) - 0.06, -z)));
+      if (p.g.pitZips) det = unite(det, strip(f, (x, y, z) => Math.max(Math.abs(Math.abs(x) / cw - 0.06 - (0.62 - y) * 0.05) - 0.003, Math.abs(y - 0.58) - 0.06, -z)));
       return { sdf: det, box: [[-0.12, 0.36, 0.0], [0.12, 0.8, 0.14]], cell: 0.003, bones: 'top' };
     }
-    case 'armband': return { sdf: strip(makeTop(p.g), (x, y) => Math.max(Math.abs(y - 0.6) - 0.02, 0.125 - x), 0.005), box: [[0.08, 0.5, -0.08], [0.24, 0.7, 0.08]], cell: 0.003, bones: 'top' };
-    case 'tee': return { sdf: makeTop({ loose: 0.016, short: true, hood: 'none', collar: false, hem: 0.37 }), box: BOX.top, cell: 0.0045, bones: 'top' };
-    case 'bottom': return { sdf: makeBottom(p.g), box: BOX.bottom, cell: 0.0045, bones: 'bottom' };
-    case 'skirt': return { sdf: skirt, box: [[-0.2, 0.26, -0.15], [0.2, 0.5, 0.15]], cell: 0.0045, bones: 'skirt' };
-    case 'leggings': return { sdf: leggings, box: BOX.legs, cell: 0.004, bones: 'legs' };
-    case 'socks': return { sdf: socks(p.lo, p.hi), box: BOX.legs, cell: 0.004, bones: 'legs' };
-    case 'gaiters': return { sdf: gaiters, box: BOX.legs, cell: 0.004, bones: 'legs' };
-    case 'shoes': return { sdf: shoes(p.type), box: BOX.shoes, cell: 0.0045, bones: 'feet' };
-    case 'soles': return { sdf: soles, box: BOX.shoes, cell: 0.004, bones: 'feet' };
-    case 'glove': return { sdf: glove(p.fingerless), box: BOX.hands, cell: 0.0025, bones: 'hands' };
+    case 'armband': { // round the upper sleeve, wherever this body's arm hangs
+      const x0 = 0.125 + (K.B.arm.sh[0] - 0.13);
+      return { sdf: strip(makeTop(p.g, K), (x, y) => Math.max(Math.abs(y - 0.6) - 0.02, x0 - x), 0.005), box: [[0.08, 0.5, -0.08], [0.24, 0.7, 0.08]], cell: 0.003, bones: 'top' };
+    }
+    case 'tee': return { sdf: makeTop({ loose: 0.016, short: true, hood: 'none', collar: false, hem: 0.37 }, K), box: BOX.top, cell: 0.0045, bones: 'top' };
+    case 'bottom': return { sdf: makeBottom(p.g, K), box: BOX.bottom, cell: 0.0045, bones: 'bottom' };
+    case 'skirt': return { sdf: skirt(K), box: [[-0.2, 0.26, -0.15], [0.2, 0.5, 0.15]], cell: 0.0045, bones: 'skirt' };
+    case 'leggings': return { sdf: leggings(K), box: LB.legs, cell: 0.004, bones: 'legs' };
+    case 'socks': return { sdf: socks(p.lo, p.hi, K), box: LB.legs, cell: 0.004, bones: 'legs' };
+    case 'gaiters': return { sdf: gaiters(K), box: LB.legs, cell: 0.004, bones: 'legs' };
+    case 'shoes': return { sdf: shoes(p.type, K), box: BOX.shoes, cell: 0.0045, bones: 'feet' };
+    case 'soles': return { sdf: soles(K), box: BOX.shoes, cell: 0.004, bones: 'feet' };
+    case 'glove': return { sdf: glove(p.fingerless, K), box: LB.hands, cell: 0.0025, bones: 'hands' };
     case 'pack': return { sdf: packBody(p.big), box: BOX.bag, cell: 0.005, bones: 'chest' };
     case 'straps': return { sdf: straps(p), box: BOX.bag, cell: 0.0032, bones: p.hipBelt ? 'harness' : 'chest' };
     case 'vest': return { sdf: vest, box: BOX.bag, cell: 0.004, bones: 'chest' };

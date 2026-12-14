@@ -1,8 +1,8 @@
 // The player's hiker: sculpted parts (baked in a worker, cached), skinned to one skeleton,
 // and posed through the same pose numbers the old hero used (walk / run / jump / actions).
 import * as THREE from 'three';
-import { EYES, HAIR, HATS, TOPS, BOTTOMS, SHOES, ACCESSORIES, DEFAULT_SPEC, HEAD_PIVOT } from './parts.js';
-import { BONES, BONE } from './rig.js';
+import { EYES, HAIR, HATS, TOPS, BOTTOMS, SHOES, ACCESSORIES, DEFAULT_SPEC, HEAD_PIVOT, BODIES, kit } from './parts.js';
+import { BONES, BONE, bonesFor } from './rig.js';
 import MOCAP from './mocap.js';
 import CLIPS from './clips.js';
 import GRAPPLE_CLIPS from './grappleClips.js'; // falling from the wing and a hard landing (Mixamo: tools/grapple-clips.mjs)
@@ -30,6 +30,8 @@ const isCol = (v) => Number.isInteger(v) && v >= 0 && v <= 0xffffff;
 const has = (T, k) => typeof k === 'string' && Object.hasOwn(T, k);
 export function sanitize(s) {
   const d = DEFAULT_SPEC, o = { ...d, ...(s || {}) };
+  // the body: a look saved before there were two (and anything odd) is drawn on the one it always was
+  if (!has(BODIES, o.body)) o.body = d.body;
   for (const k of ['skin', 'iris', 'hairColor', 'hatColor', 'topColor', 'topAccent', 'bottomColor', 'shoesColor', 'soleColor']) if (!isCol(o[k])) o[k] = d[k];
   if (!has(EYES, o.eyes)) o.eyes = d.eyes;
   if (!has(HAIR, o.hair)) o.hair = d.hair;
@@ -62,11 +64,13 @@ export function saveSpec(s) {
   const t = store.get(KEY);
   store.set(KEY, { ...strip(s), wardrobe: t && Array.isArray(t.wardrobe) ? t.wardrobe : [], ...(t && Array.isArray(t.blocked) ? { blocked: t.blocked } : {}) });
 }
-/** the wardrobe's slots: [{ spec, at } | null] × WARDROBE */
+/** the wardrobe's slots: [{ spec, at } | null] × WARDROBE. An outfit kept before there were two bodies is worn
+ *  on the body you have now (it was never chosen for one) */
 export function loadWardrobe() {
   const t = store.get(KEY), w = t && Array.isArray(t.wardrobe) ? t.wardrobe : [];
+  const mine = t && has(BODIES, t.body) ? t.body : undefined;
   return Array.from({ length: WARDROBE }, (_, i) => (w[i] && typeof w[i] === 'object' && w[i].spec && typeof w[i].spec === 'object'
-    ? { spec: sanitize(strip(w[i].spec)), at: Number(w[i].at) || 0 } : null));
+    ? { spec: sanitize({ ...strip(w[i].spec), body: has(BODIES, w[i].spec.body) ? w[i].spec.body : mine }), at: Number(w[i].at) || 0 } : null));
 }
 export function saveWardrobe(slots) {
   const t = store.get(KEY) || {};
@@ -298,8 +302,8 @@ function geometry(kind, params) {
 
 /* ================= spec → parts ================= */
 function partsFor(s) {
-  const P = [];
-  const add = (kind, params, mat) => P.push({ kind, params, mat });
+  const P = [], body = s.body;
+  const add = (kind, params, mat) => P.push({ kind, params: { ...params, body }, mat }); // every part is cut for the body
   const sk = () => skinMat(s.skin, s.freckles);
   add('head', {}, sk); add('hands', {}, sk); add('legs', {}, sk);
 
@@ -506,8 +510,26 @@ export function createCharacter(scene) {
   const skeleton = new THREE.Skeleton(bones, inverses);
   const J = Object.fromEntries(Object.entries(BONE).map(([k, i]) => [k, bones[i]]));
   const rest = BONES.map((b, i) => bones[i].position.clone());
+  // the body the skeleton stands in (parts.js BODIES; it starts on 'm'): its bones' rest places, and how far the
+  // hips' own moves (a clip's hip offset, a pose's drop) reach — in step with its hip height, so a shorter body
+  // sits on the same ground, not into it
+  let bodyKey = 'm', hk = 1, dropK = DROP_K;
+  function restOn(key) {
+    if (key === bodyKey) return;
+    bodyKey = key;
+    const BB = bonesFor(key);
+    BB.forEach((b, i) => {
+      const p = b.parent < 0 ? [0, 0, 0] : BB[b.parent].pos;
+      bones[i].position.set(b.pos[0] - p[0], b.pos[1] - p[1], b.pos[2] - p[2]);
+      inverses[i].makeTranslation(-b.pos[0], -b.pos[1], -b.pos[2]);
+    });
+    bones[BONE.head].position.y -= NECK_TUCK;
+    BB.forEach((b, i) => rest[i].copy(bones[i].position));
+    hk = BB[0].pos[1] / BONES[0].pos[1]; dropK = DROP_K * hk;
+  }
 
-  // face rides the head bone; meshes inside use model-space positions
+  // face rides the head bone; meshes inside use model-space positions (the m body's: on a shorter body the head
+  // bone, and the face with it, rides lower by as much as the head's own mesh was cut lower)
   let face = null, lids = [];
   const IDENT = new THREE.Matrix4();
 
@@ -709,6 +731,7 @@ export function createCharacter(scene) {
     const list = partsFor(s);
     const geos = await Promise.all(list.map((p) => geometry(p.kind, p.params)));
     if (my !== token) return false; // a newer choice arrived meanwhile
+    restOn(kit(s.body).key); // the skeleton to the body the new parts were cut for
     for (const m of meshes) { root.remove(m); m.material.dispose(); }
     for (const o of outlines) root.remove(o);
     outlines = [];
@@ -908,7 +931,7 @@ export function createCharacter(scene) {
         root.position.x += _piv.x; root.position.y += _piv.y + p.tiltPivot; root.position.z += _piv.z;
       }
       for (const b of bones) b.quaternion.identity(); // start clean: the mocap blend below writes full rotations
-      J.hips.position.set(rest[0].x + cur.shiftX, rest[0].y + cur.drop * DROP_K, rest[0].z + cur.back * DROP_K);
+      J.hips.position.set(rest[0].x + cur.shiftX, rest[0].y + cur.drop * dropK, rest[0].z + cur.back * dropK);
       J.hips.rotation.set(0, cur.hipYaw, cur.sway);
       // shoulders counter-rotate against the pelvis; spine leans
       J.spine.rotation.set(cur.lean, cur.twist - cur.hipYaw * 1.8, cur.chestRoll - cur.sway * 1.2);
@@ -937,6 +960,7 @@ export function createCharacter(scene) {
           bones[b].quaternion.slerp(walkQ[b], mocapW);
         }
         walkP.lerp(runP, runW);
+        if (hk !== 1) walkP.multiplyScalar(hk);
         J.hips.position.x += (rest[0].x + walkP.x - J.hips.position.x) * mocapW;
         J.hips.position.y += (rest[0].y + walkP.y - J.hips.position.y) * mocapW;
         J.hips.position.z += (rest[0].z + walkP.z - J.hips.position.z) * mocapW;
@@ -947,6 +971,7 @@ export function createCharacter(scene) {
       if (p.swim && speed > 0.05) swimU += dt * Math.min(2.4, Math.max(0.7, speed / SCALE / MOCAP.swim.speed)) / MOCAP.swim.duration;
       if (swimW > 0.001) {
         sampleClip(MOCAP.swim, swimU, swimQ, swimP);
+        if (hk !== 1) swimP.multiplyScalar(hk);
         for (let b = 0; b < NB; b++) bones[b].quaternion.slerp(swimQ[b], swimW);
         J.hips.position.x += (rest[0].x + swimP.x - J.hips.position.x) * swimW;
         J.hips.position.y += (rest[0].y + swimP.y + SWIM_LIFT - J.hips.position.y) * swimW;
@@ -967,7 +992,7 @@ export function createCharacter(scene) {
           sampleClip(E, Math.min(u / 0.85, 1) * 0.999, swimQ, swimP);
           for (let b = 0; b < NB; b++) bones[b].quaternion.slerp(swimQ[b], ew);
           const rise = 1 - Math.pow(1 - Math.min(1, u / 0.8), 2);
-          J.hips.position.y += (rest[0].y + (swimP.y - edgeEndY) * 0.6 - edgeDrop * (1 - rise) - J.hips.position.y) * ew;
+          J.hips.position.y += (rest[0].y + (swimP.y - edgeEndY) * 0.6 * hk - edgeDrop * (1 - rise) - J.hips.position.y) * ew;
         }
       }
       // on-demand clip (fishing) over everything else
@@ -977,6 +1002,7 @@ export function createCharacter(scene) {
         const C = MOCAP[ovLast];
         const u = ovLoop ? ovT / C.duration : Math.min(ovT / C.duration, (C.n - 1) / C.n);
         sampleClip(C, u, ovQ, ovP);
+        if (hk !== 1) ovP.multiplyScalar(hk);
         if (ovUpper) { // seated (a boat): the clip moves the trunk and arms, the legs keep the seat
           for (let b = 1; b < UPPER_END; b++) bones[b].quaternion.slerp(ovQ[b], ovW);
         } else {

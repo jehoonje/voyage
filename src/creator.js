@@ -1,7 +1,7 @@
 // Character creation screen: part tabs + colour swatches over a live 3D preview.
 // Renders with the main renderer into the area above (or beside) the panel.
 import * as THREE from 'three';
-import { EYES, HAIR, HATS, TOPS, BOTTOMS, SHOES, ACCESSORIES, SKIN_TONES, HAIR_COLORS, IRIS_COLORS, GEAR_COLORS } from './character/parts.js';
+import { EYES, HAIR, HATS, TOPS, BOTTOMS, SHOES, ACCESSORIES, SKIN_TONES, HAIR_COLORS, IRIS_COLORS, GEAR_COLORS, BODIES, BODY_KEYS, forBody, byBody } from './character/parts.js';
 import { sanitize, saveSpec, SCALE } from './character/character.js';
 import { WALK, RUN, SWIM_Y } from './physics.js';
 import { t as tt } from './i18n.js';
@@ -11,19 +11,22 @@ const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 const pickOf = (a) => a[(Math.random() * a.length) | 0];
 
 
-/** a whole random outfit: the creator's Random button, and the look you're handed on a first visit */
-export function randomSpec() {
-  const keys = (o) => Object.keys(o);
+/** a whole random look: the creator's Random button, and the look you're handed on a first visit. The body is
+ *  drawn too (either, evenly) unless given, and everything else comes from what that body is offered */
+export function randomSpec(body = pickOf(BODY_KEYS)) {
+  const keys = (o) => forBody(o, body);
   const top = pickOf(keys(TOPS)), bottom = pickOf(keys(BOTTOMS)), shoes = pickOf(keys(SHOES)), hat = Math.random() < 0.75 ? pickOf(keys(HATS).filter((k) => k !== 'none')) : 'none';
   const acc = {}, groups = new Set();
   const pool = keys(ACCESSORIES).sort(() => Math.random() - 0.5);
-  if (Math.random() < 0.75) pool.unshift(pickOf(['daypack', 'bigpack', 'campack', 'vest', 'sling']));
+  const bags = ['daypack', 'bigpack', 'campack', 'vest', 'sling'].filter((k) => pool.includes(k));
+  if (Math.random() < 0.75 && bags.length) pool.unshift(pickOf(bags));
   for (const k of pool.slice(0, 1 + ((Math.random() * 3) | 0))) {
     const A = ACCESSORIES[k]; if (A.group && groups.has(A.group)) continue; if (A.group) groups.add(A.group);
     acc[k] = { c: Math.random() < 0.6 ? A.c : pickOf(GEAR_COLORS), ...(A.c2 !== undefined ? { c2: A.c2 } : {}) };
   }
   const tint = (base) => (Math.random() < 0.55 ? base : pickOf(GEAR_COLORS));
   return sanitize({
+    body,
     skin: pickOf(SKIN_TONES), eyes: pickOf(keys(EYES)), iris: pickOf(IRIS_COLORS), freckles: Math.random() < 0.2,
     hair: pickOf(keys(HAIR)), hairColor: pickOf(HAIR_COLORS), hat, hatColor: Math.random() < 0.6 ? (HAT_C[hat] ?? 0) : pickOf(GEAR_COLORS),
     top, topColor: tint(TOPS[top].c), topAccent: tint(TOPS[top].accent), bottom, bottomColor: BOTTOMS[bottom].tex ? 0xffffff : tint(BOTTOMS[bottom].c),
@@ -31,14 +34,32 @@ export function randomSpec() {
   });
 }
 
+/** a look moved onto its body: anything that body isn't offered (an entry for the other one) is swapped for one
+ *  it is, in that piece's own colours. Only the creator does this: a saved look may wear anything (sanitize) */
+const SLOTS = [['hair', HAIR], ['hat', HATS], ['top', TOPS], ['bottom', BOTTOMS], ['shoes', SHOES]];
+export function fitBody(s) {
+  const o = { ...s }, ok = (cat, k) => !cat[k] || !cat[k].body || cat[k].body === o.body;
+  for (const [f, cat] of SLOTS) {
+    if (ok(cat, o[f])) continue;
+    const k = f === 'hat' ? 'none' : pickOf(forBody(cat, o.body));
+    o[f] = k;
+    if (f === 'top') { o.topColor = TOPS[k].c; o.topAccent = TOPS[k].accent; }
+    if (f === 'bottom') o.bottomColor = BOTTOMS[k].c;
+    if (f === 'shoes') { o.shoesColor = SHOES[k].c; o.soleColor = SHOES[k].sole; }
+  }
+  o.acc = Object.fromEntries(Object.entries(o.acc || {}).filter(([k]) => ok(ACCESSORIES, k)));
+  return o;
+}
+
 /** what each tab styles: its own shuffle takes a fresh draw of just these */
-const PART_KEYS = { face: ['skin', 'eyes', 'iris', 'freckles'], hair: ['hair', 'hairColor'], hat: ['hat', 'hatColor'], top: ['top', 'topColor', 'topAccent'],
+const PART_KEYS = { body: ['body'], face: ['skin', 'eyes', 'iris', 'freckles'], hair: ['hair', 'hairColor'], hat: ['hat', 'hatColor'], top: ['top', 'topColor', 'topAccent'],
   bottom: ['bottom', 'bottomColor'], shoes: ['shoes', 'shoesColor', 'soleColor'], acc: ['acc'] };
 /* the camera leans in on the part being styled: cy/h in world metres (the explorer stands about 1.7 m, hat to
    shoes; head from about 1.0 m), the turn that shows it best, and how far above it looks down. Extras and anything
    in motion get the whole body. */
 const FULL = { cy: 0.86, h: 2.05, w: 1.1, yaw: 0.35, tilt: 0.12 };
 const FOCUS = {
+  body: { ...FULL, yaw: 0.5 },
   face: { cy: 1.34, h: 1.08, w: 0.95, yaw: 0.14, tilt: 0.05 },
   hair: { cy: 1.36, h: 1.05, w: 1.0, yaw: 0.62, tilt: 0.1 },
   hat: { cy: 1.4, h: 1.0, w: 0.95, yaw: 0.36, tilt: 0.14 },
@@ -48,6 +69,10 @@ const FOCUS = {
   acc: { ...FULL, yaw: 0.9 },
 };
 const SVG = {
+  // the two bodies at a glance: head, then shoulders over hips (m: square across; f: narrow shoulders, in at
+  // the waist, out at the hips)
+  m: '<svg viewBox="0 0 40 52" aria-hidden="true"><circle cx="20" cy="11" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 24.5h22l-1.6 13H10.6z M12 37.5l1 12 M28 37.5l-1 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>',
+  f: '<svg viewBox="0 0 40 52" aria-hidden="true"><circle cx="20" cy="11" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12.5 24.5h15l-2.6 6.5 4.6 7H10.5l4.6-7z M13.5 37.5l1.5 12 M26.5 37.5l-1.5 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>',
   dice: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8.5" cy="8.5" r="1.6" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.6" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.6" fill="currentColor"/></svg>',
 };
 
@@ -98,16 +123,17 @@ export function createCreator({ renderer, hero, onDone, onWardrobe = () => {} })
     to.push(JSON.stringify(spec)); spec = sanitize(JSON.parse(from.pop()));
     accSel = null; render(); rebuild(); syncHist();
   }
-  function change(patch) { const before = JSON.stringify(spec); Object.assign(spec, patch); spec = sanitize(spec); remember(before); render(); rebuild(); }
+  function change(patch) { const before = JSON.stringify(spec); Object.assign(spec, patch); spec = sanitize(fitBody(spec)); remember(before); render(); rebuild(); }
   function shufflePart(part) {
-    const r = randomSpec(), patch = {};
+    const r = part === 'body' ? randomSpec() : randomSpec(spec.body), patch = {}; // (a part's own shuffle keeps the body)
     for (const k of PART_KEYS[part]) patch[k] = r[k];
     change(patch);
     if (part === 'acc') accSel = null;
   }
 
   /* ---------- UI ---------- */
-  const TABS = [['face', 'Face'], ['hair', 'Hair'], ['hat', 'Hat'], ['top', 'Top'], ['bottom', 'Bottoms'], ['shoes', 'Shoes'], ['acc', 'Extras']];
+  // the body first: everything after it is offered for that body
+  const TABS = [['body', 'Body'], ['face', 'Face'], ['hair', 'Hair'], ['hat', 'Hat'], ['top', 'Top'], ['bottom', 'Bottoms'], ['shoes', 'Shoes'], ['acc', 'Extras']];
   tabsEl.innerHTML = TABS.map(([k, n]) => `<button role="tab" data-tab="${k}">${tt(n)}</button>`).join('');
   tabsEl.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { setTab(b.dataset.tab); } });
   function setTab(t) {
@@ -136,8 +162,18 @@ export function createCreator({ renderer, hero, onDone, onWardrobe = () => {} })
   addEventListener('resize', () => { if (active) fades(); });
 
   const sec = (title, inner, note = '') => `<section><h3><span>${tt(title)}${note ? ` <small>${tt(note)}</small>` : ''}</span></h3>${inner}</section>`;
-  const chips = (field, cat, cur) => `<div class="chips">${Object.entries(cat).map(([k, v]) =>
-    `<button class="chip" data-f="${field}" data-v="${k}" aria-pressed="${k === cur}">${tt(v.name)}</button>`).join('')}</div>`;
+  const chipRow = (field, cat, list, on) => `<div class="chips">${list.map((k) =>
+    `<button class="chip" data-f="${field}" data-v="${k}" aria-pressed="${on(k)}">${tt(cat[k].name)}</button>`).join('')}</div>`;
+  /** a catalog's choices for this body: its own (남 / 여) first, then the shared ones (공용), each under a small
+   *  label once there are any of its own; something worn that this body isn't offered still shows, to take off */
+  function grouped(field, cat, on) {
+    const { own, shared } = byBody(cat, spec.body), worn = Object.keys(cat).filter((k) => on(k) && !own.includes(k) && !shared.includes(k));
+    if (!own.length) return chipRow(field, cat, [...worn, ...shared], on);
+    return `<p class="cr-group">${tt(BODIES[spec.body].name)}</p>${chipRow(field, cat, [...worn, ...own], on)}`
+      + `<p class="cr-group">${tt('For both')}</p>${chipRow(field, cat, shared, on)}`;
+  }
+  const chips = (field, cat, cur) => grouped(field, cat, (k) => k === cur);
+  const eyeChips = (cur) => chipRow('eyes', EYES, Object.keys(EYES), (k) => k === cur);
   const swatches = (field, pal, cur) => `<div class="sw">${pal.map((c) =>
     `<button class="swc" style="--c:${hex(c)}" data-f="${field}" data-c="${c}" aria-pressed="${c === cur}" aria-label="${hex(c)}"></button>`).join('')}
     <label class="swc pick${pal.includes(cur) ? '' : ' on'}" style="--c:${hex(cur)}" aria-label="${tt('Pick any colour')}"><input type="color" data-f="${field}" value="${hex(cur)}"><span>＋</span></label></div>`;
@@ -146,8 +182,12 @@ export function createCreator({ renderer, hero, onDone, onWardrobe = () => {} })
     for (const b of tabsEl.children) b.setAttribute('aria-selected', b.dataset.tab === tab);
     const s = spec;
     let h = '';
-    if (tab === 'face') {
-      h = sec('Skin', swatches('skin', SKIN_TONES, s.skin)) + sec('Eyes', chips('eyes', EYES, s.eyes)) +
+    if (tab === 'body') {
+      h = sec('Body', `<div class="cr-body">${BODY_KEYS.map((k) =>
+        `<button type="button" class="cr-bd" data-f="body" data-v="${k}" aria-pressed="${k === s.body}">${SVG[k] || ''}<b>${tt(BODIES[k].name)}</b></button>`).join('')}</div>
+        <p class="cr-note">${tt('Hair and clothes fit either. You can change this any time.')}</p>`);
+    } else if (tab === 'face') {
+      h = sec('Skin', swatches('skin', SKIN_TONES, s.skin)) + sec('Eyes', eyeChips(s.eyes)) +
         sec('Eye colour', swatches('iris', IRIS_COLORS, s.iris)) +
         sec('Freckles', `<div class="chips"><button class="chip" data-f="freckles" data-v="0" aria-pressed="${!s.freckles}">${tt('None')}</button><button class="chip" data-f="freckles" data-v="1" aria-pressed="${s.freckles}">${tt('Yes')}</button></div>`);
     } else if (tab === 'hair') {
@@ -163,8 +203,7 @@ export function createCreator({ renderer, hero, onDone, onWardrobe = () => {} })
     } else {
       const worn = Object.keys(s.acc);
       if (!worn.includes(accSel)) accSel = worn[worn.length - 1] || null;
-      h = sec('Extras', `<div class="chips">${Object.entries(ACCESSORIES).map(([k, v]) =>
-        `<button class="chip" data-f="acc" data-v="${k}" aria-pressed="${!!s.acc[k]}">${tt(v.name)}</button>`).join('')}</div>`, 'pick several · one of each kind');
+      h = sec('Extras', grouped('acc', ACCESSORIES, (k) => !!s.acc[k]), 'pick several · one of each kind');
       if (accSel) {
         const A = ACCESSORIES[accSel];
         h += sec('Recolour', `<div class="chips">${worn.map((k) => `<button class="chip sm" data-f="accSel" data-v="${k}" aria-pressed="${k === accSel}">${tt(ACCESSORIES[k].name)}</button>`).join('')}</div>`);
@@ -173,13 +212,14 @@ export function createCreator({ renderer, hero, onDone, onWardrobe = () => {} })
       }
     }
     // this part's own shuffle sits on the first heading's line
-    body.innerHTML = h.replace('</h3>', `<button type="button" class="cr-part-rand" data-f="partRand">${SVG.dice}${tt('Shuffle just this')}</button></h3>`);
+    body.innerHTML = tab === 'body' ? h : h.replace('</h3>', `<button type="button" class="cr-part-rand" data-f="partRand">${SVG.dice}${tt('Shuffle just this')}</button></h3>`);
     requestAnimationFrame(fades);
   }
 
   function pick(f, v) {
     const s = spec;
-    if (f === 'eyes' || f === 'hair') change({ [f]: v });
+    if (f === 'body') { if (v !== s.body && Object.hasOwn(BODIES, v)) change({ body: v }); }
+    else if (f === 'eyes' || f === 'hair') change({ [f]: v });
     else if (f === 'freckles') change({ freckles: v === '1' });
     else if (f === 'hat') change({ hat: v, hatColor: HAT_C[v] ?? s.hatColor });
     else if (f === 'top') change({ top: v, topColor: TOPS[v].c, topAccent: TOPS[v].accent });
@@ -289,7 +329,7 @@ export function createCreator({ renderer, hero, onDone, onWardrobe = () => {} })
 
   function open(s) {
     spec = sanitize(s);
-    tab = 'face'; accSel = null; motion = 'idle';
+    tab = 'body'; accSel = null; motion = 'idle';
     for (const x of $('crMotion').children) x.setAttribute('aria-pressed', x.dataset.m === 'idle');
     past = []; ahead = []; syncHist();
     for (const b of histEl.children) b.title = b.getAttribute('aria-label');
@@ -347,7 +387,7 @@ export function createCreator({ renderer, hero, onDone, onWardrobe = () => {} })
     /** the outfit on the explorer right now */
     get spec() { return spec; },
     /** dress in this (from the wardrobe) and carry on styling it */
-    setSpec(s) { const before = JSON.stringify(spec); spec = sanitize(s); remember(before); accSel = null; render(); rebuild(); },
+    setSpec(s) { const before = JSON.stringify(spec); spec = sanitize(s); remember(before); accSel = null; render(); rebuild(); }, // (a kept outfit as it was, body and all)
     snapshot,
     open,
     close,

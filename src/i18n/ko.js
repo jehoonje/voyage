@@ -443,6 +443,7 @@ export default {
 
   /* ---------- character creator ---------- */
   'Face': '얼굴', 'Hair': '헤어', 'Hat': '모자', 'Top': '상의', 'Bottoms': '하의', 'Shoes': '신발', 'Extras': '소품',
+  'Body': '성별', 'Male': '남자', 'Female': '여자', 'For both': '공용', 'Hair and clothes fit either. You can change this any time.': '헤어와 옷은 둘 다 잘 맞아요. 언제든 바꿀 수 있어요.',
   'Pick any colour': '원하는 컬러 고르기', 'Skin': '피부', 'Eyes': '눈', 'Eye colour': '눈동자 컬러', 'Freckles': '주근깨', 'None': '없음', 'Yes': '있음',
   'Hairstyle': '헤어스타일', 'Hair colour': '헤어 컬러', 'Hat colour': '모자 컬러', 'Colour': '컬러', '{part} colour': '{part} 컬러',
   'Colour (tints the pattern)': '컬러 (패턴에 적용)', 'Sole colour': '밑창 컬러', 'pick several · one of each kind': '여러 개 선택 가능 · 종류별 1개',
