@@ -2274,6 +2274,10 @@ function step(now) {
   if ((lookouts.scoping || lookouts.lying) && inp.mag > 0.35) { lookouts.stop(); refreshContext(); } // walking off: up and away
   if (homes.holding && !homes.busy && inp.mag > 0.35) { homes.cabin.standUp(); refreshContext(); } // (off the chair, the bed, away from the stove)
   decorTick(dt);
+  { // sat down or lying down at home, the bag comes off (it would stand through a chair's back or the bed), and on again after
+    const off = /^(sit|lie)$/.test(homes.cabin.acting);
+    if (off !== bagOff) { bagOff = off; hero.hideParts(BAG_PARTS, off); }
+  }
   work.update(dt, P); // the build gauge: fills, and throws the work down if the walker wanders off
   if (!tour.active) hubTick();
   // walked up to a ruin: it is ticked on the map as visited, so you know not to go again
@@ -2522,6 +2526,7 @@ function step(now) {
 }
 
 const decorAt = new THREE.Vector3();
+const BAG_PARTS = ['pack', 'straps', 'vest', 'sling', 'slingStrap']; let bagOff = false;
 let socialT = 0, hudT = 0, radarT = 0, placeView = 0, iglooView = 0, iglooWant = false, iglooFade = -1, iglooSnap = false, roomWide = false;
 /** the dark you pass through at an igloo's door (over the world, under the controls) */
 const roomVeil = document.createElement('div');
