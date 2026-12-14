@@ -58,6 +58,7 @@ const GROUPS = {
   top: { bones: pick('spine', 'hips', 'neck', 'upperArm', 'foreArm') },
   bottom: { bones: pick('hips', 'thigh', 'shin', 'foot') },
   skirt: { bones: pick('hips', 'thigh'), bias: { thigh: 0.25 } },
+  longskirt: { bones: pick('hips', 'thigh', 'shin'), bias: { thigh: 0.35, shin: 0.18 } }, // a skirt past the knee: its hem goes some way with the shins (sitting, a stride)
   feet: { bones: pick('foot', 'shin') },
   chest: { bones: pick('spine') },
   harness: { bones: pick('spine', 'hips') },

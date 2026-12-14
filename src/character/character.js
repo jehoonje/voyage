@@ -97,6 +97,15 @@ function T(name) {
     camo: () => blotchTex('#58584e', ['#48483f', '#67675c', '#3d3e38'], 36, 8, 18),
     olivecamo: () => blotchTex('#6a7046', ['#5a603c', '#7a8052', '#4e5434'], 30, 8, 18),
     plaid: () => tex(64, (g, s) => { g.fillStyle = '#d8ccb2'; g.fillRect(0, 0, s, s); for (const [c, w, o] of [['rgba(120,100,80,.55)', 9, 4], ['rgba(90,80,70,.4)', 3, 26], ['rgba(150,135,110,.5)', 6, 42]]) { g.fillStyle = c; g.fillRect(o, 0, w, s); g.fillRect(0, o, s, w); } }),
+    // (the lookbook's cloths) a fine jersey; fleece; a curly sherpa pile; corduroy wales; denim twill; quilting; canvas; nylon
+    jersey: () => tex(64, (g, s) => { g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); g.fillStyle = 'rgba(0,0,0,.05)'; for (let i = 0; i < s; i += 2) g.fillRect(i, 0, 1, s); }),
+    fleece: () => tex(64, (g, s) => { g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(0,0,0,${0.03 + rnd() * 0.05})`; g.fillRect(rnd() * s, rnd() * s, 2, 2); } }),
+    boa: () => tex(128, (g, s) => { g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); for (let i = 0; i < 260; i++) { const x = rnd() * s, y = rnd() * s, r = 3 + rnd() * 4; g.strokeStyle = `rgba(0,0,0,${0.08 + rnd() * 0.08})`; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, r, rnd() * 3, rnd() * 3 + 3.5); g.stroke(); } }),
+    cord: () => tex(64, (g, s) => { g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); for (let i = 0; i < s; i += 4) { g.fillStyle = 'rgba(0,0,0,.13)'; g.fillRect(i, 0, 1.5, s); g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(i + 2, 0, 1, s); } }),
+    denim: () => tex(64, (g, s) => { g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); g.strokeStyle = 'rgba(0,0,0,.09)'; g.lineWidth = 1; for (let i = -s; i < s; i += 3) { g.beginPath(); g.moveTo(i, s); g.lineTo(i + s, 0); g.stroke(); } for (let i = 0; i < 160; i++) { g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(rnd() * s, rnd() * s, 2, 1); } }),
+    quilt: () => tex(64, (g, s) => { g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 1.2; for (let i = -s; i <= s; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + s, s); g.stroke(); g.beginPath(); g.moveTo(i + s, 0); g.lineTo(i, s); g.stroke(); } }),
+    canvas: () => tex(64, (g, s) => { g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); for (let i = 0; i < s; i += 2) { g.fillStyle = 'rgba(0,0,0,.05)'; g.fillRect(i, 0, 1, s); g.fillRect(0, i, s, 1); } for (let i = 0; i < 90; i++) { g.fillStyle = 'rgba(0,0,0,.05)'; g.fillRect(rnd() * s, rnd() * s, 3, 1); } }),
+    nylon: () => tex(64, (g, s) => { g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); for (let i = 0; i < 40; i++) { g.strokeStyle = `rgba(255,255,255,${0.15 + rnd() * 0.2})`; g.lineWidth = 2; g.beginPath(); const x = rnd() * s, y = rnd() * s; g.moveTo(x, y); g.lineTo(x + 10, y + 3); g.stroke(); } }),
     floral: () => tex(128, (g, s) => { g.fillStyle = '#e8ecdc'; g.fillRect(0, 0, s, s); for (let i = 0; i < 40; i++) { g.strokeStyle = ['#6a9a6a', '#8ab08a', '#4a7a5a'][i % 3]; g.lineWidth = 2; g.beginPath(); const x = rnd() * s, y = rnd() * s; g.moveTo(x, y); g.quadraticCurveTo(x + 8, y - 10, x + 4, y - 18); g.stroke(); } }),
   };
   return (TEX[name] = mk[name]());
@@ -281,7 +290,7 @@ function bakeRaw(kind, params, quality) {
   return inline.then((m) => new Promise((r) => setTimeout(() => r(m.bake(kind, params, quality)), 0)));
 }
 const GEO = new Map();
-const FINE = new Set(['hands', 'glove', 'zip', 'armband', 'rope', 'ropeBelt']); // thin parts keep a finer grid
+const FINE = new Set(['hands', 'glove', 'zip', 'armband', 'rope', 'ropeBelt', 'placket', 'neckrib', 'shirtcollar']); // thin parts keep a finer grid
 function geometry(kind, params) {
   const q = FINE.has(kind) ? 1.2 : QUALITY;
   const key = kind + JSON.stringify(params);
@@ -301,9 +310,12 @@ function geometry(kind, params) {
 }
 
 /* ================= spec → parts ================= */
+const SOLES = new Set(['dad', 'hightop']); // shoes with soles of their own (parts.js soles)
 function partsFor(s) {
   const P = [], body = s.body;
   const add = (kind, params, mat) => P.push({ kind, params: { ...params, body }, mat }); // every part is cut for the body
+  const over = TOPS[s.top].g.over; // a bulky top: what lies on the trunk sits further out (parts.js partShape)
+  const onTop = (params) => (over ? { ...params, over } : params);
   const sk = () => skinMat(s.skin, s.freckles);
   add('head', {}, sk); add('hands', {}, sk); add('legs', {}, sk);
 
@@ -317,17 +329,27 @@ function partsFor(s) {
     add('armband', { g }, () => cloth(s.topAccent, 'cotton', 30, 0.6));
     add('zip', { g }, () => cloth(0x3a3048, 'cotton', 40, 0.5));
   } else if (g.tee) add('tee', {}, () => cloth(s.topAccent, 'cotton', 22));
-  else add('zip', { g }, () => cloth(s.topAccent, 'cotton', 40, 0.5));
+  else {
+    // what a top carries in its accent or its own colours (parts.js TOPS: zones / zoneColors, zip, placket, …)
+    const col = (c) => (c === 'accent' ? s.topAccent : c === 'top' ? s.topColor : c);
+    if (g.zones) (g.zoneColors || ['accent']).forEach((c, i) => add('topZone', { g, zone: i }, () => cloth(col(c), g.zoneTex || g.tex, 22)));
+    if (g.zip !== false) add('zip', { g }, () => cloth(g.zipColor ? col(g.zipColor) : s.topAccent, 'cotton', 40, 0.5));
+    if (g.placket) add('placket', { g }, () => cloth(col(g.placket), g.tex || 'cotton', 30));
+    if (g.shirtcollar) add('shirtcollar', { g }, () => cloth(col(g.shirtcollar), g.tex || 'cotton', 22));
+    if (g.inner) add('inner', {}, () => cloth(s.topAccent, 'knit', 22));
+    if (g.neckrib) add('neckrib', { g }, () => cloth(s.topAccent, 'jersey', 40));
+    if (g.arms) add('arms', {}, sk);
+  }
 
   const B = BOTTOMS[s.bottom];
   if (B.g.type === 'skirt') {
-    add('bottom', { g: { type: 'shorts' } }, () => cloth(0x55585e));
-    add('skirt', {}, () => cloth(s.bottomColor, B.tex, 10));
+    if (!B.g.s) add('bottom', { g: { type: 'shorts' } }, () => cloth(0x55585e)); // (the lookbook's skirts have none under them)
+    add('skirt', B.g.s ? { s: B.g.s } : {}, () => cloth(s.bottomColor, B.tex, B.texScale || 10));
   } else add('bottom', { g: B.g }, () => cloth(s.bottomColor, B.tex || 'cotton', 20));
 
   const S = SHOES[s.shoes];
   add('shoes', { type: S.g.type }, () => cloth(s.shoesColor, S.tex || 'mesh', 26, 0.7));
-  add('soles', {}, () => cloth(s.soleColor, 'cotton', 30, 0.8));
+  add('soles', SOLES.has(S.g.type) ? { type: S.g.type } : {}, () => cloth(s.soleColor, 'cotton', 30, 0.8));
 
   const A = s.acc;
   const ac = (k) => A[k].c, ac2 = (k) => A[k].c2 ?? A[k].c;
@@ -341,13 +363,13 @@ function partsFor(s) {
   if (A.gaiters) add('gaiters', {}, () => cloth(ac('gaiters'), 'ripstop', 24));
   for (const k of ['daypack', 'bigpack', 'campack']) if (A[k]) {
     const big = k !== 'daypack';
-    add('pack', { big }, () => cloth(ac(k), ACCESSORIES[k].tex || 'ripstop', 16));
-    add('straps', { sternum: true, hipBelt: big }, () => cloth(ac2(k), 'cotton', 40, 0.7));
+    add('pack', onTop({ big }), () => cloth(ac(k), ACCESSORIES[k].tex || 'ripstop', 16));
+    add('straps', onTop({ sternum: true, hipBelt: big }), () => cloth(ac2(k), 'cotton', 40, 0.7));
   }
-  if (A.vest) add('vest', {}, () => cloth(ac('vest'), 'ripstop', 16));
-  if (A.sling) { add('sling', {}, () => cloth(ac('sling'), 'ripstop', 16)); add('slingStrap', {}, () => cloth(ac2('sling'), 'cotton', 40, 0.7)); }
-  if (A.rope) add('rope', {}, () => cloth(ac('rope'), 'knit', 60, 0.7));
-  if (A.ropeBelt) add('ropeBelt', {}, () => cloth(ac('ropeBelt'), 'knit', 60, 0.7));
+  if (A.vest) add('vest', onTop({}), () => cloth(ac('vest'), 'ripstop', 16));
+  if (A.sling) { add('sling', onTop({}), () => cloth(ac('sling'), 'ripstop', 16)); add('slingStrap', onTop({}), () => cloth(ac2('sling'), 'cotton', 40, 0.7)); }
+  if (A.rope) add('rope', onTop({}), () => cloth(ac('rope'), 'knit', 60, 0.7));
+  if (A.ropeBelt) add('ropeBelt', onTop({}), () => cloth(ac('ropeBelt'), 'knit', 60, 0.7));
 
   const hat = s.hat !== 'none' ? s.hat : null;
   add('hair', hat ? { hair: s.hair, hat } : { hair: s.hair }, () => plain(s.hairColor, 0.6)); // under a hat, fitted to it (parts.js HAT_FIT)
@@ -723,7 +745,7 @@ export function createCharacter(scene) {
   lantern.visible = false;
 
   let meshes = [], outlines = [], token = 0, spec = null;
-  const NO_OUTLINE = new Set(['zip', 'armband', 'soles', 'topZone', 'straps', 'slingStrap']);
+  const NO_OUTLINE = new Set(['zip', 'armband', 'soles', 'topZone', 'straps', 'slingStrap', 'placket', 'neckrib']);
   const hiddenKinds = new Set(); // parts put away for now (hideParts)
 
   async function apply(s) {

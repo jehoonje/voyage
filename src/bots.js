@@ -62,7 +62,7 @@ function randomLook() {
     hair: pick(keys(HAIR)), hairColor: pick(HAIR_COLORS),
     hat: chance(0.18) ? null : hat, hatColor: HATS[hat] && HATS[hat].tex ? 0xffffff : pick(GEAR_COLORS),
     top, topColor: chance(0.5) ? TOPS[top].c : pick(GEAR_COLORS), topAccent: TOPS[top].accent,
-    bottom, bottomColor: BOTTOMS[bottom].tex ? 0xffffff : chance(0.5) ? BOTTOMS[bottom].c : pick(GEAR_COLORS),
+    bottom, bottomColor: BOTTOMS[bottom].c === 0xffffff ? 0xffffff : chance(0.5) ? BOTTOMS[bottom].c : pick(GEAR_COLORS),
     shoes, shoesColor: SHOES[shoes].c, soleColor: SHOES[shoes].sole,
     acc,
   });

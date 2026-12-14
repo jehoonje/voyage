@@ -115,7 +115,7 @@ const tryAll = (label, kind, p) => {
   const m = faces(kind, p, 'm'), f = faces(kind, p, 'f');
   if (m === null || f === null || [...f.matchAll(/[-+][xyz]/g)].some(([x]) => !m.includes(x))) fails.push(`${label} m:${m} f:${f}`);
 };
-for (const [k, T] of Object.entries(TOPS)) { tryAll('top ' + k, 'top', { g: T.g }); tryAll('zip ' + k, 'zip', { g: T.g }); if (T.g.armband) tryAll('armband', 'armband', { g: T.g }); }
+for (const [k, T] of Object.entries(TOPS)) { tryAll('top ' + k, 'top', { g: T.g }); if (T.g.zip !== false && !T.g.tee) tryAll('zip ' + k, 'zip', { g: T.g }); if (T.g.armband) tryAll('armband', 'armband', { g: T.g }); }
 tryAll('tee', 'tee', {});
 for (const [k, B] of Object.entries(BOTTOMS)) tryAll('bottom ' + k, B.g.type === 'skirt' ? 'skirt' : 'bottom', B.g.type === 'skirt' ? {} : { g: B.g });
 for (const k of Object.keys(SHOES)) tryAll('shoes ' + k, 'shoes', { type: SHOES[k].g.type });
