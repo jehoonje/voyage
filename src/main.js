@@ -973,6 +973,10 @@ function refreshContext() {
     campBtn.classList.toggle('interior', own);
     campBtn.hidden = homes.cabin.placed && !own;
     if (own) setMenu(false);
+    // indoors there is nothing to ride: the Ride button (and its menu) step aside while you are in a house's room
+    const wasIn = document.body.classList.contains('in-room');
+    document.body.classList.toggle('in-room', homes.cabin.placed);
+    if (homes.cabin.placed && !wasIn && !document.getElementById('rideMenu').hidden) vehicles.toggleMenu();
   }
   document.body.classList.toggle('aboard', raft.aboard || vehicles.riding || glider.active); // emotes need both feet on the ground
   document.body.classList.toggle('ride-lamp', vehicles.hasLamps); // buggy / hovercraft: a lights button, no jump
@@ -1362,7 +1366,7 @@ setInterval(() => gameTips.update(), 1000);
 }
 // the bag's Map tab: the pause screen's map is the explorer's map itself
 document.getElementById('tabMap').addEventListener('click', () => { inventory.close(); if (!tour.active && !map.open) map.toggle(); });
-rideBtn.addEventListener('click', () => { setMenu(false); setEmoteMenu(false); setTravelMenu(false); vehicles.toggleMenu(); });
+rideBtn.addEventListener('click', () => { if (homes.cabin.placed) return; setMenu(false); setEmoteMenu(false); setTravelMenu(false); vehicles.toggleMenu(); });
 
 /* Travel: a tile over Ride opens the places you can go: the busiest meeting camp, your tent (once you have
    pitched one) and any friend who is online. Choosing one asks first (you are about to leave where you are). */
@@ -2161,7 +2165,7 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyC' && !fishing.active && !raft.busy && (!actions.busy || actions.sitting)) setMenu(campMenu.hidden);
   if (e.code === 'KeyR' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open) { raft.build(); refreshContext(); }
   if (e.code === 'KeyB' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open) { crafting.toggle(); }
-  if (e.code === 'KeyV' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open) { vehicles.summon(); refreshContext(); }
+  if (e.code === 'KeyV' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open && !homes.cabin.placed) { vehicles.summon(); refreshContext(); }
   for (const [k, em] of Object.entries(EMOTES)) if (e.code === em.key) emote(k);
 });
 addEventListener('keyup', (e) => { if (e.code === 'KeyE') holdOff(); });
