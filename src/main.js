@@ -2439,6 +2439,7 @@ function step(now) {
   } else {
     const camWant = Math.min(distNow, mines.cameraMax(), lookouts.cameraMax(), homes.cameraMax(P.x, P.z, ox, oz)) * (1 - 0.45 * up);
     cam.cur += (camWant - cam.cur) * (iglooSnap ? 1 : Math.min(1, dt * 10)); iglooSnap = false; // (behind the dark: there at once)
+    if (homes.inIgloo && !homes.inCabin && camWant < cam.cur) cam.cur = camWant; // (in an igloo's snow walls: never a frame inside them)
     const cx = P.x + ox * cam.cur, cz = P.z + oz * cam.cur;
     const cy = Math.max(Math.min(headY + oy * cam.cur, homes.roomCeil(cx, cz)), Math.max(sample(cx, cz).h, 0) + 0.6);
     camera.position.set(cx, cy, cz);
