@@ -148,7 +148,8 @@ export const TYPES = {
  * stand (-1..1, slowly varying): forests grow in stands of one kind — fir woods, broadleaf
  * woods, birch groves — with only a little of anything else mixed in. Jungles stay a tangle.
  */
-export function pickVegetation(b, r, h, stand = 0) {
+/** dry: the desert's weight in the climate (world.js weights): high ground in desert country wears no snow */
+export function pickVegetation(b, r, h, stand = 0, dry = 0) {
   // willows like the low ground by rivers and lakes
   if ((b === 'meadow' || b === 'forest' || b === 'jungle') && h < 5 && r < 0.05) return 'willow';
   switch (b) {
@@ -160,7 +161,7 @@ export function pickVegetation(b, r, h, stand = 0) {
     case 'meadow': return r < 0.03 ? 'broad' : r < 0.055 ? 'birch' : r < 0.07 ? 'rock' : r < 0.16 ? 'bush' : null;
     case 'desert': return r < 0.03 ? 'cactus' : r < 0.055 ? 'redrock' : r < 0.11 ? 'dryshrub' : r < 0.113 ? 'bones' : null;
     case 'beach': return h > 0.8 && r < 0.07 ? 'palm' : null;
-    case 'mountain': return h > 48 ? (r < 0.1 ? 'snowpine' : r < 0.16 ? 'snowrock' : null)
+    case 'mountain': return h > 48 ? (dry > 0.5 ? (r < 0.05 ? 'redrock' : r < 0.1 ? 'dryshrub' : null) : r < 0.1 ? 'snowpine' : r < 0.16 ? 'snowrock' : null)
       : r < 0.13 ? 'pine' : r < 0.21 ? 'rock' : r < 0.24 ? 'fern' : null;
     case 'snow': return r < 0.06 ? 'snowpine' : r < 0.1 ? 'snowrock' : null;
   }
