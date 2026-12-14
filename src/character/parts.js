@@ -418,7 +418,9 @@ const HAIR_SDF = {
     return smax(open(d, x, y, z), 0.86 - y, 0.02);
   },
   curly: (x, y, z) => {
-    let d = shell(x, y, z, 0.01);
+    // a mass of hair down the back under the curls (as the long straight style has): the curls alone left the scalp and
+    // the nape showing between them at the back, like bald patches
+    let d = smin(shell(x, y, z, 0.01), roundBox(x, y, z, [0, 0.86, -0.09], [0.16, 0.19, 0.072], 0.07), 0.04);
     for (const c of CURLS) d = smin(d, ellipsoid(x, y, z, c, [0.055, 0.06, 0.055]), 0.025);
     d -= 0.008 * Math.sin(x * 90) * Math.sin(y * 80) * Math.sin(z * 85);
     return smax(open(d, x, y, z), 0.68 - y, 0.02);
