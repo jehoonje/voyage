@@ -17,6 +17,7 @@ import { runPaceFor, isAdmin } from './admin.js';
 import { createAccount } from './account.js';
 import { createMap } from './map.js';
 import { meetingCamps, busiestCamp, spotNear, HUB_NEAR } from './hubs.js';
+import { levelAt as plazaLevelAt } from './plazaMusic.js';
 import { createFriends } from './friends.js';
 import { createGrass } from './grass.js';
 import { createSeasons } from './seasons.js';
@@ -1494,6 +1495,17 @@ function goToFriend(id) {
 
 /* meeting camps: a fire that never goes out, a signpost, a little clearing (built as you come near) */
 let hubAt = 0, sharedSig = '';
+/* The plazas' music (plazaMusic.js): only round the meeting plazas, 30 % at the plaza, fading as you walk away;
+   none during the first-visit walk (it has its own tune) or while your radio plays. */
+let plazaMusicAt = 0;
+function plazaMusicTick() {
+  const t = performance.now();
+  if (t < plazaMusicAt) return;
+  plazaMusicAt = t + 250;
+  let d = Infinity;
+  if (started && !tour.active && !radio.on) for (const h of meetingCamps()) d = Math.min(d, Math.hypot(h.x - P.x, h.z - P.z));
+  sfx.plaza(plazaLevelAt(d));
+}
 function hubTick(now = false) {
   const t = performance.now();
   if (!now && t < hubAt) return;
@@ -2293,6 +2305,7 @@ function step(now) {
   }
   work.update(dt, P); // the build gauge: fills, and throws the work down if the walker wanders off
   if (!tour.active) hubTick();
+  plazaMusicTick(); // the plazas' music, softer the further off
   // walked up to a ruin: it is ticked on the map as visited, so you know not to go again
   if ((ruinVisitT -= dt) <= 0) {
     ruinVisitT = 0.6;

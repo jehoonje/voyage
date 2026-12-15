@@ -14,12 +14,15 @@
 //
 //   sfx.music(name, level, fade)                   the menus' music (assets/music/<name>.mp3), streamed and
 //                                                  looped; another name cross-fades to it, null fades out
+//   sfx.plaza(level)                               the plazas' music (plazaMusic.js): call often with its level
+//                                                  (0 = off); its pieces follow one another, shuffled
 //
 // Browsers only start audio after a tap or a key, so the context is made (and resumed) on the first one.
 // Without Web Audio (the headless tests) every call quietly does nothing.
 
 const BASE = 'assets/sfx/';
 import { soundBuzz } from './haptics.js';
+import { PLAZA_TRACKS, nextTrack } from './plazaMusic.js';
 export const SOUNDS = {
   jump: { file: '01_jump.mp3', vol: 0.5 },
   fishCast: { file: '02_fishing_cast.mp3', vol: 0.6 },
@@ -120,6 +123,31 @@ function createSfx() {
       if (to === 0 && !t.el.paused) t.pause = setTimeout(() => { if (name !== wantTrack || !wantLevel) t.el.pause(); }, wantFade * 1000 + 200);
     }
   }
+  // the plazas' music: one <audio> going from piece to piece, through a gain of its own (the background's volume
+  // setting under it), faded in and out as you come and go
+  let plazaEl = null, plazaGain = null, plazaLast = -1, plazaWant = 0, plazaPause = 0;
+  function plazaPlay() {
+    plazaLast = nextTrack(plazaLast);
+    plazaEl.src = 'assets/music/plaza/' + PLAZA_TRACKS[plazaLast] + '.mp3';
+    plazaEl.play().catch(() => {});
+  }
+  function plazaApply() {
+    if (!ctx || ctx.state !== 'running') return;
+    if (!plazaEl) {
+      if (!(plazaWant > 0)) return;
+      plazaEl = new Audio(); plazaEl.preload = 'auto'; plazaEl.crossOrigin = 'anonymous';
+      plazaEl.addEventListener('ended', () => { if (plazaWant > 0) plazaPlay(); }); // the next piece
+      plazaGain = ctx.createGain(); plazaGain.gain.value = 0;
+      ctx.createMediaElementSource(plazaEl).connect(plazaGain).connect(ctx.destination);
+    }
+    plazaGain.gain.setTargetAtTime((bgOn ? bgVol : 0) * plazaWant, ctx.currentTime, 0.5);
+    if (plazaWant > 0) {
+      clearTimeout(plazaPause); plazaPause = 0;
+      if (plazaEl.paused) { if (plazaEl.src && !plazaEl.ended) plazaEl.play().catch(() => {}); else plazaPlay(); }
+    } else if (!plazaEl.paused && !plazaPause) {
+      plazaPause = setTimeout(() => { plazaPause = 0; if (!(plazaWant > 0)) plazaEl.pause(); }, 3000); // (faded out first)
+    }
+  }
   try { on = localStorage.getItem(KEY) !== '1'; } catch { /* default on */ }
   const readVol = (k) => { try { const v = parseFloat(localStorage.getItem(k)); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1; } catch { return 1; } };
   try { bgOn = localStorage.getItem(BG_KEY) !== '1'; } catch { /* default on */ }
@@ -133,6 +161,7 @@ function createSfx() {
     uiBus.gain.setTargetAtTime(fxLevel(), t, 0.08);
     ambBus.gain.setTargetAtTime(ambLevel(), t, 0.08);
     musicBus.gain.setTargetAtTime(musicLevel(), t, 0.08);
+    if (plazaEl) plazaApply(); // (the plaza's music under the background's volume too)
   }
 
   function load(name) {
@@ -173,6 +202,7 @@ function createSfx() {
     if (ctx.state === 'suspended') ctx.resume().then(applyMusic).catch(() => {});
     // the music wanted before the first tap starts now (an <audio> has to be started from a tap on iPhones)
     if (wantTrack && wantLevel > 0) { const t = track(wantTrack); if (t.el.paused) t.el.play().catch(() => {}); applyMusic(); }
+    if (plazaWant > 0) plazaApply(); // (the plaza's music too: an <audio> has to be started from a tap on iPhones)
   }
   if (AC) {
     for (const ev of ['pointerdown', 'keydown', 'touchend']) addEventListener(ev, wake, { capture: true, passive: true });
@@ -221,6 +251,14 @@ function createSfx() {
       applyMusic();
     },
     get playing() { return wantTrack && wantLevel ? { name: wantTrack, level: wantLevel } : null; },
+    /** the plazas' music at this level 0..1 (0 = fade out); call often (main.js: a few times a second) */
+    plaza(level) {
+      const v = Math.max(0, Math.min(1, +level || 0));
+      if (v === plazaWant && (v === 0 || (plazaEl && !plazaEl.paused))) return;
+      plazaWant = v;
+      if (AC) plazaApply();
+    },
+    get plazaStatus() { return { want: plazaWant, track: plazaLast >= 0 ? PLAZA_TRACKS[plazaLast] : null, playing: !!plazaEl && !plazaEl.paused, gain: plazaGain ? +plazaGain.gain.value.toFixed(3) : 0 }; },
     /** where the ears are (the player), for sounds placed in the world */
     listen(x, z) { listener.x = x; listener.z = z; },
     play(name, { vol = 1, rate = 1, at = null, jitter = 0.06, ui = false } = {}) {
