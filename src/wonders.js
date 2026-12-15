@@ -65,8 +65,8 @@ export const FALLS = {
   hw: 56,         // m: half the width of the horseshoe (the falling water)
   hs: 30,         // m: how far its middle is worn back upstream
   cliff: 4,       // m: across which the rim falls away
-  pl: 420,        // m: the tableland runs this far up the river, at its full height
-  upf: 230,       // m: and comes down to the land's own height over this, upstream
+  pl: 260,        // m: round the falls the tableland runs this far back at its full height
+  upf: 120,       // m: and comes down to the land's own height over this (the river's own valley goes on: RIVER)
   tn: 200, sn: 130, // to the north (t < 0): full height, then fading over
   ts: 105, ss: 95,  // to the south
   bl: 72,         // m: the wide upper pool runs back this far from the rim
@@ -90,15 +90,66 @@ export function rimS(t) {
 /** d(rimS)/dt */
 export const rimSlope = (t) => (Math.abs(t) < F.hw ? (2 * F.hs * t) / (F.hw * F.hw) : 0);
 
-const S0 = -(F.pl + F.upf) - 4, S1 = F.pool + 12, T0 = -(F.tn + F.sn) - 4, T1 = F.ts + F.ss + 4;
-/** 0..1: how raised the tableland is here (its rim, its upstream ramp and sides all in) */
-function tableland(s, t) {
+/** The river that feeds the falls, from its mouth on the sea bay up the coast (north-west of the falls) to the rim:
+ *  its course as the land's own river runs (traced once; [x, z] every 40 m, rim first). Its valley is raised with
+ *  the tableland, rising slowly from the bay, so the river runs up there all the way to the falls; over the rim it
+ *  drops into the pool and on into the sea again. */
+export const RIVER = [[-2762, 286], [-2801, 278], [-2841, 281], [-2880, 289], [-2919, 297], [-2953, 280], [-2971, 245], [-2991, 210],
+  [-3012, 176], [-3027, 140], [-3026, 100], [-3025, 60], [-3036, 22], [-3049, -16], [-3056, -55], [-3074, -90], [-3109, -107],
+  [-3149, -111], [-3189, -111], [-3229, -114], [-3266, -128], [-3295, -154], [-3308, -191], [-3309, -231], [-3304, -271],
+  [-3293, -308], [-3260, -328], [-3236, -336]];
+const R_FULL = 320, R_HALF = 110, R_EDGE = 120; // m along the river the valley keeps full height; its half-width, and fade
+const R_ARC = [0];
+for (let i = 1; i < RIVER.length; i++) R_ARC.push(R_ARC[i - 1] + Math.hypot(RIVER[i][0] - RIVER[i - 1][0], RIVER[i][1] - RIVER[i - 1][1]));
+export const RIVER_LEN = R_ARC[R_ARC.length - 1];
+const RB = (() => { // its box, valley and all
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [x, z] of RIVER) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  const m = R_HALF + R_EDGE;
+  return [x0 - m, x1 + m, z0 - m, z1 + m];
+})();
+const near = { d: 0, a: 0, tx: 0, tz: 0 };
+/** the nearest point of the river's course: near.d (m off it), near.a (m along it from the rim), near.tx/tz (the
+ *  way it flows there, toward the falls) */
+function riverNear(x, z) {
+  let bd = Infinity;
+  for (let i = 1; i < RIVER.length; i++) {
+    const ax = RIVER[i - 1][0], az = RIVER[i - 1][1], bx = RIVER[i][0], bz = RIVER[i][1];
+    const ex = bx - ax, ez = bz - az, l2 = ex * ex + ez * ez;
+    const k = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / l2));
+    const px = ax + ex * k - x, pz = az + ez * k - z, d = px * px + pz * pz;
+    if (d < bd) { bd = d; const l = Math.sqrt(l2); near.a = R_ARC[i - 1] + k * l; near.tx = -ex / l; near.tz = -ez / l; }
+  }
+  near.d = Math.sqrt(bd);
+  return near;
+}
+/** 0..1: how raised the river's valley is here: full by the falls, down to nothing at its mouth on the bay */
+function valley(x, z) {
+  if (x < RB[0] || x > RB[1] || z < RB[2] || z > RB[3]) return 0;
+  const n = riverNear(x, z);
+  if (n.d > R_HALF + R_EDGE) return 0;
+  return (1 - sstep(R_HALF, R_HALF + R_EDGE, n.d)) * (1 - Math.max(0, Math.min(1, (n.a - R_FULL) / (RIVER_LEN - R_FULL))));
+}
+
+const [RS0, RT0] = (() => { let s0 = 0, t0 = 0; for (const [x, z] of RIVER) { const [s, t] = fallsFrame(x, z); s0 = Math.min(s0, s); t0 = Math.min(t0, t); } return [s0, t0]; })();
+const S0 = Math.min(-(F.pl + F.upf), RS0 - R_HALF - R_EDGE) - 4, S1 = F.pool + 12;
+const T0 = Math.min(-(F.tn + F.sn), RT0 - R_HALF - R_EDGE) - 4, T1 = F.ts + F.ss + R_EDGE + 4;
+/** 0..1: how raised the tableland is here (round the falls, and up the river's valley), the rim cut sharp */
+function tableland(x, z, s, t) {
   const u = s - rimS(t);
   const mC = sstep(0, -F.cliff, u);
   if (!mC) return 0;
   const mU = 1 - sstep(F.pl, F.pl + F.upf, -s);
   const mT = t < 0 ? 1 - sstep(F.tn, F.tn + F.sn, -t) : 1 - sstep(F.ts, F.ts + F.ss, t);
-  return mC * mU * mT;
+  return mC * Math.max(mU * mT, valley(x, z));
+}
+/** the way the water runs at (x, z) up top, toward the falls: [dx, dz] (along the river; straight for the rim
+ *  across the wide pool) */
+export function fallsFlow(x, z) {
+  const [s, t] = fallsFrame(x, z);
+  const n = riverNear(x, z), k = sstep(90, 200, n.a) * (1 - sstep(-60, -20, s - rimS(Math.max(-F.hw, Math.min(F.hw, t)))));
+  const fx = F.dx * (1 - k) + n.tx * k, fz = F.dz * (1 - k) + n.tz * k, l = Math.hypot(fx, fz) || 1;
+  return [fx / l, fz / l];
 }
 /** 0..1: the wide pool above the rim, a ragged shore round it */
 function upperPool(x, z, s, t) {
@@ -112,7 +163,7 @@ function upperPool(x, z, s, t) {
 export function fallsWater(x, z) {
   const [s, t] = fallsFrame(x, z);
   if (s < S0 || s > 0.5 || t < T0 || t > T1) return -1;
-  const m = tableland(s, t);
+  const m = tableland(x, z, s, t);
   return m > 0.002 ? WATER_UP * m : -1;
 }
 /** m from the falling water (the curtain along the rim) */
@@ -152,7 +203,7 @@ export function shapeWonders(x, z, h, rw, riv, out) {
   if (s < S0 || s > S1) return out;
   const t = -dx * F.dz + dz * F.dx;
   if (t < T0 || t > T1) return out;
-  const m = tableland(s, t);
+  const m = tableland(x, z, s, t);
   if (m > 0) {
     // the land raised to a tableland a little above the river's surface, its own swells kept at a third of their
     // height (a hill stands up out of it; the sea and the lagoons are left where they were)

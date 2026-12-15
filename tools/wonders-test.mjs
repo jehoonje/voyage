@@ -4,7 +4,7 @@
 //
 //   node tools/wonders-test.mjs
 import { sample, biome, groundColor, seasonPlace } from '../src/world.js';
-import { SALT, saltAt, saltFlood, saltWeather, SALT_RAIN, FALLS, fallsWorld, rimS, fallsWater, fallsDist } from '../src/wonders.js';
+import { SALT, saltAt, saltFlood, saltWeather, SALT_RAIN, FALLS, fallsWorld, rimS, fallsWater, fallsDist, RIVER, fallsFlow } from '../src/wonders.js';
 import { meetingCamps } from '../src/hubs.js';
 import { sitesWithin } from '../src/landmarks.js';
 import { PERKS } from '../src/perks.js';
@@ -57,6 +57,23 @@ const hubD = (x, z) => Math.min(...meetingCamps().map((h) => Math.hypot(h.x - x,
   ok('its banks are walkable (a gentle way up the sides)', (() => { for (let t = FALLS.ts; t < FALLS.ts + FALLS.ss; t += 3) { const [a, b] = fallsWorld(-200, t), [c, d] = fallsWorld(-200, t + 3); if (Math.abs(sample(a, b).h - sample(c, d).h) > 3 * 0.75) return false; } return true; })());
   ok('a place name and a roar', seasonPlace(fx, fz) === 'Great falls' && fallsDist(fx, fz) < 20);
   ok('a long way from the plazas', hubD(FALLS.x, FALLS.z) > 1500);
+  // the river that feeds it: from its mouth on the sea bay all the way up to the rim, never broken
+  {
+    let prev = Infinity, broken = '', climbs = 0;
+    for (let i = 1; i < RIVER.length - 1; i++) {
+      const [x, z] = RIVER[i], wl = fallsWater(x, z), q = sample(x, z);
+      if (wl < 0 || q.h > wl || biome(q) !== 'river') broken += ` ${i}`;
+      if (wl > prev + 0.05) climbs++;
+      prev = wl;
+    }
+    ok('a river runs up to the falls all the way from the sea', !broken, broken);
+    ok('its surface rises steadily from the bay to the rim (no steps)', climbs === 0 && (() => { for (let i = 2; i < RIVER.length - 1; i++) { const a = fallsWater(...RIVER[i - 1]), b = fallsWater(...RIVER[i]); if (a - b > 3) return false; } return true; })());
+    const [mx, mz] = RIVER[RIVER.length - 1];
+    let sea = false; for (let a = 0; a < 6.28; a += 0.3) for (let r = 0; r <= 60; r += 10) if (biome(sample(mx + Math.cos(a) * r, mz + Math.sin(a) * r)) === 'sea') sea = true;
+    ok('its mouth opens on the sea', sea);
+    const [fx, fz] = fallsFlow(...RIVER[15]), [tx, tz] = [RIVER[14][0] - RIVER[15][0], RIVER[14][1] - RIVER[15][1]];
+    ok('it flows toward the falls', fx * tx + fz * tz > 0);
+  }
 }
 
 {

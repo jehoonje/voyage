@@ -240,6 +240,7 @@ void main(){
 
 export function createEnvironment(scene, startTime = 0.3) {
   let time = startTime, lamp = 0; // lamp 0..1: the lantern turned up (main.js), pushing the dark back
+  let vista = 0; // 0..1: somewhere with a great view (the falls): the haze stands well back, by day most of all
   let galaxy = 0; // 0..1: under a dark sky (the salt flat): the Milky Way and a sky full of stars by night
   const horizon = new THREE.Color(), zenith = new THREE.Color();
   scene.background = horizon;
@@ -398,7 +399,9 @@ export function createEnvironment(scene, startTime = 0.3) {
     const dawnMist = sstep(0.18, 0.24, time) * (1 - sstep(0.3, 0.37, time)) * (1 - (bio.salt || 0)); // (none on the salt flat: its mirror wants the far horizon)
     const thick = Math.min(1, wx.fog + dawnMist * 0.55 + bio.jungle * 0.3 + wx.rain * 0.35 + wx.snow * 0.45 + wx.dust * 0.92);
     const seen = Math.max(day, lamp * 0.85); // by lantern light the night fog stands back almost as far as by day
-    const near = mix(16, touch ? 55 : 70, seen), far = mix(62, touch ? 145 : 190, seen);
+    let near = mix(16, touch ? 55 : 70, seen), far = mix(62, touch ? 145 : 190, seen);
+    const vk = vista * mix(0.35, 1, seen); // a great view (the falls, wondersView.js): the haze stands far back
+    near = mix(near, 160, vk); far = mix(far, 560, vk);
     scene.fog.near = mix(near, 4, thick);
     scene.fog.far = mix(far, 55, thick);
 
@@ -473,6 +476,8 @@ export function createEnvironment(scene, startTime = 0.3) {
     setLamp(k) { lamp = k; },
     /** 0..1: how dark-skied the land here is (the salt flat): the Milky Way by night */
     setGalaxy(k) { galaxy = k; },
+    /** 0..1: how much of a great view this is (wondersView.js) */
+    setVista(k) { vista = k; },
     /** the sky's uniforms, for a mirror that shows the same sky (sky.js SKY_COLOR) */
     skyUniforms: skyU,
     /** the water's uniforms (its time, day, sun colour) */

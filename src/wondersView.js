@@ -11,11 +11,12 @@
 // Nothing is made until you come near (within ~1 km), and once made it is a handful of meshes, each one draw call.
 import * as THREE from 'three';
 import { SKY_COLOR } from './sky.js';
-import { sample } from './world.js';
+import { sample, biome, groundColor } from './world.js';
+import { CHUNK, CHUNK_RADIUS } from './reach.js';
 import { sstep } from './noise.js';
 import {
   SALT, saltAt, saltNear, saltFlood, saltWeather,
-  FALLS, fallsWorld, rimS, rimSlope, fallsWater, fallsNear,
+  FALLS, fallsWorld, fallsFrame, rimS, rimSlope, fallsWater, fallsNear, fallsFlow, RIVER,
 } from './wonders.js';
 
 const BUILD_AT = 1150, DROP_AT = 1500; // m: made when you come this near, let go again past the second
@@ -23,14 +24,39 @@ const BUILD_AT = 1150, DROP_AT = 1500; // m: made when you come this near, let g
 /* ------------------------------------------------------------------ salt flat */
 
 const SALT_VERT = /* glsl */ `
+#include <common>
+#include <shadowmap_pars_vertex>
 attribute float aSalt, aFlat;
 varying vec3 vW; varying float vSalt, vFlat;
 void main(){
-  vec4 wp = modelMatrix * vec4(position, 1.);
-  vW = wp.xyz; vSalt = aSalt; vFlat = aFlat;
-  gl_Position = projectionMatrix * viewMatrix * wp;
+  vec3 objectNormal = vec3(0., 1., 0.), transformedNormal = normalMatrix * objectNormal;
+  vec4 worldPosition = modelMatrix * vec4(position, 1.);
+  vW = worldPosition.xyz; vSalt = aSalt; vFlat = aFlat;
+  gl_Position = projectionMatrix * viewMatrix * worldPosition;
+  #include <shadowmap_vertex>
 }`;
 const SALT_FRAG = /* glsl */ `
+#include <common>
+#include <packing>
+#include <lights_pars_begin>
+#include <shadowmap_pars_fragment>
+// the sun's (or by night the moon's) shadows, as they fall on the ground now: the two sun lights that take turns
+// (sky.js) weighed by how strong each is, so a resting one's old map leaves no mark
+float sunShade(){
+  float s = 0., w = 0.;
+  #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+  DirectionalLightShadow ls; float wi; // (declared once: three unrolls the loop into one block)
+  #pragma unroll_loop_start
+  for (int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i++) {
+    ls = directionalLightShadows[ i ];
+    wi = dot(directionalLights[ i ].color, vec3(.3, .59, .11));
+    s += getShadow(directionalShadowMap[ i ], ls.shadowMapSize, ls.shadowIntensity, ls.shadowBias, ls.shadowRadius, vDirectionalShadowCoord[ i ]) * wi;
+    w += wi;
+  }
+  #pragma unroll_loop_end
+  #endif
+  return w > 1e-4 ? s / w : 1.;
+}
 uniform float uFlood, uRain, uT, uNear, uFar, uMirrorOn;
 uniform vec3 uAmb, uSunC, uLDir, uFog;
 uniform sampler2D uMirror; uniform mat4 uMirrorMat; // the walkers standing in the water, seen upside down in it
@@ -54,7 +80,10 @@ void main(){
   vec2 cr = crust(p * .6);
   float ridge = (1. - smoothstep(.02, .085, cr.x)) * det;
   float crack = (1. - smoothstep(.02, .07, crust(p * 1.9 + 7.).x)) * det;
-  vec3 lit = uAmb * 1.1 + uSunC * max(uLDir.y, 0.) * 1.3;
+  // the light on it: the sky's, and the sun's or moon's where nothing stands in its way
+  float shade = sunShade();
+  vec3 lit = uAmb * 1.1 + uSunC * max(uLDir.y, 0.) * 1.3 * shade;
+  float sunK = mix(clamp(dot(uSunC, vec3(.3, .59, .11)) * 2.6, 0., .75), .8, 1. - uDay) * smoothstep(0., .04, uLDir.y); // how much a shadow shows: long and clear under a low sun; by night the moon's shadow blots out the stars in the water
   // where the water is (it stands in the hollows first and lingers there, the ridges dry first)
   float lvl = uFlood * 1.3 - .2;
   float m = lvl - fbm4(p * .016) * .62 - vn(p * .12) * .1 - ridge * .05;
@@ -91,6 +120,7 @@ void main(){
       sky = mix(sky, me.rgb * .92, me.a);
     }
     vec3 wcol = mix(vec3(.55, .58, .62) * lit * .45, sky, fres);
+    wcol *= 1. - (1. - shade) * sunK * .75; // a shadow lies on the water too, darker toward the sun's side
     col = mix(col, wcol, water);
     a = mix(a, .97, water);
   }
@@ -124,17 +154,19 @@ function makeSalt(env) {
   geo.setIndex(idx);
   geo.computeBoundingSphere();
   const U = {
+    ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights),
     ...env.skyUniforms,
     uFlood: { value: 0 }, uRain: { value: 0 }, uT: { value: 0 }, uNear: { value: 60 }, uFar: { value: 190 },
     uMirror: { value: null }, uMirrorMat: { value: new THREE.Matrix4() }, uMirrorOn: { value: 0 },
     uAmb: { value: new THREE.Color() }, uSunC: { value: new THREE.Color() }, uLDir: { value: new THREE.Vector3(0, 1, 0) }, uFog: { value: new THREE.Color() },
   };
   const mat = new THREE.ShaderMaterial({
-    uniforms: U, vertexShader: SALT_VERT, fragmentShader: SALT_FRAG, transparent: true, depthWrite: false,
+    uniforms: U, vertexShader: SALT_VERT, fragmentShader: SALT_FRAG, transparent: true, depthWrite: false, lights: true,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.renderOrder = -1; // over the ground, under everything else that is see-through
+  mesh.receiveShadow = true; // (the sun's and the moon's shadows: sunShade)
   mesh.name = 'salt-flat';
   return { mesh, U };
 }
@@ -146,17 +178,18 @@ const FOGGED = /* glsl */ `col = mix(col, uFog, smoothstep(uNear, uFar, length(c
 
 // the river up on the tableland and the wide pool above the rim: running water, white where it hurries
 const RIVER_VERT = /* glsl */ `
-attribute float aDepth, aSpeed;
-varying vec3 vW; varying float vDepth, vSpeed;
-void main(){ vec4 wp = modelMatrix * vec4(position, 1.); vW = wp.xyz; vDepth = aDepth; vSpeed = aSpeed; gl_Position = projectionMatrix * viewMatrix * wp; }`;
+attribute float aDepth, aSpeed; attribute vec2 aFlow;
+varying vec3 vW; varying float vDepth, vSpeed; varying vec2 vFlow;
+void main(){ vec4 wp = modelMatrix * vec4(position, 1.); vW = wp.xyz; vDepth = aDepth; vSpeed = aSpeed; vFlow = aFlow; gl_Position = projectionMatrix * viewMatrix * wp; }`;
 const RIVER_FRAG = /* glsl */ `
 ${LIT}
-uniform vec3 uTop, uHorizon, uDir; uniform float uDay; uniform vec2 uFlow;
-varying vec3 vW; varying float vDepth, vSpeed;
+uniform vec3 uTop, uHorizon, uDir; uniform float uDay;
+varying vec3 vW; varying float vDepth, vSpeed; varying vec2 vFlow;
 float h1(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float n1(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h1(i), h1(i+vec2(1,0)), f.x), mix(h1(i+vec2(0,1)), h1(i+1.), f.x), f.y); }
 void main(){
-  vec2 fp = vec2(dot(vW.xz, uFlow), dot(vW.xz, vec2(-uFlow.y, uFlow.x)));
+  vec2 fl = normalize(vFlow + vec2(1e-4, 0.)); // the way it runs here (along the river, toward the falls)
+  vec2 fp = vec2(dot(vW.xz, fl), dot(vW.xz, vec2(-fl.y, fl.x)));
   float go = uT * (.8 + vSpeed * 2.4);
   vec2 g = vec2(n1(vec2(fp.x * .35 - go, fp.y * .9)) - .5, n1(vec2(fp.x * .5 - go * 1.3, fp.y * .6 + 3.)) - .5);
   vec3 n = normalize(vec3(g.x * .5, 1., g.y * .5));
@@ -172,7 +205,7 @@ void main(){
   float foam = smoothstep(.75 - vSpeed * .35, 1., st) * (.25 + vSpeed * .9);
   col = mix(col, vec3(.95, .97, 1.) * uLit, clamp(foam, 0., .9));
   ${FOGGED}
-  gl_FragColor = vec4(col, clamp(smoothstep(0., .35, vDepth) * mix(.6, .94, fres) + foam * .5, 0., 1.));
+  gl_FragColor = vec4(col, clamp(smoothstep(-.4, .3, vDepth) * mix(.62, .94, fres) + foam * .5, 0., 1.));
 }`;
 
 // the falling curtain: glassy green at the lip, breaking up into streaming white
@@ -244,7 +277,7 @@ function fallsUniforms(env) {
   const S = env.skyUniforms;
   return {
     uLit: { value: new THREE.Color(1, 1, 1) }, uT: { value: 0 }, uFog: { value: new THREE.Color() }, uNear: { value: 60 }, uFar: { value: 190 },
-    uTop: S.uTop, uHorizon: S.uHorizon, uDir: S.uDir, uDay: S.uDay, uFlow: { value: new THREE.Vector2(FALLS.dx, FALLS.dz) },
+    uTop: S.uTop, uHorizon: S.uHorizon, uDir: S.uDir, uDay: S.uDay,
   };
 }
 
@@ -255,33 +288,37 @@ function makeFalls(env) {
 
   // the river and the pool up top: a grid in the falls' frame, kept only where there is water
   {
-    const STEP = 3, s0 = -(F.pl + F.upf), s1 = 0, t0 = -(F.tn + F.sn), t1 = F.ts + F.ss;
+    // (the river's whole raised course too, from its mouth on the bay)
+    let s0 = -(F.pl + F.upf), t0 = -(F.tn + F.sn), t1 = F.ts + F.ss;
+    for (const [rx, rz] of RIVER) { const [rs, rt] = fallsFrame(rx, rz); s0 = Math.min(s0, rs - 90); t0 = Math.min(t0, rt - 90); t1 = Math.max(t1, rt + 90); }
+    const STEP = 3.5, s1 = 0;
     const ni = Math.ceil((s1 - s0) / STEP) + 1, nj = Math.ceil((t1 - t0) / STEP) + 1;
-    const pos = [], dep = [], spd = [], idx = [], at = new Int32Array(ni * nj).fill(-1), wet = new Uint8Array(ni * nj);
+    const pos = [], dep = [], spd = [], flo = [], idx = [], at = new Int32Array(ni * nj).fill(-1), wet = new Uint8Array(ni * nj);
     for (let j = 0; j < nj; j++) for (let i = 0; i < ni; i++) {
       const s = s0 + i * STEP, t = t0 + j * STEP, u = s - rimS(t);
       if (u > -F.cliff + 0.6) continue; // the rim: the curtain takes it from here
       const [x, z] = fallsWorld(s, t), wl = fallsWater(x, z);
       if (wl < 0.25) continue;
-      const g = sample(x, z).h, d = wl - g;
-      if (d < -1.5) continue;
+      const g = sample(x, z).h, d = wl - g; // (where the bank stands above it the ground hides it: the shore is where they meet)
       // how fast it runs: down the rapids (the surface sloping), and gathering pace toward the rim
-      const slope = Math.max(0, fallsWater(...fallsWorld(s - 4, t)) - wl) / 4;
+      const [fx, fz] = fallsFlow(x, z);
+      const slope = Math.abs(fallsWater(x - fx * 4, z - fz * 4) - wl) / 4;
       const sp = Math.min(1, slope * 6 + (1 - sstep(0, 34, -u)) * 0.8 + 0.08);
       at[j * ni + i] = pos.length / 3;
       wet[j * ni + i] = d > 0.02 ? 1 : 0;
-      pos.push(x, wl + 0.02, z); dep.push(d); spd.push(sp);
+      pos.push(x, wl + 0.02, z); dep.push(d); spd.push(sp); flo.push(fx, fz);
     }
     for (let j = 0; j < nj - 1; j++) for (let i = 0; i < ni - 1; i++) {
       const a = at[j * ni + i], b = at[j * ni + i + 1], c = at[(j + 1) * ni + i], d = at[(j + 1) * ni + i + 1];
       if (a < 0 || b < 0 || c < 0 || d < 0) continue;
       if (!(wet[j * ni + i] | wet[j * ni + i + 1] | wet[(j + 1) * ni + i] | wet[(j + 1) * ni + i + 1])) continue;
-      idx.push(a, b, c, b, d, c);
+      idx.push(a, c, b, b, c, d); // (facing up: the grid's s and t turn the other way from x and z)
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('aDepth', new THREE.Float32BufferAttribute(dep, 1));
     geo.setAttribute('aSpeed', new THREE.Float32BufferAttribute(spd, 1));
+    geo.setAttribute('aFlow', new THREE.Float32BufferAttribute(flo, 2));
     geo.setIndex(idx);
     geo.computeBoundingSphere();
     const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: U, vertexShader: RIVER_VERT, fragmentShader: RIVER_FRAG, transparent: true, depthWrite: false }));
@@ -435,10 +472,53 @@ function makeMirror() {
   };
 }
 
+/* The view round the falls: the ground streams in only a little way round you (chunks.js), so here the land out to
+   ~700 m is laid once more as one coarse sheet in its own colours (the woods as a dark canopy, the sea flat and
+   blue), drawn only beyond the streamed ground, and the haze stands back (sky.js setVista) to let it be seen. */
+const VISTA_VERT = /* glsl */ `
+attribute vec3 aColor;
+varying vec3 vW, vN, vC;
+void main(){ vec4 wp = modelMatrix * vec4(position, 1.); vW = wp.xyz; vN = normal; vC = aColor; gl_Position = projectionMatrix * viewMatrix * wp; }`;
+const VISTA_FRAG = /* glsl */ `
+uniform vec4 uInner; uniform vec3 uAmb, uSunC, uLDir, uFog; uniform float uNear, uFar;
+varying vec3 vW, vN, vC;
+void main(){
+  if (vW.x > uInner.x && vW.x < uInner.z && vW.z > uInner.y && vW.z < uInner.w) discard; // the streamed ground is there
+  vec3 col = vC * (uAmb * 1.25 + uSunC * max(dot(normalize(vN), uLDir), 0.) * 1.35);
+  col = mix(col, uFog, smoothstep(uNear, uFar, length(cameraPosition - vW)));
+  gl_FragColor = vec4(col, 1.);
+}`;
+function makeVista() {
+  const [ax, az] = fallsWorld(0, 0), [bx, bz] = RIVER[RIVER.length - 1];
+  const cx = (ax + bx) / 2, cz = (az + bz) / 2, H = 760, STEP = 14, n = Math.ceil((2 * H) / STEP) + 1;
+  const pos = new Float32Array(n * n * 3), colr = new Float32Array(n * n * 3), c = [0, 0, 0], idx = [];
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = cx - H + i * STEP, z = cz - H + j * STEP, q = sample(x, z), k = (j * n + i) * 3;
+    if (q.h < -0.3) { pos.set([x, -0.35, z], k); colr.set([0.1, 0.3, 0.38], k); continue; } // the sea (and the rivers), flat
+    groundColor(q, x, z, c);
+    const b = biome(q), wood = b === 'forest' ? 0.55 : b === 'jungle' ? 0.5 : 1;
+    pos.set([x, q.h - 0.35, z], k); colr.set([c[0] * wood, c[1] * wood, c[2] * wood], k);
+  }
+  for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('aColor', new THREE.BufferAttribute(colr, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  const U = {
+    uInner: { value: new THREE.Vector4() }, uAmb: { value: new THREE.Color() }, uSunC: { value: new THREE.Color() },
+    uLDir: { value: new THREE.Vector3(0, 1, 0) }, uFog: { value: new THREE.Color() }, uNear: { value: 60 }, uFar: { value: 500 },
+  };
+  const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: U, vertexShader: VISTA_VERT, fragmentShader: VISTA_FRAG }));
+  mesh.name = 'falls-vista';
+  return { mesh, U };
+}
+
 /* ------------------------------------------------------------------- the lot */
 
 export function createWonders(scene, env, weather, { renderer = null, camera = null, hero = null } = {}) {
-  let salt = null, falls = null, want = null, mirror = null;
+  let salt = null, falls = null, want = null, mirror = null, vista = null, vistaK = 0;
   const tmp = new THREE.Color();
   function light(U, L) { // white water is white: as bright as the light on it, hardly tinted by it
     tmp.copy(L.amb).multiplyScalar(0.95).add(L.sun);
@@ -490,12 +570,25 @@ export function createWonders(scene, env, weather, { renderer = null, camera = n
         falls.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
         falls = null;
       }
+      // the view round the falls
+      vistaK = fallsNear(px, pz, 520);
+      env.setVista(vistaK);
+      if (!vista && vistaK > 0) { vista = makeVista(); scene.add(vista.mesh); }
+      else if (vista && fallsNear(px, pz, DROP_AT) <= 0) { scene.remove(vista.mesh); vista.mesh.geometry.dispose(); vista.mesh.material.dispose(); vista = null; }
+      if (vista) {
+        const V = vista.U, ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK), r = CHUNK_RADIUS;
+        V.uInner.value.set((ccx - r) * CHUNK + 2, (ccz - r) * CHUNK + 2, (ccx + r + 1) * CHUNK - 2, (ccz + r + 1) * CHUNK - 2);
+        V.uAmb.value.copy(L.amb); V.uSunC.value.copy(L.sun); V.uLDir.value.copy(env.sun.position).sub(env.sun.target.position).normalize();
+        if (scene.fog) { V.uFog.value.copy(scene.fog.color); V.uNear.value = scene.fog.near; V.uFar.value = scene.fog.far; }
+      }
       if (falls) {
         light(falls.U, L); fog(falls.U);
         falls.U.uT.value = secs;
         falls.group.userData.mistU.uPx.value = Math.min(devicePixelRatio, 2);
       }
     },
+    /** 0..1: how much of a great view you have here (main.js lets the camera pull further back and see further) */
+    get vista() { return vistaK; },
     /** testing aid: what has been made */
     get built() { return { salt: !!salt, falls: !!falls }; },
   };
