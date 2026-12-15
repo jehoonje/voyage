@@ -304,9 +304,17 @@ export function createSwampLife(scene, { protos = null } = {}) {
     }
     if (a.lunge) a.lunge = Math.max(0, a.lunge - dt);
     jaws(a, dt);
-    // in the water it lies low (eyes and nostrils out), on land it lies on its belly
+    // in the water it lies low (eyes and nostrils out), on land it lies on its belly — along the slope of the ground
+    // under it, head to tail and side to side (so on a bank or a hillside its head never sinks into the ground)
     const lie = wet ? SWAMP_WATER - 0.27 + (a.state === 'charge' ? 0.1 : 0) : h - 0.02;
-    a.y += (lie - a.y) * Math.min(1, dt * 4);
+    const L = a.sp.length * 0.42, fx = Math.sin(a.hdg), fz = Math.cos(a.hdg), sx = Math.cos(a.hdg), sz = -Math.sin(a.hdg);
+    const under = (x, z) => Math.max(ground(x, z) - 0.02, wet ? SWAMP_WATER - 0.27 : -Infinity);
+    const hHead = under(a.x + fx * L, a.z + fz * L), hTail = under(a.x - fx * L, a.z - fz * L);
+    const hLeft = under(a.x + sx * 0.5, a.z + sz * 0.5), hRight = under(a.x - sx * 0.5, a.z - sz * 0.5);
+    const yWant = Math.max(lie, (hHead + hTail) / 2);
+    a.y += (yWant - a.y) * Math.min(1, dt * 4);
+    a.pitch += (clamp(-Math.atan2(hHead - hTail, 2 * L), -0.6, 0.6) - a.pitch) * Math.min(1, dt * 5);
+    a.roll += (clamp(Math.atan2(hLeft - hRight, 1.0), -0.5, 0.5) - a.roll) * Math.min(1, dt * 5);
   }
   function nearWater(a) {
     let best = null, bd = Infinity;

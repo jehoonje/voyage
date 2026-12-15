@@ -255,6 +255,7 @@ body:has(.menu:not([hidden])) #ctxBtn{opacity:0;pointer-events:none}
   font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;white-space:nowrap;font-variant-numeric:tabular-nums}
 #mapOnline i{width:7px;height:7px;border-radius:50%;flex:none;background:var(--teal);box-shadow:0 0 0 3px rgba(63,193,168,.16),0 0 8px rgba(63,193,168,.7)}
 #mapOnline b{margin-left:2px;font-family:var(--num);font-weight:400;font-size:15px;line-height:1;letter-spacing:.02em;color:var(--amber)}
+#mapOnline[hidden]{display:none}
 .mbtns{position:absolute;right:calc(var(--edge) + var(--sr));bottom:calc(16px + var(--sb));display:flex;flex-direction:column;gap:8px}
 .mb{width:48px;height:48px;border-radius:14px;border:1px solid var(--line);background:var(--glass-2);font-size:20px;cursor:pointer}
 #legend{position:absolute;left:calc(var(--edge) + var(--sl));bottom:calc(16px + var(--sb));display:grid;grid-template-columns:repeat(2,auto);gap:4px 12px;
@@ -955,7 +956,7 @@ body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#compass,#place,#sta
 #runBtn,#lightBtn{width:58px;height:58px;font-size:14px}
 /* the grapple: as big as Run, up and to the left of Jump (where the thumb goes after a jump), placed by main.js
    placeHookBtn; it takes a touch a little outside its ring, and glows and swells once when a tree comes in reach */
-#hookBtn{position:fixed;display:grid;place-items:center;padding:0;border-radius:50%;width:58px;height:58px;touch-action:none}
+#hookBtn{position:fixed;display:grid;place-items:center;padding:0;border-radius:50%;width:70px;height:70px;touch-action:none}
 #hookBtn::after{content:"";position:absolute;inset:-9px;border-radius:50%} /* (the wider place to touch) */
 #hookBtn.ready:not(.on):not(.drop){animation:hkReady .38s ease-out}
 @keyframes hkReady{0%{transform:scale(1)}45%{transform:scale(1.16)}100%{transform:scale(1)}}

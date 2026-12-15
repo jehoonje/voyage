@@ -270,6 +270,7 @@ const friends = createFriends({
   local: NET_LOCAL,
   getMe: () => ({ uid: NET_LOCAL ? (/^local-[a-z0-9]+$/.test(DEBUG.get('as') || '') ? DEBUG.get('as') : null) : (store.mode === 'account' ? store.uid : null), name: myName(), lvl: progress.state.lvl }),
   getOnline: () => net.onlinePeers,
+  isAdmin: () => store.mode === 'account' && isAdmin(store.uid), // (the admin always sees how many are on)
   onChange: () => { renderSocial(); frCheckOpen(); },
   // a friend request while you play: asked right there, with its answer (it also waits in Settings › Friends)
   onRequest: (r) => friendAsk(r),
@@ -365,7 +366,7 @@ const inventory = createInventory(progress, {
   onGear: (id) => {
     if (id === 'compass') { inventory.close(); compassView.show(); document.body.classList.add('compass-out'); }
     if (id === 'lantern') { inventory.close(); turnLamp(!lamp.until); }
-    if (id === 'grapple') { wearGrapple(!grappleWorn); inventory.refresh(); }
+    if (id === 'grapple') { wearGrapple(!wornNow()); inventory.refresh(); }
   },
 });
 const compassAim = { t: 0, x: 0, z: 0, site: null };
@@ -386,7 +387,7 @@ function updateLamp(dt) {
 }
 function gearOwned() {
   const hook = grappleOwned() ? [{ id: 'grapple', name: GEAR.grapple.name, desc: GEAR.grapple.text, icon: GEAR_ICON.grapple,
-    use: grappleWorn ? 'Worn · double-tap to take it off' : 'Double-tap to put it on' }] : [];
+    use: wornNow() ? 'Worn · double-tap to take it off' : 'Double-tap to put it on' }] : [];
   return hook.concat(GEAR_ORDER.filter((id) => id !== 'grapple' && crafting.has(id)).map((id) => ({ id, name: GEAR[id].name, desc: GEAR[id].text, icon: GEAR_ICON[id], use: id === 'compass' ? 'Double-tap to take it out' : id === 'lantern' ? 'Double-tap to light it for 2 minutes' : '' })));
 }
 const compassView = createCompassView({
@@ -439,22 +440,29 @@ models.onWaiting((n) => { let on = false; try { on = started; } catch { /* not y
 const GRAPPLE_WORN = 'echo-grapple-worn';
 const madeGrapple = () => { try { return crafting.has('grapple'); } catch { return false; } }; // (crafting is set up a little further down)
 const grappleOwned = () => madeGrapple() || (!NET_LOCAL ? store.mode === 'account' && isAdmin(store.uid) : DEBUG.has('grapple'));
-let grappleWorn = (() => { try { return localStorage.getItem(GRAPPLE_WORN) === '1'; } catch { return false; } })();
+// on or off: kept with the save (progress.js), so it stays on when you come back; this browser's own note is the
+// fallback for a save from before that
+let grappleWornLocal = (() => { try { return localStorage.getItem(GRAPPLE_WORN) === '1'; } catch { return false; } })();
+const wornNow = () => (progress.state.grappleWorn != null ? progress.state.grappleWorn : grappleWornLocal);
 function wearGrapple(on) {
-  grappleWorn = !!on;
-  try { localStorage.setItem(GRAPPLE_WORN, grappleWorn ? '1' : ''); } catch { /* not kept */ }
+  grappleWornLocal = !!on;
+  progress.setGrappleWorn(!!on);
+  try { localStorage.setItem(GRAPPLE_WORN, on ? '1' : ''); } catch { /* not kept */ }
+  const grappleWorn = !!on;
   if (!grappleWorn) grapple.reset();
   progress.toast('Grapple Hook', tt(grappleWorn ? 'On · its button is over Run' : 'Taken off'), '');
 }
 const FIST = [0, -0.06, 0];
 const grapple = createGrapple({ scene, P, world, fx, sfx, buzz,
-  canUse: () => grappleWorn && grappleOwned(),
+  canUse: () => wornNow() && grappleOwned(),
   // the line leaves the right fist (the one it is thrown with, and the upper one on the rope); on the wire it runs on
   // through the left fist below it. The fist: 6 cm down the hand from the wrist (as tools/grapple.blend.py has it)
   hands: (top, low) => { if (!hero.root.visible) return false; hero.point('handR', FIST, top); hero.point('handL', FIST, low); return true; },
   hookModel: () => models.make('grappleHook', { raw: true }) });
 const glider = createGlider({ scene, P, progress, models, fx, obstacles: (x, z, out) => world.obstaclesNear(x, z, out) }); // (trees, rocks and pillars: glanced off) // paragliding from Lv.8
-const canGlide = () => !homes.cabin.placed && glider.canDeploy(); // (never off a floor up in the house's room)
+/** inside a home: a house's room or an igloo (no rides, no wing in there) */
+const indoorsNow = () => homes.cabin.placed || homes.inIgloo;
+const canGlide = () => !indoorsNow() && glider.canDeploy(); // (never off a floor up in the house's room)
 // level-gated rides (V or the Ride panel): a scooter, a buggy, a hovercraft (see vehicles.js)
 const vehicles = createVehicles({ scene, P, progress, world, fires, fx, build: work, mountOnSummon: true, ownSpeed: () => RUN * (P.pace || 1) * (progress.perks.run || 1) }); // called behind the gauge, ridden at once, stowed on stepping off
 physics.setHulls(() => [...raft.colliders(), ...vehicles.colliders()]); // a raft and a parked ride are things you walk into
@@ -480,7 +488,7 @@ function paintCamPrefs() {
   if (note) note.hidden = !driverView.on;
 }
 // gear made from what you bring back (see crafting.js), and the mines that ask whether you carry it
-const crafting = createCrafting({ progress, P, build: work, onMade: (id) => { if (id === 'lantern') hero.lanternBoost(crafting.bonus('lantern')); if (id === 'grapple' && !grappleWorn) wearGrapple(true); inventory.refresh(); } }); // (a new grapple goes straight on)
+const crafting = createCrafting({ progress, P, build: work, onMade: (id) => { if (id === 'lantern') hero.lanternBoost(crafting.bonus('lantern')); if (id === 'grapple' && !wornNow()) wearGrapple(true); inventory.refresh(); } }); // (a new grapple goes straight on)
 if (crafting.has('lantern')) hero.lanternBoost(crafting.bonus('lantern'));
 // mines in the mountains: a timbered mouth, a stone tunnel and seams of ore to work (see mines.js)
 const mines = createMines({ scene, world, P, progress, fx, hero, hasGear: (id) => crafting.has(id) });
@@ -608,6 +616,7 @@ const hunting = createHunting({
   onChange: { itemName: (id) => (ITEMS[id] ? ITEMS[id].name : id), refresh: () => { inventory.refresh(); refreshContext(); } },
 });
 vehicles.setGate((x, z) => hunting.gate(x, z));
+vehicles.setIndoors(() => indoorsNow()); // (no ride called up inside a home)
 // message bottles by the sea (bottles.js), and the feedback box's paper plane (feedback.js)
 const bottles = createBottles({ scene, camera, P, progress, fx, models, db: wdb, hero, read: (o) => { if (!o.sea) diary.note('bottle'); readLetter(o); }, tt, name: myName,
   isGuest: () => NET_LOCAL || store.mode !== 'account', onChange: () => refreshContext(),
@@ -996,8 +1005,10 @@ function refreshContext() {
     if (own) setMenu(false);
     // indoors there is nothing to ride: the Ride button (and its menu) step aside while you are in a house's room
     const wasIn = document.body.classList.contains('in-room');
-    document.body.classList.toggle('in-room', homes.cabin.placed);
-    if (homes.cabin.placed && !wasIn && !document.getElementById('rideMenu').hidden) vehicles.toggleMenu();
+    const inNow = indoorsNow();
+    document.body.classList.toggle('in-room', inNow);
+    if (inNow && !wasIn && !document.getElementById('rideMenu').hidden) vehicles.toggleMenu();
+    if (inNow && vehicles.riding) vehicles.dismount(); // (no riding indoors: off the ride)
   }
   document.body.classList.toggle('aboard', raft.aboard || vehicles.riding || glider.active); // emotes need both feet on the ground
   document.body.classList.toggle('ride-lamp', vehicles.hasLamps); // buggy / hovercraft: a lights button, no jump
@@ -1391,7 +1402,7 @@ setInterval(() => gameTips.update(), 1000);
 }
 // the bag's Map tab: the pause screen's map is the explorer's map itself
 document.getElementById('tabMap').addEventListener('click', () => { inventory.close(); if (!tour.active && !map.open) map.toggle(); });
-rideBtn.addEventListener('click', () => { if (homes.cabin.placed) return; setMenu(false); setEmoteMenu(false); setTravelMenu(false); vehicles.toggleMenu(); });
+rideBtn.addEventListener('click', () => { if (indoorsNow()) return; setMenu(false); setEmoteMenu(false); setTravelMenu(false); vehicles.toggleMenu(); });
 
 /* Travel: a tile over Ride opens the places you can go: the busiest meeting camp, your tent (once you have
    pitched one) and any friend who is online. Choosing one asks first (you are about to leave where you are). */
@@ -2272,7 +2283,7 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyC' && !fishing.active && !raft.busy && (!actions.busy || actions.sitting)) setMenu(campMenu.hidden);
   if (e.code === 'KeyR' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open) { raft.build(); refreshContext(); }
   if (e.code === 'KeyB' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open) { crafting.toggle(); }
-  if (e.code === 'KeyV' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open && !homes.cabin.placed) { vehicles.summon(); refreshContext(); }
+  if (e.code === 'KeyV' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open && !indoorsNow()) { vehicles.summon(); refreshContext(); }
   for (const [k, em] of Object.entries(EMOTES)) if (e.code === em.key) emote(k);
 });
 addEventListener('keyup', (e) => { if (e.code === 'KeyE') holdOff(); });
@@ -2295,17 +2306,17 @@ function fireGrapple() {
 hookBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fireGrapple(); });
 addEventListener('keydown', (e) => { if (e.code === 'KeyQ' && !e.repeat && !hunting.scoped && !map.open && document.getElementById('setMenu').hidden) fireGrapple(); });
 /** keep the button sitting just over Run, whatever size and place Run has on this screen */
-/* as big as Run, up and to the left of Jump: between the two, just above them, where the thumb slides after a jump;
+/* a little bigger than Run (an easy thumb), up and to the left of Jump: between the two, just above them, where the thumb slides after a jump;
    moved left if it would cover another button (the tiles of Camp, Emote, Ride, Travel…) */
 function placeHookBtn() {
   const j = document.getElementById('jumpBtn').getBoundingClientRect(), r = document.getElementById('runBtn').getBoundingClientRect();
   if (!r.width || !j.width) return;
-  const s = Math.round(r.width), gap = 10;
+  const s = Math.round(Math.max(r.width * 1.2, j.width * 0.86)), gap = 14, pad = 12; // (pad: the clear space kept round the other buttons)
   const cx = (r.left + r.width / 2 + j.left + j.width / 2) / 2;
   let left = Math.round(cx - s / 2 - s * 0.2), top = Math.round(Math.min(r.top, j.top) - s - gap);
   const others = ['campBtn', 'emoteBtn', 'rideBtn', 'travelBtn', 'actFold', 'lightBtn', 'jumpBtn', 'runBtn']
     .map((id) => document.getElementById(id)).filter((e) => e && !e.hidden && getComputedStyle(e).visibility !== 'hidden').map((e) => e.getBoundingClientRect()).filter((b) => b.width); // (fixed buttons: no offsetParent)
-  const hits = (l, t) => others.some((b) => l < b.right + 6 && l + s > b.left - 6 && t < b.bottom + 6 && t + s > b.top - 6);
+  const hits = (l, t) => others.some((b) => l < b.right + pad && l + s > b.left - pad && t < b.bottom + pad && t + s > b.top - pad);
   if (hits(left, top)) { // (the nearest clear spot: a little left, or up over a row of tiles)
     let best = null;
     for (let dy = -160; dy <= 80; dy += 8) for (let dx = -240; dx <= 0; dx += 8) {

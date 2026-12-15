@@ -233,7 +233,7 @@ export class ChunkManager {
       } else if (t === 'cactus' || PROPS[t]) {
         for (let q = 0; q < cnt; q++) {
           const rr = L[q * 6 + 3], x = L[q * 6], y = L[q * 6 + 1], z = L[q * 6 + 2], P = PROPS[t];
-          if (t === 'cactus') solids.push({ x, z, r: TRUNK_R.cactus * (0.75 + rr * 0.6), top: Infinity });
+          if (t === 'cactus') solids.push({ x, z, r: TRUNK_R.cactus * (0.75 + rr * 0.6), top: Infinity, cactus: { y, h: 3.45 * (0.75 + rr * 0.6) } }); // (a saguaro: the grapple bites into it too)
           else if (P[0]) solids.push({ x, z, r: P[0] * (P[1] + rr * P[2]), top: Infinity }); // pillars and statues
           else {
             const sc = P[1] + rr * P[2];
@@ -441,6 +441,12 @@ export class ChunkManager {
         const parts = OCCLUDERS[t.type];
         const top = (parts ? Math.max(...parts.map(([h, rr]) => h + rr)) : 6) * t.sc;
         out.push({ x: t.x, z: t.z, y: t.y, top, r: (TRUNK_R[t.type] || 0.3) * t.sc, key: t.key });
+      }
+      for (const s of c.solids) { // the desert's saguaros hold a hook as well as a tree does
+        if (!s.cactus) continue;
+        const dx = s.x - px, dz = s.z - pz;
+        if (dx * dx + dz * dz > r * r) continue;
+        out.push({ x: s.x, z: s.z, y: s.cactus.y, top: s.cactus.h, r: s.r, key: 'cactus:' + Math.round(s.x) + ',' + Math.round(s.z) });
       }
     }
     return out;
