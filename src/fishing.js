@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import F from './fishModels.js';
 import { sample, biome } from './world.js';
+import { boggy } from './swamp.js';
 import { partOfDay } from './clock.js';
 import { trophyPose } from './emotes.js';
 import { t as tt } from './i18n.js';
@@ -98,6 +99,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
   // a cast reaches this far; a gently shelving beach often only gets deep enough a little way out
   const REACH = 13, DEEP = -0.7;
   function findSpot() {
+    if (bogHere()) return null; // (no fishing in a swamp: bogHere)
     if (afloat()) return spotFromBoat();
     if (P.swim || !P.grounded || sample(P.x, P.z).h < -0.3) return null;
     for (const da of [0, 0.35, -0.35, 0.7, -0.7]) {
@@ -112,9 +114,15 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
     }
     return null;
   }
+  /** in a swamp, or facing its water: no fishing there (main.js says so rather than nothing) */
+  function bogHere() {
+    if (boggy(sample(P.x, P.z))) return true;
+    for (const d of [3, 6, 9]) if (boggy(sample(P.x + Math.sin(P.face) * d, P.z + Math.cos(P.face) * d))) return true;
+    return false;
+  }
   /** water in front of you, but nowhere deep enough for a fish within a cast */
   function shallowAhead() {
-    if (afloat() || P.swim || !P.grounded || findSpot()) return false;
+    if (bogHere() || afloat() || P.swim || !P.grounded || findSpot()) return false;
     for (const da of [0, 0.35, -0.35]) {
       const a = P.face + da;
       for (let d = 1.5; d <= 8; d += 0.5) if (sample(P.x + Math.sin(a) * d, P.z + Math.cos(a) * d).h < -0.05) return true;
@@ -201,6 +209,8 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
     canFish() { return state === 'off' && !!findSpot(); },
     /** facing water that is too shallow to fish in (say so, rather than nothing) */
     shallowAhead() { return state === 'off' && shallowAhead(); },
+    /** in a swamp by its water (no fishing here) */
+    bogAhead() { if (state !== 'off' || !bogHere()) return false; for (const d of [2, 4, 6, 9]) if (sample(P.x + Math.sin(P.face) * d, P.z + Math.cos(P.face) * d).h < -0.05) return true; return !!(boat && afloat()); },
     /** the rafts and boats, so you can fish from one that's lying still */
     setBoat(b) { boat = b; },
     /** what could bite here right now (for the field guide's "biting now" hint) */

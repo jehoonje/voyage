@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { sample, biome, WATER_LEVEL } from './world.js';
 import { isClean } from './clean.js';
+import { boggy } from './swamp.js';
 import { lang } from './i18n.js';
 
 const REACH = 2.6;          // how close you stand to pick one up
@@ -90,10 +91,12 @@ export function createBottles({ scene, camera, P, progress, fx, models, db, hero
     return g;
   }
 
-  const isSea = (x, z) => { const s = sample(x, z); return s.h < -0.3 && !s.riv; };
+  const isSea = (x, z) => { const s = sample(x, z); return s.h < -0.3 && !s.riv && !boggy(s); };
   /** the way to the open sea from where you stand (an angle), or null when it isn't close */
   function seaWay() {
-    if (sample(P.x, P.z).h < -0.9) return null; // out of your depth
+    const here = sample(P.x, P.z);
+    if (here.h < -0.9) return null; // out of your depth
+    if (boggy(here)) return null; // (not from a swamp: its pools go nowhere)
     let best = null, bestD = Infinity;
     for (let k = 0; k < 12; k++) {
       const a = P.face + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 6); // straight ahead first, then round

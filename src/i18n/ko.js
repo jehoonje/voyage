@@ -625,7 +625,7 @@ export default {
 
   // hunting: animals, hunting grounds, the rifle and your health
   'Red deer': '붉은사슴', 'Hare': '산토끼', 'Wild boar': '멧돼지', 'Grey wolf': '회색늑대', 'Brown bear': '불곰',
-  'Not indoors': '실내에서는 안 돼요', 'Step outside to ride': '밖으로 나가서 타세요',
+  'Not indoors': '실내에서는 안 돼요', 'Fishing · not in a swamp': '늪에서는 낚시 불가', 'No fishing or bottles in a swamp': '늪에서는 낚시도 유리병 쪽지도 안 돼요', 'The water is too murky · find a river or the sea': '물이 너무 탁해요 · 강이나 바다를 찾아가세요', 'Step outside to ride': '밖으로 나가서 타세요',
   'Crocodile hide': '악어가죽', 'Crocodile meat': '악어 고기', 'Feather': '깃털',
   'From a crocodile in the swamps. Tough, scaled and heavy.': '늪지대 악어에게서 얻어요. 질기고 비늘이 박혀 묵직해요.',
   'From a crocodile in the swamps. Roast it by a fire: it heals you.': '늪지대 악어에게서 얻어요. 모닥불에 구우면 체력이 회복돼요.',
