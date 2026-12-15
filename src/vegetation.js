@@ -143,6 +143,10 @@ export const TYPES = {
   stonehead: [[G.stonehead, M.stone]],
 };
 
+/* The hunting grounds' woods are thinned (chunks.js): the jungle, a wall of giants elsewhere, keeps 2 of its 5 tall trees
+   there, a forest 3 of 4, so there is room to see and to shoot between them; the undergrowth and the rest stay. */
+export const HUNT_THIN = { jungle: 0.6, forest: 0.25 };
+
 /** pick a vegetation type for a biome given a random r in [0,1) */
 /**
  * stand (-1..1, slowly varying): forests grow in stands of one kind — fir woods, broadleaf
