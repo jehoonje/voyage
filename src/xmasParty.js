@@ -24,7 +24,11 @@ const REGROW = 14;                // s: growing back, slowly
 const NEAR = 260;                 // m: the parties built and shown within this of you
 const FILES = ['gifts', 'canes', 'balls', 'sleigh', 'bench', 'light', 'ginger'];
 // the bench (Curved Red Bench, 2 m long, at its own size): where you sit on it, in its own frame (+z its front)
-export const BENCH = { size: 2.0, seat: 0.52, spots: [[-0.5, 0.34], [0.5, 0.34]], solid: [[-0.62, -0.22], [0, -0.22], [0.62, -0.22]] };
+/* The bench as its model is shaped (bench.glb, 2.0 m long): its back's face 0.15 m behind the middle, the seat's top
+   0.50 m up just in front of it. You sit back against it, as on the house's chairs (cabin.js): where you stand is the
+   back's face less 0.25 m (the hips go 0.12 m back when seated), hips on the seat. (At 0.34 m out you sat on the
+   front edge, leaning back on nothing.) */
+export const BENCH = { size: 2.0, seat: 0.5, spots: [[-0.5, 0.1], [0.5, 0.1]], solid: [[-0.62, -0.22], [0, -0.22], [0.62, -0.22]] };
 const BULB = [[1, 0.3, 0.25], [1, 0.82, 0.3], [0.35, 0.75, 1], [0.4, 1, 0.45], [1, 0.45, 0.85], [1, 1, 0.9]];
 
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
