@@ -375,10 +375,10 @@ function makeFalls(env) {
   return { group, U };
 }
 
-/* The salt flat's mirror of the walkers on it: the hero drawn once more, from the camera's reflection in the water's
-   plane, into a small picture the water looks up (three.js Reflector's way). Only the hero and the lights (a layer of
+/* The salt flat's mirror of the walkers on it: you and the others near you drawn once more, from the camera's reflection in the water's
+   plane, into a small picture the water looks up (three.js Reflector's way). Only the people and the lights (a layer of
    their own), only while there is water to see it in and you stand on it: a dozen draw calls. */
-const MIRROR_LAYER = 5;
+const MIRROR_LAYER = 5, MIRROR_REACH = 90; // m: the others further off than this are too small in it to draw
 function makeMirror() {
   const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
   const cam = new THREE.PerspectiveCamera();
@@ -392,7 +392,13 @@ function makeMirror() {
     /** draw it; returns false if the camera is under the water's plane */
     render(renderer, scene, camera, hero, y, outMat) {
       if (!lit) { scene.traverse((o) => { if (o.isLight) o.layers.enable(MIRROR_LAYER); }); lit = true; }
-      hero.traverse((o) => o.layers.enable(MIRROR_LAYER));
+      // everyone standing near enough to be seen in it: you, the others online, the wanderers
+      for (const c of scene.children) {
+        if (!c.userData.walker) continue;
+        const near = c === hero || (c.visible && Math.hypot(c.position.x - hero.position.x, c.position.z - hero.position.z) < MIRROR_REACH);
+        if (near !== !!c.userData.mirrored) { c.userData.mirrored = near; c.traverse((o) => (near ? o.layers.enable(MIRROR_LAYER) : o.layers.disable(MIRROR_LAYER))); }
+        else if (near) c.traverse((o) => o.layers.enable(MIRROR_LAYER)); // (a new outfit brings new pieces)
+      }
       plane.set(0, y, 0);
       eye.setFromMatrixPosition(camera.matrixWorld);
       if (eye.y <= y) return false;
