@@ -7,14 +7,16 @@
 // at WATER_LEVEL over ground just below it, not yet deep enough to swim), the river up on the great falls' tableland
 // and its wide pool (wonders.js fallsWater), and the salt flat while water lies on it (saltFlood).
 //
-// Drawn as one Points (the droplets, flying on the GPU from where and when they were thrown) and one instanced
-// quad (the rings): two draw calls, with fixed pools that are written only when something is thrown.
+// The water itself moves as it does round a boat (wake.js, the same ribbons, curl and spray at a walker's size): a
+// little V of ripples opening behind you and a wash in your track, water curling up round your legs, spray torn
+// off it at a run, and at each footfall a burst of spray and a ring spreading out (one instanced quad, its own pool).
 import * as THREE from 'three';
 import { sample, WATER_LEVEL } from './world.js';
 import { fallsWater, saltAt, saltFlood } from './wonders.js';
 import { sfx } from './sfx.js';
+import { createWake } from './wake.js';
 
-const DROPS = 192, RINGS = 24, G = 9.8;
+const RINGS = 24, SPLASH_VOL = 0.15; // the splashes are quiet: under everything, just there
 
 /** how deep the water stands at (x, z) over the ground there (0: dry) */
 export function waterDepth(x, z, t) {
@@ -30,28 +32,6 @@ export function waterDepth(x, z, t) {
   return d;
 }
 
-const DROP_VERT = /* glsl */ `
-attribute vec4 aFrom; attribute vec4 aVel; // xyz, the time it was thrown; xyz velocity, its size
-uniform float uNow, uPx;
-varying float vA;
-void main(){
-  float t = uNow - aFrom.w;
-  vec3 p = aFrom.xyz + aVel.xyz * t + vec3(0., -${G.toFixed(1)} * .5 * t * t, 0.);
-  // gone once it falls back below where it started (into the water again), or after a second at most
-  vA = (t >= 0. && t < 1.1 && p.y > aFrom.y - .05) ? 1. - smoothstep(.6, 1.1, t) : 0.;
-  vec4 mv = viewMatrix * vec4(p, 1.);
-  gl_Position = projectionMatrix * mv;
-  gl_PointSize = vA > 0. ? aVel.w * uPx * 420. / max(.5, -mv.z) : 0.;
-}`;
-const DROP_FRAG = /* glsl */ `
-uniform vec3 uLit; varying float vA;
-void main(){
-  vec2 c = gl_PointCoord - .5; float d = length(c);
-  if (vA <= 0. || d > .5) discard;
-  // a bead of water: bright on its upper edge, clear in the middle
-  float rim = smoothstep(.5, .32, d) * (.55 + .45 * smoothstep(.1, -.3, c.y));
-  gl_FragColor = vec4(uLit * vec3(.9, .96, 1.), rim * .85 * vA);
-}`;
 const RING_VERT = /* glsl */ `
 attribute vec4 aAt; attribute vec2 aSize; // xyz, the time it started; the widest it opens, how long it lasts
 uniform float uNow;
@@ -75,18 +55,8 @@ void main(){
 }`;
 
 export function createWading(scene) {
-  // droplets
-  const from = new Float32Array(DROPS * 4).fill(-99), vel = new Float32Array(DROPS * 4);
-  const dg = new THREE.BufferGeometry();
-  dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(DROPS * 3), 3));
-  const aFrom = new THREE.BufferAttribute(from, 4), aVel = new THREE.BufferAttribute(vel, 4);
-  aFrom.setUsage(THREE.DynamicDrawUsage); aVel.setUsage(THREE.DynamicDrawUsage);
-  dg.setAttribute('aFrom', aFrom); dg.setAttribute('aVel', aVel);
-  const U = { uNow: { value: 0 }, uPx: { value: 1 }, uLit: { value: new THREE.Color(1, 1, 1) } };
-  const drops = new THREE.Points(dg, new THREE.ShaderMaterial({ uniforms: U, vertexShader: DROP_VERT, fragmentShader: DROP_FRAG, transparent: true, depthWrite: false }));
-  drops.frustumCulled = false;
-  drops.renderOrder = 6;
-  scene.add(drops);
+  const wake = createWake(scene), KEY = {};
+  const U = { uNow: { value: 0 }, uLit: { value: new THREE.Color(1, 1, 1) } };
   // rings
   const quad = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const rg = new THREE.InstancedBufferGeometry();
@@ -101,15 +71,8 @@ export function createWading(scene) {
   rings.renderOrder = 5;
   scene.add(rings);
 
-  let nd = 0, nr = 0, now = 0, walked = 0, foot = 1, wasGrounded = true, active = false;
-  function throwDrops(x, y, z, n, up, spread, fx = 0, fz = 0) {
-    for (let i = 0; i < n; i++) {
-      const k = nd++ % DROPS, a = Math.random() * 6.283, s = spread * (0.4 + Math.random() * 0.6);
-      from.set([x + Math.cos(a) * 0.08, y, z + Math.sin(a) * 0.08, now], k * 4);
-      vel.set([Math.cos(a) * s + fx * (0.4 + Math.random() * 0.5), up * (0.55 + Math.random() * 0.6), Math.sin(a) * s + fz * (0.4 + Math.random() * 0.5), 0.06 + Math.random() * 0.07], k * 4);
-    }
-    aFrom.needsUpdate = true; aVel.needsUpdate = true;
-  }
+  let nr = 0, now = 0, walked = 0, foot = 1, wasGrounded = true, active = false;
+  const throwDrops = (x, y, z, n, up, spread, fx = 0, fz = 0, size = 1) => wake.burst(x, y, z, n, up, spread, fx, fz, size);
   function ring(x, y, z, r, life, delay = 0) {
     const k = nr++ % RINGS;
     at.set([x, y, z, now + delay], k * 4); size.set([r, life], k * 2);
@@ -120,16 +83,16 @@ export function createWading(scene) {
     const film = d < 0.06, deep = Math.min(1, d / 0.5);
     const dirx = Math.sin(face), dirz = Math.cos(face), sp = Math.min(1, speed / 5);
     if (film) { // the salt flat's film: a wet tap, a few beads, a fine ring
-      throwDrops(x, y, z, 3 + Math.round(run * 4), 0.9 + run * 0.9, 0.35 + run * 0.4, dirx * sp, dirz * sp);
+      throwDrops(x, y, z, 3 + Math.round(run * 4), 0.9 + run * 0.9, 0.35 + run * 0.4, dirx * sp, dirz * sp, 0.55);
       ring(x, y + 0.01, z, 0.35 + run * 0.2, 0.9);
     } else {
-      const n = Math.round(8 + run * 14 + deep * 8 + hard * 16);
-      throwDrops(x, y, z, n, 1.6 + run * 1.6 + deep * 0.8 + hard * 2.2, 0.5 + run * 0.7 + hard * 0.9, dirx * sp * 1.5, dirz * sp * 1.5);
+      const n = Math.round(4 + run * 8 + deep * 5 + hard * 12);
+      throwDrops(x, y, z, n, 1.4 + run * 1.5 + deep * 0.6 + hard * 2.2, 0.5 + run * 0.8 + hard * 0.9, dirx * sp * 1.5, dirz * sp * 1.5, 0.75 + run * 0.35 + hard * 0.5);
       ring(x, y + 0.01, z, 0.6 + run * 0.4 + deep * 0.4 + hard * 0.7, 1.3);
       if (run > 0.5 || hard) ring(x, y + 0.01, z, 0.9 + hard, 1.6, 0.12);
     }
     const name = 'splash' + (hard || (run > 0.6 && !film && Math.random() < 0.4) ? 4 : 1 + Math.floor(Math.random() * 3));
-    sfx.play(name, { vol: film ? 0.32 + run * 0.15 : 0.5 + run * 0.25 + deep * 0.2 + hard * 0.3, rate: film ? 1.15 : 1 - run * 0.06 - deep * 0.08, jitter: 0.1 });
+    sfx.play(name, { vol: SPLASH_VOL * (film ? 0.32 + run * 0.15 : 0.5 + run * 0.25 + deep * 0.2 + hard * 0.3), rate: film ? 1.15 : 1 - run * 0.06 - deep * 0.08, jitter: 0.1 });
   }
   let face = 0, speed = 0, still = null;
   return {
@@ -139,7 +102,7 @@ export function createWading(scene) {
     update(dt, nowMs, P, hs, onFoot, t, light, impact = 0) {
       now = nowMs / 1000;
       U.uNow.value = still !== null ? still : now;
-      U.uPx.value = Math.min(devicePixelRatio, 2);
+      wake.update(still !== null ? 0 : dt);
       const l = (light.amb.r * 0.3 + light.amb.g * 0.59 + light.amb.b * 0.11) + (light.sun.r * 0.3 + light.sun.g * 0.59 + light.sun.b * 0.11);
       U.uLit.value.setScalar(Math.min(1.3, 0.25 + l * 1.25));
       face = P.face; speed = hs;
@@ -149,6 +112,15 @@ export function createWading(scene) {
         if (d > 0.005) { step(P.x, P.z, P.y + Math.min(d, 0.6), d, 1, Math.min(1, impact / 10)); walked = 0; }
       }
       wasGrounded = grounded;
+      // the water round your legs as you go: the boat's wake (wake.js) at a walker's size
+      if (grounded && hs > 0.9) {
+        const d = waterDepth(P.x, P.z, t);
+        if (d > 0.005 && d < 1.2) {
+          const deep = Math.min(1, d / 0.6), film = d < 0.06;
+          wake.emit({ x: P.x, z: P.z, hdg: P.face, speed: hs * (film ? 0.6 : 1), halfL: 0.18 + 0.12 * deep, halfW: film ? 0.09 : 0.14 + 0.12 * deep,
+            top: 5.5, turn: 0, motor: false, y: P.y + Math.min(d, 0.7), scale: film ? 0.45 : 0.65 + 0.3 * deep }, dt, KEY);
+        }
+      }
       if (!grounded || hs < 0.4) { walked = Math.min(walked, 0.3); return; }
       walked += hs * dt;
       const run = Math.max(0, Math.min(1, (hs - 2.6) / 2));

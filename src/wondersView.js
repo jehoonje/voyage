@@ -183,7 +183,7 @@ varying vec3 vW; varying float vDepth, vSpeed; varying vec2 vFlow;
 void main(){ vec4 wp = modelMatrix * vec4(position, 1.); vW = wp.xyz; vDepth = aDepth; vSpeed = aSpeed; vFlow = aFlow; gl_Position = projectionMatrix * viewMatrix * wp; }`;
 const RIVER_FRAG = /* glsl */ `
 ${LIT}
-uniform vec3 uTop, uHorizon, uDir; uniform float uDay;
+uniform vec3 uTop, uHorizon, uDir; uniform float uDay; uniform sampler2D uWater; // R G: ripple normal, B: foam
 varying vec3 vW; varying float vDepth, vSpeed; varying vec2 vFlow;
 float h1(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float n1(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h1(i), h1(i+vec2(1,0)), f.x), mix(h1(i+vec2(0,1)), h1(i+1.), f.x), f.y); }
@@ -191,8 +191,11 @@ void main(){
   vec2 fl = normalize(vFlow + vec2(1e-4, 0.)); // the way it runs here (along the river, toward the falls)
   vec2 fp = vec2(dot(vW.xz, fl), dot(vW.xz, vec2(-fl.y, fl.x)));
   float go = uT * (.8 + vSpeed * 2.4);
-  vec2 g = vec2(n1(vec2(fp.x * .35 - go, fp.y * .9)) - .5, n1(vec2(fp.x * .5 - go * 1.3, fp.y * .6 + 3.)) - .5);
-  vec3 n = normalize(vec3(g.x * .5, 1., g.y * .5));
+  // ripples: two layers of the ripple map drawn along the flow at different sizes and paces, plus a slow swell
+  vec2 q1 = vec2(fp.x * .22 - go * .3, fp.y * .3), q2 = vec2(fp.x * .5 - go * .55, fp.y * .62 + .37);
+  vec2 g = (texture2D(uWater, q1).rg - .5) * .9 + (texture2D(uWater, q2).rg - .5) * .6;
+  g += vec2(n1(vec2(fp.x * .35 - go, fp.y * .9)) - .5, n1(vec2(fp.x * .5 - go * 1.3, fp.y * .6 + 3.)) - .5) * .35;
+  vec3 n = normalize(vec3(g.x * (.45 + vSpeed * .5), 1., g.y * (.45 + vSpeed * .5)));
   vec3 v = normalize(cameraPosition - vW);
   vec3 r = reflect(-v, n);
   float fres = .06 + .94 * pow(1. - max(dot(n, v), 0.), 4.);
@@ -202,7 +205,8 @@ void main(){
   vec3 col = mix(tint, sky, .2 + .7 * fres) + uLit * pow(sd, 60.) * .4;
   // white water: streaks drawn out along the flow, thicker where it runs fast
   float st = n1(vec2(fp.x * .12 - go * .55, fp.y * 1.6)) * .6 + n1(vec2(fp.x * .4 - go * 1.4, fp.y * 3.1)) * .4;
-  float foam = smoothstep(.75 - vSpeed * .35, 1., st) * (.25 + vSpeed * .9);
+  float lace = texture2D(uWater, vec2(fp.x * .14 - go * .4, fp.y * .3)).b; // photographed foam, drawn out along the flow
+  float foam = smoothstep(.75 - vSpeed * .35, 1., st * .55 + lace * .6) * (.25 + vSpeed * .9);
   col = mix(col, vec3(.95, .97, 1.) * uLit, clamp(foam, 0., .9));
   ${FOGGED}
   gl_FragColor = vec4(col, clamp(smoothstep(-.4, .3, vDepth) * mix(.62, .94, fres) + foam * .5, 0., 1.));
@@ -215,6 +219,7 @@ varying vec3 vW; varying vec2 vUv;
 void main(){ vec4 wp = modelMatrix * vec4(position, 1.); vW = wp.xyz; vUv = aUv; gl_Position = projectionMatrix * viewMatrix * wp; }`;
 const CURTAIN_FRAG = /* glsl */ `
 ${LIT}
+uniform sampler2D uWater;
 varying vec3 vW; varying vec2 vUv;
 float h1(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float n1(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h1(i), h1(i+vec2(1,0)), f.x), mix(h1(i+vec2(0,1)), h1(i+1.), f.x), f.y); }
@@ -225,7 +230,9 @@ void main(){
   float s1 = n1(vec2(q.x * 1.6, q.y * 2.2 - fall * 1.2));
   float s2 = n1(vec2(q.x * 4.3 + 7., q.y * 5. - fall * 2.1));
   float s3 = n1(vec2(q.x * 11. - 3., q.y * 9. - fall * 3.4));
-  float streak = s1 * .5 + s2 * .32 + s3 * .18;
+  // the foam map pulled long down the fall: ropes of white water, breaking up as it drops
+  float fm = texture2D(uWater, vec2(q.x * .18, q.y * .55 - fall * .5)).b * .6 + texture2D(uWater, vec2(q.x * .41 + .3, q.y * 1.3 - fall * .95)).b * .4;
+  float streak = s1 * .3 + s2 * .2 + s3 * .1 + fm * .45;
   float white = smoothstep(.05, .55, y) * .6 + smoothstep(.35, .8, streak) * .55 + .15;
   vec3 glass = vec3(.2, .45, .42);
   vec3 col = mix(glass * (uLit * .7 + .12), vec3(.95, .97, 1.) * uLit, clamp(white, 0., 1.));
@@ -239,13 +246,14 @@ void main(){
 const FOAM_VERT = CURTAIN_VERT;
 const FOAM_FRAG = /* glsl */ `
 ${LIT}
+uniform sampler2D uWater;
 varying vec3 vW; varying vec2 vUv;
 float h1(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float n1(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h1(i), h1(i+vec2(1,0)), f.x), mix(h1(i+vec2(0,1)), h1(i+1.), f.x), f.y); }
 void main(){
   float d = vUv.y; // 0 at the curtain's foot, 1 far downstream
   float go = uT * .35;
-  float b = n1(vec2(vUv.x * 60., d * 14. - go * 3.)) * .55 + n1(vec2(vUv.x * 150., d * 34. - go * 6.)) * .45;
+  float b = n1(vec2(vUv.x * 60., d * 14. - go * 3.)) * .3 + texture2D(uWater, vec2(vUv.x * 9., d * 2.6 - go * .7)).b * .45 + texture2D(uWater, vec2(vUv.x * 21. + .5, d * 6. - go * 1.3)).b * .3;
   float lace = smoothstep(.35 + d * .45, .8, b);
   float a = mix(.9, lace, smoothstep(0., .3, d)) * (1. - smoothstep(.55, 1., d));
   vec3 col = vec3(.94, .97, 1.) * uLit;
@@ -270,15 +278,61 @@ void main(){
   gl_PointSize = (7. + ph * 16.) * uPx * 360. / max(1., -mv.z);
 }`;
 const MIST_FRAG = /* glsl */ `
-uniform vec3 uLit, uFog; varying float vA, vFog;
-void main(){ float d = length(gl_PointCoord - .5); if (d > .5) discard; gl_FragColor = vec4(mix(uLit, uFog, vFog), vA * .16 * (1. - smoothstep(.1, .5, d)) * (1. - vFog * .7)); }`;
+uniform vec3 uLit, uFog; uniform sampler2D uSpray; varying float vA, vFog;
+void main(){
+  vec2 c = gl_PointCoord; float d = length(c - .5); if (d > .5) discard;
+  float wisp = texture2D(uSpray, vec2(c.x, 1. - c.y)).r; // spray rising in streaks, thinning upward
+  gl_FragColor = vec4(mix(uLit, uFog, vFog), vA * .22 * (1. - smoothstep(.15, .5, d)) * (.35 + wisp * .9) * (1. - vFog * .7));
+}`;
+
+// the cliff's face: wet rock, moss along its ledges and thick near the spray at its foot, dark streaks where water runs
+const CLIFF_VERT = /* glsl */ `
+attribute float aAlong, aEdge, aWet;
+varying vec3 vW, vN; varying float vAlong, vEdge, vWet;
+void main(){ vec4 wp = modelMatrix * vec4(position, 1.); vW = wp.xyz; vN = normal; vAlong = aAlong; vEdge = aEdge; vWet = aWet; gl_Position = projectionMatrix * viewMatrix * wp; }`;
+const CLIFF_FRAG = /* glsl */ `
+${LIT}
+uniform sampler2D uRock, uMoss, uSpray; uniform vec3 uAmb, uSunC, uLDir;
+varying vec3 vW, vN; varying float vAlong, vEdge, vWet;
+void main(){
+  vec2 uv = vec2(vAlong, vW.y) * .2;
+  vec3 rock = texture2D(uRock, uv).rgb * vec3(.95, .97, 1.);
+  vec3 moss = texture2D(uMoss, uv * 1.4 + .37).rgb;
+  float ledge = smoothstep(.62, .82, sin(vW.y * 1.15 + sin(vAlong * .09) * 1.6) * .5 + .5);
+  float mk = clamp((1. - smoothstep(.5, 9., vW.y)) * .75 + ledge * .45, 0., 1.) * (.55 + vWet * .45);
+  vec3 col = mix(rock, moss, mk * .8);
+  float streak = texture2D(uSpray, vec2(vAlong * .06, vW.y * .028)).g;
+  col *= 1. - streak * (.2 + vWet * .25) - vWet * .1; // wet: darker, running streaks
+  col *= 1.25;
+  vec3 nn = normalize(vN); if (!gl_FrontFacing) nn = -nn;
+  float l = max(dot(nn, uLDir), 0.);
+  col *= uAmb * 1.25 + uSunC * l * 1.45;
+  col += uSunC * pow(l, 18.) * vWet * .15; // a wet sheen
+  ${FOGGED}
+  gl_FragColor = vec4(col, vEdge);
+}`;
 
 function fallsUniforms(env) {
   const S = env.skyUniforms;
   return {
     uLit: { value: new THREE.Color(1, 1, 1) }, uT: { value: 0 }, uFog: { value: new THREE.Color() }, uNear: { value: 60 }, uFar: { value: 190 },
     uTop: S.uTop, uHorizon: S.uHorizon, uDir: S.uDir, uDay: S.uDay,
+    uWater: { value: fallsTex('water.jpg', false) }, uSpray: { value: fallsTex('spray.jpg', false, false) },
+    uRock: { value: fallsTex('wetrock.jpg', true) }, uMoss: { value: fallsTex('mossrock.jpg', true) },
+    uAmb: { value: new THREE.Color() }, uSunC: { value: new THREE.Color() }, uLDir: { value: new THREE.Vector3(0, 1, 0) },
   };
+}
+/* the falls' photographed detail (ambientCG, CC0; tools note in LICENSES.md): ripples and foam (water.jpg: the
+   ripple normal in R G, foam in B), wet rock and moss for the cliff, spray shapes (spray.jpg: mist R, wet streaks G) */
+const texCache = new Map();
+function fallsTex(name, color, repeat = true) {
+  if (texCache.has(name)) return texCache.get(name);
+  const t = new THREE.TextureLoader().load('assets/textures/falls/' + name);
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  if (color) t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  texCache.set(name, t);
+  return t;
 }
 
 function makeFalls(env) {
@@ -394,6 +448,43 @@ function makeFalls(env) {
     group.add(m);
   }
 
+  // the cliff's face: a skin laid over the rim's drop, a hand's breadth out from it, all round the horseshoe and on
+  // along the dry cliffs either side for as long as they stand tall
+  {
+    const ROWS = [-F.cliff - 0.9, -F.cliff - 0.1, -3, -2.2, -1.5, -0.8, -0.2, 0.6], half = F.hw + 160, CW = 2;
+    const pos = [], along = [], edge = [], wet = [], idx = [], cols = [];
+    let len = 0, prev = null;
+    for (let t = -half; t <= half; t += CW) {
+      const k = rimSlope(t), l = Math.hypot(1, k), ns = 1 / l, nt = -k / l;
+      const ring = ROWS.map((u) => { const [x, z] = fallsWorld(rimS(t) + u + ns * 0.9, t + nt * 0.9); return [x, sample(fallsWorld(rimS(t) + u, t)[0], fallsWorld(rimS(t) + u, t)[1]).h, z]; }); // (stood out from the face: the ground's own coarser cliff stays behind it)
+      const tall = ring[0][1] - ring[ring.length - 1][1] > 5;
+      if (prev) len += Math.hypot(ring[3][0] - prev[0], ring[3][2] - prev[2]);
+      prev = ring[3];
+      if (!tall) { cols.push(-1); continue; }
+      cols.push(pos.length / 3);
+      const w = 1 - sstep(F.hw, F.hw + 30, Math.abs(t));
+      ring.forEach((p, i) => { pos.push(p[0], p[1], p[2]); along.push(len); edge.push(i === 0 || i === ROWS.length - 1 ? 0 : 1); wet.push(w); });
+    }
+    const R = ROWS.length;
+    for (let c = 0; c < cols.length - 1; c++) {
+      const a0 = cols[c], b0 = cols[c + 1];
+      if (a0 < 0 || b0 < 0) continue;
+      for (let r = 0; r < R - 1; r++) idx.push(a0 + r, b0 + r, a0 + r + 1, b0 + r, b0 + r + 1, a0 + r + 1);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('aAlong', new THREE.Float32BufferAttribute(along, 1));
+    geo.setAttribute('aEdge', new THREE.Float32BufferAttribute(edge, 1));
+    geo.setAttribute('aWet', new THREE.Float32BufferAttribute(wet, 1));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: U, vertexShader: CLIFF_VERT, fragmentShader: CLIFF_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }));
+    m.renderOrder = 1;
+    m.name = 'falls-cliff';
+    group.add(m);
+  }
+
   // spray
   {
     const N = 320, seed = new Float32Array(N * 4);
@@ -402,7 +493,7 @@ function makeFalls(env) {
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
     geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4));
     const MU = { uLit: U.uLit, uT: U.uT, uPx: { value: 1 }, uFog: U.uFog, uNear: U.uNear, uFar: U.uFar, uHW: { value: F.hw }, uHS: { value: F.hs },
-      uC: { value: new THREE.Vector3(F.x, 0.4, F.z) }, uD: { value: new THREE.Vector2(F.dx, F.dz) } };
+      uC: { value: new THREE.Vector3(F.x, 0.4, F.z) }, uD: { value: new THREE.Vector2(F.dx, F.dz) }, uSpray: U.uSpray };
     const mist = new THREE.Points(geo, new THREE.ShaderMaterial({ uniforms: MU, vertexShader: MIST_VERT, fragmentShader: MIST_FRAG, transparent: true, depthWrite: false }));
     mist.frustumCulled = false;
     mist.renderOrder = 5;
@@ -583,6 +674,7 @@ export function createWonders(scene, env, weather, { renderer = null, camera = n
       }
       if (falls) {
         light(falls.U, L); fog(falls.U);
+        falls.U.uAmb.value.copy(L.amb); falls.U.uSunC.value.copy(L.sun); falls.U.uLDir.value.copy(env.sun.position).sub(env.sun.target.position).normalize();
         falls.U.uT.value = secs;
         falls.group.userData.mistU.uPx.value = Math.min(devicePixelRatio, 2);
       }

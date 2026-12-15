@@ -211,7 +211,7 @@ export function shapeWonders(x, z, h, rw, riv, out) {
     const top = WATER_UP + 1.2 + Math.max(0, h - 1.5) * 0.35;
     const ground = mix(h, Math.max(h, top), m * keep), lift = ground - h;
     // the river and the wide pool up top: a shallow bed you wade, just under the water's surface
-    const kc = Math.max(sstep(0.25, 0.6, rw), upperPool(x, z, s, t));
+    const kc = Math.max(sstep(0.08, 0.62, rw), upperPool(x, z, s, t)); // (a wide easy bank down to it, not a step)
     if (kc > 0) {
       const wl = WATER_UP * m, bed = mix(h, wl - 0.8, sstep(0, 0.12, m));
       out.h = mix(ground, bed, kc);
