@@ -17,8 +17,9 @@
 // Everything glides over a second or two, so nothing snaps on.
 import { sample, biome } from './world.js';
 import { sfx } from './sfx.js';
+import { fallsDist, fallsWater } from './wonders.js';
 
-const ZONE = { forest: 'forest', jungle: 'forest', meadow: 'meadow', beach: 'beach', sea: 'beach', desert: 'high', mountain: 'high', snow: 'high' };
+const ZONE = { forest: 'forest', jungle: 'forest', meadow: 'meadow', beach: 'beach', sea: 'beach', desert: 'high', mountain: 'high', snow: 'high', salt: 'salt' };
 export const BEDS = {
   forest: { day: 'forest', night: 'forest-night', rain: 'forest-rainy' },
   meadow: { day: 'grassfield', night: 'grassfield-night', rain: 'grassfield-rainny' },
@@ -26,6 +27,8 @@ export const BEDS = {
   high: { day: 'desert-and-mountainpeak', rain: 'mountainpeak-and-desert-rainny' },
   river: { day: 'river', rain: 'river-rainny' },
   falls: { day: 'waterfall' },
+  // the salt flat: hardly a sound but the faintest wind, and the rain as it falls everywhere else
+  salt: { day: 'desert-and-mountainpeak', rain: 'grassfield-rainny', quiet: 0.3 },
 };
 const RIVER_M = 90, FALLS_M = 120;
 const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -71,7 +74,15 @@ export function surroundings(x, z) {
       if (r < falls && steepRiver(px, pz, s)) falls = r;
     }
   }
+  // the great falls (wonders.js): their roar close by, a low rumble heard a long way off, and the rapids up top
+  const fd = fallsDist(x, z), up = fallsWater(x, z) > 2;
+  const great = {
+    near: (1 - Math.min(1, fd / 170)) ** 1.6 * (up ? 0.65 : 1),
+    far: sstep(50, 190, fd) * (1 - sstep(420, 820, fd)),
+    rapids: up ? 1 - sstep(25, 190, fd) : 0,
+  };
   return {
+    great,
     zones,
     river: river === Infinity ? 0 : (1 - Math.min(1, river / RIVER_M)) ** 2,
     falls: falls === Infinity ? 0 : (1 - Math.min(1, falls / FALLS_M)) ** 2,
@@ -79,7 +90,7 @@ export function surroundings(x, z) {
 }
 
 export function createSoundscape() {
-  let around = { zones: {}, river: 0, falls: 0 }, t = 1, lx = Infinity, lz = Infinity;
+  let around = { zones: {}, river: 0, falls: 0, great: { near: 0, far: 0, rapids: 0 } }, t = 1, lx = Infinity, lz = Infinity;
   return {
     get around() { return around; },
     /** call every frame. night 0..1, sky: the weather's output (rain, storm), inside: in a mine */
@@ -94,12 +105,16 @@ export function createSoundscape() {
         const n = bed.night ? night : 0;
         if (bed.rain) sfx.loop('amb:' + bed.rain, k * rain);
         else sfx.loop('amb:' + bed.day, k * rain);
-        sfx.loop('amb:' + bed.day, k * (1 - rain) * (1 - n));
+        sfx.loop('amb:' + bed.day, k * (1 - rain) * (1 - n) * (bed.quiet || 1));
         if (bed.night) sfx.loop('amb:' + bed.night, k * (1 - rain) * n);
       };
       for (const zone in around.zones) play(BEDS[zone], around.zones[zone] ** 1.5); // faint at the edge of a place, full inside it
       play(BEDS.river, around.river);
       play(BEDS.falls, around.falls);
+      const g = around.great; // (rain or shine: a waterfall drowns the rain out)
+      if (g.near > 0.004) sfx.loop('amb:falls-near', g.near * 1.6);
+      if (g.far > 0.004) sfx.loop('amb:falls-far', g.far);
+      if (g.rapids > 0.004) sfx.loop('amb:rapids', g.rapids);
       const storm = sky ? sstep(0.45, 0.95, sky.storm) : 0;
       if (storm > 0) sfx.loop('amb:storm', storm);
     },

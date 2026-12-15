@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { hash2, vnoise, sstep } from './noise.js';
 import { sample, biome, groundColor, splat, autumnAt, winterAt, reedDrift, litterAt, pathAt, autumnNear } from './world.js';
+import { wonderClear } from './wonders.js';
 import { windTime } from './wind.js';
 // a ride parting the grass (the buggy's driver's seat): radius in metres around the player, 0 = off; one for every field
 const PART = { value: 0 };
@@ -217,10 +218,11 @@ export function createGrass(scene) {
       splat(s, sw, 0);
       if (b === 'beach' && s.h < 1.8) return 0; // nothing on the open sand
       if (r >= dens * Math.max(sw[0], b === 'beach' ? 0.5 : 0)) return 0;
-      if (b === 'jungle' && jx < 0.75 * Math.max(fernDrift(x, z), fernDrift(x, z, 37))) return 0; // the ferns' ground
+      if (b === 'jungle' && jx < 0.75 * Math.max(fernDrift(x, z), fernDrift(x, z, 37)) * (1 - wonderClear(x, z))) return 0; // the ferns' ground
       const tr = trampled(x, z);
       if (!tr) return 0;
       if (jx < autumnAt(x, z)) return 0; // autumn ground: the straw-gold field (below) grows here instead
+      if (jx < wonderClear(x, z) * 0.75) return 0; // short and thin round the great falls (wonders.js)
       const wa = winterAt(x, z);
       if (wa && jx < wa * 1.05) return 0; // under snow
       // tint toward the ground's own colour, plus sun-dried patches
@@ -345,6 +347,7 @@ export function createGrass(scene) {
         if (s.h < 0.7 || s.riv) return 0;
         if (biome(s) !== 'jungle') return 0;
         if (trampled(x, z) < 1 || winterAt(x, z)) return 0;
+        if (jx < wonderClear(x, z) * 1.1) return 0; // (the open ground round the great falls)
         const drift = Math.max(fernDrift(x, z), fernDrift(x, z, 37));
         if (r >= 0.95 * drift) return 0;
         // (its photo texture is far darker than the painted grass cards: lifted to sit with them)

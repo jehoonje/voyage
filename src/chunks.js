@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { hash2, vnoise } from './noise.js';
 import { sample, biome, groundColor, splat, weights, autumnAt, winterAt } from './world.js';
+import { wonderClear } from './wonders.js';
 import { createTerrainMaterial } from './terrainMaterial.js';
 import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation } from './vegetation.js';
 import { useTreeMaterials } from './glb.js';
@@ -172,6 +173,7 @@ export class ChunkManager {
         if (!t) continue;
         // autumn ground grows its own trees (seasons.js): the summer ones (and the mossy rocks) give way
         if (t !== 'stonehead' && autumnAt(x, z) > hash2(wi * 5 + 1, wj * 3 - 7)) continue;
+        if (wonderClear(x, z) > hash2(wi * 7 - 5, wj * 11 + 3) * 1.15) continue; // the open ground round the great falls (wonders.js)
         // winter: the woods stand as snowy firs (fewer of them), the rocks wear snow, the undergrowth sleeps; the
         // desert's own things stay as they are
         const wa = winterAt(x, z);

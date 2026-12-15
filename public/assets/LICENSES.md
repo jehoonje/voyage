@@ -146,3 +146,8 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
 - `sfx/07_swim_loop.wav` is under the Mixkit Sound Effects Free License: free to use inside this game, but the sound
   may not be redistributed or sold on its own (as a separate file, a sound pack or a download). It ships only as part
   of the game and must stay that way.
+- `textures/falls/` — the great falls' photographed detail, from ambientCG (https://ambientcg.com), CC0 1.0 (public
+  domain), downscaled and packed for this game: `water.jpg` (ripple normal from Clay007, foam from Foam002's opacity),
+  `wetrock.jpg` (Rock020), `mossrock.jpg` (Rock064), `spray.jpg` (the opacity maps of Leaking008 and Leaking001).
+- `sfx/21_splash_step_*.mp3` and `sfx/amb/falls-near.mp3`, `falls-far.mp3`, `rapids.mp3` — made for this game by its
+  author with ElevenLabs' sound-effects generator (trimmed, levelled and looped here).

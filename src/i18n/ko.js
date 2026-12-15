@@ -187,7 +187,7 @@ export default {
   'Me · Lv.{n}': '나 · Lv.{n}', 'Lv.{n}': 'Lv.{n}',
   'Now you can fish by the water': '이제 물가에서 낚시를 할 수 있어요',
   'You walk a little faster': '이동 속도가 조금 올랐어요', 'Farther places are calling': '더 먼 곳이 기다리고 있어요',
-  'Sea': '바다', 'River': '강', 'Beach': '해변', 'Desert': '사막', 'Meadow': '초원', 'Forest': '숲', 'Jungle': '정글', 'Mountain': '산악', 'Snowy peak': '설산',
+  'Sea': '바다', 'River': '강', 'Beach': '해변', 'Desert': '사막', 'Meadow': '초원', 'Forest': '숲', 'Jungle': '정글', 'Mountain': '산악', 'Snowy peak': '설산', 'Salt flat': '소금사막', 'Great falls': '큰 폭포',
   'the wild': '야생',
   'Wide eyes: you reveal more of the map around you': '넓은 시야: 지도가 밝혀지는 범위 증가',
   'Woodcraft: a tree can give up to 4 wood': '벌목 달인: 나무 한 그루에서 목재 최대 4개',
@@ -198,6 +198,7 @@ export default {
   'Strong swimmer: swim 20% faster': '수영 달인: 수영 속도 +20%',
   'Lookout: you reveal more of the map around you': '정찰병: 지도가 밝혀지는 범위 증가',
   'Steady hands: more time to strike when a fish bites': '침착한 손: HIT 타이밍 여유 증가',
+  'Clear horizon: you reveal more of the map around you': '탁 트인 지평선: 지도가 밝혀지는 범위 증가',
 
   /* ---------- toast headings (the kind line) ---------- */
   'Weather': '날씨', 'Fishing': '낚시', 'Sign': '팻말', 'Cooking': '요리', 'Cooked': '요리 완성', 'Travel': '이동', 'Nearby': '주변 소식',
@@ -226,6 +227,7 @@ export default {
   'Common': '일반', 'Uncommon': '고급', 'Rare': '희귀', 'Biting now': '지금 잡혀요',
   'First caught: {where}': '첫 포획: {where}', 'best': '최대',
   '{n} / 9 terrains found · each gives a perk': '지형 {n} / 9 발견 · 지형마다 보너스',
+  '{n} / {all} terrains found · each gives a perk': '지형 {n} / {all} 발견 · 지형마다 보너스',
   'Find it to unlock · {perk}': '발견하면 사용 가능 · {perk}',
   'Mines found': '발견한 광산', 'Timbered tunnels in the mountains, with ore in the walls': '광석이 박힌 산속 갱도',
   'Altars opened': '열어 본 제단', 'Runes touched in the order the marks show': '표식 순서대로 룬을 터치해서 열어요',
@@ -369,6 +371,7 @@ export default {
   'north': '북쪽', 'north-east': '북동쪽', 'east': '동쪽', 'south-east': '남동쪽', 'south': '남쪽', 'south-west': '남서쪽', 'west': '서쪽', 'north-west': '북서쪽',
   '{name} · {d} {dir}': '{name} · {dir} {d}', 'Tap one of your camps to travel there': '이동할 캠프를 눌러 주세요',
   '{km} km² explored · {r} regions · {b}/9 terrains': '탐험 {km}km² · 지역 {r}곳 · 지형 {b}/9',
+  '{km} km² explored · {r} regions · {b}/{all} terrains': '탐험 {km}km² · 지역 {r}곳 · 지형 {b}/{all}',
   'you found this region first': '내가 처음 발견한 지역', 'first found by {name}': '처음 발견한 사람: {name}',
 
   /* ---------- the first-minute guide ---------- */

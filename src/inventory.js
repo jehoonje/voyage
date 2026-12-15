@@ -79,7 +79,7 @@ for (const [id, sp] of Object.entries(SPECIES)) {
   ITEMS['fish_' + id] = { name: sp.label, desc: tt('{where} · cooked: {effect}', { where: tt(sp.hint), effect: tt(cook.text) }), icon: fishIcon(b, f, !!sp.stretch), species: id };
 }
 
-const TERRAINS = ['meadow', 'forest', 'jungle', 'beach', 'desert', 'river', 'sea', 'mountain', 'snow'];
+const TERRAINS = ['meadow', 'forest', 'jungle', 'beach', 'desert', 'river', 'sea', 'mountain', 'snow', 'salt'];
 
 const EDIBLE = new Set(['berry', 'fruit']); // fruit you can eat from the bag, anywhere
 
@@ -126,7 +126,7 @@ export function createInventory(progress, opts = {}) {
 
   function renderLand() {
     const found = progress.state.biomes;
-    $('landCount').textContent = tt('{n} / 9 terrains found · each gives a perk', { n: TERRAINS.filter((b) => found.has(b)).length });
+    $('landCount').textContent = tt('{n} / {all} terrains found · each gives a perk', { n: TERRAINS.filter((b) => found.has(b)).length, all: TERRAINS.length });
     $('landList').innerHTML = TERRAINS.map((b) => {
       const has = found.has(b);
       return `<li class="${has ? '' : 'locked'}"><span class="ico"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="14" fill="${has ? '#e8b15a' : '#6b6b6b'}"/><path d="M12 24l5-7 4 5 3-3 4 5z" fill="#2a1a06"/></svg></span>

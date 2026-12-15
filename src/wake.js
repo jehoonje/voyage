@@ -197,7 +197,7 @@ function makeTrail(kind) {
         let tx = a.x - c.x, tz = a.z - c.z; const tl = Math.hypot(tx, tz);
         if (tl > 1e-3) { tx /= tl; tz /= tl; } else { tx = p.fx; tz = p.fz; }
         const t = T - p.born, hw = Math.min(w0 + st.spread * p.v * t, 22);
-        const o = i * 6, y = WATER_LEVEL + st.y;
+        const o = i * 6, y = (b && b.y !== undefined ? b.y : WATER_LEVEL) + st.y; // (b.y: water standing higher up, wading.js)
         pos[o] = p.x - tz * hw; pos[o + 1] = y; pos[o + 2] = p.z + tx * hw;
         pos[o + 3] = p.x + tz * hw; pos[o + 4] = y; pos[o + 5] = p.z - tx * hw;
         const g = Math.min(1, t / st.life);
@@ -304,7 +304,7 @@ function sprayPool(scene) {
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.renderOrder = 5;
   const Z0 = new THREE.Matrix4().makeScale(0, 0, 0);
   for (let i = 0; i < SPRAY; i++) mesh.setMatrixAt(i, Z0);
-  const D = Array.from({ length: SPRAY }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0, max: 1, len: 0.2, w: 0.08, a: 1 }));
+  const D = Array.from({ length: SPRAY }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0, max: 1, len: 0.2, w: 0.08, a: 1, floor: WATER_LEVEL }));
   let next = 0, added = false;
   const f = new THREE.Vector3(), dv = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), m4 = new THREE.Matrix4();
   // each dash faces the eye and lies along its flight (worked out where the camera is known)
@@ -325,9 +325,9 @@ function sprayPool(scene) {
   };
   return {
     add() { if (!added) { added = true; scene.add(mesh); } },
-    drop(x, y, z, vx, vy, vz, len, w, life, a) {
+    drop(x, y, z, vx, vy, vz, len, w, life, a, floor = WATER_LEVEL) {
       const d = D[next]; next = (next + 1) % SPRAY;
-      d.p.set(x, y, z); d.v.set(vx, vy, vz); d.life = d.max = life; d.len = len; d.w = w; d.a = a;
+      d.p.set(x, y, z); d.v.set(vx, vy, vz); d.life = d.max = life; d.len = len; d.w = w; d.a = a; d.floor = floor;
     },
     update(dt) {
       for (const d of D) {
@@ -335,7 +335,7 @@ function sprayPool(scene) {
         d.life -= dt;
         d.v.multiplyScalar(Math.exp(-1.6 * dt)); d.v.y -= 9.8 * dt;
         d.p.addScaledVector(d.v, dt);
-        if (d.p.y < WATER_LEVEL && d.v.y < 0) d.life = 0;
+        if (d.p.y < d.floor && d.v.y < 0) d.life = 0; // back into the water
       }
     },
   };
@@ -424,7 +424,7 @@ export function createWake(scene) {
       const p = part(st);
       if (p.mesh.parent !== scene) scene.add(p.mesh);
       p.mesh.visible = true;
-      p.mesh.position.set(b.x, WATER_LEVEL, b.z); p.mesh.rotation.set(0, b.hdg, 0);
+      p.mesh.position.set(b.x, b.y !== undefined ? b.y : WATER_LEVEL, b.z); p.mesh.rotation.set(0, b.hdg, 0);
       if (b.hover) p.shape(b, st.k, ss(0.5, b.top || 10, Math.max(0, b.speed)), st.flow);
       else p.shape(b, st.k, Math.max(-2, Math.min(2, b.turn || 0)), st.flow);
     }
@@ -480,6 +480,7 @@ export function createWake(scene) {
         return;
       }
       st.flow += v * dt;
+      const wl = b.y !== undefined ? b.y : WATER_LEVEL; // (someone wading up on the falls' tableland: their water's own level)
 
       // the wake: the wash from the transom, the V from the bow's shoulders
       const sternX = b.x - fx * b.halfL * 0.97, sternZ = b.z - fz * b.halfL * 0.97;
@@ -496,8 +497,8 @@ export function createWake(scene) {
         const L = sheet.lip(b, k, rnd(0.12, 0.42));
         const px = b.x + fx * L.lz + rx * side * L.x, pz = b.z + fz * L.lz + rz * side * L.x;
         const out = rnd(0.7, 1.9) * (0.35 + k) * outer, up = rnd(0.8, 1.9) * (0.3 + k) * hm, fwd = v * rnd(0.02, 0.14);
-        spray.drop(px, WATER_LEVEL + L.y + 0.03, pz, rx * side * out + fx * fwd, up, rz * side * out + fz * fwd,
-          rnd(0.16, 0.3) * (0.7 + 0.5 * k), rnd(0.07, 0.12), rnd(0.3, 0.55), rnd(0.55, 0.85));
+        spray.drop(px, wl + L.y + 0.03, pz, rx * side * out + fx * fwd, up, rz * side * out + fz * fwd,
+          rnd(0.16, 0.3) * (0.7 + 0.5 * k) * (b.scale || 1), rnd(0.07, 0.12) * (b.scale || 1), rnd(0.3, 0.55), rnd(0.55, 0.85), wl);
       }
       // stern: water kicked up off the prop (a motor), a little curling off the transom (oars)
       st.st += dt * (motor ? 6 + 46 * k : 2 + 6 * k);
@@ -505,10 +506,22 @@ export function createWake(scene) {
         st.st -= 1;
         const across = b.halfW * rnd(-0.3, 0.3), back = -b.halfL * rnd(0.98, 1.08);
         const keep = v * rnd(0.12, 0.35), spread = rnd(-0.7, 0.7) * (0.3 + k);
-        spray.drop(b.x + fx * back + rx * across, WATER_LEVEL + 0.06, b.z + fz * back + rz * across,
-          fx * keep + rx * spread, rnd(0.5, 1.5) * (0.3 + k) * hm, fz * keep + rz * spread, rnd(0.14, 0.26), rnd(0.07, 0.12), rnd(0.25, 0.45), rnd(0.5, 0.8));
+        spray.drop(b.x + fx * back + rx * across, wl + 0.06, b.z + fz * back + rz * across,
+          fx * keep + rx * spread, rnd(0.5, 1.5) * (0.3 + k) * hm, fz * keep + rz * spread, rnd(0.14, 0.26) * (b.scale || 1), rnd(0.07, 0.12) * (b.scale || 1), rnd(0.25, 0.45), rnd(0.5, 0.8), wl);
       }
       draw(st);
+    },
+
+    /** a burst of water thrown up where something comes down into it (a foot, a landing: wading.js): n dashes,
+     *  up / out in m/s, fx / fz the way it was going (the water is thrown on a little ahead), size scales the dashes */
+    burst(x, y, z, n, up, out, fx = 0, fz = 0, size = 1) {
+      if (!spray) spray = sprayPool(scene);
+      spray.add();
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2, o = out * rnd(0.35, 1), r = rnd(0.04, 0.14);
+        spray.drop(x + Math.cos(a) * r, y + 0.02, z + Math.sin(a) * r, Math.cos(a) * o + fx * rnd(0.3, 0.8), up * rnd(0.55, 1.15), Math.sin(a) * o + fz * rnd(0.3, 0.8),
+          rnd(0.1, 0.2) * size, rnd(0.05, 0.09) * size, rnd(0.3, 0.55), rnd(0.55, 0.85), y);
+      }
     },
 
     update(dt) {

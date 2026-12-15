@@ -40,10 +40,17 @@ export const SOUNDS = {
   statUp: { file: '18_stat_up.mp3', vol: 0.55 }, // your stats go up: a new terrain's perk, a buff from food, rest or coffee
   menuDenied: { file: '19_menu_denied.mp3', vol: 0.5, ui: true }, // a menu item that can't be chosen yet, pressed
   openSettings: { file: '20_open_settings.mp3', vol: 0.55, ui: true }, // the settings screen opening
+  // a foot coming down in water (wading.js): three small splashes, and a bigger one for a run or a landing
+  splash1: { file: '21_splash_step_1.mp3', vol: 0.55 },
+  splash2: { file: '21_splash_step_2.mp3', vol: 0.55 },
+  splash3: { file: '21_splash_step_3.mp3', vol: 0.55 },
+  splash4: { file: '21_splash_step_4.mp3', vol: 0.6 },
+  bigSplash: { file: '22_big_splash.mp3', vol: 0.2 }, // into the water from a height: a dive, a fall, a landing
 };
 // the place ambiences: very soft, a bed under everything, slow to come and go
 for (const n of ['beach', 'beach-rainny', 'forest', 'forest-night', 'forest-rainy', 'grassfield', 'grassfield-night', 'grassfield-rainny',
-  'desert-and-mountainpeak', 'mountainpeak-and-desert-rainny', 'river', 'river-rainny', 'waterfall', 'cave', 'storm']) {
+  'desert-and-mountainpeak', 'mountainpeak-and-desert-rainny', 'river', 'river-rainny', 'waterfall', 'cave', 'storm',
+  'falls-near', 'falls-far', 'rapids']) { // (the last three: the great falls, wonders.js)
   SOUNDS['amb:' + n] = { file: 'amb/' + n + '.mp3', vol: 0.24, loop: true, lazy: true, glide: 1.6 };
 }
 const MUSIC = 0.6; // the menus' music, at full level (the tracks are mastered quiet)

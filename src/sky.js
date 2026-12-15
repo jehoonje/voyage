@@ -46,10 +46,11 @@ float fbm4(vec2 p){ float s = 0., a = .5; for (int k = 0; k < 4; k++){ s += a * 
 const SKY_VERT = /* glsl */ `
 varying vec3 vDir;
 void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z = gl_Position.w * .9999; }`;
-const SKY_FRAG = /* glsl */ `
+/** The sky's colour in any direction, as one function: the dome draws it, and a mirror (the salt flat's water,
+ *  wondersView.js) draws it again for the reflected ray, with these same uniforms (env.skyUniforms). */
+export const SKY_COLOR = /* glsl */ `
 uniform vec3 uTop, uHorizon, uDisc, uDir, uHalo, uBand, uCloudLit, uCloudShade;
-uniform float uDiscCos, uGlow, uTime, uCover, uRainbow, uAurora, uMoon, uFlash, uBandK, uDay;
-varying vec3 vDir;
+uniform float uDiscCos, uGlow, uTime, uCover, uRainbow, uAurora, uMoon, uFlash, uBandK, uDay, uGalaxy;
 ${NOISE}
 // aurora: curtains of light hanging from a slowly winding line high over the land, seen through stacked layers so
 // they have height: a sharp, bright green hem, fine rays climbing out of it, fading through teal to violet and a
@@ -94,8 +95,38 @@ vec3 aurora(vec3 d, float t){
 vec3 spectrum(float x){ // 0..1 red → violet
   return clamp(vec3(1.5 - abs(4.*x - 1.), 1.5 - abs(4.*x - 2.), 1.5 - abs(4.*x - 3.)), 0., 1.);
 }
-void main(){
-  vec3 d = normalize(vDir);
+// A dark-sky night (the salt flat): a sky full of stars, faint ones in their thousands, and the Milky Way across it
+// in a long band of glow broken by dark lanes of dust. A function of the direction alone, so a mirror shows it
+// exactly as the sky does.
+float starCell(vec3 d, float scale, float thr, float rad){
+  vec3 a = abs(d); vec2 uv; float face;
+  if (a.x > a.y && a.x > a.z) { uv = d.yz / a.x; face = d.x > 0. ? 1. : 2.; }
+  else if (a.y > a.z) { uv = d.xz / a.y; face = d.y > 0. ? 3. : 4.; }
+  else { uv = d.xy / a.z; face = d.z > 0. ? 5. : 6.; }
+  vec2 q = uv * scale, c = floor(q), f = fract(q);
+  float r = h21(c + face * 37.17);
+  if (r < thr) return 0.;
+  vec2 o = vec2(h21(c + 3.7 + face), h21(c - 9.1 + face)) * .6 + .2;
+  float b = (r - thr) / (1. - thr);
+  return smoothstep(rad, 0., length(f - o)) * (.35 + b * b * 1.9) * (.75 + .25 * sin(uTime * (1.3 + r * 4.) + r * 60.));
+}
+vec3 nightSky(vec3 d){
+  vec3 nrm = normalize(vec3(.16, .42, .89)); // the band's pole: it arcs from the eastern horizon up over the sky
+  float b = dot(d, nrm);
+  vec3 e1 = normalize(cross(nrm, vec3(0., 1., 0.))), e2 = cross(nrm, e1);
+  vec2 p = vec2(dot(d, e1), dot(d, e2)) * 3.2;
+  float band = exp(-b * b * 14.), inner = exp(-b * b * 60.);
+  float glow = band * (.7 + fbm4(p * 3.4 + 4.) * .45 + fbm4(p * 9. - 2.) * .2); // (clumped finely, as star clouds are)
+  float dust = smoothstep(.5, .7, fbm4(p * vec2(14., 14.) + vec2(b * 60., 11.))) * exp(-pow((b - .012) * 22., 2.)); // thin dark lanes along its middle
+  vec3 core = normalize(vec3(.93, .22, -.28));
+  float ck = pow(max(dot(d, core), 0.), 14.);
+  vec3 col = mix(vec3(.52, .58, .96), vec3(1., .86, .72), ck * .9 + inner * .3) * glow * (.2 + ck * .3 + inner * .16) * (1. - dust * .22);
+  // the stars, thicker along the band
+  float st = starCell(d, 150., .9 - band * .07, .2) + starCell(d, 62., .93, .12) * 1.3 + starCell(d, 23., .955, .07) * 2.2;
+  col += vec3(.9, .93, 1.) * st;
+  return col * smoothstep(-.04, .12, d.y);
+}
+vec3 skyColor(vec3 d){
   float h = d.y;
   vec3 c = mix(uHorizon, uTop, pow(smoothstep(-.02, .65, h), .75));
   float s = dot(d, uDir);
@@ -119,24 +150,30 @@ void main(){
     c += spectrum(1. - x) * ring * uRainbow * .32 * smoothstep(-.02, .08, h);
   }
 
+  if (uGalaxy > .01) c = c * (1. - uGalaxy * .45) + nightSky(d) * uGalaxy; // (a dark sky: deeper, so the stars stand out)
+
   // clouds: painted cumulus plus high streaks, lit from the sun's side
   if (h > -.02) {
     vec2 uv = d.xz / (h + .12);
     vec2 w = vec2(uTime * .006, uTime * .002);
     float n = fbm4(uv * .9 + w);
     float th = 1. - uCover;
-    float dens = smoothstep(th - .05, th + .28, n + (uCover - .45) * .25);
+    float dens = smoothstep(th - .05, th + .28, n + (uCover - .45) * .25) * (1. - uGalaxy * .9); // (a dark-sky night: the last wisps gone)
     float lit = clamp((n - fbm4(uv * .9 + w + uDir.xz * .06)) * 6. + .55, 0., 1.);
     vec3 cc = mix(uCloudShade, uCloudLit, lit);
     cc += uHalo * pow(max(s, 0.), 8.) * .5 * (1. - dens) * uGlow; // silver lining near the sun
     float streak = smoothstep(.55, .85, fbm4(vec2(uv.x * .35, uv.y * 2.2) + w * 2. + 3.)) * (.35 + uCover * .3) * (1. - uCover * .7);
     float fadeH = smoothstep(-.02, .14, h);
-    c = mix(c, mix(uCloudLit, uHalo, .25), streak * .45 * fadeH * (1. - dens));
+    c = mix(c, mix(uCloudLit, uHalo, .25), streak * .45 * fadeH * (1. - dens) * (1. - uGalaxy));
     c = mix(c, cc, dens * fadeH * .95);
   }
   c += vec3(.75, .8, 1.) * uFlash * (.4 + .6 * smoothstep(0., .5, h));
-  gl_FragColor = vec4(c, 1.);
+  return c;
 }`;
+const SKY_FRAG = /* glsl */ `
+varying vec3 vDir;
+${SKY_COLOR}
+void main(){ gl_FragColor = vec4(skyColor(normalize(vDir)), 1.); }`;
 
 const WATER_VERT = /* glsl */ `
 #include <fog_pars_vertex>
@@ -203,6 +240,8 @@ void main(){
 
 export function createEnvironment(scene, startTime = 0.3) {
   let time = startTime, lamp = 0; // lamp 0..1: the lantern turned up (main.js), pushing the dark back
+  let vista = 0; // 0..1: somewhere with a great view (the falls): the haze stands well back, by day most of all
+  let galaxy = 0; // 0..1: under a dark sky (the salt flat): the Milky Way and a sky full of stars by night
   const horizon = new THREE.Color(), zenith = new THREE.Color();
   scene.background = horizon;
   scene.fog = new THREE.Fog(new THREE.Color(), 70, 190);
@@ -274,7 +313,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     uTop: { value: zenith }, uHorizon: { value: horizon }, uDisc: { value: new THREE.Color() },
     uDir: { value: discDir }, uHalo: { value: new THREE.Color() }, uDiscCos: { value: 0.999 }, uGlow: { value: 1 },
     uBand: { value: BAND_DUSK.clone() }, uBandK: { value: 0 }, uCloudLit: { value: new THREE.Color() }, uCloudShade: { value: new THREE.Color() },
-    uTime: { value: 0 }, uCover: { value: 0.3 }, uRainbow: { value: 0 }, uAurora: { value: 0 }, uMoon: { value: 0 }, uFlash: { value: 0 }, uDay: { value: 1 },
+    uTime: { value: 0 }, uCover: { value: 0.3 }, uRainbow: { value: 0 }, uAurora: { value: 0 }, uMoon: { value: 0 }, uFlash: { value: 0 }, uDay: { value: 1 }, uGalaxy: { value: 0 },
   };
   const dome = new THREE.Mesh(
     new THREE.SphereGeometry(280, 48, 24),
@@ -357,10 +396,12 @@ export function createEnvironment(scene, startTime = 0.3) {
     fogTint.lerp(tmpC.copy(FOG_DUST).multiplyScalar(dayish), wx.dust * 0.85);
     scene.fog.color.copy(fogTint);
     // morning mist lies thick at dawn; jungles are always a little hazy
-    const dawnMist = sstep(0.18, 0.24, time) * (1 - sstep(0.3, 0.37, time));
+    const dawnMist = sstep(0.18, 0.24, time) * (1 - sstep(0.3, 0.37, time)) * (1 - (bio.salt || 0)); // (none on the salt flat: its mirror wants the far horizon)
     const thick = Math.min(1, wx.fog + dawnMist * 0.55 + bio.jungle * 0.3 + wx.rain * 0.35 + wx.snow * 0.45 + wx.dust * 0.92);
     const seen = Math.max(day, lamp * 0.85); // by lantern light the night fog stands back almost as far as by day
-    const near = mix(16, touch ? 55 : 70, seen), far = mix(62, touch ? 145 : 190, seen);
+    let near = mix(16, touch ? 55 : 70, seen), far = mix(62, touch ? 145 : 190, seen);
+    const vk = vista * mix(0.35, 1, seen); // a great view (the falls, wondersView.js): the haze stands far back
+    near = mix(near, 160, vk); far = mix(far, 560, vk);
     scene.fog.near = mix(near, 4, thick);
     scene.fog.far = mix(far, 55, thick);
 
@@ -386,8 +427,8 @@ export function createEnvironment(scene, startTime = 0.3) {
       skyU.uDisc.value.copy(DISC_MOON);
       skyU.uHalo.value.copy(MOON).multiplyScalar(0.5);
       skyU.uDiscCos.value = 0.9982; // a big moon
-      skyU.uGlow.value = 0.3;
-      skyU.uMoon.value = sstep(0, 0.12, -el) * (1 - grey);
+      skyU.uGlow.value = 0.3 * (1 - galaxy * 0.75);
+      skyU.uMoon.value = sstep(0, 0.12, -el) * (1 - grey) * (1 - galaxy * 0.7); // (under a dark sky the moon's glow stands back for the Milky Way)
     }
     discDir.copy(dir);
     if (discDir.y < 0.02) { discDir.y = 0.02; discDir.normalize(); }
@@ -418,7 +459,8 @@ export function createEnvironment(scene, startTime = 0.3) {
     light.sun.copy(key.color).multiplyScalar((key.intensity / Math.PI) * 0.53);
 
     const nightVis = (1 - sstep(-0.05, 0.25, el)) * (1 - sstep(0.4, 0.8, cover));
-    starU.uOpacity.value = nightVis;
+    skyU.uGalaxy.value = galaxy * (1 - sstep(-0.18, 0.02, el)) * (1 - sstep(0.4, 0.8, cover)); // (only once it is properly dark)
+    starU.uOpacity.value = nightVis * (1 - skyU.uGalaxy.value * 0.9); // (the dark sky's own stars take over: the mirror shows those)
     stars.visible = nightVis > 0.01;
     if (camera) { stars.position.copy(camera.position); dome.position.copy(camera.position); }
   }
@@ -432,6 +474,14 @@ export function createEnvironment(scene, startTime = 0.3) {
     get shadowBox() { const sl = slots[cur]; return sl.focus ? { focus: sl.focus, lx: sl.lx, ly: sl.ly, ext: EXT } : null; },
     /** 0..1: the lantern turned up, seeing further into the dark */
     setLamp(k) { lamp = k; },
+    /** 0..1: how dark-skied the land here is (the salt flat): the Milky Way by night */
+    setGalaxy(k) { galaxy = k; },
+    /** 0..1: how much of a great view this is (wondersView.js) */
+    setVista(k) { vista = k; water.scale.setScalar(1 + k * 1.3); }, // (the near water reaches out as far as the eye now does)
+    /** the sky's uniforms, for a mirror that shows the same sky (sky.js SKY_COLOR) */
+    skyUniforms: skyU,
+    /** the water's uniforms (its time, day, sun colour) */
+    waterUniforms: waterU,
     get time() { return time; },
     /** 0..1: how much aurora is in the sky now (post.js eases its grain there) */
     get aurora() { return skyU.uAurora.value; },
