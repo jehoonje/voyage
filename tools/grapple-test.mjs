@@ -8,7 +8,7 @@
 //   node tools/grapple-test.mjs
 import * as THREE from 'three';
 import { readFileSync, existsSync } from 'node:fs';
-import { createGrapple, HIP, THROW_LEAD } from '../src/grapple.js';
+import { createGrapple, HIP, THROW_LEAD, grappleReach } from '../src/grapple.js';
 import { createPhysics, RUN } from '../src/physics.js';
 import { sample } from '../src/world.js';
 
@@ -27,13 +27,13 @@ for (let r = 0; r < 5000 && !spot; r += 25) for (let a = 0; a < 6.28 && !spot; a
 ok('found open, level ground', !!spot);
 
 const tree = (dx, dz, top = 12) => ({ x: spot.x + dx, z: spot.z + dz, y: sample(spot.x + dx, spot.z + dz).h, top, r: 0.35, key: `${dx},${dz}` });
-function rig(worn, trees) {
+function rig(worn, trees, lvl = 1) {
   const world = {
     grappleTrees(px, pz, r, out) { out.length = 0; for (const t of trees) if (Math.hypot(t.x - px, t.z - pz) <= r) out.push(t); return out; },
     solidsNear(x, z, out) { out.length = 0; for (const t of trees) out.push({ x: t.x, z: t.z, r: t.r, top: Infinity }); return out; },
   };
   const P = { x: spot.x, z: spot.z, y: spot.h, vx: 0, vz: 0, vy: 0, face: 0, grounded: true, swim: false, jumping: false, riding: false, pace: 1 };
-  const g = createGrapple({ scene: new THREE.Scene(), P, world, fx: null, sfx: null, canUse: () => worn === true || worn >= 20 });
+  const g = createGrapple({ scene: new THREE.Scene(), P, world, fx: null, sfx: null, canUse: () => worn === true || worn >= 20, level: () => lvl });
   const phys = createPhysics(world, { colliders: () => [] });
   return { P, g, phys };
 }
@@ -115,6 +115,14 @@ if (spot) {
     const far = rig(20, [tree(0, 40)]), near = rig(20, [tree(0, 3)]);
     for (let i = 0; i < 10; i++) { frame(far); frame(near); }
     ok('nor one out of reach, nor one right beside you', !far.g.ready && !near.g.ready);
+    ok('the reach: 30 m to Lv.14, then 1.5 m further each level from Lv.15, to 60 m', grappleReach(1) === 30 && grappleReach(14) === 30 && grappleReach(15) === 31.5 && grappleReach(20) === 39 && grappleReach(34) === 60 && grappleReach(80) === 60);
+    const far25 = rig(20, [tree(0, 40)], 25), far14 = rig(20, [tree(0, 40)], 14);
+    for (let i = 0; i < 10; i++) { frame(far25); frame(far14); }
+    ok('a tree 40 m off: out of reach at Lv.14, in reach at Lv.25', !far14.g.ready && far25.g.ready);
+    far25.g.fire(0, 1);
+    let got = false;
+    for (let t = 0; t < 6 && !got; t += DT) { frame(far25); got = Math.hypot(far25.P.x - spot.x, far25.P.z - (spot.z + 40)) < 4; }
+    ok('and the longer wire still hauls you all the way there', got);
     const w = rig(20, [T]);
     w.P.swim = true;
     for (let i = 0; i < 10; i++) w.g.pre(DT, 0, 1, 0, 0, !w.P.swim);

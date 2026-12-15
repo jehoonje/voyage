@@ -458,7 +458,8 @@ const grapple = createGrapple({ scene, P, world, fx, sfx, buzz,
   // the line leaves the right fist (the one it is thrown with, and the upper one on the rope); on the wire it runs on
   // through the left fist below it. The fist: 6 cm down the hand from the wrist (as tools/grapple.blend.py has it)
   hands: (top, low) => { if (!hero.root.visible) return false; hero.point('handR', FIST, top); hero.point('handL', FIST, low); return true; },
-  hookModel: () => models.make('grappleHook', { raw: true }) });
+  hookModel: () => models.make('grappleHook', { raw: true }),
+  level: () => progress.state.lvl }); // (from Lv.15 it reaches a little further each level: grappleReach)
 const glider = createGlider({ scene, P, progress, models, fx, obstacles: (x, z, out) => world.obstaclesNear(x, z, out) }); // (trees, rocks and pillars: glanced off) // paragliding from Lv.8
 /** inside a home: a house's room or an igloo (no rides, no wing in there) */
 const indoorsNow = () => homes.cabin.placed || homes.inIgloo;

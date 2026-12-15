@@ -3,7 +3,7 @@
 //
 // A small physics model rather than a script:
 //   · the hook flies out (~140 m/s) to a point high on the trunk of a tree ahead (the one you face or steer toward,
-//     6–30 m off, not hidden behind a hill); when it bites, you are on the wire
+//     6–30 m off (further from Lv.15: grappleReach), not hidden behind a hill); when it bites, you are on the wire
 //   · on the wire: a steady pull along it (REEL_A), your weight (G_WIRE, lighter than on foot: the wire holds you),
 //     and the stick: pushing sideways or back gives a push that way (STEER_A) — the wire turns that into a swing,
 //     as a pendulum does (the wire only ever shortens: you are never let out further than you were)
@@ -14,7 +14,10 @@
 import * as THREE from 'three';
 import { sample } from './world.js';
 
-const RANGE = 30, MIN_RANGE = 6;     // m: how far the hook reaches, and the nearest a tree is worth a shot
+const RANGE = 30, MIN_RANGE = 6;     // m: how far the hook reaches (at first), and the nearest a tree is worth a shot
+export const REACH_FROM = 15, REACH_STEP = 1.5, REACH_MAX = 60; // from Lv.15 each level lets it reach 1.5 m further, to 60 m (Lv.34)
+/** how far the hook reaches at a level (m) */
+export const grappleReach = (lvl) => Math.min(REACH_MAX, RANGE + REACH_STEP * Math.max(0, (lvl | 0) - REACH_FROM + 1));
 const CONE = 1.1;                    // rad either side of where you aim that a tree can be picked
 const HOOK_V = 140;                  // m/s: the hook in flight
 const REEL_A = 34;                   // m/s²: the pull along the wire
@@ -58,7 +61,7 @@ function settleLater(char, peerP, name) {
 /** canUse(): whether you have it on (the item, worn: main.js); hands(top, low, hooked): where the fists hold the line
  *  this frame (world; top: the fist the line leaves from, low: the other one on it; false: no body drawn, use HIP);
  *  hookModel(): a copy of the hook to fly out, or null for a plain one */
-export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUse = () => true, hands = null, hookModel = null }) {
+export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUse = () => true, hands = null, hookModel = null, level = () => 1 }) {
   /* ---------- the wire and the hook, drawn ---------- */
   const wireMat = new THREE.MeshLambertMaterial({ color: 0x3a3f45 });
   const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 1, 5, 1, true).translate(0, 0.5, 0).rotateX(Math.PI / 2), wireMat);
@@ -77,7 +80,7 @@ export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUs
   const trees = [];
   let state = 'idle'; // idle · winding (the arm swings) · flying (the hook on its way) · hooked
   let windT = 0;
-  let anchor = null, tree = null, len = 0, flyT = 0, flyDur = 0, heldT = 0, lookT = 0, aimed = null, cool = 0;
+  let anchor = null, tree = null, len = 0, holdFor = HOLD, flyT = 0, flyDur = 0, heldT = 0, lookT = 0, aimed = null, cool = 0;
   const from = new THREE.Vector3(), to = new THREE.Vector3(), tip = new THREE.Vector3();
 
   const unlocked = () => !!canUse();
@@ -95,14 +98,15 @@ export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUs
   /** the best tree to shoot at from here, aiming along (ax, az): near the middle of the aim, a good way off, above you */
   function pick(ax, az) {
     const al = Math.hypot(ax, az) || 1, ux = ax / al, uz = az / al;
-    world.grappleTrees(P.x, P.z, RANGE, trees);
+    const reach = grappleReach(level());
+    world.grappleTrees(P.x, P.z, reach, trees);
     let best = null, bestScore = Infinity;
     const hy = P.y + HIP;
     for (const t of trees) {
       const a = anchorOf(t), dx = a.x - P.x, dz = a.z - P.z, flat = Math.hypot(dx, dz);
       if (flat < MIN_RANGE + t.r) continue;
       const d = Math.hypot(flat, a.y - hy);
-      if (d > RANGE) continue;
+      if (d > reach) continue;
       const ang = Math.acos(Math.max(-1, Math.min(1, (dx * ux + dz * uz) / flat)));
       if (ang > CONE) continue;
       if (!clearLine(P.x, hy, P.z, a.x, a.y, a.z)) continue;
@@ -196,6 +200,7 @@ export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUs
         if (f >= 1) { // it bites
           state = 'hooked';
           len = Math.hypot(anchor.x - P.x, anchor.y - (P.y + HIP), anchor.z - P.z);
+          holdFor = HOLD + Math.max(0, len - RANGE) / MAX_V; // (a longer wire, from Lv.15: held long enough to get there)
           if (fx) fx.chips(anchor.x, anchor.y, anchor.z, 6, tree ? tree.y : anchor.y - 3);
           if (sfx) sfx.play('chop', { vol: 0.55, rate: 1.4, at: { x: anchor.x, z: anchor.z } });
           buzz('medium');
@@ -210,7 +215,7 @@ export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUs
       let dx = anchor.x - hx, dy = anchor.y - hy, dz = anchor.z - hz;
       const d = Math.hypot(dx, dy, dz) || 1e-3;
       dx /= d; dy /= d; dz /= d;
-      if (d < (tree ? tree.r : 0.4) + 1.3 || heldT > HOLD) { release(LET_GO_KICK); return; } // there: let go, a little kick up
+      if (d < (tree ? tree.r : 0.4) + 1.3 || heldT > holdFor) { release(LET_GO_KICK); return; } // there: let go, a little kick up
       // the pull, your weight, and the stick (sideways or back; what points along the wire only adds to the pull)
       let ax2 = dx * REEL_A + wx * STEER_A, ay2 = dy * REEL_A - G_WIRE, az2 = dz * REEL_A + wz * STEER_A;
       P.vx += ax2 * dt; P.vy += ay2 * dt; P.vz += az2 * dt;
