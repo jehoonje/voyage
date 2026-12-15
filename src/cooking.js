@@ -18,6 +18,8 @@ export function buffChips(progress) {
   if (sp.k) out.push(`${tt('Swift')} +${Math.round(sp.k * 100)}% · ${mmss(sp.left)}`);
   if (bi.k) out.push(`${tt('Lucky line')} · ${mmss(bi.left)}`);
   if (si.k) out.push(`${tt('Wide eyes')} +${Math.round(si.k)} · ${mmss(si.left)}`);
+  const gb = progress.buff('ginger');
+  if (gb.k) out.push(`${tt('Gingerbread')} ×${1 + gb.k} · ${mmss(gb.left)}`); // (a plaza's gingerbread man: twice as quick)
   const sd = progress.buff('steady');
   if (sd.k) out.push(`${tt('Steady hands')} · ${mmss(sd.left)}`);
   return out;

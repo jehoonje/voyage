@@ -1,11 +1,11 @@
 // The plazas' music: four quiet jazz and piano pieces (assets/music/plaza/) played only round the meeting plazas,
-// one after another in a shuffled order (never the same one twice in a row), at 30 % at the plaza and softer the
+// one after another in a shuffled order (never the same one twice in a row), at 3 % at the plaza and softer the
 // further you walk from it, gone a little way out. sfx.js plays them (sfx.plaza(level)); main.js asks for the
 // level from where you stand (levelAt: how far the nearest plaza's fire is).
 
 export const PLAZA_TRACKS = ['merry-christmas-jazz-piano', 'fireside-cafe-jazz', 'fuyu-no-danro', 'fireside-jazz'];
 export const PLAZA_MUSIC = {
-  level: 0.3, // at the plaza: 30 % (under the settings' background volume)
+  level: 0.03, // at the plaza: 3 % (under the settings' background volume): quietly under the plaza's sounds
   near: 16, // full level out to here from the plaza's fire (the party round it: tree, benches, street lights)
   far: 70, // and nothing from here on
 };

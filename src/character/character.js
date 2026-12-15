@@ -802,6 +802,10 @@ export function createCharacter(scene) {
     root,
     get spec() { return spec; },
     get ready() { return meshes.length > 0; },
+    /** how high the hips stand over the feet (world metres), and how far one unit of a pose's drop / back moves them:
+     *  a seat at a real height (a plaza bench) is reached with drop = (seat + 0.06 − hipHeight) / poseUnit */
+    get hipHeight() { return rest[0].y * SCALE; },
+    get poseUnit() { return dropK * SCALE; },
     /** true while hauling out of the water (input should wait) */
     get edging() { return edgeT >= 0; },
     /** play the grab-the-bank clip; drop = how far below the new ground the body started (world m) */
