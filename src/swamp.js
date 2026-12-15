@@ -18,6 +18,9 @@ export const SWAMP_MUD = 0.62, SWAMP_WADE = 0.45;
 export const SWAMP_WHEELS = 0.5;
 /** true where a sample of the land (world.js sample) is swamp you go slowly through: its low ground and pools */
 export const inSwamp = (s) => ((s.swamp > 0.5 && s.h > -1.2) || (s.marsh > 0.5 && s.h > -0.3)) && s.h < 3;
+/** true where a sample of the land is swamp water or the swamp round it: no fishing and no bottles there (fishing.js,
+ *  bottles.js) — the pools are murky and shallow, and no sea is reached from them */
+export const boggy = (s) => s.swamp > 0.2 || s.marsh > 0.4;
 /** the pools' surface: the world's water (world.js WATER_LEVEL) */
 export const SWAMP_WATER = 0;
 
