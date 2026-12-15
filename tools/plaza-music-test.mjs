@@ -1,4 +1,4 @@
-// The plazas' music (src/plazaMusic.js, sfx.plaza, main.js plazaMusicTick): only round the meeting plazas, 30 % there,
+// The plazas' music (src/plazaMusic.js, sfx.plaza, main.js plazaMusicTick): only round the meeting plazas, 10 % there,
 // softer the further off and gone a little way out; the four pieces shuffled, never one twice in a row; the files
 // shipped; none while the radio plays or during the first-visit walk.
 //   node tools/plaza-music-test.mjs
@@ -8,7 +8,7 @@ let n = 0, bad = 0;
 const ok = (name, c, info = '') => { n++; if (!c) bad++; console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); };
 
 ok('four pieces, each shipped (assets/music/plaza/, small enough to stream)', PLAZA_TRACKS.length === 4 && PLAZA_TRACKS.every((t) => { try { const s = fs.statSync(`public/assets/music/plaza/${t}.mp3`).size; return s > 2e5 && s < 3e6; } catch { return false; } }));
-ok('at the plaza: 30 %', Math.abs(levelAt(0) - 0.3) < 1e-9 && Math.abs(levelAt(PLAZA_MUSIC.near) - 0.3) < 1e-9 && PLAZA_MUSIC.level === 0.3);
+ok('at the plaza: 10 %', Math.abs(levelAt(0) - 0.1) < 1e-9 && Math.abs(levelAt(PLAZA_MUSIC.near) - 0.1) < 1e-9 && PLAZA_MUSIC.level === 0.1);
 let down = true; for (let d = 0; d < 100; d += 1) if (levelAt(d + 1) > levelAt(d) + 1e-12) down = false;
 ok('softer the further off, never louder', down, [0, 20, 30, 45, 60, 69].map((d) => `${d} m ${Math.round(levelAt(d) * 100)} %`).join(' · '));
 ok('gone a little way out (and nowhere near a plaza)', levelAt(PLAZA_MUSIC.far) === 0 && levelAt(500) === 0 && levelAt(Infinity) === 0 && PLAZA_MUSIC.far <= 90);
