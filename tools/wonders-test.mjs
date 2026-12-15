@@ -21,7 +21,7 @@ const hubD = (x, z) => Math.min(...meetingCamps().map((h) => Math.hypot(h.x - x,
   ok('it is salt-flat ground, white, with nothing growing', pts.every(([x, z]) => { const s = sample(x, z); const c = groundColor(s, x, z, [0, 0, 0]); return biome(s) === 'salt' && c[0] > 0.8 && c[2] > 0.8; }));
   ok('no mine, ruin or lookout on it', ['mine', 'ruin', 'lookout'].every((k) => sitesWithin(k, SALT.x, SALT.z, SALT.r - 40).length === 0));
   ok('back to the land itself well outside', saltAt(SALT.x + SALT.r + 200, SALT.z) === 0 && biome(sample(SALT.x + SALT.r + 200, SALT.z)) !== 'salt');
-  ok('a walk from the plazas, clear of their snow', hubD(SALT.x, SALT.z) - SALT.r > 400 && hubD(SALT.x, SALT.z) < 2500, `${hubD(SALT.x, SALT.z) | 0} m`);
+  ok('far out: a journey for a traveller of Lv.20 or so (7–11 km from the plazas)', hubD(SALT.x, SALT.z) > 7000 && hubD(SALT.x, SALT.z) < 11000, `${hubD(SALT.x, SALT.z) | 0} m`);
   ok('a terrain of its own, with a perk', !!PERKS.salt);
   // the day on the salt flat (0 midnight, ~0.22 sunrise, ~0.78 sunset)
   ok('dry and white at noon', saltFlood(0.5) === 0 && saltFlood(0.6) === 0);
@@ -44,19 +44,25 @@ const hubD = (x, z) => Math.min(...meetingCamps().map((h) => Math.hypot(h.x - x,
   ok('a tall drop off the rim into a deep pool', below.h < -3 && top - below.h > 30, `${(top - below.h).toFixed(1)} m`);
   ok('the falls are wide', (() => { let n = 0; for (let t = -FALLS.hw + 4; t <= FALLS.hw - 4; t += 4) { const [x, z] = fallsWorld(rimS(t) - 8, t); if (sample(x, z).riv && fallsWater(x, z) > top - 0.1) n++; } return n >= 22; })());
   ok('dry cliffs either side of them', (() => { for (const t of [-FALLS.hw - 50, FALLS.hw + 50]) { const [ax, az] = fallsWorld(-10, t), [bx, bz] = fallsWorld(8, t); if (sample(ax, az).h - sample(bx, bz).h < 15) return false; } return true; })());
-  // the pool opens downstream into water that reaches the sea
+  // the pool opens downstream into water that reaches the sea: flood out through the water from the pool's middle
   let sea = -1;
-  for (let s = 0; s < 600; s += 6) {
-    let wet = false;
-    for (let t = -60; t <= 60 && !wet; t += 6) { const [x, z] = fallsWorld(s, t), q = sample(x, z); if (q.h < -0.3) { wet = true; if (biome(q) === 'sea') sea = s; } }
-    if (!wet) break;
-    if (sea >= 0) break;
+  {
+    const G = 6, [px, pz] = fallsWorld(rimS(0) + 20, 0), seen = new Set(), q = [[0, 0, 0]];
+    while (q.length && sea < 0) {
+      const [i, j, d] = q.shift(), key = i + ',' + j;
+      if (seen.has(key) || d > 1200) continue;
+      seen.add(key);
+      const s0 = sample(px + i * G, pz + j * G);
+      if (s0.h > -0.3) continue;
+      if (biome(s0) === 'sea') { sea = d; break; }
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) q.push([i + di, j + dj, d + G]);
+    }
   }
   ok('the water below runs on to the sea', sea > 0, `${sea} m`);
   ok('the tableland is grass and wood, not rock (it is the land raised)', (() => { const [x, z] = fallsWorld(-200, 70), b = biome(sample(x, z)); return ['meadow', 'forest', 'jungle'].includes(b); })());
   ok('its banks are walkable (a gentle way up the sides)', (() => { for (let t = FALLS.ts; t < FALLS.ts + FALLS.ss; t += 3) { const [a, b] = fallsWorld(-200, t), [c, d] = fallsWorld(-200, t + 3); if (Math.abs(sample(a, b).h - sample(c, d).h) > 3 * 0.75) return false; } return true; })());
   ok('a place name and a roar', seasonPlace(fx, fz) === 'Great falls' && fallsDist(fx, fz) < 20);
-  ok('a long way from the plazas', hubD(FALLS.x, FALLS.z) > 1500);
+  ok('a good way out: for a traveller of Lv.10 or so (3–5 km from the plazas)', hubD(FALLS.x, FALLS.z) > 3000 && hubD(FALLS.x, FALLS.z) < 5000, `${hubD(FALLS.x, FALLS.z) | 0} m`);
   // the river that feeds it: from its mouth on the sea bay all the way up to the rim, never broken
   {
     let prev = Infinity, broken = '', climbs = 0;

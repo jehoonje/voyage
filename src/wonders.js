@@ -14,7 +14,7 @@ import { vnoise, sstep, mix } from './noise.js';
 /* ------------------------------------------------------------------ salt flat */
 
 /** the salt flat: middle, radius of the level white ground, width of the edge back to the land, its height */
-export const SALT = { x: 1450, z: -650, r: 360, edge: 110, h: 22 };
+export const SALT = { x: 9160, z: -3800, r: 360, edge: 110, h: 16 }; // ~9 km out east: a long way, for travellers of Lv.20 or so
 const SALT_OUT = SALT.r + SALT.edge + 45; // nothing of it reaches past this
 
 /** how far in (the edge wanders, so it is no circle): negative inside the level ground */
@@ -60,13 +60,13 @@ export function saltWeather(t) {
  *  (downstream, toward the pool and the sea). In the falls' own frame, s runs along D (negative: up on the
  *  tableland) and t across it (along N = D turned a quarter to the left). */
 export const FALLS = {
-  x: -2762, z: 286, dx: 0.9632, dz: 0.2687,
+  x: -3497, z: 2109, dx: 0.9281, dz: -0.3724, // ~3.6 km out west: for travellers of Lv.10 or so
   lift: 30,       // m: how high the tableland stands (and so the drop)
   hw: 56,         // m: half the width of the horseshoe (the falling water)
   hs: 30,         // m: how far its middle is worn back upstream
   cliff: 4,       // m: across which the rim falls away
-  pl: 260,        // m: round the falls the tableland runs this far back at its full height
-  upf: 120,       // m: and comes down to the land's own height over this (the river's own valley goes on: RIVER)
+  pl: 180,        // m: round the falls the tableland runs this far back at its full height
+  upf: 100,       // m: and comes down to the land's own height over this (the river's own valley goes on: RIVER)
   tn: 200, sn: 130, // to the north (t < 0): full height, then fading over
   ts: 105, ss: 95,  // to the south
   bl: 72,         // m: the wide upper pool runs back this far from the rim
@@ -101,11 +101,10 @@ export const rimSlope = (t) => (Math.abs(t) < F.hw ? (2 * F.hs * t) / (F.hw * F.
  *  its course as the land's own river runs (traced once; [x, z] every 40 m, rim first). Its valley is raised with
  *  the tableland, rising slowly from the bay, so the river runs up there all the way to the falls; over the rim it
  *  drops into the pool and on into the sea again. */
-export const RIVER = [[-2762, 286], [-2801, 278], [-2841, 281], [-2880, 289], [-2919, 297], [-2953, 280], [-2971, 245], [-2991, 210],
-  [-3012, 176], [-3027, 140], [-3026, 100], [-3025, 60], [-3036, 22], [-3049, -16], [-3056, -55], [-3074, -90], [-3109, -107],
-  [-3149, -111], [-3189, -111], [-3229, -114], [-3266, -128], [-3295, -154], [-3308, -191], [-3309, -231], [-3304, -271],
-  [-3293, -308], [-3260, -328], [-3236, -336]];
-const R_FULL = 320, R_HALF = 110, R_EDGE = 120; // m along the river the valley keeps full height; its half-width, and fade
+export const RIVER = [[-3497, 2109], [-3535, 2121], [-3573, 2133], [-3612, 2144], [-3651, 2151], [-3691, 2150], [-3730, 2156],
+  [-3767, 2171], [-3806, 2177], [-3844, 2189], [-3878, 2210], [-3904, 2239], [-3902, 2275], [-3870, 2299], [-3833, 2312],
+  [-3797, 2330], [-3790, 2363], [-3823, 2385], [-3858, 2404], [-3869, 2420]];
+const R_FULL = 200, R_HALF = 110, R_EDGE = 120; // m along the river the valley keeps full height; its half-width, and fade
 const R_ARC = [0];
 for (let i = 1; i < RIVER.length; i++) R_ARC.push(R_ARC[i - 1] + Math.hypot(RIVER[i][0] - RIVER[i - 1][0], RIVER[i][1] - RIVER[i - 1][1]));
 export const RIVER_LEN = R_ARC[R_ARC.length - 1];
