@@ -1,5 +1,6 @@
 // World generation: height, climate, biome and ground colour for any (x, z).
 import { vnoise, fbm, clamp, mix, sstep } from './noise.js';
+import { shapeWonders, wonderPlace } from './wonders.js';
 
 export const WATER_LEVEL = 0;
 
@@ -11,7 +12,7 @@ const zoneAt = (Z, x, z) => (Z.r ? 1 - sstep(Z.r * 0.62, Z.r, Math.hypot(x - Z.x
 /** the autumn walks out in the world (walks.js fills these in: it needs the landmarks, which need this file) */
 export const SEASON = { autumn: null, path: null, litter: null, reeds: null, near: null, winter: null, place: null }; // winter: winter.js
 /** a seasonal place's own name for the ground here (an autumn walk's), or null */
-export const seasonPlace = (x, z) => (SEASON.place ? SEASON.place(x, z) : null);
+export const seasonPlace = (x, z) => wonderPlace(x, z) || (SEASON.place ? SEASON.place(x, z) : null);
 export const autumnAt = (x, z) => {
   const a = zoneAt(AUTUMN, x, z);
   return SEASON.autumn && a < 1 ? Math.max(a, SEASON.autumn(x, z)) : a;
@@ -100,6 +101,7 @@ function pitRamps(x, z, h) {
   return h;
 }
 
+const W = { h: 0, riv: false, lift: 0, salt: 0 };
 export function sample(x, z) {
   const c = fbm(x * 0.0011, z * 0.0011, 4); // continents
   let h = c * 62 + 6;
@@ -147,12 +149,15 @@ export function sample(x, z) {
   const land = sstep(1, 4, h) * (1 - rw);
   h += vnoise(x * 0.09, z * 0.09) * 0.5 + (fbm(x * 0.035 + 7, z * 0.035 - 3, 2) * 1.6 + vnoise(x * 0.14, z * 0.14) * 0.35) * land;
   h = pitRamps(x, z, h);
+  shapeWonders(x, z, h, rw, rw > 0.5, W); // the salt flat and the great falls (wonders.js)
   return {
-    h,
+    h: W.h,
     t, // temperature
     m, // moisture
-    riv: rw > 0.5,
+    riv: W.riv,
     x, z, // where it was taken (season regions look it up)
+    lift: W.lift, // how much higher the land stands here than it would (the falls' tableland): biome() goes by the ground under it
+    salt: W.salt, // 0..1 the salt flat's white crust
   };
 }
 
@@ -175,20 +180,22 @@ export function weights(s) {
 export const peakSnow = (s, d = weights(s)[0]) => sstep(52, 60, s.h) * (1 - d);
 
 export function biome(s) {
-  if (s.h < -0.3) return s.riv ? 'river' : 'sea';
-  if (s.h < 2.2) return 'beach';
+  const lh = s.lift ? s.h - s.lift : s.h; // (up on the falls' tableland: the ground it stands on)
+  if (lh < -0.3) return s.riv ? 'river' : 'sea';
+  if (s.salt > 0.5) return 'salt';
+  if (lh < 2.2) return 'beach';
   const [d, w, f] = weights(s);
   if (WINTER.r && d < 0.5 && zoneAt(WINTER, s.x, s.z) > 0.5) return 'snow'; // the ?winter preview's ground: snowy meadow
   if (d > 0.5 && s.h < 52) return 'desert'; // mesas stay desert
   if (peakSnow(s, d) > 0.6) return 'snow'; // (where the snow plainly shows: a desert's high ground is bare, a mountain)
-  if (s.h > 36) return 'mountain';
+  if (lh > 36) return 'mountain';
   if (w > 0.5) return 'jungle';
   return f > 0.5 ? 'forest' : 'meadow';
 }
 
 export const BIOME_NAME = {
   sea: 'Sea', river: 'River', beach: 'Beach', desert: 'Desert', meadow: 'Meadow',
-  forest: 'Forest', jungle: 'Jungle', mountain: 'Mountain', snow: 'Snowy peak',
+  forest: 'Forest', jungle: 'Jungle', mountain: 'Mountain', snow: 'Snowy peak', salt: 'Salt flat',
 };
 
 const C = {
@@ -197,27 +204,30 @@ const C = {
   snow: [0.95, 0.96, 0.98], deep: [0.3, 0.34, 0.3], mesa: [0.78, 0.45, 0.3],
   fallMeadow: [0.68, 0.54, 0.29], fallFloor: [0.56, 0.38, 0.2], // autumn: straw-gold grass, a floor of fallen leaves
   leafFloor: [0.62, 0.26, 0.1], path: [0.5, 0.39, 0.27], // a walk's packed-earth path
+  salt: [0.93, 0.93, 0.91], // the salt flat
 };
 
 export function groundColor(s, x, z, o) {
   const [d, w, f] = weights(s), v = 1 + vnoise(x * 0.2, z * 0.2) * 0.07;
-  const fall = autumnAt(x, z) * (1 - d) * (1 - sstep(30, 40, s.h));
+  const sh = s.lift ? s.h - s.lift : s.h; // (the falls' tableland: coloured as the ground it was raised from)
+  const fall = autumnAt(x, z) * (1 - d) * (1 - sstep(30, 40, sh));
   const litter = fall ? litterAt(x, z) : 0;
   const trail = fall ? pathAt(x, z) : 0;
-  const snowy = winterAt(x, z) * (1 - d) * sstep(1.6, 3, s.h);
+  const snowy = winterAt(x, z) * (1 - d) * sstep(1.6, 3, sh);
   for (let k = 0; k < 3; k++) {
     let g = mix(C.meadow[k], C.forest[k], f);
     g = mix(g, C.jungle[k], w);
     g = mix(g, C.desert[k], d);
-    g = mix(g, C.mountain[k], sstep(30, 40, s.h) * (1 - d));
-    g = mix(g, C.mesa[k], d * sstep(10, 18, s.h) * 0.6); // higher desert ground reddens
+    g = mix(g, C.mountain[k], sstep(30, 40, sh) * (1 - d));
+    g = mix(g, C.mesa[k], d * sstep(10, 18, sh) * 0.6); // higher desert ground reddens
     g = mix(g, C.snow[k], peakSnow(s, d)); // (and the snow lies over it, white)
     if (fall) g = mix(g, mix(C.fallMeadow[k], C.fallFloor[k], Math.max(f, w, litter * 0.6)), fall * 0.85);
     if (trail) g = mix(g, C.path[k], trail * 0.9);
     if (litter) g = mix(g, C.leafFloor[k], litter * fall * 0.75); // russet under the maples
     if (snowy) g = mix(g, C.snow[k], snowy);
-    g = mix(C.beach[k], g, sstep(1.4, 3, s.h));
-    g = mix(g, C.deep[k], sstep(0, -14, s.h));
+    if (s.salt) g = mix(g, C.salt[k], s.salt); // the salt flat's white crust
+    g = mix(C.beach[k], g, sstep(1.4, 3, sh));
+    g = mix(g, C.deep[k], sstep(0, -14, sh));
     o[k] = g * v;
   }
   return o;
@@ -225,10 +235,10 @@ export function groundColor(s, x, z, o) {
 
 /** Splat weights for the terrain shader: grass, sand, rock, snow */
 export function splat(s, o, k) {
-  const d = weights(s)[0];
-  const sn = Math.max(peakSnow(s, d), sstep(0.15, 0.6, winterAt(s.x, s.z)) * sstep(1.6, 3, s.h) * (1 - d));
-  const rk = sstep(30, 40, s.h) * (1 - sn) * (1 - d);
-  const sd = clamp(Math.max(1 - sstep(1.4, 3, s.h), d) * (1 - rk - sn), 0, 1);
+  const d = weights(s)[0], sh = s.lift ? s.h - s.lift : s.h;
+  const sn = Math.max(peakSnow(s, d), sstep(0.15, 0.6, winterAt(s.x, s.z)) * sstep(1.6, 3, sh) * (1 - d), s.salt || 0); // (salt: white as snow)
+  const rk = sstep(30, 40, sh) * (1 - sn) * (1 - d);
+  const sd = clamp(Math.max(1 - sstep(1.4, 3, sh), d) * (1 - rk - sn), 0, 1);
   o[k] = Math.max(0, 1 - sn - rk - sd);
   o[k + 1] = sd;
   o[k + 2] = rk;

@@ -1,0 +1,202 @@
+// Two great places shaped into the land itself, the same for every player (world.js asks here for every point):
+//
+//   · the salt flat (소금사막): a wide white basin among the red mesas east of the plazas. Every evening a shower
+//     comes in before dark and leaves a thin sheet of water on it; all night the stars and the Milky Way lie in it
+//     as in a mirror, and the sunrise too; as the morning comes on, the water slowly dries off into white crust again;
+//   · the great falls (큰 폭포): west of the plazas a river runs out over a raised tableland and drops off its rim in a
+//     wide horseshoe, into a pool that opens to the sea.
+//
+// Where they are was found once by a scan of the terrain (fixed here like the pit ramps in world.js); the shapes are
+// pure functions of (x, z), so nothing needs to be worked out at start. wondersView.js draws the water, the sky's
+// reflection, the falls and the mist; this file has no three.js in it, so the tests can ask it anything.
+import { vnoise, sstep, mix } from './noise.js';
+
+/* ------------------------------------------------------------------ salt flat */
+
+/** the salt flat: middle, radius of the level white ground, width of the edge back to the land, its height */
+export const SALT = { x: 1450, z: -650, r: 360, edge: 110, h: 22 };
+const SALT_OUT = SALT.r + SALT.edge + 45; // nothing of it reaches past this
+
+/** how far in (the edge wanders, so it is no circle): negative inside the level ground */
+function saltD(x, z) {
+  const dx = x - SALT.x, dz = z - SALT.z;
+  return Math.sqrt(dx * dx + dz * dz) + vnoise(x * 0.007 + 5, z * 0.007 - 9) * 42 - SALT.r;
+}
+/** 0..1: how much of the salt flat's crust lies here (1 on the level white ground) */
+export function saltAt(x, z) {
+  const dx = x - SALT.x, dz = z - SALT.z;
+  if (dx * dx + dz * dz > SALT_OUT * SALT_OUT) return 0;
+  return 1 - sstep(-30, 18, saltD(x, z));
+}
+/** 0..1: how close to the salt flat (1 on it, nothing beyond ~600 m out): its sky, its weather */
+export function saltNear(x, z) {
+  const d = Math.hypot(x - SALT.x, z - SALT.z);
+  return 1 - sstep(SALT.r, SALT.r + 600, d);
+}
+
+/** How much water stands on the salt flat at time of day t (0 midnight, 0.25 dawn, 0.5 noon, 0.75 dusk), 0..1.
+ *  Dry and white through the day; a shower before dark (SALT_RAIN) lays the water down, it lies all night and
+ *  through the sunrise, and dries off slowly as the morning comes on. The same for everyone (the world's clock). */
+export const SALT_RAIN = [0.625, 0.722];
+export const SALT_DRY = [0.27, 0.43];
+export function saltFlood(t) {
+  t = ((t % 1) + 1) % 1;
+  if (t >= SALT_RAIN[0] + 0.005) return sstep(SALT_RAIN[0] + 0.005, SALT_RAIN[1], t); // filling while it rains, full at dusk
+  if (t < SALT_DRY[0]) return 1; // all night, and the sunrise
+  return 1 - sstep(SALT_DRY[0], SALT_DRY[1], t); // the morning dries it
+}
+/** the weather the salt flat keeps at time t: the evening shower, then clear skies all night and through the
+ *  sunrise (stars and a sunrise to see in the water); the rest of the day the sky does as it likes (null) */
+export function saltWeather(t) {
+  t = ((t % 1) + 1) % 1;
+  if (t >= SALT_RAIN[0] && t < SALT_RAIN[1]) return 'rain';
+  if (t >= SALT_RAIN[1] || t < 0.4) return 'clear';
+  return null;
+}
+
+/* ---------------------------------------------------------------- great falls */
+
+/** The falls: C is where the river leaves the rim (the middle of the horseshoe's mouth), D the way it flows
+ *  (downstream, toward the pool and the sea). In the falls' own frame, s runs along D (negative: up on the
+ *  tableland) and t across it (along N = D turned a quarter to the left). */
+export const FALLS = {
+  x: -2762, z: 286, dx: 0.9632, dz: 0.2687,
+  lift: 30,       // m: how high the tableland stands (and so the drop)
+  hw: 56,         // m: half the width of the horseshoe (the falling water)
+  hs: 30,         // m: how far its middle is worn back upstream
+  cliff: 4,       // m: across which the rim falls away
+  pl: 420,        // m: the tableland runs this far up the river, at its full height
+  upf: 230,       // m: and comes down to the land's own height over this, upstream
+  tn: 200, sn: 130, // to the north (t < 0): full height, then fading over
+  ts: 105, ss: 95,  // to the south
+  bl: 72,         // m: the wide upper pool runs back this far from the rim
+  pool: 78,       // m: the plunge pool below
+};
+{ const l = Math.hypot(FALLS.dx, FALLS.dz); FALLS.dx /= l; FALLS.dz /= l; }
+const F = FALLS, WATER_UP = F.lift + 0.4; // the upper river's surface, at full height
+
+/** the falls' frame: [s, t] */
+export function fallsFrame(x, z) {
+  const ox = x - F.x, oz = z - F.z;
+  return [ox * F.dx + oz * F.dz, -ox * F.dz + oz * F.dx];
+}
+/** back to the world: [x, z] */
+export function fallsWorld(s, t) { return [F.x + F.dx * s - F.dz * t, F.z + F.dz * s + F.dx * t]; }
+/** where the rim is, across the falls (the horseshoe worn back in the middle) */
+export function rimS(t) {
+  const a = t / F.hw;
+  return Math.abs(a) < 1 ? -F.hs * (1 - a * a) : 0;
+}
+/** d(rimS)/dt */
+export const rimSlope = (t) => (Math.abs(t) < F.hw ? (2 * F.hs * t) / (F.hw * F.hw) : 0);
+
+const S0 = -(F.pl + F.upf) - 4, S1 = F.pool + 12, T0 = -(F.tn + F.sn) - 4, T1 = F.ts + F.ss + 4;
+/** 0..1: how raised the tableland is here (its rim, its upstream ramp and sides all in) */
+function tableland(s, t) {
+  const u = s - rimS(t);
+  const mC = sstep(0, -F.cliff, u);
+  if (!mC) return 0;
+  const mU = 1 - sstep(F.pl, F.pl + F.upf, -s);
+  const mT = t < 0 ? 1 - sstep(F.tn, F.tn + F.sn, -t) : 1 - sstep(F.ts, F.ts + F.ss, t);
+  return mC * mU * mT;
+}
+/** 0..1: the wide pool above the rim, a ragged shore round it */
+function upperPool(x, z, s, t) {
+  const u = s - rimS(t), at = Math.abs(t) + vnoise(x * 0.05 + 3, z * 0.05 - 1) * 6;
+  return (1 - sstep(F.hw - 2, F.hw + 12, at)) * sstep(-(F.bl + 14), -F.bl + vnoise(x * 0.04, z * 0.04) * 8, u);
+}
+
+/** The water up on the tableland at (x, z): its surface height, or -1 where there is none to speak of. The
+ *  river comes down off it in a long run of rapids upstream (the surface sloping with the land), lies level across
+ *  the top, and spills over the rim. */
+export function fallsWater(x, z) {
+  const [s, t] = fallsFrame(x, z);
+  if (s < S0 || s > 0.5 || t < T0 || t > T1) return -1;
+  const m = tableland(s, t);
+  return m > 0.002 ? WATER_UP * m : -1;
+}
+/** m from the falling water (the curtain along the rim) */
+export function fallsDist(x, z) {
+  const [s, t] = fallsFrame(x, z);
+  return Math.hypot(Math.max(0, Math.abs(t) - F.hw), s - rimS(Math.max(-F.hw, Math.min(F.hw, t))));
+}
+/** 0..1: near the falls (for the place's name, its roar, its mist): 1 within ~120 m of the rim's middle */
+export function fallsNear(x, z, reach = 600) {
+  const [s, t] = fallsFrame(x, z);
+  const d = Math.hypot(Math.max(0, Math.abs(t) - F.hw), s);
+  return 1 - sstep(120, 120 + reach, d);
+}
+
+/* ------------------------------------------------------------- terrain hooks */
+
+/** Shape the land at (x, z): h is the height so far, rw how much of a river is here (0..1), riv the river flag.
+ *  Writes the result into out: { h, riv, lift (how much higher the land stands than it would; biome() looks at
+ *  the ground under that), salt (0..1) }. Called by world.js sample() for every point: it says no fast. */
+export function shapeWonders(x, z, h, rw, riv, out) {
+  out.h = h; out.riv = riv; out.lift = 0; out.salt = 0;
+  // the salt flat: the basin levelled out, its rim worked back into the land round it
+  let dx = x - SALT.x, dz = z - SALT.z;
+  if (dx * dx + dz * dz < SALT_OUT * SALT_OUT) {
+    const d = saltD(x, z);
+    const k = 1 - sstep(0, SALT.edge, d);
+    if (k > 0) {
+      out.h = mix(h, SALT.h, k);
+      out.riv = riv && k < 0.5;
+      out.salt = 1 - sstep(-30, 18, d);
+    }
+    return out;
+  }
+  // the great falls
+  dx = x - F.x; dz = z - F.z;
+  const s = dx * F.dx + dz * F.dz;
+  if (s < S0 || s > S1) return out;
+  const t = -dx * F.dz + dz * F.dx;
+  if (t < T0 || t > T1) return out;
+  const m = tableland(s, t);
+  if (m > 0) {
+    // the land raised to a tableland a little above the river's surface, its own swells kept at a third of their
+    // height (a hill stands up out of it; the sea and the lagoons are left where they were)
+    const keep = Math.max(sstep(-1.5, 2.5, h), sstep(0.02, 0.2, rw)); // (a river's own low banks do go up)
+    const top = WATER_UP + 1.2 + Math.max(0, h - 1.5) * 0.35;
+    const ground = mix(h, Math.max(h, top), m * keep), lift = ground - h;
+    // the river and the wide pool up top: a shallow bed you wade, just under the water's surface
+    const kc = Math.max(sstep(0.25, 0.6, rw), upperPool(x, z, s, t));
+    if (kc > 0) {
+      const wl = WATER_UP * m, bed = mix(h, wl - 0.8, sstep(0, 0.12, m));
+      out.h = mix(ground, bed, kc);
+      out.lift = mix(lift, wl, kc);
+      out.riv = riv || kc > 0.5;
+    } else {
+      out.h = ground; out.lift = lift;
+    }
+  }
+  // the plunge pool at the foot of the rim, deep, opening downstream into the river and the sea
+  const u = s - rimS(t);
+  if (u > -1 && u < F.pool) {
+    const p = sstep(-1, 2, u) * (1 - sstep(F.pool * 0.55, F.pool, u)) * (1 - sstep(F.hw + 8, F.hw + 34, Math.abs(t) + vnoise(x * 0.06, z * 0.06) * 6));
+    if (p > 0) {
+      const bed = mix(-6, -2.6, sstep(4, F.pool, u));
+      out.h = mix(out.h, Math.min(out.h, bed), p);
+      if (p > 0.5) out.riv = true;
+    }
+  }
+  return out;
+}
+
+/** 0..1: ground kept open round the falls (the rim, the pool's banks, the shore of the pool up top), so the falls
+ *  can be seen and walked up to: the woods and the tall grass stand back from it */
+export function wonderClear(x, z) {
+  const dx = x - F.x, dz = z - F.z;
+  if (dx * dx + dz * dz > 330 * 330) return 0;
+  const [s, t] = fallsFrame(x, z);
+  const u = s - rimS(Math.max(-F.hw, Math.min(F.hw, t)));
+  // a wide open fan below the falls (where you look up at them from), the rim and the pool up top
+  const below = (1 - sstep(F.hw + 60, F.hw + 120, Math.abs(t))) * sstep(-40, -10, u) * (1 - sstep(F.pool + 60, F.pool + 110, u));
+  const above = (1 - sstep(F.hw + 25, F.hw + 60, Math.abs(t))) * sstep(-(F.bl + 60), -(F.bl + 20), u);
+  return Math.max(below, above);
+}
+
+/** a wonder's own name for the ground here, or null */
+export function wonderPlace(x, z) {
+  return fallsNear(x, z, 80) > 0.5 ? 'Great falls' : null;
+}

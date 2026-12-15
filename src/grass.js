@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { hash2, vnoise, sstep } from './noise.js';
 import { sample, biome, groundColor, splat, autumnAt, winterAt, reedDrift, litterAt, pathAt, autumnNear } from './world.js';
+import { wonderClear } from './wonders.js';
 import { windTime } from './wind.js';
 // a ride parting the grass (the buggy's driver's seat): radius in metres around the player, 0 = off; one for every field
 const PART = { value: 0 };
@@ -221,6 +222,7 @@ export function createGrass(scene) {
       const tr = trampled(x, z);
       if (!tr) return 0;
       if (jx < autumnAt(x, z)) return 0; // autumn ground: the straw-gold field (below) grows here instead
+      if (jx < wonderClear(x, z) * 0.75) return 0; // short and thin round the great falls (wonders.js)
       const wa = winterAt(x, z);
       if (wa && jx < wa * 1.05) return 0; // under snow
       // tint toward the ground's own colour, plus sun-dried patches

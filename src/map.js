@@ -9,11 +9,12 @@ import { sample, groundColor } from './world.js';
 import { CELL } from './progress.js';
 import { KINDS, landmarksIn, sitesWithin, LANDMARK_NAME, siteAt, LANDMARK_GRID } from './landmarks.js';
 import { zonesNear } from './zones.js';
+import { PERKS } from './perks.js';
 const ZONE_INK = '#d8442e', GAME_INK = '#f3e3bf', PREDATOR_INK = '#ff5236';
 import { t as tt } from './i18n.js';
 
 const LEGEND = [['Forest', '#527f3a'], ['Jungle', '#30702b'], ['Meadow', '#94bf59'], ['Desert', '#e3b570'],
-  ['Beach', '#e8d499'], ['Mountain', '#80766b'], ['Snowy peak', '#f2f4f7'], ['Water', '#3f8fc4']];
+  ['Beach', '#e8d499'], ['Mountain', '#80766b'], ['Snowy peak', '#f2f4f7'], ['Salt flat', '#ededea'], ['Water', '#3f8fc4']];
 const LANDMARKS = [['Mine', 'mine'], ['Ruin', 'ruin'], ['Lookout', 'lookout'], ['Uncharted', 'hint']];
 const HINT_M = 2800; // a landmark still in the dark this close shows as a faint pin (the nearest few)
 const HINT_N = 3; // per kind
@@ -519,7 +520,7 @@ export function createMap(progress, getPlayer, extra = {}) {
     ctx.restore();
     const note = extra.placeNote ? extra.placeNote() : '';
     let stat = travel ? tt('Tap one of your camps to travel there')
-      : tt('{km} km² explored · {r} regions · {b}/9 terrains', { km: progress.areaKm2().toFixed(2), r: st.regions.size, b: st.biomes.size }) + (note ? ' · ' + note : '');
+      : tt('{km} km² explored · {r} regions · {b}/{all} terrains', { km: progress.areaKm2().toFixed(2), r: st.regions.size, b: st.biomes.size, all: Object.keys(PERKS).length }) + (note ? ' · ' + note : '');
     if (picked && !travel) {
       stat += ' · ' + whereIs(picked.kind, Math.hypot(picked.x - p.x, picked.z - p.z), picked.x - p.x, picked.z - p.z) + (picked.known ? '' : ` (${tt('uncharted')})`);
     }

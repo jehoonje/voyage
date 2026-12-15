@@ -17,8 +17,9 @@
 // Everything glides over a second or two, so nothing snaps on.
 import { sample, biome } from './world.js';
 import { sfx } from './sfx.js';
+import { fallsDist } from './wonders.js';
 
-const ZONE = { forest: 'forest', jungle: 'forest', meadow: 'meadow', beach: 'beach', sea: 'beach', desert: 'high', mountain: 'high', snow: 'high' };
+const ZONE = { forest: 'forest', jungle: 'forest', meadow: 'meadow', beach: 'beach', sea: 'beach', desert: 'high', mountain: 'high', snow: 'high', salt: 'high' };
 export const BEDS = {
   forest: { day: 'forest', night: 'forest-night', rain: 'forest-rainy' },
   meadow: { day: 'grassfield', night: 'grassfield-night', rain: 'grassfield-rainny' },
@@ -71,6 +72,7 @@ export function surroundings(x, z) {
       if (r < falls && steepRiver(px, pz, s)) falls = r;
     }
   }
+  falls = Math.min(falls, fallsDist(x, z) * 0.45); // the great falls (wonders.js) roar a long way off
   return {
     zones,
     river: river === Infinity ? 0 : (1 - Math.min(1, river / RIVER_M)) ** 2,

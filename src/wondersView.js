@@ -1,0 +1,494 @@
+// Drawing the wonders (wonders.js shapes them into the land):
+//
+//   · the salt flat: a sheet laid over its white crust, drawing the crust's polygon ridges, the damp grey where
+//     water has stood, and the water itself as a mirror of the whole sky — the same sky the dome draws (sky.js
+//     SKY_COLOR), so the clouds, the sunrise, the stars and the Milky Way lie in it exactly as they are overhead.
+//     It keeps its own weather: a shower before dark, then clear all night and through the sunrise;
+//   · the great falls: the river on the tableland (rapids running down to it, a wide pool above the rim), the
+//     falling curtain round the horseshoe, the white water boiling at its foot and drifting off downstream to the
+//     sea, and a cloud of spray.
+//
+// Nothing is made until you come near (within ~1 km), and once made it is a handful of meshes, each one draw call.
+import * as THREE from 'three';
+import { SKY_COLOR } from './sky.js';
+import { sample } from './world.js';
+import { sstep } from './noise.js';
+import {
+  SALT, saltAt, saltNear, saltFlood, saltWeather,
+  FALLS, fallsWorld, rimS, rimSlope, fallsWater, fallsNear,
+} from './wonders.js';
+
+const BUILD_AT = 1150, DROP_AT = 1500; // m: made when you come this near, let go again past the second
+
+/* ------------------------------------------------------------------ salt flat */
+
+const SALT_VERT = /* glsl */ `
+attribute float aSalt, aFlat;
+varying vec3 vW; varying float vSalt, vFlat;
+void main(){
+  vec4 wp = modelMatrix * vec4(position, 1.);
+  vW = wp.xyz; vSalt = aSalt; vFlat = aFlat;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
+const SALT_FRAG = /* glsl */ `
+uniform float uFlood, uRain, uT, uNear, uFar, uMirrorOn;
+uniform vec3 uAmb, uSunC, uLDir, uFog;
+uniform sampler2D uMirror; uniform mat4 uMirrorMat; // the walkers standing in the water, seen upside down in it
+varying vec3 vW; varying float vSalt, vFlat;
+${SKY_COLOR}
+float r21(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+// the crust's polygons: how near a cell's edge (small on a ridge), and the cell's own shade
+vec2 crust(vec2 p){
+  vec2 i = floor(p), f = fract(p); float d1 = 8., d2 = 8.; vec2 id = i;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = vec2(float(x), float(y)), o = vec2(h21(i + g), h21(i + g + 17.3)) * .76 + .12, r = g + o - f;
+    float d = dot(r, r);
+    if (d < d1) { d2 = d1; d1 = d; id = i + g; } else if (d < d2) d2 = d;
+  }
+  return vec2(sqrt(d2) - sqrt(d1), h21(id + 5.1));
+}
+void main(){
+  vec2 p = vW.xz;
+  float dist = length(cameraPosition - vW);
+  float det = 1. - smoothstep(18., 85., dist); // fine detail only near (it would only shimmer far off)
+  vec2 cr = crust(p * .6);
+  float ridge = (1. - smoothstep(.02, .085, cr.x)) * det;
+  float crack = (1. - smoothstep(.02, .07, crust(p * 1.9 + 7.).x)) * det;
+  vec3 lit = uAmb * 1.1 + uSunC * max(uLDir.y, 0.) * 1.3;
+  // where the water is (it stands in the hollows first and lingers there, the ridges dry first)
+  float lvl = uFlood * 1.3 - .2;
+  float m = lvl - fbm4(p * .016) * .62 - vn(p * .12) * .1 - ridge * .05;
+  float water = smoothstep(0., .035, m) * vFlat * step(.002, uFlood);
+  float damp = smoothstep(-.14, 0., m) * vFlat * smoothstep(0., .08, uFlood + .02);
+  // the dry crust: bright ridges on the white ground (the terrain draws the white itself), damp grey patches
+  vec3 col = vec3(1.) * lit * 1.55; // (as bright as the lit white ground under it, a touch more)
+  float a = ridge * .5 * (1. - damp * .6) + crack * .1;
+  col = mix(col, vec3(.62, .64, .67) * lit * (.9 + cr.y * .1), damp * (1. - water));
+  a = max(a, damp * .5);
+  if (water > .001) {
+    vec3 v = normalize(cameraPosition - vW);
+    // the water is nearly still: a faint stir, and rings where the rain is falling
+    vec2 g = vec2(sin(p.x * .7 + uT * .5) * .3 + sin(p.y * 1.3 - uT * .7) * .2 + sin((p.x + p.y) * 3.1 + uT * 1.3) * .08,
+                  cos(p.y * .9 + uT * .4) * .3 + cos((p.x - p.y) * 1.7 + uT * .9) * .2) * .12;
+    if (uRain > .01) {
+      vec2 q = p * 1.3, ci = floor(q), f = fract(q) - .5;
+      float ph = fract(uT * .9 + r21(ci));
+      vec2 o = vec2(r21(ci + 3.1), r21(ci + 7.7)) - .5;
+      float r = length(f - o * .5);
+      float ring = sin((r - ph * .6) * 45.) * (1. - ph) * (1. - smoothstep(.0, .45, abs(r - ph * .6) * 3.));
+      g += normalize(f - o * .5 + 1e-4) * ring * uRain * 2.2;
+    }
+    vec3 n = normalize(vec3(g.x * .06, 1., g.y * .06));
+    vec3 r = reflect(-v, n);
+    r.y = abs(r.y) + .003;
+    vec3 sky = skyColor(normalize(r));
+    float fres = .62 + .38 * pow(1. - max(dot(n, v), 0.), 2.);
+    if (uMirrorOn > .5) { // you (and what you carry), reflected
+      vec4 tc = uMirrorMat * vec4(vW, 1.);
+      vec4 me = texture2D(uMirror, tc.xy / tc.w + n.xz * .04);
+      sky = mix(sky, me.rgb * .92, me.a);
+    }
+    vec3 wcol = mix(vec3(.55, .58, .62) * lit * .45, sky, fres);
+    col = mix(col, wcol, water);
+    a = mix(a, .97, water);
+  }
+  // the haze: the crust fades into it, the mirror (it shows the sky) hardly at all
+  float ff = smoothstep(uNear, uFar, dist) * (1. - water * .85);
+  col = mix(col, uFog, ff);
+  gl_FragColor = vec4(col, a * smoothstep(.05, .45, vSalt));
+}`;
+
+function makeSalt(env) {
+  const R = SALT.r + 70, STEP = 7, n = Math.ceil((R * 2) / STEP) + 1;
+  const pos = [], aSalt = [], aFlat = [], idx = [];
+  const at = new Int32Array(n * n).fill(-1);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = SALT.x - R + i * STEP, z = SALT.z - R + j * STEP;
+    const k = saltAt(x, z);
+    if (k <= 0) continue;
+    at[j * n + i] = pos.length / 3;
+    pos.push(x, sample(x, z).h + 0.035, z);
+    aSalt.push(k); aFlat.push(sstep(0.92, 1, k));
+  }
+  for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+    const a = at[j * n + i], b = at[j * n + i + 1], c = at[(j + 1) * n + i], d = at[(j + 1) * n + i + 1];
+    if (a < 0 || b < 0 || c < 0 || d < 0) continue;
+    idx.push(a, c, b, b, c, d);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('aSalt', new THREE.Float32BufferAttribute(aSalt, 1));
+  geo.setAttribute('aFlat', new THREE.Float32BufferAttribute(aFlat, 1));
+  geo.setIndex(idx);
+  geo.computeBoundingSphere();
+  const U = {
+    ...env.skyUniforms,
+    uFlood: { value: 0 }, uRain: { value: 0 }, uT: { value: 0 }, uNear: { value: 60 }, uFar: { value: 190 },
+    uMirror: { value: null }, uMirrorMat: { value: new THREE.Matrix4() }, uMirrorOn: { value: 0 },
+    uAmb: { value: new THREE.Color() }, uSunC: { value: new THREE.Color() }, uLDir: { value: new THREE.Vector3(0, 1, 0) }, uFog: { value: new THREE.Color() },
+  };
+  const mat = new THREE.ShaderMaterial({
+    uniforms: U, vertexShader: SALT_VERT, fragmentShader: SALT_FRAG, transparent: true, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.renderOrder = -1; // over the ground, under everything else that is see-through
+  mesh.name = 'salt-flat';
+  return { mesh, U };
+}
+
+/* ---------------------------------------------------------------- great falls */
+
+const LIT = /* glsl */ `uniform vec3 uLit; uniform float uT; uniform vec3 uFog; uniform float uNear, uFar;`;
+const FOGGED = /* glsl */ `col = mix(col, uFog, smoothstep(uNear, uFar, length(cameraPosition - vW)));`;
+
+// the river up on the tableland and the wide pool above the rim: running water, white where it hurries
+const RIVER_VERT = /* glsl */ `
+attribute float aDepth, aSpeed;
+varying vec3 vW; varying float vDepth, vSpeed;
+void main(){ vec4 wp = modelMatrix * vec4(position, 1.); vW = wp.xyz; vDepth = aDepth; vSpeed = aSpeed; gl_Position = projectionMatrix * viewMatrix * wp; }`;
+const RIVER_FRAG = /* glsl */ `
+${LIT}
+uniform vec3 uTop, uHorizon, uDir; uniform float uDay; uniform vec2 uFlow;
+varying vec3 vW; varying float vDepth, vSpeed;
+float h1(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float n1(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h1(i), h1(i+vec2(1,0)), f.x), mix(h1(i+vec2(0,1)), h1(i+1.), f.x), f.y); }
+void main(){
+  vec2 fp = vec2(dot(vW.xz, uFlow), dot(vW.xz, vec2(-uFlow.y, uFlow.x)));
+  float go = uT * (.8 + vSpeed * 2.4);
+  vec2 g = vec2(n1(vec2(fp.x * .35 - go, fp.y * .9)) - .5, n1(vec2(fp.x * .5 - go * 1.3, fp.y * .6 + 3.)) - .5);
+  vec3 n = normalize(vec3(g.x * .5, 1., g.y * .5));
+  vec3 v = normalize(cameraPosition - vW);
+  vec3 r = reflect(-v, n);
+  float fres = .06 + .94 * pow(1. - max(dot(n, v), 0.), 4.);
+  vec3 sky = mix(uHorizon, uTop, pow(smoothstep(0., .65, max(r.y, 0.)), .75));
+  float sd = max(dot(r, uDir), 0.);
+  vec3 tint = mix(vec3(.02, .05, .1), vec3(.1, .36, .36), uDay);
+  vec3 col = mix(tint, sky, .2 + .7 * fres) + uLit * pow(sd, 60.) * .4;
+  // white water: streaks drawn out along the flow, thicker where it runs fast
+  float st = n1(vec2(fp.x * .12 - go * .55, fp.y * 1.6)) * .6 + n1(vec2(fp.x * .4 - go * 1.4, fp.y * 3.1)) * .4;
+  float foam = smoothstep(.75 - vSpeed * .35, 1., st) * (.25 + vSpeed * .9);
+  col = mix(col, vec3(.95, .97, 1.) * uLit, clamp(foam, 0., .9));
+  ${FOGGED}
+  gl_FragColor = vec4(col, clamp(smoothstep(0., .35, vDepth) * mix(.6, .94, fres) + foam * .5, 0., 1.));
+}`;
+
+// the falling curtain: glassy green at the lip, breaking up into streaming white
+const CURTAIN_VERT = /* glsl */ `
+attribute vec2 aUv;
+varying vec3 vW; varying vec2 vUv;
+void main(){ vec4 wp = modelMatrix * vec4(position, 1.); vW = wp.xyz; vUv = aUv; gl_Position = projectionMatrix * viewMatrix * wp; }`;
+const CURTAIN_FRAG = /* glsl */ `
+${LIT}
+varying vec3 vW; varying vec2 vUv;
+float h1(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float n1(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h1(i), h1(i+vec2(1,0)), f.x), mix(h1(i+vec2(0,1)), h1(i+1.), f.x), f.y); }
+void main(){
+  float y = vUv.y; // 0 at the lip, 1 at the foot
+  vec2 q = vec2(vUv.x * 30., y);
+  float fall = uT * 1.05;
+  float s1 = n1(vec2(q.x * 1.6, q.y * 2.2 - fall * 1.2));
+  float s2 = n1(vec2(q.x * 4.3 + 7., q.y * 5. - fall * 2.1));
+  float s3 = n1(vec2(q.x * 11. - 3., q.y * 9. - fall * 3.4));
+  float streak = s1 * .5 + s2 * .32 + s3 * .18;
+  float white = smoothstep(.05, .55, y) * .6 + smoothstep(.35, .8, streak) * .55 + .15;
+  vec3 glass = vec3(.2, .45, .42);
+  vec3 col = mix(glass * (uLit * .7 + .12), vec3(.95, .97, 1.) * uLit, clamp(white, 0., 1.));
+  ${FOGGED}
+  float a = (.72 + streak * .3) * smoothstep(0., .015, y) * (1. - smoothstep(.95, 1., y) * .5);
+  a *= smoothstep(0., .05, vUv.x) * smoothstep(1., .95, vUv.x); // thinning out at the horseshoe's ends
+  gl_FragColor = vec4(col, clamp(a, 0., .97));
+}`;
+
+// the pool at its foot: white water boiling up and streaming away
+const FOAM_VERT = CURTAIN_VERT;
+const FOAM_FRAG = /* glsl */ `
+${LIT}
+varying vec3 vW; varying vec2 vUv;
+float h1(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float n1(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h1(i), h1(i+vec2(1,0)), f.x), mix(h1(i+vec2(0,1)), h1(i+1.), f.x), f.y); }
+void main(){
+  float d = vUv.y; // 0 at the curtain's foot, 1 far downstream
+  float go = uT * .35;
+  float b = n1(vec2(vUv.x * 60., d * 14. - go * 3.)) * .55 + n1(vec2(vUv.x * 150., d * 34. - go * 6.)) * .45;
+  float lace = smoothstep(.35 + d * .45, .8, b);
+  float a = mix(.9, lace, smoothstep(0., .3, d)) * (1. - smoothstep(.55, 1., d));
+  vec3 col = vec3(.94, .97, 1.) * uLit;
+  ${FOGGED}
+  gl_FragColor = vec4(col, a * .85);
+}`;
+
+// spray: soft puffs rising off the foot and drifting downstream
+const MIST_VERT = /* glsl */ `
+attribute vec4 aSeed;
+uniform float uT, uPx, uHW, uHS, uNear, uFar; uniform vec3 uC; uniform vec2 uD;
+varying float vA, vFog;
+void main(){
+  float ph = fract(uT * (.05 + aSeed.w * .05) + aSeed.z);
+  float t = (aSeed.x * 2. - 1.) * uHW, s = -uHS * (1. - t * t / (uHW * uHW)) + 2.; // along the foot of the horseshoe
+  s += 2. + ph * 28. + aSeed.y * 6.; // drifting off downstream
+  vec3 p = uC + vec3(uD.x * s - uD.y * t, ph * 24. * (.45 + aSeed.y), uD.y * s + uD.x * t);
+  vA = sin(ph * 3.1416) * (.6 + aSeed.y * .4);
+  vec4 mv = viewMatrix * vec4(p, 1.);
+  vFog = smoothstep(uNear, uFar, -mv.z);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = (7. + ph * 16.) * uPx * 360. / max(1., -mv.z);
+}`;
+const MIST_FRAG = /* glsl */ `
+uniform vec3 uLit, uFog; varying float vA, vFog;
+void main(){ float d = length(gl_PointCoord - .5); if (d > .5) discard; gl_FragColor = vec4(mix(uLit, uFog, vFog), vA * .16 * (1. - smoothstep(.1, .5, d)) * (1. - vFog * .7)); }`;
+
+function fallsUniforms(env) {
+  const S = env.skyUniforms;
+  return {
+    uLit: { value: new THREE.Color(1, 1, 1) }, uT: { value: 0 }, uFog: { value: new THREE.Color() }, uNear: { value: 60 }, uFar: { value: 190 },
+    uTop: S.uTop, uHorizon: S.uHorizon, uDir: S.uDir, uDay: S.uDay, uFlow: { value: new THREE.Vector2(FALLS.dx, FALLS.dz) },
+  };
+}
+
+function makeFalls(env) {
+  const U = fallsUniforms(env), group = new THREE.Group();
+  group.name = 'great-falls';
+  const F = FALLS, top = F.lift + 0.4;
+
+  // the river and the pool up top: a grid in the falls' frame, kept only where there is water
+  {
+    const STEP = 3, s0 = -(F.pl + F.upf), s1 = 0, t0 = -(F.tn + F.sn), t1 = F.ts + F.ss;
+    const ni = Math.ceil((s1 - s0) / STEP) + 1, nj = Math.ceil((t1 - t0) / STEP) + 1;
+    const pos = [], dep = [], spd = [], idx = [], at = new Int32Array(ni * nj).fill(-1), wet = new Uint8Array(ni * nj);
+    for (let j = 0; j < nj; j++) for (let i = 0; i < ni; i++) {
+      const s = s0 + i * STEP, t = t0 + j * STEP, u = s - rimS(t);
+      if (u > -F.cliff + 0.6) continue; // the rim: the curtain takes it from here
+      const [x, z] = fallsWorld(s, t), wl = fallsWater(x, z);
+      if (wl < 0.25) continue;
+      const g = sample(x, z).h, d = wl - g;
+      if (d < -1.5) continue;
+      // how fast it runs: down the rapids (the surface sloping), and gathering pace toward the rim
+      const slope = Math.max(0, fallsWater(...fallsWorld(s - 4, t)) - wl) / 4;
+      const sp = Math.min(1, slope * 6 + (1 - sstep(0, 34, -u)) * 0.8 + 0.08);
+      at[j * ni + i] = pos.length / 3;
+      wet[j * ni + i] = d > 0.02 ? 1 : 0;
+      pos.push(x, wl + 0.02, z); dep.push(d); spd.push(sp);
+    }
+    for (let j = 0; j < nj - 1; j++) for (let i = 0; i < ni - 1; i++) {
+      const a = at[j * ni + i], b = at[j * ni + i + 1], c = at[(j + 1) * ni + i], d = at[(j + 1) * ni + i + 1];
+      if (a < 0 || b < 0 || c < 0 || d < 0) continue;
+      if (!(wet[j * ni + i] | wet[j * ni + i + 1] | wet[(j + 1) * ni + i] | wet[(j + 1) * ni + i + 1])) continue;
+      idx.push(a, b, c, b, d, c);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('aDepth', new THREE.Float32BufferAttribute(dep, 1));
+    geo.setAttribute('aSpeed', new THREE.Float32BufferAttribute(spd, 1));
+    geo.setIndex(idx);
+    geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: U, vertexShader: RIVER_VERT, fragmentShader: RIVER_FRAG, transparent: true, depthWrite: false }));
+    m.renderOrder = 2;
+    group.add(m);
+  }
+
+  // the curtain: from the lip round the horseshoe, arcing out a little as it falls, down into the pool
+  const COLS = 64, ROWS = 14, drop = top + 0.6;
+  const along = (t) => { // the lip at t, and the way out from it (square to the rim, in the falls' frame)
+    const k = rimSlope(t), l = Math.hypot(1, k);
+    return [rimS(t) - F.cliff + 0.4, t, 1 / l, -k / l];
+  };
+  {
+    const pos = [], uv = [], idx = [];
+    let len = 0, prev = null;
+    const lens = [];
+    for (let c = 0; c <= COLS; c++) {
+      const t = -F.hw + (2 * F.hw * c) / COLS, [s] = along(t);
+      if (prev) len += Math.hypot(s - prev[0], t - prev[1]);
+      prev = [s, t]; lens.push(len);
+    }
+    for (let c = 0; c <= COLS; c++) {
+      const t = -F.hw + (2 * F.hw * c) / COLS, [s, tt, os, ot] = along(t);
+      for (let r = 0; r <= ROWS; r++) {
+        const f = r / ROWS, dy = f * drop;
+        const out = 0.6 + 2.4 * Math.sqrt((2 * dy) / 9.8); // thrown off the lip, falling free
+        const [x, z] = fallsWorld(s + os * out, tt + ot * out);
+        pos.push(x, top - dy, z);
+        uv.push(lens[c] / 14, f);
+      }
+    }
+    for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) {
+      const a = c * (ROWS + 1) + r, b = a + 1, d = a + ROWS + 1, e = d + 1;
+      idx.push(a, b, d, b, e, d);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('aUv', new THREE.Float32BufferAttribute(uv.map((v, i) => (i % 2 ? v : v / (lens[COLS] / 14))), 2));
+    geo.setIndex(idx);
+    geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: U, vertexShader: CURTAIN_VERT, fragmentShader: CURTAIN_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    m.renderOrder = 4;
+    group.add(m);
+  }
+
+  // the white water at the foot, streaming off downstream toward the sea
+  {
+    const COLS2 = 48, ROWS2 = 10, reach = F.pool * 0.9, pos = [], uv = [], idx = [];
+    for (let c = 0; c <= COLS2; c++) {
+      const t = -(F.hw + 6) + (2 * (F.hw + 6) * c) / COLS2, tc = Math.max(-F.hw, Math.min(F.hw, t));
+      const [s0, , os, ot] = along(tc);
+      for (let r = 0; r <= ROWS2; r++) {
+        const f = r / ROWS2, out = 2 + f * reach;
+        // close in, it spreads square off the curtain; further off it all runs the river's way
+        const k = sstep(0, 0.6, f), bs = os * (1 - k) + k, bt = ot * (1 - k);
+        const [x, z] = fallsWorld(s0 + 3 + bs * out, t + bt * out * 0.7 + (t - tc));
+        pos.push(x, 0.07, z);
+        uv.push(c / COLS2, f);
+      }
+    }
+    for (let c = 0; c < COLS2; c++) for (let r = 0; r < ROWS2; r++) {
+      const a = c * (ROWS2 + 1) + r, b = a + 1, d = a + ROWS2 + 1, e = d + 1;
+      idx.push(a, d, b, b, d, e);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('aUv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: U, vertexShader: FOAM_VERT, fragmentShader: FOAM_FRAG, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+    m.renderOrder = 3;
+    group.add(m);
+  }
+
+  // spray
+  {
+    const N = 320, seed = new Float32Array(N * 4);
+    for (let i = 0; i < N * 4; i++) seed[i] = Math.random();
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+    geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4));
+    const MU = { uLit: U.uLit, uT: U.uT, uPx: { value: 1 }, uFog: U.uFog, uNear: U.uNear, uFar: U.uFar, uHW: { value: F.hw }, uHS: { value: F.hs },
+      uC: { value: new THREE.Vector3(F.x, 0.4, F.z) }, uD: { value: new THREE.Vector2(F.dx, F.dz) } };
+    const mist = new THREE.Points(geo, new THREE.ShaderMaterial({ uniforms: MU, vertexShader: MIST_VERT, fragmentShader: MIST_FRAG, transparent: true, depthWrite: false }));
+    mist.frustumCulled = false;
+    mist.renderOrder = 5;
+    group.add(mist);
+    group.userData.mistU = MU;
+  }
+  return { group, U };
+}
+
+/* The salt flat's mirror of the walkers on it: the hero drawn once more, from the camera's reflection in the water's
+   plane, into a small picture the water looks up (three.js Reflector's way). Only the hero and the lights (a layer of
+   their own), only while there is water to see it in and you stand on it: a dozen draw calls. */
+const MIRROR_LAYER = 5;
+function makeMirror() {
+  const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+  const cam = new THREE.PerspectiveCamera();
+  cam.layers.set(MIRROR_LAYER);
+  const n = new THREE.Vector3(0, 1, 0), plane = new THREE.Vector3(), eye = new THREE.Vector3(), look = new THREE.Vector3();
+  const rot = new THREE.Matrix4(), bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+  const size = new THREE.Vector2(), clear = new THREE.Color();
+  let lit = false;
+  return {
+    rt,
+    /** draw it; returns false if the camera is under the water's plane */
+    render(renderer, scene, camera, hero, y, outMat) {
+      if (!lit) { scene.traverse((o) => { if (o.isLight) o.layers.enable(MIRROR_LAYER); }); lit = true; }
+      hero.traverse((o) => o.layers.enable(MIRROR_LAYER));
+      plane.set(0, y, 0);
+      eye.setFromMatrixPosition(camera.matrixWorld);
+      if (eye.y <= y) return false;
+      rot.extractRotation(camera.matrixWorld);
+      look.set(0, 0, -1).applyMatrix4(rot).add(eye);
+      const vx = eye.x, vy = 2 * y - eye.y, vz = eye.z;
+      cam.position.set(vx, vy, vz);
+      cam.up.set(0, 1, 0).applyMatrix4(rot).reflect(n);
+      cam.lookAt(look.x, 2 * y - look.y, look.z);
+      cam.far = camera.far; cam.near = camera.near;
+      cam.updateMatrixWorld();
+      cam.projectionMatrix.copy(camera.projectionMatrix);
+      cam.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+      outMat.copy(bias).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
+      renderer.getDrawingBufferSize(size);
+      const w = Math.max(64, (size.x * 0.5) | 0), h = Math.max(64, (size.y * 0.5) | 0);
+      if (rt.width !== w || rt.height !== h) rt.setSize(w, h);
+      const was = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate, need = renderer.shadowMap.needsUpdate, ca = renderer.getClearAlpha();
+      renderer.getClearColor(clear);
+      const bg = scene.background, fg = scene.fog;
+      renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = false; // (the sun's shadow maps are drawn for the real view only)
+      scene.background = null; scene.fog = null;
+      renderer.setRenderTarget(rt);
+      renderer.setClearColor(0x000000, 0);
+      renderer.clear();
+      renderer.render(scene, cam);
+      renderer.setRenderTarget(was);
+      renderer.setClearColor(clear, ca);
+      scene.background = bg; scene.fog = fg;
+      renderer.shadowMap.autoUpdate = auto; renderer.shadowMap.needsUpdate = need;
+      return true;
+    },
+    dispose() { rt.dispose(); },
+  };
+}
+
+/* ------------------------------------------------------------------- the lot */
+
+export function createWonders(scene, env, weather, { renderer = null, camera = null, hero = null } = {}) {
+  let salt = null, falls = null, want = null, mirror = null;
+  const tmp = new THREE.Color();
+  function light(U, L) { // white water is white: as bright as the light on it, hardly tinted by it
+    tmp.copy(L.amb).multiplyScalar(0.95).add(L.sun);
+    const l = (tmp.r * 0.3 + tmp.g * 0.59 + tmp.b * 0.11) * 1.3;
+    U.uLit.value.setRGB(l * 0.97, l, l * 1.04).lerp(tmp, 0.2);
+  }
+  function fog(U) {
+    if (!scene.fog) return;
+    U.uFog.value.copy(scene.fog.color); U.uNear.value = scene.fog.near; U.uFar.value = scene.fog.far;
+  }
+  return {
+    /** 0..1: on or by the salt flat (main.js eases the haze and the sand-storms off there) */
+    saltNear,
+    /** call every frame, before env.update (the sky it shows is the one it asks for). t: the world's time of day */
+    update(dt, now, px, pz, t, wx, L) {
+      const secs = now / 1000;
+      // the salt flat
+      const dSalt = Math.hypot(px - SALT.x, pz - SALT.z);
+      if (!salt && dSalt < SALT.r + BUILD_AT * 0.6) { salt = makeSalt(env); scene.add(salt.mesh); }
+      else if (salt && dSalt > SALT.r + DROP_AT) {
+        scene.remove(salt.mesh); salt.mesh.geometry.dispose(); salt.mesh.material.dispose(); salt = null;
+        if (mirror) { mirror.dispose(); mirror = null; }
+      }
+      const near = saltNear(px, pz);
+      env.setGalaxy(near);
+      // its own weather: the evening shower, then a clear night and sunrise
+      const w = near > 0.35 ? saltWeather(t) : null;
+      if (w !== want) { want = w; weather.steer(w); }
+      if (salt) {
+        const U = salt.U;
+        U.uFlood.value = saltFlood(t);
+        U.uRain.value = wx ? wx.rain : 0;
+        U.uT.value = secs;
+        U.uAmb.value.copy(L.amb); U.uSunC.value.copy(L.sun); U.uLDir.value.copy(env.sun.position).sub(env.sun.target.position).normalize();
+        if (scene.fog) { U.uFog.value.copy(scene.fog.color); U.uNear.value = scene.fog.near; U.uFar.value = scene.fog.far; }
+        // you in the water: while it stands there and you are out on it
+        const see = renderer && camera && hero && hero.visible && U.uFlood.value > 0.02 && saltAt(px, pz) > 0.9 && dSalt < SALT.r;
+        U.uMirrorOn.value = 0;
+        if (see) {
+          if (!mirror) mirror = makeMirror();
+          if (mirror.render(renderer, scene, camera, hero, SALT.h + 0.035, U.uMirrorMat.value)) { U.uMirror.value = mirror.rt.texture; U.uMirrorOn.value = 1; }
+        }
+      }
+      // the falls
+      const nf = fallsNear(px, pz, BUILD_AT);
+      if (!falls && nf > 0) { falls = makeFalls(env); scene.add(falls.group); }
+      else if (falls && fallsNear(px, pz, DROP_AT) <= 0) {
+        scene.remove(falls.group);
+        falls.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+        falls = null;
+      }
+      if (falls) {
+        light(falls.U, L); fog(falls.U);
+        falls.U.uT.value = secs;
+        falls.group.userData.mistU.uPx.value = Math.min(devicePixelRatio, 2);
+      }
+    },
+    /** testing aid: what has been made */
+    get built() { return { salt: !!salt, falls: !!falls }; },
+  };
+}

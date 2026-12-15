@@ -107,6 +107,14 @@ export function createWeather(scene, { force = null } = {}) {
     hold(s) { if (!STATES[s]) return; state = s; timer = 1e9; Object.assign(cur, STATES[s]); },
     /** let the sky turn again by itself */
     release() { if (!force) timer = 60 + Math.random() * 90; },
+    /** a place that keeps its own weather (the salt flat's evening shower and clear nights, wondersView.js): turn
+     *  to it (gently, as weather turns) and keep it; null lets the sky go its own way again. Call when it changes. */
+    steer(s) {
+      if (s && STATES[s]) {
+        timer = 1e9;
+        if (state !== s) { state = s; for (const f of listeners) f(state); }
+      } else if (timer > 1e8) timer = 40 + Math.random() * 60;
+    },
     /** called with the new state name when the weather turns */
     onChange(f) { listeners.push(f); },
     /** bio: biome weights at the player; light: env.light (day / night); alt: how high they stand; sheltered: under a roof of its own (no rain or snow falls in there) */
