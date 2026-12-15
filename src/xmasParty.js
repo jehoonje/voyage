@@ -24,10 +24,35 @@ const REGROW = 14;                // s: growing back, slowly
 const NEAR = 260;                 // m: the parties built and shown within this of you
 const FILES = ['gifts', 'canes', 'balls', 'sleigh', 'bench', 'light', 'ginger'];
 // the bench (Curved Red Bench, 2 m long, at its own size): where you sit on it, in its own frame (+z its front)
-export const BENCH = { size: 2.0, seat: 0.52, spots: [[-0.5, 0.34], [0.5, 0.34]], solid: [[-0.62, -0.22], [0, -0.22], [0.62, -0.22]] };
+/* The bench as its model is shaped (bench.glb, 2.0 m long): its back's face 0.15 m behind the middle, the seat's top
+   0.50 m up just in front of it. You sit back against it, as on the house's chairs (cabin.js): where you stand is the
+   back's face less 0.25 m (the hips go 0.12 m back when seated), hips on the seat. (At 0.34 m out you sat on the
+   front edge, leaning back on nothing.) */
+export const BENCH = { size: 2.0, seat: 0.5, spots: [[-0.5, 0.1], [0.5, 0.1]], solid: [[-0.62, -0.22], [0, -0.22], [0.62, -0.22]] };
 const BULB = [[1, 0.3, 0.25], [1, 0.82, 0.3], [0.35, 0.75, 1], [0.4, 1, 0.45], [1, 0.45, 0.85], [1, 1, 0.9]];
 
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+
+/* The Christmas pieces are lit as if from within a little, and painted brighter: under the plaza's low winter sun and
+   by night they sat dark (the gingerbread men, the sleigh, the presents, the lamp posts, the tree's dressing). Each
+   material is lifted once (LIFT.color on its colour; its own picture, or its colour, given back as LIFT.glow of light
+   that needs none); a lamp's glass, already glowing, is left as it is. */
+export const LIFT = { color: 1.35, glow: 0.5 };
+const lifted = new WeakMap();
+export function liftMaterial(m) {
+  if (!m || !m.isMaterial || !m.color || m.userData.lifted) return m;
+  if (lifted.has(m)) return lifted.get(m);
+  const c = m.clone();
+  c.userData = { ...m.userData, lifted: true };
+  c.color.multiplyScalar(LIFT.color);
+  if (c.emissive && c.emissive.getHex() === 0 && !c.emissiveMap) {
+    if (c.map) { c.emissiveMap = c.map; c.emissive.setScalar(LIFT.glow); }
+    else if (!c.vertexColors) c.emissive.copy(m.color).multiplyScalar(LIFT.glow);
+    else c.emissive.setScalar(LIFT.glow * 0.35); // (colours by vertex: a little light all over)
+  }
+  lifted.set(m, c);
+  return c;
+}
 
 /** a soft round dot, for the lights' glow */
 function glowTex() {
@@ -152,7 +177,7 @@ export function createXmasParty({ group, parts, hubs }) {
     });
   }
   /** a model's meshes as { geo, mat } (each its own material, to fade with the tree) */
-  const kindsOf = (key) => { const src = models.make(key, { raw: true }), out = []; if (src) src.traverse((o) => { if (o.isMesh) { const mat = o.material.clone(); mat.transparent = false; out.push({ geo: o.geometry, mat }); } }); return out; };
+  const kindsOf = (key) => { const src = models.make(key, { raw: true }), out = []; if (src) src.traverse((o) => { if (o.isMesh) { const mat = liftMaterial(o.material).clone(); mat.transparent = false; out.push({ geo: o.geometry, mat }); } }); return out; };
   /** a wreath: a ring of fir, red berries, a red bow at its foot (facing +z) */
   let wreathGeo = null;
   function wreath() {
@@ -176,7 +201,7 @@ export function createXmasParty({ group, parts, hubs }) {
     tr.dressed = true;
     hang(tr, balls, 132, 0.1, (i) => 4.2 + ((i * 7) % 5) * 0.5, 0);
     hang(tr, canes, 36, 0.12, (i) => 4.4 + ((i * 3) % 4) * 0.4, 1.1);
-    hang(tr, [{ geo: wreath(), mat: new THREE.MeshLambertMaterial({ vertexColors: true }) }], 14, 0.16, (i) => 1 + ((i * 5) % 3) * 0.15, 2.3);
+    hang(tr, [{ geo: wreath(), mat: liftMaterial(new THREE.MeshLambertMaterial({ vertexColors: true })) }], 14, 0.16, (i) => 1 + ((i * 5) % 3) * 0.15, 2.3);
   }
   /** felled (actions.js, once it lies still): it fades from there */
   function down(tr) { if (tr && tr.xmas) { tr.state = 'down'; tr.t = 0; tr.busy = false; } }
@@ -237,7 +262,7 @@ export function createXmasParty({ group, parts, hubs }) {
     for (let i = 0; i < 9; i++) {
       const a = h.face + 0.35 + (i / 9) * Math.PI * 2, p = ring(a, 11);
       if (!clear(p.x, p.z, 1)) { posts.push(null); continue; }
-      const yaw = face(p.x, p.z, h.x, h.z), lamp = put(g, 'light', p.x, p.z, { fit: 'y', size: 3.6, tint: 1.7 }, yaw); // (a lighter iron than the model's)
+      const yaw = face(p.x, p.z, h.x, h.z), lamp = put(g, 'light', p.x, p.z, { fit: 'y', size: 3.6, tint: 2.2 }, yaw); // (a lighter iron than the model's)
       S.push({ x: p.x, z: p.z, r: 0.25, top: Infinity });
       posts.push({ ...p, y: ground(p.x, p.z) + 3.25 });
       // its lamp glows warm (a soft halo where the lamp's glass is)
@@ -287,6 +312,8 @@ export function createXmasParty({ group, parts, hubs }) {
       for (const [lx, lz] of BENCH.spots) P.seats.push({ ...toWorld(p.x, p.z, yaw, lx, lz), face: yaw, y: BENCH.seat, bench: b });
     }
     for (const s of S) if (s.top !== Infinity) s.top += ground(s.x, s.z); // (heights above the ground → in the world)
+    // brighter, all of them (the lamps' glass keeps its own glow: done above, so it is passed over)
+    g.traverse((o) => { if (o.isMesh && !o.isPoints && o.material && o.material.isMeshLambertMaterial) o.material = liftMaterial(o.material); });
     P.built = true;
   }
   const hash = (id, i) => { let x = Math.sin((id.length * 131 + id.charCodeAt(id.length - 1) * 17 + i * 12.9898) * 43758.5453); return x - Math.floor(x); };
