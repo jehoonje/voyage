@@ -21,6 +21,7 @@ import { createFriends } from './friends.js';
 import { createGrass } from './grass.js';
 import { createSeasons } from './seasons.js';
 import { createWonders } from './wondersView.js';
+import { createWading } from './wading.js';
 import { createCompassView } from './compassView.js';
 import { walkOf, walkAt, walksNear, featuredWalks, WALK_KINDS } from './walks.js';
 import { windTime, rimLight } from './wind.js';
@@ -204,6 +205,7 @@ const grass = createGrass(scene);
 // ?autumn / ?winter: the season previews (an autumn and a winter region near the start; you begin in the one named)
 const seasons = createSeasons(scene, world, DEBUG.has('winter') ? 'winter' : DEBUG.has('autumn') ? 'autumn' : null); // the autumn walks, always
 const wonders = createWonders(scene, env, weather, { renderer, camera, hero: hero.root }); // the salt flat and the great falls
+const wading = createWading(scene); // splashing through shallow water
 const fx = createFx(scene);
 const fires = createCampfires(scene, fx);
 const forestry = createForestry(world);
@@ -411,7 +413,7 @@ function readLetter({ from = '', note = '', orig = '', sea = false, id = null, o
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt), onLetter: (o) => readLetter(o) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { seasons, wonders, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { seasons, wonders, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); diary.note('fish', tt(species)); },
@@ -2389,6 +2391,7 @@ function step(now) {
 
   // animate from actual ground speed so inertia and slopes show in the stride
   const hs = Math.hypot(P.vx, P.vz);
+  wading.update(dt, now, P, hs, onFoot && !glider.active && !vehicles.riding && !raft.aboard && !actions.sitting, worldTime(), env.light, ph.impact || 0);
   hero.animate(dt, P, hs, feedback.pose || bottles.pose || glidePose || benchPose || lookPose || campPose || homePose || raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
   grapple.render(); // the wire from the fist as the body now stands (after the pose, not a frame behind it)
   raft.postUpdate(now, dt);
