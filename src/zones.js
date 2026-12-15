@@ -61,6 +61,14 @@ export function zoneAt(x, z) {
   }
   return null;
 }
+/** how far into a hunting ground (x, z) is: 1 inside it, easing to 0 over its last 40 m out to the edge (for thinning
+ *  its woods, chunks.js) */
+export function huntDepth(x, z) {
+  const zn = zoneAt(x, z);
+  if (!zn) return 0;
+  const t = Math.min(1, (zn.r - Math.hypot(zn.x - x, zn.z - z)) / 40);
+  return t * t * (3 - 2 * t);
+}
 /** the hunting ground nearest to (x, z) (searching a few cells out), with its distance to the edge */
 export function nearestZone(x, z) {
   let best = null, bd = Infinity;

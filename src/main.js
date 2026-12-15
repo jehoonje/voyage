@@ -2644,7 +2644,8 @@ function begin(cont) {
   vehicles.syncLevel();
   wdb.myCamps().then((list) => { if (list.length) myCamps = list; });
   wdb.nearby(P.x, P.z, true).then(loadNearby);
-  if (!cont && DEBUG.has('at')) { const [x, z] = DEBUG.get('at').split(',').map(Number); if (isFinite(x) && isFinite(z)) { P.x = x; P.z = z; } }
+  // testing aid: ?at=x,z puts you there, a new character or one carried on
+  if (DEBUG.has('at')) { const [x, z] = DEBUG.get('at').split(',').map(Number); if (isFinite(x) && isFinite(z)) { P.x = x; P.z = z; } }
   if (DEBUG.has('walk')) { // testing aid: ?walk=sequoia|reeds|maple starts you at the nearest such walk, looking down it
     const kind = DEBUG.get('walk'), list = [];
     for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) { const w = walkOf(i, j); if (w && (!WALK_KINDS[kind] || w.kind === kind)) list.push(w); }
