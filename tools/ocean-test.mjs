@@ -85,8 +85,8 @@ ok('sky.js hands its water plane over', /\n\s+water,\n/.test(skySrc));
   ok('the waves lift it in the vertex shader', water.material.vertexShader.includes('texture2D(tWave'));
   const cam = new THREE.PerspectiveCamera();
   cam.position.set(deep[0], 2, deep[1]);
-  for (let f = 0; f < 12; f++) ocean.update(1 / 30, f * 33, cam, null);
-  ok('the open-sea mask is built round the eye in a few frames', ocean.seaNear > 0.9, ocean.seaNear.toFixed(2));
+  for (let f = 0; f < 20; f++) ocean.update(1 / 30, f * 33, cam, null);
+  ok('the open-sea mask is built round the eye within a second (a few rows a frame)', ocean.seaNear > 0.9, ocean.seaNear.toFixed(2));
   let hmax = 0, any = 0;
   for (let k = 0; k < 60; k++) { const h = ocean.heightAt(deep[0] + Math.sin(k) * 20, deep[1] + Math.cos(k * 1.3) * 20); hmax = Math.max(hmax, Math.abs(h)); if (h !== 0) any++; }
   ok('swimmers out there bob on the waves', any > 50 && hmax > 0.05 && hmax < 0.7, `max ${hmax.toFixed(2)} m`);

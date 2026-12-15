@@ -2674,7 +2674,7 @@ function step(now) {
     seaLife.update(dt, now, P.x, P.z, {
       py: P.y, swimming: P.swim && !P.dive, diving: !!P.dive, atSea: (P.swim || raft.aboard) && biome(here) === 'sea',
       inSeaZone: seaZn && seaZn.kind === 'sea' && progress.state.lvl >= 6 ? seaZn : null, harpoon: hunting.has() && progress.state.lvl >= 6,
-      down: hunting.down || tour.active, onBite: hunting.bite, onNotice: hunting.notice,
+      down: hunting.down || tour.active, onBite: hunting.bite, onNotice: hunting.notice, night: env.light.night,
       onSting: () => { progress.toast('Diving', tt('A jellyfish stung you'), tt('Keep clear of their trailing threads')); buzz('light'); if (seaZn && seaZn.kind === 'sea') hunting.bite(4, null); },
     }, seaOn); }
   ambience.update(dt, now, camera, P.x, standY, P.z, bio, env.light, sky, env.sun);

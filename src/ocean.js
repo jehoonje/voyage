@@ -18,7 +18,7 @@ import { sample, biome } from './world.js';
 export const FFT_N = 64, PATCH = 64;
 const GRAV = 9.81, CHOP = 1.25, RMS = 0.12; // the calm sea's height spread (m): crests ±0.2 or so; a storm about doubles it
 const OCT2 = 0.41, OCT2_H = 0.3, OCT2_D = 0.4; // the second, smaller scale of the same waves (turned and shrunk)
-const MASK_N = 64, MASK_SPAN = 400, MASK_MOVE = 40, MASK_ROWS = 8; // the open-sea mask round the eye (6 m a texel)
+const MASK_N = 64, MASK_SPAN = 400, MASK_MOVE = 40, MASK_ROWS = 4; // the open-sea mask round the eye (6 m a texel)
 const FADE = [120, 170]; // the waves die away this far from the eye (the far water is a speck in the haze)
 
 /** in-place inverse FFT of an n × n grid of interleaved complex numbers (unscaled), radix 2 */

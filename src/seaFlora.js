@@ -172,57 +172,69 @@ export function createSeaFlora(scene, models) {
 
   const ANE_COLS = [0xff6f9a, 0xff8c4a, 0xb07cff, 0x6fe0a0, 0xffc04a, 0xe84a6a];
   let at = null, dirty = false;
+  // what grows in each cell, worked out once (the corals' only once their scans are in): kept, and laid out from here
+  const cache = new Map();
+  function cellItems(i, j) {
+    const key = i + ',' + j + (corals ? 'c' : '');
+    let c = cache.get(key);
+    if (c) return c;
+    if (cache.size > 900) cache.clear();
+    c = { kelp: [], ane: [], coral: [] };
+    const cell = seaCell(i, j);
+    const rnd = (k) => hash2(i * 131 + k * 7919, j * 197 - k * 104729);
+    if (cell.kind === 'kelp') {
+      const n = 16 + Math.floor(rnd(1) * 18);
+      for (let k = 0; k < n; k++) {
+        const x = cell.x + (rnd(k * 3 + 2) - 0.5) * FLORA_CELL, z = cell.z + (rnd(k * 3 + 3) - 0.5) * FLORA_CELL;
+        const d = seaDepth(x, z);
+        if (d < 3 || d > 26) continue;
+        const tall = Math.min(18, d - 0.6) * (0.75 + rnd(k * 3 + 4) * 0.25);
+        dummy.position.set(x, -d - 0.1, z); dummy.rotation.set(0, rnd(k + 50) * 6.28, 0);
+        dummy.scale.set(1.6 + rnd(k + 60) * 1.4, tall, 1.6 + rnd(k + 60) * 1.4);
+        dummy.updateMatrix(); c.kelp.push(dummy.matrix.clone());
+      }
+    }
+    if (cell.kind === 'reef' && corals) {
+      const keys = Object.keys(REEF), weights = keys.map((k) => REEF[k].n), tot = weights.reduce((a, b) => a + b, 0);
+      const n = 10 + Math.floor(rnd(5) * 14);
+      for (let k = 0; k < n; k++) {
+        let w = rnd(k * 5 + 7) * tot, key = keys[0];
+        for (let q = 0; q < keys.length; q++) { w -= weights[q]; if (w <= 0) { key = keys[q]; break; } }
+        if (!corals[key]) continue;
+        const x = cell.x + (rnd(k * 5 + 8) - 0.5) * FLORA_CELL * 0.9, z = cell.z + (rnd(k * 5 + 9) - 0.5) * FLORA_CELL * 0.9;
+        const d = seaDepth(x, z);
+        if (d < 1.2 || d > 16) continue;
+        const R2 = REEF[key], sz = R2.size[0] + rnd(k * 5 + 10) * (R2.size[1] - R2.size[0]);
+        dummy.position.set(x, -d - R2.sink * sz, z);
+        dummy.rotation.set((rnd(k + 70) - 0.5) * R2.tilt, rnd(k + 80) * 6.28, (rnd(k + 90) - 0.5) * R2.tilt);
+        dummy.scale.setScalar(sz); dummy.updateMatrix();
+        c.coral.push([key, dummy.matrix.clone()]);
+      }
+    }
+    // anemones: thick on the reefs, a few anywhere on a sandy floor 1–15 m down
+    const na0 = cell.kind === 'reef' ? 10 + Math.floor(rnd(11) * 10) : cell.d > 1 && cell.d < 15 && rnd(12) < 0.35 ? 2 + Math.floor(rnd(13) * 4) : 0;
+    for (let k = 0; k < na0; k++) {
+      const x = cell.x + (rnd(k * 4 + 20) - 0.5) * FLORA_CELL, z = cell.z + (rnd(k * 4 + 21) - 0.5) * FLORA_CELL;
+      const d = seaDepth(x, z);
+      if (d < 1 || d > 18) continue;
+      const sz = 0.35 + rnd(k * 4 + 22) * 0.6;
+      dummy.position.set(x, -d - 0.04, z); dummy.rotation.set(0, rnd(k * 4 + 23) * 6.28, 0); dummy.scale.set(sz, sz * (0.8 + rnd(k + 99) * 0.5), sz);
+      dummy.updateMatrix(); c.ane.push([dummy.matrix.clone(), ANE_COLS[Math.floor(rnd(k * 4 + 24) * ANE_COLS.length)]]);
+    }
+    cache.set(key, c);
+    return c;
+  }
   function grow(px, pz) {
     const ci = Math.floor(px / FLORA_CELL), cj = Math.floor(pz / FLORA_CELL), R = Math.ceil(REACH / FLORA_CELL);
     let nk = 0, na = 0;
     const nc = {};
     if (corals) for (const k of Object.keys(corals)) nc[k] = 0;
     for (let j = cj - R; j <= cj + R; j++) for (let i = ci - R; i <= ci + R; i++) {
-      const cell = seaCell(i, j);
-      if (Math.hypot(cell.x - px, cell.z - pz) > REACH + FLORA_CELL) continue;
-      const rnd = (k) => hash2(i * 131 + k * 7919, j * 197 - k * 104729);
-      if (cell.kind === 'kelp') {
-        const n = 16 + Math.floor(rnd(1) * 18);
-        for (let k = 0; k < n && nk < CAP.kelp; k++) {
-          const x = cell.x + (rnd(k * 3 + 2) - 0.5) * FLORA_CELL, z = cell.z + (rnd(k * 3 + 3) - 0.5) * FLORA_CELL;
-          const d = seaDepth(x, z);
-          if (d < 3 || d > 26) continue;
-          const tall = Math.min(18, d - 0.6) * (0.75 + rnd(k * 3 + 4) * 0.25);
-          dummy.position.set(x, -d - 0.1, z); dummy.rotation.set(0, rnd(k + 50) * 6.28, 0);
-          dummy.scale.set(1.6 + rnd(k + 60) * 1.4, tall, 1.6 + rnd(k + 60) * 1.4);
-          dummy.updateMatrix(); kelp.setMatrixAt(nk++, dummy.matrix);
-        }
-      }
-      if (cell.kind === 'reef' && corals) {
-        const keys = Object.keys(REEF), weights = keys.map((k) => REEF[k].n), tot = weights.reduce((a, b) => a + b, 0);
-        const n = 10 + Math.floor(rnd(5) * 14);
-        for (let k = 0; k < n; k++) {
-          let w = rnd(k * 5 + 7) * tot, key = keys[0];
-          for (let q = 0; q < keys.length; q++) { w -= weights[q]; if (w <= 0) { key = keys[q]; break; } }
-          const ims = corals[key]; if (!ims || nc[key] >= CAP.coral) continue;
-          const x = cell.x + (rnd(k * 5 + 8) - 0.5) * FLORA_CELL * 0.9, z = cell.z + (rnd(k * 5 + 9) - 0.5) * FLORA_CELL * 0.9;
-          const d = seaDepth(x, z);
-          if (d < 1.2 || d > 16) continue;
-          const R2 = REEF[key], sz = R2.size[0] + rnd(k * 5 + 10) * (R2.size[1] - R2.size[0]);
-          dummy.position.set(x, -d - R2.sink * sz, z);
-          dummy.rotation.set((rnd(k + 70) - 0.5) * R2.tilt, rnd(k + 80) * 6.28, (rnd(k + 90) - 0.5) * R2.tilt);
-          dummy.scale.setScalar(sz); dummy.updateMatrix();
-          for (const im of ims) im.setMatrixAt(nc[key], dummy.matrix);
-          nc[key]++;
-        }
-      }
-      // anemones: thick on the reefs, a few anywhere on a sandy floor 1–15 m down
-      const na0 = cell.kind === 'reef' ? 10 + Math.floor(rnd(11) * 10) : cell.d > 1 && cell.d < 15 && rnd(12) < 0.35 ? 2 + Math.floor(rnd(13) * 4) : 0;
-      for (let k = 0; k < na0 && na < CAP.anemone; k++) {
-        const x = cell.x + (rnd(k * 4 + 20) - 0.5) * FLORA_CELL, z = cell.z + (rnd(k * 4 + 21) - 0.5) * FLORA_CELL;
-        const d = seaDepth(x, z);
-        if (d < 1 || d > 18) continue;
-        const sz = 0.35 + rnd(k * 4 + 22) * 0.6;
-        dummy.position.set(x, -d - 0.04, z); dummy.rotation.set(0, rnd(k * 4 + 23) * 6.28, 0); dummy.scale.set(sz, sz * (0.8 + rnd(k + 99) * 0.5), sz);
-        dummy.updateMatrix(); ane.setMatrixAt(na, dummy.matrix);
-        ane.setColorAt(na, tmpC.set(ANE_COLS[Math.floor(rnd(k * 4 + 24) * ANE_COLS.length)]));
-        na++;
-      }
+      if (Math.hypot((i + 0.5) * FLORA_CELL - px, (j + 0.5) * FLORA_CELL - pz) > REACH + FLORA_CELL) continue;
+      const c = cellItems(i, j);
+      for (const m of c.kelp) if (nk < CAP.kelp) kelp.setMatrixAt(nk++, m);
+      for (const [m, col] of c.ane) if (na < CAP.anemone) { ane.setMatrixAt(na, m); ane.setColorAt(na, tmpC.set(col)); na++; }
+      for (const [key, m] of c.coral) if (nc[key] < CAP.coral) { for (const im of corals[key]) im.setMatrixAt(nc[key], m); nc[key]++; }
     }
     kelp.count = nk; ane.count = na;
     kelp.instanceMatrix.needsUpdate = true; ane.instanceMatrix.needsUpdate = true;

@@ -59,8 +59,16 @@ const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)
 const depthAt = (x, z) => { const s = sample(x, z); return biome(s) === 'sea' ? -s.h : -1; };
 const floorY = (x, z) => sample(x, z).h;
 
-/** what a 48 m cell of the sea holds (the same for every player): [{ kind, slot, x, z }] — schools: { school: fish } */
+/** what a 48 m cell of the sea holds (the same for every player): [{ kind, slot, x, z }] — schools: { school: fish }
+ *  (worked out once a cell: kept) */
+const cellCache = new Map();
 export function lifeCell(i, j) {
+  const key = i + ',' + j;
+  let c = cellCache.get(key);
+  if (!c) { if (cellCache.size > 1500) cellCache.clear(); c = workOutCell(i, j); cellCache.set(key, c); }
+  return c;
+}
+function workOutCell(i, j) {
   const x = (i + 0.5) * LIFE_CELL, z = (j + 0.5) * LIFE_CELL, d = depthAt(x, z);
   const out = [];
   if (d < 0.8) return out;
@@ -156,7 +164,7 @@ function jellyGeometry() {
   return geo;
 }
 function jellyMaterial() {
-  const u = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uT: { value: 0 } }]);
+  const u = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uT: { value: 0 }, uGlow: { value: 0 } }]);
   return new THREE.ShaderMaterial({
     uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true,
     vertexShader: /* glsl */ `
@@ -180,11 +188,12 @@ function jellyMaterial() {
     fragmentShader: /* glsl */ `
       #include <common>
       #include <fog_pars_fragment>
+      uniform float uGlow;
       varying vec3 vC; varying float vRim, vY;
       void main(){
         float bell = step(-.01, vY);
-        float a = bell > .5 ? .22 + .6 * pow(vRim, 2.) : .55;
-        vec3 c = vC * (bell > .5 ? .6 + 1.1 * pow(vRim, 2.5) : 1.2);
+        float a = (bell > .5 ? .3 + .6 * pow(vRim, 2.) : .6) * (1. + uGlow * .4);
+        vec3 c = vC * (bell > .5 ? .7 + 1.2 * pow(vRim, 2.5) : 1.2) * (1. + uGlow * 1.6); // (by night they glow: bioluminescence)
         gl_FragColor = vec4(c, a);
         #include <fog_fragment>
       }`,
@@ -617,7 +626,7 @@ export function createSeaLife(scene, models, ocean) {
     a.holder.rotation.set(a.roll || 0, a.yaw + Math.PI / 2, -a.pitch);
     // the beat follows the pace (a turtle's lazy stroke, a shark's rush)
     a.u.uSwimT.value += dt * (0.5 + Math.min(3, (a.speed || 0) * 0.9));
-    if (a.glow) { const k = 0.75 + Math.sin(now / 500 + a.seed) * 0.25; a.glow.halo.material.opacity = k; a.glow.halo.scale.setScalar(0.45 + k * 0.2); }
+    if (a.glow) { const k = 0.75 + Math.sin(now / 500 + a.seed) * 0.25; a.glow.halo.material.opacity = k; a.glow.halo.scale.setScalar((0.5 + k * 0.25) * (1 + nightK * 1.2)); }
   }
 
   /** the points along the body a harpoon can strike */
@@ -627,12 +636,14 @@ export function createSeaLife(scene, models, ocean) {
     return [[0.33, r * 0.9, true], [0, r, false], [-0.3, r * 0.8, false]].map(([k, rr, head]) => ({ c: v1.clone().set(a.x + fx * L * k, a.y + fy * L * k, a.z + fz * L * k), r: rr, head }));
   }
 
-  let scanT = 0, wasNear = false;
+  let scanT = 0, wasNear = false, nightK = 0;
   const api = {
     SEA_SPECIES,
     get list() { return list; },
     get schools() { return schools; },
     get pod() { return pod; },
+    /** how long you have been out on the safe sea (s; the pod comes after POD.after) — settable as a testing aid */
+    get podT() { return podT; }, set podT(v) { podT = v; },
     get whale() { return whale; },
     /** what a harpoon from origin along dir (unit) strikes first: { a, head, dist, point } or null */
     hitTest(origin, dir, max = 60) {
@@ -728,6 +739,8 @@ export function createSeaLife(scene, models, ocean) {
       }
       jellies.count = nj; jellies.instanceMatrix.needsUpdate = true; if (jellies.instanceColor) jellies.instanceColor.needsUpdate = true;
       jellyMat.uniforms.uT.value = now / 1000;
+      jellyMat.uniforms.uGlow.value = ctx.night || 0;
+      nightK = ctx.night || 0;
     },
     /** testing aid: one of a kind right here */
     spawnHere(kind, x, y, z, extra) { return make(kind, x, y, z, extra); },
