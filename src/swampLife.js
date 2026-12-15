@@ -29,6 +29,7 @@ export const SWAMP_SPECIES = {
 };
 /** the models: the realistic one first; the game's own stands in until it is there */
 const MODELS = {
+  // (the crocodile's file stands on its tail at rest: its animations lay it down, so it is measured as they pose it)
   croc: [{ file: 'assets/models/swamp-croc.glb', size: ['length', 3.4] }, { file: 'assets/models/swamp-animals.glb', node: 'croc', size: ['length', 3.4] }],
   heron: [{ file: 'assets/models/swamp-heron.glb', size: ['height', 1.15] }, { file: 'assets/models/swamp-animals.glb', node: 'egret', size: ['height', 1.05] }],
   crane: [{ file: 'assets/models/swamp-crane.glb', size: ['span', 2.2] }, { file: 'assets/models/swamp-animals.glb', node: 'egret', size: ['height', 1.05] }],
@@ -67,18 +68,24 @@ export function createSwampLife(scene, { protos = null } = {}) {
         if (!gltf) continue;
         const src = m.node ? gltf.scene.getObjectByName(m.node) : gltf.scene;
         if (!src) continue;
-        proto[kind] = { obj: src, clips: m.node ? [] : gltf.animations, size: m.size, real: !m.node };
+        const pr = { obj: src, clips: m.node ? [] : gltf.animations, size: m.size, rot: m.rot, real: !m.node };
+        fit(pr); proto[kind] = pr; // (fitted before anyone can make one)
         break;
       }
     }
-    for (const kind in proto) fit(proto[kind]);
   }
-  /** scale a model to its size in life, standing on y = 0, its middle over the origin */
+  /** scale a model to its size in life, standing on y = 0, its middle over the origin (turned first, where its file
+   *  has it lying some other way: the turn is on a group of its own, as a model's animations may move its root) */
   function fit(p) {
     const o = p.obj;
     o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.setScalar(1);
-    o.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(o), sz = box.getSize(new THREE.Vector3());
+    const g = new THREE.Group(), parent = o.parent;
+    if (p.rot) g.rotation.set(p.rot[0], p.rot[1], p.rot[2], 'YXZ');
+    g.add(o);
+    if (p.clips && p.clips.length) { const mx = new THREE.AnimationMixer(o); mx.clipAction(p.clips[0]).play(); mx.update(0.5); }
+    g.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(g), sz = box.getSize(new THREE.Vector3());
+    g.remove(o); if (parent) parent.add(o);
     const [what, want] = p.size;
     const have = what === 'height' ? sz.y : what === 'span' ? Math.max(sz.x, sz.z) : Math.max(sz.x, sz.z);
     p.scale = want / (have || 1);
@@ -92,8 +99,10 @@ export function createSwampLife(scene, { protos = null } = {}) {
   function body(kind) {
     const p = proto[kind];
     const root = cloneSkinned(p.obj);
-    const inner = new THREE.Group(); inner.add(root);
-    root.position.set(-p.center.x, -p.minY, -p.center.z);
+    const orient = new THREE.Group(); orient.add(root);
+    if (p.rot) orient.rotation.set(p.rot[0], p.rot[1], p.rot[2], 'YXZ');
+    orient.position.set(-p.center.x, -p.minY, -p.center.z);
+    const inner = new THREE.Group(); inner.add(orient);
     inner.rotation.y = p.turn;
     inner.scale.setScalar(p.scale);
     const holder = new THREE.Group(); holder.add(inner);

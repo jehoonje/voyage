@@ -167,3 +167,15 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
   Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
   The above copyright notice and this permission notice shall be included in all copies or substantial portions of
   the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND."
+- `models/swamp-croc.glb` — "Nile Crocodile (Crocodylus niloticus) Animated" by Animal Animator (animalanimator,
+  https://sketchfab.com/3d-models/nile-crocodile-crocodylus-niloticus-animated-e1c06a4e9d7044a1a72f4e5933b1a5a2),
+  CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: converted from USDZ to glTF, its idle animation
+  bound to the skeleton, textures downscaled, compressed.
+- `models/swamp-heron.glb` — "Great blue heron" by faerbogdan99
+  (https://sketchfab.com/3d-models/great-blue-heron-52cffc22bf2441468739ac3ba6d599aa), CC BY 4.0. Changed: textures
+  downscaled, compressed.
+- `models/swamp-crane.glb` — "Crane Male 001" by pitopuy
+  (https://sketchfab.com/3d-models/crane-male-001-a67274660d1e427b89c66ba244d1b658), CC BY 4.0. Changed: textures
+  downscaled, compressed.
+- `models/swamp-animals.glb` — stand-ins made for this game in Blender (`tools/swamp-animals.blend.py`), used only if
+  the files above cannot be loaded.

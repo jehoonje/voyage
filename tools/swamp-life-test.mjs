@@ -82,5 +82,11 @@ step(2, Z.x + 300, Z.z);
 ok('cranes circle high over the swamp', !!cr && cr.y > sample(cr.x, cr.z).h + 15, cr && (cr.y - sample(cr.x, cr.z).h).toFixed(1) + ' m up');
 ok('the birds are not game (the rifle passes them by)', !wild.list.some((a) => a.kind === 'heron' || a.kind === 'crane'));
 
+import fs from 'fs';
+const lic = fs.readFileSync(new URL('../public/assets/LICENSES.md', import.meta.url), 'utf8');
+for (const f of ['swamp-croc.glb', 'swamp-heron.glb', 'swamp-crane.glb']) {
+  const p = new URL('../public/assets/models/' + f, import.meta.url);
+  ok(`${f} is there, under 2.5 MB, and credited`, fs.existsSync(p) && fs.statSync(p).size < 2.5e6 && lic.includes(f));
+}
 console.log(failed ? `${failed} check(s) failed` : 'all passed');
 process.exit(failed ? 1 : 0);
