@@ -86,6 +86,11 @@ export const PIT_RAMPS = [
   [-394,941,-0.4593,-0.8883,54],
   [9992,-1567,0.2832,0.9591,62],
 ];
+/** within 160 m of a pit mine's ramp (its pit and banks): the swamps leave it be */
+function nearPit(x, z) {
+  for (const r of PIT_RAMPS) if (Math.abs(x - r[0]) < 160 && Math.abs(z - r[1]) < 160) return true;
+  return false;
+}
 const RAMP_G = 0.55, RAMP_H0 = -0.9, RAMP_W = 2.2, RAMP_B = 2.5;
 function pitRamps(x, z, h) {
   for (let i = 0; i < PIT_RAMPS.length; i++) {
@@ -150,10 +155,11 @@ export function sample(x, z) {
   // everyday unevenness: low swells and hummocks on dry land, fading out at the water's edge
   const land = sstep(1, 4, h) * (1 - rw);
   h += vnoise(x * 0.09, z * 0.09) * 0.5 + (fbm(x * 0.035 + 7, z * 0.035 - 3, 2) * 1.6 + vnoise(x * 0.14, z * 0.14) * 0.35) * land;
+  // the swamps, out past the hunting grounds nearest the plazas (swamp.js); the pit mines' ramps are cut after
+  if (nearPit(x, z)) SW.swamp = 0; else { shapeSwamp(x, z, h, desertWeight(t, m), rw, SW); h = SW.h; } // (a pit mine and its banks stay as they are)
   h = pitRamps(x, z, h);
   shapeWonders(x, z, h, rw, rw > 0.5, W); // the salt flat and the great falls (wonders.js)
-  // the swamps, far out (swamp.js): not where a wonder has shaped the land
-  if (!W.lift && !W.salt) { shapeSwamp(x, z, W.h, desertWeight(t, m), rw, SW); W.h = SW.h; } else SW.swamp = 0;
+  if (W.lift || W.salt) SW.swamp = 0; // (no swamp where a wonder has shaped the land)
   return {
     h: W.h,
     t, // temperature

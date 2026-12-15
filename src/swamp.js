@@ -1,4 +1,4 @@
-// The swamps (늪지대): far out, from 20 km beyond the plazas, wide low-lying stretches of the lowland turn to swamp —
+// The swamps (늪지대): out beyond the eight hunting grounds nearest the plazas (~6.4 km), wide low-lying stretches of the lowland turn to swamp —
 // flat dark ground cut up by shallow pools of still, murky water, hummocks between them; bald cypresses standing in
 // the water on their knees, tupelos on the hummocks, cattails and reeds round the pools, lilies on them (the plants:
 // wonderFloraPlan.js planSwampCell, drawn by wonderFlora.js; the water's own colour: swampView.js).
@@ -7,10 +7,10 @@
 // everyone, nothing to work out at start. No three.js here, so the tests can ask it anything.
 import { vnoise, sstep, mix } from './noise.js';
 
-/** m from the plazas where the swamps begin to show (counted from the origin: the plazas all lie within 700 m of
- *  it, so the swamps start at least this far from every one of them) */
-export const SWAMP_FROM = 20000;
-const START = SWAMP_FROM + 700, RAMP = 700; // m from the origin where they begin, and over which they come in fully
+/** m from the middle of the plazas (the origin) where the swamps begin: just beyond the eight hunting grounds nearest
+ *  the plazas (the furthest edge of those is ~6.3 km out; tools/flora-test.mjs keeps it so) */
+export const SWAMP_FROM = 6400;
+const START = SWAMP_FROM, RAMP = 600; // and over this they come in fully
 /** on foot in a swamp you go at this share of your pace (main.js): the mud and reeds, and wading a pool */
 export const SWAMP_MUD = 0.62, SWAMP_WADE = 0.45;
 /** wheels in a swamp (vehicles.js): the scooter and the buggy bog down to this share of their speed (the boats and

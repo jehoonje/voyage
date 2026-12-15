@@ -179,3 +179,6 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
   downscaled, compressed.
 - `models/swamp-animals.glb` — stand-ins made for this game in Blender (`tools/swamp-animals.blend.py`), used only if
   the files above cannot be loaded.
+  The crocodile's Idle, Walk and Swim motions and the birds' skeletons and motions (Idle, Walk, Fly, Glide), and the
+  heron's flight wings (the crane's, tinted), were made for this game in Blender: `tools/croc-anims.blend.py`,
+  `tools/swamp-birds.blend.py`.

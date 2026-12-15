@@ -258,7 +258,7 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
       done: () => {
         const got = animals.butcher(a); if (!got) return;
         const bits = [];
-        for (const id of ['meat', 'hide', 'antler']) if (got[id]) { if (progress.addItem(id, got[id])) bits.push(`${tt(onChange.itemName(id))} +${got[id]}`); else bits.push(tt('No room for the {item}', { item: tt(onChange.itemName(id)).toLowerCase() })); }
+        for (const id of ['meat', 'hide', 'antler', 'crocHide', 'crocMeat', 'feather']) if (got[id]) { if (progress.addItem(id, got[id])) bits.push(`${tt(onChange.itemName(id))} +${got[id]}`); else bits.push(tt('No room for the {item}', { item: tt(onChange.itemName(id)).toLowerCase() })); }
         progress.gain(got.xp);
         progress.toast('Hunting', tt('{animal} dressed', { animal: tt(a.sp.name) }), `${bits.join(' · ')} · +${got.xp} XP`);
         onChange && onChange.refresh();

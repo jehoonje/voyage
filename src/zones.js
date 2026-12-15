@@ -13,7 +13,7 @@ export const ZONE_GRID = 1500;
 const MARGIN = 360, PLAZA_CLEAR = 750;
 const NAMES = ['Wolf Hollow', 'Bear Ridge', 'Howling Dell', 'Grey Woods', 'Thornback Wilds', 'Fang Valley', 'Blackwood', 'Hunter’s Reach'];
 const DRY = new Set(['meadow', 'forest', 'jungle', 'mountain', 'beach', 'desert', 'snow']);
-/** the swamps' dangerous corners (swamp.js, 20 km out and beyond): crocodiles lie in the pools, herons wade the
+/** the swamps' dangerous corners (swamp.js, out past the hunting grounds nearest the plazas): crocodiles lie in the pools, herons wade the
  *  shallows (swampLife.js). The same rules as any hunting ground: Lv.6 to go in, and you can be hurt there. */
 const SWAMP_NAMES = ['Gator Mire', 'Crocodile Fen', 'Black Bog', 'Heron Marsh', 'Jaws Slough', 'Sunken Wood'];
 

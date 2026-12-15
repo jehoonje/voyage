@@ -1,5 +1,5 @@
 // Headless checks for the TreeGen plants and the swamps:
-//   · the swamps (src/swamp.js) begin only 20 km out from the plazas, are low wet ground with shallow pools and
+//   · the swamps (src/swamp.js) begin just beyond the eight hunting grounds nearest the plazas, are low wet ground with shallow pools and
 //     hummocks, and are a terrain of their own (name, Korean name, perk, the terrain count);
 //   · the plants (src/wonderFloraPlan.js) grow where they should — the falls' riverside wood on dry banks and not in
 //     the water or the open views, the salt flat's scrub round its edge and never on the crust, the swamps' cypresses,
@@ -15,6 +15,7 @@ import { BEDS } from '../src/soundscape.js';
 import { FALLS, SALT, saltAt, fallsWater, wonderClear, floraGround } from '../src/wonders.js';
 import { FLORA_KINDS, TREE_KINDS, planFalls, planSalt, planSwampCell, SWAMP_CELL } from '../src/wonderFloraPlan.js';
 import { meetingCamps } from '../src/hubs.js';
+import { zoneOf } from '../src/zones.js';
 import { PERKS } from '../src/perks.js';
 import ko from '../src/i18n/ko.js';
 
@@ -27,13 +28,20 @@ const tr = (s) => (KO.strings || KO)[s];
 
 /* ---------------- the swamps ---------------- */
 {
-  // nothing of it short of 20 km from any plaza
+  // nothing of it inside the ring of the eight hunting grounds nearest the plazas; it starts just past them
   let near = 0;
-  for (let r = 1000; r < SWAMP_FROM + 500; r += 700) for (let a = 0; a < 6.283; a += 0.02) {
+  for (let r = 1000; r < SWAMP_FROM - 60; r += 700) for (let a = 0; a < 6.283; a += 0.02) {
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (swampField(x, z) > 0 || sample(x, z).swamp > 0) near++;
   }
-  ok('no swamp within 20 km of the plazas', near === 0 && hubD(0, 0) < 700, `${near} points`);
+  ok('no swamp short of SWAMP_FROM', near === 0, `${near} points`);
+  {
+    const L = [];
+    for (let j = -8; j < 8; j++) for (let i = -8; i < 8; i++) { const q = zoneOf(i, j); if (q && q.kind !== 'swamp') L.push(q); }
+    L.sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+    const edge = Math.max(...L.slice(0, 8).map((q) => Math.hypot(q.x, q.z) + q.r)), ninth = Math.hypot(L[8].x, L[8].z) + L[8].r;
+    ok('the swamps begin just beyond the eight hunting grounds nearest the plazas', SWAMP_FROM >= edge && SWAMP_FROM < ninth + 500, `8th edge ${edge | 0} m, swamps from ${SWAMP_FROM} m`);
+  }
   // beyond it: a fair share of the land
   let land = 0, sw = 0, first = Infinity;
   const pts = [];
@@ -43,8 +51,8 @@ const tr = (s) => (KO.strings || KO)[s];
     land++;
     if (b === 'swamp') { sw++; first = Math.min(first, hubD(x, z)); pts.push([x, z, s]); }
   }
-  ok('the first swamp lies at least 20 km from every plaza', first >= SWAMP_FROM, `${first | 0} m`);
-  ok('beyond 20 km swamps take up a fair share of the land (3–35 %)', sw / land > 0.03 && sw / land < 0.35, `${(sw / land * 100).toFixed(1)} %`);
+  ok('the first swamp lies beyond that ring (from every plaza)', first >= SWAMP_FROM - 700, `${first | 0} m`);
+  ok('beyond it swamps take up a fair share of the land (3–35 %)', sw / land > 0.03 && sw / land < 0.35, `${(sw / land * 100).toFixed(1)} %`);
   const hs = pts.map((p) => p[2].h);
   ok('its pools are shallow (never more than about a metre deep)', Math.min(...hs) > -1.0, `min ${Math.min(...hs).toFixed(2)} m`);
   ok('it has pools of water and hummocks between them', hs.some((h) => h < -0.25) && hs.some((h) => h > 0.4));

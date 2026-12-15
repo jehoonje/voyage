@@ -625,6 +625,10 @@ export default {
 
   // hunting: animals, hunting grounds, the rifle and your health
   'Red deer': '붉은사슴', 'Hare': '산토끼', 'Wild boar': '멧돼지', 'Grey wolf': '회색늑대', 'Brown bear': '불곰',
+  'Crocodile hide': '악어가죽', 'Crocodile meat': '악어 고기', 'Feather': '깃털',
+  'From a crocodile in the swamps. Tough, scaled and heavy.': '늪지대 악어에게서 얻어요. 질기고 비늘이 박혀 묵직해요.',
+  'From a crocodile in the swamps. Roast it by a fire: it heals you.': '늪지대 악어에게서 얻어요. 모닥불에 구우면 체력이 회복돼요.',
+  'From a wading bird in the swamps. Long, light and clean.': '늪지대 물새에게서 얻어요. 길고 가볍고 깨끗해요.',
   'Nile crocodile': '나일악어', 'Grey heron': '왜가리', 'Crane': '두루미',
   'Gator Mire': '악어 늪', 'Crocodile Fen': '악어 습지', 'Black Bog': '검은 수렁', 'Heron Marsh': '왜가리 늪', 'Jaws Slough': '이빨 늪', 'Sunken Wood': '잠긴 숲',
   'A crocodile is coming out of the water': '악어가 물에서 나오고 있어요', 'Get away from the water, or raise the scope': '물가에서 벗어나거나 조준경을 드세요',

@@ -1066,7 +1066,8 @@ function menuItems() {
   if (actions.sitting) {
     const f = actions.fire, fish = Object.keys(SPECIES).some((id) => progress.count('fish_' + id) > 0);
     items.push(['cook', tt('Cook a fish'), fish ? tt('Eat it for a speed boost') : tt('No fish in your bag'), !fish || !fires.isLit(f)]);
-    items.push(['meat', tt('Roast meat'), progress.count('meat') ? tt('Heals you · {n} in your bag', { n: progress.count('meat') }) : tt('Hunt in a hunting ground for meat'), !progress.count('meat') || !fires.isLit(f)]);
+    { const nm = progress.count('meat') + progress.count('crocMeat');
+      items.push(['meat', tt('Roast meat'), nm ? tt('Heals you · {n} in your bag', { n: nm }) : tt('Hunt in a hunting ground for meat'), !nm || !fires.isLit(f)]); }
     items.push(['coffee', tt('Hand-drip coffee'), fires.isLit(f) ? tt('Brew a cup · quicker feet, steadier aim') : tt('The fire is out'), !fires.isLit(f)]);
     const away = myCamps.filter((c) => Math.hypot(c.x - f.x, c.z - f.z) > 20);
     items.push(['travel', tt('Travel to a camp'), away.length ? ttn(away.length, '{n} of your camps elsewhere', '{n} of your camps elsewhere') : tt('Make camps in other places to travel between them'), !away.length]);
@@ -1607,9 +1608,9 @@ function roastPick() {
     .sort((a, b) => RARITY_ORDER[SPECIES[a].rarity] - RARITY_ORDER[SPECIES[b].rarity] || progress.count('fish_' + b) - progress.count('fish_' + a))[0] || null;
 }
 function cook(species) {
-  const meat = species === 'meat', sp = SPECIES[species];
+  const meat = species === 'meat', sp = SPECIES[species], meatId = progress.count('meat') ? 'meat' : 'crocMeat'; // (a crocodile's roasts the same)
   if ((!sp && !meat) || !actions.sitting || !fires.isLit(actions.fire)) { progress.toast('Cooking', tt('You need a lit campfire'), tt('Sit down by one first')); return; }
-  if (roasting || progress.count(meat ? 'meat' : 'fish_' + species) < 1) return;
+  if (roasting || progress.count(meat ? meatId : 'fish_' + species) < 1) return;
   inventory.close();
   setMenu(false);
   roasting = { species };
@@ -1629,7 +1630,7 @@ function roastStep() {
   const id = roasting.species, sp = SPECIES[id];
   stopRoast();
   if (id === 'meat') { // meat off the fire: it heals
-    if (!progress.takeItem('meat', 1)) return;
+    if (!progress.takeItem('meat', 1) && !progress.takeItem('crocMeat', 1)) return;
     hunting.heal(60);
     progress.addBuff('speed', 0.08, 120);
     progress.toast('Cooked', tt('Roast meat'), tt('Health +60 · a little quicker on your feet for 2 min'));

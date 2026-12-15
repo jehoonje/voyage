@@ -65,6 +65,13 @@ ITEMS.hide = { name: 'Leather hide', desc: 'From the hunt. Thick and warm; keep 
   icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 10l6 3 6-4 6 4 6-3-2 8 3 7-6 1-2 6-5-3-5 3-2-6-6-1 3-7z" fill="#8a6142"/><path d="M14 16l6 2 6-2M15 24l5-2 5 2" stroke="#6a4630" stroke-width="1.3" fill="none"/></svg>` };
 ITEMS.antler = { name: 'Antler', desc: 'From a red deer stag. Light, hard and branched.',
   icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M12 35c1-8 3-15 8-22M16 24l-7-6M18 18l-5-9M20 13l3-8M19 15l8-4" stroke="#d9c8a6" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>` };
+// what the swamps give (swampLife.js): a crocodile's hide or its meat, a bird's feathers
+ITEMS.crocHide = { name: 'Crocodile hide', desc: 'From a crocodile in the swamps. Tough, scaled and heavy.',
+  icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 14l7 2 7-3 7 3 7-2-2 9 2 8-7-1-7 3-7-3-7 1 2-8z" fill="#5b6338"/><path d="M11 18h18M10 22h20M11 26h18M16 15v14M20 14v16M24 15v14" stroke="#3c4224" stroke-width="1.2" fill="none"/></svg>` };
+ITEMS.crocMeat = { name: 'Crocodile meat', desc: 'From a crocodile in the swamps. Roast it by a fire: it heals you.',
+  icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 24c-1-7 5-13 13-13 7 0 12 4 11 10-1 7-8 11-14 10-5 0-9-3-10-7z" fill="#e7b2a3"/><path d="M12 22c1-4 5-7 10-7" stroke="#fbeee6" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M14 27c4 1 9 0 12-3" stroke="#c98c7c" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>` };
+ITEMS.feather = { name: 'Feather', desc: 'From a wading bird in the swamps. Long, light and clean.',
+  icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M30 6C18 9 10 18 9 31c8-2 18-9 21-25z" fill="#e9edf2"/><path d="M8 35L28 9" stroke="#9aa6b4" stroke-width="1.6" stroke-linecap="round"/><path d="M14 26l-3-3M18 21l-4-3M22 16l-3-3" stroke="#c4ccd6" stroke-width="1.2" stroke-linecap="round"/></svg>` };
 const ORE_ICON = (rock, vein) => `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 28l6-16 14-3 8 12-6 12-14 2z" fill="${rock}"/><path d="M9 26l5-13 11-2 6 9-4 9-11 2z" fill="${rock}" opacity=".55"/><path d="M14 24l4-6 4 3 3-4 4 6-5 6-7 1z" fill="${vein}"/></svg>`;
 for (const [id, ore] of Object.entries({
   iron: ['Iron ore', 'Mined from seams. Heavy and grey; it rings under the pick.', '#6f7a86', '#a9b6c4'],
