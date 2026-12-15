@@ -10,19 +10,24 @@
 //     anything; a body shot drops a deer, a hare or a wolf, and a boar or a bear may take more.
 //     The shot carries: prey nearby bolts, predators come.
 //   · Walk up to what you shot and dress it: meat, a hide, a stag's antlers, and XP.
+//   · At sea it is a harpoon gun (작살총) instead: swimming or diving in the sea, from the same level, the same scope
+//     (less glass to it), a shorter reach, a slower reload, the spear's line seen running out to what it struck (sea
+//     life: seaLife.js). The sea's dangerous waters (zones.js, kind 'sea') are a hunting ground like any other.
 import * as THREE from 'three';
-import { sample, WATER_LEVEL } from './world.js';
+import { sample, biome, WATER_LEVEL } from './world.js';
 import { zoneAt, HUNT_LVL } from './zones.js';
 import { meetingCamps } from './hubs.js';
 import { t as tt } from './i18n.js';
 
 export const MAX_HP = 100;
 const ZOOM = 6, EYE = 1.55, RELOAD = 1.35, BREATH = 2.6, RANGE = 420;
+/** the harpoon gun: its glass, reload (s), reach (m), the spear's speed (m/s) */
+export const HARPOON = { zoom: 3, reload: 2.1, range: 45, speed: 32 };
 const SWAY = 0.0065;     // rad: how far the view drifts with each breath (at the scope's zoom, a slow figure of eight)
 const REGEN = 2.5, REGEN_WAIT = 8; // health a second, once you have been left alone this long and are out of the ground
 const LOSS = 0.3;        // share of each stack lost when you go down
 
-export function createHunting({ P, progress, animals, hero, fx, work, crafting, tour, onRespawn, onChange }) {
+export function createHunting({ P, progress, animals, hero, fx, work, crafting, tour, onRespawn, onChange, scene = null }) {
   const $ = (id) => document.getElementById(id);
   const scopeEl = $('scope'), hpEl = $('hp'), hpBar = $('hpBar'), hpTxt = $('hpTxt'), hurtEl = $('hurt');
   let hp = MAX_HP, lastHurt = -1e9, down = false, zone = null, gateSaid = -1e9, zoneSaid = null;
@@ -91,6 +96,48 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
     const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.45, t + 0.04); g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
     o.connect(lp); lp.connect(g); g.connect(c.destination); o.start(t); lfo.start(t); o.stop(t + 0.5); lfo.stop(t + 0.5);
   }
+
+  function harpoonSound() { // a sharp thunk of the band, and the line hissing out
+    const c = audio(); if (!c) return;
+    if (c.state === 'suspended') c.resume();
+    const t = c.currentTime, o = c.createOscillator(); o.type = 'triangle';
+    o.frequency.setValueAtTime(260, t); o.frequency.exponentialRampToValueAtTime(70, t + 0.12);
+    const g = c.createGain(); g.gain.setValueAtTime(0.6, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.18);
+    const src = c.createBufferSource(); src.buffer = noise(0.5);
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1800; bp.Q.value = 1.2;
+    const hg = c.createGain(); hg.gain.setValueAtTime(0.0001, t); hg.gain.exponentialRampToValueAtTime(0.18, t + 0.03); hg.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+    src.connect(bp); bp.connect(hg); hg.connect(c.destination); src.start(t);
+  }
+
+  /* ---------- the harpoon gun: a long barrel, a spear laid along it, a pistol grip; held like the rifle ---------- */
+  const harpoon = (() => {
+    const g = new THREE.Group();
+    const body = new THREE.MeshStandardMaterial({ color: 0x1f3540, roughness: 0.5 }), steel = new THREE.MeshStandardMaterial({ color: 0xb8c2c8, roughness: 0.3, metalness: 0.8 });
+    const band = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.8 });
+    const tube = (r0, r1, l, m, x, y, z, seg = 10) => { const t = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, l, seg).rotateX(Math.PI / 2), m); t.position.set(x, y, z); g.add(t); return t; };
+    tube(0.016, 0.016, 0.62, body, 0, 0, 0.12);                   // the barrel
+    tube(0.004, 0.004, 0.78, steel, 0, 0.022, 0.2, 6);            // the spear on top
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.009, 0.05, 6).rotateX(Math.PI / 2), steel); tip.position.set(0, 0.022, 0.61); g.add(tip);
+    tube(0.02, 0.02, 0.05, body, 0, 0, 0.44);                     // the muzzle
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.08, 0.03), body); grip.position.set(0, -0.045, -0.06); grip.rotation.x = 0.25; g.add(grip);
+    for (const sx of [-1, 1]) { const b = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.004, 4, 10, Math.PI), band); b.position.set(sx * 0.012, 0.03, 0.4); b.rotation.set(0, sx * Math.PI / 2, 0); g.add(b); }
+    g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+    g.visible = false;
+    return g;
+  })();
+  // the spear in flight and its line back to the gun (only while one is out)
+  const spear = new THREE.Group();
+  { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.0, 6).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xc8d2d8 })); spear.add(m);
+    const tipM = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.12, 6).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe8eef2 })); tipM.position.z = 0.56; spear.add(tipM); }
+  const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+  const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0xe8e2d0, transparent: true, opacity: 0.7 }));
+  line.frustumCulled = false; spear.visible = line.visible = false;
+  if (scene) scene.add(spear, line);
+  let flight = null; // { from, to, t, dur, back }
+  /** in the sea (swimming or diving there): the harpoon gun, not the rifle */
+  const atSea = () => !!P.swim && !P.riding && biome(sample(P.x, P.z)) === 'sea';
+  let seaGun = false; // the scope that is up is the harpoon's
 
   /* ---------- the rifle in your hand ---------- */
   // a bolt-action hunting rifle with a scope, about a metre long, carried one-handed at your right side by its
@@ -182,7 +229,9 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
   function enterScope(camYaw) {
     if (scoped || !canAim()) return false;
     audio();
+    seaGun = atSea();
     scoped = true; yaw = camYaw + Math.PI; pitch = 0.02; kick = 0; reload = 0; range = 0;
+    scopeEl.classList.toggle('harpoon', seaGun);
     P.vx = P.vz = 0; P.face = yaw;
     hero.root.visible = false;
     document.body.classList.add('scoped');
@@ -196,6 +245,7 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
     hero.root.visible = true;
     document.body.classList.remove('scoped', 'breath-hold', 'breath-out');
     scopeEl.hidden = true;
+    scopeEl.classList.remove('harpoon');
     if (camRef) { camRef.fov = fov0; camRef.updateProjectionMatrix(); }
   }
   /** where the rifle points this moment (sway, the kick and any shaking included) */
@@ -208,11 +258,12 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
     const pp = pitch + kick + Math.sin(t * 1.7) * s * 0.6 + Math.sin(t * 0.55 + 2) * s * 0.4;
     return out.set(Math.sin(yy) * Math.cos(pp), Math.sin(pp), Math.cos(yy) * Math.cos(pp));
   }
-  /** where the line of sight meets the ground (m), up to RANGE */
+  /** where the line of sight meets the ground (m), up to RANGE (the harpoon's: the sea floor, not the water) */
   function groundHit(o, d) {
-    for (let s = 1; s < RANGE; s += s < 40 ? 0.5 : 2) {
+    const far = seaGun ? HARPOON.range : RANGE;
+    for (let s = seaGun ? 0.3 : 1; s < far; s += s < 40 ? 0.5 : 2) {
       const x = o.x + d.x * s, y = o.y + d.y * s, z = o.z + d.z * s;
-      if (y < Math.max(sample(x, z).h, WATER_LEVEL)) return s;
+      if (y < (seaGun ? sample(x, z).h : Math.max(sample(x, z).h, WATER_LEVEL))) return s;
     }
     return Infinity;
   }
@@ -221,44 +272,60 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
     if (!scoped || reload > 0 || pending) return;
     eye.set(P.x, P.y + EYE, P.z);
     aimDir(dir);
-    shotSound();
-    kick = 0.045; shake = Math.min(1, shake + 0.15);
-    reload = RELOAD; boltSound(0.55);
-    scopeEl.classList.remove('flash'); void scopeEl.offsetWidth; scopeEl.classList.add('flash');
+    const far = seaGun ? HARPOON.range : RANGE;
+    if (seaGun) { harpoonSound(); kick = 0.02; reload = HARPOON.reload; }
+    else { shotSound(); kick = 0.045; shake = Math.min(1, shake + 0.15); reload = RELOAD; boltSound(0.55); scopeEl.classList.remove('flash'); void scopeEl.offsetWidth; scopeEl.classList.add('flash'); }
     const g = groundHit(eye, dir);
-    const hit = animals.hitTest(eye, dir, Math.min(g, RANGE));
-    animals.alarm(P.x, P.z, 160);
-    const dist = hit ? hit.dist : g;
-    // the bullet takes a moment to get there
-    pending = { at: performance.now() + Math.min(600, (isFinite(dist) ? dist : 300) / 0.85), hit, ground: isFinite(g) ? eye.clone().addScaledVector(dir, g) : null };
+    const hit = animals.hitTest(eye, dir, Math.min(g, far));
+    animals.alarm(P.x, P.z, seaGun ? 30 : 160);
+    const dist = hit ? hit.dist : Math.min(g, far);
+    // the bullet takes a moment to get there (the spear rather longer: it is seen going)
+    const ms = seaGun ? Math.max(120, dist / HARPOON.speed * 1000) : Math.min(600, (isFinite(dist) ? dist : 300) / 0.85);
+    pending = { at: performance.now() + ms, hit, ground: isFinite(g) && g < far ? eye.clone().addScaledVector(dir, g) : null };
+    if (seaGun) flight = { from: eye.clone().addScaledVector(dir, 0.6), to: eye.clone().addScaledVector(dir, isFinite(dist) ? dist : far), t: 0, dur: ms / 1000, back: 0 };
   }
   function land() {
     const { hit, ground } = pending; pending = null;
     if (hit) {
-      const a = hit.a, dmg = hit.head ? 9 : 1;
-      fx.splash(hit.point.x, hit.point.y, hit.point.z, 3);
+      const a = hit.a, dmg = hit.head ? 9 : seaGun ? 2 : 1;
+      if (!seaGun || hit.point.y > -0.3) fx.splash(hit.point.x, hit.point.y, hit.point.z, 3);
       const fell = animals.hurt(a, dmg);
       if (fell) progress.toast('Hunting', hit.head ? tt('A clean shot · {animal}', { animal: tt(a.sp.name) }) : tt('Hit · {animal} is down', { animal: tt(a.sp.name) }),
-        tt('{m} m · walk up to it to dress it', { m: Math.round(hit.dist) }));
-      else progress.toast('Hunting', tt('Hit · it is still on its feet'), a.sp.predator ? tt('And it is coming for you') : tt('Another shot, quickly'));
-    } else if (ground) {
+        seaGun ? tt('{m} m · swim up to it to dress it', { m: Math.round(hit.dist) }) : tt('{m} m · walk up to it to dress it', { m: Math.round(hit.dist) }));
+      else progress.toast('Hunting', seaGun ? tt('Hit · it is still swimming') : tt('Hit · it is still on its feet'), a.sp.predator ? tt('And it is coming for you') : tt('Another shot, quickly'));
+    } else if (ground && !seaGun) {
       fx.smoke(ground.x, ground.y + 0.1, ground.z, 4, 0xb8a888);
     }
   }
+  /** the spear out and the line reeled back in */
+  function flightStep(dt) {
+    if (!flight) { spear.visible = line.visible = false; return; }
+    flight.t += dt;
+    const out = Math.min(1, flight.t / flight.dur);
+    const k = flight.t <= flight.dur ? out : Math.max(0, 1 - (flight.t - flight.dur - 0.25) / 0.6); // a moment there, then back in
+    const p = spear.position.copy(flight.from).lerp(flight.to, k);
+    spear.lookAt(p.x + (flight.to.x - flight.from.x), p.y + (flight.to.y - flight.from.y), p.z + (flight.to.z - flight.from.z));
+    const a = lineGeo.attributes.position;
+    a.setXYZ(0, flight.from.x, flight.from.y - 0.08, flight.from.z); a.setXYZ(1, p.x, p.y, p.z); a.needsUpdate = true;
+    spear.visible = line.visible = true;
+    if (flight.t > flight.dur + 0.85) flight = null;
+  }
 
   function canAim() {
-    return has() && lvlOk() && !!zone && !down && !P.swim && !P.riding && P.grounded !== false && !tour.active;
+    if (!has() || !lvlOk() || down || P.riding || tour.active) return false;
+    if (atSea()) return true; // the harpoon: anywhere in the sea
+    return !!zone && !P.swim && P.grounded !== false;
   }
 
   /* ---------- dressing what you shot ---------- */
   function butcher(a) {
     if (!a) return false;
     const ok = work.start({
-      label: tt('Dressing the {animal}', { animal: tt(a.sp.name).toLowerCase() }), secs: a.kind === 'rabbit' ? 1.4 : 2.6,
+      label: tt('Dressing the {animal}', { animal: tt(a.sp.name).toLowerCase() }), secs: a.kind === 'rabbit' || a.len < 0.7 ? 1.4 : 2.6,
       done: () => {
         const got = animals.butcher(a); if (!got) return;
         const bits = [];
-        for (const id of ['meat', 'hide', 'antler', 'crocHide', 'crocMeat', 'feather']) if (got[id]) { if (progress.addItem(id, got[id])) bits.push(`${tt(onChange.itemName(id))} +${got[id]}`); else bits.push(tt('No room for the {item}', { item: tt(onChange.itemName(id)).toLowerCase() })); }
+        for (const id of ['meat', 'hide', 'antler', 'crocHide', 'crocMeat', 'feather', 'seafood', 'sharkTooth']) if (got[id]) { if (progress.addItem(id, got[id])) bits.push(`${tt(onChange.itemName(id))} +${got[id]}`); else bits.push(tt('No room for the {item}', { item: tt(onChange.itemName(id)).toLowerCase() })); }
         progress.gain(got.xp);
         progress.toast('Hunting', tt('{animal} dressed', { animal: tt(a.sp.name) }), `${bits.join(' · ')} · +${got.xp} XP`);
         onChange && onChange.refresh();
@@ -303,7 +370,7 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
       aimDir(dir);
       camera.position.set(P.x + Math.sin(yaw) * 0.25, P.y + EYE, P.z + Math.cos(yaw) * 0.25);
       camera.lookAt(camera.position.x + dir.x, camera.position.y + dir.y, camera.position.z + dir.z);
-      camera.fov = fov0 / ZOOM; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+      camera.fov = fov0 / (seaGun ? HARPOON.zoom : ZOOM); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
     },
     /** the yaw the third-person camera should take when the scope comes down */
     get camYaw() { return yaw - Math.PI; },
@@ -331,12 +398,16 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
         zone = inside;
         if (zone && zoneSaid !== zone.key) {
           zoneSaid = zone.key;
-          progress.toast('Hunting ground', tt(zone.name), has() ? tt('Wolves and bears hunt here too · raise the scope with Aim') : tt('Wolves and bears hunt here · a rifle would help'));
+          if (zone.kind === 'sea') progress.toast('Hunting ground', tt(zone.name), tt('Sharks hunt these waters · get out of the water, or raise the harpoon gun with Aim'));
+          else progress.toast('Hunting ground', tt(zone.name), has() ? tt('Wolves and bears hunt here too · raise the scope with Aim') : tt('Wolves and bears hunt here · a rifle would help'));
         }
-        if (!zone) { zoneSaid = null; if (scoped) leaveScope(); }
+        if (!zone) zoneSaid = null;
         hud(); onChange && onChange.refresh();
       }
-      if (hero && hero.holdRight) hero.holdRight(has() && zone && !scoped && !down ? rifle : null); // in hand only in a hunting ground
+      if (scoped && (seaGun ? !atSea() : !zone)) leaveScope(); // out of the ground (or out of the sea) the scope comes down
+      // in hand only in a hunting ground (the rifle), or in the sea (the harpoon gun)
+      if (hero && hero.holdRight) { const gun = atSea() ? harpoon : zone ? rifle : null; hero.holdRight(has() && lvlOk() && gun && !scoped && !down ? gun : null); }
+      flightStep(dt);
       // healing, once left alone and out of their ground
       if (!down && hp < MAX_HP && !zone && now - lastHurt > REGEN_WAIT) setHp(hp + REGEN * dt);
       shake = Math.max(0, shake - dt * 0.6);
@@ -367,15 +438,21 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
     /** a wolf or a bear has seen you and is closing in: a growl, and (now and then) a word on what to do */
     notice(a) {
       if (!a) return;
-      growlSound(a.kind === 'bear' || a.kind === 'croc');
+      if (a.kind !== 'shark') growlSound(a.kind === 'bear' || a.kind === 'croc'); // (a shark comes without a sound)
       const now = performance.now() / 1000;
       if (now - noticeSaid < 25) return;
       noticeSaid = now;
       const lantern = a.kind === 'wolf' && crafting && crafting.has && crafting.has('lantern');
       if (a.kind === 'croc') { progress.toast('Hunting', tt('A crocodile is coming out of the water'), tt('Get away from the water, or raise the scope')); return; }
+      if (a.kind === 'shark') { progress.toast('Hunting', tt('A shark is circling you'), tt('Get out of the water, or raise the harpoon gun')); return; }
       progress.toast('Hunting', tt(a.kind === 'bear' ? 'A bear has seen you' : 'A wolf has seen you'),
         lantern ? tt('Light your lantern and wolves keep off') : tt('Raise the scope before it closes in'));
     },
-    rifle,
+    rifle, harpoon,
+    /** how far off the reticle rests (m, as the read-out shows it) */
+    get range() { return range; },
+    /** the scope that is up is the harpoon gun's */
+    get seaGun() { return scoped && seaGun; },
+    atSea,
   };
 }

@@ -85,6 +85,12 @@ import { createAnimals } from './animals.js';
 import { createSwampLife, joinWild } from './swampLife.js';
 import { nearestZone, zoneAt } from './zones.js';
 import { createHunting } from './hunting.js';
+import { createOcean } from './ocean.js';
+import { createUnderwater } from './underwater.js';
+import { createDive } from './dive.js';
+import { createSeaModels } from './seaModels.js';
+import { createSeaFlora } from './seaFlora.js';
+import { createSeaLife } from './seaLife.js';
 import { createRadio } from './radio.js';
 import { createCoffee } from './coffee.js';
 import { createHomes, TIERS, costText, tierCost, PLOT_R, FREE_BUILD } from './homes.js';
@@ -160,6 +166,9 @@ function autoRes(now) {
 }
 
 const env = createEnvironment(scene);
+// the sea: its waves and spray (ocean.js), and how it all looks from under it (underwater.js)
+const ocean = createOcean(env, scene);
+const underwater = createUnderwater(scene, env, post, ocean);
 const world = new ChunkManager(scene);
 const DEBUG = new URLSearchParams(location.search); // testing aid: ?at=x,z  &t=0..1 (clock)  &w=weather  &net=local (tabs see each other)  &as=<id> (stand in for an account)
 const NET_LOCAL = DEBUG.get('net') === 'local';
@@ -347,7 +356,7 @@ const map = createMap(progress, () => P, {
   getHomes: () => homes.list(), // your house and igloo (and everyone else's about)
   getSpotted: () => lookouts.spottedFires,
   getOnline: () => net.onlinePeers,
-  getGame: () => (hunting.zone ? wild.list : []), // in a hunting ground the radar picks out the game round you
+  getGame: () => (hunting.zone ? wild.list.filter((a) => !a.sp.safe) : []), // in a hunting ground the radar picks out the game round you (at sea: not what the harpoon leaves alone)
   radarZoom: () => (hunting.zone ? 2.5 : 1),
   getHubs: () => meetingCamps(),
   getVisits: () => visitsToday,
@@ -423,7 +432,7 @@ function readLetter({ from = '', note = '', orig = '', sea = false, id = null, o
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt), onLetter: (o) => readLetter(o) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { ocean, underwater, dive, seaLife, seaFlora, seaModels, seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); diary.note('fish', tt(species)); },
@@ -604,10 +613,14 @@ const tour = createTour({
 // wild animals, the hunting grounds and the rifle (animals.js, zones.js, hunting.js)
 const animals = createAnimals(scene);
 const swampLife = createSwampLife(scene); // the swamps' crocodiles, herons and cranes
-const wild = joinWild(animals, swampLife); // (the rifle and the health see both as one)
+// the sea's floor and what lives in it (seaFlora.js, seaLife.js; the scans are fetched only once the sea is near)
+const seaModels = createSeaModels();
+const seaFlora = createSeaFlora(scene, seaModels);
+const seaLife = createSeaLife(scene, seaModels, ocean);
+const wild = joinWild(joinWild(animals, swampLife), seaLife); // (the rifle, the harpoon and the health see them all as one)
 const animalView = { x: 0, z: 1 }, lookV = new THREE.Vector3(); // where the camera looks, level (game comes in out of shot)
 const hunting = createHunting({
-  P, progress, animals: wild, hero, fx, work, crafting, tour,
+  P, progress, animals: wild, hero, fx, work, crafting, tour, scene,
   onRespawn: (spot) => {
     if (vehicles.riding) vehicles.dismount();
     if (raft.aboard) raft.stepOff();
@@ -617,6 +630,12 @@ const hunting = createHunting({
   onChange: { itemName: (id) => (ITEMS[id] ? ITEMS[id].name : id), refresh: () => { inventory.refresh(); refreshContext(); } },
 });
 vehicles.setGate((x, z) => hunting.gate(x, z));
+// diving under the sea, the breath it takes, and coming to on the shore when it runs out (dive.js)
+const dive = createDive({
+  P, progress, tt, sfx, buzz: (k) => buzz(k), heightAt: (x, z) => ocean.heightAt(x, z),
+  splash: (x, z) => ocean.spray(x, 0.1, z, 16, 3, 0.5),
+  onFaint: (spot) => { if (hunting.scoped) hunting.leaveScope(); placeAt(spot.x, spot.z, spot.face); refreshContext(); },
+});
 vehicles.setIndoors(() => indoorsNow()); // (no ride called up inside a home)
 // message bottles by the sea (bottles.js), and the feedback box's paper plane (feedback.js)
 const bottles = createBottles({ scene, camera, P, progress, fx, models, db: wdb, hero, read: (o) => { if (!o.sea) diary.note('bottle'); readLetter(o); }, tt, name: myName,
@@ -730,6 +749,7 @@ const input = createInput({
   onJump() {
     if (driverView.locked || feedback.active || bottles.busy || decor.on || decorFade) return;
     if (tour.blocking || !tour.allows('jump') || hunting.scoped || hunting.down) return;
+    if (P.dive || dive.fainting) return; // under the sea the button is Up, held (dive.js)
     if (work.busy) return work.cancel('Stopped by hand');
     if (grapple.busy) { grapple.release(4); return; } // on the wire: Jump lets go, with a little spring
     if (!P.grounded && canGlide()) { glider.deploy(); refreshContext(); return; } // in the air, high enough: open the wing
@@ -920,6 +940,13 @@ function refreshContext() {
     mode = 'board'; label = k === 'raft' ? tt('Board the raft') : tt('Board the {boat}', { boat: tt(BOATS[k].name).toLowerCase() });
   }
   else if (seasons.party && seasons.party.seated) { mode = 'benchUp'; label = tt('Stand up'); } // on a plaza's bench
+  else if (P.swim && !actions.busy) { // in the water: dive under (in the sea), come back up, dress what the harpoon took
+    nearCarcass = wild.nearestCarcass(P.x, P.z, 2.8);
+    if (nearCarcass) { mode = 'butcher'; label = tt('Dress the {animal}', { animal: tt(nearCarcass.sp.name).toLowerCase() }); }
+    else if (P.dive) { mode = 'surface'; label = tt('Surface'); }
+    else if (dive.canDive()) { mode = 'dive'; label = tt('Dive'); }
+    if (hunting.canAim() && mode !== 'butcher') { if (mode) { alt = 'aim'; altLabel = tt('Aim the harpoon'); } else { mode = 'aim'; label = tt('Aim the harpoon'); } } // (by a catch: Dress, and Aim in its menu)
+  }
   else if (actions.sitting) { /* by the fire: what you can do is all in Make (it pulses while you sit); the stick stands you up */ }
   else if (homes.busy) { /* raising a step of the house (the gauge has its own Stop), or resting at home */ }
   else if (!actions.busy && !props.busy && !mines.busy && !ruins.busy && !P.swim) {
@@ -1047,6 +1074,8 @@ function doContext(e, which = ctxBtn) {
   if (mode === 'cabinUse') { emotes.stop(); homes.cabin.use(homes.cabin.inside); refreshContext(); return; }
   if (mode === 'glide') { glider.deploy(); refreshContext(); return; }
   if (mode === 'aim') { emotes.stop(); hunting.enterScope(cam.yaw); refreshContext(); return; }
+  if (mode === 'dive') { dive.start(); refreshContext(); return; }
+  if (mode === 'surface') { dive.surface(); refreshContext(); return; }
   if (mode === 'butcher' && nearCarcass) { hunting.butcher(nearCarcass); refreshContext(); return; }
   if (mode === 'stepOff') raft.stepOff();
   else if (mode === 'closelook') camp.stopLooking();
@@ -1081,7 +1110,7 @@ function menuItems() {
   if (actions.sitting) {
     const f = actions.fire, fish = Object.keys(SPECIES).some((id) => progress.count('fish_' + id) > 0);
     items.push(['cook', tt('Cook a fish'), fish ? tt('Eat it for a speed boost') : tt('No fish in your bag'), !fish || !fires.isLit(f)]);
-    { const nm = progress.count('meat') + progress.count('crocMeat');
+    { const nm = progress.count('meat') + progress.count('crocMeat') + progress.count('seafood');
       items.push(['meat', tt('Roast meat'), nm ? tt('Heals you · {n} in your bag', { n: nm }) : tt('Hunt in a hunting ground for meat'), !nm || !fires.isLit(f)]); }
     items.push(['coffee', tt('Hand-drip coffee'), fires.isLit(f) ? tt('Brew a cup · quicker feet, steadier aim') : tt('The fire is out'), !fires.isLit(f)]);
     const away = myCamps.filter((c) => Math.hypot(c.x - f.x, c.z - f.z) > 20);
@@ -1623,7 +1652,7 @@ function roastPick() {
     .sort((a, b) => RARITY_ORDER[SPECIES[a].rarity] - RARITY_ORDER[SPECIES[b].rarity] || progress.count('fish_' + b) - progress.count('fish_' + a))[0] || null;
 }
 function cook(species) {
-  const meat = species === 'meat', sp = SPECIES[species], meatId = progress.count('meat') ? 'meat' : 'crocMeat'; // (a crocodile's roasts the same)
+  const meat = species === 'meat', sp = SPECIES[species], meatId = progress.count('meat') ? 'meat' : progress.count('crocMeat') ? 'crocMeat' : 'seafood'; // (a crocodile's roasts the same, and the sea's)
   if ((!sp && !meat) || !actions.sitting || !fires.isLit(actions.fire)) { progress.toast('Cooking', tt('You need a lit campfire'), tt('Sit down by one first')); return; }
   if (roasting || progress.count(meat ? meatId : 'fish_' + species) < 1) return;
   inventory.close();
@@ -1645,7 +1674,7 @@ function roastStep() {
   const id = roasting.species, sp = SPECIES[id];
   stopRoast();
   if (id === 'meat') { // meat off the fire: it heals
-    if (!progress.takeItem('meat', 1) && !progress.takeItem('crocMeat', 1)) return;
+    if (!progress.takeItem('meat', 1) && !progress.takeItem('crocMeat', 1) && !progress.takeItem('seafood', 1)) return;
     hunting.heal(60);
     progress.addBuff('speed', 0.08, 120);
     progress.toast('Cooked', tt('Roast meat'), tt('Health +60 · a little quicker on your feet for 2 min'));
@@ -2413,7 +2442,7 @@ function step(now) {
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
   if (actions.sitting && inp.mag > 0.35 && !coffee.active && !drinking.on && !feedback.active) { stopRoast(); actions.endCamp(); setMenu(false); refreshContext(); } // walking off: up from the fire
   const benchSeated = !!(seasons.party && seasons.party.seated);
-  const frozen = benchSeated || tour.blocking || feedback.active || bottles.busy || bottles.writing || hunting.scoped || hunting.down || lookouts.holding || homes.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || homes.busy || iglooGame.active || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
+  const frozen = benchSeated || tour.blocking || feedback.active || bottles.busy || bottles.writing || hunting.scoped || hunting.down || lookouts.holding || homes.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || homes.busy || iglooGame.active || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding || dive.fainting;
   let mag = frozen ? 0 : inp.mag;
   // the stick's frame: the camera's when you press it, then held for as long as you keep it down
   driverView.check();
@@ -2452,6 +2481,8 @@ function step(now) {
     P.face += d * Math.min(1, dt * 12);
   }
   if (actions.busy) { P.vx *= 0.8; P.vz *= 0.8; }
+  P.surf = ocean.heightAt(P.x, P.z); // a swimmer rides the waves (physics.js)
+  dive.update(dt, inp, cam.pitch, frozen); // under the sea: up and down, and the breath (dive.js)
   const wasSwim = P.swim;
   const perks = progress.perks;
   // a swamp underfoot: slow going through the mud and the reeds, slower still wading its pools (a boat goes as ever)
@@ -2569,7 +2600,8 @@ function step(now) {
     cam.cur += (camWant - cam.cur) * (iglooSnap ? 1 : Math.min(1, dt * 10)); iglooSnap = false; // (behind the dark: there at once)
     if (homes.inIgloo && !homes.inCabin && camWant < cam.cur) cam.cur = camWant; // (in an igloo's snow walls: never a frame inside them)
     const cx = P.x + ox * cam.cur, cz = P.z + oz * cam.cur;
-    const cy = Math.max(Math.min(headY + oy * cam.cur, homes.roomCeil(cx, cz)), Math.max(sample(cx, cz).h, 0) + 0.6);
+    let cy = Math.max(Math.min(headY + oy * cam.cur, homes.roomCeil(cx, cz)), (P.dive ? sample(cx, cz).h + 0.5 : Math.max(sample(cx, cz).h, 0) + 0.6));
+    if (P.dive && headY < -0.9) cy = Math.min(cy, ocean.heightAt(cx, cz) - 0.3); // under the sea: the eye stays under with the diver
     camera.position.set(cx, cy, cz);
     drinkV.set(P.x, headY + Math.tan(up * 1.15) * cam.cur, P.z);
     drinkCam(camera.position, drinkV); // drinking a cup by the fire: in close
@@ -2630,6 +2662,21 @@ function step(now) {
   const sky = weather.last = weather.update(dt, camera, bio, env.light, standY, indoors);
   env.follow(worldTime()); // one shared clock for every player
   env.update(dt, now, P.x, P.z, P.y, camera, bio, sky);
+  // the sea: the swell and its spray, then the look under it (after the sky has set its own fog), the floor's plants
+  // and what lives there
+  ocean.calm(raft.aboard || vehicles.riding ? P.x : null, P.z); // (a boat under you: the waves keep out of its deck)
+  ocean.update(dt, now, camera, sky);
+  ocean.tick(dt, env.light);
+  underwater.update(dt, now, camera, env.light, hunting.scoped ? Math.max(4, hunting.range || 15) : Math.max(2, camera.position.distanceTo(focusV.set(P.x, P.y + 1, P.z)))); // (the soft focus: on the diver, or through the scope on what it rests on)
+  { const seaOn = ocean.seaNear > 0.02;
+    seaFlora.update(P.x, P.z, seaOn, env.light.night);
+    const here = sample(P.x, P.z), seaZn = zoneAt(P.x, P.z);
+    seaLife.update(dt, now, P.x, P.z, {
+      py: P.y, swimming: P.swim && !P.dive, diving: !!P.dive, atSea: (P.swim || raft.aboard) && biome(here) === 'sea',
+      inSeaZone: seaZn && seaZn.kind === 'sea' && progress.state.lvl >= 6 ? seaZn : null, harpoon: hunting.has() && progress.state.lvl >= 6,
+      down: hunting.down || tour.active, onBite: hunting.bite, onNotice: hunting.notice,
+      onSting: () => { progress.toast('Diving', tt('A jellyfish stung you'), tt('Keep clear of their trailing threads')); buzz('light'); if (seaZn && seaZn.kind === 'sea') hunting.bite(4, null); },
+    }, seaOn); }
   ambience.update(dt, now, camera, P.x, standY, P.z, bio, env.light, sky, env.sun);
   fish.update(dt, P);
   fires.setNight(env.light.night);
@@ -2660,7 +2707,7 @@ function step(now) {
   if (!coffee.active && !iglooGame.active) { draw(now); diary.afterDraw(renderer.domElement); } // brewing, stacking an igloo: they draw their own scene; the world's last frame waits behind
 }
 
-const decorAt = new THREE.Vector3();
+const decorAt = new THREE.Vector3(), focusV = new THREE.Vector3();
 const BAG_PARTS = ['pack', 'straps', 'vest', 'sling', 'slingStrap']; let bagOff = false;
 let socialT = 0, hudT = 0, radarT = 0, placeView = 0, iglooView = 0, iglooWant = false, iglooFade = -1, iglooSnap = false, roomWide = false;
 /** the dark you pass through at an igloo's door (over the world, under the controls) */

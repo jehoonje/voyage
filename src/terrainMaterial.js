@@ -11,7 +11,7 @@ import { ATMOS } from './atmos.js';
 
 const FRAG_HEAD = /* glsl */ `
 varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD;
-uniform float uTime, uWet, uSnowfall;
+uniform float uTime, uWet, uSnowfall, uUnder;
 float h21(vec2 i){ i = mod(i, 289.); return fract(sin(i.x*12.9898 + i.y*78.233)*43758.5453); }
 float vn(vec2 p){
   vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
@@ -88,9 +88,9 @@ float tBump = 0.;
   float depth = -vWP.y;
   if (depth > -.25) {
     float d = max(depth, 0.);
-    vec3 shallow = mix(diffuseColor.rgb, vec3(.5, .86, .8), .45) * vec3(.85, 1., .97);
-    vec3 floorC = mix(shallow, vec3(.05, .26, .36), smoothstep(.4, 7., d));
-    floorC = mix(floorC, vec3(.02, .1, .2), smoothstep(7., 20., d));
+    vec3 shallow = mix(diffuseColor.rgb, vec3(.5, .86, .8), .45 * (1. - uUnder * .85)) * mix(vec3(.85, 1., .97), vec3(.92), uUnder); // (from down there: the sand's own colour)
+    vec3 floorC = mix(shallow, vec3(.05, .26, .36), smoothstep(.4, 7., d) * (1. - uUnder * .55));
+    floorC = mix(floorC, vec3(.02, .1, .2), smoothstep(7., 20., d) * (1. - uUnder * .8)); // (seen from down there, the water between does the darkening: underwater.js)
     // two drifting layers of thin, bright light lines (like sun through ripples)
     float caust = 0.;
     for (int i = 0; i < 2; i++) {
@@ -99,7 +99,7 @@ float tBump = 0.;
       float cs = abs(sin(q.x * 2.1 + sin(q.y * 1.7 + uTime * .6 * sp) * 1.6) + sin(q.y * 2.4 + sin(q.x * 1.9 - uTime * .5) * 1.6));
       caust += pow(1. - smoothstep(0., .28, cs), 3.) * (i == 0 ? .7 : .45);
     }
-    floorC += vec3(.6, .85, .78) * caust * (1. - smoothstep(.2, 5., d)) * fade * .7;
+    floorC += vec3(.6, .85, .78) * caust * (1. - smoothstep(.2, mix(5., 18., uUnder), d)) * fade * mix(.7, .32, uUnder);
     diffuseColor.rgb = mix(diffuseColor.rgb, floorC, smoothstep(-.25, .25, depth));
     // surf: foam lines washing up and drawing back along the waterline
     float wave = sin(dot(p, vec2(.07, .05)) * 6. - uTime * 1.3 + vn(p * .3) * 3.);
@@ -113,7 +113,7 @@ float tBump = 0.;
 export function createTerrainMaterial() {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow });
+    Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow, uUnder: ATMOS.under });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aW; attribute float aD; varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = transformed; vNy = objectNormal.y; vDist = -mvPosition.z; vW = aW; vD = aD;');

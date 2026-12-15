@@ -61,6 +61,7 @@
     </div>
     <div id="buffs" aria-live="polite"></div>
     <div id="hp" hidden><span class="hp-k" data-i18n>Health</span><div class="hp-bar"><i id="hpBar"></i></div><b id="hpTxt">100</b></div>
+    <div id="breath" hidden><span class="hp-k" data-i18n>Breath</span><div class="hp-bar"><i id="breathBar"></i></div><b id="breathTxt">40</b></div>
   </div>
   <!-- top-right: the clock, your level and how much of the continent you have walked -->
   <div id="stats" class="hud">
@@ -227,6 +228,7 @@
   <button id="hookBtn" class="hud act-btn" type="button" aria-label="Grapple" hidden><svg class="hk-hook" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M12 12c-3.5 0-5.5 2.4-5.5 5 0 1.6 1 3 2.6 3M12 12c3.5 0 5.5 2.4 5.5 5 0 1.6-1 3-2.6 3M9.3 5.7L12 3l2.7 2.7"/></svg><svg class="hk-drop" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v13M6.5 11.5L12 17l5.5-5.5M6 20.5h12"/></svg></button>
   <div id="daze" aria-hidden="true"></div>
   <button id="jumpBtn" class="hud act-btn" data-i18n>Jump</button>
+  <button id="diveDown" class="hud act-btn" type="button" data-i18n>Down</button>
   <button id="lightBtn" class="hud act-btn" aria-pressed="false" data-i18n>Lights</button>
   <button id="actFold" class="hud" type="button" aria-expanded="true" aria-label="Hide Ride, Emote and Make" data-i18n-aria><i aria-hidden="true"></i><span aria-hidden="true"><b></b><b></b><b></b></span></button>
   <button id="campBtn" class="hud act-btn sm" aria-expanded="false" aria-controls="campMenu" data-i18n>Make</button>
@@ -279,7 +281,8 @@
         <circle r="1.1" fill="#d23a2a"/></svg>
     </div>
     <div class="sc-read"><b id="scRange">— m</b><span id="scTarget"></span></div>
-    <div class="sc-reload" data-i18n>Working the bolt…</div>
+    <div class="sc-reload sc-bolt" data-i18n>Working the bolt…</div>
+    <div class="sc-reload sc-spear" data-i18n>Reeling in the spear…</div>
     <button id="scExit" type="button" class="sc-exit"><span data-i18n>Lower</span></button>
     <button id="scBreath" type="button" class="sc-breath"><span data-i18n>Hold breath</span><i class="sc-bb"><i id="scBreathBar"></i></i></button>
     <button id="scFire" type="button" class="sc-fire" data-i18n>Fire</button>
