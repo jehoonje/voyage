@@ -6,12 +6,16 @@
 import { sample, biome } from './world.js';
 import { hash2 } from './noise.js';
 import { meetingCamps } from './hubs.js';
+import { swampField } from './swamp.js';
 
 export const HUNT_LVL = 6;
 export const ZONE_GRID = 1500;
 const MARGIN = 360, PLAZA_CLEAR = 750;
 const NAMES = ['Wolf Hollow', 'Bear Ridge', 'Howling Dell', 'Grey Woods', 'Thornback Wilds', 'Fang Valley', 'Blackwood', 'Hunter’s Reach'];
 const DRY = new Set(['meadow', 'forest', 'jungle', 'mountain', 'beach', 'desert', 'snow']);
+/** the swamps' dangerous corners (swamp.js, 20 km out and beyond): crocodiles lie in the pools, herons wade the
+ *  shallows (swampLife.js). The same rules as any hunting ground: Lv.6 to go in, and you can be hurt there. */
+const SWAMP_NAMES = ['Gator Mire', 'Crocodile Fen', 'Black Bog', 'Heron Marsh', 'Jaws Slough', 'Sunken Wood'];
 
 const cache = new Map();
 /** the hunting ground of grid cell (i, j), or null: { key, x, z, r, name } */
@@ -25,6 +29,8 @@ export function zoneOf(i, j) {
     const r = 170 + hash2(i - 8, j + 21) * 130;
     if (land(x, zz, r) && meetingCamps().every((h) => Math.hypot(h.x - x, h.z - zz) > PLAZA_CLEAR + r)) {
       z = { key, x, z: zz, r, name: NAMES[Math.floor(hash2(i + 41, j - 3) * NAMES.length)] };
+    } else if (swampField(x, zz) > 0 && boggy(x, zz, r * 0.8)) {
+      z = { key, x, z: zz, r: r * 0.8, kind: 'swamp', name: SWAMP_NAMES[Math.floor(hash2(i + 41, j - 3) * SWAMP_NAMES.length)] };
     }
   }
   cache.set(key, z);
@@ -39,6 +45,20 @@ function land(x, z, r) {
     for (const f of [0.45, 0.85]) { const s = sample(x + Math.sin(a) * r * f, z + Math.cos(a) * r * f); if (s.h > 0.6 && DRY.has(biome(s))) dry++; }
   }
   return dry >= 18;
+}
+
+/** most of the circle is swamp, with open water in it (where the crocodiles lie) */
+function boggy(x, z, r) {
+  let sw = 0, wet = 0;
+  for (let k = 0; k < 12; k++) {
+    const a = k * Math.PI / 6;
+    for (const f of [0, 0.45, 0.85]) {
+      const s = sample(x + Math.sin(a) * r * f, z + Math.cos(a) * r * f);
+      if (s.swamp > 0.5) sw++;
+      if (s.swamp > 0.5 && s.h < -0.3) wet++;
+    }
+  }
+  return sw >= 26 && wet >= 4;
 }
 
 /** every hunting ground whose edge comes within d of (x, z) */

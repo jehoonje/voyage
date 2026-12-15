@@ -81,6 +81,7 @@ import { createFeedback } from './feedback.js';
 import { createBumps } from './bumps.js';
 import { createWatcher } from './watcher.js';
 import { createAnimals } from './animals.js';
+import { createSwampLife, joinWild } from './swampLife.js';
 import { nearestZone, zoneAt } from './zones.js';
 import { createHunting } from './hunting.js';
 import { createRadio } from './radio.js';
@@ -344,7 +345,7 @@ const map = createMap(progress, () => P, {
   getHomes: () => homes.list(), // your house and igloo (and everyone else's about)
   getSpotted: () => lookouts.spottedFires,
   getOnline: () => net.onlinePeers,
-  getGame: () => (hunting.zone ? animals.list : []), // in a hunting ground the radar picks out the game round you
+  getGame: () => (hunting.zone ? wild.list : []), // in a hunting ground the radar picks out the game round you
   radarZoom: () => (hunting.zone ? 2.5 : 1),
   getHubs: () => meetingCamps(),
   getVisits: () => visitsToday,
@@ -420,7 +421,7 @@ function readLetter({ from = '', note = '', orig = '', sea = false, id = null, o
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt), onLetter: (o) => readLetter(o) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { seasons, wonders, flora, swampWater, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); diary.note('fish', tt(species)); },
@@ -592,9 +593,11 @@ const tour = createTour({
 });
 // wild animals, the hunting grounds and the rifle (animals.js, zones.js, hunting.js)
 const animals = createAnimals(scene);
+const swampLife = createSwampLife(scene); // the swamps' crocodiles, herons and cranes
+const wild = joinWild(animals, swampLife); // (the rifle and the health see both as one)
 const animalView = { x: 0, z: 1 }, lookV = new THREE.Vector3(); // where the camera looks, level (game comes in out of shot)
 const hunting = createHunting({
-  P, progress, animals, hero, fx, work, crafting, tour,
+  P, progress, animals: wild, hero, fx, work, crafting, tour,
   onRespawn: (spot) => {
     if (vehicles.riding) vehicles.dismount();
     if (raft.aboard) raft.stepOff();
@@ -915,7 +918,7 @@ function refreshContext() {
     nearRune = ruins.nearest(P.x, P.z, 2.7, P.face);
     const theScope = camp.nearScope(2.1), theTent = camp.nearTent(2.4);
     nearLook = lookouts.nearest();
-    nearCarcass = animals.nearestCarcass(P.x, P.z, 2.8);
+    nearCarcass = wild.nearestCarcass(P.x, P.z, 2.8);
     const bottleHere = bottles.near();
     if (nearCarcass) { mode = 'butcher'; label = tt('Dress the {animal}', { animal: tt(nearCarcass.sp.name).toLowerCase() }); }
     else if (bottleHere) { mode = 'bottleOpen'; label = tt('Open the bottle'); }
@@ -2367,7 +2370,7 @@ function step(now) {
   // a swamp underfoot: slow going through the mud and the reeds, slower still wading its pools (a boat goes as ever)
   { const ss = sample(P.x, P.z), sw = biome(ss) === 'swamp' ? (ss.h < -0.15 ? SWAMP_WADE : SWAMP_MUD) : 1;
     mire += (sw - mire) * Math.min(1, dt * 3); }
-  P.pace = paceFor(progress.state.lvl) * (1 + progress.buff('speed').k) * crafting.bonus('boots') * falls.pace * mire; // (dazed after a hard landing: slow, coming back)
+  P.pace = paceFor(progress.state.lvl) * (1 + progress.buff('speed').k) * crafting.bonus('boots') * mire * falls.pace; // (dazed after a hard landing: slow, coming back)
   // snow underfoot: slippery on a slope until you've earned crampons (several snowfields found)
   P.grip = biome(sample(P.x, P.z)) === 'snow' && winterAt(P.x, P.z) < 0.5 ? (progress.crampons ? 'spikes' : 'slick') : null; // a snowy meadow isn't an icy peak
   P.runPace = runPaceFor(store.mode === 'account' ? store.uid : null, perks.run, P.swim); P.swimPace = perks.swim; // the admin runs twice as fast
@@ -2519,10 +2522,11 @@ function step(now) {
   lightWarmer.tick(dt);
   camera.getWorldDirection(lookV);
   { const l = Math.hypot(lookV.x, lookV.z) || 1; animalView.x = lookV.x / l; animalView.z = lookV.z / l; }
-  animals.update(dt, now, P.x, P.z, {
+  { const wctx = {
     running: inp.run && inp.mag > 0.5, riding: vehicles.riding || raft.aboard || glider.active, swimming: P.swim, down: hunting.down || tour.active,
     onBite: hunting.bite, onNotice: hunting.notice, view: animalView, fogFar: scene.fog ? scene.fog.far : 0, lamp: lamp.k > 0.2,
-  });
+  };
+    animals.update(dt, now, P.x, P.z, wctx); swampLife.update(dt, now, P.x, P.z, wctx); }
   hunting.update(dt);
   radio.update();
   trade.update(dt);

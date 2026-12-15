@@ -143,7 +143,7 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
     if (down || tour.active) return;
     lastHurt = performance.now() / 1000;
     shake = Math.min(1, shake + dmg / 30);
-    biteSound(a && a.kind === 'bear');
+    biteSound(a && (a.kind === 'bear' || a.kind === 'croc'));
     hurtEl.classList.remove('on'); void hurtEl.offsetWidth; hurtEl.classList.add('on');
     if (navigator.vibrate) navigator.vibrate(a && a.kind === 'bear' ? [80, 40, 120] : 60);
     // knocked back a little, away from the jaws
@@ -367,11 +367,12 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
     /** a wolf or a bear has seen you and is closing in: a growl, and (now and then) a word on what to do */
     notice(a) {
       if (!a) return;
-      growlSound(a.kind === 'bear');
+      growlSound(a.kind === 'bear' || a.kind === 'croc');
       const now = performance.now() / 1000;
       if (now - noticeSaid < 25) return;
       noticeSaid = now;
       const lantern = a.kind === 'wolf' && crafting && crafting.has && crafting.has('lantern');
+      if (a.kind === 'croc') { progress.toast('Hunting', tt('A crocodile is coming out of the water'), tt('Get away from the water, or raise the scope')); return; }
       progress.toast('Hunting', tt(a.kind === 'bear' ? 'A bear has seen you' : 'A wolf has seen you'),
         lantern ? tt('Light your lantern and wolves keep off') : tt('Raise the scope before it closes in'));
     },
