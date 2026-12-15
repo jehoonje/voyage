@@ -10,7 +10,8 @@
 import fs from 'fs';
 import path from 'path';
 import { sample, biome, BIOME_NAME } from '../src/world.js';
-import { SWAMP_FROM, swampField } from '../src/swamp.js';
+import { SWAMP_FROM, swampField, inSwamp, SWAMP_MUD, SWAMP_WADE, SWAMP_WHEELS } from '../src/swamp.js';
+import { BEDS } from '../src/soundscape.js';
 import { FALLS, SALT, saltAt, fallsWater, wonderClear, floraGround } from '../src/wonders.js';
 import { FLORA_KINDS, TREE_KINDS, planFalls, planSalt, planSwampCell, SWAMP_CELL } from '../src/wonderFloraPlan.js';
 import { meetingCamps } from '../src/hubs.js';
@@ -52,6 +53,11 @@ const tr = (s) => (KO.strings || KO)[s];
   const inv = fs.readFileSync(path.join(ROOT, 'src/inventory.js'), 'utf8');
   ok('counted among the terrains to find', /TERRAINS = \[[^\]]*'swamp'/.test(inv));
 
+  // going through it, and its sound
+  ok('slow going on foot, slower wading its pools; wheels bog down', SWAMP_MUD < 0.8 && SWAMP_WADE < SWAMP_MUD && SWAMP_WHEELS < 0.8 && pts.every((p) => inSwamp(p[2])));
+  const main = fs.readFileSync(path.join(ROOT, 'src/main.js'), 'utf8'), veh = fs.readFileSync(path.join(ROOT, 'src/vehicles.js'), 'utf8');
+  ok('the walker\'s pace takes the swamp in (main.js), the scooter and buggy too but not the hovercraft or boats', /falls\.pace \* mire/.test(main) && /D\.amphibious \|\| !inSwamp/.test(veh));
+  ok('its own sound: frogs and insects by day and night, rain on still water', BEDS.swamp && ['day', 'night', 'rain'].every((k) => fs.existsSync(path.join(ROOT, 'public/assets/sfx/amb', BEDS.swamp[k] + '.mp3'))));
   // its plants
   const [x0, z0] = pts.find((p) => p[2].swamp > 0.95) || pts[0];
   const ci = Math.floor(x0 / SWAMP_CELL), cj = Math.floor(z0 / SWAMP_CELL);

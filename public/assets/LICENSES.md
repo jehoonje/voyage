@@ -153,7 +153,8 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
 - `textures/falls/` — the great falls' photographed detail, from ambientCG (https://ambientcg.com), CC0 1.0 (public
   domain), downscaled and packed for this game: `water.jpg` (ripple normal from Clay007, foam from Foam002's opacity),
   `wetrock.jpg` (Rock020), `mossrock.jpg` (Rock064), `spray.jpg` (the opacity maps of Leaking008 and Leaking001).
-- `sfx/21_splash_step_*.mp3` and `sfx/amb/falls-near.mp3`, `falls-far.mp3`, `rapids.mp3` — made for this game by its
+- `sfx/21_splash_step_*.mp3`, `sfx/amb/falls-near.mp3`, `falls-far.mp3`, `rapids.mp3` and `swamp.mp3`,
+  `swamp-night.mp3`, `swamp-rainy.mp3` — made for this game by its
   author with ElevenLabs' sound-effects generator (trimmed, levelled and looped here).
 - `models/wonder-flora.glb` and `models/swamp-flora.glb` — plants generated with TreeGen Studio
   (https://github.com/SamG-Coder/ProcThreeTree), MIT License, Copyright (c) 2026 SamG-Coder and contributors: its

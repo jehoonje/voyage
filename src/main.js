@@ -24,6 +24,7 @@ import { createSeasons } from './seasons.js';
 import { createWonders } from './wondersView.js';
 import { createWonderFlora } from './wonderFlora.js';
 import { createSwampWater } from './swampView.js';
+import { SWAMP_MUD, SWAMP_WADE } from './swamp.js';
 import { createWading } from './wading.js';
 import { createCompassView } from './compassView.js';
 import { walkOf, walkAt, walksNear, featuredWalks, WALK_KINDS } from './walks.js';
@@ -210,6 +211,7 @@ const seasons = createSeasons(scene, world, DEBUG.has('winter') ? 'winter' : DEB
 const wonders = createWonders(scene, env, weather, { renderer, camera, hero: hero.root }); // the salt flat and the great falls
 const flora = createWonderFlora(scene, world, camera); // their plants: the falls' riverside wood, the salt flat's scrub, the swamps'
 const swampWater = createSwampWater(scene); // the swamps' murky pools (swamp.js), far out
+let mire = 1; // how much a swamp slows you on foot (1: not at all), eased in and out
 const wading = createWading(scene); // splashing through shallow water
 const fx = createFx(scene);
 const fires = createCampfires(scene, fx);
@@ -2362,7 +2364,10 @@ function step(now) {
   if (actions.busy) { P.vx *= 0.8; P.vz *= 0.8; }
   const wasSwim = P.swim;
   const perks = progress.perks;
-  P.pace = paceFor(progress.state.lvl) * (1 + progress.buff('speed').k) * crafting.bonus('boots') * falls.pace; // (dazed after a hard landing: slow, coming back)
+  // a swamp underfoot: slow going through the mud and the reeds, slower still wading its pools (a boat goes as ever)
+  { const ss = sample(P.x, P.z), sw = biome(ss) === 'swamp' ? (ss.h < -0.15 ? SWAMP_WADE : SWAMP_MUD) : 1;
+    mire += (sw - mire) * Math.min(1, dt * 3); }
+  P.pace = paceFor(progress.state.lvl) * (1 + progress.buff('speed').k) * crafting.bonus('boots') * falls.pace * mire; // (dazed after a hard landing: slow, coming back)
   // snow underfoot: slippery on a slope until you've earned crampons (several snowfields found)
   P.grip = biome(sample(P.x, P.z)) === 'snow' && winterAt(P.x, P.z) < 0.5 ? (progress.crampons ? 'spikes' : 'slick') : null; // a snowy meadow isn't an icy peak
   P.runPace = runPaceFor(store.mode === 'account' ? store.uid : null, perks.run, P.swim); P.swimPace = perks.swim; // the admin runs twice as fast

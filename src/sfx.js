@@ -53,7 +53,8 @@ export const SOUNDS = {
 // the place ambiences: very soft, a bed under everything, slow to come and go
 for (const n of ['beach', 'beach-rainny', 'forest', 'forest-night', 'forest-rainy', 'grassfield', 'grassfield-night', 'grassfield-rainny',
   'desert-and-mountainpeak', 'mountainpeak-and-desert-rainny', 'river', 'river-rainny', 'waterfall', 'cave', 'storm',
-  'falls-near', 'falls-far', 'rapids']) { // (the last three: the great falls, wonders.js)
+  'falls-near', 'falls-far', 'rapids', // (the great falls, wonders.js)
+  'swamp', 'swamp-night', 'swamp-rainy']) { // (the swamps, swamp.js)
   SOUNDS['amb:' + n] = { file: 'amb/' + n + '.mp3', vol: 0.24, loop: true, lazy: true, glide: 1.6 };
 }
 const MUSIC = 0.6; // the menus' music, at full level (the tracks are mastered quiet)

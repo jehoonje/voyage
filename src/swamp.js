@@ -11,6 +11,13 @@ import { vnoise, sstep, mix } from './noise.js';
  *  it, so the swamps start at least this far from every one of them) */
 export const SWAMP_FROM = 20000;
 const START = SWAMP_FROM + 700, RAMP = 700; // m from the origin where they begin, and over which they come in fully
+/** on foot in a swamp you go at this share of your pace (main.js): the mud and reeds, and wading a pool */
+export const SWAMP_MUD = 0.62, SWAMP_WADE = 0.45;
+/** wheels in a swamp (vehicles.js): the scooter and the buggy bog down to this share of their speed (the boats and
+ *  the hovercraft go as ever) */
+export const SWAMP_WHEELS = 0.5;
+/** true where a sample of the land (world.js sample) is swamp you go slowly through: its low ground and pools */
+export const inSwamp = (s) => s.swamp > 0.5 && s.h < 3 && s.h > -1.2;
 /** the pools' surface: the world's water (world.js WATER_LEVEL) */
 export const SWAMP_WATER = 0;
 
