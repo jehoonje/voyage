@@ -61,8 +61,10 @@ void main(){
   float water = smoothstep(0., .035, m) * vFlat * step(.002, uFlood);
   float damp = smoothstep(-.14, 0., m) * vFlat * smoothstep(0., .08, uFlood + .02);
   // the dry crust: bright ridges on the white ground (the terrain draws the white itself), damp grey patches
-  vec3 col = vec3(1.) * lit * 1.55; // (as bright as the lit white ground under it, a touch more)
-  float a = ridge * .5 * (1. - damp * .6) + crack * .1;
+  // the ridges stand up a little: bright on top, a soft grey shade along their foot
+  float foot = (1. - smoothstep(.09, .26, cr.x)) * (1. - ridge) * det;
+  vec3 col = mix(vec3(.74, .76, .8) * lit, vec3(1.) * lit * 1.5, ridge / (ridge + foot * .5 + 1e-3));
+  float a = max(ridge * .5, foot * .22) * (1. - damp * .6) + crack * .08;
   col = mix(col, vec3(.62, .64, .67) * lit * (.9 + cr.y * .1), damp * (1. - water));
   a = max(a, damp * .5);
   if (water > .001) {
