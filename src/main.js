@@ -926,7 +926,7 @@ function refreshContext() {
     }
     else if ((progress.state.lvl >= FISH_LVL || tour.fishingOpen) && fishing.shallowAhead()) { mode = 'fishShallow'; label = tt('Fishing · too shallow'); }
     else if ((nearFire = fires.nearest(P.x, P.z, 2.6, true)) && nearFire.mine) { mode = 'douseNear'; label = tt('Put out the fire'); }
-    else if (seasons.party && (nearSeat = seasons.party.nearestSeat(P.x, P.z, 1.6))) { mode = 'sitBench'; label = tt('Sit on the bench'); } // a plaza's red bench
+    // (a plaza's red benches are to look at, not to sit on: no button by them)
     else if ((nearFire = fires.nearest(P.x, P.z, 2.9, true)) && nearFire.hub) { mode = 'sitFire'; label = tt('Sit by the fire'); } // a plaza's: never goes out, for everyone
     else if (nearTree) { mode = 'chop'; label = tt('Chop'); }
     else if (nearSign && nearSign.mine) { mode = 'unsign'; label = tt('Take down your sign'); }
@@ -1038,7 +1038,6 @@ function doContext(e, which = ctxBtn) {
   else if (mode === 'douseNear' && nearFire) actions.douseNear(nearFire);
   else if (mode === 'chop' && nearTree) actions.startChop(nearTree);
   else if (mode === 'sitFire') { emotes.stop(); actions.startCamp(); }
-  else if (mode === 'sitBench' && nearSeat) { emotes.stop(); seasons.party.sit(nearSeat, P); }
   else if (mode === 'benchUp') seasons.party.stand();
   else if (mode === 'use' && nearProp) props.use(nearProp);
   else if (mode === 'mine' && nearOre) mines.use(nearOre);
@@ -1495,7 +1494,7 @@ function goToFriend(id) {
 
 /* meeting camps: a fire that never goes out, a signpost, a little clearing (built as you come near) */
 let hubAt = 0, sharedSig = '';
-/* The plazas' music (plazaMusic.js): only round the meeting plazas, 30 % at the plaza, fading as you walk away;
+/* The plazas' music (plazaMusic.js): only round the meeting plazas, 3 % at the plaza, fading as you walk away;
    none during the first-visit walk (it has its own tune) or while your radio plays. */
 let plazaMusicAt = 0;
 function plazaMusicTick() {
