@@ -7,9 +7,8 @@
 // at WATER_LEVEL over ground just below it, not yet deep enough to swim), the river up on the great falls' tableland
 // and its wide pool (wonders.js fallsWater), and the salt flat while water lies on it (saltFlood).
 //
-// The water itself moves as it does round a boat (wake.js, the same ribbons, curl and spray at a walker's size): a
-// little V of ripples opening behind you and a wash in your track, water curling up round your legs, spray torn
-// off it at a run, and at each footfall a burst of spray and a ring spreading out (one instanced quad, its own pool).
+// Each footfall throws a burst of spray drawn the way a boat's spray is (wake.js's soft dashes of water, lying along
+// their flight), and a ring of broken, frothy water spreading out from the foot (one instanced quad, its own pool).
 import * as THREE from 'three';
 import { sample, WATER_LEVEL } from './world.js';
 import { fallsWater, saltAt, saltFlood } from './wonders.js';
@@ -35,21 +34,25 @@ export function waterDepth(x, z, t) {
 const RING_VERT = /* glsl */ `
 attribute vec4 aAt; attribute vec2 aSize; // xyz, the time it started; the widest it opens, how long it lasts
 uniform float uNow;
-varying vec2 vUv; varying float vAge;
+varying vec2 vUv; varying float vAge, vSeed;
 void main(){
-  vAge = (uNow - aAt.w) / aSize.y;
+  vAge = (uNow - aAt.w) / aSize.y; vSeed = fract(aAt.w * 3.7 + aAt.x * .13);
   float r = (vAge >= 0. && vAge < 1.) ? aSize.x : 0.;
   vUv = position.xz * 2.;
   vec3 p = aAt.xyz + vec3(position.x * r * 2., 0., position.z * r * 2.);
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
 }`;
 const RING_FRAG = /* glsl */ `
-uniform vec3 uLit; varying vec2 vUv; varying float vAge;
+uniform vec3 uLit; varying vec2 vUv; varying float vAge, vSeed;
 void main(){
   if (vAge < 0. || vAge >= 1.) discard;
   float r = length(vUv), at = 1. - (1. - vAge) * (1. - vAge); // opens quickly, then slows
-  float band = smoothstep(.07, 0., abs(r - at)) + smoothstep(.05, 0., abs(r - at * .62)) * .45; // a ring, and one inside it
-  float a = band * (1. - vAge) * (1. - smoothstep(.9, 1., r)) * .5;
+  float band = smoothstep(.08, 0., abs(r - at)) + smoothstep(.06, 0., abs(r - at * .62)) * .45; // a ring, and one inside it
+  // broken up into froth like the white water round a hull: beads and gaps along it, finer as it opens
+  float ang = atan(vUv.y, vUv.x), seed = vSeed;
+  float froth = .45 + .55 * fract(sin(floor(ang * (9. + at * 14.) + seed * 40.) * 91.7 + seed) * 4375.85);
+  froth *= .7 + .3 * sin(ang * 23. + r * 30. + seed * 9.);
+  float a = band * froth * (1. - vAge) * (1. - smoothstep(.9, 1., r)) * .55;
   if (a < .005) discard;
   gl_FragColor = vec4(uLit * vec3(.92, .97, 1.), a);
 }`;
@@ -112,15 +115,6 @@ export function createWading(scene) {
         if (d > 0.005) { step(P.x, P.z, P.y + Math.min(d, 0.6), d, 1, Math.min(1, impact / 10)); walked = 0; }
       }
       wasGrounded = grounded;
-      // the water round your legs as you go: the boat's wake (wake.js) at a walker's size
-      if (grounded && hs > 0.9) {
-        const d = waterDepth(P.x, P.z, t);
-        if (d > 0.005 && d < 1.2) {
-          const deep = Math.min(1, d / 0.6), film = d < 0.06;
-          wake.emit({ x: P.x, z: P.z, hdg: P.face, speed: hs * (film ? 0.6 : 1), halfL: 0.18 + 0.12 * deep, halfW: film ? 0.09 : 0.14 + 0.12 * deep,
-            top: 5.5, turn: 0, motor: false, y: P.y + Math.min(d, 0.7), scale: film ? 0.45 : 0.65 + 0.3 * deep }, dt, KEY);
-        }
-      }
       if (!grounded || hs < 0.4) { walked = Math.min(walked, 0.3); return; }
       walked += hs * dt;
       const run = Math.max(0, Math.min(1, (hs - 2.6) / 2));
