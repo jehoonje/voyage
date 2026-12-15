@@ -16,7 +16,7 @@ import { CHUNK, CHUNK_RADIUS } from './reach.js';
 import { sstep } from './noise.js';
 import {
   SALT, saltAt, saltNear, saltFlood, saltWeather,
-  FALLS, fallsWorld, fallsFrame, rimS, rimSlope, fallsWater, fallsNear, fallsFlow, RIVER,
+  FALLS, fallsWorld, fallsFrame, rimS, rimSlope, rimEdge, cliffW, fallsWater, fallsNear, fallsFlow, RIVER,
 } from './wonders.js';
 
 const BUILD_AT = 1150, DROP_AT = 1500; // m: made when you come this near, let go again past the second
@@ -209,7 +209,9 @@ void main(){
   float foam = smoothstep(.75 - vSpeed * .35, 1., st * .55 + lace * .6) * (.25 + vSpeed * .9);
   col = mix(col, vec3(.95, .97, 1.) * uLit, clamp(foam, 0., .9));
   ${FOGGED}
-  gl_FragColor = vec4(col, clamp(smoothstep(-.4, .3, vDepth) * mix(.62, .94, fres) + foam * .5, 0., 1.));
+  // (no fading by depth toward the shore: that drew the grid's triangles as teeth along the bank; the bank itself
+  // cuts the water off where it rises out of it, and the water only thins a little over the shallowest)
+  gl_FragColor = vec4(col, clamp(mix(.72, 1., smoothstep(0., .5, vDepth)) * mix(.66, .95, fres) + foam * .5, 0., 1.));
 }`;
 
 // the falling curtain: glassy green at the lip, breaking up into streaming white
@@ -306,7 +308,7 @@ void main(){
   col *= 1.25;
   vec3 nn = normalize(vN); if (!gl_FrontFacing) nn = -nn;
   float l = max(dot(nn, uLDir), 0.);
-  col *= uAmb * 1.25 + uSunC * l * 1.45;
+  col *= uAmb * 1.8 + uSunC * l * 1.45 + .05; // (a cliff face is lit by the bright sky and the water's glare too)
   col += uSunC * pow(l, 18.) * vWet * .15; // a wet sheen
   ${FOGGED}
   gl_FragColor = vec4(col, vEdge);
@@ -350,7 +352,8 @@ function makeFalls(env) {
     const pos = [], dep = [], spd = [], flo = [], idx = [], at = new Int32Array(ni * nj).fill(-1), wet = new Uint8Array(ni * nj);
     for (let j = 0; j < nj; j++) for (let i = 0; i < ni; i++) {
       const s = s0 + i * STEP, t = t0 + j * STEP, u = s - rimS(t);
-      if (u > -F.cliff + 0.6) continue; // the rim: the curtain takes it from here
+      if (u > -F.cliff + 0.6 && Math.abs(t) < F.hw + 4) continue; // the rim: the curtain takes it from here
+      if (s - rimEdge(t) > -cliffW(t) + 0.3) continue; // (and the dry cliffs' edge)
       const [x, z] = fallsWorld(s, t), wl = fallsWater(x, z);
       if (wl < 0.25) continue;
       const g = sample(x, z).h, d = wl - g; // (where the bank stands above it the ground hides it: the shore is where they meet)
@@ -359,7 +362,7 @@ function makeFalls(env) {
       const slope = Math.abs(fallsWater(x - fx * 4, z - fz * 4) - wl) / 4;
       const sp = Math.min(1, slope * 6 + (1 - sstep(0, 34, -u)) * 0.8 + 0.08);
       at[j * ni + i] = pos.length / 3;
-      wet[j * ni + i] = d > 0.02 ? 1 : 0;
+      wet[j * ni + i] = d > -0.8 ? 1 : 0; // (the sheet runs on a little under the banks: they hide it, no gap shows)
       pos.push(x, wl + 0.02, z); dep.push(d); spd.push(sp); flo.push(fx, fz);
     }
     for (let j = 0; j < nj - 1; j++) for (let i = 0; i < ni - 1; i++) {
@@ -451,19 +454,21 @@ function makeFalls(env) {
   // the cliff's face: a skin laid over the rim's drop, a hand's breadth out from it, all round the horseshoe and on
   // along the dry cliffs either side for as long as they stand tall
   {
-    const ROWS = [-F.cliff - 0.9, -F.cliff - 0.1, -3, -2.2, -1.5, -0.8, -0.2, 0.6], half = F.hw + 160, CW = 2;
+    const ROWS = [-1.22, -1.03, -0.75, -0.55, -0.37, -0.2, -0.05, 0.15], half = F.hw + 160, CW = 2; // (in cliff widths)
     const pos = [], along = [], edge = [], wet = [], idx = [], cols = [];
     let len = 0, prev = null;
     for (let t = -half; t <= half; t += CW) {
       const k = rimSlope(t), l = Math.hypot(1, k), ns = 1 / l, nt = -k / l;
-      const ring = ROWS.map((u) => { const [x, z] = fallsWorld(rimS(t) + u + ns * 0.9, t + nt * 0.9); return [x, sample(fallsWorld(rimS(t) + u, t)[0], fallsWorld(rimS(t) + u, t)[1]).h, z]; }); // (stood out from the face: the ground's own coarser cliff stays behind it)
-      const tall = ring[0][1] - ring[ring.length - 1][1] > 5;
+      const e = rimEdge(t), cw = cliffW(t);
+      const ring = ROWS.map((f) => { const u = f * cw, [gx, gz] = fallsWorld(e + u, t), [x, z] = fallsWorld(e + u + ns * 0.9, t + nt * 0.9); return [x, sample(gx, gz).h, z]; }); // (stood out from the face: the ground's own coarser cliff stays behind it)
+      const drop = ring[0][1] - ring[ring.length - 1][1], tall = drop > 3;
       if (prev) len += Math.hypot(ring[3][0] - prev[0], ring[3][2] - prev[2]);
       prev = ring[3];
       if (!tall) { cols.push(-1); continue; }
       cols.push(pos.length / 3);
       const w = 1 - sstep(F.hw, F.hw + 30, Math.abs(t));
-      ring.forEach((p, i) => { pos.push(p[0], p[1], p[2]); along.push(len); edge.push(i === 0 || i === ROWS.length - 1 ? 0 : 1); wet.push(w); });
+      const show = sstep(3, 10, drop); // (where the cliff dies away into the slope, the rock goes with it)
+      ring.forEach((p, i) => { pos.push(p[0], p[1], p[2]); along.push(len); edge.push((i === 0 || i === ROWS.length - 1 ? 0 : i === 1 ? 0.55 : 1) * show); wet.push(w); });
     }
     const R = ROWS.length;
     for (let c = 0; c < cols.length - 1; c++) {

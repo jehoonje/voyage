@@ -87,6 +87,13 @@ export function rimS(t) {
   const a = t / F.hw;
   return Math.abs(a) < 1 ? -F.hs * (1 - a * a) : 0;
 }
+/** The cliff's own edge, as the rock has broken away: the rim worn back unevenly along the dry cliffs either side
+ *  (a few metres in and out), smooth where the water goes over (the horseshoe stays clean) */
+const wob = (t, f, k) => vnoise(t * f + k, k * 0.37) + vnoise(t * f * 2.7 - k, k) * 0.35;
+const dry = (t) => sstep(F.hw + 2, F.hw + 16, Math.abs(t)); // 0 where the falls go over, 1 along the dry cliffs
+export const rimEdge = (t) => rimS(t) - (wob(t, 0.045, 3.1) * 3.2 + 1.2) * dry(t);
+/** how wide the drop is across (m): near sheer in places, a broken slope in others; 4 m where the water goes over */
+export const cliffW = (t) => mix(F.cliff, 3 + 7 * (wob(t, 0.03, 11.7) * 0.5 + 0.5) ** 2, dry(t));
 /** d(rimS)/dt */
 export const rimSlope = (t) => (Math.abs(t) < F.hw ? (2 * F.hs * t) / (F.hw * F.hw) : 0);
 
@@ -136,8 +143,8 @@ const S0 = Math.min(-(F.pl + F.upf), RS0 - R_HALF - R_EDGE) - 4, S1 = F.pool + 1
 const T0 = Math.min(-(F.tn + F.sn), RT0 - R_HALF - R_EDGE) - 4, T1 = F.ts + F.ss + R_EDGE + 4;
 /** 0..1: how raised the tableland is here (round the falls, and up the river's valley), the rim cut sharp */
 function tableland(x, z, s, t) {
-  const u = s - rimS(t);
-  const mC = sstep(0, -F.cliff, u);
+  const u = s - rimEdge(t);
+  const mC = sstep(0, -cliffW(t), u);
   if (!mC) return 0;
   const mU = 1 - sstep(F.pl, F.pl + F.upf, -s);
   const mT = t < 0 ? 1 - sstep(F.tn, F.tn + F.sn, -t) : 1 - sstep(F.ts, F.ts + F.ss, t);
@@ -208,7 +215,9 @@ export function shapeWonders(x, z, h, rw, riv, out) {
     // the land raised to a tableland a little above the river's surface, its own swells kept at a third of their
     // height (a hill stands up out of it; the sea and the lagoons are left where they were)
     const keep = Math.max(sstep(-1.5, 2.5, h), sstep(0.02, 0.2, rw)); // (a river's own low banks do go up)
-    const top = WATER_UP + 1.2 + Math.max(0, h - 1.5) * 0.35;
+    // (close to the river the land comes down in a long low bank to it, not a step: the river's course, RIVER)
+    const dR = x > RB[0] && x < RB[1] && z > RB[2] && z < RB[3] ? riverNear(x, z).d : 999;
+    const top = WATER_UP + 0.7 + sstep(10, 55, dR) * (0.5 + Math.max(0, h - 1.5) * 0.35);
     const ground = mix(h, Math.max(h, top), m * keep), lift = ground - h;
     // the river and the wide pool up top: a shallow bed you wade, just under the water's surface
     const kc = Math.max(sstep(0.08, 0.62, rw), upperPool(x, z, s, t)); // (a wide easy bank down to it, not a step)
@@ -220,6 +229,14 @@ export function shapeWonders(x, z, h, rw, riv, out) {
     } else {
       out.h = ground; out.lift = lift;
     }
+  }
+  // a skirt of fallen rock at the foot of the dry cliffs: steep against the face, spreading out onto the land
+  const ue = s - rimEdge(t), at = Math.abs(t);
+  if (ue > -0.5 && ue < 18 && at > F.hw + 12 && h > -0.5) {
+    const mT = t < 0 ? 1 - sstep(F.tn, F.tn + F.sn, -t) : 1 - sstep(F.ts, F.ts + F.ss, t);
+    const reach = 9 + vnoise(x * 0.05 + 7, z * 0.05) * 5, k = Math.max(0, 1 - ue / reach);
+    const scree = F.lift * 0.3 * mT * k * k * sstep(F.hw + 12, F.hw + 40, at) * (0.75 + vnoise(x * 0.3, z * 0.3) * 0.35);
+    if (scree > 0) { out.h += scree; out.lift += scree * 0.4; }
   }
   // the plunge pool at the foot of the rim, deep, opening downstream into the river and the sea
   const u = s - rimS(t);
