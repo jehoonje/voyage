@@ -477,7 +477,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     /** 0..1: how dark-skied the land here is (the salt flat): the Milky Way by night */
     setGalaxy(k) { galaxy = k; },
     /** 0..1: how much of a great view this is (wondersView.js) */
-    setVista(k) { vista = k; },
+    setVista(k) { vista = k; water.scale.setScalar(1 + k * 1.3); }, // (the near water reaches out as far as the eye now does)
     /** the sky's uniforms, for a mirror that shows the same sky (sky.js SKY_COLOR) */
     skyUniforms: skyU,
     /** the water's uniforms (its time, day, sun colour) */

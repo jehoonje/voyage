@@ -15,7 +15,7 @@ import { fallsWater, saltAt, saltFlood } from './wonders.js';
 import { sfx } from './sfx.js';
 import { createWake } from './wake.js';
 
-const RINGS = 24, SPLASH_VOL = 0.15; // the splashes are quiet: under everything, just there
+const RINGS = 24, SPLASH_VOL = 0.105; // the splashes are quiet: under everything, just there
 
 /** how deep the water stands at (x, z) over the ground there (0: dry) */
 export function waterDepth(x, z, t) {
@@ -94,7 +94,8 @@ export function createWading(scene) {
       ring(x, y + 0.01, z, 0.6 + run * 0.4 + deep * 0.4 + hard * 0.7, 1.3);
       if (run > 0.5 || hard) ring(x, y + 0.01, z, 0.9 + hard, 1.6, 0.12);
     }
-    const name = 'splash' + (hard || (run > 0.6 && !film && Math.random() < 0.4) ? 4 : 1 + Math.floor(Math.random() * 3));
+    if (hard) { sfx.play('bigSplash', { jitter: 0.08 }); return; } // down into it from a jump: the big splash
+    const name = 'splash' + (run > 0.6 && !film && Math.random() < 0.4 ? 4 : 1 + Math.floor(Math.random() * 3));
     sfx.play(name, { vol: SPLASH_VOL * (film ? 0.32 + run * 0.15 : 0.5 + run * 0.25 + deep * 0.2 + hard * 0.3), rate: film ? 1.15 : 1 - run * 0.06 - deep * 0.08, jitter: 0.1 });
   }
   let face = 0, speed = 0, still = null;

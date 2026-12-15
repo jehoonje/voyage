@@ -178,16 +178,17 @@ const FOGGED = /* glsl */ `col = mix(col, uFog, smoothstep(uNear, uFar, length(c
 
 // the river up on the tableland and the wide pool above the rim: running water, white where it hurries
 const RIVER_VERT = /* glsl */ `
-attribute float aDepth, aSpeed; attribute vec2 aFlow;
-varying vec3 vW; varying float vDepth, vSpeed; varying vec2 vFlow;
-void main(){ vec4 wp = modelMatrix * vec4(position, 1.); vW = wp.xyz; vDepth = aDepth; vSpeed = aSpeed; vFlow = aFlow; gl_Position = projectionMatrix * viewMatrix * wp; }`;
+attribute float aDepth, aSpeed, aCut; attribute vec2 aFlow;
+varying vec3 vW; varying float vDepth, vSpeed, vCut; varying vec2 vFlow;
+void main(){ vec4 wp = modelMatrix * vec4(position, 1.); vW = wp.xyz; vDepth = aDepth; vSpeed = aSpeed; vFlow = aFlow; vCut = aCut; gl_Position = projectionMatrix * viewMatrix * wp; }`;
 const RIVER_FRAG = /* glsl */ `
 ${LIT}
 uniform vec3 uTop, uHorizon, uDir; uniform float uDay; uniform sampler2D uWater; // R G: ripple normal, B: foam
-varying vec3 vW; varying float vDepth, vSpeed; varying vec2 vFlow;
+varying vec3 vW; varying float vDepth, vSpeed, vCut; varying vec2 vFlow;
 float h1(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float n1(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h1(i), h1(i+vec2(1,0)), f.x), mix(h1(i+vec2(0,1)), h1(i+1.), f.x), f.y); }
 void main(){
+  if (vCut > 0.) discard; // over the lip: the falling water takes it from here
   vec2 fl = normalize(vFlow + vec2(1e-4, 0.)); // the way it runs here (along the river, toward the falls)
   vec2 fp = vec2(dot(vW.xz, fl), dot(vW.xz, vec2(-fl.y, fl.x)));
   float go = uT * (.8 + vSpeed * 2.4);
@@ -239,7 +240,7 @@ void main(){
   vec3 glass = vec3(.2, .45, .42);
   vec3 col = mix(glass * (uLit * .7 + .12), vec3(.95, .97, 1.) * uLit, clamp(white, 0., 1.));
   ${FOGGED}
-  float a = (.72 + streak * .3) * smoothstep(0., .015, y) * (1. - smoothstep(.95, 1., y) * .5);
+  float a = (.72 + streak * .3) * smoothstep(0., .015, y) * (1. - smoothstep(.82, 1., y) * .75); // (it goes into the white water at the foot)
   a *= smoothstep(0., .05, vUv.x) * smoothstep(1., .95, vUv.x); // thinning out at the horseshoe's ends
   gl_FragColor = vec4(col, clamp(a, 0., .97));
 }`;
@@ -248,7 +249,7 @@ void main(){
 const FOAM_VERT = CURTAIN_VERT;
 const FOAM_FRAG = /* glsl */ `
 ${LIT}
-uniform sampler2D uWater;
+uniform sampler2D uWater; uniform float uDay;
 varying vec3 vW; varying vec2 vUv;
 float h1(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float n1(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h1(i), h1(i+vec2(1,0)), f.x), mix(h1(i+vec2(0,1)), h1(i+1.), f.x), f.y); }
@@ -257,10 +258,15 @@ void main(){
   float go = uT * .35;
   float b = n1(vec2(vUv.x * 60., d * 14. - go * 3.)) * .3 + texture2D(uWater, vec2(vUv.x * 9., d * 2.6 - go * .7)).b * .45 + texture2D(uWater, vec2(vUv.x * 21. + .5, d * 6. - go * 1.3)).b * .3;
   float lace = smoothstep(.35 + d * .45, .8, b);
-  float a = mix(.9, lace, smoothstep(0., .3, d)) * (1. - smoothstep(.55, 1., d));
-  vec3 col = vec3(.94, .97, 1.) * uLit;
+  // the pool under the falls is churned water full of air: milky green-blue, not glass-clear (you don't see down to
+  // its rock), white water boiling on it, clearing as it runs off; no edge anywhere, it thins out to all sides
+  float side = smoothstep(0., .16, vUv.x) * smoothstep(1., .84, vUv.x);
+  float churn = (1. - smoothstep(.12, .7, d)) * side;
+  float foam = mix(.55 + lace * .4, lace * .8, smoothstep(0., .25, d)) * (1. - smoothstep(.4, 1., d)) * side;
+  vec3 turbid = mix(vec3(.03, .07, .1), vec3(.3, .52, .52), uDay) * (.75 + b * .3);
+  vec3 col = mix(turbid, vec3(.94, .97, 1.) * uLit, clamp(foam * 1.15, 0., 1.));
   ${FOGGED}
-  gl_FragColor = vec4(col, a * .85);
+  gl_FragColor = vec4(col, max(churn * .86, foam * .85));
 }`;
 
 // spray: soft puffs rising off the foot and drifting downstream
@@ -347,14 +353,17 @@ function makeFalls(env) {
     // (the river's whole raised course too, from its mouth on the bay)
     let s0 = -(F.pl + F.upf), t0 = -(F.tn + F.sn), t1 = F.ts + F.ss;
     for (const [rx, rz] of RIVER) { const [rs, rt] = fallsFrame(rx, rz); s0 = Math.min(s0, rs - 90); t0 = Math.min(t0, rt - 90); t1 = Math.max(t1, rt + 90); }
-    const STEP = 3.5, s1 = 0;
+    const STEP = 3.5, s1 = STEP * 2; // (a little past the rim: the edge itself is cut per pixel, see aCut)
     const ni = Math.ceil((s1 - s0) / STEP) + 1, nj = Math.ceil((t1 - t0) / STEP) + 1;
-    const pos = [], dep = [], spd = [], flo = [], idx = [], at = new Int32Array(ni * nj).fill(-1), wet = new Uint8Array(ni * nj);
+    const pos = [], dep = [], spd = [], flo = [], cut = [], idx = [], at = new Int32Array(ni * nj).fill(-1), wet = new Uint8Array(ni * nj);
     for (let j = 0; j < nj; j++) for (let i = 0; i < ni; i++) {
       const s = s0 + i * STEP, t = t0 + j * STEP, u = s - rimS(t);
-      if (u > -F.cliff + 0.6 && Math.abs(t) < F.hw + 4) continue; // the rim: the curtain takes it from here
-      if (s - rimEdge(t) > -cliffW(t) + 0.3) continue; // (and the dry cliffs' edge)
-      const [x, z] = fallsWorld(s, t), wl = fallsWater(x, z);
+      // how far past where the water must stop (the lip, where the curtain takes over; a dry cliff's edge): the
+      // sheet is cut off there pixel by pixel (no grid steps), and holds its level up to the cut
+      const lip = Math.abs(t) < F.hw + 4 ? rimS(t) - F.cliff + 0.5 : rimEdge(t) - cliffW(t) * 0.85, past = s - lip;
+      if (past > STEP * 1.5) continue;
+      const [cx, cz] = past > 0 ? fallsWorld(lip - 0.05, t) : [0, 0];
+      const [x, z] = fallsWorld(s, t), wl = fallsWater(...(past > 0 ? [cx, cz] : [x, z]));
       if (wl < 0.25) continue;
       const g = sample(x, z).h, d = wl - g; // (where the bank stands above it the ground hides it: the shore is where they meet)
       // how fast it runs: down the rapids (the surface sloping), and gathering pace toward the rim
@@ -363,7 +372,7 @@ function makeFalls(env) {
       const sp = Math.min(1, slope * 6 + (1 - sstep(0, 34, -u)) * 0.8 + 0.08);
       at[j * ni + i] = pos.length / 3;
       wet[j * ni + i] = d > -0.8 ? 1 : 0; // (the sheet runs on a little under the banks: they hide it, no gap shows)
-      pos.push(x, wl + 0.02, z); dep.push(d); spd.push(sp); flo.push(fx, fz);
+      pos.push(x, wl + 0.02, z); dep.push(d); spd.push(sp); flo.push(fx, fz); cut.push(past);
     }
     for (let j = 0; j < nj - 1; j++) for (let i = 0; i < ni - 1; i++) {
       const a = at[j * ni + i], b = at[j * ni + i + 1], c = at[(j + 1) * ni + i], d = at[(j + 1) * ni + i + 1];
@@ -376,6 +385,7 @@ function makeFalls(env) {
     geo.setAttribute('aDepth', new THREE.Float32BufferAttribute(dep, 1));
     geo.setAttribute('aSpeed', new THREE.Float32BufferAttribute(spd, 1));
     geo.setAttribute('aFlow', new THREE.Float32BufferAttribute(flo, 2));
+    geo.setAttribute('aCut', new THREE.Float32BufferAttribute(cut, 1));
     geo.setIndex(idx);
     geo.computeBoundingSphere();
     const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: U, vertexShader: RIVER_VERT, fragmentShader: RIVER_FRAG, transparent: true, depthWrite: false }));
@@ -384,7 +394,7 @@ function makeFalls(env) {
   }
 
   // the curtain: from the lip round the horseshoe, arcing out a little as it falls, down into the pool
-  const COLS = 64, ROWS = 14, drop = top + 0.6;
+  const COLS = 64, ROWS = 14, drop = top - 0.04; // (down to the pool's surface, not on through it: no wall under the water)
   const along = (t) => { // the lip at t, and the way out from it (square to the rim, in the falls' frame)
     const k = rimSlope(t), l = Math.hypot(1, k);
     return [rimS(t) - F.cliff + 0.4, t, 1 / l, -k / l];
@@ -426,10 +436,10 @@ function makeFalls(env) {
   {
     const COLS2 = 48, ROWS2 = 10, reach = F.pool * 0.9, pos = [], uv = [], idx = [];
     for (let c = 0; c <= COLS2; c++) {
-      const t = -(F.hw + 6) + (2 * (F.hw + 6) * c) / COLS2, tc = Math.max(-F.hw, Math.min(F.hw, t));
+      const t = -(F.hw + 30) + (2 * (F.hw + 30) * c) / COLS2, tc = Math.max(-F.hw, Math.min(F.hw, t)); // (the pool's whole width)
       const [s0, , os, ot] = along(tc);
       for (let r = 0; r <= ROWS2; r++) {
-        const f = r / ROWS2, out = 2 + f * reach;
+        const f = r / ROWS2, out = 0.5 + f * reach;
         // close in, it spreads square off the curtain; further off it all runs the river's way
         const k = sstep(0, 0.6, f), bs = os * (1 - k) + k, bt = ot * (1 - k);
         const [x, z] = fallsWorld(s0 + 3 + bs * out, t + bt * out * 0.7 + (t - tc));
@@ -460,7 +470,7 @@ function makeFalls(env) {
     for (let t = -half; t <= half; t += CW) {
       const k = rimSlope(t), l = Math.hypot(1, k), ns = 1 / l, nt = -k / l;
       const e = rimEdge(t), cw = cliffW(t);
-      const ring = ROWS.map((f) => { const u = f * cw, [gx, gz] = fallsWorld(e + u, t), [x, z] = fallsWorld(e + u + ns * 0.9, t + nt * 0.9); return [x, sample(gx, gz).h, z]; }); // (stood out from the face: the ground's own coarser cliff stays behind it)
+      const ring = ROWS.map((f) => { const u = f * cw, [gx, gz] = fallsWorld(e + u, t), [x, z] = fallsWorld(e + u + ns * 0.9, t + nt * 0.9); return [x, Math.max(sample(gx, gz).h, 0.03), z]; }); // (not down under the pool's water: it showed through it as a wall) // (stood out from the face: the ground's own coarser cliff stays behind it)
       const drop = ring[0][1] - ring[ring.length - 1][1], tall = drop > 3;
       if (prev) len += Math.hypot(ring[3][0] - prev[0], ring[3][2] - prev[2]);
       prev = ring[3];
@@ -576,21 +586,22 @@ attribute vec3 aColor;
 varying vec3 vW, vN, vC;
 void main(){ vec4 wp = modelMatrix * vec4(position, 1.); vW = wp.xyz; vN = normal; vC = aColor; gl_Position = projectionMatrix * viewMatrix * wp; }`;
 const VISTA_FRAG = /* glsl */ `
-uniform vec4 uInner; uniform vec3 uAmb, uSunC, uLDir, uFog; uniform float uNear, uFar;
+uniform vec4 uInner; uniform vec3 uAmb, uSunC, uLDir, uFog, uTop, uHorizon; uniform float uNear, uFar, uDay;
 varying vec3 vW, vN, vC;
 void main(){
   if (vW.x > uInner.x && vW.x < uInner.z && vW.z > uInner.y && vW.z < uInner.w) discard; // the streamed ground is there
-  vec3 col = vC * (uAmb * 1.25 + uSunC * max(dot(normalize(vN), uLDir), 0.) * 1.35);
+  vec3 col;
+  col = vC * (uAmb * 1.25 + uSunC * max(dot(normalize(vN), uLDir), 0.) * 1.35);
   col = mix(col, uFog, smoothstep(uNear, uFar, length(cameraPosition - vW)));
   gl_FragColor = vec4(col, 1.);
 }`;
-function makeVista() {
+function makeVista(env) {
   const [ax, az] = fallsWorld(0, 0), [bx, bz] = RIVER[RIVER.length - 1];
   const cx = (ax + bx) / 2, cz = (az + bz) / 2, H = 760, STEP = 14, n = Math.ceil((2 * H) / STEP) + 1;
   const pos = new Float32Array(n * n * 3), colr = new Float32Array(n * n * 3), c = [0, 0, 0], idx = [];
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const x = cx - H + i * STEP, z = cz - H + j * STEP, q = sample(x, z), k = (j * n + i) * 3;
-    if (q.h < -0.3) { pos.set([x, -0.35, z], k); colr.set([0.1, 0.3, 0.38], k); continue; } // the sea (and the rivers), flat
+    if (q.h < -0.3) { pos.set([x, q.h, z], k); const dd = Math.min(1, -q.h / 12); colr.set([0.1 - 0.06 * dd, 0.36 - 0.2 * dd, 0.42 - 0.16 * dd], k); continue; } // the sea's floor, coloured as the near one is under its water
     groundColor(q, x, z, c);
     const b = biome(q), wood = b === 'forest' ? 0.55 : b === 'jungle' ? 0.5 : 1;
     pos.set([x, q.h - 0.35, z], k); colr.set([c[0] * wood, c[1] * wood, c[2] * wood], k);
@@ -605,6 +616,7 @@ function makeVista() {
   const U = {
     uInner: { value: new THREE.Vector4() }, uAmb: { value: new THREE.Color() }, uSunC: { value: new THREE.Color() },
     uLDir: { value: new THREE.Vector3(0, 1, 0) }, uFog: { value: new THREE.Color() }, uNear: { value: 60 }, uFar: { value: 500 },
+    uTop: env.skyUniforms.uTop, uHorizon: env.skyUniforms.uHorizon, uDay: env.skyUniforms.uDay,
   };
   const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: U, vertexShader: VISTA_VERT, fragmentShader: VISTA_FRAG }));
   mesh.name = 'falls-vista';
@@ -669,7 +681,7 @@ export function createWonders(scene, env, weather, { renderer = null, camera = n
       // the view round the falls
       vistaK = fallsNear(px, pz, 520);
       env.setVista(vistaK);
-      if (!vista && vistaK > 0) { vista = makeVista(); scene.add(vista.mesh); }
+      if (!vista && vistaK > 0) { vista = makeVista(env); scene.add(vista.mesh); }
       else if (vista && fallsNear(px, pz, DROP_AT) <= 0) { scene.remove(vista.mesh); vista.mesh.geometry.dispose(); vista.mesh.material.dispose(); vista = null; }
       if (vista) {
         const V = vista.U, ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK), r = CHUNK_RADIUS;

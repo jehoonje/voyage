@@ -10,6 +10,7 @@
 // straighter you hit), instead of passing through.
 // Touch the ground and you land on your feet (water: you're swimming). The wing is a Blender model
 // (tools/paraglider.blend.py → public/assets/models/paraglider.glb); its origin sits at the pilot's shoulders.
+import { sfx } from './sfx.js';
 import * as THREE from 'three';
 import { sample, WATER_LEVEL } from './world.js';
 import { SWIM_Y, SWIM_DEPTH } from './physics.js';
@@ -152,6 +153,7 @@ export function createGlider({ scene, P, progress, models, fx, obstacles = null 
     if (water) {
       P.swim = true; P.y = SWIM_Y; P.vx = s * 1.2; P.vz = c * 1.2;
       fx.splash(P.x, WATER_LEVEL + 0.1, P.z, 10);
+      sfx.play('bigSplash', { jitter: 0.08 }); // down off the wing into the water
     } else {
       P.grounded = true; P.y = sample(P.x, P.z).h;
       P.vx = s * Math.min(v, 4); P.vz = c * Math.min(v, 4); // a few running steps out of the landing

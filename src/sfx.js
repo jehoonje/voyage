@@ -45,6 +45,7 @@ export const SOUNDS = {
   splash2: { file: '21_splash_step_2.mp3', vol: 0.55 },
   splash3: { file: '21_splash_step_3.mp3', vol: 0.55 },
   splash4: { file: '21_splash_step_4.mp3', vol: 0.6 },
+  bigSplash: { file: '22_big_splash.mp3', vol: 0.2 }, // into the water from a height: a dive, a fall, a landing
 };
 // the place ambiences: very soft, a bed under everything, slow to come and go
 for (const n of ['beach', 'beach-rainny', 'forest', 'forest-night', 'forest-rainy', 'grassfield', 'grassfield-night', 'grassfield-rainny',

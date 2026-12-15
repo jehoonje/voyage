@@ -230,14 +230,6 @@ export function shapeWonders(x, z, h, rw, riv, out) {
       out.h = ground; out.lift = lift;
     }
   }
-  // a skirt of fallen rock at the foot of the dry cliffs: steep against the face, spreading out onto the land
-  const ue = s - rimEdge(t), at = Math.abs(t);
-  if (ue > -0.5 && ue < 18 && at > F.hw + 12 && h > -0.5) {
-    const mT = t < 0 ? 1 - sstep(F.tn, F.tn + F.sn, -t) : 1 - sstep(F.ts, F.ts + F.ss, t);
-    const reach = 9 + vnoise(x * 0.05 + 7, z * 0.05) * 5, k = Math.max(0, 1 - ue / reach);
-    const scree = F.lift * 0.3 * mT * k * k * sstep(F.hw + 12, F.hw + 40, at) * (0.75 + vnoise(x * 0.3, z * 0.3) * 0.35);
-    if (scree > 0) { out.h += scree; out.lift += scree * 0.4; }
-  }
   // the plunge pool at the foot of the rim, deep, opening downstream into the river and the sea
   const u = s - rimS(t);
   if (u > -1 && u < F.pool) {
@@ -247,6 +239,14 @@ export function shapeWonders(x, z, h, rw, riv, out) {
       out.h = mix(out.h, Math.min(out.h, bed), p);
       if (p > 0.5) out.riv = true;
     }
+  }
+  // a skirt of fallen rock at the foot of the dry cliffs: steep against the face, spreading out onto the land
+  const ue = s - rimEdge(t), at = Math.abs(t);
+  if (ue > -0.5 && ue < 18 && at > F.hw + 12 && out.h > 0.3) { // (on dry land only: never a shelf in the pool)
+    const mT = t < 0 ? 1 - sstep(F.tn, F.tn + F.sn, -t) : 1 - sstep(F.ts, F.ts + F.ss, t);
+    const reach = 9 + vnoise(x * 0.05 + 7, z * 0.05) * 5, k = Math.max(0, 1 - ue / reach);
+    const scree = F.lift * 0.3 * mT * k * k * sstep(F.hw + 12, F.hw + 40, at) * (0.75 + vnoise(x * 0.3, z * 0.3) * 0.35);
+    if (scree > 0) { const k2 = sstep(0.3, 2.5, out.h); out.h += scree * k2; out.lift += scree * 0.4 * k2; }
   }
   return out;
 }

@@ -2386,7 +2386,7 @@ function step(now) {
     P.land = Math.min(1, (ph.impact - 9) / 10);
     fx.smoke(P.x, P.y + 0.1, P.z, 3);
   }
-  if (ph.splash > 4) fx.splash(P.x, SWIM_Y + 1.1, P.z, Math.min(14, 4 + ph.splash));
+  if (ph.splash > 4) { fx.splash(P.x, SWIM_Y + 1.1, P.z, Math.min(14, 4 + ph.splash)); sfx.play('bigSplash', { jitter: 0.08 }); } // in from a height: a dive, a fall
   P.land = Math.max(0, P.land - dt * 3);
 
   // animate from actual ground speed so inertia and slopes show in the stride
