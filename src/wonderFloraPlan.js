@@ -126,10 +126,10 @@ export function planSwampCell(ci, cj, step = 4) {
     const reedy = vnoise(x * 0.06 + 2, z * 0.06 - 5) > 0 ? 1 : 0.35; // the reed beds come in patches
     if (h < -0.25) { // open water: lilies, the odd cypress standing in it
       if (r < 0.012) put(out, q < 0.5 ? 'cypressA' : 'cypressB', x, z, s.h - 0.1, v);
-      else if (r < 0.012 + 0.2 * sstep(-0.3, -0.5, h) * (vnoise(x * 0.08 - 9, z * 0.08 + 1) > -0.1 ? 1 : 0.2)) put(out, 'lily', x, z, SWAMP_WATER + 0.02, v);
+      else if (r < 0.012 + 0.2 * sstep(-0.3, -0.5, h) * (vnoise(x * 0.08 - 9, z * 0.08 + 1) > -0.1 ? 1 : 0.2)) put(out, 'lily', x, z, SWAMP_WATER + 0.1, v);
     } else if (h < 0.3) { // the shallows and the water's edge: cattails, reeds, cypresses on their knees
       if (r < 0.03) put(out, q < 0.5 ? 'cypressA' : 'cypressB', x, z, s.h - 0.1, v);
-      else if (r < 0.03 + 0.3 * reedy) put(out, q < 0.55 ? 'cattail' : 'reed', x, z, s.h - 0.05, v);
+      else if (r < 0.03 + 0.08 * reedy) put(out, q < 0.55 ? 'cattail' : 'reed', x, z, s.h - 0.05, v);
       else if (r < 0.345) put(out, 'buttonbush', x, z, s.h - 0.05, v);
     } else { // the hummocks: tupelos and cypresses, buttonbush, a few reeds
       if (r < 0.026) put(out, q < 0.55 ? 'tupelo' : q < 0.8 ? 'cypressA' : 'cypressB', x, z, s.h - 0.1, v);

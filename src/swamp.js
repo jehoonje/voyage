@@ -27,8 +27,9 @@ export function swampField(x, z) {
 /** the swamp's own ground at (x, z): pools (below the water) among low hummocks */
 export function swampGround(x, z) {
   const p = vnoise(x * 0.028 + 3, z * 0.028 - 7) + vnoise(x * 0.085 - 2, z * 0.085 + 4) * 0.35 + vnoise(x * 0.25, z * 0.25) * 0.06;
-  // p > 0: a pool, deepest (-0.8 m) in its middle; p < 0: a hummock up to ~1.4 m
-  return p > 0 ? SWAMP_WATER - 0.12 - sstep(0, 0.32, p) * 0.7 : SWAMP_WATER + 0.18 + sstep(0, -0.4, p) * 1.2;
+  // a pool, deepest (-0.8 m) in its middle; between them hummocks up to ~1.4 m
+  const q = p + 0.12; // (a little more water than land)
+  return q > 0 ? SWAMP_WATER - 0.12 - sstep(0, 0.32, q) * 0.7 : SWAMP_WATER + 0.18 + sstep(0, -0.4, q) * 1.2;
 }
 
 /** Shape the land: h the height so far, d the desert's weight here, rw the river. Returns [h, swamp 0..1] in out. */
@@ -39,7 +40,7 @@ export function shapeSwamp(x, z, h, d, rw, out) {
   // only the lowland (not the hills, not the dunes, not the sea), and the land's own rivers run on through it
   const w = f * sstep(-1.5, 1.5, h) * (1 - sstep(10, 22, h)) * (1 - sstep(0.2, 0.5, d)) * (1 - rw);
   if (w <= 0.001) return out;
-  out.h = mix(h, swampGround(x, z), sstep(0, 0.6, w));
-  out.swamp = sstep(0.25, 0.7, w);
+  out.h = mix(h, swampGround(x, z), sstep(0.1, 0.6, w));
+  out.swamp = sstep(0.05, 0.35, w); // (ahead of the reshaping: every pool it cuts lies in swamp, under its murky water)
   return out;
 }

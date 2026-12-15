@@ -186,7 +186,7 @@ export const peakSnow = (s, d = weights(s)[0]) => sstep(52, 60, s.h) * (1 - d);
 
 export function biome(s) {
   const lh = s.lift ? s.h - s.lift : s.h; // (up on the falls' tableland: the ground it stands on)
-  if (s.swamp > 0.5 && lh > -1.2) return 'swamp'; // (its pools too: shallow still water)
+  if (s.swamp > 0.5 && lh > -1.2 && lh < 3) return 'swamp'; // (its pools too: shallow still water; its rising edge is the land round it)
   if (lh < -0.3) return s.riv ? 'river' : 'sea';
   if (s.salt > 0.5) return 'salt';
   if (lh < 2.2) return 'beach';

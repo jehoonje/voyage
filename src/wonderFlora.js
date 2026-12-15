@@ -41,7 +41,11 @@ export function createWonderFlora(scene, world, camera) {
     if (leaf) {
       m.onBeforeCompile = (sh) => {
         sh.uniforms.uWind = wind;
-        sh.vertexShader = 'uniform float uWind;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        // foliage lighting: a crown is lit as a soft whole (normals leaning up toward the sky), and both faces of a
+        // leaf card alike (else every card turned away from the sun shows black)
+        sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;'));
+        sh.vertexShader = 'uniform float uWind;\n' + sh.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+  objectNormal = normalize(mix(objectNormal, vec3(0., 1., 0.), 0.6));`).replace('#include <begin_vertex>', `#include <begin_vertex>
   #ifdef USE_INSTANCING
   { vec2 ip = instanceMatrix[3].xz; float k = max(0., position.y - 0.25);
     float ph = uWind * 1.7 + ip.x * 0.11 + ip.y * 0.07 + position.x * 0.6;

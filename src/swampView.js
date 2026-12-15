@@ -14,7 +14,7 @@ export function createSwampWater(scene) {
   geo.rotateX(-Math.PI / 2);
   const cnt = geo.attributes.position.count;
   geo.setAttribute('aSwamp', new THREE.BufferAttribute(new Float32Array(cnt), 1));
-  const mat = new THREE.MeshPhongMaterial({ color: 0x2b3018, specular: 0x3a3a30, shininess: 70, transparent: true, depthWrite: false });
+  const mat = new THREE.MeshPhongMaterial({ color: 0x1f2410, specular: 0x0c0c0a, shininess: 140, transparent: true, depthWrite: false });
   const uTime = { value: 0 };
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = uTime;
@@ -27,10 +27,10 @@ float sn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
 ` + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
   { vec2 p = vXZ + vec2(uTime * 0.12, uTime * 0.05); // the rafts drift, slowly
-    float raft = smoothstep(0.55, 0.7, sn(p * 0.09) * 0.7 + sn(p * 0.31) * 0.3);
+    float raft = smoothstep(0.62, 0.74, sn(p * 0.09) * 0.7 + sn(p * 0.31) * 0.3);
     float speck = step(0.62, sn(p * 3.1)) * smoothstep(0.35, 0.6, sn(p * 0.09));
     float silt = sn(vXZ * 0.05) * 0.5 + sn(vXZ * 0.21) * 0.25;
-    diffuseColor.rgb = mix(diffuseColor.rgb * (0.8 + silt * 0.5), vec3(0.27, 0.42, 0.1), max(raft, speck * 0.8));
+    diffuseColor.rgb = mix(diffuseColor.rgb * (0.8 + silt * 0.5), vec3(0.075, 0.13, 0.025), max(raft, speck * 0.6));
     diffuseColor.a = vSwamp * mix(0.9, 1., raft); }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   { vec2 p = vXZ * 0.7 + uTime * 0.3; // a faint stir on the still water
@@ -42,7 +42,7 @@ float sn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   mesh.renderOrder = 2; // over the world's own water
   mesh.frustumCulled = false;
   mesh.visible = false;
-  mesh.position.y = SWAMP_WATER + 0.025;
+  mesh.position.y = SWAMP_WATER + 0.1; // (above the world's water, which bobs ±6 cm)
   scene.add(mesh);
   const at = { x: Infinity, z: Infinity };
 

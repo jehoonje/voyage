@@ -62,7 +62,7 @@ const tr = (s) => (KO.strings || KO)[s];
   const kinds = new Set(plants.map((p) => p.kind));
   ok('cypresses, reeds, cattails and lilies grow there', ['lily', 'reed', 'cattail'].every((k) => kinds.has(k)) && (kinds.has('cypressA') || kinds.has('cypressB')), [...kinds].join(' '));
   ok('only on swamp ground', plants.every((p) => sample(p.x, p.z).swamp >= 0.5));
-  ok('lilies float on open water', plants.filter((p) => p.kind === 'lily').every((p) => sample(p.x, p.z).h < -0.2 && Math.abs(p.y) < 0.1));
+  ok('lilies float on open water', plants.filter((p) => p.kind === 'lily').every((p) => sample(p.x, p.z).h < -0.2 && Math.abs(p.y) < 0.15));
   const trees = plants.filter((p) => TREE_KINDS.has(p.kind));
   ok('a wood, not a thicket (trees per hectare)', trees.length / (25 * SWAMP_CELL * SWAMP_CELL / 1e4) > 2 && trees.length / (25 * SWAMP_CELL * SWAMP_CELL / 1e4) < 40, `${(trees.length / (25 * SWAMP_CELL * SWAMP_CELL / 1e4)).toFixed(1)}/ha`);
   ok('tree trunks are solid', trees.every((p) => p.r > 0.2));
