@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { sample } from './world.js';
 import { swampField, SWAMP_WATER, SWAMP_FROM } from './swamp.js';
 
-const SIZE = 260, N = 52; // m across, and quads per side
+const SIZE = 260, N = 64; // m across, and quads per side
 const MOVE = 30;
 
 export function createSwampWater(scene) {
@@ -31,7 +31,7 @@ float sn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
     float speck = step(0.62, sn(p * 3.1)) * smoothstep(0.35, 0.6, sn(p * 0.09));
     float silt = sn(vXZ * 0.05) * 0.5 + sn(vXZ * 0.21) * 0.25;
     diffuseColor.rgb = mix(diffuseColor.rgb * (0.8 + silt * 0.5), vec3(0.075, 0.13, 0.025), max(raft, speck * 0.6));
-    diffuseColor.a = vSwamp * mix(0.9, 1., raft); }`)
+    diffuseColor.a = vSwamp; }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   { vec2 p = vXZ * 0.7 + uTime * 0.3; // a faint stir on the still water
     normal = normalize(normal + vec3(sn(p) - 0.5, 0., sn(p + 7.3) - 0.5) * 0.06); }`);
@@ -51,11 +51,23 @@ float sn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
     mesh.position.x = cx; mesh.position.z = cz;
     const pos = geo.attributes.position, a = geo.attributes.aSwamp;
     let any = 0;
+    const raw = new Float32Array(cnt);
     for (let i = 0; i < cnt; i++) {
       const x = cx + pos.getX(i), z = cz + pos.getZ(i);
-      // the swamp's own water only: over its pools (and a little past their edge, under the bank)
-      const v = swampField(x, z) > 0 ? sample(x, z).swamp : 0;
-      a.array[i] = v;
+      raw[i] = swampField(x, z) > 0 ? sample(x, z).swamp : 0;
+    }
+    // the swamp's own water, all of it: taken a cell further out than the swamp reaches (the bank hides what lies
+    // under it), and full wherever there is any swamp at all — so none of the world's clear sea water, nor its white
+    // shore foam, shows at a pool's edge between the grid's points
+    const W = N + 1;
+    for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+      let m = 0;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const ii = i + di, jj = j + dj;
+        if (ii >= 0 && jj >= 0 && ii < W && jj < W) m = Math.max(m, raw[jj * W + ii]);
+      }
+      const v = Math.min(1, m / 0.2);
+      a.array[j * W + i] = v;
       any += v;
     }
     a.needsUpdate = true;

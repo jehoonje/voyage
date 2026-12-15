@@ -17,7 +17,7 @@ export const SWAMP_MUD = 0.62, SWAMP_WADE = 0.45;
  *  the hovercraft go as ever) */
 export const SWAMP_WHEELS = 0.5;
 /** true where a sample of the land (world.js sample) is swamp you go slowly through: its low ground and pools */
-export const inSwamp = (s) => s.swamp > 0.5 && s.h < 3 && s.h > -1.2;
+export const inSwamp = (s) => ((s.swamp > 0.5 && s.h > -1.2) || (s.marsh > 0.5 && s.h > -0.3)) && s.h < 3;
 /** the pools' surface: the world's water (world.js WATER_LEVEL) */
 export const SWAMP_WATER = 0;
 
@@ -41,7 +41,7 @@ export function swampGround(x, z) {
 
 /** Shape the land: h the height so far, d the desert's weight here, rw the river. Returns [h, swamp 0..1] in out. */
 export function shapeSwamp(x, z, h, d, rw, out) {
-  out.h = h; out.swamp = 0;
+  out.h = h; out.swamp = 0; out.marsh = 0;
   const f = swampField(x, z);
   if (f <= 0) return out;
   // only the lowland (not the hills, not the dunes, not the sea), and the land's own rivers run on through it
@@ -49,5 +49,8 @@ export function shapeSwamp(x, z, h, d, rw, out) {
   if (w <= 0.001) return out;
   out.h = mix(h, swampGround(x, z), sstep(0.1, 0.6, w));
   out.swamp = sstep(0.05, 0.35, w); // (ahead of the reshaping: every pool it cuts lies in swamp, under its murky water)
+  // its low ground, all the way out to its fringe: mud and moss, never pale sand (a lake shore inside swamp country
+  // would otherwise show as a beach, glaring white under the moon)
+  out.marsh = sstep(0.0, 0.12, f * sstep(-1.5, 1.5, h) * (1 - sstep(0.2, 0.5, d)));
   return out;
 }
