@@ -1,0 +1,239 @@
+// Drawing the plants wonderFloraPlan.js lays out: the riverside wood round the great falls, the scrub round the salt
+// flat, and the swamps' cypresses, reeds and lilies. The models are TreeGen Studio presets (MIT, see LICENSES.md)
+// baked by tools/flora-bake.mjs to public/assets/models/wonder-flora.glb and swamp-flora.glb: a reduced mesh per
+// plant, bark and leaf cards with small textures.
+//
+// Nothing is fetched until you come near (within ~700 m of a wonder, or into swamp country). Each part of each kind
+// is one InstancedMesh; a few times a second it is filled with the copies close enough to see (each kind has its own
+// reach) and not behind you, so only what can be seen is drawn. Leaves sway a little in the wind. Tree trunks are
+// solid for the walker (added to the land's chunks as they come in, like the seasons' trees).
+import * as THREE from 'three';
+import { gltfLoader } from './glb.js';
+import { CHUNK } from './reach.js';
+import { FALLS, SALT } from './wonders.js';
+import { swampField, SWAMP_FROM } from './swamp.js';
+import { FLORA_KINDS, TREE_KINDS, planFalls, planSalt, planSwampCell, SWAMP_CELL } from './wonderFloraPlan.js';
+
+const FILES = { wonder: 'assets/models/wonder-flora.glb', swamp: 'assets/models/swamp-flora.glb' };
+const NEAR_AT = 700; // m from a wonder's middle: fetch and lay out its plants
+const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+const REACH = touch ? 0.75 : 1; // phones draw a little less far
+const SWAMP_REACH = 320; // m: swamp cells are laid out this far round you (and dropped again past 1.5×)
+
+export function createWonderFlora(scene, world, camera) {
+  const group = new THREE.Group();
+  group.name = 'wonderFlora';
+  group.visible = false;
+  scene.add(group);
+  const wind = { value: 0 };
+  const files = { wonder: 'idle', swamp: 'idle' }; // idle → loading → ready
+  const sites = { falls: null, salt: null }; // the planned plants of each wonder, once laid out
+  const cells = new Map(); // swamp: 'ci,cj' -> plants
+  const meshes = {}; // kind -> [InstancedMesh]
+  const solidsAdded = new WeakMap(); // a chunk's solids list -> the plants already in it
+
+  function material(src, leaf, lit) {
+    const m = new THREE.MeshLambertMaterial({
+      map: src.map || null, vertexColors: !!src.vertexColors, side: leaf ? THREE.DoubleSide : THREE.FrontSide,
+      alphaTest: leaf ? 0.5 : 0,
+    });
+    m.color.setScalar(leaf ? lit : 1.1);
+    if (leaf) {
+      m.onBeforeCompile = (sh) => {
+        sh.uniforms.uWind = wind;
+        sh.vertexShader = 'uniform float uWind;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  #ifdef USE_INSTANCING
+  { vec2 ip = instanceMatrix[3].xz; float k = max(0., position.y - 0.25);
+    float ph = uWind * 1.7 + ip.x * 0.11 + ip.y * 0.07 + position.x * 0.6;
+    transformed.x += sin(ph) * 0.022 * k; transformed.z += cos(ph * 0.8) * 0.016 * k; }
+  #endif`);
+      };
+      m.customProgramCacheKey = () => 'wonderFloraLeaf';
+    }
+    return m;
+  }
+
+  /** room for this many copies of a kind at once */
+  function capOf(kind) {
+    const K = FLORA_KINDS[kind];
+    if (K.cap) return K.cap;
+    let n = 0;
+    for (const site of [sites.falls, sites.salt]) if (site) for (const p of site) if (p.kind === kind) n++;
+    return Math.max(1, n || 400);
+  }
+
+  function load(file) {
+    files[file] = 'loading';
+    gltfLoader().load(FILES[file], (gltf) => {
+      gltf.scene.updateMatrixWorld(true);
+      const parts = {};
+      gltf.scene.traverse((o) => {
+        if (!o.isMesh) return;
+        const name = o.name.replace(/_(leaf|bark)$/, ''), leaf = /_leaf$/.test(o.name);
+        if (!FLORA_KINDS[name]) return;
+        const geo = o.geometry.clone();
+        geo.applyMatrix4(o.matrixWorld);
+        // the baked colours carry TreeGen's own shading, dark inside the crown (its leaf shader lit them up again
+        // with light coming through the leaves, which plain Lambert does not do): halfway back up toward white
+        const c = geo.attributes.color;
+        if (c && leaf) {
+          const a = new Float32Array(c.count * 3);
+          for (let i = 0; i < c.count; i++) { a[i * 3] = 0.5 + 0.5 * c.getX(i); a[i * 3 + 1] = 0.5 + 0.5 * c.getY(i); a[i * 3 + 2] = 0.5 + 0.5 * c.getZ(i); }
+          geo.setAttribute('color', new THREE.BufferAttribute(a, 3));
+        }
+        (parts[name] || (parts[name] = [])).push({ geo, mat: material(o.material, leaf, FLORA_KINDS[name].lit), leaf });
+      });
+      for (const kind in parts) {
+        meshes[kind] = parts[kind].map(({ geo, mat, leaf }) => {
+          const im = new THREE.InstancedMesh(geo, mat, capOf(kind));
+          im.name = 'flora_' + kind + (leaf ? '_leaf' : '_bark');
+          im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          im.count = 0;
+          const tree = TREE_KINDS.has(kind);
+          im.castShadow = tree;
+          im.receiveShadow = true;
+          if (tree && leaf) im.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: mat.map, alphaTest: 0.5 });
+          group.add(im);
+          return im;
+        });
+      }
+      files[file] = 'ready';
+      lastFill.t = 0;
+    }, undefined, () => { files[file] = 'idle'; });
+  }
+
+  /** a wonder laid out after its kinds' meshes were made may need more room in them */
+  function regrow() {
+    for (const kind in meshes) {
+      const cap = capOf(kind);
+      if (meshes[kind][0].instanceMatrix.count >= cap) continue;
+      meshes[kind] = meshes[kind].map((old) => {
+        const im = new THREE.InstancedMesh(old.geometry, old.material, cap);
+        Object.assign(im, { name: old.name, castShadow: old.castShadow, receiveShadow: true, customDepthMaterial: old.customDepthMaterial });
+        im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        im.count = 0;
+        group.remove(old); old.dispose(); group.add(im);
+        return im;
+      });
+    }
+  }
+
+  function* lists() {
+    if (sites.falls) yield sites.falls;
+    if (sites.salt) yield sites.salt;
+    for (const c of cells.values()) if (c.length) yield c;
+  }
+
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
+  const fwd = new THREE.Vector3(), lastFill = { x: Infinity, z: Infinity, a: 0, t: 0 };
+  /** fill each kind's meshes with the copies in reach and not behind you (nearest first if a kind runs out of room) */
+  function fill(px, pz) {
+    camera.getWorldDirection(fwd);
+    const fl = Math.hypot(fwd.x, fwd.z) || 1, fx = fwd.x / fl, fz = fwd.z / fl;
+    const cx = camera.position.x, cz = camera.position.z;
+    const n = {};
+    for (const kind in meshes) n[kind] = 0;
+    for (const list of lists()) {
+      for (const p of list) {
+        const ims = meshes[p.kind];
+        if (!ims) continue;
+        const far = FLORA_KINDS[p.kind].far * REACH, dx = p.x - px, dz = p.z - pz, d2 = dx * dx + dz * dz;
+        if (d2 > far * far) continue;
+        const ex = p.x - cx, ez = p.z - cz, el = Math.hypot(ex, ez);
+        if (el > 30 && (ex * fx + ez * fz) / el < -0.15) continue; // behind you
+        const i = n[p.kind];
+        if (i >= ims[0].instanceMatrix.count) continue;
+        n[p.kind]++;
+        _e.set(0, p.yaw, 0); _q.setFromEuler(_e);
+        _m.compose(_v.set(p.x, p.y, p.z), _q, _s.setScalar(p.sc));
+        for (const im of ims) im.setMatrixAt(i, _m);
+      }
+    }
+    for (const kind in meshes) for (const im of meshes[kind]) {
+      im.count = n[kind];
+      im.instanceMatrix.needsUpdate = true;
+      im.computeBoundingSphere();
+    }
+  }
+
+  /** tree trunks into the land's chunks round you (each once per chunk; again when the chunk is rebuilt) */
+  function solids(px, pz) {
+    const ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK);
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const c = world.chunks.get(ccx + i + ',' + (ccz + j));
+      if (!c) continue;
+      let done = solidsAdded.get(c.solids);
+      if (!done) solidsAdded.set(c.solids, (done = new Set()));
+      for (const list of lists()) for (const p of list) {
+        if (!p.r || done.has(p) || Math.floor(p.x / CHUNK) !== ccx + i || Math.floor(p.z / CHUNK) !== ccz + j) continue;
+        done.add(p);
+        c.solids.push({ x: p.x, z: p.z, r: p.r, top: Infinity });
+      }
+    }
+  }
+
+  /** swamp cells: lay out a few new ones round you each frame (nearest first), drop the far ones */
+  let swampy = false;
+  function swampCells(px, pz) {
+    const ci0 = Math.floor(px / SWAMP_CELL), cj0 = Math.floor(pz / SWAMP_CELL), R = Math.ceil(SWAMP_REACH / SWAMP_CELL);
+    let made = 0;
+    for (let ring = 0; ring <= R && made < 3; ring++) {
+      for (let j = -ring; j <= ring && made < 3; j++) for (let i = -ring; i <= ring && made < 3; i++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) !== ring) continue;
+        const key = (ci0 + i) + ',' + (cj0 + j);
+        if (cells.has(key)) continue;
+        const list = planSwampCell(ci0 + i, cj0 + j);
+        cells.set(key, list);
+        made++;
+        if (list.length) lastFill.t = Math.min(lastFill.t, 0.15);
+      }
+    }
+    if (cells.size > (2 * R + 1) ** 2 * 2.5) {
+      for (const key of cells.keys()) {
+        const [ci, cj] = key.split(',').map(Number);
+        if (Math.max(Math.abs(ci - ci0), Math.abs(cj - cj0)) > R * 1.5) cells.delete(key);
+      }
+    }
+  }
+
+  let solidT = 0, swampT = 0;
+  return {
+    get count() { let k = 0; for (const l of lists()) k += l.length; return k; },
+    get drawn() { let k = 0; for (const kind in meshes) k += meshes[kind][0].count; return k; },
+    get ready() { return files.wonder === 'ready' || files.swamp === 'ready'; },
+    get sites() { return sites; },
+    update(dt, px, pz, t) {
+      wind.value = t;
+      const nf = Math.hypot(px - FALLS.x, pz - FALLS.z) < NEAR_AT + 900, ns = Math.hypot(px - SALT.x, pz - SALT.z) < NEAR_AT + SALT.r;
+      // swamp country: checked now and then round you (a few points: is there swamp within reach?)
+      if ((swampT -= dt) <= 0) {
+        swampT = 2;
+        swampy = false;
+        if (px * px + pz * pz > (SWAMP_FROM - SWAMP_REACH - 200) ** 2) {
+          for (let k = 0; k < 9 && !swampy; k++) {
+            const a = k * 0.785, r = k ? SWAMP_REACH : 0;
+            if (swampField(px + Math.cos(a) * r, pz + Math.sin(a) * r) > 0) swampy = true;
+          }
+        }
+        if (!swampy && cells.size) cells.clear();
+      }
+      if (!nf && !ns && !swampy) { group.visible = false; return; }
+      let fresh = false;
+      if (nf && !sites.falls) { sites.falls = planFalls(); fresh = true; }
+      if (ns && !sites.salt) { sites.salt = planSalt(); fresh = true; }
+      if (fresh) regrow();
+      if ((nf || ns) && files.wonder === 'idle') load('wonder');
+      if (swampy) { if (files.swamp === 'idle') load('swamp'); swampCells(px, pz); }
+      group.visible = true;
+      // refill when you have moved a few metres, turned, or every half second
+      camera.getWorldDirection(fwd);
+      const a = Math.atan2(fwd.x, fwd.z), da = Math.abs(((a - lastFill.a + 9.42) % 6.283) - 3.14);
+      lastFill.t -= dt;
+      if (Math.hypot(px - lastFill.x, pz - lastFill.z) > 6 || da > 0.35 || lastFill.t <= 0) {
+        lastFill.x = px; lastFill.z = pz; lastFill.a = a; lastFill.t = 0.5;
+        fill(px, pz);
+      }
+      if ((solidT -= dt) <= 0) { solidT = 0.5; solids(px, pz); }
+    },
+  };
+}

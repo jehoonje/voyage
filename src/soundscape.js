@@ -19,7 +19,7 @@ import { sample, biome } from './world.js';
 import { sfx } from './sfx.js';
 import { fallsDist, fallsWater } from './wonders.js';
 
-const ZONE = { forest: 'forest', jungle: 'forest', meadow: 'meadow', beach: 'beach', sea: 'beach', desert: 'high', mountain: 'high', snow: 'high', salt: 'salt' };
+const ZONE = { forest: 'forest', jungle: 'forest', meadow: 'meadow', beach: 'beach', sea: 'beach', desert: 'high', mountain: 'high', snow: 'high', salt: 'salt', swamp: 'forest' };
 export const BEDS = {
   forest: { day: 'forest', night: 'forest-night', rain: 'forest-rainy' },
   meadow: { day: 'grassfield', night: 'grassfield-night', rain: 'grassfield-rainny' },

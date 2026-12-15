@@ -155,3 +155,14 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
   `wetrock.jpg` (Rock020), `mossrock.jpg` (Rock064), `spray.jpg` (the opacity maps of Leaking008 and Leaking001).
 - `sfx/21_splash_step_*.mp3` and `sfx/amb/falls-near.mp3`, `falls-far.mp3`, `rapids.mp3` — made for this game by its
   author with ElevenLabs' sound-effects generator (trimmed, levelled and looped here).
+- `models/wonder-flora.glb` and `models/swamp-flora.glb` — plants generated with TreeGen Studio
+  (https://github.com/SamG-Coder/ProcThreeTree), MIT License, Copyright (c) 2026 SamG-Coder and contributors: its
+  presets Black Alder, River Birch, Red Osier Dogwood, Salmonberry, Western Sword Fern, Ostrich Fern, Lady Fern,
+  Old Man Saltbush, Big Sagebrush, Seashore Dropseed, Bald Cypress, Black Tupelo, Buttonbush, Broadleaf Cattail,
+  Common Reed and White Water Lily, baked to reduced meshes with small textures by `tools/flora-bake/`. The MIT
+  notice: "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+  associated documentation files (the "Software"), to deal in the Software without restriction, including without
+  limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the
+  Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+  The above copyright notice and this permission notice shall be included in all copies or substantial portions of
+  the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND."

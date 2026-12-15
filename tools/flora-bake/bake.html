@@ -1,0 +1,80 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<script type="importmap">
+{ "imports": {
+  "three": "/ptt/node_modules/three/build/three.module.js",
+  "three/addons/": "/ptt/node_modules/three/examples/jsm/"
+} }
+</script></head>
+<body>
+<script type="module">
+import * as T from 'three'
+import { createTree, createMeshLOD, findSpecies, createRock } from '/ptt/src/index.js'
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
+
+// image (DataTexture or canvas) -> small canvas, optional alpha kept
+function toCanvas(src, size) {
+  const img = src.image
+  let c
+  if (img instanceof HTMLCanvasElement || img instanceof ImageBitmap || img instanceof HTMLImageElement) c = img
+  else {
+    c = document.createElement('canvas'); c.width = img.width; c.height = img.height
+    const d = img.data, out = new ImageData(img.width, img.height)
+    if (d instanceof Uint8Array || d instanceof Uint8ClampedArray) {
+      if (d.length === img.width * img.height * 4) out.data.set(d)
+      else for (let i = 0; i < img.width * img.height; i++) { out.data[i*4]=d[i*3]; out.data[i*4+1]=d[i*3+1]; out.data[i*4+2]=d[i*3+2]; out.data[i*4+3]=255 }
+    } else { for (let i = 0; i < d.length; i++) out.data[i] = Math.max(0, Math.min(255, d[i] * 255)) }
+    c.getContext('2d').putImageData(out, 0, 0)
+  }
+  const o = document.createElement('canvas'); o.width = o.height = size
+  const g = o.getContext('2d'); g.imageSmoothingQuality = 'high'
+  g.drawImage(c, 0, 0, size, size)
+  return o
+}
+
+window.info = (name) => {
+  const t = createTree({ species: name, seed: 7 })
+  const out = { name: t.name, children: t.children.map(m => ({ name: m.name, tris: m.geometry.index.count/3, attrs: Object.keys(m.geometry.attributes), mat: m.material.type, maps: ['map','normalMap','alphaMap','roughnessMap'].filter(k=>m.material[k]).map(k=>k+':'+m.material[k].image.width+'x'+m.material[k].image.height+':'+(m.material[k].image.data?.constructor.name)), alphaTest: m.material.alphaTest, transparent: m.material.transparent, side: m.material.side })), maps: Object.keys(t.maps), h: new T.Box3().setFromObject(t).getSize(new T.Vector3()).toArray() }
+  return out
+}
+
+/** bake one plant: reduced mesh, small textures, plain materials, Y-up, base at 0 */
+window.bake = async (list) => {
+  const scene = new T.Group()
+  const stats = []
+  for (const it of list) {
+    const t = createTree({ species: it.species, seed: it.seed ?? 7, ...(it.opts || {}) })
+    const m = it.factor && it.factor < 1 ? createMeshLOD(t, it.factor) : t
+    const g = new T.Group(); g.name = it.name
+    let tris = 0
+    for (const [i, mesh] of m.children.entries()) {
+      if (!mesh.isMesh || !mesh.geometry.index || !mesh.geometry.index.count) continue
+      const src = mesh.geometry, geo = new T.BufferGeometry()
+      geo.setIndex(src.index.clone())
+      geo.setAttribute('position', src.attributes.position.clone())
+      geo.setAttribute('normal', src.attributes.normal.clone())
+      if (src.attributes.uv) geo.setAttribute('uv', src.attributes.uv.clone())
+      if (src.attributes.color) { const c = src.attributes.color; const a = new Float32Array(c.count*3); for (let k=0;k<c.count;k++){a[k*3]=c.getX(k);a[k*3+1]=c.getY(k);a[k*3+2]=c.getZ(k)} geo.setAttribute('color', new T.BufferAttribute(a,3)) }
+      tris += geo.index.count / 3
+      const sm = mesh.material
+      const leaf = i === 1
+      const size = leaf ? (it.leafTex || 256) : (it.barkTex || 128)
+      const mat = new T.MeshStandardMaterial({ name: it.name + (leaf ? '_leaf' : '_bark'), side: leaf ? T.DoubleSide : T.FrontSide })
+      if (sm.map) { mat.map = new T.CanvasTexture(toCanvas(sm.map, size)); mat.map.flipY = sm.map.flipY; mat.map.colorSpace = T.SRGBColorSpace; mat.map.wrapS = sm.map.wrapS; mat.map.wrapT = sm.map.wrapT }
+      if (leaf) { mat.alphaTest = 0.5; mat.transparent = false }
+      mat.color.copy(sm.color || new T.Color(1,1,1)); mat.vertexColors = !!src.attributes.color
+      const part = new T.Mesh(geo, mat); part.name = it.name + (leaf ? '_leaf' : '_bark')
+      g.add(part)
+    }
+    scene.add(g)
+    const box = new T.Box3().setFromObject(g)
+    stats.push({ name: it.name, tris, size: box.getSize(new T.Vector3()).toArray().map(v=>+v.toFixed(2)) })
+    m !== t && m.dispose?.(); t.dispose?.()
+  }
+  const data = await new GLTFExporter().parseAsync(scene, { binary: true })
+  const b = new Uint8Array(data)
+  let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000))
+  return { stats, b64: btoa(s) }
+}
+window.ready = true
+</script></body></html>

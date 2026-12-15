@@ -190,7 +190,7 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
   };
 }
 
-const GRASS_DENSITY = { meadow: 1, forest: 0.95, jungle: 0.95, mountain: 0.45, beach: 0.04 }; // sea beaches: bare sand, the odd tuft at the back
+const GRASS_DENSITY = { meadow: 1, forest: 0.95, jungle: 0.95, mountain: 0.45, beach: 0.04, swamp: 0.7 }; // sea beaches: bare sand, the odd tuft at the back
 const GRASS_HEIGHT = { meadow: 1.15, forest: 0.85, jungle: 1.0, mountain: 0.5, beach: 0.55 };
 const DRY = [1.25, 1.05, 0.62];
 /** where the jungle's ferns grow thick (0..1): their drifts, where the grass gives way to them */

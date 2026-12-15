@@ -34,14 +34,14 @@ const ADJ = ['Whispering', 'Forgotten', 'Golden', 'Misty', 'Silent', 'Crimson', 
 const NOUN = {
   sea: ['Sea', 'Bay', 'Strait'], river: ['River', 'Stream', 'Rapids'], beach: ['Coast', 'Sands', 'Sandbar'],
   desert: ['Desert', 'Dunes', 'Wastes'], meadow: ['Meadow', 'Fields', 'Hills'], forest: ['Forest', 'Woods', 'Trail'],
-  jungle: ['Wilds', 'Jungle', 'Tangle'], mountain: ['Range', 'Peak', 'Highlands'], snow: ['Snowfields', 'Icecap', 'Frost Ridge'], salt: ['Salt Pan', 'Salt Flat', 'Mirror Flats'],
+  jungle: ['Wilds', 'Jungle', 'Tangle'], mountain: ['Range', 'Peak', 'Highlands'], snow: ['Snowfields', 'Icecap', 'Frost Ridge'], salt: ['Salt Pan', 'Salt Flat', 'Mirror Flats'], swamp: ['Bog', 'Fen', 'Mire'],
 };
 // the same names in Korean, word for word in the same order (so a place keeps its name across languages)
 const ADJ_KO = ['속삭이는', '잊힌', '황금빛', '안개 낀', '고요한', '진홍빛', '별빛', '바람 부는', '오래된', '쪽빛', '은빛', '그늘진', '새벽', '메아리치는'];
 const NOUN_KO = {
   sea: ['바다', '해변', '해협'], river: ['강', '시내', '여울'], beach: ['해안', '모래밭', '모래톱'],
   desert: ['사막', '모래언덕', '황무지'], meadow: ['초원', '들판', '언덕'], forest: ['숲', '수풀', '오솔길'],
-  jungle: ['밀림', '정글', '덤불'], mountain: ['산맥', '봉우리', '고원'], snow: ['설원', '빙원', '서리 능선'], salt: ['소금평원', '소금사막', '거울평원'],
+  jungle: ['밀림', '정글', '덤불'], mountain: ['산맥', '봉우리', '고원'], snow: ['설원', '빙원', '서리 능선'], salt: ['소금평원', '소금사막', '거울평원'], swamp: ['늪', '습지', '수렁'],
 };
 export function regionName(rx, rz, b) {
   const a = hash2(rx * 13 + 5, rz * 29 - 7), c = hash2(rx - 3, rz * 3 + 1);
