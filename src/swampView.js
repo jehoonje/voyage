@@ -14,7 +14,7 @@ export function createSwampWater(scene) {
   geo.rotateX(-Math.PI / 2);
   const cnt = geo.attributes.position.count;
   geo.setAttribute('aSwamp', new THREE.BufferAttribute(new Float32Array(cnt), 1));
-  const mat = new THREE.MeshPhongMaterial({ color: 0x1f2410, specular: 0x0c0c0a, shininess: 140, transparent: true, depthWrite: false });
+  const mat = new THREE.MeshPhongMaterial({ color: 0x1f2410, specular: 0x040404, shininess: 260, transparent: true, depthWrite: false });
   const uTime = { value: 0 };
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = uTime;
