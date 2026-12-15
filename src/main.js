@@ -1495,7 +1495,7 @@ function goToFriend(id) {
 
 /* meeting camps: a fire that never goes out, a signpost, a little clearing (built as you come near) */
 let hubAt = 0, sharedSig = '';
-/* The plazas' music (plazaMusic.js): only round the meeting plazas, 30 % at the plaza, fading as you walk away;
+/* The plazas' music (plazaMusic.js): only round the meeting plazas, 3 % at the plaza, fading as you walk away;
    none during the first-visit walk (it has its own tune) or while your radio plays. */
 let plazaMusicAt = 0;
 function plazaMusicTick() {
