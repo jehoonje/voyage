@@ -82,19 +82,8 @@ ok('all together about a megabyte', sizes.reduce((a, b) => a + b, 0) < 1.5e6);
 const LIC = readFileSync(new URL('../public/assets/LICENSES.md', import.meta.url), 'utf8');
 ok('each is credited', PIECES.every((k) => LIC.includes('`' + k + '.glb`')) && /Saritasa/.test(LIC) && /unleasharun/.test(LIC) && /tkkjee/.test(LIC) && /WillowBoxArt/.test(LIC) && /Junagara/.test(LIC));
 
-/* ---------- sitting on a bench ---------- */
-const me = { x: h.x + 3, z: h.z, face: 0, vx: 1, vz: 0 };
-const seat = { x: h.x + 2, z: h.z + 1, face: 1.2, y: BENCH.seat, bench: {} };
-party.sit(seat, me);
-ok('sat down: the stick goes quiet', party.seated && me.vx === 0);
-let pose = null;
-for (let i = 0; i < 30; i++) pose = party.seatPose(1 / 30, me);
-ok('a step to the seat, turned to the bench\'s front', Math.hypot(me.x - seat.x, me.z - seat.z) < 0.01 && Math.abs(me.face - 1.2) < 0.01);
-ok('hips on the seat', pose && Math.abs(pose.drop - (BENCH.seat + 0.06 - 0.93)) < 0.03 && pose.kneeL > 1.2, pose && pose.drop.toFixed(2));
-party.stand();
-ok('and up again', !party.seated && party.seatPose(0.1, me) === null);
-ok('the bench\'s seat is at its model\'s seat height', BENCH.seat > 0.45 && BENCH.seat < 0.6 && BENCH.spots.length === 2);
-ok('the button offers to sit, the stick stands you up', /mode = 'sitBench'; label = tt\('Sit on the bench'\)/.test(M) && /seasons\.party\.sit\(nearSeat, P\)/.test(M) && /seasons\.party\.seated && inp\.mag > 0\.35\) \{ seasons\.party\.stand\(\)/.test(M) && /'Sit on the bench': '벤치에 앉기'/.test(src('i18n/ko.js')));
+/* ---------- the benches: to look at, not to sit on ---------- */
+ok('no button to sit on a plaza bench', !/mode = 'sitBench'/.test(M) && !/seasons\.party\.sit\(/.test(M) && !/nearestSeat\(/.test(M));
 
 /* ---------- actions.js: the Christmas tree takes its own swing count, and goes down to fade (not hidden) ---------- */
 const A = src('actions.js');

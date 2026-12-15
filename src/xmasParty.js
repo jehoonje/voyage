@@ -321,7 +321,11 @@ export function createXmasParty({ group, parts, hubs }) {
   /* ---------- sitting on a bench (the button by it; the stick stands you up) ---------- */
   const STAND = { drop: 0, back: 0, lean: 0, twist: 0, legL: 0, legR: 0, kneeL: 0.04, kneeR: 0.04, armLX: 0, armRX: 0, armLZ: -0.06, armRZ: 0.06, elbowL: -0.2, elbowR: -0.2 };
   /** hips on the seat (the poses' 0.93 m hip height), thighs level, shins down (as on the house's chairs, cabin.js) */
-  const SEATED = (seat) => ({ ...STAND, drop: seat + 0.06 - 0.93, back: -0.12, lean: -0.08, legL: -1.5, legR: -1.42, kneeL: 1.48, kneeR: 1.38,
+  /* Seated on a bench: the hips 0.06 m over its seat (a real height, in metres) and 0.12 m back from where you stand.
+     A pose's drop and back are in the units the poses were made in (a 0.93 m hip height); the body here is smaller
+     (its hips some 0.57 m up), so the seat is reached in its own units (hero.hipHeight, hero.poseUnit), or the hips
+     sank 0.2 m into the seat, the legs through it. */
+  const SEATED = (seat, fit = { hip: 0.93, unit: 1 }) => ({ ...STAND, drop: (seat + 0.06 - fit.hip) / fit.unit, back: -0.12 / fit.unit, lean: -0.08, legL: -1.5, legR: -1.42, kneeL: 1.48, kneeR: 1.38,
     armLX: -0.5, armRX: -0.45, armLZ: 0.16, armRZ: -0.16, elbowL: -0.7, elbowR: -0.65, headX: 0.06 });
   const mix = (a, b, k) => { const o = {}; for (const c in b) o[c] = (a[c] || 0) + (b[c] - (a[c] || 0)) * k; return o; };
   let seated = null; // { seat, from, t }
@@ -442,7 +446,7 @@ export function createXmasParty({ group, parts, hubs }) {
     stand() { seated = null; },
     get seated() { return !!seated; },
     /** each frame while sitting: where you are, and the pose on the bench */
-    seatPose(dt, P) {
+    seatPose(dt, P, fit) {
       if (!seated) return null;
       const a = seated, s = a.seat;
       a.t += dt;
@@ -450,7 +454,7 @@ export function createXmasParty({ group, parts, hubs }) {
       P.x = a.from.x + (s.x - a.from.x) * k; P.z = a.from.z + (s.z - a.from.z) * k;
       let df = s.face - a.from.face; df = Math.atan2(Math.sin(df), Math.cos(df));
       P.face = a.from.face + df * k; P.vx = P.vz = 0;
-      const o = mix(STAND, SEATED(s.y), k); o.lean += Math.sin(a.t * 1.3) * 0.02 * k;
+      const o = mix(STAND, SEATED(s.y, fit), k); o.lean += Math.sin(a.t * 1.3) * 0.02 * k;
       return o;
     },
     get debug() { return [...parties.values()].map((P) => ({ id: P.hub.id, sleigh: [+P.lay.sleigh.x.toFixed(1), +P.lay.sleigh.z.toFixed(1)], seats: P.seats.length, tree: P.tree && { state: P.tree.state, x: +P.tree.x.toFixed(1), z: +P.tree.z.toFixed(1), H: +P.tree.H.toFixed(1) }, built: P.built, solids: P.solids.length })); },
