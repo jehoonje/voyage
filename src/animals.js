@@ -204,7 +204,8 @@ export function createAnimals(scene, { protos = null } = {}) {
     const cx = (i + 0.5) * SPAWN, cz = (j + 0.5) * SPAWN;
     const s = sample(cx, cz), b = biome(s);
     if (s.h < 1 || b === 'sea' || b === 'river') return null;
-    const zone = zoneAt(cx, cz);
+    const zone0 = zoneAt(cx, cz), zone = zone0 && zone0.kind === 'swamp' ? null : zone0; // (a swamp's ground: swampLife.js)
+    if (zone0 && !zone) return null;
     const r = hash2(i * 31 + 7, j * 17 - 3), k = hash2(i * 5 - 11, j * 23 + 2);
     if (zone) { // a hunting ground is thick with game: nearly every cell holds a herd or a pack
       if (r > 0.92) return null;
@@ -216,7 +217,7 @@ export function createAnimals(scene, { protos = null } = {}) {
   }
   /** (x, z) is inside this hunting ground, `margin` m in from its edge */
   const within = (zone, x, z, margin = EDGE) => !!zone && (x - zone.x) ** 2 + (z - zone.z) ** 2 < (zone.r - margin) ** 2;
-  const life0 = (i, j) => !!zoneAt((i + 0.5) * SPAWN, (j + 0.5) * SPAWN);
+  const life0 = (i, j) => { const z = zoneAt((i + 0.5) * SPAWN, (j + 0.5) * SPAWN); return !!z && z.kind !== 'swamp'; };
 
   /* In a hunting ground the game keeps coming to you rather than to fixed spots: each herd or pack walks in from
      just out of sight (beside or behind you, a stone's throw off), and one that has run off past the fog is let go
@@ -265,7 +266,7 @@ export function createAnimals(scene, { protos = null } = {}) {
   }
 
   function scan(px, pz, now, ctx = {}) {
-    const here = zoneAt(px, pz);
+    const here0 = zoneAt(px, pz), here = here0 && here0.kind === 'swamp' ? null : here0; // (a swamp's ground: swampLife.js)
     // anything alive out of a hunting ground (one made before this rule, a stray) is cleared away
     for (const a of [...animals]) {
       if (a.dead || within(a.zone, a.x, a.z, -2)) continue;

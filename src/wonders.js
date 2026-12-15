@@ -18,7 +18,7 @@ export const SALT = { x: 9160, z: -3800, r: 360, edge: 110, h: 16 }; // ~9 km ou
 const SALT_OUT = SALT.r + SALT.edge + 45; // nothing of it reaches past this
 
 /** how far in (the edge wanders, so it is no circle): negative inside the level ground */
-function saltD(x, z) {
+export function saltD(x, z) {
   const dx = x - SALT.x, dz = z - SALT.z;
   return Math.sqrt(dx * dx + dz * dz) + vnoise(x * 0.007 + 5, z * 0.007 - 9) * 42 - SALT.r;
 }
@@ -261,6 +261,24 @@ export function wonderClear(x, z) {
   const below = (1 - sstep(F.hw + 60, F.hw + 120, Math.abs(t))) * sstep(-40, -10, u) * (1 - sstep(F.pool + 60, F.pool + 110, u));
   const above = (1 - sstep(F.hw + 25, F.hw + 60, Math.abs(t))) * sstep(-(F.bl + 60), -(F.bl + 20), u);
   return Math.max(below, above);
+}
+
+/** 0..1: the green banks round the great falls and up its river, where the riverside wood of wonderFlora.js grows
+ *  (alders and birches, dogwood, ferns) and the land's own trees give way to it (chunks.js) */
+export const FLORA_R = 240, FLORA_BANK = 60;
+export function floraGround(x, z) {
+  const dx = x - F.x, dz = z - F.z, dh = Math.sqrt(dx * dx + dz * dz);
+  let k = dh < FLORA_R + 50 ? 1 - sstep(FLORA_R, FLORA_R + 50, dh) : 0;
+  if (k < 1 && x > RB[0] && x < RB[1] && z > RB[2] && z < RB[3]) {
+    const n = riverNear(x, z);
+    if (n.a < RIVER_LEN - 40) k = Math.max(k, 1 - sstep(FLORA_BANK, FLORA_BANK + 35, n.d));
+  }
+  return k;
+}
+/** m from the river's course above the falls (Infinity far from it) */
+export function riverDist(x, z) {
+  if (x < RB[0] || x > RB[1] || z < RB[2] || z > RB[3]) return Infinity;
+  return riverNear(x, z).d;
 }
 
 /** a wonder's own name for the ground here, or null */

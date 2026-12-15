@@ -1,6 +1,7 @@
 // World generation: height, climate, biome and ground colour for any (x, z).
 import { vnoise, fbm, clamp, mix, sstep } from './noise.js';
 import { shapeWonders, wonderPlace } from './wonders.js';
+import { shapeSwamp } from './swamp.js';
 
 export const WATER_LEVEL = 0;
 
@@ -85,6 +86,11 @@ export const PIT_RAMPS = [
   [-394,941,-0.4593,-0.8883,54],
   [9992,-1567,0.2832,0.9591,62],
 ];
+/** within 160 m of a pit mine's ramp (its pit and banks): the swamps leave it be */
+function nearPit(x, z) {
+  for (const r of PIT_RAMPS) if (Math.abs(x - r[0]) < 160 && Math.abs(z - r[1]) < 160) return true;
+  return false;
+}
 const RAMP_G = 0.55, RAMP_H0 = -0.9, RAMP_W = 2.2, RAMP_B = 2.5;
 function pitRamps(x, z, h) {
   for (let i = 0; i < PIT_RAMPS.length; i++) {
@@ -102,6 +108,7 @@ function pitRamps(x, z, h) {
 }
 
 const W = { h: 0, riv: false, lift: 0, salt: 0 };
+const SW = { h: 0, swamp: 0, marsh: 0 };
 export function sample(x, z) {
   const c = fbm(x * 0.0011, z * 0.0011, 4); // continents
   let h = c * 62 + 6;
@@ -148,8 +155,11 @@ export function sample(x, z) {
   // everyday unevenness: low swells and hummocks on dry land, fading out at the water's edge
   const land = sstep(1, 4, h) * (1 - rw);
   h += vnoise(x * 0.09, z * 0.09) * 0.5 + (fbm(x * 0.035 + 7, z * 0.035 - 3, 2) * 1.6 + vnoise(x * 0.14, z * 0.14) * 0.35) * land;
+  // the swamps, out past the hunting grounds nearest the plazas (swamp.js); the pit mines' ramps are cut after
+  if (nearPit(x, z)) { SW.swamp = 0; SW.marsh = 0; } else { shapeSwamp(x, z, h, desertWeight(t, m), rw, SW); h = SW.h; } // (a pit mine and its banks stay as they are)
   h = pitRamps(x, z, h);
   shapeWonders(x, z, h, rw, rw > 0.5, W); // the salt flat and the great falls (wonders.js)
+  if (W.lift || W.salt) { SW.swamp = 0; SW.marsh = 0; } // (no swamp where a wonder has shaped the land)
   return {
     h: W.h,
     t, // temperature
@@ -158,6 +168,8 @@ export function sample(x, z) {
     x, z, // where it was taken (season regions look it up)
     lift: W.lift, // how much higher the land stands here than it would (the falls' tableland): biome() goes by the ground under it
     salt: W.salt, // 0..1 the salt flat's white crust
+    swamp: SW.swamp, // 0..1 a swamp (swamp.js)
+    marsh: SW.marsh, // 0..1 swamp country's low ground: mud and moss rather than sand
   };
 }
 
@@ -181,6 +193,7 @@ export const peakSnow = (s, d = weights(s)[0]) => sstep(52, 60, s.h) * (1 - d);
 
 export function biome(s) {
   const lh = s.lift ? s.h - s.lift : s.h; // (up on the falls' tableland: the ground it stands on)
+  if (((s.swamp > 0.5 && lh > -1.2) || (s.marsh > 0.5 && lh > -0.3)) && lh < 3) return 'swamp'; // (its pools too: shallow still water; its rising edge is the land round it)
   if (lh < -0.3) return s.riv ? 'river' : 'sea';
   if (s.salt > 0.5) return 'salt';
   if (lh < 2.2) return 'beach';
@@ -195,7 +208,7 @@ export function biome(s) {
 
 export const BIOME_NAME = {
   sea: 'Sea', river: 'River', beach: 'Beach', desert: 'Desert', meadow: 'Meadow',
-  forest: 'Forest', jungle: 'Jungle', mountain: 'Mountain', snow: 'Snowy peak', salt: 'Salt flat',
+  forest: 'Forest', jungle: 'Jungle', mountain: 'Mountain', snow: 'Snowy peak', salt: 'Salt flat', swamp: 'Swamp',
 };
 
 const C = {
@@ -205,6 +218,7 @@ const C = {
   fallMeadow: [0.68, 0.54, 0.29], fallFloor: [0.56, 0.38, 0.2], // autumn: straw-gold grass, a floor of fallen leaves
   leafFloor: [0.62, 0.26, 0.1], path: [0.5, 0.39, 0.27], // a walk's packed-earth path
   salt: [0.93, 0.93, 0.91], // the salt flat
+  swamp: [0.25, 0.29, 0.15], mud: [0.27, 0.22, 0.14], // a swamp's dark moss, and the mud round its pools
 };
 
 export function groundColor(s, x, z, o) {
@@ -227,6 +241,7 @@ export function groundColor(s, x, z, o) {
     if (snowy) g = mix(g, C.snow[k], snowy);
     if (s.salt) g = mix(g, C.salt[k], s.salt); // the salt flat's white crust
     g = mix(C.beach[k], g, sstep(1.4, 3, sh));
+    if (s.marsh) g = mix(g, mix(C.mud[k], C.swamp[k], sstep(0.05, 0.5, s.h)), Math.max(s.swamp, s.marsh * (1 - sstep(2.2, 3.2, sh)))); // a swamp: moss, mud at the water (no sand)
     g = mix(g, C.deep[k], sstep(0, -14, sh));
     o[k] = g * v;
   }
@@ -238,7 +253,7 @@ export function splat(s, o, k) {
   const d = weights(s)[0], sh = s.lift ? s.h - s.lift : s.h;
   const sn = Math.max(peakSnow(s, d), sstep(0.15, 0.6, winterAt(s.x, s.z)) * sstep(1.6, 3, sh) * (1 - d), s.salt || 0); // (salt: white as snow)
   const rk = sstep(30, 40, sh) * (1 - sn) * (1 - d);
-  const sd = clamp(Math.max(1 - sstep(1.4, 3, sh), d) * (1 - rk - sn), 0, 1);
+  const sd = clamp(Math.max(1 - sstep(1.4, 3, sh), d) * (1 - rk - sn) * (1 - Math.max(s.swamp || 0, s.marsh || 0)), 0, 1); // (a swamp's low ground is mud and moss, not sand)
   o[k] = Math.max(0, 1 - sn - rk - sd);
   o[k + 1] = sd;
   o[k + 2] = rk;

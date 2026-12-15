@@ -153,5 +153,32 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
 - `textures/falls/` — the great falls' photographed detail, from ambientCG (https://ambientcg.com), CC0 1.0 (public
   domain), downscaled and packed for this game: `water.jpg` (ripple normal from Clay007, foam from Foam002's opacity),
   `wetrock.jpg` (Rock020), `mossrock.jpg` (Rock064), `spray.jpg` (the opacity maps of Leaking008 and Leaking001).
-- `sfx/21_splash_step_*.mp3` and `sfx/amb/falls-near.mp3`, `falls-far.mp3`, `rapids.mp3` — made for this game by its
+- `sfx/21_splash_step_*.mp3`, `sfx/amb/falls-near.mp3`, `falls-far.mp3`, `rapids.mp3` and `swamp.mp3`,
+  `swamp-night.mp3`, `swamp-rainy.mp3` — made for this game by its
   author with ElevenLabs' sound-effects generator (trimmed, levelled and looped here).
+- `models/wonder-flora.glb` and `models/swamp-flora.glb` — plants generated with TreeGen Studio
+  (https://github.com/SamG-Coder/ProcThreeTree), MIT License, Copyright (c) 2026 SamG-Coder and contributors: its
+  presets Black Alder, River Birch, Red Osier Dogwood, Salmonberry, Western Sword Fern, Ostrich Fern, Lady Fern,
+  Old Man Saltbush, Big Sagebrush, Seashore Dropseed, Bald Cypress, Black Tupelo, Buttonbush, Broadleaf Cattail,
+  Common Reed and White Water Lily, baked to reduced meshes with small textures by `tools/flora-bake/`. The MIT
+  notice: "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+  associated documentation files (the "Software"), to deal in the Software without restriction, including without
+  limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the
+  Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+  The above copyright notice and this permission notice shall be included in all copies or substantial portions of
+  the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND."
+- `models/swamp-croc.glb` — "Nile Crocodile (Crocodylus niloticus) Animated" by Animal Animator (animalanimator,
+  https://sketchfab.com/3d-models/nile-crocodile-crocodylus-niloticus-animated-e1c06a4e9d7044a1a72f4e5933b1a5a2),
+  CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: converted from USDZ to glTF, its idle animation
+  bound to the skeleton, textures downscaled, compressed.
+- `models/swamp-heron.glb` — "Great blue heron" by faerbogdan99
+  (https://sketchfab.com/3d-models/great-blue-heron-52cffc22bf2441468739ac3ba6d599aa), CC BY 4.0. Changed: textures
+  downscaled, compressed.
+- `models/swamp-crane.glb` — "Crane Male 001" by pitopuy
+  (https://sketchfab.com/3d-models/crane-male-001-a67274660d1e427b89c66ba244d1b658), CC BY 4.0. Changed: textures
+  downscaled, compressed.
+- `models/swamp-animals.glb` — stand-ins made for this game in Blender (`tools/swamp-animals.blend.py`), used only if
+  the files above cannot be loaded.
+  The crocodile's Idle, Walk and Swim motions and the birds' skeletons and motions (Idle, Walk, Fly, Glide), and the
+  heron's flight wings (the crane's, tinted), were made for this game in Blender: `tools/croc-anims.blend.py`,
+  `tools/swamp-birds.blend.py`.

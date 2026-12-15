@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { sample, WATER_LEVEL } from './world.js';
 import { models } from './glb.js';
 import { SWIM_Y, SWIM_DEPTH } from './physics.js';
+import { inSwamp, SWAMP_WHEELS } from './swamp.js';
 import { createWake } from './wake.js';
 
 const REACH = 2.6; // how close you stand to board
@@ -721,7 +722,8 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
       v.hdg = angle(v.hdg + turn);
       const pull = Math.max(0, Math.cos(d)); // thrust only where the nose points
       const reverse = Math.cos(d) < -0.55 && D.seat === 'sit';
-      const target = (reverse ? -0.32 : 1) * topOf(D) * mag * (0.3 + 0.7 * pull);
+      const bog = D.amphibious || !inSwamp(sample(v.x, v.z)) ? 1 : SWAMP_WHEELS; // wheels bog down in a swamp
+      const target = (reverse ? -0.32 : 1) * topOf(D) * mag * (0.3 + 0.7 * pull) * bog;
       const uphill = Math.max(0, (topAt(v.kind, v.x + Math.sin(v.hdg) * GRADE_E, v.z + Math.cos(v.hdg) * GRADE_E, v.hdg) - v.y) / GRADE_E);
       const slope = uphill > 0.18 ? 1 / (1 + uphill * 1.1) : 1 + Math.min(0.12, -uphill * 0.12);
       v.spd += (target * slope - v.spd) * Math.min(1, dt * (Math.abs(target) > Math.abs(v.spd) ? D.accel : D.brake));

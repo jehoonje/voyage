@@ -15,7 +15,7 @@ const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${con
 
 /* ---------- 1. the hunting grounds ---------- */
 const found = [];
-for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { const z = zoneOf(i, j); if (z) found.push(z); }
+for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { const z = zoneOf(i, j); if (z && z.kind !== 'swamp') found.push(z); } // (the swamps' grounds: tools/swamp-life-test.mjs)
 ok('hunting grounds exist round the middle', found.length >= 12, `${found.length} in a 13.5 km square`);
 ok('the same for everyone (asked twice, the same answer)', JSON.stringify(zoneOf(1, 2)) === JSON.stringify(zoneOf(1, 2)));
 ok('each sits inside its own grid cell', found.every((z) => {

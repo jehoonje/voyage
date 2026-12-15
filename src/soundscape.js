@@ -6,6 +6,7 @@
 //   the beach and the sea       beach       ·                   · beach-rainy
 //   desert, mountains, snow     desert-and-mountainpeak         · mountainpeak-and-desert-rainy
 //   a river nearby              river       ·                   · river-rainy
+//   the swamps                  swamp       · swamp-night       · swamp-rainy
 //   a river cutting through a gorge (falls and rapids)       waterfall
 //   inside a mine               cave (and nothing from outside)
 //   a storm overhead            storm, on top of the rest
@@ -19,7 +20,7 @@ import { sample, biome } from './world.js';
 import { sfx } from './sfx.js';
 import { fallsDist, fallsWater } from './wonders.js';
 
-const ZONE = { forest: 'forest', jungle: 'forest', meadow: 'meadow', beach: 'beach', sea: 'beach', desert: 'high', mountain: 'high', snow: 'high', salt: 'salt' };
+const ZONE = { forest: 'forest', jungle: 'forest', meadow: 'meadow', beach: 'beach', sea: 'beach', desert: 'high', mountain: 'high', snow: 'high', salt: 'salt', swamp: 'swamp' };
 export const BEDS = {
   forest: { day: 'forest', night: 'forest-night', rain: 'forest-rainy' },
   meadow: { day: 'grassfield', night: 'grassfield-night', rain: 'grassfield-rainny' },
@@ -29,6 +30,8 @@ export const BEDS = {
   falls: { day: 'waterfall' },
   // the salt flat: hardly a sound but the faintest wind, and the rain as it falls everywhere else
   salt: { day: 'desert-and-mountainpeak', rain: 'grassfield-rainny', quiet: 0.3 },
+  // the swamps: frogs and insects by day, a thick frog-and-cricket chorus by night, rain pattering on still water
+  swamp: { day: 'swamp', night: 'swamp-night', rain: 'swamp-rainy' },
 };
 const RIVER_M = 90, FALLS_M = 120;
 const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

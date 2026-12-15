@@ -1,0 +1,13 @@
+import { createRequire } from 'module'; const { chromium } = createRequire(import.meta.url)('playwright')
+import fs from 'fs'
+const b = await chromium.launch({ args: ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'] })
+const p = await b.newPage()
+p.on('pageerror', e => console.log('ERR', e.message)); p.on('console', m => { if (m.type()==='error') console.log('CERR', m.text()) })
+await p.goto('http://localhost:4180/bake/bake.html')
+await p.waitForFunction(() => window.ready, null, { timeout: 120000 })
+const list = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))
+const r = await p.evaluate(l => window.bake(l), list)
+for (const s of r.stats) console.log(JSON.stringify(s))
+fs.writeFileSync(process.argv[3], Buffer.from(r.b64, 'base64'))
+console.log('bytes', fs.statSync(process.argv[3]).size)
+await b.close()

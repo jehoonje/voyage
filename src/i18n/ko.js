@@ -187,7 +187,7 @@ export default {
   'Me · Lv.{n}': '나 · Lv.{n}', 'Lv.{n}': 'Lv.{n}',
   'Now you can fish by the water': '이제 물가에서 낚시를 할 수 있어요',
   'You walk a little faster': '이동 속도가 조금 올랐어요', 'Farther places are calling': '더 먼 곳이 기다리고 있어요',
-  'Sea': '바다', 'River': '강', 'Beach': '해변', 'Desert': '사막', 'Meadow': '초원', 'Forest': '숲', 'Jungle': '정글', 'Mountain': '산악', 'Snowy peak': '설산', 'Salt flat': '소금사막', 'Great falls': '큰 폭포',
+  'Sea': '바다', 'River': '강', 'Beach': '해변', 'Desert': '사막', 'Meadow': '초원', 'Forest': '숲', 'Jungle': '정글', 'Mountain': '산악', 'Snowy peak': '설산', 'Salt flat': '소금사막', 'Swamp': '늪지대', 'Great falls': '큰 폭포',
   'the wild': '야생',
   'Wide eyes: you reveal more of the map around you': '넓은 시야: 지도가 밝혀지는 범위 증가',
   'Woodcraft: a tree can give up to 4 wood': '벌목 달인: 나무 한 그루에서 목재 최대 4개',
@@ -199,6 +199,7 @@ export default {
   'Lookout: you reveal more of the map around you': '정찰병: 지도가 밝혀지는 범위 증가',
   'Steady hands: more time to strike when a fish bites': '침착한 손: HIT 타이밍 여유 증가',
   'Clear horizon: you reveal more of the map around you': '탁 트인 지평선: 지도가 밝혀지는 범위 증가',
+  'Bog walker: +2 bag slots': '늪 걸음: 가방 칸 +2',
 
   /* ---------- toast headings (the kind line) ---------- */
   'Weather': '날씨', 'Fishing': '낚시', 'Sign': '팻말', 'Cooking': '요리', 'Cooked': '요리 완성', 'Travel': '이동', 'Nearby': '주변 소식',
@@ -624,6 +625,13 @@ export default {
 
   // hunting: animals, hunting grounds, the rifle and your health
   'Red deer': '붉은사슴', 'Hare': '산토끼', 'Wild boar': '멧돼지', 'Grey wolf': '회색늑대', 'Brown bear': '불곰',
+  'Crocodile hide': '악어가죽', 'Crocodile meat': '악어 고기', 'Feather': '깃털',
+  'From a crocodile in the swamps. Tough, scaled and heavy.': '늪지대 악어에게서 얻어요. 질기고 비늘이 박혀 묵직해요.',
+  'From a crocodile in the swamps. Roast it by a fire: it heals you.': '늪지대 악어에게서 얻어요. 모닥불에 구우면 체력이 회복돼요.',
+  'From a wading bird in the swamps. Long, light and clean.': '늪지대 물새에게서 얻어요. 길고 가볍고 깨끗해요.',
+  'Nile crocodile': '나일악어', 'Grey heron': '왜가리', 'Crane': '두루미',
+  'Gator Mire': '악어 늪', 'Crocodile Fen': '악어 습지', 'Black Bog': '검은 수렁', 'Heron Marsh': '왜가리 늪', 'Jaws Slough': '이빨 늪', 'Sunken Wood': '잠긴 숲',
+  'A crocodile is coming out of the water': '악어가 물에서 나오고 있어요', 'Get away from the water, or raise the scope': '물가에서 벗어나거나 조준경을 드세요',
   'Wolf Hollow': '늑대 골짜기', 'Bear Ridge': '곰 능선', 'Howling Dell': '울부짖는 계곡', 'Grey Woods': '잿빛 숲',
   'Thornback Wilds': '가시등 황야', 'Fang Valley': '송곳니 계곡', 'Blackwood': '검은 숲', 'Hunter’s Reach': '사냥꾼의 땅',
   'Hunting ground': '위험지역', 'Hunting': '사냥', 'Knocked out': '쓰러짐', 'Health': '체력',
