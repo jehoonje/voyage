@@ -64,7 +64,8 @@ import { createWorldDB } from './worlddb.js';
 import { createSigns } from './signs.js';
 import { createBots } from './bots.js';
 import { createBiomeProps } from './biomeProps.js';
-import { COOK, buffChips } from './cooking.js';
+import { COOK, buffChips, mmss } from './cooking.js';
+import { GINGER, GIFT, EAT_LEN, eatPose, kstDay, giftReady, rollGift } from './xmasTreats.js';
 import { CAMP_COST, RELIGHT_COST, SIGN_COST } from './actions.js';
 import { createTour, wantsTour, markTour, tourResult } from './tour.js';
 import { createShowcase, preloadShowcase } from './showcase.js';
@@ -733,6 +734,7 @@ const input = createInput({
   // a tap on someone passing by: a small bubble over them to befriend them (trade.js)
   onTap(x, y) {
     if (tour.active || hunting.scoped || driverView.on || feedback.active || map.open) return;
+    if (giftTap(x, y)) return; // a plaza's presents, double-tapped
     const hit = net.pick(x, y);
     if (hit) playerCard.chip(hit.id, hit.sx, hit.sy);
   },
@@ -869,7 +871,7 @@ addEventListener('pointerdown', (e) => { if (!seaMenu.hidden && !seaMenu.contain
 let nearCarcass = null;
 // what can share the button with paragliding or aiming (on foot, by something to do)
 const MULTI_OK = new Set(['chop', 'sitFire', 'sitBench', 'use', 'mine', 'rune', 'douseNear', 'unsign', 'fish', 'fishLocked', 'fishShallow', 'sea', 'look', 'stargaze', 'rest', 'bottleOpen', 'butcher', 'ride', 'board']);
-let tentOwner = null, ctxMode = '', nearSeat = null, nearLook = null, nearTree = null, nearSign = null, nearFire = null, nearProp = null, nearOre = null, nearRune = null, ctxTimer = 0, menuKey = '';
+let tentOwner = null, ctxMode = '', nearSeat = null, nearGinger = null, nearLook = null, nearTree = null, nearSign = null, nearFire = null, nearProp = null, nearOre = null, nearRune = null, ctxTimer = 0, menuKey = '';
 const OreLabel = { iron: 'Mine iron', copper: 'Mine copper', coal: 'Mine coal', quartz: 'Mine crystal' };
 function refreshContext() {
   let mode = '', label = '', alt = '', altLabel = '';
@@ -927,6 +929,7 @@ function refreshContext() {
     else if ((progress.state.lvl >= FISH_LVL || tour.fishingOpen) && fishing.shallowAhead()) { mode = 'fishShallow'; label = tt('Fishing · too shallow'); }
     else if ((nearFire = fires.nearest(P.x, P.z, 2.6, true)) && nearFire.mine) { mode = 'douseNear'; label = tt('Put out the fire'); }
     // (a plaza's red benches are to look at, not to sit on: no button by them)
+    else if (seasons.party && !eating.on && (nearGinger = seasons.party.nearestGinger(P.x, P.z, GINGER.reach))) { mode = 'eatGinger'; label = tt('Eat the gingerbread man'); } // a plaza's gingerbread man
     else if ((nearFire = fires.nearest(P.x, P.z, 2.9, true)) && nearFire.hub) { mode = 'sitFire'; label = tt('Sit by the fire'); } // a plaza's: never goes out, for everyone
     else if (nearTree) { mode = 'chop'; label = tt('Chop'); }
     else if (nearSign && nearSign.mine) { mode = 'unsign'; label = tt('Take down your sign'); }
@@ -1039,6 +1042,7 @@ function doContext(e, which = ctxBtn) {
   else if (mode === 'chop' && nearTree) actions.startChop(nearTree);
   else if (mode === 'sitFire') { emotes.stop(); actions.startCamp(); }
   else if (mode === 'benchUp') seasons.party.stand();
+  else if (mode === 'eatGinger' && nearGinger) eatGinger(nearGinger);
   else if (mode === 'use' && nearProp) props.use(nearProp);
   else if (mode === 'mine' && nearOre) mines.use(nearOre);
   else if (mode === 'rune' && nearRune) ruins.use(nearRune);
@@ -1635,6 +1639,77 @@ function roastStep() {
   progress.toast('Cooked', tt('Grilled {fish}', { fish: tt(sp.label) }), eff[0].toUpperCase() + eff.slice(1));
   inventory.flash(`${sp.label} −1`);
   inventory.refresh();
+}
+/* A plaza's gingerbread man (xmasTreats.js): picked up and eaten, held in the right hand for three bites; twice as
+   quick on your feet for 10 minutes, one at a time. It is gone from the plaza for a minute, then grows back. */
+const eating = { on: false, t: 0, snack: null };
+function eatGinger(gi) {
+  const b = progress.buff('ginger');
+  if (b.k) { progress.toast('Gingerbread', tt('Already full of gingerbread'), tt('Its quickness wears off in {t}', { t: mmss(b.left) })); return; }
+  if (!seasons.party.eatGinger(gi)) return;
+  emotes.stop();
+  eating.on = true; eating.t = 0;
+  if (!eating.snack) { eating.snack = seasons.party.gingerSnack(); if (eating.snack) scene.add(eating.snack); }
+  if (eating.snack) eating.snack.visible = true;
+  refreshContext();
+}
+/** every frame while eating: the pose, the gingerbread man in the fist (less of it at each bite); done (or walked off
+ *  mid-bite), its quickness */
+function eatStep(dt, moving) {
+  if (!eating.on) return null;
+  eating.t += dt;
+  const e = eatPose(eating.t);
+  if (eating.snack) {
+    hero.point('handR', [0, -0.07, 0.03], eating.snack.position);
+    eating.snack.rotation.set(0, P.face + Math.PI, 0);
+    eating.snack.scale.setScalar(Math.max(0.001, e.left));
+    eating.snack.visible = e.left > 0.02;
+  }
+  if (eating.t >= EAT_LEN || moving) {
+    eating.on = false;
+    if (eating.snack) eating.snack.visible = false;
+    progress.addBuff('ginger', GINGER.mult - 1, GINGER.secs);
+    progress.toast('Eaten', tt('Gingerbread man'), tt('Twice as quick on your feet for 10 minutes'));
+    refreshContext();
+    return null;
+  }
+  return e.pose;
+}
+/* The presents round a plaza's tree, double-tapped: once a (Korean) day, five things to make with */
+function openGift() {
+  const now = serverNow();
+  if (!giftReady(progress.state.giftDay, now)) { progress.toast('Presents', tt('You have opened today\'s presents'), tt('Come back tomorrow for more')); return; }
+  const got = rollGift(), lines = [];
+  let kept = 0;
+  for (const [id, n] of Object.entries(got)) if (progress.addItem(id, n)) { kept += n; lines.push(`${tt(ITEMS[id].name)} ×${n}`); }
+  if (!kept) { progress.toast('Presents', tt('Your bag is full'), tt('Make room and open them again')); return; }
+  progress.openedGift(kstDay(now));
+  progress.toast('Presents', tt('A present for you'), lines.join(' · '));
+  inventory.flash(lines.join(' · ')); inventory.refresh();
+  sfx.play('levelup', { vol: 0.5 });
+}
+const giftRay = new THREE.Raycaster(), giftNdc = new THREE.Vector2(), giftAt = new THREE.Vector3();
+let lastTap = { t: -1e9, x: 0, y: 0 };
+/** a tap on the view: is it the second of a double tap on a plaza's presents (near enough to reach)? */
+function giftTap(x, y) {
+  const t = performance.now(), dbl = t - lastTap.t < 420 && Math.hypot(x - lastTap.x, y - lastTap.y) < 40;
+  lastTap = dbl ? { t: -1e9, x: 0, y: 0 } : { t, x, y };
+  if (!dbl || !seasons.party) return false;
+  const gifts = seasons.party.giftsNear(P.x, P.z);
+  if (!gifts.length) return false;
+  const r = canvas.getBoundingClientRect();
+  giftNdc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+  giftRay.setFromCamera(giftNdc, camera);
+  // (each present's box: they stand still, so it is worked out once; a box is surer to catch a tap than its faces)
+  let hit = null, bd = Infinity;
+  for (const m of gifts) {
+    const box = m.userData.tapBox || (m.userData.tapBox = new THREE.Box3().setFromObject(m).expandByScalar(0.08));
+    const at = giftRay.ray.intersectBox(box, giftAt);
+    if (at) { const d = at.distanceTo(giftRay.ray.origin); if (d < bd) { bd = d; hit = at.clone(); } }
+  }
+  if (!hit || Math.hypot(hit.x - P.x, hit.z - P.z) > GIFT.reach) return false;
+  openGift();
+  return true;
 }
 /* fruit from the bag, eaten anywhere: a little health back (a cactus fruit a little more, and a moment's spring) */
 const FRUIT = { berry: { hp: 8 }, fruit: { hp: 15, speed: 0.04, secs: 60 } };
@@ -2357,7 +2432,7 @@ function step(now) {
   if (actions.busy) { P.vx *= 0.8; P.vz *= 0.8; }
   const wasSwim = P.swim;
   const perks = progress.perks;
-  P.pace = paceFor(progress.state.lvl) * (1 + progress.buff('speed').k) * crafting.bonus('boots') * falls.pace; // (dazed after a hard landing: slow, coming back)
+  P.pace = paceFor(progress.state.lvl) * (1 + progress.buff('speed').k) * (1 + progress.buff('ginger').k) * crafting.bonus('boots') * falls.pace; // (a gingerbread man: twice as quick) // (dazed after a hard landing: slow, coming back)
   // snow underfoot: slippery on a slope until you've earned crampons (several snowfields found)
   P.grip = biome(sample(P.x, P.z)) === 'snow' && winterAt(P.x, P.z) < 0.5 ? (progress.crampons ? 'spikes' : 'slick') : null; // a snowy meadow isn't an icy peak
   P.runPace = runPaceFor(store.mode === 'account' ? store.uid : null, perks.run, P.swim); P.swimPace = perks.swim; // the admin runs twice as fast
@@ -2404,7 +2479,8 @@ function step(now) {
   // animate from actual ground speed so inertia and slopes show in the stride
   const hs = Math.hypot(P.vx, P.vz);
   wading.update(dt, now, P, hs, onFoot && !glider.active && !vehicles.riding && !raft.aboard && !actions.sitting, worldTime(), env.light, ph.impact || 0);
-  hero.animate(dt, P, hs, feedback.pose || bottles.pose || glidePose || benchPose || lookPose || campPose || homePose || raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
+  const eatP = eatStep(dt, inp.mag > 0.35 || !onFoot || P.swim); // a gingerbread man in hand (walking off finishes it at once)
+  hero.animate(dt, P, hs, feedback.pose || bottles.pose || glidePose || benchPose || eatP || lookPose || campPose || homePose || raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
   grapple.render(); // the wire from the fist as the body now stands (after the pose, not a frame behind it)
   raft.postUpdate(now, dt);
   roastStep();

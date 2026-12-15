@@ -19,8 +19,10 @@ import { sample } from './world.js';
 export const TREE_SC = 2.4;       // the fir is 9.4 m: a 22 m Christmas tree
 export const XMAS_SWINGS = 10;    // axe swings to fell it
 const FADE_DOWN = 2.4;            // s: lying on the ground, it fades away over this
-const REGROW_AFTER = 80;          // s: then this long before it starts to grow back
-const REGROW = 14;                // s: growing back, slowly
+const REGROW_AFTER = 4;           // s: then this long before it starts to grow back
+const REGROW = 5.5;
+export const GINGER_BACK = 60;    // s: an eaten gingerbread man is back this long after (growing up out of the snow for the last GINGER_GROW)
+const GINGER_GROW = 3;               // s: growing back (gone to standing again: under 10 s)
 const NEAR = 260;                 // m: the parties built and shown within this of you
 const FILES = ['gifts', 'canes', 'balls', 'sleigh', 'bench', 'light', 'ginger'];
 // the bench (Curved Red Bench, 2 m long, at its own size): where you sit on it, in its own frame (+z its front)
@@ -244,13 +246,15 @@ export function createXmasParty({ group, parts, hubs }) {
     // presents heaped round the tree's foot: four heaps, and single ones scattered further out
     for (let i = 0; i < 4; i++) {
       const a = i * (Math.PI / 2) + 0.5, x = lay.tree.x + Math.sin(a) * 2.7, z = lay.tree.z + Math.cos(a) * 2.7;
-      put(g, 'gifts', x, z, { pick: 'gift_extra', fit: 'x', size: 2.3 }, a + 2.4);
+      const gm = put(g, 'gifts', x, z, { pick: 'gift_extra', fit: 'x', size: 2.3 }, a + 2.4);
+      if (gm) P.gifts.push(gm);
       S.push({ x, z, r: 1.0, top: Infinity }); // (solid: you walk round the presents, not through them)
     }
     for (let i = 0; i < 9; i++) {
       const a = i * 2.3999 + 0.2, r = 4.4 + (i % 3) * 0.6, x = lay.tree.x + Math.sin(a) * r, z = lay.tree.z + Math.cos(a) * r;
       const sz = 0.75 + ((i * 5) % 3) * 0.2;
-      put(g, 'gifts', x, z, { pick: 'gift_0' + (1 + (i % 4)), fit: 'y', size: sz }, a * 1.7);
+      const gm = put(g, 'gifts', x, z, { pick: 'gift_0' + (1 + (i % 4)), fit: 'y', size: sz }, a * 1.7);
+      if (gm) P.gifts.push(gm);
       S.push({ x, z, r: sz * 0.72, top: Infinity });
     }
     // Santa's sleigh, full of presents, along the ring
@@ -299,8 +303,10 @@ export function createXmasParty({ group, parts, hubs }) {
     for (let i = 0, n = 0; i < 40 && n < 6; i++) {
       const a = hash(h.id, i) * Math.PI * 2, r = 5.8 + hash(h.id, i + 99) * 7.5, p = ring(a, r);
       if (!clear(p.x, p.z, 0.6) || Math.abs(Math.atan2(Math.sin(a - h.face), Math.cos(a - h.face))) < 0.3 || Math.abs(Math.atan2(Math.sin(a - h.face - Math.PI), Math.cos(a - h.face - Math.PI))) < 1.6 && r < 6.5) continue;
-      put(g, 'ginger', p.x, p.z, { fit: 'y', size: 1.0 + hash(h.id, i + 7) * 0.3 }, face(p.x, p.z, h.x, h.z) + (hash(h.id, i + 3) - 0.5) * 1.2);
-      S.push({ x: p.x, z: p.z, r: 0.28, top: Infinity });
+      const gm = put(g, 'ginger', p.x, p.z, { fit: 'y', size: 1.0 + hash(h.id, i + 7) * 0.3 }, face(p.x, p.z, h.x, h.z) + (hash(h.id, i + 3) - 0.5) * 1.2);
+      const solid = { x: p.x, z: p.z, r: 0.28, top: Infinity };
+      S.push(solid);
+      if (gm) P.gingers.push({ m: gm, solid, x: p.x, z: p.z, gone: 0, sc: gm.scale.x });
       n++;
     }
     // red benches round the fire, facing it, on the far side from the way in — to sit on
@@ -335,7 +341,7 @@ export function createXmasParty({ group, parts, hubs }) {
       const g = new THREE.Group();
       group.add(g);
       const lay = layout(h);
-      P = { hub: h, lay, g, solids: [], benches: [], seats: [], glows: [], pools: [], tree: null, built: false, strings: null, trunk: { x: lay.tree.x, z: lay.tree.z, r: 1.0, top: Infinity } };
+      P = { hub: h, lay, g, solids: [], benches: [], seats: [], gingers: [], gifts: [], glows: [], pools: [], tree: null, built: false, strings: null, trunk: { x: lay.tree.x, z: lay.tree.z, r: 1.0, top: Infinity } };
       parties.set(h.id, P);
     }
     if (!P.tree && parts('fir_leaves')) P.tree = buildTree(P.lay.tree);
@@ -384,7 +390,7 @@ export function createXmasParty({ group, parts, hubs }) {
       for (const P of parties.values()) {
         if (Math.abs(P.hub.x - x) > 60 || Math.abs(P.hub.z - z) > 60) continue;
         if (P.tree && P.tree.state === 'up') out.push(P.trunk);
-        for (const s of P.solids) out.push(s);
+        for (const s of P.solids) if (!s.eaten) out.push(s);
         for (const b of P.benches) if (!seated || seated.seat.bench !== b) for (const s of b.solids) out.push(s);
       }
       return out;
@@ -426,6 +432,14 @@ export function createXmasParty({ group, parts, hubs }) {
             const s = 1 + Math.sin(t * 2.1) * 0.08; tr.halo.scale.setScalar(5.5 * s); tr.star.rotation.y = Math.sin(t * 0.6) * 0.35;
           }
         }
+        // eaten gingerbread men: gone a while, then back, growing up out of the snow
+        for (const gi of P.gingers) {
+          if (!gi.gone) continue;
+          gi.gone -= dt;
+          if (gi.gone > GINGER_GROW) { gi.m.visible = false; continue; }
+          if (gi.gone <= 0) { gi.gone = 0; gi.m.visible = true; gi.m.scale.setScalar(gi.sc); gi.solid.eaten = false; continue; }
+          gi.m.visible = true; gi.m.scale.setScalar(gi.sc * Math.max(0.02, ease(1 - gi.gone / GINGER_GROW)));
+        }
         if (d < 120) {
           twinkle(P.strings, t * 0.8);
           for (let i = 0; i < P.glows.length; i++) P.glows[i].material.opacity = 0.82 + 0.1 * Math.sin(t * 1.7 + i);
@@ -435,6 +449,22 @@ export function createXmasParty({ group, parts, hubs }) {
       if (!started && models && hubs().some((h) => Math.hypot(h.x - px, h.z - pz) < NEAR + 100)) { started = true; models.start(); }
     },
     down,
+    /** the nearest gingerbread man (not eaten) within r of (x, z), or null */
+    nearestGinger(x, z, r) {
+      let best = null, bd = r * r;
+      for (const P of parties.values()) for (const gi of P.gingers) {
+        if (gi.gone) continue;
+        const d = (gi.x - x) ** 2 + (gi.z - z) ** 2;
+        if (d < bd) { bd = d; best = gi; }
+      }
+      return best;
+    },
+    /** eat it: it goes (and is no longer in the way), and comes back GINGER_BACK s later */
+    eatGinger(gi) { if (!gi || gi.gone) return false; gi.gone = GINGER_BACK; gi.m.visible = false; gi.solid.eaten = true; return true; },
+    /** a small copy of a gingerbread man, to hold in the hand while eating it (null until the models are in) */
+    gingerSnack() { const m = models && models.has('ginger') && models.make('ginger', { fit: 'y', size: 0.24 }); if (m) m.traverse((o) => { if (o.isMesh) o.material = liftMaterial(o.material); }); return m || null; },
+    /** the presents' meshes near (x, z), to pick with a double tap */
+    giftsNear(x, z, r = 60) { const out = []; for (const P of parties.values()) if (P.g.visible && Math.hypot(P.hub.x - x, P.hub.z - z) < r) out.push(...P.gifts); return out; },
     /** the nearest free bench seat within r of (x, z), or null */
     nearestSeat(x, z, r) {
       let best = null, bd = r * r;
