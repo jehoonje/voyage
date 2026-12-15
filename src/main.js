@@ -2294,7 +2294,7 @@ function step(now) {
   const campPose = camp.update(dt, now);
   const homePose = homes.update(dt, now); // raising the house (an axe at work), resting at home
   const lookPose = lookouts.update(dt, now);
-  const benchPose = seasons.party ? seasons.party.seatPose(dt, P) : null; // sitting on a plaza's bench
+  const benchPose = seasons.party ? seasons.party.seatPose(dt, P, { hip: hero.hipHeight, unit: hero.poseUnit }) : null; // sitting on a plaza's bench (the hips on its seat, for this body)
   if ((lookouts.scoping || lookouts.lying) && inp.mag > 0.35) { lookouts.stop(); refreshContext(); } // walking off: up and away
   if (seasons.party && seasons.party.seated && inp.mag > 0.35) { seasons.party.stand(); refreshContext(); } // walking off: up from the bench
   if (homes.holding && !homes.busy && inp.mag > 0.35) { homes.cabin.standUp(); refreshContext(); } // (off the chair, the bed, away from the stove)

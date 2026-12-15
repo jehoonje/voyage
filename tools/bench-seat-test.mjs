@@ -43,5 +43,15 @@ for (const [sx, sz] of BENCH.spots) {
 // and the bag off while you sit there, as on the house's chairs (it would stand through the bench's back)
 const M = fs.readFileSync('src/main.js', 'utf8');
 ok('on the bench the bag comes off (and on again after)', /const off = [^\n]*\|\| !!benchPose;\s*\n\s*if \(off !== bagOff\) \{ bagOff = off; hero\.hideParts\(BAG_PARTS, off\); \}/.test(M) && M.indexOf('const benchPose') < M.indexOf('|| !!benchPose'));
+// the hips at the seat's real height for this body (it is smaller than the 0.93 m hips the poses were made for):
+// drop = (seat + 0.06 − its hip height) / its pose unit, so they sit on it, not 0.2 m down in it
+const X = fs.readFileSync('src/xmasParty.js', 'utf8'), C = fs.readFileSync('src/character/character.js', 'utf8');
+ok('seated, the hips go on the bench\'s seat for the body that sits (not sunk into it)',
+  /drop: \(seat \+ 0\.06 - fit\.hip\) \/ fit\.unit, back: -0\.12 \/ fit\.unit/.test(X) && /seatPose\(dt, P, \{ hip: hero\.hipHeight, unit: hero\.poseUnit \}\)/.test(M)
+  && /get hipHeight\(\) \{ return rest\[0\]\.y \* SCALE; \}/.test(C) && /get poseUnit\(\) \{ return dropK \* SCALE; \}/.test(C));
+{ // as worked out for the body here (hips 0.5640 m up, a pose unit 0.6097 m): hips 0.06 over the 0.50 m seat, 0.12 m back
+  const hip = 0.4178 * 1.35, unit = 0.42 / 0.93 * 1.35, drop = (BENCH.seat + 0.06 - hip) / unit, back = -0.12 / unit;
+  ok('…worked through: the hips 0.56 m up and 0.12 m back of where you stand', Math.abs(hip + drop * unit - 0.56) < 1e-9 && Math.abs(back * unit + 0.12) < 1e-9);
+}
 console.log(`\n${n - bad}/${n} passed`);
 process.exit(bad ? 1 : 0);
