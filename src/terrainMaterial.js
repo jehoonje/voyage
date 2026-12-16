@@ -13,7 +13,7 @@ import { windTime } from './wind.js';
 import { ATMOS } from './atmos.js';
 
 const FRAG_HEAD = /* glsl */ `
-varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN;
+varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC;
 uniform float uTime, uWet, uSnowfall, uUnder;
 uniform sampler2D uCliff, uCliffN;
 float h21(vec2 i){ i = mod(i, 289.); return fract(sin(i.x*12.9898 + i.y*78.233)*43758.5453); }
@@ -100,6 +100,21 @@ float tBump = 0., tRockW = 0.; vec3 tRockN = vec3(0., 1., 0.);
     vec3 pn = tx / .072 * (.86 + .28 * fb(p * .09)); // (the texture's mean, linear: about .072; and a slower change over it, so its repeats don't show)
     float pl = dot(pn, vec3(.33));
     vec3 photoC = mix(mix(vec3(.47,.44,.4), base, .3) * pn, sandstone * mix(1., pl, .7), smoothstep(.2, .6, vD)); // (desert rock: its own banded colours, the texture's light and shade on them)
+    // the rock in its place (on land; the desert keeps its own banded rock, the sea floor its own look):
+    float onLand = smoothstep(.5, 2., vWP.y), land = onLand * (1. - smoothstep(.2, .6, vD)); // (land: not the desert's banded rock)
+    //   beds of rock in their own tints, by height: the same band runs round every face of a cliff
+    float bd = vn(vec2(vWP.y * .9, (vWP.x + vWP.z) * .015)), bd2 = sin(vWP.y * 2.1 + vn(p * .05) * 2.) * .5 + .5;
+    photoC = mix(photoC, photoC * mix(vec3(1.), vec3(1.12, 1., .86), bd * .55) * (.9 + .16 * bd2), land);
+    //   hollows darker, dust and soil gathered in them; edges standing proud worn paler (vC: chunks.js)
+    float cv = clamp(vC, -1., 1.);
+    photoC = mix(photoC, photoC * vec3(.66, .6, .5), max(cv, 0.) * .8 * onLand);
+    photoC = mix(photoC, photoC * 1.22, max(-cv, 0.) * .6 * onLand);
+    //   dark wet streaks running down from the ledges
+    float wst = smoothstep(.55, .8, vn(vec2((vWP.x - vWP.z) * .5, vWP.y * .035))) * steepF * onLand;
+    photoC *= 1. - .32 * wst;
+    //   moss and grass on what faces up, the texture's own relief deciding its edge (not under snow)
+    float upF = smoothstep(.45, .8, tRockN.y) * smoothstep(.4, .6, vn(p * .45) + (tRockN.y - vNy) * 2.5) * land * (1. - w.w);
+    photoC = mix(photoC, base * vec3(.6, .78, .45), upF * .75);
     rockC = mix(rockC, photoC, photo);
     tRockW = photo;
     rockH *= 1. - .75 * photo;
@@ -171,14 +186,26 @@ float tBump = 0., tRockW = 0.; vec3 tRockN = vec3(0., 1., 0.);
  *  nOut: the surface's normal bent by the texture's relief (world space; whiteout blend of the three sides).
  *  Needs uniforms uCliff, uCliffN (cliffTextures()). 7 m to a repeat. */
 export const TRIPLANAR_GLSL = /* glsl */ `
+float ctH(float n){ return fract(sin(n * 127.1) * 43758.5453); }
+float ctN(vec2 x){ vec2 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+  float a = ctH(i.x + i.y * 57.), b = ctH(i.x + 1. + i.y * 57.), c = ctH(i.x + (i.y + 1.) * 57.), d = ctH(i.x + 1. + (i.y + 1.) * 57.);
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
+// the texture with its repeats broken: a slow noise picks one of a few offsets of it, blending across between them
+// (Inigo Quilez, "texture repetition", technique 3); the gradients kept whole so no seams show in the mipmaps
+vec3 cliffAlb(vec2 uv){
+  float k = ctN(uv * .9) * 6., i = floor(k), f = fract(k);
+  vec2 o1 = vec2(ctH(i), ctH(i + 3.1)), o2 = vec2(ctH(i + 1.), ctH(i + 4.1));
+  vec2 dx = dFdx(uv), dy = dFdy(uv);
+  return mix(textureGrad(uCliff, uv + o1, dx, dy).rgb, textureGrad(uCliff, uv + o2, dx, dy).rgb, smoothstep(.25, .75, f));
+}
 vec3 cliffTriplanar(vec3 wpos, vec3 wn, out vec3 nOut){
   vec3 N = normalize(wn), bw = pow(abs(N), vec3(5.)); bw /= bw.x + bw.y + bw.z;
   vec3 wp = wpos / 7.;
   vec2 uvX = wp.zy, uvY = wp.xz + .37, uvZ = wp.xy + .71;
   vec3 tx = vec3(0.), nX = vec3(0., 0., 1.), nY = nX, nZ = nX;
-  if (bw.x > .01) { tx += texture2D(uCliff, uvX).rgb * bw.x; nX = texture2D(uCliffN, uvX).xyz * 2. - 1.; }
-  if (bw.y > .01) { tx += texture2D(uCliff, uvY).rgb * bw.y; nY = texture2D(uCliffN, uvY).xyz * 2. - 1.; }
-  if (bw.z > .01) { tx += texture2D(uCliff, uvZ).rgb * bw.z; nZ = texture2D(uCliffN, uvZ).xyz * 2. - 1.; }
+  if (bw.x > .01) { tx += cliffAlb(uvX) * bw.x; nX = texture2D(uCliffN, uvX).xyz * 2. - 1.; }
+  if (bw.y > .01) { tx += cliffAlb(uvY) * bw.y; nY = texture2D(uCliffN, uvY).xyz * 2. - 1.; }
+  if (bw.z > .01) { tx += cliffAlb(uvZ) * bw.z; nZ = texture2D(uCliffN, uvZ).xyz * 2. - 1.; }
   vec3 wX = vec3(nX.xy + N.zy, abs(nX.z) * N.x).zyx, wY = vec3(nY.xy + N.xz, abs(nY.z) * N.y).xzy, wZ = vec3(nZ.xy + N.xy, abs(nZ.z) * N.z);
   nOut = normalize(wX * bw.x + wY * bw.y + wZ * bw.z);
   return tx;
@@ -205,8 +232,8 @@ export function createTerrainMaterial() {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow, uUnder: ATMOS.under, uCliff: { value: cliff.map }, uCliffN: { value: cliff.nrm } });
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aW; attribute float aD; varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = transformed; vNy = objectNormal.y; vWN = objectNormal; vDist = -mvPosition.z; vW = aW; vD = aD;');
+      .replace('#include <common>', '#include <common>\nattribute vec4 aW; attribute float aD; attribute float aC; varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = transformed; vNy = objectNormal.y; vWN = objectNormal; vC = aC; vDist = -mvPosition.z; vW = aW; vD = aD;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAG_HEAD + TRIPLANAR_GLSL)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAG_SPLAT)

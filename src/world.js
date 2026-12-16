@@ -88,7 +88,13 @@ export const PIT_RAMPS = [
   [9992,-1567,0.2832,0.9591,62],
 ];
 /** within 160 m of a pit mine's ramp (its pit and banks): the swamps leave it be */
-function nearPit(x, z) {
+/** 1 within 120 m of a pit mine's ramp, fading to 0 by 160 m (cliffShape.js: its banks left as they are) */
+export function pitFade(x, z) {
+  let f = 0;
+  for (const r of PIT_RAMPS) { const d = Math.max(Math.abs(x - r[0]), Math.abs(z - r[1])); if (d < 160) f = Math.max(f, 1 - sstep(120, 160, d)); }
+  return f;
+}
+export function nearPit(x, z) {
   for (const r of PIT_RAMPS) if (Math.abs(x - r[0]) < 160 && Math.abs(z - r[1]) < 160) return true;
   return false;
 }
