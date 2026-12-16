@@ -1,27 +1,37 @@
-// What grows on the sea floor (해저): laid out in 32 m cells, the same for every player (seaCell), by how deep the
-// water is and how steep the floor:
+// What grows on the sea floor (해저), and the rock it grows on.
 //
-//   · seagrass meadows on the sandy shallows (1–9 m), starfish and cone shells about them
-//   · coral reefs (1.5–28 m): mounds of rock ("bommies") crowded with coral — the simulator's scanned corals and
-//     sponges, branching staghorn and finger corals, table corals, fans, soft corals — in every colour a reef has,
-//     anemones in among them, urchins and starfish at their feet
-//   · kelp forests (5–30 m): tall swaying stalks rising almost to the surface, rocks at their holdfasts, urchins
-//   · walls (where the floor drops steeply, the drop-off and the canyons' sides): rock, sea fans and sponges
-//   · the deep (past 35 m): a dark floor with sea pens, sponges, boulders
-//   · and anywhere: a boulder, a starfish, a shell
-// Only the cells round the eye are grown (nearest first), and only while the sea is near; each kind of thing is one
-// instanced mesh, refilled as you go. A cell's things are worked out once and kept. The swell sways what is soft
-// (kelp, grass, fans, soft corals, anemones), and the caustic light plays on all of it (underwater.js causticize).
+// Placed by density fields over the whole sea (after oryn-dev/babylonjs-submarine-game's Flora, MIT: see
+// public/assets/LICENSES.md), the same for every player, rather than by one kind per cell:
+//
+//   · a reef field (continuous noise): where it runs high and the water is 1.5–30 m deep, coral crowds in — the
+//     scanned corals and sponges, branching, table, fan and soft corals, anemones — thickest in the reef's heart,
+//     thinning at its edges, with bare sand channels between the reefs; rocks in its heart, coral on them
+//   · seagrass: the other face of the same field — on flat sand just outside the reefs (a fringe round each), and in
+//     meadows of its own in the shallows
+//   · kelp where a field of its own runs high (6–32 m), on flattish ground
+//   · fans and soft corals on the steep (walls, canyon sides, the rock mountains)
+//   · rock everywhere: pebbles and rocks, boulder fields, and here and there a rock mountain — a spire of ledged
+//     rock with smaller spires and fallen boulders round its foot, standing up from the floor, sometimes nearly to
+//     the surface, with fans and corals clinging to its ledges. The rock has the falls' wet-rock and moss photo
+//     texture (wondersView.js), laid on from all three sides, weed on what faces up. The big rock is solid
+//     (colliders(): you swim round it, or stand on a top near the surface).
+//   · the deep's sea pens; starfish, urchins, shells
+// Sizes run small-to-large (most small: random^1.8); things lean with the slope they stand on; nothing stands on
+// ground too steep for it. Laid out in 32 m cells (a few cells worked out a frame, then kept), only the cells round
+// the eye and ahead of it drawn; each kind one instanced mesh. The swell sways what is soft; light shows through
+// what is thin (fans, soft corals, grass, kelp); the caustics play on all of it (underwater.js causticize).
 import * as THREE from 'three';
 import { sample, biome } from './world.js';
-import { hash2 } from './noise.js';
+import { hash2, fbm, vnoise } from './noise.js';
 import { causticize } from './underwater.js';
 import * as S from './seaShapes.js';
 
 export const FLORA_CELL = 32;
-const REACH = { under: 92, above: 56 }, SCAN_CAP = 320; // m: cells grown round the eye (from above the water the floor is half lost in it)
+const REACH = { under: 92, above: 56 }, SCAN_CAP = 320;
+const GRID = 2; // m: the height grid a cell's layout reads
+const MOUNT_CELL = 170; // m: at most one rock mountain to each such square of sea
 
-/** the scanned corals and sponges: size range (m), share, tilt, sink, and the colours they may take */
+/** the scanned corals and sponges: size range (m), share, tilt, sink, the colours they may take */
 export const REEF = {
   brainRose: { size: [0.9, 1.8], n: 4, tilt: 0.25, sink: 0.15, pal: 'brain' },
   brainPlatygyra: { size: [1.2, 2.2], n: 3, tilt: 0.08, sink: 0.12, pal: 'brain' },
@@ -41,11 +51,10 @@ export const PALETTES = {
   brain: [0x78b850, 0xc8b040, 0xa87a48, 0x60a880, 0xb86a88],
   sponge: [0xffd040, 0xff8a40, 0xc060ff, 0x60b8ff, 0xff6aa0],
   clam: [0x60c8ff, 0x7a70ff, 0x40e0b0],
-  table: [0x7a9060, 0x98784e, 0x5a9090, 0x8a7a50, 0x6a8a70],
+  table: [0x6a7a50, 0x806446, 0x4a7878, 0x706640, 0x5a7460],
   fan: [0xff4a3a, 0xff8a2a, 0xc04aff, 0xffd03a, 0xff6ab0],
   soft: [0xffb0d0, 0xd0a8ff, 0xfff0c8, 0xffb070, 0xa8e8ff],
-  rock: [0x8a8478, 0x7a8072, 0x857a82, 0x6e786c, 0x908472],
-  algae: [0x5a7444, 0x9a6a86, 0x6a7850], // (green turf, coralline pink)
+  rock: [0xffffff, 0xe8e4dc, 0xd8dcd4, 0xe4dce0, 0xd0d8cc],
   star: [0xff6a2a, 0xe83a3a, 0x4a7aff, 0xb050e0, 0xffb030],
   urchin: [0x3a2040, 0x502a5a, 0x2a2a38, 0x7a3050],
   shell: [0xf0d8b0, 0xe8b890, 0xfff0e0],
@@ -54,22 +63,51 @@ export const PALETTES = {
   ane: [0xff6f9a, 0xff8c4a, 0xb07cff, 0x6fe0a0, 0xffc04a, 0xe84a6a],
 };
 
+const sst = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const seaDepth = (x, z) => { const s = sample(x, z); return biome(s) === 'sea' ? -s.h : -1; };
-const slopeAt = (x, z, e = 4) => Math.hypot(sample(x + e, z).h - sample(x - e, z).h, sample(x, z + e).h - sample(x, z - e).h) / (2 * e);
 
-/** what sea floor cell (i, j) is: { kind: 'reef' | 'kelp' | 'meadow' | 'wall' | 'deep' | 'sand' | null, x, z, d } */
+/* ---------- the fields (continuous over the whole sea, the same for everyone; about 0..1) ---------- */
+/** where reefs are: high in their hearts, low in the sand channels between them (~30 m patches, ragged edges) */
+export const reefField = (x, z) => fbm(x * 0.03 + 11.3, z * 0.03 - 7.7, 3) * 0.55 + 0.5 + vnoise(x * 0.13 - 3, z * 0.13 + 9) * 0.06;
+/** seagrass meadows of their own (apart from the reefs' fringes) */
+export const meadowField = (x, z) => fbm(x * 0.022 - 41, z * 0.022 + 17, 2) * 0.6 + 0.5;
+/** kelp forests */
+export const kelpField = (x, z) => fbm(x * 0.018 + 73, z * 0.018 - 29, 2) * 0.6 + 0.5;
+/** boulder fields */
+export const boulderField = (x, z) => fbm(x * 0.025 - 13, z * 0.025 + 55, 2) * 0.6 + 0.5;
+/** how much reef can grow at depth d (m): from the shallows down to where the light fails */
+export const reefDepth = (d) => sst(1.3, 3, d) * (1 - sst(24, 34, d));
+export const REEF_AT = 0.56; // the reef field's edge
+/** the fields as the layout reads them (while a cell is laid out: off its own grid, much cheaper) */
+const G = { reef: reefField, meadow: meadowField, kelp: kelpField, boulder: boulderField };
+
+/** a summary of sea floor cell (i, j) (the animals are placed by it): { kind, x, z, d } — kind one of 'reef' |
+ *  'kelp' | 'meadow' | 'wall' | 'deep' | 'sand' | null, read off the fields at its middle */
 export function seaCell(i, j) {
   const x = (i + 0.5) * FLORA_CELL, z = (j + 0.5) * FLORA_CELL, d = seaDepth(x, z);
   if (d < 1) return { i, j, x, z, d, kind: null };
-  const r = hash2(i * 3 + 101, j * 7 - 33), sl = slopeAt(x, z, 6);
+  const e = 6, sl = Math.hypot(sample(x + e, z).h - sample(x - e, z).h, sample(x, z + e).h - sample(x, z - e).h) / (2 * e);
+  const rf = reefField(x, z);
   let kind = 'sand';
   if (sl > 0.45 && d > 5) kind = 'wall';
   else if (d > 35) kind = 'deep';
-  else if (d > 1.5 && d < 28 && r > (d < 18 ? 0.5 : 0.72)) kind = 'reef';
-  else if (d > 5 && d < 30 && r < 0.22) kind = 'kelp';
-  else if (d < 9 && r < 0.42) kind = 'meadow';
+  else if (reefDepth(d) > 0.5 && rf > REEF_AT) kind = 'reef';
+  else if (d > 6 && d < 32 && kelpField(x, z) > 0.64) kind = 'kelp';
+  else if (d < 9 && (meadowField(x, z) > 0.58 || (rf > REEF_AT - 0.12 && rf <= REEF_AT))) kind = 'meadow';
   return { i, j, x, z, d, kind };
 }
+
+/** the rock mountain (if any) in mountain square (si, sj): { x, z, d, h, R, seed } — a spire h m tall, R m round */
+export function rockMountain(si, sj) {
+  const r = hash2(si * 17 + 5, sj * 29 - 3);
+  if (r > 0.42) return null;
+  const x = (si + 0.2 + hash2(si * 7 - 1, sj * 3 + 8) * 0.6) * MOUNT_CELL, z = (sj + 0.2 + hash2(si * 5 + 4, sj * 11 - 6) * 0.6) * MOUNT_CELL;
+  const d = seaDepth(x, z);
+  if (d < 8) return null;
+  const k = hash2(si * 13 + 2, sj * 19 + 7);
+  return { x, z, d, h: Math.min(d - 1.5, 7 + k * 24), R: 5 + hash2(si * 3 - 9, sj * 23 + 1) * 7, seed: Math.floor(r * 1e6) };
+}
+export const MOUNTAIN_CELL = MOUNT_CELL;
 
 /* ---------- the shapes and their materials ---------- */
 /** a sway in the swell: what is higher up moves more */
@@ -89,41 +127,110 @@ function swayer(key, amount, stiff, freq = 1) {
   fn.key = key;
   return fn;
 }
+
+/** the falls' wet rock and moss (wondersView.js), shared */
+const rockTex = {};
+function falls(name) {
+  if (rockTex[name]) return rockTex[name];
+  const t = typeof document !== 'undefined' && document.createElementNS ? new THREE.TextureLoader().load('assets/textures/falls/' + name) : new THREE.Texture(); // (a bare one outside a page: the tests)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return (rockTex[name] = t);
+}
+/** rock: the photo texture laid on from all three sides in world space (no seams, any size), weed and moss on what
+ *  faces up and in patches */
+function rockMaterial(key) {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const U = { uRockTex: { value: falls('wetrock.jpg') }, uMossTex: { value: falls('mossrock.jpg') } };
+  const extra = (sh) => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRockW, vRockN;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+  {
+    mat4 rm = modelMatrix;
+    #ifdef USE_INSTANCING
+      rm = modelMatrix * instanceMatrix;
+    #endif
+    vRockW = (rm * vec4(position, 1.)).xyz;
+    vRockN = normalize(mat3(rm) * normal);
+  }`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRockW, vRockN;\nuniform sampler2D uRockTex, uMossTex;')
+      .replace('#include <map_fragment>', `{
+    vec3 bw = pow(abs(vRockN), vec3(4.)); bw /= bw.x + bw.y + bw.z;
+    vec3 rk = texture2D(uRockTex, vRockW.zy * .23).rgb * bw.x + texture2D(uRockTex, vRockW.xz * .23).rgb * bw.y + texture2D(uRockTex, vRockW.xy * .23).rgb * bw.z;
+    vec3 ms = texture2D(uMossTex, vRockW.xz * .31 + .37).rgb;
+    float patchy = texture2D(uMossTex, vRockW.xz * .045).g;
+    float mk = smoothstep(.35, .85, vRockN.y) * smoothstep(.15, .55, patchy + vRockN.y * .25);
+    diffuseColor.rgb *= mix(rk * vec3(.95, .97, 1.), ms * vec3(.9, 1.05, .9), mk * .65) * 2.1;
+  }`);
+  };
+  extra.key = 'rock-' + key;
+  return causticize(mat, extra);
+}
+
 const KINDS = {
-  // key: [geometry, cap, sway (amount, stiffness, pace) | undefined, double-sided, glows]
-  rock0: [() => S.rockGeometry(0), 1100], rock1: [() => S.rockGeometry(1), 1100], rock2: [() => S.rockGeometry(2), 900],
-  branchA: [() => S.branchCoral(11, { levels: 3, spread: 0.6 }), 1300],
-  branchB: [() => S.branchCoral(23, { levels: 3, spread: 0.4, bushy: true, thick: 0.06 }), 1100],
-  branchC: [() => S.branchCoral(37, { levels: 3, spread: 0.75, thick: 0.04 }), 1100],
+  // key: [geometry, cap, sway (amount, stiffness, pace) | undefined, double-sided, glows, thin (light through it)]
+  rock0: [() => S.rockGeometry(0), 1400], rock1: [() => S.rockGeometry(1), 1400], rock2: [() => S.rockGeometry(2), 1000],
+  boulder0: [() => S.boulderGeometry(0), 500], boulder1: [() => S.boulderGeometry(1), 500],
+  spire0: [() => S.spireGeometry(0), 60], spire1: [() => S.spireGeometry(1), 60],
+  branchA: [() => S.branchCoral(11, { levels: 3, spread: 0.6 }), 1400],
+  branchB: [() => S.branchCoral(23, { levels: 3, spread: 0.4, bushy: true, thick: 0.06 }), 1200],
+  branchC: [() => S.branchCoral(37, { levels: 3, spread: 0.75, thick: 0.04 }), 1200],
   table: [() => S.tableCoral(5), 700],
-  fan: [() => S.seaFan(7), 900, [0.12, 1.5, 1.3], true],
-  fanB: [() => S.seaFan(19), 800, [0.12, 1.5, 1.3], true],
-  soft: [() => S.softCoral(3), 900, [0.07, 1.8, 0.9]],
-  softB: [() => S.softCoral(29), 800, [0.07, 1.8, 0.9]],
-  grass: [() => S.seagrass(9), 3600, [0.22, 1.6, 1.6], true],
-  kelp: [() => S.kelpGeometry(), 900, [0.5, 1.6, 1], true],
-  ane: [() => S.anemoneGeometry(), 1200, [0.3, 2.0, 1.2]],
+  fan: [() => S.seaFan(7), 1000, [0.12, 1.5, 1.3], true, false, 0.6],
+  fanB: [() => S.seaFan(19), 900, [0.12, 1.5, 1.3], true, false, 0.6],
+  soft: [() => S.softCoral(3), 1000, [0.07, 1.8, 0.9], false, false, 0.45],
+  softB: [() => S.softCoral(29), 900, [0.07, 1.8, 0.9], false, false, 0.45],
+  grass: [() => S.seagrass(9), 6000, [0.22, 1.6, 1.6], true, false, 0.55],
+  kelp: [() => S.kelpGeometry(), 900, [0.5, 1.6, 1], true, false, 0.7],
+  ane: [() => S.anemoneGeometry(), 1400, [0.3, 2.0, 1.2], false, false, 0.35],
   star: [() => S.starfish(), 900],
-  urchin: [() => S.urchin(), 1000],
-  shell: [() => S.coneShell(), 600],
-  pen: [() => S.seaPen(), 400, [0.1, 1.4, 0.8], false, true],
+  urchin: [() => S.urchin(), 1100],
+  shell: [() => S.coneShell(), 700],
+  pen: [() => S.seaPen(), 400, [0.1, 1.4, 0.8], false, true, 0.4],
 };
+const ROCKY = /^(rock|boulder|spire)/;
+
+/** what can grow where: [kind(s), step (m), density(d, reef, ny, x, z), size [min, max], tilt (0: upright,
+ *  1: square to the slope), sink (of its size), palette, least ny (ground any steeper: none)] */
+const PLAN = [
+  [['branchA', 'branchB', 'branchC'], 2.4, (d, p) => reefDepth(d) * sst(REEF_AT, REEF_AT + 0.14, p) * 0.75, [0.45, 1.5], 0.5, 0.05, 'bright', 0.55],
+  ['scan', 3.2, (d, p) => reefDepth(d) * sst(REEF_AT + 0.02, REEF_AT + 0.16, p) * 0.55, [0.8, 1.3], 0.4, 0, null, 0.6],
+  ['table', 3.8, (d, p) => reefDepth(d) * sst(REEF_AT + 0.03, REEF_AT + 0.15, p) * 0.25, [0.6, 1.6], 0.3, 0.05, 'table', 0.7],
+  [['fan', 'fanB'], 3, (d, p, ny) => Math.max(reefDepth(d) * sst(REEF_AT, REEF_AT + 0.12, p) * 0.28, (1 - sst(60, 80, d)) * sst(5, 9, d) * (1 - sst(0.62, 0.82, ny)) * 0.55), [0.8, 2.2], 0.25, 0.05, 'fan', 0.25],
+  [['soft', 'softB'], 2.8, (d, p, ny) => Math.max(reefDepth(d) * sst(REEF_AT, REEF_AT + 0.12, p) * 0.32, (1 - sst(40, 60, d)) * sst(4, 8, d) * (1 - sst(0.6, 0.85, ny)) * 0.3), [0.5, 1.3], 0.5, 0.05, 'soft', 0.35],
+  ['ane', 2.5, (d, p) => reefDepth(d) * sst(REEF_AT - 0.02, REEF_AT + 0.1, p) * 0.4, [0.35, 0.95], 0.7, 0.03, 'ane', 0.5],
+  ['grass', 1.05, (d, p, ny, x, z) => (1 - sst(8, 12, d)) * sst(0.8, 1.6, d) * sst(0.9, 0.97, ny) * (1 - sst(REEF_AT - 0.03, REEF_AT + 0.02, p))
+    * Math.min(1, Math.max(sst(REEF_AT - 0.16, REEF_AT - 0.07, p), sst(0.52, 0.64, G.meadow(x, z))) * 1.15), [0.7, 1.4], 0.6, 0.02, 'grass', 0.86],
+  ['kelp', 3.4, (d, p, ny, x, z) => sst(6, 9, d) * (1 - sst(28, 34, d)) * sst(0.62, 0.74, G.kelp(x, z)) * sst(0.7, 0.85, ny) * 0.6, [1, 1], 0.08, 0, null, 0.7],
+  ['pen', 4, (d, p, ny, x, z) => sst(32, 42, d) * sst(0.5, 0.62, G.meadow(x + 300, z)) * 0.5, [0.6, 1.3], 0.2, 0.05, 'pen', 0.75],
+  [['rock0', 'rock1', 'rock2'], 3.2, (d, p, ny) => 0.04 + sst(REEF_AT + 0.05, REEF_AT + 0.2, p) * reefDepth(d) * 0.35 + (1 - sst(0.55, 0.85, ny)) * 0.25, [0.3, 2.2], 0.6, 0.12, 'rock', 0],
+  [['boulder0', 'boulder1'], 7, (d, p, ny, x, z) => sst(0.6, 0.74, G.boulder(x, z)) * 0.45 + sst(25, 50, d) * 0.06, [1.4, 6], 0.35, 0.18, 'rock', 0],
+  ['urchin', 3, (d, p, ny, x, z) => (0.02 + reefDepth(d) * sst(REEF_AT - 0.05, REEF_AT + 0.05, p) * 0.12 + sst(0.62, 0.74, G.kelp(x, z)) * 0.15) * sst(0.5, 0.8, ny), [0.13, 0.28], 0.8, 0, 'urchin', 0.5],
+  ['star', 4, (d, p, ny) => (0.03 + reefDepth(d) * sst(REEF_AT - 0.1, REEF_AT, p) * 0.08) * sst(0.8, 0.95, ny), [0.18, 0.36], 1, 0, 'star', 0.8],
+  ['shell', 5, (d, p, ny) => (1 - sst(10, 20, d)) * 0.05 * sst(0.85, 0.95, ny), [0.1, 0.2], 1, 0, 'shell', 0.85],
+];
 
 /**
- * scene; models: createSeaModels(). update(px, pz, on, night, under) each frame: on = the sea is near (grow the cells
- * round (px, pz)); under = the eye is under the water (it reaches further down there).
+ * scene; models: createSeaModels(). update(px, pz, on, night, under, camera) each frame: on = the sea is near (grow the
+ * cells round (px, pz)); under = the eye is under the water (it reaches further down there).
  */
 export function createSeaFlora(scene, models) {
   const group = new THREE.Group();
   group.name = 'seaFlora';
   scene.add(group);
-  const dummy = new THREE.Object3D(), tmpC = new THREE.Color();
+  const dummy = new THREE.Object3D(), tmpC = new THREE.Color(), up = new THREE.Vector3(0, 1, 0), nrm = new THREE.Vector3(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
 
   const mesh = {};
-  for (const [key, [make, cap, sway, two, glow]] of Object.entries(KINDS)) {
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: two ? THREE.DoubleSide : THREE.FrontSide });
-    if (glow) { mat.emissive = new THREE.Color(0x6a4a8a); mat.emissiveIntensity = 0.4; }
-    causticize(mat, sway ? swayer(key, ...sway) : undefined);
+  for (const [key, [make, cap, sway, two, glow, thin]] of Object.entries(KINDS)) {
+    let mat;
+    if (ROCKY.test(key)) mat = rockMaterial(key);
+    else {
+      mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: two ? THREE.DoubleSide : THREE.FrontSide });
+      if (glow) { mat.emissive = new THREE.Color(0x6a4a8a); mat.emissiveIntensity = 0.4; }
+      causticize(mat, sway ? swayer(key, ...sway) : undefined, { thin: thin || 0, rim: key === 'table' ? 0.08 : 0.35 }); // (a table's flat top would rim all over)
+    }
     const im = new THREE.InstancedMesh(make(), mat, cap);
     im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
     im.count = 0; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = false;
@@ -137,7 +244,7 @@ export function createSeaFlora(scene, models) {
     for (const key of Object.keys(REEF)) {
       const b = models.get(key); if (!b) continue;
       corals[key] = b.parts.map((p) => {
-        const mats = (Array.isArray(p.material) ? p.material : [p.material]).map((m) => { const mm = m.clone(); mm.color.setScalar(1.05 * (REEF[key].lift || 1)); return causticize(mm); });
+        const mats = (Array.isArray(p.material) ? p.material : [p.material]).map((m) => { const mm = m.clone(); mm.color.setScalar(1.05 * (REEF[key].lift || 1)); return causticize(mm, undefined, { thin: 0.15 }); });
         const im = new THREE.InstancedMesh(p.geometry, mats.length > 1 ? mats : mats[0], SCAN_CAP);
         im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(SCAN_CAP * 3).fill(1), 3);
         im.count = 0; im.frustumCulled = false; group.add(im);
@@ -146,173 +253,170 @@ export function createSeaFlora(scene, models) {
     }
   }
 
-  // what grows in each cell, worked out once (the scanned corals only once their scans are in): [kind, matrix, colour]
+  /* ---------- one cell's layout: [kind, matrix, colour], and its solid rock [{x, z, r, top}] ---------- */
   const cache = new Map();
-  function cellItems(i, j) {
-    const key = i + ',' + j + (corals ? 'c' : '');
-    let c = cache.get(key);
-    if (c) return c;
-    if (cache.size > 700) cache.clear();
-    c = [];
-    const cell = seaCell(i, j);
-    if (!cell.kind) { cache.set(key, c); return c; }
+  function layCell(i, j) {
+    const items = [], solids = [];
+    const x0 = i * FLORA_CELL, z0 = j * FLORA_CELL, N = FLORA_CELL / GRID;
+    // the cell's floor on a 2 m grid (a ring past its edge for the slopes): depth, or -1 where it is not the sea
+    const W = N + 3, dep = new Float32Array(W * W);
+    let any = false;
+    for (let b = 0; b < W; b++) for (let a = 0; a < W; a++) { const d = seaDepth(x0 + (a - 1) * GRID, z0 + (b - 1) * GRID); dep[b * W + a] = d; if (d > 0.6) any = true; }
+    if (!any) return { items, solids };
+    // the fields on the same grid (read between its points while this cell is laid out)
+    const field = (f) => { const g = new Float32Array(W * W); for (let b = 0; b < W; b++) for (let a = 0; a < W; a++) g[b * W + a] = f(x0 + (a - 1) * GRID, z0 + (b - 1) * GRID); return g; };
+    const lerpG = (g) => (x, z) => {
+      const fx = Math.min(W - 1.001, Math.max(0, (x - x0) / GRID + 1)), fz = Math.min(W - 1.001, Math.max(0, (z - z0) / GRID + 1)), a = Math.floor(fx), b = Math.floor(fz), tx = fx - a, tz = fz - b;
+      return (g[b * W + a] * (1 - tx) + g[b * W + a + 1] * tx) * (1 - tz) + (g[(b + 1) * W + a] * (1 - tx) + g[(b + 1) * W + a + 1] * tx) * tz;
+    };
+    const near = { reef: lerpG(field(reefField)), meadow: lerpG(field(meadowField)), kelp: lerpG(field(kelpField)), boulder: lerpG(field(boulderField)) };
+    const far = { ...G };
+    Object.assign(G, near, { meadow: (x, z) => (x - x0 > FLORA_CELL + 4 ? far.meadow(x, z) : near.meadow(x, z)) }); // (the deep's sea pens read a field 300 m off)
+    try { return layCellOn(); } finally { Object.assign(G, far); }
+    function layCellOn() {
+    const D = (x, z) => { // the depth between the grid's points
+      const fx = (x - x0) / GRID + 1, fz = (z - z0) / GRID + 1, a = Math.min(W - 2, Math.max(0, Math.floor(fx))), b = Math.min(W - 2, Math.max(0, Math.floor(fz))), tx = fx - a, tz = fz - b;
+      const d00 = dep[b * W + a], d10 = dep[b * W + a + 1], d01 = dep[(b + 1) * W + a], d11 = dep[(b + 1) * W + a + 1];
+      if (d00 < 0 || d10 < 0 || d01 < 0 || d11 < 0) return -1;
+      return (d00 * (1 - tx) + d10 * tx) * (1 - tz) + (d01 * (1 - tx) + d11 * tx) * tz;
+    };
+    const normalAt = (x, z, out) => out.set(D(x + GRID, z) - D(x - GRID, z), 2 * GRID, D(x, z + GRID) - D(x, z - GRID)).normalize(); // (deeper is lower)
     let q = 0;
     const R = () => hash2(i * 131 + q * 7919, j * 197 - (q++) * 104729);
     const pick = (pal) => { const P = PALETTES[pal]; return P[Math.floor(R() * P.length) % P.length]; };
-    const put = (kind, x, y, z, sx, sy, sz, ry, color, rx = 0, rz = 0) => {
-      dummy.position.set(x, y, z); dummy.rotation.set(rx, ry, rz); dummy.scale.set(sx, sy, sz); dummy.updateMatrix();
-      c.push([kind, dummy.matrix.clone(), color]);
+    const put = (kind, x, y, z, sx, sy, sz, color, n = null, tilt = 0, yaw = R() * 6.283) => {
+      dummy.position.set(x, y, z); dummy.scale.set(sx, sy, sz);
+      qb.setFromAxisAngle(up, yaw);
+      if (n && tilt > 0) { qa.setFromUnitVectors(up, nrm.copy(up).lerp(n, tilt).normalize()); dummy.quaternion.copy(qa).multiply(qb); } else dummy.quaternion.copy(qb);
+      dummy.updateMatrix();
+      items.push([kind, dummy.matrix.clone(), color]);
     };
-    const inCell = (spread = 1) => [cell.x + (R() - 0.5) * FLORA_CELL * spread, cell.z + (R() - 0.5) * FLORA_CELL * spread];
-    const floorAt = (x, z) => { const d = seaDepth(x, z); return d < 0.6 ? null : -d; };
-    const rock = (x, z, size, y0) => {
-      const y = y0 ?? floorAt(x, z); if (y === null) return null;
-      const sx = size * (0.8 + R() * 0.5), sy = size * (0.5 + R() * 0.5), sz = size * (0.8 + R() * 0.5);
-      put('rock' + Math.floor(R() * 3), x, y - size * 0.12, z, sx, sy, sz, R() * 6.28, R() < 0.5 ? pick('rock') : pick('algae'));
-      return { x, z, y, sx, sy, sz };
-    };
-    // something growing at (x, y, z): a coral (scanned or made), a fan, a soft coral, an anemone...
-    const coral = (x, y, z, scale = 1) => {
-      const w = R();
-      if (corals && w < 0.3) {
-        const keys = Object.keys(REEF), weights = keys.map((k) => REEF[k].n), tot = weights.reduce((a, b) => a + b, 0);
-        let u = R() * tot, k0 = keys[0];
-        for (let n = 0; n < keys.length; n++) { u -= weights[n]; if (u <= 0) { k0 = keys[n]; break; } }
-        if (corals[k0]) { const Rf = REEF[k0], sz = (Rf.size[0] + R() * (Rf.size[1] - Rf.size[0])) * scale; put('scan:' + k0, x, y - Rf.sink * sz, z, sz, sz, sz, R() * 6.28, pick(Rf.pal), (R() - 0.5) * Rf.tilt, (R() - 0.5) * Rf.tilt); return; }
+    // something growing on rock (a reef rock's top, a mountain's ledge): a coral, fan, soft coral or anemone
+    const coralOn = (x, y, z, scale, yaw) => {
+      const w = R(), s = (0.5 + Math.pow(R(), 1.8) * 0.9) * scale;
+      if (corals && w < 0.22) {
+        const keys = ['staghorn', 'pocillopora', 'brainRose', 'tubeSponge', 'organPipe'], k0 = keys[Math.floor(R() * keys.length)];
+        if (corals[k0]) { const Rf = REEF[k0], sc = (Rf.size[0] + R() * (Rf.size[1] - Rf.size[0])) * scale; put('scan:' + k0, x, y - Rf.sink * sc, z, sc, sc, sc, pick(Rf.pal)); return; }
       }
-      const sz = (0.5 + R() * 0.7) * scale;
-      if (w < 0.48) put(['branchA', 'branchB', 'branchC'][Math.floor(R() * 3)], x, y - 0.05, z, sz * (0.9 + R() * 0.4), sz, sz * (0.9 + R() * 0.4), R() * 6.28, pick('bright'));
-      else if (w < 0.56) put('table', x, y - 0.05, z, sz * 1.6, sz * 1.1, sz * 1.6, R() * 6.28, pick('table'));
-      else if (w < 0.72) put(R() < 0.5 ? 'fan' : 'fanB', x, y - 0.05, z, sz * 1.4, sz * 1.5, sz * 1.4, R() * 6.28, pick('fan'));
-      else if (w < 0.86) put(R() < 0.5 ? 'soft' : 'softB', x, y - 0.05, z, sz, sz * 0.9, sz, R() * 6.28, pick('soft'));
-      else put('ane', x, y - 0.03, z, sz * 0.7, sz * 0.7 * (0.8 + R() * 0.4), sz * 0.7, R() * 6.28, pick('ane'));
+      if (w < 0.5) put(['branchA', 'branchB', 'branchC'][Math.floor(R() * 3)], x, y - 0.05, z, s, s, s, pick('bright'));
+      else if (w < 0.68) put(R() < 0.5 ? 'fan' : 'fanB', x, y - 0.05, z, s * 1.3, s * 1.4, s * 1.3, pick('fan'), null, 0, yaw);
+      else if (w < 0.85) put(R() < 0.5 ? 'soft' : 'softB', x, y - 0.05, z, s, s * 0.9, s, pick('soft'));
+      else put('ane', x, y - 0.03, z, s * 0.7, s * 0.7, s * 0.7, pick('ane'));
     };
-    const small = (n, kinds) => {
-      for (let k = 0; k < n; k++) {
-        const [x, z] = inCell(), y = floorAt(x, z); if (y === null) continue;
-        const kind = kinds[Math.floor(R() * kinds.length)];
-        if (kind === 'star') put('star', x, y + 0.01, z, 0.18 + R() * 0.14, 0.18, 0.18 + R() * 0.14, R() * 6.28, pick('star'));
-        else if (kind === 'urchin') put('urchin', x, y, z, 0.14 + R() * 0.1, 0.14 + R() * 0.08, 0.14 + R() * 0.1, R() * 6.28, pick('urchin'));
-        else if (kind === 'shell') put('shell', x, y, z, 0.1 + R() * 0.08, 0.1, 0.1 + R() * 0.08, R() * 6.28, pick('shell'));
-        else if (kind === 'rock') rock(x, z, 0.3 + R() * 0.9);
-      }
-    };
-
-    if (cell.kind === 'reef') {
-      // two to four mounds of rock, coral thick on and round them
-      const nb = 3 + Math.floor(R() * 3);
-      for (let b = 0; b < nb; b++) {
-        const [bx, bz] = inCell(0.85), by = floorAt(bx, bz); if (by === null) continue;
-        const rad = 3 + R() * 5;
-        const nr = 5 + Math.floor(R() * 6);
-        for (let k = 0; k < nr; k++) {
-          const a = R() * 6.28, rr = R() * rad * 0.7, x = bx + Math.cos(a) * rr, z = bz + Math.sin(a) * rr;
-          const size = (1.2 + R() * 1.8) * (1 - rr / rad * 0.5);
-          const r = rock(x, z, size); if (!r) continue;
-          // corals on the rock's top
-          const nc = 3 + Math.floor(R() * 5);
+    const n = new THREE.Vector3();
+    for (const [kinds, step, density, size, tilt, sink, pal, minNy] of PLAN) {
+      const steps = Math.round(FLORA_CELL / step), st = FLORA_CELL / steps;
+      for (let b = 0; b < steps; b++) for (let a = 0; a < steps; a++) {
+        const x = x0 + (a + R()) * st, z = z0 + (b + R()) * st, roll = R(), ks = R(), sz0 = R(), dy = R();
+        const d = D(x, z);
+        if (d < 0.7) continue;
+        normalAt(x, z, n);
+        if (n.y < minNy) continue;
+        const p = G.reef(x, z);
+        if (roll >= density(d, p, n.y, x, z)) continue;
+        const s = size[0] + (size[1] - size[0]) * Math.pow(sz0, 1.8);
+        const y = -d - sink * s;
+        if (kinds === 'scan') {
+          if (!corals) continue;
+          const keys = Object.keys(REEF), tot = keys.reduce((t, k) => t + REEF[k].n, 0);
+          let u = ks * tot, k0 = keys[0];
+          for (const k of keys) { u -= REEF[k].n; if (u <= 0) { k0 = k; break; } }
+          if (!corals[k0]) continue;
+          const Rf = REEF[k0], sc = (Rf.size[0] + (Rf.size[1] - Rf.size[0]) * Math.pow(sz0, 1.8)) * s;
+          put('scan:' + k0, x, -d - Rf.sink * sc, z, sc, sc, sc, pick(Rf.pal), n, tilt);
+          continue;
+        }
+        const kind = Array.isArray(kinds) ? kinds[Math.floor(ks * kinds.length) % kinds.length] : kinds;
+        if (kind === 'kelp') { const tall = Math.min(22, d - 0.8) * (0.75 + dy * 0.25), w = 1.6 + dy * 1.4; put('kelp', x, -d - 0.1, z, w, tall, w, 0xffffff, n, tilt); continue; }
+        const rocky = ROCKY.test(kind), squash = rocky ? 0.55 + dy * 0.6 : 0.85 + dy * 0.3, wide = kind === 'grass' ? 1.7 : 1;
+        put(kind, x, y, z, s * (0.85 + R() * 0.35) * wide, s * squash, s * (0.85 + R() * 0.35) * wide, pal ? pick(pal) : 0xffffff, n, tilt);
+        if (rocky && s > 1.3) solids.push({ x, z, r: s * 0.42, top: y + s * squash * 0.62 });
+        // the reef's heart: corals crowd onto the rocks there
+        if (kind.startsWith('rock') && s > 0.9 && reefDepth(d) > 0.5 && p > REEF_AT + 0.08) {
+          const nc = 1 + Math.floor(R() * 3);
           for (let m = 0; m < nc; m++) {
-            const aa = R() * 6.28, tt = Math.sqrt(R()) * 0.75;
-            const cx = r.x + Math.cos(aa) * tt * r.sx * 0.5, cz = r.z + Math.sin(aa) * tt * r.sz * 0.5;
-            const cy = r.y - r.sx * 0.12 + 0.08 + r.sy * 0.5 * Math.sqrt(Math.max(0, 1 - tt * tt)) * 0.9;
-            coral(cx, cy, cz, 0.7 + R() * 0.5);
+            const aa = R() * 6.283, tt = Math.sqrt(R()) * 0.6;
+            coralOn(x + Math.cos(aa) * tt * s * 0.45, y + s * squash * 0.55 * Math.sqrt(1 - tt * tt), z + Math.sin(aa) * tt * s * 0.45, 0.6 + R() * 0.4);
           }
         }
-        // and on the sand round it
-        const ns = 16 + Math.floor(R() * 14);
-        for (let k = 0; k < ns; k++) {
-          const a = R() * 6.28, rr = rad * (0.6 + R() * 0.9), x = bx + Math.cos(a) * rr, z = bz + Math.sin(a) * rr, y = floorAt(x, z);
-          if (y !== null) coral(x, y, z, 0.8 + R() * 0.5);
-        }
       }
-      small(10, ['star', 'urchin', 'urchin', 'shell', 'rock']);
-    } else if (cell.kind === 'kelp') {
-      const n = 18 + Math.floor(R() * 18);
-      for (let k = 0; k < n; k++) {
-        const [x, z] = inCell(), y = floorAt(x, z); if (y === null || -y < 3) continue;
-        const d = -y, tall = Math.min(22, d - 0.8) * (0.75 + R() * 0.25);
-        const w = 1.6 + R() * 1.4;
-        put('kelp', x, y - 0.1, z, w, tall, w, R() * 6.28, 0xffffff);
-        if (R() < 0.35) rock(x + (R() - 0.5), z + (R() - 0.5), 0.4 + R() * 0.6);
-      }
-      small(14, ['urchin', 'urchin', 'star', 'rock', 'rock']);
-    } else if (cell.kind === 'meadow') {
-      // seagrass in drifts (thicker in the middle of each)
-      const nd = 2 + Math.floor(R() * 3);
-      for (let b = 0; b < nd; b++) {
-        const [cx, cz] = inCell(0.7), rad = 5 + R() * 8;
-        const n = 50 + Math.floor(R() * 60);
-        for (let k = 0; k < n; k++) {
-          const a = R() * 6.28, rr = rad * Math.sqrt(R()), x = cx + Math.cos(a) * rr, z = cz + Math.sin(a) * rr, y = floorAt(x, z);
-          if (y === null || -y < 0.9) continue;
-          const sz = (0.45 + R() * 0.45) * (1 - rr / rad * 0.4);
-          put('grass', x, y - 0.02, z, sz * 1.3, sz * (1.1 + R() * 0.6), sz * 1.3, R() * 6.28, pick('grass'));
-        }
-      }
-      small(12, ['star', 'shell', 'shell', 'star']);
-      if (R() < 0.5) { const [x, z] = inCell(); const y = floorAt(x, z); if (y !== null) coral(x, y, z); }
-    } else if (cell.kind === 'wall') {
-      // rock all along the wall, fans and sponges standing out from it
-      const n = 14 + Math.floor(R() * 10);
-      for (let k = 0; k < n; k++) {
-        const [x, z] = inCell(), y = floorAt(x, z); if (y === null) continue;
-        if (R() < 0.45) rock(x, z, 1 + R() * 2.4);
-        else {
-          const w = R();
-          if (w < 0.5) put(R() < 0.5 ? 'fan' : 'fanB', x, y - 0.1, z, 1 + R() * 1.2, 1.1 + R() * 1.3, 1 + R() * 1.2, R() * 6.28, pick('fan'));
-          else if (w < 0.75) put(R() < 0.5 ? 'soft' : 'softB', x, y - 0.05, z, 0.7 + R() * 0.6, 0.6 + R() * 0.6, 0.7 + R() * 0.6, R() * 6.28, pick('soft'));
-          else coral(x, y, z, 1);
-        }
-      }
-      small(6, ['urchin', 'star']);
-    } else if (cell.kind === 'deep') {
-      const n = 10 + Math.floor(R() * 10);
-      for (let k = 0; k < n; k++) {
-        const [x, z] = inCell(), y = floorAt(x, z); if (y === null) continue;
-        const w = R();
-        if (w < 0.5) put('pen', x, y - 0.05, z, 0.5 + R() * 0.4, 0.6 + R() * 0.7, 0.5 + R() * 0.4, R() * 6.28, pick('pen'));
-        else if (w < 0.7 && corals && corals.barrelSponge) { const sz = 1 + R() * 1.4; put('scan:barrelSponge', x, y - 0.1 * sz, z, sz, sz, sz, R() * 6.28, pick('sponge')); }
-        else rock(x, z, 0.8 + R() * 2.5);
-      }
-      small(6, ['urchin', 'star']);
-    } else { // bare sand: now and then a boulder, a starfish, a shell
-      if (R() < 0.35) { const [x, z] = inCell(); rock(x, z, 1 + R() * 2.2); }
-      small(Math.floor(R() * 6), ['star', 'shell', 'urchin', 'rock']);
-      if (R() < 0.25) { const [x, z] = inCell(); const y = floorAt(x, z); if (y !== null && -y > 1.2) coral(x, y, z); }
     }
-    cache.set(key, c);
-    return c;
+    // the rock mountains whose middle is in this cell
+    const layMountain = (m) => {
+      const spire = (x, z, rad, h, k) => {
+        const fl = seaDepth(x, z); if (fl < 0.6) return;
+        const b0 = -fl - 0.6, hh = Math.min(h, fl - 1.2);
+        if (hh < 1) return;
+        put('spire' + (k % 2), x, b0, z, rad * 2, hh + 0.6, rad * 2 * (0.85 + R() * 0.3), pick('rock'));
+        solids.push({ x, z, r: rad * 0.82, top: b0 + hh + 0.6 });
+        // ledges: corals and fans where the light still reaches
+        const nl = Math.round(hh * 0.9);
+        for (let l = 0; l < nl; l++) {
+          const t = 0.12 + R() * 0.83, yy = b0 + t * (hh + 0.6);
+          if (-yy > 32) continue;
+          const aa = R() * 6.283, rr = rad * (1 - 0.62 * Math.pow(t, 1.3)) * 0.92;
+          coralOn(x + Math.cos(aa) * rr, yy, z + Math.sin(aa) * rr, 0.7 + R() * 0.5, Math.atan2(Math.cos(aa), Math.sin(aa)));
+        }
+      };
+      spire(m.x, m.z, m.R * 0.6, m.h, m.seed);
+      const ns = 2 + Math.floor(R() * 3);
+      for (let k = 0; k < ns; k++) { const a = R() * 6.283, r = m.R * (0.7 + R() * 0.6); spire(m.x + Math.cos(a) * r, m.z + Math.sin(a) * r, m.R * (0.25 + R() * 0.2), m.h * (0.35 + R() * 0.4), m.seed + k + 1); }
+      // fallen rock round its foot
+      const nb = 8 + Math.floor(R() * 8);
+      for (let k = 0; k < nb; k++) {
+        const a = R() * 6.283, r = m.R * (0.8 + R() * 1.4), x = m.x + Math.cos(a) * r, z = m.z + Math.sin(a) * r, fl = seaDepth(x, z);
+        if (fl < 0.8) continue;
+        const s = 1.5 + Math.pow(R(), 1.5) * 4.5, sq = 0.55 + R() * 0.5, y = -fl - s * 0.15;
+        put('boulder' + (k % 2), x, y, z, s, s * sq, s * (0.8 + R() * 0.4), pick('rock'));
+        solids.push({ x, z, r: s * 0.42, top: y + s * sq * 0.62 });
+        if (fl < 30 && R() < 0.6) coralOn(x, y + s * sq * 0.6, z, 0.8);
+      }
+    };
+    for (let sj = Math.floor(z0 / MOUNT_CELL); sj <= Math.floor((z0 + FLORA_CELL) / MOUNT_CELL); sj++) for (let si = Math.floor(x0 / MOUNT_CELL); si <= Math.floor((x0 + FLORA_CELL) / MOUNT_CELL); si++) {
+      const m = rockMountain(si, sj);
+      if (m && m.x >= x0 && m.x < x0 + FLORA_CELL && m.z >= z0 && m.z < z0 + FLORA_CELL) layMountain(m);
+    }
+    return { items, solids };
+    }
   }
 
-  let at = null, dirty = false, reach = REACH.above, lookYaw = null;
+  let at = null, dirty = false, reach = REACH.above, lookYaw = null, pending = 0;
   const look = { x: 0, z: 1 };
+  const CELLS_A_FRAME = 1; // (a cell takes a few ms: one a frame, nearest first)
+  const cellKey = (i, j) => i + ',' + j + (corals ? 'c' : '');
+  const cellAt = (i, j) => { let c = cache.get(cellKey(i, j)); if (!c) { if (cache.size > 600) cache.clear(); c = layCell(i, j); cache.set(cellKey(i, j), c); } return c; };
   function grow(px, pz) {
     const ci = Math.floor(px / FLORA_CELL), cj = Math.floor(pz / FLORA_CELL), R = Math.ceil(reach / FLORA_CELL);
-    const n = {};
-    for (const k of Object.keys(mesh)) n[k] = 0;
-    if (corals) for (const k of Object.keys(corals)) n['scan:' + k] = 0;
-    // nearest first (so what a full mesh leaves out is the far side)
+    const cnt = {};
+    for (const k of Object.keys(mesh)) cnt[k] = 0;
+    if (corals) for (const k of Object.keys(corals)) cnt['scan:' + k] = 0;
+    // nearest first (so what a full mesh leaves out is the far side); out of sight behind the eye: only what is close
     const cells = [];
     for (let j = cj - R; j <= cj + R; j++) for (let i = ci - R; i <= ci + R; i++) {
       const dx = (i + 0.5) * FLORA_CELL - px, dz = (j + 0.5) * FLORA_CELL - pz, d = Math.hypot(dx, dz);
-      // (out of sight behind the eye: left out, all but what is close by)
       if (d <= reach + FLORA_CELL * 0.7 && (d < 44 || (dx * look.x + dz * look.z) / d > -0.25)) cells.push([d, i, j]);
     }
     cells.sort((a, b) => a[0] - b[0]);
+    let made = 0;
+    pending = 0;
     for (const [, i, j] of cells) {
-      for (const [kind, m, col] of cellItems(i, j)) {
+      if (!cache.has(cellKey(i, j))) {
+        if (made >= CELLS_A_FRAME) { pending++; continue; } // (the rest in the frames after)
+        made++;
+      }
+      for (const [kind, m, col] of cellAt(i, j).items) {
         if (kind.startsWith('scan:')) {
-          const ims = corals && corals[kind.slice(5)]; if (!ims || n[kind] >= SCAN_CAP) continue;
-          for (const im of ims) { im.setMatrixAt(n[kind], m); im.setColorAt(n[kind], tmpC.set(col)); }
-          n[kind]++;
+          const ims = corals && corals[kind.slice(5)]; if (!ims || cnt[kind] >= SCAN_CAP) continue;
+          for (const im of ims) { im.setMatrixAt(cnt[kind], m); im.setColorAt(cnt[kind], tmpC.set(col)); }
+          cnt[kind]++;
         } else {
-          const im = mesh[kind]; if (!im || n[kind] >= im.instanceMatrix.count) continue;
-          im.setMatrixAt(n[kind], m); im.setColorAt(n[kind], tmpC.set(col)); n[kind]++;
+          const im = mesh[kind]; if (!im || cnt[kind] >= im.instanceMatrix.count) continue;
+          im.setMatrixAt(cnt[kind], m); im.setColorAt(cnt[kind], tmpC.set(col)); cnt[kind]++;
         }
       }
     }
-    for (const [k, im] of Object.entries(mesh)) { im.count = n[k]; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; }
-    if (corals) for (const [k, ims] of Object.entries(corals)) for (const im of ims) { im.count = n['scan:' + k] || 0; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; }
+    for (const [k, im] of Object.entries(mesh)) { im.count = cnt[k]; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; }
+    if (corals) for (const [k, ims] of Object.entries(corals)) for (const im of ims) { im.count = cnt['scan:' + k] || 0; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; }
   }
 
   return {
@@ -323,9 +427,21 @@ export function createSeaFlora(scene, models) {
       out.coral = corals ? Object.values(corals).reduce((a, ims) => a + (ims[0] ? ims[0].count : 0), 0) : 0;
       return out;
     },
-    /** testing aid: what cell (i, j) holds */
-    cellItems,
-    /** on: the sea is near; under: the eye is under the water. Regrown when the eye has gone a cell on */
+    /** cells round the eye still to be worked out */
+    get pending() { return pending; },
+    /** testing aids: what cell (i, j) holds, and its solid rock (worked out now if need be) */
+    cellItems: (i, j) => cellAt(i, j).items,
+    cellSolids: (i, j) => cellAt(i, j).solids,
+    /** the big rock near (x, z), as the walker's solids ({x, z, r, top}: physics.js) — of the cells laid out so far */
+    colliders(x, z) {
+      const out = [], ci = Math.floor(x / FLORA_CELL), cj = Math.floor(z / FLORA_CELL);
+      for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) {
+        const c = cache.get(cellKey(i, j)) || cache.get(i + ',' + j);
+        if (c) for (const s of c.solids) if (Math.abs(s.x - x) < s.r + 4 && Math.abs(s.z - z) < s.r + 4) out.push(s);
+      }
+      return out;
+    },
+    /** on: the sea is near; under: the eye is under the water. Regrown when the eye has gone a cell on or turned */
     update(px, pz, on, night = 0, under = false, camera = null) {
       group.visible = on;
       if (!on) return;
@@ -340,7 +456,7 @@ export function createSeaFlora(scene, models) {
         if (lookYaw === null || Math.abs(Math.atan2(Math.sin(yaw - lookYaw), Math.cos(yaw - lookYaw))) > 0.45) { lookYaw = yaw; look.x = fx / l; look.z = fz / l; dirty = true; }
       }
       const ci = Math.floor(px / FLORA_CELL), cj = Math.floor(pz / FLORA_CELL);
-      if (dirty || !at || at[0] !== ci || at[1] !== cj) { at = [ci, cj]; dirty = false; grow(px, pz); }
+      if (dirty || pending > 0 || !at || at[0] !== ci || at[1] !== cj) { at = [ci, cj]; dirty = false; grow(px, pz); }
     },
   };
 }

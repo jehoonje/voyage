@@ -20,23 +20,23 @@ import { sample, biome } from './world.js';
 import { hash2 } from './noise.js';
 import { zoneAt, zonesNear } from './zones.js';
 import { causticize } from './underwater.js';
-import { seaCell, FLORA_CELL } from './seaFlora.js';
+import { seaCell, FLORA_CELL, reefField, reefDepth } from './seaFlora.js';
 import { nearestLand } from './dive.js';
 
 const STYLE = { lateral: 1, vertical: 2, wing: 3, paddle: 4, jet: 5, eel: 6, walk: 7, upright: 8 };
 /** every animal: its scan, length (m), how it swims, and for the harpoon its hit points, what it gives, XP */
 export const SEA_SPECIES = {
   shark: { name: 'Hammerhead shark', model: 'shark', len: [2.6, 3.3], swim: 'lateral', amp: 0.05, speed: 2.2, hp: 6, predator: true, loot: { seafood: 2, sharkTooth: 1 }, xp: 90, thick: 0.13 },
-  dolphin: { name: 'Dolphin', model: 'dolphin', len: [2.0, 2.4], swim: 'vertical', amp: 0.05, speed: 4, safe: true, thick: 0.12 },
+  dolphin: { name: 'Dolphin', model: 'dolphin', len: [2.0, 2.4], swim: 'vertical', amp: 0.05, speed: 4, safe: true, thick: 0.12, look: { lift: 1.35, twoTone: true, shine: true, rim: 0.7, min: 0.3 } },
   ray: { name: 'Eagle ray', model: 'ray', len: [1.6, 2.3], swim: 'wing', amp: 0.13, speed: 1.1, hp: 3, loot: { seafood: 2 }, xp: 30, thick: 0.3 },
-  turtle: { name: 'Sea turtle', model: 'turtle', len: [0.9, 1.15], swim: 'paddle', amp: 0.14, speed: 0.8, safe: true, ashore: 0.25, thick: 0.3 },
+  turtle: { name: 'Sea turtle', model: 'turtle', len: [1.5, 1.9], swim: 'paddle', amp: 0.14, speed: 0.8, safe: true, ashore: 0.25, thick: 0.3, look: { lift: 1.3, rim: 0.65, min: 0.28 } },
   whale: { name: 'Humpback whale', model: 'whale', len: [11, 14], swim: 'vertical', amp: 0.035, speed: 1.6, safe: true, thick: 0.12 },
   octopus: { name: 'Octopus', model: 'octopus', len: [0.8, 1.1], swim: 'jet', amp: 0.06, speed: 0.4, floor: 0.25, hp: 2, loot: { seafood: 1 }, xp: 18, thick: 0.25 },
   squid: { name: 'Squid', model: 'squid', len: [0.45, 0.65], swim: 'jet', amp: 0.05, speed: 0.9, hp: 1, loot: { seafood: 1 }, xp: 12, thick: 0.15 },
   seahorse: { name: 'Seahorse', model: 'seahorse', len: [0.22, 0.3], swim: 'upright', amp: 0.04, speed: 0.1, safe: true, thick: 0.2 },
   moray: { name: 'Moray eel', model: 'moray', len: [1.2, 1.6], swim: 'eel', amp: 0.06, speed: 0.5, floor: 0.08, hp: 2, loot: { seafood: 1 }, xp: 20, thick: 0.08 },
-  lobster: { name: 'Lobster', model: 'lobster', len: [0.4, 0.55], swim: 'walk', amp: 0.02, speed: 0.3, floor: 0, hp: 1, loot: { seafood: 1 }, xp: 10, ashore: 0.3, thick: 0.18 },
-  hermitcrab: { name: 'Hermit crab', model: 'hermitcrab', len: [0.26, 0.34], swim: 'walk', amp: 0.02, speed: 0.3, floor: 0, hp: 1, loot: { seafood: 1 }, xp: 6, ashore: 0.45, thick: 0.35 },
+  lobster: { name: 'Lobster', model: 'lobster', len: [0.55, 0.75], swim: 'walk', amp: 0.02, speed: 0.3, floor: 0, hp: 1, loot: { seafood: 1 }, xp: 10, ashore: 0.3, thick: 0.18, look: { lift: 1.25, rim: 0.6, min: 0.25 } },
+  hermitcrab: { name: 'Hermit crab', model: 'hermitcrab', len: [0.48, 0.6], swim: 'walk', amp: 0.02, speed: 0.3, floor: 0, hp: 1, loot: { seafood: 1 }, xp: 6, ashore: 0.45, thick: 0.35, look: { lift: 1.35, rim: 0.65, min: 0.28 } },
   anglerfish: { name: 'Anglerfish', model: null, len: [0.7, 1.0], swim: 'lateral', amp: 0.04, speed: 0.35, floor: 0.6, hp: 1, loot: { seafood: 1 }, xp: 25, thick: 0.3 },
   jellyfish: { name: 'Jellyfish', model: null, len: [0.4, 0.7], safe: true, thick: 0.4 },
   cuttlefish: { name: 'Cuttlefish', model: 'cuttlefish', len: [0.35, 0.5], swim: 'jet', amp: 0.04, speed: 0.5, safe: true, thick: 0.2 },
@@ -126,17 +126,26 @@ const SWIM_GLSL = (instanced) => /* glsl */ `
       transformed.z += sin(w + tb * 3.) * uSwimA * tb;
     #endif
   }`;
-function swimMaterial(base, style, u, instanced = false) {
-  const m = base.clone();
+/** look: lift (brighter), twoTone (a dark back over a pale belly, as a dolphin's), shine (a wet gloss: Phong) */
+function swimMaterial(base, style, u, instanced = false, look = {}) {
+  let m = base.clone();
+  if (look.shine) { // a wet sheen catching the light from the surface
+    const ph = new THREE.MeshPhongMaterial({ map: m.map, color: m.color, side: m.side, shininess: 55, specular: new THREE.Color(0x3a4a50) });
+    m.dispose(); m = ph;
+  }
+  if (look.lift) m.color.multiplyScalar(look.lift);
   m.defines = { ...(m.defines || {}), SWIM_STYLE: STYLE[style] || 0 };
   const extra = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uSwimT, uSwimA;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + SWIM_GLSL(instanced));
+      .replace('#include <common>', '#include <common>\nuniform float uSwimT, uSwimA;\nvarying float vBodyY;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBodyY = position.y;\n' + SWIM_GLSL(instanced));
+    if (look.twoTone) sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vBodyY;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= mix(1.5, .78, smoothstep(-.05, .06, vBodyY)); // (pale belly, dark back)');
   };
-  extra.key = 'swim' + style + (instanced ? 'i' : '');
-  return causticize(m, extra);
+  extra.key = 'swim' + style + (instanced ? 'i' : '') + (look.twoTone ? 't' : '') + (look.shine ? 's' : '');
+  return causticize(m, extra, { rim: look.rim ?? 0.55, min: look.min ?? 0.22 });
 }
 
 /* ---------- made here: the jellyfish and the anglerfish ---------- */
@@ -283,7 +292,7 @@ export function createSeaLife(scene, models, ocean) {
       const b = models.get(sp.model); if (!b) return null;
       box = b.box;
       for (const p of b.parts) {
-        const mats = (Array.isArray(p.material) ? p.material : [p.material]).map((m) => swimMaterial(m, sp.swim, u));
+        const mats = (Array.isArray(p.material) ? p.material : [p.material]).map((m) => swimMaterial(m, sp.swim, u, false, sp.look));
         holder.add(new THREE.Mesh(p.geometry, mats.length > 1 ? mats : mats[0]));
       }
     }
@@ -361,29 +370,85 @@ export function createSeaLife(scene, models, ocean) {
     for (const a of list.slice()) if (a.kind === 'shark' && a.zone && !a.dead && Math.hypot(a.x - px, a.z - pz) > a.zone.r + 220) drop(a);
   }
 
-  /* ---------- school fish ---------- */
+  /* ---------- school fish: boids (after the classic flocking rules, and oryn-dev's and the simulator's fish) ----------
+   * Every fish steers for itself: away from those too close (separation), the way its neighbours go (alignment),
+   * toward the middle of them (cohesion), and after the school's leader, which circles the heart of the nearest reef.
+   * A swimmer, a diver or a boat close by scatters them; once it has gone they gather again. A fish banks into its
+   * turns and tips its nose up and down as it climbs and dives. */
+  const BOID = { sight: 3, close: 1.15, sep: 4, ali: 0.9, coh: 0.3, lead: 0.35, top: 2.1, low: 0.55, flee: 5.5, bolt: 4.6 };
   function spawnSchool(key, e) {
-    const d = depthAt(e.x, e.z), n = 10 + Math.floor(hash2(e.x | 0, e.z | 0) * 18);
-    const s = { key, kind: e.school, len: SCHOOL_FISH[e.school], x: e.x, z: e.z, y: -Math.min(d - 1, 1.5 + Math.random() * Math.max(0.5, d - 3)), yaw: Math.random() * 6.28, speed: 0.9, flee: 0, t: Math.random() * 9,
-      members: Array.from({ length: n }, () => ({ ox: (Math.random() - 0.5) * 3.2, oy: (Math.random() - 0.5) * 1.4, oz: (Math.random() - 0.5) * 3.2, ph: Math.random() * 6.28, sc: 0.8 + Math.random() * 0.4 })) };
+    const n = 12 + Math.floor(hash2(e.x | 0, e.z | 0) * 18);
+    // home: the richest reef within reach of where the school was put
+    let hx = e.x, hz = e.z, best = -1;
+    for (let k = 0; k < 12; k++) {
+      const a = k * 2.4, r = 3 + k * 2.6, x = e.x + Math.cos(a) * r, z = e.z + Math.sin(a) * r, d = depthAt(x, z);
+      if (d < 2.5) continue;
+      const v = reefField(x, z) * reefDepth(d) + 0.01;
+      if (v > best) { best = v; hx = x; hz = z; }
+    }
+    const d = depthAt(hx, hz), y0 = -Math.min(d - 1.2, 1.5 + Math.random() * Math.max(0.5, Math.min(6, d - 3)));
+    const s = { key, kind: e.school, len: SCHOOL_FISH[e.school], home: { x: hx, z: hz }, orbit: 4 + Math.random() * 7, ang: Math.random() * 6.28, dir: Math.random() < 0.5 ? 1 : -1,
+      lead: { x: hx, y: y0, z: hz }, t: Math.random() * 9, scare: 0, members: [] };
+    for (let k = 0; k < n; k++) {
+      const a = Math.random() * 6.28, r = Math.random() * 2;
+      s.members.push({ x: hx + Math.cos(a) * r, y: y0 + (Math.random() - 0.5), z: hz + Math.sin(a) * r, vx: Math.cos(a) * 0.5, vy: 0, vz: Math.sin(a) * 0.5,
+        yaw: a, pitch: 0, roll: 0, sc: 0.8 + Math.random() * 0.4 });
+    }
+    // where the school is as a whole (the scan's reach and the marks go by it)
+    s.x = hx; s.z = hz; s.y = y0;
     schools.push(s);
     return s;
   }
-  function schoolStep(s, dt, px, py, pz, swimmer) {
+  function schoolStep(s, dt, px, py, pz) {
     s.t += dt;
-    const dp = Math.hypot(s.x - px, s.y - py, s.z - pz);
-    if (swimmer && dp < 6) { s.flee = 2.5; s.yaw = Math.atan2(s.x - px, s.z - pz); }
-    s.flee = Math.max(0, s.flee - dt);
-    s.yaw += Math.sin(s.t * 0.3 + s.x * 0.01) * dt * 0.35;
-    // keep over water deep enough, and off the floor and the surface
-    const ax = s.x + Math.sin(s.yaw) * 4, az = s.z + Math.cos(s.yaw) * 4;
-    if (depthAt(ax, az) < 2) s.yaw += dt * 2.2;
-    const sp = s.flee > 0 ? 3.2 : 0.9;
-    s.speed += (sp - s.speed) * Math.min(1, dt * 2);
-    s.x += Math.sin(s.yaw) * s.speed * dt; s.z += Math.cos(s.yaw) * s.speed * dt;
-    const fl = floorY(s.x, s.z);
-    s.y = Math.max(fl + 1, Math.min(-1, s.y + Math.sin(s.t * 0.4) * dt * 0.2));
+    // the leader goes round the reef's heart, rising and falling a little; slower while the school is scattered
+    s.ang += dt * s.dir * (s.scare > 0 ? 0.3 : 1) * 0.95 / s.orbit;
+    const lx = s.home.x + Math.cos(s.ang) * s.orbit, lz = s.home.z + Math.sin(s.ang) * s.orbit, fl = floorY(lx, lz);
+    s.lead.x = lx; s.lead.z = lz; s.lead.y = Math.min(-1, Math.max(fl + 1.4, fl + 2.2 + Math.sin(s.t * 0.27) * 1.1));
+    const M = s.members, n = M.length;
+    let cx = 0, cy = 0, cz = 0, scared = false;
+    for (let i = 0; i < n; i++) {
+      const m = M[i];
+      let sx = 0, sy = 0, sz = 0, ax = 0, ay = 0, az = 0, hx = 0, hy = 0, hz = 0, k = 0;
+      for (let j = 0; j < n; j++) {
+        if (i === j) continue;
+        const o = M[j], dx = m.x - o.x, dy = m.y - o.y, dz = m.z - o.z, d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > BOID.sight * BOID.sight) continue;
+        k++; ax += o.vx; ay += o.vy; az += o.vz; hx += o.x; hy += o.y; hz += o.z;
+        if (d2 < BOID.close * BOID.close) { const d = Math.sqrt(d2) || 1e-3, f = (BOID.close - d) / d; sx += dx * f; sy += dy * f; sz += dz * f; }
+      }
+      let fx = sx * BOID.sep, fy = sy * BOID.sep, fz = sz * BOID.sep;
+      if (k) {
+        fx += (ax / k - m.vx) * BOID.ali + (hx / k - m.x) * BOID.coh;
+        fy += (ay / k - m.vy) * BOID.ali + (hy / k - m.y) * BOID.coh;
+        fz += (az / k - m.vz) * BOID.ali + (hz / k - m.z) * BOID.coh;
+      }
+      fx += (s.lead.x - m.x) * BOID.lead; fy += (s.lead.y - m.y) * BOID.lead; fz += (s.lead.z - m.z) * BOID.lead;
+      // a swimmer, diver or boat close by: away from it
+      const ex = m.x - px, ey = m.y - py, ez = m.z - pz, de = Math.hypot(ex, ey, ez);
+      let top = BOID.top;
+      if (de < BOID.flee) { const f = (BOID.flee - de) / BOID.flee * 9 / (de || 1); fx += ex * f; fy += ey * f * 0.5; fz += ez * f; top = BOID.bolt; scared = true; }
+      // off the floor and below the surface; back from water too shallow
+      const ff = floorY(m.x, m.z);
+      if (m.y < ff + 0.6) fy += (ff + 0.6 - m.y) * 6;
+      if (m.y > -0.7) fy -= (m.y + 0.7) * 6;
+      if (-ff < 1.4) { fx += (s.home.x - m.x) * 0.8; fz += (s.home.z - m.z) * 0.8; }
+      m.vx += fx * dt; m.vy += fy * dt * 0.6; m.vz += fz * dt;
+      const sp = Math.hypot(m.vx, m.vy, m.vz), lim = Math.min(top, Math.max(BOID.low, sp));
+      if (sp > 1e-4) { m.vx *= lim / sp; m.vy *= lim / sp; m.vz *= lim / sp; }
+      m.x += m.vx * dt; m.y += m.vy * dt; m.z += m.vz * dt;
+      // bank into the turn, nose with the climb
+      const yaw = Math.atan2(m.vx, m.vz), turn = Math.atan2(Math.sin(yaw - m.yaw), Math.cos(yaw - m.yaw));
+      m.yaw = yaw;
+      m.roll += (Math.max(-0.75, Math.min(0.75, -turn / Math.max(dt, 1e-3) * 0.22)) - m.roll) * Math.min(1, dt * 5);
+      m.pitch += (Math.atan2(m.vy, Math.hypot(m.vx, m.vz)) - m.pitch) * Math.min(1, dt * 5);
+      cx += m.x; cy += m.y; cz += m.z;
+    }
+    s.scare = scared ? 2 : Math.max(0, s.scare - dt);
+    s.x = cx / n; s.y = cy / n; s.z = cz / n;
   }
+  const fishDummy = new THREE.Object3D();
+  fishDummy.rotation.order = 'YZX';
   function drawSchools(px, pz) {
     if (!fishMesh) return;
     const counts = {};
@@ -391,15 +456,13 @@ export function createSeaLife(scene, models, ocean) {
     for (const s of schools) {
       const ims = fishMesh[s.kind]; if (!ims) continue;
       if (Math.hypot(s.x - px, s.z - pz) > REACH + 30) continue;
-      const cy = Math.cos(s.yaw), sy = Math.sin(s.yaw), spread = 1 + (s.flee > 0 ? 0.8 : 0);
       for (const m of s.members) {
         if (counts[s.kind] >= SCHOOL_CAP) break;
-        const ox = m.ox * spread + Math.sin(s.t * 0.9 + m.ph) * 0.25, oz = m.oz * spread + Math.cos(s.t * 0.7 + m.ph) * 0.25;
-        dummy.position.set(s.x + ox * cy + oz * sy, s.y + m.oy + Math.sin(s.t * 1.1 + m.ph) * 0.1, s.z - ox * sy + oz * cy);
-        dummy.rotation.set(0, s.yaw + Math.PI / 2 + Math.sin(s.t * 1.3 + m.ph) * 0.15, 0);
-        dummy.scale.setScalar(s.len * m.sc);
-        dummy.updateMatrix();
-        for (const im of ims) im.setMatrixAt(counts[s.kind], dummy.matrix);
+        fishDummy.position.set(m.x, m.y, m.z);
+        fishDummy.rotation.set(m.roll, m.yaw + Math.PI / 2, -m.pitch);
+        fishDummy.scale.setScalar(s.len * m.sc);
+        fishDummy.updateMatrix();
+        for (const im of ims) im.setMatrixAt(counts[s.kind], fishDummy.matrix);
         counts[s.kind]++;
       }
     }
@@ -701,7 +764,7 @@ export function createSeaLife(scene, models, ocean) {
       scanT += dt;
       if (scanT > 0.5 && models.ready) { scanT = 0; if (on) scan(px, pz); else for (const a of list.slice()) if (a.state !== 'ashore' && a.state !== 'toShore' && a.state !== 'toSea' && !(a.dead && !a.butchered)) drop(a); }
       fishU.uSwimT.value += dt * 1.6;
-      for (const s of schools) schoolStep(s, dt, px, ctx.py, pz, ctx.swimming || ctx.diving);
+      { const ey = ctx.swimming || ctx.diving || ctx.atSea ? ctx.py + 0.8 : 1e4; for (const s of schools) schoolStep(s, dt, px, ey, pz); } // (a boat scatters them too)
       drawSchools(px, pz);
       podStep(dt, ctx, px, pz);
       whaleStep(dt, px, pz);

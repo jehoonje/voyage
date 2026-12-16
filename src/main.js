@@ -596,7 +596,7 @@ async function syncMyHomes() {
     else if (!rec && row && Date.now() - row.at > 10 * 60e3) wdb.removeHome(kind); // (a fresh one may be another device's, its save not in yet)
   }
 }
-physics.setStatics(() => [...mines.colliders(), ...ruins.colliders(), ...lookouts.colliders(), ...automaton.colliders(), ...camp.colliders(), ...homes.colliders(), ...(seasons.party ? seasons.party.colliders(P.x, P.z) : [])]); // walls, columns, automaton, tent and telescope, homes
+physics.setStatics(() => [...mines.colliders(), ...ruins.colliders(), ...lookouts.colliders(), ...automaton.colliders(), ...camp.colliders(), ...homes.colliders(), ...(seasons.party ? seasons.party.colliders(P.x, P.z) : []), ...(P.swim || P.y < 0.5 ? seaFlora.colliders(P.x, P.z) : [])]); // walls, columns, automaton, tent and telescope, homes
 physics.setIndoors(() => homes.indoorSolids()); // (in the house's room nothing of the world outside is in the way)
 physics.setCeilings((x, z) => Math.min(homes.ceilingAt(x, z), mines.ceilingAt(x, z))); // (roofs: a jump bumps its head under the eaves, not through)
 physics.setRoofs((x, z) => homes.roofsAt(x, z)); // (and from the side they are walls, from above a place to stand)

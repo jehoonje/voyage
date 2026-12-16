@@ -148,6 +148,36 @@ const sim = (secs, c, px = P.x, pz = P.z) => { for (let t = 0; t < secs; t += dt
   }
 }
 
+// the school fish: boids round a reef, banking into their turns; a diver scatters them, and they gather again
+{
+  // a school's members on stand-in bodies (the instanced fish need the scans' parts: the stand-in has them)
+  let school = null;
+  for (let k = 0; k < 400 && !school; k++) { now += 50; life.update(0.05, now, P.x, P.z, ctx({ swimming: false, atSea: false, py: 50 }), true); school = life.schools.find((sc) => sc.members.length >= 12 && Math.hypot(sc.x - P.x, sc.z - P.z) < 90); }
+  ok('schools of fish about the reefs', !!school, school ? `${school.members.length} ${school.kind}` : '');
+  const spread = () => { let d = 0; for (const m of school.members) d += Math.hypot(m.x - school.x, m.y - school.y, m.z - school.z); return d / school.members.length; };
+  const far = ctx({ swimming: false, atSea: false, py: 50 });
+  let rolled = 0, homeD = 0, n2 = 0, closest = 1e9;
+  for (let t = 0; t < 40; t += dt) {
+    now += dt * 1000; life.update(dt, now, P.x, P.z, far, true);
+    for (const m of school.members) { if (Math.abs(m.roll) > 0.08) rolled++; }
+    homeD = Math.max(homeD, Math.hypot(school.x - school.home.x, school.z - school.home.z)); n2++;
+    for (const m of school.members) for (const o of school.members) if (m !== o) closest = Math.min(closest, Math.hypot(m.x - o.x, m.y - o.y, m.z - o.z));
+  }
+  const s0 = spread();
+  ok('...keeping together (cohesion)', s0 < 3.5, `${s0.toFixed(2)} m from their middle on average`);
+  ok('...not on top of one another (separation)', closest > 0.05, `closest ${closest.toFixed(2)} m`);
+  ok('...going round their reef', homeD < school.orbit + 6, `never more than ${homeD.toFixed(1)} m from it`);
+  ok('...banking into the turns', rolled > 50);
+  // a diver swims into the school: it scatters away from him
+  const at = { x: school.x, y: school.y, z: school.z };
+  const away0 = school.members.reduce((a, m) => a + Math.hypot(m.x - at.x, m.y - at.y, m.z - at.z), 0) / school.members.length;
+  for (let t = 0; t < 1.5; t += dt) { now += dt * 1000; life.update(dt, now, at.x, at.z, ctx({ diving: true, swimming: false, py: at.y - 0.8 }), true); }
+  const away1 = school.members.reduce((a, m) => a + Math.hypot(m.x - at.x, m.y - at.y, m.z - at.z), 0) / school.members.length;
+  ok('a diver in among them scatters them', away1 > away0 + 1.5 && school.scare > 0, `${away0.toFixed(1)} → ${away1.toFixed(1)} m from him`);
+  for (let t = 0; t < 25; t += dt) { now += dt * 1000; life.update(dt, now, P.x, P.z, far, true); }
+  ok('...and once he has gone, they gather again', spread() < 3.5 && school.scare === 0, `${spread().toFixed(2)} m`);
+}
+
 // a jellyfish's sting
 {
   const j = life.spawnHere('jellyfish', P.x, -3, P.z);

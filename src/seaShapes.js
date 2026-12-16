@@ -91,6 +91,59 @@ export function rockGeometry(variant = 0) {
   return g;
 }
 
+/** a big, craggy boulder (more detail than a rock: it is seen close and large) */
+export function boulderGeometry(variant = 0) {
+  const g0 = new THREE.IcosahedronGeometry(0.5, 4);
+  g0.deleteAttribute('normal'); g0.deleteAttribute('uv');
+  const g = mergeVertices(g0);
+  const p = g.getAttribute('position'), v = new THREE.Vector3(), o = variant * 23.1 + 5;
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const d = v.clone().normalize();
+    // broad lumps, sharp-edged facets (a ridged layer) and small cracks
+    const ridge = 1 - Math.abs(n3(d.x * 2.6 + o, d.y * 2.6, d.z * 2.6));
+    const k = 1 + n3(d.x * 1.3 + o, d.y * 1.3, d.z * 1.3) * 0.38 + ridge * ridge * 0.16 + n3(d.x * 6 + o, d.y * 6, d.z * 6) * 0.06 + n3(d.x * 14, d.y * 14 + o, d.z * 14) * 0.02;
+    v.multiplyScalar(k);
+    v.y = v.y > 0 ? v.y * 0.9 : v.y * 0.3;
+    p.setXYZ(i, v.x, v.y + 0.1, v.z);
+  }
+  g.computeVertexNormals();
+  return shadeRock(g, o);
+}
+
+/** a spire of rock, the core of an undersea rock mountain: a unit tall, a unit across at the foot, narrowing upward,
+ *  ledged (strata), lumpy all round */
+export function spireGeometry(variant = 0) {
+  const g0 = new THREE.CylinderGeometry(0.5, 0.5, 1, 22, 26, false);
+  g0.deleteAttribute('uv');
+  const g = mergeVertices(g0);
+  const p = g.getAttribute('position'), o = variant * 31.7 + 11;
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i) + 0.5, z = p.getZ(i);
+    const a = Math.atan2(z, x), r0 = Math.hypot(x, z);
+    const taper = 1 - 0.62 * Math.pow(y, 1.3);
+    const ledge = 1 + 0.07 * Math.sin(y * 34 + n3(Math.cos(a) * 2 + o, y * 3, Math.sin(a) * 2) * 3); // strata
+    const lump = 1 + n3(Math.cos(a) * 1.6 + o, y * 2.2, Math.sin(a) * 1.6) * 0.32 + n3(Math.cos(a) * 5, y * 7 + o, Math.sin(a) * 5) * 0.08;
+    const r = r0 * taper * ledge * lump;
+    if (y > 0.999) y = 1 + n3(x * 4 + o, 0, z * 4) * 0.05; // a broken, uneven top
+    p.setXYZ(i, Math.cos(a) * r, y, Math.sin(a) * r);
+  }
+  g.computeVertexNormals();
+  return shadeRock(g, o);
+}
+/** a rock's own colour: darker in its cracks and low down, paler on top */
+function shadeRock(g, o) {
+  const p = g.getAttribute('position'), c = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i), cr = n3(p.getX(i) * 7 + o, y * 7, p.getZ(i) * 7);
+    const k = 0.6 + Math.min(1, Math.max(0, y)) * 0.25 + cr * 0.14;
+    c[i * 3] = k; c[i * 3 + 1] = k; c[i * 3 + 2] = k;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  g.computeBoundingSphere();
+  return g;
+}
+
 /** a branching coral (staghorn, finger or bush), about a unit tall */
 export function branchCoral(seed, { levels = 3, spread = 0.55, bushy = false, thick = 0.05 } = {}) {
   const R = rng(seed), parts = [];

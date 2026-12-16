@@ -29,11 +29,16 @@ float causticNet(vec2 p, float t){
 
 /** shared by every causticized material: time, and how bright the sun is up top */
 export const CAUSTIC_U = { uCausT: { value: 0 }, uCausK: { value: 1 }, uCausFill: { value: 0 }, uCausFillC: { value: new THREE.Color(0.35, 0.62, 0.66) },
-  uCausUnder: { value: 0 }, uCausTop: { value: new THREE.Color(0.035, 0.15, 0.22) } };
+  uCausUnder: { value: 0 }, uCausTop: { value: new THREE.Color(0.035, 0.15, 0.22) },
+  uCausSunV: { value: new THREE.Vector3(0, 1, 0) }, uCausSunC: { value: new THREE.Color(1, 1, 1) } };
 
 /** Give a (Lambert) material the moving caustic light on whatever faces up, fading with depth (and the sea's swell
- *  between it and the sun). Works on instanced meshes too. extra(shader) can add more of its own. */
-export function causticize(mat, extra) {
+ *  between it and the sun). Works on instanced meshes too. extra(shader) can add more of its own. opts:
+ *    thin: how much sunlight shows through it from behind (a fan, a leaf of seagrass, a soft coral)
+ *    rim: a soft rim of the water's light where its outline turns away (so it reads against the dark water)
+ *    min: the least it is lit down there, in the shade or against the light (of its own colour) */
+export function causticize(mat, extra, opts = {}) {
+  const thin = opts.thin || 0, rim = opts.rim ?? 0.35, minB = opts.min ?? 0.12;
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
     if (prev) prev(sh, r);
@@ -49,7 +54,7 @@ export function causticize(mat, extra) {
     vCausW = (modelMatrix * cw).xyz;
   }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vCausW;\nuniform float uCausT, uCausK, uCausFill, uCausUnder;\nuniform vec3 uCausFillC, uCausTop;\n' + CAUSTIC_GLSL)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCausW;\nuniform float uCausT, uCausK, uCausFill, uCausUnder;\nuniform vec3 uCausFillC, uCausTop, uCausSunV, uCausSunC;\n' + CAUSTIC_GLSL)
       .replace('#include <opaque_fragment>', `{
     float cd = -vCausW.y;
     if (cd > 0.) {
@@ -57,6 +62,17 @@ export function causticize(mat, extra) {
       float cz = causticNet(vCausW.xz, uCausT) * (1. - smoothstep(1., 22., cd)) * uCausK;
       outgoingLight += diffuseColor.rgb * vec3(.55, .9, .85) * cz * (.2 + .8 * max(up, 0.)) * .5;
       outgoingLight += diffuseColor.rgb * uCausFillC * uCausFill; // down there the water's own glow lights every side
+      #ifndef FLAT_SHADED
+      {
+        vec3 vdir = normalize(vViewPosition);
+        // a rim of the water's light along the outline, the least light in the shade, sunlight through what is thin
+        float rimK = pow(1. - clamp(abs(dot(normal, vdir)), 0., 1.), 2.5);
+        outgoingLight += diffuseColor.rgb * uCausFillC * rimK * ${rim.toFixed(3)} * (.3 + .7 * uCausUnder) * (.4 + .6 * uCausK);
+        outgoingLight = max(outgoingLight, diffuseColor.rgb * ${minB.toFixed(3)} * uCausUnder * (.3 + .7 * uCausK));
+        ${thin > 0 ? `float tr = pow(max(dot(-vdir, uCausSunV), 0.), 3.);
+        outgoingLight += diffuseColor.rgb * uCausSunC * (tr * .9 + .12) * ${thin.toFixed(3)} * (1. - smoothstep(2., 30., cd)) * uCausK * .6;` : ''}
+      }
+      #endif
       // seen from above the water, what lies deep is lost in its blue, as the floor is (terrainMaterial.js)
       outgoingLight = mix(outgoingLight, uCausTop, smoothstep(.8, 14., cd) * .9 * (1. - uCausUnder));
     }
@@ -64,7 +80,7 @@ export function causticize(mat, extra) {
   #include <opaque_fragment>`);
     if (extra) extra(sh);
   };
-  mat.customProgramCacheKey = () => 'caus' + (extra ? extra.key || 'x' : '');
+  mat.customProgramCacheKey = () => 'caus' + (extra ? extra.key || 'x' : '') + `|${thin}|${rim}|${minB}`;
   return mat;
 }
 
@@ -190,6 +206,9 @@ export function createUnderwater(scene, env, post, ocean) {
       const day = light.day;
       CAUSTIC_U.uCausFill.value = under ? 0.08 + 0.34 * day : 0;
       CAUSTIC_U.uCausUnder.value = k;
+      // the sun as the shaders see it (the light through thin things)
+      CAUSTIC_U.uCausSunV.value.copy(env.sun.position).sub(env.sun.target.position).normalize().transformDirection(camera.matrixWorldInverse);
+      CAUSTIC_U.uCausSunC.value.copy(env.sun.color).multiplyScalar(Math.min(1.4, env.sun.intensity || 1));
       CAUSTIC_U.uCausTop.value.setRGB(0.035, 0.15, 0.22).multiplyScalar(0.12 + 0.88 * day);
       waterColor(depth, day, col);
       if (ocean) ocean.uniforms.uDeep.value.copy(col);

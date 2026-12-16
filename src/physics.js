@@ -53,7 +53,7 @@ export function createPhysics(world, fires) {
     if (room) { solids.length = 0; for (const s of room) solids.push(s); } else {
       world.solidsNear(P.x, P.z, solids);
       for (const f of fires.colliders()) solids.push(f);
-      if (statics) for (const s of statics()) if (Math.abs(s.x - P.x) < 4 && Math.abs(s.z - P.z) < 4) solids.push(s);
+      if (statics) for (const s of statics()) if (Math.abs(s.x - P.x) < 4 + s.r && Math.abs(s.z - P.z) < 4 + s.r) solids.push(s); // (a big rock: its middle may be well off)
     }
     let support = -Infinity;
     for (const s of solids) {

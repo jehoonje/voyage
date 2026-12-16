@@ -119,6 +119,16 @@ were changed as described; the CC0 ones are public domain.
 | `tridacna` | Boring clam | ffish.asia / floraZia.com, CC0 <https://sketchfab.com/3d-models/cc0-boring-clam-tridacna-crocea-af688a0ed6044ab99d0ec20c57fd3b18> |
 | `pocillopora` | Cauliflower coral | Smithsonian Institution, CC0 <https://sketchfab.com/3d-models/pocillopora-damicornis-caespitosa-662c5b9144334e678b871f1960c03392> |
 
+The sea floor's layout — density fields over depth, a reef field and its other face for the seagrass, sizes skewed
+small, things leaning with the slope (`src/seaFlora.js`) — follows **Deep Salvage** (oryn-dev/babylonjs-submarine-game,
+<https://github.com/oryn-dev/babylonjs-submarine-game>), MIT License, Copyright (c) 2026 Brombach Technologies GmbH:
+"Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice
+and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS
+PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND." The sea's rock is textured with the falls' wet rock and moss above.
+
 The jellyfish, the anglerfish, the kelp and the anemones are made in code here (`src/seaLife.js`, `src/seaFlora.js`).
 The sea's code — the FFT swell (`src/ocean.js`), the light shafts, caustics and marine snow (`src/underwater.js`), the
 swimming of the boneless scans, the kelp's sway and the reef's placing — follows ocean-simulator's, MIT License,
