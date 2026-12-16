@@ -57,5 +57,17 @@ ok('forced: a window with only Update, that nothing closes', /if \(want === 'for
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')), spm = readFileSync(new URL('../ios/App/CapApp-SPM/Package.swift', import.meta.url), 'utf8');
 ok("the app's version comes from the app itself (@capacitor/app, in the iOS project)", !!pkg.dependencies['@capacitor/app'] && /CapacitorApp/.test(spm));
 
+// ECHO 1.3.0: older apps must update (once the App Store has it)
+{
+  const r = readRule({ mode: 'force', min: '1.3.0' });
+  ok('1.3.0: a 1.2.0 or 1.1.1 app is made to update once 1.3.0 is out', updateWanted('1.2.0', '1.3.0', r) === 'force' && updateWanted('1.1.1', '1.3.0', r) === 'force');
+  ok('...but not before the App Store has it', updateWanted('1.2.0', '1.2.0', r) === null);
+  ok('...and 1.3.0 itself plays on', updateWanted('1.3.0', '1.3.0', r) === null);
+  const m = readFileSync(new URL('../supabase/migrations/20261217_min_1_3_0.sql', import.meta.url), 'utf8');
+  ok("the dashboard's rule says so (min 1.3.0, forced)", /'\{"mode": "force", "min": "1\.3\.0"\}'/.test(m) && /on conflict \(key\) do update set value = excluded\.value/.test(m));
+  const pbx = readFileSync(new URL('../ios/App/App.xcodeproj/project.pbxproj', import.meta.url), 'utf8');
+  ok('the iOS app is 1.3.0', (pbx.match(/MARKETING_VERSION = 1\.3\.0;/g) || []).length === 2 && !/MARKETING_VERSION = 1\.[0-2]\./.test(pbx));
+}
+
 console.log(bad ? `\n${bad} of ${n} checks failed` : `\nall ${n} checks passed`);
 process.exit(bad ? 1 : 0);
