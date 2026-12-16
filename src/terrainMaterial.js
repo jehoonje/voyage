@@ -37,13 +37,30 @@ float tBump = 0., tRockW = 0.; vec3 tRockN = vec3(0., 1., 0.);
   // turf under the grass cards: darker and earthier so gaps between tufts read as shade, not lawn
   vec3 grass = base*gPat*vec3(.72,.7,.66) + vec3(.03,.025,-.01)*smoothstep(.62,.9,nA)*fade;
 
-  // sand: wind ripples, grain; desert sand gets long sharp ripple lines like a wind-combed dune
-  float rip = sin(dot(p, vec2(.8,.6))*3.1 + nA*7.)*.5 + .5;
+  // beach and riverbank sand (as it was): broad wind ripples, grain
+  // desert sand: real sand is read by its grain and by light, not by stripes painted on it.
+  //   · tiny wind ripples (~14 cm, a gentle windward side and a short steep lee) only as relief (tBump): seen close
+  //     by, and best with the sun low; gone by ~28 m, and none on a dune's steep slip face
+  //   · grain close by: fine speckle, a scatter of small pebbles, now and then a quartz grain glinting as you move
+  //   · over tens of metres: patches a little redder or paler, and faint streaks along the wind
+  //   · a dune's steep faces a shade darker, its crests a little paler: the dunes' shape reads from afar
+  float rip = sin(dot(p, vec2(.8,.6))*3.1 + nA*7.)*.5 + .5; // (the old broad ripple: kept for the height blend and the sea floor)
+  float sFade = 1. - smoothstep(6., 28., vDist), gFade = 1. - smoothstep(3., 16., vDist);
+  float sSteep = smoothstep(.93, .8, vNy);
+  float sq = dot(p, vec2(.83, .56)) / .14 + fb(p * .6) * 2.2, rt = fract(sq);
+  float micro = (rt < .7 ? sin(rt / .7 * 3.14159) * .55 : -sin((rt - .7) / .3 * 3.14159) * .45 + 0.) * .012 * sFade * (1. - sSteep) * (1. - smoothstep(.22, .45, fwidth(sq))); // (and none where a ripple is under ~3 pixels: no shimmer)
+  float grain = 1. + ((vn(p * 28.) - .5) * .09 + (vn(p * 61. + 3.) - .5) * .06) * gFade;
+  vec2 pc = floor(p * 6.), pf = fract(p * 6.) - .5 - (vec2(h21(pc + 7.), h21(pc - 7.)) - .5) * .5;
+  float pebble = 1. - .38 * step(.993, h21(pc + 31.)) * (1. - smoothstep(.06, .12 + .1 * h21(pc + 3.), length(pf))) * gFade;
+  float patchy = fb(p * .03 + 5.) - .5, streak = vn(vec2(dot(p, vec2(.83, .56)) * .02, dot(p, vec2(-.56, .83)) * .11)) - .5;
+  vec3 sandBase = base * vec3(1. + .07 * patchy, 1., 1. - .07 * patchy) * (1. + .035 * streak);
   vec3 sand = base*(.92 + .09*rip*fade + .07*(nC-.5)*fade);
-  float dr = fract(dot(p, vec2(.83, .56))*.62 + vn(p*.09)*2.4 + nA*.35);
-  float ridge = smoothstep(.0, .12, dr) * (1. - smoothstep(.12, .95, dr)); // bright lip, long soft shadow side
-  vec3 dsand = base*(.8 + .3*ridge*fade + .06*(nC-.5)*fade) * vec3(1.02, .98, .93);
+  vec3 dsand = sandBase * vec3(1.02, .98, .93) * grain * pebble * (1. - .14 * sSteep) * (1. + .06 * smoothstep(.97, 1., vNy));
   sand = mix(sand, dsand, vD);
+  // a quartz grain catching the sun, close by; it flickers on and off as the eye moves
+  vec2 gc = floor(p * 60.);
+  float glint = step(.9993, h21(gc)) * (1. - smoothstep(.0, .3, length(fract(p * 60.) - .5))) * step(.6, fract(h21(gc + 5.) * 7. + dot(normalize(vWP - cameraPosition), vec3(3.1, 1.7, 2.3)))) * (1. - smoothstep(4., 10., vDist));
+  float sandGlint = glint * (1. - uWet) * vD;
 
   // rock: strata bands, cracks
   float strata = sin(vWP.y*1.7 + nA*5.)*.5 + .5;
@@ -64,7 +81,7 @@ float tBump = 0., tRockW = 0.; vec3 tRockN = vec3(0., 1., 0.);
   vec3 snowC = vec3(.93,.95,.99)*(.93 + .07*nA) - vec3(.07,.035,0.)*(1.-nB)*.6*fade;
   snowC += vec3(.35) * step(.992, h21(floor(p*9.))) * fade; // glints
 
-  float sandH = ridge * .06 * vD + rip * .025;
+  float sandH = mix(rip * .025, micro + rip * .006 * (1. - sFade), vD); // (the desert's: tiny ripples; the beaches' as they were)
   float grassH = (nA - .5) * .28 + (nB - .5) * .07;
   float snowH = (nA - .5) * .35 + (nB - .5) * .05;
 
@@ -88,6 +105,7 @@ float tBump = 0., tRockW = 0.; vec3 tRockN = vec3(0., 1., 0.);
     rockH *= 1. - .75 * photo;
   }
   diffuseColor.rgb = grass*b.x + sand*b.y + rockC*b.z + snowC*b.w;
+  diffuseColor.rgb += vec3(1., .97, .9) * sandGlint * b.y * 1.6;
   float bumpFade = 1. - smoothstep(25., 95., vDist);
   tBump = dot(b, vec4(grassH, sandH, rockH, snowH)) * bumpFade;
   // hollows and cracks catch less light
