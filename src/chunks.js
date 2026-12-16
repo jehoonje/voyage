@@ -274,32 +274,30 @@ export class ChunkManager {
       }
       yield;
     }
-    // rock ledges where the ground gets steep (cliffRocks.js): two shapes, one instanced mesh each
+    // rock set into the cliffs (cliffRocks.js, the kit: cliffKit.js): one instanced mesh to each piece used here
     const spots = cliffRockSpots(cx, cz, CHUNK, H, sample);
     if (spots.length) {
-      const geos = cliffRockGeometries(), mat = cliffRockMaterial(), up = this._up || (this._up = new THREE.Vector3(0, 1, 0));
-      const nv = this._nv || (this._nv = new THREE.Vector3()), qa = this._qa || (this._qa = new THREE.Quaternion()), qb = this._qb || (this._qb = new THREE.Quaternion());
+      const geos = cliffRockGeometries(), mat = cliffRockMaterial();
       for (let v = 0; v < geos.length; v++) {
-        const mine = spots.filter((_, q) => q % geos.length === v);
+        const mine = spots.filter((r) => r.kind === v);
         if (!mine.length) continue;
         const g = geos[v], geo = new THREE.BufferGeometry();
         geo.setIndex(g.index);
         for (const name in g.attributes) geo.setAttribute(name, g.attributes[name]);
         geo.setAttribute('aFade', new THREE.InstancedBufferAttribute(new Float32Array(mine.length).fill(1), 1)); // (so it is let go as the plants are)
+        geo.boundingSphere = g.boundingSphere;
         const im = new THREE.InstancedMesh(geo, mat, mine.length);
         im.frustumCulled = false; im.userData.shadow = 'always'; im.castShadow = true; im.receiveShadow = true;
         mine.forEach((r, q) => {
           dummy.position.set(r.x, r.y, r.z);
-          // half leaning with the slope, the long side along its contour
-          qb.setFromAxisAngle(up, r.yaw);
-          qa.setFromUnitVectors(up, nv.set(r.nx, r.ny, r.nz).lerp(up, 0.45).normalize());
-          dummy.quaternion.copy(qa).multiply(qb);
-          dummy.scale.set(r.s, r.s * 0.8, r.s);
+          dummy.rotation.set(r.tilt, r.yaw, r.roll, 'YXZ');
+          dummy.scale.set(r.sx, r.sy, r.sz);
           dummy.updateMatrix();
           im.setMatrixAt(q, dummy.matrix);
           im.setColorAt(q, col.setRGB(r.tint[0], r.tint[1], r.tint[2]));
-          if (r.solid) solids.push({ x: r.x, z: r.z, r: r.s * 0.5, top: r.y + r.s * 0.8 * 0.42 });
+          if (r.solid) solids.push({ x: r.x, z: r.z, r: r.s * 0.42, top: r.y + r.sy * 0.85 });
         });
+        dummy.rotation.order = 'XYZ';
         group.add(im);
         meshes.push(im);
       }
