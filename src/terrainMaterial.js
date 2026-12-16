@@ -10,7 +10,7 @@ import { windTime } from './wind.js';
 import { ATMOS } from './atmos.js';
 
 const FRAG_HEAD = /* glsl */ `
-varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD;
+varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying float vBog;
 uniform float uTime, uWet, uSnowfall;
 float h21(vec2 i){ i = mod(i, 289.); return fract(sin(i.x*12.9898 + i.y*78.233)*43758.5453); }
 float vn(vec2 p){
@@ -100,12 +100,13 @@ float tBump = 0.;
       caust += pow(1. - smoothstep(0., .28, cs), 3.) * (i == 0 ? .7 : .45);
     }
     floorC += vec3(.6, .85, .78) * caust * (1. - smoothstep(.2, 5., d)) * fade * .7;
+    floorC = mix(floorC, diffuseColor.rgb * vec3(.55, .58, .4), vBog); // a swamp's pools: murky, no clear shallows
     diffuseColor.rgb = mix(diffuseColor.rgb, floorC, smoothstep(-.25, .25, depth));
     // surf: foam lines washing up and drawing back along the waterline
     float wave = sin(dot(p, vec2(.07, .05)) * 6. - uTime * 1.3 + vn(p * .3) * 3.);
     float edge = 1. - smoothstep(0., .35, abs(depth - (.05 + wave * .12)));
     float lace = smoothstep(.45, .7, vn(p * 3. + uTime * .4));
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.96, .98, .97), edge * (.55 + .45 * lace) * .85 * (1. - vD));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.96, .98, .97), edge * (.55 + .45 * lace) * .85 * (1. - vD) * (1. - vBog)); // (no surf on a swamp's still pools)
   }
 }
 `;
@@ -115,8 +116,8 @@ export function createTerrainMaterial() {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow });
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aW; attribute float aD; varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = transformed; vNy = objectNormal.y; vDist = -mvPosition.z; vW = aW; vD = aD;');
+      .replace('#include <common>', '#include <common>\nattribute vec4 aW; attribute float aD; varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying float vBog;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = transformed; vNy = objectNormal.y; vDist = -mvPosition.z; vW = aW; vD = max(aD, 0.); vBog = smoothstep(0., .35, -aD);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAG_HEAD)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAG_SPLAT)

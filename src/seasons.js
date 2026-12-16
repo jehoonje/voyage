@@ -587,6 +587,16 @@ export function createSeasons(scene, world, start = null) {
     }
   }
 
+  // the walks' trees (the metasequoia avenue, the maple woods) and the autumn ground's take a grapple hook too
+  world.addGrappleSource((px, pz, r, out) => {
+    for (const t of trees) {
+      const dx = t.x - px, dz = t.z - pz;
+      if (dx * dx + dz * dz > r * r) continue;
+      const I = TREE_INFO[t.kind]; if (!I) continue;
+      out.push({ x: t.x, z: t.z, y: t.y, top: (I.crown[0] + I.crown[1]) * t.sc * (t.sy || 1), r: I.r * t.sc, key: 'season:' + Math.round(t.x) + ',' + Math.round(t.z) });
+    }
+  });
+
   return {
     place,
     get sites() { return sites; },

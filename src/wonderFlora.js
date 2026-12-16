@@ -200,6 +200,15 @@ export function createWonderFlora(scene, world, camera) {
     }
   }
 
+  // the trees of the falls' wood and the swamps (cypresses, tupelos) take a grapple hook too
+  world.addGrappleSource((px, pz, r, out) => {
+    for (const list of lists()) for (const p of list) {
+      if (!TREE_KINDS.has(p.kind)) continue;
+      const dx = p.x - px, dz = p.z - pz;
+      if (dx * dx + dz * dz > r * r) continue;
+      out.push({ x: p.x, z: p.z, y: p.y, top: FLORA_KINDS[p.kind].h * p.sc, r: p.r * 0.5 || 0.3, key: 'flora:' + Math.round(p.x) + ',' + Math.round(p.z) });
+    }
+  });
   let solidT = 0, swampT = 0;
   return {
     get count() { let k = 0; for (const l of lists()) k += l.length; return k; },
