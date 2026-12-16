@@ -5,13 +5,17 @@
 // Surfaces carry real relief at fragment level: a procedural height per layer (rock ledges,
 // blocks and cracks, sand ripples, turf hummocks, snow drifts) bends the lighting normal,
 // and hollows are shaded darker.
+// Rock (cliffs, crags, steep banks, the sea floor's rock) wears a photo-like rock texture with its own relief
+// (public/assets/textures/rock: tools/rock-texture.c), laid on from all three sides (triplanar) so a cliff's face
+// isn't stretched; near by only (it fades out by 200 m, where the procedural rock is enough).
 import * as THREE from 'three';
 import { windTime } from './wind.js';
 import { ATMOS } from './atmos.js';
 
 const FRAG_HEAD = /* glsl */ `
-varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD;
+varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN;
 uniform float uTime, uWet, uSnowfall, uUnder;
+uniform sampler2D uCliff, uCliffN;
 float h21(vec2 i){ i = mod(i, 289.); return fract(sin(i.x*12.9898 + i.y*78.233)*43758.5453); }
 float vn(vec2 p){
   vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
@@ -21,7 +25,7 @@ float fb(vec2 p){ return vn(p)*.5 + vn(p*2.03+7.)*.3 + vn(p*4.1-3.)*.2; }
 `;
 
 const FRAG_SPLAT = /* glsl */ `
-float tBump = 0.;
+float tBump = 0., tRockW = 0.; vec3 tRockN = vec3(0., 1., 0.);
 {
   vec2 p = vWP.xz;
   float fade = 1. - smoothstep(40., 150., vDist);
@@ -48,7 +52,7 @@ float tBump = 0.;
   // rock relief (metres): stepped ledges every ~2 m, blocky faces, sunken cracks
   vec2 rq = vec2(vWP.x + vWP.z * .7, vWP.y);
   float ledgeS = fract(vWP.y * .5 + nA * .4 + vn(p * .04) * 1.5);
-  float rockH = smoothstep(.5, .92, ledgeS) * .32 * steepF + vn(rq * .7 + p * .3) * .38 + vn(rq * 2.3 - p * .6) * .12 - crack * .05;
+  float rockH = smoothstep(.5, .92, ledgeS) * (1. - smoothstep(.93, 1., ledgeS)) * .32 * steepF + vn(rq * .7 + p * .3) * .38 + vn(rq * 2.3 - p * .6) * .12 - crack * .05;
   vec3 rockC = mix(vec3(.47,.44,.4), base, .3) * (.78 + .24*strata*fade + .16*nB) * (1. - .22*crack*fade);
   // desert rock: banded red sandstone (dark rust, orange, cream)
   float band = fract(vWP.y*.42 + nA*.25 + vn(p*.05)*.6);
@@ -72,6 +76,17 @@ float tBump = 0.;
   vec4 hb = w + vec4(gPat-.8, rip*.3, strata*.3+.1, nA*.3)*.6;
   float mx = max(max(hb.x, hb.y), max(hb.z, hb.w));
   vec4 b = max(hb - mx + .18, 0.); b /= b.x + b.y + b.z + b.w;
+  // the rock's photo texture, from three sides; its relief bends the normal (normal_fragment_maps, below)
+  float photo = b.z * (1. - smoothstep(90., 200., vDist));
+  if (photo > .02) {
+    vec3 tx = cliffTriplanar(vWP, vWN, tRockN);
+    vec3 pn = tx / .072 * (.86 + .28 * fb(p * .09)); // (the texture's mean, linear: about .072; and a slower change over it, so its repeats don't show)
+    float pl = dot(pn, vec3(.33));
+    vec3 photoC = mix(mix(vec3(.47,.44,.4), base, .3) * pn, sandstone * mix(1., pl, .7), smoothstep(.2, .6, vD)); // (desert rock: its own banded colours, the texture's light and shade on them)
+    rockC = mix(rockC, photoC, photo);
+    tRockW = photo;
+    rockH *= 1. - .75 * photo;
+  }
   diffuseColor.rgb = grass*b.x + sand*b.y + rockC*b.z + snowC*b.w;
   float bumpFade = 1. - smoothstep(25., 95., vDist);
   tBump = dot(b, vec4(grassH, sandH, rockH, snowH)) * bumpFade;
@@ -99,7 +114,20 @@ float tBump = 0.;
       vec3 zoned = mix(floorC, rubble, smoothstep(8., 18., d) * .65);
       zoned = mix(zoned, silt, smoothstep(24., 48., d));
       zoned *= 1. + (rip - .5) * .3 * b.y * (1. - smoothstep(18., 32., d));
-      zoned = mix(zoned, zoned * vec3(.8, 1.06, .78), b.z * .55);
+      float rk = b.z * (1. - smoothstep(26., 40., d));
+      zoned = mix(zoned, zoned * vec3(.8, 1.06, .78), b.z * .55 * (1. - rk));
+      // the sea's rock (a reef's old coral rock, ledges, ridges) keeps more of its own colour and dark hollows, crusted
+      // here and there with coralline lilac and rose and with olive weed where it faces up — and the sand reads pale
+      // against it, as down there it does
+      if (rk > .01) {
+        vec3 own = diffuseColor.rgb * vec3(.6, .64, .72);
+        float cr = vn(p * .45 + 3.), cr2 = vn(p * 1.3 - 5.);
+        own = mix(own, own * vec3(1.45, .85, 1.55), smoothstep(.55, .75, cr) * .75); // lilac crust
+        own = mix(own, own * vec3(1.55, .95, .95), smoothstep(.6, .8, cr2) * .6); // rose
+        own = mix(own, own * vec3(.95, 1.08, .78), smoothstep(.6, .9, vNy) * smoothstep(.4, .6, vn(p * .8 + 11.)) * .35); // weed on top
+        zoned = mix(zoned, own, rk * .75);
+      }
+      zoned = mix(zoned, zoned * vec3(1.12, 1.1, 1.04), b.y * (1. - rk) * (1. - smoothstep(10., 26., d)));
       floorC = zoned;
     }
     // two drifting layers of thin, bright light lines (like sun through ripples)
@@ -121,18 +149,52 @@ float tBump = 0.;
 }
 `;
 
+/** the rock texture from three sides at world position wp (surface normal wn): its colour (linear, mean ~.072);
+ *  nOut: the surface's normal bent by the texture's relief (world space; whiteout blend of the three sides).
+ *  Needs uniforms uCliff, uCliffN (cliffTextures()). 7 m to a repeat. */
+export const TRIPLANAR_GLSL = /* glsl */ `
+vec3 cliffTriplanar(vec3 wpos, vec3 wn, out vec3 nOut){
+  vec3 N = normalize(wn), bw = pow(abs(N), vec3(5.)); bw /= bw.x + bw.y + bw.z;
+  vec3 wp = wpos / 7.;
+  vec2 uvX = wp.zy, uvY = wp.xz + .37, uvZ = wp.xy + .71;
+  vec3 tx = vec3(0.), nX = vec3(0., 0., 1.), nY = nX, nZ = nX;
+  if (bw.x > .01) { tx += texture2D(uCliff, uvX).rgb * bw.x; nX = texture2D(uCliffN, uvX).xyz * 2. - 1.; }
+  if (bw.y > .01) { tx += texture2D(uCliff, uvY).rgb * bw.y; nY = texture2D(uCliffN, uvY).xyz * 2. - 1.; }
+  if (bw.z > .01) { tx += texture2D(uCliff, uvZ).rgb * bw.z; nZ = texture2D(uCliffN, uvZ).xyz * 2. - 1.; }
+  vec3 wX = vec3(nX.xy + N.zy, abs(nX.z) * N.x).zyx, wY = vec3(nY.xy + N.xz, abs(nY.z) * N.y).xzy, wZ = vec3(nZ.xy + N.xy, abs(nZ.z) * N.z);
+  nOut = normalize(wX * bw.x + wY * bw.y + wZ * bw.z);
+  return tx;
+}`;
+
+/** the rock photo texture and its relief (once, shared); a bare texture where there is no page (the tests) */
+let CLIFF = null;
+export function cliffTextures() {
+  if (CLIFF) return CLIFF;
+  if (typeof document === 'undefined' || !document.createElementNS) return (CLIFF = { map: new THREE.Texture(), nrm: new THREE.Texture() });
+  const L = new THREE.TextureLoader();
+  const get = (f, srgb) => {
+    const t = L.load('assets/textures/rock/' + f);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  return (CLIFF = { map: get('cliff.jpg', true), nrm: get('cliff_n.jpg', false) });
+}
+
 export function createTerrainMaterial() {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const cliff = cliffTextures();
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow, uUnder: ATMOS.under });
+    Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow, uUnder: ATMOS.under, uCliff: { value: cliff.map }, uCliffN: { value: cliff.nrm } });
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aW; attribute float aD; varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = transformed; vNy = objectNormal.y; vDist = -mvPosition.z; vW = aW; vD = aD;');
+      .replace('#include <common>', '#include <common>\nattribute vec4 aW; attribute float aD; varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = transformed; vNy = objectNormal.y; vWN = objectNormal; vDist = -mvPosition.z; vW = aW; vD = aD;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + FRAG_HEAD)
+      .replace('#include <common>', '#include <common>\n' + FRAG_HEAD + TRIPLANAR_GLSL)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAG_SPLAT)
       // bend the normal by the procedural height (bump mapping from screen-space derivatives)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+if (tRockW > 0.) normal = normalize(mix(normal, normalize((viewMatrix * vec4(tRockN, 0.)).xyz), tRockW)); // the rock texture's relief
 {
   vec3 sp = -vViewPosition, sx = dFdx(sp), sy = dFdy(sp);
   vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);

@@ -84,7 +84,7 @@ export function causticize(mat, extra, opts = {}) {
   return mat;
 }
 
-const RAYS = 22, RAY_WRAP = 26, RAY_LEN = 42;
+const RAYS = 28, RAY_WRAP = 26, RAY_LEN = 42;
 const SNOW = 1100, SNOW_BOX = 22;
 
 /** the light shafts: long soft quads hanging from the surface along the bent sun ray, turned to face the eye */
@@ -127,7 +127,7 @@ function makeRays() {
         float across = 1. - abs(vC.x); across *= across;
         float along = smoothstep(0., .05, vC.y) * (1. - smoothstep(.25, 1., vC.y));
         float flick = .5 + .5 * sin(uTime * (.35 + vS * .5) + vS * 40.) * sin(uTime * (.23 + vS * .3) + vS * 13.);
-        float a = across * along * (.35 + .65 * flick) * vA * uK * .4 * smoothstep(2.5, 9., vD); // (none in your face)
+        float a = across * along * (.35 + .65 * flick) * vA * uK * .55 * smoothstep(2.5, 9., vD); // (none in your face)
         gl_FragColor = vec4(uCol, a);
       }`,
   });
@@ -170,7 +170,7 @@ function makeSnow() {
 /** the water's colour at depth d (m) by this light: shallow sunny turquoise down to a dark blue, near black by night */
 export function waterColor(d, day, out = new THREE.Color()) {
   const k = Math.exp(-Math.max(0, d) / 16);
-  out.setRGB(0.012 + 0.09 * k, 0.07 + 0.32 * k, 0.13 + 0.3 * k);
+  out.setRGB(0.01 + 0.085 * k * k, 0.06 + 0.36 * k, 0.15 + 0.4 * k); // (clear blue near the top, the reds gone first)
   return out.multiplyScalar(0.12 + 0.88 * day);
 }
 

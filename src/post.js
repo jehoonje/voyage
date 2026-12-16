@@ -44,7 +44,7 @@ vec3 underSea(vec3 c){
   // the water's haze is not one colour: brighter looking up toward the light, darker looking down into the deep
   float ry = dot(normalize(vec3((vUv * 2. - 1.) * uTan, -1.)), uUpView);
   float far = clamp(z / max(uFogFar, 1.), 0., 1.);
-  c *= mix(1., mix(.55, 1.5, ry * .5 + .5), far * .85);
+  c *= mix(vec3(1.), mix(vec3(.5, .58, .78), vec3(1.25, 1.62, 1.58), ry * .5 + .5), far * .85); // (up toward the light it pales to cyan; down, a deeper blue)
   // the sea takes the colour out with depth: reds go first, then greens, leaving blue
   c *= exp(-uDepth * vec3(.05, .017, .008));
   c = mix(c, uTint * (.6 + 1.4 * dot(c, vec3(.3, .6, .1))), .14);

@@ -243,3 +243,6 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
   The crocodile's Idle, Walk and Swim motions and the birds' skeletons and motions (Idle, Walk, Fly, Glide), and the
   heron's flight wings (the crane's, tinted), were made for this game in Blender: `tools/croc-anims.blend.py`,
   `tools/swamp-birds.blend.py`.
+- `textures/rock/cliff.jpg`, `textures/rock/cliff_n.jpg` — the rock texture and its relief (normal map) on the
+  land's cliffs, the sea floor's rock and the cliff ledges: made for this game, procedurally (`tools/rock-texture.c`),
+  no outside source.

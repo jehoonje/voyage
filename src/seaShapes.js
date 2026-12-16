@@ -265,20 +265,34 @@ export function kelpGeometry() {
   const pos = [], col = [], idx = [];
   const base = new THREE.Color(0x3d3a18), tip = new THREE.Color(0x9a9a34), c = new THREE.Color();
   const quad = (a, b, cc, d) => idx.push(a, b, cc, b, d, cc);
-  for (let s = 0; s <= 18; s++) {
-    const y = s / 18, w = 0.035;
-    c.copy(base).lerp(tip, y);
-    pos.push(-w, y, 0, w, y, 0); col.push(c.r, c.g, c.b, c.r, c.g, c.b);
-    if (s > 0) { const k = (s - 1) * 2; quad(k, k + 1, k + 2, k + 3); }
+  // the stipe: two thin ribbons crossed (it reads from any side), wavering a little as it rises
+  for (const [ax, az] of [[1, 0], [0, 1]]) {
+    const k0 = pos.length / 3;
+    for (let s = 0; s <= 18; s++) {
+      const y = s / 18, w = 0.03 * (1 - y * 0.4), wx = Math.sin(y * 9) * 0.012;
+      c.copy(base).lerp(tip, y);
+      pos.push(wx - w * ax, y, -w * az, wx + w * ax, y, w * az); col.push(c.r, c.g, c.b, c.r, c.g, c.b);
+      if (s > 0) { const k = k0 + (s - 1) * 2; quad(k, k + 1, k + 2, k + 3); }
+    }
   }
-  for (let b = 0; b < 18; b++) {
-    const y0 = 0.1 + b * 0.05, side = b % 2 ? 1 : -1, len = 0.09 + (b % 3) * 0.025, w = 0.08, turn = b * 2.1;
-    const dx = Math.cos(turn), dz = Math.sin(turn), k = pos.length / 3;
-    c.copy(base).lerp(tip, y0 + 0.2).multiplyScalar(1.15);
-    for (const p of [[0, y0, 0], [dx * w * side, y0 + 0.01, dz * w * side], [dx * w * 0.4 * side, y0 + len, dz * w * 0.4 * side], [dx * w * 1.1 * side, y0 + len * 0.95, dz * w * 1.1 * side]]) { pos.push(...p); col.push(c.r, c.g, c.b); }
-    quad(k, k + 1, k + 2, k + 3);
+  // the blades: long, narrow, tapering leaves on short stalks, all the way up, turning round the stipe, each drooping
+  // out and down and ruffled along its length (three bends)
+  for (let b = 0; b < 22; b++) {
+    const y0 = 0.08 + b * 0.04, turn = b * 2.39996, dx = Math.cos(turn), dz = Math.sin(turn);
+    const len = 0.11 + (b % 3) * 0.02 + Math.sin(b * 1.7) * 0.015, wid = 0.03 + (b % 2) * 0.008, lift = 0.5 + (b % 4) * 0.12;
+    const k0 = pos.length / 3, SEG = 4;
+    const px = -dz, pz = dx; // across the blade
+    for (let sg = 0; sg <= SEG; sg++) {
+      const t = sg / SEG, out = t * len, up = Math.sin(t * Math.PI * 0.5) * len * lift - t * t * len * 0.35; // out, up a little, then drooping
+      const w = wid * Math.sin(Math.min(1, t * 1.6 + 0.15) * Math.PI) * (1 - t * 0.35) + 0.002;
+      const ruffle = Math.sin(t * 7 + b) * 0.006;
+      const cx = dx * out, cy = y0 + up, cz = dz * out;
+      c.copy(base).lerp(tip, Math.min(1, y0 + 0.25 + t * 0.3)).multiplyScalar(1.05 + t * 0.15);
+      pos.push(cx - px * w, cy + ruffle, cz - pz * w, cx + px * w, cy - ruffle, cz + pz * w);
+      col.push(c.r, c.g, c.b, c.r, c.g, c.b);
+      if (sg > 0) { const k = k0 + (sg - 1) * 2; quad(k, k + 1, k + 2, k + 3); }
+    }
   }
-  // a gas float at the top
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx); g.computeVertexNormals();
@@ -303,6 +317,49 @@ export function anemoneGeometry() {
   const g = merge(parts.map((q) => ensureColor(q)));
   const p = g.getAttribute('position'), c = g.getAttribute('color');
   for (let i = 0; i < p.count; i++) { const y = p.getY(i), k = y < 0.34 ? 0.55 : 0.75 + Math.min(1, (y - 0.33) / 0.42) * 0.55; c.setXYZ(i, k, k, k); }
+  return g;
+}
+
+/** a carpet anemone, a unit across: a low disc under a thick mop of long tentacles, curling up and out and over
+ *  (as in an anemone bed on a reef: cream and gold, crowded together). Each tentacle a thin three-sided tube in
+ *  three bends, tapering to its tip; the tips paler. */
+export function anemoneMop() {
+  const pos = [], col = [], idx = [];
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const disc = new THREE.CylinderGeometry(0.42, 0.46, 0.12, 10, 1); disc.translate(0, 0.06, 0);
+  const dp = disc.getAttribute('position'), di = disc.getIndex();
+  for (let i = 0; i < dp.count; i++) { pos.push(dp.getX(i), dp.getY(i), dp.getZ(i)); col.push(0.5, 0.5, 0.5); }
+  for (let i = 0; i < di.count; i++) idx.push(di.getX(i));
+  const N = 40, SEG = 3, SIDES = 3;
+  for (let k = 0; k < N; k++) {
+    const ring = Math.sqrt((k + 0.5) / N), a = k * 2.39996 + rnd() * 0.3; // spread over the disc (golden angle)
+    const r0 = ring * 0.38, len = 0.42 + rnd() * 0.22 - ring * 0.06, lean = 0.15 + ring * 0.75 + rnd() * 0.2, curl = 0.5 + rnd() * 1.1;
+    const ox = Math.cos(a), oz = Math.sin(a), wob = (rnd() - 0.5) * 0.8;
+    const base = pos.length / 3;
+    // walked out along the tentacle: each bend turns it further out and over (and a little sideways)
+    let px = ox * r0, py = 0.1, pz = oz * r0, th = lean;
+    for (let sg = 0; sg <= SEG; sg++) {
+      const t = sg / SEG;
+      if (sg > 0) {
+        const st = len / SEG, side = wob * t;
+        px += (Math.sin(th) * ox - side * oz * 0.3) * st; pz += (Math.sin(th) * oz + side * ox * 0.3) * st; py += Math.cos(th) * st;
+        th += curl / SEG;
+      }
+      const w = 0.055 * (1 - t * 0.55), shade = 0.6 + t * 0.6;
+      for (let sd = 0; sd < SIDES; sd++) {
+        const b = sd / SIDES * Math.PI * 2 + a;
+        pos.push(px + Math.cos(b) * w, py + Math.sin(b) * w * 0.6, pz + Math.sin(b) * w); col.push(shade, shade, shade);
+      }
+    }
+    for (let sg = 0; sg < SEG; sg++) for (let sd = 0; sd < SIDES; sd++) {
+      const i0 = base + sg * SIDES + sd, i1 = base + sg * SIDES + (sd + 1) % SIDES, j0 = i0 + SIDES, j1 = i1 + SIDES;
+      idx.push(i0, j0, i1, i1, j0, j1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
 

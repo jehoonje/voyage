@@ -2,6 +2,7 @@
 import { vnoise, fbm, clamp, mix, sstep } from './noise.js';
 import { shapeWonders, wonderPlace } from './wonders.js';
 import { shapeSwamp } from './swamp.js';
+import { reefField, boulderField, reefDepth, REEF_AT } from './seaFields.js';
 
 export const WATER_LEVEL = 0;
 
@@ -150,6 +151,7 @@ export function sample(x, z) {
     h += mesa * sstep(0.45, 0.8, dw);
   }
   // the sea floor offshore: deeper, and shaped (seaDeepen); the shore and the shallows stay as they were
+  SEA.rock = 0;
   const deepen = h < -1 ? seaDeepen(x, z, h) : 0;
   h -= deepen;
   const rv = Math.abs(fbm(x * 0.0022 + 900, z * 0.0022 - 300, 3));
@@ -174,6 +176,7 @@ export function sample(x, z) {
     swamp: SW.swamp, // 0..1 a swamp (swamp.js)
     marsh: SW.marsh, // 0..1 swamp country's low ground: mud and moss rather than sand
     deepen, // how much deeper the sea floor lies here than in 1.1.1 and before (m; < 0 where a rock stands up off it)
+    seaRock: SEA.rock, // 0..1 bare rock on the sea floor (a reef's old coral rock, a ridge, a ledged wall): the ground shows rock
   };
 }
 
@@ -185,10 +188,19 @@ export function sample(x, z) {
  *   · far out, the deep: past ~26 m (as it was) it falls away to well over 100 m
  *   · canyons running out across the shelf
  *   · mounds, and rocky outcrops and pinnacles standing up off the floor (never breaking the surface: 2 m under at most)
+ *   · the reefs' rock: where the reef field runs high (seaFields.js) the floor heaves up into a lumpy mass of old
+ *     coral rock, knobs and ridges a few metres across (ridged noise), the living reef on top (seaFlora.js); sand
+ *     runs in the channels between
+ *   · rocky ground elsewhere (the boulder fields, the outcrops) broken by ridges, not swelling smoothly
+ *   · the walls and the steeper slopes out past 12 m stepped into ledges (terraced), not one smooth fall
+ * Sets SEA.rock (0..1): how much of it is bare rock (the ground shows rock there: splat()).
  */
+const SEA = { rock: 0 };
+const ridge = (v) => { const r = 1 - Math.abs(v); return r * r; };
 export function seaDeepen(x, z, h) {
   const d = -h;
   const k = sstep(3, 14, d);
+  SEA.rock = 0;
   if (k <= 0) return 0;
   const wob = vnoise(x * 0.004 + 71, z * 0.004 - 19) * 3;
   let extra = d * 0.5 * k;
@@ -196,10 +208,25 @@ export function seaDeepen(x, z, h) {
   extra += sstep(26, 46, d) * 24; // the deep
   const cn = 1 - Math.abs(vnoise(x * 0.0035 - 140, z * 0.0035 + 66));
   extra += cn ** 8 * 20 * k; // canyons
+  // ledges: what lies out past 12 m stepped (a step every 3.5 m: a short steep fall, then a shelf), more so on walls
+  const dd = d + extra, st = 3.5, q = (dd + vnoise(x * 0.05 - 3, z * 0.05 + 8) * 1.2) / st, fq = q - Math.floor(q);
+  const terr = (Math.floor(q) + sstep(0.55, 0.95, fq)) * st - vnoise(x * 0.05 - 3, z * 0.05 + 8) * 1.2;
+  const tk = sstep(12, 18, dd) * (0.45 + 0.4 * sstep(0.1, 0.5, cn ** 8 + sstep(14, 14.9, d + wob) * (1 - sstep(26, 30, d))));
+  extra += (terr - dd) * tk;
   extra -= fbm(x * 0.02 + 9, z * 0.02 - 4, 3) * 3.5 * k; // mounds and hollows
   const crag = Math.max(0, vnoise(x * 0.03 + 3, z * 0.03 + 91) - 0.32);
   extra -= (crag * crag * 26 + Math.max(0, vnoise(x * 0.11 - 7, z * 0.11 + 2) - 0.2) * 1.6) * k; // outcrops, pinnacles, boulders
-  if (h - extra > -2) extra = h + 2; // (never an island)
+  // rocky ground: knobbed and ridged (the boulder fields, round the outcrops)
+  const rocky = Math.max(sstep(0.56, 0.7, boulderField(x, z)), sstep(0.02, 0.12, crag)) * k;
+  if (rocky > 0.001) extra -= (ridge(vnoise(x * 0.09 + 17, z * 0.09 - 23)) * 2.2 + ridge(vnoise(x * 0.21 - 5, z * 0.21 + 31)) * 0.8 - 0.9) * rocky;
+  // the reefs' rock
+  const reef = sstep(REEF_AT - 0.06, REEF_AT + 0.16, reefField(x, z)) * reefDepth(d + extra) * sstep(3, 7, d);
+  if (reef > 0.001) {
+    const l1 = ridge(vnoise(x * 0.13 + 5, z * 0.13 - 3)), l2 = ridge(vnoise(x * 0.26 - 8, z * 0.26 + 4));
+    extra -= (1.4 + l1 * 3.2 + l2 * 1.1 + vnoise(x * 0.05 + 2, z * 0.05 - 9) * 0.8) * reef;
+  }
+  SEA.rock = Math.min(1, Math.max(reef * 1.15, rocky * 0.8, tk * sstep(0.5, 0.62, fq) * (1 - sstep(0.94, 1, fq)) * sstep(14, 20, d + extra))); // (a ledge's fall is rock; its shelf, sand and silt)
+  if (h - extra > -2.5) extra = h + 2.5; // (never an island: 2 m under at the least, after the ground's small unevenness)
   return extra;
 }
 
@@ -282,7 +309,7 @@ export function groundColor(s, x, z, o) {
 export function splat(s, o, k) {
   const d = weights(s)[0], sh = s.lift ? s.h - s.lift : s.h;
   const sn = Math.max(peakSnow(s, d), sstep(0.15, 0.6, winterAt(s.x, s.z)) * sstep(1.6, 3, sh) * (1 - d), s.salt || 0); // (salt: white as snow)
-  const rk = sstep(30, 40, sh) * (1 - sn) * (1 - d);
+  const rk = Math.max(sstep(30, 40, sh) * (1 - sn) * (1 - d), s.seaRock || 0);
   const sd = clamp(Math.max(1 - sstep(1.4, 3, sh), d) * (1 - rk - sn) * (1 - Math.max(s.swamp || 0, s.marsh || 0)), 0, 1); // (a swamp's low ground is mud and moss, not sand)
   o[k] = Math.max(0, 1 - sn - rk - sd);
   o[k + 1] = sd;

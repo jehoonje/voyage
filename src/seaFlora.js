@@ -15,6 +15,9 @@
 //     the surface, with fans and corals clinging to its ledges. The rock has the falls' wet-rock and moss photo
 //     texture (wondersView.js), laid on from all three sides, weed on what faces up. The big rock is solid
 //     (colliders(): you swim round it, or stand on a top near the surface).
+//   · anemone beds: where a field of their own runs high on a reef, carpet anemones (a mop of curling tentacles,
+//     cream, gold and coral) crowd shoulder to shoulder; the reef's heart heaped with its old coral rock (the ground
+//     itself heaves up there: world.js seaDeepen); no kelp in among the coral
 //   · the deep's sea pens; starfish, urchins, shells
 // Sizes run small-to-large (most small: random^1.8); things lean with the slope they stand on; nothing stands on
 // ground too steep for it. Laid out in 32 m cells (a few cells worked out a frame, then kept), only the cells round
@@ -25,9 +28,13 @@ import { sample, biome } from './world.js';
 import { hash2, fbm, vnoise } from './noise.js';
 import { causticize } from './underwater.js';
 import * as S from './seaShapes.js';
+import { reefField, meadowField, kelpField, boulderField, anemoneField, reefDepth, REEF_AT } from './seaFields.js';
 
 export const FLORA_CELL = 32;
-const REACH = { under: 92, above: 56 }, SCAN_CAP = 320;
+const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+// how far round the eye the floor is dressed (m): a phone a little less far down there (the water's haze hides most
+// of what lies past ~60 m by day; the crowded reefs and anemone beds are many instances)
+const REACH = { under: touch ? 74 : 92, above: 56 }, SCAN_CAP = 320;
 const GRID = 2; // m: the height grid a cell's layout reads
 const MOUNT_CELL = 170; // m: at most one rock mountain to each such square of sea
 
@@ -61,25 +68,17 @@ export const PALETTES = {
   grass: [0x6a9a40, 0x7aa848, 0x5a8a38],
   pen: [0xffd8f0, 0xd8f0ff, 0xfff0c8],
   ane: [0xff6f9a, 0xff8c4a, 0xb07cff, 0x6fe0a0, 0xffc04a, 0xe84a6a],
+  mop: [0xffd070, 0xffc060, 0xff9a50, 0xff8a60, 0xf8c890, 0xffe0a0, 0xff9a9a],
+  reefRock: [0xd8c8e8, 0xe8d0d8, 0xc8d8c0, 0xe0e0d0, 0xd0c0e0, 0xc8d0c8], // coralline crusts: lilac, rose, olive
 };
 
 const sst = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const seaDepth = (x, z) => { const s = sample(x, z); return biome(s) === 'sea' ? -s.h : -1; };
 
-/* ---------- the fields (continuous over the whole sea, the same for everyone; about 0..1) ---------- */
-/** where reefs are: high in their hearts, low in the sand channels between them (~30 m patches, ragged edges) */
-export const reefField = (x, z) => fbm(x * 0.03 + 11.3, z * 0.03 - 7.7, 3) * 0.55 + 0.5 + vnoise(x * 0.13 - 3, z * 0.13 + 9) * 0.06;
-/** seagrass meadows of their own (apart from the reefs' fringes) */
-export const meadowField = (x, z) => fbm(x * 0.022 - 41, z * 0.022 + 17, 2) * 0.6 + 0.5;
-/** kelp forests */
-export const kelpField = (x, z) => fbm(x * 0.018 + 73, z * 0.018 - 29, 2) * 0.6 + 0.5;
-/** boulder fields */
-export const boulderField = (x, z) => fbm(x * 0.025 - 13, z * 0.025 + 55, 2) * 0.6 + 0.5;
-/** how much reef can grow at depth d (m): from the shallows down to where the light fails */
-export const reefDepth = (d) => sst(1.3, 3, d) * (1 - sst(24, 34, d));
-export const REEF_AT = 0.56; // the reef field's edge
+/* ---------- the fields (seaFields.js: the ground reads them too) ---------- */
+export { reefField, meadowField, kelpField, boulderField, anemoneField, reefDepth, REEF_AT };
 /** the fields as the layout reads them (while a cell is laid out: off its own grid, much cheaper) */
-const G = { reef: reefField, meadow: meadowField, kelp: kelpField, boulder: boulderField };
+const G = { reef: reefField, meadow: meadowField, kelp: kelpField, boulder: boulderField, ane: anemoneField };
 
 /** a summary of sea floor cell (i, j) (the animals are placed by it): { kind, x, z, d } — kind one of 'reef' |
  *  'kelp' | 'meadow' | 'wall' | 'deep' | 'sand' | null, read off the fields at its middle */
@@ -162,7 +161,7 @@ function rockMaterial(key) {
     vec3 ms = texture2D(uMossTex, vRockW.xz * .31 + .37).rgb;
     float patchy = texture2D(uMossTex, vRockW.xz * .045).g;
     float mk = smoothstep(.35, .85, vRockN.y) * smoothstep(.15, .55, patchy + vRockN.y * .25);
-    diffuseColor.rgb *= mix(rk * vec3(.95, .97, 1.), ms * vec3(.9, 1.05, .9), mk * .65) * 2.1;
+    diffuseColor.rgb *= mix(rk * vec3(.95, .97, 1.), ms * vec3(.9, 1.05, .9), mk * .45) * 2.6;
   }`);
   };
   extra.key = 'rock-' + key;
@@ -171,7 +170,7 @@ function rockMaterial(key) {
 
 const KINDS = {
   // key: [geometry, cap, sway (amount, stiffness, pace) | undefined, double-sided, glows, thin (light through it)]
-  rock0: [() => S.rockGeometry(0), 1400], rock1: [() => S.rockGeometry(1), 1400], rock2: [() => S.rockGeometry(2), 1000],
+  rock0: [() => S.rockGeometry(0), 2200], rock1: [() => S.rockGeometry(1), 2200], rock2: [() => S.rockGeometry(2), 1600],
   boulder0: [() => S.boulderGeometry(0), 500], boulder1: [() => S.boulderGeometry(1), 500],
   spire0: [() => S.spireGeometry(0), 60], spire1: [() => S.spireGeometry(1), 60],
   branchA: [() => S.branchCoral(11, { levels: 3, spread: 0.6 }), 1400],
@@ -185,6 +184,7 @@ const KINDS = {
   grass: [() => S.seagrass(9), 6000, [0.22, 1.6, 1.6], true, false, 0.55],
   kelp: [() => S.kelpGeometry(), 900, [0.5, 1.6, 1], true, false, 0.7],
   ane: [() => S.anemoneGeometry(), 1400, [0.3, 2.0, 1.2], false, false, 0.35],
+  mop: [() => S.anemoneMop(), 1800, [0.32, 1.8, 1.1], true, false, 0.5], // the carpet anemones of an anemone bed
   star: [() => S.starfish(), 900],
   urchin: [() => S.urchin(), 1100],
   shell: [() => S.coneShell(), 700],
@@ -201,11 +201,15 @@ const PLAN = [
   [['fan', 'fanB'], 3, (d, p, ny) => Math.max(reefDepth(d) * sst(REEF_AT, REEF_AT + 0.12, p) * 0.28, (1 - sst(60, 80, d)) * sst(5, 9, d) * (1 - sst(0.62, 0.82, ny)) * 0.55), [0.8, 2.2], 0.25, 0.05, 'fan', 0.25],
   [['soft', 'softB'], 2.8, (d, p, ny) => Math.max(reefDepth(d) * sst(REEF_AT, REEF_AT + 0.12, p) * 0.32, (1 - sst(40, 60, d)) * sst(4, 8, d) * (1 - sst(0.6, 0.85, ny)) * 0.3), [0.5, 1.3], 0.5, 0.05, 'soft', 0.35],
   ['ane', 2.5, (d, p) => reefDepth(d) * sst(REEF_AT - 0.02, REEF_AT + 0.1, p) * 0.4, [0.35, 0.95], 0.7, 0.03, 'ane', 0.5],
+  // anemone beds: where their field runs high on the reef, carpet anemones crowd shoulder to shoulder (cream, gold, coral)
+  ['mop', 1.25, (d, p, ny, x, z) => reefDepth(d) * sst(REEF_AT - 0.03, REEF_AT + 0.08, p) * sst(0.56, 0.7, G.ane(x, z)) * 0.95, [0.55, 1.35], 0.65, 0.12, 'mop', 0.45],
   ['grass', 1.05, (d, p, ny, x, z) => (1 - sst(8, 12, d)) * sst(0.8, 1.6, d) * sst(0.9, 0.97, ny) * (1 - sst(REEF_AT - 0.03, REEF_AT + 0.02, p))
     * Math.min(1, Math.max(sst(REEF_AT - 0.16, REEF_AT - 0.07, p), sst(0.52, 0.64, G.meadow(x, z))) * 1.15), [0.7, 1.4], 0.6, 0.02, 'grass', 0.86],
-  ['kelp', 3.4, (d, p, ny, x, z) => sst(6, 9, d) * (1 - sst(28, 34, d)) * sst(0.62, 0.74, G.kelp(x, z)) * sst(0.7, 0.85, ny) * 0.6, [1, 1], 0.08, 0, null, 0.7],
+  ['kelp', 3.4, (d, p, ny, x, z) => sst(6, 9, d) * (1 - sst(28, 34, d)) * sst(0.62, 0.74, G.kelp(x, z)) * sst(0.7, 0.85, ny) * 0.6 * (1 - sst(REEF_AT - 0.08, REEF_AT, p)), [1, 1], 0.08, 0, null, 0.7], // (kelp: not in among the coral)
   ['pen', 4, (d, p, ny, x, z) => sst(32, 42, d) * sst(0.5, 0.62, G.meadow(x + 300, z)) * 0.5, [0.6, 1.3], 0.2, 0.05, 'pen', 0.75],
   [['rock0', 'rock1', 'rock2'], 3.2, (d, p, ny) => 0.04 + sst(REEF_AT + 0.05, REEF_AT + 0.2, p) * reefDepth(d) * 0.35 + (1 - sst(0.55, 0.85, ny)) * 0.25, [0.3, 2.2], 0.6, 0.12, 'rock', 0],
+  // the reef's old coral rock: heaped close in its heart, knobbed and lumped (the ground heaves up there too: world.js)
+  [['rock0', 'rock1', 'rock2'], 2.3, (d, p) => sst(REEF_AT, REEF_AT + 0.14, p) * reefDepth(d) * 0.7, [0.6, 2.4], 0.75, 0.32, 'reefRock', 0],
   [['boulder0', 'boulder1'], 7, (d, p, ny, x, z) => sst(0.6, 0.74, G.boulder(x, z)) * 0.45 + sst(25, 50, d) * 0.06, [1.4, 6], 0.35, 0.18, 'rock', 0],
   ['urchin', 3, (d, p, ny, x, z) => (0.02 + reefDepth(d) * sst(REEF_AT - 0.05, REEF_AT + 0.05, p) * 0.12 + sst(0.62, 0.74, G.kelp(x, z)) * 0.15) * sst(0.5, 0.8, ny), [0.13, 0.28], 0.8, 0, 'urchin', 0.5],
   ['star', 4, (d, p, ny) => (0.03 + reefDepth(d) * sst(REEF_AT - 0.1, REEF_AT, p) * 0.08) * sst(0.8, 0.95, ny), [0.18, 0.36], 1, 0, 'star', 0.8],
@@ -269,7 +273,7 @@ export function createSeaFlora(scene, models) {
       const fx = Math.min(W - 1.001, Math.max(0, (x - x0) / GRID + 1)), fz = Math.min(W - 1.001, Math.max(0, (z - z0) / GRID + 1)), a = Math.floor(fx), b = Math.floor(fz), tx = fx - a, tz = fz - b;
       return (g[b * W + a] * (1 - tx) + g[b * W + a + 1] * tx) * (1 - tz) + (g[(b + 1) * W + a] * (1 - tx) + g[(b + 1) * W + a + 1] * tx) * tz;
     };
-    const near = { reef: lerpG(field(reefField)), meadow: lerpG(field(meadowField)), kelp: lerpG(field(kelpField)), boulder: lerpG(field(boulderField)) };
+    const near = { reef: lerpG(field(reefField)), meadow: lerpG(field(meadowField)), kelp: lerpG(field(kelpField)), boulder: lerpG(field(boulderField)), ane: lerpG(field(anemoneField)) };
     const far = { ...G };
     Object.assign(G, near, { meadow: (x, z) => (x - x0 > FLORA_CELL + 4 ? far.meadow(x, z) : near.meadow(x, z)) }); // (the deep's sea pens read a field 300 m off)
     try { return layCellOn(); } finally { Object.assign(G, far); }
