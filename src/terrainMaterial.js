@@ -37,7 +37,8 @@ float tBump = 0., tRockW = 0.; vec3 tRockN = vec3(0., 1., 0.);
   // turf under the grass cards: darker and earthier so gaps between tufts read as shade, not lawn
   vec3 grass = base*gPat*vec3(.72,.7,.66) + vec3(.03,.025,-.01)*smoothstep(.62,.9,nA)*fade;
 
-  // sand: real sand is read by its grain and by light, not by stripes painted on it.
+  // beach and riverbank sand (as it was): broad wind ripples, grain
+  // desert sand: real sand is read by its grain and by light, not by stripes painted on it.
   //   · tiny wind ripples (~14 cm, a gentle windward side and a short steep lee) only as relief (tBump): seen close
   //     by, and best with the sun low; gone by ~28 m, and none on a dune's steep slip face
   //   · grain close by: fine speckle, a scatter of small pebbles, now and then a quartz grain glinting as you move
@@ -53,13 +54,13 @@ float tBump = 0., tRockW = 0.; vec3 tRockN = vec3(0., 1., 0.);
   float pebble = 1. - .38 * step(.993, h21(pc + 31.)) * (1. - smoothstep(.06, .12 + .1 * h21(pc + 3.), length(pf))) * gFade;
   float patchy = fb(p * .03 + 5.) - .5, streak = vn(vec2(dot(p, vec2(.83, .56)) * .02, dot(p, vec2(-.56, .83)) * .11)) - .5;
   vec3 sandBase = base * vec3(1. + .07 * patchy, 1., 1. - .07 * patchy) * (1. + .035 * streak);
-  vec3 sand = sandBase * grain * pebble * (1. - .1 * sSteep);
+  vec3 sand = base*(.92 + .09*rip*fade + .07*(nC-.5)*fade);
   vec3 dsand = sandBase * vec3(1.02, .98, .93) * grain * pebble * (1. - .14 * sSteep) * (1. + .06 * smoothstep(.97, 1., vNy));
   sand = mix(sand, dsand, vD);
   // a quartz grain catching the sun, close by; it flickers on and off as the eye moves
   vec2 gc = floor(p * 60.);
   float glint = step(.9993, h21(gc)) * (1. - smoothstep(.0, .3, length(fract(p * 60.) - .5))) * step(.6, fract(h21(gc + 5.) * 7. + dot(normalize(vWP - cameraPosition), vec3(3.1, 1.7, 2.3)))) * (1. - smoothstep(4., 10., vDist));
-  float sandGlint = glint * (1. - uWet);
+  float sandGlint = glint * (1. - uWet) * vD;
 
   // rock: strata bands, cracks
   float strata = sin(vWP.y*1.7 + nA*5.)*.5 + .5;
@@ -80,7 +81,7 @@ float tBump = 0., tRockW = 0.; vec3 tRockN = vec3(0., 1., 0.);
   vec3 snowC = vec3(.93,.95,.99)*(.93 + .07*nA) - vec3(.07,.035,0.)*(1.-nB)*.6*fade;
   snowC += vec3(.35) * step(.992, h21(floor(p*9.))) * fade; // glints
 
-  float sandH = micro + rip * .006 * (1. - sFade);
+  float sandH = mix(rip * .025, micro + rip * .006 * (1. - sFade), vD); // (the desert's: tiny ripples; the beaches' as they were)
   float grassH = (nA - .5) * .28 + (nB - .5) * .07;
   float snowH = (nA - .5) * .35 + (nB - .5) * .05;
 
