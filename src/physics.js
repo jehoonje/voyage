@@ -53,7 +53,7 @@ export function createPhysics(world, fires) {
     if (room) { solids.length = 0; for (const s of room) solids.push(s); } else {
       world.solidsNear(P.x, P.z, solids);
       for (const f of fires.colliders()) solids.push(f);
-      if (statics) for (const s of statics()) if (Math.abs(s.x - P.x) < 4 && Math.abs(s.z - P.z) < 4) solids.push(s);
+      if (statics) for (const s of statics()) if (Math.abs(s.x - P.x) < 4 + s.r && Math.abs(s.z - P.z) < 4 + s.r) solids.push(s); // (a big rock: its middle may be well off)
     }
     let support = -Infinity;
     for (const s of solids) {
@@ -155,12 +155,18 @@ export function createPhysics(world, fires) {
       }
       const ground = Math.max(h(P.x, P.z), support, onRoof);
 
-      if (ground < SWIM_DEPTH && P.y < SWIM_Y + 0.6) {
-        // buoyancy: a damped spring toward the surface gives a natural bob
+      if (ground < SWIM_DEPTH && P.y < SWIM_Y + 0.6 + (P.surf || 0)) {
         if (!P.swim) out.splash = Math.max(0, -P.vy);
         P.swim = true;
-        P.vy += ((SWIM_Y - P.y) * 30 - P.vy * 6) * dt;
-        P.y += P.vy * dt;
+        if (P.dive) { // under the surface (dive.js steers up and down; the water holds you where you stop; the floor stops you)
+          P.vy += ((P.diveVy || 0) - P.vy) * Math.min(1, dt * 4);
+          P.y += P.vy * dt;
+          if (P.y < ground + 0.3) { P.y = ground + 0.3; if (P.vy < 0) P.vy = 0; }
+        } else {
+          // buoyancy: a damped spring toward the surface (riding the waves: P.surf, ocean.js) gives a natural bob
+          P.vy += ((SWIM_Y + (P.surf || 0) - P.y) * 30 - P.vy * 6) * dt;
+          P.y += P.vy * dt;
+        }
         P.grounded = true; P.jumping = false; P.flashed = false; P.flung = false;
       } else {
         P.swim = false;

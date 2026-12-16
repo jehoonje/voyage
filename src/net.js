@@ -321,7 +321,8 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
         p.late = Math.max(now - at, (p.late || 0) * 0.97);
       }
       const md = typeof m.md === 'string' && MD_RE.test(m.md) ? m.md : '';
-      const s = { at, x: num(m.x), y: num(m.y, 2000), z: num(m.z), f: num(m.f, 10), v: Math.min(40, Math.abs(num(m.v))), sw: !!m.sw, si: !!m.si, fi: !!m.fi, g: m.g !== false, md };
+      // (a diver below the old sea floor sends its true depth as dy: the 1.1.1 apps and before keep to y)
+      const s = { at, x: num(m.x), y: Number.isFinite(m.dy) && Math.abs(m.dy) < 2000 ? m.dy : num(m.y, 2000), z: num(m.z), f: num(m.f, 10), v: Math.min(40, Math.abs(num(m.v))), sw: !!m.sw, si: !!m.si, fi: !!m.fi, g: m.g !== false, md };
       // in a house's room: where in it (its own frame, metres)
       if (Array.isArray(m.rm) && m.rm.length === 2 && m.rm.every((v) => Number.isFinite(v) && Math.abs(v) < 20)) { s.rl = m.rm[0]; s.rz = m.rm[1]; }
       // a jump across the map (travel): start again from there, rather than sliding all the way
@@ -483,10 +484,10 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
       }
       updateCells(s.x, s.z);
       // send my state: often while it changes, now and then while still
-      const sig = `${s.x.toFixed(1)},${s.y.toFixed(1)},${s.z.toFixed(1)},${s.face.toFixed(2)},${s.swim},${s.sitting},${s.fishing},${s.md || ''},${s.rm ? s.rm.join(',') : ''}`;
+      const sig = `${s.x.toFixed(1)},${s.y.toFixed(1)},${s.dy === undefined ? '' : s.dy.toFixed(1)},${s.z.toFixed(1)},${s.face.toFixed(2)},${s.swim},${s.sitting},${s.fishing},${s.md || ''},${s.rm ? s.rm.join(',') : ''}`;
       if ((sig !== lastSig && wall >= sendAt) || wall >= sendAt + SEND_IDLE) {
         lastSig = sig; sendAt = wall + SEND_MOVING;
-        send({ t: 'st', ts: Math.round(performance.now()), x: +s.x.toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), f: +s.face.toFixed(3), v: +s.speed.toFixed(2), sw: s.swim, si: s.sitting, fi: s.fishing, g: s.grounded, md: s.md || '', ...(s.rm ? { rm: s.rm } : {}) });
+        send({ t: 'st', ts: Math.round(performance.now()), x: +s.x.toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), f: +s.face.toFixed(3), v: +s.speed.toFixed(2), sw: s.swim, si: s.sitting, fi: s.fishing, g: s.grounded, md: s.md || '', ...(s.rm ? { rm: s.rm } : {}), ...(s.dy !== undefined ? { dy: +s.dy.toFixed(2) } : {}) });
       }
       if (wall >= helloAt) { helloAt = wall + HELLO_EVERY; hello(); }
       // tell the whole world where I am standing (only when it changes, and now and then anyway)

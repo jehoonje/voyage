@@ -4,6 +4,7 @@ import { hash2, vnoise } from './noise.js';
 import { sample, biome, groundColor, splat, weights, autumnAt, winterAt } from './world.js';
 import { wonderClear, floraGround } from './wonders.js';
 import { createTerrainMaterial } from './terrainMaterial.js';
+import { cliffRockSpots, cliffRockGeometries, cliffRockMaterial } from './cliffRocks.js';
 import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation, HUNT_THIN } from './vegetation.js';
 import { huntDepth } from './zones.js';
 import { useTreeMaterials } from './glb.js';
@@ -143,7 +144,13 @@ export class ChunkManager {
     group.add(ground);
     yield;
     const veg = { meshes: null, trees: null, solids: null };
-    yield* this._vegetation(cx, cz, group, veg);
+    // the ground's height between this chunk's grid points (its extra ring covers the edges): the cliff rocks read it
+    const H = (x, z) => {
+      const fx = Math.min(SEG + 1.999, Math.max(0, (x - x0) / STEP + 1)), fz = Math.min(SEG + 1.999, Math.max(0, (z - z0) / STEP + 1));
+      const a = Math.floor(fx), b = Math.floor(fz), tx = fx - a, tz = fz - b, i0 = b * W + a;
+      return (hg[i0] * (1 - tx) + hg[i0 + 1] * tx) * (1 - tz) + (hg[i0 + W] * (1 - tx) + hg[i0 + W + 1] * tx) * tz;
+    };
+    yield* this._vegetation(cx, cz, group, veg, H);
     const { meshes, trees, solids } = veg;
 
     this.scene.add(group);
@@ -159,7 +166,7 @@ export class ChunkManager {
     this.chunks.set(cx + ',' + cz, { cx, cz, group, geo, sphere, box, meshes, trees, solids, ahead });
   }
 
-  *_vegetation(cx, cz, group, out) {
+  *_vegetation(cx, cz, group, out, H = (x, z) => sample(x, z).h) {
     const lists = {}, gn = CHUNK / VEG_GRID;
     for (let gj = 0; gj < gn; gj++) {
       for (let gi = 0; gi < gn; gi++) {
@@ -242,6 +249,36 @@ export class ChunkManager {
         }
       }
       yield;
+    }
+    // rock ledges where the ground gets steep (cliffRocks.js): two shapes, one instanced mesh each
+    const spots = cliffRockSpots(cx, cz, CHUNK, H, sample);
+    if (spots.length) {
+      const geos = cliffRockGeometries(), mat = cliffRockMaterial(), up = this._up || (this._up = new THREE.Vector3(0, 1, 0));
+      const nv = this._nv || (this._nv = new THREE.Vector3()), qa = this._qa || (this._qa = new THREE.Quaternion()), qb = this._qb || (this._qb = new THREE.Quaternion());
+      for (let v = 0; v < geos.length; v++) {
+        const mine = spots.filter((_, q) => q % geos.length === v);
+        if (!mine.length) continue;
+        const g = geos[v], geo = new THREE.BufferGeometry();
+        geo.setIndex(g.index);
+        for (const name in g.attributes) geo.setAttribute(name, g.attributes[name]);
+        geo.setAttribute('aFade', new THREE.InstancedBufferAttribute(new Float32Array(mine.length).fill(1), 1)); // (so it is let go as the plants are)
+        const im = new THREE.InstancedMesh(geo, mat, mine.length);
+        im.frustumCulled = false; im.userData.shadow = 'always'; im.castShadow = true; im.receiveShadow = true;
+        mine.forEach((r, q) => {
+          dummy.position.set(r.x, r.y, r.z);
+          // half leaning with the slope, the long side along its contour
+          qb.setFromAxisAngle(up, r.yaw);
+          qa.setFromUnitVectors(up, nv.set(r.nx, r.ny, r.nz).lerp(up, 0.45).normalize());
+          dummy.quaternion.copy(qa).multiply(qb);
+          dummy.scale.set(r.s, r.s * 0.8, r.s);
+          dummy.updateMatrix();
+          im.setMatrixAt(q, dummy.matrix);
+          im.setColorAt(q, col.setRGB(r.tint[0], r.tint[1], r.tint[2]));
+          if (r.solid) solids.push({ x: r.x, z: r.z, r: r.s * 0.5, top: r.y + r.s * 0.8 * 0.42 });
+        });
+        group.add(im);
+        meshes.push(im);
+      }
     }
     out.meshes = meshes; out.trees = trees; out.solids = solids;
   }
@@ -367,6 +404,14 @@ export class ChunkManager {
           if (tint) im.setColorAt(0, col);
           g.add(im);
         }
+      }
+      { // the cliff rocks' program too
+        const cg = cliffRockGeometries()[0], wrap = new THREE.BufferGeometry(); // (wrapped as a chunk does it: let go the same way)
+        wrap.setIndex(cg.index);
+        for (const name in cg.attributes) wrap.setAttribute(name, cg.attributes[name]);
+        const im = new THREE.InstancedMesh(wrap, cliffRockMaterial(), 1);
+        im.frustumCulled = false; im.castShadow = true; im.setMatrixAt(0, dummy.matrix); im.setColorAt(0, col);
+        g.add(im);
       }
       this._warmGroup = g;
       const next = () => { this._warm = 2; this._warmFrames = 3; };
