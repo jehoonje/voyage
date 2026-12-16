@@ -909,7 +909,7 @@ addEventListener('pointerdown', (e) => { if (!seaMenu.hidden && !seaMenu.contain
 
 let nearCarcass = null;
 // what can share the button with paragliding or aiming (on foot, by something to do)
-const MULTI_OK = new Set(['chop', 'sitFire', 'sitBench', 'use', 'mine', 'rune', 'douseNear', 'unsign', 'fish', 'fishLocked', 'fishShallow', 'sea', 'look', 'stargaze', 'rest', 'bottleOpen', 'butcher', 'ride', 'board']);
+const MULTI_OK = new Set(['chop', 'sitFire', 'sitBench', 'use', 'mine', 'rune', 'douseNear', 'unsign', 'fish', 'fishLocked', 'fishShallow', 'fishSwamp', 'sea', 'look', 'stargaze', 'rest', 'bottleOpen', 'butcher', 'ride', 'board']);
 let tentOwner = null, ctxMode = '', nearSeat = null, nearGinger = null, nearLook = null, nearTree = null, nearSign = null, nearFire = null, nearProp = null, nearOre = null, nearRune = null, ctxTimer = 0, menuKey = '';
 const OreLabel = { iron: 'Mine iron', copper: 'Mine copper', coal: 'Mine coal', quartz: 'Mine crystal' };
 function refreshContext() {
@@ -973,6 +973,7 @@ function refreshContext() {
       else { mode = 'fishLocked'; label = tt('Fishing · Lv.{n}', { n: FISH_LVL }); }
     }
     else if ((progress.state.lvl >= FISH_LVL || tour.fishingOpen) && fishing.shallowAhead()) { mode = 'fishShallow'; label = tt('Fishing · too shallow'); }
+    else if (progress.state.lvl >= FISH_LVL && fishing.bogAhead()) { mode = 'fishSwamp'; label = tt('Fishing · not in a swamp'); }
     else if ((nearFire = fires.nearest(P.x, P.z, 2.6, true)) && nearFire.mine) { mode = 'douseNear'; label = tt('Put out the fire'); }
     // (a plaza's red benches are to look at, not to sit on: no button by them)
     else if (seasons.party && !eating.on && (nearGinger = seasons.party.nearestGinger(P.x, P.z, GINGER.reach))) { mode = 'eatGinger'; label = tt('Eat the gingerbread man'); } // a plaza's gingerbread man
@@ -1099,6 +1100,7 @@ function doContext(e, which = ctxBtn) {
   else if (mode === 'unsign' && nearSign) takeDownSign(nearSign);
   else if (mode === 'aboutSign' && nearSign) safety.about({ kind: 'sign', id: nearSign.id, owner: nearSign.owner || null, peer: nearSign.from || null, name: nearSign.ownerName, body: nearSign.text });
   else if (mode === 'fish') fishing.start();
+  else if (mode === 'fishSwamp') progress.toast('Fishing', tt('No fishing or bottles in a swamp'), tt('The water is too murky · find a river or the sea'));
   else if (mode === 'fishShallow') progress.toast('Fishing', tt('The water is too shallow here'), tt('Walk to where it gets deeper, then cast'));
   else if (mode === 'fishLocked') progress.toast('Fishing', tt('Unlocks at Lv.{n}', { n: FISH_LVL }), tt('You are Lv.{n} · explore to level up', { n: progress.state.lvl }));
   else if (mode === 'reel') fishing.reel();
