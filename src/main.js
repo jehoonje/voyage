@@ -2669,7 +2669,7 @@ function step(now) {
   ocean.tick(dt, env.light);
   underwater.update(dt, now, camera, env.light, hunting.scoped ? Math.max(4, hunting.range || 15) : Math.max(2, camera.position.distanceTo(focusV.set(P.x, P.y + 1, P.z)))); // (the soft focus: on the diver, or through the scope on what it rests on)
   { const seaOn = ocean.seaNear > 0.02;
-    seaFlora.update(P.x, P.z, seaOn, env.light.night);
+    seaFlora.update(P.x, P.z, seaOn, env.light.night, underwater.under, camera);
     const here = sample(P.x, P.z), seaZn = zoneAt(P.x, P.z);
     seaLife.update(dt, now, P.x, P.z, {
       py: P.y, swimming: P.swim && !P.dive, diving: !!P.dive, atSea: (P.swim || raft.aboard) && biome(here) === 'sea',
@@ -2696,7 +2696,7 @@ function step(now) {
   lastFrameAt = performance.now();
   const seen = homes.cabin.netPos(); // (in the house's room: the others see you in the cabin itself)
   net.update(dt, netState = {
-    x: seen ? seen.x : P.x, y: seen ? seen.y : P.y, z: seen ? seen.z : P.z, rm: seen ? seen.rm : null, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: actions.sitting, fishing: fishing.active && fishing.state !== 'trophy',
+    x: seen ? seen.x : P.x, ...diveY(seen ? seen.y : P.y), z: seen ? seen.z : P.z, rm: seen ? seen.rm : null, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: actions.sitting, fishing: fishing.active && fishing.state !== 'trophy',
     md: vehicles.rideKind ? 'r:' + vehicles.rideKind : raft.aboard && raft.raft ? `b:${raft.raft.kind}:${raft.seat}${raft.raft.remote ? ':p:' + raft.raft.remote.id : ''}` : glider.active ? 'g' : grapple.md, // (on the grapple: the throw, the hang and the line, drawn for the others too)
   });
   automaton.update(dt);
@@ -2708,6 +2708,13 @@ function step(now) {
 }
 
 const decorAt = new THREE.Vector3(), focusV = new THREE.Vector3();
+/** a diver's height for the others: the 1.1.1 apps and before have the shallower old sea floor, so y never goes below
+ *  that (they draw a diver on it, not inside the rock); the true depth goes as dy, which the newer apps read */
+function diveY(y) {
+  if (!P.dive) return { y };
+  const s = sample(P.x, P.z), old = s.h + (s.deepen || 0) + 0.3;
+  return y < old ? { y: old, dy: y } : { y };
+}
 const BAG_PARTS = ['pack', 'straps', 'vest', 'sling', 'slingStrap']; let bagOff = false;
 let socialT = 0, hudT = 0, radarT = 0, placeView = 0, iglooView = 0, iglooWant = false, iglooFade = -1, iglooSnap = false, roomWide = false;
 /** the dark you pass through at an igloo's door (over the world, under the controls) */

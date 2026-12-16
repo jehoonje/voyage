@@ -89,7 +89,7 @@ function workOutCell(i, j) {
   if (d > 16 && r(14) < 0.3) put('nautilus', 53);
   // the reefs and kelp in and about this cell: seahorses, morays, and the reef's small fry
   const fi = Math.floor(x / FLORA_CELL), fj = Math.floor(z / FLORA_CELL), fc = seaCell(fi, fj);
-  if (fc.kind === 'reef' || fc.kind === 'kelp') {
+  if (fc.kind === 'reef' || fc.kind === 'kelp' || fc.kind === 'meadow') {
     const n = 1 + Math.floor(r(15) * 3); for (let k = 0; k < n; k++) put('seahorse', 60 + k);
   }
   if (fc.kind === 'reef') {

@@ -28,7 +28,8 @@ float causticNet(vec2 p, float t){
 }`;
 
 /** shared by every causticized material: time, and how bright the sun is up top */
-export const CAUSTIC_U = { uCausT: { value: 0 }, uCausK: { value: 1 }, uCausFill: { value: 0 }, uCausFillC: { value: new THREE.Color(0.35, 0.62, 0.66) } };
+export const CAUSTIC_U = { uCausT: { value: 0 }, uCausK: { value: 1 }, uCausFill: { value: 0 }, uCausFillC: { value: new THREE.Color(0.35, 0.62, 0.66) },
+  uCausUnder: { value: 0 }, uCausTop: { value: new THREE.Color(0.035, 0.15, 0.22) } };
 
 /** Give a (Lambert) material the moving caustic light on whatever faces up, fading with depth (and the sea's swell
  *  between it and the sun). Works on instanced meshes too. extra(shader) can add more of its own. */
@@ -48,14 +49,16 @@ export function causticize(mat, extra) {
     vCausW = (modelMatrix * cw).xyz;
   }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vCausW;\nuniform float uCausT, uCausK, uCausFill;\nuniform vec3 uCausFillC;\n' + CAUSTIC_GLSL)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCausW;\nuniform float uCausT, uCausK, uCausFill, uCausUnder;\nuniform vec3 uCausFillC, uCausTop;\n' + CAUSTIC_GLSL)
       .replace('#include <opaque_fragment>', `{
     float cd = -vCausW.y;
     if (cd > 0.) {
       float up = dot(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz));
       float cz = causticNet(vCausW.xz, uCausT) * (1. - smoothstep(1., 22., cd)) * uCausK;
-      outgoingLight += diffuseColor.rgb * vec3(.55, .9, .85) * cz * (.25 + .75 * max(up, 0.)) * .9;
+      outgoingLight += diffuseColor.rgb * vec3(.55, .9, .85) * cz * (.2 + .8 * max(up, 0.)) * .5;
       outgoingLight += diffuseColor.rgb * uCausFillC * uCausFill; // down there the water's own glow lights every side
+      // seen from above the water, what lies deep is lost in its blue, as the floor is (terrainMaterial.js)
+      outgoingLight = mix(outgoingLight, uCausTop, smoothstep(.8, 14., cd) * .9 * (1. - uCausUnder));
     }
   }
   #include <opaque_fragment>`);
@@ -185,10 +188,13 @@ export function createUnderwater(scene, env, post, ocean) {
       CAUSTIC_U.uCausT.value = now / 1000;
       CAUSTIC_U.uCausK.value = 0.15 + 0.85 * light.day;
       const day = light.day;
-      CAUSTIC_U.uCausFill.value = under ? 0.12 + 0.5 * day : 0;
+      CAUSTIC_U.uCausFill.value = under ? 0.08 + 0.34 * day : 0;
+      CAUSTIC_U.uCausUnder.value = k;
+      CAUSTIC_U.uCausTop.value.setRGB(0.035, 0.15, 0.22).multiplyScalar(0.12 + 0.88 * day);
       waterColor(depth, day, col);
       if (ocean) ocean.uniforms.uDeep.value.copy(col);
-      post.setUnder && post.setUnder(k, depth, col, focus);
+      const seeFar = (14 + 40 * day) * (1 - Math.min(0.5, depth / 70));
+      post.setUnder && post.setUnder(k, depth, col, focus, seeFar);
       shell.visible = rays.mesh.visible = snow.pts.visible = under;
       if (!under) return 0;
       // the fog: the water's own colour, closing in with depth and in the dark

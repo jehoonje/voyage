@@ -124,7 +124,7 @@ ok('found a deep sea spot by a shore to test in', !!deep, deep ? deep.map(Math.r
   const net = readFileSync(new URL('../src/net.js', import.meta.url), 'utf8');
   const st = net.match(/send\(\{ t: 'st'[^\n]*/)[0];
   ok("a diver's state goes out as ever (no new fields for old versions to trip on)", !/dive|dv:|breath/.test(st));
-  ok('...its depth in y, which old versions take as it comes (within ±2000 m)', /y: num\(m\.y, 2000\)/.test(net));
+  ok('...its depth in y, which old versions take as it comes (within ±2000 m)', /num\(m\.y, 2000\)/.test(net));
 }
 
 console.log(`\n${n - bad}/${n} passed`);

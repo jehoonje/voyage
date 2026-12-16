@@ -31,9 +31,9 @@ const LIFE = {
   parrotfish: ['fish/parrotfish.glb', 1200, 256], wrasse: ['fish/wrasse.glb', 1200, 256], angelfish: ['fish/angelfish.glb', 1200, 256], grouper: ['fish/grouper.glb', 1400, 256],
 };
 const REEF = {
-  brainRose: ['reef/brain_rose.glb', 2500, 256], brainPlatygyra: ['reef/brain_platygyra.glb', 3000, 256], staghorn: ['reef/staghorn.glb', 3000, 256],
-  elkhorn: ['reef/elkhorn.glb', 3000, 256], organPipe: ['reef/organpipe.glb', 2500, 256], barrelSponge: ['reef/barrel_sponge.glb', 3000, 256],
-  tubeSponge: ['reef/tube_sponge.glb', 2500, 256], tridacna: ['reef/tridacna.glb', 2000, 256], pocillopora: ['reef/pocillopora.glb', 3000, 256],
+  brainRose: ['reef/brain_rose.glb', 5000, 512], brainPlatygyra: ['reef/brain_platygyra.glb', 6000, 512], staghorn: ['reef/staghorn.glb', 6000, 512],
+  elkhorn: ['reef/elkhorn.glb', 6000, 512], organPipe: ['reef/organpipe.glb', 5000, 512], barrelSponge: ['reef/barrel_sponge.glb', 6000, 512],
+  tubeSponge: ['reef/tube_sponge.glb', 5000, 512], tridacna: ['reef/tridacna.glb', 4000, 512], pocillopora: ['reef/pocillopora.glb', 6000, 512],
 };
 
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier.ready]);

@@ -149,6 +149,9 @@ export function sample(x, z) {
       + sstep(0.2, 0.26, mn) * vnoise(x * 0.04 - 9, z * 0.04) * 1.2; // weathered, uneven tops
     h += mesa * sstep(0.45, 0.8, dw);
   }
+  // the sea floor offshore: deeper, and shaped (seaDeepen); the shore and the shallows stay as they were
+  const deepen = h < -1 ? seaDeepen(x, z, h) : 0;
+  h -= deepen;
   const rv = Math.abs(fbm(x * 0.0022 + 900, z * 0.0022 - 300, 3));
   const rw = (1 - sstep(0.012, 0.05, rv)) * (1 - mm * 0.85) * (h > -1 ? 1 : 0); // rivers
   h = mix(h, -2.6, rw);
@@ -170,7 +173,34 @@ export function sample(x, z) {
     salt: W.salt, // 0..1 the salt flat's white crust
     swamp: SW.swamp, // 0..1 a swamp (swamp.js)
     marsh: SW.marsh, // 0..1 swamp country's low ground: mud and moss rather than sand
+    deepen, // how much deeper the sea floor lies here than in 1.1.1 and before (m; < 0 where a rock stands up off it)
   };
+}
+
+/**
+ * The sea floor, offshore (from the 1.2 update; the versions before had the bare slope of the continents).
+ * How much deeper (m) it lies here than the continents alone would put it; negative where a rock stands up off it.
+ * Under 3 m nothing changes: the beaches and the shallows are as they were. Out from there:
+ *   · everything half as deep again, and a drop-off — a steep wall falling some 16 m — where the shelf ends
+ *   · far out, the deep: past ~26 m (as it was) it falls away to well over 100 m
+ *   · canyons running out across the shelf
+ *   · mounds, and rocky outcrops and pinnacles standing up off the floor (never breaking the surface: 2 m under at most)
+ */
+export function seaDeepen(x, z, h) {
+  const d = -h;
+  const k = sstep(3, 14, d);
+  if (k <= 0) return 0;
+  const wob = vnoise(x * 0.004 + 71, z * 0.004 - 19) * 3;
+  let extra = d * 0.5 * k;
+  extra += sstep(14, 14.9, d + wob) * 16; // the drop-off
+  extra += sstep(26, 46, d) * 24; // the deep
+  const cn = 1 - Math.abs(vnoise(x * 0.0035 - 140, z * 0.0035 + 66));
+  extra += cn ** 8 * 20 * k; // canyons
+  extra -= fbm(x * 0.02 + 9, z * 0.02 - 4, 3) * 3.5 * k; // mounds and hollows
+  const crag = Math.max(0, vnoise(x * 0.03 + 3, z * 0.03 + 91) - 0.32);
+  extra -= (crag * crag * 26 + Math.max(0, vnoise(x * 0.11 - 7, z * 0.11 + 2) - 0.2) * 1.6) * k; // outcrops, pinnacles, boulders
+  if (h - extra > -2) extra = h + 2; // (never an island)
+  return extra;
 }
 
 export const height = (x, z) => sample(x, z).h;

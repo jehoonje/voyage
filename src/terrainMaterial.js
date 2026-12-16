@@ -91,6 +91,17 @@ float tBump = 0.;
     vec3 shallow = mix(diffuseColor.rgb, vec3(.5, .86, .8), .45 * (1. - uUnder * .85)) * mix(vec3(.85, 1., .97), vec3(.92), uUnder); // (from down there: the sand's own colour)
     vec3 floorC = mix(shallow, vec3(.05, .26, .36), smoothstep(.4, 7., d) * (1. - uUnder * .55));
     floorC = mix(floorC, vec3(.02, .1, .2), smoothstep(7., 20., d) * (1. - uUnder * .8)); // (seen from down there, the water between does the darkening: underwater.js)
+    // seen from down there: the floor by its depth — clean sand, then coarser sand and rubble, then dark silt in the
+    // deep; the sand's ripples in light and shade, a scatter of pale shell and dark pebble; weed on the rock
+    if (uUnder > .5) {
+      vec3 rubble = diffuseColor.rgb * vec3(.9, .88, .84) * (.78 + .4 * step(.6, vn(p * 2.3)) - .25 * step(.7, vn(p * 3.1 + 7.)));
+      vec3 silt = vec3(.27, .3, .27) * (.8 + .35 * nA);
+      vec3 zoned = mix(floorC, rubble, smoothstep(8., 18., d) * .65);
+      zoned = mix(zoned, silt, smoothstep(24., 48., d));
+      zoned *= 1. + (rip - .5) * .3 * b.y * (1. - smoothstep(18., 32., d));
+      zoned = mix(zoned, zoned * vec3(.8, 1.06, .78), b.z * .55);
+      floorC = zoned;
+    }
     // two drifting layers of thin, bright light lines (like sun through ripples)
     float caust = 0.;
     for (int i = 0; i < 2; i++) {

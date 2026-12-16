@@ -167,21 +167,38 @@ vec2 waveSlope(vec2 p){ float e = .45; return vec2(wh(p + vec2(e, 0.)) - wh(p - 
 float waveFoam(vec2 p){ return texture2D(tWave, p / uL).a + texture2D(tWave, rot2(p) / (uL * ${OCT2})).a * .4; }
 `;
 
-// seen from below: Snell's window (the sky squeezed into a bright circle overhead, ~97° across), dark water round it
+// seen from below: Snell's window (the sky squeezed into a bright circle overhead, ~97° across), dark water round
+// it, and the sun through the moving surface — not one disc but a dancing glitter, with light rippling across the
+// whole underside (fine ripples on the swell break it up), brightest toward the sun
 const UNDERSIDE = /* glsl */ `
   if (!gl_FrontFacing) {
     vec2 sl0 = waveSlope(p) * vAmp;
-    vec3 nu = normalize(vec3(g.x * .04 - sl0.x, 1., g.y * .04 - sl0.y));
+    vec2 rp = vec2(0.);
+    for (int i = 0; i < 6; i++) {
+      float fi = float(i);
+      vec2 dr = vec2(cos(fi * 2.4 + .3), sin(fi * 2.4 + .3));
+      float k = 1.4 + fi * 1.35;
+      rp += dr * cos(dot(p, dr) * k - uTime * (1.1 + fi * .5)) * (.06 / (1. + fi * .45));
+    }
+    vec3 nu = normalize(vec3(g.x * .05 - sl0.x * 2.2 + rp.x, 1., g.y * .05 - sl0.y * 2.2 + rp.y));
     vec3 vu = normalize(vWorld - cameraPosition);
     float cu = dot(vu, nu);
     vec3 tu = refract(vu, -nu, 1.333);
-    float win = smoothstep(.6, .74, cu);
-    vec3 skyU = mix(uHorizon, uTop, pow(clamp(tu.y, 0., 1.), .6)) * (.55 + .45 * uDay);
-    float sdu = max(dot(normalize(tu + vec3(0., 1e-4, 0.)), uDir), 0.);
-    skyU = mix(skyU, vec3(dot(skyU, vec3(.33))) * 1.1, .35); // (the window is a hazy, paler sky)
-    skyU += uSunCol * (pow(sdu, 120.) * 1.6 + pow(sdu, 10.) * .22);
-    vec3 cu3 = mix(uDeep * 1.15, skyU, win);
-    cu3 += uSunCol * .18 * (1. - abs(win * 2. - 1.)) * uDay; // the window's rim glitters
+    float win = smoothstep(.6, .72, cu);
+    vec3 skyU = mix(uHorizon, uTop, pow(clamp(tu.y, 0., 1.), .6)) * (.6 + .5 * uDay);
+    skyU = mix(skyU, vec3(dot(skyU, vec3(.33))) * 1.15, .3);
+    float sd = max(dot(normalize(tu + vec3(0., 1e-4, 0.)), uDir), 0.);
+    float glit = pow(sd, 300.) * 9. + pow(sd, 50.) * 1.1 + pow(sd, 12.) * .16;
+    // the light's net across the underside (the same moving lines the floor gets)
+    vec2 q1 = p * .8 + rp * 6. + vec2(uTime * .09, uTime * .05), q2 = p * 1.5 - rp * 5. + vec2(-uTime * .12, uTime * .08);
+    float n1 = abs(sin(q1.x * 2.1 + sin(q1.y * 1.7 + uTime * .6) * 1.6) + sin(q1.y * 2.4 + sin(q1.x * 1.9 - uTime * .5) * 1.6));
+    float n2 = abs(sin(q2.x * 2.1 + sin(q2.y * 1.7 - uTime * .7) * 1.6) + sin(q2.y * 2.4 + sin(q2.x * 1.9 + uTime * .4) * 1.6));
+    float net = pow(1. - smoothstep(0., .3, n1), 3.) * .7 + pow(1. - smoothstep(0., .3, n2), 3.) * .45;
+    float toSun = pow(max(dot(normalize(vec3(vu.x, 0., vu.z) + 1e-4), normalize(vec3(uDir.x, 0., uDir.z) + 1e-4)), 0.), 2.);
+    vec3 cu3 = mix(uDeep * 1.15 * (.85 + rp.x * 3.), skyU, win);
+    cu3 += uSunCol * glit * win * uDay;
+    cu3 += uSunCol * net * (.18 + .55 * win) * (.35 + .65 * toSun) * uDay;
+    cu3 += uSunCol * .22 * (1. - abs(win * 2. - 1.)) * uDay; // the window's rim glitters
     gl_FragColor = vec4(cu3, .97);
     #include <fog_fragment>
     return;
