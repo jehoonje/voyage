@@ -246,3 +246,7 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
 - `textures/rock/cliff.jpg`, `textures/rock/cliff_n.jpg` — the rock texture and its relief (normal map) on the
   land's cliffs, the sea floor's rock and the cliff ledges: made for this game, procedurally (`tools/rock-texture.c`),
   no outside source.
+- Character motions (`src/character/mocap.js`, `src/character/emoteClips.js` — walking, running, swimming, fishing
+  and the emotes: wave, bow, cheer, clap, dances, backflip and the rest) — animations from **Mixamo** (Adobe),
+  retargeted to the hiker by `tools/mocap-convert.mjs` / `tools/emote-clips.mjs`. Used under Mixamo's terms:
+  royalty-free in a game; the source files are not redistributed (kept out of the repo, in `tools/mocap/`).

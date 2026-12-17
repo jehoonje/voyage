@@ -2134,3 +2134,10 @@ body.nt-sized #pickup{scale:var(--nt);transform-origin:0 100%}
 .mustUpdate button{flex:1;min-height:50px;border:0;border-radius:12px;background:var(--amber);color:#0a0a0a;font-family:var(--display);font-size:17px;cursor:pointer}
 .mustUpdate button.quiet{background:rgba(255,255,255,.12);color:#fff}
 .mustUpdate button:active{filter:brightness(.92)}
+
+/* ---------- the emote menu as a grid (main.js builds it from emotes.js): four groups, three or four across ---------- */
+#emoteMenu.em-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;width:min(360px,calc(100vw - 110px - var(--sr)));max-height:min(70vh,calc(100vh - 220px));overflow-y:auto;overscroll-behavior:contain}
+#emoteMenu.em-grid .em-h{grid-column:1/-1;margin:6px 2px 0;color:var(--amber);font-size:11px;font-weight:800;letter-spacing:.04em}
+#emoteMenu.em-grid .em-h:first-child{margin-top:0}
+#emoteMenu.em-grid .mi{min-width:0;max-width:none;min-height:42px;padding:6px 4px;justify-content:center;align-items:center;text-align:center;font-size:13px;font-weight:700;line-height:1.2;word-break:keep-all}
+@media (max-width:380px){#emoteMenu.em-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}

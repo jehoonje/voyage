@@ -687,6 +687,32 @@ document.getElementById('names').addEventListener('click', (e) => {
 const DRINK_LEN = DRINK_CLIP.drink.duration, DRINK_FOV = 42;
 const drinking = { on: false, t: 0, r: null, w: 0, fov0: 60, fovSet: false };
 const drinkLook = new THREE.Vector3(), drinkEye = new THREE.Vector3(), drinkV = new THREE.Vector3();
+/** an emote of your own (emotes.js, cam): the camera comes round in front of you for it, so you see what you did
+ *  (from behind, a wave or a shy shuffle is all backpack), and goes back when it's over. Turning the view yourself
+ *  leaves it be until the next one. */
+const emLook = new THREE.Vector3(), emEye = new THREE.Vector3();
+let emCamW = 0, emCamOk = true;
+function emoteCam(eye, look, dt, headY) {
+  const cur = emotes.current, on = !!(cur && EMOTES[cur] && EMOTES[cur].cam && emCamOk && !drinking.on);
+  emCamW += ((on ? 1 : 0) - emCamW) * Math.min(1, dt * (on ? 2.4 : 3));
+  if (emCamW < 0.002) return;
+  const w = smoothstep(0, 1, emCamW);
+  const h = Math.max(0.7, (headY - P.y) * 1.3); // the whole body, hat to boots
+  const tv = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), asp = camera.aspect || 1;
+  const d = Math.max(4.2, (h * 1.45) / (2 * tv), (h * 1.2) / (2 * tv * asp)); // (never closer than the usual view's 4 m or so)
+  const a = P.face + 0.45; // in front, a little to one side
+  emLook.set(P.x, P.y + h * 0.48, P.z);
+  emEye.set(P.x + Math.sin(a) * d, emLook.y + d * 0.16, P.z + Math.cos(a) * d);
+  emEye.y = Math.max(emEye.y, sample(emEye.x, emEye.z).h + 0.3);
+  // blend as an orbit about the look point (as drinkCam): round the short way, never through the body
+  const ox = eye.x - look.x, oy = eye.y - look.y, oz = eye.z - look.z, ol = Math.hypot(ox, oy, oz) || 1;
+  const cx = emEye.x - emLook.x, cy = emEye.y - emLook.y, cz = emEye.z - emLook.z, cl = Math.hypot(cx, cy, cz) || 1;
+  const y0 = Math.atan2(ox, oz), y1 = Math.atan2(cx, cz), p0 = Math.asin(clamp(oy / ol, -1, 1)), p1 = Math.asin(clamp(cy / cl, -1, 1));
+  const yaw = y0 + Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0)) * w, pitch = p0 + (p1 - p0) * w, len = Math.exp(Math.log(ol) + (Math.log(cl) - Math.log(ol)) * w);
+  look.lerp(emLook, w);
+  eye.set(look.x + Math.sin(yaw) * Math.cos(pitch) * len, look.y + Math.sin(pitch) * len, look.z + Math.cos(yaw) * Math.cos(pitch) * len);
+  eye.y = Math.max(eye.y, sample(eye.x, eye.z).h + 0.3);
+}
 const smoothstep = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 function startDrink(r) {
   Object.assign(drinking, { on: true, t: 0, r, w: 0, fov0: camera.fov });
@@ -766,7 +792,7 @@ const input = createInput({
   onMap: () => { if (!tour.active) map.toggle(); },
   // drag the world with your thumb: push left and the scenery follows your thumb, bringing the right side round
   // look the way you push: right turns the view right, up looks up (and the camera stops following for a moment)
-  onLook(dx, dy) { if (driverView.locked || feedback.active) return; if (hunting.scoped) { hunting.look(dx, dy); return; } if (camp.observing && !watcher.active) { camp.pan(dx, dy); return; } if (!tour.allows('look')) return; cam.yaw -= dx * 0.006; cam.pitch = driverView.on ? driverView.clampPitch(cam.pitch + dy * 0.004) : clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; tour.look(dx, dy); },
+  onLook(dx, dy) { if (driverView.locked || feedback.active) return; if (hunting.scoped) { hunting.look(dx, dy); return; } if (camp.observing && !watcher.active) { camp.pan(dx, dy); return; } if (!tour.allows('look')) return; cam.yaw -= dx * 0.006; emCamOk = false; cam.pitch = driverView.on ? driverView.clampPitch(cam.pitch + dy * 0.004) : clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; tour.look(dx, dy); },
   // d > 0 zooms out; multiplicative so it feels the same near and far
   onZoom(d) { if (!tour.allows('look') || hunting.scoped || driverView.on || driverView.locked) return; cam.dist = clamp(cam.dist * Math.exp(d * 0.0015), DIST_MIN, DIST_MAX + 26 * wonders.vista); }, // (at the great falls: further back, to take it all in)
   allow: (k) => tour.allows(k),
@@ -1588,10 +1614,20 @@ function setEmoteMenu(open) {
   if (open) { campMenu.hidden = true; if (!document.getElementById('rideMenu').hidden) vehicles.toggleMenu(); }
 }
 emoteBtn.addEventListener('click', () => setEmoteMenu(emoteMenu.hidden));
+// the menu: each group's emotes under its name (emotes.js says which group each is in)
+for (const [g, title] of [['greet', 'Say hello'], ['mood', 'Feelings'], ['play', 'Fun'], ['rest', 'Take it easy']]) {
+  const h = document.createElement('p'); h.className = 'em-h'; h.textContent = tt(title); emoteMenu.append(h);
+  for (const [k, e] of Object.entries(EMOTES)) {
+    if (e.group !== g) continue;
+    const b = document.createElement('button'); b.className = 'mi em'; b.dataset.emote = k; b.textContent = tt(e.label);
+    emoteMenu.append(b);
+  }
+}
 function emote(name) {
   setEmoteMenu(false);
   if (actions.busy || fishing.active || P.swim || !P.grounded || raft.aboard) return;
   P.vx = P.vz = 0;
+  emCamOk = true;
   emotes.play(name);
   bots.react(name, P);
 }
@@ -2607,6 +2643,7 @@ function step(now) {
     camera.position.set(cx, cy, cz);
     drinkV.set(P.x, headY + Math.tan(up * 1.15) * cam.cur, P.z);
     drinkCam(camera.position, drinkV); // drinking a cup by the fire: in close
+    emoteCam(camera.position, drinkV, dt, headY); // an emote of your own: seen from the front
     { const ex = camera.position.x - P.x, ey = camera.position.y - headY, ez = camera.position.z - P.z, ek = (Math.hypot(ex, ey, ez) + 1) / (Math.hypot(ex, ey, ez) || 1);
       forestry.occlude(dt, P.x, headY, P.z, P.x + ex * ek, headY + ey * ek, P.z + ez * ek); }
     camera.lookAt(drinkV);

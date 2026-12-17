@@ -240,13 +240,7 @@
     <button class="mi" data-go="tent"><b data-i18n>Go to your tent</b><small data-i18n>Back to where you pitched it</small></button>
   </div>
   <button id="emoteBtn" class="hud act-btn sm" aria-expanded="false" aria-controls="emoteMenu" data-i18n>Emote</button>
-  <div id="emoteMenu" class="hud menu" hidden>
-    <button class="mi" data-emote="wave"><b data-i18n>Wave</b><small class="kb"><kbd>1</kbd></small></button>
-    <button class="mi" data-emote="cheer"><b data-i18n>Cheer</b><small class="kb"><kbd>2</kbd></small></button>
-    <button class="mi" data-emote="sit"><b data-i18n>Sit</b><small class="kb"><kbd>3</kbd></small></button>
-    <button class="mi" data-emote="clap"><b data-i18n>Clap</b><small class="kb"><kbd>4</kbd></small></button>
-    <button class="mi" data-emote="lie"><b data-i18n>Lie down</b><small class="kb"><kbd>5</kbd></small></button>
-  </div>
+  <div id="emoteMenu" class="hud menu em-grid" hidden><!-- the emotes, by group: main.js (from emotes.js) --></div>
   <div id="fishMeter" class="hud" hidden>
     <div class="fm-row"><span data-i18n>Line</span><div class="fm-bar"><i id="fmTension"></i></div></div>
     <div class="fm-row"><span data-i18n>Reel</span><div class="fm-bar prog"><i id="fmProgress"></i></div></div>

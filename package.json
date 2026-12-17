@@ -69,7 +69,7 @@
     "test:swamplife": "node tools/swamp-life-test.mjs",
     "test:plazamusic": "node tools/plaza-music-test.mjs",
     "test:treats": "node tools/xmas-treats-test.mjs",
-    "test:hunttrees": "node tools/hunt-trees-test.mjs"
+    "test:hunttrees": "node tools/hunt-trees-test.mjs && node tools/emote-motions-test.mjs"
   },
   "dependencies": {
     "@capacitor/app": "^8.1.2",
