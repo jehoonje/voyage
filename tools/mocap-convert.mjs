@@ -26,6 +26,7 @@ function level(q, pitchAmt, rollAmt = 0) {
 const arc = (a, b) => new THREE.Quaternion().setFromUnitVectors(a.clone().normalize(), b.clone().normalize());
 
 function load(file) {
+  if (typeof file !== 'string') return file; // already loaded (a GLB: tools/emote-clips.mjs)
   const buf = fs.readFileSync(file);
   const obj = new FBXLoader().parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '');
   const bone = {}; obj.traverse((o) => { if (o.isBone) bone[o.name.replace(/^.*mixamorig\d*:?/, '')] = o; });
@@ -119,7 +120,7 @@ export function convert(file, opt) {
     for (const qq of frames[f]) q.push(r3(qq.x), r3(qq.y), r3(qq.z), r3(qq.w));
     p.push(r3((hips[f].x - mean.x) * k), r3((hips[f].y - restHipY) * k), 0); // forward root motion dropped: the game moves the body
   }
-  console.error(file, { frames: n, mixL, restHipY: restHipY.toFixed(1), modelSpeed: speed.toFixed(3), hipDrop: ((mean.y - restHipY) * k).toFixed(3) });
+  console.error(typeof file === 'string' ? file : file.name, { frames: n, mixL, restHipY: restHipY.toFixed(1), modelSpeed: speed.toFixed(3), hipDrop: ((mean.y - restHipY) * k).toFixed(3) });
   return { n, duration: r3(t1 - t0), speed: r3(speed), q, p };
 }
 
