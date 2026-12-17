@@ -57,6 +57,7 @@ import { createCamp, TENT_COST, SCOPE_COST, CONSTELLATIONS } from './camp.js';
 import { createWork } from './work.js';
 import { syncClock, worldTime, pinTime, holdTime, unpinTime, serverNow } from './clock.js';
 import { createEmotes, EMOTES } from './emotes.js';
+import { createChat } from './chat.js';
 import { createNet, cleanName } from './net.js';
 import { isClean, shown } from './clean.js';
 import { createSafety } from './safety.js';
@@ -1595,7 +1596,21 @@ function emote(name) {
   emotes.play(name);
   bots.react(name, P);
 }
-emoteMenu.addEventListener('click', (e) => { const b = e.target.closest('[data-emote]'); if (b) emote(b.dataset.emote); });
+emoteMenu.addEventListener('click', (e) => {
+  if (e.target.closest('[data-chat]')) { setEmoteMenu(false); chat.open(); return; }
+  const b = e.target.closest('[data-emote]'); if (b) emote(b.dataset.emote);
+});
+/* chat with the players around you (chat.js): from the Emote menu, or Enter on a keyboard */
+const chat = createChat({
+  send: (tx) => net.chat(tx), tt,
+  isBlocked: (id) => safety.peerBlocked(id),
+  openCard: (id) => playerCard.open(id),
+});
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.repeat || !started || chat.isOpen || map.open || hunting.scoped || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) return;
+  if (document.querySelector('.modal:not([hidden]), dialog[open]')) return;
+  e.preventDefault(); chat.open();
+});
 
 /* the fight: hold the action button (or E) to reel */
 const holdOn = () => { if (fishing.state === 'fight') fishing.setHold(true); };
@@ -1802,6 +1817,7 @@ function travelTo(c) {
 }
 /* what other players do: fires, signs, catches */
 function netEvent(m) {
+  if (m.type === 'chat') { chat.hear(m); return; } // a line from someone near (chat.js; their bubble is net.js's)
   if (m.type === 'dm') { if (!safety.peerBlocked(m.from)) trade.hear(m); return; } // a word for you alone: trading (trade.js) — not from someone you blocked
   const near = (x, z) => Number.isFinite(x) && Number.isFinite(z) && Math.hypot(x - P.x, z - P.z) < 900;
   if (typeof m.id === 'string' && m.id.length > 64) return;
@@ -2441,6 +2457,7 @@ function step(now) {
   }
   if (inp.mag > 0.15 && emotes.current) emotes.stop(); // walking off ends an emote
   const emotePose = emotes.update(dt);
+  chat.tick();
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
   if (actions.sitting && inp.mag > 0.35 && !coffee.active && !drinking.on && !feedback.active) { stopRoast(); actions.endCamp(); setMenu(false); refreshContext(); } // walking off: up from the fire
   const benchSeated = !!(seasons.party && seasons.party.seated);

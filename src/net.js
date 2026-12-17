@@ -23,6 +23,7 @@ import { EMOTES, trophyPose, FIRE_SIT } from './emotes.js';
 import { SPECIES } from './fishing.js';
 import { t as tt } from './i18n.js';
 import { isClean } from './clean.js';
+import { cleanChat, bubbleSecs } from './chat.js';
 
 const byD2 = (a, b) => a.d2 - b.d2;
 const CELL = 512, SEND_MOVING = 0.1, SEND_IDLE = 3, HELLO_EVERY = 10, FORGET_AFTER = 15, MAX_AVATARS = 12;
@@ -351,6 +352,12 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
       if (e === 'clip') { p.clip = CLIPS_SHARED.has(m.k) ? m.k : null; if (p.char) p.char.play(p.clip); } // e.g. roasting a fish
       else if (e === 'emote' && EMOTES[m.k]) { p.emote = m.k; p.emoteT = 0; }
       else if (e === 'emote' && m.k === null) p.emote = null;
+      else if (e === 'chat') { // a line said to those around (chat.js): over their head, and to the game's list
+        const tx = cleanChat(m.tx);
+        if (!tx || !isClean(tx) || (hidePeer && hidePeer(p.id))) return;
+        p.say = tx; p.sayT = bubbleSecs(tx);
+        onEvent && onEvent({ type: 'chat', from: p.id, name: p.name, text: tx });
+      }
       else if (e === 'catch' && SPECIES[m.sp]) {
         const cm = Math.round(Math.max(1, Math.min(200, num(m.cm))));
         if (m.big) p.trophy = 0.001;
@@ -432,6 +439,8 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
     },
     /** tell the players around you about yourself (and what you have put up) now, not at the next hello */
     announce() { if (enabled && me.id) hello(); },
+    /** a line to the players around you (chat.js) */
+    chat(text) { const tx = cleanChat(text); if (enabled && tx && isClean(tx)) send({ t: 'ev', e: 'chat', tx }); },
     /** a one-off event to the players around you */
     event(e, data = {}) { if (enabled) send({ t: 'ev', e, ...data }); },
     /** a word to one player near you (they hear it through the cell you stand in) */

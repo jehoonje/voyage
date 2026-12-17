@@ -2134,3 +2134,19 @@ body.nt-sized #pickup{scale:var(--nt);transform-origin:0 100%}
 .mustUpdate button{flex:1;min-height:50px;border:0;border-radius:12px;background:var(--amber);color:#0a0a0a;font-family:var(--display);font-size:17px;cursor:pointer}
 .mustUpdate button.quiet{background:rgba(255,255,255,.12);color:#fff}
 .mustUpdate button:active{filter:brightness(.92)}
+
+/* ---------- chat (chat.js): the list on the left, the bar over the keyboard, longer lines over heads ---------- */
+#chatLog{position:fixed;left:calc(12px + var(--sl, 0px));bottom:calc(220px + var(--sb));width:min(62vw,300px);display:flex;flex-direction:column;align-items:flex-start;gap:4px;pointer-events:none;z-index:30}
+#chatLog .ch-line{pointer-events:auto;max-width:100%;padding:4px 9px;border:0;background:rgba(10,10,10,.62);color:#fff;font:500 13px/1.35 var(--ui-font, inherit);text-align:left;word-break:break-word;cursor:pointer;transition:opacity .6s}
+#chatLog .ch-line b{color:var(--amber);font-weight:700;margin-right:4px}
+#chatLog .ch-line.mine{cursor:default}
+#chatLog .ch-line.mine b{color:#9fd8ff}
+#chatLog .ch-line.old{opacity:0}
+#chatBar{position:fixed;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;gap:6px;padding:8px calc(10px + var(--sr, 0px)) calc(8px + var(--sb)) calc(10px + var(--sl, 0px));background:rgba(10,10,10,.86);z-index:60}
+#chatBar input{flex:1;min-width:0;height:40px;padding:0 12px;border:2px solid #0a0a0a;border-radius:0;background:#fff;color:#0a0a0a;font-size:16px}
+#chatBar .ch-send{height:40px;padding:0 14px;border:2px solid #0a0a0a;background:var(--amber);color:#0a0a0a;font-weight:800}
+#chatBar .ch-x{width:40px;height:40px;border:0;background:none;color:#fff;font-size:24px}
+#chatBar .ch-why{flex-basis:100%;margin:0;color:var(--amber);font-size:12px}
+body.chatting #joy,body.chatting #runBtn,body.chatting #jumpBtn{visibility:hidden !important}
+#emoteMenu .mi-chat{border-bottom:1px solid rgba(255,255,255,.18)}
+#names .name.say{white-space:normal;max-width:min(60vw,240px);text-align:center}
