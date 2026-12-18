@@ -1328,6 +1328,8 @@ body.diving #runBtn{visibility:hidden} /* (no running under water: Down takes it
 @media (prefers-reduced-motion:reduce){#hurt.on{animation-duration:.01s}}
 
 body.scoped :is(#leftStack,#stats,.act-btn,#ctxBtn,#ctxAlt,#joy,#bagBtn,#radioBtn,#radioNow,#mapBtn,#place,#names,#actFold,#compassView,#tour){visibility:hidden!important}
+body.scoped.diving #leftStack{z-index:31} /* aiming under water: your breath (and health) still in sight, over the scope */
+body.scoped.diving #leftStack :is(#breath,#hp){visibility:visible!important}
 #scope{position:fixed;inset:0;z-index:30;--r:min(43vw,43vh);pointer-events:none}
 #scope[hidden]{display:none}
 #scope .sc-glass{position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,rgba(0,0,0,0) 0,rgba(0,0,0,0) calc(var(--r) - 18px),rgba(0,0,0,.55) calc(var(--r) - 2px),#050505 var(--r))}
