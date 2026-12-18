@@ -10,7 +10,8 @@
 //     anything; a body shot drops a deer, a hare or a wolf, and a boar or a bear may take more.
 //     The shot carries: prey nearby bolts, predators come.
 //   · Walk up to what you shot and dress it: meat, a hide, a stag's antlers, and XP.
-//   · At sea it is a harpoon gun (작살총) instead: swimming or diving in the sea, from the same level, the same scope
+//   · At sea it is a harpoon gun (작살총) instead: swimming or diving in the sea (under water too: the eye at the
+//     diver's head, the breath and health still showing), from the same level, the same scope
 //     (less glass to it), a shorter reach, a slower reload, the spear's line seen running out to what it struck (sea
 //     life: seaLife.js). The sea's dangerous waters (zones.js, kind 'sea') are a hunting ground like any other.
 import * as THREE from 'three';
@@ -21,6 +22,7 @@ import { t as tt } from './i18n.js';
 
 export const MAX_HP = 100;
 const ZOOM = 6, EYE = 1.55, RELOAD = 1.35, BREATH = 2.6, RANGE = 420;
+const DIVE_EYE = 0.55; // under water the diver lies along the stroke: the eye is at the head, not a standing man's height
 /** the harpoon gun: its glass, reload (s), reach (m), the spear's speed (m/s) */
 export const HARPOON = { zoom: 3, reload: 2.1, range: 45, speed: 32 };
 const SWAY = 0.0065;     // rad: how far the view drifts with each breath (at the scope's zoom, a slow figure of eight)
@@ -137,6 +139,7 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
   let flight = null; // { from, to, t, dur, back }
   /** in the sea (swimming or diving there): the harpoon gun, not the rifle */
   const atSea = () => !!P.swim && !P.riding && biome(sample(P.x, P.z)) === 'sea';
+  const eyeY = () => P.y + (P.dive ? DIVE_EYE : EYE);
   let seaGun = false; // the scope that is up is the harpoon's
 
   /* ---------- the rifle in your hand ---------- */
@@ -270,7 +273,7 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
   const dir = new THREE.Vector3(), eye = new THREE.Vector3();
   function fire() {
     if (!scoped || reload > 0 || pending) return;
-    eye.set(P.x, P.y + EYE, P.z);
+    eye.set(P.x, eyeY(), P.z);
     aimDir(dir);
     const far = seaGun ? HARPOON.range : RANGE;
     if (seaGun) { harpoonSound(); kick = 0.02; reload = HARPOON.reload; }
@@ -368,7 +371,7 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
       if (!scoped) return;
       if (camRef !== camera) { camRef = camera; fov0 = camera.fov; }
       aimDir(dir);
-      camera.position.set(P.x + Math.sin(yaw) * 0.25, P.y + EYE, P.z + Math.cos(yaw) * 0.25);
+      camera.position.set(P.x + Math.sin(yaw) * 0.25, eyeY(), P.z + Math.cos(yaw) * 0.25);
       camera.lookAt(camera.position.x + dir.x, camera.position.y + dir.y, camera.position.z + dir.z);
       camera.fov = fov0 / (seaGun ? HARPOON.zoom : ZOOM); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
     },
@@ -423,7 +426,7 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
       if (pending && performance.now() >= pending.at) land();
       P.vx = P.vz = 0; P.face = yaw;
       // the reticle's read-outs
-      eye.set(P.x, P.y + EYE, P.z); aimDir(dir);
+      eye.set(P.x, eyeY(), P.z); aimDir(dir);
       const g = groundHit(eye, dir), h = animals.hitTest(eye, dir, Math.min(g, RANGE));
       const r = h ? h.dist : g;
       range += ((isFinite(r) ? r : 0) - range) * Math.min(1, dt * 8);

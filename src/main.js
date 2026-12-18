@@ -84,7 +84,7 @@ import { createWatcher } from './watcher.js';
 import { createAnimals } from './animals.js';
 import { createSwampLife, joinWild } from './swampLife.js';
 import { nearestZone, zoneAt } from './zones.js';
-import { createHunting } from './hunting.js';
+import { createHunting, HARPOON } from './hunting.js';
 import { createOcean } from './ocean.js';
 import { createUnderwater } from './underwater.js';
 import { createDive } from './dive.js';
@@ -946,6 +946,7 @@ function refreshContext() {
     else if (P.dive) { mode = 'surface'; label = tt('Surface'); }
     else if (dive.canDive()) { mode = 'dive'; label = tt('Dive'); }
     if (hunting.canAim() && mode !== 'butcher') { if (mode) { alt = 'aim'; altLabel = tt('Aim the harpoon'); } else { mode = 'aim'; label = tt('Aim the harpoon'); } } // (by a catch: Dress, and Aim in its menu)
+    if (P.dive && mode === 'surface' && alt === 'aim') { mode = 'aim'; label = tt('Aim the harpoon'); alt = 'surface'; altLabel = tt('Surface'); } // under water the hunt goes on: Aim first (Up rises too)
   }
   else if (actions.sitting) { /* by the fire: what you can do is all in Make (it pulses while you sit); the stick stands you up */ }
   else if (homes.busy) { /* raising a step of the house (the gauge has its own Stop), or resting at home */ }
@@ -2676,7 +2677,7 @@ function step(now) {
     seaLife.update(dt, now, P.x, P.z, {
       py: P.y, swimming: P.swim && !P.dive, diving: !!P.dive, atSea: (P.swim || raft.aboard) && biome(here) === 'sea',
       inSeaZone: seaZn && seaZn.kind === 'sea' && progress.state.lvl >= 6 ? seaZn : null, harpoon: hunting.has() && progress.state.lvl >= 6,
-      down: hunting.down || tour.active, onBite: hunting.bite, onNotice: hunting.notice, night: env.light.night,
+      down: hunting.down || tour.active, onBite: hunting.bite, onNotice: hunting.notice, night: env.light.night, markK: hunting.seaGun ? 1 / HARPOON.zoom : 1,
       onSting: () => { progress.toast('Diving', tt('A jellyfish stung you'), tt('Keep clear of their trailing threads')); buzz('light'); if (seaZn && seaZn.kind === 'sea') hunting.bite(4, null); },
     }, seaOn); }
   ambience.update(dt, now, camera, P.x, standY, P.z, bio, env.light, sky, env.sun);
