@@ -16,7 +16,8 @@ import { store } from './store.js';
 import { runPaceFor, isAdmin } from './admin.js';
 import { createAccount } from './account.js';
 import { createMap } from './map.js';
-import { meetingCamps, busiestCamp, spotNear, HUB_NEAR } from './hubs.js';
+import { meetingCamps, meetingCampsReady, busiestCamp, spotNear, HUB_NEAR } from './hubs.js';
+import { createSkyEvents } from './skyEvents.js';
 import { levelAt as plazaLevelAt } from './plazaMusic.js';
 import { createFriends } from './friends.js';
 import { createGrass } from './grass.js';
@@ -339,6 +340,12 @@ function frCheckOpen() {
 }
 // questions from other players (a trade, a friend request) at the top of the screen, with their answers
 const askBar = createAskBar({ tt });
+// the sky events (meteors, aurora) at the meeting camps, twice a day: forecast, told, seen, rewarded once (skyEvents.js)
+const skyEvents = createSkyEvents({
+  force: ['meteors', 'aurora'].includes(DEBUG.get('sky')) ? { kind: DEBUG.get('sky') } : null, // (a preview: ?sky=meteors|aurora)
+  scene, env, progress, sfx, tt, now: serverNow, camps: () => (meetingCampsReady() ? meetingCamps() : null),
+  store: { load: () => { try { return JSON.parse(localStorage.getItem('echo-sky-seen') || '[]'); } catch { return []; } }, save: (a) => { try { localStorage.setItem('echo-sky-seen', JSON.stringify(a)); } catch { /* full */ } } },
+});
 if (NET_LOCAL) window.__net = net; // testing aid
 // bot explorers wandering about (?bots=N to change how many, 0 for none) — made below, once the world props they like are in
 let myCamps = []; // { id, x, y, z, litUntil } — your camps, for travelling between them
@@ -359,6 +366,7 @@ const map = createMap(progress, () => P, {
   getGame: () => (hunting.zone ? wild.list.filter((a) => !a.sp.safe) : []), // in a hunting ground the radar picks out the game round you (at sea: not what the harpoon leaves alone)
   radarZoom: () => (hunting.zone ? 2.5 : 1),
   getHubs: () => meetingCamps(),
+  getSkyEvent: () => skyEvents.mapMark, // (a meteor shower or an aurora forecast at a camp)
   getVisits: () => visitsToday,
   isFriend: (peerId) => { const a = friends.accountOf(peerId); return !!a && friends.relation(a) === 'friend'; },
   placeNote: () => (placeFirst ? (placeFirst === 'you' ? tt('you found this region first') : tt('first found by {name}', { name: placeFirst })) : ''),
@@ -432,7 +440,7 @@ function readLetter({ from = '', note = '', orig = '', sea = false, id = null, o
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt), onLetter: (o) => readLetter(o) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { ocean, underwater, dive, seaLife, seaFlora, seaModels, seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { skyEvents, ocean, underwater, dive, seaLife, seaFlora, seaModels, seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); diary.note('fish', tt(species)); },
@@ -2665,6 +2673,7 @@ function step(now) {
   const sky = weather.last = weather.update(dt, camera, bio, env.light, standY, indoors);
   env.follow(worldTime()); // one shared clock for every player
   env.update(dt, now, P.x, P.z, P.y, camera, bio, sky);
+  skyEvents.update(dt, P, camera); // (after the sky: its aurora on top of the land's own)
   // the sea: the swell and its spray, then the look under it (after the sky has set its own fog), the floor's plants
   // and what lives there
   ocean.calm(raft.aboard || vehicles.riding ? P.x : null, P.z); // (a boat under you: the waves keep out of its deck)

@@ -482,6 +482,23 @@ export function createMap(progress, getPlayer, extra = {}) {
       ctx.fillStyle = '#ffe08a'; ctx.fill();
       if (zoom >= 2) pinLabel(tt('Meeting camp'), sx, sy + r + 10, HUB_INK);
     }
+    // a sky event (skyEvents.js): its camp ringed in starlight, what and when beside it (always shown, like the camps)
+    const ev = extra.getSkyEvent ? extra.getSkyEvent() : null;
+    if (ev) {
+      const [sx, sy] = toScreen(ev.x, ev.z), on = ev.phase === 'on';
+      if (sx > -60 && sy > -60 && sx < w + 60 && sy < h + 60) {
+        const pulse = on ? 0.5 + 0.5 * Math.sin(performance.now() / 260) : 0;
+        ctx.beginPath(); ctx.arc(sx, sy, 15 + pulse * 4, 0, Math.PI * 2);
+        ctx.lineWidth = 2.5; ctx.strokeStyle = ev.kind === 'aurora' ? '#7dffc4' : '#cfe3ff'; ctx.setLineDash(on ? [] : [4, 3]); ctx.stroke(); ctx.setLineDash([]);
+        // a little star (meteors) or a curtain (aurora) above the ring
+        ctx.save(); ctx.translate(sx + 13, sy - 14); ctx.fillStyle = ev.kind === 'aurora' ? '#7dffc4' : '#ffffff';
+        if (ev.kind === 'aurora') { ctx.fillRect(-5, -4, 2.5, 8); ctx.fillRect(-1, -6, 2.5, 10); ctx.fillRect(3, -3, 2.5, 7); }
+        else { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? 2.6 : 6.5; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath(); ctx.fill(); }
+        ctx.restore();
+        pinLabel(ev.label, sx, sy - 26, ev.kind === 'aurora' ? '#1f7a58' : '#2b4a8a');
+        if (on) request(); // (keep it pulsing while the map is open)
+      }
+    }
     // mines and old ruins, charted land plainly and the dark with a hint
     drawLandmarks((cx - w / 2 / zoom) * CELL, (cx + w / 2 / zoom) * CELL,
       (cz - h / 2 / zoom) * CELL, (cz + h / 2 / zoom) * CELL, w, h, toScreen, p);

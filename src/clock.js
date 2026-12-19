@@ -19,6 +19,9 @@ export async function syncClock() {
   } catch { return false; }
 }
 
+/** 0..1 through the shared day at server time ms (no testing pins): the same for every player */
+export const dayFractionAt = (ms) => (((ms / 1000 / DAY_LENGTH + PHASE) % 1) + 1) % 1;
+
 /** milliseconds since the epoch, on the server's clock (this device's until the first sync) */
 export const serverNow = () => Date.now() + offset;
 

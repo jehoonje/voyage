@@ -367,6 +367,7 @@ export function createEnvironment(scene, startTime = 0.3) {
   const NOBIO = { desert: 0, jungle: 0, snow: 0, sea: 0, forest: 0, cold: 0 };
   const NOWX = { cover: 0.3, rain: 0, snow: 0, dust: 0, fog: 0, storm: 0, flash: 0, rainbow: 0 };
 
+  let eventAurora = 0; // 0..1: a forecast aurora over a meeting camp, by night (skyEvents.js), wherever it is
   function apply(camera, bio = NOBIO, wx = NOWX) {
     const a = (time - 0.25) * Math.PI * 2;
     const el = Math.sin(a) * 0.9 + 0.18; // sun height; the offset makes days longer than nights
@@ -447,7 +448,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     skyU.uCloudLit.value.setRGB(1, 0.99, 0.97).lerp(tmpC.setRGB(1, 0.74, 0.62), dusk * 0.8).multiplyScalar(mix(0.2, 1, day) * (1 - storm * 0.45));
     skyU.uCloudShade.value.setRGB(0.64, 0.68, 0.78).lerp(tmpC.setRGB(0.62, 0.45, 0.6), dusk * 0.6).multiplyScalar(mix(0.13, 1, day) * (1 - storm * 0.55) * (1 - grey * 0.25));
     skyU.uRainbow.value = wx.rainbow * day * (el > 0.05 && el < 0.6 ? 1 : 0);
-    skyU.uAurora.value = (1 - day) * bio.cold * (1 - grey);
+    skyU.uAurora.value = Math.max((1 - day) * bio.cold * (1 - grey), (1 - day) * eventAurora * (1 - grey * 0.6)); // (and a forecast aurora: skyEvents.js)
     skyU.uFlash.value = wx.flash;
 
     waterU.uDay.value = day;
@@ -474,6 +475,8 @@ export function createEnvironment(scene, startTime = 0.3) {
     get shadowBox() { const sl = slots[cur]; return sl.focus ? { focus: sl.focus, lx: sl.lx, ly: sl.ly, ext: EXT } : null; },
     /** 0..1: the lantern turned up, seeing further into the dark */
     setLamp(k) { lamp = k; },
+    /** 0..1: a forecast aurora here (skyEvents.js): shown by night whatever the land's cold */
+    setEventAurora(k) { eventAurora = k; },
     /** 0..1: how dark-skied the land here is (the salt flat): the Milky Way by night */
     setGalaxy(k) { galaxy = k; },
     /** 0..1: how much of a great view this is (wondersView.js) */
