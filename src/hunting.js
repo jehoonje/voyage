@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { sample, biome, WATER_LEVEL } from './world.js';
 import { zoneAt, HUNT_LVL } from './zones.js';
 import { meetingCamps } from './hubs.js';
+import { SEA_SPECIES } from './seaLife.js';
 import { t as tt } from './i18n.js';
 
 export const MAX_HP = 100;
@@ -330,7 +331,9 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
         const bits = [];
         for (const id of ['meat', 'hide', 'antler', 'crocHide', 'crocMeat', 'feather', 'seafood', 'sharkTooth']) if (got[id]) { if (progress.addItem(id, got[id])) bits.push(`${tt(onChange.itemName(id))} +${got[id]}`); else bits.push(tt('No room for the {item}', { item: tt(onChange.itemName(id)).toLowerCase() })); }
         progress.gain(got.xp);
-        progress.toast('Hunting', tt('{animal} dressed', { animal: tt(a.sp.name) }), `${bits.join(' · ')} · +${got.xp} XP`);
+        // a creature of the sea: its length kept, for the museum's records (museum.js)
+        const rec = SEA_SPECIES[a.kind] === a.sp && progress.logSea && a.len > 0 ? progress.logSea(a.kind, a.len) : null;
+        progress.toast('Hunting', tt('{animal} dressed', { animal: tt(a.sp.name) }), `${bits.join(' · ')} · +${got.xp} XP` + (rec && rec.record ? ` · ${tt('New record: {n} m', { n: a.len.toFixed(2) })}` : ''));
         onChange && onChange.refresh();
       },
     });
