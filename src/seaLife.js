@@ -352,6 +352,7 @@ export function createSeaLife(scene, models, ocean) {
       if (a.members) { const i = schools.indexOf(a); if (i >= 0) schools.splice(i, 1); live.delete(key); continue; }
       if (a.dead && !a.butchered && at - a.deadAt < 90000) continue;
       if (a.state === 'ashore' || a.state === 'toShore') continue; // (out on the beach: back in its own time)
+      if (a.kind === 'shark' && a.zone) continue; // (a dangerous water's sharks: theirs is the reach of their water, below)
       drop(a);
     }
     // the sharks of a dangerous water you are near
@@ -367,7 +368,7 @@ export function createSeaLife(scene, models, ocean) {
         if (a) live.set(key, a);
       }
     }
-    for (const a of list.slice()) if (a.kind === 'shark' && a.zone && !a.dead && Math.hypot(a.x - px, a.z - pz) > a.zone.r + 220) drop(a);
+    for (const a of list.slice()) if (a.kind === 'shark' && a.zone && (!a.dead || at - a.deadAt > 90000) && Math.hypot(a.x - px, a.z - pz) > a.zone.r + 220) drop(a);
   }
 
   /* ---------- school fish: boids (after the classic flocking rules, and oryn-dev's and the simulator's fish) ----------
@@ -576,10 +577,11 @@ export function createSeaLife(scene, models, ocean) {
       if (a.t > 4 + a.seed % 3) { a.state = 'charge'; a.t = 0; }
     } else if (a.state === 'charge') {
       steer(a, px, py, pz, dt, SHARK.charge, 2.6);
-      if (near < SHARK.reach) { ctx.onBite && ctx.onBite(SHARK.bite, a); a.state = 'back'; a.t = 0; a.yaw += Math.PI * 0.8; ocean && a.y > -1.5 && ocean.spray(a.x, 0.1, a.z, 10, 2.5); }
+      if (near < SHARK.reach) { ctx.onBite && ctx.onBite(SHARK.bite, a); a.state = 'back'; a.t = 0; a.away = a.yaw + Math.PI * (Math.random() < 0.5 ? 0.8 : -0.8); ocean && a.y > -1.5 && ocean.spray(a.x, 0.1, a.z, 10, 2.5); }
       if (a.t > 6) { a.state = 'stalk'; a.t = 0; }
     } else if (a.state === 'back') {
-      steer(a, a.x + Math.sin(a.yaw) * 8, a.y - 0.5, a.z + Math.cos(a.yaw) * 8, dt, SHARK.back, 1);
+      const w = a.away === undefined ? a.yaw : a.away; // off again: a hard turn away (swung round, not snapped round)
+      steer(a, a.x + Math.sin(w) * 8, a.y - 0.5, a.z + Math.cos(w) * 8, dt, SHARK.back, 3.2);
       if (a.t > 4) { a.state = 'stalk'; a.t = 0; }
     } else { // patrol the ring
       a.ang += dt * 0.08;
@@ -753,7 +755,8 @@ export function createSeaLife(scene, models, ocean) {
       return best ? { a: best, d: bd } : null;
     },
     /** ctx: { py, swimming, diving, atSea (in or on the sea), inSeaZone (the dangerous water you are in, or null),
-     *  harpoon (marks over what it may take), down, onBite(dmg, a), onNotice(a), onSting(a), night } */
+     *  harpoon (marks over what it may take), down, onBite(dmg, a), onNotice(a), onSting(a), night, markK (the marks'
+     *  size: less through the scope's glass) } */
     update(dt, now, px, pz, ctx, on) {
       dt = Math.min(dt, 0.1);
       group.visible = on || list.some((a) => a.state === 'ashore' || a.state === 'toShore' || a.state === 'toSea');
@@ -795,7 +798,8 @@ export function createSeaLife(scene, models, ocean) {
             const coming = a.sp.predator && (a.state === 'stalk' || a.state === 'charge');
             a.mark.position.set(a.x, a.y + a.len * 0.25 + 0.35 + Math.sin(now / 260 + a.seed) * 0.05, a.z);
             const k = coming ? 1.15 + Math.sin(now / 110) * 0.2 : a.sp.predator ? 0.9 : 0.65;
-            a.mark.scale.set(0.055 * k, 0.055 * k, 1);
+            const zk = ctx.markK || 1; // (through the harpoon's glass: as small on screen as without it, not three times over)
+            a.mark.scale.set(0.055 * k * zk, 0.055 * k * zk, 1);
             a.mark.material.opacity = coming ? 1 : a.sp.predator ? 0.8 : 0.6;
           }
         }
