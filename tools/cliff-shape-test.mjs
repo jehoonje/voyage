@@ -7,7 +7,18 @@
 //   node tools/cliff-shape-test.mjs
 import { readFileSync } from 'fs';
 const noop = () => {};
-globalThis.document = { createElement: () => ({ getContext: () => null, style: {} }), getElementById: () => null, addEventListener: noop };
+// (a stand-in page: the vegetation, which chunks.js brings in, paints its leaf textures on canvases)
+const ctx = new Proxy({}, {
+  get: (t, k) => (k === 'getImageData' || k === 'createImageData' ? (x, y, w, h) => ({ data: new Uint8ClampedArray((w || 1) * (h || 1) * 4), width: w, height: h })
+    : k === 'createLinearGradient' || k === 'createRadialGradient' || k === 'createPattern' ? () => ({ addColorStop: noop })
+    : k === 'measureText' ? () => ({ width: 10 }) : k in t ? t[k] : noop),
+  set: (t, k, v) => { t[k] = v; return true; },
+});
+const el = () => ({ getContext: () => ctx, width: 0, height: 0, style: {}, addEventListener: noop, appendChild: noop, setAttribute: noop, classList: { add: noop, remove: noop, toggle: noop } });
+globalThis.document = { createElement: el, getElementById: el, body: el(), documentElement: el(), addEventListener: noop, querySelector: () => null };
+globalThis.matchMedia = () => ({ matches: false, addEventListener: noop });
+globalThis.Request = class { constructor(u) { this.url = u; } };
+globalThis.fetch = () => new Promise(() => {});
 const { sample } = await import('../src/world.js');
 const { cliffPush, steepness, PUSH_MAX } = await import('../src/cliffShape.js');
 const { wonderClear, FALLS } = await import('../src/wonders.js');
@@ -56,5 +67,21 @@ ok('beds of rock by height, the same round every face', /vn\(vec2\(vWP\.y \* \.9
 ok('wet streaks down the faces', /float wst = /.test(tm));
 ok('moss on what faces up, not under snow, not in the desert', /float upF = .*land \* \(1\. - w\.w\)/.test(tm));
 ok('the texture\'s repeats broken, without mipmap seams', /textureGrad\(uCliff, uv \+ o1, dx, dy\)/.test(tm) && /tx \+= cliffAlb\(uvX\)/.test(tm));
+// one stands on the rock one sees: where the face is pushed, the ground under you is the drawn one (chunks.js groundAt)
+{
+  const { ChunkManager, CHUNK } = await import('../src/chunks.js');
+  const SEG = 32, STEP = CHUNK / SEG, nn = SEG + 1;
+  // a chunk whose ground is a slope y = 0.8 z (local), every point pushed 2 m along +z (out of the cliff)
+  const pos = new Float32Array(nn * nn * 3);
+  for (let j = 0; j < nn; j++) for (let i = 0; i < nn; i++) { const k = (j * nn + i) * 3; pos[k] = i * STEP; pos[k + 1] = 0.8 * j * STEP; pos[k + 2] = j * STEP + 2; }
+  const fake = { chunks: new Map([['0,0', { pushed: true, geo: { attributes: { position: { array: pos } } } }]]) };
+  const at = (x, z) => ChunkManager.prototype.groundAt.call(fake, x, z);
+  ok('on a pushed face, the ground under you is the drawn one', Math.abs(at(20, 20) - 0.8 * 18) < 1e-4 && Math.abs(at(7.3, 31.1) - 0.8 * 29.1) < 1e-4, `${at(20, 20)?.toFixed(3)} (drawn) vs ${(0.8 * 20).toFixed(1)} (sampled)`);
+  fake.chunks.get('0,0').pushed = false;
+  ok('...elsewhere none: the ground just as world.js samples it', at(20, 20) === null);
+  ok('...past a chunk that isn\'t built, none', ChunkManager.prototype.groundAt.call({ chunks: new Map() }, 5, 5) === null);
+  ok('the body stands on it (physics reads the drawn ground first)', /world\.groundAt \? world\.groundAt\(x, z\) : null; return g \?\? sample\(x, z\)\.h;/.test(src('physics.js')));
+}
+
 console.log(`\n${n - bad}/${n} passed`);
 process.exit(bad ? 1 : 0);

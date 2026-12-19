@@ -2,8 +2,7 @@
 // into a lumpy mass of old coral rock (ridged knobs a few metres across) and shows rock, not sand; rocky ground is
 // ridged; past 12 m the floor and its walls step down in ledges (terraced). The beaches and the shallows, and the
 // whole of the land, keep the height they had (the 1.1.1 apps and the homes stand on it). The land's cliffs and
-// steep banks wear a rock texture (from three sides, with its relief) and rock ledges are set into them, on steep
-// ground only, the same for everyone, the big ones solid. On the reefs: anemone beds (carpet anemones crowded
+// steep banks wear a rock texture (from three sides, with its relief); no rock pieces are stuck onto them. On the reefs: anemone beds (carpet anemones crowded
 // together, cream and gold and coral), no kelp in among the coral; kelp with real blades; the water bluer, paler
 // toward the light.
 //   node tools/reef-rock-test.mjs
@@ -16,8 +15,6 @@ const THREE = await import('three');
 const { sample, biome, splat, winterAt } = await import('../src/world.js');
 const { reefField, kelpField, anemoneField, REEF_AT, reefDepth } = await import('../src/seaFields.js');
 const SF = await import('../src/seaFlora.js');
-const { cliffRockSpots, cliffRockGeometries, CLIFF_GRID } = await import('../src/cliffRocks.js');
-const { KIT } = await import('../src/cliffKit.js');
 const S = await import('../src/seaShapes.js');
 let n = 0, bad = 0;
 const ok = (name, c, info = '') => { n++; if (!c) bad++; console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); };
@@ -80,57 +77,10 @@ ok('seaFlora reads the same fields as the ground', SF.reefField === reefField &&
   ok('the land\'s height code is untouched by the sea\'s (seaDeepen only where it was under a metre of water)', /const deepen = h < -1 \? seaDeepen\(x, z, h\) : 0;/.test(src('world.js')));
 }
 
-// 5. rock ledges on the land's cliffs
+// 5. no rock pieces stuck onto the land's cliffs (taken out: they jutted from the faces); the faces themselves are broken up
 {
-  const H = (x, z) => sample(x, z).h;
-  let all = [], chunks = 0, inWater = 0, flat = 0, winter = 0, snowyBad = 0;
-  for (let cx = -14; cx < 14; cx++) for (let cz = -14; cz < 14; cz++) {
-    const r = cliffRockSpots(cx, cz, 48, H, sample);
-    if (r.length) chunks++;
-    for (const o of r) {
-      if (o.ox < cx * 48 || o.ox >= cx * 48 + 48 || o.oz < cz * 48 || o.oz >= cz * 48 + 48 || Math.hypot(o.x - o.ox, o.z - o.oz) > 6) snowyBad++;
-      const h = H(o.ox, o.oz), g = Math.hypot(H(o.ox + 1.5, o.oz) - H(o.ox - 1.5, o.oz), H(o.ox, o.oz + 1.5) - H(o.ox, o.oz - 1.5)) / 3;
-      if (h < 1.5) inWater++;
-      if (g < 0.6) flat++;
-      if (winterAt(o.ox, o.oz) > 0.3) winter++;
-    }
-    all = all.concat(r);
-  }
-  ok('rock (the cliff kit) stands on the land\'s steep ground', all.length > 300 && chunks > 60, `${all.length} in ${chunks} of 784 chunks`);
-  ok('...never in the water or on the beach', inWater === 0, `${inWater}`);
-  ok('...only where it is steep', flat === 0, `${flat} on gentle ground`);
-  ok('...not under winter\'s snow', winter === 0);
-  ok('...each from its own chunk, a few metres from where it stands at most', snowyBad === 0);
-  ok('...its back sunk into the slope (the ground behind it higher than its middle)', all.filter((o) => { const dx = Math.sin(o.yaw), dz = Math.cos(o.yaw); return H(o.x - dx * o.sz * 0.9, o.z - dz * o.sz * 0.9) > o.y; }).length > all.length * 0.9);
-  ok('...every piece of the kit used', KIT.every((_, k) => all.some((o) => o.kind === k)));
-  ok('...2.5 to 9.5 m, mostly the smaller, the big ones solid', all.every((o) => o.s >= 2.5 && o.s <= 9.5) && all.filter((o) => o.s < 5).length > all.length * 0.5 && all.some((o) => o.solid) && all.every((o) => o.solid === o.s > 2.4));
-  const again = cliffRockSpots(3, -4, 48, H, sample), first = cliffRockSpots(3, -4, 48, H, sample);
-  ok('...the same for everyone', JSON.stringify(again) === JSON.stringify(first));
-  const desert = all.filter((o) => o.tint[0] > o.tint[2] * 1.6);
-  ok('...red sandstone in the desert, grey elsewhere', desert.length > 0 && desert.length < all.length, `${desert.length} red of ${all.length}`);
-  const geos = cliffRockGeometries();
-  let tris = 0, outward = true;
-  for (const g of geos) {
-    tris = Math.max(tris, g.index.count / 3);
-    const p = g.attributes.position.array, nn = g.attributes.normal.array, ix = g.index.array; let good = 0;
-    for (let t = 0; t < ix.length; t += 3) {
-      const a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3;
-      const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
-      if ((uy * vz - uz * vy) * nn[a] + (uz * vx - ux * vz) * nn[a + 1] + (ux * vy - uy * vx) * nn[a + 2] > 0) good++;
-    }
-    if (good < ix.length / 3 * 0.97) outward = false;
-  }
-  ok('the kit: six pieces, faces outward, light enough to set in by the dozen', geos.length === 6 && outward && tris < 4500, `${tris} tris at most`);
-  ok('...shaped (an overhang leaning out over its foot, a pillar taller than wide)', (() => {
-    const o = geos[0].attributes.position.array; let top = 0, foot = 0;
-    for (let i = 0; i < o.length; i += 3) { if (o[i + 1] > 0.3) top = Math.max(top, o[i + 2]); if (o[i + 1] < -0.3) foot = Math.max(foot, o[i + 2]); }
-    geos[2].computeBoundingBox(); const b = geos[2].boundingBox;
-    return top > foot && b.max.y - b.min.y > (b.max.x - b.min.x) * 1.5;
-  })());
   const ch = src('chunks.js');
-  ok('the chunks set them in, solid ones among the solids, let go with the plants', /cliffRockSpots\(cx, cz, CHUNK, H, sample\)/.test(ch) && /if \(r\.solid\) solids\.push/.test(ch) && /aFade/.test(ch.slice(ch.indexOf('cliffRockSpots(cx'))));
-  ok('...and their program is built ahead (warm)', /the cliff rocks' program too/.test(ch));
-  ok('CLIFF_GRID is a whole number of tries to a chunk', 48 % CLIFF_GRID === 0);
+  ok('no rock pieces set into the cliffs any more', !/cliffRock|cliffKit/.test(ch));
 }
 
 // 6. the rock texture

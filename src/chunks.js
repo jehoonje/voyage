@@ -4,7 +4,6 @@ import { hash2, vnoise } from './noise.js';
 import { sample, biome, groundColor, splat, weights, autumnAt, winterAt } from './world.js';
 import { wonderClear, floraGround } from './wonders.js';
 import { createTerrainMaterial } from './terrainMaterial.js';
-import { cliffRockSpots, cliffRockGeometries, cliffRockMaterial } from './cliffRocks.js';
 import { cliffPush, steepness } from './cliffShape.js';
 import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation, HUNT_THIN } from './vegetation.js';
 import { huntDepth } from './zones.js';
@@ -168,13 +167,7 @@ export class ChunkManager {
     group.add(ground);
     yield;
     const veg = { meshes: null, trees: null, solids: null };
-    // the ground's height between this chunk's grid points (its extra ring covers the edges): the cliff rocks read it
-    const H = (x, z) => {
-      const fx = Math.min(SEG + 1.999, Math.max(0, (x - x0) / STEP + 1)), fz = Math.min(SEG + 1.999, Math.max(0, (z - z0) / STEP + 1));
-      const a = Math.floor(fx), b = Math.floor(fz), tx = fx - a, tz = fz - b, i0 = b * W + a;
-      return (hg[i0] * (1 - tx) + hg[i0 + 1] * tx) * (1 - tz) + (hg[i0 + W] * (1 - tx) + hg[i0 + W + 1] * tx) * tz;
-    };
-    yield* this._vegetation(cx, cz, group, veg, H);
+    yield* this._vegetation(cx, cz, group, veg);
     const { meshes, trees, solids } = veg;
 
     this.scene.add(group);
@@ -187,10 +180,10 @@ export class ChunkManager {
     // made ahead of you (beyond the ring you see): kept out of sight until you get there
     const ahead = this._outside(cx, cz);
     if (ahead) group.visible = false;
-    this.chunks.set(cx + ',' + cz, { cx, cz, group, geo, sphere, box, meshes, trees, solids, ahead });
+    this.chunks.set(cx + ',' + cz, { cx, cz, group, geo, sphere, box, meshes, trees, solids, ahead, pushed: anySteep });
   }
 
-  *_vegetation(cx, cz, group, out, H = (x, z) => sample(x, z).h) {
+  *_vegetation(cx, cz, group, out) {
     const lists = {}, gn = CHUNK / VEG_GRID;
     for (let gj = 0; gj < gn; gj++) {
       for (let gi = 0; gi < gn; gi++) {
@@ -273,34 +266,6 @@ export class ChunkManager {
         }
       }
       yield;
-    }
-    // rock set into the cliffs (cliffRocks.js, the kit: cliffKit.js): one instanced mesh to each piece used here
-    const spots = cliffRockSpots(cx, cz, CHUNK, H, sample);
-    if (spots.length) {
-      const geos = cliffRockGeometries(), mat = cliffRockMaterial();
-      for (let v = 0; v < geos.length; v++) {
-        const mine = spots.filter((r) => r.kind === v);
-        if (!mine.length) continue;
-        const g = geos[v], geo = new THREE.BufferGeometry();
-        geo.setIndex(g.index);
-        for (const name in g.attributes) geo.setAttribute(name, g.attributes[name]);
-        geo.setAttribute('aFade', new THREE.InstancedBufferAttribute(new Float32Array(mine.length).fill(1), 1)); // (so it is let go as the plants are)
-        geo.boundingSphere = g.boundingSphere;
-        const im = new THREE.InstancedMesh(geo, mat, mine.length);
-        im.frustumCulled = false; im.userData.shadow = 'always'; im.castShadow = true; im.receiveShadow = true;
-        mine.forEach((r, q) => {
-          dummy.position.set(r.x, r.y, r.z);
-          dummy.rotation.set(r.tilt, r.yaw, r.roll, 'YXZ');
-          dummy.scale.set(r.sx, r.sy, r.sz);
-          dummy.updateMatrix();
-          im.setMatrixAt(q, dummy.matrix);
-          im.setColorAt(q, col.setRGB(r.tint[0], r.tint[1], r.tint[2]));
-          if (r.solid) solids.push({ x: r.x, z: r.z, r: r.s * 0.42, top: r.y + r.sy * 0.85 });
-        });
-        dummy.rotation.order = 'XYZ';
-        group.add(im);
-        meshes.push(im);
-      }
     }
     out.meshes = meshes; out.trees = trees; out.solids = solids;
   }
@@ -427,14 +392,6 @@ export class ChunkManager {
           g.add(im);
         }
       }
-      { // the cliff rocks' program too
-        const cg = cliffRockGeometries()[0], wrap = new THREE.BufferGeometry(); // (wrapped as a chunk does it: let go the same way)
-        wrap.setIndex(cg.index);
-        for (const name in cg.attributes) wrap.setAttribute(name, cg.attributes[name]);
-        const im = new THREE.InstancedMesh(wrap, cliffRockMaterial(), 1);
-        im.frustumCulled = false; im.castShadow = true; im.setMatrixAt(0, dummy.matrix); im.setColorAt(0, col);
-        g.add(im);
-      }
       this._warmGroup = g;
       const next = () => { this._warm = 2; this._warmFrames = 3; };
       compileFor(renderer, g, camera, this.scene, target).then(next, next);
@@ -452,6 +409,37 @@ export class ChunkManager {
   }
 
   /** solid colliders within ~4 m of (px,pz), written into out */
+  /**
+   * The ground's height as it is drawn here, where a cliff's face has been pushed sideways (cliffShape.js): the
+   * pushed triangles over (x, z), the highest of them. null where nothing is pushed (then the ground is just as
+   * world.js samples it) or the chunk isn't built. So one stands on the rock one sees, not inside it.
+   */
+  groundAt(x, z) {
+    let best = -Infinity;
+    const R = 4; // m: the most a face is pushed (PUSH_MAX), and a little over
+    const c0 = Math.floor((x - R) / CHUNK), c1 = Math.floor((x + R) / CHUNK), d0 = Math.floor((z - R) / CHUNK), d1 = Math.floor((z + R) / CHUNK);
+    for (let cz = d0; cz <= d1; cz++) for (let cx = c0; cx <= c1; cx++) {
+      const c = this.chunks.get(cx + ',' + cz);
+      if (!c || !c.pushed) continue;
+      const p = c.geo.attributes.position.array, n = SEG + 1, x0 = cx * CHUNK, z0 = cz * CHUNK;
+      const fi = Math.floor((x - x0) / STEP), fj = Math.floor((z - z0) / STEP);
+      for (let j = Math.max(0, fj - 3); j <= Math.min(SEG - 1, fj + 3); j++) for (let i = Math.max(0, fi - 3); i <= Math.min(SEG - 1, fi + 3); i++) {
+        const a = j * n + i, b = a + 1, cc = a + n, d = cc + 1;
+        for (let t = 0; t < 2; t++) {
+          const A = (t ? b : a) * 3, B = cc * 3, C = (t ? d : b) * 3; // (the grid's two triangles: a c b, b c d)
+          const ax = p[A], az = p[A + 2], bx = p[B] - ax, bz = p[B + 2] - az, ex = p[C] - ax, ez = p[C + 2] - az, px = x - ax, pz = z - az;
+          const den = bx * ez - ex * bz;
+          if (Math.abs(den) < 1e-9) continue;
+          const u = (px * ez - ex * pz) / den, v = (bx * pz - px * bz) / den;
+          if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
+          const y = p[A + 1] + u * (p[B + 1] - p[A + 1]) + v * (p[C + 1] - p[A + 1]);
+          if (y > best) best = y;
+        }
+      }
+    }
+    return best === -Infinity ? null : best;
+  }
+
   solidsNear(px, pz, out) {
     out.length = 0;
     const ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK);
