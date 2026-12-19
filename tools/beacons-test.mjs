@@ -78,5 +78,12 @@ ok('the map draws them, their links and the land round them (not your charted ce
 ok('stored and read through the world\'s db', /from\('beacons'\)\.upsert/.test(wdb) && /from\('beacons'\)\.select\('key,x,z,lit_name,lit_at,lit_by'\)/.test(wdb));
 for (const k of ['Beacon', 'Light the beacon', 'You lit the beacon', 'Already burning', 'Lit by {name}', '{n} beacons linked', '{n} beacons linked · +{xp} XP']) if (!ko.includes(`'${k}':`)) ok(`Korean for "${k}"`, false);
 ok('every word in Korean', true);
+
+// the fire seen whatever the camera's angle
+ok('the flame is drawn in front of its bowl\'s rim and logs (never hidden by them)', B.FLAME_PUSH > 0.85 + 0.1 && /uPush: \{ value: FLAME_PUSH \}/.test(src('src/beacons.js')));
+ok('...but never past the camera itself', /min\(uPush, length\(mv\.xyz\) \* \.5\)/.test(src('src/beacons.js')));
+ok('close by, its glow stays on round the flame (a trunk in the way never hides the fire altogether)', B.glowAlpha(5) > 0.4 && B.glowAlpha(25) > 0.5 && B.glowAlpha(100) > B.glowAlpha(5) && B.glowLift(5) < 3.2);
+ok('far off, the glow sits over the trees round it', B.glowLift(400) > 4.4 && B.glowAlpha(3000) > 0.1);
+ok(`the hilltop round a beacon is kept open wider (${B.CLEAR} m)`, B.CLEAR >= 15);
 console.log(`\n${n - bad}/${n} passed`);
 process.exit(bad ? 1 : 0);

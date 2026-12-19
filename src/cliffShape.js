@@ -7,7 +7,7 @@
 // ~52°), little on what one might still climb; a few metres at most. The same for everyone (a function of the place alone).
 import { hash2 } from './noise.js';
 import { wonderClear } from './wonders.js';
-import { pitFade } from './world.js';
+import { pitFade, sample } from './world.js';
 
 const sst = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const h3 = (i, j, k) => hash2(i * 7 + k * 131, j * 13 - k * 71);
@@ -29,6 +29,18 @@ function ridged(x, y, z) {
 /** how steep (0..1) ground of this slope (rise over run) counts as a face to break up */
 export const steepness = (slope) => sst(0.7, 1.3, slope);
 export const PUSH_MAX = 3.6; // m: the most a face is pushed out or drawn in
+
+/** slope (rise over run) from which nothing grows or lies (chunks.js): a little under where the faces start to move */
+export const CLIFF_FLORA = 0.62;
+/**
+ * Is (x, z) on a cliff's face (h: its ground height, if known)? There the face is pushed out and drawn in, so a rock,
+ * a cactus or a tree set on the ground's height would hang off it or sink into it: none are put there.
+ */
+export function onCliff(x, z, h = sample(x, z).h) {
+  if (h < 1.5) return false; // (the shore: never pushed)
+  const e = 1.5, gx = (sample(x + e, z).h - sample(x - e, z).h) / (2 * e), gz = (sample(x, z + e).h - sample(x, z - e).h) / (2 * e);
+  return Math.hypot(gx, gz) > CLIFF_FLORA;
+}
 
 /**
  * How far (m, + out into the open air, − into the rock) the face at (x, y, z) is pushed, sideways along the slope's
