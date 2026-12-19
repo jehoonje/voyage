@@ -24,6 +24,8 @@ export const jumpReach = (jumpH = 1, flash = false) => (JUMP_V * JUMP_V * jumpH 
 const h = (x, z) => sample(x, z).h;
 
 export function createPhysics(world, fires) {
+  // the ground as drawn: where a cliff's face is pushed sideways (cliffShape.js) one stands on the rock one sees
+  const h = (x, z) => { const g = world.groundAt ? world.groundAt(x, z) : null; return g ?? sample(x, z).h; };
   const solids = [];
   let hulls = null; // () => [{x, z, r}]: raft hulls you walk into but cannot stand on
   let statics = null; // () => [{x, z, r, top}]: fixed walls (mine walls, door posts)
