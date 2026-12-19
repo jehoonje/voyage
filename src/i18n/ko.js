@@ -1049,4 +1049,7 @@ export default {
   'Anglerfish': '아귀', 'Jellyfish': '해파리', 'Cuttlefish': '갑오징어', 'Pufferfish': '복어', 'Cowfish': '뿔복', 'Sea slug': '갯민숭달팽이',
   'Sea cucumber': '해삼', 'Nautilus': '앵무조개', 'Parrotfish': '비늘돔', 'Wrasse': '놀래기', 'Angelfish': '엔젤피시', 'Grouper': '능성어',
   'Shark Deep': '상어 심해', 'Hammerhead Reach': '귀상어 해역', 'Grey Fin Waters': '회색 지느러미 바다', 'Bluewater Drop': '푸른 절벽 바다', 'Jaws Shoal': '이빨 여울', 'Riptide Deep': '이안류 심해',
+  // beacons (beacons.js)
+  'Beacon': '봉화대', 'Light the beacon': '봉화 올리기', 'You lit the beacon': '봉화를 올렸어요', 'Already burning': '이미 타오르고 있어요',
+  'Lit by {name}': '{name} 님이 올린 봉화', '{n} beacons linked': '봉화 {n}개가 이어졌어요', '{n} beacons linked · +{xp} XP': '봉화 {n}개가 이어졌어요 · +{xp} XP',
 };

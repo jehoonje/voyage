@@ -172,6 +172,27 @@ export function createWorldDB({ offline = false } = {}) {
         return n ? { first: false, name: n } : null;
       } catch { return null; }
     },
+    /* ---- beacons (beacons.js): lit for a day, for everyone ---- */
+    /** every beacon lit in the last day: [{ key, x, z, name, at, mine }] (null if it couldn't be asked) */
+    async loadBeacons(hours = 24) {
+      if (offline) return null;
+      try {
+        const since = new Date(serverNow() - hours * 3600e3).toISOString();
+        const { data, error } = await supabase.from('beacons').select('key,x,z,lit_name,lit_at,lit_by').gt('lit_at', since).limit(800);
+        if (error) return null;
+        return (data || []).map((r) => ({ key: r.key, x: r.x, z: r.z, name: r.lit_name, at: Date.parse(r.lit_at), mine: !!store.uid && r.lit_by === store.uid }));
+      } catch { return null; }
+    },
+    /** light one: { ok: true }, or { ok: false, name, at } if it is burning (someone was first), or { ok: false } */
+    async lightBeacon(site, name) {
+      if (!canWrite()) return { ok: false };
+      try {
+        const { error } = await supabase.from('beacons').upsert({ key: site.key, x: site.x, z: site.z, lit_name: String(name || '').slice(0, 24) || 'Explorer' }, { onConflict: 'key' });
+        if (!error) return { ok: true };
+        const { data } = await supabase.from('beacons').select('lit_name,lit_at').eq('key', site.key).maybeSingle();
+        return data ? { ok: false, name: data.lit_name, at: Date.parse(data.lit_at) } : { ok: false };
+      } catch { return { ok: false }; }
+    },
     /** who found a region first (cached), for the map and the place label */
     firstOf(region) { return firstCache.get(region) || null; },
     now: serverNow,

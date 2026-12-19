@@ -421,9 +421,45 @@ export function createMap(progress, getPlayer, extra = {}) {
         ctx.fillRect(w / 2 + (i - cx) * zoom, h / 2 + (j - cz) * zoom, sz, sz);
       }
     }
+    // the land round lit beacons (beacons.js): drawn in for everyone, though not your own charted land (no XP)
+    const bc = extra.getBeacons ? extra.getBeacons() : null;
+    if (bc && bc.lit.length && !revealAll) {
+      const step = zoom < 1 ? Math.ceil(2 / zoom) : 1, rr = Math.ceil(bc.reveal / CELL), sz = zoom * step + 0.6;
+      for (const b of bc.lit) {
+        const bi = Math.floor(b.x / CELL), bj = Math.floor(b.z / CELL);
+        if (bi + rr < i0 || bi - rr > i1 || bj + rr < j0 || bj - rr > j1) continue;
+        for (let j = bj - rr; j <= bj + rr; j += step) for (let i = bi - rr; i <= bi + rr; i += step) {
+          if ((i - bi) * (i - bi) + (j - bj) * (j - bj) > rr * rr || i < i0 || i > i1 || j < j0 || j > j1) continue;
+          const k = i + ',' + j;
+          if (step === 1 && st.cells.has(k)) continue;
+          ctx.fillStyle = cellColor(i, j, k);
+          ctx.fillRect(w / 2 + (i - cx) * zoom, h / 2 + (j - cz) * zoom, sz, sz);
+        }
+      }
+    }
     const toScreen = (x, z) => [w / 2 + (x / CELL - cx) * zoom, h / 2 + (z / CELL - cz) * zoom];
     const p = getPlayer();
     marks.length = 0;
+    // beacons: the links between lit ones (a line of fire), the lit ones as flames, the unlit near you as grey stones
+    if (bc) {
+      ctx.save(); ctx.lineWidth = 2.2; ctx.strokeStyle = 'rgba(255,150,60,.85)'; ctx.setLineDash([7, 5]);
+      for (const [ax, az, bx, bz] of bc.links) { const [x1, y1] = toScreen(ax, az), [x2, y2] = toScreen(bx, bz); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+      ctx.restore();
+      for (const b of bc.unlit) {
+        if (!charted(b.x, b.z)) continue; // (only where you have been: a beacon is found by going there)
+        const [sx, sy] = toScreen(b.x, b.z);
+        if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) continue;
+        ctx.beginPath(); ctx.moveTo(sx - 5, sy + 5); ctx.lineTo(sx + 5, sy + 5); ctx.lineTo(sx + 3, sy - 3); ctx.lineTo(sx - 3, sy - 3); ctx.closePath();
+        ctx.fillStyle = '#8d8478'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#2a2622'; ctx.stroke();
+      }
+      for (const b of bc.lit) {
+        const [sx, sy] = toScreen(b.x, b.z);
+        if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) continue;
+        ctx.beginPath(); ctx.arc(sx, sy, 7.5, 0, Math.PI * 2); ctx.fillStyle = '#3a2418'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#ffb060'; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(sx, sy - 5.5); ctx.quadraticCurveTo(sx + 4.2, sy, sx, sy + 4); ctx.quadraticCurveTo(sx - 4.2, sy, sx, sy - 5.5); ctx.fillStyle = '#ff8a2a'; ctx.fill();
+        if (zoom >= 3 && b.name) pinLabel(b.name, sx, sy + 17, '#8a3a10');
+      }
+    }
     // signs: small posts
     for (const sg of (extra.getSigns ? extra.getSigns() : [])) {
       const [sx, sy] = toScreen(sg.x, sg.z);
