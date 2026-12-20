@@ -12,7 +12,7 @@ import { windTime } from './wind.js';
 // a ride parting the grass (the buggy's driver's seat): radius in metres around the player, 0 = off; one for every field
 const PART = { value: 0 };
 import { natureTextures, blades, silverGrass, fallenLeaves } from './textures.js';
-import { meetingCamps } from './hubs.js';
+import { campsNear } from './hubs.js';
 import { walkAt } from './walks.js';
 import { models } from './glb.js';
 
@@ -198,10 +198,9 @@ const fernDrift = (x, z, salt = 0) => sstep(0.45, 0.75, vnoise(x * 0.05 + 3 + sa
 const FLOWER_DENSITY = { meadow: 0.55, forest: 0.08, jungle: 0.2, mountain: 0.18 };
 
 /* a meeting camp's clearing: trampled flat around its fire (short tufts at the edge, bare in the middle) */
-let camps = null;
 function trampled(x, z) {
-  if (!camps) camps = meetingCamps();
-  for (const c of camps) { const d = (c.x - x) ** 2 + (c.z - z) ** 2; if (d < 100) return d < 30 ? 0 : 0.35; }
+  // (the four camps and the ones every 10 km: hubs.js)
+  for (const c of campsNear(x, z, 11)) { const d = (c.x - x) ** 2 + (c.z - z) ** 2; if (d < 100) return d < 30 ? 0 : 0.35; }
   return 1;
 }
 

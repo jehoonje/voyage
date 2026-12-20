@@ -546,6 +546,8 @@ export default {
   'Add friends in Settings › Friends': '설정 › 친구에서 친구를 추가하세요',
   'Travel to a meeting camp?': '광장으로 이동할까요?',
   'You will leave this place and arrive at the busiest meeting camp.': '지금 있는 곳을 떠나 사람이 가장 많은 광장으로 이동해요.',
+  'The nearest one · {d}': '가장 가까운 광장 · {d}',
+  'You will leave this place and arrive at the nearest meeting camp.': '지금 있는 곳을 떠나 가장 가까운 광장으로 이동해요.',
   'Travel to {name}?': '{name}님에게 이동할까요?',
   'You will leave this place and arrive next to {name}.': '지금 있는 곳을 떠나 {name}님 옆으로 이동해요.',
   'Meeting camp': '광장',

@@ -5,7 +5,7 @@
 // predators there will come for you.
 import { sample, biome } from './world.js';
 import { hash2 } from './noise.js';
-import { meetingCamps } from './hubs.js';
+import { campsNear } from './hubs.js';
 import { swampField } from './swamp.js';
 
 export const HUNT_LVL = 6;
@@ -31,11 +31,11 @@ export function zoneOf(i, j) {
     const x = (i + 0.5) * ZONE_GRID + (hash2(i * 13 - 1, j * 5 + 9) - 0.5) * (ZONE_GRID - 2 * MARGIN);
     const zz = (j + 0.5) * ZONE_GRID + (hash2(i * 3 + 17, j * 19 - 4) - 0.5) * (ZONE_GRID - 2 * MARGIN);
     const r = 170 + hash2(i - 8, j + 21) * 130;
-    if (land(x, zz, r) && meetingCamps().every((h) => Math.hypot(h.x - x, h.z - zz) > PLAZA_CLEAR + r)) {
+    if (land(x, zz, r) && !campsNear(x, zz, PLAZA_CLEAR + r).length) {
       z = { key, x, z: zz, r, name: NAMES[Math.floor(hash2(i + 41, j - 3) * NAMES.length)] };
     } else if (swampField(x, zz) > 0 && boggy(x, zz, r * 0.8)) {
       z = { key, x, z: zz, r: r * 0.8, kind: 'swamp', name: SWAMP_NAMES[Math.floor(hash2(i + 41, j - 3) * SWAMP_NAMES.length)] };
-    } else if (deep(x, zz, r * 0.75) && meetingCamps().every((h) => Math.hypot(h.x - x, h.z - zz) > SEA_CLEAR + r)) {
+    } else if (deep(x, zz, r * 0.75) && !campsNear(x, zz, SEA_CLEAR + r).length) {
       z = { key, x, z: zz, r: r * 0.75, kind: 'sea', name: SEA_NAMES[Math.floor(hash2(i + 41, j - 3) * SEA_NAMES.length)] };
     }
   }
