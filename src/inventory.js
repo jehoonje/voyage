@@ -151,6 +151,7 @@ export function createInventory(progress, opts = {}) {
     const lines = [
       ['Mines found', p.minesFound ? p.minesFound() : 0, 'Timbered tunnels in the mountains, with ore in the walls'],
       ['Altars opened', p.ruinsFound ? p.ruinsFound() : 0, 'Runes touched in the order the marks show'],
+      ['Relics found', Object.values(p.relics || {}).reduce((a, n) => a + n, 0), 'Out of an altar · give them to the museum'],
       ['Rides unlocked', [2, 4, 6].filter((l) => (p.state.lvl || 1) >= l).length, 'Scooter, buggy, hovercraft'],
       ['Gear made', p.state.craft ? Object.keys(p.state.craft).length : 0, 'Pickaxe, lantern, boots, compass, rifle'],
       ['Fish recorded', Object.values(p.state.codex || {}).filter((c) => c && c.n).length, 'In your field guide'],

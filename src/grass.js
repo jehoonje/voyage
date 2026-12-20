@@ -13,6 +13,7 @@ import { windTime } from './wind.js';
 const PART = { value: 0 };
 import { natureTextures, blades, silverGrass, fallenLeaves } from './textures.js';
 import { meetingCamps } from './hubs.js';
+import { museumClear } from './museum.js';
 import { walkAt } from './walks.js';
 import { models } from './glb.js';
 
@@ -200,6 +201,7 @@ const FLOWER_DENSITY = { meadow: 0.55, forest: 0.08, jungle: 0.2, mountain: 0.18
 /* a meeting camp's clearing: trampled flat around its fire (short tufts at the edge, bare in the middle) */
 let camps = null;
 function trampled(x, z) {
+  if (museumClear(x, z)) return 0; // (the museum's ground: no grass through its floor: museum.js)
   if (!camps) camps = meetingCamps();
   for (const c of camps) { const d = (c.x - x) ** 2 + (c.z - z) ** 2; if (d < 100) return d < 30 ? 0 : 0.35; }
   return 1;
