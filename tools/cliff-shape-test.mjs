@@ -83,5 +83,25 @@ ok('the texture\'s repeats broken, without mipmap seams', /textureGrad\(uCliff, 
   ok('the body stands on it (physics reads the drawn ground first)', /world\.groundAt \? world\.groundAt\(x, z\) : null; return g \?\? sample\(x, z\)\.h;/.test(src('physics.js')));
 }
 
+
+// nothing grows or lies on a cliff's face (its face is pushed out and drawn in there): no rock, no cactus hanging off it
+{
+  const { onCliff, CLIFF_FLORA } = await import('../src/cliffShape.js');
+  const { hash2 } = await import('../src/noise.js');
+  ok('the filmed mesa face (a cactus stood on it) counts as cliff', onCliff(-1007, 539));
+  ok('...and the faces start being pushed a little past where things stop growing', CLIFF_FLORA < 0.7 && steepness(CLIFF_FLORA) === 0);
+  let flat = 0, all = 0, shore = 0, nShore = 0;
+  for (let i = 0; i < 4000; i++) {
+    const x = (hash2(i, 3) - 0.5) * 6000, z = (hash2(i, 7) - 0.5) * 6000, s = sample(x, z);
+    const e = 1.5, sl = Math.hypot((sample(x + e, z).h - sample(x - e, z).h) / (2 * e), (sample(x, z + e).h - sample(x, z - e).h) / (2 * e));
+    if (s.h >= 1.5 && sl < 0.3) { all++; if (!onCliff(x, z)) flat++; }
+    if (s.h < 1.5) { nShore++; if (!onCliff(x, z)) shore++; }
+  }
+  ok(`gentle ground keeps all its plants and rocks (${flat}/${all})`, all > 100 && flat === all);
+  ok(`the shore and the water never count (${shore}/${nShore})`, shore === nShore);
+  const ch = src('chunks.js');
+  ok('chunks.js puts no vegetation on a cliff face', /if \(onCliff\(x, z, s\.h\)\) continue;/.test(ch) && ch.indexOf('onCliff(x, z, s.h)') < ch.indexOf("(lists[t] || (lists[t] = [])).push("));
+}
+
 console.log(`\n${n - bad}/${n} passed`);
 process.exit(bad ? 1 : 0);
