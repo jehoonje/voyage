@@ -31,7 +31,7 @@ export const FISH_IDS = Object.keys(FISH);
 export const SEA_IDS = [...LAY.sea.hung, ...LAY.sea.plinths].map((s) => s.kind);
 const H = LAY.hall, W = LAY.walls, PO = LAY.podium, ST = LAY.steps, FL = LAY.floor;
 const NEAR = 140; // m: built (and its records read) this close
-const RELIC_SCALE = 1.7; // the relics are shown a little larger than life, so they read from across the hall
+const RELIC_SCALE = 2.4; // the relics (small things) are shown larger than life, so they read from across the hall
 const LOCAL_KEY = 'echo-museum-local';
 
 /* ---------- where it stands: by the first meeting camp, on the levelest ground round it, facing the camp's fire ---------- */
@@ -120,6 +120,28 @@ export function museumFloor(x, z) {
   }
   return null;
 }
+/** the roof's slabs over (x, z): [{ under, top }] (world y) */
+export function museumRoofs(x, z) {
+  const s = museumSite();
+  if (!s || Math.abs(x - s.x) > 30 || Math.abs(z - s.z) > 30) return [];
+  const p = toLocal(s, x, z), out = [], y = s.y, under = y + H.ceiling;
+  const L0 = LAY.skylight, lx0 = L0.x0 - 0.45, lx1 = L0.x1 + 0.45, lz0 = L0.z0 - 0.45, lz1 = L0.z1 + 0.45;
+  const inBox = (x0, x1, z0, z1) => p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1;
+  if (inBox(W.x0 - 0.4, W.x1 + 0.4, W.z0 - 0.4, W.z1 + 0.4)) {
+    const edge = Math.min(p.x - (W.x0 - 0.4), W.x1 + 0.4 - p.x, p.z - (W.z0 - 0.4), W.z1 + 0.4 - p.z);
+    if (edge < 0.7) out.push({ under, top: y + W.top + 1.25 }); // the parapet round it
+    else if (inBox(lx0, lx1, lz0, lz1)) out.push({ under, top: y + W.top + 1.9 }); // the lantern (on its glass eaves)
+    else out.push({ under, top: y + W.top + 0.27 }); // the deck
+  }
+  // the portico's gable: its slopes, from the eaves up to the ridge
+  const xa = LAY.columns.x[0] - 1.0, xb = LAY.columns.x[LAY.columns.x.length - 1] + 1.0, zf = LAY.columns.z + LAY.columns.r * 1.6 + 0.3;
+  if (p.x > xa - 0.3 && p.x < xb + 0.3 && p.z > W.z1 - 3.4 && p.z < zf) {
+    const half = (xb - xa) / 2 + 0.35, eave = y + W.top + 0.05, ridge = 2.4;
+    out.push({ under: y + W.top - 1.3, top: eave + ridge * Math.max(0, 1 - Math.abs(p.x) / half) + 0.15 });
+  }
+  return out;
+}
+
 /** inside the hall (its walls round you)? */
 export function inMuseum(x, z, s = museumSite()) {
   if (!s) return false;
@@ -203,7 +225,7 @@ export function createMuseum({ scene, P, models = null, seaModels, progress, db,
   let letters = []; // [{ id, from, note, name, at, mine }]
   const shown = { fish: new Map(), sea: new Map(), relic: new Map(), letters: [] };
   const anchors = []; // [{ x, z (world), key, what () → [title, line] }]: walk close to read one
-  let near = null, told = '', waitSea = false, waitRelics = false, seaShown = false, seaCheck = 0;
+  let near = null, told = '', wasIn = false, waitSea = false, waitRelics = false, seaShown = false, seaCheck = 0;
 
   /* ----- the local stand-in for the db (testing, offline) ----- */
   const local = {
@@ -356,7 +378,8 @@ export function createMuseum({ scene, P, models = null, seaModels, progress, db,
   /* ----- solid: the podium's edge, the walls, the columns and the fittings, as circles ----- */
   let solids = [];
   function makeSolids(s) {
-    const out = [], top = s.floorY, wallTop = s.y + W.top + 1;
+    // (the walls and columns stop under the roof's deck: up there you walk over them)
+    const out = [], top = s.floorY, wallTop = s.y + W.top - 0.1, colTop = s.y + W.top - 1.3;
     const put = (lx, lz, r, t) => { const p = toWorld(s, lx, lz); out.push({ x: p.x, z: p.z, r, top: t }); };
     const line = (x0, z0, x1, z1, r, t, skip = () => false) => {
       const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / (r * 1.2)));
@@ -374,7 +397,7 @@ export function createMuseum({ scene, P, models = null, seaModels, progress, db,
     line(W.x0 + t, (W.z0 + H.z0) / 2, W.x1 - t, (W.z0 + H.z0) / 2, t, wallTop);
     line((W.x0 + H.x0) / 2, W.z0, (W.x0 + H.x0) / 2, W.z1, t, wallTop);
     line((W.x1 + H.x1) / 2, W.z0, (W.x1 + H.x1) / 2, W.z1, t, wallTop);
-    for (const x of LAY.columns.x) put(x, LAY.columns.z, LAY.columns.r + 0.1, wallTop);
+    for (const x of LAY.columns.x) put(x, LAY.columns.z, LAY.columns.r + 0.1, colTop);
     // the fittings
     for (const x of LAY.relics.x) for (const z of LAY.relics.z) put(x, z, LAY.relics.w / 2 + 0.06, s.y + LAY.relics.top + LAY.relics.glass);
     for (const p of LAY.sea.plinths) put(p.x, p.z, LAY.sea.plinth.w / 2 + 0.1, s.y + FL + LAY.sea.plinth.h);
@@ -480,6 +503,13 @@ export function createMuseum({ scene, P, models = null, seaModels, progress, db,
     get atDesk() {
       const d = deskAt(); return !!d && built && Math.hypot(P.x - d.x, P.z - d.z) < 1.7 && Math.abs(P.y - museumSite().floorY) < 1.2;
     },
+    /** in the museum (its hall, its porch or its steps), on its floor: the give button shows, wherever you stand */
+    get here() {
+      const s = museumSite(); if (!s || !built || Math.abs(P.x - s.x) > 30 || Math.abs(P.z - s.z) > 30) return false;
+      const f = museumFloor(P.x, P.z); return f !== null && Math.abs(P.y - f) < 1.2;
+    },
+    /** how many things you could give now (bigger fish, a relic it hasn't got, a letter not yet hung) */
+    get giveCount() { return canGive() ? offers().filter((o) => o.can).length : 0; },
     colliders() {
       const s = museumSite();
       if (!s || Math.hypot(P.x - s.x, P.z - s.z) > 45) return [];
@@ -487,10 +517,13 @@ export function createMuseum({ scene, P, models = null, seaModels, progress, db,
       return solids;
     },
     floorAt: museumFloor,
+    /** the roof, as slabs to stand on (physics.js setRoofs): the deck, its parapet, the lantern, the portico's gable.
+     *  There is no way up built in (a glider, a grapple, a climb): whoever gets there stands */
+    roofsAt(x, z) { return museumRoofs(x, z); },
     /** the hall's ceiling over (x, z) (world y), or Infinity: a jump stops under it */
     ceilingAt(x, z) { const s = museumSite(); return s && inMuseum(x, z, s) ? s.y + H.ceiling - 0.05 : Infinity; },
     /** the camera, standing in the hall, stays under its ceiling */
-    roomCeil(x, z) { const s = museumSite(); return s && inMuseum(x, z, s) ? s.y + H.ceiling - 0.45 : Infinity; },
+    roomCeil(x, z) { const s = museumSite(); return s && inMuseum(x, z, s) && P.y < s.y + H.ceiling ? s.y + H.ceiling - 0.45 : Infinity; },
     /** how far back the camera may stand: inside, short of the walls; outside, short of them too */
     cameraMax(px, pz, ox, oz) {
       const s = museumSite();
@@ -498,6 +531,7 @@ export function createMuseum({ scene, P, models = null, seaModels, progress, db,
       const p = toLocal(s, px, pz), c = Math.cos(s.face), n = Math.sin(s.face);
       const dx = ox * c - oz * n, dz = ox * n + oz * c; // the camera's way back, in the hall's frame
       const inside = inMuseum(px, pz, s);
+      if (inside && P.y > s.y + H.ceiling) return Infinity; // (up on the roof: the open sky round you)
       if (inside) { // out to the first wall
         let t = Infinity;
         if (dx > 1e-4) t = Math.min(t, (H.x1 - 0.35 - p.x) / dx); else if (dx < -1e-4) t = Math.min(t, (H.x0 + 0.35 - p.x) / dx);
@@ -514,8 +548,8 @@ export function createMuseum({ scene, P, models = null, seaModels, progress, db,
       }
       return tf >= tn && tn > 0 ? Math.max(1.2, tn - 0.2) : Infinity;
     },
-    /** P is inside the hall */
-    get inside() { return inMuseum(P.x, P.z); },
+    /** P is inside the hall (under its ceiling: up on the roof is outside) */
+    get inside() { const m = museumSite(); return !!m && inMuseum(P.x, P.z, m) && P.y < m.y + H.ceiling; },
     update(dt) {
       const s = museumSite();
       if (!s) return;
@@ -534,6 +568,12 @@ export function createMuseum({ scene, P, models = null, seaModels, progress, db,
         let bd = Infinity;
         for (const a of anchors) { const q = Math.hypot(P.x - a.x, P.z - a.z); if (q < (a.r || 1.5) && q < bd) { bd = q; near = a; } }
       }
+      const inNow = built && inMuseum(P.x, P.z, s) && P.y < s.y + H.ceiling;
+      if (inNow && !wasIn) {
+        const k = canGive() ? offers().filter((o) => o.can).length : 0;
+        progress.toast('Museum', tt('Welcome to the museum'), k ? tt('You have {n} things to give · the button below', { n: k }) : tt('Bring fish, sea creatures, relics or letters to give'));
+      }
+      wasIn = inNow;
       if (near && told !== near.key) { told = near.key; const [t, x] = near.what(); progress.toast('Museum', t, x); }
       if (!near) told = '';
     },

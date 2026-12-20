@@ -18,7 +18,7 @@
 # and ambient occlusion baked into vertex colours (materials end in _vc; glb.js keeps them); the hall's own
 # materials end in _in_vc, which the game lights from within (the room is roofed, so the sun's shadow covers it).
 #
-# The relics: twelve small things in clay, bronze, gold, jade, silver, stone and bone, each its own node relic_<id>,
+# The relics: twelve small, odd, endearing things (a chipped mug, one sock, a rubber duck, a loaf-shaped cat...), each its own node relic_<id>,
 # standing on y = 0 at its real size.
 import sys, os, math, random, json
 import numpy as np
@@ -216,62 +216,12 @@ def tex_glass_in():
     col = srgb('dbe9f2') * (0.9 + 0.1 * yy)[..., None]
     return to_image('glassIn', col)
 
-def tex_terracotta():
-    """the amphora: red clay, a black band round its belly with a meander, bands at the neck and foot (u round, v up)"""
-    W, H = 512, 512
-    vv, uu = np.mgrid[0:H, 0:W].astype(float); vv /= H; uu /= W
-    col = srgb('b9643a') * (0.85 + 0.25 * fbm(H, W, 16, 16, 3, 111))[..., None]
-    blk = srgb('26201c') * (0.9 + 0.2 * fbm(H, W, 32, 32, 2, 113))[..., None]
-    band = (vv > 0.42) & (vv < 0.62)
-    # the meander inside the band: a Greek key in light clay
-    gu = (uu * 16) % 1; gv = (vv - 0.42) / 0.2
-    key = ((gv > 0.15) & (gv < 0.25)) | ((gv > 0.75) & (gv < 0.85) & (gu > 0.15)) | ((gu > 0.1) & (gu < 0.2) & (gv > 0.15) & (gv < 0.85)) \
-        | ((gu > 0.8) & (gu < 0.9) & (gv > 0.35) & (gv < 0.85)) | ((gv > 0.35) & (gv < 0.45) & (gu > 0.4) & (gu < 0.9)) | ((gu > 0.4) & (gu < 0.5) & (gv > 0.35) & (gv < 0.65))
-    m = band & ~key
-    col[m] = blk[m]
-    for a, b in ((0.86, 0.9), (0.12, 0.16), (0.68, 0.7), (0.36, 0.38)):
-        mm = (vv > a) & (vv < b); col[mm] = blk[mm]
-    wear = fbm(H, W, 24, 24, 3, 117) > 0.7
-    col[wear] = col[wear] * 0.6 + srgb('c98a64') * 0.4
-    return to_image('terracotta', col)
-
-def tex_tablet():
-    """a stone tablet's face: carved runes in rows (dark grooves, lit lower lips)"""
-    N = 512
-    rs = np.random.RandomState(121)
-    col = srgb('8b867c') * (0.85 + 0.25 * fbm(N, N, 24, 24, 3, 123))[..., None]
-    img = np.zeros((N, N))
-    for r in range(6):
-        y = 60 + r * 72
-        x = 50
-        while x < N - 70:
-            # a rune: two or three strokes
-            for _ in range(rs.randint(2, 4)):
-                x0, y0 = x + rs.randint(0, 30), y + rs.randint(0, 40)
-                x1, y1 = x + rs.randint(0, 30), y + rs.randint(10, 50)
-                n = 40
-                for t in np.linspace(0, 1, n):
-                    px, py = int(x0 + (x1 - x0) * t), int(y0 + (y1 - y0) * t)
-                    img[max(0, py - 3):py + 3, max(0, px - 3):px + 3] = 1
-            x += 52
-    col[img > 0] *= 0.45
-    lip = np.roll(img, 4, axis=0) - img > 0
-    col[lip] *= 1.25
-    return to_image('tablet', col)
-
 def tex_bone():
     N = 256
     col = srgb('e2d6b8') * (0.85 + 0.2 * fbm(N, N, 32, 8, 3, 131))[..., None]
     crack = veins(N, 133, 5, 12, 0.03)
     col *= (1 - 0.35 * crack)[..., None]
     return to_image('bone', col)
-
-def tex_jade():
-    N = 256
-    f = fbm(N, N, 8, 8, 4, 141)
-    col = srgb('4f8f63') * (0.7 + 0.6 * f)[..., None]
-    col += (veins(N, 143, 4, 8, 0.08) * 0.25)[..., None] * srgb('cfe6cf')
-    return to_image('jade', col)
 
 def tex_stone_dark():
     N = 256
@@ -873,19 +823,60 @@ def museum():
     return objs + [gout, gin]
 
 # ================================================================ the relics
+def tex_knit():
+    """a hand-knitted sock: stripes of red and cream, the stitches' little V rows"""
+    N = 256
+    yy, xx = np.mgrid[0:N, 0:N].astype(float)
+    band = ((yy // 32) % 3 == 0)
+    col = np.where(band[..., None], srgb('efe3c8')[None, None, :], srgb('b3383a')[None, None, :]).astype(float)
+    v = np.abs(((xx / 8) % 1) - 0.5) * 2 + ((yy / 8) % 1) * 0.6
+    col *= (0.82 + 0.25 * np.clip(1 - np.abs(v - 0.8), 0, 1))[..., None]
+    col *= (0.9 + 0.12 * fbm(N, N, 16, 16, 2, 301))[..., None]
+    return to_image('knit', col)
+
+def tex_glaze():
+    """the mug: a teal glaze pooled darker, a name scratched through it to the clay"""
+    N = 256
+    col = srgb('3f8f8a') * (0.8 + 0.35 * fbm(N, N, 8, 8, 4, 311))[..., None]
+    yy, xx = np.mgrid[0:N, 0:N].astype(float)
+    # scratched letters: a few strokes in clay colour across the middle
+    rs = np.random.RandomState(313)
+    for k in range(7):
+        x0 = 60 + k * 20 + rs.randint(-3, 3)
+        for t in np.linspace(0, 1, 30):
+            px, py = int(x0 + rs.uniform(-1, 1) + t * rs.choice([-8, 0, 8])), int(110 + t * 34)
+            col[max(0, py - 2):py + 2, max(0, px - 2):px + 2] = srgb('c49a6c')
+    return to_image('glaze', col)
+
+def tex_clay():
+    N = 256
+    return to_image('clay', srgb('b97b55') * (0.85 + 0.25 * fbm(N, N, 24, 24, 3, 321))[..., None])
+
+def tex_pebble():
+    N = 256
+    col = srgb('9a958b') * (0.82 + 0.3 * fbm(N, N, 12, 12, 4, 331))[..., None]
+    col *= (1 - 0.25 * veins(N, 333, 3, 10, 0.04))[..., None]
+    return to_image('pebble', col)
+
 def relic_materials():
-    defmat('terracotta', 'terracotta_vc', tex_terracotta(), tile=1.0)
-    defmat('gold', 'gold_vc', tex_metal('gold', 'd8a83a', None, 201), tile=0.2)
-    defmat('goldDark', 'goldDark_vc', tex_metal('goldDark', 'a4781f', None, 203), tile=0.2)
-    defmat('relBronze', 'relbronze_vc', tex_metal('relBronze', '8a6532', '5f9a83', 205), tile=0.25)
-    defmat('silver', 'silver_vc', tex_metal('silver', 'b4b7bd', None, 207), tile=0.2)
-    defmat('jade', 'jade_vc', tex_jade(), tile=0.15)
-    defmat('tablet', 'tablet_vc', tex_tablet(), tile=0.4)
-    defmat('stoneDark', 'stonedark_vc', tex_stone_dark(), tile=0.3)
+    defmat('glaze', 'glaze_vc', tex_glaze(), tile=0.12)
+    defmat('knit', 'knit_vc', tex_knit(), tile=0.1)
+    defmat('clay', 'clay_vc', tex_clay(), tile=0.2)
+    defmat('pebble', 'pebble_vc', tex_pebble(), tile=0.15)
     defmat('bone', 'bone_vc', tex_bone(), tile=0.2)
-    defmat('ruby', 'ruby_vc', None, (0.62, 0.06, 0.09))
-    defmat('sapphire', 'sapphire_vc', None, (0.1, 0.22, 0.6))
+    defmat('gold', 'gold_vc', tex_metal('gold', 'd8a83a', None, 201), tile=0.2)
+    defmat('relBronze', 'relbronze_vc', tex_metal('relBronze', '9a7540', '6f9e86', 205), tile=0.25)
+    defmat('stoneDark', 'stonedark_vc', tex_stone_dark(), tile=0.3)
+    defmat('acorn', 'acorn_vc', tex_metal('acorn', '9a6232', None, 207), tile=0.1)
+    defmat('acornCap', 'acorncap_vc', tex_metal('acornCap', '6e5236', None, 209), tile=0.05)
+    defmat('yellow', 'yellow_vc', None, (0.98, 0.82, 0.18))
+    defmat('orange', 'orange_vc', None, (0.95, 0.47, 0.12))
+    defmat('carrot', 'carrot_vc', tex_metal('carrot', 'e8772a', None, 211), tile=0.1)
+    defmat('green', 'green_vc', None, (0.33, 0.55, 0.22))
+    defmat('white', 'white_vc', None, (0.95, 0.94, 0.9))
     defmat('black', 'black_vc', None, (0.05, 0.045, 0.04))
+    defmat('pink', 'pink_vc', None, (0.93, 0.6, 0.62))
+    defmat('velvet', 'cushion_vc', tex_velvet(), tile=0.2)
     defmat('wood', 'stand_vc', tex_walnut(), tile=0.5)
 
 def uv_lathe(obj, vscale):
@@ -918,209 +909,155 @@ def tube(me, pts, r, m, seg=10):
 def stand(me, w=0.14, h=0.02):
     me.take(bm_box((0, h / 2, 0), (w, h, w * 0.7), 0.004), 'wood')
 
+def blob(me, c, r, m, seg=20, ring=14, rot=None):
+    """an ellipsoid (radii r = (x, y, z), y up) at c"""
+    bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=seg, v_segments=ring, radius=1.0)
+    for v in bm.verts:
+        q = Vector((v.co.x * r[0], v.co.z * r[1], v.co.y * r[2]))
+        if rot is not None: q = rot @ q
+        v.co = q + Vector(c)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me.take(bm, m, True)
+
 def relics():
+    """twelve small, odd, endearing things the ancients left behind (relics.js: their names)"""
     relic_materials()
     out = []
-    def done(name, me, lathe=None):
-        o = make_object(name, me)
-        if lathe: uv_lathe(o, lathe)
-        out.append(o)
-    # amphora: 45 cm of red clay, black-figure bands, two handles
+    def done(name, me):
+        out.append(make_object(name, me))
+    # a chipped mug: teal glaze, a name scratched in it, a handle, a bite out of its rim
     me = Mesh()
-    prof = [(0.0, 0.0), (0.045, 0.0), (0.05, 0.015), (0.035, 0.03), (0.06, 0.06), (0.12, 0.13), (0.148, 0.2), (0.145, 0.25), (0.125, 0.31), (0.08, 0.35),
-            (0.05, 0.37), (0.045, 0.41), (0.062, 0.43), (0.064, 0.445), (0.05, 0.45), (0.04, 0.44)]
-    me.take(bm_lathe(prof, 36, cap_top=False), 'terracotta', True)
-    for s in (-1, 1):
-        tube(me, [(s * 0.045, 0.415, 0), (s * 0.1, 0.43, 0), (s * 0.13, 0.4, 0), (s * 0.125, 0.34, 0), (s * 0.11, 0.315, 0)], 0.011, 'terracotta')
-    done('relic_amphora', me, lathe=0.45)
-    # coins: a little heap of gold, rims raised, one on edge against them
+    prof = [(0.0, 0.0), (0.04, 0.0), (0.042, 0.004), (0.043, 0.09), (0.046, 0.095), (0.04, 0.096), (0.038, 0.012), (0.0, 0.012)]
+    me.take(bm_lathe(prof, 32, cap_top=False), 'glaze', True)
+    tube(me, [(0.042, 0.075, 0), (0.06, 0.074, 0), (0.07, 0.055, 0), (0.064, 0.032, 0), (0.042, 0.026, 0)], 0.006, 'glaze')
+    blob(me, (-0.03, 0.095, 0.03), (0.012, 0.01, 0.012), 'clay')  # (the chip, bare clay)
+    done('relic_mug', me)
+    # one hand-knitted sock: a striped leg, a heel, a foot
     me = Mesh()
-    for i, (x, z, y, tilt) in enumerate(((0, 0, 0, 0), (0.012, -0.006, 0.006, 0.05), (-0.03, 0.025, 0, 0.02), (0.035, 0.03, 0.0, -0.04), (0.01, 0.0, 0.012, 0.03))):
-        q = bm_lathe([(0, 0), (0.032, 0), (0.034, 0.002), (0.034, 0.005), (0.03, 0.006), (0.026, 0.0045), (0, 0.0045)], 28, (0, 0, 0))
-        bm_transform(q, Matrix.Rotation(tilt, 3, 'X'))
-        for v in q.verts: v.co += Vector((x, y, z))
-        me.take(q, 'gold', True)
-    q = bm_lathe([(0, 0), (0.034, 0), (0.034, 0.006), (0, 0.006)], 28, (0, 0, 0))
-    bm_transform(q, Matrix.Rotation(math.radians(80), 3, 'X'))
-    for v in q.verts: v.co += Vector((-0.005, 0.034, -0.035))
-    me.take(q, 'goldDark', True)
-    stand(me, 0.16, 0.012)
-    done('relic_coins', me)
-    # rune tablet: a slab of grey stone, runes cut in rows, on a little easel
+    pts = [(0, 0.17, 0), (0, 0.12, 0), (0, 0.07, 0), (0, 0.04, 0.0), (0.01, 0.022, 0.02), (0.012, 0.02, 0.06), (0.01, 0.022, 0.1), (0.005, 0.025, 0.125)]
+    tube(me, pts, 0.03, 'knit', seg=14)
+    blob(me, (0.006, 0.025, 0.13), (0.03, 0.025, 0.02), 'knit')
+    me.take(bm_lathe([(0.031, 0.165), (0.034, 0.17), (0.034, 0.185), (0.031, 0.19)], 14, (0, 0, 0), cap_bottom=False, cap_top=False), 'knit', True)
+    me.v = [(x, y - 0.002, z - 0.04) for (x, y, z) in me.v]  # (standing, its foot out in front)
+    done('relic_sock', me)
+    # a spork: spoon and fork in one, in old bronze
     me = Mesh()
-    q = bm_box((0, 0, 0), (0.28, 0.36, 0.05), 0.008)
-    bm_transform(q, Matrix.Rotation(math.radians(-12), 3, 'X'))
-    for v in q.verts: v.co += Vector((0, 0.19, 0))
-    me.take(q, 'tablet')
-    me.take(bm_box((0, 0.01, 0.06), (0.3, 0.02, 0.08), 0.004), 'wood')
-    done('relic_tablet', me)
-    # bone flute: a hollow bone with its finger holes, lying on a cradle
-    me = Mesh()
-    q = bm_lathe([(0.017, 0), (0.019, 0.01), (0.016, 0.06), (0.015, 0.2), (0.018, 0.24), (0.02, 0.25)], 14, (0, 0, 0))
-    bm_transform(q, Matrix.Rotation(math.radians(90), 3, 'Z'))
-    for v in q.verts: v.co += Vector((0.125, 0.04, 0))
-    me.take(q, 'bone', True)
-    for k in range(5):
-        me.take(bm_lathe([(0.006, 0), (0.006, 0.004)], 8, (-0.06 + k * 0.035, 0.057, 0)), 'black')
-    for x in (-0.07, 0.07):
-        me.take(bm_box((x, 0.012, 0), (0.03, 0.024, 0.05), 0.004), 'wood')
-    done('relic_flute', me)
-    # bronze mirror: a disc on a stand, polished face, a boss and a raised rim
-    me = Mesh()
-    q = bm_lathe([(0, 0), (0.12, 0), (0.125, 0.004), (0.125, 0.012), (0.115, 0.014), (0.11, 0.008), (0.03, 0.008), (0.022, 0.018), (0, 0.022)], 40, (0, 0, 0))
-    bm_transform(q, Matrix.Rotation(math.radians(-80), 3, 'X'))
-    for v in q.verts: v.co += Vector((0, 0.15, 0))
+    q = bm_lathe([(0.0, 0.0), (0.03, 0.002), (0.034, 0.01), (0.03, 0.016), (0.0, 0.014)], 20)
+    bm_transform(q, Matrix(((1, 0, 0), (0, 1, 0), (0, 0, 1.35))))
+    for v in q.verts: v.co += Vector((0, 0.006, 0.05))
     me.take(q, 'relBronze', True)
-    me.take(bm_box((0, 0.012, 0.01), (0.12, 0.024, 0.07), 0.004), 'wood')
-    done('relic_mirror', me)
-    # bronze dagger: a leaf blade with its midrib, a crossguard, a bound grip, a round pommel
+    for k in (-1, 0, 1):
+        me.take(bm_box((k * 0.016, 0.017, 0.092), (0.006, 0.004, 0.022), 0.0015), 'relBronze')
+    me.take(bm_box((0, 0.006, -0.04), (0.012, 0.004, 0.13), 0.002), 'relBronze')
+    done('relic_spork', me)
+    # a pebble someone gave a smile: two dot eyes, a curved grin cut in
     me = Mesh()
-    bm = bmesh.new()
+    blob(me, (0, 0.035, 0), (0.06, 0.035, 0.045), 'pebble', 24, 16)
+    for sx in (-1, 1):
+        blob(me, (sx * 0.016, 0.06, 0.03), (0.005, 0.005, 0.004), 'black', 8, 6)
+    for k in range(9):
+        t = (k / 8 - 0.5) * 2.0
+        blob(me, (t * 0.02, 0.046 - 0.008 * (1 - t * t), 0.04), (0.0035, 0.003, 0.004), 'black', 6, 5)
+    done('relic_smile', me)
+    # a die with a six on every face
+    me = Mesh()
+    sz = 0.05
+    me.take(bm_box((0, sz / 2, 0), (sz, sz, sz), 0.007, 3), 'bone')
+    six = [(-1, -1), (-1, 0), (-1, 1), (1, -1), (1, 0), (1, 1)]
+    for ax in range(3):
+        for sgn in (-1, 1):
+            for a, b in six:
+                p = [0.0, 0.0, 0.0]; p[ax] = sgn * sz / 2
+                o = [(ax + 1) % 3, (ax + 2) % 3]; p[o[0]] = a * 0.013; p[o[1]] = b * 0.011
+                r = [0.0045, 0.0045, 0.0045]; r[ax] = 0.0015
+                blob(me, (p[0], p[1] + sz / 2, p[2]), (r[0], r[1], r[2]), 'black', 8, 6)
+    done('relic_dice', me)
+    # a clay tablet with a puppy's paw prints running across it
+    me = Mesh()
+    me.take(bm_box((0, 0.015, 0), (0.24, 0.03, 0.16), 0.008, 2), 'clay')
+    for (px, pz, a) in ((-0.07, 0.035, 0.2), (0.02, -0.03, 0.1), (0.09, 0.035, 0.2)):
+        blob(me, (px, 0.03, pz), (0.017, 0.003, 0.014), 'stoneDark', 10, 6)
+        for k, (dx, dz) in enumerate(((-0.019, -0.016), (-0.007, -0.025), (0.007, -0.025), (0.019, -0.016))):
+            blob(me, (px + dx, 0.03, pz + dz), (0.006, 0.003, 0.007), 'stoneDark', 8, 6)
+    done('relic_paw', me)
+    # a little clay penguin: an egg of a body, a white belly, a beak, flippers
+    me = Mesh()
+    blob(me, (0, 0.05, 0), (0.035, 0.05, 0.032), 'stoneDark', 20, 14)
+    blob(me, (0, 0.045, 0.012), (0.027, 0.04, 0.024), 'white', 16, 12)
+    blob(me, (0, 0.108, 0), (0.026, 0.024, 0.025), 'stoneDark', 16, 12)
+    blob(me, (0, 0.104, 0.028), (0.007, 0.005, 0.012), 'orange', 8, 6)
+    for sx in (-1, 1):
+        blob(me, (sx * 0.011, 0.114, 0.021), (0.004, 0.004, 0.003), 'white', 6, 5)
+        blob(me, (sx * 0.037, 0.055, 0.0), (0.006, 0.028, 0.014), 'stoneDark', 8, 6, rot=Matrix.Rotation(sx * 0.3, 3, 'Z'))
+        blob(me, (sx * 0.013, 0.004, 0.02), (0.01, 0.004, 0.014), 'orange', 8, 6)
+    done('relic_penguin', me)
+    # a snail's shell, gilded: a tube winding out round itself, wider each turn
+    me = Mesh()
     pts = []
-    for i, t in enumerate(np.linspace(0, 1, 9)):
-        wv = 0.022 * (1 - t ** 1.6) * (1 + 0.25 * math.sin(t * math.pi)); th = 0.004 * (1 - t) + 0.001
-        x = 0.02 + t * 0.2
-        pts.append([bm.verts.new((x, 0.0, -wv)), bm.verts.new((x, th, 0)), bm.verts.new((x, 0.0, wv)), bm.verts.new((x, -th, 0))])
-    for i in range(len(pts) - 1):
-        for j in range(4):
-            try: bm.faces.new((pts[i][j], pts[i][(j + 1) % 4], pts[i + 1][(j + 1) % 4], pts[i + 1][j]))
-            except ValueError: pass
-    bm.faces.new(pts[0][::-1])
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    me.take(bm, 'relBronze')
-    me.take(bm_box((0.015, 0, 0), (0.014, 0.014, 0.075), 0.004), 'gold')
-    q = bm_lathe([(0.009, 0), (0.0095, 0.05), (0.008, 0.08)], 12, (0, 0, 0)); bm_transform(q, Matrix.Rotation(math.radians(90), 3, 'Z'))
-    for v in q.verts: v.co += Vector((0.008, 0, 0))
-    me.take(q, 'relBronze', True)
-    me.take(bm_lathe([(0, -0.012), (0.012, -0.008), (0.014, 0), (0.012, 0.008), (0, 0.012)], 14, (-0.082, 0, 0)), 'gold', True)
-    # (it lies flat already: the blade's thin side up) — lifted onto a cradle
-    me.v = [(x - 0.06, y + 0.03, z) for (x, y, z) in me.v]
-    for x in (-0.09, 0.05):
-        me.take(bm_box((x, 0.008, 0), (0.03, 0.016, 0.06), 0.003), 'wood')
-    done('relic_dagger', me)
-    # jade disc: a bi, upright in a stand
-    me = Mesh()
-    q = bm_lathe([(0.03, -0.006), (0.09, -0.006), (0.093, 0), (0.09, 0.006), (0.03, 0.006), (0.028, 0)], 40, (0, 0, 0))
-    bm_transform(q, Matrix.Rotation(math.radians(90), 3, 'X'))
-    for v in q.verts: v.co += Vector((0, 0.115, 0))
-    me.take(q, 'jade', True)
-    me.take(bm_box((0, 0.012, 0), (0.1, 0.024, 0.05), 0.004), 'wood')
-    done('relic_jade', me)
-    # stone idol: a squat seated figure, its features cut in
-    me = Mesh()
-    me.take(bm_box((0, 0.025, 0), (0.13, 0.05, 0.11), 0.01), 'stoneDark')
-    me.take(bm_lathe([(0.055, 0.05), (0.06, 0.09), (0.05, 0.16), (0.035, 0.19), (0.0, 0.19)], 16), 'stoneDark', True)
-    me.take(bm_lathe([(0.0, 0.185), (0.032, 0.19), (0.04, 0.22), (0.036, 0.255), (0.02, 0.27), (0.0, 0.272)], 16), 'stoneDark', True)
-    for s in (-1, 1):
-        me.take(bm_box((s * 0.055, 0.12, 0.02), (0.022, 0.07, 0.03), 0.006), 'stoneDark')
-        me.take(bm_box((s * 0.014, 0.232, 0.034), (0.012, 0.006, 0.006)), 'black')
-    me.take(bm_box((0, 0.212, 0.036), (0.016, 0.004, 0.006)), 'black')
-    done('relic_idol', me)
-    # silver chalice
-    me = Mesh()
-    me.take(bm_lathe([(0, 0), (0.06, 0), (0.062, 0.006), (0.045, 0.02), (0.014, 0.04), (0.012, 0.08), (0.024, 0.09), (0.012, 0.1), (0.016, 0.115),
-                      (0.05, 0.135), (0.066, 0.17), (0.07, 0.21), (0.066, 0.212), (0.062, 0.175), (0.045, 0.14), (0.0, 0.13)], 32, cap_top=False), 'silver', True)
-    for k in range(6):
-        a = k / 6 * 2 * math.pi
-        me.take(bm_lathe([(0, -0.006), (0.006, 0), (0, 0.006)], 8, (math.cos(a) * 0.068, 0.19, math.sin(a) * 0.068)), 'ruby' if k % 2 else 'sapphire', True)
-    done('relic_chalice', me)
-    # brass astrolabe: the mater's ring, its plate, the rete's bars, a hanging ring, on a stand
-    me = Mesh()
-    def ring_bm(R, r, seg=36, tseg=8):
-        bm = bmesh.new(); rings = []
-        for i in range(seg):
-            a = i / seg * 2 * math.pi
-            c = Vector((math.cos(a) * R, math.sin(a) * R, 0)); u = Vector((math.cos(a), math.sin(a), 0)); w = Vector((0, 0, 1))
-            rings.append([bm.verts.new(c + (u * math.cos(t) + w * math.sin(t)) * r) for t in np.linspace(0, 2 * math.pi, tseg, endpoint=False)])
-        for i in range(seg):
-            for j in range(tseg):
-                bm.faces.new((rings[i][j], rings[(i + 1) % seg][j], rings[(i + 1) % seg][(j + 1) % tseg], rings[i][(j + 1) % tseg]))
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        return bm
-    cy0 = 0.16
-    for bm_, m in ((ring_bm(0.1, 0.009), 'gold'), (ring_bm(0.074, 0.004), 'goldDark'), (ring_bm(0.04, 0.003), 'goldDark')):
-        for v in bm_.verts: v.co = Vector((v.co.x, v.co.y + cy0, v.co.z))
-        me.take(bm_, m, True)
-    q = bm_lathe([(0, -0.002), (0.095, -0.002), (0.095, 0.002), (0, 0.002)], 36); bm_transform(q, Matrix.Rotation(math.radians(90), 3, 'X'))
-    for v in q.verts: v.co += Vector((0, cy0, -0.004))
-    me.take(q, 'relBronze', True)
-    for k in range(4):
-        q = bm_box((0, 0, 0), (0.19, 0.006, 0.004)); bm_transform(q, Matrix.Rotation(k * math.pi / 4, 3, 'Z'))
-        for v in q.verts: v.co += Vector((0, cy0, 0.006))
-        me.take(q, 'gold')
-    r2 = ring_bm(0.018, 0.004, 16, 6); bm_transform(r2, Matrix.Rotation(math.radians(90), 3, 'Y'))
-    for v in r2.verts: v.co += Vector((0, cy0 + 0.118, 0))
-    me.take(r2, 'gold', True)
-    me.take(bm_box((0, cy0 + 0.103, 0), (0.02, 0.02, 0.012), 0.003), 'gold')
-    me.take(bm_box((0, 0.012, 0), (0.16, 0.024, 0.06), 0.004), 'wood')
-    me.take(bm_box((0, 0.04, 0), (0.03, 0.04, 0.03), 0.004), 'wood')
-    done('relic_astrolabe', me)
-    # golden mask: a face beaten in gold over a heightfield (brow, almond eyes cut through, the nose's ridge, cheeks,
-    # closed lips), its edge turned back, on a tilted stand
-    me = Mesh()
-    sst = lambda a_, b_, x: (lambda t: t * t * (3 - 2 * t))(min(1, max(0, (x - a_) / (b_ - a_))))
-    def depth(u, v):
-        d = 0.42 * math.sqrt(max(0.0, 1 - (u / 0.86) ** 2)) + 0.1 * (1 - v * v)
-        nw = 0.06 + 0.07 * sst(0.25, -0.35, v)
-        d += 0.26 * math.exp(-(u / nw) ** 2) * sst(0.32, 0.18, v) * sst(-0.42, -0.3, v)
-        d += 0.06 * math.exp(-(u / 0.1) ** 2 - ((v + 0.33) / 0.06) ** 2)
-        d += 0.09 * math.exp(-((v - 0.33) / 0.07) ** 2) * sst(0.62, 0.4, abs(u))
-        d -= 0.11 * math.exp(-((abs(u) - 0.3) / 0.17) ** 2 - ((v - 0.16) / 0.1) ** 2)
-        d += 0.06 * math.exp(-((abs(u) - 0.4) / 0.16) ** 2 - ((v + 0.12) / 0.16) ** 2)
-        d += 0.07 * math.exp(-(u / 0.2) ** 2 - ((v + 0.56) / 0.07) ** 2)
-        d -= 0.045 * math.exp(-(u / 0.17) ** 2 - ((v + 0.56) / 0.012) ** 2)
-        d += 0.05 * math.exp(-(u / 0.22) ** 2 - ((v + 0.85) / 0.09) ** 2)
-        return d
-    def half(v): return 0.74 * math.sqrt(max(0.0, 1 - ((v - 0.1) / 1.02) ** 2)) * (0.8 + 0.2 * sst(-1, 0.2, v))
-    bm = bmesh.new(); NU, NV = 44, 56; grid = {}
-    for j in range(NV + 1):
-        v = -0.92 + j / NV * 1.94
-        for i in range(NU + 1):
-            u = -1 + i / NU * 2
-            hw = half(v)
-            if abs(u) > hw: continue
-            grid[i, j] = bm.verts.new((u * 0.09, v * 0.11, depth(u, v) * 0.1))
-    def eye(u, v): return ((abs(u) - 0.3) / 0.14) ** 2 + ((v - 0.15 + 0.02 * (abs(u) - 0.3) / 0.14) / 0.04) ** 2 < 1
-    for j in range(NV):
-        for i in range(NU):
-            q = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
-            if not all(k in grid for k in q): continue
-            uc, vc_ = -1 + (i + 0.5) / NU * 2, -0.92 + (j + 0.5) / NV * 1.94
-            if eye(uc, vc_): continue
-            bm.faces.new([grid[k] for k in q])
-    bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=0.004)
+    for k in range(60):
+        t = k / 59; a = t * 2.6 * 2 * math.pi; rr = 0.004 + 0.032 * t
+        pts.append((math.cos(a) * rr * 1.0, 0.04 + math.sin(a) * rr, -0.008 * (1 - t)))
+    bm = bmesh.new(); rings = []
+    for i, p_ in enumerate(pts):
+        p_ = Vector(p_); d = (Vector(pts[min(i + 1, 59)]) - Vector(pts[max(i - 1, 0)])).normalized()
+        u = d.cross(Vector((0, 0, 1))).normalized(); w = d.cross(u).normalized(); tr = 0.002 + 0.016 * (i / 59)
+        rings.append([bm.verts.new(p_ + (u * math.cos(t_) + w * math.sin(t_)) * tr) for t_ in np.linspace(0, 2 * math.pi, 12, endpoint=False)])
+    for i in range(len(rings) - 1):
+        for j in range(12): bm.faces.new((rings[i][j], rings[i][(j + 1) % 12], rings[i + 1][(j + 1) % 12], rings[i + 1][j]))
+    bm.faces.new(rings[-1][::-1])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm_transform(bm, Matrix.Rotation(math.radians(-10), 3, 'X'))
-    for v in bm.verts: v.co += Vector((0, 0.15, 0.0))
     me.take(bm, 'gold', True)
-    me.take(bm_box((0, 0.012, -0.02), (0.12, 0.024, 0.08), 0.004), 'wood')
-    me.take(bm_box((0, 0.09, -0.035), (0.02, 0.15, 0.02), 0.003), 'wood')
-    done('relic_mask', me)
-    # sun crown: a band of gold, rays round its top, set with rubies and sapphires
+    me.take(bm_box((0, 0.003, 0), (0.09, 0.006, 0.05), 0.002), 'wood')
+    done('relic_snail', me)
+    # a rubber duck: why it was in a ruin, nobody knows
     me = Mesh()
-    me.take(bm_lathe([(0.085, 0), (0.088, 0.004), (0.088, 0.05), (0.085, 0.055), (0.08, 0.055), (0.08, 0.0)], 40, cap_bottom=False, cap_top=False), 'gold', True)
-    for k in range(10):
-        a = k / 10 * 2 * math.pi; ca, sa = math.cos(a), math.sin(a)
-        h = 0.07 if k % 2 == 0 else 0.045
-        q = bm_prism([(-0.014, 0), (0.014, 0), (0.0, h)], -0.003, 0.003)
-        bm_transform(q, Matrix.Rotation(-a + math.pi / 2, 3, 'Y'))
-        for v in q.verts: v.co += Vector((ca * 0.086, 0.052, sa * 0.086))
-        me.take(q, 'gold')
-        if k % 2 == 0:
-            me.take(bm_lathe([(0, -0.006), (0.007, 0), (0, 0.006)], 8, (ca * 0.09, 0.028, sa * 0.09)), 'ruby' if k % 4 == 0 else 'sapphire', True)
-            me.take(bm_lathe([(0, -0.004), (0.004, 0), (0, 0.004)], 6, (ca * 0.092, 0.052 + h * 0.7, sa * 0.092)), 'ruby', True)
-    done('relic_crown', me)
+    blob(me, (0, 0.035, 0), (0.05, 0.034, 0.038), 'yellow', 24, 16)
+    blob(me, (0.035, 0.072, 0), (0.026, 0.026, 0.026), 'yellow', 20, 14)
+    blob(me, (0.063, 0.068, 0), (0.014, 0.005, 0.011), 'orange', 10, 8)
+    blob(me, (-0.048, 0.05, 0), (0.012, 0.014, 0.008), 'yellow', 10, 8, rot=Matrix.Rotation(0.6, 3, 'Z'))
+    for sz_ in (-1, 1):
+        blob(me, (0.048, 0.08, sz_ * 0.016), (0.004, 0.005, 0.003), 'black', 6, 5)
+        blob(me, (0.0, 0.045, sz_ * 0.037), (0.024, 0.012, 0.004), 'yellow', 10, 8, rot=Matrix.Rotation(-0.25, 3, 'Z'))
+    done('relic_duck', me)
+    # a cat carved in stone, curled like a loaf of bread: paws tucked, ears up, its tail round its side
+    me = Mesh()
+    me.take(bm_box((0, 0.033, 0), (0.12, 0.066, 0.08), 0.028, 4), 'pebble')
+    blob(me, (0.055, 0.075, 0), (0.032, 0.03, 0.036), 'pebble', 20, 14)
+    for sz_ in (-1, 1):
+        q = bm_lathe([(0.016, 0.0), (0.0, 0.03)], 4, (0, 0, 0), a0=math.pi / 4)  # (an ear: a little four-sided cone)
+        bm_transform(q, Matrix.Rotation(-sz_ * 0.35, 3, 'X') @ Matrix(((0.55, 0, 0), (0, 1, 0), (0, 0, 1))))
+        for v in q.verts: v.co += Vector((0.055, 0.092, sz_ * 0.02))
+        me.take(q, 'pebble')
+        blob(me, (0.085, 0.08, sz_ * 0.012), (0.002, 0.0015, 0.006), 'black', 6, 5)  # (eyes shut: two little lines)
+    blob(me, (0.088, 0.07, 0), (0.003, 0.003, 0.004), 'pink', 6, 5)
+    tube(me, [(-0.055, 0.012, -0.03), (-0.04, 0.008, -0.045), (0.0, 0.008, -0.048), (0.04, 0.008, -0.044)], 0.009, 'pebble')
+    done('relic_cat', me)
+    # a crown of acorns: a little band of gold, an acorn on each point
+    me = Mesh()
+    me.take(bm_lathe([(0.05, 0), (0.052, 0.003), (0.052, 0.025), (0.05, 0.028), (0.047, 0.028), (0.047, 0.0)], 32, cap_bottom=False, cap_top=False), 'gold', True)
+    for k in range(6):
+        a = k / 6 * 2 * math.pi; ca, sa = math.cos(a), math.sin(a)
+        blob(me, (ca * 0.05, 0.045, sa * 0.05), (0.011, 0.014, 0.011), 'acorn', 12, 10)
+        me.take(bm_lathe([(0.0, 0.05), (0.012, 0.05), (0.013, 0.055), (0.009, 0.06), (0.0, 0.061)], 12, (ca * 0.05, 0, sa * 0.05)), 'acornCap', True)
+        me.take(bm_lathe([(0.0015, 0.061), (0.0015, 0.067)], 6, (ca * 0.05, 0, sa * 0.05)), 'acornCap', True)
+        me.take(bm_box((ca * 0.05, 0.03, sa * 0.05), (0.004, 0.012, 0.004)), 'gold')
+    done('relic_acorn', me)
+    # a snowman's carrot nose, kept on a velvet cushion
+    me = Mesh()
+    me.take(bm_box((0, 0.012, 0), (0.12, 0.024, 0.12), 0.01, 3), 'velvet')
+    prof = [(0.0, 0.0), (0.016, 0.004), (0.017, 0.012), (0.014, 0.05), (0.009, 0.09), (0.003, 0.115), (0.0, 0.118)]
+    q = bm_lathe(prof, 14)
+    bm_transform(q, Matrix.Rotation(math.radians(-90), 3, 'Z') @ Matrix.Rotation(0.0, 3, 'X'))
+    for v in q.verts: v.co += Vector((-0.055, 0.04, 0.0))
+    me.take(q, 'carrot', True)
+    for k in range(3):
+        a = (k - 1) * 0.5
+        q = bm_lathe([(0.003, 0), (0.002, 0.022), (0.0, 0.026)], 6)
+        bm_transform(q, Matrix.Rotation(math.radians(90) + a, 3, 'Z'))
+        for v in q.verts: v.co += Vector((-0.056, 0.04, 0.0))
+        me.take(q, 'green', True)
+    done('relic_carrot', me)
     return out
-
-def fix_dagger(objs):
-    """the dagger was made point along +x with its blade upright: lay it flat on a cradle"""
-    for o in objs:
-        if o.name != 'relic_dagger': continue
-        me = o.data
-        R = Matrix.Rotation(math.radians(90), 4, 'X')  # (Blender z-up: the blade's thin axis (−y here) to up)
-        me.transform(R)
-        zmin = min(v.co.z for v in me.vertices)
-        for v in me.vertices: v.co.z -= zmin
 
 # ================================================================ run
 made = []
@@ -1165,5 +1102,5 @@ if PREVIEW:
         shoot('museum_inside2.png', (9, 2.6, -8.5), (-6, 3.0, 2), 18, hide=('relic', 'museum_glassout'))
     if ONLY in (None, 'relics'):
         for i, o in enumerate(rel):
-            o.location = ((i % 6) * 0.42 - 1.05, (i // 6) * 0.55, 0)
-        shoot('relics.png', (0, 1.25, 2.0), (0, 0.05, -0.3), 40, hide=('museum',))
+            o.location = ((i % 6) * 0.2 - 0.5, (i // 6) * 0.25, 0)
+        shoot('relics.png', (0, 0.55, 0.95), (0, 0.03, -0.12), 40, hide=('museum',))

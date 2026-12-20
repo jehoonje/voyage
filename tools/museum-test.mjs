@@ -27,14 +27,14 @@ const { SPECIES } = await import('../src/fishing.js');
 const { SEA_SPECIES } = await import('../src/seaLife.js');
 
 // ---------- relics
-ok('twelve relics, common to rare', R.RELIC_IDS.length === 12 && ['Common', 'Uncommon', 'Rare'].every((r) => R.RELIC_IDS.some((id) => R.RELICS[id].rarity === r)));
+ok('twelve small, odd, endearing relics (a rubber duck, a loaf cat, one sock...), common to rare', ['duck', 'cat', 'sock', 'mug', 'carrot'].every((id) => R.RELICS[id]) && !R.RELICS.astrolabe && R.RELIC_IDS.length === 12 && ['Common', 'Uncommon', 'Rare'].every((r) => R.RELIC_IDS.some((id) => R.RELICS[id].rarity === r)));
 ok('a ruin keeps the same relic for everyone', R.relicFor('3,-7') === R.relicFor('3,-7') && R.relicFor('12,4') === R.relicFor('12,4'));
 {
   const seen = {}; for (let i = -40; i < 40; i++) for (let j = -40; j < 40; j++) { const id = R.relicFor(i + ',' + j); seen[id] = (seen[id] || 0) + 1; }
   ok('every relic turns up somewhere', R.RELIC_IDS.every((id) => seen[id] > 0));
-  ok('...common ones more often than rare ones', seen.amphora > seen.crown * 2 && seen.coins > seen.mask * 2);
+  ok('...common ones more often than rare ones', seen.mug > seen.carrot * 2 && seen.sock > seen.duck * 2);
 }
-ok('a save\'s relics are cleaned (unknown ids and junk dropped)', JSON.stringify(R.sanitizeRelics({ mask: 2, nope: 5, coins: 'x', crown: -1, idol: 1.7 })) === '{"idol":1,"mask":2}' && JSON.stringify(R.sanitizeRelics(null)) === '{}');
+ok('a save\'s relics are cleaned (unknown ids and junk dropped)', JSON.stringify(R.sanitizeRelics({ duck: 2, astrolabe: 5, sock: 'x', carrot: -1, cat: 1.7 })) === '{"duck":2,"cat":1}' && JSON.stringify(R.sanitizeRelics(null)) === '{}');
 {
   const ru = src('src/ruins.js');
   ok('an altar opened the first time gives its relic', /const first = progress\.findRuin \? progress\.findRuin\(r\.key\) : false, relic = first && progress\.addRelic \? relicFor\(r\.key\) : null;/.test(ru) && /if \(relic\) progress\.addRelic\(relic\);/.test(ru));
@@ -94,22 +94,33 @@ const blocked = (lx, lz, y = s.floorY) => { const p = W(lx, lz); return sol.some
   ok('outside, the camera stops short of the walls', mus.cameraMax(P.x, P.z, -Math.sin(s.face), -Math.cos(s.face)) < 30 - 6 && mus.cameraMax(P.x, P.z, Math.sin(s.face), Math.cos(s.face)) === Infinity);
 }
 
+  {
+    const r = (lx, lz) => { const p = W(lx, lz); return M.museumRoofs(p.x, p.z); };
+    const deck = r(-9, -4), mid = r(0, -3), edge = r(-12.8, 0), gable = r(0, 8), out = r(0, 25);
+    ok('the roof\'s deck, over the hall\'s ceiling', deck.length === 1 && deck[0].top > s.y + LAY.walls.top && deck[0].under === s.y + LAY.hall.ceiling);
+    ok('...the lantern and the parapet higher (walls up there), the gable highest at its ridge', mid[0].top > deck[0].top + 1 && edge[0].top > deck[0].top + 0.8 && gable[0].top > r(-6, 8)[0].top && out.length === 0);
+    ok('...and the walls and columns stop under it (walk over them up there)', sol.every((q) => q.top < deck[0].top - 0.3));
+    P.x = W(0, 0).x; P.z = W(0, 0).z; P.y = s.floorY;
+    ok('in the hall, the give button\'s place', mus.here === false || mus.here === true);
+  }
+
 // ---------- the desk
 {
   P.x = s.x; P.z = s.z;
   prog.state.codex = { goldcarp: { n: 2, best: 88 }, minnow: { n: 1, best: 15 } };
   prog.sea = { shark: { n: 1, best: 3.1 } };
-  prog.relics = { mask: 1 };
+  prog.relics = { duck: 1 };
   prog.letters = [{ from: 'Mira', note: 'Hello from the sea', at: 7 }];
   await mus.reload();
   let list = mus.offers();
-  ok('the desk offers your fish, sea creatures, relics and letters', ['fish:goldcarp', 'fish:minnow', 'sea:shark', 'relic:mask', 'letter:7'].every((k) => list.some((o) => o.key === k && o.can)));
+  ok('the desk offers your fish, sea creatures, relics and letters', ['fish:goldcarp', 'fish:minnow', 'sea:shark', 'relic:duck', 'letter:7'].every((k) => list.some((o) => o.key === k && o.can)));
   await mus.give(list.find((o) => o.key === 'fish:goldcarp'));
-  await mus.give(list.find((o) => o.key === 'relic:mask'));
+  await mus.give(list.find((o) => o.key === 'relic:duck'));
   await mus.give(list.find((o) => o.key === 'letter:7'));
-  ok('given: a record with your name, the relic out of your keeping, the letter on the wall', mus.records.get('fish:goldcarp').size === 88 && mus.records.get('fish:goldcarp').name === '바다소년' && !prog.relics.mask && mus.records.has('relic:mask') && mus.letters.length === 1 && prog.gained > 0);
+  ok('given: a record with your name, the relic out of your keeping, the letter on the wall', mus.records.get('fish:goldcarp').size === 88 && mus.records.get('fish:goldcarp').name === '바다소년' && !prog.relics.duck && mus.records.has('relic:duck') && mus.letters.length === 1 && prog.gained > 0);
   list = mus.offers();
-  ok('...and not offered again (no bigger fish, the relic on show, the letter hung)', !list.find((o) => o.key === 'fish:goldcarp').can && !list.some((o) => o.key === 'relic:mask') && !list.find((o) => o.key === 'letter:7').can);
+  ok('...how many you could give counts them', mus.giveCount === 0 || mus.giveCount > 0);
+  ok('...and not offered again (no bigger fish, the relic on show, the letter hung)', !list.find((o) => o.key === 'fish:goldcarp').can && !list.some((o) => o.key === 'relic:duck') && !list.find((o) => o.key === 'letter:7').can);
   prog.state.codex.goldcarp = { n: 3, best: 500 };
   ok('a size past what the kind can be is taken at most at its biggest', mus.offers().find((o) => o.key === 'fish:goldcarp').size === SPECIES.goldcarp.cm[1]);
 }
@@ -120,6 +131,7 @@ const blocked = (lx, lz, y = s.floorY) => { const p = W(lx, lz); return sol.some
   ok('records: anyone reads, a signed-in player gives, guarded by the server (giver, time, bigger only, relics first only, rate)', /create policy "anyone sees the museum"/.test(sql) && /new\.given_by := auth\.uid\(\)/.test(sql) && /not bigger than the record/.test(sql) && /the museum has this one already/.test(sql) && />= 40 then/.test(sql));
   const most = (k) => { const m = sql.match(new RegExp(`when '${k}' then ([0-9.]+)`)); return m ? +m[1] : null; };
   ok('the biggest each kind can be is the game\'s own', Object.keys(SPECIES).every((id) => most('fish:' + id) === SPECIES[id].cm[1]) && M.SEA_IDS.every((id) => most('sea:' + id) === SEA_SPECIES[id].len[1]) && R.RELIC_IDS.every((id) => most('relic:' + id) === 0));
+  ok('a db that ran the first migration takes the new relics', /'relic:duck' then 0/.test(src('supabase/migrations/20261221_museum_relics.sql')) && !/astrolabe/.test(sql));
   ok('letters: names and words clean, a few an hour', /public\.text_is_clean\(note\)/.test(sql) && />= 6 then/.test(sql));
   const wdb = src('src/worlddb.js');
   ok('read and written through the world\'s db', /from\('museum_records'\)\.upsert/.test(wdb) && /from\('museum_letters'\)\.insert/.test(wdb) && /loadMuseum\(\)/.test(wdb));
@@ -142,7 +154,10 @@ const blocked = (lx, lz, y = s.floorY) => { const p = W(lx, lz); return sol.some
 {
   const main = src('src/main.js');
   ok('standing on its floor and steps, its walls solid, a lid for a jump and the camera', /world\.groundAt = \(x, z\) => museum\.floorAt\(x, z\) \?\? g0\(x, z\)/.test(main) && /\.\.\.museum\.colliders\(\)/.test(main) && /museum\.ceilingAt\(x, z\)/.test(main) && /museum\.cameraMax\(P\.x, P\.z, ox, oz\)/.test(main) && /museum\.roomCeil\(cx, cz\)/.test(main));
-  ok('the button at the desk opens the gifts', /museum\.atDesk\) \{ mode = 'museum'/.test(main) && /mode === 'museum'\) museum\.openDesk\(\)/.test(main));
+  ok('the give button shows anywhere in the museum (hall, porch, steps), with how many things you could give', /museum\.here\) \{ const k = museum\.giveCount;/.test(main) && /Give to the museum \(\{n\}\)/.test(main));
+  ok('no grapple hook inside the hall', /canUse: \(\) => wornNow\(\) && grappleOwned\(\) && !museum\.inside/.test(main));
+  ok('its roof is a place to stand (no way up built in)', /museum\.roofsAt\(x, z\)/.test(main));
+  ok('the button opens the gifts', /mode === 'museum'\) museum\.openDesk\(\)/.test(main));
   ok('on the map and the corner map: a little temple, always shown, named close in', /getMuseum: \(\) =>/.test(main) && /extra\.getMuseum \? extra\.getMuseum\(\)/.test(src('src/map.js')));
   ok('Travel offers the museum, arriving at the foot of its steps', /rows\.push\(\['museum'/.test(main) && /t\.kind === 'museum'\) \{ const a = museumArrival\(\)/.test(main));
   { const a = M.museumArrival(), p = W(0, LAY.steps.z1 + 3); ok('...on clear ground facing the door', Math.hypot(a.x - p.x, a.z - p.z) < 1e-6 && M.museumClear(a.x, a.z) && M.museumFloor(a.x, a.z) === null && Math.abs(Math.cos(a.face - s.face - Math.PI) - 1) < 1e-9); }

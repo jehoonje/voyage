@@ -469,7 +469,7 @@ function wearGrapple(on) {
 }
 const FIST = [0, -0.06, 0];
 const grapple = createGrapple({ scene, P, world, fx, sfx, buzz,
-  canUse: () => wornNow() && grappleOwned(),
+  canUse: () => wornNow() && grappleOwned() && !museum.inside, // (not in the museum's hall)
   // the line leaves the right fist (the one it is thrown with, and the upper one on the rope); on the wire it runs on
   // through the left fist below it. The fist: 6 cm down the hand from the wrist (as tools/grapple.blend.py has it)
   hands: (top, low) => { if (!hero.root.visible) return false; hero.point('handR', FIST, top); hero.point('handL', FIST, low); return true; },
@@ -605,7 +605,7 @@ async function syncMyHomes() {
 physics.setStatics(() => [...mines.colliders(), ...ruins.colliders(), ...lookouts.colliders(), ...automaton.colliders(), ...camp.colliders(), ...homes.colliders(), ...museum.colliders(), ...(seasons.party ? seasons.party.colliders(P.x, P.z) : []), ...(P.swim || P.y < 0.5 ? seaFlora.colliders(P.x, P.z) : [])]); // walls, columns, automaton, tent and telescope, homes
 physics.setIndoors(() => homes.indoorSolids()); // (in the house's room nothing of the world outside is in the way)
 physics.setCeilings((x, z) => Math.min(homes.ceilingAt(x, z), mines.ceilingAt(x, z), museum.ceilingAt(x, z))); // (roofs: a jump bumps its head under the eaves, not through)
-physics.setRoofs((x, z) => homes.roofsAt(x, z)); // (and from the side they are walls, from above a place to stand)
+physics.setRoofs((x, z) => { const m = museum.roofsAt(x, z); return m.length ? homes.roofsAt(x, z).concat(m) : homes.roofsAt(x, z); }); // (the museum's roof too) // (and from the side they are walls, from above a place to stand)
 // the first visit: a short walk through the basics before any sign-in, then a reel of what else is out there
 const tour = createTour({
   scene, camera, P, cam, world, progress, actions, fires, fishing, inventory, map, campCost: CAMP_COST,
@@ -979,7 +979,7 @@ function refreshContext() {
     else if (nearLook) {
       mode = 'look'; label = tt({ up: 'Climb the ladder', down: 'Climb down', scope: 'Look through the spyglass', hammock: 'Lie in the hammock' }[nearLook.kind]);
     } else if (beacons.nearUnlit) { mode = 'beacon'; label = tt('Light the beacon'); }
-    else if (museum.atDesk) { mode = 'museum'; label = tt('Give to the museum'); }
+    else if (museum.here) { const k = museum.giveCount; mode = 'museum'; label = k ? tt('Give to the museum ({n})', { n: k }) : tt('Give to the museum'); }
     else if (theScope) { mode = 'stargaze'; label = tt('Use the telescope'); }
     else if (theTent) { mode = 'rest'; label = tt('Rest in the tent'); }
     else if (nearRune) { mode = 'rune'; label = tt('Touch the {rune}', { rune: tt(nearRune.name) }); }

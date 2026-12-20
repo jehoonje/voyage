@@ -30,9 +30,9 @@ returns real language sql immutable set search_path = '' as $$
     when 'fish:moonfin' then 80 when 'fish:stormeel' then 120
     when 'sea:shark' then 3.3 when 'sea:ray' then 2.3 when 'sea:octopus' then 1.1 when 'sea:squid' then 0.65
     when 'sea:moray' then 1.6 when 'sea:lobster' then 0.75 when 'sea:hermitcrab' then 0.6 when 'sea:anglerfish' then 1.0
-    when 'relic:amphora' then 0 when 'relic:coins' then 0 when 'relic:tablet' then 0 when 'relic:flute' then 0
-    when 'relic:mirror' then 0 when 'relic:dagger' then 0 when 'relic:jade' then 0 when 'relic:idol' then 0
-    when 'relic:chalice' then 0 when 'relic:astrolabe' then 0 when 'relic:mask' then 0 when 'relic:crown' then 0
+    when 'relic:mug' then 0 when 'relic:sock' then 0 when 'relic:spork' then 0 when 'relic:smile' then 0
+    when 'relic:dice' then 0 when 'relic:paw' then 0 when 'relic:penguin' then 0 when 'relic:snail' then 0
+    when 'relic:duck' then 0 when 'relic:cat' then 0 when 'relic:acorn' then 0 when 'relic:carrot' then 0
     else -1 end::real
 $$;
 
