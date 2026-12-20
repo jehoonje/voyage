@@ -1,5 +1,5 @@
 // The museum: a neoclassical hall in pale limestone by the first meeting camp (modelled in Blender: tools/museum.blend.py,
-// its measures in museumLayout.js). Walk up the steps, between the columns and in; inside it is lit as a museum is,
+// its measures in museumLayout.js). Walk up the steps, between the columns and in; inside it is lit warmly as a national museum's galleries are (oak floor, sand walls),
 // whatever the hour. What it shows is everyone's:
 //   · the fish wall: the biggest of each kind of fish anyone has caught, mounted on its plaque, with the angler's name
 //     (a kind no one has brought yet hangs as a dark shape)
@@ -127,7 +127,7 @@ function litWithin(m, k = 1) {
   c.onBeforeCompile = (sh) => {
     sh.uniforms.uIn = INDOOR; sh.uniforms.uInK = u;
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'uniform float uIn, uInK;\nvoid main() {')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * uIn * uInK;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * uIn * uInK * vec3(1.0, 0.93, 0.82);'); // (warm, as a gallery's lamps)
   };
   c.customProgramCacheKey = () => 'museumLit';
   return c;
@@ -195,7 +195,7 @@ export function createMuseum({ scene, P, models = null, seaModels, progress, db,
   let letters = []; // [{ id, from, note, name, at, mine }]
   const shown = { fish: new Map(), sea: new Map(), relic: new Map(), letters: [] };
   const anchors = []; // [{ x, z (world), key, what () → [title, line] }]: walk close to read one
-  let near = null, told = '', waitSea = false, waitRelics = false;
+  let near = null, told = '', waitSea = false, waitRelics = false, seaShown = false, seaCheck = 0;
 
   /* ----- the local stand-in for the db (testing, offline) ----- */
   const local = {
@@ -298,6 +298,7 @@ export function createMuseum({ scene, P, models = null, seaModels, progress, db,
       const sp = SEA_SPECIES[e.kind], rec = records.get('sea:' + e.kind), g = new THREE.Group();
       const b = seaModels && seaModels.get(sp.model);
       if (b) {
+        seaShown = true;
         const len = rec ? Math.min(e.len * 1.25, Math.max(e.len * 0.6, rec.size)) : e.len;
         for (const part of b.parts) { const mesh = new THREE.Mesh(part.geometry, part.material); mesh.castShadow = false; g.add(mesh); }
         g.scale.setScalar(len);
@@ -517,6 +518,8 @@ export function createMuseum({ scene, P, models = null, seaModels, progress, db,
         if (performance.now() - loadAt > 90e3) reload();
       }
       group.visible = built && d < NEAR + 60;
+      // (the sea's models came in after the hall was dressed: hang them now)
+      if (built && !seaShown && seaModels && (seaCheck += dt) > 2) { seaCheck = 0; seaModels.want(); if (seaModels.has(SEA_SPECIES.shark.model)) dress(); }
       // walk close to an exhibit: what it is and whose
       near = null;
       if (built && d < 30) {

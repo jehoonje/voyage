@@ -8,7 +8,7 @@
 # The museum is a small neoclassical hall in pale limestone, as such museums are really built: a raised podium, a
 # flight of steps, a portico of six fluted columns with Doric capitals under an entablature and a pediment, ashlar
 # walls with pilasters and a cornice, a parapet round a flat roof, and a glass lantern over the middle of the hall.
-# Inside: a polished marble floor in two stones, walnut wainscot and plaster above, a coffered ceiling, the
+# Inside: a floor of long oak boards, walnut wainscot and warm sand plaster above, a coffered ceiling, the
 # skylight's well, and the fittings the exhibits go on (src/museumLayout.js, shared with the game): plaques on
 # the west wall for the fish, glass cases on the east side for the relics, frames on the back wall for the letters,
 # plinths in the middle for the sea's creatures, benches and the desk where things are given.
@@ -128,29 +128,45 @@ def veins(N, seed, freq, warp, width):
     v = np.abs(np.sin((xx * 0.8 + yy * 0.6) * freq * math.pi + f * warp))
     return np.exp(-(v / width) ** 2)
 
-def tex_marble():
-    """the hall's floor, 4 × 4 m: 1 m slabs in a chequer of white Carrara and dark verde, each cut from its own part
-    of the block (veins run on), hairline joints"""
-    N = 1024; px = N / 4
+def tex_oak():
+    """the hall's floor, 4 × 4 m: long boards of oak, 20 cm wide, in honey and amber tones, their grain running along
+    them, the ends staggered, hairline joints, a soft oiled sheen worn a little paler down the middle of each board"""
+    N = 1024; px = N / 4.0
+    rs = np.random.RandomState(211)
     yy, xx = np.mgrid[0:N, 0:N].astype(float)
-    ti = (xx // px).astype(int); tj = (yy // px).astype(int)
-    dark = (ti + tj) % 2 == 1
-    white = srgb('ece8e0') * (0.95 + 0.07 * fbm(N, N, 16, 16, 3, 41))[..., None]
-    v1 = veins(N, 43, 7, 7, 0.09); v2 = veins(N, 47, 13, 9, 0.05)
-    white = white * (1 - 0.28 * v1 - 0.16 * v2)[..., None] + (srgb('8d8f93') * 0.0)
-    verd = srgb('3b4540') * (0.85 + 0.3 * fbm(N, N, 24, 24, 3, 49))[..., None]
-    v3 = veins(N, 51, 9, 11, 0.06); v4 = veins(N, 53, 17, 6, 0.035)
-    verd = verd + (srgb('b8c2b8') - srgb('3b4540'))[None, None, :] * np.clip(v3 * 0.55 + v4 * 0.35, 0, 1)[..., None]
-    col = np.where(dark[..., None], verd, white)
-    rs = np.random.RandomState(55); tone = rs.uniform(0.94, 1.05, (4, 4))
-    col *= tone[tj % 4, ti % 4][..., None]
-    e = np.minimum(np.minimum(xx % px, px - xx % px), np.minimum(yy % px, px - yy % px))
-    col[e < 1.6] = srgb('6d675e')
-    return to_image('marble', col)
+    col = np.zeros((N, N, 3)); edge = np.full((N, N), 99.0)
+    base = srgb('a98a66')
+    nb = 20; bw = 4.0 / nb
+    grain = fbm(N, N, 6, 160, 3, 213)  # long streaks along v (rows of the image = along the board)
+    fine = fbm(N, N, 32, 400, 2, 215)
+    for b in range(nb):
+        m = (xx >= b * bw * px) & (xx < (b + 1) * bw * px)
+        cuts = [0.0]
+        while cuts[-1] < 4.0 - 1.0: cuts.append(cuts[-1] + rs.uniform(1.0, 2.4))
+        if 4.0 - cuts[-1] < 0.6: cuts[-1] = 4.0
+        else: cuts.append(4.0)
+        off = rs.uniform(0, 4.0)
+        ym = ((yy[m] / px + off) % 4.0)
+        k = np.clip(np.searchsorted(cuts, ym, side='right') - 1, 0, len(cuts) - 2)
+        tone = rs.uniform(0.88, 1.08, len(cuts)); warm = rs.uniform(-0.035, 0.035, len(cuts))
+        t, w = tone[k], warm[k]
+        col[m] = base[None, :] * t[:, None] * np.stack([1 + w * 0.6, 1 + w * 0.1, 1 - w], 1)
+        dy = np.minimum(ym - np.array(cuts)[k], np.array(cuts)[k + 1] - ym) * px
+        dx = np.minimum(xx[m] - b * bw * px, (b + 1) * bw * px - xx[m])
+        edge[m] = np.minimum(dx, dy)
+        # worn paler down the middle of each board
+        col[m] *= (1 + 0.05 * np.exp(-((xx[m] - (b + 0.5) * bw * px) / (bw * px * 0.3)) ** 2))[:, None]
+    col *= (0.82 + 0.3 * grain)[..., None]
+    col *= (0.93 + 0.12 * fine)[..., None]
+    knots = vnoise(N, N, 40, 40, 217) > 0.985
+    col[knots] *= 0.72
+    col[edge < 1.3] = srgb('4a3020')
+    col *= (0.9 + 0.1 * np.clip(edge / 4, 0, 1))[..., None]
+    return to_image('oak', col)
 
 def tex_plaster():
     N = 512
-    col = srgb('ece3d2') * (0.93 + 0.1 * fbm(N, N, 10, 10, 4, 61))[..., None]
+    col = srgb('e7d6bb') * (0.94 + 0.09 * fbm(N, N, 10, 10, 4, 61))[..., None]  # (a warm sand, as a national museum's galleries)
     return to_image('plaster', col)
 
 def tex_walnut():
@@ -299,14 +315,14 @@ def defmat(key, name, img=None, color=(1, 1, 1), tile=1.0, vc=True):
     if img is None and vc: FLAT[name] = tuple(c ** 2.2 for c in color)
 
 def museum_materials():
-    A, LI, MA, PL, WA = tex_ashlar(), tex_lime(), tex_marble(), tex_plaster(), tex_walnut()
+    A, LI, OK, PL, WA = tex_ashlar(), tex_lime(), tex_oak(), tex_plaster(), tex_walnut()
     BR = tex_metal('brass', 'b8923f', None, 83); BZ = tex_metal('bronzeDoor', '8a6a40', None, 85)
     CU, ZN, GO, GI = tex_copper(), tex_zinc(), tex_glass_out(), tex_glass_in()
     FE, VE = tex_felt(), tex_velvet()
     defmat('ashlar', 'ashlar_vc', A, tile=4.0)
     defmat('lime', 'lime_vc', LI, tile=2.0)
     defmat('limeIn', 'lime_in_vc', LI, tile=2.0)
-    defmat('marble', 'marble_in_vc', MA, tile=4.0)
+    defmat('oak', 'oak_in_vc', OK, tile=4.0)
     defmat('plaster', 'plaster_in_vc', PL, tile=3.0)
     defmat('walnut', 'walnut_in_vc', WA, tile=1.5)
     defmat('walnutOut', 'walnut_vc', WA, tile=1.5)
@@ -601,8 +617,8 @@ def build_portico():
 def build_inside():
     me = Mesh()
     x0, x1, z0, z1 = H['x0'], H['x1'], H['z0'], H['z1']
-    # the floor: marble, a dark border of verde
-    box(me, ((x0 + x1) / 2, FL - 0.04, (z0 + z1) / 2), (x1 - x0, 0.1, z1 - z0), 'marble')  # (a centimetre over the podium's top: never the two in one plane)
+    # the floor: long oak boards
+    box(me, ((x0 + x1) / 2, FL - 0.04, (z0 + z1) / 2), (x1 - x0, 0.1, z1 - z0), 'oak')  # (oak boards; a centimetre over the podium's top: never the two in one plane)
     # the threshold through the door
     box(me, (0, FL - 0.035, (H['z1'] + W['z1']) / 2), (DR['x1'] - DR['x0'] + 0.02, 0.1, W['z1'] - H['z1'] + 0.02), 'limeIn')
     # wainscot (walnut panels with rails) on every wall, a picture rail, the cornice under the ceiling
@@ -705,12 +721,12 @@ def build_inside():
             q = bm_lathe([(0.008, 0), (0.008, 1)], 6, (0, 0, 0))
             for v in q.verts: v.co = Vector((v.co.x + ax, h['y'] + 0.1 + v.co.y * (cy + wt - h['y'] - 0.1), v.co.z + az))
             me.take(q, 'iron')
-    # the desk: walnut, a marble top, a brass bell and an open book on it
+    # the desk: walnut, a brass bell and an open book on it
     D = L['desk']
     box(me, (D['x'], FL + (D['h'] - 0.05) / 2, D['z']), (D['w'], D['h'] - 0.05, D['d']), 'walnut', 0.02)
     for k in range(4):
         box(me, (D['x'] - D['w'] / 2 + 0.33 + k * (D['w'] - 0.66) / 3, FL + D['h'] * 0.5, D['z'] + D['d'] / 2 + 0.01), (0.5, D['h'] * 0.6, 0.02), 'walnut', 0.005)
-    box(me, (D['x'], FL + D['h'] - 0.025, D['z']), (D['w'] + 0.08, 0.05, D['d'] + 0.08), 'marble', 0.01)
+    box(me, (D['x'], FL + D['h'] - 0.025, D['z']), (D['w'] + 0.08, 0.05, D['d'] + 0.08), 'walnut', 0.01)
     me.take(bm_lathe([(0.07, 0), (0.07, 0.01), (0.06, 0.02), (0.012, 0.03), (0.012, 0.06), (0.02, 0.07)], 20, (D['x'] + 0.8, FL + D['h'], D['z'] - 0.05)), 'brass', True)
     me.take(bm_lathe([(0.07, 0.07), (0.068, 0.11), (0.05, 0.14), (0.0, 0.155)], 20, (D['x'] + 0.8, FL + D['h'], D['z'] - 0.05), cap_top=False), 'brass', True)
     for s in (-1, 1):

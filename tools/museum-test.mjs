@@ -130,7 +130,7 @@ const blocked = (lx, lz, y = s.floorY) => { const p = W(lx, lz); return sol.some
   const glb = (f) => { const b = readFileSync(new URL('../public/assets/models/' + f, import.meta.url)); const len = b.readUInt32LE(12); return JSON.parse(b.slice(20, 20 + len).toString()); };
   const mj = glb('museum.glb'), rj = glb('relics.glb');
   ok('the museum\'s model: shell, portico, hall and the lantern\'s glass, packed', ['museum_shell', 'museum_portico', 'museum_inside', 'museum_glassout', 'museum_glassin'].every((nm) => mj.nodes.some((q) => q.name === nm)) && (mj.extensionsUsed || []).includes('EXT_meshopt_compression'));
-  ok('...its hall lit from within, its stone shaded (baked in vertex colours)', mj.materials.some((m) => m.name === 'marble_in_vc') && mj.materials.some((m) => m.name === 'ashlar_vc'));
+  ok('...its hall warm (an oak floor, no chequer) and lit from within, its stone shaded (baked in vertex colours)', mj.materials.some((m) => m.name === 'oak_in_vc') && !mj.materials.some((m) => /marble/.test(m.name)) && mj.materials.some((m) => m.name === 'ashlar_vc'));
   ok('the relics\' model: one node for each relic', R.RELIC_IDS.every((id) => rj.nodes.some((q) => q.name === R.RELICS[id].model)) && (rj.extensionsUsed || []).includes('EXT_meshopt_compression'));
   const mb = statSync(new URL('../public/assets/models/museum.glb', import.meta.url)).size, rb = statSync(new URL('../public/assets/models/relics.glb', import.meta.url)).size;
   ok(`small enough (${(mb / 1048576).toFixed(2)} MB + ${(rb / 1048576).toFixed(2)} MB)`, mb < 2.6 * 1048576 && rb < 0.6 * 1048576);
