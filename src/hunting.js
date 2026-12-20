@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import { sample, biome, WATER_LEVEL } from './world.js';
 import { zoneAt, HUNT_LVL } from './zones.js';
-import { meetingCamps } from './hubs.js';
+import { nearestCamp } from './hubs.js';
 import { SEA_SPECIES } from './seaLife.js';
 import { t as tt } from './i18n.js';
 
@@ -223,8 +223,7 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
   function respawnSpot() {
     const t = progress.state.tent;
     if (t) return { x: t.x + 2, z: t.z + 2, face: t.face || 0 };
-    let best = null, bd = Infinity;
-    for (const h of meetingCamps()) { const d = Math.hypot(h.x - P.x, h.z - P.z); if (d < bd) { bd = d; best = h; } }
+    const best = nearestCamp(P.x, P.z); // (the nearest meeting camp: one every 10 km, hubs.js)
     return best ? { x: best.x + 6, z: best.z + 4, face: 0 } : { x: 0, z: 0, face: 0 };
   }
 

@@ -16,7 +16,7 @@ import { store } from './store.js';
 import { runPaceFor, isAdmin } from './admin.js';
 import { createAccount } from './account.js';
 import { createMap } from './map.js';
-import { meetingCamps, busiestCamp, spotNear, HUB_NEAR } from './hubs.js';
+import { meetingCamps, campsNear, nearestCamp, spotNear, HUB_NEAR } from './hubs.js';
 import { levelAt as plazaLevelAt } from './plazaMusic.js';
 import { createFriends } from './friends.js';
 import { createGrass } from './grass.js';
@@ -362,7 +362,7 @@ const map = createMap(progress, () => P, {
   getOnline: () => net.onlinePeers,
   getGame: () => (hunting.zone ? wild.list.filter((a) => !a.sp.safe) : []), // in a hunting ground the radar picks out the game round you (at sea: not what the harpoon leaves alone)
   radarZoom: () => (hunting.zone ? 2.5 : 1),
-  getHubs: () => meetingCamps(),
+  getHubs: () => campsNear(P.x, P.z, 50000), // (the four and the ones every 10 km round you: hubs.js)
   getMuseum: () => { const m = museumSite(); return m && { x: m.x, z: m.z, name: tt('Museum') }; }, // (museum.js)
   getBeacons: () => beacons.mapList, // (lit beacons, their links, the land round them: beacons.js)
   getVisits: () => visitsToday,
@@ -527,7 +527,7 @@ const automaton = createAutomaton({ scene, P, mines });
    away, and no one can build over it. */
 /** the world's own places a plot must keep clear of (and what stands there), or null */
 function plotBlocked(x, z, R) {
-  for (const h of meetingCamps()) if (Math.hypot(h.x - x, h.z - z) < R + 26) return 'Too close to a meeting camp';
+  if (campsNear(x, z, R + 26).length) return 'Too close to a meeting camp';
   if (sitesWithin('mine', x, z, R + 22).length) return 'Too close to a mine';
   if (sitesWithin('ruin', x, z, R + 18).length) return 'Too close to the ruins';
   if (sitesWithin('lookout', x, z, R + 9).length) return 'Too close to a treehouse';
@@ -1463,10 +1463,11 @@ const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const kmOrM = (d) => (d >= 1000 ? tt('{n} km', { n: (d / 1000).toFixed(1) }) : tt('{n} m', { n: Math.round(d) }));
 function renderTravel() {
   const rows = [];
-  const camp0 = busiestCamp(net.onlinePeers, P.x, P.z);
+  // the nearest meeting camp (one every 10 km: hubs.js), and how many are at it
+  const near0 = nearestCamp(P.x, P.z), camp0 = near0 && { ...near0, n: net.onlinePeers.filter((q) => Math.hypot(q.x - near0.x, q.z - near0.z) < HUB_NEAR * 2).length };
   if (camp0) {
     const at = camp0.d < HUB_NEAR;
-    rows.push(['camp', '', tt('Go to a meeting camp'), at ? tt('You are at one now') : (camp0.n ? ttn(camp0.n, '{n} player there · {d}', '{n} players there · {d}', { d: kmOrM(camp0.d) }) : tt('Where everyone starts out · {d}', { d: kmOrM(camp0.d) })), at]);
+    rows.push(['camp', '', tt('Go to a meeting camp'), at ? tt('You are at one now') : (camp0.n ? ttn(camp0.n, '{n} player there · {d}', '{n} players there · {d}', { d: kmOrM(camp0.d) }) : (camp0.grid ? tt('The nearest one · {d}', { d: kmOrM(camp0.d) }) : tt('Where everyone starts out · {d}', { d: kmOrM(camp0.d) }))), at]);
   }
   { // the museum (museum.js): at the foot of its steps
     const m = museumSite();
@@ -1508,7 +1509,7 @@ function askTravel(kind, id) {
     : kind === 'house' ? [tt('Travel to your house?'), tt('You will leave this place and arrive at its door.')]
     : kind === 'igloo' ? [tt('Travel to your igloo?'), tt('You will leave this place and arrive at its door.')]
     : kind === 'museum' ? [tt('Travel to the museum?'), tt('You will leave this place and arrive at the foot of its steps.')]
-    : kind === 'camp' ? [tt('Travel to a meeting camp?'), tt('You will leave this place and arrive at the busiest meeting camp.')]
+    : kind === 'camp' ? [tt('Travel to a meeting camp?'), tt('You will leave this place and arrive at the nearest meeting camp.')]
       : [tt('Travel to {name}?', { name: f.name }), tt('You will leave this place and arrive next to {name}.', { name: f.name })];
   travelDlg.querySelector('b').textContent = title;
   travelDlg.querySelector('small').textContent = line;
@@ -1557,7 +1558,7 @@ function goHome(kind) {
   teleport(a.x, a.z, a.face, tt(kind === 'house' ? 'You arrive at your house' : 'You arrive at your igloo'));
 }
 function goToCamp() {
-  const h = busiestCamp(net.onlinePeers, P.x, P.z), sp = h && spotNear(h);
+  const near0 = nearestCamp(P.x, P.z), h = near0 && { ...near0, n: net.onlinePeers.filter((q) => Math.hypot(q.x - near0.x, q.z - near0.z) < HUB_NEAR * 2).length }, sp = h && spotNear(h);
   if (!sp) return;
   teleport(sp.x, sp.z, sp.face, tt('Meeting camp'), h.n ? ttn(h.n, '{n} player is here', '{n} players are here') : tt('Sit by the fire and wait for company'));
 }
@@ -1584,7 +1585,7 @@ function plazaMusicTick() {
   if (t < plazaMusicAt) return;
   plazaMusicAt = t + 250;
   let d = Infinity;
-  if (started && !tour.active && !radio.on) for (const h of meetingCamps()) d = Math.min(d, Math.hypot(h.x - P.x, h.z - P.z));
+  if (started && !tour.active && !radio.on) for (const h of campsNear(P.x, P.z, 800)) d = Math.min(d, Math.hypot(h.x - P.x, h.z - P.z));
   sfx.plaza(plazaLevelAt(d));
 }
 function hubTick(now = false) {
@@ -1594,8 +1595,7 @@ function hubTick(now = false) {
   // a tent or a telescope put up (or moved): tell the players around now, not at the next hello
   const sig = JSON.stringify(camp.shareable);
   if (sig !== sharedSig) { if (sharedSig) net.announce(); sharedSig = sig; }
-  for (const h of meetingCamps()) {
-    if (Math.hypot(h.x - P.x, h.z - P.z) > 450) continue;
+  for (const h of campsNear(P.x, P.z, 450)) { // (the four and the ones every 10 km: hubs.js)
     if (world.hideTreesNear) world.hideTreesNear(h.x, h.z, 11);
     if (!fires.list.some((f) => f.id === h.id)) fires.spawn(h.x, sample(h.x, h.z).h, h.z, { id: h.id, hub: true, mine: false, ownerName: tt('Everyone'), litUntil: serverNow() + 1e12 }, true);
     const sid = h.id + '-sign';

@@ -21,7 +21,7 @@ const S = fs.readFileSync('src/sfx.js', 'utf8'), M = fs.readFileSync('src/main.j
 ok('sfx: the next piece when one ends, its level under the background volume, faded out then paused',
   /addEventListener\('ended', \(\) => \{ if \(plazaWant > 0\) plazaPlay\(\); \}\)/.test(S) && /\(bgOn \? bgVol : 0\) \* plazaWant/.test(S) && /plazaEl\.pause\(\)/.test(S));
 ok('main: only round the meeting plazas, none while the radio plays or on the first-visit walk',
-  /if \(started && !tour\.active && !radio\.on\) for \(const h of meetingCamps\(\)\) d = Math\.min\(d, Math\.hypot\(h\.x - P\.x, h\.z - P\.z\)\);\s*\n\s*sfx\.plaza\(plazaLevelAt\(d\)\);/.test(M) && /plazaMusicTick\(\);/.test(M));
+  /if \(started && !tour\.active && !radio\.on\) for \(const h of campsNear\(P\.x, P\.z, 800\)\) d = Math\.min\(d, Math\.hypot\(h\.x - P\.x, h\.z - P\.z\)\);\s*\n\s*sfx\.plaza\(plazaLevelAt\(d\)\);/.test(M) && /plazaMusicTick\(\);/.test(M));
 ok('the pieces are credited in LICENSES.md', PLAZA_TRACKS.every((t) => fs.readFileSync('public/assets/LICENSES.md', 'utf8').includes(`plaza/${t}.mp3`)));
 console.log(`\n${n - bad}/${n} passed`);
 process.exit(bad ? 1 : 0);
