@@ -58,7 +58,7 @@ export function beaconSite(ci, cj) {
 }
 
 /** m round a beacon kept clear of trees and bushes (chunks.js): its fire seen, the way up to it open */
-export const CLEAR = 9;
+export const CLEAR = 16;
 /** how near the nearest beacon is to a point, if one is within CLEAR (else Infinity): for the vegetation */
 export function beaconClear(x, z) {
   const s = beaconSite(Math.floor(x / BEACON_CELL), Math.floor(z / BEACON_CELL));
@@ -92,6 +92,13 @@ export function linksOf(lit) {
 /** XP for lighting a beacon that makes a chain of n (itself included) */
 export const xpFor = (n) => BEACON_XP + CHAIN_XP * Math.min(CHAIN_MAX, Math.max(0, n - 1));
 
+/** m the flame is drawn nearer the camera than the bowl's middle: past its rim (0.85) and logs */
+export const FLAME_PUSH = 1.0;
+/** how strong a lit beacon's glow is d m off: never gone close by (a halo round the fire), strongest from 60 m */
+export const glowAlpha = (d) => ((1 - Math.min(1, d / SEE)) * 0.85 + 0.15) * (0.45 + 0.55 * Math.min(1, d / 60));
+/** m over the ground its glow is drawn, d m off: round the flame close by, over the trees round it from 120 m */
+export const glowLift = (d) => 2.7 + 1.8 * Math.min(1, d / 120);
+
 /* ---------- how it looks: a stone plinth, an iron fire-bowl on it; lit, a fire and its glow seen far off ---------- */
 function beaconGeometries() {
   const stone = new THREE.CylinderGeometry(0.95, 1.2, 1.3, 7).translate(0, 0.65, 0);
@@ -100,7 +107,9 @@ function beaconGeometries() {
   const logs = new THREE.CylinderGeometry(0.62, 0.62, 0.12, 8).translate(0, 1.62, 0);
   return { stone, cap, bowl, logs };
 }
-const FLAME_VS = 'varying vec2 vUv; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(0., 0., 0., 1.); vec2 s = vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz)); mv.xy += position.xy * s; gl_Position = projectionMatrix * mv; }';
+// (uPush: the quad drawn that many m nearer the camera than its middle, so the fire-bowl's rim and the logs in it never
+// hide the flame, whatever the angle; a tree or a person in front still does)
+const FLAME_VS = 'varying vec2 vUv; uniform float uPush; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(0., 0., 0., 1.); vec2 s = vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz)); mv.xy += position.xy * s; mv.xyz += normalize(-mv.xyz) * min(uPush, length(mv.xyz) * .5); gl_Position = projectionMatrix * mv; }';
 const FLAME_FS = `varying vec2 vUv; uniform float uT, uA;
   float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
@@ -123,7 +132,7 @@ export function createBeacons({ scene, P, progress, sfx, tt, now, db, name }) {
   const stoneMat = new THREE.MeshLambertMaterial({ color: 0x8d8478 }), ironMat = new THREE.MeshLambertMaterial({ color: 0x3a3430 });
   const logMat = new THREE.MeshLambertMaterial({ color: 0x4a2e1a }), logLitMat = new THREE.MeshLambertMaterial({ color: 0x4a2e1a, emissive: 0xff5a10, emissiveIntensity: 0.9 });
   const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), disc = new THREE.PlaneGeometry(1, 1);
-  const flameU = { uT: { value: 0 }, uA: { value: 1 } };
+  const flameU = { uT: { value: 0 }, uA: { value: 1 }, uPush: { value: FLAME_PUSH } };
   const flameMat = new THREE.ShaderMaterial({ uniforms: flameU, vertexShader: FLAME_VS, fragmentShader: FLAME_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
   const lit = new Map(); // key → { key, x, z, name, at, mine }
   const built = new Map(); // key → { group, fire, glow }
@@ -145,7 +154,7 @@ export function createBeacons({ scene, P, progress, sfx, tt, now, db, name }) {
   const glows = [];
   function glowFor(i) {
     if (!glows[i]) {
-      const m = new THREE.Mesh(disc, new THREE.ShaderMaterial({ uniforms: { uA: { value: 1 } }, vertexShader: FLAME_VS, fragmentShader: GLOW_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      const m = new THREE.Mesh(disc, new THREE.ShaderMaterial({ uniforms: { uA: { value: 1 }, uPush: { value: 0 } }, vertexShader: FLAME_VS, fragmentShader: GLOW_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
       m.frustumCulled = false; m.renderOrder = 4; scene.add(m); glows[i] = m;
     }
     return glows[i];
@@ -213,13 +222,15 @@ export function createBeacons({ scene, P, progress, sfx, tt, now, db, name }) {
       for (const b of litList()) {
         const d = Math.hypot(b.x - P.x, b.z - P.z);
         if (d > SEE || i >= 24) continue;
-        const g = glowFor(i++), y = (built.get(b.key)?.s.y ?? sample(b.x, b.z).h) + 4.5; // (the fire's glow, over the trees round it)
+        // (the fire's glow: close by, round the flame itself, so a trunk or a branch in the way never hides the fire
+        // altogether; further off, over the trees round it)
+        const g = glowFor(i++), y = (built.get(b.key)?.s.y ?? sample(b.x, b.z).h) + glowLift(d);
         // (kept inside the camera's far plane: brought in along the line of sight, and grown to look as big)
         const dx = b.x - camera.position.x, dy = y - camera.position.y, dz = b.z - camera.position.z, D = Math.hypot(dx, dy, dz), k = D > 280 ? 280 / D : 1;
         g.position.set(camera.position.x + dx * k, camera.position.y + dy * k, camera.position.z + dz * k);
         const size = Math.max(5, D * 0.09) * k * (1 + 0.08 * Math.sin(t / 180 + i));
         g.scale.set(size, size, 1);
-        g.material.uniforms.uA.value = ((1 - Math.min(1, d / SEE)) * 0.85 + 0.15) * Math.min(1, d / 60); // (close by, the fire itself is enough)
+        g.material.uniforms.uA.value = glowAlpha(d);
         g.visible = true;
       }
       for (; i < glows.length; i++) glows[i].visible = false;

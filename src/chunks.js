@@ -5,7 +5,7 @@ import { sample, biome, groundColor, splat, weights, autumnAt, winterAt } from '
 import { wonderClear, floraGround } from './wonders.js';
 import { beaconClear, CLEAR } from './beacons.js';
 import { createTerrainMaterial } from './terrainMaterial.js';
-import { cliffPush, steepness } from './cliffShape.js';
+import { cliffPush, steepness, onCliff } from './cliffShape.js';
 import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation, HUNT_THIN } from './vegetation.js';
 import { huntDepth } from './zones.js';
 import { useTreeMaterials } from './glb.js';
@@ -210,6 +210,7 @@ export class ChunkManager {
           if (WINTER_KIND[t]) { if (hash2(wi * 11 - 3, wj * 7 + 5) < 0.3 * wa) continue; t = WINTER_KIND[t]; }
           else if (WINTER_SLEEP.has(t) && wa > hash2(wi * 3 + 8, wj * 13 - 2)) continue;
         }
+        if (onCliff(x, z, s.h)) continue; // nothing on a cliff's face: it is pushed out and drawn in there (cliffShape.js), a rock or a cactus would hang off it or sink in
         (lists[t] || (lists[t] = [])).push(x, s.h - 0.15, z, hash2(wi + 77, wj - 31), wi, wj);
       }
       if ((gj & 3) === 3) yield;
