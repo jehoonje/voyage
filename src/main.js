@@ -53,7 +53,7 @@ import { createAutomaton } from './automaton.js';
 import { createRuins, sitesNear as ruinSites } from './ruins.js';
 import { createLookouts } from './lookouts.js';
 import { createBeacons } from './beacons.js';
-import { createMuseum } from './museum.js';
+import { createMuseum, museumSite, museumArrival } from './museum.js';
 import { sitesWithin } from './landmarks.js';
 import { createCamp, TENT_COST, SCOPE_COST, CONSTELLATIONS } from './camp.js';
 import { createWork } from './work.js';
@@ -363,6 +363,7 @@ const map = createMap(progress, () => P, {
   getGame: () => (hunting.zone ? wild.list.filter((a) => !a.sp.safe) : []), // in a hunting ground the radar picks out the game round you (at sea: not what the harpoon leaves alone)
   radarZoom: () => (hunting.zone ? 2.5 : 1),
   getHubs: () => meetingCamps(),
+  getMuseum: () => { const m = museumSite(); return m && { x: m.x, z: m.z, name: tt('Museum') }; }, // (museum.js)
   getBeacons: () => beacons.mapList, // (lit beacons, their links, the land round them: beacons.js)
   getVisits: () => visitsToday,
   isFriend: (peerId) => { const a = friends.accountOf(peerId); return !!a && friends.relation(a) === 'friend'; },
@@ -1467,6 +1468,10 @@ function renderTravel() {
     const at = camp0.d < HUB_NEAR;
     rows.push(['camp', '', tt('Go to a meeting camp'), at ? tt('You are at one now') : (camp0.n ? ttn(camp0.n, '{n} player there · {d}', '{n} players there · {d}', { d: kmOrM(camp0.d) }) : tt('Where everyone starts out · {d}', { d: kmOrM(camp0.d) })), at]);
   }
+  { // the museum (museum.js): at the foot of its steps
+    const m = museumSite();
+    if (m) { const d = Math.hypot(m.x - P.x, m.z - P.z), here = d < 30; rows.push(['museum', '', tt('Go to the museum'), here ? tt('You are there now') : tt('Fish, sea creatures, relics and letters · {d}', { d: kmOrM(d) }), here]); }
+  }
   if (camp.tent) rows.push(['tent', '', tt('Go to your tent'), tt('Back to where you pitched it'), false]);
   // your house and igloo: go home from anywhere (your tent too, if you'd rather)
   for (const [kind, rec] of [['house', homes.house], ['igloo', homes.igloo]]) {
@@ -1502,6 +1507,7 @@ function askTravel(kind, id) {
   const [title, line] = kind === 'tent' ? [tt('Travel to your tent?'), tt('You will leave this place and arrive at your tent.')]
     : kind === 'house' ? [tt('Travel to your house?'), tt('You will leave this place and arrive at its door.')]
     : kind === 'igloo' ? [tt('Travel to your igloo?'), tt('You will leave this place and arrive at its door.')]
+    : kind === 'museum' ? [tt('Travel to the museum?'), tt('You will leave this place and arrive at the foot of its steps.')]
     : kind === 'camp' ? [tt('Travel to a meeting camp?'), tt('You will leave this place and arrive at the busiest meeting camp.')]
       : [tt('Travel to {name}?', { name: f.name }), tt('You will leave this place and arrive next to {name}.', { name: f.name })];
   travelDlg.querySelector('b').textContent = title;
@@ -1516,6 +1522,7 @@ travelDlg.addEventListener('submit', (e) => {
   if (t.kind === 'tent') goToTent();
   else if (t.kind === 'house' || t.kind === 'igloo') goHome(t.kind);
   else if (t.kind === 'camp') goToCamp();
+  else if (t.kind === 'museum') { const a = museumArrival(); if (a) teleport(a.x, a.z, a.face, tt('You arrive at the museum'), tt('Walk up the steps and in')); }
   else goToFriend(t.id);
 });
 /** leave whatever you are doing and go to (x, z), facing `face`; false if you can't right now */

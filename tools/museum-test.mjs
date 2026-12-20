@@ -143,8 +143,11 @@ const blocked = (lx, lz, y = s.floorY) => { const p = W(lx, lz); return sol.some
   const main = src('src/main.js');
   ok('standing on its floor and steps, its walls solid, a lid for a jump and the camera', /world\.groundAt = \(x, z\) => museum\.floorAt\(x, z\) \?\? g0\(x, z\)/.test(main) && /\.\.\.museum\.colliders\(\)/.test(main) && /museum\.ceilingAt\(x, z\)/.test(main) && /museum\.cameraMax\(P\.x, P\.z, ox, oz\)/.test(main) && /museum\.roomCeil\(cx, cz\)/.test(main));
   ok('the button at the desk opens the gifts', /museum\.atDesk\) \{ mode = 'museum'/.test(main) && /mode === 'museum'\) museum\.openDesk\(\)/.test(main));
+  ok('on the map and the corner map: a little temple, always shown, named close in', /getMuseum: \(\) =>/.test(main) && /extra\.getMuseum \? extra\.getMuseum\(\)/.test(src('src/map.js')));
+  ok('Travel offers the museum, arriving at the foot of its steps', /rows\.push\(\['museum'/.test(main) && /t\.kind === 'museum'\) \{ const a = museumArrival\(\)/.test(main));
+  { const a = M.museumArrival(), p = W(0, LAY.steps.z1 + 3); ok('...on clear ground facing the door', Math.hypot(a.x - p.x, a.z - p.z) < 1e-6 && M.museumClear(a.x, a.z) && M.museumFloor(a.x, a.z) === null && Math.abs(Math.cos(a.face - s.face - Math.PI) - 1) < 1e-9); }
   const ko = src('src/i18n/ko.js');
-  const keys = ['Museum', 'Give to the museum', 'Give', 'Hang it', 'Not yet given', 'Relics found', 'A relic lay under the altar · take it to the museum', ...R.RELIC_IDS.map((id) => R.RELICS[id].name), ...R.RELIC_IDS.map((id) => R.RELICS[id].blurb)];
+  const keys = ['Go to the museum', 'Travel to the museum?', 'You arrive at the museum', 'Museum', 'Give to the museum', 'Give', 'Hang it', 'Not yet given', 'Relics found', 'A relic lay under the altar · take it to the museum', ...R.RELIC_IDS.map((id) => R.RELICS[id].name), ...R.RELIC_IDS.map((id) => R.RELICS[id].blurb)];
   const missing = keys.filter((k) => !ko.includes(`'${k}':`) && !ko.includes(`"${k}":`));
   ok('every word in Korean' + (missing.length ? ` (missing: ${missing.join(', ')})` : ''), !missing.length);
   const ms = src('src/museum.js'), used = [...ms.matchAll(/tt\('((?:[^'\\]|\\.)+)'/g)].map((m) => m[1].replace(/\\'/g, "'"));

@@ -460,6 +460,21 @@ export function createMap(progress, getPlayer, extra = {}) {
         if (zoom >= 3 && b.name) pinLabel(b.name, sx, sy + 17, '#8a3a10');
       }
     }
+    // the museum (museum.js): a little temple, always shown (a place everyone can find), its name close in
+    const mu = extra.getMuseum ? extra.getMuseum() : null;
+    if (mu) {
+      const [sx, sy] = toScreen(mu.x, mu.z);
+      if (sx > -20 && sy > -20 && sx < w + 20 && sy < h + 20) {
+        ctx.save();
+        ctx.beginPath(); ctx.arc(sx, sy, 9, 0, Math.PI * 2); ctx.fillStyle = '#f3e7cc'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#6b4a22'; ctx.stroke();
+        ctx.fillStyle = '#6b4a22';
+        ctx.beginPath(); ctx.moveTo(sx - 6, sy - 2.5); ctx.lineTo(sx, sy - 6.5); ctx.lineTo(sx + 6, sy - 2.5); ctx.closePath(); ctx.fill(); // (the pediment)
+        for (const dx of [-4.5, -1.5, 1.5, 4.5]) ctx.fillRect(sx + dx - 0.7, sy - 1.8, 1.4, 5.3); // (the columns)
+        ctx.fillRect(sx - 6.2, sy + 3.6, 12.4, 1.6); // (the steps)
+        ctx.restore();
+        if (zoom >= 1.5) pinLabel(mu.name, sx, sy + 19, '#6b4a22');
+      }
+    }
     // signs: small posts
     for (const sg of (extra.getSigns ? extra.getSigns() : [])) {
       const [sx, sy] = toScreen(sg.x, sg.z);

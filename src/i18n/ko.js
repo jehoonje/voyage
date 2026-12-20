@@ -1069,6 +1069,8 @@ export default {
   '{name} gave one first': '{name} 님이 먼저 기증했어요', "{name}'s is bigger": '{name} 님의 기록이 더 커요', "Couldn't give it": '기증하지 못했어요',
   'The museum keeps the first and the biggest': '박물관은 가장 먼저, 가장 큰 것을 전시해요',
   'A relic lay under the altar · take it to the museum': '제단 아래에 유물이 있었어요 · 박물관에 가져가 보세요', 'New record: {n} m': '새 기록: {n} m',
+  'Go to the museum': '박물관으로 이동', 'Fish, sea creatures, relics and letters · {d}': '물고기 · 바다 생물 · 유물 · 편지 · {d}', 'Travel to the museum?': '박물관으로 이동할까요?',
+  'You will leave this place and arrive at the foot of its steps.': '지금 있는 곳을 떠나 박물관 계단 앞에 도착해요.', 'You arrive at the museum': '박물관에 도착했어요', 'Walk up the steps and in': '계단을 올라 안으로 들어가 보세요',
   'Relics found': '찾은 유물', 'Out of an altar · give them to the museum': '제단에서 나온 것 · 박물관에 기증할 수 있어요',
   'Clay amphora': '토기 항아리', 'Gold coins': '금화', 'Rune tablet': '룬 석판', 'Bone flute': '뼈 피리', 'Bronze mirror': '청동 거울', 'Bronze dagger': '청동 단검',
   'Jade disc': '옥 원반', 'Stone idol': '돌 신상', 'Silver chalice': '은 성배', 'Brass astrolabe': '놋쇠 아스트롤라베', 'Golden mask': '황금 가면', 'Sun crown': '태양 왕관',

@@ -92,6 +92,14 @@ function toLocal(s, x, z) {
   return { x: dx * c - dz * n, z: dx * n + dz * c };
 }
 
+/** where a traveller arrives: on the ground a few steps out from the foot of its steps, facing the door */
+export function museumArrival() {
+  const s = museumSite();
+  if (!s) return null;
+  const p = toWorld(s, 0, ST.z1 + 3);
+  return { x: p.x, z: p.z, face: s.face + Math.PI };
+}
+
 /** the ground round the museum kept clear (no trees, rocks or grass on its steps or through its floor): for chunks.js */
 export function museumClear(x, z) {
   const s = museumSite();
