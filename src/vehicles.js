@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { sample, WATER_LEVEL } from './world.js';
 import { models } from './glb.js';
 import { SWIM_Y, SWIM_DEPTH } from './physics.js';
+import { skinGround } from './fallsCliff.js';
 import { inSwamp, SWAMP_WHEELS } from './swamp.js';
 import { createWake } from './wake.js';
 
@@ -351,7 +352,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
   function topAt(kind, x, z, hdg) {
     const D = VEHICLES[kind], c = Math.cos(hdg), s = Math.sin(hdg);
     let top = -Infinity;
-    for (const [lx, lz] of hullPts(D)) top = Math.max(top, sample(x + lx * c + lz * s, z - lx * s + lz * c).h);
+    for (const [lx, lz] of hullPts(D)) { const hx = x + lx * c + lz * s, hz = z - lx * s + lz * c; top = Math.max(top, sample(hx, hz).h, skinGround(hx, hz)); } // (and the great falls' rock, as it is drawn: fallsCliff.js)
     return top;
   }
 

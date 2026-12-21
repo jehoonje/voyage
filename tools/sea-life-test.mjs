@@ -42,9 +42,11 @@ for (let r = 150; r < 3000 && !deep; r += 25) for (let k = 0; k < 48; k++) {
   if (open) { deep = [x, z]; break; }
 }
 ok('found open safe sea to test in', !!deep);
-{
+// (off the plazas, where every reef is as it was, and in a warm sea ~5 km west-south-west of them)
+for (const [where, OI, OJ] of [['off the plazas', 0, 0], ['a warm sea', -125, 94]]) {
+  console.log(`      (${where})`);
   let same = true, dry = 0, kinds = new Set(), floor = { kelp: 0, reef: 0 };
-  for (let j = -30; j < 30; j++) for (let i = -30; i < 30; i++) {
+  for (let j = OJ - 30; j < OJ + 30; j++) for (let i = OI - 30; i < OI + 30; i++) {
     const a = JSON.stringify(lifeCell(i, j)), b = JSON.stringify(lifeCell(i, j));
     if (a !== b) same = false;
     for (const e of lifeCell(i, j)) { kinds.add(e.kind); if (sample(e.x, e.z).h > -0.5) dry++; }

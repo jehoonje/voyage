@@ -487,6 +487,16 @@ export function createMap(progress, getPlayer, extra = {}) {
       ctx.beginPath(); ctx.arc(sx, sy, 3.2, 0, Math.PI * 2); ctx.fillStyle = '#9aa3a8'; ctx.fill(); // (its middle)
       if (zoom >= 0.6) pinLabel(tt('Salt flat'), sx, sy + rr + 10, '#5d6a70');
     }
+    // the great falls (wonders.js FALLSES): the ones within 20 km of you, a blue drop of water on its cliff's line
+    for (const g of (extra.getFalls ? extra.getFalls() : [])) {
+      const [sx, sy] = toScreen(g.x, g.z);
+      if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) continue;
+      const r = 7;
+      ctx.beginPath(); ctx.moveTo(sx, sy - r * 1.5); ctx.quadraticCurveTo(sx + r, sy - r * 0.2, sx + r * 0.8, sy + r * 0.3);
+      ctx.arc(sx, sy + r * 0.3, r * 0.8, 0, Math.PI); ctx.quadraticCurveTo(sx - r, sy - r * 0.2, sx, sy - r * 1.5);
+      ctx.fillStyle = '#5bb4e8'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#f3f7fa'; ctx.stroke();
+      if (zoom >= 0.6) pinLabel(tt('Great falls'), sx, sy + r + 12, '#2f6f9a');
+    }
     // signs: small posts
     for (const sg of (extra.getSigns ? extra.getSigns() : [])) {
       const [sx, sy] = toScreen(sg.x, sg.z);

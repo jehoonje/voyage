@@ -9,8 +9,9 @@
 // solid for the walker (added to the land's chunks as they come in, like the seasons' trees).
 import * as THREE from 'three';
 import { gltfLoader } from './glb.js';
+import { rimLight } from './wind.js';
 import { CHUNK } from './reach.js';
-import { FALLS, saltOf } from './wonders.js';
+import { fallsOf, saltOf } from './wonders.js';
 import { swampField, SWAMP_FROM } from './swamp.js';
 import { FLORA_KINDS, TREE_KINDS, planFalls, planSalt, planSwampCell, SWAMP_CELL } from './wonderFloraPlan.js';
 
@@ -32,18 +33,27 @@ export function createWonderFlora(scene, world, camera) {
   const meshes = {}; // kind -> [InstancedMesh]
   const solidsAdded = new WeakMap(); // a chunk's solids list -> the plants already in it
 
-  function material(src, leaf, lit) {
+  function material(src, leaf, lit, asPainted) {
+    // The game's picture is drawn with colours just as they are painted (main.js: no colour management, a linear
+    // output), so a texture marked sRGB, as every .glb's is, gets decoded on its way in and never encoded again: a mid
+    // green of 0.46 comes out at 0.18, and an alder's bark (0.3) all but black — next to the land's own birches and
+    // oaks, whose textures are read as they are, a tree with no light on it. So the riverside trees' are too.
+    if (asPainted && src.map && src.map.colorSpace !== THREE.NoColorSpace) { src.map.colorSpace = THREE.NoColorSpace; src.map.needsUpdate = true; }
     const m = new THREE.MeshLambertMaterial({
       map: src.map || null, vertexColors: !!src.vertexColors, side: leaf ? THREE.DoubleSide : THREE.FrontSide,
       alphaTest: leaf ? 0.5 : 0,
     });
-    m.color.setScalar(leaf ? lit : 1.1);
+    m.color.setScalar(leaf ? lit : asPainted ? 1.3 : 1.1);
     if (leaf) {
       m.onBeforeCompile = (sh) => {
         sh.uniforms.uWind = wind;
         // foliage lighting: a crown is lit as a soft whole (normals leaning up toward the sky), and both faces of a
         // leaf card alike (else every card turned away from the sun shows black)
         sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;'));
+        if (asPainted) { // light coming through the crown by day, so its far side is not a silhouette (the land's own trees: vegetation.js)
+          sh.uniforms.uRim = rimLight;
+          sh.fragmentShader = 'uniform float uRim;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * uRim * .7;\n#include <opaque_fragment>');
+        }
         sh.vertexShader = 'uniform float uWind;\n' + sh.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
   objectNormal = normalize(mix(objectNormal, vec3(0., 1., 0.), 0.6));`).replace('#include <begin_vertex>', `#include <begin_vertex>
   #ifdef USE_INSTANCING
@@ -52,7 +62,7 @@ export function createWonderFlora(scene, world, camera) {
     transformed.x += sin(ph) * 0.022 * k; transformed.z += cos(ph * 0.8) * 0.016 * k; }
   #endif`);
       };
-      m.customProgramCacheKey = () => 'wonderFloraLeaf';
+      m.customProgramCacheKey = () => (asPainted ? 'wonderFloraLeafLit' : 'wonderFloraLeaf');
     }
     return m;
   }
@@ -79,13 +89,14 @@ export function createWonderFlora(scene, world, camera) {
         geo.applyMatrix4(o.matrixWorld);
         // the baked colours carry TreeGen's own shading, dark inside the crown (its leaf shader lit them up again
         // with light coming through the leaves, which plain Lambert does not do): halfway back up toward white
-        const c = geo.attributes.color;
-        if (c && leaf) {
+        // (the riverside trees' bark too: it was baked at half its brightness)
+        const c = geo.attributes.color, asPainted = !!FLORA_KINDS[name].asPainted;
+        if (c && (leaf || asPainted)) {
           const a = new Float32Array(c.count * 3);
           for (let i = 0; i < c.count; i++) { a[i * 3] = 0.5 + 0.5 * c.getX(i); a[i * 3 + 1] = 0.5 + 0.5 * c.getY(i); a[i * 3 + 2] = 0.5 + 0.5 * c.getZ(i); }
           geo.setAttribute('color', new THREE.BufferAttribute(a, 3));
         }
-        (parts[name] || (parts[name] = [])).push({ geo, mat: material(o.material, leaf, FLORA_KINDS[name].lit), leaf });
+        (parts[name] || (parts[name] = [])).push({ geo, mat: material(o.material, leaf, FLORA_KINDS[name].lit, asPainted), leaf });
       });
       for (const kind in parts) {
         meshes[kind] = parts[kind].map(({ geo, mat, leaf }) => {
@@ -218,7 +229,8 @@ export function createWonderFlora(scene, world, camera) {
     update(dt, px, pz, t) {
       wind.value = t;
       const SALT = saltOf(px, pz); // (the nearest salt flat: wonders.js SALTS)
-      const nf = Math.hypot(px - FALLS.x, pz - FALLS.z) < NEAR_AT + 900, ns = Math.hypot(px - SALT.x, pz - SALT.z) < NEAR_AT + SALT.r;
+      const FG = fallsOf(px, pz); // (the nearest great falls: wonders.js FALLSES)
+      const nf = Math.hypot(px - FG.x, pz - FG.z) < NEAR_AT + 900, ns = Math.hypot(px - SALT.x, pz - SALT.z) < NEAR_AT + SALT.r;
       // swamp country: checked now and then round you (a few points: is there swamp within reach?)
       if ((swampT -= dt) <= 0) {
         swampT = 2;
@@ -233,7 +245,7 @@ export function createWonderFlora(scene, world, camera) {
       }
       if (!nf && !ns && !swampy) { group.visible = false; return; }
       let fresh = false;
-      if (nf && !sites.falls) { sites.falls = planFalls(); fresh = true; }
+      if (nf && (!sites.falls || sites.fallsOf !== FG)) { sites.falls = planFalls(5, FG); sites.fallsOf = FG; fresh = true; }
       if (ns && (!sites.salt || sites.saltOf !== SALT)) { sites.salt = planSalt(6, SALT); sites.saltOf = SALT; fresh = true; }
       if (fresh) regrow();
       if ((nf || ns) && files.wonder === 'idle') load('wonder');

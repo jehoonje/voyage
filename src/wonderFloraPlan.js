@@ -15,15 +15,16 @@
 // The same for everyone: a fixed jittered grid, hashed, over the land's own heights (world.js sample).
 import { hash2, vnoise, sstep } from './noise.js';
 import { sample } from './world.js';
-import { FALLS, SALT as SALT0, FLORA_R, floraGround, riverDist, fallsDist, fallsWater, wonderClear, saltAt, saltD } from './wonders.js';
+import { FALLS, useFalls, SALT as SALT0, FLORA_R, FLORA_BANK, floraGround, riverDist, fallsDist, fallsWater, wonderClear, saltAt, saltD } from './wonders.js';
 import { swampField, SWAMP_WATER } from './swamp.js';
 
 /** each kind: its file part name (wonder-flora.glb), its height in the file (m), a scale range, a trunk radius
- *  (solid for the walker, 0: you walk through it), how far off it is still drawn (m), and a tint on its leaves */
+ *  (solid for the walker, 0: you walk through it), how far off it is still drawn (m), and a tint on its leaves.
+ *  asPainted: its textures are read as they are painted, like the land's own trees' (wonderFlora.js material) */
 export const FLORA_KINDS = {
-  alderA: { h: 15.7, sc: [0.55, 0.3], r: 0.32, far: 330, lit: 1.05 },
-  alderB: { h: 15.8, sc: [0.55, 0.3], r: 0.32, far: 330, lit: 1.05 },
-  birch: { h: 16.4, sc: [0.5, 0.28], r: 0.26, far: 330, lit: 1.0 },
+  alderA: { h: 15.7, sc: [0.55, 0.3], r: 0.32, far: 330, lit: 1.0, asPainted: true },
+  alderB: { h: 15.8, sc: [0.55, 0.3], r: 0.32, far: 330, lit: 1.0, asPainted: true },
+  birch: { h: 16.4, sc: [0.5, 0.28], r: 0.26, far: 330, lit: 1.0, asPainted: true },
   dogwood: { h: 2.8, sc: [0.7, 0.35], r: 0, far: 140, lit: 1.0 },
   salmonberry: { h: 2.3, sc: [0.7, 0.35], r: 0, far: 140, lit: 1.0 },
   swordfern: { h: 0.95, sc: [0.32, 0.2], r: 0, far: 90, lit: 0.72 },
@@ -53,10 +54,12 @@ function put(out, kind, x, z, y, r) {
 }
 
 /** the riverside wood round the great falls: [{ kind, x, y, z, sc, yaw, r }] */
-export function planFalls(step = 5) {
-  const out = [], F = FALLS, R = FLORA_R + 50;
-  const span = 900; // the box round the falls and its river (the river runs ~700 m up north-west)
-  const x0 = F.x - span, x1 = F.x + R, z0 = F.z - R, z1 = F.z + span;
+export function planFalls(step = 5, F = FALLS) {
+  const out = [], R = FLORA_R + 50;
+  // the box round the falls and its river (its banks: FLORA_BANK + 35 either side)
+  const B = F.rb, m = 120 - (FLORA_BANK + 35);
+  const x0 = Math.min(F.x - R, B[0] + m), x1 = Math.max(F.x + R, B[1] - m), z0 = Math.min(F.z - R, B[2] + m), z1 = Math.max(F.z + R, B[3] - m);
+  useFalls(F);
   for (let gz = Math.floor(z0 / step); gz * step < z1; gz++) {
     for (let gx = Math.floor(x0 / step); gx * step < x1; gx++) {
       const x = (gx + hash2(gx * 3 + 1, gz * 7 - 2)) * step, z = (gz + hash2(gx * 5 - 3, gz * 11 + 4)) * step;
