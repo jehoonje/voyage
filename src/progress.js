@@ -298,6 +298,7 @@ export function createProgress() {
     minesFound() { return st.mines.size; },
     /** note a ruin whose altar you have opened; false if it was already known */
     findRuin(key) { if (st.ruins.has(key)) return false; st.ruins.add(key); dirty = true; return true; },
+    hasRuin(key) { return st.ruins.has(key); },
     ruinsFound() { return st.ruins.size; },
     /** f(kind) → whether a toast of that kind shows; null shows everything */
     /** how to ask whether a region was anyone's before: fn(regionKey) → Promise<{ first, again } | null> */

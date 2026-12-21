@@ -64,14 +64,29 @@ float airN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); 
 float cloudField(vec2 p){ p = p * .00092 + uCloudA.xy; return airN(p) * .52 + airN(p * 2.13 + 3.1) * .3 + airN(p * 4.7 - 1.7) * .18; }
 `;
 
+/** the same on this side of the glass: whether (x, y, z) lies in a cloud's shadow just now, 0 in the sun … 1 under it */
+export function cloudShade(x, y, z) {
+  const A = AIR.uCloudA.value, B = AIR.uCloudB.value; if (A.w < 0.02) return 0;
+  const d = noiseTexture().image.data, N = NOISE_N, up = B.z - y, wrap = (i) => ((i % N) + N) % N;
+  const at = (i, j) => d[(wrap(j) * N + wrap(i)) * 4] / 255;
+  const n = (px, py) => {
+    const i = Math.floor(px), j = Math.floor(py); let f = px - i, g = py - j; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g);
+    return (at(i, j) * (1 - f) + at(i + 1, j) * f) * (1 - g) + (at(i, j + 1) * (1 - f) + at(i + 1, j + 1) * f) * g;
+  };
+  const px = (x + B.x * up) * 0.00092 + A.x, py = (z + B.y * up) * 0.00092 + A.y;
+  const v = n(px, py) * 0.52 + n(px * 2.13 + 3.1, py * 2.13 + 3.1) * 0.3 + n(px * 4.7 - 1.7, py * 4.7 - 1.7) * 0.18;
+  const t = Math.max(0, Math.min(1, (v - A.z - 0.02) / 0.13));
+  return t * t * (3 - 2 * t);
+}
+
 /** needs fogNear, fogFar and the uniforms above */
 export const AIR_GLSL = /* glsl */ `
 uniform vec4 uAirSun, uAirUp, uAirHalo, uAirBand, uAirFar, uPulseV, uPulseC, uPulseV2, uPulseC2;
 /** the light of a sound passing over what stands at v (in the camera's own space) */
 vec3 soundShell(vec3 v, vec4 from, vec4 c){
   if (c.w < .5) return vec3(0.);
-  float r = length(v - from.xyz) - from.w, w = 1.2 + from.w * .012;
-  return c.rgb * (exp(-r * r / (w * w)) + (r < 0. ? .3 * exp(r / (w * 5.)) : 0.));
+  float r = length(v - from.xyz) - from.w, w = 2. + from.w * .03; // (a front, and the ripples dying away behind it)
+  return c.rgb * (exp(-r * r / (w * w)) + (r < 0. ? (.34 + .22 * cos(r * 6.2832 / (w * 2.6))) * exp(r / (w * 4.5)) : 0.));
 }
 /** how much of what stands d metres off, at height y, is lost in the air (0..1) */
 float airLost(float d, float y, float near, float far){

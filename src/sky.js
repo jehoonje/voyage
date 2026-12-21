@@ -26,10 +26,10 @@ export const DAY_LENGTH = 960; // real seconds per in-game day
 
 const col = (h) => new THREE.Color(h);
 // sky: zenith and horizon for day, dusk and night (night leans violet, like a moonlit dream)
-const TOP_DAY = col(0x3f7fd0), TOP_DUSK = col(0x5a4f9e), TOP_NIGHT = col(0x140f3a);
-const HOR_DAY = col(0xbfdcef), HOR_DUSK = col(0xf3a98c), HOR_NIGHT = col(0x3a2c6c);
+const TOP_DAY = col(0x4d88cf), TOP_DUSK = col(0x5a4f9e), TOP_NIGHT = col(0x140f3a);
+const HOR_DAY = col(0xbfdcef), HOR_DUSK = col(0xf2b094), HOR_NIGHT = col(0x3a2c6c);
 const TOP_GREY = col(0x7d8794), HOR_GREY = col(0xa9b0b6), TOP_STORM = col(0x3c434d), HOR_STORM = col(0x5d636a);
-const BAND_DUSK = col(0xffb35a); // golden glow along the horizon under a low sun
+const BAND_DUSK = col(0xf9ba84); // golden glow along the horizon under a low sun
 const HEMI_DAY = col(0xd8ecff), HEMI_NIGHT = col(0x5a5ab0), HEMI_GREY = col(0xc4ccd4);
 const GROUND_DAY = col(0x5b6440), GROUND_NIGHT = col(0x1c1830);
 const SUN_DAY = col(0xfff0d0), SUN_DUSK = col(0xff9a62), MOON = col(0xb2b4ff);
@@ -441,7 +441,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     // morning mist lies thick at dawn; jungles are always a little hazy
     const dawnMist = sstep(0.18, 0.24, time) * (1 - sstep(0.3, 0.37, time)) * (1 - (bio.salt || 0)); // (none on the salt flat: its mirror wants the far horizon)
     const thick = Math.min(1, wx.fog + dawnMist * 0.55 + bio.jungle * 0.3 + wx.rain * 0.35 + wx.snow * 0.45 + wx.dust * 0.92);
-    const seen = Math.max(day, lamp * 0.85); // by lantern light the night fog stands back almost as far as by day
+    const seen = Math.max(day, lamp * 0.85, dusk * 0.62); // by lantern light the night fog stands back almost as far as by day
     let near = mix(20, touch ? 55 : 70, seen), far = mix(92, touch ? 145 : 190, seen);
     const vk = vista * mix(0.35, 1, seen); // a great view (the falls, wondersView.js): the haze stands far back
     near = mix(near, 160, vk); far = mix(far, 560, vk);
@@ -452,6 +452,10 @@ export function createEnvironment(scene, startTime = 0.3) {
     hemi.color.copy(HEMI_NIGHT).lerp(HEMI_DAY, day).lerp(HEMI_GREY, grey * 0.6 * day);
     hemi.groundColor.copy(GROUND_NIGHT).lerp(GROUND_DAY, day);
     hemi.intensity = (mix(0.4, 0.9, day) * (1 - storm * 0.3) + lamp * 0.45 * (1 - day) + wx.flash * 2.5) * Math.PI;
+
+    // the afterglow: with the sun just gone the whole sky is still lit, and lights the land, evenly and a little rosy
+    const after = dusk * (1 - day) * (1 - grey * 0.7);
+    hemi.color.lerp(tmpC.setRGB(0.95, 0.74, 0.78), after * 0.55); hemi.groundColor.lerp(tmpC.setRGB(0.42, 0.33, 0.36), after * 0.5); hemi.intensity += after * 0.42 * Math.PI;
 
     // sun above the horizon, moon otherwise; both fade to zero at the horizon so the swap is invisible
     const cx = Math.cos(a), shade = (1 - sstep(0.4, 1, cover) * 0.78) * (1 - wx.dust * 0.45);
@@ -484,7 +488,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     }
     shareLight();
 
-    skyU.uBandK.value = dusk * 0.9;
+    skyU.uBandK.value = dusk * 0.74;
     skyU.uCover.value = cover;
     skyU.uDay.value = day;
     // cloud colours: white tops and blue-grey bellies by day, peach at dusk, slate by night
@@ -502,7 +506,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     // the air (airlight.js): lit toward the sun as the sky is, the mist lying on the low ground
     const A = AIR.uAirHalo.value, B = AIR.uAirBand.value;
     A.x = skyU.uHalo.value.r; A.y = skyU.uHalo.value.g; A.z = skyU.uHalo.value.b;
-    const bk = dusk * 0.72 * (1 - cover * 0.6);
+    const bk = dusk * 0.5 * (1 - cover * 0.6);
     B.x = BAND_DUSK.r * bk; B.y = BAND_DUSK.g * bk; B.z = BAND_DUSK.b * bk;
     B.w = (bio.floor || 0) + 7;
     AIR.uAirSun.value.w = skyU.uGlow.value * 0.85 * (1 - cover * 0.8) * (1 - thick * 0.5);
@@ -524,6 +528,7 @@ export function createEnvironment(scene, startTime = 0.3) {
 
     light.amb.copy(AMB_NIGHT).lerp(AMB_DAY, day); // (under a grey sky less of it, and cooler)
     { const g = grey * 0.24 + storm * 0.2; light.amb.r *= 1 - g * 1.12; light.amb.g *= 1 - g; light.amb.b *= 1 - g * 0.8; }
+    light.amb.r += after * 0.2; light.amb.g += after * 0.145; light.amb.b += after * 0.135;
     light.sun.copy(key.color).multiplyScalar((key.intensity / Math.PI) * 0.53);
 
     const nightVis = (1 - sstep(-0.05, 0.25, el)) * (1 - sstep(0.4, 0.8, cover));

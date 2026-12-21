@@ -349,7 +349,10 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
     } else if (m.t === 'ev') {
       const e = m.e;
       if (e === 'clip') { p.clip = CLIPS_SHARED.has(m.k) ? m.k : null; if (p.char) p.char.play(p.clip); } // e.g. roasting a fish
-      else if (e === 'emote' && EMOTES[m.k]) { p.emote = m.k; p.emoteT = 0; }
+      else if (e === 'emote' && EMOTES[m.k]) {
+        p.emote = m.k; p.emoteT = 0;
+        if (m.k === 'call') { const q = p.buf[p.buf.length - 1]; if (q && onEvent) onEvent({ type: 'call', from: p.id, x: q.x, y: q.y, z: q.z }); } // (heard from where they stand)
+      }
       else if (e === 'emote' && m.k === null) p.emote = null;
       else if (e === 'catch' && SPECIES[m.sp]) {
         const cm = Math.round(Math.max(1, Math.min(200, num(m.cm))));

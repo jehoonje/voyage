@@ -1087,4 +1087,110 @@ export default {
   'Why it was in a ruin, nobody knows': '왜 유적에 있었는지 아무도 몰라요', 'A stone cat, paws tucked in like a loaf of bread': '앞발을 쏙 넣고 식빵처럼 앉은 돌 고양이',
   'The crown of the squirrel kingdom': '다람쥐 왕국의 왕관', 'Kept on a velvet cushion, long after the snow': '눈이 다 녹은 뒤에도 벨벳 방석 위에 모셔져 있어요',
   'Relics found': '찾은 유물', 'Out of an altar · give them to the museum': '제단에서 나온 것 · 박물관에 기증할 수 있어요',
+  // the Book of the Listeners (saga.js): the pages under the ruins' altars, and the notes in their margins
+  'The Ring': '고리',
+  'There is a ring in the sky. It is a thin disc of ice and dust, and they say that seen close it is cut all over with grooves.\n\nNo one has seen it close. We know all the same. In the evenings a sound comes out of it.':
+    '하늘에 고리가 있다. 얼음과 먼지로 된 얇은 원반이고, 가까이서 보면 온통 홈이 파여 있다고 한다.\n\n가까이서 본 사람은 없다. 그래도 우리는 안다. 저녁마다 거기서 소리가 난다.',
+  'The First Answer': '첫 대답',
+  'The first to hear it was a child, who called her own name down the valley, and it came straight back. That much is only an echo, and everyone has had one.\n\nBut the next day, as the light went, with nobody calling, the name came back once more. It was yesterday\'s voice.':
+    '맨 처음 들은 건 아이였다. 골짜기에 대고 제 이름을 불렀고, 이름은 곧 돌아왔다. 거기까지는 누구나 아는 메아리다.\n\n그런데 이튿날 해 질 녘, 아무도 부르지 않았는데 이름이 한 번 더 돌아왔다. 어제의 목소리였다.',
+  'Three Stones': '돌 세 개',
+  'So we stood stones. One mark for the low note, two for the middle, three for the high. Rung in their order, the ring leans in.\n\nOut of order, they go dark. They are not angry. They only want to hear it again from the beginning.':
+    '그래서 돌을 세웠다. 낮은 음에 점 하나, 가운데 음에 둘, 높은 음에 셋. 차례대로 울리면 고리가 귀를 기울인다.\n\n차례가 틀리면 돌은 어두워진다. 화가 난 게 아니다. 처음부터 다시 듣고 싶은 것이다.',
+  'Where the Water Was': '물이 있던 자리',
+  'The ring listened to the sea for far longer than it has listened to us, back when all these hills were under it. At sundown the whales go by at the height they swam then.\n\nThey don\'t know the water is gone. We met to talk over how to tell them, and in the end we agreed not to.':
+    '고리는 우리보다 바다를 훨씬 오래 들었다. 이 언덕이 전부 물밑이었을 때부터다. 해가 지면 고래들이 그때 헤엄치던 높이로 지나간다.\n\n물이 없어진 줄을 모른다. 어떻게 말해 줄지 여럿이 의논하다가, 말하지 않기로 했다.',
+  'What the Ring Cannot Write': '고리가 적지 못하는 것',
+  'Sound stays in the ring. Footsteps stay. Warmth does not.\n\nMy grandmother\'s voice comes every evening. That her hands were warm, only we know, and when we are gone it will not have happened.':
+    '소리는 고리에 남는다. 발소리도 남는다. 온기는 남지 않는다.\n\n할머니 목소리는 저녁마다 들린다. 할머니 손이 따뜻했다는 건 우리만 안다. 우리가 없으면 그건 없던 일이 된다.',
+  'Things to Leave': '남길 것들',
+  'So we agreed to put things under the altars. Nothing dear, someone said: the price of a thing gets talked about, and talk is kept.\n\nA cup with a name scratched in it. A sock. A stone with a smile. We chose what the ring could listen to all day and never understand.':
+    '그래서 제단 밑에 물건을 넣기로 했다. 비싼 건 빼자고 누가 말했다. 값은 사람들 입에 오르내리니 어차피 고리에 남는다.\n\n이름을 긁어 둔 잔. 양말 한 짝. 웃는 얼굴을 새긴 돌. 고리가 하루 종일 들어도 모를 것들로만 골랐다.',
+  'One Sock': '양말 한 짝',
+  'Most of us thought both socks should go in. The woman who had knitted them shook her head. She would wear the other, she said, when she left.\n\nWherever the two of them ended up, they would both remember the same foot.':
+    '두 짝을 다 넣자는 사람이 많았다. 양말을 뜬 사람이 고개를 저었다. 한 짝은 떠날 때 신고 가겠다고 했다.\n\n어디에 가 있든 두 짝이 같은 발을 기억할 거라고.',
+  'The Die': '주사위',
+  'There was a boy who lost every bet he made. His father cut him a die with a six on every face.\n\nHe went round beating the whole village with it, and the whole village failed to notice. Failing to notice makes no sound. That is why I am writing it down.':
+    '내기를 하면 늘 지는 아이가 있었다. 아버지가 여섯 면이 모두 여섯인 주사위를 깎아 주었다.\n\n아이는 그걸로 온 마을을 이기고 다녔고, 온 마을이 모르는 척했다. 모르는 척은 소리가 나지 않는다. 그래서 여기 적어 둔다.',
+  'Wet Clay': '젖은 진흙',
+  'The day we laid the altar floor, the dog ran across it. Nobody said we should lay it again.\n\nHe died that winter. His feet still come running, about sundown. We wait and don\'t call him. If you call, your voice goes over the top of it, and the running stops.':
+    '제단 바닥을 바르던 날, 개가 그 위로 뛰어갔다. 다시 바르자는 사람은 없었다.\n\n개는 그해 겨울에 죽었다. 해 질 녘이면 발소리는 지금도 뛰어온다. 우리는 부르지 않고 기다린다. 부르면 목소리가 그 위에 겹쳐서, 뛰던 소리가 멎는다.',
+  'Not Enough Groove': '홈이 모자란다',
+  'It was somebody good at sums who found that the ring has an end. When the grooves are full, new sounds will be cut over old ones.\n\nFrom a certain evening there was one whale we could not hear. The market had been very loud that day.':
+    '고리에도 끝이 있다는 걸 셈 잘하는 사람이 알아냈다. 홈이 다 차면 새 소리가 옛 소리 위에 새겨진다.\n\n어느 저녁부터 고래 한 마리가 들리지 않았다. 그날은 장터가 유난히 시끄러웠다.',
+  'Learning to Be Quiet': '조용해지는 연습',
+  'We sewed cloth under our shoes and leather round our doors. We sang with our lips only. The children were best at it.\n\nAfter a month the whale came back. Everyone cried, and no one made a sound.':
+    '신발 바닥에 천을 덧대고 문에는 가죽을 둘렀다. 노래는 입 모양으로만 불렀다. 아이들이 제일 잘했다.\n\n한 달 뒤에 고래가 돌아왔다. 다들 울었는데, 아무도 소리를 내지 않았다.',
+  'Which Way We Went': '떠난 방향',
+  'For the old sounds to stay, it had to be quiet, and for it to be quiet we had to not be here. We would walk, each a different way.\n\nGo north and the ring sinks; go south and it climbs. We agreed to look up now and then, and guess by its height how far off the others were.':
+    '옛 소리가 남으려면 조용해야 했고, 조용하려면 우리가 여기 없어야 했다. 저마다 다른 쪽으로 걷기로 했다.\n\n북쪽으로 가면 고리가 낮아지고, 남쪽으로 가면 높아진다. 가끔 올려다보면서, 서로 얼마나 멀어졌는지 그 높이로 짐작하기로 했다.',
+  'The Empty Groove': '빈 홈',
+  'While we walk away, empty track is being laid in the ring, with nothing on it. Some of us thought that a waste.\n\nBut leave land empty and someone comes. Their first step will sound very loud, I think.':
+    '우리가 멀어지는 동안 고리에는 빈 홈이 생긴다. 아무것도 적히지 않은 자리다. 아깝다고 하는 사람도 있었다.\n\n하지만 땅은 비워 두면 누가 온다. 그 사람의 첫 발자국은 아주 크게 들릴 것 같다.',
+  'To Whoever Is Listening': '듣고 있는 사람에게',
+  'If you are reading this, what is being written now is the sound of your feet.\n\nIf it gets too quiet, call down a valley. We left the stones standing so that something would answer. And go as far as you like. We left plenty of room.':
+    '이 글을 읽고 있다면, 지금 새겨지는 건 당신의 발소리다.\n\n너무 조용하면 골짜기에 대고 불러 보기를. 뭐라도 대답하라고 돌을 세워 두고 왔으니까. 그리고 가고 싶은 만큼 멀리 가도 된다. 자리는 넉넉히 비워 두었다.',
+  'In the margin, small': '여백에, 작은 글씨로',
+  '"They went over again today. The light of the water was moving under their bellies. I had my head so far back that whoever was behind me put a hand to my shoulders to hold me up. I didn\'t turn round to see who."':
+    '“오늘도 지나갔다. 배 밑에서 물빛이 흔들렸다. 고개를 너무 젖히고 있었더니 뒤에 선 사람이 등을 받쳐 주었다. 누구인지 돌아보지는 않았다.”',
+  'In the margin, in pencil': '여백에, 연필로',
+  '"Met myself from yesterday. I was walking slower than I thought I did. Whatever I was looking at, I stopped and looked at it too. It was nothing much. I spent the whole evening on it."':
+    '“어제의 나를 만났다. 생각보다 천천히 걷고 있었다. 뭘 보느라 멈춰 서기에 나도 같이 보았다. 별것 아니었다. 별것 아닌 것을 저녁 내내 보았다.”',
+  'In the margin, in a steady hand': '여백에, 반듯한 글씨로',
+  '"Made it so the stones answer first. For a person to answer, a person would have to stay."':
+    '“돌이 먼저 대답하게 해 두었다. 사람이 대답하려면 누가 남아야 하니까.”',
+  'On the back of the last page': '마지막 장 뒷면에',
+  '"The ring has come down by about two finger joints, so that is how far I am. Home is the way it goes up again. I have drawn it on my palm so as not to forget."':
+    '“고리가 손가락 두 마디쯤 내려왔다. 그만큼 왔다는 뜻이다. 돌아가는 길은 고리가 다시 올라오는 쪽이다. 잊지 않으려고 손바닥에 그려 두었다.”',
+  // the line under the walk (narrator.js)
+  'The grass lies down all one way, then gets up all at once. You always see the wind a little after it has gone.': '풀이 한쪽으로 누웠다가 한꺼번에 일어난다. 바람은 늘 지나간 다음에 보인다.',
+  'The crickets stop at your feet and start again behind your back.': '발밑에서 풀벌레가 그치고, 등 뒤에서 다시 운다.',
+  'The light came through the leaves and turned green on the way. In a wood even the shade has a colour.': '빛이 잎을 지나오느라 초록이 되었다. 숲에서는 그늘도 색이 있다.',
+  'The trees keep just far enough apart not to touch. Look up, and the sky runs between them like a river.': '나무들은 서로 닿지 않을 만큼만 떨어져 선다. 올려다보면 그 사이로 하늘이 강처럼 흐른다.',
+  'Everything here is going up, because up is where the light is.': '여기서는 모두 위로 간다. 빛이 위에 있어서다.',
+  'The sand was a mountain once. It took its time.': '모래도 한때는 산이었다. 서두르지 않았다.',
+  'By night the desert gives back the heat it was lent by day. The soles of your feet hear of it first.': '사막은 낮에 받은 열을 밤에 돌려준다. 발바닥이 먼저 안다.',
+  'Snow swallows sound. Your own breath might be somebody else\'s, walking next to you.': '눈은 소리를 삼킨다. 내 숨소리가 옆에서 걷는 사람 것처럼 들린다.',
+  'Each stripe in the rock is about a thousand years. Put a hand on it and several thousand are cold at once.': '바위의 줄무늬 하나가 천 년쯤 된다. 손을 대면 몇천 년이 한꺼번에 차갑다.',
+  'From up here the mist lies in the low ground like water, and the mountains are islands.': '높은 데서 보면 안개가 낮은 땅에 물처럼 고여 있다. 산들은 섬이 된다.',
+  'That ridge is not a picture. Walk, and you will be standing on it.': '저 능선은 그림이 아니다. 걸으면 그 위에 서게 된다.',
+  'The waves say the same thing over and over. If it sounds different each time, that is on our side.': '파도는 같은 말을 되풀이한다. 매번 다르게 들린다면 그건 이쪽 사정이다.',
+  'Out on the water the only road is the one behind you, and that is gone in a minute.': '물 위에서 길은 지나온 쪽에만 있다. 그마저 금세 지워진다.',
+  'A river picks the lowest way there is. This one took ten thousand years to choose.': '강은 가장 낮은 길을 고른다. 이 강은 고르는 데 만 년이 걸렸다.',
+  'The water is in no hurry here, so the sky gets to stay a while.': '여기 물은 서두르지 않는다. 그래서 하늘이 오래 머물다 간다.',
+  'The last thing the sea left behind was its salt. It left it blinding.': '바다가 마지막으로 두고 간 것은 소금이다. 눈부시게도 두고 갔다.',
+  'It looks as if there is no floor. You put your foot down, and it is on a star.': '바닥이 없는 것 같다. 발을 내려놓으면 별을 밟는다.',
+  'Rain, and coming from a long way off. The sound gets here first and waits for your shoulders to be wet.': '멀리서부터 비가 온다. 소리가 먼저 와서 어깨가 젖기를 기다린다.',
+  'You see the flash and start to count. One, two, three. Thunder on three is a kilometre away.': '번쩍하면 세기 시작한다. 하나, 둘, 셋. 셋에 울리면 일 킬로미터 밖이다.',
+  'In a fog the trees come one at a time. The wood is introduced to you slowly.': '안개 속에서는 나무가 한 그루씩 나온다. 숲이 천천히 소개된다.',
+  'You only see a rainbow with your back to the sun. It is for people who happened to look round.': '무지개는 해를 등져야 보인다. 어쩌다 뒤를 돌아본 사람의 것이다.',
+  'A cloud\'s shadow comes over the field. It is cool for a moment, and then it is warm again.': '구름 그림자가 들판을 건너온다. 잠깐 서늘하다가 다시 따뜻해진다.',
+  'No sun yet, but the mountaintops know.': '해는 아직인데 산꼭대기는 벌써 안다.',
+  'Your shadow has gone in under your feet. It is the hour of the day you are most alone.': '그림자가 발밑으로 들어왔다. 하루 중 가장 혼자인 시간이다.',
+  'The sun is lying down. Shadows grow past the people, past the trees, past the hills.': '해가 눕는다. 그림자가 사람을 넘고, 나무를 넘고, 언덕을 넘어 자란다.',
+  'Turn your back on the sunset and a blue band is climbing out of the east. That is the shadow of the world you are standing on.': '노을을 등지고 서면 동쪽에서 푸른 띠가 올라온다. 지금 밟고 선 이 별의 그림자다.',
+  'The ring has begun to play. Try to hear it and you can\'t. Walk, and there it is.': '고리가 울리기 시작했다. 들으려고 하면 안 들리고, 걷고 있으면 들린다.',
+  'There is a piece missing from the middle of the ring. The world\'s shadow has come round to the south: it is midnight.': '고리 한가운데가 비어 있다. 이 별의 그림자가 남쪽까지 왔다. 자정이다.',
+  'The shadow on the ring has slid away west. Morning is not far.': '고리에 걸린 그림자가 서쪽으로 미끄러졌다. 아침이 멀지 않다.',
+  'The ring is there by day too. Narrow your eyes, and in the blue there is a paler blue.': '고리는 낮에도 있다. 눈을 가늘게 뜨면 파란 하늘 안에 더 옅은 파랑이 보인다.',
+  'The ring stands lower than it did. You are that much further north.': '고리가 전보다 낮게 떠 있다. 그만큼 북쪽으로 왔다.',
+  'The ring stands higher than it did. The south is getting nearer.': '고리가 전보다 높이 떠 있다. 남쪽이 가까워진다.',
+  'A kilometre on foot. That is fourteen hundred steps or so. The ground will have counted every one.': '일 킬로미터를 걸었다. 천사백 걸음쯤이다. 땅은 하나도 빼놓지 않고 셌을 것이다.',
+  'Somewhere back there you stopped thinking about your feet.': '어디쯤에선가 발 생각을 그만두었다.',
+  'The lights of the camp have gone down under the horizon. From here on there is only what is ahead.': '광장의 불빛이 지평선 아래로 내려갔다. 이제부터는 앞에 있는 것만 있다.',
+  'Not many have come this far. The grass here hasn\'t learned about people.': '여기까지 온 사람은 많지 않다. 풀이 아직 사람을 모른다.',
+  'You stand still, and the sounds come back one by one. They had been there all along.': '가만히 있으니 소리가 하나씩 돌아온다. 처음부터 거기 있던 소리들이다.',
+  'The darker it gets, the bigger the fire looks. The fire hasn\'t grown. Everything else has stepped back.': '어두워질수록 불이 커 보인다. 불이 자란 게 아니다. 나머지가 한 걸음씩 물러났다.',
+  'Nothing answers. That means there is nothing in the way. It is a wide place.': '아무것도 대답하지 않는다. 가로막는 것이 없다는 뜻이다. 넓은 곳이다.',
+  'It comes back once, from about {m} metres away.': '{m}미터쯤 되는 곳에서 한 번 돌아왔다.',
+  'It comes back {n} times. The furthest wall is about {m} metres off.': '{n}번 돌아왔다. 가장 먼 벽은 {m}미터쯤 떨어져 있다.',
+  'A stone has answered. It is off to the {dir}, about {m} metres.': '돌이 대답했다. {dir}으로 {m}미터쯤이다.',
+  'A whale is going over. The water has been gone a long time, and it hasn\'t changed its height.': '고래가 지나간다. 물이 없어진 지 오래인데, 높이를 바꾸지 않았다.',
+  'You, from another day, are walking by. You very nearly say something.': '다른 날의 내가 걸어간다. 하마터면 말을 걸 뻔했다.',
+  'Somebody came this way, a very long time ago. Their footsteps are only now getting here.': '아주 오래전에 누가 이 길로 갔다. 발소리가 이제야 도착한다.',
+  'You reach out, and it scatters. An echo stops when it is spoken to.': '손을 뻗자 흩어졌다. 메아리는 말을 걸면 멈춘다.',
+  'The Book of the Listeners': '듣는 사람들의 책', 'Call out': '메아리 부르기', 'Lines along the way': '걷다가 만나는 문장',
+  '{n} of {t} pages · open a ruin\'s altar for the next': '{t}장 중 {n}장 · 유적의 제단을 열면 다음 장이 나와요',
+  'Wait for the echo to die away': '메아리가 잦아들면 다시 불러 보세요',
+  'It is in the Notes of your bag': '가방의 쪽지 칸에 넣어 두었어요',
 };

@@ -260,6 +260,12 @@ function createSfx() {
       if (AC) plazaApply();
     },
     get plazaStatus() { return { want: plazaWant, track: plazaLast >= 0 ? PLAZA_TRACKS[plazaLast] : null, playing: !!plazaEl && !plazaEl.paused, gain: plazaGain ? +plazaGain.gain.value.toFixed(3) : 0 }; },
+    /** sounds made on the spot, note by note (echoVoice.js): build(ctx, out) wires them to the effects' bus. False when
+     *  nothing can be heard now (sound off, or no tap yet) */
+    make(build) {
+      if (!ctx || !on || ctx.state !== 'running') return false;
+      try { build(ctx, master); return true; } catch { return false; }
+    },
     /** where the ears are (the player), for sounds placed in the world */
     listen(x, z) { listener.x = x; listener.z = z; },
     play(name, { vol = 1, rate = 1, at = null, jitter = 0.06, ui = false } = {}) {

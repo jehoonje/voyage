@@ -93,10 +93,12 @@ void main(){
 
   // gentle S-curve and a touch of saturation
   vec3 cc = clamp(c, 0., 1.);
-  c = mix(c, cc * cc * (3. - 2. * cc), .3 * (1. - .8 * uNight));
+  c = mix(c, cc * cc * (3. - 2. * cc), .22 * (1. - .8 * uNight));
   c = pow(max(c, 0.), vec3(1. - .3 * uNight)); // lift darks at night so it stays readable
   c += vec3(.01, .014, .028) * uNight;
-  c = mix(vec3(dot(c, vec3(.299, .587, .114))), c, .97); // (a little under full: the eye tires of loud colour)
+  // colour as film keeps it: quiet colours whole, loud ones eased back the louder they are (no raw greens and blues)
+  { float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)), s = (hi - lo) / max(hi, .1);
+    c = mix(vec3(dot(c, vec3(.299, .587, .114))), c, .96 - .27 * smoothstep(.4, .95, s) * smoothstep(.12, .5, hi)); }
 
   // vignette
   vec2 q = vUv - .5;
