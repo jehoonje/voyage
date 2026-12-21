@@ -16,7 +16,7 @@ import { CHUNK, CHUNK_RADIUS } from './reach.js';
 import { sstep } from './noise.js';
 import {
   saltOf, saltAt, saltNear, saltFlood, saltWeather,
-  FALLS, fallsWorld, fallsFrame, rimS, rimSlope, rimEdge, cliffW, fallsWater, fallsNear, fallsFlow, RIVER,
+  fallsOf, useFalls, fallsWorld, fallsFrame, rimS, rimSlope, rimEdge, cliffW, fallsWater, fallsNear, fallsFlow,
 } from './wonders.js';
 
 const BUILD_AT = 1150, DROP_AT = 1500; // m: made when you come this near, let go again past the second
@@ -343,10 +343,10 @@ function fallsTex(name, color, repeat = true) {
   return t;
 }
 
-function makeFalls(env) {
+function makeFalls(env, G) {
   const U = fallsUniforms(env), group = new THREE.Group();
   group.name = 'great-falls';
-  const F = FALLS, top = F.lift + 0.4;
+  const F = useFalls(G), top = F.lift + 0.4, RIVER = G.river; // (fallsWorld goes by these falls; the rest by the nearest: these)
 
   // the river and the pool up top: a grid in the falls' frame, kept only where there is water
   {
@@ -595,8 +595,9 @@ void main(){
   col = mix(col, uFog, smoothstep(uNear, uFar, length(cameraPosition - vW)));
   gl_FragColor = vec4(col, 1.);
 }`;
-function makeVista(env) {
-  const [ax, az] = fallsWorld(0, 0), [bx, bz] = RIVER[RIVER.length - 1];
+function makeVista(env, G) {
+  useFalls(G);
+  const [ax, az] = fallsWorld(0, 0), [bx, bz] = G.river[G.river.length - 1];
   const cx = (ax + bx) / 2, cz = (az + bz) / 2, H = 760, STEP = 14, n = Math.ceil((2 * H) / STEP) + 1;
   const pos = new Float32Array(n * n * 3), colr = new Float32Array(n * n * 3), c = [0, 0, 0], idx = [];
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -670,10 +671,10 @@ export function createWonders(scene, env, weather, { renderer = null, camera = n
           if (mirror.render(renderer, scene, camera, hero, SALT.h + 0.035, U.uMirrorMat.value)) { U.uMirror.value = mirror.rt.texture; U.uMirrorOn.value = 1; }
         }
       }
-      // the falls
-      const nf = fallsNear(px, pz, BUILD_AT);
-      if (!falls && nf > 0) { falls = makeFalls(env); scene.add(falls.group); }
-      else if (falls && fallsNear(px, pz, DROP_AT) <= 0) {
+      // the falls (the nearest of them: wonders.js FALLSES; one is drawn at a time, they lie many km apart)
+      const G = fallsOf(px, pz), nf = fallsNear(px, pz, BUILD_AT);
+      if (!falls && nf > 0) { falls = makeFalls(env, G); falls.G = G; scene.add(falls.group); }
+      else if (falls && (falls.G !== G || fallsNear(px, pz, DROP_AT) <= 0)) {
         scene.remove(falls.group);
         falls.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
         falls = null;
@@ -681,8 +682,8 @@ export function createWonders(scene, env, weather, { renderer = null, camera = n
       // the view round the falls
       vistaK = fallsNear(px, pz, 520);
       env.setVista(vistaK);
-      if (!vista && vistaK > 0) { vista = makeVista(env); scene.add(vista.mesh); }
-      else if (vista && fallsNear(px, pz, DROP_AT) <= 0) { scene.remove(vista.mesh); vista.mesh.geometry.dispose(); vista.mesh.material.dispose(); vista = null; }
+      if (!vista && vistaK > 0) { vista = makeVista(env, G); vista.G = G; scene.add(vista.mesh); }
+      else if (vista && (vista.G !== G || fallsNear(px, pz, DROP_AT) <= 0)) { scene.remove(vista.mesh); vista.mesh.geometry.dispose(); vista.mesh.material.dispose(); vista = null; }
       if (vista) {
         const V = vista.U, ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK), r = CHUNK_RADIUS;
         V.uInner.value.set((ccx - r) * CHUNK + 2, (ccz - r) * CHUNK + 2, (ccx + r + 1) * CHUNK - 2, (ccz + r + 1) * CHUNK - 2);

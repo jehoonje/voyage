@@ -25,10 +25,12 @@ const std = (a) => { const m = a.reduce((s, v) => s + v, 0) / a.length; return M
 ok('seaFlora reads the same fields as the ground', SF.reefField === reefField && SF.REEF_AT === REEF_AT && SF.reefDepth === reefDepth);
 
 // 2. the reefs' rock: heaved up, lumpy, showing rock; sand channels smoother
+// (reefs grow only in the warm seas now, seaFields.js reefWarmth: this is one, ~5 km west-south-west of the plazas)
+const RX = -4000, RZ = 3000;
 {
   const reefs = [], sands = [];
   for (let r = 60; r < 2400 && (reefs.length < 40 || sands.length < 40); r += 11) for (let a = 0; a < 6.28; a += 0.23) {
-    const x = Math.round(Math.cos(a) * r), z = Math.round(Math.sin(a) * r), s = sample(x, z), d = -s.h;
+    const x = RX + Math.round(Math.cos(a) * r), z = RZ + Math.round(Math.sin(a) * r), s = sample(x, z), d = -s.h;
     if (d < 8 || d > 22 || biome(s) !== 'sea') continue;
     const f = reefField(x, z);
     if (f > REEF_AT + 0.16 && reefs.length < 40) reefs.push(s);
@@ -104,7 +106,7 @@ ok('seaFlora reads the same fields as the ground', SF.reefField === reefField &&
   // a bed: high in both fields, in reef depth
   let bed = null;
   for (let r = 60; r < 2000 && !bed; r += 7) for (let a = 0; a < 6.28 && !bed; a += 0.17) {
-    const x = Math.round(Math.cos(a) * r), z = Math.round(Math.sin(a) * r), d = -sample(x, z).h;
+    const x = RX + Math.round(Math.cos(a) * r), z = RZ + Math.round(Math.sin(a) * r), d = -sample(x, z).h;
     if (d > 4 && d < 14 && anemoneField(x, z) > 0.74 && reefField(x, z) > REEF_AT + 0.08) bed = { x, z };
   }
   const i = Math.floor(bed.x / SF.FLORA_CELL), j = Math.floor(bed.z / SF.FLORA_CELL);

@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { gltfLoader } from './glb.js';
 import { CHUNK } from './reach.js';
-import { FALLS, saltOf } from './wonders.js';
+import { fallsOf, saltOf } from './wonders.js';
 import { swampField, SWAMP_FROM } from './swamp.js';
 import { FLORA_KINDS, TREE_KINDS, planFalls, planSalt, planSwampCell, SWAMP_CELL } from './wonderFloraPlan.js';
 
@@ -218,7 +218,8 @@ export function createWonderFlora(scene, world, camera) {
     update(dt, px, pz, t) {
       wind.value = t;
       const SALT = saltOf(px, pz); // (the nearest salt flat: wonders.js SALTS)
-      const nf = Math.hypot(px - FALLS.x, pz - FALLS.z) < NEAR_AT + 900, ns = Math.hypot(px - SALT.x, pz - SALT.z) < NEAR_AT + SALT.r;
+      const FG = fallsOf(px, pz); // (the nearest great falls: wonders.js FALLSES)
+      const nf = Math.hypot(px - FG.x, pz - FG.z) < NEAR_AT + 900, ns = Math.hypot(px - SALT.x, pz - SALT.z) < NEAR_AT + SALT.r;
       // swamp country: checked now and then round you (a few points: is there swamp within reach?)
       if ((swampT -= dt) <= 0) {
         swampT = 2;
@@ -233,7 +234,7 @@ export function createWonderFlora(scene, world, camera) {
       }
       if (!nf && !ns && !swampy) { group.visible = false; return; }
       let fresh = false;
-      if (nf && !sites.falls) { sites.falls = planFalls(); fresh = true; }
+      if (nf && (!sites.falls || sites.fallsOf !== FG)) { sites.falls = planFalls(5, FG); sites.fallsOf = FG; fresh = true; }
       if (ns && (!sites.salt || sites.saltOf !== SALT)) { sites.salt = planSalt(6, SALT); sites.saltOf = SALT; fresh = true; }
       if (fresh) regrow();
       if ((nf || ns) && files.wonder === 'idle') load('wonder');

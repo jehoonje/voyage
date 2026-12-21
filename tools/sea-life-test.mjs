@@ -44,7 +44,8 @@ for (let r = 150; r < 3000 && !deep; r += 25) for (let k = 0; k < 48; k++) {
 ok('found open safe sea to test in', !!deep);
 {
   let same = true, dry = 0, kinds = new Set(), floor = { kelp: 0, reef: 0 };
-  for (let j = -30; j < 30; j++) for (let i = -30; i < 30; i++) {
+  const OI = -125, OJ = 94; // (cells of a warm sea ~5 km west-south-west of the plazas: reefs grow only in the warm seas)
+  for (let j = OJ - 30; j < OJ + 30; j++) for (let i = OI - 30; i < OI + 30; i++) {
     const a = JSON.stringify(lifeCell(i, j)), b = JSON.stringify(lifeCell(i, j));
     if (a !== b) same = false;
     for (const e of lifeCell(i, j)) { kinds.add(e.kind); if (sample(e.x, e.z).h > -0.5) dry++; }

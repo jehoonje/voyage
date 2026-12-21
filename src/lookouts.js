@@ -11,6 +11,7 @@
 // everyone can climb it at once); only the ones near the player are built. Everything below is laid
 // out in the treehouse's own frame (x across, z along, y up from the foot of the trunk), measured off
 // the model at SIZE, and turned with the tree.
+import { wonderClear } from './wonders.js';
 import * as THREE from 'three';
 import { hash2 } from './noise.js';
 import { models } from './glb.js';
@@ -53,6 +54,7 @@ export function site(ci, cj) {
   const s = sample(x, z), b = biome(s);
   if (b !== 'forest' && b !== 'jungle') return null;
   if (s.h < 2 || s.h > 60 || s.riv) return null;
+  if (wonderClear(x, z) > 0.2) return null; // (not in the open ground round a great falls: wonders.js)
   // the ground under the whole thing, ladder to hammock, has to be dry and gentle
   for (const [dx, dz] of [[0, 0], [6, 0], [-4, 0], [0, 6], [0, -4], [3, 4]]) {
     const q = sample(x + dx, z + dz);
