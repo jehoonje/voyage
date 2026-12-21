@@ -180,7 +180,7 @@ export const rimEdge = (t) => rimS(t) - (wob(t, 0.045, 3.1) * 3.2 + 1.2) * dry(t
 /** how wide the drop is across (m): near sheer in places, a broken slope in others; 4 m where the water goes over */
 export const cliffW = (t) => mix(F.cliff, 3 + 7 * (wob(t, 0.03, 11.7) * 0.5 + 0.5) ** 2, dry(t));
 /** d(rimS)/dt */
-export const rimSlope = (t) => (Math.abs(t) < F.hw ? (2 * F.hs * t) / (F.hw * F.hw) : 0);
+export const rimSlope = (t) => (Math.abs(t) <= F.hw ? (2 * F.hs * t) / (F.hw * F.hw) : 0);
 
 /* The river that feeds each of the falls (its .river), from its mouth up to the rim: its course as the land's own
    river runs. Its valley is raised with the tableland, rising slowly from the far end, so the river runs up there all
@@ -219,28 +219,103 @@ function tableland(x, z, s, t) {
   const mT = t < 0 ? 1 - sstep(F.tn, F.tn + F.sn, -t) : 1 - sstep(F.ts, F.ts + F.ss, t);
   return mC * Math.max(mU * mT, valley(x, z));
 }
+/** the lip: where the water leaves the rock, across the falls (a little back from where the ground has all fallen away) */
+export const lipS = (t) => rimS(t) - F.cliff + 0.5;
+const inFalls = (t) => Math.max(-F.hw, Math.min(F.hw, t)); // the nearest of the falling water, across
 /** the way the water runs at (x, z) up top, toward the falls: [dx, dz] (along the river; straight for the rim
- *  across the wide pool) */
+ *  across the wide pool; and the last of the way square over the lip, all round the horseshoe) */
 export function fallsFlow(x, z) {
   const [s, t] = fallsFrame(x, z); // (and the nearest falls picked)
-  const n = riverNear(x, z), k = sstep(90, 200, n.a) * (1 - sstep(-60, -20, s - rimS(Math.max(-F.hw, Math.min(F.hw, t)))));
-  const fx = F.dx * (1 - k) + n.tx * k, fz = F.dz * (1 - k) + n.tz * k, l = Math.hypot(fx, fz) || 1;
+  const c = inFalls(t), n = riverNear(x, z), k = sstep(50, 125, n.a) * (1 - sstep(-60, -20, s - rimS(c)) * (1 - sstep(F.hw + 8, F.hw + 40, Math.abs(t)))); // (a bend of the river that passes behind a dry cliff goes its own way)
+  let fx = F.dx * (1 - k) + n.tx * k, fz = F.dz * (1 - k) + n.tz * k;
+  const over = sstep(-30, -5, s - lipS(c)) * 0.9;
+  if (over > 0) { // (s along D, t across it: fallsWorld)
+    const q = rimSlope(c * 0.96), l = Math.hypot(1, q), a = 1 / l, b = -q / l;
+    fx = fx * (1 - over) + (F.dx * a - F.dz * b) * over; fz = fz * (1 - over) + (F.dz * a + F.dx * b) * over;
+  }
+  const l = Math.hypot(fx, fz) || 1;
   return [fx / l, fz / l];
+}
+
+/* How fast the water goes (m/s): the one measure for what you see (wondersView.js draws the ripples and the foam running
+   at it) and what carries you (fallsCurrent). */
+export const LIP_V = 2.6;                 // over the lip
+const CALM_V = 0.5, HURRY = 26;           // across the wide pool up top; it gathers pace over the last this many m
+const FOOT_V = 4.6, POOL_V = 1.0, FOOT_R = 17; // below: where the falling water comes down, the pool further out, and how the one eases into the other
+export const BRINK = 6; // m back from the lip: so near it the water has you
+/** m/s: the water up on the tableland at (x, z): easy across the wide pool, quick down the rapids, quicker and quicker
+ *  over the last of the way to the lip */
+export function fallsSpeed(x, z) {
+  const [fx, fz] = fallsFlow(x, z), [s, t] = fallsFrame(x, z);
+  const drop = Math.abs(level(x - fx * 6, z - fz * 6) - level(x, z)) / 6; // (the river's surface sloping)
+  const back = Math.max(0, lipS(inFalls(t)) - s) + Math.max(0, Math.abs(t) - F.hw) * 1.5;
+  return CALM_V + Math.min(1.7, drop * 22) + (LIP_V - CALM_V) * (1 - sstep(0, HURRY, back)) ** 1.5;
+}
+/** the river's surface up on the tableland as it lies, before it draws down to the lip (over the rim's edge: as high as
+ *  just back from it — it is the rock that falls away there, the water runs level on to the lip) */
+function level(x, z) {
+  const ox = x - F.x, oz = z - F.z, t = -ox * F.dz + oz * F.dx, edge = rimEdge(t) - cliffW(t) - 0.02;
+  let s = ox * F.dx + oz * F.dz;
+  if (s > edge) { x -= F.dx * (s - edge); z -= F.dz * (s - edge); s = edge; }
+  return WATER_UP * tableland(x, z, s, t);
+}
+/** m/s: the pool below, out m from the falling water: 0..FOOT_V, hardest just out from it, slack behind it */
+export const poolSpeed = (out) => (out < 2.5 ? 0.5 + (FOOT_V - 0.5) * sstep(-0.5, 2.5, out) : POOL_V + (FOOT_V - POOL_V) * Math.exp(-(out - 2.5) / FOOT_R));
+/** below, the way the water leaves the foot of the falls at t (square out from the rim; past the horseshoe's ends turning
+ *  to run straight off downstream): [along s, along t] */
+export function poolOut(t) {
+  const q = rimSlope(inFalls(t)) * (1 - sstep(F.hw - 12, F.hw + 30, Math.abs(t))), l = Math.hypot(1, q);
+  return [1 / l, -q / l];
+}
+/** below, how the way it runs turns: 0 square out from the falling water, 1 all the river's way downstream */
+export const poolTurn = (out) => sstep(2, F.pool * 0.55, out);
+
+/** The current at (x, z): out[0], out[1] (m/s, in the world). Returns 2 in the pool below the falls (it carries off
+ *  whoever swims there, and the boats, down toward the sea: hardest by the falling water), 1 in the river and the wide
+ *  pool up on the tableland (weaker; one wades there), 3 up there in the last few metres before the lip, 0 anywhere else. */
+export function fallsCurrent(x, z, out) {
+  out[0] = out[1] = 0;
+  const G = pick(x, z), ox = x - G.x, oz = z - G.z;
+  if (ox * ox + oz * oz > 1e6) return 0;
+  const s = ox * G.dx + oz * G.dz, t = -ox * G.dz + oz * G.dx, c = inFalls(t), u = s - rimS(c);
+  if (u > -1) { // below
+    const side = 1 - sstep(G.hw + 14, G.hw + 40, Math.abs(t)), down = 1 - sstep(G.pool, G.pool + 90, u);
+    const v = poolSpeed(u) * side * down * (1 - 0.4 * sstep(G.hw * 0.7, G.hw + 6, Math.abs(t)));
+    if (v < 0.02) return 0;
+    const n = poolOut(t), k = poolTurn(u);
+    let a = n[0] * (1 - k) + k, b = n[1] * (1 - k) - (t > 0 ? 1 : -1) * 0.25 * k * sstep(G.hw * 0.4, G.hw, Math.abs(t)); // (drawing in a little toward the way out)
+    const m = Math.hypot(a, b) || 1; a /= m; b /= m;
+    out[0] = (G.dx * a - G.dz * b) * v; out[1] = (G.dz * a + G.dx * b) * v;
+    return 2;
+  }
+  if (level(x, z) < 0.25) return 0;
+  const f = fallsFlow(x, z), v = fallsSpeed(x, z);
+  out[0] = f[0] * v; out[1] = f[1] * v;
+  return lipS(c) - s < BRINK && Math.abs(t) < G.hw ? 3 : 1;
 }
 /** 0..1: the wide pool above the rim, a ragged shore round it */
 function upperPool(x, z, s, t) {
-  const u = s - rimS(t), at = Math.abs(t) + vnoise(x * 0.05 + 3, z * 0.05 - 1) * 6;
+  // (by the rim its shore comes in to the ends of the falling water: no water left standing at the edge of a dry cliff)
+  const u = s - rimS(t), q = sstep(-24, -7, u), at = Math.abs(t) + (vnoise(x * 0.05 + 3, z * 0.05 - 1) * 6) * (1 - q * 0.8) + 8 * q;
   return (1 - sstep(F.hw - 2, F.hw + 12, at)) * sstep(-(F.bl + 14), -F.bl + vnoise(x * 0.04, z * 0.04) * 8, u);
 }
 
 /** The water up on the tableland at (x, z): its surface height, or -1 where there is none to speak of. The
  *  river comes down off it in a long run of rapids upstream (the surface sloping with the land), lies level across
- *  the top, and spills over the rim. */
+ *  the top, draws down as it quickens over the last few metres, and spills over the lip. */
+export const DRAW = 0.38, DRAW_R = 7; // m: how far it draws down, over how long
 export function fallsWater(x, z) {
   const [s, t] = fallsFrame(x, z);
   if (s < F.S0 || s > 0.5 || t < F.T0 || t > F.T1) return -1;
+  if (Math.abs(t) < F.hw && s <= lipS(t) && s > lipS(t) - DRAW_R - 1) return level(x, z) - drawn(s, t);
   const m = tableland(x, z, s, t);
-  return m > 0.002 ? WATER_UP * m : -1;
+  return m > 0.002 ? (WATER_UP - drawn(s, t)) * m : -1;
+}
+/** how far the surface is drawn down here (m) */
+function drawn(s, t) {
+  const back = lipS(inFalls(t)) - s;
+  if (back > DRAW_R) return 0;
+  return DRAW * (1 - Math.max(0, back) / DRAW_R) ** 2 * (1 - sstep(F.hw, F.hw + 8, Math.abs(t)));
 }
 /** m from the falling water (the curtain along the rim) */
 export function fallsDist(x, z) {
@@ -312,9 +387,11 @@ export function shapeWonders(x, z, h, rw, riv, out) {
   }
   // a skirt of fallen rock at the foot of the dry cliffs: steep against the face, spreading out onto the land
   const ue = s - rimEdge(t), at = Math.abs(t);
-  if (ue > -0.5 && ue < 18 && at > F.hw + 12 && out.h > 0.3) { // (on dry land only: never a shelf in the pool)
+  if (ue > -10 && ue < 18 && at > F.hw + 12 && out.h > 0.3) { // (on dry land only: never a shelf in the pool)
     const mT = t < 0 ? 1 - sstep(F.tn, F.tn + F.sn, -t) : 1 - sstep(F.ts, F.ts + F.ss, t);
-    const reach = 9 + vnoise(x * 0.05 + 7, z * 0.05) * 5, k = Math.max(0, 1 - ue / reach);
+    // (heaped up against the face, and on up it as the face rises out of it: it used to stop half a metre into the
+    // cliff, which left a slot behind its crest, metres deep and a body wide — one walked up the scree and into the cliff)
+    const reach = 9 + vnoise(x * 0.05 + 7, z * 0.05) * 5, k = ue > 0 ? Math.max(0, 1 - ue / reach) : Math.sqrt(1 - sstep(0, -cliffW(t), ue));
     const scree = F.lift * 0.3 * mT * k * k * sstep(F.hw + 12, F.hw + 40, at) * (0.75 + vnoise(x * 0.3, z * 0.3) * 0.35);
     if (scree > 0) { const k2 = sstep(0.3, 2.5, out.h); out.h += scree * k2; out.lift += scree * 0.4 * k2; }
   }

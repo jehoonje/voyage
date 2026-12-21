@@ -19,11 +19,12 @@ import { FALLS, useFalls, SALT as SALT0, FLORA_R, FLORA_BANK, floraGround, river
 import { swampField, SWAMP_WATER } from './swamp.js';
 
 /** each kind: its file part name (wonder-flora.glb), its height in the file (m), a scale range, a trunk radius
- *  (solid for the walker, 0: you walk through it), how far off it is still drawn (m), and a tint on its leaves */
+ *  (solid for the walker, 0: you walk through it), how far off it is still drawn (m), and a tint on its leaves.
+ *  asPainted: its textures are read as they are painted, like the land's own trees' (wonderFlora.js material) */
 export const FLORA_KINDS = {
-  alderA: { h: 15.7, sc: [0.55, 0.3], r: 0.32, far: 330, lit: 1.05 },
-  alderB: { h: 15.8, sc: [0.55, 0.3], r: 0.32, far: 330, lit: 1.05 },
-  birch: { h: 16.4, sc: [0.5, 0.28], r: 0.26, far: 330, lit: 1.0 },
+  alderA: { h: 15.7, sc: [0.55, 0.3], r: 0.32, far: 330, lit: 1.0, asPainted: true },
+  alderB: { h: 15.8, sc: [0.55, 0.3], r: 0.32, far: 330, lit: 1.0, asPainted: true },
+  birch: { h: 16.4, sc: [0.5, 0.28], r: 0.26, far: 330, lit: 1.0, asPainted: true },
   dogwood: { h: 2.8, sc: [0.7, 0.35], r: 0, far: 140, lit: 1.0 },
   salmonberry: { h: 2.3, sc: [0.7, 0.35], r: 0, far: 140, lit: 1.0 },
   swordfern: { h: 0.95, sc: [0.32, 0.2], r: 0, far: 90, lit: 0.72 },

@@ -1,6 +1,7 @@
 // Headless checks for the coasts and the great falls:
-//   · coral reefs grow only in the warm seas, as in the real world: off the desert's and the jungle's coasts, never
-//     against a swamp or a meadow (seaFields.js reefWarmth);
+//   · off the plazas every coral reef is as it always was (seaFields.js plazaSea); further out they grow only in the
+//     warm seas, as in the real world: off the desert's and the jungle's coasts, never against a swamp or a meadow
+//     (reefWarmth);
 //   · every shore has its beach: the swamps keep back from the sea (swamp.js shoreNear);
 //   · six great falls now, not one (wonders.js FALLSES), each a river spilling off a raised tableland into a pool
 //     that runs out to the sea; the map marks them.
@@ -8,7 +9,8 @@
 //   node tools/coast-falls-test.mjs
 import { readFileSync } from 'fs';
 import { sample, biome, seasonPlace } from '../src/world.js';
-import { reefField, reefWarmth, REEF_AT, reefDepth } from '../src/seaFields.js';
+import { reefField, reefWarmth, reefPattern, plazaSea, PLAZA_SEA, PLAZA_FADE, REEF_AT, reefDepth } from '../src/seaFields.js';
+import { fbm, vnoise } from '../src/noise.js';
 import { swampField } from '../src/swamp.js';
 import { FALLSES, FALLS, fallsOf, useFalls, wonderClear, fallsWorld, rimS, fallsWater, fallsDist, SALTS } from '../src/wonders.js';
 import { planFalls } from '../src/wonderFloraPlan.js';
@@ -19,14 +21,39 @@ let failed = 0;
 const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`); };
 const hubD = (x, z) => Math.min(...meetingCamps().map((h) => Math.hypot(h.x - x, h.z - z)));
 
-/* ---------------- the reefs: only in the warm seas ---------------- */
+/* ---------------- the reefs off the plazas: every one, just as they were ---------------- */
+{
+  // (the field as it was up to 1.2, written out here so nothing in seaFields.js can move it without this noticing)
+  const was = (x, z) => fbm(x * 0.03 + 11.3, z * 0.03 - 7.7, 3) * 0.55 + 0.5 + vnoise(x * 0.13 - 3, z * 0.13 + 9) * 0.06;
+  let n = 0, same = 0, reefs = 0, warm = 0;
+  for (let x = -PLAZA_SEA; x <= PLAZA_SEA; x += 41) for (let z = -PLAZA_SEA; z <= PLAZA_SEA; z += 43) {
+    if (Math.hypot(x, z) > PLAZA_SEA) continue;
+    n++;
+    if (reefField(x, z) === was(x, z)) same++;
+    if (reefWarmth(x, z) === 1) warm++;
+    if (reefField(x, z) > REEF_AT && sample(x, z).h < -3) reefs++;
+  }
+  ok('off the plazas the reef field is exactly what it was', same === n && warm === n, `${same} of ${n} spots, ${reefs} on a reef`);
+  ok('...and that is a good way out (3 to 4.5 km)', PLAZA_SEA >= 3000 && PLAZA_SEA + PLAZA_FADE <= 4500);
+  // out through the edge: what is added to the pattern never changes faster than the pattern itself does
+  let jump = 0, own = 0, first = 0;
+  for (let a = 0; a < 6.28; a += 0.05) for (let r = PLAZA_SEA - 20; r < PLAZA_SEA + PLAZA_FADE + 20; r += 2) {
+    const c = Math.cos(a), s = Math.sin(a), d = (q) => reefField(c * q, s * q) - reefPattern(c * q, s * q);
+    const j = Math.abs(d(r + 2) - d(r));
+    jump = Math.max(jump, j); if (r < PLAZA_SEA + 60) first = Math.max(first, j);
+    own = Math.max(own, Math.abs(reefPattern(c * (r + 2), s * (r + 2)) - reefPattern(c * r, s * r)));
+  }
+  ok('...easing out softly, no edge to be seen', jump < own && first < 0.005, `${jump.toFixed(3)} a step at most (the reefs' own pattern ${own.toFixed(3)}), ${first.toFixed(4)} at its start`);
+}
+
+/* ---------------- the reefs further out: only in the warm seas ---------------- */
 {
   const R = 24000, step = 200;
   let reefs = 0, warm = 0, cold = 0;
   const by = {};
   for (let x = -R; x <= R; x += step) for (let z = -R; z <= R; z += step) {
     const s = sample(x, z);
-    if (s.h > -3 || reefDepth(-s.h) < 0.5 || reefField(x, z) <= REEF_AT + 0.05) continue;
+    if (plazaSea(x, z) > 0 || s.h > -3 || reefDepth(-s.h) < 0.5 || reefField(x, z) <= REEF_AT + 0.05) continue;
     reefs++;
     if (reefWarmth(x, z) > 0.3) warm++; else cold++;
     // the land within 200 m round it
@@ -37,14 +64,14 @@ const hubD = (x, z) => Math.min(...meetingCamps().map((h) => Math.hypot(h.x - x,
     }
     for (const b of seen) by[b] = (by[b] || 0) + 1;
   }
-  ok('there are still reefs to dive (in 48 km square)', reefs > 60, `${reefs}`);
+  ok('there are plenty of reefs to dive further out too (in 48 km square)', reefs > 110, `${reefs}`);
   ok('...all of them in the warm seas', cold === 0, `${warm} warm, ${cold} not`);
   ok('...off desert and jungle coasts', (by.desert || 0) + (by.jungle || 0) > reefs * 0.5, JSON.stringify(by));
   ok('...never against a swamp', (by.swamp || 0) <= reefs * 0.01, `${by.swamp || 0}`);
   ok('...nor a meadow', (by.meadow || 0) === 0, `${by.meadow || 0}`);
   // the warm seas: the same fields as the land's climate (world.js sample t, m)
   let hot = 0, n = 0;
-  for (let x = -R; x <= R; x += 997) for (let z = -R; z <= R; z += 991) { const s = sample(x, z); if (s.h > -2 || reefWarmth(x, z) < 0.5) continue; n++; if (s.t > 0.03) hot++; }
+  for (let x = -R; x <= R; x += 997) for (let z = -R; z <= R; z += 991) { const s = sample(x, z); if (plazaSea(x, z) > 0 || s.h > -2 || reefWarmth(x, z) < 0.5) continue; n++; if (s.t > 0.03) hot++; }
   ok('a warm sea lies in hot country (the land\'s own climate)', n > 10 && hot === n, `${hot}/${n}`);
 }
 

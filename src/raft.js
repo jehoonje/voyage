@@ -12,6 +12,8 @@
 import * as THREE from 'three';
 import { sample, WATER_LEVEL } from './world.js';
 import { SWIM_Y, SWIM_DEPTH } from './physics.js';
+import { skinGround } from './fallsCliff.js';
+import { fallsCurrent } from './wonders.js';
 
 import { t as tt } from './i18n.js';
 import { sfx } from './sfx.js';
@@ -294,7 +296,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
   const matGeo = new THREE.PlaneGeometry(0.96, 0.5).rotateX(-Math.PI / 2);
   const coilGeo = new THREE.TorusGeometry(0.14, 0.038, 5, 12).rotateX(-Math.PI / 2);
 
-  const depth = (x, z) => -sample(x, z).h; // metres of water under (x,z)
+  const depth = (x, z) => -Math.max(sample(x, z).h, skinGround(x, z)); // metres of water under (x,z) (none where a great falls' rock stands: fallsCliff.js)
   const wave = (now, seed) => Math.sin(now * 0.0015 + seed) * 0.045 + Math.sin(now * 0.0031 + seed * 2.3) * 0.018;
 
   function makeRaft(x, z, hdg, kind = 'raft') {
@@ -663,6 +665,19 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
   }
 
   let shoalT = 0, shoalAt = -1e9; // seconds spent pushing into the shallows, and when we last said so
+  // the current under a great falls (wonders.js fallsCurrent) takes a boat along, ridden or left there, and brings its
+  // bow round a little to lie with it when nobody is steering
+  const flow = [0, 0];
+  function carry(r, dt) {
+    if (r.sinking || (r === riding && r.remote)) return; // (on someone else's boat: theirs to be carried)
+    if (fallsCurrent(r.x, r.z, flow) !== 2) return;
+    const v = Math.hypot(flow[0], flow[1]);
+    if (v < (r === riding ? 0.05 : 1.4)) return; // (left lying by the bank, out of the rush, it stays there for you)
+    const free = (x, z) => hullAfloat(x, z, r.hdg, depth, BOATS[r.kind]);
+    const dx = flow[0] * dt, dz = flow[1] * dt;
+    if (free(r.x + dx, r.z + dz)) { r.x += dx; r.z += dz; } else if (free(r.x + dx, r.z)) r.x += dx; else if (free(r.x, r.z + dz)) r.z += dz;
+    if (Math.abs(r.speed) < 0.6) { const d = Math.atan2(flow[0], flow[1]) - r.hdg, a = Math.atan2(Math.sin(d), Math.cos(d)); r.hdg += Math.max(-0.35, Math.min(0.35, a)) * Math.min(1, v / 3) * dt; }
+  }
   const clearWater = (x, z, hdg) => hullAfloat(x, z, hdg, depth, BOATS[riding ? riding.kind : 'raft']);
 
   /** the boat's water under way (wake.js): the wake on the water, the curl off the hull, spray (the raft's comes with its oar) */
@@ -785,6 +800,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
         if (r.left >= LEFT_FOR + SINK_SECS) { scene.remove(r.g); rafts.splice(i, 1); }
       }
       for (const r of rafts) {
+        carry(r, dt);
         if (r !== riding) { r.speed += (0 - r.speed) * Math.min(1, dt * 3); r.turn *= 0.9; }
         const K = BOATS[r.kind];
         const tr = Math.min(1, Math.abs(r.speed) / K.speed);

@@ -2,6 +2,8 @@
 // acceleration and inertia, slope-dependent speed, sliding on very steep ground,
 // collision with trunks / rocks / cactus / fires, hopping onto rocks, buoyant swimming.
 import { sample } from './world.js';
+import { skinGround, offCliff, rockBetween } from './fallsCliff.js';
+import { fallsCurrent, fallsWater } from './wonders.js';
 
 export const WALK = 2.3, RUN = 4.8;
 export const SWIM_DEPTH = -1.15, SWIM_Y = -1.1;
@@ -9,6 +11,10 @@ const G = 26, RADIUS = 0.35, JUMP_V = 9.5, HEAD = 1.72; // (the top of the head,
 const SUB = 0.22; // m: the longest step taken between two looks at the walls
 const RATE = { ground: 9, brake: 12, air: 1.6, water: 3, flung: 0.35 }; // how fast velocity follows input (1/s)
 const SLIDE_FROM = 1.15; // grade (rise/run) where the ground starts pushing you down (~49°)
+// the great falls' water (wonders.js fallsCurrent). Swimming in the pool below you go with all of it; wading the river up
+// top your feet hold you: standing still you stay where you are, walking you feel some of it, and in the last few metres
+// before the lip it takes your feet from under you
+const WADE_FEEL = 0.35, WADE_LIP = 0.75;
 const STICK = 0.6; // stay glued to downhill ground within this gap
 /** the flash jump (Lv.10, progress.FLASH_LVL): a second press in the air kicks you up again as hard as a first jump
  *  from the ground (+1.74 m) and flings you forward, once per time off the ground. (The paraglider waits until you
@@ -26,13 +32,16 @@ const h = (x, z) => sample(x, z).h;
 
 export function createPhysics(world, fires) {
   // the ground as drawn: where a cliff's face is pushed sideways (cliffShape.js) one stands on the rock one sees
-  const h = (x, z) => { const g = world.groundAt ? world.groundAt(x, z) : null; return g ?? sample(x, z).h; };
+  const land = (x, z) => { const g = world.groundAt ? world.groundAt(x, z) : null; return g ?? sample(x, z).h; };
+  // (and on the great falls' cliffs, whose face stands out from the ground's own fall: fallsCliff.js)
+  const h = (x, z) => Math.max(land(x, z), skinGround(x, z));
   const solids = [];
   let hulls = null; // () => [{x, z, r}]: raft hulls you walk into but cannot stand on
   let statics = null; // () => [{x, z, r, top}]: fixed walls (mine walls, door posts)
   let ceilings = null; // (x, z) => the underside of a roof over here (world y), or Infinity
   let roofs = null; // (x, z) => the roofs over here as slabs: [{ under, top }] (world y)
   let indoors = null; // () => the walls of a room you are inside (and nothing of the world outside), or null
+  const flow = [0, 0];
   let held = null; // statics() looked up once for the short steps of one move (they don't move in a frame)
 
   /**
@@ -96,6 +105,7 @@ export function createPhysics(world, fires) {
      */
     lineBlocked(ax, ay, az, bx, by, bz) {
       if (indoors && indoors()) return true; // (in a room: nothing outside it to hook)
+      if (rockBetween(ax, ay, az, bx, by, bz, h)) return true; // the great falls' cliffs: no tree up on the tableland hooked through the rock
       const dx = bx - ax, dz = bz - az, dy = by - ay, a = dx * dx + dz * dz;
       if (statics) {
         const x0 = Math.min(ax, bx), x1 = Math.max(ax, bx), z0 = Math.min(az, bz), z1 = Math.max(az, bz);
@@ -134,6 +144,7 @@ export function createPhysics(world, fires) {
         const px = P.x, pz = P.z;
         P.x += dx / n; P.z += dz / n;
         collide(P); collideHulls(P);
+        offCliff(P, h); // (up against the great falls' cliffs: along them, not into them)
         if (inSlab(P.x, P.z, P.y) && !inSlab(px, pz, P.y)) { P.x = px; P.z = pz; break; }
       }
       held = null;
@@ -179,6 +190,14 @@ export function createPhysics(world, fires) {
         if (grade > wall && up > 0) f *= Math.max(0, 1 - (grade - wall) * 1.5); // walls stop you
         tx *= f; tz *= f;
       }
+      // the great falls' currents
+      if ((P.swim || P.grounded) && !P.hooked && !(indoors && indoors())) {
+        const where = fallsCurrent(P.x, P.z, flow);
+        let feel = 0;
+        if (where === 2) feel = P.swim ? (P.dive ? Math.max(0.35, 1 + (P.y + 1.5) * 0.12) : 1) : 0; // (slower down under)
+        else if (where && fallsWater(P.x, P.z) - P.y > 0.3) feel = where === 3 ? WADE_LIP : tl > 0.1 ? WADE_FEEL : 0;
+        if (feel) { tx += flow[0] * feel; tz += flow[1] * feel; }
+      }
       // on a grapple wire the wire steers you (grapple.js sets the velocity); flung off one, the air barely
       // slows you, so the swing carries on
       const rate = P.swim ? RATE.water : !P.grounded ? (P.flung ? RATE.flung : RATE.air) : tl > 0 ? RATE.ground : RATE.brake;
@@ -206,6 +225,7 @@ export function createPhysics(world, fires) {
         P.x += P.vx * dt / steps;
         P.z += P.vz * dt / steps;
         support = Math.max(support, collide(P));
+        if (!(indoors && indoors())) offCliff(P, h); // the great falls' cliffs are walls: walking, jumping, swimming, falling past them
       }
       held = null;
       collideHulls(P);

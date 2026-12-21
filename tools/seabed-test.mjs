@@ -47,7 +47,7 @@ const ok = (name, c, info = '') => { n++; if (!c) bad++; console.log(`${c ? 'PAS
 }
 
 // 2. what grows there
-const OI = Math.floor(-4000 / 32), OJ = Math.floor(3000 / 32); // (a warm sea's cells: its reefs)
+const OI = Math.floor(-4000 / 32), OJ = Math.floor(3000 / 32); // (a warm sea's cells, ~5 km west-south-west: its reefs)
 {
   const kinds = {}, palettes = new Set();
   let dry = 0, items = 0;
@@ -56,8 +56,10 @@ const OI = Math.floor(-4000 / 32), OJ = Math.floor(3000 / 32); // (a warm sea's 
     kinds[c.kind] = (kinds[c.kind] || 0) + 1;
     if (c.d < 1) dry++;
   }
-  ok('the floor has every kind of ground (reefs aside)', ['kelp', 'meadow', 'wall', 'deep', 'sand'].every((k) => kinds[k] > 10), JSON.stringify(kinds));
-  // the reefs: only in the warm seas (seaFields.js reefWarmth); one ~5 km west-south-west of the plazas
+  // off the plazas: every reef there ever was (seaFields.js plazaSea)
+  ok('the floor has every kind of ground', ['reef', 'kelp', 'meadow', 'wall', 'deep', 'sand'].every((k) => kinds[k] > 10), JSON.stringify(kinds));
+  ok('reefs are common off the plazas (a fifth of the sea floor or more)', kinds.reef / Object.values(kinds).reduce((a, b) => a + b, 0) > 0.2);
+  // further out: only in the warm seas (seaFields.js reefWarmth); one ~5 km west-south-west of the plazas
   const wk = {};
   for (let j = OJ - 30; j < OJ + 30; j++) for (let i = OI - 30; i < OI + 30; i++) { const c = seaCell(i, j); if (c.kind) wk[c.kind] = (wk[c.kind] || 0) + 1; }
   ok('reefs are common in the warm seas (an eighth of the floor in their depths there or more)', wk.reef / (wk.reef + wk.sand + wk.meadow + wk.kelp) > 0.12, JSON.stringify(wk));
@@ -69,15 +71,16 @@ const OI = Math.floor(-4000 / 32), OJ = Math.floor(3000 / 32); // (a warm sea's 
   ok('the scanned corals have their colours too', Object.values(REEF).every((r) => PALETTES[r.pal]));
 }
 
-// 3. a reef cell laid out (on stand-in scans)
-{
+// 3. a reef cell laid out (on stand-in scans): one off the plazas, one in the warm sea further out
+for (const [where, MI, MJ] of [['off the plazas', 0, 0], ['a warm sea', OI, OJ]]) {
+  console.log(`      (${where})`);
   const THREE = await import('three');
   const { createSeaFlora } = await import('../src/seaFlora.js');
   const box = new THREE.Box3(new THREE.Vector3(-0.5, 0, -0.5), new THREE.Vector3(0.5, 1, 0.5));
   const models = { want: noop, ready: true, has: () => true, get: () => ({ parts: [{ geometry: new THREE.BoxGeometry(1, 1, 1), material: new THREE.MeshLambertMaterial() }], box }) };
   const scene = new THREE.Scene(), flora = createSeaFlora(scene, models);
   let reef = null;
-  for (let j = OJ - 40; j < OJ + 40 && !reef; j++) for (let i = OI - 40; i < OI + 40; i++) { const c = seaCell(i, j); if (c.kind === 'reef' && c.d > 6) { reef = c; break; } }
+  for (let j = MJ - 40; j < MJ + 40 && !reef; j++) for (let i = MI - 40; i < MI + 40; i++) { const c = seaCell(i, j); if (c.kind === 'reef' && c.d > 6) { reef = c; break; } }
   flora.update(reef.x, reef.z, true, 0, true);
   // the reef's heart: the cell whose middle the reef field is highest in, near the first reef cell
   let best = null;

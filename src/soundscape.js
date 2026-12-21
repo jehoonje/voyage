@@ -18,7 +18,7 @@
 // Everything glides over a second or two, so nothing snaps on.
 import { sample, biome } from './world.js';
 import { sfx } from './sfx.js';
-import { fallsDist, fallsWater } from './wonders.js';
+import { fallsDist, fallsWater, fallsSpeed, riverDist, LIP_V } from './wonders.js';
 
 const ZONE = { forest: 'forest', jungle: 'forest', meadow: 'meadow', beach: 'beach', sea: 'beach', desert: 'high', mountain: 'high', snow: 'high', salt: 'salt', swamp: 'swamp' };
 export const BEDS = {
@@ -77,12 +77,15 @@ export function surroundings(x, z) {
       if (r < falls && steepRiver(px, pz, s)) falls = r;
     }
   }
-  // the great falls (wonders.js): their roar close by, a low rumble heard a long way off, and the rapids up top
-  const fd = fallsDist(x, z), up = fallsWater(x, z) > 2;
+  // the great falls (wonders.js): their roar close by (up top it comes from under the lip: muffled till you stand over
+  // it), a low rumble heard a long way off, and the river's own rush up on the tableland, as loud as the water by you is
+  // quick (the same fallsSpeed that is drawn, and that carries you): hardly there on the wide pool, loud down the
+  // rapids and in the last of the way to the lip
+  const fd = fallsDist(x, z), wl = fallsWater(x, z), up = wl > 2;
   const great = {
-    near: (1 - Math.min(1, fd / 170)) ** 1.6 * (up ? 0.65 : 1),
+    near: (1 - Math.min(1, fd / 170)) ** 1.6 * (up ? 0.5 + 0.5 * (1 - sstep(4, 34, fd)) : 1),
     far: sstep(50, 190, fd) * (1 - sstep(420, 820, fd)),
-    rapids: up ? 1 - sstep(25, 190, fd) : 0,
+    rapids: up ? (sstep(0.45, LIP_V, fallsSpeed(x, z)) * 0.85 + 0.15) * Math.max(1 - sstep(16, 95, riverDist(x, z)), 1 - sstep(20, 75, fd)) : 0,
   };
   return {
     great,

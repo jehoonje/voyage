@@ -14,6 +14,7 @@ import { sfx } from './sfx.js';
 import * as THREE from 'three';
 import { sample, WATER_LEVEL } from './world.js';
 import { SWIM_Y, SWIM_DEPTH } from './physics.js';
+import { offCliff } from './fallsCliff.js';
 import { GLIDE_LVL } from './progress.js';
 import { buzz } from './haptics.js';
 export { GLIDE_LVL };
@@ -65,7 +66,7 @@ const unhang = (PP) => { if (PP) { PP.tiltX = PP.tiltZ = 0; PP.tiltPivot = 0; } 
 /** the pilot's reach for obstacles: harness to canopy (m above P.y), and how far round the body counts */
 const BODY_LO = 0.1, BODY_HI = 2.6, BODY_R = 0.55;
 export function createGlider({ scene, P, progress, models, fx, obstacles = null }) {
-  const near = [];
+  const near = [], landAt = (x, z) => sample(x, z).h;
   let bumpAt = -1e9;
   /** glance off whatever the pilot is flying into: pushed back out to its side, the heading turned along it */
   function glance(now) {
@@ -78,24 +79,27 @@ export function createGlider({ scene, P, progress, models, fx, obstacles = null 
       if (d2 >= rr * rr) continue;
       const d = Math.sqrt(d2) || 1e-4, nx = dx / d, nz = dz / d;
       P.x = o.x + nx * rr; P.z = o.z + nz * rr; // back out to its surface
-      let hx = Math.sin(hdg), hz = Math.cos(hdg);
-      const into = hx * nx + hz * nz;
-      if (into < 0) {
-        // keep only the part of the heading along the surface: a glancing blow barely turns you, a straight one
-        // swings you round to whichever side you were already leaning (or the nearer one)
-        hx -= nx * into; hz -= nz * into;
-        if (Math.hypot(hx, hz) < 0.15) { const side = bank !== 0 ? Math.sign(bank) : (Math.random() < 0.5 ? -1 : 1); hx = -nz * side; hz = nx * side; }
-        hdg = Math.atan2(hx, hz);
-        v = Math.max(5.5, v * (1 - 0.4 * -into)); // the straighter the hit, the more speed it costs
-        bank *= 0.4;
-        hit = true;
-        if (now - bumpAt > 350) {
-          bumpAt = now; buzz(-into > 0.6 ? 'medium' : 'light');
-          if (fx) fx.smoke(P.x - nx * BODY_R, P.y + 1.2, P.z - nz * BODY_R, 2, o.leafy ? 0x6f8f4e : 0x9a9690); // leaves or dust knocked off
-        }
-      }
+      if (turnOff(nx, nz, now, o.leafy)) hit = true;
     }
     return hit;
+  }
+  /** flown into something whose side faces (nx, nz): the heading turned along it */
+  function turnOff(nx, nz, now, leafy = false) {
+    let hx = Math.sin(hdg), hz = Math.cos(hdg);
+    const into = hx * nx + hz * nz;
+    if (into >= 0) return false;
+    // keep only the part of the heading along the surface: a glancing blow barely turns you, a straight one
+    // swings you round to whichever side you were already leaning (or the nearer one)
+    hx -= nx * into; hz -= nz * into;
+    if (Math.hypot(hx, hz) < 0.15) { const side = bank !== 0 ? Math.sign(bank) : (Math.random() < 0.5 ? -1 : 1); hx = -nz * side; hz = nx * side; }
+    hdg = Math.atan2(hx, hz);
+    v = Math.max(5.5, v * (1 - 0.4 * -into)); // the straighter the hit, the more speed it costs
+    bank *= 0.4;
+    if (now - bumpAt > 350) {
+      bumpAt = now; buzz(-into > 0.6 ? 'medium' : 'light');
+      if (fx) fx.smoke(P.x - nx * BODY_R, P.y + 1.2, P.z - nz * BODY_R, 2, leafy ? 0x6f8f4e : 0x9a9690); // leaves or dust knocked off
+    }
+    return true;
   }
   const g = new THREE.Group();
   g.rotation.order = 'YXZ';
@@ -200,6 +204,8 @@ export function createGlider({ scene, P, progress, models, fx, obstacles = null 
 
     // trees, rocks and pillars: glance off and slide along them
     if (glance(now)) { P.vx = Math.sin(hdg) * v; P.vz = Math.cos(hdg) * v; P.face = hdg; }
+    // the great falls' cliffs: turned along the face, never into it (it would land you half way up it, inside the rock)
+    { const n = offCliff(P, landAt, 1.6); if (n && turnOff(n[0], n[1], now)) { P.vx = Math.sin(hdg) * v; P.vz = Math.cos(hdg) * v; P.face = hdg; } }
 
     // the ground (or the sea) comes up: land
     const gH = sample(P.x, P.z).h;
