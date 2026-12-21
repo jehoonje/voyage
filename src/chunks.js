@@ -73,6 +73,7 @@ export class ChunkManager {
     this.scene = scene;
     this.mat = createTerrainMaterial();
     this.chunks = new Map();
+    this.hookSources = []; // more trees a grapple can bite into, drawn by others (addGrappleSource)
     this.queue = [];
     this.center = '';
     this.job = null; // the chunk being made a slice at a time: { cx, cz, key, it }
@@ -147,7 +148,7 @@ export class ChunkManager {
         groundColor(s, x, z, tmp);
         cl[k * 3] = tmp[0]; cl[k * 3 + 1] = tmp[1]; cl[k * 3 + 2] = tmp[2];
         splat(s, sw, k * 4);
-        dz[k] = weights(s)[0];
+        { const d = weights(s)[0], bog = Math.max(s.swamp || 0, s.marsh || 0); dz[k] = d > 0.01 ? d : -bog; } // desert (0..1), or a swamp as below 0 (terrainMaterial.js: no surf foam there)
         if (s.h < hmin) hmin = s.h;
         if (s.h > hmax) hmax = s.h;
       }
@@ -509,8 +510,11 @@ export class ChunkManager {
         out.push({ x: s.x, z: s.z, y: s.cactus.y, top: s.cactus.h, r: s.r, key: 'cactus:' + Math.round(s.x) + ',' + Math.round(s.z) });
       }
     }
+    for (const f of this.hookSources) f(px, pz, r, out); // the walks' metasequoias and maples, the swamps' cypresses…
     return out;
   }
+  /** f(px, pz, r, out): pushes more trees within r into out, as grappleTrees does (seasons.js, wonderFlora.js) */
+  addGrappleSource(f) { this.hookSources.push(f); }
 
   /** hide (and clear a way through) every tree within r of a point — a mine is dug where nothing grows */
   hideTreesNear(px, pz, r) {

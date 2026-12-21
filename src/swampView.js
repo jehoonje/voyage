@@ -6,8 +6,8 @@ import * as THREE from 'three';
 import { sample } from './world.js';
 import { swampField, SWAMP_WATER, SWAMP_FROM } from './swamp.js';
 
-const SIZE = 260, N = 64; // m across, and quads per side
-const MOVE = 30;
+const SIZE = 400, N = 80; // m across, and quads per side (far enough that the pools ahead are already murky, not the sea's clear green)
+const MOVE = 40;
 
 export function createSwampWater(scene) {
   const geo = new THREE.PlaneGeometry(SIZE, SIZE, N, N);
