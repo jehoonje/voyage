@@ -35,7 +35,7 @@ export function createWonderFlora(scene, world, camera) {
   const meshes = {}; // kind -> [InstancedMesh]
   const solidsAdded = new WeakMap(); // a chunk's solids list -> the plants already in it
 
-  function material(src, leaf, lit, glow = 0) {
+  function material(src, leaf, lit, glow = 0, soft = 0) {
     const m = new THREE.MeshLambertMaterial({
       map: src.map || null, vertexColors: !!src.vertexColors, side: leaf ? THREE.DoubleSide : THREE.FrontSide,
       alphaTest: leaf ? 0.5 : 0,
@@ -45,8 +45,14 @@ export function createWonderFlora(scene, world, camera) {
     if (leaf) {
       m.onBeforeCompile = (sh) => {
         sh.uniforms.uWind = wind;
+        sh.uniforms.uSoft = { value: soft };
         // foliage lighting: a crown is lit as a soft whole (normals leaning up toward the sky), and both faces of a
         // leaf card alike (else every card turned away from the sun shows black)
+        // soft: the blossom hills' plants in soft, milky colours, not loud primaries (lighter, less saturated)
+        sh.fragmentShader = 'uniform float uSoft;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  if (uSoft > 0.) { float sl = dot(diffuseColor.rgb, vec3(.299, .587, .114));
+    vec3 sp = 1. - (1. - mix(vec3(sl), diffuseColor.rgb, 1. - .55 * uSoft)) * (1. - .3 * uSoft);
+    diffuseColor.rgb = mix(diffuseColor.rgb, sp, min(1., uSoft * 1.6)); }`);
         sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;'));
         sh.vertexShader = 'uniform float uWind;\n' + sh.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
   objectNormal = normalize(mix(objectNormal, vec3(0., 1., 0.), 0.6));`).replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -59,6 +65,13 @@ export function createWonderFlora(scene, world, camera) {
       m.customProgramCacheKey = () => 'wonderFloraLeaf';
     }
     return m;
+  }
+
+  /** how softly coloured a kind's leaves and petals are (0: as baked): the blossom hills' plants, pastel */
+  function softOf(kind) {
+    const K = FLORA_KINDS[kind];
+    if (K.soft != null) return K.soft;
+    return K.file === 'blossom' ? (TREE_KINDS.has(kind) ? 0.3 : 0.6) : 0;
   }
 
   /** room for this many copies of a kind at once */
@@ -89,7 +102,7 @@ export function createWonderFlora(scene, world, camera) {
           for (let i = 0; i < c.count; i++) { a[i * 3] = 0.5 + 0.5 * c.getX(i); a[i * 3 + 1] = 0.5 + 0.5 * c.getY(i); a[i * 3 + 2] = 0.5 + 0.5 * c.getZ(i); }
           geo.setAttribute('color', new THREE.BufferAttribute(a, 3));
         }
-        (parts[name] || (parts[name] = [])).push({ geo, mat: material(o.material, leaf, FLORA_KINDS[name].lit, FLORA_KINDS[name].glow), leaf });
+        (parts[name] || (parts[name] = [])).push({ geo, mat: material(o.material, leaf, FLORA_KINDS[name].lit, FLORA_KINDS[name].glow, softOf(name)), leaf });
       });
       for (const kind in parts) {
         meshes[kind] = parts[kind].map(({ geo, mat, leaf }) => {

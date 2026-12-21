@@ -152,7 +152,8 @@ ok('outside it nothing changes', blossomField(0, 0) === 0 && blossomField(BLOSSO
 
 /* ---------------- the rest of the game ---------------- */
 const view = read('src/blossomView.js'), main = read('src/main.js'), sound = read('src/soundscape.js'), grass = read('src/grass.js'), chunks = read('src/chunks.js'), map = read('src/map.js'), ko = read('src/i18n/ko.js'), lic = read('public/assets/LICENSES.md'), flora = read('src/wonderFlora.js');
-ok('a pastel grade there (eased in, off elsewhere)', /uPastel/.test(fs.readFileSync(path.join(ROOT, 'src/post.js'), 'utf8')) && /post\.setPastel\(blossomView\.pastel\)/.test(fs.readFileSync(path.join(ROOT, 'src/main.js'), 'utf8')) && /get pastel\(\)/.test(view));
+{ const wf = fs.readFileSync(path.join(ROOT, 'src/wonderFlora.js'), 'utf8');
+  ok('the hills\' plants in soft colours, not loud primaries (softOf: blossom file only)', /uniform float uSoft/.test(wf) && /K\.file === 'blossom' \? \(TREE_KINDS\.has\(kind\) \? 0\.3 : 0\.6\) : 0/.test(wf)); }
 ok('always fair weather there', /bn = blossomNear\(x, z\), w = bn > 0\.35 \? 'clear' : null/.test(view) && /weather\.steer\(w\)/.test(view) && blossomNear(BLOSSOM.x, BLOSSOM.z) === 1 && blossomNear(0, 0) === 0);
 ok('petals drift down from the trees round you', /createBlossomView/.test(main) && /blossomView\.update\(dt, P\.x, P\.z/.test(main) && /petalGeometry/.test(view));
 ok('it sounds of the meadow (its lakes too)', /s\.bloom > 0\.5 && \(b0 === 'sea' \|\| b0 === 'beach'\) \? 'meadow'/.test(sound));
