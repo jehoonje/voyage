@@ -139,7 +139,7 @@ varying vec2 vUv;
 void main(){
   vec3 c = texture2D(tDiffuse, vUv).rgb;
   float l = dot(c, vec3(.299, .587, .114));
-  float w = smoothstep(.6, .97, l);
+  float w = smoothstep(.8, 1., l); // (only what is near white: the picture is drawn in 0..1, so that is the light's brightest)
   // the sky showing near the sun: what the shafts are made of
   float sky = step(.99995, texture2D(tDepth, vUv).x);
   vec2 q = (vUv - uSunUV) * uAspect;
@@ -187,7 +187,7 @@ export function createPost(renderer) {
   rt.samples = SAMPLES; // MSAA inside the target (the canvas' own AA is bypassed)
   // the light (top of the file): on unless the graphics are set Low, or ?light=0. It needs the scene's depth, which
   // the target then always carries (MSAA kept: three resolves the depth too)
-  const LIGHT = Q.light > 0 && !(typeof location !== 'undefined' && /[?&]light=0/.test(location.search));
+  let LIGHT = Q.light > 0 && !!renderer.capabilities.isWebGL2 && !(typeof location !== 'undefined' && /[?&]light=0/.test(location.search));
   if (LIGHT) rt.depthTexture = new THREE.DepthTexture(1, 1);
   const uniforms = {
     tDiffuse: { value: rt.texture }, uTime: { value: 0 }, uCell: { value: 1 },
@@ -234,6 +234,13 @@ export function createPost(renderer) {
   const passes = LIGHT ? { prep: pass(PREP_FRAG), blurH: pass(BLUR_H_FRAG), finish: pass(FINISH_FRAG) } : null;
   if (LIGHT) uniforms.tLight.value = lt[0].texture;
   const ndc = new THREE.Vector3();
+  let checked = false;
+  function lightOff() {
+    LIGHT = false;
+    uniforms.uLightOn.value = 0;
+    rt.dispose(); if (rt.depthTexture) rt.depthTexture.dispose(); rt.depthTexture = null; uniforms.tDepth.value = null;
+    console.warn('post: the light in the air is off (this device would not give the depth it needs)');
+  }
 
   let scale = 1; // the scene is drawn at this share of the screen's resolution, then scaled up (main.js lowers it
                  // a little only while frames are running slow)
@@ -305,10 +312,15 @@ export function createPost(renderer) {
         uniforms.uMie.value = sun.mie * sun.k;
         uniforms.uHaze.value = sun.haze;
         uniforms.uRays.value = 0.4 * lightU.uSunOn.value;
-        uniforms.uBloom.value = 0.45;
+        uniforms.uBloom.value = 0.3;
         renderer.setRenderTarget(lt[0]); renderer.render(passes.prep, postCam);
         lightU.tIn.value = lt[0].texture; renderer.setRenderTarget(lt[1]); renderer.render(passes.blurH, postCam);
         lightU.tIn.value = lt[1].texture; renderer.setRenderTarget(lt[0]); renderer.render(passes.finish, postCam);
+        if (!checked) { // once: should this device refuse the target's depth with MSAA, go on without the light
+          checked = true;
+          const gl = renderer.getContext();
+          if (gl.getError() !== gl.NO_ERROR) lightOff();
+        }
       }
       renderer.setRenderTarget(null);
       renderer.render(postScene, postCam);

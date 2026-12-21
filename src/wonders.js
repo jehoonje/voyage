@@ -402,8 +402,8 @@ export function shapeWonders(x, z, h, rw, riv, out) {
 /** 0..1: ground kept open round the falls (the rim, the pool's banks, the shore of the pool up top), so the falls
  *  can be seen and walked up to: the woods and the tall grass stand back from it */
 export function wonderClear(x, z) {
-  const lc = lensClear(x, z); // (a sky lens' dry bed: lens.js)
-  if (lc > 0) return lc;
+  const lc = lensClear(x, z); // (a sky lens' dry bed: lens.js; past 1 on the bed itself, so not one tree stands on the clay)
+  if (lc > 0) return lc * 1.2;
   pick(x, z);
   const dx = x - F.x, dz = z - F.z;
   if (dx * dx + dz * dz > 330 * 330) return 0;
