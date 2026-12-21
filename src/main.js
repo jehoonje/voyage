@@ -301,7 +301,7 @@ function friendAsk(r) {
 const frStillAsking = (id) => friends.incoming.some((q) => q.id === id);
 function frShowNext() {
   if (frModal && !frModal.hidden) return;
-  const busy = askBar.busy || !document.getElementById('resetAsk').hidden || (letter && letter.open) || !started;
+  const busy = askBar.busy || !document.getElementById('resetAsk').hidden || (letter && letter.open) || museum.reading || !started;
   if (busy) { setTimeout(frShowNext, 1500); return; }
   const r = frWaiting.shift();
   if (!r) return;
@@ -362,7 +362,7 @@ const map = createMap(progress, () => P, {
   getOnline: () => net.onlinePeers,
   getGame: () => (hunting.zone ? wild.list.filter((a) => !a.sp.safe) : []), // in a hunting ground the radar picks out the game round you (at sea: not what the harpoon leaves alone)
   radarZoom: () => (hunting.zone ? 2.5 : 1),
-  getHubs: () => campsNear(P.x, P.z, 50000), // (the four and the ones every 10 km round you: hubs.js)
+  getHubs: () => meetingCamps(), // the full map marks the first four plazas only (the ones every 10 km are left off it)
   getMuseum: () => { const m = museumSite(); return m && { x: m.x, z: m.z, name: tt('Museum') }; }, // (museum.js)
   getBeacons: () => beacons.mapList, // (lit beacons, their links, the land round them: beacons.js)
   getVisits: () => visitsToday,
@@ -979,6 +979,7 @@ function refreshContext() {
     else if (nearLook) {
       mode = 'look'; label = tt({ up: 'Climb the ladder', down: 'Climb down', scope: 'Look through the spyglass', hammock: 'Lie in the hammock' }[nearLook.kind]);
     } else if (beacons.nearUnlit) { mode = 'beacon'; label = tt('Light the beacon'); }
+    else if (museum.nearLetter) { mode = 'museumLetter'; label = tt('Read the letter'); } // (a letter on the museum's wall: its window)
     else if (museum.here) { const k = museum.giveCount; mode = 'museum'; label = k ? tt('Give to the museum ({n})', { n: k }) : tt('Give to the museum'); }
     else if (theScope) { mode = 'stargaze'; label = tt('Use the telescope'); }
     else if (theTent) { mode = 'rest'; label = tt('Rest in the tent'); }
@@ -1101,6 +1102,7 @@ function doContext(e, which = ctxBtn) {
   else if (mode === 'look' && nearLook) lookouts.use(nearLook);
   else if (mode === 'beacon') beacons.light();
   else if (mode === 'museum') museum.openDesk();
+  else if (mode === 'museumLetter') museum.readLetter();
   else if (mode === 'stargaze') camp.look();
   else if (mode === 'rest') camp.rest();
   else if (mode === 'park' && driverView.on) { driverView.leave(() => { vehicles.dismount(); radio.rideOff(); refreshContext(); }); return; } // out of the seat in the dark, then off

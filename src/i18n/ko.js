@@ -1075,6 +1075,8 @@ export default {
   'You will leave this place and arrive at the foot of its steps.': '지금 있는 곳을 떠나 박물관 계단 앞에 도착해요.', 'You arrive at the museum': '박물관에 도착했어요', 'Walk up the steps and in': '계단을 올라 안으로 들어가 보세요',
   'Give to the museum ({n})': '박물관에 기증하기 ({n})', 'Welcome to the museum': '박물관에 오신 걸 환영해요', 'You have {n} things to give · the button below': '기증할 수 있는 것이 {n}개 있어요 · 아래 버튼을 눌러 보세요',
   'Bring fish, sea creatures, relics or letters to give': '물고기, 바다 생물, 유물, 편지를 가져오면 기증할 수 있어요',
+  'Read the letter': '편지 읽기', "The museum's letter wall": '박물관 편지 벽', 'Read the whole letter with the button below': '아래 버튼으로 편지 전체를 읽어 보세요',
+  'Hung by {name} · {date}': '{name} 님이 걸었어요 · {date}', 'Hung by {name}': '{name} 님이 걸었어요',
   'Chipped mug': '이 빠진 머그잔', 'One woolly sock': '한 짝뿐인 털실 양말', 'Spork': '숟가락 포크', 'Smiling pebble': '웃는 조약돌', 'Die of sixes': '모든 면이 6인 주사위',
   'Puppy paw prints': '강아지 발자국 화석', 'Clay penguin': '펭귄 토우', 'Gilded snail shell': '금박 달팽이 껍데기', 'Ancient rubber duck': '고대 고무 오리',
   'Loaf cat': '식빵 고양이 조각', 'Acorn crown': '도토리 왕관', "Snowman's carrot nose": '눈사람의 당근 코',

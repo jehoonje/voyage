@@ -371,7 +371,7 @@ export function createMuseum({ scene, P, models = null, seaModels, progress, db,
       m.position.set(Lt.x[i], Lt.y, H.z0 + 0.05); lightUp(m, 0.9); // (in its frame, on the felt)
       group.add(m); shown.letters.push(m);
       const p = at(Lt.x[i], Lt.z + 1.3);
-      anchors.push({ ...p, key: 'letter:' + i, r: 1.2, what: () => [tt('From {name}', { name: l.from }), l.note.length > 60 ? l.note.slice(0, 58) + '…' : l.note] });
+      anchors.push({ ...p, key: 'letter:' + i, r: 1.2, letter: l, what: () => [tt('From {name}', { name: l.from }), tt('Read the whole letter with the button below')] }); // (its words: in the letter window, not a toast)
     });
   }
 
@@ -412,6 +412,37 @@ export function createMuseum({ scene, P, models = null, seaModels, progress, db,
   sheet.innerHTML = '<div class="sheet-grip" aria-hidden="true"></div><div class="bag-head"><h2 id="museumTitle"></h2><button class="close-x" id="museumClose">✕</button></div><p class="slots" id="museumNote"></p><div role="tabpanel"><ul class="rows" id="museumList"></ul></div>';
   if (document.body && document.body.appendChild) document.body.appendChild(sheet);
   const $ = (id) => sheet.querySelector ? sheet.querySelector('#' + id) : null;
+
+  /* ----- a letter on the wall, read in full: a sheet of paper over the game (the button by the letter opens it) ----- */
+  const paper = document.createElement('div');
+  paper.id = 'museumLetter'; paper.hidden = true; paper.setAttribute('role', 'dialog'); paper.setAttribute('aria-modal', 'true'); paper.setAttribute('aria-labelledby', 'mlTitle');
+  paper.innerHTML = '<div class="lt-paper"><small class="lt-k"></small><h2 id="mlTitle"></h2><p class="lt-note"></p><p class="lt-sign"></p><p class="lt-from"></p><button type="button" class="lt-close"></button></div>';
+  if (document.body && document.body.appendChild) document.body.appendChild(paper);
+  const pq = (s) => (paper.querySelector ? paper.querySelector(s) : null);
+  let reading = null; // the letter in the window
+  const closeLetter = () => {
+    if (paper.hidden) return;
+    reading = null;
+    if (paper.classList) paper.classList.remove('on');
+    setTimeout(() => { if (!reading) paper.hidden = true; }, 260);
+    onChange();
+  };
+  if (pq('.lt-close') && pq('.lt-close').addEventListener) pq('.lt-close').addEventListener('click', (e) => { e.stopPropagation(); closeLetter(); });
+  if (paper.addEventListener) paper.addEventListener('pointerdown', (e) => { if (e.target === paper) closeLetter(); });
+  /** open the window on letter l ({ from, note, name, at }): all its words, who wrote it and who hung it */
+  function readLetter(l) {
+    if (!l || !pq('.lt-note')) return;
+    reading = l;
+    pq('.lt-k').textContent = tt('The museum\'s letter wall');
+    pq('#mlTitle').textContent = l.from ? tt("{name}'s note", { name: l.from }) : tt("Someone's note");
+    pq('.lt-note').textContent = String(l.note || '');
+    pq('.lt-sign').textContent = l.from ? `— ${l.from}` : '';
+    const when = l.at ? new Date(l.at).toLocaleDateString() : '';
+    pq('.lt-from').textContent = l.name ? (when ? tt('Hung by {name} · {date}', { name: l.name, date: when }) : tt('Hung by {name}', { name: l.name })) : when;
+    pq('.lt-close').textContent = tt('Close');
+    paper.hidden = false; void paper.offsetWidth; if (paper.classList) paper.classList.add('on');
+    onChange();
+  }
   const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let busy = false;
 
@@ -499,6 +530,12 @@ export function createMuseum({ scene, P, models = null, seaModels, progress, db,
     get letters() { return letters; },
     get open() { return !sheet.hidden; },
     openDesk: open, close, reload, offers, give,
+    /** standing by a letter on the wall: that letter ({ from, note, name, at }), or null */
+    get nearLetter() { return near && near.letter ? near.letter : null; },
+    /** the letter window: open on the letter you stand by (or the one given), shut, or is it up */
+    readLetter: (l) => readLetter(l || (near && near.letter)),
+    closeLetter,
+    get reading() { return !paper.hidden; },
     /** standing by the desk: the button gives */
     get atDesk() {
       const d = deskAt(); return !!d && built && Math.hypot(P.x - d.x, P.z - d.z) < 1.7 && Math.abs(P.y - museumSite().floorY) < 1.2;
@@ -560,6 +597,7 @@ export function createMuseum({ scene, P, models = null, seaModels, progress, db,
         if (performance.now() - loadAt > 90e3) reload();
       }
       group.visible = built && d < NEAR + 60;
+      if (!paper.hidden && d > 40) closeLetter(); // (gone from the museum: put the letter away)
       // (the sea's models came in after the hall was dressed: hang them now)
       if (built && !seaShown && seaModels && (seaCheck += dt) > 2) { seaCheck = 0; seaModels.want(); if (seaModels.has(SEA_SPECIES.shark.model)) dress(); }
       // walk close to an exhibit: what it is and whose
