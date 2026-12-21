@@ -13,25 +13,44 @@ import { vnoise, sstep, mix } from './noise.js';
 
 /* ------------------------------------------------------------------ salt flat */
 
-/** the salt flat: middle, radius of the level white ground, width of the edge back to the land, its height */
-export const SALT = { x: 9160, z: -3800, r: 360, edge: 110, h: 16 }; // ~9 km out east: a long way, for travellers of Lv.20 or so
-const SALT_OUT = SALT.r + SALT.edge + 45; // nothing of it reaches past this
+/** the salt flats: middle, radius of the level white ground, width of the edge back to the land, its height. The
+ *  first (SALT) ~9 km out east, a long way for travellers of Lv.20 or so; four more further out (13–23 km), one each
+ *  way, where a scan found wide open ground (a few, far fewer than the swamps: each one is a journey) */
+export const SALTS = [
+  { x: 9160, z: -3800, r: 360, edge: 110, h: 16 },
+  { x: 17357, z: 7728, r: 340, edge: 120, h: 22 }, // east-south-east, in the red desert (~19 km)
+  { x: -1359, z: 12929, r: 320, edge: 130, h: 20 }, // south, among meadows (~13 km)
+  { x: -18954, z: 1325, r: 330, edge: 130, h: 21 }, // west (~19 km)
+  { x: 15390, z: -17092, r: 320, edge: 130, h: 20 }, // far north-east, in the jungle's edge (~23 km)
+];
+export const SALT = SALTS[0];
+const outOf = (S) => S.r + S.edge + 45; // nothing of a flat reaches past this
+/** the salt flat nearest (x, z) (by its rim) */
+export function saltOf(x, z) {
+  let best = SALTS[0], bd = Infinity;
+  for (const S of SALTS) { const d = Math.hypot(x - S.x, z - S.z) - S.r; if (d < bd) { bd = d; best = S; } }
+  return best;
+}
+/** the salt flat whose ground reaches (x, z), or null */
+function saltHere(x, z) {
+  for (const S of SALTS) { const dx = x - S.x, dz = z - S.z, o = outOf(S); if (dx * dx + dz * dz < o * o) return S; }
+  return null;
+}
 
-/** how far in (the edge wanders, so it is no circle): negative inside the level ground */
-export function saltD(x, z) {
-  const dx = x - SALT.x, dz = z - SALT.z;
-  return Math.sqrt(dx * dx + dz * dz) + vnoise(x * 0.007 + 5, z * 0.007 - 9) * 42 - SALT.r;
+/** how far in (the edge wanders, so it is no circle): negative inside the level ground (of the nearest flat, or S) */
+export function saltD(x, z, S = saltOf(x, z)) {
+  const dx = x - S.x, dz = z - S.z;
+  return Math.sqrt(dx * dx + dz * dz) + vnoise(x * 0.007 + 5, z * 0.007 - 9) * 42 - S.r;
 }
-/** 0..1: how much of the salt flat's crust lies here (1 on the level white ground) */
+/** 0..1: how much of a salt flat's crust lies here (1 on the level white ground) */
 export function saltAt(x, z) {
-  const dx = x - SALT.x, dz = z - SALT.z;
-  if (dx * dx + dz * dz > SALT_OUT * SALT_OUT) return 0;
-  return 1 - sstep(-30, 18, saltD(x, z));
+  const S = saltHere(x, z);
+  return S ? 1 - sstep(-30, 18, saltD(x, z, S)) : 0;
 }
-/** 0..1: how close to the salt flat (1 on it, nothing beyond ~600 m out): its sky, its weather */
+/** 0..1: how close to a salt flat (1 on it, nothing beyond ~600 m out): its sky, its weather */
 export function saltNear(x, z) {
-  const d = Math.hypot(x - SALT.x, z - SALT.z);
-  return 1 - sstep(SALT.r, SALT.r + 600, d);
+  const S = saltOf(x, z), d = Math.hypot(x - S.x, z - S.z);
+  return 1 - sstep(S.r, S.r + 600, d);
 }
 
 /** How much water stands on the salt flat at time of day t (0 midnight, 0.25 dawn, 0.5 noon, 0.75 dusk), 0..1.
@@ -192,19 +211,19 @@ export function fallsNear(x, z, reach = 600) {
 export function shapeWonders(x, z, h, rw, riv, out) {
   out.h = h; out.riv = riv; out.lift = 0; out.salt = 0;
   // the salt flat: the basin levelled out, its rim worked back into the land round it
-  let dx = x - SALT.x, dz = z - SALT.z;
-  if (dx * dx + dz * dz < SALT_OUT * SALT_OUT) {
-    const d = saltD(x, z);
-    const k = 1 - sstep(0, SALT.edge, d);
+  const SF = saltHere(x, z);
+  if (SF) {
+    const d = saltD(x, z, SF);
+    const k = 1 - sstep(0, SF.edge, d);
     if (k > 0) {
-      out.h = mix(h, SALT.h, k);
+      out.h = mix(h, SF.h, k);
       out.riv = riv && k < 0.5;
       out.salt = 1 - sstep(-30, 18, d);
     }
     return out;
   }
   // the great falls
-  dx = x - F.x; dz = z - F.z;
+  const dx = x - F.x, dz = z - F.z;
   const s = dx * F.dx + dz * F.dz;
   if (s < S0 || s > S1) return out;
   const t = -dx * F.dz + dz * F.dx;
