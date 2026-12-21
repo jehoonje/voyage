@@ -14,7 +14,7 @@ import { ATMOS } from './atmos.js';
 
 const FRAG_HEAD = /* glsl */ `
 varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;
-uniform float uTime, uWet, uSnowfall, uUnder;
+uniform float uTime, uWet, uSnowfall, uUnder; uniform vec3 uSkyTop, uSkyHor, uSkyDir; uniform vec4 uMemory;
 uniform sampler2D uCliff, uCliffN;
 float h21(vec2 i){ i = mod(i, 289.); return fract(sin(i.x*12.9898 + i.y*78.233)*43758.5453); }
 float vn(vec2 p){
@@ -183,6 +183,35 @@ float tBump = 0., tRockW = 0.; vec3 tRockN = vec3(0., 1., 0.);
 }
 `;
 
+// after the light has fallen on it: wet ground mirrors the sky, and by night, under a whale of the memory sea
+// (whales.js), the light of a sea that was here long ago moves over the land again
+const FRAG_AFTER = /* glsl */ `
+if (uWet > .02 && uUnder < .5 && vWP.y > .25) {
+  vec3 vv = normalize(vViewPosition), up = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);
+  // water gathers in the hollows of level ground; the rest only shines a little
+  float hollow = vn(vWP.xz * .23 + 4.) * .7 + vn(vWP.xz * .9) * .3;
+  float pud = smoothstep(.97, .992, vNy) * smoothstep(.98 - uWet * .42, 1.04 - uWet * .42, hollow + .28) * (1. - smoothstep(30., 90., vDist)) * (1. - uSnowfall);
+  vec2 rp = vec2(sin(vWP.x * 9. + uTime * 5.) + sin(vWP.z * 13. - uTime * 6.3), cos(vWP.z * 11. + uTime * 5.7)) * .012;
+  vec3 nw = normalize(mix(normal, up + (viewMatrix * vec4(rp.x, 0., rp.y, 0.)).xyz, pud));
+  float ndv = max(dot(nw, vv), 0.), fr = .02 + .98 * pow(1. - ndv, 5.);
+  vec3 rr = (vec4(reflect(-vv, nw), 0.) * viewMatrix).xyz; // (back to the world's own axes)
+  vec3 sk = mix(uSkyHor, uSkyTop, pow(smoothstep(-.02, .65, abs(rr.y)), .75)) + uSkyHor * pow(max(dot(rr, uSkyDir), 0.), 40.) * 1.4;
+  float shine = max(pud * (fr * .9 + .1), uWet * .3 * fr * (1. - uSnowfall));
+  outgoingLight = mix(outgoingLight * (1. - pud * .35), sk, shine);
+}
+if (uMemory.w > .003) {
+  vec2 q0 = vWP.xz; float lit = 0.;
+  for (int i = 0; i < 2; i++) {
+    float sc = i == 0 ? .34 : .61, sp = i == 0 ? 1. : -1.3;
+    vec2 q = q0 * sc + vec2(uTime * .09 * sp, uTime * .06);
+    float cs = abs(sin(q.x * 2.1 + sin(q.y * 1.7 + uTime * .45 * sp) * 1.6) + sin(q.y * 2.4 + sin(q.x * 1.9 - uTime * .4) * 1.6));
+    lit += pow(1. - smoothstep(0., .34, cs), 3.) * (i == 0 ? .7 : .45);
+  }
+  float far = distance(q0, uMemory.xy) / uMemory.z;
+  outgoingLight += vec3(.34, .72, .8) * lit * uMemory.w * exp(-far * far) * step(.2, vWP.y);
+}
+`;
+
 /** the rock texture from three sides at world position wp (surface normal wn): its colour (linear, mean ~.072);
  *  nOut: the surface's normal bent by the texture's relief (world space; whiteout blend of the three sides).
  *  Needs uniforms uCliff, uCliffN (cliffTextures()). 7 m to a repeat. */
@@ -231,13 +260,15 @@ export function createTerrainMaterial() {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const cliff = cliffTextures();
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow, uUnder: ATMOS.under, uCliff: { value: cliff.map }, uCliffN: { value: cliff.nrm } });
+    Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow, uUnder: ATMOS.under, uCliff: { value: cliff.map }, uCliffN: { value: cliff.nrm },
+      uSkyTop: ATMOS.top, uSkyHor: ATMOS.hor, uSkyDir: ATMOS.dir, uMemory: ATMOS.memory });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aW; attribute float aD; attribute float aC; varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = transformed; vNy = objectNormal.y; vWN = objectNormal; vC = aC; vDist = -mvPosition.z; vW = aW; vD = max(aD, 0.); vBog = smoothstep(0., .35, -aD);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAG_HEAD + TRIPLANAR_GLSL)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAG_SPLAT)
+      .replace('#include <opaque_fragment>', FRAG_AFTER + '\n#include <opaque_fragment>')
       // bend the normal by the procedural height (bump mapping from screen-space derivatives)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 if (tRockW > 0.) normal = normalize(mix(normal, normalize((viewMatrix * vec4(tRockN, 0.)).xyz), tRockW)); // the rock texture's relief

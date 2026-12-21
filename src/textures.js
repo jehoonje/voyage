@@ -18,6 +18,7 @@ function toTexture(c, repeat = false) {
   const t = new THREE.CanvasTexture(c);
   t.anisotropy = 4;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  else t.premultiplyAlpha = true; // (a cut-out: its smaller copies then average the leaf's own colour and not the clear part's black; the shaders divide by the alpha again: vegetation.js foliage, grass.js)
   return t;
 }
 

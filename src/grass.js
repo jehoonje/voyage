@@ -92,16 +92,24 @@ const FRAG = /* glsl */ `
 #include <shadowmap_pars_fragment>
 #include <shadowmask_pars_fragment>
 uniform sampler2D uTex;
-uniform vec3 uAmb; uniform vec3 uSun; uniform vec4 uFire;
+uniform vec3 uAmb; uniform vec3 uSun; uniform vec4 uFire; uniform float uPre;
 varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv; varying float vH;
 void main(){
   vec4 t = texture2D(uTex, vUv);
   if (t.a < .4) discard;
+  if (uPre > .5) t.rgb = min(t.rgb / max(t.a, .02), 1.); // (textures.js: kept multiplied by its alpha, so far tufts keep their colour instead of going black)
   // the lower part of a meadow sits in its own shade
-  vec3 lit = uAmb * (.65 + .5 * vH) + uSun * getShadowMask() * (.75 + .35 * vH);
+  float sm = getShadowMask();
+  vec3 lit = uAmb * (.65 + .5 * vH) + uSun * sm * (.75 + .35 * vH);
+#ifdef USE_FOG
+  // a blade is thin: with the sun behind it, the light comes through, warm and yellow-green
+  float thru = pow(max(dot(normalize(vFogPos), uAirSun.xyz), 0.), 3.) * vH;
+  lit += uSun * sm * thru * vec3(.95, .86, .34);
+#endif
   float fd = distance(vWorld, uFire.xyz);
   lit += vec3(1., .55, .25) * uFire.w / (1. + fd * fd * .3);
-  gl_FragColor = vec4(t.rgb * vCol * lit * 1.35, 1.);
+  vec3 gc = t.rgb * vCol; gc = mix(vec3(dot(gc, vec3(.3, .59, .11))), gc, .9);
+  gl_FragColor = vec4(gc * lit * 1.24, 1.);
   #include <fog_fragment>
 }`;
 
@@ -135,6 +143,7 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
   uniforms.uTime = windTime; // shared reference, not a copy
   uniforms.uPart = PART;
   uniforms.uTex = { value: map };
+  uniforms.uPre = { value: map && map.premultiplyAlpha ? 1 : 0 };
   const mat = new THREE.ShaderMaterial({
     uniforms, vertexShader: VERT, fragmentShader: FRAG, fog: true, lights: true, side: THREE.DoubleSide, alphaToCoverage: true,
   });
@@ -273,7 +282,7 @@ export function createGrass(scene) {
   let fall = null, light = null;
   function makeFall() {
     const [c] = blades({ count: 90, hue: [32, 50], sat: [30, 50], light: [34, 58], dry: 0.3, minH: 0.4, w: 4, id: 19 });
-    const map = new THREE.CanvasTexture(c);
+    const map = new THREE.CanvasTexture(c); map.premultiplyAlpha = true;
     map.anisotropy = 4;
     fall = nearAndFar(scene, {
       grid: touch ? 72 : 92, spacing: 0.8, geometry: crossedCards(3, 1.15), map,
@@ -294,7 +303,7 @@ export function createGrass(scene) {
     }, { grid: touch ? 70 : 96, spacing: 1.6, width: 2.1 });
     fields.push(fall);
     // silver grass (억새): gathered in drifts here and there among the straw grass (world.js reedDrift)
-    const sMap = new THREE.CanvasTexture(silverGrass());
+    const sMap = new THREE.CanvasTexture(silverGrass()); sMap.premultiplyAlpha = true;
     sMap.anisotropy = 4;
     const silver = nearAndFar(scene, {
       grid: touch ? 60 : 80, spacing: 1.3, geometry: crossedCards(3, 1.25), map: sMap, stiff: 0.8, // one field of it, near and far: nothing swaps in or shrinks as you walk
@@ -309,7 +318,7 @@ export function createGrass(scene) {
     }, { grid: touch ? 60 : 80, spacing: 2.6, width: 2.2 }); // out to ~80 m on phones, ~105 m otherwise
     fields.push(silver);
     // fallen maple leaves lying in drifts on the ground, thick under the trees (AUTUMN.litterAt)
-    const lMap = new THREE.CanvasTexture(fallenLeaves());
+    const lMap = new THREE.CanvasTexture(fallenLeaves()); lMap.premultiplyAlpha = true;
     lMap.anisotropy = 8;
     const litter = createField(scene, {
       grid: touch ? 70 : 96, spacing: 0.75, geometry: flatCard(1.5), map: lMap, stiff: 0,

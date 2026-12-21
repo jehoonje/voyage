@@ -1,4 +1,5 @@
 // Entry: renderer, player physics, camera, and the main loop.
+import { AIR } from './airlight.js'; // (first of all: it patches three's fog and shadows before any material is made)
 import * as THREE from 'three';
 import { clamp, mix } from './noise.js';
 import { sample, biome, weights, winterAt } from './world.js';
@@ -38,6 +39,8 @@ import { createActions } from './actions.js';
 import { createInventory, ITEMS } from './inventory.js';
 import { createPhysics, SWIM_Y, RUN, jumpFor, jumpReach } from './physics.js';
 import { createPost } from './post.js';
+import { createCloudSea } from './cloudSea.js';
+import { createFarland } from './farland.js';
 import { compileFor, createModelWarmer, createLightWarmer } from './warm.js';
 import { createWeather } from './weather.js';
 import { createAmbience } from './ambience.js';
@@ -127,7 +130,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, Q.pixelRatio)); // (Settings â
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap; // soft edges: no crawling texels as the sun turns
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 320);
+const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 3600);
 let post = null;
 /* the picture is drawn at the size the canvas really has on screen (its CSS box), not innerWidth/innerHeight:
    on iPhones those can disagree with the screen for a while (the toolbar folding away, a home-screen app
@@ -148,7 +151,7 @@ addEventListener('orientationchange', () => setTimeout(resize, 250));
 if (window.visualViewport) visualViewport.addEventListener('resize', resize);
 resize();
 post = createPost(renderer);
-const draw = (now) => post.render(scene, camera, now / 1000, env.light.dusk, env.light.night, env.aurora);
+const draw = (now) => { clouds.tick(now, weather.last); post.render(scene, camera, now / 1000, env.light.dusk, env.light.night, env.aurora, env.skyUniforms); };
 // shaders built ahead of need: each downloaded model as it arrives, and every kind of tree and rock (see warm.js)
 const modelWarmer = createModelWarmer({ renderer, scene, camera, models, target: () => post.target });
 // and for one light more, so the lantern coming on in a mine (or a house's lamp) finds its shaders built
@@ -171,6 +174,7 @@ function autoRes(now) {
 
 const env = createEnvironment(scene);
 // the sea: its waves and spray (ocean.js), and how it all looks from under it (underwater.js)
+const clouds = createCloudSea(renderer, env); // the clouds, worked out into a map of the sky (cloudSea.js)
 const ocean = createOcean(env, scene);
 const underwater = createUnderwater(scene, env, post, ocean);
 const world = new ChunkManager(scene);
@@ -182,14 +186,17 @@ const ambience = createAmbience(scene);
 const fish = createFish(scene);
 
 /* what surrounds the player, averaged over a small ring and eased over time */
-const bio = { desert: 0, jungle: 0, forest: 0, meadow: 0, sea: 0, snow: 0, cold: 0, salt: 0 };
+const bio = { desert: 0, jungle: 0, forest: 0, meadow: 0, sea: 0, snow: 0, cold: 0, salt: 0, floor: 0 }; // (floor: how high the low ground round about lies, m: the mist gathers there)
 const bioT = { ...bio };
-let bioTimer = 0;
+let bioTimer = 0, floorT = 0;
 const RING = [[0, 0], [14, 0], [-14, 0], [0, 14], [0, -14], [24, 24], [-24, -24], [24, -24], [-24, 24]];
 function updateBio(dt, x, z, snap = false) {
   if ((bioTimer -= dt) <= 0 || snap) {
     bioTimer = 0.4;
     for (const k in bioT) bioT[k] = 0;
+    { const hs = [];
+      for (let i = 0; i < 15; i++) { const r = [80, 190, 420][i % 3]; hs.push(Math.max(0, sample(x + Math.cos(i * 0.4189) * r, z + Math.sin(i * 0.4189) * r).h)); }
+      hs.sort((a, b) => a - b); floorT = (hs[1] + hs[2] + hs[3] + hs[4]) / 4; }
     for (const [ox, oz] of RING) {
       const s = sample(x + ox, z + oz), b = biome(s), [d, w, f] = weights(s), land = s.h > 0 ? 1 : 0;
       bioT.desert += (b === 'desert' ? 1 : b === 'salt' ? 0 : d * land * 0.5); // (the salt flat: its rain falls as rain)
@@ -205,6 +212,7 @@ function updateBio(dt, x, z, snap = false) {
     for (const k in bioT) bioT[k] /= RING.length;
   }
   const k = snap ? 1 : Math.min(1, dt * 0.6);
+  bioT.floor = floorT;
   for (const kk in bio) bio[kk] += (bioT[kk] - bio[kk]) * k;
 }
 weather.onChange((st) => {
@@ -225,6 +233,7 @@ const grass = createGrass(scene);
 const seasons = createSeasons(scene, world, DEBUG.has('winter') ? 'winter' : DEBUG.has('autumn') ? 'autumn' : null); // the autumn walks, always
 const wonders = createWonders(scene, env, weather, { renderer, camera, hero: hero.root }); // the salt flat and the great falls
 const flora = createWonderFlora(scene, world, camera); // their plants: the falls' riverside wood, the salt flat's scrub, the swamps'
+const farland = createFarland(scene, env, world); // the land beyond, out to the horizon (farland.js)
 const swampWater = createSwampWater(scene); // the swamps' murky pools (swamp.js), far out
 let mire = 1; // how much a swamp slows you on foot (1: not at all), eased in and out
 const wading = createWading(scene); // splashing through shallow water
@@ -442,7 +451,7 @@ function readLetter({ from = '', note = '', orig = '', sea = false, id = null, o
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt), onLetter: (o) => readLetter(o) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { beacons, museum, ocean, underwater, dive, seaLife, seaFlora, seaModels, seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { farland, clouds, AIR, beacons, museum, ocean, underwater, dive, seaLife, seaFlora, seaModels, seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); diary.note('fish', tt(species)); },
@@ -2695,7 +2704,7 @@ function step(now) {
   wonders.update(dt, now, P.x, P.z, worldTime(), weather.last, env.light); // (its weather first: the salt flat keeps its own)
   flora.update(dt, P.x, P.z, now * 0.001);
   swampWater.update(dt, P.x, P.z, now * 0.001);
-  { const far = 320 + 360 * wonders.vista; if (Math.abs(camera.far - far) > 4) { camera.far = far; camera.updateProjectionMatrix(); } } // (a great view: seen far off)
+  { const far = 3600; if (Math.abs(camera.far - far) > 4) { camera.far = far; camera.updateProjectionMatrix(); } } // (a great view: seen far off)
   if (!wonders.vista && cam.dist > DIST_MAX) cam.dist = Math.max(DIST_MAX, cam.dist - dt * 12); // (leaving it: back in)
   const sky = weather.last = weather.update(dt, camera, bio, env.light, standY, indoors);
   env.follow(worldTime()); // one shared clock for every player
@@ -2706,6 +2715,9 @@ function step(now) {
   ocean.update(dt, now, camera, sky);
   ocean.tick(dt, env.light);
   underwater.update(dt, now, camera, env.light, hunting.scoped ? Math.max(4, hunting.range || 15) : Math.max(2, camera.position.distanceTo(focusV.set(P.x, P.y + 1, P.z)))); // (the soft focus: on the diver, or through the scope on what it rests on)
+  // (plain fog down there, and in the little scenes with their own light: coffee, the igloo; else the air of the land)
+  AIR.uAirHalo.value.w = underwater.under || coffee.active || iglooGame.active ? 0 : 1;
+  farland.setOn(!underwater.under && !indoors); farland.update(P.x, P.z, env.light);
   { const seaOn = ocean.seaNear > 0.02;
     seaFlora.update(P.x, P.z, seaOn, env.light.night, underwater.under, camera);
     const here = sample(P.x, P.z), seaZn = zoneAt(P.x, P.z);
@@ -3095,7 +3107,7 @@ function bgPose() {
   camera.updateMatrixWorld();
 }
 function setBg(x, z) { bg.x = x; bg.z = z; bg.h = sample(x, z).h; bgPose(); }
-function driftBg(dt) { bg.t += dt; bg.a += dt * 0.035; bgPose(); }
+function driftBg(dt) { bg.t += dt; bg.a += dt * 0.035; bgPose(); farland.update(camera.position.x, camera.position.z, env.light, 4); }
 {
   const [x, z] = findSpawn();
   world.update(x, z, true);
