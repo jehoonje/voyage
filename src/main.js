@@ -179,6 +179,7 @@ const underwater = createUnderwater(scene, env, post, ocean);
 const world = new ChunkManager(scene);
 const DEBUG = new URLSearchParams(location.search); // testing aid: ?at=x,z  &t=0..1 (clock)  &w=weather  &net=local (tabs see each other)  &as=<id> (stand in for an account)
 const NET_LOCAL = DEBUG.get('net') === 'local';
+const DEBUG_RUN = Math.max(1, Math.min(20, parseFloat(DEBUG.get('run')) || 1)); // testing aid: ?run=N runs N× as fast (1..20)
 syncClock();
 const weather = createWeather(scene, { force: DEBUG.get('w') });
 const ambience = createAmbience(scene);
@@ -2533,7 +2534,7 @@ function step(now) {
   P.pace = paceFor(progress.state.lvl) * (1 + progress.buff('speed').k) * (1 + progress.buff('ginger').k) * crafting.bonus('boots') * mire * falls.pace; // (a gingerbread man: twice as quick) (dazed after a hard landing: slow, coming back)
   // snow underfoot: slippery on a slope until you've earned crampons (several snowfields found)
   P.grip = biome(sample(P.x, P.z)) === 'snow' && winterAt(P.x, P.z) < 0.5 ? (progress.crampons ? 'spikes' : 'slick') : null; // a snowy meadow isn't an icy peak
-  P.runPace = runPaceFor(store.mode === 'account' ? store.uid : null, perks.run, P.swim); P.swimPace = perks.swim; // the admin runs twice as fast
+  P.runPace = runPaceFor(store.mode === 'account' ? store.uid : null, perks.run, P.swim) * DEBUG_RUN; P.swimPace = perks.swim; // the admin runs twice as fast
   P.jumpH = jumpFor(progress.state.lvl); P.jumpReach = jumpReach(P.jumpH, progress.state.lvl >= FLASH_LVL); // Lv.10: higher (2.5 m), then higher each level; and the flash jump
   /* aboard a raft the stick rows instead of walking (see raft.js) */
   let wish = null;

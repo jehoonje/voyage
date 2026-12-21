@@ -157,6 +157,8 @@ ok('petals drift down from the trees round you', /createBlossomView/.test(main) 
 ok('it sounds of the meadow (its lakes too)', /s\.bloom > 0\.5 && \(b0 === 'sea' \|\| b0 === 'beach'\) \? 'meadow'/.test(sound));
 ok('spring-green grass, a carpet of flower cards, the paths bare', /SPRING\[k\]/.test(grass) && /\(s\.bloom \|\| 0\) \* 0\.9/.test(grass) && /pathHere\(x, z\)/.test(grass));
 ok('the land\'s own trees and rocks give way to its own', /s\.bloom > 0\.05 \+ hash2/.test(chunks));
+{ const mainSrc = fs.readFileSync(path.join(ROOT, 'src/main.js'), 'utf8');
+  ok('?run=N speeds the run for testing (clamped 1..20)', /DEBUG_RUN = Math\.max\(1, Math\.min\(20/.test(mainSrc) && /runPaceFor\([^;]*\* DEBUG_RUN/.test(mainSrc)); }
 ok('wonderFlora lays out and draws its cells', /planBlossomCell/.test(flora) && /planBloomCell/.test(flora) && /blossom-flora\.glb/.test(flora) && /emissiveMap = m\.map/.test(flora));
 ok('the map rings it and names it', /getBlossom/.test(main) && /Cherry blossom hills/.test(map));
 ok('Korean names', /'Cherry blossom hills': '벚꽃 동산'/.test(ko) && /'Cherry blossom avenue': '벚꽃길'/.test(ko));
