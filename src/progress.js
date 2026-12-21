@@ -1,6 +1,6 @@
 // Exploration progress: revealed cells, XP / level, regions, biomes, HUD, toasts, save.
 import { sanitizeRelics } from './relics.js';
-import { hash2 } from './noise.js';
+import { regionNameOf } from './regionNames.js';
 import { sample, biome, BIOME_NAME, seasonPlace } from './world.js';
 import { store } from './store.js';
 import { perksFor, PERKS } from './perks.js';
@@ -31,23 +31,12 @@ const FLASH_HOW = () => tt(TOUCH ? 'Tap Jump again in the air to double jump' : 
 export const paceFor = (lvl) => Math.min(2, 1 + 0.06 * (Math.min(lvl, PACE_MAX_LVL) - 1) + 0.03 * Math.max(0, lvl - PACE_MAX_LVL));
 export const CRAMPON_SNOWFIELDS = 3; // snowfield regions found before you earn crampons
 
-const ADJ = ['Whispering', 'Forgotten', 'Golden', 'Misty', 'Silent', 'Crimson', 'Starlit', 'Windswept', 'Ancient', 'Azure', 'Silver', 'Shadow', 'Dawn', 'Echoing'];
-const NOUN = {
-  sea: ['Sea', 'Bay', 'Strait'], river: ['River', 'Stream', 'Rapids'], beach: ['Coast', 'Sands', 'Sandbar'],
-  desert: ['Desert', 'Dunes', 'Wastes'], meadow: ['Meadow', 'Fields', 'Hills'], forest: ['Forest', 'Woods', 'Trail'],
-  jungle: ['Wilds', 'Jungle', 'Tangle'], mountain: ['Range', 'Peak', 'Highlands'], snow: ['Snowfields', 'Icecap', 'Frost Ridge'], salt: ['Salt Pan', 'Salt Flat', 'Mirror Flats'], swamp: ['Bog', 'Fen', 'Mire'],
-};
-// the same names in Korean, word for word in the same order (so a place keeps its name across languages)
-const ADJ_KO = ['속삭이는', '잊힌', '황금빛', '안개 낀', '고요한', '진홍빛', '별빛', '바람 부는', '오래된', '쪽빛', '은빛', '그늘진', '새벽', '메아리치는'];
-const NOUN_KO = {
-  sea: ['바다', '해변', '해협'], river: ['강', '시내', '여울'], beach: ['해안', '모래밭', '모래톱'],
-  desert: ['사막', '모래언덕', '황무지'], meadow: ['초원', '들판', '언덕'], forest: ['숲', '수풀', '오솔길'],
-  jungle: ['밀림', '정글', '덤불'], mountain: ['산맥', '봉우리', '고원'], snow: ['설원', '빙원', '서리 능선'], salt: ['소금평원', '소금사막', '거울평원'], swamp: ['늪', '습지', '수렁'],
-};
+/** a region's name: two words, what colours the place and its kind of ground (regionNames.js) — on the blossom
+ *  hills (s.bloom, at the square's middle), the spring's own words */
 export function regionName(rx, rz, b) {
-  const a = hash2(rx * 13 + 5, rz * 29 - 7), c = hash2(rx - 3, rz * 3 + 1);
-  const adj = isKo ? ADJ_KO : ADJ, ns = (isKo ? NOUN_KO : NOUN)[b] || (isKo ? NOUN_KO : NOUN).meadow; // (a terrain newer than this list: named as a meadow)
-  return adj[Math.floor(a * adj.length)] + ' ' + ns[Math.floor(c * ns.length)];
+  let kind = b;
+  if (b === 'meadow') { const c = sample((rx + 0.5) * REGION, (rz + 0.5) * REGION); if ((c.bloom || 0) > 0.5) kind = 'bloom'; }
+  return regionNameOf(rx, rz, kind, isKo, REGION);
 }
 
 /** the sea's creatures from a save, cleaned: { kind: { n, best (m) } } */
