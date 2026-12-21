@@ -139,7 +139,7 @@ body.touring #toast{top:56%}
 .act-btn.sm{width:var(--small);height:var(--small);font-size:12px}
 .act-btn:active,.act-btn.on,.act-btn[aria-expanded="true"]{background:rgba(242,181,79,.5);border-color:var(--amber)}
 #jumpBtn{right:calc(18px + var(--sr));bottom:calc(22px + var(--sb))}
-#runBtn,#lightBtn{right:calc(100px + var(--sr));bottom:calc(16px + var(--sb));width:58px;height:58px;font-size:13px}
+#runBtn,#lightBtn,#diveDown{right:calc(100px + var(--sr));bottom:calc(16px + var(--sb));width:58px;height:58px;font-size:13px}
 #campBtn{right:calc(27px + var(--sr));bottom:calc(104px + var(--sb))}
 #emoteBtn{right:calc(27px + var(--sr));bottom:calc(166px + var(--sb))}
 #rideBtn{right:calc(27px + var(--sr));bottom:calc(228px + var(--sb))}
@@ -461,7 +461,7 @@ body.tour-finale #legend,body.tour-finale #map .mbtns,body.tour-finale #closeMap
 @media (max-width:360px){
   :root{--jump:64px;--small:48px}
   .ob-main b{font-size:19px}
-  #runBtn,#lightBtn{width:54px;height:54px;right:calc(90px + var(--sr))}
+  #runBtn,#lightBtn,#diveDown{width:54px;height:54px;right:calc(90px + var(--sr))}
   #campBtn,#emoteBtn,#rideBtn{right:calc(26px + var(--sr))}
 }
 /* a phone on its side: everything a step lower and smaller, the right column in two */
@@ -473,7 +473,7 @@ body.tour-finale #legend,body.tour-finale #map .mbtns,body.tour-finale #closeMap
   .ob-hint{font-size:12px}
   body.touring::before{height:150px}
   #jumpBtn{bottom:calc(14px + var(--sb))}
-  #runBtn,#lightBtn{bottom:calc(10px + var(--sb));width:50px;height:50px;right:calc(86px + var(--sr))}
+  #runBtn,#lightBtn,#diveDown{bottom:calc(10px + var(--sb));width:50px;height:50px;right:calc(86px + var(--sr))}
   #campBtn{bottom:calc(86px + var(--sb))}
   #emoteBtn{bottom:calc(86px + var(--sb));right:calc(84px + var(--sr))}
   #rideBtn{bottom:calc(86px + var(--sb));right:calc(140px + var(--sr))}
@@ -915,7 +915,7 @@ body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#compass,#place,#sta
 @media (max-height:500px){
   .act-btn.sm{width:56px;height:40px;font-size:13px}
   #jumpBtn{right:calc(14px + var(--sr));bottom:calc(12px + var(--sb));width:62px;height:62px}
-  #runBtn,#lightBtn{right:calc(86px + var(--sr));bottom:calc(10px + var(--sb));width:52px;height:52px}
+  #runBtn,#lightBtn,#diveDown{right:calc(86px + var(--sr));bottom:calc(10px + var(--sb));width:52px;height:52px}
   #campBtn{right:calc(14px + var(--sr));bottom:calc(84px + var(--sb))}
   #emoteBtn{right:calc(76px + var(--sr));bottom:calc(84px + var(--sb))}
   #rideBtn{right:calc(138px + var(--sr));bottom:calc(84px + var(--sb))}
@@ -953,7 +953,7 @@ body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#compass,#place,#sta
 #campBtn{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M14.5 6.5l3 3M4 20l9.5-9.5M13 4l7 7-2.5 2.5-7-7z'/%3E%3C/svg%3E");border-top:1px solid rgba(255,255,255,.15);color:var(--amber)}
 .act-btn.sm:active,.act-btn.sm.on{background:rgba(242,181,60,.3)}
 .act-btn.sm[aria-expanded="true"]{background:var(--amber);color:#0a0a0a}
-#runBtn,#lightBtn{width:58px;height:58px;font-size:14px}
+#runBtn,#lightBtn,#diveDown{width:58px;height:58px;font-size:14px}
 /* the grapple: as big as Run, up and to the left of Jump (where the thumb goes after a jump), placed by main.js
    placeHookBtn; it takes a touch a little outside its ring, and glows and swells once when a tree comes in reach */
 #hookBtn{position:fixed;display:grid;place-items:center;padding:0;border-radius:50%;width:70px;height:70px;touch-action:none}
@@ -979,7 +979,7 @@ body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#compass,#place,#sta
 #jumpBtn{width:76px;height:76px;font-size:16px}
 @media (min-height:501px){
   #jumpBtn{right:calc(18px + var(--sr));bottom:calc(50px + var(--sb))}
-  #runBtn,#lightBtn{right:calc(104px + var(--sr));bottom:calc(40px + var(--sb))}
+  #runBtn,#lightBtn,#diveDown{right:calc(104px + var(--sr));bottom:calc(40px + var(--sb))}
   #campBtn,#emoteBtn,#rideBtn{right:calc(16px + var(--sr))}
   #campBtn{bottom:calc(140px + var(--sb))}
   #emoteBtn{bottom:calc(196px + var(--sb))}
@@ -992,7 +992,7 @@ body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#compass,#place,#sta
   .act-btn.sm{width:56px;height:46px;gap:3px}
   .act-btn.sm::before{width:18px;height:18px}
   #jumpBtn{width:62px;height:62px}
-  #runBtn,#lightBtn{width:52px;height:52px}
+  #runBtn,#lightBtn,#diveDown{width:52px;height:52px}
   #campBtn{right:calc(14px + var(--sr))}
   #emoteBtn{right:calc(70px + var(--sr));border-top:0;border-right:1px solid rgba(255,255,255,.15)}
   #rideBtn{right:calc(126px + var(--sr));border-right:1px solid rgba(255,255,255,.15)}
@@ -1306,12 +1306,30 @@ body.touring #compassView{display:none}
 #hp.danger{border-color:rgba(226,80,60,.8);box-shadow:0 0 0 1px rgba(226,80,60,.35)}
 #hp.low .hp-bar i{animation:hp-pulse .8s ease-in-out infinite}
 @keyframes hp-pulse{50%{opacity:.45}}
+/* the breath under the sea (dive.js): as the health bar, in the water's blue */
+#breath{display:flex;align-items:center;gap:6px;width:var(--stack-w);margin-top:6px;padding:4px 7px;background:rgba(10,10,10,.55);border:1px solid rgba(255,255,255,.18);pointer-events:none}
+#breath[hidden]{display:none}
+#breath .hp-k{font-size:10px;color:#cfeaf4;white-space:nowrap}
+#breath .hp-bar{flex:1;height:6px;background:rgba(255,255,255,.14);overflow:hidden}
+#breath .hp-bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#2a8fc0,#7fe0f0);transition:width .2s linear}
+#breath b{font:400 13px/1 var(--num);color:#fff;min-width:24px;text-align:right}
+#breath.low .hp-bar i{background:linear-gradient(90deg,#c0392b,#ef8b4f);animation:hp-pulse .5s ease-in-out infinite}
+#breath.low{border-color:rgba(239,107,79,.7)}
+/* diving: Down beside the jump button (which says Up) */
+#diveDown{display:none;font-size:13px}
+body.diving #diveDown{display:block}
+body.diving #runBtn{visibility:hidden} /* (no running under water: Down takes its place) */
+#scope .sc-spear{display:none}
+#scope.harpoon .sc-bolt{display:none}
+#scope.harpoon .sc-spear{display:block}
 #hurt{position:fixed;inset:0;z-index:38;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(160,10,0,0) 45%,rgba(170,12,0,.55) 100%)}
 #hurt.on{animation:hurt-flash .7s ease-out}
 @keyframes hurt-flash{0%{opacity:1}100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){#hurt.on{animation-duration:.01s}}
 
 body.scoped :is(#leftStack,#stats,.act-btn,#ctxBtn,#ctxAlt,#joy,#bagBtn,#radioBtn,#radioNow,#mapBtn,#place,#names,#actFold,#compassView,#tour){visibility:hidden!important}
+body.scoped.diving #leftStack{z-index:31} /* aiming under water: your breath (and health) still in sight, over the scope */
+body.scoped.diving #leftStack :is(#breath,#hp){visibility:visible!important}
 #scope{position:fixed;inset:0;z-index:30;--r:min(43vw,43vh);pointer-events:none}
 #scope[hidden]{display:none}
 #scope .sc-glass{position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,rgba(0,0,0,0) 0,rgba(0,0,0,0) calc(var(--r) - 18px),rgba(0,0,0,.55) calc(var(--r) - 2px),#050505 var(--r))}
@@ -1782,6 +1800,16 @@ body.fpv #ctxBtn:active{background:rgba(242,181,60,.3)}
 .lt-close{height:44px;padding:0 26px;border:0;border-radius:22px;background:#3b2a1a;color:#f7ebcf;font:400 16px/1 var(--display);cursor:pointer}
 .lt-close:active{background:#5a412a}
 @media (prefers-reduced-motion:reduce){.lt-paper{transition:none}}
+/* a letter on the museum's wall, read in full (museum.js): the same paper, the note always shown */
+#museumLetter{position:fixed;inset:0;z-index:58;display:grid;place-items:center;padding:20px;background:rgba(6,8,10,.5);opacity:0;transition:opacity .25s}
+#museumLetter[hidden]{display:none}
+#museumLetter.on{opacity:1}
+#museumLetter.on .lt-paper{transform:none}
+#museumLetter .lt-paper h2{font-size:22px}
+#museumLetter .lt-note{display:block;margin:12px 0 4px;padding:12px 14px;text-align:left;font:500 16px/1.75 var(--ui);color:#2b1d10;white-space:pre-wrap;word-break:break-word;
+  background:repeating-linear-gradient(transparent 0 27px,rgba(110,80,40,.22) 27px 28px);background-position:0 9px}
+#museumLetter .lt-sign{display:block;margin:0 0 12px;text-align:right;font:italic 600 14px/1.3 var(--ui);color:#5a3f22}
+#museumLetter .lt-sign:empty{display:none}
 
 /* ---------- the feedback box (feedback.js): the writing desk, and the admins' list ---------- */
 #fbDlg,#noteDlg{top:42%;z-index:47;display:flex;flex-direction:column;gap:10px;width:min(380px,calc(100vw - 28px))}

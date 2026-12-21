@@ -37,7 +37,7 @@ const tr = (s) => (KO.strings || KO)[s];
   ok('no swamp short of SWAMP_FROM', near === 0, `${near} points`);
   {
     const L = [];
-    for (let j = -8; j < 8; j++) for (let i = -8; i < 8; i++) { const q = zoneOf(i, j); if (q && q.kind !== 'swamp') L.push(q); }
+    for (let j = -8; j < 8; j++) for (let i = -8; i < 8; i++) { const q = zoneOf(i, j); if (q && !q.kind) L.push(q); } // (the hunting grounds on land: not the swamps' or the sea's)
     L.sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
     const edge = Math.max(...L.slice(0, 8).map((q) => Math.hypot(q.x, q.z) + q.r)), ninth = Math.hypot(L[8].x, L[8].z) + L[8].r;
     ok('the swamps begin just beyond the eight hunting grounds nearest the plazas', SWAMP_FROM >= edge && SWAMP_FROM < ninth + 500, `8th edge ${edge | 0} m, swamps from ${SWAMP_FROM} m`);

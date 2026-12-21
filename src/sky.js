@@ -482,6 +482,8 @@ export function createEnvironment(scene, startTime = 0.3) {
     skyUniforms: skyU,
     /** the water's uniforms (its time, day, sun colour) */
     waterUniforms: waterU,
+    /** the water's plane itself (ocean.js lifts it into waves, and shades its underside) */
+    water,
     get time() { return time; },
     /** 0..1: how much aurora is in the sky now (post.js eases its grain there) */
     get aurora() { return skyU.uAurora.value; },

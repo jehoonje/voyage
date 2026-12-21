@@ -5,7 +5,7 @@
 // predators there will come for you.
 import { sample, biome } from './world.js';
 import { hash2 } from './noise.js';
-import { meetingCamps } from './hubs.js';
+import { campsNear } from './hubs.js';
 import { swampField } from './swamp.js';
 
 export const HUNT_LVL = 6;
@@ -16,6 +16,10 @@ const DRY = new Set(['meadow', 'forest', 'jungle', 'mountain', 'beach', 'desert'
 /** the swamps' dangerous corners (swamp.js, out past the hunting grounds nearest the plazas): crocodiles lie in the pools, herons wade the
  *  shallows (swampLife.js). The same rules as any hunting ground: Lv.6 to go in, and you can be hurt there. */
 const SWAMP_NAMES = ['Gator Mire', 'Crocodile Fen', 'Black Bog', 'Heron Marsh', 'Jaws Slough', 'Sunken Wood'];
+/** the sea's dangerous waters (kind 'sea'): open water well offshore where sharks hunt (seaLife.js). The same rules again:
+ *  Lv.6 to swim in, and you can be hurt there; at sea the harpoon gun takes the rifle's place (hunting.js). */
+const SEA_NAMES = ['Shark Deep', 'Hammerhead Reach', 'Grey Fin Waters', 'Bluewater Drop', 'Jaws Shoal', 'Riptide Deep'];
+const SEA_CLEAR = 600;
 
 const cache = new Map();
 /** the hunting ground of grid cell (i, j), or null: { key, x, z, r, name } */
@@ -27,10 +31,12 @@ export function zoneOf(i, j) {
     const x = (i + 0.5) * ZONE_GRID + (hash2(i * 13 - 1, j * 5 + 9) - 0.5) * (ZONE_GRID - 2 * MARGIN);
     const zz = (j + 0.5) * ZONE_GRID + (hash2(i * 3 + 17, j * 19 - 4) - 0.5) * (ZONE_GRID - 2 * MARGIN);
     const r = 170 + hash2(i - 8, j + 21) * 130;
-    if (land(x, zz, r) && meetingCamps().every((h) => Math.hypot(h.x - x, h.z - zz) > PLAZA_CLEAR + r)) {
+    if (land(x, zz, r) && !campsNear(x, zz, PLAZA_CLEAR + r).length) {
       z = { key, x, z: zz, r, name: NAMES[Math.floor(hash2(i + 41, j - 3) * NAMES.length)] };
     } else if (swampField(x, zz) > 0 && boggy(x, zz, r * 0.8)) {
       z = { key, x, z: zz, r: r * 0.8, kind: 'swamp', name: SWAMP_NAMES[Math.floor(hash2(i + 41, j - 3) * SWAMP_NAMES.length)] };
+    } else if (deep(x, zz, r * 0.75) && !campsNear(x, zz, SEA_CLEAR + r).length) {
+      z = { key, x, z: zz, r: r * 0.75, kind: 'sea', name: SEA_NAMES[Math.floor(hash2(i + 41, j - 3) * SEA_NAMES.length)] };
     }
   }
   cache.set(key, z);
@@ -59,6 +65,17 @@ function boggy(x, z, r) {
     }
   }
   return sw >= 26 && wet >= 4;
+}
+
+/** open sea all round, deep in the middle (where the sharks hunt) */
+function deep(x, z, r) {
+  if (sample(x, z).h > -7) return false;
+  let wet = 0;
+  for (let k = 0; k < 12; k++) {
+    const a = k * Math.PI / 6;
+    for (const f of [0.5, 1]) { const s = sample(x + Math.sin(a) * r * f, z + Math.cos(a) * r * f); if (s.h < -2 && biome(s) === 'sea') wet++; }
+  }
+  return wet >= 22;
 }
 
 /** every hunting ground whose edge comes within d of (x, z) */

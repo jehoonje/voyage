@@ -10,6 +10,7 @@ import { hash2 } from './noise.js';
 import { models } from './glb.js';
 import { sample, biome } from './world.js';
 import { t as tt } from './i18n.js';
+import { relicFor, RELICS } from './relics.js';
 
 const CELL = 168;
 const SCAN = 2;
@@ -85,7 +86,7 @@ function touchPose(u) {
   };
 }
 
-export function createRuins({ scene, world, P, progress, fx, onLit = null }) {
+export function createRuins({ scene, world, P, progress, fx, onLit = null, onRelic = null }) {
   const group = new THREE.Group();
   scene.add(group);
   const built = new Map();
@@ -281,8 +282,12 @@ export function createRuins({ scene, world, P, progress, fx, onLit = null }) {
             fx.sparkle(r.x, r.altarY + 0.4, r.z, 14, 0xffe0a0);
             progress.addItem('quartz', REWARD.quartz);
             progress.gain(REWARD.xp);
-            if (progress.findRuin) progress.findRuin(r.key);
-            progress.toast('The altar opens', `${tt('Crystal')} +${REWARD.quartz}`, tt('The runes lit in the order the marks showed'));
+            // the first time this altar is opened: the relic it kept is yours (relics.js; the museum shows them)
+            const first = progress.findRuin ? progress.findRuin(r.key) : false, relic = first && progress.addRelic ? relicFor(r.key) : null;
+            if (relic) progress.addRelic(relic);
+            progress.toast('The altar opens', `${tt('Crystal')} +${REWARD.quartz}` + (relic ? ` · ${tt(RELICS[relic].name)}` : ''),
+              relic ? tt('A relic lay under the altar · take it to the museum') : tt('The runes lit in the order the marks showed'));
+            if (relic && onRelic) onRelic(relic);
           } else {
             progress.toast('Rune lit', `${r.step} / ${r.runes.length}`, tt('The next mark on the altar is one longer'));
           }

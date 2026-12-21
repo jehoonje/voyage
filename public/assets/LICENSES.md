@@ -78,6 +78,67 @@ Made lighter in Blender (`tools/xmas.blend.py`: colour maps only, at most 512 px
 | `light.glb` | Street lights round the plaza | **Stylized Street Light** by WillowBoxArt, CC BY 4.0 <https://sketchfab.com/3d-models/stylized-street-light-877c0ac0ad414ac1a9c9f7689add01c4> |
 | `ginger.glb` | Gingerbread men | **Gingerbread Man** by Junagara (Fab, free) <https://www.fab.com/sellers/Junagara> |
 
+### The sea (`sea-life.glb`, `sea-reef.glb`)
+
+The sea's animals and corals, taken from by Elizabeth Stein
+(<https://github.com/forbiddenlink/ocean-simulator>), whose scans were prepared there (decimated, re-oriented, rescaled,
+textures downsized); here they were thinned further, their textures shrunk again, merged into two files and compressed
+(`tools/sea-models.mjs`). The CC BY 4.0 ones (<https://creativecommons.org/licenses/by/4.0/>) are credited below and
+were changed as described; the CC0 ones are public domain.
+
+| Node | What it is | Where it came from |
+|---|---|---|
+| `shark` | Scalloped hammerhead | ffish.asia, CC0 <https://sketchfab.com/3d-models/cc0-scalloped-hammerhead-shark-b68fdc989ba74bec9495ac907995739e> |
+| `ray` | Japanese eagle ray | ffish.asia, CC0 <https://sketchfab.com/3d-models/cc0-japanese-eagle-ray-m-tobijei-b2a2da49b65c4bfd8e037ac1b528b2e8> |
+| `dolphin` | Bottlenose dolphin | by popcornbag, CC BY 4.0 <https://sketchfab.com/3d-models/bottlenose-dolphin-4bb04fa58d6846938e07bb38507e3f3a>, posed from its first animation frame |
+| `turtle` | Flatback sea turtle | by DigitalLife3D, CC BY 4.0 <https://sketchfab.com/3d-models/model-53a-flatback-sea-turtle-442372b7f02b4730882d41d959726156> |
+| `whale` | Humpback whale | by Connlan_Immure, CC BY 4.0 <https://sketchfab.com/3d-models/humpback-whale-idle-bd64878acb0844b2be796ee91855c69e> |
+| `octopus` | Common octopus | ffish.asia / floraZia.com, CC0 <https://sketchfab.com/3d-models/cc0-common-octopus-octopus-vulgaris-db7cab212b95485d8257deaf951e3706> |
+| `cuttlefish` | Golden cuttlefish | ffish.asia / floraZia.com, CC0 <https://sketchfab.com/3d-models/cc0-golden-cuttlefish-sepia-esculenta-0ddc83f783cd4f82ad06e71b07ef7e94> |
+| `hermitcrab` | Blue-striped hermit crab | ffish.asia / floraZia.com, CC0 <https://sketchfab.com/3d-models/cc0-blue-stripped-hermit-crab-5ebe7794183346e998afb97b68021158> |
+| `pufferfish` | Porcupinefish | Smithsonian Institution, CC0 <https://sketchfab.com/3d-models/diodon-hystrix-6fc8b7bf018845ab84e56ea6ea0c0e94> |
+| `cowfish` | Longhorn cowfish | by RISD Nature Lab, CC BY 4.0 <https://sketchfab.com/3d-models/longhorn-cowfish-abe1ac6f043840b1936012b83b4a19a1> |
+| `seahorse` | Seahorse | by RISD Nature Lab, CC BY 4.0 <https://sketchfab.com/3d-models/seahorse-0f47172461f64588af96f8380d38db4f> |
+| `moray` | Brutal moray | ffish.asia / floraZia.com, CC0 <https://sketchfab.com/3d-models/cc0-brutal-moray-gymnothorax-kidako-f7b2e7e06e454392bf7d7ab739658d57> |
+| `lobster` | Japanese spiny lobster | ffish.asia / floraZia.com, CC0 <https://sketchfab.com/3d-models/cc0-japanese-spiny-lobster-p-japonicus-56a178ef439c413199551554e430b7c3> |
+| `squid` | Bigfin reef squid | ffish.asia / floraZia.com, CC0 <https://sketchfab.com/3d-models/cc0-bigfin-reef-squid-s-lessoniana-8457fc5fb9bc4db8a00fdec43a3f4456> |
+| `nautilus` | Chambered nautilus (shell) | Digital Atlas of Ancient Life, CC0 <https://sketchfab.com/3d-models/cephalopod-nautilus-pompilius-pri-70573-ff2344351c384ee4be2adb73c22250e7> |
+| `nudibranch` | *Felimida britoi* | by Israel Fernández, CC BY 4.0 <https://sketchfab.com/3d-models/felimida-britoi-c5b4b517ef5643d5915289e49aeb4daa> |
+| `seacucumber` | Japanese common sea cucumber | ffish.asia / floraZia.com, CC0 <https://sketchfab.com/3d-models/cc0-japanese-common-sea-cucumber-c8fcb7b084df432c9d5765eee264ee02> |
+| `parrotfish` | Knobsnout parrotfish | ffish.asia / floraZia.com, CC0 <https://sketchfab.com/3d-models/cc0-knobsnout-parrotfish-s-ovifrons-dac672386dd741af8485fcab811b9db4> |
+| `wrasse` | Snooty wrasse | ffish.asia / floraZia.com, CC0 <https://sketchfab.com/3d-models/cc0-snooty-wrasse-bodianus-oxycephalus-a1fa2be4f363454baadf35fafa403e6b> |
+| `angelfish` | Blue-striped angelfish | ffish.asia / floraZia.com, CC0 <https://sketchfab.com/3d-models/cc0-blue-striped-angelfish-a5c0bb6877184e698c1992e5ce1a69d0> |
+| `grouper` | Neptune grouper | ffish.asia / floraZia.com, CC0 <https://sketchfab.com/3d-models/cc0-neptune-grouper-c-igarashiensis-777d773273f343c6b11e647474fb1c0e> |
+| `brainRose` | Rose brain coral | by RISD Nature Lab, CC BY 4.0 <https://sketchfab.com/3d-models/rose-brain-coral-26f4071ad44a41eeb7b179045135522d> |
+| `brainPlatygyra` | Lesser valley brain coral | by jordanmakesmaps, CC BY 4.0 <https://sketchfab.com/3d-models/brain-coral-platygyra-daedalea-0e9aa3ac05034dba8ebd3d0b8f24357a> |
+| `staghorn` | Staghorn coral | by RISD Nature Lab, CC BY 4.0 <https://sketchfab.com/3d-models/staghorn-coral-8c14ba2dddcb48cb9650e84fb60260e5> |
+| `elkhorn` | Elkhorn coral | by Patric Lengacher, CC BY 4.0 <https://sketchfab.com/3d-models/elkhorn-coral-acropora-palmata-ce0fdf05ab8c4a0e94015cf3798cbc45> |
+| `organPipe` | Red organ pipe coral | by RISD Nature Lab, CC BY 4.0 <https://sketchfab.com/3d-models/red-organ-pipe-coral-eaaaffad58a14c52b36c3d6550c54167> |
+| `barrelSponge` | Giant barrel sponge | by jordanmakesmaps, CC BY 4.0 <https://sketchfab.com/3d-models/barrel-sponge-xestospongia-testudinaria-6e42a8bd6a5245a3a3fe6a1248045e4d> |
+| `tubeSponge` | Yellow tube sponge | by RISD Nature Lab, CC BY 4.0 <https://sketchfab.com/3d-models/yellow-tube-sea-sponge-820da7fd539549a0a6274048116eeeb3> |
+| `tridacna` | Boring clam | ffish.asia / floraZia.com, CC0 <https://sketchfab.com/3d-models/cc0-boring-clam-tridacna-crocea-af688a0ed6044ab99d0ec20c57fd3b18> |
+| `pocillopora` | Cauliflower coral | Smithsonian Institution, CC0 <https://sketchfab.com/3d-models/pocillopora-damicornis-caespitosa-662c5b9144334e678b871f1960c03392> |
+
+The sea floor's layout — density fields over depth, a reef field and its other face for the seagrass, sizes skewed
+small, things leaning with the slope (`src/seaFlora.js`) — follows **Deep Salvage** (oryn-dev/babylonjs-submarine-game,
+<https://github.com/oryn-dev/babylonjs-submarine-game>), MIT License, Copyright (c) 2026 Brombach Technologies GmbH:
+"Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice
+and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS
+PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND." The sea's rock is textured with the falls' wet rock and moss above.
+
+The jellyfish, the anglerfish, the kelp and the anemones are made in code here (`src/seaLife.js`, `src/seaFlora.js`).
+The sea's code — the FFT swell (`src/ocean.js`), the light shafts, caustics and marine snow (`src/underwater.js`), the
+swimming of the boneless scans, the kelp's sway and the reef's placing — follows ocean-simulator's, MIT License,
+Copyright (c) 2026 Elizabeth Stein: "Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following
+conditions: The above copyright notice and this permission notice shall be included in all copies or substantial
+portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND."
+
 ## Supplied with the project
 
 | File | What it is | Where it came from | Used as |
@@ -182,3 +243,6 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
   The crocodile's Idle, Walk and Swim motions and the birds' skeletons and motions (Idle, Walk, Fly, Glide), and the
   heron's flight wings (the crane's, tinted), were made for this game in Blender: `tools/croc-anims.blend.py`,
   `tools/swamp-birds.blend.py`.
+- `textures/rock/cliff.jpg`, `textures/rock/cliff_n.jpg` — the rock texture and its relief (normal map) on the
+  land's cliffs, the sea floor's rock and the cliff ledges: made for this game, procedurally (`tools/rock-texture.c`),
+  no outside source.

@@ -172,6 +172,60 @@ export function createWorldDB({ offline = false } = {}) {
         return n ? { first: false, name: n } : null;
       } catch { return null; }
     },
+    /* ---- beacons (beacons.js): lit for a day, for everyone ---- */
+    /** every beacon lit in the last day: [{ key, x, z, name, at, mine }] (null if it couldn't be asked) */
+    async loadBeacons(hours = 24) {
+      if (offline) return null;
+      try {
+        const since = new Date(serverNow() - hours * 3600e3).toISOString();
+        const { data, error } = await supabase.from('beacons').select('key,x,z,lit_name,lit_at,lit_by').gt('lit_at', since).limit(800);
+        if (error) return null;
+        return (data || []).map((r) => ({ key: r.key, x: r.x, z: r.z, name: r.lit_name, at: Date.parse(r.lit_at), mine: !!store.uid && r.lit_by === store.uid }));
+      } catch { return null; }
+    },
+    /** light one: { ok: true }, or { ok: false, name, at } if it is burning (someone was first), or { ok: false } */
+    async lightBeacon(site, name) {
+      if (!canWrite()) return { ok: false };
+      try {
+        const { error } = await supabase.from('beacons').upsert({ key: site.key, x: site.x, z: site.z, lit_name: String(name || '').slice(0, 24) || 'Explorer' }, { onConflict: 'key' });
+        if (!error) return { ok: true };
+        const { data } = await supabase.from('beacons').select('lit_name,lit_at').eq('key', site.key).maybeSingle();
+        return data ? { ok: false, name: data.lit_name, at: Date.parse(data.lit_at) } : { ok: false };
+      } catch { return { ok: false }; }
+    },
+    /** the museum (museum.js): its records ({ key, kind, size, name, at, mine }) and its newest letters */
+    async loadMuseum() {
+      if (offline) return null;
+      try {
+        const [a, b] = await Promise.all([
+          supabase.from('museum_records').select('key,kind,size,given_name,given_at,given_by').limit(80),
+          supabase.from('museum_letters').select('id,from_name,note,given_name,given_at,given_by').order('given_at', { ascending: false }).limit(8),
+        ]);
+        if (a.error || b.error) return null;
+        return {
+          records: (a.data || []).map((r) => ({ key: r.key, kind: r.kind, size: r.size, name: r.given_name, at: Date.parse(r.given_at), mine: !!store.uid && r.given_by === store.uid })),
+          letters: (b.data || []).map((r) => ({ id: r.id, from: r.from_name, note: r.note, name: r.given_name, at: Date.parse(r.given_at), mine: !!store.uid && r.given_by === store.uid })),
+        };
+      } catch { return null; }
+    },
+    /** give a record or a relic: { ok: true }, or { ok: false, name, size } (someone's is bigger, or was first) */
+    async giveToMuseum(key, size, name) {
+      if (!canWrite()) return { ok: false };
+      try {
+        const { error } = await supabase.from('museum_records').upsert({ key, kind: key.split(':')[0], size, given_name: String(name || '').slice(0, 24) || 'Explorer' }, { onConflict: 'key' });
+        if (!error) return { ok: true };
+        const { data } = await supabase.from('museum_records').select('size,given_name').eq('key', key).maybeSingle();
+        return data ? { ok: false, name: data.given_name, size: data.size } : { ok: false };
+      } catch { return { ok: false }; }
+    },
+    /** hang a letter on the museum's wall */
+    async giveLetter(letter, name) {
+      if (!canWrite()) return { ok: false };
+      try {
+        const { error } = await supabase.from('museum_letters').insert({ from_name: String(letter.from || '').slice(0, 24) || '?', note: String(letter.note || '').slice(0, 400), given_name: String(name || '').slice(0, 24) || 'Explorer' });
+        return { ok: !error };
+      } catch { return { ok: false }; }
+    },
     /** who found a region first (cached), for the map and the place label */
     firstOf(region) { return firstCache.get(region) || null; },
     now: serverNow,

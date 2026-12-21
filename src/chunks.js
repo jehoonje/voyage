@@ -3,7 +3,10 @@ import * as THREE from 'three';
 import { hash2, vnoise } from './noise.js';
 import { sample, biome, groundColor, splat, weights, autumnAt, winterAt } from './world.js';
 import { wonderClear, floraGround } from './wonders.js';
+import { beaconClear, CLEAR } from './beacons.js';
+import { museumClear } from './museum.js';
 import { createTerrainMaterial } from './terrainMaterial.js';
+import { cliffPush, steepness, onCliff } from './cliffShape.js';
 import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation, HUNT_THIN } from './vegetation.js';
 import { huntDepth } from './zones.js';
 import { useTreeMaterials } from './glb.js';
@@ -112,14 +115,36 @@ export class ChunkManager {
       }
       if ((j & 3) === 3) yield;
     }
+    // the cliffs broken up (cliffShape.js): each point of the grid and its ring pushed sideways along the slope's fall,
+    // on steep ground only; the heights stay. The ring's own slope needs one sample past it.
+    // (its own arrays: chunks are built a slice at a time, side by side, so nothing shared between them)
+    const dg = new Float32Array(W * W * 2), cav = new Float32Array(n * n), push = new Float32Array(W * W);
+    let anySteep = false;
+    const hAt = (i, j) => (i >= -1 && j >= -1 && i <= SEG + 1 && j <= SEG + 1 ? hg[(j + 1) * W + i + 1] : sample(x0 + i * STEP, z0 + j * STEP).h);
+    for (let j = -1; j <= SEG + 1; j++) for (let i = -1; i <= SEG + 1; i++) {
+      const a = (j + 1) * W + i + 1;
+      const gx = (hAt(i + 1, j) - hAt(i - 1, j)) / (2 * STEP), gz = (hAt(i, j + 1) - hAt(i, j - 1)) / (2 * STEP);
+      const sl = Math.hypot(gx, gz), st = steepness(sl);
+      const d = st > 0 ? cliffPush(x0 + i * STEP, hg[a], z0 + j * STEP, st) : 0;
+      push[a] = d;
+      dg[a * 2] = d ? (-gx / sl) * d : 0; dg[a * 2 + 1] = d ? (-gz / sl) * d : 0; // (downhill: out into the open air)
+      if (d) anySteep = true;
+    }
     const tmp = this._tmp;
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
         const k = j * n + i, s = ss[k], x = x0 + i * STEP, z = z0 + j * STEP, a = (j + 1) * W + i + 1;
-        pos[k * 3] = x; pos[k * 3 + 1] = s.h; pos[k * 3 + 2] = z;
-        const nx = hg[a - 1] - hg[a + 1], ny = 2 * STEP, nz = hg[a - W] - hg[a + W];
+        pos[k * 3] = x + dg[a * 2]; pos[k * 3 + 1] = s.h; pos[k * 3 + 2] = z + dg[a * 2 + 1];
+        let nx, ny, nz;
+        if (anySteep) { // the normal of the pushed surface: across its neighbours (the ring keeps it the same at the seams)
+          const ux = 2 * STEP + dg[(a + 1) * 2] - dg[(a - 1) * 2], uy = hg[a + 1] - hg[a - 1], uz = dg[(a + 1) * 2 + 1] - dg[(a - 1) * 2 + 1];
+          const vx = dg[(a + W) * 2] - dg[(a - W) * 2], vy = hg[a + W] - hg[a - W], vz = 2 * STEP + dg[(a + W) * 2 + 1] - dg[(a - W) * 2 + 1];
+          nx = vy * uz - vz * uy; ny = vz * ux - vx * uz; nz = vx * uy - vy * ux;
+        } else { nx = hg[a - 1] - hg[a + 1]; ny = 2 * STEP; nz = hg[a - W] - hg[a + W]; }
         const l = Math.hypot(nx, ny, nz);
         nor[k * 3] = nx / l; nor[k * 3 + 1] = ny / l; nor[k * 3 + 2] = nz / l;
+        // hollows and edges: where the ground (and the push) dips below its neighbours, a hollow (+); stands proud, an edge (−)
+        cav[k] = Math.max(-1, Math.min(1, ((hg[a - 1] + hg[a + 1] + hg[a - W] + hg[a + W]) / 4 - hg[a]) * 0.35 + (push[a] - (push[a - 1] + push[a + 1] + push[a - W] + push[a + W]) / 4) * -1.4 - push[a] * 0.18));
         groundColor(s, x, z, tmp);
         cl[k * 3] = tmp[0]; cl[k * 3 + 1] = tmp[1]; cl[k * 3 + 2] = tmp[2];
         splat(s, sw, k * 4);
@@ -135,6 +160,7 @@ export class ChunkManager {
     geo.setAttribute('color', new THREE.BufferAttribute(cl, 3));
     geo.setAttribute('aW', new THREE.BufferAttribute(sw, 4));
     geo.setAttribute('aD', new THREE.BufferAttribute(dz, 1));
+    geo.setAttribute('aC', new THREE.BufferAttribute(cav, 1));
     geo.setIndex(new THREE.BufferAttribute(GROUND_INDEX, 1));
     geo.computeBoundingSphere();
 
@@ -157,7 +183,7 @@ export class ChunkManager {
     // made ahead of you (beyond the ring you see): kept out of sight until you get there
     const ahead = this._outside(cx, cz);
     if (ahead) group.visible = false;
-    this.chunks.set(cx + ',' + cz, { cx, cz, group, geo, sphere, box, meshes, trees, solids, ahead });
+    this.chunks.set(cx + ',' + cz, { cx, cz, group, geo, sphere, box, meshes, trees, solids, ahead, pushed: anySteep });
   }
 
   *_vegetation(cx, cz, group, out) {
@@ -176,6 +202,8 @@ export class ChunkManager {
         // autumn ground grows its own trees (seasons.js): the summer ones (and the mossy rocks) give way
         if (t !== 'stonehead' && autumnAt(x, z) > hash2(wi * 5 + 1, wj * 3 - 7)) continue;
         if (wonderClear(x, z) > hash2(wi * 7 - 5, wj * 11 + 3) * 1.15) continue; // the open ground round the great falls (wonders.js)
+        if (beaconClear(x, z) < CLEAR) continue; // the hilltop round a beacon kept open (beacons.js)
+        if (museumClear(x, z)) continue; // the museum's ground: nothing through its floor or on its steps (museum.js)
         if (t !== 'rock' && floraGround(x, z) > hash2(wi * 3 - 9, wj * 5 + 7)) continue; // the falls' riverside wood grows here instead (wonderFlora.js)
         if (HUNT_THIN[b] && TALL.has(t) && hash2(wi * 17 + 4, wj * 23 - 9) < HUNT_THIN[b] * huntDepth(x, z)) continue; // the hunting grounds' woods, thinned (vegetation.js)
         // winter: the woods stand as snowy firs (fewer of them), the rocks wear snow, the undergrowth sleeps; the
@@ -185,6 +213,7 @@ export class ChunkManager {
           if (WINTER_KIND[t]) { if (hash2(wi * 11 - 3, wj * 7 + 5) < 0.3 * wa) continue; t = WINTER_KIND[t]; }
           else if (WINTER_SLEEP.has(t) && wa > hash2(wi * 3 + 8, wj * 13 - 2)) continue;
         }
+        if (onCliff(x, z, s.h)) continue; // nothing on a cliff's face: it is pushed out and drawn in there (cliffShape.js), a rock or a cactus would hang off it or sink in
         (lists[t] || (lists[t] = [])).push(x, s.h - 0.15, z, hash2(wi + 77, wj - 31), wi, wj);
       }
       if ((gj & 3) === 3) yield;
@@ -386,6 +415,37 @@ export class ChunkManager {
   }
 
   /** solid colliders within ~4 m of (px,pz), written into out */
+  /**
+   * The ground's height as it is drawn here, where a cliff's face has been pushed sideways (cliffShape.js): the
+   * pushed triangles over (x, z), the highest of them. null where nothing is pushed (then the ground is just as
+   * world.js samples it) or the chunk isn't built. So one stands on the rock one sees, not inside it.
+   */
+  groundAt(x, z) {
+    let best = -Infinity;
+    const R = 4; // m: the most a face is pushed (PUSH_MAX), and a little over
+    const c0 = Math.floor((x - R) / CHUNK), c1 = Math.floor((x + R) / CHUNK), d0 = Math.floor((z - R) / CHUNK), d1 = Math.floor((z + R) / CHUNK);
+    for (let cz = d0; cz <= d1; cz++) for (let cx = c0; cx <= c1; cx++) {
+      const c = this.chunks.get(cx + ',' + cz);
+      if (!c || !c.pushed) continue;
+      const p = c.geo.attributes.position.array, n = SEG + 1, x0 = cx * CHUNK, z0 = cz * CHUNK;
+      const fi = Math.floor((x - x0) / STEP), fj = Math.floor((z - z0) / STEP);
+      for (let j = Math.max(0, fj - 3); j <= Math.min(SEG - 1, fj + 3); j++) for (let i = Math.max(0, fi - 3); i <= Math.min(SEG - 1, fi + 3); i++) {
+        const a = j * n + i, b = a + 1, cc = a + n, d = cc + 1;
+        for (let t = 0; t < 2; t++) {
+          const A = (t ? b : a) * 3, B = cc * 3, C = (t ? d : b) * 3; // (the grid's two triangles: a c b, b c d)
+          const ax = p[A], az = p[A + 2], bx = p[B] - ax, bz = p[B + 2] - az, ex = p[C] - ax, ez = p[C + 2] - az, px = x - ax, pz = z - az;
+          const den = bx * ez - ex * bz;
+          if (Math.abs(den) < 1e-9) continue;
+          const u = (px * ez - ex * pz) / den, v = (bx * pz - px * bz) / den;
+          if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
+          const y = p[A + 1] + u * (p[B + 1] - p[A + 1]) + v * (p[C + 1] - p[A + 1]);
+          if (y > best) best = y;
+        }
+      }
+    }
+    return best === -Infinity ? null : best;
+  }
+
   solidsNear(px, pz, out) {
     out.length = 0;
     const ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK);

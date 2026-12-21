@@ -16,7 +16,7 @@ import { store } from './store.js';
 import { runPaceFor, isAdmin } from './admin.js';
 import { createAccount } from './account.js';
 import { createMap } from './map.js';
-import { meetingCamps, busiestCamp, spotNear, HUB_NEAR } from './hubs.js';
+import { meetingCamps, campsNear, nearestCamp, spotNear, HUB_NEAR } from './hubs.js';
 import { levelAt as plazaLevelAt } from './plazaMusic.js';
 import { createFriends } from './friends.js';
 import { createGrass } from './grass.js';
@@ -52,6 +52,8 @@ import { createCrafting, GEAR_ORDER, GEAR, GEAR_ICON } from './crafting.js';
 import { createAutomaton } from './automaton.js';
 import { createRuins, sitesNear as ruinSites } from './ruins.js';
 import { createLookouts } from './lookouts.js';
+import { createBeacons } from './beacons.js';
+import { createMuseum, museumSite, museumArrival } from './museum.js';
 import { sitesWithin } from './landmarks.js';
 import { createCamp, TENT_COST, SCOPE_COST, CONSTELLATIONS } from './camp.js';
 import { createWork } from './work.js';
@@ -84,7 +86,13 @@ import { createWatcher } from './watcher.js';
 import { createAnimals } from './animals.js';
 import { createSwampLife, joinWild } from './swampLife.js';
 import { nearestZone, zoneAt } from './zones.js';
-import { createHunting } from './hunting.js';
+import { createHunting, HARPOON } from './hunting.js';
+import { createOcean } from './ocean.js';
+import { createUnderwater } from './underwater.js';
+import { createDive } from './dive.js';
+import { createSeaModels } from './seaModels.js';
+import { createSeaFlora } from './seaFlora.js';
+import { createSeaLife } from './seaLife.js';
 import { createRadio } from './radio.js';
 import { createCoffee } from './coffee.js';
 import { createHomes, TIERS, costText, tierCost, PLOT_R, FREE_BUILD } from './homes.js';
@@ -160,6 +168,9 @@ function autoRes(now) {
 }
 
 const env = createEnvironment(scene);
+// the sea: its waves and spray (ocean.js), and how it all looks from under it (underwater.js)
+const ocean = createOcean(env, scene);
+const underwater = createUnderwater(scene, env, post, ocean);
 const world = new ChunkManager(scene);
 const DEBUG = new URLSearchParams(location.search); // testing aid: ?at=x,z  &t=0..1 (clock)  &w=weather  &net=local (tabs see each other)  &as=<id> (stand in for an account)
 const NET_LOCAL = DEBUG.get('net') === 'local';
@@ -290,7 +301,7 @@ function friendAsk(r) {
 const frStillAsking = (id) => friends.incoming.some((q) => q.id === id);
 function frShowNext() {
   if (frModal && !frModal.hidden) return;
-  const busy = askBar.busy || !document.getElementById('resetAsk').hidden || (letter && letter.open) || !started;
+  const busy = askBar.busy || !document.getElementById('resetAsk').hidden || (letter && letter.open) || museum.reading || !started;
   if (busy) { setTimeout(frShowNext, 1500); return; }
   const r = frWaiting.shift();
   if (!r) return;
@@ -335,6 +346,8 @@ if (NET_LOCAL) window.__net = net; // testing aid
 let myCamps = []; // { id, x, y, z, litUntil } — your camps, for travelling between them
 let placeFirst = null;
 const myName = () => progress.state.name || 'Explorer';
+// beacons on the high ground: light one and it burns a day for everyone, linked to the lit ones in sight (beacons.js)
+const beacons = createBeacons({ scene, P, progress, sfx, tt, now: serverNow, name: myName, db: NET_LOCAL ? null : { load: () => wdb.loadBeacons(), light: (s, n) => wdb.lightBeacon(s, n) } });
 /** a new explorer's name, ready in the creator: 탐험가1234 / Explorer1234 (no space, four digits) */
 const defaultName = () => tt('Explorer') + (1000 + Math.floor(Math.random() * 9000));
 
@@ -347,9 +360,11 @@ const map = createMap(progress, () => P, {
   getHomes: () => homes.list(), // your house and igloo (and everyone else's about)
   getSpotted: () => lookouts.spottedFires,
   getOnline: () => net.onlinePeers,
-  getGame: () => (hunting.zone ? wild.list : []), // in a hunting ground the radar picks out the game round you
+  getGame: () => (hunting.zone ? wild.list.filter((a) => !a.sp.safe) : []), // in a hunting ground the radar picks out the game round you (at sea: not what the harpoon leaves alone)
   radarZoom: () => (hunting.zone ? 2.5 : 1),
-  getHubs: () => meetingCamps(),
+  getHubs: () => meetingCamps(), // the full map marks the first four plazas only (the ones every 10 km are left off it)
+  getMuseum: () => { const m = museumSite(); return m && { x: m.x, z: m.z, name: tt('Museum') }; }, // (museum.js)
+  getBeacons: () => beacons.mapList, // (lit beacons, their links, the land round them: beacons.js)
   getVisits: () => visitsToday,
   isFriend: (peerId) => { const a = friends.accountOf(peerId); return !!a && friends.relation(a) === 'friend'; },
   placeNote: () => (placeFirst ? (placeFirst === 'you' ? tt('you found this region first') : tt('first found by {name}', { name: placeFirst })) : ''),
@@ -423,7 +438,7 @@ function readLetter({ from = '', note = '', orig = '', sea = false, id = null, o
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt), onLetter: (o) => readLetter(o) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { beacons, museum, ocean, underwater, dive, seaLife, seaFlora, seaModels, seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); diary.note('fish', tt(species)); },
@@ -454,7 +469,10 @@ function wearGrapple(on) {
 }
 const FIST = [0, -0.06, 0];
 const grapple = createGrapple({ scene, P, world, fx, sfx, buzz,
-  canUse: () => wornNow() && grappleOwned(),
+  canUse: () => wornNow() && grappleOwned() && !museum.inside && !mines.inside() && !indoorsNow(), // (not in the museum's hall, a mine, a house's room or an igloo)
+  // no tree hooked through a wall or a roof, and the wire draws you in only as far as the walls let it (physics.js)
+  lineBlocked: (ax, ay, az, bx, by, bz) => physics.lineBlocked(ax, ay, az, bx, by, bz),
+  moveTo: (x, y, z) => physics.moveTo(P, x, y, z),
   // the line leaves the right fist (the one it is thrown with, and the upper one on the rope); on the wire it runs on
   // through the left fist below it. The fist: 6 cm down the hand from the wrist (as tools/grapple.blend.py has it)
   hands: (top, low) => { if (!hero.root.visible) return false; hero.point('handR', FIST, top); hero.point('handL', FIST, low); return true; },
@@ -499,7 +517,7 @@ const runeVeil = document.createElement('div'); // its flash over the screen (ov
 runeVeil.style.cssText = 'position:fixed;inset:0;opacity:0;pointer-events:none;';
 canvas.insertAdjacentElement('afterend', runeVeil);
 const runeFx = createRuneFx({ scene, camera, variant: pickRuneFx(location.search), ground: (x, z) => Math.max(sample(x, z).h, 0), pxHeight: () => (post.target ? post.target.height : renderer.domElement.height), veil: runeVeil });
-const ruins = createRuins({ scene, world, P, progress, fx, onLit: (r, step, n) => { runeDemoLeft = 0; runeFx.play(r.x, r.altarY, r.z, step / n, { from: P }); } }); // (a real rune ends the demo)
+const ruins = createRuins({ scene, world, P, progress, fx, onRelic: () => saveAll(), onLit: (r, step, n) => { runeDemoLeft = 0; runeFx.play(r.x, r.altarY, r.z, step / n, { from: P }); } }); // (a real rune ends the demo)
 // treehouse lookouts in the forest and the jungle: a ladder, a spyglass, a hammock (see lookouts.js)
 const lookouts = createLookouts({ scene, world, P, progress, sitesWithin,
   otherFires: () => fires.list.filter((f) => !f.mine && fires.isLit(f)) });
@@ -512,7 +530,7 @@ const automaton = createAutomaton({ scene, P, mines });
    away, and no one can build over it. */
 /** the world's own places a plot must keep clear of (and what stands there), or null */
 function plotBlocked(x, z, R) {
-  for (const h of meetingCamps()) if (Math.hypot(h.x - x, h.z - z) < R + 26) return 'Too close to a meeting camp';
+  if (campsNear(x, z, R + 26).length) return 'Too close to a meeting camp';
   if (sitesWithin('mine', x, z, R + 22).length) return 'Too close to a mine';
   if (sitesWithin('ruin', x, z, R + 18).length) return 'Too close to the ruins';
   if (sitesWithin('lookout', x, z, R + 9).length) return 'Too close to a treehouse';
@@ -587,10 +605,10 @@ async function syncMyHomes() {
     else if (!rec && row && Date.now() - row.at > 10 * 60e3) wdb.removeHome(kind); // (a fresh one may be another device's, its save not in yet)
   }
 }
-physics.setStatics(() => [...mines.colliders(), ...ruins.colliders(), ...lookouts.colliders(), ...automaton.colliders(), ...camp.colliders(), ...homes.colliders(), ...(seasons.party ? seasons.party.colliders(P.x, P.z) : [])]); // walls, columns, automaton, tent and telescope, homes
+physics.setStatics(() => [...mines.colliders(), ...ruins.colliders(), ...lookouts.colliders(), ...automaton.colliders(), ...camp.colliders(), ...homes.colliders(), ...museum.colliders(), ...(seasons.party ? seasons.party.colliders(P.x, P.z) : []), ...(P.swim || P.y < 0.5 ? seaFlora.colliders(P.x, P.z) : [])]); // walls, columns, automaton, tent and telescope, homes
 physics.setIndoors(() => homes.indoorSolids()); // (in the house's room nothing of the world outside is in the way)
-physics.setCeilings((x, z) => Math.min(homes.ceilingAt(x, z), mines.ceilingAt(x, z))); // (roofs: a jump bumps its head under the eaves, not through)
-physics.setRoofs((x, z) => homes.roofsAt(x, z)); // (and from the side they are walls, from above a place to stand)
+physics.setCeilings((x, z) => Math.min(homes.ceilingAt(x, z), mines.ceilingAt(x, z), museum.ceilingAt(x, z))); // (roofs: a jump bumps its head under the eaves, not through)
+physics.setRoofs((x, z) => { const m = museum.roofsAt(x, z); return m.length ? homes.roofsAt(x, z).concat(m) : homes.roofsAt(x, z); }); // (the museum's roof too) // (and from the side they are walls, from above a place to stand)
 // the first visit: a short walk through the basics before any sign-in, then a reel of what else is out there
 const tour = createTour({
   scene, camera, P, cam, world, progress, actions, fires, fishing, inventory, map, campCost: CAMP_COST,
@@ -604,10 +622,22 @@ const tour = createTour({
 // wild animals, the hunting grounds and the rifle (animals.js, zones.js, hunting.js)
 const animals = createAnimals(scene);
 const swampLife = createSwampLife(scene); // the swamps' crocodiles, herons and cranes
-const wild = joinWild(animals, swampLife); // (the rifle and the health see both as one)
+// the sea's floor and what lives in it (seaFlora.js, seaLife.js; the scans are fetched only once the sea is near)
+const seaModels = createSeaModels();
+const seaFlora = createSeaFlora(scene, seaModels);
+const seaLife = createSeaLife(scene, seaModels, ocean);
+// the museum by the first meeting camp: everyone's biggest fish and sea creatures, the ruins' relics, bottle letters (museum.js)
+const museum = createMuseum({ scene, P, seaModels, progress, tt, name: myName, canGive: () => NET_LOCAL || store.mode === 'account',
+  db: NET_LOCAL ? null : { loadMuseum: () => wdb.loadMuseum(), giveToMuseum: (k, n, w) => wdb.giveToMuseum(k, n, w), giveLetter: (l, w) => wdb.giveLetter(l, w) },
+  onChange: () => refreshContext() });
+{ // its podium, steps and floor are ground to stand on (over the land under it)
+  const g0 = world.groundAt ? world.groundAt.bind(world) : () => null;
+  world.groundAt = (x, z) => museum.floorAt(x, z) ?? g0(x, z);
+}
+const wild = joinWild(joinWild(animals, swampLife), seaLife); // (the rifle, the harpoon and the health see them all as one)
 const animalView = { x: 0, z: 1 }, lookV = new THREE.Vector3(); // where the camera looks, level (game comes in out of shot)
 const hunting = createHunting({
-  P, progress, animals: wild, hero, fx, work, crafting, tour,
+  P, progress, animals: wild, hero, fx, work, crafting, tour, scene,
   onRespawn: (spot) => {
     if (vehicles.riding) vehicles.dismount();
     if (raft.aboard) raft.stepOff();
@@ -617,6 +647,12 @@ const hunting = createHunting({
   onChange: { itemName: (id) => (ITEMS[id] ? ITEMS[id].name : id), refresh: () => { inventory.refresh(); refreshContext(); } },
 });
 vehicles.setGate((x, z) => hunting.gate(x, z));
+// diving under the sea, the breath it takes, and coming to on the shore when it runs out (dive.js)
+const dive = createDive({
+  P, progress, tt, sfx, buzz: (k) => buzz(k), heightAt: (x, z) => ocean.heightAt(x, z),
+  splash: (x, z) => ocean.spray(x, 0.1, z, 16, 3, 0.5),
+  onFaint: (spot) => { if (hunting.scoped) hunting.leaveScope(); placeAt(spot.x, spot.z, spot.face); refreshContext(); },
+});
 vehicles.setIndoors(() => indoorsNow()); // (no ride called up inside a home)
 // message bottles by the sea (bottles.js), and the feedback box's paper plane (feedback.js)
 const bottles = createBottles({ scene, camera, P, progress, fx, models, db: wdb, hero, read: (o) => { if (!o.sea) diary.note('bottle'); readLetter(o); }, tt, name: myName,
@@ -730,6 +766,7 @@ const input = createInput({
   onJump() {
     if (driverView.locked || feedback.active || bottles.busy || decor.on || decorFade) return;
     if (tour.blocking || !tour.allows('jump') || hunting.scoped || hunting.down) return;
+    if (P.dive || dive.fainting) return; // under the sea the button is Up, held (dive.js)
     if (work.busy) return work.cancel('Stopped by hand');
     if (grapple.busy) { grapple.release(4); return; } // on the wire: Jump lets go, with a little spring
     if (!P.grounded && canGlide()) { glider.deploy(); refreshContext(); return; } // in the air, high enough: open the wing
@@ -920,6 +957,14 @@ function refreshContext() {
     mode = 'board'; label = k === 'raft' ? tt('Board the raft') : tt('Board the {boat}', { boat: tt(BOATS[k].name).toLowerCase() });
   }
   else if (seasons.party && seasons.party.seated) { mode = 'benchUp'; label = tt('Stand up'); } // on a plaza's bench
+  else if (P.swim && !actions.busy) { // in the water: dive under (in the sea), come back up, dress what the harpoon took
+    nearCarcass = wild.nearestCarcass(P.x, P.z, 2.8);
+    if (nearCarcass) { mode = 'butcher'; label = tt('Dress the {animal}', { animal: tt(nearCarcass.sp.name).toLowerCase() }); }
+    else if (P.dive) { mode = 'surface'; label = tt('Surface'); }
+    else if (dive.canDive()) { mode = 'dive'; label = tt('Dive'); }
+    if (hunting.canAim() && mode !== 'butcher') { if (mode) { alt = 'aim'; altLabel = tt('Aim the harpoon'); } else { mode = 'aim'; label = tt('Aim the harpoon'); } } // (by a catch: Dress, and Aim in its menu)
+    if (P.dive && mode === 'surface' && alt === 'aim') { mode = 'aim'; label = tt('Aim the harpoon'); alt = 'surface'; altLabel = tt('Surface'); } // under water the hunt goes on: Aim first (Up rises too)
+  }
   else if (actions.sitting) { /* by the fire: what you can do is all in Make (it pulses while you sit); the stick stands you up */ }
   else if (homes.busy) { /* raising a step of the house (the gauge has its own Stop), or resting at home */ }
   else if (!actions.busy && !props.busy && !mines.busy && !ruins.busy && !P.swim) {
@@ -936,7 +981,10 @@ function refreshContext() {
     else if (bottleHere) { mode = 'bottleOpen'; label = tt('Open the bottle'); }
     else if (nearLook) {
       mode = 'look'; label = tt({ up: 'Climb the ladder', down: 'Climb down', scope: 'Look through the spyglass', hammock: 'Lie in the hammock' }[nearLook.kind]);
-    } else if (theScope) { mode = 'stargaze'; label = tt('Use the telescope'); }
+    } else if (beacons.nearUnlit) { mode = 'beacon'; label = tt('Light the beacon'); }
+    else if (museum.nearLetter) { mode = 'museumLetter'; label = tt('Read the letter'); } // (a letter on the museum's wall: its window)
+    else if (museum.here) { const k = museum.giveCount; mode = 'museum'; label = k ? tt('Give to the museum ({n})', { n: k }) : tt('Give to the museum'); }
+    else if (theScope) { mode = 'stargaze'; label = tt('Use the telescope'); }
     else if (theTent) { mode = 'rest'; label = tt('Rest in the tent'); }
     else if (nearRune) { mode = 'rune'; label = tt('Touch the {rune}', { rune: tt(nearRune.name) }); }
     else if (nearOre) { mode = 'mine'; label = tt(OreLabel[nearOre.kind]); }
@@ -1048,11 +1096,16 @@ function doContext(e, which = ctxBtn) {
   if (mode === 'cabinUse') { emotes.stop(); homes.cabin.use(homes.cabin.inside); refreshContext(); return; }
   if (mode === 'glide') { glider.deploy(); refreshContext(); return; }
   if (mode === 'aim') { emotes.stop(); hunting.enterScope(cam.yaw); refreshContext(); return; }
+  if (mode === 'dive') { dive.start(); refreshContext(); return; }
+  if (mode === 'surface') { dive.surface(); refreshContext(); return; }
   if (mode === 'butcher' && nearCarcass) { hunting.butcher(nearCarcass); refreshContext(); return; }
   if (mode === 'stepOff') raft.stepOff();
   else if (mode === 'closelook') camp.stopLooking();
   else if (mode === 'scopeOff' || mode === 'getUp') lookouts.stop();
   else if (mode === 'look' && nearLook) lookouts.use(nearLook);
+  else if (mode === 'beacon') beacons.light();
+  else if (mode === 'museum') museum.openDesk();
+  else if (mode === 'museumLetter') museum.readLetter();
   else if (mode === 'stargaze') camp.look();
   else if (mode === 'rest') camp.rest();
   else if (mode === 'park' && driverView.on) { driverView.leave(() => { vehicles.dismount(); radio.rideOff(); refreshContext(); }); return; } // out of the seat in the dark, then off
@@ -1083,7 +1136,7 @@ function menuItems() {
   if (actions.sitting) {
     const f = actions.fire, fish = Object.keys(SPECIES).some((id) => progress.count('fish_' + id) > 0);
     items.push(['cook', tt('Cook a fish'), fish ? tt('Eat it for a speed boost') : tt('No fish in your bag'), !fish || !fires.isLit(f)]);
-    { const nm = progress.count('meat') + progress.count('crocMeat');
+    { const nm = progress.count('meat') + progress.count('crocMeat') + progress.count('seafood');
       items.push(['meat', tt('Roast meat'), nm ? tt('Heals you · {n} in your bag', { n: nm }) : tt('Hunt in a hunting ground for meat'), !nm || !fires.isLit(f)]); }
     items.push(['coffee', tt('Hand-drip coffee'), fires.isLit(f) ? tt('Brew a cup · quicker feet, steadier aim') : tt('The fire is out'), !fires.isLit(f)]);
     const away = myCamps.filter((c) => Math.hypot(c.x - f.x, c.z - f.z) > 20);
@@ -1415,10 +1468,15 @@ const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const kmOrM = (d) => (d >= 1000 ? tt('{n} km', { n: (d / 1000).toFixed(1) }) : tt('{n} m', { n: Math.round(d) }));
 function renderTravel() {
   const rows = [];
-  const camp0 = busiestCamp(net.onlinePeers, P.x, P.z);
+  // the nearest meeting camp (one every 10 km: hubs.js), and how many are at it
+  const near0 = nearestCamp(P.x, P.z), camp0 = near0 && { ...near0, n: net.onlinePeers.filter((q) => Math.hypot(q.x - near0.x, q.z - near0.z) < HUB_NEAR * 2).length };
   if (camp0) {
     const at = camp0.d < HUB_NEAR;
-    rows.push(['camp', '', tt('Go to a meeting camp'), at ? tt('You are at one now') : (camp0.n ? ttn(camp0.n, '{n} player there · {d}', '{n} players there · {d}', { d: kmOrM(camp0.d) }) : tt('Where everyone starts out · {d}', { d: kmOrM(camp0.d) })), at]);
+    rows.push(['camp', '', tt('Go to a meeting camp'), at ? tt('You are at one now') : (camp0.n ? ttn(camp0.n, '{n} player there · {d}', '{n} players there · {d}', { d: kmOrM(camp0.d) }) : (camp0.grid ? tt('The nearest one · {d}', { d: kmOrM(camp0.d) }) : tt('Where everyone starts out · {d}', { d: kmOrM(camp0.d) }))), at]);
+  }
+  { // the museum (museum.js): at the foot of its steps
+    const m = museumSite();
+    if (m) { const d = Math.hypot(m.x - P.x, m.z - P.z), here = d < 30; rows.push(['museum', '', tt('Go to the museum'), here ? tt('You are there now') : tt('Fish, sea creatures, relics and letters · {d}', { d: kmOrM(d) }), here]); }
   }
   if (camp.tent) rows.push(['tent', '', tt('Go to your tent'), tt('Back to where you pitched it'), false]);
   // your house and igloo: go home from anywhere (your tent too, if you'd rather)
@@ -1455,7 +1513,8 @@ function askTravel(kind, id) {
   const [title, line] = kind === 'tent' ? [tt('Travel to your tent?'), tt('You will leave this place and arrive at your tent.')]
     : kind === 'house' ? [tt('Travel to your house?'), tt('You will leave this place and arrive at its door.')]
     : kind === 'igloo' ? [tt('Travel to your igloo?'), tt('You will leave this place and arrive at its door.')]
-    : kind === 'camp' ? [tt('Travel to a meeting camp?'), tt('You will leave this place and arrive at the busiest meeting camp.')]
+    : kind === 'museum' ? [tt('Travel to the museum?'), tt('You will leave this place and arrive at the foot of its steps.')]
+    : kind === 'camp' ? [tt('Travel to a meeting camp?'), tt('You will leave this place and arrive at the nearest meeting camp.')]
       : [tt('Travel to {name}?', { name: f.name }), tt('You will leave this place and arrive next to {name}.', { name: f.name })];
   travelDlg.querySelector('b').textContent = title;
   travelDlg.querySelector('small').textContent = line;
@@ -1469,6 +1528,7 @@ travelDlg.addEventListener('submit', (e) => {
   if (t.kind === 'tent') goToTent();
   else if (t.kind === 'house' || t.kind === 'igloo') goHome(t.kind);
   else if (t.kind === 'camp') goToCamp();
+  else if (t.kind === 'museum') { const a = museumArrival(); if (a) teleport(a.x, a.z, a.face, tt('You arrive at the museum'), tt('Walk up the steps and in')); }
   else goToFriend(t.id);
 });
 /** leave whatever you are doing and go to (x, z), facing `face`; false if you can't right now */
@@ -1503,7 +1563,7 @@ function goHome(kind) {
   teleport(a.x, a.z, a.face, tt(kind === 'house' ? 'You arrive at your house' : 'You arrive at your igloo'));
 }
 function goToCamp() {
-  const h = busiestCamp(net.onlinePeers, P.x, P.z), sp = h && spotNear(h);
+  const near0 = nearestCamp(P.x, P.z), h = near0 && { ...near0, n: net.onlinePeers.filter((q) => Math.hypot(q.x - near0.x, q.z - near0.z) < HUB_NEAR * 2).length }, sp = h && spotNear(h);
   if (!sp) return;
   teleport(sp.x, sp.z, sp.face, tt('Meeting camp'), h.n ? ttn(h.n, '{n} player is here', '{n} players are here') : tt('Sit by the fire and wait for company'));
 }
@@ -1530,7 +1590,7 @@ function plazaMusicTick() {
   if (t < plazaMusicAt) return;
   plazaMusicAt = t + 250;
   let d = Infinity;
-  if (started && !tour.active && !radio.on) for (const h of meetingCamps()) d = Math.min(d, Math.hypot(h.x - P.x, h.z - P.z));
+  if (started && !tour.active && !radio.on) for (const h of campsNear(P.x, P.z, 800)) d = Math.min(d, Math.hypot(h.x - P.x, h.z - P.z));
   sfx.plaza(plazaLevelAt(d));
 }
 function hubTick(now = false) {
@@ -1540,8 +1600,7 @@ function hubTick(now = false) {
   // a tent or a telescope put up (or moved): tell the players around now, not at the next hello
   const sig = JSON.stringify(camp.shareable);
   if (sig !== sharedSig) { if (sharedSig) net.announce(); sharedSig = sig; }
-  for (const h of meetingCamps()) {
-    if (Math.hypot(h.x - P.x, h.z - P.z) > 450) continue;
+  for (const h of campsNear(P.x, P.z, 450)) { // (the four and the ones every 10 km: hubs.js)
     if (world.hideTreesNear) world.hideTreesNear(h.x, h.z, 11);
     if (!fires.list.some((f) => f.id === h.id)) fires.spawn(h.x, sample(h.x, h.z).h, h.z, { id: h.id, hub: true, mine: false, ownerName: tt('Everyone'), litUntil: serverNow() + 1e12 }, true);
     const sid = h.id + '-sign';
@@ -1625,7 +1684,7 @@ function roastPick() {
     .sort((a, b) => RARITY_ORDER[SPECIES[a].rarity] - RARITY_ORDER[SPECIES[b].rarity] || progress.count('fish_' + b) - progress.count('fish_' + a))[0] || null;
 }
 function cook(species) {
-  const meat = species === 'meat', sp = SPECIES[species], meatId = progress.count('meat') ? 'meat' : 'crocMeat'; // (a crocodile's roasts the same)
+  const meat = species === 'meat', sp = SPECIES[species], meatId = progress.count('meat') ? 'meat' : progress.count('crocMeat') ? 'crocMeat' : 'seafood'; // (a crocodile's roasts the same, and the sea's)
   if ((!sp && !meat) || !actions.sitting || !fires.isLit(actions.fire)) { progress.toast('Cooking', tt('You need a lit campfire'), tt('Sit down by one first')); return; }
   if (roasting || progress.count(meat ? meatId : 'fish_' + species) < 1) return;
   inventory.close();
@@ -1647,7 +1706,7 @@ function roastStep() {
   const id = roasting.species, sp = SPECIES[id];
   stopRoast();
   if (id === 'meat') { // meat off the fire: it heals
-    if (!progress.takeItem('meat', 1) && !progress.takeItem('crocMeat', 1)) return;
+    if (!progress.takeItem('meat', 1) && !progress.takeItem('crocMeat', 1) && !progress.takeItem('seafood', 1)) return;
     hunting.heal(60);
     progress.addBuff('speed', 0.08, 120);
     progress.toast('Cooked', tt('Roast meat'), tt('Health +60 · a little quicker on your feet for 2 min'));
@@ -2391,6 +2450,8 @@ function step(now) {
   if (camp.observing && !watcher.active) camp.steer(inp.x, inp.y, dt); // the stick (or W A S D) swings the telescope's glass
   const campPose = camp.update(dt, now);
   const homePose = homes.update(dt, now); // raising the house (an axe at work), resting at home
+  beacons.update(dt, camera);
+  museum.update(dt);
   const lookPose = lookouts.update(dt, now);
   const benchPose = seasons.party ? seasons.party.seatPose(dt, P, { hip: hero.hipHeight, unit: hero.poseUnit }) : null; // sitting on a plaza's bench (the hips on its seat, for this body)
   if ((lookouts.scoping || lookouts.lying) && inp.mag > 0.35) { lookouts.stop(); refreshContext(); } // walking off: up and away
@@ -2415,7 +2476,7 @@ function step(now) {
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
   if (actions.sitting && inp.mag > 0.35 && !coffee.active && !drinking.on && !feedback.active) { stopRoast(); actions.endCamp(); setMenu(false); refreshContext(); } // walking off: up from the fire
   const benchSeated = !!(seasons.party && seasons.party.seated);
-  const frozen = benchSeated || tour.blocking || feedback.active || bottles.busy || bottles.writing || hunting.scoped || hunting.down || lookouts.holding || homes.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || homes.busy || iglooGame.active || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding;
+  const frozen = benchSeated || tour.blocking || feedback.active || bottles.busy || bottles.writing || hunting.scoped || hunting.down || lookouts.holding || homes.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || homes.busy || iglooGame.active || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding || dive.fainting;
   let mag = frozen ? 0 : inp.mag;
   // the stick's frame: the camera's when you press it, then held for as long as you keep it down
   driverView.check();
@@ -2454,6 +2515,8 @@ function step(now) {
     P.face += d * Math.min(1, dt * 12);
   }
   if (actions.busy) { P.vx *= 0.8; P.vz *= 0.8; }
+  P.surf = ocean.heightAt(P.x, P.z); // a swimmer rides the waves (physics.js)
+  dive.update(dt, inp, cam.pitch, frozen); // under the sea: up and down, and the breath (dive.js)
   const wasSwim = P.swim;
   const perks = progress.perks;
   // a swamp underfoot: slow going through the mud and the reeds, slower still wading its pools (a boat goes as ever)
@@ -2567,11 +2630,12 @@ function step(now) {
     const e = driverView.eye;
     forestry.occlude(dt, e.x, e.y, e.z, e.x, e.y, e.z);
   } else {
-    const camWant = Math.min(distNow, mines.cameraMax(), lookouts.cameraMax(), homes.cameraMax(P.x, P.z, ox, oz)) * (1 - 0.45 * up);
+    const camWant = Math.min(distNow, mines.cameraMax(), lookouts.cameraMax(), homes.cameraMax(P.x, P.z, ox, oz), museum.cameraMax(P.x, P.z, ox, oz)) * (1 - 0.45 * up);
     cam.cur += (camWant - cam.cur) * (iglooSnap ? 1 : Math.min(1, dt * 10)); iglooSnap = false; // (behind the dark: there at once)
     if (homes.inIgloo && !homes.inCabin && camWant < cam.cur) cam.cur = camWant; // (in an igloo's snow walls: never a frame inside them)
     const cx = P.x + ox * cam.cur, cz = P.z + oz * cam.cur;
-    const cy = Math.max(Math.min(headY + oy * cam.cur, homes.roomCeil(cx, cz)), Math.max(sample(cx, cz).h, 0) + 0.6);
+    let cy = Math.max(Math.min(headY + oy * cam.cur, homes.roomCeil(cx, cz), museum.roomCeil(cx, cz)), (P.dive ? sample(cx, cz).h + 0.5 : Math.max(sample(cx, cz).h, 0) + 0.6));
+    if (P.dive && headY < -0.9) cy = Math.min(cy, ocean.heightAt(cx, cz) - 0.3); // under the sea: the eye stays under with the diver
     camera.position.set(cx, cy, cz);
     drinkV.set(P.x, headY + Math.tan(up * 1.15) * cam.cur, P.z);
     drinkCam(camera.position, drinkV); // drinking a cup by the fire: in close
@@ -2632,6 +2696,21 @@ function step(now) {
   const sky = weather.last = weather.update(dt, camera, bio, env.light, standY, indoors);
   env.follow(worldTime()); // one shared clock for every player
   env.update(dt, now, P.x, P.z, P.y, camera, bio, sky);
+  // the sea: the swell and its spray, then the look under it (after the sky has set its own fog), the floor's plants
+  // and what lives there
+  ocean.calm(raft.aboard || vehicles.riding ? P.x : null, P.z); // (a boat under you: the waves keep out of its deck)
+  ocean.update(dt, now, camera, sky);
+  ocean.tick(dt, env.light);
+  underwater.update(dt, now, camera, env.light, hunting.scoped ? Math.max(4, hunting.range || 15) : Math.max(2, camera.position.distanceTo(focusV.set(P.x, P.y + 1, P.z)))); // (the soft focus: on the diver, or through the scope on what it rests on)
+  { const seaOn = ocean.seaNear > 0.02;
+    seaFlora.update(P.x, P.z, seaOn, env.light.night, underwater.under, camera);
+    const here = sample(P.x, P.z), seaZn = zoneAt(P.x, P.z);
+    seaLife.update(dt, now, P.x, P.z, {
+      py: P.y, swimming: P.swim && !P.dive, diving: !!P.dive, atSea: (P.swim || raft.aboard) && biome(here) === 'sea',
+      inSeaZone: seaZn && seaZn.kind === 'sea' && progress.state.lvl >= 6 ? seaZn : null, harpoon: hunting.has() && progress.state.lvl >= 6,
+      down: hunting.down || tour.active, onBite: hunting.bite, onNotice: hunting.notice, night: env.light.night, markK: hunting.seaGun ? 1 / HARPOON.zoom : 1,
+      onSting: () => { progress.toast('Diving', tt('A jellyfish stung you'), tt('Keep clear of their trailing threads')); buzz('light'); if (seaZn && seaZn.kind === 'sea') hunting.bite(4, null); },
+    }, seaOn); }
   ambience.update(dt, now, camera, P.x, standY, P.z, bio, env.light, sky, env.sun);
   fish.update(dt, P);
   fires.setNight(env.light.night);
@@ -2651,7 +2730,7 @@ function step(now) {
   lastFrameAt = performance.now();
   const seen = homes.cabin.netPos(); // (in the house's room: the others see you in the cabin itself)
   net.update(dt, netState = {
-    x: seen ? seen.x : P.x, y: seen ? seen.y : P.y, z: seen ? seen.z : P.z, rm: seen ? seen.rm : null, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: actions.sitting, fishing: fishing.active && fishing.state !== 'trophy',
+    x: seen ? seen.x : P.x, ...diveY(seen ? seen.y : P.y), z: seen ? seen.z : P.z, rm: seen ? seen.rm : null, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: actions.sitting, fishing: fishing.active && fishing.state !== 'trophy',
     md: vehicles.rideKind ? 'r:' + vehicles.rideKind : raft.aboard && raft.raft ? `b:${raft.raft.kind}:${raft.seat}${raft.raft.remote ? ':p:' + raft.raft.remote.id : ''}` : glider.active ? 'g' : grapple.md, // (on the grapple: the throw, the hang and the line, drawn for the others too)
   });
   automaton.update(dt);
@@ -2662,7 +2741,14 @@ function step(now) {
   if (!coffee.active && !iglooGame.active) { draw(now); diary.afterDraw(renderer.domElement); } // brewing, stacking an igloo: they draw their own scene; the world's last frame waits behind
 }
 
-const decorAt = new THREE.Vector3();
+const decorAt = new THREE.Vector3(), focusV = new THREE.Vector3();
+/** a diver's height for the others: the 1.1.1 apps and before have the shallower old sea floor, so y never goes below
+ *  that (they draw a diver on it, not inside the rock); the true depth goes as dy, which the newer apps read */
+function diveY(y) {
+  if (!P.dive) return { y };
+  const s = sample(P.x, P.z), old = s.h + (s.deepen || 0) + 0.3;
+  return y < old ? { y: old, dy: y } : { y };
+}
 const BAG_PARTS = ['pack', 'straps', 'vest', 'sling', 'slingStrap']; let bagOff = false;
 let socialT = 0, hudT = 0, radarT = 0, placeView = 0, iglooView = 0, iglooWant = false, iglooFade = -1, iglooSnap = false, roomWide = false;
 /** the dark you pass through at an igloo's door (over the world, under the controls) */

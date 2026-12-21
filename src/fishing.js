@@ -33,6 +33,8 @@ export const SPECIES = {
 const ROD_LEN = 2.3, RELEASE_AT = 1.85, FLIGHT = 0.6;
 const WAIT = [1.5, 4.5], STRIKE = 1.0;
 
+/** a fish of this species, as the rod brings it in (also the museum's mounted ones) */
+export const fishMeshOf = (id) => fishMesh(SPECIES[id]);
 function fishMesh(sp) {
   const f = F[sp.model], g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(f.p, 3));

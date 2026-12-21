@@ -72,6 +72,11 @@ ITEMS.crocMeat = { name: 'Crocodile meat', desc: 'From a crocodile in the swamps
   icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 24c-1-7 5-13 13-13 7 0 12 4 11 10-1 7-8 11-14 10-5 0-9-3-10-7z" fill="#e7b2a3"/><path d="M12 22c1-4 5-7 10-7" stroke="#fbeee6" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M14 27c4 1 9 0 12-3" stroke="#c98c7c" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>` };
 ITEMS.feather = { name: 'Feather', desc: 'From a wading bird in the swamps. Long, light and clean.',
   icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M30 6C18 9 10 18 9 31c8-2 18-9 21-25z" fill="#e9edf2"/><path d="M8 35L28 9" stroke="#9aa6b4" stroke-width="1.6" stroke-linecap="round"/><path d="M14 26l-3-3M18 21l-4-3M22 16l-3-3" stroke="#c4ccd6" stroke-width="1.2" stroke-linecap="round"/></svg>` };
+// what the harpoon takes at sea (seaLife.js): seafood to roast by a fire (it heals, as meat does), a shark's tooth
+ITEMS.seafood = { name: 'Seafood', desc: 'From the sea, by harpoon. Roast it by a fire: it heals you.',
+  icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 20c5-7 13-9 21-5l7-5-2 10 2 10-7-5c-8 4-16 2-21-5z" fill="#e8907a"/><path d="M11 20c4-4 9-5 14-3" stroke="#fbe2d8" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="11" cy="18.5" r="1.3" fill="#3a2a24"/></svg>` };
+ITEMS.sharkTooth = { name: 'Shark tooth', desc: 'From a hammerhead in the dangerous waters. Sharp, white and serrated.',
+  icon: `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M10 9h20c-1 9-5 17-10 23C15 26 11 18 10 9z" fill="#f2eee4"/><path d="M12 12l2 2 2-2 2 2 2-2 2 2 2-2 2 2 2-2" stroke="#c9c2b0" stroke-width="1.2" fill="none"/></svg>` };
 const ORE_ICON = (rock, vein) => `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 28l6-16 14-3 8 12-6 12-14 2z" fill="${rock}"/><path d="M9 26l5-13 11-2 6 9-4 9-11 2z" fill="${rock}" opacity=".55"/><path d="M14 24l4-6 4 3 3-4 4 6-5 6-7 1z" fill="${vein}"/></svg>`;
 for (const [id, ore] of Object.entries({
   iron: ['Iron ore', 'Mined from seams. Heavy and grey; it rings under the pick.', '#6f7a86', '#a9b6c4'],
@@ -146,6 +151,7 @@ export function createInventory(progress, opts = {}) {
     const lines = [
       ['Mines found', p.minesFound ? p.minesFound() : 0, 'Timbered tunnels in the mountains, with ore in the walls'],
       ['Altars opened', p.ruinsFound ? p.ruinsFound() : 0, 'Runes touched in the order the marks show'],
+      ['Relics found', Object.values(p.relics || {}).reduce((a, n) => a + n, 0), 'Out of an altar · give them to the museum'],
       ['Rides unlocked', [2, 4, 6].filter((l) => (p.state.lvl || 1) >= l).length, 'Scooter, buggy, hovercraft'],
       ['Gear made', p.state.craft ? Object.keys(p.state.craft).length : 0, 'Pickaxe, lantern, boots, compass, rifle'],
       ['Fish recorded', Object.values(p.state.codex || {}).filter((c) => c && c.n).length, 'In your field guide'],

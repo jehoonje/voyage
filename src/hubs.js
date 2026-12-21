@@ -4,6 +4,11 @@
 //
 // Where they are is worked out from the terrain alone (the same for every player): one in each quarter, the
 // first pleasant spot out from the middle along its bearing (gentle forest, meadow or jungle ground above water).
+//
+// Further out, one more every 10 km: the world is cut in 10 km squares, and each (but the middle one, which has the
+// four above) has a camp at the pleasant spot nearest its centre, if it has dry land. They are worked out as they
+// are needed (campsNear, nearestCamp), each once. The four are the ones new players start at and the ones dressed
+// for the season (winter.js, seasons.js); every camp has its fire, its signpost and its place on the map.
 import { sample, biome } from './world.js';
 import { sitesWithin } from './landmarks.js';
 
@@ -49,10 +54,49 @@ export function meetingCamps() {
   return hubs;
 }
 
-/** the camp nearest (x, z), with how far it is */
+/* ---------- one camp every 10 km ---------- */
+export const CAMP_GRID = 10000; // m: the squares the world is cut into, a camp in each
+const gridCamps = new Map(); // 'i,j' → camp or null
+const GRID_REACH = 3200; // m: how far from a square's centre its camp is looked for
+/** the camp of 10 km square (i, j) (its centre at (i, j) × 10 km), or null (the middle square: the four; open sea) */
+export function gridCamp(i, j) {
+  if (i === 0 && j === 0) return null;
+  const key = i + ',' + j;
+  if (gridCamps.has(key)) return gridCamps.get(key);
+  meetingCamps(); // (the four first: the landmarks round them are known)
+  const cx = i * CAMP_GRID, cz = j * CAMP_GRID;
+  let found = null;
+  // out from the centre in rings, a few bearings on each (turned a little each ring), the first pleasant spot
+  for (let r = 0; r <= GRID_REACH && !found; r += 70) {
+    const n = r === 0 ? 1 : Math.max(8, Math.round(r / 90));
+    for (let k = 0; k < n; k++) {
+      const a = (k + (r / 70) * 0.37) / n * Math.PI * 2, x = Math.round(cx + Math.sin(a) * r), z = Math.round(cz + Math.cos(a) * r);
+      if (goodSpot(x, z)) { found = { x, z, a }; break; }
+    }
+  }
+  const camp = found ? { id: `hub-${i}_${j}`, x: found.x, z: found.z, y: sample(found.x, found.z).h, face: Math.atan2(cx - found.x, cz - found.z) || 0, grid: true } : null;
+  gridCamps.set(key, camp);
+  return camp;
+}
+/** every camp within r of (x, z): the four and the ones every 10 km */
+export function campsNear(x, z, r) {
+  const out = [];
+  for (const h of meetingCamps()) if (Math.abs(h.x - x) <= r && Math.abs(h.z - z) <= r && Math.hypot(h.x - x, h.z - z) <= r) out.push(h);
+  const R = r + GRID_REACH, i0 = Math.round((x - R) / CAMP_GRID), i1 = Math.round((x + R) / CAMP_GRID), j0 = Math.round((z - R) / CAMP_GRID), j1 = Math.round((z + R) / CAMP_GRID);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const c = gridCamp(i, j);
+    if (c && Math.hypot(c.x - x, c.z - z) <= r) out.push(c);
+  }
+  return out;
+}
+
+/** the camp nearest (x, z) (the four or one every 10 km), with how far it is */
 export function nearestCamp(x, z) {
   let best = null, bd = Infinity;
-  for (const h of meetingCamps()) { const d = Math.hypot(h.x - x, h.z - z); if (d < bd) { bd = d; best = h; } }
+  const consider = (h) => { const d = Math.hypot(h.x - x, h.z - z); if (d < bd) { bd = d; best = h; } };
+  for (const h of meetingCamps()) consider(h);
+  const ci = Math.round(x / CAMP_GRID), cj = Math.round(z / CAMP_GRID);
+  for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) { const c = gridCamp(i, j); if (c) consider(c); }
   return best ? { ...best, d: bd } : null;
 }
 

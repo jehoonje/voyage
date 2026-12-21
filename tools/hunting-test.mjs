@@ -6,7 +6,7 @@
 //   node tools/hunting-test.mjs
 import * as THREE from 'three';
 import { zoneOf, zoneAt, zonesNear, HUNT_LVL, ZONE_GRID } from '../src/zones.js';
-import { meetingCamps } from '../src/hubs.js';
+import { meetingCamps, campsNear } from '../src/hubs.js';
 import { sample } from '../src/world.js';
 import { createAnimals, SPECIES } from '../src/animals.js';
 
@@ -15,7 +15,7 @@ const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${con
 
 /* ---------- 1. the hunting grounds ---------- */
 const found = [];
-for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { const z = zoneOf(i, j); if (z && z.kind !== 'swamp') found.push(z); } // (the swamps' grounds: tools/swamp-life-test.mjs)
+for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { const z = zoneOf(i, j); if (z && !z.kind) found.push(z); } // (the swamps' grounds: tools/swamp-life-test.mjs; the sea's: tools/sea-life-test.mjs)
 ok('hunting grounds exist round the middle', found.length >= 12, `${found.length} in a 13.5 km square`);
 ok('the same for everyone (asked twice, the same answer)', JSON.stringify(zoneOf(1, 2)) === JSON.stringify(zoneOf(1, 2)));
 ok('each sits inside its own grid cell', found.every((z) => {
@@ -200,7 +200,7 @@ hunting.bite(40, { kind: 'bear', x: W.x + 1, z: W.z, sp: { name: 'Brown bear' } 
 ok('at zero you go down', hunting.down);
 ok('and lose part of what you carried', items.wood === 7 && items.iron === 2 && items.meat === 1, JSON.stringify(items));
 await new Promise((r) => setTimeout(r, 1600));
-ok('and wake somewhere safe', respawned && meetingCamps().some((h) => Math.hypot(h.x - respawned.x, h.z - respawned.z) < 20), JSON.stringify(respawned));
+ok('and wake somewhere safe (at the nearest meeting camp, one every 10 km)', respawned && campsNear(respawned.x, respawned.z, 20).length > 0, JSON.stringify(respawned));
 hunting.heal(100);
 ok('food heals (to full at most)', hunting.hp === 100);
 
