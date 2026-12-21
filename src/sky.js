@@ -26,7 +26,7 @@ export const DAY_LENGTH = 960; // real seconds per in-game day
 
 const col = (h) => new THREE.Color(h);
 // sky: zenith and horizon for day, dusk and night (night leans violet, like a moonlit dream)
-const TOP_DAY = col(0x4d88cf), TOP_DUSK = col(0x5a4f9e), TOP_NIGHT = col(0x140f3a);
+const TOP_DAY = col(0x5b93d3), TOP_DUSK = col(0x5a4f9e), TOP_NIGHT = col(0x140f3a);
 const HOR_DAY = col(0xbfdcef), HOR_DUSK = col(0xf2b094), HOR_NIGHT = col(0x3a2c6c);
 const TOP_GREY = col(0x7d8794), HOR_GREY = col(0xa9b0b6), TOP_STORM = col(0x3c434d), HOR_STORM = col(0x5d636a);
 const BAND_DUSK = col(0xf9ba84); // golden glow along the horizon under a low sun
@@ -493,7 +493,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     skyU.uDay.value = day;
     // cloud colours: white tops and blue-grey bellies by day, peach at dusk, slate by night
     skyU.uCloudLit.value.setRGB(1, 0.99, 0.97).lerp(tmpC.setRGB(1, 0.74, 0.62), dusk * 0.8).multiplyScalar(mix(0.2, 1, day) * (1 - storm * 0.45));
-    skyU.uCloudShade.value.setRGB(0.64, 0.68, 0.78).lerp(tmpC.setRGB(0.62, 0.45, 0.6), dusk * 0.6).multiplyScalar(mix(0.13, 1, day) * (1 - storm * 0.55) * (1 - grey * 0.25));
+    skyU.uCloudShade.value.setRGB(0.7, 0.735, 0.82).lerp(tmpC.setRGB(0.62, 0.45, 0.6), dusk * 0.6).multiplyScalar(mix(0.13, 1, day) * (1 - storm * 0.55) * (1 - grey * 0.25));
     skyU.uRainbow.value = wx.rainbow * day * (el > 0.05 && el < 0.6 ? 1 : 0);
     skyU.uAurora.value = (1 - day) * bio.cold * (1 - grey);
     skyU.uFlash.value = wx.flash;

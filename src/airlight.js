@@ -96,11 +96,13 @@ float airLost(float d, float y, float near, float far){
 }
 /** the haze's own colour looking along v (in the camera's own space) */
 vec3 airGlow(vec3 v, vec3 base){
-  float s = dot(v, uAirSun.xyz), up = dot(v, uAirUp.xyz);
-  return base + (uAirBand.rgb * pow(max(s * .5 + .5, 0.), 3.) * (1. - smoothstep(0., .32, up)) + uAirHalo.rgb * (pow(max(s, 0.), 6.) * .35 + pow(max(s, 0.), 60.) * .6) * uAirSun.w);
+  float c = dot(v, uAirSun.xyz), s = max(c, 0.), h = max(c * .5 + .5, 0.), up = dot(v, uAirUp.xyz);
+  float s2 = s * s, s4 = s2 * s2, s8 = s4 * s4, s16 = s8 * s8; // (s⁶ and s⁶⁰, as the sky has them: this runs for every blade of grass)
+  return base + (uAirBand.rgb * h * h * h * (1. - smoothstep(0., .32, up)) + uAirHalo.rgb * (s4 * s2 * .35 + s16 * s16 * s16 * s8 * s4 * .6) * uAirSun.w);
 }
 vec3 airOver(vec3 c, vec3 v, float d, float y, vec3 base, float near, float far){
   float f = airLost(d, y, near, far);
+  if (f < .004) return c; // (near by, the air is clear)
   return mix(c, airGlow(v, base), mix(vec3(f), vec3(f * (.86 + .14 * f), f * (.95 + .05 * f), min(1., f * (1.14 - .14 * f))), uAirFar.z));
 }
 `;

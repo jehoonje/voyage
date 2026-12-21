@@ -29,7 +29,7 @@ const SALT_VERT = /* glsl */ `
 #include <common>
 #include <shadowmap_pars_vertex>
 attribute float aSalt, aFlat;
-varying vec3 vW; varying float vSalt, vFlat;
+centroid varying vec3 vW; centroid varying float vSalt, vFlat; // (centroid: along the far edge a pixel only half on the sheet would else be given a point off it, and mirror the wrong sky)
 void main(){
   vec3 objectNormal = vec3(0., 1., 0.), transformedNormal = normalMatrix * objectNormal;
   vec4 worldPosition = modelMatrix * vec4(position, 1.);
@@ -62,7 +62,7 @@ float sunShade(){
 uniform float uFlood, uRain, uT, uNear, uFar, uMirrorOn;
 uniform vec3 uAmb, uSunC, uLDir, uFog;
 uniform sampler2D uMirror; uniform mat4 uMirrorMat; // the walkers standing in the water, seen upside down in it
-varying vec3 vW; varying float vSalt, vFlat;
+centroid varying vec3 vW; centroid varying float vSalt, vFlat; // (centroid: along the far edge a pixel only half on the sheet would else be given a point off it, and mirror the wrong sky)
 ${SKY_COLOR}
 float r21(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 // the crust's polygons: how near a cell's edge (small on a ridge), and the cell's own shade

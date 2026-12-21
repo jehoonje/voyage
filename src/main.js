@@ -153,7 +153,7 @@ addEventListener('resize', resize);
 addEventListener('orientationchange', () => setTimeout(resize, 250));
 if (window.visualViewport) visualViewport.addEventListener('resize', resize);
 resize();
-post = createPost(renderer);
+post = createPost(renderer, { plain: QUALITY === 'low' });
 const draw = (now) => { clouds.tick(now, weather.last); post.render(scene, camera, now / 1000, env.light.dusk, env.light.night, env.aurora, env.skyUniforms); };
 // shaders built ahead of need: each downloaded model as it arrives, and every kind of tree and rock (see warm.js)
 const modelWarmer = createModelWarmer({ renderer, scene, camera, models, target: () => post.target });

@@ -82,7 +82,7 @@ void main(){
   if (uExpose > .5) c *= texture2D(tEye, vec2(.5)).g;
   // film's shoulder: up to .8 as it is, and from there an ever gentler climb to white, losing colour on the way
   { float pk = max(c.r, max(c.g, c.b));
-    if (pk > .8) { float q = .8 + .2 * (1. - exp(-(pk - .8) / .19)); c = mix(c * (q / pk), vec3(q), clamp((pk - 1.05) * .4, 0., .6)); } }
+    if (pk > .8) { float q = .8 + .2 * (1. - exp(-(pk - .8) / .19)); c = mix(c * (q / pk), vec3(q), clamp((pk - .92) * .75, 0., .8)); } }
   float l = dot(c, vec3(.299, .587, .114));
 
   // split toning: violet / teal shadows, warm highlights (stronger at dusk)
@@ -171,10 +171,11 @@ void main(){
   gl_FragColor = vec4(now, clamp(pow(want / max(now, .02), .34), .92, mix(1.32, 1.16, uNight)), 0., 1.);
 }`;
 
-export function createPost(renderer) {
+/** plain: the Low setting: 8-bit, no eye that adapts, a halo less */
+export function createPost(renderer, { plain = false } = {}) {
   const size = new THREE.Vector2();
   // half floats, where the device can draw into them (every phone of the last many years); else as it always was
-  const HDR = !!(renderer.extensions && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float')));
+  const HDR = !plain && !!(renderer.extensions && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float')));
   const TYPE = HDR ? THREE.HalfFloatType : THREE.UnsignedByteType;
   const rt = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: true, type: TYPE });
   const SAMPLES = renderer.getPixelRatio() < 2 ? 4 : 2;
@@ -208,7 +209,7 @@ export function createPost(renderer) {
   const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
   /* ---- the passes of light ---- */
-  const LV = 5, mk = (type = TYPE) => new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, type });
+  const LV = plain ? 4 : 5, mk = (type = TYPE) => new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, type });
   const down = Array.from({ length: LV }, () => mk()), up = Array.from({ length: LV - 1 }, () => mk());
   const shaftA = mk(THREE.UnsignedByteType), shaftB = mk(THREE.UnsignedByteType);
   const eye = [mk(), mk()]; for (const e of eye) { e.texture.minFilter = e.texture.magFilter = THREE.NearestFilter; }

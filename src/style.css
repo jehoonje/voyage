@@ -920,6 +920,7 @@ body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#compass,#place,#sta
   #emoteBtn{right:calc(76px + var(--sr));bottom:calc(84px + var(--sb))}
   #rideBtn{right:calc(138px + var(--sr));bottom:calc(84px + var(--sb))}
   #emoteMenu,#rideMenu{right:calc(14px + var(--sr));bottom:calc(132px + var(--sb));max-height:calc(100vh - 150px)}
+  #emoteMenu{grid-template-columns:1fr 1fr} /* (six of them: two by two on a phone held sideways) */
   #ctxBtn{bottom:calc(14px + var(--sb));min-height:44px;max-width:min(300px,calc(100vw - 420px));font-size:16px}
   #work{bottom:calc(70px + var(--sb));width:min(300px,calc(100vw - 440px))}
   #place{top:calc(var(--edge) + 122px + var(--st))}
