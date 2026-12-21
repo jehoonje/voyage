@@ -26,6 +26,8 @@ import { SALTS, FALLSES } from './wonders.js';
 const SALT_SHOW = 20000; // m: the map marks the salt flats and the great falls within this of you
 import { createWonderFlora } from './wonderFlora.js';
 import { createLenses } from './lensView.js';
+import { createMeteors } from './meteorsView.js';
+import { isShowerNight, nightOf } from './meteors.js';
 import { LENSES } from './lens.js';
 import { createSwampWater } from './swampView.js';
 import { SWAMP_MUD, SWAMP_WADE } from './swamp.js';
@@ -61,7 +63,7 @@ import { createMuseum, museumSite, museumArrival } from './museum.js';
 import { sitesWithin } from './landmarks.js';
 import { createCamp, TENT_COST, SCOPE_COST, CONSTELLATIONS } from './camp.js';
 import { createWork } from './work.js';
-import { syncClock, worldTime, pinTime, holdTime, unpinTime, serverNow } from './clock.js';
+import { syncClock, worldTime, worldDay, pinTime, holdTime, unpinTime, serverNow } from './clock.js';
 import { createEmotes, EMOTES } from './emotes.js';
 import { createNet, cleanName } from './net.js';
 import { isClean, shown } from './clean.js';
@@ -232,6 +234,8 @@ const seasons = createSeasons(scene, world, DEBUG.has('winter') ? 'winter' : DEB
 const wonders = createWonders(scene, env, weather, { renderer, camera, hero: hero.root }); // the salt flat and the great falls
 const lenses = createLenses(scene, env); // the sky lenses: a lake hanging in the air as one great drop (lens.js)
 let lensBurnTold = false;
+const meteors = createMeteors(scene, env); // falling stars, and some nights a shower of them (meteors.js)
+let showerTold = -1;
 const flora = createWonderFlora(scene, world, camera); // their plants: the falls' riverside wood, the salt flat's scrub, the swamps'
 const swampWater = createSwampWater(scene); // the swamps' murky pools (swamp.js), far out
 let mire = 1; // how much a swamp slows you on foot (1: not at all), eased in and out
@@ -451,7 +455,7 @@ function readLetter({ from = '', note = '', orig = '', sea = false, id = null, o
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt), onLetter: (o) => readLetter(o) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { lenses, beacons, museum, ocean, underwater, dive, seaLife, seaFlora, seaModels, seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { lenses, meteors, beacons, museum, ocean, underwater, dive, seaLife, seaFlora, seaModels, seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); diary.note('fish', tt(species)); },
@@ -2711,6 +2715,9 @@ function step(now) {
   env.update(dt, now, P.x, P.z, P.y, camera, bio, sky);
   lenses.update(dt, now, camera, P.x, P.y, P.z);
   post.setGlare(lenses.glare * 0.8);
+  { const day = worldDay(); meteors.update(day, worldTime());
+    const n = nightOf(day); // a shower night: said once, when it is dark enough to see it
+    if (n !== showerTold && isShowerNight(n) && env.light.night > 0.8 && !indoorsNow()) { showerTold = n; progress.toast('Night sky', tt('Falling stars tonight'), tt('They all stream out of one point, high in the east')); } }
   if (lenses.glare > 0.6 && !lensBurnTold) { lensBurnTold = true; progress.toast('Sky lens', tt('The light gathers here'), tt('The lens brings the sun to a point: this is where the glass came from')); buzz('light'); }
   // the sea: the swell and its spray, then the look under it (after the sky has set its own fog), the floor's plants
   // and what lives there
