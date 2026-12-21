@@ -152,7 +152,7 @@ resize();
 post = createPost(renderer);
 const draw = (now) => {
   // the light in the air (post.js) goes by the sun, or the moon, as it shines now, and the haze's reach
-  post.setSun(env.skyUniforms.uDir.value, env.waterUniforms.uSunCol.value, env.light.dusk, env.light.day, scene.fog ? scene.fog.far * 0.85 : 150);
+  post.setSun(env.skyUniforms.uDir.value, env.waterUniforms.uSunCol.value, env.light.dusk, env.light.day, scene.fog ? scene.fog.far * 0.85 : 150, scene.fog ? 1 - Math.min(1, Math.max(0, (scene.fog.far - 60) / 80)) : 0); // (mist: the fog drawn in close)
   post.render(scene, camera, now / 1000, env.light.dusk, env.light.night, env.aurora);
 };
 // shaders built ahead of need: each downloaded model as it arrives, and every kind of tree and rock (see warm.js)

@@ -15,7 +15,7 @@ import { execSync } from 'child_process';
 import { sample, biome, seasonPlace } from '../src/world.js';
 import {
   LENSES, LENS_R, LENS_N, LENS_F, LENS_DEEP, BED_R, BED_EDGE, focalLength, lensSpot, glassTrack, lightDir, bedAt, bedFloor,
-  lensClear, lensNear, spotHeat, bowColour, GLASS_CONC,
+  lensClear, lensNear, spotHeat, bowColour, GLASS_CONC, dewRise, DEW,
 } from '../src/lens.js';
 import { SALTS, FALLSES, wonderClear } from '../src/wonders.js';
 import { meetingCamps } from '../src/hubs.js';
@@ -122,6 +122,23 @@ for (const L of LENSES) {
   // the drizzle's shader carries the same angles
   const src = readFileSync(new URL('../src/lensView.js', import.meta.url), 'utf8');
   ok('the drizzle shader colours at 40.6–42.4° and 50.3–53.6°', src.includes('(ang - 40.6) / 1.8') && src.includes('(ang - 50.3) / 3.3'));
+}
+
+/* ---------------- the dew goes home ---------------- */
+{
+  ok('the dew rises at first light, and only then', dewRise(0.27) === 1 && dewRise(0.5) === 0 && dewRise(0.1) === 0 && dewRise(0.9) === 0 && dewRise(1.27) === 1);
+  ok('it starts and stops slowly', dewRise(0.22) > 0 && dewRise(0.22) < 1 && dewRise(0.33) > 0 && dewRise(0.33) < 1);
+  const src = readFileSync(new URL('../src/lensView.js', import.meta.url), 'utf8');
+  ok('the drizzle shader lifts the dew from the bed to the drop', src.includes('R.uRise.value = dewRise(env.time)') && src.includes('mix(base, top, e)'));
+}
+
+/* ---------------- the air: contact shade, fogbow, glory ---------------- */
+{
+  const post = readFileSync(new URL('../src/post.js', import.meta.url), 'utf8');
+  ok('contact shade from the depth, near at hand only, on its own quarter-size pass', post.includes('AO_FRAG') && post.includes('passes.ao') && post.includes('smoothstep(35., 80., -p.z)'));
+  ok('the fogbow at ~31–42° round the point opposite the light, the glory inside ~9°', post.includes('smoothstep(31., 35.5, th)') && post.includes('step(th, 9.)'));
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  ok('the mist the fogbow needs comes from the fog drawn in close', main.includes('(scene.fog.far - 60) / 80'));
 }
 
 /* ---------------- wiring ---------------- */

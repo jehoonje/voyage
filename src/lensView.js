@@ -13,14 +13,15 @@
 //     outer rays leave), and the dry bed's cracked clay;
 //   · the line of black glass the spot has burned across the bed, day after day;
 //   · the drizzle peeling off its underside, each drop catching the light: a rainbow in it at 42° (and 51°) from the
-//     point opposite the sun, for whoever has the sun behind them; by night, a few sparks of light inside it.
+//     point opposite the sun, for whoever has the sun behind them; by night, a few sparks of light inside it; at first
+//     light the dew rising off the bed and up into it (lens.js dewRise).
 //
 // Nothing near-at-hand is made until you come within ~1.4 km; the glints are always there (a few points).
 import * as THREE from 'three';
 import { SKY_COLOR } from './sky.js';
 import { sample, groundColor } from './world.js';
 import { sstep } from './noise.js';
-import { LENSES, LENS_R, LENS_N, LENS_F, BED_R, BED_EDGE, lensSpot, glassTrack, lensOf, spotHeat, bedFloor } from './lens.js';
+import { LENSES, LENS_R, LENS_N, LENS_F, LENS_DEEP, BED_R, BED_EDGE, lensSpot, glassTrack, lensOf, spotHeat, bedFloor, dewRise } from './lens.js';
 
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const BUILD_AT = 1400, DROP_AT = 1700; // m: the drop and its ground made / let go
@@ -194,7 +195,7 @@ void main(){
 const RAIN_N = touch ? 700 : 1400;
 const RAIN_VERT = /* glsl */ `
 attribute vec4 aSeed;
-uniform float uT, uR, uPx, uBottom;
+uniform float uT, uR, uPx, uBottom, uRise, uBedY, uDeep, uBedR;
 uniform vec3 uTC, uLDir, uWind;
 varying vec3 vCol; varying float vA;
 const float PI = 3.14159265;
@@ -207,6 +208,18 @@ void main(){
   vec3 p = from + vec3(0., -1., 0.) * (t * (1.6 + aSeed.z * 1.4) + .5 * min(t, .6) * min(t, .6) * 4.) + uWind * t;
   float fall = uTC.y - uR - p.y;
   vA = smoothstep(0., .4, t) * (1. - smoothstep(.55, 1., t / life)) * (1. - smoothstep(uBottom * .55, uBottom * .9, fall));
+  float riser = step(aSeed.w, uRise * .85);
+  if (riser > .5) {
+    // the dew going home: a bead lifts off the clay and rises, drawn in toward the drop's underside
+    float rr = sqrt(aSeed.y) * uBedR * .75, a2 = aSeed.x * 6.2832;
+    vec3 base = vec3(uTC.x + cos(a2) * rr, 0., uTC.z + sin(a2) * rr);
+    base.y = uBedY + uDeep * (rr / uBedR) * (rr / uBedR) + .05;
+    vec3 top = uTC - vec3(0., uR * .97, 0.);
+    float life2 = 9. + aSeed.z * 7., k = fract(uT / life2 + aSeed.w * 7.31);
+    float e = k * k * (3. - 2. * k) * .35 + k * .65;
+    p = mix(base, top, e) + vec3(sin(uT * .7 + aSeed.x * 40.), 0., cos(uT * .6 + aSeed.y * 40.)) * .25 * (1. - k);
+    vA = smoothstep(0., .08, k) * (1. - smoothstep(.9, 1., k)) * .9;
+  }
   // the rainbow: how far this drop is seen from the point straight opposite the light
   vec3 vd = normalize(p - cameraPosition);
   float ang = acos(clamp(dot(vd, -uLDir), -1., 1.)) * 57.29578;
@@ -352,6 +365,7 @@ function makeRain(L) {
   const U = {
     uT: { value: 0 }, uR: { value: LENS_R }, uPx: { value: 1 }, uBottom: { value: L.cy - LENS_R - bedFloor(L.x, L.z, L) },
     uTC: { value: new THREE.Vector3(L.x, L.cy, L.z) }, uLDir: { value: new THREE.Vector3(0, 1, 0) }, uWind: { value: new THREE.Vector3(0.4, 0, 0.2) }, uLight: { value: 1 },
+    uRise: { value: 0 }, uBedY: { value: bedFloor(L.x, L.z, L) }, uDeep: { value: LENS_DEEP }, uBedR: { value: BED_R },
   };
   const pts = new THREE.Points(geo, new THREE.ShaderMaterial({ uniforms: U, vertexShader: RAIN_VERT, fragmentShader: RAIN_FRAG, transparent: true, depthWrite: false, fog: false }));
   pts.frustumCulled = false;
@@ -447,6 +461,7 @@ export function createLenses(scene, env) {
             const R = b.rain.U;
             R.uT.value = t; R.uLDir.value.copy(lDir); R.uPx.value = Math.min(devicePixelRatio, 2);
             R.uLight.value = 0.35 + 0.65 * light.day;
+            R.uRise.value = dewRise(env.time);
           }
           // you in the burning spot (the sun's, by day)
           if (b.bed && sky.uMoon.value <= 0) {

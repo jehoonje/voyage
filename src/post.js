@@ -13,6 +13,13 @@
 //     them streams out in rays (screen-space light scattering, Mitchell, GPU Gems 3 ch. 13: the occluded sky marched
 //     toward the sun's point with decay), and the dark between them is where shadow falls through the air;
 //   · bloom: the brightest light spills a little into its surroundings (the eye's own scatter), on a soft knee;
+//   · contact shade (ambient occlusion): where things meet — a trunk and the ground, a rock half sunk, the folds of a
+//     bush — less of the sky's light gets in, so it is darker there (a short-range estimate from the depth: points
+//     close round each one, how much of its open half they fill);
+//   · in mist and fog with the sun (or the moon) behind you: the fogbow — the rainbow of droplets too small to part the
+//     colours, so a broad white arc at ~38° round the point opposite the sun, faintly red outside, bluish inside — and
+//     round that point itself the glory, small coloured rings (diffraction: each colour's rings a little wider than
+//     the one before, red widest);
 //   · the dazzle of standing in a sky lens' burning spot.
 // It is worked at a quarter of the resolution (three small passes), then laid in before the grade.
 import * as THREE from 'three';
@@ -28,8 +35,10 @@ uniform float uTime, uCell, uLevels, uDusk, uNight, uAurora;
 uniform float uUnder, uDepth, uNear, uFar, uFocus, uFogFar;
 uniform vec3 uTint, uUpView;
 uniform vec2 uTexel, uTan;
-uniform sampler2D tLight;
-uniform float uLightOn, uMie, uHaze, uGlare, uBloom, uRays;
+uniform sampler2D tLight, tAO;
+uniform vec2 uAOTexel;
+uniform float uAO;
+uniform float uLightOn, uMie, uHaze, uGlare, uBloom, uRays, uMist;
 uniform vec3 uSunView, uSunCol;
 varying vec2 vUv;
 float viewZ(float d){ float z = d * 2. - 1.; return 2. * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }
@@ -85,8 +94,22 @@ vec3 airLight(vec3 c){
   const float g = .75;
   float hg = pow((1. - g) * (1. - g) / (1. + g * g - 2. * g * mu), 1.5);
   float sky = step(.99995, d);
+  // contact shade (quarter size, softened as it is read)
+  float ao = (texture2D(tAO, vUv + uAOTexel * vec2(-.5, -.5)).r + texture2D(tAO, vUv + uAOTexel * vec2(.5, -.5)).r
+            + texture2D(tAO, vUv + uAOTexel * vec2(-.5, .5)).r + texture2D(tAO, vUv + uAOTexel * vec2(.5, .5)).r) * .25;
+  c *= mix(1., ao, uAO);
   float air = (1. - exp(-z / max(uHaze, 1.))) * (1. - sky);
   c += uSunCol * hg * air * uMie;
+  // the fogbow and the glory, in the mist (see the top of the file)
+  if (uMist > .01) {
+    float th = acos(clamp(-mu, -1., 1.)) * 57.29578; // degrees from the point opposite the light
+    float w = mix(air, 1., sky) * uMist;
+    float bow = smoothstep(31., 35.5, th) * (1. - smoothstep(39.5, 42.5, th));
+    vec3 bc = vec3(1.) + vec3(.3, -.04, -.22) * smoothstep(37.5, 41.5, th) + vec3(-.18, .02, .22) * (1. - smoothstep(32., 35., th));
+    vec3 rings = .5 + .5 * cos(6.2832 * th / (vec3(1.75, 1.45, 1.2)));
+    float glory = exp(-th / 2.2) * step(th, 9.);
+    c += uSunCol * (bc * bow * .22 + rings * glory * .5) * w;
+  }
   // light shafts and bloom, from the quarter-size passes
   vec4 L = texture2D(tLight, vUv);
   c += uSunCol * L.a * uRays;
@@ -180,6 +203,38 @@ void main(){
 // day → dusk → (a, b, c): a by night, b by day, c in a low sun
 const mix3 = (a, b, c, day, dusk) => (a + (b - a) * day) + (c - (a + (b - a) * day)) * dusk;
 
+const AO_FRAG = /* glsl */ `
+uniform sampler2D tDepth;
+uniform vec2 uTan;
+uniform float uNear, uFar, uAOSamples;
+varying vec2 vUv;
+float viewZ(float d){ float z = d * 2. - 1.; return 2. * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }
+vec3 viewPos(vec2 uv){ float z = viewZ(texture2D(tDepth, uv).x); return vec3((uv * 2. - 1.) * uTan * z, -z); }
+void main(){
+  float d = texture2D(tDepth, vUv).x;
+  vec3 p = viewPos(vUv);
+  vec3 n = normalize(cross(dFdx(p), dFdy(p)) + vec3(0., 0., 1e-6)); // (taken before any branch: derivatives need every pixel)
+  if (d > .99995) { gl_FragColor = vec4(1.); return; }
+  if (dot(n, p) > 0.) n = -n; // (facing the eye)
+  const float R = 1.1; // m: how far round a point it looks
+  float rs = R / -p.z / uTan.y * .5;
+  float asp = uTan.x / uTan.y;
+  float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2832;
+  float occ = 0.;
+  for (int i = 0; i < 12; i++) {
+    float fi = float(i);
+    if (fi >= uAOSamples) break;
+    float a = fi * 2.39996 + jit, rr = sqrt((fi + .5) / uAOSamples);
+    vec2 o = vec2(cos(a) / asp, sin(a)) * rr * rs;
+    vec3 v = viewPos(vUv + o) - p;
+    float dist = length(v) + 1e-4;
+    occ += max(0., dot(n, v / dist) - .12) * (1. - smoothstep(R * .6, R * 1.8, dist));
+  }
+  float ao = clamp(1. - occ / uAOSamples * 1.6, 0., 1.);
+  ao = mix(ao, 1., smoothstep(35., 80., -p.z)); // (only near at hand: far off it would only be noise)
+  gl_FragColor = vec4(ao, ao, ao, 1.);
+}`;
+
 export function createPost(renderer) {
   const size = new THREE.Vector2();
   const rt = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: true });
@@ -195,8 +250,9 @@ export function createPost(renderer) {
     tDepth: { value: null }, uUnder: { value: 0 }, uDepth: { value: 0 }, uNear: { value: 0.1 }, uFar: { value: 1000 }, uFocus: { value: 6 },
     uTint: { value: new THREE.Color(0x0b3a46) }, uTexel: { value: new THREE.Vector2(1, 1) },
     uFogFar: { value: 50 }, uUpView: { value: new THREE.Vector3(0, 1, 0) }, uTan: { value: new THREE.Vector2(1, 1) },
+    tAO: { value: null }, uAOTexel: { value: new THREE.Vector2(1, 1) }, uAO: { value: 0 },
     tLight: { value: null }, uLightOn: { value: LIGHT ? 1 : 0 }, uMie: { value: 0 }, uHaze: { value: 150 }, uGlare: { value: 0 },
-    uBloom: { value: 0 }, uRays: { value: 0 }, uSunView: { value: new THREE.Vector3(0, 0, -1) }, uSunCol: { value: new THREE.Color() },
+    uBloom: { value: 0 }, uRays: { value: 0 }, uMist: { value: 0 }, uSunView: { value: new THREE.Vector3(0, 0, -1) }, uSunCol: { value: new THREE.Color() },
   };
   if (LIGHT) uniforms.tDepth.value = rt.depthTexture;
   // under the sea the target carries a depth texture (for the depth of field), without MSAA (the plain, sure way);
@@ -220,19 +276,20 @@ export function createPost(renderer) {
   const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
   // the light's passes, at a quarter of the size
-  const lt = LIGHT ? [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })) : null;
+  const lt = LIGHT ? [0, 1, 2].map(() => new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })) : null;
   const sun = { uv: new THREE.Vector2(0.5, 0.5), on: 0, dir: new THREE.Vector3(0, 1, 0), col: new THREE.Color(), k: 0, mie: 0, haze: 150 };
   const lightU = {
     tDiffuse: { value: rt.texture }, tDepth: { value: rt.depthTexture }, tIn: { value: null },
     uSunUV: { value: sun.uv }, uSunOn: { value: 0 }, uAspect: { value: new THREE.Vector2(1, 1) }, uTexel: { value: new THREE.Vector2(1, 1) },
     uSamples: { value: matchMedia('(pointer: coarse)').matches ? 16 : 28 },
+    uTan: uniforms.uTan, uNear: uniforms.uNear, uFar: uniforms.uFar, uAOSamples: { value: matchMedia('(pointer: coarse)').matches ? 8 : 12 },
   };
   const pass = (frag) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: lightU, vertexShader: VERT, fragmentShader: frag, depthTest: false, depthWrite: false }));
     m.frustumCulled = false; const sc = new THREE.Scene(); sc.add(m); return sc;
   };
-  const passes = LIGHT ? { prep: pass(PREP_FRAG), blurH: pass(BLUR_H_FRAG), finish: pass(FINISH_FRAG) } : null;
-  if (LIGHT) uniforms.tLight.value = lt[0].texture;
+  const passes = LIGHT ? { prep: pass(PREP_FRAG), blurH: pass(BLUR_H_FRAG), finish: pass(FINISH_FRAG), ao: pass(AO_FRAG) } : null;
+  if (LIGHT) { uniforms.tLight.value = lt[0].texture; uniforms.tAO.value = lt[2].texture; }
   const ndc = new THREE.Vector3();
   let checked = false;
   function lightOff() {
@@ -253,6 +310,7 @@ export function createPost(renderer) {
       const qw = Math.max(1, Math.round(rt.width / 4)), qh = Math.max(1, Math.round(rt.height / 4));
       for (const t of lt) t.setSize(qw, qh);
       lightU.uTexel.value.set(1 / qw, 1 / qh);
+      uniforms.uAOTexel.value.set(1 / qw, 1 / qh);
       lightU.uAspect.value.set(rt.width / rt.height, 1);
     }
     // texture cell ≈ 1.4 CSS px: visible as grain, too fine to read as pixels
@@ -276,9 +334,9 @@ export function createPost(renderer) {
     /** whether the light (top of the file) is drawn */
     get light() { return LIGHT; },
     /** the sun (or moon) for the light: dir (toward it, world), col (as it shines now), dusk / day 0..1, haze: m over
-     *  which the air takes up half the view (the fog's reach) */
-    setSun(dir, col, dusk, day, haze) {
-      sun.dir.copy(dir); sun.col.copy(col); sun.haze = haze;
+     *  which the air takes up half the view (the fog's reach), mist: 0..1 how thick the mist or fog is */
+    setSun(dir, col, dusk, day, haze, mist = 0) {
+      sun.dir.copy(dir); sun.col.copy(col); sun.haze = haze; sun.mist = mist;
       sun.k = Math.min(1, (col.r + col.g + col.b) / 2.4);
       sun.mie = mix3(0.1, 0.2, 0.42, day, dusk);
     },
@@ -311,8 +369,11 @@ export function createPost(renderer) {
         uniforms.uSunCol.value.copy(sun.col);
         uniforms.uMie.value = sun.mie * sun.k;
         uniforms.uHaze.value = sun.haze;
+        uniforms.uMist.value = (sun.mist || 0) * sun.k;
         uniforms.uRays.value = 0.4 * lightU.uSunOn.value;
         uniforms.uBloom.value = 0.3;
+        uniforms.uAO.value = 0.6;
+        renderer.setRenderTarget(lt[2]); renderer.render(passes.ao, postCam);
         renderer.setRenderTarget(lt[0]); renderer.render(passes.prep, postCam);
         lightU.tIn.value = lt[0].texture; renderer.setRenderTarget(lt[1]); renderer.render(passes.blurH, postCam);
         lightU.tIn.value = lt[1].texture; renderer.setRenderTarget(lt[0]); renderer.render(passes.finish, postCam);
@@ -329,4 +390,4 @@ export function createPost(renderer) {
 }
 
 /** the shaders' sources (tools/lens-test.mjs compiles them) */
-export const POST_SHADERS = { final: [VERT, FRAG], prep: [VERT, PREP_FRAG], blurH: [VERT, BLUR_H_FRAG], finish: [VERT, FINISH_FRAG] };
+export const POST_SHADERS = { ao: [VERT, AO_FRAG], final: [VERT, FRAG], prep: [VERT, PREP_FRAG], blurH: [VERT, BLUR_H_FRAG], finish: [VERT, FINISH_FRAG] };

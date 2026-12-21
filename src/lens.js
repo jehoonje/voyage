@@ -11,7 +11,9 @@
 // (the focus right on the ground), wider and duller where the light was spread. Around the moving bright spot lies
 // the drop's shadow, darker for the light it has taken. Under it a fine drizzle peels away from its underside and
 // is gone before it reaches the ground; stand with the sun behind you and a rainbow hangs in it, 42° from the point
-// opposite the sun, as a rainbow must. By night the moon makes a faint silver spot of its own.
+// opposite the sun, as a rainbow must. By night the moon makes a faint silver spot of its own. And at first light,
+// when the dew lies on the cracked clay, the dew goes home: beads of it lift off the bed and rise, slowly, up into the
+// drop, as if the lake were still gathering itself up out of its old bed, a little every morning (DEW).
 //
 // This file has the places and the optics, no three.js (the tests ask it anything); lensView.js draws them; world.js
 // shapes the bed into the land (shapeLens).
@@ -163,4 +165,11 @@ export function bowColour(a) {
   const p = band(40.6, 42.4, false); if (p) return [...p, 1];
   const s = band(50.3, 53.6, true); if (s) return [...s, 0.45];
   return [0, 0, 0, 0];
+}
+
+/** 0..1: how much of the dew is rising from the bed back into the drop at time of day t (first light: ~5–8 AM) */
+export const DEW = [0.2, 0.245, 0.3, 0.355];
+export function dewRise(t) {
+  t = ((t % 1) + 1) % 1;
+  return sstep(DEW[0], DEW[1], t) * (1 - sstep(DEW[2], DEW[3], t));
 }
