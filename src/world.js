@@ -2,6 +2,7 @@
 import { vnoise, fbm, clamp, mix, sstep } from './noise.js';
 import { shapeWonders, wonderPlace } from './wonders.js';
 import { shapeSwamp } from './swamp.js';
+import { shapeLens } from './lens.js';
 import { reefField, boulderField, reefDepth, REEF_AT } from './seaFields.js';
 
 export const WATER_LEVEL = 0;
@@ -116,6 +117,7 @@ function pitRamps(x, z, h) {
 
 const W = { h: 0, riv: false, lift: 0, salt: 0 };
 const SW = { h: 0, swamp: 0, marsh: 0 };
+const LB = { h: 0, bed: 0 };
 export function sample(x, z) {
   const c = fbm(x * 0.0011, z * 0.0011, 4); // continents
   let h = c * 62 + 6;
@@ -171,8 +173,9 @@ export function sample(x, z) {
   h = pitRamps(x, z, h);
   shapeWonders(x, z, h, rw, rw > 0.5, W); // the salt flat and the great falls (wonders.js)
   if (W.lift || W.salt) { SW.swamp = 0; SW.marsh = 0; } // (no swamp where a wonder has shaped the land)
+  shapeLens(x, z, W.h, LB); // a sky lens' dry bed (lens.js)
   return {
-    h: W.h,
+    h: LB.h,
     t, // temperature
     m, // moisture
     riv: W.riv,
@@ -183,6 +186,7 @@ export function sample(x, z) {
     marsh: SW.marsh, // 0..1 swamp country's low ground: mud and moss rather than sand
     deepen, // how much deeper the sea floor lies here than in 1.1.1 and before (m; < 0 where a rock stands up off it)
     seaRock: SEA.rock, // 0..1 bare rock on the sea floor (a reef's old coral rock, a ridge, a ledged wall): the ground shows rock
+    bed: LB.bed, // 0..1 the dry, cracked clay under a sky lens (lens.js)
   };
 }
 
@@ -281,6 +285,7 @@ const C = {
   fallMeadow: [0.68, 0.54, 0.29], fallFloor: [0.56, 0.38, 0.2], // autumn: straw-gold grass, a floor of fallen leaves
   leafFloor: [0.62, 0.26, 0.1], path: [0.5, 0.39, 0.27], // a walk's packed-earth path
   salt: [0.93, 0.93, 0.91], // the salt flat
+  bed: [0.7, 0.62, 0.52], // a sky lens' dry lake bed: pale cracked clay
   swamp: [0.25, 0.29, 0.15], mud: [0.27, 0.22, 0.14], // a swamp's dark moss, and the mud round its pools
 };
 
@@ -303,6 +308,7 @@ export function groundColor(s, x, z, o) {
     if (litter) g = mix(g, C.leafFloor[k], litter * fall * 0.75); // russet under the maples
     if (snowy) g = mix(g, C.snow[k], snowy);
     if (s.salt) g = mix(g, C.salt[k], s.salt); // the salt flat's white crust
+    if (s.bed) g = mix(g, C.bed[k], s.bed); // the clay a lake left when it fell into the sky (lens.js)
     g = mix(C.beach[k], g, sstep(1.4, 3, sh));
     if (s.marsh) g = mix(g, mix(C.mud[k], C.swamp[k], sstep(0.05, 0.5, s.h)), Math.max(s.swamp, s.marsh * (1 - sstep(2.2, 3.2, sh)))); // a swamp: moss, mud at the water (no sand)
     g = mix(g, C.deep[k], sstep(0, -14, sh));
@@ -316,7 +322,7 @@ export function splat(s, o, k) {
   const d = weights(s)[0], sh = s.lift ? s.h - s.lift : s.h;
   const sn = Math.max(peakSnow(s, d), sstep(0.15, 0.6, winterAt(s.x, s.z)) * sstep(1.6, 3, sh) * (1 - d), s.salt || 0); // (salt: white as snow)
   const rk = Math.max(sstep(30, 40, sh) * (1 - sn) * (1 - d), s.seaRock || 0);
-  const sd = clamp(Math.max(1 - sstep(1.4, 3, sh), d) * (1 - rk - sn) * (1 - Math.max(s.swamp || 0, s.marsh || 0)), 0, 1); // (a swamp's low ground is mud and moss, not sand)
+  const sd = clamp(Math.max(1 - sstep(1.4, 3, sh), d, (s.bed || 0) * 0.85) * (1 - rk - sn) * (1 - Math.max(s.swamp || 0, s.marsh || 0)), 0, 1); // (a swamp's low ground is mud and moss, not sand; a lens' bed is bare clay)
   o[k] = Math.max(0, 1 - sn - rk - sd);
   o[k + 1] = sd;
   o[k + 2] = rk;

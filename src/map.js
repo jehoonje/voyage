@@ -497,6 +497,20 @@ export function createMap(progress, getPlayer, extra = {}) {
       ctx.fillStyle = '#5bb4e8'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#f3f7fa'; ctx.stroke();
       if (zoom >= 0.6) pinLabel(tt('Great falls'), sx, sy + r + 12, '#2f6f9a');
     }
+    // the sky lenses (lens.js LENSES): the ones within 20 km of you, a round drop with the sun's glint on it over its dry bed
+    for (const L of (extra.getLenses ? extra.getLenses() : [])) {
+      const [sx, sy] = toScreen(L.x, L.z);
+      if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) continue;
+      const r = 7.5;
+      ctx.save();
+      ctx.beginPath(); ctx.ellipse(sx, sy + r * 0.9, r * 1.2, r * 0.38, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(178,158,132,.75)'; ctx.fill(); // (the bed)
+      const gr = ctx.createRadialGradient(sx - r * 0.35, sy - r * 0.4, r * 0.1, sx, sy, r);
+      gr.addColorStop(0, '#e9fbff'); gr.addColorStop(0.45, '#6cc4d8'); gr.addColorStop(1, '#1f6f88');
+      ctx.beginPath(); ctx.arc(sx, sy - r * 0.35, r, 0, Math.PI * 2); ctx.fillStyle = gr; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = '#f3f7fa'; ctx.stroke();
+      ctx.restore();
+      if (zoom >= 0.6) pinLabel(tt('Sky lens'), sx, sy + r + 13, '#1f6f88');
+    }
     // signs: small posts
     for (const sg of (extra.getSigns ? extra.getSigns() : [])) {
       const [sx, sy] = toScreen(sg.x, sg.z);

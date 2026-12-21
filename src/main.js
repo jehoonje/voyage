@@ -25,6 +25,8 @@ import { createWonders } from './wondersView.js';
 import { SALTS, FALLSES } from './wonders.js';
 const SALT_SHOW = 20000; // m: the map marks the salt flats and the great falls within this of you
 import { createWonderFlora } from './wonderFlora.js';
+import { createLenses } from './lensView.js';
+import { LENSES } from './lens.js';
 import { createSwampWater } from './swampView.js';
 import { SWAMP_MUD, SWAMP_WADE } from './swamp.js';
 import { createWading } from './wading.js';
@@ -148,7 +150,11 @@ addEventListener('orientationchange', () => setTimeout(resize, 250));
 if (window.visualViewport) visualViewport.addEventListener('resize', resize);
 resize();
 post = createPost(renderer);
-const draw = (now) => post.render(scene, camera, now / 1000, env.light.dusk, env.light.night, env.aurora);
+const draw = (now) => {
+  // the light in the air (post.js) goes by the sun, or the moon, as it shines now, and the haze's reach
+  post.setSun(env.skyUniforms.uDir.value, env.waterUniforms.uSunCol.value, env.light.dusk, env.light.day, scene.fog ? scene.fog.far * 0.85 : 150);
+  post.render(scene, camera, now / 1000, env.light.dusk, env.light.night, env.aurora);
+};
 // shaders built ahead of need: each downloaded model as it arrives, and every kind of tree and rock (see warm.js)
 const modelWarmer = createModelWarmer({ renderer, scene, camera, models, target: () => post.target });
 // and for one light more, so the lantern coming on in a mine (or a house's lamp) finds its shaders built
@@ -224,6 +230,8 @@ const grass = createGrass(scene);
 // ?autumn / ?winter: the season previews (an autumn and a winter region near the start; you begin in the one named)
 const seasons = createSeasons(scene, world, DEBUG.has('winter') ? 'winter' : DEBUG.has('autumn') ? 'autumn' : null); // the autumn walks, always
 const wonders = createWonders(scene, env, weather, { renderer, camera, hero: hero.root }); // the salt flat and the great falls
+const lenses = createLenses(scene, env); // the sky lenses: a lake hanging in the air as one great drop (lens.js)
+let lensBurnTold = false;
 const flora = createWonderFlora(scene, world, camera); // their plants: the falls' riverside wood, the salt flat's scrub, the swamps'
 const swampWater = createSwampWater(scene); // the swamps' murky pools (swamp.js), far out
 let mire = 1; // how much a swamp slows you on foot (1: not at all), eased in and out
@@ -368,6 +376,7 @@ const map = createMap(progress, () => P, {
   getMuseum: () => { const m = museumSite(); return m && { x: m.x, z: m.z, name: tt('Museum') }; }, // (museum.js)
   getSalts: () => SALTS.filter((sf) => Math.hypot(sf.x - P.x, sf.z - P.z) <= SALT_SHOW), // salt flats within 20 km of you (wonders.js)
   getFalls: () => FALLSES.filter((g) => Math.hypot(g.x - P.x, g.z - P.z) <= SALT_SHOW), // the great falls within 20 km of you (wonders.js)
+  getLenses: () => LENSES.filter((L) => Math.hypot(L.x - P.x, L.z - P.z) <= SALT_SHOW), // the sky lenses within 20 km of you (lens.js)
   getBeacons: () => beacons.mapList, // (lit beacons, their links, the land round them: beacons.js)
   getVisits: () => visitsToday,
   isFriend: (peerId) => { const a = friends.accountOf(peerId); return !!a && friends.relation(a) === 'friend'; },
@@ -442,7 +451,7 @@ function readLetter({ from = '', note = '', orig = '', sea = false, id = null, o
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt), onLetter: (o) => readLetter(o) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { beacons, museum, ocean, underwater, dive, seaLife, seaFlora, seaModels, seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { lenses, beacons, museum, ocean, underwater, dive, seaLife, seaFlora, seaModels, seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); diary.note('fish', tt(species)); },
@@ -2700,6 +2709,9 @@ function step(now) {
   const sky = weather.last = weather.update(dt, camera, bio, env.light, standY, indoors);
   env.follow(worldTime()); // one shared clock for every player
   env.update(dt, now, P.x, P.z, P.y, camera, bio, sky);
+  lenses.update(dt, now, camera, P.x, P.y, P.z);
+  post.setGlare(lenses.glare * 0.8);
+  if (lenses.glare > 0.6 && !lensBurnTold) { lensBurnTold = true; progress.toast('Sky lens', tt('The light gathers here'), tt('The lens brings the sun to a point: this is where the glass came from')); buzz('light'); }
   // the sea: the swell and its spray, then the look under it (after the sky has set its own fog), the floor's plants
   // and what lives there
   ocean.calm(raft.aboard || vehicles.riding ? P.x : null, P.z); // (a boat under you: the waves keep out of its deck)

@@ -10,6 +10,7 @@
 // pure functions of (x, z), so nothing needs to be worked out at start. wondersView.js draws the water, the sky's
 // reflection, the falls and the mist; this file has no three.js in it, so the tests can ask it anything.
 import { vnoise, sstep, mix } from './noise.js';
+import { lensClear, lensNear } from './lens.js';
 
 /* ------------------------------------------------------------------ salt flat */
 
@@ -401,6 +402,8 @@ export function shapeWonders(x, z, h, rw, riv, out) {
 /** 0..1: ground kept open round the falls (the rim, the pool's banks, the shore of the pool up top), so the falls
  *  can be seen and walked up to: the woods and the tall grass stand back from it */
 export function wonderClear(x, z) {
+  const lc = lensClear(x, z); // (a sky lens' dry bed: lens.js)
+  if (lc > 0) return lc;
   pick(x, z);
   const dx = x - F.x, dz = z - F.z;
   if (dx * dx + dz * dz > 330 * 330) return 0;
@@ -436,5 +439,5 @@ export function riverDist(x, z) {
 
 /** a wonder's own name for the ground here, or null */
 export function wonderPlace(x, z) {
-  return fallsNear(x, z, 80) > 0.5 ? 'Great falls' : null;
+  return fallsNear(x, z, 80) > 0.5 ? 'Great falls' : lensNear(x, z, 200) > 0.5 ? 'Sky lens' : null;
 }

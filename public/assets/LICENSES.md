@@ -248,3 +248,16 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
 - `textures/rock/cliff.jpg`, `textures/rock/cliff_n.jpg` — the rock texture and its relief (normal map) on the
   land's cliffs, the sea floor's rock and the cliff ledges: made for this game, procedurally (`tools/rock-texture.c`),
   no outside source.
+
+## The sky lenses and the light in the air (no asset files: methods, written for this game)
+
+Nothing was copied; these are the published methods the shaders follow.
+
+- `src/lensView.js` — the drop is traced analytically (Snell's law and the Fresnel equations, Schlick's
+  approximation with water's n = 1.333; Beer–Lambert absorption across the chord), the ball lens' focus
+  f = n·R / (2(n − 1)) and its caustic worked out per point of the ground; the rainbow in its drizzle at the
+  Descartes angles (42° and 51°, Alexander's dark band between). Textbook optics.
+- `src/post.js` — the haze's glow toward the sun: the **Henyey–Greenstein** phase function (Henyey & Greenstein,
+  1941). The light shafts: **screen-space volumetric light scattering**, after Kenny Mitchell, "Volumetric Light
+  Scattering as a Post-Process", *GPU Gems 3*, ch. 13 (NVIDIA, 2007; freely published). The blur's weights are a
+  plain Gaussian, linearly sampled. Written for this game; no code taken.

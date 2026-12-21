@@ -4,7 +4,19 @@
 // Under the sea (underwater.js: setUnder) it also takes the colour out with depth (reds first, then greens), lets the
 // bright bits bloom (a lure's glow, the sun's window overhead) and softens what is well before or beyond the diver
 // (depth of field, read from the scene's depth: the target carries a depth texture only while under).
+//
+// The light (Settings → Graphics: on but for Low): what light does in air on its way to the eye, from the depth of
+// each pixel and where the sun (or the moon) stands —
+//   · the air between you and the land scatters sunlight toward you, much more of it near the sun's direction
+//     (Henyey–Greenstein, g ≈ 0.75, as haze does): the far land glows golden toward a low sun, stays cool away from it;
+//   · light shafts: where the sky shows round the edges of trees, ridges and clouds near the sun, the lit air behind
+//     them streams out in rays (screen-space light scattering, Mitchell, GPU Gems 3 ch. 13: the occluded sky marched
+//     toward the sun's point with decay), and the dark between them is where shadow falls through the air;
+//   · bloom: the brightest light spills a little into its surroundings (the eye's own scatter), on a soft knee;
+//   · the dazzle of standing in a sky lens' burning spot.
+// It is worked at a quarter of the resolution (three small passes), then laid in before the grade.
 import * as THREE from 'three';
+import { Q } from './quality.js';
 
 const VERT = /* glsl */ `
 varying vec2 vUv;
@@ -16,6 +28,9 @@ uniform float uTime, uCell, uLevels, uDusk, uNight, uAurora;
 uniform float uUnder, uDepth, uNear, uFar, uFocus, uFogFar;
 uniform vec3 uTint, uUpView;
 uniform vec2 uTexel, uTan;
+uniform sampler2D tLight;
+uniform float uLightOn, uMie, uHaze, uGlare, uBloom, uRays;
+uniform vec3 uSunView, uSunCol;
 varying vec2 vUv;
 float viewZ(float d){ float z = d * 2. - 1.; return 2. * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }
 vec3 underSea(vec3 c){
@@ -60,9 +75,29 @@ float bayer4(vec2 p){
   float m2b = b == 0. ? 0. : b == 1. ? 2. : b == 2. ? 3. : 1.;
   return (m2a * 4. + m2b) / 16.;
 }
+// the light in the air (see the top of the file)
+vec3 airLight(vec3 c){
+  float d = texture2D(tDepth, vUv).x;
+  float z = viewZ(d);
+  vec3 ray = normalize(vec3((vUv * 2. - 1.) * uTan, -1.));
+  float mu = dot(ray, uSunView);
+  // Henyey–Greenstein, normalised to 1 straight at the sun
+  const float g = .75;
+  float hg = pow((1. - g) * (1. - g) / (1. + g * g - 2. * g * mu), 1.5);
+  float sky = step(.99995, d);
+  float air = (1. - exp(-z / max(uHaze, 1.))) * (1. - sky);
+  c += uSunCol * hg * air * uMie;
+  // light shafts and bloom, from the quarter-size passes
+  vec4 L = texture2D(tLight, vUv);
+  c += uSunCol * L.a * uRays;
+  c += L.rgb * uBloom;
+  return c;
+}
 void main(){
   vec3 c = texture2D(tDiffuse, vUv).rgb;
+  if (uLightOn > .5 && uUnder < .5) c = airLight(c);
   if (uUnder > .5) c = underSea(c);
+  c = mix(c, vec3(1., .97, .9), uGlare * .55); // the dazzle of a lens' burning spot
   float l = dot(c, vec3(.299, .587, .114));
 
   // split toning: violet / teal shadows, warm highlights (stronger at dusk)
@@ -95,23 +130,80 @@ void main(){
   gl_FragColor = vec4(c, 1.);
 }`;
 
+/* the light's quarter-size passes */
+const PREP_FRAG = /* glsl */ `
+uniform sampler2D tDiffuse, tDepth;
+uniform vec2 uSunUV, uAspect;
+uniform float uSunOn;
+varying vec2 vUv;
+void main(){
+  vec3 c = texture2D(tDiffuse, vUv).rgb;
+  float l = dot(c, vec3(.299, .587, .114));
+  float w = smoothstep(.6, .97, l);
+  // the sky showing near the sun: what the shafts are made of
+  float sky = step(.99995, texture2D(tDepth, vUv).x);
+  vec2 q = (vUv - uSunUV) * uAspect;
+  float near = exp(-dot(q, q) * 7.);
+  gl_FragColor = vec4(c * w * w, sky * near * uSunOn * (.35 + .65 * smoothstep(.45, .95, l)));
+}`;
+const BLUR_H_FRAG = /* glsl */ `
+uniform sampler2D tIn; uniform vec2 uTexel;
+varying vec2 vUv;
+void main(){
+  vec3 s = texture2D(tIn, vUv).rgb * .227;
+  s += (texture2D(tIn, vUv + vec2(uTexel.x * 1.38, 0.)).rgb + texture2D(tIn, vUv - vec2(uTexel.x * 1.38, 0.)).rgb) * .316;
+  s += (texture2D(tIn, vUv + vec2(uTexel.x * 3.23, 0.)).rgb + texture2D(tIn, vUv - vec2(uTexel.x * 3.23, 0.)).rgb) * .07;
+  gl_FragColor = vec4(s, texture2D(tIn, vUv).a);
+}`;
+const FINISH_FRAG = /* glsl */ `
+uniform sampler2D tIn; uniform vec2 uTexel, uSunUV;
+uniform float uSamples;
+varying vec2 vUv;
+void main(){
+  vec3 s = texture2D(tIn, vUv).rgb * .227;
+  s += (texture2D(tIn, vUv + vec2(0., uTexel.y * 1.38)).rgb + texture2D(tIn, vUv - vec2(0., uTexel.y * 1.38)).rgb) * .316;
+  s += (texture2D(tIn, vUv + vec2(0., uTexel.y * 3.23)).rgb + texture2D(tIn, vUv - vec2(0., uTexel.y * 3.23)).rgb) * .07;
+  // the shafts: march toward the sun's point, gathering the sky that shows, each step fainter
+  vec2 dlt = (vUv - uSunUV) * (.92 / uSamples);
+  vec2 p = vUv; float acc = 0., dec = 1.;
+  float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+  p -= dlt * jit;
+  for (int i = 0; i < 28; i++) {
+    if (float(i) >= uSamples) break;
+    p -= dlt;
+    acc += texture2D(tIn, p).a * dec;
+    dec *= .955;
+  }
+  gl_FragColor = vec4(s, acc / uSamples * 2.2);
+}`;
+
+// day → dusk → (a, b, c): a by night, b by day, c in a low sun
+const mix3 = (a, b, c, day, dusk) => (a + (b - a) * day) + (c - (a + (b - a) * day)) * dusk;
+
 export function createPost(renderer) {
   const size = new THREE.Vector2();
   const rt = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: true });
   const SAMPLES = renderer.getPixelRatio() < 2 ? 4 : 2;
   rt.samples = SAMPLES; // MSAA inside the target (the canvas' own AA is bypassed)
+  // the light (top of the file): on unless the graphics are set Low, or ?light=0. It needs the scene's depth, which
+  // the target then always carries (MSAA kept: three resolves the depth too)
+  const LIGHT = Q.light > 0 && !(typeof location !== 'undefined' && /[?&]light=0/.test(location.search));
+  if (LIGHT) rt.depthTexture = new THREE.DepthTexture(1, 1);
   const uniforms = {
     tDiffuse: { value: rt.texture }, uTime: { value: 0 }, uCell: { value: 1 },
     uLevels: { value: 30 }, uDusk: { value: 0 }, uNight: { value: 0 }, uAurora: { value: 0 },
     tDepth: { value: null }, uUnder: { value: 0 }, uDepth: { value: 0 }, uNear: { value: 0.1 }, uFar: { value: 1000 }, uFocus: { value: 6 },
     uTint: { value: new THREE.Color(0x0b3a46) }, uTexel: { value: new THREE.Vector2(1, 1) },
     uFogFar: { value: 50 }, uUpView: { value: new THREE.Vector3(0, 1, 0) }, uTan: { value: new THREE.Vector2(1, 1) },
+    tLight: { value: null }, uLightOn: { value: LIGHT ? 1 : 0 }, uMie: { value: 0 }, uHaze: { value: 150 }, uGlare: { value: 0 },
+    uBloom: { value: 0 }, uRays: { value: 0 }, uSunView: { value: new THREE.Vector3(0, 0, -1) }, uSunCol: { value: new THREE.Color() },
   };
+  if (LIGHT) uniforms.tDepth.value = rt.depthTexture;
   // under the sea the target carries a depth texture (for the depth of field), without MSAA (the plain, sure way);
   // back up, it goes as it was. A change re-makes the target once.
   let deep = false;
   function setDeep(on) {
-    if (on === deep) return;
+    if (LIGHT || on === deep) return; // (with the light on the target has its depth all the time)
     deep = on;
     rt.dispose();
     if (on) { rt.depthTexture = new THREE.DepthTexture(rt.width, rt.height); rt.samples = 0; }
@@ -127,12 +219,35 @@ export function createPost(renderer) {
   postScene.add(quad);
   const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
+  // the light's passes, at a quarter of the size
+  const lt = LIGHT ? [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })) : null;
+  const sun = { uv: new THREE.Vector2(0.5, 0.5), on: 0, dir: new THREE.Vector3(0, 1, 0), col: new THREE.Color(), k: 0, mie: 0, haze: 150 };
+  const lightU = {
+    tDiffuse: { value: rt.texture }, tDepth: { value: rt.depthTexture }, tIn: { value: null },
+    uSunUV: { value: sun.uv }, uSunOn: { value: 0 }, uAspect: { value: new THREE.Vector2(1, 1) }, uTexel: { value: new THREE.Vector2(1, 1) },
+    uSamples: { value: matchMedia('(pointer: coarse)').matches ? 16 : 28 },
+  };
+  const pass = (frag) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: lightU, vertexShader: VERT, fragmentShader: frag, depthTest: false, depthWrite: false }));
+    m.frustumCulled = false; const sc = new THREE.Scene(); sc.add(m); return sc;
+  };
+  const passes = LIGHT ? { prep: pass(PREP_FRAG), blurH: pass(BLUR_H_FRAG), finish: pass(FINISH_FRAG) } : null;
+  if (LIGHT) uniforms.tLight.value = lt[0].texture;
+  const ndc = new THREE.Vector3();
+
   let scale = 1; // the scene is drawn at this share of the screen's resolution, then scaled up (main.js lowers it
                  // a little only while frames are running slow)
   function resize() {
     renderer.getDrawingBufferSize(size);
     rt.setSize(Math.max(1, Math.round(size.x * scale)), Math.max(1, Math.round(size.y * scale)));
     uniforms.uTexel.value.set(1 / rt.width, 1 / rt.height);
+    if (rt.depthTexture) { rt.depthTexture.image.width = rt.width; rt.depthTexture.image.height = rt.height; }
+    if (lt) {
+      const qw = Math.max(1, Math.round(rt.width / 4)), qh = Math.max(1, Math.round(rt.height / 4));
+      for (const t of lt) t.setSize(qw, qh);
+      lightU.uTexel.value.set(1 / qw, 1 / qh);
+      lightU.uAspect.value.set(rt.width / rt.height, 1);
+    }
     // texture cell ≈ 1.4 CSS px: visible as grain, too fine to read as pixels
     uniforms.uCell.value = Math.max(1, renderer.getPixelRatio() * 0.8);
   }
@@ -151,6 +266,17 @@ export function createPost(renderer) {
       if (fogFar) uniforms.uFogFar.value = fogFar;
       setDeep(k > 0.5);
     },
+    /** whether the light (top of the file) is drawn */
+    get light() { return LIGHT; },
+    /** the sun (or moon) for the light: dir (toward it, world), col (as it shines now), dusk / day 0..1, haze: m over
+     *  which the air takes up half the view (the fog's reach) */
+    setSun(dir, col, dusk, day, haze) {
+      sun.dir.copy(dir); sun.col.copy(col); sun.haze = haze;
+      sun.k = Math.min(1, (col.r + col.g + col.b) / 2.4);
+      sun.mie = mix3(0.1, 0.2, 0.42, day, dusk);
+    },
+    /** 0..1: standing in a lens' burning spot */
+    setGlare(k) { uniforms.uGlare.value = k; },
     /** dusk 0..1, night 0..1 drive the grade */
     render(scene, camera, time, dusk, night, aurora = 0) {
       uniforms.uTime.value = time;
@@ -165,8 +291,30 @@ export function createPost(renderer) {
       }
       renderer.setRenderTarget(rt);
       renderer.render(scene, camera);
+      if (LIGHT && uniforms.uUnder.value < 0.5) {
+        // where the sun stands on the screen (the camera's matrices are this frame's now)
+        const ty = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+        uniforms.uTan.value.set(ty * camera.aspect, ty);
+        uniforms.uSunView.value.copy(sun.dir).transformDirection(camera.matrixWorldInverse);
+        ndc.copy(camera.position).addScaledVector(sun.dir, 1000).project(camera);
+        const front = uniforms.uSunView.value.z < 0 ? 1 : 0;
+        sun.uv.set(ndc.x * 0.5 + 0.5, ndc.y * 0.5 + 0.5);
+        const off = Math.max(Math.abs(ndc.x), Math.abs(ndc.y));
+        lightU.uSunOn.value = front * (1 - Math.min(1, Math.max(0, (off - 1.1) / 0.6))) * sun.k;
+        uniforms.uSunCol.value.copy(sun.col);
+        uniforms.uMie.value = sun.mie * sun.k;
+        uniforms.uHaze.value = sun.haze;
+        uniforms.uRays.value = 0.4 * lightU.uSunOn.value;
+        uniforms.uBloom.value = 0.45;
+        renderer.setRenderTarget(lt[0]); renderer.render(passes.prep, postCam);
+        lightU.tIn.value = lt[0].texture; renderer.setRenderTarget(lt[1]); renderer.render(passes.blurH, postCam);
+        lightU.tIn.value = lt[1].texture; renderer.setRenderTarget(lt[0]); renderer.render(passes.finish, postCam);
+      }
       renderer.setRenderTarget(null);
       renderer.render(postScene, postCam);
     },
   };
 }
+
+/** the shaders' sources (tools/lens-test.mjs compiles them) */
+export const POST_SHADERS = { final: [VERT, FRAG], prep: [VERT, PREP_FRAG], blurH: [VERT, BLUR_H_FRAG], finish: [VERT, FINISH_FRAG] };
