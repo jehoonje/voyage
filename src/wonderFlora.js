@@ -266,7 +266,7 @@ export function createWonderFlora(scene, world, camera) {
       if (swampy) { if (files.swamp === 'idle') load('swamp'); swampCells(px, pz); }
       if (nb) {
         if (files.blossom === 'idle') load('blossom');
-        layCells(bloomCells, BLOOM_CELL, BLOOM_REACH, planBloomCell, px, pz, 2); // (the flowers close round you first; ~2 ms a cell)
+        layCells(bloomCells, BLOOM_CELL, BLOOM_REACH, planBloomCell, px, pz, 1); // (the flowers close round you first; ~2.5 ms a cell)
         layCells(bigCells, BLOSSOM_CELL, BLOSSOM_REACH, planBlossomCell, px, pz, 2);
       }
       group.visible = true;

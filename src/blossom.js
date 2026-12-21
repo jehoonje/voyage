@@ -237,6 +237,21 @@ export function flowerDrifts(x, z) {
   return c;
 }
 /** 0..1: how thick the wildflowers grow here (open meadow most; thinner in the groves' shade) */
+/** where the wildflowers stand (0..1): close-set drifts with a soft rim, and nothing at all between them (seen from
+ *  above, a lone flower card is a thin cross; massed, they read as a carpet). Thicker by the water's edge is the
+ *  planner's business (wonderFloraPlan.js); fewer in the groves' shade. */
+export function flowerPatch(x, z) {
+  const n = vnoise(x * 0.045 - 13, z * 0.045 + 21) * 0.5 + 0.5 + vnoise(x * 0.16 + 2, z * 0.16 - 5) * 0.07;
+  return sstep(0.5, 0.58, n + 0.06 * (flowerThick(x, z) - 0.6) - 0.08 * groveAt(x, z));
+}
+
+/** where the spring grass grows long (0..1): tussocks massed in their own patches, the short sward between them bare
+ *  ground (grass.js), and none in the flower drifts */
+export function swardAt(x, z) {
+  const n = vnoise(x * 0.085 + 5, z * 0.085 - 8) * 0.5 + 0.5 + vnoise(x * 0.3 - 1, z * 0.3 + 3) * 0.06;
+  return sstep(0.47, 0.52, n) * (1 - flowerPatch(x, z));
+}
+
 export function flowerThick(x, z) {
   return (0.5 + 0.5 * sstep(-0.1, 0.4, vnoise(x * 0.01 - 4, z * 0.01 + 6))) * (1 - 0.5 * groveAt(x, z));
 }

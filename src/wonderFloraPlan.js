@@ -21,7 +21,7 @@ import { hash2, vnoise, sstep } from './noise.js';
 import { sample, biome } from './world.js';
 import { FALLS, SALT as SALT0, FLORA_R, floraGround, riverDist, fallsDist, fallsWater, wonderClear, saltAt, saltD } from './wonders.js';
 import { swampField, SWAMP_WATER } from './swamp.js';
-import { blossomField, blossomTree, TREE_CELL, avenueAt, pathHere, avenueDist, trailDist, AVENUE, AVE_STEP, AVE_ROW, groveAt, shrubAt, FLOWERS, flowerWeights, flowerThick, petalsAt, pondEdge, PONDS } from './blossom.js';
+import { blossomField, blossomTree, TREE_CELL, avenueAt, pathHere, avenueDist, trailDist, AVENUE, AVE_STEP, AVE_ROW, groveAt, shrubAt, FLOWERS, flowerWeights, flowerPatch, petalsAt, pondEdge, PONDS } from './blossom.js';
 
 /** each kind: its file part name (wonder-flora.glb), its height in the file (m), a scale range, a trunk radius
  *  (solid for the walker, 0: you walk through it), how far off it is still drawn (m), and a tint on its leaves */
@@ -271,7 +271,7 @@ export function planBloomCell(ci, cj) {
   }
   const nearPond = PONDS.some((p) => Math.abs(p[0] - (x0 + 16)) < p[2] + 40 && Math.abs(p[1] - (z0 + 16)) < p[2] + 40);
   const w = new Array(FLOWERS.length).fill(0);
-  const step = 1.2, n = Math.round(BLOOM_CELL / step);
+  const step = 0.85, n = Math.round(BLOOM_CELL / step); // (close-set: in the drifts a carpet, between them nothing)
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const gx = ci * n + i, gz = cj * n + j;
     const x = x0 + (i + hash2(gx * 3 + 1, gz * 7 - 3)) * (BLOOM_CELL / n), z = z0 + (j + hash2(gx * 5 - 6, gz * 11 + 2)) * (BLOOM_CELL / n);
@@ -290,7 +290,7 @@ export function planBloomCell(ci, cj) {
     const pe = nearPond ? pondEdge(x, z) : Infinity;
     const wet = Math.max(1 - sstep(0.4, 2.2, h), 1 - sstep(0.3, 3.2, pe)); // the water's edge
     if (h < 0.15 && pe > 0.6) continue; // (the open shore, not a pond's own edge)
-    if (r > (0.9 * flowerThick(x, z) + 0.5 * wet) * sstep(0.3, 0.7, f)) continue;
+    if (r > Math.min(0.95, flowerPatch(x, z) + 0.8 * wet * wet) * sstep(0.3, 0.7, f)) continue;
     if (pathHere(x, z) > 0.05) continue;
     const sl = Math.max(Math.abs(h10 - h00), Math.abs(h01 - h00), Math.abs(h11 - h10)) / G;
     if (sl > 0.55) continue; // too steep

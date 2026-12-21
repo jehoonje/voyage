@@ -2,7 +2,7 @@
 import { vnoise, fbm, clamp, mix, sstep } from './noise.js';
 import { shapeWonders, wonderPlace } from './wonders.js';
 import { shapeSwamp } from './swamp.js';
-import { blossomField, shapeBlossom, carvePonds, blossomPlace, petalsAt, flowerDrifts, flowerThick, pathHere } from './blossom.js';
+import { blossomField, shapeBlossom, carvePonds, blossomPlace, petalsAt, flowerDrifts, flowerPatch, swardAt, pathHere } from './blossom.js';
 import { reefField, boulderField, reefDepth, REEF_AT } from './seaFields.js';
 
 export const WATER_LEVEL = 0;
@@ -294,7 +294,7 @@ const C = {
   swamp: [0.25, 0.29, 0.15], mud: [0.27, 0.22, 0.14], // a swamp's dark moss, and the mud round its pools
   // the blossom hills: fresh spring grass, the colours of the wildflower drifts, petals, pale warm stone up high
   spring: [0.6, 0.74, 0.36], spring2: [0.7, 0.8, 0.42], petal: [0.95, 0.8, 0.86], stone: [0.68, 0.64, 0.58],
-  fPink: [0.88, 0.56, 0.7], fWhite: [0.92, 0.92, 0.86], fBlue: [0.52, 0.52, 0.86], fRed: [0.9, 0.5, 0.32], bank: [0.3, 0.38, 0.17],
+  fPink: [0.88, 0.56, 0.7], fWhite: [0.92, 0.92, 0.86], fBlue: [0.52, 0.52, 0.86], fRed: [0.9, 0.5, 0.32], bank: [0.3, 0.38, 0.17], sward: [0.36, 0.52, 0.16],
 };
 
 export function groundColor(s, x, z, o) {
@@ -306,9 +306,9 @@ export function groundColor(s, x, z, o) {
   const snowy = winterAt(x, z) * (1 - d) * sstep(1.6, 3, sh);
   // the blossom hills (blossom.js): the spring meadow, its wildflower drifts, petals under the cherries, the avenue
   const bl = s.bloom ? s.bloom * sstep(0.5, 2.2, sh) * (1 - sstep(28, 40, sh)) : 0;
-  let fd = null, ft = 0, pet = 0, ap = 0, sv = 0;
+  let fd = null, ft = 0, pet = 0, ap = 0, sv = 0, sw = 0;
   if (bl > 0.01) {
-    fd = flowerDrifts(x, z); ft = flowerThick(x, z) * 0.32; pet = petalsAt(x, z) * 0.75; ap = pathHere(x, z);
+    fd = flowerDrifts(x, z); ft = flowerPatch(x, z) * 0.22; pet = petalsAt(x, z) * 0.75; ap = pathHere(x, z); sw = swardAt(x, z) * 0.85;
     sv = vnoise(x * 0.05 + 4, z * 0.05 - 2) * 0.5 + 0.5;
   }
   for (let k = 0; k < 3; k++) {
@@ -327,6 +327,7 @@ export function groundColor(s, x, z, o) {
     if (s.marsh) g = mix(g, mix(C.mud[k], C.swamp[k], sstep(0.05, 0.5, s.h)), Math.max(s.swamp, s.marsh * (1 - sstep(2.2, 3.2, sh)))); // a swamp: moss, mud at the water (no sand)
     if (fd) {
       let sp = mix(C.spring[k], C.spring2[k], sv);
+      sp = mix(sp, C.sward[k], sw); // (under the long grass, its own deeper green: the tufts read as one mass)
       sp = mix(sp, C.fPink[k], fd[0] * ft); sp = mix(sp, C.fWhite[k], fd[1] * ft); sp = mix(sp, C.fBlue[k], fd[2] * ft * 0.8); sp = mix(sp, C.fRed[k], fd[3] * ft * 0.6);
       sp = mix(sp, C.petal[k], pet);
       if (ap) sp = mix(sp, mix(C.path[k], C.petal[k], 0.25), ap * 0.92);

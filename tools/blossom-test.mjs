@@ -10,7 +10,8 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { BLOSSOM, blossomField, blossomNear, blossomPlace, avenueAt, avenueDist, avenuePath, pathHere, AVENUE, TRAILS, wayAt, PONDS, pondEdge, petalsAt, blossomTree, treeKindAt, shrubAt, flowerWeights, FLOWERS, TREE_CELL } from '../src/blossom.js';
+import { BLOSSOM, blossomField, blossomNear, blossomPlace, avenueAt, avenueDist, avenuePath, pathHere, AVENUE, TRAILS, wayAt, PONDS, pondEdge, petalsAt, blossomTree, treeKindAt, shrubAt, flowerWeights, FLOWERS, TREE_CELL, flowerPatch, swardAt } from '../src/blossom.js';
+import { hash2 } from '../src/noise.js';
 import { sample, biome, groundColor, splat, seasonPlace } from '../src/world.js';
 import { SALTS } from '../src/wonders.js';
 import { zonesNear } from '../src/zones.js';
@@ -62,6 +63,21 @@ ok('outside it nothing changes', blossomField(0, 0) === 0 && blossomField(BLOSSO
   ok('its name: the cherry blossom avenue', blossomPlace(x, z) === 'Cherry blossom avenue' && seasonPlace(x, z) === 'Cherry blossom avenue');
 }
 
+/* ---------------- massed, not scattered (seen from above a lone card is a thin cross) ---------------- */
+{
+  let n = 0, fp = 0, sw = 0, both = 0, rim = 0;
+  for (let i = 0; i < 6000; i++) {
+    const x = BLOSSOM.x + (hash2(i, 3) - 0.5) * 3000, z = BLOSSOM.z + (hash2(i, 7) - 0.5) * 3000;
+    if (blossomField(x, z) < 0.6) continue;
+    n++; const f = flowerPatch(x, z), g = swardAt(x, z);
+    fp += f > 0.5; sw += g > 0.5; both += f > 0.5 && g > 0.5; rim += f > 0.05 && f < 0.95;
+  }
+  ok('wildflowers in drifts: 25-55% of the hills, with a narrow rim', fp / n > 0.25 && fp / n < 0.55 && rim / n < 0.15, `${(fp / n).toFixed(2)} rim ${(rim / n).toFixed(2)}`);
+  ok('long grass in its own patches, never in a drift', sw / n > 0.15 && sw / n < 0.5 && both === 0, `${(sw / n).toFixed(2)}`);
+  const gs = fs.readFileSync(path.join(ROOT, 'src/grass.js'), 'utf8');
+  ok('grass.js: tufts and flower cards only in their patches there, and a flat carpet of blooms over the drifts', /swardAt\(x, z\)\) return 0/.test(gs) && /0\.9 \* flowerPatch\(x, z\)\) return 0/.test(gs) && /function makeCarpet/.test(gs) && /flatCard\(1\.25\)/.test(gs));
+}
+
 /* ---------------- the ground ---------------- */
 {
   // a stretch of open meadow, and a tree's foot
@@ -71,7 +87,7 @@ ok('outside it nothing changes', blossomField(0, 0) === 0 && blossomField(BLOSSO
     const s = sample(x, z);
     if (s.h < 3 || biome(s) !== 'meadow') continue;
     if (!tree) { const t = blossomTree(Math.floor(x / TREE_CELL), Math.floor(z / TREE_CELL)); if (t && /^cherry[ABC]$/.test(t.kind) && sample(t.x, t.z).h > 3) tree = t; }
-    if (!meadow && petalsAt(x, z) === 0 && avenueDist(x, z) > 20) meadow = [x, z];
+    if (!meadow && petalsAt(x, z) === 0 && flowerPatch(x, z) === 0 && avenueDist(x, z) > 20) meadow = [x, z];
   }
   const g = groundColor(sample(...meadow), ...meadow, [0, 0, 0]);
   ok('the meadow is fresh spring green', g[1] > g[0] && g[1] > g[2] && g[1] > 0.5, g.map((v) => v.toFixed(2)).join(' '));

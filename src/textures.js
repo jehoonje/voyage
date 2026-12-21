@@ -328,6 +328,30 @@ export function fallenLeaves() {
   return c;
 }
 
+/** the blossom hills' wildflower carpet seen from above (grass.js): a drift of small pastel blooms over a few leaves,
+ *  pink, white, cream, lilac and apricot, thinning toward the card's edge so the cards don't show as squares */
+export function flowerHeads() {
+  const [c, ctx] = canvas(256, 256);
+  seed(57);
+  const at = () => { const a = rnd() * 6.283, d = between(0, 112) * Math.min(1, 0.45 + Math.hypot(between(-1, 1), between(-1, 1)) * 0.45); return [128 + Math.cos(a) * d, 128 + Math.sin(a) * d]; };
+  for (let i = 0; i < 60; i++) { const [x, y] = at(); leaf(ctx, x, y, between(10, 18), between(4, 7), rnd() * 6.283, hsl(between(80, 100), between(40, 55), between(38, 50)), hsl(90, 40, 30, 0.6)); }
+  const tones = [[335, 72, 80], [345, 65, 86], [330, 55, 74], [0, 0, 97], [50, 40, 94], [285, 45, 82]];
+  for (let i = 0; i < 95; i++) {
+    const [x, y] = at(), [h, sa, l] = tones[Math.floor(rnd() * tones.length)], r = between(6, 11), n = 5 + Math.floor(rnd() * 3), a0 = rnd() * 6.283;
+    ctx.fillStyle = hsl(h + between(-6, 6), sa, l + between(-4, 3));
+    for (let k = 0; k < n; k++) { const a = a0 + (k / n) * 6.283; ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.55, r * 0.55, r * 0.34, a, 0, 6.283); ctx.fill(); }
+    ctx.fillStyle = hsl(between(42, 52), 85, 62); ctx.beginPath(); ctx.arc(x, y, r * 0.22, 0, 6.283); ctx.fill();
+  }
+  // the clear pixels take a soft leaf green (a canvas keeps them black, and seen from afar, its smaller mipmaps
+  // would muddy every bloom toward brown): handed over as raw pixels, so that colour survives
+  const im = ctx.getImageData(0, 0, 256, 256), d = im.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const a = d[i + 3] / 255;
+    if (a < 1) { d[i] = d[i] * a + 150 * (1 - a); d[i + 1] = d[i + 1] * a + 180 * (1 - a); d[i + 2] = d[i + 2] * a + 110 * (1 - a); }
+  }
+  return im;
+}
+
 let cache = null;
 /** all textures, painted once */
 export function natureTextures() {
