@@ -469,7 +469,10 @@ function wearGrapple(on) {
 }
 const FIST = [0, -0.06, 0];
 const grapple = createGrapple({ scene, P, world, fx, sfx, buzz,
-  canUse: () => wornNow() && grappleOwned() && !museum.inside, // (not in the museum's hall)
+  canUse: () => wornNow() && grappleOwned() && !museum.inside && !mines.inside() && !indoorsNow(), // (not in the museum's hall, a mine, a house's room or an igloo)
+  // no tree hooked through a wall or a roof, and the wire draws you in only as far as the walls let it (physics.js)
+  lineBlocked: (ax, ay, az, bx, by, bz) => physics.lineBlocked(ax, ay, az, bx, by, bz),
+  moveTo: (x, y, z) => physics.moveTo(P, x, y, z),
   // the line leaves the right fist (the one it is thrown with, and the upper one on the rope); on the wire it runs on
   // through the left fist below it. The fist: 6 cm down the hand from the wrist (as tools/grapple.blend.py has it)
   hands: (top, low) => { if (!hero.root.visible) return false; hero.point('handR', FIST, top); hero.point('handL', FIST, low); return true; },

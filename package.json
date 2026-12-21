@@ -40,7 +40,7 @@
     "test:glide": "node tools/glide-bump-test.mjs",
     "test:friendask": "node tools/friend-ask-test.mjs",
     "test:tourbits": "node tools/tour-bits-test.mjs",
-    "test:grapple": "node tools/grapple-test.mjs",
+    "test:grapple": "node tools/grapple-test.mjs && node tools/grapple-walls-test.mjs",
     "test:falls": "node tools/falls-test.mjs",
     "test:admin": "node tools/admin-test.mjs",
     "test:map": "node tools/map-zoom-test.mjs",

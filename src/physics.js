@@ -6,6 +6,7 @@ import { sample } from './world.js';
 export const WALK = 2.3, RUN = 4.8;
 export const SWIM_DEPTH = -1.15, SWIM_Y = -1.1;
 const G = 26, RADIUS = 0.35, JUMP_V = 9.5, HEAD = 1.72; // (the top of the head, over the feet)
+const SUB = 0.22; // m: the longest step taken between two looks at the walls
 const RATE = { ground: 9, brake: 12, air: 1.6, water: 3, flung: 0.35 }; // how fast velocity follows input (1/s)
 const SLIDE_FROM = 1.15; // grade (rise/run) where the ground starts pushing you down (~49°)
 const STICK = 0.6; // stay glued to downhill ground within this gap
@@ -32,6 +33,7 @@ export function createPhysics(world, fires) {
   let ceilings = null; // (x, z) => the underside of a roof over here (world y), or Infinity
   let roofs = null; // (x, z) => the roofs over here as slabs: [{ under, top }] (world y)
   let indoors = null; // () => the walls of a room you are inside (and nothing of the world outside), or null
+  let held = null; // statics() looked up once for the short steps of one move (they don't move in a frame)
 
   /**
    * Hulls are low: a walker or swimmer is pushed off them from any height, and
@@ -55,7 +57,7 @@ export function createPhysics(world, fires) {
     if (room) { solids.length = 0; for (const s of room) solids.push(s); } else {
       world.solidsNear(P.x, P.z, solids);
       for (const f of fires.colliders()) solids.push(f);
-      if (statics) for (const s of statics()) if (Math.abs(s.x - P.x) < 4 + s.r && Math.abs(s.z - P.z) < 4 + s.r) solids.push(s); // (a big rock: its middle may be well off)
+      if (statics) for (const s of (held || statics())) if (Math.abs(s.x - P.x) < 4 + s.r && Math.abs(s.z - P.z) < 4 + s.r) solids.push(s); // (a big rock: its middle may be well off)
     }
     let support = -Infinity;
     for (const s of solids) {
@@ -87,6 +89,57 @@ export function createPhysics(world, fires) {
     setRoofs(fn) { roofs = fn; },
     /** a room of its own (the cabin's): a function returning its walls while you are in it, else null — the world outside is skipped */
     setIndoors(fn) { indoors = fn; },
+    /**
+     * Something built in the way of the straight line from (ax, ay, az) to (bx, by, bz)? A wall's circle (a mine's,
+     * the museum's, a home's, a tent...) the line crosses below its top, a roof's slab it passes through, or — from
+     * under a roof — a way out through the roof. (The grapple's wire: no hooking a tree through a wall.)
+     */
+    lineBlocked(ax, ay, az, bx, by, bz) {
+      if (indoors && indoors()) return true; // (in a room: nothing outside it to hook)
+      const dx = bx - ax, dz = bz - az, dy = by - ay, a = dx * dx + dz * dz;
+      if (statics) {
+        const x0 = Math.min(ax, bx), x1 = Math.max(ax, bx), z0 = Math.min(az, bz), z1 = Math.max(az, bz);
+        for (const s of statics()) {
+          if (s.x + s.r < x0 || s.x - s.r > x1 || s.z + s.r < z0 || s.z - s.r > z1) continue;
+          // where the line (flat) is inside the circle: t0..t1 along it
+          const fx = ax - s.x, fz = az - s.z, b = 2 * (fx * dx + fz * dz), c = fx * fx + fz * fz - s.r * s.r;
+          if (a < 1e-9) { if (c < 0 && Math.min(ay, by) < s.top) return true; continue; }
+          const disc = b * b - 4 * a * c;
+          if (disc < 0) continue;
+          const q = Math.sqrt(disc), t0 = Math.max(0, (-b - q) / (2 * a)), t1 = Math.min(1, (-b + q) / (2 * a));
+          if (t0 > t1) continue;
+          if (Math.min(ay + dy * t0, ay + dy * t1) < s.top) return true; // below its top there: through the wall
+        }
+      }
+      if (ceilings || roofs) {
+        const len = Math.hypot(dx, dy, dz), n = Math.max(2, Math.min(160, Math.ceil(len / 0.5)));
+        const cA = ceilings ? ceilings(ax, az) : Infinity, under = cA < Infinity && ay < cA;
+        for (let k = 1; k < n; k++) {
+          const f = k / n, x = ax + dx * f, y = ay + dy * f, z = az + dz * f;
+          if (under && ceilings) { const c = ceilings(x, z); if (c < Infinity && y > c) return true; } // up through the roof over you
+          if (roofs) for (const r of roofs(x, z)) if (y > r.under && y < r.top) return true; // through a roof's slab
+        }
+      }
+      return false;
+    },
+    /**
+     * Move P toward (x, y, z) as the walls allow (the grapple's wire drawing you in): in short steps, each stopped
+     * at the walls; not into a roof's slab from the side, not up through a roof over you, not under the ground.
+     */
+    moveTo(P, x, y, z) {
+      const dx = x - P.x, dz = z - P.z, n = Math.min(60, Math.max(1, Math.ceil(Math.hypot(dx, dz) / SUB)));
+      const inSlab = (qx, qz, qy) => !!roofs && !(indoors && indoors()) && roofs(qx, qz).some((r) => qy < r.top - 0.35 && qy + HEAD > r.under + 0.02);
+      held = statics ? statics() : null;
+      for (let k = 0; k < n; k++) {
+        const px = P.x, pz = P.z;
+        P.x += dx / n; P.z += dz / n;
+        collide(P); collideHulls(P);
+        if (inSlab(P.x, P.z, P.y) && !inSlab(px, pz, P.y)) { P.x = px; P.z = pz; break; }
+      }
+      held = null;
+      if (ceilings) { const c = ceilings(P.x, P.z); if (c < Infinity && P.y + HEAD <= c + 0.05 && y + HEAD > c) y = c - HEAD; }
+      P.y = Math.max(h(P.x, P.z), y);
+    },
     jump(P) {
       if (!P.grounded || P.swim) return false;
       P.vy = JUMP_V * Math.sqrt(P.jumpH || 1); P.grounded = false; P.jumping = true; P.flashed = false;
@@ -144,9 +197,17 @@ export function createPhysics(world, fires) {
       }
 
       const px = P.x, pz = P.z;
-      P.x += P.vx * dt;
-      P.z += P.vz * dt;
-      const support = collide(P);
+      // fast (a wire hauling you, a fling, a flash jump): in short steps, each one stopped at the walls, so a thin
+      // wall's circles are not stepped over between two frames (most of all on a slow frame)
+      const steps = Math.min(8, Math.max(1, Math.ceil(Math.hypot(P.vx, P.vz) * dt / SUB)));
+      let support = -Infinity;
+      held = steps > 1 && statics ? statics() : null;
+      for (let k = 0; k < steps; k++) {
+        P.x += P.vx * dt / steps;
+        P.z += P.vz * dt / steps;
+        support = Math.max(support, collide(P));
+      }
+      held = null;
       collideHulls(P);
       let onRoof = -Infinity;
       if (roofs && !(indoors && indoors())) {
