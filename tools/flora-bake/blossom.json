@@ -110,6 +110,88 @@
 "barkTex": 256
 },
 {
+"name": "cherryOld",
+"species": "Cherry Bloom",
+"seed": 45,
+"factor": 0.022,
+"leafTex": 256,
+"opts": {
+"variant": "old",
+"leaf": "#f0c2d2",
+"tips": "#fde9f0"
+}
+},
+{
+"name": "tibetan",
+"species": "Tibetan Cherry",
+"seed": 7,
+"factor": 0.035,
+"leafTex": 256
+},
+{
+"name": "peach",
+"species": "Peach Tree",
+"seed": 7,
+"factor": 0.04,
+"leafTex": 256
+},
+{
+"name": "almond",
+"species": "Almond Tree",
+"seed": 7,
+"factor": 0.04,
+"leafTex": 256
+},
+{
+"name": "coneflower",
+"species": "Purple Coneflower",
+"seed": 3,
+"leafTex": 256
+},
+{
+"name": "yarrow",
+"species": "Common Yarrow",
+"seed": 3,
+"leafTex": 256
+},
+{
+"name": "bluebell",
+"species": "Royal Bluebell",
+"seed": 3,
+"leafTex": 256
+},
+{
+"name": "susan",
+"species": "Black-eyed Susan",
+"seed": 3,
+"leafTex": 256
+},
+{
+"name": "gazania",
+"species": "Treasure Flower",
+"seed": 3,
+"leafTex": 256
+},
+{
+"name": "iris",
+"species": "Yellow Flag Iris",
+"seed": 3,
+"leafTex": 256
+},
+{
+"name": "marigold",
+"species": "Marsh Marigold",
+"seed": 3,
+"leafTex": 256
+},
+{
+"name": "pondlily",
+"species": "White Water Lily",
+"seed": 3,
+"factor": 0.15,
+"leafTex": 256
+},
+{
 "name": "cherryAFar",
 "species": "Cherry Bloom",
 "seed": 7,
@@ -149,8 +231,45 @@
 "name": "redbudFar",
 "species": "Eastern Redbud",
 "seed": 7,
-"factor": 0.003,
+"factor": 0.005,
 "leafTex": 128,
+"barkTex": 64
+},
+{
+"name": "cherryOldFar",
+"species": "Cherry Bloom",
+"seed": 45,
+"factor": 0.005,
+"leafTex": 128,
+"opts": {
+"variant": "old",
+"leaf": "#f0c2d2",
+"tips": "#fde9f0"
+},
+"barkTex": 64
+},
+{
+"name": "tibetanFar",
+"species": "Tibetan Cherry",
+"seed": 7,
+"factor": 0.015,
+"leafTex": 256,
+"barkTex": 64
+},
+{
+"name": "peachFar",
+"species": "Peach Tree",
+"seed": 7,
+"factor": 0.02,
+"leafTex": 256,
+"barkTex": 64
+},
+{
+"name": "almondFar",
+"species": "Almond Tree",
+"seed": 7,
+"factor": 0.02,
+"leafTex": 256,
 "barkTex": 64
 }
 ]

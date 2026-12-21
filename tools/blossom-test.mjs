@@ -2,14 +2,15 @@
 //   · where: 20–25 km out, wide gentle green ground, clear of the salt flats; no swamp, desert, hunting ground or
 //     autumn walk inside; its lakes kept, its low banks lifted green, soft hills
 //   · the ground: spring green, wildflower drifts, petals pink under the trees, the avenue's packed-earth path
-//   · its plants (wonderFloraPlan.js): cherries, redbuds, azalea, spirea, stones, seven wildflowers — on firm dry
-//     ground, none on the path or in the water — all in blossom-flora.glb
+//   · its plants (wonderFloraPlan.js): cherries, peach, almond, redbud, Tibetan cherry, azalea, spirea, stones, 14
+//     wildflowers and pond lilies, each kind in its own groves, clumps and ground — none on a path — all in
+//     blossom-flora.glb; seven footpaths, a score of small ponds
 //   · the fair sky (blossomView.js), the meadow's sound (soundscape.js), its name and its ring on the map
 //   node tools/blossom-test.mjs
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { BLOSSOM, blossomField, blossomNear, blossomPlace, avenueAt, avenueDist, avenuePath, AVENUE, petalsAt, blossomTree, TREE_CELL } from '../src/blossom.js';
+import { BLOSSOM, blossomField, blossomNear, blossomPlace, avenueAt, avenueDist, avenuePath, pathHere, AVENUE, TRAILS, wayAt, PONDS, pondEdge, petalsAt, blossomTree, treeKindAt, shrubAt, flowerWeights, FLOWERS, TREE_CELL } from '../src/blossom.js';
 import { sample, biome, groundColor, splat, seasonPlace } from '../src/world.js';
 import { SALTS } from '../src/wonders.js';
 import { zonesNear } from '../src/zones.js';
@@ -69,7 +70,7 @@ ok('outside it nothing changes', blossomField(0, 0) === 0 && blossomField(BLOSSO
     const x = BLOSSOM.x - 600 + i * 31, z = BLOSSOM.z + 400 + j * 7;
     const s = sample(x, z);
     if (s.h < 3 || biome(s) !== 'meadow') continue;
-    if (!tree) { const t = blossomTree(Math.floor(x / TREE_CELL), Math.floor(z / TREE_CELL)); if (t && sample(t.x, t.z).h > 3) tree = t; }
+    if (!tree) { const t = blossomTree(Math.floor(x / TREE_CELL), Math.floor(z / TREE_CELL)); if (t && /^cherry[ABC]$/.test(t.kind) && sample(t.x, t.z).h > 3) tree = t; }
     if (!meadow && petalsAt(x, z) === 0 && avenueDist(x, z) > 20) meadow = [x, z];
   }
   const g = groundColor(sample(...meadow), ...meadow, [0, 0, 0]);
@@ -89,20 +90,64 @@ ok('outside it nothing changes', blossomField(0, 0) === 0 && blossomField(BLOSSO
   for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) all.push(...planBlossomCell(ai + i, aj + j));
   const fl = [];
   for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) fl.push(...planBloomCell(Math.floor((BLOSSOM.x - 400) / BLOOM_CELL) + i * 4, Math.floor((BLOSSOM.z + 600) / BLOOM_CELL) + j * 4));
+  for (const p of PONDS.slice(0, 4)) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) fl.push(...planBloomCell(Math.floor(p[0] / BLOOM_CELL) + i, Math.floor(p[1] / BLOOM_CELL) + j));
   for (const p of [...all, ...fl]) kinds[p.kind] = (kinds[p.kind] || 0) + 1;
-  const want = ['cherryA', 'cherryB', 'cherryC', 'redbud', 'azalea', 'spirea', 'boulder', 'limestone', 'cosmos', 'muhly', 'daisy', 'cornflower', 'lupine', 'poppy', 'calpoppy'];
-  ok('cherries in three pinks, redbuds, azalea, spirea, stones and seven wildflowers', want.every((k) => kinds[k] > 0), JSON.stringify(kinds));
-  ok('every one on dry, firm ground', [...all, ...fl].every((p) => sample(p.x, p.z).h > 0.8 && !sample(p.x, p.z).riv));
-  ok('no flowers on the avenue\'s path', fl.every((p) => avenuePath(p.x, p.z) < 0.06));
+  const want = ['cherryA', 'cherryB', 'cherryC', 'cherryOld', 'redbud', 'tibetan', 'peach', 'almond', 'azalea', 'spirea', 'boulder', 'limestone', 'cosmos', 'muhly', 'coneflower', 'daisy', 'yarrow', 'cornflower', 'lupine', 'bluebell', 'poppy', 'calpoppy', 'susan', 'gazania', 'iris', 'marigold', 'pondlily'];
+  ok('cherries (three pinks, old lone ones), peach, almond, redbud, Tibetan cherry, azalea, spirea, stones, 14 wildflowers and pond lilies', want.every((k) => kinds[k] > 0), JSON.stringify(kinds));
+  ok('every one on firm ground (the lilies on a pond, iris and marigolds in its shallows)', [...all, ...fl].every((p) => (p.kind === 'pondlily' ? sample(p.x, p.z).pond > 0.9 : sample(p.x, p.z).h > (p.kind === 'iris' || p.kind === 'marigold' ? -0.36 : 0.1)) && !sample(p.x, p.z).riv));
+  ok('no flowers on the avenue or a footpath', fl.every((p) => pathHere(p.x, p.z) < 0.06));
   ok('nothing laid out far from the hills', planBlossomCell(0, 0).length === 0 && planBloomCell(0, 0).length === 0);
-  ok('the trees stand where the petals fall (one grid for both)', all.filter((p) => /^cherry|redbud/.test(p.kind)).slice(0, 200).every((p) => petalsAt(p.x + 1.5, p.z) > 0.3 || avenueDist(p.x, p.z) < 12));
+  ok('the trees stand where the petals fall (one grid for both)', all.filter((p) => /^cherry|redbud|peach|almond/.test(p.kind)).slice(0, 200).every((p) => petalsAt(p.x + 1.5, p.z) > 0.3 || avenueDist(p.x, p.z) < 12));
   const file = path.join(ROOT, 'public/assets/models/blossom-flora.glb');
   const b = fs.readFileSync(file), len = b.readUInt32LE(12), json = JSON.parse(b.slice(20, 20 + len).toString('utf8'));
   const names = new Set((json.meshes || []).map((m) => m.name).concat((json.nodes || []).map((q) => q.name)));
   const inFile = Object.keys(FLORA_KINDS).filter((k) => FLORA_KINDS[k].file === 'blossom');
   ok('blossom-flora.glb holds every kind (and the far makes of the trees)', inFile.every((k) => names.has(k + '_leaf') || names.has(k + '_bark')), inFile.filter((k) => !names.has(k + '_leaf') && !names.has(k + '_bark')).join(' '));
-  ok('and stays small (< 2 MB)', b.length < 2e6, `${(b.length / 1024) | 0} KB`);
+  ok('and stays small (< 3.6 MB)', b.length < 3.6e6, `${(b.length / 1024) | 0} KB`);
   ok('the trees swap to their far make beyond ~80 m', ['cherryA', 'cherryB', 'cherryC', 'redbud'].every((k) => FLORA_KINDS[k].lod && FLORA_KINDS[FLORA_KINDS[k].lod]));
+}
+
+/* ---------------- things grow together, footpaths, ponds ---------------- */
+{
+  // trees: a grove is mostly one kind (neighbours agree far more often than not)
+  let same = 0, pairs = 0;
+  for (let k = 0; k < 400; k++) {
+    const x = BLOSSOM.x - 1500 + (k % 20) * 150, z = BLOSSOM.z - 1500 + Math.floor(k / 20) * 150;
+    const a = treeKindAt(x, z, 0.5), b = treeKindAt(x + 12, z + 9, 0.5);
+    pairs++; if (a === b) same++;
+  }
+  ok('trees stand in groves of their own kind', same / pairs > 0.8, `${same}/${pairs} neighbours alike`);
+  const kinds = new Set();
+  for (let k = 0; k < 900; k++) kinds.add(treeKindAt(BLOSSOM.x - 2000 + (k % 30) * 140, BLOSSOM.z - 2000 + Math.floor(k / 30) * 140, 0.5));
+  ok('and every kind holds some ground of its own', ['cherryA', 'cherryB', 'cherryC', 'peach', 'almond', 'redbud', 'tibetan'].every((k) => kinds.has(k)), [...kinds].join(' '));
+  // shrubs: in clumps
+  let inClump = 0, m = 0;
+  for (let k = 0; k < 2000; k++) { const x = BLOSSOM.x + (k % 50) * 3.1, z = BLOSSOM.z + Math.floor(k / 50) * 3.1; m++; if (shrubAt(x, z)[0] > 0.05) inClump++; }
+  ok('shrubs grow in clumps, open ground between', inClump / m > 0.15 && inClump / m < 0.6, `${((inClump / m) * 100) | 0}% of ground in a clump`);
+  // flowers: each to its own ground
+  const w = new Array(FLOWERS.length).fill(0), top = (shade, dry, wet) => { let best = 0, cnt = {}; for (let k = 0; k < 600; k++) { flowerWeights(BLOSSOM.x + k * 7.3, BLOSSOM.z - k * 3.1, shade, dry, wet, w); best = w.indexOf(Math.max(...w)); cnt[FLOWERS[best][0]] = (cnt[FLOWERS[best][0]] || 0) + 1; } return cnt; };
+  const shade = top(0.9, 0, 0), wet = top(0, 0, 1), dry = top(0, 1, 0);
+  ok('bluebells in the groves\' shade', Object.entries(shade).sort((a, b) => b[1] - a[1])[0][0] === 'bluebell', JSON.stringify(shade));
+  ok('iris and marigolds at the water', (wet.iris || 0) + (wet.marigold || 0) > 400, JSON.stringify(wet));
+  ok('yarrow, California poppies, Susans and gazanias on the dry slopes', ['yarrow', 'calpoppy', 'susan', 'gazania'].reduce((a, k) => a + (dry[k] || 0), 0) > 250, JSON.stringify(dry));
+  // footpaths
+  ok('seven footpaths wander through', TRAILS.length >= 6);
+  let dry2 = 0, n2 = 0;
+  for (const T of TRAILS) for (let u = -T.len / 2; u <= T.len / 2; u += 30) { const [x, z] = wayAt(T, u); n2++; if (sample(x, z).h > 1) dry2++; }
+  ok('over dry ground', dry2 / n2 > 0.95, `${dry2}/${n2}`);
+  const [tx, tz] = wayAt(TRAILS[0], 50);
+  const tc = groundColor(sample(tx, tz), tx, tz, [0, 0, 0]);
+  ok('a footpath: narrow trodden earth', pathHere(tx, tz) > 0.9 && pathHere(tx + 4, tz + 4) < 0.5 && tc[0] > tc[2], tc.map((v) => v.toFixed(2)).join(' '));
+  // ponds
+  ok('a score of small ponds', PONDS.length >= 15);
+  const wetOk = PONDS.every((p) => { const s = sample(p[0], p[1]); return s.h < -0.6 && s.pond > 0.9 && biome(s) === 'sea'; });
+  ok('each holds water (the world\'s own, at 0)', wetOk);
+  ok('with a bank back up to the meadow all round (most of the way: one may lie by a lake or a river)', PONDS.every((p) => [...Array(12)].filter((_, k) => { const q = sample(p[0] + Math.cos(k * 0.5236) * p[2] * 2.6, p[1] + Math.sin(k * 0.5236) * p[2] * 2.6); return q.pond === 0 && q.h > 1; }).length >= 8));
+  ok('none on a path, none in another\'s water', PONDS.every((p) => avenueDist(p[0], p[1]) > p[2] + 10 && PONDS.every((q) => q === p || Math.hypot(q[0] - p[0], q[1] - p[1]) > 150)));
+  const pb = groundColor(sample(PONDS[0][0] + PONDS[0][2] * 1.1, PONDS[0][1]), PONDS[0][0] + PONDS[0][2] * 1.1, PONDS[0][1], [0, 0, 0]);
+  const sp = [0, 0, 0, 0]; splat(sample(PONDS[0][0] + PONDS[0][2] * 1.05, PONDS[0][1]), sp, 0);
+  ok('its bank mossy, no sand, no surf', sp[1] < 0.05 && pb[1] >= pb[2], pb.map((v) => v.toFixed(2)).join(' '));
+  ok('no tree in a pond', [...Array(200)].every((_, k) => { const t = blossomTree(Math.floor(PONDS[k % PONDS.length][0] / TREE_CELL) + (k % 3) - 1, Math.floor(PONDS[k % PONDS.length][1] / TREE_CELL) + ((k / 3) | 0) % 3 - 1); return !t || pondEdge(t.x, t.z) >= 3; }));
 }
 
 /* ---------------- the rest of the game ---------------- */
@@ -110,7 +155,7 @@ const view = read('src/blossomView.js'), main = read('src/main.js'), sound = rea
 ok('always fair weather there', /blossomNear\(x, z\) > 0\.35 \? 'clear' : null/.test(view) && /weather\.steer\(w\)/.test(view) && blossomNear(BLOSSOM.x, BLOSSOM.z) === 1 && blossomNear(0, 0) === 0);
 ok('petals drift down from the trees round you', /createBlossomView/.test(main) && /blossomView\.update\(dt, P\.x, P\.z/.test(main) && /petalGeometry/.test(view));
 ok('it sounds of the meadow (its lakes too)', /s\.bloom > 0\.5 && \(b0 === 'sea' \|\| b0 === 'beach'\) \? 'meadow'/.test(sound));
-ok('spring-green grass, a carpet of flower cards, the path bare', /SPRING\[k\]/.test(grass) && /\(s\.bloom \|\| 0\) \* 0\.9/.test(grass) && /avenuePath\(x, z\)/.test(grass));
+ok('spring-green grass, a carpet of flower cards, the paths bare', /SPRING\[k\]/.test(grass) && /\(s\.bloom \|\| 0\) \* 0\.9/.test(grass) && /pathHere\(x, z\)/.test(grass));
 ok('the land\'s own trees and rocks give way to its own', /s\.bloom > 0\.05 \+ hash2/.test(chunks));
 ok('wonderFlora lays out and draws its cells', /planBlossomCell/.test(flora) && /planBloomCell/.test(flora) && /blossom-flora\.glb/.test(flora) && /emissiveMap = m\.map/.test(flora));
 ok('the map rings it and names it', /getBlossom/.test(main) && /Cherry blossom hills/.test(map));

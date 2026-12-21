@@ -16,7 +16,7 @@ import { campsNear } from './hubs.js';
 import { museumClear } from './museum.js';
 import { walkAt } from './walks.js';
 import { models } from './glb.js';
-import { avenuePath } from './blossom.js';
+import { pathHere } from './blossom.js';
 
 const touch = matchMedia('(pointer: coarse)').matches;
 
@@ -225,7 +225,7 @@ export function createGrass(scene) {
       const tr = trampled(x, z);
       if (!tr) return 0;
       if (jx < autumnAt(x, z)) return 0; // autumn ground: the straw-gold field (below) grows here instead
-      if (s.bloom > 0.3 && jx < avenuePath(x, z) * 1.2) return 0; // the cherry avenue's path: trodden bare (blossom.js)
+      if (s.bloom > 0.3 && jx < pathHere(x, z) * 1.2) return 0; // the cherry avenue and the footpaths: trodden bare (blossom.js)
       if (jx < wonderClear(x, z) * 0.75) return 0; // short and thin round the great falls (wonders.js)
       const wa = winterAt(x, z);
       if (wa && jx < wa * 1.05) return 0; // under snow
@@ -247,7 +247,7 @@ export function createGrass(scene) {
       const b = biome(s), dens = (FLOWER_DENSITY[b] || 0) + (s.bloom || 0) * 0.9; // (the blossom hills: a carpet of them)
       if (!dens) return 0;
       if (trampled(x, z) < 1) return 0;
-      if (s.bloom > 0.3 && avenuePath(x, z) > 0.05) return 0; // (not on the avenue's path)
+      if (s.bloom > 0.3 && pathHere(x, z) > 0.05) return 0; // (not on a path)
       splat(s, sw, 0);
       if (hash2(x * 3.1, z * 2.7) < Math.max(autumnAt(x, z), winterAt(x, z))) return 0; // no summer flowers in autumn or under snow
       const drift = sstep(0.35, 0.75, vnoise(x * 0.06 - 11, z * 0.06 + 5) * 0.5 + 0.5);
