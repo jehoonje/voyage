@@ -525,6 +525,8 @@ export function createEnvironment(scene, startTime = 0.3) {
       water.position.set(Math.round(px / 50) * 50, Math.sin(now * 0.001) * 0.06, Math.round(pz / 50) * 50);
       ATMOS.wet.value = wx ? wx.wet : 0;
       ATMOS.snow.value = wx ? wx.snowCover : 0;
+      ATMOS.rain.value = wx ? wx.rain : 0;
+      ATMOS.skyTop.value.copy(zenith); ATMOS.skyHor.value.copy(horizon); ATMOS.sunDir.value.copy(discDir); ATMOS.sunCol.value.copy(waterU.uSunCol.value);
     },
   };
 }

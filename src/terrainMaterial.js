@@ -14,7 +14,8 @@ import { ATMOS } from './atmos.js';
 
 const FRAG_HEAD = /* glsl */ `
 varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;
-uniform float uTime, uWet, uSnowfall, uUnder;
+uniform float uTime, uWet, uSnowfall, uUnder, uRain;
+uniform vec3 uSkyTop, uSkyHor, uSunDir, uSunCol;
 uniform sampler2D uCliff, uCliffN;
 float h21(vec2 i){ i = mod(i, 289.); return fract(sin(i.x*12.9898 + i.y*78.233)*43758.5453); }
 float vn(vec2 p){
@@ -25,7 +26,7 @@ float fb(vec2 p){ return vn(p)*.5 + vn(p*2.03+7.)*.3 + vn(p*4.1-3.)*.2; }
 `;
 
 const FRAG_SPLAT = /* glsl */ `
-float tBump = 0., tRockW = 0.; vec3 tRockN = vec3(0., 1., 0.);
+float tBump = 0., tRockW = 0., tPud = 0., tWet = 0.; vec3 tRockN = vec3(0., 1., 0.);
 {
   vec2 p = vWP.xz;
   float fade = 1. - smoothstep(40., 150., vDist);
@@ -131,6 +132,16 @@ float tBump = 0., tRockW = 0.; vec3 tRockN = vec3(0., 1., 0.);
   // wet, darker bank along the waterline; rain wets everything
   float wet = max((1. - smoothstep(.2, 1.6, vWP.y)) * step(-.6, vWP.y), uWet * .55 * (1. - b.w));
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.52, .5, .44), wet * .7);
+  // after rain, puddles: water gathers where level ground dips (the hollows, chunks.js vC), not on sand that drinks it,
+  // nor on snow, rock faces or slopes; they grow as the ground gets wetter and shrink as it dries. Mostly dark (the
+  // ground seen through still water), the sky mirrored in them by the emissive term below
+  tWet = wet;
+  {
+    float lvl = smoothstep(.93, .985, vNy) * smoothstep(.6, 1.5, vWP.y) * (1. - b.w) * (1. - b.y * .85) * (1. - vD) * (1. - vBog);
+    float hol = clamp(vC, -1., 1.) * .6 + (fb(p * .19) - .5) * 1.2 + (vn(p * .9) - .5) * .25;
+    tPud = lvl * smoothstep(1.02 - uWet * .9, 1.12 - uWet * .9, hol + .55) * step(.05, uWet) * (1. - smoothstep(60., 110., vDist));
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.3, .3, .28), tPud);
+  }
 
   // under the water: clear turquoise shallows fading to deep blue, sunlight caustics on the floor
   float depth = -vWP.y;
@@ -231,7 +242,7 @@ export function createTerrainMaterial() {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const cliff = cliffTextures();
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow, uUnder: ATMOS.under, uCliff: { value: cliff.map }, uCliffN: { value: cliff.nrm } });
+    Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow, uUnder: ATMOS.under, uRain: ATMOS.rain, uSkyTop: ATMOS.skyTop, uSkyHor: ATMOS.skyHor, uSunDir: ATMOS.sunDir, uSunCol: ATMOS.sunCol, uCliff: { value: cliff.map }, uCliffN: { value: cliff.nrm } });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aW; attribute float aD; attribute float aC; varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = transformed; vNy = objectNormal.y; vWN = objectNormal; vC = aC; vDist = -mvPosition.z; vW = aW; vD = max(aD, 0.); vBog = smoothstep(0., .35, -aD);');
@@ -248,6 +259,23 @@ if (tRockW > 0.) normal = normalize(mix(normal, normalize((viewMatrix * vec4(tRo
   vec2 dh = vec2(dFdx(tBump), dFdy(tBump));
   vec3 grad = sign(det) * (dh.x * r1 + dh.y * r2);
   if (abs(det) > 1e-12) normal = normalize(abs(det) * normal - grad);
+}`)
+      // the wet ground and the puddles mirror the sky: water's own Fresnel (2 % straight down, nearly all of it at a
+      // grazing look), so a puddle seen from far off along the ground is a sheet of sky, from right over it a dark pool
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+if (tWet > .02 || tPud > .01) {
+  vec3 V = normalize(vWP - cameraPosition);
+  vec3 Np = vec3(0., 1., 0.);
+  if (uRain > .02 && tPud > .01) { // rain: rings spreading on the puddles
+    vec2 q = vWP.xz * 2.2, ci = floor(q), f = fract(q) - .5;
+    float ph = fract(uTime * 1.1 + h21(ci)), r = length(f - (vec2(h21(ci + 3.1), h21(ci + 7.7)) - .5) * .5);
+    float ring = sin((r - ph * .45) * 60.) * (1. - ph) * (1. - smoothstep(.0, .06, abs(r - ph * .45)));
+    Np = normalize(Np + vec3(f.x, 0., f.y) * ring * uRain * .6);
+  }
+  vec3 Rf = reflect(V, mix(normalize(vWN + vec3(0., 2., 0.)), Np, tPud));
+  float Fr = .02 + .98 * pow(1. - max(dot(-V, mix(normalize(vWN), Np, tPud)), 0.), 5.);
+  vec3 skyR = mix(uSkyHor, uSkyTop, pow(smoothstep(-.02, .65, Rf.y), .75)) + uSunCol * pow(max(dot(Rf, uSunDir), 0.), 600.) * 4.;
+  totalEmissiveRadiance += skyR * Fr * (tPud * .95 + tWet * (1. - tPud) * .35);
 }`);
   };
   return mat;

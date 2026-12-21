@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { writeFileSync } from 'fs';
 import { execSync } from 'child_process';
-import { mkdtempSync } from 'fs';
+import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 const DIR = mkdtempSync(join(tmpdir(), 'lens-glsl-'));
@@ -26,7 +26,30 @@ out highp vec4 pc_fragColor;
 uniform mat4 viewMatrix; uniform vec3 cameraPosition; uniform bool isOrthographic;
 `;
 let bad = 0;
-for (const [name, [v, f]] of Object.entries({ ...LENS_SHADERS, ...METEOR_SHADERS, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
+// the terrain's material (three's Lambert with our changes, as onBeforeCompile makes it)
+const { createTerrainMaterial } = await import('../src/terrainMaterial.js');
+const tsh = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader };
+createTerrainMaterial().onBeforeCompile(tsh);
+const DEFS = `#define average three_average
+#define USE_COLOR
+#define NUM_DIR_LIGHTS 2
+#define NUM_HEMI_LIGHTS 1
+#define NUM_POINT_LIGHTS 0
+#define NUM_SPOT_LIGHTS 0
+#define NUM_RECT_AREA_LIGHTS 0
+#define NUM_DIR_LIGHT_SHADOWS 0
+#define NUM_SPOT_LIGHT_SHADOWS 0
+#define NUM_POINT_LIGHT_SHADOWS 0
+#define NUM_SPOT_LIGHT_MAPS 0
+#define NUM_SPOT_LIGHT_COORDS 0
+#define NUM_SPOT_LIGHT_SHADOWS_WITH_MAPS 0
+#define NUM_LIGHT_PROBES 0
+#define NUM_CLIPPING_PLANES 0
+#define UNION_CLIPPING_PLANES 0
+#define USE_FOG
+`;
+const TERRAIN = { terrain: [DEFS + 'in vec3 color;\n' + tsh.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tsh.fragmentShader] };
+for (const [name, [v, f]] of Object.entries({ ...TERRAIN, ...LENS_SHADERS, ...METEOR_SHADERS, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
   for (const [kind, src, pre] of [['vert', v, VP], ['frag', f, FP]]) {
     const file = `${DIR}/${name}.${kind}`;
     writeFileSync(file, pre + inc(src));
@@ -34,4 +57,5 @@ for (const [name, [v, f]] of Object.entries({ ...LENS_SHADERS, ...METEOR_SHADERS
     catch (e) { bad++; console.log('FAIL', name, kind, '\n' + e.stdout.toString().split('\n').slice(0, 12).join('\n')); }
   }
 }
+rmSync(DIR, { recursive: true, force: true });
 process.exit(bad ? 1 : 0);
