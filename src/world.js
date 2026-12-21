@@ -293,7 +293,7 @@ const C = {
   salt: [0.93, 0.93, 0.91], // the salt flat
   swamp: [0.25, 0.29, 0.15], mud: [0.27, 0.22, 0.14], // a swamp's dark moss, and the mud round its pools
   // the blossom hills: fresh spring grass, the colours of the wildflower drifts, petals, pale warm stone up high
-  spring: [0.46, 0.64, 0.25], spring2: [0.56, 0.7, 0.3], petal: [0.95, 0.8, 0.86], stone: [0.68, 0.64, 0.58],
+  spring: [0.52, 0.67, 0.38], spring2: [0.6, 0.73, 0.44], petal: [0.95, 0.8, 0.86], stone: [0.68, 0.64, 0.58],
   fPink: [0.88, 0.56, 0.7], fWhite: [0.92, 0.92, 0.86], fBlue: [0.52, 0.52, 0.86], fRed: [0.9, 0.5, 0.32], bank: [0.3, 0.38, 0.17],
 };
 

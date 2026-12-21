@@ -198,7 +198,7 @@ const DRY = [1.25, 1.05, 0.62];
 /** where the jungle's ferns grow thick (0..1): their drifts, where the grass gives way to them */
 const fernDrift = (x, z, salt = 0) => sstep(0.45, 0.75, vnoise(x * 0.05 + 3 + salt, z * 0.05 - 9) * 0.5 + 0.5);
 const FLOWER_DENSITY = { meadow: 0.55, forest: 0.08, jungle: 0.2, mountain: 0.18 };
-const SPRING = [0.92, 1.22, 0.66]; // the blossom hills' grass: fresh spring green (blossom.js)
+const SPRING = [1.08, 1.32, 0.94]; // the blossom hills' grass: a soft pastel mint green (blossom.js)
 
 /* a meeting camp's clearing: trampled flat around its fire (short tufts at the edge, bare in the middle) */
 function trampled(x, z) {

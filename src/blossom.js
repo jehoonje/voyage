@@ -155,9 +155,9 @@ export function pondEdge(x, z) {
 
 /** the trees out in the hills: one chance per TREE_CELL square, thick in the groves, here and there in the open
  *  meadow, none on the paths or by the ponds' water (and none right by the avenue: its own rows are there) */
-export const TREE_CELL = 15;
+export const TREE_CELL = 11;
 /** 0..1: how much of a grove this is (soft noise) */
-export const groveAt = (x, z) => sstep(0.05, 0.4, vnoise(x * 0.006 + 11, z * 0.006 - 4) + vnoise(x * 0.02 - 6, z * 0.02 + 2) * 0.25);
+export const groveAt = (x, z) => sstep(0.08, 0.3, vnoise(x * 0.006 + 11, z * 0.006 - 4) + vnoise(x * 0.02 - 6, z * 0.02 + 2) * 0.25);
 /** Which tree grows where. Each kind holds its own stretch of country (a field of soft noise a few hundred metres
  *  across); the cherries everywhere else, each grove mostly in one shade of pink. Mixed only along the edges. */
 const TREE_FIELDS = [ // kind, noise offset, how strongly it holds its ground
@@ -179,8 +179,8 @@ export function blossomTree(i, j) {
   const f = blossomField(x, z);
   if (f < 0.35) return null;
   const g = groveAt(x, z), r = hash2(i * 13 + 5, j * 17 - 9), sc = hash2(i * 29 + 1, j * 31 - 3);
-  const lone = g < 0.05 && r > 0.985; // an old cherry standing alone in the open meadow
-  if (!lone && r >= (0.1 + 0.7 * g) * sstep(0.35, 0.7, f)) return null;
+  const lone = g < 0.05 && r > 0.992; // an old cherry standing alone in the open meadow
+  if (!lone && r >= (0.05 + 0.9 * g) * sstep(0.35, 0.7, f)) return null; // (the groves close-set, crowns touching)
   if (avenueDist(x, z) < AVE_ROW + 4 || trailDist(x, z) < 3.5 || pondEdge(x, z) < 3) return null;
   return { x, z, kind: lone ? 'cherryOld' : treeKindAt(x, z, hash2(i * 19 - 4, j * 23 + 7)), s: lone ? 0.6 + sc * 0.4 : sc };
 }

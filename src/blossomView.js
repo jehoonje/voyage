@@ -65,12 +65,14 @@ export function createBlossomView(scene, weather) {
     p.rest = 0; p.t = 0;
   }
 
+  let pastel = 0;
   return {
     /** call every frame, before the weather updates (it may steer the sky). x, z: where you are; now: seconds */
     update(dt, x, z, now) {
       px = x; pz = z;
       // the fair sky: on the hills and a little way round them
-      const w = blossomNear(x, z) > 0.35 ? 'clear' : null;
+      const bn = blossomNear(x, z), w = bn > 0.35 ? 'clear' : null;
+      pastel += (Math.min(1, Math.max(0, (bn - 0.2) / 0.45)) - pastel) * Math.min(1, dt * 0.6); // the pastel grade, eased in
       if (w !== want) { want = w; weather.steer(w); }
       // petals: only in among the trees
       const f = blossomField(x, z);
@@ -104,5 +106,7 @@ export function createBlossomView(scene, weather) {
     },
     /** 0..1 how far into the hills you are (main.js: the map, the tests) */
     get here() { return on; },
+    /** 0..1 the hills' pastel grade (post.js) */
+    get pastel() { return pastel; },
   };
 }

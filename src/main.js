@@ -2698,6 +2698,7 @@ function step(now) {
   if (seasons) seasons.update(dt, P.x, standY, P.z);
   updateBio(dt, P.x, P.z);
   blossomView.update(dt, P.x, P.z, now * 0.001); // (the blossom hills keep a fair sky)
+  post.setPastel(blossomView.pastel); // (and a pastel grade)
   wonders.update(dt, now, P.x, P.z, worldTime(), weather.last, env.light); // (its weather first: the salt flat keeps its own)
   flora.update(dt, P.x, P.z, now * 0.001);
   swampWater.update(dt, P.x, P.z, now * 0.001);

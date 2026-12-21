@@ -12,7 +12,7 @@ void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
 
 const FRAG = /* glsl */ `
 uniform sampler2D tDiffuse, tDepth;
-uniform float uTime, uCell, uLevels, uDusk, uNight, uAurora;
+uniform float uTime, uCell, uLevels, uDusk, uNight, uAurora, uPastel;
 uniform float uUnder, uDepth, uNear, uFar, uFocus, uFogFar;
 uniform vec3 uTint, uUpView;
 uniform vec2 uTexel, uTan;
@@ -77,6 +77,14 @@ void main(){
   c = pow(max(c, 0.), vec3(1. - .3 * uNight)); // lift darks at night so it stays readable
   c += vec3(.01, .014, .028) * uNight;
   c = mix(vec3(dot(c, vec3(.299, .587, .114))), c, 1.06);
+  // the blossom hills (blossomView.js): a soft pastel grade, the colours milky and the shadows lifted to a warm haze
+  if (uPastel > .001) {
+    float pl = dot(c, vec3(.299, .587, .114));
+    vec3 pc = max(mix(vec3(pl), c, .86), 0.);
+    pc = 1. - (1. - pc) * mix(.66, .9, uNight); // a screen lift: lighter, the hues kept (pastel, not grey)
+    pc *= vec3(1.015, .99, 1.02); // a breath of pink-lilac
+    c = mix(c, pc, uPastel);
+  }
 
   // vignette
   vec2 q = vUv - .5;
@@ -102,7 +110,7 @@ export function createPost(renderer) {
   rt.samples = SAMPLES; // MSAA inside the target (the canvas' own AA is bypassed)
   const uniforms = {
     tDiffuse: { value: rt.texture }, uTime: { value: 0 }, uCell: { value: 1 },
-    uLevels: { value: 30 }, uDusk: { value: 0 }, uNight: { value: 0 }, uAurora: { value: 0 },
+    uLevels: { value: 30 }, uDusk: { value: 0 }, uNight: { value: 0 }, uAurora: { value: 0 }, uPastel: { value: 0 },
     tDepth: { value: null }, uUnder: { value: 0 }, uDepth: { value: 0 }, uNear: { value: 0.1 }, uFar: { value: 1000 }, uFocus: { value: 6 },
     uTint: { value: new THREE.Color(0x0b3a46) }, uTexel: { value: new THREE.Vector2(1, 1) },
     uFogFar: { value: 50 }, uUpView: { value: new THREE.Vector3(0, 1, 0) }, uTan: { value: new THREE.Vector2(1, 1) },
@@ -143,6 +151,8 @@ export function createPost(renderer) {
     get scale() { return scale; },
     /** where the world is drawn (shaders are built for it: warm.js) */
     get target() { return rt; },
+    /** 0..1 the blossom hills' pastel grade */
+    setPastel(k) { uniforms.uPastel.value = k; },
     setScale(k) { if (Math.abs(k - scale) < 0.001) return; scale = k; resize(); },
     /** under the sea (underwater.js): k 0/1, the eye's depth (m), the water's colour; focus: how far the diver is */
     setUnder(k, depth, tint, focus, fogFar) {
