@@ -475,6 +475,18 @@ export function createMap(progress, getPlayer, extra = {}) {
         if (zoom >= 1.5) pinLabel(mu.name, sx, sy + 19, '#6b4a22');
       }
     }
+    // salt flats (wonders.js SALTS): the ones within 20 km of you, charted or not, a white disc the size of the flat
+    for (const sf of (extra.getSalts ? extra.getSalts() : [])) {
+      const [sx, sy] = toScreen(sf.x, sf.z), rr = Math.max(7, sf.r / CELL * zoom);
+      if (sx + rr < -20 || sy + rr < -20 || sx - rr > w + 20 || sy - rr > h + 20) continue;
+      ctx.save();
+      ctx.beginPath(); ctx.arc(sx, sy, rr, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(244,244,240,.55)'; ctx.fill();
+      ctx.setLineDash([4, 3]); ctx.lineWidth = 2; ctx.strokeStyle = '#f7f7f2'; ctx.stroke();
+      ctx.restore();
+      ctx.beginPath(); ctx.arc(sx, sy, 3.2, 0, Math.PI * 2); ctx.fillStyle = '#9aa3a8'; ctx.fill(); // (its middle)
+      if (zoom >= 0.6) pinLabel(tt('Salt flat'), sx, sy + rr + 10, '#5d6a70');
+    }
     // signs: small posts
     for (const sg of (extra.getSigns ? extra.getSigns() : [])) {
       const [sx, sy] = toScreen(sg.x, sg.z);

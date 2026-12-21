@@ -22,6 +22,8 @@ import { createFriends } from './friends.js';
 import { createGrass } from './grass.js';
 import { createSeasons } from './seasons.js';
 import { createWonders } from './wondersView.js';
+import { SALTS } from './wonders.js';
+const SALT_SHOW = 20000; // m: the map marks the salt flats within this of you
 import { createWonderFlora } from './wonderFlora.js';
 import { createSwampWater } from './swampView.js';
 import { SWAMP_MUD, SWAMP_WADE } from './swamp.js';
@@ -364,6 +366,7 @@ const map = createMap(progress, () => P, {
   radarZoom: () => (hunting.zone ? 2.5 : 1),
   getHubs: () => meetingCamps(), // the full map marks the first four plazas only (the ones every 10 km are left off it)
   getMuseum: () => { const m = museumSite(); return m && { x: m.x, z: m.z, name: tt('Museum') }; }, // (museum.js)
+  getSalts: () => SALTS.filter((sf) => Math.hypot(sf.x - P.x, sf.z - P.z) <= SALT_SHOW), // salt flats within 20 km of you (wonders.js)
   getBeacons: () => beacons.mapList, // (lit beacons, their links, the land round them: beacons.js)
   getVisits: () => visitsToday,
   isFriend: (peerId) => { const a = friends.accountOf(peerId); return !!a && friends.relation(a) === 'friend'; },

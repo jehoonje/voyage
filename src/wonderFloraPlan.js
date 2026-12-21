@@ -15,7 +15,7 @@
 // The same for everyone: a fixed jittered grid, hashed, over the land's own heights (world.js sample).
 import { hash2, vnoise, sstep } from './noise.js';
 import { sample } from './world.js';
-import { FALLS, SALT, FLORA_R, floraGround, riverDist, fallsDist, fallsWater, wonderClear, saltAt, saltD } from './wonders.js';
+import { FALLS, SALT as SALT0, FLORA_R, floraGround, riverDist, fallsDist, fallsWater, wonderClear, saltAt, saltD } from './wonders.js';
 import { swampField, SWAMP_WATER } from './swamp.js';
 
 /** each kind: its file part name (wonder-flora.glb), its height in the file (m), a scale range, a trunk radius
@@ -84,15 +84,15 @@ export function planFalls(step = 5) {
   return out;
 }
 
-/** the scrub round the salt flat's edge: [{ kind, x, y, z, sc, yaw, r }] */
-export function planSalt(step = 6) {
+/** the scrub round a salt flat's edge (SALT: which one, wonders.js SALTS): [{ kind, x, y, z, sc, yaw, r }] */
+export function planSalt(step = 6, SALT = SALT0) {
   const out = [], R = SALT.r + SALT.edge + 170;
   for (let gz = Math.floor((SALT.z - R) / step); gz * step < SALT.z + R; gz++) {
     for (let gx = Math.floor((SALT.x - R) / step); gx * step < SALT.x + R; gx++) {
       const x = (gx + hash2(gx * 3 + 2, gz * 7 - 1)) * step, z = (gz + hash2(gx * 5 - 4, gz * 11 + 6)) * step;
       const dx = x - SALT.x, dz = z - SALT.z;
       if (dx * dx + dz * dz > R * R) continue;
-      const d = saltD(x, z); // m out from the level white ground (negative: on it)
+      const d = saltD(x, z, SALT); // m out from the level white ground (negative: on it)
       if (d < 12) continue; // the crust itself stays bare
       if (d > SALT.edge + 150) continue;
       const sa = saltAt(x, z);

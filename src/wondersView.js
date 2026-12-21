@@ -15,7 +15,7 @@ import { sample, biome, groundColor } from './world.js';
 import { CHUNK, CHUNK_RADIUS } from './reach.js';
 import { sstep } from './noise.js';
 import {
-  SALT, saltAt, saltNear, saltFlood, saltWeather,
+  saltOf, saltAt, saltNear, saltFlood, saltWeather,
   FALLS, fallsWorld, fallsFrame, rimS, rimSlope, rimEdge, cliffW, fallsWater, fallsNear, fallsFlow, RIVER,
 } from './wonders.js';
 
@@ -130,7 +130,7 @@ void main(){
   gl_FragColor = vec4(col, a * smoothstep(.05, .45, vSalt));
 }`;
 
-function makeSalt(env) {
+function makeSalt(env, SALT) { // (SALT: the flat to draw, wonders.js SALTS)
   const R = SALT.r + 70, STEP = 7, n = Math.ceil((R * 2) / STEP) + 1;
   const pos = [], aSalt = [], aFlat = [], idx = [];
   const at = new Int32Array(n * n).fill(-1);
@@ -168,7 +168,7 @@ function makeSalt(env) {
   mesh.renderOrder = -1; // over the ground, under everything else that is see-through
   mesh.receiveShadow = true; // (the sun's and the moon's shadows: sunShade)
   mesh.name = 'salt-flat';
-  return { mesh, U };
+  return { mesh, U, S: SALT };
 }
 
 /* ---------------------------------------------------------------- great falls */
@@ -643,13 +643,13 @@ export function createWonders(scene, env, weather, { renderer = null, camera = n
     /** call every frame, before env.update (the sky it shows is the one it asks for). t: the world's time of day */
     update(dt, now, px, pz, t, wx, L) {
       const secs = now / 1000;
-      // the salt flat
-      const dSalt = Math.hypot(px - SALT.x, pz - SALT.z);
-      if (!salt && dSalt < SALT.r + BUILD_AT * 0.6) { salt = makeSalt(env); scene.add(salt.mesh); }
-      else if (salt && dSalt > SALT.r + DROP_AT) {
+      // the salt flat (the nearest of them: wonders.js SALTS; one is drawn at a time, they lie many km apart)
+      const SALT = saltOf(px, pz), dSalt = Math.hypot(px - SALT.x, pz - SALT.z);
+      if (salt && (salt.S !== SALT || dSalt > SALT.r + DROP_AT)) {
         scene.remove(salt.mesh); salt.mesh.geometry.dispose(); salt.mesh.material.dispose(); salt = null;
         if (mirror) { mirror.dispose(); mirror = null; }
       }
+      if (!salt && dSalt < SALT.r + BUILD_AT * 0.6) { salt = makeSalt(env, SALT); scene.add(salt.mesh); }
       const near = saltNear(px, pz);
       env.setGalaxy(near);
       // its own weather: the evening shower, then a clear night and sunrise
