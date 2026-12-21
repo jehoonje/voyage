@@ -24,6 +24,9 @@ import { createSeasons } from './seasons.js';
 import { createWonders } from './wondersView.js';
 import { SALTS } from './wonders.js';
 const SALT_SHOW = 20000; // m: the map marks the salt flats within this of you
+import { BLOSSOM } from './blossom.js';
+import { createBlossomView } from './blossomView.js';
+const BLOSSOM_SHOW = 26000; // m: the map marks the blossom hills within this of you (from the plazas, ~22 km)
 import { createWonderFlora } from './wonderFlora.js';
 import { createSwampWater } from './swampView.js';
 import { SWAMP_MUD, SWAMP_WADE } from './swamp.js';
@@ -224,6 +227,7 @@ const grass = createGrass(scene);
 // ?autumn / ?winter: the season previews (an autumn and a winter region near the start; you begin in the one named)
 const seasons = createSeasons(scene, world, DEBUG.has('winter') ? 'winter' : DEBUG.has('autumn') ? 'autumn' : null); // the autumn walks, always
 const wonders = createWonders(scene, env, weather, { renderer, camera, hero: hero.root }); // the salt flat and the great falls
+const blossomView = createBlossomView(scene, weather); // the blossom hills: falling petals, their fair sky (blossom.js)
 const flora = createWonderFlora(scene, world, camera); // their plants: the falls' riverside wood, the salt flat's scrub, the swamps'
 const swampWater = createSwampWater(scene); // the swamps' murky pools (swamp.js), far out
 let mire = 1; // how much a swamp slows you on foot (1: not at all), eased in and out
@@ -367,6 +371,7 @@ const map = createMap(progress, () => P, {
   getHubs: () => meetingCamps(), // the full map marks the first four plazas only (the ones every 10 km are left off it)
   getMuseum: () => { const m = museumSite(); return m && { x: m.x, z: m.z, name: tt('Museum') }; }, // (museum.js)
   getSalts: () => SALTS.filter((sf) => Math.hypot(sf.x - P.x, sf.z - P.z) <= SALT_SHOW), // salt flats within 20 km of you (wonders.js)
+  getBlossom: () => (Math.hypot(BLOSSOM.x - P.x, BLOSSOM.z - P.z) <= BLOSSOM_SHOW ? BLOSSOM : null), // the blossom hills (blossom.js)
   getBeacons: () => beacons.mapList, // (lit beacons, their links, the land round them: beacons.js)
   getVisits: () => visitsToday,
   isFriend: (peerId) => { const a = friends.accountOf(peerId); return !!a && friends.relation(a) === 'friend'; },
@@ -441,7 +446,7 @@ function readLetter({ from = '', note = '', orig = '', sea = false, id = null, o
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt), onLetter: (o) => readLetter(o) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { beacons, museum, ocean, underwater, dive, seaLife, seaFlora, seaModels, seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { blossomView, beacons, museum, ocean, underwater, dive, seaLife, seaFlora, seaModels, seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); diary.note('fish', tt(species)); },
@@ -2691,6 +2696,7 @@ function step(now) {
   const indoors = homes.cabin.placed, standY = indoors ? homes.cabin.groundY : P.y; // (the house's room is a room of its own up above: the weather and the world go by the house itself)
   if (seasons) seasons.update(dt, P.x, standY, P.z);
   updateBio(dt, P.x, P.z);
+  blossomView.update(dt, P.x, P.z, now * 0.001); // (the blossom hills keep a fair sky)
   wonders.update(dt, now, P.x, P.z, worldTime(), weather.last, env.light); // (its weather first: the salt flat keeps its own)
   flora.update(dt, P.x, P.z, now * 0.001);
   swampWater.update(dt, P.x, P.z, now * 0.001);

@@ -1,5 +1,5 @@
 // Drawing the plants wonderFloraPlan.js lays out: the riverside wood round the great falls, the scrub round the salt
-// flat, and the swamps' cypresses, reeds and lilies. The models are TreeGen Studio presets (MIT, see LICENSES.md)
+// flat, the swamps' cypresses, reeds and lilies, and the blossom hills' cherries, shrubs, stones and wildflowers. The models are TreeGen Studio presets (MIT, see LICENSES.md)
 // baked by tools/flora-bake.mjs to public/assets/models/wonder-flora.glb and swamp-flora.glb: a reduced mesh per
 // plant, bark and leaf cards with small textures.
 //
@@ -12,13 +12,15 @@ import { gltfLoader } from './glb.js';
 import { CHUNK } from './reach.js';
 import { FALLS, saltOf } from './wonders.js';
 import { swampField, SWAMP_FROM } from './swamp.js';
-import { FLORA_KINDS, TREE_KINDS, planFalls, planSalt, planSwampCell, SWAMP_CELL } from './wonderFloraPlan.js';
+import { FLORA_KINDS, TREE_KINDS, SHADOW_KINDS, planFalls, planSalt, planSwampCell, SWAMP_CELL, planBlossomCell, BLOSSOM_CELL, planBloomCell, BLOOM_CELL } from './wonderFloraPlan.js';
+import { BLOSSOM } from './blossom.js';
 
-const FILES = { wonder: 'assets/models/wonder-flora.glb', swamp: 'assets/models/swamp-flora.glb' };
+const FILES = { wonder: 'assets/models/wonder-flora.glb', swamp: 'assets/models/swamp-flora.glb', blossom: 'assets/models/blossom-flora.glb' };
 const NEAR_AT = 700; // m from a wonder's middle: fetch and lay out its plants
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const REACH = touch ? 0.75 : 1; // phones draw a little less far
 const SWAMP_REACH = 320; // m: swamp cells are laid out this far round you (and dropped again past 1.5×)
+const BLOSSOM_REACH = 350, BLOOM_REACH = 96; // m: the blossom hills' trees and stones, and their wildflowers (close round you only)
 
 export function createWonderFlora(scene, world, camera) {
   const group = new THREE.Group();
@@ -26,18 +28,20 @@ export function createWonderFlora(scene, world, camera) {
   group.visible = false;
   scene.add(group);
   const wind = { value: 0 };
-  const files = { wonder: 'idle', swamp: 'idle' }; // idle → loading → ready
+  const files = { wonder: 'idle', swamp: 'idle', blossom: 'idle' }; // idle → loading → ready
   const sites = { falls: null, salt: null }; // the planned plants of each wonder, once laid out
   const cells = new Map(); // swamp: 'ci,cj' -> plants
+  const bigCells = new Map(), bloomCells = new Map(); // the blossom hills: trees, shrubs and stones; wildflowers
   const meshes = {}; // kind -> [InstancedMesh]
   const solidsAdded = new WeakMap(); // a chunk's solids list -> the plants already in it
 
-  function material(src, leaf, lit) {
+  function material(src, leaf, lit, glow = 0) {
     const m = new THREE.MeshLambertMaterial({
       map: src.map || null, vertexColors: !!src.vertexColors, side: leaf ? THREE.DoubleSide : THREE.FrontSide,
       alphaTest: leaf ? 0.5 : 0,
     });
     m.color.setScalar(leaf ? lit : 1.1);
+    if (leaf && glow && m.map) { m.emissive.setScalar(glow); m.emissiveMap = m.map; } // blossom: pink even in the crown's shade
     if (leaf) {
       m.onBeforeCompile = (sh) => {
         sh.uniforms.uWind = wind;
@@ -85,7 +89,7 @@ export function createWonderFlora(scene, world, camera) {
           for (let i = 0; i < c.count; i++) { a[i * 3] = 0.5 + 0.5 * c.getX(i); a[i * 3 + 1] = 0.5 + 0.5 * c.getY(i); a[i * 3 + 2] = 0.5 + 0.5 * c.getZ(i); }
           geo.setAttribute('color', new THREE.BufferAttribute(a, 3));
         }
-        (parts[name] || (parts[name] = [])).push({ geo, mat: material(o.material, leaf, FLORA_KINDS[name].lit), leaf });
+        (parts[name] || (parts[name] = [])).push({ geo, mat: material(o.material, leaf, FLORA_KINDS[name].lit, FLORA_KINDS[name].glow), leaf });
       });
       for (const kind in parts) {
         meshes[kind] = parts[kind].map(({ geo, mat, leaf }) => {
@@ -93,7 +97,7 @@ export function createWonderFlora(scene, world, camera) {
           im.name = 'flora_' + kind + (leaf ? '_leaf' : '_bark');
           im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
           im.count = 0;
-          const tree = TREE_KINDS.has(kind);
+          const tree = SHADOW_KINDS.has(kind);
           im.castShadow = tree;
           im.receiveShadow = true;
           if (tree && leaf) im.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: mat.map, alphaTest: 0.5 });
@@ -122,10 +126,12 @@ export function createWonderFlora(scene, world, camera) {
     }
   }
 
-  function* lists() {
+  function* lists(noFlowers = false) {
     if (sites.falls) yield sites.falls;
     if (sites.salt) yield sites.salt;
     for (const c of cells.values()) if (c.length) yield c;
+    for (const c of bigCells.values()) if (c.length) yield c;
+    if (!noFlowers) for (const c of bloomCells.values()) if (c.length) yield c; // (no trunks or stones among them)
   }
 
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
@@ -139,15 +145,16 @@ export function createWonderFlora(scene, world, camera) {
     for (const kind in meshes) n[kind] = 0;
     for (const list of lists()) {
       for (const p of list) {
-        const ims = meshes[p.kind];
-        if (!ims) continue;
-        const far = FLORA_KINDS[p.kind].far * REACH, dx = p.x - px, dz = p.z - pz, d2 = dx * dx + dz * dz;
+        const K = FLORA_KINDS[p.kind], far = K.far * REACH, dx = p.x - px, dz = p.z - pz, d2 = dx * dx + dz * dz;
         if (d2 > far * far) continue;
+        const kind = K.lod && d2 > (K.lodAt * REACH) ** 2 ? K.lod : p.kind; // (far off: its lighter make)
+        const ims = meshes[kind];
+        if (!ims) continue;
         const ex = p.x - cx, ez = p.z - cz, el = Math.hypot(ex, ez);
         if (el > 30 && (ex * fx + ez * fz) / el < -0.15) continue; // behind you
-        const i = n[p.kind];
+        const i = n[kind];
         if (i >= ims[0].instanceMatrix.count) continue;
-        n[p.kind]++;
+        n[kind]++;
         _e.set(0, p.yaw, 0); _q.setFromEuler(_e);
         _m.compose(_v.set(p.x, p.y, p.z), _q, _s.setScalar(p.sc));
         for (const im of ims) im.setMatrixAt(i, _m);
@@ -168,7 +175,7 @@ export function createWonderFlora(scene, world, camera) {
       if (!c) continue;
       let done = solidsAdded.get(c.solids);
       if (!done) solidsAdded.set(c.solids, (done = new Set()));
-      for (const list of lists()) for (const p of list) {
+      for (const list of lists(true)) for (const p of list) {
         if (!p.r || done.has(p) || Math.floor(p.x / CHUNK) !== ccx + i || Math.floor(p.z / CHUNK) !== ccz + j) continue;
         done.add(p);
         c.solids.push({ x: p.x, z: p.z, r: p.r, top: Infinity });
@@ -176,33 +183,35 @@ export function createWonderFlora(scene, world, camera) {
     }
   }
 
-  /** swamp cells: lay out a few new ones round you each frame (nearest first), drop the far ones */
-  let swampy = false;
-  function swampCells(px, pz) {
-    const ci0 = Math.floor(px / SWAMP_CELL), cj0 = Math.floor(pz / SWAMP_CELL), R = Math.ceil(SWAMP_REACH / SWAMP_CELL);
+  /** cells of a laid-out country (the swamps, the blossom hills): a few new ones round you each frame (nearest
+   *  first), the far ones dropped */
+  function layCells(map, size, reach, plan, px, pz, budget = 3) {
+    const ci0 = Math.floor(px / size), cj0 = Math.floor(pz / size), R = Math.ceil(reach / size);
     let made = 0;
-    for (let ring = 0; ring <= R && made < 3; ring++) {
-      for (let j = -ring; j <= ring && made < 3; j++) for (let i = -ring; i <= ring && made < 3; i++) {
+    for (let ring = 0; ring <= R && made < budget; ring++) {
+      for (let j = -ring; j <= ring && made < budget; j++) for (let i = -ring; i <= ring && made < budget; i++) {
         if (Math.max(Math.abs(i), Math.abs(j)) !== ring) continue;
         const key = (ci0 + i) + ',' + (cj0 + j);
-        if (cells.has(key)) continue;
-        const list = planSwampCell(ci0 + i, cj0 + j);
-        cells.set(key, list);
+        if (map.has(key)) continue;
+        const list = plan(ci0 + i, cj0 + j);
+        map.set(key, list);
         made++;
         if (list.length) lastFill.t = Math.min(lastFill.t, 0.15);
       }
     }
-    if (cells.size > (2 * R + 1) ** 2 * 2.5) {
-      for (const key of cells.keys()) {
+    if (map.size > (2 * R + 1) ** 2 * 2.5) {
+      for (const key of map.keys()) {
         const [ci, cj] = key.split(',').map(Number);
-        if (Math.max(Math.abs(ci - ci0), Math.abs(cj - cj0)) > R * 1.5) cells.delete(key);
+        if (Math.max(Math.abs(ci - ci0), Math.abs(cj - cj0)) > R * 1.5) map.delete(key);
       }
     }
   }
+  let swampy = false;
+  const swampCells = (px, pz) => layCells(cells, SWAMP_CELL, SWAMP_REACH, planSwampCell, px, pz);
 
-  // the trees of the falls' wood and the swamps (cypresses, tupelos) take a grapple hook too
+  // the trees of the falls' wood, the swamps (cypresses, tupelos) and the blossom hills (cherries, redbuds) take a grapple hook too
   world.addGrappleSource((px, pz, r, out) => {
-    for (const list of lists()) for (const p of list) {
+    for (const list of lists(true)) for (const p of list) {
       if (!TREE_KINDS.has(p.kind)) continue;
       const dx = p.x - px, dz = p.z - pz;
       if (dx * dx + dz * dz > r * r) continue;
@@ -213,7 +222,8 @@ export function createWonderFlora(scene, world, camera) {
   return {
     get count() { let k = 0; for (const l of lists()) k += l.length; return k; },
     get drawn() { let k = 0; for (const kind in meshes) k += meshes[kind][0].count; return k; },
-    get ready() { return files.wonder === 'ready' || files.swamp === 'ready'; },
+    get ready() { return files.wonder === 'ready' || files.swamp === 'ready' || files.blossom === 'ready'; },
+    get blossomReady() { return files.blossom === 'ready'; },
     get sites() { return sites; },
     update(dt, px, pz, t) {
       wind.value = t;
@@ -231,13 +241,21 @@ export function createWonderFlora(scene, world, camera) {
         }
         if (!swampy && cells.size) cells.clear();
       }
-      if (!nf && !ns && !swampy) { group.visible = false; return; }
+      // the blossom hills (blossom.js): within reach of them
+      const nb = Math.hypot(px - BLOSSOM.x, pz - BLOSSOM.z) < BLOSSOM.r + BLOSSOM.edge + 420 + BLOSSOM_REACH;
+      if (!nb && (bigCells.size || bloomCells.size)) { bigCells.clear(); bloomCells.clear(); }
+      if (!nf && !ns && !swampy && !nb) { group.visible = false; return; }
       let fresh = false;
       if (nf && !sites.falls) { sites.falls = planFalls(); fresh = true; }
       if (ns && (!sites.salt || sites.saltOf !== SALT)) { sites.salt = planSalt(6, SALT); sites.saltOf = SALT; fresh = true; }
       if (fresh) regrow();
       if ((nf || ns) && files.wonder === 'idle') load('wonder');
       if (swampy) { if (files.swamp === 'idle') load('swamp'); swampCells(px, pz); }
+      if (nb) {
+        if (files.blossom === 'idle') load('blossom');
+        layCells(bloomCells, BLOOM_CELL, BLOOM_REACH, planBloomCell, px, pz, 2); // (the flowers close round you first; ~2 ms a cell)
+        layCells(bigCells, BLOSSOM_CELL, BLOSSOM_REACH, planBlossomCell, px, pz, 2);
+      }
       group.visible = true;
       // refill when you have moved a few metres, turned, or every half second
       camera.getWorldDirection(fwd);

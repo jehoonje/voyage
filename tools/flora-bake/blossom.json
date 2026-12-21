@@ -1,0 +1,156 @@
+[
+{
+"name": "cherryA",
+"species": "Cherry Bloom",
+"seed": 7,
+"factor": 0.022,
+"leafTex": 256,
+"opts": {
+"leaf": "#efc6d4",
+"tips": "#fff2f6"
+}
+},
+{
+"name": "cherryB",
+"species": "Cherry Bloom",
+"seed": 21,
+"factor": 0.022,
+"leafTex": 256,
+"opts": {
+"leaf": "#eab0c6",
+"tips": "#fbdde8"
+}
+},
+{
+"name": "cherryC",
+"species": "Cherry Bloom",
+"seed": 33,
+"factor": 0.022,
+"leafTex": 256,
+"opts": {
+"leaf": "#e48fb0",
+"tips": "#f8c6d9"
+}
+},
+{
+"name": "redbud",
+"species": "Eastern Redbud",
+"seed": 7,
+"factor": 0.012,
+"leafTex": 256
+},
+{
+"name": "azalea",
+"species": "Satsuki Azalea",
+"seed": 5,
+"factor": 0.008,
+"leafTex": 256
+},
+{
+"name": "spirea",
+"species": "Japanese Spirea",
+"seed": 4,
+"factor": 0.008,
+"leafTex": 256
+},
+{
+"name": "cosmos",
+"species": "Garden Cosmos",
+"seed": 3,
+"leafTex": 256
+},
+{
+"name": "poppy",
+"species": "Common Poppy",
+"seed": 3,
+"leafTex": 256
+},
+{
+"name": "cornflower",
+"species": "Cornflower",
+"seed": 3,
+"leafTex": 256
+},
+{
+"name": "daisy",
+"species": "Oxeye Daisy",
+"seed": 3,
+"leafTex": 256
+},
+{
+"name": "lupine",
+"species": "Large-leaved Lupine",
+"seed": 3,
+"leafTex": 256
+},
+{
+"name": "calpoppy",
+"species": "California Poppy",
+"seed": 3,
+"leafTex": 256
+},
+{
+"name": "muhly",
+"species": "Pink Muhly",
+"seed": 3,
+"leafTex": 256
+},
+{
+"name": "boulder",
+"species": "Glacial Erratic",
+"seed": 4,
+"factor": 0.06,
+"barkTex": 256
+},
+{
+"name": "limestone",
+"species": "Limestone Outcrop",
+"seed": 6,
+"factor": 0.06,
+"barkTex": 256
+},
+{
+"name": "cherryAFar",
+"species": "Cherry Bloom",
+"seed": 7,
+"factor": 0.005,
+"leafTex": 128,
+"opts": {
+"leaf": "#efc6d4",
+"tips": "#fff2f6"
+},
+"barkTex": 64
+},
+{
+"name": "cherryBFar",
+"species": "Cherry Bloom",
+"seed": 21,
+"factor": 0.005,
+"leafTex": 128,
+"opts": {
+"leaf": "#eab0c6",
+"tips": "#fbdde8"
+},
+"barkTex": 64
+},
+{
+"name": "cherryCFar",
+"species": "Cherry Bloom",
+"seed": 33,
+"factor": 0.005,
+"leafTex": 128,
+"opts": {
+"leaf": "#e48fb0",
+"tips": "#f8c6d9"
+},
+"barkTex": 64
+},
+{
+"name": "redbudFar",
+"species": "Eastern Redbud",
+"seed": 7,
+"factor": 0.003,
+"leafTex": 128,
+"barkTex": 64
+}
+]

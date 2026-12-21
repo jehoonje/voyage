@@ -52,7 +52,8 @@ export function surroundings(x, z) {
   const zones = {};
   let total = 0;
   const add = (px, pz, w) => {
-    const s = sample(px, pz), b = s.h < -0.3 && s.riv ? 'river' : biome(s), k = ZONE[b];
+    const s = sample(px, pz), b0 = s.h < -0.3 && s.riv ? 'river' : biome(s);
+    const b = s.bloom > 0.5 && (b0 === 'sea' || b0 === 'beach') ? 'meadow' : b0, k = ZONE[b]; // (the blossom hills' still lakes: the meadow's birdsong, no surf)
     total += w;
     if (k) zones[k] = (zones[k] || 0) + w;
   };

@@ -16,6 +16,7 @@ import { campsNear } from './hubs.js';
 import { museumClear } from './museum.js';
 import { walkAt } from './walks.js';
 import { models } from './glb.js';
+import { avenuePath } from './blossom.js';
 
 const touch = matchMedia('(pointer: coarse)').matches;
 
@@ -197,6 +198,7 @@ const DRY = [1.25, 1.05, 0.62];
 /** where the jungle's ferns grow thick (0..1): their drifts, where the grass gives way to them */
 const fernDrift = (x, z, salt = 0) => sstep(0.45, 0.75, vnoise(x * 0.05 + 3 + salt, z * 0.05 - 9) * 0.5 + 0.5);
 const FLOWER_DENSITY = { meadow: 0.55, forest: 0.08, jungle: 0.2, mountain: 0.18 };
+const SPRING = [0.92, 1.22, 0.66]; // the blossom hills' grass: fresh spring green (blossom.js)
 
 /* a meeting camp's clearing: trampled flat around its fire (short tufts at the edge, bare in the middle) */
 function trampled(x, z) {
@@ -223,15 +225,18 @@ export function createGrass(scene) {
       const tr = trampled(x, z);
       if (!tr) return 0;
       if (jx < autumnAt(x, z)) return 0; // autumn ground: the straw-gold field (below) grows here instead
+      if (s.bloom > 0.3 && jx < avenuePath(x, z) * 1.2) return 0; // the cherry avenue's path: trodden bare (blossom.js)
       if (jx < wonderClear(x, z) * 0.75) return 0; // short and thin round the great falls (wonders.js)
       const wa = winterAt(x, z);
       if (wa && jx < wa * 1.05) return 0; // under snow
       // tint toward the ground's own colour, plus sun-dried patches
       groundColor(s, x, z, tmp);
-      const dry = sstep(0.25, 0.6, vnoise(x * 0.035 + 7, z * 0.035 - 3)) * (b === 'meadow' ? 0.5 : 0.2) + (b === 'beach' ? 0.5 : 0);
+      const bl = s.bloom || 0; // the blossom hills (blossom.js): fresh spring green, never sun-dried
+      const dry = (sstep(0.25, 0.6, vnoise(x * 0.035 + 7, z * 0.035 - 3)) * (b === 'meadow' ? 0.5 : 0.2) + (b === 'beach' ? 0.5 : 0)) * (1 - bl);
       const v = 0.88 + jx * 0.24;
       for (let k = 0; k < 3; k++) out[k] = (0.45 + tmp[k] * 1.1 + (DRY[k] - 0.45 - tmp[k] * 1.1) * dry) * v;
-      return (GRASS_HEIGHT[b] || 0.7) * (0.75 + r * 0.55) * tr;
+      if (bl > 0.02) for (let k = 0; k < 3; k++) out[k] += (SPRING[k] * v - out[k]) * bl;
+      return (GRASS_HEIGHT[b] || 0.7) * (0.75 + r * 0.55) * tr * (1 - 0.35 * bl); // (the blossom hills: a shorter spring sward, the flowers above it)
     },
   }, { grid: touch ? 70 : 96, spacing: 1.6, width: 2.1 }); // out to ~55 m on phones, ~75 m otherwise
 
@@ -239,9 +244,10 @@ export function createGrass(scene) {
     grid: touch ? 36 : 46, spacing: 1.8, geometry: crossedCards(2, 1.0), map: T.flowers,
     place(x, z, r, s, out) {
       if (s.h < 0.6) return 0;
-      const b = biome(s), dens = FLOWER_DENSITY[b] || 0;
+      const b = biome(s), dens = (FLOWER_DENSITY[b] || 0) + (s.bloom || 0) * 0.9; // (the blossom hills: a carpet of them)
       if (!dens) return 0;
       if (trampled(x, z) < 1) return 0;
+      if (s.bloom > 0.3 && avenuePath(x, z) > 0.05) return 0; // (not on the avenue's path)
       splat(s, sw, 0);
       if (hash2(x * 3.1, z * 2.7) < Math.max(autumnAt(x, z), winterAt(x, z))) return 0; // no summer flowers in autumn or under snow
       const drift = sstep(0.35, 0.75, vnoise(x * 0.06 - 11, z * 0.06 + 5) * 0.5 + 0.5);

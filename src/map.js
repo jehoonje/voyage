@@ -487,6 +487,20 @@ export function createMap(progress, getPlayer, extra = {}) {
       ctx.beginPath(); ctx.arc(sx, sy, 3.2, 0, Math.PI * 2); ctx.fillStyle = '#9aa3a8'; ctx.fill(); // (its middle)
       if (zoom >= 0.6) pinLabel(tt('Salt flat'), sx, sy + rr + 10, '#5d6a70');
     }
+    // the blossom hills (blossom.js): a pink ring the size of them, and their name
+    const bl = extra.getBlossom ? extra.getBlossom() : null;
+    if (bl) {
+      const [sx, sy] = toScreen(bl.x, bl.z), rr = Math.max(9, bl.r / CELL * zoom);
+      if (!(sx + rr < -20 || sy + rr < -20 || sx - rr > w + 20 || sy - rr > h + 20)) {
+        ctx.save();
+        ctx.beginPath(); ctx.arc(sx, sy, rr, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(246,190,212,.28)'; ctx.fill();
+        ctx.setLineDash([5, 4]); ctx.lineWidth = 2; ctx.strokeStyle = '#f2a7c3'; ctx.stroke();
+        ctx.restore();
+        ctx.beginPath(); ctx.arc(sx, sy, 3.6, 0, Math.PI * 2); ctx.fillStyle = '#e07aa3'; ctx.fill();
+        if (zoom >= 0.4) pinLabel(tt('Cherry blossom hills'), sx, sy + Math.min(rr, 60) + 10, '#a2466d');
+      }
+    }
     // signs: small posts
     for (const sg of (extra.getSigns ? extra.getSigns() : [])) {
       const [sx, sy] = toScreen(sg.x, sg.z);
