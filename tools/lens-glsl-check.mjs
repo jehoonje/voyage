@@ -59,12 +59,13 @@ const { LEAF_HEAD, LEAF_BODY } = await import('../src/leafLight.js');
 const folF = THREE.ShaderLib.lambert.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\n' + LEAF_HEAD).replace('#include <opaque_fragment>', LEAF_BODY);
 const folV = THREE.ShaderLib.lambert.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;').replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.)).xyz;');
 const { CLOUD_HEAD } = await import('../src/cloudShadow.js');
+const { DEW_HEAD } = await import('../src/dew.js');
 const folF2 = folF.replace('#include <common>', '#include <common>\n' + CLOUD_HEAD).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= cloudShadow(vWPos);');
 const FOLIAGE = { foliage: [DEFS + 'in vec3 color;\n' + folV, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + folF2] };
 // the grass's own shader (grass.js needs a page to load, so its source is read as text)
 const { readFileSync } = await import('fs');
 const gsrc = readFileSync(new URL('../src/grass.js', import.meta.url), 'utf8');
-const lit = (name) => { const a = gsrc.indexOf('const ' + name + ' = /* glsl */ `') ; const b = gsrc.indexOf('`;', a); return gsrc.slice(gsrc.indexOf('`', a) + 1, b).replace('${CLOUD_HEAD}', CLOUD_HEAD); };
+const lit = (name) => { const a = gsrc.indexOf('const ' + name + ' = /* glsl */ `') ; const b = gsrc.indexOf('`;', a); return gsrc.slice(gsrc.indexOf('`', a) + 1, b).replace('${CLOUD_HEAD}', CLOUD_HEAD).replace('${DEW_HEAD}', DEW_HEAD); };
 const GRASS = { grass: [DEFS + lit('VERT'), DEFS + lit('FRAG')] };
 // the water, as a phone draws it and as a computer does (the whole sky mirrored)
 const { WATER_SHADERS } = await import('../src/sky.js');

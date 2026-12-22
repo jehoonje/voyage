@@ -15,7 +15,7 @@ import { CLOUD_HEAD, cloudUniforms } from './cloudShadow.js';
 
 const FRAG_HEAD = /* glsl */ `
 varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;
-uniform float uTime, uWet, uSnowfall, uUnder, uRain, uGlow;
+uniform float uTime, uWet, uSnowfall, uUnder, uRain, uGlow, uDew, uFrost;
 uniform vec3 uSkyTop, uSkyHor, uSunDir, uSunCol;
 uniform sampler2D uCliff, uCliffN;
 float h21(vec2 i){ i = mod(i, 289.); return fract(sin(i.x*12.9898 + i.y*78.233)*43758.5453); }
@@ -137,6 +137,8 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
   // wet, darker bank along the waterline; rain wets everything
   float wet = max((1. - smoothstep(.2, 1.6, vWP.y)) * step(-.6, vWP.y), uWet * .55 * (1. - b.w));
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.52, .5, .44), wet * .7);
+  // hoarfrost (dew.js): after a clear cold night the level ground is furred white, in patches, till the morning lifts it
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.84, .89, .95), uFrost * uDew * smoothstep(.85, .97, vNy) * (1. - b.w) * step(.3, vWP.y) * (.35 + .4 * smoothstep(.3, .7, vn(p * 2.7))));
   // after rain, puddles: water gathers where level ground dips (the hollows, chunks.js vC), not on sand that drinks it,
   // nor on snow, rock faces or slopes; they grow as the ground gets wetter and shrink as it dries. Mostly dark (the
   // ground seen through still water), the sky mirrored in them by the emissive term below
@@ -248,7 +250,7 @@ export function createTerrainMaterial() {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const cliff = cliffTextures();
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow, uUnder: ATMOS.under, uRain: ATMOS.rain, uGlow: ATMOS.glow, uSkyTop: ATMOS.skyTop, uSkyHor: ATMOS.skyHor, uSunDir: ATMOS.sunDir, uSunCol: ATMOS.sunCol, ...cloudUniforms(ATMOS), uCliff: { value: cliff.map }, uCliffN: { value: cliff.nrm } });
+    Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow, uUnder: ATMOS.under, uRain: ATMOS.rain, uGlow: ATMOS.glow, uDew: ATMOS.dew, uFrost: ATMOS.frost, uSkyTop: ATMOS.skyTop, uSkyHor: ATMOS.skyHor, uSunDir: ATMOS.sunDir, uSunCol: ATMOS.sunCol, ...cloudUniforms(ATMOS), uCliff: { value: cliff.map }, uCliffN: { value: cliff.nrm } });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aW; attribute float aD; attribute float aC; varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = transformed; vNy = objectNormal.y; vWN = objectNormal; vC = aC; vDist = -mvPosition.z; vW = aW; vD = max(aD, 0.); vBog = smoothstep(0., .35, -aD);');

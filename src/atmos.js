@@ -6,6 +6,7 @@ export const ATMOS = {
   under: { value: 0 }, // 0..1 the eye under the sea (underwater.js): the floor's light reaches deeper, its colour left to the water
   rain: { value: 0 }, // 0..1 rain falling now (the puddles ring)
   cloudCover: { value: 0 }, cloudT: { value: 0 }, cloudDay: { value: 0 }, // the clouds' shadows on the land (cloudShadow.js)
+  dew: { value: 0 }, frost: { value: 0 }, // 0..1 the night's dew on the grass, and how much of it froze to rime (dew.js)
   glow: { value: 0 }, // 0..1 the sea shining blue where it is stirred, by night (glowSea.js)
   // the sky as the puddles mirror it (sky.js keeps these up to date): zenith, horizon, the way to the sun, its colour
   skyTop: { value: new Color() }, skyHor: { value: new Color() }, sunDir: { value: new Vector3(0, 1, 0) }, sunCol: { value: new Color() },

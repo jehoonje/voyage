@@ -29,6 +29,7 @@ import { createLenses } from './lensView.js';
 import { createMeteors } from './meteorsView.js';
 import { createDustDevils } from './dustDevilsView.js';
 import { devilLift, devilPush } from './dustDevils.js';
+import { dewAmount, frostOf } from './dew.js';
 import { isShowerNight, nightOf } from './meteors.js';
 import { glowAt } from './glowSea.js';
 import { createLightning } from './lightning.js';
@@ -243,7 +244,7 @@ let lensBurnTold = false;
 const meteors = createMeteors(scene, env); // falling stars, and some nights a shower of them (meteors.js)
 let showerTold = -1, glowTold = -1, upTold = -1;
 const devils = createDustDevils(scene); // the desert's dust devils, and the glass whirls a lens's hot spot throws up (dustDevils.js)
-let devilTold = false, lensDevilTold = false, devilBuzz = 0;
+let devilTold = false, lensDevilTold = false, devilBuzz = 0, dewTold = -1;
 const devilWind = { x: 0, z: 0 };
 const echo = { t: 0, x: Infinity, z: Infinity }; // where the echoes were last worked out (echo.js)
 const lightning = createLightning(scene, sfx); // the bolts in a storm, and their thunder (lightning.js, thunder.js)
@@ -2756,6 +2757,16 @@ function step(now) {
     const g = glowAt(P.x, P.z, n), want = Math.max(0, (env.light.night - 0.5) / 0.5) * g;
     ATMOS.glow.value += (want - ATMOS.glow.value) * Math.min(1, dt * 0.5);
     if (n !== glowTold && g > 0.6 && env.light.night > 0.85 && ocean.seaNear > 0.3 && !indoorsNow()) { glowTold = n; progress.toast('Night sky', tt('The sea is glowing'), tt('Tiny creatures light up wherever the water is stirred')); } }
+  { // the night's dew on the grass, frozen to rime where it is cold (dew.js); gone as the lenses draw it up
+    const t = worldTime(), want = indoorsNow() ? 0 : dewAmount(t, env.skyUniforms.uCover.value, sky.rain || 0), fr = frostOf(bio.cold, bio.snow);
+    ATMOS.dew.value += (want - ATMOS.dew.value) * Math.min(1, dt * 0.4);
+    ATMOS.frost.value += (fr - ATMOS.frost.value) * Math.min(1, dt * 0.3);
+    const d = Math.floor(worldDay());
+    if (d !== dewTold && t > 0.25 && t < 0.3 && ATMOS.dew.value > 0.6 && env.light.day > 0.3 && !indoorsNow() && !P.swim) {
+      dewTold = d;
+      if (ATMOS.frost.value > 0.5) progress.toast('Morning', tt('Frost on the grass'), tt('The night was clear and cold, and the dew froze where it lay'));
+      else progress.toast('Morning', tt('Dew on every blade'), tt('Look at the shadow of your head: the beads throw the sun straight back'));
+    } }
   if (lenses.glare > 0.6 && !lensBurnTold) { lensBurnTold = true; progress.toast('Sky lens', tt('The light gathers here'), tt('The lens brings the sun to a point: this is where the glass came from')); buzz('light'); }
   // the sea: the swell and its spray, then the look under it (after the sky has set its own fog), the floor's plants
   // and what lives there

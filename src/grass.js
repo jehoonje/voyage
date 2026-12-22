@@ -6,6 +6,7 @@
 // Wind, gusts, distance fade and "push away from the player" run on the GPU.
 import * as THREE from 'three';
 import { CLOUD_HEAD, cloudUniforms } from './cloudShadow.js';
+import { DEW_HEAD } from './dew.js';
 import { ATMOS } from './atmos.js';
 import { hash2, vnoise, sstep } from './noise.js';
 import { sample, biome, groundColor, splat, autumnAt, winterAt, reedDrift, litterAt, pathAt, autumnNear } from './world.js';
@@ -96,15 +97,21 @@ const FRAG = /* glsl */ `
 uniform sampler2D uTex;
 uniform vec3 uAmb; uniform vec3 uSun; uniform vec4 uFire;
 ${CLOUD_HEAD}
+${DEW_HEAD}
 varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv; varying float vH;
 void main(){
   vec4 t = texture2D(uTex, vUv);
   if (t.a < .4) discard;
   // the lower part of a meadow sits in its own shade
-  vec3 lit = uAmb * (.65 + .5 * vH) + uSun * getShadowMask() * cloudShadow(vWorld) * (.75 + .35 * vH);
+  float sunLit = getShadowMask() * cloudShadow(vWorld);
+  vec3 lit = uAmb * (.65 + .5 * vH) + uSun * sunLit * (.75 + .35 * vH);
   float fd = distance(vWorld, uFire.xyz);
   lit += vec3(1., .55, .25) * uFire.w / (1. + fd * fd * .3);
-  gl_FragColor = vec4(t.rgb * vCol * lit * 1.35, 1.);
+  // the night's dew (dew.js): wet blades a shade darker, or frozen white at the tips where it is cold; and its beads
+  // glinting, with the glow round your shadow's head
+  vec3 col = t.rgb * vCol * (1. - .1 * uDew * (1. - uFrost));
+  col = mix(col, vec3(.82, .88, .94), uFrost * uDew * (.3 + .55 * vH));
+  gl_FragColor = vec4(col * lit * 1.35 + dewLight(vWorld, uCloudSun, uSun * 1.4, sunLit), 1.);
   #include <fog_fragment>
 }`;
 
@@ -137,6 +144,7 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
   }]);
   uniforms.uTime = windTime; // shared reference, not a copy
   Object.assign(uniforms, cloudUniforms(ATMOS)); // (the clouds' shadows: cloudShadow.js)
+  uniforms.uDew = ATMOS.dew; uniforms.uFrost = ATMOS.frost; // (the night's dew: dew.js)
   uniforms.uPart = PART;
   uniforms.uTex = { value: map };
   const mat = new THREE.ShaderMaterial({

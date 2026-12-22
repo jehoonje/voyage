@@ -1092,6 +1092,7 @@ export default {
   'The falls are running upward': '폭포가 거꾸로 흘러요', 'At first light the water remembers the lake that fell into the sky': '새벽빛이 들 무렵, 물은 하늘로 떨어진 호수를 기억해요',
   'Dust devil': '모래 회오리', 'A whirl of sand walks across the hot ground': '모래 회오리가 뜨거운 땅 위를 걸어가요', 'Open your wing over it and the hot air carries you up': '그 위에서 날개를 펴면 뜨거운 바람이 위로 실어 올려요',
   "The lens's hot spot spun up a whirlwind": '렌즈의 뜨거운 점에서 회오리가 일었어요', 'Glass grit from the bed glitters in it': '바닥의 유리 알갱이가 그 안에서 반짝여요',
+  'Frost on the grass': '풀에 서리가 앉았어요', 'The night was clear and cold, and the dew froze where it lay': '밤새 맑고 추워서 이슬이 맺힌 채로 얼었어요', 'Dew on every blade': '풀잎마다 이슬이 맺혔어요', 'Look at the shadow of your head: the beads throw the sun straight back': '내 그림자 머리 둘레를 보세요. 이슬방울이 햇빛을 곧장 되돌려 보내요',
   'Night sky': '밤하늘', 'Falling stars tonight': '오늘 밤엔 별비가 내려요', 'They all stream out of one point, high in the east': '모두 동쪽 하늘 높은 한 점에서 쏟아져요',
   'The light gathers here': '빛이 여기로 모여요', 'The lens brings the sun to a point: this is where the glass came from': '렌즈가 햇빛을 한 점에 모아요: 저 검은 유리는 여기서 생겼어요',
 };
