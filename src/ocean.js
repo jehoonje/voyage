@@ -15,7 +15,7 @@
 import * as THREE from 'three';
 import { sample, biome } from './world.js';
 import { ATMOS } from './atmos.js';
-import { SURF_GLSL, SURF_T } from './surf.js';
+import { SURF_GLSL, SURF_T, SURF_FAR } from './surf.js';
 
 export const FFT_N = 64, PATCH = 64;
 const GRAV = 9.81, CHOP = 1.25, RMS = 0.12; // the calm sea's height spread (m): crests ±0.2 or so; a storm about doubles it
@@ -156,6 +156,15 @@ export function spreadShore(g, n, passes = 3) {
   return g;
 }
 
+/** a texel of the fine depth map at (x, z): m below the sea's level (the beach beside it below 0), −2 elsewhere;
+ *  shore(x, z): the coarse mask's beach (0 off it) */
+export function fineDepth(x, z, shore) {
+  const s = sample(x, z);
+  if (biome(s) === 'sea') return Math.min(14, Math.max(-2, -s.h));
+  if (s.h < 3 && shore(x, z) > 0.02) return Math.max(-2, -s.h);
+  return -2;
+}
+
 const OCEAN_VERT = /* glsl */ `
 #include <fog_pars_vertex>
 uniform sampler2D tWave, tMask;
@@ -165,7 +174,7 @@ uniform vec4 uCalm;
 uniform float uL, uAmp;
 varying vec3 vWorld;
 varying float vAmp, vShoal, vSurfE, vSeaD;
-${SURF_GLSL.replace('uniform sampler2D tMask; uniform vec4 uMask;', '')}
+${SURF_GLSL}
 vec2 rot2(vec2 p){ return vec2(p.x * .8 - p.y * .6, p.x * .6 + p.y * .8); }
 void main(){
   vec4 wp = modelMatrix * vec4(position, 1.);
@@ -181,8 +190,9 @@ void main(){
   // the waves in the shallows (surf.js): crests heaping up as they come in and breaking, then the bore running on to
   // the beach, where the same wave runs up the sand (terrainMaterial.js)
   float near = 1. - smoothstep(${FADE[0]}., ${FADE[1]}., distance(wp.xz, uEye.xz));
-  vSeaD = mk.b * 8.; vShoal = 0.; vSurfE = 1.;
-  if (mk.g > .5 && vSeaD < 8. && near > 0.) {
+  vSeaD = seaD(wp.xz); vShoal = 0.; vSurfE = .5;
+  near *= 1. - smoothstep(${SURF_FAR[0]}., ${SURF_FAR[1]}., distance(wp.xz, uEye.xz)); // (the fine depth map reaches only so far)
+  if (vSeaD > -1.5 && vSeaD < 11. && near > 0.) {
     float e;
     vShoal = shoalWave(wp.xz, vSeaD, e) * near * (1. - uCalm.w * (1. - smoothstep(uCalm.z * .5, uCalm.z, distance(wp.xz, uCalm.xy))));
     vSurfE = e;
@@ -252,23 +262,30 @@ export function patchWater(fs) {
   return fs.replace('varying vec3 vWorld;', 'varying vec3 vWorld;\n' + FRAG_HEAD)
         .replace('vec3 n = normalize(vec3(g.x * .07, 1., g.y * .07));', `${UNDERSIDE}
   vec2 sl = waveSlope(p) * vAmp;
-  if (vSeaD < 8. && abs(vShoal) > .0005) { // the shallows' crests tilt the surface too
-    float e1, e2, e0; float h0 = shoalWave(p, vSeaD, e0);
-    sl += vec2(shoalWave(p + vec2(.6, 0.), vSeaD, e1) - h0, shoalWave(p + vec2(0., .6), vSeaD, e2) - h0) / .6 * 1.6;
+  float dF = seaD(p); // (worked out here, not carried from the corners: smooth, with no grid in it)
+  if (dF > -1.5 && dF < 11. && abs(vShoal) > .0005) { // the shallows' crests tilt the surface too: a lit back, a shaded front
+    float e1, e2, e0; float h0 = shoalWave(p, dF, e0);
+    sl += vec2(shoalWave(p + vec2(.5, 0.), dF, e1) - h0, shoalWave(p + vec2(0., .5), dF, e2) - h0) / .5 * 1.4;
   }
   vec3 n = normalize(vec3(g.x * .07 - sl.x * 2.2, 1., g.y * .07 - sl.y * 2.2));`)
         .replace('gl_FragColor = vec4(c, mix(.4, .95, fres));', `float fo = clamp((waveFoam(p) * vAmp - .1) * 6., 0., 1.);
   // whitewater where the shallows' waves break: the crest curling white, a bore of foam behind it thinning out
-  if (vSeaD < 8. && vSurfE < 1.) {
-    float brk = 1. - smoothstep(.35, 1.25 * uSurfA, vSeaD);
-    float lip = exp(-pow((vSurfE > .5 ? vSurfE - 1. : vSurfE) * 14., 2.));
-    float trail = (1. - smoothstep(0., .3, vSurfE)) * step(vSurfE, .5) * smoothstep(.35, .75, sf_n(p * 2.2 + vec2(vSurfE * 4., 0.)) + sf_n(p * 7.) * .3);
-    fo = max(fo, clamp((lip * .95 + trail * .7) * brk * (.65 + .35 * sf_n(p * 4.5)), 0., 1.));
+  if (dF > -1.5 && dF < 11.) {
+    float e; shoalWave(p, dF, e);
+    float x = e > .5 ? e - 1. : e;
+    float brk = 1. - smoothstep(.3, 1.3 * uSurfA, dF); // where it breaks
+    float lipF = exp(-pow(x * 18., 2.)) * brk; // the crest curling over, white
+    float trail = exp(-max(x, 0.) * 11.) * step(0., x) * brk * .75; // the bore of foam behind it, thinning out
+    float edge = (1. - smoothstep(0., .4, dF)) * .45; // a little foam always at the waterline
+    // broken up into lace and bubbles, so it melts into the water at its edges, never a cut-out shape
+    float lace = sf_n(p * 1.6 + vec2(x * 3., x * -2.)) * .6 + sf_n(p * 5.1 - x * 2.) * .4;
+    float sea = (lipF + trail + edge) * smoothstep(.2, .85, lace + (lipF + trail) * .25);
+    fo = max(fo, clamp(sea, 0., .9) * smoothstep(-.3, .05, dF) * (1. - smoothstep(${SURF_FAR[0]}., ${SURF_FAR[1]}., distance(p, cameraPosition.xz))));
   }
   c = mix(c, vec3(.93, .97, .98) * (.3 + .7 * uDay), fo * .85);
   // by night, where it is stirred, the sea shines blue (glowSea.js): the folding crests, in clumps
   if (uSeaGlow > .01) c += vec3(.1, .62, 1.) * fo * uSeaGlow * (.55 + .45 * sin(p.x * .7 + uTime * 1.3) * sin(p.y * .9 - uTime)) * 1.4;
-  gl_FragColor = vec4(c, max(mix(.4, .95, fres), fo * .9));`);
+  gl_FragColor = vec4(c, mix(mix(.4, .95, fres), .92, fo * .85));`);
 }
 /** the shaders as the water uses them (tools/lens-glsl-check.mjs builds them) */
 export const OCEAN_SHADERS = { vert: OCEAN_VERT, patchWater };
@@ -332,8 +349,19 @@ export function createOcean(env, scene) {
   const tMask = new THREE.DataTexture(maskBytes, MASK_N, MASK_N, THREE.RGBAFormat, THREE.UnsignedByteType);
   tMask.magFilter = tMask.minFilter = THREE.LinearFilter; tMask.generateMipmaps = false; tMask.needsUpdate = true;
   let mask = new Float32Array(MASK_N * MASK_N), next = new Float32Array(MASK_N * MASK_N);
-  let shoreNext = new Float32Array(MASK_N * MASK_N), depthNext = new Float32Array(MASK_N * MASK_N);
-  ATMOS.seaMask.value = tMask; // (the beach's surf reads it too: terrainMaterial.js)
+  let shoreNext = new Float32Array(MASK_N * MASK_N), depthNext = new Float32Array(MASK_N * MASK_N), shoreCur = new Float32Array(MASK_N * MASK_N);
+  // the fine depth map for the surf (surf.js seaD): how deep the sea is, ~1.6 m a texel round the eye, smooth when
+  // filtered (the coarse mask's 6 m texels showed as steps); the beach beside the sea goes below 0, all else −2
+  const FINE_N = 128, FINE_SPAN = 280, FINE_ROWS = 2; // (2.2 m a texel; two rows a frame, ~4 ms on a fast machine)
+  const fineHalf = new Uint16Array(FINE_N * FINE_N).fill(THREE.DataUtils.toHalfFloat(-2)), fineNext = new Float32Array(FINE_N * FINE_N);
+  const tSea = new THREE.DataTexture(fineHalf, FINE_N, FINE_N, THREE.RedFormat, THREE.HalfFloatType);
+  tSea.magFilter = tSea.minFilter = THREE.LinearFilter; tSea.generateMipmaps = false; tSea.needsUpdate = true;
+  const fineAt = { x: 1e9, z: 1e9 }, fineB = { x: 0, z: 0, row: -1 };
+  ATMOS.seaDepth.value = tSea;
+  const coarseShore = (x, z) => { // the beach the surf can reach, from the coarse mask (0 off it)
+    const i = Math.floor((x - maskAt.x) / MASK_SPAN * MASK_N), j = Math.floor((z - maskAt.z) / MASK_SPAN * MASK_N);
+    return i < 0 || j < 0 || i >= MASK_N || j >= MASK_N ? 0 : shoreCur[j * MASK_N + i];
+  };
   const maskAt = { x: 1e9, z: 1e9 }, building = { x: 0, z: 0, row: -1 };
   let seaNear = 0; // the most swell anywhere in the mask (0: no sea about, nothing to work out)
 
@@ -341,7 +369,7 @@ export function createOcean(env, scene) {
     tWave: { value: tWave }, tMask: { value: tMask }, uMask: { value: new THREE.Vector4(1e9, 1e9, MASK_SPAN, 0) },
     uEye: { value: new THREE.Vector3() }, uCalm: { value: new THREE.Vector4(0, 0, 7, 0) }, uL: { value: swell.L }, uAmp: { value: 1 }, uDeep: { value: new THREE.Color(0x0b3a46) },
     uSeaGlow: ATMOS.glow, // (the glowing sea: glowSea.js)
-    uSurfT: ATMOS.surfT, uSurfA: ATMOS.surfA, // (the surf: surf.js)
+    uSurfT: ATMOS.surfT, uSurfA: ATMOS.surfA, tSea: ATMOS.seaDepth, uSea: ATMOS.seaDepthAt, // (the surf: surf.js)
   };
 
   // take over the water plane: a dense grid, lifted by the waves, seen from both sides
@@ -443,6 +471,7 @@ export function createOcean(env, scene) {
           maskAt.x = building.x; maskAt.z = building.z; building.row = -1;
           seaNear = 0;
           spreadShore(shoreNext, MASK_N);
+          shoreCur.set(shoreNext);
           let shoreAny = 0;
           for (let q = 0; q < mask.length; q++) {
             maskBytes[q * 4] = Math.round(mask[q] * 255); maskBytes[q * 4 + 1] = Math.round(shoreNext[q] * 255);
@@ -453,7 +482,7 @@ export function createOcean(env, scene) {
           seaNear = Math.max(seaNear, shoreAny * 0.05); // (a beach with only shallows about: the surf still runs)
           tMask.needsUpdate = true;
           U.uMask.value.set(maskAt.x, maskAt.z, MASK_SPAN, 0);
-          ATMOS.seaMaskAt.value.copy(U.uMask.value);
+          fineAt.x = 1e9; // (the fine map: worked out again against this mask)
         }
       }
       const storm = wx ? Math.min(1, (wx.storm || 0) + (wx.rain || 0) * 0.3) : 0;
@@ -461,6 +490,23 @@ export function createOcean(env, scene) {
       ATMOS.surfT.value = (now / 1000) % (SURF_T * 4000); // (the surf's clock: the sand and the water keep step on it)
       ATMOS.surfA.value = 0.78 * U.uAmp.value;
       if (seaNear < 0.02) return; // no sea in sight: nothing to work out
+      // the fine depth map: a new one once the eye has gone on, a few rows a frame
+      if (fineB.row < 0 && Math.hypot(eye.x - (fineAt.x + FINE_SPAN / 2), eye.z - (fineAt.z + FINE_SPAN / 2)) > 30) {
+        fineB.x = Math.round(eye.x / 4) * 4 - FINE_SPAN / 2; fineB.z = Math.round(eye.z / 4) * 4 - FINE_SPAN / 2; fineB.row = 0;
+      }
+      if (fineB.row >= 0) {
+        const cell = FINE_SPAN / FINE_N;
+        for (let r = 0; r < FINE_ROWS && fineB.row < FINE_N; r++, fineB.row++) {
+          const j = fineB.row;
+          for (let i = 0; i < FINE_N; i++) fineNext[j * FINE_N + i] = fineDepth(fineB.x + (i + 0.5) * cell, fineB.z + (j + 0.5) * cell, coarseShore);
+        }
+        if (fineB.row >= FINE_N) {
+          for (let q = 0; q < fineNext.length; q++) fineHalf[q] = THREE.DataUtils.toHalfFloat(fineNext[q]);
+          tSea.needsUpdate = true;
+          fineAt.x = fineB.x; fineAt.z = fineB.z; fineB.row = -1;
+          ATMOS.seaDepthAt.value.set(fineAt.x, fineAt.z, FINE_SPAN, 0);
+        }
+      }
       // the swell, about 30 times a second
       if ((waveT -= dt) <= 0) { waveT = 1 / 30; swell.step(t); upload(); }
       // spray off the crests near the eye, and along the surf

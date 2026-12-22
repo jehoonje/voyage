@@ -12,21 +12,23 @@
 
 export const SURF_T = 9; // s between waves at the shore
 export const UP = 0.28; // of each cycle: the uprush (then the slower backwash)
+export const SURF_FAR = [80, 105]; // m from the eye: the surf fades out here (the fine depth map, ocean.js, reaches ~110 m)
 export const DRY_S = 13; // s: how fast wet sand dries back (the time it takes to lose two thirds of its darkness)
 
 /** GLSL shared by the water and the sand. Uniforms: uSurfT (s, the shared clock), uSurfA (the sea's state: ~0.75
- *  calm, ~1.5 a storm), tMask / uMask (the sea mask round the eye) */
+ *  calm, ~1.5 a storm), tSea / uSea (the fine depth map round the eye, ocean.js: metres below the sea's level, so the
+ *  beach beside it is negative; −2 for all else, and outside it) */
 export const SURF_GLSL = /* glsl */ `
 uniform float uSurfT, uSurfA;
-uniform sampler2D tMask; uniform vec4 uMask;
+uniform sampler2D tSea; uniform vec4 uSea;
 float sf_h(vec2 p){ p = fract(p * vec2(234.34, 435.345)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
 float sf_n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(sf_h(i), sf_h(i + vec2(1., 0.)), f.x), mix(sf_h(i + vec2(0., 1.)), sf_h(i + 1.), f.x), f.y); }
-// the sea mask here: r how open, g how near the shore of the sea, b how deep (/8 m); nothing outside it
-vec4 seaMask(vec2 xz){
-  vec2 m = (xz - uMask.xy) / uMask.z;
-  if (m.x < 0. || m.y < 0. || m.x > 1. || m.y > 1.) return vec4(0.);
-  return texture2D(tMask, m);
+// how deep the sea is at xz (m; the beach beside it below 0; −2 far inland or out of the map), smooth across texels
+float seaD(vec2 xz){
+  vec2 m = (xz - uSea.xy) / uSea.z;
+  if (m.x < .01 || m.y < .01 || m.x > .99 || m.y > .99) return -2.;
+  return texture2D(tSea, m).r;
 }
 // which wave it is at p, in cycles: the fronts reach the shore a little earlier or later along it, bending slowly
 float surfCycle(vec2 p){ return uSurfT / ${SURF_T}. + sf_n(p * .011) * 2.4 + sf_n(p * .0031 + 7.) * 3.; }
@@ -36,17 +38,23 @@ float surfR(float k, vec2 p){
   return (.24 + .28 * sf_n(p * .025 + vec2(k * 1.7, -k * .9)) + .32 * big) * uSurfA;
 }
 // the sheet's height through a cycle (0..1): a quick rush up, then the slower slide back
-float runUp(float ph){ return ph < ${UP} ? 1. - pow(1. - ph / ${UP}, 2.) : 1. - pow((ph - ${UP}) / ${1 - UP}, 1.4); }
-// the wave in the shallows at p, depth d (m): the crest reaches the shore as its wave's run-up begins. e: how far
-// behind the crest p is, in cycles (0 at the crest, growing seaward... it has passed); returns the crest's height there
+float runUp(float ph){ return ph < ${UP} ? 1. - pow(1. - ph / ${UP}, 2.) : 1. - pow((ph - ${UP}) / ${(1 - UP).toFixed(2)}, 1.4); }
+// The wave in the shallows at p, depth d (m). Out at sea it is a low swell; coming in it slows (its crest lines
+// follow the depth), heaps up and steepens at the front, breaks where the water is about as deep as it is high, then
+// runs on lower as a bore and reaches the waterline just as its run-up begins. e: the crest's phase at p (0 at the
+// crest, small just behind it, near 1 just in front); returns the water's lift there (m)
 float shoalWave(vec2 p, float d, out float e){
-  float c = fract(surfCycle(p) + 1.7 * sqrt(max(d, 0.)) / ${SURF_T}.);
+  float dd = max(d, 0.);
+  float c = fract(surfCycle(p) + 1.7 * sqrt(dd) / ${SURF_T}.);
   e = c;
-  float lift = .1 + .16 * min(1.6, pow(max(d, .3), -.25)); // heaping up as it comes in
-  float breakK = smoothstep(.15, .9 * uSurfA, d); // (broken: the bore runs on lower)
-  float out_ = 1. - smoothstep(4., 8., d); // (out deep it is just swell)
-  float crest = exp(-pow((c > .5 ? c - 1. : c) * 7.5, 2.)) - .18;
-  return crest * lift * uSurfA * mix(.45, 1., breakK) * out_;
+  float x = c > .5 ? c - 1. : c; // (−: still to come, +: gone by)
+  float steep = 1. - smoothstep(1.2, 5., dd); // fronts steepen as it shoals
+  float front = exp(-pow(x * mix(5., 16., steep), 2.)), back = exp(-pow(x * mix(5., 3.2, steep), 2.));
+  float crest = (x < 0. ? front : back) - .22;
+  float hgt = (.16 + .3 * (1. - smoothstep(1., 7., dd))) * uSurfA; // growing as it comes in
+  float broken = smoothstep(.1, .85 * uSurfA, dd); // (broken: the bore runs on lower)
+  float fromSea = 1. - smoothstep(7., 11., dd); // (out past here the open swell carries it)
+  return crest * hgt * mix(.4, 1., broken) * fromSea * smoothstep(-.05, .25, d);
 }
 `;
 

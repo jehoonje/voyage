@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { windTime } from './wind.js';
 import { ATMOS } from './atmos.js';
 import { CLOUD_HEAD, cloudUniforms } from './cloudShadow.js';
-import { SURF_GLSL, SURF_T, DRY_S, UP } from './surf.js';
+import { SURF_GLSL, SURF_T, DRY_S, UP, SURF_FAR } from './surf.js';
 
 const FRAG_HEAD = /* glsl */ `
 varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;
@@ -197,7 +197,7 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
   }
   // the surf on the beach (surf.js): each wave rushes up the sand as a thin sheet with a lace of foam at its edge, slides
   // back, and leaves the sand dark and shining; it dries again from the top down unless the next wave comes first
-  float shore = seaMask(p).g * (1. - vD) * (1. - vBog); // (only by the sea: no surf on a swamp's still pools)
+  float shore = smoothstep(-1.97, -1.8, seaD(p)) * (1. - vD) * (1. - vBog) * (1. - smoothstep(${SURF_FAR[0]}., ${SURF_FAR[1]}., vDist)); // (only by the sea, from the fine depth map: smooth; no surf on a swamp's still pools)
   if (shore > .01 && vWP.y > -.6 && vWP.y < 2.4) {
     float cyc = surfCycle(p), k = floor(cyc), ph = cyc - k, base = -.04;
     float film = base + surfR(k, p) * runUp(ph) - vWP.y; // the sheet's depth over the sand now
@@ -275,7 +275,7 @@ export function createTerrainMaterial() {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const cliff = cliffTextures();
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow, uUnder: ATMOS.under, uRain: ATMOS.rain, uGlow: ATMOS.glow, uDew: ATMOS.dew, uFrost: ATMOS.frost, uSurfT: ATMOS.surfT, uSurfA: ATMOS.surfA, tMask: ATMOS.seaMask, uMask: ATMOS.seaMaskAt, uSkyTop: ATMOS.skyTop, uSkyHor: ATMOS.skyHor, uSunDir: ATMOS.sunDir, uSunCol: ATMOS.sunCol, ...cloudUniforms(ATMOS), uCliff: { value: cliff.map }, uCliffN: { value: cliff.nrm } });
+    Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow, uUnder: ATMOS.under, uRain: ATMOS.rain, uGlow: ATMOS.glow, uDew: ATMOS.dew, uFrost: ATMOS.frost, uSurfT: ATMOS.surfT, uSurfA: ATMOS.surfA, tSea: ATMOS.seaDepth, uSea: ATMOS.seaDepthAt, uSkyTop: ATMOS.skyTop, uSkyHor: ATMOS.skyHor, uSunDir: ATMOS.sunDir, uSunCol: ATMOS.sunCol, ...cloudUniforms(ATMOS), uCliff: { value: cliff.map }, uCliffN: { value: cliff.nrm } });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aW; attribute float aD; attribute float aC; varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = transformed; vNy = objectNormal.y; vWN = objectNormal; vC = aC; vDist = -mvPosition.z; vW = aW; vD = max(aD, 0.); vBog = smoothstep(0., .35, -aD);');
