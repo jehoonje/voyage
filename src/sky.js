@@ -208,8 +208,15 @@ void main(){
 const WATER_FRAG = /* glsl */ `
 #include <common>
 #include <fog_pars_fragment>
+#ifdef FULL_SKY
+// (a computer: the whole sky mirrored — the clouds, a sunset's colours, the aurora, the stars of a dark night)
+${SKY_COLOR}
+uniform float uRain, uGold;
+uniform vec3 uSunCol;
+#else
 uniform float uTime, uDay, uRain, uGold;
 uniform vec3 uTop, uHorizon, uDir, uSunCol;
+#endif
 varying vec3 vWorld;
 float r21(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main(){
@@ -231,7 +238,11 @@ void main(){
   vec3 v = normalize(cameraPosition - vWorld);
   vec3 r = reflect(-v, n);
   float fres = .05 + .95 * pow(1. - max(dot(n, v), 0.), 4.);
+#ifdef FULL_SKY
+  vec3 sky = skyColor(normalize(vec3(r.x, max(r.y, .002), r.z)));
+#else
   vec3 sky = mix(uHorizon, uTop, pow(smoothstep(0., .65, r.y), .75));
+#endif
   float sd = max(dot(r, uDir), 0.);
   vec3 spec = uSunCol * (pow(sd, 500.) * 5. + pow(sd, 50.) * .35);
   // glitter: tiny sun sparks dancing on the ripples
@@ -257,6 +268,9 @@ void main(){
   gl_FragColor = vec4(c, mix(.4, .95, fres));
   #include <fog_fragment>
 }`;
+
+/** the water's shaders (tools/lens-glsl-check.mjs compiles them, both ways) */
+export const WATER_SHADERS = { vert: () => WATER_VERT, frag: () => WATER_FRAG };
 
 export function createEnvironment(scene, startTime = 0.3) {
   let time = startTime, lamp = 0; // lamp 0..1: the lantern turned up (main.js), pushing the dark back
@@ -349,9 +363,12 @@ export function createEnvironment(scene, startTime = 0.3) {
     uTime: { value: 0 }, uDay: { value: 1 }, uSunCol: { value: new THREE.Color() }, uRain: { value: 0 }, uGold: { value: 0 },
   }]);
   Object.assign(waterU, { uTop: skyU.uTop, uHorizon: skyU.uHorizon, uDir: skyU.uDir });
+  // on a computer (and not on Low) the water mirrors the whole sky, clouds and all; a phone keeps the sky's gradient
+  const FULL_SKY = !touch && Q.light > 0;
+  if (FULL_SKY) for (const k in skyU) if (!(k in waterU) || k === 'uTime' || k === 'uDay') waterU[k] = skyU[k];
   const water = new THREE.Mesh(
     new THREE.PlaneGeometry(700, 700),
-    new THREE.ShaderMaterial({ uniforms: waterU, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, fog: true }),
+    new THREE.ShaderMaterial({ uniforms: waterU, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, fog: true, defines: FULL_SKY ? { FULL_SKY: '' } : {} }),
   );
   water.rotation.x = -Math.PI / 2;
   scene.add(water);

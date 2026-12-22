@@ -29,5 +29,6 @@ ok('one sky function for the dome, the mirrors and the lenses', readFileSync(new
 ok("by night the moon lays its own silver road on the sea", sky.includes("and by night the moon's own silver road on the sea") && sky.includes('sstep(0.01, 0.07, -el) * (1 - sstep(0.35, 0.75, -el))'));
 const terr = readFileSync(new URL('../src/terrainMaterial.js', import.meta.url), 'utf8');
 ok('snow sparkles, glints coming and going with the way you look, near at hand', terr.includes('floor(vd.xz * 26.)') && terr.includes('* sp * b.w'));
+ok('on a computer the water mirrors the whole sky (clouds, sunsets, aurora, stars); a phone keeps the gradient', sky.includes('const FULL_SKY = !touch && Q.light > 0') && sky.includes('vec3 sky = skyColor(normalize(vec3(r.x, max(r.y, .002), r.z)));') && readFileSync(new URL('./lens-glsl-check.mjs', import.meta.url), 'utf8').includes("'water-fullsky'"));
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);
