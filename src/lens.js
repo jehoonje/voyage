@@ -14,10 +14,13 @@
 // opposite the sun, as a rainbow must. By night the moon makes a faint silver spot of its own. And at first light,
 // when the dew lies on the cracked clay, the dew goes home: beads of it lift off the bed and rise, slowly, up into the
 // drop, as if the lake were still gathering itself up out of its old bed, a little every morning (DEW).
+// When the lake went up, the stones of its bed that were nearest followed it part of the way and stopped there: a
+// few boulders hang over the clay at their own heights, turning very slowly, their undersides still caked with the
+// lake's pale mud (STONES).
 //
 // This file has the places and the optics, no three.js (the tests ask it anything); lensView.js draws them; world.js
 // shapes the bed into the land (shapeLens).
-import { sstep, mix, vnoise } from './noise.js';
+import { sstep, mix, vnoise, hash2 } from './noise.js';
 
 export const LENS_N = 1.333; // water
 export const LENS_R = 22; // m: the drop's radius
@@ -172,4 +175,20 @@ export const DEW = [0.2, 0.245, 0.3, 0.355];
 export function dewRise(t) {
   t = ((t % 1) + 1) % 1;
   return sstep(DEW[0], DEW[1], t) * (1 - sstep(DEW[2], DEW[3], t));
+}
+
+/** the stones hanging over lens L's bed: [{ x, y (its middle), z, r (m), spin (rad/s), ph }] — the same for everyone */
+export function lensStones(L) {
+  const k = LENSES.indexOf(L), out = [], n = 9 + Math.floor(hash2(k, 401) * 6);
+  for (let i = 0; i < n; i++) {
+    const h = (s) => hash2(k * 131 + i * 7 + s, 977);
+    const a = h(1) * Math.PI * 2, d = 14 + Math.sqrt(h(2)) * (BED_R - 20);
+    const x = L.x + Math.cos(a) * d, z = L.z + Math.sin(a) * d, floor = bedFloor(x, z, L);
+    const r = 0.8 + h(3) ** 2 * 2.8;
+    // higher the nearer the middle (they followed the water up), never into the drop or down onto the clay
+    const top = L.cy - LENS_R - 3 - r, low = floor + 3 + r;
+    const y = mix(low, Math.max(low, top), (1 - d / BED_R) * 0.75 * h(4) + 0.15 * h(5));
+    out.push({ x, y, z, r, spin: (h(6) - 0.5) * 0.06, ph: h(7) * 6.283 });
+  }
+  return out;
 }

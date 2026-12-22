@@ -15,7 +15,7 @@ import { execSync } from 'child_process';
 import { sample, biome, seasonPlace } from '../src/world.js';
 import {
   LENSES, LENS_R, LENS_N, LENS_F, LENS_DEEP, BED_R, BED_EDGE, focalLength, lensSpot, glassTrack, lightDir, bedAt, bedFloor,
-  lensClear, lensNear, spotHeat, bowColour, GLASS_CONC, dewRise, DEW,
+  lensClear, lensNear, spotHeat, bowColour, GLASS_CONC, dewRise, DEW, lensStones,
 } from '../src/lens.js';
 import { SALTS, FALLSES, wonderClear } from '../src/wonders.js';
 import { meetingCamps } from '../src/hubs.js';
@@ -122,6 +122,15 @@ for (const L of LENSES) {
   // the drizzle's shader carries the same angles
   const src = readFileSync(new URL('../src/lensView.js', import.meta.url), 'utf8');
   ok('the drizzle shader colours at 40.6–42.4° and 50.3–53.6°', src.includes('(ang - 40.6) / 1.8') && src.includes('(ang - 50.3) / 3.3'));
+}
+
+/* ---------------- the stones that followed the lake up ---------------- */
+for (const L of LENSES) {
+  const S = lensStones(L);
+  const inBed = S.every((s) => Math.hypot(s.x - L.x, s.z - L.z) < BED_R - 4);
+  const clear = S.every((s) => s.y - s.r * 1.1 > bedFloor(s.x, s.z, L) + 2 && Math.hypot(s.x - L.x, s.y - L.cy, s.z - L.z) > LENS_R + s.r + 1.5);
+  ok(`${L.id}: ${S.length} stones hang over the bed, clear of the clay and of the drop`, S.length >= 9 && S.length <= 14 && inBed && clear);
+  ok(`${L.id}: the same for everyone`, JSON.stringify(S) === JSON.stringify(lensStones(L)));
 }
 
 /* ---------------- the dew goes home ---------------- */

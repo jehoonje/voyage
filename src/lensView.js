@@ -21,7 +21,9 @@ import * as THREE from 'three';
 import { SKY_COLOR } from './sky.js';
 import { sample, groundColor } from './world.js';
 import { sstep } from './noise.js';
-import { LENSES, LENS_R, LENS_N, LENS_F, LENS_DEEP, BED_R, BED_EDGE, lensSpot, glassTrack, lensOf, spotHeat, bedFloor, dewRise } from './lens.js';
+import { LENSES, LENS_R, LENS_N, LENS_F, LENS_DEEP, BED_R, BED_EDGE, lensSpot, glassTrack, lensOf, spotHeat, bedFloor, dewRise, lensStones } from './lens.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { vnoise } from './noise.js';
 
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const BUILD_AT = 1400, DROP_AT = 1700; // m: the drop and its ground made / let go
@@ -374,6 +376,54 @@ function makeRain(L) {
   return { pts, U };
 }
 
+/* ------------------------------------------------------------ the stones */
+
+// each stone turns slowly about its own middle and bobs a little (the same in its shadow: the depth material too)
+const STONE_VERT_HEAD = 'attribute vec3 aMid; attribute vec2 aSpin; uniform float uT;';
+const STONE_VERT_BODY = `
+  { float an = uT * aSpin.x + aSpin.y, cs = cos(an), sn = sin(an);
+    vec3 q = transformed - aMid;
+    transformed = aMid + vec3(q.x * cs - q.z * sn, q.y, q.x * sn + q.z * cs) + vec3(0., sin(uT * .31 + aSpin.y) * .35, 0.); }`;
+function stoneMaterial(base, U) {
+  base.onBeforeCompile = (sh) => {
+    sh.uniforms.uT = U.uT;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + STONE_VERT_HEAD)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>' + STONE_VERT_BODY);
+  };
+  base.customProgramCacheKey = () => 'lens-stone';
+  return base;
+}
+function makeStones(L) {
+  const parts = [], clay = new THREE.Color(0.72, 0.65, 0.55), rock = new THREE.Color(0.36, 0.35, 0.32), moss = new THREE.Color(0.3, 0.36, 0.24);
+  for (const st of lensStones(L)) {
+    const g = new THREE.IcosahedronGeometry(1, 2).toNonIndexed();
+    const pos = g.attributes.position, col = [], mid = [], spin = [], c = new THREE.Color(), v = new THREE.Vector3();
+    const sx = st.x * 0.13, sz = st.z * 0.13; // (each stone's own lumps)
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      const n = vnoise(v.x * 1.7 + sx, v.z * 1.7 + v.y * 2.1 + sz) * 0.22 + vnoise(v.x * 4 + sz, v.y * 4 - sx) * 0.07;
+      v.multiplyScalar(st.r * (1 + n)); v.y *= 0.78; // (flattened a little, as boulders are)
+      pos.setXYZ(i, st.x + v.x, st.y + v.y, st.z + v.z);
+      const up = v.y / st.r;
+      c.copy(rock).lerp(moss, Math.max(0, up) * 0.6).lerp(clay, Math.max(0, -up - 0.15) * 1.4); // (the lake's mud still on its underside)
+      col.push(c.r, c.g, c.b); mid.push(st.x, st.y, st.z); spin.push(st.spin, st.ph);
+    }
+    g.deleteAttribute('normal'); g.deleteAttribute('uv');
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute('aMid', new THREE.Float32BufferAttribute(mid, 3));
+    g.setAttribute('aSpin', new THREE.Float32BufferAttribute(spin, 2));
+    g.computeVertexNormals();
+    parts.push(g);
+  }
+  const geo = mergeGeometries(parts, false);
+  parts.forEach((g) => g.dispose());
+  const U = { uT: { value: 0 } };
+  const mesh = new THREE.Mesh(geo, stoneMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), U));
+  mesh.customDepthMaterial = stoneMaterial(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), U);
+  mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = 'sky-lens-stones';
+  return { mesh, U };
+}
+
 /* ---------------------------------------------------------------- the lot */
 
 export function createLenses(scene, env) {
@@ -394,7 +444,7 @@ export function createLenses(scene, env) {
 
   function drop(L) {
     const b = built.get(L); if (!b) return;
-    for (const part of ['drop', 'bed', 'glass']) if (b[part]) { scene.remove(b[part].mesh); b[part].mesh.geometry.dispose(); b[part].mesh.material.dispose(); }
+    for (const part of ['drop', 'bed', 'glass', 'stones']) if (b[part]) { scene.remove(b[part].mesh); b[part].mesh.geometry.dispose(); b[part].mesh.material.dispose(); if (b[part].mesh.customDepthMaterial) b[part].mesh.customDepthMaterial.dispose(); }
     if (b.rain) { scene.remove(b.rain.pts); b.rain.pts.geometry.dispose(); b.rain.pts.material.dispose(); }
     built.delete(L);
   }
@@ -423,9 +473,10 @@ export function createLenses(scene, env) {
         }
         if (b && b.bed && !b.rain) {
           b.glass = makeGlass(env, L); if (b.glass) scene.add(b.glass.mesh);
+          b.stones = makeStones(L); scene.add(b.stones.mesh);
           b.rain = makeRain(L); scene.add(b.rain.pts);
         } else if (b && !groundNear && b.bed && Math.hypot(L.x - px, L.z - pz) > GROUND_AT + 150) {
-          for (const part of ['bed', 'glass']) if (b[part]) { scene.remove(b[part].mesh); b[part].mesh.geometry.dispose(); b[part].mesh.material.dispose(); b[part] = null; }
+          for (const part of ['bed', 'glass', 'stones']) if (b[part]) { scene.remove(b[part].mesh); b[part].mesh.geometry.dispose(); b[part].mesh.material.dispose(); if (b[part].mesh.customDepthMaterial) b[part].mesh.customDepthMaterial.dispose(); b[part] = null; }
           if (b.rain) { scene.remove(b.rain.pts); b.rain.pts.geometry.dispose(); b.rain.pts.material.dispose(); b.rain = null; }
         }
         // haze: the drop hangs high, above most of it, so it is seen far further than the land at its feet
@@ -457,6 +508,7 @@ export function createLenses(scene, env) {
             if (fog) { G.uFogNear.value = fog.near; G.uFogFar.value = fog.far; G.uFogCol.value.copy(fog.color); }
             G.uSunCol.value.copy(sunCol);
           }
+          if (b.stones) b.stones.U.uT.value = t;
           if (b.rain) {
             const R = b.rain.U;
             R.uT.value = t; R.uLDir.value.copy(lDir); R.uPx.value = Math.min(devicePixelRatio, 2);
@@ -498,6 +550,7 @@ export function createLenses(scene, env) {
 }
 
 /** the shaders' sources (tools/lens-test.mjs compiles them) */
+export const STONE_PATCH = { head: STONE_VERT_HEAD, body: STONE_VERT_BODY };
 export const LENS_SHADERS = {
   drop: [DROP_VERT, DROP_FRAG], bed: [BED_VERT, BED_FRAG], glass: [GLASS_VERT, GLASS_FRAG], rain: [RAIN_VERT, RAIN_FRAG], glint: [GLINT_VERT, GLINT_FRAG],
 };

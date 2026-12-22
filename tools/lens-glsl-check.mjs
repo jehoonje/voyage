@@ -48,8 +48,12 @@ const DEFS = `#define average three_average
 #define UNION_CLIPPING_PLANES 0
 #define USE_FOG
 `;
+const { STONE_PATCH } = await import('../src/lensView.js');
+const stoneV = (src) => src.replace('#include <common>', '#include <common>\n' + STONE_PATCH.head).replace('#include <begin_vertex>', '#include <begin_vertex>' + STONE_PATCH.body);
+const STONES = { 'lens-stones': [DEFS + '#define FLAT_SHADED\nin vec3 color;\n' + stoneV(THREE.ShaderLib.lambert.vertexShader), DEFS + '#define FLAT_SHADED\nvec4 linearToOutputTexel(vec4 v){ return v; }\n' + THREE.ShaderLib.lambert.fragmentShader],
+  'lens-stones-depth': [DEFS + '#define DEPTH_PACKING 3201\n' + stoneV(THREE.ShaderLib.depth.vertexShader), DEFS + '#define DEPTH_PACKING 3201\n' + THREE.ShaderLib.depth.fragmentShader] };
 const TERRAIN = { terrain: [DEFS + 'in vec3 color;\n' + tsh.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tsh.fragmentShader] };
-for (const [name, [v, f]] of Object.entries({ ...TERRAIN, ...LENS_SHADERS, ...METEOR_SHADERS, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
+for (const [name, [v, f]] of Object.entries({ ...TERRAIN, ...STONES, ...LENS_SHADERS, ...METEOR_SHADERS, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
   for (const [kind, src, pre] of [['vert', v, VP], ['frag', f, FP]]) {
     const file = `${DIR}/${name}.${kind}`;
     writeFileSync(file, pre + inc(src));
