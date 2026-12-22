@@ -13,6 +13,7 @@
 export const SURF_T = 9; // s between waves at the shore
 export const UP = 0.28; // of each cycle: the uprush (then the slower backwash)
 export const SURF_FAR = [80, 105]; // m from the eye: the surf fades out here (the fine depth map, ocean.js, reaches ~110 m)
+export const SURF_HOLD = 3; // s the sand stays soaked after the water leaves, while the foam left on it melts; then it dries
 export const DRY_S = 13; // s: how fast wet sand dries back (the time it takes to lose two thirds of its darkness)
 
 /** GLSL shared by the water and the sand. Uniforms: uSurfT (s, the shared clock), uSurfA (the sea's state: ~0.75
@@ -60,5 +61,7 @@ float shoalWave(vec2 p, float d, out float e){
 
 /** JS mirror of the GLSL, for the checks (tools/surf-test.mjs) */
 export function runUp(ph) { return ph < UP ? 1 - (1 - ph / UP) ** 2 : 1 - ((ph - UP) / (1 - UP)) ** 1.4; }
+/** when, in a cycle, the uprush first reaches sand at height q (0..1 of the wave's run-up) */
+export const arrives = (q) => UP * (1 - Math.sqrt(1 - Math.max(0, q)));
 /** when, in a cycle, the backwash leaves sand at height q (0..1 of the wave's run-up) */
 export const leaves = (q) => UP + (1 - UP) * (1 - Math.max(0, q)) ** (1 / 1.4);

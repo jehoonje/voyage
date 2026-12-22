@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { windTime } from './wind.js';
 import { ATMOS } from './atmos.js';
 import { CLOUD_HEAD, cloudUniforms } from './cloudShadow.js';
-import { SURF_GLSL, SURF_T, DRY_S, UP, SURF_FAR } from './surf.js';
+import { SURF_GLSL, SURF_T, DRY_S, UP, SURF_FAR, SURF_HOLD } from './surf.js';
 
 const FRAG_HEAD = /* glsl */ `
 varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;
@@ -202,16 +202,27 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
     float cyc = surfCycle(p), k = floor(cyc), ph = cyc - k, base = -.04;
     float film = base + surfR(k, p) * runUp(ph) - vWP.y; // the sheet's depth over the sand now
     float wetS = 1. - smoothstep(-.02, .1, vWP.y); // (right at the water the sand is always wet)
-    for (int j = 0; j < 5; j++) { // the last few waves: when each left this sand (if it reached it), and how far it has dried since
+    float residue = 0., glassy = 0.;
+    for (int j = 0; j < 5; j++) { // the last few waves: whether each has reached this sand yet, when it left, and since
       float kj = k - float(j), q = (vWP.y - base) / surfR(kj, p);
       if (q < 1.) {
-        float since = (cyc - kj - (${UP} + ${(1 - UP).toFixed(2)} * pow(1. - max(q, 0.), 1. / 1.4))) * ${SURF_T}.;
-        wetS = max(wetS, since < 0. ? 1. : exp(-since / ${DRY_S}.));
+        float qq = max(q, 0.), tIn = cyc - kj;
+        float arrive = ${UP} * (1. - sqrt(1. - qq)); // (the sheet's edge gets here on its way up...)
+        if (tIn >= arrive) { // (sand only gets wet once the water has reached it)
+          float since = (tIn - (${UP} + ${(1 - UP).toFixed(2)} * pow(1. - qq, 1. / 1.4))) * ${SURF_T}.; // (...and leaves on its way back: s since)
+          // it stays soaked and glassy while the foam it left behind melts away, and only then starts to dry
+          wetS = max(wetS, since < ${SURF_HOLD}. ? 1. : exp(-(since - ${SURF_HOLD}.) / ${DRY_S}.));
+          if (since > 0.) { residue = max(residue, 1. - smoothstep(0., ${SURF_HOLD}. + 1., since)); glassy = max(glassy, 1. - smoothstep(0., ${SURF_HOLD}. + 2., since)); }
+        }
       }
     }
     wetS *= shore;
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.56, .54, .5), wetS * .72);
     tWet = max(tWet, wetS * .85);
+    tPud = max(tPud, glassy * .55 * shore); // (just left: a glassy film that mirrors the sky)
+    // the foam the backwash left: lace and bubbles lying on the wet sand, melting away before it starts to dry
+    float left = residue * smoothstep(.52, .8, sf_n(p * 3.4) * .7 + sf_n(p * 10.) * .3) * shore;
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * 1.3 + vec3(.1, .13, .13), vec3(.9, .93, .92), left), left * .7);
     if (film > 0.) {
       float fd = smoothstep(0., .22, film) * shore;
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.62, .82, .82) + vec3(.02, .06, .07), fd * .55); // (seen through the thin water)
@@ -220,7 +231,9 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
       float edgeF = (1. - smoothstep(0., .07 + .05 * uSurfA, film)) * (1. - smoothstep(.3, .62, ph));
       float bub = smoothstep(.5, .78, sf_n(p * 3.6 + vec2(ph * 2.3, -ph * 1.7)) + sf_n(p * 11.) * .25) * (1. - smoothstep(.15, .95, ph)) * smoothstep(0., .05, film);
       float foam = clamp(edgeF * (.6 + .4 * sf_n(p * 6.)) + bub * .6, 0., 1.) * shore;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .97, .96), foam * .85);
+      // (thin foam: the water's own colour made milky; thick: white)
+      vec3 foamC = mix(diffuseColor.rgb * 1.3 + vec3(.1, .16, .17), vec3(.93, .96, .95), smoothstep(.4, .9, foam));
+      diffuseColor.rgb = mix(diffuseColor.rgb, foamC, foam * .85);
       tSurf = max(tSurf, foam); // (the glowing sea: glowSea.js)
     }
   }

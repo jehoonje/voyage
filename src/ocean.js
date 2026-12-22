@@ -124,46 +124,8 @@ export function createSwell({ n = FFT_N, L = PATCH, wind = 7.5, dir = [0.84, 0.5
 
 const rot2 = (x, z) => [x * 0.8 - z * 0.6, x * 0.6 + z * 0.8];
 
-/** how much swell (0..1) the sea at (x, z) carries: none on dry land, in rivers and swamps, easing in from the shallows */
-export function openSea(x, z) {
-  const s = sample(x, z);
-  if (s.h > -0.4 || biome(s) !== 'sea') return 0;
-  const d = -s.h, t = Math.min(1, Math.max(0, (d - 0.6) / 6.4));
-  return t * t * (3 - 2 * t);
-}
-
-/** one texel of the sea mask at (x, z): [how open (openSea), the sea itself here (0/1), how deep (m)] */
-export function seaTexel(x, z) {
-  const s = sample(x, z), sea = biome(s) === 'sea';
-  if (!sea || s.h > -0.4) return [0, sea ? 1 : 0, sea ? Math.max(0, -s.h) : 0];
-  const d = -s.h, t = Math.min(1, Math.max(0, (d - 0.6) / 6.4));
-  return [t * t * (3 - 2 * t), 1, d];
-}
-/** spread the sea out over the land beside it (g: 1 on the sea, falling off over ~3 texels, ~18 m, inland): the beach
- *  the surf can reach. In place on g (n × n). */
-export function spreadShore(g, n, passes = 3) {
-  const t = new Float32Array(g.length);
-  for (let k = 0; k < passes; k++) {
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const q = j * n + i;
-      let m = g[q];
-      if (i > 0) m = Math.max(m, g[q - 1] * 0.72); if (i < n - 1) m = Math.max(m, g[q + 1] * 0.72);
-      if (j > 0) m = Math.max(m, g[q - n] * 0.72); if (j < n - 1) m = Math.max(m, g[q + n] * 0.72);
-      t[q] = m;
-    }
-    g.set(t);
-  }
-  return g;
-}
-
-/** a texel of the fine depth map at (x, z): m below the sea's level (the beach beside it below 0), −2 elsewhere;
- *  shore(x, z): the coarse mask's beach (0 off it) */
-export function fineDepth(x, z, shore) {
-  const s = sample(x, z);
-  if (biome(s) === 'sea') return Math.min(14, Math.max(-2, -s.h));
-  if (s.h < 3 && shore(x, z) > 0.02) return Math.max(-2, -s.h);
-  return -2;
-}
+export { openSea, seaTexel, spreadShore, fineDepth } from './seaMap.js';
+import { openSea, coarseJob, fineJob } from './seaMap.js';
 
 const OCEAN_VERT = /* glsl */ `
 #include <fog_pars_vertex>
@@ -174,6 +136,7 @@ uniform vec4 uCalm;
 uniform float uL, uAmp;
 varying vec3 vWorld;
 varying float vAmp, vShoal, vSurfE, vSeaD;
+varying vec2 vSl;
 ${SURF_GLSL}
 vec2 rot2(vec2 p){ return vec2(p.x * .8 - p.y * .6, p.x * .6 + p.y * .8); }
 void main(){
@@ -190,12 +153,17 @@ void main(){
   // the waves in the shallows (surf.js): crests heaping up as they come in and breaking, then the bore running on to
   // the beach, where the same wave runs up the sand (terrainMaterial.js)
   float near = 1. - smoothstep(${FADE[0]}., ${FADE[1]}., distance(wp.xz, uEye.xz));
-  vSeaD = seaD(wp.xz); vShoal = 0.; vSurfE = .5;
+  vSeaD = seaD(wp.xz); vShoal = 0.; vSurfE = .5; vSl = vec2(0.);
   near *= 1. - smoothstep(${SURF_FAR[0]}., ${SURF_FAR[1]}., distance(wp.xz, uEye.xz)); // (the fine depth map reaches only so far)
   if (vSeaD > -1.5 && vSeaD < 11. && near > 0.) {
     float e;
-    vShoal = shoalWave(wp.xz, vSeaD, e) * near * (1. - uCalm.w * (1. - smoothstep(uCalm.z * .5, uCalm.z, distance(wp.xz, uCalm.xy))));
+    float k = near * (1. - uCalm.w * (1. - smoothstep(uCalm.z * .5, uCalm.z, distance(wp.xz, uCalm.xy))));
+    vShoal = shoalWave(wp.xz, vSeaD, e) * k;
     vSurfE = e;
+    // its slope, worked out here at the corners (cheaper than per pixel; the crests are metres across)
+    float e1, e2;
+    vSl = vec2(shoalWave(wp.xz + vec2(.5, 0.), vSeaD, e1), shoalWave(wp.xz + vec2(0., .5), vSeaD, e2)) * k - vShoal;
+    vSl /= .5;
     wp.y += vShoal;
   }
   vWorld = wp.xyz; vAmp = a;
@@ -209,6 +177,7 @@ uniform sampler2D tWave;
 uniform float uL, uSeaGlow; // (uSeaGlow: the glowing sea, glowSea.js; not the sky's own uGlow, which the whole-sky reflection reads)
 uniform vec3 uDeep;
 varying float vAmp, vShoal, vSurfE, vSeaD;
+varying vec2 vSl;
 ${SURF_GLSL}
 vec2 rot2(vec2 p){ return vec2(p.x * .8 - p.y * .6, p.x * .6 + p.y * .8); }
 float wh(vec2 p){ return texture2D(tWave, p / uL).g + texture2D(tWave, rot2(p) / (uL * ${OCT2})).g * ${OCT2_H}; }
@@ -263,10 +232,7 @@ export function patchWater(fs) {
         .replace('vec3 n = normalize(vec3(g.x * .07, 1., g.y * .07));', `${UNDERSIDE}
   vec2 sl = waveSlope(p) * vAmp;
   float dF = seaD(p); // (worked out here, not carried from the corners: smooth, with no grid in it)
-  if (dF > -1.5 && dF < 11. && abs(vShoal) > .0005) { // the shallows' crests tilt the surface too: a lit back, a shaded front
-    float e1, e2, e0; float h0 = shoalWave(p, dF, e0);
-    sl += vec2(shoalWave(p + vec2(.5, 0.), dF, e1) - h0, shoalWave(p + vec2(0., .5), dF, e2) - h0) / .5 * 1.4;
-  }
+  sl += vSl * 1.4; // the shallows' crests tilt the surface too: a lit back, a shaded front
   vec3 n = normalize(vec3(g.x * .07 - sl.x * 2.2, 1., g.y * .07 - sl.y * 2.2));`)
         .replace('gl_FragColor = vec4(c, mix(.4, .95, fres));', `float fo = clamp((waveFoam(p) * vAmp - .1) * 6., 0., 1.);
   // whitewater where the shallows' waves break: the crest curling white, a bore of foam behind it thinning out
@@ -282,7 +248,10 @@ export function patchWater(fs) {
     float sea = (lipF + trail + edge) * smoothstep(.2, .85, lace + (lipF + trail) * .25);
     fo = max(fo, clamp(sea, 0., .9) * smoothstep(-.3, .05, dF) * (1. - smoothstep(${SURF_FAR[0]}., ${SURF_FAR[1]}., distance(p, cameraPosition.xz))));
   }
-  c = mix(c, vec3(.93, .97, .98) * (.3 + .7 * uDay), fo * .85);
+  // foam is the sea's own water beaten into bubbles: thin, it is the sea's colour made pale and milky; only where it
+  // lies thick does it go white (so it grows out of the water rather than sitting on it)
+  vec3 foamC = mix(c * 1.25 + vec3(.1, .15, .15) * (.3 + .7 * uDay), vec3(.88, .94, .95) * (.3 + .7 * uDay), smoothstep(.35, .9, fo));
+  c = mix(c, foamC, fo * .9);
   // by night, where it is stirred, the sea shines blue (glowSea.js): the folding crests, in clumps
   if (uSeaGlow > .01) c += vec3(.1, .62, 1.) * fo * uSeaGlow * (.55 + .45 * sin(p.x * .7 + uTime * 1.3) * sin(p.y * .9 - uTime)) * 1.4;
   gl_FragColor = vec4(c, mix(mix(.4, .95, fres), .92, fo * .85));`);
@@ -348,21 +317,72 @@ export function createOcean(env, scene) {
   const maskBytes = new Uint8Array(MASK_N * MASK_N * 4);
   const tMask = new THREE.DataTexture(maskBytes, MASK_N, MASK_N, THREE.RGBAFormat, THREE.UnsignedByteType);
   tMask.magFilter = tMask.minFilter = THREE.LinearFilter; tMask.generateMipmaps = false; tMask.needsUpdate = true;
-  let mask = new Float32Array(MASK_N * MASK_N), next = new Float32Array(MASK_N * MASK_N);
-  let shoreNext = new Float32Array(MASK_N * MASK_N), depthNext = new Float32Array(MASK_N * MASK_N), shoreCur = new Float32Array(MASK_N * MASK_N);
+  let mask = new Float32Array(MASK_N * MASK_N), shoreCur = new Float32Array(MASK_N * MASK_N);
   // the fine depth map for the surf (surf.js seaD): how deep the sea is, ~1.6 m a texel round the eye, smooth when
   // filtered (the coarse mask's 6 m texels showed as steps); the beach beside the sea goes below 0, all else −2
   const FINE_N = 128, FINE_SPAN = 280, FINE_ROWS = 2; // (2.2 m a texel; two rows a frame, ~4 ms on a fast machine)
-  const fineHalf = new Uint16Array(FINE_N * FINE_N).fill(THREE.DataUtils.toHalfFloat(-2)), fineNext = new Float32Array(FINE_N * FINE_N);
+  const fineHalf = new Uint16Array(FINE_N * FINE_N).fill(THREE.DataUtils.toHalfFloat(-2));
   const tSea = new THREE.DataTexture(fineHalf, FINE_N, FINE_N, THREE.RedFormat, THREE.HalfFloatType);
   tSea.magFilter = tSea.minFilter = THREE.LinearFilter; tSea.generateMipmaps = false; tSea.needsUpdate = true;
-  const fineAt = { x: 1e9, z: 1e9 }, fineB = { x: 0, z: 0, row: -1 };
+  const fineAt = { x: 1e9, z: 1e9 };
   ATMOS.seaDepth.value = tSea;
-  const coarseShore = (x, z) => { // the beach the surf can reach, from the coarse mask (0 off it)
-    const i = Math.floor((x - maskAt.x) / MASK_SPAN * MASK_N), j = Math.floor((z - maskAt.z) / MASK_SPAN * MASK_N);
-    return i < 0 || j < 0 || i >= MASK_N || j >= MASK_N ? 0 : shoreCur[j * MASK_N + i];
-  };
-  const maskAt = { x: 1e9, z: 1e9 }, building = { x: 0, z: 0, row: -1 };
+  // the maps are worked out by a worker (seaMap.js, seaWorker.js), so walking a coast never stalls a frame; where there
+  // is no worker, the same jobs run here a few rows a frame
+  let worker = null, jobId = 0;
+  const jobs = { coarse: null, fine: null };
+  function start(kind, x0, z0, c) {
+    const id = ++jobId;
+    if (worker) {
+      worker.postMessage(kind === 'coarse' ? { kind, id, x0, z0, span: MASK_SPAN, n: MASK_N } : { kind, id, x0, z0, span: FINE_SPAN, n: FINE_N, c });
+      jobs[kind] = { id, x0, z0, c };
+    } else jobs[kind] = { id, x0, z0, c, gen: kind === 'coarse' ? coarseJob(x0, z0, MASK_SPAN, MASK_N) : fineJob(x0, z0, FINE_SPAN, FINE_N, c) };
+  }
+  function stepJob(kind, rows) {
+    const j = jobs[kind];
+    if (!j || !j.gen) return;
+    for (let r = 0; r < rows; r++) {
+      const res = j.gen.next();
+      if (res.done) { finish(kind === 'coarse' ? { kind, id: j.id, x0: j.x0, z0: j.z0, ...res.value } : { kind, id: j.id, x0: j.x0, z0: j.z0, depth: res.value }); return; }
+    }
+  }
+  function finish(m) {
+    const j = jobs[m.kind];
+    if (!j || j.id !== m.id) return;
+    jobs[m.kind] = null;
+    if (m.kind === 'coarse') {
+      mask = m.open; shoreCur = m.shore;
+      maskAt.x = m.x0; maskAt.z = m.z0;
+      seaNear = 0;
+      let shoreAny = 0;
+      for (let q = 0; q < mask.length; q++) {
+        maskBytes[q * 4] = Math.round(mask[q] * 255); maskBytes[q * 4 + 1] = Math.round(shoreCur[q] * 255);
+        maskBytes[q * 4 + 2] = Math.round(Math.min(1, m.depth[q] / 8) * 255); maskBytes[q * 4 + 3] = 255;
+        if (mask[q] > seaNear) seaNear = mask[q];
+        if (shoreCur[q] > shoreAny) shoreAny = shoreCur[q];
+      }
+      seaNear = Math.max(seaNear, shoreAny * 0.05); // (a beach with only shallows about: the surf still runs)
+      tMask.needsUpdate = true;
+      U.uMask.value.set(maskAt.x, maskAt.z, MASK_SPAN, 0);
+      fineAt.x = 1e9; // (the fine map: worked out again against this mask)
+    } else {
+      for (let q = 0; q < m.depth.length; q++) fineHalf[q] = THREE.DataUtils.toHalfFloat(m.depth[q]);
+      tSea.needsUpdate = true;
+      fineAt.x = m.x0; fineAt.z = m.z0;
+      ATMOS.seaDepthAt.value.set(fineAt.x, fineAt.z, FINE_SPAN, 0);
+    }
+  }
+  try {
+    if (typeof Worker !== 'undefined') {
+      worker = new Worker(new URL('./seaWorker.js', import.meta.url), { type: 'module' });
+      worker.onmessage = (ev) => finish(ev.data);
+      worker.onerror = () => { // (no module workers here: do the work on this thread after all)
+        worker = null;
+        for (const k of ['coarse', 'fine']) { const j = jobs[k]; jobs[k] = null; if (j) start(k, j.x0, j.z0, j.c); }
+      };
+    }
+  } catch { worker = null; }
+
+  const maskAt = { x: 1e9, z: 1e9 };
   let seaNear = 0; // the most swell anywhere in the mask (0: no sea about, nothing to work out)
 
   const U = {
@@ -454,59 +474,20 @@ export function createOcean(env, scene) {
       t += dt;
       eye.copy(camera.position);
       // the mask: start a new one once the eye has gone on a way, and build it a few rows a frame
-      if (building.row < 0 && Math.hypot(eye.x - (maskAt.x + MASK_SPAN / 2), eye.z - (maskAt.z + MASK_SPAN / 2)) > MASK_MOVE) {
-        building.x = Math.round(eye.x / 8) * 8 - MASK_SPAN / 2; building.z = Math.round(eye.z / 8) * 8 - MASK_SPAN / 2; building.row = 0;
+      if (!jobs.coarse && Math.hypot(eye.x - (maskAt.x + MASK_SPAN / 2), eye.z - (maskAt.z + MASK_SPAN / 2)) > MASK_MOVE) {
+        start('coarse', Math.round(eye.x / 8) * 8 - MASK_SPAN / 2, Math.round(eye.z / 8) * 8 - MASK_SPAN / 2);
       }
-      if (building.row >= 0) {
-        const cell = MASK_SPAN / MASK_N;
-        for (let r = 0; r < MASK_ROWS && building.row < MASK_N; r++, building.row++) {
-          const j = building.row;
-          for (let i = 0; i < MASK_N; i++) {
-            const [o, sea, d] = seaTexel(building.x + (i + 0.5) * cell, building.z + (j + 0.5) * cell);
-            next[j * MASK_N + i] = o; shoreNext[j * MASK_N + i] = sea; depthNext[j * MASK_N + i] = d;
-          }
-        }
-        if (building.row >= MASK_N) { // done: show it
-          [mask, next] = [next, mask];
-          maskAt.x = building.x; maskAt.z = building.z; building.row = -1;
-          seaNear = 0;
-          spreadShore(shoreNext, MASK_N);
-          shoreCur.set(shoreNext);
-          let shoreAny = 0;
-          for (let q = 0; q < mask.length; q++) {
-            maskBytes[q * 4] = Math.round(mask[q] * 255); maskBytes[q * 4 + 1] = Math.round(shoreNext[q] * 255);
-            maskBytes[q * 4 + 2] = Math.round(Math.min(1, depthNext[q] / 8) * 255); maskBytes[q * 4 + 3] = 255;
-            if (mask[q] > seaNear) seaNear = mask[q];
-            if (shoreNext[q] > shoreAny) shoreAny = shoreNext[q];
-          }
-          seaNear = Math.max(seaNear, shoreAny * 0.05); // (a beach with only shallows about: the surf still runs)
-          tMask.needsUpdate = true;
-          U.uMask.value.set(maskAt.x, maskAt.z, MASK_SPAN, 0);
-          fineAt.x = 1e9; // (the fine map: worked out again against this mask)
-        }
-      }
+      stepJob('coarse', MASK_ROWS);
       const storm = wx ? Math.min(1, (wx.storm || 0) + (wx.rain || 0) * 0.3) : 0;
       U.uAmp.value += ((1 + storm * 1.3) - U.uAmp.value) * Math.min(1, dt * 0.2);
       ATMOS.surfT.value = (now / 1000) % (SURF_T * 4000); // (the surf's clock: the sand and the water keep step on it)
       ATMOS.surfA.value = 0.78 * U.uAmp.value;
       if (seaNear < 0.02) return; // no sea in sight: nothing to work out
-      // the fine depth map: a new one once the eye has gone on, a few rows a frame
-      if (fineB.row < 0 && Math.hypot(eye.x - (fineAt.x + FINE_SPAN / 2), eye.z - (fineAt.z + FINE_SPAN / 2)) > 30) {
-        fineB.x = Math.round(eye.x / 4) * 4 - FINE_SPAN / 2; fineB.z = Math.round(eye.z / 4) * 4 - FINE_SPAN / 2; fineB.row = 0;
+      // the fine depth map: a new one once the eye has gone on (against the coarse mask as it stands)
+      if (!jobs.fine && maskAt.x < 1e8 && Math.hypot(eye.x - (fineAt.x + FINE_SPAN / 2), eye.z - (fineAt.z + FINE_SPAN / 2)) > 30) {
+        start('fine', Math.round(eye.x / 4) * 4 - FINE_SPAN / 2, Math.round(eye.z / 4) * 4 - FINE_SPAN / 2, { x0: maskAt.x, z0: maskAt.z, span: MASK_SPAN, n: MASK_N, shore: shoreCur.slice() });
       }
-      if (fineB.row >= 0) {
-        const cell = FINE_SPAN / FINE_N;
-        for (let r = 0; r < FINE_ROWS && fineB.row < FINE_N; r++, fineB.row++) {
-          const j = fineB.row;
-          for (let i = 0; i < FINE_N; i++) fineNext[j * FINE_N + i] = fineDepth(fineB.x + (i + 0.5) * cell, fineB.z + (j + 0.5) * cell, coarseShore);
-        }
-        if (fineB.row >= FINE_N) {
-          for (let q = 0; q < fineNext.length; q++) fineHalf[q] = THREE.DataUtils.toHalfFloat(fineNext[q]);
-          tSea.needsUpdate = true;
-          fineAt.x = fineB.x; fineAt.z = fineB.z; fineB.row = -1;
-          ATMOS.seaDepthAt.value.set(fineAt.x, fineAt.z, FINE_SPAN, 0);
-        }
-      }
+      stepJob('fine', FINE_ROWS);
       // the swell, about 30 times a second
       if ((waveT -= dt) <= 0) { waveT = 1 / 30; swell.step(t); upload(); }
       // spray off the crests near the eye, and along the surf
