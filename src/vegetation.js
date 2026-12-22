@@ -6,6 +6,7 @@ import { buildModels } from './treeModels.js';
 import { natureTextures } from './textures.js';
 import { ATMOS } from './atmos.js';
 import { LEAF_HEAD, LEAF_BODY } from './leafLight.js';
+import { CLOUD_HEAD, cloudUniforms } from './cloudShadow.js';
 
 const G = buildModels();
 
@@ -21,6 +22,7 @@ export function vegShader(mat, { flutter = false, rim = false, hang = false, sno
     sh.uniforms.uRim = rimLight;
     sh.uniforms.uSnowK = snowK;
     sh.uniforms.uSnowfall = ATMOS.snow;
+    Object.assign(sh.uniforms, cloudUniforms(ATMOS));
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uTime; varying float vUpN; varying vec3 vWPos;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -42,7 +44,8 @@ export function vegShader(mat, { flutter = false, rim = false, hang = false, sno
     vUpN = normalize(nm * objectNormal).y; vWPos = (modelMatrix * vec4(transformed, 1.)).xyz; }`);
     // snow settles on whatever faces the sky, in uneven patches
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uSnowK, uSnowfall; varying float vUpN; varying vec3 vWPos;')
+      .replace('#include <common>', '#include <common>\nuniform float uSnowK, uSnowfall; varying float vUpN; varying vec3 vWPos;' + CLOUD_HEAD)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= cloudShadow(vWPos);')
       .replace('#include <color_fragment>', `#include <color_fragment>
   { float k = max(uSnowK, uSnowfall * .75);
     if (k > .01) {
