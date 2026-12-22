@@ -21,7 +21,7 @@ import * as THREE from 'three';
 import { SKY_COLOR } from './sky.js';
 import { sample, groundColor } from './world.js';
 import { sstep } from './noise.js';
-import { LENSES, LENS_R, LENS_N, LENS_F, LENS_DEEP, BED_R, BED_EDGE, lensSpot, glassTrack, lensOf, spotHeat, bedFloor, dewRise, lensStones } from './lens.js';
+import { LENSES, LENS_R, LENS_N, LENS_F, LENS_DEEP, BED_R, BED_EDGE, lensSpot, glassTrack, lensOf, spotHeat, bedFloor, dewRise, lensStones, glassGlow, bedAt, PRINT_SECS } from './lens.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { vnoise } from './noise.js';
 
@@ -172,7 +172,7 @@ attribute vec2 aUV; attribute float aK;
 varying vec3 vW; varying vec2 vUV; varying float vK;
 void main(){ vec4 wp = modelMatrix * vec4(position, 1.); vW = wp.xyz; vUV = aUV; vK = aK; gl_Position = projectionMatrix * viewMatrix * wp; }`;
 const GLASS_FRAG = /* glsl */ `
-uniform float uFogNear, uFogFar;
+uniform float uFogNear, uFogFar, uGlassGlow;
 uniform vec3 uFogCol, uSunCol;
 varying vec3 vW; varying vec2 vUV; varying float vK;
 ${SKY_COLOR}
@@ -188,6 +188,8 @@ void main(){
   vec3 body = mix(vec3(.018, .032, .03), vec3(.05, .07, .045), smoothstep(.55, 1., a)) * (1. - vK * .4); // black-green where it ran hottest
   vec3 col = body + skyColor(normalize(vec3(r.x, max(r.y, .02), r.z))) * F * 1.1 + uSunCol * pow(max(dot(r, uDir), 0.), 300.) * 3.;
   col = mix(col, mix(col, vec3(.55, .5, .44), .6), smoothstep(.72, 1., edge)); // the frit: whitish, half-melted grains
+  // after dark it gives the day's sun back: a faint green-blue glow, most where it ran hottest (lens.js glassGlow)
+  col += vec3(.18, .85, .62) * uGlassGlow * (.35 + .65 * vK) * (1. - smoothstep(.6, 1., a)) * .55;
   col = mix(col, uFogCol, smoothstep(uFogNear, uFogFar, length(vW - cameraPosition)));
   gl_FragColor = vec4(col, 1.);
 }`;
@@ -352,7 +354,7 @@ function makeGlass(env, L) {
   geo.setAttribute('aUV', new THREE.Float32BufferAttribute(uv, 2));
   geo.setAttribute('aK', new THREE.Float32BufferAttribute(k, 1));
   geo.setIndex(idx);
-  const U = { ...env.skyUniforms, uFogNear: { value: 70 }, uFogFar: { value: 190 }, uFogCol: { value: new THREE.Color() }, uSunCol: { value: new THREE.Color() } };
+  const U = { ...env.skyUniforms, uFogNear: { value: 70 }, uFogFar: { value: 190 }, uFogCol: { value: new THREE.Color() }, uSunCol: { value: new THREE.Color() }, uGlassGlow: { value: 0 } };
   const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: U, vertexShader: GLASS_VERT, fragmentShader: GLASS_FRAG, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, fog: false }));
   mesh.name = 'sky-lens-glass';
   return { mesh, U, pts };
@@ -374,6 +376,43 @@ function makeRain(L) {
   pts.renderOrder = 885;
   pts.name = 'sky-lens-rain';
   return { pts, U };
+}
+
+/* -------------------------------------------------------- the footprints */
+
+const PRINTS = 40;
+const PRINT_VERT = /* glsl */ `
+varying vec3 vW;
+void main(){ vec4 wp = modelMatrix * vec4(position, 1.); vW = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`;
+const PRINT_FRAG = /* glsl */ `
+uniform vec4 uPrint[${PRINTS}]; // x, z, age (s), the way the foot pointed (rad)
+uniform float uNight, uFogFar;
+varying vec3 vW;
+void main(){
+  float g = 0.;
+  for (int i = 0; i < ${PRINTS}; i++) {
+    vec4 p = uPrint[i];
+    if (p.z < 0. || p.z > ${PRINT_SECS.toFixed(1)}) continue;
+    vec2 d = vW.xz - p.xy;
+    float cs = cos(p.w), sn = sin(p.w);
+    vec2 q = vec2(d.x * cs - d.y * sn, d.x * sn + d.y * cs); // (in the foot's own frame: long along it)
+    float foot = exp(-(q.x * q.x / .012 + q.y * q.y / .045));
+    float flash = exp(-p.z * .9) * 1.4 + exp(-p.z / 3.) * .35; // a bright flash, then a slow fade
+    g += foot * flash;
+  }
+  float fz = 1. - smoothstep(uFogFar * .4, uFogFar, length(vW - cameraPosition));
+  float a = min(g, 1.5) * uNight * fz;
+  if (a < .005) discard;
+  gl_FragColor = vec4(vec3(.12, .6, 1.) * a, 1.);
+}`;
+function makePrints(bedGeo) {
+  const U = { uPrint: { value: Array.from({ length: PRINTS }, () => new THREE.Vector4(0, 0, -1, 0)) }, uNight: { value: 0 }, uFogFar: { value: 190 } };
+  const mesh = new THREE.Mesh(bedGeo, new THREE.ShaderMaterial({
+    uniforms: U, vertexShader: PRINT_VERT, fragmentShader: PRINT_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, fog: false,
+  }));
+  mesh.name = 'sky-lens-prints'; mesh.renderOrder = 3;
+  return { mesh, U, list: [], last: null, side: 1 };
 }
 
 /* ------------------------------------------------------------ the stones */
@@ -446,6 +485,7 @@ export function createLenses(scene, env) {
     const b = built.get(L); if (!b) return;
     for (const part of ['drop', 'bed', 'glass', 'stones']) if (b[part]) { scene.remove(b[part].mesh); b[part].mesh.geometry.dispose(); b[part].mesh.material.dispose(); if (b[part].mesh.customDepthMaterial) b[part].mesh.customDepthMaterial.dispose(); }
     if (b.rain) { scene.remove(b.rain.pts); b.rain.pts.geometry.dispose(); b.rain.pts.material.dispose(); }
+    if (b.prints) { scene.remove(b.prints.mesh); b.prints.mesh.material.dispose(); }
     built.delete(L);
   }
 
@@ -474,10 +514,12 @@ export function createLenses(scene, env) {
         if (b && b.bed && !b.rain) {
           b.glass = makeGlass(env, L); if (b.glass) scene.add(b.glass.mesh);
           b.stones = makeStones(L); scene.add(b.stones.mesh);
+          b.prints = makePrints(b.bed.mesh.geometry); scene.add(b.prints.mesh);
           b.rain = makeRain(L); scene.add(b.rain.pts);
         } else if (b && !groundNear && b.bed && Math.hypot(L.x - px, L.z - pz) > GROUND_AT + 150) {
           for (const part of ['bed', 'glass', 'stones']) if (b[part]) { scene.remove(b[part].mesh); b[part].mesh.geometry.dispose(); b[part].mesh.material.dispose(); if (b[part].mesh.customDepthMaterial) b[part].mesh.customDepthMaterial.dispose(); b[part] = null; }
           if (b.rain) { scene.remove(b.rain.pts); b.rain.pts.geometry.dispose(); b.rain.pts.material.dispose(); b.rain = null; }
+          if (b.prints) { scene.remove(b.prints.mesh); b.prints.mesh.material.dispose(); b.prints = null; } // (its grid was the bed's)
         }
         // haze: the drop hangs high, above most of it, so it is seen far further than the land at its feet
         const lift = Math.max(0, L.cy - camera.position.y);
@@ -509,6 +551,20 @@ export function createLenses(scene, env) {
             G.uSunCol.value.copy(sunCol);
           }
           if (b.stones) b.stones.U.uT.value = t;
+          if (b.glass) b.glass.U.uGlassGlow.value = glassGlow(env.time) * light.night;
+          if (b.prints) { // footsteps on the dry bed light up by night (lens.js): one every stride while you walk on it
+            const P = b.prints, gy = sample(px, pz).h, onBed = bedAt(px, pz) > 0.5 && Math.abs(py - gy) < 0.35;
+            if (onBed && (!P.last || Math.hypot(px - P.last.x, pz - P.last.z) > 0.62)) {
+              const dx = P.last ? px - P.last.x : 0, dz = P.last ? pz - P.last.z : 1, l = Math.hypot(dx, dz) || 1, face = Math.atan2(dx, dz);
+              P.side = -P.side;
+              P.list.push({ x: px + (dz / l) * 0.13 * P.side, z: pz - (dx / l) * 0.13 * P.side, t0: t, face });
+              if (P.list.length > PRINTS) P.list.shift();
+              P.last = { x: px, z: pz };
+            } else if (!onBed) P.last = null;
+            const arr = P.U.uPrint.value;
+            for (let j = 0; j < PRINTS; j++) { const f = P.list[j]; if (f) arr[j].set(f.x, f.z, t - f.t0, f.face); else arr[j].set(0, 0, -1, 0); }
+            P.U.uNight.value = light.night; if (fog) P.U.uFogFar.value = fog.far;
+          }
           if (b.rain) {
             const R = b.rain.U;
             R.uT.value = t; R.uLDir.value.copy(lDir); R.uPx.value = Math.min(devicePixelRatio, 2);
@@ -552,5 +608,6 @@ export function createLenses(scene, env) {
 /** the shaders' sources (tools/lens-test.mjs compiles them) */
 export const STONE_PATCH = { head: STONE_VERT_HEAD, body: STONE_VERT_BODY };
 export const LENS_SHADERS = {
+  prints: [PRINT_VERT, PRINT_FRAG],
   drop: [DROP_VERT, DROP_FRAG], bed: [BED_VERT, BED_FRAG], glass: [GLASS_VERT, GLASS_FRAG], rain: [RAIN_VERT, RAIN_FRAG], glint: [GLINT_VERT, GLINT_FRAG],
 };

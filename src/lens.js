@@ -17,6 +17,10 @@
 // When the lake went up, the stones of its bed that were nearest followed it part of the way and stopped there: a
 // few boulders hang over the clay at their own heights, turning very slowly, their undersides still caked with the
 // lake's pale mud (STONES).
+// The lake left its life in the clay too: the same small creatures that make the sea shine where it is stirred dried
+// into it, and still flash when it is pressed, so by night every footstep on the bed lights up blue and fades (a
+// mechanical light: triboluminescence). And the black glass, having drunk the focused sun all day, gives it back after
+// dark as a faint green-blue glow, strongest at dusk and dying away toward morning (phosphorescence: GLASS_GLOW).
 //
 // This file has the places and the optics, no three.js (the tests ask it anything); lensView.js draws them; world.js
 // shapes the bed into the land (shapeLens).
@@ -192,3 +196,14 @@ export function lensStones(L) {
   }
   return out;
 }
+
+/** 0..1: how brightly the glass gives back the day's sun at time of day t: none by day, brightest just after the sun
+ *  goes, dying away over the night (a time constant of ~5 hours) */
+export function glassGlow(t) {
+  t = ((t % 1) + 1) % 1;
+  const since = (t - 0.76 + 1) % 1; // days since the sun went
+  if (since > 0.5) return 0; // (the day: it is being charged)
+  return Math.exp(-(since * 24) / 5) * sstep(0, 0.01, since);
+}
+/** how long a footprint's flash lasts (s) */
+export const PRINT_SECS = 7;

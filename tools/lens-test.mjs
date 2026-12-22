@@ -15,7 +15,7 @@ import { execSync } from 'child_process';
 import { sample, biome, seasonPlace } from '../src/world.js';
 import {
   LENSES, LENS_R, LENS_N, LENS_F, LENS_DEEP, BED_R, BED_EDGE, focalLength, lensSpot, glassTrack, lightDir, bedAt, bedFloor,
-  lensClear, lensNear, spotHeat, bowColour, GLASS_CONC, dewRise, DEW, lensStones,
+  lensClear, lensNear, spotHeat, bowColour, GLASS_CONC, dewRise, DEW, lensStones, glassGlow, PRINT_SECS,
 } from '../src/lens.js';
 import { SALTS, FALLSES, wonderClear } from '../src/wonders.js';
 import { meetingCamps } from '../src/hubs.js';
@@ -131,6 +131,13 @@ for (const L of LENSES) {
   const clear = S.every((s) => s.y - s.r * 1.1 > bedFloor(s.x, s.z, L) + 2 && Math.hypot(s.x - L.x, s.y - L.cy, s.z - L.z) > LENS_R + s.r + 1.5);
   ok(`${L.id}: ${S.length} stones hang over the bed, clear of the clay and of the drop`, S.length >= 9 && S.length <= 14 && inBed && clear);
   ok(`${L.id}: the same for everyone`, JSON.stringify(S) === JSON.stringify(lensStones(L)));
+}
+
+/* ---------------- the glass glows after dark; footsteps flash on the bed ---------------- */
+{
+  ok('the glass gives back the sun after dark: brightest at dusk, fading through the night, none by day', glassGlow(0.5) === 0 && glassGlow(0.3) === 0 && glassGlow(0.78) > 0.8 && glassGlow(0.9) < glassGlow(0.8) && glassGlow(0.2) < glassGlow(0.95) && glassGlow(0.2) > 0);
+  const src = readFileSync(new URL('../src/lensView.js', import.meta.url), 'utf8');
+  ok('footsteps on the dry bed light up by night, one a stride, each fading in a few seconds', src.includes('bedAt(px, pz) > 0.5') && src.includes('> 0.62') && PRINT_SECS > 3 && PRINT_SECS < 15 && src.includes('* uNight * fz'));
 }
 
 /* ---------------- the dew goes home ---------------- */
