@@ -5,6 +5,7 @@ import { addFade } from './forestry.js';
 import { buildModels } from './treeModels.js';
 import { natureTextures } from './textures.js';
 import { ATMOS } from './atmos.js';
+import { LEAF_HEAD, LEAF_BODY } from './leafLight.js';
 
 const G = buildModels();
 
@@ -49,11 +50,11 @@ export function vegShader(mat, { flutter = false, rim = false, hang = false, sno
       float sn = smoothstep(.15, .55, vUpN + (patchy - .5) * .35) * k;
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.93, .96, 1.), sn);
     } }`);
-    if (rim) {
+    if (rim) { // (and the sun through the leaves: leafLight.js)
+      sh.uniforms.uSunDir = ATMOS.sunDir; sh.uniforms.uSunCol = ATMOS.sunCol;
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uRim;')
-        .replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * uRim * pow(1. - abs(dot(normal, geometryViewDir)), 2.);
-#include <opaque_fragment>`);
+        .replace('#include <common>', '#include <common>\n' + LEAF_HEAD)
+        .replace('#include <opaque_fragment>', LEAF_BODY);
     }
   };
   addFade(mat);
