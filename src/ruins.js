@@ -86,7 +86,7 @@ function touchPose(u) {
   };
 }
 
-export function createRuins({ scene, world, P, progress, fx, onLit = null, onRelic = null }) {
+export function createRuins({ scene, world, P, progress, fx, onLit = null, onRelic = null, onFirst = null }) {
   const group = new THREE.Group();
   scene.add(group);
   const built = new Map();
@@ -288,6 +288,7 @@ export function createRuins({ scene, world, P, progress, fx, onLit = null, onRel
             progress.toast('The altar opens', `${tt('Crystal')} +${REWARD.quartz}` + (relic ? ` · ${tt(RELICS[relic].name)}` : ''),
               relic ? tt('A relic lay under the altar · take it to the museum') : tt('The runes lit in the order the marks showed'));
             if (relic && onRelic) onRelic(relic);
+            if (first && onFirst) onFirst(r); // (and the page cut under it: saga.js)
           } else {
             progress.toast('Rune lit', `${r.step} / ${r.runes.length}`, tt('The next mark on the altar is one longer'));
           }

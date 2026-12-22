@@ -5,17 +5,21 @@
 // player moves, only tufts that fall off one edge are re-placed on the opposite edge.
 // Wind, gusts, distance fade and "push away from the player" run on the GPU.
 import * as THREE from 'three';
+import { DEW_HEAD } from './dew.js';
+import { ATMOS } from './atmos.js';
 import { hash2, vnoise, sstep } from './noise.js';
 import { sample, biome, groundColor, splat, autumnAt, winterAt, reedDrift, litterAt, pathAt, autumnNear } from './world.js';
 import { wonderClear } from './wonders.js';
 import { windTime } from './wind.js';
 // a ride parting the grass (the buggy's driver's seat): radius in metres around the player, 0 = off; one for every field
 const PART = { value: 0 };
-import { natureTextures, blades, silverGrass, fallenLeaves } from './textures.js';
+import { natureTextures, blades, silverGrass, fallenLeaves, flowerHeads } from './textures.js';
 import { campsNear } from './hubs.js';
 import { museumClear } from './museum.js';
+import { treasureClear } from './treasureSpots.js';
 import { walkAt } from './walks.js';
 import { models } from './glb.js';
+import { pathHere, flowerPatch, swardAt, blossomNear } from './blossom.js';
 
 const touch = matchMedia('(pointer: coarse)').matches;
 
@@ -92,16 +96,30 @@ const FRAG = /* glsl */ `
 #include <shadowmap_pars_fragment>
 #include <shadowmask_pars_fragment>
 uniform sampler2D uTex;
-uniform vec3 uAmb; uniform vec3 uSun; uniform vec4 uFire;
+uniform vec3 uAmb; uniform vec3 uSun; uniform vec4 uFire; uniform float uPre;
+uniform vec3 uSunWay; // (toward the sun or the moon)
+${DEW_HEAD}
 varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv; varying float vH;
 void main(){
   vec4 t = texture2D(uTex, vUv);
   if (t.a < .4) discard;
+  if (uPre > .5) t.rgb = min(t.rgb / max(t.a, .02), 1.); // (textures.js: kept multiplied by its alpha, so far tufts keep their colour instead of going black)
   // the lower part of a meadow sits in its own shade
-  vec3 lit = uAmb * (.65 + .5 * vH) + uSun * getShadowMask() * (.75 + .35 * vH);
+  float sunLit = getShadowMask();
+  vec3 lit = uAmb * (.65 + .5 * vH) + uSun * sunLit * (.75 + .35 * vH);
+#ifdef USE_FOG
+  // a blade is thin: with the sun behind it, the light comes through, warm and yellow-green
+  float thru = pow(max(dot(normalize(vFogPos), uAirSun.xyz), 0.), 3.) * vH;
+  lit += uSun * sunLit * thru * vec3(.95, .86, .34);
+#endif
   float fd = distance(vWorld, uFire.xyz);
   lit += vec3(1., .55, .25) * uFire.w / (1. + fd * fd * .3);
-  gl_FragColor = vec4(t.rgb * vCol * lit * 1.35, 1.);
+  vec3 gc = t.rgb * vCol; gc = mix(vec3(dot(gc, vec3(.3, .59, .11))), gc, .9);
+  // the night's dew (dew.js): wet blades a shade darker, or frozen white at the tips where it is cold; and its beads
+  // glinting, with the glow round your shadow's head
+  gc *= 1. - .1 * uDew * (1. - uFrost);
+  gc = mix(gc, vec3(.82, .88, .94), uFrost * uDew * (.3 + .55 * vH));
+  gl_FragColor = vec4(gc * lit * 1.24 + dewLight(vWorld, uSunWay, uSun * 1.4, sunLit), 1.);
   #include <fog_fragment>
 }`;
 
@@ -133,8 +151,11 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
     uAmb: { value: new THREE.Color(0x8c8c8c) }, uSun: { value: new THREE.Color(0x737373) }, uFire: { value: new THREE.Vector4(0, -999, 0, 0) },
   }]);
   uniforms.uTime = windTime; // shared reference, not a copy
+  uniforms.uSunWay = ATMOS.sunDir;
+  uniforms.uDew = ATMOS.dew; uniforms.uFrost = ATMOS.frost; // (the night's dew: dew.js)
   uniforms.uPart = PART;
   uniforms.uTex = { value: map };
+  uniforms.uPre = { value: map && map.premultiplyAlpha ? 1 : 0 };
   const mat = new THREE.ShaderMaterial({
     uniforms, vertexShader: VERT, fragmentShader: FRAG, fog: true, lights: true, side: THREE.DoubleSide, alphaToCoverage: true,
   });
@@ -197,10 +218,12 @@ const DRY = [1.25, 1.05, 0.62];
 /** where the jungle's ferns grow thick (0..1): their drifts, where the grass gives way to them */
 const fernDrift = (x, z, salt = 0) => sstep(0.45, 0.75, vnoise(x * 0.05 + 3 + salt, z * 0.05 - 9) * 0.5 + 0.5);
 const FLOWER_DENSITY = { meadow: 0.55, forest: 0.08, jungle: 0.2, mountain: 0.18 };
+const SPRING = [1.62, 1.8, 1.08]; // the blossom hills' grass: a light, fresh yellow-green (blossom.js)
 
 /* a meeting camp's clearing: trampled flat around its fire (short tufts at the edge, bare in the middle) */
 function trampled(x, z) {
   if (museumClear(x, z)) return 0; // (the museum's ground: no grass through its floor: museum.js)
+  if (treasureClear(x, z)) return 0;
   // (the four camps and the ones every 10 km: hubs.js)
   for (const c of campsNear(x, z, 11)) { const d = (c.x - x) ** 2 + (c.z - z) ** 2; if (d < 100) return d < 30 ? 0 : 0.35; }
   return 1;
@@ -218,20 +241,24 @@ export function createGrass(scene) {
       if (!dens) return 0;
       splat(s, sw, 0);
       if (b === 'beach' && s.h < 1.8) return 0; // nothing on the open sand
-      if (r >= dens * Math.max(sw[0], b === 'beach' ? 0.5 : 0)) return 0;
+      if (s.bloom > 0.3) { if (r >= 0.97 * swardAt(x, z)) return 0; } // the blossom hills: long grass in massed patches only (blossom.js)
+      else if (r >= dens * Math.max(sw[0], b === 'beach' ? 0.5 : 0)) return 0;
       if (b === 'jungle' && jx < 0.75 * Math.max(fernDrift(x, z), fernDrift(x, z, 37)) * (1 - wonderClear(x, z))) return 0; // the ferns' ground
       const tr = trampled(x, z);
       if (!tr) return 0;
       if (jx < autumnAt(x, z)) return 0; // autumn ground: the straw-gold field (below) grows here instead
+      if (s.bloom > 0.3 && jx < pathHere(x, z) * 1.2) return 0; // the cherry avenue and the footpaths: trodden bare (blossom.js)
       if (jx < wonderClear(x, z) * 0.75) return 0; // short and thin round the great falls (wonders.js)
       const wa = winterAt(x, z);
       if (wa && jx < wa * 1.05) return 0; // under snow
       // tint toward the ground's own colour, plus sun-dried patches
       groundColor(s, x, z, tmp);
-      const dry = sstep(0.25, 0.6, vnoise(x * 0.035 + 7, z * 0.035 - 3)) * (b === 'meadow' ? 0.5 : 0.2) + (b === 'beach' ? 0.5 : 0);
+      const bl = s.bloom || 0; // the blossom hills (blossom.js): fresh spring green, never sun-dried
+      const dry = (sstep(0.25, 0.6, vnoise(x * 0.035 + 7, z * 0.035 - 3)) * (b === 'meadow' ? 0.5 : 0.2) + (b === 'beach' ? 0.5 : 0)) * (1 - bl);
       const v = 0.88 + jx * 0.24;
       for (let k = 0; k < 3; k++) out[k] = (0.45 + tmp[k] * 1.1 + (DRY[k] - 0.45 - tmp[k] * 1.1) * dry) * v;
-      return (GRASS_HEIGHT[b] || 0.7) * (0.75 + r * 0.55) * tr;
+      if (bl > 0.02) for (let k = 0; k < 3; k++) out[k] += (SPRING[k] * v - out[k]) * bl;
+      return (GRASS_HEIGHT[b] || 0.7) * (0.75 + r * 0.55) * tr; // (the blossom hills: long grass, massed)
     },
   }, { grid: touch ? 70 : 96, spacing: 1.6, width: 2.1 }); // out to ~55 m on phones, ~75 m otherwise
 
@@ -239,13 +266,15 @@ export function createGrass(scene) {
     grid: touch ? 36 : 46, spacing: 1.8, geometry: crossedCards(2, 1.0), map: T.flowers,
     place(x, z, r, s, out) {
       if (s.h < 0.6) return 0;
-      const b = biome(s), dens = FLOWER_DENSITY[b] || 0;
+      const b = biome(s), dens = (FLOWER_DENSITY[b] || 0) + (s.bloom || 0) * 0.9; // (the blossom hills: a carpet of them)
       if (!dens) return 0;
       if (trampled(x, z) < 1) return 0;
+      if (s.bloom > 0.3 && pathHere(x, z) > 0.05) return 0; // (not on a path)
       splat(s, sw, 0);
       if (hash2(x * 3.1, z * 2.7) < Math.max(autumnAt(x, z), winterAt(x, z))) return 0; // no summer flowers in autumn or under snow
       const drift = sstep(0.35, 0.75, vnoise(x * 0.06 - 11, z * 0.06 + 5) * 0.5 + 0.5);
-      if (r >= dens * sw[0] * (0.2 + drift * 1.5)) return 0;
+      if (s.bloom > 0.3) { if (r >= 0.9 * flowerPatch(x, z)) return 0; } // the blossom hills: in the drifts only, close-set (blossom.js)
+      else if (r >= dens * sw[0] * (0.2 + drift * 1.5)) return 0;
       out[0] = out[1] = out[2] = 0.95;
       return 0.6 + r * 0.35;
     },
@@ -273,7 +302,7 @@ export function createGrass(scene) {
   let fall = null, light = null;
   function makeFall() {
     const [c] = blades({ count: 90, hue: [32, 50], sat: [30, 50], light: [34, 58], dry: 0.3, minH: 0.4, w: 4, id: 19 });
-    const map = new THREE.CanvasTexture(c);
+    const map = new THREE.CanvasTexture(c); map.premultiplyAlpha = true;
     map.anisotropy = 4;
     fall = nearAndFar(scene, {
       grid: touch ? 72 : 92, spacing: 0.8, geometry: crossedCards(3, 1.15), map,
@@ -294,7 +323,7 @@ export function createGrass(scene) {
     }, { grid: touch ? 70 : 96, spacing: 1.6, width: 2.1 });
     fields.push(fall);
     // silver grass (억새): gathered in drifts here and there among the straw grass (world.js reedDrift)
-    const sMap = new THREE.CanvasTexture(silverGrass());
+    const sMap = new THREE.CanvasTexture(silverGrass()); sMap.premultiplyAlpha = true;
     sMap.anisotropy = 4;
     const silver = nearAndFar(scene, {
       grid: touch ? 60 : 80, spacing: 1.3, geometry: crossedCards(3, 1.25), map: sMap, stiff: 0.8, // one field of it, near and far: nothing swaps in or shrinks as you walk
@@ -309,7 +338,7 @@ export function createGrass(scene) {
     }, { grid: touch ? 60 : 80, spacing: 2.6, width: 2.2 }); // out to ~80 m on phones, ~105 m otherwise
     fields.push(silver);
     // fallen maple leaves lying in drifts on the ground, thick under the trees (AUTUMN.litterAt)
-    const lMap = new THREE.CanvasTexture(fallenLeaves());
+    const lMap = new THREE.CanvasTexture(fallenLeaves()); lMap.premultiplyAlpha = true;
     lMap.anisotropy = 8;
     const litter = createField(scene, {
       grid: touch ? 70 : 96, spacing: 0.75, geometry: flatCard(1.5), map: lMap, stiff: 0,
@@ -361,6 +390,26 @@ export function createGrass(scene) {
     ferns.push(f); fields.push(f);
     return true;
   }
+  // the blossom hills' wildflower carpet (blossom.js flowerPatch): blooms lying close over the drifts, so from above
+  // they read as a carpet and not as the thin crosses of the upright flower cards. Made the first time the hills are
+  // near; asleep elsewhere.
+  let carpet = [], carpetAwake = false;
+  function makeCarpet() {
+    const im = flowerHeads(), map = new THREE.DataTexture(new Uint8Array(im.data.buffer), im.width, im.height);
+    map.flipY = true; map.generateMipmaps = true; map.minFilter = THREE.LinearMipmapLinearFilter; map.magFilter = THREE.LinearFilter;
+    map.anisotropy = 8; map.needsUpdate = true;
+    const place = (lo) => (x, z, r, s, out, jx) => {
+      if (!(s.bloom > 0.3) || s.h < 0.5 || s.riv) return 0;
+      const p = flowerPatch(x, z);
+      if (r >= 0.85 * p || pathHere(x, z) > 0.05) return 0;
+      const v = 1.0 + jx * 0.15;
+      out[0] = out[1] = out[2] = v;
+      return lo + r * 0.4;
+    };
+    const near = createField(scene, { grid: touch ? 84 : 110, spacing: 0.6, geometry: flatCard(1.25), map, stiff: 0, meshH: true, place: place(0.9) });
+    const far = createField(scene, { grid: touch ? 70 : 90, spacing: 1.3, geometry: flatCard(2.5), map, stiff: 0, meshH: true, inner: near.radius * 0.95, place: place(0.95) });
+    for (const f of [near, far]) { if (light) f.setLight(...light); carpet.push(f); fields.push(f); }
+  }
   /** is there jungle about (under you, or within ~40 m)? */
   function jungleNear(px, pz) {
     if (biome(sample(px, pz)) === 'jungle') return true;
@@ -378,8 +427,9 @@ export function createGrass(scene) {
       if (now > checkAt) {
         checkAt = now + 700; awake = autumnNear(px, pz, 160); if (awake && !fall) makeFall(); for (const f of autumnFields) f.visible = awake;
         fernsAwake = jungleNear(px, pz); if (fernsAwake && !ferns.length) makeFerns(); for (const f of ferns) f.visible = fernsAwake;
+        carpetAwake = blossomNear(px, pz) > 0; if (carpetAwake && !carpet.length) makeCarpet(); for (const f of carpet) f.visible = carpetAwake;
       }
-      for (const f of fields) if ((awake || !autumnFields.includes(f)) && (fernsAwake || !ferns.includes(f))) f.update(px, pz);
+      for (const f of fields) if ((awake || !autumnFields.includes(f)) && (fernsAwake || !ferns.includes(f)) && (carpetAwake || !carpet.includes(f))) f.update(px, pz);
     },
   };
 }

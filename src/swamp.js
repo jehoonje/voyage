@@ -6,6 +6,7 @@
 // Pure functions of (x, z) like the rest of the land (world.js sample asks here for every point), the same for
 // everyone, nothing to work out at start. No three.js here, so the tests can ask it anything.
 import { vnoise, fbm, sstep, mix } from './noise.js';
+import { blossomField } from './blossom.js';
 
 /** m from the middle of the plazas (the origin) where the swamps begin: just beyond the eight hunting grounds nearest
  *  the plazas (the furthest edge of those is ~6.3 km out; tools/flora-test.mjs keeps it so) */
@@ -31,7 +32,7 @@ export function swampField(x, z) {
   const gate = sstep(START, START + RAMP, Math.sqrt(r2));
   // wide patches, a kilometre or two across, with ragged edges
   const n = vnoise(x * 0.0009 + 71, z * 0.0009 - 33) + vnoise(x * 0.004 - 5, z * 0.004 + 9) * 0.25;
-  return gate * sstep(-0.2, 0.04, n);
+  return gate * sstep(-0.2, 0.04, n) * (1 - blossomField(x, z)); // (never in the blossom hills: blossom.js)
 }
 
 /** 0..1: swamp country or within ~0.5 km of it (a wider reach than the swamps themselves; seaFields.js keeps the

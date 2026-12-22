@@ -94,6 +94,7 @@ function seam(b) {
 
 function createSfx() {
   const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+  let echoes = []; // (echo.js: where your sounds come back from)
   let ctx = null, master = null, ambBus = null, uiBus = null, world = null, duck = null, muffled = false, on = true, bgOn = true, sfxVol = 1, bgVol = 1, listener = { x: 0, z: 0 };
   const buffers = new Map(), loading = new Map(), beds = new Map();
   // menu music: one <audio> per track, routed through Web Audio so its level can be set (and faded) everywhere,
@@ -212,6 +213,9 @@ function createSfx() {
   const near = (at) => (at ? Math.max(0, 1 - Math.hypot(at.x - listener.x, at.z - listener.z) / HEAR) ** 1.6 : 1);
 
   return {
+    /** a sound made on the spot (thunder.js): fn(ctx, out) is called with the audio context and the world's sound bus
+     *  (its level, the muffle, the mute all apply), only while audio is running and the sounds are on */
+    synth(fn) { if (!ctx || ctx.state !== 'running' || !on) return; try { fn(ctx, master); } catch { /* left silent */ } },
     /** for checking: the audio context's state and how many sounds are ready */
     get status() { return { ctx: ctx ? ctx.state : 'none', ready: buffers.size, music: [...tracks].map(([n, t]) => n + (t.el.paused ? ' paused ' : ' playing ') + (t.gain ? t.gain.gain.value.toFixed(2) : '-')), beds: [...beds].filter(([, b]) => b.src).map(([n, b]) => n + ' ' + (b.gain ? b.gain.gain.value.toFixed(3) : '')) }; },
     get enabled() { return on; },
@@ -260,6 +264,12 @@ function createSfx() {
       if (AC) plazaApply();
     },
     get plazaStatus() { return { want: plazaWant, track: plazaLast >= 0 ? PLAZA_TRACKS[plazaLast] : null, playing: !!plazaEl && !plazaEl.paused, gain: plazaGain ? +plazaGain.gain.value.toFixed(3) : 0 }; },
+    /** sounds made on the spot, note by note (echoVoice.js): build(ctx, out) wires them to the effects' bus. False when
+     *  nothing can be heard now (sound off, or no tap yet) */
+    make(build) {
+      if (!ctx || !on || ctx.state !== 'running') return false;
+      try { build(ctx, master); return true; } catch { return false; }
+    },
     /** where the ears are (the player), for sounds placed in the world */
     listen(x, z) { listener.x = x; listener.z = z; },
     play(name, { vol = 1, rate = 1, at = null, jitter = 0.06, ui = false } = {}) {
@@ -275,7 +285,18 @@ function createSfx() {
       gain.gain.value = g;
       src.connect(gain).connect(S.ui || ui ? uiBus : master); // (an interface sound stays clear while the world is muffled)
       src.start();
+      // your own sounds come back off the cliffs round you (echo.js): later, quieter, duller
+      if (!at && !S.ui && !ui && !S.loop) for (const e of echoes) {
+        const s2 = ctx.createBufferSource(), g2 = ctx.createGain(), lp = ctx.createBiquadFilter();
+        s2.buffer = b; s2.playbackRate.value = src.playbackRate.value;
+        lp.type = 'lowpass'; lp.frequency.value = 2600 / (1 + e.delay);
+        g2.gain.value = g * e.gain * 0.55;
+        s2.connect(lp).connect(g2).connect(master);
+        s2.start(ctx.currentTime + e.delay);
+      }
     },
+    /** the echoes where you stand now (echo.js echoesAt): your own sounds are played again with them */
+    setEcho(list) { echoes = list || []; },
     /** two rides knocking together, bumper-car style: a rubbery thump and a springy boing (made here, no file).
      *  k 0..1: how hard */
     bump(k = 0.6) {

@@ -1,4 +1,5 @@
 // Entry: renderer, player physics, camera, and the main loop.
+import { AIR } from './airlight.js'; // (first of all: it patches three's fog and shadows before any material is made)
 import * as THREE from 'three';
 import { clamp, mix } from './noise.js';
 import { sample, biome, weights, winterAt } from './world.js';
@@ -11,7 +12,7 @@ import { createLookbook } from './lookbook.js';
 import { preventPageZoom } from './nozoom.js';
 preventPageZoom();
 import { createInput } from './input.js';
-import { createProgress, paceFor, FISH_LVL, FLASH_LVL, DROP_LVL } from './progress.js';
+import { createProgress, regionName, REGION, paceFor, FISH_LVL, FLASH_LVL, DROP_LVL } from './progress.js';
 import { store } from './store.js';
 import { runPaceFor, isAdmin } from './admin.js';
 import { createAccount } from './account.js';
@@ -24,7 +25,20 @@ import { createSeasons } from './seasons.js';
 import { createWonders } from './wondersView.js';
 import { SALTS, FALLSES } from './wonders.js';
 const SALT_SHOW = 20000; // m: the map marks the salt flats and the great falls within this of you
+import { BLOSSOM } from './blossom.js';
+import { createBlossomView } from './blossomView.js';
 import { createWonderFlora } from './wonderFlora.js';
+import { createLenses } from './lensView.js';
+import { createMeteors } from './meteorsView.js';
+import { createDustDevils } from './dustDevilsView.js';
+import { devilLift, devilPush } from './dustDevils.js';
+import { dewAmount, frostOf } from './dew.js';
+import { isShowerNight, nightOf } from './meteors.js';
+import { glowAt } from './glowSea.js';
+import { createLightning } from './lightning.js';
+import { echoesAt } from './echo.js';
+import { ATMOS } from './atmos.js';
+import { LENSES } from './lens.js';
 import { createSwampWater } from './swampView.js';
 import { SWAMP_MUD, SWAMP_WADE } from './swamp.js';
 import { createWading } from './wading.js';
@@ -38,6 +52,12 @@ import { createActions } from './actions.js';
 import { createInventory, ITEMS } from './inventory.js';
 import { createPhysics, SWIM_Y, RUN, jumpFor, jumpReach } from './physics.js';
 import { createPost } from './post.js';
+import { createCloudSea } from './cloudSea.js';
+import { createFarland } from './farland.js';
+import { createEchoes, placeFor } from './echoes.js';
+import { createTreasures, spotOf, placeOf } from './treasures.js';
+import { TREASURES } from './treasureList.js';
+import { PAGES } from './saga.js';
 import { compileFor, createModelWarmer, createLightWarmer } from './warm.js';
 import { createWeather } from './weather.js';
 import { createAmbience } from './ambience.js';
@@ -59,7 +79,7 @@ import { createMuseum, museumSite, museumArrival } from './museum.js';
 import { sitesWithin } from './landmarks.js';
 import { createCamp, TENT_COST, SCOPE_COST, CONSTELLATIONS } from './camp.js';
 import { createWork } from './work.js';
-import { syncClock, worldTime, pinTime, holdTime, unpinTime, serverNow } from './clock.js';
+import { syncClock, worldTime, worldDay, pinTime, holdTime, unpinTime, serverNow } from './clock.js';
 import { createEmotes, EMOTES } from './emotes.js';
 import { createNet, cleanName } from './net.js';
 import { isClean, shown } from './clean.js';
@@ -103,6 +123,7 @@ import { createIglooGame } from './igloo.js';
 import { createTrade, createPlayerCard } from './trade.js';
 import { createAskBar } from './askbar.js';
 import '@fontsource/anton/latin-400.css'; // numbers and Latin headings: tall and condensed (bundled, no font server needed)
+import '@fontsource/gowun-batang/400.css'; // the story's own type: the line under the walk, and the pages (the same way: only the glyphs shown)
 import '@fontsource/black-han-sans/400.css'; // Korean headings and buttons (split by unicode-range: a page loads only the glyphs it shows)
 import { t as tt, tn as ttn, applyDom, lang as curLang, setLang } from './i18n.js';
 import { createLangPicker } from './langPick.js';
@@ -127,7 +148,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, Q.pixelRatio)); // (Settings �
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap; // soft edges: no crawling texels as the sun turns
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 320);
+const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 3600);
 let post = null;
 /* the picture is drawn at the size the canvas really has on screen (its CSS box), not innerWidth/innerHeight:
    on iPhones those can disagree with the screen for a while (the toolbar folding away, a home-screen app
@@ -147,8 +168,15 @@ addEventListener('resize', resize);
 addEventListener('orientationchange', () => setTimeout(resize, 250));
 if (window.visualViewport) visualViewport.addEventListener('resize', resize);
 resize();
-post = createPost(renderer);
-const draw = (now) => post.render(scene, camera, now / 1000, env.light.dusk, env.light.night, env.aurora);
+post = createPost(renderer, { plain: QUALITY === 'low' });
+const draw = (now) => {
+  clouds.tick(now, weather.last);
+  // the light in the air (post.js) goes by the sun, or the moon, as it shines now, and the haze's reach: short in mist
+  // (the fog drawn in close), the best part of a kilometre in the clear air the far land is seen through (farland.js)
+  const fog = scene.fog, mist = fog ? 1 - Math.min(1, Math.max(0, (fog.far - 60) / 80)) : 0;
+  post.setSun(env.skyUniforms.uDir.value, env.waterUniforms.uSunCol.value, env.light.dusk, env.light.day, fog ? fog.far * 0.85 * mist + 900 * (1 - mist) : 150, mist);
+  post.render(scene, camera, now / 1000, env.light.dusk, env.light.night, env.aurora, env.skyUniforms);
+};
 // shaders built ahead of need: each downloaded model as it arrives, and every kind of tree and rock (see warm.js)
 const modelWarmer = createModelWarmer({ renderer, scene, camera, models, target: () => post.target });
 // and for one light more, so the lantern coming on in a mine (or a house's lamp) finds its shaders built
@@ -171,25 +199,50 @@ function autoRes(now) {
 
 const env = createEnvironment(scene);
 // the sea: its waves and spray (ocean.js), and how it all looks from under it (underwater.js)
+const clouds = createCloudSea(renderer, env); // the clouds, worked out into a map of the sky (cloudSea.js)
 const ocean = createOcean(env, scene);
 const underwater = createUnderwater(scene, env, post, ocean);
 const world = new ChunkManager(scene);
 const DEBUG = new URLSearchParams(location.search); // testing aid: ?at=x,z  &t=0..1 (clock)  &w=weather  &net=local (tabs see each other)  &as=<id> (stand in for an account)
+// a preview build (voyage-git-…, or ?errors): what goes wrong is written on the screen, so a phone can show us
+const SHOW_ERRORS = /^voyage-git-/.test(location.hostname) || DEBUG.has('errors');
+let errShown = 0;
+function showError(msg) {
+  console.error(msg);
+  if (!SHOW_ERRORS || errShown >= 4) return;
+  errShown++;
+  let el = document.getElementById('errBox');
+  if (!el) {
+    el = document.createElement('pre'); el.id = 'errBox';
+    el.style.cssText = 'position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 8px);z-index:99999;margin:0;padding:8px;background:rgba(120,0,0,.9);color:#fff;font:11px/1.35 monospace;white-space:pre-wrap;word-break:break-all;max-height:50vh;overflow:auto;border-radius:6px';
+    el.addEventListener('click', () => el.remove()); // (a tap clears it)
+    document.body.appendChild(el);
+  }
+  el.textContent += String(msg).slice(0, 1500) + '\n\n';
+}
+addEventListener('error', (e) => showError('error: ' + ((e.error && e.error.stack) || e.message)));
+addEventListener('unhandledrejection', (e) => showError('promise: ' + ((e.reason && e.reason.stack) || e.reason)));
+canvas.addEventListener('webglcontextlost', () => showError('WebGL context lost: the graphics chip gave up (a draw too heavy for it?)'));
+renderer.debug.onShaderError = (gl, prog, vs, fs) => showError('shader: ' + [gl.getProgramInfoLog(prog), gl.getShaderInfoLog(vs), gl.getShaderInfoLog(fs)].filter(Boolean).join(' | '));
 const NET_LOCAL = DEBUG.get('net') === 'local';
+const DEBUG_RUN = Math.max(1, Math.min(20, parseFloat(DEBUG.get('run')) || 1)); // testing aid: ?run=N runs N× as fast (1..20)
 syncClock();
 const weather = createWeather(scene, { force: DEBUG.get('w') });
 const ambience = createAmbience(scene);
 const fish = createFish(scene);
 
 /* what surrounds the player, averaged over a small ring and eased over time */
-const bio = { desert: 0, jungle: 0, forest: 0, meadow: 0, sea: 0, snow: 0, cold: 0, salt: 0 };
+const bio = { desert: 0, jungle: 0, forest: 0, meadow: 0, sea: 0, snow: 0, cold: 0, salt: 0, floor: 0 }; // (floor: how high the low ground round about lies, m: the mist gathers there)
 const bioT = { ...bio };
-let bioTimer = 0;
+let bioTimer = 0, floorT = 0;
 const RING = [[0, 0], [14, 0], [-14, 0], [0, 14], [0, -14], [24, 24], [-24, -24], [24, -24], [-24, 24]];
 function updateBio(dt, x, z, snap = false) {
   if ((bioTimer -= dt) <= 0 || snap) {
     bioTimer = 0.4;
     for (const k in bioT) bioT[k] = 0;
+    { const hs = [];
+      for (let i = 0; i < 15; i++) { const r = [80, 190, 420][i % 3]; hs.push(Math.max(0, sample(x + Math.cos(i * 0.4189) * r, z + Math.sin(i * 0.4189) * r).h)); }
+      hs.sort((a, b) => a - b); floorT = (hs[1] + hs[2] + hs[3] + hs[4]) / 4; }
     for (const [ox, oz] of RING) {
       const s = sample(x + ox, z + oz), b = biome(s), [d, w, f] = weights(s), land = s.h > 0 ? 1 : 0;
       bioT.desert += (b === 'desert' ? 1 : b === 'salt' ? 0 : d * land * 0.5); // (the salt flat: its rain falls as rain)
@@ -205,6 +258,7 @@ function updateBio(dt, x, z, snap = false) {
     for (const k in bioT) bioT[k] /= RING.length;
   }
   const k = snap ? 1 : Math.min(1, dt * 0.6);
+  bioT.floor = floorT;
   for (const kk in bio) bio[kk] += (bioT[kk] - bio[kk]) * k;
 }
 weather.onChange((st) => {
@@ -224,7 +278,18 @@ const grass = createGrass(scene);
 // ?autumn / ?winter: the season previews (an autumn and a winter region near the start; you begin in the one named)
 const seasons = createSeasons(scene, world, DEBUG.has('winter') ? 'winter' : DEBUG.has('autumn') ? 'autumn' : null); // the autumn walks, always
 const wonders = createWonders(scene, env, weather, { renderer, camera, hero: hero.root }); // the salt flat and the great falls
+const lenses = createLenses(scene, env); // the sky lenses: a lake hanging in the air as one great drop (lens.js)
+let lensBurnTold = false;
+const meteors = createMeteors(scene, env); // falling stars, and some nights a shower of them (meteors.js)
+let showerTold = -1, glowTold = -1, upTold = -1;
+const devils = createDustDevils(scene); // the desert's dust devils, and the glass whirls a lens's hot spot throws up (dustDevils.js)
+let devilTold = false, lensDevilTold = false, devilBuzz = 0, dewTold = -1;
+const devilWind = { x: 0, z: 0 };
+const echo = { t: 0, x: Infinity, z: Infinity }; // where the echoes were last worked out (echo.js)
+const lightning = createLightning(scene, sfx); // the bolts in a storm, and their thunder (lightning.js, thunder.js)
+const blossomView = createBlossomView(scene, weather); // the blossom hills: falling petals, their fair sky (blossom.js)
 const flora = createWonderFlora(scene, world, camera); // their plants: the falls' riverside wood, the salt flat's scrub, the swamps'
+const farland = createFarland(scene, env, world); // the land beyond, out to the horizon (farland.js)
 const swampWater = createSwampWater(scene); // the swamps' murky pools (swamp.js), far out
 let mire = 1; // how much a swamp slows you on foot (1: not at all), eased in and out
 const wading = createWading(scene); // splashing through shallow water
@@ -368,6 +433,8 @@ const map = createMap(progress, () => P, {
   getMuseum: () => { const m = museumSite(); return m && { x: m.x, z: m.z, name: tt('Museum') }; }, // (museum.js)
   getSalts: () => SALTS.filter((sf) => Math.hypot(sf.x - P.x, sf.z - P.z) <= SALT_SHOW), // salt flats within 20 km of you (wonders.js)
   getFalls: () => FALLSES.filter((g) => Math.hypot(g.x - P.x, g.z - P.z) <= SALT_SHOW), // the great falls within 20 km of you (wonders.js)
+  getLenses: () => LENSES.filter((L) => Math.hypot(L.x - P.x, L.z - P.z) <= SALT_SHOW), // the sky lenses within 20 km of you (lens.js)
+  getBlossom: () => BLOSSOM, // the blossom hills, always marked: the one place it is always spring (blossom.js)
   getBeacons: () => beacons.mapList, // (lit beacons, their links, the land round them: beacons.js)
   getVisits: () => visitsToday,
   isFriend: (peerId) => { const a = friends.accountOf(peerId); return !!a && friends.relation(a) === 'friend'; },
@@ -376,6 +443,8 @@ const map = createMap(progress, () => P, {
 });
 const inventory = createInventory(progress, {
   onLetter: (l) => { if (l) letter.show({ from: l.from, note: l.note, fortune: l.fortune, at: l.at }); }, // a kept note, read again
+  pages: () => ({ count: echoes.saga.count, total: PAGES.length, list: echoes.saga.list() }), // the Book of the Listeners (saga.js)
+  onPage: (i) => echoes.show(i),
   canCook: () => actions.sitting && actions.fire && fires.isLit(actions.fire),
   onCook: cook,
   onEat: (id) => eatFruit(id),
@@ -442,10 +511,17 @@ function readLetter({ from = '', note = '', orig = '', sea = false, id = null, o
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt), onLetter: (o) => readLetter(o) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { beacons, museum, ocean, underwater, dive, seaLife, seaFlora, seaModels, seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { blossomView, lenses, meteors, lightning, devils, farland, clouds, AIR, echoes, treasures, spotOf, placeOf, placeFor, beacons, museum, ocean, underwater, dive, seaLife, seaFlora, seaModels, seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); diary.note('fish', tt(species)); },
+});
+// the ring, and what it plays back (echoes.js)
+const echoCtx = { indoors: false, under: false, afoot: false };
+const echoes = createEchoes({
+  scene, camera, P, progress, tt, secs: () => serverNow() / 1000, time: worldTime, myId: () => net.myId || '',
+  treasures, place: (id) => { const q = spotOf(id); if (!q) return ''; return regionName(Math.floor(q.x / REGION), Math.floor(q.z / REGION), biome(sample(q.x, q.z))); },
+  busy: () => !started || tour.active || coffee.active || iglooGame.active || map.open || fishing.active || hunting.scoped || hunting.down || driverView.on || decor.on || !!document.querySelector('.screen:not([hidden])') || !document.getElementById('bag').hidden || document.getElementById('toast').classList.contains('on'),
 });
 const emotes = createEmotes({ onEmote: (k) => net.event('emote', { k }) });
 const raft = createRafts({ scene, P, hero, progress, fx, onPickup: (txt) => inventory.flash(txt), work, models });
@@ -482,7 +558,7 @@ const grapple = createGrapple({ scene, P, world, fx, sfx, buzz,
   hands: (top, low) => { if (!hero.root.visible) return false; hero.point('handR', FIST, top); hero.point('handL', FIST, low); return true; },
   hookModel: () => models.make('grappleHook', { raw: true }),
   level: () => progress.state.lvl }); // (from Lv.15 it reaches a little further each level: grappleReach)
-const glider = createGlider({ scene, P, progress, models, fx, obstacles: (x, z, out) => world.obstaclesNear(x, z, out) }); // (trees, rocks and pillars: glanced off) // paragliding from Lv.8
+const glider = createGlider({ scene, P, progress, models, fx, obstacles: (x, z, out) => world.obstaclesNear(x, z, out), thermal: (x, y, z) => devilLift(devils.list, x, y, z) }); // (trees, rocks and pillars: glanced off) // paragliding from Lv.8
 /** inside a home: a house's room or an igloo (no rides, no wing in there) */
 const indoorsNow = () => homes.cabin.placed || homes.inIgloo;
 const canGlide = () => !indoorsNow() && glider.canDeploy(); // (never off a floor up in the house's room)
@@ -521,7 +597,7 @@ const runeVeil = document.createElement('div'); // its flash over the screen (ov
 runeVeil.style.cssText = 'position:fixed;inset:0;opacity:0;pointer-events:none;';
 canvas.insertAdjacentElement('afterend', runeVeil);
 const runeFx = createRuneFx({ scene, camera, variant: pickRuneFx(location.search), ground: (x, z) => Math.max(sample(x, z).h, 0), pxHeight: () => (post.target ? post.target.height : renderer.domElement.height), veil: runeVeil });
-const ruins = createRuins({ scene, world, P, progress, fx, onRelic: () => saveAll(), onLit: (r, step, n) => { runeDemoLeft = 0; runeFx.play(r.x, r.altarY, r.z, step / n, { from: P }); } }); // (a real rune ends the demo)
+const ruins = createRuins({ scene, world, P, progress, fx, onRelic: () => saveAll(), onFirst: () => echoes.altar(), onLit: (r, step, n) => { runeDemoLeft = 0; runeFx.play(r.x, r.altarY, r.z, step / n, { from: P }); } }); // (a real rune ends the demo)
 // treehouse lookouts in the forest and the jungle: a ladder, a spyglass, a hammock (see lookouts.js)
 const lookouts = createLookouts({ scene, world, P, progress, sitesWithin,
   otherFires: () => fires.list.filter((f) => !f.mine && fires.isLit(f)) });
@@ -631,7 +707,10 @@ const seaModels = createSeaModels();
 const seaFlora = createSeaFlora(scene, seaModels);
 const seaLife = createSeaLife(scene, seaModels, ocean);
 // the museum by the first meeting camp: everyone's biggest fish and sea creatures, the ruins' relics, bottle letters (museum.js)
-const museum = createMuseum({ scene, P, seaModels, progress, tt, name: myName, canGive: () => NET_LOCAL || store.mode === 'account',
+const treasures = createTreasures({ scene, P, progress, onFound: (id) => { // (the book's hidden treasures: treasures.js)
+  progress.toast('Treasure', tt(TREASURES[id].name), tt(TREASURES[id].blurb) + ' · ' + tt('The museum has a case for it')); progress.gain(80); saveAll(); refreshContext();
+} });
+const museum = createMuseum({ scene, P, seaModels, treasureModels: treasures.models, progress, tt, name: myName, canGive: () => NET_LOCAL || store.mode === 'account',
   db: NET_LOCAL ? null : { loadMuseum: () => wdb.loadMuseum(), giveToMuseum: (k, n, w) => wdb.giveToMuseum(k, n, w), giveLetter: (l, w) => wdb.giveLetter(l, w) },
   onChange: () => refreshContext() });
 { // its podium, steps and floor are ground to stand on (over the land under it)
@@ -1036,6 +1115,9 @@ function refreshContext() {
   if (mode !== 'sea' && mode !== 'multi' && !seaMenu.hidden) setSeaMenu(false); // walked away
   if (!mode && canGlide()) { mode = 'glide'; label = tt('Paraglide'); } // at the top of a slope, facing down it
   if (!mode && !actions.busy && hunting.canAim()) { mode = 'aim'; label = tt('Aim'); } // in a hunting ground with the rifle
+  // a hidden treasure within reach comes before anything else there (under the sea too: Surface stays above it)
+  if (!tour.active && !raft.aboard && !vehicles.riding && !glider.active && !actions.busy && !fishing.active && treasures.near) { if (P.dive) { alt = 'surface'; altLabel = tt('Surface'); } mode = 'treasure'; label = tt('Take it out gently'); }
+  else if (treasures.busy) mode = '';
   const lbl = mode + label;
   if (lbl !== ctxMode) { ctxMode = lbl; ctxBtn.hidden = !mode; ctxBtn.textContent = label; ctxBtn.dataset.mode = mode; }
   // at the telescope the panel carries its own Step back button: the gold pill below it would be a
@@ -1084,6 +1166,7 @@ function doContext(e, which = ctxBtn) {
   if (driverView.locked || feedback.active) return;
   const mode = which.dataset.mode;
   if (mode === 'roast') { const id = roastPick(); if (id) cook(id); return; }
+  if (mode === 'treasure') { emotes.stop(); treasures.take(); refreshContext(); return; }
   if (mode === 'bottleOpen') { emotes.stop(); bottles.open().then(() => refreshContext()); refreshContext(); return; }
   if (mode === 'sea' || mode === 'multi') { setSeaMenu(seaMenu.hidden); return; }
   if (mode === 'roastMeat') { cook('meat'); return; }
@@ -1625,6 +1708,7 @@ emoteBtn.addEventListener('click', () => setEmoteMenu(emoteMenu.hidden));
 function emote(name) {
   setEmoteMenu(false);
   if (actions.busy || fishing.active || P.swim || !P.grounded || raft.aboard) return;
+  if (name === 'call' && !echoes.call(indoorsNow() || !!mines.inside() || museum.inside)) { inventory.flash(tt('Wait for the echo to die away')); return; }
   P.vx = P.vz = 0;
   emotes.play(name);
   bots.react(name, P);
@@ -1845,6 +1929,8 @@ function netEvent(m) {
     const f = fires.list.find((q) => q.id === m.id), lu = Math.min(Number(m.lu) || 0, serverNow() + 3600e3);
     if (!f) fires.spawn(m.x, sample(m.x, m.z).h, m.z, { id: m.id, from: m.from, ownerName: m.by, mine: false, litUntil: lu }, true);
     else if (byOwner(f) && lu > serverNow() && !fires.isLit(f)) fires.relight(f, lu);
+  } else if (m.type === 'call') { // someone calls out over the land, and you hear it from where they stand
+    if (!safety.peerBlocked(m.from) && !indoorsNow() && !underwater.under) echoes.hear(m.from, m.x, m.y, m.z);
   } else if (m.type === 'fireOut') {
     const f = fires.list.find((q) => q.id === m.id); if (byOwner(f)) fires.douse(f);
   } else if (m.type === 'sign' && typeof m.id === 'string' && near(m.x, m.z) && typeof m.tx === 'string') {
@@ -1957,7 +2043,7 @@ function sounds(sky, dt) {
   vehicles.lampGlow(Math.max(env.light.night, env.light.dusk * 0.6)); // headlights read strongest in the dark
   sfx.listen(P.x, P.z);
   // the place you are in: forest, beach, a river … by day, night or rain; a cave inside a mine (soundscape.js)
-  soundscape.update(dt, P.x, P.z, { night: env.light.night, sky, inside: !!mines.inside() });
+  soundscape.update(dt, P.x, P.z, { night: env.light.night, sky, inside: !!mines.inside(), whirl: devils.list[0] ? devils.list[0].k * (1 - Math.min(1, devils.list[0].d / (devils.list[0].R * 14))) : 0 });
   const v = vehicles.vehicle;
   if (vehicles.riding && v) { // a small engine, revving with speed (the scooter's runs higher, the hover's hums)
     const k = Math.min(1, Math.abs(v.spd) / 11);
@@ -2431,8 +2517,16 @@ function hardLanding(h) {
   dazeEl.classList.remove('on'); void dazeEl.offsetWidth; dazeEl.classList.add('on');
 }
 
+let stepFails = 0;
 function step(now) {
   requestAnimationFrame(step);
+  // one frame's trouble never freezes the game: it is shown (a preview build) and the world is still drawn
+  try { stepInner(now); } catch (e) {
+    if (stepFails++ < 3) showError('frame: ' + ((e && e.stack) || e));
+    try { draw(now); } catch { /* nothing more to do this frame */ }
+  }
+}
+function stepInner(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (sizeChanged()) resize(); // the screen changed under us without saying so (see resize)
@@ -2480,7 +2574,7 @@ function step(now) {
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
   if (actions.sitting && inp.mag > 0.35 && !coffee.active && !drinking.on && !feedback.active) { stopRoast(); actions.endCamp(); setMenu(false); refreshContext(); } // walking off: up from the fire
   const benchSeated = !!(seasons.party && seasons.party.seated);
-  const frozen = benchSeated || tour.blocking || feedback.active || bottles.busy || bottles.writing || hunting.scoped || hunting.down || lookouts.holding || homes.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || homes.busy || iglooGame.active || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding || dive.fainting;
+  const frozen = benchSeated || echoes.reading || treasures.busy || tour.blocking || feedback.active || bottles.busy || bottles.writing || hunting.scoped || hunting.down || lookouts.holding || homes.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || homes.busy || iglooGame.active || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding || dive.fainting;
   let mag = frozen ? 0 : inp.mag;
   // the stick's frame: the camera's when you press it, then held for as long as you keep it down
   driverView.check();
@@ -2529,7 +2623,7 @@ function step(now) {
   P.pace = paceFor(progress.state.lvl) * (1 + progress.buff('speed').k) * (1 + progress.buff('ginger').k) * crafting.bonus('boots') * mire * falls.pace; // (a gingerbread man: twice as quick) (dazed after a hard landing: slow, coming back)
   // snow underfoot: slippery on a slope until you've earned crampons (several snowfields found)
   P.grip = biome(sample(P.x, P.z)) === 'snow' && winterAt(P.x, P.z) < 0.5 ? (progress.crampons ? 'spikes' : 'slick') : null; // a snowy meadow isn't an icy peak
-  P.runPace = runPaceFor(store.mode === 'account' ? store.uid : null, perks.run, P.swim); P.swimPace = perks.swim; // the admin runs twice as fast
+  P.runPace = runPaceFor(store.mode === 'account' ? store.uid : null, perks.run, P.swim) * DEBUG_RUN; P.swimPace = perks.swim; // the admin runs twice as fast
   P.jumpH = jumpFor(progress.state.lvl); P.jumpReach = jumpReach(P.jumpH, progress.state.lvl >= FLASH_LVL); // Lv.10: higher (2.5 m), then higher each level; and the flash jump
   /* aboard a raft the stick rows instead of walking (see raft.js) */
   let wish = null;
@@ -2692,20 +2786,72 @@ function step(now) {
   const indoors = homes.cabin.placed, standY = indoors ? homes.cabin.groundY : P.y; // (the house's room is a room of its own up above: the weather and the world go by the house itself)
   if (seasons) seasons.update(dt, P.x, standY, P.z);
   updateBio(dt, P.x, P.z);
+  blossomView.update(dt, P.x, P.z, now * 0.001); // (the blossom hills keep a fair sky)
   wonders.update(dt, now, P.x, P.z, worldTime(), weather.last, env.light); // (its weather first: the salt flat keeps its own)
   flora.update(dt, P.x, P.z, now * 0.001);
   swampWater.update(dt, P.x, P.z, now * 0.001);
-  { const far = 320 + 360 * wonders.vista; if (Math.abs(camera.far - far) > 4) { camera.far = far; camera.updateProjectionMatrix(); } } // (a great view: seen far off)
+  { const far = 3600; if (Math.abs(camera.far - far) > 4) { camera.far = far; camera.updateProjectionMatrix(); } } // (a great view: seen far off)
   if (!wonders.vista && cam.dist > DIST_MAX) cam.dist = Math.max(DIST_MAX, cam.dist - dt * 12); // (leaving it: back in)
   const sky = weather.last = weather.update(dt, camera, bio, env.light, standY, indoors);
   env.follow(worldTime()); // one shared clock for every player
   env.update(dt, now, P.x, P.z, P.y, camera, bio, sky);
+  lenses.update(dt, now, camera, P.x, P.y, P.z);
+  post.setGlare(lenses.glare * 0.8);
+  lightning.update(sky, now / 1000, indoorsNow());
+  { const n = nightOf(worldDay()); // the great falls running upward at first light (wonders.js): said once a day, when you are by them
+    if (wonders.upward > 0.5 && wonders.vista > 0.3 && upTold !== n) { upTold = n; progress.toast('Great falls', tt('The falls are running upward'), tt('At first light the water remembers the lake that fell into the sky')); } }
+  if (indoorsNow()) { if (echo.x !== Infinity) { echo.x = Infinity; sfx.setEcho([]); } } // (a room has none of the land's echoes)
+  else if ((echo.t -= dt) <= 0 && Math.hypot(P.x - echo.x, P.z - echo.z) > 10) { // the cliffs round you give your sounds back (echo.js)
+    echo.t = 0.7; echo.x = P.x; echo.z = P.z;
+    sfx.setEcho(echoesAt(P.x, P.z, P.y, (x, z) => sample(x, z).h));
+  }
+  { // hot ground (post.js: the mirage): the desert and the salt flats, through the middle of a clear day
+    const t = worldTime(), mid = Math.max(0, 1 - Math.abs(t - 0.53) / 0.17), clear = 1 - Math.min(1, Math.max(0, (env.skyUniforms.uCover.value - 0.35) / 0.4));
+    post.setHeat(Math.min(1, bio.desert * 1.2 + bio.salt) * mid * clear * (1 - (sky.rain || 0)) * env.light.day);
+    // dust devils (dustDevils.js): rain and cloud lay the dust; on foot their swirl shoves you about
+    devils.update(dt, worldDay(), P.x, P.z, camera, indoorsNow() ? 0 : clear * (1 - Math.min(1, (sky.rain || 0) * 2)));
+    const onGround = P.grounded && !P.swim && !raft.aboard && !vehicles.riding && !glider.active && !indoorsNow();
+    devilPush(onGround ? devils.list : [], P.x, P.z, devilWind);
+    devilWind.x *= 0.35; devilWind.z *= 0.35; // (a person leans into it: only a part of the wind moves you)
+    P.wind = devilWind.x || devilWind.z ? devilWind : null;
+    const near = devils.list[0];
+    if (near && near.k > 0.5 && !indoorsNow()) {
+      if (!near.glint && !devilTold && near.d < 450) { devilTold = true; progress.toast('Dust devil', tt('A whirl of sand walks across the hot ground'), tt('Open your wing over it and the hot air carries you up')); }
+      if (near.glint && !lensDevilTold && near.d < 220) { lensDevilTold = true; progress.toast('Dust devil', tt("The lens's hot spot spun up a whirlwind"), tt('Glass grit from the bed glitters in it')); }
+      if (near.d < near.R * 2.5 && (devilBuzz -= dt) <= 0) { devilBuzz = 0.9; buzz('light'); }
+    } }
+  { const day = worldDay(); meteors.update(day, worldTime());
+    const n = nightOf(day); // a shower night: said once, when it is dark enough to see it
+    if (n !== showerTold && isShowerNight(n) && env.light.night > 0.8 && !indoorsNow()) { showerTold = n; progress.toast('Night sky', tt('Falling stars tonight'), tt('They all stream out of one point, high in the east')); }
+    // the glowing sea (glowSea.js): how much the stirred water shines here tonight, eased as you go
+    const g = glowAt(P.x, P.z, n), want = Math.max(0, (env.light.night - 0.5) / 0.5) * g;
+    ATMOS.glow.value += (want - ATMOS.glow.value) * Math.min(1, dt * 0.5);
+    if (n !== glowTold && g > 0.6 && env.light.night > 0.85 && ocean.seaNear > 0.3 && !indoorsNow()) { glowTold = n; progress.toast('Night sky', tt('The sea is glowing'), tt('Tiny creatures light up wherever the water is stirred')); } }
+  { // the night's dew on the grass, frozen to rime where it is cold (dew.js); gone as the lenses draw it up
+    const t = worldTime(), want = indoorsNow() ? 0 : dewAmount(t, env.skyUniforms.uCover.value, sky.rain || 0), fr = frostOf(bio.cold, bio.snow);
+    ATMOS.dew.value += (want - ATMOS.dew.value) * Math.min(1, dt * 0.4);
+    ATMOS.frost.value += (fr - ATMOS.frost.value) * Math.min(1, dt * 0.3);
+    const d = Math.floor(worldDay());
+    if (d !== dewTold && t > 0.25 && t < 0.3 && ATMOS.dew.value > 0.6 && env.light.day > 0.3 && !indoorsNow() && !P.swim) {
+      dewTold = d;
+      if (ATMOS.frost.value > 0.5) progress.toast('Morning', tt('Frost on the grass'), tt('The night was clear and cold, and the dew froze where it lay'));
+      else progress.toast('Morning', tt('Dew on every blade'), tt('Look at the shadow of your head: the beads throw the sun straight back'));
+    } }
+  if (lenses.glare > 0.6 && !lensBurnTold) { lensBurnTold = true; progress.toast('Sky lens', tt('The light gathers here'), tt('The lens brings the sun to a point: this is where the glass came from')); buzz('light'); }
   // the sea: the swell and its spray, then the look under it (after the sky has set its own fog), the floor's plants
   // and what lives there
   ocean.calm(raft.aboard || vehicles.riding ? P.x : null, P.z); // (a boat under you: the waves keep out of its deck)
   ocean.update(dt, now, camera, sky);
   ocean.tick(dt, env.light);
   underwater.update(dt, now, camera, env.light, hunting.scoped ? Math.max(4, hunting.range || 15) : Math.max(2, camera.position.distanceTo(focusV.set(P.x, P.y + 1, P.z)))); // (the soft focus: on the diver, or through the scope on what it rests on)
+  // (plain fog down there, and in the little scenes with their own light: coffee, the igloo; else the air of the land)
+  AIR.uAirHalo.value.w = underwater.under || coffee.active || iglooGame.active ? 0 : 1;
+  farland.setOn(!underwater.under && !indoors); farland.update(P.x, P.z, env.light);
+  // what the ring plays back: the whales, the walkers, a call and its echo (echoes.js)
+  echoCtx.indoors = indoors || homes.inIgloo || !!mines.inside() || museum.inside; echoCtx.under = underwater.under;
+  echoCtx.afoot = P.grounded && !P.swim && !raft.aboard && !vehicles.riding && !glider.active && !tour.active;
+  echoes.update(dt, now, echoCtx);
+  treasures.update(dt);
   { const seaOn = ocean.seaNear > 0.02;
     seaFlora.update(P.x, P.z, seaOn, env.light.night, underwater.under, camera);
     const here = sample(P.x, P.z), seaZn = zoneAt(P.x, P.z);
@@ -2850,6 +2996,8 @@ function begin(cont) {
     if (w) { P.x = w.pts[4]; P.z = w.pts[5]; P.face = Math.atan2(w.pts[8] - w.pts[4], w.pts[9] - w.pts[5]); cam.yaw = P.face + Math.PI; }
   }
   if (DEBUG.has('autumn') || DEBUG.has('winter')) { const a = seasons.place(P.x, P.z); P.x = a.x; P.z = a.z; P.face = a.face; cam.yaw = a.face + Math.PI; }
+  if (DEBUG.has('find')) { const q = placeOf(DEBUG.get('find')); if (q) { const h = spotOf(DEBUG.get('find')); P.x = q[0] + Math.sin(h.face) * 9; P.z = q[2] + Math.cos(h.face) * 9; P.face = h.face + Math.PI; cam.yaw = h.face; } } // (testing aid: ?find=<treasure>, near where it hides)
+  if (DEBUG.has('echo')) { const a = placeFor(DEBUG.get('echo'), P.x, P.z, serverNow() / 1000); if (a) { P.x = a.x; P.z = a.z; P.face = a.face; cam.yaw = a.face + Math.PI; } } // (testing aid: under a whale, in a valley that answers, by a ruin)
   if (DEBUG.has('t')) pinTime(parseFloat(DEBUG.get('t')) || 0);
   if (DEBUG.has('lvl')) progress.state.lvl = Math.max(1, parseInt(DEBUG.get('lvl'), 10) || 1); // testing aid
   if (DEBUG.has('wood')) progress.addItem('wood', parseInt(DEBUG.get('wood'), 10) || 0);
@@ -3095,7 +3243,7 @@ function bgPose() {
   camera.updateMatrixWorld();
 }
 function setBg(x, z) { bg.x = x; bg.z = z; bg.h = sample(x, z).h; bgPose(); }
-function driftBg(dt) { bg.t += dt; bg.a += dt * 0.035; bgPose(); }
+function driftBg(dt) { bg.t += dt; bg.a += dt * 0.035; bgPose(); farland.update(camera.position.x, camera.position.z, env.light, 4); camera.updateMatrixWorld(); echoes.drift(dt, performance.now()); }
 {
   const [x, z] = findSpawn();
   world.update(x, z, true);

@@ -24,9 +24,9 @@ void main(){
   float x = vUv.x, y = vUv.y;
   float edge = smoothstep(0., .5, x) * smoothstep(1., .5, x);
   edge *= edge;
-  float rays = n1(x * 9. + uSeed * 13. + uTime * .04) * .6 + n1(x * 26. + uSeed * 5. - uTime * .07) * .4;
-  rays = smoothstep(.3, .95, rays);
-  float along = smoothstep(0., .08, y) * pow(1. - y, 1.8);
+  float rays = n1(x * 5. + uSeed * 13. + uTime * .04) * .7 + n1(x * 12. + uSeed * 5. - uTime * .07) * .3;
+  rays = smoothstep(.15, 1., rays);
+  float along = smoothstep(0., .08, y) * pow(clamp(1. - y, 0., 1.), 1.8) * smoothstep(1., .55, y); // (clamped: along the far edge y comes in a hair past 1, and the root of less than nothing is no colour at all but a black pixel)
   float dust = .8 + .2 * n1(y * 18. - uTime * .5 + uSeed * 3.);
   float breathe = .75 + .25 * n1(uTime * .15 + uSeed * 9.); // leaves moving overhead
   gl_FragColor = vec4(uColor, edge * rays * along * dust * breathe * uAlpha);
@@ -140,7 +140,7 @@ export function createAmbience(scene) {
         // and all: a beam fades as the camera comes within a few metres of it
         rel.copy(camera.position).sub(b.m.position);
         const dAxis = rel.addScaledVector(sunDir, -Math.min(b.h, Math.max(0, rel.dot(sunDir)))).length();
-        u.uAlpha.value = f * beamK * 0.75 * sstep(1.5, 4 + b.w, dAxis);
+        u.uAlpha.value = f * beamK * 0.5 * sstep(1.5, 4 + b.w, dAxis);
         u.uTime.value = t;
         u.uColor.value.setRGB(1, mix(0.93, 0.7, light.dusk), mix(0.78, 0.45, light.dusk)); // warm gold, deepening toward evening
         // stand the beam along the sun direction and turn its face to the camera around that axis

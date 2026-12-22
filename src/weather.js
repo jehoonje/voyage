@@ -90,7 +90,7 @@ export function createWeather(scene, { force = null } = {}) {
   let state = force && STATES[force] ? force : 'fair', timer = force ? 1e9 : 90 + Math.random() * 120;
   if (force === 'rainbow') timer = 1e9; // testing: a fair sky with a rainbow
   const cur = { ...STATES[state] };
-  const out = { name: state, cover: cur.cover, rain: 0, snow: 0, dust: 0, fog: 0, storm: 0, flash: 0, rainbow: 0, wet: 0, snowCover: 0 };
+  const out = { name: state, cover: cur.cover, rain: 0, snow: 0, dust: 0, fog: 0, storm: 0, flash: 0, rainbow: 0, wet: 0, snowCover: 0, strike: 0, strikeAz: 0, strikeDist: 3000 };
   let flashT = 0, boltT = 4, rainbowT = force === 'rainbow' ? 1e9 : 0, wasRaining = false, t = 0;
   const listeners = [];
 
@@ -154,6 +154,8 @@ export function createWeather(scene, { force = null } = {}) {
       flashT = Math.max(0, flashT - dt);
       if (out.storm > 0.6 && out.rain > 0.5 && (boltT -= dt) <= 0) {
         flashT = 0.35; boltT = 3 + Math.random() * 9;
+        // where it struck: which way, and how far (lightning.js draws the bolt there; its thunder comes d / 343 m/s later)
+        out.strike++; out.strikeAz = Math.random() * Math.PI * 2; out.strikeDist = 500 + Math.random() ** 1.6 * 7500;
       }
       out.flash = flashT > 0 ? (flashT > 0.25 ? 1 : flashT > 0.18 ? 0.2 : flashT > 0.1 ? 0.8 : flashT * 3) : 0;
 

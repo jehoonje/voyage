@@ -10,6 +10,8 @@
 // pure functions of (x, z), so nothing needs to be worked out at start. wondersView.js draws the water, the sky's
 // reflection, the falls and the mist; this file has no three.js in it, so the tests can ask it anything.
 import { vnoise, sstep, mix } from './noise.js';
+import { TREASURES } from './treasureList.js';
+import { lensClear, lensNear } from './lens.js';
 
 /* ------------------------------------------------------------------ salt flat */
 
@@ -270,6 +272,7 @@ export function poolOut(t) {
 /** below, how the way it runs turns: 0 square out from the falling water, 1 all the river's way downstream */
 export const poolTurn = (out) => sstep(2, F.pool * 0.55, out);
 
+const LEDGE = TREASURES.droplet; // a ledge of rock behind the first falls' water, with a treasure on it
 /** The current at (x, z): out[0], out[1] (m/s, in the world). Returns 2 in the pool below the falls (it carries off
  *  whoever swims there, and the boats, down toward the sea: hardest by the falling water), 1 in the river and the wide
  *  pool up on the tableland (weaker; one wades there), 3 up there in the last few metres before the lip, 0 anywhere else. */
@@ -280,8 +283,9 @@ export function fallsCurrent(x, z, out) {
   const s = ox * G.dx + oz * G.dz, t = -ox * G.dz + oz * G.dx, c = inFalls(t), u = s - rimS(c);
   if (u > -1) { // below
     const side = 1 - sstep(G.hw + 14, G.hw + 40, Math.abs(t)), down = 1 - sstep(G.pool, G.pool + 90, u);
-    const v = poolSpeed(u) * side * down * (1 - 0.4 * sstep(G.hw * 0.7, G.hw + 6, Math.abs(t)));
+    let v = poolSpeed(u) * side * down * (1 - 0.4 * sstep(G.hw * 0.7, G.hw + 6, Math.abs(t)));
     if (v < 0.02) return 0;
+    v *= 1 - 0.97 * (1 - sstep(3.4, 6.5, Math.hypot(x - LEDGE.x, z - LEDGE.z))); // (in the lee of the ledge behind the falling water: treasureList.js)
     const n = poolOut(t), k = poolTurn(u);
     let a = n[0] * (1 - k) + k, b = n[1] * (1 - k) - (t > 0 ? 1 : -1) * 0.25 * k * sstep(G.hw * 0.4, G.hw, Math.abs(t)); // (drawing in a little toward the way out)
     const m = Math.hypot(a, b) || 1; a /= m; b /= m;
@@ -401,6 +405,8 @@ export function shapeWonders(x, z, h, rw, riv, out) {
 /** 0..1: ground kept open round the falls (the rim, the pool's banks, the shore of the pool up top), so the falls
  *  can be seen and walked up to: the woods and the tall grass stand back from it */
 export function wonderClear(x, z) {
+  const lc = lensClear(x, z); // (a sky lens' dry bed: lens.js; past 1 on the bed itself, so not one tree stands on the clay)
+  if (lc > 0) return lc * 1.2;
   pick(x, z);
   const dx = x - F.x, dz = z - F.z;
   if (dx * dx + dz * dz > 330 * 330) return 0;
@@ -436,5 +442,14 @@ export function riverDist(x, z) {
 
 /** a wonder's own name for the ground here, or null */
 export function wonderPlace(x, z) {
-  return fallsNear(x, z, 80) > 0.5 ? 'Great falls' : null;
+  return fallsNear(x, z, 80) > 0.5 ? 'Great falls' : lensNear(x, z, 200) > 0.5 ? 'Sky lens' : null;
+}
+
+/** 0..1: how far the great falls run backward at time of day t. At first light, for a little while, the water remembers
+ *  the lake that fell into the sky (lens.js): the dew rises into the lenses, and the great falls slow, stop and run
+ *  upward over their rim, the spray sinking back into the pool, before they turn again and fall as they should. */
+export const FALLS_UP = [0.232, 0.244, 0.262, 0.274];
+export function fallsUpward(t) {
+  t = ((t % 1) + 1) % 1;
+  return sstep(FALLS_UP[0], FALLS_UP[1], t) * (1 - sstep(FALLS_UP[2], FALLS_UP[3], t));
 }

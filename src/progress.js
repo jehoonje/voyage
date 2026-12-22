@@ -1,5 +1,6 @@
 // Exploration progress: revealed cells, XP / level, regions, biomes, HUD, toasts, save.
 import { sanitizeRelics } from './relics.js';
+import { sanitizeFinds } from './treasureList.js';
 import { regionNameOf } from './regionNames.js';
 import { sample, biome, BIOME_NAME, seasonPlace } from './world.js';
 import { store } from './store.js';
@@ -53,7 +54,7 @@ function cleanSea(v) {
 export function createProgress() {
   const $ = (id) => document.getElementById(id);
   // codex: per fish { n, best (cm), where (terrain of the first one) }; buffs: { speed|bite: { until (server ms), k } }
-  const st = { xp: 0, lvl: 1, items: {}, cells: new Set(), regions: new Set(), biomes: new Set(), codex: {}, buffs: {}, name: '', guideDone: false, mines: new Set(), craft: {}, ruins: new Set(), tent: null, scope: null, stars: [], restAt: 0, spotted: new Set(), lookouts: [], visited: new Set(), letters: [], house: null, igloo: null, homeRestAt: 0, flashTold: false, cabinSets: [], giftDay: '', grappleWorn: null, relics: {}, sea: {}, given: [] };
+  const st = { xp: 0, lvl: 1, items: {}, cells: new Set(), regions: new Set(), biomes: new Set(), codex: {}, buffs: {}, name: '', guideDone: false, mines: new Set(), craft: {}, ruins: new Set(), finds: new Set(), tent: null, scope: null, stars: [], restAt: 0, spotted: new Set(), lookouts: [], visited: new Set(), letters: [], house: null, igloo: null, homeRestAt: 0, flashTold: false, cabinSets: [], giftDay: '', grappleWorn: null, relics: {}, sea: {}, given: [] };
   let dirty = false, lastCell = '', lastPlace = '', perks = perksFor(st.biomes), cellXp = 0;
   const itemListeners = [], regionListeners = [];
   /** +1 to how far you can see (map reveal) while a sight buff is running */
@@ -256,6 +257,9 @@ export function createProgress() {
     /** one given away (to the museum): false if there was none */
     takeRelic(id) { if (!st.relics[id]) return false; if (--st.relics[id] <= 0) delete st.relics[id]; dirty = true; return true; },
     get relics() { return st.relics; },
+    /** the hidden treasures you have found (treasures.js), whether or not you still carry them */
+    get finds() { return st.finds; },
+    addFind(id) { if (st.finds.has(id)) return false; st.finds.add(id); this.addRelic(id); return true; },
     /** a sea creature dressed after the harpoon: its kind and length (m); returns { first, record } */
     logSea(kind, len) {
       const c = st.sea[kind] || (st.sea[kind] = { n: 0, best: 0 });
@@ -298,6 +302,7 @@ export function createProgress() {
     minesFound() { return st.mines.size; },
     /** note a ruin whose altar you have opened; false if it was already known */
     findRuin(key) { if (st.ruins.has(key)) return false; st.ruins.add(key); dirty = true; return true; },
+    hasRuin(key) { return st.ruins.has(key); },
     ruinsFound() { return st.ruins.size; },
     /** f(kind) → whether a toast of that kind shows; null shows everything */
     /** how to ask whether a region was anyone's before: fn(regionKey) → Promise<{ first, again } | null> */
@@ -334,6 +339,7 @@ export function createProgress() {
       st.grappleWorn = typeof s.grappleWorn === 'boolean' ? s.grappleWorn : null; // (the grapple hook on or off, kept with the save: main.js)
       st.relics = sanitizeRelics(s.relics); st.sea = cleanSea(s.sea); // (the ruins' relics, the sea's creatures you dressed: museum.js)
       st.given = Array.isArray(s.given) ? s.given.filter((k) => typeof k === 'string').slice(0, 200) : []; // (what you gave the museum)
+      st.finds = sanitizeFinds(s.finds, Object.keys(st.relics), st.given); // (an app from before the treasures would drop the list: what you carry or gave still counts)
       st.guideDone = s.guideDone ?? (s.lvl >= 2); // saves from before the guide: only new-ish players get it
       st.flashTold = s.flashTold ?? (s.lvl >= 15); // saves from before: at Lv.15 and up the flash jump was already theirs
       refreshPerks();
@@ -345,7 +351,7 @@ export function createProgress() {
       st.xp = 0; st.lvl = 1; st.items = {}; st.cells.clear(); st.regions.clear(); st.biomes.clear(); st.codex = {}; st.buffs = {}; st.guideDone = false; st.mines.clear(); st.craft = {}; st.ruins.clear();
       st.name = ''; // a new explorer gets a new name (탐험가1234) rather than the last one
       st.tent = null; st.scope = null; st.stars = []; st.restAt = 0; st.spotted.clear(); st.lookouts = []; st.visited.clear(); st.letters = [];
-      st.house = null; st.igloo = null; st.homeRestAt = 0; st.flashTold = false; st.cabinSets = []; st.giftDay = ''; st.grappleWorn = null; st.relics = {}; st.sea = {}; st.given = [];
+      st.house = null; st.igloo = null; st.homeRestAt = 0; st.flashTold = false; st.cabinSets = []; st.giftDay = ''; st.grappleWorn = null; st.relics = {}; st.sea = {}; st.given = []; st.finds = new Set();
       refreshPerks();
       dirty = true; hud();
     },
@@ -358,7 +364,7 @@ export function createProgress() {
         tent: st.tent, scope: st.scope, stars: st.stars, restAt: st.restAt, spotted: [...st.spotted], lookouts: st.lookouts, visited: [...st.visited], letters: st.letters,
         house: st.house, igloo: st.igloo, homeRestAt: st.homeRestAt, flashTold: st.flashTold, cabinSets: st.cabinSets, giftDay: st.giftDay,
         ...(st.grappleWorn == null ? {} : { grappleWorn: st.grappleWorn }),
-        relics: st.relics, sea: st.sea, given: st.given,
+        relics: st.relics, sea: st.sea, given: st.given, finds: [...st.finds],
       });
     },
     /** chart every cell within R cells of (x, z) at once (a spyglass); new ground pays as if walked (× xpRate). Returns how many were new */

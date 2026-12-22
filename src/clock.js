@@ -25,6 +25,9 @@ export const serverNow = () => Date.now() + offset;
 /** 0..1 through the shared day (0.25 sunrise, 0.5 noon, 0.75 sunset) */
 export const worldTime = () => (held !== null ? held : (((serverNow() / 1000 / DAY_LENGTH + PHASE + shift) % 1) + 1) % 1);
 
+/** the shared clock in days, fractional (its whole part counts the days; held: today's day at the held time) */
+export const worldDay = () => { const d = serverNow() / 1000 / DAY_LENGTH + PHASE + shift; return held !== null ? Math.floor(d) + held : d; };
+
 /** testing aid (?t=): pin today's clock to a given time of day, still flowing from there */
 export function pinTime(t) { shift = 0; shift = t - worldTime(); }
 /** stop the clock at a time of day (the first-visit walk: each scene keeps its light) */

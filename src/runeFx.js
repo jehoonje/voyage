@@ -42,8 +42,8 @@ const BEAM_FRAG = /* glsl */ `
 uniform vec3 uC; uniform float uA, uT;
 varying vec2 vUv; varying float vF;
 void main(){
-  float core = pow(vF, 2.2);
-  float top = pow(1. - vUv.y, .8);
+  float core = pow(max(vF, 0.), 2.2);
+  float top = pow(max(1. - vUv.y, 0.), .8);
   float bands = .72 + .28 * sin(vUv.y * 70. - uT * 16.);
   float foot = 1. + 1.6 * exp(-vUv.y * 30.);
   gl_FragColor = vec4(uC, core * top * bands * foot * uA);
@@ -52,12 +52,12 @@ void main(){
 const BALL_FRAG = /* glsl */ `
 uniform vec3 uC; uniform float uA;
 varying vec2 vUv; varying float vF;
-void main(){ gl_FragColor = vec4(uC, (.25 + .75 * pow(vF, 1.5)) * uA); }`;
+void main(){ gl_FragColor = vec4(uC, (.25 + .75 * pow(max(vF, 0.), 1.5)) * uA); }`;
 // a bubble: only its rim shows
 const DOME_FRAG = /* glsl */ `
 uniform vec3 uC; uniform float uA;
 varying vec2 vUv; varying float vF;
-void main(){ float rim = pow(1. - vF, 2.5); gl_FragColor = vec4(uC, rim * uA * (.4 + .6 * vUv.y)); }`;
+void main(){ float rim = pow(max(1. - vF, 0.), 2.5); gl_FragColor = vec4(uC, rim * uA * (.4 + .6 * vUv.y)); }`;
 // flat discs (lying on the ground or in the air): x,y of the plane in -1..1
 const DISC_VERT = /* glsl */ `
 varying vec2 vP;
@@ -183,9 +183,9 @@ void main(){
   float u = vUv.x, v = vUv.y;
   float head = 1. - smoothstep(uReveal - .1, uReveal, u);
   float streak = .5 + .5 * sin(u * 80. - uT * 5. + sin(u * 13. + uT) * 2.);
-  float curtain = pow(1. - v, 1.5) * smoothstep(0., .1, v);
+  float curtain = pow(max(1. - v, 0.), 1.5) * smoothstep(0., .1, v);
   vec3 col = mix(uC1, uC2, smoothstep(0., .6, u));
-  col = mix(col, uC3, smoothstep(.55, 1., u) * .8) + vec3(.5) * pow(1. - v, 10.);
+  col = mix(col, uC3, smoothstep(.55, 1., u) * .8) + vec3(.5) * pow(max(1. - v, 0.), 10.);
   gl_FragColor = vec4(col, curtain * (.35 + .65 * streak) * head * smoothstep(0., .12, u) * uA);
 }`;
 

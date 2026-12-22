@@ -4,7 +4,8 @@
 //   · the wing sinks ~1 m/s in a straight line (0.95; 1.7 on the speed bar), more in a turn (a banked wing has
 //     less lift to hold you up);
 //   · steering banks the wing toward where the stick points, and the turn rate follows the bank;
-//   · air rising up a slope you fly at (ridge lift) can hold you up or carry you higher;
+//   · air rising up a slope you fly at (ridge lift) can hold you up or carry you higher, and so can a thermal (the
+//     hot air rising in a dust devil, over the desert on a clear afternoon);
 //   · coming out of a fall, the canopy's opening shock brakes the drop over about a second.
 // Fly into a tree, a rock or a pillar and you glance off it: the wing slides along it, losing some speed (more the
 // straighter you hit), instead of passing through.
@@ -65,7 +66,7 @@ const unhang = (PP) => { if (PP) { PP.tiltX = PP.tiltZ = 0; PP.tiltPivot = 0; } 
 
 /** the pilot's reach for obstacles: harness to canopy (m above P.y), and how far round the body counts */
 const BODY_LO = 0.1, BODY_HI = 2.6, BODY_R = 0.55;
-export function createGlider({ scene, P, progress, models, fx, obstacles = null }) {
+export function createGlider({ scene, P, progress, models, fx, obstacles = null, thermal = null }) {
   const near = [], landAt = (x, z) => sample(x, z).h;
   let bumpAt = -1e9;
   /** glance off whatever the pilot is flying into: pushed back out to its side, the heading turned along it */
@@ -194,7 +195,9 @@ export function createGlider({ scene, P, progress, models, fx, obstacles = null 
     const rise = (hAhead - hHere) / 18;
     const near = Math.max(0, 1 - clearance() / 60); // strongest close over the slope
     const lift = rise > 0.12 ? Math.min(2.4, rise * 3.2) * near : 0;
-    const target = -sink + lift;
+    // a thermal under you (a dust devil marks one: dustDevils.js) carries you up
+    const therm = thermal ? thermal(P.x, P.y, P.z) : 0;
+    const target = -sink + lift + therm;
     vy += (target - vy) * Math.min(1, dt * (open < 1 ? 1.1 : 1.6)); // the opening shock brakes a fall over a second
 
     // move

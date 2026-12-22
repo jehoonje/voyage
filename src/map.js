@@ -301,7 +301,7 @@ export function createMap(progress, getPlayer, extra = {}) {
   }
 
   /** a pin beyond the rim of the map: an arrow on the edge, pointing the way to walk */
-  function edgeArrow(sx, sy, w, h, ink, text = '') {
+  function edgeArrow(sx, sy, w, h, ink, text = '', force = false) {
     const pad = { top: w < 520 ? 128 : 94, bottom: w < 520 ? 160 : 120, left: 34, right: w < 520 ? 76 : 118 };
     const mx = w / 2, my = h / 2, dx = sx - mx, dy = sy - my;
     const kx = dx > 0 ? (w - pad.right - mx) / dx : dx < 0 ? (pad.left - mx) / dx : Infinity;
@@ -314,7 +314,7 @@ export function createMap(progress, getPlayer, extra = {}) {
     ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(6.5, 5); ctx.lineTo(0, 2.2); ctx.lineTo(-6.5, 5); ctx.closePath();
     ctx.fillStyle = ink; ctx.globalAlpha = 0.92; ctx.fill();
     ctx.restore();
-    if (text) pinLabel(text, ex - Math.cos(a) * (text.length * 2.9 + 11), ey - Math.sin(a) * 15, ink);
+    if (text) pinLabel(text, ex - Math.cos(a) * (text.length * 2.9 + 11), ey - Math.sin(a) * 15, ink, force);
     return true;
   }
 
@@ -496,6 +496,43 @@ export function createMap(progress, getPlayer, extra = {}) {
       ctx.arc(sx, sy + r * 0.3, r * 0.8, 0, Math.PI); ctx.quadraticCurveTo(sx - r, sy - r * 0.2, sx, sy - r * 1.5);
       ctx.fillStyle = '#5bb4e8'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#f3f7fa'; ctx.stroke();
       if (zoom >= 0.6) pinLabel(tt('Great falls'), sx, sy + r + 12, '#2f6f9a');
+    }
+    // the sky lenses (lens.js LENSES): the ones within 20 km of you, a round drop with the sun's glint on it over its dry bed
+    for (const L of (extra.getLenses ? extra.getLenses() : [])) {
+      const [sx, sy] = toScreen(L.x, L.z);
+      if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) continue;
+      const r = 7.5;
+      ctx.save();
+      ctx.beginPath(); ctx.ellipse(sx, sy + r * 0.9, r * 1.2, r * 0.38, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(178,158,132,.75)'; ctx.fill(); // (the bed)
+      const gr = ctx.createRadialGradient(sx - r * 0.35, sy - r * 0.4, r * 0.1, sx, sy, r);
+      gr.addColorStop(0, '#e9fbff'); gr.addColorStop(0.45, '#6cc4d8'); gr.addColorStop(1, '#1f6f88');
+      ctx.beginPath(); ctx.arc(sx, sy - r * 0.35, r, 0, Math.PI * 2); ctx.fillStyle = gr; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = '#f3f7fa'; ctx.stroke();
+      ctx.restore();
+      if (zoom >= 0.6) pinLabel(tt('Sky lens'), sx, sy + r + 13, '#1f6f88');
+    }
+    // the blossom hills (blossom.js): the one place it is always spring, marked wherever you are — a pink land the size of
+    // them with a cherry flower on it, always with its name; off the map, the way there and how far
+    const bl = extra.getBlossom ? extra.getBlossom() : null;
+    if (bl) {
+      const [sx, sy] = toScreen(bl.x, bl.z), rr = Math.max(16, bl.r / CELL * zoom), name = tt('Cherry blossom hills'), far = Math.hypot(bl.x - p.x, bl.z - p.z);
+      if (sx + rr < 0 || sy + rr < 0 || sx - rr > w || sy - rr > h) edgeArrow(sx, sy, w, h, '#d6588c', name + ' ' + (far / 1000).toFixed(far < 10000 ? 1 : 0) + ' km', true);
+      else {
+        ctx.save();
+        ctx.beginPath(); ctx.arc(sx, sy, rr, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(250,176,206,.42)'; ctx.fill();
+        ctx.setLineDash([6, 4]); ctx.lineWidth = 2.4; ctx.strokeStyle = '#ee7fae'; ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(sx, sy, 13, 0, Math.PI * 2); ctx.fillStyle = '#fff6fa'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#d6588c'; ctx.stroke();
+        for (let k = 0; k < 5; k++) { // (five petals, notched at the tip as a cherry's are)
+          ctx.save(); ctx.translate(sx, sy); ctx.rotate(k * Math.PI * 0.4);
+          ctx.beginPath(); ctx.moveTo(0, -1); ctx.bezierCurveTo(-5.4, -4, -4.4, -10, -1.4, -10.4); ctx.lineTo(0, -8.8); ctx.lineTo(1.4, -10.4); ctx.bezierCurveTo(4.4, -10, 5.4, -4, 0, -1);
+          ctx.fillStyle = '#f58ab4'; ctx.fill(); ctx.restore();
+        }
+        ctx.beginPath(); ctx.arc(sx, sy, 2.2, 0, Math.PI * 2); ctx.fillStyle = '#ffe08a'; ctx.fill();
+        ctx.restore();
+        pinLabel(name, sx, sy + 25, '#b03a70', true);
+      }
     }
     // signs: small posts
     for (const sg of (extra.getSigns ? extra.getSigns() : [])) {

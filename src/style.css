@@ -920,6 +920,7 @@ body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#compass,#place,#sta
   #emoteBtn{right:calc(76px + var(--sr));bottom:calc(84px + var(--sb))}
   #rideBtn{right:calc(138px + var(--sr));bottom:calc(84px + var(--sb))}
   #emoteMenu,#rideMenu{right:calc(14px + var(--sr));bottom:calc(132px + var(--sb));max-height:calc(100vh - 150px)}
+  #emoteMenu{grid-template-columns:1fr 1fr} /* (six of them: two by two on a phone held sideways) */
   #ctxBtn{bottom:calc(14px + var(--sb));min-height:44px;max-width:min(300px,calc(100vw - 420px));font-size:16px}
   #work{bottom:calc(70px + var(--sb));width:min(300px,calc(100vw - 440px))}
   #place{top:calc(var(--edge) + 122px + var(--st))}
@@ -2146,3 +2147,34 @@ body.nt-sized #pickup{scale:var(--nt);transform-origin:0 100%}
 .mustUpdate button{flex:1;min-height:50px;border:0;border-radius:12px;background:var(--amber);color:#0a0a0a;font-family:var(--display);font-size:17px;cursor:pointer}
 .mustUpdate button.quiet{background:rgba(255,255,255,.12);color:#fff}
 .mustUpdate button:active{filter:brightness(.92)}
+
+/* ---------- the Book of the Listeners (saga.js): a book's type, and nothing round it ---------- */
+:root{--book:"Gowun Batang","Nanum Myeongjo","AppleMyungjo","Noto Serif KR",Georgia,serif}
+/* a page: words cut in a slab under an altar */
+#page{position:fixed;inset:0;z-index:60;display:grid;place-items:center;box-sizing:border-box;overflow:auto;
+  padding:calc(20px + var(--st)) calc(18px + var(--sr)) calc(20px + var(--sb)) calc(18px + var(--sl));
+  background:radial-gradient(120% 90% at 50% 42%,rgba(7,9,14,.5),rgba(5,6,10,.88));opacity:0;transition:opacity .5s ease}
+#page.on{opacity:1}
+body:has(#page:not([hidden])) .hud{visibility:hidden}
+.pg-leaf{position:relative;box-sizing:border-box;width:min(30em,100%);margin:auto;padding:64px clamp(22px,7vw,46px) 26px;text-align:center;color:#ece6d8;font-family:var(--book);
+  border-radius:200px 200px 5px 5px/110px 110px 5px 5px;
+  background:radial-gradient(90% 60% at 50% 0,rgba(214,190,146,.13),transparent 70%),repeating-linear-gradient(91deg,rgba(255,255,255,.012) 0 2px,transparent 2px 5px),linear-gradient(#25282f,#1b1d23);
+  box-shadow:inset 0 0 0 1px rgba(236,226,204,.1),inset 0 2px 1px rgba(255,255,255,.07),inset 0 -30px 60px rgba(0,0,0,.25),0 30px 80px rgba(0,0,0,.5)}
+.pg-ring{position:absolute;left:50%;top:18px;width:150px;margin-left:-75px;fill:none;stroke:#e9cf9b;stroke-width:.9;opacity:.8}
+.pg-ring path{stroke-dasharray:260;stroke-dashoffset:260}
+#page.on .pg-ring path{animation:pg-cut 2.6s cubic-bezier(.3,.1,.2,1) forwards}
+.pg-ring path:nth-child(2){stroke-width:2.6;opacity:.45}.pg-ring path:nth-child(4){stroke-width:1.8;opacity:.4}
+@keyframes pg-cut{to{stroke-dashoffset:0}}
+.pg-n{display:block;font:400 12px/1.5 var(--book);color:rgba(236,226,204,.62)}
+.pg-leaf h2{margin:6px 0 18px;font:400 clamp(21px,5.8vw,26px)/1.4 var(--book);color:#f6ecd4;text-wrap:balance}
+.pg-text p{margin:0 0 1.15em;font-size:clamp(15.5px,4.2vw,17px);line-height:1.95;text-align:left;text-wrap:pretty;word-break:keep-all;opacity:0}
+#page.on .pg-text p{animation:pg-read 1.5s ease forwards}
+@keyframes pg-read{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.pg-hint{margin:2px 0 18px;padding-top:14px;border-top:1px solid rgba(236,226,204,.14);font-size:13px;line-height:1.6;color:rgba(236,226,204,.6)}
+#page.done .pg-hint{color:#e9cf9b;font-size:15px}
+.note-row.done b::after{content:" ✓";color:#3fae8f}
+.pg-close{min-height:46px;min-width:120px;margin:4px 0 0;padding:0 20px;border:0;background:none;color:rgba(246,236,212,.85);font:400 15px/1 var(--book);cursor:pointer}
+.pg-close:focus-visible{outline:2px solid #e9cf9b;outline-offset:2px}
+#pagesCount:empty{display:none}#pagesList:not(:empty)+.slots{margin-top:16px}
+@media (max-height:520px){.pg-leaf{width:min(40em,100%);padding-top:52px;padding-bottom:12px}.pg-ring{width:120px;margin-left:-60px;top:14px}.pg-leaf h2{margin-bottom:10px}.pg-text p{line-height:1.75;margin-bottom:.8em}}
+@media (prefers-reduced-motion:reduce){#page{transition:none}#page.on .pg-ring path,#page.on .pg-text p{animation:none;opacity:1;stroke-dashoffset:0}}
