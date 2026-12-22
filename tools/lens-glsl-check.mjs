@@ -8,6 +8,7 @@ const DIR = mkdtempSync(join(tmpdir(), 'lens-glsl-'));
 const { LENS_SHADERS } = await import('../src/lensView.js');
 const { POST_SHADERS } = await import('../src/post.js');
 const { METEOR_SHADERS } = await import('../src/meteorsView.js');
+const { LIGHTNING_SHADERS } = await import('../src/lightning.js');
 const inc = (s) => s.replace(/#include <(\w+)>/g, (_, k) => inc(THREE.ShaderChunk[k]));
 const VP = `#version 300 es
 precision highp float; precision highp int;
@@ -65,7 +66,7 @@ const gsrc = readFileSync(new URL('../src/grass.js', import.meta.url), 'utf8');
 const lit = (name) => { const a = gsrc.indexOf('const ' + name + ' = /* glsl */ `') ; const b = gsrc.indexOf('`;', a); return gsrc.slice(gsrc.indexOf('`', a) + 1, b).replace('${CLOUD_HEAD}', CLOUD_HEAD); };
 const GRASS = { grass: [DEFS + lit('VERT'), DEFS + lit('FRAG')] };
 const TERRAIN = { terrain: [DEFS + 'in vec3 color;\n' + tsh.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tsh.fragmentShader] };
-for (const [name, [v, f]] of Object.entries({ ...TERRAIN, ...STONES, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...METEOR_SHADERS, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
+for (const [name, [v, f]] of Object.entries({ ...TERRAIN, ...STONES, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
   for (const [kind, src, pre] of [['vert', v, VP], ['frag', f, FP]]) {
     const file = `${DIR}/${name}.${kind}`;
     writeFileSync(file, pre + inc(src));

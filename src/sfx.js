@@ -212,6 +212,9 @@ function createSfx() {
   const near = (at) => (at ? Math.max(0, 1 - Math.hypot(at.x - listener.x, at.z - listener.z) / HEAR) ** 1.6 : 1);
 
   return {
+    /** a sound made on the spot (thunder.js): fn(ctx, out) is called with the audio context and the world's sound bus
+     *  (its level, the muffle, the mute all apply), only while audio is running and the sounds are on */
+    synth(fn) { if (!ctx || ctx.state !== 'running' || !on) return; try { fn(ctx, master); } catch { /* left silent */ } },
     /** for checking: the audio context's state and how many sounds are ready */
     get status() { return { ctx: ctx ? ctx.state : 'none', ready: buffers.size, music: [...tracks].map(([n, t]) => n + (t.el.paused ? ' paused ' : ' playing ') + (t.gain ? t.gain.gain.value.toFixed(2) : '-')), beds: [...beds].filter(([, b]) => b.src).map(([n, b]) => n + ' ' + (b.gain ? b.gain.gain.value.toFixed(3) : '')) }; },
     get enabled() { return on; },
