@@ -30,6 +30,7 @@ import { createMeteors } from './meteorsView.js';
 import { isShowerNight, nightOf } from './meteors.js';
 import { glowAt } from './glowSea.js';
 import { createLightning } from './lightning.js';
+import { echoesAt } from './echo.js';
 import { ATMOS } from './atmos.js';
 import { LENSES } from './lens.js';
 import { createSwampWater } from './swampView.js';
@@ -239,6 +240,7 @@ const lenses = createLenses(scene, env); // the sky lenses: a lake hanging in th
 let lensBurnTold = false;
 const meteors = createMeteors(scene, env); // falling stars, and some nights a shower of them (meteors.js)
 let showerTold = -1, glowTold = -1;
+const echo = { t: 0, x: Infinity, z: Infinity }; // where the echoes were last worked out (echo.js)
 const lightning = createLightning(scene, sfx); // the bolts in a storm, and their thunder (lightning.js, thunder.js)
 const flora = createWonderFlora(scene, world, camera); // their plants: the falls' riverside wood, the salt flat's scrub, the swamps'
 const swampWater = createSwampWater(scene); // the swamps' murky pools (swamp.js), far out
@@ -2720,6 +2722,11 @@ function step(now) {
   lenses.update(dt, now, camera, P.x, P.y, P.z);
   post.setGlare(lenses.glare * 0.8);
   lightning.update(sky, now / 1000, indoorsNow());
+  if (indoorsNow()) { if (echo.x !== Infinity) { echo.x = Infinity; sfx.setEcho([]); } } // (a room has none of the land's echoes)
+  else if ((echo.t -= dt) <= 0 && Math.hypot(P.x - echo.x, P.z - echo.z) > 10) { // the cliffs round you give your sounds back (echo.js)
+    echo.t = 0.7; echo.x = P.x; echo.z = P.z;
+    sfx.setEcho(echoesAt(P.x, P.z, P.y, (x, z) => sample(x, z).h));
+  }
   { // hot ground (post.js: the mirage): the desert and the salt flats, through the middle of a clear day
     const t = worldTime(), mid = Math.max(0, 1 - Math.abs(t - 0.53) / 0.17), clear = 1 - Math.min(1, Math.max(0, (env.skyUniforms.uCover.value - 0.35) / 0.4));
     post.setHeat(Math.min(1, bio.desert * 1.2 + bio.salt) * mid * clear * (1 - (sky.rain || 0)) * env.light.day); }
