@@ -639,7 +639,6 @@ export function createEnvironment(scene, startTime = 0.3) {
       ATMOS.wet.value = wx ? wx.wet : 0;
       ATMOS.snow.value = wx ? wx.snowCover : 0;
       ATMOS.rain.value = wx ? wx.rain : 0;
-      ATMOS.cloudCover.value = skyU.uCover.value; ATMOS.cloudT.value = now / 1000; ATMOS.cloudDay.value = discDir.y > 0 && skyU.uMoon.value <= 0 ? light.day * 0.4 : 0; // (a light dapple: the shadows of the clouds one sees are airlight.js's)
       ATMOS.skyTop.value.copy(zenith); ATMOS.skyHor.value.copy(skyU.uFogC.value); ATMOS.sunDir.value.copy(discDir); ATMOS.sunCol.value.copy(waterU.uSunCol.value);
     },
   };

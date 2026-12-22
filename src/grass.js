@@ -5,7 +5,6 @@
 // player moves, only tufts that fall off one edge are re-placed on the opposite edge.
 // Wind, gusts, distance fade and "push away from the player" run on the GPU.
 import * as THREE from 'three';
-import { CLOUD_HEAD, cloudUniforms } from './cloudShadow.js';
 import { DEW_HEAD } from './dew.js';
 import { ATMOS } from './atmos.js';
 import { hash2, vnoise, sstep } from './noise.js';
@@ -97,7 +96,7 @@ const FRAG = /* glsl */ `
 #include <shadowmask_pars_fragment>
 uniform sampler2D uTex;
 uniform vec3 uAmb; uniform vec3 uSun; uniform vec4 uFire; uniform float uPre;
-${CLOUD_HEAD}
+uniform vec3 uSunWay; // (toward the sun or the moon)
 ${DEW_HEAD}
 varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv; varying float vH;
 void main(){
@@ -105,7 +104,7 @@ void main(){
   if (t.a < .4) discard;
   if (uPre > .5) t.rgb = min(t.rgb / max(t.a, .02), 1.); // (textures.js: kept multiplied by its alpha, so far tufts keep their colour instead of going black)
   // the lower part of a meadow sits in its own shade
-  float sunLit = getShadowMask() * cloudShadow(vWorld);
+  float sunLit = getShadowMask();
   vec3 lit = uAmb * (.65 + .5 * vH) + uSun * sunLit * (.75 + .35 * vH);
 #ifdef USE_FOG
   // a blade is thin: with the sun behind it, the light comes through, warm and yellow-green
@@ -119,7 +118,7 @@ void main(){
   // glinting, with the glow round your shadow's head
   gc *= 1. - .1 * uDew * (1. - uFrost);
   gc = mix(gc, vec3(.82, .88, .94), uFrost * uDew * (.3 + .55 * vH));
-  gl_FragColor = vec4(gc * lit * 1.24 + dewLight(vWorld, uCloudSun, uSun * 1.4, sunLit), 1.);
+  gl_FragColor = vec4(gc * lit * 1.24 + dewLight(vWorld, uSunWay, uSun * 1.4, sunLit), 1.);
   #include <fog_fragment>
 }`;
 
@@ -151,7 +150,7 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
     uAmb: { value: new THREE.Color(0x8c8c8c) }, uSun: { value: new THREE.Color(0x737373) }, uFire: { value: new THREE.Vector4(0, -999, 0, 0) },
   }]);
   uniforms.uTime = windTime; // shared reference, not a copy
-  Object.assign(uniforms, cloudUniforms(ATMOS)); // (the clouds' shadows: cloudShadow.js)
+  uniforms.uSunWay = ATMOS.sunDir;
   uniforms.uDew = ATMOS.dew; uniforms.uFrost = ATMOS.frost; // (the night's dew: dew.js)
   uniforms.uPart = PART;
   uniforms.uTex = { value: map };

@@ -241,6 +241,7 @@ const DEG = Math.PI / 180;
   // a pixel only half on a triangle can be handed a uv a little past its edge: 1. - vUv.y below nought, its power no number, and the pixel black
   const bad = []; for (const f of all) for (const q of src(f).matchAll(/pow\(\s*(1\.0?\s*-\s*)?v(Uv|[A-Z]\w*)?(\.[xyzwrgb])?\s*,/g)) bad.push(f + ': ' + q[0]);
   ok('no power of what is handed across a triangle, unless held at nought', bad.length === 0, bad.join(' · '));
+  ok('one set of cloud shadows, one light through the leaves, one bloom, one set of shafts', all.every((f) => !/cloudShadow\(|LEAF_BODY|PREP_FRAG|uSpill/.test(src(f))) && /vCloudSh/.test(src('airlight.js')) && /LEAF_LIGHT/.test(src('vegetation.js')) && /tBloom/.test(src('post.js')) && /tShaft/.test(src('post.js')));
   ok('...and one that slips through is caught before the glow spreads it', /lost\(/.test(src('post.js')));
 }
 

@@ -21,10 +21,6 @@
 // each pixel and where the sun (or the moon) stands —
 //   · the air between you and the land scatters sunlight toward you, much more of it near the sun's direction
 //     (Henyey–Greenstein, g ≈ 0.75, as haze does): the far land glows golden toward a low sun, stays cool away from it;
-//   · light shafts: where the sky shows round the edges of trees, ridges and clouds near the sun, the lit air behind
-//     them streams out in rays (screen-space light scattering, Mitchell, GPU Gems 3 ch. 13: the occluded sky marched
-//     toward the sun's point with decay), and the dark between them is where shadow falls through the air;
-//   · bloom: the brightest light spills a little into its surroundings (the eye's own scatter), on a soft knee;
 //   · contact shade (ambient occlusion): where things meet — a trunk and the ground, a rock half sunk, the folds of a
 //     bush — less of the sky's light gets in, so it is darker there (a short-range estimate from the depth: points
 //     close round each one, how much of its open half they fill);
@@ -36,7 +32,7 @@
 //     up: far off, just under the horizon, the ground shows the sky above it upside down — the "water" of a mirage,
 //     shimmering, that is never there when you reach it (an inferior mirage); and the air over it wavers;
 //   · the dazzle of standing in a sky lens' burning spot.
-// It is worked at a quarter of the resolution (three small passes), then laid in before the grade.
+// (The halos and the shafts are the ones above.)
 import * as THREE from 'three';
 import { Q } from './quality.js';
 
@@ -52,10 +48,10 @@ uniform float uBloom, uShaft, uExpose; uniform vec3 uShaftC;
 uniform float uUnder, uDepth, uNear, uFar, uFocus, uFogFar;
 uniform vec3 uTint, uUpView;
 uniform vec2 uTexel, uTan;
-uniform sampler2D tLight, tAO;
+uniform sampler2D tAO;
 uniform vec2 uAOTexel;
 uniform float uAO;
-uniform float uLightOn, uMie, uHaze, uGlare, uSpill, uRays, uMist, uHeat;
+uniform float uLightOn, uMie, uHaze, uGlare, uMist, uHeat;
 uniform vec3 uSunView, uSunCol;
 varying vec2 vUv;
 float viewZ(float d){ float z = d * 2. - 1.; return 2. * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }
@@ -129,10 +125,6 @@ vec3 airLight(vec3 c){
     float glory = exp(-th / 2.2) * step(th, 9.);
     c += uSunCol * (bc * bow * .22 + rings * glory * .5) * w;
   }
-  // light shafts and bloom, from the quarter-size passes
-  vec4 L = texture2D(tLight, vUv);
-  c += uSunCol * L.a * uRays;
-  c += L.rgb * uSpill;
   return c;
 }
 // the mirage and the heat haze over hot ground (see the top of the file)
@@ -264,53 +256,6 @@ void main(){
   gl_FragColor = vec4(now, clamp(pow(want / max(now, .02), .34), .92, mix(1.32, 1.16, uNight)), 0., 1.);
 }`;
 
-/* the light's quarter-size passes */
-const PREP_FRAG = /* glsl */ `
-uniform sampler2D tDiffuse, tDepth;
-uniform vec2 uSunUV, uAspect;
-uniform float uSunOn;
-varying vec2 vUv;
-void main(){
-  vec3 c = texture2D(tDiffuse, vUv).rgb; { float q = dot(c, vec3(1.)); c = q > -1e4 && q < 1e5 ? min(c, vec3(1.)) : vec3(0.); } // (no brighter than white, and never no number at all: the picture is in half floats)
-  float l = dot(c, vec3(.299, .587, .114));
-  float w = smoothstep(.8, 1., l); // (only what is near white: the picture is drawn in 0..1, so that is the light's brightest)
-  // the sky showing near the sun: what the shafts are made of
-  float sky = step(.999997, texture2D(tDepth, vUv).x);
-  vec2 q = (vUv - uSunUV) * uAspect;
-  float near = exp(-dot(q, q) * 7.);
-  gl_FragColor = vec4(c * w * w, sky * near * uSunOn * (.35 + .65 * smoothstep(.45, .95, l)));
-}`;
-const BLUR_H_FRAG = /* glsl */ `
-uniform sampler2D tIn; uniform vec2 uTexel;
-varying vec2 vUv;
-void main(){
-  vec3 s = texture2D(tIn, vUv).rgb * .227;
-  s += (texture2D(tIn, vUv + vec2(uTexel.x * 1.38, 0.)).rgb + texture2D(tIn, vUv - vec2(uTexel.x * 1.38, 0.)).rgb) * .316;
-  s += (texture2D(tIn, vUv + vec2(uTexel.x * 3.23, 0.)).rgb + texture2D(tIn, vUv - vec2(uTexel.x * 3.23, 0.)).rgb) * .07;
-  gl_FragColor = vec4(s, texture2D(tIn, vUv).a);
-}`;
-const FINISH_FRAG = /* glsl */ `
-uniform sampler2D tIn; uniform vec2 uTexel, uSunUV;
-uniform float uSamples;
-varying vec2 vUv;
-void main(){
-  vec3 s = texture2D(tIn, vUv).rgb * .227;
-  s += (texture2D(tIn, vUv + vec2(0., uTexel.y * 1.38)).rgb + texture2D(tIn, vUv - vec2(0., uTexel.y * 1.38)).rgb) * .316;
-  s += (texture2D(tIn, vUv + vec2(0., uTexel.y * 3.23)).rgb + texture2D(tIn, vUv - vec2(0., uTexel.y * 3.23)).rgb) * .07;
-  // the shafts: march toward the sun's point, gathering the sky that shows, each step fainter
-  vec2 dlt = (vUv - uSunUV) * (.92 / uSamples);
-  vec2 p = vUv; float acc = 0., dec = 1.;
-  float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
-  p -= dlt * jit;
-  for (int i = 0; i < 28; i++) {
-    if (float(i) >= uSamples) break;
-    p -= dlt;
-    acc += texture2D(tIn, p).a * dec;
-    dec *= .955;
-  }
-  gl_FragColor = vec4(s, acc / uSamples * 2.2);
-}`;
-
 // day → dusk → (a, b, c): a by night, b by day, c in a low sun
 const mix3 = (a, b, c, day, dusk) => (a + (b - a) * day) + (c - (a + (b - a) * day)) * dusk;
 
@@ -367,8 +312,8 @@ export function createPost(renderer, { plain = false } = {}) {
     tBloom: { value: null }, tShaft: { value: null }, tEye: { value: null }, uBloom: { value: 0.1 }, uShaft: { value: 0 }, uShaftC: { value: new THREE.Color(1, 0.8, 0.6) }, uExpose: { value: HDR ? 1 : 0 },
     uFogFar: { value: 50 }, uUpView: { value: new THREE.Vector3(0, 1, 0) }, uTan: { value: new THREE.Vector2(1, 1) },
     tAO: { value: null }, uAOTexel: { value: new THREE.Vector2(1, 1) }, uAO: { value: 0 },
-    tLight: { value: null }, uLightOn: { value: LIGHT ? 1 : 0 }, uMie: { value: 0 }, uHaze: { value: 150 }, uGlare: { value: 0 },
-    uSpill: { value: 0 }, uRays: { value: 0 }, uMist: { value: 0 }, uHeat: { value: 0 }, uSunView: { value: new THREE.Vector3(0, 0, -1) }, uSunCol: { value: new THREE.Color() },
+    uLightOn: { value: LIGHT ? 1 : 0 }, uMie: { value: 0 }, uHaze: { value: 150 }, uGlare: { value: 0 },
+    uMist: { value: 0 }, uHeat: { value: 0 }, uSunView: { value: new THREE.Vector3(0, 0, -1) }, uSunCol: { value: new THREE.Color() },
   };
   if (LIGHT) uniforms.tDepth.value = rt.depthTexture;
   // under the sea the target carries a depth texture (for the depth of field), without MSAA (the plain, sure way);
@@ -442,26 +387,23 @@ export function createPost(renderer, { plain = false } = {}) {
       }
     }
     const day = 1 - night, low = 1 - Math.min(1, Math.max(0, sky ? sky.uDir.value.y : 1) / 0.75); // (a low sun shines through the most air)
-    uniforms.uShaft.value = (LIGHT ? 0.55 : 1) * k * (sky ? (0.1 + 0.42 * low) * (day * 0.85 + 0.15) * (1 - sky.uCover.value * 0.55) : 0);
+    uniforms.uShaft.value = k * (sky ? (0.1 + 0.42 * low) * (day * 0.85 + 0.15) * (1 - sky.uCover.value * 0.55) : 0);
     if (sky) uniforms.uShaftC.value.copy(sky.uHalo.value);
   }
 
-  // the light's passes, at a quarter of the size
-  const lt = LIGHT ? [0, 1, 2].map(() => new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })) : null;
-  const sun = { uv: new THREE.Vector2(0.5, 0.5), on: 0, dir: new THREE.Vector3(0, 1, 0), col: new THREE.Color(), k: 0, mie: 0, haze: 150 };
+  // the contact shade's pass, at a quarter of the size
+  const lt = LIGHT ? new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }) : null;
+  const sun = { dir: new THREE.Vector3(0, 1, 0), col: new THREE.Color(), k: 0, mie: 0, haze: 150 };
   const lightU = {
-    tDiffuse: { value: rt.texture }, tDepth: { value: rt.depthTexture }, tIn: { value: null },
-    uSunUV: { value: sun.uv }, uSunOn: { value: 0 }, uAspect: { value: new THREE.Vector2(1, 1) }, uTexel: { value: new THREE.Vector2(1, 1) },
-    uSamples: { value: matchMedia('(pointer: coarse)').matches ? 16 : 28 },
+    tDepth: { value: rt.depthTexture },
     uTan: uniforms.uTan, uNear: uniforms.uNear, uFar: uniforms.uFar, uAOSamples: { value: matchMedia('(pointer: coarse)').matches ? 8 : 12 },
   };
   const lpass = (frag) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: lightU, vertexShader: VERT, fragmentShader: frag, depthTest: false, depthWrite: false }));
     m.frustumCulled = false; const sc = new THREE.Scene(); sc.add(m); return sc;
   };
-  const passes = LIGHT ? { prep: lpass(PREP_FRAG), blurH: lpass(BLUR_H_FRAG), finish: lpass(FINISH_FRAG), ao: lpass(AO_FRAG) } : null;
-  if (LIGHT) { uniforms.tLight.value = lt[0].texture; uniforms.tAO.value = lt[2].texture; }
-  const ndc = new THREE.Vector3();
+  const passes = LIGHT ? { ao: lpass(AO_FRAG) } : null;
+  if (LIGHT) uniforms.tAO.value = lt.texture;
   let checked = false;
   function lightOff() {
     LIGHT = false;
@@ -481,10 +423,8 @@ export function createPost(renderer, { plain = false } = {}) {
     if (rt.depthTexture) { rt.depthTexture.image.width = rt.width; rt.depthTexture.image.height = rt.height; }
     if (lt) {
       const qw = Math.max(1, Math.round(rt.width / 4)), qh = Math.max(1, Math.round(rt.height / 4));
-      for (const t of lt) t.setSize(qw, qh);
-      lightU.uTexel.value.set(1 / qw, 1 / qh);
+      lt.setSize(qw, qh);
       uniforms.uAOTexel.value.set(1 / qw, 1 / qh);
-      lightU.uAspect.value.set(rt.width / rt.height, 1);
     }
     // texture cell ≈ 1.4 CSS px: visible as grain, too fine to read as pixels
     uniforms.uCell.value = Math.max(1, renderer.getPixelRatio() * 0.8);
@@ -537,22 +477,12 @@ export function createPost(renderer, { plain = false } = {}) {
         uniforms.uTan.value.set(ty * camera.aspect, ty);
         uniforms.uSunView.value.copy(sun.dir).transformDirection(camera.matrixWorldInverse);
         uniforms.uUpView.value.set(0, 1, 0).transformDirection(camera.matrixWorldInverse);
-        ndc.copy(camera.position).addScaledVector(sun.dir, 1000).project(camera);
-        const front = uniforms.uSunView.value.z < 0 ? 1 : 0;
-        sun.uv.set(ndc.x * 0.5 + 0.5, ndc.y * 0.5 + 0.5);
-        const off = Math.max(Math.abs(ndc.x), Math.abs(ndc.y));
-        lightU.uSunOn.value = front * (1 - Math.min(1, Math.max(0, (off - 1.1) / 0.6))) * sun.k;
         uniforms.uSunCol.value.copy(sun.col);
         uniforms.uMie.value = sun.mie * sun.k * 0.5; // (half: airlight.js already lights the haze round the sun)
         uniforms.uHaze.value = sun.haze;
         uniforms.uMist.value = (sun.mist || 0) * sun.k;
-        uniforms.uRays.value = 0.2 * lightU.uSunOn.value; // (half the shafts here, half in light() below: together what either was alone)
-        uniforms.uSpill.value = 0.15; uniforms.uBloom.value = 0.07; // (and so with the halos)
         uniforms.uAO.value = 0.6;
-        renderer.setRenderTarget(lt[2]); renderer.render(passes.ao, postCam);
-        renderer.setRenderTarget(lt[0]); renderer.render(passes.prep, postCam);
-        lightU.tIn.value = lt[0].texture; renderer.setRenderTarget(lt[1]); renderer.render(passes.blurH, postCam);
-        lightU.tIn.value = lt[1].texture; renderer.setRenderTarget(lt[0]); renderer.render(passes.finish, postCam);
+        renderer.setRenderTarget(lt); renderer.render(passes.ao, postCam);
         if (!checked) { // once: should this device refuse the target's depth with MSAA, go on without the light
           checked = true;
           const gl = renderer.getContext();
@@ -567,4 +497,4 @@ export function createPost(renderer, { plain = false } = {}) {
 }
 
 /** the shaders' sources (tools/lens-test.mjs compiles them) */
-export const POST_SHADERS = { ao: [VERT, AO_FRAG], final: [VERT, FRAG], prep: [VERT, PREP_FRAG], blurH: [VERT, BLUR_H_FRAG], finish: [VERT, FINISH_FRAG] };
+export const POST_SHADERS = { ao: [VERT, AO_FRAG], final: [VERT, FRAG] };

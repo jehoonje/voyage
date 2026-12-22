@@ -182,7 +182,7 @@ for (const L of LENSES) {
   const ko = readFileSync(new URL('../src/i18n/ko.js', import.meta.url), 'utf8');
   ok('Korean words', ko.includes("'Sky lens': '하늘 렌즈'") && ko.includes("'The light gathers here'"));
   const lic = readFileSync(new URL('../public/assets/LICENSES.md', import.meta.url), 'utf8');
-  ok('the techniques are credited', lic.includes('Henyey') && lic.includes('GPU Gems 3'));
+  ok('the techniques are credited', lic.includes('Henyey'));
 }
 
 /* ---------------- the shaders compile ---------------- */

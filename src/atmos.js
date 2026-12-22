@@ -7,7 +7,6 @@ export const ATMOS = {
   // the old sea's light on the ground, under a whale of the memory sea (whales.js): xz where, z how wide (m), w how bright
   memory: { value: { x: 0, y: 0, z: 1, w: 0 } },
   rain: { value: 0 }, // 0..1 rain falling now (the puddles ring)
-  cloudCover: { value: 0 }, cloudT: { value: 0 }, cloudDay: { value: 0 }, // the clouds' shadows on the land (cloudShadow.js)
   dew: { value: 0 }, frost: { value: 0 }, // 0..1 the night's dew on the grass, and how much of it froze to rime (dew.js)
   glow: { value: 0 }, // 0..1 the sea shining blue where it is stirred, by night (glowSea.js)
   // the sky as the puddles mirror it (sky.js keeps these up to date): zenith, horizon, the way to the sun, its colour

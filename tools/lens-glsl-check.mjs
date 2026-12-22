@@ -54,18 +54,21 @@ const { STONE_PATCH } = await import('../src/lensView.js');
 const stoneV = (src) => src.replace('#include <common>', '#include <common>\n' + STONE_PATCH.head).replace('#include <begin_vertex>', '#include <begin_vertex>' + STONE_PATCH.body);
 const STONES = { 'lens-stones': [DEFS + '#define FLAT_SHADED\nin vec3 color;\n' + stoneV(THREE.ShaderLib.lambert.vertexShader), DEFS + '#define FLAT_SHADED\nvec4 linearToOutputTexel(vec4 v){ return v; }\n' + THREE.ShaderLib.lambert.fragmentShader],
   'lens-stones-depth': [DEFS + '#define DEPTH_PACKING 3201\n' + stoneV(THREE.ShaderLib.depth.vertexShader), DEFS + '#define DEPTH_PACKING 3201\n' + THREE.ShaderLib.depth.fragmentShader] };
-// the foliage: the snow and the sun through the leaves (leafLight.js), on three's Lambert as vegetation.js patches it
-const { LEAF_HEAD, LEAF_BODY } = await import('../src/leafLight.js');
-const folF = THREE.ShaderLib.lambert.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\n' + LEAF_HEAD).replace('#include <opaque_fragment>', LEAF_BODY);
+// the foliage: the snow and the sun through the leaves (vegetation.js), on three's Lambert
+const RIM = 'outgoingLight += diffuseColor.rgb * uRim * pow(max(1. - abs(dot(normal, geometryViewDir)), 0.), 2.);\n#include <opaque_fragment>';
+// (vegetation.js needs a page to load, so its light through the leaves is read as text)
+const vsrc = (await import('fs')).readFileSync(new URL('../src/vegetation.js', import.meta.url), 'utf8');
+const thru = vsrc.match(/const LEAF_LIGHT = [^\n]*\n  `([^`]*)`/);
+if (!thru) { bad++; console.log('FAIL foliage: the light through the leaves is not where it was in vegetation.js'); }
+const LEAF_LIGHT = THREE.ShaderChunk.lights_lambert_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', thru ? thru[1] : '');
+const folF = THREE.ShaderLib.lambert.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos; uniform float uRim;').replace('#include <opaque_fragment>', RIM).replace('#include <lights_lambert_pars_fragment>', LEAF_LIGHT);
 const folV = THREE.ShaderLib.lambert.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;').replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.)).xyz;');
-const { CLOUD_HEAD } = await import('../src/cloudShadow.js');
 const { DEW_HEAD } = await import('../src/dew.js');
-const folF2 = folF.replace('#include <common>', '#include <common>\n' + CLOUD_HEAD).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= cloudShadow(vWPos);');
-const FOLIAGE = { foliage: [DEFS + 'in vec3 color;\n' + folV, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + folF2] };
+const FOLIAGE = { foliage: [DEFS + 'in vec3 color;\n' + folV, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + folF] };
 // the grass's own shader (grass.js needs a page to load, so its source is read as text)
 const { readFileSync } = await import('fs');
 const gsrc = readFileSync(new URL('../src/grass.js', import.meta.url), 'utf8');
-const lit = (name) => { const a = gsrc.indexOf('const ' + name + ' = /* glsl */ `') ; const b = gsrc.indexOf('`;', a); return gsrc.slice(gsrc.indexOf('`', a) + 1, b).replace('${CLOUD_HEAD}', CLOUD_HEAD).replace('${DEW_HEAD}', DEW_HEAD); };
+const lit = (name) => { const a = gsrc.indexOf('const ' + name + ' = /* glsl */ `') ; const b = gsrc.indexOf('`;', a); return gsrc.slice(gsrc.indexOf('`', a) + 1, b).replace('${DEW_HEAD}', DEW_HEAD); };
 const GRASS = { grass: [DEFS + lit('VERT'), DEFS + lit('FRAG')] };
 // the water, as a phone draws it and as a computer does (the whole sky mirrored)
 const { WATER_SHADERS } = await import('../src/sky.js');

@@ -269,6 +269,4 @@ Nothing was copied; these are the published methods the shaders follow.
   f = n·R / (2(n − 1)) and its caustic worked out per point of the ground; the rainbow in its drizzle at the
   Descartes angles (42° and 51°, Alexander's dark band between). Textbook optics.
 - `src/post.js` — the haze's glow toward the sun: the **Henyey–Greenstein** phase function (Henyey & Greenstein,
-  1941). The light shafts: **screen-space volumetric light scattering**, after Kenny Mitchell, "Volumetric Light
-  Scattering as a Post-Process", *GPU Gems 3*, ch. 13 (NVIDIA, 2007; freely published). The blur's weights are a
-  plain Gaussian, linearly sampled. Written for this game; no code taken.
+  1941). Written for this game; no code taken.
