@@ -127,6 +127,17 @@ ok('rain and cloud lay the dust', main.includes("clear * (1 - Math.min(1, (sky.r
 ok('the grains spin as the vortex does', view.includes('float om = V * (r < Rh ? 1. / Rh : Rh / (r * r));'));
 ok('a roar close by', snd.includes('const roar = Math.max(storm, whirl * 0.55);'));
 ok('said in Korean', ["'Dust devil': '모래 회오리'", "'A whirl of sand walks across the hot ground':", "'Open your wing over it and the hot air carries you up':", "\"The lens's hot spot spun up a whirlwind\":", "'Glass grit from the bed glitters in it':"].every((k) => ko.includes(k)));
+// every uniform the grains' shader reads holds what WebGL can take (a number, a vector or colour, or a list of them):
+// a uniform holding another uniform froze the game on an iPhone (uniform3fv got an object)
+globalThis.matchMedia = globalThis.matchMedia || (() => ({ matches: false }));
+const THREE = await import('three');
+const { createDustDevils } = await import('../src/dustDevilsView.js');
+const sc = new THREE.Scene();
+createDustDevils(sc);
+const mat = sc.children[sc.children.length - 1].material;
+const good = (v) => typeof v === 'number' || (v && (v.isVector2 || v.isVector3 || v.isVector4 || v.isColor)) || (Array.isArray(v) && v.every(good));
+const bad = Object.entries(mat.uniforms).filter(([, u]) => !good(u.value)).map(([k]) => k);
+ok('every uniform of the grains holds a value WebGL takes', bad.length === 0, bad.join(', '));
 void biome;
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

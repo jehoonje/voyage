@@ -86,7 +86,7 @@ export function createDustDevils(scene, { touch = typeof matchMedia !== 'undefin
     uDim: { value: Array.from({ length: MAX }, () => new THREE.Vector4()) },
     uMove: { value: Array.from({ length: MAX }, () => new THREE.Vector4()) },
     uTime: { value: 0 }, uScale: { value: 600 }, uFog: { value: 1400 },
-    uSunDir: { value: ATMOS.sunDir }, uSunCol: { value: ATMOS.sunCol }, uSkyHor: { value: ATMOS.skyHor },
+    uSunDir: ATMOS.sunDir, uSunCol: ATMOS.sunCol, uSkyHor: ATMOS.skyHor, // (shared: atmos.js keeps them up to date)
   };
   const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: DEVIL_VERT, fragmentShader: DEVIL_FRAG, transparent: true, depthWrite: false, fog: false });
   const pts = new THREE.Points(geo, mat);
