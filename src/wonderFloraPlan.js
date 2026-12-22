@@ -9,14 +9,19 @@
 //   · the swamps (swamp.js), far out: bald cypresses standing in the pools on their knees, tupelos on the
 //     hummocks, buttonbush at the edges, cattails and reeds in the shallows, white water lilies out on the water —
 //     laid out a 64 m cell at a time as you go (planSwampCell);
+//   · the blossom hills (blossom.js, ~22 km west): each kind in its own groves — cherries in three pinks, peach,
+//     almond, redbud, Tibetan cherry, the odd old cherry alone in the meadow — and down the avenue; azalea and spirea
+//     in clumps round the groves and the banks, pale stones on the slopes (planBlossomCell); and close round you the
+//     wildflowers, each to its own ground, and lilies on the ponds (planBloomCell) — blossom-flora.glb;
 //   · the salt flat: round its white edge, salt-tolerant scrub — old man saltbush and seashore dropseed in the damp
 //     margin, big sagebrush further out on the dry ground — and nothing at all on the crust itself.
 //
 // The same for everyone: a fixed jittered grid, hashed, over the land's own heights (world.js sample).
 import { hash2, vnoise, sstep } from './noise.js';
-import { sample } from './world.js';
+import { sample, biome } from './world.js';
 import { FALLS, useFalls, SALT as SALT0, FLORA_R, FLORA_BANK, floraGround, riverDist, fallsDist, fallsWater, wonderClear, saltAt, saltD } from './wonders.js';
 import { swampField, SWAMP_WATER } from './swamp.js';
+import { blossomField, blossomTree, TREE_CELL, avenueAt, pathHere, avenueDist, trailDist, AVENUE, AVE_STEP, AVE_ROW, groveAt, shrubAt, FLOWERS, flowerWeights, flowerPatch, petalsAt, pondEdge, PONDS } from './blossom.js';
 
 /** each kind: its file part name (wonder-flora.glb), its height in the file (m), a scale range, a trunk radius
  *  (solid for the walker, 0: you walk through it), how far off it is still drawn (m), and a tint on its leaves.
@@ -41,8 +46,47 @@ export const FLORA_KINDS = {
   cattail: { file: 'swamp', h: 1.84, sc: [0.6, 0.45], r: 0, far: 110, lit: 0.9, cap: 2500 },
   reed: { file: 'swamp', h: 2.42, sc: [0.55, 0.4], r: 0, far: 110, lit: 0.9, cap: 2500 },
   lily: { file: 'swamp', h: 0.14, sc: [0.9, 0.7], r: 0, far: 80, lit: 1.0, cap: 2500 },
+  // the blossom hills (blossom-flora.glb; blossom.js). The cherries and the redbud swap to a lighter make of
+  // themselves past lodAt (m); glow: their blossom keeps a little light of its own, so it stays pink in shade
+  cherryA: { file: 'blossom', h: 7.58, sc: [0.85, 0.45], r: 0.28, far: 330, lit: 1.12, glow: 0.34, cap: 340, lod: 'cherryAFar', lodAt: 80 },
+  cherryB: { file: 'blossom', h: 7.57, sc: [0.85, 0.45], r: 0.28, far: 330, lit: 1.12, glow: 0.34, cap: 340, lod: 'cherryBFar', lodAt: 80 },
+  cherryC: { file: 'blossom', h: 7.59, sc: [0.85, 0.45], r: 0.28, far: 330, lit: 1.1, glow: 0.34, cap: 340, lod: 'cherryCFar', lodAt: 80 },
+  redbud: { file: 'blossom', h: 6.8, sc: [0.75, 0.3], r: 0.24, far: 330, lit: 1.08, glow: 0.3, cap: 60, lod: 'redbudFar', lodAt: 80 },
+  cherryAFar: { file: 'blossom', h: 7.58, sc: [0.85, 0.45], r: 0, far: 330, lit: 1.12, glow: 0.34, cap: 600 },
+  cherryBFar: { file: 'blossom', h: 7.57, sc: [0.85, 0.45], r: 0, far: 330, lit: 1.12, glow: 0.34, cap: 600 },
+  cherryCFar: { file: 'blossom', h: 7.59, sc: [0.85, 0.45], r: 0, far: 330, lit: 1.1, glow: 0.34, cap: 600 },
+  redbudFar: { file: 'blossom', h: 6.75, sc: [0.75, 0.3], r: 0, far: 330, lit: 1.08, glow: 0.3, cap: 120 },
+  azalea: { file: 'blossom', h: 1.38, sc: [0.85, 0.45], r: 0, far: 150, lit: 1.08, glow: 0.18, cap: 900 },
+  spirea: { file: 'blossom', h: 1.08, sc: [0.9, 0.45], r: 0, far: 150, lit: 1.08, glow: 0.15, cap: 900 },
+  cosmos: { file: 'blossom', h: 0.9, sc: [0.8, 0.45], r: 0, far: 80, lit: 1.05, cap: 3600 },
+  muhly: { file: 'blossom', h: 0.94, sc: [0.8, 0.5], r: 0, far: 80, lit: 1.05, cap: 1600 },
+  daisy: { file: 'blossom', h: 0.59, sc: [0.85, 0.5], r: 0, far: 80, lit: 1.05, cap: 3600 },
+  cornflower: { file: 'blossom', h: 0.73, sc: [0.8, 0.45], r: 0, far: 80, lit: 1.05, cap: 3000 },
+  lupine: { file: 'blossom', h: 1.15, sc: [0.75, 0.4], r: 0, far: 80, lit: 1.05, cap: 1600 },
+  poppy: { file: 'blossom', h: 0.64, sc: [0.85, 0.45], r: 0, far: 80, lit: 1.05, cap: 3000 },
+  calpoppy: { file: 'blossom', h: 0.41, sc: [1.1, 0.6], r: 0, far: 80, lit: 1.05, cap: 1600 },
+  boulder: { file: 'blossom', h: 1.92, sc: [0.55, 0.9], r: 0.5, far: 260, lit: 1.0, cap: 160 },
+  limestone: { file: 'blossom', h: 1.56, sc: [0.5, 0.8], r: 0.45, far: 260, lit: 1.0, cap: 160 },
+  cherryOld: { file: 'blossom', h: 7.54, sc: [1.25, 0.35], r: 0.4, far: 360, lit: 1.12, glow: 0.34, cap: 40, lod: 'cherryOldFar', lodAt: 90 },
+  tibetan: { file: 'blossom', h: 8.87, sc: [0.75, 0.35], r: 0.3, far: 330, lit: 1.05, cap: 160, lod: 'tibetanFar', lodAt: 80 },
+  peach: { file: 'blossom', h: 4.79, sc: [0.9, 0.35], r: 0.2, far: 300, lit: 1.42, glow: 0.22, soft: 0.6, cap: 200, lod: 'peachFar', lodAt: 70 },
+  almond: { file: 'blossom', h: 5.37, sc: [0.9, 0.35], r: 0.2, far: 300, lit: 1.42, glow: 0.22, soft: 0.6, cap: 200, lod: 'almondFar', lodAt: 70 },
+  cherryOldFar: { file: 'blossom', h: 7.33, sc: [1.25, 0.35], r: 0, far: 360, lit: 1.12, glow: 0.34, cap: 60 },
+  tibetanFar: { file: 'blossom', h: 8.76, sc: [0.75, 0.35], r: 0, far: 330, lit: 1.05, cap: 260 },
+  peachFar: { file: 'blossom', h: 4.77, sc: [0.9, 0.35], r: 0, far: 300, lit: 1.42, glow: 0.22, soft: 0.6, cap: 300 },
+  almondFar: { file: 'blossom', h: 5.37, sc: [0.9, 0.35], r: 0, far: 300, lit: 1.42, glow: 0.22, soft: 0.6, cap: 300 },
+  coneflower: { file: 'blossom', h: 0.9, sc: [0.8, 0.45], r: 0, far: 80, lit: 1.05, cap: 1800 },
+  yarrow: { file: 'blossom', h: 0.7, sc: [0.85, 0.45], r: 0, far: 80, lit: 1.05, cap: 1800 },
+  bluebell: { file: 'blossom', h: 0.3, sc: [1.5, 0.7], r: 0, far: 70, lit: 1.05, cap: 1800 },
+  susan: { file: 'blossom', h: 0.7, sc: [0.85, 0.45], r: 0, far: 80, lit: 1.05, cap: 1800 },
+  gazania: { file: 'blossom', h: 0.3, sc: [1.4, 0.6], r: 0, far: 70, lit: 1.05, cap: 1800 },
+  iris: { file: 'blossom', h: 0.9, sc: [0.9, 0.5], r: 0, far: 90, lit: 1.0, cap: 1200 },
+  marigold: { file: 'blossom', h: 0.4, sc: [1.1, 0.5], r: 0, far: 80, lit: 1.0, cap: 1200 },
+  pondlily: { file: 'blossom', h: 0.14, sc: [0.9, 0.7], r: 0, far: 90, lit: 1.0, cap: 1200 },
 };
-export const TREE_KINDS = new Set(['alderA', 'alderB', 'birch', 'cypressA', 'cypressB', 'tupelo']);
+export const TREE_KINDS = new Set(['alderA', 'alderB', 'birch', 'cypressA', 'cypressB', 'tupelo', 'cherryA', 'cherryB', 'cherryC', 'redbud', 'cherryOld', 'tibetan', 'peach', 'almond']);
+/** the blossom hills' far makes of their trees (drawn in their place past lodAt: wonderFlora.js) cast shadows too */
+export const SHADOW_KINDS = new Set([...TREE_KINDS, 'cherryAFar', 'cherryBFar', 'cherryCFar', 'redbudFar', 'cherryOldFar', 'tibetanFar', 'peachFar', 'almondFar', 'boulder', 'limestone']);
 
 const slopeAt = (x, z, h) => {
   const e = 1.6;
@@ -139,6 +183,130 @@ export function planSwampCell(ci, cj, step = 4) {
       else if (r < 0.058) put(out, 'buttonbush', x, z, s.h - 0.05, v);
       else if (r < 0.058 + 0.05 * reedy * (1 - sstep(0.3, 0.8, h))) put(out, 'reed', x, z, s.h - 0.05, v);
     }
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------------------------------ the blossom hills */
+
+/** one 64 m cell of the blossom hills (ci, cj): its cherries and redbuds, the avenue's rows and hedges, shrubs round
+ *  the groves and the banks, and stones on the slopes: [{ kind, x, y, z, sc, yaw, r }] */
+export const BLOSSOM_CELL = 64;
+const firm = (x, z, maxSlope) => {
+  const s = sample(x, z);
+  if (s.h < 0.9 || s.riv || s.bloom < 0.3) return null;
+  const b = biome(s);
+  if (b !== 'meadow' && b !== 'beach') return null;
+  if (slopeAt(x, z, s.h) > maxSlope) return null;
+  return s;
+};
+export function planBlossomCell(ci, cj) {
+  const out = [], x0 = ci * BLOSSOM_CELL, z0 = cj * BLOSSOM_CELL, x1 = x0 + BLOSSOM_CELL, z1 = z0 + BLOSSOM_CELL;
+  if (Math.max(blossomField(x0, z0), blossomField(x1, z0), blossomField(x0, z1), blossomField(x1, z1), blossomField(x0 + 32, z0 + 32)) <= 0) return out;
+  // the hills' trees: one chance in every TREE_CELL square (blossom.js, so the petals under them lie where they stand)
+  for (let j = Math.floor(z0 / TREE_CELL); j * TREE_CELL < z1; j++) for (let i = Math.floor(x0 / TREE_CELL); i * TREE_CELL < x1; i++) {
+    const t = blossomTree(i, j);
+    if (!t || t.x < x0 || t.x >= x1 || t.z < z0 || t.z >= z1) continue;
+    const s = firm(t.x, t.z, 0.42);
+    if (!s) continue;
+    put(out, t.kind, t.x, t.z, s.h - 0.15, t.s);
+  }
+  // the avenue: a cherry each side every AVE_STEP m, azalea and spirea hedging the path in turns
+  const uu = [[x0, z0], [x1, z0], [x0, z1], [x1, z1]].map(([x, z]) => (x - AVENUE.x) * AVENUE.c + (z - AVENUE.z) * AVENUE.s);
+  const ua = Math.max(-AVENUE.len / 2, Math.min(...uu) - 2), ub = Math.min(AVENUE.len / 2, Math.max(...uu) + 2);
+  for (let k = Math.ceil(ua / AVE_STEP); k * AVE_STEP <= ub; k++) for (const side of [-1, 1]) {
+    const u = k * AVE_STEP + (side > 0 ? AVE_STEP / 2 : 0);
+    const [x, z] = avenueAt(u, side * (AVE_ROW + (hash2(k * 3 + side, 7) - 0.5) * 0.8));
+    if (x < x0 || x >= x1 || z < z0 || z >= z1) continue;
+    const s = firm(x, z, 0.45);
+    if (!s) continue;
+    put(out, hash2(k * 5 - side, 11) < 0.5 ? 'cherryB' : 'cherryC', x, z, s.h - 0.15, 0.55 + hash2(k * 7 + side, 3) * 0.45);
+  }
+  for (let k = Math.ceil(ua / 1.6); k * 1.6 <= ub; k++) for (const side of [-1, 1]) {
+    const u = k * 1.6;
+    const [x, z] = avenueAt(u, side * (AVENUE.w + 2.1 + hash2(k + side * 5, 2) * 0.4));
+    if (x < x0 || x >= x1 || z < z0 || z >= z1) continue;
+    if (hash2(k * 11 + side, 5) < 0.12) continue; // gaps here and there
+    const s = firm(x, z, 0.5);
+    if (!s) continue;
+    put(out, Math.floor(u / 27) % 2 ? 'azalea' : 'spirea', x, z, s.h - 0.06, hash2(k - side, 9));
+  }
+  // shrubs: in clumps round the groves' edges and along the banks (blossom.js shrubAt); stones: on the slopes, and
+  // a few by the water
+  const step = 3, m = BLOSSOM_CELL / step;
+  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+    const gx = ci * m + i, gz = cj * m + j;
+    const x = (gx + hash2(gx * 3 + 7, gz * 5 - 2)) * step, z = (gz + hash2(gx * 7 - 4, gz * 3 + 9)) * step;
+    const r = hash2(gx * 17 + 3, gz * 13 - 5);
+    if (r > 0.3) continue;
+    if (avenueDist(x, z) < AVE_ROW + 2.5 || trailDist(x, z) < 2) continue;
+    const [clump, shrub] = shrubAt(x, z);
+    const g = groveAt(x, z), edge = g > 0.12 && g < 0.65 ? 1 : 0.15;
+    if (r > 0.012 && clump < 0.05) continue; // (only a stone, here and there, outside a clump)
+    const s = firm(x, z, 0.75);
+    if (!s || blossomField(x, z) < 0.4) continue;
+    const sl = slopeAt(x, z, s.h), bank = Math.max(1 - sstep(2.5, 5, s.h), 1 - sstep(2, 9, pondEdge(x, z)));
+    const pStone = 0.0012 + 0.008 * sstep(0.15, 0.45, sl) + 0.002 * bank;
+    const pShrub = clump * (0.05 * edge + 0.06 * bank) * (sl < 0.45 ? 1 : 0);
+    if (r < pStone) { if (petalsAt(x, z) < 0.5 && pondEdge(x, z) > 1) put(out, hash2(gx + 3, gz - 1) < 0.6 ? 'boulder' : 'limestone', x, z, s.h - 0.35, hash2(gx - 7, gz + 2)); }
+    else if (r < pStone + pShrub && pondEdge(x, z) > 1.5) put(out, shrub, x, z, s.h - 0.06, hash2(gx + 8, gz - 4));
+  }
+  return out;
+}
+
+/** one 32 m cell of the hills' wildflowers (ci, cj): clumps in drifts of colour across the open meadow */
+export const BLOOM_CELL = 32;
+const KINDS_F = FLOWERS.map((f) => f[0]), WET_F = new Set(['iris', 'marigold']);
+export function planBloomCell(ci, cj) {
+  const out = [], x0 = ci * BLOOM_CELL, z0 = cj * BLOOM_CELL;
+  if (Math.max(blossomField(x0, z0), blossomField(x0 + BLOOM_CELL, z0 + BLOOM_CELL), blossomField(x0 + 16, z0 + 16)) <= 0.2) return out;
+  // the ground on a 2 m grid (the land is that smooth; far fewer looks at it than one per flower)
+  const G = 2, GN = BLOOM_CELL / G + 1, gh = new Float32Array(GN * GN), gok = new Uint8Array(GN * GN), gf = new Float32Array(GN * GN);
+  for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
+    const s = sample(x0 + i * G, z0 + j * G);
+    gh[j * GN + i] = s.h; gok[j * GN + i] = !s.riv && s.h <= 30 ? 1 : 0; gf[j * GN + i] = s.bloom;
+  }
+  // the trees round the cell: no flowers right under one (its fallen petals lie there: blossom.js petalsAt)
+  const trees = [];
+  for (let j = Math.floor((z0 - 8) / TREE_CELL); j * TREE_CELL < z0 + BLOOM_CELL + 8; j++) for (let i = Math.floor((x0 - 8) / TREE_CELL); i * TREE_CELL < x0 + BLOOM_CELL + 8; i++) {
+    const t = blossomTree(i, j);
+    if (t) trees.push(t.x, t.z);
+  }
+  const nearPond = PONDS.some((p) => Math.abs(p[0] - (x0 + 16)) < p[2] + 40 && Math.abs(p[1] - (z0 + 16)) < p[2] + 40);
+  const w = new Array(FLOWERS.length).fill(0);
+  const step = 0.85, n = Math.round(BLOOM_CELL / step); // (close-set: in the drifts a carpet, between them nothing)
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const gx = ci * n + i, gz = cj * n + j;
+    const x = x0 + (i + hash2(gx * 3 + 1, gz * 7 - 3)) * (BLOOM_CELL / n), z = z0 + (j + hash2(gx * 5 - 6, gz * 11 + 2)) * (BLOOM_CELL / n);
+    const fi = (x - x0) / G, fj = (z - z0) / G, i0 = Math.min(GN - 2, Math.floor(fi)), j0 = Math.min(GN - 2, Math.floor(fj)), u = fi - i0, v = fj - j0, k = j0 * GN + i0;
+    const f = gf[k] + (gf[k + 1] - gf[k]) * u + (gf[k + GN] - gf[k]) * v;
+    if (f < 0.3) continue;
+    if (!(gok[k] && gok[k + 1] && gok[k + GN] && gok[k + GN + 1])) continue; // a river, the high ground
+    const h00 = gh[k], h10 = gh[k + 1], h01 = gh[k + GN], h11 = gh[k + GN + 1];
+    const h = h00 + (h10 - h00) * u + (h01 - h00) * v + (h00 - h10 - h01 + h11) * u * v;
+    const r = hash2(gx * 13 + 9, gz * 17 - 1), q = hash2(gx * 7 - 2, gz * 3 + 5);
+    // out on a pond: white lilies, in rafts
+    if (h < -0.3) {
+      if (nearPond && r < 0.45 * (0.3 + 0.7 * sstep(-0.2, 0.3, vnoise(x * 0.15 + 3, z * 0.15 - 1))) && pondEdge(x, z) < -0.8) put(out, 'pondlily', x, z, 0.03, q);
+      continue;
+    }
+    const pe = nearPond ? pondEdge(x, z) : Infinity;
+    const wet = Math.max(1 - sstep(0.4, 2.2, h), 1 - sstep(0.3, 3.2, pe)); // the water's edge
+    if (h < 0.15 && pe > 0.6) continue; // (the open shore, not a pond's own edge)
+    if (r > Math.min(0.95, flowerPatch(x, z) + 0.8 * wet * wet) * sstep(0.3, 0.7, f)) continue;
+    if (pathHere(x, z) > 0.05) continue;
+    const sl = Math.max(Math.abs(h10 - h00), Math.abs(h01 - h00), Math.abs(h11 - h10)) / G;
+    if (sl > 0.55) continue; // too steep
+    let under = false;
+    for (let t = 0; t < trees.length && !under; t += 2) under = (trees[t] - x) ** 2 + (trees[t + 1] - z) ** 2 < 8.4; // (within ~2.9 m of a trunk)
+    if (under) continue;
+    // which kind: its own patch and its own ground (sun, the groves' shade, a dry slope, the water's edge)
+    flowerWeights(x, z, groveAt(x, z), sstep(0.12, 0.4, sl), wet, w);
+    let best = 0, bv = -1;
+    for (let kk = 0; kk < w.length; kk++) { const vv = w[kk] * (0.7 + 0.6 * hash2(gx * 31 + kk, gz * 17 - kk)); if (vv > bv) { bv = vv; best = kk; } }
+    const kind = KINDS_F[best];
+    if (h < 0.4 && !WET_F.has(kind)) continue;
+    put(out, kind, x, z, h - 0.04, hash2(gx + 31, gz - 17));
   }
   return out;
 }

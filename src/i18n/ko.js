@@ -187,7 +187,7 @@ export default {
   'Me · Lv.{n}': '나 · Lv.{n}', 'Lv.{n}': 'Lv.{n}',
   'Now you can fish by the water': '이제 물가에서 낚시를 할 수 있어요',
   'You walk a little faster': '이동 속도가 조금 올랐어요', 'Farther places are calling': '더 먼 곳이 기다리고 있어요',
-  'Sea': '바다', 'River': '강', 'Beach': '해변', 'Desert': '사막', 'Meadow': '초원', 'Forest': '숲', 'Jungle': '정글', 'Mountain': '산악', 'Snowy peak': '설산', 'Salt flat': '소금사막', 'Swamp': '늪지대', 'Great falls': '큰 폭포', 'Sky lens': '하늘 렌즈',
+  'Sea': '바다', 'River': '강', 'Beach': '해변', 'Desert': '사막', 'Meadow': '초원', 'Forest': '숲', 'Jungle': '정글', 'Mountain': '산악', 'Snowy peak': '설산', 'Salt flat': '소금사막', 'Swamp': '늪지대', 'Great falls': '큰 폭포', 'Sky lens': '하늘 렌즈', 'Cherry blossom hills': '벚꽃 동산', 'Cherry blossom avenue': '벚꽃길',
   'the wild': '야생',
   'Wide eyes: you reveal more of the map around you': '넓은 시야: 지도가 밝혀지는 범위 증가',
   'Woodcraft: a tree can give up to 4 wood': '벌목 달인: 나무 한 그루에서 목재 최대 4개',

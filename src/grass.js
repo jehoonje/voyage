@@ -13,12 +13,13 @@ import { wonderClear } from './wonders.js';
 import { windTime } from './wind.js';
 // a ride parting the grass (the buggy's driver's seat): radius in metres around the player, 0 = off; one for every field
 const PART = { value: 0 };
-import { natureTextures, blades, silverGrass, fallenLeaves } from './textures.js';
+import { natureTextures, blades, silverGrass, fallenLeaves, flowerHeads } from './textures.js';
 import { campsNear } from './hubs.js';
 import { museumClear } from './museum.js';
 import { treasureClear } from './treasureSpots.js';
 import { walkAt } from './walks.js';
 import { models } from './glb.js';
+import { pathHere, flowerPatch, swardAt, blossomNear } from './blossom.js';
 
 const touch = matchMedia('(pointer: coarse)').matches;
 
@@ -217,6 +218,7 @@ const DRY = [1.25, 1.05, 0.62];
 /** where the jungle's ferns grow thick (0..1): their drifts, where the grass gives way to them */
 const fernDrift = (x, z, salt = 0) => sstep(0.45, 0.75, vnoise(x * 0.05 + 3 + salt, z * 0.05 - 9) * 0.5 + 0.5);
 const FLOWER_DENSITY = { meadow: 0.55, forest: 0.08, jungle: 0.2, mountain: 0.18 };
+const SPRING = [1.62, 1.8, 1.08]; // the blossom hills' grass: a light, fresh yellow-green (blossom.js)
 
 /* a meeting camp's clearing: trampled flat around its fire (short tufts at the edge, bare in the middle) */
 function trampled(x, z) {
@@ -239,20 +241,24 @@ export function createGrass(scene) {
       if (!dens) return 0;
       splat(s, sw, 0);
       if (b === 'beach' && s.h < 1.8) return 0; // nothing on the open sand
-      if (r >= dens * Math.max(sw[0], b === 'beach' ? 0.5 : 0)) return 0;
+      if (s.bloom > 0.3) { if (r >= 0.97 * swardAt(x, z)) return 0; } // the blossom hills: long grass in massed patches only (blossom.js)
+      else if (r >= dens * Math.max(sw[0], b === 'beach' ? 0.5 : 0)) return 0;
       if (b === 'jungle' && jx < 0.75 * Math.max(fernDrift(x, z), fernDrift(x, z, 37)) * (1 - wonderClear(x, z))) return 0; // the ferns' ground
       const tr = trampled(x, z);
       if (!tr) return 0;
       if (jx < autumnAt(x, z)) return 0; // autumn ground: the straw-gold field (below) grows here instead
+      if (s.bloom > 0.3 && jx < pathHere(x, z) * 1.2) return 0; // the cherry avenue and the footpaths: trodden bare (blossom.js)
       if (jx < wonderClear(x, z) * 0.75) return 0; // short and thin round the great falls (wonders.js)
       const wa = winterAt(x, z);
       if (wa && jx < wa * 1.05) return 0; // under snow
       // tint toward the ground's own colour, plus sun-dried patches
       groundColor(s, x, z, tmp);
-      const dry = sstep(0.25, 0.6, vnoise(x * 0.035 + 7, z * 0.035 - 3)) * (b === 'meadow' ? 0.5 : 0.2) + (b === 'beach' ? 0.5 : 0);
+      const bl = s.bloom || 0; // the blossom hills (blossom.js): fresh spring green, never sun-dried
+      const dry = (sstep(0.25, 0.6, vnoise(x * 0.035 + 7, z * 0.035 - 3)) * (b === 'meadow' ? 0.5 : 0.2) + (b === 'beach' ? 0.5 : 0)) * (1 - bl);
       const v = 0.88 + jx * 0.24;
       for (let k = 0; k < 3; k++) out[k] = (0.45 + tmp[k] * 1.1 + (DRY[k] - 0.45 - tmp[k] * 1.1) * dry) * v;
-      return (GRASS_HEIGHT[b] || 0.7) * (0.75 + r * 0.55) * tr;
+      if (bl > 0.02) for (let k = 0; k < 3; k++) out[k] += (SPRING[k] * v - out[k]) * bl;
+      return (GRASS_HEIGHT[b] || 0.7) * (0.75 + r * 0.55) * tr; // (the blossom hills: long grass, massed)
     },
   }, { grid: touch ? 70 : 96, spacing: 1.6, width: 2.1 }); // out to ~55 m on phones, ~75 m otherwise
 
@@ -260,13 +266,15 @@ export function createGrass(scene) {
     grid: touch ? 36 : 46, spacing: 1.8, geometry: crossedCards(2, 1.0), map: T.flowers,
     place(x, z, r, s, out) {
       if (s.h < 0.6) return 0;
-      const b = biome(s), dens = FLOWER_DENSITY[b] || 0;
+      const b = biome(s), dens = (FLOWER_DENSITY[b] || 0) + (s.bloom || 0) * 0.9; // (the blossom hills: a carpet of them)
       if (!dens) return 0;
       if (trampled(x, z) < 1) return 0;
+      if (s.bloom > 0.3 && pathHere(x, z) > 0.05) return 0; // (not on a path)
       splat(s, sw, 0);
       if (hash2(x * 3.1, z * 2.7) < Math.max(autumnAt(x, z), winterAt(x, z))) return 0; // no summer flowers in autumn or under snow
       const drift = sstep(0.35, 0.75, vnoise(x * 0.06 - 11, z * 0.06 + 5) * 0.5 + 0.5);
-      if (r >= dens * sw[0] * (0.2 + drift * 1.5)) return 0;
+      if (s.bloom > 0.3) { if (r >= 0.9 * flowerPatch(x, z)) return 0; } // the blossom hills: in the drifts only, close-set (blossom.js)
+      else if (r >= dens * sw[0] * (0.2 + drift * 1.5)) return 0;
       out[0] = out[1] = out[2] = 0.95;
       return 0.6 + r * 0.35;
     },
@@ -382,6 +390,26 @@ export function createGrass(scene) {
     ferns.push(f); fields.push(f);
     return true;
   }
+  // the blossom hills' wildflower carpet (blossom.js flowerPatch): blooms lying close over the drifts, so from above
+  // they read as a carpet and not as the thin crosses of the upright flower cards. Made the first time the hills are
+  // near; asleep elsewhere.
+  let carpet = [], carpetAwake = false;
+  function makeCarpet() {
+    const im = flowerHeads(), map = new THREE.DataTexture(new Uint8Array(im.data.buffer), im.width, im.height);
+    map.flipY = true; map.generateMipmaps = true; map.minFilter = THREE.LinearMipmapLinearFilter; map.magFilter = THREE.LinearFilter;
+    map.anisotropy = 8; map.needsUpdate = true;
+    const place = (lo) => (x, z, r, s, out, jx) => {
+      if (!(s.bloom > 0.3) || s.h < 0.5 || s.riv) return 0;
+      const p = flowerPatch(x, z);
+      if (r >= 0.85 * p || pathHere(x, z) > 0.05) return 0;
+      const v = 1.0 + jx * 0.15;
+      out[0] = out[1] = out[2] = v;
+      return lo + r * 0.4;
+    };
+    const near = createField(scene, { grid: touch ? 84 : 110, spacing: 0.6, geometry: flatCard(1.25), map, stiff: 0, meshH: true, place: place(0.9) });
+    const far = createField(scene, { grid: touch ? 70 : 90, spacing: 1.3, geometry: flatCard(2.5), map, stiff: 0, meshH: true, inner: near.radius * 0.95, place: place(0.95) });
+    for (const f of [near, far]) { if (light) f.setLight(...light); carpet.push(f); fields.push(f); }
+  }
   /** is there jungle about (under you, or within ~40 m)? */
   function jungleNear(px, pz) {
     if (biome(sample(px, pz)) === 'jungle') return true;
@@ -399,8 +427,9 @@ export function createGrass(scene) {
       if (now > checkAt) {
         checkAt = now + 700; awake = autumnNear(px, pz, 160); if (awake && !fall) makeFall(); for (const f of autumnFields) f.visible = awake;
         fernsAwake = jungleNear(px, pz); if (fernsAwake && !ferns.length) makeFerns(); for (const f of ferns) f.visible = fernsAwake;
+        carpetAwake = blossomNear(px, pz) > 0; if (carpetAwake && !carpet.length) makeCarpet(); for (const f of carpet) f.visible = carpetAwake;
       }
-      for (const f of fields) if ((awake || !autumnFields.includes(f)) && (fernsAwake || !ferns.includes(f))) f.update(px, pz);
+      for (const f of fields) if ((awake || !autumnFields.includes(f)) && (fernsAwake || !ferns.includes(f)) && (carpetAwake || !carpet.includes(f))) f.update(px, pz);
     },
   };
 }

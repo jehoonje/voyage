@@ -20,6 +20,7 @@ import { hash2 } from './noise.js';
 import { fallsFrame, fallsWorld, rimEdge, cliffW } from './wonders.js';
 import { AIR_GLSL, AIR, CLOUD_FIELD } from './airlight.js';
 import { CLOUD_LOOKUP } from './cloudSea.js';
+import { groveAt } from './blossom.js';
 import { CHUNK, CHUNK_RADIUS } from './reach.js';
 import { QUALITY } from './quality.js';
 
@@ -28,6 +29,7 @@ const LOW = QUALITY === 'low';
 export const SHEETS = [{ step: 24, n: 16, reach: LOW ? 640 : 960, sink: 0.7, shave: 0.5 }, { step: 64, n: 24, reach: LOW ? 2100 : 3500, sink: 3 }];
 /** how high the crowns stand over the ground, and their colour from afar */
 const WOOD = { forest: [7, 0.25, 0.37, 0.16], jungle: [9, 0.2, 0.36, 0.14], swamp: [4, 0.27, 0.31, 0.16] };
+const CHERRY = [5, 0.9, 0.7, 0.78]; // the blossom hills' groves: pink from kilometres off (blossom.js)
 
 /** m: as far as the real ground can reach from you, and a corner more. Up to there the far land lies down (aLift); by
  *  twice that it stands at its height */
@@ -111,7 +113,7 @@ export function* tileOf(sheet, ti, tj) {
   let hi = -Infinity;
   for (let j = 0; j < N; j++) {
     for (let i = 0; i < N; i++) {
-      const x = x0 + (i - 1) * step, z = z0 + (j - 1) * step, s = sample(x, z), b = biome(s), wd = s.bed > 0.3 ? null : WOOD[b]; // (no tree stands on a sky lens' dry bed: lens.js)
+      const x = x0 + (i - 1) * step, z = z0 + (j - 1) * step, s = sample(x, z), b = biome(s), wd = s.bed > 0.3 ? null : s.bloom > 0.5 ? (groveAt(x, z) > 0.35 ? CHERRY : null) : WOOD[b]; // (no tree stands on a sky lens' dry bed: lens.js)
       const sea = s.h < 0.1 && !s.salt;
       let y = sea ? -0.4 : s.h - sink, up = sea ? 0 : SAG;
       const foot = behindCliff(x, z, step * 1.5);

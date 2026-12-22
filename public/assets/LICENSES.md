@@ -219,11 +219,14 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
 - `sfx/21_splash_step_*.mp3`, `sfx/amb/falls-near.mp3`, `falls-far.mp3`, `rapids.mp3` and `swamp.mp3`,
   `swamp-night.mp3`, `swamp-rainy.mp3` — made for this game by its
   author with ElevenLabs' sound-effects generator (trimmed, levelled and looped here).
-- `models/wonder-flora.glb` and `models/swamp-flora.glb` — plants generated with TreeGen Studio
+- `models/wonder-flora.glb`, `models/swamp-flora.glb` and `models/blossom-flora.glb` — plants (and a few rocks) generated with TreeGen Studio
   (https://github.com/SamG-Coder/ProcThreeTree), MIT License, Copyright (c) 2026 SamG-Coder and contributors: its
   presets Black Alder, River Birch, Red Osier Dogwood, Salmonberry, Western Sword Fern, Ostrich Fern, Lady Fern,
   Old Man Saltbush, Big Sagebrush, Seashore Dropseed, Bald Cypress, Black Tupelo, Buttonbush, Broadleaf Cattail,
-  Common Reed and White Water Lily, baked to reduced meshes with small textures by `tools/flora-bake/`. The MIT
+  Common Reed, White Water Lily, and for the blossom hills Cherry Bloom (in three shades of pink, and its old variant), Tibetan Cherry, Peach Tree, Almond Tree, Eastern Redbud,
+  Satsuki Azalea, Japanese Spirea, Garden Cosmos, Common Poppy, Cornflower, Oxeye Daisy, Large-leaved Lupine,
+  California Poppy, Pink Muhly, Purple Coneflower, Common Yarrow, Royal Bluebell, Black-eyed Susan, Treasure Flower,
+  Yellow Flag Iris, Marsh Marigold, White Water Lily and the rocks Glacial Erratic and Limestone Outcrop, baked to reduced meshes with small textures by `tools/flora-bake/`. The MIT
   notice: "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
   associated documentation files (the "Software"), to deal in the Software without restriction, including without
   limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the

@@ -149,7 +149,7 @@ export class ChunkManager {
         groundColor(s, x, z, tmp);
         cl[k * 3] = tmp[0]; cl[k * 3 + 1] = tmp[1]; cl[k * 3 + 2] = tmp[2];
         splat(s, sw, k * 4);
-        { const d = weights(s)[0], bog = Math.max(s.swamp || 0, s.marsh || 0); dz[k] = d > 0.01 ? d : -bog; } // desert (0..1), or a swamp as below 0 (terrainMaterial.js: no surf foam there)
+        { const d = weights(s)[0], bog = Math.max(s.swamp || 0, s.marsh || 0, s.pond || 0); dz[k] = d > 0.01 ? d : -bog; } // desert (0..1), or a swamp as below 0 (terrainMaterial.js: no surf foam there)
         if (s.h < hmin) hmin = s.h;
         if (s.h > hmax) hmax = s.h;
       }
@@ -202,6 +202,7 @@ export class ChunkManager {
         if (!t) continue;
         // autumn ground grows its own trees (seasons.js): the summer ones (and the mossy rocks) give way
         if (t !== 'stonehead' && autumnAt(x, z) > hash2(wi * 5 + 1, wj * 3 - 7)) continue;
+        if (s.bloom > 0.05 + hash2(wi * 9 - 2, wj * 7 + 4) * 0.5) continue; // the blossom hills grow their own cherries, flowers and stones (wonderFlora.js)
         if (wonderClear(x, z) > hash2(wi * 7 - 5, wj * 11 + 3) * 1.15) continue; // the open ground round the great falls (wonders.js)
         if (beaconClear(x, z) < CLEAR) continue; // the hilltop round a beacon kept open (beacons.js)
         if (museumClear(x, z)) continue; // the museum's ground: nothing through its floor or on its steps (museum.js)
