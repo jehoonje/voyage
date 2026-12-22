@@ -14,6 +14,7 @@
 // Boats (raft.js) and the hovercraft (vehicles.js) call emit() every frame they're on the water; update() runs every frame.
 import * as THREE from 'three';
 import { WATER_LEVEL } from './world.js';
+import { ATMOS } from './atmos.js';
 
 const SPRAY = 200;
 const KELVIN_TAN = Math.tan(19.47 * Math.PI / 180); // every wake opens at ~19.5° each side, whatever the speed
@@ -75,12 +76,15 @@ function foamMaterial(name, attrs, varyAssign, body, extra = {}) {
   });
   const decl = attrs.map(([n, t = 'float']) => `varying ${t} v${n};`).join('\n');
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = U.uTime; sh.uniforms.uNoise = U.uNoise;
+    sh.uniforms.uTime = U.uTime; sh.uniforms.uNoise = U.uNoise; sh.uniforms.uGlow = ATMOS.glow;
     sh.vertexShader = attrs.map(([n, t = 'float']) => `attribute ${t} a${n};`).join('\n') + '\n' + decl + '\nvarying vec2 vW;\n'
       + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${attrs.map(([n]) => `v${n} = a${n};`).join(' ')}\n`
       + `vW = (modelMatrix * vec4(transformed, 1.0)).xz; ${varyAssign}`);
-    sh.fragmentShader = 'uniform float uTime;\nuniform sampler2D uNoise;\n' + decl + '\nvarying vec2 vW;\n'
-      + sh.fragmentShader.replace('#include <alphamap_fragment>', `#include <alphamap_fragment>
+    sh.fragmentShader = 'uniform float uTime, uGlow;\nuniform sampler2D uNoise;\n' + decl + '\nvarying vec2 vW;\n'
+      + sh.fragmentShader
+        // the glowing sea (glowSea.js): stirred water shines blue by night, the churned foam most
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(.1, .62, 1.) * uGlow * 1.6;')
+        .replace('#include <alphamap_fragment>', `#include <alphamap_fragment>
 { vec3 fcol = vec3(1.0); float falpha = 0.0;
 ${body}
   if (falpha < 0.008) discard;

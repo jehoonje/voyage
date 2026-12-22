@@ -11,10 +11,12 @@
 import * as THREE from 'three';
 import { windTime } from './wind.js';
 import { ATMOS } from './atmos.js';
+import { CLOUD_HEAD, cloudUniforms } from './cloudShadow.js';
 
 const FRAG_HEAD = /* glsl */ `
 varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;
-uniform float uTime, uWet, uSnowfall, uUnder; uniform vec3 uSkyTop, uSkyHor, uSkyDir; uniform vec4 uMemory;
+uniform float uTime, uWet, uSnowfall, uUnder, uRain, uGlow, uDew, uFrost;
+uniform vec3 uSkyTop, uSkyHor, uSunDir, uSunCol; uniform vec4 uMemory;
 uniform sampler2D uCliff, uCliffN;
 float h21(vec2 i){ i = mod(i, 289.); return fract(sin(i.x*12.9898 + i.y*78.233)*43758.5453); }
 float vn(vec2 p){
@@ -25,7 +27,7 @@ float fb(vec2 p){ return vn(p)*.5 + vn(p*2.03+7.)*.3 + vn(p*4.1-3.)*.2; }
 `;
 
 const FRAG_SPLAT = /* glsl */ `
-float tBump = 0., tRockW = 0.; vec3 tRockN = vec3(0., 1., 0.);
+float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = vec3(0., 1., 0.);
 {
   vec2 p = vWP.xz;
   float fade = 1. - smoothstep(40., 150., vDist);
@@ -131,6 +133,18 @@ float tBump = 0., tRockW = 0.; vec3 tRockN = vec3(0., 1., 0.);
   // wet, darker bank along the waterline; rain wets everything
   float wet = max((1. - smoothstep(.2, 1.6, vWP.y)) * step(-.6, vWP.y), uWet * .55 * (1. - b.w));
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.52, .5, .44), wet * .7);
+  // hoarfrost (dew.js): after a clear cold night the level ground is furred white, in patches, till the morning lifts it
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.84, .89, .95), uFrost * uDew * smoothstep(.85, .97, vNy) * (1. - b.w) * step(.3, vWP.y) * (.35 + .4 * smoothstep(.3, .7, vn(p * 2.7))));
+  // after rain, puddles: water gathers where level ground dips (the hollows, chunks.js vC), not on sand that drinks it,
+  // nor on snow, rock faces or slopes; they grow as the ground gets wetter and shrink as it dries. Mostly dark (the
+  // ground seen through still water), the sky mirrored in them by the emissive term below
+  tWet = wet;
+  {
+    float lvl = smoothstep(.93, .985, vNy) * smoothstep(.6, 1.5, vWP.y) * (1. - b.w) * (1. - b.y * .85) * (1. - vD) * (1. - vBog);
+    float hol = clamp(vC, -1., 1.) * .6 + (fb(p * .19) - .5) * 1.2 + (vn(p * .9) - .5) * .25;
+    tPud = lvl * smoothstep(1.02 - uWet * .9, 1.12 - uWet * .9, hol + .55) * step(.05, uWet) * (1. - smoothstep(60., 110., vDist));
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.3, .3, .28), tPud);
+  }
 
   // under the water: clear turquoise shallows fading to deep blue, sunlight caustics on the floor
   float depth = -vWP.y;
@@ -179,26 +193,14 @@ float tBump = 0., tRockW = 0.; vec3 tRockN = vec3(0., 1., 0.);
     float edge = 1. - smoothstep(0., .35, abs(depth - (.05 + wave * .12)));
     float lace = smoothstep(.45, .7, vn(p * 3. + uTime * .4));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.96, .98, .97), edge * (.55 + .45 * lace) * .85 * (1. - vD) * (1. - vBog)); // (no surf on a swamp's still pools)
+    tSurf = edge * (.55 + .45 * lace) * (1. - vD) * (1. - vBog) * step(.3, depth + .35); // (the glowing sea: glowSea.js)
   }
 }
 `;
 
-// after the light has fallen on it: wet ground mirrors the sky, and by night, under a whale of the memory sea
+// after the light has fallen on it: by night, under a whale of the memory sea
 // (whales.js), the light of a sea that was here long ago moves over the land again
 const FRAG_AFTER = /* glsl */ `
-if (uWet > .02 && uUnder < .5 && vWP.y > .25) {
-  vec3 vv = normalize(vViewPosition), up = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);
-  // water gathers in the hollows of level ground; the rest only shines a little
-  float hollow = vn(vWP.xz * .23 + 4.) * .7 + vn(vWP.xz * .9) * .3;
-  float pud = smoothstep(.97, .992, vNy) * smoothstep(.98 - uWet * .42, 1.04 - uWet * .42, hollow + .28) * (1. - smoothstep(30., 90., vDist)) * (1. - uSnowfall);
-  vec2 rp = vec2(sin(vWP.x * 9. + uTime * 5.) + sin(vWP.z * 13. - uTime * 6.3), cos(vWP.z * 11. + uTime * 5.7)) * .012;
-  vec3 nw = normalize(mix(normal, up + (viewMatrix * vec4(rp.x, 0., rp.y, 0.)).xyz, pud));
-  float ndv = clamp(dot(nw, vv), 0., 1.), fr = .02 + .98 * pow(1. - ndv, 5.);
-  vec3 rr = (vec4(reflect(-vv, nw), 0.) * viewMatrix).xyz; // (back to the world's own axes)
-  vec3 sk = mix(uSkyHor, uSkyTop, pow(smoothstep(-.02, .65, abs(rr.y)), .75)) + uSkyHor * pow(max(dot(rr, uSkyDir), 0.), 40.) * 1.4;
-  float shine = max(pud * (fr * .9 + .1), uWet * .3 * fr * (1. - uSnowfall));
-  outgoingLight = mix(outgoingLight * (1. - pud * .35), sk, shine);
-}
 if (uMemory.w > .003) {
   vec2 q0 = vWP.xz; float lit = 0.;
   for (int i = 0; i < 2; i++) {
@@ -260,13 +262,13 @@ export function createTerrainMaterial() {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const cliff = cliffTextures();
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow, uUnder: ATMOS.under, uCliff: { value: cliff.map }, uCliffN: { value: cliff.nrm },
-      uSkyTop: ATMOS.top, uSkyHor: ATMOS.hor, uSkyDir: ATMOS.dir, uMemory: ATMOS.memory });
+    Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow, uUnder: ATMOS.under, uRain: ATMOS.rain, uGlow: ATMOS.glow, uDew: ATMOS.dew, uFrost: ATMOS.frost, uSkyTop: ATMOS.skyTop, uSkyHor: ATMOS.skyHor, uSunDir: ATMOS.sunDir, uSunCol: ATMOS.sunCol, uMemory: ATMOS.memory, ...cloudUniforms(ATMOS), uCliff: { value: cliff.map }, uCliffN: { value: cliff.nrm } });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aW; attribute float aD; attribute float aC; varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = transformed; vNy = objectNormal.y; vWN = objectNormal; vC = aC; vDist = -mvPosition.z; vW = aW; vD = max(aD, 0.); vBog = smoothstep(0., .35, -aD);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + FRAG_HEAD + TRIPLANAR_GLSL)
+      .replace('#include <common>', '#include <common>\n' + FRAG_HEAD + TRIPLANAR_GLSL + CLOUD_HEAD)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= cloudShadow(vWP); // (a cloud between here and the sun: cloudShadow.js)')
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAG_SPLAT)
       .replace('#include <opaque_fragment>', FRAG_AFTER + '\n#include <opaque_fragment>')
       // bend the normal by the procedural height (bump mapping from screen-space derivatives)
@@ -279,6 +281,24 @@ if (tRockW > 0.) normal = normalize(mix(normal, normalize((viewMatrix * vec4(tRo
   vec2 dh = vec2(dFdx(tBump), dFdy(tBump));
   vec3 grad = sign(det) * (dh.x * r1 + dh.y * r2);
   if (abs(det) > 1e-12) normal = normalize(abs(det) * normal - grad);
+}`)
+      // the wet ground and the puddles mirror the sky: water's own Fresnel (2 % straight down, nearly all of it at a
+      // grazing look), so a puddle seen from far off along the ground is a sheet of sky, from right over it a dark pool
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+totalEmissiveRadiance += vec3(.1, .62, 1.) * tSurf * uGlow * 1.5; // a breaking wave shining blue by night (glowSea.js)
+if (tWet > .02 || tPud > .01) {
+  vec3 V = normalize(vWP - cameraPosition);
+  vec3 Np = vec3(0., 1., 0.);
+  if (uRain > .02 && tPud > .01) { // rain: rings spreading on the puddles
+    vec2 q = vWP.xz * 2.2, ci = floor(q), f = fract(q) - .5;
+    float ph = fract(uTime * 1.1 + h21(ci)), r = length(f - (vec2(h21(ci + 3.1), h21(ci + 7.7)) - .5) * .5);
+    float ring = sin((r - ph * .45) * 60.) * (1. - ph) * (1. - smoothstep(.0, .06, abs(r - ph * .45)));
+    Np = normalize(Np + vec3(f.x, 0., f.y) * ring * uRain * .6);
+  }
+  vec3 Rf = reflect(V, mix(normalize(vWN + vec3(0., 2., 0.)), Np, tPud));
+  float Fr = .02 + .98 * pow(1. - max(dot(-V, mix(normalize(vWN), Np, tPud)), 0.), 5.);
+  vec3 skyR = mix(uSkyHor, uSkyTop, pow(smoothstep(-.02, .65, Rf.y), .75)) + uSunCol * pow(max(dot(Rf, uSunDir), 0.), 600.) * 4.;
+  totalEmissiveRadiance += skyR * Fr * (tPud * .95 + tWet * (1. - tPud) * .35);
 }`);
   };
   return mat;

@@ -11,6 +11,7 @@
 // reflection, the falls and the mist; this file has no three.js in it, so the tests can ask it anything.
 import { vnoise, sstep, mix } from './noise.js';
 import { TREASURES } from './treasureList.js';
+import { lensClear, lensNear } from './lens.js';
 
 /* ------------------------------------------------------------------ salt flat */
 
@@ -404,6 +405,8 @@ export function shapeWonders(x, z, h, rw, riv, out) {
 /** 0..1: ground kept open round the falls (the rim, the pool's banks, the shore of the pool up top), so the falls
  *  can be seen and walked up to: the woods and the tall grass stand back from it */
 export function wonderClear(x, z) {
+  const lc = lensClear(x, z); // (a sky lens' dry bed: lens.js; past 1 on the bed itself, so not one tree stands on the clay)
+  if (lc > 0) return lc * 1.2;
   pick(x, z);
   const dx = x - F.x, dz = z - F.z;
   if (dx * dx + dz * dz > 330 * 330) return 0;
@@ -439,5 +442,14 @@ export function riverDist(x, z) {
 
 /** a wonder's own name for the ground here, or null */
 export function wonderPlace(x, z) {
-  return fallsNear(x, z, 80) > 0.5 ? 'Great falls' : null;
+  return fallsNear(x, z, 80) > 0.5 ? 'Great falls' : lensNear(x, z, 200) > 0.5 ? 'Sky lens' : null;
+}
+
+/** 0..1: how far the great falls run backward at time of day t. At first light, for a little while, the water remembers
+ *  the lake that fell into the sky (lens.js): the dew rises into the lenses, and the great falls slow, stop and run
+ *  upward over their rim, the spray sinking back into the pool, before they turn again and fall as they should. */
+export const FALLS_UP = [0.232, 0.244, 0.262, 0.274];
+export function fallsUpward(t) {
+  t = ((t % 1) + 1) % 1;
+  return sstep(FALLS_UP[0], FALLS_UP[1], t) * (1 - sstep(FALLS_UP[2], FALLS_UP[3], t));
 }

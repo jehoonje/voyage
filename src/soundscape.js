@@ -19,6 +19,7 @@
 import { sample, biome } from './world.js';
 import { sfx } from './sfx.js';
 import { fallsDist, fallsWater, fallsSpeed, riverDist, LIP_V } from './wonders.js';
+import { lensOf } from './lens.js';
 
 const ZONE = { forest: 'forest', jungle: 'forest', meadow: 'meadow', beach: 'beach', sea: 'beach', desert: 'high', mountain: 'high', snow: 'high', salt: 'salt', swamp: 'swamp' };
 export const BEDS = {
@@ -87,8 +88,12 @@ export function surroundings(x, z) {
     far: sstep(50, 190, fd) * (1 - sstep(420, 820, fd)),
     rapids: up ? (sstep(0.45, LIP_V, fallsSpeed(x, z)) * 0.85 + 0.15) * Math.max(1 - sstep(16, 95, riverDist(x, z)), 1 - sstep(20, 75, fd)) : 0,
   };
+  // a sky lens (lens.js): the hiss of its drizzle under it, and the deep slow slop of that much water hanging there
+  const L = lensOf(x, z), ld = Math.hypot(x - L.x, z - L.z);
+  const lens = { drizzle: (1 - sstep(18, 70, ld)) * 0.4, deep: (1 - sstep(60, 300, ld)) * 0.3 };
   return {
     great,
+    lens,
     zones,
     river: river === Infinity ? 0 : (1 - Math.min(1, river / RIVER_M)) ** 2,
     falls: falls === Infinity ? 0 : (1 - Math.min(1, falls / FALLS_M)) ** 2,
@@ -100,7 +105,7 @@ export function createSoundscape() {
   return {
     get around() { return around; },
     /** call every frame. night 0..1, sky: the weather's output (rain, storm), inside: in a mine */
-    update(dt, x, z, { night = 0, sky = null, inside = false } = {}) {
+    update(dt, x, z, { night = 0, sky = null, inside = false, whirl = 0 } = {}) {
       t += dt;
       // look round again every 0.4 s, or at once after a long move (a teleport)
       if (t > 0.4 || Math.hypot(x - lx, z - lz) > 30) { t = 0; lx = x; lz = z; around = surroundings(x, z); }
@@ -121,8 +126,12 @@ export function createSoundscape() {
       if (g.near > 0.004) sfx.loop('amb:falls-near', g.near * 1.6);
       if (g.far > 0.004) sfx.loop('amb:falls-far', g.far);
       if (g.rapids > 0.004) sfx.loop('amb:rapids', g.rapids);
+      const ln = around.lens;
+      if (ln && ln.drizzle > 0.004) sfx.loop('amb:grassfield-rainny', ln.drizzle);
+      if (ln && ln.deep > 0.004) sfx.loop('amb:falls-far', Math.max(ln.deep, g.far));
       const storm = sky ? sstep(0.45, 0.95, sky.storm) : 0;
-      if (storm > 0) sfx.loop('amb:storm', storm);
+      const roar = Math.max(storm, whirl * 0.55); // (a dust devil close by: the rush of its wind)
+      if (roar > 0.004) sfx.loop('amb:storm', roar);
     },
   };
 }

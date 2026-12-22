@@ -111,7 +111,7 @@ export function* tileOf(sheet, ti, tj) {
   let hi = -Infinity;
   for (let j = 0; j < N; j++) {
     for (let i = 0; i < N; i++) {
-      const x = x0 + (i - 1) * step, z = z0 + (j - 1) * step, s = sample(x, z), b = biome(s), wd = WOOD[b];
+      const x = x0 + (i - 1) * step, z = z0 + (j - 1) * step, s = sample(x, z), b = biome(s), wd = s.bed > 0.3 ? null : WOOD[b]; // (no tree stands on a sky lens' dry bed: lens.js)
       const sea = s.h < 0.1 && !s.salt;
       let y = sea ? -0.4 : s.h - sink, up = sea ? 0 : SAG;
       const foot = behindCliff(x, z, step * 1.5);

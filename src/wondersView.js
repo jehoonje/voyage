@@ -14,7 +14,7 @@ import { SKY_COLOR } from './sky.js';
 import { sample } from './world.js';
 import { sstep, vnoise } from './noise.js';
 import {
-  saltOf, saltAt, saltNear, saltFlood, saltWeather,
+  saltOf, saltAt, saltNear, saltFlood, saltWeather, fallsUpward,
   fallsOf, useFalls, fallsWorld, fallsFrame, rimSlope, rimEdge, cliffW, lipS, fallsWater, fallsNear, fallsFlow, fallsSpeed, poolSpeed, poolTurn, poolOut, LIP_V, DRAW, DRAW_R,
 } from './wonders.js';
 import { SKIN, SKIN_HALF, rimOut } from './fallsCliff.js';
@@ -689,6 +689,7 @@ function makeMirror() {
 
 export function createWonders(scene, env, weather, { renderer = null, camera = null, hero = null } = {}) {
   let salt = null, falls = null, want = null, mirror = null, vistaK = 0;
+  let flowT = 0, lastSecs = null, lastT = 0; // the falls' own clock: it runs backward at first light (wonders.js fallsUpward)
   const tmp = new THREE.Color();
   function light(U, L) { // white water is white: as bright as the light on it, hardly tinted by it
     tmp.copy(L.amb).multiplyScalar(0.95).add(L.sun);
@@ -705,6 +706,7 @@ export function createWonders(scene, env, weather, { renderer = null, camera = n
     /** call every frame, before env.update (the sky it shows is the one it asks for). t: the world's time of day */
     update(dt, now, px, pz, t, wx, L) {
       const secs = now / 1000;
+      lastT = t;
       // the salt flat (the nearest of them: wonders.js SALTS; one is drawn at a time, they lie many km apart)
       const SALT = saltOf(px, pz), dSalt = Math.hypot(px - SALT.x, pz - SALT.z);
       if (salt && (salt.S !== SALT || dSalt > SALT.r + DROP_AT)) {
@@ -746,7 +748,10 @@ export function createWonders(scene, env, weather, { renderer = null, camera = n
       if (falls) {
         light(falls.U, L); fog(falls.U);
         falls.U.uAmb.value.copy(L.amb); falls.U.uSunC.value.copy(L.sun); falls.U.uLDir.value.copy(env.sun.position).sub(env.sun.target.position).normalize();
-        falls.U.uT.value = secs;
+        // the water's clock: forward as always, slowing to a stop and running backward while the falls run upward
+        const step = lastSecs === null ? 0 : Math.min(0.25, Math.max(0, secs - lastSecs));
+        flowT += step * (1 - 2 * fallsUpward(t));
+        falls.U.uT.value = flowT;
         { // you, in behind the falling water, or by the ledge there that parts it (treasureList.js droplet): it opens a little for the eye
           const [fs, ft] = fallsFrame(px, pz), out = fs - lipS(Math.max(-G.hw, Math.min(G.hw, ft))), w = falls.U.uPeek.value, D = TREASURES.droplet;
           const by = Math.hypot(px - D.x, pz - D.z) < 9, on = by || (Math.abs(ft) < G.hw && out > 0 && out < 6.4) ? 1 : 0;
@@ -754,7 +759,10 @@ export function createWonders(scene, env, weather, { renderer = null, camera = n
         }
         falls.group.userData.mistU.uPx.value = Math.min(devicePixelRatio, 2);
       }
+      lastSecs = secs;
     },
+    /** 0..1: the great falls running upward now (wonders.js fallsUpward), and whether you are by them */
+    get upward() { return falls ? fallsUpward(lastT) : 0; },
     /** 0..1: how much of a great view you have here (main.js lets the camera pull further back and see further) */
     get vista() { return vistaK; },
     /** testing aid: what has been made */

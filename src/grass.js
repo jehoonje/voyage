@@ -5,6 +5,9 @@
 // player moves, only tufts that fall off one edge are re-placed on the opposite edge.
 // Wind, gusts, distance fade and "push away from the player" run on the GPU.
 import * as THREE from 'three';
+import { CLOUD_HEAD, cloudUniforms } from './cloudShadow.js';
+import { DEW_HEAD } from './dew.js';
+import { ATMOS } from './atmos.js';
 import { hash2, vnoise, sstep } from './noise.js';
 import { sample, biome, groundColor, splat, autumnAt, winterAt, reedDrift, litterAt, pathAt, autumnNear } from './world.js';
 import { wonderClear } from './wonders.js';
@@ -94,23 +97,29 @@ const FRAG = /* glsl */ `
 #include <shadowmask_pars_fragment>
 uniform sampler2D uTex;
 uniform vec3 uAmb; uniform vec3 uSun; uniform vec4 uFire; uniform float uPre;
+${CLOUD_HEAD}
+${DEW_HEAD}
 varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv; varying float vH;
 void main(){
   vec4 t = texture2D(uTex, vUv);
   if (t.a < .4) discard;
   if (uPre > .5) t.rgb = min(t.rgb / max(t.a, .02), 1.); // (textures.js: kept multiplied by its alpha, so far tufts keep their colour instead of going black)
   // the lower part of a meadow sits in its own shade
-  float sm = getShadowMask();
-  vec3 lit = uAmb * (.65 + .5 * vH) + uSun * sm * (.75 + .35 * vH);
+  float sunLit = getShadowMask() * cloudShadow(vWorld);
+  vec3 lit = uAmb * (.65 + .5 * vH) + uSun * sunLit * (.75 + .35 * vH);
 #ifdef USE_FOG
   // a blade is thin: with the sun behind it, the light comes through, warm and yellow-green
   float thru = pow(max(dot(normalize(vFogPos), uAirSun.xyz), 0.), 3.) * vH;
-  lit += uSun * sm * thru * vec3(.95, .86, .34);
+  lit += uSun * sunLit * thru * vec3(.95, .86, .34);
 #endif
   float fd = distance(vWorld, uFire.xyz);
   lit += vec3(1., .55, .25) * uFire.w / (1. + fd * fd * .3);
   vec3 gc = t.rgb * vCol; gc = mix(vec3(dot(gc, vec3(.3, .59, .11))), gc, .9);
-  gl_FragColor = vec4(gc * lit * 1.24, 1.);
+  // the night's dew (dew.js): wet blades a shade darker, or frozen white at the tips where it is cold; and its beads
+  // glinting, with the glow round your shadow's head
+  gc *= 1. - .1 * uDew * (1. - uFrost);
+  gc = mix(gc, vec3(.82, .88, .94), uFrost * uDew * (.3 + .55 * vH));
+  gl_FragColor = vec4(gc * lit * 1.24 + dewLight(vWorld, uCloudSun, uSun * 1.4, sunLit), 1.);
   #include <fog_fragment>
 }`;
 
@@ -142,6 +151,8 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
     uAmb: { value: new THREE.Color(0x8c8c8c) }, uSun: { value: new THREE.Color(0x737373) }, uFire: { value: new THREE.Vector4(0, -999, 0, 0) },
   }]);
   uniforms.uTime = windTime; // shared reference, not a copy
+  Object.assign(uniforms, cloudUniforms(ATMOS)); // (the clouds' shadows: cloudShadow.js)
+  uniforms.uDew = ATMOS.dew; uniforms.uFrost = ATMOS.frost; // (the night's dew: dew.js)
   uniforms.uPart = PART;
   uniforms.uTex = { value: map };
   uniforms.uPre = { value: map && map.premultiplyAlpha ? 1 : 0 };

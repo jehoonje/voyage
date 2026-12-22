@@ -5,6 +5,8 @@ import { addFade } from './forestry.js';
 import { buildModels } from './treeModels.js';
 import { natureTextures } from './textures.js';
 import { ATMOS } from './atmos.js';
+import { LEAF_HEAD, LEAF_BODY } from './leafLight.js';
+import { CLOUD_HEAD, cloudUniforms } from './cloudShadow.js';
 
 const G = buildModels();
 
@@ -20,6 +22,7 @@ export function vegShader(mat, { flutter = false, rim = false, hang = false, sno
     sh.uniforms.uRim = rimLight;
     sh.uniforms.uSnowK = snowK;
     sh.uniforms.uSnowfall = ATMOS.snow;
+    Object.assign(sh.uniforms, cloudUniforms(ATMOS));
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uTime; varying float vUpN; varying vec3 vWPos;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -41,7 +44,8 @@ export function vegShader(mat, { flutter = false, rim = false, hang = false, sno
     vUpN = normalize(nm * objectNormal).y; vWPos = (modelMatrix * vec4(transformed, 1.)).xyz; }`);
     // snow settles on whatever faces the sky, in uneven patches
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uSnowK, uSnowfall; varying float vUpN; varying vec3 vWPos;')
+      .replace('#include <common>', '#include <common>\nuniform float uSnowK, uSnowfall; varying float vUpN; varying vec3 vWPos;' + CLOUD_HEAD)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= cloudShadow(vWPos);')
       .replace('#include <color_fragment>', `#include <color_fragment>
   { float k = max(uSnowK, uSnowfall * .75);
     if (k > .01) {
@@ -49,11 +53,11 @@ export function vegShader(mat, { flutter = false, rim = false, hang = false, sno
       float sn = smoothstep(.15, .55, vUpN + (patchy - .5) * .35) * k;
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.93, .96, 1.), sn);
     } }`);
-    if (rim) {
+    if (rim) { // (and the sun through the leaves: leafLight.js)
+      sh.uniforms.uSunDir = ATMOS.sunDir; sh.uniforms.uSunCol = ATMOS.sunCol;
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uRim;')
-        .replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * uRim * pow(max(1. - abs(dot(normal, geometryViewDir)), 0.), 2.);
-#include <opaque_fragment>`);
+        .replace('#include <common>', '#include <common>\n' + LEAF_HEAD)
+        .replace('#include <opaque_fragment>', LEAF_BODY);
     }
   };
   addFade(mat);
@@ -66,7 +70,7 @@ const Lm = (c, extra) => new THREE.MeshLambertMaterial({ color: c, vertexColors:
 const LEAF_LIGHT = THREE.ShaderChunk.lights_lambert_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
   `reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
 	float back = saturate( - dot( geometryNormal, directLight.direction ) ), ahead = saturate( - dot( geometryViewDir, directLight.direction ) );
-	reflectedLight.directDiffuse += ( back * .26 + ahead * ahead * ahead * .3 ) * directLight.color * BRDF_Lambert( material.diffuseColor * vec3( 1.15, 1.12, .55 ) );`);
+	reflectedLight.directDiffuse += ( back * .26 + ahead * ahead * ahead * .1 ) * directLight.color * BRDF_Lambert( material.diffuseColor * vec3( 1.15, 1.12, .55 ) );`);
 
 /** cut-out foliage: alpha-tested texture, both sides, with a matching shadow caster */
 export function foliage(map, opts = {}) {

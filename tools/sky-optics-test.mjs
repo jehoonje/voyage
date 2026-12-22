@@ -1,0 +1,29 @@
+// Headless checks for the air's optics in the sky (sky.js SKY_COLOR):
+//   · a pillar over a low sun in the cold: only with ice in the air (thin high cloud, or a cold sky);
+//   · the low sun squashed by refraction; the green flash on its top rim in its last moments, never higher up;
+//   · drawn by the one sky function, so the salt flat's mirror and the sky lenses show them too (their shaders, which
+//     include it, compile: lens-glsl-check.mjs).
+//
+//   node tools/sky-optics-test.mjs
+import { readFileSync } from 'fs';
+import { SKY_COLOR } from '../src/sky.js';
+
+let failed = 0;
+const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`); };
+const sky = readFileSync(new URL('../src/sky.js', import.meta.url), 'utf8');
+
+ok('a pillar over a low sun only', SKY_COLOR.includes('(1. - smoothstep(.04, .14, uDir.y))'));
+ok('the low sun squashed by refraction', SKY_COLOR.includes('dq.y = uDir.y + (d.y - uDir.y) * (1. + .35 * uLow)'));
+ok('the green flash on the top rim only', SKY_COLOR.includes('uGreen * smoothstep(.35, .85, (d.y - uDir.y)'));
+ok('ice from thin high cloud or a cold sky, the moon fainter', sky.includes('sstep(0.28, 0.45, cover) * (1 - sstep(0.62, 0.82, cover))') && sky.includes('(bio.cold || 0) * 0.85') && sky.includes('sstep(0.02, 0.1, -el) * 0.6'));
+// the green flash: only in the sun's last moments above the horizon
+const green = (el) => el >= 0 ? (1 - ss(0.004, 0.022, el)) * ss(-0.001, 0.003, el) : 0;
+function ss(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+ok('the green flash: a moment, at the horizon', green(0.003) > 0.5 && green(0.05) === 0 && green(-0.01) === 0);
+ok('the same numbers in sky.js', sky.includes('(1 - sstep(0.004, 0.022, el)) * sstep(-0.001, 0.003, el)'));
+ok('one sky function for the dome, the mirrors and the lenses', readFileSync(new URL('../src/lensView.js', import.meta.url), 'utf8').includes('${SKY_COLOR}') && readFileSync(new URL('../src/wondersView.js', import.meta.url), 'utf8').includes('SKY_COLOR'));
+
+ok("by night the moon lays its own silver road on the sea", sky.includes("and by night the moon's own silver road on the sea") && sky.includes('sstep(0.01, 0.07, -el) * (1 - sstep(0.35, 0.75, -el))'));
+ok('on a computer the water mirrors the whole sky (clouds, sunsets, aurora, stars); a phone keeps the gradient', sky.includes('const FULL_SKY = !touch && Q.light > 0') && sky.includes('vec3 sky = skyColor(normalize(vec3(r.x, max(r.y, .002), r.z)));') && readFileSync(new URL('./lens-glsl-check.mjs', import.meta.url), 'utf8').includes("'water-fullsky'"));
+console.log(failed ? `\n${failed} FAILED` : '\nall passed');
+process.exit(failed ? 1 : 0);

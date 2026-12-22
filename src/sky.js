@@ -56,7 +56,7 @@ void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix *
  *  wondersView.js) draws it again for the reflected ray, with these same uniforms (env.skyUniforms). */
 export const SKY_COLOR = /* glsl */ `
 uniform vec3 uTop, uHorizon, uDisc, uDir, uHalo, uBand, uCloudLit, uCloudShade;
-uniform float uDiscCos, uGlow, uTime, uCover, uRainbow, uAurora, uMoon, uFlash, uBandK, uDay, uGalaxy;
+uniform float uDiscCos, uGlow, uTime, uCover, uRainbow, uAurora, uMoon, uFlash, uBandK, uDay, uGalaxy, uIce, uLow, uGreen;
 uniform vec3 uFogC;
 ${NOISE}
 ${CLOUD_LOOKUP}
@@ -153,9 +153,22 @@ vec3 skyColor(vec3 d){
     c = mix(c, c * vec3(.72, .78, .96), away * (1. - smoothstep(lift - .04, lift + .02, h)) * .75);
     c += vec3(.42, .15, .2) * away * exp(-pow((h - lift - .075) / .075, 2.)) * .75;
   }
-  float disc = smoothstep(uDiscCos - .0006, uDiscCos, s) * (1. - smoothstep(.55, .95, uCover));
-  c = mix(c, uDisc * 1.5, disc); // (brighter than anything else: post.js lets it bloom)
-
+  // near the horizon the air bends the low sun's light up more at its bottom edge than its top, so the disc is
+  // squashed (refraction), and in its last moment the top rim flashes green (the green flash: blue scattered away,
+  // green bent the most of what is left)
+  vec3 dq = d;
+  if (uLow > .01) dq.y = uDir.y + (d.y - uDir.y) * (1. + .35 * uLow);
+  float sq = dot(normalize(dq), uDir);
+  float disc = smoothstep(uDiscCos - .0006, uDiscCos, sq) * (1. - smoothstep(.55, .95, uCover));
+  vec3 dc = uDisc * 1.5; // (brighter than anything else: post.js lets it bloom)
+  if (uGreen > .01) dc = mix(dc, vec3(.45, 1., .55), uGreen * smoothstep(.35, .85, (d.y - uDir.y) / max(sqrt(1. - uDiscCos * uDiscCos), 1e-4)));
+  c = mix(c, dc, disc);
+  // ice in the air (thin high cloud, a cold sky): over a low sun in the cold, a pillar of light
+  if (uIce > .01) {
+    float az = abs(atan(d.z, d.x) - atan(uDir.z, uDir.x)); az = min(az, 6.2832 - az) * 57.29578;
+    float pil = smoothstep(.9, .1, az * cos(asin(clamp(d.y, -1., 1.)))) * smoothstep(-1., 1., (d.y - uDir.y) * 57.29578) * (1. - smoothstep(2., 14., (d.y - uDir.y) * 57.29578)) * (1. - smoothstep(.04, .14, uDir.y));
+    c += uHalo * vec3(1., .85, .7) * pil * .45 * uIce;
+  }
   if (uGalaxy > .01) c = c * (1. - uGalaxy * .45) + nightSky(d) * uGalaxy; // (a dark sky: deeper, so the stars stand out)
   c = ringOver(c, d, uDay, 0.); // the planet's ring (heavens.js)
 
@@ -199,11 +212,15 @@ void main(){
 const WATER_FRAG = /* glsl */ `
 #include <common>
 #include <fog_pars_fragment>
+#ifdef FULL_SKY
+// (a computer: the whole sky mirrored — the clouds, a sunset's colours, the aurora, the stars of a dark night)
+${SKY_COLOR}
+uniform float uRain, uGold;
+uniform vec3 uSunCol;
+#else
 uniform float uTime, uDay, uRain, uGold;
 uniform vec3 uTop, uHorizon, uDir, uSunCol, uHalo, uBand, uFogC;
 uniform float uBandK, uGlow, uCover;
-uniform sampler2D uAirNoise;
-varying vec3 vWorld;
 ${H21}
 ${CLOUD_LOOKUP}
 ${RING_GLSL}
@@ -217,6 +234,9 @@ vec3 skyBack(vec3 d){
   vec4 k = cloudsAt(d);
   return c * (1. - k.a) + k.rgb;
 }
+#endif
+varying vec3 vWorld;
+uniform sampler2D uAirNoise;
 // the water's skin: small waves of every size, each running its own way (slopes read straight off the noise)
 vec2 skin(vec2 q){ vec2 i = floor(q), f = fract(q); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).gb * 2. - 1.; }
 float r21(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -246,11 +266,18 @@ void main(){
   float ndv = clamp(dot(n, v), 0., 1.);
   float fres = .02 + .98 * pow(1. - ndv, 5. * exp(-2.69 * rough)) / (1. + 22.7 * pow(rough, 1.5));
   r.y = abs(r.y) + .004;
+#ifdef FULL_SKY
+  vec3 sky = skyColor(normalize(vec3(r.x, max(r.y, .002), r.z)));
+#else
   vec3 sky = skyBack(normalize(r));
+#endif
   float sd = max(dot(r, uDir), 0.);
   // the sun's (or moon's) own image, broken over the waves that happen to face it just right
   vec3 hv = normalize(uDir + v); float nh = max(dot(n, hv), 1e-3), a2 = rough * rough * .55 + .0012, n2h = nh * nh;
   vec3 spec = uSunCol * min(exp((n2h - 1.) / (n2h * a2)) / (a2 * n2h * n2h) * .012 * (.02 + .98 * pow(1. - clamp(dot(hv, v), 0., 1.), 5.)) * 26., 5.);
+#ifdef FULL_SKY
+  spec *= .35; // (the mirrored sky has the sun's and the moon's disc in it already)
+#endif
   // glitter: tiny sun sparks dancing on the ripples
   vec2 gq = p * 7. + vec2(t * 1.7, -t * 1.3);
   float gl = step(.975, r21(floor(gq))) * (1. - smoothstep(.05, .2, length(fract(gq) - .5))) * pow(sd, 6.) * 1.5;
@@ -276,6 +303,9 @@ void main(){
   gl_FragColor = vec4(c, mix(.4, .95, fres));
   #include <fog_fragment>
 }`;
+
+/** the water's shaders (tools/lens-glsl-check.mjs compiles them, both ways) */
+export const WATER_SHADERS = { vert: () => WATER_VERT, frag: () => WATER_FRAG };
 
 export function createEnvironment(scene, startTime = 0.3) {
   let time = startTime, lamp = 0; // lamp 0..1: the lantern turned up (main.js), pushing the dark back
@@ -354,8 +384,8 @@ export function createEnvironment(scene, startTime = 0.3) {
     uBand: { value: BAND_DUSK.clone() }, uBandK: { value: 0 }, uCloudLit: { value: new THREE.Color() }, uCloudShade: { value: new THREE.Color() },
     uTime: { value: 0 }, uCover: { value: 0.3 }, uRainbow: { value: 0 }, uAurora: { value: 0 }, uMoon: { value: 0 }, uFlash: { value: 0 }, uDay: { value: 1 }, uGalaxy: { value: 0 },
     uFogC: { value: new THREE.Color() }, uCloudMap: { value: null }, uRing: { value: new THREE.Vector4(0.47, 0.88, 1, 0) }, uSunP: { value: new THREE.Vector3(0, 1, 0) },
+    uIce: { value: 0 }, uLow: { value: 0 }, uGreen: { value: 0 },
   };
-  ATMOS.top.value = zenith; ATMOS.hor.value = skyU.uFogC.value; ATMOS.dir.value = discDir; // (for wet ground: what it mirrors)
   const dome = new THREE.Mesh(
     new THREE.SphereGeometry(280, 48, 24),
     new THREE.ShaderMaterial({ uniforms: skyU, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false }),
@@ -370,9 +400,12 @@ export function createEnvironment(scene, startTime = 0.3) {
   }]);
   Object.assign(waterU, { uTop: skyU.uTop, uHorizon: skyU.uHorizon, uDir: skyU.uDir, uHalo: skyU.uHalo, uBand: skyU.uBand, uBandK: skyU.uBandK,
     uGlow: skyU.uGlow, uCover: skyU.uCover, uFogC: skyU.uFogC, uCloudMap: skyU.uCloudMap, uRing: skyU.uRing, uSunP: skyU.uSunP });
+  // on a computer (and not on Low) the water mirrors the whole sky, clouds and all; a phone keeps the sky's gradient
+  const FULL_SKY = !touch && Q.light > 0;
+  if (FULL_SKY) for (const k in skyU) if (!(k in waterU) || k === 'uTime' || k === 'uDay') waterU[k] = skyU[k];
   const water = new THREE.Mesh(
     new THREE.PlaneGeometry(700, 700),
-    new THREE.ShaderMaterial({ uniforms: waterU, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, fog: true }),
+    new THREE.ShaderMaterial({ uniforms: waterU, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, fog: true, defines: FULL_SKY ? { FULL_SKY: '' } : {} }),
   );
   water.rotation.x = -Math.PI / 2;
   scene.add(water);
@@ -497,6 +530,12 @@ export function createEnvironment(scene, startTime = 0.3) {
     skyU.uRainbow.value = wx.rainbow * day * (el > 0.05 && el < 0.6 ? 1 : 0);
     skyU.uAurora.value = (1 - day) * bio.cold * (1 - grey);
     skyU.uFlash.value = wx.flash;
+    // the air's optics (SKY_COLOR): the low sun squashed by refraction, its green flash as it goes, the pillar of light
+    const sunLow = el >= 0 ? 1 - sstep(0.02, 0.12, el) : 0;
+    skyU.uLow.value = sunLow;
+    skyU.uGreen.value = el >= 0 ? (1 - sstep(0.004, 0.022, el)) * sstep(-0.001, 0.003, el) * (1 - grey) : 0;
+    const thin = sstep(0.28, 0.45, cover) * (1 - sstep(0.62, 0.82, cover)); // (thin high cloud: the ice that makes the pillar)
+    skyU.uIce.value = Math.max(thin * 0.75, (bio.cold || 0) * 0.85 * (1 - grey)) * (el >= 0 ? sstep(0.01, 0.06, el) : sstep(0.02, 0.1, -el) * 0.6) * (1 - wx.dust);
 
     // the ring: where it stands from here, how much of it shows, and whether it is being played (heavens.js)
     const phi = latitude(pz), sp = sunRound(time, phi);
@@ -523,7 +562,8 @@ export function createEnvironment(scene, startTime = 0.3) {
 
     waterU.uDay.value = day;
     waterU.uRain.value = wx.rain;
-    waterU.uGold.value = el >= 0 ? sstep(-0.01, 0.04, el) * (1 - sstep(0.18, 0.4, el)) * shade * (1 - wx.rain * 0.8) : 0; // a low sun: the road of glints
+    waterU.uGold.value = el >= 0 ? sstep(-0.01, 0.04, el) * (1 - sstep(0.18, 0.4, el)) * shade * (1 - wx.rain * 0.8) // a low sun: the road of glints
+      : sstep(0.01, 0.07, -el) * (1 - sstep(0.35, 0.75, -el)) * 0.75 * shade * (1 - wx.rain * 0.9) * (1 - grey); // and by night the moon's own silver road on the sea
     waterU.uSunCol.value.copy(skyU.uDisc.value).multiplyScalar((el >= 0 ? sstep(-0.02, 0.1, el) : 0.6 * sstep(0, 0.15, -el)) * shade);
 
     light.amb.copy(AMB_NIGHT).lerp(AMB_DAY, day); // (under a grey sky less of it, and cooler)
@@ -598,6 +638,9 @@ export function createEnvironment(scene, startTime = 0.3) {
       water.position.set(Math.round(px / 50) * 50, Math.sin(now * 0.001) * 0.06, Math.round(pz / 50) * 50);
       ATMOS.wet.value = wx ? wx.wet : 0;
       ATMOS.snow.value = wx ? wx.snowCover : 0;
+      ATMOS.rain.value = wx ? wx.rain : 0;
+      ATMOS.cloudCover.value = skyU.uCover.value; ATMOS.cloudT.value = now / 1000; ATMOS.cloudDay.value = discDir.y > 0 && skyU.uMoon.value <= 0 ? light.day * 0.4 : 0; // (a light dapple: the shadows of the clouds one sees are airlight.js's)
+      ATMOS.skyTop.value.copy(zenith); ATMOS.skyHor.value.copy(skyU.uFogC.value); ATMOS.sunDir.value.copy(discDir); ATMOS.sunCol.value.copy(waterU.uSunCol.value);
     },
   };
 }
