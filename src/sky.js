@@ -479,7 +479,8 @@ export function createEnvironment(scene, startTime = 0.3) {
 
     waterU.uDay.value = day;
     waterU.uRain.value = wx.rain;
-    waterU.uGold.value = el >= 0 ? sstep(-0.01, 0.04, el) * (1 - sstep(0.18, 0.4, el)) * shade * (1 - wx.rain * 0.8) : 0; // a low sun: the road of glints
+    waterU.uGold.value = el >= 0 ? sstep(-0.01, 0.04, el) * (1 - sstep(0.18, 0.4, el)) * shade * (1 - wx.rain * 0.8) // a low sun: the road of glints
+      : sstep(0.01, 0.07, -el) * (1 - sstep(0.35, 0.75, -el)) * 0.75 * shade * (1 - wx.rain * 0.9) * (1 - grey); // and by night the moon's own silver road on the sea
     waterU.uSunCol.value.copy(skyU.uDisc.value).multiplyScalar((el >= 0 ? sstep(-0.02, 0.1, el) : 0.6 * sstep(0, 0.15, -el)) * shade);
 
     light.amb.copy(AMB_NIGHT).lerp(AMB_DAY, day);

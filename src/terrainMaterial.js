@@ -122,6 +122,10 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
     rockH *= 1. - .75 * photo;
   }
   diffuseColor.rgb = grass*b.x + sand*b.y + rockC*b.z + snowC*b.w;
+  // snow sparkles: each ice crystal's facet flashes only from one way, so as you move the glints come and go
+  { vec3 vd = normalize(vWP - cameraPosition);
+    float sp = step(.988, h21(floor(p * 11.) + floor(vd.xz * 26.) * 3.17)) * (1. - smoothstep(12., 45., vDist));
+    diffuseColor.rgb += vec3(1.6, 1.65, 1.8) * sp * b.w; }
   diffuseColor.rgb += vec3(1., .97, .9) * sandGlint * b.y * 1.6;
   float bumpFade = 1. - smoothstep(25., 95., vDist);
   tBump = dot(b, vec4(grassH, sandH, rockH, snowH)) * bumpFade;

@@ -26,5 +26,8 @@ ok('the green flash: a moment, at the horizon', green(0.003) > 0.5 && green(0.05
 ok('the same numbers in sky.js', sky.includes('(1 - sstep(0.004, 0.022, el)) * sstep(-0.001, 0.003, el)'));
 ok('one sky function for the dome, the mirrors and the lenses', readFileSync(new URL('../src/lensView.js', import.meta.url), 'utf8').includes('${SKY_COLOR}') && readFileSync(new URL('../src/wondersView.js', import.meta.url), 'utf8').includes('SKY_COLOR'));
 
+ok("by night the moon lays its own silver road on the sea", sky.includes("and by night the moon's own silver road on the sea") && sky.includes('sstep(0.01, 0.07, -el) * (1 - sstep(0.35, 0.75, -el))'));
+const terr = readFileSync(new URL('../src/terrainMaterial.js', import.meta.url), 'utf8');
+ok('snow sparkles, glints coming and going with the way you look, near at hand', terr.includes('floor(vd.xz * 26.)') && terr.includes('* sp * b.w'));
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);
