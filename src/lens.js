@@ -207,3 +207,17 @@ export function glassGlow(t) {
 }
 /** how long a footprint's flash lasts (s) */
 export const PRINT_SECS = 7;
+
+/** fish j of lens L at time t (s): where it is (m from the drop's middle), the way it swims (unit) and how long it is
+ *  (m). Each keeps to its own tilted loop round the inside, well clear of the skin; fish 0 is the old big one */
+export function lensFish(L, j, t) {
+  const k = LENSES.indexOf(L), h = (s) => hash2(k * 59 + j * 13 + s, 3331);
+  const big = j === 0, len = big ? 6.5 : 1.1 + h(1) * 1.5;
+  const r = (big ? 0.42 : 0.3 + h(2) * 0.38) * LENS_R, w = (big ? 0.05 : 0.09 + h(3) * 0.12) * (h(4) < 0.5 ? 1 : -1);
+  const tilt = (h(5) - 0.5) * 0.9, a0 = h(6) * Math.PI * 2, y0 = (h(7) - 0.5) * 0.5 * LENS_R;
+  const a = a0 + t * w, ct = Math.cos(tilt), st = Math.sin(tilt);
+  const px = Math.cos(a) * r, pz = Math.sin(a) * r, x = px, y = y0 + pz * st * 0.5 + Math.sin(t * 0.3 + h(8) * 6) * 1.2, z = pz * ct;
+  let dx = -Math.sin(a) * Math.sign(w), dz = Math.cos(a) * Math.sign(w) * ct, dy = Math.cos(a) * st * 0.5 * Math.sign(w) * 0.6;
+  const n = Math.hypot(dx, dy, dz); dx /= n; dy /= n; dz /= n;
+  return { x, y, z, dx, dy, dz, len };
+}

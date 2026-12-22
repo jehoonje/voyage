@@ -21,7 +21,7 @@ import * as THREE from 'three';
 import { SKY_COLOR } from './sky.js';
 import { sample, groundColor } from './world.js';
 import { sstep } from './noise.js';
-import { LENSES, LENS_R, LENS_N, LENS_F, LENS_DEEP, BED_R, BED_EDGE, lensSpot, glassTrack, lensOf, spotHeat, bedFloor, dewRise, lensStones, glassGlow, bedAt, PRINT_SECS } from './lens.js';
+import { LENSES, LENS_R, LENS_N, LENS_F, LENS_DEEP, BED_R, BED_EDGE, lensSpot, glassTrack, lensOf, spotHeat, bedFloor, dewRise, lensStones, glassGlow, bedAt, PRINT_SECS, lensFish } from './lens.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { vnoise } from './noise.js';
 
@@ -29,6 +29,7 @@ const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)
 const BUILD_AT = 1400, DROP_AT = 1700; // m: the drop and its ground made / let go
 const GROUND_AT = 650; // m: the shadow, the spot, the glass and the drizzle drawn within this
 const GLINT_TO = 9000; // m: a glint seen this far
+const FISH = 11; // the fish circling inside each drop (one of them old and very big)
 
 /* ------------------------------------------------------------------ the drop */
 
@@ -51,6 +52,8 @@ const DROP_FRAG = /* glsl */ `
 uniform float uT, uS, uN, uNight, uHaze, uSunK, uCheap;
 uniform vec3 uPC, uTC, uBedCol, uLandCol, uSunCol, uFogCol, uWater;
 uniform float uPR, uBedY;
+uniform vec4 uFish[${FISH}];   // where each fish is (from the drop's middle, m) and how long it is
+uniform vec3 uFishDir[${FISH}]; // the way it swims
 varying vec3 vW, vLocal;
 ${SKY_COLOR}
 // a cheaper sky for the ray through the drop (phones): its gradient, the sun and its glow
@@ -93,6 +96,23 @@ void main(){
   vec3 Q = cameraPosition + (q - cameraPosition) / uS;
   vec3 through = dot(t2, t2) < 1e-4 ? world(Q, reflect(t1, -Nq), true) * .7 : world(Q, t2, uCheap > .5);
   float Lm = L / uS; // m of water crossed
+  // the lake's fish, still circling inside: each a slim body along the way it swims, traced where the bent ray meets it
+  float fishAt = 1e9; vec3 fishN = vec3(0.);
+  vec3 o = (vW - uPC) / uS; // (the ray inside, in metres from the drop's middle)
+  for (int i = 0; i < ${FISH}; i++) {
+    vec4 f = uFish[i]; vec3 fd = uFishDir[i];
+    if (f.w <= 0.) continue;
+    vec3 side = normalize(cross(fd, vec3(0., 1., 0.)) + vec3(1e-4)), up = cross(side, fd);
+    vec3 sc = vec3(f.w * .14, f.w * .19, f.w * .5); // (half-widths: across, deep, long)
+    vec3 ro = o - f.xyz, rl = vec3(dot(ro, side), dot(ro, up), dot(ro, fd)) / sc, dl = vec3(dot(t1, side), dot(t1, up), dot(t1, fd)) / sc;
+    float a = dot(dl, dl), b = dot(rl, dl), c = dot(rl, rl) - 1., h = b * b - a * c;
+    if (h > 0.) { float tt = (-b - sqrt(h)) / a; if (tt > 0. && tt < fishAt) { fishAt = tt; vec3 hp = (rl + dl * tt); fishN = normalize(side * hp.x / sc.x + up * hp.y / sc.y + fd * hp.z / sc.z); } }
+  }
+  if (fishAt < Lm) {
+    vec3 fc = mix(vec3(.08, .1, .1), vec3(.55, .6, .58), smoothstep(-.2, .6, fishN.y)); // dark backs, pale bellies lit from above
+    fc *= (.35 + .65 * (1. - uNight)) * (uBedCol * .6 + .4);
+    through = fc; Lm = fishAt;
+  }
   vec3 T = exp(-Lm * vec3(.028, .0085, .0042)); // red goes first, then green
   vec3 inscat = uWater * (1. - T) * (.25 + .75 * (1. - uNight)); // the water's own blue-green, lit from all round
   vec3 col = mix(through * T + inscat, refl, F);
@@ -288,6 +308,7 @@ function makeDrop(env, L) {
     uPC: { value: new THREE.Vector3() }, uTC: { value: new THREE.Vector3(L.x, L.cy, L.z) }, uPR: { value: LENS_R },
     uBedCol: { value: cols.bed.clone() }, uLandCol: { value: cols.land.clone() }, uSunCol: { value: new THREE.Color() },
     uFogCol: { value: new THREE.Color() }, uWater: { value: new THREE.Color(0x1d5c62) }, uBedY: { value: bedFloor(L.x, L.z, L) },
+    uFish: { value: Array.from({ length: FISH }, () => new THREE.Vector4()) }, uFishDir: { value: Array.from({ length: FISH }, () => new THREE.Vector3(1, 0, 0)) },
   };
   const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: DROP_VERT, fragmentShader: DROP_FRAG, fog: false });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(LENS_R, touch ? 64 : 96, touch ? 40 : 64), mat);
@@ -539,6 +560,8 @@ export function createLenses(scene, env) {
           const lit = 0.28 + 0.85 * light.day;
           U.uBedCol.value.copy(D.cols.bed).multiplyScalar(lit); U.uLandCol.value.copy(D.cols.land).multiplyScalar(lit);
           U.uWater.value.setRGB(0.07, 0.24, 0.26).multiplyScalar(0.35 + 0.65 * light.day);
+          // the fish: each on its own slow loop round the inside, tilting up and down (lens.js lensFish)
+          for (let j = 0; j < FISH; j++) { const f = lensFish(L, j, t); U.uFish.value[j].set(f.x, f.y, f.z, f.len); U.uFishDir.value[j].set(f.dx, f.dy, f.dz); }
           if (b.bed) {
             const B = b.bed.U;
             B.uLDir.value.copy(lDir); B.uLCol.value.copy(sunCol).multiplyScalar(1.15);

@@ -15,7 +15,7 @@ import { execSync } from 'child_process';
 import { sample, biome, seasonPlace } from '../src/world.js';
 import {
   LENSES, LENS_R, LENS_N, LENS_F, LENS_DEEP, BED_R, BED_EDGE, focalLength, lensSpot, glassTrack, lightDir, bedAt, bedFloor,
-  lensClear, lensNear, spotHeat, bowColour, GLASS_CONC, dewRise, DEW, lensStones, glassGlow, PRINT_SECS,
+  lensClear, lensNear, spotHeat, bowColour, GLASS_CONC, dewRise, DEW, lensStones, glassGlow, PRINT_SECS, lensFish,
 } from '../src/lens.js';
 import { SALTS, FALLSES, wonderClear } from '../src/wonders.js';
 import { meetingCamps } from '../src/hubs.js';
@@ -138,6 +138,21 @@ for (const L of LENSES) {
   ok('the glass gives back the sun after dark: brightest at dusk, fading through the night, none by day', glassGlow(0.5) === 0 && glassGlow(0.3) === 0 && glassGlow(0.78) > 0.8 && glassGlow(0.9) < glassGlow(0.8) && glassGlow(0.2) < glassGlow(0.95) && glassGlow(0.2) > 0);
   const src = readFileSync(new URL('../src/lensView.js', import.meta.url), 'utf8');
   ok('footsteps on the dry bed light up by night, one a stride, each fading in a few seconds', src.includes('bedAt(px, pz) > 0.5') && src.includes('> 0.62') && PRINT_SECS > 3 && PRINT_SECS < 15 && src.includes('* uNight * fz'));
+}
+
+/* ---------------- the lake's fish inside the drop ---------------- */
+{
+  let inside = true, moving = true, unit = true;
+  for (const L of LENSES) for (let j = 0; j < 11; j++) for (let t = 0; t < 600; t += 7) {
+    const f = lensFish(L, j, t), g = lensFish(L, j, t + 5);
+    if (Math.hypot(f.x, f.y, f.z) + f.len / 2 > LENS_R - 0.5) inside = false;
+    if (Math.hypot(g.x - f.x, g.y - f.y, g.z - f.z) < 0.05) moving = false;
+    if (Math.abs(Math.hypot(f.dx, f.dy, f.dz) - 1) > 1e-9) unit = false;
+  }
+  ok('the fish keep inside the drop, clear of its skin, always swimming', inside && moving && unit);
+  ok('in each drop one old big one', lensFish(LENSES[0], 0, 0).len > 5 && lensFish(LENSES[0], 3, 0).len < 3);
+  const src = readFileSync(new URL('../src/lensView.js', import.meta.url), 'utf8');
+  ok('traced through the bent ray inside the drop', src.includes('the lake\'s fish, still circling inside') && src.includes('if (fishAt < Lm)'));
 }
 
 /* ---------------- the dew goes home ---------------- */
