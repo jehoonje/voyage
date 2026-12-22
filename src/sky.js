@@ -178,10 +178,21 @@ vec3 skyColor(vec3 d){
     vec2 w = vec2(uTime * .006, uTime * .002);
     float n = fbm4(uv * .9 + w);
     float th = 1. - uCover;
-    float dens = smoothstep(th - .05, th + .28, n + (uCover - .45) * .25) * (1. - uGalaxy * .9); // (a dark-sky night: the last wisps gone)
-    float lit = clamp((n - fbm4(uv * .9 + w + uDir.xz * .06)) * 6. + .55, 0., 1.);
+    // the edges boil: finer puffs, drifting a little faster than the body, bite into the outline and heap up on it
+    // (cauliflower tops rather than smooth blobs); the detail fades toward the horizon, where it would only shimmer
+    float fine = (fbm4(uv * 3.3 + w * 1.7 + 11.) - .5) * .2 * smoothstep(.02, .3, h);
+    float nn = n + fine;
+    float dens = smoothstep(th - .05, th + .28, nn + (uCover - .45) * .25) * (1. - uGalaxy * .9); // (a dark-sky night: the last wisps gone)
+    float lit = clamp((n - fbm4(uv * .9 + w + uDir.xz * .06)) * 6. + .55 + fine * 2.2, 0., 1.);
     vec3 cc = mix(uCloudShade, uCloudLit, lit);
-    cc += uHalo * pow(max(s, 0.), 8.) * .5 * (1. - dens) * uGlow; // silver lining near the sun
+    // thick cloud is darker inside (the light is used up going through it: its belly grey), thin cloud stays bright
+    float core = smoothstep(th + .1, th + .62, nn);
+    cc *= mix(1., .7, core * (1. - lit * .6));
+    // the thin edges glow where the sun is behind them (light scattered forward through the fringe: the silver lining)
+    float fringe = dens * (1. - dens) * 4.;
+    cc += uHalo * pow(max(s, 0.), 6.) * (fringe * 1.1 + (1. - dens) * .35) * uGlow;
+    // far clouds take on the colour of the air in front of them, low over the horizon
+    cc = mix(cc, uHorizon, (1. - smoothstep(.0, .22, h)) * .45);
     float streak = smoothstep(.55, .85, fbm4(vec2(uv.x * .35, uv.y * 2.2) + w * 2. + 3.)) * (.35 + uCover * .3) * (1. - uCover * .7);
     float fadeH = smoothstep(-.02, .14, h);
     c = mix(c, mix(uCloudLit, uHalo, .25), streak * .45 * fadeH * (1. - dens) * (1. - uGalaxy));
