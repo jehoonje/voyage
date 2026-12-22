@@ -30,7 +30,7 @@ ok('the bump only bends across the surface', STONE_BUMP.includes('gv -= normal *
 ok('each rock its own grain (the instance\'s world position)', rock.vertexShader.includes('wp4 = instanceMatrix * wp4;') && rock.vertexShader.includes('vWPos = (modelMatrix * wp4).xyz;'));
 const veg = readFileSync(new URL('../src/vegetation.js', import.meta.url), 'utf8');
 ok('rocks, snowy rocks and the stone models wear it; bones do not', veg.includes("rock: vegShader(Lm(0x948f88), { stone: true })") && veg.includes("snowRock: vegShader(Lm(0xb4b2ba), { snow: 1, stone: true })") && veg.includes("stone: vegShader(Lm(0xffffff), { stone: true })") && veg.includes('bones: [[G.bones, M.bone]]'));
-ok('each kind of vegetation material keeps its own shader program', veg.includes('mat.customProgramCacheKey = () => `veg|${flutter ? 1 : 0}${rim ? 1 : 0}${hang ? 1 : 0}${stone ? 1 : 0}`;'));
+ok('each kind of vegetation material keeps its own shader program', veg.includes('mat.customProgramCacheKey = () => `veg|${flutter ? 1 : 0}${rim ? 1 : 0}${hang ? 1 : 0}${stone ? 1 : 0}${bark ? 1 : 0}`;'));
 const check = readFileSync(new URL('./lens-glsl-check.mjs', import.meta.url), 'utf8');
 ok('compiled as vegPatch makes it', check.includes("'veg-rock': veg({ stone: true })"));
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');

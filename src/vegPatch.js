@@ -7,16 +7,18 @@ import { ATMOS } from './atmos.js';
 import { LEAF_HEAD, LEAF_BODY } from './leafLight.js';
 import { CLOUD_HEAD, cloudUniforms } from './cloudShadow.js';
 import { STONE_HEAD, STONE_COLOR, STONE_BUMP } from './stoneDetail.js';
+import { BARK_HEAD, BARK_COLOR } from './barkDetail.js';
 
 /** patch three's shader sh (onBeforeCompile) for the flags; snowK: { value } 1 always snowed over, 0 only in fresh snow */
-export function vegPatch(sh, { flutter = false, rim = false, hang = false, stone = false } = {}, snowK = { value: 0 }) {
+/** bark: how mossy this kind of bark gets (0: none of the bark's surface: barkDetail.js) */
+export function vegPatch(sh, { flutter = false, rim = false, hang = false, stone = false, bark = 0 } = {}, snowK = { value: 0 }) {
   sh.uniforms.uTime = windTime;
   sh.uniforms.uRim = rimLight;
   sh.uniforms.uSnowK = snowK;
   sh.uniforms.uSnowfall = ATMOS.snow;
   Object.assign(sh.uniforms, cloudUniforms(ATMOS));
   sh.vertexShader = sh.vertexShader
-    .replace('#include <common>', '#include <common>\nuniform float uTime; varying float vUpN; varying vec3 vWPos; varying vec3 vWN;')
+    .replace('#include <common>', '#include <common>\nuniform float uTime; varying float vUpN; varying vec3 vWPos; varying vec3 vWN;' + (bark ? '\nvarying float vBaseH, vTreeSeed;' : ''))
     .replace('#include <begin_vertex>', `#include <begin_vertex>
 #ifdef USE_INSTANCING
 vec3 ip = instanceMatrix[3].xyz;
@@ -38,19 +40,28 @@ transformed.xz += vec2(sin(uTime * 1.6 + ip.x * .3 + transformed.y * .8), cos(uT
 #ifdef USE_INSTANCING
   wp4 = instanceMatrix * wp4; // (where this one stands: each rock its own grain, each tree its own cloud shadow)
 #endif
-  vWPos = (modelMatrix * wp4).xyz; }`);
+  vWPos = (modelMatrix * wp4).xyz;${bark ? `
+#ifdef USE_INSTANCING
+  vec3 foot = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.)).xyz;
+  vBaseH = vWPos.y - foot.y; vTreeSeed = fract(sin(dot(foot.xz, vec2(12.9898, 78.233))) * 43758.5453);
+#else
+  vBaseH = 5.; vTreeSeed = .5;
+#endif
+` : ''} }`);
   // snow settles on whatever faces the sky, in uneven patches
   sh.fragmentShader = sh.fragmentShader
-    .replace('#include <common>', '#include <common>\nuniform float uSnowK, uSnowfall; varying float vUpN; varying vec3 vWPos; varying vec3 vWN;' + CLOUD_HEAD + (stone ? STONE_HEAD : ''))
+    .replace('#include <common>', '#include <common>\nuniform float uSnowK, uSnowfall; varying float vUpN; varying vec3 vWPos; varying vec3 vWN;' + CLOUD_HEAD + (stone ? STONE_HEAD : '') + (bark ? BARK_HEAD : ''))
     .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= cloudShadow(vWPos);')
     .replace('#include <color_fragment>', `#include <color_fragment>
 ${stone ? STONE_COLOR : ''}
+${bark ? BARK_COLOR : ''}
 { float k = max(uSnowK, uSnowfall * .75);
   if (k > .01) {
     float patchy = fract(sin(dot(floor(vWPos.xz * 2.3 + vWPos.y * 1.7), vec2(12.9898, 78.233))) * 43758.5453);
     float sn = smoothstep(.15, .55, vUpN + (patchy - .5) * .35) * k;
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.93, .96, 1.), sn);
   } }`);
+  if (bark) { sh.uniforms.uWet = ATMOS.wet; sh.uniforms.uMossK = { value: bark }; } // (the bark's own surface: barkDetail.js)
   if (stone) { // the rock's own grain, cracks, lichen and relief (stoneDetail.js)
     sh.uniforms.uWet = ATMOS.wet;
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + STONE_BUMP);

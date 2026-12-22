@@ -11,14 +11,14 @@ const G = buildModels();
  * Whole tree bends with the wind (more toward the top, trunk and crown together);
  * foliage also flutters, and lit edges get a soft rim of light.
  */
-export function vegShader(mat, { flutter = false, rim = false, hang = false, snow = 0, stone = false } = {}) {
+export function vegShader(mat, { flutter = false, rim = false, hang = false, snow = 0, stone = false, bark = 0 } = {}) {
   // snow: 1 = always snow-covered; 0 = only while fresh snow is falling (ATMOS.snow)
   const snowK = { value: snow };
-  mat.onBeforeCompile = (sh) => vegPatch(sh, { flutter, rim, hang, stone }, snowK);
+  mat.onBeforeCompile = (sh) => vegPatch(sh, { flutter, rim, hang, stone, bark }, snowK);
   addFade(mat);
   // three.js keeps one shader program per material kind, told apart by this key: without it the cactus (rim) and
   // the rocks (stone) would share whichever compiled first
-  mat.customProgramCacheKey = () => `veg|${flutter ? 1 : 0}${rim ? 1 : 0}${hang ? 1 : 0}${stone ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `veg|${flutter ? 1 : 0}${rim ? 1 : 0}${hang ? 1 : 0}${stone ? 1 : 0}${bark ? 1 : 0}`;
   return mat;
 }
 
@@ -46,9 +46,10 @@ export function foliage(map, opts = {}) {
 }
 
 const M = {
-  bark: vegShader(Lm(0xffffff, { map: T.barkBrown })),
-  birchBark: vegShader(Lm(0xffffff, { map: T.barkBirch })),
-  palmBark: vegShader(Lm(0xffffff, { map: T.barkPalm })),
+  // bark: its own furrows dent it (the picture as a bump map), with moss, a damp foot and rain (barkDetail.js)
+  bark: vegShader(Lm(0xffffff, { map: T.barkBrown, bumpMap: T.barkBrown, bumpScale: 3 }), { bark: 1 }),
+  birchBark: vegShader(Lm(0xffffff, { map: T.barkBirch, bumpMap: T.barkBirch, bumpScale: 1.5 }), { bark: 0.35 }),
+  palmBark: vegShader(Lm(0xffffff, { map: T.barkPalm, bumpMap: T.barkPalm, bumpScale: 2.5 }), { bark: 0.2 }),
   broad: foliage(T.broad),
   birch: foliage(T.birch),
   jungle: foliage(T.jungle),
@@ -59,7 +60,7 @@ const M = {
   fern: foliage(T.fern),
   bigleaf: foliage(T.bigleaf),
   snowPine: foliage(T.pine, { snow: 1 }),
-  snowBark: vegShader(Lm(0xffffff, { map: T.barkBrown }), { snow: 1 }),
+  snowBark: vegShader(Lm(0xffffff, { map: T.barkBrown, bumpMap: T.barkBrown, bumpScale: 3 }), { snow: 1, bark: 1 }),
   cact: vegShader(Lm(0x4f8a4a), { rim: true }),
   rock: vegShader(Lm(0x948f88), { stone: true }),
   snowRock: vegShader(Lm(0xb4b2ba), { snow: 1, stone: true }),

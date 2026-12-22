@@ -64,8 +64,8 @@ const folF2 = folF.replace('#include <common>', '#include <common>\n' + CLOUD_HE
 // the vegetation as vegPatch.js really patches it: the rocks (their own surface: stoneDetail.js), a cactus (rim), a
 // willow's leaves (flutter, hang, rim), as instanced meshes
 const { vegPatch } = await import('../src/vegPatch.js');
-const veg = (opts) => { const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader }; vegPatch(sh, opts); return [DEFS + '#define USE_INSTANCING\nin mat4 instanceMatrix;\nin vec3 color;\n' + sh.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + sh.fragmentShader]; };
-const VEG = { 'veg-rock': veg({ stone: true }), 'veg-cactus': veg({ rim: true }), 'veg-willow': veg({ flutter: true, hang: true, rim: true }), 'veg-bark': veg({}) };
+const veg = (opts, defs = '') => { const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader }; vegPatch(sh, opts); return [DEFS + defs + '#define USE_INSTANCING\nin mat4 instanceMatrix;\nin vec3 color;\n' + sh.vertexShader, DEFS + defs + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + sh.fragmentShader]; };
+const VEG = { 'veg-rock': veg({ stone: true }), 'veg-cactus': veg({ rim: true }), 'veg-willow': veg({ flutter: true, hang: true, rim: true }), 'veg-plain': veg({}), 'veg-bark': veg({ bark: 1 }, '#define USE_MAP\n#define USE_BUMPMAP\n#define MAP_UV uv\n#define BUMPMAP_UV uv\n') };
 const FOLIAGE = { foliage: [DEFS + 'in vec3 color;\n' + folV, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + folF2] };
 // the grass's own shader (grass.js needs a page to load, so its source is read as text)
 const { readFileSync } = await import('fs');
