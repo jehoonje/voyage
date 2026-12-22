@@ -2717,6 +2717,9 @@ function step(now) {
   env.update(dt, now, P.x, P.z, P.y, camera, bio, sky);
   lenses.update(dt, now, camera, P.x, P.y, P.z);
   post.setGlare(lenses.glare * 0.8);
+  { // hot ground (post.js: the mirage): the desert and the salt flats, through the middle of a clear day
+    const t = worldTime(), mid = Math.max(0, 1 - Math.abs(t - 0.53) / 0.17), clear = 1 - Math.min(1, Math.max(0, (env.skyUniforms.uCover.value - 0.35) / 0.4));
+    post.setHeat(Math.min(1, bio.desert * 1.2 + bio.salt) * mid * clear * (1 - (sky.rain || 0)) * env.light.day); }
   { const day = worldDay(); meteors.update(day, worldTime());
     const n = nightOf(day); // a shower night: said once, when it is dark enough to see it
     if (n !== showerTold && isShowerNight(n) && env.light.night > 0.8 && !indoorsNow()) { showerTold = n; progress.toast('Night sky', tt('Falling stars tonight'), tt('They all stream out of one point, high in the east')); }

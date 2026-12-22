@@ -20,6 +20,9 @@
 //     colours, so a broad white arc at ~38° round the point opposite the sun, faintly red outside, bluish inside — and
 //     round that point itself the glory, small coloured rings (diffraction: each colour's rings a little wider than
 //     the one before, red widest);
+//   · over hot ground (the desert, the salt flats by day) the air near the ground is thinner and bends light back
+//     up: far off, just under the horizon, the ground shows the sky above it upside down — the "water" of a mirage,
+//     shimmering, that is never there when you reach it (an inferior mirage); and the air over it wavers;
 //   · the dazzle of standing in a sky lens' burning spot.
 // It is worked at a quarter of the resolution (three small passes), then laid in before the grade.
 import * as THREE from 'three';
@@ -38,7 +41,7 @@ uniform vec2 uTexel, uTan;
 uniform sampler2D tLight, tAO;
 uniform vec2 uAOTexel;
 uniform float uAO;
-uniform float uLightOn, uMie, uHaze, uGlare, uBloom, uRays, uMist;
+uniform float uLightOn, uMie, uHaze, uGlare, uBloom, uRays, uMist, uHeat;
 uniform vec3 uSunView, uSunCol;
 varying vec2 vUv;
 float viewZ(float d){ float z = d * 2. - 1.; return 2. * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }
@@ -116,8 +119,33 @@ vec3 airLight(vec3 c){
   c += L.rgb * uBloom;
   return c;
 }
+// the mirage and the heat haze over hot ground (see the top of the file)
+vec3 mirage(vec3 c){
+  float d = texture2D(tDepth, vUv).x;
+  float z = viewZ(d);
+  vec3 ray = normalize(vec3((vUv * 2. - 1.) * uTan, -1.));
+  float el = dot(ray, uUpView); // how far above (or below) the horizon this pixel looks
+  float far = smoothstep(70., 160., z) * (1. - step(.99995, d));
+  float band = smoothstep(-.045, -.012, el) * (1. - smoothstep(-.004, .002, el));
+  float k = far * band * uHeat;
+  if (k < .01) return c;
+  vec3 rr = ray - 2. * el * uUpView; // the ray bent back up: the sky (and the far land) just above the horizon
+  float wob = sin(vUv.x * 160. + uTime * 7.) * sin(vUv.y * 90. - uTime * 5.) * .0015;
+  vec2 uv = (rr.xy / -rr.z) / uTan * .5 + .5 + vec2(wob, wob * .6);
+  if (rr.z > -.01 || uv.y > 1. || uv.y < 0.) return c;
+  vec3 m = texture2D(tDiffuse, uv).rgb;
+  return mix(c, m, k * .85);
+}
 void main(){
+  vec2 heatUv = vUv;
   vec3 c = texture2D(tDiffuse, vUv).rgb;
+  if (uLightOn > .5 && uUnder < .5 && uHeat > .01) {
+    // the air over hot ground wavers: the far, low part of the view shimmers a little
+    float hz = smoothstep(40., 140., viewZ(texture2D(tDepth, vUv).x)) * (1. - step(.99995, texture2D(tDepth, vUv).x));
+    vec2 o = vec2(sin(vUv.y * 220. + uTime * 9.), cos(vUv.x * 170. - uTime * 7.)) * uTexel * 1.3 * hz * uHeat;
+    c = texture2D(tDiffuse, vUv + o).rgb;
+    c = mirage(c);
+  }
   if (uLightOn > .5 && uUnder < .5) c = airLight(c);
   if (uUnder > .5) c = underSea(c);
   c = mix(c, vec3(1., .97, .9), uGlare * .55); // the dazzle of a lens' burning spot
@@ -252,7 +280,7 @@ export function createPost(renderer) {
     uFogFar: { value: 50 }, uUpView: { value: new THREE.Vector3(0, 1, 0) }, uTan: { value: new THREE.Vector2(1, 1) },
     tAO: { value: null }, uAOTexel: { value: new THREE.Vector2(1, 1) }, uAO: { value: 0 },
     tLight: { value: null }, uLightOn: { value: LIGHT ? 1 : 0 }, uMie: { value: 0 }, uHaze: { value: 150 }, uGlare: { value: 0 },
-    uBloom: { value: 0 }, uRays: { value: 0 }, uMist: { value: 0 }, uSunView: { value: new THREE.Vector3(0, 0, -1) }, uSunCol: { value: new THREE.Color() },
+    uBloom: { value: 0 }, uRays: { value: 0 }, uMist: { value: 0 }, uHeat: { value: 0 }, uSunView: { value: new THREE.Vector3(0, 0, -1) }, uSunCol: { value: new THREE.Color() },
   };
   if (LIGHT) uniforms.tDepth.value = rt.depthTexture;
   // under the sea the target carries a depth texture (for the depth of field), without MSAA (the plain, sure way);
@@ -340,6 +368,8 @@ export function createPost(renderer) {
       sun.k = Math.min(1, (col.r + col.g + col.b) / 2.4);
       sun.mie = mix3(0.1, 0.2, 0.42, day, dusk);
     },
+    /** 0..1: how hot the ground round you is (the desert, a salt flat, by day): the mirage and the heat haze */
+    setHeat(k) { uniforms.uHeat.value = k; },
     /** 0..1: standing in a lens' burning spot */
     setGlare(k) { uniforms.uGlare.value = k; },
     /** dusk 0..1, night 0..1 drive the grade */
@@ -361,6 +391,7 @@ export function createPost(renderer) {
         const ty = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
         uniforms.uTan.value.set(ty * camera.aspect, ty);
         uniforms.uSunView.value.copy(sun.dir).transformDirection(camera.matrixWorldInverse);
+        uniforms.uUpView.value.set(0, 1, 0).transformDirection(camera.matrixWorldInverse);
         ndc.copy(camera.position).addScaledVector(sun.dir, 1000).project(camera);
         const front = uniforms.uSunView.value.z < 0 ? 1 : 0;
         sun.uv.set(ndc.x * 0.5 + 0.5, ndc.y * 0.5 + 0.5);
