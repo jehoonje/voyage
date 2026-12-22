@@ -37,7 +37,7 @@ let moved = 0; for (let i = 0; i < 500; i++) { const p = [i * 13, 5, i * 7]; if 
 ok('the shadows sail with the wind', moved > 50, `(${moved}/500 changed in 2 minutes)`);
 // a low sun throws them further off: the point where the shadowing cloud sits lies further away
 ok('a low sun throws them further off', Math.abs(sunLo[0] / Math.max(sunLo[1], 0.18)) * 890 > 3 * Math.abs(sunHi[0] / sunHi[1]) * 890);
-const terr = readFileSync(new URL('../src/terrainMaterial.js', import.meta.url), 'utf8'), veg = readFileSync(new URL('../src/vegetation.js', import.meta.url), 'utf8'), grass = readFileSync(new URL('../src/grass.js', import.meta.url), 'utf8'), sky = readFileSync(new URL('../src/sky.js', import.meta.url), 'utf8');
+const terr = readFileSync(new URL('../src/terrainMaterial.js', import.meta.url), 'utf8'), veg = readFileSync(new URL('../src/vegPatch.js', import.meta.url), 'utf8'), grass = readFileSync(new URL('../src/grass.js', import.meta.url), 'utf8'), sky = readFileSync(new URL('../src/sky.js', import.meta.url), 'utf8');
 ok('on the terrain, the trees and the grass', terr.includes('directDiffuse *= cloudShadow(vWP)') && veg.includes('directDiffuse *= cloudShadow(vWPos)') && grass.includes('getShadowMask() * cloudShadow(vWorld)'));
 ok('kept up to date by the sky', sky.includes('ATMOS.cloudCover.value = skyU.uCover.value'));
 ok('compiled with the rest', readFileSync(new URL('./lens-glsl-check.mjs', import.meta.url), 'utf8').includes('GRASS'));

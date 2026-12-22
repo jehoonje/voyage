@@ -9,7 +9,7 @@ import { LEAF_BODY, LEAF_HEAD } from '../src/leafLight.js';
 
 let failed = 0;
 const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`); };
-const veg = readFileSync(new URL('../src/vegetation.js', import.meta.url), 'utf8');
+const veg = readFileSync(new URL('../src/vegPatch.js', import.meta.url), 'utf8'); // (vegetation.js's shader changes live there)
 ok('toward the sun through the leaves: a tight glow and a broad one', LEAF_BODY.includes('pow(th, 5.) * .55 + pow(th, 1.5) * .1'));
 ok('yellow-green: red and blue taken by the leaf', LEAF_BODY.includes('vec3(1.05, 1.2, .55)'));
 ok('none with the sun down', LEAF_BODY.includes('step(.02, uSunDir.y)'));

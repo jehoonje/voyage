@@ -61,6 +61,11 @@ const folV = THREE.ShaderLib.lambert.vertexShader.replace('#include <common>', '
 const { CLOUD_HEAD } = await import('../src/cloudShadow.js');
 const { DEW_HEAD } = await import('../src/dew.js');
 const folF2 = folF.replace('#include <common>', '#include <common>\n' + CLOUD_HEAD).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= cloudShadow(vWPos);');
+// the vegetation as vegPatch.js really patches it: the rocks (their own surface: stoneDetail.js), a cactus (rim), a
+// willow's leaves (flutter, hang, rim), as instanced meshes
+const { vegPatch } = await import('../src/vegPatch.js');
+const veg = (opts) => { const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader }; vegPatch(sh, opts); return [DEFS + '#define USE_INSTANCING\nin mat4 instanceMatrix;\nin vec3 color;\n' + sh.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + sh.fragmentShader]; };
+const VEG = { 'veg-rock': veg({ stone: true }), 'veg-cactus': veg({ rim: true }), 'veg-willow': veg({ flutter: true, hang: true, rim: true }), 'veg-bark': veg({}) };
 const FOLIAGE = { foliage: [DEFS + 'in vec3 color;\n' + folV, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + folF2] };
 // the grass's own shader (grass.js needs a page to load, so its source is read as text)
 const { readFileSync } = await import('fs');
@@ -71,7 +76,7 @@ const GRASS = { grass: [DEFS + lit('VERT'), DEFS + lit('FRAG')] };
 const { WATER_SHADERS } = await import('../src/sky.js');
 const WATER = { water: [DEFS + WATER_SHADERS.vert(), DEFS + WATER_SHADERS.frag()], 'water-fullsky': [DEFS + '#define FULL_SKY\n' + WATER_SHADERS.vert(), DEFS + '#define FULL_SKY\n' + WATER_SHADERS.frag()] };
 const TERRAIN = { terrain: [DEFS + 'in vec3 color;\n' + tsh.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tsh.fragmentShader] };
-for (const [name, [v, f]] of Object.entries({ ...WATER, ...TERRAIN, ...STONES, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
+for (const [name, [v, f]] of Object.entries({ ...WATER, ...TERRAIN, ...STONES, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
   for (const [kind, src, pre] of [['vert', v, VP], ['frag', f, FP]]) {
     const file = `${DIR}/${name}.${kind}`;
     writeFileSync(file, pre + inc(src));

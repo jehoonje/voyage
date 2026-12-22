@@ -1,0 +1,37 @@
+// Headless checks for the rocks' own surface (stoneDetail.js, vegPatch.js, vegetation.js):
+//   · the rocks and stone models get it (grain, cracks holding shade, lichen, the red stone's beds and desert varnish,
+//     the small relief bending the light, rain darkening it); bleached bones don't;
+//   · lichen grows on faces open to the sky and never in the cracks; varnish only on the red stone's steep faces;
+//   · the detail fades out with distance, where it would only shimmer;
+//   · every rock has its own grain (the instance's world position, not the shared model's);
+//   · three.js keeps each kind of vegetation material apart (the program key), so no kind borrows another's shader;
+//   · it compiles (tools/lens-glsl-check.mjs builds veg-rock as vegPatch makes it).
+//
+//   node tools/stone-detail-test.mjs
+import { readFileSync } from 'fs';
+import * as THREE from 'three';
+import { STONE_HEAD, STONE_COLOR, STONE_BUMP } from '../src/stoneDetail.js';
+import { vegPatch } from '../src/vegPatch.js';
+
+let failed = 0;
+const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`); };
+const patched = (opts) => { const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader }; vegPatch(sh, opts); return sh; };
+const rock = patched({ stone: true }), bark = patched({});
+ok('the rocks get the surface (colour and relief)', rock.fragmentShader.includes(STONE_COLOR.trim().slice(0, 40)) && rock.fragmentShader.includes('st_relief(vWPos + vec3(e') && rock.fragmentShader.includes(STONE_HEAD.trim().slice(0, 40)));
+ok('other vegetation does not', !bark.fragmentShader.includes('st_relief') && !bark.fragmentShader.includes('desert varnish'));
+ok('rain darkens the stone', rock.uniforms.uWet && STONE_COLOR.includes('c *= 1. - uWet * .32;'));
+ok('the relief comes before the lighting (it bends the light)', rock.fragmentShader.indexOf('st_relief(vWPos + vec3(e') < rock.fragmentShader.indexOf('#include <lights_fragment_begin>'));
+ok('the stone is coloured before the snow settles on it', rock.fragmentShader.indexOf('desert varnish') < rock.fragmentShader.indexOf('float sn = smoothstep'));
+ok('lichen faces the sky and keeps out of the cracks', STONE_COLOR.includes('smoothstep(-.25, .45, up) * (1. - cav)'));
+ok('desert varnish only down the red stone\'s steep faces', STONE_COLOR.includes('vs * steep * red'));
+ok('the red stone shows its beds', STONE_COLOR.includes('red * mid'));
+ok('the detail fades with distance', STONE_COLOR.includes('smoothstep(25., 70., dist)') && STONE_COLOR.includes('smoothstep(60., 220., dist)') && STONE_BUMP.includes('smoothstep(40., 150., dist)'));
+ok('the bump only bends across the surface', STONE_BUMP.includes('gv -= normal * dot(gv, normal);'));
+ok('each rock its own grain (the instance\'s world position)', rock.vertexShader.includes('wp4 = instanceMatrix * wp4;') && rock.vertexShader.includes('vWPos = (modelMatrix * wp4).xyz;'));
+const veg = readFileSync(new URL('../src/vegetation.js', import.meta.url), 'utf8');
+ok('rocks, snowy rocks and the stone models wear it; bones do not', veg.includes("rock: vegShader(Lm(0x948f88), { stone: true })") && veg.includes("snowRock: vegShader(Lm(0xb4b2ba), { snow: 1, stone: true })") && veg.includes("stone: vegShader(Lm(0xffffff), { stone: true })") && veg.includes('bones: [[G.bones, M.bone]]'));
+ok('each kind of vegetation material keeps its own shader program', veg.includes('mat.customProgramCacheKey = () => `veg|${flutter ? 1 : 0}${rim ? 1 : 0}${hang ? 1 : 0}${stone ? 1 : 0}`;'));
+const check = readFileSync(new URL('./lens-glsl-check.mjs', import.meta.url), 'utf8');
+ok('compiled as vegPatch makes it', check.includes("'veg-rock': veg({ stone: true })"));
+console.log(failed ? `\n${failed} FAILED` : '\nall passed');
+process.exit(failed ? 1 : 0);
