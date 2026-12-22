@@ -1088,6 +1088,7 @@ export default {
   'The crown of the squirrel kingdom': '다람쥐 왕국의 왕관', 'Kept on a velvet cushion, long after the snow': '눈이 다 녹은 뒤에도 벨벳 방석 위에 모셔져 있어요',
   'Relics found': '찾은 유물', 'Out of an altar · give them to the museum': '제단에서 나온 것 · 박물관에 기증할 수 있어요',
   // the sky lenses (lens.js)
+  'The sea is glowing': '바다가 빛나요', 'Tiny creatures light up wherever the water is stirred': '물이 흔들리는 곳마다 작은 생물들이 빛을 내요',
   'Night sky': '밤하늘', 'Falling stars tonight': '오늘 밤엔 별비가 내려요', 'They all stream out of one point, high in the east': '모두 동쪽 하늘 높은 한 점에서 쏟아져요',
   'The light gathers here': '빛이 여기로 모여요', 'The lens brings the sun to a point: this is where the glass came from': '렌즈가 햇빛을 한 점에 모아요: 저 검은 유리는 여기서 생겼어요',
 };

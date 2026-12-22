@@ -14,7 +14,7 @@ import { ATMOS } from './atmos.js';
 
 const FRAG_HEAD = /* glsl */ `
 varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;
-uniform float uTime, uWet, uSnowfall, uUnder, uRain;
+uniform float uTime, uWet, uSnowfall, uUnder, uRain, uGlow;
 uniform vec3 uSkyTop, uSkyHor, uSunDir, uSunCol;
 uniform sampler2D uCliff, uCliffN;
 float h21(vec2 i){ i = mod(i, 289.); return fract(sin(i.x*12.9898 + i.y*78.233)*43758.5453); }
@@ -26,7 +26,7 @@ float fb(vec2 p){ return vn(p)*.5 + vn(p*2.03+7.)*.3 + vn(p*4.1-3.)*.2; }
 `;
 
 const FRAG_SPLAT = /* glsl */ `
-float tBump = 0., tRockW = 0., tPud = 0., tWet = 0.; vec3 tRockN = vec3(0., 1., 0.);
+float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = vec3(0., 1., 0.);
 {
   vec2 p = vWP.xz;
   float fade = 1. - smoothstep(40., 150., vDist);
@@ -190,6 +190,7 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0.; vec3 tRockN = vec3(0., 1., 
     float edge = 1. - smoothstep(0., .35, abs(depth - (.05 + wave * .12)));
     float lace = smoothstep(.45, .7, vn(p * 3. + uTime * .4));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.96, .98, .97), edge * (.55 + .45 * lace) * .85 * (1. - vD) * (1. - vBog)); // (no surf on a swamp's still pools)
+    tSurf = edge * (.55 + .45 * lace) * (1. - vD) * (1. - vBog) * step(.3, depth + .35); // (the glowing sea: glowSea.js)
   }
 }
 `;
@@ -242,7 +243,7 @@ export function createTerrainMaterial() {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const cliff = cliffTextures();
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow, uUnder: ATMOS.under, uRain: ATMOS.rain, uSkyTop: ATMOS.skyTop, uSkyHor: ATMOS.skyHor, uSunDir: ATMOS.sunDir, uSunCol: ATMOS.sunCol, uCliff: { value: cliff.map }, uCliffN: { value: cliff.nrm } });
+    Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow, uUnder: ATMOS.under, uRain: ATMOS.rain, uGlow: ATMOS.glow, uSkyTop: ATMOS.skyTop, uSkyHor: ATMOS.skyHor, uSunDir: ATMOS.sunDir, uSunCol: ATMOS.sunCol, uCliff: { value: cliff.map }, uCliffN: { value: cliff.nrm } });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aW; attribute float aD; attribute float aC; varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = transformed; vNy = objectNormal.y; vWN = objectNormal; vC = aC; vDist = -mvPosition.z; vW = aW; vD = max(aD, 0.); vBog = smoothstep(0., .35, -aD);');
@@ -263,6 +264,7 @@ if (tRockW > 0.) normal = normalize(mix(normal, normalize((viewMatrix * vec4(tRo
       // the wet ground and the puddles mirror the sky: water's own Fresnel (2 % straight down, nearly all of it at a
       // grazing look), so a puddle seen from far off along the ground is a sheet of sky, from right over it a dark pool
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+totalEmissiveRadiance += vec3(.1, .62, 1.) * tSurf * uGlow * 1.5; // a breaking wave shining blue by night (glowSea.js)
 if (tWet > .02 || tPud > .01) {
   vec3 V = normalize(vWP - cameraPosition);
   vec3 Np = vec3(0., 1., 0.);

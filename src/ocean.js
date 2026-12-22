@@ -14,6 +14,7 @@
 // demand (a dolphin's leap, a whale blowing, a swimmer diving in: spray(x, y, z, n, power)).
 import * as THREE from 'three';
 import { sample, biome } from './world.js';
+import { ATMOS } from './atmos.js';
 
 export const FFT_N = 64, PATCH = 64;
 const GRAV = 9.81, CHOP = 1.25, RMS = 0.12; // the calm sea's height spread (m): crests ±0.2 or so; a storm about doubles it
@@ -158,7 +159,7 @@ void main(){
 
 const FRAG_HEAD = /* glsl */ `
 uniform sampler2D tWave;
-uniform float uL;
+uniform float uL, uGlow;
 uniform vec3 uDeep;
 varying float vAmp;
 vec2 rot2(vec2 p){ return vec2(p.x * .8 - p.y * .6, p.x * .6 + p.y * .8); }
@@ -269,6 +270,7 @@ export function createOcean(env, scene) {
   const U = {
     tWave: { value: tWave }, tMask: { value: tMask }, uMask: { value: new THREE.Vector4(1e9, 1e9, MASK_SPAN, 0) },
     uEye: { value: new THREE.Vector3() }, uCalm: { value: new THREE.Vector4(0, 0, 7, 0) }, uL: { value: swell.L }, uAmp: { value: 1 }, uDeep: { value: new THREE.Color(0x0b3a46) },
+    uGlow: ATMOS.glow, // (the glowing sea: glowSea.js)
   };
 
   // take over the water plane: a dense grid, lifted by the waves, seen from both sides
@@ -288,6 +290,8 @@ export function createOcean(env, scene) {
   vec3 n = normalize(vec3(g.x * .07 - sl.x * 2.2, 1., g.y * .07 - sl.y * 2.2));`)
         .replace('gl_FragColor = vec4(c, mix(.4, .95, fres));', `float fo = clamp((waveFoam(p) * vAmp - .1) * 6., 0., 1.);
   c = mix(c, vec3(.93, .97, .98) * (.3 + .7 * uDay), fo * .85);
+  // by night, where it is stirred, the sea shines blue (glowSea.js): the folding crests, in clumps
+  if (uGlow > .01) c += vec3(.1, .62, 1.) * fo * uGlow * (.55 + .45 * sin(p.x * .7 + uTime * 1.3) * sin(p.y * .9 - uTime)) * 1.4;
   gl_FragColor = vec4(c, max(mix(.4, .95, fres), fo * .9));`);
       mat.fragmentShader = fs;
       mat.vertexShader = OCEAN_VERT;

@@ -28,6 +28,8 @@ import { createWonderFlora } from './wonderFlora.js';
 import { createLenses } from './lensView.js';
 import { createMeteors } from './meteorsView.js';
 import { isShowerNight, nightOf } from './meteors.js';
+import { glowAt } from './glowSea.js';
+import { ATMOS } from './atmos.js';
 import { LENSES } from './lens.js';
 import { createSwampWater } from './swampView.js';
 import { SWAMP_MUD, SWAMP_WADE } from './swamp.js';
@@ -235,7 +237,7 @@ const wonders = createWonders(scene, env, weather, { renderer, camera, hero: her
 const lenses = createLenses(scene, env); // the sky lenses: a lake hanging in the air as one great drop (lens.js)
 let lensBurnTold = false;
 const meteors = createMeteors(scene, env); // falling stars, and some nights a shower of them (meteors.js)
-let showerTold = -1;
+let showerTold = -1, glowTold = -1;
 const flora = createWonderFlora(scene, world, camera); // their plants: the falls' riverside wood, the salt flat's scrub, the swamps'
 const swampWater = createSwampWater(scene); // the swamps' murky pools (swamp.js), far out
 let mire = 1; // how much a swamp slows you on foot (1: not at all), eased in and out
@@ -2717,7 +2719,11 @@ function step(now) {
   post.setGlare(lenses.glare * 0.8);
   { const day = worldDay(); meteors.update(day, worldTime());
     const n = nightOf(day); // a shower night: said once, when it is dark enough to see it
-    if (n !== showerTold && isShowerNight(n) && env.light.night > 0.8 && !indoorsNow()) { showerTold = n; progress.toast('Night sky', tt('Falling stars tonight'), tt('They all stream out of one point, high in the east')); } }
+    if (n !== showerTold && isShowerNight(n) && env.light.night > 0.8 && !indoorsNow()) { showerTold = n; progress.toast('Night sky', tt('Falling stars tonight'), tt('They all stream out of one point, high in the east')); }
+    // the glowing sea (glowSea.js): how much the stirred water shines here tonight, eased as you go
+    const g = glowAt(P.x, P.z, n), want = Math.max(0, (env.light.night - 0.5) / 0.5) * g;
+    ATMOS.glow.value += (want - ATMOS.glow.value) * Math.min(1, dt * 0.5);
+    if (n !== glowTold && g > 0.6 && env.light.night > 0.85 && ocean.seaNear > 0.3 && !indoorsNow()) { glowTold = n; progress.toast('Night sky', tt('The sea is glowing'), tt('Tiny creatures light up wherever the water is stirred')); } }
   if (lenses.glare > 0.6 && !lensBurnTold) { lensBurnTold = true; progress.toast('Sky lens', tt('The light gathers here'), tt('The lens brings the sun to a point: this is where the glass came from')); buzz('light'); }
   // the sea: the swell and its spray, then the look under it (after the sky has set its own fog), the floor's plants
   // and what lives there
