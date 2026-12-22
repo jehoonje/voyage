@@ -7,6 +7,7 @@
 // the player are built, and each is one shared set of geometries with plain meshes, so a mine in
 // view costs almost nothing. The walls register circles for the walker to bump into, the ceiling
 // keeps the sun out, and the hiker carries a lantern while inside.
+import { stonePatch } from './stoneDetail.js';
 import * as THREE from 'three';
 import { hash2 } from './noise.js';
 import { sample, biome } from './world.js';
@@ -33,7 +34,7 @@ const M = {
   // the knoll is one material with per-vertex colour: grey rock, warm bands, a little lichen
   // a touch of self-light in the stone keeps the knoll readable when it stands on the shaded side of
   // a slope, without lifting the braziers' warm light off it (see the adit lamp below)
-  rock: new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x3a342b }),
+  rock: stonePatch(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x3a342b }), { lichen: 0, streak: 0.35 }), // (the rock's grain and cracks, and seep stains down the walls: no lichen down there)
   dirt: new THREE.MeshLambertMaterial({ color: 0x4b433a }),
   wood: new THREE.MeshLambertMaterial({ color: 0x8a6640 }),
   woodDark: new THREE.MeshLambertMaterial({ color: 0x6d5035 }),

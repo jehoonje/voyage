@@ -23,7 +23,7 @@ ok('rain darkens the stone', rock.uniforms.uWet && STONE_COLOR.includes('c *= 1.
 ok('the relief comes before the lighting (it bends the light)', rock.fragmentShader.indexOf('st_relief(vWPos + vec3(e') < rock.fragmentShader.indexOf('#include <lights_fragment_begin>'));
 ok('the stone is coloured before the snow settles on it', rock.fragmentShader.indexOf('desert varnish') < rock.fragmentShader.indexOf('float sn = smoothstep'));
 ok('lichen faces the sky and keeps out of the cracks', STONE_COLOR.includes('smoothstep(-.25, .45, up) * (1. - cav)'));
-ok('desert varnish only down the red stone\'s steep faces', STONE_COLOR.includes('vs * steep * red'));
+ok('dark streaks only down steep faces: the red stone\'s varnish, or old masonry\'s rain-streaks', STONE_COLOR.includes('vs * steep * max(red, uStreak)'));
 ok('the red stone shows its beds', STONE_COLOR.includes('red * mid'));
 ok('the detail fades with distance', STONE_COLOR.includes('smoothstep(25., 70., dist)') && STONE_COLOR.includes('smoothstep(60., 220., dist)') && STONE_BUMP.includes('smoothstep(40., 150., dist)'));
 ok('the bump only bends across the surface', STONE_BUMP.includes('gv -= normal * dot(gv, normal);'));
@@ -33,5 +33,10 @@ ok('rocks, snowy rocks and the stone models wear it; bones do not', veg.includes
 ok('each kind of vegetation material keeps its own shader program', veg.includes('mat.customProgramCacheKey = () => `veg|${flutter ? 1 : 0}${rim ? 1 : 0}${hang ? 1 : 0}${stone ? 1 : 0}${bark ? 1 : 0}`;'));
 const check = readFileSync(new URL('./lens-glsl-check.mjs', import.meta.url), 'utf8');
 ok('compiled as vegPatch makes it', check.includes("'veg-rock': veg({ stone: true })"));
+const ruins = readFileSync(new URL('../src/ruins.js', import.meta.url), 'utf8'), mines = readFileSync(new URL('../src/mines.js', import.meta.url), 'utf8');
+ok('the ruins\' dressed stone wears it, lichened and rain-streaked, darker in rain', (ruins.match(/stonePatch\(new THREE\.MeshLambertMaterial/g) || []).length === 3 && ruins.includes('{ lichen: 1.3, streak: 0.7, wet: ATMOS.wet }'));
+ok('the mines\' rock too, with no lichen down there', mines.includes('{ lichen: 0, streak: 0.35 }'));
+ok('the rocks outside keep their lichen (and no streaks of their own)', readFileSync(new URL('../src/vegPatch.js', import.meta.url), 'utf8').includes('sh.uniforms.uLichen = { value: 1 }; sh.uniforms.uStreak = { value: 0 };'));
+ok('compiled as the ruins and mines use it', readFileSync(new URL('./lens-glsl-check.mjs', import.meta.url), 'utf8').includes("'stone-ruin': stoneMat('')"));
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

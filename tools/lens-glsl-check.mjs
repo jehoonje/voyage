@@ -67,6 +67,10 @@ const folF2 = folF.replace('#include <common>', '#include <common>\n' + CLOUD_HE
 const { vegPatch } = await import('../src/vegPatch.js');
 const veg = (opts, defs = '') => { const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader }; vegPatch(sh, opts); return [DEFS + defs + '#define USE_INSTANCING\nin mat4 instanceMatrix;\nin vec3 color;\n' + sh.vertexShader, DEFS + defs + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + sh.fragmentShader]; };
 const VEG = { 'veg-rock': veg({ stone: true }), 'veg-cactus': veg({ rim: true }), 'veg-willow': veg({ flutter: true, hang: true, rim: true }), 'veg-plain': veg({}), 'veg-bark': veg({ bark: 1 }, '#define USE_MAP\n#define USE_BUMPMAP\n#define MAP_UV uv\n#define BUMPMAP_UV uv\n') };
+// dressed and mined stone (stoneDetail.js stonePatch): the ruins' blocks, the mines' rock
+const { stonePatch } = await import('../src/stoneDetail.js');
+const stoneMat = (defs) => { const m = stonePatch(new THREE.MeshLambertMaterial(), { lichen: 1, streak: .5 }); const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader }; m.onBeforeCompile(sh); return [DEFS + defs + 'in vec3 color;\n' + sh.vertexShader, DEFS + defs + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + sh.fragmentShader]; };
+const DRESSED = { 'stone-ruin': stoneMat(''), 'stone-instanced': stoneMat('#define USE_INSTANCING\nin mat4 instanceMatrix;\n') };
 const FOLIAGE = { foliage: [DEFS + 'in vec3 color;\n' + folV, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + folF2] };
 // the grass's own shader (grass.js needs a page to load, so its source is read as text)
 const { readFileSync } = await import('fs');
@@ -81,7 +85,7 @@ const WATER = { water: [DEFS + WATER_SHADERS.vert(), DEFS + WATER_SHADERS.frag()
 const { OCEAN_SHADERS } = await import('../src/ocean.js');
 const OCEAN = { ocean: [DEFS + OCEAN_SHADERS.vert, DEFS + OCEAN_SHADERS.patchWater(WATER_SHADERS.frag())], 'ocean-fullsky': [DEFS + OCEAN_SHADERS.vert, DEFS + '#define FULL_SKY\n' + OCEAN_SHADERS.patchWater(WATER_SHADERS.frag())] };
 const TERRAIN = { terrain: [DEFS + 'in vec3 color;\n' + tsh.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tsh.fragmentShader] };
-for (const [name, [v, f]] of Object.entries({ ...WATER, ...OCEAN, ...TERRAIN, ...STONES, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...PRECIP_SHADERS, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
+for (const [name, [v, f]] of Object.entries({ ...WATER, ...OCEAN, ...TERRAIN, ...STONES, ...DRESSED, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...PRECIP_SHADERS, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
   for (const [kind, src, pre] of [['vert', v, VP], ['frag', f, FP]]) {
     const file = `${DIR}/${name}.${kind}`;
     writeFileSync(file, pre + inc(src));

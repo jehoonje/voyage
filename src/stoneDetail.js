@@ -18,7 +18,7 @@ float st_n3(vec3 p){
 float st_fbm(vec3 p){ return st_n3(p) * .5 + st_n3(p * 2.07 + 5.3) * .3 + st_n3(p * 4.13 - 2.1) * .2; }
 // the surface's relief: broad lumps, and fine grain close by
 float st_relief(vec3 p, float near){ return st_fbm(p * 1.6) * .7 + st_n3(p * 9.) * .3 * near; }
-uniform float uWet;
+uniform float uWet, uLichen, uStreak; // (uLichen: how much lichen this stone grows; uStreak: dark rain-streaks down any steep face, as on old masonry)
 `;
 
 /** GLSL, in color_fragment: the stone's colour, from its painted colour (diffuseColor) */
@@ -45,10 +45,10 @@ export const STONE_COLOR = /* glsl */ `
   // lichen: round crusts on faces open to the sky, never in the cracks; grey-green mostly, some orange
   float lp = st_fbm(vWPos * .55 + 11.), lk = smoothstep(.56, .66, lp + st_n3(vWPos * 3.1) * .12 * near) * smoothstep(-.25, .45, up) * (1. - cav) * (1. - red * .7);
   vec3 lc = mix(vec3(.62, .66, .5), vec3(.8, .52, .22), smoothstep(.6, .75, st_n3(vWPos * .23 - 7.)));
-  c = mix(c, lc * (.75 + .3 * g), lk * .7 * mid);
+  c = mix(c, lc * (.75 + .3 * g), clamp(lk * .7 * uLichen, 0., .9) * mid);
   // desert varnish: dark streaks down the steep sunny faces of the red stone, where water ran for centuries
   float vs = smoothstep(.55, .8, st_n3(vec3((vWPos.x + vWPos.z) * 1.9, vWPos.y * .14, (vWPos.x - vWPos.z) * 1.9)));
-  c = mix(c, c * vec3(.42, .34, .3), vs * steep * red * .75 * mid);
+  c = mix(c, c * vec3(.42, .34, .3), vs * steep * max(red, uStreak) * .75 * mid);
   // rain darkens it
   c *= 1. - uWet * .32;
   diffuseColor.rgb = c;
@@ -67,3 +67,27 @@ export const STONE_BUMP = /* glsl */ `
     normal = normalize(normal - gv * k * .35);
   }
 }`;
+
+/** Put the stone's surface into any of three's Lambert materials (ruins, mines): onBeforeCompile for it. lichen: how
+ *  much lichen grows on it (0 underground); streak: dark rain-streaks down its steep faces (old dressed stone) */
+export function stonePatch(mat, { lichen = 1, streak = 0, wet = null } = {}) {
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r);
+    sh.uniforms.uLichen = { value: lichen }; sh.uniforms.uStreak = { value: streak }; sh.uniforms.uWet = wet || { value: 0 };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWN;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+  { vec4 wp4 = vec4(transformed, 1.); mat3 nm = mat3(modelMatrix);
+#ifdef USE_INSTANCING
+    wp4 = instanceMatrix * wp4; nm = nm * mat3(instanceMatrix);
+#endif
+    vWPos = (modelMatrix * wp4).xyz; vWN = normalize(nm * objectNormal); }`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWN;' + STONE_HEAD)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + STONE_COLOR)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + STONE_BUMP);
+  };
+  mat.customProgramCacheKey = () => 'stone|' + (prev ? prev.toString().length : 0);
+  return mat;
+}

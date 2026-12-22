@@ -63,7 +63,7 @@ ${bark ? BARK_COLOR : ''}
   } }`);
   if (bark) { sh.uniforms.uWet = ATMOS.wet; sh.uniforms.uMossK = { value: bark }; } // (the bark's own surface: barkDetail.js)
   if (stone) { // the rock's own grain, cracks, lichen and relief (stoneDetail.js)
-    sh.uniforms.uWet = ATMOS.wet;
+    sh.uniforms.uWet = ATMOS.wet; sh.uniforms.uLichen = { value: 1 }; sh.uniforms.uStreak = { value: 0 };
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + STONE_BUMP);
   }
   if (rim) { // (and the sun through the leaves: leafLight.js)
