@@ -4,27 +4,18 @@
 //   echoCall.js   you call down a valley, and see and hear it come back; old ruins answer
 //   whales.js     the sea that was here, and those who still swim in it
 //   pastSelf.js   the ways you walked, walked again
-//   saga.js       the people who found it out, and why they left: a page under each altar
-//   narrator.js   now and then, a line
+//   saga.js       the book of those who lived here: a riddle under each altar, and each leads to a treasure (treasures.js)
 //
 // main.js makes this once, updates it once a frame, and tells it when somebody calls and when an altar opens.
-import { sample, biome } from './world.js';
-import { nearestCamp } from './hubs.js';
+import { sample } from './world.js';
 import { sitesWithin } from './landmarks.js';
-import { cloudShade } from './airlight.js';
-import { latitude, ringHeight, echoHour } from './heavens.js';
+import { echoHour } from './heavens.js';
 import { createEchoCall, echoesAround } from './echoCall.js';
 import { createWhales, nightOf, podAt, whaleAt, COUNTRY } from './whales.js';
 import { createWalkers } from './pastSelf.js';
 import { createSaga, createPageView } from './saga.js';
-import { createNarrator } from './narrator.js';
 import { createHum, call } from './echoVoice.js';
 
-const DIRS = ['south', 'south-east', 'east', 'north-east', 'north', 'north-west', 'west', 'south-west'];
-/** which way (dx, dz) lies, in words (north is −z, east is +x) */
-export const dirWord = (dx, dz) => DIRS[((Math.round(Math.atan2(dx, dz) / (Math.PI / 4)) % 8) + 8) % 8];
-/** a distance as one would say it: to the ten, further off to the fifty */
-export const about = (d) => (d < 200 ? Math.max(10, Math.round(d / 10) * 10) : Math.round(d / 50) * 50);
 /** a voice of one's own: the pitch of a player's call, from their id */
 export const pitchOf = (id) => { let h = 7; for (const c of String(id || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return 0.84 + (h % 97) / 97 * 0.44; };
 
@@ -56,56 +47,29 @@ export function placeFor(kind, x, z, secs) {
 }
 
 /** tt: words; secs(): the world's seconds; time(): its time of day; busy(): something else has the screen;
- *  toast(k, t, x); myId(): who you are (your voice) */
-export function createEchoes({ scene, camera, P, progress, tt = (s) => s, secs, time, busy = () => false, toast = () => {}, myId = () => '' }) {
-  const saga = createSaga({ found: () => progress.ruinsFound() });
+ *  myId(): who you are (your voice); treasures: treasures.js (they answer a call too); place(id): the country a treasure lies in */
+export function createEchoes({ scene, camera, P, progress, tt = (s) => s, secs, time, busy = () => false, myId = () => '', treasures = null, place = () => '' }) {
+  const saga = createSaga({ found: () => progress.ruinsFound(), has: (id) => progress.finds.has(id), place, tt });
   const page = createPageView({ tt });
-  const narrator = createNarrator({ tt, busy: () => page.open || busy() });
   const hum = createHum();
   const later = []; // { t (s), f, calm }: things to come; calm: not while something else has the screen
   const soon = (t, f, calm = false) => later.push({ t, f, calm });
-  /** a note from the margins comes to light: said quietly, a while after what brought it */
-  const margin = (k) => { const m = saga.margin(k); if (m) soon(11, () => toast('The Book of the Listeners', tt(m.title), tt('It is in the Notes of your bag')), true); };
 
-  const cry = createEchoCall({
-    scene, camera, P,
-    foundRuin: (key) => !!(progress.hasRuin && progress.hasRuin(key)),
-    onEcho: (es) => {
-      if (answered) return; // (the stones' answer is the one worth a word)
-      if (!es.length) narrator.say('callNone');
-      else if (es.length === 1) narrator.say('callOne', { m: about(es[0].d) });
-      else narrator.say('callMany', { n: es.length, m: about(es[es.length - 1].d) });
-    },
-    onAnswer: (rs) => {
-      const r = rs.find((q) => !q.found) || rs[0]; answered = true;
-      narrator.say('stone', { dir: tt(dirWord(r.x - P.x, r.z - P.z)), m: about(r.d) });
-      margin('stone');
-    },
-  });
-  let answered = false;
-  const whales = createWhales({ scene, onSee: () => { narrator.say('whale'); margin('whale'); } });
-  const walkers = createWalkers({
-    scene, clock: () => secs() * 1000,
-    ruinNear: (x, z) => sitesWithin('ruin', x, z, 26)[0] || null,
-    onMeet: (kind) => { narrator.say(kind === 'you' ? 'self' : 'old'); if (kind === 'you') margin('self'); },
-    onTouch: () => narrator.say('touch'),
-  });
+  const cry = createEchoCall({ scene, camera, P, others: (x, z) => (treasures ? treasures.hear(x, z) : []) });
+  const whales = createWhales({ scene });
+  const walkers = createWalkers({ scene, clock: () => secs() * 1000, ruinNear: (x, z) => sitesWithin('ruin', x, z, 26)[0] || null });
 
-  // what is so, for the line under the walk
-  let walked = 0, still = 0, lx = P.x, lz = P.z, ring0 = null, farT = 0, far = 0, ringUp = 0;
-  const c = { b: '', t: 0, w: '', rainbow: 0, alt: 0, floor: 0, far: 0, walked: 0, ring: 0, still: 0, fire: false, day: 1, night: 0, hour: 0, sea: false, shadow: false };
   const heard = new Map(); // who called → when (ms): one voice can't fill the valley
-  let view = null; // { side(a), k }
+  let view = null; // side(a)
 
   return {
-    saga, page, narrator, whales, walkers, cry,
+    saga, page, whales, walkers, cry,
     /** you are reading a page */
     get reading() { return page.open; },
     /** you call out; false: the last one is still in the air. roofed: indoors, where it only rings in the room */
     call(roofed = false) {
       if (roofed) { call({ delay: 0.42, gain: 1.1, wet: 0.5, pitch: pitchOf(myId()) }); return true; }
       if (!cry.ready) return false;
-      answered = false;
       return cry.fire(P.x, P.y + 1.5, P.z, { mine: true, pitch: pitchOf(myId()) });
     },
     /** somebody else has called, from (x, y, z) */
@@ -118,11 +82,11 @@ export function createEchoes({ scene, camera, P, progress, tt = (s) => s, secs, 
     /** an altar has opened for the first time: the next page (once its light has gone) */
     altar() {
       const n = saga.count, p = saga.list()[n - 1];
-      if (p && p.n === n && progress.ruinsFound() <= n) soon(6.5, () => page.show(p), true);
+      if (p && progress.ruinsFound() <= n) soon(6.5, () => page.show(p), true);
     },
-    /** the pages and the margins you have, to read again */
+    /** the pages you have, to read again */
     show(i) { const p = saga.list()[i]; if (p) page.show(p); },
-    /** every frame, once the camera is set. s: { indoors, under (the sea), afoot, light (env.light), sky (the weather), floor, fire } */
+    /** every frame, once the camera is set. s: { indoors, under (the sea), afoot } */
     update(dt, now, s) {
       const t = time(), sec = secs(), k = s.indoors || s.under ? 0 : 1, hour = echoHour(t);
       for (let i = later.length - 1; i >= 0; i--) { const l = later[i]; if ((l.t -= dt) <= 0 && !(l.calm && (page.open || busy()))) { later.splice(i, 1); l.f(); } }
@@ -133,21 +97,6 @@ export function createEchoes({ scene, camera, P, progress, tt = (s) => s, secs, 
       walkers.update(dt, now, P.x, P.z, t, nightOf(sec), s.afoot && k > 0, k);
       hum.level(hour * (k ? 1 : 0.25));
 
-      const d = Math.hypot(P.x - lx, P.z - lz); lx = P.x; lz = P.z;
-      if (s.afoot && d < 3) walked += d;
-      still = d / Math.max(dt, 1e-3) < 0.15 ? still + dt : 0;
-      if ((farT -= dt) <= 0) {
-        farT = 2.5; const camp = nearestCamp(P.x, P.z); far = camp ? camp.d : 0;
-        const h = ringHeight(latitude(P.z)); if (ring0 === null) ring0 = h; ringUp = h - ring0;
-        if (ringUp < -4.5) margin('far');
-      }
-      if (k > 0) narrator.update(dt, () => {
-        const here = sample(P.x, P.z);
-        return Object.assign(c, {
-          b: biome(here), t, w: s.sky.name, rainbow: s.sky.rainbow || 0, alt: P.y, floor: s.floor, far, walked, ring: ringUp, still, fire: !!s.fire,
-          day: s.light.day, night: s.light.night, hour, sea: here.h < 0 || !!here.riv, shadow: cloudShade(P.x, P.y, P.z) > 0.6,
-        });
-      });
     },
     /** behind the title: the whales go over there too */
     drift(dt, now) { const t = time(); whales.update(dt, now, camera.position.x, camera.position.z, secs(), t, 1); },

@@ -107,6 +107,6 @@ vec3 ringOver(vec3 c, vec3 d, float day, float veil){
   vec3 glow = ice * ph * lit * (1. + play * 1.5) + vec3(.62, .17, .08) * red;
   // by day a pale arc in the blue; by night the brightest thing in the sky, and dark against the stars where shadowed
   c *= 1. - k * (1. - lit) * .55 * (1. - day);
-  return c + glow * k * mix(.5, .19, day);
+  return c + glow * k * mix(.5, .11, day);
 }
 `;

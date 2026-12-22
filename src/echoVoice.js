@@ -69,7 +69,7 @@ export function call(opts = {}) {
 /** a ruin's answer: a struck stone bell, its three notes the three marks on the altar. step 0..2 */
 export function bell(opts = {}) {
   return sfx.make((ctx, out) => {
-    const w = way(ctx, out, { gain: 0.9, wet: 0.7, long: 5, ...opts }), f0 = [293.7, 392, 523.3][opts.step || 0];
+    const w = way(ctx, out, { gain: 0.9, wet: 0.7, long: 5, ...opts }), f0 = [293.7, 392, 523.3, 1174.7, 1568][opts.step || 0];
     for (const [m, a, len] of [[1, 0.5, 3.4], [2.02, 0.22, 2.2], [2.76, 0.16, 1.5], [5.4, 0.07, 0.7], [0.5, 0.18, 4]]) {
       const o = ctx.createOscillator(), g = ctx.createGain(), t = w.t;
       o.frequency.value = f0 * m; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0008, t + len);

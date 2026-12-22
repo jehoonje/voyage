@@ -252,7 +252,9 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
   whale" by Connlan_Immure (https://sketchfab.com/3d-models/humpback-whale-idle-bd64878acb0844b2be796ee91855c69e),
   CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), taken from `sea-life.glb`. Changed: thinned, re-oriented,
   textures removed, drawn as light by our own shader (`tools/echo-whale.mjs`, `src/whales.js`).
-- The type of the story's lines and pages — **Gowun Batang** by Yang Heeryu (https://github.com/yangheeryu/Gowun-Batang),
+- `models/treasures.glb` — the twelve treasures and the places they hide in: made for this game, sculpted by script in
+  Blender (`tools/treasures.blend.py`), no outside source.
+- The type of the book's pages — **Gowun Batang** by Yang Heeryu (https://github.com/yangheeryu/Gowun-Batang),
   SIL Open Font License 1.1, unmodified, through `@fontsource/gowun-batang`.
 - Techniques, no code or files taken: the ring, the clouds, the air and the far land (`src/heavens.js`, `src/cloudSea.js`,
   `src/airlight.js`, `src/farland.js`) are our own; the clouds' noise packs two heights of a volume into one texture as

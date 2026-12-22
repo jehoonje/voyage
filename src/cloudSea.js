@@ -19,7 +19,7 @@ const TILES = 4; // the map is worked out in TILES × TILES pieces, one a frame
 const FRAG = /* glsl */ `
 precision highp float;
 uniform sampler2D uAirNoise; uniform vec4 uCloudA;
-uniform vec3 uSunD, uSunC, uSkyC, uGndC, uHazeC; uniform float uDeep, uCirrus, uSteps, uTime2;
+uniform vec3 uSunD, uSunC, uSkyC, uGndC, uHazeC; uniform float uDeep, uCirrus, uSteps, uTime2, uThick, uVeil;
 varying vec2 vUv;
 ${CLOUD_FIELD}
 float n3(vec3 p){ // (iq: two slices of a volume in one look)
@@ -69,9 +69,9 @@ void main(){
       if (ks < 1.) od += vapour(s, clamp(ks, 0., 1.), false) * st * .62;
       st *= 1.75;
     }
-    float ext = dn * .03, tau = od * .026;
+    float ext = dn * uThick, tau = od * uThick * .62;
     float beam = exp(-tau) + .42 * exp(-tau * .28) + .16 * exp(-tau * .08); // (once, a few times, many times scattered)
-    vec3 light = uSunC * beam * phase * 1.12 + mix(uGndC, uSkyC, clamp(k * 1.4, 0., 1.)) * (.4 + .6 * k);
+    vec3 light = uSunC * beam * phase * 1.12 + mix(uGndC, uSkyC, clamp(k * 1.4, 0., 1.)) * (.62 + .38 * k);
     float a = 1. - exp(-ext * small);
     col += T * a * light; T *= 1. - a; t += small;
   }
@@ -89,7 +89,7 @@ void main(){
   float far = 1. - exp(-pow(t0 / 6200., 1.6));
   col = mix(col, uHazeC * al, far * .75); 
   float gone = 1. - far * .55;
-  gl_FragColor = vec4(col * gone, al * gone);
+  gl_FragColor = vec4(col, al) * gone * uVeil;
 }`;
 
 /** where the map holds the sky in direction d (d.y ≥ 0) */
@@ -104,7 +104,7 @@ vec4 cloudsSoft(vec3 d){
 `;
 
 /** the cover (0..1, weather.js) as what is cut away from the field: less of it cut, more cloud */
-export const cloudCut = (cover) => 0.7 - 0.34 * Math.max(0, Math.min(1, cover)) ** 0.85;
+export const cloudCut = (cover) => 0.71 - 0.3 * Math.max(0, Math.min(1, cover)) ** 1.15 - 0.07 * Math.max(0, Math.min(1, (cover - 0.74) / 0.16)); // (rain comes from a sky mostly closed)
 
 export function createCloudSea(renderer, env) {
   const N = QUALITY === 'low' ? 256 : Q.shadowMap >= 2048 ? 640 : 448;
@@ -112,7 +112,7 @@ export function createCloudSea(renderer, env) {
   const U = {
     uAirNoise: { value: noiseTexture() }, uCloudA: AIR.uCloudA,
     uSunD: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uSkyC: { value: new THREE.Color() }, uGndC: { value: new THREE.Color() }, uHazeC: { value: new THREE.Color() },
-    uDeep: { value: 420 }, uCirrus: { value: 0.5 }, uSteps: { value: QUALITY === 'low' ? 12 : N >= 512 ? 28 : 20 }, uTime2: { value: 0 },
+    uDeep: { value: 420 }, uCirrus: { value: 0.5 }, uSteps: { value: QUALITY === 'low' ? 12 : N >= 512 ? 28 : 20 }, uTime2: { value: 0 }, uThick: { value: 0.012 }, uVeil: { value: 1 },
   };
   const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
@@ -122,7 +122,7 @@ export function createCloudSea(renderer, env) {
   quad.frustumCulled = false; scene.add(quad);
   const S = env.skyUniforms;
   let tile = 0, lastT = -1, lastCut = -1, drift = 0, lastNow = 0;
-  const DEEP = [300, 640];
+  const DEEP = [210, 520];
   S.uCloudMap.value = rt.texture;
 
   function draw(x, y, w, h) {
@@ -144,10 +144,12 @@ export function createCloudSea(renderer, env) {
       U.uTime2.value = drift;
       AIR.uCloudA.value.x = drift * 0.0062; AIR.uCloudA.value.y = drift * 0.0021;
       AIR.uCloudA.value.z = cut;
+      const storm = wx ? wx.storm : 0, heavy = Math.max(storm, Math.min(1, Math.max(0, cover - 0.6) / 0.4)); // (only rain clouds are thick and dark)
+      U.uThick.value = 0.011 + 0.016 * heavy; U.uVeil.value = 1 - (1 - S.uDay.value) * (0.5 - 0.35 * heavy); // (at night the stars and the ring show through)
       U.uDeep.value = DEEP[0] + (DEEP[1] - DEEP[0]) * cover;
       U.uCirrus.value = Math.max(0, 0.75 - cover * 0.6) * (1 - S.uGalaxy.value);
       U.uSunD.value.copy(S.uDir.value);
-      U.uSunC.value.copy(S.uCloudLit.value); U.uSkyC.value.copy(S.uCloudShade.value); U.uGndC.value.copy(S.uCloudShade.value).multiplyScalar(0.62); U.uHazeC.value.copy(S.uFogC.value);
+      U.uSunC.value.copy(S.uCloudLit.value); U.uSkyC.value.copy(S.uCloudShade.value); U.uGndC.value.copy(S.uCloudShade.value).multiplyScalar(0.86); U.uHazeC.value.copy(S.uFogC.value);
       // a jump in time, or the weather changed at once: the whole of it, now
       const t = env.time, jump = lastT < 0 || Math.abs(t - lastT) > 0.004 || Math.abs(cut - lastCut) > 0.02;
       lastT = t; lastCut = cut;

@@ -193,7 +193,7 @@ if (uWet > .02 && uUnder < .5 && vWP.y > .25) {
   float pud = smoothstep(.97, .992, vNy) * smoothstep(.98 - uWet * .42, 1.04 - uWet * .42, hollow + .28) * (1. - smoothstep(30., 90., vDist)) * (1. - uSnowfall);
   vec2 rp = vec2(sin(vWP.x * 9. + uTime * 5.) + sin(vWP.z * 13. - uTime * 6.3), cos(vWP.z * 11. + uTime * 5.7)) * .012;
   vec3 nw = normalize(mix(normal, up + (viewMatrix * vec4(rp.x, 0., rp.y, 0.)).xyz, pud));
-  float ndv = max(dot(nw, vv), 0.), fr = .02 + .98 * pow(1. - ndv, 5.);
+  float ndv = clamp(dot(nw, vv), 0., 1.), fr = .02 + .98 * pow(1. - ndv, 5.);
   vec3 rr = (vec4(reflect(-vv, nw), 0.) * viewMatrix).xyz; // (back to the world's own axes)
   vec3 sk = mix(uSkyHor, uSkyTop, pow(smoothstep(-.02, .65, abs(rr.y)), .75)) + uSkyHor * pow(max(dot(rr, uSkyDir), 0.), 40.) * 1.4;
   float shine = max(pud * (fr * .9 + .1), uWet * .3 * fr * (1. - uSnowfall));

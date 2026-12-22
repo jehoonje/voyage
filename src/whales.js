@@ -60,7 +60,7 @@ varying vec3 vN, vV, vP;
 float h(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 void main(){
   float d = length(vV); vec3 v = vV / d, n = normalize(vN);
-  float rim = pow(1. - abs(dot(n, v)), 2.2);
+  float rim = pow(max(1. - abs(dot(n, v)), 0.), 2.2);
   // the old sea's light still playing over its back
   vec2 q = vP.xz * vec2(16., 22.) + vP.y * 7. + uSeed;
   float cs = abs(sin(q.x + sin(q.y * .8 + uT * .7) * 1.7) + sin(q.y * 1.1 + sin(q.x * .9 - uT * .6) * 1.6));

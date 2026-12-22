@@ -2148,17 +2148,8 @@ body.nt-sized #pickup{scale:var(--nt);transform-origin:0 100%}
 .mustUpdate button.quiet{background:rgba(255,255,255,.12);color:#fff}
 .mustUpdate button:active{filter:brightness(.92)}
 
-/* ---------- the story (narrator.js, saga.js): a book's type, and nothing round it ---------- */
+/* ---------- the Book of the Listeners (saga.js): a book's type, and nothing round it ---------- */
 :root{--book:"Gowun Batang","Nanum Myeongjo","AppleMyungjo","Noto Serif KR",Georgia,serif}
-#narr{position:fixed;z-index:4;left:50%;bottom:calc(96px + var(--sb));margin:0;box-sizing:border-box;width:max-content;max-width:min(34em,56vw);
-  transform:translate(-50%,6px);pointer-events:none;opacity:0;transition:opacity 1.3s ease,transform 1.6s ease;
-  font:400 17px/1.75 var(--book);letter-spacing:.005em;text-align:center;text-wrap:balance;color:#fdf8ee;
-  text-shadow:0 0 1px rgba(8,10,16,.9),0 1px 3px rgba(8,10,16,.75),0 0 18px rgba(8,10,16,.6),0 0 40px rgba(8,10,16,.35)}
-#narr.on{opacity:1;transform:translate(-50%,0)}
-@media (max-width:699px) and (orientation:portrait){#narr{bottom:auto;top:max(31vh,calc(264px + var(--st)));max-width:78vw;font-size:16.5px;line-height:1.75}} /* (held upright: up in the sky, clear of the buttons) */
-@media (max-height:480px){#narr{bottom:calc(78px + var(--sb));max-width:46vw;font-size:15px;line-height:1.6}}
-/* it steps back for anything that has the screen */
-body.touring #narr,body.map-open #narr,body.fight #narr,body:has(.screen:not([hidden]),.sheet:not([hidden]),.menu:not([hidden]),#page:not([hidden]),#toast.on) #narr{opacity:0;transition-duration:.35s}
 /* a page: words cut in a slab under an altar */
 #page{position:fixed;inset:0;z-index:60;display:grid;place-items:center;box-sizing:border-box;overflow:auto;
   padding:calc(20px + var(--st)) calc(18px + var(--sr)) calc(20px + var(--sb)) calc(18px + var(--sl));
@@ -2179,11 +2170,11 @@ body:has(#page:not([hidden])) .hud{visibility:hidden}
 .pg-text p{margin:0 0 1.15em;font-size:clamp(15.5px,4.2vw,17px);line-height:1.95;text-align:left;text-wrap:pretty;word-break:keep-all;opacity:0}
 #page.on .pg-text p{animation:pg-read 1.5s ease forwards}
 @keyframes pg-read{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
-.pg-close{min-height:46px;min-width:120px;margin:4px 0 0;padding:0 20px;border:0;border-top:1px solid rgba(236,226,204,.18);background:none;color:rgba(246,236,212,.85);font:400 15px/1 var(--book);cursor:pointer}
+.pg-hint{margin:2px 0 18px;padding-top:14px;border-top:1px solid rgba(236,226,204,.14);font-size:13px;line-height:1.6;color:rgba(236,226,204,.6)}
+#page.done .pg-hint{color:#e9cf9b;font-size:15px}
+.note-row.done b::after{content:" ✓";color:#3fae8f}
+.pg-close{min-height:46px;min-width:120px;margin:4px 0 0;padding:0 20px;border:0;background:none;color:rgba(246,236,212,.85);font:400 15px/1 var(--book);cursor:pointer}
 .pg-close:focus-visible{outline:2px solid #e9cf9b;outline-offset:2px}
-#page.margin .pg-leaf{border-radius:4px;padding-top:34px;background:linear-gradient(#efe6d0,#e2d6ba);color:#3b352a;box-shadow:0 24px 60px rgba(0,0,0,.5)}
-#page.margin .pg-ring{display:none}
-#page.margin .pg-n{color:rgba(59,53,42,.6)}#page.margin h2{color:#4a4233;font-size:17px;margin-bottom:12px}#page.margin .pg-close{color:#4a4233;border-top-color:rgba(59,53,42,.2)}
 #pagesCount:empty{display:none}#pagesList:not(:empty)+.slots{margin-top:16px}
 @media (max-height:520px){.pg-leaf{width:min(40em,100%);padding-top:52px;padding-bottom:12px}.pg-ring{width:120px;margin-left:-60px;top:14px}.pg-leaf h2{margin-bottom:10px}.pg-text p{line-height:1.75;margin-bottom:.8em}}
-@media (prefers-reduced-motion:reduce){#narr,#page{transition:none}#page.on .pg-ring path,#page.on .pg-text p{animation:none;opacity:1;stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){#page{transition:none}#page.on .pg-ring path,#page.on .pg-text p{animation:none;opacity:1;stroke-dashoffset:0}}

@@ -74,8 +74,11 @@ float bayer4(vec2 p){
   float m2b = b == 0. ? 0. : b == 1. ? 2. : b == 2. ? 3. : 1.;
   return (m2a * 4. + m2b) / 16.;
 }
+// no number at all (a slip in some shader, which the filter would spread over nine pixels): take what lies beside it
+bool lost(vec3 c){ float s = dot(c, vec3(1.)); return !(s > -1e4 && s < 1e5); }
 void main(){
   vec3 c = texture2D(tDiffuse, vUv).rgb;
+  if (lost(c)) { c = vec3(0.); float n = 0.; for (int i = 0; i < 4; i++) { vec2 o = (i < 2 ? vec2(float(i) * 2. - 1., 0.) : vec2(0., float(i) * 2. - 5.)) * 2.6; vec3 q = texture2D(tDiffuse, vUv + o * uTexel).rgb; if (!lost(q)) { c += q; n += 1.; } } c /= max(n, 1.); }
   if (uUnder > .5) c = underSea(c);
   else c += uShaftC * texture2D(tShaft, vUv).r * uShaft;
   c = mix(c, texture2D(tBloom, vUv).rgb, uBloom); // (light spills: it is taken from the bright as it is given round them)
@@ -102,7 +105,7 @@ void main(){
 
   // vignette
   vec2 q = vUv - .5;
-  c *= 1. - dot(q, q) * .6;
+  c *= 1. - dot(q, q) * .42;
 
   // texture: ordered dither into a reduced palette, plus soft moving grain. Not in an aurora's light: its soft
   // green-teal glow would break into dots; there the palette is fine enough not to band, and the grain light
@@ -119,7 +122,7 @@ void main(){
 
 const DOWN = /* glsl */ `
 uniform sampler2D tDiffuse; uniform vec2 uTexel; uniform float uFirst; varying vec2 vUv;
-vec3 at(float x, float y){ return texture2D(tDiffuse, vUv + vec2(x, y) * uTexel).rgb; }
+vec3 at(float x, float y){ vec3 c = texture2D(tDiffuse, vUv + vec2(x, y) * uTexel).rgb; float s = dot(c, vec3(1.)); return s > -1e4 && s < 1e5 ? c : vec3(0.); }
 float w(vec3 c){ return 1. / (1. + max(c.r, max(c.g, c.b))); } // (a single blazing pixel must not flicker the whole halo)
 void main(){
   vec3 a = at(-1., -1.), b = at(1., -1.), c = at(-1., 1.), d = at(1., 1.), e = at(0., 0.);
@@ -140,10 +143,13 @@ void main(){
 }`;
 // the open sky near the sun: how bright it is there
 const SHAFT_MASK = /* glsl */ `
-uniform sampler2D tDiffuse; uniform vec2 uSun; uniform float uAspect; varying vec2 vUv;
+uniform sampler2D tDiffuse; uniform vec2 uSun, uSoft; uniform float uAspect; varying vec2 vUv;
 void main(){
-  vec4 c = texture2D(tDiffuse, vUv);
-  float open = 1. - c.a, d = length((vUv - uSun) * vec2(uAspect, 1.));
+  // (seen soft: a hard edge here would be drawn out into a hard-edged bar across the whole sky; and nothing at the
+  // picture's own rim, or it would be smeared on beyond it for a sun out of view)
+  vec4 c = vec4(0.); for (int i = 0; i < 9; i++) c += texture2D(tDiffuse, vUv + (vec2(float(i - i / 3 * 3), float(i / 3)) - 1.) * uSoft) / 9.;
+  vec2 rim = smoothstep(vec2(0.), vec2(.14), vUv) * smoothstep(vec2(0.), vec2(.14), 1. - vUv);
+  float open = (1. - clamp(c.a, 0., 1.)) * rim.x * rim.y, d = length((vUv - uSun) * vec2(uAspect, 1.));
   float lum = dot(min(c.rgb, vec3(1.4)), vec3(.35, .5, .15));
   gl_FragColor = vec4(vec3(open * smoothstep(.25, 1., lum) * exp(-d * d * 3.2)), 1.);
 }`;
@@ -216,7 +222,7 @@ export function createPost(renderer, { plain = false } = {}) {
   let eyeAt = 0, lastEye = 0;
   const pass = (frag, u) => new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: null }, tBase: { value: null }, uTexel: { value: new THREE.Vector2() }, ...u }, vertexShader: VERT, fragmentShader: frag, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
   const M = {
-    down: pass(DOWN, { uFirst: { value: 0 } }), up: pass(UP, { uMix: { value: 0.6 } }), mask: pass(SHAFT_MASK, { uSun: { value: new THREE.Vector2() }, uAspect: { value: 1 } }),
+    down: pass(DOWN, { uFirst: { value: 0 } }), up: pass(UP, { uMix: { value: 0.6 } }), mask: pass(SHAFT_MASK, { uSun: { value: new THREE.Vector2() }, uSoft: { value: new THREE.Vector2() }, uAspect: { value: 1 } }),
     blur: pass(SHAFT_BLUR, { uSun: { value: new THREE.Vector2() }, uReach: { value: 0.6 } }), eye: pass(EYE, { uK: { value: 1 }, uNight: { value: 0 } }),
   };
   const fsScene = new THREE.Scene(), fsQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), M.down);
@@ -250,7 +256,7 @@ export function createPost(renderer, { plain = false } = {}) {
         const out = Math.max(Math.abs(sx), Math.abs(sy));
         k = Math.max(0, 1 - Math.max(0, out - 0.8) / 1.1) * Math.min(1, (-sunV.z - 0.12) * 4);
         if (k > 0.01) {
-          M.mask.uniforms.uSun.value.set(sx * 0.5 + 0.5, sy * 0.5 + 0.5); M.blur.uniforms.uSun.value.copy(M.mask.uniforms.uSun.value); M.mask.uniforms.uAspect.value = camera.aspect;
+          M.mask.uniforms.uSun.value.set(sx * 0.5 + 0.5, sy * 0.5 + 0.5); M.blur.uniforms.uSun.value.copy(M.mask.uniforms.uSun.value); M.mask.uniforms.uAspect.value = camera.aspect; M.mask.uniforms.uSoft.value.set(0.011 / camera.aspect, 0.011);
           run(M.mask, rt, shaftA);
           M.blur.uniforms.uReach.value = 0.75; run(M.blur, shaftA, shaftB);
           M.blur.uniforms.uReach.value = 0.75 / 8; run(M.blur, shaftB, shaftA);
@@ -259,7 +265,7 @@ export function createPost(renderer, { plain = false } = {}) {
       }
     }
     const day = 1 - night, low = 1 - Math.min(1, Math.max(0, sky ? sky.uDir.value.y : 1) / 0.75); // (a low sun shines through the most air)
-    uniforms.uShaft.value = k * (sky ? (0.2 + 0.42 * low) * (day * 0.85 + 0.15) * (1 - sky.uCover.value * 0.55) : 0);
+    uniforms.uShaft.value = k * (sky ? (0.1 + 0.42 * low) * (day * 0.85 + 0.15) * (1 - sky.uCover.value * 0.55) : 0);
     if (sky) uniforms.uShaftC.value.copy(sky.uHalo.value);
   }
 

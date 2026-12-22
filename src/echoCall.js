@@ -54,21 +54,20 @@ export function echoesAround(x, y, z, land = (px, pz) => sample(px, pz).h) {
   return out.filter((e) => loud(e) > top * 0.34).sort((p, q) => loud(q) - loud(p)).slice(0, 4).sort((p, q) => p.d - q.d);
 }
 
-const LIGHT_VS = `varying vec2 vUv; varying float vD; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(0., position.y, 0., 1.); mv.x += position.x * (1. + -mv.z * .012); vD = -mv.z; gl_Position = projectionMatrix * mv; }`;
+const LIGHT_VS = `varying vec2 vUv; varying float vD; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(0., position.y, 0., 1.); mv.x += position.x * length(modelMatrix[0].xyz) * (1. + -mv.z * .012); vD = -mv.z; gl_Position = projectionMatrix * mv; }`;
 const LIGHT_FS = `uniform float uA, uT; varying vec2 vUv; varying float vD;
 void main(){ float x = abs(vUv.x - .5) * 2.; float a = (exp(-x * x * 14.) + .4 * exp(-x * x * 90.)) * smoothstep(1., .15, vUv.y) * smoothstep(0., .04, vUv.y);
   a *= .8 + .2 * sin(vUv.y * 60. - uT * 5.); gl_FragColor = vec4(vec3(1., .84, .58) * a * uA * exp(-vD / 900.), 1.); }`;
 
-export function createEchoCall({ scene, camera, P, onAnswer = () => {}, onEcho = () => {}, foundRuin = () => false }) {
+export function createEchoCall({ scene, camera, P, others = () => [] }) {
   let last = -1e9;
   const waves = [null, null]; // the call, and the strongest echo of it: { x, y, z, t0, power, reach }
   const col = [new THREE.Color(1, 0.8, 0.54), new THREE.Color(0.66, 0.86, 1)], v = new THREE.Vector3();
   const lights = [], geo = new THREE.PlaneGeometry(2.6, 90); geo.translate(0, 45, 0);
-  const later = []; // { at (ms), f }
 
-  function light(x, z, at) {
+  function light(x, z, at, thin = 1) {
     const mat = new THREE.ShaderMaterial({ uniforms: { uA: { value: 0 }, uT: { value: 0 } }, vertexShader: LIGHT_VS, fragmentShader: LIGHT_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide });
-    const m = new THREE.Mesh(geo, mat); m.position.set(x, sample(x, z).h - 1, z); m.frustumCulled = false; m.renderOrder = 903; scene.add(m);
+    const m = new THREE.Mesh(geo, mat); m.position.set(x, sample(x, z).h - 1, z); m.scale.set(thin, thin, 1); m.frustumCulled = false; m.renderOrder = 903; scene.add(m);
     lights.push({ m, at });
   }
   /** the way (−1 left … 1 right) of a direction in the world, as the camera looks now */
@@ -96,7 +95,6 @@ export function createEchoCall({ scene, camera, P, onAnswer = () => {}, onEcho =
         const bx = x + Math.sin(best.a) * best.d, bz = z + Math.cos(best.a) * best.d;
         waves[1] = { x: bx, y: sample(bx, bz).h, z: bz, t0: waves[0].t0 + (best.d / SOUND_SPEED) * 1000, power: 0.42 * best.k, reach: best.d * 1.25, c: col[1] };
       } else waves[1] = null;
-      later.push({ at: now + 1000 * (lead + (es.length ? (2 * es[es.length - 1].d) / SOUND_SPEED : 0) + 1.6), f: () => onEcho(es) });
       // the ruins
       const rs = sitesWithin('ruin', x, z, RUIN_REACH).map((r) => ({ r, d: Math.hypot(r.x - x, r.z - z) })).filter((q) => q.d > 30).sort((p, q) => p.d - q.d).slice(0, 3);
       rs.forEach(({ r, d }, i) => {
@@ -104,13 +102,17 @@ export function createEchoCall({ scene, camera, P, onAnswer = () => {}, onEcho =
         bell({ delay: t, gain: 1.1 * w.gain + 0.12, cut: w.cut, pan: side(a), step: i });
         light(r.x, r.z, now + t * 1000);
       });
-      if (rs.length) later.push({ at: now + 1000 * (lead + (2 * rs[0].d) / SOUND_SPEED + 1.2), f: () => onAnswer(rs.map(({ r, d }) => ({ x: r.x, z: r.z, d, found: foundRuin(r.key) }))) });
+      // and a treasure still hidden hereabouts: a small high bell, after all the rest (treasures.js)
+      others(x, z).slice(0, 2).forEach((q, i) => {
+        const t = lead + (2 * q.d) / SOUND_SPEED + 1.5 + i * 0.5, w = carried(q.d), pan = side(Math.atan2(q.x - x, q.z - z));
+        bell({ delay: t, gain: 0.7 * w.gain + 0.12, pan, step: 3 }); bell({ delay: t + 0.22, gain: 0.5 * w.gain + 0.08, pan, step: 4 });
+        light(q.x, q.z, now + t * 1000, 0.34);
+      });
       return true;
     },
     /** call every frame, after the camera is set */
     update() {
       const now = performance.now();
-      for (let i = later.length - 1; i >= 0; i--) if (now >= later[i].at) { const f = later[i].f; later.splice(i, 1); f(); }
       waves.forEach((w, i) => {
         const V = AIR[i ? 'uPulseV2' : 'uPulseV'].value, C = AIR[i ? 'uPulseC2' : 'uPulseC'].value;
         const r = w ? ((now - w.t0) / 1000) * SOUND_SPEED : -1;

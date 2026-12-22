@@ -10,30 +10,40 @@
 //   · tiles on a fixed grid, so a far ridge never changes shape as you walk (a point is always asked at the same
 //     place): 24 m between corners out to ~900 m, 64 m to ~3.4 km
 //   · worked out a little at a time, nearest first (a millisecond or so a frame), and kept while they are in reach
-//   · woods are lifted to the height of their crowns and mottled, seas laid flat and given the sky to mirror
+//   · woods are lifted to the height of their crowns and mottled, seas laid flat and given the sky to mirror; next to
+//     the real ground all of it lies down again, a little under that ground's edge, so nobody looks in beneath it
 //   · it steps back where the real ground stands, square by square (so where that is still being made, coming over a
 //     ridge at speed, there is land and not a hole), and the coarse sheet where the finer one is
 import * as THREE from 'three';
 import { sample, biome, groundColor } from './world.js';
 import { hash2 } from './noise.js';
+import { fallsFrame, fallsWorld, rimEdge, cliffW } from './wonders.js';
 import { AIR_GLSL, AIR, CLOUD_FIELD } from './airlight.js';
 import { CLOUD_LOOKUP } from './cloudSea.js';
-import { CHUNK } from './reach.js';
+import { CHUNK, CHUNK_RADIUS } from './reach.js';
 import { QUALITY } from './quality.js';
 
 const LOW = QUALITY === 'low';
 /** the two sheets: m between corners, corners to a tile's side, how far they reach (m), how much lower they lie than the ground */
-export const SHEETS = [{ step: 24, n: 16, reach: LOW ? 640 : 960, sink: 0.7 }, { step: 64, n: 24, reach: LOW ? 2100 : 3500, sink: 3 }];
+export const SHEETS = [{ step: 24, n: 16, reach: LOW ? 640 : 960, sink: 0.7, shave: 0.5 }, { step: 64, n: 24, reach: LOW ? 2100 : 3500, sink: 3 }];
 /** how high the crowns stand over the ground, and their colour from afar */
 const WOOD = { forest: [7, 0.25, 0.37, 0.16], jungle: [9, 0.2, 0.36, 0.14], swamp: [4, 0.27, 0.31, 0.16] };
 
+/** m: as far as the real ground can reach from you, and a corner more. Up to there the far land lies down (aLift); by
+ *  twice that it stands at its height */
+export const NEAR = Math.round((CHUNK_RADIUS + 1.5) * CHUNK);
+const SAG = 1.8; // m: how far under the real ground's edge
+
 const VERT = /* glsl */ `
+attribute float aLift; // m: how far it comes down next to the real ground
 attribute vec4 aLand; // rgb: the ground's colour; a: 1 sea, .5 wood, 0 open
 varying vec3 vW, vN; varying vec4 vL; varying float vSh;
 uniform vec4 uCloudA, uCloudB; uniform sampler2D uAirNoise;
 ${CLOUD_FIELD}
 void main(){
   vec4 wp = modelMatrix * vec4(position, 1.);
+  vec2 off = abs(wp.xz - cameraPosition.xz);
+  wp.y -= aLift * (1. - smoothstep(${NEAR}., ${NEAR * 2}., max(off.x, off.y)));
   vW = wp.xyz; vN = normal; vL = aLand;
   vSh = 1. - uCloudA.w * smoothstep(0., .13, cloudField(wp.xz + uCloudB.xy * (uCloudB.z - wp.y)) - uCloudA.z - .02);
   gl_Position = projectionMatrix * viewMatrix * wp;
@@ -51,7 +61,7 @@ void main(){
   if (texelFetch(tReady, ch & 15, 0).r > .5 && all(lessThan(abs(vW.xz - cameraPosition.xz), vec2(${CHUNK * 7}.)))) discard; // the ground itself is
   vec3 v = vW - cameraPosition; float d = length(v); v /= d;
   vec3 n = normalize(vN), col;
-  float sea = smoothstep(.75, .95, vL.a), wood = (1. - smoothstep(.2, .3, abs(vL.a - .5))) * (1. - sea);
+  float sea = smoothstep(.75, .95, vL.a) * (1. - smoothstep(.3, 1.4, vW.y)), wood = (1. - smoothstep(.2, .3, abs(vL.a - .5))) * (1. - sea);
   float fine = 1. - smoothstep(500., 1800., d);
   // crowns: lumps of light and dark a tree or so across, each lit on its sunny side
   float a = tn(vW.xz * .13), b = tn(vW.xz * .13 + uLDir.xz * .35), m = tn(vW.xz * .021);
@@ -81,20 +91,35 @@ void main(){
   gl_FragColor = vec4(col, 1.);
 }`;
 
+/** by the great falls' cliffs (a drop of thirty metres in a few): a sheet this coarse would lay a ramp of land out in
+ *  front of the rock and the falling water. So its corners up on the top, within r metres of the edge, are let down to
+ *  the height of the foot below them: the climb is then behind the cliff's own face (wondersView.js), out of sight.
+ *  The height of the foot there, or Infinity: no cliff here */
+export function behindCliff(x, z, r) {
+  const [s, t] = fallsFrame(x, z);
+  if (s < -95 || s > 20 || Math.abs(t) > 330) return Infinity;
+  const e = rimEdge(t), cw = cliffW(t);
+  if (s > e + cw || s < e - r) return Infinity;
+  const [fx, fz] = fallsWorld(e + cw * 1.15 + 1, t);
+  return sample(fx, fz).h - 0.3;
+}
+
 /** one tile of a sheet, as a generator: a few corners at a time (yields so the caller can stop between them) */
 export function* tileOf(sheet, ti, tj) {
-  const { step, n, sink } = sheet, N = n + 3, W = n + 1; // (a corner more all round, for the slopes at its edges)
-  const x0 = ti * n * step, z0 = tj * n * step, h = new Float32Array(N * N), land = new Float32Array(W * W * 4), c = [0, 0, 0];
+  const { step, n, sink, shave = 0 } = sheet, N = n + 3, W = n + 1; // (a corner more all round, for the slopes at its edges)
+  const x0 = ti * n * step, z0 = tj * n * step, h = new Float32Array(N * N), land = new Float32Array(W * W * 4), lift = new Float32Array(W * W), c = [0, 0, 0];
   let hi = -Infinity;
   for (let j = 0; j < N; j++) {
     for (let i = 0; i < N; i++) {
       const x = x0 + (i - 1) * step, z = z0 + (j - 1) * step, s = sample(x, z), b = biome(s), wd = WOOD[b];
       const sea = s.h < 0.1 && !s.salt;
-      const y = sea ? -0.4 : s.h + (wd ? wd[0] * (0.75 + 0.5 * hash2(x, z)) - sink : -sink);
+      let y = sea ? -0.4 : s.h - sink, up = sea ? 0 : SAG;
+      const foot = behindCliff(x, z, step * 1.5);
+      if (foot < s.h - 3) { y = Math.min(y, Math.max(-1.5, foot)); up = 0; } else if (wd && !sea) { const t = wd[0] * (0.75 + 0.5 * hash2(x, z)); y += t; up += t; }
       h[j * N + i] = y; if (y > hi) hi = y;
       if (i > 0 && j > 0 && i <= W && j <= W) {
-        const k = ((j - 1) * W + i - 1) * 4;
-        if (sea) { land[k] = 0.05; land[k + 1] = 0.3; land[k + 2] = 0.36; land[k + 3] = 1; }
+        const k = ((j - 1) * W + i - 1) * 4; lift[k / 4] = up;
+        if (sea) land[k + 3] = 1; // (its colour: the shore's, below)
         else {
           groundColor(s, x, z, c);
           for (let q = 0; q < 3; q++) land[k + q] = wd ? c[q] * 0.25 + wd[q + 1] * 0.8 : c[q] * 0.92;
@@ -104,14 +129,24 @@ export function* tileOf(sheet, ti, tj) {
     }
     yield;
   }
+  // between a corner in the water and one up on the bank lies bank, not water standing on end: the corner in the water
+  // has the colour of the land beside it (the water itself is the shader's)
+  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+    const k = (j * W + i) * 4; if (land[k + 3] !== 1) continue;
+    let m = 0, a = 0, b = 0, d = 0;
+    for (let v = Math.max(0, j - 1); v <= Math.min(W - 1, j + 1); v++) for (let u = Math.max(0, i - 1); u <= Math.min(W - 1, i + 1); u++) { const q = (v * W + u) * 4; if (land[q + 3] !== 1) { m++; a += land[q]; b += land[q + 1]; d += land[q + 2]; } }
+    land[k] = m ? a / m : 0.6; land[k + 1] = m ? b / m : 0.56; land[k + 2] = m ? d / m : 0.42;
+  }
   const pos = new Float32Array(W * W * 3), nrm = new Float32Array(W * W * 3);
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
     const k = (j * W + i) * 3, q = (j + 1) * N + i + 1;
-    pos[k] = i * step; pos[k + 1] = h[q]; pos[k + 2] = j * step;
+    // (a single corner standing up out of all those round it would be a spike here, where the land has a round bank: let half down)
+    const round = (h[q - 1] + h[q + 1] + h[q - N] + h[q + N]) / 4, up = shave && land[(j * W + i) * 4 + 3] !== 1 ? Math.min(4, Math.max(0, h[q] - round) * shave) : 0;
+    pos[k] = i * step; pos[k + 1] = h[q] - up; pos[k + 2] = j * step;
     const nx = h[q - 1] - h[q + 1], nz = h[q - N] - h[q + N], l = Math.hypot(nx, 2 * step, nz);
     nrm[k] = nx / l; nrm[k + 1] = 2 * step / l; nrm[k + 2] = nz / l;
   }
-  return { x0, z0, pos, nrm, land, hi };
+  return { x0, z0, pos, nrm, land, lift, hi };
 }
 
 const INDEX = new Map();
@@ -129,10 +164,10 @@ export function createFarland(scene, env, world) {
   const ready = new Uint8Array(256), tReady = new THREE.DataTexture(ready, 16, 16, THREE.RedFormat, THREE.UnsignedByteType); tReady.needsUpdate = true;
   let readySig = -1, readyT = 0;
   function markReady() {
-    let sig = world.chunks.size; for (const c of world.chunks.values()) if (!c.ahead) sig = (Math.imul(sig, 31) + c.cx * 7919 + c.cz) | 0;
+    let sig = world.chunks.size; for (const c of world.chunks.values()) if (!c.ahead && !c.cut) sig = (Math.imul(sig, 31) + c.cx * 7919 + c.cz) | 0;
     if (sig === readySig) return;
     readySig = sig; ready.fill(0);
-    for (const c of world.chunks.values()) if (!c.ahead) ready[(c.cz & 15) * 16 + (c.cx & 15)] = 255;
+    for (const c of world.chunks.values()) if (!c.ahead && !c.cut) ready[(c.cz & 15) * 16 + (c.cx & 15)] = 255;
     tReady.needsUpdate = true;
   }
   const shared = {
@@ -143,7 +178,7 @@ export function createFarland(scene, env, world) {
   };
   const sheets = SHEETS.map((sh) => {
     const inner = { value: new THREE.Vector4() };
-    const mat = new THREE.ShaderMaterial({ uniforms: { ...shared, uInner: inner }, vertexShader: VERT, fragmentShader: FRAG });
+    const mat = new THREE.ShaderMaterial({ uniforms: { ...shared, uInner: inner }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide }); // (its underside too: where a hollow lets you look in under it, there is ground and not the sky)
     return { ...sh, size: sh.step * sh.n, inner, mat, tiles: new Map(), at: null };
   });
   let job = null, want = [], budget = 1.1, on = true;
@@ -165,7 +200,7 @@ export function createFarland(scene, env, world) {
     const { sh, ti, tj } = q, key = ti + ',' + tj;
     if (sh.tiles.has(key)) return;
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(r.pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(r.nrm, 3)); geo.setAttribute('aLand', new THREE.BufferAttribute(r.land, 4));
+    geo.setAttribute('position', new THREE.BufferAttribute(r.pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(r.nrm, 3)); geo.setAttribute('aLand', new THREE.BufferAttribute(r.land, 4)); geo.setAttribute('aLift', new THREE.BufferAttribute(r.lift, 1));
     geo.setIndex(indexOf(sh.n));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(sh.size / 2, r.hi / 2, sh.size / 2), sh.size * 0.72 + Math.max(0, r.hi));
     const mesh = new THREE.Mesh(geo, sh.mat);

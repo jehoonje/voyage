@@ -52,7 +52,7 @@ export function vegShader(mat, { flutter = false, rim = false, hang = false, sno
     if (rim) {
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float uRim;')
-        .replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * uRim * pow(1. - abs(dot(normal, geometryViewDir)), 2.);
+        .replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * uRim * pow(max(1. - abs(dot(normal, geometryViewDir)), 0.), 2.);
 #include <opaque_fragment>`);
     }
   };

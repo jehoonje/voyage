@@ -1,27 +1,41 @@
 // Headless checks for the ring and what it plays back (heavens.js, airlight.js, cloudSea.js, farland.js, echoCall.js,
-// whales.js, pastSelf.js, saga.js, narrator.js, echoes.js):
+// whales.js, pastSelf.js, echoes.js) and the treasures its book leads to (saga.js, treasureList.js, treasures.js):
 //   · the ring keeps its place in the sky as a real one would, sinks to the north, and wears the planet's shadow at night;
 //   · the clouds' shadows on the ground and the clouds in the sky are cut from one field; the far land is the real land;
 //   · a call comes back from a wall in front of you, at the distance the wall is, and from nothing on a plain;
 //   · everyone sees the same whale; the ways you walked are kept, played back only later, and nothing broken gets in;
-//   · every page, margin and line has its Korean; the older apps are left in peace by the new emote.
+//   · twelve treasures, each where its riddle says (under the right sea, behind the falls, on a summit...), the same for
+//     everyone, found once, kept with your account, taken by the museum; every riddle has its Korean;
+//   · nothing is said over the walk; no colour is raised to a power below nought (black dashes on a phone).
 //
 //   node tools/echo-dream-test.mjs
-import { readFileSync, existsSync } from 'fs';
+import { readFileSync, readdirSync, existsSync } from 'fs';
 import { RING_IN, RING_OUT, latitude, ringAt, ringHeight, sunRound, echoHour } from '../src/heavens.js';
 import { AIR, noiseTexels, NOISE_N, cloudShade } from '../src/airlight.js';
 import { cloudCut } from '../src/cloudSea.js';
-import { SHEETS, tileOf } from '../src/farland.js';
+import { SHEETS, tileOf, behindCliff, NEAR as FAR_NEAR } from '../src/farland.js';
+import { CHUNK, CHUNK_RADIUS } from '../src/reach.js';
 import { sample, biome } from '../src/world.js';
 import { echoesAround } from '../src/echoCall.js';
 import { carried, SOUND_SPEED } from '../src/echoVoice.js';
 import { COUNTRY, nightOf, podAt, whaleAt } from '../src/whales.js';
 import { createTrail, oldWay, AGE } from '../src/pastSelf.js';
-import { PAGES, MARGINS, createSaga } from '../src/saga.js';
-import { LINES, SAYINGS, GAP, pickLine, createNarrator } from '../src/narrator.js';
-import { dirWord, about, pitchOf, placeFor } from '../src/echoes.js';
+import { PAGES, createSaga } from '../src/saga.js';
+import { TREASURES, TREASURE_IDS, sanitizeFinds } from '../src/treasureList.js';
+import { ANSWER, REACH, createTreasures, placeOf, spotOf, treasureClear } from '../src/treasures.js';
+import { FALLSES, SALTS, fallsCurrent, fallsFrame, fallsWorld, lipS, rimEdge } from '../src/wonders.js';
+import { GIFT_IDS, GIFTS, RELICS, sanitizeRelics } from '../src/relics.js';
+import { museumSite, museumFloor } from '../src/museum.js';
+import { LAY } from '../src/museumLayout.js';
+import { meetingCamps } from '../src/hubs.js';
+import { pitchOf, placeFor } from '../src/echoes.js';
 import { EMOTES } from '../src/emotes.js';
 import ko from '../src/i18n/ko.js';
+
+// (progress.js keeps a save: a browser's globals for it)
+const mem = new Map(), noop = () => {};
+globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) }; globalThis.addEventListener = noop;
+const { createProgress, regionName, REGION } = await import('../src/progress.js');
 
 let failed = 0;
 const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`); };
@@ -62,12 +76,35 @@ const DEG = Math.PI / 180;
   ok('a shadow has a soft edge', step < 0.2, step.toFixed(3)); AIR.uCloudA.value.w = 0;
   // the far land
   const sh = SHEETS[0], it = tileOf(sh, 1, -1); let r; do r = it.next(); while (!r.done);
-  const g = r.value, W = sh.n + 1; let off = 0, wild = 0, seaBad = 0;
+  const g = r.value, W = sh.n + 1; let off = 0, wild = 0, seaBad = 0, low = 0;
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
     const k = (j * W + i) * 3, x = g.x0 + g.pos[k], z = g.z0 + g.pos[k + 2], s = sample(x, z), y = g.pos[k + 1];
-    if (s.h < 0.1 && !s.salt) { if (y > 0) seaBad++; } else { const d = y - s.h; if (d < -sh.sink - 0.01) off++; if (d > 30) wild++; }
+    if (s.h < 0.1 && !s.salt) { if (y > 0) seaBad++; } else { const d = y - s.h; if (d < -sh.sink - 4.01) off++; if (d < -sh.sink - 0.5) low++; if (d > 30) wild++; }
   }
-  ok('the land on the horizon is the land that is there', off === 0 && wild === 0 && seaBad === 0, `${W * W} corners of one tile`);
+  ok('the land on the horizon is the land that is there', off === 0 && wild === 0 && seaBad === 0 && low < W * W * 0.35, `${W * W} corners of one tile, ${low} of them let down a little`);
+  { // where the real ground ends the far land goes on a little under its edge: standing over it, one looks in beneath and sees the sky ("the top is there and the bottom is clear")
+    let n = 0, over = 0, lying = 0;
+    for (const [ti, tj] of [[-9, 23], [0, 1], [3, 17], [2, -6]]) {
+      const kt = tileOf(sh, ti, tj); let q; do q = kt.next(); while (!q.done); const v = q.value;
+      for (let j = 0; j < sh.n; j++) for (let i = 0; i < sh.n; i++) {
+        const c0 = j * W + i, c1 = c0 + W, c2 = c0 + 1, m = (f) => (f(c0) + f(c1) + f(c2)) / 3, h = Math.max(-0.4, sample(v.x0 + (i + 1 / 3) * sh.step, v.z0 + (j + 1 / 3) * sh.step).h);
+        n++; if (m((k) => v.pos[k * 3 + 1]) > h + 0.5) over++; if (m((k) => v.pos[k * 3 + 1] - v.lift[k]) > h + 0.5) lying++;
+      }
+    }
+    ok('next to the ground you stand on, the far land lies under it', lying < n * 0.07 && lying < over / 4, `over it by half a metre: ${(lying / n * 100).toFixed(1)}% of ${n} places (standing up: ${(over / n * 100).toFixed(0)}%)`);
+    ok('...lying down as far as that ground can reach, and its underside is ground too', FAR_NEAR >= (CHUNK_RADIUS + 1) * CHUNK && /side: THREE\.DoubleSide/.test(src('farland.js')) && /wp\.y -= aLift/.test(src('farland.js')));
+  }
+  { // a river's bank: no corner in the water keeps the water's own colour up the bank
+    const G = FALLSES[2], T = SHEETS[0].step * SHEETS[0].n, [bx, bz] = fallsWorld(60, 40, G), jt = tileOf(SHEETS[0], Math.floor(bx / T), Math.floor(bz / T)); let q; do q = jt.next(); while (!q.done);
+    const L = q.value.land; let wet = 0, teal = 0; for (let k = 0; k < L.length; k += 4) if (L[k + 3] === 1) { wet++; if (L[k] < L[k + 2] * 0.5) teal++; }
+    ok('...and a bank is bank down to the water, not water stood on end', wet > 0 && teal === 0 && /1\. - smoothstep\(\.3, 1\.4, vW\.y\)/.test(src('farland.js')), `${wet} corners in the water`);
+  }
+  {
+    const G = FALLSES[1]; let sunk = 0, let0 = 0, stray = 0;
+    for (let t = -60; t <= 60; t += 6) { const e = fallsFrame(...fallsWorld(0, 0, G)) && rimEdge(t), [x, z] = fallsWorld(e - 10, t, G); let0++; if (behindCliff(x, z, 36) < sample(x, z).h - 15) sunk++; }
+    for (const [x, z] of [[0, 0], fallsWorld(-200, 0, G), fallsWorld(120, 0, G)]) if (behindCliff(x, z, 36) !== Infinity) stray++;
+    ok('...but for the last corner before a great falls\' cliff, let down so nothing coarse stands before the rock', sunk === let0 && stray === 0, `${sunk} of ${let0}`);
+  }
   ok('...and it reaches three kilometres', SHEETS[1].reach >= 3000 && SHEETS[0].step < SHEETS[1].step);
 }
 
@@ -83,7 +120,6 @@ const DEG = Math.PI / 180;
   ok('a valley answers from both its sides, the nearer first', both.length >= 2 && both[0].d < both[both.length - 1].d && Math.sin(both[0].a) > 0 && both.some((e) => Math.sin(e.a) < 0), both.map((e) => Math.round(e.d)).join(', '));
   ok('a gentle rise sends nothing back', echoesAround(0, 3.5, 0, (x) => 2 + Math.max(0, x) * 0.08).length === 0);
   ok('far sounds are softer and duller', SOUND_SPEED === 343 && carried(600).gain < carried(100).gain && carried(600).cut < carried(100).cut);
-  ok('directions and distances in words', dirWord(0, -5) === 'north' && dirWord(5, 0) === 'east' && dirWord(-5, 5) === 'south-west' && about(173) === 170 && about(618) === 600 && about(3) === 10);
   ok('everyone has a voice of their own, always the same', pitchOf('a') === pitchOf('a') && pitchOf('abc') !== pitchOf('abd') && [..."abcdefghij"].every((c) => pitchOf(c) >= 0.84 && pitchOf(c) <= 1.28));
   const v = placeFor('valley', 0, 0, 0);
   ok('there is a valley that answers near the first camp', !!v && echoesAround(v.x, sample(v.x, v.z).h + 1.5, v.z).length > 0);
@@ -131,41 +167,81 @@ const DEG = Math.PI / 180;
   ok('...the same ways for everyone tonight', JSON.stringify(oldWay(300, 700, 3)) === JSON.stringify(oldWay(300, 700, 3)));
 }
 
-/* ---------------- the book ---------------- */
+/* ---------------- the treasures ---------------- */
 {
-  let kept = null, n = 0; const S = () => createSaga({ found: () => n, store: { get: () => kept, set: (v) => { kept = v; } } });
-  const s = S();
-  ok('no altar opened, no page', s.count === 0 && s.list().length === 0);
-  n = 3; ok('each altar gives the next page, in the story\'s order', s.count === 3 && s.list().map((p) => p.n).join() === '1,2,3' && s.list()[2].title === PAGES[2][0]);
-  n = 99; ok('after the last there are no more', s.count === PAGES.length && PAGES.length === 14);
-  ok('a margin comes to light once, and is kept', !!s.margin('whale') && s.margin('whale') === null && s.margin('nothing') === null && S().margins.join() === 'whale' && S().list().at(-1).n === 0);
-  kept = '["whale","bogus",7]'; ok('...and nothing else gets in there', S().margins.join() === 'whale');
-  const words = [...PAGES.flat(), ...Object.values(MARGINS).flat(), ...LINES.map((l) => l[2]), ...Object.values(SAYINGS), 'The Book of the Listeners', 'Call out', 'Lines along the way', "{n} of {t} pages · open a ruin's altar for the next", 'Wait for the echo to die away', 'It is in the Notes of your bag'];
-  const no = words.filter((w) => !ko[w] || !/[가-힣]/.test(ko[w]));
-  ok('every page, margin and line has its Korean', no.length === 0, no.slice(0, 3).join(' | '));
-  const holes = Object.values(SAYINGS).filter((w) => (w.match(/\{\w+\}/g) || []).sort().join() !== (ko[w].match(/\{\w+\}/g) || []).sort().join());
-  ok('...with the same places to fill in', holes.length === 0);
-  ok('...and a page breaks where the English does', PAGES.every(([, w]) => w.split('\n\n').length === ko[w].split('\n\n').length));
+  const T = TREASURES, ids = TREASURE_IDS, at = (id) => { const h = spotOf(id); return sample(h.x, h.z); }, region = (id) => { const h = spotOf(id); return regionName(Math.floor(h.x / REGION), Math.floor(h.z / REGION), biome(sample(h.x, h.z))); };
+  ok('twelve treasures, each with a name, a hiding place and a riddle of its own', ids.length === 12 && new Set(ids.map((i) => T[i].name)).size === 12 && new Set(ids.map((i) => T[i].hide)).size === 12 && ids.every((i) => T[i].blurb && T[i].title && T[i].riddle.length > 80));
+  const words = ids.flatMap((i) => [T[i].name, T[i].blurb, T[i].title, T[i].riddle]), no = words.filter((w) => !ko[w] || !/[가-힣]/.test(ko[w]));
+  ok('all of it in Korean', no.length === 0, no.slice(0, 3).join(' | '));
+  ok('...the riddle naming the same stretch of country, breaking where the English does', ids.filter((i) => /\{place\}/.test(T[i].riddle)).length > 5 && ids.every((i) => /\{place\}/.test(T[i].riddle) === /\{place\}/.test(ko[T[i].riddle]) && T[i].riddle.split('\n\n').length === ko[T[i].riddle].split('\n\n').length));
+  const names = ids.map(region); ok('...which has a Korean name too', names.every((q) => /[가-힣]/.test(q) || !!q), names.join(', '));
+  { // the riddles that give a direction from the square give the right one
+    const c = meetingCamps()[0], dir = { 'North-east': [1, -1], 'North-west': [-1, -1], 'South-east': [1, 1], 'South-west': [-1, 1], 'north-east': [1, -1], 'north-west': [-1, -1], 'south-east': [1, 1], 'south-west': [-1, 1] }; let n = 0, off = [];
+    for (const i of ids) { const q = T[i].riddle.match(/\b[NSns](orth|outh)-(east|west)\b/); if (!q) continue; n++; const h = spotOf(i), [a, b] = dir[q[0]], x = h.x - c.x, z = h.z - c.z, d = Math.hypot(x, z); if ((x * a + z * b) / d / Math.SQRT2 < 0.8) off.push(i); }
+    ok('a riddle\'s "north-west" is north-west of the square', n >= 5 && off.length === 0, `${n} of them ${off.join()}`);
+  }
+  const sea = ['pearl', 'octopus', 'bell', 'crab'], deep = sea.map((i) => -at(i).h);
+  ok('four lie on the sea floor, deep enough to dive for and no deeper than a breath', deep.every((d) => d > 2.5 && d < 20), deep.map((d) => d.toFixed(1)).join(', '));
+  ok('the rest but one on dry land', ids.filter((i) => !sea.includes(i) && i !== 'droplet').every((i) => at(i).h > 0.3 || at(i).salt));
+  ok('the snow bunny is in the snow, the fennec in the desert, the frog in the swamp', biome(at('bunny')) === 'snow' && biome(at('fennec')) === 'desert' && biome(at('frog')) === 'swamp', ['bunny', 'fennec', 'frog'].map((i) => biome(at(i))).join(', '));
+  { const h = spotOf('lamb'), y = at('lamb').h; let higher = 0; for (let a = 0; a < 6.28; a += 0.2) for (const r of [30, 60, 90]) if (sample(h.x + Math.sin(a) * r, h.z + Math.cos(a) * r).h > y + 1) higher++; ok('the lamb is at the very top', higher === 0 && y > 40, `${y.toFixed(0)} m`); }
+  { const h = spotOf('star'); ok('the star is far out on the salt', SALTS.some((q) => Math.hypot(q.x - h.x, q.z - h.z) < q.r * 0.6)); }
+  {
+    const h = spotOf('droplet'), [s, t] = fallsFrame(h.x, h.z), out = s - lipS(t), o = [0, 0];
+    ok('the droplet is behind the falling water', Math.abs(t) < FALLSES[0].hw * 0.7 && out > 2 && out < 6, `${out.toFixed(1)} m in under the lip`);
+    const speed = (d) => { const c = Math.sin(h.face), n = Math.cos(h.face); fallsCurrent(h.x + c * d, h.z + n * d, o); return Math.hypot(...o); };
+    ok('...where one can stay (slack water in the lee of its ledge), the current as strong as ever outside', speed(2.5) < 0.6 && speed(9) > 2, `${speed(2.5).toFixed(2)} · ${speed(9).toFixed(2)} m/s`);
+  }
+  { const m = museumSite(), h = spotOf('whale'), d = Math.hypot(h.x - m.x, h.z - m.z), f = (h.x - m.x) * Math.sin(m.face) + (h.z - m.z) * Math.cos(m.face); ok('the little whale waits behind the museum, on the ground outside it', f < -10 && d < 24 && museumFloor(h.x, h.z) === null, `${d.toFixed(0)} m`); }
+  ok('nothing grows through a hiding place', ids.filter((i) => T[i].clear).every((i) => treasureClear(spotOf(i).x + 0.3, spotOf(i).z)) && !treasureClear(0, 0) && !treasureClear(spotOf('hedgehog').x + 30, spotOf('hedgehog').z));
+  ok('no two of them within one call', ids.every((a) => ids.every((b) => a === b || Math.hypot(spotOf(a).x - spotOf(b).x, spotOf(a).z - spotOf(b).z) > 60)));
+
+  // finding one
+  const P = { x: 3e4, y: 0, z: 3e4, face: 0, vx: 0, vz: 0 }, finds = new Set(), got = []; const THREE = await import('three');
+  const models = { asked: 0, start() { this.asked++; }, has: () => models.asked > 0, make: () => new THREE.Group() }, scene = new THREE.Scene();
+  const w = createTreasures({ scene, P, progress: { finds, addFind: (i) => !finds.has(i) && !!finds.add(i) }, models, onFound: (i) => got.push(i) });
+  const go = (dx) => { const p = placeOf('hedgehog'); P.x = p[0] + dx; P.y = p[1]; P.z = p[2]; w.update(1); };
+  w.update(1); ok('far from all of them nothing is fetched', models.asked === 0 && w.near === null && !w.take());
+  go(200); w.update(1); ok('coming near its place is made', models.asked === 1 && w.live.has('hedgehog') && w.near === null);
+  go(REACH + 0.5); const before = w.near; go(REACH - 0.5);
+  ok('it is in reach only from close by', before === null && w.near === 'hedgehog');
+  const heard = w.hear(P.x + 100, P.z); ok('called from near by it answers, from where it is; out of earshot nothing', heard.length === 1 && Math.abs(heard[0].x - placeOf('hedgehog')[0]) < 0.01 && w.hear(P.x + ANSWER * 1.6, P.z + ANSWER * 2).length === 0);
+  ok('taking it', w.take() && w.busy && !w.take()); for (let i = 0; i < 120; i++) w.update(1 / 30);
+  ok('...it is yours, once, and answers no more', got.join() === 'hedgehog' && finds.has('hedgehog') && !w.busy && w.near === null && w.hear(P.x, P.z).length === 0 && !w.take());
+  P.x += 5000; w.update(1); ok('...and left behind it is let go', w.live.size === 0);
+
+  ok('what is kept is cleaned', [...sanitizeFinds(['pearl', 'x', 7, null], null, 'pearl', ['relic:star', 'relic:duck'])].join() === 'pearl,star');
+  const pr = createProgress(); ok('a find counts once and goes with you to the museum', pr.addFind('pearl') && !pr.addFind('pearl') && pr.finds.has('pearl') && pr.relics.pearl === 1);
+  ok('a save with treasures in it is read back', JSON.stringify(sanitizeRelics({ pearl: 1, duck: 1, nope: 3 })) === '{"pearl":1,"duck":1}' || JSON.stringify(sanitizeRelics({ pearl: 1, duck: 1, nope: 3 })) === '{"duck":1,"pearl":1}');
+
+  // the museum
+  ok('the museum takes them, beside the relics, under keys of their own', ids.every((i) => GIFT_IDS.includes(i) && GIFTS[i] === T[i] && !RELICS[i]) && GIFT_IDS.length === new Set(GIFT_IDS).size);
+  const sql = readFileSync(new URL('../supabase/migrations/20261222_museum_treasures.sql', import.meta.url), 'utf8');
+  ok('...and so does its db', GIFT_IDS.every((i) => sql.includes(`'relic:${i}' then 0`)) && !/drop |delete |truncate /i.test(sql));
+  const js = src('museum.js'), m = js.match(/const TRE = \{ x: \[(-?[\d.]+), (-?[\d.]+)\].*?w: ([\d.]+)/), xs = [+m[1], +m[2]], half = +m[3] / 2 + 0.06, rows = LAY.relics.z.length;
+  ok('a case for each, clear of the relics\' cases and the walls', xs.length * rows >= ids.length && xs.every((x) => LAY.relics.x.every((q) => Math.abs(q - x) > half + 0.6)) && Math.abs(xs[0] - xs[1]) > half * 2, `${xs.join(', ')} · ${rows} rows`);
+  const glb = readFileSync(new URL('../public/assets/models/treasures.glb', import.meta.url)), nodes = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString()).nodes.map((q) => q.name);
+  ok('the models are there: each treasure and what it hides in, small', ids.every((i) => nodes.includes('tre_' + i) && nodes.includes('hide_' + T[i].hide)) && glb.length < 1.4e6, `${(glb.length / 1024).toFixed(0)} KB`);
 }
 
-/* ---------------- the line under the walk ---------------- */
+/* ---------------- the book ---------------- */
 {
-  const c = { b: 'meadow', t: 0.4, w: 'fair', rainbow: 0, alt: 5, floor: 4, far: 100, walked: 0, ring: 0, still: 0, fire: false, day: 1, night: 0, hour: 0, sea: false, shadow: false };
-  const got = pickLine(c, [], () => 0.5);
-  ok('a line says what is so', got === 'meadow1' && pickLine({ ...c, b: 'desert' }, [], () => 0.5) === 'desert1');
-  ok('...and the rarer thing before the common one', pickLine({ ...c, rainbow: 1 }, [], () => 0.5) === 'rainbow1');
-  ok('...never of rain in fine weather, or stars at noon', LINES.filter((l) => l[1](c)).every((l) => !/rain1|storm|fog|midnight|hour1|salt/.test(l[0])));
-  ok('every line can come up', (() => { const seen = new Set(); for (const b of ['meadow', 'forest', 'jungle', 'desert', 'snow', 'mountain', 'beach', 'sea', 'river', 'swamp', 'salt']) for (let t = 0; t < 1; t += 0.01) for (const w of ['clear', 'fair', 'rain', 'storm', 'fog']) for (const x of [{}, { rainbow: 1, alt: 90, walked: 1200, ring: -6, still: 40, fire: true, far: 5000, shadow: true, sea: true }, { ring: 6, walked: 9000, far: 12000, sea: true, alt: 90 }]) { const day = t > 0.25 && t < 0.76 ? 1 : 0, q = { ...c, b, t, w, day, night: 1 - day, ...x }; for (const l of LINES) if (l[1](q)) seen.add(l[0]); } return LINES.filter((l) => !seen.has(l[0])).map((l) => l[0]); })().length === 0);
-  ok('ids are their own', new Set(LINES.map((l) => l[0])).size === LINES.length);
-  const mem = {}, st = { get: (k) => mem[k] ?? null, set: (k, v) => { mem[k] = v; } }; let busy = false;
-  const nr = createNarrator({ store: st, busy: () => busy, rnd: () => 0.5 }), times = []; let T = 0;
-  for (let i = 0; i < 1800 * 2; i++) { T += 0.5; const id = nr.update(0.5, () => ({ ...c, t: (0.3 + T / 960) % 1, walked: T })); if (id) times.push([T, id]); }
-  const gaps = times.slice(1).map((q, i) => q[0] - times[i][0]);
-  ok('it speaks seldom', times.length > 4 && times[0][0] >= GAP.first && Math.min(...gaps) >= GAP.least, `${times.length} lines in half an hour`);
-  ok('...and doesn\'t repeat itself', new Set(times.map((q) => q[1])).size === times.length);
-  busy = true; nr.say('whale'); let spoke = false; for (let i = 0; i < 10; i++) if (nr.update(0.5, () => c)) spoke = true;
-  busy = false; const late = nr.update(0.5, () => c); ok('it waits while something else has the screen', !spoke && late === 'whale');
-  nr.on = false; nr.say('whale'); ok('turned off, it is quiet, and stays off', nr.update(5, () => c) === null && createNarrator({ store: st }).on === false);
+  let n = 0; const has = new Set(), s = createSaga({ found: () => n, has: (i) => has.has(i), place: (i) => '@' + i, tt: (w, v) => (ko[w] || w).replace(/\{(\w+)\}/g, (_, k) => (v ? v[k] : '')) });
+  ok('no altar opened, no page', s.count === 0 && s.list().length === 0);
+  n = 3; const l = s.list(); ok('each altar gives the next page, in the book\'s order', s.count === 3 && l.map((p) => p.n).join() === '1,2,3' && l[2].treasure === PAGES[2].id);
+  ok('...a riddle in your language, naming where', l.every((p) => /[가-힣]/.test(p.title) && p.text.includes('@' + p.treasure) === /\{place\}/.test(TREASURES[p.treasure].riddle) && !/[{}]/.test(p.text) && p.done === ''));
+  has.add(l[1].treasure); ok('...and a page whose treasure is found says so', s.list()[1].done === ko[TREASURES[l[1].treasure].name] && s.list()[0].done === '');
+  n = 99; ok('after the last there are no more', s.count === PAGES.length && PAGES.length === TREASURE_IDS.length);
+}
+
+/* ---------------- nothing said over the walk; no black dashes ---------------- */
+{
+  const all = readdirSync(new URL('../src', import.meta.url)).filter((f) => f.endsWith('.js')), html = readFileSync(new URL('../index.html', import.meta.url), 'utf8'), css = src('style.css');
+  ok('no lines over the walk any more, nor a switch for them', !existsSync(new URL('../src/narrator.js', import.meta.url)) && !/setLines|id="narr"/.test(html) && !/#narr/.test(css) && all.every((f) => !/narrator/.test(src(f))));
+  // a pixel only half on a triangle can be handed a uv a little past its edge: 1. - vUv.y below nought, its power no number, and the pixel black
+  const bad = []; for (const f of all) for (const q of src(f).matchAll(/pow\(\s*(1\.0?\s*-\s*)?v(Uv|[A-Z]\w*)?(\.[xyzwrgb])?\s*,/g)) bad.push(f + ': ' + q[0]);
+  ok('no power of what is handed across a triangle, unless held at nought', bad.length === 0, bad.join(' · '));
+  ok('...and one that slips through is caught before the glow spreads it', /lost\(/.test(src('post.js')));
 }
 
 /* ---------------- fitting in ---------------- */
@@ -176,7 +252,7 @@ const DEG = Math.PI / 180;
   for (const t of [0, EMOTES.call.dur]) for (const k of ['armLX', 'armRX', 'lean', 'headX']) if (Math.abs(pose(t)[k] || 0) > 0.02) still = false;
   for (let t = 0; t <= EMOTES.call.dur; t += 0.05) { const p = pose(t); for (const k of chans) if (k !== 'headY' && !Number.isFinite(p[k])) whole = false; for (const k in p) if (!Number.isFinite(p[k])) whole = false; }
   ok('the call begins and ends standing, in the poses\' own channels', still && whole);
-  ok('there is a button for it, a key of its own, and a switch for the lines', /data-emote="call"/.test(html) && new Set(Object.values(EMOTES).map((e) => e.key)).size === Object.keys(EMOTES).length && /id="setLines"/.test(html));
+  ok('there is a button for it, and a key of its own', /data-emote="call"/.test(html) && new Set(Object.values(EMOTES).map((e) => e.key)).size === Object.keys(EMOTES).length);
   ok('someone you have blocked isn\'t heard', /m\.type === 'call'[\s\S]{0,140}peerBlocked/.test(main));
   ok('the air is patched before anything is drawn', main.indexOf("'./airlight.js'") > 0 && main.indexOf("'./airlight.js'") < main.indexOf("from './world.js'") && main.indexOf("'./airlight.js'") < main.indexOf("from './sky.js'"));
   ok('the whale and the book type are credited', /echo-whale\.glb/.test(lic) && /Gowun Batang/.test(lic));

@@ -5,6 +5,7 @@ import { sample, biome, groundColor, splat, weights, autumnAt, winterAt } from '
 import { wonderClear, floraGround } from './wonders.js';
 import { beaconClear, CLEAR } from './beacons.js';
 import { museumClear } from './museum.js';
+import { treasureClear } from './treasureSpots.js';
 import { createTerrainMaterial } from './terrainMaterial.js';
 import { cliffPush, steepness, onCliff } from './cliffShape.js';
 import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation, HUNT_THIN } from './vegetation.js';
@@ -204,6 +205,7 @@ export class ChunkManager {
         if (wonderClear(x, z) > hash2(wi * 7 - 5, wj * 11 + 3) * 1.15) continue; // the open ground round the great falls (wonders.js)
         if (beaconClear(x, z) < CLEAR) continue; // the hilltop round a beacon kept open (beacons.js)
         if (museumClear(x, z)) continue; // the museum's ground: nothing through its floor or on its steps (museum.js)
+        if (treasureClear(x, z, 2.6)) continue; // (nor through a treasure's hiding place: treasureSpots.js)
         if (t !== 'rock' && floraGround(x, z) > hash2(wi * 3 - 9, wj * 5 + 7)) continue; // the falls' riverside wood grows here instead (wonderFlora.js)
         if (HUNT_THIN[b] && TALL.has(t) && hash2(wi * 17 + 4, wj * 23 - 9) < HUNT_THIN[b] * huntDepth(x, z)) continue; // the hunting grounds' woods, thinned (vegetation.js)
         // winter: the woods stand as snowy firs (fewer of them), the rocks wear snow, the undergrowth sleeps; the
@@ -613,7 +615,8 @@ export class ChunkManager {
       }
       const dx = c.sphere.center.x - px, dz = c.sphere.center.z - pz;
       const dist = Math.hypot(dx, dz);
-      c.group.visible = dist - c.sphere.radius < farCut && (this._frustum.intersectsSphere(c.sphere) || dist < c.sphere.radius + 60);
+      c.cut = dist - c.sphere.radius >= farCut; // (not drawn at all, so the far land stands in for it: farland.js)
+      c.group.visible = !c.cut && (this._frustum.intersectsSphere(c.sphere) || dist < c.sphere.radius + 60);
       let cast = true;
       if (box && c.group.visible) {
         // the chunk's box seen from the sun: its eight corners on the shadow map's two axes

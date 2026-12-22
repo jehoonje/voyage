@@ -26,7 +26,7 @@ export const DAY_LENGTH = 960; // real seconds per in-game day
 
 const col = (h) => new THREE.Color(h);
 // sky: zenith and horizon for day, dusk and night (night leans violet, like a moonlit dream)
-const TOP_DAY = col(0x5b93d3), TOP_DUSK = col(0x5a4f9e), TOP_NIGHT = col(0x140f3a);
+const TOP_DAY = col(0x72a4da), TOP_DUSK = col(0x5a4f9e), TOP_NIGHT = col(0x140f3a);
 const HOR_DAY = col(0xbfdcef), HOR_DUSK = col(0xf2b094), HOR_NIGHT = col(0x3a2c6c);
 const TOP_GREY = col(0x7d8794), HOR_GREY = col(0xa9b0b6), TOP_STORM = col(0x3c434d), HOR_STORM = col(0x5d636a);
 const BAND_DUSK = col(0xf9ba84); // golden glow along the horizon under a low sun
@@ -51,7 +51,7 @@ float fbm4(vec2 p){ float s = 0., a = .5; for (int k = 0; k < 4; k++){ s += a * 
 
 const SKY_VERT = /* glsl */ `
 varying vec3 vDir;
-void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z = gl_Position.w * .9999; }`;
+void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z = gl_Position.w * .999998; }`; // (just inside the far plane: beyond even the last ridge, farland.js)
 /** The sky's colour in any direction, as one function: the dome draws it, and a mirror (the salt flat's water,
  *  wondersView.js) draws it again for the reflected ray, with these same uniforms (env.skyUniforms). */
 export const SKY_COLOR = /* glsl */ `
@@ -243,14 +243,14 @@ void main(){
   // how much it mirrors: Fresnel's law for water (2 % straight down, all of it at a glance), eased for a surface
   // roughened by waves too small or too far to draw one by one (Bruneton's fit)
   float rough = .05 + .1 * (1. - exp(-eye * .012)) + uRain * .06;
-  float ndv = max(dot(n, v), 0.);
+  float ndv = clamp(dot(n, v), 0., 1.);
   float fres = .02 + .98 * pow(1. - ndv, 5. * exp(-2.69 * rough)) / (1. + 22.7 * pow(rough, 1.5));
   r.y = abs(r.y) + .004;
   vec3 sky = skyBack(normalize(r));
   float sd = max(dot(r, uDir), 0.);
   // the sun's (or moon's) own image, broken over the waves that happen to face it just right
   vec3 hv = normalize(uDir + v); float nh = max(dot(n, hv), 1e-3), a2 = rough * rough * .55 + .0012, n2h = nh * nh;
-  vec3 spec = uSunCol * min(exp((n2h - 1.) / (n2h * a2)) / (a2 * n2h * n2h) * .012 * (.02 + .98 * pow(1. - max(dot(hv, v), 0.), 5.)) * 26., 5.);
+  vec3 spec = uSunCol * min(exp((n2h - 1.) / (n2h * a2)) / (a2 * n2h * n2h) * .012 * (.02 + .98 * pow(1. - clamp(dot(hv, v), 0., 1.), 5.)) * 26., 5.);
   // glitter: tiny sun sparks dancing on the ripples
   vec2 gq = p * 7. + vec2(t * 1.7, -t * 1.3);
   float gl = step(.975, r21(floor(gq))) * (1. - smoothstep(.05, .2, length(fract(gq) - .5))) * pow(sd, 6.) * 1.5;
@@ -395,7 +395,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     vertexShader: `attribute float aR; uniform float uTime, uPx; varying float vA;
       ${CLOUD_LOOKUP}
       void main(){ vA = max(.45 + .55 * sin(uTime * (1.5 + aR * 3.) + aR * 40.), 0.) * (1. - cloudsAt(normalize(position)).a); gl_PointSize = (1.2 + aR * aR * 2.2) * uPx;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z = gl_Position.w * .9998; }`,
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z = gl_Position.w * .999997; }`,
     fragmentShader: `uniform float uOpacity; varying float vA;
       void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(vec3(.92, .94, 1.), uOpacity * vA * (1. - smoothstep(.2, .5, d))); }`,
   });
@@ -492,8 +492,8 @@ export function createEnvironment(scene, startTime = 0.3) {
     skyU.uCover.value = cover;
     skyU.uDay.value = day;
     // cloud colours: white tops and blue-grey bellies by day, peach at dusk, slate by night
-    skyU.uCloudLit.value.setRGB(1, 0.99, 0.97).lerp(tmpC.setRGB(1, 0.74, 0.62), dusk * 0.8).multiplyScalar(mix(0.2, 1, day) * (1 - storm * 0.45));
-    skyU.uCloudShade.value.setRGB(0.7, 0.735, 0.82).lerp(tmpC.setRGB(0.62, 0.45, 0.6), dusk * 0.6).multiplyScalar(mix(0.13, 1, day) * (1 - storm * 0.55) * (1 - grey * 0.25));
+    skyU.uCloudLit.value.setRGB(1, 0.99, 0.97).lerp(tmpC.setRGB(1, 0.74, 0.62), dusk * 0.8).lerp(tmpC.setRGB(0.26, 0.26, 0.4), 1 - day).multiplyScalar(1 - storm * 0.45); // (by the moon: pale blue)
+    skyU.uCloudShade.value.setRGB(0.8, 0.83, 0.9).lerp(tmpC.setRGB(0.62, 0.45, 0.6), dusk * 0.6).lerp(tmpC.setRGB(0.15, 0.14, 0.27), 1 - day).multiplyScalar((1 - storm * 0.55) * (1 - grey * 0.18));
     skyU.uRainbow.value = wx.rainbow * day * (el > 0.05 && el < 0.6 ? 1 : 0);
     skyU.uAurora.value = (1 - day) * bio.cold * (1 - grey);
     skyU.uFlash.value = wx.flash;
@@ -512,7 +512,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     AIR.uAirSun.value.w = skyU.uGlow.value * 0.85 * (1 - cover * 0.8) * (1 - thick * 0.5);
     AIR.uAirFar.value.x = mix(mix(1500, 2900, day), 260, thick); AIR.uAirFar.value.y = mix(24, 260, thick);
     AIR.uAirFar.value.z = day * (1 - grey * 0.7) * (1 - wx.dust);
-    AIR.uCloudA.value.w = mix(0.45, 0.62, day) * (1 - sstep(0.55, 0.9, cover));
+    AIR.uCloudA.value.w = mix(0.3, 0.5, day) * (1 - sstep(0.55, 0.9, cover));
     { const ly = Math.max(0.14, dir.y); AIR.uCloudB.value.x = dir.x / ly; AIR.uCloudB.value.y = dir.z / ly; }
     if (camera) {
       camV.copy(discDir).transformDirection(camera.matrixWorldInverse);

@@ -119,7 +119,7 @@ const KELVIN_GLSL = /* glsl */ `
   float lace = texture2D(uNoise, vW * 0.42).g;
   float brk = smoothstep(0.28, 0.6, n + 0.16 - vAge * 0.26);
   float foam = (crest * (0.7 + 0.4 * lace) + echo) * brk;
-  float fade = pow(1.0 - vAge, 1.6);
+  float fade = pow(max(1.0 - vAge, 0.0), 1.6);
   falpha = foam * fade * smoothstep(0.0, 0.03, vAge) * vStr * 0.72;
 `;
 /* the curl of water along the hull: glassy where it rises, white where it breaks at the lip and runs aft */

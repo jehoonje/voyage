@@ -11,14 +11,14 @@
 // Nothing is made until you come near (within ~1 km), and once made it is a handful of meshes, each one draw call.
 import * as THREE from 'three';
 import { SKY_COLOR } from './sky.js';
-import { sample, biome, groundColor } from './world.js';
-import { CHUNK, CHUNK_RADIUS } from './reach.js';
+import { sample } from './world.js';
 import { sstep, vnoise } from './noise.js';
 import {
   saltOf, saltAt, saltNear, saltFlood, saltWeather,
   fallsOf, useFalls, fallsWorld, fallsFrame, rimSlope, rimEdge, cliffW, lipS, fallsWater, fallsNear, fallsFlow, fallsSpeed, poolSpeed, poolTurn, poolOut, LIP_V, DRAW, DRAW_R,
 } from './wonders.js';
 import { SKIN, SKIN_HALF, rimOut } from './fallsCliff.js';
+import { TREASURES } from './treasureList.js';
 
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const BUILD_AT = 1150, DROP_AT = 1500; // m: made when you come this near, let go again past the second
@@ -115,7 +115,7 @@ void main(){
     vec3 r = reflect(-v, n);
     r.y = abs(r.y) + .003;
     vec3 sky = skyColor(normalize(r));
-    float fres = .62 + .38 * pow(1. - max(dot(n, v), 0.), 2.);
+    float fres = .62 + .38 * pow(1. - clamp(dot(n, v), 0., 1.), 2.);
     if (uMirrorOn > .5) { // you (and what you carry), reflected
       vec4 tc = uMirrorMat * vec4(vW, 1.);
       vec4 me = texture2D(uMirror, tc.xy / tc.w + n.xz * .04);
@@ -242,11 +242,24 @@ void main(){
   float lace = big.z * .9 + fine.b * .45;
   float edge = (1. - smoothstep(.02, .3, vDepth)) * .55;
   float foam = smoothstep(.62 - vRush * .5 - edge * .35, 1.12 - vRush * .45 - edge * .3, lace) * mix(.3, 1., glass);
+  // where it runs out into the still water it gives itself up to it little by little, the last of its ripples in tongues
+  float join = smoothstep(.08, 2.5, vW.y + (lace - .45) * 1.1 * smoothstep(0., .5, vW.y));
+  foam *= join;
   col = mix(col, vec3(.93, .97, 1.) * uLit * (.82 + lace * .18), clamp(foam, 0., .92));
   ${FOGGED}
   // (no fading by depth toward the shore: that drew the grid's triangles as teeth along the bank; the bank itself
   // cuts the water off where it rises out of it, and the water only thins a little over the shallowest)
-  gl_FragColor = vec4(col, clamp(mix(.6, .9, smoothstep(0., .6, vDepth)) + fres * .25 + foam * .4, 0., 1.));
+  gl_FragColor = vec4(col, clamp(mix(.6, .9, smoothstep(0., .6, vDepth)) + fres * .25 + foam * .4, 0., 1.) * join);
+}`;
+
+// Someone standing in behind the falling water: it parts for the eye that follows them (round the line from the camera
+// to them, uPeek; .w how much).
+const PEEK = /* glsl */ `
+uniform vec4 uPeek;
+float peek(vec3 w, float r0, float r1){
+  if (uPeek.w < .01) return 1.;
+  vec3 a = cameraPosition, ab = uPeek.xyz - a; float t = clamp(dot(w - a, ab) / dot(ab, ab), 0., 1.05);
+  return 1. - uPeek.w * (1. - smoothstep(r0, r1, length((w - a - ab * t) * vec3(1., .8, 1.)) + .45 * sin(w.x * 2.9 + w.y * .5) * sin(w.z * 3.7 - w.y * .35) + .2 * sin((w.x - w.z) * 9.)));
 }`;
 
 // The lip and the falling water, one sheet: smooth and glassy as it draws down and bends over, green where it is
@@ -258,6 +271,7 @@ void main(){ vec4 wp = modelMatrix * vec4(position, 1.); vW = wp.xyz; vN = norma
 const CURTAIN_FRAG = /* glsl */ `
 ${LIT}
 ${WATER_LOOK}
+${PEEK}
 varying vec3 vW, vN; varying vec4 vFall; varying vec2 vSheet;
 void main(){
   float x = vFall.x, tau = vFall.y, y = vFall.z, q = tau - uT;
@@ -284,6 +298,7 @@ void main(){
   float a = mix(.93, clamp(.2 + rope * .75 + thick * .55, 0., 1.), smoothstep(.35, 1.3, tau)); // (the wet rock through the thin places)
   a = max(a, beaten * .96);
   a *= smoothstep(9., 5.5, vFall.w) * smoothstep(0., .22, vSheet.y + (rope - .5) * .13 * bend); // out of the river's sheet; ragged at the horseshoe's ends
+  a *= peek(vW, 1., 3.7);
   if (a < (tau < 0. ? .02 : .16)) discard; // (it keeps the depth: nothing of it where it can hardly be seen)
   gl_FragColor = vec4(col, a);
 }`;
@@ -305,6 +320,7 @@ void main(){
 }`;
 const FOAM_FRAG = /* glsl */ `
 ${LIT}
+${PEEK}
 uniform sampler2D uWater; uniform float uDay;
 varying vec3 vW; varying vec4 vRun; varying float vBank;
 void main(){
@@ -314,7 +330,7 @@ void main(){
     float a = smoothstep(vBank * .9 - .25, vBank * .9 + .35, b + .1) * (1. - vBank) * (1. - vBank * .4) * side;
     vec3 col = vec3(.93, .97, 1.) * uLit * (.86 + b * .14);
     ${FOGGED}
-    gl_FragColor = vec4(col, a * .9);
+    gl_FragColor = vec4(col, a * .9 * peek(vW, 1.4, 3.6));
     return;
   }
   float q = vRun.y - uT, d = vRun.z;
@@ -339,6 +355,7 @@ void main(){
 // off downstream, thinning as it goes
 const MIST_VERT = /* glsl */ `
 attribute vec4 aSeed;
+${PEEK}
 uniform float uT, uPx, uHW, uHS, uNear, uFar; uniform vec3 uC; uniform vec2 uD;
 varying float vA, vFog, vThrown;
 void main(){
@@ -352,7 +369,7 @@ void main(){
   vA = sin(ph * 3.1416) * mix(.5 + aSeed.y * .35, .9, vThrown) * mix(1. - ph * .5, 1., vThrown);
   vec4 mv = viewMatrix * vec4(p, 1.);
   vFog = smoothstep(uNear, uFar, -mv.z);
-  vA *= smoothstep(2., 14., -mv.z); // (never a puff filling the whole view)
+  vA *= smoothstep(2., 14., -mv.z) * peek(p, 3., 9.); // (never a puff filling the whole view)
   gl_Position = projectionMatrix * mv;
   gl_PointSize = min(mix(10. + ph * 20., 2.6 + ph * 3.6, vThrown) * uPx * 360. / max(1., -mv.z), 300. * uPx);
 }`;
@@ -376,17 +393,19 @@ uniform sampler2D uRock, uMoss, uSpray; uniform vec3 uAmb, uSunC, uLDir;
 varying vec3 vW, vN; varying float vAlong, vEdge, vWet;
 void main(){
   vec2 uv = vec2(vAlong, vW.y) * .2;
-  vec3 rock = texture2D(uRock, uv).rgb * vec3(.95, .97, 1.);
-  vec3 moss = texture2D(uMoss, uv * 1.4 + .37).rgb;
+  float away = smoothstep(30., 170., length(vW - cameraPosition)); // (from afar the same five metres of rock over and over would show as rows: there it is drawn larger, twice over, its grain gone)
+  vec3 big = texture2D(uRock, uv * .23 + vec2(uv.y * .06, .3)).rgb * .55 + texture2D(uRock, uv * .11 + .6).rgb * .45;
+  vec3 rock = mix(texture2D(uRock, uv).rgb * (.7 + big * 1.1), big, away) * vec3(1., .98, .95);
+  vec3 moss = mix(texture2D(uMoss, uv * 1.4 + .37).rgb, texture2D(uMoss, uv * .19 + .1).rgb, away);
   float ledge = smoothstep(.62, .82, sin(vW.y * 1.15 + sin(vAlong * .09) * 1.6) * .5 + .5);
   float mk = clamp((1. - smoothstep(.5, 9., vW.y)) * .75 + ledge * .45, 0., 1.) * (.55 + vWet * .45);
   vec3 col = mix(rock, moss, mk * .8);
   float streak = texture2D(uSpray, vec2(vAlong * .06, vW.y * .028)).g;
   col *= 1. - streak * (.2 + vWet * .25) - vWet * .1; // wet: darker, running streaks
-  col *= 1.25;
+  col *= 1.45 + away * .35;
   vec3 nn = normalize(vN); if (!gl_FrontFacing) nn = -nn;
   float l = max(dot(nn, uLDir), 0.);
-  col *= uAmb * 2.5 + uSunC * l * 1.45 + .07; // (a cliff face is lit by the bright sky and the water's glare too)
+  col *= uAmb * 3.1 + uSunC * l * 1.45 + .09; // (a cliff face is lit by the bright sky and the water's glare too)
   col += uSunC * pow(l, 18.) * vWet * .15; // a wet sheen
   ${FOGGED}
   gl_FragColor = vec4(col, vEdge);
@@ -395,7 +414,7 @@ void main(){
 function fallsUniforms(env) {
   const S = env.skyUniforms;
   return {
-    uLit: { value: new THREE.Color(1, 1, 1) }, uT: { value: 0 }, uFog: { value: new THREE.Color() }, uNear: { value: 60 }, uFar: { value: 190 },
+    uLit: { value: new THREE.Color(1, 1, 1) }, uT: { value: 0 }, uPeek: { value: new THREE.Vector4(0, 0, 0, 0) }, uFog: { value: new THREE.Color() }, uNear: { value: 60 }, uFar: { value: 190 },
     uTop: S.uTop, uHorizon: S.uHorizon, uDir: S.uDir, uDay: S.uDay,
     uWater: { value: fallsTex('water.jpg', false) }, uSpray: { value: fallsTex('spray.jpg', false, false) },
     uRock: { value: fallsTex('wetrock.jpg', true) }, uMoss: { value: fallsTex('mossrock.jpg', true) },
@@ -448,7 +467,7 @@ function makeFalls(env, G) {
       if (past > STEP * 1.5) continue;
       const [cx, cz] = past > 0 ? fallsWorld(lip - 0.05, t) : [0, 0];
       const [x, z] = fallsWorld(s, t), wl = fallsWater(...(past > 0 ? [cx, cz] : [x, z]));
-      if (wl < 0.25) continue;
+      if (wl < 0.03) continue;
       const g = sample(x, z).h, d = wl - g; // (where the bank stands above it the ground hides it: the shore is where they meet)
       const [fx, fz] = fallsFlow(x, z), v = fallsSpeed(x, z), quick = Math.max(0, v - 0.5);
       at[j * ni + i] = pos.length / 3;
@@ -563,6 +582,17 @@ function makeFalls(env, G) {
       if (a0 < 0 || b0 < 0) continue;
       for (let r = 0; r < R - 1; r++) idx.push(a0 + r, b0 + r, a0 + r + 1, b0 + r, b0 + r + 1, a0 + r + 1);
     }
+    // and behind its foot, inside the ground, the same rock goes on down: from far off, where only the coarse land is laid
+    // (farland.js), the ground lies a little lower than the foot does, and one would see under the cliff
+    for (let c = 0, was = -1; c < cols.length; c++) {
+      if (cols[c] < 0) { was = -1; continue; }
+      const t = -half + c * CW, [ns, nt] = rimOut(t), e = rimEdge(t), cw = cliffW(t), k = cols[c] + R - 3, b = pos.length / 3;
+      const [x, z] = fallsWorld(e + ROWS[R - 3][0] * cw - ns * 0.6, t - nt * 0.6);
+      pos.push(x, pos[k * 3 + 1], z, x, pos[(cols[c] + R - 1) * 3 + 1] - 14, z);
+      along.push(along[k], along[k]); edge.push(edge[k], edge[k]); wet.push(wet[k], wet[k]);
+      if (was >= 0) idx.push(was, b, was + 1, b, b + 1, was + 1);
+      was = b;
+    }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('aAlong', new THREE.Float32BufferAttribute(along, 1));
@@ -585,7 +615,7 @@ function makeFalls(env, G) {
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
     geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4));
     const MU = { uLit: U.uLit, uT: U.uT, uPx: { value: 1 }, uFog: U.uFog, uNear: U.uNear, uFar: U.uFar, uHW: { value: F.hw }, uHS: { value: F.hs },
-      uC: { value: new THREE.Vector3(F.x, 0.4, F.z) }, uD: { value: new THREE.Vector2(F.dx, F.dz) }, uSpray: U.uSpray };
+      uC: { value: new THREE.Vector3(F.x, 0.4, F.z) }, uD: { value: new THREE.Vector2(F.dx, F.dz) }, uSpray: U.uSpray, uPeek: U.uPeek };
     const mist = new THREE.Points(geo, new THREE.ShaderMaterial({ uniforms: MU, vertexShader: MIST_VERT, fragmentShader: MIST_FRAG, transparent: true, depthWrite: false }));
     mist.frustumCulled = false;
     mist.renderOrder = 5;
@@ -655,56 +685,10 @@ function makeMirror() {
   };
 }
 
-/* The view round the falls: the ground streams in only a little way round you (chunks.js), so here the land out to
-   ~700 m is laid once more as one coarse sheet in its own colours (the woods as a dark canopy, the sea flat and
-   blue), drawn only beyond the streamed ground, and the haze stands back (sky.js setVista) to let it be seen. */
-const VISTA_VERT = /* glsl */ `
-attribute vec3 aColor;
-varying vec3 vW, vN, vC;
-void main(){ vec4 wp = modelMatrix * vec4(position, 1.); vW = wp.xyz; vN = normal; vC = aColor; gl_Position = projectionMatrix * viewMatrix * wp; }`;
-const VISTA_FRAG = /* glsl */ `
-uniform vec4 uInner; uniform vec3 uAmb, uSunC, uLDir, uFog, uTop, uHorizon; uniform float uNear, uFar, uDay;
-varying vec3 vW, vN, vC;
-void main(){
-  if (vW.x > uInner.x && vW.x < uInner.z && vW.z > uInner.y && vW.z < uInner.w) discard; // the streamed ground is there
-  vec3 col;
-  col = vC * (uAmb * 1.25 + uSunC * max(dot(normalize(vN), uLDir), 0.) * 1.35);
-  col = mix(col, uFog, smoothstep(uNear, uFar, length(cameraPosition - vW)));
-  gl_FragColor = vec4(col, 1.);
-}`;
-function makeVista(env, G) {
-  useFalls(G);
-  const [ax, az] = fallsWorld(0, 0), [bx, bz] = G.river[G.river.length - 1];
-  const cx = (ax + bx) / 2, cz = (az + bz) / 2, H = 760, STEP = 14, n = Math.ceil((2 * H) / STEP) + 1;
-  const pos = new Float32Array(n * n * 3), colr = new Float32Array(n * n * 3), c = [0, 0, 0], idx = [];
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const x = cx - H + i * STEP, z = cz - H + j * STEP, q = sample(x, z), k = (j * n + i) * 3;
-    if (q.h < -0.3) { pos.set([x, q.h, z], k); const dd = Math.min(1, -q.h / 12); colr.set([0.1 - 0.06 * dd, 0.36 - 0.2 * dd, 0.42 - 0.16 * dd], k); continue; } // the sea's floor, coloured as the near one is under its water
-    groundColor(q, x, z, c);
-    const b = biome(q), wood = b === 'forest' ? 0.55 : b === 'jungle' ? 0.5 : 1;
-    pos.set([x, q.h - 0.35, z], k); colr.set([c[0] * wood, c[1] * wood, c[2] * wood], k);
-  }
-  for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('aColor', new THREE.BufferAttribute(colr, 3));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  geo.computeBoundingSphere();
-  const U = {
-    uInner: { value: new THREE.Vector4() }, uAmb: { value: new THREE.Color() }, uSunC: { value: new THREE.Color() },
-    uLDir: { value: new THREE.Vector3(0, 1, 0) }, uFog: { value: new THREE.Color() }, uNear: { value: 60 }, uFar: { value: 500 },
-    uTop: env.skyUniforms.uTop, uHorizon: env.skyUniforms.uHorizon, uDay: env.skyUniforms.uDay,
-  };
-  const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: U, vertexShader: VISTA_VERT, fragmentShader: VISTA_FRAG }));
-  mesh.name = 'falls-vista';
-  return { mesh, U };
-}
-
 /* ------------------------------------------------------------------- the lot */
 
 export function createWonders(scene, env, weather, { renderer = null, camera = null, hero = null } = {}) {
-  let salt = null, falls = null, want = null, mirror = null, vista = null, vistaK = 0;
+  let salt = null, falls = null, want = null, mirror = null, vistaK = 0;
   const tmp = new THREE.Color();
   function light(U, L) { // white water is white: as bright as the light on it, hardly tinted by it
     tmp.copy(L.amb).multiplyScalar(0.95).add(L.sun);
@@ -756,21 +740,18 @@ export function createWonders(scene, env, weather, { renderer = null, camera = n
         falls.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
         falls = null;
       }
-      // the view round the falls
+      // the view round the falls: the haze stands back (sky.js setVista) and the land beyond shows (farland.js)
       vistaK = fallsNear(px, pz, 520);
       env.setVista(vistaK);
-      if (!vista && vistaK > 0) { vista = makeVista(env, G); vista.G = G; scene.add(vista.mesh); }
-      else if (vista && (vista.G !== G || fallsNear(px, pz, DROP_AT) <= 0)) { scene.remove(vista.mesh); vista.mesh.geometry.dispose(); vista.mesh.material.dispose(); vista = null; }
-      if (vista) {
-        const V = vista.U, ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK), r = CHUNK_RADIUS;
-        V.uInner.value.set((ccx - r) * CHUNK + 2, (ccz - r) * CHUNK + 2, (ccx + r + 1) * CHUNK - 2, (ccz + r + 1) * CHUNK - 2);
-        V.uAmb.value.copy(L.amb); V.uSunC.value.copy(L.sun); V.uLDir.value.copy(env.sun.position).sub(env.sun.target.position).normalize();
-        if (scene.fog) { V.uFog.value.copy(scene.fog.color); V.uNear.value = scene.fog.near; V.uFar.value = scene.fog.far; }
-      }
       if (falls) {
         light(falls.U, L); fog(falls.U);
         falls.U.uAmb.value.copy(L.amb); falls.U.uSunC.value.copy(L.sun); falls.U.uLDir.value.copy(env.sun.position).sub(env.sun.target.position).normalize();
         falls.U.uT.value = secs;
+        { // you, in behind the falling water, or by the ledge there that parts it (treasureList.js droplet): it opens a little for the eye
+          const [fs, ft] = fallsFrame(px, pz), out = fs - lipS(Math.max(-G.hw, Math.min(G.hw, ft))), w = falls.U.uPeek.value, D = TREASURES.droplet;
+          const by = Math.hypot(px - D.x, pz - D.z) < 9, on = by || (Math.abs(ft) < G.hw && out > 0 && out < 6.4) ? 1 : 0;
+          if (on) { w.x = by ? D.x : px; w.y = by ? 0.9 : 0.4; w.z = by ? D.z : pz; } w.w += (on - w.w) * Math.min(1, dt * 4);
+        }
         falls.group.userData.mistU.uPx.value = Math.min(devicePixelRatio, 2);
       }
     },
