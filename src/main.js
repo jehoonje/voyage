@@ -190,6 +190,26 @@ const ocean = createOcean(env, scene);
 const underwater = createUnderwater(scene, env, post, ocean);
 const world = new ChunkManager(scene);
 const DEBUG = new URLSearchParams(location.search); // testing aid: ?at=x,z  &t=0..1 (clock)  &w=weather  &net=local (tabs see each other)  &as=<id> (stand in for an account)
+// a preview build (voyage-git-…, or ?errors): what goes wrong is written on the screen, so a phone can show us
+const SHOW_ERRORS = /^voyage-git-/.test(location.hostname) || DEBUG.has('errors');
+let errShown = 0;
+function showError(msg) {
+  console.error(msg);
+  if (!SHOW_ERRORS || errShown >= 4) return;
+  errShown++;
+  let el = document.getElementById('errBox');
+  if (!el) {
+    el = document.createElement('pre'); el.id = 'errBox';
+    el.style.cssText = 'position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 8px);z-index:99999;margin:0;padding:8px;background:rgba(120,0,0,.9);color:#fff;font:11px/1.35 monospace;white-space:pre-wrap;word-break:break-all;max-height:50vh;overflow:auto;border-radius:6px';
+    el.addEventListener('click', () => el.remove()); // (a tap clears it)
+    document.body.appendChild(el);
+  }
+  el.textContent += String(msg).slice(0, 1500) + '\n\n';
+}
+addEventListener('error', (e) => showError('error: ' + ((e.error && e.error.stack) || e.message)));
+addEventListener('unhandledrejection', (e) => showError('promise: ' + ((e.reason && e.reason.stack) || e.reason)));
+canvas.addEventListener('webglcontextlost', () => showError('WebGL context lost: the graphics chip gave up (a draw too heavy for it?)'));
+renderer.debug.onShaderError = (gl, prog, vs, fs) => showError('shader: ' + [gl.getProgramInfoLog(prog), gl.getShaderInfoLog(vs), gl.getShaderInfoLog(fs)].filter(Boolean).join(' | '));
 const NET_LOCAL = DEBUG.get('net') === 'local';
 syncClock();
 const weather = createWeather(scene, { force: DEBUG.get('w') });
@@ -2456,8 +2476,16 @@ function hardLanding(h) {
   dazeEl.classList.remove('on'); void dazeEl.offsetWidth; dazeEl.classList.add('on');
 }
 
+let stepFails = 0;
 function step(now) {
   requestAnimationFrame(step);
+  // one frame's trouble never freezes the game: it is shown (a preview build) and the world is still drawn
+  try { stepInner(now); } catch (e) {
+    if (stepFails++ < 3) showError('frame: ' + ((e && e.stack) || e));
+    try { draw(now); } catch { /* nothing more to do this frame */ }
+  }
+}
+function stepInner(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (sizeChanged()) resize(); // the screen changed under us without saying so (see resize)
