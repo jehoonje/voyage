@@ -278,6 +278,10 @@ if (tRockW > 0.) normal = normalize(mix(normal, normalize((viewMatrix * vec4(tRo
   float det = dot(sx, r1);
   vec2 dh = vec2(dFdx(tBump), dFdy(tBump));
   vec3 grad = sign(det) * (dh.x * r1 + dh.y * r2);
+  // far from the origin a position is only known in steps (2 mm at 20 km): where a pixel is not much larger than one,
+  // the height's slope is only rounding noise (stripes), so no relief is drawn there
+  float stp = exp2(ceil(log2(max(max(abs(vWP.x), abs(vWP.z)), 1.))) - 24.);
+  grad *= smoothstep(4., 14., min(length(sx), length(sy)) / stp);
   if (abs(det) > 1e-12) normal = normalize(abs(det) * normal - grad);
 }`)
       // the wet ground and the puddles mirror the sky: water's own Fresnel (2 % straight down, nearly all of it at a
