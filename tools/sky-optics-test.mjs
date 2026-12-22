@@ -20,10 +20,10 @@ ok('the low sun squashed by refraction', SKY_COLOR.includes('dq.y = uDir.y + (d.
 ok('the green flash on the top rim only', SKY_COLOR.includes('uGreen * smoothstep(.35, .85, (d.y - uDir.y)'));
 ok('ice from thin high cloud or a cold sky, the moon fainter', sky.includes('sstep(0.28, 0.45, cover) * (1 - sstep(0.62, 0.82, cover))') && sky.includes('(bio.cold || 0) * 0.85') && sky.includes('sstep(0.02, 0.1, -el) * 0.6'));
 // the green flash: only in the sun's last moments above the horizon
-const green = (el) => el >= 0 ? (1 - ss(0.004, 0.022, el)) * ss(-0.001, 0.003, el) : 0;
+const green = (el) => el >= 0 ? (1 - ss(0.01, 0.03, el)) * ss(0, 0.01, el) : 0;
 function ss(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
-ok('the green flash: a moment, at the horizon', green(0.003) > 0.5 && green(0.05) === 0 && green(-0.01) === 0);
-ok('the same numbers in sky.js', sky.includes('(1 - sstep(0.004, 0.022, el)) * sstep(-0.001, 0.003, el)'));
+ok('the green flash: a moment, at the horizon', green(0.01) > 0.9 && green(0.05) === 0 && green(0) === 0 && green(-0.01) === 0);
+ok('the same numbers in sky.js', sky.includes('(1 - sstep(0.01, 0.03, el)) * sstep(0, 0.01, el)'));
 ok('one sky function for the dome, the mirrors and the lenses', readFileSync(new URL('../src/lensView.js', import.meta.url), 'utf8').includes('${SKY_COLOR}') && readFileSync(new URL('../src/wondersView.js', import.meta.url), 'utf8').includes('SKY_COLOR'));
 
 ok("by night the moon lays its own silver road on the sea", sky.includes("and by night the moon's own silver road on the sea") && sky.includes('sstep(0.01, 0.07, -el) * (1 - sstep(0.35, 0.75, -el))'));

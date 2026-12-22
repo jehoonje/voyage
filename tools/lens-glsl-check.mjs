@@ -10,6 +10,7 @@ const { POST_SHADERS } = await import('../src/post.js');
 const { METEOR_SHADERS } = await import('../src/meteorsView.js');
 const { LIGHTNING_SHADERS } = await import('../src/lightning.js');
 const { DEVIL_SHADERS } = await import('../src/dustDevilsView.js');
+const { PRECIP_SHADERS } = await import('../src/weather.js');
 const inc = (s) => s.replace(/#include <(\w+)>/g, (_, k) => inc(THREE.ShaderChunk[k]));
 const VP = `#version 300 es
 precision highp float; precision highp int;
@@ -76,7 +77,7 @@ const GRASS = { grass: [DEFS + lit('VERT'), DEFS + lit('FRAG')] };
 const { WATER_SHADERS } = await import('../src/sky.js');
 const WATER = { water: [DEFS + WATER_SHADERS.vert(), DEFS + WATER_SHADERS.frag()], 'water-fullsky': [DEFS + '#define FULL_SKY\n' + WATER_SHADERS.vert(), DEFS + '#define FULL_SKY\n' + WATER_SHADERS.frag()] };
 const TERRAIN = { terrain: [DEFS + 'in vec3 color;\n' + tsh.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tsh.fragmentShader] };
-for (const [name, [v, f]] of Object.entries({ ...WATER, ...TERRAIN, ...STONES, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
+for (const [name, [v, f]] of Object.entries({ ...WATER, ...TERRAIN, ...STONES, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...PRECIP_SHADERS, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
   for (const [kind, src, pre] of [['vert', v, VP], ['frag', f, FP]]) {
     const file = `${DIR}/${name}.${kind}`;
     writeFileSync(file, pre + inc(src));

@@ -50,7 +50,7 @@ void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix *
  *  wondersView.js) draws it again for the reflected ray, with these same uniforms (env.skyUniforms). */
 export const SKY_COLOR = /* glsl */ `
 uniform vec3 uTop, uHorizon, uDisc, uDir, uHalo, uBand, uCloudLit, uCloudShade;
-uniform float uDiscCos, uGlow, uTime, uCover, uRainbow, uAurora, uMoon, uFlash, uBandK, uDay, uGalaxy, uIce, uLow, uGreen;
+uniform float uDiscCos, uDiscK, uGlow, uTime, uCover, uRainbow, uAurora, uMoon, uFlash, uBandK, uDay, uGalaxy, uIce, uLow, uGreen;
 ${NOISE}
 // aurora: curtains of light hanging from a slowly winding line high over the land, seen through stacked layers so
 // they have height: a sharp, bright green hem, fine rays climbing out of it, fading through teal to violet and a
@@ -141,7 +141,7 @@ vec3 skyColor(vec3 d){
   vec3 dq = d;
   if (uLow > .01) dq.y = uDir.y + (d.y - uDir.y) * (1. + .35 * uLow);
   float sq = dot(normalize(dq), uDir);
-  float disc = smoothstep(uDiscCos - .0006, uDiscCos, sq) * (1. - smoothstep(.55, .95, uCover));
+  float disc = smoothstep(uDiscCos - .0006, uDiscCos, sq) * (1. - smoothstep(.55, .95, uCover)) * uDiscK; // (uDiscK: the sun fading into the horizon, the moon rising out of it)
   vec3 dc = uDisc;
   if (uGreen > .01) dc = mix(dc, vec3(.45, 1., .55), uGreen * smoothstep(.35, .85, (d.y - uDir.y) / max(sqrt(1. - uDiscCos * uDiscCos), 1e-4)));
   c = mix(c, dc, disc);
@@ -345,7 +345,7 @@ export function createEnvironment(scene, startTime = 0.3) {
   // sky dome
   const skyU = {
     uTop: { value: zenith }, uHorizon: { value: horizon }, uDisc: { value: new THREE.Color() },
-    uDir: { value: discDir }, uHalo: { value: new THREE.Color() }, uDiscCos: { value: 0.999 }, uGlow: { value: 1 },
+    uDir: { value: discDir }, uHalo: { value: new THREE.Color() }, uDiscCos: { value: 0.999 }, uDiscK: { value: 1 }, uGlow: { value: 1 },
     uBand: { value: BAND_DUSK.clone() }, uBandK: { value: 0 }, uCloudLit: { value: new THREE.Color() }, uCloudShade: { value: new THREE.Color() },
     uTime: { value: 0 }, uCover: { value: 0.3 }, uRainbow: { value: 0 }, uAurora: { value: 0 }, uMoon: { value: 0 }, uFlash: { value: 0 }, uDay: { value: 1 }, uGalaxy: { value: 0 },
     uIce: { value: 0 }, uLow: { value: 0 }, uGreen: { value: 0 },
@@ -388,11 +388,12 @@ export function createEnvironment(scene, startTime = 0.3) {
   const starU = { uOpacity: { value: 0 }, uTime: skyU.uTime, uPx: { value: 1 } };
   const starMat = new THREE.ShaderMaterial({
     uniforms: starU, transparent: true, depthWrite: false, fog: false,
-    vertexShader: `attribute float aR; uniform float uTime, uPx; varying float vA;
-      void main(){ vA = .45 + .55 * sin(uTime * (1.5 + aR * 3.) + aR * 40.); gl_PointSize = (1.2 + aR * aR * 2.2) * uPx;
+    vertexShader: `attribute float aR; uniform float uTime, uPx; varying float vA, vR;
+      void main(){ vR = aR; vA = .45 + .55 * sin(uTime * (1.5 + aR * 3.) + aR * 40.); gl_PointSize = (1.2 + aR * aR * 2.2) * uPx;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z = gl_Position.w * .9998; }`,
-    fragmentShader: `uniform float uOpacity; varying float vA;
-      void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(vec3(.92, .94, 1.), uOpacity * vA * (1. - smoothstep(.2, .5, d))); }`,
+    // as the sky darkens the brightest stars come out first and the faint ones last (and go in the same order at dawn)
+    fragmentShader: `uniform float uOpacity; varying float vA, vR;
+      void main(){ float d = length(gl_PointCoord - .5), k = clamp(uOpacity * 2.2 - (1. - vR) * 1.2, 0., 1.); gl_FragColor = vec4(vec3(.92, .94, 1.), k * vA * (1. - smoothstep(.2, .5, d))); }`,
   });
   const stars = new THREE.Points(starGeo, starMat);
   stars.frustumCulled = false;
@@ -400,7 +401,7 @@ export function createEnvironment(scene, startTime = 0.3) {
   scene.add(stars);
 
   /** lighting summary for custom shaders (grass), post grade and gameplay */
-  const light = { day: 1, night: 0, dusk: 0, amb: new THREE.Color(), sun: new THREE.Color() };
+  const light = { day: 1, night: 0, dusk: 0, sunUp: 1, amb: new THREE.Color(), sun: new THREE.Color() };
   const fogTint = new THREE.Color(), tmpC = new THREE.Color();
   const NOBIO = { desert: 0, jungle: 0, snow: 0, sea: 0, forest: 0, cold: 0 };
   const NOWX = { cover: 0.3, rain: 0, snow: 0, dust: 0, fog: 0, storm: 0, flash: 0, rainbow: 0 };
@@ -410,7 +411,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     const el = Math.sin(a) * 0.9 + 0.18; // sun height; the offset makes days longer than nights
     const day = sstep(-0.1, 0.22, el);
     const dusk = 1 - sstep(0.04, 0.4, Math.abs(el - 0.03));
-    light.day = day; light.night = 1 - day; light.dusk = dusk;
+    light.day = day; light.night = 1 - day; light.dusk = dusk; light.sunUp = sstep(0, 0.06, el);
     const cover = wx.cover, grey = sstep(0.45, 0.95, cover), storm = wx.storm;
 
     zenith.copy(TOP_NIGHT).lerp(TOP_DAY, day).lerp(TOP_DUSK, dusk * 0.7 * (1 - grey));
@@ -456,7 +457,10 @@ export function createEnvironment(scene, startTime = 0.3) {
       skyU.uDisc.value.copy(DISC_DUSK).lerp(DISC_DAY, sstep(0.05, 0.45, el));
       skyU.uHalo.value.copy(SUN_DUSK).lerp(SUN_DAY, sstep(0.1, 0.6, el));
       skyU.uDiscCos.value = 0.9988; // a large, soft sun as in the reference
-      skyU.uGlow.value = 0.6 + dusk * 0.9;
+      // the sun and its glow fade into the horizon as it touches it, and the moon comes up out of the other side the same
+      // way: nothing swaps at the moment the light changes over (both are nothing there)
+      skyU.uDiscK.value = sstep(0, 0.08, el);
+      skyU.uGlow.value = (0.6 + dusk * 0.9) * sstep(0, 0.13, el);
       skyU.uMoon.value = 0;
     } else {
       dir.set(-cx, -el, -0.4).normalize();
@@ -465,7 +469,9 @@ export function createEnvironment(scene, startTime = 0.3) {
       skyU.uDisc.value.copy(DISC_MOON);
       skyU.uHalo.value.copy(MOON).multiplyScalar(0.5);
       skyU.uDiscCos.value = 0.9982; // a big moon
-      skyU.uGlow.value = 0.3 * (1 - galaxy * 0.75);
+      const fm = sstep(0, 0.1, -el);
+      skyU.uDiscK.value = fm;
+      skyU.uGlow.value = 0.3 * (1 - galaxy * 0.75) * fm;
       skyU.uMoon.value = sstep(0, 0.12, -el) * (1 - grey) * (1 - galaxy * 0.7); // (under a dark sky the moon's glow stands back for the Milky Way)
     }
     discDir.copy(dir);
@@ -484,26 +490,26 @@ export function createEnvironment(scene, startTime = 0.3) {
     // cloud colours: white tops and blue-grey bellies by day, peach at dusk, slate by night
     skyU.uCloudLit.value.setRGB(1, 0.99, 0.97).lerp(tmpC.setRGB(1, 0.74, 0.62), dusk * 0.8).multiplyScalar(mix(0.2, 1, day) * (1 - storm * 0.45));
     skyU.uCloudShade.value.setRGB(0.64, 0.68, 0.78).lerp(tmpC.setRGB(0.62, 0.45, 0.6), dusk * 0.6).multiplyScalar(mix(0.13, 1, day) * (1 - storm * 0.55) * (1 - grey * 0.25));
-    skyU.uRainbow.value = wx.rainbow * day * (el > 0.05 && el < 0.6 ? 1 : 0);
+    skyU.uRainbow.value = wx.rainbow * day * sstep(0.03, 0.08, el) * (1 - sstep(0.55, 0.65, el)); // (only with the sun low enough to throw one: it fades in and out)
     skyU.uAurora.value = (1 - day) * bio.cold * (1 - grey);
     skyU.uFlash.value = wx.flash;
     // the air's optics (SKY_COLOR): the low sun squashed by refraction, its green flash as it goes, ice halos
     const sunLow = el >= 0 ? 1 - sstep(0.02, 0.12, el) : 0;
     skyU.uLow.value = sunLow;
-    skyU.uGreen.value = el >= 0 ? (1 - sstep(0.004, 0.022, el)) * sstep(-0.001, 0.003, el) * (1 - grey) : 0;
+    skyU.uGreen.value = el >= 0 ? (1 - sstep(0.01, 0.03, el)) * sstep(0, 0.01, el) * (1 - grey) : 0; // (a flash: a second or two)
     const thin = sstep(0.28, 0.45, cover) * (1 - sstep(0.62, 0.82, cover)); // (thin high cloud: the ice that makes halos)
     skyU.uIce.value = Math.max(thin * 0.75, (bio.cold || 0) * 0.85 * (1 - grey)) * (el >= 0 ? sstep(0.01, 0.06, el) : sstep(0.02, 0.1, -el) * 0.6) * (1 - wx.dust);
 
     waterU.uDay.value = day;
     waterU.uRain.value = wx.rain;
-    waterU.uGold.value = el >= 0 ? sstep(-0.01, 0.04, el) * (1 - sstep(0.18, 0.4, el)) * shade * (1 - wx.rain * 0.8) // a low sun: the road of glints
+    waterU.uGold.value = el >= 0 ? sstep(0, 0.08, el) * (1 - sstep(0.18, 0.4, el)) * shade * (1 - wx.rain * 0.8) // a low sun: the road of glints
       : sstep(0.01, 0.07, -el) * (1 - sstep(0.35, 0.75, -el)) * 0.75 * shade * (1 - wx.rain * 0.9) * (1 - grey); // and by night the moon's own silver road on the sea
-    waterU.uSunCol.value.copy(skyU.uDisc.value).multiplyScalar((el >= 0 ? sstep(-0.02, 0.1, el) : 0.6 * sstep(0, 0.15, -el)) * shade);
+    waterU.uSunCol.value.copy(skyU.uDisc.value).multiplyScalar((el >= 0 ? sstep(0, 0.1, el) : 0.6 * sstep(0, 0.15, -el)) * shade); // (nothing at the horizon either way)
 
     light.amb.copy(AMB_NIGHT).lerp(AMB_DAY, day);
     light.sun.copy(key.color).multiplyScalar((key.intensity / Math.PI) * 0.53);
 
-    const nightVis = (1 - sstep(-0.05, 0.25, el)) * (1 - sstep(0.4, 0.8, cover));
+    const nightVis = (1 - sstep(-0.16, 0, el)) * (1 - sstep(0.4, 0.8, cover)); // (from sunset into deep twilight: the brightest first, star_frag)
     skyU.uGalaxy.value = galaxy * (1 - sstep(-0.18, 0.02, el)) * (1 - sstep(0.4, 0.8, cover)); // (only once it is properly dark)
     starU.uOpacity.value = nightVis * (1 - skyU.uGalaxy.value * 0.9); // (the dark sky's own stars take over: the mirror shows those)
     stars.visible = nightVis > 0.01;
@@ -571,7 +577,7 @@ export function createEnvironment(scene, startTime = 0.3) {
       ATMOS.wet.value = wx ? wx.wet : 0;
       ATMOS.snow.value = wx ? wx.snowCover : 0;
       ATMOS.rain.value = wx ? wx.rain : 0;
-      ATMOS.cloudCover.value = skyU.uCover.value; ATMOS.cloudT.value = now / 1000; ATMOS.cloudDay.value = discDir.y > 0 && skyU.uMoon.value <= 0 ? light.day : 0;
+      ATMOS.cloudCover.value = skyU.uCover.value; ATMOS.cloudT.value = now / 1000; ATMOS.cloudDay.value = light.day * light.sunUp; // (fading as the sun goes down: nothing left to throw a shadow)
       ATMOS.skyTop.value.copy(zenith); ATMOS.skyHor.value.copy(horizon); ATMOS.sunDir.value.copy(discDir); ATMOS.sunCol.value.copy(waterU.uSunCol.value);
     },
   };
