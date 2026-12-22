@@ -50,7 +50,7 @@ void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix *
  *  wondersView.js) draws it again for the reflected ray, with these same uniforms (env.skyUniforms). */
 export const SKY_COLOR = /* glsl */ `
 uniform vec3 uTop, uHorizon, uDisc, uDir, uHalo, uBand, uCloudLit, uCloudShade;
-uniform float uDiscCos, uGlow, uTime, uCover, uRainbow, uAurora, uMoon, uFlash, uBandK, uDay, uGalaxy;
+uniform float uDiscCos, uGlow, uTime, uCover, uRainbow, uAurora, uMoon, uFlash, uBandK, uDay, uGalaxy, uIce, uLow, uGreen;
 ${NOISE}
 // aurora: curtains of light hanging from a slowly winding line high over the land, seen through stacked layers so
 // they have height: a sharp, bright green hem, fine rays climbing out of it, fading through teal to violet and a
@@ -135,8 +135,28 @@ vec3 skyColor(vec3 d){
   c += uHalo * (pow(max(s, 0.), 6.) * .35 + pow(max(s, 0.), 60.) * .6) * uGlow * (1. - uCover * .8);
   // moon: a soft lavender glow that spreads wide
   c += uHalo * uMoon * (pow(max(s, 0.), 220.) * 1.2 + pow(max(s, 0.), 18.) * .25);
-  float disc = smoothstep(uDiscCos - .0006, uDiscCos, s) * (1. - smoothstep(.55, .95, uCover));
-  c = mix(c, uDisc, disc);
+  // near the horizon the air bends the low sun's light up more at its bottom edge than its top, so the disc is
+  // squashed (refraction), and in its last moment the top rim flashes green (the green flash: blue scattered away,
+  // green bent the most of what is left)
+  vec3 dq = d;
+  if (uLow > .01) dq.y = uDir.y + (d.y - uDir.y) * (1. + .35 * uLow);
+  float sq = dot(normalize(dq), uDir);
+  float disc = smoothstep(uDiscCos - .0006, uDiscCos, sq) * (1. - smoothstep(.55, .95, uCover));
+  vec3 dc = uDisc;
+  if (uGreen > .01) dc = mix(dc, vec3(.45, 1., .55), uGreen * smoothstep(.35, .85, (d.y - uDir.y) / max(sqrt(1. - uDiscCos * uDiscCos), 1e-4)));
+  c = mix(c, dc, disc);
+  // ice in the air (thin high cloud, a cold sky): the 22° halo round the sun or the moon, red on its inner edge; the
+  // sun dogs either side of a lowish sun, at its height; and over a low sun in the cold, a pillar of light
+  if (uIce > .01) {
+    float ang = acos(clamp(s, -1., 1.)) * 57.29578;
+    float ring = smoothstep(21.2, 22., ang) * (1. - smoothstep(22.3, 25., ang));
+    vec3 hc = mix(vec3(1., .5, .32), vec3(.92, .95, 1.), smoothstep(21.8, 23.2, ang));
+    float eld = abs(asin(clamp(d.y, -1., 1.)) - asin(clamp(uDir.y, -1., 1.))) * 57.29578;
+    float dog = smoothstep(1.8, .3, eld) * smoothstep(21.3, 22.2, ang) * (1. - smoothstep(22.5, 27., ang)) * (1. - smoothstep(.35, .6, uDir.y));
+    float az = abs(atan(d.z, d.x) - atan(uDir.z, uDir.x)); az = min(az, 6.2832 - az) * 57.29578;
+    float pil = smoothstep(.9, .1, az * cos(asin(clamp(d.y, -1., 1.)))) * smoothstep(-1., 1., (d.y - uDir.y) * 57.29578) * (1. - smoothstep(2., 14., (d.y - uDir.y) * 57.29578)) * (1. - smoothstep(.04, .14, uDir.y));
+    c += uHalo * (hc * ring * .14 + hc * dog * .55 + vec3(1., .85, .7) * pil * .45) * uIce;
+  }
 
   // aurora (cold lands at night)
   // (the sky a little darker under it, so it stands out as it does on a clear polar night)
@@ -314,6 +334,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     uDir: { value: discDir }, uHalo: { value: new THREE.Color() }, uDiscCos: { value: 0.999 }, uGlow: { value: 1 },
     uBand: { value: BAND_DUSK.clone() }, uBandK: { value: 0 }, uCloudLit: { value: new THREE.Color() }, uCloudShade: { value: new THREE.Color() },
     uTime: { value: 0 }, uCover: { value: 0.3 }, uRainbow: { value: 0 }, uAurora: { value: 0 }, uMoon: { value: 0 }, uFlash: { value: 0 }, uDay: { value: 1 }, uGalaxy: { value: 0 },
+    uIce: { value: 0 }, uLow: { value: 0 }, uGreen: { value: 0 },
   };
   const dome = new THREE.Mesh(
     new THREE.SphereGeometry(280, 48, 24),
@@ -449,6 +470,12 @@ export function createEnvironment(scene, startTime = 0.3) {
     skyU.uRainbow.value = wx.rainbow * day * (el > 0.05 && el < 0.6 ? 1 : 0);
     skyU.uAurora.value = (1 - day) * bio.cold * (1 - grey);
     skyU.uFlash.value = wx.flash;
+    // the air's optics (SKY_COLOR): the low sun squashed by refraction, its green flash as it goes, ice halos
+    const sunLow = el >= 0 ? 1 - sstep(0.02, 0.12, el) : 0;
+    skyU.uLow.value = sunLow;
+    skyU.uGreen.value = el >= 0 ? (1 - sstep(0.004, 0.022, el)) * sstep(-0.001, 0.003, el) * (1 - grey) : 0;
+    const thin = sstep(0.28, 0.45, cover) * (1 - sstep(0.62, 0.82, cover)); // (thin high cloud: the ice that makes halos)
+    skyU.uIce.value = Math.max(thin * 0.75, (bio.cold || 0) * 0.85 * (1 - grey)) * (el >= 0 ? sstep(0.01, 0.06, el) : sstep(0.02, 0.1, -el) * 0.6) * (1 - wx.dust);
 
     waterU.uDay.value = day;
     waterU.uRain.value = wx.rain;
