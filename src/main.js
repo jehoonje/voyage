@@ -239,7 +239,7 @@ const wonders = createWonders(scene, env, weather, { renderer, camera, hero: her
 const lenses = createLenses(scene, env); // the sky lenses: a lake hanging in the air as one great drop (lens.js)
 let lensBurnTold = false;
 const meteors = createMeteors(scene, env); // falling stars, and some nights a shower of them (meteors.js)
-let showerTold = -1, glowTold = -1;
+let showerTold = -1, glowTold = -1, upTold = -1;
 const echo = { t: 0, x: Infinity, z: Infinity }; // where the echoes were last worked out (echo.js)
 const lightning = createLightning(scene, sfx); // the bolts in a storm, and their thunder (lightning.js, thunder.js)
 const flora = createWonderFlora(scene, world, camera); // their plants: the falls' riverside wood, the salt flat's scrub, the swamps'
@@ -2722,6 +2722,8 @@ function step(now) {
   lenses.update(dt, now, camera, P.x, P.y, P.z);
   post.setGlare(lenses.glare * 0.8);
   lightning.update(sky, now / 1000, indoorsNow());
+  { const n = nightOf(worldDay()); // the great falls running upward at first light (wonders.js): said once a day, when you are by them
+    if (wonders.upward > 0.5 && wonders.vista > 0.3 && upTold !== n) { upTold = n; progress.toast('Great falls', tt('The falls are running upward'), tt('At first light the water remembers the lake that fell into the sky')); } }
   if (indoorsNow()) { if (echo.x !== Infinity) { echo.x = Infinity; sfx.setEcho([]); } } // (a room has none of the land's echoes)
   else if ((echo.t -= dt) <= 0 && Math.hypot(P.x - echo.x, P.z - echo.z) > 10) { // the cliffs round you give your sounds back (echo.js)
     echo.t = 0.7; echo.x = P.x; echo.z = P.z;

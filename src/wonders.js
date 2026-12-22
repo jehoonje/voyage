@@ -441,3 +441,12 @@ export function riverDist(x, z) {
 export function wonderPlace(x, z) {
   return fallsNear(x, z, 80) > 0.5 ? 'Great falls' : lensNear(x, z, 200) > 0.5 ? 'Sky lens' : null;
 }
+
+/** 0..1: how far the great falls run backward at time of day t. At first light, for a little while, the water remembers
+ *  the lake that fell into the sky (lens.js): the dew rises into the lenses, and the great falls slow, stop and run
+ *  upward over their rim, the spray sinking back into the pool, before they turn again and fall as they should. */
+export const FALLS_UP = [0.232, 0.244, 0.262, 0.274];
+export function fallsUpward(t) {
+  t = ((t % 1) + 1) % 1;
+  return sstep(FALLS_UP[0], FALLS_UP[1], t) * (1 - sstep(FALLS_UP[2], FALLS_UP[3], t));
+}
