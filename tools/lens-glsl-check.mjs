@@ -76,8 +76,12 @@ const GRASS = { grass: [DEFS + lit('VERT'), DEFS + lit('FRAG')] };
 // the water, as a phone draws it and as a computer does (the whole sky mirrored)
 const { WATER_SHADERS } = await import('../src/sky.js');
 const WATER = { water: [DEFS + WATER_SHADERS.vert(), DEFS + WATER_SHADERS.frag()], 'water-fullsky': [DEFS + '#define FULL_SKY\n' + WATER_SHADERS.vert(), DEFS + '#define FULL_SKY\n' + WATER_SHADERS.frag()] };
+// the sea as ocean.js makes it: its own vertex shader (the swell, and the shallows' breakers) and the water's
+// fragment shader with the waves put in
+const { OCEAN_SHADERS } = await import('../src/ocean.js');
+const OCEAN = { ocean: [DEFS + OCEAN_SHADERS.vert, DEFS + OCEAN_SHADERS.patchWater(WATER_SHADERS.frag())], 'ocean-fullsky': [DEFS + OCEAN_SHADERS.vert, DEFS + '#define FULL_SKY\n' + OCEAN_SHADERS.patchWater(WATER_SHADERS.frag())] };
 const TERRAIN = { terrain: [DEFS + 'in vec3 color;\n' + tsh.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tsh.fragmentShader] };
-for (const [name, [v, f]] of Object.entries({ ...WATER, ...TERRAIN, ...STONES, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...PRECIP_SHADERS, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
+for (const [name, [v, f]] of Object.entries({ ...WATER, ...OCEAN, ...TERRAIN, ...STONES, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...PRECIP_SHADERS, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
   for (const [kind, src, pre] of [['vert', v, VP], ['frag', f, FP]]) {
     const file = `${DIR}/${name}.${kind}`;
     writeFileSync(file, pre + inc(src));

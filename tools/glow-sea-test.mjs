@@ -34,7 +34,7 @@ ok('in range', vals[0] >= 0 && vals[vals.length - 1] <= 1);
 const ocean = readFileSync(new URL('../src/ocean.js', import.meta.url), 'utf8'), wake = readFileSync(new URL('../src/wake.js', import.meta.url), 'utf8');
 const terr = readFileSync(new URL('../src/terrainMaterial.js', import.meta.url), 'utf8'), main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 ok('one shared value (atmos.js)', ATMOS.glow && typeof ATMOS.glow.value === 'number');
-ok("the sea's folding crests shine", ocean.includes('uGlow: ATMOS.glow') && ocean.includes('vec3(.1, .62, 1.) * fo * uGlow'));
+ok("the sea's folding crests shine", ocean.includes('uSeaGlow: ATMOS.glow') && ocean.includes('vec3(.1, .62, 1.) * fo * uSeaGlow'));
 ok('the wakes shine', wake.includes('sh.uniforms.uGlow = ATMOS.glow') && wake.includes('totalEmissiveRadiance += vec3(.1, .62, 1.) * uGlow'));
 ok("the beach's breaking waves shine", terr.includes('tSurf * uGlow'));
 ok('only by night, eased (main.js)', main.includes('(env.light.night - 0.5) / 0.5) * g') && main.includes('ATMOS.glow.value +='));

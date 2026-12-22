@@ -1,5 +1,5 @@
 // Shared weather values read by world shaders (terrain, water, foliage).
-import { Color, Vector3 } from 'three';
+import { Color, Vector3, Vector4 } from 'three';
 export const ATMOS = {
   wet: { value: 0 }, // 0..1 rain-darkened ground
   snow: { value: 0 }, // 0..1 fresh snow dusting
@@ -7,6 +7,8 @@ export const ATMOS = {
   rain: { value: 0 }, // 0..1 rain falling now (the puddles ring)
   cloudCover: { value: 0 }, cloudT: { value: 0 }, cloudDay: { value: 0 }, // the clouds' shadows on the land (cloudShadow.js)
   dew: { value: 0 }, frost: { value: 0 }, // 0..1 the night's dew on the grass, and how much of it froze to rime (dew.js)
+  // the surf (surf.js): its clock (s), the sea's state, and the sea mask round the eye (ocean.js fills them)
+  surfT: { value: 0 }, surfA: { value: 0.8 }, seaMask: { value: null }, seaMaskAt: { value: new Vector4(1e9, 1e9, 400, 0) },
   glow: { value: 0 }, // 0..1 the sea shining blue where it is stirred, by night (glowSea.js)
   // the sky as the puddles mirror it (sky.js keeps these up to date): zenith, horizon, the way to the sun, its colour
   skyTop: { value: new Color() }, skyHor: { value: new Color() }, sunDir: { value: new Vector3(0, 1, 0) }, sunCol: { value: new Color() },

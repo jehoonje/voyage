@@ -12,12 +12,14 @@ import * as THREE from 'three';
 import { windTime } from './wind.js';
 import { ATMOS } from './atmos.js';
 import { CLOUD_HEAD, cloudUniforms } from './cloudShadow.js';
+import { SURF_GLSL, SURF_T, DRY_S, UP } from './surf.js';
 
 const FRAG_HEAD = /* glsl */ `
 varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;
 uniform float uTime, uWet, uSnowfall, uUnder, uRain, uGlow, uDew, uFrost;
 uniform vec3 uSkyTop, uSkyHor, uSunDir, uSunCol;
 uniform sampler2D uCliff, uCliffN;
+${SURF_GLSL}
 float h21(vec2 i){ i = mod(i, 289.); return fract(sin(i.x*12.9898 + i.y*78.233)*43758.5453); }
 float vn(vec2 p){
   vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
@@ -192,12 +194,35 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
     floorC += vec3(.6, .85, .78) * caust * (1. - smoothstep(.2, mix(5., 18., uUnder), d)) * fade * mix(.7, .32, uUnder);
     floorC = mix(floorC, diffuseColor.rgb * vec3(.55, .58, .4), vBog); // a swamp's pools: murky, no clear shallows
     diffuseColor.rgb = mix(diffuseColor.rgb, floorC, smoothstep(-.25, .25, depth));
-    // surf: foam lines washing up and drawing back along the waterline
-    float wave = sin(dot(p, vec2(.07, .05)) * 6. - uTime * 1.3 + vn(p * .3) * 3.);
-    float edge = 1. - smoothstep(0., .35, abs(depth - (.05 + wave * .12)));
-    float lace = smoothstep(.45, .7, vn(p * 3. + uTime * .4));
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.96, .98, .97), edge * (.55 + .45 * lace) * .85 * (1. - vD) * (1. - vBog)); // (no surf on a swamp's still pools)
-    tSurf = edge * (.55 + .45 * lace) * (1. - vD) * (1. - vBog) * step(.3, depth + .35); // (the glowing sea: glowSea.js)
+  }
+  // the surf on the beach (surf.js): each wave rushes up the sand as a thin sheet with a lace of foam at its edge, slides
+  // back, and leaves the sand dark and shining; it dries again from the top down unless the next wave comes first
+  float shore = seaMask(p).g * (1. - vD) * (1. - vBog); // (only by the sea: no surf on a swamp's still pools)
+  if (shore > .01 && vWP.y > -.6 && vWP.y < 2.4) {
+    float cyc = surfCycle(p), k = floor(cyc), ph = cyc - k, base = -.04;
+    float film = base + surfR(k, p) * runUp(ph) - vWP.y; // the sheet's depth over the sand now
+    float wetS = 1. - smoothstep(-.02, .1, vWP.y); // (right at the water the sand is always wet)
+    for (int j = 0; j < 5; j++) { // the last few waves: when each left this sand (if it reached it), and how far it has dried since
+      float kj = k - float(j), q = (vWP.y - base) / surfR(kj, p);
+      if (q < 1.) {
+        float since = (cyc - kj - (${UP} + ${(1 - UP).toFixed(2)} * pow(1. - max(q, 0.), 1. / 1.4))) * ${SURF_T}.;
+        wetS = max(wetS, since < 0. ? 1. : exp(-since / ${DRY_S}.));
+      }
+    }
+    wetS *= shore;
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.56, .54, .5), wetS * .72);
+    tWet = max(tWet, wetS * .85);
+    if (film > 0.) {
+      float fd = smoothstep(0., .22, film) * shore;
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.62, .82, .82) + vec3(.02, .06, .07), fd * .55); // (seen through the thin water)
+      tPud = max(tPud, fd * .9); // (the sheet mirrors the sky)
+      // foam: a white lace at the edge as it runs up, bubbles left behind it thinning as it draws back
+      float edgeF = (1. - smoothstep(0., .07 + .05 * uSurfA, film)) * (1. - smoothstep(.3, .62, ph));
+      float bub = smoothstep(.5, .78, sf_n(p * 3.6 + vec2(ph * 2.3, -ph * 1.7)) + sf_n(p * 11.) * .25) * (1. - smoothstep(.15, .95, ph)) * smoothstep(0., .05, film);
+      float foam = clamp(edgeF * (.6 + .4 * sf_n(p * 6.)) + bub * .6, 0., 1.) * shore;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .97, .96), foam * .85);
+      tSurf = max(tSurf, foam); // (the glowing sea: glowSea.js)
+    }
   }
 }
 `;
@@ -250,7 +275,7 @@ export function createTerrainMaterial() {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const cliff = cliffTextures();
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow, uUnder: ATMOS.under, uRain: ATMOS.rain, uGlow: ATMOS.glow, uDew: ATMOS.dew, uFrost: ATMOS.frost, uSkyTop: ATMOS.skyTop, uSkyHor: ATMOS.skyHor, uSunDir: ATMOS.sunDir, uSunCol: ATMOS.sunCol, ...cloudUniforms(ATMOS), uCliff: { value: cliff.map }, uCliffN: { value: cliff.nrm } });
+    Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow, uUnder: ATMOS.under, uRain: ATMOS.rain, uGlow: ATMOS.glow, uDew: ATMOS.dew, uFrost: ATMOS.frost, uSurfT: ATMOS.surfT, uSurfA: ATMOS.surfA, tMask: ATMOS.seaMask, uMask: ATMOS.seaMaskAt, uSkyTop: ATMOS.skyTop, uSkyHor: ATMOS.skyHor, uSunDir: ATMOS.sunDir, uSunCol: ATMOS.sunCol, ...cloudUniforms(ATMOS), uCliff: { value: cliff.map }, uCliffN: { value: cliff.nrm } });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aW; attribute float aD; attribute float aC; varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = transformed; vNy = objectNormal.y; vWN = objectNormal; vC = aC; vDist = -mvPosition.z; vW = aW; vD = max(aD, 0.); vBog = smoothstep(0., .35, -aD);');
