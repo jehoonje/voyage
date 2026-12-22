@@ -198,6 +198,8 @@ export function createPhysics(world, fires) {
         else if (where && fallsWater(P.x, P.z) - P.y > 0.3) feel = where === 3 ? WADE_LIP : tl > 0.1 ? WADE_FEEL : 0;
         if (feel) { tx += flow[0] * feel; tz += flow[1] * feel; }
       }
+      // a gust that shoves you along the ground (a dust devil's swirl: main.js sets P.wind, m/s)
+      if (P.wind && P.grounded && !P.swim && !P.hooked) { tx += P.wind.x; tz += P.wind.z; }
       // on a grapple wire the wire steers you (grapple.js sets the velocity); flung off one, the air barely
       // slows you, so the swing carries on
       const rate = P.swim ? RATE.water : !P.grounded ? (P.flung ? RATE.flung : RATE.air) : tl > 0 ? RATE.ground : RATE.brake;

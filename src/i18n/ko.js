@@ -1090,6 +1090,8 @@ export default {
   // the sky lenses (lens.js)
   'The sea is glowing': '바다가 빛나요', 'Tiny creatures light up wherever the water is stirred': '물이 흔들리는 곳마다 작은 생물들이 빛을 내요',
   'The falls are running upward': '폭포가 거꾸로 흘러요', 'At first light the water remembers the lake that fell into the sky': '새벽빛이 들 무렵, 물은 하늘로 떨어진 호수를 기억해요',
+  'Dust devil': '모래 회오리', 'A whirl of sand walks across the hot ground': '모래 회오리가 뜨거운 땅 위를 걸어가요', 'Open your wing over it and the hot air carries you up': '그 위에서 날개를 펴면 뜨거운 바람이 위로 실어 올려요',
+  "The lens's hot spot spun up a whirlwind": '렌즈의 뜨거운 점에서 회오리가 일었어요', 'Glass grit from the bed glitters in it': '바닥의 유리 알갱이가 그 안에서 반짝여요',
   'Night sky': '밤하늘', 'Falling stars tonight': '오늘 밤엔 별비가 내려요', 'They all stream out of one point, high in the east': '모두 동쪽 하늘 높은 한 점에서 쏟아져요',
   'The light gathers here': '빛이 여기로 모여요', 'The lens brings the sun to a point: this is where the glass came from': '렌즈가 햇빛을 한 점에 모아요: 저 검은 유리는 여기서 생겼어요',
 };

@@ -105,7 +105,7 @@ export function createSoundscape() {
   return {
     get around() { return around; },
     /** call every frame. night 0..1, sky: the weather's output (rain, storm), inside: in a mine */
-    update(dt, x, z, { night = 0, sky = null, inside = false } = {}) {
+    update(dt, x, z, { night = 0, sky = null, inside = false, whirl = 0 } = {}) {
       t += dt;
       // look round again every 0.4 s, or at once after a long move (a teleport)
       if (t > 0.4 || Math.hypot(x - lx, z - lz) > 30) { t = 0; lx = x; lz = z; around = surroundings(x, z); }
@@ -130,7 +130,8 @@ export function createSoundscape() {
       if (ln && ln.drizzle > 0.004) sfx.loop('amb:grassfield-rainny', ln.drizzle);
       if (ln && ln.deep > 0.004) sfx.loop('amb:falls-far', Math.max(ln.deep, g.far));
       const storm = sky ? sstep(0.45, 0.95, sky.storm) : 0;
-      if (storm > 0) sfx.loop('amb:storm', storm);
+      const roar = Math.max(storm, whirl * 0.55); // (a dust devil close by: the rush of its wind)
+      if (roar > 0.004) sfx.loop('amb:storm', roar);
     },
   };
 }
