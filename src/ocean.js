@@ -244,7 +244,7 @@ export function patchWater(fs) {
     float brk = 1. - smoothstep(.3, 1.3 * uSurfA, dF); // where it breaks
     float lipF = exp(-pow(x * 18., 2.)) * brk; // the crest curling over, white
     float trail = exp(-max(x, 0.) * 11.) * step(0., x) * brk * .75; // the bore of foam behind it, thinning out
-    float edge = (1. - smoothstep(0., .4, dF)) * .45; // a little foam always at the waterline
+    float edge = (1. - smoothstep(0., .4, dF)) * .45 * seaW(p); // a little foam always at the waterline (not up a river)
     // drawn as real froth (the foam picture: lace, bubbles, thick patches), so it melts into the water at its edges
     float sea = froth(p, clamp(lipF + trail + edge, 0., 1.));
     fo = max(fo, sea * .9 * smoothstep(-.3, .05, dF) * (1. - smoothstep(${SURF_FAR[0]}., ${SURF_FAR[1]}., distance(p, cameraPosition.xz))));
@@ -334,9 +334,10 @@ export function createOcean(env, scene) {
   // filtered (the coarse mask's 6 m texels showed as steps); the beach beside the sea goes below 0, all else −2
   const FINE_N = 128, FINE_SPAN = 280, FINE_ROWS = 2; // (2.2 m a texel; two rows a frame, ~4 ms on a fast machine)
   // (r: the depth; g: how long a wave takes from there to the shore, s: its crests are where that is the same)
-  const fineHalf = new Uint16Array(FINE_N * FINE_N * 2);
-  for (let q = 0; q < FINE_N * FINE_N; q++) fineHalf[q * 2] = THREE.DataUtils.toHalfFloat(-2);
-  const tSea = new THREE.DataTexture(fineHalf, FINE_N, FINE_N, THREE.RGFormat, THREE.HalfFloatType);
+  // (b: how much surf there is: none up a river)
+  const fineHalf = new Uint16Array(FINE_N * FINE_N * 4);
+  for (let q = 0; q < FINE_N * FINE_N; q++) { fineHalf[q * 4] = THREE.DataUtils.toHalfFloat(-2); fineHalf[q * 4 + 3] = THREE.DataUtils.toHalfFloat(1); }
+  const tSea = new THREE.DataTexture(fineHalf, FINE_N, FINE_N, THREE.RGBAFormat, THREE.HalfFloatType);
   tSea.magFilter = tSea.minFilter = THREE.LinearFilter; tSea.generateMipmaps = false; tSea.needsUpdate = true;
   const fineAt = { x: 1e9, z: 1e9 };
   ATMOS.seaDepth.value = tSea;
@@ -385,7 +386,8 @@ export function createOcean(env, scene) {
       U.uMask.value.set(maskAt.x, maskAt.z, MASK_SPAN, 0);
       fineAt.x = 1e9; // (the fine map: worked out again against this mask)
     } else {
-      for (let q = 0; q < m.depth.length; q++) { fineHalf[q * 2] = THREE.DataUtils.toHalfFloat(m.depth[q]); fineHalf[q * 2 + 1] = THREE.DataUtils.toHalfFloat(m.tau[q]); }
+      const H = THREE.DataUtils.toHalfFloat;
+      for (let q = 0; q < m.depth.length; q++) { fineHalf[q * 4] = H(m.depth[q]); fineHalf[q * 4 + 1] = H(m.tau[q]); fineHalf[q * 4 + 2] = H(m.wave[q]); }
       tSea.needsUpdate = true;
       fineAt.x = m.x0; fineAt.z = m.z0;
       ATMOS.seaDepthAt.value.set(fineAt.x, fineAt.z, FINE_SPAN, 0);

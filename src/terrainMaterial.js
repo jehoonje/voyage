@@ -199,7 +199,7 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
   }
   // the surf on the beach (surf.js): each wave rushes up the sand as a thin sheet with a lace of foam at its edge, slides
   // back, and leaves the sand dark and shining; it dries again from the top down unless the next wave comes first
-  float shore = smoothstep(-1.97, -1.8, seaD(p)) * (1. - vD) * (1. - vBog) * (1. - smoothstep(${SURF_FAR[0]}., ${SURF_FAR[1]}., vDist)); // (only by the sea, from the fine depth map: smooth; no surf on a swamp's still pools)
+  float shore = smoothstep(-1.97, -1.8, seaD(p)) * seaW(p) * (1. - vD) * (1. - vBog) * (1. - smoothstep(${SURF_FAR[0]}., ${SURF_FAR[1]}., vDist)); // (only by the sea, from the fine depth map: smooth; no surf on a swamp's still pools)
   if (shore > .01 && vWP.y > -.6 && vWP.y < 2.4) {
     float cyc = surfCycle(p), k = floor(cyc), ph = cyc - k, base = -.04;
     float film = base + surfR(k, p) * runUp(ph) - vWP.y; // the sheet's depth over the sand now
@@ -221,7 +221,11 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
         }
       }
     }
-    wetS *= shore;
+    // (all of this is the sheet of a wave on the beach, round the waterline: on the bed well under the still water there
+    // is no sheet, the sea itself is over it, so it fades out below the waterline instead of darkening and mirroring
+    // the bed only as far as the map's "sea" reaches, which showed as a line in the water)
+    float sub = smoothstep(-.4, -.06, vWP.y);
+    wetS *= shore * sub; residue *= sub; glassy *= sub;
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.56, .54, .5), wetS * .72);
     tWet = max(tWet, wetS * .85);
     tPud = max(tPud, glassy * .55 * shore); // (just left: a glassy film that mirrors the sky)
@@ -229,13 +233,13 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
     float left = froth(p * 1.3, residue * .8) * shore;
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * 1.3 + vec3(.1, .13, .13), vec3(.9, .93, .92), left), left * .7);
     if (film > 0.) {
-      float fd = smoothstep(0., .22, film) * shore;
+      float fd = smoothstep(0., .22, film) * shore * sub;
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.62, .82, .82) + vec3(.02, .06, .07), fd * .55); // (seen through the thin water)
       tPud = max(tPud, fd * .9); // (the sheet mirrors the sky)
       // foam: a white lace at the edge as it runs up, bubbles left behind it thinning as it draws back
       float edgeF = (1. - smoothstep(0., .07 + .05 * uSurfA, film)) * (1. - smoothstep(.3, .62, ph));
       float spread = (1. - smoothstep(.15, .95, ph)) * smoothstep(0., .05, film) * .55; // (the froth it carries, thinning out)
-      float foam = froth(p + vec2(ph * 1.5, -ph), clamp(edgeF + spread, 0., 1.)) * shore;
+      float foam = froth(p + vec2(ph * 1.5, -ph), clamp(edgeF + spread, 0., 1.)) * shore * sub;
       // (thin foam: the water's own colour made milky; thick: white)
       vec3 foamC = mix(diffuseColor.rgb * 1.3 + vec3(.1, .16, .17), vec3(.93, .96, .95), smoothstep(.4, .9, foam));
       diffuseColor.rgb = mix(diffuseColor.rgb, foamC, foam * .85);

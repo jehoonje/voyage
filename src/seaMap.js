@@ -41,12 +41,17 @@ export function spreadShore(g, n, passes = 3) {
   return g;
 }
 
-/** a texel of the fine depth map at (x, z): m below the sea's level (the beach beside it below 0), −2 elsewhere;
- *  shore(x, z): the coarse mask's beach (0 off it) */
+/** a texel of the fine depth map at (x, z): m below the sea's level (low ground below 0, down to −2), −2 for high
+ *  ground and a swamp. shore(x, z): the coarse mask's beach (0 off it): only where the surf reaches (fineJob's wave
+ *  share), not here, so the depth runs on smoothly wherever water meets land, a river's banks too */
 export function fineDepth(x, z, shore) {
-  const s = sample(x, z);
-  if (isSeaWater(s)) return Math.min(14, Math.max(-2, -s.h));
-  if (s.h < 3 && shore(x, z) > 0.02) return Math.max(-2, -s.h);
+  const s = sample(x, z), b = biome(s);
+  if (isSeaWater(s, b)) return Math.min(14, Math.max(-2, -s.h));
+  // a river's water too, where it runs out to the sea or anywhere about: its real depth, so the water and the bed over
+  // it are drawn the same either side of where the map's "sea" ends (it used to drop to −2 there, in a line). The
+  // surf stays out of it (fineJob's wave share).
+  if (b === 'river' && s.h < 0) return Math.min(14, -s.h);
+  if (s.h < 3 && b !== 'swamp') return Math.max(-2, -s.h);
   return -2;
 }
 
@@ -131,7 +136,24 @@ export function* fineJob(x0, z0, span, n, c) {
     for (let i = 0; i < n; i++) out[j * n + i] = fineDepth(x0 + (i + 0.5) * cell, z0 + (j + 0.5) * cell, shore);
     yield j;
   }
-  return { depth: out, tau: travelTime(out, n, cell) };
+  // how much surf there is (0..1): none on a river's water, eased over some 10 m where it meets the sea, so the waves
+  // die out up the river mouth instead of stopping at a line
+  const wave = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const s = sample(x0 + (i + 0.5) * cell, z0 + (j + 0.5) * cell);
+    const x = x0 + (i + 0.5) * cell, z = z0 + (j + 0.5) * cell;
+    wave[j * n + i] = s.riv && s.h < 0.4 ? 0 : isSeaWater(s) || shore(x, z) > 0.02 ? 1 : 0; // (and only by the sea)
+  }
+  const t2 = new Float32Array(n * n);
+  for (let pass = 0; pass < 3; pass++) {
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      let s = 0, w = 0;
+      for (let b = Math.max(0, j - 1); b <= Math.min(n - 1, j + 1); b++) for (let a = Math.max(0, i - 1); a <= Math.min(n - 1, i + 1); a++) { s += wave[b * n + a]; w++; }
+      t2[j * n + i] = s / w;
+    }
+    wave.set(t2);
+  }
+  return { depth: out, tau: travelTime(out, n, cell), wave };
 }
 
 /** run a job to its end (the worker does this) */

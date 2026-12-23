@@ -8,6 +8,6 @@ self.onmessage = (ev) => {
     self.postMessage({ kind: 'coarse', id: m.id, x0: m.x0, z0: m.z0, ...r }, [r.open.buffer, r.shore.buffer, r.depth.buffer]);
   } else if (m.kind === 'fine') {
     const r = runJob(fineJob(m.x0, m.z0, m.span, m.n, m.c));
-    self.postMessage({ kind: 'fine', id: m.id, x0: m.x0, z0: m.z0, depth: r.depth, tau: r.tau }, [r.depth.buffer, r.tau.buffer]);
+    self.postMessage({ kind: 'fine', id: m.id, x0: m.x0, z0: m.z0, depth: r.depth, tau: r.tau, wave: r.wave }, [r.depth.buffer, r.tau.buffer, r.wave.buffer]);
   }
 };

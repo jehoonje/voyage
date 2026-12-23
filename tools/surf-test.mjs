@@ -49,7 +49,7 @@ ok('real height: up to half a metre or so in the shallows', SURF_GLSL.includes('
 const row = []; for (let x = -140; x <= 60; x += 5) row.push(fineDepth(x, 185, () => 1));
 let jumps = 0; for (let i = 1; i < row.length; i++) if (Math.abs(row[i] - row[i - 1]) > 1.5) jumps++;
 ok('the fine depth map: sea deep, the beach below 0, all else −2, no jumps', row.some((d) => d > 1) && row.some((d) => d < 0 && d > -2) && row.includes(-2) && jumps === 0, `(${row.filter((_, i) => i % 4 === 0).map((d) => d.toFixed(1)).join(' ')})`);
-ok('only the beach beside the sea counts (far land stays out)', fineDepth(-20, 185, () => 0) === -2);
+ok('high ground stays out of the depth map (−2)', fineDepth(-20, 185, () => 0) === -2 || sample(-20, 185).h < 3);
 ok('sets: every few waves a bigger one', SURF_GLSL.includes('float big = smoothstep(.62, 1., sin(k * 2.1 + 1.) * .5 + .5);'));
 // the shore spreads ~3 texels inland, falling off
 const n = 16, g = new Float32Array(n * n);
@@ -61,7 +61,7 @@ let seaT = null, landT = null;
 for (let r = 0; r < 4000 && !(seaT && landT); r += 37) { const t = seaTexel(r, -r * 0.7); if (t[1] && t[2] > 1 && !seaT) seaT = t; if (!t[1] && !landT) landT = t; }
 ok('the mask: the sea and how deep; nothing on land', seaT && seaT[1] === 1 && seaT[2] > 0 && landT && landT[1] === 0 && landT[2] === 0);
 const ocean = readFileSync(new URL('../src/ocean.js', import.meta.url), 'utf8'), terr = readFileSync(new URL('../src/terrainMaterial.js', import.meta.url), 'utf8');
-ok('the depth map carries that time beside the depth (two channels), worked out with it', SURF_GLSL.includes('vec2 seaDT(vec2 xz)') && ocean.includes('THREE.RGFormat') && ocean.includes('shoalWave(wp.xz, vSeaD, dt.y, e)') && ocean.includes('shoalWave(p, dF, dtF.y, e)'));
+ok('the depth map carries that time beside the depth (two channels), worked out with it', SURF_GLSL.includes('vec2 seaDT(vec2 xz)') && ocean.includes('THREE.RGBAFormat') && ocean.includes('shoalWave(wp.xz, vSeaD, dt.y, e)') && ocean.includes('shoalWave(p, dF, dtF.y, e)'));
 ok('the water does not flip from clear to mirror in a line on a wave\'s face, and the wet sand fades out at its top', ocean.includes('vec3 nA = normalize(vec3(n.x * .4, 1., n.z * .4));') && ocean.includes('mix(.4, .95, fresA)') && terr.includes('float skin = 1. - smoothstep(.45, 1., qq'));
 ok('the water: lifted by the shallows\' waves, tilted (a lit back, a shaded front), the slope worked out at the corners', ocean.includes('wp.y += vShoal;') && ocean.includes('sl += vSl * 1.4;') && ocean.includes('vSl = vec2(shoalWave(q1, vSeaD, seaDT(q1).y, e1)'));
 ok('foam grows out of the water: thin, the sea made milky; thick, white (on the water and on the sand)', ocean.includes('vec3 foamC = mix(c * 1.25 +') && terr.includes('vec3 foamC = mix(diffuseColor.rgb * 1.3 +'));
@@ -71,7 +71,7 @@ ok('worked out per pixel from the smooth depth map (no grid steps), foam drawn a
 ok('it fades before the depth map ends', ocean.includes('near *= 1. - smoothstep(${SURF_FAR[0]}., ${SURF_FAR[1]}., distance(wp.xz, uEye.xz));') && terr.includes('(1. - smoothstep(${SURF_FAR[0]}., ${SURF_FAR[1]}., vDist))'));
 ok('a calm patch under your boat keeps the shallows calm too', ocean.includes('float k = near * (1. - uCalm.w') && ocean.includes('vShoal = shoalWave(wp.xz, vSeaD, dt.y, e) * k;'));
 ok('the sand: the sheet, its foam lace and bubbles, wet and drying', terr.includes('float film = base + surfR(k, p) * runUp(ph) - vWP.y;') && terr.includes('if (tIn >= arrive) {') && terr.includes('wetS = max(wetS, (since < ${SURF_HOLD}. ? 1. : exp(-(since - ${SURF_HOLD}.) /') && terr.includes('float left = froth(p * 1.3, residue * .8)') && terr.includes('tPud = max(tPud, fd * .9);') && terr.includes('float edgeF ='));
-ok('only by the sea (not a swamp, not inland), smooth from the fine map', terr.includes('float shore = smoothstep(-1.97, -1.8, seaD(p)) * (1. - vD) * (1. - vBog)'));
+ok('only by the sea (not a swamp, not inland), smooth from the fine map', terr.includes('float shore = smoothstep(-1.97, -1.8, seaD(p)) * seaW(p) * (1. - vD) * (1. - vBog)'));
 ok('the fine depth map reaches the sand and the water', terr.includes('tSea: ATMOS.seaDepth, uSea: ATMOS.seaDepthAt,') && ocean.includes('ATMOS.seaDepth.value = tSea;') && ocean.includes('tSea: ATMOS.seaDepth, uSea: ATMOS.seaDepthAt'));
 ok("the sea's glow apart from the sky's (one name for both broke the sea on computers)", ocean.includes('uniform float uL, uSeaGlow;') && !/uniform float uL, uGlow/.test(ocean));
 // the foam picture (tools/foam-texture.py): there, and it tiles (its opposite edges match)
@@ -101,6 +101,32 @@ ok('where water meets sand there is no line: thin water fades clear, a trough ne
   ok('the narrows\' shallow flat is on the surf maps, all of it, with its depth (no patch drawn as dry land)', water > 1000 && flats > 100 && off === 0, `(${water} texels of water, ${flats} of them under 30 cm, ${off} left off)`);
   ok('through a whole wave cycle the water stays over the sand wherever it has depth', bare === 0, `(${bare} bared)`);
   ok('the floor\'s colour goes by the depth round about, so a flat\'s edge shades into the blue over metres', SURF_GLSL.includes('float seaDSoft(vec2 xz)') && terr.includes('float dS = seaDSoft(p);') && terr.includes('smoothstep(.2, 7., dc)'));
+}
+// 비밀의 물목 again, where a river runs out into the sea: the map's sea used to end in the river's water (its depth
+// dropping to −2 there), and the bed's wet darkening, its mirror and the water's clearness all stopped at that line.
+// Worked out here as the shaders do, along lines across the mouth: in water deeper than half a metre (away from any
+// waterline) nothing may step between points half a metre apart; and the surf stays out of the river.
+{
+  const cx = -270, cz = 130, N = 128, SPAN = 280, x0 = cx - 140, z0 = cz - 140, cell = SPAN / N;
+  const c0 = runJob(coarseJob(cx - 200, cz - 200, 400, 64));
+  const r = runJob(fineJob(x0, z0, SPAN, N, { x0: cx - 200, z0: cz - 200, span: 400, n: 64, shore: c0.shore }));
+  const tex = (a, x, z) => { const u = (x - x0) / cell - 0.5, v = (z - z0) / cell - 0.5, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j; const g = (ii, jj) => a[Math.min(N - 1, Math.max(0, jj)) * N + Math.min(N - 1, Math.max(0, ii))]; return (g(i, j) * (1 - fu) + g(i + 1, j) * fu) * (1 - fv) + (g(i, j + 1) * (1 - fu) + g(i + 1, j + 1) * fu) * fv; };
+  const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  let worst = 0, river = 0, riverSurf = 0;
+  for (const z of [80, 96, 110, 130, 140]) {
+    let prev = null;
+    for (let x = -230; x >= -330; x -= 0.5) {
+      const sm = sample(x, z), y = sm.h, dF = tex(r.depth, x, z), w = tex(r.wave, x, z);
+      const shore = ss(-1.97, -1.8, dF) * w, sub = ss(-0.4, -0.06, y);
+      const t = [(1 - ss(-0.02, 0.1, y)) * shore * sub * 0.72, (y < 0 ? 0.9 : 0) * shore * sub, ss(-0.02, 0.35, 9 * (1 - ss(-1.95, -1.7, dF)) + dF * ss(-1.95, -1.7, dF))];
+      const deep = y < -0.5;
+      if (deep && prev) for (let k = 0; k < 3; k++) worst = Math.max(worst, Math.abs(t[k] - prev[k]));
+      prev = deep ? t : null;
+      if (sm.riv && y < -1) { river++; if (w > 0.5) riverSurf++; }
+    }
+  }
+  ok('across the river mouth the water and the bed under it shade the same either side (no line in the water)', worst < 0.05, `(largest step ${worst.toFixed(3)})`);
+  ok('the surf stays out of the river (easing out over its mouth)', river > 50 && riverSurf / river < 0.15 && SURF_GLSL.includes('* seaW(p);') && terr.includes('float sub = smoothstep(-.4, -.06, vWP.y);'), `(${riverSurf} of ${river} river points with surf)`);
 }
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

@@ -34,6 +34,12 @@ vec2 seaDT(vec2 xz){
   return texture2D(tSea, m).rg;
 }
 float seaD(vec2 xz){ return seaDT(xz).x; }
+// how much surf there is at xz (0..1: none up a river, easing out over the river mouth)
+float seaW(vec2 xz){
+  vec2 m = (xz - uSea.xy) / uSea.z;
+  if (m.x < .01 || m.y < .01 || m.x > .99 || m.y > .99) return 0.;
+  return texture2D(tSea, m).b;
+}
 // the depth as the eye takes in the water's colour: averaged over a few metres round xz, so where a sand flat drops
 // off into deep water the blue comes in over metres, not at a line (the water between scatters the light sideways)
 float seaDSoft(vec2 xz){
@@ -80,7 +86,7 @@ float shoalWave(vec2 p, float d, float t, out float e){
   float hgt = (.16 + .3 * (1. - smoothstep(1., 7., dd))) * uSurfA; // growing as it comes in
   float broken = smoothstep(.1, .85 * uSurfA, dd); // (broken: the bore runs on lower)
   float fromSea = 1. - smoothstep(7., 11., dd); // (out past here the open swell carries it)
-  return crest * hgt * mix(.4, 1., broken) * fromSea * smoothstep(-.05, .25, d);
+  return crest * hgt * mix(.4, 1., broken) * fromSea * smoothstep(-.05, .25, d) * seaW(p);
 }
 `;
 
