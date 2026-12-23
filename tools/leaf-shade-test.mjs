@@ -13,6 +13,7 @@ ok('the fern\'s lobes are modelled too, the outer ones a little paler', /l \+ u 
 ok('the big leaf\'s veins, ribbing and sheen stay on the blade (they used to run past its edge)', /source-atop'[^]*?const vein = [^]*?ctx\.restore\(\);\n  return toTexture/.test(src));
 ok('a palm\'s leaflets taper to a point, folded, unevenly spaced, some with a dry tip', src.includes('Math.pow(1 - u, 0.5)') && src.includes('x += between(5.6, 8.4)') && src.includes('dry && u > 0.78'));
 ok('a palm\'s trunk is ringed with the scars of old fronds, and the rings tile (a whole number to the picture, waves that close round)', src.includes('rings: 12, id: 15') && src.includes('const step = 256 / rings;') && /Math\.sin\(u \+ p1\) \+ a2 \* Math\.sin\(u \* 3 \+ p2\) \+ a3 \* Math\.sin\(u \* 7 \+ p3\)/.test(src));
+ok('a birch\'s lenticels are thin lens-shaped dashes that wrap round the trunk, with dark brows over fallen twigs and a few lifting curls', src.includes('dash(x); if (x + w > 128) dash(x - 128);') && src.includes('a dark brow arched over the twig') && src.includes('papery curls'));
 // the pictures are the same size as before: nothing more to hold or read
 const sizes = [];
 globalThis.document = { createElement: () => { const c = { width: 0, height: 0, getContext: () => new Proxy({}, { get: (t, k) => (k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : k === 'getImageData' ? () => ({ data: new Uint8ClampedArray(4) }) : k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } }) }; sizes.push(c); return c; } };

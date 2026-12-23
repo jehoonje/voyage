@@ -272,10 +272,31 @@ function bark({ base, dark, light, birch = false, rings = 0, id = 7 }) {
     }
   }
   if (birch) {
+    // the lenticels: thin dark lens-shaped dashes across the trunk, some faint, some near black, a few in short rows
     for (let i = 0; i < 70; i++) {
-      const x = rnd() * 128, y = rnd() * 256, w = between(6, 30);
-      ctx.fillStyle = hsl(30, 10, between(8, 22));
-      ctx.fillRect(x, y, w, between(1.5, 4.5));
+      const x = rnd() * 128, y = rnd() * 256, w = between(6, 30), t = between(1.6, 4.4), l = between(8, 22);
+      const dash = (cx) => { ctx.beginPath(); ctx.moveTo(cx, y); ctx.quadraticCurveTo(cx + w / 2, y - t, cx + w, y); ctx.quadraticCurveTo(cx + w / 2, y + t * 0.8, cx, y); ctx.fill(); };
+      ctx.fillStyle = hsl(30, 10, l, between(0.55, 0.95));
+      dash(x); if (x + w > 128) dash(x - 128); // (round the trunk: it tiles)
+      if (rnd() < 0.25) { ctx.fillStyle = hsl(30, 10, l + 6, 0.6); dash(x + w + between(2, 6)); }
+    }
+    // where twigs fell: black chevrons, rough and wider than tall
+    for (let i = 0; i < 4; i++) {
+      const x = between(14, 114), y = between(20, 236), w = between(8, 14), h = between(3, 5);
+      ctx.fillStyle = hsl(28, 12, between(6, 12), 0.9);
+      // a dark brow arched over the twig's stub, thick and rough at its ends
+      ctx.strokeStyle = ctx.fillStyle; ctx.lineCap = 'round';
+      for (let k = 0; k < 3; k++) {
+        ctx.lineWidth = h * between(0.55, 0.9);
+        ctx.beginPath(); ctx.moveTo(x - w * between(0.85, 1.05), y + h * between(0.3, 0.6)); ctx.quadraticCurveTo(x + between(-2, 2), y - h * between(0.7, 1), x + w * between(0.85, 1.05), y + h * between(0.3, 0.6)); ctx.stroke();
+      }
+      ctx.fillStyle = hsl(28, 14, 20, 0.9); ctx.beginPath(); ctx.ellipse(x, y + h * 0.55, w * 0.16, h * 0.28, 0, 0, 6.283); ctx.fill();
+    }
+    // a few papery curls lifting: a bright edge with its own little shadow under it
+    for (let i = 0; i < 6; i++) {
+      const x = rnd() * 128, y = rnd() * 256, w = between(10, 22);
+      ctx.fillStyle = 'rgba(70,55,40,0.35)'; ctx.fillRect(x, y + 1.2, w, 1.4);
+      ctx.fillStyle = 'rgba(255,252,240,0.8)'; ctx.fillRect(x, y, w, 1.2);
     }
   }
   return toTexture(c, true);
