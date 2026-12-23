@@ -10,9 +10,17 @@ const TALL = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'birch', 'w
 const SETTLE = 1200, MEASURE = 3200; // ms per step: let it settle, then measure
 const OFF = 1 << 30; // a layer no camera sees (objects moved here are left out of the view and the shadow maps)
 
-/** ctl: { renderer, scene, post, setPlain(on), setHalf(on) }. Returns null without ?bench on the address. */
+/** a preview build (Vercel's per-branch addresses, or this computer), where the settings offer "Measure performance" */
+export const isPreview = (host = typeof location !== 'undefined' ? location.hostname : '') => /-jehoonjes-projects\.vercel\.app$/.test(host) || host === 'localhost' || host === '127.0.0.1';
+const KEY = 'echo-bench';
+
+/** ctl: { renderer, scene, post, setPlain(on), setHalf(on) }. Returns null where there is no page. It runs at once
+ *  with ?bench on the address; the address is remembered for the tab (a sign-in comes back to the page without it),
+ *  and begin() starts a run from the settings' button. */
 export function createBench(ctl) {
-  if (typeof location === 'undefined' || !/[?&]bench\b/.test(location.search) || typeof document === 'undefined') return null;
+  if (typeof location === 'undefined' || typeof document === 'undefined') return null;
+  let asked = /[?&]bench\b/.test(location.search);
+  try { if (asked) sessionStorage.setItem(KEY, '1'); else asked = sessionStorage.getItem(KEY) === '1'; } catch { /* no storage: the address alone */ }
   const { renderer, scene } = ctl;
   const hidden = new Map(); // object → its layers before
   const hide = (test) => scene.traverse((o) => { if (test(o) && !hidden.has(o)) { hidden.set(o, o.layers.mask); o.traverse((c) => { if (!hidden.has(c)) hidden.set(c, c.layers.mask); c.layers.mask = OFF; }); } });
@@ -35,11 +43,12 @@ export function createBench(ctl) {
 
   const el = document.createElement('pre');
   el.style.cssText = 'position:fixed;left:6px;right:6px;top:calc(env(safe-area-inset-top) + 40px);z-index:99999;margin:0;padding:8px 10px;background:rgba(0,0,0,.78);color:#cfe;font:11px/1.4 ui-monospace,Menlo,monospace;pointer-events:none;white-space:pre;border-radius:6px';
-  el.textContent = '?bench: on — it starts once you are in the world'; // (shown at once, so it is plain whether the address carried ?bench)
-  document.body.appendChild(el);
-  let i = -1, t0 = 0, last = 0, on = [], times = [], cpus = [];
+  el.textContent = '?bench: on — it starts once you are in the world'; // (shown at once, so it is plain whether it is on)
+  let i = -1, t0 = 0, last = 0, on = [], times = [], cpus = [], running = false;
+  const begin = () => { if (running && i >= 0 && i < STEPS.length) return; running = true; i = -1; waitFrom = 0; last = 0; rows.length = 0; el.textContent = '?bench: on — it starts once you are in the world'; if (!el.parentNode) document.body.appendChild(el); };
   const rows = [];
   let waitFrom = 0; // starts once you are in the world and it has had time to fill in
+  if (asked) begin();
   const med = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
   function start(k, now) {
     for (const n of on) LAYERS[n].off();
@@ -60,9 +69,12 @@ export function createBench(ctl) {
     el.textContent = out;
   }
   return {
-    get active() { return i >= 0 && i < STEPS.length; },
+    get active() { return running && i >= 0 && i < STEPS.length; },
+    /** start a run now (the settings' "Measure performance"), from a few seconds' wait */
+    begin,
     /** each frame, once in the world: now (rAF time), cpu (ms of our own work last frame) */
     frame(now, cpu, playing) {
+      if (!running) return;
       const dt = last ? now - last : 0; last = now;
       if (!playing) { el.textContent = '?bench: waiting for you to enter the world'; return; }
       if (!waitFrom) { waitFrom = now; return; }
