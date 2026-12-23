@@ -533,6 +533,10 @@ function sharedHaloTex() {
 }
 
 /* ================= the character ================= */
+/** the eye other figures measure their distance from (main.js: the camera) */
+let lodEye = null;
+export function setLodEye(cam) { lodEye = cam; }
+const LOD_FAR = 15, LOD_NEAR = 12; // m: past this another figure draws its coarser parts (and back inside the nearer)
 export function createCharacter(scene, { cull = false } = {}) {
   const root = new THREE.Group();
   root.rotation.order = 'YXZ'; // heading first, then a ride's pitch and roll (see vehicles.js seatRider)
@@ -764,7 +768,7 @@ export function createCharacter(scene, { cull = false } = {}) {
   glass.castShadow = flame.castShadow = flameCore.castShadow = false; // light casts no shadow
   lantern.visible = false;
 
-  let meshes = [], outlines = [], proxies = [], token = 0, spec = null, fine = false;
+  let meshes = [], outlines = [], proxies = [], token = 0, spec = null, fine = false, lodFar = false;
   // The figure's shadow is cast by a coarser copy of each part (about a quarter of the triangles: the head alone is
   // some 40,000), seen only by the sun's shadow cameras (layers.js). A shadow on the ground from a 1024 map over some
   // 80 m is a few texels wide, so it looks the same; up close in the wardrobe (fineShadows) the parts cast their own.
@@ -785,6 +789,7 @@ export function createCharacter(scene, { cull = false } = {}) {
     outlines = []; proxies = [];
     meshes = list.map((p, i) => {
       const m = new THREE.SkinnedMesh(geos[i], p.mat());
+      m.userData.lod = [geos[i], coarse[i]];
       m.userData.kind = p.kind; m.visible = !hiddenKinds.has(p.kind);
       m.castShadow = fine;
       m.receiveShadow = p.kind !== 'head'; // hat and hair would otherwise throw the whole face into shade
@@ -797,6 +802,7 @@ export function createCharacter(scene, { cull = false } = {}) {
       root.add(sh); sh.bind(skeleton, IDENT); proxies.push(sh);
       if (!NO_OUTLINE.has(p.kind)) {
         const o = new THREE.SkinnedMesh(geos[i], outlineMat());
+        o.userData.lod = [geos[i], coarse[i]];
         o.userData.kind = p.kind; o.visible = !hiddenKinds.has(p.kind);
         o.frustumCulled = false; o.onBeforeRender = outlineBeforeRender;
         root.add(o); o.bind(skeleton, IDENT); outlines.push(o);
@@ -817,6 +823,7 @@ export function createCharacter(scene, { cull = false } = {}) {
     lids = buildFace(face, s);
     face.traverse((o) => { if (o.isMesh) o.castShadow = fine; }); // (the eyes and brows sit inside the head's shadow: the coarser head casts it)
     spec = s;
+    lodFar = false;
     return true;
   }
 
@@ -904,6 +911,12 @@ export function createCharacter(scene, { cull = false } = {}) {
      * target: action pose or null for locomotion.
      */
     animate(dt, p, speed, target) {
+      // someone else's figure far from the eye (lodEye): drawn from the coarser parts the shadow uses — at that
+      // distance it is a few dozen pixels tall, and the head alone would be 40,000 triangles
+      if (cull && lodEye && meshes.length) {
+        const d = root.position.distanceTo(lodEye.position), far = lodFar ? d > LOD_NEAR : d > LOD_FAR;
+        if (far !== lodFar) { lodFar = far; for (const o of [...meshes, ...outlines]) if (o.userData.lod) o.geometry = o.userData.lod[far ? 1 : 0]; }
+      }
       let rate;
       breathT += dt;
       // a pose can ask for a held clip (lying down): it plays over the body for as long as the pose asks

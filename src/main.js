@@ -5,7 +5,7 @@ import { clamp, mix } from './noise.js';
 import { sample, biome, weights, winterAt } from './world.js';
 import { ChunkManager } from './chunks.js';
 import { createEnvironment } from './sky.js';
-import { createCharacter, loadSpec, saveSpec } from './character/character.js';
+import { createCharacter, loadSpec, saveSpec, setLodEye } from './character/character.js';
 import { DEFAULT_SPEC } from './character/parts.js';
 import { createCreator, randomSpec } from './creator.js';
 import { createLookbook } from './lookbook.js';
@@ -279,6 +279,7 @@ weather.onChange((st) => {
   if (msg) progress.toast('Weather', tt(msg[0]), ''); // the word says it: no sentence under it
 });
 const hero = createCharacter(scene);
+setLodEye(camera); // (other figures far off draw their coarser parts: character.js)
 const FIRST_VISIT = wantsTour(); // the very first visit starts with a short walk, before any sign-in
 // the saved look arrives after sign-in; a first visit walks in a random outfit of its own (restyled before setting off for real)
 hero.apply(FIRST_VISIT ? randomSpec() : DEFAULT_SPEC).catch(() => { /* retried when the creator opens */ });

@@ -48,7 +48,9 @@ export function createPerfHud(renderer, post, scene = null, pending = null) {
   };
   function heaviest() {
     const rows = [...shown5].sort((a, b) => b[1][1] - a[1][1]).slice(0, 6).map(([k, [d, t]]) => `${String(k).slice(0, 13)} ${d}d ${(t / 1000).toFixed(0)}k`);
-    return rows.slice(0, 3).join('  ') + (rows.length > 3 ? '\n' + rows.slice(3).join('  ') : '');
+    // and by draw calls (many small draws cost as much as many triangles: a model in hundreds of pieces)
+    const byD = [...shown5].sort((a, b) => b[1][0] - a[1][0]).slice(0, 3).map(([k, [d]]) => `${String(k).slice(0, 13)} ${d}d`);
+    return rows.slice(0, 3).join('  ') + (rows.length > 3 ? '\n' + rows.slice(3).join('  ') : '') + '\nmost draws: ' + byD.join('  ');
   }
   return {
     /** call when the frame's work is done (after the last render) */

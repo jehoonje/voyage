@@ -17,5 +17,6 @@ ok('the sea\'s underside is drawn only from near or under the water (not a secon
 ok('and where a slow frame\'s time goes: our own work (update, render calls) against the wait after it, loops a frame, time since load and since back from the background, queued chunks', hud.includes('wait ${') && hud.includes('loops ${') && hud.includes("document.addEventListener('visibilitychange'") && hud.includes('renderer.render = (...a) =>') && main.includes('if (perfHud) perfHud.done();'));
 ok('the heaviest groups go on two lines (a phone cut the one long line off)', hud.includes("rows.slice(0, 3).join('  ')"));
 ok('?fps=30 caps the frame rate (a test against a phone slowing as it warms)', main.includes("const FPS_CAP =") && main.includes('if (FPS_CAP && now - capLast < 1000 / FPS_CAP - 4) return;'));
+ok('and the groups with the most draw calls', hud.includes("'\\nmost draws: '"));
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);
