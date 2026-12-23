@@ -7,6 +7,7 @@ const src = readFileSync(new URL('../src/farland.js', import.meta.url), 'utf8');
 ok('snow is read from the land\'s own colour (world.js peakSnow)', src.includes('float snowK = smoothstep(.8, .86, min(vL.r, min(vL.g, vL.b))) * (1. - sea) * (1. - wood);'));
 ok('snow stays white from afar, a little mottled', src.includes('g = mix(g, vL.rgb * (.95 + .07 * m), snowK);'));
 ok('bare rock through the snow only on the sheerest faces', src.includes('* (1. - snowK * smoothstep(.42, .55, n.y));'));
+ok('snow outshines the haze: hazed as if half as far, lit blue-white in shade (a snowy peak known from afar)', src.includes('airOver(col, normalize(vv), d * .5, vW.y, far, fogNear, fogFar), snowK * .85)') && src.includes('col += g * uAmb * .55 * snowK;'));
 ok('the shaders are there for the GLSL check', src.includes('export const FAR_SHADERS'));
 // the same rule as the shader, on the real high ground (64 m apart, as the far sheet is laid): how much of the snowy
 // ground comes out white, before and after
