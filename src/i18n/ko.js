@@ -187,7 +187,7 @@ export default {
   'Me · Lv.{n}': '나 · Lv.{n}', 'Lv.{n}': 'Lv.{n}',
   'Now you can fish by the water': '이제 물가에서 낚시를 할 수 있어요',
   'You walk a little faster': '이동 속도가 조금 올랐어요', 'Farther places are calling': '더 먼 곳이 기다리고 있어요',
-  'Sea': '바다', 'River': '강', 'Beach': '해변', 'Desert': '사막', 'Meadow': '초원', 'Forest': '숲', 'Jungle': '정글', 'Mountain': '산악', 'Snowy peak': '설산', 'Salt flat': '소금사막', 'Swamp': '늪지대', 'Great falls': '큰 폭포', 'Sky lens': '하늘 렌즈',
+  'Sea': '바다', 'River': '강', 'Beach': '해변', 'Desert': '사막', 'Meadow': '초원', 'Forest': '숲', 'Jungle': '정글', 'Mountain': '산악', 'Snowy peak': '설산', 'Salt flat': '소금사막', 'Swamp': '늪지대', 'Great falls': '큰 폭포', 'Sky lens': '하늘 렌즈', 'Cherry blossom hills': '벚꽃 동산', 'Cherry blossom avenue': '벚꽃길',
   'the wild': '야생',
   'Wide eyes: you reveal more of the map around you': '넓은 시야: 지도가 밝혀지는 범위 증가',
   'Woodcraft: a tree can give up to 4 wood': '벌목 달인: 나무 한 그루에서 목재 최대 4개',
@@ -1087,6 +1087,60 @@ export default {
   'Why it was in a ruin, nobody knows': '왜 유적에 있었는지 아무도 몰라요', 'A stone cat, paws tucked in like a loaf of bread': '앞발을 쏙 넣고 식빵처럼 앉은 돌 고양이',
   'The crown of the squirrel kingdom': '다람쥐 왕국의 왕관', 'Kept on a velvet cushion, long after the snow': '눈이 다 녹은 뒤에도 벨벳 방석 위에 모셔져 있어요',
   'Relics found': '찾은 유물', 'Out of an altar · give them to the museum': '제단에서 나온 것 · 박물관에 기증할 수 있어요',
+  // the Book of the Listeners (treasureList.js): the hidden treasures, and the riddles that lead to them
+  'Yawning pearl': '하품하는 진주', 'Sit next to it and you\'ll yawn too': '옆에 있으면 하품이 옮아요',
+  'Something With Its Mouth Open': '입을 벌리고 앉은 것',
+  'It sits all day with its mouth open, and shuts it when somebody comes. It has no teeth, but it goes through the motions.\n\nFrom the square with the museum, the sea to the north-east, some four hundred steps out. Look for the biggest mouth among the corals. There is a yawn in it.':
+    '온종일 입을 벌리고 있다가, 누가 오면 다문다. 이는 하나도 없는데 무는 시늉은 한다.\n\n박물관이 있는 광장에서 북동쪽 바다로 사백 걸음쯤. 산호 사이에서 가장 큰 입을 찾을 것. 그 안에 하품이 하나 들어 있다.',
+  'Hedgehog in a mushroom cap': '버섯 모자 고슴도치', 'It only takes the cap off to say hello': '모자는 인사할 때만 벗어요',
+  'The Tree That Became a Chair': '의자가 된 나무',
+  'It used to hold up the sky. Now it is somewhere to sit. Little roofs have gathered round it in a ring, waiting for a story.\n\nNorth-west of the square, in {place}. Whoever lives there is all prickles, but knows when to take off a hat.':
+    '예전에는 하늘을 받치고 서 있었다. 지금은 앉는 자리가 되었다. 작은 지붕들이 둘레에 동그랗게 모여 앉아 이야기를 기다린다.\n\n광장에서 북서쪽, {place}. 거기 사는 이는 온몸이 가시인데, 모자는 벗을 줄 안다.',
+  'Snow bunny in mittens': '장갑 낀 눈토끼', 'Its paws were never cold. It just liked the mittens': '손은 안 시린데 장갑이 마음에 들었대요',
+  'He Lost His Nose': '코를 잃어버린 사람',
+  'He was born in winter and winter is all he knows. He has lost his nose, and since there is nothing here to smell he hasn\'t gone looking.\n\nNorth-west of the square, where the snow never goes: {place}. Look at what he is hiding behind his back.':
+    '겨울에 태어나서 겨울밖에 모른다. 코를 잃어버렸는데, 여기는 맡을 냄새도 없어서 찾으러 가지 않았다.\n\n광장에서 북서쪽, 눈이 녹지 않는 {place}. 그가 등 뒤에 무엇을 숨겼는지 볼 것.',
+  'Captain Octopus, aged three': '세 살 문어 선장', 'Can row with four oars at once': '노를 한꺼번에 네 개 저어요',
+  'The Boat That Liked It Down There': '물 밑이 마음에 든 배',
+  'It was built to go on top of the water. It seems to have liked it better underneath. The captain is three years old and has eight arms.\n\nOff to the north-west there is a sea with a whale in its name. Down there, where the sand is flat.':
+    '물 위로 다니라고 만든 것이다. 그런데 물 밑이 더 마음에 들었던 모양이다. 선장은 세 살이고 팔이 여덟이다.\n\n북서쪽으로 가면 이름에 고래가 들어간 바다가 있다. 그 아래, 모래가 평평한 자리.',
+  'Napping fennec': '낮잠 자는 사막여우', 'Only the ears are awake': '귀만 깨어 있어요',
+  'What the Sea Left Behind': '바다가 두고 간 것',
+  'When the sea went away, one of them couldn\'t follow. Its ribs are pillars now and the wind is the roof. The lodger has very large ears and takes very long naps.\n\nWest of the square, in {place}. Look for a whale lying on its belly in the sand.':
+    '바다가 떠날 때 하나가 따라가지 못했다. 갈비뼈는 기둥이 되었고 지붕은 바람이 맡았다. 세 들어 사는 이는 귀가 아주 크고 낮잠이 아주 길다.\n\n광장에서 서쪽, {place}. 모래에 배를 대고 엎드린 고래를 찾을 것.',
+  'Lamb that grazed on cloud': '구름 뜯어 먹은 아기양', 'Pick it up and you rise a little': '안으면 몸이 조금 떠올라요',
+  'One Stone Each': '돌 하나씩',
+  'Everybody who came by put a stone on it. Even the stones have forgotten who was first. Next to it somebody small is grazing on the clouds, and turning into what she eats.\n\nNorth-east of the square there is high country that sounds as if it would answer back. The very top of it.':
+    '지나간 사람마다 돌을 하나씩 얹었다. 누가 먼저였는지는 돌들도 잊었다. 그 옆에서 작은 이가 구름을 뜯어 먹는데, 먹은 것을 닮아 간다.\n\n광장에서 북동쪽에, 부르면 대답할 것 같은 이름의 높은 땅이 있다. 거기서 제일 높은 곳.',
+  'Shy droplet': '수줍은 물방울', 'Look at it and it gets rounder': '쳐다보면 더 동그래져요',
+  'A Door Made of Water': '물로 된 문',
+  'There is a house whose door is water. It has never once been shut, and never been open either. The only way in is to get wet.\n\nFour kilometres from the square, toward where the sun goes down. When you can hear water falling, look at the back of it. Someone is in there with both hands over her face.':
+    '문이 물로 된 집이 있다. 그 문은 닫힌 적도 없고 열린 적도 없다. 들어가려면 젖는 수밖에 없다.\n\n광장에서 해가 지는 쪽으로 사 킬로미터. 물 떨어지는 소리가 들리면 그 뒷면을 볼 것. 누가 두 손으로 얼굴을 가리고 있다.',
+  'Hiccuping bell': '딸꾹질하는 종', 'Give it a fright and it stops': '깜짝 놀라게 하면 멎어요',
+  'A Wood With No Trees': '나무가 없는 숲',
+  'It is a wood, but not of trees. There is wind in it, but the wind is wet. On the floor of that wood lies a bell that has lost its tower. Whenever it means to ring, a hiccup comes out first.\n\nSouth-east of the square, down in {place}.':
+    '숲은 숲인데 나무가 아니다. 바람도 부는데, 그 바람이 젖어 있다. 숲 바닥에 탑을 잃은 종이 누워 있다. 울리려고만 하면 딸꾹질이 먼저 나온다.\n\n광장에서 남동쪽, {place} 바닥.',
+  'Frog under an umbrella': '우산 쓴 개구리', 'Folds the umbrella when it rains': '비가 오면 우산을 접어요',
+  'Hollow Things Last': '속이 빈 것이 오래 간다',
+  'There is a tree that lived long because it was hollow. The solid ones fell first. It has a lodger now, who puts up an umbrella on days without rain.\n\nSix kilometres the way the ring climbs, in {place}. Go slowly where the ground takes hold of your feet.':
+    '속이 비어서 오래 산 나무가 있다. 속이 찬 나무들이 먼저 넘어졌다. 지금은 세입자가 있는데, 비가 오지 않는 날에만 우산을 편다.\n\n고리가 높아지는 쪽으로 육 킬로미터, {place}. 땅이 발을 붙잡는 데서는 천천히 걸을 것.',
+  'Hermit crab in a teacup': '찻잔에 사는 소라게', 'Takes the teacup along when it moves': '이사할 때 찻잔을 들고 가요',
+  'The One Who Only Listens': '듣기만 하는 얼굴',
+  'A face nobody remembers carving is lying under the sea. Its eyes have been shut for a thousand years, but it isn\'t asleep. It is listening. By one ear somebody has moved in with a teacup, so speak up on that side.\n\nFrom the square toward where the sun comes up, on the floor of {place}.':
+    '누가 깎았는지 아무도 모르는 얼굴이 바다 밑에 누워 있다. 천 년째 눈을 감고 있지만 자는 건 아니다. 듣는 중이다. 한쪽 귀 옆에 찻잔을 들고 이사 온 이가 있으니, 그쪽에서는 크게 말할 것.\n\n광장에서 해가 뜨는 쪽, {place} 바닥.',
+  'Baby star in a blanket': '담요 덮은 아기별', 'Talks in its sleep when the light is out': '불을 끄면 잠꼬대를 해요',
+  'Up and Down Are the Same Here': '위와 아래가 같은 곳',
+  'A place where the floor is the sky and the sky is the floor. A star got them mixed up and came down on the wrong one. It doesn\'t know the way back, so it is waiting under a blanket.\n\nVery far to the east, the white ground the sea left last. Stand where every edge of it looks equally far off.':
+    '바닥이 하늘이고 하늘이 바닥인 곳이 있다. 별 하나가 헷갈려서 잘못 내려왔다. 돌아가는 길을 몰라 담요를 덮고 기다린다.\n\n동쪽으로 아주 멀리, 바다가 마지막으로 두고 간 하얀 땅. 어느 쪽 끝이나 똑같이 멀어 보이는 자리에 설 것.',
+  'Little whale who minds the house': '집 보는 아기 고래', 'Asks how your day was': '오늘 어땠냐고 물어봐요',
+  'Somebody Has to Leave a Light On': '누군가는 불을 켜 두어야 해서',
+  'The ones who were going far worried about the house standing empty. Somebody ought to stay and keep a light on. The smallest of them put up a hand. Not having a hand, a fin.\n\nThe twelfth is not far. There is a big house where people keep what they have found. Nobody ever walks round the back of it.':
+    '멀리 갈 사람들이 빈집을 걱정했다. 누가 남아서 불을 켜 두어야 할 텐데. 제일 작은 이가 손을 들었다. 손이 없어서 지느러미를 들었다.\n\n열두 번째는 멀지 않다. 사람들이 찾아온 것을 모아 두는 큰 집이 있다. 그 집 뒤로 돌아가 보는 사람은 아무도 없다.',
+  'The Book of the Listeners': '듣는 사람들의 책', 'Call out': '메아리 부르기',
+  '{n} of {t} pages · open a ruin\'s altar for the next': '수수께끼 {t}개 중 {n}개 · 유적의 제단을 열면 다음 수수께끼가 나와요',
+  'Wait for the echo to die away': '메아리가 잦아들면 다시 불러 보세요',
+  'Treasure': '보물', 'Take it out gently': '살며시 꺼내기', 'The museum has a case for it': '박물관에 전시할 수 있어요', 'Found: {what}': '찾았어요 · {what}',
+  'Call out near it and the treasure answers': '가까이서 메아리를 부르면 보물이 대답해요', 'Still hidden somewhere · the riddles in the ruins know': '아직 어딘가 숨어 있어요 · 유적의 수수께끼가 알려 줘요',
   // the sky lenses (lens.js)
   'The sea is glowing': '바다가 빛나요', 'Tiny creatures light up wherever the water is stirred': '물이 흔들리는 곳마다 작은 생물들이 빛을 내요',
   'The falls are running upward': '폭포가 거꾸로 흘러요', 'At first light the water remembers the lake that fell into the sky': '새벽빛이 들 무렵, 물은 하늘로 떨어진 호수를 기억해요',

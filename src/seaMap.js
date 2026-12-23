@@ -12,9 +12,14 @@ export function openSea(x, z) {
   return t * t * (3 - 2 * t);
 }
 
+/** standing water the waves reach: the sea itself, and the shallow flats beside it, a hand or two deep (their ground
+ *  counts as beach, but they are under water: the surf's maps must treat them as sea, or the water over them is drawn
+ *  as if it were dry land, with a line round it); not a river, not a swamp's pools */
+export function isSeaWater(s, b = biome(s)) { return b === 'sea' || (b === 'beach' && s.h < 0 && !s.riv); }
+
 /** one texel of the sea mask at (x, z): [how open (openSea), the sea itself here (0/1), how deep (m)] */
 export function seaTexel(x, z) {
-  const s = sample(x, z), sea = biome(s) === 'sea';
+  const s = sample(x, z), sea = isSeaWater(s);
   if (!sea || s.h > -0.4) return [0, sea ? 1 : 0, sea ? Math.max(0, -s.h) : 0];
   const d = -s.h, t = Math.min(1, Math.max(0, (d - 0.6) / 6.4));
   return [t * t * (3 - 2 * t), 1, d];
@@ -40,7 +45,7 @@ export function spreadShore(g, n, passes = 3) {
  *  shore(x, z): the coarse mask's beach (0 off it) */
 export function fineDepth(x, z, shore) {
   const s = sample(x, z);
-  if (biome(s) === 'sea') return Math.min(14, Math.max(-2, -s.h));
+  if (isSeaWater(s)) return Math.min(14, Math.max(-2, -s.h));
   if (s.h < 3 && shore(x, z) > 0.02) return Math.max(-2, -s.h);
   return -2;
 }

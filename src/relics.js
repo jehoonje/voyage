@@ -5,6 +5,7 @@
 //
 // The models are tools/museum.blend.py's relics.glb, one node each (relic_<id>), at their real size.
 import { hash2 } from './noise.js';
+import { TREASURES, TREASURE_IDS } from './treasureList.js';
 
 /** id → { name, rarity, model (the node), h (m: how tall it stands in its case), blurb } */
 export const RELICS = {
@@ -33,9 +34,13 @@ export function relicFor(key) {
   return RELIC_IDS[0];
 }
 
+/** what the museum shows as a gift: a relic, or one of the hidden treasures (treasureList.js: they are carried and given the same way) */
+export const GIFTS = { ...RELICS, ...TREASURES };
+export const GIFT_IDS = [...RELIC_IDS, ...TREASURE_IDS];
+
 /** a kept list from a save, cleaned (unknown ids dropped, counts whole and small) */
 export function sanitizeRelics(v) {
   const out = {};
-  if (v && typeof v === 'object') for (const id of RELIC_IDS) { const n = Math.floor(Number(v[id]) || 0); if (n > 0) out[id] = Math.min(n, 99); }
+  if (v && typeof v === 'object') for (const id of GIFT_IDS) { const n = Math.floor(Number(v[id]) || 0); if (n > 0) out[id] = Math.min(n, 99); }
   return out;
 }

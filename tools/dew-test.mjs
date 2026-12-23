@@ -28,7 +28,7 @@ ok('frost only where the land is cold', frostOf(0, 0) === 0 && frostOf(1, 0) ===
 ok('the beads glint and the light comes back round your shadow', DEW_HEAD.includes('pow(max(dot(n, normalize(sunD - toP)), 0.), 60.)') && DEW_HEAD.includes('float anti = dot(toP, -sunD);'));
 const grass = readFileSync(new URL('../src/grass.js', import.meta.url), 'utf8'), terr = readFileSync(new URL('../src/terrainMaterial.js', import.meta.url), 'utf8');
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), ko = readFileSync(new URL('../src/i18n/ko.js', import.meta.url), 'utf8');
-ok('the grass draws it (dark wet blades, white frozen tips, the glints)', grass.includes('${DEW_HEAD}') && grass.includes('dewLight(vWorld, uCloudSun, uSun * 1.4, sunLit)') && grass.includes('uniforms.uDew = ATMOS.dew; uniforms.uFrost = ATMOS.frost;'));
+ok('the grass draws it (dark wet blades, white frozen tips, the glints)', grass.includes('${DEW_HEAD}') && grass.includes('dewLight(vWorld, uSunWay, uSun * 1.4, sunLit)') && grass.includes('uniforms.uDew = ATMOS.dew; uniforms.uFrost = ATMOS.frost;'));
 ok('the level ground grows rime', terr.includes('uFrost * uDew * smoothstep(.85, .97, vNy)') && terr.includes('uDew: ATMOS.dew, uFrost: ATMOS.frost,'));
 ok('the sky and the land set it', main.includes('dewAmount(t, env.skyUniforms.uCover.value, sky.rain || 0), fr = frostOf(bio.cold, bio.snow)'));
 ok('said once a morning, in Korean', ["'Frost on the grass': '풀에 서리가 앉았어요'", "'Dew on every blade': '풀잎마다 이슬이 맺혔어요'", "'The night was clear and cold, and the dew froze where it lay':", "'Look at the shadow of your head: the beads throw the sun straight back':"].every((k) => ko.includes(k)));

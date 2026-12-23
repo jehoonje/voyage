@@ -12,6 +12,7 @@ import { sample, biome, SEASON } from './world.js';
 import { hash2, sstep } from './noise.js';
 import { sitesWithin } from './landmarks.js';
 import { winterZone, nearWinter } from './winter.js';
+import { blossomField } from './blossom.js';
 
 export const WALK_CELL = 2600;
 const CHANCE = 0.55;     // of a cell holding a walk
@@ -34,6 +35,7 @@ const slope = (x, z, e = 3) => Math.hypot(sample(x + e, z).h - sample(x - e, z).
 function good(x, z, nx, nz, half, loose = false) {
   // never into December's snow round the plazas (winter.js), autumn and all
   if (nearWinter(x, z, half + 60)) return false;
+  if (blossomField(x, z) > 0) return false; // nor into the blossom hills' spring (blossom.js)
   const s = sample(x, z);
   if (s.riv || s.h < 2.6 || s.h > 30) return false;
   const b = biome(s);

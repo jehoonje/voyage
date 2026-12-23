@@ -34,6 +34,17 @@ vec2 seaDT(vec2 xz){
   return texture2D(tSea, m).rg;
 }
 float seaD(vec2 xz){ return seaDT(xz).x; }
+// the depth as the eye takes in the water's colour: averaged over a few metres round xz, so where a sand flat drops
+// off into deep water the blue comes in over metres, not at a line (the water between scatters the light sideways)
+float seaDSoft(vec2 xz){
+  float c = seaD(xz);
+  if (c < -1.9) return c;
+  float s = c * 2.;
+  s += max(seaD(xz + vec2(3.5, 1.2)), c - 1.) + max(seaD(xz + vec2(-1.2, 3.5)), c - 1.);
+  s += max(seaD(xz + vec2(-3.5, -1.2)), c - 1.) + max(seaD(xz + vec2(1.2, -3.5)), c - 1.);
+  s += max(seaD(xz + vec2(6.5, -4.)), c - 2.) + max(seaD(xz + vec2(-6.5, 4.)), c - 2.);
+  return s / 8.;
+}
 // The froth at p: the foam picture (r lace, g small bubbles, b thick patches) read at two scales drifting apart, so it
 // never shows a repeat; amount 0..1 how much foam is there. Thin foam is only its lace and a few bubbles, torn open
 // where the froth is thin; thick foam fills in. Returns 0..1 how white it is.

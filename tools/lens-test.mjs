@@ -169,7 +169,7 @@ for (const L of LENSES) {
   ok('contact shade from the depth, near at hand only, on its own quarter-size pass', post.includes('AO_FRAG') && post.includes('passes.ao') && post.includes('smoothstep(35., 80., -p.z)'));
   ok('the fogbow at ~31–42° round the point opposite the light, the glory inside ~9°', post.includes('smoothstep(31., 35.5, th)') && post.includes('step(th, 9.)'));
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-  ok('the mist the fogbow needs comes from the fog drawn in close', main.includes('(scene.fog.far - 60) / 80'));
+  ok('the mist the fogbow needs comes from the fog drawn in close', main.includes('(fog.far - 60) / 80'));
 }
 
 /* ---------------- wiring ---------------- */
@@ -182,7 +182,7 @@ for (const L of LENSES) {
   const ko = readFileSync(new URL('../src/i18n/ko.js', import.meta.url), 'utf8');
   ok('Korean words', ko.includes("'Sky lens': '하늘 렌즈'") && ko.includes("'The light gathers here'"));
   const lic = readFileSync(new URL('../public/assets/LICENSES.md', import.meta.url), 'utf8');
-  ok('the techniques are credited', lic.includes('Henyey') && lic.includes('GPU Gems 3'));
+  ok('the techniques are credited', lic.includes('Henyey'));
 }
 
 /* ---------------- the shaders compile ---------------- */

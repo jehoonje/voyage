@@ -25,6 +25,11 @@ export function vegShader(mat, { flutter = false, rim = false, hang = false, sno
 const T = natureTextures();
 const Lm = (c, extra) => new THREE.MeshLambertMaterial({ color: c, vertexColors: true, ...extra });
 
+const LEAF_LIGHT = THREE.ShaderChunk.lights_lambert_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
+  `reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
+	float back = saturate( - dot( geometryNormal, directLight.direction ) ), ahead = saturate( - dot( geometryViewDir, directLight.direction ) );
+	reflectedLight.directDiffuse += ( back * .26 + ahead * ahead * ahead * .3 ) * directLight.color * BRDF_Lambert( material.diffuseColor * vec3( 1.15, 1.12, .55 ) );`);
+
 /** cut-out foliage: alpha-tested texture, both sides, with a matching shadow caster */
 export function foliage(map, opts = {}) {
   // alpha-to-coverage keeps distant (mipmapped) leaves solid instead of fading away
@@ -40,7 +45,10 @@ export function foliage(map, opts = {}) {
   vec4 sampledDiffuseColor = texture2D( map, vMapUv );
   sampledDiffuseColor.rgb = min( sampledDiffuseColor.rgb / max( sampledDiffuseColor.a, .08 ), 1. );
   diffuseColor *= sampledDiffuseColor;
-#endif`);
+#endif`)
+      // a leaf is thin: light falling on its far side comes through, yellower than what it throws back, most of all
+      // looking toward the sun (the light here already has the shadow taken off it)
+      .replace('#include <lights_lambert_pars_fragment>', LEAF_LIGHT);
   };
   return mat;
 }

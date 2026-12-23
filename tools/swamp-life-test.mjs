@@ -63,7 +63,7 @@ step(3, px, pz);
 ok('get away and it gives up, back to the water', c.state === 'back' || c.state === 'lurk', c.state);
 // the rifle
 const wild = joinWild({ list: [], hitTest: () => null, hurt: () => false, alarm() {}, nearestCarcass: () => null, butcher: () => null, threat: () => null }, life);
-const eye = new THREE.Vector3(c.x + Math.sin(c.hdg) * 1.25 * 1 + 6, c.y + 0.22, c.z + Math.cos(c.hdg) * 1.25);
+const eye = new THREE.Vector3(c.x + Math.sin(c.hdg) * 7.25, c.y + 0.22, c.z + Math.cos(c.hdg) * 7.25); // (from in front of it: from beside, whichever way it happened to face, its body could be in the way)
 const at = new THREE.Vector3(c.x + Math.sin(c.hdg) * 1.25, c.y + 0.22, c.z + Math.cos(c.hdg) * 1.25);
 const hit = wild.hitTest(eye, at.clone().sub(eye).normalize(), 50);
 ok('a shot at its head finds it, as a head shot', !!hit && hit.a === c && hit.head);

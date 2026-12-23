@@ -4,8 +4,9 @@ export const ATMOS = {
   wet: { value: 0 }, // 0..1 rain-darkened ground
   snow: { value: 0 }, // 0..1 fresh snow dusting
   under: { value: 0 }, // 0..1 the eye under the sea (underwater.js): the floor's light reaches deeper, its colour left to the water
+  // the old sea's light on the ground, under a whale of the memory sea (whales.js): xz where, z how wide (m), w how bright
+  memory: { value: { x: 0, y: 0, z: 1, w: 0 } },
   rain: { value: 0 }, // 0..1 rain falling now (the puddles ring)
-  cloudCover: { value: 0 }, cloudT: { value: 0 }, cloudDay: { value: 0 }, // the clouds' shadows on the land (cloudShadow.js)
   dew: { value: 0 }, frost: { value: 0 }, // 0..1 the night's dew on the grass, and how much of it froze to rime (dew.js)
   // the surf (surf.js): its clock (s), the sea's state, and the sea mask round the eye (ocean.js fills them)
   surfT: { value: 0 }, surfA: { value: 0.8 }, seaDepth: { value: null }, foamTex: { value: null }, seaDepthAt: { value: new Vector4(1e9, 1e9, 200, 0) },

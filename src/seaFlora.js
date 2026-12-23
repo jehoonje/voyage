@@ -24,6 +24,7 @@
 // the eye and ahead of it drawn; each kind one instanced mesh. The swell sways what is soft; light shows through
 // what is thin (fans, soft corals, grass, kelp); the caustics play on all of it (underwater.js causticize).
 import * as THREE from 'three';
+import { treasureClear } from './treasureSpots.js';
 import { sample, biome } from './world.js';
 import { hash2, fbm, vnoise } from './noise.js';
 import { causticize } from './underwater.js';
@@ -289,6 +290,7 @@ export function createSeaFlora(scene, models) {
     const R = () => hash2(i * 131 + q * 7919, j * 197 - (q++) * 104729);
     const pick = (pal) => { const P = PALETTES[pal]; return P[Math.floor(R() * P.length) % P.length]; };
     const put = (kind, x, y, z, sx, sy, sz, color, n = null, tilt = 0, yaw = R() * 6.283) => {
+      if (treasureClear(x, z, 0.5)) return; // (nothing through a treasure's hiding place)
       dummy.position.set(x, y, z); dummy.scale.set(sx, sy, sz);
       qb.setFromAxisAngle(up, yaw);
       if (n && tilt > 0) { qa.setFromUnitVectors(up, nrm.copy(up).lerp(n, tilt).normalize()); dummy.quaternion.copy(qa).multiply(qb); } else dummy.quaternion.copy(qb);

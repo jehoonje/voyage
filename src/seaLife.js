@@ -201,8 +201,8 @@ function jellyMaterial() {
       varying vec3 vC; varying float vRim, vY;
       void main(){
         float bell = step(-.01, vY);
-        float a = (bell > .5 ? .3 + .6 * pow(vRim, 2.) : .6) * (1. + uGlow * .4);
-        vec3 c = vC * (bell > .5 ? .7 + 1.2 * pow(vRim, 2.5) : 1.2) * (1. + uGlow * 1.6); // (by night they glow: bioluminescence)
+        float a = (bell > .5 ? .3 + .6 * pow(max(vRim, 0.), 2.) : .6) * (1. + uGlow * .4);
+        vec3 c = vC * (bell > .5 ? .7 + 1.2 * pow(max(vRim, 0.), 2.5) : 1.2) * (1. + uGlow * 1.6); // (by night they glow: bioluminescence)
         gl_FragColor = vec4(c, a);
         #include <fog_fragment>
       }`,

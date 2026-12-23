@@ -1,11 +1,10 @@
 // The vegetation's shader changes (vegetation.js vegShader puts them into each material): the sway in the wind, the
-// flutter of leaves, the hanging strands, the snow settling on what faces the sky, the clouds' shadows, the sun through
-// the leaves (leafLight.js) and the rock's own surface (stoneDetail.js). Kept apart from the models so the shaders can
+// flutter of leaves, the hanging strands, the snow settling on what faces the sky, the lit rim of foliage, the rock's own
+// surface (stoneDetail.js) and the bark's (barkDetail.js). (The clouds' shadows and the sun through the leaves are
+// airlight.js's and vegetation.js LEAF_LIGHT's.) Kept apart from the models so the shaders can
 // be built and checked without a page (tools/lens-glsl-check.mjs).
 import { windTime, rimLight } from './wind.js';
 import { ATMOS } from './atmos.js';
-import { LEAF_HEAD, LEAF_BODY } from './leafLight.js';
-import { CLOUD_HEAD, cloudUniforms } from './cloudShadow.js';
 import { STONE_HEAD, STONE_COLOR, STONE_BUMP } from './stoneDetail.js';
 import { BARK_HEAD, BARK_COLOR } from './barkDetail.js';
 
@@ -16,7 +15,6 @@ export function vegPatch(sh, { flutter = false, rim = false, hang = false, stone
   sh.uniforms.uRim = rimLight;
   sh.uniforms.uSnowK = snowK;
   sh.uniforms.uSnowfall = ATMOS.snow;
-  Object.assign(sh.uniforms, cloudUniforms(ATMOS));
   sh.vertexShader = sh.vertexShader
     .replace('#include <common>', '#include <common>\nuniform float uTime; varying float vUpN; varying vec3 vWPos; varying vec3 vWN;' + (bark ? '\nvarying float vBaseH, vTreeSeed;' : ''))
     .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -38,7 +36,7 @@ transformed.xz += vec2(sin(uTime * 1.6 + ip.x * .3 + transformed.y * .8), cos(uT
   vWN = normalize(nm * objectNormal); vUpN = vWN.y;
   vec4 wp4 = vec4(transformed, 1.);
 #ifdef USE_INSTANCING
-  wp4 = instanceMatrix * wp4; // (where this one stands: each rock its own grain, each tree its own cloud shadow)
+  wp4 = instanceMatrix * wp4; // (where this one stands: each rock its own grain)
 #endif
   vWPos = (modelMatrix * wp4).xyz;${bark ? `
 #ifdef USE_INSTANCING
@@ -50,8 +48,7 @@ transformed.xz += vec2(sin(uTime * 1.6 + ip.x * .3 + transformed.y * .8), cos(uT
 ` : ''} }`);
   // snow settles on whatever faces the sky, in uneven patches
   sh.fragmentShader = sh.fragmentShader
-    .replace('#include <common>', '#include <common>\nuniform float uSnowK, uSnowfall; varying float vUpN; varying vec3 vWPos; varying vec3 vWN;' + CLOUD_HEAD + (stone ? STONE_HEAD : '') + (bark ? BARK_HEAD : ''))
-    .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= cloudShadow(vWPos);')
+    .replace('#include <common>', '#include <common>\nuniform float uSnowK, uSnowfall; varying float vUpN; varying vec3 vWPos; varying vec3 vWN;' + (stone ? STONE_HEAD : '') + (bark ? BARK_HEAD : ''))
     .replace('#include <color_fragment>', `#include <color_fragment>
 ${stone ? STONE_COLOR : ''}
 ${bark ? BARK_COLOR : ''}
@@ -66,10 +63,10 @@ ${bark ? BARK_COLOR : ''}
     sh.uniforms.uWet = ATMOS.wet; sh.uniforms.uLichen = { value: 1 }; sh.uniforms.uStreak = { value: 0 };
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + STONE_BUMP);
   }
-  if (rim) { // (and the sun through the leaves: leafLight.js)
-    sh.uniforms.uSunDir = ATMOS.sunDir; sh.uniforms.uSunCol = ATMOS.sunCol;
+  if (rim) {
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + LEAF_HEAD)
-      .replace('#include <opaque_fragment>', LEAF_BODY);
+      .replace('#include <common>', '#include <common>\nuniform float uRim;')
+      .replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * uRim * pow(max(1. - abs(dot(normal, geometryViewDir)), 0.), 2.);
+#include <opaque_fragment>`);
   }
 }

@@ -11,7 +11,7 @@ const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${con
 const post = readFileSync(new URL('../src/post.js', import.meta.url), 'utf8'), main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 
 ok('a band just under the horizon (about 0.1–2.6° down)', post.includes('smoothstep(-.045, -.012, el) * (1. - smoothstep(-.004, .002, el))'));
-ok('only far off (70 m and more), never the sky itself', post.includes('smoothstep(70., 160., z) * (1. - step(.99995, d))'));
+ok('only far off (70 m and more), never the sky itself', post.includes('smoothstep(70., 160., z) * (1. - step(.999997, d))'));
 ok('the ray bent back up: the same angle above the horizon', post.includes('vec3 rr = ray - 2. * el * uUpView;'));
 // mirrored about the horizon: el → −el, the rest kept
 {

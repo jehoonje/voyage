@@ -11,7 +11,8 @@
 import { readFileSync } from 'fs';
 import { runUp, leaves, arrives, SURF_T, UP, DRY_S, SURF_HOLD, SURF_GLSL } from '../src/surf.js';
 import { spreadShore, seaTexel, fineDepth } from '../src/ocean.js';
-import { travelTime } from '../src/seaMap.js';
+import { travelTime, coarseJob, fineJob, runJob, isSeaWater } from '../src/seaMap.js';
+import { sample } from '../src/world.js';
 
 let failed = 0;
 const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`); };
@@ -78,6 +79,28 @@ const { readFileSync: rf } = await import('fs');
 const png = rf(new URL('../public/assets/textures/sea/foam.png', import.meta.url));
 ok('the foam picture is there (made in Python: lace, bubbles, thick patches)', png.length > 20000 && png.slice(1, 4).toString() === 'PNG' && SURF_GLSL.includes('uniform sampler2D tFoam;') && SURF_GLSL.includes('float froth(vec2 p, float amount)'));
 ok('read at two scales drifting apart (no repeat shows), on the water and on the sand', SURF_GLSL.includes('texture2D(tFoam, p * .19') && SURF_GLSL.includes('texture2D(tFoam, p * .071') && terr.includes('float foam = froth(') && terr.includes('float left = froth(p * 1.3, residue * .8) * shore;') && ocean.includes("load('assets/textures/sea/foam.png')"));
-ok('where water meets sand there is no line: thin water fades clear, a trough never bares the floor, and sand barely under looks like wet sand (the turquoise and the light lines come in with depth)', ocean.includes('float thick = dF > -1.9 ? dF + vWorld.y : 9.;') && ocean.includes('vShoal = max(vShoal, -vSeaD * .5);') && terr.includes('float tq = mix(smoothstep(0., 1.4, d), 1., uUnder);') && terr.includes('mix(smoothstep(.05, .6, d), 1., uUnder)'));
+ok('where water meets sand there is no line: thin water fades clear, a trough never bares the floor, and sand barely under looks like wet sand (the turquoise and the light lines come in with depth)', ocean.includes('float thick = mix(9., dF + vWorld.y, smoothstep(-1.95, -1.7, dF));') && ocean.includes('vShoal = max(vShoal, -vSeaD * .5);') && terr.includes('float tq = mix(smoothstep(0., .6, dc), 1., uUnder);') && terr.includes('mix(smoothstep(.05, .6, d), 1., uUnder)'));
+// 비밀의 물목 (the narrows by the secret cove, ~(-300, 120)): a wide flat a hand or two deep beside the sea. Every bit of
+// standing water there must be on the surf's maps with its real depth (a flat left off them was drawn as dry land,
+// with a line round it), and through a whole wave cycle the water stays over the sand wherever it has depth
+{
+  const cx = -300, cz = 120;
+  const c0 = runJob(coarseJob(cx - 200, cz - 200, 400, 64));
+  const r = runJob(fineJob(cx - 140, cz - 140, 280, 128, { x0: cx - 200, z0: cz - 200, span: 400, n: 64, shore: c0.shore }));
+  let water = 0, off = 0, flats = 0, bare = 0;
+  for (let q = 0; q < 128 * 128; q++) {
+    const x = cx - 140 + ((q % 128) + 0.5) * 280 / 128, z = cz - 140 + (Math.floor(q / 128) + 0.5) * 280 / 128, sm = sample(x, z);
+    if (!isSeaWater(sm)) continue;
+    water++; if (r.depth[q] <= 0) off++;
+    if (sm.h > -0.3) flats++;
+    // the lowest the water gets over it in a cycle: the plane's bob (sky.js, 6 cm) and a trough, which never sinks below
+    // half the depth (ocean.js); where that would still bare it (a few cm of water), the water has already faded clear
+    const d = Math.max(r.depth[q], 0), low = -0.06 - 0.5 * d, thick = d + low;
+    if (low < sm.h && thick > -0.02 + 0.05) bare++;
+  }
+  ok('the narrows\' shallow flat is on the surf maps, all of it, with its depth (no patch drawn as dry land)', water > 1000 && flats > 100 && off === 0, `(${water} texels of water, ${flats} of them under 30 cm, ${off} left off)`);
+  ok('through a whole wave cycle the water stays over the sand wherever it has depth', bare === 0, `(${bare} bared)`);
+  ok('the floor\'s colour goes by the depth round about, so a flat\'s edge shades into the blue over metres', SURF_GLSL.includes('float seaDSoft(vec2 xz)') && terr.includes('float dS = seaDSoft(p);') && terr.includes('smoothstep(.2, 7., dc)'));
+}
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

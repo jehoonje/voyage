@@ -30,7 +30,6 @@ const watch = {
   'the glints on the sea': () => water.uGold.value,
   'the sun\'s colour on the sea': () => (water.uSunCol.value.r + water.uSunCol.value.g + water.uSunCol.value.b) / 3,
   'the stars': () => starMat.uniforms.uOpacity.value,
-  'the cloud shadows': () => ATMOS.cloudDay.value,
   'a rainbow': () => sky.uRainbow.value,
   'the green flash': () => sky.uGreen.value,
   'the light on the land': () => env.light.sun.r + env.light.sun.g + env.light.sun.b,

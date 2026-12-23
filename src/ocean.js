@@ -261,7 +261,7 @@ export function patchWater(fs) {
   float fresA = .05 + .95 * pow(1. - max(dot(nA, v), 0.), 4.);
   // and thin water is clear: where the sheet of water over the sand is only a few centimetres it fades out, so the water
   // meets the sand softly instead of in a hard line where the two surfaces cross
-  float thick = dF > -1.9 ? dF + vWorld.y : 9.;
+  float thick = mix(9., dF + vWorld.y, smoothstep(-1.95, -1.7, dF)); // (off the fine map: deep enough)
   gl_FragColor = vec4(c, mix(mix(.4, .95, fresA), .92, fo * .85) * smoothstep(-.02, .35, thick));`);
 }
 /** the shaders as the water uses them (tools/lens-glsl-check.mjs builds them) */
@@ -299,6 +299,10 @@ function speckTexture() {
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
+
+/** (the same, by the name main's tools know it) */
+export const seaFragment = (fs) => patchWater(fs);
+export const seaVertex = () => OCEAN_VERT; // (tools/lens-glsl-check.mjs compiles the two)
 
 /**
  * env: the sky (sky.js), whose water plane this takes over. Returns { update, heightAt, foamAt, spray, uniforms, swell }.

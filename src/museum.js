@@ -21,7 +21,8 @@ import { meetingCamps } from './hubs.js';
 import { sitesWithin, forgetLandmarks } from './landmarks.js';
 import { SPECIES as FISH, fishMeshOf } from './fishing.js';
 import { SEA_SPECIES } from './seaLife.js';
-import { RELICS, RELIC_IDS } from './relics.js';
+import { RELICS, RELIC_IDS, GIFTS, GIFT_IDS } from './relics.js';
+import { TREASURES, TREASURE_IDS } from './treasureList.js';
 import { createModels } from './glb.js';
 
 /** the museum's own models, fetched only once someone comes near it (4 MB nobody else needs) */
@@ -31,6 +32,8 @@ export const FISH_IDS = Object.keys(FISH);
 export const SEA_IDS = [...LAY.sea.hung, ...LAY.sea.plinths].map((s) => s.kind);
 const H = LAY.hall, W = LAY.walls, PO = LAY.podium, ST = LAY.steps, FL = LAY.floor;
 const NEAR = 140; // m: built (and its records read) this close
+// the treasures' cases (treasureList.js): two rows of six, down the west side between the fish wall and the sea's creatures
+const TRE = { x: [-9.35, -8.15], z: LAY.relics.z, top: 1.86, glass: 0.72, w: 0.74 };
 const RELIC_SCALE = 2.4; // the relics (small things) are shown larger than life, so they read from across the hall
 const LOCAL_KEY = 'echo-museum-local';
 
@@ -216,7 +219,7 @@ function letterPaper(l, tt) {
  * opts: { scene, P, models (glb.js), seaModels, progress, db: worlddb-like | null, name () → your name, tt,
  *         canGive () → may this player write (signed in), onChange () }
  */
-export function createMuseum({ scene, P, models = null, seaModels, progress, db, name, tt, canGive = () => true, onChange = () => {} }) {
+export function createMuseum({ scene, P, models = null, treasureModels = null, seaModels, progress, db, name, tt, canGive = () => true, onChange = () => {} }) {
   const group = new THREE.Group(); group.visible = false; scene.add(group);
   if (!models) models = createModels(MUSEUM_FILES);
   let fetching = false;
@@ -225,7 +228,7 @@ export function createMuseum({ scene, P, models = null, seaModels, progress, db,
   let letters = []; // [{ id, from, note, name, at, mine }]
   const shown = { fish: new Map(), sea: new Map(), relic: new Map(), letters: [] };
   const anchors = []; // [{ x, z (world), key, what () → [title, line] }]: walk close to read one
-  let near = null, told = '', wasIn = false, waitSea = false, waitRelics = false, seaShown = false, seaCheck = 0;
+  let near = null, told = '', wasIn = false, waitSea = false, waitRelics = false, waitTre = false, seaShown = false, seaCheck = 0;
 
   /* ----- the local stand-in for the db (testing, offline) ----- */
   const local = {
@@ -286,6 +289,15 @@ export function createMuseum({ scene, P, models = null, seaModels, progress, db,
       const gl = new THREE.Mesh(new THREE.BoxGeometry(R.w - 0.03, R.glass - 0.02, R.w - 0.03), glassMat);
       gl.position.set(x, R.top + R.glass / 2, z); gl.renderOrder = 2; group.add(gl);
     }
+    // the treasures' stands: dark green lacquer on a brass foot, a cushion, a hood of glass
+    const stand = new THREE.MeshLambertMaterial({ color: 0x33483f }), brass = new THREE.MeshLambertMaterial({ color: 0xb8923f }), velvet = new THREE.MeshLambertMaterial({ color: 0x7c3040 });
+    const cases = new THREE.Group(), boxAt = (w, h, x, y, z, m) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), m); q.position.set(x, y, z); cases.add(q); return q; };
+    for (const x of TRE.x) for (const z of TRE.z) {
+      boxAt(TRE.w + 0.08, 0.1, x, FL + 0.05, z, brass); boxAt(TRE.w - 0.06, TRE.top - FL - 0.16, x, (TRE.top + FL) / 2 - 0.01, z, stand); boxAt(TRE.w + 0.02, 0.07, x, TRE.top - 0.035, z, stand);
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.28, 0.05, 28), velvet); c.position.set(x, TRE.top + 0.025, z); cases.add(c);
+    }
+    lightUp(cases); group.add(cases);
+    for (const x of TRE.x) for (const z of TRE.z) { const gl = new THREE.Mesh(new THREE.BoxGeometry(TRE.w - 0.03, TRE.glass, TRE.w - 0.03), glassMat); gl.position.set(x, TRE.top + TRE.glass / 2, z); gl.renderOrder = 2; group.add(gl); }
     built = true;
     dress();
     return true;
@@ -363,6 +375,19 @@ export function createMuseum({ scene, P, models = null, seaModels, progress, db,
       anchors.push({ ...p, key: 'relic:' + id, r: 1.3, what: () => [tt(rel.name), rec ? tt('Given by {name} · {what}', { name: rec.name, what: tt(rel.blurb) }) : tt('Still in some ruin somewhere')] });
     });
     if (RELIC_IDS.some((id) => records.has('relic:' + id)) && !models.has('relics') && !waitRelics) { waitRelics = true; models.whenReady(() => dress()); }
+    // the treasures the Book of the Listeners leads to: whoever brings one first gives it; till then a dark little shape
+    TREASURE_IDS.forEach((id, i) => {
+      const x = TRE.x[i % 2], z = TRE.z[Math.floor(i / 2)], T = TREASURES[id], rec = records.get('relic:' + id), g = new THREE.Group(), side = i % 2 ? 1 : -1;
+      const m = treasureModels && treasureModels.make('treasures', { pick: 'tre_' + id, raw: true });
+      if (m) { m.scale.setScalar(0.52); m.position.y = 0.05; m.rotation.y = side * Math.PI / 2; if (!rec) m.traverse((o) => { if (o.isMesh) o.material = DARK; }); g.add(m); }
+      g.position.set(x, TRE.top, z);
+      const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.115), new THREE.MeshLambertMaterial({ map: label([tt(T.name), rec ? rec.name : tt('Not yet given')]) }));
+      plate.position.set(side * (TRE.w / 2 - 0.025), -0.3, 0); plate.rotation.y = side * Math.PI / 2; g.add(plate); // (facing the way one walks past)
+      lightUp(g, 1.1);
+      group.add(g); shown.relic.set(id, g);
+      anchors.push({ ...at(x + side * 0.5, z), key: 'relic:' + id, r: 1.1, what: () => [tt(T.name), rec ? tt('Given by {name} · {what}', { name: rec.name, what: tt(T.blurb) }) : tt('Still hidden somewhere · the riddles in the ruins know')] });
+    });
+    if (treasureModels && !treasureModels.has('treasures') && !waitTre) { waitTre = true; if (treasureModels.start) treasureModels.start(); treasureModels.whenReady(() => dress()); }
     // the letters
     const Lt = LAY.letters;
     letters.forEach((l, i) => {
@@ -400,6 +425,7 @@ export function createMuseum({ scene, P, models = null, seaModels, progress, db,
     for (const x of LAY.columns.x) put(x, LAY.columns.z, LAY.columns.r + 0.1, colTop);
     // the fittings
     for (const x of LAY.relics.x) for (const z of LAY.relics.z) put(x, z, LAY.relics.w / 2 + 0.06, s.y + LAY.relics.top + LAY.relics.glass);
+    for (const x of TRE.x) for (const z of TRE.z) put(x, z, TRE.w / 2 + 0.06, s.y + TRE.top + TRE.glass);
     for (const p of LAY.sea.plinths) put(p.x, p.z, LAY.sea.plinth.w / 2 + 0.1, s.y + FL + LAY.sea.plinth.h);
     const D = LAY.desk; line(D.x - D.w / 2 + 0.35, D.z, D.x + D.w / 2 - 0.35, D.z, 0.42, s.y + FL + D.h);
     for (const b of LAY.benches) line(b.x - b.w / 2 + 0.3, b.z, b.x + b.w / 2 - 0.3, b.z, 0.32, s.y + FL + 0.47);
@@ -461,10 +487,10 @@ export function createMuseum({ scene, P, models = null, seaModels, progress, db,
       out.push({ key: 'sea:' + id, kind: 'sea', title: tt(SEA_SPECIES[id].name), size: best, mine: tt('Your best: {m} m', { m: best.toFixed(2) }),
         there: r ? tt('Record: {m} m · {name}', { m: r.size.toFixed(2), name: r.name }) : tt('No record yet'), can: !r || best > r.size + 1e-6 });
     }
-    for (const id of RELIC_IDS) {
+    for (const id of GIFT_IDS) { // (relics, and treasures)
       if (!rel[id]) continue;
       const r = records.get('relic:' + id);
-      out.push({ key: 'relic:' + id, kind: 'relic', title: tt(RELICS[id].name), size: 0, mine: tt('You have {n}', { n: rel[id] }),
+      out.push({ key: 'relic:' + id, kind: 'relic', title: tt(GIFTS[id].name), size: 0, mine: tt('You have {n}', { n: rel[id] }),
         there: r ? tt('On show · given by {name}', { name: r.name }) : tt('The museum hasn\'t got one'), can: !r });
     }
     const given = new Set(progress.given || []);

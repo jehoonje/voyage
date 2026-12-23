@@ -165,6 +165,10 @@ export function createInventory(progress, opts = {}) {
 
   /** the notes you have found in bottles, newest first: tap one to read it again */
   function renderNotes() {
+    const pages = opts.pages ? opts.pages() : null; // the Book of the Listeners, as much of it as you have (saga.js)
+    $('pagesCount').textContent = pages ? `${tt('The Book of the Listeners')} · ${tt("{n} of {t} pages · open a ruin's altar for the next", { n: pages.count, t: pages.total })}` : '';
+    $('pagesList').innerHTML = pages ? pages.list.map((p, i) => `<li class="note-row${p.done ? ' done' : ''}" data-page="${i}" role="button" tabindex="0"><span class="ico"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 33V12a11 6 0 0 1 22 0v21z" fill="#5a5f68"/><path d="M13 14a9 6 0 0 1 14 0M14 21h12M14 25h12M14 29h7" stroke="#cfd6dd" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></span>`
+      + `<span class="txt"><b>${p.title}</b><small>${p.done ? tt('Found: {what}', { what: p.done }) : p.text.split('\n')[0].replace(/&/g, '&amp;').replace(/</g, '&lt;')}</small></span><span class="num note-date">${p.n || ''}</span></li>`).join('') : '';
     const all = progress.letters || [];
     const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
     $('notesCount').textContent = all.length ? tt('{n} notes kept · tap one to read it again', { n: all.length }) : tt('Notes you find in bottles by the sea are kept here');
@@ -197,6 +201,7 @@ export function createInventory(progress, opts = {}) {
   btn.addEventListener('click', () => setOpen(panel.hidden));
   $('bagClose').addEventListener('click', () => setOpen(false));
   panel.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab); });
+  $('pagesList').addEventListener('click', (e) => { const r = e.target.closest('[data-page]'); if (r && opts.onPage) opts.onPage(+r.dataset.page); });
   $('notesList').addEventListener('click', (e) => { const r = e.target.closest('[data-note]'); if (r && opts.onLetter) opts.onLetter((progress.letters || [])[+r.dataset.note]); });
   list.addEventListener('click', (e) => {
     const b = e.target.closest('[data-cook]'); if (b && onCook) onCook(b.dataset.cook);

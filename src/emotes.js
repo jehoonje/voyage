@@ -1,4 +1,4 @@
-// Emotes (keys 1–5 or the Emote menu): wave, cheer, sit, clap, lie down. Plus the trophy pose for a big catch.
+// Emotes (keys 1–6 or the Emote menu): wave, cheer, sit, clap, lie down, call out (echoCall.js is the sound of it). Plus the trophy pose for a big catch.
 // Poses use the same channels as actions.js; other players see them through net.js.
 const STAND = { drop: 0, back: 0, lean: 0, twist: 0, legL: 0, legR: 0, kneeL: 0.04, kneeR: 0.04, armLX: 0, armRX: 0, armLZ: -0.06, armRZ: 0.06, elbowL: -0.2, elbowR: -0.2 };
 const SIT_FLOOR = { ...STAND, drop: -0.76, back: -0.3, lean: -0.05, legL: -1.75, legR: -1.6, kneeL: 1.75, kneeR: 1.65, armLX: -0.55, armRX: -0.55, armLZ: 0.2, armRZ: -0.2, elbowL: -0.85, elbowR: -0.85 };
@@ -47,6 +47,16 @@ export const EMOTES = {
       for (const c in SIT_FLOOR) o[c] = STAND[c] + (SIT_FLOOR[c] - STAND[c]) * k;
       if (t > 0.45) o.clip = 'lie';
       return o;
+    },
+  },
+  // hands cupped round the mouth: a breath in (leaning back), the call thrown out, then still, listening for what comes
+  // back. Apps from before this don't know the name and leave the caller standing (net.js)
+  call: {
+    label: 'Call out', key: 'Digit6', dur: 3.4,
+    pose: (t) => {
+      const up = ease(t / 0.32) * ease((3.4 - t) / 0.5), out = ease((t - 0.36) / 0.16) * ease((1.9 - t) / 0.4), hear = ease((t - 1.9) / 0.4) * ease((3.4 - t) / 0.4);
+      return { ...STAND, armLX: (-1.5 + 0.1 * hear) * up, armRX: (-1.5 + 0.42 * hear) * up, armLZ: (0.42 - 0.2 * hear) * up, armRZ: (-0.42 + 0.12 * hear) * up, elbowL: -0.2 - 1.75 * up, elbowR: -0.2 - 1.75 * up,
+        lean: (-0.1 + 0.26 * out) * up, legL: -0.14 * up, legR: 0.16 * up, kneeR: 0.04 + 0.12 * up, headX: (-0.16 + 0.1 * out) * up, headY: 0.3 * hear, twist: 0.12 * hear };
     },
   },
 };

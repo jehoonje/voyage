@@ -11,13 +11,12 @@
 import * as THREE from 'three';
 import { windTime } from './wind.js';
 import { ATMOS } from './atmos.js';
-import { CLOUD_HEAD, cloudUniforms } from './cloudShadow.js';
 import { SURF_GLSL, SURF_T, DRY_S, UP, SURF_FAR, SURF_HOLD } from './surf.js';
 
 const FRAG_HEAD = /* glsl */ `
 varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;
 uniform float uTime, uWet, uSnowfall, uUnder, uRain, uGlow, uDew, uFrost;
-uniform vec3 uSkyTop, uSkyHor, uSunDir, uSunCol;
+uniform vec3 uSkyTop, uSkyHor, uSunDir, uSunCol; uniform vec4 uMemory;
 uniform sampler2D uCliff, uCliffN;
 ${SURF_GLSL}
 float h21(vec2 i){ i = mod(i, 289.); return fract(sin(i.x*12.9898 + i.y*78.233)*43758.5453); }
@@ -124,10 +123,6 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
     rockH *= 1. - .75 * photo;
   }
   diffuseColor.rgb = grass*b.x + sand*b.y + rockC*b.z + snowC*b.w;
-  // snow sparkles: each ice crystal's facet flashes only from one way, so as you move the glints come and go
-  { vec3 vd = normalize(vWP - cameraPosition);
-    float sp = step(.988, h21(floor(p * 11.) + floor(vd.xz * 26.) * 3.17)) * (1. - smoothstep(12., 45., vDist));
-    diffuseColor.rgb += vec3(1.6, 1.65, 1.8) * sp * b.w; }
   diffuseColor.rgb += vec3(1., .97, .9) * sandGlint * b.y * 1.6;
   float bumpFade = 1. - smoothstep(25., 95., vDist);
   tBump = dot(b, vec4(grassH, sandH, rockH, snowH)) * bumpFade;
@@ -156,12 +151,16 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
   float depth = -vWP.y;
   if (depth > -.25) {
     float d = max(depth, 0.);
+    // (the colour goes by the depth round about, worked out from the fine depth map: a sand flat's edge where it drops
+    // off into deep water shades into the blue over metres instead of at a line; the light lines keep the true depth)
+    float dS = seaDSoft(p);
+    float dc = dS > -1.9 ? max(mix(d, max(dS, 0.), .85), 0.) : d;
     // (the turquoise comes in with the water's depth: a hand's depth of water over sand still looks like wet sand, so
     // sand a wave's trough leaves bare and sand just under the water look the same, with no line between them)
-    float tq = mix(smoothstep(0., 1.4, d), 1., uUnder);
+    float tq = mix(smoothstep(0., .6, dc), 1., uUnder);
     vec3 shallow = mix(diffuseColor.rgb, vec3(.5, .86, .8), .45 * tq * (1. - uUnder * .85)) * mix(mix(vec3(1.), vec3(.85, 1., .97), tq), vec3(.92), uUnder); // (from down there: the sand's own colour)
-    vec3 floorC = mix(shallow, vec3(.05, .26, .36), smoothstep(.4, 7., d) * (1. - uUnder * .55));
-    floorC = mix(floorC, vec3(.02, .1, .2), smoothstep(7., 20., d) * (1. - uUnder * .8)); // (seen from down there, the water between does the darkening: underwater.js)
+    vec3 floorC = mix(shallow, vec3(.05, .26, .36), smoothstep(.2, 7., dc) * (1. - uUnder * .55));
+    floorC = mix(floorC, vec3(.02, .1, .2), smoothstep(7., 20., dc) * (1. - uUnder * .8)); // (seen from down there, the water between does the darkening: underwater.js)
     // seen from down there: the floor by its depth — clean sand, then coarser sand and rubble, then dark silt in the
     // deep; the sand's ripples in light and shade, a scatter of pale shell and dark pebble; weed on the rock
     if (uUnder > .5) {
@@ -246,6 +245,22 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
 }
 `;
 
+// after the light has fallen on it: by night, under a whale of the memory sea
+// (whales.js), the light of a sea that was here long ago moves over the land again
+const FRAG_AFTER = /* glsl */ `
+if (uMemory.w > .003) {
+  vec2 q0 = vWP.xz; float lit = 0.;
+  for (int i = 0; i < 2; i++) {
+    float sc = i == 0 ? .34 : .61, sp = i == 0 ? 1. : -1.3;
+    vec2 q = q0 * sc + vec2(uTime * .09 * sp, uTime * .06);
+    float cs = abs(sin(q.x * 2.1 + sin(q.y * 1.7 + uTime * .45 * sp) * 1.6) + sin(q.y * 2.4 + sin(q.x * 1.9 - uTime * .4) * 1.6));
+    lit += pow(1. - smoothstep(0., .34, cs), 3.) * (i == 0 ? .7 : .45);
+  }
+  float far = distance(q0, uMemory.xy) / uMemory.z;
+  outgoingLight += vec3(.34, .72, .8) * lit * uMemory.w * exp(-far * far) * step(.2, vWP.y);
+}
+`;
+
 /** the rock texture from three sides at world position wp (surface normal wn): its colour (linear, mean ~.072);
  *  nOut: the surface's normal bent by the texture's relief (world space; whiteout blend of the three sides).
  *  Needs uniforms uCliff, uCliffN (cliffTextures()). 7 m to a repeat. */
@@ -294,14 +309,14 @@ export function createTerrainMaterial() {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const cliff = cliffTextures();
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow, uUnder: ATMOS.under, uRain: ATMOS.rain, uGlow: ATMOS.glow, uDew: ATMOS.dew, uFrost: ATMOS.frost, uSurfT: ATMOS.surfT, uSurfA: ATMOS.surfA, tSea: ATMOS.seaDepth, uSea: ATMOS.seaDepthAt, tFoam: ATMOS.foamTex, uSkyTop: ATMOS.skyTop, uSkyHor: ATMOS.skyHor, uSunDir: ATMOS.sunDir, uSunCol: ATMOS.sunCol, ...cloudUniforms(ATMOS), uCliff: { value: cliff.map }, uCliffN: { value: cliff.nrm } });
+    Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow, uUnder: ATMOS.under, uRain: ATMOS.rain, uGlow: ATMOS.glow, uDew: ATMOS.dew, uFrost: ATMOS.frost, uSurfT: ATMOS.surfT, uSurfA: ATMOS.surfA, tSea: ATMOS.seaDepth, uSea: ATMOS.seaDepthAt, tFoam: ATMOS.foamTex, uSkyTop: ATMOS.skyTop, uSkyHor: ATMOS.skyHor, uSunDir: ATMOS.sunDir, uSunCol: ATMOS.sunCol, uMemory: ATMOS.memory, uCliff: { value: cliff.map }, uCliffN: { value: cliff.nrm } });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aW; attribute float aD; attribute float aC; varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = transformed; vNy = objectNormal.y; vWN = objectNormal; vC = aC; vDist = -mvPosition.z; vW = aW; vD = max(aD, 0.); vBog = smoothstep(0., .35, -aD);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + FRAG_HEAD + TRIPLANAR_GLSL + CLOUD_HEAD)
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= cloudShadow(vWP); // (a cloud between here and the sun: cloudShadow.js)')
+      .replace('#include <common>', '#include <common>\n' + FRAG_HEAD + TRIPLANAR_GLSL)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAG_SPLAT)
+      .replace('#include <opaque_fragment>', FRAG_AFTER + '\n#include <opaque_fragment>')
       // bend the normal by the procedural height (bump mapping from screen-space derivatives)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 if (tRockW > 0.) normal = normalize(mix(normal, normalize((viewMatrix * vec4(tRockN, 0.)).xyz), tRockW)); // the rock texture's relief
