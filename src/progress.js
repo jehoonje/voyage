@@ -2,6 +2,7 @@
 import { sanitizeRelics } from './relics.js';
 import { sanitizeFinds } from './treasureList.js';
 import { regionNameOf } from './regionNames.js';
+import { cleanOther } from './other/land.js';
 import { sample, biome, BIOME_NAME, seasonPlace } from './world.js';
 import { store } from './store.js';
 import { perksFor, PERKS } from './perks.js';
@@ -342,6 +343,7 @@ export function createProgress() {
       st.finds = sanitizeFinds(s.finds, Object.keys(st.relics), st.given); // (an app from before the treasures would drop the list: what you carry or gave still counts)
       st.guideDone = s.guideDone ?? (s.lvl >= 2); // saves from before the guide: only new-ish players get it
       st.flashTold = s.flashTold ?? (s.lvl >= 15); // saves from before: at Lv.15 and up the flash jump was already theirs
+      st.other = cleanOther(s.other); // (over on the other side of a sky lens, and where: other/. An app from before drops it: you are back at the lens)
       refreshPerks();
       lastCell = ''; // reveal the ground around the player again (a reloaded save may not know it yet)
       hud();
@@ -351,7 +353,7 @@ export function createProgress() {
       st.xp = 0; st.lvl = 1; st.items = {}; st.cells.clear(); st.regions.clear(); st.biomes.clear(); st.codex = {}; st.buffs = {}; st.guideDone = false; st.mines.clear(); st.craft = {}; st.ruins.clear();
       st.name = ''; // a new explorer gets a new name (탐험가1234) rather than the last one
       st.tent = null; st.scope = null; st.stars = []; st.restAt = 0; st.spotted.clear(); st.lookouts = []; st.visited.clear(); st.letters = [];
-      st.house = null; st.igloo = null; st.homeRestAt = 0; st.flashTold = false; st.cabinSets = []; st.giftDay = ''; st.grappleWorn = null; st.relics = {}; st.sea = {}; st.given = []; st.finds = new Set();
+      st.house = null; st.igloo = null; st.homeRestAt = 0; st.flashTold = false; st.cabinSets = []; st.giftDay = ''; st.grappleWorn = null; st.relics = {}; st.sea = {}; st.given = []; st.finds = new Set(); st.other = null;
       refreshPerks();
       dirty = true; hud();
     },
@@ -365,8 +367,13 @@ export function createProgress() {
         house: st.house, igloo: st.igloo, homeRestAt: st.homeRestAt, flashTold: st.flashTold, cabinSets: st.cabinSets, giftDay: st.giftDay,
         ...(st.grappleWorn == null ? {} : { grappleWorn: st.grappleWorn }),
         relics: st.relics, sea: st.sea, given: st.given, finds: [...st.finds],
+        ...(st.other ? { other: st.other } : {}),
       });
     },
+    /** where you are on the other side of a sky lens ({ x, z, id: the lens you went in by }), or null: home */
+    setOther(o) { const v = cleanOther(o); if (JSON.stringify(v) === JSON.stringify(st.other || null)) return; st.other = v; dirty = true; },
+    /** the place card, for somewhere that is no region of home's (the other side) */
+    showPlaceAs(key, name, kind) { if (key === placeKey) return; $('placeName').textContent = name; $('placeBiome').textContent = kind; lastPlace = ''; lastCell = ''; showPlace(key); },
     /** chart every cell within R cells of (x, z) at once (a spyglass); new ground pays as if walked (× xpRate). Returns how many were new */
     revealAround(x, z, R, xpRate = 1) {
       const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL);

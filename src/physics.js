@@ -30,11 +30,12 @@ export const jumpReach = (jumpH = 1, flash = false) => (JUMP_V * JUMP_V * jumpH 
 
 const h = (x, z) => sample(x, z).h;
 
-export function createPhysics(world, fires) {
+/** plain: another land than home's (other/land.js): only what `world` says is there, none of home's falls or cliffs */
+export function createPhysics(world, fires, { plain = false } = {}) {
   // the ground as drawn: where a cliff's face is pushed sideways (cliffShape.js) one stands on the rock one sees
   const land = (x, z) => { const g = world.groundAt ? world.groundAt(x, z) : null; return g ?? sample(x, z).h; };
   // (and on the great falls' cliffs, whose face stands out from the ground's own fall: fallsCliff.js)
-  const h = (x, z) => Math.max(land(x, z), skinGround(x, z));
+  const h = plain ? land : (x, z) => Math.max(land(x, z), skinGround(x, z));
   const solids = [];
   let hulls = null; // () => [{x, z, r}]: raft hulls you walk into but cannot stand on
   let statics = null; // () => [{x, z, r, top}]: fixed walls (mine walls, door posts)
@@ -191,7 +192,7 @@ export function createPhysics(world, fires) {
         tx *= f; tz *= f;
       }
       // the great falls' currents
-      if ((P.swim || P.grounded) && !P.hooked && !(indoors && indoors())) {
+      if ((P.swim || P.grounded) && !P.hooked && !plain && !(indoors && indoors())) {
         const where = fallsCurrent(P.x, P.z, flow);
         let feel = 0;
         if (where === 2) feel = P.swim ? (P.dive ? Math.max(0.35, 1 + (P.y + 1.5) * 0.12) : 1) : 0; // (slower down under)
@@ -227,7 +228,7 @@ export function createPhysics(world, fires) {
         P.x += P.vx * dt / steps;
         P.z += P.vz * dt / steps;
         support = Math.max(support, collide(P));
-        if (!(indoors && indoors())) offCliff(P, h); // the great falls' cliffs are walls: walking, jumping, swimming, falling past them
+        if (!plain && !(indoors && indoors())) offCliff(P, h); // the great falls' cliffs are walls: walking, jumping, swimming, falling past them
       }
       held = null;
       collideHulls(P);

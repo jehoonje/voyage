@@ -192,7 +192,7 @@ function localPresence() {
  */
 /* roomPos(x, z, lx, lz) → { x, z, up } | null: someone in a house's room (rl, rz: where in it) is shown there with you
  * when you are in the same room; anyone else sees them in the cabin itself (x, y, z as sent) */
-export function createNet({ scene, camera, local = false, onEvent, ghost = null, share = null, hidePeer = null, warm = null, roomPos = null }) {
+export function createNet({ scene: homeScene, camera, local = false, onEvent, ghost = null, share = null, hidePeer = null, warm = null, roomPos = null }) {
   const transport = local ? localTransport() : supabaseTransport();
   const presence = local ? localPresence() : supabasePresence();
   // who is online anywhere, by their presence key (this tab's own entry is left out)
@@ -221,6 +221,9 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
   // timers run on the wall clock (not frame time, which is capped when frames are slow)
   let home = null, sendAt = 0, helloAt = 0, lastSig = '', whoT = 0, enabled = false;
   const labels = document.getElementById('names');
+  // the other side of a sky lens (other/): its people are heard in cells of their own, OX metres off east, where nobody
+  // walks at home; so an app that knows nothing of it never meets them, and those who are there meet each other
+  let scene = homeScene, OX = 0;
   const pops = createEmojiPops(labels); // emoji over the others' heads
 
   /** presence state ({ key: [state] }) → the others online, and only them */
@@ -324,7 +327,7 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
       }
       const md = typeof m.md === 'string' && MD_RE.test(m.md) ? m.md : '';
       // (a diver below the old sea floor sends its true depth as dy: the 1.1.1 apps and before keep to y)
-      const s = { at, x: num(m.x), y: Number.isFinite(m.dy) && Math.abs(m.dy) < 2000 ? m.dy : num(m.y, 2000), z: num(m.z), f: num(m.f, 10), v: Math.min(40, Math.abs(num(m.v))), sw: !!m.sw, si: !!m.si, fi: !!m.fi, g: m.g !== false, md };
+      const s = { at, x: num(m.x) - OX, y: Number.isFinite(m.dy) && Math.abs(m.dy) < 2000 ? m.dy : num(m.y, 2000), z: num(m.z), f: num(m.f, 10), v: Math.min(40, Math.abs(num(m.v))), sw: !!m.sw, si: !!m.si, fi: !!m.fi, g: m.g !== false, md };
       // in a house's room: where in it (its own frame, metres)
       if (Array.isArray(m.rm) && m.rm.length === 2 && m.rm.every((v) => Number.isFinite(v) && Math.abs(v) < 20)) { s.rl = m.rm[0]; s.rz = m.rm[1]; }
       // a jump across the map (travel): start again from there, rather than sliding all the way
@@ -438,6 +441,8 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
     },
     /** tell the players around you about yourself (and what you have put up) now, not at the next hello */
     announce() { if (enabled && me.id) hello(); },
+    /** into another realm (scene2, ox metres off in the cells) or back home (null): everyone about you is let go of */
+    realm(scene2 = null, ox = 0) { for (const p of [...peers.values()]) drop(p); scene = scene2 || homeScene; OX = scene2 ? ox : 0; for (const ch of joined.values()) ch.leave(); joined.clear(); home = null; sendAt = 0; lastSig = ''; },
     /** a one-off event to the players around you */
     event(e, data = {}) { if (enabled) send({ t: 'ev', e, ...data }); },
     /** a word to one player near you (they hear it through the cell you stand in) */
@@ -488,12 +493,12 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
         hiddenAt = 0;
         if (away || gone > RESUME_FRESH * 1000) { away = false; helloAt = 0; sendAt = 0; refreshPresence(wall); }
       }
-      updateCells(s.x, s.z);
+      updateCells(s.x + OX, s.z);
       // send my state: often while it changes, now and then while still
       const sig = `${s.x.toFixed(1)},${s.y.toFixed(1)},${s.dy === undefined ? '' : s.dy.toFixed(1)},${s.z.toFixed(1)},${s.face.toFixed(2)},${s.swim},${s.sitting},${s.fishing},${s.md || ''},${s.rm ? s.rm.join(',') : ''}`;
       if ((sig !== lastSig && wall >= sendAt) || wall >= sendAt + SEND_IDLE) {
         lastSig = sig; sendAt = wall + SEND_MOVING;
-        send({ t: 'st', ts: Math.round(performance.now()), x: +s.x.toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), f: +s.face.toFixed(3), v: +s.speed.toFixed(2), sw: s.swim, si: s.sitting, fi: s.fishing, g: s.grounded, md: s.md || '', ...(s.rm ? { rm: s.rm } : {}), ...(s.dy !== undefined ? { dy: +s.dy.toFixed(2) } : {}) });
+        send({ t: 'st', ts: Math.round(performance.now()), x: +(s.x + OX).toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), f: +s.face.toFixed(3), v: +s.speed.toFixed(2), sw: s.swim, si: s.sitting, fi: s.fishing, g: s.grounded, md: s.md || '', ...(s.rm ? { rm: s.rm } : {}), ...(s.dy !== undefined ? { dy: +s.dy.toFixed(2) } : {}) });
       }
       if (wall >= helloAt) { helloAt = wall + HELLO_EVERY; hello(); }
       // tell the whole world where I am standing (only when it changes, and now and then anyway)
@@ -501,7 +506,8 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
         presenceAt = wall + PRESENCE_EVERY;
         // only roughly: this channel reaches everyone online (the map's dots, a friend's whereabouts), so it says
         // which 25 m square you are in, never the spot; those near you get the exact one over the cells above
-        const gx = Math.round(s.x / WORLD_GRID) * WORLD_GRID, gz = Math.round(s.z / WORLD_GRID) * WORLD_GRID;
+        // (over on the other side: at the lens you went in by, as far as the world at home can tell)
+        const gx = Math.round((s.wx ?? s.x) / WORLD_GRID) * WORLD_GRID, gz = Math.round((s.wz ?? s.z) / WORLD_GRID) * WORLD_GRID;
         const sig = `${gx},${gz},${me.name}`;
         if (sig !== presenceSig || wall >= presenceBeat) {
           presenceSig = sig; presenceBeat = wall + PRESENCE_BEAT;

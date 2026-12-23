@@ -2178,3 +2178,91 @@ body.touring.tray-open #campBtn{display:none}
   #wheelBtn svg,#wheelBtn path{transition:none}
 }
 body.touring #tray #campMenu{grid-auto-columns:170px} /* (one tile: no wider than a tile, the hand points at it) */
+
+/* ---------- through a sky lens (other/passage.js) ----------
+   Rings of light rushing out from the middle, over the whole screen: only transform and opacity move, so the browser
+   carries them by itself, smoothly, even while the page is busy putting the next world together. */
+#warp{position:fixed;inset:0;z-index:58;overflow:hidden;pointer-events:none;background:radial-gradient(circle at 50% 46%,#fff 0,#efe6ff 26%,#b79bf0 62%,#6a48bd 100%);opacity:0}
+#warp.on{opacity:1;animation:wp-in .32s cubic-bezier(.5,0,.9,.5) both}
+#warp.now{animation-duration:.01s}
+#warp.off{opacity:0;transition:opacity 1.1s ease-out}
+@keyframes wp-in{from{opacity:0;transform:scale(.4);border-radius:50%}60%{opacity:1}to{transform:none;border-radius:0}}
+#warp i{position:absolute;left:50%;top:46%;width:150vmax;height:150vmax;margin:-75vmax 0 0 -75vmax;border-radius:50%;will-change:transform,opacity;
+  background:radial-gradient(circle,transparent 34%,rgba(255,255,255,.95) 45%,rgba(170,130,255,.55) 52%,rgba(90,60,200,.32) 60%,transparent 68%);animation:wp-ring 1.5s cubic-bezier(.55,0,.9,.6) infinite}
+#warp i:nth-child(2){animation-delay:-.25s}#warp i:nth-child(3){animation-delay:-.5s}#warp i:nth-child(4){animation-delay:-.75s}#warp i:nth-child(5){animation-delay:-1s}#warp i:nth-child(6){animation-delay:-1.25s}
+@keyframes wp-ring{from{transform:scale(.02) rotate(0);opacity:0}20%{opacity:.9}to{transform:scale(2.4) rotate(40deg);opacity:0}}
+#warp b{position:absolute;left:50%;top:46%;width:60vmin;height:60vmin;margin:-30vmin 0 0 -30vmin;border-radius:50%;background:radial-gradient(circle,#fff 0,rgba(255,255,255,.75) 30%,transparent 70%);animation:wp-core 1.1s ease-in-out infinite alternate}
+@keyframes wp-core{to{transform:scale(1.35)}}
+@media (prefers-reduced-motion:reduce){#warp i{display:none}#warp.on{animation-name:wp-fade}@keyframes wp-fade{from{opacity:0}}}
+
+/* ============================================================================================
+   The other side of a sky lens (body.other: other/side.js). The same interface, turned inside out: every piece drawn
+   in the opposite of its colours (black glass gone white, gold gone deep blue, teal gone rose), and in another hand —
+   no hard corners, slants or black outlines, but drops of silver, hair-thin lines and the story's serif.
+   Whatever holds a picture is turned back again, so it keeps its own colours. The colours written below are the ones
+   BEFORE they are turned (black here is white on the screen).
+   ============================================================================================ */
+body.other .hud:not(#names):not(#joy),body.other .ask,body.other #keepCard,body.other #radioWheel{filter:invert(1)}
+body.other :is(#radarCv,#leftStack .rd-n,#meAvatar,.hud img,.hud .flag){filter:invert(1)}
+body.other{--display:"Gowun Batang","Apple SD Gothic Neo",serif;--num:"Gowun Batang",ui-serif,serif;--ui:"Gowun Batang","Noto Sans KR",serif;--ol:0 0 6px rgba(0,0,0,.75),0 0 2px rgba(0,0,0,.9);
+  --glass:rgba(24,20,4,.5);--glass-2:rgba(20,17,4,.78);--glass-3:rgba(16,14,4,.95);--line:rgba(255,255,255,.3);--line-2:rgba(255,255,255,.55);--amber:#d9c23a;--teal:#4ab99a;
+  --drop:radial-gradient(120% 90% at 30% 16%,rgba(0,0,0,.95) 0,rgba(0,0,0,.55) 26%,rgba(46,40,18,.42) 58%,rgba(8,6,0,.75) 100%)}
+/* home's ways of getting about, and what belongs to its days, are put away */
+body.other :is(#wheelBtn,#hookBtn,#ctxBtn,#ctxAlt,#travelBtn,#rideBtn,#campBtn,#emoteBtn,#tray,#hp,#breath,#raftSeats,#work,#fishMeter,#radioBtn,#viewBtn,#areaRow,#gameTip){display:none!important}
+.ow-btn{display:none;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:58px;height:58px;padding:0;z-index:6}
+body.other .ow-btn{display:flex}
+.ow-btn svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.ow-btn span{font-size:10.5px;line-height:1;white-space:nowrap}
+/* drops of silver */
+body.other .act-btn{border:1px solid rgba(255,255,255,.62);background:var(--drop);font-family:var(--ui);font-weight:700;letter-spacing:.02em;text-shadow:none;border-radius:47% 53% 51% 49%/52% 48% 52% 48%;
+  box-shadow:inset 0 2px 5px rgba(0,0,0,.95),inset 0 -7px 12px rgba(120,110,60,.35),0 6px 18px rgba(200,205,150,.22);animation:ow-drop 7s ease-in-out infinite alternate}
+body.other #runBtn{animation-delay:-2.2s} body.other #owLens{animation-delay:-4s} body.other #owCall{animation-delay:-5.5s}
+@keyframes ow-drop{to{border-radius:53% 47% 48% 52%/47% 53% 47% 53%}}
+body.other .act-btn:active,body.other .act-btn.on{background:rgba(217,194,58,.6);border-color:#fff}
+body.other #owCall.near{border-color:var(--amber);color:var(--amber);animation:ow-drop 7s ease-in-out infinite alternate,ow-call 2.2s ease-out infinite}
+@keyframes ow-call{from{box-shadow:inset 0 2px 5px rgba(0,0,0,.95),0 0 0 0 rgba(217,194,58,.7)}to{box-shadow:inset 0 2px 5px rgba(0,0,0,.95),0 0 0 18px rgba(217,194,58,0)}}
+@media (min-height:501px){body.other #owLens{right:calc(83px + var(--sr));bottom:calc(115px + var(--sb))} body.other #owCall{right:calc(174px + var(--sr));bottom:calc(40px + var(--sb))}}
+@media (max-height:500px){.ow-btn{width:52px;height:52px} .ow-btn svg{width:22px;height:22px} .ow-btn span{font-size:9.5px} body.other #owLens{right:calc(72px + var(--sr));bottom:calc(70px + var(--sb))} body.other #owCall{right:calc(153px + var(--sr));bottom:calc(10px + var(--sb))}}
+/* the corner: a thin silver ring round the map, a hair of a line under it */
+body.other #radar{border:1px solid rgba(255,255,255,.6);background:#2b2718;box-shadow:0 0 0 4px rgba(20,17,4,.35),0 0 0 5px rgba(255,255,255,.35),0 6px 20px rgba(200,205,150,.25)}
+body.other #radar::after{background:radial-gradient(circle at 32% 22%,rgba(0,0,0,.5),transparent 42%);animation:none}
+body.other #radarFold i,body.other #radarMini{background:rgba(20,17,4,.8);border:1px solid rgba(255,255,255,.5);box-shadow:none}
+body.other #xpwrap{height:3px;margin-top:13px;border:0;border-radius:2px;background:rgba(255,255,255,.3)}
+body.other #xpwrap i{border-radius:2px}
+body.other #buffs span{border-radius:11px;background:var(--glass-2)}
+body.other :is(#clock,#lvl,#xptxt,#area){font-family:var(--num);font-weight:400;letter-spacing:.02em;color:#fff;text-transform:none}
+body.other #lvl{font-size:19px} body.other #xptxt{font-size:12px} body.other #clock{font-size:14px}
+body.other #setBtn svg{filter:none;stroke-width:1.5}
+body.other .icon-btn{border:1px solid rgba(255,255,255,.55);border-radius:50%;background:var(--drop);box-shadow:inset 0 2px 4px rgba(0,0,0,.9)}
+body.other .icon-btn svg{stroke-width:1.3}
+body.other .badge{font-size:12px;text-shadow:none}
+/* where you are, and the words in the middle */
+body.other #place b{font-family:var(--display);font-weight:400;font-size:17px;letter-spacing:.03em;transform:none}
+body.other #place small{letter-spacing:.14em}
+body.other #place.enter b{animation-name:ow-place}
+@keyframes ow-place{0%{opacity:0;letter-spacing:.3em;filter:blur(4px)}30%,100%{opacity:1;letter-spacing:.03em;filter:none}}
+body.other #toast{text-shadow:var(--ol)}
+body.other #toast .k{letter-spacing:.3em;font-weight:400;color:#fff;opacity:.75}
+body.other #toast .t{font-family:var(--display);font-weight:400;letter-spacing:.04em;padding:7px 0 8px;margin:6px auto;border-top:1px solid rgba(255,255,255,.5);border-bottom:1px solid rgba(255,255,255,.5);background:linear-gradient(90deg,transparent,rgba(20,17,4,.42) 22%,rgba(20,17,4,.42) 78%,transparent)}
+body.other #toast .t::before,body.other #toast .t::after{display:none}
+body.other #toast .x{border-radius:12px}
+body.other #pickup{font-family:var(--ui)}
+/* panels and questions: rounded, light */
+body.other :is(.sheet,.dlg,.ask-box,#setMenu .sm-panel,#idleCard,#keepCard){border-radius:26px;border:1px solid rgba(255,255,255,.4);background:rgba(18,15,4,.92);box-shadow:0 18px 60px rgba(190,195,140,.3)}
+body.other :is(.dlg button,.ask-row .go,.sm-btn,.use,.tabs button,.sm-tabs button,.sm-seg button){border-radius:18px;font-family:var(--ui);font-weight:700}
+body.other :is(.dlg label b,.bag-head h2,.sm-head h2,.ask-box h2){font-family:var(--display);font-weight:400;letter-spacing:.03em}
+body.other #fade{background:#e9e3fb}
+body.other #names .name{font-family:var(--ui);font-weight:700;background:rgba(238,236,250,.72);color:#1d1838;border-radius:14px;text-shadow:none}
+body.other .emo-pop i{background:rgba(238,236,250,.86);border-bottom:1px solid #8a86b8;border-radius:22px} body.other .emo-pop i::after{border-top-color:rgba(238,236,250,.86)}
+body.other #joy{border:1px solid rgba(255,255,255,.75);background:radial-gradient(circle at 34% 24%,rgba(255,255,255,.4),rgba(214,210,240,.14) 60%)}
+body.other #knob{border:1px solid #fff;background:radial-gradient(circle at 34% 26%,#fff,#c6c4dc 55%,#8e8bb2)}
+@media (prefers-reduced-motion:reduce){body.other .act-btn,body.other #owCall.near{animation:none}}
+/* its map */
+#owMap{position:fixed;inset:0;z-index:40;background:#e9e6f6;color:#1d1838;font-family:"Gowun Batang",serif;touch-action:none}
+#owMap canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.om-top{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:flex-start;padding:calc(16px + var(--st)) calc(18px + var(--sr)) 26px calc(18px + var(--sl));background:linear-gradient(rgba(240,238,251,.95),rgba(240,238,251,0));pointer-events:none}
+.om-top h2{margin:0;font:400 23px/1.2 "Gowun Batang",serif;letter-spacing:.04em} .om-top p{margin:4px 0 0;font-size:13px;color:#4c4672}
+.om-x,.om-btns button{pointer-events:auto;width:44px;height:44px;border-radius:50%;border:1px solid rgba(29,24,56,.35);background:radial-gradient(120% 90% at 30% 16%,#fff,#e2e0f0 60%,#c9c6de);color:#1d1838;font:400 20px/1 "Gowun Batang",serif;cursor:pointer;display:grid;place-items:center;padding:0}
+.om-x svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round}
+.om-btns{position:absolute;right:calc(18px + var(--sr));bottom:calc(26px + var(--sb));display:grid;gap:10px}
+body:has(#owMap:not([hidden])) .hud{visibility:hidden}

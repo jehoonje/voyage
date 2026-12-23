@@ -1,0 +1,246 @@
+// Being on the other side (다른 세계에서의 한 걸음): goes over and comes back, and steps the game while you are there.
+//
+// Home stands still meanwhile, all of it: nothing of its loop runs (main.js returns here instead), so nothing that
+// lives in it has to know there is anywhere else. What works here is what one's own body can do — walk, run, jump,
+// swim, call out — and one button, back to the lens. No rides, no wing, no hook, no making, no home's travel.
+import * as THREE from 'three';
+import { createOtherWorld } from './index.js';
+import { createOtherMap } from './map.js';
+import { createPassage, NEAR } from './passage.js';
+import { land, placeKind, SILVER, LANDING, REACH } from './land.js';
+import { hash2 } from '../noise.js';
+import { sample, biome } from '../world.js';
+import { createPhysics, SWIM_Y } from '../physics.js';
+import { createEchoCall } from '../echoCall.js';
+import { createFx } from '../fx.js';
+import { compileFor } from '../warm.js';
+import { AIR } from '../airlight.js';
+import { lensOf, LENSES, LENS_R } from '../lens.js';
+import { sfx } from '../sfx.js';
+
+export const OFF = 600000; // m: where the other side lies, for the net's cells (net.js realm)
+/** the words for a place over there: its kind and where it is choose one, the same for everyone */
+export const NAMES = {
+  basin: ['Basin of the Silver Lens'], sea: ['The Mint Sea', 'Sea That No River Feeds', 'The Teal Deep'], shore: ['Shore of Pale Foam', 'Where the Dunes Go Under'],
+  arch: ['The Bent Stone', 'Arch of the Long Light', 'Gate Without a Wall'], spires: ['The Broken Crowns', 'Spires of the Still Sky', 'Listening Teeth'],
+  mount: ['The Dark Range', 'Mountains Nobody Climbed'], dunes: ['The Navy Sands', 'Desert of Sleeping Waves', 'Dunes Under the Ringed World', 'Sands of the Low Mist'],
+};
+export const nameOf = (kind, x, z) => { const l = NAMES[kind], c = kind === 'dunes' || kind === 'sea' ? 1500 : 1500; return l[Math.floor(hash2(Math.floor(x / c) + 5, Math.floor(z / c) - 9) * l.length) % l.length]; };
+
+/** d: what it needs of the game (main.js) */
+export function createOtherSide(d) {
+  const { renderer, scene, camera, post, hero, P, cam, tt, buzz } = d;
+  let w = null, on = false, phys = null, cry = null, fx = null, map = null, home = null, base = null, from = null, stage = 0, wanted = 0, still = null, moveRef = null, lookAt = new THREE.Vector3(), hudT = 0, radarT = 0, placeT = 0, kind = '', edge = 0, wake = 0, hum = null, seaT = 0;
+  let readyAt = 0, first = 0;
+  const wind = { x: 0, z: 0 }, body = document.body, $ = (id) => document.getElementById(id), touch = matchMedia('(pointer: coarse)').matches;
+
+  /* ---------- made ready, a little at a time ---------- */
+  function make() {
+    if (w) return w;
+    w = createOtherWorld({ renderer, models: d.models });
+    phys = createPhysics(w.world, { colliders: () => [] }, { plain: true });
+    cry = createEchoCall({ scene: w.scene, camera, P, land: (x, z) => land(x, z, {}).h, ruins: false });
+    fx = createFx(w.scene);
+    map = createOtherMap({ P, tt, peers: () => { const o = []; for (const p of d.net.peers.values()) if (p.char && p.char.root.visible) o.push({ x: p.P.x, z: p.P.z }); return o; }, onClose: () => d.input().reset() });
+    return w;
+  }
+  /** ms of getting ready; true once one can go */
+  function prepare(ms) {
+    const at = still || w.landing;
+    if (stage === 0) { if (w.prepare(at.x, at.z, ms, ms > 20 ? 6 : 1)) stage = 1; }
+    else if (stage === 1) { // its shaders, and one's own body's for its light
+      stage = 2; const t = post.target, done = () => { stage = 3; };
+      Promise.all([compileFor(renderer, w.scene, camera, w.scene, t), compileFor(renderer, hero.root, camera, w.scene, t)]).then(done, done);
+    }
+    return stage >= 3;
+  }
+
+  /* ---------- home, as the silver will show it ---------- */
+  /** where to take it from, near (x, z), away from the lens' bare bed; and which way the finest view is: mountains
+   *  standing up, water lying near, woods. { x, y, z, best (atan2(x, z)) } */
+  function vantage(L, x, z) {
+    let ax = x - L.x, az = z - L.z; const l = Math.hypot(ax, az) || 1; ax /= l; az /= l; const px = L.x + ax * 138, pz = L.z + az * 138, y = Math.max(sample(px, pz).h, 0) + 34, N = 24, sc = [];
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2, sx = Math.sin(a), cz = Math.cos(a); let k = -2.2 * Math.max(0, -(sx * ax + cz * az) - 0.55); // (not back at the lens)
+      for (const d of [180, 320, 600, 1000, 1600, 2400]) { const s = sample(px + sx * d, pz + cz * d), b = biome(s); if (s.h < 0) k += d < 1200 ? 0.55 : 0.2; else k += Math.min(1.4, Math.max(0, ((s.h - y) / d) * 7)) + (b === 'forest' || b === 'snow' ? 0.18 : 0); }
+      sc.push(k);
+    }
+    let best = 0, top = -1e9; for (let i = 0; i < N; i++) { const k = sc[i] + 0.7 * (sc[(i + 1) % N] + sc[(i + N - 1) % N]); if (k > top) { top = k; best = (i / N) * Math.PI * 2; } }
+    return { x: px, y, z: pz, best };
+  }
+  /** a picture all round of the land about lens L, in the morning light: what the silver lens has on it over there */
+  function takeHome(L) {
+    const { env, clouds, world, weather, bio } = d;
+    if (!home) home = new THREE.WebGLCubeRenderTarget(touch ? 384 : 640, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    const at = vantage(L, base.x, base.z), eye = new THREE.CubeCamera(0.4, 3600, home), now = performance.now(), t0 = env.time, vis = hero.root.visible;
+    eye.position.set(at.x, at.y, at.z); eye.coordinateSystem = renderer.coordinateSystem; eye.updateCoordinateSystem(); eye.updateMatrixWorld(true);
+    const fair = { snowCover: 0, ...(weather.last || {}), cover: 0.42, rain: 0, snow: 0, dust: 0, fog: 0, storm: 0, flash: 0, rainbow: 0, wet: 0 }, prev = renderer.getRenderTarget();
+    hero.root.visible = false; env.setVista(1); // (the haze standing well back, as from a hilltop)
+    try {
+      env.time = 0.285; // (a little after sunrise)
+      eye.children.forEach((c, i) => {
+        env.update(0, now, at.x, at.z, at.y, c, bio, fair); AIR.uAirHalo.value.w = 1; // (the air is lit as this one of the six looks)
+        if (!i) clouds.tick(now, fair);
+        world.cull(c, at.x, at.z, null);
+        home.texture.generateMipmaps = i === 5; renderer.setRenderTarget(home, i); renderer.render(scene, c);
+      });
+    } finally { renderer.setRenderTarget(prev); hero.root.visible = vis; env.setVista(0); env.time = t0; }
+    w.silver.setHome(home.texture, 1, at.best);
+  }
+
+  /* ---------- over, and back ---------- */
+  function enter() {
+    on = true; body.classList.add('other'); w.scene.add(hero.root); camera.far = w.view; camera.near = 0.3; camera.updateProjectionMatrix();
+    d.net.realm(w.scene, OFF); d.onEnter(); kind = ''; edge = 0; P.pace = 1; P.grip = null; P.surf = 0; P.wind = null; P.dive = false; P.riding = false; P.hooked = false;
+    post.setUnder(0, 0, new THREE.Color(0, 0, 0)); post.setHeat(0); post.setGlare(0);
+    AIR.uPulseC.value.w = 0; AIR.uPulseC2.value.w = 0;
+    hum = startHum(); sfx.setEcho([]); sfx.plaza(0);
+  }
+  function leave() {
+    on = false; body.classList.remove('other'); scene.add(hero.root); camera.far = 3600; camera.near = 0.3; camera.updateProjectionMatrix(); if (map.open) map.toggle(false);
+    d.net.realm(null); AIR.uPulseC.value.w = 0; AIR.uPulseC2.value.w = 0; if (hum) { hum(); hum = null; } d.progress.setOther(null); P.wind = null;
+  }
+  /** the lens you stand before, or null */
+  function before() {
+    if (on) return Math.hypot(P.x - SILVER.x, P.z - SILVER.z) < NEAR ? w.lens : null;
+    if (d.away()) return null; // (indoors, in a mine …)
+    const L = lensOf(P.x, P.z);
+    return Math.hypot(P.x - L.x, P.z - L.z) < NEAR ? { x: L.x, z: L.z, cy: L.cy, r: LENS_R, L } : null;
+  }
+  const passage = createPassage({
+    P, camera, cam, hero, tt, buzz, toast: d.toast, lens: () => (still ? { x: from.x, z: from.z, cy: from.cy, r: LENS_R, L: from } : before()),
+    wake: (soon) => { if (on) return; make(); wanted = Math.max(wanted, soon ? 2 : 1); },
+    // (nothing is drawn meanwhile: as much of each frame as it takes; and if it is late, all the rest at one go)
+    ready(late) { if (on) return true; const t = performance.now(), gap = Math.min(400, t - (readyAt || t)); readyAt = t; if (late) while (!w.prepare((still || w.landing).x, (still || w.landing).z, 300, 8)) { /* on */ } return prepare(Math.max(32, gap * 0.8)); },
+    begin() { d.putAway(); if (!on && !still) { from = lensOf(P.x, P.z); base = { x: P.x, z: P.z }; } },
+    swap() {
+      if (!on) {
+        takeHome(from); enter();
+        const to = still || w.landing, q = { lens: w.lens, to: { x: to.x, z: to.z, y: Math.max(land(to.x, to.z, {}).h, SWIM_Y), face: still ? Math.atan2(SILVER.x - to.x, SILVER.z - to.z) : LANDING.face }, still: !!still };
+        still = null; d.progress.setOther({ x: to.x, z: to.z, id: from.id }); d.save(); return q;
+      }
+      leave(); d.placeHome(base.x, base.z, Math.atan2(from.x - base.x, from.z - base.z)); d.save();
+      return { lens: { x: from.x, z: from.z, cy: from.cy, r: LENS_R }, to: { x: base.x, y: P.y, z: base.z, face: P.face } };
+    },
+    end() { d.input().reset(); if (on) { P.y = Math.max(P.y, land(P.x, P.z, {}).h); arrive(); } else d.onHome(); },
+  });
+  let told = false;
+  function arrive() { placeT = 0; if (!told) { told = true; d.toast('The Other Side', tt('Another world'), tt('Call three times before the silver lens to go home')); } else d.toast('The Other Side', tt('Another world'), ''); }
+
+  /** a low voice the place has: three notes that never quite agree, and a wind */
+  function startHum() {
+    let stop = null;
+    const go = () => sfx.make((ctx, out) => {
+      const g = ctx.createGain(), t = ctx.currentTime, all = []; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.085, t + 6); g.connect(out);
+      for (const [f, a, l] of [[55, 1, 0.07], [82.6, 0.5, 0.05], [110.4, 0.34, 0.11], [164.4, 0.13, 0.083]]) { const o = ctx.createOscillator(), q = ctx.createGain(), m = ctx.createOscillator(), mg = ctx.createGain(); o.type = 'sine'; o.frequency.value = f; q.gain.value = a; m.frequency.value = l; mg.gain.value = a * 0.55; m.connect(mg).connect(q.gain); o.connect(q).connect(g); o.start(t); m.start(t); all.push(o, m); }
+      const n = ctx.createBufferSource(), b = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate), e = b.getChannelData(0); let low = 0; for (let i = 0; i < e.length; i++) { low += (Math.random() * 2 - 1 - low) * 0.06; e[i] = low * Math.min(1, i / 4000, (e.length - i) / 4000); }
+      const f = ctx.createBiquadFilter(), q = ctx.createGain(), m = ctx.createOscillator(), mg = ctx.createGain(); f.type = 'bandpass'; f.frequency.value = 420; f.Q.value = 0.7; q.gain.value = 1.6; m.frequency.value = 0.06; mg.gain.value = 190; m.connect(mg).connect(f.frequency); n.buffer = b; n.loop = true; n.connect(f).connect(q).connect(g); n.start(t); m.start(t); all.push(n, m);
+      stop = () => { const u = ctx.currentTime; g.gain.cancelScheduledValues(u); g.gain.setTargetAtTime(0, u, 0.6); setTimeout(() => { for (const o of all) try { o.stop(); } catch { /* already */ } g.disconnect(); }, 4000); };
+    });
+    let timer = 0; const tryIt = () => { if (!go()) timer = setTimeout(tryIt, 1500); }; tryIt();
+    return () => { clearTimeout(timer); if (stop) stop(); };
+  }
+
+  /* ---------- a frame of it ---------- */
+  const solids = [];
+  function step(dt, now) {
+    const inp = d.input().read(), held = passage.on || map.open;
+    if (held) { inp.x = inp.y = inp.mag = 0; inp.run = false; }
+    if (inp.mag > 0.15 && d.emotes.current) d.emotes.stop();
+    const pose = d.emotes.update(dt), prefs = d.camPrefs();
+    if (inp.mag > 0.12 && !prefs.steer) { if (moveRef === null) moveRef = cam.yaw; } else moveRef = null;
+    const yaw = moveRef === null ? cam.yaw : moveRef, fx_ = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    let mx = fx_ * -inp.y + rx * inp.x, mz = fz * -inp.y + rz * inp.x; const ml = Math.hypot(mx, mz); let wx = 0, wz = 0;
+    if (ml > 0.01 && inp.mag > 0.08) { mx /= ml; mz /= ml; wx = mx * inp.mag; wz = mz * inp.mag; let q = Math.atan2(mx, mz) - P.face; q = Math.atan2(Math.sin(q), Math.cos(q)); P.face += q * Math.min(1, dt * 12); }
+    d.stride(); // (your own pace and jump, as at home: level, buffs)
+    let ph = { impact: 0, splash: 0 }; const was = P.swim;
+    if (!passage.on) {
+      P.wind = w.whirls.push(P.x, P.z, wind);
+      ph = phys.step(P, dt, wx, wz, inp.run);
+      const e = w.hold(P); if (e > 0.6 && edge <= 0) { edge = 40; d.toast('The Other Side', tt('Only mist from here on'), tt('The land ends twenty kilometres from the lens')); buzz('light'); } edge -= dt;
+      if (was && !P.swim && P.grounded && P.y - SWIM_Y > 0.35) { hero.edge(P.y - SWIM_Y); P.vx *= 0.2; P.vz *= 0.2; }
+      d.falls(dt); d.landing(ph, fx);
+      if (ph.impact > 11) { P.land = Math.min(1, (ph.impact - 9) / 10); fx.smoke(P.x, P.y + 0.1, P.z, 3); }
+      if (ph.splash > 4) { fx.splash(P.x, SWIM_Y + 1.1, P.z, Math.min(14, 4 + ph.splash)); sfx.play('bigSplash', { jitter: 0.08 }); }
+    }
+    P.land = Math.max(0, P.land - dt * 3);
+    const hs = Math.hypot(P.vx, P.vz);
+    hero.animate(dt, P, hs, passage.on ? null : pose);
+
+    if (prefs.follow && !held && inp.mag > 0.12 && hs > 0.6 && d.lookIdle()) { const q = Math.atan2(Math.sin(P.face + Math.PI - cam.yaw), Math.cos(P.face + Math.PI - cam.yaw)); if (Math.abs(q) < 2.4) cam.yaw += Math.sign(q) * Math.min(Math.abs(q), 1.5 * Math.min(1, hs / 3) * Math.min(1, Math.abs(q) / 0.6) * dt); }
+    if (!passage.aim((x, z) => Math.max(0, land(x, z, {}).h), dt)) view(dt);
+
+    const fl = passage.flash(), k = fl.k; wake += ((k > 0.02 ? 1 : 0) - wake) * Math.min(1, dt * 3);
+    w.update(dt, now, P.x, P.y, P.z, camera, k, wake);
+    cry.update(); fx.update(dt, camera.position); d.lamp(dt);
+    if ((seaT -= dt) <= 0) { seaT = 0.5; const s = land(P.x, P.z, {}); sea = Math.max(0, Math.min(1, s.h < 0 ? 1 : 1 - (s.h - 0.3) / 7)); }
+    sfx.listen(P.x, P.z); if (sea > 0.02) sfx.loop('beach', sea * 0.6); if (P.swim) sfx.loop('swim', 0.25 + 0.75 * Math.min(1, hs / 2.5)); sfx.update();
+    d.emoji(dt);
+    d.net.update(dt, d.state({ x: P.x, y: P.y, z: P.z, rm: null, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: false, fishing: false, md: '', wx: base.x, wz: base.z }));
+    hud(dt); d.autoRes(now); draw(now);
+  }
+  let sea = 0;
+  /** the usual camera: behind and above, kept over the ground and out of the rock */
+  function view(dt) {
+    const pitch = cam.pitch, up = Math.max(0, -pitch) / 0.95, orbit = pitch > 0 ? pitch : pitch * 0.25, head = P.y + 1.3;
+    const ox = Math.sin(cam.yaw) * Math.cos(orbit), oy = Math.sin(orbit), oz = Math.cos(cam.yaw) * Math.cos(orbit);
+    let want = cam.dist * (1 - 0.45 * up);
+    w.world.solidsNear(P.x + ox * want * 0.5, P.z + oz * want * 0.5, solids);
+    for (const s of solids) { // (a rock between: in front of it)
+      const dx = P.x - s.x, dz = P.z - s.z, a = ox * ox + oz * oz, b = dx * ox + dz * oz, c = dx * dx + dz * dz - (s.r + 0.3) ** 2, q = b * b - a * c;
+      if (c <= 0 || q <= 0 || a < 1e-6) continue; const t = (-b - Math.sqrt(q)) / a; if (t > 0 && t < want && head + oy * t < s.top) want = Math.max(1.6, t);
+    }
+    cam.cur += (want - cam.cur) * Math.min(1, dt * (want < cam.cur ? 16 : 6));
+    const cx = P.x + ox * cam.cur, cz = P.z + oz * cam.cur;
+    camera.position.set(cx, Math.max(head + oy * cam.cur, Math.max(land(cx, cz, {}).h, 0) + 0.6), cz);
+    lookAt.set(P.x, head + Math.tan(up * 1.15) * cam.cur, P.z); camera.lookAt(lookAt); camera.updateMatrixWorld();
+  }
+  function hud(dt) {
+    d.clock(dt);
+    if ((radarT -= dt) <= 0) { radarT = 0.2; if (!body.classList.contains('cinema') && !map.open) { if (body.classList.contains('radar-min')) d.arrow(); else map.radar(d.radarCv); } }
+    if ((hudT -= dt) <= 0) { hudT = 0.3; $('owCall').classList.toggle('near', !!before() && !passage.on); d.chips(); if (map.open && Math.hypot(P.vx, P.vz) > 0.1) map.request(); }
+    if ((placeT -= dt) <= 0 && !passage.on) { placeT = 1.2; const q = placeKind(P.x, P.z), n = nameOf(q, P.x, P.z); if (q + n !== kind) { kind = q + n; d.progress.showPlaceAs('ow:' + kind, tt(n), tt('The Other Side')); } }
+  }
+  function draw(now) {
+    if (map.open) return;
+    d.daze(now); const L = w.light; post.setSun(w.sky.uniforms.uDir.value, w.sunColor, L.dusk, L.day, 1700, 0);
+    post.render(w.scene, camera, now / 1000, 0.35, 0.5, 0, w.sky.uniforms);
+  }
+
+  /** the one way to get anywhere here: to the lens. False if you are at it already */
+  function toLens() {
+    if (passage.on) return false;
+    if (Math.hypot(P.x - LANDING.x, P.z - LANDING.z) < 26) { d.toast('Travel', tt('You are before the lens'), ''); return false; }
+    const f = $('fade'); f.classList.add('on'); d.emotes.stop();
+    setTimeout(() => {
+      P.x = LANDING.x; P.z = LANDING.z; P.y = Math.max(land(P.x, P.z, {}).h, SWIM_Y); P.vx = P.vy = P.vz = 0; P.face = LANDING.face; P.swim = false; P.grounded = true; cam.yaw = P.face + Math.PI; cam.pitch = -0.17; cam.dist = cam.cur = 8.5;
+      for (let i = 0; i < 40 && !w.prepare(P.x, P.z, 60, 1); i++) { /* the land there, all of it, behind the dark */ }
+      placeT = 0; setTimeout(() => f.classList.remove('on'), 250); d.toast('Travel', tt('You arrive at the sky lens'), tt('Call three times to go home'));
+    }, 480);
+    return true;
+  }
+  return {
+    passage, step, draw, toLens,
+    get on() { return on; },
+    /** something of the passage or of the other side has the screen: home's keys and buttons stand back */
+    get busy() { return on || passage.on; },
+    /** the light covers all of home: no need to step it (but for the first few frames of a game carried on over there: home
+     *  has to have been drawn once, to have its picture taken) */
+    get covered() { return passage.mode === 'warp' && !on && !(still && first-- > 0); },
+    get base() { return base; }, get map() { return map; }, get world() { return w; }, get from() { return from; },
+    /** call out over there; false: the last one is still in the air */
+    call(pitch) { return cry.fire(P.x, P.y + 1.5, P.z, { mine: true, pitch }); },
+    hear(x, y, z, pitch) { if (Math.hypot(x - P.x, z - P.z) < 900) cry.fire(x, y + 1.5, z, { mine: false, pitch }); },
+    jump(flash) {
+      if (passage.on || map.open) return; if (!P.grounded && flash && phys.flash(P)) { sfx.play('flashJump', { jitter: 0.04 }); buzz('medium'); fx.flash(P.x, P.y + 0.05, P.z, Math.sin(P.face), Math.cos(P.face)); return; }
+      const g = P.grounded; if (phys.jump(P) && g) sfx.play('jump', { jitter: 0.08 });
+    },
+    /** at home, once a frame: a little of what is to come, once a lens has answered */
+    tick(dt) { passage.update(dt); if (!passage.on) readyAt = 0; if (!on && wanted && w && stage < 3 && !passage.on) prepare(wanted > 1 ? 6 : 3); },
+    /** how bright the lens at home answers now, and which: { k, L } */
+    answer() { const f = passage.flash(); return { k: f.k, L: f.L && f.L.L ? f.L.L : null }; },
+    /** the game carried on over there, at o ({ x, z, id }); your place at home as it stands is the lens' */
+    resume(o) { make(); from = LENSES.find((L) => L.id === o.id) || lensOf(P.x, P.z); if (Math.hypot(P.x - from.x, P.z - from.z) > NEAR * 1.4) d.placeHome(from.x, from.z + 84, Math.PI); base = { x: P.x, z: P.z }; still = { x: o.x, z: o.z }; first = 14; wanted = 2; stage = Math.min(stage, 0); passage.cross(); },
+    where: () => ({ x: P.x, z: P.z, id: from ? from.id : '' }), REACH,
+  };
+}

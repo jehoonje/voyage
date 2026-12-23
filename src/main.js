@@ -54,7 +54,7 @@ import { createPhysics, SWIM_Y, RUN, jumpFor, jumpReach } from './physics.js';
 import { createPost } from './post.js';
 import { createCloudSea } from './cloudSea.js';
 import { createFarland } from './farland.js';
-import { createEchoes, placeFor } from './echoes.js';
+import { createEchoes, placeFor, pitchOf } from './echoes.js';
 import { createTreasures, spotOf, placeOf } from './treasures.js';
 import { TREASURES } from './treasureList.js';
 import { PAGES } from './saga.js';
@@ -85,6 +85,7 @@ import { syncClock, worldTime, worldDay, pinTime, holdTime, unpinTime, serverNow
 import { createEmotes, EMOTES } from './emotes.js';
 import { createEmojiPops, EMOJI, EMOJI_GAP } from './emoji.js';
 import { createWheel } from './wheel.js';
+import { createOtherSide } from './other/side.js';
 import { createNet, cleanName } from './net.js';
 import { isClean, shown } from './clean.js';
 import { createSafety } from './safety.js';
@@ -179,17 +180,20 @@ const bench = createBench({ renderer, scene, post, setPlain(on) { benchPlain = o
 let benchLast = 0; // ms of our own work in the last frame (for ?bench)
 const perfHud = createPerfHud(renderer, post, scene, () => { const q = world.queue.length + (world.job ? 1 : 0); return (q ? q + ' chunks  ' : '') + 'audio ' + sfx.audioState; }); // (?perf: frame time, draws, which layers are on, what is drawn most, where the time goes)
 let dazeAt = -1; // when the last hard landing was (performance.now ms), or -1
+function dazeTick(now) { // the hard landing's soft view: sharpens over the daze (it used to be a page blur over the game, which a phone redraws every frame)
+  if (dazeAt < 0) return;
+  const u = (now - dazeAt) / (DAZE_SECS * 1000);
+  post.setDaze(u >= 1 ? 0 : u < 0.4 ? 2.5 - 1.5 * (u / 0.4) : 1 - (u - 0.4) / 0.6);
+  if (u >= 1) dazeAt = -1;
+}
 const draw = (now) => {
+  if (side.on) { side.draw(now); return; } // (the other side of a sky lens has a scene of its own: other/side.js)
   clouds.tick(now, weather.last);
   // the light in the air (post.js) goes by the sun, or the moon, as it shines now, and the haze's reach: short in mist
   // (the fog drawn in close), the best part of a kilometre in the clear air the far land is seen through (farland.js)
   const fog = scene.fog, mist = fog ? 1 - Math.min(1, Math.max(0, (fog.far - 60) / 80)) : 0;
   post.setSun(env.skyUniforms.uDir.value, env.waterUniforms.uSunCol.value, env.light.dusk, env.light.day, fog ? fog.far * 0.85 * mist + 900 * (1 - mist) : 150, mist);
-  if (dazeAt >= 0) { // the hard landing's soft view: sharpens over the daze (it used to be a page blur over the game, which a phone redraws every frame)
-    const u = (now - dazeAt) / (DAZE_SECS * 1000);
-    post.setDaze(u >= 1 ? 0 : u < 0.4 ? 2.5 - 1.5 * (u / 0.4) : 1 - (u - 0.4) / 0.6);
-    if (u >= 1) dazeAt = -1;
-  }
+  dazeTick(now);
   if (map.open && !(bench && bench.active)) return; // the map covers the whole screen: nothing of the world shows, so none of it is drawn (the world goes on)
   if (benchPlain) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; } // (?bench: without the picture passes)
   post.render(scene, camera, now / 1000, env.light.dusk, env.light.night, env.aurora, env.skyUniforms);
@@ -351,7 +355,7 @@ const net = createNet({
   // a house's room is one place: whoever is in it with you is in there with you (cabin.js)
   roomPos: (x, z, lx, lz) => homes.cabin.roomPos(x, z, lx, lz),
   // a player's body has its shaders built before it is shown, so someone walking up doesn't stall the frame
-  warm: (root) => compileFor(renderer, root, camera, scene, post.target),
+  warm: (root) => compileFor(renderer, root, camera, side.on ? side.world.scene : scene, post.target),
   // what another player rides or flies, drawn under them
   ghost: (md, id, char) => {
     const [k, kind, seat, along, driver] = md.split(':');
@@ -359,6 +363,7 @@ const net = createNet({
   },
   // what you have put up close by, for the players around you (and anyone who turns up later)
   share: () => {
+    if (side.on) return null; // (nothing of yours stands on the other side)
     const c = camp.shareable, near = (x, z) => Math.hypot(x - P.x, z - P.z) < 400, now = serverNow();
     return {
       t: c.tent && near(c.tent[0], c.tent[1]) ? c.tent : null,
@@ -508,7 +513,7 @@ const compassView = createCompassView({
     // the nearest mine within a few kilometres (looked up again once a second, or after a long step)
     const now = performance.now();
     if (now > compassAim.t || Math.hypot(P.x - compassAim.x, P.z - compassAim.z) > 40) {
-      const site = sitesWithin('mine', P.x, P.z, 3000)[0];
+      const site = side.on ? { x: 0, z: 0 } : sitesWithin('mine', P.x, P.z, 3000)[0]; // (on the other side it knows only the lens)
       Object.assign(compassAim, { t: now + 1000, x: P.x, z: P.z, site: site ? { x: site.x, z: site.z } : null });
     }
     return { bearing: cam.yaw + Math.PI, x: P.x, z: P.z, target: compassAim.site }; // the camera looks back along its offset
@@ -536,7 +541,7 @@ function readLetter({ from = '', note = '', orig = '', sea = false, id = null, o
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt), onLetter: (o) => readLetter(o) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { blossomView, lenses, meteors, lightning, devils, farland, clouds, AIR, echoes, treasures, spotOf, placeOf, placeFor, beacons, museum, ocean, underwater, dive, seaLife, seaFlora, seaModels, seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { side, blossomView, lenses, meteors, lightning, devils, farland, clouds, AIR, echoes, treasures, spotOf, placeOf, placeFor, beacons, museum, ocean, underwater, dive, seaLife, seaFlora, seaModels, seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); diary.note('fish', tt(species)); },
@@ -872,6 +877,7 @@ function openCoffee() {
 }
 const input = createInput({
   onJump() {
+    if (side.busy) { side.jump(progress.state.lvl >= FLASH_LVL); return; }
     if (driverView.locked || feedback.active || bottles.busy || decor.on || decorFade) return;
     if (tour.blocking || !tour.allows('jump') || hunting.scoped || hunting.down) return;
     if (P.dive || dive.fainting) return; // under the sea the button is Up, held (dive.js)
@@ -888,16 +894,17 @@ const input = createInput({
       const was = P.grounded; physics.jump(P); if (P.vy > 0 || !P.grounded) { tour.event('jump'); if (was) sfx.play('jump', { jitter: 0.08 }); }
     }
   },
-  onMap: () => { if (!tour.active) map.toggle(); },
+  onMap: () => { if (side.passage.on) return; if (side.on) side.map.toggle(); else if (!tour.active) map.toggle(); },
   // drag the world with your thumb: push left and the scenery follows your thumb, bringing the right side round
   // look the way you push: right turns the view right, up looks up (and the camera stops following for a moment)
-  onLook(dx, dy) { if (driverView.locked || feedback.active) return; if (hunting.scoped) { hunting.look(dx, dy); return; } if (camp.observing && !watcher.active) { camp.pan(dx, dy); return; } if (!tour.allows('look')) return; cam.yaw -= dx * 0.006; cam.pitch = driverView.on ? driverView.clampPitch(cam.pitch + dy * 0.004) : clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; tour.look(dx, dy); },
+  onLook(dx, dy) { if (driverView.locked || feedback.active || side.passage.on) return; if (hunting.scoped) { hunting.look(dx, dy); return; } if (camp.observing && !watcher.active) { camp.pan(dx, dy); return; } if (!tour.allows('look')) return; cam.yaw -= dx * 0.006; cam.pitch = driverView.on ? driverView.clampPitch(cam.pitch + dy * 0.004) : clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; tour.look(dx, dy); },
   // d > 0 zooms out; multiplicative so it feels the same near and far
-  onZoom(d) { if (!tour.allows('look') || hunting.scoped || driverView.on || driverView.locked) return; cam.dist = clamp(cam.dist * Math.exp(d * 0.0015), DIST_MIN, DIST_MAX + 26 * wonders.vista); }, // (at the great falls: further back, to take it all in)
+  onZoom(d) { if (side.passage.on || !tour.allows('look') || hunting.scoped || driverView.on || driverView.locked) return; cam.dist = clamp(cam.dist * Math.exp(d * 0.0015), DIST_MIN, DIST_MAX + 26 * wonders.vista); }, // (at the great falls: further back, to take it all in)
   allow: (k) => tour.allows(k),
   // a tap on someone passing by: a small bubble over them to befriend them (trade.js)
   onTap(x, y) {
     if (tour.active || hunting.scoped || driverView.on || feedback.active || map.open) return;
+    if (side.passage.on) return;
     if (giftTap(x, y)) return; // a plaza's presents, double-tapped
     const hit = net.pick(x, y);
     if (hit) playerCard.chip(hit.id, hit.sx, hit.sy);
@@ -1041,7 +1048,8 @@ const OreLabel = { iron: 'Mine iron', copper: 'Mine copper', coal: 'Mine coal', 
 function refreshContext() {
   let mode = '', label = '', alt = '', altLabel = '';
   nearProp = null; nearOre = null; nearRune = null; nearCarcass = null;
-  if (hunting.scoped || hunting.down) { /* the scope has its own buttons; down, nothing */ }
+  if (side.busy) { /* a lens has you, or you are on its other side: nothing of home is at hand */ }
+  else if (hunting.scoped || hunting.down) { /* the scope has its own buttons; down, nothing */ }
   else if (glider.active) { /* flying: the stick steers, Run is the speed bar, the ground lands you */ }
   else if (!P.grounded && canGlide()) { mode = 'glide'; label = tt('Paraglide'); }
   else if (raft.busy) { /* lashing logs together: no other action while the hands are full */ }
@@ -1144,6 +1152,7 @@ function refreshContext() {
   // a hidden treasure within reach comes before anything else there (under the sea too: Surface stays above it)
   if (!tour.active && !raft.aboard && !vehicles.riding && !glider.active && !actions.busy && !fishing.active && treasures.near) { if (P.dive) { alt = 'surface'; altLabel = tt('Surface'); } mode = 'treasure'; label = tt('Take it out gently'); }
   else if (treasures.busy) mode = '';
+  if (side.passage.heard && !side.busy && P.grounded && !P.swim && !actions.busy) { mode = 'lensCall'; label = tt('Call out'); alt = ''; altLabel = ''; } // a sky lens has answered: call again
   const lbl = mode + label;
   if (lbl !== ctxMode) { ctxMode = lbl; ctxBtn.hidden = !mode; ctxBtn.textContent = label; ctxBtn.dataset.mode = mode; }
   // at the telescope the panel carries its own Step back button: the gold pill below it would be a
@@ -1192,6 +1201,7 @@ function refreshContext() {
 function doContext(e, which = ctxBtn) {
   if (driverView.locked || feedback.active) return;
   const mode = which.dataset.mode;
+  if (mode === 'lensCall') { emote('call'); return; }
   if (mode === 'roast') { const id = roastPick(); if (id) cook(id); return; }
   if (mode === 'treasure') { emotes.stop(); treasures.take(); refreshContext(); return; }
   if (mode === 'bottleOpen') { emotes.stop(); bottles.open().then(() => refreshContext()); refreshContext(); return; }
@@ -1616,6 +1626,13 @@ travelMenu.addEventListener('click', (e) => {
   setTravelMenu(false);
   askTravel(b.dataset.go, b.dataset.id);
 });
+/** the one way to get about on the other side: back to its lens */
+function askLens() {
+  if (side.passage.on) return;
+  travelPick = { kind: 'lens' };
+  travelDlg.querySelector('b').textContent = tt('Travel to the sky lens?'); travelDlg.querySelector('small').textContent = tt('You will leave this place and arrive before the silver lens.');
+  travelDlg.hidden = false; travelDlg.querySelector('.ok').focus();
+}
 /** ask before going (kind: camp | tent | friend) */
 function askTravel(kind, id) {
   const f = kind === 'friend' ? friends.friends.find((q) => q.id === id) : null;
@@ -1636,6 +1653,7 @@ travelDlg.addEventListener('submit', (e) => {
   e.preventDefault(); travelDlg.hidden = true;
   const t = travelPick; travelPick = null;
   if (!t) return;
+  if (t.kind === 'lens') { side.toLens(); return; }
   if (t.kind === 'tent') goToTent();
   else if (t.kind === 'house' || t.kind === 'igloo') goHome(t.kind);
   else if (t.kind === 'camp') goToCamp();
@@ -1644,6 +1662,7 @@ travelDlg.addEventListener('submit', (e) => {
 });
 /** leave whatever you are doing and go to (x, z), facing `face`; false if you can't right now */
 function teleport(x, z, face, title, text = '') {
+  if (side.busy) { progress.toast('Travel', tt('Only the sky lens leads out of here'), ''); return false; }
   if (raft.aboard) { progress.toast('Travel', tt('Step off the boat first'), ''); return false; }
   if (glider.active) { progress.toast('Travel', tt('Land first'), ''); return false; }
   if (vehicles.riding) vehicles.dismount();
@@ -1732,10 +1751,14 @@ emoteBtn.addEventListener('click', () => setEmoteMenu(emoteMenu.hidden));
 function emote(name) {
   setEmoteMenu(false);
   if (actions.busy || fishing.active || P.swim || !P.grounded || raft.aboard || vehicles.riding) return;
-  if (name === 'call' && !echoes.call(indoorsNow() || !!mines.inside() || museum.inside)) { inventory.flash(tt('Wait for the echo to die away')); return; }
+  if (side.passage.on) return;
+  if (name === 'call') {
+    if (!(side.on ? side.call(pitchOf(net.myId || '')) : echoes.call(indoorsNow() || !!mines.inside() || museum.inside))) { inventory.flash(tt('Wait for the echo to die away')); return; }
+    side.passage.called(); // (a sky lens hears it: other/passage.js)
+  }
   P.vx = P.vz = 0;
   emotes.play(name);
-  bots.react(name, P);
+  if (!side.on) bots.react(name, P);
 }
 /* the Emote tray: emoji on one tab, moves on the other (the tab you used last stays) */
 const EMOTE_ICON = {
@@ -1928,6 +1951,7 @@ const giftRay = new THREE.Raycaster(), giftNdc = new THREE.Vector2(), giftAt = n
 let lastTap = { t: -1e9, x: 0, y: 0 };
 /** a tap on the view: is it the second of a double tap on a plaza's presents (near enough to reach)? */
 function giftTap(x, y) {
+  if (side.on) return false;
   const t = performance.now(), dbl = t - lastTap.t < 420 && Math.hypot(x - lastTap.x, y - lastTap.y) < 40;
   lastTap = dbl ? { t: -1e9, x: 0, y: 0 } : { t, x, y };
   if (!dbl || !seasons.party) return false;
@@ -1986,6 +2010,7 @@ function travelTo(c) {
 /* what other players do: fires, signs, catches */
 function netEvent(m) {
   if (m.type === 'dm') { if (!safety.peerBlocked(m.from)) trade.hear(m); return; } // a word for you alone: trading (trade.js) — not from someone you blocked
+  if (side.on) { if (m.type === 'call' && !safety.peerBlocked(m.from)) side.hear(m.x, m.y, m.z, pitchOf(m.from)); return; } // (over there nothing else is put up by anyone)
   const near = (x, z) => Number.isFinite(x) && Number.isFinite(z) && Math.hypot(x - P.x, z - P.z) < 900;
   if (typeof m.id === 'string' && m.id.length > 64) return;
   // only whoever put a fire or a sign there may put it out or take it down (or relight it)
@@ -2488,6 +2513,12 @@ setInterval(() => { if (started && !$s('setMenu').hidden && SOCIAL.has(socialTab
 
 addEventListener('keydown', (e) => {
   if (!started || e.target.tagName === 'INPUT' || driverView.locked || decor.on || decorFade) return; // (the Interior mode has keys of its own: decorUI.js)
+  if (side.busy) { // on the other side: the moves, and T for the way to its lens
+    if (side.passage.on || e.repeat) return;
+    if (e.code === 'KeyT') askLens(); else if (e.code === 'KeyE') emote('call');
+    for (const [k, em] of Object.entries(EMOTES)) if (e.code === em.key) emote(k);
+    return;
+  }
   if (tour.active) { // the walk asks for one thing at a time: E for the action, C once a campfire is the job
     if (tour.blocking) return;
     if (e.code === 'KeyE' && !e.repeat) { if (fishing.state === 'fight') holdOn(); else doContext(); }
@@ -2512,6 +2543,7 @@ let grappleAim = [0, 1];
 const grappleOk = (onFoot) => onFoot && started && !P.swim && !actions.busy && !work.busy && !hunting.scoped && !driverView.on
   && !tour.active && !homes.cabin.placed && !fishing.active && !feedback.active;
 function fireGrapple() {
+  if (side.busy) return;
   if (glider.active) { // on the wing (Lv.20): let go of it, and fall
     if (progress.state.lvl >= DROP_LVL && glider.drop()) { falls.startAt(P.y); wingFall = P.y - sample(P.x, P.z).h > WING_FALL; refreshContext(); }
     return;
@@ -2556,6 +2588,40 @@ function hardLanding(h) {
   dazeAt = performance.now();
 }
 
+/* ---------- the other side of a sky lens (다른 세계: src/other/) ----------
+   Call out three times before a lens and it takes you in; what is over there is a scene of its own, stepped by
+   side.step while everything here stands still. This is what it needs of the game. */
+const side = createOtherSide({
+  renderer, scene, camera, post, hero, P, cam, tt, buzz, models, net, progress, env, clouds, world, weather, bio, emotes, radarCv: document.getElementById('radarCv'),
+  input: () => input, camPrefs: () => camPrefs, save: () => saveAll(), toast: (k, t, x) => progress.toast(k, t, x),
+  away: () => indoorsNow() || !!mines.inside() || museum.inside || underwater.under || tour.active,
+  placeHome: (x, z, face) => placeAt(x, z, face),
+  /** taken: every menu, window and held thing put away */
+  putAway() {
+    setMenu(false); setEmoteMenu(false); setTravelMenu(false); setHomeMenu(false); vehicles.closeMenu(); wheel.close(); inventory.close(); crafting.close?.(); travelDlg.hidden = true;
+    if (map.open) map.toggle(); if (fishing.active) fishing.cancel(); if (homes.placing) homes.cancelPlacing(); if (compassView.open) compassView.close?.();
+    emotes.stop(); grapple.reset(); falls.reset(); grClip = null; wingFall = false; input.reset(); hero.lantern(false);
+  },
+  onEnter() { ctxBtn.hidden = true; ctxAlt.hidden = true; ctxMode = ''; ctxBtn.dataset.mode = ''; hookBtn.hidden = true; for (const c of ['aboard', 'busy', 'fight', 'observing', 'hook-on', 'in-room']) document.body.classList.remove(c); },
+  onHome() { hubTick(true); wdb.nearby(P.x, P.z, true).then(loadNearby); refreshContext(); saveAll(); },
+  /** your own pace and jump: the level's, and what you have eaten */
+  stride() {
+    P.pace = paceFor(progress.state.lvl) * (1 + progress.buff('speed').k) * (1 + progress.buff('ginger').k) * crafting.bonus('boots') * falls.pace;
+    P.runPace = runPaceFor(store.mode === 'account' ? store.uid : null, progress.perks.run, P.swim) * DEBUG_RUN; P.swimPace = progress.perks.swim;
+    P.jumpH = jumpFor(progress.state.lvl); P.jumpReach = jumpReach(P.jumpH, progress.state.lvl >= FLASH_LVL);
+  },
+  falls: (dt) => falls.update(dt, true, false),
+  landing(ph) { if (grClip === 'grLand' && hero.clipDone) { grClip = null; hero.play(null); } if (ph.impact > 5) buzz(ph.impact > 11 ? 'medium' : 'light'); },
+  lookIdle: () => !input.touching.look && performance.now() / 1000 - lookedAt > FOLLOW.wait,
+  lamp: (dt) => { rimLight.value = 0.26; updateLamp(dt); }, emoji: (dt) => placeMyEmoji(dt), daze: (now) => dazeTick(now), autoRes: (now) => autoRes(now),
+  state: (s) => (netState = s),
+  clock: (dt) => { env.follow(worldTime()); updateDayNight(dt); },
+  arrow: () => { rmArrow.style.transform = `rotate(${Math.atan2(Math.cos(P.face), Math.sin(P.face)) + Math.PI / 2}rad)`; },
+  chips() { const bh = buffChips(progress).map((t) => `<span>${t}</span>`).join(''); if (bh !== buffsEl.dataset.was) { buffsEl.dataset.was = bh; buffsEl.innerHTML = bh; } },
+});
+document.getElementById('owLens').addEventListener('click', askLens);
+document.getElementById('owCall').addEventListener('click', () => emote('call'));
+
 let stepFails = 0;
 // ?fps=30: draw at most this many frames a second (a test: does a phone that slows down after a few minutes hold
 // steady when it works half as hard?). Off unless asked for.
@@ -2581,8 +2647,14 @@ function stepInner(now) {
   if (creator.active) { creator.frame(dt); return; }
   if (!started) { if (!startScreen.hidden || !introScreen.hidden) driftBg(dt); world.warm(renderer, camera, post.target); modelWarmer.tick(dt); draw(now); return; }
 
+  side.tick(dt); // a sky lens called to: it answers, and takes you (other/)
+  if (side.on) { side.step(dt, now); lastFrameAt = performance.now(); return; }
+  if (side.covered) { farland.update(P.x, P.z, env.light, 12); lastFrameAt = performance.now(); return; } // (nothing of home shows through the light: its time goes to getting the other side ready)
+  const taken = side.passage.on;
+
   // movement relative to camera
   const inp = input.read();
+  if (taken) { inp.x = inp.y = inp.mag = 0; inp.run = false; }
   if (!tour.allows('move')) { inp.x = inp.y = inp.mag = 0; } // the first-visit walk: only what the step teaches
   if (decor.on || decorFade) { inp.x = inp.y = inp.mag = 0; } // furnishing from above: the walker waits where they stood
   if (!tour.allows('run')) inp.run = false;
@@ -2622,7 +2694,7 @@ function stepInner(now) {
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
   if (actions.sitting && inp.mag > 0.35 && !coffee.active && !drinking.on && !feedback.active) { stopRoast(); actions.endCamp(); setMenu(false); refreshContext(); } // walking off: up from the fire
   const benchSeated = !!(seasons.party && seasons.party.seated);
-  const frozen = benchSeated || echoes.reading || treasures.busy || tour.blocking || feedback.active || bottles.busy || bottles.writing || hunting.scoped || hunting.down || lookouts.holding || homes.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || homes.busy || iglooGame.active || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding || dive.fainting;
+  const frozen = taken || benchSeated || echoes.reading || treasures.busy || tour.blocking || feedback.active || bottles.busy || bottles.writing || hunting.scoped || hunting.down || lookouts.holding || homes.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || homes.busy || iglooGame.active || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding || dive.fainting;
   let mag = frozen ? 0 : inp.mag;
   // the stick's frame: the camera's when you press it, then held for as long as you keep it down
   driverView.check();
@@ -2687,7 +2759,7 @@ function stepInner(now) {
   const raftPose = raft.update(dt, now, flying || fishing.active ? null : wish);
   const vehPose = vehicles.update(dt, now, raft.aboard || flying ? null : wish);
   // the grapple: aimed where you push the stick, else where the camera looks; only on foot and free
-  const onFoot = !(raft.aboard || vehicles.riding || flying || lookouts.holding || homes.holding);
+  const onFoot = !(taken || raft.aboard || vehicles.riding || flying || lookouts.holding || homes.holding);
   grappleAim = Math.hypot(wx, wz) > 0.2 ? [wx, wz] : [-Math.sin(cam.yaw), -Math.cos(cam.yaw)];
   grapple.pre(dt, grappleAim[0], grappleAim[1], wx, wz, grappleOk(onFoot));
   const ph = !onFoot ? { impact: 0, splash: 0 } : physics.step(P, dt, wx, wz, inp.run && !actions.busy);
@@ -2702,7 +2774,7 @@ function stepInner(now) {
   if (hookBtn.classList.contains('drop') !== dropMode) { hookBtn.classList.toggle('drop', dropMode); hookBtn.setAttribute('aria-label', tt(dropMode ? 'Let go of the wing' : 'Grapple')); }
   hookBtn.classList.toggle('ready', !dropMode && grapple.ready); hookBtn.classList.toggle('on', !dropMode && grapple.busy);
   falls.update(dt, onFoot && !glider.active && !grapple.busy, tour.active);
-  grMoves(onFoot && !glider.active);
+  if (!taken) grMoves(onFoot && !glider.active);
   if (flying && !glider.active) refreshContext(); // just landed
   if (wasSwim && !P.swim && P.grounded && P.y - SWIM_Y > 0.35) { // reached a bank: haul out
     hero.edge(P.y - SWIM_Y); P.vx *= 0.2; P.vz *= 0.2;
@@ -2719,7 +2791,7 @@ function stepInner(now) {
   const hs = Math.hypot(P.vx, P.vz);
   wading.update(dt, now, P, hs, onFoot && !glider.active && !vehicles.riding && !raft.aboard && !actions.sitting, worldTime(), env.light, ph.impact || 0);
   const eatP = eatStep(dt, inp.mag > 0.35 || !onFoot || P.swim); // a gingerbread man in hand (walking off finishes it at once)
-  hero.animate(dt, P, hs, feedback.pose || bottles.pose || glidePose || benchPose || eatP || lookPose || campPose || homePose || raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
+  hero.animate(dt, P, hs, taken ? null : feedback.pose || bottles.pose || glidePose || benchPose || eatP || lookPose || campPose || homePose || raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
   grapple.render(); // the wire from the fist as the body now stands (after the pose, not a frame behind it)
   raft.postUpdate(now, dt);
   roastStep();
@@ -2800,6 +2872,7 @@ function stepInner(now) {
       camera.updateMatrixWorld();
     }
   }
+  if (taken) side.passage.aim((x, z) => Math.max(0, sample(x, z).h), dt); // (drawn up into a lens: seen from before you)
   if (camp.observing) camp.aim(camera, now, watcher.active); // at the eyepiece (the sky is put away while the glass is on someone)
   if (watcher.active && !(watchFrom === 'tree' ? lookouts.scoping : camp.observing)) watcher.stop(); else watcher.aim(dt); // the glass on someone wandering about
   scopeWatch.hidden = !lookouts.scoping || watcher.active;
@@ -2845,8 +2918,11 @@ function stepInner(now) {
   if (!wonders.vista && cam.dist > DIST_MAX) cam.dist = Math.max(DIST_MAX, cam.dist - dt * 12); // (leaving it: back in)
   const sky = weather.last = weather.update(dt, camera, bio, env.light, standY, indoors);
   env.follow(worldTime()); // one shared clock for every player
+  const lensLit = side.answer();
+  if (lensLit.k > 0.01) sky.flash = Math.max(sky.flash || 0, lensLit.k * 0.3); // (its flash falls on the land as lightning does)
   env.update(dt, now, P.x, P.z, P.y, camera, bio, sky);
   lenses.update(dt, now, camera, P.x, P.y, P.z);
+  for (const L of LENSES) lenses.flash(L, L === lensLit.L ? lensLit.k : 0);
   post.setGlare(lenses.glare * 0.8);
   lightning.update(sky, now / 1000, indoorsNow());
   { const n = nightOf(worldDay()); // the great falls running upward at first light (wonders.js): said once a day, when you are by them
@@ -3071,6 +3147,9 @@ function begin(cont) {
   models.whenReady(() => camp.restore());
   homes.restore(); // your house and igloo (drawn once the house model is in)
   syncMyHomes();
+  // you left the game on the other side of a sky lens: back there (testing aid: ?other or ?other=x,z)
+  if (DEBUG.has('other')) { const [x, z] = (DEBUG.get('other') || '').split(',').map(Number); side.resume(isFinite(x) && isFinite(z) ? { x, z, id: '' } : { x: 0, z: 114, id: '' }); }
+  else if (pos && progress.state.other && !DEBUG.has('at')) side.resume(progress.state.other);
 }
 
 /* the clock (night and day turn without a word: the sky says it well enough) */
@@ -3198,6 +3277,7 @@ contBtn.addEventListener('click', async () => {
 
 function saveAll() {
   if (!started) return;
+  if (side.on) { progress.setOther(side.where()); progress.save(side.base.x, side.base.z); return; } // (at home you are at the lens you went in by)
   progress.save(P.x, P.z);
 }
 setInterval(saveAll, 5000);

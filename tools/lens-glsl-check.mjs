@@ -11,6 +11,8 @@ const { METEOR_SHADERS } = await import('../src/meteorsView.js');
 const { LIGHTNING_SHADERS } = await import('../src/lightning.js');
 const { DEVIL_SHADERS } = await import('../src/dustDevilsView.js');
 const { PRECIP_SHADERS } = await import('../src/weather.js');
+const OTHER = {}; // (the other side of a lens: other/)
+for (const [f, k] of [['sky', 'OTHER_SKY_SHADERS'], ['ground', 'OTHER_GROUND_SHADERS'], ['whirls', 'WHIRL_SHADERS'], ['silver', 'SILVER_SHADERS']]) for (const [n, s] of Object.entries((await import(`../src/other/${f}.js`))[k])) OTHER['other-' + n] = s;
 const inc = (s) => s.replace(/#include <(\w+)>/g, (_, k) => inc(THREE.ShaderChunk[k]));
 const VP = `#version 300 es
 precision highp float; precision highp int;
@@ -88,7 +90,7 @@ const { seaFragment, seaVertex } = await import('../src/ocean.js');
 if (!seaFragment(WATER_SHADERS.frag())) { bad++; console.log('FAIL ocean: the water shader is not the one ocean.js knows'); }
 else { WATER.ocean = [DEFS + seaVertex(), DEFS + seaFragment(WATER_SHADERS.frag())]; WATER['ocean-fullsky'] = [DEFS + '#define FULL_SKY\n' + seaVertex(), DEFS + '#define FULL_SKY\n' + seaFragment(WATER_SHADERS.frag())]; }
 const TERRAIN = { terrain: [DEFS + 'in vec3 color;\n' + tsh.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tsh.fragmentShader] };
-for (const [name, [v, f]] of Object.entries({ ...WATER, ...TERRAIN, ...STONES, ...DRESSED, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...PRECIP_SHADERS, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
+for (const [name, [v, f]] of Object.entries({ ...WATER, ...TERRAIN, ...STONES, ...DRESSED, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...PRECIP_SHADERS, ...OTHER, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
   for (const [kind, src, pre] of [['vert', v, VP], ['frag', f, FP]]) {
     const file = `${DIR}/${name}.${kind}`;
     writeFileSync(file, pre + inc(src));

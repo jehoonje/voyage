@@ -49,7 +49,7 @@ void main(){
 }`;
 
 const DROP_FRAG = /* glsl */ `
-uniform float uT, uS, uN, uNight, uHaze, uSunK, uCheap;
+uniform float uT, uS, uN, uNight, uHaze, uSunK, uCheap, uAnswer;
 uniform vec3 uPC, uTC, uBedCol, uLandCol, uSunCol, uFogCol, uWater;
 uniform float uPR, uBedY;
 uniform vec4 uFish[${FISH}];   // where each fish is (from the drop's middle, m) and how long it is
@@ -124,6 +124,18 @@ void main(){
     col += vec3(.25, .75, 1.) * sp * uNight * 1.6 * T.g;
   }
   col = mix(col, uFogCol, uHaze);
+  // called to (other/gate.js): for the length of a flash it lets the other side show through — a violet sky, its
+  // galaxy's stars, the rim of a planet — and blazes at its edge
+  if (uAnswer > .002) {
+    vec3 d = normalize(mix(v, -N, .42)); float h = d.y;
+    vec3 far = mix(vec3(.62, .42, .92), vec3(.09, .045, .3), smoothstep(-.25, .6, h));
+    vec3 sq = d * 58., sc = floor(sq); float sr = h31(sc); far += vec3(.95, .85, 1.2) * step(.93, sr) * smoothstep(.1 + .16 * fract(sr * 77.), 0., length(sq - sc - .5)) * smoothstep(-.1, .25, h);
+    vec3 pl = d - normalize(vec3(v.x * .5 - .1, .62, v.z * .5 + .2)); float pd = length(pl); far += vec3(.75, .6, 1.) * smoothstep(.46, .44, pd) * (.12 + .8 * smoothstep(.3, .45, pd));
+    far = mix(far, vec3(.16, .13, .4), smoothstep(-.18, -.3, h));
+    float k = clamp(uAnswer, 0., 1.);
+    col = mix(col, far * 1.15, smoothstep(0., .55, k) * .86);
+    col += vec3(1., .82, 1.25) * (pow(1. - ci, 2.4) * 1.7 * k + k * k * .3);
+  }
   gl_FragColor = vec4(col, 1.);
 }`;
 
@@ -304,7 +316,7 @@ function makeDrop(env, L) {
   const cols = landColours(L);
   const U = {
     ...env.skyUniforms,
-    uT: { value: 0 }, uS: { value: 1 }, uN: { value: LENS_N }, uNight: { value: 0 }, uHaze: { value: 0 }, uSunK: { value: 1 }, uCheap: { value: touch ? 1 : 0 },
+    uT: { value: 0 }, uS: { value: 1 }, uN: { value: LENS_N }, uNight: { value: 0 }, uHaze: { value: 0 }, uSunK: { value: 1 }, uCheap: { value: touch ? 1 : 0 }, uAnswer: { value: 0 },
     uPC: { value: new THREE.Vector3() }, uTC: { value: new THREE.Vector3(L.x, L.cy, L.z) }, uPR: { value: LENS_R },
     uBedCol: { value: cols.bed.clone() }, uLandCol: { value: cols.land.clone() }, uSunCol: { value: new THREE.Color() },
     uFogCol: { value: new THREE.Color() }, uWater: { value: new THREE.Color(0x1d5c62) }, uBedY: { value: bedFloor(L.x, L.z, L) },
@@ -619,6 +631,8 @@ export function createLenses(scene, env) {
       glintU.uCol.value.copy(sunCol).multiplyScalar(1.2);
       glare = inSpot;
     },
+    /** 0..1: how brightly lens L answers a call now (other/gate.js) */
+    flash(L, k) { const b = built.get(L); if (b) b.drop.U.uAnswer.value = k; },
     /** 0..1: standing in a lens' burning spot (main.js dazzles the picture) */
     get glare() { return glare; },
     /** testing aid: which lenses are made, and how */

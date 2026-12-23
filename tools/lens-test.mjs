@@ -180,7 +180,7 @@ for (const L of LENSES) {
   ok('the map marks the lenses within 20 km', map.includes('extra.getLenses') && main.includes('getLenses: () => LENSES.filter'));
   ok('the lenses are drawn and the light follows the sun', main.includes('lenses.update(') && main.includes('post.setSun(') && main.includes('post.setGlare('));
   const ko = readFileSync(new URL('../src/i18n/ko.js', import.meta.url), 'utf8');
-  ok('Korean words', ko.includes("'Sky lens': '하늘 렌즈'") && ko.includes("'The light gathers here'"));
+  ok('Korean words', ko.includes("'Sky lens': '하늘렌즈'") && ko.includes("'The light gathers here'"));
   const lic = readFileSync(new URL('../public/assets/LICENSES.md', import.meta.url), 'utf8');
   ok('the techniques are credited', lic.includes('Henyey'));
 }
