@@ -332,13 +332,26 @@ function flowers() {
   seed(11);
   for (let i = 0; i < 22; i++) {
     const x = between(20, 236), y = between(20, 120), [h, sa, l] = colours[Math.floor(rnd() * colours.length)], r = between(3, 6);
-    for (let p = 0; p < 5; p++) {
-      const a = (p / 5) * 6.283;
-      ctx.fillStyle = hsl(h, sa, l);
-      ctx.beginPath(); ctx.arc(x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.8, r * 0.7, 0, 6.283); ctx.fill();
+    // its own stem down to the ground (they used to float over the grass), with a leaf or two
+    const sx = x + between(-14, 14), sh = hsl(between(90, 110), between(30, 42), between(24, 34));
+    ctx.strokeStyle = sh; ctx.lineWidth = between(0.9, 1.4); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x, y + r * 0.6); ctx.quadraticCurveTo(x + (sx - x) * 0.2, y + (256 - y) * 0.55, sx, 256); ctx.stroke();
+    for (let k = 0, n = 1 + Math.floor(rnd() * 2); k < n; k++) {
+      const t = between(0.35, 0.75), lx = x + (sx - x) * t * t, ly = y + (256 - y) * t, side = rnd() < 0.5 ? -1 : 1;
+      leaf(ctx, lx, ly, between(7, 12), between(1.6, 2.6), side * between(0.6, 1.1), sh);
     }
-    ctx.fillStyle = hsl(45, 90, 50);
-    ctx.beginPath(); ctx.arc(x, y, r * 0.4, 0, 6.283); ctx.fill();
+    // petals that darken toward the heart and catch the light at their tips, then the heart with its rim
+    for (let p = 0; p < 5; p++) {
+      const a = (p / 5) * 6.283, px = x + Math.cos(a) * r * 0.8, py = y + Math.sin(a) * r * 0.8;
+      const g = ctx.createRadialGradient(x, y, r * 0.2, x, y, r * 1.5);
+      g.addColorStop(0, hsl(h, sa, l * 0.78)); g.addColorStop(1, hsl(h, sa, Math.min(98, l * 1.08)));
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(px, py, r * 0.7, 0, 6.283); ctx.fill();
+    }
+    ctx.fillStyle = hsl(38, 85, 36);
+    ctx.beginPath(); ctx.arc(x, y, r * 0.46, 0, 6.283); ctx.fill();
+    ctx.fillStyle = hsl(48, 92, 54);
+    ctx.beginPath(); ctx.arc(x - r * 0.06, y - r * 0.06, r * 0.34, 0, 6.283); ctx.fill();
   }
   return toTexture(c);
 }
