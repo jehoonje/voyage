@@ -138,16 +138,19 @@ function firSpray(id = 31) {
 function willowStrands(id = 5) {
   seed(id);
   const [c, ctx] = canvas(128, 512);
+  // leaves all the way down each strand (they used to stop near the top and leave bare threads hanging), on the
+  // strand itself, alternating sides, thinning and paling a little toward its tip, with the odd gap
   for (let k = 0; k < 7; k++) {
-    let x = between(10, 118), y = 0;
-    const drift = between(-0.15, 0.15);
+    const x = between(10, 118), drift = between(-0.15, 0.15), end = between(380, 510);
     ctx.strokeStyle = hsl(40, 25, 30); ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + drift * 500, between(380, 510)); ctx.stroke();
-    while (y < 500) {
-      y += between(5, 9);
-      const xx = x + drift * y, len = between(16, 26);
-      leaf(ctx, xx, y, len, len * 0.16, Math.PI + between(-0.5, 0.5), hsl(between(70, 92), between(35, 50), between(26, 46)));
-      if (rnd() < 0.04) break;
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + drift * end, end); ctx.stroke();
+    let y = 0, side = 1;
+    while (y < end - 6) {
+      y += between(5, 9); side = -side;
+      const t = y / end;
+      if (rnd() < 0.08 + t * 0.12) continue; // a gap, more of them low down
+      const len = between(16, 26) * (1 - t * 0.3);
+      leaf(ctx, x + drift * y, y, len, len * 0.16, Math.PI + side * between(0.15, 0.5), hsl(between(70, 92), between(35, 50), between(26, 46)));
     }
   }
   return toTexture(c);
