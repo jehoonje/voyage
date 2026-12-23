@@ -1703,6 +1703,7 @@ body.in-room #rideBtn,body.in-room #rideMenu{display:none!important}
   body.hook-on.acts-min #actFold{right:calc(76px + var(--sr))}
   body.hook-on :is(#emoteMenu,#rideMenu,#travelMenu){right:calc(222px + var(--sr));bottom:calc(12px + var(--sb));max-height:calc(100vh - 24px - var(--sb))}
   body.hook-on #work.mini{right:calc(76px + var(--sr))}
+  body.hook-on #place{right:calc(var(--edge) + 54px + var(--sr))} /* a new place's name beside the bag and the radio, not dropped below them onto the grapple */
   body.hook-on:not(.acts-min) #work.mini{bottom:calc(184px + var(--sb))}
 }
 @media (min-height:390px) and (max-height:500px){
