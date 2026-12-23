@@ -409,7 +409,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     new THREE.PlaneGeometry(700, 700),
     new THREE.ShaderMaterial({ uniforms: waterU, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, fog: true, defines: FULL_SKY ? { FULL_SKY: '' } : {} }),
   );
-  water.rotation.x = -Math.PI / 2;
+  water.rotation.x = -Math.PI / 2; water.name = 'water';
   scene.add(water);
 
   // stars: a dome of points that follows the camera, twinkling

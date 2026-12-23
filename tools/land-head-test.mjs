@@ -1,23 +1,40 @@
-// The hard landing's head shake is calmed (character.js LAND_HEAD_TURN): the neck and head keep a fifth of the clip's
-// side-to-side turning, their nod and tilt unchanged; the falling pose is left as it is.
+// The hard landing on our figures (character/landing.js): no side-to-side head shake at all, and the face goes down
+// to the ground while crouched, lifting back smoothly as the body rises; the falling pose is left as it is.
 //   node tools/land-head-test.mjs
 import * as THREE from 'three';
 import { readFileSync } from 'fs';
-const src = readFileSync(new URL('../src/character/character.js', import.meta.url), 'utf8');
-const raw = JSON.parse(JSON.stringify((await import('../src/character/grappleClips.js')).default));
+const clips = JSON.parse(JSON.stringify((await import('../src/character/grappleClips.js')).default));
 const { BONES } = await import('../src/character/rig.js');
+const { steadyLanding, LOOK_DOWN } = await import('../src/character/landing.js');
 let failed = 0;
 const ok = (name, c, extra = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${name}${extra ? ' — ' + extra : ''}`); if (!c) failed++; };
-const K = Number(/LAND_HEAD_TURN = ([\d.]+)/.exec(src)[1]);
-// the same change as character.js makes, on a copy, then measured
-const c = raw.grLand, nb = BONES.length, iH = BONES.findIndex((b) => b.name === 'head'), iN = BONES.findIndex((b) => b.name === 'neck');
-const yawRange = (cl) => { let lo = 1e9, hi = -1e9; const q = new THREE.Quaternion(), e = new THREE.Euler(); for (let f = 0; f < cl.n; f++) { e.setFromQuaternion(q.fromArray(cl.q, (f * nb + iH) * 4), 'YXZ'); lo = Math.min(lo, e.y); hi = Math.max(hi, e.y); } return (hi - lo) * 57.3; };
-const before = yawRange(c), copy = JSON.parse(JSON.stringify(c)), q = new THREE.Quaternion(), e = new THREE.Euler();
-let pitchSame = true;
-for (let f = 0; f < copy.n; f++) for (const b of [iN, iH]) { const o = (f * nb + b) * 4; e.setFromQuaternion(q.fromArray(copy.q, o), 'YXZ'); const x0 = e.x; e.y *= K; q.setFromEuler(e).toArray(copy.q, o); e.setFromQuaternion(q.fromArray(copy.q, o), 'YXZ'); if (Math.abs(e.x - x0) > 1e-4) pitchSame = false; }
-const after = yawRange(copy);
-ok('the landing\'s head turns side to side far less', after < before * 0.3, `${before.toFixed(0)}° → ${after.toFixed(0)}°`);
-ok('its nod stays as it was', pitchSame);
-ok('character.js calms it once, on the landing only', src.includes('const c = MOCAP.grLand') && src.includes('e.y *= LAND_HEAD_TURN') && src.includes('c.steadied = true'));
+const nb = BONES.length, iH = BONES.findIndex((b) => b.name === 'head'), iN = BONES.findIndex((b) => b.name === 'neck');
+function look(c) { // per frame: the face's angle below the level, and how far it turns aside (world, degrees)
+  const out = [], q = new THREE.Quaternion(), w = new THREE.Quaternion(), f3 = new THREE.Vector3();
+  for (let f = 0; f < c.n; f++) {
+    w.identity(); const chain = []; for (let b = iH; b >= 0; b = BONES[b].parent) chain.unshift(b);
+    for (const b of chain) w.multiply(q.fromArray(c.q, (f * nb + b) * 4));
+    f3.set(0, 0, 1).applyQuaternion(w);
+    out.push({ down: Math.asin(-f3.y) * 57.3, aside: Math.atan2(f3.x, f3.z) * 57.3 });
+  }
+  return out;
+}
+const before = look(clips.grLand);
+const fallQ = clips.grFall.q.slice();
+steadyLanding(clips.grLand, BONES);
+const after = look(clips.grLand);
+const e = new THREE.Euler(), q = new THREE.Quaternion();
+let maxYaw = 0;
+for (let f = 0; f < clips.grLand.n; f++) for (const b of [iN, iH]) { e.setFromQuaternion(q.fromArray(clips.grLand.q, (f * nb + b) * 4), 'YXZ'); maxYaw = Math.max(maxYaw, Math.abs(e.y)); }
+ok('the neck and head turn no more from side to side', maxYaw < 1e-3, `${(maxYaw * 57.3).toFixed(2)}°`);
+const low = clips.grLand.p.reduce((m, v, i) => (i % 3 === 1 && v < m.v ? { v, f: (i - 1) / 3 } : m), { v: Infinity, f: 0 }).f;
+ok('at the deepest of the crouch the face is down at the ground', after[low].down > LOOK_DOWN * 57.3 - 3, `${before[low].down.toFixed(0)}° → ${after[low].down.toFixed(0)}° below the level`);
+const steps = (a) => { let j = 0; for (let f = 1; f < a.length; f++) j = Math.max(j, Math.abs(a[f].down - a[f - 1].down)); return j; };
+ok('it moves no more abruptly than the clip did, and lifts back without a jump', steps(after) <= Math.max(steps(before), 8) + 1, `largest step ${steps(before).toFixed(1)}° → ${steps(after).toFixed(1)}°`);
+ok('standing again at the end it looks ahead as before', Math.abs(after[after.length - 1].down - before[before.length - 1].down) < 3);
+ok('the falling pose is left as it is', clips.grFall.q.every((v, i) => v === fallQ[i]));
+const ch = readFileSync(new URL('../src/character/character.js', import.meta.url), 'utf8');
+ok('character.js steadies the landing once, at load', ch.includes('steadyLanding(MOCAP.grLand, BONES);'));
+console.log('  face below the level, every 3rd frame:', after.filter((_, i) => i % 3 === 0).map((a) => a.down.toFixed(0)).join(' '));
 console.log(failed ? `${failed} failed` : 'all passed');
 process.exit(failed ? 1 : 0);

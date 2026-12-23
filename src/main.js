@@ -60,6 +60,7 @@ import { TREASURES } from './treasureList.js';
 import { PAGES } from './saga.js';
 import { compileFor, createModelWarmer, createLightWarmer } from './warm.js';
 import { createPerfHud } from './perfHud.js';
+import { createBench } from './bench.js';
 import { createWeather } from './weather.js';
 import { createAmbience } from './ambience.js';
 import { createFish } from './fish.js';
@@ -170,6 +171,10 @@ addEventListener('orientationchange', () => setTimeout(resize, 250));
 if (window.visualViewport) visualViewport.addEventListener('resize', resize);
 resize();
 post = createPost(renderer, { plain: QUALITY === 'low' });
+// ?bench: the layers' costs measured on the device, one taken away at a time (bench.js)
+let benchPlain = false;
+const bench = createBench({ renderer, scene, post, setPlain(on) { benchPlain = on; }, setHalf(on) { post.setScale(on ? AUTO_RES.k * 0.5 : AUTO_RES.k); } });
+let benchLast = 0; // ms of our own work in the last frame (for ?bench)
 const perfHud = createPerfHud(renderer, post, scene, () => { const q = world.queue.length + (world.job ? 1 : 0); return (q ? q + ' chunks  ' : '') + 'audio ' + sfx.audioState; }); // (?perf: frame time, draws, which layers are on, what is drawn most, where the time goes)
 let dazeAt = -1; // when the last hard landing was (performance.now ms), or -1
 const draw = (now) => {
@@ -183,6 +188,7 @@ const draw = (now) => {
     post.setDaze(u >= 1 ? 0 : u < 0.4 ? 2.5 - 1.5 * (u / 0.4) : 1 - (u - 0.4) / 0.6);
     if (u >= 1) dazeAt = -1;
   }
+  if (benchPlain) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; } // (?bench: without the picture passes)
   post.render(scene, camera, now / 1000, env.light.dusk, env.light.night, env.aurora, env.skyUniforms);
 };
 // shaders built ahead of need: each downloaded model as it arrives, and every kind of tree and rock (see warm.js)
@@ -197,6 +203,7 @@ function autoRes(now) {
   const dtm = AUTO_RES.last ? now - AUTO_RES.last : 16.7;
   AUTO_RES.last = now;
   if (dtm > 1000 || document.hidden) return; // a pause (tab away, a dialog), not slowness
+  if (bench && bench.active) return; // (?bench: the resolution held while it measures)
   AUTO_RES.ms += (Math.min(dtm, 100) - AUTO_RES.ms) * 0.08;
   const s = dtm / 1000;
   const aim = FPS_CAP ? 1000 / FPS_CAP : 16.7; // (with ?fps=30 a 33 ms frame is on time, not slow)
@@ -2537,6 +2544,7 @@ function step(now) {
   requestAnimationFrame(step);
   if (FPS_CAP && now - capLast < 1000 / FPS_CAP - 4) return;
   capLast = now;
+  const frameStart = performance.now();
   if (perfHud) perfHud.frame(now);
   // one frame's trouble never freezes the game: it is shown (a preview build) and the world is still drawn
   try { stepInner(now); } catch (e) {
@@ -2544,6 +2552,7 @@ function step(now) {
     try { draw(now); } catch { /* nothing more to do this frame */ }
   }
   if (perfHud) perfHud.done();
+  if (bench) { bench.frame(now, benchLast, started); benchLast = performance.now() - frameStart; }
 }
 function stepInner(now) {
   const dt = Math.min(0.05, (now - last) / 1000);

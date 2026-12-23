@@ -15,8 +15,7 @@ import { SWIM_Y } from '../physics.js';
 import { store } from '../store.js';
 
 import { SHADOW_ONLY } from '../layers.js';
-/** how much of the hard landing's side-to-side head turning is kept (below) */
-export const LAND_HEAD_TURN = 0.2;
+import { steadyLanding } from './landing.js';
 export const SCALE = 1.35; // model metres → world metres (about 1.7 m with hair)
 export const POSE_KEYS = ['drop', 'back', 'lean', 'twist', 'legL', 'legR', 'kneeL', 'kneeR',
   'armLX', 'armRX', 'armLZ', 'armRZ', 'elbowL', 'elbowR'];
@@ -477,20 +476,8 @@ const RUN_ARM = {
 
 /* ================= mocap walk / run (Mixamo, retargeted by tools/mocap-convert.mjs) ================= */
 Object.assign(MOCAP, CLIPS, DRINK, POSES, GRAPPLE_CLIPS, GRAPPLE_MOVES); // clips keyframed in Blender (tools/roast.blend.py) or solved in node (tools/drink-clip.mjs), and held Mixamo poses (tools/pose-convert.mjs), play like the mocap ones
-// The hard landing (Mixamo's) shakes the head from side to side while crouched, some 30° each way: it read as an odd
-// wobble on our figures. Its neck and head keep only a fifth of that turning (their nod and tilt stay as they were).
-{
-  const c = MOCAP.grLand, nb = BONES.length, iN = BONES.findIndex((b) => b.name === 'neck'), iH = BONES.findIndex((b) => b.name === 'head');
-  if (c && iN >= 0 && iH >= 0 && !c.steadied) {
-    const q = new THREE.Quaternion(), e = new THREE.Euler();
-    for (let f = 0; f < c.n; f++) for (const b of [iN, iH]) {
-      const o = (f * nb + b) * 4;
-      e.setFromQuaternion(q.fromArray(c.q, o), 'YXZ'); e.y *= LAND_HEAD_TURN;
-      q.setFromEuler(e).toArray(c.q, o);
-    }
-    c.steadied = true;
-  }
-}
+// the hard landing: no head shake, the face to the ground while crouched (landing.js)
+steadyLanding(MOCAP.grLand, BONES);
 const NB = BONES.length;
 const _reach = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
 const UPPER_END = BONE.thighL; // bones 1 … 9: spine, neck, head and both arms (rig.js order)
