@@ -156,7 +156,10 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
   float depth = -vWP.y;
   if (depth > -.25) {
     float d = max(depth, 0.);
-    vec3 shallow = mix(diffuseColor.rgb, vec3(.5, .86, .8), .45 * (1. - uUnder * .85)) * mix(vec3(.85, 1., .97), vec3(.92), uUnder); // (from down there: the sand's own colour)
+    // (the turquoise comes in with the water's depth: a hand's depth of water over sand still looks like wet sand, so
+    // sand a wave's trough leaves bare and sand just under the water look the same, with no line between them)
+    float tq = mix(smoothstep(0., 1.4, d), 1., uUnder);
+    vec3 shallow = mix(diffuseColor.rgb, vec3(.5, .86, .8), .45 * tq * (1. - uUnder * .85)) * mix(mix(vec3(1.), vec3(.85, 1., .97), tq), vec3(.92), uUnder); // (from down there: the sand's own colour)
     vec3 floorC = mix(shallow, vec3(.05, .26, .36), smoothstep(.4, 7., d) * (1. - uUnder * .55));
     floorC = mix(floorC, vec3(.02, .1, .2), smoothstep(7., 20., d) * (1. - uUnder * .8)); // (seen from down there, the water between does the darkening: underwater.js)
     // seen from down there: the floor by its depth — clean sand, then coarser sand and rubble, then dark silt in the
@@ -191,7 +194,7 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
       float cs = abs(sin(q.x * 2.1 + sin(q.y * 1.7 + uTime * .6 * sp) * 1.6) + sin(q.y * 2.4 + sin(q.x * 1.9 - uTime * .5) * 1.6));
       caust += pow(1. - smoothstep(0., .28, cs), 3.) * (i == 0 ? .7 : .45);
     }
-    floorC += vec3(.6, .85, .78) * caust * (1. - smoothstep(.2, mix(5., 18., uUnder), d)) * fade * mix(.7, .32, uUnder);
+    floorC += vec3(.6, .85, .78) * caust * (1. - smoothstep(.2, mix(5., 18., uUnder), d)) * mix(smoothstep(.05, .6, d), 1., uUnder) * fade * mix(.7, .32, uUnder); // (none on sand barely under: the light needs some water to bend)
     floorC = mix(floorC, diffuseColor.rgb * vec3(.55, .58, .4), vBog); // a swamp's pools: murky, no clear shallows
     diffuseColor.rgb = mix(diffuseColor.rgb, floorC, smoothstep(-.25, .25, depth));
   }

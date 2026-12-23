@@ -165,6 +165,7 @@ void main(){
     vec2 q1 = wp.xz + vec2(.5, 0.), q2 = wp.xz + vec2(0., .5);
     vSl = vec2(shoalWave(q1, vSeaD, seaDT(q1).y, e1), shoalWave(q2, vSeaD, seaDT(q2).y, e2)) * k - vShoal;
     vSl /= .5;
+    vShoal = max(vShoal, -vSeaD * .5); // (a trough never sinks below the sand: it would leave a patch of the floor bare, edged with a line)
     wp.y += vShoal;
   }
   vWorld = wp.xyz; vAmp = a;
@@ -258,7 +259,10 @@ export function patchWater(fs) {
   // from clear to mirror in a line (the shallows' crests showed as bands with hard edges)
   vec3 nA = normalize(vec3(n.x * .4, 1., n.z * .4));
   float fresA = .05 + .95 * pow(1. - max(dot(nA, v), 0.), 4.);
-  gl_FragColor = vec4(c, mix(mix(.4, .95, fresA), .92, fo * .85));`);
+  // and thin water is clear: where the sheet of water over the sand is only a few centimetres it fades out, so the water
+  // meets the sand softly instead of in a hard line where the two surfaces cross
+  float thick = dF > -1.9 ? dF + vWorld.y : 9.;
+  gl_FragColor = vec4(c, mix(mix(.4, .95, fresA), .92, fo * .85) * smoothstep(-.02, .35, thick));`);
 }
 /** the shaders as the water uses them (tools/lens-glsl-check.mjs builds them) */
 export const OCEAN_SHADERS = { vert: OCEAN_VERT, patchWater };
