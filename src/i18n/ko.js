@@ -96,10 +96,10 @@ export default {
   'Progress lost by clearing the browser, a network fault or a game update cannot be guaranteed.': '브라우저 기록 삭제, 네트워크 오류, 업데이트로 사라진 진행은 보장하기 어려워요.',
   'You can ask the developer to delete your account and its data at any time.': '언제든 개발자에게 계정과 데이터 삭제를 요청할 수 있어요.',
   'Unfold the map': '지도 펼치기',
-  'Hide Ride, Emote and Make': '탈것·감정표현·만들기 접기',
-  'Show Ride, Emote and Make': '탈것·감정표현·만들기 펼치기',
   'Ride': '탈것',
   'Emote': '감정표현',
+  // the wheel and its tray (wheel.js), emoji and the newer moves
+  'Menu': '메뉴', 'Emoji': '이모지', 'Moves': '모션', 'To a camp': '캠프로 이동', 'Put out': '불 끄기', 'Grill fish': '생선 굽기', 'Ready to set up': '설치 가능', 'Dance': '춤추기', 'Bow': '꾸벅', 'Shrug': '으쓱', 'Shy': '부끄', 'Stretch': '기지개', 'Echo': '메아리', 'Smile': '웃음', 'Laughing': '빵 터짐', 'Love it': '너무 좋아', 'Wow': '우와', 'Sad': '슬픔', 'Angry': '화남', 'Good': '좋아요', 'Hi': '안녕', 'Heart': '하트', 'Hooray': '축하', 'What?': '뭐지?', 'Zzz': '졸려',
   'Wave': '손 흔들기',
   'Cheer': '환호',
   'Sit': '앉기',

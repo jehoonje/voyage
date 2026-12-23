@@ -276,3 +276,5 @@ Nothing was copied; these are the published methods the shaders follow.
 
 ## Sea foam pattern (our own)
 - `textures/sea/foam.png`: drawn by `tools/foam-texture.py` for this game (a tileable froth of bubble walls, small bubbles and thick patches). No outside source.
+- Emotes in `src/character/emoteClips.js` (dance, bow, shrug, shy, stretch) — animations from **Mixamo** (Adobe),
+  retargeted to the hiker. Used under Mixamo's terms: royalty-free in a game; the source files are not in the repo.

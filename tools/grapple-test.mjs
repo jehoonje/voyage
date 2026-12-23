@@ -164,7 +164,7 @@ const charSrc = readFileSync(new URL('../src/character/character.js', import.met
 ok('the chest turns toward the rope so the hands stay on it', /if \(ovLast === 'grHang' && typeof p\.ropeYaw === 'number'\)/.test(charSrc));
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 ok('the line is drawn after the body is posed this frame (not from where the hand was a frame ago)', main.indexOf('grapple.render();') > main.indexOf('hero.animate(dt, P, hs') && /hands: \(top, low\) => \{[^\n]*hero\.point\('handR', FIST, top\)/.test(main));
-ok('a round button of its own after Run (its place over Jump: tools/buttons-test.mjs)', /<button id="runBtn"[^\n]*\n\s*<button id="hookBtn" class="hud act-btn"/.test(html));
+ok('a round button of its own after Run (its place over Jump: tools/buttons-test.mjs)', /<button id="runBtn"[^\n]*\n\s*<button id="hookBtn" class="hud act-btn whl"/.test(html));
 ok('its button shows only while it is worn, on foot (or on the wing from Lv.20, to let go of it)', /const hide = !\(dropMode \|\| \(grapple\.unlocked && grappleOk\(onFoot\)\)\);/.test(main) && /canUse: \(\) => wornNow\(\) && grappleOwned\(\)/.test(main));
 ok('gear anyone can make from Lv.10 (the team always has one), worn and taken off with a double tap in the bag', /const grappleOwned = \(\) => madeGrapple\(\) \|\| \(!NET_LOCAL \? store\.mode === 'account' && isAdmin\(store\.uid\)/.test(main) && /if \(id === 'grapple'\) \{ wearGrapple\(!wornNow\(\)\);/.test(main) && /const hook = grappleOwned\(\) \? \[\{ id: 'grapple'/.test(main));
 ok('made at the workbench, it goes straight on', /if \(id === 'grapple' && !wornNow\(\)\) wearGrapple\(true\);/.test(main));

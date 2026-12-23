@@ -136,14 +136,10 @@ body.touring #toast{top:56%}
 #knob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(255,255,255,.42);border:2px solid rgba(255,255,255,.6)}
 .act-btn{width:var(--jump);height:var(--jump);border-radius:50%;border:2px solid rgba(255,255,255,.42);background:rgba(255,255,255,.14);color:#fff;
   font-size:14px;font-weight:700;cursor:pointer;text-shadow:0 1px 2px rgba(0,0,0,.45);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);padding:0;line-height:1.1}
-.act-btn.sm{width:var(--small);height:var(--small);font-size:12px}
 .act-btn:active,.act-btn.on,.act-btn[aria-expanded="true"]{background:rgba(242,181,79,.5);border-color:var(--amber)}
 #jumpBtn{right:calc(18px + var(--sr));bottom:calc(22px + var(--sb))}
 #runBtn,#lightBtn,#diveDown{right:calc(100px + var(--sr));bottom:calc(16px + var(--sb));width:58px;height:58px;font-size:13px}
-#campBtn{right:calc(27px + var(--sr));bottom:calc(104px + var(--sb))}
-#emoteBtn{right:calc(27px + var(--sr));bottom:calc(166px + var(--sb))}
-#rideBtn{right:calc(27px + var(--sr));bottom:calc(228px + var(--sb))}
-body.busy #joy,body.busy #runBtn,body.busy #jumpBtn,body.busy #campBtn,body.busy #rideBtn,body.busy #emoteBtn,body.aboard #emoteBtn{opacity:.22;pointer-events:none}
+body.busy #joy,body.busy #runBtn,body.busy #jumpBtn,body.busy #wheelBtn{opacity:.22;pointer-events:none}
 /* the one thing you can do right here */
 #ctxBtn{left:50%;transform:translateX(-50%);bottom:calc(128px + var(--sb));height:50px;padding:0 26px;border-radius:25px;max-width:min(70vw,320px);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid rgba(255,225,170,.6);
@@ -157,17 +153,13 @@ body.fight #ctxBtn{animation:none}
 /* menus open to the left of their button */
 .menu{display:grid;gap:5px;padding:6px;border-radius:16px;background:var(--glass-3);border:1px solid var(--line);
   backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 10px 30px rgba(0,0,0,.3);max-height:calc(100vh - 260px);overflow-y:auto}
-#campMenu{right:calc(92px + var(--sr));bottom:calc(98px + var(--sb));z-index:24}
-body:has(.menu:not([hidden])) #ctxBtn{opacity:0;pointer-events:none}
-#emoteMenu{right:calc(92px + var(--sr));bottom:calc(160px + var(--sb));z-index:24}
-#rideMenu{right:calc(92px + var(--sr));bottom:calc(222px + var(--sb));z-index:24}
+body:has(.menu:not(.tray):not([hidden])) #ctxBtn{opacity:0;pointer-events:none}
 .mi{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:168px;max-width:min(240px,calc(100vw - 130px));min-height:48px;padding:8px 14px;
   border:0;border-radius:11px;background:rgba(255,255,255,.06);text-align:left;cursor:pointer;justify-content:center}
 .mi b{font-family:var(--display);font-size:15px;line-height:1.25}
 .mi small{font-size:12px;line-height:1.35;color:var(--ink-2)}
 .mi:active{background:rgba(242,181,79,.3)}
 .mi:disabled{opacity:.42;cursor:default}
-#emoteMenu .mi{flex-direction:row;align-items:center;justify-content:space-between;gap:12px;min-width:130px}
 
 /* the work gauge and the fishing meter sit above the action button */
 #work{left:50%;transform:translateX(-50%);bottom:calc(188px + var(--sb));width:min(270px,calc(100vw - 48px));box-sizing:border-box;z-index:26;
@@ -462,7 +454,6 @@ body.tour-finale #legend,body.tour-finale #map .mbtns,body.tour-finale #closeMap
   :root{--jump:64px;--small:48px}
   .ob-main b{font-size:19px}
   #runBtn,#lightBtn,#diveDown{width:54px;height:54px;right:calc(90px + var(--sr))}
-  #campBtn,#emoteBtn,#rideBtn{right:calc(26px + var(--sr))}
 }
 /* a phone on its side: everything a step lower and smaller, the right column in two */
 @media (max-height:500px){
@@ -474,11 +465,6 @@ body.tour-finale #legend,body.tour-finale #map .mbtns,body.tour-finale #closeMap
   body.touring::before{height:150px}
   #jumpBtn{bottom:calc(14px + var(--sb))}
   #runBtn,#lightBtn,#diveDown{bottom:calc(10px + var(--sb));width:50px;height:50px;right:calc(86px + var(--sr))}
-  #campBtn{bottom:calc(86px + var(--sb))}
-  #emoteBtn{bottom:calc(86px + var(--sb));right:calc(84px + var(--sr))}
-  #rideBtn{bottom:calc(86px + var(--sb));right:calc(140px + var(--sr))}
-  #campMenu,#emoteMenu,#rideMenu{bottom:calc(142px + var(--sb));right:calc(20px + var(--sr))}
-  .menu{max-height:calc(100vh - 160px)}
   #ctxBtn{bottom:calc(20px + var(--sb));height:44px}
   #work,#fishMeter{bottom:calc(74px + var(--sb))}
   #pickup{bottom:calc(76px + var(--sb))}
@@ -623,11 +609,8 @@ body.touring #toast{top:58%}
 #knob{background:rgba(255,255,255,.8);border:0}
 .act-btn{border:2px solid rgba(255,255,255,.8);background:rgba(10,10,10,.45);font-family:var(--display);font-size:15px;text-shadow:none;
   backdrop-filter:none;-webkit-backdrop-filter:none}
-.act-btn.sm{width:58px;height:46px;border-radius:0;font-size:14px}
 #campBtn{border-color:var(--amber);color:var(--amber)}
 .act-btn:active,.act-btn.on{background:rgba(242,181,60,.3);border-color:var(--amber)}
-.act-btn.sm[aria-expanded="true"]{background:var(--amber);border-color:var(--amber);color:#0a0a0a}
-#campBtn,#emoteBtn,#rideBtn{right:calc(24px + var(--sr))}
 #ctxBtn{bottom:calc(184px + var(--sb));height:auto;min-height:52px;max-width:calc(100vw - 196px);padding:8px 18px;white-space:normal;line-height:1.15;text-align:center;border-radius:2px;border:3px solid var(--amber);background:rgba(10,10,10,.62);color:var(--amber);
   font-family:var(--display);font-size:18px;box-shadow:0 4px 14px rgba(0,0,0,.3)}
 #ctxBtn.bite{background:var(--amber);border-color:#0a0a0a;color:#0a0a0a;font-family:var(--num);font-size:30px;letter-spacing:.04em;
@@ -641,36 +624,6 @@ body.fight #ctxBtn{background:rgba(10,10,10,.7)}
 .mi:hover,.mi:focus-visible{border-left-color:var(--amber)}
 .mi:active{background:rgba(242,181,60,.24)}
 .mi b{font-family:var(--display);font-size:16px}
-
-/* ---------- Make: a wheel over a dimmed world ---------- */
-#campMenu{left:0!important;top:0;right:0!important;bottom:0!important;z-index:24;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;
-  padding:calc(20px + var(--st)) 12px calc(20px + var(--sb));border:0;border-radius:0;max-height:none;overflow:hidden;box-shadow:none;
-  background:rgba(10,10,10,.6);backdrop-filter:blur(3px) grayscale(.7);-webkit-backdrop-filter:blur(3px) grayscale(.7);animation:wh-in .2s ease-out}
-@keyframes wh-in{from{opacity:0}to{opacity:1}}
-.wh-head{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}
-.wh-head b{width:100%;text-align:center;font-family:var(--display);font-weight:400;font-size:30px;text-shadow:var(--ol)}
-.wh-head span{padding:5px 10px;background:rgba(10,10,10,.8);font-size:12px;font-weight:700}
-.wh-head i{font:normal 400 16px var(--num);color:var(--amber);margin-left:4px}
-.wh-ring{position:relative;flex:none;width:348px;height:348px}
-.wh-ring::before{content:"";position:absolute;inset:44px;border-radius:50%;border:2px dashed rgba(255,255,255,.22);background:rgba(10,10,10,.55)}
-#campMenu .mi{position:absolute;left:50%;top:50%;width:94px;height:auto;min-width:0;max-width:none;min-height:0;padding:0;box-sizing:border-box;background:none!important;border:0!important;
-  transform:translate(calc(-50% + var(--x)),calc(-50% + var(--y)));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
-  border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(10,10,10,.88);text-align:center;color:#fff;transition:background .12s}
-#campMenu .mi svg{width:58px;height:58px;padding:15px;box-sizing:border-box;border-radius:50%;border:2px solid rgba(255,255,255,.45);background:rgba(10,10,10,.9);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
-#campMenu .mi b{font-size:12px;line-height:1.15;max-height:2.35em;overflow:hidden;text-shadow:var(--ol)}
-#campMenu .mi small{display:none}
-#campMenu .mi.on svg{background:var(--amber);border-color:#0a0a0a;color:#0a0a0a}
-#campMenu .mi.on b{color:var(--amber)}
-#campMenu .mi:disabled{opacity:1;color:#8a8a8a}
-#campMenu .mi:disabled svg{border-style:dashed}
-#campMenu .mi:disabled.on svg{background:#3a3a3a;color:#bdbdbd;border-color:#bdbdbd}
-#campMenu .mi:disabled.on b{color:#bdbdbd}
-.wh-info{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:150px;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
-.wh-info b{font-family:var(--display);font-weight:400;font-size:17px;line-height:1.15;color:var(--amber)}
-.wh-info small{font-size:11.5px;line-height:1.4;color:#dcdcdc}
-.wh-info.off b{color:#9a9a9a}
-.wh-info.off small{color:#ff8f7d}
-@media (max-width:360px){.wh-ring{transform:scale(.9)}}
 
 /* ---------- the work gauge ---------- */
 #work{bottom:calc(292px + var(--sb));width:min(300px,calc(100vw - 32px));border-radius:0;border:0;border-top:3px solid var(--amber);background:rgba(10,10,10,.82);backdrop-filter:none;-webkit-backdrop-filter:none}
@@ -887,14 +840,12 @@ body.tour-done #view{filter:brightness(.78) saturate(.75)}
   #work{bottom:calc(74px + var(--sb))}
   #fishMeter .fm-row:first-child,#fishMeter .fm-row:nth-child(2){top:calc(var(--edge) + 120px + var(--st))}
   #fishMeter p{top:calc(var(--edge) + 150px + var(--st))}
-  .wh-ring{transform:scale(.72);margin:-48px 0}
   .card h1{font-size:clamp(56px,12vw,84px)}
 }
 /* a sheet or the wheel up: the HUD underneath steps back */
 @media (max-width:699px){body:has(.sheet:not([hidden])) :is(#stats,#place,#leftStack,#bagBtn,#joy,#compass){visibility:hidden}.sheet{background:rgba(10,10,10,.97)}}
 /* a narrow map: the online pill stays small so the title and the stat keep their room */
 @media (max-width:699px){#mapRight{gap:8px}#mapOnline{height:30px;padding:0 9px 0 8px;gap:6px;font-size:9.5px}#mapOnline b{font-size:13px}}
-body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#compass,#place,#stats,#leftStack,#bagBtn,#names,#toast){visibility:hidden}
 /* optical alignment: the big title's first letter sits on the same left edge as the bar, tip and buttons */
 .card h1{text-indent:-.035em}
 .badge{bottom:1px;right:3px}
@@ -913,14 +864,8 @@ body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#compass,#place,#sta
    jump and run on the bottom row, Make · Emote · Ride in a row above them, their menus above that;
    the action button in the middle, never wider than the gap between the stick and the block */
 @media (max-height:500px){
-  .act-btn.sm{width:56px;height:40px;font-size:13px}
   #jumpBtn{right:calc(14px + var(--sr));bottom:calc(12px + var(--sb));width:62px;height:62px}
   #runBtn,#lightBtn,#diveDown{right:calc(86px + var(--sr));bottom:calc(10px + var(--sb));width:52px;height:52px}
-  #campBtn{right:calc(14px + var(--sr));bottom:calc(84px + var(--sb))}
-  #emoteBtn{right:calc(76px + var(--sr));bottom:calc(84px + var(--sb))}
-  #rideBtn{right:calc(138px + var(--sr));bottom:calc(84px + var(--sb))}
-  #emoteMenu,#rideMenu{right:calc(14px + var(--sr));bottom:calc(132px + var(--sb));max-height:calc(100vh - 150px)}
-  #emoteMenu{grid-template-columns:1fr 1fr} /* (six of them: two by two on a phone held sideways) */
   #ctxBtn{bottom:calc(14px + var(--sb));min-height:44px;max-width:min(300px,calc(100vw - 420px));font-size:16px}
   #work{bottom:calc(70px + var(--sb));width:min(300px,calc(100vw - 440px))}
   #place{top:calc(var(--edge) + 122px + var(--st))}
@@ -942,23 +887,16 @@ body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#compass,#place,#sta
 @keyframes ask-up{from{opacity:0;transform:translateY(12px)}}
 .cr-name.locked input{opacity:.55;cursor:not-allowed}
 
-/* ---------- the right-hand buttons: Ride · Emote · Make as one plain strip, Run and Jump as thin rings ----------
-   (each tile is its own button, so menus, focus and the tour still find them; they simply touch, with a hairline
-   between them, an icon over the word) */
+/* ---------- the right-hand buttons: thin rings (the wheel's four are at the end of this file) ---------- */
 .act-btn{border:1.5px solid rgba(255,255,255,.7);background:rgba(10,10,10,.4)}
-.act-btn.sm{width:60px;height:56px;border:0;border-radius:0;background:rgba(10,10,10,.6);color:#fff;font-size:11px;line-height:1;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:0}
-.act-btn.sm::before{content:"";width:20px;height:20px;background:currentColor;-webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat}
 #rideBtn{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='18' r='2.5'/%3E%3Ccircle cx='18' cy='18' r='2.5'/%3E%3Cpath d='M8.5 18h7M15 18L12 5h3'/%3E%3C/svg%3E")}
-#emoteBtn{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M8.5 14.5c1 1.3 2.2 2 3.5 2s2.5-.7 3.5-2M9 9.5v.5M15 9.5v.5'/%3E%3C/svg%3E");border-top:1px solid rgba(255,255,255,.15)}
-#campBtn{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M14.5 6.5l3 3M4 20l9.5-9.5M13 4l7 7-2.5 2.5-7-7z'/%3E%3C/svg%3E");border-top:1px solid rgba(255,255,255,.15);color:var(--amber)}
-.act-btn.sm:active,.act-btn.sm.on{background:rgba(242,181,60,.3)}
-.act-btn.sm[aria-expanded="true"]{background:var(--amber);color:#0a0a0a}
+#emoteBtn{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M8.5 14.5c1 1.3 2.2 2 3.5 2s2.5-.7 3.5-2M9 9.5v.5M15 9.5v.5'/%3E%3C/svg%3E")}
+#campBtn{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M14.5 6.5l3 3M4 20l9.5-9.5M13 4l7 7-2.5 2.5-7-7z'/%3E%3C/svg%3E");color:var(--amber)}
 #runBtn,#lightBtn,#diveDown{width:58px;height:58px;font-size:14px}
 /* the grapple: Run's own size, over Jump as Run is beside it — Run's place mirrored about the slant through Jump, so
    the two sit the same way round it on every screen and at every interface size (each is pinned by its corner:
    right = Jump's right − (Jump's bottom − Run's), bottom = Jump's bottom + (Run's right − Jump's); its places are
-   beside Jump's and Run's below, tools/buttons-test.mjs checks them). The strip's handle sits over it (--lift).
+   beside Jump's and Run's below, tools/buttons-test.mjs checks them).
    It takes a touch a little outside its ring, and glows and swells once when a tree comes in reach */
 #hookBtn{position:fixed;display:grid;place-items:center;padding:0;border-radius:50%;width:58px;height:58px;touch-action:none}
 #hookBtn::after{content:"";position:absolute;inset:-9px;border-radius:50%} /* (the wider place to touch) */
@@ -981,32 +919,16 @@ body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#compass,#place,#sta
 @keyframes daze{0%{opacity:1}6%{opacity:.95}14%{opacity:1}40%{opacity:.7}100%{opacity:0}} /* (the soft view itself is drawn in the game's last pass: post.js uDaze) */
 @media (prefers-reduced-motion:reduce){#daze.on{animation-duration:var(--daze,5s);animation-timing-function:linear}}
 #jumpBtn{width:76px;height:76px;font-size:16px}
-/* how far the strip (Make · Emote · Ride · Travel and its handle) stands up to leave the grapple its place over Jump:
-   not at all until you wear one (main.js sets hook-on; it stays put while the button itself comes and goes) */
-body{--lift:0px}
-body.hook-on{--lift:66px}
 @media (min-height:501px){
   #jumpBtn{right:calc(18px + var(--sr));bottom:calc(50px + var(--sb))}
   #runBtn,#lightBtn,#diveDown{right:calc(104px + var(--sr));bottom:calc(40px + var(--sb))}
   #hookBtn{right:calc(8px + var(--sr));bottom:calc(136px + var(--sb))}
-  #campBtn,#emoteBtn,#rideBtn{right:calc(16px + var(--sr))}
-  #campBtn{bottom:calc(140px + var(--lift) + var(--sb))}
-  #emoteBtn{bottom:calc(196px + var(--lift) + var(--sb))}
-  #rideBtn{bottom:calc(252px + var(--lift) + var(--sb))}
-  #emoteMenu{right:calc(88px + var(--sr));bottom:calc(196px + var(--lift) + var(--sb))}
-  #rideMenu{right:calc(88px + var(--sr));bottom:calc(252px + var(--lift) + var(--sb))}
 }
 /* on its side the strip lies down: three tiles in a row above Jump and Run */
 @media (max-height:500px){
-  .act-btn.sm{width:56px;height:46px;gap:3px}
-  .act-btn.sm::before{width:18px;height:18px}
   #jumpBtn{width:62px;height:62px}
   #runBtn,#lightBtn,#diveDown,#hookBtn{width:52px;height:52px}
   #hookBtn{right:calc(12px + var(--sr));bottom:calc(84px + var(--sb))}
-  #campBtn{right:calc(14px + var(--sr))}
-  #emoteBtn{right:calc(70px + var(--sr));border-top:0;border-right:1px solid rgba(255,255,255,.15)}
-  #rideBtn{right:calc(126px + var(--sr));border-right:1px solid rgba(255,255,255,.15)}
-  #campBtn{border-top:0}
 }
 
 /* ---------- centre notices sit between the top HUD and the explorer's head, never over the explorer ---------- */
@@ -1030,30 +952,6 @@ body.hook-on{--lift:66px}
 body.radar-min :is(#radar,#radarFold,#xpwrap){display:none}
 body.radar-min #radarMini{display:flex}
 
-/* ---------- folding Ride · Emote · Make: a plain handle on top of the strip ---------- */
-#actFold{position:fixed;width:60px;height:26px;padding:0;border:0;background:rgba(10,10,10,.75);display:flex;align-items:center;justify-content:center;gap:4px;cursor:pointer}
-#actFold i{width:7px;height:7px;border-right:2px solid #fff;border-bottom:2px solid #fff;transform:translateY(-2px) rotate(45deg)}
-#actFold span{display:none;gap:3px}
-#actFold b{width:4px;height:4px;border-radius:2px;background:#fff}
-#actFold b:last-child{background:var(--amber)}
-body.acts-min #actFold{height:32px;background:rgba(10,10,10,.6)}
-body.acts-min #actFold i{transform:translateY(2px) rotate(-135deg)}
-body.acts-min #actFold span{display:flex}
-body.acts-min:not(.touring) :is(#campBtn,#rideBtn,#emoteBtn){display:none}
-body.touring #actFold,body.touring #radarFold{display:none}
-body.busy #actFold{opacity:.22;pointer-events:none}
-@media (min-height:501px){
-  #actFold{right:calc(16px + var(--sr));bottom:calc(308px + var(--lift) + var(--sb))}
-  body.acts-min #actFold{bottom:calc(140px + var(--lift) + var(--sb))}
-}
-@media (max-height:500px){
-  #actFold{right:calc(182px + var(--sr));bottom:calc(84px + var(--sb));width:26px;height:46px}
-  #actFold i{transform:translateX(-2px) rotate(-45deg)}
-  body.acts-min #actFold{right:calc(14px + var(--sr));width:40px;height:46px;flex-direction:column}
-  body.acts-min #actFold i{transform:translateX(2px) rotate(135deg)}
-}
-body:has(#campMenu:not([hidden])) :is(#actFold,#radarFold){visibility:hidden}
-@media (max-width:699px){body:has(.sheet:not([hidden])) #actFold{visibility:hidden}}
 @media (max-height:500px){#toast{top:33%}}
 
 /* ---------- calling a ride: a small chip by the buttons instead of a box in the middle of the screen ---------- */
@@ -1063,10 +961,9 @@ body:has(#campMenu:not([hidden])) :is(#actFold,#radarFold){visibility:hidden}
 #work.mini .wk-bar{grid-column:1;height:4px}
 #work.mini #workStop{grid-column:2;grid-row:1 / span 2;height:30px;padding:0 9px;font-size:11px;border-width:1.5px}
 @media (min-height:501px){
-  #work.mini{right:calc(88px + var(--sr));bottom:calc(254px + var(--sb))}
-  body.acts-min #work.mini{bottom:calc(140px + var(--sb))}
+  #work.mini{right:calc(16px + var(--sr));bottom:calc(246px + var(--sb))}
 }
-@media (max-height:500px){#work.mini{right:calc(14px + var(--sr));bottom:calc(140px + var(--sb));width:200px}}
+@media (max-height:500px){#work.mini{right:calc(14px + var(--sr));bottom:calc(144px + var(--sb));width:200px}}
 
 /* ---------- settings: a gear beside the clock, a small panel beneath it ---------- */
 #clockRow{display:flex;align-items:center;gap:4px}
@@ -1226,7 +1123,7 @@ body.toast-off:not(.touring) #toast{display:none!important}
 #ctxAlt{left:50%;transform:translateX(-50%);bottom:calc(184px + 52px + 10px + var(--sb));height:32px;padding:0 14px;border:2px solid rgba(255,255,255,.75);
   border-radius:2px;background:rgba(10,10,10,.6);color:#fff;font-family:var(--display);font-size:14px;cursor:pointer;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,.3)}
 #ctxAlt:active{background:rgba(255,255,255,.18)}
-body:has(.menu:not([hidden])) #ctxAlt{opacity:0;pointer-events:none}
+body:has(.menu:not(.tray):not([hidden])) #ctxAlt{opacity:0;pointer-events:none}
 @media (max-height:500px){#ctxAlt{bottom:calc(14px + 44px + 8px + var(--sb));height:28px;font-size:13px}}
 @media (max-width:699px){body:has(.sheet:not([hidden])) #ctxAlt{visibility:hidden}}
 
@@ -1252,8 +1149,7 @@ body:not(.start-in) #langPick{opacity:0;pointer-events:none}
 body:not(.start-in) :is(#start,#tourIntro) .card, body:not(.start-in) :is(#start,#tourIntro)::before, body:not(.start-in) #langPick{transition:none}
 @media (prefers-reduced-motion:reduce){:is(#start,#tourIntro) .card{transform:none!important}}
 
-/* the Make menu's materials say where they come from when tapped: the words rise and fade */
-.wh-head [data-res]{cursor:pointer;border-bottom:1px dotted rgba(255,255,255,.35)}
+/* the materials in the Make tray's head say where they come from when tapped: the words rise and fade */
 .res-tip{position:fixed;z-index:60;transform:translate(-50%,-100%);pointer-events:none;white-space:nowrap;
   font:600 13px/1.2 var(--ui,system-ui);color:#fff;background:rgba(14,18,20,.82);padding:6px 10px;border-radius:6px;
   max-width:min(80vw,320px);white-space:normal;text-align:center;animation:resTip 2.4s ease-out forwards}
@@ -1273,20 +1169,7 @@ body.toast-side #toast .t{font-size:clamp(16px,4.4vw,20px)}
 body.toast-side #toast .x{font-size:11.5px}
 
 /* Travel: a tile over Ride once you have a tent; its menu holds the places you can go (for now, your tent) */
-#travelBtn{display:none;--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 2 20h20z'/%3E%3Cpath d='M12 4v16M9 20l3-6 3 6'/%3E%3C/svg%3E");border-bottom:1px solid rgba(255,255,255,.15)}
-body.can-travel:not(.acts-min):not(.touring) #travelBtn{display:flex}
-#travelMenu{z-index:24}
-@media (min-height:501px){
-  #travelBtn{right:calc(16px + var(--sr));bottom:calc(308px + var(--lift) + var(--sb))}
-  body.can-travel:not(.acts-min) #actFold{bottom:calc(364px + var(--lift) + var(--sb))}
-  #travelMenu{right:calc(88px + var(--sr));bottom:calc(308px + var(--lift) + var(--sb))}
-}
-@media (max-height:500px){
-  #travelBtn{right:calc(182px + var(--sr));bottom:calc(84px + var(--sb));border-bottom:0;border-right:1px solid rgba(255,255,255,.15)} /* in the row, not floating up top */
-  body.can-travel:not(.acts-min) #actFold{right:calc(238px + var(--sr))}
-  #travelMenu{right:calc(20px + var(--sr));bottom:calc(142px + var(--sb))}
-}
-body.busy #travelBtn{opacity:.22;pointer-events:none}
+#travelBtn{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 2 20h20z'/%3E%3Cpath d='M12 4v16M9 20l3-6 3 6'/%3E%3C/svg%3E")}
 
 /* the explorer's compass, taken out of the bag (compassView.js): held up at the bottom of the screen */
 #compassView{--cv:min(230px,52vmin);position:fixed;left:50%;bottom:calc(10px + var(--sb));width:var(--cv);height:var(--cv);z-index:24;pointer-events:none;
@@ -1337,7 +1220,7 @@ body.diving #runBtn{visibility:hidden} /* (no running under water: Down takes it
 @keyframes hurt-flash{0%{opacity:1}100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){#hurt.on{animation-duration:.01s}}
 
-body.scoped :is(#leftStack,#stats,.act-btn,#ctxBtn,#ctxAlt,#joy,#bagBtn,#radioBtn,#radioNow,#mapBtn,#place,#names,#actFold,#compassView,#tour){visibility:hidden!important}
+body.scoped :is(#leftStack,#stats,.act-btn,#ctxBtn,#ctxAlt,#joy,#bagBtn,#radioBtn,#radioNow,#mapBtn,#place,#names,#tray,#compassView,#tour){visibility:hidden!important}
 body.scoped.diving #leftStack{z-index:31} /* aiming under water: your breath (and health) still in sight, over the scope */
 body.scoped.diving #leftStack :is(#breath,#hp){visibility:visible!important}
 #scope{position:fixed;inset:0;z-index:30;--r:min(43vw,43vh);pointer-events:none}
@@ -1454,8 +1337,9 @@ body.touring #radioNow{display:none!important}
 #ctxBtn{min-height:44px;padding:6px 15px;font-size:15px;border-width:2.5px}
 #ctxBtn.bite{font-size:26px}
 @media (min-height:501px){
-  #ctxBtn{bottom:auto;top:calc(100% - 172px - var(--sb))}   /* the folded handle: 32 px tall, 140 px up */
-  #ctxAlt{bottom:calc(180px + var(--sb));height:30px;font-size:13px}
+  #ctxBtn{bottom:calc(183px + var(--sb))}   /* above the wheel button (its top: 173 px up), however long the words */
+  #ctxAlt{bottom:calc(241px + var(--sb));height:30px;font-size:13px}
+  #pickup{bottom:calc(246px + var(--sb))}
 }
 @media (max-height:500px){
   #ctxBtn{bottom:auto;top:calc(100% - 130px - var(--sb));min-height:38px;padding:5px 13px;font-size:14px} /* the folded handle: 46 px tall, 84 px up */
@@ -1539,7 +1423,7 @@ body.cinema-fade .hud,body.cinema-fade #gameTip{transition:opacity .6s ease!impo
 #trade .tr-go.on{background:none;color:var(--amber)}
 #trade .tr-go:disabled{opacity:.6}
 @media (max-height:500px){#trade{gap:6px;padding:9px 12px 10px}#trade .tr-bag{max-height:76px}#trade .tr-title{font-size:18px}}
-body.trading :is(.act-btn,#ctxBtn,#ctxAlt,#joy,#actFold){visibility:hidden}
+body.trading :is(.act-btn,#ctxBtn,#ctxAlt,#joy,#tray){visibility:hidden}
 
 /* ---------- hand-drip coffee (coffee.js) ---------- */
 #coffee{position:fixed;inset:0;z-index:44;background:#0d0a0c;opacity:0;transition:opacity .55s ease;-webkit-user-select:none;user-select:none}
@@ -1591,7 +1475,7 @@ body.trading :is(.act-btn,#ctxBtn,#ctxAlt,#joy,#actFold){visibility:hidden}
 #coffee .cf-eff{font-size:12.5px;color:rgba(255,255,255,.75)}
 #coffee .cf-drink{margin-top:4px;min-height:48px;padding:0 26px;border:2px solid var(--amber);background:var(--amber);color:#0a0a0a;font:400 19px/1 var(--display);cursor:pointer}
 @media (max-height:520px){#coffee .cf-done{gap:4px;padding-top:calc(10px + var(--st))}#coffee .cf-stars{font-size:26px}#coffee .cf-taste{font-size:16px}#coffee .cf-chart{width:min(210px,40vw)}#coffee .cf-drink{min-height:42px}#coffee .cf-head{padding-top:calc(8px + var(--st))}#coffee .cf-title{font-size:18px}#coffee .cf-hint{min-height:0}#coffee .cf-foot{padding:6px 10px 8px}#coffee .cf-act{min-height:40px}#coffee .cf-tools button{min-height:38px}}
-body.brewing :is(.act-btn,#ctxBtn,#ctxAlt,#joy,#actFold,#radioNow){visibility:hidden}
+body.brewing :is(.act-btn,#ctxBtn,#ctxAlt,#joy,#tray,#radioNow){visibility:hidden}
 
 /* building an igloo: the snowfield fills the screen, the words and buttons sit over it (igloo.js) */
 #igloo{position:fixed;inset:0;z-index:44;background:#dde4ec;opacity:0;transition:opacity .55s ease;-webkit-user-select:none;user-select:none}
@@ -1644,7 +1528,7 @@ body.brewing :is(.act-btn,#ctxBtn,#ctxAlt,#joy,#actFold,#radioNow){visibility:hi
 #igloo .ig-x{position:absolute;right:calc(10px + var(--sr));top:calc(10px + var(--st));width:40px;height:40px;z-index:2;color:#fff;border-color:#fff;background:rgba(16,28,44,.3)}
 @media (max-height:520px){#igloo .ig-head{padding-top:calc(8px + var(--st));padding-bottom:18px}#igloo .ig-title{font-size:18px}#igloo .ig-foot{padding-top:12px;padding-bottom:calc(8px + var(--sb))}#igloo .ig-turn,#igloo .ig-reset,#igloo .ig-done{min-height:40px;height:40px}}
 @media (prefers-reduced-motion:reduce){#igloo{transition:none}}
-body.igloo-on :is(.act-btn,#ctxBtn,#ctxAlt,#joy,#actFold,#radioNow){visibility:hidden}
+body.igloo-on :is(.act-btn,#ctxBtn,#ctxAlt,#joy,#tray,#radioNow){visibility:hidden}
 /* a home's sheet from the Make wheel: what you can build, and taking one down */
 #homeMenu{position:fixed;left:50%;bottom:calc(92px + var(--sb));transform:translateX(-50%);width:min(340px,calc(100vw - 24px));z-index:31}
 #homeMenu .hm-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:2px 4px 6px}
@@ -1659,56 +1543,8 @@ body.igloo-on :is(.act-btn,#ctxBtn,#ctxAlt,#joy,#actFold,#radioNow){visibility:h
 body.decor .hud:not(#toast){visibility:hidden!important;pointer-events:none!important}
 body.decor #gameTip{display:none!important}
 body.in-room #rideBtn,body.in-room #rideMenu{display:none!important}
-/* (and what stood above it in the strip moves down into its place, no gap left) */
-@media (min-height:501px){
-  body.in-room #travelBtn{bottom:calc(252px + var(--sb))}
-  body.in-room #travelMenu{bottom:calc(252px + var(--sb))}
-  body.in-room #actFold{bottom:calc(252px + var(--sb))}
-  body.in-room.can-travel:not(.acts-min) #actFold{bottom:calc(308px + var(--sb))}
-  body.in-room.acts-min #actFold{bottom:calc(140px + var(--sb))}
-}
 @media (max-height:500px){
-  body.in-room #travelBtn{right:calc(126px + var(--sr))}
-  body.in-room:not(.acts-min) #actFold{right:calc(126px + var(--sr))}
-  body.in-room.can-travel:not(.acts-min) #actFold{right:calc(182px + var(--sr))}
-}
-/* ---------- with a grapple worn, where there is no height for the strip to stand over it ----------
-   (in a home there is no grapple to throw: hook-on is off there, so none of this meets the in-room places above) */
-@media (min-height:501px){ /* the menus beside the raised strip: never past the top of the screen */
-  body.hook-on #emoteMenu{max-height:calc(100vh - 274px - var(--sb) - var(--st))}
-  body.hook-on #rideMenu{max-height:calc(100vh - 330px - var(--sb) - var(--st))}
-  body.hook-on #travelMenu{max-height:calc(100vh - 386px - var(--sb) - var(--st))}
-}
-/* a short phone held upright: the open strip lies down, a row over the grapple (its handle, folded, is where it was) */
-@media (min-height:501px) and (max-height:705px){
-  body.hook-on:not(.acts-min) :is(#campBtn,#emoteBtn,#rideBtn,#travelBtn,#actFold){bottom:calc(216px + var(--sb))}
-  body.hook-on #emoteBtn{right:calc(76px + var(--sr));border-top:0;border-right:1px solid rgba(255,255,255,.15)}
-  body.hook-on #rideBtn{right:calc(136px + var(--sr));border-right:1px solid rgba(255,255,255,.15)}
-  body.hook-on #travelBtn{right:calc(196px + var(--sr));border-bottom:0;border-right:1px solid rgba(255,255,255,.15)}
-  body.hook-on #campBtn{border-top:0}
-  body.hook-on:not(.acts-min) #actFold{right:calc(196px + var(--sr));width:26px;height:56px}
-  body.hook-on.can-travel:not(.acts-min) #actFold{right:calc(256px + var(--sr))}
-  body.hook-on:not(.acts-min) #actFold i{transform:translateX(-2px) rotate(-45deg)}
-  body.hook-on :is(#emoteMenu,#rideMenu,#travelMenu){right:calc(16px + var(--sr));bottom:calc(280px + var(--sb));max-height:calc(100vh - 296px - var(--sb) - var(--st))}
-  body.hook-on #work.mini{bottom:calc(140px + var(--sb))}
-}
-/* on its side: the open strip two by two to the left of the grapple, its menus to the left of that; folded, the
-   handle over the grapple where the screen is tall enough for it, else beside it */
-@media (max-height:500px){
-  body.hook-on #campBtn{right:calc(76px + var(--sr))}
-  body.hook-on #emoteBtn{right:calc(132px + var(--sr))}
-  body.hook-on #rideBtn{right:calc(76px + var(--sr));bottom:calc(130px + var(--sb));border-right:0;border-bottom:1px solid rgba(255,255,255,.15)}
-  body.hook-on #travelBtn{right:calc(132px + var(--sr));bottom:calc(130px + var(--sb));border-bottom:1px solid rgba(255,255,255,.15)}
-  body.hook-on:not(.acts-min) #actFold,body.hook-on.can-travel:not(.acts-min) #actFold{right:calc(188px + var(--sr));height:92px}
-  body.hook-on.acts-min #actFold{right:calc(76px + var(--sr))}
-  body.hook-on :is(#emoteMenu,#rideMenu,#travelMenu){right:calc(222px + var(--sr));bottom:calc(12px + var(--sb));max-height:calc(100vh - 24px - var(--sb))}
-  body.hook-on #work.mini{right:calc(76px + var(--sr))}
   body.hook-on #place{right:calc(var(--edge) + 54px + var(--sr))} /* a new place's name beside the bag and the radio, not dropped below them onto the grapple */
-  body.hook-on:not(.acts-min) #work.mini{bottom:calc(184px + var(--sb))}
-}
-@media (min-height:390px) and (max-height:500px){
-  body.hook-on.acts-min #actFold{right:calc(8px + var(--sr));bottom:calc(146px + var(--sb));width:60px;height:32px;flex-direction:row}
-  body.hook-on.acts-min #actFold i{transform:translateY(2px) rotate(-135deg)}
 }
 #campBtn.interior{border-color:var(--amber);color:var(--amber)}
 #decorPad{position:fixed;inset:0;z-index:40;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
@@ -1801,8 +1637,8 @@ body.in-room #rideBtn,body.in-room #rideMenu{display:none!important}
 #viewBtn b{font:400 9.5px/1 var(--display);letter-spacing:.01em;white-space:nowrap}
 #viewBtn.on{border-color:var(--amber);color:var(--amber)}
 body.touring #viewBtn,body.scoped #viewBtn{display:none!important}
-body.fpv :is(#xpwrap,#buffs,#hp,#raftSeats,#clock,#lvl,#xptxt,#areaRow,#place,#compass,#bagBtn,#bag,#craft,#pickup,#actFold,#campBtn,#campMenu,
-  #rideBtn,#rideMenu,#travelBtn,#travelMenu,#emoteBtn,#emoteMenu,#ctxAlt,#work,#tourSkip,#compassView,#fishMeter){visibility:hidden!important;pointer-events:none!important}
+body.fpv :is(#xpwrap,#buffs,#hp,#raftSeats,#clock,#lvl,#xptxt,#areaRow,#place,#compass,#bagBtn,#bag,#craft,#pickup,#wheelBtn,#tray,#campBtn,
+  #rideBtn,#travelBtn,#emoteBtn,#ctxAlt,#work,#tourSkip,#compassView,#fishMeter){visibility:hidden!important;pointer-events:none!important}
 body.fpv #ctxBtn{left:auto;right:calc(18px + var(--sr));bottom:calc(50px + var(--sb));transform:none;width:76px;height:76px;min-height:0;max-width:none;padding:0 6px;
   border-radius:50%;border:2px solid var(--amber);background:rgba(10,10,10,.45);color:var(--amber);box-shadow:none;font-size:15px;line-height:1.1;
   white-space:normal;display:flex;align-items:center;justify-content:center;text-align:center;animation:none}
@@ -1925,7 +1761,7 @@ body.watching .hud{visibility:hidden}
 #stClose kbd{margin-left:6px}
 #stWatch{position:absolute;left:calc(18px + var(--sl,0px));bottom:calc(18px + var(--sb,0px));height:42px;padding:0 16px;border:2px solid var(--amber);background:rgba(10,10,10,.55);color:var(--amber);font:400 15px/1 var(--display)}
 body.watching #stars{display:none}
-body.observing :is(#leftStack,#stats,.act-btn,#ctxBtn,#ctxAlt,#joy,#bagBtn,#radioBtn,#radioNow,#mapBtn,#place,#names,#actFold,#compassView,#tour,#minimap){visibility:hidden!important}
+body.observing :is(#leftStack,#stats,.act-btn,#ctxBtn,#ctxAlt,#joy,#bagBtn,#radioBtn,#radioNow,#mapBtn,#place,#names,#tray,#compassView,#tour,#minimap){visibility:hidden!important}
 
 #mapOnline .mo-sep{width:1px;height:14px;margin:0 2px;background:rgba(255,255,255,.25)}
 
@@ -2036,7 +1872,7 @@ body.observing :is(#leftStack,#stats,.act-btn,#ctxBtn,#ctxAlt,#joy,#bagBtn,#radi
 body.fight #fishMeter .fm-row:first-child,body.fight #fishMeter .fm-row:nth-child(2){top:var(--side-top,calc(var(--edge) + 196px + var(--st)))}
 body.fight #fishMeter p{top:calc(var(--side-top,calc(var(--edge) + 196px + var(--st))) + 36px)}
 body.fight #fishMeter .fm-row:first-child .fm-bar{height:min(30vh,240px)}
-body.fight :is(#actFold,#campBtn,#rideBtn,#travelBtn,#emoteBtn,#lightBtn){visibility:hidden;pointer-events:none}
+body.fight :is(#wheelBtn,#tray,#campBtn,#rideBtn,#travelBtn,#emoteBtn,#lightBtn){visibility:hidden;pointer-events:none}
 /* notices: a size smaller */
 #toast{width:min(300px,calc(100vw - 48px))}
 #toast .t{font-size:clamp(19px,5.4vw,26px)}
@@ -2225,3 +2061,120 @@ body:has(#page:not([hidden])) .hud{visibility:hidden}
 #pagesCount:empty{display:none}#pagesList:not(:empty)+.slots{margin-top:16px}
 @media (max-height:520px){.pg-leaf{width:min(40em,100%);padding-top:52px;padding-bottom:12px}.pg-ring{width:120px;margin-left:-60px;top:14px}.pg-leaf h2{margin-bottom:10px}.pg-text p{line-height:1.75;margin-bottom:.8em}}
 @media (prefers-reduced-motion:reduce){#page{transition:none}#page.on .pg-ring path,#page.on .pg-text p{animation:none;opacity:1;stroke-dashoffset:0}}
+
+@keyframes wh-in{from{opacity:0}to{opacity:1}}
+/* ---------- the wheel (wheel.js) ----------
+   Four dots up and to the left of Jump: Run, the wheel and the grapple stand round Jump at the same distance. Tapped,
+   its four fly out of it from the right (--wd: when each sets off; --dx, --dy: the way back to the wheel) onto the
+   grapple's place, Jump's, Run's and the open one beside Run, whose own buttons shrink away as they land; the dots run
+   together into an ✕. tools/buttons-test.mjs checks the places on every screen. */
+#wheelBtn{width:58px;height:58px;display:grid;place-items:center;z-index:25}
+#wheelBtn svg{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:4.4;stroke-linecap:round;transition:stroke-width .2s ease-out}
+#wheelBtn path{stroke-dasharray:.001 2;transition:stroke-dasharray .2s ease-out}
+body:is(.wheel-open,.tray-open) #wheelBtn{background:rgba(10,10,10,.8);border-color:#fff}
+body:is(.wheel-open,.tray-open) #wheelBtn svg{stroke-width:2.4}
+body:is(.wheel-open,.tray-open) #wheelBtn path{stroke-dasharray:1 2}
+#wheelBtn.ping{animation:tr-ring-g 1.3s ease-out infinite}
+body.touring:not(.tray-open) #wheelBtn{display:none}
+.act-btn.sm{display:none;width:58px;height:58px;border-radius:50%;border:1.5px solid rgba(255,255,255,.7);background:rgba(10,10,10,.55);color:#fff;font-size:11px;line-height:1;
+  flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0;z-index:6}
+.act-btn.sm::before{content:"";width:20px;height:20px;background:currentColor;-webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat}
+#campBtn{border-color:var(--amber);color:var(--amber)}
+.act-btn.sm.on{background:rgba(242,181,60,.3)}
+.act-btn.sm:active{background:var(--amber);border-color:var(--amber);color:#0a0a0a}
+body:is(.wheel-open,.wheel-closing) .act-btn.sm{display:flex}
+#travelBtn{--wd:0ms} #rideBtn{--wd:45ms} #campBtn{--wd:90ms} #emoteBtn{--wd:135ms}
+#hookBtn{--wd:50ms} #jumpBtn,#lightBtn{--wd:95ms} #runBtn,#diveDown{--wd:140ms}
+body.wheel-open .act-btn.sm{animation:whl-out .24s cubic-bezier(.2,.75,.3,1) var(--wd) both}
+body.wheel-closing .act-btn.sm{animation:whl-in .17s ease-in both;pointer-events:none}
+body:is(.wheel-open,.tray-open) :is(#jumpBtn,#runBtn,#hookBtn,#lightBtn,#diveDown){animation:whl-go .15s ease-out var(--wd) both;pointer-events:none}
+body.wheel-closing :is(#jumpBtn,#runBtn,#hookBtn,#lightBtn,#diveDown){animation:whl-back .16s ease-out .1s both}
+@keyframes whl-out{from{transform:translate(var(--dx),var(--dy)) scale(.35);opacity:0}45%{opacity:1}to{transform:none}}
+@keyframes whl-in{to{transform:translate(var(--dx),var(--dy)) scale(.35);opacity:0}}
+@keyframes whl-go{to{transform:scale(.75);opacity:0;visibility:hidden}}
+@keyframes whl-back{from{transform:scale(.75);opacity:0}}
+@media (min-height:501px){
+  #wheelBtn{right:calc(83px + var(--sr));bottom:calc(115px + var(--sb))}
+  #travelBtn{right:calc(8px + var(--sr));bottom:calc(136px + var(--sb));--dx:-75px;--dy:21px}
+  #rideBtn{right:calc(27px + var(--sr));bottom:calc(59px + var(--sb));--dx:-56px;--dy:-56px}
+  #campBtn{right:calc(104px + var(--sr));bottom:calc(40px + var(--sb));--dx:21px;--dy:-75px}
+  #emoteBtn{right:calc(174px + var(--sr));bottom:calc(40px + var(--sb));--dx:91px;--dy:-75px}
+  body.touring #campBtn{right:calc(83px + var(--sr));bottom:calc(115px + var(--sb))}
+}
+@media (max-height:500px){
+  #wheelBtn,.act-btn.sm{width:52px;height:52px}
+  .act-btn.sm{font-size:10px;gap:3px}
+  .act-btn.sm::before{width:18px;height:18px}
+  #wheelBtn{right:calc(72px + var(--sr));bottom:calc(70px + var(--sb))}
+  #travelBtn{right:calc(12px + var(--sr));bottom:calc(84px + var(--sb));--dx:-60px;--dy:14px}
+  #rideBtn{right:calc(19px + var(--sr));bottom:calc(17px + var(--sb));--dx:-53px;--dy:-53px}
+  #campBtn{right:calc(86px + var(--sr));bottom:calc(10px + var(--sb));--dx:14px;--dy:-60px}
+  #emoteBtn{right:calc(153px + var(--sr));bottom:calc(10px + var(--sb));--dx:81px;--dy:-60px}
+  body.touring #campBtn{right:calc(72px + var(--sr));bottom:calc(70px + var(--sb))}
+  body.tray-open #wheelBtn{bottom:calc(92px + var(--sb))} /* clear of the tray, which reaches under it on a short one */
+}
+/* the first-visit walk has no wheel: Make stands in its place by itself while it is wanted */
+body.touring #campBtn{display:flex}
+body.touring.tray-open #campBtn{display:none}
+
+/* ---------- the tray: one place for all four menus, under the action button, over nobody ---------- */
+#tray{left:50%;transform:translateX(-50%);bottom:max(var(--sb),6px);width:min(calc(100vw - 24px),520px);z-index:24;animation:tray-in .2s cubic-bezier(.2,.8,.3,1)}
+@keyframes tray-in{from{opacity:0;clip-path:inset(30% 25% 0 25% round 28px)}to{opacity:1;clip-path:inset(0)}}
+.tr-head{display:flex;gap:1px;height:26px;margin-bottom:1px}
+.tr-head button{border:0;border-radius:0;padding:0 10px;background:rgba(10,10,10,.85);color:#fff;font:400 13px/1 var(--display);cursor:pointer;position:relative}
+.tr-head button::after{content:"";position:absolute;inset:-9px 0 0} /* (a taller place to touch) */
+#trayBack{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--amber);white-space:nowrap}
+#trayBack i{width:6px;height:6px;border-left:2px solid;border-bottom:2px solid;transform:rotate(45deg)}
+#trayBack b{font-weight:400}
+.tr-tabs,.tr-res{display:none;flex:2;gap:1px}
+.tr-tabs button,.tr-res button{flex:1;min-width:0;white-space:nowrap}
+.tr-tabs button[aria-selected="true"]{background:#fff;color:#0a0a0a}
+.tr-head .tr-res button{font:700 10.5px/1 var(--ui);padding:0 4px;color:#dcdcdc}
+.tr-res i{font:normal 400 14px/1 var(--num);color:var(--amber);margin-left:3px}
+#tray[data-menu="emoteMenu"] .tr-tabs,#tray[data-menu="campMenu"] .tr-res{display:flex}
+#tray .menu{position:static;max-height:none;padding:0;border:0;background:none;box-shadow:none;overflow:visible;display:block}
+#tray :is(#campMenu,#rideMenu,#travelMenu),.tr-grid{display:grid;gap:1px;grid-auto-flow:column;grid-template-rows:40px 40px;grid-auto-columns:minmax(118px,1fr);
+  overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-x}
+#tray .menu::-webkit-scrollbar{display:none}
+#tray .mi{min-width:0;max-width:none;min-height:0;height:100%;box-sizing:border-box;padding:0 7px;border:0;border-radius:0;background:rgba(10,10,10,.68);color:#fff;
+  display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:7px;touch-action:pan-x}
+#tray .mi:active{background:var(--amber);color:#0a0a0a}
+#tray .mi svg{flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#tray .mi span{display:flex;flex-direction:column;gap:3px;min-width:0}
+#tray .mi b{font-size:13px;line-height:1.05;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tray .mi small{font-size:10px;line-height:1.15;font-weight:700;color:#c9c9c9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tray .mi:active small{color:#0a0a0a}
+#tray .mi:disabled{opacity:1;color:#9a9a9a;background:rgba(10,10,10,.68)}
+#tray .mi:disabled small{color:#ff8f7d}
+#tray #rideMenu{grid-template-rows:81px}
+#tray #rideMenu .mi{flex-direction:column;justify-content:center;gap:5px;padding:0 6px;text-align:center}
+#tray #rideMenu .mi svg{width:28px;height:28px}
+#tray #rideMenu .mi small{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+#tray .tr-grid{grid-auto-flow:row;grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-columns:auto}
+#tray .tr-grid .mi{flex-direction:column;justify-content:center;gap:3px;padding:0 1px}
+#tray .tr-grid .mi svg{width:19px;height:19px}
+#tray .tr-grid .mi b{font-size:10.5px;max-width:100%}
+#tray .tr-grid .mi i,.emo-pop i{font-style:normal;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;line-height:1}
+#tray .tr-grid .mi i{font-size:25px}
+#emMove.off .mi{color:#8a8a8a;pointer-events:none}
+@media (max-height:500px){ /* on its side: one row, the action button right above it */
+  #tray{width:min(calc(100vw - 24px - var(--sl) - var(--sr)),500px)}
+  #tray :is(#campMenu,#rideMenu,#travelMenu),#tray .tr-grid{grid-template-rows:46px}
+  #tray .tr-grid{grid-template-columns:repeat(12,minmax(0,1fr))}
+  #tray #emMove{grid-template-columns:repeat(11,minmax(0,1fr))}
+  #tray .tr-grid .mi b{font-size:9px}
+  #tray #rideMenu .mi{flex-direction:row;gap:7px;text-align:left}
+  #tray #rideMenu .mi svg{width:22px;height:22px}
+}
+/* an emoji over someone's head (emoji.js) */
+.emo-pop{position:absolute;left:0;top:0;will-change:transform}
+.emo-pop i{display:block;padding:7px 9px 6px;font-size:32px;background:rgba(10,10,10,.82);border-bottom:3px solid var(--amber);transform-origin:50% 100%;animation:emo-in .28s cubic-bezier(.2,1.5,.4,1) both;transition:opacity .22s}
+.emo-pop i::after{content:"";position:absolute;left:50%;bottom:-9px;margin-left:-6px;border:6px solid transparent;border-top-color:var(--amber);border-bottom:0}
+.emo-pop.out i{opacity:0}
+@keyframes emo-in{from{transform:scale(.3);opacity:0}}
+@media (prefers-reduced-motion:reduce){
+  body:is(.wheel-open,.wheel-closing,.tray-open) .whl{animation-duration:1ms!important;animation-delay:0s!important}
+  #tray,.emo-pop i,#wheelBtn.ping{animation:none}
+  #wheelBtn svg,#wheelBtn path{transition:none}
+}
+body.touring #tray #campMenu{grid-auto-columns:170px} /* (one tile: no wider than a tile, the hand points at it) */
