@@ -28,6 +28,7 @@ const SALT_SHOW = 20000; // m: the map marks the salt flats and the great falls 
 import { BLOSSOM } from './blossom.js';
 import { createBlossomView } from './blossomView.js';
 import { createWonderFlora } from './wonderFlora.js';
+import { createOases } from './oasisView.js';
 import { createLenses } from './lensView.js';
 import { createMeteors } from './meteorsView.js';
 import { createDustDevils } from './dustDevilsView.js';
@@ -312,6 +313,7 @@ const echo = { t: 0, x: Infinity, z: Infinity }; // where the echoes were last w
 const lightning = createLightning(scene, sfx); // the bolts in a storm, and their thunder (lightning.js, thunder.js)
 const blossomView = createBlossomView(scene, weather); // the blossom hills: falling petals, their fair sky (blossom.js)
 const flora = createWonderFlora(scene, world, camera); // their plants: the falls' riverside wood, the salt flat's scrub, the swamps'
+const oases = createOases(scene); // the desert's oases: their water (oasisView.js; the pools themselves: oasis.js)
 const farland = createFarland(scene, env, world); // the land beyond, out to the horizon (farland.js)
 const swampWater = createSwampWater(scene); // the swamps' murky pools (swamp.js), far out
 let mire = 1; // how much a swamp slows you on foot (1: not at all), eased in and out
@@ -2812,6 +2814,7 @@ function stepInner(now) {
   blossomView.update(dt, P.x, P.z, now * 0.001); // (the blossom hills keep a fair sky)
   wonders.update(dt, now, P.x, P.z, worldTime(), weather.last, env.light); // (its weather first: the salt flat keeps its own)
   flora.update(dt, P.x, P.z, now * 0.001);
+  oases.update(dt, P.x, P.z);
   swampWater.update(dt, P.x, P.z, now * 0.001);
   { const far = 3600; if (Math.abs(camera.far - far) > 4) { camera.far = far; camera.updateProjectionMatrix(); } } // (a great view: seen far off)
   if (!wonders.vista && cam.dist > DIST_MAX) cam.dist = Math.max(DIST_MAX, cam.dist - dt * 12); // (leaving it: back in)

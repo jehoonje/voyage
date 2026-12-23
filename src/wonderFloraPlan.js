@@ -217,7 +217,7 @@ export function planDesertCell(ci, cj, step = 4) {
     const gx = ci * n + i, gz = cj * n + j;
     const x = (gx + hash2(gx * 3 - 7, gz * 7 + 5)) * step, z = (gz + hash2(gx * 5 + 9, gz * 11 - 2)) * step;
     const s = sample(x, z);
-    if (s.h < 1.2 || s.riv || s.salt > 0.2 || biome(s) !== 'desert') continue;
+    if (s.h < 1.2 || s.riv || s.salt > 0.2 || s.oasis > 0.05 || biome(s) !== 'desert') continue; // (an oasis grows its palms instead: chunks.js)
     const sl = slopeAt(x, z, s.h);
     if (sl > 0.7) continue;
     // the stands: where the ground holds a little more water (a broad field), scrub; outside them bare sand, a lone

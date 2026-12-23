@@ -208,7 +208,9 @@ export class ChunkManager {
         const x = (wi + hash2(wi, wj * 5 + 9)) * VEG_GRID, z = (wj + hash2(wi * 11 + 3, wj)) * VEG_GRID;
         const s = sample(x, z), b = biome(s);
         // landmarks: a rare colossal stone head somewhere in the dunes
+        if (s.wet) continue; // (nothing grows in an oasis's water)
         let t = b === 'desert' && hash2(wi * 13 + 5, wj * 29 + 1) < 0.00005 && s.h < 30 ? 'stonehead'
+          : s.oasis > 0.12 && b === 'desert' ? (r < 0.26 * s.oasis ? 'palm' : r < 0.26 * s.oasis + 0.1 ? 'bush' : null) // an oasis's bank: date palms round the water, some scrub (oasis.js)
           : pickVegetation(b, r, s.h, vnoise(x * 0.0035 + 61, z * 0.0035 - 14), b === 'mountain' && s.h > 48 ? weights(s)[0] : 0); // stand: which kind of wood grows here; dry: a desert's high ground
         if (!t) continue;
         // autumn ground grows its own trees (seasons.js): the summer ones (and the mossy rocks) give way
