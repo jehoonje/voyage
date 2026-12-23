@@ -241,7 +241,7 @@ function bigLeaf(id = 22) {
 }
 
 /** bark: vertical fissures over a base colour; birch gets dark horizontal lenticels */
-function bark({ base, dark, light, birch = false, id = 7 }) {
+function bark({ base, dark, light, birch = false, rings = 0, id = 7 }) {
   seed(id);
   const [c, ctx] = canvas(128, 256);
   ctx.fillStyle = base; ctx.fillRect(0, 0, 128, 256);
@@ -253,6 +253,24 @@ function bark({ base, dark, light, birch = false, id = 7 }) {
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + between(-3, 3), y + h); ctx.stroke();
   }
   ctx.globalAlpha = 1;
+  if (rings) { // a palm's trunk: the scars of fallen fronds ring it, each segment a little swollen under its ring
+    // (a whole number of rings to the picture's height, and waves that come round to where they began: it tiles)
+    const step = 256 / rings;
+    for (let k = 0; k < rings; k++) {
+      const y0 = k * step + between(-1.5, 1.5), p1 = rnd() * 6.283, p2 = rnd() * 6.283, p3 = rnd() * 6.283, a1 = between(0.3, 1.1), a2 = between(0.2, 0.6), a3 = between(0.1, 0.4);
+      const wave = (x, off) => { const u = (x / 128) * 6.283; return y0 + off + a1 * Math.sin(u + p1) + a2 * Math.sin(u * 3 + p2) + a3 * Math.sin(u * 7 + p3); };
+      const g = ctx.createLinearGradient(0, y0, 0, y0 + step);
+      g.addColorStop(0, 'rgba(0,0,0,0.16)'); g.addColorStop(0.35, 'rgba(0,0,0,0)'); g.addColorStop(0.8, 'rgba(255,240,210,0.08)'); g.addColorStop(1, 'rgba(0,0,0,0.05)');
+      ctx.fillStyle = g; ctx.fillRect(0, y0, 128, step);
+      for (const [col, off, w, al] of [[dark, 0, 2.4, 0.6], [light, -1.8, 1.3, 0.4]]) {
+        ctx.strokeStyle = col; ctx.globalAlpha = al; ctx.lineWidth = w;
+        ctx.beginPath(); ctx.moveTo(0, wave(0, off));
+        for (let x = 4; x <= 128; x += 4) ctx.lineTo(x, wave(x, off));
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
   if (birch) {
     for (let i = 0; i < 70; i++) {
       const x = rnd() * 128, y = rnd() * 256, w = between(6, 30);
@@ -416,7 +434,7 @@ export function natureTextures() {
     bigleaf: bigLeaf(),
     barkBrown: bark({ base: hsl(28, 22, 26), dark: hsl(25, 25, 12), light: hsl(30, 15, 42), id: 7 }),
     barkBirch: bark({ base: hsl(45, 12, 84), dark: hsl(40, 8, 60), light: hsl(45, 10, 95), birch: true, id: 14 }),
-    barkPalm: bark({ base: hsl(32, 22, 42), dark: hsl(28, 25, 24), light: hsl(35, 18, 58), id: 15 }),
+    barkPalm: bark({ base: hsl(32, 22, 42), dark: hsl(28, 25, 24), light: hsl(35, 18, 58), rings: 12, id: 15 }),
     grass: grass(),
     flowers: flowers(),
     reeds: reeds(),

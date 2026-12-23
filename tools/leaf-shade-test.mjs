@@ -12,11 +12,12 @@ ok('the light and the dark, the stalk\'s shade, the veins and the rim stay insid
 ok('the fern\'s lobes are modelled too, the outer ones a little paler', /l \+ u \* 3\), null, true\);/.test(src));
 ok('the big leaf\'s veins, ribbing and sheen stay on the blade (they used to run past its edge)', /source-atop'[^]*?const vein = [^]*?ctx\.restore\(\);\n  return toTexture/.test(src));
 ok('a palm\'s leaflets taper to a point, folded, unevenly spaced, some with a dry tip', src.includes('Math.pow(1 - u, 0.5)') && src.includes('x += between(5.6, 8.4)') && src.includes('dry && u > 0.78'));
+ok('a palm\'s trunk is ringed with the scars of old fronds, and the rings tile (a whole number to the picture, waves that close round)', src.includes('rings: 12, id: 15') && src.includes('const step = 256 / rings;') && /Math\.sin\(u \+ p1\) \+ a2 \* Math\.sin\(u \* 3 \+ p2\) \+ a3 \* Math\.sin\(u \* 7 \+ p3\)/.test(src));
 // the pictures are the same size as before: nothing more to hold or read
 const sizes = [];
 globalThis.document = { createElement: () => { const c = { width: 0, height: 0, getContext: () => new Proxy({}, { get: (t, k) => (k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : k === 'getImageData' ? () => ({ data: new Uint8ClampedArray(4) }) : k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } }) }; sizes.push(c); return c; } };
 const { natureTextures } = await import('../src/textures.js');
 const T = natureTextures();
-ok('the leaf pictures keep their size', ['jungle', 'broad', 'birch', 'bush'].every((n) => T[n].image.width === 256 && T[n].image.height === 256) && T.fern.image.width === 512 && T.fern.image.height === 128 && T.bigleaf.image.width === 256 && T.bigleaf.image.height === 512 && T.palm.image.width === 512 && T.palm.image.height === 128);
+ok('the leaf pictures keep their size', ['jungle', 'broad', 'birch', 'bush'].every((n) => T[n].image.width === 256 && T[n].image.height === 256) && T.fern.image.width === 512 && T.fern.image.height === 128 && T.bigleaf.image.width === 256 && T.bigleaf.image.height === 512 && T.palm.image.width === 512 && T.palm.image.height === 128 && T.barkPalm.image.width === 128 && T.barkPalm.image.height === 256);
 console.log(failed ? `${failed} failed` : 'all passed');
 process.exit(failed ? 1 : 0);
