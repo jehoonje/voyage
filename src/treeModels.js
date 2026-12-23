@@ -236,18 +236,68 @@ function prep(g) {
   if (!n.attributes.normal) n.computeVertexNormals();
   return n;
 }
-function faceted(parts, { jitter = 0, shade = [0.6, 1.12], moss = 0, seed: sd = 1 } = {}) {
-  const g = mergeGeometries(parts.map(prep));
+// (a broken stone: a round lump never looks like rock. A real boulder has split along a few planes, leaving broad flat
+// faces that meet in sharp edges, and the weather has rounded off the rest; it sits on a flattened foot. So: a few
+// cuts, pressed nearly flat, a squat, lopsided body, and the shading kept smooth over the weathered faces and crisp
+// only at the edges. Every point moves by its own position alone, so the corners the faces share stay shared, and
+// the stone has just as many triangles as before)
+function breakStone(g, sd) {
+  const p = g.attributes.position, R = (k) => hash2(sd * 131 + k * 17, sd * 7 - k * 29);
+  const cuts = [];
+  for (let k = 0; k < 5; k++) {
+    const a = R(k) * Math.PI * 2, up = k === 0 ? 0.75 + R(k + 40) * 0.2 : -0.15 + R(k + 40) * 0.75; // (the first one the top's broad face)
+    const c = Math.sqrt(1 - up * up);
+    cuts.push([Math.cos(a) * c, up, Math.sin(a) * c, k === 0 ? 0.84 + R(k + 80) * 0.08 : 0.6 + R(k + 80) * 0.15]); // (the top cut shallow: the stone stays as tall as before, so one stands on it where one stood before (chunks.js: its top))
+  }
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const lump = 1 + (vnoise(x * 1.7 + sd, z * 1.7 + y * 1.3) - 0.5) * 0.16; // (lopsided)
+    x *= lump * 1.08; y *= lump; z *= lump * 0.96; // (squat already: chunks.js lays each one down at 0.65 of its height)
+    for (const [nx, ny, nz, d] of cuts) { const o = x * nx + y * ny + z * nz - d; if (o > 0) { x -= nx * o * 0.94; y -= ny * o * 0.94; z -= nz * o * 0.94; } }
+    if (y < -0.5) y = -0.5 + (y + 0.5) * 0.25; // (its foot, flattened where it sits)
+    p.setXYZ(i, x, y, z);
+  }
+}
+
+// (normals smooth across faces that meet gently and broken where they meet at more than \`angle\`; each face weighs by its
+// area, so the thin slivers a cut leaves can't turn a corner's shading dark)
+function creased(g, angle) {
+  const p = g.attributes.position, n = p.count, cosA = Math.cos(angle), at = new Map(), F = new Float32Array(n), U = new Float32Array(n);
+  const key = (i) => `${Math.round(p.getX(i) * 1e4)},${Math.round(p.getY(i) * 1e4)},${Math.round(p.getZ(i) * 1e4)}`;
+  const fn = [], fa = [];
+  for (let f = 0; f < n / 3; f++) {
+    const i = f * 3, ax = p.getX(i), ay = p.getY(i), az = p.getZ(i);
+    const ux = p.getX(i + 1) - ax, uy = p.getY(i + 1) - ay, uz = p.getZ(i + 1) - az, vx = p.getX(i + 2) - ax, vy = p.getY(i + 2) - ay, vz = p.getZ(i + 2) - az;
+    const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx, a = Math.hypot(cx, cy, cz);
+    fn.push([cx, cy, cz]); fa.push(a);
+    for (let k = 0; k < 3; k++) { const kk = key(i + k); (at.get(kk) || at.set(kk, []).get(kk)).push(f); }
+  }
+  const unit = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+  const nrm = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const f = Math.floor(i / 3), fs = at.get(key(i)), all = [0, 0, 0];
+    for (const h of fs) for (let c = 0; c < 3; c++) all[c] += fn[h][c];
+    const ref = fa[f] > 1e-4 ? unit(fn[f]) : unit(all), sum = [0, 0, 0];
+    for (const h of fs) { const u = unit(fn[h]); if (u[0] * ref[0] + u[1] * ref[1] + u[2] * ref[2] > cosA) for (let c = 0; c < 3; c++) sum[c] += fn[h][c]; }
+    const r = Math.hypot(...sum) > 1e-9 ? unit(sum) : ref;
+    nrm[i * 3] = r[0]; nrm[i * 3 + 1] = r[1]; nrm[i * 3 + 2] = r[2];
+  }
+  g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+}
+
+function faceted(parts, { jitter = 0, shade = [0.6, 1.12], moss = 0, seed: sd = 1, broken = false } = {}) {
+  let g = mergeGeometries(parts.map(prep));
   const p = g.attributes.position, n = p.count;
   let y0 = Infinity, y1 = -Infinity;
   for (let i = 0; i < n; i++) { const y = p.getY(i); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   if (jitter) {
     for (let i = 0; i < n; i++) {
-      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), kx = Math.round(x * 40), ky = Math.round(y * 40), kz = Math.round(z * 40);
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), q = broken ? 2000 : 40, kx = Math.round(x * q), ky = Math.round(y * q), kz = Math.round(z * q); // (a broken stone keys its corners finely: two copies of one corner never land on either side of a step and split apart into a crack)
       p.setXYZ(i, x + (hash3(kx, ky, kz + sd) - 0.5) * 2 * jitter, y + (hash3(ky, kz, kx + sd) - 0.5) * 1.4 * jitter, z + (hash3(kz, kx, ky + sd) - 0.5) * 2 * jitter);
     }
   }
-  g.computeVertexNormals();
+  if (broken) { breakStone(g, sd); creased(g, 0.85); } // (smooth over the weathered faces, a sharp edge where two meet at 50° or more)
+  else g.computeVertexNormals();
   const nrm = g.attributes.normal, col = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
     const t = (p.getY(i) - y0) / Math.max(1e-3, y1 - y0), ny = nrm.getY(i);
@@ -447,8 +497,8 @@ export function buildModels() {
     return [new THREE.TubeGeometry(path, 14, r, 8, false), tip];
   };
   M.cactus = faceted([saguaro, ...arm(1, 1.45, 1), ...arm(-1, 1.95, 0.8)], { shade: [0.72, 1.08] });
-  M.rock = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.12, shade: [0.55, 1.08], moss: 0.85, seed: 6 });
-  M.boulder = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.12, shade: [0.6, 1.08], seed: 6 }); // bare (desert, snow)
+  M.rock = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.55, 1.08], moss: 0.85, seed: 6, broken: true });
+  M.boulder = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.6, 1.08], seed: 9, broken: true }); // bare (desert, snow)
 
   // fern: a low rosette of arching fronds
   seed(8);
@@ -490,7 +540,7 @@ export function buildModels() {
   }
 
   // desert: banded red boulder, a hoodoo (thin column under a cap stone), bones, and a buried stone head
-  M.redrock = paint(faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.14, seed: 11 }), (t, ny, x, y, z) => sandstone(x, y * 2.2, z, ny));
+  M.redrock = paint(faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.08, seed: 11, broken: true }), (t, ny, x, y, z) => sandstone(x, y * 2.2, z, ny));
   seed(12);
   {
     const parts = [new THREE.CylinderGeometry(1.0, 1.6, 2.2, 9, 2).translate(0, 1.1, 0), new THREE.CylinderGeometry(0.55, 0.95, 2.6, 8, 2).translate(0.1, 3.4, 0),
