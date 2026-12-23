@@ -248,7 +248,7 @@ function bigLeaf(id = 22) {
 }
 
 /** bark: vertical fissures over a base colour; birch gets dark horizontal lenticels */
-function bark({ base, dark, light, birch = false, rings = 0, id = 7 }) {
+function bark({ base, dark, light, birch = false, rings = 0, plates = 0, id = 7 }) {
   seed(id);
   const [c, ctx] = canvas(128, 256);
   ctx.fillStyle = base; ctx.fillRect(0, 0, 128, 256);
@@ -260,6 +260,27 @@ function bark({ base, dark, light, birch = false, rings = 0, id = 7 }) {
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + between(-3, 3), y + h); ctx.stroke();
   }
   ctx.globalAlpha = 1;
+  if (plates) { // an old trunk's bark: ridges parted by deep furrows that wander, split and stop, the ridges broken
+    // now and then across, each lit along one edge (the picture is also the bump map: this is its relief)
+    for (let k = 0; k < plates; k++) {
+      let x = (k + between(0.1, 0.9)) * (128 / plates), y = between(-40, 0);
+      while (y < 256) { // a furrow in pieces: each runs a while, drifting, then breaks and starts again close by
+        const len = between(24, 80), w = between(1.6, 3.8), drift = between(-0.08, 0.08);
+        const seg = (dx) => { ctx.beginPath(); for (let t = 0; t <= len; t += 6) ctx.lineTo(x + dx + drift * t + 1.2 * Math.sin((y + t) * 0.09 + k), y + t); };
+        for (const dx of [0, -128, 128]) { // (round the trunk: it tiles)
+          ctx.strokeStyle = 'rgba(255,238,205,0.12)'; ctx.lineWidth = 1.3; ctx.save(); ctx.translate(w * 0.85, 0); seg(dx); ctx.stroke(); ctx.restore();
+          ctx.strokeStyle = dark; ctx.globalAlpha = between(0.55, 0.85); ctx.lineWidth = w; seg(dx); ctx.stroke(); ctx.globalAlpha = 1;
+        }
+        x += drift * len + between(-3, 3); y += len + between(2, 10);
+      }
+    }
+    for (let i = 0; i < plates * 3; i++) { // the cross breaks between plates
+      const x = rnd() * 128, y = rnd() * 256, w = between(4, 10);
+      ctx.strokeStyle = dark; ctx.globalAlpha = 0.45; ctx.lineWidth = between(1, 1.6);
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y + between(-2, 2)); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
   if (rings) { // a palm's trunk: the scars of fallen fronds ring it, each segment a little swollen under its ring
     // (a whole number of rings to the picture's height, and waves that come round to where they began: it tiles)
     const step = 256 / rings;
@@ -511,7 +532,7 @@ export function natureTextures() {
     palm: palmFrond(),
     fern: fernFrond(),
     bigleaf: bigLeaf(),
-    barkBrown: bark({ base: hsl(28, 22, 26), dark: hsl(25, 25, 12), light: hsl(30, 15, 42), id: 7 }),
+    barkBrown: bark({ base: hsl(28, 22, 26), dark: hsl(25, 25, 12), light: hsl(30, 15, 42), plates: 8, id: 7 }),
     barkBirch: bark({ base: hsl(45, 12, 84), dark: hsl(40, 8, 60), light: hsl(45, 10, 95), birch: true, id: 14 }),
     barkPalm: bark({ base: hsl(32, 22, 42), dark: hsl(28, 25, 24), light: hsl(35, 18, 58), rings: 12, id: 15 }),
     grass: grass(),

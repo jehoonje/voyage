@@ -20,11 +20,12 @@ ok('fallen maple leaves shade the ones they lie on, are lit toward one edge, bro
 ok('a fir spray\'s dense heart is made of crowded shaded needles, not a flat dark shape', src.includes('made of needles itself, crowded and in shade') && !src.includes("ctx.fillStyle = hsl(140, 36, 13, 0.9);"));
 ok('the blossom hills\' blooms cast a soft shade, their petals deeper toward the heart, with stamen tips, in the same places', src.includes("the bloom's soft shade on the leaves") && src.includes('the stamens\' tips'));
 ok('a willow\'s strands are leafy all the way down, on the strand, alternating sides (no bare threads)', src.includes('leaves all the way down each strand') && src.includes('leaf(ctx, x + drift * y, y, len'));
+ok('the common bark (oak, jungle, pine, willow) is fissured: furrows that wander, split and stop, ridges lit along one edge, and they tile', src.includes('plates: 8, id: 7') && src.includes('a furrow in pieces') && src.includes('for (const dx of [0, -128, 128])'));
 // the pictures are the same size as before: nothing more to hold or read
 const sizes = [];
 globalThis.document = { createElement: () => { const c = { width: 0, height: 0, getContext: () => new Proxy({}, { get: (t, k) => (k === 'createLinearGradient' || k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : k === 'getImageData' ? () => ({ data: new Uint8ClampedArray(4) }) : k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } }) }; sizes.push(c); return c; } };
 const { natureTextures } = await import('../src/textures.js');
 const T = natureTextures();
-ok('the leaf pictures keep their size', ['jungle', 'broad', 'birch', 'bush'].every((n) => T[n].image.width === 256 && T[n].image.height === 256) && T.fern.image.width === 512 && T.fern.image.height === 128 && T.bigleaf.image.width === 256 && T.bigleaf.image.height === 512 && T.palm.image.width === 512 && T.palm.image.height === 128 && T.barkPalm.image.width === 128 && T.barkPalm.image.height === 256);
+ok('the leaf pictures keep their size', ['jungle', 'broad', 'birch', 'bush'].every((n) => T[n].image.width === 256 && T[n].image.height === 256) && T.fern.image.width === 512 && T.fern.image.height === 128 && T.bigleaf.image.width === 256 && T.bigleaf.image.height === 512 && T.palm.image.width === 512 && T.palm.image.height === 128 && T.barkPalm.image.width === 128 && T.barkPalm.image.height === 256 && T.barkBrown.image.width === 128 && T.barkBrown.image.height === 256);
 console.log(failed ? `${failed} failed` : 'all passed');
 process.exit(failed ? 1 : 0);
