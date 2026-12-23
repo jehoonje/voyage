@@ -1,6 +1,6 @@
 // Headless checks for a handful of small fixes:
 //   · the grapple bites into a desert saguaro as well as a tree (chunks.js grappleTrees);
-//   · its button is a little bigger than Run, with clear space round the other buttons;
+//   · its button is Run's size, over Jump, with clear space round the other buttons (tools/buttons-test.mjs lays them out);
 //   · the grapple hook stays on when you come back (kept with the save, progress.js);
 //   · a crocodile lies along the slope of the ground: on a bank or a hillside its head stays above the ground;
 //   · no ride is called up, or kept, inside a home (a house's room, an igloo);
@@ -22,7 +22,7 @@ const chunks = src('src/chunks.js'), main = src('src/main.js'), prog = src('src/
 
 ok('a saguaro carries where it stands and how tall (for the hook)', /cactus: \{ y, h: 3\.45 \*/.test(chunks));
 ok('and the grapple is offered it beside the trees', /grappleTrees[\s\S]{0,900}s\.cactus[\s\S]{0,300}out\.push\(\{ x: s\.x, z: s\.z, y: s\.cactus\.y, top: s\.cactus\.h/.test(chunks));
-ok('the hook button: bigger than Run (1.2×), clear of the others by 12 px', /Math\.max\(r\.width \* 1\.2, j\.width \* 0\.86\)/.test(main) && /pad = 12/.test(main) && /#hookBtn\{[^}]*width:70px/.test(css));
+ok('the hook button: the size of Run, in its own place over Jump', /#hookBtn\{[^}]*width:58px;height:58px/.test(css) && /#hookBtn\{right:calc\(8px \+ var\(--sr\)\);bottom:calc\(136px \+ var\(--sb\)\)\}/.test(css));
 ok('the grapple worn is kept with the save', /setGrappleWorn\(on\)/.test(prog) && /grappleWorn: st\.grappleWorn/.test(prog) && /typeof s\.grappleWorn === 'boolean'/.test(prog));
 ok('and read back from it (on or off as you left it)', /wornNow = \(\) => \(progress\.state\.grappleWorn != null/.test(main) && /canUse: \(\) => wornNow\(\) && grappleOwned\(\)/.test(main));
 ok('no ride inside a home: a house’s room or an igloo', /indoorsNow = \(\) => homes\.cabin\.placed \|\| homes\.inIgloo/.test(main) && /if \(indoors && indoors\(\)\)/.test(veh) && /vehicles\.setIndoors/.test(main));

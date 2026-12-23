@@ -22,11 +22,12 @@ const { BODIES, BODY_KEYS, DEFAULT_SPEC, TOPS, BOTTOMS, SHOES, HATS, HAIR, ACCES
 
 /* ---------- the m body is the hiker as it always was: meshes as they were before bodies existed ----------
    (fingerprints taken from the sculpt before this change: vertex count, the sums of x, y, z, and of the skin
-   weights. If you reshape one of these on purpose, bake it the same way and put its new numbers here.) */
+   weights. If you reshape one of these on purpose, bake it the same way and put its new numbers here:
+   the cargos were on 2026-12-23, when their two legs were set apart.) */
 const BEFORE = {
   head: [20954, 3.6353, 20740.0624, 328.5034, 80685.001], hands: [4122, -3.7576, 1422.2285, 59.7324, 34081.17], legs: [5808, -0.651, 1716.872, 19.2099, 60146.766],
   'top:black': [11298, -3.5797, 6499.1552, -65.8878, 50485.908], 'top:knit': [9891, -1.4348, 5560.4432, -21.9815, 45194.451],
-  'bottom:cargo': [9012, 5.6355, 2474.6, 28.9086, 94508.13], 'bottom:balloon': [8920, -2.3146, 2518.1767, 32.3066, 92385.709], skirt: [5666, -1.7659, 2093.4027, 0.2843, 41419.142],
+  'bottom:cargo': [9256, 5.3318, 2564.097, 29.9961, 97390.6318], 'bottom:balloon': [9582, -2.2984, 2686.7022, 35.2254, 100815.2313], skirt: [5666, -1.7659, 2093.4027, 0.2843, 41419.142],
   'shoes:trail': [3492, 0.3453, 163.9674, 125.2809, 50040.629], soles: [2460, 0.8492, 22.2616, 132.78, 35602.621], straps: [9030, -2.3736, 4977.4141, 32.8165, 13362.392],
   'hair:long': [19644, 10.3881, 19001.9764, -1124.1044, 71100.69], glove: [3880, 0, 1332.7329, 57.5171, 32110.368],
 };
