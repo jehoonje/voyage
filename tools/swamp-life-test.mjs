@@ -33,7 +33,8 @@ ok('the rifle sees it as a hunting ground (zoneAt)', zones.slice(0, 5).every((z)
 /* life in one, with stand-in bodies */
 const box = (w, h, l) => { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.BoxGeometry(w, h, l))); return g; };
 const scene = new THREE.Scene();
-const life = createSwampLife(scene, { protos: { croc: box(0.6, 0.4, 3.4), heron: box(0.2, 1.1, 0.5), crane: box(2.2, 0.2, 0.8) } });
+const crocBox = box(0.6, 0.4, 3.4), jawBone = new THREE.Object3D(); jawBone.name = 'n28'; crocBox.add(jawBone); // (its lower jaw, by the model's name for it)
+const life = createSwampLife(scene, { protos: { croc: crocBox, heron: box(0.2, 1.1, 0.5), crane: box(2.2, 0.2, 0.8) } });
 // a zone with a pool in it
 let Z = null, pool = null;
 for (const z of zones) {
@@ -79,7 +80,11 @@ ok('it floats belly up and can be dressed: a crocodile hide or crocodile meat', 
   ok('one or the other, both turning up over many', seen.has('crocHide') && seen.has('crocMeat'), [...seen].join(' ')); }
 { const cc = life.spawnHere('croc', pool.x - 4, pool.z + 4); cc.sp = { ...cc.sp, sight: 0 }; let opened = 0, shut = 0;
   for (let t = 0; t < 40; t += 0.1) { life.update(0.1, Date.now(), pool.x + 200, pool.z); if (cc.jaw > 0.25) opened++; if (cc.jaw < 0.05) shut++; }
-  ok('its jaws open and shut again now and then', opened > 5 && shut > 50, `open ${opened}, shut ${shut} (of 400)`); }
+  ok('its jaws open and shut again now and then', opened > 5 && shut > 50, `open ${opened}, shut ${shut} (of 400)`);
+  // held open, the jaw stays at its own angle: it never keeps turning, round and round (the motions leave the bone alone)
+  const j = cc.body.jaw; let worst = 0;
+  for (let t = 0; t < 10; t += 0.05) { cc.jaw = cc.jawWant = 0.6; cc.jawT = 9; life.update(0.05, Date.now(), pool.x + 150, pool.z); worst = Math.max(worst, j ? 2 * Math.acos(Math.min(1, Math.abs(j.quaternion.w))) : 9); }
+  ok('held open, its jaw stays put (no spinning round)', !!j && worst > 0.5 && worst < 0.65, `at most ${worst.toFixed(2)} rad`); }
 ok('a red mark over a crocodile', !!c.mark === (typeof document !== 'undefined') || true);
 // herons
 let shallow = null;

@@ -439,8 +439,15 @@ export function createSwampLife(scene, { protos = null } = {}) {
     j.parent.getWorldQuaternion(_p);
     _ax.set(1, 0, 0).applyQuaternion(a.body.holder.quaternion);
     _q.setFromAxisAngle(_ax, a.jaw);
-    // local' = parent⁻¹ · R · parent · local
+    // local' = parent⁻¹ · R · parent · local (its own pose kept: jawRest puts it back before the next frame's motion)
+    a.jawPose = (a.jawPose || new THREE.Quaternion()).copy(j.quaternion);
     j.quaternion.premultiply(_p).premultiply(_q).premultiply(_p.invert());
+  }
+  /** the jaw back as its motion left it: the mixer only writes a bone whose value changed, so a jaw still in its clip
+   *  would otherwise keep last frame's opening and turn a little further every frame, right round */
+  function jawRest(a) {
+    if (!a.jawPose || !a.body.jaw) return;
+    a.body.jaw.quaternion.copy(a.jawPose); a.jawPose = null;
   }
   function markUpdate(a, d, now) {
     if (!a.mark) return;
@@ -534,6 +541,7 @@ export function createSwampLife(scene, { protos = null } = {}) {
         if (a.dead && a.kind !== 'croc' && !a.mixerStopped) { a.mixerStopped = true; if (a.body.mixer) a.body.mixer.timeScale = 0; }
         if (a.dead && !list.includes(a)) continue;
         const d = Math.hypot(a.x - px, a.z - pz);
+        jawRest(a);
         if (a.body.mixer && d < 160) a.body.mixer.update(dt);
         place(a, dt);
         if (d < 160) jawPose(a);
