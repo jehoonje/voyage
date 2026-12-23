@@ -213,6 +213,8 @@ function createSfx() {
   const near = (at) => (at ? Math.max(0, 1 - Math.hypot(at.x - listener.x, at.z - listener.z) / HEAR) ** 1.6 : 1);
 
   return {
+    /** the sound engine's state, for ?perf: 'running', 'suspended', 'interrupted' or 'none' */
+    get audioState() { return ctx ? ctx.state : 'none'; },
     /** a sound made on the spot (thunder.js): fn(ctx, out) is called with the audio context and the world's sound bus
      *  (its level, the muffle, the mute all apply), only while audio is running and the sounds are on */
     synth(fn) { if (!ctx || ctx.state !== 'running' || !on) return; try { fn(ctx, master); } catch { /* left silent */ } },

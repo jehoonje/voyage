@@ -170,7 +170,7 @@ addEventListener('orientationchange', () => setTimeout(resize, 250));
 if (window.visualViewport) visualViewport.addEventListener('resize', resize);
 resize();
 post = createPost(renderer, { plain: QUALITY === 'low' });
-const perfHud = createPerfHud(renderer, post, scene); // (?perf: frame time, draws, which layers are on, what is drawn most)
+const perfHud = createPerfHud(renderer, post, scene, () => { const q = world.queue.length + (world.job ? 1 : 0); return (q ? q + ' chunks  ' : '') + 'audio ' + sfx.audioState; }); // (?perf: frame time, draws, which layers are on, what is drawn most, where the time goes)
 const draw = (now) => {
   clouds.tick(now, weather.last);
   // the light in the air (post.js) goes by the sun, or the moon, as it shines now, and the haze's reach: short in mist
@@ -193,8 +193,9 @@ function autoRes(now) {
   if (dtm > 1000 || document.hidden) return; // a pause (tab away, a dialog), not slowness
   AUTO_RES.ms += (Math.min(dtm, 100) - AUTO_RES.ms) * 0.08;
   const s = dtm / 1000;
-  AUTO_RES.slow = AUTO_RES.ms > 24 ? AUTO_RES.slow + s : 0;
-  AUTO_RES.quick = AUTO_RES.ms < 18.5 ? AUTO_RES.quick + s : 0;
+  const aim = FPS_CAP ? 1000 / FPS_CAP : 16.7; // (with ?fps=30 a 33 ms frame is on time, not slow)
+  AUTO_RES.slow = AUTO_RES.ms > aim * 1.44 ? AUTO_RES.slow + s : 0;
+  AUTO_RES.quick = AUTO_RES.ms < aim * 1.11 ? AUTO_RES.quick + s : 0;
   if (AUTO_RES.slow > 1.5 && AUTO_RES.k > 0.65) { AUTO_RES.k = Math.max(0.65, AUTO_RES.k - 0.1); AUTO_RES.slow = 0; post.setScale(AUTO_RES.k); }
   else if (AUTO_RES.quick > 4 && AUTO_RES.k < 1) { AUTO_RES.k = Math.min(1, AUTO_RES.k + 0.1); AUTO_RES.quick = 0; post.setScale(AUTO_RES.k); }
 }
@@ -2520,14 +2521,21 @@ function hardLanding(h) {
 }
 
 let stepFails = 0;
+// ?fps=30: draw at most this many frames a second (a test: does a phone that slows down after a few minutes hold
+// steady when it works half as hard?). Off unless asked for.
+const FPS_CAP = Math.max(0, Math.min(60, parseInt(new URLSearchParams(location.search).get('fps'), 10) || 0));
+let capLast = 0;
 function step(now) {
   requestAnimationFrame(step);
+  if (FPS_CAP && now - capLast < 1000 / FPS_CAP - 4) return;
+  capLast = now;
   if (perfHud) perfHud.frame(now);
   // one frame's trouble never freezes the game: it is shown (a preview build) and the world is still drawn
   try { stepInner(now); } catch (e) {
     if (stepFails++ < 3) showError('frame: ' + ((e && e.stack) || e));
     try { draw(now); } catch { /* nothing more to do this frame */ }
   }
+  if (perfHud) perfHud.done();
 }
 function stepInner(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
