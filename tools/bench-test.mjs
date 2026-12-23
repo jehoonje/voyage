@@ -1,0 +1,47 @@
+// ?bench (bench.js): standing still, each layer is taken away for a few seconds and the frame time measured; a
+// table shows what each costs, the full view measured again at the end; a held 30 fps and a slowed phone are named;
+// everything comes back after its turn.
+//   node tools/bench-test.mjs
+import * as THREE from 'three';
+import { readFileSync } from 'fs';
+const noop = () => {};
+const el = { style: {}, textContent: '' };
+globalThis.location = { search: '?bench' };
+globalThis.document = { createElement: () => el, body: { appendChild: noop }, getElementById: () => null, addEventListener: noop };
+globalThis.matchMedia = () => ({ matches: false, addEventListener: noop });
+const { createBench } = await import('../src/bench.js');
+let failed = 0;
+const ok = (name, c, extra = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${name}${extra ? ' — ' + extra : ''}`); if (!c) failed++; };
+const scene = new THREE.Scene();
+const grass = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial()); grass.name = 'grass'; scene.add(grass);
+const chunk = new THREE.Group(); chunk.name = 'chunk'; scene.add(chunk);
+const pine = new THREE.InstancedMesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial(), 1); pine.name = 'pine'; chunk.add(pine);
+const fern = new THREE.InstancedMesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial(), 1); fern.name = 'fern'; chunk.add(fern);
+const renderer = { shadowMap: { autoUpdate: true, needsUpdate: false } };
+let plain = false, half = false;
+const b = createBench({ renderer, scene, setPlain(v) { plain = v; }, setHalf(v) { half = v; } });
+// a fake phone: 50 ms a frame, the grass costs 10, the trees 8, the picture passes 6; everything off is held at 33.3 ms
+let now = 0, seenGrassOff = false, seenTreesOff = false;
+for (let f = 0; f < 4000 && !/done/.test(el.textContent); f++) {
+  let ms = 50;
+  if (grass.layers.mask !== 1) { ms -= 10; seenGrassOff = true; }
+  if (pine.layers.mask !== 1) { ms -= 8; seenTreesOff = true; }
+  if (plain) ms -= 6;
+  if (half) ms -= 5;
+  ms = Math.max(33.3, ms);
+  now += ms;
+  b.frame(now, 8, true);
+}
+const T = el.textContent;
+ok('it runs through every step and says when it is done', /done/.test(T) && /no grass/.test(T) && /all off/.test(T) && /full view again/.test(T));
+const row = (n) => { const m = new RegExp(n + '\\s+([\\d.]+)').exec(T); return m ? +m[1] : NaN; };
+ok('the grass\'s cost shows (10 ms)', Math.abs(row('full view') - row('no grass') - 10) < 0.6, `${row('full view')} vs ${row('no grass')}`);
+ok('the trees\' cost shows (8 ms), the ground cover not taken with them', Math.abs(row('full view') - row('no trees') - 8) < 0.6 && fern.layers.mask === 1);
+ok('a frame rate held at 30 is named', /held at 30/.test(T));
+ok('every layer comes back after its turn', grass.layers.mask === 1 && pine.layers.mask === 1 && renderer.shadowMap.autoUpdate && !plain && !half && seenGrassOff && seenTreesOff);
+const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+ok('main.js: the plain picture without the passes, the resolution held while it measures', main.includes('if (benchPlain) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }') && main.includes('if (bench && bench.active) return;'));
+const tall = (f) => /TALL = new Set\(\[([^\]]*)\]/.exec(readFileSync(new URL('../src/' + f, import.meta.url), 'utf8'))[1];
+ok('its list of tall trees matches vegetation.js', tall('bench.js') === tall('vegetation.js'));
+console.log(failed ? `${failed} failed` : 'all passed');
+process.exit(failed ? 1 : 0);

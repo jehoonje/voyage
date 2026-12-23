@@ -169,7 +169,7 @@ export function createBots({ scene, camera, world, fx, props, count = 5 }) {
   }
 
   function make(px, pz) {
-    const char = createCharacter(scene);
+    const char = createCharacter(scene, { cull: true });
     char.root.visible = false;
     char.apply(randomLook()).catch(() => {});
     const label = document.createElement('div');

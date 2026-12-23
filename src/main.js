@@ -5,7 +5,7 @@ import { clamp, mix } from './noise.js';
 import { sample, biome, weights, winterAt } from './world.js';
 import { ChunkManager } from './chunks.js';
 import { createEnvironment } from './sky.js';
-import { createCharacter, loadSpec, saveSpec } from './character/character.js';
+import { createCharacter, loadSpec, saveSpec, setLodEye } from './character/character.js';
 import { DEFAULT_SPEC } from './character/parts.js';
 import { createCreator, randomSpec } from './creator.js';
 import { createLookbook } from './lookbook.js';
@@ -59,6 +59,8 @@ import { createTreasures, spotOf, placeOf } from './treasures.js';
 import { TREASURES } from './treasureList.js';
 import { PAGES } from './saga.js';
 import { compileFor, createModelWarmer, createLightWarmer } from './warm.js';
+import { createPerfHud } from './perfHud.js';
+import { createBench } from './bench.js';
 import { createWeather } from './weather.js';
 import { createAmbience } from './ambience.js';
 import { createFish } from './fish.js';
@@ -169,12 +171,24 @@ addEventListener('orientationchange', () => setTimeout(resize, 250));
 if (window.visualViewport) visualViewport.addEventListener('resize', resize);
 resize();
 post = createPost(renderer, { plain: QUALITY === 'low' });
+// ?bench: the layers' costs measured on the device, one taken away at a time (bench.js)
+let benchPlain = false;
+const bench = createBench({ renderer, scene, post, setPlain(on) { benchPlain = on; }, setHalf(on) { post.setScale(on ? AUTO_RES.k * 0.5 : AUTO_RES.k); } });
+let benchLast = 0; // ms of our own work in the last frame (for ?bench)
+const perfHud = createPerfHud(renderer, post, scene, () => { const q = world.queue.length + (world.job ? 1 : 0); return (q ? q + ' chunks  ' : '') + 'audio ' + sfx.audioState; }); // (?perf: frame time, draws, which layers are on, what is drawn most, where the time goes)
+let dazeAt = -1; // when the last hard landing was (performance.now ms), or -1
 const draw = (now) => {
   clouds.tick(now, weather.last);
   // the light in the air (post.js) goes by the sun, or the moon, as it shines now, and the haze's reach: short in mist
   // (the fog drawn in close), the best part of a kilometre in the clear air the far land is seen through (farland.js)
   const fog = scene.fog, mist = fog ? 1 - Math.min(1, Math.max(0, (fog.far - 60) / 80)) : 0;
   post.setSun(env.skyUniforms.uDir.value, env.waterUniforms.uSunCol.value, env.light.dusk, env.light.day, fog ? fog.far * 0.85 * mist + 900 * (1 - mist) : 150, mist);
+  if (dazeAt >= 0) { // the hard landing's soft view: sharpens over the daze (it used to be a page blur over the game, which a phone redraws every frame)
+    const u = (now - dazeAt) / (DAZE_SECS * 1000);
+    post.setDaze(u >= 1 ? 0 : u < 0.4 ? 2.5 - 1.5 * (u / 0.4) : 1 - (u - 0.4) / 0.6);
+    if (u >= 1) dazeAt = -1;
+  }
+  if (benchPlain) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; } // (?bench: without the picture passes)
   post.render(scene, camera, now / 1000, env.light.dusk, env.light.night, env.aurora, env.skyUniforms);
 };
 // shaders built ahead of need: each downloaded model as it arrives, and every kind of tree and rock (see warm.js)
@@ -189,10 +203,12 @@ function autoRes(now) {
   const dtm = AUTO_RES.last ? now - AUTO_RES.last : 16.7;
   AUTO_RES.last = now;
   if (dtm > 1000 || document.hidden) return; // a pause (tab away, a dialog), not slowness
+  if (bench && bench.active) return; // (?bench: the resolution held while it measures)
   AUTO_RES.ms += (Math.min(dtm, 100) - AUTO_RES.ms) * 0.08;
   const s = dtm / 1000;
-  AUTO_RES.slow = AUTO_RES.ms > 24 ? AUTO_RES.slow + s : 0;
-  AUTO_RES.quick = AUTO_RES.ms < 18.5 ? AUTO_RES.quick + s : 0;
+  const aim = FPS_CAP ? 1000 / FPS_CAP : 16.7; // (with ?fps=30 a 33 ms frame is on time, not slow)
+  AUTO_RES.slow = AUTO_RES.ms > aim * 1.44 ? AUTO_RES.slow + s : 0;
+  AUTO_RES.quick = AUTO_RES.ms < aim * 1.11 ? AUTO_RES.quick + s : 0;
   if (AUTO_RES.slow > 1.5 && AUTO_RES.k > 0.65) { AUTO_RES.k = Math.max(0.65, AUTO_RES.k - 0.1); AUTO_RES.slow = 0; post.setScale(AUTO_RES.k); }
   else if (AUTO_RES.quick > 4 && AUTO_RES.k < 1) { AUTO_RES.k = Math.min(1, AUTO_RES.k + 0.1); AUTO_RES.quick = 0; post.setScale(AUTO_RES.k); }
 }
@@ -270,6 +286,7 @@ weather.onChange((st) => {
   if (msg) progress.toast('Weather', tt(msg[0]), ''); // the word says it: no sentence under it
 });
 const hero = createCharacter(scene);
+setLodEye(camera); // (other figures far off draw their coarser parts: character.js)
 const FIRST_VISIT = wantsTour(); // the very first visit starts with a short walk, before any sign-in
 // the saved look arrives after sign-in; a first visit walks in a random outfit of its own (restyled before setting off for real)
 hero.apply(FIRST_VISIT ? randomSpec() : DEFAULT_SPEC).catch(() => { /* retried when the creator opens */ });
@@ -2515,16 +2532,27 @@ function hardLanding(h) {
   buzz('heavy');
   dazeEl.style.setProperty('--daze', DAZE_SECS + 's');
   dazeEl.classList.remove('on'); void dazeEl.offsetWidth; dazeEl.classList.add('on');
+  dazeAt = performance.now();
 }
 
 let stepFails = 0;
+// ?fps=30: draw at most this many frames a second (a test: does a phone that slows down after a few minutes hold
+// steady when it works half as hard?). Off unless asked for.
+const FPS_CAP = Math.max(0, Math.min(60, parseInt(new URLSearchParams(location.search).get('fps'), 10) || 0));
+let capLast = 0;
 function step(now) {
   requestAnimationFrame(step);
+  if (FPS_CAP && now - capLast < 1000 / FPS_CAP - 4) return;
+  capLast = now;
+  const frameStart = performance.now();
+  if (perfHud) perfHud.frame(now);
   // one frame's trouble never freezes the game: it is shown (a preview build) and the world is still drawn
   try { stepInner(now); } catch (e) {
     if (stepFails++ < 3) showError('frame: ' + ((e && e.stack) || e));
     try { draw(now); } catch { /* nothing more to do this frame */ }
   }
+  if (perfHud) perfHud.done();
+  if (bench) { bench.frame(now, benchLast, started); benchLast = performance.now() - frameStart; }
 }
 function stepInner(now) {
   const dt = Math.min(0.05, (now - last) / 1000);

@@ -61,7 +61,7 @@ vec3 skyLite(vec3 d){
   float h = d.y, s = dot(d, uDir);
   vec3 c = mix(uHorizon, uTop, pow(smoothstep(-.02, .65, h), .75));
   c += uHalo * (pow(max(s, 0.), 6.) * .35 + pow(max(s, 0.), 60.) * .6) * uGlow * (1. - uCover * .8);
-  return mix(c, uDisc, smoothstep(uDiscCos - .0006, uDiscCos, s) * (1. - smoothstep(.55, .95, uCover)));
+  return mix(c, uDisc, smoothstep(uDiscCos - .0006, uDiscCos, s) * (1. - smoothstep(.55, .95, uCover)) * uDiscK);
 }
 // what a ray from o (in the world, m) sees: the sky, or the land under the drop
 vec3 world(vec3 o, vec3 d, bool cheap){

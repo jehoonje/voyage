@@ -273,3 +273,6 @@ Nothing was copied; these are the published methods the shaders follow.
   Descartes angles (42° and 51°, Alexander's dark band between). Textbook optics.
 - `src/post.js` — the haze's glow toward the sun: the **Henyey–Greenstein** phase function (Henyey & Greenstein,
   1941). Written for this game; no code taken.
+
+## Sea foam pattern (our own)
+- `textures/sea/foam.png`: drawn by `tools/foam-texture.py` for this game (a tileable froth of bubble walls, small bubbles and thick patches). No outside source.

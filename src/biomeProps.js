@@ -414,7 +414,7 @@ function slope(x, z) {
 
 export function createBiomeProps({ scene, world, P, progress, fx, onPickup, onLetter = null }) {
   const group = new THREE.Group();
-  scene.add(group);
+  scene.add(group); group.name ||= 'biomeProps'; // (?perf names it)
   const active = new Map(); // cell id → prop
   const used = new Map(); // cell id → server ms it comes back
   const geos = {}; // kind → { solid, glow, extra, water }

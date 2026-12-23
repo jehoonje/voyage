@@ -34,16 +34,19 @@ function flatCard(w) {
 
 /** `planes` vertical cards crossing at the centre, width w, height 1 (scaled per instance) */
 function crossedCards(planes, w) {
-  const pos = [], uv = [], idx = [];
+  const pos = [], uv = [], idx = [], card = [];
   for (let k = 0; k < planes; k++) {
     const a = (k / planes) * Math.PI + 0.3, c = Math.cos(a) * w / 2, s = Math.sin(a) * w / 2, b = pos.length / 3;
     pos.push(-c, 0, -s, c, 0, s, c, 1, s, -c, 1, -s);
     uv.push(0, 0, 1, 0, 1, 1, 0, 1);
+    const nx = -Math.sin(a), nz = Math.cos(a); // the card's face (its normal, flat), and which card it is
+    for (let v = 0; v < 4; v++) card.push(nx, nz, (k + 0.5) / planes);
     idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
   }
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('aCard', new THREE.Float32BufferAttribute(card, 3));
   g.setIndex(idx);
   return g;
 }
@@ -54,8 +57,9 @@ const VERT = /* glsl */ `
 #include <shadowmap_pars_vertex>
 attribute vec4 aOff;   // world xyz, scale (0 = hidden)
 attribute vec3 aCol;   // tint
+attribute vec3 aCard;  // a crossed card's face (x, z: its flat normal) and which card it is (0 for other plants)
 uniform float uTime; uniform vec3 uPlayer; uniform float uRadius; uniform float uStiff; uniform float uInner; uniform float uPart; uniform float uMeshH;
-varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv; varying float vH;
+varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv; varying float vH; varying float vEdge;
 void main(){
   vUv = uv;
   float h = uMeshH > 0. ? clamp(position.y, 0., 1.) : uv.y; // a card's height is its v; a modelled plant's, its own y
@@ -68,6 +72,20 @@ void main(){
   float sc = aOff.w * (1. - smoothstep(uRadius * .72, uRadius, d)) * (uInner > 0. ? smoothstep(uInner * .6, uInner, d) : 1.); // uInner: left to 3D models up close
   if (uPart > 0.) sc *= .12 + .88 * smoothstep(uPart * .5, uPart, d); // pressed flat under the ride
   p *= sc;
+  // a tuft's cards all crossed through one middle read from above as a '*': so each card is set a little off the middle
+  // and leans its own way, as real blades splay, and shows some face to a camera looking down
+  vEdge = 1.;
+  if (dot(aCard.xy, aCard.xy) > .25) {
+    vec2 n = mat2(c, -s, s, c) * aCard.xy, tg = vec2(-n.y, n.x);
+    float r1 = fract(rnd * 17.13 + aCard.z * 5.71), r2 = fract(rnd * 31.7 + aCard.z * 2.39), r3 = fract(rnd * 7.77 + aCard.z * 9.13);
+    p.xz += (n * (r1 - .5) * .5 + tg * (r2 - .5) * .35) * sc;
+    float lean = (r3 - .5) * .9 + (r3 > .5 ? .18 : -.18); // (never quite upright: 15 to 30 degrees, either way)
+    p.xz += n * lean * h * sc;
+    vec3 face = normalize(vec3(n.x, -lean, n.y));
+    // how square-on the card is seen: edge-on it is only a line, and is thinned away (the fragment shader)
+    vec3 toCam = normalize(cameraPosition - (aOff.xyz + p));
+    vEdge = abs(dot(toCam, face));
+  }
   vec3 wp = aOff.xyz + p;
   float hh = h * h;
   float wave = sin(uTime * 1.7 + wp.x * .18 + wp.z * .11) * .6 + sin(uTime * 2.9 + wp.x * .5 - wp.z * .3) * .25;
@@ -99,10 +117,11 @@ uniform sampler2D uTex;
 uniform vec3 uAmb; uniform vec3 uSun; uniform vec4 uFire; uniform float uPre;
 uniform vec3 uSunWay; // (toward the sun or the moon)
 ${DEW_HEAD}
-varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv; varying float vH;
+varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv; varying float vH; varying float vEdge;
 void main(){
   vec4 t = texture2D(uTex, vUv);
-  if (t.a < .4) discard;
+  // a card seen edge-on (from above, a hard line) thins away, its blades' tips going first
+  if (t.a < .4 + .5 * (1. - smoothstep(.1, .42, vEdge)) * (.4 + .6 * vH)) discard;
   if (uPre > .5) t.rgb = min(t.rgb / max(t.a, .02), 1.); // (textures.js: kept multiplied by its alpha, so far tufts keep their colour instead of going black)
   // the lower part of a meadow sits in its own shade
   float sunLit = getShadowMask();
@@ -162,7 +181,7 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
-  scene.add(mesh);
+  scene.add(mesh); mesh.name ||= 'grass'; // (?perf names it)
 
   const cellX = new Int32Array(N).fill(1 << 30), cellZ = new Int32Array(N).fill(1 << 30);
   const rgb = [0, 0, 0];

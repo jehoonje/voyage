@@ -52,7 +52,7 @@ export const BUILD_SECS = { tent: 2.6, scope: 3.2 };
 /** now defaults to this device's clock; the game hands in the shared server clock (see clock.js) */
 export function createCamp({ scene, world, P, progress, fx, time = () => Date.now(), build = null, onFind = null }) {
   const group = new THREE.Group();
-  scene.add(group);
+  scene.add(group); group.name ||= 'camp'; // (?perf names it)
   let tent = null, scope = null; // { x, y, z, face, g }
   let resting = 0, restPhase = '', restDone = false; // seconds into a rest
   let campJob = false; // a tent or a telescope going up behind the work gauge

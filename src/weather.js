@@ -28,14 +28,16 @@ const N_RAIN = 1400, N_FLAKE = 1600, BOX = new THREE.Vector3(36, 22, 36);
 
 const PRECIP_VERT = /* glsl */ `
 attribute vec4 aSeed; attribute float aEnd;
-uniform vec3 uCam, uBox, uFall, uWind; uniform float uTime, uAmount, uLen, uSize, uSway;
+uniform vec3 uCam, uBox, uFall, uWind, uDrift; uniform float uTime, uAmount, uLen, uSize, uSway;
 varying float vA;
 void main(){
-  vec3 p = aSeed.xyz * uBox + (uFall + uWind) * uTime * (.8 + aSeed.w * .4);
+  // uDrift: how far the fall and the wind have carried them all so far (summed each frame, so a change of wind or of
+  // speed turns them smoothly rather than throwing every one to a new place)
+  vec3 p = aSeed.xyz * uBox + uDrift * (.8 + aSeed.w * .4);
   p.x += sin(uTime * 1.3 + aSeed.w * 30.) * uSway; p.z += cos(uTime * 1.1 + aSeed.w * 17.) * uSway;
   p = mod(p - uCam + uBox * .5, uBox) - uBox * .5 + uCam;
   p -= normalize(uFall + uWind) * uLen * aEnd; // streak tail
-  vA = step(aSeed.w, uAmount);
+  vA = smoothstep(aSeed.w - .04, aSeed.w + .04, uAmount); // (each one fading in as the fall thickens, not blinking on)
   vec4 mv = modelViewMatrix * vec4(p, 1.);
   gl_Position = projectionMatrix * mv;
   gl_PointSize = uSize / max(1., -mv.z) * vA;
@@ -57,7 +59,7 @@ function seeds(n, perItem) {
 function precipMaterial(frag, extra = {}) {
   return new THREE.ShaderMaterial({
     uniforms: {
-      uCam: { value: new THREE.Vector3() }, uBox: { value: BOX }, uFall: { value: new THREE.Vector3() }, uWind: { value: new THREE.Vector3() },
+      uCam: { value: new THREE.Vector3() }, uBox: { value: BOX }, uFall: { value: new THREE.Vector3() }, uWind: { value: new THREE.Vector3() }, uDrift: { value: new THREE.Vector3() },
       uTime: { value: 0 }, uAmount: { value: 0 }, uLen: { value: 0 }, uSize: { value: 0 }, uSway: { value: 0 },
       uColor: { value: new THREE.Color() }, uOpacity: { value: 1 }, ...extra,
     },
@@ -76,6 +78,11 @@ export function createWeather(scene, { force = null } = {}) {
   const rain = new THREE.LineSegments(rainGeo, rainMat);
   rain.frustumCulled = false;
   scene.add(rain);
+  // blowing sand's streaks: a layer of their own, so rain and sand fade into each other at a desert's edge
+  const sandMat = precipMaterial(LINE_FRAG);
+  const sand = new THREE.LineSegments(rainGeo, sandMat);
+  sand.frustumCulled = false;
+  scene.add(sand);
   // snow and dust: soft points
   const flakeGeo = new THREE.BufferGeometry();
   const [fs, fe] = seeds(N_FLAKE, 1);
@@ -86,12 +93,17 @@ export function createWeather(scene, { force = null } = {}) {
   const flakes = new THREE.Points(flakeGeo, flakeMat);
   flakes.frustumCulled = false;
   scene.add(flakes);
+  const grainMat = precipMaterial(POINT_FRAG); // (sand blown in soft puffs: its own layer too)
+  const grains = new THREE.Points(flakeGeo, grainMat);
+  grains.frustumCulled = false;
+  scene.add(grains);
+  const driftBy = (mat, dt) => { const u = mat.uniforms; u.uDrift.value.addScaledVector(u.uFall.value, dt).addScaledVector(u.uWind.value, dt); if (u.uDrift.value.lengthSq() > 1e10) u.uDrift.value.set(0, 0, 0); };
 
   let state = force && STATES[force] ? force : 'fair', timer = force ? 1e9 : 90 + Math.random() * 120;
   if (force === 'rainbow') timer = 1e9; // testing: a fair sky with a rainbow
   const cur = { ...STATES[state] };
   const out = { name: state, cover: cur.cover, rain: 0, snow: 0, dust: 0, fog: 0, storm: 0, flash: 0, rainbow: 0, wet: 0, snowCover: 0, strike: 0, strikeAz: 0, strikeDist: 3000 };
-  let flashT = 0, boltT = 4, rainbowT = force === 'rainbow' ? 1e9 : 0, wasRaining = false, t = 0;
+  let cloudyK = 0, flashT = 0, boltT = 4, rainbowT = force === 'rainbow' ? 1e9 : 0, wasRaining = false, t = 0;
   const listeners = [];
 
   function pick() {
@@ -127,6 +139,7 @@ export function createWeather(scene, { force = null } = {}) {
       }
       const tg = STATES[state], k = Math.min(1, dt / 18); // ~20 s to change over
       for (const key in tg) cur[key] += (tg[key] - cur[key]) * k;
+      cloudyK += ((state === 'cloudy' ? 1 : 0) - cloudyK) * k; // (a grey day's few flakes in the cold come and go with it)
 
       // what falls: snow where it's cold, sand where it's dry, rain elsewhere
       const cold = bio.cold, dry = bio.desert * (1 - cold);
@@ -134,7 +147,7 @@ export function createWeather(scene, { force = null } = {}) {
       out.cover = cur.cover * (1 - dry * 0.55);
       out.storm = cur.storm * (1 - dry * 0.6);
       out.rain = fall * (1 - cold) * (1 - dry);
-      out.snow = fall * cold + (state === 'cloudy' ? 0.25 * cold : 0);
+      out.snow = fall * cold + 0.25 * cold * cloudyK;
       out.dust = fall * dry;
       // a high shoulder blows a little snow even under a fair sky: the air up here is below freezing
       out.snow += Math.max(0, Math.min(1, (alt - 46) / 16)) * 0.22 * (1 - out.rain * 0.6) * (1 - dry);
@@ -161,34 +174,36 @@ export function createWeather(scene, { force = null } = {}) {
 
       // particles follow the camera
       const night = light.night;
-      const ru = rainMat.uniforms;
-      ru.uCam.value.copy(camera.position); ru.uTime.value = t;
-      if (out.dust > out.rain) { // sand: long low streaks racing sideways
-        ru.uFall.value.set(0, -1.5, 0); ru.uWind.value.set(17, 0, 6);
-        ru.uLen.value = 1.6; ru.uAmount.value = out.dust;
-        ru.uColor.value.setRGB(0.9, 0.66, 0.42).multiplyScalar(mix(1, 0.3, night));
-        ru.uOpacity.value = 0.5;
-      } else {
-        ru.uFall.value.set(0, -24, 0); ru.uWind.value.set(3 + out.storm * 5, 0, 1.5);
-        ru.uLen.value = 0.9; ru.uAmount.value = Math.min(1, out.rain * 1.1);
-        ru.uColor.value.setRGB(0.75, 0.8, 0.88).multiplyScalar(mix(1, 0.35, night));
-        ru.uOpacity.value = 0.45;
-      }
-      rain.visible = !sheltered && ru.uAmount.value > 0.02;
+      const ru = rainMat.uniforms, su = sandMat.uniforms;
+      ru.uCam.value.copy(camera.position); ru.uTime.value = t; su.uCam.value.copy(camera.position); su.uTime.value = t;
+      // sand: long low streaks racing sideways; rain: falling straight and fast. Each its own layer, fading as the
+      // other comes in (crossing a desert's edge in a storm), and carried by the wind as it changes
+      su.uFall.value.set(0, -1.5, 0); su.uWind.value.set(17, 0, 6);
+      su.uLen.value = 1.6; su.uAmount.value = out.dust;
+      su.uColor.value.setRGB(0.9, 0.66, 0.42).multiplyScalar(mix(1, 0.3, night));
+      su.uOpacity.value = 0.5;
+      ru.uFall.value.set(0, -24, 0); ru.uWind.value.set(3 + out.storm * 5, 0, 1.5);
+      ru.uLen.value = 0.9; ru.uAmount.value = Math.min(1, out.rain * 1.1);
+      ru.uColor.value.setRGB(0.75, 0.8, 0.88).multiplyScalar(mix(1, 0.35, night));
+      ru.uOpacity.value = 0.45;
+      driftBy(rainMat, dt); driftBy(sandMat, dt);
+      rain.visible = !sheltered && ru.uAmount.value > 0.01;
+      sand.visible = !sheltered && su.uAmount.value > 0.01;
 
-      const fu = flakeMat.uniforms, isDust = out.dust > out.snow;
-      fu.uCam.value.copy(camera.position); fu.uTime.value = t;
-      if (isDust) { // sand blows sideways, low and fast
-        fu.uFall.value.set(0, -0.8, 0); fu.uWind.value.set(11, 0, 4); fu.uSway.value = 0.6;
-        fu.uSize.value = 70 * Math.min(devicePixelRatio, Q.pixelRatio); fu.uAmount.value = out.dust;
-        fu.uColor.value.setRGB(0.88, 0.64, 0.4).multiplyScalar(mix(1, 0.3, night)); fu.uOpacity.value = 0.45;
-      } else {
-        fu.uFall.value.set(0, -1.6, 0); fu.uWind.value.set(0.8 + out.storm * 3, 0, 0.4); fu.uSway.value = 0.5;
-        fu.uSize.value = 42 * Math.min(devicePixelRatio, Q.pixelRatio); fu.uAmount.value = out.snow;
-        fu.uColor.value.setRGB(1, 1, 1).multiplyScalar(mix(1, 0.55, night)); fu.uOpacity.value = 0.9;
-      }
-      flakes.visible = !sheltered && fu.uAmount.value > 0.02;
+      const fu = flakeMat.uniforms, gu = grainMat.uniforms;
+      fu.uCam.value.copy(camera.position); fu.uTime.value = t; gu.uCam.value.copy(camera.position); gu.uTime.value = t;
+      // sand blows sideways, low and fast; snow drifts down
+      gu.uFall.value.set(0, -0.8, 0); gu.uWind.value.set(11, 0, 4); gu.uSway.value = 0.6;
+      gu.uSize.value = 70 * Math.min(devicePixelRatio, Q.pixelRatio); gu.uAmount.value = out.dust;
+      gu.uColor.value.setRGB(0.88, 0.64, 0.4).multiplyScalar(mix(1, 0.3, night)); gu.uOpacity.value = 0.45;
+      fu.uFall.value.set(0, -1.6, 0); fu.uWind.value.set(0.8 + out.storm * 3, 0, 0.4); fu.uSway.value = 0.5;
+      fu.uSize.value = 42 * Math.min(devicePixelRatio, Q.pixelRatio); fu.uAmount.value = out.snow;
+      fu.uColor.value.setRGB(1, 1, 1).multiplyScalar(mix(1, 0.55, night)); fu.uOpacity.value = 0.9;
+      driftBy(flakeMat, dt); driftBy(grainMat, dt);
+      flakes.visible = !sheltered && fu.uAmount.value > 0.01;
+      grains.visible = !sheltered && gu.uAmount.value > 0.01;
       return out;
     },
   };
 }
+export const PRECIP_SHADERS = { 'precip-line': [PRECIP_VERT, LINE_FRAG], 'precip-point': [PRECIP_VERT, POINT_FRAG] };
