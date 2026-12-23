@@ -19,5 +19,9 @@ ok('the pleats: light bent across each, grooves shaded, ridges paler, no colour 
 ok('its program kept apart from the other plants', veg.includes('|${ribs}`'));
 const chk = readFileSync(new URL('./lens-glsl-check.mjs', import.meta.url), 'utf8');
 ok('the GLSL check compiles the pleated cactus', chk.includes("'veg-cactus': veg({ rim: true, ribs: 14 })"));
+// and a third bigger (jehoon asked for bigger saguaros), what one bumps into and the grapple's hold grown with it
+const ch = readFileSync(new URL('../src/chunks.js', import.meta.url), 'utf8');
+ok('saguaros a third bigger', ch.includes('const CACTUS_UP = 1.3;') && ch.includes("(0.75 + rr * 0.6) * (t === 'cactus' ? CACTUS_UP : 1)"));
+ok('what one bumps into, and the grapple\'s hold, as big as the saguaro drawn', ch.includes('r: TRUNK_R.cactus * (0.75 + rr * 0.6) * CACTUS_UP') && ch.includes('h: 3.45 * (0.75 + rr * 0.6) * CACTUS_UP'));
 console.log(fail ? `\n${fail} FAILED` : '\nall cactus-ribs tests passed');
 process.exit(fail ? 1 : 0);

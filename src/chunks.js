@@ -38,6 +38,7 @@ const LOD_FAR = TOUCH ? 40 : 70;
 /** collider radius per type, before instance scale: the trunk as it stands at body height, flare included —
  *  the jungle giant's root flare and buttress fins reach about a metre out, so its circle covers them */
 const SHADOW_TALL = 24, SHADOW_SPREAD = 10; // m: the tallest thing a chunk grows above its ground, and how far a crown leans out
+const CACTUS_UP = 1.3; // (the saguaros a third bigger than the rest's measure: 3–6 m, as tall ones stand over a desert)
 const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, cactus: 0.42, birch: 0.18, willow: 0.58 };
 /** solid props: [collider radius, scale range [min, span]] before instance scale */
 const PROPS = { seastack: [1.5, 0.8, 0.8], crag: [1.3, 0.5, 0.5], hoodoo: [1.2, 0.6, 0.7], stonehead: [2.4, 0.95, 0.25], redrock: [0, 0.6, 1.6], snowrock: [0, 0.6, 1.6], rock: [0, 0.6, 1.6] };
@@ -271,7 +272,7 @@ export class ChunkManager {
         im.castShadow = im.userData.shadow !== 'never' && !im.userData.shadowBy;
         if (mat.userData.depth) im.customDepthMaterial = mat.userData.depth; // leaf-shaped shadows
         for (let q = 0; q < cnt; q++) {
-          const rr = L[q * 6 + 3], P = PROPS[t], sc = P ? P[1] + rr * P[2] : 0.75 + rr * 0.6;
+          const rr = L[q * 6 + 3], P = PROPS[t], sc = P ? P[1] + rr * P[2] : (0.75 + rr * 0.6) * (t === 'cactus' ? CACTUS_UP : 1);
           dummy.position.set(L[q * 6], L[q * 6 + 1] - (t === 'stonehead' ? 0.6 : 0), L[q * 6 + 2]);
           dummy.rotation.set(0, rr * 6.283, 0);
           if (P && !P[0]) dummy.scale.set(sc * (1 + rr), sc * 0.65, sc); // boulders: squat
@@ -300,7 +301,7 @@ export class ChunkManager {
       } else if (t === 'cactus' || PROPS[t]) {
         for (let q = 0; q < cnt; q++) {
           const rr = L[q * 6 + 3], x = L[q * 6], y = L[q * 6 + 1], z = L[q * 6 + 2], P = PROPS[t];
-          if (t === 'cactus') solids.push({ x, z, r: TRUNK_R.cactus * (0.75 + rr * 0.6), top: Infinity, cactus: { y, h: 3.45 * (0.75 + rr * 0.6) } }); // (a saguaro: the grapple bites into it too)
+          if (t === 'cactus') solids.push({ x, z, r: TRUNK_R.cactus * (0.75 + rr * 0.6) * CACTUS_UP, top: Infinity, cactus: { y, h: 3.45 * (0.75 + rr * 0.6) * CACTUS_UP } }); // (a saguaro: the grapple bites into it too)
           else if (P[0]) solids.push({ x, z, r: P[0] * (P[1] + rr * P[2]), top: Infinity }); // pillars and statues
           else {
             const sc = P[1] + rr * P[2];
