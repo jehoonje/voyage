@@ -417,15 +417,29 @@ export function fallenLeaves() {
   const [c, ctx] = canvas(256, 256);
   seed(31);
   const maple = (x, y, r, ang, fill, vein) => {
+    const outline = () => {
+      ctx.beginPath();
+      for (let i = 0; i <= 40; i++) { // five pointed lobes
+        const a = i / 40 * Math.PI * 2 - Math.PI / 2;
+        const lobe = Math.pow(Math.abs(Math.cos(a * 2.5)), 0.7), notch = Math.abs(((a + Math.PI * 1.5) % (Math.PI * 2)) - Math.PI) < 0.45 ? 0.55 : 1;
+        const rr = r * (0.42 + 0.58 * lobe) * notch;
+        ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      ctx.closePath();
+    };
+    // its shade on the leaves it lies on (only there: the clear part stays clear)
+    ctx.save(); ctx.globalCompositeOperation = 'source-atop'; ctx.translate(x + r * 0.12, y + r * 0.16); ctx.rotate(ang); outline(); ctx.fillStyle = 'rgba(20,8,0,0.16)'; ctx.fill(); ctx.restore();
     ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
-    ctx.beginPath();
-    for (let i = 0; i <= 40; i++) { // five pointed lobes
-      const a = i / 40 * Math.PI * 2 - Math.PI / 2;
-      const lobe = Math.pow(Math.abs(Math.cos(a * 2.5)), 0.7), notch = Math.abs(((a + Math.PI * 1.5) % (Math.PI * 2)) - Math.PI) < 0.45 ? 0.55 : 1;
-      const rr = r * (0.42 + 0.58 * lobe) * notch;
-      ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
-    }
-    ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+    outline(); ctx.fillStyle = fill; ctx.fill();
+    // a leaf that has curled a little as it dried: lit toward one edge, darker toward the other, browner at the rim
+    ctx.save(); outline(); ctx.clip();
+    const g = ctx.createLinearGradient(-r, -r, r, r);
+    g.addColorStop(0, 'rgba(255,240,200,0.42)'); g.addColorStop(0.5, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(30,10,0,0.06)');
+    ctx.fillStyle = g; ctx.fillRect(-r, -r, r * 2, r * 2);
+    outline(); ctx.strokeStyle = 'rgba(70,30,5,0.15)'; ctx.lineWidth = Math.max(0.8, r * 0.1); ctx.stroke();
+    const hh = (k) => { const v = Math.sin(x * 12.9898 + y * 78.233 + k * 37.7) * 43758.5453; return v - Math.floor(v); }; // (its own numbers: the leaves' places stay as they were)
+    if (hh(0) < 0.3) { ctx.fillStyle = 'rgba(70,35,10,0.28)'; ctx.beginPath(); ctx.arc((hh(1) - 0.5) * r * 0.8, (hh(2) - 0.5) * r * 0.8, r * (0.1 + hh(3) * 0.1), 0, 6.283); ctx.fill(); } // a dark spot
+    ctx.restore();
     ctx.strokeStyle = vein; ctx.lineWidth = 0.8;
     for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + k * 1.2566; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8); ctx.stroke(); }
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, r * 0.9); ctx.stroke(); // stem

@@ -16,6 +16,7 @@ ok('a palm\'s trunk is ringed with the scars of old fronds, and the rings tile (
 ok('a birch\'s lenticels are thin lens-shaped dashes that wrap round the trunk, with dark brows over fallen twigs and a few lifting curls', src.includes('dash(x); if (x + w > 128) dash(x - 128);') && src.includes('a dark brow arched over the twig') && src.includes('papery curls'));
 ok('a meadow flower stands on its own stem with a leaf or two, its petals shaded toward the heart', src.includes('its own stem down to the ground') && src.includes('createRadialGradient(x, y, r * 0.2, x, y, r * 1.5)'));
 ok('cattail heads are velvet (round in the light, a spike above, now and then a tuft of fluff), and grass blades show a pale keel', src.includes('the thin spike above the head') && src.includes('its keel: a fine pale line'));
+ok('fallen maple leaves shade the ones they lie on, are lit toward one edge, browner at the rim, a few spotted, in the same places as before', src.includes('its shade on the leaves it lies on') && src.includes("(its own numbers: the leaves' places stay as they were)"));
 // the pictures are the same size as before: nothing more to hold or read
 const sizes = [];
 globalThis.document = { createElement: () => { const c = { width: 0, height: 0, getContext: () => new Proxy({}, { get: (t, k) => (k === 'createLinearGradient' || k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : k === 'getImageData' ? () => ({ data: new Uint8ClampedArray(4) }) : k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } }) }; sizes.push(c); return c; } };
