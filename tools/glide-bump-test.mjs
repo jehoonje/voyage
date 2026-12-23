@@ -74,5 +74,14 @@ ok('trees give their trunk and their crown, rocks and pillars their height', /ob
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 ok('the game\'s glider is given them', /createGlider\(\{[^}]*obstacles: \(x, z, out\) => world\.obstaclesNear\(x, z, out\)/.test(main));
 
+/* the harness hangs where its seat carries you: your own wing's and another flyer's the same */
+{
+  const made = [], sc = new THREE.Scene(), P = { x: spot.x, z: spot.z, y: spot.h + 12, vx: 0, vz: 0, vy: 0, face: 0, grounded: false, swim: false };
+  const g = createGlider({ scene: sc, P, progress: { state: { lvl: 10 } }, models: { make: () => { const m = new THREE.Group(); made.push(m); return m; } }, fx, obstacles: (x, z, out) => { out.length = 0; return out; } });
+  g.deploy(); g.ghost();
+  // the model's foot is at 0 and its seat ~0.07 m thick; seated in flyPose the thighs' underside is ~0.72 m under the shoulders (at -0.65 the legs came through)
+  ok('the harness seat lies under the thighs, not through them', made.length === 2 && made.every((m) => m.position.y + 0.07 < -0.68 && m.position.y + 0.07 > -0.82), made.map((m) => m.position.y).join(' '));
+}
+
 console.log(failed ? `\n${failed} FAILED` : '\nall glide-bump checks passed');
 process.exit(failed ? 1 : 0);
