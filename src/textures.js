@@ -180,7 +180,7 @@ function fernFrond(id = 21) {
       const l = between(26, 40) * (0.8 + 0.4 * t), hu = between(92, 120);
       for (let k = 0; k < 6; k++) { // each pinna: a row of tiny lobes
         const u = k / 6, px = x + len * 0.25 * u, py = 64 + side * len * u;
-        leaf(ctx, px, py, 9 * (1 - u * 0.5) + 3, 4, side > 0 ? Math.PI * 0.75 : Math.PI * 0.25, hsl(hu, between(38, 52), l));
+        leaf(ctx, px, py, 9 * (1 - u * 0.5) + 3, 4, side > 0 ? Math.PI * 0.75 : Math.PI * 0.25, hsl(hu - u * 14, between(38, 52) + u * 6, l + u * 3), null, true); // (each lobe modelled; the newer outer ones a little paler and yellower)
       }
     }
   }
@@ -207,12 +207,23 @@ function bigLeaf(id = 22) {
     ctx.lineWidth = between(1.5, 3); ctx.beginPath(); ctx.moveTo(128 + side * 120, y - 20); ctx.lineTo(128 + side * between(40, 80), y); ctx.stroke();
   }
   ctx.globalCompositeOperation = 'source-over';
+  // the blade's own shape, from here on: everything below stays on it (the veins used to run past its edge)
+  ctx.save(); ctx.globalCompositeOperation = 'source-atop';
+  const vein = (y, side) => { ctx.beginPath(); ctx.moveTo(128, y + 10); ctx.quadraticCurveTo(128 + side * 50, y, 128 + side * 105, y - 18); };
+  // between each pair of side veins the blade bulges a little: shaded just above a vein, lit just below the next
+  for (let y = 40; y < 320; y += 14) for (const side of [-1, 1]) {
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,14,0,0.13)'; ctx.save(); ctx.translate(0, -3); vein(y, side); ctx.stroke(); ctx.restore();
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(235,255,190,0.08)'; ctx.save(); ctx.translate(0, 5); vein(y, side); ctx.stroke(); ctx.restore();
+  }
+  // a sheen down one side of the midrib, darker toward the rim
+  const sh = ctx.createLinearGradient(20, 0, 236, 0);
+  sh.addColorStop(0, 'rgba(0,12,0,0.22)'); sh.addColorStop(0.3, 'rgba(0,12,0,0)'); sh.addColorStop(0.5, 'rgba(255,255,220,0.12)'); sh.addColorStop(0.62, 'rgba(255,255,220,0)'); sh.addColorStop(1, 'rgba(0,12,0,0.2)');
+  ctx.fillStyle = sh; ctx.fillRect(0, 0, 256, 340);
   ctx.strokeStyle = hsl(75, 35, 52, 0.7); ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(128, 335); ctx.lineTo(128, 14); ctx.stroke();
   ctx.lineWidth = 1.2; ctx.strokeStyle = hsl(80, 30, 45, 0.45);
-  for (let y = 40; y < 320; y += 14) for (const side of [-1, 1]) {
-    ctx.beginPath(); ctx.moveTo(128, y + 10); ctx.quadraticCurveTo(128 + side * 50, y, 128 + side * 105, y - 18); ctx.stroke();
-  }
+  for (let y = 40; y < 320; y += 14) for (const side of [-1, 1]) { vein(y, side); ctx.stroke(); }
+  ctx.restore();
   return toTexture(c);
 }
 
