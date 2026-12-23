@@ -70,9 +70,10 @@ void main(){
   p.xz = mat2(c, -s, s, c) * p.xz;
   float d = length(aOff.xz - uPlayer.xz);
   float sc = aOff.w * (1. - smoothstep(uRadius * .72, uRadius, d)) * (uInner > 0. && uNearW <= 0. ? smoothstep(uInner * .6, uInner, d) : 1.); // uInner: left to 3D models up close
-  // the far field's tufts (nearAndFar) are some of the near field's own, at the same places: close by they are just as
-  // narrow as the near ones, and only widen (to cover for the thinner far field) as they get further off
-  if (uNearW > 0.) p.xz *= mix(uNearW, 1., smoothstep(uInner * .6, uInner, d));
+  // the far field's tufts (nearAndFar) are some of the near field's own, at the same places, and just as wide: a tuft
+  // keeps its width, height and turn at any distance. Only out at the far edge, where they are already fading in
+  // (past 60% of the field's reach, some 34 m on a phone), do they widen a little to cover for the thinner far field.
+  if (uNearW > 0.) p.xz *= mix(uNearW, 1., smoothstep(uRadius * .6, uRadius * .85, d));
   if (uPart > 0.) sc *= .12 + .88 * smoothstep(uPart * .5, uPart, d); // pressed flat under the ride
   p *= sc;
   // a tuft's cards all crossed through one middle read from above as a '*': so each card is set a little off the middle

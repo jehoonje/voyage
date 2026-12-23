@@ -524,6 +524,7 @@ function sharedHaloTex() {
 let lodEye = null;
 export function setLodEye(cam) { lodEye = cam; }
 const LOD_FAR = 15, LOD_NEAR = 12; // m: past this another figure draws its coarser parts (and back inside the nearer)
+const OWN_LOD_FAR = 12.5, OWN_LOD_NEAR = 10.5; // m: the same for your own, beyond the camera's usual 9 m
 export function createCharacter(scene, { cull = false } = {}) {
   const root = new THREE.Group();
   root.rotation.order = 'YXZ'; // heading first, then a ride's pitch and roll (see vehicles.js seatRider)
@@ -863,6 +864,7 @@ export function createCharacter(scene, { cull = false } = {}) {
     /** the wardrobe's close look: every part casts its own shadow (true), or the lighter copies do (false) */
     fineShadows(on) {
       fine = !!on;
+      if (fine && lodFar) { lodFar = false; for (const o of [...meshes, ...outlines]) if (o.userData.lod) o.geometry = o.userData.lod[0]; } // (the wardrobe: the whole figure at once)
       for (const m of meshes) m.castShadow = fine;
       if (face) face.traverse((o) => { if (o.isMesh) o.castShadow = fine; });
       for (const m of proxies) m.visible = !fine && !hiddenKinds.has(m.userData.kind);
@@ -900,8 +902,11 @@ export function createCharacter(scene, { cull = false } = {}) {
     animate(dt, p, speed, target) {
       // someone else's figure far from the eye (lodEye): drawn from the coarser parts the shadow uses — at that
       // distance it is a few dozen pixels tall, and the head alone would be 40,000 triangles
-      if (cull && lodEye && meshes.length) {
-        const d = root.position.distanceTo(lodEye.position), far = lodFar ? d > LOD_NEAR : d > LOD_FAR;
+      // your own figure too, only when the camera is pulled well back (past the usual 9 m: zoomed out), never in the
+      // wardrobe (fine), with room between the two distances so it never flips back and forth at the edge
+      if (lodEye && meshes.length && (cull || !fine)) {
+        const d = root.position.distanceTo(lodEye.position), [atFar, atNear] = cull ? [LOD_FAR, LOD_NEAR] : [OWN_LOD_FAR, OWN_LOD_NEAR];
+        const far = !cull && fine ? false : lodFar ? d > atNear : d > atFar;
         if (far !== lodFar) { lodFar = far; for (const o of [...meshes, ...outlines]) if (o.userData.lod) o.geometry = o.userData.lod[far ? 1 : 0]; }
       }
       let rate;

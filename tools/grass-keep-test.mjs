@@ -46,7 +46,17 @@ const nearSp = 0.8;
 let onGrid = 0, off = 0;
 for (const k of shown(farM, mead[0], mead[1]).keys()) { const [x, z] = k.split(',').map(Number); const cx = Math.floor(x / nearSp), cz = Math.floor(z / nearSp); (cx * nearSp <= x && x < (cx + 1) * nearSp ? onGrid++ : off++); }
 ok('the far field\'s tufts sit on the near grid\'s own spots', off === 0 && onGrid > 0, `${onGrid}`);
-ok('up close they are as narrow as the near ones, widening only further off', farM.material.uniforms.uNearW.value > 0 && farM.material.uniforms.uNearW.value < 1);
+ok('up close they are as narrow as the near ones', farM.material.uniforms.uNearW.value > 0 && farM.material.uniforms.uNearW.value < 1);
+// a tuft's width as the shader works it out, from 0 m to 60% of the far field's reach: the same all the way
+{
+  const src = (await import('fs')).readFileSync(new URL('../src/grass.js', import.meta.url), 'utf8');
+  const R = farM.material.uniforms.uRadius.value, nw = farM.material.uniforms.uNearW.value;
+  const m = /p\.xz \*= mix\(uNearW, 1\., smoothstep\(uRadius \* ([\d.]+), uRadius \* ([\d.]+), d\)\)/.exec(src);
+  const ss = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+  let widths = []; if (m) for (let d = 0; d <= R * 0.6; d += 1) widths.push(nw + (1 - nw) * ss(R * +m[1], R * +m[2], d));
+  ok('a tuft keeps the same width from up close out to 60% of the reach (no narrowing as you come near)', m && widths.every((w) => Math.abs(w - nw) < 1e-6), `${(R * 0.6).toFixed(0)} m`);
+  ok('nothing else in a tuft\'s shape changes with distance in the shader but its fading in at the edges', !/uInner \* \.6, uInner, d\)\);\n/.test(src.split('uNearW > 0.')[1] || ''));
+}
 // 3. a beach with grass at its back: a tuft 20–45 m off stays the same size whether you stand here or 6 m nearer
 const beach = findGround((s, x, z) => biome(s) === 'beach' && s.h > 2 && s.h < 6);
 if (beach) {

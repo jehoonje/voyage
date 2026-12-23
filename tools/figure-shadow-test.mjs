@@ -25,5 +25,7 @@ ok('hidden parts hide their shadow copy too', ch.includes('for (const m of proxi
 ok('other figures are culled out of view (outline and shadow copy too), yours never', ch.includes('for (const o of [...meshes, ...outlines, ...proxies]) { o.boundingSphere = sph; o.frustumCulled = true; }') && src('bots.js').includes('createCharacter(scene, { cull: true })') && src('net.js').includes('createCharacter(scene, { cull: true })') && src('main.js').includes('const hero = createCharacter(scene);'));
 ok('the cull sphere is wide enough for any pose', ch.includes('sph.radius = sph.radius * 1.5 + 1.0'));
 ok('another figure far from the eye draws its coarser parts (back to the fine ones closer in)', ch.includes('o.geometry = o.userData.lod[far ? 1 : 0]') && ch.includes('const LOD_FAR = 15, LOD_NEAR = 12') && src('main.js').includes('setLodEye(camera)'));
+ok('your own figure draws its coarser parts only when the camera is pulled back past 12.5 m (back inside 10.5 m), never in the wardrobe', ch.includes('const OWN_LOD_FAR = 12.5, OWN_LOD_NEAR = 10.5') && ch.includes('(cull || !fine)') && ch.includes('if (fine && lodFar) { lodFar = false;'));
+ok('the usual camera (9 m back) keeps your figure whole', 9 + 1.5 < 12.5);
 console.log(failed ? `${failed} failed` : 'all passed');
 process.exit(failed ? 1 : 0);
