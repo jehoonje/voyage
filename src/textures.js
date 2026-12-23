@@ -27,13 +27,14 @@ function toTexture(c, repeat = false) {
  *  toward the stalk and along its rim, and a big leaf shows its side veins. Painted once at startup: nothing more
  *  to draw or read in a frame. */
 function leaf(ctx, x, y, len, w, ang, fill, vein, shade = false) {
+  const sk = typeof shade === 'number' ? shade : 1; // (how strong its shading: lighter leaves take less, so they keep their brightness)
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(ang);
   const path = () => { ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(w, -len * 0.45, 0, -len); ctx.quadraticCurveTo(-w, -len * 0.45, 0, 0); };
   if (shade) { // its shade on the leaves already painted under it (only there: the clear part stays clear)
     ctx.save(); ctx.globalCompositeOperation = 'source-atop';
-    ctx.translate(len * 0.05, len * 0.07); path(); ctx.fillStyle = 'rgba(8,18,4,0.26)'; ctx.fill();
+    ctx.translate(len * 0.05, len * 0.07); path(); ctx.fillStyle = `rgba(8,18,4,${0.26 * sk})`; ctx.fill();
     ctx.restore();
   }
   path();
@@ -42,8 +43,8 @@ function leaf(ctx, x, y, len, w, ang, fill, vein, shade = false) {
   if (shade) {
     ctx.save(); path(); ctx.clip();
     ctx.fillStyle = 'rgba(255,255,215,0.15)'; ctx.fillRect(0, -len, w, len); // the half to the light
-    ctx.fillStyle = 'rgba(0,10,0,0.07)'; ctx.fillRect(-w, -len, w, len); // the half away
-    const g = ctx.createLinearGradient(0, 0, 0, -len * 0.55); g.addColorStop(0, 'rgba(0,8,0,0.15)'); g.addColorStop(1, 'rgba(0,8,0,0)');
+    ctx.fillStyle = `rgba(0,10,0,${0.07 * sk})`; ctx.fillRect(-w, -len, w, len); // the half away
+    const g = ctx.createLinearGradient(0, 0, 0, -len * 0.55); g.addColorStop(0, `rgba(0,8,0,${0.15 * sk})`); g.addColorStop(1, 'rgba(0,8,0,0)');
     ctx.fillStyle = g; ctx.fillRect(-w, -len, w * 2, len); // darker toward the stalk
     if (len > 26 && vein) { // side veins on a big leaf, swept toward the tip
       ctx.strokeStyle = vein; ctx.lineWidth = 0.55; ctx.globalAlpha = 0.55;
@@ -53,7 +54,7 @@ function leaf(ctx, x, y, len, w, ang, fill, vein, shade = false) {
       }
       ctx.globalAlpha = 1;
     }
-    path(); ctx.strokeStyle = 'rgba(0,12,0,0.2)'; ctx.lineWidth = Math.max(0.8, w * 0.12); ctx.stroke(); // its rim (the inner half of the stroke: clipped)
+    path(); ctx.strokeStyle = `rgba(0,12,0,${0.2 * sk})`; ctx.lineWidth = Math.max(0.8, w * 0.12); ctx.stroke(); // its rim (the inner half of the stroke: clipped)
     ctx.restore();
   }
   if (vein) {
@@ -83,7 +84,7 @@ export function leafCluster({ size = 256, count = 260, len = [13, 20], width = 0
     const top = 1 - y / size; // leaves near the tip catch more light
     const l = between(light[0], light[1]) * (0.75 + 0.45 * top);
     const h = between(hue[0], hue[1]), sa = between(sat[0], sat[1]);
-    leaf(ctx, x, y, L, L * width, a + Math.PI / 2 + between(-0.6, 0.6), hsl(h, sa, l), hsl(h, sa - 10, l + 10, 0.5), true);
+    leaf(ctx, x, y, L, L * width, a + Math.PI / 2 + between(-0.6, 0.6), hsl(h, sa, l), hsl(h, sa - 10, l + 10, 0.5), light[0] >= 28 ? 0.45 : 1);
   }
   return toTexture(c);
 }
@@ -268,8 +269,8 @@ function bark({ base, dark, light, birch = false, rings = 0, plates = 0, id = 7 
         const len = between(24, 80), w = between(1.6, 3.8), drift = between(-0.08, 0.08);
         const seg = (dx) => { ctx.beginPath(); for (let t = 0; t <= len; t += 6) ctx.lineTo(x + dx + drift * t + 1.2 * Math.sin((y + t) * 0.09 + k), y + t); };
         for (const dx of [0, -128, 128]) { // (round the trunk: it tiles)
-          ctx.strokeStyle = 'rgba(255,238,205,0.12)'; ctx.lineWidth = 1.3; ctx.save(); ctx.translate(w * 0.85, 0); seg(dx); ctx.stroke(); ctx.restore();
-          ctx.strokeStyle = dark; ctx.globalAlpha = between(0.55, 0.85); ctx.lineWidth = w; seg(dx); ctx.stroke(); ctx.globalAlpha = 1;
+          ctx.strokeStyle = 'rgba(255,238,205,0.21)'; ctx.lineWidth = 1.3; ctx.save(); ctx.translate(w * 0.85, 0); seg(dx); ctx.stroke(); ctx.restore();
+          ctx.strokeStyle = dark; ctx.globalAlpha = between(0.42, 0.68); ctx.lineWidth = w; seg(dx); ctx.stroke(); ctx.globalAlpha = 1;
         }
         x += drift * len + between(-3, 3); y += len + between(2, 10);
       }
@@ -288,9 +289,9 @@ function bark({ base, dark, light, birch = false, rings = 0, plates = 0, id = 7 
       const y0 = k * step + between(-1.5, 1.5), p1 = rnd() * 6.283, p2 = rnd() * 6.283, p3 = rnd() * 6.283, a1 = between(0.3, 1.1), a2 = between(0.2, 0.6), a3 = between(0.1, 0.4);
       const wave = (x, off) => { const u = (x / 128) * 6.283; return y0 + off + a1 * Math.sin(u + p1) + a2 * Math.sin(u * 3 + p2) + a3 * Math.sin(u * 7 + p3); };
       const g = ctx.createLinearGradient(0, y0, 0, y0 + step);
-      g.addColorStop(0, 'rgba(0,0,0,0.16)'); g.addColorStop(0.35, 'rgba(0,0,0,0)'); g.addColorStop(0.8, 'rgba(255,240,210,0.08)'); g.addColorStop(1, 'rgba(0,0,0,0.05)');
+      g.addColorStop(0, 'rgba(0,0,0,0.11)'); g.addColorStop(0.35, 'rgba(0,0,0,0)'); g.addColorStop(0.8, 'rgba(255,240,210,0.1)'); g.addColorStop(1, 'rgba(0,0,0,0.05)');
       ctx.fillStyle = g; ctx.fillRect(0, y0, 128, step);
-      for (const [col, off, w, al] of [[dark, 0, 2.4, 0.6], [light, -1.8, 1.3, 0.4]]) {
+      for (const [col, off, w, al] of [[dark, 0, 2.4, 0.44], [light, -1.8, 1.3, 0.5]]) {
         ctx.strokeStyle = col; ctx.globalAlpha = al; ctx.lineWidth = w;
         ctx.beginPath(); ctx.moveTo(0, wave(0, off));
         for (let x = 4; x <= 128; x += 4) ctx.lineTo(x, wave(x, off));
@@ -456,17 +457,17 @@ export function fallenLeaves() {
       ctx.closePath();
     };
     // its shade on the leaves it lies on (only there: the clear part stays clear)
-    ctx.save(); ctx.globalCompositeOperation = 'source-atop'; ctx.translate(x + r * 0.12, y + r * 0.16); ctx.rotate(ang); outline(); ctx.fillStyle = 'rgba(20,8,0,0.16)'; ctx.fill(); ctx.restore();
+    ctx.save(); ctx.globalCompositeOperation = 'source-atop'; ctx.translate(x + r * 0.12, y + r * 0.16); ctx.rotate(ang); outline(); ctx.fillStyle = 'rgba(20,8,0,0.08)'; ctx.fill(); ctx.restore();
     ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
     outline(); ctx.fillStyle = fill; ctx.fill();
     // a leaf that has curled a little as it dried: lit toward one edge, darker toward the other, browner at the rim
     ctx.save(); outline(); ctx.clip();
-    const g = ctx.createLinearGradient(-r, -r, r, r);
-    g.addColorStop(0, 'rgba(255,240,200,0.42)'); g.addColorStop(0.5, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(30,10,0,0.06)');
+    const g = ctx.createLinearGradient(-r * 0.55, -r * 0.55, r * 0.55, r * 0.55);
+    g.addColorStop(0, 'rgba(255,240,200,0.3)'); g.addColorStop(0.5, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(30,10,0,0)');
     ctx.fillStyle = g; ctx.fillRect(-r, -r, r * 2, r * 2);
-    outline(); ctx.strokeStyle = 'rgba(70,30,5,0.15)'; ctx.lineWidth = Math.max(0.8, r * 0.1); ctx.stroke();
+    outline(); ctx.strokeStyle = 'rgba(70,30,5,0.1)'; ctx.lineWidth = Math.max(0.8, r * 0.1); ctx.stroke();
     const hh = (k) => { const v = Math.sin(x * 12.9898 + y * 78.233 + k * 37.7) * 43758.5453; return v - Math.floor(v); }; // (its own numbers: the leaves' places stay as they were)
-    if (hh(0) < 0.3) { ctx.fillStyle = 'rgba(70,35,10,0.28)'; ctx.beginPath(); ctx.arc((hh(1) - 0.5) * r * 0.8, (hh(2) - 0.5) * r * 0.8, r * (0.1 + hh(3) * 0.1), 0, 6.283); ctx.fill(); } // a dark spot
+    if (hh(0) < 0.3) { ctx.fillStyle = 'rgba(70,35,10,0.18)'; ctx.beginPath(); ctx.arc((hh(1) - 0.5) * r * 0.8, (hh(2) - 0.5) * r * 0.8, r * (0.1 + hh(3) * 0.1), 0, 6.283); ctx.fill(); } // a dark spot
     ctx.restore();
     ctx.strokeStyle = vein; ctx.lineWidth = 0.8;
     for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + k * 1.2566; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8); ctx.stroke(); }

@@ -6,7 +6,7 @@ import { readFileSync } from 'fs';
 let failed = 0;
 const ok = (name, c, extra = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${name}${extra ? ' — ' + extra : ''}`); if (!c) failed++; };
 const src = readFileSync(new URL('../src/textures.js', import.meta.url), 'utf8');
-ok('the sprigs paint their leaves modelled', /hsl\(h, sa - 10, l \+ 10, 0\.5\), true\);/.test(src));
+ok('the sprigs paint their leaves modelled (pale ones, like the birch\'s, shaded more lightly so they keep their brightness)', src.includes('hsl(h, sa - 10, l + 10, 0.5), light[0] >= 28 ? 0.45 : 1);'));
 ok('a leaf\'s shade falls only on leaves already there (the clear part of the picture stays clear)', src.includes("ctx.globalCompositeOperation = 'source-atop'"));
 ok('the light and the dark, the stalk\'s shade, the veins and the rim stay inside the leaf', /path\(\); ctx\.clip\(\);/.test(src));
 ok('the fern\'s lobes are modelled too, the outer ones a little paler', /l \+ u \* 3\), null, true\);/.test(src));
