@@ -59,6 +59,7 @@ import { createTreasures, spotOf, placeOf } from './treasures.js';
 import { TREASURES } from './treasureList.js';
 import { PAGES } from './saga.js';
 import { compileFor, createModelWarmer, createLightWarmer } from './warm.js';
+import { createPerfHud } from './perfHud.js';
 import { createWeather } from './weather.js';
 import { createAmbience } from './ambience.js';
 import { createFish } from './fish.js';
@@ -169,6 +170,7 @@ addEventListener('orientationchange', () => setTimeout(resize, 250));
 if (window.visualViewport) visualViewport.addEventListener('resize', resize);
 resize();
 post = createPost(renderer, { plain: QUALITY === 'low' });
+const perfHud = createPerfHud(renderer, post); // (?perf: frame time, draws, which layers are on)
 const draw = (now) => {
   clouds.tick(now, weather.last);
   // the light in the air (post.js) goes by the sun, or the moon, as it shines now, and the haze's reach: short in mist
@@ -2520,6 +2522,7 @@ function hardLanding(h) {
 let stepFails = 0;
 function step(now) {
   requestAnimationFrame(step);
+  if (perfHud) perfHud.frame(now);
   // one frame's trouble never freezes the game: it is shown (a preview build) and the world is still drawn
   try { stepInner(now); } catch (e) {
     if (stepFails++ < 3) showError('frame: ' + ((e && e.stack) || e));

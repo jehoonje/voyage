@@ -18,6 +18,7 @@ float st_n3(vec3 p){
 float st_fbm(vec3 p){ return st_n3(p) * .5 + st_n3(p * 2.07 + 5.3) * .3 + st_n3(p * 4.13 - 2.1) * .2; }
 // the surface's relief: broad lumps, and fine grain close by
 float st_relief(vec3 p, float near){ return st_fbm(p * 1.6) * .7 + st_n3(p * 9.) * .3 * near; }
+float st_rel0 = .5; // (the relief worked out once, in the colour, and used again for the bump)
 uniform float uWet, uLichen, uStreak; // (uLichen: how much lichen this stone grows; uStreak: dark rain-streaks down any steep face, as on old masonry)
 `;
 
@@ -31,15 +32,18 @@ export const STONE_COLOR = /* glsl */ `
   vec3 base = diffuseColor.rgb;
   float sat = (max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b))) / max(max(base.r, max(base.g, base.b)), .05);
   float red = smoothstep(.22, .45, sat) * step(base.b, base.r); // (the desert's red stone)
+  // (how much of this a pixel can afford: the full surface close by, less with distance, a single read far off —
+  // worked out by branch, so the far rocks of a forest cost next to nothing)
   // grain: mottled light and dark, finer close by
-  float g = st_fbm(vWPos * 1.3);
-  float gf = st_n3(vWPos * 7.) * near;
+  float g = mid > .01 ? st_fbm(vWPos * 1.3) : st_n3(vWPos * 1.3);
+  float gf = near > .01 ? st_n3(vWPos * 7.) * near : 0.;
   vec3 c = base * (.8 + .38 * g + .16 * (gf - .5));
+  if (mid > .01) {
   // its beds, on the red stone: bands across the face, a little wavy, some layers harder and paler
   float bed = sin(vWPos.y * 2.6 + g * 3.2);
   c *= mix(1., .9 + .16 * smoothstep(-.3, .8, bed) + .06 * sin(vWPos.y * 11.), red * mid);
   // cracks and pits hold the shade
-  float rel = st_relief(vWPos, near);
+  float rel = st_relief(vWPos, near); st_rel0 = rel;
   float cav = smoothstep(.42, .2, rel);
   c *= 1. - cav * .38 * mid;
   // lichen: round crusts on faces open to the sky, never in the cracks; grey-green mostly, some orange
@@ -49,6 +53,7 @@ export const STONE_COLOR = /* glsl */ `
   // desert varnish: dark streaks down the steep sunny faces of the red stone, where water ran for centuries
   float vs = smoothstep(.55, .8, st_n3(vec3((vWPos.x + vWPos.z) * 1.9, vWPos.y * .14, (vWPos.x - vWPos.z) * 1.9)));
   c = mix(c, c * vec3(.42, .34, .3), vs * steep * max(red, uStreak) * .75 * mid);
+  }
   // rain darkens it
   c *= 1. - uWet * .32;
   diffuseColor.rgb = c;
@@ -57,14 +62,16 @@ export const STONE_COLOR = /* glsl */ `
 /** GLSL, after normal_fragment_maps: the small relief bends the lighting (view-space normal). Needs viewMatrix. */
 export const STONE_BUMP = /* glsl */ `
 {
+  // (from how the relief worked out in the colour changes from one pixel to the next: one reading of it, not four)
   float dist = distance(vWPos, cameraPosition);
-  float near = 1. - smoothstep(25., 70., dist), k = (1. - smoothstep(40., 150., dist)) * .55;
+  float k = (1. - smoothstep(30., 110., dist)) * .55;
   if (k > .01) {
-    float e = .07, r0 = st_relief(vWPos, near);
-    vec3 grad = vec3(st_relief(vWPos + vec3(e, 0., 0.), near) - r0, st_relief(vWPos + vec3(0., e, 0.), near) - r0, st_relief(vWPos + vec3(0., 0., e), near) - r0) / e;
-    vec3 gv = mat3(viewMatrix) * grad;
-    gv -= normal * dot(gv, normal); // (only across the surface)
-    normal = normalize(normal - gv * k * .35);
+    vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+    float hx = dFdx(st_rel0), hy = dFdy(st_rel0);
+    vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
+    float det = dot(sx, r1);
+    vec3 grad = sign(det) * (hx * r1 + hy * r2);
+    normal = normalize(abs(det) * normal - grad * k * .35);
   }
 }`;
 

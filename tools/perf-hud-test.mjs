@@ -1,0 +1,15 @@
+// Headless checks for the ?perf read-out (perfHud.js) and the forest's costs: off unless asked for; when on it shows
+// frame time, long frames, draws, triangles, shaders and the heavy layers; main.js ticks it at the top of each frame.
+//   node tools/perf-hud-test.mjs
+import { readFileSync } from 'fs';
+const hud = readFileSync(new URL('../src/perfHud.js', import.meta.url), 'utf8');
+const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+let failed = 0;
+const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`); };
+const { createPerfHud } = await import('../src/perfHud.js');
+ok('off unless ?perf is on the address (nothing made, nothing costs)', createPerfHud({ info: {} }, null) === null);
+ok('shows frame time (average and worst), long frames, draws, triangles, shaders and the heavy layers', ['ms avg', 'ms worst', 'long (>50 ms)', 'draws', 'tris', 'shaders', 'shadows', 'light', 'smaa'].every((w) => hud.includes(w)));
+ok('counts a whole frame across every pass (reset once a frame, not per pass)', hud.includes('renderer.info.autoReset = false;') && hud.includes('renderer.info.reset();'));
+ok('main.js makes it and ticks it at the top of each frame', main.includes('const perfHud = createPerfHud(renderer, post);') && main.includes('if (perfHud) perfHud.frame(now);'));
+console.log(failed ? `\n${failed} FAILED` : '\nall passed');
+process.exit(failed ? 1 : 0);
