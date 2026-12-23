@@ -35,6 +35,7 @@
 // (The halos and the shafts are the ones above.)
 import * as THREE from 'three';
 import { Q } from './quality.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 
 const VERT = /* glsl */ `
 varying vec2 vUv;
@@ -412,6 +413,15 @@ export function createPost(renderer, { plain = false } = {}) {
     console.warn('post: the light in the air is off (this device would not give the depth it needs)');
   }
 
+  // the edges, last of all (SMAA: subpixel morphological anti-aliasing, three's own pass): the scene's target already
+  // smooths what the triangles' edges draw (MSAA), but not the edges a shader cuts out — a leaf, a tuft of grass, a
+  // fern's fronds, a thin branch — nor those of the light passes; this finds the stair-stepped edges in the finished
+  // picture and blends along them. Off on Low, or with ?smaa=0.
+  const SMAA = !plain && Q.smaa > 0 && !!renderer.capabilities.isWebGL2 && !(typeof location !== 'undefined' && /[?&]smaa=0/.test(location.search));
+  const fin = SMAA ? new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }) : null;
+  const smaa = SMAA ? new SMAAPass(1, 1) : null;
+  if (smaa) smaa.renderToScreen = true;
+
   let scale = 1; // the scene is drawn at this share of the screen's resolution, then scaled up (main.js lowers it
                  // a little only while frames are running slow)
   function resize() {
@@ -426,6 +436,7 @@ export function createPost(renderer, { plain = false } = {}) {
       lt.setSize(qw, qh);
       uniforms.uAOTexel.value.set(1 / qw, 1 / qh);
     }
+    if (fin) { fin.setSize(Math.max(1, size.x), Math.max(1, size.y)); smaa.setSize(Math.max(1, size.x), Math.max(1, size.y)); }
     // texture cell ≈ 1.4 CSS px: visible as grain, too fine to read as pixels
     uniforms.uCell.value = Math.max(1, renderer.getPixelRatio() * 0.8);
   }
@@ -490,6 +501,11 @@ export function createPost(renderer, { plain = false } = {}) {
         }
       }
       light(camera, time, sky, night);
+      if (smaa) { // (the finished picture into its own target, then smoothed on its way to the screen)
+        renderer.setRenderTarget(fin); renderer.render(postScene, postCam);
+        smaa.render(renderer, null, fin);
+        return;
+      }
       renderer.setRenderTarget(null);
       renderer.render(postScene, postCam);
     },
