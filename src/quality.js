@@ -8,7 +8,7 @@ try { const v = typeof localStorage !== 'undefined' && localStorage.getItem(KEY)
 export const QUALITY = pick;
 const PRESETS = {
   low: { chunkRadius: 2, shadowMap: touch ? 512 : 1024, pixelRatio: 1.25, light: 0, smaa: 0 },
-  auto: { chunkRadius: touch ? 2 : 3, shadowMap: touch ? 1024 : 2048, pixelRatio: 1.75, light: 1, smaa: 1 },
+  auto: { chunkRadius: touch ? 2 : 3, shadowMap: touch ? 1024 : 2048, pixelRatio: 1.75, light: 1, smaa: touch ? 0 : 1 }, // (a phone: its pixels are small, and the frame time goes to the sea and the sky)
   high: { chunkRadius: 3, shadowMap: 2048, pixelRatio: 2, light: 1, smaa: 1 },
 };
 /** { chunkRadius (chunks streamed round you), shadowMap (px), pixelRatio (the most device pixels per CSS px drawn),

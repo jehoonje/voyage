@@ -78,7 +78,7 @@ ok("the sea's glow apart from the sky's (one name for both broke the sea on comp
 const { readFileSync: rf } = await import('fs');
 const png = rf(new URL('../public/assets/textures/sea/foam.png', import.meta.url));
 ok('the foam picture is there (made in Python: lace, bubbles, thick patches)', png.length > 20000 && png.slice(1, 4).toString() === 'PNG' && SURF_GLSL.includes('uniform sampler2D tFoam;') && SURF_GLSL.includes('float froth(vec2 p, float amount)'));
-ok('read at two scales drifting apart (no repeat shows), on the water and on the sand', SURF_GLSL.includes('texture2D(tFoam, p * .19') && SURF_GLSL.includes('texture2D(tFoam, p * .071') && terr.includes('float foam = froth(') && terr.includes('float left = froth(p * 1.3, residue * .8) * shore;') && ocean.includes("load('assets/textures/sea/foam.png')"));
+ok('read bent and torn (a broad slow read bends the fine one, another scale tears it open): no regular net and no repeat, fading in from nothing, on the water and on the sand', SURF_GLSL.includes('texture2D(tFoam, p * .043') && SURF_GLSL.includes('texture2D(tFoam, p * .23 + w') && SURF_GLSL.includes('texture2D(tFoam, p * .37 - w') && terr.includes('float foam = froth(') && terr.includes('float left = froth(p * 1.3, residue * .8) * shore;') && ocean.includes("load('assets/textures/sea/foam.png')"));
 ok('where water meets sand there is no line: thin water fades clear, a trough never bares the floor, and sand barely under looks like wet sand (the turquoise and the light lines come in with depth)', ocean.includes('float thick = mix(9., dF + vWorld.y, smoothstep(-1.95, -1.7, dF));') && ocean.includes('vShoal = max(vShoal, -vSeaD * .5);') && terr.includes('float tq = mix(smoothstep(0., .6, dc), 1., uUnder);') && terr.includes('mix(smoothstep(.05, .6, d), 1., uUnder)'));
 // 비밀의 물목 (the narrows by the secret cove, ~(-300, 120)): a wide flat a hand or two deep beside the sea. Every bit of
 // standing water there must be on the surf's maps with its real depth (a flat left off them was drawn as dry land,
@@ -128,5 +128,6 @@ ok('where water meets sand there is no line: thin water fades clear, a trough ne
   ok('across the river mouth the water and the bed under it shade the same either side (no line in the water)', worst < 0.05, `(largest step ${worst.toFixed(3)})`);
   ok('the surf stays out of the river (easing out over its mouth)', river > 50 && riverSurf / river < 0.15 && SURF_GLSL.includes('* seaW(p);') && terr.includes('float sub = smoothstep(-.4, -.06, vWP.y);'), `(${riverSurf} of ${river} river points with surf)`);
 }
+ok('the foam a wave leaves on the sand lies in a ragged band at the top of its reach, not over all the wet sand', terr.includes('(.12 + .88 * exp(-pow((qq - .88) / .13, 2.)))'));
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

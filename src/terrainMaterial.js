@@ -217,7 +217,9 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
           // sand has no hard line round it)
           float skin = 1. - smoothstep(.45, 1., qq + (texture2D(tFoam, p * .09).b - .5) * .3) * .85;
           wetS = max(wetS, (since < ${SURF_HOLD}. ? 1. : exp(-(since - ${SURF_HOLD}.) / ${DRY_S}.)) * skin);
-          if (since > 0.) { residue = max(residue, 1. - smoothstep(0., ${SURF_HOLD}. + 1., since)); glassy = max(glassy, 1. - smoothstep(0., ${SURF_HOLD}. + 2., since)); }
+          // (the foam a wave leaves lies mostly in a band at the top of its reach, where the uprush stopped, with only a
+          // few bubbles below; its band is ragged and fades out at both sides, so it never shows as a hard edge)
+          if (since > 0.) { residue = max(residue, (1. - smoothstep(0., ${SURF_HOLD}. + 1., since)) * (.12 + .88 * exp(-pow((qq - .88) / .13, 2.)))); glassy = max(glassy, 1. - smoothstep(0., ${SURF_HOLD}. + 2., since)); }
         }
       }
     }
@@ -238,7 +240,7 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
       tPud = max(tPud, fd * .9); // (the sheet mirrors the sky)
       // foam: a white lace at the edge as it runs up, bubbles left behind it thinning as it draws back
       float edgeF = (1. - smoothstep(0., .07 + .05 * uSurfA, film)) * (1. - smoothstep(.3, .62, ph));
-      float spread = (1. - smoothstep(.15, .95, ph)) * smoothstep(0., .05, film) * .55; // (the froth it carries, thinning out)
+      float spread = (1. - smoothstep(.15, .95, ph)) * smoothstep(0., .12, film) * (1. - smoothstep(.1, .5, film)) * .35; // (the froth it carries, thinning out, most near its edge)
       float foam = froth(p + vec2(ph * 1.5, -ph), clamp(edgeF + spread, 0., 1.)) * shore * sub;
       // (thin foam: the water's own colour made milky; thick: white)
       vec3 foamC = mix(diffuseColor.rgb * 1.3 + vec3(.1, .16, .17), vec3(.93, .96, .95), smoothstep(.4, .9, foam));

@@ -54,12 +54,20 @@ float seaDSoft(vec2 xz){
 // The froth at p: the foam picture (r lace, g small bubbles, b thick patches) read at two scales drifting apart, so it
 // never shows a repeat; amount 0..1 how much foam is there. Thin foam is only its lace and a few bubbles, torn open
 // where the froth is thin; thick foam fills in. Returns 0..1 how white it is.
+// The picture is never read straight: a broad, slow read of its soft patches bends the fine one, so its bubble walls
+// never line up into a regular net, and a second fine read at another scale tears the lace open in patches; thin
+// foam is only a faint, broken lace, and it all fades in from nothing as the amount grows (no edge to it).
 float froth(vec2 p, float amount){
-  vec3 a = texture2D(tFoam, p * .19 + vec2(uSurfT * .013, uSurfT * .007)).rgb;
-  vec3 b = texture2D(tFoam, p * .071 - vec2(uSurfT * .006, -uSurfT * .011) + .37).rgb;
-  vec3 f = mix(a, b, .4);
-  float body = smoothstep(.2, .75, f.b * .55 + amount * .75);
-  return clamp((max(f.r * 1.25, f.g) * body + f.b * amount * amount * .6) * smoothstep(0., .15, amount), 0., 1.);
+  if (amount < .003) return 0.;
+  vec3 big = texture2D(tFoam, p * .043 + vec2(uSurfT * .004, -uSurfT * .003)).rgb;
+  vec2 w = (vec2(big.b, texture2D(tFoam, p * .031 + vec2(.61, .29) - vec2(uSurfT * .003, uSurfT * .002)).b) - .5) * 1.4; // (bent by the smooth patches only: no streaks)
+  vec3 a = texture2D(tFoam, p * .23 + w + vec2(uSurfT * .013, uSurfT * .007)).rgb;
+  vec3 b = texture2D(tFoam, p * .37 - w * .7 + .37 - vec2(uSurfT * .009, -uSurfT * .006)).rgb;
+  float lace = a.r * smoothstep(.25, .75, b.b + amount * .35);
+  float bub = a.g * smoothstep(.3, .8, big.b + amount * .3) * .7;
+  float body = smoothstep(.2, .85, big.b * .5 + amount * .8);
+  float f = max(lace, bub) * body * (.3 + .7 * amount) + big.b * amount * amount * .65;
+  return clamp(f * smoothstep(0., .3, amount), 0., 1.);
 }
 // which wave it is at p, in cycles: the fronts reach the shore a little earlier or later along it, bending slowly
 float surfCycle(vec2 p){ return uSurfT / ${SURF_T}. + sf_n(p * .011) * 2.4 + sf_n(p * .0031 + 7.) * 3.; }
