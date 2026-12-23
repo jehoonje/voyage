@@ -170,7 +170,7 @@ addEventListener('orientationchange', () => setTimeout(resize, 250));
 if (window.visualViewport) visualViewport.addEventListener('resize', resize);
 resize();
 post = createPost(renderer, { plain: QUALITY === 'low' });
-const perfHud = createPerfHud(renderer, post); // (?perf: frame time, draws, which layers are on)
+const perfHud = createPerfHud(renderer, post, scene); // (?perf: frame time, draws, which layers are on, what is drawn most)
 const draw = (now) => {
   clouds.tick(now, weather.last);
   // the light in the air (post.js) goes by the sun, or the moon, as it shines now, and the haze's reach: short in mist

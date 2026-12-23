@@ -21,6 +21,7 @@ export const FFT_N = 64, PATCH = 64;
 const GRAV = 9.81, CHOP = 1.25, RMS = 0.12; // the calm sea's height spread (m): crests ±0.2 or so; a storm about doubles it
 const OCT2 = 0.41, OCT2_H = 0.3, OCT2_D = 0.4; // the second, smaller scale of the same waves (turned and shrunk)
 const MASK_N = 64, MASK_SPAN = 400, MASK_MOVE = 40, MASK_ROWS = 4; // the open-sea mask round the eye (6 m a texel)
+const PHONE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const FADE = [120, 170]; // the waves die away this far from the eye (the far water is a speck in the haze)
 
 /** in-place inverse FFT of an n × n grid of interleaved complex numbers (unscaled), radix 2 */
@@ -421,14 +422,14 @@ export function createOcean(env, scene) {
   if (water) {
     const mat = water.material;
     water.geometry.dispose();
-    water.geometry = oceanGrid();
+    water.geometry = oceanGrid(700, PHONE ? 168 : 220); // (a phone: a little coarser, still ~0.8 m round the eye)
     water.frustumCulled = false;
     Object.assign(mat.uniforms, U);
     const fs = patchWater(mat.fragmentShader);
     if (fs) {
       mat.fragmentShader = fs;
       mat.vertexShader = OCEAN_VERT;
-      mat.side = THREE.DoubleSide;
+      mat.side = THREE.DoubleSide; // (only while the eye is near or under the surface: update() turns the underside off above it)
       mat.needsUpdate = true;
     } else console.warn('[ocean] the water shader has changed: waves left off');
   }
@@ -497,6 +498,9 @@ export function createOcean(env, scene) {
     update(dt, now, camera, wx) {
       t += dt;
       eye.copy(camera.position);
+      // the water's underside is drawn only from near or under the surface: from above it is a second pass (three draws
+      // a two-sided see-through material twice, back faces first) over the whole sea, for nothing
+      if (water) { const side = eye.y < 1.5 ? THREE.DoubleSide : THREE.FrontSide; if (water.material.side !== side) { water.material.side = side; water.material.needsUpdate = true; } }
       // the mask: start a new one once the eye has gone on a way, and build it a few rows a frame
       if (!jobs.coarse && Math.hypot(eye.x - (maskAt.x + MASK_SPAN / 2), eye.z - (maskAt.z + MASK_SPAN / 2)) > MASK_MOVE) {
         start('coarse', Math.round(eye.x / 8) * 8 - MASK_SPAN / 2, Math.round(eye.z / 8) * 8 - MASK_SPAN / 2);
