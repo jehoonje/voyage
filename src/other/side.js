@@ -5,6 +5,7 @@
 // swim, call out — and one button, back to the lens. No rides, no wing, no hook, no making, no home's travel.
 import * as THREE from 'three';
 import { createOtherWorld } from './index.js';
+import { swellAt } from './ground.js';
 import { createOtherMap } from './map.js';
 import { createPassage, NEAR } from './passage.js';
 import { land, placeKind, SILVER, LANDING, REACH } from './land.js';
@@ -156,6 +157,7 @@ export function createOtherSide(d) {
     let ph = { impact: 0, splash: 0 }; const was = P.swim;
     if (!passage.on) {
       P.wind = w.whirls.push(P.x, P.z, wind);
+      P.surf = 0.26 + swellAt(P.x, P.z, land(P.x, P.z, {}).depth); // (this sea bears one a little higher than home's)
       ph = phys.step(P, dt, wx, wz, inp.run);
       const e = w.hold(P); if (e > 0.6 && edge <= 0) { edge = 40; d.toast('The Other Side', tt('Only mist from here on'), tt('The land ends twenty kilometres from the lens')); buzz('light'); } edge -= dt;
       if (was && !P.swim && P.grounded && P.y - SWIM_Y > 0.35) { hero.edge(P.y - SWIM_Y); P.vx *= 0.2; P.vz *= 0.2; }

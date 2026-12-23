@@ -64,6 +64,7 @@ function joinProgress(base, extra) {
     regions: un(base.regions, extra.regions),
     biomes: un(base.biomes, extra.biomes),
     x: extra.x ?? base.x, z: extra.z ?? base.z, // this device's last spot
+    other: (extra.x == null ? base.other : extra.other) ?? null, // (and whether that was on the other side of a sky lens: it goes with the spot)
   };
 }
 

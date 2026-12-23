@@ -58,7 +58,7 @@ void main(){
   vec2 e = abs(c - uEye.xz) / (span * .5); vA = smoothstep(1., .74, max(e.x, e.y)); vS = aGo.y;
   float s = aPuff.w; vec3 w = vec3(c.x, aPuff.y, c.y);
   vec4 mvPosition = viewMatrix * vec4(w, 1.); mvPosition.xy += position.xy * vec2(s, s * .34); vQ = position.xy;
-  vA *= smoothstep(s * .5, s * 1.5, -mvPosition.z); gl_Position = projectionMatrix * mvPosition;
+  vA *= smoothstep(s * .9, s * 2.6, -mvPosition.z); gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
 const PF = /* glsl */ `

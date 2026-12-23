@@ -163,19 +163,20 @@ vec2 sk(vec2 q){ vec2 i = floor(q), f = fract(q); f = f * f * (3. - 2. * f); ret
 void main(){
   vec2 p = vW.xz; float eye = distance(cameraPosition, vW), d = max(vDeep, 0.);
   vec2 g = sk(p * .19 + vec2(uT * .16, uT * .1)) * .7 + sk(p.yx * .52 + vec2(-uT * .3, uT * .24)) * .5 + sk(p * 1.5 + vec2(uT * .6, -uT * .45)) * .4 / (1. + eye * .02) + sk(p.yx * 3.9 - vec2(uT * 1.1, uT * .8)) * .3 / (1. + eye * .06);
-  vec3 n = normalize(vec3(g.x * .1, 1., g.y * .1)), v = normalize(cameraPosition - vW);
+  vec3 n = normalize(vec3(g.x * .075, 1., g.y * .075)), v = normalize(cameraPosition - vW);
   float nv = clamp(dot(n, v), 0., 1.), rough = 1. + eye * .004, fr = .02 + .98 * pow(1. - nv, 5.) / rough;
   vec3 r = reflect(-v, n); r.y = abs(r.y) + .01; r = normalize(r);
-  vec3 sky = textureLod(uStill, r, 1.5).rgb; vec4 k = cloudsIn(r); sky = sky * (1. - k.a) + k.rgb;
+  vec3 sky = textureLod(uStill, r, 2.5).rgb; vec4 k = cloudsIn(r); sky = sky * (1. - k.a) + k.rgb;
   // by depth: glass over the sand, then bright mint, then teal, then a dark blue-green
-  vec3 mint = vec3(.3, .96, .8), teal = vec3(.045, .5, .52), deep = vec3(.006, .108, .155);
+  vec3 mint = vec3(.3, .96, .8), teal = vec3(.045, .5, .52), deep = vec3(.006, .225, .23);
   vec3 c = mix(mint, teal, smoothstep(1.2, 8.5, d)); c = mix(c, deep, smoothstep(6., 27., d));
   c *= .86 + .2 * mN2(p * .05) ;
   // the light's net on the shallows' floor, and light through the backs of the waves
   float ca = abs(mN2(p * .62 + uT * .18) - mN2(p * .62 - uT * .16 + 5.)); c += vec3(.35, .75, .62) * smoothstep(.12, .0, ca) * .34 * smoothstep(.05, .9, d) * (1. - smoothstep(3., 9., d)) * (1. - smoothstep(60., 160., eye));
   c += vec3(.1, .42, .34) * clamp(g.x * .5 + .2, 0., 1.) * (1. - smoothstep(4., 22., d));
   c = mix(c, sky, clamp(fr * 1.05 + .05, 0., .82));
-  float sp = pow(max(dot(r, ${L3}), 0.), 90.) * 1.1 + pow(max(dot(r, ${L3}), 0.), 12.) * .16; c += vec3(1., .8, 1.05) * sp;
+  // (no sun stands in this sky: only a scatter of sparks where the ripples catch its light)
+  vec3 r2 = reflect(-v, normalize(vec3(g.x * .2, 1., g.y * .2))); float sp = pow(max(dot(r2, ${L3}), 0.), 420.) * 1.3 * smoothstep(7., 45., eye) + pow(max(dot(r2, ${L3}), 0.), 24.) * .05; c += vec3(1., .82, 1.05) * sp;
   // the wash: a line of foam running up the sand and drawing back
   float wash = sin(uT * .55 + mN2(p * .03) * 9.) * .5 + .5, f = texture2D(uFoam, p * .24 + vec2(uT * .01, wash * .05)).r * .62 + texture2D(uFoam, p * .097 - uT * .006).r * .53;
   float line = smoothstep(.95 + wash * .75, .0, d) * .8 + exp(-pow((d - 1.5 - wash * 1.1) * 1.9, 2.)) * .75;
@@ -234,6 +235,12 @@ export function makeSquare(cx, cz, size) {
     sea.boundingSphere = new THREE.Sphere(new THREE.Vector3(), half * 1.42 + 1);
   }
   return { geo, sea, lo, hi };
+}
+
+/** how high the sea stands at (x, z) over a floor `deep` metres down, now (the same swell its shader draws) */
+export function swellAt(x, z, deep) {
+  const t = OU.uT.value, k = Math.max(0, Math.min(1, (deep - 0.6) / 4.4)), o = k * k * (3 - 2 * k);
+  return (Math.sin(x * 0.11 + t * 0.9) * 0.5 + Math.sin(z * 0.16 - t * 1.1 + x * 0.05) * 0.35 + Math.sin((x + z) * 0.29 + t * 1.7) * 0.15) * 0.3 * o;
 }
 
 export function createGround(scene, sky) {

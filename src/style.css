@@ -2202,8 +2202,9 @@ body.touring #tray #campMenu{grid-auto-columns:170px} /* (one tile: no wider tha
    Whatever holds a picture is turned back again, so it keeps its own colours. The colours written below are the ones
    BEFORE they are turned (black here is white on the screen).
    ============================================================================================ */
-body.other .hud:not(#names):not(#joy),body.other .ask,body.other #keepCard,body.other #radioWheel{filter:invert(1)}
-body.other :is(#radarCv,#leftStack .rd-n,#meAvatar,.hud img,.hud .flag){filter:invert(1)}
+body.other .hud:not(#names,#joy,#setMenu),body.other #setMenu .sm-panel,body.other .ask,body.other #keepCard,body.other #radioWheel{filter:invert(1)}
+body.other :is(#radarCv,#leftStack .rd-n,#meAvatar,.hud img,.hud .flag,.rows .ico){filter:invert(1)}
+body.other #setMenu{background:rgba(228,221,250,.5)}
 body.other{--display:"Gowun Batang","Apple SD Gothic Neo",serif;--num:"Gowun Batang",ui-serif,serif;--ui:"Gowun Batang","Noto Sans KR",serif;--ol:0 0 6px rgba(0,0,0,.75),0 0 2px rgba(0,0,0,.9);
   --glass:rgba(24,20,4,.5);--glass-2:rgba(20,17,4,.78);--glass-3:rgba(16,14,4,.95);--line:rgba(255,255,255,.3);--line-2:rgba(255,255,255,.55);--amber:#d9c23a;--teal:#4ab99a;
   --drop:radial-gradient(120% 90% at 30% 16%,rgba(0,0,0,.95) 0,rgba(0,0,0,.55) 26%,rgba(46,40,18,.42) 58%,rgba(8,6,0,.75) 100%)}
@@ -2250,6 +2251,7 @@ body.other #pickup{font-family:var(--ui)}
 /* panels and questions: rounded, light */
 body.other :is(.sheet,.dlg,.ask-box,#setMenu .sm-panel,#idleCard,#keepCard){border-radius:26px;border:1px solid rgba(255,255,255,.4);background:rgba(18,15,4,.92);box-shadow:0 18px 60px rgba(190,195,140,.3)}
 body.other :is(.dlg button,.ask-row .go,.sm-btn,.use,.tabs button,.sm-tabs button,.sm-seg button){border-radius:18px;font-family:var(--ui);font-weight:700}
+body.other .close-x{border-radius:50%;border:1px solid rgba(255,255,255,.55)}
 body.other :is(.dlg label b,.bag-head h2,.sm-head h2,.ask-box h2){font-family:var(--display);font-weight:400;letter-spacing:.03em}
 body.other #fade{background:#e9e3fb}
 body.other #names .name{font-family:var(--ui);font-weight:700;background:rgba(238,236,250,.72);color:#1d1838;border-radius:14px;text-shadow:none}

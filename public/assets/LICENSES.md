@@ -278,3 +278,9 @@ Nothing was copied; these are the published methods the shaders follow.
 - `textures/sea/foam.png`: drawn by `tools/foam-texture.py` for this game (a tileable froth of bubble walls, small bubbles and thick patches). No outside source.
 - Emotes in `src/character/emoteClips.js` (dance, bow, shrug, shy, stretch) — animations from **Mixamo** (Adobe),
   retargeted to the hiker. Used under Mixamo's terms: royalty-free in a game; the source files are not in the repo.
+
+## The other side of a sky lens (`src/other/`)
+
+No new files. It is drawn from what the game already has: the shapes of `boulder-large.glb` and `rock-lichen.glb` (CC0, above) as its
+loose stones, `textures/rock/cliff.jpg` and `cliff_n.jpg` (our own) on all of its rock, `textures/sea/foam.png` (our own) along its shore,
+and the font Gowun Batang (OFL, above) for its interface. Its sand, spires, arches, sky, clouds, mist and silver are worked out in code.
