@@ -92,7 +92,7 @@ function touchPose(u) {
 
 export function createRuins({ scene, world, P, progress, fx, onLit = null, onRelic = null, onFirst = null }) {
   const group = new THREE.Group();
-  scene.add(group);
+  scene.add(group); group.name ||= 'ruins'; // (?perf names it)
   const built = new Map();
   const solved = new Map(); // key → device ms it was opened (kept for the session)
   let act = null, scanT = 2, glow = 0;

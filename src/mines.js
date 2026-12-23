@@ -229,7 +229,7 @@ function swingPose(u) {
 
 export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
   const group = new THREE.Group();
-  scene.add(group);
+  scene.add(group); group.name ||= 'mines'; // (?perf names it)
   const built = new Map(); // key → mine
   const worked = new Map(); // node id → device ms it comes back
   const found = new Set(); // site keys seen this session

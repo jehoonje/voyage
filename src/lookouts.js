@@ -102,7 +102,7 @@ function hammockPose(t) {
 /** sitesWithin: landmarks.js's (handed in, so the two modules do not import each other) */
 export function createLookouts({ scene, world, P, progress, sitesWithin = () => [], otherFires = () => [] }) {
   const group = new THREE.Group();
-  scene.add(group);
+  scene.add(group); group.name ||= 'lookouts'; // (?perf names it)
   const built = new Map();
   const spotted = []; // { x, z, until }: other explorers' fires seen through a spyglass
   let act = null, scanT = 2, camRef = null, fov0 = 0;

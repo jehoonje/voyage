@@ -519,6 +519,7 @@ export function createCharacter(scene) {
   const root = new THREE.Group();
   root.rotation.order = 'YXZ'; // heading first, then a ride's pitch and roll (see vehicles.js seatRider)
   root.scale.setScalar(SCALE);
+  root.name = 'character'; // (?perf names it)
   root.userData.walker = true; // (a person: the salt flat's water reflects them, wondersView.js)
   scene.add(root);
 

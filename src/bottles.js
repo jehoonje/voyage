@@ -27,7 +27,7 @@ function tossPose(t) {
 }
 
 export function createBottles({ scene, camera, P, progress, fx, models, db, hero, read, tt = (s) => s, name = () => '', isGuest = () => true, onChange = () => {}, skip = () => false }) {
-  const group = new THREE.Group(); scene.add(group);
+  const group = new THREE.Group(); scene.add(group); group.name ||= 'bottles'; // (?perf names it)
   const waiting = new Map(); // id → { id, x, z, from, g, seed }
   const drifting = [];       // your own on their way: { g, x, z, y, vx, vz, t, from: [x,y,z], to: [x,z] }
   let tossT = -1, loadedAt = null, loadedT = 0, loading = false, glintT = 0;

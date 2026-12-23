@@ -16,24 +16,30 @@ export function createPerfHud(renderer, post, scene = null) {
   // the shadow maps' share, apart (three draws them inside render(): measured round its shadow pass)
   const sm = renderer.shadowMap, sr = sm.render.bind(sm);
   sm.render = (...a) => { const c = renderer.info.render.calls, t = renderer.info.render.triangles; sr(...a); fsCalls += renderer.info.render.calls - c; fsTris += renderer.info.render.triangles - t; };
-  // what in the scene is drawn most: its top-level groups by draws (meshes × material groups) and triangles
+  // what in the scene is really drawn most: each draw (main pass and shadow maps) counted against the top-level group
+  // it belongs to, by triangles; a group with no name goes by its first child's or its mesh's kind
+  const top = new WeakMap(), per = new Map(), shown5 = new Map();
+  const rbd = renderer.renderBufferDirect.bind(renderer);
+  const kindOf = (o) => (o.name ? 'veg ' + o.name : 'chunk');
+  function labelOf(o) {
+    let t = o; while (t.parent && !t.parent.isScene) t = t.parent;
+    if (!t.parent) return 'post';
+    if (t.name === 'chunk') return kindOf(o);
+    if (t.name) return t.name;
+    let n = ''; t.traverse((c) => { if (!n && c.name && !c.isBone) n = c.name; });
+    return n || `${t.type}·${(o.geometry && o.geometry.type || '').replace('Geometry', '')}`;
+  }
+  renderer.renderBufferDirect = (camera, sc, geometry, material, object, group) => {
+    let k = top.get(object); if (k === undefined) { k = labelOf(object); top.set(object, k); }
+    const r = per.get(k) || [0, 0]; per.set(k, r);
+    const idx = geometry.index, cnt = group ? group.count : (idx ? idx.count : (geometry.attributes.position ? geometry.attributes.position.count : 0));
+    const inst = object.isInstancedMesh ? object.count : (geometry.isInstancedBufferGeometry ? geometry.instanceCount : 1);
+    r[0]++; r[1] += Math.min(cnt, geometry.drawRange.count) / 3 * (inst === Infinity ? 1 : inst);
+    return rbd(camera, sc, geometry, material, object, group);
+  };
   function heaviest() {
-    if (!scene) return '';
-    const rows = [];
-    for (const top of scene.children) {
-      if (!top.visible) continue;
-      let d = 0, t = 0;
-      top.traverseVisible((o) => {
-        if (!o.isMesh && !o.isPoints && !o.isLine) return;
-        const g = o.geometry; if (!g) return;
-        const inst = o.isInstancedMesh ? o.count : 1; if (!inst) return;
-        const per = (g.index ? g.index.count : (g.attributes.position ? g.attributes.position.count : 0)) / 3;
-        d += Array.isArray(o.material) ? Math.max(1, g.groups.length) : 1; t += per * inst;
-      });
-      if (d) rows.push([top.name || top.type, d, t]);
-    }
-    rows.sort((a, b) => b[1] - a[1]);
-    return rows.slice(0, 5).map(([k, d, t]) => `${k.slice(0, 14)} ${d}d ${(t / 1000).toFixed(0)}k`).join('  ');
+    const rows = [...shown5].sort((a, b) => b[1][1] - a[1][1]).slice(0, 6);
+    return rows.map(([k, [d, t]]) => `${String(k).slice(0, 12)} ${d}d ${(t / 1000).toFixed(0)}k`).join('  ');
   }
   return {
     frame(now) {
@@ -45,6 +51,7 @@ export function createPerfHud(renderer, post, scene = null) {
       }
       last = now;
       renderer.info.reset(); fsCalls = 0; fsTris = 0;
+      if (per.size) { shown5.clear(); for (const [k, v] of per) shown5.set(k, [v[0], v[1]]); per.clear(); }
       if (now - shown < 1000 || !n) return;
       const pr = renderer.getPixelRatio(), sc = post && post.scale ? post.scale : 1;
       el.textContent = `${(1000 / (acc / n)).toFixed(0)} fps  ${(acc / n).toFixed(1)} ms avg  ${worst.toFixed(0)} ms worst  ${long} long (>50 ms)\n`

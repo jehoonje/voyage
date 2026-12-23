@@ -8,7 +8,7 @@ import { museumClear } from './museum.js';
 import { treasureClear } from './treasureSpots.js';
 import { createTerrainMaterial } from './terrainMaterial.js';
 import { cliffPush, steepness, onCliff } from './cliffShape.js';
-import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation, HUNT_THIN } from './vegetation.js';
+import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation, HUNT_THIN, liteParts } from './vegetation.js';
 import { huntDepth } from './zones.js';
 import { useTreeMaterials } from './glb.js';
 import { compileFor } from './warm.js';
@@ -27,6 +27,13 @@ const SEG = 32, RADIUS = CHUNK_RADIUS, R1 = CHUNK_RADIUS + 1, STEP = CHUNK / SEG
 /** the tall wood throws shadows only from chunks this close to yours (in chunks, rows and columns); the sun's
  *  shadow box (sky.js, 40-55 m) barely reaches further, so only its outer strip loses them */
 const NEAR = 1;
+// further than this past a chunk's edge (m, from the eye: high up in a glider that is most of them) its tall trees
+// draw their lighter selves (vegetation.js liteParts: about a third of the trunk's triangles, half the leaf cards) and,
+// on a phone, its ground cover is left out (beyond some 80 m under the trees it is only fog-coloured specks).
+// ?lod=0: everything whole, to compare
+const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+const LOD_ON = typeof location === 'undefined' || !/[?&]lod=0\b/.test(location.search || '');
+const LOD_FAR = TOUCH ? 40 : 70;
 /** collider radius per type, before instance scale: the trunk as it stands at body height, flare included —
  *  the jungle giant's root flare and buttress fins reach about a metre out, so its circle covers them */
 const SHADOW_TALL = 24, SHADOW_SPREAD = 10; // m: the tallest thing a chunk grows above its ground, and how far a crown leans out
@@ -62,10 +69,11 @@ const GROUND_INDEX = (() => {
  * a stall each time a row of chunks was dropped behind you).
  */
 function disposeDressing(m) {
-  const g = m.geometry;
-  for (const name of Object.keys(g.attributes)) if (name !== 'aFade') g.deleteAttribute(name);
-  g.setIndex(null);
-  g.dispose();
+  for (const g of new Set([m.geometry, ...(m.userData.lod || [])])) {
+    for (const name of Object.keys(g.attributes)) if (name !== 'aFade') g.deleteAttribute(name);
+    g.setIndex(null);
+    g.dispose();
+  }
   m.dispose(); // (its per-instance matrices and colours)
 }
 
@@ -166,7 +174,7 @@ export class ChunkManager {
     geo.computeBoundingSphere();
 
     const group = new THREE.Group();
-    const ground = new THREE.Mesh(geo, this.mat);
+    const ground = new THREE.Mesh(geo, this.mat); ground.name = 'ground';
     ground.receiveShadow = true;
     group.add(ground);
     yield;
@@ -174,7 +182,7 @@ export class ChunkManager {
     yield* this._vegetation(cx, cz, group, veg);
     const { meshes, trees, solids } = veg;
 
-    this.scene.add(group);
+    this.scene.add(group); group.name ||= 'chunk'; // (?perf names it)
     const sphere = new THREE.Sphere(
       new THREE.Vector3(x0 + CHUNK / 2, (hmin + hmax) / 2 + 4, z0 + CHUNK / 2),
       CHUNK * 0.75 + (hmax - hmin) / 2 + 8,
@@ -223,14 +231,27 @@ export class ChunkManager {
     }
     const meshes = [], trees = new Map(), solids = [], dummy = this._dummy, col = this._col;
     for (const t in lists) {
-      const L = lists[t], cnt = L.length / 6, typeMeshes = [];
+      const L = lists[t], cnt = L.length / 6, typeMeshes = [], lite = LOD_ON ? liteParts(t) : null;
+      let part = -1;
       for (const [g, mat, tint] of TYPES[t]) {
+        part++;
         // per-chunk geometry wrapper: shares the vertex buffers, adds a per-instance fade
         const geo = new THREE.BufferGeometry();
         geo.setIndex(g.index);
         for (const name in g.attributes) geo.setAttribute(name, g.attributes[name]);
-        geo.setAttribute('aFade', new THREE.InstancedBufferAttribute(new Float32Array(cnt).fill(1), 1));
-        const im = new THREE.InstancedMesh(geo, mat, cnt);
+        const fade = new THREE.InstancedBufferAttribute(new Float32Array(cnt).fill(1), 1);
+        geo.setAttribute('aFade', fade);
+        const im = new THREE.InstancedMesh(geo, mat, cnt); im.name = t;
+        // the lighter tree for when the chunk is far off (same per-tree fade, so a felled one stays gone in both)
+        const lg = lite && lite[part] !== g ? lite[part] : null;
+        if (lg) {
+          const alt = new THREE.BufferGeometry();
+          alt.setIndex(lg.index);
+          for (const name in lg.attributes) alt.setAttribute(name, lg.attributes[name]);
+          alt.setAttribute('aFade', fade);
+          im.userData.lod = [geo, alt];
+        }
+        if (LOD_ON && TOUCH && LOW_GROWTH.has(t)) im.userData.low = true;
         im.frustumCulled = false; // culled per chunk instead
         // what it may throw shadows as (cull decides when, see _dress): the wood only close by, ground cover never
         im.userData.shadow = LOW_GROWTH.has(t) ? 'never' : TALL.has(t) ? 'near' : 'always';
@@ -630,6 +651,15 @@ export class ChunkManager {
         }
         const e = box.ext + 2;
         cast = u1 > -e && u0 < e && v1 > -e && v0 < e;
+      }
+      // far off (from the eye): the lighter trees, and on a phone no ground cover
+      const far = LOD_ON && Math.hypot(c.sphere.center.x - camera.position.x, c.sphere.center.y - camera.position.y, c.sphere.center.z - camera.position.z) - c.sphere.radius > LOD_FAR;
+      if (far !== c.far) {
+        c.far = far;
+        for (const m of c.meshes) {
+          if (m.userData.lod) m.geometry = m.userData.lod[far ? 1 : 0];
+          if (m.userData.low) m.visible = !far;
+        }
       }
       const near = Math.abs(c.cx - ccx) <= NEAR && Math.abs(c.cz - ccz) <= NEAR;
       if (cast !== c.cast || near !== c.near) { c.cast = cast; c.near = near; this._dress(c); }

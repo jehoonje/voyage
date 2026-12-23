@@ -14,7 +14,7 @@ const REACH = 220; // metres: a mine further off than this keeps its automaton u
 export function createAutomaton({ scene, P, mines }) {
   const group = new THREE.Group();
   group.visible = false;
-  scene.add(group);
+  scene.add(group); group.name ||= 'automaton'; // (?perf names it)
   let mixer = null, clips = {}, model = null, active = null, stand = null, waveCool = 0, ready = false;
   let placeT = 0;
 
