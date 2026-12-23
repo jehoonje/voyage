@@ -155,13 +155,26 @@ function palmFrond(id = 6) {
   const [c, ctx] = canvas(512, 128);
   ctx.strokeStyle = hsl(60, 30, 35); ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(0, 64); ctx.lineTo(505, 64); ctx.stroke();
-  for (let x = 10; x < 500; x += 7) {
-    const t = x / 512, len = 58 * Math.sin(Math.PI * Math.pow(t, 0.7)) + 6;
+  // each leaflet a blade that tapers from its base to a point, folded along its middle (one half to the light, the
+  // other a shade darker), spaced and swept a little unevenly, now and then with a dry brown tip
+  ctx.lineCap = 'round';
+  for (let x = 10; x < 500; x += between(5.6, 8.4)) {
+    const t = x / 512, len0 = 58 * Math.sin(Math.PI * Math.pow(t, 0.7)) + 6;
     for (const side of [-1, 1]) {
-      ctx.strokeStyle = hsl(between(85, 105), between(35, 50), between(24, 40));
-      ctx.lineWidth = 3.2 * (1 - t * 0.5);
-      ctx.beginPath(); ctx.moveTo(x, 64);
-      ctx.quadraticCurveTo(x + len * 0.3, 64 + side * len * 0.5, x + len * 0.55, 64 + side * len);
+      const len = len0 * between(0.9, 1.06), sweep = 0.55 * between(0.85, 1.15);
+      const h = between(85, 105), sa = between(35, 50), l = between(24, 40), w0 = 4.8 * (1 - t * 0.45), dry = rnd() < 0.1;
+      const at = (u) => { const a = 1 - u; return [a * a * x + 2 * a * u * (x + len * 0.3) + u * u * (x + len * sweep), a * a * 64 + 2 * a * u * (64 + side * len * 0.5) + u * u * (64 + side * len)]; };
+      const N = 7;
+      for (let k = 0; k < N; k++) {
+        const [x0, y0] = at(k / N), [x1, y1] = at((k + 1) / N), u = (k + 0.5) / N;
+        ctx.strokeStyle = dry && u > 0.78 ? hsl(34, 38, 34) : hsl(h, sa, l);
+        ctx.lineWidth = Math.max(0.6, w0 * Math.pow(1 - u, 0.5));
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      }
+      // the fold: a fine light line down the lit half
+      ctx.strokeStyle = hsl(h - 8, sa, l + 10, 0.3); ctx.lineWidth = Math.max(0.5, w0 * 0.28);
+      ctx.beginPath(); const [fx, fy] = at(0.08); ctx.moveTo(fx, fy - side * 0.5);
+      for (let k = 2; k <= 6; k++) { const [px, py] = at(k / 8); ctx.lineTo(px, py - side * 0.5); }
       ctx.stroke();
     }
   }
