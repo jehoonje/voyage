@@ -18,6 +18,7 @@ ok('a meadow flower stands on its own stem with a leaf or two, its petals shaded
 ok('cattail heads are velvet (round in the light, a spike above, now and then a tuft of fluff), and grass blades show a pale keel', src.includes('the thin spike above the head') && src.includes('its keel: a fine pale line'));
 ok('fallen maple leaves shade the ones they lie on, are lit toward one edge, browner at the rim, a few spotted, in the same places as before', src.includes('its shade on the leaves it lies on') && src.includes("(its own numbers: the leaves' places stay as they were)"));
 ok('a fir spray\'s dense heart is made of crowded shaded needles, not a flat dark shape', src.includes('made of needles itself, crowded and in shade') && !src.includes("ctx.fillStyle = hsl(140, 36, 13, 0.9);"));
+ok('the blossom hills\' blooms cast a soft shade, their petals deeper toward the heart, with stamen tips, in the same places', src.includes("the bloom's soft shade on the leaves") && src.includes('the stamens\' tips'));
 // the pictures are the same size as before: nothing more to hold or read
 const sizes = [];
 globalThis.document = { createElement: () => { const c = { width: 0, height: 0, getContext: () => new Proxy({}, { get: (t, k) => (k === 'createLinearGradient' || k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : k === 'getImageData' ? () => ({ data: new Uint8ClampedArray(4) }) : k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } }) }; sizes.push(c); return c; } };

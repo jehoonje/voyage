@@ -473,9 +473,16 @@ export function flowerHeads() {
   const tones = [[335, 72, 80], [345, 65, 86], [330, 55, 74], [0, 0, 97], [50, 40, 94], [285, 45, 82]];
   for (let i = 0; i < 95; i++) {
     const [x, y] = at(), [h, sa, l] = tones[Math.floor(rnd() * tones.length)], r = between(6, 11), n = 5 + Math.floor(rnd() * 3), a0 = rnd() * 6.283;
-    ctx.fillStyle = hsl(h + between(-6, 6), sa, l + between(-4, 3));
-    for (let k = 0; k < n; k++) { const a = a0 + (k / n) * 6.283; ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.55, r * 0.55, r * 0.34, a, 0, 6.283); ctx.fill(); }
+    const hh = h + between(-6, 6), ll = l + between(-4, 3);
+    const petals = () => { for (let k = 0; k < n; k++) { const a = a0 + (k / n) * 6.283; ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.55, r * 0.55, r * 0.34, a, 0, 6.283); ctx.fill(); } };
+    // the bloom's soft shade on the leaves and blooms under it (only there: the clear part stays clear)
+    ctx.save(); ctx.globalCompositeOperation = 'source-atop'; ctx.translate(r * 0.14, r * 0.18); ctx.fillStyle = 'rgba(30,20,30,0.2)'; petals(); ctx.restore();
+    // petals deeper toward the heart, paler at their tips
+    const g = ctx.createRadialGradient(x, y, r * 0.15, x, y, r * 1.1);
+    g.addColorStop(0, hsl(hh, Math.min(100, sa + 12), ll - 12)); g.addColorStop(0.55, hsl(hh, sa, ll)); g.addColorStop(1, hsl(hh, Math.max(0, sa - 8), Math.min(99, ll + 5)));
+    ctx.fillStyle = g; petals();
     ctx.fillStyle = hsl(between(42, 52), 85, 62); ctx.beginPath(); ctx.arc(x, y, r * 0.22, 0, 6.283); ctx.fill();
+    ctx.fillStyle = 'rgba(120,70,10,0.45)'; for (let k = 0; k < 5; k++) { const a = a0 + k * 1.2566; ctx.beginPath(); ctx.arc(x + Math.cos(a) * r * 0.15, y + Math.sin(a) * r * 0.15, r * 0.05, 0, 6.283); ctx.fill(); } // the stamens' tips
   }
   // the clear pixels take a soft leaf green (a canvas keeps them black, and seen from afar, its smaller mipmaps
   // would muddy every bloom toward brown): handed over as raw pixels, so that colour survives
