@@ -21,5 +21,14 @@ ok('a clump at each limb end and one over the middle', src.includes('for (const 
   ok(`birch: shaded as before on the whole (${(s / C.count).toFixed(3)} against 0.928)`, Math.abs(s / C.count - 0.928) < 0.02);
   ok('birch: a spray at each limb end', src.includes('for (const t of tips) crown(cards, V(t.x * 0.95, t.y - 0.5'));
 }
+// the jungle giant: heavy clusters at its great limbs' ends round a middle mass, not one flat cushion (same 70 cards)
+{
+  const b = buildModels().jungCrown, P = b.attributes.position, C = b.attributes.color;
+  ok('jungle: 70 leaf cards, as before', P.count === 70 * 6);
+  let s = 0, lo = 99, hi = -9; for (let i = 0; i < P.count; i++) { s += C.getX(i); lo = Math.min(lo, P.getY(i)); hi = Math.max(hi, P.getY(i)); }
+  ok(`jungle: the canopy about where it was (${lo.toFixed(1)}–${hi.toFixed(1)} m up, was 6.3–11.9)`, lo > 6 && lo < 8 && hi > 11.4 && hi < 12.4);
+  ok(`jungle: shaded as before on the whole (${(s / C.count).toFixed(3)} against 0.906)`, Math.abs(s / C.count - 0.906) < 0.02);
+  ok('jungle: a cluster at each great limb', src.includes('for (const t of tips) { const q = t.clone().lerp(V(cx, t.y, 0), 0.1);'));
+}
 console.log(fail ? `\n${fail} FAILED` : '\nall crown-shape tests passed');
 process.exit(fail ? 1 : 0);

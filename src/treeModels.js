@@ -444,14 +444,18 @@ export function buildModels() {
       fin.computeVertexNormals();
       buttress.push(fin.rotateY(-a));
     }
-    const limbs = [];
+    const limbs = [], tips = [];
     for (let k = 0; k < 6; k++) {
-      const a = k * 1.05 + rnd() * 0.3;
-      limbs.push(limb(V(cx * 0.8, 7.6, 0), V(cx + Math.cos(a) * 2.6, 8.8 + rnd() * 0.6, Math.sin(a) * 2.6), 0.16));
+      const a = k * 1.05 + rnd() * 0.3, tip = V(cx + Math.cos(a) * 2.6, 8.8 + rnd() * 0.6, Math.sin(a) * 2.6);
+      limbs.push(limb(V(cx * 0.8, 7.6, 0), tip, 0.16)); tips.push(tip);
     }
     M.jungTrunk = barkGeometry([trunk(h, 0.6, 0.3, { bend, flare: 2.2, roots: 5, gnarl: 0.1 }), ...buttress, ...surfaceRoots(0.6, 4, 2.0, 0.18), ...limbs], [0.45, 1.0]);
+    // the canopy: a rainforest giant's spreads in heavy clusters at the ends of its great limbs, round a mass over the
+    // middle, with light falling through between them, not as one flat cushion (seen from the forest floor, the
+    // underside is what one looks at). The same 70 cards (the same load), as wide as before
     const cards = new Cards();
-    crown(cards, V(cx, 9.2, 0), V(3.8, 1.4, 3.8), 70, 2.1, { outBias: 0.4 });
+    crown(cards, V(cx, 9.6, 0), V(2.0, 1.1, 2.0), 22, 2.1, { outBias: 0.45, ao: [0.47, 1.05] });
+    for (const t of tips) { const q = t.clone().lerp(V(cx, t.y, 0), 0.1); crown(cards, V(q.x, q.y + 0.35, q.z), V(1.5, 0.85, 1.5), 8, 2.0, { outBias: 0.45, ao: [0.47, 1.05] }); }
     M.jungCrown = cards.geometry();
     const vines = new Cards();
     curtains(vines, cx, 8.6, 10);
