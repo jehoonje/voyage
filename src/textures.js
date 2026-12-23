@@ -320,6 +320,12 @@ export function blades({ size = 256, count = 80, hue = [72, 102], sat = [30, 52]
     ctx.quadraticCurveTo(x0 - bw * 0.5 + bend * 0.3, size - h * 0.55, x0 + bend, size - h);
     ctx.quadraticCurveTo(x0 + bw * 0.5 + bend * 0.3, size - h * 0.55, x0 + bw, size);
     ctx.fill();
+    if (bw > 1.4) { // its keel: a fine pale line up the middle catching the light, fading out before the tip
+      const m = ctx.createLinearGradient(0, size, 0, size - h);
+      m.addColorStop(0, 'rgba(255,255,220,0)'); m.addColorStop(0.35, isDry ? 'rgba(255,245,215,0.18)' : 'rgba(230,255,190,0.13)'); m.addColorStop(0.85, 'rgba(255,255,220,0)');
+      ctx.strokeStyle = m; ctx.lineWidth = Math.max(0.6, bw * 0.28);
+      ctx.beginPath(); ctx.moveTo(x0, size); ctx.quadraticCurveTo(x0 + bend * 0.3, size - h * 0.55, x0 + bend * 0.92, size - h * 0.92); ctx.stroke();
+    }
   }
   return [c, ctx];
 }
@@ -360,11 +366,22 @@ function reeds() {
   const [c, ctx] = blades({ size: 256, count: 34, hue: [70, 95], sat: [25, 40], light: [22, 38], w: 2.2, minH: 0.7, dry: 0.15, id: 12 });
   seed(13);
   for (let i = 0; i < 6; i++) { // cattail heads
-    const x = between(30, 226), y = between(10, 50);
-    ctx.fillStyle = hsl(25, 45, between(18, 26));
-    ctx.beginPath(); ctx.ellipse(x, y + 14, 4, 14, 0, 0, 6.283); ctx.fill();
+    const x = between(30, 226), y = between(10, 50), l = between(18, 26), hw = between(3.6, 4.6);
     ctx.strokeStyle = hsl(60, 25, 30); ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(x, y + 28); ctx.lineTo(x + between(-6, 6), 256); ctx.stroke();
+    // the thin spike above the head (where its pollen was), then the velvet head: round in the light, darker at
+    // its sides, a soft sheen down the lit side, and now and then a split letting out a tuft of pale fluff
+    ctx.strokeStyle = hsl(40, 30, 32); ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(x, y + 1); ctx.lineTo(x + between(-0.8, 0.8), y - between(6, 11)); ctx.stroke();
+    const g = ctx.createLinearGradient(x - hw, 0, x + hw, 0);
+    g.addColorStop(0, hsl(24, 45, l * 0.62)); g.addColorStop(0.42, hsl(26, 45, l * 1.12)); g.addColorStop(0.62, hsl(25, 45, l)); g.addColorStop(1, hsl(22, 45, l * 0.58));
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.ellipse(x, y + 14, hw, 14, 0, 0, 6.283); ctx.fill();
+    ctx.fillStyle = 'rgba(255,230,200,0.14)'; ctx.beginPath(); ctx.ellipse(x - hw * 0.3, y + 13, hw * 0.25, 10, 0, 0, 6.283); ctx.fill();
+    if (rnd() < 0.35) { // a split head: its seed fluff bursting out
+      const fy = y + between(6, 20), side = rnd() < 0.5 ? -1 : 1;
+      for (let k = 0; k < 7; k++) { ctx.fillStyle = hsl(38, 25, between(78, 90), 0.75); ctx.beginPath(); ctx.arc(x + side * (hw + between(0, 3)), fy + between(-4, 4), between(1, 2.2), 0, 6.283); ctx.fill(); }
+    }
   }
   return toTexture(c);
 }
