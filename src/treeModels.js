@@ -387,14 +387,20 @@ export function buildModels() {
   // birch: slender white trunk, thin rising limbs, light airy crown
   seed(2);
   {
-    const h = 7.4, bend = 0.04, limbs = [];
+    const h = 7.4, bend = 0.04, limbs = [], tips = [];
     for (let k = 0; k < 7; k++) {
       const y = 3.4 + k * 0.5, a = k * 2.3, from = V(bend * h * (y / h) ** 2, y, 0);
-      limbs.push(limb(from, from.clone().add(V(Math.cos(a) * 1.1, 1.0 + rnd() * 0.6, Math.sin(a) * 1.1)), 0.05));
+      const tip = from.clone().add(V(Math.cos(a) * 1.1, 1.0 + rnd() * 0.6, Math.sin(a) * 1.1));
+      limbs.push(limb(from, tip, 0.05)); tips.push(tip);
     }
     M.birchTrunk = barkGeometry([trunk(h, 0.19, 0.06, { bend, flare: 1.25, uvU: 1, roots: 4, gnarl: 0.02, wander: 0.006, seg: 10 }), ...limbs], [0.75, 1.05]);
-    const cards = new Cards();
-    crown(cards, V(top(h, bend) * 0.7, 5.6, 0), V(1.6, 2.3, 1.6), 80, 1.25, { outBias: 0.5 });
+    // the crown: a birch's is airy, its leaves hung in loose sprays along the rising limbs with sky between them, not a
+    // solid egg. A light spray at each limb's end, a thin core along the stem and a tuft at the top: the same 80 cards
+    // as the egg it was (the same load), over the same height
+    const cards = new Cards(), cx = top(h, bend) * 0.7;
+    crown(cards, V(cx, 5.5, 0), V(0.95, 1.9, 0.95), 14, 1.2, { outBias: 0.5, ao: [0.47, 1.05] });
+    crown(cards, V(cx, 6.75, 0), V(0.8, 0.6, 0.8), 10, 1.15, { outBias: 0.55, ao: [0.47, 1.05] });
+    for (const t of tips) crown(cards, V(t.x * 0.95, t.y - 0.5, t.z * 0.95), V(0.8, 0.8, 0.8), 8, 1.2, { outBias: 0.55, ao: [0.47, 1.05] });
     M.birchCrown = cards.geometry();
   }
 

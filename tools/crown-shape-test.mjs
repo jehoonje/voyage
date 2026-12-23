@@ -12,5 +12,14 @@ ok(`about as tall and wide as before (${low.toFixed(1)}–${high.toFixed(1)} m u
 ok(`shaded as before on the whole (${(s / C.count).toFixed(3)} against 0.928)`, Math.abs(s / C.count - 0.928) < 0.02);
 const src = readFileSync(new URL('../src/treeModels.js', import.meta.url), 'utf8');
 ok('a clump at each limb end and one over the middle', src.includes('for (const t of tips)') && src.includes('limbs.push(limb(from, tip, 0.13)); tips.push(tip);'));
+// the birch: loose sprays along its rising limbs, a thin core and a top tuft, not one solid egg (same 80 cards)
+{
+  const b = buildModels().birchCrown, P = b.attributes.position, C = b.attributes.color;
+  ok('birch: 80 leaf cards, as before', P.count === 80 * 6);
+  let s = 0, lo = 99, hi = -9; for (let i = 0; i < P.count; i++) { s += C.getX(i); lo = Math.min(lo, P.getY(i)); hi = Math.max(hi, P.getY(i)); }
+  ok(`birch: about as tall as before (${lo.toFixed(1)}–${hi.toFixed(1)} m up, was 3.0–8.5)`, lo > 2.6 && lo < 3.5 && hi > 8 && hi < 9.1);
+  ok(`birch: shaded as before on the whole (${(s / C.count).toFixed(3)} against 0.928)`, Math.abs(s / C.count - 0.928) < 0.02);
+  ok('birch: a spray at each limb end', src.includes('for (const t of tips) crown(cards, V(t.x * 0.95, t.y - 0.5'));
+}
 console.log(fail ? `\n${fail} FAILED` : '\nall crown-shape tests passed');
 process.exit(fail ? 1 : 0);
