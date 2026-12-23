@@ -87,8 +87,12 @@ const WATER = { water: [DEFS + WATER_SHADERS.vert(), DEFS + WATER_SHADERS.frag()
 const { seaFragment, seaVertex } = await import('../src/ocean.js');
 if (!seaFragment(WATER_SHADERS.frag())) { bad++; console.log('FAIL ocean: the water shader is not the one ocean.js knows'); }
 else { WATER.ocean = [DEFS + seaVertex(), DEFS + seaFragment(WATER_SHADERS.frag())]; WATER['ocean-fullsky'] = [DEFS + '#define FULL_SKY\n' + seaVertex(), DEFS + '#define FULL_SKY\n' + seaFragment(WATER_SHADERS.frag())]; }
+// the land beyond (farland.js): a ShaderMaterial, so three's own prefix is put in front as it does
+const { FAR_SHADERS } = await import('../src/farland.js');
+const SMV = 'uniform mat4 modelMatrix, modelViewMatrix, projectionMatrix, viewMatrix; uniform mat3 normalMatrix; uniform vec3 cameraPosition;\n';
+const FAR = { farland: [DEFS + '#include <common>\n#include <fog_pars_vertex>\n' + FAR_SHADERS.vert().replace('uniform mat4 modelMatrix', '//'), DEFS + '#include <common>\n' + FAR_SHADERS.frag()] };
 const TERRAIN = { terrain: [DEFS + 'in vec3 color;\n' + tsh.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tsh.fragmentShader] };
-for (const [name, [v, f]] of Object.entries({ ...WATER, ...TERRAIN, ...STONES, ...DRESSED, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...PRECIP_SHADERS, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
+for (const [name, [v, f]] of Object.entries({ ...WATER, ...FAR, ...TERRAIN, ...STONES, ...DRESSED, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...PRECIP_SHADERS, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
   for (const [kind, src, pre] of [['vert', v, VP], ['frag', f, FP]]) {
     const file = `${DIR}/${name}.${kind}`;
     writeFileSync(file, pre + inc(src));

@@ -69,8 +69,13 @@ void main(){
   float a = tn(vW.xz * .13), b = tn(vW.xz * .13 + uLDir.xz * .35), m = tn(vW.xz * .021);
   vec3 g = vL.rgb * mix(.88 + .24 * m, (.78 + .3 * m) * (1. + (a - b) * 1.5 * fine), wood);
   g *= 1. - (1. - tn(vW.xz * .05 + 7.)) * .14 * (1. - wood);
+  // snow (the land's own colour says so: world.js peakSnow): it stays white from afar, only a little mottled, as the
+  // snow on the peaks does close by, and the bare rock shows through it only on the sheerest faces, so a snowy range
+  // reads as snowy and not as a bare one
+  float snowK = smoothstep(.8, .86, min(vL.r, min(vL.g, vL.b))) * (1. - sea) * (1. - wood);
+  g = mix(g, vL.rgb * (.95 + .07 * m), snowK);
   // where it is steep, bare rock in its beds (the near ground does the same: terrainMaterial.js)
-  float rock = smoothstep(.92, .74, n.y) * (1. - sea) * (1. - smoothstep(.72, .86, min(g.r, min(g.g, g.b)))); // (not under snow)
+  float rock = smoothstep(.92, .74, n.y) * (1. - sea) * (1. - smoothstep(.72, .86, min(g.r, min(g.g, g.b)))) * (1. - snowK * smoothstep(.42, .55, n.y)); // (not under snow, but for the sheerest faces)
   g = mix(g, mix(vec3(.45, .43, .39), g, .35) * (.8 + .25 * m + .18 * sin(vW.y * .9 + a * 4.) * fine), rock);
   float nl = max(dot(n, uLDir), 0.);
   col = g * (uAmb * 1.25 + uSunC * nl * 1.35 * vSh);
@@ -241,3 +246,4 @@ export function createFarland(scene, env, world) {
     },
   };
 }
+export const FAR_SHADERS = { vert: () => VERT, frag: () => FRAG }; // (for the GLSL check: tools/lens-glsl-check.mjs)
