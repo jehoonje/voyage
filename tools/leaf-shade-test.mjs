@@ -21,6 +21,7 @@ ok('a fir spray\'s dense heart is made of crowded shaded needles, not a flat dar
 ok('the blossom hills\' blooms cast a soft shade, their petals deeper toward the heart, with stamen tips, in the same places', src.includes("the bloom's soft shade on the leaves") && src.includes('the stamens\' tips'));
 ok('a willow\'s strands are leafy all the way down, on the strand, alternating sides (no bare threads)', src.includes('leaves all the way down each strand') && src.includes('leaf(ctx, x + drift * y, y, len'));
 ok('the common bark (oak, jungle, pine, willow) is fissured: furrows that wander, split and stop, ridges lit along one edge, and they tile', src.includes('plates: 8, id: 7') && src.includes('a furrow in pieces') && src.includes('for (const dx of [0, -128, 128])'));
+ok('silver grass plumes are silky (fine hairs off each strand) and stay where they were', src.includes('its silk: fine hairs off the strand') && src.includes('the plumes stay where they were'));
 // the pictures are the same size as before: nothing more to hold or read
 const sizes = [];
 globalThis.document = { createElement: () => { const c = { width: 0, height: 0, getContext: () => new Proxy({}, { get: (t, k) => (k === 'createLinearGradient' || k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : k === 'getImageData' ? () => ({ data: new Uint8ClampedArray(4) }) : k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } }) }; sizes.push(c); return c; } };

@@ -436,6 +436,15 @@ export function silverGrass() {
       ctx.beginPath(); ctx.moveTo(sx, sy);
       ctx.bezierCurveTo(sx + out * 0.2, sy - up, sx + out * 0.9, sy - up, sx + out * 1.2, sy - up + hang);
       ctx.stroke();
+      // its silk: fine hairs off the strand's outer half, catching the light
+      const bz = (t) => { const a = 1 - t; return [a * a * a * sx + 3 * a * a * t * (sx + out * 0.2) + 3 * a * t * t * (sx + out * 0.9) + t * t * t * (sx + out * 1.2), a * a * a * sy + 3 * a * a * t * (sy - up) + 3 * a * t * t * (sy - up) + t * t * t * (sy - up + hang)]; };
+      ctx.lineWidth = 0.5;
+      const hr = (q, j) => { const v = Math.sin(sx * 12.99 + sy * 78.23 + k * 3.7 + q * 9.1 + j * 1.3) * 43758.55; return v - Math.floor(v); }; // (its own numbers: the plumes stay where they were)
+      for (let q = 0; q < 4; q++) {
+        const t = 0.45 + q * 0.13, [hx, hy] = bz(t), hl = 2.5 + hr(q, 0) * 2.5, ha = (-2.4 + hr(q, 1) * 1.7) * (nod > 0 ? 1 : -1);
+        ctx.strokeStyle = hsl(40, 15, 88 + hr(q, 2) * 8, 0.55);
+        ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + Math.cos(ha) * hl * nod, hy + Math.sin(Math.abs(ha)) * hl * 0.6); ctx.stroke();
+      }
     }
   }
   return c;
