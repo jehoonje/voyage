@@ -676,6 +676,17 @@ export class ChunkManager {
       }
       const near = Math.abs(c.cx - ccx) <= NEAR && Math.abs(c.cz - ccz) <= NEAR;
       if (cast !== c.cast || near !== c.near) { c.cast = cast; c.near = near; this._dress(c); }
+      // a chunk kept for its shadows only (beside or behind you, out of the view): its meshes stay out of the picture
+      // (layer 0) and in the sun's shadow maps alone (SHADOW_ONLY), as it is not seen anyway — nothing changes on
+      // screen, but its trees are no longer sent through the picture's pass for nothing
+      const seen = c.group.visible && this._frustum.intersectsSphere(c.sphere);
+      if (seen !== c.seen || c.meshes.length !== c.seenN) {
+        c.seen = seen; c.seenN = c.meshes.length;
+        for (const m of c.meshes) {
+          if (m.userData.shadowFor) continue; // (a trunk's shadow copy is shadow-only anyway)
+          if (seen) { m.layers.enable(0); m.layers.disable(SHADOW_ONLY); } else { m.layers.disable(0); m.layers.enable(SHADOW_ONLY); }
+        }
+      }
     }
   }
 
