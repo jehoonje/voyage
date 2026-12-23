@@ -35,6 +35,7 @@ export function createBench(ctl) {
 
   const el = document.createElement('pre');
   el.style.cssText = 'position:fixed;left:6px;right:6px;top:calc(env(safe-area-inset-top) + 40px);z-index:99999;margin:0;padding:8px 10px;background:rgba(0,0,0,.78);color:#cfe;font:11px/1.4 ui-monospace,Menlo,monospace;pointer-events:none;white-space:pre;border-radius:6px';
+  el.textContent = '?bench: on — it starts once you are in the world'; // (shown at once, so it is plain whether the address carried ?bench)
   document.body.appendChild(el);
   let i = -1, t0 = 0, last = 0, on = [], times = [], cpus = [];
   const rows = [];
