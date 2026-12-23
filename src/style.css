@@ -955,9 +955,12 @@ body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#compass,#place,#sta
 .act-btn.sm:active,.act-btn.sm.on{background:rgba(242,181,60,.3)}
 .act-btn.sm[aria-expanded="true"]{background:var(--amber);color:#0a0a0a}
 #runBtn,#lightBtn,#diveDown{width:58px;height:58px;font-size:14px}
-/* the grapple: as big as Run, up and to the left of Jump (where the thumb goes after a jump), placed by main.js
-   placeHookBtn; it takes a touch a little outside its ring, and glows and swells once when a tree comes in reach */
-#hookBtn{position:fixed;display:grid;place-items:center;padding:0;border-radius:50%;width:70px;height:70px;touch-action:none}
+/* the grapple: Run's own size, over Jump as Run is beside it — Run's place mirrored about the slant through Jump, so
+   the two sit the same way round it on every screen and at every interface size (each is pinned by its corner:
+   right = Jump's right − (Jump's bottom − Run's), bottom = Jump's bottom + (Run's right − Jump's); its places are
+   beside Jump's and Run's below, tools/buttons-test.mjs checks them). The strip's handle sits over it (--lift).
+   It takes a touch a little outside its ring, and glows and swells once when a tree comes in reach */
+#hookBtn{position:fixed;display:grid;place-items:center;padding:0;border-radius:50%;width:58px;height:58px;touch-action:none}
 #hookBtn::after{content:"";position:absolute;inset:-9px;border-radius:50%} /* (the wider place to touch) */
 #hookBtn.ready:not(.on):not(.drop){animation:hkReady .38s ease-out}
 @keyframes hkReady{0%{transform:scale(1)}45%{transform:scale(1.16)}100%{transform:scale(1)}}
@@ -978,22 +981,28 @@ body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#compass,#place,#sta
 @keyframes daze{0%{opacity:1}6%{opacity:.95}14%{opacity:1}40%{opacity:.7}100%{opacity:0}} /* (the soft view itself is drawn in the game's last pass: post.js uDaze) */
 @media (prefers-reduced-motion:reduce){#daze.on{animation-duration:var(--daze,5s);animation-timing-function:linear}}
 #jumpBtn{width:76px;height:76px;font-size:16px}
+/* how far the strip (Make · Emote · Ride · Travel and its handle) stands up to leave the grapple its place over Jump:
+   not at all until you wear one (main.js sets hook-on; it stays put while the button itself comes and goes) */
+body{--lift:0px}
+body.hook-on{--lift:66px}
 @media (min-height:501px){
   #jumpBtn{right:calc(18px + var(--sr));bottom:calc(50px + var(--sb))}
   #runBtn,#lightBtn,#diveDown{right:calc(104px + var(--sr));bottom:calc(40px + var(--sb))}
+  #hookBtn{right:calc(8px + var(--sr));bottom:calc(136px + var(--sb))}
   #campBtn,#emoteBtn,#rideBtn{right:calc(16px + var(--sr))}
-  #campBtn{bottom:calc(140px + var(--sb))}
-  #emoteBtn{bottom:calc(196px + var(--sb))}
-  #rideBtn{bottom:calc(252px + var(--sb))}
-  #emoteMenu{right:calc(88px + var(--sr));bottom:calc(196px + var(--sb))}
-  #rideMenu{right:calc(88px + var(--sr));bottom:calc(252px + var(--sb))}
+  #campBtn{bottom:calc(140px + var(--lift) + var(--sb))}
+  #emoteBtn{bottom:calc(196px + var(--lift) + var(--sb))}
+  #rideBtn{bottom:calc(252px + var(--lift) + var(--sb))}
+  #emoteMenu{right:calc(88px + var(--sr));bottom:calc(196px + var(--lift) + var(--sb))}
+  #rideMenu{right:calc(88px + var(--sr));bottom:calc(252px + var(--lift) + var(--sb))}
 }
 /* on its side the strip lies down: three tiles in a row above Jump and Run */
 @media (max-height:500px){
   .act-btn.sm{width:56px;height:46px;gap:3px}
   .act-btn.sm::before{width:18px;height:18px}
   #jumpBtn{width:62px;height:62px}
-  #runBtn,#lightBtn,#diveDown{width:52px;height:52px}
+  #runBtn,#lightBtn,#diveDown,#hookBtn{width:52px;height:52px}
+  #hookBtn{right:calc(12px + var(--sr));bottom:calc(84px + var(--sb))}
   #campBtn{right:calc(14px + var(--sr))}
   #emoteBtn{right:calc(70px + var(--sr));border-top:0;border-right:1px solid rgba(255,255,255,.15)}
   #rideBtn{right:calc(126px + var(--sr));border-right:1px solid rgba(255,255,255,.15)}
@@ -1034,8 +1043,8 @@ body.acts-min:not(.touring) :is(#campBtn,#rideBtn,#emoteBtn){display:none}
 body.touring #actFold,body.touring #radarFold{display:none}
 body.busy #actFold{opacity:.22;pointer-events:none}
 @media (min-height:501px){
-  #actFold{right:calc(16px + var(--sr));bottom:calc(308px + var(--sb))}
-  body.acts-min #actFold{bottom:calc(140px + var(--sb))}
+  #actFold{right:calc(16px + var(--sr));bottom:calc(308px + var(--lift) + var(--sb))}
+  body.acts-min #actFold{bottom:calc(140px + var(--lift) + var(--sb))}
 }
 @media (max-height:500px){
   #actFold{right:calc(182px + var(--sr));bottom:calc(84px + var(--sb));width:26px;height:46px}
@@ -1268,9 +1277,9 @@ body.toast-side #toast .x{font-size:11.5px}
 body.can-travel:not(.acts-min):not(.touring) #travelBtn{display:flex}
 #travelMenu{z-index:24}
 @media (min-height:501px){
-  #travelBtn{right:calc(16px + var(--sr));bottom:calc(308px + var(--sb))}
-  body.can-travel:not(.acts-min) #actFold{bottom:calc(364px + var(--sb))}
-  #travelMenu{right:calc(88px + var(--sr));bottom:calc(308px + var(--sb))}
+  #travelBtn{right:calc(16px + var(--sr));bottom:calc(308px + var(--lift) + var(--sb))}
+  body.can-travel:not(.acts-min) #actFold{bottom:calc(364px + var(--lift) + var(--sb))}
+  #travelMenu{right:calc(88px + var(--sr));bottom:calc(308px + var(--lift) + var(--sb))}
 }
 @media (max-height:500px){
   #travelBtn{right:calc(182px + var(--sr));bottom:calc(84px + var(--sb));border-bottom:0;border-right:1px solid rgba(255,255,255,.15)} /* in the row, not floating up top */
@@ -1662,6 +1671,44 @@ body.in-room #rideBtn,body.in-room #rideMenu{display:none!important}
   body.in-room #travelBtn{right:calc(126px + var(--sr))}
   body.in-room:not(.acts-min) #actFold{right:calc(126px + var(--sr))}
   body.in-room.can-travel:not(.acts-min) #actFold{right:calc(182px + var(--sr))}
+}
+/* ---------- with a grapple worn, where there is no height for the strip to stand over it ----------
+   (in a home there is no grapple to throw: hook-on is off there, so none of this meets the in-room places above) */
+@media (min-height:501px){ /* the menus beside the raised strip: never past the top of the screen */
+  body.hook-on #emoteMenu{max-height:calc(100vh - 274px - var(--sb) - var(--st))}
+  body.hook-on #rideMenu{max-height:calc(100vh - 330px - var(--sb) - var(--st))}
+  body.hook-on #travelMenu{max-height:calc(100vh - 386px - var(--sb) - var(--st))}
+}
+/* a short phone held upright: the open strip lies down, a row over the grapple (its handle, folded, is where it was) */
+@media (min-height:501px) and (max-height:705px){
+  body.hook-on:not(.acts-min) :is(#campBtn,#emoteBtn,#rideBtn,#travelBtn,#actFold){bottom:calc(216px + var(--sb))}
+  body.hook-on #emoteBtn{right:calc(76px + var(--sr));border-top:0;border-right:1px solid rgba(255,255,255,.15)}
+  body.hook-on #rideBtn{right:calc(136px + var(--sr));border-right:1px solid rgba(255,255,255,.15)}
+  body.hook-on #travelBtn{right:calc(196px + var(--sr));border-bottom:0;border-right:1px solid rgba(255,255,255,.15)}
+  body.hook-on #campBtn{border-top:0}
+  body.hook-on:not(.acts-min) #actFold{right:calc(196px + var(--sr));width:26px;height:56px}
+  body.hook-on.can-travel:not(.acts-min) #actFold{right:calc(256px + var(--sr))}
+  body.hook-on:not(.acts-min) #actFold i{transform:translateX(-2px) rotate(-45deg)}
+  body.hook-on :is(#emoteMenu,#rideMenu,#travelMenu){right:calc(16px + var(--sr));bottom:calc(280px + var(--sb));max-height:calc(100vh - 296px - var(--sb) - var(--st))}
+  body.hook-on #work.mini{bottom:calc(140px + var(--sb))}
+}
+/* on its side: the open strip two by two to the left of the grapple, its menus to the left of that; folded, the
+   handle over the grapple where the screen is tall enough for it, else beside it */
+@media (max-height:500px){
+  body.hook-on #campBtn{right:calc(76px + var(--sr))}
+  body.hook-on #emoteBtn{right:calc(132px + var(--sr))}
+  body.hook-on #rideBtn{right:calc(76px + var(--sr));bottom:calc(130px + var(--sb));border-right:0;border-bottom:1px solid rgba(255,255,255,.15)}
+  body.hook-on #travelBtn{right:calc(132px + var(--sr));bottom:calc(130px + var(--sb));border-bottom:1px solid rgba(255,255,255,.15)}
+  body.hook-on:not(.acts-min) #actFold,body.hook-on.can-travel:not(.acts-min) #actFold{right:calc(188px + var(--sr));height:92px}
+  body.hook-on.acts-min #actFold{right:calc(76px + var(--sr))}
+  body.hook-on :is(#emoteMenu,#rideMenu,#travelMenu){right:calc(222px + var(--sr));bottom:calc(12px + var(--sb));max-height:calc(100vh - 24px - var(--sb))}
+  body.hook-on #work.mini{right:calc(76px + var(--sr))}
+  body.hook-on #place{right:calc(var(--edge) + 54px + var(--sr))} /* a new place's name beside the bag and the radio, not dropped below them onto the grapple */
+  body.hook-on:not(.acts-min) #work.mini{bottom:calc(184px + var(--sb))}
+}
+@media (min-height:390px) and (max-height:500px){
+  body.hook-on.acts-min #actFold{right:calc(8px + var(--sr));bottom:calc(146px + var(--sb));width:60px;height:32px;flex-direction:row}
+  body.hook-on.acts-min #actFold i{transform:translateY(2px) rotate(-135deg)}
 }
 #campBtn.interior{border-color:var(--amber);color:var(--amber)}
 #decorPad{position:fixed;inset:0;z-index:40;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}

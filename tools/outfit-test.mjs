@@ -60,6 +60,22 @@ for (const body of BODY_KEYS) {
   }
 }
 ok('no leg comes through any trousers or skirt, on either body', through.length === 0, through.join(' '));
+// cargos: wide, and still two legs — clear air between them from below the crotch to the hem, in the full mesh and in the
+// coarser copy (the shadow, a figure far off); their outside, pockets and seat as wide as they were
+const legs2 = [];
+for (const body of BODY_KEYS) for (const [b, plain] of [['cargo', 'wide'], ['camo', 'wide'], ['balloon', null], ['cargoshorts', 'shorts']]) {
+  const g = BOTTOMS[b].g, f = partShape('bottom', { g, body }).sdf, was = partShape('bottom', { g: { ...g, split: false }, body }).sdf, { Y, Yinv } = kit(body);
+  const hem = g.type === 'shorts' ? 0.28 : g.type === 'balloon' ? 0.1 : 0.085, tag = `${b}/${body}`;
+  for (let y = hem; y <= 0.3; y += 0.01) for (let z = -0.09; z <= 0.09; z += 0.01) if (f(0, Y(y), z) < 0.009) { legs2.push(`${tag} joined at ${y.toFixed(2)}`); z = 1; y = 1; }
+  if (f(0, Y(0.38), 0) > 0) legs2.push(`${tag} open above the crotch`);
+  const outer = (s, y) => { let x = 0.2; while (x > 0.03 && s(x, Y(y), 0) > 0) x -= 0.0005; return x; };
+  for (let y = hem; y <= 0.42; y += 0.02) if (Math.abs(outer(f, y) - outer(was, y)) > 0.0011) { legs2.push(`${tag} outside moved at ${y.toFixed(2)}`); break; }
+  for (const q of [1.6, 3.2]) { // no triangle bridges the middle below the crotch
+    const m = bake('bottom', { g, body }, q), at = (i, k) => m.position[m.index[i] * 3 + k];
+    for (let i = 0; i < m.index.length; i += 3) { const x = [at(i, 0), at(i + 1, 0), at(i + 2, 0)], top = Math.max(at(i, 1), at(i + 1, 1), at(i + 2, 1)); if (Yinv(top) < 0.3 && Math.min(...x) < 0 && Math.max(...x) > 0) { legs2.push(`${tag} ×${q} bridged`); break; } }
+  }
+}
+ok('cargos keep their two legs apart (both bodies, near and far), as wide outside as before', legs2.length === 0, legs2.join(' · '));
 // bare arms under a tee: covered by the sleeve at the shoulder; the layer under an open jacket shows only in its opening
 for (const body of BODY_KEYS) {
   const top = partShape('top', { g: TOPS.workjacket.g, body }).sdf, inner = bake('inner', { body }, 2).position, Y = kit(body).Y, w = TOPS.workjacket.g.open;

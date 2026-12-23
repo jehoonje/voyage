@@ -200,10 +200,15 @@ const BODY_ZONES = {
 };
 const zonesFor = (g, K) => (g.zones ? (ZONES[g.zones] || (BODY_ZONES[g.zones] ? BODY_ZONES[g.zones](K) : [])) : []);
 
+/** trousers with their legs apart (split): how far from the middle a leg's inner side stays at height y — nothing at
+ *  the crotch, opening quickly below it and a little more down to the hem, so two legs show at any size */
+const legGap = (y) => { const u = cl((SPLIT_TOP - y) / 0.07, 0, 1); return 0.016 * u * u * (3 - 2 * u) + 0.03 * cl(SPLIT_TOP - 0.07 - y, 0, 1); };
+const SPLIT_TOP = 0.352;
 function makeBottom(o, K) {
   const { L0, L1, seat } = K, po = seat[0] - 0.112, SC = [0, K.B.seatY, 0]; // pockets move out with the seat
   return (x, y, z) => {
     let d = ellipsoid(x, y, z, SC, seat);
+    const gap = o.split ? legGap(y) : 0;
     for (const s of [-1, 1]) {
       const l = s < 0 ? L0 : L1;
       let g;
@@ -220,12 +225,13 @@ function makeBottom(o, K) {
         if (o.pleats) g -= 0.003 * Math.exp(-((Math.abs(x) - 0.045) ** 2) / 0.00008) * (z > 0 ? 1 : 0) * cl((y - 0.3) * 8, 0, 1); // pleats from the waist
         if (o.cuff) g -= 0.01 * cl((0.118 - y) / 0.004, 0, 1) * cl((y - 0.072) / 0.004, 0, 1) - 0.003; // turned up at the hem
       }
+      if (o.split) g = smax(g, gap - s * x, 0.03); // its inner side drawn back from the other leg (the outside, the pockets and the depth as they were)
       if (o.cargo) {
         const py = o.type === 'shorts' ? 0.33 : 0.27;
         g = smin(g, roundBox(x, y, z, [s * ((o.type === 'shorts' ? 0.124 : 0.118) + po), py, 0.0], [0.013, 0.042, 0.04], 0.012), 0.012);
         g = smin(g, roundBox(x, y, z, [s * ((o.type === 'shorts' ? 0.13 : 0.125) + po), py + 0.046, 0.0], [0.009, 0.008, 0.043], 0.005), 0.005);
       }
-      d = smin(d, g, 0.03);
+      d = smin(d, g, o.split ? 0.03 - 0.024 * cl((SPLIT_TOP - y) / 0.05, 0, 1) : 0.03); // (below the crotch the two must not melt together again)
     }
     const end = o.type === 'shorts' ? 0.27 : o.type === 'balloon' ? 0.09 : 0.072;
     return smax(d, end - y, 0.01);
@@ -811,11 +817,11 @@ export const TOPS = {
 };
 export const BOTTOMS = {
   wide: { name: 'Wide trousers', g: { type: 'wide' }, c: 0xa69c86 },
-  cargo: { name: 'Wide cargos', g: { type: 'wide', cargo: true }, c: 0x6b6a4f },
-  camo: { name: 'Camo cargos', g: { type: 'wide', cargo: true }, tex: 'camo', c: 0xffffff },
-  balloon: { name: 'Balloon cargos', g: { type: 'balloon', cargo: true }, c: 0x6e7260 },
+  cargo: { name: 'Wide cargos', g: { type: 'wide', cargo: true, split: true }, c: 0x6b6a4f },
+  camo: { name: 'Camo cargos', g: { type: 'wide', cargo: true, split: true }, tex: 'camo', c: 0xffffff },
+  balloon: { name: 'Balloon cargos', g: { type: 'balloon', cargo: true, split: true }, c: 0x6e7260 },
   shorts: { name: 'Shorts', g: { type: 'shorts' }, c: 0x4a4a52 },
-  cargoshorts: { name: 'Cargo shorts', g: { type: 'shorts', cargo: true }, c: 0x9a7440 },
+  cargoshorts: { name: 'Cargo shorts', g: { type: 'shorts', cargo: true, split: true }, c: 0x9a7440 },
   skirt: { name: 'Skirt + inner shorts', g: { type: 'skirt' }, tex: 'floral', c: 0xffffff },
   // from the lookbook (a skirt's s: hem height, r: its radius there, folds, seam, fray)
   jeans: { name: 'Baggy jeans', g: { type: 'wide', baggy: 1.1, cuff: true }, tex: 'denim', c: 0x3a5480 },
