@@ -188,6 +188,7 @@ const draw = (now) => {
     post.setDaze(u >= 1 ? 0 : u < 0.4 ? 2.5 - 1.5 * (u / 0.4) : 1 - (u - 0.4) / 0.6);
     if (u >= 1) dazeAt = -1;
   }
+  if (map.open && !(bench && bench.active)) return; // the map covers the whole screen: nothing of the world shows, so none of it is drawn (the world goes on)
   if (benchPlain) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; } // (?bench: without the picture passes)
   post.render(scene, camera, now / 1000, env.light.dusk, env.light.night, env.aurora, env.skyUniforms);
 };
@@ -198,6 +199,11 @@ const lightWarmer = createLightWarmer({ renderer, scene, camera, target: () => p
 /* automatic resolution: when frames run slow (a phone working hard), the scene is drawn at a little less than the
    screen's resolution and scaled up, step by step down to 65%; when there is room again it climbs back to full.
    A step at most every 1.5 s (down) or 4 s (up), so it never flickers between sizes. */
+// frames a second at most: ?fps=N (a test), or Settings › Graphics › "Cooler phone (30 fps)" (kept on this device).
+// 0 = as many as the screen shows. At 30 every other frame of a 60 Hz screen is drawn, so they stay evenly spaced.
+const FPS_ASKED = Math.max(0, Math.min(60, parseInt(new URLSearchParams(location.search).get('fps'), 10) || 0));
+let coolOn = false; try { coolOn = localStorage.getItem('echo-cool') === '1'; } catch { /* not kept */ }
+let fpsCap = FPS_ASKED || (coolOn ? 30 : 0);
 const AUTO_RES = { k: 1, ms: 16.7, last: 0, t: 0, slow: 0, quick: 0 };
 function autoRes(now) {
   const dtm = AUTO_RES.last ? now - AUTO_RES.last : 16.7;
@@ -206,7 +212,7 @@ function autoRes(now) {
   if (bench && bench.active) return; // (?bench: the resolution held while it measures)
   AUTO_RES.ms += (Math.min(dtm, 100) - AUTO_RES.ms) * 0.08;
   const s = dtm / 1000;
-  const aim = FPS_CAP ? 1000 / FPS_CAP : 16.7; // (with ?fps=30 a 33 ms frame is on time, not slow)
+  const aim = fpsCap ? 1000 / fpsCap : 16.7; // (at 30 frames a second a 33 ms frame is on time, not slow)
   AUTO_RES.slow = AUTO_RES.ms > aim * 1.44 ? AUTO_RES.slow + s : 0;
   AUTO_RES.quick = AUTO_RES.ms < aim * 1.11 ? AUTO_RES.quick + s : 0;
   if (AUTO_RES.slow > 1.5 && AUTO_RES.k > 0.65) { AUTO_RES.k = Math.max(0.65, AUTO_RES.k - 0.1); AUTO_RES.slow = 0; post.setScale(AUTO_RES.k); }
@@ -2213,6 +2219,15 @@ const SOCIAL = new Set(['friends', 'me']);
   const setQuiet = (off) => { document.body.classList.toggle('toast-off', off); quiet.checked = off; try { localStorage.setItem('echo-toast-off', off ? '1' : ''); } catch { /* not remembered */ } };
   try { setQuiet(localStorage.getItem('echo-toast-off') === '1'); } catch { setQuiet(false); }
   quiet.addEventListener('change', () => setQuiet(quiet.checked));
+  { // a cooler phone: half the frames a second (?fps=N on the address still wins)
+    const cool = document.getElementById('setCool');
+    cool.checked = coolOn;
+    cool.addEventListener('change', () => {
+      coolOn = cool.checked; fpsCap = FPS_ASKED || (coolOn ? 30 : 0);
+      AUTO_RES.ms = fpsCap ? 1000 / fpsCap : 16.7; AUTO_RES.slow = AUTO_RES.quick = 0; // (the new pace is not slowness)
+      try { localStorage.setItem('echo-cool', coolOn ? '1' : ''); } catch { /* not kept */ }
+    });
+  }
   for (const [id, key] of [['setCamFollow', 'follow'], ['setCamSteer', 'steer']]) {
     const el = document.getElementById(id);
     el.checked = camPrefs[key];
@@ -2516,11 +2531,10 @@ function hardLanding(h) {
 let stepFails = 0;
 // ?fps=30: draw at most this many frames a second (a test: does a phone that slows down after a few minutes hold
 // steady when it works half as hard?). Off unless asked for.
-const FPS_CAP = Math.max(0, Math.min(60, parseInt(new URLSearchParams(location.search).get('fps'), 10) || 0));
 let capLast = 0;
 function step(now) {
   requestAnimationFrame(step);
-  if (FPS_CAP && now - capLast < 1000 / FPS_CAP - 4) return;
+  if (fpsCap && now - capLast < 1000 / fpsCap - 4) return;
   capLast = now;
   const frameStart = performance.now();
   if (perfHud) perfHud.frame(now);
