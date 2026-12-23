@@ -1,7 +1,7 @@
 // The buttons under the right thumb (style.css), laid out by the numbers on every kind of screen: the grapple sits over
-// Jump as Run sits beside it (Run's place mirrored about the slant through Jump), the strip's handle over the grapple,
-// and nothing covers anything else or leaves the screen: folded or open, with a tent or without, with the grapple worn,
-// away for now, or not yet made, at every interface size.
+// Jump as Run sits beside it (Run's place mirrored about the slant through Jump), the wheel between the two; its four fly
+// out onto those places (wheel.js); the tray lies under the action button. Nothing covers anything else or leaves the
+// screen: shut, open or with the tray up, with the grapple worn or not, at every interface size.
 //   node tools/buttons-test.mjs
 import { readFileSync } from 'fs';
 import { fitOf, UI_STEPS } from '../src/uiSize.js';
@@ -24,8 +24,9 @@ const RULES = [];
   }
 })(css, []);
 function split(s, ch) { const out = []; let d = 0, q = '', c = ''; for (const x of s) { if (q) { if (x === q) q = ''; } else if (x === '"' || x === "'") q = x; else if (x === '(') d++; else if (x === ')') d--; if (x === ch && !d && !q) { out.push(c.trim()); c = ''; } else c += x; } out.push(c.trim()); return out; }
-const ELS = { jumpBtn: ['hud', 'act-btn'], runBtn: ['hud', 'act-btn'], hookBtn: ['hud', 'act-btn'], campBtn: ['hud', 'act-btn', 'sm'], emoteBtn: ['hud', 'act-btn', 'sm'], rideBtn: ['hud', 'act-btn', 'sm'], travelBtn: ['hud', 'act-btn', 'sm'], actFold: ['hud'],
-  emoteMenu: ['hud', 'menu'], rideMenu: ['hud', 'menu'], travelMenu: ['hud', 'menu'] };
+const HUD = ['hud', 'act-btn', 'whl'], SM = ['hud', 'act-btn', 'sm', 'whl'];
+const ELS = { jumpBtn: HUD, runBtn: HUD, hookBtn: HUD, wheelBtn: HUD, travelBtn: SM, rideBtn: SM, campBtn: SM, emoteBtn: SM, ctxBtn: ['hud'], tray: ['hud'] };
+const FOUR = ['travelBtn', 'rideBtn', 'campBtn', 'emoteBtn'], OLD = ['jumpBtn', 'runBtn', 'hookBtn'];
 /** the weight of one simple selector on the thing (id, classes), or -1 */
 function simple(sel, id, cls) {
   let w = 0, rest = sel;
@@ -64,17 +65,18 @@ function styleOf(id, S) {
   return Object.fromEntries(Object.entries(got).map(([p, g]) => [p, g.v]));
 }
 /** a length in px: calc() of px, vh and the variables these buttons use */
-function px(v, S, lift) {
-  const e = v.replace(/var\(--lift\)/g, lift).replace(/var\(--sb\)/g, S.sb).replace(/var\(--sr\)/g, S.sr).replace(/var\(--st\)/g, S.st).replace(/calc/g, '').replace(/100vh/g, S.H).replace(/px/g, '');
-  if (!/^[\d\s.+\-*()]+$/.test(e)) throw new Error('not a length: ' + v);
+function px(v, S) {
+  const e = v.replace(/var\(--sb\)/g, S.sb).replace(/var\(--sr\)/g, S.sr).replace(/var\(--st\)/g, S.st).replace(/var\(--sl\)/g, S.sr).replace(/calc/g, '').replace(/100vh/g, S.H).replace(/100vw/g, S.W).replace(/\b(max|min)\(/g, 'Math.$1(').replace(/px/g, '');
+  if (!/^[\d\s.,+\-*()]+$/.test(e.replace(/Math\.(max|min)/g, ''))) throw new Error('not a length: ' + v);
   return Function(`return ${e}`)();
 }
 function layout(S) {
-  const body = styleOf('body', S), lift = px(body['--lift'], S, 0), out = {};
-  for (const id of ['jumpBtn', 'runBtn', 'hookBtn', 'campBtn', 'emoteBtn', 'rideBtn', 'travelBtn', 'actFold']) {
+  const out = {};
+  for (const id of [...OLD, 'wheelBtn', ...FOUR]) {
     const s = styleOf(id, S);
     if (s.display === 'none' || s.visibility === 'hidden' || (id === 'hookBtn' && !S.hook)) continue;
-    const w = px(s.width, S, lift), h = px(s.height, S, lift), right = S.W - px(s.right, S, lift), bottom = S.H - px(s.bottom, S, lift);
+    if (S.state !== 'shut' && OLD.includes(id)) continue; // (shrunk away: whl-go)
+    const w = px(s.width, S), h = px(s.height, S), right = S.W - px(s.right, S), bottom = S.H - px(s.bottom, S);
     let q = { left: right - w, right, top: bottom - h, bottom };
     if (S.ui !== 1) { // as Settings › Interface size draws it (uiSize.js)
       const f = fitOf(q, { left: q.left, top: q.top }, 1, [0, 0], S.ui, S.W, S.H), ox = q.left + f.origin[0], oy = q.top + f.origin[1];
@@ -92,54 +94,46 @@ const SCREENS = [ // [name, width, height, safe top, right, bottom]
   ['a 390 phone, Safari', 390, 664, 0, 0, 0], ['a small Android', 360, 640, 0, 0, 0], ['a very small phone', 320, 568, 20, 0, 0], ['a tablet', 820, 1180, 24, 0, 20], ['a computer', 1440, 820, 0, 0, 0],
   ['iPhone 17 on its side, Safari', 750, 352, 0, 62, 21], ['iPhone 17 on its side, full', 874, 402, 0, 62, 21], ['iPhone SE on its side', 667, 375, 0, 0, 0], ['iPhone SE on its side, Safari', 667, 320, 0, 0, 0], ['a small Android on its side', 640, 360, 0, 0, 0],
 ];
-const states = [];
-for (const hook of ['worn', 'away', 'none']) for (const fold of [true, false]) for (const tent of [true, false]) states.push({ hook, fold, tent });
-const cls = (s) => [s.hook !== 'none' && 'hook-on', s.fold && 'acts-min', s.tent && 'can-travel'].filter(Boolean);
-
-const uneven = [], over = [], off = [], order = [], room = [];
-for (const [name, W, H, st, sr, sb] of SCREENS) for (const ui of UI_STEPS) for (const s of states) {
-  const S = { W, H, st, sr, sb, ui, body: cls(s), hook: s.hook === 'worn' }, L = layout(S), tag = `${name} ×${ui} ${s.hook}${s.fold ? ' folded' : ''}${s.tent ? ' tent' : ''}`;
-  if (L.hookBtn) {
-    const J = mid(L.jumpBtn), R = mid(L.runBtn), K = mid(L.hookBtn);
-    // Run is (a) to the left and (b) below Jump's middle: the grapple is a above it and b to its right
-    const tol = W < 330 && ui !== 1 ? 7 : 0.6; // (so narrow that Run stands in the middle of the screen, and is resized about its own middle: uiSize.js pivotOf)
-    if (Math.abs((J[0] - R[0]) - (J[1] - K[1])) > tol || Math.abs((R[1] - J[1]) - (K[0] - J[0])) > tol || Math.abs((L.hookBtn.right - L.hookBtn.left) - (L.runBtn.right - L.runBtn.left)) > 0.01) uneven.push(tag);
-    if (s.fold && L.actFold && H >= 390 && !(L.actFold.bottom <= L.hookBtn.top - 3 && Math.abs(mid(L.actFold)[0] - K[0]) < 14)) order.push(tag);
-  }
-  const ids = Object.keys(L);
-  for (const a of ids) {
-    const q = L[a]; if (q.left < 4 || q.right > W - 4 || q.top < st + 4 || q.bottom > H - 4) off.push(`${tag} ${a}`);
-    for (const b of ids) if (a < b) {
-      const p = L[b], round = ['jumpBtn', 'runBtn', 'hookBtn'], dx = Math.min(q.right, p.right) - Math.max(q.left, p.left), dy = Math.min(q.bottom, p.bottom) - Math.max(q.top, p.top);
-      if (round.includes(a) && round.includes(b)) { const m = mid(q), o = mid(p); if (Math.hypot(m[0] - o[0], m[1] - o[1]) < (q.right - q.left + p.right - p.left) / 2 + (W < 330 && ui > 1 ? -4 : 4)) over.push(`${tag} ${a}/${b}`); }
-      else { const tiles = !round.includes(a) && !round.includes(b), slack = tiles && ui > 1 ? 9 : 0.5; if (dx > slack && dy > slack) over.push(`${tag} ${a}/${b}`); } // (the tiles touch by design; drawn larger, each grows a little over its neighbour, as it always has)
-    }
-  }
-  // the column of buttons at the top right (bag, radio, and at the usual size a buggy's view button under them): the strip stops below it
-  const low = H > 500 ? st + (ui > 1 ? 194 * ui : 246) : 0;
-  if (low && s.hook !== 'none') { const top = Math.min(...['actFold', 'travelBtn', 'rideBtn', 'emoteBtn', 'campBtn'].filter((k) => L[k]).map((k) => L[k].top)); if (top < low) room.push(`${tag} ${Math.round(top)} < ${Math.round(low)}`); }
-}
+const BODY = { shut: [], out: ['wheel-open'], tray: ['tray-open'] };
 const few = (a) => a.slice(0, 6).join(' · ') + (a.length > 6 ? ` … ${a.length}` : '');
-ok('the grapple is Run mirrored about Jump: the same size, as far over it as Run is beside it', uneven.length === 0, few(uneven));
-ok('the strip\'s handle, folded, sits over the grapple (on a phone on its side, where the screen is tall enough)', order.length === 0, few(order));
-ok('no button covers another: folded or open, with a tent or not, grapple worn, away or none, every size', over.length === 0, few(over));
-ok('every button is whole on the screen', off.length === 0, few(off));
-ok('the open strip stops below the bag, the radio and the view button', room.length === 0, few(room));
-
-/* until a grapple is worn all is where it always was */
-const plain = layout({ W: 402, H: 714, st: 0, sr: 0, sb: 0, ui: 1, body: ['acts-min'], hook: false }), was = { left: 326, right: 386, top: 542, bottom: 574 };
-ok('without a grapple the handle stays just over Jump', JSON.stringify(plain.actFold) === JSON.stringify(was), JSON.stringify(plain.actFold));
-
-/* the menus open whole beside the strip */
-const cut = [];
-for (const [name, W, H, st, sr, sb] of SCREENS) for (const id of ['emoteMenu', 'rideMenu', 'travelMenu']) {
-  const S = { W, H, st, sr, sb, ui: 1, body: ['hook-on', 'can-travel'] }, s = styleOf(id, S), lift = px(styleOf('body', S)['--lift'], S, 0), top = H - px(s.bottom, S, lift) - px(s['max-height'], S, lift);
-  if (top < st || px(s['max-height'], S, lift) < 150) cut.push(`${name} ${id} top ${top}`);
+const uneven = [], over = [], off = [], round = [], land = [], fly = [], ctx = [], tray = [], shown = [];
+for (const [name, W, H, st, sr, sb] of SCREENS) for (const ui of UI_STEPS) for (const hook of [true, false]) {
+  const at = (state) => ({ W, H, st, sr, sb, ui, state, hook, body: [...BODY[state], ...(hook ? ['hook-on'] : [])] });
+  const tag = `${name} ×${ui}${hook ? ' grapple' : ''}`, A = layout(at('shut')), B = layout(at('out')), T = layout(at('tray'));
+  const narrow = W < 330 && ui !== 1; // (so narrow that Run stands in the middle of the screen, and is resized about its own middle: uiSize.js pivotOf)
+  const J = mid(A.jumpBtn), R = mid(A.runBtn), D = mid(A.wheelBtn);
+  if (A.hookBtn) {
+    const K = mid(A.hookBtn), tol = narrow ? 7 : 0.6; // Run is (a) to the left and (b) below Jump's middle: the grapple is a above it and b to its right
+    if (Math.abs((J[0] - R[0]) - (J[1] - K[1])) > tol || Math.abs((R[1] - J[1]) - (K[0] - J[0])) > tol) uneven.push(tag);
+  }
+  // the wheel: on the slant through Jump, about as far from it as Run is
+  if (Math.abs((J[0] - D[0]) - (J[1] - D[1])) > 1 || Math.abs(Math.hypot(J[0] - D[0], J[1] - D[1]) - Math.hypot(J[0] - R[0], J[1] - R[1])) > (narrow ? 9 : H > 500 ? 1.5 : 9)) round.push(tag);
+  if (Object.keys(A).some((k) => FOUR.includes(k)) || FOUR.some((k) => !B[k]) || Object.keys(T).join() !== 'wheelBtn') shown.push(tag);
+  // each of the four lands on its place
+  if (ui === 1 && hook) for (const [a, b] of [['travelBtn', 'hookBtn'], ['rideBtn', 'jumpBtn'], ['campBtn', 'runBtn']]) if (Math.hypot(mid(B[a])[0] - mid(A[b])[0], mid(B[a])[1] - mid(A[b])[1]) > 0.6) land.push(`${tag} ${a}`);
+  if (ui === 1) for (const id of FOUR) { const s = styleOf(id, at('out')), m = mid(B[id]); if (Math.hypot(m[0] + parseFloat(s['--dx']) - D[0], m[1] + parseFloat(s['--dy']) - D[1]) > 0.6) fly.push(`${tag} ${id}`); }
+  for (const [state, L] of [['shut', A], ['out', B], ['tray', T]]) for (const a in L) {
+    const q = L[a]; if (q.left < 4 || q.right > W - 4 || q.top < st + 4 || q.bottom > H - 4) off.push(`${tag} ${state} ${a}`);
+    for (const b in L) if (a < b) { const p = L[b], m = mid(q), o = mid(p); if (Math.hypot(m[0] - o[0], m[1] - o[1]) < (q.right - q.left + p.right - p.left) / 2 + (W < 330 && ui > 1 ? -4 : 3)) over.push(`${tag} ${state} ${a}/${b}`); }
+  }
+  // the action button: above the wheel on a phone held upright; on its side, beside it
+  const c = styleOf('ctxBtn', at('shut'));
+  if (H > 500) { if (H - px(c.bottom, at('shut')) > A.wheelBtn.top - 3) ctx.push(tag); }
+  // the tray: under the action button, clear of the ✕
+  const t = styleOf('tray', at('tray')), tw = px(t.width, at('tray')), foot = H - px(t.bottom, at('tray')), top = foot - (27 + (H > 500 ? 81 : 46)), right = W / 2 + tw / 2;
+  const ctxFoot = H > 500 ? H - px(c.bottom, at('tray')) : H - 130 - sb + 38;
+  if (tw > W || top < ctxFoot || (ui <= 1 && T.wheelBtn.bottom > top + 0.5 && T.wheelBtn.left < right)) tray.push(`${tag} ${Math.round(top)} / ctx ${Math.round(ctxFoot)} / ✕ ${Math.round(T.wheelBtn.bottom)}`);
 }
-ok('with the strip raised, the Ride, Emote and Travel menus still fit on the screen', cut.length === 0, few(cut));
-
-/* main.js: worn → hook-on, kept while the button is away; not in a home, where there is nothing to throw it at */
+ok('the grapple is Run mirrored about Jump: as far over it as Run is beside it', uneven.length === 0, few(uneven));
+ok('the wheel stands up and to the left of Jump, about as far from it as Run', round.length === 0, few(round));
+ok('its four show only while it is open; with the tray up only the ✕ is left', shown.length === 0, few(shown));
+ok('Travel, Ride and Make land on the grapple\'s, Jump\'s and Run\'s places', land.length === 0, few(land));
+ok('each flies out of the wheel itself (--dx, --dy)', fly.length === 0, few(fly));
+ok('no button covers another: shut, open or with the tray up, at every size', over.length === 0, few(over));
+ok('every button is whole on the screen', off.length === 0, few(off));
+ok('the action button stays above the wheel, however long its words', ctx.length === 0, few(ctx));
+ok('the tray lies under the action button and clear of the ✕', tray.length === 0, few(tray));
 const main = read('src/main.js');
-ok('the strip stands up for the grapple as long as one is worn, not only while its button shows', /const lift = dropMode \|\| \(grapple\.unlocked && !homes\.cabin\.placed\);/.test(main) && /classList\.toggle\('hook-on', lift\)/.test(main) && !/placeHookBtn/.test(main));
+ok('the old strip and its handle are gone', !/actFold|acts-min|--lift/.test(css + main + read('index.html')));
 console.log(`\n${n - bad}/${n} passed`);
 process.exit(bad ? 1 : 0);

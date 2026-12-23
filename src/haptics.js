@@ -56,7 +56,7 @@ const REWARD = new Set(['New terrain', 'Region discovered', 'First discovery!', 
 export function toastBuzz(kind) { if (REWARD.has(kind)) buzz('success'); }
 
 /** taps on the buttons that open things and the pickers (creator parts and colours, emotes, the side menu) */
-const PICK = '#crTabs button, #crBody .chip, #crBody .swc, #crBody .cr-part-rand, #crMotion button, #crRandom, #crHist button, #lookbook button, #emoteMenu button, #campMenu button, .icon-btn, .act-btn, #ctxBtn';
+const PICK = '#crTabs button, #crBody .chip, #crBody .swc, #crBody .cr-part-rand, #crMotion button, #crRandom, #crHist button, #lookbook button, #tray button, .icon-btn, .act-btn, #ctxBtn';
 export function watchTaps(root = document) {
   if (!isApp()) return;
   root.addEventListener('pointerdown', (e) => { const b = e.target.closest && e.target.closest(PICK); if (b && !b.disabled) buzz('selection'); }, { passive: true, capture: true });

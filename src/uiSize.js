@@ -77,6 +77,11 @@ export function refit() {
   for (const el of pieces()) {
     if (ui === 1) { if (fitted.has(el)) jobs.push([el, null]); continue; }
     if (el.hidden || !el.offsetWidth || !el.offsetHeight || el.offsetParent !== null) continue; // not shown, or not pinned to the screen
+    if (el.classList.contains('whl')) { // the wheel's buttons and those they replace fly and shrink (style.css): where they stand, not mid-flight
+      const L = el.offsetLeft, T = el.offsetTop;
+      jobs.push([el, fitOf({ left: L, top: T, right: L + el.offsetWidth, bottom: T + el.offsetHeight }, { left: L, top: T }, 1, [0, 0], ui, W, H)]);
+      continue;
+    }
     const r = el.getBoundingClientRect();
     if (r.width >= W * 0.95 && r.height >= H * 0.9) { if (fitted.has(el)) jobs.push([el, null]); continue; } // a layer over the whole screen
     const f = fitted.get(el) || { s: 1, o: [0, 0] };

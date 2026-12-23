@@ -93,6 +93,12 @@ export const SUMMON_SECS = { scooter: 1.8, buggy: 2.6, hover: 3.0 };
  * wade  deepest water it will enter (m); clearance  body height above the ground; deck  feet height;
  * hull  half length/width of the ground probe.
  */
+/** the rides in the tray */
+const RIDE_ICON = {
+  scooter: '<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 18h7M15 18L12 5h3"/>',
+  buggy: '<circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M9 17h6M4 13l3-4h7l5 4M14 9l2-4M10 9V6"/>',
+  hover: '<path d="M3 15h18l-2 4H5zM6 15l2-4h7l3 4M15 11V5M12 5h6"/>',
+};
 export const VEHICLES = {
   scooter: {
     name: 'Kick Scooter', lvl: 2, art: 'scooter',
@@ -828,7 +834,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
 
   function renderMenu() {
     if (!menu) return;
-    menu.innerHTML = items().map(([k, b, sm, off]) => `<button class="mi" data-ride="${k}"${off ? ' disabled' : ''}><b>${b}</b><small>${sm}</small></button>`).join('');
+    menu.innerHTML = items().map(([k, b, sm, off]) => `<button class="mi" data-ride="${k}" data-sm="${sm.replace(/"/g, '&quot;')}"${off ? ' disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${RIDE_ICON[k] || ''}</svg><span><b>${b}</b><small>${sm}</small></span></button>`).join('');
   }
 
   function setMenu(open) {

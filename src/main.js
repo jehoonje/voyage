@@ -83,6 +83,8 @@ import { createCamp, TENT_COST, SCOPE_COST, CONSTELLATIONS } from './camp.js';
 import { createWork } from './work.js';
 import { syncClock, worldTime, worldDay, pinTime, holdTime, unpinTime, serverNow } from './clock.js';
 import { createEmotes, EMOTES } from './emotes.js';
+import { createEmojiPops, EMOJI, EMOJI_GAP } from './emoji.js';
+import { createWheel } from './wheel.js';
 import { createNet, cleanName } from './net.js';
 import { isClean, shown } from './clean.js';
 import { createSafety } from './safety.js';
@@ -1003,8 +1005,8 @@ function setSeaMenu(open) {
     setMenu(false); setEmoteMenu(false); setTravelMenu(false);
     // above the button, kept clear of the column of buttons on the right
     const r = ctxBtn.getBoundingClientRect();
-    const strip = ['campBtn', 'emoteBtn', 'rideBtn', 'travelBtn', 'actFold'].map((id) => document.getElementById(id)).filter((e) => e && e.offsetWidth)
-      .map((e) => e.getBoundingClientRect()).filter((q) => q.bottom > r.top - 140);
+    const strip = ['wheelBtn', 'hookBtn'].map((id) => document.getElementById(id)).filter((e) => e && e.offsetWidth)
+      .map((e) => e.getBoundingClientRect()).filter((q) => q.top < r.top); // (standing higher than it: only on a phone on its side)
     let right = Math.min(innerWidth - 12, ...strip.map((q) => q.left - 10)), foot = r.top;
     if (right < 212) { right = innerWidth - 12; foot = Math.min(foot, ...strip.map((q) => q.top)); } // (the strip lying across a short phone: above it instead)
     const w = Math.min(280, right - 12), mid = r.left + r.width / 2;
@@ -1156,7 +1158,7 @@ function refreshContext() {
   document.body.classList.toggle('fight', fishing.state === 'fight');
   const busy = (actions.busy && !actions.sitting) || raft.busy || props.busy || mines.busy || ruins.busy || lookouts.holding || camp.busy || camp.building || camp.observing; // sitting by a fire you can still open the camp menu
   document.body.classList.toggle('busy', busy); // aboard a raft the stick still rows, so it stays live
-  campBtn.classList.toggle('ping', actions.sitting && !roasting && !coffee.active); // sitting by a fire: there is something to make
+  { const ping = actions.sitting && !roasting && !coffee.active; campBtn.classList.toggle('ping', ping); document.getElementById('wheelBtn').classList.toggle('ping', ping); } // sitting by a fire: there is something to make
   { // in your own room the Make button is Interior (furnish it from above); in someone else's there is nothing to make
     const own = decor.can || decor.on, lab = tt(own ? 'Interior' : 'Make');
     if (campBtn.textContent !== lab) campBtn.textContent = lab;
@@ -1183,7 +1185,8 @@ function refreshContext() {
   // that takes the hands (or a raft being built) shuts it. While rowing, Make stays put — its
   // land actions show as disabled with the reason, so nothing is silently taken away.
   if (busy) setMenu(false);
-  if (busy || raft.aboard || vehicles.riding) setEmoteMenu(false);
+  if (busy) { setEmoteMenu(false); wheel.close(); }
+  document.getElementById('emMove').classList.toggle('off', raft.aboard || vehicles.riding || glider.active); // moves need both feet on the ground; an emoji goes up anywhere
   if (!campMenu.hidden && menuKey !== menuKeyNow()) renderMenu();
 }
 function doContext(e, which = ctxBtn) {
@@ -1293,9 +1296,7 @@ function setMenu(open) {
 /* the open menu follows the game: boarding, stepping off, sitting or spending wood redraws it in place,
    so a label like "Step off the raft first" never outlives the raft you left */
 const menuKeyNow = () => [raft.aboard, vehicles.riding, actions.sitting, progress.count('wood'), !!camp.pitch, !!camp.scope, actions.sitting ? '' : actions.campOption().kind].join('|');
-/* The Make menu is a wheel: the world dims, the choices sit on a ring around the middle, and the middle
-   says what the one under your finger (or the first you can make) costs and does. Tap to make it;
-   tap anywhere off the ring to close. */
+/* The Make menu, in the tray (wheel.js): each thing with what it costs; what you have is in the tray's head. */
 const WHEEL_ICON = {
   camp: '<path d="M12 3c1 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8z"/><path d="M4 21l16-3M20 21L4 18"/>',
   tent: '<path d="M12 4 2 20h20z"/><path d="M12 4v16M9 20l3-6 3 6"/>',
@@ -1311,30 +1312,20 @@ const WHEEL_ICON = {
   douse: '<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>',
   stand: '<path d="M12 4v12M6 10l6-6 6 6"/><path d="M5 20h14"/>',
 };
+/** the tray's name for a thing to make, where the menu's own is too long for a tile */
+const MAKE_SHORT = { craft: 'Gear', tent: 'Tent', scope: 'Telescope', raft: '', sign: 'Sign', camp: '', travel: 'To a camp', douse: 'Put out', cook: 'Grill fish', coffee: 'Coffee' };
+/** one tile of a tray: its picture, a short name, one short line; the whole of it is said on a press when it can't be chosen */
+const tile = (attr, icon, name, line, full, off) => `<button class="mi" ${attr} data-sm="${esc(full)}" aria-label="${esc(name)} · ${esc(full)}"${off ? ' disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg><span><b>${esc(name)}</b><small>${esc(line)}</small></span></button>`;
 function renderMenu() {
-  const items = menuItems(), n = items.length, R = 118; // ring radius, CSS px
-  const ring = items.map(([k, b, sm, off], i) => {
-    const a = -Math.PI / 2 + (i / n) * Math.PI * 2, x = Math.cos(a) * R, y = Math.sin(a) * R;
-    return `<button class="mi" data-k="${k}" data-sm="${sm.replace(/"/g, '&quot;')}" style="--x:${x.toFixed(1)}px;--y:${y.toFixed(1)}px"${off ? ' disabled' : ''}>`
-      + `<svg viewBox="0 0 24 24" aria-hidden="true">${WHEEL_ICON[k] || ''}</svg><b>${b}</b><small>${sm}</small></button>`;
+  campMenu.innerHTML = menuItems().map(([k, b, sm, off]) => {
+    const name = k === 'raft' ? tt(BOATS[raft.kind].name) : MAKE_SHORT[k] ? tt(MAKE_SHORT[k]) : b;
+    const line = k === 'scope' && !camp.scope ? tt(off ? 'Not enough materials' : 'Ready to set up') : sm.split(' · ')[0];
+    return tile(`data-k="${k}"`, WHEEL_ICON[k] || '', name, line, sm, off);
   }).join('');
-  const wood = progress.count('wood');
-  campMenu.innerHTML = `<div class="wh-head"><b>${tt('Make')}</b><span data-res="wood" role="button" tabindex="0">${tt('Wood')} <i>${wood}</i></span><span data-res="iron" role="button" tabindex="0">${tt('Iron ore')} <i>${progress.count('iron')}</i></span><span data-res="quartz" role="button" tabindex="0">${tt('Crystal')} <i>${progress.count('quartz')}</i></span></div>`
-    + `<div class="wh-ring">${ring}<div class="wh-info" aria-live="polite"><b></b><small></small></div></div>`;
+  document.getElementById('trayRes').innerHTML = [['wood', 'Wood'], ['iron', 'Iron ore'], ['quartz', 'Crystal']]
+    .map(([id, n]) => `<button type="button" data-res="${id}">${tt(n)} <i>${progress.count(id)}</i></button>`).join('');
   menuKey = menuKeyNow();
-  const first = campMenu.querySelector('.mi:not([disabled])') || campMenu.querySelector('.mi');
-  if (first) wheelFocus(first);
 }
-function wheelFocus(b) {
-  campMenu.querySelectorAll('.mi.on').forEach((m) => m.classList.remove('on'));
-  b.classList.add('on');
-  const info = campMenu.querySelector('.wh-info');
-  info.querySelector('b').textContent = b.querySelector('b').textContent;
-  info.querySelector('small').textContent = b.dataset.sm;
-  info.classList.toggle('off', b.disabled);
-}
-campMenu.addEventListener('pointerover', (e) => { const b = e.target.closest('.mi'); if (b) wheelFocus(b); });
-campMenu.addEventListener('focusin', (e) => { const b = e.target.closest('.mi'); if (b) wheelFocus(b); });
 /* tap a material at the top of the Make menu: where to get it rises from it and fades */
 const RES_HOW = {
   wood: 'Walk up to a tree and tap Chop',
@@ -1350,12 +1341,12 @@ function resTip(el) {
   document.body.appendChild(tip);
   tip.addEventListener('animationend', () => tip.remove());
 }
+document.getElementById('trayRes').addEventListener('click', (e) => { const res = e.target.closest('[data-res]'); if (res) resTip(res); });
+// a tile that can't be chosen yet, pressed: why (pointerdown reaches a disabled button where click does not)
+document.getElementById('tray').addEventListener('pointerdown', (e) => { const b = e.target.closest('.mi:disabled'); if (b && b.dataset.sm) inventory.flash(b.dataset.sm); });
 campMenu.addEventListener('click', (e) => {
-  const res = e.target.closest('[data-res]');
-  if (res) { resTip(res); return; }
   const b = e.target.closest('[data-k]');
-  if (!b) { if (!e.target.closest('.wh-info')) setMenu(false); return; } // off the ring: close
-  if (b.disabled) { wheelFocus(b); return; } // say why it can't be made
+  if (!b || b.disabled) return;
   setMenu(false);
   const k = b.dataset.k;
   if (k === 'camp') { emotes.stop(); actions.startCamp(); }
@@ -1538,7 +1529,7 @@ scopeWatch.addEventListener('click', (e) => {
   if (!watcher.start(eye, 0.7, 6.5)) { watchFrom = ''; progress.toast('Telescope', tt('No one in sight just now'), tt('Explorers within a few hundred metres show up in the glass')); }
 });
 document.getElementById('workStop').addEventListener('click', () => { work.cancel('Stopped by hand'); refreshContext(); });
-campBtn.addEventListener('click', () => { if (decor.can) setDecor(true); else setMenu(campMenu.hidden); });
+campBtn.addEventListener('click', () => { if (decor.can) { wheel.close(); setDecor(true); } else setMenu(campMenu.hidden); });
 const rideBtn = document.getElementById('rideBtn');
 /* the sign-in card's tip: a different one every few seconds, fading between them */
 const TIPS = [
@@ -1577,32 +1568,41 @@ const travelBtn = document.getElementById('travelBtn'), travelMenu = document.ge
 let travelPick = null; // { kind: 'camp' | 'tent' | 'friend', id?, name? }
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const kmOrM = (d) => (d >= 1000 ? tt('{n} km', { n: (d / 1000).toFixed(1) }) : tt('{n} m', { n: Math.round(d) }));
+const GO_ICON = {
+  camp: WHEEL_ICON.camp, tent: WHEEL_ICON.tent, house: WHEEL_ICON.home,
+  igloo: '<path d="M3 19a9 9 0 0 1 18 0z"/><path d="M9.5 19v-3a2.5 2.5 0 0 1 5 0v3M12 10v3M5 14.500h3M16 14.500h3"/>',
+  museum: '<path d="M3 9l9-5 9 5zM5 9v9M10 9v9M14 9v9M19 9v9M3 20h18"/>',
+  friend: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-4 2.500-6.500 6-6.500s6 2.500 6 6.500M16 5.500a3 3 0 0 1 0 5M17.500 14c2.300.7 3.500 3 3.500 6"/>',
+};
 function renderTravel() {
   const rows = [];
   // the nearest meeting camp (one every 10 km: hubs.js), and how many are at it
   const near0 = nearestCamp(P.x, P.z), camp0 = near0 && { ...near0, n: net.onlinePeers.filter((q) => Math.hypot(q.x - near0.x, q.z - near0.z) < HUB_NEAR * 2).length };
   if (camp0) {
     const at = camp0.d < HUB_NEAR;
-    rows.push(['camp', '', tt('Go to a meeting camp'), at ? tt('You are at one now') : (camp0.n ? ttn(camp0.n, '{n} player there · {d}', '{n} players there · {d}', { d: kmOrM(camp0.d) }) : (camp0.grid ? tt('The nearest one · {d}', { d: kmOrM(camp0.d) }) : tt('Where everyone starts out · {d}', { d: kmOrM(camp0.d) }))), at]);
+    rows.push(['camp', '', tt('Meeting camp'), at ? tt('You are at one now') : (camp0.n ? ttn(camp0.n, '{n} player there · {d}', '{n} players there · {d}', { d: kmOrM(camp0.d) }) : (camp0.grid ? tt('The nearest one · {d}', { d: kmOrM(camp0.d) }) : tt('Where everyone starts out · {d}', { d: kmOrM(camp0.d) }))), at]);
   }
   { // the museum (museum.js): at the foot of its steps
     const m = museumSite();
-    if (m) { const d = Math.hypot(m.x - P.x, m.z - P.z), here = d < 30; rows.push(['museum', '', tt('Go to the museum'), here ? tt('You are there now') : tt('Fish, sea creatures, relics and letters · {d}', { d: kmOrM(d) }), here]); }
+    if (m) { const d = Math.hypot(m.x - P.x, m.z - P.z), here = d < 30; rows.push(['museum', '', tt('Museum'), here ? tt('You are there now') : tt('Fish, sea creatures, relics and letters · {d}', { d: kmOrM(d) }), here]); }
   }
-  if (camp.tent) rows.push(['tent', '', tt('Go to your tent'), tt('Back to where you pitched it'), false]);
+  if (camp.tent) rows.push(['tent', '', tt('Tent'), tt('Back to where you pitched it'), false]);
   // your house and igloo: go home from anywhere (your tent too, if you'd rather)
   for (const [kind, rec] of [['house', homes.house], ['igloo', homes.igloo]]) {
     if (!rec) continue;
     const d = Math.hypot(rec.x - P.x, rec.z - P.z), here = d < PLOT_R[kind] + 4;
     const what = kind === 'house' ? (rec.tier === 1 && rec.stage === 0 ? tt('Your plot') : tt(TIERS[rec.tier].name)) : tt('Igloo');
-    rows.push([kind, '', tt(kind === 'house' ? 'Go to your house' : 'Go to your igloo'), here ? tt('You are there now') : tt('{what} · {d}', { what, d: kmOrM(d) }), here]);
+    rows.push([kind, '', kind === 'house' ? tt('House') : tt('Igloo'), here ? tt('You are there now') : tt('{what} · {d}', { what, d: kmOrM(d) }), here]);
   }
   if (friends.signedIn) {
     const on = friends.friends.filter((f) => f.at);
-    for (const f of on.slice(0, 6)) rows.push(['friend', f.id, tt('Go to {name}', { name: f.name }), tt('Friend · Lv.{n} · {d}', { n: f.lvl, d: kmOrM(Math.hypot(f.at.x - P.x, f.at.z - P.z)) }), false]);
-    if (!on.length) rows.push(['', '', tt('Go to a friend'), friends.friends.length ? tt('No friends online right now') : tt('Add friends in Settings › Friends'), true]);
+    for (const f of on.slice(0, 6)) rows.push(['friend', f.id, f.name, tt('Friend · Lv.{n} · {d}', { n: f.lvl, d: kmOrM(Math.hypot(f.at.x - P.x, f.at.z - P.z)) }), false]);
+    if (!on.length) rows.push(['', '', tt('Friends'), friends.friends.length ? tt('No friends online right now') : tt('Add friends in Settings › Friends'), true]);
   }
-  travelMenu.innerHTML = rows.map(([go, id, b, sm, off]) => `<button class="mi" data-go="${go}" data-id="${id}"${off ? ' disabled' : ''}><b>${esc(b)}</b><small>${esc(sm)}</small></button>`).join('');
+  travelMenu.innerHTML = rows.map(([go, id, b, sm, off]) => { // the line on a tile: how far (or, for a camp, who is there), the last thing said
+    const parts = sm.split(' · ');
+    return tile(`data-go="${go}" data-id="${esc(id)}"`, GO_ICON[go || 'friend'], b, go === 'friend' ? parts.slice(1).join(' · ') : go === 'camp' && camp0.n ? sm : parts[parts.length - 1], sm, off);
+  }).join('');
 }
 function setTravelMenu(open) {
   if (open) renderTravel();
@@ -1731,13 +1731,54 @@ function setEmoteMenu(open) {
 emoteBtn.addEventListener('click', () => setEmoteMenu(emoteMenu.hidden));
 function emote(name) {
   setEmoteMenu(false);
-  if (actions.busy || fishing.active || P.swim || !P.grounded || raft.aboard) return;
+  if (actions.busy || fishing.active || P.swim || !P.grounded || raft.aboard || vehicles.riding) return;
   if (name === 'call' && !echoes.call(indoorsNow() || !!mines.inside() || museum.inside)) { inventory.flash(tt('Wait for the echo to die away')); return; }
   P.vx = P.vz = 0;
   emotes.play(name);
   bots.react(name, P);
 }
-emoteMenu.addEventListener('click', (e) => { const b = e.target.closest('[data-emote]'); if (b) emote(b.dataset.emote); });
+/* the Emote tray: emoji on one tab, moves on the other (the tab you used last stays) */
+const EMOTE_ICON = {
+  wave: '<circle cx="11" cy="6" r="2.4"/><path d="M11 9v6M11 15l-3 6M11 15l3 6M11 10.500l-4 3M11 10.500l5-4M18.500 3.500l1.500 2M20.500 8l-2 .5"/>',
+  cheer: '<circle cx="12" cy="7" r="2.4"/><path d="M12 10v5M12 15l-3 6M12 15l3 6M12 11l-5-6M12 11l5-6"/>',
+  sit: '<circle cx="9" cy="6" r="2.4"/><path d="M9 9v7h6l1 5M9 11.500l5 1.500M5 16.500V21"/>',
+  clap: '<circle cx="8" cy="6" r="2.4"/><path d="M8 9v6l-2 6M8 15l3 6M8 11l5 1M8 13l5-1M16 9l2-2M17 12h3M16 15l2 2"/>',
+  lie: '<circle cx="5" cy="14" r="2.4"/><path d="M8 15h6l6 1M9 15l3-4M3 20h18"/>',
+  call: '<circle cx="8" cy="7" r="2.4"/><path d="M8 10v5l-2 6M8 15l3 6M8 11l4-3M15 5c1.200 1.400 1.200 3.600 0 5M18 3c2 2.600 2 6.400 0 9"/>',
+  dance: '<circle cx="13" cy="5" r="2.4"/><path d="M13 8l-2 6 4 3-2 4M11 14l-4 5M12.500 10l5-3M12.500 10h-5l-2-3"/>',
+  bow: '<circle cx="17" cy="11" r="2.4"/><path d="M14.500 9.500L8 9v12M8 15l2 6M12 10l1 5"/>',
+  shrug: '<circle cx="12" cy="6" r="2.4"/><path d="M12 9v6l-3 6M12 15l3 6M12 10l-4 2.500L5 9M12 10l4 2.500L19 9"/>',
+  shy: '<circle cx="12" cy="7" r="3.2"/><path d="M12 12v4l-3 5M12 16l3 5M12 13l-4.500-1L9 8M12 13l4.500-1L15 8"/>',
+  stretch: '<circle cx="12" cy="8" r="2.4"/><path d="M12 11v5l-3 5M12 16l3 5M12 12L8 7l3-4M12 12l4-5-3-4"/>',
+};
+const emEmoji = document.getElementById('emEmoji'), emMove = document.getElementById('emMove');
+emEmoji.innerHTML = Object.entries(EMOJI).map(([k, [ch, label]]) => `<button class="mi" data-emoji="${k}" aria-label="${esc(tt(label))}"><i>${ch}</i></button>`).join('');
+emMove.innerHTML = Object.entries(EMOTES).map(([k, e]) => `<button class="mi" data-emote="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${EMOTE_ICON[k]}</svg><b>${esc(tt(e.label === 'Call out' ? 'Echo' : e.label))}</b></button>`).join('');
+for (const b of document.querySelectorAll('[data-emtab]')) b.addEventListener('click', () => {
+  for (const o of document.querySelectorAll('[data-emtab]')) o.setAttribute('aria-selected', String(o === b));
+  emEmoji.hidden = b.dataset.emtab !== 'emoji'; emMove.hidden = b.dataset.emtab !== 'move';
+});
+const myPops = createEmojiPops(document.getElementById('names')), popV = new THREE.Vector3();
+let emojiAt = -1e9;
+/** an emoji over your own head, and everyone near sees it: on foot, in the water or on a ride */
+function emoji(k) {
+  setEmoteMenu(false);
+  const now = performance.now();
+  if (now - emojiAt < EMOJI_GAP * 1000 || !myPops.show('me', k)) return;
+  emojiAt = now; net.event('emoji', { k });
+}
+/** each frame, once the camera is set: over your head */
+function placeMyEmoji(dt) {
+  if (!myPops.has('me')) return;
+  popV.set(P.x, P.y + 1.8, P.z).project(camera);
+  if (popV.z > 1 || driverView.on || hunting.scoped) myPops.place('me', dt);
+  else myPops.place('me', dt, ((popV.x + 1) / 2) * innerWidth, ((1 - popV.y) / 2) * innerHeight);
+}
+emoteMenu.addEventListener('click', (e) => {
+  const j = e.target.closest('[data-emoji]'); if (j) { emoji(j.dataset.emoji); return; }
+  const b = e.target.closest('[data-emote]'); if (b) emote(b.dataset.emote);
+});
+const wheel = createWheel({ tt, touring: () => tour.active, closeMenus: () => { setMenu(false); setEmoteMenu(false); setTravelMenu(false); vehicles.closeMenu(); } });
 
 /* the fight: hold the action button (or E) to reel */
 const holdOn = () => { if (fishing.state === 'fight') fishing.setHold(true); };
@@ -2027,19 +2068,7 @@ progress.onRegion((rk, nm, isNew, home) => {
 });
 progress.onPlaceShown((rk) => { if (firstFor === rk) { firstFor = ''; rollFirst(); } });
 
-/* fold the radar and the Ride · Emote · Make strip out of the way; each remembers how you left it */
-function foldable(btn, cls, key, labels) {
-  const set = (min) => {
-    document.body.classList.toggle(cls, min);
-    btn.setAttribute('aria-expanded', String(!min));
-    btn.setAttribute('aria-label', tt(min ? labels[1] : labels[0]));
-    try { localStorage.setItem(key, min ? '1' : ''); } catch { /* private mode: it just won't be remembered */ }
-  };
-  let min = false;
-  try { min = localStorage.getItem(key) === '1'; } catch { /* as above */ }
-  set(min);
-  btn.addEventListener('click', (e) => { e.stopPropagation(); set(!document.body.classList.contains(cls)); });
-}
+/* fold the radar out of the way; it remembers how you left it */
 { // the radar folds from its badge and opens from the pill it folds into
   const fold = document.getElementById('radarFold'), mini = document.getElementById('radarMini');
   const set = (min) => {
@@ -2105,6 +2134,7 @@ function sounds(sky, dt) {
       if (!p || p.hidden || p.contains(e.target)) continue;
       const b = bid && $id(bid);
       if (b && b.contains(e.target)) continue; // its own button toggles it
+      if (bid !== 'bagBtn' && e.target.closest && e.target.closest('#tray, #wheelBtn')) continue; // the tray's head and its ✕ close it themselves (wheel.js)
       if ($id('travelDlg') && !$id('travelDlg').hidden && $id('travelDlg').contains(e.target)) continue; // a dialog it opened
       if ($id('homeDlg') && !$id('homeDlg').hidden && $id('homeDlg').contains(e.target)) continue;
       close();
@@ -2455,8 +2485,6 @@ $s('meNameForm').addEventListener('submit', (e) => {
 });
 // while the panel is up, the friends' places and the numbers keep current
 setInterval(() => { if (started && !$s('setMenu').hidden && SOCIAL.has(socialTab)) renderSocial(); }, 3000);
-
-foldable(document.getElementById('actFold'), 'acts-min', 'echo-acts-min', ['Hide Ride, Emote and Make', 'Show Ride, Emote and Make']);
 
 addEventListener('keydown', (e) => {
   if (!started || e.target.tagName === 'INPUT' || driverView.locked || decor.on || decorFade) return; // (the Interior mode has keys of its own: decorUI.js)
@@ -2902,6 +2930,7 @@ function stepInner(now) {
   if (map.open && mag > 0) map.request();
   lastFrameAt = performance.now();
   const seen = homes.cabin.netPos(); // (in the house's room: the others see you in the cabin itself)
+  placeMyEmoji(dt);
   net.update(dt, netState = {
     x: seen ? seen.x : P.x, ...diveY(seen ? seen.y : P.y), z: seen ? seen.z : P.z, rm: seen ? seen.rm : null, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: actions.sitting, fishing: fishing.active && fishing.state !== 'trophy',
     md: vehicles.rideKind ? 'r:' + vehicles.rideKind : raft.aboard && raft.raft ? `b:${raft.raft.kind}:${raft.seat}${raft.raft.remote ? ':p:' + raft.raft.remote.id : ''}` : glider.active ? 'g' : grapple.md, // (on the grapple: the throw, the hang and the line, drawn for the others too)

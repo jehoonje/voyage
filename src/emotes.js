@@ -1,8 +1,16 @@
 // Emotes (keys 1–6 or the Emote menu): wave, cheer, sit, clap, lie down, call out (echoCall.js is the sound of it). Plus the trophy pose for a big catch.
+// Five more are Mixamo clips (character/emoteClips.js) played over the body, from the tray only; apps from before them don't know
+// their names and let them pass (net.js).
 // Poses use the same channels as actions.js; other players see them through net.js.
+import EMOTE_CLIPS from './character/emoteClips.js';
 const STAND = { drop: 0, back: 0, lean: 0, twist: 0, legL: 0, legR: 0, kneeL: 0.04, kneeR: 0.04, armLX: 0, armRX: 0, armLZ: -0.06, armRZ: 0.06, elbowL: -0.2, elbowR: -0.2 };
 const SIT_FLOOR = { ...STAND, drop: -0.76, back: -0.3, lean: -0.05, legL: -1.75, legR: -1.6, kneeL: 1.75, kneeR: 1.65, armLX: -0.55, armRX: -0.55, armLZ: 0.2, armRZ: -0.2, elbowL: -0.85, elbowR: -0.85 };
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+
+/** an emote that plays a clip over the body: once through, or over and over until you move (loop). The first moment is
+ *  standing, so the same one again starts its clip again */
+const CLIP_IN = 0.05;
+const clipEmote = (label, clip, loop = false) => ({ label, clip, dur: loop ? 0 : CLIP_IN + EMOTE_CLIPS[clip].duration - 0.04, pose: (t) => ({ ...STAND, clip: t > CLIP_IN ? clip : null }) });
 
 /** each emote: how long it lasts (0 = until you move) and its pose at time t */
 export const EMOTES = {
@@ -59,6 +67,11 @@ export const EMOTES = {
         lean: (-0.1 + 0.26 * out) * up, legL: -0.14 * up, legR: 0.16 * up, kneeR: 0.04 + 0.12 * up, headX: (-0.16 + 0.1 * out) * up, headY: 0.3 * hear, twist: 0.12 * hear };
     },
   },
+  dance: clipEmote('Dance', 'emDance', true),
+  bow: clipEmote('Bow', 'emBow'),
+  shrug: clipEmote('Shrug', 'emShrug'),
+  shy: clipEmote('Shy', 'emShy'),
+  stretch: clipEmote('Stretch', 'emStretch'),
 };
 
 /** both hands overhead holding a fish up, bouncing a little */

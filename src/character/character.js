@@ -5,6 +5,7 @@ import { EYES, HAIR, HATS, TOPS, BOTTOMS, SHOES, ACCESSORIES, DEFAULT_SPEC, HEAD
 import { BONES, BONE, bonesFor } from './rig.js';
 import MOCAP from './mocap.js';
 import CLIPS from './clips.js';
+import EMOTE_CLIPS from './emoteClips.js'; // five of the emotes (Mixamo)
 import GRAPPLE_CLIPS from './grappleClips.js'; // falling from the wing and a hard landing (Mixamo: tools/grapple-clips.mjs)
 import GRAPPLE_MOVES from './grappleMoves.js'; // the grapple's throw and two-handed hang (Blender: tools/grapple.blend.py)
 import DRINK from './drink.js';
@@ -475,7 +476,7 @@ const RUN_ARM = {
 };
 
 /* ================= mocap walk / run (Mixamo, retargeted by tools/mocap-convert.mjs) ================= */
-Object.assign(MOCAP, CLIPS, DRINK, POSES, GRAPPLE_CLIPS, GRAPPLE_MOVES); // clips keyframed in Blender (tools/roast.blend.py) or solved in node (tools/drink-clip.mjs), and held Mixamo poses (tools/pose-convert.mjs), play like the mocap ones
+Object.assign(MOCAP, CLIPS, DRINK, POSES, GRAPPLE_CLIPS, GRAPPLE_MOVES, EMOTE_CLIPS); // clips keyframed in Blender (tools/roast.blend.py) or solved in node (tools/drink-clip.mjs), and held Mixamo poses (tools/pose-convert.mjs), play like the mocap ones
 // the hard landing: no head shake, the face to the ground while crouched (landing.js)
 steadyLanding(MOCAP.grLand, BONES);
 const NB = BONES.length;
