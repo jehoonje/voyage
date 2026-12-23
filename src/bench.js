@@ -7,7 +7,7 @@
 // the tall wood's kinds (vegetation.js TALL; kept apart here so this file loads nothing heavy)
 const TALL = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'birch', 'willow']);
 
-const SETTLE = 1200, MEASURE = 3200; // ms per step: let it settle, then measure
+const SETTLE = 1000, MEASURE = 2600; // ms per step: let it settle, then measure
 const OFF = 1 << 30; // a layer no camera sees (objects moved here are left out of the view and the shadow maps)
 
 /** a preview build (Vercel's per-branch addresses, or this computer), where the settings offer "Measure performance" */
@@ -39,7 +39,13 @@ export function createBench(ctl) {
     half: { on() { ctl.setHalf(true); }, off() { ctl.setHalf(false); } },
   };
   const ALL = Object.keys(LAYERS);
-  const STEPS = [['full view', []], ...ALL.map((k) => ['no ' + k, [k]]), ['all off', ALL], ['full view again', []]];
+  // the full view is measured again before every step, so a phone that slows down partway (or a slow spell that
+  // comes and goes by itself) shows as a slower full view, not as that layer's cost
+  const STEPS = [];
+  for (const k of [...ALL, 'all']) STEPS.push(['full', []], [k === 'all' ? 'all off' : 'no ' + k, k === 'all' ? ALL : [k]]);
+  STEPS.push(['full', []]);
+  const progs = () => (renderer.info && renderer.info.programs ? renderer.info.programs.length : 0);
+  const scaleNow = () => (ctl.post && typeof ctl.post.scale === 'number' ? ctl.post.scale : 1);
 
   const el = document.createElement('pre');
   el.style.cssText = 'position:fixed;left:6px;right:6px;top:calc(env(safe-area-inset-top) + 40px);z-index:99999;margin:0;padding:8px 10px;background:rgba(0,0,0,.78);color:#cfe;font:11px/1.4 ui-monospace,Menlo,monospace;pointer-events:none;white-space:pre;border-radius:6px';
@@ -56,15 +62,22 @@ export function createBench(ctl) {
     on = k < STEPS.length ? STEPS[k][1] : [];
     for (const n of on) LAYERS[n].on();
   }
+  const f1 = (v) => v.toFixed(1).padStart(6);
   function table(done) {
-    const base = rows[0] ? rows[0].ms : 0;
-    let out = `?bench  ${done ? 'done' : `measuring ${i + 1}/${STEPS.length} — stand still`}\n` + 'step               ms/frame  fps   vs full  cpu ms\n';
-    for (const r of rows) out += `${r.name.padEnd(18)} ${r.ms.toFixed(1).padStart(7)}  ${(1000 / r.ms).toFixed(0).padStart(4)}  ${(r.ms - base >= 0 ? '+' : '') + (r.ms - base).toFixed(1).padStart(6)}  ${r.cpu.toFixed(1).padStart(6)}\n`;
+    // one line a layer: the full view just before, then without it (ms a frame), the difference, our own cpu ms,
+    // and how many shaders exist after it (a jump: taking it away made new ones), and the drawing scale
+    let out = `?bench  ${done ? 'done' : `measuring ${i + 1}/${STEPS.length} — stand still`}\n` + 'step          full  without   diff   cpu  shaders scale\n';
+    for (let k = 1; k < rows.length; k += 2) {
+      const a = rows[k - 1], b = rows[k];
+      out += `${b.name.padEnd(11)} ${f1(a.ms)}  ${f1(b.ms)} ${((b.ms - a.ms >= 0 ? '+' : '') + (b.ms - a.ms).toFixed(1)).padStart(6)} ${f1(b.cpu)}  ${String(a.progs).padStart(3)}>${String(b.progs).padEnd(3)} ${b.scale.toFixed(2)}\n`;
+    }
+    if (rows.length % 2 === 1 && rows.length > 1) { const z = rows[rows.length - 1]; out += `${'full'.padEnd(11)} ${f1(z.ms)}  (the end)  cpu ${z.cpu.toFixed(1)}  shaders ${z.progs}\n`; }
     if (done && rows.length > 2) {
+      const fulls = rows.filter((r) => r.name === 'full'), lo = Math.min(...fulls.map((r) => r.ms)), slow = fulls.filter((r) => r.ms > lo * 1.4);
+      if (slow.length) out += `the full view itself was slow at ${slow.length} of ${fulls.length} checks (${slow.map((r) => r.ms.toFixed(0)).join(', ')} ms): a slow spell came by itself, not from a layer\n`;
+      else out += `the full view held at ${lo.toFixed(0)} ms all through: the differences are the layers'\n`;
       const floor = rows.find((r) => r.name === 'all off');
       if (floor && Math.abs(floor.ms - 33.3) < 2.5 && floor.cpu < 25) out += 'all off stays at ~33 ms: the frame rate is held at 30 (low power mode?)\n';
-      const a = rows[0].ms, b = rows[rows.length - 1].ms;
-      if (b > a * 1.15) out += `full view ${((b / a - 1) * 100).toFixed(0)}% slower at the end than at the start: the phone slowed down (warm?)\n`;
     }
     el.textContent = out;
   }
@@ -82,7 +95,7 @@ export function createBench(ctl) {
       if (i >= STEPS.length) return;
       if (now - t0 > SETTLE && dt > 0 && dt < 500) { times.push(dt); cpus.push(cpu); }
       if (now - t0 > SETTLE + MEASURE) {
-        rows.push({ name: STEPS[i][0], ms: med(times), cpu: med(cpus) });
+        rows.push({ name: STEPS[i][0], ms: med(times), cpu: med(cpus), progs: progs(), scale: scaleNow() });
         start(i + 1, now);
         table(i >= STEPS.length);
         return;
