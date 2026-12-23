@@ -13,6 +13,10 @@
 //     almond, redbud, Tibetan cherry, the odd old cherry alone in the meadow — and down the avenue; azalea and spirea
 //     in clumps round the groves and the banks, pale stones on the slopes (planBlossomCell); and close round you the
 //     wildflowers, each to its own ground, and lilies on the ponds (planBloomCell) — blossom-flora.glb;
+//   · the deserts (jehoon asked for them): their plants grow in stands, as real desert plants do where a little
+//     more water gathers, with bare sand between — groves of Joshua trees, scrub of creosote bush and flowering
+//     brittlebush, golden barrel cacti and blue agaves in clusters among them, the odd ocotillo on its own; laid out
+//     a 64 m cell at a time as you go (planDesertCell) — desert-flora.glb (tools/flora-bake/bake-node.mjs);
 //   · the salt flat: round its white edge, salt-tolerant scrub — old man saltbush and seashore dropseed in the damp
 //     margin, big sagebrush further out on the dry ground — and nothing at all on the crust itself.
 //
@@ -46,6 +50,16 @@ export const FLORA_KINDS = {
   cattail: { file: 'swamp', h: 1.84, sc: [0.6, 0.45], r: 0, far: 110, lit: 0.9, cap: 2500 },
   reed: { file: 'swamp', h: 2.42, sc: [0.55, 0.4], r: 0, far: 110, lit: 0.9, cap: 2500 },
   lily: { file: 'swamp', h: 0.14, sc: [0.9, 0.7], r: 0, far: 80, lit: 1.0, cap: 2500 },
+  // the deserts (desert-flora.glb): the Joshua trees and ocotillo stand tall and are seen far (the Joshua trees in a
+  // lighter make past 80 m: wonderFlora.js AUTO_LOD); the scrub, cacti and agaves close by only (the most of them drawn
+  // at once kept to a phone's measure)
+  joshua: { file: 'desert', h: 7.01, sc: [0.6, 0.45], r: 0.22, far: 240, lit: 1.0, cap: 60 },
+  joshuaB: { file: 'desert', h: 7.21, sc: [0.6, 0.45], r: 0.22, far: 240, lit: 1.0, cap: 60 },
+  ocotillo: { file: 'desert', h: 6.39, sc: [0.5, 0.3], r: 0, far: 220, lit: 1.0, cap: 40 },
+  creosote: { file: 'desert', h: 1.32, sc: [0.8, 0.5], r: 0, far: 110, lit: 0.95, cap: 110 },
+  brittlebush: { file: 'desert', h: 1.37, sc: [0.6, 0.35], r: 0, far: 100, lit: 0.95, cap: 110 },
+  barrel: { file: 'desert', h: 0.78, sc: [0.8, 0.6], r: 0, far: 70, lit: 0.9, cap: 150 },
+  agave: { file: 'desert', h: 1.32, sc: [0.55, 0.35], r: 0, far: 90, lit: 0.95, cap: 120 },
   // the blossom hills (blossom-flora.glb; blossom.js). The cherries and the redbud swap to a lighter make of
   // themselves past lodAt (m); glow: their blossom keeps a little light of its own, so it stays pink in shade
   cherryA: { file: 'blossom', h: 7.58, sc: [0.85, 0.45], r: 0.28, far: 330, lit: 1.12, glow: 0.34, cap: 340, lod: 'cherryAFar', lodAt: 80 },
@@ -84,7 +98,7 @@ export const FLORA_KINDS = {
   marigold: { file: 'blossom', h: 0.4, sc: [1.1, 0.5], r: 0, far: 80, lit: 1.0, cap: 1200 },
   pondlily: { file: 'blossom', h: 0.14, sc: [0.9, 0.7], r: 0, far: 90, lit: 1.0, cap: 1200 },
 };
-export const TREE_KINDS = new Set(['alderA', 'alderB', 'birch', 'cypressA', 'cypressB', 'tupelo', 'cherryA', 'cherryB', 'cherryC', 'redbud', 'cherryOld', 'tibetan', 'peach', 'almond']);
+export const TREE_KINDS = new Set(['alderA', 'alderB', 'birch', 'cypressA', 'cypressB', 'tupelo', 'cherryA', 'cherryB', 'cherryC', 'redbud', 'cherryOld', 'tibetan', 'peach', 'almond', 'joshua', 'joshuaB']);
 /** the blossom hills' far makes of their trees (drawn in their place past lodAt: wonderFlora.js) cast shadows too */
 export const SHADOW_KINDS = new Set([...TREE_KINDS, 'cherryAFar', 'cherryBFar', 'cherryCFar', 'redbudFar', 'cherryOldFar', 'tibetanFar', 'peachFar', 'almondFar', 'boulder', 'limestone']);
 
@@ -183,6 +197,43 @@ export function planSwampCell(ci, cj, step = 4) {
       else if (r < 0.058) put(out, 'buttonbush', x, z, s.h - 0.05, v);
       else if (r < 0.058 + 0.05 * reedy * (1 - sstep(0.3, 0.8, h))) put(out, 'reed', x, z, s.h - 0.05, v);
     }
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------------------------------ the deserts */
+
+/** one 64 m cell of desert (ci, cj): its plants in stands with bare sand between: [{ kind, x, y, z, sc, yaw, r }]
+ *  (empty where there is no desert). Each kind keeps to its own ground: the Joshua trees in groves on the higher,
+ *  gentler ground; creosote and brittlebush in scrub where the stands are; barrel cacti in tight clusters and agaves
+ *  in clumps among the scrub; an ocotillo now and then on a rocky slope; the dunes themselves bare. */
+export const DESERT_CELL = 64;
+export function planDesertCell(ci, cj, step = 4) {
+  const out = [], x0 = ci * DESERT_CELL, z0 = cj * DESERT_CELL;
+  const deserty = (x, z) => biome(sample(x, z)) === 'desert';
+  if (!deserty(x0 + 32, z0 + 32) && !deserty(x0, z0) && !deserty(x0 + 64, z0) && !deserty(x0, z0 + 64) && !deserty(x0 + 64, z0 + 64)) return out;
+  const n = DESERT_CELL / step;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const gx = ci * n + i, gz = cj * n + j;
+    const x = (gx + hash2(gx * 3 - 7, gz * 7 + 5)) * step, z = (gz + hash2(gx * 5 + 9, gz * 11 - 2)) * step;
+    const s = sample(x, z);
+    if (s.h < 1.2 || s.riv || s.salt > 0.2 || biome(s) !== 'desert') continue;
+    const sl = slopeAt(x, z, s.h);
+    if (sl > 0.7) continue;
+    // the stands: where the ground holds a little more water (a broad field), scrub; outside them bare sand, a lone
+    // bush now and then. Groves of Joshua trees on a field of their own, clusters of barrels and agaves on a finer one
+    const stand = sstep(0.05, 0.3, vnoise(x * 0.011 + 17, z * 0.011 - 23));
+    const grove = sstep(0.15, 0.4, vnoise(x * 0.006 - 41, z * 0.006 + 9)) * (1 - sstep(0.35, 0.6, sl));
+    const clump = vnoise(x * 0.05 + 3, z * 0.05 - 11);
+    const r = hash2(gx * 19 + 4, gz * 23 - 6), q = hash2(gx * 11 - 3, gz * 5 + 8), v = hash2(gx + 27, gz - 31);
+    const y = s.h - 0.06;
+    const pJosh = 0.018 * grove, pOco = (0.0012 + 0.006 * sstep(0.25, 0.5, sl)) * (1 - grove);
+    const pScrub = 0.004 + 0.075 * stand, pBarrel = 0.06 * stand * sstep(0.2, 0.45, clump), pAgave = 0.035 * stand * sstep(0.2, 0.45, -clump);
+    if (r < pJosh) put(out, q < 0.5 ? 'joshua' : 'joshuaB', x, z, y - 0.1, v);
+    else if (r < pJosh + pOco) put(out, 'ocotillo', x, z, y - 0.05, v);
+    else if (r < pJosh + pOco + pScrub) put(out, q < 0.6 ? 'creosote' : 'brittlebush', x, z, y, v);
+    else if (r < pJosh + pOco + pScrub + pBarrel) put(out, 'barrel', x, z, y - 0.04, v);
+    else if (r < pJosh + pOco + pScrub + pBarrel + pAgave) put(out, 'agave', x, z, y - 0.04, v);
   }
   return out;
 }

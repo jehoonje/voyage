@@ -1,0 +1,7 @@
+[{"name": "joshua", "species": "Joshua Tree", "seed": 7, "factor": 0.015},
+ {"name": "joshuaB", "species": "Joshua Tree", "seed": 21, "factor": 0.015},
+ {"name": "barrel", "species": "Golden Barrel Cactus", "seed": 7, "factor": 0.02},
+ {"name": "agave", "species": "Blue Agave", "seed": 7, "factor": 0.05},
+ {"name": "creosote", "species": "Creosote Bush", "seed": 7, "factor": 0.006},
+ {"name": "brittlebush", "species": "Brittlebush", "seed": 7, "factor": 0.006},
+ {"name": "ocotillo", "species": "Madagascar Ocotillo", "seed": 7, "factor": 0.03}]
