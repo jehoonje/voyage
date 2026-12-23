@@ -1,0 +1,16 @@
+// The broadleaf's crown grows in billows (a clump at each limb's end and a mass over the middle), not as one ball: the
+// same 95 leaf cards (same load), much the same size, shaded as before on the whole (brightness kept).
+import { buildModels } from '../src/treeModels.js';
+import { readFileSync } from 'fs';
+let fail = 0;
+const ok = (msg, c) => { console.log((c ? 'ok   ' : 'FAIL ') + msg); if (!c) fail++; };
+const g = buildModels().broadCrown, P = g.attributes.position, C = g.attributes.color;
+ok('95 leaf cards, as before', P.count === 95 * 6);
+let s = 0, low = 99, high = -9, reach = 0;
+for (let i = 0; i < P.count; i++) { s += C.getX(i); low = Math.min(low, P.getY(i)); high = Math.max(high, P.getY(i)); reach = Math.max(reach, Math.hypot(P.getX(i) - 0.15, P.getZ(i))); }
+ok(`about as tall and wide as before (${low.toFixed(1)}–${high.toFixed(1)} m up, reach ${reach.toFixed(2)})`, low > 2.2 && low < 3.8 && high > 7 && high < 7.9 && reach > 2.9 && reach < 3.7);
+ok(`shaded as before on the whole (${(s / C.count).toFixed(3)} against 0.928)`, Math.abs(s / C.count - 0.928) < 0.02);
+const src = readFileSync(new URL('../src/treeModels.js', import.meta.url), 'utf8');
+ok('a clump at each limb end and one over the middle', src.includes('for (const t of tips)') && src.includes('limbs.push(limb(from, tip, 0.13)); tips.push(tip);'));
+console.log(fail ? `\n${fail} FAILED` : '\nall crown-shape tests passed');
+process.exit(fail ? 1 : 0);

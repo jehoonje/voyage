@@ -365,14 +365,22 @@ export function buildModels() {
   seed(1);
   {
     const h = 3.4, bend = 0.05, cx = top(h, bend) * 0.8, c = V(cx, 5.0, 0);
-    const limbs = [];
+    const limbs = [], tips = [];
     for (let k = 0; k < 5; k++) {
       const a = k * 1.26 + rnd() * 0.3, from = V(bend * h * 0.6, 2.6 + rnd() * 0.6, 0);
-      limbs.push(limb(from, V(cx + Math.cos(a) * 1.6, 4.4 + rnd() * 1.2, Math.sin(a) * 1.6), 0.13));
+      const tip = V(cx + Math.cos(a) * 1.6, 4.4 + rnd() * 1.2, Math.sin(a) * 1.6);
+      limbs.push(limb(from, tip, 0.13)); tips.push(tip);
     }
     M.broadTrunk = barkGeometry([trunk(h + 0.6, 0.38, 0.2, { bend, flare: 1.45, roots: 5, gnarl: 0.035, wander: 0.01 }), ...limbs]);
+    // the crown: not one ball but the billows a real broadleaf grows, a clump of leaves at the end of each limb and a
+    // larger mass over the middle, each lit round its own heart, with shade and a glimpse of sky between them. The
+    // same 95 cards as the ball it was (the same load), over much the same space.
     const cards = new Cards();
-    crown(cards, c, V(2.4, 1.9, 2.4), 95, 1.6);
+    crown(cards, V(c.x, c.y + 0.55, c.z), V(1.75, 1.3, 1.75), 30, 1.6, { ao: [0.47, 1.05] });
+    for (const t of tips) {
+      const q = t.clone().lerp(V(c.x, t.y, c.z), 0.22);
+      crown(cards, V(q.x, q.y + 0.25, q.z), V(1.2, 1.0, 1.2), 13, 1.5, { ao: [0.47, 1.05] });
+    }
     M.broadCrown = cards.geometry();
   }
 
