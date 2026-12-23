@@ -7,6 +7,8 @@
 // walker is pushed out of.
 import * as THREE from 'three';
 import { hash2 } from './noise.js';
+import { stonePatch } from './stoneDetail.js';
+import { ATMOS } from './atmos.js';
 import { models } from './glb.js';
 import { sample, biome } from './world.js';
 import { t as tt } from './i18n.js';
@@ -20,9 +22,11 @@ const REACH = 2.7;
 const REWARD = { quartz: 2, xp: 40 };
 
 const M = {
-  stone: new THREE.MeshLambertMaterial({ color: 0xc0b6a4 }),
-  stoneDark: new THREE.MeshLambertMaterial({ color: 0xa79b88 }),
-  stoneWarm: new THREE.MeshLambertMaterial({ color: 0xd0c4ad }),
+  // dressed stone, long weathered: its grain, chipped edges holding shade, lichen on the tops, rain-streaks down the
+  // faces, darker in rain (stoneDetail.js)
+  stone: stonePatch(new THREE.MeshLambertMaterial({ color: 0xc0b6a4 }), { lichen: 1.3, streak: 0.7, wet: ATMOS.wet }),
+  stoneDark: stonePatch(new THREE.MeshLambertMaterial({ color: 0xa79b88 }), { lichen: 1.3, streak: 0.7, wet: ATMOS.wet }),
+  stoneWarm: stonePatch(new THREE.MeshLambertMaterial({ color: 0xd0c4ad }), { lichen: 1.1, streak: 0.6, wet: ATMOS.wet }),
   moss: new THREE.MeshLambertMaterial({ color: 0x5c7040 }),
   runeOff: new THREE.MeshBasicMaterial({ color: 0x6f6a5a }),
   runeOn: new THREE.MeshBasicMaterial({ color: 0x7fe6c6 }),
@@ -88,7 +92,7 @@ function touchPose(u) {
 
 export function createRuins({ scene, world, P, progress, fx, onLit = null, onRelic = null, onFirst = null }) {
   const group = new THREE.Group();
-  scene.add(group);
+  scene.add(group); group.name ||= 'ruins'; // (?perf names it)
   const built = new Map();
   const solved = new Map(); // key → device ms it was opened (kept for the session)
   let act = null, scanT = 2, glow = 0;

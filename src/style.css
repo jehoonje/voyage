@@ -975,7 +975,7 @@ body:has(#campMenu:not([hidden])) :is(.act-btn,#joy,#ctxBtn,#compass,#place,#sta
 #daze{position:fixed;inset:0;z-index:37;pointer-events:none;opacity:0;
   background:radial-gradient(ellipse at center,rgba(20,14,8,0) 38%,rgba(20,14,8,.5) 72%,rgba(10,6,2,.82) 100%)}
 #daze.on{animation:daze var(--daze,5s) ease-in forwards}
-@keyframes daze{0%{opacity:1;backdrop-filter:blur(2.5px)}6%{opacity:.95}14%{opacity:1}40%{opacity:.7;backdrop-filter:blur(1px)}100%{opacity:0;backdrop-filter:blur(0)}}
+@keyframes daze{0%{opacity:1}6%{opacity:.95}14%{opacity:1}40%{opacity:.7}100%{opacity:0}} /* (the soft view itself is drawn in the game's last pass: post.js uDaze) */
 @media (prefers-reduced-motion:reduce){#daze.on{animation-duration:var(--daze,5s);animation-timing-function:linear}}
 #jumpBtn{width:76px;height:76px;font-size:16px}
 @media (min-height:501px){

@@ -107,7 +107,7 @@ export function createGlider({ scene, P, progress, models, fx, obstacles = null,
   }
   const g = new THREE.Group();
   g.rotation.order = 'YXZ';
-  g.visible = false;
+  g.visible = false; g.name = 'glider';
   scene.add(g);
   let wing = null, base = 0;
   const ensureWing = () => {
@@ -234,7 +234,7 @@ export function createGlider({ scene, P, progress, models, fx, obstacles = null,
     /** a stand-in wing over another player who is flying */
     ghost() {
       const gg = new THREE.Group();
-      gg.rotation.order = 'YXZ';
+      gg.rotation.order = 'YXZ'; gg.name = 'glider (other)';
       const m = models && models.make('paraglider', { fit: 'x', size: 7.47, center: false, ground: true });
       if (m) { m.position.y += HARNESS; gg.add(m); }
       scene.add(gg);

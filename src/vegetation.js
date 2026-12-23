@@ -1,10 +1,10 @@
 // Vegetation library: models, materials with wind and per-biome spawn rules.
 import * as THREE from 'three';
-import { windTime, rimLight } from './wind.js';
+import { SimplifyModifier } from 'three/addons/modifiers/SimplifyModifier.js';
 import { addFade } from './forestry.js';
 import { buildModels } from './treeModels.js';
 import { natureTextures } from './textures.js';
-import { ATMOS } from './atmos.js';
+import { vegPatch } from './vegPatch.js';
 
 const G = buildModels();
 
@@ -12,51 +12,14 @@ const G = buildModels();
  * Whole tree bends with the wind (more toward the top, trunk and crown together);
  * foliage also flutters, and lit edges get a soft rim of light.
  */
-export function vegShader(mat, { flutter = false, rim = false, hang = false, snow = 0 } = {}) {
+export function vegShader(mat, { flutter = false, rim = false, hang = false, snow = 0, stone = false, bark = 0 } = {}) {
   // snow: 1 = always snow-covered; 0 = only while fresh snow is falling (ATMOS.snow)
   const snowK = { value: snow };
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = windTime;
-    sh.uniforms.uRim = rimLight;
-    sh.uniforms.uSnowK = snowK;
-    sh.uniforms.uSnowfall = ATMOS.snow;
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime; varying float vUpN; varying vec3 vWPos;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-#ifdef USE_INSTANCING
-  vec3 ip = instanceMatrix[3].xyz;
-  float hy = max(transformed.y, 0.);
-  vec2 sway = vec2(sin(uTime * 1.1 + ip.x * .13 + ip.z * .07), cos(uTime * .9 + ip.x * .05 - ip.z * .11));
-  transformed.xz += sway * hy * hy * .0032;
-  ${flutter ? `float ph = uTime * 6.5 + dot(transformed, vec3(2.7, 1.9, 2.3)) + ip.x;
-  transformed += vec3(sin(ph), sin(ph * 1.3) * .5, cos(ph * .9)) * .03 * smoothstep(1., 3., hy);` : ''}
-  ${hang ? `float dn = max(4.6 - hy, 0.); // hanging strands swing from their tips
-  transformed.xz += vec2(sin(uTime * 1.6 + ip.x * .3 + transformed.y * .8), cos(uTime * 1.3 + ip.z * .3 + transformed.y * .7)) * dn * .07;` : ''}
-#endif`)
-      .replace('#include <project_vertex>', `#include <project_vertex>
-  { mat3 nm = mat3(modelMatrix);
-#ifdef USE_INSTANCING
-    nm = nm * mat3(instanceMatrix);
-#endif
-    vUpN = normalize(nm * objectNormal).y; vWPos = (modelMatrix * vec4(transformed, 1.)).xyz; }`);
-    // snow settles on whatever faces the sky, in uneven patches
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uSnowK, uSnowfall; varying float vUpN; varying vec3 vWPos;')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-  { float k = max(uSnowK, uSnowfall * .75);
-    if (k > .01) {
-      float patchy = fract(sin(dot(floor(vWPos.xz * 2.3 + vWPos.y * 1.7), vec2(12.9898, 78.233))) * 43758.5453);
-      float sn = smoothstep(.15, .55, vUpN + (patchy - .5) * .35) * k;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.93, .96, 1.), sn);
-    } }`);
-    if (rim) {
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uRim;')
-        .replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * uRim * pow(max(1. - abs(dot(normal, geometryViewDir)), 0.), 2.);
-#include <opaque_fragment>`);
-    }
-  };
+  mat.onBeforeCompile = (sh) => vegPatch(sh, { flutter, rim, hang, stone, bark }, snowK);
   addFade(mat);
+  // three.js keeps one shader program per material kind, told apart by this key: without it the cactus (rim) and
+  // the rocks (stone) would share whichever compiled first
+  mat.customProgramCacheKey = () => `veg|${flutter ? 1 : 0}${rim ? 1 : 0}${hang ? 1 : 0}${stone ? 1 : 0}${bark ? 1 : 0}`;
   return mat;
 }
 
@@ -92,9 +55,10 @@ export function foliage(map, opts = {}) {
 }
 
 const M = {
-  bark: vegShader(Lm(0xffffff, { map: T.barkBrown })),
-  birchBark: vegShader(Lm(0xffffff, { map: T.barkBirch })),
-  palmBark: vegShader(Lm(0xffffff, { map: T.barkPalm })),
+  // bark: its own furrows dent it (the picture as a bump map), with moss, a damp foot and rain (barkDetail.js)
+  bark: vegShader(Lm(0xffffff, { map: T.barkBrown, bumpMap: T.barkBrown, bumpScale: 3 }), { bark: 1 }),
+  birchBark: vegShader(Lm(0xffffff, { map: T.barkBirch, bumpMap: T.barkBirch, bumpScale: 1.5 }), { bark: 0.35 }),
+  palmBark: vegShader(Lm(0xffffff, { map: T.barkPalm, bumpMap: T.barkPalm, bumpScale: 2.5 }), { bark: 0.2 }),
   broad: foliage(T.broad),
   birch: foliage(T.birch),
   jungle: foliage(T.jungle),
@@ -105,11 +69,12 @@ const M = {
   fern: foliage(T.fern),
   bigleaf: foliage(T.bigleaf),
   snowPine: foliage(T.pine, { snow: 1 }),
-  snowBark: vegShader(Lm(0xffffff, { map: T.barkBrown }), { snow: 1 }),
+  snowBark: vegShader(Lm(0xffffff, { map: T.barkBrown, bumpMap: T.barkBrown, bumpScale: 3 }), { snow: 1, bark: 1 }),
   cact: vegShader(Lm(0x4f8a4a), { rim: true }),
-  rock: vegShader(Lm(0x948f88)),
-  snowRock: vegShader(Lm(0xb4b2ba), { snow: 1 }),
-  stone: vegShader(Lm(0xffffff)), // colours painted into the model
+  rock: vegShader(Lm(0x948f88), { stone: true }),
+  snowRock: vegShader(Lm(0xb4b2ba), { snow: 1, stone: true }),
+  stone: vegShader(Lm(0xffffff), { stone: true }), // colours painted into the model
+  bone: vegShader(Lm(0xffffff)), // (bleached bone: no lichen, no rock grain)
 };
 
 /** the oaks' own bark and leaves, for models made to stand among them (glb.js: materials named bark_vc / leaf_vc) */
@@ -147,9 +112,64 @@ export const TYPES = {
   crag: [[G.seastack, M.stone]],
   redrock: [[G.redrock, M.stone]],
   hoodoo: [[G.hoodoo, M.stone]],
-  bones: [[G.bones, M.stone]],
+  bones: [[G.bones, M.bone]],
   stonehead: [[G.stonehead, M.stone]],
 };
+
+/* A lighter tree for chunks further off (chunks.js lod): the trunk (with its boughs and roots) simplified to some 40% of
+   its triangles, the crown keeping about half its leaf cards, each grown by 1.4 so the crown stays as full against the
+   sky. Same attributes and parts as TYPES[t], so a chunk only swaps which geometry its instanced meshes draw. Made the
+   first time a far chunk asks for it, once per kind. */
+const LITE = {};
+const LITE_KEEP = 0.5, LITE_GROW = 1.4, LITE_TRUNK = 0.4;
+function liteCards(g) {
+  const n = g.attributes.position.count, cards = n / 6, keep = [];
+  for (let k = 0; k < cards; k++) if (((k * 2654435761) >>> 0) / 4294967296 < LITE_KEEP) keep.push(k);
+  if (keep.length < 2) return g;
+  const out = new THREE.BufferGeometry(), c = new THREE.Vector3(), v = new THREE.Vector3();
+  for (const name in g.attributes) {
+    const a = g.attributes[name], w = a.itemSize, arr = new Float32Array(keep.length * 6 * w);
+    keep.forEach((k, j) => arr.set(a.array.subarray(k * 6 * w, (k + 1) * 6 * w), j * 6 * w));
+    out.setAttribute(name, new THREE.BufferAttribute(arr, w));
+  }
+  const P = out.attributes.position;
+  for (let j = 0; j < keep.length; j++) {
+    c.set(0, 0, 0);
+    for (let i = 0; i < 6; i++) c.add(v.fromBufferAttribute(P, j * 6 + i));
+    c.multiplyScalar(1 / 6);
+    for (let i = 0; i < 6; i++) { v.fromBufferAttribute(P, j * 6 + i).sub(c).multiplyScalar(LITE_GROW).add(c); P.setXYZ(j * 6 + i, v.x, v.y, v.z); }
+  }
+  out.computeBoundingSphere();
+  return out;
+}
+function liteTrunk(g) {
+  // the simplifier welds the vertices first (a bark mesh repeats them along its seams), so how many to take away is
+  // found by trying: the fewest removals that bring it down to LITE_TRUNK of its triangles
+  const tri = (q) => (q.index ? q.index.count : q.attributes.position.count) / 3, want = tri(g) * LITE_TRUNK;
+  try {
+    const n = g.attributes.position.count, mod = new SimplifyModifier();
+    let best = null;
+    for (const f of [0.15, 0.25, 0.35, 0.45, 0.55, 0.65]) {
+      const out = mod.modify(g, Math.floor(n * f));
+      if (!out || !out.attributes.position || out.attributes.position.count < 8) break;
+      best = out;
+      if (tri(out) <= want) break;
+    }
+    if (!best) return g;
+    for (const name in g.attributes) if (!best.attributes[name]) return g; // (lost an attribute the shaders read: keep the whole one)
+    best.computeBoundingSphere();
+    return best;
+  } catch { return g; }
+}
+/** the lighter parts of a tall tree, in TYPES[t]'s order (null: this kind has none) */
+export function liteParts(t) {
+  if (!TALL.has(t) || !TYPES[t]) return null;
+  if (!LITE[t]) LITE[t] = TYPES[t].map(([g, mat]) => (mat.alphaTest && !g.index && g.attributes.position.count % 6 === 0 && g.attributes.position.count > 60 ? liteCards(g) : g.index ? liteTrunk(g) : g));
+  return LITE[t];
+}
+
+// made ahead, one kind at a time while the game is still loading (each takes a few tens of ms: not a frame mid-walk)
+if (typeof window !== 'undefined' && typeof setTimeout !== 'undefined') [...TALL].forEach((t, i) => setTimeout(() => liteParts(t), 1500 + i * 250));
 
 /* The hunting grounds' woods are thinned (chunks.js): the jungle, a wall of giants elsewhere, keeps 2 of its 5 tall trees
    there, a forest 3 of 4, so there is room to see and to shoot between them; the undergrowth and the rest stay. */

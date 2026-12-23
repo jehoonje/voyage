@@ -339,6 +339,7 @@ export function createCreator({ renderer, hero, onDone, onWardrobe = () => {} })
     clearTimeout(hintT); if (!turned) hintT = setTimeout(() => hint.classList.add('gone'), 6000);
     prevParent = hero.root.parent;
     scene.add(hero.root);
+    if (hero.fineShadows) hero.fineShadows(true); // (up close every part casts its own shadow)
     el.hidden = false; active = true; document.body.classList.add('creating');
     render(); body.scrollTop = 0;
     rebuild();
@@ -347,6 +348,7 @@ export function createCreator({ renderer, hero, onDone, onWardrobe = () => {} })
     hero.root.scale.setScalar(SCALE); pop = 0;
     active = false; el.hidden = true; document.body.classList.remove('creating');
     (prevParent || scene).add(hero.root);
+    if (hero.fineShadows) hero.fineShadows(false);
     const cv = renderer.domElement;
     renderer.setViewport(0, 0, cv.clientWidth || innerWidth, cv.clientHeight || innerHeight);
   }

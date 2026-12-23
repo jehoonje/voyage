@@ -35,7 +35,7 @@ ok('a swamp’s trees: cypresses and tupelos, high enough for the hook', sw.leng
 
 /* no white surf on a swamp's banks */
 ok('the ground knows where the swamp is (aD below 0 there)', /dz\[k\] = d > 0\.01 \? d : -bog;/.test(chunks) && /vBog = smoothstep\(0\., \.35, -aD\)/.test(terr));
-ok('and puts no surf foam and no clear shallows on its pools', /\* \(1\. - vD\) \* \(1\. - vBog\)\);/.test(terr) && /floorC = mix\(floorC, diffuseColor\.rgb \* vec3\(\.55, \.58, \.4\), vBog\);/.test(terr));
+ok('and puts no surf foam and no clear shallows on its pools', /seaD\(p\)\) \* seaW\(p\) \* \(1\. - vD\) \* \(1\. - vBog\)/.test(terr) && /floorC = mix\(floorC, diffuseColor\.rgb \* vec3\(\.55, \.58, \.4\), vBog\);/.test(terr));
 
 console.log(failed ? `${failed} check(s) failed` : 'all passed');
 process.exit(failed ? 1 : 0);

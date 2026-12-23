@@ -220,7 +220,7 @@ function letterPaper(l, tt) {
  *         canGive () → may this player write (signed in), onChange () }
  */
 export function createMuseum({ scene, P, models = null, treasureModels = null, seaModels, progress, db, name, tt, canGive = () => true, onChange = () => {} }) {
-  const group = new THREE.Group(); group.visible = false; scene.add(group);
+  const group = new THREE.Group(); group.visible = false; scene.add(group); group.name ||= 'museum'; // (?perf names it)
   if (!models) models = createModels(MUSEUM_FILES);
   let fetching = false;
   let built = false, building = null, loadAt = -1e9, loading = false;

@@ -193,7 +193,7 @@ void main(){
 export function createRuneFx({ scene, camera = null, variant = 0, random = Math.random, ground = () => -Infinity, pxHeight = () => 800, veil = null }) {
   const root = new THREE.Group();
   root.visible = false;
-  scene.add(root);
+  scene.add(root); root.name ||= 'runeFx'; // (?perf names it)
   const rimUni = (c, a = 0) => ({ uC: { value: c.clone() }, uA: { value: a }, uT: { value: 0 } });
   let into = root; // the group of the one being built
   const mesh = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 5; into.add(m); return m; };

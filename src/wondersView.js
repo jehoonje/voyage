@@ -646,8 +646,8 @@ function makeMirror() {
       for (const c of scene.children) {
         if (!c.userData.walker) continue;
         const near = c === hero || (c.visible && Math.hypot(c.position.x - hero.position.x, c.position.z - hero.position.z) < MIRROR_REACH);
-        if (near !== !!c.userData.mirrored) { c.userData.mirrored = near; c.traverse((o) => (near ? o.layers.enable(MIRROR_LAYER) : o.layers.disable(MIRROR_LAYER))); }
-        else if (near) c.traverse((o) => o.layers.enable(MIRROR_LAYER)); // (a new outfit brings new pieces)
+        if (near !== !!c.userData.mirrored) { c.userData.mirrored = near; c.traverse((o) => (o.userData.shadowOnly ? null : near ? o.layers.enable(MIRROR_LAYER) : o.layers.disable(MIRROR_LAYER))); }
+        else if (near) c.traverse((o) => { if (!o.userData.shadowOnly) o.layers.enable(MIRROR_LAYER); }); // (a new outfit brings new pieces)
       }
       plane.set(0, y, 0);
       eye.setFromMatrixPosition(camera.matrixWorld);

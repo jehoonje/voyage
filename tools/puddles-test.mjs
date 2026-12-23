@@ -17,7 +17,7 @@ ok('the sky to mirror and the rain are shared (atmos.js)', ATMOS.skyTop && ATMOS
 ok('sky.js keeps them up to date every frame', sky.includes('ATMOS.skyTop.value.copy(zenith)') && sky.includes('ATMOS.rain.value = wx ? wx.rain : 0'));
 ok('the terrain reads them', terr.includes('uSkyTop: ATMOS.skyTop') && terr.includes('uRain: ATMOS.rain'));
 ok('level ground only, not snow, sand, the waterline or a swamp', terr.includes('smoothstep(.93, .985, vNy) * smoothstep(.6, 1.5, vWP.y) * (1. - b.w) * (1. - b.y * .85) * (1. - vD) * (1. - vBog)'));
-ok('in the hollows, growing as it gets wetter, none when dry, none far off', terr.includes('clamp(vC, -1., 1.)') && terr.includes('1.02 - uWet * .9') && terr.includes('step(.05, uWet)') && terr.includes('smoothstep(60., 110., vDist)'));
+ok('in the hollows, growing as it gets wetter, none when dry, none far off', terr.includes('clamp(vC, -1., 1.)') && terr.includes('1.02 - uWet * .9') && terr.includes('smoothstep(.03, .14, uWet)') && terr.includes('smoothstep(60., 110., vDist)'));
 ok("water's Fresnel: 2 % looking straight down", terr.includes('.02 + .98 * pow(1. - max(dot(-V,'));
 ok('the rain rings them', terr.includes('rings spreading on the puddles'));
 const chk = readFileSync(new URL('./lens-glsl-check.mjs', import.meta.url), 'utf8');

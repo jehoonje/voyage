@@ -43,7 +43,7 @@ float sn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   mesh.frustumCulled = false;
   mesh.visible = false;
   mesh.position.y = SWAMP_WATER + 0.1; // (above the world's water, which bobs ±6 cm)
-  scene.add(mesh);
+  scene.add(mesh); mesh.name ||= 'swamp'; // (?perf names it)
   const at = { x: Infinity, z: Infinity };
 
   function rebuild(cx, cz) {

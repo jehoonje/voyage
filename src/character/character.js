@@ -14,6 +14,8 @@ import { models } from '../glb.js';
 import { SWIM_Y } from '../physics.js';
 import { store } from '../store.js';
 
+import { SHADOW_ONLY } from '../layers.js';
+import { steadyLanding } from './landing.js';
 export const SCALE = 1.35; // model metres → world metres (about 1.7 m with hair)
 export const POSE_KEYS = ['drop', 'back', 'lean', 'twist', 'legL', 'legR', 'kneeL', 'kneeR',
   'armLX', 'armRX', 'armLZ', 'armRZ', 'elbowL', 'elbowR'];
@@ -290,10 +292,11 @@ function bakeRaw(kind, params, quality) {
   return inline.then((m) => new Promise((r) => setTimeout(() => r(m.bake(kind, params, quality)), 0)));
 }
 const GEO = new Map();
+/** the shadow-casting copy's grid (bake.js quality: twice as coarse each way) */
+const SHADOW_Q = (kind) => (FINE.has(kind) ? 2.4 : QUALITY * 2);
 const FINE = new Set(['hands', 'glove', 'zip', 'armband', 'rope', 'ropeBelt', 'placket', 'neckrib', 'shirtcollar']); // thin parts keep a finer grid
-function geometry(kind, params) {
-  const q = FINE.has(kind) ? 1.2 : QUALITY;
-  const key = kind + JSON.stringify(params);
+function geometry(kind, params, q = FINE.has(kind) ? 1.2 : QUALITY) {
+  const key = kind + JSON.stringify(params) + (q === (FINE.has(kind) ? 1.2 : QUALITY) ? '' : '@' + q);
   if (!GEO.has(key)) {
     GEO.set(key, bakeRaw(kind, params, q).then((r) => {
       const g = new THREE.BufferGeometry();
@@ -473,6 +476,8 @@ const RUN_ARM = {
 
 /* ================= mocap walk / run (Mixamo, retargeted by tools/mocap-convert.mjs) ================= */
 Object.assign(MOCAP, CLIPS, DRINK, POSES, GRAPPLE_CLIPS, GRAPPLE_MOVES); // clips keyframed in Blender (tools/roast.blend.py) or solved in node (tools/drink-clip.mjs), and held Mixamo poses (tools/pose-convert.mjs), play like the mocap ones
+// the hard landing: no head shake, the face to the ground while crouched (landing.js)
+steadyLanding(MOCAP.grLand, BONES);
 const NB = BONES.length;
 const _reach = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
 const UPPER_END = BONE.thighL; // bones 1 … 9: spine, neck, head and both arms (rig.js order)
@@ -515,10 +520,15 @@ function sharedHaloTex() {
 }
 
 /* ================= the character ================= */
-export function createCharacter(scene) {
+/** the eye other figures measure their distance from (main.js: the camera) */
+let lodEye = null;
+export function setLodEye(cam) { lodEye = cam; }
+const LOD_FAR = 15, LOD_NEAR = 12; // m: past this another figure draws its coarser parts (and back inside the nearer)
+export function createCharacter(scene, { cull = false } = {}) {
   const root = new THREE.Group();
   root.rotation.order = 'YXZ'; // heading first, then a ride's pitch and roll (see vehicles.js seatRider)
   root.scale.setScalar(SCALE);
+  root.name = cull ? 'others' : 'character'; // (?perf names it: your own figure, or someone else's)
   root.userData.walker = true; // (a person: the salt flat's water reflects them, wondersView.js)
   scene.add(root);
 
@@ -745,7 +755,11 @@ export function createCharacter(scene) {
   glass.castShadow = flame.castShadow = flameCore.castShadow = false; // light casts no shadow
   lantern.visible = false;
 
-  let meshes = [], outlines = [], token = 0, spec = null;
+  let meshes = [], outlines = [], proxies = [], token = 0, spec = null, fine = false, lodFar = false;
+  // The figure's shadow is cast by a coarser copy of each part (about a quarter of the triangles: the head alone is
+  // some 40,000), seen only by the sun's shadow cameras (layers.js). A shadow on the ground from a 1024 map over some
+  // 80 m is a few texels wide, so it looks the same; up close in the wardrobe (fineShadows) the parts cast their own.
+  const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   const NO_OUTLINE = new Set(['zip', 'armband', 'soles', 'topZone', 'straps', 'slingStrap', 'placket', 'neckrib']);
   const hiddenKinds = new Set(); // parts put away for now (hideParts)
 
@@ -753,32 +767,50 @@ export function createCharacter(scene) {
     s = sanitize(s);
     const my = ++token;
     const list = partsFor(s);
-    const geos = await Promise.all(list.map((p) => geometry(p.kind, p.params)));
+    const [geos, coarse] = await Promise.all([Promise.all(list.map((p) => geometry(p.kind, p.params))), Promise.all(list.map((p) => geometry(p.kind, p.params, SHADOW_Q(p.kind))))]);
     if (my !== token) return false; // a newer choice arrived meanwhile
     restOn(kit(s.body).key); // the skeleton to the body the new parts were cut for
     for (const m of meshes) { root.remove(m); m.material.dispose(); }
     for (const o of outlines) root.remove(o);
-    outlines = [];
+    for (const o of proxies) root.remove(o);
+    outlines = []; proxies = [];
     meshes = list.map((p, i) => {
       const m = new THREE.SkinnedMesh(geos[i], p.mat());
+      m.userData.lod = [geos[i], coarse[i]];
       m.userData.kind = p.kind; m.visible = !hiddenKinds.has(p.kind);
-      m.castShadow = true;
+      m.castShadow = fine;
       m.receiveShadow = p.kind !== 'head'; // hat and hair would otherwise throw the whole face into shade
       m.frustumCulled = false;
       root.add(m);
       m.bind(skeleton, IDENT);
+      const sh = new THREE.SkinnedMesh(coarse[i], proxyMat);
+      sh.userData.kind = p.kind; sh.userData.shadowOnly = true; sh.visible = !fine && !hiddenKinds.has(p.kind);
+      sh.layers.set(SHADOW_ONLY); sh.castShadow = true; sh.frustumCulled = false;
+      root.add(sh); sh.bind(skeleton, IDENT); proxies.push(sh);
       if (!NO_OUTLINE.has(p.kind)) {
         const o = new THREE.SkinnedMesh(geos[i], outlineMat());
+        o.userData.lod = [geos[i], coarse[i]];
         o.userData.kind = p.kind; o.visible = !hiddenKinds.has(p.kind);
         o.frustumCulled = false; o.onBeforeRender = outlineBeforeRender;
         root.add(o); o.bind(skeleton, IDENT); outlines.push(o);
       }
       return m;
     });
+    // someone else's figure (cull): skipped, with its outline and its shadow, wherever it can't be seen or throw a
+    // shadow into view — one sphere round the whole body, kept wide enough for any pose (arms up, a climb, a lean),
+    // so a figure on screen is never cut. (Your own stays drawn always: it is in view anyway.)
+    if (cull) {
+      const sph = new THREE.Sphere(), tmp = new THREE.Sphere();
+      geos.forEach((g, i) => { if (!g.boundingSphere) g.computeBoundingSphere(); tmp.copy(g.boundingSphere); if (i === 0) sph.copy(tmp); else sph.union(tmp); });
+      sph.radius = sph.radius * 1.5 + 1.0; // (model metres: a whole arm's reach and a step beyond the rest pose)
+      for (const o of [...meshes, ...outlines, ...proxies]) { o.boundingSphere = sph; o.frustumCulled = true; }
+    }
     if (face) { J.head.remove(face); face.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); }
     face = new THREE.Group(); face.position.set(-HEAD_PIVOT[0], -HEAD_PIVOT[1], -HEAD_PIVOT[2]); J.head.add(face);
     lids = buildFace(face, s);
+    face.traverse((o) => { if (o.isMesh) o.castShadow = fine; }); // (the eyes and brows sit inside the head's shadow: the coarser head casts it)
     spec = s;
+    lodFar = false;
     return true;
   }
 
@@ -828,9 +860,17 @@ export function createCharacter(scene) {
     /** the colour of a part the rider wears ('top', 'armband', …), or null */
     partColor(kind) { const m = meshes.find((x) => x.userData.kind === kind); return m && m.material && m.material.color ? m.material.color.getHex() : null; },
     /** put parts away for now (the driver's seat: the hands, and any gloves, while gloved fists hold the bars) */
+    /** the wardrobe's close look: every part casts its own shadow (true), or the lighter copies do (false) */
+    fineShadows(on) {
+      fine = !!on;
+      for (const m of meshes) m.castShadow = fine;
+      if (face) face.traverse((o) => { if (o.isMesh) o.castShadow = fine; });
+      for (const m of proxies) m.visible = !fine && !hiddenKinds.has(m.userData.kind);
+    },
     hideParts(kinds, on) {
       for (const k of kinds) { if (on) hiddenKinds.add(k); else hiddenKinds.delete(k); }
       for (const m of [...meshes, ...outlines]) m.visible = !hiddenKinds.has(m.userData.kind);
+      for (const m of proxies) m.visible = !fine && !hiddenKinds.has(m.userData.kind);
     },
     /** world position of a hand ('L' = the −x hand, which holds the top of a rod) */
     hand(side, out = new THREE.Vector3()) { root.updateMatrixWorld(true); return J[side === 'L' ? 'handL' : 'handR'].getWorldPosition(out); },
@@ -858,6 +898,12 @@ export function createCharacter(scene) {
      * target: action pose or null for locomotion.
      */
     animate(dt, p, speed, target) {
+      // someone else's figure far from the eye (lodEye): drawn from the coarser parts the shadow uses — at that
+      // distance it is a few dozen pixels tall, and the head alone would be 40,000 triangles
+      if (cull && lodEye && meshes.length) {
+        const d = root.position.distanceTo(lodEye.position), far = lodFar ? d > LOD_NEAR : d > LOD_FAR;
+        if (far !== lodFar) { lodFar = far; for (const o of [...meshes, ...outlines]) if (o.userData.lod) o.geometry = o.userData.lod[far ? 1 : 0]; }
+      }
       let rate;
       breathT += dt;
       // a pose can ask for a held clip (lying down): it plays over the body for as long as the pose asks

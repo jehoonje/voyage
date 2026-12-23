@@ -32,7 +32,7 @@ export function createBlossomView(scene, weather) {
   mesh.frustumCulled = false;
   mesh.visible = false;
   mesh.name = 'blossomPetals';
-  scene.add(mesh);
+  scene.add(mesh); mesh.name ||= 'blossom'; // (?perf names it)
   const P = [];
   for (let i = 0; i < N; i++) P.push({ x: 0, y: -999, z: 0, vy: 0, ph: Math.random() * 6.283, ax: new THREE.Vector3(1, 0, 0), spin: 0, rest: Math.random() * 4, t: 0, sc: 0 });
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
