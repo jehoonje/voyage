@@ -129,5 +129,23 @@ ok('where water meets sand there is no line: thin water fades clear, a trough ne
   ok('the surf stays out of the river (easing out over its mouth)', river > 50 && riverSurf / river < 0.15 && SURF_GLSL.includes('* seaW(p);') && terr.includes('float sub = smoothstep(-.4, -.06, vWP.y);'), `(${riverSurf} of ${river} river points with surf)`);
 }
 ok('the foam a wave leaves on the sand lies in a ragged band at the top of its reach, not over all the wet sand', terr.includes('(.12 + .88 * exp(-pow((qq - .88) / .13, 2.)))'));
+// the water's edge on the sand: each wave runs up unevenly (tongues a few metres apart, different every wave) and
+// little waves wash in between, so the edge is never one straight or repeating line. Worked out with the shader's own
+// noise (a mirror of sf_h / sf_n / surfR), along 60 m of beach.
+{
+  const fr = (x) => x - Math.floor(x);
+  const sfh = (x, y) => { let px = fr(x * 234.34), py = fr(y * 435.345); const d = px * (px + 34.23) + py * (py + 34.23); px += d; py += d; return fr(px * py); };
+  const sfn = (x, y) => { const ix = Math.floor(x), iy = Math.floor(y); let fx = x - ix, fy = y - iy; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); return (sfh(ix, iy) * (1 - fx) + sfh(ix + 1, iy) * fx) * (1 - fy) + (sfh(ix, iy + 1) * (1 - fx) + sfh(ix + 1, iy + 1) * fx) * fy; };
+  const reach = (k, x, z) => { const lobes = (sfn(x * .085 + k * 3.1, z * .085 - k * 2.3) - .5) * .95 + (sfn(x * .24 - k * 5.7, z * .24 + k * 4.1) - .5) * .45 + (sfn(x * .62 + k * 7.3, z * .62 - k * 3.7) - .5) * .16; return Math.max(.06, (.24 + .28 * sfn(x * .025 + k * 1.7, z * .025 - k * .9)) * (1 + lobes)); };
+  const line = (k) => { const r = []; for (let x = 0; x <= 60; x += 0.5) r.push(reach(k, x, 0)); return r; };
+  const a = line(10), b = line(11);
+  const mean = (v) => v.reduce((s, x) => s + x, 0) / v.length, sd = (v) => Math.sqrt(mean(v.map((x) => (x - mean(v)) ** 2)));
+  // up a 1-in-14 beach, a reach of r m above the sea is r × 14 m up the sand
+  const tongues = sd(a.map((r) => r * 14)), differ = mean(a.map((r, i) => Math.abs(r - b[i]) * 14));
+  let turns = 0; for (let i = 2; i < a.length; i++) if ((a[i] - a[i - 1]) * (a[i - 1] - a[i - 2]) < 0) turns++;
+  ok('each wave runs up unevenly: tongues of water and short falls along the beach (a metre or more either way)', tongues > 0.8 && turns >= 8, `(spread ${tongues.toFixed(2)} m, ${turns} turns in 60 m)`);
+  ok('and every wave differently (the edge is never the same line twice)', differ > 0.8, `(${differ.toFixed(2)} m apart on average)`);
+  ok('little waves wash in between the big ones, so the edge keeps moving', SURF_GLSL.includes('float surfR2(float k, vec2 p)') && SURF_GLSL.includes('float surfCycle2(vec2 p)') && terr.includes('surfR2(k2, p) * runUp(c2 - k2)'));
+}
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

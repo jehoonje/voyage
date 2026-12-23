@@ -13,6 +13,7 @@
 export const SURF_T = 9; // s between waves at the shore
 export const UP = 0.28; // of each cycle: the uprush (then the slower backwash)
 export const SURF_FAR = [80, 105]; // m from the eye: the surf fades out here (the fine depth map, ocean.js, reaches ~110 m)
+export const SURF_T2 = 4.3; // s between the little waves that wash in between the big ones
 export const SURF_HOLD = 3; // s the sand stays soaked after the water leaves, while the foam left on it melts; then it dries
 export const DRY_S = 13; // s: how fast wet sand dries back (the time it takes to lose two thirds of its darkness)
 
@@ -69,13 +70,21 @@ float froth(vec2 p, float amount){
   float f = max(lace, bub) * body * (.3 + .7 * amount) + big.b * amount * amount * .65;
   return clamp(f * smoothstep(0., .3, amount), 0., 1.);
 }
-// which wave it is at p, in cycles: the fronts reach the shore a little earlier or later along it, bending slowly
-float surfCycle(vec2 p){ return uSurfT / ${SURF_T}. + sf_n(p * .011) * 2.4 + sf_n(p * .0031 + 7.) * 3.; }
-// how far up the beach wave k runs (m above the sea's level): sets, with a bigger one every few
+// which wave it is at p, in cycles: the fronts reach the shore a little earlier or later along it, bending slowly,
+// and wobbling a little over a few metres, so a wave's edge comes up the sand ragged rather than as one straight line
+float surfCycle(vec2 p){ return uSurfT / ${SURF_T}. + sf_n(p * .011) * 2.4 + sf_n(p * .0031 + 7.) * 3. + (sf_n(p * .06 + 3.) - .5) * .22 + (sf_n(p * .21 - 8.) - .5) * .07; }
+// how far up the beach wave k runs (m above the sea's level): sets, with a bigger one every few; and along the beach
+// each wave runs up unevenly, in its own way — long tongues of water here, falling short there, a few metres apart,
+// different every wave — so the water's edge is never the same line twice
 float surfR(float k, vec2 p){
   float big = smoothstep(.62, 1., sin(k * 2.1 + 1.) * .5 + .5);
-  return (.24 + .28 * sf_n(p * .025 + vec2(k * 1.7, -k * .9)) + .32 * big) * uSurfA;
+  float lobes = (sf_n(p * .085 + vec2(k * 3.1, -k * 2.3)) - .5) * .95 + (sf_n(p * .24 + vec2(-k * 5.7, k * 4.1)) - .5) * .45 + (sf_n(p * .62 + vec2(k * 7.3, -k * 3.7)) - .5) * .16;
+  return max(.06, (.24 + .28 * sf_n(p * .025 + vec2(k * 1.7, -k * .9)) + .32 * big) * (1. + lobes)) * uSurfA;
 }
+// the little waves between the big ones: a smaller swash on its own beat, running up a short way, so the edge of the
+// water is always moving a little even between the waves
+float surfR2(float k, vec2 p){ return (.07 + .1 * sf_n(p * .11 + vec2(k * 2.9, k * 1.3))) * uSurfA; }
+float surfCycle2(vec2 p){ return uSurfT / ${SURF_T2.toFixed(2)} + sf_n(p * .018 + 11.) * 3.1 + (sf_n(p * .07 - 5.) - .5) * .2; }
 // the sheet's height through a cycle (0..1): a quick rush up, then the slower slide back
 float runUp(float ph){ return ph < ${UP} ? 1. - pow(1. - ph / ${UP}, 2.) : 1. - pow((ph - ${UP}) / ${(1 - UP).toFixed(2)}, 1.4); }
 // The wave in the shallows at p, depth d (m), t s from the shore (seaMap.js travelTime: so the crests always run in

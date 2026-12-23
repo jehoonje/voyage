@@ -203,6 +203,8 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
   if (shore > .01 && vWP.y > -.6 && vWP.y < 2.4) {
     float cyc = surfCycle(p), k = floor(cyc), ph = cyc - k, base = -.04;
     float film = base + surfR(k, p) * runUp(ph) - vWP.y; // the sheet's depth over the sand now
+    float phE = ph; // (the phase of whichever sheet is here: the big wave's, or a little one's running up under it)
+    { float c2 = surfCycle2(p), k2 = floor(c2), f2 = base + surfR2(k2, p) * runUp(c2 - k2) - vWP.y; if (f2 > film) { film = f2; phE = c2 - k2; } }
     float wetS = 1. - smoothstep(-.02, .1, vWP.y); // (right at the water the sand is always wet)
     float residue = 0., glassy = 0.;
     for (int j = 0; j < 5; j++) { // the last few waves: whether each has reached this sand yet, when it left, and since
@@ -239,9 +241,9 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.62, .82, .82) + vec3(.02, .06, .07), fd * .55); // (seen through the thin water)
       tPud = max(tPud, fd * .9); // (the sheet mirrors the sky)
       // foam: a white lace at the edge as it runs up, bubbles left behind it thinning as it draws back
-      float edgeF = (1. - smoothstep(0., .07 + .05 * uSurfA, film)) * (1. - smoothstep(.3, .62, ph));
-      float spread = (1. - smoothstep(.15, .95, ph)) * smoothstep(0., .12, film) * (1. - smoothstep(.1, .5, film)) * .35; // (the froth it carries, thinning out, most near its edge)
-      float foam = froth(p + vec2(ph * 1.5, -ph), clamp(edgeF + spread, 0., 1.)) * shore * sub;
+      float edgeF = (1. - smoothstep(0., .07 + .05 * uSurfA, film)) * (1. - smoothstep(.3, .62, phE));
+      float spread = (1. - smoothstep(.15, .95, phE)) * smoothstep(0., .12, film) * (1. - smoothstep(.1, .5, film)) * .35; // (the froth it carries, thinning out, most near its edge)
+      float foam = froth(p + vec2(phE * 1.5, -phE), clamp(edgeF + spread, 0., 1.)) * shore * sub;
       // (thin foam: the water's own colour made milky; thick: white)
       vec3 foamC = mix(diffuseColor.rgb * 1.3 + vec3(.1, .16, .17), vec3(.93, .96, .95), smoothstep(.4, .9, foam));
       diffuseColor.rgb = mix(diffuseColor.rgb, foamC, foam * .85);
