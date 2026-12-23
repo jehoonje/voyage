@@ -285,18 +285,19 @@ function creased(g, angle) {
   g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
 }
 
-function faceted(parts, { jitter = 0, shade = [0.6, 1.12], moss = 0, seed: sd = 1, broken = false } = {}) {
+function faceted(parts, { jitter = 0, shade = [0.6, 1.12], moss = 0, seed: sd = 1, broken = false, crease = broken ? 0.85 : 0 } = {}) {
   let g = mergeGeometries(parts.map(prep));
   const p = g.attributes.position, n = p.count;
   let y0 = Infinity, y1 = -Infinity;
   for (let i = 0; i < n; i++) { const y = p.getY(i); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   if (jitter) {
     for (let i = 0; i < n; i++) {
-      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), q = broken ? 2000 : 40, kx = Math.round(x * q), ky = Math.round(y * q), kz = Math.round(z * q); // (a broken stone keys its corners finely: two copies of one corner never land on either side of a step and split apart into a crack)
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), q = crease ? 2000 : 40, kx = Math.round(x * q), ky = Math.round(y * q), kz = Math.round(z * q); // (a broken stone keys its corners finely: two copies of one corner never land on either side of a step and split apart into a crack)
       p.setXYZ(i, x + (hash3(kx, ky, kz + sd) - 0.5) * 2 * jitter, y + (hash3(ky, kz, kx + sd) - 0.5) * 1.4 * jitter, z + (hash3(kz, kx, ky + sd) - 0.5) * 2 * jitter);
     }
   }
-  if (broken) { breakStone(g, sd); creased(g, 0.85); } // (smooth over the weathered faces, a sharp edge where two meet at 50° or more)
+  if (broken) breakStone(g, sd);
+  if (crease) creased(g, crease); // (smooth over the faces that meet gently, a sharp edge where two meet at more than crease (0.85: 50°))
   else g.computeVertexNormals();
   const nrm = g.attributes.normal, col = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
@@ -519,7 +520,7 @@ export function buildModels() {
     const tip = new THREE.SphereGeometry(r * 1.02, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).translate(x1 + side * 0.04 * sc, top, 0);
     return [new THREE.TubeGeometry(path, 14, r, 8, false), tip];
   };
-  M.cactus = faceted([saguaro, ...arm(1, 1.45, 1), ...arm(-1, 1.95, 0.8)], { shade: [0.72, 1.08] });
+  M.cactus = faceted([saguaro, ...arm(1, 1.45, 1), ...arm(-1, 1.95, 0.8)], { shade: [0.72, 1.08], crease: 0.9 }); // (smooth round stems: the pleats are drawn by its material)
   M.rock = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.55, 1.08], moss: 0.85, seed: 6, broken: true });
   M.boulder = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.6, 1.08], seed: 9, broken: true }); // bare (desert, snow)
 

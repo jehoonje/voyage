@@ -69,7 +69,7 @@ const { DEW_HEAD } = await import('../src/dew.js');
 // willow's leaves (flutter, hang, rim), as instanced meshes
 const { vegPatch } = await import('../src/vegPatch.js');
 const veg = (opts, defs = '') => { const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader }; vegPatch(sh, opts); return [DEFS + defs + '#define USE_INSTANCING\nin mat4 instanceMatrix;\nin vec3 color;\n' + sh.vertexShader, DEFS + defs + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + sh.fragmentShader]; };
-const VEG = { 'veg-rock': veg({ stone: true }), 'veg-cactus': veg({ rim: true }), 'veg-willow': veg({ flutter: true, hang: true, rim: true }), 'veg-plain': veg({}), 'veg-bark': veg({ bark: 1 }, '#define USE_MAP\n#define USE_BUMPMAP\n#define MAP_UV uv\n#define BUMPMAP_UV uv\n') };
+const VEG = { 'veg-rock': veg({ stone: true }), 'veg-cactus': veg({ rim: true, ribs: 14 }), 'veg-willow': veg({ flutter: true, hang: true, rim: true }), 'veg-plain': veg({}), 'veg-bark': veg({ bark: 1 }, '#define USE_MAP\n#define USE_BUMPMAP\n#define MAP_UV uv\n#define BUMPMAP_UV uv\n') };
 // dressed and mined stone (stoneDetail.js stonePatch): the ruins' blocks, the mines' rock
 const { stonePatch } = await import('../src/stoneDetail.js');
 const stoneMat = (defs) => { const m = stonePatch(new THREE.MeshLambertMaterial(), { lichen: 1, streak: .5 }); const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader }; m.onBeforeCompile(sh); return [DEFS + defs + 'in vec3 color;\n' + sh.vertexShader, DEFS + defs + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + sh.fragmentShader]; };
