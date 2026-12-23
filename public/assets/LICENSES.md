@@ -261,3 +261,6 @@ Nothing was copied; these are the published methods the shaders follow.
   1941). The light shafts: **screen-space volumetric light scattering**, after Kenny Mitchell, "Volumetric Light
   Scattering as a Post-Process", *GPU Gems 3*, ch. 13 (NVIDIA, 2007; freely published). The blur's weights are a
   plain Gaussian, linearly sampled. Written for this game; no code taken.
+
+## Sea foam pattern (our own)
+- `textures/sea/foam.png`: drawn by `tools/foam-texture.py` for this game (a tileable froth of bubble walls, small bubbles and thick patches). No outside source.

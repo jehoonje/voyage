@@ -211,7 +211,10 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
         if (tIn >= arrive) { // (sand only gets wet once the water has reached it)
           float since = (tIn - (${UP} + ${(1 - UP).toFixed(2)} * pow(1. - qq, 1. / 1.4))) * ${SURF_T}.; // (...and leaves on its way back: s since)
           // it stays soaked and glassy while the foam it left behind melts away, and only then starts to dry
-          wetS = max(wetS, since < ${SURF_HOLD}. ? 1. : exp(-(since - ${SURF_HOLD}.) / ${DRY_S}.));
+          // (the top of the run-up is only a skin of water: it darkens the sand less, fading out unevenly, so the wet
+          // sand has no hard line round it)
+          float skin = 1. - smoothstep(.45, 1., qq + (texture2D(tFoam, p * .09).b - .5) * .3) * .85;
+          wetS = max(wetS, (since < ${SURF_HOLD}. ? 1. : exp(-(since - ${SURF_HOLD}.) / ${DRY_S}.)) * skin);
           if (since > 0.) { residue = max(residue, 1. - smoothstep(0., ${SURF_HOLD}. + 1., since)); glassy = max(glassy, 1. - smoothstep(0., ${SURF_HOLD}. + 2., since)); }
         }
       }
@@ -221,7 +224,7 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
     tWet = max(tWet, wetS * .85);
     tPud = max(tPud, glassy * .55 * shore); // (just left: a glassy film that mirrors the sky)
     // the foam the backwash left: lace and bubbles lying on the wet sand, melting away before it starts to dry
-    float left = residue * smoothstep(.52, .8, sf_n(p * 3.4) * .7 + sf_n(p * 10.) * .3) * shore;
+    float left = froth(p * 1.3, residue * .8) * shore;
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * 1.3 + vec3(.1, .13, .13), vec3(.9, .93, .92), left), left * .7);
     if (film > 0.) {
       float fd = smoothstep(0., .22, film) * shore;
@@ -229,8 +232,8 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
       tPud = max(tPud, fd * .9); // (the sheet mirrors the sky)
       // foam: a white lace at the edge as it runs up, bubbles left behind it thinning as it draws back
       float edgeF = (1. - smoothstep(0., .07 + .05 * uSurfA, film)) * (1. - smoothstep(.3, .62, ph));
-      float bub = smoothstep(.5, .78, sf_n(p * 3.6 + vec2(ph * 2.3, -ph * 1.7)) + sf_n(p * 11.) * .25) * (1. - smoothstep(.15, .95, ph)) * smoothstep(0., .05, film);
-      float foam = clamp(edgeF * (.6 + .4 * sf_n(p * 6.)) + bub * .6, 0., 1.) * shore;
+      float spread = (1. - smoothstep(.15, .95, ph)) * smoothstep(0., .05, film) * .55; // (the froth it carries, thinning out)
+      float foam = froth(p + vec2(ph * 1.5, -ph), clamp(edgeF + spread, 0., 1.)) * shore;
       // (thin foam: the water's own colour made milky; thick: white)
       vec3 foamC = mix(diffuseColor.rgb * 1.3 + vec3(.1, .16, .17), vec3(.93, .96, .95), smoothstep(.4, .9, foam));
       diffuseColor.rgb = mix(diffuseColor.rgb, foamC, foam * .85);
@@ -288,7 +291,7 @@ export function createTerrainMaterial() {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const cliff = cliffTextures();
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow, uUnder: ATMOS.under, uRain: ATMOS.rain, uGlow: ATMOS.glow, uDew: ATMOS.dew, uFrost: ATMOS.frost, uSurfT: ATMOS.surfT, uSurfA: ATMOS.surfA, tSea: ATMOS.seaDepth, uSea: ATMOS.seaDepthAt, uSkyTop: ATMOS.skyTop, uSkyHor: ATMOS.skyHor, uSunDir: ATMOS.sunDir, uSunCol: ATMOS.sunCol, ...cloudUniforms(ATMOS), uCliff: { value: cliff.map }, uCliffN: { value: cliff.nrm } });
+    Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow, uUnder: ATMOS.under, uRain: ATMOS.rain, uGlow: ATMOS.glow, uDew: ATMOS.dew, uFrost: ATMOS.frost, uSurfT: ATMOS.surfT, uSurfA: ATMOS.surfA, tSea: ATMOS.seaDepth, uSea: ATMOS.seaDepthAt, tFoam: ATMOS.foamTex, uSkyTop: ATMOS.skyTop, uSkyHor: ATMOS.skyHor, uSunDir: ATMOS.sunDir, uSunCol: ATMOS.sunCol, ...cloudUniforms(ATMOS), uCliff: { value: cliff.map }, uCliffN: { value: cliff.nrm } });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aW; attribute float aD; attribute float aC; varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = transformed; vNy = objectNormal.y; vWN = objectNormal; vC = aC; vDist = -mvPosition.z; vW = aW; vD = max(aD, 0.); vBog = smoothstep(0., .35, -aD);');

@@ -61,8 +61,61 @@ export function* coarseJob(x0, z0, span, n) {
   return { open, shore, depth };
 }
 
+/** How long (s) a wave takes from each texel of the sea to reach the shore, over the fine depth map d (n × n, cell m a
+ *  texel): the shallow-water speed √(g·depth), the quickest way in (Dijkstra over the 8 neighbours from every bit of
+ *  beach), then smoothed. The waves' crests are the lines where this is the same, so they always run in toward the
+ *  shore and bend round with it: worked out from the depth alone, a flat sandbar would rise and fall all at once and
+ *  the ground sloping back up behind it would send the waves out to sea, each patch a layer with a line round it.
+ *  Sea no beach in reach of: the old guess from its own depth. Land: 0. */
+export function travelTime(d, n, cell) {
+  const N = n * n, tau = new Float32Array(N).fill(Infinity), sea = (q) => d[q] > 0;
+  const speed = (q) => Math.sqrt(9.8 * Math.max(0.3, d[q]));
+  // a binary heap of [time, texel]
+  const hk = new Float64Array(N * 8 + 8), hv = new Int32Array(N * 8 + 8); let hn = 0;
+  const push = (k, v) => { let i = hn++; while (i > 0) { const p = (i - 1) >> 1; if (hk[p] <= k) break; hk[i] = hk[p]; hv[i] = hv[p]; i = p; } hk[i] = k; hv[i] = v; };
+  const pop = () => { const v = hv[0], k = hk[--hn], w = hv[hn]; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= hn) break; if (c + 1 < hn && hk[c + 1] < hk[c]) c++; if (hk[c] >= k) break; hk[i] = hk[c]; hv[i] = hv[c]; i = c; } hk[i] = k; hv[i] = w; return v; };
+  for (let q = 0; q < N; q++) if (d[q] > -1.99 && d[q] <= 0) {
+    // (beach next to the sea: where the waves end)
+    const i = q % n, j = (q / n) | 0;
+    if ((i > 0 && sea(q - 1)) || (i < n - 1 && sea(q + 1)) || (j > 0 && sea(q - n)) || (j < n - 1 && sea(q + n))) { tau[q] = 0; push(0, q); }
+  }
+  const NB = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
+  const done = new Uint8Array(N);
+  while (hn > 0) {
+    const q = pop();
+    if (done[q]) continue;
+    done[q] = 1;
+    const i = q % n, j = (q / n) | 0, vq = speed(q);
+    for (const [di, dj, l] of NB) {
+      const a = i + di, b = j + dj;
+      if (a < 0 || b < 0 || a >= n || b >= n) continue;
+      const r = b * n + a;
+      if (!sea(r) || done[r]) continue;
+      const t = tau[q] + l * cell * 2 / (vq + speed(r));
+      if (t < tau[r]) { tau[r] = t; push(t, r); }
+    }
+  }
+  for (let q = 0; q < N; q++) if (!Number.isFinite(tau[q])) tau[q] = sea(q) ? 1.7 * Math.sqrt(d[q]) : 0;
+  // smoothed (two passes of a 3 × 3 average over the sea), so the eight directions' facets don't show in the crests
+  const t2 = new Float32Array(N);
+  for (let pass = 0; pass < 2; pass++) {
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const q = j * n + i;
+      if (!sea(q)) { t2[q] = tau[q]; continue; }
+      let s = 0, w = 0;
+      for (let b = Math.max(0, j - 1); b <= Math.min(n - 1, j + 1); b++) for (let a = Math.max(0, i - 1); a <= Math.min(n - 1, i + 1); a++) {
+        const r = b * n + a;
+        if (sea(r) || tau[r] === 0) { s += tau[r]; w++; }
+      }
+      t2[q] = s / w;
+    }
+    tau.set(t2);
+  }
+  return tau;
+}
+
 /** The fine depth map (n × n over span m from x0, z0) against the coarse mask c ({ x0, z0, span, n, shore }), a row at
- *  a time: a Float32Array of depths (m; the beach below 0, −2 elsewhere) */
+ *  a time: { depth (m; the beach below 0, −2 elsewhere), tau (s for a wave from there to the shore: travelTime) } */
 export function* fineJob(x0, z0, span, n, c) {
   const out = new Float32Array(n * n), cell = span / n;
   const shore = (x, z) => {
@@ -73,7 +126,7 @@ export function* fineJob(x0, z0, span, n, c) {
     for (let i = 0; i < n; i++) out[j * n + i] = fineDepth(x0 + (i + 0.5) * cell, z0 + (j + 0.5) * cell, shore);
     yield j;
   }
-  return out;
+  return { depth: out, tau: travelTime(out, n, cell) };
 }
 
 /** run a job to its end (the worker does this) */

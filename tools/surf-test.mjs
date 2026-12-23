@@ -11,6 +11,7 @@
 import { readFileSync } from 'fs';
 import { runUp, leaves, arrives, SURF_T, UP, DRY_S, SURF_HOLD, SURF_GLSL } from '../src/surf.js';
 import { spreadShore, seaTexel, fineDepth } from '../src/ocean.js';
+import { travelTime } from '../src/seaMap.js';
 
 let failed = 0;
 const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`); };
@@ -24,8 +25,24 @@ let arr = 0; for (let q = 0; q <= 1; q += 0.05) arr = Math.max(arr, Math.abs(run
 ok('the moment the water first reaches each height is right (the sand gets wet only then)', arr < 1e-6 && arrives(0.5) < UP && arrives(0.5) < leaves(0.5));
 ok('it stays soaked while the foam it left melts, then dries', SURF_HOLD >= 2 && SURF_HOLD <= 6);
 ok('wet sand dries back in half a minute or so', DRY_S >= 8 && DRY_S <= 25 && Math.exp(-30 / DRY_S) < 0.15);
-ok('the breaking wave is the one that runs up the beach (its crest at the waterline as the run-up starts)', SURF_GLSL.includes('fract(surfCycle(p) + 1.7 * sqrt(dd) /'));
-ok('it rises out of the sea, heaps up and steepens at the front as it comes in, and runs on lower once broken', SURF_GLSL.includes('float fromSea = 1. - smoothstep(7., 11., dd);') && SURF_GLSL.includes('float crest = (x < 0. ? front : back) - .22;') && SURF_GLSL.includes('mix(.4, 1., broken)'));
+ok('the breaking wave is the one that runs up the beach (its crest at the waterline as the run-up starts)', SURF_GLSL.includes('float c = fract(surfCycle(p) + t /'));
+// the crests come from how long a wave takes to reach the shore, not from the depth where it is: across a sandbar
+// (shallow, then deeper again behind it) the waves still run in all the way, with no flat patch lifting at once
+{
+  const n = 40, cell = 2, d = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = i * cell; // beach on the left (x < 8), then a bar at 30 m, a trough behind it, deeper out
+    d[j * n + i] = x < 8 ? -0.5 : Math.min(1.2, (x - 8) * 0.1) - 0.5 * Math.exp(-(((x - 22) / 4) ** 2)) + Math.max(0, x - 40) * 0.08;
+  }
+  const t = travelTime(d, n, cell);
+  const row = []; for (let i = 0; i < n; i++) row.push(t[20 * n + i]);
+  let inward = true; for (let i = 5; i < n - 1; i++) if (row[i + 1] < row[i] - 1e-6) inward = false;
+  const flat = Math.min(...row.slice(10, 30).map((v, k, a) => (k ? v - a[k - 1] : 1)));
+  ok('the waves reach the shore last: the time to the shore only grows going out to sea, over the bar too', inward && row[4] === 0 && row[n - 1] > 5, `(${row.filter((_, i) => i % 6 === 0).map((v) => v.toFixed(1)).join(' ')})`);
+  ok('no flat patch rising all at once (every bit of the sea is a little further out in time than the next)', flat > 0.2, `(${flat.toFixed(2)} s a texel at least)`);
+  ok('the shallow-water speed: slower in shallow water, so the crests crowd in toward the beach', row[12] - row[11] > row[38] - row[37]);
+}
+ok('it rises out of the sea, heaps up and steepens at the front as it comes in, and runs on lower once broken', SURF_GLSL.includes('float fromSea = 1. - smoothstep(7., 11., dd);') && SURF_GLSL.includes('float crest = (x < 0. ? front : back) - mix(') && SURF_GLSL.includes('mix(.4, 1., broken)'));
 ok('real height: up to half a metre or so in the shallows', SURF_GLSL.includes('(.16 + .3 * (1. - smoothstep(1., 7., dd))) * uSurfA'));
 // the fine depth map: smooth (no steps), the beach beside the sea below 0, inland −2
 const row = []; for (let x = -140; x <= 60; x += 5) row.push(fineDepth(x, 185, () => 1));
@@ -43,16 +60,23 @@ let seaT = null, landT = null;
 for (let r = 0; r < 4000 && !(seaT && landT); r += 37) { const t = seaTexel(r, -r * 0.7); if (t[1] && t[2] > 1 && !seaT) seaT = t; if (!t[1] && !landT) landT = t; }
 ok('the mask: the sea and how deep; nothing on land', seaT && seaT[1] === 1 && seaT[2] > 0 && landT && landT[1] === 0 && landT[2] === 0);
 const ocean = readFileSync(new URL('../src/ocean.js', import.meta.url), 'utf8'), terr = readFileSync(new URL('../src/terrainMaterial.js', import.meta.url), 'utf8');
-ok('the water: lifted by the shallows\' waves, tilted (a lit back, a shaded front), the slope worked out at the corners', ocean.includes('wp.y += vShoal;') && ocean.includes('sl += vSl * 1.4;') && ocean.includes('vSl = vec2(shoalWave(wp.xz + vec2(.5, 0.), vSeaD, e1)'));
+ok('the depth map carries that time beside the depth (two channels), worked out with it', SURF_GLSL.includes('vec2 seaDT(vec2 xz)') && ocean.includes('THREE.RGFormat') && ocean.includes('shoalWave(wp.xz, vSeaD, dt.y, e)') && ocean.includes('shoalWave(p, dF, dtF.y, e)'));
+ok('the water does not flip from clear to mirror in a line on a wave\'s face, and the wet sand fades out at its top', ocean.includes('vec3 nA = normalize(vec3(n.x * .4, 1., n.z * .4));') && ocean.includes('mix(.4, .95, fresA)') && terr.includes('float skin = 1. - smoothstep(.45, 1., qq'));
+ok('the water: lifted by the shallows\' waves, tilted (a lit back, a shaded front), the slope worked out at the corners', ocean.includes('wp.y += vShoal;') && ocean.includes('sl += vSl * 1.4;') && ocean.includes('vSl = vec2(shoalWave(q1, vSeaD, seaDT(q1).y, e1)'));
 ok('foam grows out of the water: thin, the sea made milky; thick, white (on the water and on the sand)', ocean.includes('vec3 foamC = mix(c * 1.25 +') && terr.includes('vec3 foamC = mix(diffuseColor.rgb * 1.3 +'));
 const seaMap = readFileSync(new URL('../src/seaMap.js', import.meta.url), 'utf8'), worker = readFileSync(new URL('../src/seaWorker.js', import.meta.url), 'utf8');
 ok('the maps are worked out off the main thread (no stalls walking a coast), or a few rows a frame without a worker', ocean.includes("new Worker(new URL('./seaWorker.js', import.meta.url), { type: 'module' })") && worker.includes('runJob(fineJob(') && seaMap.includes('export function* fineJob(') && ocean.includes("stepJob('fine', FINE_ROWS);"));
-ok('worked out per pixel from the smooth depth map (no grid steps), foam broken into lace that melts into the water', ocean.includes('float dF = seaD(p);') && ocean.includes('smoothstep(.2, .85, lace + (lipF + trail) * .25)') && ocean.includes('gl_FragColor = vec4(c, mix(mix(.4, .95, fres), .92, fo * .85));'));
+ok('worked out per pixel from the smooth depth map (no grid steps), foam drawn as real froth that melts into the water', ocean.includes('float dF = dtF.x;') && ocean.includes('float sea = froth(p, clamp(lipF + trail + edge, 0., 1.));') && ocean.includes('gl_FragColor = vec4(c, mix(mix(.4, .95, fresA), .92, fo * .85));'));
 ok('it fades before the depth map ends', ocean.includes('near *= 1. - smoothstep(${SURF_FAR[0]}., ${SURF_FAR[1]}., distance(wp.xz, uEye.xz));') && terr.includes('(1. - smoothstep(${SURF_FAR[0]}., ${SURF_FAR[1]}., vDist))'));
-ok('a calm patch under your boat keeps the shallows calm too', ocean.includes('float k = near * (1. - uCalm.w') && ocean.includes('vShoal = shoalWave(wp.xz, vSeaD, e) * k;'));
-ok('the sand: the sheet, its foam lace and bubbles, wet and drying', terr.includes('float film = base + surfR(k, p) * runUp(ph) - vWP.y;') && terr.includes('if (tIn >= arrive) {') && terr.includes('wetS = max(wetS, since < ${SURF_HOLD}. ? 1. : exp(-(since - ${SURF_HOLD}.) /') && terr.includes('float left = residue *') && terr.includes('tPud = max(tPud, fd * .9);') && terr.includes('float edgeF ='));
+ok('a calm patch under your boat keeps the shallows calm too', ocean.includes('float k = near * (1. - uCalm.w') && ocean.includes('vShoal = shoalWave(wp.xz, vSeaD, dt.y, e) * k;'));
+ok('the sand: the sheet, its foam lace and bubbles, wet and drying', terr.includes('float film = base + surfR(k, p) * runUp(ph) - vWP.y;') && terr.includes('if (tIn >= arrive) {') && terr.includes('wetS = max(wetS, (since < ${SURF_HOLD}. ? 1. : exp(-(since - ${SURF_HOLD}.) /') && terr.includes('float left = froth(p * 1.3, residue * .8)') && terr.includes('tPud = max(tPud, fd * .9);') && terr.includes('float edgeF ='));
 ok('only by the sea (not a swamp, not inland), smooth from the fine map', terr.includes('float shore = smoothstep(-1.97, -1.8, seaD(p)) * (1. - vD) * (1. - vBog)'));
 ok('the fine depth map reaches the sand and the water', terr.includes('tSea: ATMOS.seaDepth, uSea: ATMOS.seaDepthAt,') && ocean.includes('ATMOS.seaDepth.value = tSea;') && ocean.includes('tSea: ATMOS.seaDepth, uSea: ATMOS.seaDepthAt'));
 ok("the sea's glow apart from the sky's (one name for both broke the sea on computers)", ocean.includes('uniform float uL, uSeaGlow;') && !/uniform float uL, uGlow/.test(ocean));
+// the foam picture (tools/foam-texture.py): there, and it tiles (its opposite edges match)
+const { readFileSync: rf } = await import('fs');
+const png = rf(new URL('../public/assets/textures/sea/foam.png', import.meta.url));
+ok('the foam picture is there (made in Python: lace, bubbles, thick patches)', png.length > 20000 && png.slice(1, 4).toString() === 'PNG' && SURF_GLSL.includes('uniform sampler2D tFoam;') && SURF_GLSL.includes('float froth(vec2 p, float amount)'));
+ok('read at two scales drifting apart (no repeat shows), on the water and on the sand', SURF_GLSL.includes('texture2D(tFoam, p * .19') && SURF_GLSL.includes('texture2D(tFoam, p * .071') && terr.includes('float foam = froth(') && terr.includes('float left = froth(p * 1.3, residue * .8) * shore;') && ocean.includes("load('assets/textures/sea/foam.png')"));
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

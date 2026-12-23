@@ -153,16 +153,17 @@ void main(){
   // the waves in the shallows (surf.js): crests heaping up as they come in and breaking, then the bore running on to
   // the beach, where the same wave runs up the sand (terrainMaterial.js)
   float near = 1. - smoothstep(${FADE[0]}., ${FADE[1]}., distance(wp.xz, uEye.xz));
-  vSeaD = seaD(wp.xz); vShoal = 0.; vSurfE = .5; vSl = vec2(0.);
+  vec2 dt = seaDT(wp.xz); vSeaD = dt.x; vShoal = 0.; vSurfE = .5; vSl = vec2(0.);
   near *= 1. - smoothstep(${SURF_FAR[0]}., ${SURF_FAR[1]}., distance(wp.xz, uEye.xz)); // (the fine depth map reaches only so far)
   if (vSeaD > -1.5 && vSeaD < 11. && near > 0.) {
     float e;
     float k = near * (1. - uCalm.w * (1. - smoothstep(uCalm.z * .5, uCalm.z, distance(wp.xz, uCalm.xy))));
-    vShoal = shoalWave(wp.xz, vSeaD, e) * k;
+    vShoal = shoalWave(wp.xz, vSeaD, dt.y, e) * k;
     vSurfE = e;
     // its slope, worked out here at the corners (cheaper than per pixel; the crests are metres across)
     float e1, e2;
-    vSl = vec2(shoalWave(wp.xz + vec2(.5, 0.), vSeaD, e1), shoalWave(wp.xz + vec2(0., .5), vSeaD, e2)) * k - vShoal;
+    vec2 q1 = wp.xz + vec2(.5, 0.), q2 = wp.xz + vec2(0., .5);
+    vSl = vec2(shoalWave(q1, vSeaD, seaDT(q1).y, e1), shoalWave(q2, vSeaD, seaDT(q2).y, e2)) * k - vShoal;
     vSl /= .5;
     wp.y += vShoal;
   }
@@ -231,22 +232,21 @@ export function patchWater(fs) {
   return fs.replace('varying vec3 vWorld;', 'varying vec3 vWorld;\n' + FRAG_HEAD)
         .replace('vec3 n = normalize(vec3(g.x * .07, 1., g.y * .07));', `${UNDERSIDE}
   vec2 sl = waveSlope(p) * vAmp;
-  float dF = seaD(p); // (worked out here, not carried from the corners: smooth, with no grid in it)
+  vec2 dtF = seaDT(p); float dF = dtF.x; // (worked out here, not carried from the corners: smooth, with no grid in it)
   sl += vSl * 1.4; // the shallows' crests tilt the surface too: a lit back, a shaded front
   vec3 n = normalize(vec3(g.x * .07 - sl.x * 2.2, 1., g.y * .07 - sl.y * 2.2));`)
         .replace('gl_FragColor = vec4(c, mix(.4, .95, fres));', `float fo = clamp((waveFoam(p) * vAmp - .1) * 6., 0., 1.);
   // whitewater where the shallows' waves break: the crest curling white, a bore of foam behind it thinning out
   if (dF > -1.5 && dF < 11.) {
-    float e; shoalWave(p, dF, e);
+    float e; shoalWave(p, dF, dtF.y, e);
     float x = e > .5 ? e - 1. : e;
     float brk = 1. - smoothstep(.3, 1.3 * uSurfA, dF); // where it breaks
     float lipF = exp(-pow(x * 18., 2.)) * brk; // the crest curling over, white
     float trail = exp(-max(x, 0.) * 11.) * step(0., x) * brk * .75; // the bore of foam behind it, thinning out
     float edge = (1. - smoothstep(0., .4, dF)) * .45; // a little foam always at the waterline
-    // broken up into lace and bubbles, so it melts into the water at its edges, never a cut-out shape
-    float lace = sf_n(p * 1.6 + vec2(x * 3., x * -2.)) * .6 + sf_n(p * 5.1 - x * 2.) * .4;
-    float sea = (lipF + trail + edge) * smoothstep(.2, .85, lace + (lipF + trail) * .25);
-    fo = max(fo, clamp(sea, 0., .9) * smoothstep(-.3, .05, dF) * (1. - smoothstep(${SURF_FAR[0]}., ${SURF_FAR[1]}., distance(p, cameraPosition.xz))));
+    // drawn as real froth (the foam picture: lace, bubbles, thick patches), so it melts into the water at its edges
+    float sea = froth(p, clamp(lipF + trail + edge, 0., 1.));
+    fo = max(fo, sea * .9 * smoothstep(-.3, .05, dF) * (1. - smoothstep(${SURF_FAR[0]}., ${SURF_FAR[1]}., distance(p, cameraPosition.xz))));
   }
   // foam is the sea's own water beaten into bubbles: thin, it is the sea's colour made pale and milky; only where it
   // lies thick does it go white (so it grows out of the water rather than sitting on it)
@@ -254,7 +254,11 @@ export function patchWater(fs) {
   c = mix(c, foamC, fo * .9);
   // by night, where it is stirred, the sea shines blue (glowSea.js): the folding crests, in clumps
   if (uSeaGlow > .01) c += vec3(.1, .62, 1.) * fo * uSeaGlow * (.55 + .45 * sin(p.x * .7 + uTime * 1.3) * sin(p.y * .9 - uTime)) * 1.4;
-  gl_FragColor = vec4(c, mix(mix(.4, .95, fres), .92, fo * .85));`);
+  // how see-through it is: from a gentler normal than the light's, so a wave's tilted face doesn't flip the water
+  // from clear to mirror in a line (the shallows' crests showed as bands with hard edges)
+  vec3 nA = normalize(vec3(n.x * .4, 1., n.z * .4));
+  float fresA = .05 + .95 * pow(1. - max(dot(nA, v), 0.), 4.);
+  gl_FragColor = vec4(c, mix(mix(.4, .95, fresA), .92, fo * .85));`);
 }
 /** the shaders as the water uses them (tools/lens-glsl-check.mjs builds them) */
 export const OCEAN_SHADERS = { vert: OCEAN_VERT, patchWater };
@@ -321,11 +325,19 @@ export function createOcean(env, scene) {
   // the fine depth map for the surf (surf.js seaD): how deep the sea is, ~1.6 m a texel round the eye, smooth when
   // filtered (the coarse mask's 6 m texels showed as steps); the beach beside the sea goes below 0, all else −2
   const FINE_N = 128, FINE_SPAN = 280, FINE_ROWS = 2; // (2.2 m a texel; two rows a frame, ~4 ms on a fast machine)
-  const fineHalf = new Uint16Array(FINE_N * FINE_N).fill(THREE.DataUtils.toHalfFloat(-2));
-  const tSea = new THREE.DataTexture(fineHalf, FINE_N, FINE_N, THREE.RedFormat, THREE.HalfFloatType);
+  // (r: the depth; g: how long a wave takes from there to the shore, s: its crests are where that is the same)
+  const fineHalf = new Uint16Array(FINE_N * FINE_N * 2);
+  for (let q = 0; q < FINE_N * FINE_N; q++) fineHalf[q * 2] = THREE.DataUtils.toHalfFloat(-2);
+  const tSea = new THREE.DataTexture(fineHalf, FINE_N, FINE_N, THREE.RGFormat, THREE.HalfFloatType);
   tSea.magFilter = tSea.minFilter = THREE.LinearFilter; tSea.generateMipmaps = false; tSea.needsUpdate = true;
   const fineAt = { x: 1e9, z: 1e9 };
   ATMOS.seaDepth.value = tSea;
+  // the foam's own pattern (tools/foam-texture.py): data, not colour; wrapping, mipmapped
+  if (typeof document !== 'undefined' && document.createElementNS) { // (not in the tests)
+    const ft = new THREE.TextureLoader().load('assets/textures/sea/foam.png');
+    ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.colorSpace = THREE.NoColorSpace;
+    ATMOS.foamTex.value = ft;
+  }
   // the maps are worked out by a worker (seaMap.js, seaWorker.js), so walking a coast never stalls a frame; where there
   // is no worker, the same jobs run here a few rows a frame
   let worker = null, jobId = 0;
@@ -342,7 +354,7 @@ export function createOcean(env, scene) {
     if (!j || !j.gen) return;
     for (let r = 0; r < rows; r++) {
       const res = j.gen.next();
-      if (res.done) { finish(kind === 'coarse' ? { kind, id: j.id, x0: j.x0, z0: j.z0, ...res.value } : { kind, id: j.id, x0: j.x0, z0: j.z0, depth: res.value }); return; }
+      if (res.done) { finish({ kind, id: j.id, x0: j.x0, z0: j.z0, ...res.value }); return; }
     }
   }
   function finish(m) {
@@ -365,7 +377,7 @@ export function createOcean(env, scene) {
       U.uMask.value.set(maskAt.x, maskAt.z, MASK_SPAN, 0);
       fineAt.x = 1e9; // (the fine map: worked out again against this mask)
     } else {
-      for (let q = 0; q < m.depth.length; q++) fineHalf[q] = THREE.DataUtils.toHalfFloat(m.depth[q]);
+      for (let q = 0; q < m.depth.length; q++) { fineHalf[q * 2] = THREE.DataUtils.toHalfFloat(m.depth[q]); fineHalf[q * 2 + 1] = THREE.DataUtils.toHalfFloat(m.tau[q]); }
       tSea.needsUpdate = true;
       fineAt.x = m.x0; fineAt.z = m.z0;
       ATMOS.seaDepthAt.value.set(fineAt.x, fineAt.z, FINE_SPAN, 0);
@@ -389,7 +401,7 @@ export function createOcean(env, scene) {
     tWave: { value: tWave }, tMask: { value: tMask }, uMask: { value: new THREE.Vector4(1e9, 1e9, MASK_SPAN, 0) },
     uEye: { value: new THREE.Vector3() }, uCalm: { value: new THREE.Vector4(0, 0, 7, 0) }, uL: { value: swell.L }, uAmp: { value: 1 }, uDeep: { value: new THREE.Color(0x0b3a46) },
     uSeaGlow: ATMOS.glow, // (the glowing sea: glowSea.js)
-    uSurfT: ATMOS.surfT, uSurfA: ATMOS.surfA, tSea: ATMOS.seaDepth, uSea: ATMOS.seaDepthAt, // (the surf: surf.js)
+    uSurfT: ATMOS.surfT, uSurfA: ATMOS.surfA, tSea: ATMOS.seaDepth, uSea: ATMOS.seaDepthAt, tFoam: ATMOS.foamTex, // (the surf: surf.js)
   };
 
   // take over the water plane: a dense grid, lifted by the waves, seen from both sides
