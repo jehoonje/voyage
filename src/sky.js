@@ -4,6 +4,7 @@
 import { isKo } from './i18n.js';
 import { AIR } from './airlight.js'; // (first: it patches three's fog and shadows before anything is made with them)
 import * as THREE from 'three';
+import { SHADOW_ONLY } from './layers.js';
 import { sstep, mix } from './noise.js';
 import { RING_GLSL, latitude, sunRound, echoHour } from './heavens.js';
 import { CLOUD_LOOKUP } from './cloudSea.js';
@@ -330,6 +331,7 @@ export function createEnvironment(scene, startTime = 0.3) {
   const SUN_BACK = 300, STEP = Math.cos(THREE.MathUtils.degToRad(1)), FADE = 2.4; // see below
   for (const l of [sun, sun2]) {
     l.castShadow = true;
+    l.shadow.camera.layers.enable(SHADOW_ONLY); // (the figures' lighter shadow-casters: character.js)
     l.shadow.mapSize.set(MAP, MAP);
     Object.assign(l.shadow.camera, { left: -EXT, right: EXT, top: EXT, bottom: -EXT, near: 1, far: SUN_BACK * 2 + 40 });
     l.shadow.camera.updateProjectionMatrix();

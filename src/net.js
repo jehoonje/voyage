@@ -538,7 +538,7 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
         if (!p.char) {
           if (made) continue;
           made = true;
-          p.char = createCharacter(scene); p.char.root.visible = false; p.char.apply(p.look).catch(() => {}); if (p.clip) p.char.play(p.clip);
+          p.char = createCharacter(scene, { cull: true }); p.char.root.visible = false; p.char.apply(p.look).catch(() => {}); if (p.clip) p.char.play(p.clip);
         } else if (p.char.ready && !p.warm && !warming && warm) {
           warming = true;
           p.warm = 'pending'; p.warmAt = now;
