@@ -60,7 +60,7 @@ import { TREASURES } from './treasureList.js';
 import { PAGES } from './saga.js';
 import { compileFor, createModelWarmer, createLightWarmer } from './warm.js';
 import { createPerfHud } from './perfHud.js';
-import { createBench } from './bench.js';
+import { createBench, isPreview } from './bench.js';
 import { createWeather } from './weather.js';
 import { createAmbience } from './ambience.js';
 import { createFish } from './fish.js';
@@ -2239,6 +2239,10 @@ const SOCIAL = new Set(['friends', 'me']);
   document.getElementById('setTerms').addEventListener('click', () => { open(false); terms.hidden = false; document.getElementById('termsClose').focus(); });
   // the feedback box: a letter to the team, thrown as a paper plane
   document.getElementById('setFeedback').addEventListener('click', () => { open(false); feedback.openDesk(); });
+  { // a preview build only: the measurement run (bench.js), one tap from the graphics tab
+    const b = document.getElementById('setBench');
+    if (bench && isPreview()) { b.hidden = false; b.addEventListener('click', () => { open(false); bench.begin(); }); }
+  }
   document.getElementById('termsClose').addEventListener('click', () => { terms.hidden = true; });
   terms.addEventListener('click', (e) => { if (e.target === terms) terms.hidden = true; });
   // the panel's tabs: Settings · Friends · My info (the last one picked comes back next time)

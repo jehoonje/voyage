@@ -88,7 +88,7 @@ export default {
   'New gear': 'NEW GEAR', 'Crampons': '아이젠', 'No more slipping on snowy slopes': '이제 눈 덮인 비탈에서 미끄러지지 않아요',
   'mind if I ride along?': '나도 타도 돼?', 'nice raft': '뗏목 좋다', 'thanks for the ride': '태워줘서 고마워',
   'Settings': '설정', 'Language': '언어', 'Changing it takes you back to the start screen.': '바꾸면 처음 화면으로 돌아가요.',
-  'Interface size': '인터페이스 크기', 'Notice size': '알림 크기', 'On a small screen, make the buttons and panels or the notices smaller.': '화면이 작은 폰이라면 버튼·창이나 알림을 작게 줄여 보세요.', 'Hide the top display': '상단 정보 숨기기', 'Hide centre notices': '중앙 알림 끄기', 'Terms of use': '이용 약관', 'Back to the main screen': '메인으로 나가기',
+  'Interface size': '인터페이스 크기', 'Notice size': '알림 크기', 'On a small screen, make the buttons and panels or the notices smaller.': '화면이 작은 폰이라면 버튼·창이나 알림을 작게 줄여 보세요.', 'Hide the top display': '상단 정보 숨기기', 'Hide centre notices': '중앙 알림 끄기', 'Measure performance': '성능 측정', 'Terms of use': '이용 약관', 'Back to the main screen': '메인으로 나가기',
   'Echo is a free exploration game. Features may change or stop at any time.': 'Echo는 무료 탐험 게임이에요. 기능은 예고 없이 바뀌거나 중단될 수 있어요.',
   'Your name, look and progress are stored so the game can run. Guest progress stays on this device only.': '게임 운영을 위해 닉네임, 외형, 진행 기록을 저장해요. 게스트 기록은 이 기기에만 남아요.',
   'Names and signs other players can see must not be hateful, sexual or harassing. They may be removed and the account blocked.': '다른 사람이 보는 닉네임과 표지판에 혐오·음란·괴롭힘 내용을 쓰면 안 돼요. 삭제되거나 계정이 막힐 수 있어요.',

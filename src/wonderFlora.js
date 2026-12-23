@@ -9,6 +9,7 @@
 // solid for the walker (added to the land's chunks as they come in, like the seasons' trees).
 import * as THREE from 'three';
 import { gltfLoader } from './glb.js';
+import { liteCards, liteTrunk } from './lite.js';
 import { rimLight } from './wind.js';
 import { CHUNK } from './reach.js';
 import { fallsOf, saltOf } from './wonders.js';
@@ -17,6 +18,8 @@ import { FLORA_KINDS, TREE_KINDS, SHADOW_KINDS, planFalls, planSalt, planSwampCe
 import { BLOSSOM } from './blossom.js';
 
 const FILES = { wonder: 'assets/models/wonder-flora.glb', swamp: 'assets/models/swamp-flora.glb', blossom: 'assets/models/blossom-flora.glb' };
+/** the big riverside and swamp trees: a lighter make past this far (m), as the blossom hills' trees have */
+const AUTO_LOD = new Set(['alderA', 'alderB', 'birch', 'cypressA', 'cypressB', 'tupelo']), AUTO_LOD_AT = 80;
 const NEAR_AT = 700; // m from a wonder's middle: fetch and lay out its plants
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const REACH = touch ? 0.75 : 1; // phones draw a little less far
@@ -123,23 +126,41 @@ export function createWonderFlora(scene, world, camera) {
         }
         (parts[name] || (parts[name] = [])).push({ geo, mat: material(o.material, leaf, FLORA_KINDS[name].lit, asPainted, FLORA_KINDS[name].glow, softOf(name)), leaf });
       });
-      for (const kind in parts) {
-        meshes[kind] = parts[kind].map(({ geo, mat, leaf }) => {
-          const im = new THREE.InstancedMesh(geo, mat, capOf(kind));
-          im.name = 'flora_' + kind + (leaf ? '_leaf' : '_bark');
-          im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-          im.count = 0;
-          const tree = SHADOW_KINDS.has(kind);
-          im.castShadow = tree;
-          im.receiveShadow = true;
-          if (tree && leaf) im.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: mat.map, alphaTest: 0.5 });
-          group.add(im);
-          return im;
-        });
+      for (const kind in parts) make(kind, parts[kind]);
+      // the riverside and swamp trees had no lighter make for far off (the blossom hills' have theirs): one made here,
+      // its leaf cards thinned to half and grown, its bark simplified (lite.js), drawn past AUTO_LOD_AT like theirs.
+      // A kind every 400 ms (each takes up to a tenth of a second), till then the whole tree is drawn as before.
+      let wait = 400;
+      for (const kind of Object.keys(parts)) {
+        const K = FLORA_KINDS[kind];
+        if (K.lod || !AUTO_LOD.has(kind)) continue;
+        setTimeout(() => {
+          const far = kind + 'Far';
+          if (!FLORA_KINDS[far]) FLORA_KINDS[far] = { ...K, r: 0, cap: capOf(kind) };
+          make(far, parts[kind].map(({ geo, mat, leaf }) => ({ geo: leaf ? liteCards(geo) : liteTrunk(geo), mat, leaf })));
+          K.lod = far; K.lodAt = AUTO_LOD_AT; lastFill.t = 0;
+        }, wait);
+        wait += 400;
       }
       files[file] = 'ready';
       lastFill.t = 0;
     }, undefined, () => { files[file] = 'idle'; });
+  }
+
+  /** a kind's instanced meshes, one per part (bark, leaves) */
+  function make(kind, list) {
+    meshes[kind] = list.map(({ geo, mat, leaf }) => {
+      const im = new THREE.InstancedMesh(geo, mat, capOf(kind));
+      im.name = 'flora_' + kind + (leaf ? '_leaf' : '_bark');
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      im.count = 0;
+      const tree = SHADOW_KINDS.has(kind);
+      im.castShadow = tree;
+      im.receiveShadow = true;
+      if (tree && leaf) im.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: mat.map, alphaTest: 0.5 });
+      group.add(im);
+      return im;
+    });
   }
 
   /** a wonder laid out after its kinds' meshes were made may need more room in them */

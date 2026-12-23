@@ -17,6 +17,7 @@ useTreeMaterials(TREE_MAT); // models built to stand among the oaks wear the oak
 import { CHOPPABLE, felled, poseTree, treeStretch } from './forestry.js';
 
 import { CHUNK, CHUNK_RADIUS } from './reach.js';
+import { SHADOW_ONLY } from './layers.js';
 export { CHUNK, CHUNK_RADIUS };
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 // phones stream a smaller ring of chunks (dense foliage is expensive)
@@ -69,6 +70,7 @@ const GROUND_INDEX = (() => {
  * a stall each time a row of chunks was dropped behind you).
  */
 function disposeDressing(m) {
+  if (m.userData.shadowBy) m.userData.shadowBy.dispose(); // (its geometry is the lighter one, disposed below)
   for (const g of new Set([m.geometry, ...(m.userData.lod || [])])) {
     for (const name of Object.keys(g.attributes)) if (name !== 'aFade') g.deleteAttribute(name);
     g.setIndex(null);
@@ -250,12 +252,23 @@ export class ChunkManager {
           for (const name in lg.attributes) alt.setAttribute(name, lg.attributes[name]);
           alt.setAttribute('aFade', fade);
           im.userData.lod = [geo, alt];
+          // a trunk's shadow (boughs and roots and all) from the lighter trunk, seen only by the sun's shadow cameras: in a
+          // shadow map's 8 cm texels the two are the same shape, at a third of the triangles. (Crowns keep their own:
+          // the dappled light through the leaves is drawn from every card.)
+          if (lg.index && TALL.has(t)) {
+            const sh = new THREE.InstancedMesh(alt, mat, cnt);
+            sh.instanceMatrix = im.instanceMatrix; // (shares the trees' places: a felled one goes from both)
+            sh.name = t; sh.frustumCulled = false; sh.layers.set(SHADOW_ONLY); sh.castShadow = false;
+            if (mat.userData.depth) sh.customDepthMaterial = mat.userData.depth;
+            sh.userData.shadowFor = im; im.userData.shadowBy = sh;
+            group.add(sh);
+          }
         }
         if (LOD_ON && TOUCH && LOW_GROWTH.has(t)) im.userData.low = true;
         im.frustumCulled = false; // culled per chunk instead
         // what it may throw shadows as (cull decides when, see _dress): the wood only close by, ground cover never
         im.userData.shadow = LOW_GROWTH.has(t) ? 'never' : TALL.has(t) ? 'near' : 'always';
-        im.castShadow = im.userData.shadow !== 'never';
+        im.castShadow = im.userData.shadow !== 'never' && !im.userData.shadowBy;
         if (mat.userData.depth) im.customDepthMaterial = mat.userData.depth; // leaf-shaped shadows
         for (let q = 0; q < cnt; q++) {
           const rr = L[q * 6 + 3], P = PROPS[t], sc = P ? P[1] + rr * P[2] : 0.75 + rr * 0.6;
@@ -670,8 +683,9 @@ export class ChunkManager {
    *  like always, the tall wood only from chunks near you, ground cover never */
   _dress(c) {
     for (const m of c.meshes) {
-      const s = m.userData.shadow;
-      m.castShadow = c.cast && s !== 'never' && (s !== 'near' || c.near);
+      const s = m.userData.shadow, cast = c.cast && s !== 'never' && (s !== 'near' || c.near);
+      if (m.userData.shadowBy) { m.castShadow = false; m.userData.shadowBy.castShadow = cast; } // (its lighter copy casts it)
+      else m.castShadow = cast;
     }
   }
 }

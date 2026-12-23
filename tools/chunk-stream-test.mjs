@@ -121,7 +121,7 @@ const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
       for (const m of c.meshes) {
         const s = m.userData.shadow;
         if (s === 'never') { ground++; if (m.castShadow) wrong++; }
-        else if (s === 'near') { if (near) tallNear++; else tallFar++; if (m.castShadow !== near) wrong++; }
+        else if (s === 'near') { if (near) tallNear++; else tallFar++; const caster = m.userData.shadowBy || m; if (caster.castShadow !== near || (m.userData.shadowBy && m.castShadow)) wrong++; } // (a trunk casts through its lighter copy: chunks.js)
         else { other++; if (!m.castShadow) wrong++; }
       }
     }

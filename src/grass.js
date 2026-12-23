@@ -58,7 +58,7 @@ const VERT = /* glsl */ `
 attribute vec4 aOff;   // world xyz, scale (0 = hidden)
 attribute vec3 aCol;   // tint
 attribute vec3 aCard;  // a crossed card's face (x, z: its flat normal) and which card it is (0 for other plants)
-uniform float uTime; uniform vec3 uPlayer; uniform float uRadius; uniform float uStiff; uniform float uInner; uniform float uPart; uniform float uMeshH;
+uniform float uTime; uniform vec3 uPlayer; uniform float uRadius; uniform float uStiff; uniform float uInner; uniform float uPart; uniform float uMeshH; uniform float uNearW;
 varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv; varying float vH; varying float vEdge;
 void main(){
   vUv = uv;
@@ -69,7 +69,11 @@ void main(){
   vec3 p = position;
   p.xz = mat2(c, -s, s, c) * p.xz;
   float d = length(aOff.xz - uPlayer.xz);
-  float sc = aOff.w * (1. - smoothstep(uRadius * .72, uRadius, d)) * (uInner > 0. ? smoothstep(uInner * .6, uInner, d) : 1.); // uInner: left to 3D models up close
+  float sc = aOff.w * (1. - smoothstep(uRadius * .72, uRadius, d)) * (uInner > 0. && uNearW <= 0. ? smoothstep(uInner * .6, uInner, d) : 1.); // uInner: left to 3D models up close
+  // the far field's tufts (nearAndFar) are some of the near field's own, at the same places, and just as wide: a tuft
+  // keeps its width, height and turn at any distance. Only out at the far edge, where they are already fading in
+  // (past 60% of the field's reach, some 34 m on a phone), do they widen a little to cover for the thinner far field.
+  if (uNearW > 0.) p.xz *= mix(uNearW, 1., smoothstep(uRadius * .6, uRadius * .85, d));
   if (uPart > 0.) sc *= .12 + .88 * smoothstep(uPart * .5, uPart, d); // pressed flat under the ride
   p *= sc;
   // a tuft's cards all crossed through one middle read from above as a '*': so each card is set a little off the middle
@@ -144,9 +148,12 @@ void main(){
 
 /** A wrapped field plus a sparser one of bigger tufts beyond it, so the grass reaches further out without the
  *  cost of the near density all the way: the far one fades in as the near one thins out. far: { grid, spacing, width } */
-function nearAndFar(scene, opts, { grid, spacing, width, cards = 3 }) {
-  const near = createField(scene, opts);
-  const farF = createField(scene, { ...opts, grid, spacing, geometry: crossedCards(cards, width), inner: near.radius * 0.95 });
+function nearAndFar(scene, opts, { grid, spacing, width, cards = 3, nearW }) {
+  // the far field's cells are 2×2 of the near field's: each holds one of their tufts (the same place, size and colour),
+  // and the near field leaves that one out, so a tuft is drawn by one field only, near and far alike. Walking, the
+  // near field's own tufts thin out past some 20 m, the kept ones stay where they are; nothing swaps places.
+  const near = createField(scene, { ...opts, keep: { role: 'near' } });
+  const farF = createField(scene, { ...opts, grid, spacing, geometry: crossedCards(cards, width), inner: near.radius * 0.95, keep: { role: 'far', nearSpacing: opts.spacing, nearW: (nearW || width) / width } });
   return {
     radius: farF.radius,
     set visible(v) { near.visible = v; farF.visible = v; },
@@ -155,8 +162,11 @@ function nearAndFar(scene, opts, { grid, spacing, width, cards = 3 }) {
   };
 }
 
+/** which of a far cell's four near cells (2×2) it keeps: the same for every field, from the world position alone */
+export const keepOf = (fx, fz) => [hash2(fx * 3 + 7, fz * 5 - 2) < 0.5 ? 0 : 1, hash2(fx * 11 - 4, fz * 7 + 9) < 0.5 ? 0 : 1];
+
 /** One wrapped field. place(x, z, r, s, out, jx) returns a scale (0 = none) and writes a tint into out. */
-function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0, meshH = false, place }) {
+function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0, meshH = false, place, sparse = null, keep = null }) {
   const N = grid * grid, radius = (grid * spacing) / 2;
   const geo = geometry;
   const off = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4).setUsage(THREE.DynamicDrawUsage);
@@ -166,7 +176,7 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
   geo.instanceCount = N;
 
   const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, THREE.UniformsLib.lights, {
-    uPlayer: { value: new THREE.Vector3() }, uRadius: { value: radius }, uStiff: { value: stiff }, uInner: { value: inner }, uMeshH: { value: meshH ? 1 : 0 },
+    uPlayer: { value: new THREE.Vector3() }, uRadius: { value: radius }, uStiff: { value: stiff }, uInner: { value: inner }, uMeshH: { value: meshH ? 1 : 0 }, uNearW: { value: keep && keep.role === 'far' ? keep.nearW : 0 },
     uAmb: { value: new THREE.Color(0x8c8c8c) }, uSun: { value: new THREE.Color(0x737373) }, uFire: { value: new THREE.Vector4(0, -999, 0, 0) },
   }]);
   uniforms.uTime = windTime; // shared reference, not a copy
@@ -187,12 +197,36 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
   const rgb = [0, 0, 0];
   let lastKey = NaN;
 
-  function put(i, cx, cz) {
+  /** one tuft of the near grid's cell (cx, cz), at its spacing sp: where it stands, and its size (0: none) */
+  const tuft = { x: 0, z: 0, y: 0, scale: 0 };
+  function at(cx, cz, sp) {
     const jx = hash2(cx * 7 + 3, cz * 13 - 5), jz = hash2(cx * 17 - 1, cz * 5 + 11), r = hash2(cx + 101, cz - 57);
-    const x = (cx + jx) * spacing, z = (cz + jz) * spacing, s = sample(x, z);
-    const scale = s.h > -0.4 ? place(x, z, r, s, rgb, jx) : 0;
-    off.array[i * 4] = x; off.array[i * 4 + 1] = s.h - 0.05; off.array[i * 4 + 2] = z; off.array[i * 4 + 3] = scale;
-    if (scale) { col.array[i * 3] = rgb[0]; col.array[i * 3 + 1] = rgb[1]; col.array[i * 3 + 2] = rgb[2]; }
+    const x = (cx + jx) * sp, z = (cz + jz) * sp, s = sample(x, z);
+    tuft.x = x; tuft.z = z; tuft.y = s.h; tuft.s = s;
+    tuft.scale = s.h > -0.4 ? place(x, z, r, s, rgb, jx) : 0;
+    return tuft;
+  }
+  function put(i, cx, cz) {
+    let t;
+    if (keep && keep.role === 'far') {
+      // a far cell holds one of its four near cells' own tufts (keepOf picks which), drawn here from up close to far
+      // off, so it never swaps for another as you walk; where tufts are sparse (a beach) it takes whichever of the
+      // four has one, and the near field leaves those places to it
+      const [a, b] = keepOf(cx, cz);
+      t = at(cx * 2 + a, cz * 2 + b, keep.nearSpacing);
+      if (!t.scale && sparse && sparse(t.s)) for (let k = 1; k < 4 && !t.scale; k++) {
+        t = at(cx * 2 + ((a + (k & 1)) & 1), cz * 2 + ((b + (k >> 1)) & 1), keep.nearSpacing);
+        if (t.scale && !sparse(t.s)) t.scale = 0; // (only a sparse place's tuft: a thick one next to it is the near field's)
+      }
+    } else {
+      t = at(cx, cz, spacing);
+      if (keep && keep.role === 'near' && t.scale) {
+        const fx = Math.floor(cx / 2), fz = Math.floor(cz / 2), [a, b] = keepOf(fx, fz);
+        if ((cx - fx * 2 === a && cz - fz * 2 === b) || (sparse && sparse(t.s))) t.scale = 0; // (the far field draws this one)
+      }
+    }
+    off.array[i * 4] = t.x; off.array[i * 4 + 1] = t.y - 0.05; off.array[i * 4 + 2] = t.z; off.array[i * 4 + 3] = t.scale;
+    if (t.scale) { col.array[i * 3] = rgb[0]; col.array[i * 3 + 1] = rgb[1]; col.array[i * 3 + 2] = rgb[2]; }
   }
 
   return {
@@ -254,6 +288,7 @@ export function createGrass(scene) {
 
   const grass = nearAndFar(scene, {
     grid: touch ? 72 : 92, spacing: 0.8, geometry: crossedCards(3, 1.15), map: T.grass,
+    sparse: (s) => (GRASS_DENSITY[biome(s)] || 0) < 0.2, // (a beach's odd tuft, a swamp's hummocks: kept whole, never thinned)
     place(x, z, r, s, out, jx) {
       if (s.h < 0.6) return 0;
       const b = biome(s), dens = GRASS_DENSITY[b] || 0;
@@ -279,7 +314,7 @@ export function createGrass(scene) {
       if (bl > 0.02) for (let k = 0; k < 3; k++) out[k] += (SPRING[k] * v - out[k]) * bl;
       return (GRASS_HEIGHT[b] || 0.7) * (0.75 + r * 0.55) * tr; // (the blossom hills: long grass, massed)
     },
-  }, { grid: touch ? 70 : 96, spacing: 1.6, width: 2.1 }); // out to ~55 m on phones, ~75 m otherwise
+  }, { grid: touch ? 70 : 96, spacing: 1.6, width: 2.1, nearW: 1.15 }); // out to ~55 m on phones, ~75 m otherwise
 
   const flowers = createField(scene, {
     grid: touch ? 36 : 46, spacing: 1.8, geometry: crossedCards(2, 1.0), map: T.flowers,
@@ -302,6 +337,7 @@ export function createGrass(scene) {
   // reeds and rushes along the waterline, including the shallows
   const reeds = nearAndFar(scene, {
     grid: touch ? 44 : 56, spacing: 1.1, geometry: crossedCards(2, 0.9), map: T.reeds, stiff: 0.6,
+    sparse: (s) => biome(s) === 'beach', // (a sea beach's odd clump: kept whole)
     place(x, z, r, s, out) {
       const b = biome(s);
       if (b === 'desert' || b === 'snow' || b === 'mountain') return 0;
@@ -313,7 +349,7 @@ export function createGrass(scene) {
       out[0] = 0.95 + wa * 0.2; out[1] = 0.95; out[2] = 0.9 - wa * 0.25;
       return 1.5 + r * 0.9;
     },
-  }, { grid: touch ? 50 : 64, spacing: 2.2, width: 1.6, cards: 2 });
+  }, { grid: touch ? 50 : 64, spacing: 2.2, width: 1.6, cards: 2, nearW: 0.9 });
 
   const fields = [grass, flowers, reeds];
   // autumn grass: the same tufts in straw, gold and rust, only where the ground has turned (world.js AUTUMN).
@@ -339,7 +375,7 @@ export function createGrass(scene) {
         out[0] = 1.05 * v; out[1] = 0.98 * v; out[2] = 0.9 * v;
         return (GRASS_HEIGHT[b] || 0.7) * (0.7 + r * 0.5);
       },
-    }, { grid: touch ? 70 : 96, spacing: 1.6, width: 2.1 });
+    }, { grid: touch ? 70 : 96, spacing: 1.6, width: 2.1, nearW: 1.15 });
     fields.push(fall);
     // silver grass (억새): gathered in drifts here and there among the straw grass (world.js reedDrift)
     const sMap = new THREE.CanvasTexture(silverGrass()); sMap.premultiplyAlpha = true;
@@ -354,7 +390,7 @@ export function createGrass(scene) {
         out[0] = 1.02 * v; out[1] = 0.98 * v; out[2] = 0.92 * v;
         return 1.35 + r * 0.75;
       },
-    }, { grid: touch ? 60 : 80, spacing: 2.6, width: 2.2 }); // out to ~80 m on phones, ~105 m otherwise
+    }, { grid: touch ? 60 : 80, spacing: 2.6, width: 2.2, nearW: 1.25 }); // out to ~80 m on phones, ~105 m otherwise
     fields.push(silver);
     // fallen maple leaves lying in drifts on the ground, thick under the trees (AUTUMN.litterAt)
     const lMap = new THREE.CanvasTexture(fallenLeaves()); lMap.premultiplyAlpha = true;

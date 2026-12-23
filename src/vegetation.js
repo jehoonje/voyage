@@ -1,6 +1,6 @@
 // Vegetation library: models, materials with wind and per-biome spawn rules.
 import * as THREE from 'three';
-import { SimplifyModifier } from 'three/addons/modifiers/SimplifyModifier.js';
+import { liteCards, liteTrunk } from './lite.js';
 import { addFade } from './forestry.js';
 import { buildModels } from './treeModels.js';
 import { natureTextures } from './textures.js';
@@ -121,46 +121,7 @@ export const TYPES = {
    sky. Same attributes and parts as TYPES[t], so a chunk only swaps which geometry its instanced meshes draw. Made the
    first time a far chunk asks for it, once per kind. */
 const LITE = {};
-const LITE_KEEP = 0.5, LITE_GROW = 1.4, LITE_TRUNK = 0.4;
-function liteCards(g) {
-  const n = g.attributes.position.count, cards = n / 6, keep = [];
-  for (let k = 0; k < cards; k++) if (((k * 2654435761) >>> 0) / 4294967296 < LITE_KEEP) keep.push(k);
-  if (keep.length < 2) return g;
-  const out = new THREE.BufferGeometry(), c = new THREE.Vector3(), v = new THREE.Vector3();
-  for (const name in g.attributes) {
-    const a = g.attributes[name], w = a.itemSize, arr = new Float32Array(keep.length * 6 * w);
-    keep.forEach((k, j) => arr.set(a.array.subarray(k * 6 * w, (k + 1) * 6 * w), j * 6 * w));
-    out.setAttribute(name, new THREE.BufferAttribute(arr, w));
-  }
-  const P = out.attributes.position;
-  for (let j = 0; j < keep.length; j++) {
-    c.set(0, 0, 0);
-    for (let i = 0; i < 6; i++) c.add(v.fromBufferAttribute(P, j * 6 + i));
-    c.multiplyScalar(1 / 6);
-    for (let i = 0; i < 6; i++) { v.fromBufferAttribute(P, j * 6 + i).sub(c).multiplyScalar(LITE_GROW).add(c); P.setXYZ(j * 6 + i, v.x, v.y, v.z); }
-  }
-  out.computeBoundingSphere();
-  return out;
-}
-function liteTrunk(g) {
-  // the simplifier welds the vertices first (a bark mesh repeats them along its seams), so how many to take away is
-  // found by trying: the fewest removals that bring it down to LITE_TRUNK of its triangles
-  const tri = (q) => (q.index ? q.index.count : q.attributes.position.count) / 3, want = tri(g) * LITE_TRUNK;
-  try {
-    const n = g.attributes.position.count, mod = new SimplifyModifier();
-    let best = null;
-    for (const f of [0.15, 0.25, 0.35, 0.45, 0.55, 0.65]) {
-      const out = mod.modify(g, Math.floor(n * f));
-      if (!out || !out.attributes.position || out.attributes.position.count < 8) break;
-      best = out;
-      if (tri(out) <= want) break;
-    }
-    if (!best) return g;
-    for (const name in g.attributes) if (!best.attributes[name]) return g; // (lost an attribute the shaders read: keep the whole one)
-    best.computeBoundingSphere();
-    return best;
-  } catch { return g; }
-}
+
 /** the lighter parts of a tall tree, in TYPES[t]'s order (null: this kind has none) */
 export function liteParts(t) {
   if (!TALL.has(t) || !TYPES[t]) return null;
