@@ -52,7 +52,7 @@ uniform vec2 uTexel, uTan;
 uniform sampler2D tAO;
 uniform vec2 uAOTexel;
 uniform float uAO;
-uniform float uLightOn, uMie, uHaze, uGlare, uMist, uHeat;
+uniform float uLightOn, uMie, uHaze, uGlare, uMist, uHeat, uDaze;
 uniform vec3 uSunView, uSunCol;
 varying vec2 vUv;
 float viewZ(float d){ float z = d * 2. - 1.; return 2. * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }
@@ -156,6 +156,11 @@ void main(){
     c = texture2D(tDiffuse, vUv + o).rgb;
     if (lost(c)) c = vec3(0.);
     c = mirage(c);
+  }
+  if (uDaze > .05) { // a hard landing: the whole view soft for a moment (main.js), drawn here, not by the page over it
+    vec3 acc = c; float n = 1.;
+    for (int i = 0; i < 8; i++) { float a = float(i) * .7854 + .39; vec3 q = texture2D(tDiffuse, vUv + vec2(cos(a), sin(a)) * uTexel * uDaze).rgb; if (!lost(q)) { acc += q; n += 1.; } }
+    c = mix(c, acc / n, min(1., uDaze));
   }
   if (uLightOn > .5 && uUnder < .5) c = airLight(c);
   if (uUnder > .5) c = underSea(c);
@@ -314,7 +319,7 @@ export function createPost(renderer, { plain = false } = {}) {
     uFogFar: { value: 50 }, uUpView: { value: new THREE.Vector3(0, 1, 0) }, uTan: { value: new THREE.Vector2(1, 1) },
     tAO: { value: null }, uAOTexel: { value: new THREE.Vector2(1, 1) }, uAO: { value: 0 },
     uLightOn: { value: LIGHT ? 1 : 0 }, uMie: { value: 0 }, uHaze: { value: 150 }, uGlare: { value: 0 },
-    uMist: { value: 0 }, uHeat: { value: 0 }, uSunView: { value: new THREE.Vector3(0, 0, -1) }, uSunCol: { value: new THREE.Color() },
+    uMist: { value: 0 }, uHeat: { value: 0 }, uDaze: { value: 0 }, uSunView: { value: new THREE.Vector3(0, 0, -1) }, uSunCol: { value: new THREE.Color() },
   };
   if (LIGHT) uniforms.tDepth.value = rt.depthTexture;
   // under the sea the target carries a depth texture (for the depth of field), without MSAA (the plain, sure way);
@@ -447,6 +452,8 @@ export function createPost(renderer, { plain = false } = {}) {
     get scale() { return scale; },
     /** where the world is drawn (shaders are built for it: warm.js) */
     get target() { return rt; },
+    /** a soft view (a hard landing): px is the blur's reach in page pixels (0: sharp) */
+    setDaze(px) { uniforms.uDaze.value = px * renderer.getPixelRatio() * scale; },
     setScale(k) { if (Math.abs(k - scale) < 0.001) return; scale = k; resize(); },
     /** under the sea (underwater.js): k 0/1, the eye's depth (m), the water's colour; focus: how far the diver is */
     setUnder(k, depth, tint, focus, fogFar) {

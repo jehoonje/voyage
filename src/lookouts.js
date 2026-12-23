@@ -13,6 +13,7 @@
 // the model at SIZE, and turned with the tree.
 import { wonderClear } from './wonders.js';
 import * as THREE from 'three';
+import { mergeByMaterial } from './mergeModel.js';
 import { hash2 } from './noise.js';
 import { models } from './glb.js';
 import { sample, biome } from './world.js';
@@ -104,6 +105,7 @@ export function createLookouts({ scene, world, P, progress, sitesWithin = () => 
   const group = new THREE.Group();
   scene.add(group); group.name ||= 'lookouts'; // (?perf names it)
   const built = new Map();
+  let houseTpl = null; // the treehouse, merged (mergeModel.js)
   const spotted = []; // { x, z, until }: other explorers' fires seen through a spyglass
   let act = null, scanT = 2, camRef = null, fov0 = 0;
 
@@ -126,7 +128,9 @@ export function createLookouts({ scene, world, P, progress, sitesWithin = () => 
     L.g.rotation.y = site.face;
     group.add(L.g);
     L.deckY = site.y - 0.1 + DECK_Y;
-    const house = models.make('treehouse', { fit: 'y', size: SIZE });
+    // (the treehouse comes in as some 730 small meshes: merged once, one mesh per material, and copied for each tree)
+    if (!houseTpl) { const raw = models.make('treehouse', { fit: 'y', size: SIZE }); if (raw) houseTpl = mergeByMaterial(raw); }
+    const house = houseTpl ? houseTpl.clone() : null;
     if (house) L.g.add(house);
     const scope = models.make('spyglass', { fit: 'y', size: SCOPE_H + 0.08 });
     if (scope) { scope.position.set(SCOPE.x, DECK_Y, SCOPE.z); L.g.add(scope); } // the wide lens looks out over the rail (−x)

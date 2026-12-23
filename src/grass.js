@@ -181,7 +181,7 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
-  scene.add(mesh);
+  scene.add(mesh); mesh.name ||= 'grass'; // (?perf names it)
 
   const cellX = new Int32Array(N).fill(1 << 30), cellZ = new Int32Array(N).fill(1 << 30);
   const rgb = [0, 0, 0];

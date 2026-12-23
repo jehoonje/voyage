@@ -171,12 +171,18 @@ if (window.visualViewport) visualViewport.addEventListener('resize', resize);
 resize();
 post = createPost(renderer, { plain: QUALITY === 'low' });
 const perfHud = createPerfHud(renderer, post, scene, () => { const q = world.queue.length + (world.job ? 1 : 0); return (q ? q + ' chunks  ' : '') + 'audio ' + sfx.audioState; }); // (?perf: frame time, draws, which layers are on, what is drawn most, where the time goes)
+let dazeAt = -1; // when the last hard landing was (performance.now ms), or -1
 const draw = (now) => {
   clouds.tick(now, weather.last);
   // the light in the air (post.js) goes by the sun, or the moon, as it shines now, and the haze's reach: short in mist
   // (the fog drawn in close), the best part of a kilometre in the clear air the far land is seen through (farland.js)
   const fog = scene.fog, mist = fog ? 1 - Math.min(1, Math.max(0, (fog.far - 60) / 80)) : 0;
   post.setSun(env.skyUniforms.uDir.value, env.waterUniforms.uSunCol.value, env.light.dusk, env.light.day, fog ? fog.far * 0.85 * mist + 900 * (1 - mist) : 150, mist);
+  if (dazeAt >= 0) { // the hard landing's soft view: sharpens over the daze (it used to be a page blur over the game, which a phone redraws every frame)
+    const u = (now - dazeAt) / (DAZE_SECS * 1000);
+    post.setDaze(u >= 1 ? 0 : u < 0.4 ? 2.5 - 1.5 * (u / 0.4) : 1 - (u - 0.4) / 0.6);
+    if (u >= 1) dazeAt = -1;
+  }
   post.render(scene, camera, now / 1000, env.light.dusk, env.light.night, env.aurora, env.skyUniforms);
 };
 // shaders built ahead of need: each downloaded model as it arrives, and every kind of tree and rock (see warm.js)
@@ -2518,6 +2524,7 @@ function hardLanding(h) {
   buzz('heavy');
   dazeEl.style.setProperty('--daze', DAZE_SECS + 's');
   dazeEl.classList.remove('on'); void dazeEl.offsetWidth; dazeEl.classList.add('on');
+  dazeAt = performance.now();
 }
 
 let stepFails = 0;
