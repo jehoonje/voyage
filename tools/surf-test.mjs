@@ -79,7 +79,7 @@ const { readFileSync: rf } = await import('fs');
 const png = rf(new URL('../public/assets/textures/sea/foam.png', import.meta.url));
 ok('the foam picture is there (made in Python: lace, bubbles, thick patches)', png.length > 20000 && png.slice(1, 4).toString() === 'PNG' && SURF_GLSL.includes('uniform sampler2D tFoam;') && SURF_GLSL.includes('float froth(vec2 p, float amount)'));
 ok('read bent and torn (a broad slow read bends the fine one, another scale tears it open): no regular net and no repeat, fading in from nothing, on the water and on the sand', SURF_GLSL.includes('texture2D(tFoam, p * .043') && SURF_GLSL.includes('texture2D(tFoam, p * .23 + w') && SURF_GLSL.includes('texture2D(tFoam, p * .37 - w') && terr.includes('float foam = froth(') && terr.includes('float left = froth(p * 1.3, residue * .8) * shore;') && ocean.includes("load('assets/textures/sea/foam.png')"));
-ok('where water meets sand there is no line: thin water fades clear, a trough never bares the floor, and sand barely under looks like wet sand (the turquoise and the light lines come in with depth)', ocean.includes('float thick = mix(9., dF + vWorld.y, smoothstep(-1.95, -1.7, dF));') && ocean.includes('vShoal = max(vShoal, -vSeaD * .5);') && terr.includes('float tq = mix(smoothstep(0., .6, dc), 1., uUnder);') && terr.includes('mix(smoothstep(.05, .6, d), 1., uUnder)'));
+ok('where water meets sand there is no line: thin water fades clear, a trough never bares the floor, and sand barely under looks like wet sand (the turquoise and the light lines come in with depth)', ocean.includes('float thick = mix(9., dF + vWorld.y, smoothstep(-1.95, -1.7, dF));') && ocean.includes('vShoal = max(vShoal, -max(vSeaD, 0.) * .5);') && terr.includes('float tq = mix(smoothstep(0., .6, dc), 1., uUnder);') && terr.includes('mix(smoothstep(.05, .6, d), 1., uUnder)'));
 // 비밀의 물목 (the narrows by the secret cove, ~(-300, 120)): a wide flat a hand or two deep beside the sea. Every bit of
 // standing water there must be on the surf's maps with its real depth (a flat left off them was drawn as dry land,
 // with a line round it), and through a whole wave cycle the water stays over the sand wherever it has depth
@@ -136,7 +136,7 @@ ok('the foam a wave leaves on the sand lies in a ragged band at the top of its r
   const fr = (x) => x - Math.floor(x);
   const sfh = (x, y) => { let px = fr(x * 234.34), py = fr(y * 435.345); const d = px * (px + 34.23) + py * (py + 34.23); px += d; py += d; return fr(px * py); };
   const sfn = (x, y) => { const ix = Math.floor(x), iy = Math.floor(y); let fx = x - ix, fy = y - iy; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); return (sfh(ix, iy) * (1 - fx) + sfh(ix + 1, iy) * fx) * (1 - fy) + (sfh(ix, iy + 1) * (1 - fx) + sfh(ix + 1, iy + 1) * fx) * fy; };
-  const reach = (k, x, z) => { const lobes = (sfn(x * .085 + k * 3.1, z * .085 - k * 2.3) - .5) * .95 + (sfn(x * .24 - k * 5.7, z * .24 + k * 4.1) - .5) * .45 + (sfn(x * .62 + k * 7.3, z * .62 - k * 3.7) - .5) * .16; return Math.max(.06, (.24 + .28 * sfn(x * .025 + k * 1.7, z * .025 - k * .9)) * (1 + lobes)); };
+  const reach = (k, x, z) => { const lobes = (sfn(x * .085 + k * 3.1, z * .085 - k * 2.3) - .5) * .95 + (sfn(x * .27 - k * 5.7, z * .27 + k * 4.1) - .5) * .5; return Math.max(.06, (.24 + .28 * sfn(x * .025 + k * 1.7, z * .025 - k * .9)) * (1 + lobes)); };
   const line = (k) => { const r = []; for (let x = 0; x <= 60; x += 0.5) r.push(reach(k, x, 0)); return r; };
   const a = line(10), b = line(11);
   const mean = (v) => v.reduce((s, x) => s + x, 0) / v.length, sd = (v) => Math.sqrt(mean(v.map((x) => (x - mean(v)) ** 2)));
@@ -146,6 +146,25 @@ ok('the foam a wave leaves on the sand lies in a ragged band at the top of its r
   ok('each wave runs up unevenly: tongues of water and short falls along the beach (a metre or more either way)', tongues > 0.8 && turns >= 8, `(spread ${tongues.toFixed(2)} m, ${turns} turns in 60 m)`);
   ok('and every wave differently (the edge is never the same line twice)', differ > 0.8, `(${differ.toFixed(2)} m apart on average)`);
   ok('little waves wash in between the big ones, so the edge keeps moving', SURF_GLSL.includes('float surfR2(float k, vec2 p)') && SURF_GLSL.includes('float surfCycle2(vec2 p)') && terr.includes('surfR2(k2, p) * runUp(c2 - k2)'));
+}
+// the water's own surface along banks (a river's, a swamp's, the sea's): it may rise with a wave only over water;
+// over the bank it must stay at the water's level, under the ground. (A trough's floor guard once lifted it by half
+// the bank's height, and the surface's triangles stuck up out of every bank in a row of blue teeth.) Worked out with
+// the vertex shader's own rule over the narrows' banks, a vertex every 0.8 m, the guard read from ocean.js itself.
+{
+  const cx = -270, cz = 130, N = 128, SPAN = 280, x0 = cx - 140, z0 = cz - 140, cell = SPAN / N;
+  const c0 = runJob(coarseJob(cx - 200, cz - 200, 400, 64));
+  const r = runJob(fineJob(x0, z0, SPAN, N, { x0: cx - 200, z0: cz - 200, span: 400, n: 64, shore: c0.shore }));
+  const tex = (a, x, z) => { const u = (x - x0) / cell - 0.5, v = (z - z0) / cell - 0.5, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j; const g = (ii, jj) => a[Math.min(N - 1, Math.max(0, jj)) * N + Math.min(N - 1, Math.max(0, ii))]; return (g(i, j) * (1 - fu) + g(i + 1, j) * fu) * (1 - fv) + (g(i, j + 1) * (1 - fu) + g(i + 1, j + 1) * fu) * fv; };
+  const guard = ocean.match(/vShoal = max\(vShoal, (.*?)\);/);
+  const lift = (d) => Math.max(0, guard[1] === '-max(vSeaD, 0.) * .5' ? Math.max(d, 0) * -0.5 : -d * 0.5); // (a wave's own lift is ~0 off the water)
+  let banks = 0, poke = 0;
+  for (let z = z0 + 10; z < z0 + SPAN - 10; z += 0.8) for (let x = x0 + 10; x < x0 + SPAN - 10; x += 0.8) {
+    const h = sample(x, z).h; if (h < 0.1 || h > 2.5) continue; // (bank: above the water and its 6 cm bob)
+    const d = tex(r.depth, x, z); if (d < -1.5) continue;
+    banks++; if (0.06 + lift(d) > h) poke++;
+  }
+  ok('the water\'s surface never sticks up out of a bank (river, swamp or sea)', !!guard && banks > 500 && poke === 0, `(${banks} bank points, ${poke} poking out)`);
 }
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

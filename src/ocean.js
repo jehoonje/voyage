@@ -165,7 +165,9 @@ void main(){
     vec2 q1 = wp.xz + vec2(.5, 0.), q2 = wp.xz + vec2(0., .5);
     vSl = vec2(shoalWave(q1, vSeaD, seaDT(q1).y, e1), shoalWave(q2, vSeaD, seaDT(q2).y, e2)) * k - vShoal;
     vSl /= .5;
-    vShoal = max(vShoal, -vSeaD * .5); // (a trough never sinks below the sand: it would leave a patch of the floor bare, edged with a line)
+    vShoal = max(vShoal, -max(vSeaD, 0.) * .5); // (a trough never sinks below the sand: it would leave a patch of the floor bare, edged with a line. Only
+    // over water: over a bank, where the depth is below 0, this once lifted the surface by half the bank's height, and
+    // the water's triangles stuck up out of the bank in a row of blue teeth)
     wp.y += vShoal;
   }
   vWorld = wp.xyz; vAmp = a;

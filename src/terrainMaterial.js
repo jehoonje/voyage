@@ -200,14 +200,14 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
   // the surf on the beach (surf.js): each wave rushes up the sand as a thin sheet with a lace of foam at its edge, slides
   // back, and leaves the sand dark and shining; it dries again from the top down unless the next wave comes first
   float shore = smoothstep(-1.97, -1.8, seaD(p)) * seaW(p) * (1. - vD) * (1. - vBog) * (1. - smoothstep(${SURF_FAR[0]}., ${SURF_FAR[1]}., vDist)); // (only by the sea, from the fine depth map: smooth; no surf on a swamp's still pools)
-  if (shore > .01 && vWP.y > -.6 && vWP.y < 2.4) {
+  if (shore > .01 && vWP.y > -.45 && vWP.y < uSurfA * 1.45 + .1) { // (only as high as a wave can reach today, and not on the bed under the still water: the work is skipped everywhere else)
     float cyc = surfCycle(p), k = floor(cyc), ph = cyc - k, base = -.04;
     float film = base + surfR(k, p) * runUp(ph) - vWP.y; // the sheet's depth over the sand now
     float phE = ph; // (the phase of whichever sheet is here: the big wave's, or a little one's running up under it)
     { float c2 = surfCycle2(p), k2 = floor(c2), f2 = base + surfR2(k2, p) * runUp(c2 - k2) - vWP.y; if (f2 > film) { film = f2; phE = c2 - k2; } }
     float wetS = 1. - smoothstep(-.02, .1, vWP.y); // (right at the water the sand is always wet)
     float residue = 0., glassy = 0.;
-    for (int j = 0; j < 5; j++) { // the last few waves: whether each has reached this sand yet, when it left, and since
+    for (int j = 0; j < 4; j++) { // the last few waves: whether each has reached this sand yet, when it left, and since
       float kj = k - float(j), q = (vWP.y - base) / surfR(kj, p);
       if (q < 1.) {
         float qq = max(q, 0.), tIn = cyc - kj;

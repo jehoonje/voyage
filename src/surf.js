@@ -47,10 +47,9 @@ float seaDSoft(vec2 xz){
   float c = seaD(xz);
   if (c < -1.9) return c;
   float s = c * 2.;
-  s += max(seaD(xz + vec2(3.5, 1.2)), c - 1.) + max(seaD(xz + vec2(-1.2, 3.5)), c - 1.);
-  s += max(seaD(xz + vec2(-3.5, -1.2)), c - 1.) + max(seaD(xz + vec2(1.2, -3.5)), c - 1.);
-  s += max(seaD(xz + vec2(6.5, -4.)), c - 2.) + max(seaD(xz + vec2(-6.5, 4.)), c - 2.);
-  return s / 8.;
+  s += max(seaD(xz + vec2(4.5, 1.6)), c - 1.5) + max(seaD(xz + vec2(-1.6, 4.5)), c - 1.5);
+  s += max(seaD(xz + vec2(-4.5, -1.6)), c - 1.5) + max(seaD(xz + vec2(1.6, -4.5)), c - 1.5);
+  return s / 6.; // (four taps on the linearly filtered map, ~2 m texels: a soft average over some 9 m)
 }
 // The froth at p: the foam picture (r lace, g small bubbles, b thick patches) read at two scales drifting apart, so it
 // never shows a repeat; amount 0..1 how much foam is there. Thin foam is only its lace and a few bubbles, torn open
@@ -78,7 +77,7 @@ float surfCycle(vec2 p){ return uSurfT / ${SURF_T}. + sf_n(p * .011) * 2.4 + sf_
 // different every wave — so the water's edge is never the same line twice
 float surfR(float k, vec2 p){
   float big = smoothstep(.62, 1., sin(k * 2.1 + 1.) * .5 + .5);
-  float lobes = (sf_n(p * .085 + vec2(k * 3.1, -k * 2.3)) - .5) * .95 + (sf_n(p * .24 + vec2(-k * 5.7, k * 4.1)) - .5) * .45 + (sf_n(p * .62 + vec2(k * 7.3, -k * 3.7)) - .5) * .16;
+  float lobes = (sf_n(p * .085 + vec2(k * 3.1, -k * 2.3)) - .5) * .95 + (sf_n(p * .27 + vec2(-k * 5.7, k * 4.1)) - .5) * .5;
   return max(.06, (.24 + .28 * sf_n(p * .025 + vec2(k * 1.7, -k * .9)) + .32 * big) * (1. + lobes)) * uSurfA;
 }
 // the little waves between the big ones: a smaller swash on its own beat, running up a short way, so the edge of the
