@@ -26,6 +26,9 @@ const MAX_BANK = 0.55;               // rad
 const G = 9.8;
 const DEPLOY_CLEAR = 3.2;            // metres of air under your feet before the wing will open in a fall
 const SHOULDER = 1.02;               // metres above P.y where the risers clip in (seated pose)
+/** m from the shoulders down to the foot of the harness: its seat lies just under the thighs (at -0.65 the legs
+ *  came through it and you hung below your own chair) */
+export const HARNESS = -0.83;
 
 /** hanging in the harness: legs out in front, hands up on the brake toggles; the brake side pulls down, and the
  *  body shifts its weight into the turn */
@@ -112,7 +115,7 @@ export function createGlider({ scene, P, progress, models, fx, obstacles = null,
     const m = models.make('paraglider', { fit: 'x', size: 7.47, center: false, ground: true });
     if (!m) return false;
     m.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    base = -0.65; // ground:true lifted the harness bottom to 0: put the shoulders back at the group origin
+    base = HARNESS; // ground:true lifted the harness bottom to 0: put the shoulders back at the group origin
     m.position.y += base;
     wing = m; g.add(m);
     return true;
@@ -233,7 +236,7 @@ export function createGlider({ scene, P, progress, models, fx, obstacles = null,
       const gg = new THREE.Group();
       gg.rotation.order = 'YXZ'; gg.name = 'glider (other)';
       const m = models && models.make('paraglider', { fit: 'x', size: 7.47, center: false, ground: true });
-      if (m) { m.position.y += -0.65; gg.add(m); }
+      if (m) { m.position.y += HARNESS; gg.add(m); }
       scene.add(gg);
       let lastF = null, lastV = null, bk = 0, acc = 0, PP = null;
       const gs = swing();
