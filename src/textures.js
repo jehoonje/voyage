@@ -116,11 +116,15 @@ function firSpray(id = 31) {
     ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
   };
   // a soft dark core under the needles keeps the silhouette dense after mipmapping
-  ctx.fillStyle = hsl(140, 36, 13, 0.9);
-  ctx.beginPath(); ctx.moveTo(0, M);
-  for (let x = 0; x <= 236; x += 8) ctx.lineTo(x, M - (30 - 24 * (x / 236)) * between(0.55, 1)); // ragged, never a smooth leaf edge
-  for (let x = 236; x >= 0; x -= 8) ctx.lineTo(x, M + (30 - 24 * (x / 236)) * between(0.55, 1));
-  ctx.fill();
+  // (made of needles itself, crowded and in shade, not a flat dark shape: up close it reads as the spray's depth)
+  for (let x = 0; x <= 236; x += 1.6) {
+    const half = 30 - 24 * (x / 236);
+    for (let n = 0; n < 5; n++) {
+      const side = n % 2 ? 1 : -1, y = M + side * half * between(0.05, 1) * between(0.55, 1), len = between(5, 9), a = side * between(0.7, 1.2);
+      ctx.strokeStyle = hsl(between(134, 148), between(30, 40), between(10, 17), 0.95); ctx.lineWidth = between(1.4, 2.2);
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len * 0.6); ctx.stroke();
+    }
+  }
   for (let k = 0; k < 12; k++) {
     const x = 6 + k * 19, t = x / 256, side = k % 2 ? 1 : -1;
     const len = (52 - 34 * t) * between(0.85, 1.1), a = side * between(0.6, 0.8);
