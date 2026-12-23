@@ -474,11 +474,16 @@ export function buildModels() {
     M.palmFronds = cards.geometry();
   }
 
-  // bush: a small ball of leaf cards
+  // bush: not one ball but a shrub's few clumps, as a real one grows from several stems: a broad low mass, two side
+  // clumps leaning out, a tuft standing higher; each clump lit round its own middle, so the bush reads lumpy, with
+  // shade between its clumps. The same 26 cards as the ball it was (the same load), over much the same ground.
   seed(7);
   {
     const cards = new Cards();
-    crown(cards, V(0, 0.6, 0), V(1.0, 0.65, 1.0), 26, 0.95, { outBias: 0.5 });
+    crown(cards, V(0.05, 0.5, 0), V(0.85, 0.5, 0.8), 10, 0.95, { outBias: 0.5, ao: [0.47, 1.05] });
+    crown(cards, V(0.5, 0.42, 0.3), V(0.55, 0.4, 0.55), 6, 0.9, { outBias: 0.55, ao: [0.47, 1.05] });
+    crown(cards, V(-0.45, 0.38, -0.3), V(0.5, 0.38, 0.5), 5, 0.9, { outBias: 0.55, ao: [0.47, 1.05] });
+    crown(cards, V(-0.05, 0.92, -0.1), V(0.42, 0.34, 0.42), 5, 0.85, { outBias: 0.55, ao: [0.52, 1.1] });
     M.bush = cards.geometry();
   }
 
