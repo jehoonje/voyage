@@ -22,17 +22,40 @@ function toTexture(c, repeat = false) {
   return t;
 }
 
-/** one leaf: pointed oval with a faint midrib */
-function leaf(ctx, x, y, len, w, ang, fill, vein) {
+/** one leaf: pointed oval with a faint midrib. shade (the sprigs: leafCluster): a leaf is modelled, not flat — the
+ *  leaves above it cast a soft shade on it, one half of it is turned to the light and the other away, it darkens
+ *  toward the stalk and along its rim, and a big leaf shows its side veins. Painted once at startup: nothing more
+ *  to draw or read in a frame. */
+function leaf(ctx, x, y, len, w, ang, fill, vein, shade = false) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(ang);
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.quadraticCurveTo(w, -len * 0.45, 0, -len);
-  ctx.quadraticCurveTo(-w, -len * 0.45, 0, 0);
+  const path = () => { ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(w, -len * 0.45, 0, -len); ctx.quadraticCurveTo(-w, -len * 0.45, 0, 0); };
+  if (shade) { // its shade on the leaves already painted under it (only there: the clear part stays clear)
+    ctx.save(); ctx.globalCompositeOperation = 'source-atop';
+    ctx.translate(len * 0.05, len * 0.07); path(); ctx.fillStyle = 'rgba(8,18,4,0.26)'; ctx.fill();
+    ctx.restore();
+  }
+  path();
   ctx.fillStyle = fill;
   ctx.fill();
+  if (shade) {
+    ctx.save(); path(); ctx.clip();
+    ctx.fillStyle = 'rgba(255,255,215,0.15)'; ctx.fillRect(0, -len, w, len); // the half to the light
+    ctx.fillStyle = 'rgba(0,10,0,0.07)'; ctx.fillRect(-w, -len, w, len); // the half away
+    const g = ctx.createLinearGradient(0, 0, 0, -len * 0.55); g.addColorStop(0, 'rgba(0,8,0,0.15)'); g.addColorStop(1, 'rgba(0,8,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(-w, -len, w * 2, len); // darker toward the stalk
+    if (len > 26 && vein) { // side veins on a big leaf, swept toward the tip
+      ctx.strokeStyle = vein; ctx.lineWidth = 0.55; ctx.globalAlpha = 0.55;
+      for (let t = 0.18; t < 0.8; t += 0.13) {
+        const yy = -len * t, reach = w * Math.sin(Math.PI * Math.min(1, t * 1.15)) * 0.95;
+        for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(0, yy); ctx.quadraticCurveTo(sd * reach * 0.5, yy - len * 0.05, sd * reach, yy - len * 0.11); ctx.stroke(); }
+      }
+      ctx.globalAlpha = 1;
+    }
+    path(); ctx.strokeStyle = 'rgba(0,12,0,0.2)'; ctx.lineWidth = Math.max(0.8, w * 0.12); ctx.stroke(); // its rim (the inner half of the stroke: clipped)
+    ctx.restore();
+  }
   if (vein) {
     ctx.strokeStyle = vein; ctx.lineWidth = 0.7;
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -len * 0.85); ctx.stroke();
@@ -60,7 +83,7 @@ export function leafCluster({ size = 256, count = 260, len = [13, 20], width = 0
     const top = 1 - y / size; // leaves near the tip catch more light
     const l = between(light[0], light[1]) * (0.75 + 0.45 * top);
     const h = between(hue[0], hue[1]), sa = between(sat[0], sat[1]);
-    leaf(ctx, x, y, L, L * width, a + Math.PI / 2 + between(-0.6, 0.6), hsl(h, sa, l), hsl(h, sa - 10, l + 10, 0.5));
+    leaf(ctx, x, y, L, L * width, a + Math.PI / 2 + between(-0.6, 0.6), hsl(h, sa, l), hsl(h, sa - 10, l + 10, 0.5), true);
   }
   return toTexture(c);
 }
