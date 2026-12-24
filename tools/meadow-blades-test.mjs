@@ -60,12 +60,20 @@ ok('three levels of single blades, all drawing something in a meadow', blades.le
   ok('every meadow tuft near the eye has its blades', lone === 0 && n > 100, `${n} tufts`);
 }
 {
-  // blades grow in the open meadow alone: not in a wood, on a beach, in autumn or under snow
-  let wrong = 0, n = 0;
-  const spots = [[X, Z]]; // (and where a meadow meets something else)
- for (let r = 200; r < 5200 && spots.length < 14; r += 90) for (let k = 0; k < 10 && spots.length < 14; k++) { const x = Math.cos(k * 0.63 + r) * r, z = Math.sin(k * 0.63 + r) * r, s = sample(x, z); if (s.h > 2 && biome(s) === 'meadow' && [0, 1, 2, 3].some((q) => biome(sample(x + Math.cos(q * 1.57) * 25, z + Math.sin(q * 1.57) * 25)) !== 'meadow')) spots.push([x, z]); }
-  for (const [x, z] of spots) { grass.update(x, z); for (const m of cards) { const a = m.userData.tufts; for (let i = 0; i < a.length; i += 4) if (a[i + 3] < 0) { n++; const s = sample(a[i], a[i + 2]); if (biome(s) !== 'meadow' || s.bloom > 0.3 || weights(s)[2] > 0.5 || winterAt(a[i], a[i + 2]) > 0.97 || autumnAt(a[i], a[i + 2]) > 0.999) wrong++; } } }
-  ok('single blades only where it is open meadow', wrong === 0 && n > 0, `${n} tufts looked at`);
+  // single blades for every land's grass but the odd tuft of a beach or a swamp; none under snow
+  let wrong = 0, n = 0; const lands = new Set();
+  for (const [x, z] of [[X, Z], [-144, -166], [97, 25], [-1400, 1000], [-28, -14], [-22380, -2350]]) { grass.update(x, z); for (const m of cards) { const a = m.userData.tufts; for (let i = 0; i < a.length; i += 4) if (a[i + 3]) { n++; const b = biome(sample(a[i], a[i + 2])); if (a[i + 3] < 0) lands.add(b); if ((a[i + 3] < 0) === (b === 'beach' || b === 'swamp')) wrong++; if (winterAt(a[i], a[i + 2]) > 0.97) wrong++; } } }
+  ok('single blades in every land but beaches and swamps', wrong === 0 && lands.has('meadow') && lands.has('forest') && lands.has('jungle'), `${n} tufts, ${[...lands].join(', ')}`);
+}
+{
+  // autumn: its straw stands blade by blade too, where the green grass gives way to it, and the ground beneath knows
+  const AX = 9378, AZ = 1630; // (by a sky lens, on a metasequoia avenue's autumn)
+  ok('it is autumn there', autumnAt(AX, AZ) > 0.95);
+  aim(AX + 3, sample(AX, AZ).h + 8, AZ + 4, AX, sample(AX, AZ).h + 1, AZ); await new Promise((r) => setTimeout(r, 750)); grass.update(AX, AZ); grass.view(cam);
+  let straw = 0, green = 0, off = 0;
+  for (const m of blades) { const o = m.geometry.attributes.aOff.array, c = m.geometry.attributes.aCol.array; for (let i = 0; i < m.geometry.instanceCount; i++) { const a = autumnAt(o[i * 4], o[i * 4 + 2]); if (c[i * 3 + 2] < 0) { straw++; if (!a) off++; } else { green++; if (a > 0.999) off++; } } }
+  ok('straw on autumn ground, green grass on the rest', straw > 60 && off === 0, `${straw} straw, ${green} green`);
+  const sw = [0, 0, 0, 0], s = sample(AX, AZ); splat(s, sw, 0); ok('the ground under the straw is shaded too', standing(s, AX, AZ, sw[0]) > 0.5, standing(s, AX, AZ, sw[0]).toFixed(2));
 }
 {
   // what is sent, against what was drawn before (every card, seen or not: 72×72 and 70×70 tufts of six triangles)
@@ -85,8 +93,8 @@ ok('three levels of single blades, all drawing something in a meadow', blades.le
   const sw = [0, 0, 0, 0], on = (x, z) => { const s = sample(x, z); splat(s, sw, 0); return standing(s, x, z, sw[0]); };
   stand(); let bare = 0, n = 0; for (const m of cards) { const a = m.userData.tufts; for (let i = 0; i < a.length; i += 4) if (a[i + 3] < 0) { n++; if (on(a[i], a[i + 2]) < 0.5) bare++; } }
   ok('the soil is shaded wherever the meadow grass stands', bare < n * 0.02 && n > 3000, `${bare} of ${n} tufts on unshaded ground`);
-  let wrong = 0, looked = 0; for (let i = 0; i < 6000; i++) { const x = (i % 80) * 71 - 2800, z = Math.floor(i / 80) * 73 - 2700, b = biome(sample(x, z)); if (b === 'meadow') continue; looked++; if (on(x, z) > 0.4) wrong++; }
-  ok('and not in a wood, on sand, rock or snow (a little at a wood\'s very edge)', wrong === 0, `${looked} places looked at`);
+  let wrong = 0, looked = 0; for (let i = 0; i < 6000; i++) { const x = (i % 80) * 71 - 2800, z = Math.floor(i / 80) * 73 - 2700, b = biome(sample(x, z)); if (!['desert', 'beach', 'sea', 'river', 'snow', 'swamp'].includes(b)) continue; looked++; if (on(x, z) > 0.15) wrong++; /* a trace at a beach's green edge, where a few blades do stand */ }
+  ok('and not on sand, snow or a swamp', wrong === 0, `${looked} places looked at`);
 }
 {
   // sun-dried ground: patches of it, not most of the meadow, the same for the ground and the grass

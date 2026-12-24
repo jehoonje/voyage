@@ -40,11 +40,12 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
   // turf under the grass cards: darker and earthier so gaps between tufts read as shade, not lawn
   vec3 grass = base*gPat*vec3(.72,.7,.66) + vec3(.03,.025,-.01)*smoothstep(.62,.9,nA)*fade;
 
-  // where the meadow's grass stands (vW.x over 1: turf.js) the soil shows only between its blades: close by it is in
+  // where grass stands (vW.x over 1: turf.js) the soil shows only between its blades: close by it is in
   // their shade, dark and mossy, and out where the grass thins away, it has the colour the field itself has from afar
   float lush = clamp(vW.x - 1., 0., 1.);
   if (lush > 0.) {
-    vec3 under = base * vec3(.47, .52, .24) * (.8 + .4 * nC), field = base * vec3(.63, .68, .38) * gPat;
+    float straw = smoothstep(.04, .12, base.r - base.g); // (autumn's ground is straw-coloured, and so is what stands on it)
+    vec3 under = base * mix(vec3(.47, .52, .24), vec3(.4, .36, .3), straw) * (.8 + .4 * nC), field = base * mix(vec3(.63, .68, .38), vec3(.74, .74, .72), straw) * gPat;
     grass = mix(grass, mix(under, mix(field, grass, smoothstep(80., 150., vDist)), smoothstep(14., 38., vDist)), lush);
   }
 

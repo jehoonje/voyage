@@ -1,5 +1,5 @@
-// The meadow's grass close by, blade by blade (초원 풀). Round the eye every tuft of the meadow is drawn as real
-// blades: narrow strips that taper to a point and curve over, each its own length, lean, colour and place. Farther out
+// The grass close by, blade by blade (한 잎씩 서는 풀): the meadows', the woods', the blossom hills', and autumn's straw.
+// Round the eye every tuft of it is drawn as real blades: narrow strips that taper to a point and curve over, each its own length, lean, colour and place. Farther out
 // the painted cards of grass.js stand for them, the same tufts at the same places, thinning in blade by blade as
 // these thin out, so there is no line between the two.
 //   · gusts (GUST_GLSL) run over the land as patches of slow moving noise: whole patches bow, one after another, and
@@ -31,7 +31,7 @@ const VERT = /* glsl */ `
 #include <fog_pars_vertex>
 #include <shadowmap_pars_vertex>
 attribute vec4 aOff;   // the tuft: world xyz, size
-attribute vec3 aCol;   // its tint
+attribute vec3 aCol;   // its tint (blue below 0: autumn's straw)
 attribute vec2 aSlope; // the ground's rise per metre, x and z
 attribute vec4 aB;     // the blade: which edge (-1, 0 the tip, 1), a random number (below 0: an old leaf low in the thatch), where it is gone (m), its length
 attribute vec4 aF;     // which way it leans (x, z), how far it hangs over (radians), its width
@@ -49,12 +49,15 @@ void main(){
   float d = length(eye);
   // thinning out: a blade narrows away to nothing by its own distance, and those left are wider to cover for it
   float show = 1. - smoothstep(aB.z * .78, aB.z, d);
-  float w = aF.w * (.9 + d * .2) * show;
+  // looked down on, blades are only their tips and the soil shows: there they splay out wider and lie lower, and the
+  // old leaves under them spread
+  float steep = smoothstep(.4, .92, eye.y / d);
+  float w = aF.w * (.9 + d * mix(.2, .11, old)) * show * (1. + steep * mix(.45, .7, old));
   float len = aOff.w * aB.w * (.8 + .4 * r2);
   // how it bends: its own hang, the gust, the tremble, and whoever walks (or drives) through
   float gust = gustAt(root.xz, uTime);
   float shake = sin(uTime * (4.2 + 2.6 * r1) + r2 * 6.28 + dot(root.xz, vec2(.9, .7))) * (.05 + .13 * gust);
-  vec2 b = f * (aF.z * (.7 + .6 * r2)) + WIND * (gust * (.75 + .35 * r1) + .1) + vec2(-WIND.y, WIND.x) * shake + WIND * shake * .6;
+  vec2 b = f * (aF.z * (.7 + .6 * r2) + steep * .5) + WIND * (gust * (.75 + .35 * r1) + .1) + vec2(-WIND.y, WIND.x) * shake + WIND * shake * .6;
   vec2 away = root.xz - uPlayer.xz; float ad = length(away);
   float push = 1. - smoothstep(.25, max(1.25, uPart * 1.7), ad);
   b = b * (1. - push * .6) + (ad > .001 ? away / ad : vec2(0.)) * push * 1.35;
@@ -75,10 +78,11 @@ void main(){
   if (dot(n, toEye) < 0.) n = -n;
   n = normalize(n + side * aB.x * .45);
   // its colour: from deep to light green, some of them dry; dark at the root, light toward the tip, now and then a dry tip
-  vec3 col = mix(vec3(.2, .33, .12), vec3(.42, .54, .215), r1);
-  col = mix(col, vec3(.64, .57, .33), max(step(.95, r2) * .75, step(.78, r2) * smoothstep(.7, 1., t) * .5));
-  col *= mix(mix(.3, 1., smoothstep(0., .55, t)) * (1. + .16 * t * t), .5 + .5 * t * r2, old);
-  vCol = col * aCol * (1. + .15 * gust * t * t); // (bowed, it shows its paler side)
+  float straw = step(aCol.b, 0.);
+  vec3 col = mix(mix(vec3(.2, .33, .12), vec3(.42, .54, .215), r1), mix(vec3(.5, .36, .17), vec3(.71, .6, .35), r1), straw);
+  col = mix(col, mix(vec3(.64, .57, .33), r1 > .6 ? vec3(.57, .36, .19) : vec3(.8, .71, .47), straw), max(step(.95 - .05 * straw, r2) * .75, step(.78, r2) * smoothstep(.7, 1., t) * .5) * (1. - old)); // (autumn's: some rust, some bleached)
+  col *= mix(mix(mix(.3, .44, max(straw, steep)), 1., smoothstep(0., .55, t)) * (1. + .16 * t * t), .5 + .5 * t * r2, old);
+  vCol = col * abs(aCol) * (1. + .15 * gust * t * t); // (bowed, it shows its paler side)
   float up = min(1., t * 1.15), nl = dot(n, uSunWay);
   vec3 hv = normalize(uSunWay + toEye);
   vLit = vec3(.65 + .5 * up,                                             // the sky's light on it
@@ -208,11 +212,12 @@ export function createBlades(scene, { spacing, reach, levels: LV, thatch = 40, p
   }]);
   uniforms.uTime = windTime; uniforms.uSunWay = ATMOS.sunDir; uniforms.uDew = ATMOS.dew; uniforms.uFrost = ATMOS.frost; uniforms.uPart = part;
   const mat = new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, fog: true, lights: true, side: THREE.DoubleSide });
-  // (the old leaves lying low: all of them in the first level, two in three in the next, none after)
-  const lying = Math.round(thatch * 0.65), old = (i) => (i < lying ? LV[1][0] * (1 - 0.16 * i / lying) : LV[0][0] * (1 - 0.4 * (i - lying) / (thatch - lying)));
+  // (the old leaves lying low: all of them in the first level, fewer in each after it)
+  const lying = [thatch, Math.round(thatch * 0.65), Math.round(thatch * 0.35), 0];
+  const old = (i) => { let k = 2; while (i >= lying[k]) k--; return LV[k][0] * (1 - 0.25 * (i - lying[k + 1]) / (lying[k] - lying[k + 1])); };
   const levels = LV.map(([far, count, segs], k) => {
     const last = k === LV.length - 1, max = last ? N : Math.min(N, Math.ceil(Math.PI * ((far + 1.6) / spacing) ** 2));
-    const geo = tuftGeometry(count, segs, spacing, cut, last ? 0 : k ? lying : thatch, old);
+    const geo = tuftGeometry(count, segs, spacing, cut, lying[k], old);
     const at = instanced(geo, max), mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.name = 'grass'; // (?perf and ?bench know it by this)
     scene.add(mesh);

@@ -4,7 +4,7 @@
 // Each field is a fixed G×G grid that wraps around the player (toroidal): when the
 // player moves, only tufts that fall off one edge are re-placed on the opposite edge.
 // Wind, gusts, distance fade and "push away from the player" run on the GPU.
-// In the meadows the tufts round the eye are drawn blade by blade instead (meadowBlades.js), and these cards take over
+// The green grass of every land and the straw of autumn: the tufts round the eye are drawn blade by blade instead (meadowBlades.js), and these cards take over
 // from them farther out.
 import * as THREE from 'three';
 import { DEW_HEAD } from './dew.js';
@@ -19,7 +19,7 @@ import { natureTextures, blades, silverGrass, fallenLeaves, flowerHeads } from '
 import { walkAt } from './walks.js';
 import { models } from './glb.js';
 import { createBlades, Cull, GUST_GLSL } from './meadowBlades.js';
-import { trampled } from './turf.js';
+import { trampled, fernDrift } from './turf.js';
 import { QUALITY } from './quality.js';
 import { pathHere, flowerPatch, swardAt, blossomNear } from './blossom.js';
 
@@ -57,11 +57,11 @@ const VERT = /* glsl */ `
 #include <common>
 #include <fog_pars_vertex>
 #include <shadowmap_pars_vertex>
-attribute vec4 aOff;   // world xyz, scale (0 = hidden; below 0: a meadow tuft, drawn blade by blade near the eye: meadowBlades.js)
+attribute vec4 aOff;   // world xyz, scale (0 = hidden; below 0: a tuft drawn blade by blade near the eye: meadowBlades.js)
 attribute vec3 aCol;   // tint
 attribute vec3 aCard;  // a crossed card's face (x, z: its flat normal) and which card it is (0 for other plants)
 uniform float uTime; uniform vec3 uPlayer; uniform float uRadius; uniform float uStiff; uniform float uInner; uniform float uPart; uniform float uMeshH; uniform float uNearW; uniform float uBlades; uniform float uBladeEnd;
-varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv; varying float vH; varying float vEdge; varying float vThin;
+varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv; varying float vH; varying float vEdge; varying float vThin; varying float vCard; varying float vSeed;
 ${GUST_GLSL}
 void main(){
   vUv = uv;
@@ -78,29 +78,30 @@ void main(){
   // keeps its width, height and turn at any distance. Only out at the far edge, where they are already fading in
   // (past 60% of the field's reach, some 34 m on a phone), do they widen a little to cover for the thinner far field.
   if (uNearW > 0.) p.xz *= mix(uNearW, 1., smoothstep(uRadius * .6, uRadius * .85, d));
-  vThin = 0.;
+  vThin = 0.; float tilt = 0.;
   if (blades > 0.) {
     // it comes in as the single blades thin out, its own painted blades filling in from the thickest on, not growing up;
     // and each tuft of a field ends at a distance of its own, so the field has no edge
-    float from = blades * (.47 + .24 * rnd), end = uBladeEnd * (.66 + .34 * fract(rnd * 57.3));
+    float steep = smoothstep(.4, .92, normalize(cameraPosition - aOff.xyz).y); // (looked down on: the splayed blades cover the ground farther out)
+    tilt = steep;
+    float from = blades * (.47 + .24 * rnd + .06 * steep), end = uBladeEnd * (.66 + .34 * fract(rnd * 57.3));
     vThin = 1. - smoothstep(from, from + blades * .2, distance(cameraPosition, aOff.xyz));
     sc *= 1. - smoothstep(end * .84, end, d);
     p.y *= .74 + .48 * fract(rnd * 23.7 + aCard.z * 3.3); // (no two cards as tall as each other: the field's top is ragged, as the blades' is)
-    if (uNearW <= 0. && aCard.z > .7) { // (where they stand close, seen aslant, two cards a tuft cover the ground as three did; from above, all three)
-      float above = normalize(cameraPosition - aOff.xyz).y;
-      vThin = max(vThin, 1. - smoothstep(.45, .65, above)); if (above < .45) sc = 0.;
-    }
+    if (uNearW <= 0. && aCard.z > .7) sc = 0.; // (where they stand close, two cards a tuft cover the ground as three did)
   }
   if (uPart > 0.) sc *= .12 + .88 * smoothstep(uPart * .5, uPart, d); // pressed flat under the ride
   p *= sc;
   // a tuft's cards all crossed through one middle read from above as a '*': so each card is set a little off the middle
   // and leans its own way, as real blades splay, and shows some face to a camera looking down
-  vEdge = 1.;
+  vEdge = 1.; vCard = 0.; vSeed = fract(rnd * 5.3 + aCard.z);
   if (dot(aCard.xy, aCard.xy) > .25) {
+    vCard = 1.;
     vec2 n = mat2(c, -s, s, c) * aCard.xy, tg = vec2(-n.y, n.x);
     float r1 = fract(rnd * 17.13 + aCard.z * 5.71), r2 = fract(rnd * 31.7 + aCard.z * 2.39), r3 = fract(rnd * 7.77 + aCard.z * 9.13);
     p.xz += (n * (r1 - .5) * .5 + tg * (r2 - .5) * .35) * sc;
     float lean = (r3 - .5) * .9 + (r3 > .5 ? .18 : -.18); // (never quite upright: 15 to 30 degrees, either way)
+    if (blades > 0.) lean += (r3 > .5 ? .75 : -.75) * tilt; // (looked down on, they lie out flatter: grass from above, not the edges of boards)
     p.xz += n * lean * h * sc;
     vec3 face = normalize(vec3(n.x, -lean, n.y));
     // how square-on the card is seen: edge-on it is only a line, and is thinned away (the fragment shader)
@@ -138,11 +139,13 @@ uniform sampler2D uTex;
 uniform vec3 uAmb; uniform vec3 uSun; uniform vec4 uFire; uniform float uPre;
 uniform vec3 uSunWay; // (toward the sun or the moon)
 ${DEW_HEAD}
-varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv; varying float vH; varying float vEdge; varying float vThin;
+varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv; varying float vH; varying float vEdge; varying float vThin; varying float vCard; varying float vSeed;
 void main(){
   vec4 t = texture2D(uTex, vUv);
   // a card seen edge-on (from above, a hard line) thins away, its blades' tips going first
-  if (t.a < .4 + .5 * (1. - smoothstep(.1, .42, vEdge)) * (.4 + .6 * vH) + .62 * vThin) discard;
+  // (and a crossed card has no straight foot: each of its blades ends in the ground at a height of its own)
+  float foot = vCard > .5 ? 1. - smoothstep(0., .03 + .17 * fract(sin(floor(vUv.x * 41. + vSeed * 97.) * 12.9898) * 43758.5453), vH) : 0.;
+  if (t.a < .4 + .5 * (1. - smoothstep(.1, .42, vEdge)) * (.4 + .6 * vH) + .62 * vThin + .7 * foot) discard;
   if (uPre > .5) t.rgb = min(t.rgb / max(t.a, .02), 1.); // (textures.js: kept multiplied by its alpha, so far tufts keep their colour instead of going black)
   // the lower part of a meadow sits in its own shade
   float sunLit = getShadowMask();
@@ -228,7 +231,7 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
     const jx = hash2(cx * 7 + 3, cz * 13 - 5), jz = hash2(cx * 17 - 1, cz * 5 + 11), r = hash2(cx + 101, cz - 57);
     // (the green grass stands a little nearer its cell's middle, so no bald patch is left between four tufts)
     const x = (cx + (blades ? 0.225 + jx * 0.55 : jx)) * sp, z = (cz + (blades ? 0.225 + jz * 0.55 : jz)) * sp, s = sample(x, z);
-    tuft.x = x; tuft.z = z; tuft.y = s.h; tuft.s = s;
+    tuft.x = x; tuft.z = z; tuft.y = s.h; tuft.s = s; tuft.r = r; tuft.jx = jx;
     tuft.scale = s.h > -0.4 ? place(x, z, r, s, rgb, jx) : 0;
     return tuft;
   }
@@ -320,8 +323,6 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
 const GRASS_DENSITY = { meadow: 1, forest: 0.95, jungle: 0.95, mountain: 0.45, beach: 0.04, swamp: 0.12 }; // (a swamp: its own reeds and cattails, wonderFlora.js, and a little grass on the hummocks) // sea beaches: bare sand, the odd tuft at the back
 const GRASS_HEIGHT = { meadow: 1.15, forest: 0.85, jungle: 1.0, mountain: 0.5, beach: 0.55 };
 const DRY = [1.25, 1.05, 0.62];
-/** where the jungle's ferns grow thick (0..1): their drifts, where the grass gives way to them */
-const fernDrift = (x, z, salt = 0) => sstep(0.45, 0.75, vnoise(x * 0.05 + 3 + salt, z * 0.05 - 9) * 0.5 + 0.5);
 /** how far the meadow's single blades go from the eye (m): meadowBlades.js */
 const BLADES = QUALITY === 'low' ? 12 : touch ? 18 : 24;
 const FLOWER_DENSITY = { meadow: 0.55, forest: 0.08, jungle: 0.2, mountain: 0.18 };
@@ -359,11 +360,9 @@ export function createGrass(scene) {
       for (let k = 0; k < 3; k++) out[k] = (0.45 + tmp[k] * 1.1 + (DRY[k] - 0.45 - tmp[k] * 1.1) * dry) * v;
       if (bl > 0.02) for (let k = 0; k < 3; k++) out[k] += (SPRING[k] * v - out[k]) * bl;
       let size = (GRASS_HEIGHT[b] || 0.7) * (0.75 + r * 0.55) * tr; // (the blossom hills: long grass, massed)
-      // the open meadow's own grass: single blades near by (below 0 says so). Toward a wood the two kinds mingle, by
-      // how much of a wood it is, so there is no line where one ends
-      if (b !== 'meadow' || bl > 0.3 || hash2(Math.floor(x * 7), Math.floor(z * 7)) <= weights(s)[2] * 2) return size;
-      size *= 0.98 + 0.26 * vnoise(x * 0.09 + 13, z * 0.09 - 21); // (taller and lower in swaths a few metres wide)
-      return -size;
+      // single blades near by (below 0 says so), everywhere but the odd tuft of a beach or a swamp
+      if (dens < 0.2) return size;
+      return -size * (0.98 + 0.26 * vnoise(x * 0.09 + 13, z * 0.09 - 21)); // (taller and lower in swaths a few metres wide)
     },
   }, { grid: touch ? 70 : 96, spacing: 1.6, width: 2.1, nearW: 1.15 }); // out to ~55 m on phones, ~75 m otherwise
 
@@ -402,14 +401,32 @@ export function createGrass(scene) {
     },
   }, { grid: touch ? 50 : 64, spacing: 2.2, width: 1.6, cards: 2, nearW: 0.9 });
 
-  // the meadow, blade by blade, round the eye: the same tufts as the cards', worked out by the same rules
+  /** the short straw of autumn ground at (x, z): its size (below 0, as the green grass above), its tint into out */
+  function straw(x, z, r, s, out, jx) {
+    const a = autumnAt(x, z);
+    if (!a || jx >= a || s.h < 0.6) return 0;
+    if (jx < pathAt(x, z) * 1.2) return 0; // a walk's path: trodden bare
+    const b = biome(s), dens = GRASS_DENSITY[b] || 0;
+    if (!dens || b === 'beach') return 0;
+    splat(s, sw, 0);
+    if (r >= dens * sw[0] * 0.96) return 0; // a little thinner than summer's, so the tufts and seed heads show
+    const lit = litterAt(x, z);
+    if (jx < lit * 0.85) return 0; // under the maples the grass gives way to a carpet of leaves
+    const v = 0.85 + r * 0.3;
+    out[0] = 1.05 * v; out[1] = 0.98 * v; out[2] = 0.9 * v;
+    return -(GRASS_HEIGHT[b] || 0.7) * (0.7 + r * 0.5) * (0.98 + 0.26 * vnoise(x * 0.09 + 13, z * 0.09 - 21));
+  }
+
+  // the grass blade by blade round the eye: the same tufts as the cards', worked out by the same rules
   const single = createBlades(scene, {
-    spacing: 0.8, reach: BLADES, part: PART, thatch: 30,
+    spacing: 0.8, reach: BLADES, part: PART, thatch: 34,
     levels: [[BLADES * 0.28, 96, 3], [BLADES * 0.64, 58, 2], [BLADES, 46, 1]], // (how far, blades to a tuft, pieces to a blade)
     cellAt(cx, cz, o) {
-      const t = grass.at(cx, cz, 0.8);
-      if (!(t.scale < 0)) { o.scale = 0; return; }
-      o.scale = -t.scale; [o.r, o.g, o.b] = grass.rgb;
+      const t = grass.at(cx, cz, 0.8), c = grass.rgb;
+      let size = t.scale, turned = 1; // (autumn's straw stands where the green grass gives way to it: its tint's blue below 0 says so)
+      if (!size && t.y > 0.6) { size = straw(t.x, t.z, t.r, t.s, c, t.jx); turned = -1; }
+      if (!(size < 0)) { o.scale = 0; return; }
+      o.scale = -size; o.r = c[0]; o.g = c[1]; o.b = c[2] * turned;
       o.x = t.x; o.z = t.z;
       const h = t.y, slope = (g) => Math.max(-1.2, Math.min(1.2, (g - h) * 2));
       o.y = h - 0.03; o.sx = slope(sample(o.x + 0.5, o.z).h); o.sz = slope(sample(o.x, o.z + 0.5).h);
@@ -427,20 +444,7 @@ export function createGrass(scene) {
     map.anisotropy = 4;
     fall = nearAndFar(scene, {
       grid: touch ? 72 : 92, spacing: 0.8, geometry: crossedCards(3, 1.15), map,
-      place(x, z, r, s, out, jx) {
-        const a = autumnAt(x, z);
-        if (!a || jx >= a || s.h < 0.6) return 0;
-        if (jx < pathAt(x, z) * 1.2) return 0; // a walk's path: trodden bare
-        const b = biome(s), dens = GRASS_DENSITY[b] || 0;
-        if (!dens || b === 'beach') return 0;
-        splat(s, sw, 0);
-        if (r >= dens * sw[0] * 0.85) return 0; // a little thinner than summer's, so the tufts and seed heads show
-        const lit = litterAt(x, z);
-        if (jx < lit * 0.85) return 0; // under the maples the grass gives way to a carpet of leaves
-        const v = 0.85 + r * 0.3;
-        out[0] = 1.05 * v; out[1] = 0.98 * v; out[2] = 0.9 * v;
-        return (GRASS_HEIGHT[b] || 0.7) * (0.7 + r * 0.5);
-      },
+      place: straw, blades: BLADES, bladeGrid: touch ? 86 : 108,
     }, { grid: touch ? 70 : 96, spacing: 1.6, width: 2.1, nearW: 1.15 });
     fields.push(fall);
     // silver grass (억새): gathered in drifts here and there among the straw grass (world.js reedDrift)
@@ -544,6 +548,7 @@ export function createGrass(scene) {
     view(camera) {
       cull.look(camera);
       single.fill(cull.x, cull.z); single.show(cull); grass.show(cull);
+      if (fall && awake) fall.show(cull);
     },
     /** a ride parts the grass this far round you (m; 0 = no ride): flattened under it, bent away beyond */
     part(r) { PART.value = r; },
