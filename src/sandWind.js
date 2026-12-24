@@ -3,6 +3,7 @@
 //
 // When, where, how hard and which way all come from the shared clock and the world's hash, so two who stand together
 // feel the same wind. sandWindView.js draws the dust, weather.js the grains and the streaks in the air.
+// Where in a desert it can blow at all: sandPlace.js (the dunes and the cliffs, not by palms and water).
 // (The great column that carries one off is another thing: tornado.js.) No three.js here.
 import { hash2, sstep } from './noise.js';
 

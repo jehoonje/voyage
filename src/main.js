@@ -2168,7 +2168,7 @@ function sounds(sky, dt) {
   sfx.listen(P.x, P.z);
   // the place you are in: forest, beach, a river … by day, night or rain; a cave inside a mine (soundscape.js)
   soundscape.update(dt, P.x, P.z, { night: env.light.night, sky, inside: !!mines.inside(), whirl: Math.max(twister.loud * 1.8, devils.list[0] ? devils.list[0].k * (1 - Math.min(1, devils.list[0].d / (devils.list[0].R * 14))) : 0) });
-  { const k = twister.loud; if (k > 0.004) { sfx.loop('amb:falls-far', k); sfx.loop('wind', k * 0.8, 0.55); } else if (sandWind.k > 0.03) sfx.loop('wind', sandWind.k * 0.3, 0.7); } // (heard long before it is near: a far-off fall of water, a low howl)
+  { const k = twister.loud; if (k > 0.004) { sfx.loop('amb:falls-far', k); sfx.loop('wind', k * 0.8, 0.55); } else if (sandWind.here > 0.03) sfx.loop('wind', sandWind.here * 0.3, 0.7); } // (heard long before it is near: a far-off fall of water, a low howl)
   const v = vehicles.vehicle;
   if (vehicles.riding && v) { // a small engine, revving with speed (the scooter's runs higher, the hover's hums)
     const k = Math.min(1, Math.abs(v.spd) / 11);
@@ -2731,16 +2731,18 @@ function tornadoStep(dt, now) {
   net.update(dt, netState = { ...twister.seen(), face: P.face, speed: 0, swim: false, grounded: P.grounded, sitting: false, fishing: false, md: '' });
   draw(now);
 }
-/** the wind over the sand (sandWind.js), here and now: on the ground, in the air (weather.js) and in the ear. A great
+/** the wind over the sand (sandWind.js), here and now: its dust, about the dunes and the cliffs (sandPlace.js),
+ *  the grains in the air (weather.js) and the sound of it. A great
  *  storm that dies blows its last sand over you too. (?sandwind: blowing all the while) */
 function windOverSand(dt, away) {
   if (bio.desert < 0.05 && !sandWind.k) { weather.blow(0, 1, 0); return; }
   const w = sandWindAt(P.x, P.z, worldDay() * 960, sandAir), last = twister.last, wet = weather.last ? weather.last.dust : 0;
   if (DEBUG.has('sandwind') && w.k < 0.8) { w.k = 0.86 + 0.14 * Math.sin(performance.now() * 0.0007); w.dx = 0.8; w.dz = 0.6; }
-  if (last > w.k && twister.near) { w.k = last; w.dx = twister.near.lean.x; w.dz = twister.near.lean.z; }
+  let everywhere = 0;
+  if (last > w.k && twister.near) { w.k = last; w.dx = twister.near.lean.x; w.dz = twister.near.lean.z; everywhere = 1; }
   if (wet > 0.25 && wet > w.k) { w.k = Math.min(1, wet); w.dx = 0.943; w.dz = 0.333; } // (and the desert's own bad weather runs over the ground as well)
-  sandWind.update(dt, away ? 0 : w.k * Math.min(1, bio.desert * 1.6), w.dx, w.dz, P.x, P.z, env.light, camera);
-  weather.blow(sandWind.k, sandWind.dir.x, sandWind.dir.y);
+  sandWind.update(dt, away ? 0 : w.k * Math.min(1, bio.desert * 1.6), w.dx, w.dz, P.x, P.z, env.light, camera, everywhere);
+  weather.blow(sandWind.here, sandWind.dir.x, sandWind.dir.y);
 }
 /** the air about it: hazy with sand, the sky gone pale and warm */
 function dusty(sky) { const g = twister.gloom; if (g > 0.01) sky.dust = Math.max(sky.dust, 0.16 * g); }
