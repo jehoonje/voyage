@@ -17,6 +17,10 @@ export const ARCH = { L: 30, H: 18.5, T: 7.5, S: 15, Ho: 10.5, R: 2.2, win: 1.5,
 /** the second kind: a squat butte of the same rock, thick and broad, a smaller window worn through near one end */
 export const ARCH_B = { L: 36, H: 23, T: 13, S: 9.5, Ho: 7.5, R: 3.2, win: -8, lean: 0.22, cell: 0.56 };
 export const ARCH_KINDS = [ARCH, ARCH_B];
+/** past this distance an arch is drawn from a coarser sculpt (a fifth of the triangles): at 350 m and more the two
+ * look the same, and the desert's arches cost the phone far less */
+export const ARCH_NEAR = 350;
+export const farCell = (A) => (A.cell || 0.42) * 2.3;
 export const ARCH_GRID = 520;
 const CHANCE = 0.55, TRIES = 8;
 

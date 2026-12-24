@@ -1,10 +1,11 @@
 // The desert as in jehoon's picture: saguaros each their own size, great dunes here and there, rock arches.
 import { readFileSync } from 'fs';
 import { sample, biome } from '../src/world.js';
-import { archSite, archRoofsAt, archClear, ARCH, ARCH_B, ARCH_KINDS, halfL, halfT } from '../src/arches.js';
+import { archSite, archRoofsAt, archClear, ARCH, ARCH_B, ARCH_KINDS, halfL, halfT, ARCH_NEAR, farCell } from '../src/arches.js';
 import { buildArch, buildModels } from '../src/treeModels.js';
 let fail = 0;
 const ok = (msg, c) => { console.log((c ? 'ok   ' : 'FAIL ') + msg); if (!c) fail++; };
+const read = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
 const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
 
 // 1. saguaros: from young ones to old giants, the average about as before (the same weight on the phone)
@@ -51,6 +52,10 @@ const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
     for (let i = 0; i < P.count; i++) { y1 = Math.max(y1, P.getY(i)); x1 = Math.max(x1, Math.abs(P.getX(i))); }
     for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i); if (Math.abs(x - A.win) < 1.5 && y > 0.5 && y < A.Ho - 2 && Math.abs(P.getZ(i)) < A.T / 2 - 1) openMid = false; }
     ok(`the sculpted ${A === ARCH ? 'arch' : 'butte'}: ${(2 * x1).toFixed(0)} m long, ${y1.toFixed(0)} m high, ${P.count / 3} triangles, a window through it`, x1 > 14 && y1 > 16 && P.count / 3 < 40000 && openMid);
+  }
+  {
+    const near = buildArch(ARCH, (y) => halfT(y, ARCH), ARCH.win, halfL).attributes.position.count, far = buildArch({ ...ARCH, cell: farCell(ARCH) }, (y) => halfT(y, ARCH), ARCH.win, halfL).attributes.position.count;
+    ok(`past ${ARCH_NEAR} m a coarser sculpt (${far / 3} triangles against ${near / 3})`, far < near * 0.3 && read('archView.js').includes('(d > ARCH_NEAR ? 1 : 0)') && read('archWorker.js').includes('cell: farCell(A)'));
   }
   ok('layered sandstone colours, sculpted off the main thread', src('treeModels.js').includes('sandstone(x * 0.5, y * 0.6, z * 0.5, ny)') && src('archView.js').includes("new Worker(new URL('./archWorker.js'"));
   ok('drawn far (1.6 km), dithered out at the edge; in the game and in the walking', src('archView.js').includes('FAR = 1600') && src('main.js').includes('arches.update(dt, P.x, P.z);') && src('main.js').includes('archRoofsAt(x, z)'));

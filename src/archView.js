@@ -4,14 +4,14 @@
 // thin out by dithering at the edge of that instead of popping. The shapes are sculpted once, off the main thread, the
 // first time a desert arch is near.
 import * as THREE from 'three';
-import { archesNear, ARCH_KINDS, halfT, halfL, archFade } from './arches.js';
+import { archesNear, ARCH_KINDS, halfT, halfL, archFade, ARCH_NEAR, farCell } from './arches.js';
 import { STONE_MAT } from './vegetation.js';
 
 const FAR = 1600, MAX = 24;
 
 export function createArches(scene) {
   let meshes = null, asked = false, t = 0;
-  const fades = ARCH_KINDS.map(() => new Float32Array(MAX)), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
+  const fades = ARCH_KINDS.flatMap(() => [new Float32Array(MAX), new Float32Array(MAX)]), // (each kind near and far: meshes[kind * 2 + far]) m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
 
   function make(list) {
     meshes = list.map((arr, k) => {
@@ -43,7 +43,7 @@ export function createArches(scene) {
   }
   async function buildHere() { // (no workers here: sculpt them in place, once)
     const { buildArch } = await import('./treeModels.js');
-    make(ARCH_KINDS.map((A) => { const a = buildArch(A, (y) => halfT(y, A), A.win, halfL).attributes; return { position: a.position.array, normal: a.normal.array, color: a.color.array }; }));
+    make(ARCH_KINDS.flatMap((A) => [A, { ...A, cell: farCell(A) }].map((B) => { const a = buildArch(B, (y) => halfT(y, A), A.win, halfL).attributes; return { position: a.position.array, normal: a.normal.array, color: a.color.array }; })));
   }
 
   return {
@@ -58,12 +58,12 @@ export function createArches(scene) {
       list.sort((a, b) => Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz));
       const n = meshes.map(() => 0);
       for (const a of list) {
-        const k = a.kind || 0, mesh = meshes[k];
+        const d = Math.hypot(a.x - px, a.z - pz), k = (a.kind || 0) * 2 + (d > ARCH_NEAR ? 1 : 0), mesh = meshes[k];
         if (n[k] >= MAX) continue;
         q.setFromAxisAngle(up, -a.ang);
         m4.compose(v.set(a.x, a.y, a.z), q, sc.set(a.sx, a.sy, a.sz));
         mesh.setMatrixAt(n[k], m4);
-        fades[k][n[k]] = archFade(Math.hypot(a.x - px, a.z - pz), FAR);
+        fades[k][n[k]] = archFade(d, FAR);
         n[k]++;
       }
       meshes.forEach((mesh, k) => { mesh.count = n[k]; mesh.instanceMatrix.needsUpdate = true; mesh.geometry.attributes.aFade.needsUpdate = true; });
