@@ -19,6 +19,7 @@ import { SWIM_Y, SWIM_DEPTH } from './physics.js';
 import { skinGround } from './fallsCliff.js';
 import { inSwamp, SWAMP_WHEELS } from './swamp.js';
 import { createWake } from './wake.js';
+import { UFO_LVL } from './other/ufoFlight.js';
 
 const REACH = 2.6; // how close you stand to board
 const LAMPED = new Set(['buggy', 'hover']);
@@ -97,6 +98,7 @@ export const SUMMON_SECS = { scooter: 1.8, buggy: 2.6, hover: 3.0 };
 const RIDE_ICON = {
   scooter: '<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 18h7M15 18L12 5h3"/>',
   buggy: '<circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M9 17h6M4 13l3-4h7l5 4M14 9l2-4M10 9V6"/>',
+  ufo: '<path d="M3 10.500l4.500-3 4.500 2 4.500-2 4.500 3v4l-4.500 3-4.500-2-4.500 2-4.500-3zM7.500 7.500v10M16.500 7.500v10"/>', // (the other side's: other/ufo.js)
   hover: '<path d="M3 15h18l-2 4H5zM6 15l2-4h7l3 4M15 11V5M12 5h6"/>',
 };
 export const VEHICLES = {
@@ -814,7 +816,9 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     if (menu && !menu.hidden) renderMenu();
   }
 
+  let away = null; // () => the rides of where you are instead, or null (the other side of a sky lens)
   function items() {
+    { const a = away && away(); if (a) return a.items(); }
     return VEHICLE_ORDER.map((kind) => {
       const D = VEHICLES[kind];
       const name = tt(D.name);
@@ -849,6 +853,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     if (!b || b.disabled) return;
     const kind = b.dataset.ride;
     setMenu(false);
+    { const a = away && away(); if (a) { a.pick(kind); return; } }
     if (aboard && ride && ride.kind === kind) dismount();
     else summon(kind);
   });
@@ -862,6 +867,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
       const D = VEHICLES[kind];
       if (D.lvl > lastLvl && D.lvl <= lvl) progress.toast('New ride', tt(D.name), tt('Unlocked at Lv.{n} · call it from Ride', { n: D.lvl }));
     }
+    if (UFO_LVL > lastLvl && UFO_LVL <= lvl) progress.toast('New ride', 'UFO', tt('Unlocked at Lv.{n} · call it on the other side of a sky lens', { n: UFO_LVL }));
     lastLvl = lvl;
     if (menu && !menu.hidden) renderMenu();
   }
@@ -898,6 +904,8 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     },
     toggleLamps() { return aboard && ride ? setLamps(ride, !ride.lamps?.on) : false; },
     setGate(f) { gate = f; },
+    /** f(): what is ridden where you are now ({ items(), pick(kind) }), or null: these */
+    setAway(f) { away = f; },
     /** f(): true while you are inside a home (a house's room, an igloo): no ride is called up there */
     setIndoors(f) { indoors = f; },
     /** how strong the light reads: faint by day, bright at night (0..1) */
