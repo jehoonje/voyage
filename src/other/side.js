@@ -20,6 +20,7 @@ import { createEchoCall } from '../echoCall.js';
 import { createFx } from '../fx.js';
 import { createUnderwater } from '../underwater.js';
 import { compileFor } from '../warm.js';
+import { trace } from './trace.js';
 import { AIR } from '../airlight.js';
 import { lensOf, LENSES, LENS_R } from '../lens.js';
 import { sfx } from '../sfx.js';
@@ -46,6 +47,7 @@ export function createOtherSide(d) {
   let w = null, on = false, phys = null, cry = null, fx = null, map = null, under = null, ctxT = 0, home = null, base = null, from = null, stage = 0, wanted = 0, still = null, moveRef = null, lookAt = new THREE.Vector3(), hudT = 0, radarT = 0, placeT = 0, kind = '', edge = 0, wake = 0, hum = null, seaT = 0;
   let dim = 0, taking = null; // (how far in the cave the eye is; the chest being opened)
   let readyAt = 0, first = 0, sprung = false;
+  let homeward = false, letGo = 0, told_ = 'idle'; // (on the way back; what of this side has been let go of, behind the light)
   const wind = { x: 0, z: 0 }, body = document.body, $ = (id) => document.getElementById(id), touch = matchMedia('(pointer: coarse)').matches;
 
   /* ---------- made ready, a little at a time ---------- */
@@ -118,6 +120,13 @@ export function createOtherSide(d) {
     on = false; body.classList.remove('other'); scene.add(hero.root); camera.far = 3600; camera.near = 0.3; camera.updateProjectionMatrix(); d.map.setOver(null); d.progress.setOver(false); P.leap = 1; P.light = 1; P.surf = 0; P.dive = false;
     d.net.realm(null); AIR.uPulseC.value.w = 0; AIR.uPulseC2.value.w = 0; if (hum) { hum(); hum = null; } d.progress.setOther(null); P.wind = null;
   }
+  /** going back, behind the light: what this side can make again is given up before home is drawn once more, a frame
+   *  apart from it, so the two never ask for memory together. True once done */
+  function lighten() {
+    if (letGo++ === 0) { w.ground.dispose(); stage = 0; wanted = 0; return false; }
+    if (letGo === 2) { if (home) { w.silver.setHome(w.blank, 0); home.dispose(); } return false; }
+    return letGo > 4; // (a frame or two for the chip to take it all in)
+  }
   /** the lens you stand before, or null */
   function before() {
     if (on) return Math.hypot(P.x - SILVER.x, P.z - SILVER.z) < NEAR ? w.lens : null;
@@ -129,9 +138,9 @@ export function createOtherSide(d) {
     P, camera, cam, hero, tt, buzz, toast: d.toast, lens: () => (still ? { x: from.x, z: from.z, cy: from.cy, r: LENS_R, L: from } : before()),
     wake: (soon) => { if (on) return; make(); wanted = Math.max(wanted, soon ? 2 : 1); },
     // (nothing is drawn meanwhile: as much of each frame as it takes; and if it is late, all the rest at one go)
-    ready(late) { if (on) return true; const t = performance.now(), gap = Math.min(400, t - (readyAt || t)); readyAt = t; if (late) while (!w.prepare((still || w.landing).x, (still || w.landing).z, 300, 8)) { /* on */ } return prepare(Math.max(32, gap * 0.8)); },
+    ready(late) { if (on) return lighten(); const t = performance.now(), gap = Math.min(400, t - (readyAt || t)); readyAt = t; if (late) while (!w.prepare((still || w.landing).x, (still || w.landing).z, 300, 8)) { /* on */ } return prepare(Math.max(32, gap * 0.8)); },
     floor: (x, z) => (on ? w.world.drawn(x, z) : d.floor(x, z)), dust: (x, y, z) => (on ? fx.smoke(x, y + 0.1, z, 3, 0x8d82cf) : d.fx.dust(x, y, z)),
-    begin() { d.putAway(); if (!on && !still) { from = lensOf(P.x, P.z); base = { x: P.x, z: P.z }; } },
+    begin() { d.putAway(); if (on) { homeward = true; letGo = 0; d.progress.setOther(null); d.save(); } else homeward = false; if (!on && !still) { from = lensOf(P.x, P.z); base = { x: P.x, z: P.z }; } },
     swap() {
       if (!on) {
         takeHome(from); enter();
@@ -141,7 +150,7 @@ export function createOtherSide(d) {
       leave(); d.placeHome(base.x, base.z, Math.atan2(from.x - base.x, from.z - base.z)); d.save();
       return { lens: { x: from.x, z: from.z, cy: from.cy, r: LENS_R }, to: { x: base.x, y: P.y, z: base.z, face: P.face } };
     },
-    end() { d.input().reset(); if (on) { P.y = Math.max(P.y, w.world.drawn(P.x, P.z)); arrive(); } else d.onHome(); },
+    end() { homeward = false; letGo = 0; d.input().reset(); if (on) { P.y = Math.max(P.y, w.world.drawn(P.x, P.z)); arrive(); } else d.onHome(); },
   });
   let told = false;
   function arrive() { placeT = 0; if (!told) { told = true; d.toast('The Other Side', tt('Another world'), tt('Call three times before the silver lens to go home')); } else d.toast('The Other Side', tt('Another world'), ''); }
@@ -162,6 +171,7 @@ export function createOtherSide(d) {
 
   /* ---------- a frame of it ---------- */
   function step(dt, now) {
+    if (homeward && letGo) return; // (all white, and this side already going)
     const inp = d.input().read(), held = passage.on || d.map.open || !!taking;
     if (held) { inp.x = inp.y = inp.mag = 0; inp.run = false; }
     if (inp.mag > 0.15 && d.emotes.current) d.emotes.stop();
@@ -289,11 +299,11 @@ export function createOtherSide(d) {
       const g = P.grounded; if (phys.jump(P) && g) sfx.play('jump', { jitter: 0.08 });
     },
     /** at home, once a frame: a little of what is to come, once a lens has answered */
-    tick(dt) { passage.update(dt); if (!passage.on) readyAt = 0; if (!on && wanted && w && stage < 3 && (!passage.on || passage.mode === 'pull')) prepare(wanted > 1 ? 7 : 4); },
+    tick(dt) { passage.update(dt); if (passage.mode !== told_) { told_ = passage.mode; const i = renderer.info; trace(told_ === 'idle' ? null : `${homeward ? 'home' : 'over'} · ${told_} · ${i.memory.geometries} geo ${i.memory.textures} tex ${i.programs ? i.programs.length : 0} prog · x${post.scale}`); } if (!passage.on) readyAt = 0; if (!on && wanted && w && stage < 3 && (!passage.on || passage.mode === 'pull')) prepare(wanted > 1 ? 7 : 4); },
     /** how bright the lens at home answers now, and which: { k, L } */
     answer() { const f = passage.flash(); return { k: f.k, L: f.L && f.L.L ? f.L.L : null }; },
     /** the game carried on over there, at o ({ x, z, id }); your place at home as it stands is the lens' */
     resume(o) { make(); from = LENSES.find((L) => L.id === o.id) || lensOf(P.x, P.z); if (Math.hypot(P.x - from.x, P.z - from.z) > NEAR * 1.4) d.placeHome(from.x, from.z + 84, Math.PI); base = { x: P.x, z: P.z }; still = { x: o.x, z: o.z }; first = 14; wanted = 2; stage = Math.min(stage, 0); passage.cross(); },
-    where: () => ({ x: P.x, z: P.z, id: from ? from.id : '' }), REACH,
+    where: () => (homeward ? null : { x: P.x, z: P.z, id: from ? from.id : '' }), REACH,
   };
 }

@@ -144,5 +144,16 @@ ok('every lens of home leads there and back', LENSES.length === 5 && /lensOf\(P\
 { const words = new Set(Object.values(NAMES).flat()); for (const f of ['src/other/side.js', 'src/other/passage.js', 'src/other/map.js']) { for (const q of read(f).matchAll(/\btt\('((?:[^'\\]|\\.)+)'/g)) words.add(q[1]); for (const q of read(f).matchAll(/dot\([^,]+(?:\([^)]*\))?, '([^']+)'/g)) words.add(q[1]); } for (const q of ['The Other Side', 'Sky lens', 'Travel to the sky lens?', 'You will leave this place and arrive before the silver lens.', 'Only the sky lens leads out of here', 'Echo', 'Call out', 'Rock spires', 'Rock arch', 'Rock mountain', 'Region discovered']) words.add(q);
   const miss = [...words].filter((q) => !(q in ko)); ok('every word of it in Korean', miss.length === 0, miss.join(' | ')); ok('a name for every kind of place', ['basin', 'sea', 'shore', 'arch', 'spires', 'mount', 'dunes'].every((q) => NAMES[q].includes(nameOf(q, 4321, -987)))); }
 
+/* ---------- the way back is light, and a page lost on it is told of ---------- */
+ok('going back, this side is let go of behind the light, frames before home is drawn', /ready\(late\) \{ if \(on\) return lighten\(\);/.test(side) && /w\.ground\.dispose\(\); stage = 0;/.test(side) && /return letGo > 4;/.test(side) && /if \(homeward && letGo\) return;/.test(side));
+ok('from the first moment of the way back the save has you home', /if \(on\) \{ homeward = true; letGo = 0; d\.progress\.setOther\(null\); d\.save\(\); \}/.test(side) && /where: \(\) => \(homeward \? null :/.test(side) && cleanOther(null) === null);
+ok('the picture keeps its size while a lens has you', /if \(side\.passage\.on\) return; \/\/ \(between two worlds/.test(main));
+{ const kept = new Map(); globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
+  const { trace, lostCrossing } = await import('../src/other/trace.js'); trace('home · plunge'); const a = lostCrossing(), b = lostCrossing(); trace('home · warp'); trace(null); ok('where a crossing was lost is told once, and never after one that was finished', a === 'home · plunge' && b === '' && lostCrossing() === ''); delete globalThis.localStorage; }
+
+/* ---------- the page started over ---------- */
+{ const { cleanHref } = await import('../src/restart.js'), all = readdirSync(new URL('../src/', import.meta.url)).filter((f) => f.endsWith('.js') && f !== 'restart.js').map((f) => read('src/' + f)).join('\n');
+  ok('a "#" left in the address never keeps the page from loading again', cleanHref('https://a.b/#') === 'https://a.b/' && cleanHref('https://a.b/?x=1,2#top') === 'https://a.b/?x=1,2' && cleanHref('capacitor://localhost/#') === 'capacitor://localhost/' && cleanHref('https://a.b/?lang=ko&x=1#', ['lang']) === 'https://a.b/?x=1' && !/location\.(replace|reload)\(/.test(all)); }
+
 console.log(`\n${n - bad}/${n} passed`);
 process.exit(bad ? 1 : 0);

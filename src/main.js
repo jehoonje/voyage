@@ -135,6 +135,8 @@ import '@fontsource/gowun-batang/400.css'; // the story's own type: the line und
 import '@fontsource/black-han-sans/400.css'; // Korean headings and buttons (split by unicode-range: a page loads only the glyphs it shows)
 import { t as tt, tn as ttn, applyDom, lang as curLang, setLang } from './i18n.js';
 import { createLangPicker } from './langPick.js';
+import { restart, restarting, onRestart } from './restart.js';
+import { lostCrossing } from './other/trace.js';
 import { sfx } from './sfx.js';
 import { buzz, watchTaps, hapticsAvailable, hapticsOn, setHaptics } from './haptics.js';
 import { createSoundscape } from './soundscape.js';
@@ -217,6 +219,7 @@ const AUTO_RES = { k: 1, ms: 16.7, last: 0, t: 0, slow: 0, quick: 0 };
 function autoRes(now) {
   const dtm = AUTO_RES.last ? now - AUTO_RES.last : 16.7;
   AUTO_RES.last = now;
+  if (side.passage.on) return; // (between two worlds both are in memory: no moment to make the picture's buffers anew)
   if (dtm > 1000 || document.hidden) return; // a pause (tab away, a dialog), not slowness
   if (bench && bench.active) return; // (?bench: the resolution held while it measures)
   AUTO_RES.ms += (Math.min(dtm, 100) - AUTO_RES.ms) * 0.08;
@@ -253,7 +256,9 @@ function showError(msg) {
 }
 addEventListener('error', (e) => showError('error: ' + ((e.error && e.error.stack) || e.message)));
 addEventListener('unhandledrejection', (e) => showError('promise: ' + ((e.reason && e.reason.stack) || e.reason)));
-canvas.addEventListener('webglcontextlost', () => showError('WebGL context lost: the graphics chip gave up (a draw too heavy for it?)'));
+canvas.addEventListener('webglcontextlost', () => { if (!restarting()) showError('WebGL context lost: the graphics chip gave up (a draw too heavy for it?)'); });
+onRestart(() => { renderer.forceContextLoss(); canvas.width = canvas.height = 1; }); // (its memory back at once, for the page that comes)
+{ const lost = lostCrossing(); if (lost) showError('the page was lost while crossing: ' + lost); } // (a phone out of memory says nothing itself)
 renderer.debug.onShaderError = (gl, prog, vs, fs) => showError('shader: ' + [gl.getProgramInfoLog(prog), gl.getShaderInfoLog(vs), gl.getShaderInfoLog(fs)].filter(Boolean).join(' | '));
 const NET_LOCAL = DEBUG.get('net') === 'local';
 const DEBUG_RUN = Math.max(1, Math.min(20, parseFloat(DEBUG.get('run')) || 1)); // testing aid: ?run=N runs N× as fast (1..20)
@@ -2274,7 +2279,7 @@ const SOCIAL = new Set(['friends', 'me']);
       ask2(tt('Change the graphics?'), tt('The game starts again with the new setting. Your trip so far is saved.'), tt('Change'), async () => {
         if (started) { try { saveAll(); await Promise.race([store.flush(), new Promise((r) => setTimeout(r, 2500))]); } catch { /* saved locally anyway */ } }
         setQuality(b.dataset.setq);
-        location.reload();
+        restart();
       });
     });
   }
@@ -2362,7 +2367,7 @@ const SOCIAL = new Set(['friends', 'me']);
   document.getElementById('setExit').addEventListener('click', async () => {
     open(false);
     if (started) { saveAll(); await store.flush(); }
-    location.reload(); // the title screen, with this trip saved
+    restart(); // the title screen, with this trip saved
   });
 }
 /* Settings › Friends and Settings › My info */
@@ -2488,7 +2493,7 @@ $s('meDelete').addEventListener('click', () => {
     store.useGuest();
     for (const k of ['voyage-lookbook', 'echo-hidden', 'echo-last-login']) { try { localStorage.removeItem(k); } catch { /* nothing kept */ } }
     try { sessionStorage.setItem('echo-deleted', '1'); } catch { /* no note on the title screen */ }
-    location.reload();
+    restart();
   };
   delModal.hidden = false; setTimeout(() => input.focus(), 60);
 });
@@ -3321,7 +3326,7 @@ setInterval(saveAll, 5000);
 async function signInKeeping() {
   if (started) saveAll();
   store.stashGuest();
-  location.reload();
+  restart();
 }
 // once a guest has played a while, ask once whether to keep it
 const keepCard = document.createElement('div');
@@ -3363,7 +3368,7 @@ async function idleOut() {
   saveAll();
   try { await Promise.race([store.flush(), new Promise((r) => setTimeout(r, 2500))]); } catch { /* kept locally */ }
   try { sessionStorage.setItem('echo-idle-out', guest ? 'guest' : 'account'); } catch { /* no note */ }
-  location.reload();
+  restart();
 }
 function idleCheck() {
   if (!started || idleLeaving) return;

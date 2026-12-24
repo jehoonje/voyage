@@ -47,7 +47,7 @@ export function createOtherWorld({ renderer, models = null }) {
   }
   const inv = new THREE.Matrix4();
   return {
-    scene, sky, key, ground, rocks, whirls, silver, cave, light: { day: 0.75, night: 0.25, dusk: 0.4 }, sunColor: sun, view: VIEW,
+    scene, sky, blank, key, ground, rocks, whirls, silver, cave, light: { day: 0.75, night: 0.25, dusk: 0.4 }, sunColor: sun, view: VIEW,
     /** for physics.js: the ground, and the rock on it (stand.js) */
     world: createStand(SMALL / SEG),
     /** make what is needed to stand at (x, z), ms milliseconds of it; true once it is all there */
