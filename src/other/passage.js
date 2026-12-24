@@ -1,18 +1,19 @@
 // The passage (렌즈를 지나는 길): what happens round a lens once it is called to. It listens to the calls (gate.js), lights
 // the lens and says a word when it answers, then takes you: lifts you off the ground, draws you in backwards, your
-// face to the camera, faster and faster until you are gone into it; holds the screen white and moving while the two
-// worlds change places behind it; and sets you down on the other side.
+// face to the camera, faster and faster until you are gone into it, and the camera in after you, until the lens is all
+// there is to see; there it flares, and in that light the two worlds change places; and it sets you down on the other side.
 //
 // It owns nothing of either world. main.js tells it which lens is before you, lets it move P and the camera while it
-// is on (`on`), and swaps the worlds when asked (swap). The white between is a few rings of light in the page, moved by
-// the browser alone, so they go on running smoothly even while the next world is being put together.
+// is on (`on`), and swaps the worlds when asked (swap). The flare is a few lights in the page (#warp), moved by the
+// browser alone, so it burns smoothly even while the next world is being put together.
 import * as THREE from 'three';
-import { createGate, createPull, createLanding, flashAt, FLASHES, NEAR, OUT_T } from './gate.js';
+import { createGate, createPull, createPlunge, createLanding, flashAt, FLASHES, NEAR, OUT_T, PLUNGE_T, plungeEye } from './gate.js';
 import { sfx } from '../sfx.js';
 import { sstep, clamp } from '../noise.js';
 
 const FALL_LEAN = 1.38; // rad: how far forward the falling clip already lies (character/grappleClips.js grFall)
-const WARP_MIN = 1.7, WARP_MAX = 14; // s behind the light, at the least and at the most
+const WARP_MIN = 0.62, WARP_MAX = 14; // s behind the light, at the least and at the most
+const FLARE_IN = 0.16; // s: from the first of it to all white (style.css #warp.on)
 
 /* ---------- the sounds, made here ---------- */
 const voice = {
@@ -49,7 +50,7 @@ const voice = {
 export function createPassage({ P, camera, cam, hero, tt, toast, buzz, lens, wake, ready, begin, swap, end }) {
   const gate = createGate(), body = document.body, warp = document.getElementById('warp');
   const answers = []; // { n, at (s), L, told }
-  let mode = 'idle', pull = null, land = null, L = null, t0 = 0, asked = false, seen = 0, camP = new THREE.Vector3(), look = new THREE.Vector3(), from = null, spin = 0, fov0 = 60, still = false;
+  let mode = 'idle', pull = null, plunge = null, land = null, L = null, t0 = 0, asked = false, seen = 0, camP = new THREE.Vector3(), look = new THREE.Vector3(), from = null, spin = 0, fov0 = 60, still = false;
   const v = new THREE.Vector3(), v2 = new THREE.Vector3(), eye = new THREE.Vector3();
   const now = () => performance.now() / 1000;
 
@@ -61,7 +62,7 @@ export function createPassage({ P, camera, cam, hero, tt, toast, buzz, lens, wak
   function startPull(q) {
     L = q; mode = 'pull'; asked = false; from = { x: P.x, y: P.y, z: P.z };
     begin();
-    pull = createPull(from, L); voice.pull(pull.total); fov0 = camera.fov;
+    pull = createPull(from, L); voice.pull(pull.total + PLUNGE_T - 0.1); fov0 = camera.fov;
     P.vx = P.vy = P.vz = 0; P.grounded = false; P.swim = false; P.jumping = false; spin = 0;
     camP.copy(camera.position); hero.play('grFall', { loop: true, rate: 1.25 });
     body.classList.add('cinema', 'cinema-fade');
@@ -81,24 +82,25 @@ export function createPassage({ P, camera, cam, hero, tt, toast, buzz, lens, wak
     face(s.phase === 'rise' ? 0.4 + 0.6 * s.lift : 1 - u * 0.55, s.t);
     hero.root.scale.set(1 - 0.42 * s.stretch, 1 + 0.9 * s.stretch, 1 - 0.42 * s.stretch); hero.root.visible = s.shown > 0.02;
     if (s.phase !== 'rise' && !asked) { asked = true; wake(true); }
-    if (s.done) through();
+    if (s.done) { hero.root.visible = false; level(); hero.play(null); buzz('medium'); plunge = createPlunge(camP, L); plunge.fov = camera.fov; mode = 'plunge'; }
   }
-  function through() { // gone into it: the light over everything, and behind it the worlds change places
-    hero.root.visible = false; level(); hero.play(null);
+  /** you are gone; the eye goes in after you, up to the skin, and as it touches the lens flares */
+  function stepPlunge(dt) { if (plunge.step(dt).done) through(); }
+  function through() { // the light over everything, and behind it the worlds change places
     voice.through(); buzz('heavy'); mode = 'warp'; t0 = now(); seen = 0;
     warp.hidden = false; warp.className = 'on';
   }
   function stepWarp() {
     const t = now() - t0;
-    if (t < 0.35) return; // (fully white first)
+    if (t < FLARE_IN + 0.06) return; // (fully white first)
     if (seen === 0) { if (!ready(t > WARP_MAX) && t < WARP_MAX) return; seen = 1; return; } // (one frame more, so the page has drawn the light)
     if (seen === 1) {
-      const q = swap(); seen = 2; L = q.lens;
+      const q = swap(); seen = 2; plunge = null; L = q.lens;
       still = !!q.still; land = createLanding(L, q.to); from = q.to; P.face = Math.atan2(q.to.x - L.x, q.to.z - L.z); cam.yaw = q.to.face + Math.PI; cam.pitch = -0.17; cam.dist = cam.cur = 8.5;
       const s = still ? q.to : land.step(0); P.x = s.x; P.y = s.y; P.z = s.z; if (still) { P.face = q.to.face; land.state.k = 1; land.state.x = P.x; land.state.y = P.y; land.state.z = P.z; } return;
     }
     if (t < WARP_MIN) return;
-    warp.className = 'off'; setTimeout(() => { if (mode !== 'warp') { warp.hidden = true; warp.className = ''; } }, 1300);
+    warp.className = 'off'; setTimeout(() => { if (mode !== 'warp') { warp.hidden = true; warp.className = ''; } }, 1500);
     mode = 'land'; hero.root.visible = true;
     if (still) land.state.t = OUT_T; else { hero.play('grFall', { loop: true, rate: 1 }); spin = 1; }
   }
@@ -131,6 +133,7 @@ export function createPassage({ P, camera, cam, hero, tt, toast, buzz, lens, wak
     flash() {
       const t = now(); let k = 0, q = null;
       for (let i = answers.length - 1; i >= 0; i--) { const a = answers[i]; q = a.L; k = Math.max(k, flashAt(a.n, t - a.at)); if (a.n < 3 && t - a.at > 3.2) { answers.splice(i, 1); } }
+      if (plunge) { q = L; k = Math.max(Math.min(k, 0.55), 0.3 + 0.7 * plunge.state.u ** 4); } // (what is in it stays to be seen till the last)
       if (mode === 'land') { q = L; k = Math.max(k, 0.9 * Math.exp(-land.state.t * 1.5)); }
       return { k, L: q };
     },
@@ -139,22 +142,29 @@ export function createPassage({ P, camera, cam, hero, tt, toast, buzz, lens, wak
       for (const a of answers) if (!a.told && t >= a.at) { a.told = true; tell(a); }
       if (mode === 'idle') { const a = answers.find((q) => q.n === 3); if (a && t > a.at + 0.55) { answers.length = 0; startPull(a.L); answers.push({ n: 3, at: t - 0.6, L: a.L, told: true }); } }
       else if (mode === 'pull') stepPull(dt);
+      else if (mode === 'plunge') stepPlunge(dt);
       else if (mode === 'warp') { answers.length = 0; stepWarp(); }
       else if (mode === 'land') stepLand(dt);
     },
     /** the camera, while it has you. floor(x, z): the ground's height there */
     aim(floor, dt) {
+      if (mode === 'plunge' || (mode === 'warp' && seen < 2 && plunge)) { // in after you: the lens comes up until there is nothing else
+        const s = plunge.state, u = s.u; camP.set(s.x, s.y, s.z); camera.position.copy(camP); camera.lookAt(look.lerp(v.set(L.x, L.cy, L.z), Math.min(1, 0.06 + u)));
+        const f = plungeEye(plunge.fov, s.k); if (Math.abs(f - camera.fov) > 0.05) { camera.fov = f; camera.updateProjectionMatrix(); }
+        const j = 0.012 * (1 - u * 0.5); camera.rotateZ(Math.sin(s.t * 41) * j + u * u * 0.5); camera.rotateX(Math.sin(s.t * 47 + 1) * j);
+        camera.updateMatrixWorld(); return true;
+      }
       if (mode === 'pull' || (mode === 'warp' && seen < 2)) {
         const s = pull.state, a = s.away, u = s.u, side = 0.28 + Math.sin(s.t * 0.3) * 0.22;
         // before you as you are drawn off backwards: low, a few steps out from the lens, looking up past you into it
-        const far = 4.6 + 1.6 * s.lift + 10 * sstep(0.35, 0.9, u), low = 0.85 - 0.5 * s.lift;
+        const far = 4.6 + 1.6 * s.lift + 11 * sstep(0.35, 0.9, u), low = 0.85 - 0.5 * s.lift;
         eye.set(P.x + a.x * far - a.z * side, P.y + low - 5.5 * sstep(0.2, 0.9, u), P.z + a.z * far + a.x * side);
         const rate = s.phase === 'in' || mode === 'warp' ? 14 : 1.5 + 2.6 * u * u + 6 * sstep(0.86, 1, u);
         camP.lerp(eye, 1 - Math.exp(-dt * rate)); // (left further and further behind, then snatched after you)
         camP.y = Math.max(camP.y, floor(camP.x, camP.z) + 0.45);
         const lk = clamp(0.18 + 0.4 * u, 0, 0.6); look.set(P.x + (L.x - P.x) * lk * 0.12, P.y + 1 + (L.cy - P.y) * lk * 0.12, P.z + (L.z - P.z) * lk * 0.12);
         camera.position.copy(camP); camera.lookAt(look);
-        const f = fov0 * (1 - 0.22 * sstep(0, 0.62, u) + 0.75 * sstep(0.84, 1, u)); if (Math.abs(f - camera.fov) > 0.05) { camera.fov = Math.min(105, f); camera.updateProjectionMatrix(); }
+        const f = fov0 * (1 - 0.22 * sstep(0, 0.62, u) + 0.24 * sstep(0.84, 1, u)); if (Math.abs(f - camera.fov) > 0.05) { camera.fov = Math.min(105, f); camera.updateProjectionMatrix(); }
         if (u > 0) { const j = 0.006 * u * u; camera.rotateZ(Math.sin(s.t * 31) * j); camera.rotateX(Math.sin(s.t * 37 + 1) * j); }
         camera.updateMatrixWorld(); return true;
       }
@@ -170,7 +180,7 @@ export function createPassage({ P, camera, cam, hero, tt, toast, buzz, lens, wak
       return false;
     },
     /** straight across, without the pull (a game carried on over there): the light, and the worlds changed behind it */
-    cross() { L = lens() || { x: P.x, z: P.z + 30, cy: P.y + 40, r: 20 }; from = { x: P.x, y: P.y, z: P.z }; mode = 'warp'; t0 = now() - 0.35; seen = 0; pull = createPull(from, L); fov0 = camera.fov; warp.hidden = false; warp.className = 'on now'; body.classList.add('cinema', 'cinema-fade'); hero.root.visible = false; begin(); wake(true); },
+    cross() { L = lens() || { x: P.x, z: P.z + 30, cy: P.y + 40, r: 20 }; from = { x: P.x, y: P.y, z: P.z }; mode = 'warp'; plunge = null; t0 = now() - 0.35; seen = 0; pull = createPull(from, L); fov0 = camera.fov; warp.hidden = false; warp.className = 'on now'; body.classList.add('cinema', 'cinema-fade'); hero.root.visible = false; begin(); wake(true); },
     voice,
   };
 }

@@ -23,26 +23,26 @@ export function breathStep(b, dt, under, secs) {
 }
 
 /** dry, walkable ground where you could stand: above the water, not a river bed or a swamp's pool, not a cliff */
-export function walkable(x, z, sampleFn = sample) {
+export function walkable(x, z, sampleFn = sample, kindFn = biome) {
   const s = sampleFn(x, z);
   if (s.h < 0.35) return false;
-  const b = biome(s);
+  const b = kindFn(s);
   if (b === 'sea' || b === 'river') return false;
   const e = 1.2, gx = sampleFn(x + e, z).h - sampleFn(x - e, z).h, gz = sampleFn(x, z + e).h - sampleFn(x, z - e).h;
   return Math.hypot(gx, gz) / (2 * e) < 0.9;
 }
 
 /** the nearest walkable ground to (x, z), searched outward ring by ring: { x, z, face (toward the water), d } or null */
-export function nearestLand(x, z, sampleFn = sample, reach = 900) {
+export function nearestLand(x, z, sampleFn = sample, reach = 900, kindFn = biome) {
   for (let r = 3; r <= reach; r += r < 40 ? 3 : r < 200 ? 6 : 12) {
     const steps = Math.max(12, Math.round(r * 2 * Math.PI / 4));
     let best = null;
     for (let k = 0; k < steps; k++) {
       const a = k / steps * Math.PI * 2, px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r;
-      if (!walkable(px, pz, sampleFn)) continue;
+      if (!walkable(px, pz, sampleFn, kindFn)) continue;
       // a little way in from the water's edge, if the ground allows (not on the very lip of it)
       const ix = px + Math.sin(a) * 2.5, iz = pz + Math.cos(a) * 2.5;
-      const spot = walkable(ix, iz, sampleFn) ? { x: ix, z: iz } : { x: px, z: pz };
+      const spot = walkable(ix, iz, sampleFn, kindFn) ? { x: ix, z: iz } : { x: px, z: pz };
       best = { x: spot.x, z: spot.z, face: Math.atan2(x - spot.x, z - spot.z), d: r };
       break;
     }
@@ -52,7 +52,8 @@ export function nearestLand(x, z, sampleFn = sample, reach = 900) {
 }
 
 /**
- * ctx: { P, progress, tt, sfx, hero, buzz, onFaint(spot) → void (put the diver there), heightAt(x, z) (the waves) }
+ * ctx: { P, progress, tt, sfx, hero, buzz, onFaint(spot) → void (put the diver there), heightAt(x, z) (the waves),
+ *        elsewhere() → null, or another land than home's to dive by: its (x, z) → { h } (the other side: other/) }
  */
 export function createDive(ctx) {
   const { P, progress, tt } = ctx;
@@ -60,8 +61,9 @@ export function createDive(ctx) {
   const gauge = $('breath'), bar = $('breathBar'), txt = $('breathTxt'), downBtn = $('diveDown'), jumpBtn = $('jumpBtn');
   let breath = 1, fainting = false, warned = false, upHeld = false, downHeld = false, toSurface = false, wasActive = false, jumpLabel = null, duck = 0, idleTop = 0;
   const secs = () => breathSecs(progress.state.lvl);
-  const depthHere = () => -sample(P.x, P.z).h;
-  const seaHere = () => biome(sample(P.x, P.z)) === 'sea';
+  const other = () => (ctx.elsewhere && ctx.elsewhere()) || null, noKind = () => '';
+  const depthHere = () => -(other() || sample)(P.x, P.z).h;
+  const seaHere = () => !!other() || biome(sample(P.x, P.z)) === 'sea'; // (all the water there is the sea)
 
   // holding Up (the jump button, Space) and Down (its neighbour, C)
   const hold = (el, set) => {
@@ -100,7 +102,7 @@ export function createDive(ctx) {
     if (fade) { fade.style.transition = 'opacity 1.3s'; fade.style.opacity = '1'; }
     if (ctx.sfx) ctx.sfx.play && ctx.sfx.play('bigSplash', { vol: 0.4 });
     setTimeout(() => {
-      const spot = nearestLand(P.x, P.z) || { x: 0, z: 0, face: 0 };
+      const o = other(), spot = (o ? nearestLand(P.x, P.z, o, 4000, noKind) : nearestLand(P.x, P.z)) || { x: 0, z: o ? 114 : 0, face: o ? Math.PI : 0 };
       ctx.onFaint && ctx.onFaint(spot);
       breath = 1; warned = false;
       setTimeout(() => {

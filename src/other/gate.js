@@ -96,6 +96,27 @@ export function createPull(from, lens) {
   };
 }
 
+/* ---------- and you with it: the eye goes in after the body ---------- */
+export const PLUNGE_T = 1.15; // s, from where the camera hangs behind you to the lens' very skin
+export const PLUNGE_NEAR = 1.0; // m from the skin at the end: at the lens' size, all one sees (EYE_WIDE)
+export const EYE_WIDE = 100; // degrees, the view's height by then
+/** the view's height (degrees) a share k of the way in, from fov at the start: opened no faster than the lens comes up,
+ *  so it only ever fills more of the screen */
+export const plungeEye = (fov, k) => fov + (EYE_WIDE - fov) * k ** 2.4;
+/** from: { x, y, z } the camera; lens: { x, z, cy, r }. step(dt) → where it is now; k: 0..1 of the way */
+export function createPlunge(from, lens) {
+  let nx = from.x - lens.x, ny = from.y - lens.cy, nz = from.z - lens.z; const D = Math.hypot(nx, ny, nz) || 1; nx /= D; ny /= D; nz /= D;
+  const end = Math.min(D, lens.r + PLUNGE_NEAR), s = { t: 0, k: 0, u: 0, x: from.x, y: from.y, z: from.z, done: false };
+  return {
+    state: s,
+    step(dt) {
+      s.t += dt; const u = s.u = Math.min(1, s.t / PLUNGE_T), k = s.k = 0.2 * u + 0.8 * u ** 2.8, d = D + (end - D) * k;
+      s.x = lens.x + nx * d; s.y = lens.cy + ny * d; s.z = lens.z + nz * d; s.done = u >= 1;
+      return s;
+    },
+  };
+}
+
 /* ---------- the way out, on the other side ---------- */
 export const OUT_T = 4.6; // s from the skin to the ground
 /** lens: { x, z, cy, r }; to: { x, y, z } where your feet come down. step(dt) → where they are; k: 0..1 of the way */

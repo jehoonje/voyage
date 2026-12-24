@@ -13,6 +13,9 @@ import { toastBuzz } from './haptics.js';
 
 export const CELL = 16;
 export const REGION = 350;
+/** the other side of a sky lens (other/): its charted ground is kept among home's own cells, this many off to the east
+ *  (600 km, where no one walks), so an app from before keeps it too, and it counts in how much you have explored */
+export const OVER_CELLS = 37500, OVER_XP = 10; // (and all XP is ten times itself there)
 const SAVE_KEY = 'mjdr-save';
 /** materials don't take a bag slot; everything else (each kind of fish…) takes one.
  *  forage (what you pick off the ground) doesn't either, so a walk never fills the bag */
@@ -56,7 +59,7 @@ export function createProgress() {
   const $ = (id) => document.getElementById(id);
   // codex: per fish { n, best (cm), where (terrain of the first one) }; buffs: { speed|bite: { until (server ms), k } }
   const st = { xp: 0, lvl: 1, items: {}, cells: new Set(), regions: new Set(), biomes: new Set(), codex: {}, buffs: {}, name: '', guideDone: false, mines: new Set(), craft: {}, ruins: new Set(), finds: new Set(), tent: null, scope: null, stars: [], restAt: 0, spotted: new Set(), lookouts: [], visited: new Set(), letters: [], house: null, igloo: null, homeRestAt: 0, flashTold: false, cabinSets: [], giftDay: '', grappleWorn: null, relics: {}, sea: {}, given: [] };
-  let dirty = false, lastCell = '', lastPlace = '', perks = perksFor(st.biomes), cellXp = 0;
+  let dirty = false, lastCell = '', lastPlace = '', perks = perksFor(st.biomes), cellXp = 0, rate = 1;
   const itemListeners = [], regionListeners = [];
   /** +1 to how far you can see (map reveal) while a sight buff is running */
   const sightBonus = () => { const b = st.buffs.sight; return b && b.until > serverNow() ? Math.round(b.k) : 0; };
@@ -201,7 +204,7 @@ export function createProgress() {
   }
 
   function gain(n) {
-    st.xp += n; dirty = true;
+    st.xp += Math.round(n * rate); dirty = true;
     while (st.xp >= need(st.lvl)) {
       st.xp -= need(st.lvl); st.lvl++;
       const note = st.lvl === FISH_LVL ? tt('Now you can fish by the water')
@@ -372,6 +375,18 @@ export function createProgress() {
     },
     /** where you are on the other side of a sky lens ({ x, z, id: the lens you went in by }), or null: home */
     setOther(o) { const v = cleanOther(o); if (JSON.stringify(v) === JSON.stringify(st.other || null)) return; st.other = v; dirty = true; },
+    /** over on the other side of a sky lens (on), or home again: how much what you do there is worth */
+    setOver(on) { rate = on ? OVER_XP : 1; cellXp = 0; lastCell = ''; lastPlace = ''; hud(); },
+    /** charts the ground round you there, as explore does at home */
+    exploreOver(px, pz) {
+      const ci = Math.floor(px / CELL), cj = Math.floor(pz / CELL), key = 'o' + ci + ',' + cj;
+      if (key === lastCell) return;
+      lastCell = key; let n = 0; const R = perks.reveal + sightBonus();
+      for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { if (i * i + j * j > R * R + 1) continue; const k = ci + i + OVER_CELLS + ',' + (cj + j); if (!st.cells.has(k)) { st.cells.add(k); n++; } }
+      if (n) { dirty = true; cellXp += n * CELL_XP; const whole = Math.floor(cellXp); if (whole) { cellXp -= whole; gain(whole); } else hud(); }
+    },
+    /** a place there come to for the first time (key: which one): its notice and its XP. False if you know it */
+    discoverOver(key, name) { const k = 'ow:' + key; if (st.regions.has(k)) return false; st.regions.add(k); dirty = true; regionToast('Region discovered', name, REGION_XP * rate, 0); gain(REGION_XP); return true; },
     /** the place card, for somewhere that is no region of home's (the other side) */
     showPlaceAs(key, name, kind) { if (key === placeKey) return; $('placeName').textContent = name; $('placeBiome').textContent = kind; lastPlace = ''; lastCell = ''; showPlace(key); },
     /** chart every cell within R cells of (x, z) at once (a spyglass); new ground pays as if walked (× xpRate). Returns how many were new */

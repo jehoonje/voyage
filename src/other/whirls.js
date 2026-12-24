@@ -7,10 +7,12 @@
 import * as THREE from 'three';
 import { whirlsNear, land, LIGHT, heightAt } from './land.js';
 import { OU } from './ground.js';
+import { SMOKE } from './smoke.js';
 import { QUALITY } from '../quality.js';
 
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const SHEETS = QUALITY === 'low' ? 2 : 3, REACH_W = 900, MAX = 10;
+const SPAN = touch ? 160 : 190; // m: the square about you the wisps go by in
 const L3 = `vec3(${LIGHT.map((v) => v.toFixed(4)).join(', ')})`;
 
 const V = /* glsl */ `
@@ -54,23 +56,24 @@ const PV = /* glsl */ `
 attribute vec4 aPuff; attribute vec2 aGo; varying vec2 vQ; varying float vA, vS; uniform float uT; uniform vec3 uEye;
 void main(){
   // each goes by on the wind within a square about you, coming round again at its edge (where it has faded out)
-  float span = 150.; vec2 c = aPuff.xz * span + vec2(.83, .56) * uT * aGo.x; c = mod(c - uEye.xz + span * .5, span) - span * .5 + uEye.xz;
+  float span = ${SPAN}.; vec2 c = aPuff.xz * span + vec2(.83, .56) * uT * aGo.x; c = mod(c - uEye.xz + span * .5, span) - span * .5 + uEye.xz;
   vec2 e = abs(c - uEye.xz) / (span * .5); vA = smoothstep(1., .74, max(e.x, e.y)); vS = aGo.y;
   float s = aPuff.w; vec3 w = vec3(c.x, aPuff.y, c.y);
-  vec4 mvPosition = viewMatrix * vec4(w, 1.); mvPosition.xy += position.xy * vec2(s, s * .34); vQ = position.xy;
+  vec4 mvPosition = viewMatrix * vec4(w, 1.); mvPosition.xy += position.xy * vec2(s, s * .4); vQ = position.xy;
   vA *= smoothstep(s * .9, s * 2.6, -mvPosition.z); gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
 const PF = /* glsl */ `
 #include <common>
 #include <fog_pars_fragment>
-varying vec2 vQ; varying float vA, vS; uniform float uT; uniform vec3 uMistC; uniform sampler2D uAirNoise;
-float mN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; }
+varying vec2 vQ; varying float vA, vS; uniform float uT; uniform vec3 uMistC; uniform sampler2D uSmoke;
 void main(){
   float d = dot(vQ, vQ); if (d > 1.) discard;
-  float n = mN(vQ * vec2(2.2, 1.3) + vS * 31. + vec2(-uT * .06, uT * .02)) * .6 + mN(vQ * vec2(5., 3.) - vS * 17. - uT * .07) * .4;
-  float a = smoothstep(.34, .85, n * (1. - d)) * vA * smoothstep(-1., -.35, vQ.y);
-  gl_FragColor = vec4(uMistC * (.9 + .35 * n), a * .52); if (gl_FragColor.a < .004) discard;
+  // a head of the same smoke, rolling over itself, flat where it lies on the ground
+  vec4 s = texture2D(uSmoke, vQ * vec2(.26, .13) + vS * vec2(7.3, 3.1) + vec2(-uT * .011, uT * .006)), e = texture2D(uSmoke, vQ * vec2(.5, .27) - vS * vec2(2.9, 5.7) + vec2(uT * .009, uT * .013));
+  float lie = 1. - d, a = smoothstep(.12, .62, (s.r * .7 + e.r * .3) * (.3 + .95 * lie)) * smoothstep(0., .3, lie) * vA * smoothstep(-1., -.5, vQ.y);
+  float lit = smoothstep(.12, .92, s.g * .62 + e.g * .3 + vQ.y * .34);
+  gl_FragColor = vec4(mix(uMistC * vec3(.55, .55, .76), vec3(1.02, .95, 1.16), lit), a * .8); if (gl_FragColor.a < .004) discard;
   #include <fog_fragment>
 }`;
 const MV = /* glsl */ `
@@ -101,13 +104,13 @@ export function createWhirls(scene) {
     return o;
   }
   // the wisps going by
-  const PN = QUALITY === 'low' ? 14 : touch ? 26 : 46, pg = new THREE.InstancedBufferGeometry(), quad = new THREE.PlaneGeometry(2, 2);
+  const PN = QUALITY === 'low' ? 18 : touch ? 34 : 60, pg = new THREE.InstancedBufferGeometry(), quad = new THREE.PlaneGeometry(2, 2);
   pg.setAttribute('position', quad.attributes.position); pg.setIndex(quad.index); pg.instanceCount = PN;
   const pa = new Float32Array(PN * 4), go = new Float32Array(PN * 2);
-  for (let i = 0; i < PN; i++) { pa.set([Math.random(), 0, Math.random(), 9 + Math.random() * 15], i * 4); go.set([0.5 + Math.random() * 1.1, Math.random()], i * 2); }
+  for (let i = 0; i < PN; i++) { pa.set([Math.random(), 0, Math.random(), 13 + 24 * Math.random() ** 1.5], i * 4); go.set([0.5 + Math.random() * 1.1, Math.random()], i * 2); }
   const puffs = new THREE.InstancedBufferAttribute(pa, 4); puffs.setUsage(THREE.DynamicDrawUsage);
   pg.setAttribute('aPuff', puffs); pg.setAttribute('aGo', new THREE.InstancedBufferAttribute(go, 2));
-  const puff = new THREE.Mesh(pg, new THREE.ShaderMaterial({ uniforms: Object.assign(base(), {}), vertexShader: PV, fragmentShader: PF, transparent: true, depthWrite: false, fog: true }));
+  const puff = new THREE.Mesh(pg, new THREE.ShaderMaterial({ uniforms: Object.assign(base(), SMOKE), vertexShader: PV, fragmentShader: PF, transparent: true, depthWrite: false, fog: true }));
   puff.frustumCulled = false; puff.renderOrder = 6; group.add(puff);
   // the motes
   const MN = touch ? 220 : 420, mg = new THREE.BufferGeometry(), ma = new Float32Array(MN * 4), W = Array.from({ length: MAX }, () => new THREE.Vector4());
@@ -130,7 +133,7 @@ export function createWhirls(scene) {
         for (let i = 0; i < MAX; i++) { const w = found[i]; if (w) W[i].set(w.x, w.sea ? 0 : w.y - 0.9, w.z, w.r); else W[i].set(0, 0, 0, 0); }
       }
       // where each wisp has got to, so it lies on the land there (a few a frame: they go slowly)
-      for (let k = 0; k < 4; k++) { const i = pt = (pt + 1) % PN, sp = 150, t = OU.uT.value; const wrap = (c, e) => { const m = c - e + sp / 2; return m - Math.floor(m / sp) * sp - sp / 2 + e; };
+      for (let k = 0; k < 4; k++) { const i = pt = (pt + 1) % PN, sp = SPAN, t = OU.uT.value; const wrap = (c, e) => { const m = c - e + sp / 2; return m - Math.floor(m / sp) * sp - sp / 2 + e; };
         const wx = wrap(pa[i * 4] * sp + 0.83 * t * go[i * 2], x), wz = wrap(pa[i * 4 + 2] * sp + 0.56 * t * go[i * 2], z), y = Math.max(0, heightAt(wx, wz)) + pa[i * 4 + 3] * 0.12; pa[i * 4 + 1] += (y - pa[i * 4 + 1]) * (Math.abs(y - pa[i * 4 + 1]) > 9 ? 1 : 0.3); }
       puffs.needsUpdate = true;
     },

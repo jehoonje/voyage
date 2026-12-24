@@ -240,9 +240,8 @@
   <button id="rideBtn" class="hud act-btn sm whl" aria-expanded="false" aria-controls="rideMenu" data-i18n>Ride</button>
   <button id="campBtn" class="hud act-btn sm whl" aria-expanded="false" aria-controls="campMenu" data-i18n>Make</button>
   <button id="emoteBtn" class="hud act-btn sm whl" aria-expanded="false" aria-controls="emoteMenu" data-i18n>Emote</button>
-  <!-- the other side of a sky lens (other/side.js): the one way to get about there, and the call that opens its lens -->
-  <button id="owLens" class="hud act-btn ow-btn" type="button" aria-label="Travel to the sky lens?" data-i18n-aria><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9.5" r="6.2"/><path d="M8.6 8.2c.6-1.7 1.9-2.6 3.5-2.7M4 20.5c2.4-1.5 5-2.2 8-2.2s5.6.7 8 2.2"/></svg><span data-i18n>Sky lens</span></button>
-  <button id="owCall" class="hud act-btn ow-btn" type="button" aria-label="Call out" data-i18n-aria><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="2.6"/><path d="M12.5 8.3c1.9 2.2 1.9 5.2 0 7.4M15.8 6c3 3.5 3 8.5 0 12M19 3.8c4 4.8 4 11.6 0 16.4"/></svg><span data-i18n>Echo</span></button>
+  <!-- on the other side of a sky lens (other/side.js) the menu holds three: Emote, this one, and Travel -->
+  <button id="callBtn" class="hud act-btn sm whl" type="button" data-i18n>Echo</button>
   <div id="tray" class="hud" hidden>
     <div class="tr-head">
       <button id="trayBack" type="button" aria-label="Back" data-i18n-aria><i aria-hidden="true"></i><b id="trayTitle"></b></button>
@@ -283,7 +282,7 @@
   </form>
   <div id="fade" aria-hidden="true"></div>
   <!-- through a sky lens: rings of light, moved by the browser alone while the worlds change places behind them (other/passage.js) -->
-  <div id="warp" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><i></i><i></i><b></b></div>
+  <div id="warp" aria-hidden="true" hidden><i class="wh"></i><i class="wg"></i><i class="wr"></i><i class="ws"></i><i class="ws v"></i><i class="wo"></i><i class="wo b"></i><i class="wo c"></i></div>
   <!-- bitten: the edges of the view flash red -->
   <div id="hurt" aria-hidden="true"></div>
   <!-- the rifle scope: the glass, its reticle and read-outs, and the three things you can do -->

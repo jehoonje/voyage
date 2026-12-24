@@ -763,8 +763,9 @@ vehicles.setGate((x, z) => hunting.gate(x, z));
 // diving under the sea, the breath it takes, and coming to on the shore when it runs out (dive.js)
 const dive = createDive({
   P, progress, tt, sfx, buzz: (k) => buzz(k), heightAt: (x, z) => ocean.heightAt(x, z),
-  splash: (x, z) => ocean.spray(x, 0.1, z, 16, 3, 0.5),
-  onFaint: (spot) => { if (hunting.scoped) hunting.leaveScope(); placeAt(spot.x, spot.z, spot.face); refreshContext(); },
+  splash: (x, z) => (side.on ? side.splash(x, z) : ocean.spray(x, 0.1, z, 16, 3, 0.5)),
+  onFaint: (spot) => { if (side.on) { side.place(spot.x, spot.z, spot.face); return; } if (hunting.scoped) hunting.leaveScope(); placeAt(spot.x, spot.z, spot.face); refreshContext(); },
+  elsewhere: () => side.sea(), // (on the other side of a sky lens: its own sea)
 });
 vehicles.setIndoors(() => indoorsNow()); // (no ride called up inside a home)
 // message bottles by the sea (bottles.js), and the feedback box's paper plane (feedback.js)
@@ -894,7 +895,7 @@ const input = createInput({
       const was = P.grounded; physics.jump(P); if (P.vy > 0 || !P.grounded) { tour.event('jump'); if (was) sfx.play('jump', { jitter: 0.08 }); }
     }
   },
-  onMap: () => { if (side.passage.on) return; if (side.on) side.map.toggle(); else if (!tour.active) map.toggle(); },
+  onMap: () => { if (!side.passage.on && !tour.active) map.toggle(); },
   // drag the world with your thumb: push left and the scenery follows your thumb, bringing the right side round
   // look the way you push: right turns the view right, up looks up (and the camera stops following for a moment)
   onLook(dx, dy) { if (driverView.locked || feedback.active || side.passage.on) return; if (hunting.scoped) { hunting.look(dx, dy); return; } if (camp.observing && !watcher.active) { camp.pan(dx, dy); return; } if (!tour.allows('look')) return; cam.yaw -= dx * 0.006; cam.pitch = driverView.on ? driverView.clampPitch(cam.pitch + dy * 0.004) : clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; tour.look(dx, dy); },
@@ -1045,11 +1046,21 @@ let nearCarcass = null;
 const MULTI_OK = new Set(['chop', 'sitFire', 'sitBench', 'use', 'mine', 'rune', 'douseNear', 'unsign', 'fish', 'fishLocked', 'fishShallow', 'fishSwamp', 'sea', 'look', 'stargaze', 'rest', 'bottleOpen', 'butcher', 'ride', 'board']);
 let tentOwner = null, ctxMode = '', nearSeat = null, nearGinger = null, nearLook = null, nearTree = null, nearSign = null, nearFire = null, nearProp = null, nearOre = null, nearRune = null, ctxTimer = 0, menuKey = '';
 const OreLabel = { iron: 'Mine iron', copper: 'Mine copper', coal: 'Mine coal', quartz: 'Mine crystal' };
+/** over on the other side the button has two things to say: the sea's, and the lens' once it has answered */
+function sideContext() {
+  let mode = '', label = '';
+  if (side.on && !side.passage.on) {
+    if (P.swim) { if (P.dive) { mode = 'surface'; label = tt('Surface'); } else if (dive.canDive()) { mode = 'dive'; label = tt('Dive'); } }
+    else if (side.passage.heard && P.grounded) { mode = 'lensCall'; label = tt('Call out'); }
+  }
+  if (mode + label !== ctxMode) { ctxMode = mode + label; ctxBtn.textContent = label; ctxBtn.dataset.mode = mode; }
+  ctxBtn.hidden = !mode; ctxAlt.hidden = true; ctxBtn.classList.remove('off', 'bite');
+}
 function refreshContext() {
+  if (side.busy) { sideContext(); return; }
   let mode = '', label = '', alt = '', altLabel = '';
   nearProp = null; nearOre = null; nearRune = null; nearCarcass = null;
-  if (side.busy) { /* a lens has you, or you are on its other side: nothing of home is at hand */ }
-  else if (hunting.scoped || hunting.down) { /* the scope has its own buttons; down, nothing */ }
+  if (hunting.scoped || hunting.down) { /* the scope has its own buttons; down, nothing */ }
   else if (glider.active) { /* flying: the stick steers, Run is the speed bar, the ground lands you */ }
   else if (!P.grounded && canGlide()) { mode = 'glide'; label = tt('Paraglide'); }
   else if (raft.busy) { /* lashing logs together: no other action while the hands are full */ }
@@ -1553,7 +1564,7 @@ const TIPS = [
   'Every new kind of terrain you reach gives you a perk.',
 ];
 // in play: a tip now and then at the very top (tips.js)
-const gameTips = createTips({ tt, canShow: () => started && !tour.active && !document.hidden
+const gameTips = createTips({ tt, canShow: () => started && !tour.active && !side.busy && !document.hidden
   && !document.body.classList.contains('map-open') && !document.body.classList.contains('fight') && !document.body.classList.contains('watching')
   && !document.getElementById('toast').classList.contains('on') && document.getElementById('setMenu').hidden });
 setInterval(() => gameTips.update(), 1000);
@@ -1619,7 +1630,7 @@ function setTravelMenu(open) {
   travelMenu.hidden = !open; travelBtn.setAttribute('aria-expanded', open);
   if (open) { campMenu.hidden = true; setEmoteMenu(false); if (!document.getElementById('rideMenu').hidden) vehicles.toggleMenu(); }
 }
-travelBtn.addEventListener('click', () => setTravelMenu(travelMenu.hidden));
+travelBtn.addEventListener('click', () => { if (side.on) { wheel.close(); askLens(); } else setTravelMenu(travelMenu.hidden); }); // (over there: one place to go, so it asks at once)
 travelMenu.addEventListener('click', (e) => {
   const b = e.target.closest('[data-go]');
   if (!b || b.disabled || !b.dataset.go) return;
@@ -2515,7 +2526,7 @@ addEventListener('keydown', (e) => {
   if (!started || e.target.tagName === 'INPUT' || driverView.locked || decor.on || decorFade) return; // (the Interior mode has keys of its own: decorUI.js)
   if (side.busy) { // on the other side: the moves, and T for the way to its lens
     if (side.passage.on || e.repeat) return;
-    if (e.code === 'KeyT') askLens(); else if (e.code === 'KeyE') emote('call');
+    if (e.code === 'KeyT') askLens(); else if (e.code === 'KeyE') { if (ctxBtn.dataset.mode) doContext(); else emote('call'); }
     for (const [k, em] of Object.entries(EMOTES)) if (e.code === em.key) emote(k);
     return;
   }
@@ -2592,7 +2603,7 @@ function hardLanding(h) {
    Call out three times before a lens and it takes you in; what is over there is a scene of its own, stepped by
    side.step while everything here stands still. This is what it needs of the game. */
 const side = createOtherSide({
-  renderer, scene, camera, post, hero, P, cam, tt, buzz, models, net, progress, env, clouds, world, weather, bio, emotes, radarCv: document.getElementById('radarCv'),
+  renderer, scene, camera, post, hero, P, cam, tt, buzz, models, net, progress, map, dive, env, clouds, world, weather, bio, emotes, radarCv: document.getElementById('radarCv'),
   input: () => input, camPrefs: () => camPrefs, save: () => saveAll(), toast: (k, t, x) => progress.toast(k, t, x),
   away: () => indoorsNow() || !!mines.inside() || museum.inside || underwater.under || tour.active,
   placeHome: (x, z, face) => placeAt(x, z, face),
@@ -2610,7 +2621,8 @@ const side = createOtherSide({
     P.runPace = runPaceFor(store.mode === 'account' ? store.uid : null, progress.perks.run, P.swim) * DEBUG_RUN; P.swimPace = progress.perks.swim;
     P.jumpH = jumpFor(progress.state.lvl); P.jumpReach = jumpReach(P.jumpH, progress.state.lvl >= FLASH_LVL);
   },
-  falls: (dt) => falls.update(dt, true, false),
+  falls: (dt) => falls.update(dt, true, true), // (legs that jump so high land from anywhere)
+  context: () => refreshContext(), radio: () => radio.update(),
   landing(ph) { if (grClip === 'grLand' && hero.clipDone) { grClip = null; hero.play(null); } if (ph.impact > 5) buzz(ph.impact > 11 ? 'medium' : 'light'); },
   lookIdle: () => !input.touching.look && performance.now() / 1000 - lookedAt > FOLLOW.wait,
   lamp: (dt) => { rimLight.value = 0.26; updateLamp(dt); }, emoji: (dt) => placeMyEmoji(dt), daze: (now) => dazeTick(now), autoRes: (now) => autoRes(now),
@@ -2619,8 +2631,7 @@ const side = createOtherSide({
   arrow: () => { rmArrow.style.transform = `rotate(${Math.atan2(Math.cos(P.face), Math.sin(P.face)) + Math.PI / 2}rad)`; },
   chips() { const bh = buffChips(progress).map((t) => `<span>${t}</span>`).join(''); if (bh !== buffsEl.dataset.was) { buffsEl.dataset.was = bh; buffsEl.innerHTML = bh; } },
 });
-document.getElementById('owLens').addEventListener('click', askLens);
-document.getElementById('owCall').addEventListener('click', () => emote('call'));
+document.getElementById('callBtn').addEventListener('click', () => { wheel.close(); emote('call'); });
 
 let stepFails = 0;
 // ?fps=30: draw at most this many frames a second (a test: does a phone that slows down after a few minutes hold

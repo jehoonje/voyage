@@ -1157,6 +1157,8 @@ export default {
   'Travel to the sky lens?': '하늘렌즈로 이동할까요?', 'You will leave this place and arrive before the silver lens.': '이곳을 떠나 은빛 렌즈 앞에 도착해요.',
   'You are before the lens': '이미 렌즈 앞이에요', 'You arrive at the sky lens': '하늘렌즈 앞에 도착했어요', 'Call three times to go home': '메아리를 세 번 부르면 돌아가요',
   'Only the sky lens leads out of here': '여기서는 하늘렌즈로만 이동할 수 있어요', '{d} to the sky lens': '하늘렌즈까지 {d}',
+  '{km} km² explored here': '이 세계 {km} km² 탐험', 'Navy sand': '남색 모래', 'Dark rock': '검은 바위', 'Mint shallows': '민트빛 얕은 바다', 'Teal deep': '청록빛 깊은 바다', 'Whirl': '소용돌이',
+  'Rock spires': '바위 첨탑', 'Rock arch': '아치 바위', 'Rock mountain': '바위산',
   'Basin of the Silver Lens': '은빛 렌즈의 분지', 'The Mint Sea': '민트빛 바다', 'Sea That No River Feeds': '강이 닿지 않는 바다', 'The Teal Deep': '청록빛 심해', 'Shore of Pale Foam': '하얀 거품 해안', 'Where the Dunes Go Under': '모래가 잠기는 해안',
   'The Bent Stone': '휘어진 바위', 'Arch of the Long Light': '긴 빛의 아치', 'Gate Without a Wall': '벽 없는 문', 'The Broken Crowns': '부서진 왕관', 'Spires of the Still Sky': '멈춘 하늘의 첨탑', 'Listening Teeth': '귀 기울인 이빨 바위',
   'The Dark Range': '검은 산줄기', 'Mountains Nobody Climbed': '아무도 오르지 않은 산', 'The Navy Sands': '남빛 모래벌', 'Desert of Sleeping Waves': '잠든 물결의 사막', 'Dunes Under the Ringed World': '고리 행성 아래 모래언덕', 'Sands of the Low Mist': '낮은 안개의 사막',

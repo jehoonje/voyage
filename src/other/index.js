@@ -6,11 +6,13 @@ import { AIR } from '../airlight.js';
 import { SHADOW_ONLY } from '../layers.js';
 import { Q } from '../quality.js';
 import { createOtherSky, SKY } from './sky.js';
-import { createGround, OU, VIEW } from './ground.js';
-import { createRocks, solidsNear } from './rocks.js';
+import { createGround, OU, VIEW, SMALL, SEG } from './ground.js';
+import { createRocks } from './rocks.js';
+import { createStand } from './stand.js';
 import { createWhirls } from './whirls.js';
+import { bakeSmoke } from './smoke.js';
 import { createSilver } from './silver.js';
-import { land, heightAt, keepIn, LIGHT, SILVER, LANDING } from './land.js';
+import { land, keepIn, LIGHT, SILVER, LANDING } from './land.js';
 
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 export const FOG = { near: 90, far: 2300 };
@@ -26,7 +28,7 @@ export function createOtherWorld({ renderer, models = null }) {
   key.shadow.bias = -0.0005; key.shadow.normalBias = 0.4; fill.position.set(0.3, 0.6, 1);
   scene.add(hemi, key, key.target, fill, fill.target);
 
-  const sky = createOtherSky(renderer); scene.add(sky.dome);
+  bakeSmoke(renderer); const sky = createOtherSky(renderer); scene.add(sky.dome);
   const blank = new THREE.WebGLCubeRenderTarget(4).texture; // (until there is a picture of home)
   const ground = createGround(scene, sky), rocks = createRocks(scene, models), whirls = createWhirls(scene), silver = createSilver(scene, sky, blank);
   silver.setHome(blank, 0);
@@ -45,9 +47,9 @@ export function createOtherWorld({ renderer, models = null }) {
   }
   const inv = new THREE.Matrix4();
   return {
-    scene, sky, ground, rocks, whirls, silver, light: { day: 0.75, night: 0.25, dusk: 0.4 }, sunColor: sun, view: VIEW,
-    /** for physics.js: the ground, and what stands on it */
-    world: { groundAt: heightAt, solidsNear },
+    scene, sky, key, ground, rocks, whirls, silver, light: { day: 0.75, night: 0.25, dusk: 0.4 }, sunColor: sun, view: VIEW,
+    /** for physics.js: the ground, and the rock on it (stand.js) */
+    world: createStand(SMALL / SEG),
     /** make what is needed to stand at (x, z), ms milliseconds of it; true once it is all there */
     prepare(x, z, ms = 8, sky_ = 1) {
       if (!rocks.make(ms)) return false; const a = sky.bake(sky_); rocks.update(x, z); const b = ground.update(x, z, ms); whirls.update(0, x, z, 900); return a && b;
@@ -58,6 +60,7 @@ export function createOtherWorld({ renderer, models = null }) {
       flash = fl * 0.3; OU.uT.value = (now / 1000) % 20000; OU.uEye.value.copy(camera.position); OU.uFlash.value = fl * 0.35; sky.uniforms.uFlash.value = fl * 0.12;
       if (!sky.ready) sky.bake(1);
       camera.updateMatrixWorld(); inv.copy(camera.matrixWorld).invert(); camera.matrixWorldInverse.copy(inv);
+      scene.fog.color.setRGB(...SKY.haze); scene.fog.near = FOG.near; scene.fog.far = FOG.far; // (under its sea the water has its own: side.js)
       sky.update(now, camera); ground.update(x, z, 4); rocks.update(x, z);
       whirls.update(dt, x, z, renderer.domElement.height * 0.9); silver.update(now, fl, pulse); air(camera);
       hemi.intensity = (0.92 + fl * 0.9) * Math.PI;
@@ -66,6 +69,8 @@ export function createOtherWorld({ renderer, models = null }) {
       const a = v.dot(rx), b = v.dot(ry); v.addScaledVector(rx, Math.round(a / texel) * texel - a).addScaledVector(ry, Math.round(b / texel) * texel - b);
       key.target.position.copy(v); key.position.copy(v).addScaledVector(L, BACK);
     },
+    /** the eye is under its sea: what lies on the land and the water's top is not seen from there */
+    submerged(on) { ground.mist.visible = !on; whirls.group.visible = !on; },
     /** where one may go (land.js keepIn) */
     hold: keepIn,
     landing: { ...LANDING, y: land(LANDING.x, LANDING.z).h }, lens: { x: SILVER.x, z: SILVER.z, cy: SILVER.cy, r: SILVER.r },

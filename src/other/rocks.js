@@ -11,6 +11,7 @@ import { vnoise, hash2, sstep } from '../noise.js';
 import { TRIPLANAR_GLSL } from '../terrainMaterial.js';
 import { dress } from './ground.js';
 import { massifsNear, piecesOf, bouldersIn, BOULDER_CELL } from './land.js';
+import { SHEETS, bakeSheet } from './stand.js';
 import { QUALITY } from '../quality.js';
 
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -130,6 +131,9 @@ function herd(group, geo, mat, max, shadow) {
   return { m, foot: g.attributes.aFoot, n: 0, max };
 }
 
+/** what one walks into, and stands on: the shape seen from above (stand.js) */
+export function sheet(kind, v, g) { SHEETS[kind][v] = bakeSheet(g.attributes.position.array, g.index ? g.index.array : null, kind === 'arch' ? 120 : kind === 'spire' ? 72 : 44, kind === 'arch'); }
+
 export function createRocks(scene, models) {
   const mat = rockMaterial(), group = new THREE.Group(); group.name = 'other-rocks'; scene.add(group);
   const herds = { spire: [], arch: [], stone: [], pebble: [] }; // (pebble: the stones further off, in their rough shape)
@@ -140,6 +144,9 @@ export function createRocks(scene, models) {
   for (let v = 0; v < SPIRES; v++) { herds.spire[v] = []; for (const f of [0, 1, 2]) jobs.push(() => { herds.spire[v][f] = herd(group, spireShape(v, f), mat, CAP[f], f === 2); }); }
   for (let v = 0; v < ARCHES; v++) { herds.arch[v] = []; for (const f of [0, 1, 2]) jobs.push(() => { herds.arch[v][f] = herd(group, archShape(v, f), mat, [120, 40, 12][f], f === 2); }); }
   /** sculpt for ms milliseconds; true once every shape is there */
+  for (let v = 0; v < STONES; v++) jobs.push(() => sheet('stone', v, herds.stone[v].m.geometry));
+  for (let v = 0; v < SPIRES; v++) jobs.push(() => sheet('spire', v, herds.spire[v][2].m.geometry));
+  for (let v = 0; v < ARCHES; v++) jobs.push(() => sheet('arch', v, herds.arch[v][2].m.geometry));
   function make(ms = 6) { const t0 = performance.now(); while (jobs.length) { jobs.shift()(); if (performance.now() - t0 > ms) break; } return (shaped = !jobs.length); }
 
   /** the downloaded rocks, once they are in: their shapes take two of the five stones' places */
@@ -156,7 +163,7 @@ export function createRocks(scene, models) {
       }
       if (!pos.length) return false;
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nor), 3));
-      const h = herds.stone[v]; g.setAttribute('aFoot', h.foot); g.computeBoundingSphere(); h.m.geometry.dispose(); h.m.geometry = g;
+      const h = herds.stone[v]; g.setAttribute('aFoot', h.foot); g.computeBoundingSphere(); h.m.geometry.dispose(); h.m.geometry = g; sheet('stone', v, g);
       return false;
     });
   }
@@ -185,7 +192,6 @@ export function createRocks(scene, models) {
   }
   function flush(list) { for (const h of list) { h.m.count = h.n; h.m.visible = h.n > 0; h.m.instanceMatrix.needsUpdate = true; h.foot.needsUpdate = true; } }
 
-  const solid = [];
   return {
     group, material: mat, herds, make,
     update(x, z) {
@@ -194,29 +200,6 @@ export function createRocks(scene, models) {
       if (Math.hypot(x - ax, z - az) > 40) { ax = x; az = z; placeBig(x, z); }
       if (Math.hypot(x - bx, z - bz) > 16) { bx = x; bz = z; placeStones(x, z); }
     },
-    /** what one walks into within reach of (x, z): [{ x, z, r, top }] */
-    solids: (x, z, out = solid) => solidsNear(x, z, out),
     dispose() { for (const h of [...herds.spire.flat(), ...herds.arch.flat(), ...herds.stone, ...herds.pebble]) h.m.geometry.dispose(); scene.remove(group); mat.dispose(); },
   };
-}
-
-const NEARBY = [];
-/** the rock in the way round (x, z), as circles with a top (physics.js) */
-export function solidsNear(x, z, out = []) {
-  out.length = 0;
-  for (const m of massifsNear(x, z, 720, NEARBY)) for (const q of piecesOf(m)) {
-    if (q.kind === 'arch') { // its two feet, each a few circles leaning in; you walk through between them
-      const ca = Math.cos(q.yaw), sa = -Math.sin(q.yaw);
-      for (const side of [-1, 1]) for (const [t, r, top] of [[0.97, 0.21, 0.42], [0.86, 0.15, 0.62]]) {
-        const px = q.x + ca * q.w * t * side, pz = q.z + sa * q.w * t * side, R = q.w * r * (side < 0 ? 1.1 : 0.9);
-        if ((px - x) ** 2 + (pz - z) ** 2 < (R + 6) ** 2) out.push({ x: px, z: pz, r: R, top: q.y + q.h * top });
-      }
-    } else {
-      const R = q.w * 1.5 * 0.72;
-      if ((q.x - x) ** 2 + (q.z - z) ** 2 < (R + 6) ** 2) out.push({ x: q.x, z: q.z, r: R, top: q.y + q.h * 0.5 });
-    }
-  }
-  const ci = Math.floor(x / BOULDER_CELL), cj = Math.floor(z / BOULDER_CELL);
-  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) for (const b of bouldersIn(ci + i, cj + j)) if (b.s > 0.9 && (b.x - x) ** 2 + (b.z - z) ** 2 < (b.r + 4) ** 2) out.push({ x: b.x, z: b.z, r: b.r, top: b.top });
-  return out;
 }

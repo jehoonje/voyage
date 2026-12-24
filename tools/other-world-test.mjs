@@ -1,22 +1,29 @@
 // The other side of a sky lens (src/other/): three calls open it, and only three in time; the pull comes slowly off the
 // ground and then always faster, into the lens; what is over there (navy sand, rock, arches, whirls, a sea round it, not
-// a plant or a coral), the same for everyone, out to twenty kilometres and no further; one way of getting about there
-// and home's all put away; the save, the net and the words.
+// a plant or a coral), the same for everyone, out to twenty kilometres and no further; its rock is as solid as it looks,
+// however fast one comes at it; five times home's jump, twice its pace, ten times its XP; home's own interface turned
+// inside out, with a map of its own to light; a sea to dive in; the save, the net and the words.
 //   node tools/other-world-test.mjs
 import { readFileSync, readdirSync } from 'fs';
-import { createGate, createPull, createLanding, flashAt, gone, WINDOW, NEAR, RISE, RISE_H, OUT_T, FLASHES } from '../src/other/gate.js';
+import { createGate, createPull, createPlunge, createLanding, flashAt, gone, WINDOW, NEAR, RISE, RISE_H, OUT_T, FLASHES, PLUNGE_T, PLUNGE_NEAR, EYE_WIDE, plungeEye } from '../src/other/gate.js';
 import { land, massifsNear, whirlsNear, piecesOf, bouldersIn, placeKind, keepIn, cleanOther, LANDING, SILVER, REACH, EDGE_SOFT, BASIN_R, BOULDER_CELL } from '../src/other/land.js';
-import { solidsNear, spireShape, archShape, stoneShape } from '../src/other/rocks.js';
+import { spireShape, archShape, stoneShape, sheet } from '../src/other/rocks.js';
+import { createStand } from '../src/other/stand.js';
 import { makeSquare, SEG, SMALL } from '../src/other/ground.js';
-import { mapColour } from '../src/other/map.js';
-import { createPhysics, RUN } from '../src/physics.js';
+import { createPhysics, RUN, SWIM_Y } from '../src/physics.js';
+import { nearestLand } from '../src/dive.js';
 import { LENSES, LENS_R, BED_R } from '../src/lens.js';
 import { FALLSES } from '../src/wonders.js';
 import ko from '../src/i18n/ko.js';
 globalThis.addEventListener ??= () => {}; globalThis.document ??= { addEventListener() {}, hidden: false }; globalThis.localStorage ??= { getItem: () => null, setItem() {} };
-const { NAMES, nameOf, OFF } = await import('../src/other/side.js');
+const { NAMES, nameOf, placeKey, OFF, FLEET, LEAP, otherWater } = await import('../src/other/side.js');
+const { mapColour, createOtherMap } = await import('../src/other/map.js');
+const { OVER_CELLS, OVER_XP, CELL } = await import('../src/progress.js');
+for (let v = 0; v < 4; v++) sheet('spire', v, spireShape(v, 2)); for (let v = 0; v < 2; v++) sheet('arch', v, archShape(v, 2)); for (let v = 0; v < 6; v++) sheet('stone', v, stoneShape(v)); // (as the game does when it makes the place)
+const stand = createStand(SMALL / SEG), physics = () => { const ph = createPhysics(stand, { colliders: () => [] }, { plain: true }); ph.setCeilings((x, z, y) => stand.ceilingAt(x, z, y)); return ph; };
 let n = 0, bad = 0;
 const ok = (name, c, info = '') => { n++; if (!c) bad++; console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); };
+const read_ = (f) => read(f);
 const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 
 /* ---------- the calls ---------- */
@@ -46,6 +53,9 @@ const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
   ok('off the ground slowly, a couple of metres in three seconds', slow, `${RISE} s, ${RISE_H} m`); ok('unsteadily: it sinks back before it lifts again', dip);
   ok('then never slower, always faster', steady); ok('very fast at the end', fast, `at least ${worst.toFixed(0)} m/s`); ok('and wholly into the lens, gone', into); ok('all of it in seven to eleven seconds', time);
   let grow = true; for (let i = 2; i < 100; i++) { const d1 = gone(i / 100, 0.1) - gone((i - 1) / 100, 0.1), d0 = gone((i - 1) / 100, 0.1) - gone((i - 2) / 100, 0.1); if (d1 < d0 - 1e-9) grow = false; } ok('its pace grows at every step of the way', grow && Math.abs(gone(1, 0.1) - 1) < 1e-9); }
+{ let near = true, fast = true, full = true, more = true; for (const e of [{ x: 40, y: 20, z: 5 }, { x: 0, y: 30, z: 60 }, { x: -20, y: 18, z: -22 }]) { const L = { x: 0, z: 0, cy: 56, r: LENS_R }, q = createPlunge(e, L), dt = 1 / 60, D = () => Math.hypot(q.state.x - L.x, q.state.y - L.cy, q.state.z - L.z); const cover = () => { const t = Math.tan((plungeEye(52, q.state.k) * Math.PI) / 360) * Math.hypot(1, 2.17); return Math.asin(Math.min(1, L.r / D())) / Math.atan(t); }; let last = D(), v0 = 0, v = 0, i = 0, c0 = cover(); while (!q.state.done && i++ < 400) { q.step(dt); const d = D(), c = cover(); if (c < c0 - 1e-6) more = false; c0 = c; if (d > last + 1e-9) near = false; v = (last - d) / dt; if (i === 3) v0 = v; last = d; }
+    if (v < v0 * 2) fast = false; const half = Math.tan((EYE_WIDE * Math.PI) / 360), corner = Math.atan(half * Math.hypot(1, 2.17)); if (Math.abs(last - L.r - PLUNGE_NEAR) > 0.02 || Math.asin(L.r / last) < corner) full = false; }
+  ok('and the eye goes in after the body, nearer and nearer, faster and faster', near && fast, PLUNGE_T + ' s'); ok('until the lens is all there is on the screen, to its corners, on a phone either way up', full); ok('filling more of it at every step', more); }
 { const L = { x: 0, z: 0, cy: SILVER.cy, r: SILVER.r }, to = { x: LANDING.x, y: land(LANDING.x, LANDING.z, {}).h, z: LANDING.z }, q = createLanding(L, to), dt = 1 / 60; const s0 = { ...q.step(0) }; let last = null, v = 0, low = 1e9; while (!q.state.done) { last = { ...q.state }; q.step(dt); v = Math.hypot(q.state.x - last.x, q.state.y - last.y, q.state.z - last.z) / dt; low = Math.min(low, q.state.y - Math.max(0, land(q.state.x, q.state.z, {}).h)); }
   ok('out of the silver lens on the other side', Math.hypot(s0.x, s0.y - L.cy, s0.z) < L.r * 1.05); ok('and set down softly, just where one stands', v < 1.5 && q.state.x === to.x && q.state.y === to.y && q.state.z === to.z && low > -0.01, `${OUT_T} s, ${v.toFixed(2)} m/s at the end`); }
 
@@ -61,22 +71,45 @@ const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
   const nearby = massifsNear(0, 0, 700, []); ok('spires on the left as one lands, the arch on the right', nearby.some((q) => q.kind === 'spires' && q.x < -100 && q.z < 0) && nearby.some((q) => q.kind === 'arch' && q.x > 100 && q.z < 0));
   const w = whirlsNear(0, 0, REACH, []); ok('the mist turns in many places, on the sand and on the sea', w.length > 300 && w.some((q) => q.sea) && w.some((q) => !q.sea) && w[0].great, w.length); let flat = true; for (const q of w.slice(1, 200)) if (!q.sea) { const c = land(q.x, q.z, {}).h, e = land(q.x + q.r * 0.8, q.z, {}).h; if (Math.abs(c - e) > 1.6) flat = false; } ok('each in a shallow bowl of its own', flat);
   let stones = 0, big = 0; for (let j = -8; j < 8; j++) for (let i = -8; i < 8; i++) for (const b of bouldersIn(i, j)) { stones++; if (b.s > 5) big++; } ok('dark rocks lie about', stones > 120 && big > 4, `${stones} in ${((16 * BOULDER_CELL) / 1000).toFixed(1)} km square`); }
-{ const arch = massifsNear(0, 0, 700, []).find((q) => q.kind === 'arch' && q.x > 0), P = piecesOf(arch).find((q) => q.kind === 'arch'), hit = (x, z) => solidsNear(x, z, []).some((s) => Math.hypot(s.x - x, s.z - z) < s.r);
-  ok('one walks through under an arch', !hit(P.x, P.z) && !hit(P.x + Math.sin(P.yaw) * 6, P.z + Math.cos(P.yaw) * 6)); ok('but not through its feet', hit(P.x + Math.cos(P.yaw) * P.w * 0.95, P.z - Math.sin(P.yaw) * P.w * 0.95) && hit(P.x - Math.cos(P.yaw) * P.w * 0.95, P.z + Math.sin(P.yaw) * P.w * 0.95));
-  ok('nothing stands where one lands, nor in the bowl', !hit(LANDING.x, LANDING.z) && !hit(0, 0) && !hit(BASIN_R * 0.5, 10));
+{ const arch = massifsNear(0, 0, 700, []).find((q) => q.kind === 'arch' && q.x > 0), P = piecesOf(arch).find((q) => q.kind === 'arch'), up = (x, z) => { const y = stand.drawn(x, z); return stand.groundAt(x, z, y) - y; };
+  ok('one walks through under an arch', up(P.x, P.z) < 0.01 && up(P.x + Math.sin(P.yaw) * 6, P.z + Math.cos(P.yaw) * 6) < 0.01 && stand.ceilingAt(P.x, P.z, stand.drawn(P.x, P.z)) > stand.drawn(P.x, P.z) + 20); ok('but not through its feet', up(P.x + Math.cos(P.yaw) * P.w * 0.95, P.z - Math.sin(P.yaw) * P.w * 0.95) > 5 && up(P.x - Math.cos(P.yaw) * P.w * 0.95, P.z + Math.sin(P.yaw) * P.w * 0.95) > 5); ok('and could stand on top of it', stand.groundAt(P.x, P.z) > P.y + P.h * 0.6);
+  ok('nothing stands where one lands, nor in the bowl', up(LANDING.x, LANDING.z) < 0.01 && up(0, 0) < 0.01 && up(BASIN_R * 0.5, 10) < 0.01);
   const fin = (g) => { const p = g.attributes.position.array; for (let i = 0; i < p.length; i++) if (!Number.isFinite(p[i])) return false; return p.length > 0; }; ok('every shape of rock is whole', [0, 1, 2, 3].every((v) => fin(spireShape(v, 0)) && fin(spireShape(v, 2))) && [0, 1].every((v) => fin(archShape(v, 1))) && [0, 1, 2].every((v) => fin(stoneShape(v)))); }
 { const o = { x: 0, z: REACH - 2, vx: 0, vz: RUN * 3 }; for (let i = 0; i < 600; i++) { o.vz = RUN * 3; keepIn(o); o.x += o.vx / 60; o.z += o.vz / 60; } keepIn(o); ok('twenty kilometres and no further, however one runs', Math.hypot(o.x, o.z) <= REACH + 1e-6, Math.hypot(o.x, o.z).toFixed(1) + ' m'); ok('free to walk everywhere within, and back', keepIn({ x: 0, z: REACH - EDGE_SOFT - 1, vx: 0, vz: 5 }) === 0 && (() => { const q = { x: 0, z: REACH - 1, vx: 0, vz: -5 }; keepIn(q); return q.vz === -5; })()); }
-{ const q = makeSquare(15 * SMALL / 30, 600 + SMALL / 2, SMALL), g = q.geo.attributes.position, e = land(15 * SMALL / 30 - SMALL / 2, 600, {}).h; ok('the ground drawn is the ground stood on', Math.abs(g.getY(0) - e) < 1e-3 && g.count > (SEG + 1) ** 2); const s = makeSquare(300, 1500, SMALL * 8); ok('and the sea lies over it with its depth', !!s.sea && s.sea.attributes.aDeep.array.some((v) => v > 5)); const c = mapColour(300, 1700), d = mapColour(0, 300); ok('mint and teal on the map, pale sand beside it', c[1] > c[0] && c[2] > c[0] && d[0] > 150); }
+{ const q = makeSquare(15 * SMALL / 30, 600 + SMALL / 2, SMALL), g = q.geo.attributes.position, e = land(15 * SMALL / 30 - SMALL / 2, 600, {}).h; ok('the ground drawn is the ground stood on', Math.abs(g.getY(0) - e) < 1e-3 && g.count > (SEG + 1) ** 2); const s = makeSquare(300, 1500, SMALL * 8); ok('and the sea lies over it with its depth', !!s.sea && s.sea.attributes.aDeep.array.some((v) => v > 5)); const c = mapColour(300, 1700), d = mapColour(0, 300); ok('mint and teal on the map, navy sand beside it', c[1] > c[0] && c[2] > c[0] && d[2] > d[0] && d[2] > 100); }
+
+/* ---------- its rock is solid ---------- */
+{ const goals = []; for (const m of massifsNear(0, 0, 1700, [])) for (const q of piecesOf(m)) goals.push([m.kind, q.x, q.z, q.w * 2]); for (let j = -5; j < 5; j++) for (let i = -5; i < 5; i++) for (const b of bouldersIn(i, j)) if (b.s > 1.4) goals.push(['stone', b.x, b.z, b.s]);
+  const ph = physics(); let in_ = 0, worst = 0, steps = 0, stopped = 0, runs = 0;
+  for (const dt of [1 / 60, 1 / 20]) for (const g of goals) for (let a = 0; a < 4; a++) for (const jump of [false, true]) {
+    const t = a * 1.571 + g[1], d = g[3] + 8, P = { x: g[1] + Math.cos(t) * d, z: g[2] + Math.sin(t) * d, vx: 0, vy: 0, vz: 0, grounded: true, swim: false, face: 0, pace: 1.6 * FLEET, jumpH: 2 * LEAP, leap: LEAP }; P.y = stand.drawn(P.x, P.z); if (P.y < 0 || stand.groundAt(P.x, P.z, P.y) > P.y + 0.3) continue;
+    const y0 = P.y; let x1 = 0, z1 = 0; runs++;
+    for (let i = 0; i < 3 / dt; i++) { const x = g[1] - P.x, z = g[2] - P.z, l = Math.hypot(x, z) || 1; if (jump && P.grounded && i > 4) ph.jump(P); x1 = P.x; z1 = P.z; ph.step(P, dt, x / l, z / l, true); steps++; const top = stand.groundAt(P.x, P.z, P.y); if (top > P.y + 0.05) { in_++; worst = Math.max(worst, top - P.y); } }
+    if (!jump && g[0] === 'spires' && P.y < y0 + 12 && Math.hypot(P.x - g[1], P.z - g[2]) > g[3] * 0.2) stopped++;
+  }
+  ok('no one ever gets into it: every rock near the lens, run at and leapt at from all sides, on a fast phone and a slow one', in_ === 0 && runs > 300, `${goals.length} rocks, ${runs} runs, ${steps} steps` + (in_ ? `, ${in_} inside, ${worst.toFixed(2)} m` : '')); ok('a spire stops who runs at it', stopped > 20, stopped);
+  // a mountain's own cliffs, which are land: never a leap up them in one step
+  const m = massifsNear(0, 0, 1700, []).find((q) => q.kind === 'mount'); let hop = 0; for (let a = 0; a < 24; a++) { const t = a * 0.262, P = { x: m.x + Math.cos(t) * m.r * 1.2, z: m.z + Math.sin(t) * m.r * 1.2, vx: 0, vy: 0, vz: 0, grounded: true, swim: false, face: 0, pace: 1.6 * FLEET, jumpH: 1 }; P.y = stand.groundAt(P.x, P.z, stand.drawn(P.x, P.z)); for (let i = 0; i < 900; i++) { const x = m.x - P.x, z = m.z - P.z, l = Math.hypot(x, z) || 1, was = P.y; ph.step(P, 1 / 60, x / l, z / l, true); hop = Math.max(hop, P.y - was); } } ok('its mountains are climbed only where they can be', hop < 1.3, hop.toFixed(2) + ' m at most in a frame'); }
 
 /* ---------- on foot there ---------- */
-{ const f = FALLSES[0], flat = { groundAt: () => 5, solidsNear: (x, z, out) => { out.length = 0; return out; } }, P = { x: f.x, y: 5, z: f.z, vx: 0, vz: 0, vy: 0, face: 0, grounded: true, swim: false }, ph = createPhysics(flat, { colliders: () => [] }, { plain: true });
+{ const run = (leap, fleet) => { const ph = createPhysics({ groundAt: () => 5 }, { colliders: () => [] }, { plain: true }), P = { x: 0, y: 5, z: 0, vx: 0, vy: 0, vz: 0, face: 0, grounded: true, swim: false, jumpH: 1.6 * leap, leap, pace: 1.4 * fleet }; let top = 0; ph.jump(P); for (let i = 0; i < 600 && (i < 2 || !P.grounded); i++) { ph.step(P, 1 / 240, 0, 0, false); top = Math.max(top, P.y - 5); } for (let i = 0; i < 240; i++) ph.step(P, 1 / 60, 1, 0, true); return [top, P.vx]; }, a = run(1, 1), b = run(LEAP, FLEET);
+  ok('one jumps five times as high as at home', LEAP === 5 && Math.abs(b[0] / a[0] - 5) < 0.12, `${a[0].toFixed(1)} → ${b[0].toFixed(1)} m`); ok('and goes twice as fast', FLEET === 2 && Math.abs(b[1] / a[1] - 2) < 0.02, `${a[1].toFixed(1)} → ${b[1].toFixed(1)} m/s`); const sd = read_('src/other/side.js'); ok('only there: put back on leaving', /P\.pace \*= FLEET; P\.jumpH \*= LEAP;/.test(sd) && /P\.leap = 1;/.test(sd)); }
+{ const deep = [60, 1010], ph = physics(), P = { x: deep[0], y: SWIM_Y, z: deep[1], vx: 0, vy: 0, vz: 0, face: 0, grounded: true, swim: true, dive: true, diveVy: -1.7, pace: 1 }; for (let i = 0; i < 1500; i++) ph.step(P, 1 / 60, 0, 0, false); const f = stand.drawn(P.x, P.z);
+  ok('one dives in its sea, down to its floor and not through it', f < -10 && P.swim && Math.abs(P.y - f - 0.3) < 0.05, `${P.y.toFixed(1)} m`); const L = nearestLand(deep[0], deep[1], (x, z) => land(x, z, {}), 4000, () => ''); ok('out of breath, one comes to on its own shore', !!L && land(L.x, L.z, {}).h > 0.3 && L.d < 700, L && L.d + ' m off'); const a = otherWater(0, 1), b = otherWater(40, 1); ok('mint at the top, dark teal below', a.g > a.r * 3 && a.g > b.g * 2 && b.b > b.r); }
+{ const f = FALLSES[0], flat = { groundAt: () => 5 }, P = { x: f.x, y: 5, z: f.z, vx: 0, vz: 0, vy: 0, face: 0, grounded: true, swim: false }, ph = createPhysics(flat, { colliders: () => [] }, { plain: true });
   for (let i = 0; i < 120; i++) ph.step(P, 1 / 60, 1, 0, true); ok("none of home's falls or cliffs are in the way over there", P.y === 5 && Math.abs(P.z - f.z) < 1e-6 && P.x - f.x > 7); }
 
 /* ---------- one way to get about; everything of home's put away ---------- */
 const html = read('index.html'), css = read('src/style.css'), main = read('src/main.js'), side = read('src/other/side.js');
-ok('one button for the way to the lens, one for the call', (html.match(/class="hud act-btn ow-btn"/g) || []).length === 2 && html.includes('id="owLens"') && html.includes('id="owCall"') && html.includes('id="warp"'));
-{ const off = css.match(/body\.other :is\(([^)]*)\)\{display:none!important\}/); ok("home's travel, rides, making, hook and context button are put away there", !!off && ['#wheelBtn', '#hookBtn', '#ctxBtn', '#travelBtn', '#rideBtn', '#campBtn', '#tray'].every((q) => off[1].includes(q))); ok('they are not shown at home', /\.ow-btn\{display:none/.test(css)); }
-ok('its interface is home\'s turned inside out, pictures turned back', /body\.other \.hud:not\([^{]*\{filter:invert\(1\)\}/.test(css) && /body\.other :is\(#radarCv[^{]*\{filter:invert\(1\)\}/.test(css));
+ok('its menu holds three: Emote, Echo, Travel; Run, Jump and the menu itself as at home', html.includes('id="callBtn"') && !html.includes('owLens') && html.includes('id="warp"') && /body\.other :is\(#rideBtn,#campBtn,#hookBtn[^{]*\{display:none!important\}/.test(css) && !/body\.other[^{]*#(wheelBtn|runBtn|jumpBtn|travelBtn|emoteBtn)[^{]*\{display:none/.test(css) && /body:not\(\.other\) #callBtn\{display:none!important\}/.test(css));
+ok('Travel there asks at once about the one place to go; Echo calls out', /travelBtn\.addEventListener\('click', \(\) => \{ if \(side\.on\) \{ wheel\.close\(\); askLens\(\); \}/.test(main) && /getElementById\('callBtn'\)\.addEventListener\('click', \(\) => \{ wheel\.close\(\); emote\('call'\); \}\)/.test(main));
+{ const own = css.slice(css.indexOf('The other side of a sky lens (body.other')); ok("its interface is home's own turned inside out, pictures turned back, no shape or letter of its own", /body\.other \.hud:not\([^{]*#map[^{]*\{filter:invert\(1\)\}/.test(own) && /body\.other :is\([^{]*\.rows \.ico[^{]*\{filter:invert\(1\)\}/.test(own) && !/font-family|border-radius|letter-spacing/.test(own)); ok('the words on the world itself stay light', /body\.other \.hud:not\([^)]*#toast,#stats,#place,#pickup\)/.test(own) && /#toast \.t,#toast \.x\)\{color:#fff\}/.test(own)); }
+ok('a flare between the worlds, and no rings', /class="wg"/.test(html) && !/wp-ring/.test(css) && /#warp\.on \.wh/.test(css) && /#warp\.off \.ws/.test(css));
+
+/* ---------- its map, its XP ---------- */
+{ const m = createOtherMap({ P: { x: 0, z: 0 }, tt: (q) => q }), prog = read('src/progress.js'), mapJs = read('src/map.js');
+  ok('its map is the explorer\'s own, dark until walked: a cell of it kept far east of all of home\'s', m.key('3,-7') === `${3 + OVER_CELLS},-7` && OVER_CELLS * CELL === OFF && REACH / CELL < OVER_CELLS / 2); ok('home\'s map does not show those, nor this one home\'s', /if \(i > OVER_CELLS \/ 2 !== !!over\) continue;/.test(mapJs) && /revealAll \|\| st\.cells\.has\(over \? over\.key\(k\) : k\)/.test(mapJs)); ok('ten times the XP there', OVER_XP === 10 && /rate = on \? OVER_XP : 1/.test(prog) && /st\.xp \+= Math\.round\(n \* rate\)/.test(prog)); ok('a cell comes out in its own colour once the screen is turned', (() => { const c = m.colour(5, 5).match(/[\d.]+/g).map(Number), w = mapColour(5.5 * CELL, 5.5 * CELL); return [0, 1, 2].every((i) => Math.abs(255 - c[i] - w[i]) < 1.5); })());
+  ok('a place is found once, wherever in it one comes', placeKey('dunes', 10, 10) === placeKey('dunes', 1400, 900) && placeKey('dunes', 10, 10) !== placeKey('dunes', 1600, 10)); }
 ok('no travel, ride, hook or key of home works there', /function teleport\([^)]*\) \{\n\s*if \(side\.busy\)/.test(main) && /function fireGrapple\(\) \{\n\s*if \(side\.busy\) return;/.test(main) && /if \(side\.busy\) \{ \/\/ on the other side/.test(main) && /onJump\(\) \{\n\s*if \(side\.busy\)/.test(main));
 ok('the whole interface goes while a lens has you, and no hand moves you', /classList\.add\('cinema'/.test(read('src/other/passage.js')) && /const frozen = taken \|\|/.test(main) && /const onFoot = !\(taken \|\|/.test(main));
 { const src = readdirSync(new URL('../src/other/', import.meta.url)).map((f) => read('src/other/' + f)).join('\n'), imp = [...src.matchAll(/from '([^']+)'/g)].map((q) => q[1]); ok('nothing grows there, and no reef', !imp.some((q) => /grass|vegetation|treeModels|flora|Flora|seaModels|seaLife|swamp/.test(q)) && !/fern|coral|prickly|palm/i.test(imp.join())); }
@@ -87,7 +120,7 @@ ok('a save from before has none; one that makes no sense is home', [undefined, n
 { const p = read('src/progress.js'); ok('the save has it only while you are there, and a new game none', /\.\.\.\(st\.other \? \{ other: st\.other \} : \{\}\)/.test(p) && /st\.other = null;/.test(p)); }
 ok('its people are heard far from anywhere at home, within what the net carries', OFF > 3e5 && OFF + REACH < 1e6 && /OX = scene2 \? ox : 0/.test(read('src/net.js')) && /s\.wx \?\? s\.x/.test(read('src/net.js')));
 ok('every lens of home leads there and back', LENSES.length === 5 && /lensOf\(P\.x, P\.z\)/.test(side));
-{ const words = new Set(Object.values(NAMES).flat()); for (const f of ['src/other/side.js', 'src/other/passage.js', 'src/other/map.js']) for (const q of read(f).matchAll(/\btt\('((?:[^'\\]|\\.)+)'/g)) words.add(q[1]); for (const q of ['The Other Side', 'Sky lens', 'Travel to the sky lens?', 'You will leave this place and arrive before the silver lens.', 'Only the sky lens leads out of here', 'Echo', 'Call out']) words.add(q);
+{ const words = new Set(Object.values(NAMES).flat()); for (const f of ['src/other/side.js', 'src/other/passage.js', 'src/other/map.js']) { for (const q of read(f).matchAll(/\btt\('((?:[^'\\]|\\.)+)'/g)) words.add(q[1]); for (const q of read(f).matchAll(/dot\([^,]+(?:\([^)]*\))?, '([^']+)'/g)) words.add(q[1]); } for (const q of ['The Other Side', 'Sky lens', 'Travel to the sky lens?', 'You will leave this place and arrive before the silver lens.', 'Only the sky lens leads out of here', 'Echo', 'Call out', 'Rock spires', 'Rock arch', 'Rock mountain', 'Region discovered']) words.add(q);
   const miss = [...words].filter((q) => !(q in ko)); ok('every word of it in Korean', miss.length === 0, miss.join(' | ')); ok('a name for every kind of place', ['basin', 'sea', 'shore', 'arch', 'spires', 'mount', 'dunes'].every((q) => NAMES[q].includes(nameOf(q, 4321, -987)))); }
 
 console.log(`\n${n - bad}/${n} passed`);

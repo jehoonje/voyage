@@ -33,7 +33,8 @@ const h = (x, z) => sample(x, z).h;
 /** plain: another land than home's (other/land.js): only what `world` says is there, none of home's falls or cliffs */
 export function createPhysics(world, fires, { plain = false } = {}) {
   // the ground as drawn: where a cliff's face is pushed sideways (cliffShape.js) one stands on the rock one sees
-  const land = (x, z) => { const g = world.groundAt ? world.groundAt(x, z) : null; return g ?? sample(x, z).h; };
+  let feet = 0; // (plain: how high the feet are, as what one may walk beneath asks it: other/stand.js)
+  const land = plain ? (x, z) => world.groundAt(x, z, feet) : (x, z) => { const g = world.groundAt ? world.groundAt(x, z) : null; return g ?? sample(x, z).h; };
   // (and on the great falls' cliffs, whose face stands out from the ground's own fall: fallsCliff.js)
   const h = plain ? land : (x, z) => Math.max(land(x, z), skinGround(x, z));
   const solids = [];
@@ -86,6 +87,31 @@ export function createPhysics(world, fires, { plain = false } = {}) {
     }
     return support;
   }
+
+  /* ---- a land whose rock is ground like any other, as steep as it likes (plain: the other side, other/stand.js) ---- */
+  const BODY = 0.34, LIP = 0.32, RAMP = 1.7; // m: half a body's width; a step up; and past that, how steep a rise is still a way up and not a wall
+  /** gone from (ox, oz) to where P is: stopped at whatever rises too steeply, and along it */
+  function walls(P, ox, oz) {
+    const hit = (x, z) => h(x, z) > P.y + LIP + RAMP * Math.hypot(x - ox, z - oz);
+    const front = (x, z, ux, uz) => hit(x, z) || hit(x + ux * BODY, z + uz * BODY) || hit(x + (ux * 0.7 - uz * 0.7) * BODY, z + (uz * 0.7 + ux * 0.7) * BODY) || hit(x + (ux * 0.7 + uz * 0.7) * BODY, z + (uz * 0.7 - ux * 0.7) * BODY);
+    let dx = P.x - ox, dz = P.z - oz; const d = Math.hypot(dx, dz);
+    if (h(ox, oz) > P.y + 1.4) { // in the rock already (it came to be here after you): out by the shortest way, or up on top of it
+      for (let r = 0.5; r < 30; r += r < 3 ? 0.5 : 1.5) for (let a = 0; a < 6.28; a += r < 3 ? 0.785 : 0.393) { const x = ox + Math.cos(a) * r, z = oz + Math.sin(a) * r; if (h(x, z) <= P.y + 0.6) { P.x = x; P.z = z; P.vx = P.vz = 0; return; } }
+      P.y = h(ox, oz); P.x = ox; P.z = oz; return;
+    }
+    if (d < 1e-6 || !front(P.x, P.z, dx / d, dz / d)) return;
+    let nx = 0, nz = 0; // the way out of it: away from where it stands highest about you
+    for (let a = 0; a < 8; a++) { const c = Math.cos(a * 0.7854), s = Math.sin(a * 0.7854), up = h(P.x + c * 0.5, P.z + s * 0.5) - P.y - LIP; if (up > 0) { const k = Math.min(1.5, up); nx -= c * k; nz -= s * k; } }
+    const l = Math.hypot(nx, nz); if (l < 1e-6) { nx = -dx / d; nz = -dz / d; } else { nx /= l; nz /= l; }
+    const into = dx * nx + dz * nz, vn = P.vx * nx + P.vz * nz;
+    if (vn < 0) { P.vx -= vn * nx; P.vz -= vn * nz; }
+    if (into < 0) { dx -= into * nx; dz -= into * nz; }
+    const e = Math.hypot(dx, dz);
+    if (e > 1e-6 && !front(ox + dx, oz + dz, dx / e, dz / e)) { P.x = ox + dx; P.z = oz + dz; return; }
+    P.x = ox; P.z = oz;
+  }
+  /** the ground about P for the lie of it: a wall is no slope, and an edge only so steep */
+  const lie = (P, x, z, e) => { const y = h(x, z), g = P.y; return y > g + LIP + RAMP * e ? g : Math.max(y, g - 2.2 * e); };
 
   return {
     /** rafts register here once they exist: a function returning their hull circles */
@@ -161,9 +187,10 @@ export function createPhysics(world, fires, { plain = false } = {}) {
     flash(P, dx = Math.sin(P.face), dz = Math.cos(P.face)) {
       if (P.grounded || P.swim || P.riding || P.flashed) return false;
       const l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
-      const along = P.vx * ux + P.vz * uz, kick = Math.max(0, FLASH_H - along); // never slower than you were going
+      const leap = Math.sqrt(P.leap || 1); // (where one jumps higher: other/side.js)
+      const along = P.vx * ux + P.vz * uz, kick = Math.max(0, FLASH_H * leap - along); // never slower than you were going
       P.vx += ux * kick; P.vz += uz * kick;
-      P.vy = Math.max(P.vy, FLASH_V); P.jumping = true; P.flashed = true;
+      P.vy = Math.max(P.vy, FLASH_V * leap); P.jumping = true; P.flashed = true;
       return true;
     },
 
@@ -174,8 +201,10 @@ export function createPhysics(world, fires, { plain = false } = {}) {
     step(P, dt, wx, wz, run) {
       const out = { impact: 0, splash: 0 };
       const e = 0.6;
-      const gx = (h(P.x + e, P.z) - h(P.x - e, P.z)) / (2 * e);
-      const gz = (h(P.x, P.z + e) - h(P.x, P.z - e)) / (2 * e);
+      feet = P.y;
+      const g0 = plain ? (x, z) => lie(P, x, z, e) : h;
+      const gx = (g0(P.x + e, P.z) - g0(P.x - e, P.z)) / (2 * e);
+      const gz = (g0(P.x, P.z + e) - g0(P.x, P.z - e)) / (2 * e);
       const grade = Math.hypot(gx, gz);
 
       // target velocity
@@ -225,10 +254,12 @@ export function createPhysics(world, fires, { plain = false } = {}) {
       let support = -Infinity;
       held = steps > 1 && statics ? statics() : null;
       for (let k = 0; k < steps; k++) {
+        const x0 = P.x, z0 = P.z;
         P.x += P.vx * dt / steps;
         P.z += P.vz * dt / steps;
+        if (plain) { walls(P, x0, z0); feet = P.y; continue; }
         support = Math.max(support, collide(P));
-        if (!plain && !(indoors && indoors())) offCliff(P, h); // the great falls' cliffs are walls: walking, jumping, swimming, falling past them
+        if (!(indoors && indoors())) offCliff(P, h); // the great falls' cliffs are walls: walking, jumping, swimming, falling past them
       }
       held = null;
       collideHulls(P);
@@ -261,7 +292,7 @@ export function createPhysics(world, fires, { plain = false } = {}) {
         P.y += P.vy * dt;
         // a jump under eaves (or indoors) stops at the roof: the head bumps it instead of going through
         if (ceilings && P.vy > 0) {
-          const c = ceilings(P.x, P.z);
+          const c = ceilings(P.x, P.z, y0);
           if (c < Infinity && y0 + HEAD <= c + 0.05 && P.y + HEAD > c) { P.y = Math.max(ground, c - HEAD); P.vy = 0; }
         }
         if (P.y <= ground) {

@@ -14,6 +14,7 @@ import { TRIPLANAR_GLSL, cliffTextures } from '../terrainMaterial.js';
 import { noiseTexture } from '../airlight.js';
 import { land, LIGHT } from './land.js';
 import { NOISE_LOOK, CLOUDS_LOOK } from './sky.js';
+import { SMOKE } from './smoke.js';
 import { QUALITY } from '../quality.js';
 
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -63,6 +64,8 @@ vec3 gN = vec3(0., 1., 0.); float gRockW = 0.; vec3 gRockN = vec3(0., 1., 0.);
   gGlow = vec3(.75, .68, 1.2) * spark * calm;
   float wet = 1. - smoothstep(.15, 1.1, vWP.y); c *= 1. - .42 * wet * calm;
   c = mix(c, vec3(.2, .62, .6) * (.7 + .5 * b), smoothstep(-.1, -2.4, vWP.y) * .55); // (under the sea it takes the sea's colour)
+  float dp = -vWP.y; // (with the eye under there too: the light's net, thrown on the floor by the waves)
+  if (dp > 0. && uEye.y < 0.) { float ca = abs(mN(p * .5 + uT * .16) - mN(p * .5 - uT * .14 + 5.)), cb = abs(mN(p * 1.1 - uT * .2 + 9.) - mN(p * 1.1 + uT * .17)); gGlow += vec3(.34, .95, .8) * (smoothstep(.13, 0., ca) * .5 + smoothstep(.1, 0., cb) * .28) * exp(-dp / 13.) * smoothstep(0., 1., dp); c *= .66; }
   gN = normalize(vec3(N.x + sl.x, N.y, N.z + sl.y));
   // rock
   if (rk > .02) {
@@ -78,7 +81,7 @@ vec3 gN = vec3(0., 1., 0.); float gRockW = 0.; vec3 gRockN = vec3(0., 1., 0.);
   gMist = low * .5 * (1. - smoothstep(26., 60., vWP.y)) * smoothstep(-.4, .6, vWP.y);
   diffuseColor.rgb = c;
 }`;
-const SAND_HEAD = `varying vec3 vWP, vWN; varying float vRock, vDist; uniform sampler2D uCliff, uCliffN; vec3 gGlow = vec3(0.); float gMist = 0.;\n${LOW_MIST}${TRIPLANAR_GLSL}`;
+const SAND_HEAD = `uniform vec3 uEye; varying vec3 vWP, vWN; varying float vRock, vDist; uniform sampler2D uCliff, uCliffN; vec3 gGlow = vec3(0.); float gMist = 0.;\n${LOW_MIST}${TRIPLANAR_GLSL}`;
 
 /** our own colours and relief put into three's Lambert. frag: GLSL that sets diffuseColor, gN, gRockN, gRockW, gGlow, gMist */
 export function dress(mat, { head, frag, vert, vhead }) {
@@ -110,33 +113,37 @@ export function sandMaterial() {
 }
 
 /* ---------- the sheets of mist ---------- */
-export const SHEETS = QUALITY === 'low' ? 2 : touch ? 3 : 5;
+export const SHEETS = QUALITY === 'low' ? 2 : touch ? 4 : 6;
 const MIST_V = /* glsl */ `
 #include <fog_pars_vertex>
-attribute float aSheet; varying vec3 vW; varying float vK; varying float vD; varying float vUp;
+attribute float aSheet; varying vec3 vW; varying float vK, vD, vUp, vHeap;
+uniform float uT; uniform sampler2D uAirNoise;
+float vN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; }
 void main(){
-  vK = aSheet; vec4 wp = modelMatrix * vec4(position, 1.);
-  wp.y = max(wp.y, 0.) + .16 + aSheet * aSheet * 2.6; vW = wp.xyz; vUp = normal.y;
+  vK = aSheet; vec4 wp = modelMatrix * vec4(position, 1.); vec2 p = wp.xz;
+  // it stands in banks: heaped up here, sunk to a skin there, the heaps rolling slowly on with the drift
+  vHeap = smoothstep(.26, .74, vN(p * .023 + vec2(-uT * .03, uT * .02)) * .6 + vN(p * .07 - vec2(uT * .05, -uT * .035)) * .4);
+  // (about you it stands to the knee, the thigh at most; further off its heads rise higher)
+  wp.y = max(wp.y, 0.) + .1 + aSheet * (.45 + 2.3 * vHeap) * mix(.44, 1.55, smoothstep(9., 60., distance(p, cameraPosition.xz))); vW = wp.xyz; vUp = normal.y;
   vec4 mvPosition = viewMatrix * wp; vD = -mvPosition.z; gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
 const MIST_F = /* glsl */ `
 #include <common>
 #include <fog_pars_fragment>
-varying vec3 vW; varying float vK, vD, vUp; uniform float uFar;
-${LOW_MIST}
+varying vec3 vW; varying float vK, vD, vUp, vHeap; uniform float uFar, uT; uniform vec3 uMistC; uniform sampler2D uSmoke;
 void main(){
-  // two drifts of it sliding over each other, torn into wisps; the higher sheets keep only the thickest of it
-  vec2 p = vW.xz; float slow = mistAt(p), t = uT;
-  vec2 q = p * .055 + vec2(-t * .035, t * .022) + (slow - .5) * 1.6;
-  float w = mN(q) * .5 + mN(q * 2.3 + 7. + t * .03) * .3 + mN(q * 5.3 - t * .05) * .2;
-  float d = slow * .62 + w * .38, cut = .4 + vK * .16;
-  float a = smoothstep(cut, cut + .3, d) * (1. - vK * .35);
-  a *= smoothstep(1.2, 7., vD) * (1. - smoothstep(uFar * .62, uFar, vD)) * smoothstep(.72, .95, vUp) * (1. - smoothstep(26., 48., vW.y));
-  a *= mix(smoothstep(.12, 1., cameraPosition.y - vW.y), 1., smoothstep(22., 70., vD)); // (a sheet level with the eye would be a line drawn across the view)
-  float glow = pow(max(dot(normalize(vW - cameraPosition), ${L3}), 0.), 3.);
-  vec3 c = uMistC * (.86 + .5 * w) + vec3(.3, .2, .3) * glow;
-  gl_FragColor = vec4(c, a * ${F(1.5 / SHEETS)} * .86);
+  // two drifts of rolling smoke sliding over each other (smoke.js), pushed aside a little higher up; a sheet has it
+  // only where it is thick enough to reach so high: so the sheets together stand up in heads
+  vec2 p = vW.xz, up = vec2(.5, -.3) * vK; float t = uT;
+  vec4 a = texture2D(uSmoke, (p + up) * .031 + vec2(-t * .0105, t * .0068)), b = texture2D(uSmoke, vec2(p.y, -p.x) * .085 + up.yx * .05 + vec2(t * .017, t * .021));
+  float d = a.r * .74 + b.r * .26 + (vHeap - .5) * .3, cut = .26 + vK * .42;
+  float al = smoothstep(cut, cut + .2, d);
+  al *= smoothstep(.7, 4.6, vD) * (1. - smoothstep(uFar * .55, uFar, vD)) * smoothstep(.7, .93, vUp) * (1. - smoothstep(26., 48., vW.y - 0.));
+  al *= mix(smoothstep(.1, 1.1, cameraPosition.y - vW.y), 1., smoothstep(24., 80., vD)); // (a sheet level with the eye would be a line drawn across the view)
+  float lit = smoothstep(.1, .85, a.g * .72 + b.g * .28 + vK * .16), glow = pow(max(dot(normalize(vW - cameraPosition), ${L3}), 0.), 3.);
+  vec3 c = mix(uMistC * vec3(.5, .5, .72), vec3(1.02, .95, 1.16), lit) + vec3(.26, .17, .26) * glow * lit;
+  gl_FragColor = vec4(c, al * ${F(Math.min(0.92, 2.9 / SHEETS))});
   if (gl_FragColor.a < .004) discard;
   #include <fog_fragment>
 }`;
@@ -163,6 +170,15 @@ vec2 sk(vec2 q){ vec2 i = floor(q), f = fract(q); f = f * f * (3. - 2. * f); ret
 void main(){
   vec2 p = vW.xz; float eye = distance(cameraPosition, vW), d = max(vDeep, 0.);
   vec2 g = sk(p * .19 + vec2(uT * .16, uT * .1)) * .7 + sk(p.yx * .52 + vec2(-uT * .3, uT * .24)) * .5 + sk(p * 1.5 + vec2(uT * .6, -uT * .45)) * .4 / (1. + eye * .02) + sk(p.yx * 3.9 - vec2(uT * 1.1, uT * .8)) * .3 / (1. + eye * .06);
+  if (cameraPosition.y < vW.y - .03) { // from beneath: the sky all drawn into one bright round overhead (Snell's window), and past it only the water's own light
+    vec3 vd = normalize(vW - cameraPosition), nb = normalize(vec3(g.x * .13, -1., g.y * .13)), rf = refract(vd, nb, 1.33), rl = reflect(vd, nb);
+    vec3 c = mix(vec3(.05, .42, .42), vec3(.02, .2, .23), clamp(-rl.y * 1.2, 0., 1.)) * (.8 + .5 * clamp(g.x + .4, 0., 1.));
+    if (dot(rf, rf) > .001) { vec3 s = textureLod(uStill, normalize(vec3(rf.x, abs(rf.y) + .02, rf.z)), 1.5).rgb; vec4 k = cloudsIn(normalize(vec3(rf.x, abs(rf.y) + .02, rf.z))); s = s * (1. - k.a) + k.rgb; s /= 1. + .75 * max(s.r, max(s.g, s.b)); // (seen through the water, never glaring)
+      float rim = 1. - clamp(dot(vd, -nb), 0., 1.); c = mix(s * vec3(.95, 1.02, 1.05) + vec3(.02, .16, .15), c, smoothstep(.24, .36, rim)); c += vec3(.8, 1., .95) * pow(max(dot(rf, ${L3}), 0.), 40.) * .8; }
+    gl_FragColor = vec4(c, .96);
+    #include <fog_fragment>
+    return;
+  }
   vec3 n = normalize(vec3(g.x * .075, 1., g.y * .075)), v = normalize(cameraPosition - vW);
   float nv = clamp(dot(n, v), 0., 1.), rough = 1. + eye * .004, fr = .02 + .98 * pow(1. - nv, 5.) / rough;
   vec3 r = reflect(-v, n); r.y = abs(r.y) + .01; r = normalize(r);
@@ -248,9 +264,9 @@ export function createGround(scene, sky) {
   const foam = typeof document !== 'undefined' && document.createElementNS ? new THREE.TextureLoader().load('assets/textures/sea/foam.png') : new THREE.Texture();
   foam.wrapS = foam.wrapT = THREE.RepeatWrapping; foam.colorSpace = THREE.NoColorSpace;
   const fogU = () => THREE.UniformsUtils.merge([THREE.UniformsLib.fog]);
-  const seaMat = new THREE.ShaderMaterial({ uniforms: Object.assign(fogU(), OU, { uStill: sky.uniforms.uStill, uStrip: sky.uniforms.uStrip, uSwing: sky.uniforms.uSwing, uFoam: { value: foam } }), vertexShader: SEA_V, fragmentShader: SEA_F, transparent: true, fog: true, depthWrite: false });
+  const seaMat = new THREE.ShaderMaterial({ uniforms: Object.assign(fogU(), OU, { uStill: sky.uniforms.uStill, uStrip: sky.uniforms.uStrip, uSwing: sky.uniforms.uSwing, uFoam: { value: foam } }), vertexShader: SEA_V, fragmentShader: SEA_F, transparent: true, fog: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   const MIST_TO = touch ? 230 : 330;
-  const mistMat = new THREE.ShaderMaterial({ uniforms: Object.assign(fogU(), OU, { uFar: { value: MIST_TO } }), vertexShader: MIST_V, fragmentShader: MIST_F, transparent: true, fog: true, depthWrite: false, side: THREE.DoubleSide });
+  const mistMat = new THREE.ShaderMaterial({ uniforms: Object.assign(fogU(), OU, SMOKE, { uFar: { value: MIST_TO } }), vertexShader: MIST_V, fragmentShader: MIST_F, transparent: true, fog: true, depthWrite: false, side: THREE.DoubleSide });
 
   const nodes = new Map(), todo = []; // key → { key, x, z, size, mesh, sea, mist, at }
   const asked = new Set(); let frame = 0;
