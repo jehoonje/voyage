@@ -9,6 +9,7 @@
 //   tuftsIn      the little shining plants of a small cell, under the mushrooms and about the crystals
 //   placeOf      land.js placeKind, and these: 'grove', 'crystal'
 import { land, placeKind, canyonIn, canyonsNear, gorgeAt, gorgeHalf, gorgePoint, shadeAt, whirlAt, WHIRL_CELL, BASIN_R, LANDING, CAVE_MID, REACH } from './land.js';
+import { islesNear } from './drift.js';
 import { hash2, vnoise, mix } from '../noise.js';
 
 export const GROVE_CELL = 1300, BED_CELL = 640, TUFT_CELL = 12;
@@ -20,6 +21,11 @@ const S = {}, S2 = {}, H = (i, j, s) => hash2(i * 47 + s * 23, j * 67 - s * 11);
 function whirled(x, z, m = 0) { const w = whirlAt(Math.floor(x / WHIRL_CELL), Math.floor(z / WHIRL_CELL)); return !!w && Math.hypot(x - w.x, z - w.z) < w.r * 1.6 + m; }
 /** the lowest the ground is under something r metres round */
 function footAt(x, z, r, n) { let y = land(x, z, S).h; for (let a = 0; a < n; a++) y = Math.min(y, land(x + Math.cos((a / n) * 6.283) * r, z + Math.sin((a / n) * 6.283) * r, S).h); return y; }
+
+/** where the middle of a mushroom's cap lies, from its foot (its cap 1 from middle to edge): mushrooms.js bends the stalk so */
+export function capMiddle(v) { const way = hash2(v * 41 + 1, v * 17 + 3) * Math.PI * 2, lean = [0.34, 0.2, 0.12][v % 3]; return { way, x: Math.cos(way) * lean, z: Math.sin(way) * lean }; }
+/** and that of one standing: { x, z } */
+export function capOver(q) { const m = capMiddle(q.v), c = Math.cos(q.yaw), s = Math.sin(q.yaw); return { x: q.x + (c * m.x + s * m.z) * q.w, z: q.z + (-s * m.x + c * m.z) * q.w }; }
 
 /* ---------- the groves ---------- */
 const makeGrove = (x, z, r, seed, n = 4) => ({ x, z, r, seed, n });
@@ -128,7 +134,8 @@ export function tuftsIn(i, j) {
 /* ---------- names ---------- */
 const PG = [], PB = [];
 /** what kind of place (x, z) is, these too */
-export function placeOf(x, z) {
+export function placeOf(x, z, y = 0) {
+  if (y > 40) { const q = islesNear(x, z, 0, PG).find((i) => y > i.y - 4 && y < i.y + i.r); if (q) return 'isle'; }
   const k = placeKind(x, z); if (k === 'basin' || k === 'sea') return k;
   if (groveK(x, z, grovesNear(x, z, 10, PG)) > 0.08) return 'grove';
   if (k !== 'canyon' && bedsNear(x, z, 30, PB).some((b) => b.tall > 6 && Math.hypot(b.x - x, b.z - z) < b.r + 16)) return 'crystal';

@@ -4,6 +4,7 @@
 // the interface (style.css body.other), so the colours are handed over already turned, to come out as they are here.
 import { land, CAVE_MID, canyonsNear, gorgeAt, gorgePoint, massifsNear, whirlsNear, piecesOf, SILVER, REACH } from './land.js';
 import { grovesNear, bedsNear } from './growth.js';
+import { islesNear } from './drift.js';
 import { CELL, OVER_CELLS } from '../progress.js';
 
 export const SAND = [92, 82, 176], ROCK = [40, 32, 74], MINT = [104, 232, 204], DEEP = [10, 88, 100];
@@ -19,8 +20,8 @@ export function mapColour(x, z, e = 12) {
 const turned = (r, g, b, a = 1) => `rgba(${255 - r | 0},${255 - g | 0},${255 - b | 0},${a})`;
 const PALE = turned(236, 230, 255), DARK = turned(24, 18, 52), SILVERY = turned(214, 216, 236), ROSE = turned(255, 157, 180), STONE = turned(150, 134, 214), CURL = turned(206, 176, 255), GOLD = turned(255, 214, 120), GLOW = turned(126, 240, 214), GEM = turned(190, 150, 255);
 
-export function createOtherMap({ P, tt, peers = () => [] }) {
-  const colours = new Map(), ms = [], ws = [], cs = [], gs = [], bs = [];
+export function createOtherMap({ P, tt, peers = () => [], whales = () => [] }) {
+  const colours = new Map(), ms = [], ws = [], cs = [], gs = [], bs = [], is = [];
   const spiral = (g, x, y, r, w) => { g.strokeStyle = CURL; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); for (let a = 0; a < 11; a += 0.4) { const q = (a / 11) * r; g[a ? 'lineTo' : 'moveTo'](x + Math.cos(a) * q, y + Math.sin(a) * q); } g.stroke(); };
   function lens(g, x, y, r) {
     const d = g.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r); d.addColorStop(0, turned(255, 255, 255)); d.addColorStop(0.55, SILVERY); d.addColorStop(1, turned(120, 118, 176));
@@ -42,6 +43,9 @@ export function createOtherMap({ P, tt, peers = () => [] }) {
     else for (const [ox, h, w, s] of [[-0.42, 0.95, 0.24, -0.34], [0.44, 0.8, 0.22, 0.34], [0, 1.7, 0.3, 0]]) { const X = x + ox * r, b = y + r * 0.8, t = b - h * r, q = w * r; g.moveTo(X - q, b); g.lineTo(X + s * r * 0.6 - q, t + q * 1.4); g.lineTo(X + s * r, t); g.lineTo(X + s * r * 0.6 + q, t + q * 1.4); g.lineTo(X + q, b); g.closePath(); }
     g.stroke(); g.fill();
   }
+  /** an isle: a flat top, a ragged foot; and a whale as it swims (yaw) */
+  function isle(g, x, y, r) { g.lineJoin = 'round'; g.strokeStyle = DARK; g.fillStyle = STONE; g.lineWidth = Math.max(1.4, r * 0.2); g.beginPath(); for (const [i, [a, b]] of [[-1, -0.25], [1, -0.25], [0.7, 0.2], [0.38, 0.25], [0.12, 1], [-0.2, 0.4], [-0.45, 0.62], [-0.7, 0.15]].entries()) g[i ? 'lineTo' : 'moveTo'](x + a * r, y + b * r); g.closePath(); g.stroke(); g.fill(); g.fillStyle = GLOW; g.fillRect(x - r * 0.95, y - r * 0.5, r * 1.9, r * 0.28); }
+  function whale(g, x, y, r, yaw) { g.save(); g.translate(x, y); g.rotate(-yaw); g.lineJoin = 'round'; g.strokeStyle = DARK; g.fillStyle = CURL; g.lineWidth = 2; g.beginPath(); g.moveTo(0, r); g.quadraticCurveTo(r * 0.5, r * 0.5, r * 0.14, -r * 0.6); g.lineTo(r * 0.5, -r); g.lineTo(0, -r * 0.8); g.lineTo(-r * 0.5, -r); g.lineTo(-r * 0.14, -r * 0.6); g.quadraticCurveTo(-r * 0.5, r * 0.5, 0, r); g.stroke(); g.fill(); g.restore(); }
   const met = (q, charted) => charted(q.x, q.z) || [0, 1, 2, 3].some((a) => charted(q.x + Math.cos(a * 1.571) * q.r * 0.7, q.z + Math.sin(a * 1.571) * q.r * 0.7));
   /** the hollow hill under the sea: a dark mouth in a mound, once one has been there; till then a mark that asks */
   /** has any of a canyon been seen: along its gorge */
@@ -78,6 +82,8 @@ export function createOtherMap({ P, tt, peers = () => [] }) {
       if (zoom > 0.25) for (const c of canyonsNear(cx, cz, near, cs)) { const known = seen(c, charted), [x, y] = toScreen(c.x, c.z); if (known) { stone(g, 'canyon', x, y, 9); if (zoom >= 1.2) pinLabel(tt('Rock canyon'), x, y + 20, STONE); } else if (Math.hypot(P.x - c.x, P.z - c.z) < HINT_C) hollow(g, x, y, 7.5, false); }
       if (zoom > 1.2) for (const b of bedsNear(cx, cz, near, bs)) if (b.big && met(b, charted)) { const [x, y] = toScreen(b.x, b.z); grown(g, 'crystal', x, y, 6.5); if (zoom >= 4) pinLabel(tt('Crystal field'), x, y + 17, GEM); }
       if (zoom > 0.25) for (const q of grovesNear(cx, cz, near, gs)) { const known = met(q, charted), [x, y] = toScreen(q.x, q.z); if (known) { grown(g, 'grove', x, y, 8.5); if (zoom >= 1.6) pinLabel(tt('Mushroom grove'), x, y + 19, GLOW); } else if (Math.hypot(P.x - q.x, P.z - q.z) < HINT_G) hollow(g, x, y, 7.5, false); }
+      if (zoom > 0.25) for (const q of islesNear(cx, cz, near, is)) if (met(q, charted) || Math.hypot(P.x - q.x, P.z - q.z) < HINT_G) { const [x, y] = toScreen(q.x, q.z); isle(g, x, y, 8); if (zoom >= 1.6) pinLabel(tt('Hanging isle'), x, y + 18, STONE); }
+      for (const q of whales()) { const [x, y] = toScreen(q.solid.x, q.solid.z); whale(g, x, y, 9, q.solid.yaw - Math.PI / 2); if (zoom >= 1.6) pinLabel(tt('Sky whale'), x, y + 19, CURL); } // (seen in the sky)
       // the lens, always: the way home
       if (ox < -10 || oy < -10 || ox > w + 10 || oy > h + 10) edgeArrow(ox, oy, w, h, SILVERY, tt('Sky lens') + ' ' + away(Math.hypot(P.x, P.z)), true);
       else { lens(g, ox, oy, Math.max(8, (SILVER.r / cell) * zoom * 0.7)); pinLabel(tt('Sky lens'), ox, oy + Math.max(8, (SILVER.r / cell) * zoom * 0.7) + 13, SILVERY, true); }
@@ -90,6 +96,8 @@ export function createOtherMap({ P, tt, peers = () => [] }) {
       for (const c of canyonsNear(P.x, P.z, HINT_C, cs)) { let [x, y] = toR(c.x, c.z); const d = Math.hypot(x - R, y - R), known = seen(c, charted); if (d / z > HINT_C || (known && d > R - 8)) continue; if (d > R - 14) { x = R + ((x - R) / d) * (R - 14); y = R + ((y - R) / d) * (R - 14); } if (known) stone(g, 'canyon', x, y, 10); else hollow(g, x, y, 10, false); }
       for (const b of bedsNear(P.x, P.z, R / z, bs)) if (b.big && met(b, charted)) { const [x, y] = toR(b.x, b.z); if (Math.hypot(x - R, y - R) < R - 8) grown(g, 'crystal', x, y, 8); }
       for (const q of grovesNear(P.x, P.z, HINT_G, gs)) { let [x, y] = toR(q.x, q.z); const d = Math.hypot(x - R, y - R), known = met(q, charted); if (d / z > HINT_G || (known && d > R - 8)) continue; if (d > R - 14) { x = R + ((x - R) / d) * (R - 14); y = R + ((y - R) / d) * (R - 14); } if (known) grown(g, 'grove', x, y, 10); else hollow(g, x, y, 10, false); }
+      for (const q of islesNear(P.x, P.z, R / z, is)) { const [x, y] = toR(q.x, q.z); if (Math.hypot(x - R, y - R) < R - 8) isle(g, x, y, 9); }
+      for (const q of whales()) { const [x, y] = toR(q.solid.x, q.solid.z); if (Math.hypot(x - R, y - R) < R - 8) whale(g, x, y, 11, q.solid.yaw - Math.PI / 2); }
       let [x, y] = toR(SILVER.x, SILVER.z); const d = Math.hypot(x - R, y - R), far = d > R - 15; if (far) { x = R + ((x - R) / d) * (R - 15); y = R + ((y - R) / d) * (R - 15); }
       lens(g, x, y, far ? 9 : 12);
     },

@@ -160,7 +160,7 @@ export function createUfo(d) {
       { const deep = deepAt(P.x, P.z), alt = P.y - low, wet = spray.update(dt, true, P.x, P.y, P.z, v.vx, v.vz, k, alt, deep); // the water under it, or the sand
         if (alt < 1.5 && fell < -26 && deep > 0.35 && now > hush) { hush = now + 900; spray.burst(P.x, world.sea(P.x, P.z), P.z, clamp(-fell / 60, 0.5, 1.2)); sfx.play('bigSplash', { vol: 0.7, jitter: 0.1 }); buzz('light'); } fell = alt < 1.5 ? 0 : v.vy;
         if (voice) voice.set(k, climb, wet); }
-      if (landing && P.y - low < 0.2 && hs < 6) { const wet = d.world.drawn(P.x, P.z) < SWIM_Y; finish(); buzz('light'); if (wet) d.toast('UFO', tt('It will not go into the water'), tt('From here you swim')); }
+      if (landing && P.y - low < 0.2 && hs < 6) { const wet = d.world.groundAt(P.x, P.z, P.y) < SWIM_Y; finish(); buzz('light'); if (wet) d.toast('UFO', tt('It will not go into the water'), tt('From here you swim')); }
       return ridePose(way, climb, now);
     },
     /** another player's, drawn under them (net.js ghost) */

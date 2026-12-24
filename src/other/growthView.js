@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { OU } from './ground.js';
 import { SHEETS, bakeSheet } from './stand.js';
 import { grovesNear, giantsOf, growingIn, bedsNear, crystalsOf, tuftsIn, TUFT_CELL, CAPS, CLUSTERS } from './growth.js';
+import { islesNear, isleThings, isleTufts } from './drift.js';
 import { shroomShape, shroomMaterial, tuftShape, tuftMaterial, motes } from './mushrooms.js';
 import { clusterShape, crystalMaterial } from './crystals.js';
 import { LIGHT } from './land.js';
@@ -33,7 +34,7 @@ export function createGrowth(scene, sky) {
   const air = motes(OU, low ? 60 : touch ? 130 : 240); air.visible = false; group.add(air);
   function make(ms = 6) { const t0 = performance.now(); while (jobs.length) { jobs.shift()(); if (performance.now() - t0 > ms) break; } return (done = !jobs.length); }
 
-  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), gs = [], bs = [];
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), gs = [], bs = [], is = [];
   function put(h, x, y, z, sx, sy, yaw, foot, lit, a, b, c) { if (h.n >= h.max) return false; M.compose(P.set(x, y, z), Q.setFromAxisAngle(UP, yaw), S.set(sx, sy, sx)); h.m.setMatrixAt(h.n, M); h.foot.array[h.n] = foot; h.lit.array[h.n] = lit; h.kin.array.set([a, b, c, 0], h.n * 4); h.n++; return true; }
   const fine = touch ? 2.6 : 4, some = touch ? 11 : 17; // (by how large it looks: so many times its own height off)
   function set(q, x, z) {
@@ -47,13 +48,16 @@ export function createGrowth(scene, sky) {
     for (let i = 0; i < 4; i++) { const g = gs[i], u = OU.uGrove.value[i]; if (g && Math.hypot(g.x - x, g.z - z) < g.r + 1600) u.set(g.x, g.z, g.r, 1); else u.set(0, 0, 0, 0); }
     for (const g of gs) { const d = Math.hypot(g.x - x, g.z - z) - g.r; for (const q of d < WHOLE ? growingIn(g) : giantsOf(g)) set(q, x, z); }
     bedsNear(x, z, WHOLE, bs); bs.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)); for (const b of bs) for (const q of crystalsOf(b)) set(q, x, z);
+    for (const q of islesNear(x, z, WHOLE * 1.6, is)) for (const p of isleThings(q)) set(p, x, z);
     for (const h of all) { h.m.count = h.n; h.m.visible = h.n > 0; if (!h.n) continue; for (const a of [h.m.instanceMatrix, h.foot, h.lit, h.kin]) { a.clearUpdateRanges(); a.addUpdateRange(0, h.n * a.itemSize); a.needsUpdate = true; } }
   }
   function sow(x, z) {
     for (const t of tufts) t.n = 0; const c = TUFT_CELL, i0 = Math.floor((x - TUFT_R) / c), i1 = Math.floor((x + TUFT_R) / c), j0 = Math.floor((z - TUFT_R) / c), j1 = Math.floor((z + TUFT_R) / c);
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (const q of tuftsIn(i, j)) { const far = TUFT_R * (0.55 + 0.45 * Math.min(1, q.s)); if (Math.hypot(q.x - x, q.z - z) > far + 14) continue; const t = tufts[q.v]; if (t.n >= t.max) continue; t.put.array.set([q.x, q.y, q.z, q.s], t.n * 4); t.how.array.set([q.yaw, q.tint, far], t.n * 3); t.n++; }
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (const q of tuftsIn(i, j)) sown(q, x, z);
+    for (const q of islesNear(x, z, TUFT_R, is)) for (const p of isleTufts(q)) sown(p, x, z);
     for (const t of tufts) { t.g.instanceCount = t.n; t.m.visible = t.n > 0; if (t.n) for (const a of [t.put, t.how]) { a.clearUpdateRanges(); a.addUpdateRange(0, t.n * a.itemSize); a.needsUpdate = true; } }
   }
+  function sown(q, x, z) { const far = TUFT_R * (0.55 + 0.45 * Math.min(1, q.s)); if (Math.hypot(q.x - x, q.z - z) > far + 14) return; const t = tufts[q.v]; if (t.n >= t.max) return; t.put.array.set([q.x, q.y, q.z, q.s], t.n * 4); t.how.array.set([q.yaw, q.tint, far], t.n * 3); t.n++; }
   let ax = 1e9, az = 1e9, bx = 1e9, bz = 1e9;
   return {
     group, make, caps, gems, tufts,
