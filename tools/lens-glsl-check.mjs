@@ -108,7 +108,10 @@ const TERRAIN = { terrain: [DEFS + 'in vec3 color;\n' + tsh.vertexShader, DEFS +
 for (const [name, [v, f]] of Object.entries({ ...WATER, ...FAR, ...TERRAIN, ...STONES, ...DRESSED, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...TORNADO_SHADERS, ...SANDWIND_SHADERS, ...PRECIP_SHADERS, ...OTHER, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
   for (const [kind, src, pre] of [['vert', v, VP], ['frag', f, FP]]) {
     const file = `${DIR}/${name}.${kind}`;
-    writeFileSync(file, pre + (kind === 'frag' ? incF(src) : inc(src)));
+    const body = kind === 'frag' ? incF(src) : inc(src);
+    // (three declares instanceMatrix itself for an instanced mesh: so here too, where a shader uses it without its own)
+    const need = kind === 'vert' && /instanceMatrix/.test(body) && !/mat4\s+instanceMatrix/.test(pre + body) ? 'in mat4 instanceMatrix;\n' : '';
+    writeFileSync(file, pre + need + body);
     try { execSync(`glslangValidator ${file}`, { stdio: 'pipe' }); console.log('ok  ', name, kind); }
     catch (e) { bad++; console.log('FAIL', name, kind, '\n' + e.stdout.toString().split('\n').slice(0, 12).join('\n')); }
   }
