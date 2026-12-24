@@ -133,7 +133,7 @@ export function* tileOf(sheet, ti, tj) {
         const k = ((j - 1) * W + i - 1) * 4; lift[k / 4] = up;
         if (sea) land[k + 3] = 1; // (its colour: the shore's, below)
         else {
-          groundColor(s, x, z, c);
+          groundColor(s, x, z, c, step);
           for (let q = 0; q < 3; q++) land[k + q] = wd ? c[q] * 0.25 + wd[q + 1] * 0.8 : c[q] * 0.92;
           land[k + 3] = wd ? 0.5 : 0;
         }

@@ -193,7 +193,7 @@ export function createMap(progress, getPlayer, extra = {}) {
       const t = sstep(0, -18, s.h);
       c = `rgb(${mix(96, 26, t) | 0},${mix(170, 78, t) | 0},${mix(205, 140, t) | 0})`;
     } else {
-      groundColor(s, x, z, tmp);
+      groundColor(s, x, z, tmp, CELL); // (a map cell's colour: patterns finer than a cell drawn as their average)
       c = `rgb(${(tmp[0] * 255) | 0},${(tmp[1] * 255) | 0},${(tmp[2] * 255) | 0})`;
     }
     colors.set(k, c);
