@@ -844,7 +844,7 @@ export function createCharacter(scene, { cull = false } = {}) {
   }
 
   // extra channels only locomotion drives (action poses leave them at 0)
-  const KEYS = [...POSE_KEYS, 'hipYaw', 'sway', 'shiftX', 'chestRoll', 'headX', 'headY', 'toeL', 'toeR', 'armLY', 'armRY'];
+  const KEYS = [...POSE_KEYS, 'hipYaw', 'sway', 'shiftX', 'chestRoll', 'headX', 'headY', 'toeL', 'toeR', 'armLY', 'armRY', 'legLZ', 'legRZ']; // (legLZ, legRZ: the thighs apart, astride something)
   const cur = Object.fromEntries(KEYS.map((k) => [k, 0]));
   const tg = { ...cur };
   let phase = 0, breathT = 0, blinkT = 2, moveW = 0, runW = 0, airT = 0;
@@ -1056,7 +1056,7 @@ export function createCharacter(scene, { cull = false } = {}) {
       J.spine.rotation.set(cur.lean, cur.twist - cur.hipYaw * 1.8, cur.chestRoll - cur.sway * 1.2);
       // head stays level and looks ahead whatever the body does
       J.head.rotation.set(-cur.lean * 0.6 + cur.headX, cur.hipYaw * 0.8 - cur.twist * 0.6 + cur.headY, -(cur.chestRoll - cur.sway * 0.2) * 0.8);
-      J.thighL.rotation.set(cur.legL, 0, -cur.sway); J.thighR.rotation.set(cur.legR, 0, -cur.sway);
+      J.thighL.rotation.set(cur.legL, 0, cur.legLZ - cur.sway); J.thighR.rotation.set(cur.legR, 0, cur.legRZ - cur.sway);
       J.shinL.rotation.x = cur.kneeL; J.shinR.rotation.x = cur.kneeR;
       J.footL.rotation.x = -(cur.legL + cur.kneeL) * 0.85 + cur.toeL; J.footR.rotation.x = -(cur.legR + cur.kneeR) * 0.85 + cur.toeR;
       J.upperArmL.rotation.set(cur.armLX, cur.armLY, cur.armLZ); J.upperArmR.rotation.set(cur.armRX, cur.armRY, cur.armRZ);

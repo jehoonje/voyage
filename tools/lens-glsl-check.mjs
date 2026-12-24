@@ -14,7 +14,7 @@ const { TORNADO_SHADERS } = await import('../src/tornadoView.js');
 const { SANDWIND_SHADERS } = await import('../src/sandWindView.js');
 const { PRECIP_SHADERS } = await import('../src/weather.js');
 const OTHER = {}; // (the other side of a lens: other/)
-for (const [f, k] of [['sky', 'OTHER_SKY_SHADERS'], ['ground', 'OTHER_GROUND_SHADERS'], ['whirls', 'WHIRL_SHADERS'], ['silver', 'SILVER_SHADERS']]) for (const [n, s] of Object.entries((await import(`../src/other/${f}.js`))[k])) OTHER['other-' + n] = s;
+for (const [f, k] of [['sky', 'OTHER_SKY_SHADERS'], ['ground', 'OTHER_GROUND_SHADERS'], ['whirls', 'WHIRL_SHADERS'], ['silver', 'SILVER_SHADERS'], ['spray', 'SPRAY_SHADERS'], ['mushrooms', 'MUSHROOM_SHADERS']]) for (const [n, s] of Object.entries((await import(`../src/other/${f}.js`))[k])) OTHER['other-' + n] = s;
 const inc = (s) => s.replace(/#include <(\w+)>/g, (_, k) => inc(THREE.ShaderChunk[k]));
 const VP = `#version 300 es
 precision highp float; precision highp int;
