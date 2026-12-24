@@ -44,6 +44,14 @@ const STONE_VARY = new Set(['rock', 'redrock', 'snowrock', 'crag', 'stonehead', 
 // each tree's trunk a bark of its own too: some older and darker, some greyer, some a warmer red-brown (the brown bark
 // already had an instance-colour program, for the fallen logs: no new program, nothing more drawn)
 const BARK_VARY = new Set([TREE_MAT.bark, TYPES.snowlog[0][1]]);
+// a palm's fronds (above): a deeper or fresher green, and one palm in six yellowing in the sun, as coconut palms do (no
+// paler on the whole: the beaches' palms are as bright as before)
+export function palmShade(rr) {
+  const a = (rr * 11.71) % 1, b = (rr * 4.37) % 1;
+  if (b < 0.16) return [1.16, 1.04, 0.62]; // (sun-tired: yellower)
+  const d = (a - 0.5) * 0.2; // d<0 a deeper, bluer green; d>0 a fresher, yellower one
+  return [1 + d * 0.8 - 0.02, 1 - 0.02, 1 - d * 1.2 - 0.02];
+}
 export function barkShade(rr, snowy) {
   const a = (rr * 5.71) % 1, b = (rr * 9.13) % 1;
   if (snowy) { const v = 0.92 + 0.12 * a; return [v, v, v]; } // (snow on the bark: lighter or darker only, never tinted)
@@ -337,6 +345,9 @@ export class ChunkManager {
             // (an instance colour it already had: nothing more drawn; the dry scrub and the palms keep theirs)
             const hue = LEAF_HUE.has(tint) && t !== 'snowpine' ? ((rr * 13.37) % 1) - 0.5 : 0; // (the snowy firs keep their colour: snow tinted yellow or blue looks wrong)
             col.setRGB(b[0] * v * (1 + 0.16 * hue), b[1] * (0.9 + rr * 0.2), b[2] * v * (1 - 0.22 * hue));
+            if (tint === 'palm') { // each palm its own crown too: most a deeper or a fresher green, one in six gone a sun-tired yellow-green
+              const k = palmShade(rr); col.setRGB(col.r * k[0], col.g * k[1], col.b * k[2]);
+            }
             im.setColorAt(q, col);
           }
           else if (BARK_VARY.has(mat) && !STONE_VARY.has(t)) { const k = barkShade(rr, mat !== TREE_MAT.bark); col.setRGB(k[0], k[1], k[2]); im.setColorAt(q, col); }
