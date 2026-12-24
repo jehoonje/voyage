@@ -69,6 +69,7 @@ const LEAF_LIGHT = THREE.ShaderChunk.lights_lambert_pars_fragment.replace('refle
 const folF = THREE.ShaderLib.lambert.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos; uniform float uRim;').replace('#include <opaque_fragment>', RIM).replace('#include <lights_lambert_pars_fragment>', LEAF_LIGHT);
 const folV = THREE.ShaderLib.lambert.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;').replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.)).xyz;');
 const { DEW_HEAD } = await import('../src/dew.js');
+const { GUST_GLSL, BLADE_SHADERS } = await import('../src/meadowBlades.js');
 // the vegetation as vegPatch.js really patches it: the rocks (their own surface: stoneDetail.js), a cactus (rim), a
 // willow's leaves (flutter, hang, rim), as instanced meshes
 const { vegPatch } = await import('../src/vegPatch.js');
@@ -82,8 +83,8 @@ const FOLIAGE = { foliage: [DEFS + 'in vec3 color;\n' + folV, DEFS + 'vec4 linea
 // the grass's own shader (grass.js needs a page to load, so its source is read as text)
 const { readFileSync } = await import('fs');
 const gsrc = readFileSync(new URL('../src/grass.js', import.meta.url), 'utf8');
-const lit = (name) => { const a = gsrc.indexOf('const ' + name + ' = /* glsl */ `') ; const b = gsrc.indexOf('`;', a); return gsrc.slice(gsrc.indexOf('`', a) + 1, b).replace('${DEW_HEAD}', DEW_HEAD); };
-const GRASS = { grass: [DEFS + lit('VERT'), DEFS + lit('FRAG')] };
+const lit = (name) => { const a = gsrc.indexOf('const ' + name + ' = /* glsl */ `') ; const b = gsrc.indexOf('`;', a); return gsrc.slice(gsrc.indexOf('`', a) + 1, b).replace('${DEW_HEAD}', DEW_HEAD).replace('${GUST_GLSL}', GUST_GLSL); };
+const GRASS = { grass: [DEFS + lit('VERT'), DEFS + lit('FRAG')], ...Object.fromEntries(Object.entries(BLADE_SHADERS).map(([k, [v, f]]) => [k, [DEFS + v, DEFS + f]])) };
 // the water, as a phone draws it and as a computer does (the whole sky mirrored)
 const { WATER_SHADERS } = await import('../src/sky.js');
 const WATER = { water: [DEFS + WATER_SHADERS.vert(), DEFS + WATER_SHADERS.frag()], 'water-fullsky': [DEFS + '#define FULL_SKY\n' + WATER_SHADERS.vert(), DEFS + '#define FULL_SKY\n' + WATER_SHADERS.frag()] };

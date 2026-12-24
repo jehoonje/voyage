@@ -38,7 +38,7 @@ const deg = (x) => Math.atan(x) * 180 / Math.PI;
 ok('every card leans, 10 to 32 degrees', deg(minLean) >= 10 && deg(maxLean) <= 33, `(${deg(minLean).toFixed(0)}° to ${deg(maxLean).toFixed(0)}°)`);
 ok('from straight above: the steep ones thin away, the leaning ones show their face', topKept > n * 0.3 && topThin > n * 0.05, `(${topKept} shown, ${topThin} thinned of ${n})`);
 ok('each card off the middle, splayed its own way', src.includes('p.xz += (n * (r1 - .5) * .5 + tg * (r2 - .5) * .35) * sc;') && src.includes('p.xz += n * lean * h * sc;'));
-ok('edge-on cards thin away, tips first', src.includes('if (t.a < .4 + .5 * (1. - smoothstep(.1, .42, vEdge)) * (.4 + .6 * vH)) discard;'));
+ok('edge-on cards thin away, tips first', src.includes('if (t.a < .4 + .5 * (1. - smoothstep(.1, .42, vEdge)) * (.4 + .6 * vH) + .62 * vThin) discard;'));
 ok('other plants untouched (no card face: left whole)', src.includes('vEdge = 1.;\n  if (dot(aCard.xy, aCard.xy) > .25) {'));
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

@@ -1,0 +1,271 @@
+// The meadow's grass close by, blade by blade (초원 풀). Round the eye every tuft of the meadow is drawn as real
+// blades: narrow strips that taper to a point and curve over, each its own length, lean, colour and place. Farther out
+// the painted cards of grass.js stand for them, the same tufts at the same places, thinning in blade by blade as
+// these thin out, so there is no line between the two.
+//   · gusts (GUST_GLSL) run over the land as patches of slow moving noise: whole patches bow, one after another, and
+//     rise again, with a fast small tremble on top. The cards, the flowers and the reeds bow to the same gusts.
+//   · light: a blade is lit by which way its face is turned, shines a little like wax, and lets a low sun through.
+//   · cost: a blade is a solid strip with nothing cut out of it, so a phone's graphics chip draws what is in front
+//     once and skips the rest (a cut-out card it must draw again and again). A tuft near by has many blades, farther
+//     off fewer and wider ones, and only the tufts in view are sent at all (Cull, also used by grass.js).
+import * as THREE from 'three';
+import { ATMOS } from './atmos.js';
+import { DEW_HEAD } from './dew.js';
+import { windTime } from './wind.js';
+
+/** the wind blows this way over the land (x, z), as it always has for the grass */
+export const GUST_GLSL = /* glsl */ `
+const vec2 WIND = vec2(.8, .6);
+float gustH(vec2 i){ i = mod(i, 289.); return fract(sin(dot(i, vec2(12.9898, 78.233))) * 43758.5453); }
+float gustN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(gustH(i), gustH(i + vec2(1., 0.)), f.x), mix(gustH(i + vec2(0., 1.)), gustH(i + 1.), f.x), f.y); }
+/** how hard it gusts at p just now, 0 (a lull) .. 1: broad fronts some 25 m deep, ragged with smaller ones */
+float gustAt(vec2 p, float t){
+  float a = dot(p, WIND), b = dot(p, vec2(-WIND.y, WIND.x));
+  return smoothstep(.36, .92, gustN(vec2((a - t * 5.) * .048, b * .027)) * .7 + gustN(vec2((a - t * 6.5) * .17 + 31., b * .1)) * .42);
+}
+`;
+
+const VERT = /* glsl */ `
+#include <common>
+#include <fog_pars_vertex>
+#include <shadowmap_pars_vertex>
+attribute vec4 aOff;   // the tuft: world xyz, size
+attribute vec3 aCol;   // its tint
+attribute vec2 aSlope; // the ground's rise per metre, x and z
+attribute vec4 aB;     // the blade: which edge (-1, 0 the tip, 1), a random number (below 0: an old leaf low in the thatch), where it is gone (m), its length
+attribute vec4 aF;     // which way it leans (x, z), how far it hangs over (radians), its width
+uniform float uTime, uPart; uniform vec3 uPlayer, uAmb, uSun, uSunWay;
+uniform vec2 uStraight; // (between these distances a blade's curve is drawn out to a straight one)
+varying vec3 vCol, vWorld; varying vec3 vLit; varying vec2 vB;
+${GUST_GLSL}
+void main(){
+  float t = position.y, rnd = gustH(aOff.xz * 7.3), a = rnd * 6.2831, c = cos(a), s = sin(a);
+  mat2 turn = mat2(c, -s, s, c);
+  vec2 at = turn * position.xz, f = turn * aF.xy;
+  float old = step(aB.y, 0.), r1 = fract(rnd * 13.7 + abs(aB.y)), r2 = fract(rnd * 41.3 + abs(aB.y) * 7.1);
+  vec3 root = aOff.xyz + vec3(at.x, dot(at, aSlope), at.y);
+  vec3 eye = cameraPosition - root;
+  float d = length(eye);
+  // thinning out: a blade narrows away to nothing by its own distance, and those left are wider to cover for it
+  float show = 1. - smoothstep(aB.z * .78, aB.z, d);
+  float w = aF.w * (.85 + d * .16) * show;
+  float len = aOff.w * aB.w * (.8 + .4 * r2);
+  // how it bends: its own hang, the gust, the tremble, and whoever walks (or drives) through
+  float gust = gustAt(root.xz, uTime);
+  float shake = sin(uTime * (4.2 + 2.6 * r1) + r2 * 6.28 + dot(root.xz, vec2(.9, .7))) * (.05 + .13 * gust);
+  vec2 b = f * (aF.z * (.7 + .6 * r2)) + WIND * (gust * (.75 + .35 * r1) + .1) + vec2(-WIND.y, WIND.x) * shake + WIND * shake * .6;
+  vec2 away = root.xz - uPlayer.xz; float ad = length(away);
+  float push = 1. - smoothstep(.25, max(1.25, uPart * 1.7), ad);
+  b = b * (1. - push * .6) + (ad > .001 ? away / ad : vec2(0.)) * push * 1.35;
+  if (uPart > 0.) len *= .12 + .88 * smoothstep(uPart * .5, uPart, ad); // pressed flat under the ride
+  float m = max(length(b), .04); vec2 dir = b / m; m = min(m, 1.75);
+  // an even curve: .25 of the bend at the root, all of it at the tip (the way along it, summed up)
+  float th = m * (.25 + .75 * t), k = len / (.75 * m);
+  vec2 way = vec2(cos(.25 * m) - cos(th), sin(th) - sin(.25 * m)) * k, tipAt = vec2(cos(.25 * m) - cos(m), sin(m) - sin(.25 * m)) * k;
+  way = mix(way, tipAt * t, smoothstep(uStraight.x, uStraight.y, d)); // (so the far level's one-piece blades take over unseen)
+  vec3 p = root + vec3(dir.x * way.x, way.y, dir.y * way.x);
+  // its width: across its own face, turned somewhat to the eye so it is never only an edge
+  vec2 across = vec2(-f.y, f.x), ev = normalize(eye.xz + 1e-4), pv = vec2(-ev.y, ev.x);
+  across = normalize(mix(across, dot(pv, across) < 0. ? -pv : pv, .3 + .45 * smoothstep(3., 12., d)));
+  vec3 side = vec3(across.x, 0., across.y);
+  p += side * aB.x * w * (t < .3 ? .85 + .5 * t : 1. - (t - .3) * .7);
+  vec3 tang = vec3(dir.x * sin(th), cos(th), dir.y * sin(th));
+  vec3 n = normalize(cross(side, tang)); vec3 toEye = normalize(cameraPosition - p);
+  if (dot(n, toEye) < 0.) n = -n;
+  n = normalize(n + side * aB.x * .45);
+  // its colour: from deep to light green, some of them dry; dark at the root, light toward the tip, now and then a dry tip
+  vec3 col = mix(vec3(.2, .33, .12), vec3(.42, .54, .215), r1);
+  col = mix(col, vec3(.64, .57, .33), max(step(.95, r2) * .75, step(.78, r2) * smoothstep(.7, 1., t) * .5));
+  col *= mix(mix(.3, 1., smoothstep(0., .55, t)) * (1. + .16 * t * t), .5 + .5 * t * r2, old);
+  vCol = col * aCol * (1. + .15 * gust * t * t); // (bowed, it shows its paler side)
+  float up = min(1., t * 1.15), nl = dot(n, uSunWay);
+  vec3 hv = normalize(uSunWay + toEye);
+  vLit = vec3(.65 + .5 * up,                                             // the sky's light on it
+    (.5 + .4 * smoothstep(-.35, .85, abs(nl) * .85 + nl * .15) + .3 * max(uSunWay.y, 0.)) * (.8 + .3 * up), // the sun's (it shines through a blade too)
+    pow(max(dot(n, hv), 0.), 26.) * .34 * up * (.5 + gust));             // and its wax shining
+  vWorld = p; vB = vec2(aB.x, t);
+  vec4 mvPosition = viewMatrix * vec4(p, 1.);
+  gl_Position = projectionMatrix * mvPosition;
+  vec4 worldPosition = vec4(p, 1.);
+  vec3 transformedNormal = (viewMatrix * vec4(0., 1., 0., 0.)).xyz;
+  #include <shadowmap_vertex>
+  #include <fog_vertex>
+}`;
+
+const FRAG = /* glsl */ `
+#include <common>
+#include <packing>
+#include <fog_pars_fragment>
+#include <bsdfs>
+#include <lights_pars_begin>
+#include <shadowmap_pars_fragment>
+#include <shadowmask_pars_fragment>
+uniform vec3 uAmb, uSun; uniform vec4 uFire; uniform vec3 uSunWay;
+${DEW_HEAD}
+varying vec3 vCol, vWorld; varying vec3 vLit; varying vec2 vB;
+void main(){
+  float sunLit = getShadowMask();
+  vec3 lit = uAmb * vLit.x + uSun * sunLit * vLit.y;
+#ifdef USE_FOG
+  // with the sun behind it, the light comes through, warm and yellow-green (as the cards have it: grass.js)
+  float thru = pow(max(dot(normalize(vFogPos), uAirSun.xyz), 0.), 3.) * vB.y;
+  lit += uSun * sunLit * thru * vec3(.95, .86, .34);
+#endif
+  float fd = distance(vWorld, uFire.xyz);
+  lit += vec3(1., .55, .25) * uFire.w / (1. + fd * fd * .3);
+  vec3 gc = vCol * (.86 + .28 * smoothstep(0., .8, abs(vB.x))); // its keel: a darker fold up the middle
+  gc = mix(vec3(dot(gc, vec3(.3, .59, .11))), gc, .9);
+  gc *= 1. - .1 * uDew * (1. - uFrost);
+  gc = mix(gc, vec3(.82, .88, .94), uFrost * uDew * (.3 + .55 * vB.y));
+  gl_FragColor = vec4(gc * lit * 1.24 + uSun * sunLit * vLit.z * vec3(.95, 1., .8) + dewLight(vWorld, uSunWay, uSun * 1.4, sunLit), 1.);
+  #include <fog_fragment>
+}`;
+export const BLADE_SHADERS = { 'meadow-blades': [VERT, FRAG] };
+
+let seed = 1;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+/** one tuft's blades: `count` of them, each `segs` pieces long (the last a point), and `thatch` old leaves lying low
+ *  and dark between them, one triangle each, so the soil hardly shows. Blade i is the same blade in every geometry made
+ *  here, so a tuft with fewer blades is some of the fuller one's own. cut(i), old(i): where blade (or old leaf) i is gone (m). */
+function tuftGeometry(count, segs, cell, cut, thatch, old) {
+  seed = 4242;
+  const pos = [], ab = [], af = [], idx = [];
+  const HEARTS = 7, hearts = []; // (blades grow in bunches, fanning out of each)
+  for (let k = 0; k < HEARTS; k++) hearts.push([(rnd() - 0.5) * cell * 1.1, (rnd() - 0.5) * cell * 1.1]);
+  const blade = (x, z, fa, n, r1, gone, len, hang, w) => {
+    const b = pos.length / 3, fx = Math.cos(fa), fz = Math.sin(fa);
+    for (let s = 0; s <= n; s++) {
+      const t = s / n, tip = s === n, q = b + s * 2;
+      for (const e of tip ? [0] : [-1, 1]) { pos.push(x, t, z); ab.push(e, r1, gone, len); af.push(fx, fz, hang, w); }
+      if (tip) idx.push(q - 2, q - 1, q); else if (s) idx.push(q - 2, q - 1, q, q, q - 1, q + 1);
+    }
+  };
+  for (let i = 0; i < count; i++) {
+    const h = hearts[i % HEARTS], a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * cell * 0.34;
+    blade(h[0] + Math.cos(a) * r, h[1] + Math.sin(a) * r, a + (rnd() - 0.5) * 1.8, segs, 0.001 + rnd() * 0.998, cut(i), 0.38 + 0.62 * rnd(), 0.25 + rnd() * 0.85, 0.0062 + rnd() * 0.0052);
+  }
+  seed = 777;
+  for (let i = 0; i < thatch; i++) blade((rnd() - 0.5) * cell * 1.25, (rnd() - 0.5) * cell * 1.25, rnd() * Math.PI * 2, 1, -0.001 - rnd() * 0.998, old(i), 0.22 + rnd() * 0.2, 1.1 + rnd() * 0.5, 0.034 + rnd() * 0.022);
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aB', new THREE.Float32BufferAttribute(ab, 4));
+  g.setAttribute('aF', new THREE.Float32BufferAttribute(af, 4));
+  g.setIndex(idx);
+  return g;
+}
+
+/** which of a field's tufts the eye can see: the four sides of the view, and how far each tuft is from the eye */
+export class Cull {
+  constructor() { this.m = new THREE.Matrix4(); this.last = new Float32Array(16); this.p = new Float32Array(16); this.x = this.y = this.z = 0; this.turn = 0; }
+  /** take the camera's view; true when it has moved since the last time */
+  look(camera) {
+    const e = this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements, L = this.last;
+    let moved = false;
+    for (let i = 0; i < 16; i++) if (Math.abs(e[i] - L[i]) > 1e-5 * (1 + Math.abs(L[i]))) { moved = true; break; }
+    if (!moved) return false;
+    for (let i = 0; i < 16; i++) L[i] = e[i];
+    const w = camera.matrixWorld.elements; this.x = w[12]; this.y = w[13]; this.z = w[14];
+    for (let k = 0; k < 4; k++) { // left, right, bottom, top
+      const c = k >> 1, sg = k & 1 ? -1 : 1, a = e[3] + sg * e[c], b = e[7] + sg * e[4 + c], d = e[11] + sg * e[8 + c], q = e[15] + sg * e[12 + c], l = Math.hypot(a, b, d) || 1;
+      this.p[k * 4] = a / l; this.p[k * 4 + 1] = b / l; this.p[k * 4 + 2] = d / l; this.p[k * 4 + 3] = q / l;
+    }
+    this.turn++;
+    return true;
+  }
+  /** is a ball of radius r at (x, y, z) in view? */
+  sees(x, y, z, r) {
+    const p = this.p;
+    return p[0] * x + p[1] * y + p[2] * z + p[3] > -r && p[4] * x + p[5] * y + p[6] * z + p[7] > -r
+      && p[8] * x + p[9] * y + p[10] * z + p[11] > -r && p[12] * x + p[13] * y + p[14] * z + p[15] > -r;
+  }
+}
+
+const instanced = (g, n) => {
+  const at = {};
+  for (const [k, size] of [['aOff', 4], ['aCol', 3], ['aSlope', 2]]) g.setAttribute(k, at[k] = new THREE.InstancedBufferAttribute(new Float32Array(n * size), size).setUsage(THREE.DynamicDrawUsage));
+  g.instanceCount = 0;
+  return at;
+};
+
+/**
+ * The field of blades round the eye. cellAt(cx, cz, out) gives a cell's tuft as grass.js has it: out = { x, y, z, scale,
+ * r, g, b, sx, sz } (scale 0: none that is drawn in blades). reach: how far they go (m). part: the ride's (grass.js).
+ */
+export function createBlades(scene, { spacing, reach, levels: LV, thatch = 40, part, cellAt }) {
+  const grid = Math.ceil((reach + spacing) / spacing) * 2, N = grid * grid;
+  // LV: [how far a level goes (m), how many blades a tuft has in it, how many pieces a blade], near to far. The blades a
+  // level has over the next one's are gone, one by one, before it ends; the last level's go at the end of the reach.
+  const cut = (i) => {
+    let k = LV.length - 1; while (k > 0 && i >= LV[k][1]) k--;
+    const [far, n] = LV[k], less = k + 1 < LV.length ? LV[k + 1][1] : 0, near = k ? LV[k - 1][0] : far * 0.5;
+    return far - (far - Math.max(near, far * 0.6)) * ((i - less) / (n - less));
+  };
+  const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, THREE.UniformsLib.lights, {
+    uPlayer: { value: new THREE.Vector3() }, uAmb: { value: new THREE.Color(0x8c8c8c) }, uSun: { value: new THREE.Color(0x737373) }, uFire: { value: new THREE.Vector4(0, -999, 0, 0) },
+    uStraight: { value: new THREE.Vector2(LV[LV.length - 2][0] * 0.72, LV[LV.length - 2][0] * 0.96) },
+  }]);
+  uniforms.uTime = windTime; uniforms.uSunWay = ATMOS.sunDir; uniforms.uDew = ATMOS.dew; uniforms.uFrost = ATMOS.frost; uniforms.uPart = part;
+  const mat = new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, fog: true, lights: true, side: THREE.DoubleSide });
+  // (the old leaves lying low: all of them in the first level, two in three in the next, none after)
+  const lying = Math.round(thatch * 0.65), old = (i) => (i < lying ? LV[1][0] * (1 - 0.16 * i / lying) : LV[0][0] * (1 - 0.4 * (i - lying) / (thatch - lying)));
+  const levels = LV.map(([far, count, segs], k) => {
+    const last = k === LV.length - 1, max = last ? N : Math.min(N, Math.ceil(Math.PI * ((far + 1.6) / spacing) ** 2));
+    const geo = tuftGeometry(count, segs, spacing, cut, last ? 0 : k ? lying : thatch, old);
+    const at = instanced(geo, max), mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.name = 'grass'; // (?perf and ?bench know it by this)
+    scene.add(mesh);
+    return { geo, mesh, max, at, n: 0, far2: last ? Infinity : (far + 0.7) ** 2 };
+  });
+  const cellX = new Int32Array(N).fill(1 << 30), cellZ = new Int32Array(N).fill(1 << 30);
+  const D = new Float32Array(N * 9); // x y z size, tint, slope
+  const out = { x: 0, y: 0, z: 0, scale: 0, r: 0, g: 0, b: 0, sx: 0, sz: 0 };
+  let lastKey = NaN, dirty = true, seen = -1, on = true;
+  return {
+    reach, levels,
+    set visible(v) { on = v; for (const l of levels) l.mesh.visible = v; },
+    setLight(amb, sun, fire) {
+      uniforms.uAmb.value.copy(amb); uniforms.uSun.value.copy(sun);
+      if (fire) uniforms.uFire.value.set(fire.x, fire.y + 0.5, fire.z, fire.strength); else uniforms.uFire.value.w = 0;
+    },
+    player(x, z) { uniforms.uPlayer.value.set(x, 0, z); },
+    /** the tufts of the cells round (ex, ez), the eye: only those that came in since the last time are worked out */
+    fill(ex, ez) {
+      const fx = ex / spacing, fz = ez / spacing, key = Math.floor(fx * 2) * 65536 + Math.floor(fz * 2);
+      if (key === lastKey) return;
+      lastKey = key;
+      for (let i = 0; i < N; i++) {
+        const gx = i % grid, gz = (i / grid) | 0, cx = gx + grid * Math.round((fx - gx) / grid), cz = gz + grid * Math.round((fz - gz) / grid);
+        if (cx === cellX[i] && cz === cellZ[i]) continue;
+        cellX[i] = cx; cellZ[i] = cz; dirty = true;
+        cellAt(cx, cz, out);
+        const k = i * 9; D[k] = out.x; D[k + 1] = out.y; D[k + 2] = out.z; D[k + 3] = out.scale;
+        if (out.scale) { D[k + 4] = out.r; D[k + 5] = out.g; D[k + 6] = out.b; D[k + 7] = out.sx; D[k + 8] = out.sz; }
+      }
+    },
+    /** send the tufts in view: near ones to the full geometry, the others to the light one */
+    show(cull) {
+      if (!on || (!dirty && seen === cull.turn)) return;
+      dirty = false; seen = cull.turn;
+      for (const L of levels) L.n = 0;
+      const R = reach + 0.7;
+      for (let i = 0; i < N; i++) {
+        const k = i * 9, size = D[k + 3];
+        if (!size) continue;
+        const x = D[k], y = D[k + 1], z = D[k + 2], dx = x - cull.x, dy = y - cull.y, dz = z - cull.z, dd = dx * dx + dy * dy + dz * dz;
+        if (dd > R * R || !cull.sees(x, y + 0.45, z, 1.5)) continue;
+        let q = 0; while (dd > levels[q].far2 || levels[q].n >= levels[q].max) q++;
+        const L = levels[q], n = L.n++;
+        const { aOff, aCol, aSlope } = L.at;
+        aOff.array[n * 4] = x; aOff.array[n * 4 + 1] = y; aOff.array[n * 4 + 2] = z; aOff.array[n * 4 + 3] = size;
+        aCol.array[n * 3] = D[k + 4]; aCol.array[n * 3 + 1] = D[k + 5]; aCol.array[n * 3 + 2] = D[k + 6];
+        aSlope.array[n * 2] = D[k + 7]; aSlope.array[n * 2 + 1] = D[k + 8];
+      }
+      for (const L of levels) {
+        L.geo.instanceCount = L.n;
+        if (L.n) for (const a of Object.values(L.at)) { a.clearUpdateRanges(); a.addUpdateRange(0, L.n * a.itemSize); a.needsUpdate = true; }
+      }
+    },
+  };
+}

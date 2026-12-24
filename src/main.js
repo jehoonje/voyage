@@ -206,6 +206,7 @@ const draw = (now) => {
   post.setSun(env.skyUniforms.uDir.value, env.waterUniforms.uSunCol.value, env.light.dusk, env.light.day, fog ? fog.far * 0.85 * mist + 900 * (1 - mist) : 150, mist);
   dazeTick(now);
   if (map.open && !(bench && bench.active)) return; // the map covers the whole screen: nothing of the world shows, so none of it is drawn (the world goes on)
+  grass.view(camera); // (only the meadow grass in view is drawn, blade by blade near by: meadowBlades.js)
   if (benchPlain) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; } // (?bench: without the picture passes)
   post.render(scene, camera, now / 1000, env.light.dusk, env.light.night, env.aurora, env.skyUniforms);
 };

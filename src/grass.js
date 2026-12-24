@@ -4,11 +4,13 @@
 // Each field is a fixed G×G grid that wraps around the player (toroidal): when the
 // player moves, only tufts that fall off one edge are re-placed on the opposite edge.
 // Wind, gusts, distance fade and "push away from the player" run on the GPU.
+// In the meadows the tufts round the eye are drawn blade by blade instead (meadowBlades.js), and these cards take over
+// from them farther out.
 import * as THREE from 'three';
 import { DEW_HEAD } from './dew.js';
 import { ATMOS } from './atmos.js';
 import { hash2, vnoise, sstep } from './noise.js';
-import { sample, biome, groundColor, splat, autumnAt, winterAt, reedDrift, litterAt, pathAt, autumnNear } from './world.js';
+import { sample, biome, weights, meadowDry, groundColor, splat, autumnAt, winterAt, reedDrift, litterAt, pathAt, autumnNear } from './world.js';
 import { wonderClear } from './wonders.js';
 import { windTime } from './wind.js';
 // a ride parting the grass (the buggy's driver's seat): radius in metres around the player, 0 = off; one for every field
@@ -19,6 +21,8 @@ import { museumClear } from './museum.js';
 import { treasureClear } from './treasureSpots.js';
 import { walkAt } from './walks.js';
 import { models } from './glb.js';
+import { createBlades, Cull, GUST_GLSL } from './meadowBlades.js';
+import { QUALITY } from './quality.js';
 import { pathHere, flowerPatch, swardAt, blossomNear } from './blossom.js';
 
 const touch = matchMedia('(pointer: coarse)').matches;
@@ -55,11 +59,12 @@ const VERT = /* glsl */ `
 #include <common>
 #include <fog_pars_vertex>
 #include <shadowmap_pars_vertex>
-attribute vec4 aOff;   // world xyz, scale (0 = hidden)
+attribute vec4 aOff;   // world xyz, scale (0 = hidden; below 0: a meadow tuft, drawn blade by blade near the eye: meadowBlades.js)
 attribute vec3 aCol;   // tint
 attribute vec3 aCard;  // a crossed card's face (x, z: its flat normal) and which card it is (0 for other plants)
-uniform float uTime; uniform vec3 uPlayer; uniform float uRadius; uniform float uStiff; uniform float uInner; uniform float uPart; uniform float uMeshH; uniform float uNearW;
-varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv; varying float vH; varying float vEdge;
+uniform float uTime; uniform vec3 uPlayer; uniform float uRadius; uniform float uStiff; uniform float uInner; uniform float uPart; uniform float uMeshH; uniform float uNearW; uniform float uBlades; uniform float uBladeEnd;
+varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv; varying float vH; varying float vEdge; varying float vThin;
+${GUST_GLSL}
 void main(){
   vUv = uv;
   float h = uMeshH > 0. ? clamp(position.y, 0., 1.) : uv.y; // a card's height is its v; a modelled plant's, its own y
@@ -69,11 +74,24 @@ void main(){
   vec3 p = position;
   p.xz = mat2(c, -s, s, c) * p.xz;
   float d = length(aOff.xz - uPlayer.xz);
-  float sc = aOff.w * (1. - smoothstep(uRadius * .72, uRadius, d)) * (uInner > 0. && uNearW <= 0. ? smoothstep(uInner * .6, uInner, d) : 1.); // uInner: left to 3D models up close
+  float size = abs(aOff.w), blades = aOff.w < 0. ? uBlades : 0.; // (blades: how far the meadow's single blades reach, m)
+  float sc = size * (blades > 0. ? 1. : 1. - smoothstep(uRadius * .72, uRadius, d)) * (uInner > 0. && uNearW <= 0. ? smoothstep(uInner * .6, uInner, d) : 1.); // uInner: left to 3D models up close
   // the far field's tufts (nearAndFar) are some of the near field's own, at the same places, and just as wide: a tuft
   // keeps its width, height and turn at any distance. Only out at the far edge, where they are already fading in
   // (past 60% of the field's reach, some 34 m on a phone), do they widen a little to cover for the thinner far field.
   if (uNearW > 0.) p.xz *= mix(uNearW, 1., smoothstep(uRadius * .6, uRadius * .85, d));
+  vThin = 0.;
+  if (blades > 0.) {
+    // it comes in as the single blades thin out, its own painted blades filling in from the thickest on, not growing up;
+    // and each tuft of a field ends at a distance of its own, so the field has no edge
+    float from = blades * (.56 + .22 * rnd), end = uBladeEnd * (.66 + .34 * fract(rnd * 57.3));
+    vThin = 1. - smoothstep(from, from + blades * .2, distance(cameraPosition, aOff.xyz));
+    sc *= 1. - smoothstep(end * .84, end, d);
+    if (uNearW <= 0. && aCard.z > .7) { // (where they stand close, seen aslant, two cards a tuft cover the ground as three did; from above, all three)
+      float above = normalize(cameraPosition - aOff.xyz).y;
+      vThin = max(vThin, 1. - smoothstep(.34, .52, above)); if (above < .34) sc = 0.;
+    }
+  }
   if (uPart > 0.) sc *= .12 + .88 * smoothstep(uPart * .5, uPart, d); // pressed flat under the ride
   p *= sc;
   // a tuft's cards all crossed through one middle read from above as a '*': so each card is set a little off the middle
@@ -93,7 +111,7 @@ void main(){
   vec3 wp = aOff.xyz + p;
   float hh = h * h;
   float wave = sin(uTime * 1.7 + wp.x * .18 + wp.z * .11) * .6 + sin(uTime * 2.9 + wp.x * .5 - wp.z * .3) * .25;
-  float gust = smoothstep(.2, 1., sin(uTime * .35 + wp.x * .03 + wp.z * .02));
+  float gust = gustAt(aOff.xz, uTime); // (the same gusts that bow the single blades)
   vec2 bend = vec2(.8, .6) * (wave * .18 + gust * .38) * hh * sc * uStiff;
   vec2 away = aOff.xz - uPlayer.xz; float ad = length(away);
   bend += (ad > .001 ? away / ad : vec2(0.)) * (1. - smoothstep(.3, max(1.6, uPart * 1.7), ad)) * .75 * hh * sc;
@@ -121,11 +139,11 @@ uniform sampler2D uTex;
 uniform vec3 uAmb; uniform vec3 uSun; uniform vec4 uFire; uniform float uPre;
 uniform vec3 uSunWay; // (toward the sun or the moon)
 ${DEW_HEAD}
-varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv; varying float vH; varying float vEdge;
+varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv; varying float vH; varying float vEdge; varying float vThin;
 void main(){
   vec4 t = texture2D(uTex, vUv);
   // a card seen edge-on (from above, a hard line) thins away, its blades' tips going first
-  if (t.a < .4 + .5 * (1. - smoothstep(.1, .42, vEdge)) * (.4 + .6 * vH)) discard;
+  if (t.a < .4 + .5 * (1. - smoothstep(.1, .42, vEdge)) * (.4 + .6 * vH) + .62 * vThin) discard;
   if (uPre > .5) t.rgb = min(t.rgb / max(t.a, .02), 1.); // (textures.js: kept multiplied by its alpha, so far tufts keep their colour instead of going black)
   // the lower part of a meadow sits in its own shade
   float sunLit = getShadowMask();
@@ -153,12 +171,14 @@ function nearAndFar(scene, opts, { grid, spacing, width, cards = 3, nearW }) {
   // and the near field leaves that one out, so a tuft is drawn by one field only, near and far alike. Walking, the
   // near field's own tufts thin out past some 20 m, the kept ones stay where they are; nothing swaps places.
   const near = createField(scene, { ...opts, keep: { role: 'near' } });
-  const farF = createField(scene, { ...opts, grid, spacing, geometry: crossedCards(cards, width), inner: near.radius * 0.95, keep: { role: 'far', nearSpacing: opts.spacing, nearW: (nearW || width) / width } });
+  const farF = createField(scene, { ...opts, bladeGrid: grid, grid, spacing, geometry: crossedCards(cards, width), inner: near.radius * 0.95, keep: { role: 'far', nearSpacing: opts.spacing, nearW: (nearW || width) / width } });
   return {
     radius: farF.radius,
     set visible(v) { near.visible = v; farF.visible = v; },
     setLight(...a) { near.setLight(...a); farF.setLight(...a); },
     update(px, pz) { near.update(px, pz); farF.update(px, pz); },
+    show(cull) { near.show(cull); farF.show(cull); },
+    at: near.at, rgb: near.rgb,
   };
 }
 
@@ -166,17 +186,22 @@ function nearAndFar(scene, opts, { grid, spacing, width, cards = 3, nearW }) {
 export const keepOf = (fx, fz) => [hash2(fx * 3 + 7, fz * 5 - 2) < 0.5 ? 0 : 1, hash2(fx * 11 - 4, fz * 7 + 9) < 0.5 ? 0 : 1];
 
 /** One wrapped field. place(x, z, r, s, out, jx) returns a scale (0 = none) and writes a tint into out. */
-function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0, meshH = false, place, sparse = null, keep = null }) {
-  const N = grid * grid, radius = (grid * spacing) / 2;
+function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0, meshH = false, place, sparse = null, keep = null, blades = 0, bladeGrid = grid }) {
+  // (bladeGrid: the meadow's tufts go this much farther than the others': only those in view are drawn, so there is room)
+  const radius = (grid * spacing) / 2, bladeRadius = (bladeGrid * spacing) / 2; grid = bladeGrid;
+  const N = grid * grid;
   const geo = geometry;
+  // blades > 0 (the meadow's grass): only the tufts in view are sent (show), out of all those worked out (all, tint)
+  const all = blades ? new Float32Array(N * 4) : null, tint = blades ? new Float32Array(N * 3) : null;
   const off = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4).setUsage(THREE.DynamicDrawUsage);
   const col = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3).setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('aOff', off);
   geo.setAttribute('aCol', col);
   geo.instanceCount = N;
+  const OFF = all || off.array, COL = tint || col.array;
 
   const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, THREE.UniformsLib.lights, {
-    uPlayer: { value: new THREE.Vector3() }, uRadius: { value: radius }, uStiff: { value: stiff }, uInner: { value: inner }, uMeshH: { value: meshH ? 1 : 0 }, uNearW: { value: keep && keep.role === 'far' ? keep.nearW : 0 },
+    uPlayer: { value: new THREE.Vector3() }, uRadius: { value: radius }, uStiff: { value: stiff }, uInner: { value: inner }, uMeshH: { value: meshH ? 1 : 0 }, uNearW: { value: keep && keep.role === 'far' ? keep.nearW : 0 }, uBlades: { value: blades }, uBladeEnd: { value: bladeRadius },
     uAmb: { value: new THREE.Color(0x8c8c8c) }, uSun: { value: new THREE.Color(0x737373) }, uFire: { value: new THREE.Vector4(0, -999, 0, 0) },
   }]);
   uniforms.uTime = windTime; // shared reference, not a copy
@@ -192,6 +217,7 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
   scene.add(mesh); mesh.name ||= 'grass'; // (?perf names it)
+  if (all) mesh.userData.tufts = all;
 
   const cellX = new Int32Array(N).fill(1 << 30), cellZ = new Int32Array(N).fill(1 << 30);
   const rgb = [0, 0, 0];
@@ -225,12 +251,37 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
         if ((cx - fx * 2 === a && cz - fz * 2 === b) || (sparse && sparse(t.s))) t.scale = 0; // (the far field draws this one)
       }
     }
-    off.array[i * 4] = t.x; off.array[i * 4 + 1] = t.y - 0.05; off.array[i * 4 + 2] = t.z; off.array[i * 4 + 3] = t.scale;
-    if (t.scale) { col.array[i * 3] = rgb[0]; col.array[i * 3 + 1] = rgb[1]; col.array[i * 3 + 2] = rgb[2]; }
+    OFF[i * 4] = t.x; OFF[i * 4 + 1] = t.y - 0.05; OFF[i * 4 + 2] = t.z; OFF[i * 4 + 3] = t.scale;
+    if (t.scale) { COL[i * 3] = rgb[0]; COL[i * 3 + 1] = rgb[1]; COL[i * 3 + 2] = rgb[2]; }
+  }
+
+  let dirty = true, seen = -1;
+  /** send only the tufts in view (and of the meadow's, not those near enough to be all single blades) */
+  function show(cull) {
+    if (!dirty && seen === cull.turn) return;
+    dirty = false; seen = cull.turn;
+    const P = uniforms.uPlayer.value, R2 = radius * radius, E2 = bladeRadius * bladeRadius, B2 = (blades * 0.56) ** 2;
+    let n = 0;
+    for (let k = 0; k < N * 4; k += 4) {
+      const w = all[k + 3];
+      if (!w) continue;
+      const x = all[k], y = all[k + 1], z = all[k + 2];
+      if ((x - P.x) ** 2 + (z - P.z) ** 2 > (w < 0 ? E2 : R2)) continue;
+      if (w < 0 && (x - cull.x) ** 2 + (y - cull.y) ** 2 + (z - cull.z) ** 2 < B2) continue;
+      if (!cull.sees(x, y + 0.6, z, 2)) continue;
+      const a = n * 4, b = n * 3, c = k * 0.75;
+      off.array[a] = x; off.array[a + 1] = y; off.array[a + 2] = z; off.array[a + 3] = w;
+      col.array[b] = tint[c]; col.array[b + 1] = tint[c + 1]; col.array[b + 2] = tint[c + 2];
+      n++;
+    }
+    geo.instanceCount = n;
+    if (!n) return;
+    off.clearUpdateRanges(); off.addUpdateRange(0, n * 4); off.needsUpdate = true;
+    col.clearUpdateRanges(); col.addUpdateRange(0, n * 3); col.needsUpdate = true;
   }
 
   return {
-    radius,
+    radius, at, rgb, show,
     set visible(v) { mesh.visible = v; },
     setLight(amb, sun, fire) {
       uniforms.uAmb.value.copy(amb);
@@ -255,7 +306,8 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
           hi = i;
         }
       }
-      if (hi >= 0) {
+      if (hi >= 0) dirty = true;
+      if (hi >= 0 && !all) {
         // only the stretch that changed goes up to the graphics card (walking north or south that is a row or two of
         // the field, not all of it, every half step)
         off.addUpdateRange(lo * 4, (hi - lo + 1) * 4); off.needsUpdate = true; // (three merges ranges not yet sent, and clears them once sent)
@@ -270,6 +322,8 @@ const GRASS_HEIGHT = { meadow: 1.15, forest: 0.85, jungle: 1.0, mountain: 0.5, b
 const DRY = [1.25, 1.05, 0.62];
 /** where the jungle's ferns grow thick (0..1): their drifts, where the grass gives way to them */
 const fernDrift = (x, z, salt = 0) => sstep(0.45, 0.75, vnoise(x * 0.05 + 3 + salt, z * 0.05 - 9) * 0.5 + 0.5);
+/** how far the meadow's single blades go from the eye (m): meadowBlades.js */
+const BLADES = QUALITY === 'low' ? 12 : touch ? 18 : 24;
 const FLOWER_DENSITY = { meadow: 0.55, forest: 0.08, jungle: 0.2, mountain: 0.18 };
 const SPRING = [1.62, 1.8, 1.08]; // the blossom hills' grass: a light, fresh yellow-green (blossom.js)
 
@@ -287,6 +341,7 @@ export function createGrass(scene) {
   const sw = [0, 0, 0, 0], tmp = [0, 0, 0];
 
   const grass = nearAndFar(scene, {
+    blades: BLADES, bladeGrid: touch ? 86 : 108,
     grid: touch ? 72 : 92, spacing: 0.8, geometry: crossedCards(3, 1.15), map: T.grass,
     sparse: (s) => (GRASS_DENSITY[biome(s)] || 0) < 0.2, // (a beach's odd tuft, a swamp's hummocks: kept whole, never thinned)
     place(x, z, r, s, out, jx) {
@@ -308,11 +363,14 @@ export function createGrass(scene) {
       // tint toward the ground's own colour, plus sun-dried patches
       groundColor(s, x, z, tmp);
       const bl = s.bloom || 0; // the blossom hills (blossom.js): fresh spring green, never sun-dried
-      const dry = (sstep(0.25, 0.6, vnoise(x * 0.035 + 7, z * 0.035 - 3)) * (b === 'meadow' ? 0.5 : 0.2) + (b === 'beach' ? 0.5 : 0)) * (1 - bl);
+      const dry = ((b === 'meadow' ? meadowDry(x, z) * 0.42 : sstep(0.25, 0.6, vnoise(x * 0.035 + 7, z * 0.035 - 3)) * 0.2) + (b === 'beach' ? 0.5 : 0)) * (1 - bl);
       const v = 0.88 + jx * 0.24;
       for (let k = 0; k < 3; k++) out[k] = (0.45 + tmp[k] * 1.1 + (DRY[k] - 0.45 - tmp[k] * 1.1) * dry) * v;
       if (bl > 0.02) for (let k = 0; k < 3; k++) out[k] += (SPRING[k] * v - out[k]) * bl;
-      return (GRASS_HEIGHT[b] || 0.7) * (0.75 + r * 0.55) * tr; // (the blossom hills: long grass, massed)
+      const size = (GRASS_HEIGHT[b] || 0.7) * (0.75 + r * 0.55) * tr; // (the blossom hills: long grass, massed)
+      // the open meadow's own grass: single blades near by (below 0 says so). Toward a wood the two kinds mingle, by
+      // how much of a wood it is, so there is no line where one ends
+      return b === 'meadow' && !(bl > 0.3) && hash2(Math.floor(x * 7), Math.floor(z * 7)) > weights(s)[2] * 2 ? -size : size;
     },
   }, { grid: touch ? 70 : 96, spacing: 1.6, width: 2.1, nearW: 1.15 }); // out to ~55 m on phones, ~75 m otherwise
 
@@ -350,6 +408,22 @@ export function createGrass(scene) {
       return 1.5 + r * 0.9;
     },
   }, { grid: touch ? 50 : 64, spacing: 2.2, width: 1.6, cards: 2, nearW: 0.9 });
+
+  // the meadow, blade by blade, round the eye: the same tufts as the cards', worked out by the same rules
+  const single = createBlades(scene, {
+    spacing: 0.8, reach: BLADES, part: PART, thatch: 48,
+    levels: [[BLADES * 0.34, 96, 3], [BLADES * 0.68, 56, 2], [BLADES, 36, 1]], // (how far, blades to a tuft, pieces to a blade)
+    cellAt(cx, cz, o) {
+      const t = grass.at(cx, cz, 0.8);
+      if (!(t.scale < 0)) { o.scale = 0; return; }
+      o.scale = -t.scale; [o.r, o.g, o.b] = grass.rgb;
+      // (a little toward its cell's middle, so the blades cover the ground evenly; and how the ground slopes there)
+      o.x = t.x + ((cx + 0.5) * 0.8 - t.x) * 0.45; o.z = t.z + ((cz + 0.5) * 0.8 - t.z) * 0.45;
+      const h = sample(o.x, o.z).h, slope = (g) => Math.max(-1.2, Math.min(1.2, (g - h) * 2));
+      o.y = h - 0.03; o.sx = slope(sample(o.x + 0.5, o.z).h); o.sz = slope(sample(o.x, o.z + 0.5).h);
+    },
+  });
+  const cull = new Cull();
 
   const fields = [grass, flowers, reeds];
   // autumn grass: the same tufts in straw, gold and rust, only where the ground has turned (world.js AUTUMN).
@@ -473,10 +547,16 @@ export function createGrass(scene) {
   }
   let autumnFields = [], awake = false, checkAt = 0;
   return {
-    setLight(amb, sun, fire) { light = [amb, sun, fire]; for (const f of fields) f.setLight(amb, sun, fire); },
+    setLight(amb, sun, fire) { light = [amb, sun, fire]; single.setLight(amb, sun, fire); for (const f of fields) f.setLight(amb, sun, fire); },
+    /** just before the picture is drawn: the eye's view, so that only the meadow grass in it is sent to be drawn */
+    view(camera) {
+      cull.look(camera);
+      single.fill(cull.x, cull.z); single.show(cull); grass.show(cull);
+    },
     /** a ride parts the grass this far round you (m; 0 = no ride): flattened under it, bent away beyond */
     part(r) { PART.value = r; },
     update(px, pz) {
+      single.player(px, pz);
       // the autumn fields only wake near autumn ground (a walk, or the preview): asleep they cost nothing
       const now = performance.now();
       if (now > checkAt) {
