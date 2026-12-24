@@ -37,6 +37,10 @@ const NEAR = 1;
 const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const LOD_ON = typeof location === 'undefined' || !/[?&]lod=0\b/.test(location.search || '');
 const LOD_FAR = TOUCH ? 40 : 70;
+// on a phone, the woods' small things cost a draw each in every chunk (jehoon picked lighter on phones only, Dec 24):
+// the lying wood throws no shadow (a few centimetres of shade under a trunk), and mushrooms show only within some 12 m
+// of the chunk's edge; a computer keeps all of it
+const PHONE_NO_SHADOW = new Set(['log', 'snowlog', 'stump', 'snowstump', 'driftwood']), PHONE_CLOSE = new Set(['mushrooms', 'agarics']), CLOSE = 12;
 /** collider radius per type, before instance scale: the trunk as it stands at body height, flare included —
  *  the jungle giant's root flare and buttress fins reach about a metre out, so its circle covers them */
 const SHADOW_TALL = 24, SHADOW_SPREAD = 10; // m: the tallest thing a chunk grows above its ground, and how far a crown leans out
@@ -305,7 +309,8 @@ export class ChunkManager {
         if (LOD_ON && TOUCH && LOW_GROWTH.has(t)) im.userData.low = true;
         im.frustumCulled = false; // culled per chunk instead
         // what it may throw shadows as (cull decides when, see _dress): the wood only close by, ground cover never
-        im.userData.shadow = LOW_GROWTH.has(t) ? 'never' : TALL.has(t) ? 'near' : 'always';
+        im.userData.shadow = LOW_GROWTH.has(t) || (TOUCH && PHONE_NO_SHADOW.has(t)) ? 'never' : TALL.has(t) ? 'near' : 'always';
+        if (LOD_ON && TOUCH && PHONE_CLOSE.has(t)) im.userData.close = true; // (on a phone: only from the chunks right round you)
         im.castShadow = im.userData.shadow !== 'never' && !im.userData.shadowBy;
         if (mat.userData.depth) im.customDepthMaterial = mat.userData.depth; // leaf-shaped shadows
         for (let q = 0; q < cnt; q++) {
@@ -718,9 +723,11 @@ export class ChunkManager {
         c.far = far;
         for (const m of c.meshes) {
           if (m.userData.lod) m.geometry = m.userData.lod[far ? 1 : 0];
-          if (m.userData.low) m.visible = !far;
+          if (m.userData.low) m.visible = !far && (!m.userData.close || c.close);
         }
       }
+      const close = LOD_ON && TOUCH && Math.hypot(c.sphere.center.x - camera.position.x, c.sphere.center.y - camera.position.y, c.sphere.center.z - camera.position.z) - c.sphere.radius < CLOSE;
+      if (close !== c.close) { c.close = close; for (const m of c.meshes) if (m.userData.close) m.visible = !c.far && close; }
       const near = Math.abs(c.cx - ccx) <= NEAR && Math.abs(c.cz - ccz) <= NEAR;
       if (cast !== c.cast || near !== c.near) { c.cast = cast; c.near = near; this._dress(c); }
       // a chunk kept for its shadows only (beside or behind you, out of the view): its meshes stay out of the picture

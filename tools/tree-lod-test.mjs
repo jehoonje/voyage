@@ -34,7 +34,7 @@ ok('rocks, cactus and ground cover have no lighter self', !liteParts('rock') && 
 const chunks = readFileSync(new URL('../src/chunks.js', import.meta.url), 'utf8');
 ok('a far chunk swaps its trees\' geometry, sharing the per-tree fade', chunks.includes("alt.setAttribute('aFade', fade);") && chunks.includes('m.geometry = m.userData.lod[far ? 1 : 0];'));
 ok('far is measured from the eye (a glider high up sees most chunks far)', /Math\.hypot\(c\.sphere\.center\.x - camera\.position\.x, c\.sphere\.center\.y - camera\.position\.y/.test(chunks));
-ok('on a phone a far chunk\'s ground cover is left out', chunks.includes('if (m.userData.low) m.visible = !far;') && chunks.includes('LOD_ON && TOUCH && LOW_GROWTH.has(t)'));
+ok('on a phone a far chunk\'s ground cover is left out', chunks.includes('if (m.userData.low) m.visible = !far && (!m.userData.close || c.close);') && chunks.includes('LOD_ON && TOUCH && LOW_GROWTH.has(t)'));
 ok('both geometries are disposed with the chunk', chunks.includes('for (const g of new Set([m.geometry, ...(m.userData.lod || [])]))'));
 ok('?lod=0 turns it off to compare', chunks.includes('lod=0'));
 ok('a trunk\'s shadow comes from its lighter copy, sharing the trees\' places, seen only by the shadow cameras', chunks.includes('sh.instanceMatrix = im.instanceMatrix;') && chunks.includes('sh.layers.set(SHADOW_ONLY)') && chunks.includes('m.userData.shadowBy.castShadow = cast;'));
