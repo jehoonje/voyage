@@ -8,8 +8,9 @@
 import { grovesNear, growingIn, bedsNear, crystalsOf } from './growth.js';
 import { islesNear, isleThings } from './drift.js';
 import { choirsNear, stonesOf } from './wild.js';
-import { heightAt, canyonIn, canyonPieces, massifsNear, piecesOf, bouldersIn, BOULDER_CELL, CAVE, CAVE_MID } from './land.js';
-import { caveSheets, NU, NV, STEP, U0, V0, CHEST } from './cave.js';
+import { heightAt, canyonIn, canyonPieces, massifsNear, piecesOf, bouldersIn, BOULDER_CELL, CAVE, CAVE_MID, valePieces } from './land.js';
+import { GROTTO, GROTTO_MID, valeNear } from './vale.js';
+import { caveSheets, NU, NV, STEP, U0, V0, CHEST, CHEST2, grottoGems } from './cave.js';
 
 const HEAD = 1.72, NONE = -1e4; // m: as physics.js has the head over the feet
 /** the sheets, by kind and shape: filled in as the rocks are made (rocks.js) */
@@ -61,15 +62,18 @@ export const pieceSolid = (q) => (q.solid || (q.solid = q.kind === 'arch' ? soli
 export const stoneSolid = (b) => (b.solid || (b.solid = solidOf('stone', b.v % 6, b.x, b.y, b.z, b.s, b.s * 0.95, b.s, b.yaw, b.tip, b.tip * 0.5)));
 
 // the hollow hill, and the chest in it (cave.js): sheets as the rest, at their own size
-let hollow = null;
-function hill() {
-  if (hollow) return hollow;
-  const q = caveSheets(), top = q.top.slice(), under = q.under.slice(); for (let k = 0; k < top.length; k++) { if (!q.rock[k]) top[k] = NONE; under[k] = Math.max(-3, under[k]); }
-  SHEETS.cave = [{ nx: NU, nz: NV, st: STEP, ox: U0, oz: V0, top, under, r: 90 }];
+let hollow = null, hollow2 = null;
+const caveSheet = (n) => { const q = caveSheets(n), top = q.top.slice(), under = q.under.slice(); for (let k = 0; k < top.length; k++) { if (!q.rock[k]) top[k] = NONE; under[k] = Math.max(-3, under[k]); } return { nx: NU, nz: NV, st: STEP, ox: U0, oz: V0, top, under, r: 90 }; };
+/** a cave standing at C, and the chest in it */
+function hillOf(C, chest) {
+  SHEETS.cave = SHEETS.cave || []; const v = C.v || 0, K = C.k || 1; SHEETS.cave[v] = caveSheet(v);
   SHEETS.chest = [{ nx: 6, nz: 5, st: 0.35, ox: -0.875, oz: -0.7, top: new Float32Array(30).fill(0.95), under: null, r: 1.2 }];
-  const s = Math.sin(CAVE.yaw), c = Math.cos(CAVE.yaw), S = Math.sin(CHEST.yaw), C = Math.cos(CHEST.yaw);
-  return (hollow = [{ kind: 'cave', v: 0, x: CAVE.x, y: CAVE.y, z: CAVE.z, sx: 1, sy: 1, sz: 1, leans: false, m: [s, 0, c, 0, 1, 0, c, 0, -s] }, { kind: 'chest', v: 0, x: CHEST.x, y: CHEST.y, z: CHEST.z, sx: 1, sy: 1, sz: 1, leans: false, m: [C, 0, S, 0, 1, 0, -S, 0, C] }]);
+  const s = Math.sin(C.yaw), c = Math.cos(C.yaw), S = Math.sin(chest.yaw), Q = Math.cos(chest.yaw);
+  return [{ kind: 'cave', v, x: C.x, y: C.y, z: C.z, sx: K, sy: K, sz: K, leans: false, m: [s, 0, c, 0, 1, 0, c, 0, -s] }, { kind: 'chest', v: 0, x: chest.x, y: chest.y, z: chest.z, sx: 1, sy: 1, sz: 1, leans: false, m: [Q, 0, S, 0, 1, 0, -S, 0, Q] }];
 }
+const hill = () => hollow || (hollow = hillOf(CAVE, CHEST));
+/** the violet vale's cave: the hill, the chest, and those of its crystals that stand on its floor */
+const hill2 = () => hollow2 || (hollow2 = [...hillOf(GROTTO, CHEST2), ...grottoGems().filter((q) => !q.hang).map((q) => solidOf('crystal', q.v, q.x, q.y, q.z, q.s * 0.8, q.s * 0.8, q.s * 0.8, q.yaw, 0, 0))]);
 
 /** a mushroom, a cluster of crystal (growth.js) */
 export const growthSolid = (q) => (q.solid || (q.solid = q.kind === 'shroom' ? solidOf('shroom', q.v, q.x, q.y, q.z, q.w, q.h, q.w, q.yaw, 0, 0) : solidOf('crystal', q.v, q.x, q.y, q.z, q.s, q.s, q.s, q.yaw, 0, 0)));
@@ -89,6 +93,8 @@ function rocksBy(x, z) {
   for (const q of choirsNear(cx, cz, 30, grown)) for (const p of stonesOf(q)) add(p.solid || (p.solid = solidOf('pillar', p.v, p.x, p.y, p.z, p.w, p.h, p.w, p.yaw, 0, 0)), p.w * 1.4);
   for (const b of bedsNear(cx, cz, 50, grown)) for (const q of crystalsOf(b)) add(growthSolid(q), q.s * 1.1);
   if (Math.hypot(cx - CAVE_MID.x, cz - CAVE_MID.z) < 90) for (const s of hill()) { if (l === NOTHING) l = []; l.push(s); }
+  if (Math.hypot(cx - GROTTO_MID.x, cz - GROTTO_MID.z) < 120) for (const s of hill2()) add(s, s.kind === 'cave' ? 1e4 : s.sx * 1.2 + 1);
+  if (valeNear(cx, cz)) for (const q of valePieces()) add(pieceSolid(q), q.w * 2.3 + 2);
   if (cells.size > 500) cells.clear(); cells.set(k, l);
   return l;
 }

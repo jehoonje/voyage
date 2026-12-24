@@ -14,6 +14,7 @@ import { TRIPLANAR_GLSL, cliffTextures } from '../terrainMaterial.js';
 import { noiseTexture } from '../airlight.js';
 import { land, LIGHT, CAVE, canyonsNear, shadeAt } from './land.js';
 import { NOISE_LOOK, CLOUDS_LOOK } from './sky.js';
+import { VALE, GROTTO } from './vale.js';
 import { QUALITY } from '../quality.js';
 
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -29,6 +30,8 @@ export const OU = {
   uMistC: { value: new THREE.Color(0.56, 0.42, 0.82) }, uFlash: { value: 0 },
   uGrove: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, // the groves about one (growthView.js): x, z, how far they reach, 1 (0: none)
   uCave: { value: new THREE.Vector4(CAVE.x, CAVE.z, Math.sin(CAVE.yaw), Math.cos(CAVE.yaw)) },
+  uCave2: { value: new THREE.Vector4(GROTTO.x, GROTTO.z, Math.sin(GROTTO.yaw) / GROTTO.k, Math.cos(GROTTO.yaw) / GROTTO.k) }, // (the violet vale's: its axes by its own measure)
+  uVale: { value: new THREE.Vector4(VALE.x, VALE.z, VALE.ax, VALE.az) },
 };
 
 /** the mist lying low, seen from outside it, over anything that stands in it: how much of it at height y over land
@@ -70,8 +73,11 @@ vec3 gN = vec3(0., 1., 0.); float gRockW = 0.; vec3 gRockN = vec3(0., 1., 0.);
   if (dp > 0. && uEye.y < 0.) { float ca = abs(mN(p * .5 + uT * .16) - mN(p * .5 - uT * .14 + 5.)), cb = abs(mN(p * 1.1 - uT * .2 + 9.) - mN(p * 1.1 + uT * .17)); gGlow += vec3(.34, .95, .8) * (smoothstep(.13, 0., ca) * .5 + smoothstep(.1, 0., cb) * .28) * exp(-dp / 13.) * smoothstep(0., 1., dp) * (1. - inC); c *= .66; }
   c *= 1. - .4 * inC;
   gLit = 1. - smoothstep(-5., 5., vLit - vWP.y); // (in the shadow of a canyon's walls)
+  float vk = inVale(p), inG = 0.; if (vk > .01) { vec2 g = p - uCave2.xy; float gu = dot(g, uCave2.zw), gv2 = dot(g, vec2(uCave2.w, -uCave2.z)); inG = smoothstep(1., 14., gu) * (1. - smoothstep(52., 58., gu)) * (1. - smoothstep(15., 18., abs(gv2))) * smoothstep(38., 36.5, vWP.y); }
+  if (inG > .01) { gLit *= 1. - inG; c *= 1. - .35 * inG; float gm = mN(p * .35 + 3.), gd = mN(p * 1.7); gGlow += vec3(.2, .1, .42) * inG * (.12 + .5 * smoothstep(.45, .8, gm) * (.4 + .6 * gd)) * (.85 + .15 * sin(uT * .7 + gm * 9.)); }
   // under the great mushrooms: a carpet of moss, teal and violet, lights in it
   float gv = 0.; for (int i = 0; i < 4; i++) { vec4 g = uGrove[i]; if (g.z > 0.) gv = max(gv, 1. - smoothstep(.3, 1.04, distance(p, g.xy) / g.z)); }
+  gv = max(gv, vk * .8 * (1. - inG) * smoothstep(1.2, 3., vWP.y));
   if (gv > .01) {
     float m1 = mN(p * .13 + 3.) * .55 + mN(p * .47) * .3 + mN(p * 1.9) * .15, cover = smoothstep(.68 - gv * .5, .8 - gv * .42, m1) * smoothstep(.55, .85, N.y) * (1. - wet) * calm, tuft = mN(p * 5.3) * .55 + mN(p * 13.) * .45;
     vec3 mc = mix(vec3(.03, .15, .165), vec3(.2, .085, .32), smoothstep(.35, .65, mN(p * .07 + 4.) * .7 + mN(p * .6) * .3)) * (.55 + .95 * mix(.5, tuft, near)) * (.55 + .9 * mN(p * 1.1)) * (1. + .5 * (mN(p * 31.) - .5) * near); c = mix(c, mc, cover * .9); sl = mix(sl, (vec2(mN(p * 1.1 + 1.), mN(p.yx * 1.1 + 6.)) - .5) * .8 * mid + (vec2(mN(p * 4.6 + 1.), mN(p.yx * 4.6 + 6.)) - .5) * .5 * near, cover); gGlow *= 1. - cover;
@@ -94,7 +100,8 @@ vec3 gN = vec3(0., 1., 0.); float gRockW = 0.; vec3 gRockN = vec3(0., 1., 0.);
   gMist = low * .5 * (1. - smoothstep(26., 60., vWP.y)) * smoothstep(-.4, .6, vWP.y);
   diffuseColor.rgb = c;
 }`;
-const SAND_HEAD = `uniform vec4 uCave, uGrove[4]; uniform vec3 uEye; varying vec3 vWP, vWN; varying float vRock, vDist, vLit; uniform sampler2D uCliff, uCliffN; vec3 gGlow = vec3(0.); float gMist = 0., gLit = 1.;\n${LOW_MIST}${TRIPLANAR_GLSL}`;
+const VALE_LOOK = `uniform vec4 uVale; /* how much of the violet vale p is in, 0..1 */ float inVale(vec2 p){ vec2 d = p - uVale.xy; float u = dot(d, uVale.zw), w = abs(dot(d, vec2(-uVale.w, uVale.z))); return smoothstep(-160., 60., min(u, ${VALE.len.toFixed(1)} - u)) * smoothstep(${(VALE.wide + 60).toFixed(1)}, ${(VALE.wide - 90).toFixed(1)}, w); }\n`;
+const SAND_HEAD = `${VALE_LOOK}uniform vec4 uCave, uCave2, uGrove[4]; uniform vec3 uEye; varying vec3 vWP, vWN; varying float vRock, vDist, vLit; uniform sampler2D uCliff, uCliffN; vec3 gGlow = vec3(0.); float gMist = 0., gLit = 1.;\n${LOW_MIST}${TRIPLANAR_GLSL}`;
 
 /** our own colours and relief put into three's Lambert. frag: GLSL that sets diffuseColor, gN, gRockN, gRockW, gGlow, gMist, gLit (0: the light does
  *  not get here) */
@@ -176,7 +183,7 @@ const SEA_F = /* glsl */ `
 #include <common>
 #include <fog_pars_fragment>
 varying vec3 vW; varying float vDeep; uniform float uT, uFlash; uniform samplerCube uStill; uniform sampler2D uFoam;
-${NOISE_LOOK}${CLOUDS_LOOK}
+${VALE_LOOK}${NOISE_LOOK}${CLOUDS_LOOK}
 vec2 sk(vec2 q){ vec2 i = floor(q), f = fract(q); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).gb * 2. - 1.; }
 void main(){
   vec2 p = vW.xz; float eye = distance(cameraPosition, vW), d = max(vDeep, 0.);
@@ -207,7 +214,8 @@ void main(){
   // the wash: a line of foam running up the sand and drawing back
   float wash = sin(uT * .55 + mN2(p * .03) * 9.) * .5 + .5, f = texture2D(uFoam, p * .24 + vec2(uT * .01, wash * .05)).r * .62 + texture2D(uFoam, p * .097 - uT * .006).r * .53;
   float line = smoothstep(.95 + wash * .75, .0, d) * .8 + exp(-pow((d - 1.5 - wash * 1.1) * 1.9, 2.)) * .75;
-  float fo = smoothstep(.62, 1.05, f * .75 + line * .7) * smoothstep(0., .5, line);
+  float vk = inVale(p); if (vk > .01) { vec3 vio = mix(vec3(.36, .22, .66), vec3(.1, .055, .3), smoothstep(.2, 2., d)) + vec3(.36, .2, .4) * clamp(g.x * .5 + .18, 0., 1.) * .45; c = mix(c, mix(vio, sky * vec3(1.12, .82, 1.14) + vec3(.1, .03, .08), clamp(fr * 1.7 + .3, 0., .94)) + vec3(1.05, .78, 1.02) * sp * 1.5, vk * .97); } // (the violet vale's river: the sky lying in it)
+  float fo = smoothstep(.62, 1.05, f * .75 + line * .7) * smoothstep(0., .5, line) * (1. - .75 * vk);
   c = mix(c, vec3(.9, .95, 1.05), fo * .85);
   float al = mix(.5, .97, smoothstep(.2, 5., d)); al = max(max(al, fo * .9), fr) * smoothstep(-.05, .3, d);
   gl_FragColor = vec4(c + uFlash * .3, al);

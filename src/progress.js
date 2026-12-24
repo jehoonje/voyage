@@ -58,7 +58,7 @@ function cleanSea(v) {
 export function createProgress() {
   const $ = (id) => document.getElementById(id);
   // codex: per fish { n, best (cm), where (terrain of the first one) }; buffs: { speed|bite: { until (server ms), k } }
-  const st = { xp: 0, lvl: 1, items: {}, cells: new Set(), regions: new Set(), biomes: new Set(), codex: {}, buffs: {}, name: '', guideDone: false, mines: new Set(), craft: {}, ruins: new Set(), finds: new Set(), suit: null, tent: null, scope: null, stars: [], restAt: 0, spotted: new Set(), lookouts: [], visited: new Set(), letters: [], house: null, igloo: null, homeRestAt: 0, flashTold: false, cabinSets: [], giftDay: '', grappleWorn: null, relics: {}, sea: {}, given: [] };
+  const st = { xp: 0, lvl: 1, items: {}, cells: new Set(), regions: new Set(), biomes: new Set(), codex: {}, buffs: {}, name: '', guideDone: false, mines: new Set(), craft: {}, ruins: new Set(), finds: new Set(), suit: null, wing: null, tent: null, scope: null, stars: [], restAt: 0, spotted: new Set(), lookouts: [], visited: new Set(), letters: [], house: null, igloo: null, homeRestAt: 0, flashTold: false, cabinSets: [], giftDay: '', grappleWorn: null, relics: {}, sea: {}, given: [] };
   let dirty = false, lastCell = '', lastPlace = '', perks = perksFor(st.biomes), cellXp = 0, rate = 1;
   const itemListeners = [], regionListeners = [];
   /** +1 to how far you can see (map reveal) while a sight buff is running */
@@ -287,6 +287,9 @@ export function createProgress() {
     /** the diving suit out of the cave's chest (other/cave.js): yours, and on or off */
     get suit() { return st.suit; },
     setSuit(on) { st.suit = { on: !!on }; dirty = true; itemListeners.forEach((f) => f()); },
+    /** the wingsuit out of the violet vale's (wingsuit.js): yours, and on (it opens where the paraglider would) or off */
+    get wing() { return st.wing; },
+    setWing(on) { st.wing = { on: !!on }; dirty = true; itemListeners.forEach((f) => f()); },
     /** the grapple hook on or off: kept with the save (so it is still on when you come back, on any device) */
     setGrappleWorn(on) { st.grappleWorn = !!on; dirty = true; },
     /** a food buff: kind 'speed' | 'bite', k = strength, for secs */
@@ -350,6 +353,7 @@ export function createProgress() {
       st.guideDone = s.guideDone ?? (s.lvl >= 2); // saves from before the guide: only new-ish players get it
       st.flashTold = s.flashTold ?? (s.lvl >= 15); // saves from before: at Lv.15 and up the flash jump was already theirs
       st.suit = s.suit && typeof s.suit === 'object' ? { on: s.suit.on !== false } : null; // (a save from before it has none)
+      st.wing = s.wing && typeof s.wing === 'object' ? { on: s.wing.on !== false } : null;
       st.other = cleanOther(s.other); // (over on the other side of a sky lens, and where: other/. An app from before drops it: you are back at the lens)
       refreshPerks();
       lastCell = ''; // reveal the ground around the player again (a reloaded save may not know it yet)
@@ -360,7 +364,7 @@ export function createProgress() {
       st.xp = 0; st.lvl = 1; st.items = {}; st.cells.clear(); st.regions.clear(); st.biomes.clear(); st.codex = {}; st.buffs = {}; st.guideDone = false; st.mines.clear(); st.craft = {}; st.ruins.clear();
       st.name = ''; // a new explorer gets a new name (탐험가1234) rather than the last one
       st.tent = null; st.scope = null; st.stars = []; st.restAt = 0; st.spotted.clear(); st.lookouts = []; st.visited.clear(); st.letters = [];
-      st.house = null; st.igloo = null; st.homeRestAt = 0; st.flashTold = false; st.cabinSets = []; st.giftDay = ''; st.grappleWorn = null; st.relics = {}; st.sea = {}; st.given = []; st.finds = new Set(); st.suit = null; st.other = null;
+      st.house = null; st.igloo = null; st.homeRestAt = 0; st.flashTold = false; st.cabinSets = []; st.giftDay = ''; st.grappleWorn = null; st.relics = {}; st.sea = {}; st.given = []; st.finds = new Set(); st.wing = null; st.suit = null; st.other = null;
       refreshPerks();
       dirty = true; hud();
     },
@@ -374,7 +378,7 @@ export function createProgress() {
         house: st.house, igloo: st.igloo, homeRestAt: st.homeRestAt, flashTold: st.flashTold, cabinSets: st.cabinSets, giftDay: st.giftDay,
         ...(st.grappleWorn == null ? {} : { grappleWorn: st.grappleWorn }),
         relics: st.relics, sea: st.sea, given: st.given, finds: [...st.finds],
-        ...(st.suit ? { suit: st.suit } : {}),
+        ...(st.suit ? { suit: st.suit } : {}), ...(st.wing ? { wing: st.wing } : {}),
         ...(st.other ? { other: st.other } : {}),
       });
     },
@@ -415,7 +419,7 @@ export function createProgress() {
     visited(kind, key) { return st.visited.has(kind + ':' + key) || (kind === 'ruin' && st.ruins.has(key)); },
     spot(kind, key) { const k = kind + ':' + key; if (st.spotted.has(k)) return false; st.spotted.add(k); dirty = true; return true; },
     /** reveal cells around the player, award XP, announce regions */
-    explore(px, pz) {
+    explore(px, pz, xpRate = 1) { // (xpRate: less for ground gone over at a rush)
       const ci = Math.floor(px / CELL), cj = Math.floor(pz / CELL), key = ci + ',' + cj;
       if (key !== lastCell) {
         lastCell = key;
@@ -426,7 +430,7 @@ export function createProgress() {
           const k = ci + i + ',' + (cj + j);
           if (!st.cells.has(k)) { st.cells.add(k); n++; }
         }
-        if (n) { cellXp += n * CELL_XP; const whole = Math.floor(cellXp); if (whole) { cellXp -= whole; gain(whole); } }
+        if (n) { cellXp += n * CELL_XP * xpRate; const whole = Math.floor(cellXp); if (whole) { cellXp -= whole; gain(whole); } }
       }
       const b = biome(sample(px, pz)), rx = Math.floor(px / REGION), rz = Math.floor(pz / REGION);
       const sp = seasonPlace(px, pz); // a maple forest, a metasequoia avenue…: named as such

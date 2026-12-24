@@ -8,6 +8,7 @@
 //            to them in that order and the ring opens (createTune)
 import { land, canyonsNear, whirlAt, WHIRL_CELL, BASIN_R, REACH } from './land.js';
 import { grovesNear, bedsNear } from './growth.js';
+import { BLOOMS, valeNear } from './vale.js';
 import { hash2, vnoise, sstep } from '../noise.js';
 
 const TAU = Math.PI * 2, S = {}, gs = [], cs = [], bs = [], H = (i, j, s) => hash2(i * 43 + s * 29, j * 73 - s * 5);
@@ -15,7 +16,7 @@ const TAU = Math.PI * 2, S = {}, gs = [], cs = [], bs = [], H = (i, j, s) => has
 export function bare(x, z, r, rough = 6, m = 0) {
   const far = Math.hypot(x, z); if (far < BASIN_R * 1.75 + r || far > REACH - 1200) return false; let lo = 1e9, hi = -1e9;
   for (let a = 0; a < 17; a++) { const d = a ? (a < 9 ? r : r * 0.5) : 0; land(x + Math.cos(a * 0.785 + (a > 8 ? 0.4 : 0)) * d, z + Math.sin(a * 0.785 + (a > 8 ? 0.4 : 0)) * d, S); lo = Math.min(lo, S.h); hi = Math.max(hi, S.h); if (S.h < 1.4 || S.rock > 0.18 || hi - lo > rough) return false; }
-  if (canyonsNear(x, z, r + 60, cs).length || grovesNear(x, z, r + m, gs).length) return false;
+  if (valeNear(x, z, r + 20) || canyonsNear(x, z, r + 60, cs).length || grovesNear(x, z, r + m, gs).length) return false;
   for (const b of bedsNear(x, z, r, bs)) if (b) return false;
   const c = WHIRL_CELL; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const w = whirlAt(Math.floor(x / c) + i, Math.floor(z / c) + j); if (w && Math.hypot(w.x - x, w.z - z) < w.r * 1.6 + r) return false; }
   return true;
@@ -78,7 +79,7 @@ export function createRace(high, rockAt = () => 0) {
 /* ---------- the flowers ---------- */
 export const BLOOM_CELL = 6;
 const makeField = (x, z, seed) => { const r = 16 + 22 * hash2(seed, 3); return bare(x, z, r, 7) ? { x, z, r, seed, tint: hash2(seed, 5) } : null; };
-export const fieldsNear = scatter(760, [0.6, 40], 4, makeField, () => [[-44, 236], [40, 262], [-120, 200], [96, 214], [-210, 90]].map(([x, z], k) => makeField(x, z, 61 + k)).filter(Boolean).slice(0, 1), 40);
+export const fieldsNear = scatter(760, [0.6, 40], 4, makeField, () => [[-44, 236], [40, 262], [-120, 200], [96, 214], [-210, 90]].map(([x, z], k) => makeField(x, z, 61 + k)).filter(Boolean).slice(0, 1).concat(BLOOMS), 40);
 const F = [], plots = new Map();
 /** the flowers of a small square: [{ x, y, z, s (m tall), yaw, tint }] */
 export function flowersIn(i, j) {

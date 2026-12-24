@@ -17,6 +17,7 @@
 //   canyonIn         the high ground cut through by gorges: whose it is (canyonPieces: the rock standing in it; shadeAt:
 //                    how high its walls' shadow comes up)
 import { sstep, mix, clamp, vnoise, fbm, hash2 } from '../noise.js';
+import { valeNear, valeGround, VALE, toVale, GROTTO_MID, valeMid, valeHalf, valePoint } from './vale.js';
 
 export const REACH = 20000; // m from the lens: as far as one can go
 export const EDGE_SOFT = 420; // m before that where the way out grows heavy
@@ -102,7 +103,7 @@ export function highAt(i, j) {
   if (H(i, j, 121) < 0.92) {
     const x = (i + 0.25 + 0.5 * H(i, j, 122)) * HIGH_CELL, z = (j + 0.25 + 0.5 * H(i, j, 123)) * HIGH_CELL, far = Math.hypot(x, z); let ok = far > 2300 && far < REACH - 2500 && Math.hypot(x - HIGH0.x, z - HIGH0.z) > HIGH_R * 2;
     for (let a = 0; ok && a < 9; a++) if (continent(x + (a ? Math.cos(a * 0.785) * HIGH_R : 0), z + (a ? Math.sin(a * 0.785) * HIGH_R : 0)) < 0.022) ok = false;
-    if (ok && !canyonsNear(x, z, HIGH_R * 1.1).length) q = makeHigh(x, z, 44 + 52 * H(i, j, 124), Math.floor(H(i, j, 125) * 9999));
+    if (ok && !canyonsNear(x, z, HIGH_R * 1.1).length && !valeNear(x, z, HIGH_R)) q = makeHigh(x, z, 44 + 52 * H(i, j, 124), Math.floor(H(i, j, 125) * 9999));
   }
   highCells.set(k, q); return q;
 }
@@ -137,7 +138,7 @@ export function canyonAt(i, j) {
     const x = (i + 0.31 + 0.38 * H(i, j, 102)) * CANYON_CELL, z = (j + 0.31 + 0.38 * H(i, j, 103)) * CANYON_CELL, r = 620 + 330 * H(i, j, 104), far = Math.hypot(x, z);
     let dry = far > 3200 && far < REACH - 2600 && Math.hypot(x - CANYON0.x, z - CANYON0.z) > 3000 && continent(x, z) > 0.05;
     for (let a = 0; dry && a < 10; a++) if (continent(x + Math.cos(a * 0.628) * r * 1.15, z + Math.sin(a * 0.628) * r * 1.15) < 0.035) dry = false;
-    if (dry) c = makeCanyon(x, z, r, 58 + 44 * H(i, j, 105), H(i, j, 106) * Math.PI, Math.floor(H(i, j, 107) * 9999));
+    if (dry && !valeNear(x, z, r * 1.3)) c = makeCanyon(x, z, r, 58 + 44 * H(i, j, 105), H(i, j, 106) * Math.PI, Math.floor(H(i, j, 107) * 9999));
   }
   canyonCells.set(k, c); return c;
 }
@@ -199,6 +200,19 @@ export function canyonPieces(c) {
   return out;
 }
 
+let valeRock = null;
+/** the rock standing in the violet vale (vale.js): pinnacles up from its floor by the walls, and out of its ledges */
+export function valePieces() {
+  if (valeRock) return valeRock; const out = (valeRock = []), h = (k, s) => hash2(k * 31 + s, s * 13 - k * 7);
+  for (let k = 0; k < 46; k++) {
+    const u = 40 + (k + 0.8 * h(k, 1)) * (VALE.len - 60) / 46, s = k & 1 ? 1 : -1, low = h(k, 2) < 0.7, a = low ? -5 - 15 * h(k, 3) : 12 + 40 * h(k, 3), w = valeMid(u) + s * (valeHalf(u) + a), p = valePoint(u, w), tall = (low ? 20 + 46 * h(k, 4) ** 1.4 : 16 + 26 * h(k, 4)), wide = tall * (0.15 + 0.08 * h(k, 5));
+    if (Math.hypot(p.x - GROTTO_MID.x, p.z - GROTTO_MID.z) < 105 || (s < 0 && u > 180 && u < 1180 && low && a > -13)) continue; // (off the ledge, and off the path)
+    let y = land(p.x, p.z, SCR2).h; if (y < 0.6) continue; for (let b = 0; b < 8; b++) y = Math.min(y, land(p.x + Math.cos(b * 0.785) * wide * 1.3, p.z + Math.sin(b * 0.785) * wide * 1.3, SCR2).h);
+    out.push({ kind: 'spire', x: p.x, z: p.z, y: y - tall * 0.06 - 1, h: tall, w: wide, yaw: h(k, 6) * 6.283, v: Math.floor(h(k, 7) * 4), lean: (h(k, 8) - 0.5) * 0.08 });
+  }
+  return out;
+}
+
 /* ---------- the rock that stands out of the sand ---------- */
 export const MASSIF_CELL = 1500;
 /** set by hand, round the lens (as one sees it on landing) */
@@ -223,7 +237,7 @@ export function massifAt(i, j) {
     if (H(i, j, 1) < 0.74) {
       const x = (i + 0.2 + 0.6 * H(i, j, 2)) * MASSIF_CELL, z = (j + 0.2 + 0.6 * H(i, j, 3)) * MASSIF_CELL, e = canyonIn(x, z) ? -9 : continent(x, z), q = H(i, j, 4);
       const kind = q < 0.42 ? 'spires' : q < 0.7 ? 'mount' : 'arch';
-      if (e > (kind === 'arch' ? -0.03 : kind === 'mount' ? 0.06 : 0.02) && Math.hypot(x, z) < REACH) {
+      if (!valeNear(x, z, kind === 'mount' ? 700 : 260) && e > (kind === 'arch' ? -0.03 : kind === 'mount' ? 0.06 : 0.02) && Math.hypot(x, z) < REACH) {
         const s = H(i, j, 5), seed = Math.floor(H(i, j, 6) * 1e6);
         m = kind === 'spires' ? { kind, x, z, r: 90 + 110 * s, top: 46 + 100 * s, n: 4 + Math.floor(s * 5), seed }
           : kind === 'mount' ? { kind, x, z, r: 300 + 260 * s, top: 90 + 130 * s, n: 2 + Math.floor(s * 4), seed }
@@ -288,7 +302,7 @@ export function whirlAt(i, j) {
   w = null;
   if (H(i, j, 11) < 0.42) {
     const x = (i + 0.2 + 0.6 * H(i, j, 12)) * WHIRL_CELL, z = (j + 0.2 + 0.6 * H(i, j, 13)) * WHIRL_CELL, r = 9 + 25 * H(i, j, 14) ** 1.6;
-    if (!canyonIn(x, z) && Math.hypot(x, z) > BASIN_R * 2.4 + r && Math.hypot(x, z) < REACH) {
+    if (!canyonIn(x, z) && !valeNear(x, z, 60) && Math.hypot(x, z) > BASIN_R * 2.4 + r && Math.hypot(x, z) < REACH) {
       const s = bare(x, z, {}); // (the ground before whirls are pressed into it)
       const steep = Math.hypot(bare(x + 9, z, SCR3).h - bare(x - 9, z, SCR3).h, bare(x, z + 9, SCR3).h - bare(x, z - 9, SCR3).h) / 18;
       if (s.h < -4) w = { x, z, r: r * 1.2, y: 0, sea: true };
@@ -309,7 +323,7 @@ export function whirlsNear(x, z, R, out = []) {
 }
 
 /* ---------- the land ---------- */
-const SCR = {}, SCR2 = {}, SCR3 = {}, near = [];
+const SCR = {}, SCR2 = {}, SCR3 = {}, near = [], VG = { h: 0, rock: 0, k: 0, green: 0 };
 /** the land without the whirls' bowls: { h, rock } */
 function bare(x, z, out) {
   const r = Math.hypot(x, z), e = continent(x, z);
@@ -345,6 +359,7 @@ function bare(x, z, out) {
     h = f + up * cn.top + (up > 0.9 ? (up - 0.9) * 10 * (vnoise(x / 58, z / 58) * 4 + vnoise(x / 21, z / 21) * 1.2) : 0);
     rock = Math.max(rock * (1 - inn), up > 0 ? 1 : 0.7 * sstep(-7, 0, q.d) * inn);
   }
+  if (valeGround(x, z, h, rock, VG)) { h = VG.h; rock = VG.rock; } // the violet vale (vale.js)
   if (r < BASIN_R * 2) { // the bowl under the lens
     const k = 1 - sstep(BASIN_R * 0.75, BASIN_R * 1.75, r + vnoise(x / 40, z / 40) * 7), b = SILVER.h - 2.6 * (1 - Math.min(1, r / BASIN_R) ** 2);
     h = mix(h, b, k); rock *= 1 - k;
@@ -394,11 +409,12 @@ export function bouldersIn(i, j) {
     const x = (i + H(i, j, 30 + q)) * BOULDER_CELL, z = (j + H(i, j, 40 + q)) * BOULDER_CELL;
     if (Math.hypot(x, z) < BASIN_R * 1.02 || Math.hypot(x - LANDING.x, z - LANDING.z) < 14) continue;
     if (Math.hypot(x - CAVE_MID.x, z - CAVE_MID.z) < 58) continue;
-    const g = land(x, z, SCR2), hh = g.h, cn = canyonIn(x, z);
+    const g = land(x, z, SCR2), hh = g.h, cn = canyonIn(x, z) || (valeNear(x, z) ? VALE : null);
+    if (cn === VALE && Math.hypot(x - GROTTO_MID.x, z - GROTTO_MID.z) < 78) continue; // (nor before the cave)
     if (cn && (hh < 0.5 || Math.hypot(land(x + 2, z, SCR3).h - hh, land(x, z + 2, SCR3).h - hh) > 1.6)) continue; // (none hanging on a cliff, nor in the stream)
     const big = H(i, j, 50 + q), s = big > 0.94 ? 6 + 9 * H(i, j, 60 + q) : 0.7 + 3.4 * big * big;
     put(list, x, z, s, H(i, j, 70 + q), H(i, j, 80 + q), hh);
-    if (cn) list[list.length - 1].lit = shadeAt(x, z);
+    if (cn && cn !== VALE) list[list.length - 1].lit = shadeAt(x, z);
   }
   for (const b of BY_HAND) if (Math.floor(b[0] / BOULDER_CELL) === i && Math.floor(b[1] / BOULDER_CELL) === j) put(list, b[0], b[1], b[2], b[3], b[4], land(b[0], b[1], SCR2).h);
   boulderCells.set(k, list);
@@ -418,6 +434,7 @@ function put(list, x, z, s, a, b, h) {
 export function placeKind(x, z) {
   if (Math.hypot(x, z) < BASIN_R * 1.5) return 'basin';
   const l = land(x, z, SCR);
+  if (valeNear(x, z)) { const q = toVale(x, z); if (q.u > -40 && q.u < VALE.len + 40 && Math.abs(q.w) < VALE.wide) return 'vale'; }
   if (l.h < -1.2 && !canyonIn(x, z)) return 'sea';
   { const c = canyonIn(x, z); if (c && Math.hypot(x - c.x, z - c.z) < c.r * 1.04) return 'canyon'; }
   const ms = massifsNear(x, z, 620, []);

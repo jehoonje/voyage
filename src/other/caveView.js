@@ -3,23 +3,23 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rockMaterial } from './rocks.js';
-import { caveSheets, toWorld, within, way, ROOM, CHEST, NU, NV, STEP, U0, V0 } from './cave.js';
+import { caveSheets, toWorld, standing, within, way, ROOM, CHEST, NU, NV, STEP, U0, V0 } from './cave.js';
 import { CAVE, CAVE_MID } from './land.js';
 import { sstep, hash2 } from '../noise.js';
 import { makeTank, makeRegulator } from '../character/diveGear.js';
 
 const SEEN = 420; // m
-/** the two sheets as one mesh, in the world's metres about the mouth */
-export function caveGeometry() {
-  const { top, under, rock, thick } = caveSheets(), n = NU * NV, pos = new Float32Array(n * 6), inn = new Float32Array(n * 2), foot = new Float32Array(n * 2).fill(CAVE.y), idx = [];
+/** the two sheets as one mesh, in the pattern's metres about the mouth. C: which cave (land.js CAVE, vale.js GROTTO) */
+export function caveGeometry(C = CAVE) {
+  const { toWorld } = standing({ ...C, k: 1 }), { top, under, rock, thick } = caveSheets(C.v || 0), n = NU * NV, pos = new Float32Array(n * 6), inn = new Float32Array(n * 2), foot = new Float32Array(n * 2).fill(C.y), idx = [];
   for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) {
-    const k = j * NU + i, u = U0 + i * STEP, p = toWorld(u, V0 + j * STEP), x = p.x - CAVE.x, z = p.z - CAVE.z;
+    const k = j * NU + i, u = U0 + i * STEP, p = toWorld(u, V0 + j * STEP), x = p.x - C.x, z = p.z - C.z;
     pos.set([x, Math.max(top[k], -1.5), z], k * 3); pos.set([x, Math.max(under[k], -1.5), z], (n + k) * 3); inn[n + k] = sstep(-1, 13, u);
   }
   // the lip of the mouth: corners just past it drawn back to where back and roof meet, so its edge runs smooth
   for (let j = 1; j < NV - 1; j++) for (let i = 1; i < NU - 1; i++) {
     const k = j * NU + i; if (rock[k] || under[k] < -1) continue; let x = 0, y = 0, z = 0, m = 0;
-    const here = toWorld(U0 + i * STEP, V0 + j * STEP), hx = here.x - CAVE.x, hz = here.z - CAVE.z;
+    const here = toWorld(U0 + i * STEP, V0 + j * STEP), hx = here.x - C.x, hz = here.z - C.z;
     for (const q of [k - 1, k + 1, k - NU, k + NU, k - NU - 1, k - NU + 1, k + NU - 1, k + NU + 1]) { if (!rock[q]) continue; const f = thick[q] / (thick[q] - thick[k]); x += pos[q * 3] + (hx - pos[q * 3]) * f; z += pos[q * 3 + 2] + (hz - pos[q * 3 + 2]) * f; y += under[q] + (under[k] - under[q]) * f; m++; }
     if (m) { pos.set([x / m, Math.max(-1.5, y / m), z / m], k * 3); pos.set([x / m, Math.max(-1.5, y / m), z / m], (n + k) * 3); }
   }
@@ -33,7 +33,7 @@ export function caveGeometry() {
 }
 
 /** the chest: brushed steel, banded and riveted, a round lock on its face; lid → 0 shut … 1 open */
-export function makeChest(env = null) {
+export function makeChest(env = null, inside_ = null) {
   const g = new THREE.Group(), W = 1.5, D = 0.94, H = 0.58, R = D / 2;
   const phong = (color, o) => new THREE.MeshPhongMaterial({ color, envMap: env, combine: THREE.MixOperation, reflectivity: env ? 0.26 : 0, specular: 0x2a3236, shininess: 50, ...o });
   const steel = phong(0x8494a0, { emissive: 0x10181c }), dark = phong(0x4a555e, { shininess: 50, emissive: 0x0a1013 }), brass = phong(0xd9b25a, { emissive: 0x2a1e08 }), lamp = new THREE.MeshBasicMaterial({ color: 0x6ff5dc }), inside = new THREE.MeshLambertMaterial({ color: 0x23303a, emissive: 0x0c2a2c, side: THREE.DoubleSide });
@@ -54,7 +54,7 @@ export function makeChest(env = null) {
   const lock = new THREE.Group(); lock.position.set(0, H + 0.02, D / 2 + 0.03); g.add(lock);
   put([new THREE.CylinderGeometry(0.115, 0.125, 0.05, 28).rotateX(Math.PI / 2)], brass, lock); const ring = put([new THREE.TorusGeometry(0.078, 0.011, 8, 32).translate(0, 0, 0.032)], lamp, lock), key = put([box(0.03, 0.09, 0.03, 0, 0, 0.035)], dark, lock);
   put([box(W - 0.1, 0.02, D - 0.1, 0, 0.13, 0)], inside);
-  const gift = new THREE.Group(), tank = makeTank(), reg = makeRegulator(); tank.scale.setScalar(2); tank.position.set(0, -0.3, 0); reg.scale.setScalar(2.6); reg.position.set(0.28, 0.05, 0.06); gift.add(tank, reg); gift.position.set(0, 0.55, 0); gift.visible = false; g.add(gift);
+  const gift = new THREE.Group(), tank = makeTank(), reg = makeRegulator(); tank.scale.setScalar(2); tank.position.set(0, -0.3, 0); reg.scale.setScalar(2.6); reg.position.set(0.28, 0.05, 0.06); if (inside_) gift.add(inside_); else gift.add(tank, reg); gift.position.set(0, 0.55, 0); gift.visible = false; g.add(gift);
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.12, D - 0.12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x9dfbe6, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); glow.position.y = H * 0.8; g.add(glow);
   return { g, gift, lamp, set(k) { lid.rotation.x = -1.95 * k; glow.material.opacity = Math.min(1, k * 1.6) * 0.42; key.rotation.z = Math.min(1, k * 5) * Math.PI / 2; lock.position.z = D / 2 + 0.03; ring.scale.setScalar(1 + 0.12 * k); } };
 }

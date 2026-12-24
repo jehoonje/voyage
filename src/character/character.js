@@ -889,6 +889,8 @@ export function createCharacter(scene, { cull = false } = {}) {
     point(name, local, out = new THREE.Vector3()) { const b = J[name]; if (!b) return out; b.updateWorldMatrix(true, false); return out.set(local[0], local[1], local[2]).applyMatrix4(b.matrixWorld); },
     /** world position of any bone ('footL', 'head', …) — for fitting rides and props to the body */
     bone(name, out = new THREE.Vector3()) { root.updateMatrixWorld(true); const b = J[name]; return b ? b.getWorldPosition(out) : out; },
+    /** where several bones are in the world, all at once (the webs of a wingsuit) */
+    joints(names, out) { root.updateMatrixWorld(true); names.forEach((n, i) => { if (J[n]) out[i].setFromMatrixPosition(J[n].matrixWorld); }); return out; },
     /** the eye at the driver's seat (driverView.js): the head and neck, and all they wear, fold away to nothing so
      *  the camera can sit where they were (the body, the arms on the bars, stay) */
     hideHead(on) { J.neck.scale.setScalar(on ? 1e-4 : 1); }, // (from the neck up: the collar too, which sits right under the eye)
@@ -1044,9 +1046,10 @@ export function createCharacter(scene, { cull = false } = {}) {
 
       root.position.set(p.x, p.y, p.z);
       root.rotation.set(p.tiltX || 0, p.face, p.tiltZ || 0);
+      if (p.tiltQ) root.quaternion.copy(p.tiltQ); // (lying on the air, turned any way at all: wingsuit.js)
       // a tilt about a point above the feet (a paraglider pilot swings from the risers at the shoulders)
-      if (p.tiltPivot && (p.tiltX || p.tiltZ)) {
-        _piv.set(0, -p.tiltPivot, 0).applyEuler(root.rotation);
+      if (p.tiltPivot && (p.tiltX || p.tiltZ || p.tiltQ)) {
+        _piv.set(0, -p.tiltPivot, 0).applyQuaternion(root.quaternion);
         root.position.x += _piv.x; root.position.y += _piv.y + p.tiltPivot; root.position.z += _piv.z;
       }
       for (const b of bones) b.quaternion.identity(); // start clean: the mocap blend below writes full rotations
