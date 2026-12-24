@@ -14,7 +14,7 @@ globalThis.Request = class { constructor(u) { this.url = u; } };
 globalThis.fetch = () => new Promise(() => {});
 const THREE = await import('three');
 const { zonesNear } = await import('../src/zones.js');
-const { createSeaLife } = await import('../src/seaLife.js');
+const { createSeaLife, SHARK } = await import('../src/seaLife.js');
 
 let failed = 0;
 const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`); };
@@ -28,21 +28,24 @@ const dt = 1 / 60;
 function run(mode) {
   const life = createSeaLife(new THREE.Scene(), models, { spray: noop, heightAt: () => 0 });
   const px = zn.x + 10, pz = zn.z;
-  let now = 1000, jumps = 0, bites = 0, maxTurn = 0;
+  let now = 1000, jumps = 0, bites = 0, maxTurn = 0, most = 0;
   const seen = new Set(), prev = new Map();
   const c = () => ({ py: mode === 'dive' ? -5 : -1.1, swimming: mode !== 'dive', diving: mode === 'dive', atSea: true, inSeaZone: zn, harpoon: true, down: false, onBite: () => bites++, onNotice: noop, onSting: noop });
   const step = (secs, cc = c(), x = px, z = pz) => { for (let f = 0; f < secs / dt; f++) {
     now += dt * 1000; life.update(dt, now, x, z, cc, true);
-    for (const a of life.list) if (a.kind === 'shark') {
+    for (const a of life.list) if (a.sp.predator) {
       seen.add(a);
       const p = prev.get(a);
       if (p) { if (Math.hypot(a.x - p[0], a.y - p[1], a.z - p[2]) > 0.5) jumps++; maxTurn = Math.max(maxTurn, Math.abs(Math.atan2(Math.sin(a.yaw - p[3]), Math.cos(a.yaw - p[3])))); }
       prev.set(a, [a.x, a.y, a.z, a.yaw]);
     }
+    most = Math.max(most, life.list.filter((a) => /^(stalk|charge|back)$/.test(a.state)).length);
   } };
   step(40);
-  const sharks = life.list.filter((a) => a.kind === 'shark');
-  ok(`${mode}: three sharks, the same three all along`, sharks.length === 3 && seen.size === 3, `${seen.size} made in 40 s`);
+  const all = life.list.filter((a) => a.sp.predator), sharks = all.filter((a) => a.kind === 'shark');
+  ok(`${mode}: ${SHARK.kinds.length} sharks, great whites among them, the same ones all along`, all.length === SHARK.kinds.length && seen.size === all.length && all.length - sharks.length === 2, `${seen.size} made in 40 s`);
+  ok(`${mode}: three at most come at once`, most <= SHARK.atOnce && most > 0, `${most}`);
+  ok(`${mode}: big ones: none under 3.8 m, the great whites over 5`, all.every((a) => a.len >= (a.kind === 'greatWhite' ? 5.2 : 3.8)), all.map((a) => a.len.toFixed(1)).join(' '));
   ok(`${mode}: none jumps from place to place`, jumps === 0, `${jumps} jumps`);
   ok(`${mode}: they come in and bite`, bites >= 1, `${bites} bites in 40 s`);
   ok(`${mode}: turning away after a bite is a swing, not a snap`, maxTurn < 0.1, `${maxTurn.toFixed(3)} rad in a frame at most`);
@@ -56,13 +59,13 @@ function run(mode) {
   // far off and long after: the dead one is cleared away too
   step(2, c(), zn.x + 5000, zn.z);
   s0.deadAt -= 100000; step(1, c(), zn.x + 5000, zn.z);
-  ok(`${mode}: once you are far away, the sharks (dead or alive) are let go`, !life.list.some((a) => a.kind === 'shark'));
+  ok(`${mode}: once you are far away, the sharks (dead or alive) are let go`, !life.list.some((a) => a.sp.predator));
 }
 run('swim');
 run('dive');
 
 const sea = read('src/seaLife.js'), hunt = read('src/hunting.js'), main = read('src/main.js'), css = read('src/style.css');
-ok('the scan leaves a dangerous water\'s sharks to their own reach', /if \(a\.kind === 'shark' && a\.zone\) continue;/.test(sea));
+ok('the scan leaves a dangerous water\'s sharks to their own reach', /if \(a\.sp && a\.sp\.predator && a\.zone\) continue;/.test(sea));
 ok('the eye under water is at the diver\'s head', /const DIVE_EYE = 0\.55/.test(hunt) && /const eyeY = \(\) => P\.y \+ \(P\.dive \? DIVE_EYE : EYE\)/.test(hunt) && (hunt.match(/eyeY\(\)/g) || []).length >= 3);
 ok('diving, Aim the harpoon comes first (Surface beside it)', /if \(P\.dive && mode === 'surface' && alt === 'aim'\) \{ mode = 'aim';[^}]*alt = 'surface'/.test(main));
 ok('breath and health show over the scope under water', /body\.scoped\.diving #leftStack\{z-index:31\}/.test(css) && /body\.scoped\.diving #leftStack :is\(#breath,#hp\)\{visibility:visible!important\}/.test(css));

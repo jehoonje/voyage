@@ -240,15 +240,15 @@ export function createRide(from, tw, to, floor = (x, z) => Math.max(0, sample(x,
   const s = { t: 0, phase: 'whirl', u: 0, x: from.x, y: from.y, z: from.z, vx: 0, vy: 0, vz: 0, mx: from.x, my: from.y, mz: from.z, a: a0, r: r0, h: h0, done: false, gone: 0 };
   // over whatever stands round its foot first of all: the highest of the ground where one goes round
   let clear = Math.max(from.y + 3, tw.base); for (let k = 0; k < 60; k++) for (const m of [90, 104, 118, 130, 142]) clear = Math.max(clear, floor(tw.x + Math.cos(k * 0.10472) * m, tw.z + Math.sin(k * 0.10472) * m) + 3.5);
-  let a = a0, p0 = null, bump = 0, wob = 0, pace = null; const q = { x: 0, z: 0 };
+  let a = a0, p0 = null, bump = 0, bump2 = 0, wob = 0, pace = null; const q = { x: 0, z: 0 };
   const A = { x: to.x - dir.x * (RUNOUT + DROP_BACK), z: to.z - dir.z * (RUNOUT + DROP_BACK) }; A.y = Math.max(floor(A.x, A.z), to.y) + DROP_H;
   const out = DROP_BACK / DROP_T; let goal = null; // (a few metres' change of where one comes down, taken up over a second or two)
-  const yAt = (u) => quintic(p0.y, p0.vy, A.y, -10, flyT, u)[0] + bump * 16 * u * u * (1 - u) * (1 - u);
+  const yAt = (u) => quintic(p0.y, p0.vy, A.y, -10, flyT, u)[0] + bump * 16 * u * u * (1 - u) * (1 - u) + bump2 * 90 * u ** 6 * (1 - u) * (1 - u); // (bump2: over a tall dune late on the way, the last stretch held up; level again at the end)
   function letGo() { // out over the top of the cloud, and away, just as fast as one was going
     p0 = { x: s.mx, y: s.my, z: s.mz, vx: pace[0], vy: pace[1], vz: pace[2] }; bump = 60;
     for (let n = 0; n < 12; n++) { // (well over whatever stands on the way)
-      let low = Infinity; for (let i = 1; i < 60; i++) { const u = i / 60; if (u > 0.93) break; const x = quintic(p0.x, p0.vx, A.x, dir.x * out, flyT, u)[0], z = quintic(p0.z, p0.vz, A.z, dir.z * out, flyT, u)[0]; low = Math.min(low, yAt(u) - floor(x, z)); }
-      if (low > 60) break; bump += 90;
+      let low = Infinity, uLow = 0; for (let i = 1; i < 240; i++) { const u = i / 240; if (u > 0.93) break; /* (finely: a ridge or a tall dune between two looks is not missed) */ const x = quintic(p0.x, p0.vx, A.x, dir.x * out, flyT, u)[0], z = quintic(p0.z, p0.vz, A.z, dir.z * out, flyT, u)[0], c = yAt(u) - floor(x, z); if (c < low) { low = c; uLow = u; } }
+      if (low > 60) break; if (uLow > 0.7) bump2 += 30; else bump += 90;
     }
     s.phase = 'fly'; s.gone = s.t;
   }

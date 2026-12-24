@@ -327,6 +327,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
   let ride = null; // { kind, g, x, z, y, hdg, spd, kick, bump, seed, wheels, steer, fans }
   let aboard = false;
   let gate = null; // (x, z) → '' or a reason the ride may not go there (hunting.js: a hunting ground below Lv.6)
+  let carried = null; // () → true while something else bears one along (a dolphin: main.js)
   let indoors = null; // () → true while inside a home (main.js): no ride is called up there
   let summonKey = 'scooter', lastLvl = progress.state.lvl || 1, blockSay = 0, sayReason = '', dustT = 0;
 
@@ -497,7 +498,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
       progress.toast('Ride', tt('{ride} is locked', { ride: tt(VEHICLES[kind].name) }), tt('Unlocks at Lv.{n} · you are Lv.{lvl}', { n: VEHICLES[kind].lvl, lvl: progress.state.lvl }));
       return false;
     }
-    if (aboard) { progress.toast('Ride', tt('Get off first'), tt("You're already riding")); return false; }
+    if (aboard || (carried && carried())) { progress.toast('Ride', tt('Get off first'), tt("You're already riding")); return false; }
     if (indoors && indoors()) { progress.toast('Ride', tt('Not indoors'), tt('Step outside to ride')); return false; }
     summonKey = kind;
     if (mountOnSummon) return call(kind);
@@ -908,6 +909,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     setAway(f) { away = f; },
     /** f(): true while you are inside a home (a house's room, an igloo): no ride is called up there */
     setIndoors(f) { indoors = f; },
+    setCarried(f) { carried = f; },
     /** how strong the light reads: faint by day, bright at night (0..1) */
     lampGlow(k) { lampK = k; BEAM_U.uK.value = 0.25 + 0.95 * k; LAMP_MAT.pool.opacity = 0.12 + 0.5 * k; LAMP_MAT.glare.opacity = 0.45 + 0.55 * k; },
     /** where the headlamps' light lands (for the grass), or null */

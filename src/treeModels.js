@@ -59,12 +59,30 @@ function surfaceRoots(r0, n, reach, rr, { ph = rnd() * 6.283 } = {}) {
   return parts;
 }
 /** a branch from `from` to `to` */
-function limb(from, to, r) {
+function limb(from, to, r, bend = false) {
   const d = to.clone().sub(from), len = d.length();
-  const g = new THREE.CylinderGeometry(r * 0.55, r, len, 6, 1, true).translate(0, len / 2, 0); // open ends: tips hide in leaves or soil
-  const uv = g.attributes.uv;
+  // a bough is never a ruler: one joint along it, where it bends up toward the light and a little to one side (the
+  // bend from a hash of where it grows, so the trees' own random numbers, and so their crowns, stay as they were)
+  if (!bend) { // (roots, a pine's hidden boughs and stubs stay one straight piece)
+    const g = new THREE.CylinderGeometry(r * 0.55, r, len, r < 0.05 ? 4 : 6, 1, true).translate(0, len / 2, 0); // open ends: tips hide in leaves or soil. (A bough a few centimetres thick, a fir's inside its dense cone of sprays, is as round with four sides as with six at any distance it shows from)
+    const uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i), uv.getY(i) * len / 1.6);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize()));
+    g.translate(from.x, from.y, from.z);
+    return g;
+  }
+  const g = new THREE.CylinderGeometry(r * 0.55, r, len, r < 0.08 ? 4 : 5, 2, true).translate(0, len / 2, 0); // (a side fewer round it than a straight one: the joint costs about what that saves, a tenth more in all)
+  const uv = g.attributes.uv, p = g.attributes.position;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i), uv.getY(i) * len / 1.6);
-  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize()));
+  const h = hash2(Math.round(from.x * 97 + to.z * 31), Math.round(from.z * 89 + to.y * 53)), side = (h - 0.5) * 0.22 * len, lift = (0.11 + 0.08 * h) * len;
+  for (let i = 0; i < p.count; i++) { const t = p.getY(i) / len, b = Math.sin(Math.PI * t); p.setX(i, p.getX(i) + side * b); p.setZ(i, p.getZ(i) + lift * b); }
+  g.computeVertexNormals();
+  // (lift is along the cylinder's own z: turned so it points up, away from the trunk, whichever way the bough goes)
+  const q = new THREE.Quaternion().setFromUnitVectors(UP, d.clone().normalize()), zUp = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+  const want = UP.clone().sub(d.clone().normalize().multiplyScalar(d.clone().normalize().dot(UP)));
+  const spin = want.lengthSq() > 1e-6 ? Math.atan2(zUp.clone().cross(want.normalize()).dot(d.clone().normalize()), zUp.dot(want)) : 0;
+  g.rotateY(spin);
+  g.applyQuaternion(q);
   g.translate(from.x, from.y, from.z);
   return g;
 }
@@ -375,8 +393,22 @@ export function buildArch(A, halfT, win = 0, halfL = (A, y) => A.L / 2) {
     }
     return smax(d, -1.4 - y, 0.3);
   };
-  const g = sculpted(arch, [-L / 2 - 4, -1.6, -A.T / 2 - 4], [L / 2 + 4, H + 1.6, A.T / 2 + 4], 0.42);
-  return paint(faceted([g], { jitter: 0.12, crease: 0.92, seed: 5 + Math.round(win) }), (t, ny, x, y, z) => sandstone(x * 0.5, y * 0.6, z * 0.5, ny));
+  const g = sculpted(arch, [-L / 2 - 4, -1.6, -A.T / 2 - 4], [L / 2 + 4, H + 1.6, A.T / 2 + 4], A.cell || 0.42);
+  return paint(faceted([g], { jitter: 0.12, crease: 0.92, seed: 5 + Math.round(win) }), (t, ny, x, y, z) => {
+    // the beds as broad as a big rock's are (two to three metres), their colours closer together than a boulder's, so a
+    // whole cliff of them reads as layered stone and not as stripes; a little darker low down, where the sand is blown
+    const [r, g, b] = sandstone(x * 0.5, y * 0.38, z * 0.5, ny), k = 0.62, low = 0.9 + 0.1 * sstep(0, 3, y);
+    const R = (r * k + 0.72 * (1 - k)) * low, G = (g * k + 0.42 * (1 - k)) * low, B = (b * k + 0.28 * (1 - k)) * low;
+    // its top and the broad ledges: wind-blown sand and tufts of dry scrub where they lie flat (in patches, never all over)
+    const flat = sstep(0.72, 0.92, ny), patch = sstep(0.05, 0.35, vnoise(x * 0.35 + 11, z * 0.35 - 4) + vnoise(x * 1.4, z * 1.4) * 0.3);
+    const scrub = flat * patch * sstep(H * 0.45, H * 0.8, y), sand = flat * (1 - patch) * 0.45;
+    // desert varnish, as on the walls of real sandstone arches and buttes: long dark streaks of iron and manganese where
+    // rain runs down the steep faces from the rim, dark brown to near black, ragged and in bands (never on the flat)
+    const steep = 1 - sstep(0.35, 0.7, Math.abs(ny)), run = sstep(0.46, 0.6, vnoise(x * 1.1 + z * 1.1 + 31, y * 0.09 - 7) + (vnoise(x * 4, y * 0.6 + z * 4) - 0.5) * 0.12);
+    const varnish = steep * run * sstep(H * 0.15, H * 0.55, y) * 0.62;
+    const r0 = R + (0.86 - R) * sand + (0.42 - R) * scrub, g0 = G + (0.7 - G) * sand + (0.44 - G) * scrub, b0 = B + (0.5 - B) * sand + (0.22 - B) * scrub;
+    return [r0 + (0.24 - r0) * varnish, g0 + (0.15 - g0) * varnish, b0 + (0.11 - b0) * varnish];
+  });
 }
 
 /* ---------- models ---------- */
@@ -393,7 +425,7 @@ export function buildModels() {
     for (let k = 0; k < 5; k++) {
       const a = k * 1.26 + rnd() * 0.3, from = V(bend * h * 0.6, 2.6 + rnd() * 0.6, 0);
       const tip = V(cx + Math.cos(a) * 1.6, 4.4 + rnd() * 1.2, Math.sin(a) * 1.6);
-      limbs.push(limb(from, tip, 0.13)); tips.push(tip);
+      limbs.push(limb(from, tip, 0.13, true)); tips.push(tip);
     }
     M.broadTrunk = barkGeometry([trunk(h + 0.6, 0.38, 0.2, { bend, flare: 1.45, roots: 5, gnarl: 0.035, wander: 0.01 }), ...limbs]);
     // the crown: not one ball but the billows a real broadleaf grows, a clump of leaves at the end of each limb and a
@@ -415,7 +447,7 @@ export function buildModels() {
     for (let k = 0; k < 7; k++) {
       const y = 3.4 + k * 0.5, a = k * 2.3, from = V(bend * h * (y / h) ** 2, y, 0);
       const tip = from.clone().add(V(Math.cos(a) * 1.1, 1.0 + rnd() * 0.6, Math.sin(a) * 1.1));
-      limbs.push(limb(from, tip, 0.05)); tips.push(tip);
+      limbs.push(limb(from, tip, 0.05, true)); tips.push(tip);
     }
     M.birchTrunk = barkGeometry([trunk(h, 0.19, 0.06, { bend, flare: 1.25, uvU: 1, roots: 4, gnarl: 0.02, wander: 0.006, seg: 10 }), ...limbs], [0.75, 1.05]);
     // the crown: a birch's is airy, its leaves hung in loose sprays along the rising limbs with sky between them, not a
@@ -471,7 +503,7 @@ export function buildModels() {
     const limbs = [], tips = [];
     for (let k = 0; k < 6; k++) {
       const a = k * 1.05 + rnd() * 0.3, tip = V(cx + Math.cos(a) * 2.6, 8.8 + rnd() * 0.6, Math.sin(a) * 2.6);
-      limbs.push(limb(V(cx * 0.8, 7.6, 0), tip, 0.16)); tips.push(tip);
+      limbs.push(limb(V(cx * 0.8, 7.6, 0), tip, 0.16, true)); tips.push(tip);
     }
     M.jungTrunk = barkGeometry([trunk(h, 0.6, 0.3, { bend, flare: 2.2, roots: 5, gnarl: 0.1 }), ...buttress, ...surfaceRoots(0.6, 4, 2.0, 0.18), ...limbs], [0.45, 1.0]);
     // the canopy: a rainforest giant's spreads in heavy clusters at the ends of its great limbs, round a mass over the
@@ -492,7 +524,7 @@ export function buildModels() {
     const h = 3.0, bend = 0.18, cx = top(h, bend), limbs = [];
     for (let k = 0; k < 5; k++) {
       const a = k * 1.26 + 0.3;
-      limbs.push(limb(V(cx * 0.8, 2.4, 0), V(cx + Math.cos(a) * 1.8, 4.2 + rnd() * 0.5, Math.sin(a) * 1.8), 0.15));
+      limbs.push(limb(V(cx * 0.8, 2.4, 0), V(cx + Math.cos(a) * 1.8, 4.2 + rnd() * 0.5, Math.sin(a) * 1.8), 0.15, true));
     }
     M.willowTrunk = barkGeometry([trunk(h, 0.52, 0.3, { bend, flare: 1.6, roots: 4, gnarl: 0.07, wander: 0.03 }), ...surfaceRoots(0.52, 3, 0.9, 0.14), ...limbs], [0.5, 1.0]);
     const dome = new Cards();
@@ -544,6 +576,130 @@ export function buildModels() {
     return [new THREE.TubeGeometry(path, 14, r, 8, false), tip];
   };
   M.cactus = faceted([saguaro, ...arm(1, 1.45, 1), ...arm(-1, 1.95, 0.8)], { shade: [0.72, 1.08], crease: 0.9 }); // (smooth round stems: the pleats are drawn by its material)
+  { // an old saguaro's foot goes grey-brown and corky where the stem has thickened to wood (the first half-metre or so,
+    // ragged at its top edge), and the tips of the stem and the arms are a fresher green where it grows. (Colour only)
+    const c = M.cactus.attributes.color, p = M.cactus.attributes.position; let top = 0;
+    for (let i = 0; i < p.count; i++) top = Math.max(top, p.getY(i));
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), edge = 0.45 + (vnoise(Math.atan2(z, x) * 2.5 + 3, y * 2) - 0.5) * 0.3;
+      const cork = 1 - sstep(edge - 0.12, edge + 0.08, y), fresh = sstep(top - 0.9, top - 0.15, y) * 0.35;
+      const L = (c.getX(i) + c.getY(i) + c.getZ(i)) / 3; // (its light and shade; the material is the green, so the tints are against it)
+      let r = L, g = L, b = L;
+      r += (L * 0.92 - r) * fresh; g += (L * 1.16 - g) * fresh; b += (L * 0.9 - b) * fresh; // (fresher, yellower green)
+      r += (L * 1.32 - r) * cork * 0.9; g += (L * 0.7 - g) * cork * 0.9; b += (L * 1.0 - b) * cork * 0.9; // (on its green, a grey-brown)
+      c.setXYZ(i, r, g, b);
+    }
+  }
+
+  // deadwood on the woods' floor: a fallen trunk, bark split and greened with moss along its top, a couple of broken
+  // limb stubs, the pale wood showing at its broken ends; and a stump, sawn or snapped, its rings pale on top
+  seed(41);
+  {
+    const mossy = (g, cut) => {
+      const p = g.attributes.position, n = g.attributes.normal, c = g.attributes.color;
+      for (let i = 0; i < p.count; i++) {
+        const ny = n.getY(i), x = p.getX(i), y = p.getY(i), z = p.getZ(i), m = sstep(0.35, 0.8, ny) * (0.55 + 0.45 * (vnoise(x * 1.7, z * 1.7 + y) * 0.5 + 0.5));
+        let r = c.getX(i), gg = c.getY(i), b = c.getZ(i);
+        r += (0.33 - r) * m; gg += (0.45 - gg) * m; b += (0.2 - b) * m; // (moss)
+        if (cut(x, y, z, n.getX(i), ny, n.getZ(i))) { const w = 0.8 + vnoise(x * 6, z * 6) * 0.08; r = 0.78 * w; gg = 0.62 * w; b = 0.42 * w; } // (bare wood)
+        c.setXYZ(i, r, gg, b);
+      }
+      return g;
+    };
+    const tr = trunk(5.2, 0.36, 0.27, { roots: 0, flare: 1.04, gnarl: 0.05, seg: 9, hs: 5, wander: 0.02 });
+    const stubs = [limb(V(0, 2.1, 0), V(0.55, 2.9, 0.2), 0.11), limb(V(0, 3.6, 0), V(-0.5, 4.1, -0.15), 0.08)];
+    const log = barkGeometry([tr, ...stubs]).rotateZ(-Math.PI / 2).translate(-2.6, 0.3, 0);
+    log.computeVertexNormals();
+    M.log = mossy(log, (x, y, z, nx, ny, nz) => Math.abs(nx) > 0.9 && Math.abs(x) > 2.4);
+    const st = barkGeometry([trunk(0.75, 0.44, 0.4, { roots: 5, flare: 1.55, gnarl: 0.06, seg: 10, hs: 3 })]);
+    st.computeVertexNormals();
+    M.stump = mossy(st, (x, y, z, nx, ny) => ny > 0.92 && y > 0.68);
+    // the fallen trunk with the stump it broke from beside its foot: one shape, so a wood's floor costs one draw for both
+    const base = M.stump.clone().translate(-3.25, -0.12, 0.35);
+    M.windfall = mergeGeometries([M.log.clone().toNonIndexed(), base.toNonIndexed()]);
+  }
+  // driftwood on the beaches: a trunk the sea has carried and stripped, bleached silver-grey, its wood grain drawn out
+  // along its length in fine streaks, a wad of worn roots at one end
+  seed(47);
+  {
+    const dw = barkGeometry([trunk(4.4, 0.27, 0.15, { roots: 5, flare: 1.7, gnarl: 0.07, seg: 8, hs: 5, wander: 0.04 }), limb(V(0, 2.6, 0), V(0.45, 3.4, 0.25), 0.07)])
+      .rotateZ(-Math.PI / 2).rotateY(0.05).translate(-2.0, 0.22, 0);
+    dw.computeVertexNormals();
+    const p = dw.attributes.position, c = dw.attributes.color;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, y - 0.22);
+      const grain = 0.86 + 0.1 * Math.sin(a * 9 + vnoise(x * 0.8, a) * 3) + vnoise(x * 3, a * 2) * 0.05, low = 0.82 + 0.18 * sstep(0, 0.4, y);
+      c.setXYZ(i, 0.8 * grain * low, 0.77 * grain * low, 0.72 * grain * low);
+    }
+    M.driftwood = dw;
+  }
+  // a snag: a tree that died standing, its bark long gone, the wood weathered grey and split, the top snapped off
+  // and a few broken limbs left (woods and mountainsides keep a few, as real ones do)
+  seed(53);
+  {
+    const parts = [trunk(7.2, 0.3, 0.1, { roots: 4, flare: 1.4, gnarl: 0.08, seg: 8, hs: 7, wander: 0.04 })];
+    for (const [y, a, l, r] of [[2.8, 0.4, 1.1, 0.07], [3.9, 2.6, 0.9, 0.06], [4.8, 4.4, 1.2, 0.055], [5.7, 1.5, 0.6, 0.045], [6.3, 3.6, 0.5, 0.035]])
+      parts.push(limb(V(0, y, 0), V(Math.cos(a) * l, y + l * 0.35, Math.sin(a) * l), r, true));
+    const g = barkGeometry(parts);
+    const p = g.attributes.position, c = g.attributes.color;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x);
+      const grain = 0.84 + 0.1 * Math.sin(a * 7 + y * 0.6 + vnoise(y * 0.5, a) * 2) + vnoise(y * 2, a * 3) * 0.05, foot = 0.72 + 0.28 * sstep(0, 1.2, y);
+      c.setXYZ(i, 0.62 * grain * foot, 0.58 * grain * foot, 0.53 * grain * foot);
+    }
+    M.snag = g;
+  }
+  // mushrooms on the woods' floor: a little clump, each a stem with a cap and gills under it. The broadleaf woods' are
+  // brown ceps and pale caps; the fir woods' are fly agarics, red with white flecks
+  seed(59);
+  const clump = (agaric) => {
+    const parts = [];
+    for (let i = 0; i < 5; i++) {
+      const a = i * 2.4 + rnd() * 0.6, d = i ? 0.12 + rnd() * 0.22 : 0, h = (agaric ? 0.16 : 0.1) + rnd() * 0.1 - i * 0.012, r = (agaric ? 0.09 : 0.075) + rnd() * 0.04 - i * 0.006;
+      const x = Math.cos(a) * d, z = Math.sin(a) * d, lean = (rnd() - 0.5) * 0.25;
+      parts.push(new THREE.CylinderGeometry(r * 0.32, r * 0.42, h, 6, 1).translate(0, h / 2, 0).rotateZ(lean).translate(x, 0, z));
+      const cap = new THREE.SphereGeometry(r, 8, 4, 0, Math.PI * 2, 0, Math.PI * (agaric ? 0.42 : 0.5)).scale(1, agaric ? 0.55 : 0.75, 1).translate(0, h, 0).rotateZ(lean).translate(x, 0, z);
+      parts.push(cap, new THREE.CircleGeometry(r * 0.95, 8).rotateX(Math.PI / 2).translate(0, h, 0).rotateZ(lean).translate(x, 0, z)); // (the gills underneath)
+    }
+    const g = faceted(parts, { shade: [0.9, 1.05] });
+    return paint(g, (t, ny, x, y, z) => {
+      if (ny < -0.5) return [0.86, 0.8, 0.68]; // gills
+      const capY = y > 0.06 && ny > 0.1;
+      if (!capY) return [0.9, 0.87, 0.8]; // stems
+      if (agaric) { const fleck = hash2(Math.round(x * 90), Math.round(z * 90) + Math.round(y * 90)) > 0.82; return fleck ? [0.95, 0.93, 0.88] : [0.82, 0.13, 0.08]; }
+      const v = 0.8 + vnoise(x * 30, z * 30) * 0.1; return x > 0 ? [0.55 * v, 0.36 * v, 0.2 * v] : [0.78 * v, 0.68 * v, 0.52 * v];
+    });
+  };
+  M.mushrooms = clump(false);
+  M.agarics = clump(true);
+  // water lilies on still lakes and slow rivers: a raft of round pads, each with its notch cut to the middle, overlapping
+  // a little, and a white flower or two open among them (lying on the water: chunks.js sets them at its surface)
+  seed(61);
+  {
+    const parts = [], pads = [];
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.39 + rnd() * 0.5, d = i ? 0.35 + Math.sqrt(i) * 0.38 : 0, r = 0.22 + rnd() * 0.14, x = Math.cos(a) * d, z = Math.sin(a) * d;
+      const notch = 0.5, rot = rnd() * 6.283;
+      parts.push(new THREE.CircleGeometry(r, 12, notch / 2, Math.PI * 2 - notch).rotateX(-Math.PI / 2).rotateY(rot).translate(x, 0.004 * i, z));
+      pads.push([x, z, r]);
+    }
+    for (const [x, z] of [[0.3, 0.2], [-0.6, -0.5]]) {
+      for (let k = 0; k < 8; k++) parts.push(new THREE.ConeGeometry(0.06, 0.2, 3, 1, true).translate(0, 0.1, 0).rotateZ(0.9 + (k % 2) * 0.35).rotateY(k * 0.785).translate(x, 0.02, z)); // petals
+      parts.push(new THREE.SphereGeometry(0.05, 6, 3).translate(x, 0.07, z)); // the yellow heart
+    }
+    const g = faceted(parts, { shade: [1, 1] });
+    M.lilies = paint(g, (t, ny, x, y, z) => {
+      const heart = Math.min(Math.hypot(x - 0.3, z - 0.2), Math.hypot(x + 0.6, z + 0.5)) < 0.055 && y > 0.04;
+      if (heart) return [0.95, 0.8, 0.25];
+      if (y > 0.04) { const blush = 1 - sstep(0.05, 0.12, y); return [0.97, 0.95 - 0.12 * blush, 0.93 - 0.08 * blush]; } // (white petals, blushed pink at their base)
+      // each pad its own: most a fresh or deep green, an older one yellowing, a young one still red-bronze; paler and
+      // glossy at the middle where the stem holds it, the rim darker and tinged wine-red as real ones curl a little
+      const i = Math.max(0, Math.min(pads.length - 1, Math.round(y / 0.004))), [px, pz, pr] = pads[i], d = Math.min(1, Math.hypot(x - px, z - pz) / pr);
+      const KIND = [[0.22, 0.42, 0.16], [0.16, 0.34, 0.13], [0.24, 0.44, 0.17], [0.38, 0.42, 0.17], [0.2, 0.38, 0.15], [0.36, 0.22, 0.14], [0.21, 0.4, 0.15], [0.18, 0.36, 0.14], [0.26, 0.43, 0.16]];
+      const [kr, kg, kb] = KIND[i % KIND.length], v = (0.85 + vnoise(x * 6, z * 6) * 0.15) * (1.12 - 0.22 * d), rim = sstep(0.75, 1, d) * 0.35;
+      return [(kr + (0.42 - kr) * rim) * v, (kg + (0.16 - kg) * rim) * v, (kb + (0.14 - kb) * rim) * v];
+    });
+  }
   M.rock = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.55, 1.08], moss: 0.85, seed: 6, broken: true });
   M.boulder = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.6, 1.08], seed: 9, broken: true }); // bare (desert, snow)
 
@@ -583,28 +739,119 @@ export function buildModels() {
     }
     parts.push(new THREE.SphereGeometry(r * 1.3, 10, 5).scale(1, 0.5, 1).translate(0, y, 0));
     parts.push(new THREE.SphereGeometry(1.25, 8, 4).scale(1, 0.6, 1).translate(1.2, 4.6, 0.3)); // a mossy ledge
-    M.seastack = paint(faceted(parts, { jitter: 0.2, seed: 3 }), mossyStone);
+  }
+  {
+    // a granite tor, as on the shoulders of hills: rounded slabs of grey stone piled on a bedrock knoll, split by
+    // upright joints and worn smooth at the corners, moss and grass on the ledges and the top
+    const slabs = [[0, 0.6, 0, 2.6, 1.0, 2.1, 0.7], [-0.3, 2.15, 0.15, 1.9, 0.72, 1.6, 0.55], [0.35, 3.3, -0.1, 1.45, 0.62, 1.25, 0.5], [-0.1, 4.35, 0.1, 1.2, 0.52, 1.0, 0.45], [1.9, 1.75, -0.6, 0.95, 0.62, 0.9, 0.45]];
+    const tor = (x, y, z) => {
+      let d = Infinity;
+      for (const [bx, by, bz, hx, hy, hz, r] of slabs) d = smin(d, roundBox(x, y, z, [bx, by, bz], [hx, hy, hz], r), 0.08);
+      d = smax(d, -roundBox(x, y, z, [0.55, 2.5, 0], [0.06, 3, 3], 0.03), 0.1); // (an upright joint)
+      d = smax(d, -roundBox(x, y, z, [-0.9, 1.2, 0], [3, 3, 0.05], 0.03), 0.1);
+      d -= vnoise(x * 1.2 + 9, y * 1.1 + z * 1.2) * 0.09 + vnoise(x * 3.5, y * 3 - z * 3.5) * 0.04; // (rough grain)
+      d = Math.min(d, ellipsoid(x, y, z, [2.4, 0.2, 1.5], [0.7, 0.45, 0.6]) - vnoise(x * 2, z * 2) * 0.06, ellipsoid(x, y, z, [-2.2, 0.1, -1.4], [0.55, 0.35, 0.5])); // boulders at its foot
+      return smax(d, -0.5 - y, 0.1);
+    };
+    // granite as it weathers on an open hill: pale grey with its speckle (the dark mica, the pale feldspar), crusts of
+    // pale green and orange lichen on the faces that get the sun and rain, dark streaks where water runs down from the
+    // top. (Colour only: the same triangles.)
+    const torPaint = (t, ny, x, y, z) => {
+      const [r, g, b] = mossyStone(t * 0.75, ny * 0.8, x, y, z), k = 1.1 + vnoise(x * 0.8, z * 0.8 + y) * 0.06; // (granite: a paler grey than the woods' stones, moss only in the hollows of its top)
+      let R = r * k, G = g * k, B = b * k * 1.03;
+      const speck = (hash3(Math.round(x * 9), Math.round(y * 9), Math.round(z * 9)) - 0.5) * 0.08; // (the grain of the stone)
+      R += speck; G += speck; B += speck;
+      const open = sstep(-0.3, 0.5, ny) * sstep(0.15, 0.4, t), patch = sstep(0.56, 0.68, vnoise(x * 1.1 + 7, y * 1.1 + z * 1.1));
+      const orange = open * patch * sstep(0.38, 0.46, vnoise(x * 0.9 + 20, y * 0.9 - z * 0.9)); // (the orange kind in fewer places)
+      const pale = open * patch * (1 - orange);
+      R += (0.62 - R) * pale * 0.55; G += (0.66 - G) * pale * 0.55; B += (0.52 - B) * pale * 0.55; // pale green-grey lichen
+      R += (0.76 - R) * orange * 0.7; G += (0.5 - G) * orange * 0.7; B += (0.2 - B) * orange * 0.7; // orange lichen
+      const run = (1 - sstep(0.3, 0.75, Math.abs(ny))) * sstep(0.58, 0.7, vnoise(x * 2.4 + z * 2.4, y * 0.2)), dk = 1 - 0.28 * run; // (where rain runs down the steep faces)
+      return [R * dk, G * dk, B * dk];
+    };
+    M.crag = paint(faceted([sculpted(tor, [-3.2, -0.7, -2.6], [3.2, 5.3, 2.6], 0.3)], { jitter: 0.04, crease: 0.9, seed: 10 }), torPaint);
+    // (and a coarser one for far chunks: vegetation.js liteParts)
+    M.cragLite = paint(faceted([sculpted(tor, [-3.2, -0.7, -2.6], [3.2, 5.3, 2.6], 0.48)], { jitter: 0.04, crease: 0.9, seed: 10 }), torPaint);
   }
 
-  // desert: banded red boulder, a hoodoo (thin column under a cap stone), bones, and a buried stone head
-  M.redrock = paint(faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.08, seed: 11, broken: true }), (t, ny, x, y, z) => sandstone(x, y * 2.2, z, ny));
-  seed(12);
+  // desert: banded red boulder, bones, and a buried stone head
+  M.redrock = paint(faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.08, seed: 11, broken: true }), (t, ny, x, y, z) => {
+    const [r, g, b] = sandstone(x, y * 1.3, z, ny), k = 0.6, R = r * k + 0.7 * (1 - k), G = g * k + 0.4 * (1 - k), B = b * k + 0.27 * (1 - k);
+    // as desert boulders weather: the faces turned up to sun and dew wear a dark brown patina (rock varnish), in patches;
+    // low down, where the blown sand scours it, the stone is paler and fresh (beds softer than they were: one stone, not stripes)
+    const pat = sstep(0.0, 0.6, ny) * (0.25 + 0.5 * vnoise(x * 2.3 + 9, z * 2.3 + y * 2)), scour = (1 - sstep(0.12, 0.35, t)) * 0.18;
+    return [R + (0.3 - R) * pat + (0.86 - R) * scour, G + (0.18 - G) * pat + (0.66 - G) * scour, B + (0.12 - B) * pat + (0.5 - B) * scour];
+  });
+  seed(12); // (the rock towers stood here: gone, jehoon Dec 25 "바위탑 없애줘"; the seed kept so the models after stay as they were)
   {
-    const parts = [new THREE.CylinderGeometry(1.0, 1.6, 2.2, 9, 2).translate(0, 1.1, 0), new THREE.CylinderGeometry(0.55, 0.95, 2.6, 8, 2).translate(0.1, 3.4, 0),
-      new THREE.CylinderGeometry(0.7, 0.5, 1.6, 8, 2).translate(0.15, 5.3, 0), new THREE.CylinderGeometry(1.25, 1.05, 0.9, 9, 1).translate(0.2, 6.5, 0.1)];
-    M.hoodoo = paint(faceted(parts, { jitter: 0.12, seed: 12 }), (t, ny, x, y, z) => sandstone(x, y, z, ny));
-  }
+    // the bones of something enormous, long dead, half buried in a dune: its great ribs arching out of the sand in a row
+  // (each one a curve that thickens toward the spine), the spine's knuckles showing along the top, a tusk or a jaw
+  // fallen beside them (a landmark: chunks.js places one now and then)
   {
+    // Real bone that has lain out for years: each rib a flattened blade (thin across, broad along the body), smooth but
+    // for the grain that runs along it and a few splits; bleached ivory where the sun takes it, yellowed and stained
+    // ochre lower down, darkest in a damp band where it goes into the sand; the knuckles and the tusk pitted.
     const bone = [];
-    const skull = new THREE.SphereGeometry(0.22, 8, 6).scale(1, 0.85, 1.25).translate(0.9, 0.2, 0);
-    bone.push(skull, new THREE.BoxGeometry(0.16, 0.1, 0.3).translate(0.9, 0.08, 0.28));
-    for (let i = 0; i < 6; i++) { // ribs: half rings along a spine
-      const rib = new THREE.TorusGeometry(0.32 - i * 0.02, 0.025, 4, 10, Math.PI).rotateY(Math.PI / 2).translate(-0.1 - i * 0.16, 0.05, 0);
-      bone.push(rib);
+    const blade = (tube, segs, rad, wide, thin, seed) => { // squash each ring about its own centre, and ripple it a little
+      const tp = tube.attributes.position, ring = rad + 1, c = new THREE.Vector3();
+      for (let a = 0; a <= segs; a++) {
+        c.set(0, 0, 0); for (let b = 0; b < ring; b++) c.add(new THREE.Vector3().fromBufferAttribute(tp, a * ring + b)); c.divideScalar(ring);
+        const u = a / segs, taper = 0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, u * 1.15)); // (thin at the free ends)
+        for (let b = 0; b < ring; b++) {
+          const k = a * ring + b, dx = tp.getX(k) - c.x, dy = tp.getY(k) - c.y, dz = tp.getZ(k) - c.z;
+          const bump = 1 + (vnoise(u * 9 + seed, b * 0.9) - 0.5) * 0.12 + (b % 2 ? 0.03 : -0.03) * Math.sin(u * 40 + seed); // (the grain along it)
+          tp.setXYZ(k, c.x + dx * thin * taper * bump, c.y + dy * thin * taper * bump, c.z + dz * wide * taper * bump);
+        }
+      }
+      return tube;
+    };
+    for (let i = 0; i < 7; i++) {
+      const r = 6.2 - Math.abs(i - 2.5) * 0.55, a0 = 0.15, a1 = Math.PI * 0.92;
+      const pts = []; for (let k = 0; k <= 8; k++) { const a = a0 + (a1 - a0) * (k / 8); pts.push(new THREE.Vector3(Math.cos(a) * r * 0.9, Math.sin(a) * r - 1.6 + Math.sin(k * 1.3 + i) * 0.08, 0)); }
+      const tube = blade(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 22, 0.3, 7), 22, 7, 1.35, 0.72, i * 3.1);
+      bone.push(tube.rotateY(0.18 + i * 0.03).translate(0, 0, i * 2.3 - 7));
     }
-    bone.push(new THREE.CylinderGeometry(0.035, 0.035, 1.6, 5).rotateZ(Math.PI / 2).translate(-0.1, 0.32, 0));
-    bone.push(new THREE.CylinderGeometry(0.03, 0.03, 0.8, 5).rotateZ(1.2).translate(-1.3, 0.05, 0.35), new THREE.CylinderGeometry(0.03, 0.03, 0.7, 5).rotateZ(-1.3).translate(-1.4, 0.05, -0.3));
-    M.bones = paint(faceted(bone, { jitter: 0.004 }), (t) => [0.88 + t * 0.06, 0.84 + t * 0.06, 0.74 + t * 0.05]);
+    for (let i = 0; i < 9; i++) bone.push(new THREE.DodecahedronGeometry(0.62, 1).scale(1, 0.8, 1.2).translate(0.15 * Math.sin(i), 4.4 - Math.abs(i - 4) * 0.28, i * 1.85 - 8.2)); // the spine's knuckles
+    bone.push(blade(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(7, -0.3, -9), new THREE.Vector3(9.5, 1.2, -10.5), new THREE.Vector3(12, 3.2, -10.2)]), 14, 0.36, 8), 14, 8, 1, 1, 7)); // a tusk
+    const boneColour = (t, ny, x, y, z) => {
+      const grain = vnoise(x * 0.9 + z * 0.3, y * 3.2 + z * 0.9) - 0.5; // (streaks along the bone)
+      const split = 1 - sstep(0.012, 0.05, Math.abs(vnoise(x * 0.45 + 3, y * 1.6 + z * 0.45) - 0.5)); // (a few long cracks)
+      const pit = sstep(0.72, 0.86, vnoise(x * 5.3, y * 5.3 + z * 5.3)); // (pores, worn into the knuckles and ends)
+      const sun = sstep(-0.2, 0.8, ny), stain = 1 - sstep(0.3, 2.2, y + (vnoise(x * 0.7, z * 0.7) - 0.5) * 0.9), damp = 1 - sstep(-0.1, 0.45, y);
+      let r = 0.86 + 0.06 * sun + grain * 0.13, g = 0.82 + 0.05 * sun + grain * 0.12, b = 0.7 + 0.04 * sun + grain * 0.09; // bleached ivory
+      r += (0.66 - r) * stain * 0.8; g += (0.53 - g) * stain * 0.8; b += (0.36 - b) * stain * 0.8; // yellowed, sand-stained low down
+      r += (0.48 - r) * damp * 0.7; g += (0.39 - g) * damp * 0.7; b += (0.28 - b) * damp * 0.7; // darker where it meets the sand
+      const dk = 1 - 0.5 * split - 0.28 * pit;
+      return [r * dk, g * dk, b * dk];
+    };
+    M.giantbones = paint(faceted(bone, { jitter: 0.015, crease: 0.55, seed: 5 }), boneColour);
+  }
+  // the bones of a long-dead beast half sunk in the sand: a horned skull resting on its jaw a little apart, the
+    // spine a line of knuckled vertebrae, the ribs arching out of the sand and down into it again, a leg bone thrown
+    // aside (bleached, with the eye sockets and the nose dark)
+    const bone = [], X = new THREE.Vector3();
+    const cran = new THREE.SphereGeometry(0.2, 8, 5).scale(1.15, 0.9, 1).translate(1.15, 0.16, 0.25);
+    const snout = new THREE.CylinderGeometry(0.07, 0.13, 0.42, 7, 1).rotateZ(Math.PI / 2).translate(1.47, 0.1, 0.25);
+    bone.push(cran, snout);
+    for (const sd of [-1, 1]) { // the horns: a sweep out and up, thinning to a point
+      const pts = [0, 0.33, 0.66, 1].map((t) => X.set(1.12, 0.26 + 0.18 * t * t, 0.25 + sd * (0.18 + 0.45 * t)).clone().add(new THREE.Vector3(-0.12 * t, 0, 0)));
+      const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 5, 0.04, 4), tp = tube.attributes.position;
+      for (let k = 0; k < tp.count; k++) { const t = Math.min(1, Math.abs(tp.getZ(k) - 0.25) / 0.63), c = pts[0].clone().lerp(pts[3], t); /* (thinning to a point) */ tp.setXYZ(k, c.x + (tp.getX(k) - c.x) * (1 - 0.8 * t), tp.getY(k) + (c.y - tp.getY(k)) * 0.8 * t * 0 + 0, tp.getZ(k)); }
+      bone.push(tube);
+    }
+    for (let i = 0; i < 9; i++) bone.push(new THREE.BoxGeometry(0.1, 0.07, 0.09).rotateY(i * 0.07).translate(0.62 - i * 0.17, 0.04 + 0.02 * Math.sin(i), 0.02 * i)); // vertebrae
+    for (let i = 0; i < 7; i++) { // ribs arching out of the sand and back into it
+      const r = 0.36 - Math.abs(i - 2.5) * 0.025;
+      bone.push(new THREE.TorusGeometry(r, 0.02, 3, 7, Math.PI * 0.85).rotateY(Math.PI / 2).rotateZ(0.12).translate(0.45 - i * 0.15, -0.08, 0.02 * i));
+    }
+    bone.push(new THREE.CylinderGeometry(0.035, 0.045, 0.75, 6).rotateZ(1.45).rotateY(0.6).translate(-0.9, 0.03, 0.5)); // a leg bone
+    bone.push(new THREE.SphereGeometry(0.06, 5, 4).translate(-0.6, 0.03, 0.62), new THREE.SphereGeometry(0.06, 5, 4).translate(-1.2, 0.03, 0.38)); // (its knuckles)
+    M.bones = paint(faceted(bone, { jitter: 0.004 }), (t, ny, x, y, z) => {
+      const socket = Math.abs(x - 1.3) < 0.07 && Math.abs(y - 0.2) < 0.07 && Math.abs(Math.abs(z - 0.25) - 0.12) < 0.06; // (the eye sockets)
+      if (socket) return [0.35, 0.3, 0.24];
+      const v = 0.9 + vnoise(x * 9, z * 9 + y) * 0.06 + t * 0.05;
+      return [0.9 * v, 0.86 * v, 0.76 * v];
+    });
   }
   {
     // a colossal head half sunk in the sand, gazing at the horizon

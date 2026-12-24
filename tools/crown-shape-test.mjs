@@ -11,7 +11,7 @@ for (let i = 0; i < P.count; i++) { s += C.getX(i); low = Math.min(low, P.getY(i
 ok(`about as tall and wide as before (${low.toFixed(1)}–${high.toFixed(1)} m up, reach ${reach.toFixed(2)})`, low > 2.2 && low < 3.8 && high > 7 && high < 7.9 && reach > 2.9 && reach < 3.7);
 ok(`shaded as before on the whole (${(s / C.count).toFixed(3)} against 0.928)`, Math.abs(s / C.count - 0.928) < 0.02);
 const src = readFileSync(new URL('../src/treeModels.js', import.meta.url), 'utf8');
-ok('a clump at each limb end and one over the middle', src.includes('for (const t of tips)') && src.includes('limbs.push(limb(from, tip, 0.13)); tips.push(tip);'));
+ok('a clump at each limb end and one over the middle', src.includes('for (const t of tips)') && src.includes('limbs.push(limb(from, tip, 0.13, true)); tips.push(tip);'));
 // the birch: loose sprays along its rising limbs, a thin core and a top tuft, not one solid egg (same 80 cards)
 {
   const b = buildModels().birchCrown, P = b.attributes.position, C = b.attributes.color;
