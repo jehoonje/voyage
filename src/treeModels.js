@@ -59,12 +59,30 @@ function surfaceRoots(r0, n, reach, rr, { ph = rnd() * 6.283 } = {}) {
   return parts;
 }
 /** a branch from `from` to `to` */
-function limb(from, to, r) {
+function limb(from, to, r, bend = false) {
   const d = to.clone().sub(from), len = d.length();
-  const g = new THREE.CylinderGeometry(r * 0.55, r, len, 6, 1, true).translate(0, len / 2, 0); // open ends: tips hide in leaves or soil
-  const uv = g.attributes.uv;
+  // a bough is never a ruler: one joint along it, where it bends up toward the light and a little to one side (the
+  // bend from a hash of where it grows, so the trees' own random numbers, and so their crowns, stay as they were)
+  if (!bend) { // (roots, a pine's hidden boughs and stubs stay one straight piece)
+    const g = new THREE.CylinderGeometry(r * 0.55, r, len, 6, 1, true).translate(0, len / 2, 0); // open ends: tips hide in leaves or soil
+    const uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i), uv.getY(i) * len / 1.6);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize()));
+    g.translate(from.x, from.y, from.z);
+    return g;
+  }
+  const g = new THREE.CylinderGeometry(r * 0.55, r, len, r < 0.08 ? 4 : 5, 2, true).translate(0, len / 2, 0); // (a side fewer round it than a straight one: the joint costs about what that saves, a tenth more in all)
+  const uv = g.attributes.uv, p = g.attributes.position;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i), uv.getY(i) * len / 1.6);
-  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize()));
+  const h = hash2(Math.round(from.x * 97 + to.z * 31), Math.round(from.z * 89 + to.y * 53)), side = (h - 0.5) * 0.22 * len, lift = (0.11 + 0.08 * h) * len;
+  for (let i = 0; i < p.count; i++) { const t = p.getY(i) / len, b = Math.sin(Math.PI * t); p.setX(i, p.getX(i) + side * b); p.setZ(i, p.getZ(i) + lift * b); }
+  g.computeVertexNormals();
+  // (lift is along the cylinder's own z: turned so it points up, away from the trunk, whichever way the bough goes)
+  const q = new THREE.Quaternion().setFromUnitVectors(UP, d.clone().normalize()), zUp = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+  const want = UP.clone().sub(d.clone().normalize().multiplyScalar(d.clone().normalize().dot(UP)));
+  const spin = want.lengthSq() > 1e-6 ? Math.atan2(zUp.clone().cross(want.normalize()).dot(d.clone().normalize()), zUp.dot(want)) : 0;
+  g.rotateY(spin);
+  g.applyQuaternion(q);
   g.translate(from.x, from.y, from.z);
   return g;
 }
@@ -403,7 +421,7 @@ export function buildModels() {
     for (let k = 0; k < 5; k++) {
       const a = k * 1.26 + rnd() * 0.3, from = V(bend * h * 0.6, 2.6 + rnd() * 0.6, 0);
       const tip = V(cx + Math.cos(a) * 1.6, 4.4 + rnd() * 1.2, Math.sin(a) * 1.6);
-      limbs.push(limb(from, tip, 0.13)); tips.push(tip);
+      limbs.push(limb(from, tip, 0.13, true)); tips.push(tip);
     }
     M.broadTrunk = barkGeometry([trunk(h + 0.6, 0.38, 0.2, { bend, flare: 1.45, roots: 5, gnarl: 0.035, wander: 0.01 }), ...limbs]);
     // the crown: not one ball but the billows a real broadleaf grows, a clump of leaves at the end of each limb and a
@@ -425,7 +443,7 @@ export function buildModels() {
     for (let k = 0; k < 7; k++) {
       const y = 3.4 + k * 0.5, a = k * 2.3, from = V(bend * h * (y / h) ** 2, y, 0);
       const tip = from.clone().add(V(Math.cos(a) * 1.1, 1.0 + rnd() * 0.6, Math.sin(a) * 1.1));
-      limbs.push(limb(from, tip, 0.05)); tips.push(tip);
+      limbs.push(limb(from, tip, 0.05, true)); tips.push(tip);
     }
     M.birchTrunk = barkGeometry([trunk(h, 0.19, 0.06, { bend, flare: 1.25, uvU: 1, roots: 4, gnarl: 0.02, wander: 0.006, seg: 10 }), ...limbs], [0.75, 1.05]);
     // the crown: a birch's is airy, its leaves hung in loose sprays along the rising limbs with sky between them, not a
@@ -481,7 +499,7 @@ export function buildModels() {
     const limbs = [], tips = [];
     for (let k = 0; k < 6; k++) {
       const a = k * 1.05 + rnd() * 0.3, tip = V(cx + Math.cos(a) * 2.6, 8.8 + rnd() * 0.6, Math.sin(a) * 2.6);
-      limbs.push(limb(V(cx * 0.8, 7.6, 0), tip, 0.16)); tips.push(tip);
+      limbs.push(limb(V(cx * 0.8, 7.6, 0), tip, 0.16, true)); tips.push(tip);
     }
     M.jungTrunk = barkGeometry([trunk(h, 0.6, 0.3, { bend, flare: 2.2, roots: 5, gnarl: 0.1 }), ...buttress, ...surfaceRoots(0.6, 4, 2.0, 0.18), ...limbs], [0.45, 1.0]);
     // the canopy: a rainforest giant's spreads in heavy clusters at the ends of its great limbs, round a mass over the
@@ -502,7 +520,7 @@ export function buildModels() {
     const h = 3.0, bend = 0.18, cx = top(h, bend), limbs = [];
     for (let k = 0; k < 5; k++) {
       const a = k * 1.26 + 0.3;
-      limbs.push(limb(V(cx * 0.8, 2.4, 0), V(cx + Math.cos(a) * 1.8, 4.2 + rnd() * 0.5, Math.sin(a) * 1.8), 0.15));
+      limbs.push(limb(V(cx * 0.8, 2.4, 0), V(cx + Math.cos(a) * 1.8, 4.2 + rnd() * 0.5, Math.sin(a) * 1.8), 0.15, true));
     }
     M.willowTrunk = barkGeometry([trunk(h, 0.52, 0.3, { bend, flare: 1.6, roots: 4, gnarl: 0.07, wander: 0.03 }), ...surfaceRoots(0.52, 3, 0.9, 0.14), ...limbs], [0.5, 1.0]);
     const dome = new Cards();
@@ -603,7 +621,7 @@ export function buildModels() {
   {
     const parts = [trunk(7.2, 0.3, 0.1, { roots: 4, flare: 1.4, gnarl: 0.08, seg: 8, hs: 7, wander: 0.04 })];
     for (const [y, a, l, r] of [[2.8, 0.4, 1.1, 0.07], [3.9, 2.6, 0.9, 0.06], [4.8, 4.4, 1.2, 0.055], [5.7, 1.5, 0.6, 0.045], [6.3, 3.6, 0.5, 0.035]])
-      parts.push(limb(V(0, y, 0), V(Math.cos(a) * l, y + l * 0.35, Math.sin(a) * l), r));
+      parts.push(limb(V(0, y, 0), V(Math.cos(a) * l, y + l * 0.35, Math.sin(a) * l), r, true));
     const g = barkGeometry(parts);
     const p = g.attributes.position, c = g.attributes.color;
     for (let i = 0; i < p.count; i++) {
