@@ -1,8 +1,8 @@
 // Wind over the sand on an ordinary day (평소 사막의 모래바람): now and then, somewhere in a desert, it gets up for a
-// minute or two and the sand runs with it, low over the ground in long winding streams, and lies down again.
+// minute or two and the sand gets up into the air with it, smoking along over the dunes, and lies down again.
 //
 // When, where, how hard and which way all come from the shared clock and the world's hash, so two who stand together
-// feel the same wind. sandWindView.js draws the sand on the ground, weather.js the grains and the streaks in the air.
+// feel the same wind. sandWindView.js draws the dust, weather.js the grains and the streaks in the air.
 // (The great column that carries one off is another thing: tornado.js.) No three.js here.
 import { hash2, sstep } from './noise.js';
 

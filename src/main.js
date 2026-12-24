@@ -2735,7 +2735,7 @@ function windOverSand(dt, away) {
   if (DEBUG.has('sandwind') && w.k < 0.8) { w.k = 0.86 + 0.14 * Math.sin(performance.now() * 0.0007); w.dx = 0.8; w.dz = 0.6; }
   if (last > w.k && twister.near) { w.k = last; w.dx = twister.near.lean.x; w.dz = twister.near.lean.z; }
   if (wet > 0.25 && wet > w.k) { w.k = Math.min(1, wet); w.dx = 0.943; w.dz = 0.333; } // (and the desert's own bad weather runs over the ground as well)
-  sandWind.update(dt, away ? 0 : w.k * Math.min(1, bio.desert * 1.6), w.dx, w.dz, P.x, P.z);
+  sandWind.update(dt, away ? 0 : w.k * Math.min(1, bio.desert * 1.6), w.dx, w.dz, P.x, P.z, env.light, camera);
   weather.blow(sandWind.k, sandWind.dir.x, sandWind.dir.y);
 }
 /** the air about it: hazy with sand, the sky gone pale and warm */

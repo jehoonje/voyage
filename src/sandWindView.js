@@ -1,78 +1,134 @@
-// The sand running over the ground on the wind (sandWind.js says when): long low streams of it, winding, splitting and
-// closing again, one sheet laid over the land about you and one draw. It is only there, and only looked after, while it blows.
+// The sand blowing about on the wind (sandWind.js says when): not drawn on the ground but in the air, as the dust of
+// the great storm is (tornadoView.js). It is a drift of soft bodies of dust, each a ball of billows with its own bright
+// side toward the sun, that get up off the sand, run with the wind, grow, tear open and are gone:
+//   · low ones, long and thin, smoking along over the ground;
+//   · billows that roll up out of them, to twice a person's height;
+//   · wide pale veils farther off, over the dunes.
+// Its light is the ground's own light (env.light), and its darkest fold is no darker than sunlit sand: dust in the air is
+// paler than what it blows over, or it would read as a shadow lying there. One draw; nothing at all on a still day.
 import * as THREE from 'three';
 import { ATMOS } from './atmos.js';
 import { noiseTexture } from './airlight.js';
 import { sample, biome } from './world.js';
 
-const N = 49, STEP = 3, HALF = (N - 1) / 2 * STEP; // the sheet: 144 m across
-const PER = 70; // of its corners looked up a frame, at the most (a third of a millisecond)
-const SPEED = 11; // m/s
+const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+export const PUFFS = TOUCH ? 84 : 140;
+const SPEED = 9.5; // m/s
+/** of each kind: its share of them, size as it gets up and as it goes (m, half its height), how much longer than high, how high it climbs (in its own size), s it lasts, how far off (m), how thick */
+const KINDS = [
+  { part: 0.42, s0: 0.6, s1: 2.1, long: 4.4, up: 0.7, life: [2.8, 4.8], near: 2, far: 34, thick: 0.8 },
+  { part: 0.36, s0: 1.3, s1: 5, long: 2.2, up: 0.85, life: [3.8, 6.4], near: 5, far: 52, thick: 0.72 },
+  { part: 0.22, s0: 6, s1: 13, long: 2.7, up: 0.5, life: [6, 10], near: 50, far: 150, thick: 0.5 },
+];
 
 export const SANDWIND_GLSL = /* glsl */ `
-uniform sampler2D uAirNoise; uniform vec2 uDir; uniform float uRun, uK;
-float vn(vec2 p){ vec2 i = floor(p), f = fract(p); return textureLod(uAirNoise, (i + f * f * (3. - 2. * f) + .5) / 256., 0.).r; }
-/** how thick the running sand is at p (m) */
-float stream(vec2 p){
-  float along = dot(p, uDir), across = dot(p, vec2(-uDir.y, uDir.x));
-  across += (vn(vec2(along - uRun * .35, across) * .045) - .5) * 8. + (vn(vec2(along - uRun * .7, across) * .16 + 40.) - .5) * 2.6; // (winding)
-  float a = vn(vec2((along - uRun) * .085, across * .62)), b = vn(vec2((along - uRun * 1.35) * .21 + 9., across * 1.7 + 60.)), c = vn(vec2((along - uRun * 1.6) * .55, across * 4.2 + 21.));
-  float gust = smoothstep(.5 - .38 * uK, .9 - .3 * uK, vn(vec2((along - uRun * .8) * .022 + 5., across * .03)) + .12);
-  float s = a * .5 + b * .32 + c * .18;
-  return gust * (smoothstep(.44, .76, s) + .2 * smoothstep(.25, .6, a)) * (.35 + .65 * uK);
+uniform sampler2D uAirNoise; uniform vec3 uWind, uSunD, uLit;
+float n3(vec3 p){ // (a point in a volume from one look at the texture: airlight.js packs two slices)
+  vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  vec2 rg = textureLod(uAirNoise, ((i.xz + vec2(37., 17.) * i.y) + f.xz + .5) / 256., 0.).gb;
+  return mix(rg.x, rg.y, f.y);
+}
+float head(float n){ return 1. - abs(n * 2. - 1.) * 1.2; } // (round heads, sharp folds)
+/** how deep in the dust p is (p: from its middle, in its own size), drawn out along the wind; fine: with its smallest billows */
+float thickness(vec3 p, float seed, float age, float fine){
+  vec3 q = vec3(dot(p, uWind) * .52, p.y, dot(p.xz, vec2(-uWind.z, uWind.x))) + vec3(seed * 91. - age * 1.3, seed * 47. - age * .9, seed * 23.);
+  float b = n3(q * 1.05) * .56 + n3(q * 2.3 + 7.) * .3;
+  return fine < .5 ? b + .07 : b + head(n3(q * 4.9 + 3.)) * .08 + n3(q * 11.) * .07;
+}
+/** the dust of one, at q (-1..1 across it), p that place from its middle in its own size, out: toward the eye. How far
+ *  gone it is: age 0..1. Gives its colour and how much it hides */
+vec4 dustAt(vec2 q, vec3 p, vec3 out_, float seed, float age){
+  float r = dot(q, q); if (r > 1.) return vec4(0.);
+  float ball = 1. - r, z = sqrt(ball); p += out_ * z * .8;
+  float b = thickness(p, seed, age, 1.), torn = smoothstep(.35, 1., age);
+  float d = ball * 1.1 + (b - .5) * (2.3 + 1.2 * torn) - .3 - .5 * torn;
+  if (d <= 0.) return vec4(0.);
+  float a = smoothstep(0., .95, d) * smoothstep(0., .35, ball);
+  if (a < .03) return vec4(0.); // (hardly there: its light is not worth asking)
+  float to = b - thickness(p + uSunD * .3, seed, age, 0.); // (it thins out toward the sun: its bright side)
+  float l = smoothstep(-.2, .24, to + dot(vec3(p.x, p.y * 1.2, p.z), uSunD) * .16);
+  vec3 c = mix(mix(vec3(.87, .73, .555), vec3(.985, .855, .685), smoothstep(0., .5, l)), vec3(1.13, 1.01, .85), smoothstep(.45, 1., l));
+  return vec4(c * uLit, a);
 }`;
 export const SANDWIND_VERT = /* glsl */ `
-attribute float aSand; varying vec3 vAt; varying float vS;
+attribute vec4 aAt; attribute vec4 aIs; attribute vec4 aGround; // xyz its middle, w its size; seed, age 0..1, how long, how thick; the ground there: its height, its slope (x, z)
+uniform vec3 uWind;
+varying vec2 vQ; varying vec3 vP, vOut; varying vec4 vIs; varying float vOver;
 void main(){
-  vec4 w = modelMatrix * vec4(position, 1.), v = viewMatrix * w; float l = length(v.xyz);
-  vAt = w.xyz; vS = aSand * (1. - smoothstep(38., ${(HALF - 5).toFixed(1)}, distance(w.xz, cameraPosition.xz))) * smoothstep(.6, 3., l);
-  v.xyz *= 1. - min(.45, .03 * l) / max(l, .5); // (a little toward the eye, so the ground it lies on never comes through)
-  gl_Position = projectionMatrix * v;
+  vec3 c = aAt.xyz, V = cameraPosition - c; float far = length(V); V /= max(far, .01);
+  // it faces the eye, and lies along the wind as far as the wind goes across the view
+  vec3 cr = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), w = uWind - V * dot(uWind, V); float across = length(w);
+  w *= dot(w, cr) < 0. ? -1. : 1.; vec3 side = normalize(w + cr * .25), up = normalize(cross(V, side)); up *= up.y < 0. ? -1. : 1.;
+  vec3 p = side * position.x * mix(1.25, aIs.z, across) + up * position.y;
+  vec3 at = c + p * aAt.w; vP = p; vQ = position.xy; vOut = V; vIs = aIs;
+  vOver = (at.y - aGround.x - dot(aGround.yz, at.xz - c.xz)) / min(aAt.w, 2.); // (over the ground under this corner, so it comes to it softly)
+  vIs.w *= smoothstep(3.5, 9., far - aAt.w * .5);
+  gl_Position = vIs.w < .03 ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(at, 1.);
 }`;
 export const SANDWIND_FRAG = /* glsl */ `
-varying vec3 vAt; varying float vS; uniform vec3 uSunC, uHorC;
+varying vec2 vQ; varying vec3 vP, vOut; varying vec4 vIs; varying float vOver;
 ${SANDWIND_GLSL}
 void main(){
-  if (vS < .01) discard;
-  float a = stream(vAt.xz) * vS, low = 1. - abs(normalize(cameraPosition - vAt).y); // (looked along, there is more of it)
-  a = min(a * (.5 + .5 * low * low) * smoothstep(0., .25, uK), .85); if (a < .006) discard;
-  gl_FragColor = vec4(vec3(1.03, .89, .69) * (uSunC * .62 + uHorC * .44), a);
+  if (vOver < 0.) discard;
+  vec4 c = dustAt(vQ, vP, vOut, vIs.x, vIs.y); c.a *= vIs.w * smoothstep(0., .55, vOver);
+  if (c.a < .006) discard;
+  gl_FragColor = c;
 }`;
 export const SANDWIND_SHADERS = { 'sandwind': [SANDWIND_VERT, SANDWIND_FRAG] };
 
-export function createSandWindView(scene) {
-  const pos = new Float32Array(N * N * 3), sand = new Float32Array(N * N), idx = [];
-  for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) { const a = j * N + i; idx.push(a, a + N, a + 1, a + 1, a + N, a + N + 1); }
-  const geo = new THREE.BufferGeometry(), aPos = new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage), aSand = new THREE.BufferAttribute(sand, 1).setUsage(THREE.DynamicDrawUsage);
-  geo.setAttribute('position', aPos); geo.setAttribute('aSand', aSand); geo.setIndex(idx);
-  const U = { uAirNoise: { value: noiseTexture() }, uDir: { value: new THREE.Vector2(1, 0) }, uRun: { value: 0 }, uK: { value: 0 }, uSunC: ATMOS.sunCol, uHorC: ATMOS.skyHor };
+export function createSandWindView(scene, { rnd = Math.random } = {}) {
+  const quad = new THREE.PlaneGeometry(2, 2), geo = new THREE.InstancedBufferGeometry(); geo.index = quad.index; geo.setAttribute('position', quad.attributes.position);
+  const at = new Float32Array(PUFFS * 4), is = new Float32Array(PUFFS * 4), gr = new Float32Array(PUFFS * 4);
+  const attr = (n, a) => { const b = new THREE.InstancedBufferAttribute(a, 4).setUsage(THREE.DynamicDrawUsage); geo.setAttribute(n, b); return b; };
+  const aAt = attr('aAt', at), aIs = attr('aIs', is), aGround = attr('aGround', gr);
+  const U = { uAirNoise: { value: noiseTexture() }, uWind: { value: new THREE.Vector3(1, 0, 0) }, uSunD: ATMOS.sunDir, uLit: { value: new THREE.Color() } };
   const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: U, vertexShader: SANDWIND_VERT, fragmentShader: SANDWIND_FRAG, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide }));
-  mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 4; mesh.name = 'sand-wind'; scene.add(mesh);
-  // the land under it, kept by the corner it belongs to: walking on, only the new edge is looked up
-  const mod = (a) => ((a % N) + N) % N, H = new Float32Array(N * N), S = new Float32Array(N * N), KI = new Int32Array(N * N).fill(1 << 30), KJ = new Int32Array(N * N);
-  let ci = 1 << 30, cj = 0, due = true, k = 0;
-  function lay(x, z) {
-    const i0 = Math.round(x / STEP), j0 = Math.round(z / STEP); if (i0 !== ci || j0 !== cj) { ci = i0; cj = j0; due = true; } if (!due) return;
-    let left = PER; due = false; const h = (N - 1) / 2;
-    for (let b = 0; b < N; b++) for (let a = 0; a < N; a++) {
-      const gi = ci - h + a, gj = cj - h + b, c = mod(gj) * N + mod(gi), v = b * N + a;
-      if (KI[c] !== gi || KJ[c] !== gj) {
-        if (left-- > 0) { const s = sample(gi * STEP, gj * STEP); H[c] = s.h; S[c] = biome(s) === 'desert' && !s.wet ? 1 : 0; KI[c] = gi; KJ[c] = gj; }
-        else { due = true; pos[v * 3] = gi * STEP; pos[v * 3 + 1] = 0; pos[v * 3 + 2] = gj * STEP; sand[v] = 0; continue; }
-      }
-      pos[v * 3] = gi * STEP; pos[v * 3 + 1] = H[c] + 0.08; pos[v * 3 + 2] = gj * STEP; sand[v] = S[c];
-    }
-    aPos.needsUpdate = aSand.needsUpdate = true;
+  mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 6; mesh.name = 'sand-wind'; scene.add(mesh);
+  const dir = new THREE.Vector2(1, 0), list = [];
+  for (let i = 0, n = 0; n < KINDS.length; n++) for (const end = n === KINDS.length - 1 ? PUFFS : i + Math.round(PUFFS * KINDS[n].part); i < end; i++) list.push({ kind: n, life: 0, t: 1e9, k: 0, x: 0, z: 0, g: 0, gx: 0, gz: 0, to: 0, look: 0, slot: rnd(), seed: 0, big: 1, gait: 1, d: 0 });
+  let k = 0, turn = 0;
+
+  /** the ground under it: a little ahead, so it rides over the dunes rather than into them */
+  function feel(p, first) {
+    const v = SPEED * p.gait * 0.25, x = p.x + dir.x * v, z = p.z + dir.y * v, s = sample(x, z), e = 3;
+    p.to = s.h; p.look = 0.22 + rnd() * 0.08; const dx = (sample(x + e, z).h - s.h) / e, dz = (sample(x, z + e).h - s.h) / e;
+    p.sand = biome(s) === 'desert' && !s.wet; if (first) { p.g = p.to; p.gx = dx; p.gz = dz; } p.tx = dx; p.tz = dz;
+  }
+  /** a new one gets up, mostly where you are looking, and so placed that it goes by you in its time */
+  function rise(p, x, z, fx, fz) {
+    const K = KINDS[p.kind]; p.life = K.life[0] + rnd() * (K.life[1] - K.life[0]); p.t = 0; p.seed = rnd(); p.big = 0.7 + rnd() * 0.6; p.gait = 0.8 + rnd() * 0.45;
+    const a = rnd() < 0.62 ? Math.atan2(fx, fz) + (rnd() - 0.5) * 1.9 : rnd() * Math.PI * 2, r = K.near + (K.far - K.near) * rnd() ** 0.85, back = SPEED * p.gait * p.life * 0.5;
+    p.x = x + Math.sin(a) * r - dir.x * back; p.z = z + Math.cos(a) * r - dir.y * back;
+    feel(p, true); p.k = p.sand ? k : 0; if (!p.sand) p.life *= 0.25;
   }
   return {
-    mesh, get k() { return k; }, dir: U.uDir.value,
-    /** each frame: how hard it is to blow (0..1), which way, round (x, z). It turns only when it has died down */
-    update(dt, want, dx, dz, x, z) {
-      const D = U.uDir.value, turned = D.x * dx + D.y * dz < 0.96; if (turned && k < 0.02) D.set(dx, dz).normalize();
+    mesh, list, dir, get k() { return k; },
+    /** each frame: how hard it is to blow (0..1), which way, round (x, z); light: env.light; camera. It turns only when it has died down */
+    update(dt, want, dx, dz, x, z, light = null, camera = null) {
+      const turned = dir.x * dx + dir.y * dz < 0.96; if (turned && k < 0.02) { dir.set(dx, dz).normalize(); U.uWind.value.set(dir.x, 0, dir.y); }
       k += ((turned && k >= 0.02 ? 0 : want) - k) * Math.min(1, dt * (turned ? 2.5 : 0.9)); if (k < 0.004) k = 0;
-      mesh.visible = k > 0.01; if (!mesh.visible) return;
-      U.uK.value = k; U.uRun.value = (U.uRun.value + dt * SPEED * (0.7 + 0.5 * k)) % 200000; lay(x, z);
+      if (!k) { if (mesh.visible) { mesh.visible = false; for (const p of list) p.t = 1e9; } return; }
+      if (light) U.uLit.value.copy(light.amb).multiplyScalar(1.25).add(_c.copy(light.sun).multiplyScalar(1.35)); else U.uLit.value.setRGB(0.9, 0.82, 0.69);
+      let fx = dir.x, fz = dir.y; if (camera) { const e = camera.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1; fx = -e[8] / l; fz = -e[10] / l; }
+      const cam = camera ? camera.position : _v.set(x, 0, z); turn += dt;
+      let n = 0; const wake = 2 + Math.ceil(PUFFS * dt * 0.6); let up = 0;
+      for (const p of list) {
+        p.t += dt;
+        if (p.t >= p.life) { if (up >= wake || k < 0.05 || p.slot > 0.3 + 0.75 * k) { p.d = -1; continue; } up++; const fresh = p.t > 1e8; rise(p, x, z, fx, fz); if (fresh) p.t = p.life * rnd() * 0.5; }
+        const v = SPEED * p.gait * (0.75 + 0.35 * k) * (0.86 + 0.14 * Math.sin(turn * 1.3 + p.seed * 40)); p.x += dir.x * v * dt; p.z += dir.y * v * dt; { const s = Math.sin(turn * 0.8 + p.seed * 60) * 0.9 * dt; p.x -= dir.y * s; p.z += dir.x * s; }
+        if ((p.look -= dt) <= 0) feel(p, false);
+        const e = Math.min(1, dt * 4.5); p.g += (p.to - p.g) * e; p.gx += (p.tx - p.gx) * e; p.gz += (p.tz - p.gz) * e; p.k += ((p.sand ? k : 0) - p.k) * Math.min(1, dt * 1.6);
+        p.d = (p.x - cam.x) ** 2 + (p.z - cam.z) ** 2; n++;
+      }
+      list.sort(byFar); // (the farthest first)
+      for (let i = 0; i < n; i++) {
+        const p = list[i], K = KINDS[p.kind], a = p.t / p.life, s = (K.s0 + (K.s1 - K.s0) * Math.sqrt(a)) * p.big * (0.7 + 0.3 * p.k), j = i * 4;
+        at[j] = p.x; at[j + 1] = p.g + s * (0.35 + K.up * a); at[j + 2] = p.z; at[j + 3] = s;
+        is[j] = p.seed; is[j + 1] = a; is[j + 2] = K.long; is[j + 3] = K.thick * Math.min(1, 0.25 + 0.8 * p.k) * Math.min(1, p.k * 4) * Math.min(1, a * 6) * Math.min(1, (1 - a) * 3.2);
+        gr[j] = p.g; gr[j + 1] = p.gx; gr[j + 2] = p.gz;
+      }
+      geo.instanceCount = n; mesh.visible = n > 0; aAt.needsUpdate = aIs.needsUpdate = aGround.needsUpdate = true;
     },
-    hide() { mesh.visible = false; },
   };
 }
+const _c = new THREE.Color(), _v = new THREE.Vector3(), byFar = (a, b) => b.d - a.d;
