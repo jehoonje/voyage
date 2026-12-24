@@ -104,7 +104,7 @@ export function createWeather(scene, { force = null } = {}) {
   const cur = { ...STATES[state] };
   const out = { name: state, cover: cur.cover, rain: 0, snow: 0, dust: 0, fog: 0, storm: 0, flash: 0, rainbow: 0, wet: 0, snowCover: 0, strike: 0, strikeAz: 0, strikeDist: 3000 };
   let cloudyK = 0, flashT = 0, boltT = 4, rainbowT = force === 'rainbow' ? 1e9 : 0, wasRaining = false, t = 0;
-  const listeners = [];
+  const listeners = [], blown = { k: 0, x: 0.943, z: 0.333 };
 
   function pick() {
     const opts = NEXT[state], total = opts.reduce((a, o) => a + o[1], 0);
@@ -127,6 +127,8 @@ export function createWeather(scene, { force = null } = {}) {
         if (state !== s) { state = s; for (const f of listeners) f(state); }
       } else if (timer > 1e8) timer = 40 + Math.random() * 60;
     },
+    /** the wind over the sand on an ordinary day (sandWind.js): how hard, and which way */
+    blow(k, x, z) { blown.k = k; if (k > 0.01) { blown.x = x; blown.z = z; } else { blown.x = 0.943; blown.z = 0.333; } },
     /** called with the new state name when the weather turns */
     onChange(f) { listeners.push(f); },
     /** bio: biome weights at the player; light: env.light (day / night); alt: how high they stand; sheltered: under a roof of its own (no rain or snow falls in there) */
@@ -148,7 +150,8 @@ export function createWeather(scene, { force = null } = {}) {
       out.storm = cur.storm * (1 - dry * 0.6);
       out.rain = fall * (1 - cold) * (1 - dry);
       out.snow = fall * cold + 0.25 * cold * cloudyK;
-      out.dust = fall * dry;
+      const run = blown.k * dry;
+      out.dust = Math.max(fall * dry, run * 0.2); // (the air only a little hazy with it)
       // a high shoulder blows a little snow even under a fair sky: the air up here is below freezing
       out.snow += Math.max(0, Math.min(1, (alt - 46) / 16)) * 0.22 * (1 - out.rain * 0.6) * (1 - dry);
       out.fog = cur.fog * (1 - dry * 0.7);
@@ -178,8 +181,8 @@ export function createWeather(scene, { force = null } = {}) {
       ru.uCam.value.copy(camera.position); ru.uTime.value = t; su.uCam.value.copy(camera.position); su.uTime.value = t;
       // sand: long low streaks racing sideways; rain: falling straight and fast. Each its own layer, fading as the
       // other comes in (crossing a desert's edge in a storm), and carried by the wind as it changes
-      su.uFall.value.set(0, -1.5, 0); su.uWind.value.set(17, 0, 6);
-      su.uLen.value = 1.6; su.uAmount.value = out.dust;
+      su.uFall.value.set(0, -1.5, 0); su.uWind.value.set(blown.x * 18, 0, blown.z * 18);
+      su.uLen.value = 1.6; su.uAmount.value = Math.max(out.dust, run * 0.5);
       su.uColor.value.setRGB(0.9, 0.66, 0.42).multiplyScalar(mix(1, 0.3, night));
       su.uOpacity.value = 0.5;
       ru.uFall.value.set(0, -24, 0); ru.uWind.value.set(3 + out.storm * 5, 0, 1.5);
@@ -193,8 +196,8 @@ export function createWeather(scene, { force = null } = {}) {
       const fu = flakeMat.uniforms, gu = grainMat.uniforms;
       fu.uCam.value.copy(camera.position); fu.uTime.value = t; gu.uCam.value.copy(camera.position); gu.uTime.value = t;
       // sand blows sideways, low and fast; snow drifts down
-      gu.uFall.value.set(0, -0.8, 0); gu.uWind.value.set(11, 0, 4); gu.uSway.value = 0.6;
-      gu.uSize.value = 70 * Math.min(devicePixelRatio, Q.pixelRatio); gu.uAmount.value = out.dust;
+      gu.uFall.value.set(0, -0.8, 0); gu.uWind.value.set(blown.x * 11.7, 0, blown.z * 11.7); gu.uSway.value = 0.6;
+      gu.uSize.value = 70 * Math.min(devicePixelRatio, Q.pixelRatio); gu.uAmount.value = Math.max(out.dust, run * 0.32);
       gu.uColor.value.setRGB(0.88, 0.64, 0.4).multiplyScalar(mix(1, 0.3, night)); gu.uOpacity.value = 0.45;
       fu.uFall.value.set(0, -1.6, 0); fu.uWind.value.set(0.8 + out.storm * 3, 0, 0.4); fu.uSway.value = 0.5;
       fu.uSize.value = 42 * Math.min(devicePixelRatio, Q.pixelRatio); fu.uAmount.value = out.snow;

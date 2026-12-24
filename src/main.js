@@ -35,6 +35,9 @@ import { createLenses } from './lensView.js';
 import { createMeteors } from './meteorsView.js';
 import { createDustDevils } from './dustDevilsView.js';
 import { devilLift, devilPush } from './dustDevils.js';
+import { sandWindAt } from './sandWind.js';
+import { createSandWindView } from './sandWindView.js';
+import { createTornado } from './tornadoRide.js';
 import { dewAmount, frostOf } from './dew.js';
 import { isShowerNight, nightOf } from './meteors.js';
 import { glowAt } from './glowSea.js';
@@ -80,7 +83,7 @@ import { createAutomaton } from './automaton.js';
 import { createRuins, sitesNear as ruinSites } from './ruins.js';
 import { createLookouts } from './lookouts.js';
 import { createBeacons } from './beacons.js';
-import { createMuseum, museumSite, museumArrival } from './museum.js';
+import { createMuseum, museumSite, museumArrival, museumClear } from './museum.js';
 import { sitesWithin } from './landmarks.js';
 import { createCamp, TENT_COST, SCOPE_COST, CONSTELLATIONS } from './camp.js';
 import { createWork } from './work.js';
@@ -196,6 +199,7 @@ function dazeTick(now) { // the hard landing's soft view: sharpens over the daze
 const draw = (now) => {
   if (side.on) { side.draw(now); return; } // (the other side of a sky lens has a scene of its own: other/side.js)
   clouds.tick(now, weather.last);
+  twister.draw(renderer, camera, scene.fog); // (the tornado's own small picture: tornadoView.js)
   // the light in the air (post.js) goes by the sun, or the moon, as it shines now, and the haze's reach: short in mist
   // (the fog drawn in close), the best part of a kilometre in the clear air the far land is seen through (farland.js)
   const fog = scene.fog, mist = fog ? 1 - Math.min(1, Math.max(0, (fog.far - 60) / 80)) : 0;
@@ -222,6 +226,7 @@ function autoRes(now) {
   const dtm = AUTO_RES.last ? now - AUTO_RES.last : 16.7;
   AUTO_RES.last = now;
   if (side.held) return; // (between two worlds both are in memory: no moment to make the picture's buffers anew)
+  if (twister.on) return; // (nor while a tornado has you: the far ground is being made on the way)
   if (dtm > 1000 || document.hidden) return; // a pause (tab away, a dialog), not slowness
   if (bench && bench.active) return; // (?bench: the resolution held while it measures)
   AUTO_RES.ms += (Math.min(dtm, 100) - AUTO_RES.ms) * 0.08;
@@ -321,6 +326,7 @@ const lenses = createLenses(scene, env); // the sky lenses: a lake hanging in th
 let lensBurnTold = false;
 const meteors = createMeteors(scene, env); // falling stars, and some nights a shower of them (meteors.js)
 let showerTold = -1, glowTold = -1, upTold = -1;
+const sandWind = createSandWindView(scene), sandAir = { k: 0, dx: 1, dz: 0 }; // the wind over the sand on an ordinary day (sandWind.js)
 const devils = createDustDevils(scene); // the desert's dust devils, and the glass whirls a lens's hot spot throws up (dustDevils.js)
 let devilTold = false, lensDevilTold = false, devilBuzz = 0, dewTold = -1;
 const devilWind = { x: 0, z: 0 };
@@ -410,7 +416,7 @@ function friendAsk(r) {
 const frStillAsking = (id) => friends.incoming.some((q) => q.id === id);
 function frShowNext() {
   if (frModal && !frModal.hidden) return;
-  const busy = askBar.busy || !document.getElementById('resetAsk').hidden || (letter && letter.open) || museum.reading || !started;
+  const busy = twister.on || askBar.busy || !document.getElementById('resetAsk').hidden || (letter && letter.open) || museum.reading || !started;
   if (busy) { setTimeout(frShowNext, 1500); return; }
   const r = frWaiting.shift();
   if (!r) return;
@@ -476,6 +482,7 @@ const map = createMap(progress, () => P, {
   getSalts: () => SALTS.filter((sf) => Math.hypot(sf.x - P.x, sf.z - P.z) <= SALT_SHOW), // salt flats within 20 km of you (wonders.js)
   getFalls: () => FALLSES.filter((g) => Math.hypot(g.x - P.x, g.z - P.z) <= SALT_SHOW), // the great falls within 20 km of you (wonders.js)
   getLenses: () => LENSES.filter((L) => Math.hypot(L.x - P.x, L.z - P.z) <= SALT_SHOW), // the sky lenses within 20 km of you (lens.js)
+  getStorms: () => twister.marks(worldDay()), // the great sandstorms standing within 6 km of you, for as long as they stand (tornado.js)
   getBlossom: () => BLOSSOM, // the blossom hills, always marked: the one place it is always spring (blossom.js)
   getBeacons: () => beacons.mapList, // (lit beacons, their links, the land round them: beacons.js)
   getVisits: () => visitsToday,
@@ -1592,7 +1599,7 @@ const TIPS = [
   'Every new kind of terrain you reach gives you a perk.',
 ];
 // in play: a tip now and then at the very top (tips.js)
-const gameTips = createTips({ tt, canShow: () => started && !tour.active && !side.busy && !document.hidden
+const gameTips = createTips({ tt, canShow: () => started && !tour.active && !side.busy && !twister.on && !document.hidden
   && !document.body.classList.contains('map-open') && !document.body.classList.contains('fight') && !document.body.classList.contains('watching')
   && !document.getElementById('toast').classList.contains('on') && document.getElementById('setMenu').hidden });
 setInterval(() => gameTips.update(), 1000);
@@ -2160,7 +2167,8 @@ function sounds(sky, dt) {
   vehicles.lampGlow(Math.max(env.light.night, env.light.dusk * 0.6)); // headlights read strongest in the dark
   sfx.listen(P.x, P.z);
   // the place you are in: forest, beach, a river … by day, night or rain; a cave inside a mine (soundscape.js)
-  soundscape.update(dt, P.x, P.z, { night: env.light.night, sky, inside: !!mines.inside(), whirl: devils.list[0] ? devils.list[0].k * (1 - Math.min(1, devils.list[0].d / (devils.list[0].R * 14))) : 0 });
+  soundscape.update(dt, P.x, P.z, { night: env.light.night, sky, inside: !!mines.inside(), whirl: Math.max(twister.loud * 1.8, devils.list[0] ? devils.list[0].k * (1 - Math.min(1, devils.list[0].d / (devils.list[0].R * 14))) : 0) });
+  { const k = twister.loud; if (k > 0.004) { sfx.loop('amb:falls-far', k); sfx.loop('wind', k * 0.8, 0.55); } else if (sandWind.k > 0.03) sfx.loop('wind', sandWind.k * 0.3, 0.7); } // (heard long before it is near: a far-off fall of water, a low howl)
   const v = vehicles.vehicle;
   if (vehicles.riding && v) { // a small engine, revving with speed (the scooter's runs higher, the hover's hums)
     const k = Math.min(1, Math.abs(v.spd) / 11);
@@ -2627,6 +2635,13 @@ function hardLanding(h) {
   dazeAt = performance.now();
 }
 
+/** taken (by a sky lens, by a tornado): every menu, window and held thing put away */
+function putAllAway() {
+  setMenu(false); setEmoteMenu(false); setTravelMenu(false); setHomeMenu(false); vehicles.closeMenu(); wheel.close(); inventory.close(); crafting.close?.(); travelDlg.hidden = true;
+  if (map.open) map.toggle(); if (fishing.active) fishing.cancel(); if (homes.placing) homes.cancelPlacing(); if (compassView.open) compassView.close?.();
+  emotes.stop(); grapple.reset(); falls.reset(); grClip = null; wingFall = false; input.reset(); hero.lantern(false);
+}
+
 /* ---------- the other side of a sky lens (다른 세계: src/other/) ----------
    Call out three times before a lens and it takes you in; what is over there is a scene of its own, stepped by
    side.step while everything here stands still. This is what it needs of the game. */
@@ -2638,12 +2653,7 @@ const side = createOtherSide({
   fx, floor: (x, z) => world.groundAt(x, z) ?? sample(x, z).h,
   away: () => indoorsNow() || !!mines.inside() || museum.inside || underwater.under || tour.active,
   placeHome: (x, z, face) => placeAt(x, z, face),
-  /** taken: every menu, window and held thing put away */
-  putAway() {
-    setMenu(false); setEmoteMenu(false); setTravelMenu(false); setHomeMenu(false); vehicles.closeMenu(); wheel.close(); inventory.close(); crafting.close?.(); travelDlg.hidden = true;
-    if (map.open) map.toggle(); if (fishing.active) fishing.cancel(); if (homes.placing) homes.cancelPlacing(); if (compassView.open) compassView.close?.();
-    emotes.stop(); grapple.reset(); falls.reset(); grClip = null; wingFall = false; input.reset(); hero.lantern(false);
-  },
+  putAway: () => putAllAway(), // (taken)
   onEnter() { ctxBtn.hidden = true; ctxAlt.hidden = true; ctxMode = ''; ctxBtn.dataset.mode = ''; hookBtn.hidden = true; for (const c of ['aboard', 'busy', 'fight', 'observing', 'hook-on', 'in-room']) document.body.classList.remove(c); },
   onHome() { hubTick(true); wdb.nearby(P.x, P.z, true).then(loadNearby); refreshContext(); saveAll(); },
   /** your own pace and jump: the level's, and what you have eaten */
@@ -2664,6 +2674,76 @@ const side = createOtherSide({
   chips() { const bh = buffChips(progress).map((t) => `<span>${t}</span>`).join(''); if (bh !== buffsEl.dataset.was) { buffsEl.dataset.was = bh; buffsEl.innerHTML = bh; } },
 });
 document.getElementById('callBtn').addEventListener('click', () => { wheel.close(); emote('call'); });
+
+/* ---------- the tornado (토네이도: tornado.js, tornadoView.js, tornadoRide.js) ----------
+   A great one stands over a big desert now and then. It takes whoever comes too near: a loop of its own runs then
+   (tornadoStep), everything else here stands still, and one comes down five kilometres and more away. */
+const twister = createTornado({
+  scene, P, camera, cam, hero, fx, sfx, buzz, tt, toast: (k, t, x) => progress.toast(k, t, x), taken: (x, z) => museumClear(x, z) || campsNear(x, z, 40).length > 0,
+  floor: (x, z) => world.groundAt(x, z) ?? sample(x, z).h, solids: (x, z) => world.solidsNear(x, z, []), warm: (v) => v.warm(renderer, camera, post.target),
+  force: DEBUG.has('tornado') ? Math.max(130, parseFloat(DEBUG.get('tornado')) || (DEBUG.has('ending') ? 620 : 900)) : null, ending: DEBUG.has('ending'), // (testing aid: ?tornado or ?tornado=<m>: one of your own, that far before you, coming to you; with &ending: standing there and dying away, over and over)
+  begin() {
+    if (vehicles.riding) vehicles.dismount(); if (glider.active) glider.reset(); if (hunting.scoped) hunting.leaveScope(); if (work.busy) work.cancel('Stopped by hand');
+    if (actions.sitting) { stopRoast(); actions.leave(); } if (lookouts.holding) lookouts.stop(); if (seasons.party && seasons.party.seated) seasons.party.stand();
+    putAllAway(); driverView.check(); grass.part(0); P.riding = false; P.dive = false; P.surf = 0; P.grip = null; P.hooked = false;
+    for (const el of [ctxBtn, ctxAlt, hookBtn]) el.hidden = true;
+    for (const c of ['aboard', 'busy', 'fight', 'observing', 'hook-on']) document.body.classList.remove(c);
+  },
+  end({ from, to }) {
+    input.reset(); falls.reset(); grClip = null; wingFall = false; world.update(P.x, P.z); updateBio(0, P.x, P.z, true); hubTick(true); wdb.nearby(P.x, P.z, true).then(loadNearby); refreshContext(); saveAll();
+    const km = (Math.hypot(to.x - from.x, to.z - from.z) / 1000).toFixed(1);
+    setTimeout(() => progress.toast('Sandstorm', tt('The sandstorm carried you {km} km', { km }), tt('Look round: this is where it let go')), 900);
+  },
+});
+/** may it take you now? Not out of a room, a mine, the sea, a boat, or in the middle of something with a screen of its own */
+const canBeTaken = () => !side.busy && !indoorsNow() && !mines.inside() && !museum.inside && !underwater.under && !P.dive && !P.swim && !tour.active && !decor.on && !decorFade && !raft.aboard && !raft.busy
+  && !camp.observing && !camp.building && !camp.busy && !homes.busy && !homes.holding && !iglooGame.active && !coffee.active && !drinking.on && !hunting.down && !echoes.reading && !treasures.busy && !feedback.active
+  && !bottles.busy && !bottles.writing && !hero.edging && !dive.fainting && !driverView.locked && !(actions.busy && !actions.sitting) && !props.busy && !mines.busy && !ruins.busy && !map.open;
+/** nothing answers a finger or a key while it has you (the letting go of one still gets through) */
+for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'wheel', 'keydown', 'click', 'dblclick']) {
+  addEventListener(ev, (e) => { if (!twister.on || (e.target && e.target.closest && e.target.closest('.ask, #errBox'))) return; e.stopImmediatePropagation(); if (e.cancelable) e.preventDefault(); }, { capture: true, passive: false });
+}
+/** a frame of being carried off: you, the eye, and what is seen on the way (nothing else of the world moves on meanwhile) */
+function tornadoStep(dt, now) {
+  twister.step(dt); if (!twister.on) return; // (down again: the usual loop goes on from the next frame)
+  twister.aim(dt, (x, z) => Math.max(0, sample(x, z).h));
+  hero.animate(dt, P, 0, twister.pose);
+  const land = twister.mode === 'land', F = twister.focus, high = P.y - Math.max(0, sample(P.x, P.z).h);
+  if (land) forestry.occlude(dt, P.x, P.y + 1.3, P.z, camera.position.x, camera.position.y, camera.position.z);
+  world.update(F.x, F.z); world.pump(2); world.cull(camera, F.x, F.z, env.shadowBox);
+  windTime.value = now / 1000; rimLight.value = 0.06 + 0.3 * env.light.day; updateLamp(dt);
+  grass.update(F.x, F.z);
+  updateBio(dt, P.x, P.z);
+  wonders.update(dt, now, F.x, F.z, worldTime(), weather.last, env.light);
+  seasons.update(dt, F.x, sample(F.x, F.z).h, F.z); flora.update(dt, F.x, F.z, now * 0.001); oases.update(dt, F.x, F.z); arches.update(dt, F.x, F.z); blossomView.update(dt, F.x, F.z, now * 0.001); swampWater.update(dt, F.x, F.z, now * 0.001);
+  windOverSand(dt, high > 60);
+  const sky = weather.last = weather.update(dt, camera, bio, env.light, Math.min(P.y, 45), high > 90); // (up there no sand and no rain blows past)
+  env.follow(worldTime()); twister.update(dt, worldDay(), env.light); dusty(sky);
+  env.update(dt, now, P.x, P.z, P.y, camera, bio, sky);
+  env.water.visible = high < 240; // (the near sea is a sheet a few hundred metres wide: from high up its edge would show; the far land has its own)
+  lenses.update(dt, now, camera, P.x, P.y, P.z); post.setGlare(0); post.setHeat(0); devils.update(dt, 0, P.x, P.z, camera, 0);
+  lightning.update(sky, now / 1000, false);
+  ocean.update(dt, now, camera, sky); ocean.tick(dt, env.light);
+  AIR.uAirHalo.value.w = 1; farland.setOn(true); farland.update(P.x, P.z, env.light, twister.moved && !land ? 5 : 2);
+  grass.setLight(env.light.amb, env.light.sun, null);
+  updateDayNight(dt); fires.update(dt, now); fx.update(dt, camera.position); sounds(sky, dt); placeMyEmoji(dt);
+  modelWarmer.tick(dt); lastFrameAt = performance.now();
+  net.update(dt, netState = { ...twister.seen(), face: P.face, speed: 0, swim: false, grounded: P.grounded, sitting: false, fishing: false, md: '' });
+  draw(now);
+}
+/** the wind over the sand (sandWind.js), here and now: on the ground, in the air (weather.js) and in the ear. A great
+ *  storm that dies blows its last sand over you too. (?sandwind: blowing all the while) */
+function windOverSand(dt, away) {
+  if (bio.desert < 0.05 && !sandWind.k) { weather.blow(0, 1, 0); return; }
+  const w = sandWindAt(P.x, P.z, worldDay() * 960, sandAir), last = twister.last, wet = weather.last ? weather.last.dust : 0;
+  if (DEBUG.has('sandwind') && w.k < 0.8) { w.k = 0.86 + 0.14 * Math.sin(performance.now() * 0.0007); w.dx = 0.8; w.dz = 0.6; }
+  if (last > w.k && twister.near) { w.k = last; w.dx = twister.near.lean.x; w.dz = twister.near.lean.z; }
+  if (wet > 0.25 && wet > w.k) { w.k = Math.min(1, wet); w.dx = 0.943; w.dz = 0.333; } // (and the desert's own bad weather runs over the ground as well)
+  sandWind.update(dt, away ? 0 : w.k * Math.min(1, bio.desert * 1.6), w.dx, w.dz, P.x, P.z);
+  weather.blow(sandWind.k, sandWind.dir.x, sandWind.dir.y);
+}
+/** the air about it: hazy with sand, the sky gone pale and warm */
+function dusty(sky) { const g = twister.gloom; if (g > 0.01) sky.dust = Math.max(sky.dust, 0.16 * g); }
 
 let stepFails = 0;
 // ?fps=30: draw at most this many frames a second (a test: does a phone that slows down after a few minutes hold
@@ -2693,6 +2773,7 @@ function stepInner(now) {
   side.tick(dt); // a sky lens called to: it answers, and takes you (other/)
   if (side.on) { side.step(dt, now); lastFrameAt = performance.now(); return; }
   if (side.covered) { farland.update(P.x, P.z, env.light, 12); lastFrameAt = performance.now(); return; } // (nothing of home shows through the light: its time goes to getting the other side ready)
+  if (twister.on) { try { tornadoStep(dt, now); } catch (e) { twister.abort(); env.water.visible = true; throw e; } if (!twister.on) env.water.visible = true; return; } // (carried off: on the ground again whatever happens)
   const taken = side.passage.on;
 
   // movement relative to camera
@@ -2961,8 +3042,10 @@ function stepInner(now) {
   swampWater.update(dt, P.x, P.z, now * 0.001);
   { const far = 3600; if (Math.abs(camera.far - far) > 4) { camera.far = far; camera.updateProjectionMatrix(); } } // (a great view: seen far off)
   if (!wonders.vista && cam.dist > DIST_MAX) cam.dist = Math.max(DIST_MAX, cam.dist - dt * 12); // (leaving it: back in)
+  windOverSand(dt, indoors || underwater.under || !!mines.inside());
   const sky = weather.last = weather.update(dt, camera, bio, env.light, standY, indoors);
   env.follow(worldTime()); // one shared clock for every player
+  dusty(sky);
   const lensLit = side.answer();
   if (lensLit.k > 0.01) sky.flash = Math.max(sky.flash || 0, lensLit.k * 0.3); // (its flash falls on the land as lightning does)
   env.update(dt, now, P.x, P.z, P.y, camera, bio, sky);
@@ -2985,6 +3068,9 @@ function stepInner(now) {
     const onGround = P.grounded && !P.swim && !raft.aboard && !vehicles.riding && !glider.active && !indoorsNow();
     devilPush(onGround ? devils.list : [], P.x, P.z, devilWind);
     devilWind.x *= 0.35; devilWind.z *= 0.35; // (a person leans into it: only a part of the wind moves you)
+    // and the great tornado, if one stands here: its wind draws you in, and nearer than that it has you
+    twister.update(dt, worldDay(), env.light, { can: canBeTaken(), afoot: onGround, hidden: indoorsNow() || !!mines.inside() || museum.inside || underwater.under });
+    devilWind.x += twister.wind.x; devilWind.z += twister.wind.z;
     P.wind = devilWind.x || devilWind.z ? devilWind : null;
     const near = devils.list[0];
     if (near && near.k > 0.5 && !indoorsNow()) {
@@ -3323,6 +3409,7 @@ contBtn.addEventListener('click', async () => {
 function saveAll() {
   if (!started) return;
   if (side.on) { progress.setOther(side.where()); progress.save(side.base.x, side.base.z); return; } // (at home you are at the lens you went in by)
+  if (twister.on && twister.to) { progress.save(twister.to.x, twister.to.z); return; } // (carried off by a tornado: if the game stops on the way, you go on from where you would have come down)
   progress.save(P.x, P.z);
 }
 setInterval(saveAll, 5000);
