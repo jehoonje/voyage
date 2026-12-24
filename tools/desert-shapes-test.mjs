@@ -90,5 +90,9 @@ const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
   for (let i = 0; i < C.count; i++) sum += C.getX(i) + C.getY(i) + C.getZ(i);
   ok(`desert varnish on the rock towers too (their mean shade ${(sum / C.count).toFixed(3)}, was 1.262), colour only`, sum / C.count < 1.245 && sum / C.count > 1.1);
 }
+{ // the far arches (past ARCH_NEAR) draw nothing into the sun's shadow map: its box (sky.js) ends ~340 m off, so they never could reach it
+  const sky = src('sky.js'), back = +sky.match(/const SUN_BACK = (\d+)/)[1], ext = 55;
+  ok(`far arches throw no shadow they could never show (the shadow box reaches ${Math.round(Math.hypot(back + 40, ext))} m at most, they stand past 350 m)`, src('archView.js').includes('mesh.castShadow = k % 2 === 0;') && Math.hypot(back + 40, ext) < 350);
+}
 console.log(fail ? `\n${fail} FAILED` : '\nall desert-shape tests passed');
 process.exit(fail ? 1 : 0);

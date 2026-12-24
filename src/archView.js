@@ -25,7 +25,7 @@ export function createArches(scene) {
       const mesh = new THREE.InstancedMesh(g, STONE_MAT, MAX);
       mesh.name = 'arches';
       mesh.count = 0;
-      mesh.castShadow = true;
+      mesh.castShadow = k % 2 === 0; // (the far ones, past ARCH_NEAR, cannot throw a shadow into the sun's shadow box round you even with the sun at its lowest: none drawn into it)
       mesh.receiveShadow = true;
       mesh.frustumCulled = false; // (spread far apart: each instance is checked below instead)
       scene.add(mesh);
