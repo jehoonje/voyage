@@ -214,6 +214,7 @@ export function sample(x, z) {
     t, // temperature
     m, // moisture
     riv: W.riv,
+    rw, // 0..1 how much of a river's bed this is (its banks the low end): for the banks' colour
     x, z, // where it was taken (season regions look it up)
     lift: W.lift, // how much higher the land stands here than it would (the falls' tableland): biome() goes by the ground under it
     salt: W.salt, // 0..1 the salt flat's white crust
@@ -333,7 +334,7 @@ export const BIOME_NAME = {
 
 const C = {
   beach: [0.91, 0.83, 0.6], desert: [0.89, 0.71, 0.44], erg: [0.9, 0.6, 0.33], interdune: [0.82, 0.69, 0.5], duneCrest: [0.95, 0.75, 0.48], slipFace: [0.88, 0.52, 0.27], meadow: [0.47, 0.6, 0.33], dryMeadow: [0.66, 0.6, 0.36],
-  forest: [0.29, 0.45, 0.23], jungle: [0.2, 0.4, 0.18], mountain: [0.5, 0.46, 0.42], rockCool: [0.41, 0.42, 0.44], rockWarm: [0.58, 0.48, 0.37], alpine: [0.42, 0.48, 0.3],
+  forest: [0.29, 0.45, 0.23], jungle: [0.2, 0.4, 0.18], mountain: [0.5, 0.46, 0.42], gravel: [0.55, 0.52, 0.46], silt: [0.36, 0.32, 0.26], rockCool: [0.41, 0.42, 0.44], rockWarm: [0.58, 0.48, 0.37], alpine: [0.42, 0.48, 0.3],
   snow: [0.95, 0.96, 0.98], deep: [0.3, 0.34, 0.3], mesa: [0.78, 0.45, 0.3], mesaCream: [0.88, 0.7, 0.5], mesaDeep: [0.6, 0.27, 0.17],
   fallMeadow: [0.68, 0.54, 0.29], fallFloor: [0.56, 0.38, 0.2], // autumn: straw-gold grass, a floor of fallen leaves
   leafFloor: [0.62, 0.26, 0.1], path: [0.5, 0.39, 0.27], // a walk's packed-earth path
@@ -363,6 +364,8 @@ export function groundColor(s, x, z, o) {
   const bl = s.bloom ? s.bloom * sstep(0.5, 2.2, sh) * (1 - sstep(28, 40, sh)) : 0;
   const open = (1 - f) * (1 - d) * (1 - w) * (1 - bl) * (1 - sstep(24, 34, sh)), dry = open > 0.02 ? meadowDry(x, z) * open * 0.42 : 0;
   let fd = null, ft = 0, pet = 0, ap = 0, sv = 0, sw = 0;
+  const rb = (s.rw > 0 ? sstep(0, 0.3, s.rw) : 0) * (1 - d * 0.8) * (1 - (s.bloom || 0)) * (1 - Math.max(s.swamp || 0, s.marsh || 0));
+  const rsand = rb > 0.01 ? sstep(0.45, 0.7, vnoise(x * 0.03 + 21, z * 0.03 - 8) * 0.5 + 0.5) : 0; // (sandy bars here and there)
   const mtn = sstep(30, 40, sh) * (1 - d) * (1 - (s.bloom || 0));
   let mt1 = 0, mt2 = 0, mt3 = 0;
   if (mtn > 0.01) {
@@ -407,7 +410,11 @@ export function groundColor(s, x, z, o) {
     if (snowy) g = mix(g, C.snow[k], snowy);
     if (s.salt) g = mix(g, C.salt[k], s.salt); // the salt flat's white crust
     if (s.bed) g = mix(g, C.bed[k], s.bed); // the clay a lake left when it fell into the sky (lens.js)
-    g = mix(C.beach[k], g, sstep(1.4, 3, sh));
+    if (rb > 0.01) { // a river's banks are no sea beach: grey-brown gravel bars and pebbles, sandy in patches, and dark wet silt at the water
+      const bank = mix(mix(C.gravel[k], C.beach[k], rsand * 0.6), C.silt[k], (1 - sstep(0.12, 0.55, sh)) * 0.85);
+      g = mix(g, mix(g, bank, 1 - sstep(1.4, 3, sh)), rb); // (only the low ground that would have been beach)
+    }
+    g = mix(C.beach[k], g, sstep(1.4, 3, sh) + (1 - sstep(1.4, 3, sh)) * rb); // (the sea's beaches as they were)
     if (s.marsh) g = mix(g, mix(C.mud[k], C.swamp[k], sstep(0.05, 0.5, s.h)), Math.max(s.swamp, s.marsh * (1 - sstep(2.2, 3.2, sh)))); // a swamp: moss, mud at the water (no sand)
     if (fd) {
       let sp = mix(C.spring[k], C.spring2[k], sv);
