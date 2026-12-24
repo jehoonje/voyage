@@ -893,7 +893,17 @@ export function buildModels() {
       return smax(d, -0.2 - y, 0.1);
     };
     const g = sculpted(head, [-2.8, -0.4, -2.6], [2.8, 6.6, 3.1], 0.15);
-    M.stonehead = paint(faceted([g.rotateZ(0.12).rotateX(-0.08)], { jitter: 0.03 }), (t, ny, x, y, z) => sandstone(x, y * 1.4, z, ny).map((v) => v * 0.95));
+    M.stonehead = paint(faceted([g.rotateZ(0.12).rotateX(-0.08)], { jitter: 0.03 }), (t, ny, x, y, z) => {
+      // a carved head left to the desert for ages (colour only): dark desert varnish run down its cheeks from the brow,
+      // its foot scoured pale by the blowing sand, and sand lying drifted in what faces the sky (brow, eye sockets, top)
+      const [r, g, b] = sandstone(x, y * 1.4, z, ny).map((v) => v * 0.95);
+      const run = (1 - sstep(0.35, 0.8, Math.abs(ny))) * sstep(0.56, 0.7, vnoise(Math.atan2(z, x) * 7 + 3, y * 0.25)) * sstep(0.25, 0.55, t), dk = 1 - 0.32 * run;
+      const scour = (1 - sstep(0.08, 0.3, t)) * 0.35, drift = sstep(0.55, 0.85, ny) * sstep(0.45, 0.6, vnoise(x * 1.5 + 4, z * 1.5 - 2) * 0.5 + 0.5 + 0.1) * 0.7;
+      let R = r * dk, G = g * dk, B = b * dk;
+      R += (0.86 - R) * scour; G += (0.68 - G) * scour; B += (0.5 - B) * scour;
+      R += (0.9 - R) * drift; G += (0.7 - G) * drift; B += (0.45 - B) * drift; // (the dunes' own sand)
+      return [R, G, B];
+    });
   }
 
   return M;
