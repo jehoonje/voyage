@@ -63,6 +63,7 @@ import { TREASURES } from './treasureList.js';
 import { PAGES } from './saga.js';
 import { compileFor, createModelWarmer, createLightWarmer } from './warm.js';
 import { createPerfHud } from './perfHud.js';
+import { createAutoRes } from './autoRes.js';
 import { createBench, isPreview } from './bench.js';
 import { createWeather } from './weather.js';
 import { createAmbience } from './ambience.js';
@@ -201,28 +202,16 @@ const draw = (now) => {
 const modelWarmer = createModelWarmer({ renderer, scene, camera, models, target: () => post.target });
 // and for one light more, so the lantern coming on in a mine (or a house's lamp) finds its shaders built
 const lightWarmer = createLightWarmer({ renderer, scene, camera, target: () => post.target });
-/* automatic resolution: when frames run slow (a phone working hard), the scene is drawn at a little less than the
-   screen's resolution and scaled up, step by step down to 65%; when there is room again it climbs back to full.
-   A step at most every 1.5 s (down) or 4 s (up), so it never flickers between sizes. */
 // frames a second at most: ?fps=N (a test), or Settings › Graphics › "Cooler phone (30 fps)" (kept on this device).
 // 0 = as many as the screen shows. At 30 every other frame of a 60 Hz screen is drawn, so they stay evenly spaced.
 const FPS_ASKED = Math.max(0, Math.min(60, parseInt(new URLSearchParams(location.search).get('fps'), 10) || 0));
 let coolOn = false; try { coolOn = localStorage.getItem('echo-cool') === '1'; } catch { /* not kept */ }
 let fpsCap = FPS_ASKED || (coolOn ? 30 : 0);
-const AUTO_RES = { k: 1, ms: 16.7, last: 0, t: 0, slow: 0, quick: 0 };
-function autoRes(now) {
-  const dtm = AUTO_RES.last ? now - AUTO_RES.last : 16.7;
-  AUTO_RES.last = now;
-  if (dtm > 1000 || document.hidden) return; // a pause (tab away, a dialog), not slowness
-  if (bench && bench.active) return; // (?bench: the resolution held while it measures)
-  AUTO_RES.ms += (Math.min(dtm, 100) - AUTO_RES.ms) * 0.08;
-  const s = dtm / 1000;
-  const aim = fpsCap ? 1000 / fpsCap : 16.7; // (at 30 frames a second a 33 ms frame is on time, not slow)
-  AUTO_RES.slow = AUTO_RES.ms > aim * 1.44 ? AUTO_RES.slow + s : 0;
-  AUTO_RES.quick = AUTO_RES.ms < aim * 1.11 ? AUTO_RES.quick + s : 0;
-  if (AUTO_RES.slow > 1.5 && AUTO_RES.k > 0.65) { AUTO_RES.k = Math.max(0.65, AUTO_RES.k - 0.1); AUTO_RES.slow = 0; post.setScale(AUTO_RES.k); }
-  else if (AUTO_RES.quick > 4 && AUTO_RES.k < 1) { AUTO_RES.k = Math.min(1, AUTO_RES.k + 0.1); AUTO_RES.quick = 0; post.setScale(AUTO_RES.k); }
-}
+// automatic resolution (autoRes.js): smaller when frames run slow, back to full when there is room, and a phone's own
+// 30 fps hold recognised as on time
+const RES = createAutoRes({ setScale: (k) => post.setScale(k), cap: () => fpsCap });
+const AUTO_RES = RES.st;
+const autoRes = (now) => RES.tick(now, document.hidden || !!(bench && bench.active));
 
 const env = createEnvironment(scene);
 // the sea: its waves and spray (ocean.js), and how it all looks from under it (underwater.js)
@@ -2259,7 +2248,7 @@ const SOCIAL = new Set(['friends', 'me']);
     cool.checked = coolOn;
     cool.addEventListener('change', () => {
       coolOn = cool.checked; fpsCap = FPS_ASKED || (coolOn ? 30 : 0);
-      AUTO_RES.ms = fpsCap ? 1000 / fpsCap : 16.7; AUTO_RES.slow = AUTO_RES.quick = 0; // (the new pace is not slowness)
+      RES.repace(); // (the new pace is not slowness)
       try { localStorage.setItem('echo-cool', coolOn ? '1' : ''); } catch { /* not kept */ }
     });
   }
