@@ -749,7 +749,7 @@ export function buildModels() {
   }
 
   // desert: banded red boulder, a hoodoo (thin column under a cap stone), bones, and a buried stone head
-  M.redrock = paint(faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.08, seed: 11, broken: true }), (t, ny, x, y, z) => sandstone(x, y * 2.2, z, ny));
+  M.redrock = paint(faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.08, seed: 11, broken: true }), (t, ny, x, y, z) => { const [r, g, b] = sandstone(x, y * 1.3, z, ny), k = 0.6; return [r * k + 0.7 * (1 - k), g * k + 0.4 * (1 - k), b * k + 0.27 * (1 - k)]; }); // (beds softer than they were: a boulder is one stone, not a stack of stripes)
   seed(12);
   {
     // a rock stack: blocks of layered sandstone weathered apart along their beds, each a little off the one below, the
