@@ -39,6 +39,7 @@ const NEAR = 1;
 const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const LOD_ON = typeof location === 'undefined' || !/[?&]lod=0\b/.test(location.search || '');
 const LOD_FAR = TOUCH ? 40 : 70;
+const LEAF_HUE = new Set(['pine', 'broad', 'jungle', 'birch', 'willow', 'bush', 'fern', 'bigleaf']); // (leaves that vary in hue tree to tree)
 const STONE_VARY = new Set(['rock', 'redrock', 'snowrock', 'crag', 'stonehead', 'log', 'snowlog', 'driftwood', 'snag', 'bones', 'cactus']); // (no cost: a colour per instance; the deadwood and bones too)
 // on a phone, the woods' small things cost a draw each in every chunk (jehoon picked lighter on phones only, Dec 24):
 // the lying wood throws no shadow (a few centimetres of shade under a trunk), and mushrooms show only within some 12 m
@@ -323,7 +324,10 @@ export class ChunkManager {
           im.setMatrixAt(q, dummy.matrix);
           if (tint) {
             const b = TINT[tint], v = 0.82 + rr * 0.36;
-            col.setRGB(b[0] * v, b[1] * (0.9 + rr * 0.2), b[2] * v);
+            // and each tree a green of its own, as a real wood is: some a warmer yellow-green, some a cooler blue-green
+            // (an instance colour it already had: nothing more drawn; the dry scrub and the palms keep theirs)
+            const hue = LEAF_HUE.has(tint) ? ((rr * 13.37) % 1) - 0.5 : 0;
+            col.setRGB(b[0] * v * (1 + 0.16 * hue), b[1] * (0.9 + rr * 0.2), b[2] * v * (1 - 0.22 * hue));
             im.setColorAt(q, col);
           }
           else if (STONE_VARY.has(t)) { // each stone a shade of its own: lighter or darker, a touch warmer or cooler
