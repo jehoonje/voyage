@@ -24,7 +24,7 @@ export const DAY_SECS = 960; // real seconds per shared day (sky.js DAY_LENGTH)
 export const GRID = 3000; // m: the world in squares this big, at most one tornado in each at a time
 export const SLOT = DAY_SECS / 4; // s: morning (from sunrise) and afternoon each have their chance; none by night
 export const CHANCE = 0.65; // of one, in a square with desert enough, each morning and each afternoon
-export const GROW = 24, ROPE = 26; // s: winding itself up; thinning away
+export const GROW = 24, ROPE = 36; // s: winding itself up; thinning away
 export const SEE = 3300; // m: from how far it is seen (the camera sees 3.6 km)
 
 /* ---------- its shape: the view's shader has the same numbers (SHAPE_GLSL) ---------- */
@@ -85,15 +85,16 @@ function* anchorWork(i, j) {
 export const anchorKnown = (i, j) => anchors.has(i + ',' + j);
 /** looks over the squares about you, nearest first, ms a frame at the most: tick(x, z, ms) → true once all are known */
 export function createScout(reach = SEE + 400) {
-  let job = null;
+  let job = null, rest = 0;
   return {
     tick(x, z, ms = 0.5) {
+      if (rest > 0) { rest--; return true; }
       const t0 = performance.now();
       do {
         if (!job) {
           const n = Math.ceil(reach / GRID), ci = Math.floor(x / GRID), cj = Math.floor(z / GRID); let bd = Infinity, at = null;
           for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) { const d = Math.hypot((i + 0.5) * GRID - x, (j + 0.5) * GRID - z); if (d < bd && !anchorKnown(i, j)) { bd = d; at = [i, j]; } }
-          if (!at) return true; job = anchorWork(at[0], at[1]);
+          if (!at) { rest = 45; return true; } job = anchorWork(at[0], at[1]);
         }
         if (job.next().done) job = null;
       } while (performance.now() - t0 < ms);
@@ -111,7 +112,7 @@ export function tornadoOf(i, j, k) {
   const q = (a) => hash2(i * 19 + k * 5 + a, j * 23 - k * 11 - a), way = q(1) * Math.PI * 2;
   return {
     id: `t${i}:${j}:${k}`, ax: A.x, az: A.z, room: A.room,
-    birth: k * SLOT + 4 + q(2) * 26, life: 165 + q(3) * 40, // (gone before the slot is over)
+    birth: k * SLOT + 4 + q(2) * 20, life: 175 + q(3) * 40, // (gone before the slot is over)
     turn: q(4) < 0.5 ? -1 : 1, lean: { x: Math.sin(way), z: Math.cos(way) }, ph: q(5) * 6.283, p1: q(6) * 6.283, p2: q(7) * 6.283,
   };
 }
@@ -147,6 +148,8 @@ export function tornadoesNear(x, z, day, reach = SEE + 400, known = false, out =
 export function calledTornado(x, z, dx, dz, secs, far = 900, pace = Math.max(6, far / 65)) {
   return { id: 'called', ax: x + dx * far, az: z + dz * far, room: 0, birth: secs, life: 1e9, grow: 1, ahead: 2, turn: 1, lean: { x: dz, z: -dx }, ph: 1.7, p1: 0, p2: 0, toward: { x: -dx, z: -dz }, pace, reach: far };
 }
+/** one that only stands there `far` m off and, after `stay` seconds, dies away (?tornado&ending: its end without the wait) */
+export function dyingTornado(x, z, dx, dz, secs, far = 620, stay = 7) { return { ...calledTornado(x, z, dx, dz, secs, far, 0), id: 'dying' + Math.floor(secs), life: stay + ROPE }; }
 /** the height of the ground it stands on: the land about its foot, evened out */
 export function groundUnder(x, z) { let s = sample(x, z).h * 2; for (let k = 0; k < 6; k++) s += Math.max(0, sample(x + Math.cos(k * 1.047) * 45, z + Math.sin(k * 1.047) * 45).h); return s / 8; }
 

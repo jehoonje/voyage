@@ -10,11 +10,12 @@
 import * as THREE from 'three';
 import { sample } from './world.js';
 import { sstep, mix } from './noise.js';
-import { DAY_SECS, H, VEIL, SEE, DROP_T, WHIRL_T, tornadoesNear, createScout, tornadoAt, calledTornado, groundUnder, pullAt, caught, landingFor, clearOf, createRide } from './tornado.js';
+import { DAY_SECS, H, VEIL, SEE, DROP_T, WHIRL_T, tornadoesNear, createScout, tornadoAt, calledTornado, dyingTornado, groundUnder, pullAt, caught, landingFor, clearOf, createRide } from './tornado.js';
 import { createTornadoView } from './tornadoView.js';
 import { createLanding } from './other/gate.js';
 import { TUCK } from './other/passage.js';
 
+export const MARKS = 6000; // m: the map shows the ones this near
 export const GRACE = 75; // s: after it has dropped you, no tornado takes you again so soon
 const EYE = 8.5, PITCH = 0.3; // the usual camera, where this one hands over to it (main.js placeAt)
 
@@ -40,8 +41,8 @@ function roar(sfx, whirl, fly) {
  * solids(x, z) → what stands there (once its ground is made); taken(x, z): ground kept for something; warm(view): builds its shaders (a promise); begin(): put everything away; end({ x, z }): on the ground again;
  * force: a number of metres (?tornado): one of your own, that far off, coming to you
  */
-export function createTornado({ scene, P, camera, cam, hero, fx, sfx, buzz, tt, toast, floor, solids, taken = null, warm = null, begin, end, force = null, rnd = Math.random }) {
-  const view = createTornadoView(scene), scout = createScout(), body = document.body, list = [];
+export function createTornado({ scene, P, camera, cam, hero, fx, sfx, buzz, tt, toast, floor, solids, taken = null, warm = null, begin, end, force = null, ending = false, rnd = Math.random }) {
+  const view = createTornadoView(scene), scout = createScout(), wide = createScout(MARKS), marks = [], body = document.body, list = [];
   let near = null, look = 0, clock = 0, base = 0, baseAt = 0, gloom = 0, mine = null, told = false, buzzT = 0, free = 0, ready = 0; // (ready: 0 its shaders not asked for, 1 being built, 2 there)
   const wind = { x: 0, z: 0 };
   // the ride
@@ -52,10 +53,10 @@ export function createTornado({ scene, P, camera, cam, hero, fx, sfx, buzz, tt, 
   function follow(dt, day) {
     clock = (day * DAY_SECS) % 3600; const secs = day * DAY_SECS;
     if (force !== null) {
-      if (!mine || (mode === 'idle' && Math.hypot(mine.hx - P.x, mine.hz - P.z) > 2500)) { const x = -Math.sin(cam.yaw), z = -Math.cos(cam.yaw); mine = calledTornado(P.x, P.z, x, z, secs, force); mine.hx = P.x; mine.hz = P.z; }
+      if (!mine || (ending && secs > mine.birth + mine.life + 5) || (mode === 'idle' && Math.hypot(mine.hx - P.x, mine.hz - P.z) > 2500)) { const x = -Math.sin(cam.yaw), z = -Math.cos(cam.yaw); mine = ending ? dyingTornado(P.x, P.z, x, z, secs, force) : calledTornado(P.x, P.z, x, z, secs, force); mine.hx = P.x; mine.hz = P.z; }
       const q = tornadoAt(mine, secs); near = q ? Object.assign(near && near.id === mine.id ? near : {}, mine, q) : null;
     } else {
-      if (mode === 'idle') scout.tick(P.x, P.z);
+      if (mode === 'idle' && scout.tick(P.x, P.z)) wide.tick(P.x, P.z, 0.3);
       if ((look -= dt) <= 0) { look = 1; tornadoesNear(P.x, P.z, day, SEE + 300, true, list); const n = list[0]; if (!n) near = null; else if (!near || near.id !== n.id) near = { ...n }; }
       if (near) { const q = tornadoAt(near, secs); if (q) Object.assign(near, q); else near = null; }
     }
@@ -133,6 +134,13 @@ export function createTornado({ scene, P, camera, cam, hero, fx, sfx, buzz, tt, 
     get on() { return mode !== 'idle'; },
     get mode() { return mode; },
     get near() { return near; },
+    /** the ones standing now within MARKS of you, for the map: [{ x, z, d, k (1, and down to 0 as it dies) }], the nearest first */
+    marks(day) {
+      if (force !== null) { marks.length = 0; if (near) marks.push(near); } else tornadoesNear(P.x, P.z, day, MARKS, true, marks);
+      for (const m of marks) m.k = m.grow * (1 - m.rope); return marks;
+    },
+    /** 0..1: the sand of a dying one blowing over you, and which way it goes */
+    get last() { const n = near; return n && mode === 'idle' ? sstep(0.15, 0.6, n.rope) * (1 - sstep(0.8, 1, n.rope)) * (1 - sstep(700, 1600, n.d)) : 0; },
     /** 0..1: how dark the sky stands under it */
     get gloom() { return gloom; },
     /** 0..1: how loud it is here */

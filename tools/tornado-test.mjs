@@ -39,7 +39,7 @@ ok('about one a day over each big desert', seen / days > 0.8 && seen / days < 1.
 ok('by day only, and gone before the next may come', night === 0 && over === 0);
 ok('it keeps to the desert, its rocks and streams', off / steps < 0.2 && lost / steps < 0.02, `(${(100 - 100 * off / steps).toFixed(0)}% of the time over sand)`);
 ok('it wanders at a walking pace up to a run', fast > 2 && fast < 9, `(at most ${fast.toFixed(1)} m/s)`);
-ok('it stands for some three minutes', Math.min(...len) > 160 && Math.max(...len) < 210);
+ok('it stands for some three minutes', Math.min(...len) > 160 && Math.max(...len) < 218);
 ok('it lets itself down and thins away smoothly', calm === 0);
 { const [i, j] = squares[0], k = 4001 + [...Array(400).keys()].find((n) => T.tornadoOf(i, j, 4001 + n)), tw = T.tornadoOf(i, j, k), day = (tw.birth + 60) / 960, a = T.tornadoesNear(tw.ax, tw.az, day), b = T.tornadoesNear(tw.ax + 900, tw.az, day);
   ok('the same one for every player, from wherever they look', a.length && b.length && a[0].id === b.find((q) => q.id === a[0].id)?.id && a[0].x === b.find((q) => q.id === a[0].id).x, `(${a[0]?.id})`); }
@@ -97,12 +97,31 @@ ok('the shader has the same shape as the rest of the game', TORNADO_GLSL.include
 { const sc = new THREE.Scene(), v = createTornadoView(sc); const good = (x) => typeof x === 'number' || x === null || (x && (x.isVector2 || x.isVector3 || x.isVector4 || x.isColor || x.isMatrix4 || x.isTexture || typeof x.x === 'number')), bad = [];
   for (const m of sc.children) for (const [k, u] of Object.entries(m.material.uniforms)) if (!good(u.value)) bad.push(m.name + '.' + k); ok('every uniform holds a value WebGL takes', !bad.length, bad.join(', ')); ok('nothing drawn while none stands', sc.children.every((m) => !m.visible) && !v.on); }
 
+/* ---------- its end ---------- */
+{ const d = T.dyingTornado(0, 0, 0, 1, 1000, 600, 7), a = [...Array(d.life + 1).keys()].map((t) => T.tornadoAt(d, 1000 + t)); ok('?ending: one that stands there and dies away', a[3].rope === 0 && a[a.length - 1].rope === 1 && a.every((q) => q.x === 0 && q.z === 600) && T.tornadoAt(d, 1000 + d.life + 1) === null, `(${T.ROPE} s)`);
+  ok('dying it takes no one any more', a.filter((q) => q.rope > 0.35).every((q) => !T.caught({ ...d, ...q }, 0, 5, 600, 5, 5)));
+  ok('smaller and smaller, off down the wind, torn open', /float f = 1\. - \.66 \* uRope/.test(TORNADO_GLSL) && TORNADO_GLSL.includes('blownOff(p.y)') && TORNADO_GLSL.includes('* torn')); }
+
+/* ---------- the wind on an ordinary day ---------- */
+{ const W = await import('../src/sandWind.js'), { createSandWindView } = await import('../src/sandWindView.js'); let on = 0, n = 0, jump = 0, longest = 0, run = 0; const dirs = new Set();
+  for (let c = 0; c < 24; c++) { let was = 0; run = 0; for (let s = 0; s < 9600; s += 1) { const w = W.sandWindAt(c * W.CELL + 50, -c * 7000, 5e5 + s); n++; if (w.k > 0.1) { on++; run++; dirs.add(Math.round(Math.atan2(w.dx, w.dz) * 2)); } else run = 0; longest = Math.max(longest, run); jump = Math.max(jump, Math.abs(w.k - was)); was = w.k; } }
+  ok('it blows now and then, not always', on / n > 0.15 && on / n < 0.4 && longest < 130, `(${(100 * on / n).toFixed(0)}% of the time, ${longest} s at the longest)`); ok('gets up and lies down gently, from every side', jump < 0.25 && dirs.size > 6);
+  ok('the same for two who stand together', JSON.stringify(W.sandWindAt(100, 100, 777777)) === JSON.stringify(W.sandWindAt(130, 90, 777777)));
+  const sc = new THREE.Scene(), v = createSandWindView(sc), A = T.anchorOf(...squares[0]); let worst = 0; for (let k = 0; k < 90; k++) { const t0 = performance.now(); v.update(1 / 30, 1, 0.8, 0.6, A.x + k * 0.2, A.z); worst = Math.max(worst, performance.now() - t0); }
+  const g = v.mesh.geometry.attributes, mid = (49 * 24 + 24), at = [g.position.getX(mid), g.position.getY(mid), g.position.getZ(mid)]; ok('its sheet lies on the land', v.mesh.visible && Math.abs(at[1] - 0.08 - sample(at[0], at[2]).h) < 1e-3 && g.aSand.array.reduce((a, b) => a + b) > 1500, `(${worst.toFixed(1)} ms a frame at worst)`);
+  for (let k = 0; k < 400; k++) v.update(1 / 30, 0, 0.8, 0.6, A.x, A.z); ok('and costs nothing on a still day', !v.mesh.visible && v.k === 0);
+  const main = read('main.js'); ok('on the ground, in the air, in the ear', main.includes('weather.blow(sandWind.k') && main.includes("sandWind.k * 0.3") && read('weather.js').includes('run * 0.5')); }
+
+/* ---------- on the map ---------- */
+{ const main = read('main.js'), map = read('map.js'), ride = read('tornadoRide.js'); ok('the map marks each while it stands, moving with it', main.includes('getStorms: () => twister.marks(worldDay())') && map.includes('stormy ? 1000 : 3000') && ride.includes('tornadoesNear(P.x, P.z, day, MARKS, true, marks)'));
+  let most = 0, some = 0, tries = 0; for (const [i, j] of squares) { const A = T.anchorOf(i, j); for (let q = 0; q < 8; q++) { const l = T.tornadoesNear(A.x, A.z, 1003.3 + q * 0.05 + q, 6000); tries++; most = Math.max(most, l.length); some += l.length; } } ok('a few at a time', most < 14, `(${(some / tries).toFixed(1)} on average by day in a desert, ${most} at most)`); }
+
 /* ---------- wired in ---------- */
 const main = read('main.js'), ko = read('i18n/ko.js'), ride = read('tornadoRide.js');
 ok('the walk feels its wind, the ear its roar', main.includes('devilWind.x += twister.wind.x;') && main.includes('twister.loud * 1.8'));
 ok('a game stopped on the way goes on from where one would have come down', main.includes('progress.save(twister.to.x, twister.to.z); return;'));
 ok('anything going wrong sets one on the ground with the screen as it was', main.includes('catch (e) { twister.abort(); env.water.visible = true; throw e; }') && ride.includes("body.classList.remove('cinema')"));
 ok('the far land goes by the ground near the eye only', read('farland.js').includes('!c.ahead && !c.cut && by(c, px, pz)) ready['));
-ok('said in Korean', ["'Sandstorm':", "'A great sandstorm is whirling over the desert':", "'Go near and it takes you up, and far away':", "'The sandstorm carried you {km} km':", "'Look round: this is where it let go':"].every((k) => ko.includes(k)));
+ok('said in Korean', ["'Sandstorm':", "'Great sandstorm':", "'A great sandstorm is whirling over the desert':", "'Go near and it takes you up, and far away':", "'The sandstorm carried you {km} km':", "'Look round: this is where it let go':"].every((k) => ko.includes(k)));
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

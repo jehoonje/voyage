@@ -1145,7 +1145,7 @@ export default {
   'The sea is glowing': '바다가 빛나요', 'Tiny creatures light up wherever the water is stirred': '물이 흔들리는 곳마다 작은 생물들이 빛을 내요',
   'The falls are running upward': '폭포가 거꾸로 흘러요', 'At first light the water remembers the lake that fell into the sky': '새벽빛이 들 무렵, 물은 하늘로 떨어진 호수를 기억해요',
   // the great tornado (tornadoRide.js)
-  'A great sandstorm is whirling over the desert': '사막에 거대한 모래바람이 일었어요', 'Go near and it takes you up, and far away': '가까이 가면 휘말려서 아주 멀리 날아가요',
+  'Great sandstorm': '거대한 모래바람', 'A great sandstorm is whirling over the desert': '사막에 거대한 모래바람이 일었어요', 'Go near and it takes you up, and far away': '가까이 가면 휘말려서 아주 멀리 날아가요',
   'The sandstorm carried you {km} km': '모래바람에 실려 {km}km를 날아왔어요', 'Look round: this is where it let go': '바람이 놓아준 곳이에요. 주위를 둘러보세요',
   'Dust devil': '모래 회오리', 'A whirl of sand walks across the hot ground': '모래 회오리가 뜨거운 땅 위를 걸어가요', 'Open your wing over it and the hot air carries you up': '그 위에서 날개를 펴면 뜨거운 바람이 위로 실어 올려요',
   "The lens's hot spot spun up a whirlwind": '렌즈의 뜨거운 점에서 회오리가 일었어요', 'Glass grit from the bed glitters in it': '바닥의 유리 알갱이가 그 안에서 반짝여요',

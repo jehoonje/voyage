@@ -35,6 +35,8 @@ import { createLenses } from './lensView.js';
 import { createMeteors } from './meteorsView.js';
 import { createDustDevils } from './dustDevilsView.js';
 import { devilLift, devilPush } from './dustDevils.js';
+import { sandWindAt } from './sandWind.js';
+import { createSandWindView } from './sandWindView.js';
 import { createTornado } from './tornadoRide.js';
 import { dewAmount, frostOf } from './dew.js';
 import { isShowerNight, nightOf } from './meteors.js';
@@ -324,6 +326,7 @@ const lenses = createLenses(scene, env); // the sky lenses: a lake hanging in th
 let lensBurnTold = false;
 const meteors = createMeteors(scene, env); // falling stars, and some nights a shower of them (meteors.js)
 let showerTold = -1, glowTold = -1, upTold = -1;
+const sandWind = createSandWindView(scene), sandAir = { k: 0, dx: 1, dz: 0 }; // the wind over the sand on an ordinary day (sandWind.js)
 const devils = createDustDevils(scene); // the desert's dust devils, and the glass whirls a lens's hot spot throws up (dustDevils.js)
 let devilTold = false, lensDevilTold = false, devilBuzz = 0, dewTold = -1;
 const devilWind = { x: 0, z: 0 };
@@ -479,6 +482,7 @@ const map = createMap(progress, () => P, {
   getSalts: () => SALTS.filter((sf) => Math.hypot(sf.x - P.x, sf.z - P.z) <= SALT_SHOW), // salt flats within 20 km of you (wonders.js)
   getFalls: () => FALLSES.filter((g) => Math.hypot(g.x - P.x, g.z - P.z) <= SALT_SHOW), // the great falls within 20 km of you (wonders.js)
   getLenses: () => LENSES.filter((L) => Math.hypot(L.x - P.x, L.z - P.z) <= SALT_SHOW), // the sky lenses within 20 km of you (lens.js)
+  getStorms: () => twister.marks(worldDay()), // the great sandstorms standing within 6 km of you, for as long as they stand (tornado.js)
   getBlossom: () => BLOSSOM, // the blossom hills, always marked: the one place it is always spring (blossom.js)
   getBeacons: () => beacons.mapList, // (lit beacons, their links, the land round them: beacons.js)
   getVisits: () => visitsToday,
@@ -2161,7 +2165,7 @@ function sounds(sky, dt) {
   sfx.listen(P.x, P.z);
   // the place you are in: forest, beach, a river … by day, night or rain; a cave inside a mine (soundscape.js)
   soundscape.update(dt, P.x, P.z, { night: env.light.night, sky, inside: !!mines.inside(), whirl: Math.max(twister.loud * 1.8, devils.list[0] ? devils.list[0].k * (1 - Math.min(1, devils.list[0].d / (devils.list[0].R * 14))) : 0) });
-  { const k = twister.loud; if (k > 0.004) { sfx.loop('amb:falls-far', k); sfx.loop('wind', k * 0.8, 0.55); } } // (heard long before it is near: a far-off fall of water, a low howl)
+  { const k = twister.loud; if (k > 0.004) { sfx.loop('amb:falls-far', k); sfx.loop('wind', k * 0.8, 0.55); } else if (sandWind.k > 0.03) sfx.loop('wind', sandWind.k * 0.3, 0.7); } // (heard long before it is near: a far-off fall of water, a low howl)
   const v = vehicles.vehicle;
   if (vehicles.riding && v) { // a small engine, revving with speed (the scooter's runs higher, the hover's hums)
     const k = Math.min(1, Math.abs(v.spd) / 11);
@@ -2673,7 +2677,7 @@ document.getElementById('callBtn').addEventListener('click', () => { wheel.close
 const twister = createTornado({
   scene, P, camera, cam, hero, fx, sfx, buzz, tt, toast: (k, t, x) => progress.toast(k, t, x), taken: (x, z) => museumClear(x, z) || campsNear(x, z, 40).length > 0,
   floor: (x, z) => world.groundAt(x, z) ?? sample(x, z).h, solids: (x, z) => world.solidsNear(x, z, []), warm: (v) => v.warm(renderer, camera, post.target),
-  force: DEBUG.has('tornado') ? Math.max(130, parseFloat(DEBUG.get('tornado')) || 900) : null, // (testing aid: ?tornado or ?tornado=<m>: one of your own, that far before you, coming to you)
+  force: DEBUG.has('tornado') ? Math.max(130, parseFloat(DEBUG.get('tornado')) || (DEBUG.has('ending') ? 620 : 900)) : null, ending: DEBUG.has('ending'), // (testing aid: ?tornado or ?tornado=<m>: one of your own, that far before you, coming to you; with &ending: standing there and dying away, over and over)
   begin() {
     if (vehicles.riding) vehicles.dismount(); if (glider.active) glider.reset(); if (hunting.scoped) hunting.leaveScope(); if (work.busy) work.cancel('Stopped by hand');
     if (actions.sitting) { stopRoast(); actions.leave(); } if (lookouts.holding) lookouts.stop(); if (seasons.party && seasons.party.seated) seasons.party.stand();
@@ -2708,6 +2712,7 @@ function tornadoStep(dt, now) {
   updateBio(dt, P.x, P.z);
   wonders.update(dt, now, F.x, F.z, worldTime(), weather.last, env.light);
   seasons.update(dt, F.x, sample(F.x, F.z).h, F.z); flora.update(dt, F.x, F.z, now * 0.001); oases.update(dt, F.x, F.z); arches.update(dt, F.x, F.z); blossomView.update(dt, F.x, F.z, now * 0.001); swampWater.update(dt, F.x, F.z, now * 0.001);
+  windOverSand(dt, high > 60);
   const sky = weather.last = weather.update(dt, camera, bio, env.light, Math.min(P.y, 45), high > 90); // (up there no sand and no rain blows past)
   env.follow(worldTime()); twister.update(dt, worldDay(), env.light); dusty(sky);
   env.update(dt, now, P.x, P.z, P.y, camera, bio, sky);
@@ -2721,6 +2726,17 @@ function tornadoStep(dt, now) {
   modelWarmer.tick(dt); lastFrameAt = performance.now();
   net.update(dt, netState = { ...twister.seen(), face: P.face, speed: 0, swim: false, grounded: P.grounded, sitting: false, fishing: false, md: '' });
   draw(now);
+}
+/** the wind over the sand (sandWind.js), here and now: on the ground, in the air (weather.js) and in the ear. A great
+ *  storm that dies blows its last sand over you too. (?sandwind: blowing all the while) */
+function windOverSand(dt, away) {
+  if (bio.desert < 0.05 && !sandWind.k) { weather.blow(0, 1, 0); return; }
+  const w = sandWindAt(P.x, P.z, worldDay() * 960, sandAir), last = twister.last, wet = weather.last ? weather.last.dust : 0;
+  if (DEBUG.has('sandwind') && w.k < 0.8) { w.k = 0.86 + 0.14 * Math.sin(performance.now() * 0.0007); w.dx = 0.8; w.dz = 0.6; }
+  if (last > w.k && twister.near) { w.k = last; w.dx = twister.near.lean.x; w.dz = twister.near.lean.z; }
+  if (wet > 0.25 && wet > w.k) { w.k = Math.min(1, wet); w.dx = 0.943; w.dz = 0.333; } // (and the desert's own bad weather runs over the ground as well)
+  sandWind.update(dt, away ? 0 : w.k * Math.min(1, bio.desert * 1.6), w.dx, w.dz, P.x, P.z);
+  weather.blow(sandWind.k, sandWind.dir.x, sandWind.dir.y);
 }
 /** the air about it: hazy with sand, the sky gone pale and warm */
 function dusty(sky) { const g = twister.gloom; if (g > 0.01) sky.dust = Math.max(sky.dust, 0.16 * g); }
@@ -3022,6 +3038,7 @@ function stepInner(now) {
   swampWater.update(dt, P.x, P.z, now * 0.001);
   { const far = 3600; if (Math.abs(camera.far - far) > 4) { camera.far = far; camera.updateProjectionMatrix(); } } // (a great view: seen far off)
   if (!wonders.vista && cam.dist > DIST_MAX) cam.dist = Math.max(DIST_MAX, cam.dist - dt * 12); // (leaving it: back in)
+  windOverSand(dt, indoors || underwater.under || !!mines.inside());
   const sky = weather.last = weather.update(dt, camera, bio, env.light, standY, indoors);
   env.follow(worldTime()); // one shared clock for every player
   dusty(sky);

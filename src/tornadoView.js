@@ -52,10 +52,14 @@ float billows(vec2 c, float y, float w, float fine){
   vec2 e = turned(c, uTurn * (w * (uClock * 1.34 + y * .014)));
   return s + puff(n3(vec3(e.x, y * 1.5 - up * 2., e.y) * .078 + 3.)) * .14 + n3(vec3(e.x, y * 1.6 - up * 2.6, e.y) * .19) * .1;
 }
+/** how far down the wind it has been drawn, y m up, as it dies */
+float blownOff(float y){ return uRope * uRope * (70. + .62 * y); }
 /** how deep in the sand p is (m from its foot): m, less than nothing outside; soft: 0 the column … 1 the loose sand round and over it */
 float deep(vec3 p, float fine, out float soft){
+  // dying: all of it smaller and smaller, its top drawn off down the wind, and torn open into drifting rags
+  float f = 1. - .66 * uRope, torn = smoothstep(.12, .9, uRope); float bo = blownOff(p.y); p = vec3(p.x - uLean.x * bo, p.y, p.z - uLean.y * bo) / f;
   float h = clamp(p.y / ${f1(H)}, 0., 1.);
-  vec2 c = p.xz - spineAt(h); float r = length(c), R = radiusAt(h) * (1. - .4 * uRope);
+  vec2 c = p.xz - spineAt(h); float r = length(c), R = radiusAt(h);
   float hy = p.y / ${f1(H)}, col = -400., crown = -400., low = -400.;
   // the column: great folds wound up round it, each with a lip hanging over the hollow below
   if (r < R * 1.14 + 75.) {
@@ -70,20 +74,21 @@ float deep(vec3 p, float fine, out float soft){
   }
   // the bank of sand rolling out from under it, higher here and lower there
   if (p.y < ${f1(SKIRT_H * 1.8)}) {
-    float bank = (.5 + 1.1 * n3(vec3(turned(p.xz, uTurn * uClock * .05) * .0075, uClock * .05).xzy)) * smoothstep(.12, .6, uGrow) * (1. - .75 * uThin) * (1. - .6 * uRope);
+    float bank = (.5 + 1.1 * n3(vec3(turned(p.xz, uTurn * uClock * .05) * .0075, uClock * .05).xzy)) * smoothstep(.12, .6, uGrow) * (1. - .75 * uThin);
     low = (1. - length(vec2(max(0., r - 60.) / ${f1(SKIRT_R - 60)}, p.y / (${f1(SKIRT_H)} * bank + 1.)))) * 60.;
   }
   float loose = max(crown, low), dv = clamp(.5 + (loose - col) / 110., 0., 1.), body = mix(col, loose, dv) + 55. * dv * (1. - dv);
   soft = smoothstep(.3, 1., dv);
-  float b = body < -48. ? .56 : soft < .5 ? billows(c, p.y, .52, fine) : billows(c, p.y, .13, fine);
-  return body + (b - .56) * mix(92., p.y < 200. ? 92. : 150., soft);
+  float b = body < -48. - 40. * torn ? .56 : soft < .5 ? billows(c, p.y, .52, fine) : billows(c, p.y, .13, fine);
+  return (body + (b - .56) * mix(92., p.y < 200. ? 92. : 150., soft) * (1. + (1.7 + 1.5 * soft) * torn) - (74. + 62. * soft) * torn) * f;
 }
 /** m to the nearest of it, never more than there is (so the way through clear air is taken in long strides) */
 float clearTo(vec3 p){
+  float f = 1. - .66 * uRope; float bo = blownOff(p.y); p = vec3(p.x - uLean.x * bo, p.y, p.z - uLean.y * bo) / f;
   float h = clamp(p.y / ${f1(H)}, 0., 1.); vec2 c = p.xz - spineAt(h); float r = length(c);
   float col = (r - radiusAt(h) - 32.) * .8, bank = max(r - ${f1(SKIRT_R + 45)}, p.y - ${f1(SKIRT_H * 1.75)});
   float crown = max(r - ${f1(DECK_R)}, ${f1(H * .52)} - p.y) * .9;
-  return min(min(col, crown), bank);
+  return (min(min(col, crown), bank) - 25. * uRope) * f * (1. - .25 * uRope);
 }
 vec4 tornado(vec3 eye, vec3 d, float jit){
   vec3 o = eye - uBase;
@@ -94,14 +99,19 @@ vec4 tornado(vec3 eye, vec3 d, float jit){
   if (a > 1e-7) { float s = sqrt(q); t0 = max(0., (-b - s) / a); t1 = (-b + s) / a; }
   if (abs(d.y) > 1e-5) { float g = -o.y / d.y, top = (${f1(H * 1.22)} - o.y) / d.y; t0 = max(t0, min(g, top)); t1 = min(t1, max(g, top)); }
   if (t1 <= t0) return vec4(0.);
-  vec3 col = vec3(0.), lit = uSunC * .74 + uHorC * .3; float T = 1., t = t0, wsum = 0., told = 0., sun = 0., of = 0., was = 1., gone = 0., there = smoothstep(0., .4, uGrow) * (1. - .85 * uRope);
+  vec3 col = vec3(0.), lit = uSunC * .74 + uHorC * .3; float T = 1., t = t0, wsum = 0., told = 0., sun = 0., of = 0., was = 1., gone = 0., there = smoothstep(0., .4, uGrow) * (1. - smoothstep(.35, 1., uRope));
   float mu = dot(d, uSunD), fwd = .3 * pow(max(mu, 0.), 4.);
   for (int i = 0; i < ${STEPS}; i++) {
     if (t > t1 || T < .05) break;
     vec3 p = o + d * t; float gap = clearTo(p);
     if (gap > 3.) { // (clear air, but for the dust that hangs in it all about)
       float go = max(gap, (9. + t * .008) * (1. + float(i) * .04)), rr = length(p.xz);
+      if (uRope > 0.) go = min(go, mix(500., 60. + p.y * .25, smoothstep(0., .2, uRope))); // (its last dust lies along here: not stepped over)
       float w = (1. - exp(-min(go, t1 - t) * .0019 * exp(-rr / 260. - p.y / 620.) * smoothstep(${f1(DECK_R + 60)}, 260., rr) * there)) * T * (1. - .7 * uThin);
+      if (uRope > .01) { // (and what it was, going off low over the desert as dust)
+        vec2 g = p.xz - uLean * (uRope * 330. - 40.); float s = dot(g, uLean), e = dot(g, vec2(-uLean.y, uLean.x));
+        w = max(w, (1. - exp(-min(go, t1 - t) * .026 * exp(-abs(s) / 190. - abs(e) / 130. - p.y / 95.) * smoothstep(.1, .55, uRope) * (1. - smoothstep(.72, 1., uRope)) * smoothstep(${f1(DECK_R + 60)}, 360., rr) * (.1 + 2.2 * smoothstep(.25, .8, n3(vec3(p.x - uLean.x * uClock * 16., p.y * 1.7, p.z - uLean.y * uClock * 16.) * .014))))) * T);
+      }
       col += vec3(.84, .72, .59) * lit * w; T -= w; wsum += w; t += go; was = 1.; continue;
     }
     float soft, s2, st = min((p.y > ${f1(H * .72)} ? 24. : p.y < ${f1(SKIRT_H)} ? 17. : 13.) * (.85 + t * .00035), t1 - t + 1.);
@@ -180,8 +190,10 @@ vec3 flown(vec4 s, float t, float low){
   float life = low > .5 ? 7. : 13. + s.w * 9., k = fract(s.x + t / life), y, r;
   if (low > .5) { r = mix(${f1(SKIRT_R * 1.35)}, ${f1(84 + 10)}, pow(k, .8)) * (.8 + .4 * s.y); y = 1. + s.z * 9. + 30. * pow(k, 5.) * s.w; }
   else { float h = pow(k, 1.5) * (.3 + .6 * s.y); y = 4. + h * ${f1(H)}; r = radiusAt(h) * (1.06 + .5 * s.z * s.z) + 26. * (1. - k) * s.z; }
+  float let = uRope * uRope, f = 1. - .66 * uRope; r *= f; y *= f * (1. - .5 * let); // (dying: let go, off down the wind)
   float a = s.w * 6.2832 + s.x * 40. + uTurn * (low > .5 ? 34. : ${f1(SPIN)}) * t / (r + 14.);
   vec2 q = spineAt(clamp(y / ${f1(H)}, 0., 1.));
+  q = q * f + uLean * let * (120. + 560. * s.y);
   return uBase + vec3(q.x + cos(a) * r, y, q.y + sin(a) * r);
 }`;
 export const STREAK_VERT = /* glsl */ `
@@ -195,7 +207,7 @@ void main(){
   vec4 v = mix(va, vb, k); if (l > 22.) v = va; // (come round to its beginning again)
   v.xy += vec2(-dir.y, dir.x) * position.y * max(wide, -v.z * .0011);
   float d = length(v.xyz);
-  vA = smoothstep(.75, 1., uGrow) * (1. - uRope) * smoothstep(1.5, 5., d) * (1. - smoothstep(uFar * .6, uFar, d)) * (l > 22. ? 0. : 1.) * .55;
+  vA = smoothstep(.75, 1., uGrow) * (1. - smoothstep(.55, 1., uRope)) * smoothstep(1.5, 5., d) * (1. - smoothstep(uFar * .6, uFar, d)) * (l > 22. ? 0. : 1.) * .55;
   vQ = vec2(k, position.y); vC = vec3(.8, .62, .42) * (uHorC * .5 + uSunC * .5);
   gl_Position = vA < .01 ? vec4(2., 2., 2., 1.) : projectionMatrix * v;
 }`;
