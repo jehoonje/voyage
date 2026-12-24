@@ -180,7 +180,7 @@ const SWIM_GLSL = (instanced) => /* glsl */ `
     #endif
   }`;
 /** look: lift (brighter), twoTone (a dark back over a pale belly, as a dolphin's), shine (a wet gloss: Phong) */
-function swimMaterial(base, style, u, instanced = false, look = {}) {
+export function swimMaterial(base, style, u, instanced = false, look = {}) {
   let m = base.clone();
   if (look.shine) { // a wet sheen catching the light from the surface
     const ph = new THREE.MeshPhongMaterial({ map: m.map, color: m.color, side: m.side, shininess: 55, specular: new THREE.Color(0x3a4a50) });
@@ -548,7 +548,7 @@ export function createSeaLife(scene, models, ocean) {
       m.vx += fx * dt; m.vy += fy * dt * 0.6; m.vz += fz * dt;
       const sp = Math.hypot(m.vx, m.vy, m.vz), lim = Math.min(top, Math.max(low, sp));
       if (sp > 1e-4) { m.vx *= lim / sp; m.vy *= lim / sp; m.vz *= lim / sp; }
-      m.x += m.vx * dt; m.y += m.vy * dt; m.z += m.vz * dt;
+      m.x += m.vx * dt; m.y = Math.min(-0.2, Math.max(m.fl + 0.12, m.y + m.vy * dt)); m.z += m.vz * dt;
       // bank into the turn, nose with the climb
       const yaw = Math.atan2(m.vx, m.vz), turn = Math.atan2(Math.sin(yaw - m.yaw), Math.cos(yaw - m.yaw));
       m.yaw = yaw;
