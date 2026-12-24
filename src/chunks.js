@@ -51,6 +51,16 @@ function seaStackHere(x, z, h, wi, wj) {
   for (let k = 0; k < 12; k++) { const a = k * 0.5236; for (const d of [180, 380]) if (sample(x + Math.cos(a) * d, z + Math.sin(a) * d).h < -9) return true; } // (the open sea beyond, not a lake or a river)
   return false;
 }
+/** a boulder here? the shallow water (a foot to a metre or so) along a shore that is not a sandy beach: rocky and
+ * wooded coasts and the banks of lakes and rivers keep the stones the land shed, half out of the water */
+function shoreRockHere(x, z, h, wi, wj) {
+  if (h > -0.2 || h < -1.6 || hash2(wi * 29 + 11, wj * 31 - 5) > 0.12) return false;
+  for (let k = 0; k < 6; k++) {
+    const a = k * 1.047, q = sample(x + Math.cos(a) * 14, z + Math.sin(a) * 14);
+    if (q.h > 0.6) return biome(q) !== 'beach';
+  }
+  return false;
+}
 export const cactusSize = (rr) => (0.38 + 1.5 * rr ** 1.6) * CACTUS_UP;
 const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, cactus: 0.42, birch: 0.18, willow: 0.58 };
 /** solid props: [collider radius, scale range [min, span]] before instance scale */
@@ -224,7 +234,7 @@ export class ChunkManager {
         if (s.wet) continue; // (nothing grows in an oasis's water)
         if (b === 'desert' && archClear(x, z)) continue; // (nor inside a rock arch: arches.js)
         let t = b === 'desert' && hash2(wi * 13 + 5, wj * 29 + 1) < 0.00005 && s.h < 30 ? 'stonehead'
-          : b === 'sea' ? (seaStackHere(x, z, s.h, wi, wj) ? 'seastack' : null) // sea stacks: pillars cut off from the land, standing in the shallows off some coasts
+          : b === 'sea' ? (seaStackHere(x, z, s.h, wi, wj) ? 'seastack' : shoreRockHere(x, z, s.h, wi, wj) ? 'rock' : null) // sea stacks: pillars cut off from the land, standing in the shallows off some coasts; boulders in the shallows of rocky shores
           : s.oasis > 0.12 && b === 'desert' ? (r < 0.26 * s.oasis ? 'palm' : r < 0.26 * s.oasis + 0.1 ? 'bush' : null) // an oasis's bank: date palms round the water, some scrub (oasis.js)
           : pickVegetation(b, r, s.h, vnoise(x * 0.0035 + 61, z * 0.0035 - 14), b === 'mountain' && s.h > 48 ? weights(s)[0] : 0); // stand: which kind of wood grows here; dry: a desert's high ground
         if (!t) continue;

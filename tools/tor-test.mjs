@@ -15,7 +15,8 @@ ok('its own shape (no longer the sea stack\'s), placed on the hills, bumped into
   const g = buildModels().seastack, P = g.attributes.position;
   let y1 = 0; for (let i = 0; i < P.count; i++) y1 = Math.max(y1, P.getY(i));
   ok(`the sea stack: a sculpted pillar of bedded rock, ${y1.toFixed(1)} m high, ${P.count / 3} triangles`, src('treeModels.js').includes('const pillar = (x, y, z) =>') && y1 > 11 && P.count / 3 < 4000);
-  ok('standing in the shallows close off a coast, boats and swimmers bump into it', src('chunks.js').includes("b === 'sea' ? (seaStackHere(x, z, s.h, wi, wj) ? 'seastack' : null)") && src('chunks.js').includes('seastack: [2.0, 0.8, 0.8]') && src('vehicles.js').includes('solidsNear'));
+  ok('standing in the shallows close off a coast, boats and swimmers bump into it', src('chunks.js').includes("b === 'sea' ? (seaStackHere(x, z, s.h, wi, wj) ? 'seastack'") && src('chunks.js').includes('seastack: [2.0, 0.8, 0.8]') && src('vehicles.js').includes('solidsNear'));
 }
+ok('boulders half out of the shallows along rocky shores and lake and river banks, not on sandy beaches', src('chunks.js').includes("shoreRockHere(x, z, s.h, wi, wj) ? 'rock'") && src('chunks.js').includes("return biome(q) !== 'beach';"));
 console.log(fail ? `\n${fail} FAILED` : '\nall tor tests passed');
 process.exit(fail ? 1 : 0);
