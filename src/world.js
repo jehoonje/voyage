@@ -1,6 +1,6 @@
 // World generation: height, climate, biome and ground colour for any (x, z).
 import { vnoise, fbm, clamp, mix, sstep } from './noise.js';
-import { shapeWonders, wonderPlace, fallsDist } from './wonders.js';
+import { shapeWonders, wonderPlace, fallsDist, FALLSES } from './wonders.js';
 import { shapeSwamp } from './swamp.js';
 import { shapeLens, lensOf } from './lens.js';
 import { blossomField, shapeBlossom, carvePonds, blossomPlace, petalsAt, flowerDrifts, flowerPatch, swardAt, pathHere } from './blossom.js';
@@ -353,10 +353,13 @@ export function meadowDry(x, z) {
   return sstep(0.02, 0.62, patch * 0.75 + broad * 0.4 + fray * 0.16);
 }
 
+/** 1 where a pattern of wavelength wl (m) shows at points step m apart, 0 where it would only speckle */
+const fineAt = (wl, step) => sstep(wl * 0.6, wl * 0.25, step);
+/** within 500 m of one of the great falls (a quick look before the exact distance) */
+function nearFalls(x, z) { for (const G of FALLSES) if (Math.abs(x - G.x) < 500 && Math.abs(z - G.z) < 500) return true; return false; }
 export function groundColor(s, x, z, o, step = 1.5) {
   // step: metres between the points this colours (the near ground 1.5; the far sheets 24 and 64, the map coarser): a
   // pattern finer than the points can carry is drawn as its average there, not as speckle (farland.js, map.js)
-  const fine = (wl) => sstep(wl * 0.6, wl * 0.25, step);
   const [d, w, f] = weights(s), v = 1 + vnoise(x * 0.2, z * 0.2) * 0.07;
   const sh = s.lift ? s.h - s.lift : s.h; // (the falls' tableland: coloured as the ground it was raised from)
   const fall = autumnAt(x, z) * (1 - d) * (1 - sstep(30, 40, sh));
@@ -370,13 +373,14 @@ export function groundColor(s, x, z, o, step = 1.5) {
   const rb = (s.rw > 0 ? sstep(0, 0.3, s.rw) : 0) * (1 - d * 0.8) * (1 - (s.bloom || 0)) * (1 - Math.max(s.swamp || 0, s.marsh || 0));
   const rsand = rb > 0.01 ? sstep(0.45, 0.7, vnoise(x * 0.03 + 21, z * 0.03 - 8) * 0.5 + 0.5) : 0; // (sandy bars here and there)
   // snow is never one white: wind lays it in long drifts, their hollows taking the sky's blue, their crests a warmer white (colour only)
-  const sdr = mix(0.45, sstep(0.3, 0.75, vnoise(x * 0.045 + 7, z * 0.012 - 3) * 0.5 + 0.5 + vnoise(x * 0.11, z * 0.11 + 5) * 0.1), fine(22)), swm = sstep(0.55, 0.85, vnoise(x * 0.02 - 13, z * 0.02 + 2) * 0.5 + 0.5);
   const sfull = sstep(0.75, 1, Math.max(peakSnow(s, d), snowy));
+  let sdr = 0, swm = 0;
+  if (sfull > 0) { sdr = mix(0.45, sstep(0.3, 0.75, vnoise(x * 0.045 + 7, z * 0.012 - 3) * 0.5 + 0.5 + vnoise(x * 0.11, z * 0.11 + 5) * 0.1), fineAt(22, step)), swm = sstep(0.55, 0.85, vnoise(x * 0.02 - 13, z * 0.02 + 2) * 0.5 + 0.5); } // (only where the snow lies thick enough to show them)
   let bogA = 0, bogB = 0, bogC = 0;
   if (s.marsh) {
     bogA = sstep(0.4, 0.7, vnoise(x * 0.03 + 41, z * 0.03 - 17) * 0.5 + 0.5); // (peat in broad patches)
-    bogB = mix(0.2, sstep(0.6, 0.8, vnoise(x * 0.08 - 9, z * 0.08 + 33) * 0.5 + 0.5 + vnoise(x * 0.2, z * 0.2) * 0.06), fine(12)); // (moss cushions a few metres across)
-    bogC = mix(0.15, sstep(0.62, 0.8, vnoise(x * 0.05 + 3, z * 0.05 + 71) * 0.5 + 0.5), fine(20)); // (iron seeps here and there)
+    bogB = mix(0.2, sstep(0.6, 0.8, vnoise(x * 0.08 - 9, z * 0.08 + 33) * 0.5 + 0.5 + vnoise(x * 0.2, z * 0.2) * 0.06), fineAt(12, step)); // (moss cushions a few metres across)
+    bogC = mix(0.15, sstep(0.62, 0.8, vnoise(x * 0.05 + 3, z * 0.05 + 71) * 0.5 + 0.5), fineAt(20, step)); // (iron seeps here and there)
   }
   const dpl = d * (1 - sstep(1, 6, s.dune || 0)) * (1 - sstep(0.5, 3, s.mesaRise || 0)) * (1 - (s.oasis || 0)) * (1 - (s.salt || 0)) * sstep(2, 4, sh);
   let regA = 0, panA = 0;
@@ -389,61 +393,64 @@ export function groundColor(s, x, z, o, step = 1.5) {
   if (sh < 3 && sh > -1 && !rb) {
     const bn = vnoise(x * 0.0025 - 61, z * 0.0025 + 19) * 0.5 + 0.5; // (one beach to the next, ~400 m)
     bGold = sstep(0.55, 0.75, bn); bShell = sstep(0.45, 0.25, bn);
-    wrk = (1 - sstep(0.1, 0.2, Math.abs(sh - 1.15))) * sstep(0.45, 0.6, vnoise(x * 0.18 + 5, z * 0.18 - 3) * 0.5 + 0.5) * (1 - d) * (1 - (s.marsh || 0)) * 0.55 * fine(6); // (in clumps along the line, gaps between; too thin to show from afar)
+    wrk = (1 - sstep(0.1, 0.2, Math.abs(sh - 1.15))) * sstep(0.45, 0.6, vnoise(x * 0.18 + 5, z * 0.18 - 3) * 0.5 + 0.5) * (1 - d) * (1 - (s.marsh || 0)) * 0.55 * fineAt(6, step); // (in clumps along the line, gaps between; too thin to show from afar)
   }
   const dpf = sh < -12 && !s.riv ? sstep(-12, -18, sh) * (1 - (s.seaRock || 0)) : 0;
   const dpS = dpf > 0.01 ? sstep(0.35, 0.65, vnoise(x * 0.012 + 33, z * 0.012 - 71) * 0.5 + 0.5 + vnoise(x * 0.06 - 2, z * 0.06 + 5) * 0.1) : 0;
   let bedRingK = 0;
-  if (s.bed) { const LZ = lensOf(x, z), lr = LZ ? Math.hypot(x - LZ.x, z - LZ.z) : 0; bedRingK = mix(0.3, sstep(0.55, 0.72, vnoise(lr * 0.16 + 3, 11.7) * 0.5 + 0.5), fine(7)); } // (rings round the bed's middle, ~6 m apart, as the shore drew in)
+  if (s.bed) { const LZ = lensOf(x, z), lr = LZ ? Math.hypot(x - LZ.x, z - LZ.z) : 0; bedRingK = mix(0.3, sstep(0.55, 0.72, vnoise(lr * 0.16 + 3, 11.7) * 0.5 + 0.5), fineAt(7, step)); } // (rings round the bed's middle, ~6 m apart, as the shore drew in)
   let spray = 0, sprayM = 0;
-  if (!s.lift && sh > -0.3 && sh < 30) {
+  if (!s.lift && sh > -0.3 && sh < 30 && nearFalls(x, z)) { // (a quick look first: the falls lie many km apart)
     const fd = fallsDist(x, z);
-    if (fd < 110) { spray = 1 - sstep(25, 110, fd); sprayM = mix(0.5, sstep(0.4, 0.6, vnoise(x * 0.09 + 13, z * 0.09 - 6) * 0.5 + 0.5), fine(11)); }
+    if (fd < 110) { spray = 1 - sstep(25, 110, fd); sprayM = mix(0.5, sstep(0.4, 0.6, vnoise(x * 0.09 + 13, z * 0.09 - 6) * 0.5 + 0.5), fineAt(11, step)); }
   }
   const mtn = sstep(30, 40, sh) * (1 - d) * (1 - (s.bloom || 0));
   let mt1 = 0, mt2 = 0, mt3 = 0;
   if (mtn > 0.01) {
     mt1 = sstep(0.3, 0.7, vnoise(x * 0.011 + 17, z * 0.011 - 23) * 0.5 + 0.5 + vnoise(x * 0.05, z * 0.05 + 9) * 0.12); // (patches some 90 m across, ragged edges)
-    mt2 = mix(0.3, sstep(0.55, 0.75, vnoise(x * 0.04 - 31, z * 0.04 + 6) * 0.5 + 0.5), fine(25)); // (turf in clumps)
+    mt2 = mix(0.3, sstep(0.55, 0.75, vnoise(x * 0.04 - 31, z * 0.04 + 6) * 0.5 + 0.5), fineAt(25, step)); // (turf in clumps)
     mt3 = sstep(0.58, 0.72, vnoise(x * 0.022 + 51, z * 0.022 - 4) * 0.5 + 0.5 + (vnoise(x * 0.09, z * 0.09 - 3) * 0.08)); // (snow patches)
   }
   if (bl > 0.01) {
     fd = flowerDrifts(x, z); ft = flowerPatch(x, z) * 0.22; pet = petalsAt(x, z) * 0.75; ap = pathHere(x, z); sw = swardAt(x, z) * 0.85;
     sv = vnoise(x * 0.05 + 4, z * 0.05 - 2) * 0.5 + 0.5;
   }
+  // (the weights below are the same for red, green and blue: worked out once, not three times)
+  const mtnW = sstep(30, 40, sh) * (1 - d), ergW = sstep(2, 14, s.dune || 0), mesaW = d * sstep(10, 18, sh) * 0.6 * (1 - ergW);
+  const rockW = mtn * sstep(34, 42, sh) * (1 - sstep(52, 60, s.h)) * 0.75, turfW = mtn * mt2 * (1 - sstep(36, 44, sh)) * 0.6, oldSnowW = mtn * mt3 * sstep(45, 52, sh) * (1 - sstep(52, 60, s.h)) * 0.85;
+  let bedsB = 0, bedsW = 0;
+  if (s.mesaRise > 0.5) { const bt = sh * 0.2 + vnoise(x * 0.008 + 3, z * 0.008 - 5) * 0.6; bedsB = sstep(0.3, 0.7, mix(0.5, vnoise(bt, 7.3) * 0.5 + 0.5, fineAt(8, step))); bedsW = d * sstep(0.5, 4, s.mesaRise) * (1 - ergW) * 0.62; }
+  let duneDs = 0, crestW = 0, slipW = 0;
+  if (s.duneF >= 0) { duneDs = d * (s.duneSea || 0); crestW = duneDs * ergW * mix(0.1, 1 - sstep(0, 0.07, Math.abs(s.duneF - 0.66)), fineAt(40, step)) * 0.5; slipW = duneDs * ergW * sstep(0.68, 0.76, s.duneF) * 0.32; }
+  const peakW = peakSnow(s, d), beachW = sstep(1.4, 3, sh), deepW = sstep(0, -14, sh);
   for (let k = 0; k < 3; k++) {
     const snowK = mix(mix(C.snow[k], C.snowBlue[k], sdr * 0.55 * sfull), C.snowWarm[k], swm * (1 - sdr) * 0.5 * sfull); // (thin snow at its edge stays plain white)
     let g = mix(C.meadow[k], C.forest[k], f);
     if (dry) g = mix(g, C.dryMeadow[k], dry);
     g = mix(g, C.jungle[k], w);
     g = mix(g, C.desert[k], d);
-    g = mix(g, C.mountain[k], sstep(30, 40, sh) * (1 - d));
+    g = mix(g, C.mountain[k], mtnW);
     if (mtn > 0.01) { // the mountain's own stone, as on a real range (colour only): cool grey and warm iron-brown rock in broad patches,
       // tufts of alpine turf at its lower edge, and old snow lingering in hollows a little below the snowline
-      g = mix(g, mix(C.rockCool[k], C.rockWarm[k], mt1), mtn * sstep(34, 42, sh) * (1 - sstep(52, 60, s.h)) * 0.75); // (the bare rock: the lower slopes keep their own ground; under the snowcap, the snow's)
-      g = mix(g, C.alpine[k], mtn * mt2 * (1 - sstep(36, 44, sh)) * 0.6);
-      g = mix(g, snowK, mtn * mt3 * sstep(45, 52, sh) * (1 - sstep(52, 60, s.h)) * 0.85);
+      g = mix(g, mix(C.rockCool[k], C.rockWarm[k], mt1), rockW); // (the bare rock: the lower slopes keep their own ground; under the snowcap, the snow's)
+      g = mix(g, C.alpine[k], turfW);
+      g = mix(g, snowK, oldSnowW);
     }
-    const erg = sstep(2, 14, s.dune || 0); // (the great dunes: sand, not rock, however high they stand)
-    g = mix(g, C.mesa[k], d * sstep(10, 18, sh) * 0.6 * (1 - erg)); // higher desert ground reddens
+    g = mix(g, C.mesa[k], mesaW); // higher desert ground reddens (the great dunes: sand, not rock, however high they stand)
     if (dpl > 0.01) { // the open desert between dunes and mesas, as in the Sahara (colour only): broad plains of dark, wind-polished
       // gravel (reg), and here and there a pale crusted clay pan where rain once stood
       g = mix(g, C.reg[k], dpl * regA * 0.6);
       g = mix(g, C.clayPan[k], dpl * panA * (1 - regA) * 0.65);
     }
-    if (s.mesaRise > 0.5) { // a mesa's walls show their beds: cream and deep red sandstone in level bands, a little wavy (colour only)
-      const bt = sh * 0.2 + vnoise(x * 0.008 + 3, z * 0.008 - 5) * 0.6, b = mix(0.5, vnoise(bt, 7.3) * 0.5 + 0.5, fine(8)); // (from afar the beds average out: no speckle)
-      g = mix(g, mix(C.mesaCream[k], C.mesaDeep[k], sstep(0.3, 0.7, b)), d * sstep(0.5, 4, s.mesaRise) * (1 - erg) * 0.62); // (beds some 5 m thick: the ground's 1.5 m grid draws them cleanly down a wall)
+    if (bedsW > 0) g = mix(g, mix(C.mesaCream[k], C.mesaDeep[k], bedsB), bedsW); // a mesa's walls show their beds: cream and deep red sandstone in level bands, ~5 m thick, a little wavy (colour only; from afar they average out)
+    g = mix(g, C.erg[k], d * ergW * 0.75); // the sand seas' own colour: a deeper, warmer gold-orange, as the Sahara's ergs are
+    if (duneDs > 0) { // the dune's own light, as in the Sahara (colour only): the flat corridors between the dunes paler, greyer,
+      // packed and stony; a sharp crest the wind keeps scouring pale; the slip face of loose sand just slid a richer orange
+      g = mix(g, C.interdune[k], duneDs * (1 - ergW) * 0.55);
+      g = mix(g, C.duneCrest[k], crestW);
+      g = mix(g, C.slipFace[k], slipW);
     }
-    g = mix(g, C.erg[k], d * erg * 0.75); // the sand seas' own colour: a deeper, warmer gold-orange, as the Sahara's ergs are
-    if (s.duneF >= 0) { // the dune's own light, as in the Sahara: (colour only, nothing more drawn)
-      const ds = d * (s.duneSea || 0);
-      g = mix(g, C.interdune[k], ds * (1 - erg) * 0.55); // the flat corridors between the dunes: paler, greyer, packed and stony
-      const crest = mix(0.1, 1 - sstep(0, 0.07, Math.abs(s.duneF - 0.66)), fine(40)); // a sharp crest the wind keeps scouring pale
-      g = mix(g, C.duneCrest[k], ds * erg * crest * 0.5);
-      g = mix(g, C.slipFace[k], ds * erg * sstep(0.68, 0.76, s.duneF) * 0.32); // and the slip face of loose sand just slid: a richer orange
-    }
-    g = mix(g, snowK, peakSnow(s, d)); // (and the snow lies over it, white)
+    g = mix(g, snowK, peakW); // (and the snow lies over it, white)
     if (fall) g = mix(g, mix(C.fallMeadow[k], C.fallFloor[k], Math.max(f, w, litter * 0.6)), fall * 0.85);
     if (trail) g = mix(g, C.path[k], trail * 0.9);
     if (litter) g = mix(g, C.leafFloor[k], litter * fall * 0.75); // russet under the maples
@@ -462,13 +469,13 @@ export function groundColor(s, x, z, o, step = 1.5) {
     }
     if (rb > 0.01) { // a river's banks are no sea beach: grey-brown gravel bars and pebbles, sandy in patches, and dark wet silt at the water
       const bank = mix(mix(C.gravel[k], C.beach[k], rsand * 0.6), C.silt[k], (1 - sstep(0.12, 0.55, sh)) * 0.85);
-      g = mix(g, mix(g, bank, 1 - sstep(1.4, 3, sh)), rb); // (only the low ground that would have been beach)
+      g = mix(g, mix(g, bank, 1 - beachW), rb); // (only the low ground that would have been beach)
     }
     // a sea beach (colour only): each its own sand, warm gold on one, near-white shell sand on another, and along the
     // top of the wet sand the line of dark weed and drift the high tide left
     let bk = mix(mix(C.beach[k], C.beachGold[k], bGold * 0.6), C.beachShell[k], bShell * 0.6);
     bk = mix(bk, C.wrack[k], wrk);
-    g = mix(bk, g, sstep(1.4, 3, sh) + (1 - sstep(1.4, 3, sh)) * rb); // (the sea's beaches as they were)
+    g = mix(bk, g, beachW + (1 - beachW) * rb); // (the sea's beaches as they were)
     if (s.marsh) { // a swamp: moss, mud at the water (no sand); the moss in its own patches as a real bog's is (colour only):
       // dark peat, bright cushions of sphagnum, and rust-orange iron seeps where the water stands at the mud's edge
       let moss = mix(mix(C.swamp[k], C.peat[k], bogA * 0.7), C.sphagnum[k], bogB * 0.55);
@@ -496,7 +503,7 @@ export function groundColor(s, x, z, o, step = 1.5) {
     }
     if (s.bloom && sh > 28) g = mix(g, C.stone[k], s.bloom * sstep(28, 40, sh) * 0.75); // the high rock: pale warm stone
     if (sgr > 0.01) g = mix(g, C.seagrassBed[k], sgr); // under a seagrass meadow the floor is its dark olive mat, as from a boat one sees it (colour only)
-    g = mix(g, C.deep[k], sstep(0, -14, sh));
+    g = mix(g, C.deep[k], deepW);
     if (dpf > 0.01) g = mix(g, mix(C.deepSilt[k], C.deepSand[k], dpS), dpf * 0.6); // the deep floor as a diver finds it (colour only): pale sand plains, dark silt in the hollows
     o[k] = g * v;
   }

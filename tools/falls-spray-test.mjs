@@ -17,6 +17,6 @@ ok(n > 50 && fn > 200, `${n} samples at the falls' foot, ${fn} further off`);
 ok(L / n < fL / fn - 0.2, `the spray keeps the ground dark and wet (${(L / n).toFixed(2)} vs ${(fL / fn).toFixed(2)} away from it)`);
 ok(G / n > 0.08, `bright moss in patches (green ${(G / n).toFixed(3)})`);
 const w = readFileSync(new URL('../src/world.js', import.meta.url), 'utf8');
-ok(/sprayMoss: \[/.test(w) && w.includes('if (!s.lift && sh > -0.3 && sh < 30)'), 'only below the rim, near the falls');
+ok(/sprayMoss: \[/.test(w) && w.includes('if (!s.lift && sh > -0.3 && sh < 30 && nearFalls(x, z))'), 'only below the rim, near the falls');
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);
