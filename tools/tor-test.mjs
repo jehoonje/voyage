@@ -18,5 +18,10 @@ ok('its own shape (no longer the sea stack\'s), placed on the hills, bumped into
   ok('standing in the shallows close off a coast, boats and swimmers bump into it', src('chunks.js').includes("b === 'sea' ? (seaStackHere(x, z, s.h, wi, wj) ? 'seastack'") && src('chunks.js').includes('seastack: [2.0, 0.8, 0.8]') && src('vehicles.js').includes('solidsNear'));
 }
 ok('boulders half out of the shallows along rocky shores and lake and river banks, not on sandy beaches', src('chunks.js').includes("shoreRockHere(x, z, s.h, wi, wj) ? 'rock'") && src('chunks.js').includes("return biome(q) !== 'beach';"));
+{
+  const M = buildModels(), n = (g) => g.attributes.position.count / 3;
+  const ratios = ['seastack', 'crag', 'hoodoo'].map((k) => n(M[k + 'Lite']) / n(M[k]));
+  ok(`the sculpted rocks have a coarser self for far chunks (${ratios.map((r) => Math.round(r * 100) + '%').join(', ')} of the triangles)`, ratios.every((r) => r < 0.45) && src('vegetation.js').includes("const LITE_ROCK = { seastack: 'seastackLite', crag: 'cragLite', hoodoo: 'hoodooLite' }"));
+}
 console.log(fail ? `\n${fail} FAILED` : '\nall tor tests passed');
 process.exit(fail ? 1 : 0);

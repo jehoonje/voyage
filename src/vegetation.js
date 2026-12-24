@@ -133,7 +133,9 @@ export const TYPES = {
 const LITE = {};
 
 /** the lighter parts of a tall tree, in TYPES[t]'s order (null: this kind has none) */
+const LITE_ROCK = { seastack: 'seastackLite', crag: 'cragLite', hoodoo: 'hoodooLite' }; // (the sculpted rocks: a coarser sculpt, treeModels.js)
 export function liteParts(t) {
+  if (LITE_ROCK[t]) return [G[LITE_ROCK[t]]];
   if (!TALL.has(t) || !TYPES[t]) return null;
   if (!LITE[t]) LITE[t] = TYPES[t].map(([g, mat]) => (mat.alphaTest && !g.index && g.attributes.position.count % 6 === 0 && g.attributes.position.count > 60 ? liteCards(g) : g.index ? liteTrunk(g) : g));
   return LITE[t];

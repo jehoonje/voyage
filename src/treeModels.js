@@ -706,6 +706,13 @@ export function buildModels() {
       const rock = [0.5 * k * wet, 0.48 * k * wet, 0.45 * k * wet];
       return [rock[0] + (r - rock[0]) * up, rock[1] + (g - rock[1]) * up, rock[2] + (b - rock[2]) * up];
     });
+    // (and a coarser one for far chunks: vegetation.js liteParts)
+    M.seastackLite = paint(faceted([sculpted(pillar, [-3.4, -0.6, -2.8], [4, 13, 2.8], 0.64)], { jitter: 0.05, crease: 0.85, seed: 3 }), (t, ny, x, y, z) => {
+      const [r, g, b] = mossyStone(t, ny, x, y, z), up = sstep(0.86, 0.95, t) * sstep(0.3, 0.7, ny); // (only its top grows grass)
+      const k = 0.98 + vnoise(x * 0.5, y * 0.8) * 0.06 + 0.07 * Math.sin(y * 4.83), wet = 1 - 0.3 * (1 - sstep(0.1, 0.24, t)); // (the beds a shade apart; dark wet rock at the foot)
+      const rock = [0.5 * k * wet, 0.48 * k * wet, 0.45 * k * wet];
+      return [rock[0] + (r - rock[0]) * up, rock[1] + (g - rock[1]) * up, rock[2] + (b - rock[2]) * up];
+    });
   }
   {
     // a granite tor, as on the shoulders of hills: rounded slabs of grey stone piled on a bedrock knoll, split by
@@ -721,6 +728,11 @@ export function buildModels() {
       return smax(d, -0.5 - y, 0.1);
     };
     M.crag = paint(faceted([sculpted(tor, [-3.2, -0.7, -2.6], [3.2, 5.3, 2.6], 0.3)], { jitter: 0.04, crease: 0.9, seed: 10 }), (t, ny, x, y, z) => {
+      const [r, g, b] = mossyStone(t * 0.75, ny * 0.8, x, y, z), k = 1.1 + vnoise(x * 0.8, z * 0.8 + y) * 0.06; // (granite: a paler grey than the woods' stones, moss only in the hollows of its top)
+      return [r * k, g * k, b * k * 1.03];
+    });
+    // (and a coarser one for far chunks: vegetation.js liteParts)
+    M.cragLite = paint(faceted([sculpted(tor, [-3.2, -0.7, -2.6], [3.2, 5.3, 2.6], 0.48)], { jitter: 0.04, crease: 0.9, seed: 10 }), (t, ny, x, y, z) => {
       const [r, g, b] = mossyStone(t * 0.75, ny * 0.8, x, y, z), k = 1.1 + vnoise(x * 0.8, z * 0.8 + y) * 0.06; // (granite: a paler grey than the woods' stones, moss only in the hollows of its top)
       return [r * k, g * k, b * k * 1.03];
     });
@@ -745,6 +757,8 @@ export function buildModels() {
       return smax(d, -0.4 - y, 0.1);
     };
     M.hoodoo = paint(faceted([sculpted(stack, [-2.4, -0.6, -2.3], [2.6, 6.6, 2.1], 0.24)], { jitter: 0.04, crease: 0.9, seed: 12 }), (t, ny, x, y, z) => sandstone(x, y * 1.05, z, ny));
+    // (and a coarser one for far chunks: vegetation.js liteParts)
+    M.hoodooLite = paint(faceted([sculpted(stack, [-2.4, -0.6, -2.3], [2.6, 6.6, 2.1], 0.38)], { jitter: 0.04, crease: 0.9, seed: 12 }), (t, ny, x, y, z) => sandstone(x, y * 1.05, z, ny));
   }
   {
     const bone = [];
