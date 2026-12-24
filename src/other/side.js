@@ -16,6 +16,8 @@ import { UFO_LVL } from './ufoFlight.js';
 import { land, SILVER, LANDING, REACH } from './land.js';
 import { placeOf } from './growth.js';
 import { SPRING } from './drift.js';
+import { wildAt } from './wild.js';
+import { LIFT } from './wildView.js';
 import { CHEST, within } from './cave.js';
 import { CAVE } from './land.js';
 import { bell } from '../echoVoice.js';
@@ -40,9 +42,10 @@ export const NAMES = {
   basin: ['Basin of the Silver Lens'], sea: ['The Mint Sea', 'Sea That No River Feeds', 'The Teal Deep'], shore: ['Shore of Pale Foam', 'Where the Dunes Go Under'],
   arch: ['The Bent Stone', 'Arch of the Long Light', 'Gate Without a Wall'], spires: ['The Broken Crowns', 'Spires of the Still Sky', 'Listening Teeth'],
   canyon: ['The Split Tableland', 'Gorge of the Mint Thread', 'Walls That Keep the Echo', 'The Deep Cut'],
+  bloom: ['Field That Wakes at a Step', 'The Sleeping Meadow', 'Meadow of Slow Breath'], choir: ['The Standing Choir', 'Ring of Five Voices'],
   isle: ['The Rootless Isle', 'Island That Let Go', 'Garden With No Ground'], whale: ['Back of the Sky Whale'],
   grove: ['The Lantern Wood', 'Under the Great Caps', 'Grove of the Slow Glow'], crystal: ['Garden of Standing Glass', 'The Singing Shards', 'Field of Violet Points'],
-  mount: ['The Dark Range', 'Mountains Nobody Climbed'], dunes: ['The Navy Sands', 'Desert of Sleeping Waves', 'Dunes Under the Ringed World', 'Sands of the Low Mist'],
+  mount: ['The Dark Range', 'Mountains Nobody Climbed'], high: ['The Great Dunes', 'Crest of the Tall Sand', 'Towers the Wind Built'], dunes: ['The Navy Sands', 'Desert of Sleeping Waves', 'Dunes Under the Ringed World', 'Sands of the Low Mist'],
 };
 const PLACE = 1500; // m: a place's name holds for a square this wide
 export const placeKey = (kind, x, z) => kind + ':' + Math.floor(x / PLACE) + ',' + Math.floor(z / PLACE);
@@ -56,7 +59,7 @@ export function createOtherSide(d) {
   const { renderer, scene, camera, post, hero, P, cam, tt, buzz } = d;
   let w = null, thrown = null, ufo = null, on = false, phys = null, cry = null, fx = null, map = null, under = null, ctxT = 0, home = null, base = null, from = null, stage = 0, wanted = 0, still = null, moveRef = null, lookAt = new THREE.Vector3(), hudT = 0, radarT = 0, placeT = 0, kind = '', edge = 0, wake = 0, hum = null, seaT = 0;
   let dim = 0, taking = null; // (how far in the cave the eye is; the chest being opened)
-  let readyAt = 0, first = 0, sprung = false, sprang = false;
+  let readyAt = 0, first = 0, sprung = false, sprang = false, sung = false;
   let homeward = false, letGo = 0, told_ = 'idle'; // (on the way back; what of this side has been let go of, behind the light)
   const wind = { x: 0, z: 0 }, body = document.body, $ = (id) => document.getElementById(id), touch = matchMedia('(pointer: coarse)').matches;
 
@@ -200,6 +203,10 @@ export function createOtherSide(d) {
     const aloft = P.y - w.world.drawn(P.x, P.z) > 25 && P.grounded; // (up on an isle, a whale, a cap: no whirl reaches there)
     { const j = w.drift.update(dt, P, camera, renderer.domElement.height, ufo.riding ? 0.35 + ufo.rush : 0); // a jelly come down on: up again, higher
       if (j && !passage.on && !thrown.on && !ufo.riding && !taking) { P.vy = Math.sqrt(2 * 26 * LIGHT_G * SPRING); P.grounded = false; P.jumping = true; P.flashed = false; sprung = true; buzz('medium'); sfx.play('jump', { vol: 0.7, rate: 0.8, jitter: 0.05 }); if (!sprang) { sprang = true; d.toast('Light jellies', tt('They throw you up'), tt('The ring of them climbs to a great cap')); } } }
+    { const free = !passage.on && !thrown.on && !taking, e = w.wild.update(dt, P, camera, ufo.flying, free);
+      if (free && !ufo.riding && e.lift) { P.vy += (LIFT - P.vy) * Math.min(1, dt * 4); if (P.vy < 4) P.vy = 4; P.grounded = false; P.jumping = true; sprung = true; }
+      if (e.said === 'wrong') { buzz('light'); d.toast('Standing stones', tt('Not that one'), tt('Call out again to hear the tune')); }
+      if (e.said === 'open') { buzz('heavy'); d.toast('Standing stones', tt('The ring opens'), tt('Step into the light: it carries you up')); d.progress.discoverOver('song:' + Math.round(e.at.x) + ',' + Math.round(e.at.z), tt('The song of five stones')); d.save(); } }
     if (!passage.on) thrown.feel(dt, !taking && !P.dive && !ufo.riding && !d.map.open && !aloft);
     if (thrown.on) { thrown.step(dt); how = thrown.pose; }
     else if (!passage.on) how = ufo.update(dt, now, wx, wz, Math.max(0, -inp.y) * Math.min(1, inp.mag), held);
@@ -230,6 +237,7 @@ export function createOtherSide(d) {
     if (!passage.aim((x, z) => Math.max(0, land(x, z, {}).h), dt) && !thrown.aim(dt)) view(dt);
 
     const fl = passage.flash(), k = fl.k; wake += ((k > 0.02 ? 1 : 0) - wake) * Math.min(1, dt * 3);
+    w.wild.run(dt, P, ufo.flying && !passage.on && !thrown.on);
     w.update(dt, now, P.x, P.y, P.z, camera, k, wake, thrown.fast, ufo.rush);
     dim += (within(camera.position.x, camera.position.y, camera.position.z) - dim) * Math.min(1, dt * 2.5);
     if (taking) opening(dt);
@@ -244,6 +252,7 @@ export function createOtherSide(d) {
   }
   let sea = 0;
   /** the usual camera: behind and above, kept over the ground and out of the rock */
+  let lifted = 0;
   function view(dt) {
     const pitch = cam.pitch, up = Math.max(0, -pitch) / 0.95, orbit = pitch > 0 ? pitch : pitch * 0.25, head = P.y + 1.3;
     const ox = Math.sin(cam.yaw) * Math.cos(orbit), oy = Math.sin(orbit), oz = Math.cos(cam.yaw) * Math.cos(orbit);
@@ -253,6 +262,7 @@ export function createOtherSide(d) {
     cam.cur += (want - cam.cur) * Math.min(1, dt * (want < cam.cur ? 22 : 5));
     const cx = P.x + ox * cam.cur, cz = P.z + oz * cam.cur;
     const floor = w.world.drawn(cx, cz); let cy = Math.max(head + oy * cam.cur, P.dive ? floor + 0.5 : Math.max(floor, 0) + 0.6);
+    if (ufo.riding) { const free = head + oy * cam.cur, need = Math.max(0, Math.max(floor, 0) + 1.2 - free); lifted += (need - lifted) * (1 - Math.exp(-dt * (need > lifted ? 9 : 2.2))); cy = Math.max(free + lifted, Math.max(floor, 0) + 0.35); } else lifted = 0; // (skimming the dunes: over them, not up and down with each)
     if (P.dive && head < -0.9) cy = Math.min(cy, surfAt(cx, cz) - 0.3); // (under the sea the eye stays under with the diver)
     camera.position.set(cx, cy, cz);
     lookAt.set(P.x, head + Math.tan(up * 1.15) * cam.cur, P.z); camera.lookAt(lookAt); camera.updateMatrixWorld();
@@ -262,7 +272,7 @@ export function createOtherSide(d) {
     if ((radarT -= dt) <= 0) { radarT = 0.2; if (!body.classList.contains('cinema') && !d.map.open) { if (body.classList.contains('radar-min')) d.arrow(); else d.map.radar(d.radarCv); } }
     if ((ctxT -= dt) <= 0) { ctxT = 0.15; d.context(); }
     if ((hudT -= dt) <= 0) { hudT = 0.3; d.chips(); }
-    if ((placeT -= dt) <= 0 && !passage.on && !thrown.on) { placeT = 1.2; const q = w.drift.on ? 'whale' : placeOf(P.x, P.z, P.y), n = nameOf(q, P.x, P.z); if (q + n !== kind) { kind = q + n; d.progress.showPlaceAs('ow:' + kind, tt(n), tt('The Other Side')); } d.progress.discoverOver(q === 'whale' ? 'whale:0,0' : placeKey(q, P.x, P.z), tt(n)); }
+    if ((placeT -= dt) <= 0 && !passage.on && !thrown.on) { placeT = 1.2; const q = w.drift.on ? 'whale' : (P.y < w.world.drawn(P.x, P.z) + 40 && wildAt(P.x, P.z)) || placeOf(P.x, P.z, P.y), n = nameOf(q, P.x, P.z); if (q + n !== kind) { kind = q + n; d.progress.showPlaceAs('ow:' + kind, tt(n), tt('The Other Side')); } d.progress.discoverOver(q === 'whale' ? 'whale:0,0' : placeKey(q, P.x, P.z), tt(n)); }
   }
   function draw(now) {
     if (d.map.open) return;
@@ -326,8 +336,8 @@ export function createOtherSide(d) {
     place(x, z, face) { P.x = x; P.z = z; P.y = Math.max(w.world.groundAt(x, z, land(x, z, {}).h), SWIM_Y); P.vx = P.vy = P.vz = 0; P.face = face; P.swim = false; P.grounded = true; cam.yaw = face + Math.PI; for (let i = 0; i < 40 && !w.prepare(x, z, 60, 1); i++) { /* behind the dark */ } },
     splash(x, z) { fx.splash(x, SWIM_Y + 1.1, z, 9); },
     /** call out over there; false: the last one is still in the air */
-    call(pitch) { return cry.fire(P.x, P.y + 1.5, P.z, { mine: true, pitch }); },
-    hear(x, y, z, pitch) { if (Math.hypot(x - P.x, z - P.z) < 900) cry.fire(x, y + 1.5, z, { mine: false, pitch }); },
+    call(pitch) { const r = cry.fire(P.x, P.y + 1.5, P.z, { mine: true, pitch }); if (r && w.wild.called(P.x, P.z) && !sung) { sung = true; d.toast('Standing stones', tt('The stones answer'), tt('Touch them in the order they sang')); } return r; },
+    hear(x, y, z, pitch) { if (Math.hypot(x - P.x, z - P.z) < 900) { cry.fire(x, y + 1.5, z, { mine: false, pitch }); w.wild.called(x, z); } },
     jump(flash) {
       if (passage.on || thrown.on || ufo.riding || d.map.open || P.dive || d.dive.fainting) return;
       if (sprung && !P.grounded && P.vy < 9 && P.y - w.world.groundAt(P.x, P.z, P.y) < 0.9) { P.grounded = true; sprung = false; } // (on the little bounce one can go straight up again)

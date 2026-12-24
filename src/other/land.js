@@ -9,6 +9,7 @@
 //   land(x, z)       its height, how much of it is rock, and how deep the sea is there
 //   MASSIFS          what stands where (massifAt: one cell; massifsNear: round a point), the near ones set by hand so
 //                    that who arrives sees spires on the left, the arch on the right, and the lens between them
+//   highsNear        the great dunes
 //   whirlsNear       the turning mists
 //   bouldersIn       the loose rocks of one small cell
 //   seabed           the floor of the sea: shelves and steps, long rocky ridges, sheer trenches, round black pits
@@ -81,6 +82,43 @@ function dunes(x, z) {
   const u2 = (x * 0.62 + z * 0.78) / 52 + vnoise(x / 90, z / 90) * 0.9;
   const small = 0.4 + 0.6 * (vnoise(x / 120 + 5, z / 120) * 0.5 + 0.5);
   return dune(u) * 13 * big + dune(u2) * 1.7 * small + vnoise(x / 310 - 8, z / 310) * 3.5;
+}
+
+/* ---------- the great dunes (높은 사구) ---------- */
+// Here and there the wind has heaped the sand far higher: a crescent dune, or two or three run together, as high as a
+// tower: a long back one can climb up out of the wind's side, a knife of a crest that winds, a steep smooth lee, and two
+// horns reaching on down the wind. (Never so steep that ground.js would take it for rock.)
+export const HIGH_CELL = 2700;
+const highCells = new Map(), HIGH_R = 640;
+function makeHigh(x, z, top, seed) {
+  const h = (k) => hash2(seed + k * 13, seed * 3 - k * 29), l = [{ a: 0, b: 0, top }], n = 1 + Math.floor(h(1) * 2.6);
+  for (let k = 0; k < n; k++) l.push({ a: (h(k + 5) - 0.35) * 240, b: (k % 2 ? -1 : 1) * (170 + 130 * h(k + 9)), top: top * (0.42 + 0.3 * h(k + 13)) });
+  for (const q of l) { q.half = q.top * 3.5 + 40; q.back = q.top * 4.4; q.lee = q.top * 3; q.s = h(q.b + 40) * 50; } return { x, z, r: HIGH_R, top, seed, l };
+}
+/** the nearest, set by hand: off to the right of the lens as one lands */
+export const HIGH0 = makeHigh(1320, 60, 74, 5);
+export function highAt(i, j) {
+  const k = i + ',' + j; let q = highCells.get(k); if (q !== undefined) return q; q = null;
+  if (H(i, j, 121) < 0.92) {
+    const x = (i + 0.25 + 0.5 * H(i, j, 122)) * HIGH_CELL, z = (j + 0.25 + 0.5 * H(i, j, 123)) * HIGH_CELL, far = Math.hypot(x, z); let ok = far > 2300 && far < REACH - 2500 && Math.hypot(x - HIGH0.x, z - HIGH0.z) > HIGH_R * 2;
+    for (let a = 0; ok && a < 9; a++) if (continent(x + (a ? Math.cos(a * 0.785) * HIGH_R : 0), z + (a ? Math.sin(a * 0.785) * HIGH_R : 0)) < 0.022) ok = false;
+    if (ok && !canyonsNear(x, z, HIGH_R * 1.1).length) q = makeHigh(x, z, 44 + 52 * H(i, j, 124), Math.floor(H(i, j, 125) * 9999));
+  }
+  highCells.set(k, q); return q;
+}
+export function highsNear(x, z, R, out = []) {
+  out.length = 0; const n = HIGH_CELL, add = (q) => { if (q && Math.hypot(q.x - x, q.z - z) < R + q.r) out.push(q); }; add(HIGH0);
+  for (let j = Math.floor((z - R - 700) / n); j <= Math.floor((z + R + 700) / n); j++) for (let i = Math.floor((x - R - 700) / n); i <= Math.floor((x + R + 700) / n); i++) add(highAt(i, j)); return out;
+}
+/** how much higher the sand lies at (x, z) for them */
+export function highDune(x, z) {
+  let q = (x - HIGH0.x) ** 2 + (z - HIGH0.z) ** 2 < HIGH_R * HIGH_R ? HIGH0 : highAt(Math.floor(x / HIGH_CELL), Math.floor(z / HIGH_CELL)); if (!q) return 0; // (none leaves its cell)
+  const dx = x - q.x, dz = z - q.z, d = Math.hypot(dx, dz); if (d >= HIGH_R) return 0; const a = dx * WX + dz * WZ, b = dz * WX - dx * WZ; let y = 0;
+  for (const c of q.l) {
+    const w = b - c.b, e = w / c.half; if (e * e >= 1) continue; const k = (1 - e * e) ** 1.25, s = a - c.a - e * e * c.half * 0.62 - vnoise(w / 74 + c.s, 2.7) * 15 - vnoise(w / 27 + c.s, 8.1) * 3.4, len = 0.3 + 0.7 * k; // (s: m past the crest, down the wind)
+    const t = s < 0 ? 1 + s / (c.back * len) : 1 - s / (c.lee * len); if (t > 0) y = Math.max(y, c.top * k * (2 * t * t - t * t * t));
+  }
+  return y * (1 - sstep(HIGH_R * 0.8, HIGH_R, d));
 }
 
 /* ---------- high ground, cut through by gorges (절벽 계곡) ---------- */
@@ -277,7 +315,7 @@ function bare(x, z, out) {
   const r = Math.hypot(x, z), e = continent(x, z);
   let h = ground0(e), rock = 0;
   const inland = sstep(0.4, 6.5, h), open = sstep(BASIN_R + 6, 430, r);
-  if (inland > 0) h += dunes(x, z) * inland * mix(0.12, 1, open);
+  if (inland > 0) { const up = highDune(x, z); h += (dunes(x, z) * mix(0.12, 1, open) * (1 - 0.6 * sstep(4, 26, up)) + up) * inland; }
   else if (h < -3) {
     seabed(x, z, h); h = SEA.h; rock = SEA.rock;
     const d = Math.hypot(x - CAVE_MID.x, z - CAVE_MID.z); if (d < 120) { const k = 1 - sstep(48, 112, d + vnoise(x / 23, z / 23) * 8); h = mix(h, CAVE.y + vnoise(x / 9, z / 9) * 0.3, k); rock *= 1 - k; } // (level about the hollow hill)
@@ -376,7 +414,7 @@ function put(list, x, z, s, a, b, h) {
 }
 
 /* ---------- names ---------- */
-/** what kind of place (x, z) is: 'basin' | 'sea' | 'shore' | 'arch' | 'spires' | 'mount' | 'canyon' | 'dunes' */
+/** what kind of place (x, z) is: 'basin' | 'sea' | 'shore' | 'arch' | 'spires' | 'mount' | 'canyon' | 'high' | 'dunes' */
 export function placeKind(x, z) {
   if (Math.hypot(x, z) < BASIN_R * 1.5) return 'basin';
   const l = land(x, z, SCR);
@@ -386,7 +424,7 @@ export function placeKind(x, z) {
   let best = null, bd = Infinity;
   for (const m of ms) { const d = Math.hypot(m.x - x, m.z - z) / (m.r * (m.kind === 'mount' ? 1.1 : 1.5)); if (d < 1 && d < bd) { bd = d; best = m; } }
   if (best) return best.kind;
-  return l.h < 2.2 ? 'shore' : 'dunes';
+  return l.h < 2.2 ? 'shore' : highDune(x, z) > 16 ? 'high' : 'dunes';
 }
 
 /* ---------- the save ---------- */

@@ -7,7 +7,7 @@
 //             UFO gets one there. None hangs in a whale's way
 //   jellies   shining bells afloat in the groves. One springs off them: in each grove some hang in a rising ring round a
 //             great mushroom, each a leap over the last, up to its cap
-import { land, massifsNear, canyonsNear, REACH } from './land.js';
+import { land, massifsNear, canyonsNear, highsNear, REACH } from './land.js';
 import { grovesNear, giantsOf, growingIn, capOver, CAPS, CLUSTERS } from './growth.js';
 import { hash2, mix, sstep, vnoise } from '../noise.js';
 
@@ -16,6 +16,7 @@ const S = {}, TAU = Math.PI * 2, H = (i, j, s) => hash2(i * 59 + s * 17, j * 61 
 export function topOf(x, z, r) {
   let y = 0; for (let a = 0; a < 9; a++) y = Math.max(y, land(x + (a ? Math.cos(a * 0.785) * r : 0), z + (a ? Math.sin(a * 0.785) * r : 0), S).h);
   const h = y; for (const m of massifsNear(x, z, 760, ms)) if (!m.sea && Math.hypot(m.x - x, m.z - z) < m.r * 1.25 + r) y = Math.max(y, land(m.x, m.z, S).h + (m.kind === 'mount' ? m.top * 0.7 + 84 : m.top * (m.kind === 'arch' ? 1.5 : 1.15))); // (its spires with it)
+  for (const q of highsNear(x, z, r + 20, cs)) y = Math.max(y, 16 + q.top * 1.02);
   for (const c of canyonsNear(x, z, r + 20, cs)) y = Math.max(y, c.top * 1.15 + 6);
   for (const g of grovesNear(x, z, r + 30, gs)) y = Math.max(y, h + 98);
   return y;
