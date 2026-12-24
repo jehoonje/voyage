@@ -120,6 +120,8 @@ export function createUfo(d) {
     get riding() { return mode === 'ride' || mode === 'come'; }, get flying() { return mode === 'ride'; }, get landing() { return landing; },
     /** how fast, 0..1 (the camera) */
     get rush() { return mode === 'ride' ? Math.min(1, Math.hypot(v.vx, v.vz) / top) : 0; }, get kmh() { return Math.round(Math.hypot(v.vx, v.vy, v.vz) * 3.6); }, top, why,
+    /** made while there is time (on the way over), so that the first call of it is no hitch */
+    ready() { if (d.level() < UFO_LVL) return; if (!built) { built = buildUfo(); built.g.visible = false; d.scene.add(built.g); } if (!spray) spray = createSpray(d.scene); },
     call() {
       if (why() || this.riding) return false;
       if (!built) built = buildUfo(); if (!spray) spray = createSpray(d.scene); d.scene.add(built.g); built.g.visible = true; mode = 'come'; t = 0; P.vx = P.vy = P.vz = 0; P.riding = true; landing = false; hush = 0;

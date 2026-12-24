@@ -77,7 +77,7 @@ export function createOtherSide(d) {
     const at = still || w.landing;
     if (stage === 0) { if (w.prepare(at.x, at.z, ms, ms > 20 ? 6 : 1)) stage = 1; }
     else if (stage === 1) { // its shaders, and one's own body's for its light
-      stage = 2; const t = post.target, done = () => { stage = 3; };
+      stage = 2; ufo.ready(); const t = post.target, done = () => { stage = 3; };
       Promise.all([compileFor(renderer, w.scene, camera, w.scene, t), compileFor(renderer, hero.root, camera, w.scene, t)]).then(done, done);
     }
     return stage >= 3;
