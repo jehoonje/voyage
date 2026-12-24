@@ -240,6 +240,8 @@
   <button id="rideBtn" class="hud act-btn sm whl" aria-expanded="false" aria-controls="rideMenu" data-i18n>Ride</button>
   <button id="campBtn" class="hud act-btn sm whl" aria-expanded="false" aria-controls="campMenu" data-i18n>Make</button>
   <button id="emoteBtn" class="hud act-btn sm whl" aria-expanded="false" aria-controls="emoteMenu" data-i18n>Emote</button>
+  <!-- on the other side of a sky lens (other/side.js) the menu holds three: Emote, this one, and Travel -->
+  <button id="callBtn" class="hud act-btn sm whl" type="button" data-i18n>Echo</button>
   <div id="tray" class="hud" hidden>
     <div class="tr-head">
       <button id="trayBack" type="button" aria-label="Back" data-i18n-aria><i aria-hidden="true"></i><b id="trayTitle"></b></button>
@@ -279,6 +281,8 @@
     <div class="dlg-row"><button type="button" id="travelCancel" data-i18n>Cancel</button><button type="submit" class="ok" data-i18n>Go</button></div>
   </form>
   <div id="fade" aria-hidden="true"></div>
+  <!-- through a sky lens: rings of light, moved by the browser alone while the worlds change places behind them (other/passage.js) -->
+  <div id="warp" aria-hidden="true" hidden><i></i><i></i></div>
   <!-- bitten: the edges of the view flash red -->
   <div id="hurt" aria-hidden="true"></div>
   <!-- the rifle scope: the glass, its reticle and read-outs, and the three things you can do -->

@@ -59,7 +59,8 @@ const LIGHT_FS = `uniform float uA, uT; varying vec2 vUv; varying float vD;
 void main(){ float x = abs(vUv.x - .5) * 2.; float a = (exp(-x * x * 14.) + .4 * exp(-x * x * 90.)) * smoothstep(1., .15, vUv.y) * smoothstep(0., .04, vUv.y);
   a *= .8 + .2 * sin(vUv.y * 60. - uT * 5.); gl_FragColor = vec4(vec3(1., .84, .58) * a * uA * exp(-vD / 900.), 1.); }`;
 
-export function createEchoCall({ scene, camera, P, others = () => [] }) {
+/** land: the ground it goes out over (home's, unless told otherwise); ruins: whether old stones answer it there */
+export function createEchoCall({ scene, camera, P, others = () => [], land = (x, z) => sample(x, z).h, ruins = true }) {
   let last = -1e9;
   const waves = [null, null]; // the call, and the strongest echo of it: { x, y, z, t0, power, reach }
   const col = [new THREE.Color(1, 0.8, 0.54), new THREE.Color(0.66, 0.86, 1)], v = new THREE.Vector3();
@@ -84,7 +85,7 @@ export function createEchoCall({ scene, camera, P, others = () => [] }) {
       call({ delay: lead, gain: 1.5 * c.gain, cut: c.cut + 3000, pan, pitch });
       waves[0] = { x, y, z, t0: now + (mine ? lead * 1000 : 0), power: mine ? 1 : 0.7, reach: REACH, c: col[0] };
       if (!mine) return true;
-      const es = echoesAround(x, y, z);
+      const es = echoesAround(x, y, z, land);
       let best = null;
       for (const e of es) {
         const w = carried(e.d * 2);
@@ -93,8 +94,9 @@ export function createEchoCall({ scene, camera, P, others = () => [] }) {
       }
       if (best) {
         const bx = x + Math.sin(best.a) * best.d, bz = z + Math.cos(best.a) * best.d;
-        waves[1] = { x: bx, y: sample(bx, bz).h, z: bz, t0: waves[0].t0 + (best.d / SOUND_SPEED) * 1000, power: 0.42 * best.k, reach: best.d * 1.25, c: col[1] };
+        waves[1] = { x: bx, y: land(bx, bz), z: bz, t0: waves[0].t0 + (best.d / SOUND_SPEED) * 1000, power: 0.42 * best.k, reach: best.d * 1.25, c: col[1] };
       } else waves[1] = null;
+      if (!ruins) return true;
       // the ruins
       const rs = sitesWithin('ruin', x, z, RUIN_REACH).map((r) => ({ r, d: Math.hypot(r.x - x, r.z - z) })).filter((q) => q.d > 30).sort((p, q) => p.d - q.d).slice(0, 3);
       rs.forEach(({ r, d }, i) => {

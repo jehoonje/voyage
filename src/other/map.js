@@ -1,0 +1,79 @@
+// The other side's map (다른 세계의 지도). It is the explorer's own map (../map.js), the same hatch, the same cells lit as one
+// walks them, only of this land: what this gives it is the colour of a cell, the marks on it (the silver lens, the
+// rocks and the whirls one has been to) and the words. All of it is turned inside out on the screen with the rest of
+// the interface (style.css body.other), so the colours are handed over already turned, to come out as they are here.
+import { land, CAVE_MID, massifsNear, whirlsNear, piecesOf, SILVER, REACH } from './land.js';
+import { CELL, OVER_CELLS } from '../progress.js';
+
+export const SAND = [92, 82, 176], ROCK = [40, 32, 74], MINT = [104, 232, 204], DEEP = [10, 88, 100];
+const S = {}, S2 = {};
+/** the colour of the land at (x, z), as it is: [r, g, b]; e: how far to look for the slope (m) */
+export function mapColour(x, z, e = 12) {
+  land(x, z, S); const h = S.h, rock = S.rock;
+  if (h < 0) { const k = Math.min(1, -h / 24) ** 0.7; return MINT.map((v, i) => v + (DEEP[i] - v) * k); }
+  land(x + e, z + e, S2); const s = Math.max(-0.5, Math.min(0.5, (S2.h - h) / e)), k = 1 + s * 0.7 + Math.min(0.12, h / 1200), r = Math.min(1, rock * 1.4);
+  return SAND.map((v, i) => Math.max(0, Math.min(255, (v + (ROCK[i] - v) * r) * k)));
+}
+/** a colour as it has to be drawn to come out as itself */
+const turned = (r, g, b, a = 1) => `rgba(${255 - r | 0},${255 - g | 0},${255 - b | 0},${a})`;
+const PALE = turned(236, 230, 255), DARK = turned(24, 18, 52), SILVERY = turned(214, 216, 236), ROSE = turned(255, 157, 180), STONE = turned(150, 134, 214), CURL = turned(206, 176, 255), GOLD = turned(255, 214, 120);
+
+export function createOtherMap({ P, tt, peers = () => [] }) {
+  const colours = new Map(), ms = [], ws = [];
+  const spiral = (g, x, y, r, w) => { g.strokeStyle = CURL; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); for (let a = 0; a < 11; a += 0.4) { const q = (a / 11) * r; g[a ? 'lineTo' : 'moveTo'](x + Math.cos(a) * q, y + Math.sin(a) * q); } g.stroke(); };
+  function lens(g, x, y, r) {
+    const d = g.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r); d.addColorStop(0, turned(255, 255, 255)); d.addColorStop(0.55, SILVERY); d.addColorStop(1, turned(120, 118, 176));
+    g.beginPath(); g.arc(x, y, r + 2, 0, 6.3); g.fillStyle = DARK; g.fill(); g.beginPath(); g.arc(x, y, r, 0, 6.3); g.fillStyle = d; g.fill();
+  }
+  /** a rock's mark: a crown of spires, a range, or an arch */
+  function stone(g, kind, x, y, r) {
+    g.lineJoin = g.lineCap = 'round'; g.strokeStyle = DARK; g.fillStyle = STONE; g.lineWidth = Math.max(1.4, r * 0.2); g.beginPath();
+    if (kind === 'arch') { g.arc(x, y + r * 0.45, r * 0.85, Math.PI, 0); g.lineTo(x + r * 0.45, y + r * 0.45); g.arc(x, y + r * 0.45, r * 0.45, 0, Math.PI, true); g.closePath(); }
+    else if (kind === 'mount') { g.moveTo(x - r, y + r * 0.6); g.lineTo(x - r * 0.25, y - r * 0.7); g.lineTo(x + r * 0.15, y - r * 0.1); g.lineTo(x + r * 0.45, y - r * 0.5); g.lineTo(x + r, y + r * 0.6); g.closePath(); }
+    else { g.moveTo(x - r * 0.8, y + r * 0.6); g.lineTo(x - r * 0.5, y - r * 0.2); g.lineTo(x - r * 0.25, y + r * 0.2); g.lineTo(x, y - r); g.lineTo(x + r * 0.25, y + r * 0.2); g.lineTo(x + r * 0.5, y - r * 0.4); g.lineTo(x + r * 0.8, y + r * 0.6); g.closePath(); }
+    g.stroke(); g.fill();
+  }
+  /** the hollow hill under the sea: a dark mouth in a mound, once one has been there; till then a mark that asks */
+  function hollow(g, x, y, r, known) {
+    g.lineJoin = 'round';
+    if (!known) { g.beginPath(); g.arc(x, y, r, 0, 6.3); g.fillStyle = DARK; g.fill(); g.setLineDash([3, 3]); g.lineWidth = 2.2; g.strokeStyle = GOLD; g.stroke(); g.setLineDash([]); g.font = `400 ${Math.round(r * 1.4)}px Anton, Impact, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = GOLD; g.fillText('?', x, y + 1); return; }
+    g.beginPath(); g.arc(x, y + r * 0.5, r, Math.PI, 0); g.closePath(); g.fillStyle = STONE; g.strokeStyle = DARK; g.lineWidth = 2; g.stroke(); g.fill(); g.beginPath(); g.arc(x, y + r * 0.5, r * 0.45, Math.PI, 0); g.closePath(); g.fillStyle = DARK; g.fill();
+  }
+  const HINT = 2800; // m: within this it is asked about, as home's mines and ruins are
+  const NAME = { spires: 'Rock spires', arch: 'Rock arch', mount: 'Rock mountain' };
+  const away = (d) => (d < 1000 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(1) + ' km');
+  const dot = (c, name, extra = '') => `<span><i style="background:${c};${extra}"></i>${tt(name)}</span>`, rgb = (c) => turned(...c);
+  return {
+    /** the key a cell of this map has among the explorer's */
+    key: (k) => { const c = k.indexOf(','); return +k.slice(0, c) + OVER_CELLS + k.slice(c); },
+    colour(i, j) {
+      const k = i * 65536 + j; let c = colours.get(k); if (c) return c;
+      c = turned(...mapColour((i + 0.5) * CELL, (j + 0.5) * CELL)); if (colours.size > 60000) colours.clear(); colours.set(k, c); return c;
+    },
+    get legend() { return dot(rgb(SAND), 'Navy sand') + dot(rgb(ROCK), 'Dark rock') + dot(rgb(MINT), 'Mint shallows') + dot(rgb(DEEP), 'Teal deep') + dot(SILVERY, 'Sky lens', 'border-radius:50%') + dot('none', 'Whirl', `box-sizing:border-box;border:2px solid ${CURL};border-radius:50%`) + dot('#7fe6d4', 'Explorers online', 'border-radius:50%'); },
+    stat: (km2) => tt('{km} km² explored here', { km: km2.toFixed(2) }) + ' · ' + tt('{d} to the sky lens', { d: away(Math.hypot(P.x - SILVER.x, P.z - SILVER.z)) }),
+    peers,
+    /** on the open map: g, and its measures (map.js draw) */
+    marks(g, { w, h, zoom, toScreen, charted, pinLabel, edgeArrow, cell }) {
+      const [ox, oy] = toScreen(0, 0), cx = ((w / 2 - ox) / zoom) * cell, cz = ((h / 2 - oy) / zoom) * cell, near = Math.min(REACH, ((Math.hypot(w, h) / 2) / zoom) * cell + 400);
+      if (zoom > 1.2) for (const q of whirlsNear(cx, cz, near, ws)) if (!q.great && charted(q.x, q.z)) { const [x, y] = toScreen(q.x, q.z); spiral(g, x, y, Math.max(5, (q.r / cell) * zoom), 1.6); }
+      if (zoom > 0.25) for (const m of massifsNear(cx, cz, near, ms)) {
+        if (!charted(m.x, m.z) && !piecesOf(m).some((q) => charted(q.x, q.z))) continue;
+        const [x, y] = toScreen(m.x, m.z), r = Math.max(6, Math.min(10, zoom * 1.6)); stone(g, m.kind, x, y, r); if (zoom >= 4) pinLabel(tt(NAME[m.kind]), x, y + r + 11, STONE);
+      }
+      g.beginPath(); g.arc(ox, oy, (REACH / cell) * zoom, 0, 6.3); g.strokeStyle = ROSE; g.lineWidth = 1.5; g.setLineDash([2, 6]); g.stroke(); g.setLineDash([]); // (as far as one can go)
+      { const known = charted(CAVE_MID.x, CAVE_MID.z), [x, y] = toScreen(CAVE_MID.x, CAVE_MID.z); if (known || Math.hypot(P.x - CAVE_MID.x, P.z - CAVE_MID.z) < HINT) { hollow(g, x, y, known ? 9 : 7.5, known); if (known && zoom >= 2) pinLabel(tt('Hollow hill'), x, y + 17, STONE); } }
+      // the lens, always: the way home
+      if (ox < -10 || oy < -10 || ox > w + 10 || oy > h + 10) edgeArrow(ox, oy, w, h, SILVERY, tt('Sky lens') + ' ' + away(Math.hypot(P.x, P.z)), true);
+      else { lens(g, ox, oy, Math.max(8, (SILVER.r / cell) * zoom * 0.7)); pinLabel(tt('Sky lens'), ox, oy + Math.max(8, (SILVER.r / cell) * zoom * 0.7) + 13, SILVERY, true); }
+    },
+    /** in the corner: toR a place on it, R its radius, z pixels to a metre */
+    radar(g, { toR, R, z, charted }) {
+      for (const q of whirlsNear(P.x, P.z, R / z, ws)) if (!q.great && charted(q.x, q.z)) { const [x, y] = toR(q.x, q.z); spiral(g, x, y, Math.max(7, q.r * z), 2.2); }
+      for (const m of massifsNear(P.x, P.z, R / z, ms)) for (const q of piecesOf(m)) if (charted(q.x, q.z)) { const [x, y] = toR(q.x, q.z); if (Math.hypot(x - R, y - R) < R - 6) stone(g, q.kind === 'arch' ? 'arch' : 'spires', x, y, Math.max(6, Math.min(12, q.h * z * 0.18))); }
+      { let [x, y] = toR(CAVE_MID.x, CAVE_MID.z); const d = Math.hypot(x - R, y - R), known = charted(CAVE_MID.x, CAVE_MID.z); if (known ? d < R - 8 : d / z < HINT) { if (d > R - 14) { x = R + ((x - R) / d) * (R - 14); y = R + ((y - R) / d) * (R - 14); } hollow(g, x, y, known ? 9 : 10, known); } }
+      let [x, y] = toR(SILVER.x, SILVER.z); const d = Math.hypot(x - R, y - R), far = d > R - 15; if (far) { x = R + ((x - R) / d) * (R - 15); y = R + ((y - R) / d) * (R - 15); }
+      lens(g, x, y, far ? 9 : 12);
+    },
+  };
+}

@@ -4,6 +4,7 @@
 // so modules may translate while they set up. In HTML, data-i18n marks text to translate (its English
 // text is the key), data-i18n-ph a placeholder and data-i18n-aria an aria-label.
 import KO from './i18n/ko.js';
+import { restart } from './restart.js';
 
 const KEY = 'voyage-lang';
 export const LANGS = [
@@ -33,9 +34,7 @@ export const tn = (n, one, many, v = {}) => t(n === 1 ? one : many, { n, ...v })
 /** save a choice and start over in it */
 export function setLang(id) {
   try { localStorage.setItem(KEY, id); } catch { /* storage unavailable */ }
-  const u = new URL(location.href);
-  u.searchParams.delete('lang');
-  location.replace(u.toString());
+  restart(['lang']);
 }
 
 /** translate the marked HTML under root (once, at start) */

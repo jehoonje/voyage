@@ -144,7 +144,7 @@ ok('their chest turns to the rope', typeof peerP.ropeYaw === 'number');
 const n = scene.children.length;
 gh.dispose();
 ok('let go: hands open, line put away', played.at(-1) === 'grLetGo' && scene.children.length < n && peerP.ropeYaw === undefined);
-ok('main.js sends it and draws others\' with it', /: grapple\.md,/.test(M) && /k === 'h' \? grapple\.ghost\(md, char\)/.test(M));
+ok('main.js sends it and draws others\' with it', /: grapple\.md\b/.test(M) && /k === 'h' \? grapple\.ghost\(md, char\)/.test(M));
 
 /* ---------- the leather's name no longer the Hide button's ---------- */
 const inv = src('inventory.js'), ko = src('i18n/ko.js');

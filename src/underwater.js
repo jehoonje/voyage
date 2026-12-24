@@ -176,9 +176,10 @@ export function waterColor(d, day, out = new THREE.Color()) {
 
 /**
  * scene, env (sky.js), post (post.js), ocean (ocean.js).
+ * for another sea than home's (other/): floorAt(x, z) its floor, colour(d, day, out) its water's, clear: how much further one sees.
  * update(dt, now, camera, light) each frame after the sky has set its own fog: returns how far under the eye is (0: dry).
  */
-export function createUnderwater(scene, env, post, ocean) {
+export function createUnderwater(scene, env, post, ocean, { floorAt = (x, z) => sample(x, z).h, colour = waterColor, clear = 1 } = {}) {
   const rays = makeRays(), snow = makeSnow();
   rays.mesh.visible = snow.pts.visible = false;
   scene.add(rays.mesh, snow.pts);
@@ -196,7 +197,7 @@ export function createUnderwater(scene, env, post, ocean) {
     update(dt, now, camera, light, focus = 6) {
       const c = camera.position;
       const top = ocean ? ocean.heightAt(c.x, c.z) : 0;
-      const floor = sample(c.x, c.z).h;
+      const floor = floorAt(c.x, c.z);
       under = c.y < top - 0.04 && floor < c.y; // in the water itself, not a cave under the land
       depth = under ? top - c.y : 0;
       k = under ? 1 : 0; // (the surface is a sharp line: in or out, at once)
@@ -210,16 +211,16 @@ export function createUnderwater(scene, env, post, ocean) {
       CAUSTIC_U.uCausSunV.value.copy(env.sun.position).sub(env.sun.target.position).normalize().transformDirection(camera.matrixWorldInverse);
       CAUSTIC_U.uCausSunC.value.copy(env.sun.color).multiplyScalar(Math.min(1.4, env.sun.intensity || 1));
       CAUSTIC_U.uCausTop.value.setRGB(0.035, 0.15, 0.22).multiplyScalar(0.12 + 0.88 * day);
-      waterColor(depth, day, col);
+      colour(depth, day, col);
       if (ocean) ocean.uniforms.uDeep.value.copy(col);
-      const seeFar = (14 + 40 * day) * (1 - Math.min(0.5, depth / 70));
+      const seeFar = clear * (14 + 40 * day) * (1 - Math.min(0.5, depth / 70));
       post.setUnder && post.setUnder(k, depth, col, focus, seeFar);
       shell.visible = rays.mesh.visible = snow.pts.visible = under;
       if (!under) return 0;
       // the fog: the water's own colour, closing in with depth and in the dark
       const f = scene.fog;
       f.color.copy(col);
-      const see = (14 + 40 * day) * (1 - Math.min(0.5, depth / 70));
+      const see = clear * (14 + 40 * day) * (1 - Math.min(0.5, depth / 70));
       f.near = 0.4; f.far = see;
       shell.position.copy(c); shell.material.color.copy(col);
       // the light shafts, along the sun's ray bent as it enters the water

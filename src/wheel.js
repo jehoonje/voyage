@@ -54,7 +54,7 @@ export function createWheel({ tt, closeMenus, touring = () => false, onChange = 
 
   btn.addEventListener('click', (e) => { e.stopPropagation(); step('tap'); if (state === 'shut') closeMenus(); });
   back.addEventListener('click', (e) => { e.stopPropagation(); step('back'); closeMenus(); });
-  const MINE = '#wheelBtn, #tray, #travelBtn, #rideBtn, #campBtn, #emoteBtn';
+  const MINE = '#wheelBtn, #tray, #travelBtn, #rideBtn, #campBtn, #emoteBtn, #callBtn';
   addEventListener('pointerdown', (e) => { if (state === 'out' && !(e.target.closest && e.target.closest(MINE))) step('away'); }, true);
   addEventListener('keydown', (e) => { if (e.code === 'Escape' && state !== 'shut') { step('tap'); set('shut'); closeMenus(); } });
   return { get state() { return state; }, close() { set('shut'); } };

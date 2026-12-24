@@ -1,4 +1,4 @@
-// The sky lenses (하늘 렌즈): somewhere out in the meadows and the woods, a lake once fell upward.
+// The sky lenses (하늘렌즈): somewhere out in the meadows and the woods, a lake once fell upward.
 //
 // Each lens is the whole of a lake's water hanging in the air as one round drop, 44 m across, held to itself the way
 // a raindrop is — only here nothing pulls it down, so it stays a sphere, its skin trembling with slow waves. Under it
