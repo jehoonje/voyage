@@ -73,7 +73,7 @@ const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
 }
 {
   const g = buildModels().giantbones, n = g.attributes.position.count / 3;
-  ok(`a giant's bones half buried in the sand: great ribs in a row, the spine, a tusk (${n} triangles), now and then in the desert`, n < 1200 && src('vegetation.js').includes('giantbones: [[G.giantbones, M.bone]]') && src('chunks.js').includes("< 0.00003 && !s.oasis ? 'giantbones'"));
+  ok(`a giant's bones half buried in the sand: great ribs in a row, the spine, a tusk (${n} triangles), now and then in the desert`, n < 4500 && src('vegetation.js').includes('giantbones: [[G.giantbones, M.bone]]') && src('chunks.js').includes("< 0.00003 && !s.oasis ? 'giantbones'"));
 }
 {
   const c = buildArch(ARCH, (y) => halfT(y, ARCH), ARCH.win, halfL).attributes.color; let olive = 0;

@@ -797,18 +797,43 @@ export function buildModels() {
   // (each one a curve that thickens toward the spine), the spine's knuckles showing along the top, a tusk or a jaw
   // fallen beside them (a landmark: chunks.js places one now and then)
   {
+    // Real bone that has lain out for years: each rib a flattened blade (thin across, broad along the body), smooth but
+    // for the grain that runs along it and a few splits; bleached ivory where the sun takes it, yellowed and stained
+    // ochre lower down, darkest in a damp band where it goes into the sand; the knuckles and the tusk pitted.
     const bone = [];
+    const blade = (tube, segs, rad, wide, thin, seed) => { // squash each ring about its own centre, and ripple it a little
+      const tp = tube.attributes.position, ring = rad + 1, c = new THREE.Vector3();
+      for (let a = 0; a <= segs; a++) {
+        c.set(0, 0, 0); for (let b = 0; b < ring; b++) c.add(new THREE.Vector3().fromBufferAttribute(tp, a * ring + b)); c.divideScalar(ring);
+        const u = a / segs, taper = 0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, u * 1.15)); // (thin at the free ends)
+        for (let b = 0; b < ring; b++) {
+          const k = a * ring + b, dx = tp.getX(k) - c.x, dy = tp.getY(k) - c.y, dz = tp.getZ(k) - c.z;
+          const bump = 1 + (vnoise(u * 9 + seed, b * 0.9) - 0.5) * 0.12 + (b % 2 ? 0.03 : -0.03) * Math.sin(u * 40 + seed); // (the grain along it)
+          tp.setXYZ(k, c.x + dx * thin * taper * bump, c.y + dy * thin * taper * bump, c.z + dz * wide * taper * bump);
+        }
+      }
+      return tube;
+    };
     for (let i = 0; i < 7; i++) {
       const r = 6.2 - Math.abs(i - 2.5) * 0.55, a0 = 0.15, a1 = Math.PI * 0.92;
-      const pts = []; for (let k = 0; k <= 6; k++) { const a = a0 + (a1 - a0) * (k / 6); pts.push(new THREE.Vector3(Math.cos(a) * r * 0.9, Math.sin(a) * r - 1.6, 0)); }
-      const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 8, 0.28, 5);
-      const tp = tube.attributes.position; // (thicker near the spine, at the top of the arch)
-      for (let k = 0; k < tp.count; k++) { const y = tp.getY(k), f = 0.75 + 0.45 * Math.max(0, y / r); tp.setXYZ(k, tp.getX(k), y, tp.getZ(k) * f); }
+      const pts = []; for (let k = 0; k <= 8; k++) { const a = a0 + (a1 - a0) * (k / 8); pts.push(new THREE.Vector3(Math.cos(a) * r * 0.9, Math.sin(a) * r - 1.6 + Math.sin(k * 1.3 + i) * 0.08, 0)); }
+      const tube = blade(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 22, 0.3, 7), 22, 7, 1.35, 0.72, i * 3.1);
       bone.push(tube.rotateY(0.18 + i * 0.03).translate(0, 0, i * 2.3 - 7));
     }
-    for (let i = 0; i < 9; i++) bone.push(new THREE.DodecahedronGeometry(0.62, 0).scale(1, 0.8, 1.2).translate(0.15 * Math.sin(i), 4.4 - Math.abs(i - 4) * 0.28, i * 1.85 - 8.2)); // the spine's knuckles
-    bone.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(7, 0, -9), new THREE.Vector3(9.5, 1.2, -10.5), new THREE.Vector3(12, 3.2, -10.2)]), 6, 0.35, 5)); // a tusk
-    M.giantbones = paint(faceted(bone, { jitter: 0.02 }), (t, ny, x, y, z) => { const v = 0.86 + vnoise(x * 0.6, z * 0.6 + y) * 0.08 + t * 0.06; return [0.9 * v, 0.86 * v, 0.76 * v]; });
+    for (let i = 0; i < 9; i++) bone.push(new THREE.DodecahedronGeometry(0.62, 1).scale(1, 0.8, 1.2).translate(0.15 * Math.sin(i), 4.4 - Math.abs(i - 4) * 0.28, i * 1.85 - 8.2)); // the spine's knuckles
+    bone.push(blade(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(7, -0.3, -9), new THREE.Vector3(9.5, 1.2, -10.5), new THREE.Vector3(12, 3.2, -10.2)]), 14, 0.36, 8), 14, 8, 1, 1, 7)); // a tusk
+    const boneColour = (t, ny, x, y, z) => {
+      const grain = vnoise(x * 0.9 + z * 0.3, y * 3.2 + z * 0.9) - 0.5; // (streaks along the bone)
+      const split = 1 - sstep(0.012, 0.05, Math.abs(vnoise(x * 0.45 + 3, y * 1.6 + z * 0.45) - 0.5)); // (a few long cracks)
+      const pit = sstep(0.72, 0.86, vnoise(x * 5.3, y * 5.3 + z * 5.3)); // (pores, worn into the knuckles and ends)
+      const sun = sstep(-0.2, 0.8, ny), stain = 1 - sstep(0.3, 2.2, y + (vnoise(x * 0.7, z * 0.7) - 0.5) * 0.9), damp = 1 - sstep(-0.1, 0.45, y);
+      let r = 0.86 + 0.06 * sun + grain * 0.13, g = 0.82 + 0.05 * sun + grain * 0.12, b = 0.7 + 0.04 * sun + grain * 0.09; // bleached ivory
+      r += (0.66 - r) * stain * 0.8; g += (0.53 - g) * stain * 0.8; b += (0.36 - b) * stain * 0.8; // yellowed, sand-stained low down
+      r += (0.48 - r) * damp * 0.7; g += (0.39 - g) * damp * 0.7; b += (0.28 - b) * damp * 0.7; // darker where it meets the sand
+      const dk = 1 - 0.5 * split - 0.28 * pit;
+      return [r * dk, g * dk, b * dk];
+    };
+    M.giantbones = paint(faceted(bone, { jitter: 0.015, crease: 0.55, seed: 5 }), boneColour);
   }
   // the bones of a long-dead beast half sunk in the sand: a horned skull resting on its jaw a little apart, the
     // spine a line of knuckled vertebrae, the ribs arching out of the sand and down into it again, a leg bone thrown
