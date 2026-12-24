@@ -479,9 +479,10 @@ export class ChunkManager {
       dummy.position.set(camera.position.x, camera.position.y - 4000, camera.position.z); // under the ground, past every far plane
       dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
       for (const t in TYPES) {
-        for (const [geo, mat, tint] of TYPES[t]) {
+        for (const [geo, mat, tint0] of TYPES[t]) {
+          const tint = tint0 || STONE_VARY.has(t); // (a stone's own shade is an instance colour too: its own program)
           const id = mat.uuid + (tint ? '+c' : '');
-          if (made.has(id)) continue; // the same material, tinted or not, is the same program
+          if (made.has(id)) continue; // the same material with or without instance colours: one program each
           made.add(id);
           const wrap = new THREE.BufferGeometry(); // as a chunk dresses it: the shared buffers plus a fade
           wrap.setIndex(geo.index);
