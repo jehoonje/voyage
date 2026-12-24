@@ -315,11 +315,12 @@ export class ChunkManager {
           trees.set(key, tree);
           solids.push({ x: tree.x, z: tree.z, r: TRUNK_R[t] * tree.sc, top: Infinity, tree });
         }
-      } else if (t === 'log' || t === 'stump') { // deadwood: something to step up onto, not walk through
+      } else if (t === 'log' || t === 'stump' || t === 'driftwood') { // deadwood: something to step up onto, not walk through
         for (let q = 0; q < cnt; q++) {
           const rr = L[q * 6 + 3], x = L[q * 6], y = L[q * 6 + 1], z = L[q * 6 + 2], sc = 0.75 + rr * 0.6;
           if (t === 'stump') { solids.push({ x, z, r: 0.5 * sc, top: y + 0.75 * sc }); continue; }
           const a = rr * 6.283, dx = Math.cos(a), dz = -Math.sin(a); // (the log's length, turned as it was drawn)
+          if (t === 'driftwood') { for (const u of [-1.4, -0.2, 1]) solids.push({ x: x + dx * u * sc, z: z + dz * u * sc, r: 0.3 * sc, top: y + 0.5 * sc }); continue; }
           for (const u of [-1.8, -0.6, 0.6, 1.8]) solids.push({ x: x + dx * u * sc, z: z + dz * u * sc, r: 0.42 * sc, top: y + 0.78 * sc });
         }
       } else if (t === 'cactus' || PROPS[t]) {

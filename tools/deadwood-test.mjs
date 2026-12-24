@@ -15,5 +15,12 @@ for (let i = 0; i < c.count; i++) if (n.getY(i) > 0.8) { top++; if (c.getY(i) > 
 ok(`moss along its top (${moss} of ${top} upward points)`, moss > top * 0.4);
 ok('drawn with the bark, found in the broadleaf and fir woods', src('vegetation.js').includes('log: [[G.log, M.bark]]') && src('vegetation.js').includes("r < 0.534 ? 'log' : r < 0.536 ? 'stump'") && src('vegetation.js').includes("r < 0.433 ? 'log' : r < 0.435 ? 'stump'"));
 ok('something to step up onto along its length, not walk through', src('chunks.js').includes("for (const u of [-1.8, -0.6, 0.6, 1.8]) solids.push(") && src('chunks.js').includes("if (t === 'stump') { solids.push("));
+// driftwood along the beaches: bleached, no moss, no bark texture
+{
+  const g = M.driftwood, c = g.attributes.color; let pale = 0;
+  for (let i = 0; i < c.count; i++) if (c.getX(i) > 0.5 && Math.abs(c.getX(i) - c.getY(i)) < 0.08) pale++;
+  ok(`driftwood: bleached silver-grey (${(pale / c.count * 100).toFixed(0)}%), ${tris(g)} triangles`, pale / c.count > 0.9 && tris(g) < 300);
+  ok('along the top of the beach, painted (the bone material), stepped onto', src('vegetation.js').includes('driftwood: [[G.driftwood, M.bone]]') && src('vegetation.js').includes("r < 0.082 ? 'driftwood'") && src('chunks.js').includes("if (t === 'driftwood') {"));
+}
 console.log(fail ? `\n${fail} FAILED` : '\nall deadwood tests passed');
 process.exit(fail ? 1 : 0);

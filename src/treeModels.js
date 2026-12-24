@@ -569,6 +569,21 @@ export function buildModels() {
     st.computeVertexNormals();
     M.stump = mossy(st, (x, y, z, nx, ny) => ny > 0.92 && y > 0.68);
   }
+  // driftwood on the beaches: a trunk the sea has carried and stripped, bleached silver-grey, its wood grain drawn out
+  // along its length in fine streaks, a wad of worn roots at one end
+  seed(47);
+  {
+    const dw = barkGeometry([trunk(4.4, 0.27, 0.15, { roots: 5, flare: 1.7, gnarl: 0.07, seg: 8, hs: 5, wander: 0.04 }), limb(V(0, 2.6, 0), V(0.45, 3.4, 0.25), 0.07)])
+      .rotateZ(-Math.PI / 2).rotateY(0.05).translate(-2.0, 0.22, 0);
+    dw.computeVertexNormals();
+    const p = dw.attributes.position, c = dw.attributes.color;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, y - 0.22);
+      const grain = 0.86 + 0.1 * Math.sin(a * 9 + vnoise(x * 0.8, a) * 3) + vnoise(x * 3, a * 2) * 0.05, low = 0.82 + 0.18 * sstep(0, 0.4, y);
+      c.setXYZ(i, 0.8 * grain * low, 0.77 * grain * low, 0.72 * grain * low);
+    }
+    M.driftwood = dw;
+  }
   M.rock = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.55, 1.08], moss: 0.85, seed: 6, broken: true });
   M.boulder = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.6, 1.08], seed: 9, broken: true }); // bare (desert, snow)
 
