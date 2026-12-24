@@ -771,7 +771,24 @@ export function buildModels() {
     M.hoodooLite = paint(faceted([sculpted(stack, [-2.4, -0.6, -2.3], [2.6, 6.6, 2.1], 0.38)], { jitter: 0.04, crease: 0.9, seed: 12 }), towerStone);
   }
   {
-    // the bones of a long-dead beast half sunk in the sand: a horned skull resting on its jaw a little apart, the
+    // the bones of something enormous, long dead, half buried in a dune: its great ribs arching out of the sand in a row
+  // (each one a curve that thickens toward the spine), the spine's knuckles showing along the top, a tusk or a jaw
+  // fallen beside them (a landmark: chunks.js places one now and then)
+  {
+    const bone = [];
+    for (let i = 0; i < 7; i++) {
+      const r = 6.2 - Math.abs(i - 2.5) * 0.55, a0 = 0.15, a1 = Math.PI * 0.92;
+      const pts = []; for (let k = 0; k <= 6; k++) { const a = a0 + (a1 - a0) * (k / 6); pts.push(new THREE.Vector3(Math.cos(a) * r * 0.9, Math.sin(a) * r - 1.6, 0)); }
+      const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 8, 0.28, 5);
+      const tp = tube.attributes.position; // (thicker near the spine, at the top of the arch)
+      for (let k = 0; k < tp.count; k++) { const y = tp.getY(k), f = 0.75 + 0.45 * Math.max(0, y / r); tp.setXYZ(k, tp.getX(k), y, tp.getZ(k) * f); }
+      bone.push(tube.rotateY(0.18 + i * 0.03).translate(0, 0, i * 2.3 - 7));
+    }
+    for (let i = 0; i < 9; i++) bone.push(new THREE.DodecahedronGeometry(0.62, 0).scale(1, 0.8, 1.2).translate(0.15 * Math.sin(i), 4.4 - Math.abs(i - 4) * 0.28, i * 1.85 - 8.2)); // the spine's knuckles
+    bone.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(7, 0, -9), new THREE.Vector3(9.5, 1.2, -10.5), new THREE.Vector3(12, 3.2, -10.2)]), 6, 0.35, 5)); // a tusk
+    M.giantbones = paint(faceted(bone, { jitter: 0.02 }), (t, ny, x, y, z) => { const v = 0.86 + vnoise(x * 0.6, z * 0.6 + y) * 0.08 + t * 0.06; return [0.9 * v, 0.86 * v, 0.76 * v]; });
+  }
+  // the bones of a long-dead beast half sunk in the sand: a horned skull resting on its jaw a little apart, the
     // spine a line of knuckled vertebrae, the ribs arching out of the sand and down into it again, a leg bone thrown
     // aside (bleached, with the eye sockets and the nose dark)
     const bone = [], X = new THREE.Vector3();

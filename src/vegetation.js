@@ -114,6 +114,7 @@ export const TYPES = {
   redrock: [[G.redrock, M.stone]],
   hoodoo: [[G.hoodoo, M.stone]],
   bones: [[G.bones, M.bone]],
+  giantbones: [[G.giantbones, M.bone]],
   log: [[G.windfall, M.bark]], // deadwood on the woods' floor: a fallen trunk and the stump it broke from (one shape: one draw)
   stump: [[G.stump, M.bark]],
   snowlog: [[G.windfall, M.snowBark]], // (the snowy bark: snow lies along the top where the moss was)

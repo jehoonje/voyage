@@ -71,5 +71,9 @@ const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
   const g = buildModels().bones, n = g.attributes.position.count / 3;
   ok(`the bones: a horned skull, vertebrae, ribs arching out of the sand, about the same weight as before (${n} triangles)`, n < 700 && src('treeModels.js').includes('// the horns: a sweep out and up'));
 }
+{
+  const g = buildModels().giantbones, n = g.attributes.position.count / 3;
+  ok(`a giant's bones half buried in the sand: great ribs in a row, the spine, a tusk (${n} triangles), now and then in the desert`, n < 1200 && src('vegetation.js').includes('giantbones: [[G.giantbones, M.bone]]') && src('chunks.js').includes("< 0.00003 && !s.oasis ? 'giantbones'"));
+}
 console.log(fail ? `\n${fail} FAILED` : '\nall desert-shape tests passed');
 process.exit(fail ? 1 : 0);
