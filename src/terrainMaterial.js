@@ -14,7 +14,7 @@ import { ATMOS } from './atmos.js';
 import { SURF_GLSL, SURF_T, DRY_S, UP, SURF_FAR, SURF_HOLD } from './surf.js';
 
 const FRAG_HEAD = /* glsl */ `
-varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;
+varying float vS; varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;
 uniform float uTime, uWet, uSnowfall, uUnder, uRain, uGlow, uDew, uFrost;
 uniform vec3 uSkyTop, uSkyHor, uSunDir, uSunCol; uniform vec4 uMemory;
 uniform sampler2D uCliff, uCliffN;
@@ -29,6 +29,9 @@ float fb(vec2 p){ return vn(p)*.5 + vn(p*2.03+7.)*.3 + vn(p*4.1-3.)*.2; }
 
 const FRAG_SPLAT = /* glsl */ `
 float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = vec3(0., 1., 0.);
+// the forest floor out where the trees throw no shadow (only chunks near you cast theirs): shaded as the crowns overhead
+// would shade it, coming in where the real shadows end, so a far wood's floor is not lit like an open field
+diffuseColor.rgb *= 1. - .34 * vS * smoothstep(58., 92., vDist);
 {
   vec2 p = vWP.xz;
   float fade = 1. - smoothstep(40., 150., vDist);
@@ -319,8 +322,8 @@ export function createTerrainMaterial() {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow, uUnder: ATMOS.under, uRain: ATMOS.rain, uGlow: ATMOS.glow, uDew: ATMOS.dew, uFrost: ATMOS.frost, uSurfT: ATMOS.surfT, uSurfA: ATMOS.surfA, tSea: ATMOS.seaDepth, uSea: ATMOS.seaDepthAt, tFoam: ATMOS.foamTex, uSkyTop: ATMOS.skyTop, uSkyHor: ATMOS.skyHor, uSunDir: ATMOS.sunDir, uSunCol: ATMOS.sunCol, uMemory: ATMOS.memory, uCliff: { value: cliff.map }, uCliffN: { value: cliff.nrm } });
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aW; attribute float aD; attribute float aC; varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = transformed; vNy = objectNormal.y; vWN = objectNormal; vC = aC; vDist = -mvPosition.z; vW = aW; vD = max(aD, 0.); vBog = smoothstep(0., .35, -aD);');
+      .replace('#include <common>', '#include <common>\nattribute vec4 aW; attribute float aD; attribute float aC; attribute float aS; varying float vS; varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvS = aS; vWP = transformed; vNy = objectNormal.y; vWN = objectNormal; vC = aC; vDist = -mvPosition.z; vW = aW; vD = max(aD, 0.); vBog = smoothstep(0., .35, -aD);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAG_HEAD + TRIPLANAR_GLSL)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAG_SPLAT)

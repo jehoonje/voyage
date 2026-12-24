@@ -10,7 +10,7 @@ import { museumClear } from './museum.js';
 import { treasureClear } from './treasureSpots.js';
 import { createTerrainMaterial } from './terrainMaterial.js';
 import { cliffPush, steepness, onCliff } from './cliffShape.js';
-import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation, HUNT_THIN, liteParts } from './vegetation.js';
+import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation, HUNT_THIN, liteParts, canopyAt } from './vegetation.js';
 import { huntDepth } from './zones.js';
 import { useTreeMaterials } from './glb.js';
 import { compileFor } from './warm.js';
@@ -150,7 +150,7 @@ export class ChunkManager {
   *_make(cx, cz) {
     const n = SEG + 1, W = SEG + 3, hg = new Float32Array(W * W);
     const pos = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3);
-    const cl = new Float32Array(n * n * 3), sw = new Float32Array(n * n * 4), dz = new Float32Array(n * n);
+    const cl = new Float32Array(n * n * 3), sw = new Float32Array(n * n * 4), dz = new Float32Array(n * n), canopy = new Float32Array(n * n);
     const x0 = cx * CHUNK, z0 = cz * CHUNK;
     let hmin = 1e9, hmax = -1e9;
     const ss = [];
@@ -197,6 +197,7 @@ export class ChunkManager {
         cl[k * 3] = tmp[0]; cl[k * 3 + 1] = tmp[1]; cl[k * 3 + 2] = tmp[2];
         splat(s, sw, k * 4);
         { const d = weights(s)[0], bog = Math.max(s.swamp || 0, s.marsh || 0, s.pond || 0); dz[k] = d > 0.01 ? d : -bog; } // desert (0..1), or a swamp as below 0 (terrainMaterial.js: no surf foam there)
+        canopy[k] = s.h > 1 && !(s.bloom > 0.3) ? canopyAt(biome(s), s.h, vnoise(x * 0.0035 + 61, z * 0.0035 - 14)) : 0; // (how much crown is overhead: the far forest floor's shade, terrainMaterial.js)
         if (s.h < hmin) hmin = s.h;
         if (s.h > hmax) hmax = s.h;
       }
@@ -209,6 +210,7 @@ export class ChunkManager {
     geo.setAttribute('aW', new THREE.BufferAttribute(sw, 4));
     geo.setAttribute('aD', new THREE.BufferAttribute(dz, 1));
     geo.setAttribute('aC', new THREE.BufferAttribute(cav, 1));
+    geo.setAttribute('aS', new THREE.BufferAttribute(canopy, 1));
     geo.setIndex(new THREE.BufferAttribute(GROUND_INDEX, 1));
     geo.computeBoundingSphere();
 

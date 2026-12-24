@@ -154,6 +154,19 @@ if (typeof window !== 'undefined' && typeof setTimeout !== 'undefined') [...TALL
    there, a forest 3 of 4, so there is room to see and to shoot between them; the undergrowth and the rest stay. */
 export const HUNT_THIN = { jungle: 0.6, forest: 0.25 };
 
+/** how much of the ground the tall trees' crowns cover here, 0..1, worked out from the same chances pickVegetation
+ * uses (not from the trees themselves, so it runs smoothly across the chunks' seams): the far forest floor's shade */
+export function canopyAt(b, h, stand) {
+  switch (b) {
+    case 'forest': return stand < -0.18 ? 0.75 : stand > 0.28 ? 0.8 : 0.85;
+    case 'jungle': return 1;
+    case 'mountain': return h > 48 ? 0.2 : 0.35;
+    case 'snow': return 0.15;
+    case 'meadow': return 0.1;
+  }
+  return 0;
+}
+
 /** pick a vegetation type for a biome given a random r in [0,1) */
 /**
  * stand (-1..1, slowly varying): forests grow in stands of one kind — fir woods, broadleaf
