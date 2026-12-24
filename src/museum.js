@@ -20,6 +20,7 @@ import { sample } from './world.js';
 import { meetingCamps } from './hubs.js';
 import { sitesWithin, forgetLandmarks } from './landmarks.js';
 import { SPECIES as FISH, fishMeshOf } from './fishing.js';
+import { fishMade, whenFish } from './seaFish.js';
 import { SEA_SPECIES } from './seaLife.js';
 /** the longest of a kind the museum takes (m): its record book (museum_most, in the database) was drawn up when the hammerheads were smaller, and a longer one is entered as that */
 export const seaMost = (id) => Math.min(SEA_SPECIES[id].len[1], id === 'shark' ? 3.3 : Infinity);
@@ -230,7 +231,7 @@ export function createMuseum({ scene, P, models = null, treasureModels = null, s
   let letters = []; // [{ id, from, note, name, at, mine }]
   const shown = { fish: new Map(), sea: new Map(), relic: new Map(), letters: [] };
   const anchors = []; // [{ x, z (world), key, what () → [title, line] }]: walk close to read one
-  let near = null, told = '', wasIn = false, waitSea = false, waitRelics = false, waitTre = false, seaShown = false, seaCheck = 0;
+  let near = null, told = '', wasIn = false, waitSea = false, waitRelics = false, waitTre = false, waitFish = false, seaShown = false, seaCheck = 0;
 
   /* ----- the local stand-in for the db (testing, offline) ----- */
   const local = {
@@ -316,6 +317,7 @@ export function createMuseum({ scene, P, models = null, treasureModels = null, s
     const s = museumSite();
     const at = (lx, lz) => toWorld(s, lx, lz);
     // the fish wall
+    if (!waitFish && !fishMade('minnow')) { waitFish = true; whenFish(() => dress()); }
     FISH_IDS.forEach((id, i) => {
       const z = LAY.fish.z[i]; if (z === undefined) return;
       const sp = FISH[id], rec = records.get('fish:' + id), g = new THREE.Group();

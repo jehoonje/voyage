@@ -1,62 +1,33 @@
 // Fish: schools of small fish (the most common) and a few larger ones, swimming at random
-// through rivers and the sea around the player. Instanced per species; tails swish in the
-// vertex shader. Schools wander, turn away from shallows and banks, and scatter if you swim close.
+// through rivers and the sea around the player. Instanced per species (seaFish.js, finer near by); each swims for
+// itself: bursts of strokes and glides, its body curving into its turns. Schools wander, turn away from shallows and
+// banks, and scatter if you swim close.
 import * as THREE from 'three';
-import F from './fishModels.js';
+import { fishMade, fishCrowd, stroke } from './seaFish.js';
 import { sample } from './world.js';
-import { windTime } from './wind.js';
 
 /** weight: how often a school is this kind; seaOnly: reef fish stay out of rivers */
 const SPECIES = {
-  minnow: { weight: 0.6, school: [10, 22], len: [0.3, 0.42], speed: 1.5, wag: 15, amp: 0.1, spread: 1.4, max: 220, seaOnly: false },
-  tang: { weight: 0.15, school: [2, 5], len: [0.52, 0.66], speed: 1.1, wag: 9, amp: 0.08, spread: 1.6, max: 40, seaOnly: true },
-  clown: { weight: 0.12, school: [2, 4], len: [0.4, 0.5], speed: 0.9, wag: 11, amp: 0.09, spread: 1.2, max: 32, seaOnly: true },
-  snapper: { weight: 0.13, school: [1, 3], len: [0.7, 0.9], speed: 1.3, wag: 7, amp: 0.07, spread: 2.2, max: 30, seaOnly: false },
+  minnow: { weight: 0.6, school: [10, 22], len: [0.3, 0.42], speed: 1.5, spread: 1.4, max: 220, seaOnly: false },
+  tang: { weight: 0.15, school: [2, 5], len: [0.52, 0.66], speed: 1.1, spread: 1.6, max: 40, seaOnly: true },
+  clown: { weight: 0.12, school: [2, 4], len: [0.4, 0.5], speed: 0.9, spread: 1.2, max: 32, seaOnly: true },
+  snapper: { weight: 0.13, school: [1, 3], len: [0.7, 0.9], speed: 1.3, spread: 2.2, max: 30, seaOnly: false },
 };
 const MAX_SCHOOLS = 16, SPAWN_R = [5, 44], DESPAWN_R = 62, MIN_DEPTH = 1.0;
 
-function geometryOf(f) {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(f.p, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(f.c.map((v) => v / 255), 3));
-  g.setIndex(f.i);
-  g.computeVertexNormals();
-  return g;
-}
-
-/** a fish body bends side to side, more toward the tail; aPh gives each fish its own beat */
-function swimMaterial(sp) {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = windTime;
-    sh.uniforms.uWag = { value: sp.wag };
-    sh.uniforms.uAmp = { value: sp.amp };
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime, uWag, uAmp; attribute float aPh;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-  float back = clamp(.25 - position.z * 1.5, 0., 1.2); // 0 at the head, ~1 at the tail
-  transformed.x += sin(uTime * uWag + aPh - position.z * 6.) * uAmp * back * back;`);
-  };
-  return m;
-}
-
 export function createFish(scene) {
   const kinds = {};
-  for (const [name, sp] of Object.entries(SPECIES)) {
-    const mesh = new THREE.InstancedMesh(geometryOf(F[name]), swimMaterial(sp), sp.max);
-    const ph = new Float32Array(sp.max);
-    for (let i = 0; i < sp.max; i++) ph[i] = Math.random() * 6.283;
-    mesh.geometry.setAttribute('aPh', new THREE.InstancedBufferAttribute(ph, 1));
-    mesh.count = 0;
-    mesh.frustumCulled = false;
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    scene.add(mesh);
-    kinds[name] = { sp, mesh, used: 0 };
+  for (const [name, sp] of Object.entries(SPECIES)) kinds[name] = { sp, crowd: null, used: 0 };
+  /** its body, once it has come (null till then: nothing is drawn, the schools are there all the same) */
+  function crowdOf(name) {
+    const K = kinds[name]; if (K.crowd) return K.crowd;
+    const b = fishMade(name); if (!b) return null;
+    K.crowd = fishCrowd(b, [Math.min(12, K.sp.max), Math.min(60, K.sp.max), K.sp.max], 0.085); scene.add(...K.crowd.levels); return K.crowd;
   }
 
   const schools = [];
   let spawnT = 0;
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), pv = new THREE.Vector3();
+  const pv = new THREE.Vector3(), pm = new THREE.Matrix4(), frustum = new THREE.Frustum(), ball = new THREE.Sphere(), eye = new THREE.Vector3();
 
   /** water depth at a point (0 on land) and whether it's sea */
   const water = (x, z) => { const s = sample(x, z); return { depth: Math.max(0, -s.h), sea: !s.riv, floor: s.h }; };
@@ -81,7 +52,7 @@ export function createFish(scene) {
       for (let i = 0; i < n; i++) {
         const len = sp.len[0] + Math.random() * (sp.len[1] - sp.len[0]);
         const off = new THREE.Vector3((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 0.7, (Math.random() - 0.5) * 2).multiplyScalar(sp.spread * (0.4 + Math.random() * 0.6));
-        fish.push({ len, off, pos: new THREE.Vector3(x + off.x, -w.depth * 0.5 + off.y, z + off.z), yaw: a, pitch: 0, wob: Math.random() * 10 });
+        fish.push({ len, off, pos: new THREE.Vector3(x + off.x, -w.depth * 0.5 + off.y, z + off.z), yaw: a, pitch: 0, roll: 0, wob: Math.random() * 10 });
       }
       schools.push({ name, fish, x, z, y: -Math.min(w.depth * 0.5, 2), yaw: Math.random() * 6.283, speed: sp.speed * (0.7 + Math.random() * 0.5), turn: 0, dive: 0, flee: 0, t: Math.random() * 50 });
       return;
@@ -89,8 +60,8 @@ export function createFish(scene) {
   }
 
   return {
-    /** P: the player (x, y, z, swim) */
-    update(dt, P) {
+    /** P: the player (x, y, z, swim); camera: only what it is turned to is drawn, plainer further off (none given: all, fine) */
+    update(dt, P, camera) {
       // keep a few schools around, drop ones left far behind
       // keep the water stocked: a few attempts each tick, so arriving at a lake it's already alive
       if ((spawnT -= dt) <= 0) {
@@ -102,9 +73,10 @@ export function createFish(scene) {
         if (Math.hypot(s.x - P.x, s.z - P.z) > DESPAWN_R) { kinds[s.name].used -= s.fish.length; schools.splice(i, 1); }
       }
 
-      for (const K of Object.values(kinds)) K.mesh.count = 0;
+      if (camera) { frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); eye.copy(camera.position); }
+      for (const K of Object.values(kinds)) if (K.crowd) K.crowd.begin();
       for (const s of schools) {
-        const sp = SPECIES[s.name], K = kinds[s.name];
+        const crowd = crowdOf(s.name);
         s.t += dt;
         // wander; look ahead and turn away from shallows and banks
         s.turn += (Math.sin(s.t * 0.37 + s.fish.length) * 0.6 - s.turn) * dt * 0.5;
@@ -135,21 +107,21 @@ export function createFish(scene) {
           pv.set(tx - f.pos.x, ty2 - f.pos.y, tz - f.pos.z);
           const k = Math.min(1, dt * (2.2 + s.flee * 3));
           f.pos.addScaledVector(pv, k);
-          // face where it's going
-          const mvx = pv.x, mvz = pv.z;
+          // face where it's going, leaning into the turn
+          const mvx = pv.x, mvz = pv.z, was = f.yaw;
           if (mvx * mvx + mvz * mvz > 1e-6) {
             let d = Math.atan2(mvx, mvz) - f.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
             f.yaw += d * Math.min(1, dt * 5);
           }
-          f.pitch += (Math.max(-0.5, Math.min(0.5, -pv.y * 2)) - f.pitch) * Math.min(1, dt * 3);
-          if (K.mesh.count >= sp.max) continue;
-          e.set(f.pitch, f.yaw, 0, 'YXZ');
-          q.setFromEuler(e);
-          m4.compose(f.pos, q, sc.setScalar(f.len));
-          K.mesh.setMatrixAt(K.mesh.count++, m4);
+          f.pitch += (Math.max(-0.5, Math.min(0.5, pv.y * 2)) - f.pitch) * Math.min(1, dt * 3);
+          if (!crowd || dt <= 0) continue;
+          const rate = (f.yaw - was) / dt; f.roll += (Math.max(-0.5, Math.min(0.5, rate * 0.18)) - f.roll) * Math.min(1, dt * 4);
+          stroke(f, dt, pv.length() * k / dt, rate, f.len, s.flee > 0 ? 1 : 0);
+          let level = 0; if (camera) { ball.center.copy(f.pos); ball.radius = f.len; const d = f.pos.distanceTo(eye) / f.len; if (!frustum.intersectsSphere(ball) || d > 130) continue; level = d < 7 ? 0 : d < 24 ? 1 : 2; }
+          crowd.put(f.pos.x, f.pos.y, f.pos.z, f.roll, f.yaw, f.pitch, f.len, f.mo, f.bn, f.vg, f.hs, level);
         }
       }
-      for (const K of Object.values(kinds)) K.mesh.instanceMatrix.needsUpdate = true;
+      for (const K of Object.values(kinds)) if (K.crowd) K.crowd.end();
     },
   };
 }
