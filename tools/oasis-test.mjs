@@ -28,7 +28,7 @@ ok('world.js hands them out (oasesAround)', oasesAround(all[0].x, all[0].z).some
 const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
 ok('the land copied out before a site is judged (nested sampling can\'t spoil it)', src('world.js').includes('const out = {') && src('world.js').includes('carveOasis(x, z, out.h, rawLand, OA);'));
 ok('mud under the water, a green bank, damp sand round it', src('world.js').includes("g = mix(g, mix(C.mud[k], C.bank[k], sstep(0.05, 0.5, oh))"));
-ok('nothing grows in the water; palms and scrub on the bank', src('chunks.js').includes('if (s.wet) continue;') && src('chunks.js').includes("r < 0.26 * s.oasis ? 'palm'") && src('chunks.js').includes("s.oasis < 0.7 && r > 0.78 ? 'redrock'"));
+ok('nothing grows in the water; palms and scrub on the bank', src('chunks.js').includes('if (s.wet) continue;') && src('chunks.js').includes("r < 0.26 * s.oasis ? 'palm'") && src('chunks.js').includes("s.oasis < 0.7 && r > 0.66 ? 'redrock'"));
 ok('the drinking place moved to the water\'s edge, no more little discs of water rolled among the props', src('biomeProps.js').includes("kind: 'oasis'") && src('biomeProps.js').includes('if (K.site) continue;') && !src('biomeProps.js').includes('CircleGeometry(1.14'));
 ok('the desert plants keep off it', src('wonderFloraPlan.js').includes('s.oasis > 0.05'));
 const v = src('oasisView.js');

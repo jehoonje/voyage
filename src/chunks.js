@@ -248,7 +248,7 @@ export class ChunkManager {
         if (b === 'desert' && archClear(x, z)) continue; // (nor inside a rock arch: arches.js)
         let t = b === 'desert' && hash2(wi * 13 + 5, wj * 29 + 1) < 0.00005 && s.h < 30 ? 'stonehead'
           : b === 'sea' ? (seaStackHere(x, z, s.h, wi, wj) ? 'seastack' : shoreRockHere(x, z, s.h, wi, wj) ? 'rock' : lilyHere(x, z, s.h, wi, wj) ? 'lilies' : null) // sea stacks: pillars cut off from the land, standing in the shallows off some coasts; boulders in the shallows of rocky shores
-          : s.oasis > 0.12 && b === 'desert' ? (r < 0.26 * s.oasis ? 'palm' : r < 0.26 * s.oasis + 0.1 ? 'bush' : s.oasis < 0.7 && r > 0.78 ? 'redrock' : null) // an oasis's bank: date palms round the water, some scrub, red stones along its rim (oasis.js)
+          : s.oasis > 0.12 && b === 'desert' ? (r < 0.26 * s.oasis ? 'palm' : r < 0.26 * s.oasis + 0.1 ? 'bush' : s.oasis < 0.7 && r > 0.66 ? 'redrock' : null) // an oasis's bank: date palms round the water, some scrub, red stones along its rim (oasis.js)
           : pickVegetation(b, r, s.h, vnoise(x * 0.0035 + 61, z * 0.0035 - 14), b === 'mountain' && s.h > 48 ? weights(s)[0] : 0); // stand: which kind of wood grows here; dry: a desert's high ground
         if (!t) continue;
         // autumn ground grows its own trees (seasons.js): the summer ones (and the mossy rocks) give way
