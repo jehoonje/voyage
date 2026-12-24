@@ -375,7 +375,7 @@ export function buildArch(A, halfT, win = 0, halfL = (A, y) => A.L / 2) {
     }
     return smax(d, -1.4 - y, 0.3);
   };
-  const g = sculpted(arch, [-L / 2 - 4, -1.6, -A.T / 2 - 4], [L / 2 + 4, H + 1.6, A.T / 2 + 4], 0.42);
+  const g = sculpted(arch, [-L / 2 - 4, -1.6, -A.T / 2 - 4], [L / 2 + 4, H + 1.6, A.T / 2 + 4], A.cell || 0.42);
   return paint(faceted([g], { jitter: 0.12, crease: 0.92, seed: 5 + Math.round(win) }), (t, ny, x, y, z) => sandstone(x * 0.5, y * 0.6, z * 0.5, ny));
 }
 
