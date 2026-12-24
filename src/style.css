@@ -2181,40 +2181,17 @@ body.touring.tray-open #campBtn{display:none}
 body.touring #tray #campMenu{grid-auto-columns:170px} /* (one tile: no wider than a tile, the hand points at it) */
 
 /* ---------- through a sky lens (other/passage.js) ----------
-   One great flare, as a lens gives when the light strikes it full: a white burst with its star, a long streak across and
-   the ghosts strung out from it. It bursts (.on, FLARE_IN), holds white while the next world is put together, and dies
-   away over it (.off). Only transform and opacity move, so the browser carries it by itself however busy the page is. */
+   A flashbang: all white at once (.on, FLASH_IN), for as long as the worlds take to change places, and then the sight
+   coming back (.off): most of it quickly, the last of the glare slowly, darkest from the edges in. Only opacity moves,
+   so the browser carries it by itself however busy the page is. */
 #warp{position:fixed;inset:0;z-index:58;overflow:hidden;pointer-events:none}
-#warp i{position:absolute;left:50%;top:46%;opacity:0;will-change:transform,opacity}
-#warp .wh{inset:0;background:radial-gradient(circle at 50% 46%,#fff 0,#fffefb 45%,#f6f0ff 100%)}
-#warp .wg{width:260vmax;height:260vmax;margin:-130vmax 0 0 -130vmax;border-radius:50%;background:radial-gradient(circle,#fff 0,rgba(255,255,255,.96) 9%,rgba(240,228,255,.72) 17%,rgba(190,150,255,.34) 29%,rgba(120,80,230,.12) 42%,transparent 50%)}
-#warp .wr{width:220vmax;height:220vmax;margin:-110vmax 0 0 -110vmax;border-radius:50%;
-  background:conic-gradient(from 8deg,transparent 0 3deg,rgba(255,255,255,.8) 6deg,transparent 9deg 40deg,rgba(255,240,255,.55) 43deg,transparent 46deg 72deg,rgba(255,255,255,.75) 75deg,transparent 78deg 118deg,rgba(235,220,255,.6) 122deg,transparent 126deg 160deg,rgba(255,255,255,.8) 163deg,transparent 166deg 204deg,rgba(255,240,255,.55) 207deg,transparent 210deg 244deg,rgba(255,255,255,.75) 247deg,transparent 250deg 291deg,rgba(235,220,255,.6) 294deg,transparent 298deg 330deg,rgba(255,255,255,.65) 333deg,transparent 336deg 360deg);
-  -webkit-mask:radial-gradient(circle,#000 6%,rgba(0,0,0,.5) 22%,transparent 46%);mask:radial-gradient(circle,#000 6%,rgba(0,0,0,.5) 22%,transparent 46%)}
-#warp .ws{width:300vmax;height:7vmax;margin:-3.5vmax 0 0 -150vmax;background:radial-gradient(closest-side,#fff 0,rgba(255,255,255,.9) 12%,rgba(196,214,255,.5) 34%,rgba(150,150,255,.14) 66%,transparent)}
-#warp .ws.v{width:3.4vmax;height:190vmax;margin:-95vmax 0 0 -1.7vmax}
-#warp .wo{width:26vmin;height:26vmin;margin:34vmin 0 0 16vmin;border-radius:50%;background:radial-gradient(circle,rgba(255,210,170,.12) 0,rgba(180,235,255,.4) 62%,rgba(255,255,255,.5) 68%,transparent 71%)}
-#warp .wo.b{width:12vmin;height:12vmin;margin:58vmin 0 0 38vmin;background:radial-gradient(circle,rgba(200,255,235,.55),rgba(140,255,220,.22) 62%,transparent 70%)}
-#warp .wo.c{width:46vmin;height:46vmin;margin:-84vmin 0 0 -62vmin;background:radial-gradient(circle,transparent 48%,rgba(214,170,255,.38) 62%,rgba(150,190,255,.2) 67%,transparent 71%)}
-#warp.on .wh{opacity:1;animation:wf-in .07s linear .09s both}
-#warp.on .wg{opacity:1;animation:wf-burst .16s cubic-bezier(.3,0,.7,1) both}
-#warp.on :is(.wr,.ws){opacity:1;animation:wf-burst .12s ease-out both}
-#warp.on .wo{opacity:1;animation:wf-in .08s linear .06s both}
-#warp.now i{animation-duration:.01s!important;animation-delay:0s!important}
-#warp.off .wh{animation:wf-out .5s cubic-bezier(.3,.1,.5,1) both}
-#warp.off .wg{animation:wf-die 1.05s cubic-bezier(.15,.5,.4,1) both}
-#warp.off .wr{animation:wf-spin 1.15s cubic-bezier(.15,.5,.4,1) both}
-#warp.off .ws{animation:wf-line 1.3s cubic-bezier(.2,.6,.3,1) both}
-#warp.off .ws.v{animation-duration:.8s}
-#warp.off .wo{animation:wf-ghost 1.4s ease-out both} #warp.off .wo.b{animation-duration:1.2s} #warp.off .wo.c{animation-duration:1s}
+#warp i{position:absolute;inset:0;opacity:0;will-change:opacity;background:#fff}
+#warp i+i{background:radial-gradient(circle at 50% 46%,#fff 0,rgba(255,255,255,.92) 26%,rgba(255,252,240,.5) 58%,rgba(255,250,230,.12) 100%)}
+#warp.on i{opacity:1;animation:wf-in .05s linear both}
+#warp.off i{animation:wf-out .75s cubic-bezier(.2,.5,.5,1) both}
+#warp.off i+i{animation:wf-out 1.8s cubic-bezier(.25,.35,.45,1) both}
 @keyframes wf-in{from{opacity:0}}
-@keyframes wf-burst{from{opacity:0;transform:scale(.02)}40%{opacity:1}}
 @keyframes wf-out{from{opacity:1}to{opacity:0}}
-@keyframes wf-die{from{opacity:1}to{opacity:0;transform:scale(.12)}}
-@keyframes wf-spin{from{opacity:1}to{opacity:0;transform:rotate(16deg) scale(.3)}}
-@keyframes wf-line{from{opacity:1}35%{opacity:.95}to{opacity:0;transform:scale(.18,.12)}}
-@keyframes wf-ghost{from{opacity:1}30%{opacity:.9}to{opacity:0;transform:translate(6vmin,9vmin) scale(1.25)}}
-@media (prefers-reduced-motion:reduce){#warp :is(.wg,.wr,.ws,.wo){display:none}#warp.on .wh{animation-duration:.3s}}
 
 /* ============================================================================================
    The other side of a sky lens (body.other: other/side.js). The very same interface, turned inside out: every plate,

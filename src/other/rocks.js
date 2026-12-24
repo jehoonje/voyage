@@ -90,8 +90,8 @@ function finish(pos, idx, g = new THREE.BufferGeometry()) {
 }
 
 /* ---------- what it is all dyed with ---------- */
-const HEAD = `varying vec3 vWP, vWN; varying float vFoot, vDist; uniform sampler2D uCliff, uCliffN; vec3 gGlow = vec3(0.); float gMist = 0.;
-uniform float uT; uniform vec3 uMistC; uniform sampler2D uAirNoise;
+const HEAD = `varying vec3 vWP, vWN; varying float vFoot, vDist, vIn; uniform sampler2D uCliff, uCliffN; vec3 gGlow = vec3(0.); float gMist = 0.;
+uniform float uT; uniform vec3 uMistC, uEye; uniform sampler2D uAirNoise;
 float mN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; }
 ${TRIPLANAR_GLSL}`;
 const ROCK = /* glsl */ `
@@ -109,18 +109,25 @@ vec3 gN = normalize(vWN), gRockN = gN; float gRockW = 0.;
   c = mix(c, vec3(.13, .12, .35), up * .62);
   // the mist about its foot
   vec2 q = vWP.xz * .011 + vec2(uT * .012, uT * .007); float m = mN(q) * .5 + mN(q * 2.7 + 5. - uT * .011) * .32 + mN(q * 6.1 - 2. + uT * .02) * .18;
-  gMist = (1. - smoothstep(0., 5. + 22. * m, vFoot)) * (.25 + .75 * m) * smoothstep(24., 240., dist) * .8;
+  gMist = (1. - smoothstep(0., 5. + 22. * m, vFoot)) * (.25 + .75 * m) * smoothstep(24., 240., dist) * .8 * smoothstep(-1., 1., vWP.y);
+  float dp = -vWP.y; if (dp > 0.) { // (under the sea: its colour, and the light's net on whatever looks up)
+    c = mix(c, vec3(.1, .34, .36) * (.5 + .6 * bd), .4 * smoothstep(0., 3., dp));
+    if (uEye.y < 0.) { float ca = abs(mN(vWP.xz * .5 + uT * .16) - mN(vWP.xz * .5 - uT * .14 + 5.)); gGlow += vec3(.2, .6, .52) * smoothstep(.13, 0., ca) * exp(-dp / 13.) * smoothstep(.1, .8, N.y) * (1. - vIn); }
+  }
+  // (inside the hollow hill: no daylight; here and there a grain of the rock shines by itself)
+  if (vIn > 0.) { c *= mix(1., .5, vIn); vec3 gp = vWP * 5.5, gq = floor(gp); float gr = fract(sin(dot(mod(gq, 97.), vec3(12.9898, 78.233, 37.719))) * 43758.5453); gGlow += vec3(.1, .75, .62) * step(.978, gr) * smoothstep(.34, .08, length(gp - gq - .5)) * (.55 + .45 * sin(uT * 1.3 + gr * 900.)) * vIn; }
   diffuseColor.rgb = c;
 }`;
-export function rockMaterial() {
-  return dress(new THREE.MeshLambertMaterial(), {
-    head: HEAD, frag: ROCK, vhead: 'attribute float aFoot; varying vec3 vWP, vWN; varying float vFoot, vDist;',
+/** hollow: the cave's, dark within by its aIn */
+export function rockMaterial(hollow = false) {
+  return dress(new THREE.MeshLambertMaterial(hollow ? { side: THREE.DoubleSide } : {}), {
+    head: HEAD, frag: ROCK, vhead: `attribute float aFoot; ${hollow ? 'attribute float aIn; ' : ''}varying vec3 vWP, vWN; varying float vFoot, vDist, vIn;`,
     vert: `{ mat4 im = modelMatrix;
 #ifdef USE_INSTANCING
 im = modelMatrix * instanceMatrix;
 #endif
 vWP = (im * vec4(position, 1.)).xyz; mat3 q = mat3(im); vWN = normalize(q * (normal / vec3(dot(q[0], q[0]), dot(q[1], q[1]), dot(q[2], q[2])))); }
-vFoot = vWP.y - aFoot; vDist = -mvPosition.z;`,
+vFoot = vWP.y - aFoot; vDist = -mvPosition.z; vIn = ${hollow ? 'aIn' : '0.'};`,
   });
 }
 

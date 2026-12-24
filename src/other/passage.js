@@ -1,19 +1,22 @@
 // The passage (렌즈를 지나는 길): what happens round a lens once it is called to. It listens to the calls (gate.js), lights
 // the lens and says a word when it answers, then takes you: lifts you off the ground, draws you in backwards, your
 // face to the camera, faster and faster until you are gone into it, and the camera in after you, until the lens is all
-// there is to see; there it flares, and in that light the two worlds change places; and it sets you down on the other side.
+// there is to see; there it goes off like a flashbang, and in that white the two worlds change places; and it spits you
+// out on the other side, over and over along the ground.
 //
 // It owns nothing of either world. main.js tells it which lens is before you, lets it move P and the camera while it
-// is on (`on`), and swaps the worlds when asked (swap). The flare is a few lights in the page (#warp), moved by the
-// browser alone, so it burns smoothly even while the next world is being put together.
+// is on (`on`), and swaps the worlds when asked (swap). The flash is one white sheet in the page (#warp), faded by
+// the browser alone, so it goes smoothly even while the next world is being put together.
 import * as THREE from 'three';
 import { createGate, createPull, createPlunge, createLanding, flashAt, FLASHES, NEAR, OUT_T, PLUNGE_T, plungeEye } from './gate.js';
 import { sfx } from '../sfx.js';
 import { sstep, clamp } from '../noise.js';
 
 const FALL_LEAN = 1.38; // rad: how far forward the falling clip already lies (character/grappleClips.js grFall)
-const WARP_MIN = 0.62, WARP_MAX = 14; // s behind the light, at the least and at the most
-const FLARE_IN = 0.16; // s: from the first of it to all white (style.css #warp.on)
+const WARP_MIN = 0.45, WARP_MAX = 14; // s behind the light, at the least and at the most
+const FLASH_IN = 0.05; // s: from nothing to all white (style.css #warp.on)
+/** head tucked in, knees up, arms round them: how one goes over and over */
+const TUCK = { drop: -0.1, lean: 0.85, twist: 0, legL: -1.75, legR: -1.6, kneeL: 2.1, kneeR: 1.95, armLX: -1.0, armRX: -1.15, armLZ: 0.1, armRZ: -0.1, elbowL: -1.5, elbowR: -1.4, headX: 0.5 };
 
 /* ---------- the sounds, made here ---------- */
 const voice = {
@@ -34,6 +37,14 @@ const voice = {
       w.gain.setValueAtTime(0.02, t); w.gain.linearRampToValueAtTime(0.3, t + secs * 0.7); w.gain.linearRampToValueAtTime(1.1, t + secs); n.buffer = b; n.loop = true; n.connect(f).connect(w).connect(g); n.start(t); n.stop(t + secs + 1.3);
     });
   },
+  /** the flash: a crack that takes the hearing with it, and the ringing it leaves */
+  bang() {
+    sfx.make((ctx, out) => {
+      const t = ctx.currentTime, n = ctx.createBufferSource(), b = ctx.createBuffer(1, ctx.sampleRate * 0.6, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.07));
+      const g = ctx.createGain(); g.gain.value = 1.5; n.buffer = b; n.connect(g).connect(out); n.start(t);
+      for (const [f, a] of [[3520, 0.12], [5274, 0.045]]) { const o = ctx.createOscillator(), q = ctx.createGain(); o.frequency.value = f; q.gain.setValueAtTime(0, t); q.gain.linearRampToValueAtTime(a, t + 0.06); q.gain.setTargetAtTime(0, t + 0.5, 0.7); o.connect(q).connect(out); o.start(t); o.stop(t + 4); }
+    });
+  },
   /** through the skin: a deep wet drop, and a long bright breath after it */
   through() {
     sfx.make((ctx, out) => {
@@ -47,10 +58,10 @@ const voice = {
  *  lens() → { x, z, cy, r } before you now, or null; wake() the other side is wanted soon; ready() it can be stood in;
  *  begin() you are being taken: put everything away; swap() change the worlds over → { lens, to: { x, y, z, face } };
  *  end() you stand on the ground again */
-export function createPassage({ P, camera, cam, hero, tt, toast, buzz, lens, wake, ready, begin, swap, end }) {
+export function createPassage({ P, camera, cam, hero, tt, toast, buzz, lens, wake, ready, begin, swap, end, floor = null, dust = () => {} }) {
   const gate = createGate(), body = document.body, warp = document.getElementById('warp');
   const answers = []; // { n, at (s), L, told }
-  let mode = 'idle', pull = null, plunge = null, land = null, L = null, t0 = 0, asked = false, seen = 0, camP = new THREE.Vector3(), look = new THREE.Vector3(), from = null, spin = 0, fov0 = 60, still = false;
+  let mode = 'idle', pull = null, plunge = null, land = null, L = null, t0 = 0, asked = false, seen = 0, camP = new THREE.Vector3(), look = new THREE.Vector3(), watch = new THREE.Vector3(), from = null, spin = 0, fov0 = 60, still = false, hits = 0, shake = 0, tucked = null, lying = false, puff = 0;
   const v = new THREE.Vector3(), v2 = new THREE.Vector3(), eye = new THREE.Vector3();
   const now = () => performance.now() / 1000;
 
@@ -84,35 +95,41 @@ export function createPassage({ P, camera, cam, hero, tt, toast, buzz, lens, wak
     if (s.phase !== 'rise' && !asked) { asked = true; wake(true); }
     if (s.done) { hero.root.visible = false; level(); hero.play(null); buzz('medium'); plunge = createPlunge(camP, L); plunge.fov = camera.fov; mode = 'plunge'; }
   }
-  /** you are gone; the eye goes in after you, up to the skin, and as it touches the lens flares */
+  /** you are gone; the eye goes in after you, up to the skin, and as it touches all goes white */
   function stepPlunge(dt) { if (plunge.step(dt).done) through(); }
   function through() { // the light over everything, and behind it the worlds change places
-    voice.through(); buzz('heavy'); mode = 'warp'; t0 = now(); seen = 0;
+    voice.bang(); voice.through(); buzz('heavy'); mode = 'warp'; t0 = now(); seen = 0;
     warp.hidden = false; warp.className = 'on';
   }
   function stepWarp() {
     const t = now() - t0;
-    if (t < FLARE_IN + 0.06) return; // (fully white first)
+    if (t < FLASH_IN + 0.05) return; // (fully white first)
     if (seen === 0) { if (!ready(t > WARP_MAX) && t < WARP_MAX) return; seen = 1; return; } // (one frame more, so the page has drawn the light)
     if (seen === 1) {
       const q = swap(); seen = 2; plunge = null; L = q.lens;
-      still = !!q.still; land = createLanding(L, q.to); from = q.to; P.face = Math.atan2(q.to.x - L.x, q.to.z - L.z); cam.yaw = q.to.face + Math.PI; cam.pitch = -0.17; cam.dist = cam.cur = 8.5;
+      still = !!q.still; land = createLanding(L, q.to, floor); hits = 0; watch.set(0, 0, 0); from = q.to; P.face = land.state.dir; cam.yaw = q.to.face + Math.PI; cam.pitch = -0.17; cam.dist = cam.cur = 8.5;
       const s = still ? q.to : land.step(0); P.x = s.x; P.y = s.y; P.z = s.z; if (still) { P.face = q.to.face; land.state.k = 1; land.state.x = P.x; land.state.y = P.y; land.state.z = P.z; } return;
     }
     if (t < WARP_MIN) return;
-    warp.className = 'off'; setTimeout(() => { if (mode !== 'warp') { warp.hidden = true; warp.className = ''; } }, 1500);
+    warp.className = 'off'; setTimeout(() => { if (mode !== 'warp') { warp.hidden = true; warp.className = ''; } }, 1900);
     mode = 'land'; hero.root.visible = true;
-    if (still) land.state.t = OUT_T; else { hero.play('grFall', { loop: true, rate: 1 }); spin = 1; }
+    if (still) land.state.t = OUT_T; else hero.play('grFall', { loop: true, rate: 1.5 });
   }
   function stepLand(dt) {
-    const s = land.step(dt), k = s.k;
-    P.x = s.x; P.y = s.y; P.z = s.z; P.vx = P.vy = P.vz = 0; P.grounded = false;
-    if (k < 0.55) face(0.7 * (1 - k), s.t);
-    else { // turning in the air to look back at it, upright, and down
-      if (spin) { spin = 0; hero.play(null); }
-      let d = from.face - P.face; d = Math.atan2(Math.sin(d), Math.cos(d)); P.face += d * Math.min(1, dt * 2.6); P.tiltX *= 1 - Math.min(1, dt * 9); P.tiltZ *= 1 - Math.min(1, dt * 9);
+    const s = land.step(dt), was = tucked;
+    P.x = s.x; P.y = s.y; P.z = s.z; P.vx = P.vy = P.vz = 0; P.grounded = s.phase !== 'air' && s.phase !== 'hop';
+    // over and over, head first, about the middle of the body
+    P.tiltPivot = 0.62; P.tiltX = s.spin % (Math.PI * 2); P.tiltZ = Math.sin(s.t * 5.3) * 0.32 * (s.phase === 'air' ? 1 : s.phase === 'hop' ? 0.8 : s.phase === 'roll' ? (1 - s.u) * 0.6 : 0);
+    if (s.phase === 'hop' || s.phase === 'roll') { if (!was) hero.play(null); tucked = TUCK; }
+    if (s.phase === 'roll' && s.u > 0.5 && !lying) { lying = true; hero.play('lie', { loop: true }); }
+    if (s.phase === 'lie') { tucked = null; P.tiltX = 0; }
+    if (s.phase === 'rise') { // up again, and round to look back at it
+      if (lying) { lying = false; hero.play(null); } P.tiltX = 0; P.land = 0.75 * (1 - s.u) ** 1.5;
+      let d = from.face - P.face; d = Math.atan2(Math.sin(d), Math.cos(d)); P.face += d * Math.min(1, dt * 4.5 * Math.min(1, s.u * 3));
     }
-    if (s.done) { level(); P.face = from.face; P.grounded = true; P.land = 0.35; mode = 'idle'; body.classList.remove('cinema'); setTimeout(() => body.classList.remove('cinema-fade'), 700); if (camera.fov !== fov0) { camera.fov = fov0; camera.updateProjectionMatrix(); } gate.reset(); end(); }
+    if (s.hits > hits) { hits = s.hits; shake = s.hard; if (!still) { sfx.thud(0.35 + 0.65 * s.hard); buzz(s.hard > 0.8 ? 'heavy' : s.hard > 0.4 ? 'medium' : 'light'); for (let i = 0; i < (s.hard > 0.8 ? 3 : 1); i++) dust(P.x, P.y, P.z); } }
+    else if (s.phase === 'roll' && (puff -= dt) <= 0) { puff = 0.16; dust(P.x, P.y, P.z); }
+    if (s.done) { level(); tucked = null; lying = false; hero.play(null); P.face = from.face; P.grounded = true; P.land = still ? 0.35 : 0; mode = 'idle'; body.classList.remove('cinema'); setTimeout(() => body.classList.remove('cinema-fade'), 700); if (camera.fov !== fov0) { camera.fov = fov0; camera.updateProjectionMatrix(); } gate.reset(); end(); }
   }
 
   return {
@@ -147,7 +164,7 @@ export function createPassage({ P, camera, cam, hero, tt, toast, buzz, lens, wak
       else if (mode === 'land') stepLand(dt);
     },
     /** the camera, while it has you. floor(x, z): the ground's height there */
-    aim(floor, dt) {
+    aim(floorAt, dt) {
       if (mode === 'plunge' || (mode === 'warp' && seen < 2 && plunge)) { // in after you: the lens comes up until there is nothing else
         const s = plunge.state, u = s.u; camP.set(s.x, s.y, s.z); camera.position.copy(camP); camera.lookAt(look.lerp(v.set(L.x, L.cy, L.z), Math.min(1, 0.06 + u)));
         const f = plungeEye(plunge.fov, s.k); if (Math.abs(f - camera.fov) > 0.05) { camera.fov = f; camera.updateProjectionMatrix(); }
@@ -161,24 +178,28 @@ export function createPassage({ P, camera, cam, hero, tt, toast, buzz, lens, wak
         eye.set(P.x + a.x * far - a.z * side, P.y + low - 5.5 * sstep(0.2, 0.9, u), P.z + a.z * far + a.x * side);
         const rate = s.phase === 'in' || mode === 'warp' ? 14 : 1.5 + 2.6 * u * u + 6 * sstep(0.86, 1, u);
         camP.lerp(eye, 1 - Math.exp(-dt * rate)); // (left further and further behind, then snatched after you)
-        camP.y = Math.max(camP.y, floor(camP.x, camP.z) + 0.45);
+        camP.y = Math.max(camP.y, floorAt(camP.x, camP.z) + 0.45);
         const lk = clamp(0.18 + 0.4 * u, 0, 0.6); look.set(P.x + (L.x - P.x) * lk * 0.12, P.y + 1 + (L.cy - P.y) * lk * 0.12, P.z + (L.z - P.z) * lk * 0.12);
         camera.position.copy(camP); camera.lookAt(look);
         const f = fov0 * (1 - 0.22 * sstep(0, 0.62, u) + 0.24 * sstep(0.84, 1, u)); if (Math.abs(f - camera.fov) > 0.05) { camera.fov = Math.min(105, f); camera.updateProjectionMatrix(); }
         if (u > 0) { const j = 0.006 * u * u; camera.rotateZ(Math.sin(s.t * 31) * j); camera.rotateX(Math.sin(s.t * 37 + 1) * j); }
         camera.updateMatrixWorld(); return true;
       }
-      if (mode === 'land' || mode === 'warp') { // from under the lens back to where the usual camera will take over
-        const k = land.state.k, w = sstep(0.12, 0.98, k), y = cam.yaw, ox = Math.sin(y), oz = Math.cos(y), to = land.state;
-        eye.set(from.x + ox * 8.5, 0, from.z + oz * 8.5); eye.y = Math.max(from.y + 1.3 + Math.sin(-0.17 * 0.25) * 8.5, floor(eye.x, eye.z) + 0.6);
-        v.set(from.x - ox * 6, from.y + 2.4, from.z - oz * 6); camP.lerpVectors(v, eye, w); camP.y = Math.max(camP.y, floor(camP.x, camP.z) + 0.6);
-        look.set(to.x, to.y + 1.1, to.z).lerp(v.set(L.x, L.cy, L.z), 0.3 * (1 - w)); v2.set(from.x, from.y + 1.3 + Math.tan((0.17 / 0.95) * 1.15) * 8.5, from.z); look.lerp(v2, sstep(0.62, 1, k));
-        camera.position.copy(camP); camera.lookAt(look);
-        const f = fov0 * (1 + 0.22 * (1 - sstep(0, 0.7, k))); if (Math.abs(f - camera.fov) > 0.02) { camera.fov = f; camera.updateProjectionMatrix(); }
+      if (mode === 'land' || mode === 'warp') { // where the usual camera will take over, watching you come: out of the lens, at it, and down at its feet
+        const w = sstep(0.62, 0.97, land.state.k), y = cam.yaw, ox = Math.sin(y), oz = Math.cos(y), to = land.state, at = to.hits ? to : to.thump;
+        // (a few steps ahead of where you strike, and backing away before you as you come on)
+        if (!still && w < 1) { if (to.t < 0.05 || !watch.lengthSq()) watch.set(at.x, 0, at.z); watch.lerp(v.set(at.x, 0, at.z), 1 - Math.exp(-dt * 7)); eye.set(watch.x + ox * 5.6 - oz * 1.9, 0, watch.z + oz * 5.6 + ox * 1.9); eye.y = Math.max(floorAt(watch.x, watch.z) + 1.5, floorAt(eye.x, eye.z) + 0.6); }
+        v.set(from.x + ox * 8.5, 0, from.z + oz * 8.5); v.y = Math.max(from.y + 1.3 + Math.sin(-0.17 * 0.25) * 8.5, floorAt(v.x, v.z) + 0.6); if (still) eye.copy(v); else eye.lerp(v, w);
+        v2.set(from.x, from.y + 1.3 + Math.tan((0.17 / 0.95) * 1.15) * 8.5, from.z); look.set(to.x, to.y + 0.8, to.z).lerp(v2, w);
+        camP.copy(eye); camera.position.copy(camP); camera.lookAt(look);
+        if (shake > 0.01) { shake *= Math.exp(-dt * 6); const j = shake * 0.035; camera.rotateX(Math.sin(to.t * 61) * j); camera.rotateZ(Math.sin(to.t * 47 + 1) * j); }
+        const f = fov0 * (1 + 0.1 * (1 - w)); if (Math.abs(f - camera.fov) > 0.02) { camera.fov = f; camera.updateProjectionMatrix(); }
         camera.updateMatrixWorld(); return true;
       }
       return false;
     },
+    /** how the body is held while it has you (hero.animate), or null */
+    get pose() { return mode === 'land' ? tucked : null; },
     /** straight across, without the pull (a game carried on over there): the light, and the worlds changed behind it */
     cross() { L = lens() || { x: P.x, z: P.z + 30, cy: P.y + 40, r: 20 }; from = { x: P.x, y: P.y, z: P.z }; mode = 'warp'; plunge = null; t0 = now() - 0.35; seen = 0; pull = createPull(from, L); fov0 = camera.fov; warp.hidden = false; warp.className = 'on now'; body.classList.add('cinema', 'cinema-fade'); hero.root.visible = false; begin(); wake(true); },
     voice,

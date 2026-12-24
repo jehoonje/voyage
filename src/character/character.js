@@ -6,6 +6,7 @@ import { BONES, BONE, bonesFor } from './rig.js';
 import MOCAP from './mocap.js';
 import CLIPS from './clips.js';
 import EMOTE_CLIPS from './emoteClips.js'; // five of the emotes (Mixamo)
+import { createDiveGear } from './diveGear.js';
 import GRAPPLE_CLIPS from './grappleClips.js'; // falling from the wing and a hard landing (Mixamo: tools/grapple-clips.mjs)
 import GRAPPLE_MOVES from './grappleMoves.js'; // the grapple's throw and two-handed hang (Blender: tools/grapple.blend.py)
 import DRINK from './drink.js';
@@ -379,6 +380,19 @@ function partsFor(s) {
   add('hair', hat ? { hair: s.hair, hat } : { hair: s.hair }, () => plain(s.hairColor, 0.6)); // under a hat, fitted to it (parts.js HAT_FIT)
   if (hat) add('hat', { hat }, () => cloth(s.hatColor, HATS[hat].tex || 'cotton', HATS[hat].texScale || 22));
   return P;
+}
+
+/* ---------- the diving suit: black neoprene cut close, teal over the shoulders, the tank's straps ---------- */
+const SUIT_KINDS = new Set(['sTop', 'sZone', 'sHips', 'sLegs', 'sHands', 'sFeet', 'sStraps']);
+/** what comes off for it (all but what is on the head) */
+const UNDER_SUIT = new Set(['top', 'topZone', 'zip', 'armband', 'tee', 'inner', 'arms', 'shirtcollar', 'neckrib', 'placket', 'bottom', 'skirt', 'leggings', 'socks', 'gaiters', 'shoes', 'soles', 'glove', 'pack', 'straps', 'vest', 'sling', 'slingStrap', 'rope', 'ropeBelt']);
+function suitParts(s) {
+  const g = { tex: 'jersey', loose: 0.009, hood: 'none', collar: false, hem: 0.41, sleeve: 0.009, zones: 'block' }, black = 0x20252b;
+  const add = (as, kind, params, mat) => ({ as, kind, params: { ...params, body: s.body }, mat });
+  return [add('sTop', 'top', { g }, () => cloth(black, 'jersey', 30)), add('sZone', 'topZone', { g, zone: 0 }, () => cloth(0x1fae9f, 'jersey', 30)),
+    add('sHips', 'bottom', { g: { type: 'shorts' } }, () => cloth(black, 'jersey', 30)), add('sLegs', 'leggings', {}, () => cloth(black, 'jersey', 30)),
+    add('sHands', 'glove', { fingerless: false }, () => cloth(0x15181c, 'cotton', 40, 0.7)), add('sFeet', 'shoes', { type: 'boot' }, () => cloth(0x15181c, 'cotton', 30, 0.7)),
+    add('sStraps', 'straps', { sternum: true, hipBelt: true }, () => cloth(0x3a4148, 'cotton', 40, 0.7))];
 }
 
 /* ================= face (rigid on the head bone) ================= */
@@ -764,11 +778,23 @@ export function createCharacter(scene, { cull = false } = {}) {
   const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   const NO_OUTLINE = new Set(['zip', 'armband', 'soles', 'topZone', 'straps', 'slingStrap', 'placket', 'neckrib']);
   const hiddenKinds = new Set(); // parts put away for now (hideParts)
+  // the diving suit (suit): its parts are cut once it is first worn, and take the clothes' place while one is in the water
+  let suited = false, dressed = false, gear = null;
+  const seen = (kind) => (SUIT_KINDS.has(kind) ? dressed : !hiddenKinds.has(kind) && !(dressed && UNDER_SUIT.has(kind)));
+  function dress(on) {
+    if (on && !meshes.some((m) => m.userData.kind === 'sTop')) return; // (still being cut)
+    if (on === dressed) return; dressed = on;
+    if (on && !gear) gear = createDiveGear(J, bodyPos);
+    if (gear) gear.show(on);
+    for (const m of [...meshes, ...outlines]) m.visible = seen(m.userData.kind);
+    for (const m of proxies) m.visible = !fine && seen(m.userData.kind);
+  }
+  const bodyPos = (n) => BONES[BONE[n]].pos; // (drawn on the m body: on a shorter one each piece rides lower with its bone)
 
   async function apply(s) {
     s = sanitize(s);
     const my = ++token;
-    const list = partsFor(s);
+    const list = partsFor(s); if (suited) list.push(...suitParts(s));
     const [geos, coarse] = await Promise.all([Promise.all(list.map((p) => geometry(p.kind, p.params))), Promise.all(list.map((p) => geometry(p.kind, p.params, SHADOW_Q(p.kind))))]);
     if (my !== token) return false; // a newer choice arrived meanwhile
     restOn(kit(s.body).key); // the skeleton to the body the new parts were cut for
@@ -779,20 +805,20 @@ export function createCharacter(scene, { cull = false } = {}) {
     meshes = list.map((p, i) => {
       const m = new THREE.SkinnedMesh(geos[i], p.mat());
       m.userData.lod = [geos[i], coarse[i]];
-      m.userData.kind = p.kind; m.visible = !hiddenKinds.has(p.kind);
+      m.userData.kind = p.as || p.kind; m.visible = seen(p.as || p.kind);
       m.castShadow = fine;
       m.receiveShadow = p.kind !== 'head'; // hat and hair would otherwise throw the whole face into shade
       m.frustumCulled = false;
       root.add(m);
       m.bind(skeleton, IDENT);
       const sh = new THREE.SkinnedMesh(coarse[i], proxyMat);
-      sh.userData.kind = p.kind; sh.userData.shadowOnly = true; sh.visible = !fine && !hiddenKinds.has(p.kind);
+      sh.userData.kind = p.as || p.kind; sh.userData.shadowOnly = true; sh.visible = !fine && seen(p.as || p.kind);
       sh.layers.set(SHADOW_ONLY); sh.castShadow = true; sh.frustumCulled = false;
       root.add(sh); sh.bind(skeleton, IDENT); proxies.push(sh);
-      if (!NO_OUTLINE.has(p.kind)) {
+      if (!NO_OUTLINE.has(p.kind) && !p.as) {
         const o = new THREE.SkinnedMesh(geos[i], outlineMat());
         o.userData.lod = [geos[i], coarse[i]];
-        o.userData.kind = p.kind; o.visible = !hiddenKinds.has(p.kind);
+        o.userData.kind = p.as || p.kind; o.visible = seen(p.as || p.kind);
         o.frustumCulled = false; o.onBeforeRender = outlineBeforeRender;
         root.add(o); o.bind(skeleton, IDENT); outlines.push(o);
       }
@@ -868,16 +894,19 @@ export function createCharacter(scene, { cull = false } = {}) {
       if (fine && lodFar) { lodFar = false; for (const o of [...meshes, ...outlines]) if (o.userData.lod) o.geometry = o.userData.lod[0]; } // (the wardrobe: the whole figure at once)
       for (const m of meshes) m.castShadow = fine;
       if (face) face.traverse((o) => { if (o.isMesh) o.castShadow = fine; });
-      for (const m of proxies) m.visible = !fine && !hiddenKinds.has(m.userData.kind);
+      for (const m of proxies) m.visible = !fine && seen(m.userData.kind);
     },
     hideParts(kinds, on) {
       for (const k of kinds) { if (on) hiddenKinds.add(k); else hiddenKinds.delete(k); }
-      for (const m of [...meshes, ...outlines]) m.visible = !hiddenKinds.has(m.userData.kind);
-      for (const m of proxies) m.visible = !fine && !hiddenKinds.has(m.userData.kind);
+      for (const m of [...meshes, ...outlines]) m.visible = seen(m.userData.kind);
+      for (const m of proxies) m.visible = !fine && seen(m.userData.kind);
     },
     /** world position of a hand ('L' = the −x hand, which holds the top of a rod) */
     hand(side, out = new THREE.Vector3()) { root.updateMatrixWorld(true); return J[side === 'L' ? 'handL' : 'handR'].getWorldPosition(out); },
     apply,
+    /** wears the diving suit (diveGear.js): in the water it takes the place of the clothes, with the tank and the regulator */
+    suit(on) { on = !!on; if (on === suited) return; suited = on; if (!on) dress(false); else if (spec && !meshes.some((m) => m.userData.kind === 'sTop')) apply(spec).catch(() => { /* its own clothes stay */ }); },
+    get dressed() { return dressed; },
     /** carry the lantern (in the left hand, lighting the way) */
     lantern(on) { lanternOn = !!on; },
     /** k 0..1: the lantern out in your hand, turned up bright (inventory double-tap) */
@@ -895,7 +924,7 @@ export function createCharacter(scene, { cull = false } = {}) {
       if (rightProp) { rightProp.visible = false; rightProp.rotation.order = 'YXZ'; root.add(rightProp); }
     },
     /** take this character out of the world (other players who leave) */
-    dispose() { scene.remove(root); for (const m of meshes) m.material.dispose(); meshes = []; outlines = []; },
+    dispose() { if (gear) gear.dispose(); scene.remove(root); for (const m of meshes) m.material.dispose(); meshes = []; outlines = []; },
     /**
      * speed: actual ground speed (world m/s) so slopes and inertia show in the stride.
      * target: action pose or null for locomotion.
@@ -910,6 +939,7 @@ export function createCharacter(scene, { cull = false } = {}) {
         const far = !cull && fine ? false : lodFar ? d > atNear : d > atFar;
         if (far !== lodFar) { lodFar = far; for (const o of [...meshes, ...outlines]) if (o.userData.lod) o.geometry = o.userData.lod[far ? 1 : 0]; }
       }
+      if (suited || dressed) { dress(suited && !!p.swim); if (dressed) gear.update(dt, root.parent, p.y < -1.35); }
       let rate;
       breathT += dt;
       // a pose can ask for a held clip (lying down): it plays over the body for as long as the pose asks

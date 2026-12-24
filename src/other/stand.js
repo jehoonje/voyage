@@ -5,7 +5,8 @@
 // arch as two (its top, and the underside one walks beneath). To ask about a place is to turn it into the rock's own
 // measure and read the sheet: so what stops you is the very stone you see, whichever way it stands, at whatever size;
 // and up on it you stand on it. physics.js makes walls of whatever rises too steeply (plain).
-import { heightAt, massifsNear, piecesOf, bouldersIn, BOULDER_CELL } from './land.js';
+import { heightAt, massifsNear, piecesOf, bouldersIn, BOULDER_CELL, CAVE, CAVE_MID } from './land.js';
+import { caveSheets, NU, NV, STEP, U0, V0, CHEST } from './cave.js';
 
 const HEAD = 1.72, NONE = -1e4; // m: as physics.js has the head over the feet
 /** the sheets, by kind and shape: filled in as the rocks are made (rocks.js) */
@@ -53,6 +54,17 @@ function solidOf(kind, v, x, y, z, sx, sy, sz, yaw, tx, tz) {
 export const pieceSolid = (q) => (q.solid || (q.solid = q.kind === 'arch' ? solidOf('arch', q.v % 2, q.x, q.y, q.z, q.w, q.h, q.w * 0.95, q.yaw, 0, 0) : solidOf('spire', q.v % 4, q.x, q.y, q.z, q.w * 1.5, q.h, q.w * 1.5, q.yaw, q.lean, q.lean * 0.7)));
 export const stoneSolid = (b) => (b.solid || (b.solid = solidOf('stone', b.v % 6, b.x, b.y, b.z, b.s, b.s * 0.95, b.s, b.yaw, b.tip, b.tip * 0.5)));
 
+// the hollow hill, and the chest in it (cave.js): sheets as the rest, at their own size
+let hollow = null;
+function hill() {
+  if (hollow) return hollow;
+  const q = caveSheets(), top = q.top.slice(), under = q.under.slice(); for (let k = 0; k < top.length; k++) { if (!q.rock[k]) top[k] = NONE; under[k] = Math.max(-3, under[k]); }
+  SHEETS.cave = [{ nx: NU, nz: NV, st: STEP, ox: U0, oz: V0, top, under, r: 90 }];
+  SHEETS.chest = [{ nx: 6, nz: 5, st: 0.35, ox: -0.875, oz: -0.7, top: new Float32Array(30).fill(0.95), under: null, r: 1.2 }];
+  const s = Math.sin(CAVE.yaw), c = Math.cos(CAVE.yaw), S = Math.sin(CHEST.yaw), C = Math.cos(CHEST.yaw);
+  return (hollow = [{ kind: 'cave', v: 0, x: CAVE.x, y: CAVE.y, z: CAVE.z, sx: 1, sy: 1, sz: 1, leans: false, m: [s, 0, c, 0, 1, 0, c, 0, -s] }, { kind: 'chest', v: 0, x: CHEST.x, y: CHEST.y, z: CHEST.z, sx: 1, sy: 1, sz: 1, leans: false, m: [C, 0, S, 0, 1, 0, -S, 0, C] }]);
+}
+
 const CELL = 32, cells = new Map(), found = [], NOTHING = [];
 /** the rocks that reach into the 32 m round a place */
 function rocksBy(x, z) {
@@ -62,6 +74,7 @@ function rocksBy(x, z) {
   for (const m of massifsNear(cx, cz, 760, found)) for (const q of piecesOf(m)) add(pieceSolid(q), (q.kind === 'arch' ? q.w * 1.5 : q.w * 2.3) + 2);
   const b0 = Math.floor((cx - half - 9) / BOULDER_CELL), b1 = Math.floor((cx + half + 9) / BOULDER_CELL), c0 = Math.floor((cz - half - 9) / BOULDER_CELL), c1 = Math.floor((cz + half + 9) / BOULDER_CELL);
   for (let c = c0; c <= c1; c++) for (let b = b0; b <= b1; b++) for (const q of bouldersIn(b, c)) if (q.s > 0.75) add(stoneSolid(q), q.s * 0.8);
+  if (Math.hypot(cx - CAVE_MID.x, cz - CAVE_MID.z) < 90) for (const s of hill()) { if (l === NOTHING) l = []; l.push(s); }
   if (cells.size > 500) cells.clear(); cells.set(k, l);
   return l;
 }

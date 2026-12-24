@@ -10,6 +10,9 @@ import { swellAt } from './ground.js';
 import { createOtherMap } from './map.js';
 import { createPassage, NEAR } from './passage.js';
 import { land, placeKind, SILVER, LANDING, REACH } from './land.js';
+import { CHEST, within } from './cave.js';
+import { CAVE } from './land.js';
+import { bell } from '../echoVoice.js';
 import { hash2 } from '../noise.js';
 import { sample, biome } from '../world.js';
 import { createPhysics, SWIM_Y } from '../physics.js';
@@ -21,6 +24,7 @@ import { AIR } from '../airlight.js';
 import { lensOf, LENSES, LENS_R } from '../lens.js';
 import { sfx } from '../sfx.js';
 
+export const LIGHT_G = 0.66, BOUNCE = 0.4; // one weighs less there: how much; and the share of a fall's speed the ground gives back, once
 export const FLEET = 2, LEAP = 5; // (how much quicker on one's feet, how much higher one jumps)
 export const OFF = 600000; // m: where the other side lies, for the net's cells (net.js realm)
 /** the words for a place over there: its kind and where it is choose one, the same for everyone */
@@ -40,7 +44,8 @@ export function otherWater(d, day, out = new THREE.Color()) { const k = Math.exp
 export function createOtherSide(d) {
   const { renderer, scene, camera, post, hero, P, cam, tt, buzz } = d;
   let w = null, on = false, phys = null, cry = null, fx = null, map = null, under = null, ctxT = 0, home = null, base = null, from = null, stage = 0, wanted = 0, still = null, moveRef = null, lookAt = new THREE.Vector3(), hudT = 0, radarT = 0, placeT = 0, kind = '', edge = 0, wake = 0, hum = null, seaT = 0;
-  let readyAt = 0, first = 0;
+  let dim = 0, taking = null; // (how far in the cave the eye is; the chest being opened)
+  let readyAt = 0, first = 0, sprung = false;
   const wind = { x: 0, z: 0 }, body = document.body, $ = (id) => document.getElementById(id), touch = matchMedia('(pointer: coarse)').matches;
 
   /* ---------- made ready, a little at a time ---------- */
@@ -51,7 +56,7 @@ export function createOtherSide(d) {
     cry = createEchoCall({ scene: w.scene, camera, P, land: (x, z) => land(x, z, {}).h, ruins: false });
     fx = createFx(w.scene);
     map = createOtherMap({ P, tt, peers: () => { const o = []; for (const [id, p] of d.net.peers) if (p.char && p.char.root.visible) o.push({ id, x: p.P.x, z: p.P.z, name: p.name || '' }); return o; } });
-    under = createUnderwater(w.scene, { sun: w.key }, post, { heightAt: surfAt, uniforms: { uDeep: { value: new THREE.Color() } } }, { floorAt: (x, z) => land(x, z, {}).h, colour: otherWater, clear: 1.7 });
+    under = createUnderwater(w.scene, { sun: w.key }, post, { heightAt: surfAt, uniforms: { uDeep: { value: new THREE.Color() } } }, { floorAt: (x, z) => land(x, z, {}).h, colour: (dp, day, out) => otherWater(dp, day, out).multiplyScalar(1 - 0.74 * dim), clear: 1.7 });
     return w;
   }
   /** ms of getting ready; true once one can go */
@@ -104,13 +109,13 @@ export function createOtherSide(d) {
   /* ---------- over, and back ---------- */
   function enter() {
     on = true; body.classList.add('other'); w.scene.add(hero.root); camera.far = w.view; camera.near = 0.3; camera.updateProjectionMatrix();
-    d.net.realm(w.scene, OFF); d.onEnter(); d.map.setOver(map); d.progress.setOver(true); P.leap = LEAP; kind = ''; edge = 0; P.pace = 1; P.grip = null; P.surf = 0; P.wind = null; P.dive = false; P.riding = false; P.hooked = false;
+    d.net.realm(w.scene, OFF); d.onEnter(); w.cave.setOpen(!!d.progress.suit, true); taking = null; d.map.setOver(map); d.progress.setOver(true); P.leap = LEAP; P.light = LIGHT_G; sprung = false; kind = ''; edge = 0; P.pace = 1; P.grip = null; P.surf = 0; P.wind = null; P.dive = false; P.riding = false; P.hooked = false;
     post.setUnder(0, 0, new THREE.Color(0, 0, 0)); post.setHeat(0); post.setGlare(0);
     AIR.uPulseC.value.w = 0; AIR.uPulseC2.value.w = 0;
     hum = startHum(); sfx.setEcho([]); sfx.plaza(0);
   }
   function leave() {
-    on = false; body.classList.remove('other'); scene.add(hero.root); camera.far = 3600; camera.near = 0.3; camera.updateProjectionMatrix(); d.map.setOver(null); d.progress.setOver(false); P.leap = 1; P.surf = 0; P.dive = false;
+    on = false; body.classList.remove('other'); scene.add(hero.root); camera.far = 3600; camera.near = 0.3; camera.updateProjectionMatrix(); d.map.setOver(null); d.progress.setOver(false); P.leap = 1; P.light = 1; P.surf = 0; P.dive = false;
     d.net.realm(null); AIR.uPulseC.value.w = 0; AIR.uPulseC2.value.w = 0; if (hum) { hum(); hum = null; } d.progress.setOther(null); P.wind = null;
   }
   /** the lens you stand before, or null */
@@ -125,6 +130,7 @@ export function createOtherSide(d) {
     wake: (soon) => { if (on) return; make(); wanted = Math.max(wanted, soon ? 2 : 1); },
     // (nothing is drawn meanwhile: as much of each frame as it takes; and if it is late, all the rest at one go)
     ready(late) { if (on) return true; const t = performance.now(), gap = Math.min(400, t - (readyAt || t)); readyAt = t; if (late) while (!w.prepare((still || w.landing).x, (still || w.landing).z, 300, 8)) { /* on */ } return prepare(Math.max(32, gap * 0.8)); },
+    floor: (x, z) => (on ? w.world.drawn(x, z) : d.floor(x, z)), dust: (x, y, z) => (on ? fx.smoke(x, y + 0.1, z, 3, 0x8d82cf) : d.fx.dust(x, y, z)),
     begin() { d.putAway(); if (!on && !still) { from = lensOf(P.x, P.z); base = { x: P.x, z: P.z }; } },
     swap() {
       if (!on) {
@@ -156,7 +162,7 @@ export function createOtherSide(d) {
 
   /* ---------- a frame of it ---------- */
   function step(dt, now) {
-    const inp = d.input().read(), held = passage.on || d.map.open;
+    const inp = d.input().read(), held = passage.on || d.map.open || !!taking;
     if (held) { inp.x = inp.y = inp.mag = 0; inp.run = false; }
     if (inp.mag > 0.15 && d.emotes.current) d.emotes.stop();
     const pose = d.emotes.update(dt), prefs = d.camPrefs();
@@ -170,7 +176,13 @@ export function createOtherSide(d) {
     if (!passage.on) {
       P.wind = w.whirls.push(P.x, P.z, wind);
       P.surf = (P.dive ? 0 : 0.26) + surfAt(P.x, P.z); // (this sea bears one a little higher than home's)
+      const air = !P.grounded, fell = P.vy;
       ph = phys.step(P, dt, wx, wz, inp.run);
+      if (P.swim) sprung = false;
+      else if (air && P.grounded) { // down again: the ground gives, once, and up you go a little (then it is only the ground)
+        if (!sprung && fell < -6.5) { sprung = true; P.vy = Math.min(14, -fell * BOUNCE); P.grounded = false; P.jumping = true; P.land = 0.5; sfx.play('jump', { vol: 0.6, jitter: 0.1 }); fx.smoke(P.x, P.y + 0.1, P.z, 2, 0x8d82cf); }
+        else sprung = false;
+      }
       const e = w.hold(P); if (e > 0.6 && edge <= 0) { edge = 40; d.toast('The Other Side', tt('Only mist from here on'), tt('The land ends twenty kilometres from the lens')); buzz('light'); } edge -= dt;
       if (was && !P.dive && !P.swim && P.grounded && P.y - SWIM_Y > 0.35) { hero.edge(P.y - SWIM_Y); P.vx *= 0.2; P.vz *= 0.2; }
       d.falls(dt); d.landing(ph, fx);
@@ -179,19 +191,21 @@ export function createOtherSide(d) {
     }
     P.land = Math.max(0, P.land - dt * 3);
     const hs = Math.hypot(P.vx, P.vz);
-    hero.animate(dt, P, hs, passage.on ? null : pose);
+    hero.animate(dt, P, hs, passage.on ? passage.pose : pose);
 
     if (prefs.follow && !held && inp.mag > 0.12 && hs > 0.6 && d.lookIdle()) { const q = Math.atan2(Math.sin(P.face + Math.PI - cam.yaw), Math.cos(P.face + Math.PI - cam.yaw)); if (Math.abs(q) < 2.4) cam.yaw += Math.sign(q) * Math.min(Math.abs(q), 1.5 * Math.min(1, hs / 3) * Math.min(1, Math.abs(q) / 0.6) * dt); }
     if (!passage.aim((x, z) => Math.max(0, land(x, z, {}).h), dt)) view(dt);
 
     const fl = passage.flash(), k = fl.k; wake += ((k > 0.02 ? 1 : 0) - wake) * Math.min(1, dt * 3);
     w.update(dt, now, P.x, P.y, P.z, camera, k, wake);
+    dim += (within(camera.position.x, camera.position.y, camera.position.z) - dim) * Math.min(1, dt * 2.5);
+    if (taking) opening(dt);
     { const s = under.update(dt, now, camera, w.light, Math.max(2, camera.position.distanceTo(lookAt.set(P.x, P.y + 1, P.z)))) > 0; if (s) AIR.uAirHalo.value.w = 0; w.submerged(s); }
     cry.update(); fx.update(dt, camera.position); d.lamp(dt);
     if ((seaT -= dt) <= 0) { seaT = 0.5; const s = land(P.x, P.z, {}); sea = Math.max(0, Math.min(1, s.h < 0 ? 1 : 1 - (s.h - 0.3) / 7)); }
     sfx.listen(P.x, P.z); if (sea > 0.02) sfx.loop('beach', sea * 0.6); if (P.swim) sfx.loop('swim', 0.25 + 0.75 * Math.min(1, hs / 2.5)); sfx.update();
     d.emoji(dt); d.radio();
-    d.net.update(dt, d.state({ x: P.x, y: P.y, z: P.z, rm: null, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: false, fishing: false, md: '', wx: base.x, wz: base.z }));
+    d.net.update(dt, d.state({ x: P.x, y: P.y, z: P.z, rm: null, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: false, fishing: false, md: P.swim && d.suited() ? 's' : '', wx: base.x, wz: base.z }));
     if (!passage.on) d.progress.exploreOver(P.x, P.z);
     hud(dt); d.autoRes(now); draw(now);
   }
@@ -222,6 +236,18 @@ export function createOtherSide(d) {
     post.render(w.scene, camera, now / 1000, 0.35, 0.5, 0, w.sky.uniforms);
   }
 
+  /** the chest within reach, and still shut */
+  const chestNear = () => on && !taking && !d.progress.suit && Math.hypot(P.x - CHEST.x, P.z - CHEST.z) < CHEST.reach && Math.abs(P.y - CHEST.y) < 3;
+  const TAKE = 4.4; // s: the lid, what lies in it coming up, once round, and to you
+  function opening(dt) {
+    const c = w.cave.chest, t = (taking.t += dt), e = (v) => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); }, g = c.gift;
+    if (t > 0.35 && !taking.lid) { taking.lid = true; w.cave.setOpen(true); buzz('medium'); sfx.thud(0.3); for (let i = 0; i < 4; i++) bell({ step: i + 1, gain: 0.45, delay: 0.5 + i * 0.16 }); }
+    g.visible = t > 0.9 && t < TAKE; const up = e((t - 0.9) / 1.3), away = e((t - 3.3) / 1.0);
+    g.position.set(0, 0.35 + up * 1.35 + Math.sin(t * 2.4) * 0.04, 0); g.rotation.y = up * 1.2 + e((t - 1.6) / 2) * Math.PI * 2;
+    if (away > 0) { c.g.worldToLocal(lookAt.set(P.x, P.y + 1, P.z)); g.position.lerp(lookAt, away); } g.scale.setScalar(Math.max(0.01, 1 - away * 0.75));
+    if ((taking.spark -= dt) <= 0 && t > 0.8) { taking.spark = 0.22; fx.sparkle(CHEST.x, CHEST.y + 0.9 + up, CHEST.z, 4, 0x9dfbe6); }
+    if (t >= TAKE) { taking = null; g.visible = false; d.gotSuit(); }
+  }
   const depthOf = (x, z) => land(x, z, {});
   /** the one way to get anywhere here: to the lens. False if you are at it already */
   function toLens() {
@@ -246,6 +272,10 @@ export function createOtherSide(d) {
     get base() { return base; }, get world() { return w; }, get from() { return from; },
     /** the land to dive by there (dive.js elsewhere), or null: home's */
     sea: () => (on ? depthOf : null),
+    get chestNear() { return chestNear(); }, get opening() { return !!taking; },
+    openChest() { if (!chestNear()) return; taking = { t: 0, spark: 0, lid: false }; P.vx = P.vz = 0; P.face = Math.atan2(CHEST.x - P.x, CHEST.z - P.z); d.input().reset(); },
+    /** the hollow hill, for whoever is told of it (testing) */
+    CAVE,
     /** come to on its shore (out of breath) */
     place(x, z, face) { P.x = x; P.z = z; P.y = Math.max(w.world.groundAt(x, z, land(x, z, {}).h), SWIM_Y); P.vx = P.vy = P.vz = 0; P.face = face; P.swim = false; P.grounded = true; cam.yaw = face + Math.PI; for (let i = 0; i < 40 && !w.prepare(x, z, 60, 1); i++) { /* behind the dark */ } },
     splash(x, z) { fx.splash(x, SWIM_Y + 1.1, z, 9); },
@@ -253,7 +283,9 @@ export function createOtherSide(d) {
     call(pitch) { return cry.fire(P.x, P.y + 1.5, P.z, { mine: true, pitch }); },
     hear(x, y, z, pitch) { if (Math.hypot(x - P.x, z - P.z) < 900) cry.fire(x, y + 1.5, z, { mine: false, pitch }); },
     jump(flash) {
-      if (passage.on || d.map.open || P.dive || d.dive.fainting) return; if (!P.grounded && flash && phys.flash(P)) { sfx.play('flashJump', { jitter: 0.04 }); buzz('medium'); fx.flash(P.x, P.y + 0.05, P.z, Math.sin(P.face), Math.cos(P.face)); return; }
+      if (passage.on || d.map.open || P.dive || d.dive.fainting) return;
+      if (sprung && !P.grounded && P.vy < 9 && P.y - w.world.groundAt(P.x, P.z, P.y) < 0.9) { P.grounded = true; sprung = false; } // (on the little bounce one can go straight up again)
+      if (!P.grounded && flash && phys.flash(P)) { sfx.play('flashJump', { jitter: 0.04 }); buzz('medium'); fx.flash(P.x, P.y + 0.05, P.z, Math.sin(P.face), Math.cos(P.face)); return; }
       const g = P.grounded; if (phys.jump(P) && g) sfx.play('jump', { jitter: 0.08 });
     },
     /** at home, once a frame: a little of what is to come, once a lens has answered */

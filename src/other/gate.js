@@ -7,7 +7,7 @@
 //
 // The same on either side: at home the lens is water and the other land shows in it for a moment; over there it is
 // silver, and home lies on its skin.
-import { sstep, mix } from '../noise.js';
+import { sstep, mix, clamp } from '../noise.js';
 
 export const NEAR = 118; // m from the lens' middle, over the ground: "before the lens"
 export const WINDOW = 24; // s: a call later than this after the last is a first one again
@@ -97,7 +97,7 @@ export function createPull(from, lens) {
 }
 
 /* ---------- and you with it: the eye goes in after the body ---------- */
-export const PLUNGE_T = 1.15; // s, from where the camera hangs behind you to the lens' very skin
+export const PLUNGE_T = 0.95; // s, from where the camera hangs behind you to the lens' very skin
 export const PLUNGE_NEAR = 1.0; // m from the skin at the end: at the lens' size, all one sees (EYE_WIDE)
 export const EYE_WIDE = 100; // degrees, the view's height by then
 /** the view's height (degrees) a share k of the way in, from fov at the start: opened no faster than the lens comes up,
@@ -117,24 +117,39 @@ export function createPlunge(from, lens) {
   };
 }
 
-/* ---------- the way out, on the other side ---------- */
-export const OUT_T = 4.6; // s from the skin to the ground
-/** lens: { x, z, cy, r }; to: { x, y, z } where your feet come down. step(dt) → where they are; k: 0..1 of the way */
-export function createLanding(lens, to) {
-  let nx = to.x - lens.x, nz = to.z - lens.z; { const n = Math.hypot(nx, nz) || 1; nx /= n; nz /= n; }
-  const a = { x: lens.x + nx * lens.r * 0.86, y: lens.cy - lens.r * 0.45, z: lens.z + nz * lens.r * 0.86 };
-  const m = { x: mix(a.x, to.x, 0.85), y: Math.max(a.y * 0.75 + to.y * 0.25, to.y + 14), z: mix(a.z, to.z, 0.85) };
-  const s = { t: 0, x: a.x, y: a.y, z: a.z, k: 0, shown: 0, done: false };
+/* ---------- the way out: flung, and head over heels along the ground ---------- */
+// spat out of the lens in a long arc, you hit the ground, bounce off it twice, each lower than the last, roll on until
+// it lets go of you, lie there a moment flat on your back, and get up
+export const FLUNG = 1.7, HOPS = [[0.6, 11, 1.7], [0.42, 6.5, 0.6]], ROLL = [1.15, 8]; // s; each bounce [s, m on, m up]; the roll [s, m]
+export const LIE = 0.65, RISE_UP = 1.15; // s: on your back; and back on your feet
+export const OUT_T = FLUNG + HOPS[0][0] + HOPS[1][0] + ROLL[0] + LIE + RISE_UP; // s, all of it
+const RUNOUT = HOPS[0][1] + HOPS[1][1] + ROLL[1]; // m from the first thump to where you lie
+const TURNS = [1, 1, 0.75, 1.25]; // times over: in the air, in each bounce, in the roll (a whole number of them together)
+/** lens: { x, z, cy, r }; to: { x, y, z } where you end; floor(x, z): the ground. step(dt) → where the feet are, spin
+ *  (how far over you have gone, rad), phase ('air' | 'hop' | 'roll' | 'lie' | 'rise'), thump (where it first strikes), hits (times you have struck the
+ *  ground) and hard (how hard the last, 0..1); k: 0..1 of the way */
+export function createLanding(lens, to, floor = () => to.y) {
+  let nx = to.x - lens.x, nz = to.z - lens.z; const dl = Math.hypot(nx, nz); if (dl > 0.5) { nx /= dl; nz /= dl; } else { nx = 0; nz = 1; }
+  // out of its underside, far enough back that the flight goes on outward
+  const q = clamp(dl - RUNOUT - 12, -lens.r * 0.86, lens.r * 0.86), down = Math.sqrt(lens.r ** 2 - q * q) * 0.95;
+  const a = { x: lens.x + nx * q, y: lens.cy - down, z: lens.z + nz * q };
+  const at = (m) => ({ x: to.x - nx * m, z: to.z - nz * m }), h0 = at(RUNOUT); h0.y = floor(h0.x, h0.z);
+  const G = 26, vy = (h0.y - a.y) / FLUNG + (G * FLUNG) / 2;
+  const marks = [FLUNG]; for (const [t] of HOPS) marks.push(marks[marks.length - 1] + t); // when it strikes the ground
+  const rolled = marks[2] + ROLL[0], lain = rolled + LIE;
+  const s = { t: 0, x: a.x, y: a.y, z: a.z, k: 0, phase: 'air', spin: 0, hits: 0, hard: 0, u: 0, done: false, dir: Math.atan2(nx, nz), thump: h0 };
+  const put = (m, up) => { const p = at(m); s.x = p.x; s.z = p.z; s.y = floor(p.x, p.z) + up; };
   return {
     state: s,
     step(dt) {
-      s.t += dt;
-      const u = Math.min(1, s.t / OUT_T), k = 1 - (1 - u) ** 2.5, q = 1 - k; // thrown out, then slower, set down like a leaf
-      s.k = u; s.shown = Math.min(1, u * 9);
-      const sway = Math.sin(s.t * 2.1) * 0.8 * u * (1 - u) * 2;
-      s.x = q * q * a.x + 2 * k * q * m.x + k * k * to.x + sway * nz; s.z = q * q * a.z + 2 * k * q * m.z + k * k * to.z - sway * nx;
-      s.y = Math.max(to.y, q * q * a.y + 2 * k * q * m.y + k * k * to.y);
-      if (u >= 1) { s.done = true; s.x = to.x; s.y = to.y; s.z = to.z; }
+      s.t += dt; const t = s.t; s.k = Math.min(1, t / OUT_T); s.hits = t < marks[0] ? 0 : t < marks[1] ? 1 : t < marks[2] ? 2 : 3; s.hard = [0, 1, 0.55, 0.3][s.hits];
+      let turns = 0;
+      if (t < FLUNG) { const u = s.u = t / FLUNG; s.phase = 'air'; s.x = mix(a.x, h0.x, u); s.z = mix(a.z, h0.z, u); s.y = Math.max(floor(s.x, s.z), a.y + vy * t - (G / 2) * t * t); turns = TURNS[0] * u; }
+      else if (t < marks[2]) { const i = t < marks[1] ? 0 : 1, [len, on, up] = HOPS[i], u = s.u = (t - marks[i]) / len; s.phase = 'hop'; put(RUNOUT - (i ? HOPS[0][1] : 0) - on * u, 4 * up * u * (1 - u)); turns = TURNS[0] + (i ? TURNS[1] : 0) + TURNS[i + 1] * u; }
+      else if (t < rolled) { const u = s.u = (t - marks[2]) / ROLL[0], e = 1 - (1 - u) ** 2; s.phase = 'roll'; put(ROLL[1] * (1 - e), 0.12 * Math.abs(Math.sin(u * 9)) * (1 - u)); turns = TURNS[0] + TURNS[1] + TURNS[2] + TURNS[3] * e; }
+      else { s.phase = t < lain ? 'lie' : 'rise'; s.u = t < lain ? (t - rolled) / LIE : Math.min(1, (t - lain) / RISE_UP); put(0, 0); turns = 4; }
+      s.spin = turns * Math.PI * 2;
+      if (t >= OUT_T) { s.done = true; s.x = to.x; s.y = to.y; s.z = to.z; }
       return s;
     },
   };

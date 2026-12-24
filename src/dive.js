@@ -53,6 +53,7 @@ export function nearestLand(x, z, sampleFn = sample, reach = 900, kindFn = biome
 
 /**
  * ctx: { P, progress, tt, sfx, hero, buzz, onFaint(spot) → void (put the diver there), heightAt(x, z) (the waves),
+ *        tank() → true with a diving suit on: the breath does not run out · quick() → how much quicker one goes up and down,
  *        elsewhere() → null, or another land than home's to dive by: its (x, z) → { h } (the other side: other/) }
  */
 export function createDive(ctx) {
@@ -60,7 +61,7 @@ export function createDive(ctx) {
   const $ = (id) => document.getElementById(id);
   const gauge = $('breath'), bar = $('breathBar'), txt = $('breathTxt'), downBtn = $('diveDown'), jumpBtn = $('jumpBtn');
   let breath = 1, fainting = false, warned = false, upHeld = false, downHeld = false, toSurface = false, wasActive = false, jumpLabel = null, duck = 0, idleTop = 0;
-  const secs = () => breathSecs(progress.state.lvl);
+  const secs = () => breathSecs(progress.state.lvl), tank = () => !!(ctx.tank && ctx.tank()), quick = () => (ctx.quick ? ctx.quick() : 1);
   const other = () => (ctx.elsewhere && ctx.elsewhere()) || null, noKind = () => '';
   const depthHere = () => -(other() || sample)(P.x, P.z).h;
   const seaHere = () => !!other() || biome(sample(P.x, P.z)) === 'sea'; // (all the water there is the sea)
@@ -88,7 +89,7 @@ export function createDive(ctx) {
     gauge.hidden = !show;
     if (!show) return;
     bar.style.width = breath * 100 + '%';
-    txt.textContent = Math.ceil(breath * secs());
+    txt.textContent = tank() ? '∞' : Math.ceil(breath * secs());
     gauge.classList.toggle('low', breath < BREATH.low);
   }
   function stop() {
@@ -145,7 +146,7 @@ export function createDive(ctx) {
           if (pitch > 0.55) vy -= Math.min(1, (pitch - 0.55) * 2.5) * SINK * ahead;
           if (pitch < -0.08) vy += Math.min(1, (-0.08 - pitch) * 3) * RISE * ahead;
         }
-        if (frozen) vy = 0;
+        vy *= quick(); if (frozen) vy = 0;
         P.diveVy = vy;
         // back at the top: swimming on the surface again (going up, or just hanging there a moment)
         const atTop = P.y >= SWIM_Y + surf - 0.12;
@@ -160,7 +161,7 @@ export function createDive(ctx) {
       }
       // the breath
       const under = !!P.dive && P.y < UNDER + surf;
-      if (!fainting) breath = breathStep(breath, dt, under, secs());
+      if (!fainting) breath = breathStep(breath, dt, under && !tank(), secs());
       if (under && !fainting && breath < BREATH.low && !warned) {
         warned = true;
         progress.toast('Diving', tt('Running out of breath'), tt('Swim up to the surface'));

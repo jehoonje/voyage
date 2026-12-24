@@ -10,8 +10,8 @@ import { createGround, OU, VIEW, SMALL, SEG } from './ground.js';
 import { createRocks } from './rocks.js';
 import { createStand } from './stand.js';
 import { createWhirls } from './whirls.js';
-import { bakeSmoke } from './smoke.js';
 import { createSilver } from './silver.js';
+import { createCave } from './caveView.js';
 import { land, keepIn, LIGHT, SILVER, LANDING } from './land.js';
 
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -28,9 +28,9 @@ export function createOtherWorld({ renderer, models = null }) {
   key.shadow.bias = -0.0005; key.shadow.normalBias = 0.4; fill.position.set(0.3, 0.6, 1);
   scene.add(hemi, key, key.target, fill, fill.target);
 
-  bakeSmoke(renderer); const sky = createOtherSky(renderer); scene.add(sky.dome);
+  const sky = createOtherSky(renderer); scene.add(sky.dome);
   const blank = new THREE.WebGLCubeRenderTarget(4).texture; // (until there is a picture of home)
-  const ground = createGround(scene, sky), rocks = createRocks(scene, models), whirls = createWhirls(scene), silver = createSilver(scene, sky, blank);
+  const ground = createGround(scene, sky), rocks = createRocks(scene, models), whirls = createWhirls(scene), silver = createSilver(scene, sky, blank), cave = createCave(scene, sky);
   silver.setHome(blank, 0);
 
   const L = new THREE.Vector3(...LIGHT), v = new THREE.Vector3(), rx = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), L).normalize(), ry = new THREE.Vector3().crossVectors(L, rx), f = new THREE.Vector3();
@@ -47,7 +47,7 @@ export function createOtherWorld({ renderer, models = null }) {
   }
   const inv = new THREE.Matrix4();
   return {
-    scene, sky, key, ground, rocks, whirls, silver, light: { day: 0.75, night: 0.25, dusk: 0.4 }, sunColor: sun, view: VIEW,
+    scene, sky, key, ground, rocks, whirls, silver, cave, light: { day: 0.75, night: 0.25, dusk: 0.4 }, sunColor: sun, view: VIEW,
     /** for physics.js: the ground, and the rock on it (stand.js) */
     world: createStand(SMALL / SEG),
     /** make what is needed to stand at (x, z), ms milliseconds of it; true once it is all there */
@@ -62,7 +62,7 @@ export function createOtherWorld({ renderer, models = null }) {
       camera.updateMatrixWorld(); inv.copy(camera.matrixWorld).invert(); camera.matrixWorldInverse.copy(inv);
       scene.fog.color.setRGB(...SKY.haze); scene.fog.near = FOG.near; scene.fog.far = FOG.far; // (under its sea the water has its own: side.js)
       sky.update(now, camera); ground.update(x, z, 4); rocks.update(x, z);
-      whirls.update(dt, x, z, renderer.domElement.height * 0.9); silver.update(now, fl, pulse); air(camera);
+      whirls.update(dt, x, z, renderer.domElement.height * 0.9); silver.update(now, fl, pulse); cave.update(dt, x, z, renderer.domElement.height); air(camera);
       hemi.intensity = (0.92 + fl * 0.9) * Math.PI;
       // the shadow's box: about you, a little ahead, moved a whole texel at a time
       camera.getWorldDirection(f); f.y = 0; if (f.lengthSq() > 1e-4) f.normalize(); v.set(x, y, z).addScaledVector(f, EXT * 0.4);

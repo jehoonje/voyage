@@ -11,6 +11,8 @@
 //                    that who arrives sees spires on the left, the arch on the right, and the lens between them
 //   whirlsNear       the turning mists
 //   bouldersIn       the loose rocks of one small cell
+//   seabed           the floor of the sea: shelves and steps, long rocky ridges, sheer trenches, round black pits
+//   CAVE             the hollow hill down in the nearest bay (cave.js)
 import { sstep, mix, clamp, vnoise, fbm, hash2 } from '../noise.js';
 
 export const REACH = 20000; // m from the lens: as far as one can go
@@ -43,6 +45,30 @@ function continent(x, z) {
 const IN_K = 125, IN_H = 11, OUT_H = 62;
 const ground0 = (e) => (e >= 0 ? IN_H * (1 - Math.exp((-IN_K * e) / IN_H)) : -OUT_H * (1 - Math.exp((IN_K * e) / OUT_H)));
 
+/* ---------- the floor of the sea ---------- */
+/** the hollow hill on the sea's floor (cave.js): its mouth, the way in from there (yaw: 0 is +z), and the floor's depth */
+export const CAVE = { x: 300, z: 1130, yaw: 0.35, y: -27 };
+const CS = Math.sin(CAVE.yaw), CC = Math.cos(CAVE.yaw);
+export const CAVE_MID = { x: CAVE.x + CS * 30, z: CAVE.z + CC * 30 }; // (the middle of the hill)
+const PIT_CELL = 780, SEA = { h: 0, rock: 0 };
+/** what the plain slope down (h, m) becomes at (x, z): into SEA */
+function seabed(x, z, h) {
+  const k = sstep(-3, -15, h); let y = h, rock = 0;
+  // broad hollows and rises; steps down, as if it had sunk a little at a time
+  y += fbm(x / 880 + 11, z / 880 - 4, 3) * 44 * k + vnoise(x / 60, z / 60) * 1.4 * k + vnoise(x / 140 - 3, z / 140) * 3.6 * k;
+  { const S = 10, q = y / S + vnoise(x / 210, z / 210) * 0.7, f = q - Math.floor(q); y += (Math.floor(q) + sstep(0.3, 0.7, f) - q) * S * 0.75 * k; }
+  // long ridges of bare rock
+  const rg = ridge(x / 560 + 2.2, z / 560 - 7.1), up = sstep(0.42, 0.72, rg) * k; y += up * 26; rock = sstep(0.25, 0.7, up);
+  // trenches cut through all of it, their walls near sheer
+  const v = Math.abs(vnoise(x / 610 + 40.3, z / 610 + 8.8) + vnoise(x / 95, z / 95) * 0.03), cut = (1 - sstep(0.035, 0.085, v)) * sstep(-9, -20, h); y -= cut * 42; rock = Math.max(rock, cut > 0.03 && cut < 0.97 ? 1 : cut * 0.3);
+  // and round pits, straight down into the dark
+  const i = Math.floor(x / PIT_CELL), j = Math.floor(z / PIT_CELL);
+  if (H(i, j, 91) < 0.4) { const px = (i + 0.25 + 0.5 * H(i, j, 92)) * PIT_CELL, pz = (j + 0.25 + 0.5 * H(i, j, 93)) * PIT_CELL, r = 26 + 34 * H(i, j, 94), d = Math.hypot(x - px, z - pz) + vnoise(x / 17, z / 17) * 5, c = (1 - sstep(r * 0.78, r * 1.08, d)) * sstep(-7, -14, h); y -= c * (30 + 40 * H(i, j, 95)); rock = Math.max(rock, c > 0.02 && c < 0.98 ? 1 : 0); }
+  // (always under the sea)
+  const lid = -3 - 1.6 * k; if (y > lid - 3) y = lid - 3 + 3 * (1 - Math.exp(-(y - lid + 3) / 3));
+  SEA.h = Math.max(-150, y); SEA.rock = rock;
+}
+
 /* ---------- the dunes ---------- */
 const WX = 0.83, WZ = 0.56; // the way the wind blows
 /** a dune's outline across the wind: a long back, a short steep lee */
@@ -65,6 +91,8 @@ const NEAR = [
   { kind: 'mount', x: 760, z: -1250, r: 520, top: 190, n: 4, seed: 31 },
   { kind: 'spires', x: 470, z: 330, r: 90, top: 46, n: 4, seed: 13 },
   { kind: 'arch', x: -620, z: 760, r: 110, top: 74, span: 96, yaw: 0.9, seed: 22 }, // (its feet in the shallows of the bay)
+  { kind: 'arch', x: 150, z: 1235, r: 52, top: 13, span: 27, yaw: 0.35, seed: 41, sea: true }, // (and under the bay, on the way to the hollow hill)
+  { kind: 'spires', x: 478, z: 1150, r: 52, top: 15, n: 6, seed: 42, sea: true },
 ];
 const cells = new Map();
 /** what stands in cell (i, j), or null */
@@ -83,6 +111,13 @@ export function massifAt(i, j) {
           : kind === 'mount' ? { kind, x, z, r: 300 + 260 * s, top: 90 + 130 * s, n: 2 + Math.floor(s * 4), seed }
           : { kind, x, z, r: 80 + 70 * s, top: 50 + 60 * s, span: 70 + 80 * s, yaw: H(i, j, 7) * Math.PI, seed };
       }
+    }
+  }
+  if (!m && (Math.abs(i + 0.5) > 1 || Math.abs(j + 0.5) > 1) && H(i, j, 1) < 0.8) { // under the sea as well: pinnacles and arches standing on its floor
+    const x = (i + 0.2 + 0.6 * H(i, j, 2)) * MASSIF_CELL, z = (j + 0.2 + 0.6 * H(i, j, 3)) * MASSIF_CELL, e = continent(x, z);
+    if (e < -0.1 && Math.hypot(x, z) < REACH && Math.hypot(x - CAVE_MID.x, z - CAVE_MID.z) > 320) {
+      const s = H(i, j, 5), seed = Math.floor(H(i, j, 6) * 1e6), d = -ground0(e), top = d * (0.35 + 0.25 * s);
+      m = H(i, j, 4) < 0.55 ? { kind: 'spires', x, z, r: 60 + 60 * s, top: d * (0.5 + 0.35 * s), n: 5 + Math.floor(s * 4), seed, sea: true } : { kind: 'arch', x, z, r: 60 + 40 * s, top, span: top * (1.5 + 0.6 * s), yaw: H(i, j, 7) * Math.PI, seed, sea: true };
     }
   }
   cells.set(k, m);
@@ -163,7 +198,10 @@ function bare(x, z, out) {
   let h = ground0(e), rock = 0;
   const inland = sstep(0.4, 6.5, h), open = sstep(BASIN_R + 6, 430, r);
   if (inland > 0) h += dunes(x, z) * inland * mix(0.12, 1, open);
-  else if (h < -3) h += vnoise(x / 60, z / 60) * 1.4 * sstep(-3, -10, h); // (the sea's floor rolls a little too)
+  else if (h < -3) {
+    seabed(x, z, h); h = SEA.h; rock = SEA.rock;
+    const d = Math.hypot(x - CAVE_MID.x, z - CAVE_MID.z); if (d < 120) { const k = 1 - sstep(48, 112, d + vnoise(x / 23, z / 23) * 8); h = mix(h, CAVE.y + vnoise(x / 9, z / 9) * 0.3, k); rock *= 1 - k; } // (level about the hollow hill)
+  }
   massifsNear(x, z, 760, near);
   for (let q = 0; q < near.length; q++) {
     const m = near[q], dx = x - m.x, dz = z - m.z, R = m.r * (m.kind === 'mount' ? 1.25 : 1.35), d = Math.hypot(dx, dz);
@@ -225,11 +263,12 @@ export function bouldersIn(i, j) {
   list = [];
   const cx = (i + 0.5) * BOULDER_CELL, cz = (j + 0.5) * BOULDER_CELL;
   const here = land(cx, cz, {}), wild = here.rock > 0.1 ? 1 : 0.35 + 0.35 * vnoise(cx / 420, cz / 420);
-  const n = here.h < -8 ? 0 : Math.floor(H(i, j, 21) * 4.2 * wild + H(i, j, 22) * 0.9);
+  const n = Math.floor(H(i, j, 21) * 4.2 * wild + H(i, j, 22) * 0.9);
   for (let q = 0; q < n; q++) {
     const x = (i + H(i, j, 30 + q)) * BOULDER_CELL, z = (j + H(i, j, 40 + q)) * BOULDER_CELL;
     if (Math.hypot(x, z) < BASIN_R * 1.02 || Math.hypot(x - LANDING.x, z - LANDING.z) < 14) continue;
-    const g = land(x, z, SCR2); if (g.h < -7) continue;
+    if (Math.hypot(x - CAVE_MID.x, z - CAVE_MID.z) < 58) continue;
+    const g = land(x, z, SCR2);
     const big = H(i, j, 50 + q), s = big > 0.94 ? 6 + 9 * H(i, j, 60 + q) : 0.7 + 3.4 * big * big;
     put(list, x, z, s, H(i, j, 70 + q), H(i, j, 80 + q), g.h);
   }

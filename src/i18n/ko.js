@@ -1157,6 +1157,7 @@ export default {
   'Travel to the sky lens?': '하늘렌즈로 이동할까요?', 'You will leave this place and arrive before the silver lens.': '이곳을 떠나 은빛 렌즈 앞에 도착해요.',
   'You are before the lens': '이미 렌즈 앞이에요', 'You arrive at the sky lens': '하늘렌즈 앞에 도착했어요', 'Call three times to go home': '메아리를 세 번 부르면 돌아가요',
   'Only the sky lens leads out of here': '여기서는 하늘렌즈로만 이동할 수 있어요', '{d} to the sky lens': '하늘렌즈까지 {d}',
+  'Diving suit': '잠수복', 'A tank and a regulator come with it: your breath never runs out under water': '산소통과 호흡기가 달려 있어 물속에서 숨이 줄지 않아요', 'You put it on': '잠수복을 입었어요', 'In the water you breathe from the tank, as long as you like': '물속에서 산소통으로 계속 숨 쉴 수 있어요', 'Open the chest': '보물상자 열기', 'No more running out of breath · take it off or put it on in your bag': '이제 물속에서 숨이 줄지 않아요 · 가방에서 입고 벗을 수 있어요', 'Hollow hill': '해저 동굴',
   '{km} km² explored here': '이 세계 {km} km² 탐험', 'Navy sand': '남색 모래', 'Dark rock': '검은 바위', 'Mint shallows': '민트빛 얕은 바다', 'Teal deep': '청록빛 깊은 바다', 'Whirl': '소용돌이',
   'Rock spires': '바위 첨탑', 'Rock arch': '아치 바위', 'Rock mountain': '바위산',
   'Basin of the Silver Lens': '은빛 렌즈의 분지', 'The Mint Sea': '민트빛 바다', 'Sea That No River Feeds': '강이 닿지 않는 바다', 'The Teal Deep': '청록빛 심해', 'Shore of Pale Foam': '하얀 거품 해안', 'Where the Dunes Go Under': '모래가 잠기는 해안',

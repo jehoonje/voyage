@@ -180,14 +180,14 @@ export function createPhysics(world, fires, { plain = false } = {}) {
     },
     jump(P) {
       if (!P.grounded || P.swim) return false;
-      P.vy = JUMP_V * Math.sqrt(P.jumpH || 1); P.grounded = false; P.jumping = true; P.flashed = false;
+      P.vy = JUMP_V * Math.sqrt((P.jumpH || 1) * (P.light || 1)); P.grounded = false; P.jumping = true; P.flashed = false;
       return true;
     },
     /** the second jump, in the air: up again and forward along P.face (dx, dz: another heading, optional) */
     flash(P, dx = Math.sin(P.face), dz = Math.cos(P.face)) {
       if (P.grounded || P.swim || P.riding || P.flashed) return false;
       const l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
-      const leap = Math.sqrt(P.leap || 1); // (where one jumps higher: other/side.js)
+      const leap = Math.sqrt((P.leap || 1) * (P.light || 1)); // (where one jumps higher: other/side.js)
       const along = P.vx * ux + P.vz * uz, kick = Math.max(0, FLASH_H * leap - along); // never slower than you were going
       P.vx += ux * kick; P.vz += uz * kick;
       P.vy = Math.max(P.vy, FLASH_V * leap); P.jumping = true; P.flashed = true;
@@ -278,6 +278,7 @@ export function createPhysics(world, fires, { plain = false } = {}) {
         if (P.dive) { // under the surface (dive.js steers up and down; the water holds you where you stop; the floor stops you)
           P.vy += ((P.diveVy || 0) - P.vy) * Math.min(1, dt * 4);
           P.y += P.vy * dt;
+          if (plain && ceilings && P.vy > 0) { const c = ceilings(P.x, P.z, P.y - P.vy * dt); if (P.y + HEAD > c) { P.y = c - HEAD; P.vy = 0; } } // (rock overhead: an arch, a cave)
           if (P.y < ground + 0.3) { P.y = ground + 0.3; if (P.vy < 0) P.vy = 0; }
         } else {
           // buoyancy: a damped spring toward the surface (riding the waves: P.surf, ocean.js) gives a natural bob
@@ -287,7 +288,7 @@ export function createPhysics(world, fires, { plain = false } = {}) {
         P.grounded = true; P.jumping = false; P.flashed = false; P.flung = false;
       } else {
         P.swim = false;
-        if (!P.hooked) P.vy -= G * dt; // (on a wire, grapple.js pulls and weighs you)
+        if (!P.hooked) P.vy -= G * (P.light || 1) * dt; // (on a wire, grapple.js pulls and weighs you; P.light: where one weighs less, other/side.js)
         const y0 = P.y;
         P.y += P.vy * dt;
         // a jump under eaves (or indoors) stops at the roof: the head bumps it instead of going through
@@ -296,7 +297,7 @@ export function createPhysics(world, fires, { plain = false } = {}) {
           if (c < Infinity && y0 + HEAD <= c + 0.05 && P.y + HEAD > c) { P.y = Math.max(ground, c - HEAD); P.vy = 0; }
         }
         if (P.y <= ground) {
-          if (!P.grounded) out.impact = -P.vy / (P.jumping ? Math.sqrt(P.jumpH || 1) : 1); // (a higher jump lands as softly)
+          if (!P.grounded) out.impact = -P.vy / (P.jumping ? Math.sqrt((P.jumpH || 1) * (P.light || 1)) : 1); // (a higher jump lands as softly)
           P.y = ground; P.vy = Math.max(0, P.vy); P.grounded = true; P.jumping = false; P.flashed = false; P.flung = false;
         } else if (P.grounded && !P.jumping && P.y - ground < STICK) {
           P.y = ground; P.vy = 0; // follow the slope down instead of hopping

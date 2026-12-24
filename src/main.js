@@ -485,6 +485,7 @@ const inventory = createInventory(progress, {
     if (id === 'compass') { inventory.close(); compassView.show(); document.body.classList.add('compass-out'); }
     if (id === 'lantern') { inventory.close(); turnLamp(!lamp.until); }
     if (id === 'grapple') { wearGrapple(!wornNow()); inventory.refresh(); }
+    if (id === 'suit') { wearSuit(!suited()); inventory.refresh(); }
   },
 });
 const compassAim = { t: 0, x: 0, z: 0, site: null };
@@ -497,16 +498,24 @@ function turnLamp(on) {
   progress.toast('Bright Lantern', on ? tt('Turned up bright · you can see further for 2 minutes') : tt('The lantern is put away'), '');
 }
 function updateLamp(dt) {
+  hero.suit(suited()); // (and the diving suit, on or off as the save has it)
   if (lamp.until && performance.now() / 1000 > lamp.until) { lamp.until = 0; progress.toast('Bright Lantern', tt('The lantern has burned low'), ''); }
   lamp.k += ((lamp.until ? 1 : 0) - lamp.k) * Math.min(1, dt * 1.5);
   if (lamp.k < 0.003) lamp.k = 0;
   hero.lanternHold(lamp.k);
   env.setLamp(lamp.k);
 }
+/* the diving suit, out of the chest in the other side's sea (other/cave.js): worn or not from the bag, kept with the
+   save; in any water it takes the clothes' place, tank and regulator and all, and the breath does not run out */
+const SUIT_ICON = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M11 10l5-4h8l5 4 3 12-4 1-2-7v18H14V16l-2 7-4-1z" fill="#20252b"/><path d="M11 10l5-4h8l5 4 1 4-10 2-10-2z" fill="#1fae9f"/><rect x="17" y="17" width="6" height="14" rx="3" fill="#b9c4cc"/><path d="M17 21h6M17 26h6" stroke="#f2b53c" stroke-width="1.6"/><path d="M20 17c0-5 9-6 9-1" stroke="#6b757d" stroke-width="1.6" fill="none"/></svg>';
+const suited = () => !!(progress.suit && progress.suit.on);
+function wearSuit(on) { progress.setSuit(on); hero.suit(on); progress.toast('Diving suit', tt(on ? 'You put it on' : 'Taken off'), on ? tt('In the water you breathe from the tank, as long as you like') : ''); saveAll(); }
 function gearOwned() {
   const hook = grappleOwned() ? [{ id: 'grapple', name: GEAR.grapple.name, desc: GEAR.grapple.text, icon: GEAR_ICON.grapple,
     use: wornNow() ? 'Worn · double-tap to take it off' : 'Double-tap to put it on' }] : [];
-  return hook.concat(GEAR_ORDER.filter((id) => id !== 'grapple' && crafting.has(id)).map((id) => ({ id, name: GEAR[id].name, desc: GEAR[id].text, icon: GEAR_ICON[id], use: id === 'compass' ? 'Double-tap to take it out' : id === 'lantern' ? 'Double-tap to light it for 2 minutes' : '' })));
+  const suit = progress.suit ? [{ id: 'suit', name: 'Diving suit', desc: 'A tank and a regulator come with it: your breath never runs out under water', icon: SUIT_ICON,
+    use: suited() ? 'Worn · double-tap to take it off' : 'Double-tap to put it on' }] : [];
+  return hook.concat(suit, GEAR_ORDER.filter((id) => id !== 'grapple' && crafting.has(id)).map((id) => ({ id, name: GEAR[id].name, desc: GEAR[id].text, icon: GEAR_ICON[id], use: id === 'compass' ? 'Double-tap to take it out' : id === 'lantern' ? 'Double-tap to light it for 2 minutes' : '' })));
 }
 const compassView = createCompassView({
   getView: () => {
@@ -765,6 +774,7 @@ const dive = createDive({
   P, progress, tt, sfx, buzz: (k) => buzz(k), heightAt: (x, z) => ocean.heightAt(x, z),
   splash: (x, z) => (side.on ? side.splash(x, z) : ocean.spray(x, 0.1, z, 16, 3, 0.5)),
   onFaint: (spot) => { if (side.on) { side.place(spot.x, spot.z, spot.face); return; } if (hunting.scoped) hunting.leaveScope(); placeAt(spot.x, spot.z, spot.face); refreshContext(); },
+  tank: () => suited(), quick: () => (side.on ? 2 : 1),
   elsewhere: () => side.sea(), // (on the other side of a sky lens: its own sea)
 });
 vehicles.setIndoors(() => indoorsNow()); // (no ride called up inside a home)
@@ -1050,7 +1060,9 @@ const OreLabel = { iron: 'Mine iron', copper: 'Mine copper', coal: 'Mine coal', 
 function sideContext() {
   let mode = '', label = '';
   if (side.on && !side.passage.on) {
-    if (P.swim) { if (P.dive) { mode = 'surface'; label = tt('Surface'); } else if (dive.canDive()) { mode = 'dive'; label = tt('Dive'); } }
+    if (side.opening) { /* hands full */ }
+    else if (side.chestNear) { mode = 'chest'; label = tt('Open the chest'); }
+    else if (P.swim) { if (P.dive) { mode = 'surface'; label = tt('Surface'); } else if (dive.canDive()) { mode = 'dive'; label = tt('Dive'); } }
     else if (side.passage.heard && P.grounded) { mode = 'lensCall'; label = tt('Call out'); }
   }
   if (mode + label !== ctxMode) { ctxMode = mode + label; ctxBtn.textContent = label; ctxBtn.dataset.mode = mode; }
@@ -1213,6 +1225,7 @@ function doContext(e, which = ctxBtn) {
   if (driverView.locked || feedback.active) return;
   const mode = which.dataset.mode;
   if (mode === 'lensCall') { emote('call'); return; }
+  if (mode === 'chest') { side.openChest(); refreshContext(); return; }
   if (mode === 'roast') { const id = roastPick(); if (id) cook(id); return; }
   if (mode === 'treasure') { emotes.stop(); treasures.take(); refreshContext(); return; }
   if (mode === 'bottleOpen') { emotes.stop(); bottles.open().then(() => refreshContext()); refreshContext(); return; }
@@ -2605,6 +2618,9 @@ function hardLanding(h) {
 const side = createOtherSide({
   renderer, scene, camera, post, hero, P, cam, tt, buzz, models, net, progress, map, dive, env, clouds, world, weather, bio, emotes, radarCv: document.getElementById('radarCv'),
   input: () => input, camPrefs: () => camPrefs, save: () => saveAll(), toast: (k, t, x) => progress.toast(k, t, x),
+  suited: () => suited(),
+  gotSuit() { progress.setSuit(true); hero.suit(true); saveAll(); progress.toast('Treasure', tt('Diving suit'), tt('No more running out of breath · take it off or put it on in your bag')); progress.gain(80); buzz('heavy'); inventory.refresh(); },
+  fx, floor: (x, z) => world.groundAt(x, z) ?? sample(x, z).h,
   away: () => indoorsNow() || !!mines.inside() || museum.inside || underwater.under || tour.active,
   placeHome: (x, z, face) => placeAt(x, z, face),
   /** taken: every menu, window and held thing put away */
@@ -2802,7 +2818,7 @@ function stepInner(now) {
   const hs = Math.hypot(P.vx, P.vz);
   wading.update(dt, now, P, hs, onFoot && !glider.active && !vehicles.riding && !raft.aboard && !actions.sitting, worldTime(), env.light, ph.impact || 0);
   const eatP = eatStep(dt, inp.mag > 0.35 || !onFoot || P.swim); // a gingerbread man in hand (walking off finishes it at once)
-  hero.animate(dt, P, hs, taken ? null : feedback.pose || bottles.pose || glidePose || benchPose || eatP || lookPose || campPose || homePose || raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
+  hero.animate(dt, P, hs, taken ? side.passage.pose : feedback.pose || bottles.pose || glidePose || benchPose || eatP || lookPose || campPose || homePose || raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
   grapple.render(); // the wire from the fist as the body now stands (after the pose, not a frame behind it)
   raft.postUpdate(now, dt);
   roastStep();
@@ -3020,7 +3036,7 @@ function stepInner(now) {
   placeMyEmoji(dt);
   net.update(dt, netState = {
     x: seen ? seen.x : P.x, ...diveY(seen ? seen.y : P.y), z: seen ? seen.z : P.z, rm: seen ? seen.rm : null, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: actions.sitting, fishing: fishing.active && fishing.state !== 'trophy',
-    md: vehicles.rideKind ? 'r:' + vehicles.rideKind : raft.aboard && raft.raft ? `b:${raft.raft.kind}:${raft.seat}${raft.raft.remote ? ':p:' + raft.raft.remote.id : ''}` : glider.active ? 'g' : grapple.md, // (on the grapple: the throw, the hang and the line, drawn for the others too)
+    md: vehicles.rideKind ? 'r:' + vehicles.rideKind : raft.aboard && raft.raft ? `b:${raft.raft.kind}:${raft.seat}${raft.raft.remote ? ':p:' + raft.raft.remote.id : ''}` : glider.active ? 'g' : grapple.md || (P.swim && suited() ? 's' : ''), // (on the grapple: the throw, the hang and the line, drawn for the others too)
   });
   automaton.update(dt);
   bots.update(dt, P);
