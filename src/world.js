@@ -333,7 +333,7 @@ export const BIOME_NAME = {
 
 const C = {
   beach: [0.91, 0.83, 0.6], desert: [0.89, 0.71, 0.44], erg: [0.9, 0.6, 0.33], interdune: [0.82, 0.69, 0.5], duneCrest: [0.95, 0.75, 0.48], slipFace: [0.88, 0.52, 0.27], meadow: [0.47, 0.6, 0.33], dryMeadow: [0.66, 0.6, 0.36],
-  forest: [0.29, 0.45, 0.23], jungle: [0.2, 0.4, 0.18], mountain: [0.5, 0.46, 0.42],
+  forest: [0.29, 0.45, 0.23], jungle: [0.2, 0.4, 0.18], mountain: [0.5, 0.46, 0.42], rockCool: [0.41, 0.42, 0.44], rockWarm: [0.58, 0.48, 0.37], alpine: [0.42, 0.48, 0.3],
   snow: [0.95, 0.96, 0.98], deep: [0.3, 0.34, 0.3], mesa: [0.78, 0.45, 0.3], mesaCream: [0.88, 0.7, 0.5], mesaDeep: [0.6, 0.27, 0.17],
   fallMeadow: [0.68, 0.54, 0.29], fallFloor: [0.56, 0.38, 0.2], // autumn: straw-gold grass, a floor of fallen leaves
   leafFloor: [0.62, 0.26, 0.1], path: [0.5, 0.39, 0.27], // a walk's packed-earth path
@@ -363,6 +363,13 @@ export function groundColor(s, x, z, o) {
   const bl = s.bloom ? s.bloom * sstep(0.5, 2.2, sh) * (1 - sstep(28, 40, sh)) : 0;
   const open = (1 - f) * (1 - d) * (1 - w) * (1 - bl) * (1 - sstep(24, 34, sh)), dry = open > 0.02 ? meadowDry(x, z) * open * 0.42 : 0;
   let fd = null, ft = 0, pet = 0, ap = 0, sv = 0, sw = 0;
+  const mtn = sstep(30, 40, sh) * (1 - d) * (1 - (s.bloom || 0));
+  let mt1 = 0, mt2 = 0, mt3 = 0;
+  if (mtn > 0.01) {
+    mt1 = sstep(0.3, 0.7, vnoise(x * 0.011 + 17, z * 0.011 - 23) * 0.5 + 0.5 + vnoise(x * 0.05, z * 0.05 + 9) * 0.12); // (patches some 90 m across, ragged edges)
+    mt2 = sstep(0.55, 0.75, vnoise(x * 0.04 - 31, z * 0.04 + 6) * 0.5 + 0.5); // (turf in clumps)
+    mt3 = sstep(0.58, 0.72, vnoise(x * 0.022 + 51, z * 0.022 - 4) * 0.5 + 0.5 + (vnoise(x * 0.09, z * 0.09 - 3) * 0.08)); // (snow patches)
+  }
   if (bl > 0.01) {
     fd = flowerDrifts(x, z); ft = flowerPatch(x, z) * 0.22; pet = petalsAt(x, z) * 0.75; ap = pathHere(x, z); sw = swardAt(x, z) * 0.85;
     sv = vnoise(x * 0.05 + 4, z * 0.05 - 2) * 0.5 + 0.5;
@@ -373,6 +380,12 @@ export function groundColor(s, x, z, o) {
     g = mix(g, C.jungle[k], w);
     g = mix(g, C.desert[k], d);
     g = mix(g, C.mountain[k], sstep(30, 40, sh) * (1 - d));
+    if (mtn > 0.01) { // the mountain's own stone, as on a real range (colour only): cool grey and warm iron-brown rock in broad patches,
+      // tufts of alpine turf at its lower edge, and old snow lingering in hollows a little below the snowline
+      g = mix(g, mix(C.rockCool[k], C.rockWarm[k], mt1), mtn * sstep(34, 42, sh) * (1 - sstep(52, 60, s.h)) * 0.75); // (the bare rock: the lower slopes keep their own ground; under the snowcap, the snow's)
+      g = mix(g, C.alpine[k], mtn * mt2 * (1 - sstep(36, 44, sh)) * 0.6);
+      g = mix(g, C.snow[k], mtn * mt3 * sstep(45, 52, sh) * (1 - sstep(52, 60, s.h)) * 0.85);
+    }
     const erg = sstep(2, 14, s.dune || 0); // (the great dunes: sand, not rock, however high they stand)
     g = mix(g, C.mesa[k], d * sstep(10, 18, sh) * 0.6 * (1 - erg)); // higher desert ground reddens
     if (s.mesaRise > 0.5) { // a mesa's walls show their beds: cream and deep red sandstone in level bands, a little wavy (colour only)
