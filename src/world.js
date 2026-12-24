@@ -326,7 +326,7 @@ export const BIOME_NAME = {
 };
 
 const C = {
-  beach: [0.91, 0.83, 0.6], desert: [0.89, 0.71, 0.44], erg: [0.9, 0.6, 0.33], meadow: [0.47, 0.6, 0.33],
+  beach: [0.91, 0.83, 0.6], desert: [0.89, 0.71, 0.44], erg: [0.9, 0.6, 0.33], meadow: [0.47, 0.6, 0.33], dryMeadow: [0.66, 0.6, 0.36],
   forest: [0.29, 0.45, 0.23], jungle: [0.2, 0.4, 0.18], mountain: [0.5, 0.46, 0.42],
   snow: [0.95, 0.96, 0.98], deep: [0.3, 0.34, 0.3], mesa: [0.78, 0.45, 0.3],
   fallMeadow: [0.68, 0.54, 0.29], fallFloor: [0.56, 0.38, 0.2], // autumn: straw-gold grass, a floor of fallen leaves
@@ -339,6 +339,13 @@ const C = {
   fPink: [0.88, 0.56, 0.7], fWhite: [0.92, 0.92, 0.86], fBlue: [0.52, 0.52, 0.86], fRed: [0.9, 0.5, 0.32], bank: [0.3, 0.38, 0.17], oMud: [0.4, 0.33, 0.21], oBank: [0.35, 0.5, 0.19], sward: [0.36, 0.52, 0.16],
 };
 
+/** how sun-dried the open meadow is here (0..1): straw-coloured patches some tens of metres wide, ragged at the edges,
+ *  gathered in some stretches of the land and rare in others. The ground and the grass on it (grass.js) both go by it */
+export function meadowDry(x, z) {
+  const broad = vnoise(x * 0.0065 + 31, z * 0.0065 - 8), patch = vnoise(x * 0.035 + 7, z * 0.035 - 3), fray = vnoise(x * 0.16 - 5, z * 0.16 + 2);
+  return sstep(0.02, 0.62, patch * 0.75 + broad * 0.4 + fray * 0.16);
+}
+
 export function groundColor(s, x, z, o) {
   const [d, w, f] = weights(s), v = 1 + vnoise(x * 0.2, z * 0.2) * 0.07;
   const sh = s.lift ? s.h - s.lift : s.h; // (the falls' tableland: coloured as the ground it was raised from)
@@ -348,6 +355,7 @@ export function groundColor(s, x, z, o) {
   const snowy = winterAt(x, z) * (1 - d) * sstep(1.6, 3, sh);
   // the blossom hills (blossom.js): the spring meadow, its wildflower drifts, petals under the cherries, the avenue
   const bl = s.bloom ? s.bloom * sstep(0.5, 2.2, sh) * (1 - sstep(28, 40, sh)) : 0;
+  const open = (1 - f) * (1 - d) * (1 - w) * (1 - bl) * (1 - sstep(24, 34, sh)), dry = open > 0.02 ? meadowDry(x, z) * open * 0.42 : 0;
   let fd = null, ft = 0, pet = 0, ap = 0, sv = 0, sw = 0;
   if (bl > 0.01) {
     fd = flowerDrifts(x, z); ft = flowerPatch(x, z) * 0.22; pet = petalsAt(x, z) * 0.75; ap = pathHere(x, z); sw = swardAt(x, z) * 0.85;
@@ -355,6 +363,7 @@ export function groundColor(s, x, z, o) {
   }
   for (let k = 0; k < 3; k++) {
     let g = mix(C.meadow[k], C.forest[k], f);
+    if (dry) g = mix(g, C.dryMeadow[k], dry);
     g = mix(g, C.jungle[k], w);
     g = mix(g, C.desert[k], d);
     g = mix(g, C.mountain[k], sstep(30, 40, sh) * (1 - d));

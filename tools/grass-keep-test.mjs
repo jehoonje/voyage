@@ -18,13 +18,14 @@ const fields = scene.children.filter((m) => m.name === 'grass' && m.geometry.att
 const [nearM, farM] = fields; // (the summer grass: its near field, then its far field)
 // how big a tuft at (x, z) is drawn, from a player at (px, pz) — the shader's sums, per field
 function shown(m, px, pz) {
-  const a = m.geometry.attributes.aOff.array, U = m.material.uniforms, R = U.uRadius.value, inner = U.uInner.value, nw = U.uNearW.value;
+  const a = m.userData.tufts || m.geometry.attributes.aOff.array, U = m.material.uniforms, R = U.uRadius.value, inner = U.uInner.value, nw = U.uNearW.value;
   const out = new Map();
   const ss = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
   for (let i = 0; i < a.length; i += 4) {
     if (!a[i + 3]) continue;
     const d = Math.hypot(a[i] - px, a[i + 2] - pz);
-    let sc = a[i + 3] * (1 - ss(R * 0.72, R, d));
+    // (a meadow tuft, below 0, ends at a distance of its own instead: tested in meadow-blades-test.mjs)
+    let sc = a[i + 3] < 0 ? (d < U.uBladeEnd.value * 0.55 ? -a[i + 3] : 0) : a[i + 3] * (1 - ss(R * 0.72, R, d));
     if (inner > 0 && nw <= 0) sc *= ss(inner * 0.6, inner, d);
     if (sc > 0.01) out.set(a[i].toFixed(2) + ',' + a[i + 2].toFixed(2), sc);
   }

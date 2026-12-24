@@ -33,7 +33,7 @@ ok('the same for every player (worked out from the land alone)', JSON.stringify(
   const main = src('src/main.js');
   ok('Travel goes to the nearest camp', /const near0 = nearestCamp\(P\.x, P\.z\)/.test(main) && !/busiestCamp/.test(main) && /arrive at the nearest meeting camp/.test(main));
   ok('every camp near you gets its fire and signpost; the full map marks the first four plazas only', /for \(const h of campsNear\(P\.x, P\.z, 450\)\)/.test(main) && /getHubs: \(\) => meetingCamps\(\)/.test(main));
-  ok('no building, no hunting grounds and no tall grass on any camp', /if \(campsNear\(x, z, R \+ 26\)\.length\) return 'Too close to a meeting camp'/.test(main) && /!campsNear\(x, zz, PLAZA_CLEAR \+ r\)\.length/.test(src('src/zones.js')) && /campsNear\(x, z, 11\)/.test(src('src/grass.js')));
+  ok('no building, no hunting grounds and no tall grass on any camp', /if \(campsNear\(x, z, R \+ 26\)\.length\) return 'Too close to a meeting camp'/.test(main) && /!campsNear\(x, zz, PLAZA_CLEAR \+ r\)\.length/.test(src('src/zones.js')) && /campsNear\(x, z, 11\)/.test(src('src/turf.js')) && /const tr = trampled\(x, z\);\s+if \(!tr\) return 0;/.test(src('src/grass.js')));
   ok('fallen in the wild: back at the nearest camp', /const best = nearestCamp\(P\.x, P\.z\)/.test(src('src/hunting.js')));
   ok('in Korean', /'You will leave this place and arrive at the nearest meeting camp\.': '/.test(src('src/i18n/ko.js')));
 }
