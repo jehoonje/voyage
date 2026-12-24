@@ -4,7 +4,7 @@ import { shapeWonders, wonderPlace } from './wonders.js';
 import { shapeSwamp } from './swamp.js';
 import { shapeLens } from './lens.js';
 import { blossomField, shapeBlossom, carvePonds, blossomPlace, petalsAt, flowerDrifts, flowerPatch, swardAt, pathHere } from './blossom.js';
-import { reefField, boulderField, reefDepth, REEF_AT } from './seaFields.js';
+import { reefField, boulderField, reefDepth, REEF_AT, meadowField } from './seaFields.js';
 import { carveOasis, oasesNear } from './oasis.js';
 
 export const WATER_LEVEL = 0;
@@ -335,7 +335,7 @@ export const BIOME_NAME = {
 const C = {
   beach: [0.91, 0.83, 0.6], desert: [0.89, 0.71, 0.44], erg: [0.9, 0.6, 0.33], reg: [0.55, 0.42, 0.3], clayPan: [0.9, 0.83, 0.7], interdune: [0.82, 0.69, 0.5], duneCrest: [0.95, 0.75, 0.48], slipFace: [0.88, 0.52, 0.27], meadow: [0.47, 0.6, 0.33], dryMeadow: [0.66, 0.6, 0.36],
   forest: [0.29, 0.45, 0.23], jungle: [0.2, 0.4, 0.18], mountain: [0.5, 0.46, 0.42], gravel: [0.55, 0.52, 0.46], silt: [0.36, 0.32, 0.26], rockCool: [0.41, 0.42, 0.44], rockWarm: [0.58, 0.48, 0.37], alpine: [0.42, 0.48, 0.3],
-  snow: [0.95, 0.96, 0.98], snowBlue: [0.89, 0.93, 1.0], snowWarm: [0.99, 0.97, 0.93], deep: [0.3, 0.34, 0.3], mesa: [0.78, 0.45, 0.3], mesaCream: [0.88, 0.7, 0.5], mesaDeep: [0.6, 0.27, 0.17],
+  snow: [0.95, 0.96, 0.98], snowBlue: [0.89, 0.93, 1.0], snowWarm: [0.99, 0.97, 0.93], deep: [0.3, 0.34, 0.3], seagrassBed: [0.25, 0.3, 0.16], mesa: [0.78, 0.45, 0.3], mesaCream: [0.88, 0.7, 0.5], mesaDeep: [0.6, 0.27, 0.17],
   fallMeadow: [0.68, 0.54, 0.29], fallFloor: [0.56, 0.38, 0.2], // autumn: straw-gold grass, a floor of fallen leaves
   leafFloor: [0.62, 0.26, 0.1], path: [0.5, 0.39, 0.27], // a walk's packed-earth path
   salt: [0.93, 0.93, 0.91], // the salt flat
@@ -381,6 +381,7 @@ export function groundColor(s, x, z, o) {
     regA = sstep(0.5, 0.72, vnoise(x * 0.006 + 88, z * 0.006 - 41) * 0.5 + 0.5 + vnoise(x * 0.03, z * 0.03 + 7) * 0.08); // (gravel plains a few hundred metres across)
     panA = sstep(0.74, 0.86, vnoise(x * 0.014 - 5, z * 0.014 + 63) * 0.5 + 0.5); // (clay pans, rarer and smaller)
   }
+  const sgr = sh < -1 && !s.riv ? sstep(0.52, 0.66, meadowField(x, z)) * sstep(1.3, 3, -sh) * (1 - sstep(9, 13, -sh)) * (1 - (s.seaRock || 0)) * 0.7 : 0;
   const mtn = sstep(30, 40, sh) * (1 - d) * (1 - (s.bloom || 0));
   let mt1 = 0, mt2 = 0, mt3 = 0;
   if (mtn > 0.01) {
@@ -457,6 +458,7 @@ export function groundColor(s, x, z, o) {
       g = mix(g, C.oMud[k], s.oasis * 0.22 * (1 - sstep(2.2, 3.5, oh)) * sstep(0.9, 2.2, oh)); // (damp sand, a little darker)
     }
     if (s.bloom && sh > 28) g = mix(g, C.stone[k], s.bloom * sstep(28, 40, sh) * 0.75); // the high rock: pale warm stone
+    if (sgr > 0.01) g = mix(g, C.seagrassBed[k], sgr); // under a seagrass meadow the floor is its dark olive mat, as from a boat one sees it (colour only)
     g = mix(g, C.deep[k], sstep(0, -14, sh));
     o[k] = g * v;
   }
