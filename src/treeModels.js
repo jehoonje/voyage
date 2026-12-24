@@ -350,7 +350,10 @@ function sandstone(x, y, z, ny) {
 /** a rock tower's sandstone: the beds about as thick as its blocks, their colours closer together (stripes read as paint) */
 function towerStone(t, ny, x, y, z) {
   const [r, g, b] = sandstone(x, y * 0.62, z, ny), k = 0.7, low = 0.9 + 0.1 * sstep(0, 1.5, y);
-  return [(r * k + 0.72 * (1 - k)) * low, (g * k + 0.42 * (1 - k)) * low, (b * k + 0.28 * (1 - k)) * low];
+  const R = (r * k + 0.72 * (1 - k)) * low, G = (g * k + 0.42 * (1 - k)) * low, B = (b * k + 0.28 * (1 - k)) * low;
+  // desert varnish down its steep sides, as on the arches: dark streaks where rain runs off the blocks above (t: height share)
+  const v = (1 - sstep(0.45, 0.8, Math.abs(ny))) * sstep(0.4, 0.52, vnoise(Math.atan2(z, x) * 4 + 31, y * 0.22 - 7) + (vnoise(x * 6, y + z * 6) - 0.5) * 0.12) * sstep(0.1, 0.45, t) * 0.7; // (streaks round the tower, by the angle about its axis)
+  return [R + (0.24 - R) * v, G + (0.15 - G) * v, B + (0.11 - B) * v];
 }
 /** wet dark foot, grey-brown rock, a green cap of moss and grass on top and ledges */
 function mossyStone(t, ny, x, y, z) {

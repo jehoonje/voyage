@@ -85,5 +85,10 @@ const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
   for (let i = 0; i < c.count; i++) if (c.getX(i) + c.getY(i) + c.getZ(i) < 1.0) dark++;
   ok(`desert varnish: dark streaks down the arch's steep faces (${(dark / c.count * 100).toFixed(1)}% of the rock), colour only`, dark / c.count > 0.015 && dark / c.count < 0.15);
 }
+{ // the rock towers carry the same varnish streaks (colour only)
+  const { buildModels } = await import('../src/treeModels.js'); const C = buildModels().hoodoo.attributes.color; let sum = 0;
+  for (let i = 0; i < C.count; i++) sum += C.getX(i) + C.getY(i) + C.getZ(i);
+  ok(`desert varnish on the rock towers too (their mean shade ${(sum / C.count).toFixed(3)}, was 1.262), colour only`, sum / C.count < 1.245 && sum / C.count > 1.1);
+}
 console.log(fail ? `\n${fail} FAILED` : '\nall desert-shape tests passed');
 process.exit(fail ? 1 : 0);
