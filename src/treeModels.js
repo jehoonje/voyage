@@ -576,6 +576,20 @@ export function buildModels() {
     return [new THREE.TubeGeometry(path, 14, r, 8, false), tip];
   };
   M.cactus = faceted([saguaro, ...arm(1, 1.45, 1), ...arm(-1, 1.95, 0.8)], { shade: [0.72, 1.08], crease: 0.9 }); // (smooth round stems: the pleats are drawn by its material)
+  { // an old saguaro's foot goes grey-brown and corky where the stem has thickened to wood (the first half-metre or so,
+    // ragged at its top edge), and the tips of the stem and the arms are a fresher green where it grows. (Colour only)
+    const c = M.cactus.attributes.color, p = M.cactus.attributes.position; let top = 0;
+    for (let i = 0; i < p.count; i++) top = Math.max(top, p.getY(i));
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), edge = 0.45 + (vnoise(Math.atan2(z, x) * 2.5 + 3, y * 2) - 0.5) * 0.3;
+      const cork = 1 - sstep(edge - 0.12, edge + 0.08, y), fresh = sstep(top - 0.9, top - 0.15, y) * 0.35;
+      const L = (c.getX(i) + c.getY(i) + c.getZ(i)) / 3; // (its light and shade; the material is the green, so the tints are against it)
+      let r = L, g = L, b = L;
+      r += (L * 0.92 - r) * fresh; g += (L * 1.16 - g) * fresh; b += (L * 0.9 - b) * fresh; // (fresher, yellower green)
+      r += (L * 1.32 - r) * cork * 0.9; g += (L * 0.7 - g) * cork * 0.9; b += (L * 1.0 - b) * cork * 0.9; // (on its green, a grey-brown)
+      c.setXYZ(i, r, g, b);
+    }
+  }
 
   // deadwood on the woods' floor: a fallen trunk, bark split and greened with moss along its top, a couple of broken
   // limb stubs, the pale wood showing at its broken ends; and a stump, sawn or snapped, its rings pale on top

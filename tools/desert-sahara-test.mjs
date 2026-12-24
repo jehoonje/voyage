@@ -58,4 +58,9 @@ ok('the same fields read by both', src('chunks.js').includes('cactusGrove(x, z),
   for (let z = -1500; z <= 1500; z += 60) for (let x = -1500; x <= 1500; x += 60) { const s = W.sample(x, z); if (W.biome(s) !== 'desert' || (s.dune || 0) < 20) continue; const g = c(x, z); n++; if (g[0] - g[2] > 0.48) warm++; }
   ok(`the great dunes' sand a warm gold-orange (${warm} of ${n} dune tops), colour only`, n > 0 && warm / n > 0.7 && src('world.js').includes('erg: [0.9, 0.6, 0.33]'));
 }
+{ // saguaros: an old one's corky grey-brown foot, fresher green at the growing tips, each its own shade (colour only)
+  const { buildModels } = await import('../src/treeModels.js'); const g = buildModels().cactus, C = g.attributes.color, P = g.attributes.position, G = [0.31, 0.54, 0.29];
+  let cork = 0, low = 0; for (let i = 0; i < C.count; i++) if (P.getY(i) < 0.3) { low++; if (C.getX(i) * G[0] > C.getY(i) * G[1] * 0.8) cork++; }
+  ok(`the saguaro's foot grey-brown and corky (${cork} of ${low} points), each one its own shade`, cork > low * 0.6 && src('chunks.js').includes("'snag', 'bones', 'cactus']"));
+}
 console.log(fail ? `\n${fail} FAILED` : '\nall passed'); process.exit(fail ? 1 : 0);
