@@ -764,15 +764,25 @@ export function buildModels() {
       d = Math.min(d, ellipsoid(x, y, z, [2.4, 0.2, 1.5], [0.7, 0.45, 0.6]) - vnoise(x * 2, z * 2) * 0.06, ellipsoid(x, y, z, [-2.2, 0.1, -1.4], [0.55, 0.35, 0.5])); // boulders at its foot
       return smax(d, -0.5 - y, 0.1);
     };
-    M.crag = paint(faceted([sculpted(tor, [-3.2, -0.7, -2.6], [3.2, 5.3, 2.6], 0.3)], { jitter: 0.04, crease: 0.9, seed: 10 }), (t, ny, x, y, z) => {
+    // granite as it weathers on an open hill: pale grey with its speckle (the dark mica, the pale feldspar), crusts of
+    // pale green and orange lichen on the faces that get the sun and rain, dark streaks where water runs down from the
+    // top. (Colour only: the same triangles.)
+    const torPaint = (t, ny, x, y, z) => {
       const [r, g, b] = mossyStone(t * 0.75, ny * 0.8, x, y, z), k = 1.1 + vnoise(x * 0.8, z * 0.8 + y) * 0.06; // (granite: a paler grey than the woods' stones, moss only in the hollows of its top)
-      return [r * k, g * k, b * k * 1.03];
-    });
+      let R = r * k, G = g * k, B = b * k * 1.03;
+      const speck = (hash3(Math.round(x * 9), Math.round(y * 9), Math.round(z * 9)) - 0.5) * 0.08; // (the grain of the stone)
+      R += speck; G += speck; B += speck;
+      const open = sstep(-0.3, 0.5, ny) * sstep(0.15, 0.4, t), patch = sstep(0.56, 0.68, vnoise(x * 1.1 + 7, y * 1.1 + z * 1.1));
+      const orange = open * patch * sstep(0.38, 0.46, vnoise(x * 0.9 + 20, y * 0.9 - z * 0.9)); // (the orange kind in fewer places)
+      const pale = open * patch * (1 - orange);
+      R += (0.62 - R) * pale * 0.55; G += (0.66 - G) * pale * 0.55; B += (0.52 - B) * pale * 0.55; // pale green-grey lichen
+      R += (0.76 - R) * orange * 0.7; G += (0.5 - G) * orange * 0.7; B += (0.2 - B) * orange * 0.7; // orange lichen
+      const run = (1 - sstep(0.3, 0.75, Math.abs(ny))) * sstep(0.58, 0.7, vnoise(x * 2.4 + z * 2.4, y * 0.2)), dk = 1 - 0.28 * run; // (where rain runs down the steep faces)
+      return [R * dk, G * dk, B * dk];
+    };
+    M.crag = paint(faceted([sculpted(tor, [-3.2, -0.7, -2.6], [3.2, 5.3, 2.6], 0.3)], { jitter: 0.04, crease: 0.9, seed: 10 }), torPaint);
     // (and a coarser one for far chunks: vegetation.js liteParts)
-    M.cragLite = paint(faceted([sculpted(tor, [-3.2, -0.7, -2.6], [3.2, 5.3, 2.6], 0.48)], { jitter: 0.04, crease: 0.9, seed: 10 }), (t, ny, x, y, z) => {
-      const [r, g, b] = mossyStone(t * 0.75, ny * 0.8, x, y, z), k = 1.1 + vnoise(x * 0.8, z * 0.8 + y) * 0.06; // (granite: a paler grey than the woods' stones, moss only in the hollows of its top)
-      return [r * k, g * k, b * k * 1.03];
-    });
+    M.cragLite = paint(faceted([sculpted(tor, [-3.2, -0.7, -2.6], [3.2, 5.3, 2.6], 0.48)], { jitter: 0.04, crease: 0.9, seed: 10 }), torPaint);
   }
 
   // desert: banded red boulder, a hoodoo (thin column under a cap stone), bones, and a buried stone head
