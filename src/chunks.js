@@ -46,6 +46,12 @@ const STONE_VARY = new Set(['rock', 'redrock', 'snowrock', 'crag', 'stonehead', 
 // the forest floor's mushrooms and the water lilies each a shade of their own too (they wear the bones' painted material,
 // whose instance-colour program the bones already use: nothing new drawn or built)
 const SMALL_VARY = new Set(['mushrooms', 'agarics', 'lilies']);
+// each cactus in a grove its own green: some a bluer, waxier green, some a warmer olive, none paler than before (pale
+// desert plants are not wanted): the instance colour the cacti already had, a stronger hue in it
+export function cactusShade(rr) {
+  const a = (rr * 8.37) % 1, b = (rr * 3.53) % 1, v = 0.86 + 0.2 * a, h = b - 0.5;
+  return [v * (1 + 0.2 * h), v * (1 + 0.03 * h), v * (1 - 0.28 * h)];
+}
 export function smallShade(rr, lily) {
   const a = (rr * 6.83) % 1, b = (rr * 2.91) % 1, v = 0.88 + 0.24 * a;
   if (!lily) return [v * (1 + (b - 0.5) * 0.08), v, v * (1 - (b - 0.5) * 0.1)]; // (a cap a little lighter or darker, warmer or cooler)
@@ -364,6 +370,7 @@ export class ChunkManager {
           else if (STONE_VARY.has(t)) { // each stone a shade of its own: lighter or darker, a touch warmer or cooler
             const h2 = (rr * 7.31) % 1, v = 0.86 + 0.26 * ((rr * 3.17) % 1), w = (h2 - 0.5) * 0.1;
             col.setRGB(v * (1 + w), v, v * (1 - w * 1.2));
+            if (t === 'cactus') { const k = cactusShade(rr); col.setRGB(k[0], k[1], k[2]); } // (a grove's cacti not all one green)
             if (t === 'rock' && L[q * 6 + 1] < 0.6) { const wet = Math.min(1, Math.max(0, (0.6 - L[q * 6 + 1]) / 1.2)); col.setRGB(col.r * (1 - 0.3 * wet), col.g * (1 - 0.18 * wet), col.b * (1 - 0.34 * wet)); } // a boulder in the shallows: wet, dark, a film of green weed on it (colour only)
             im.setColorAt(q, col);
           }
