@@ -27,6 +27,7 @@ const F = (v) => v.toFixed(4), L3 = `vec3(${LIGHT.map((v) => v.toFixed(4)).join(
 export const OU = {
   uT: { value: 0 }, uAirNoise: { value: noiseTexture() }, uEye: { value: new THREE.Vector3() },
   uMistC: { value: new THREE.Color(0.56, 0.42, 0.82) }, uFlash: { value: 0 },
+  uGrove: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, // the groves about one (growthView.js): x, z, how far they reach, 1 (0: none)
   uCave: { value: new THREE.Vector4(CAVE.x, CAVE.z, Math.sin(CAVE.yaw), Math.cos(CAVE.yaw)) },
 };
 
@@ -69,6 +70,15 @@ vec3 gN = vec3(0., 1., 0.); float gRockW = 0.; vec3 gRockN = vec3(0., 1., 0.);
   if (dp > 0. && uEye.y < 0.) { float ca = abs(mN(p * .5 + uT * .16) - mN(p * .5 - uT * .14 + 5.)), cb = abs(mN(p * 1.1 - uT * .2 + 9.) - mN(p * 1.1 + uT * .17)); gGlow += vec3(.34, .95, .8) * (smoothstep(.13, 0., ca) * .5 + smoothstep(.1, 0., cb) * .28) * exp(-dp / 13.) * smoothstep(0., 1., dp) * (1. - inC); c *= .66; }
   c *= 1. - .4 * inC;
   gLit = 1. - smoothstep(-5., 5., vLit - vWP.y); // (in the shadow of a canyon's walls)
+  // under the great mushrooms: a carpet of moss, teal and violet, lights in it
+  float gv = 0.; for (int i = 0; i < 4; i++) { vec4 g = uGrove[i]; if (g.z > 0.) gv = max(gv, 1. - smoothstep(.3, 1.04, distance(p, g.xy) / g.z)); }
+  if (gv > .01) {
+    float m1 = mN(p * .13 + 3.) * .55 + mN(p * .47) * .3 + mN(p * 1.9) * .15, cover = smoothstep(.68 - gv * .5, .8 - gv * .42, m1) * smoothstep(.55, .85, N.y) * (1. - wet) * calm, tuft = mN(p * 5.3) * .55 + mN(p * 13.) * .45;
+    vec3 mc = mix(vec3(.03, .15, .165), vec3(.2, .085, .32), smoothstep(.35, .65, mN(p * .07 + 4.) * .7 + mN(p * .6) * .3)) * (.55 + .95 * mix(.5, tuft, near)) * (.55 + .9 * mN(p * 1.1)) * (1. + .5 * (mN(p * 31.) - .5) * near); c = mix(c, mc, cover * .9); sl = mix(sl, (vec2(mN(p * 1.1 + 1.), mN(p.yx * 1.1 + 6.)) - .5) * .8 * mid + (vec2(mN(p * 4.6 + 1.), mN(p.yx * 4.6 + 6.)) - .5) * .5 * near, cover); gGlow *= 1. - cover;
+    vec2 q = p * 1.7, i = floor(q), f = fract(q) - .5; float h = fract(sin(dot(mod(i, 289.), vec2(127.1, 311.7))) * 43758.5453), k = fract(h * 57.31); vec2 o = (vec2(k, fract(h * 13.7)) - .5) * .6; float dd = length(f - o);
+    gGlow += mix(vec3(.3, 1., .8), vec3(.8, .45, 1.2), step(.5, k)) * step(.66, h) * (smoothstep(.1, .03, dd) + .16 * smoothstep(.42, 0., dd)) * cover * (.65 + .35 * sin(uT * 1.2 + h * 40.)) * (1. - smoothstep(30., 95., dist)) * .9;
+    gGlow += vec3(.05, .16, .15) * gv * gv * (.4 + .6 * tuft) * .5; // (and the light that falls from above)
+  }
   gN = normalize(vec3(N.x + sl.x, N.y, N.z + sl.y));
   // rock
   if (rk > .02) {
@@ -84,14 +94,14 @@ vec3 gN = vec3(0., 1., 0.); float gRockW = 0.; vec3 gRockN = vec3(0., 1., 0.);
   gMist = low * .5 * (1. - smoothstep(26., 60., vWP.y)) * smoothstep(-.4, .6, vWP.y);
   diffuseColor.rgb = c;
 }`;
-const SAND_HEAD = `uniform vec4 uCave; uniform vec3 uEye; varying vec3 vWP, vWN; varying float vRock, vDist, vLit; uniform sampler2D uCliff, uCliffN; vec3 gGlow = vec3(0.); float gMist = 0., gLit = 1.;\n${LOW_MIST}${TRIPLANAR_GLSL}`;
+const SAND_HEAD = `uniform vec4 uCave, uGrove[4]; uniform vec3 uEye; varying vec3 vWP, vWN; varying float vRock, vDist, vLit; uniform sampler2D uCliff, uCliffN; vec3 gGlow = vec3(0.); float gMist = 0., gLit = 1.;\n${LOW_MIST}${TRIPLANAR_GLSL}`;
 
 /** our own colours and relief put into three's Lambert. frag: GLSL that sets diffuseColor, gN, gRockN, gRockW, gGlow, gMist, gLit (0: the light does
  *  not get here) */
-export function dress(mat, { head, frag, vert, vhead }) {
+export function dress(mat, { head, frag, vert, vhead, uniforms = {} }) {
   const cliff = cliffTextures();
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, OU, { uCliff: { value: cliff.map }, uCliffN: { value: cliff.nrm } });
+    Object.assign(sh.uniforms, OU, { uCliff: { value: cliff.map }, uCliffN: { value: cliff.nrm } }, uniforms);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + vhead).replace('#include <project_vertex>', '#include <project_vertex>\n' + vert);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + head)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + frag)

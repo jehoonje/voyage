@@ -1177,4 +1177,7 @@ export default {
   'Unlocked at Lv.{n} · call it on the other side of a sky lens': 'Lv.{n} 달성 · 하늘렌즈 너머 다른 세계에서 탈것으로 불러요',
   'Rock canyon': '절벽 계곡', 'Canyon': '절벽 계곡',
   'The Split Tableland': '갈라진 고원', 'Gorge of the Mint Thread': '민트빛 물길의 협곡', 'Walls That Keep the Echo': '메아리를 품은 절벽', 'The Deep Cut': '깊이 베인 골짜기',
+  // what grows there (other/growth.js)
+  'Mushroom grove': '거대 버섯 숲', 'Crystal field': '수정 군락', 'The Lantern Wood': '등불 버섯 숲', 'Under the Great Caps': '큰 갓 아래', 'Grove of the Slow Glow': '느린 빛의 버섯 숲',
+  'Garden of Standing Glass': '선 채로 굳은 유리 정원', 'The Singing Shards': '노래하는 수정밭', 'Field of Violet Points': '보랏빛 수정 들판',
 };

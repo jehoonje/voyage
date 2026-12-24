@@ -53,7 +53,9 @@ export function flyUfo(o, dt, want, world, base) {
     o.vx *= 0.985; o.vz *= 0.985;
   }
   const y0 = o.y; o.y += o.vy * dt;
-  if (o.vy > 0 && world.ceilingAt) { const c = world.ceilingAt(o.x, o.z, y0); if (o.y + 1.9 > c) { o.y = Math.max(y0, c - 1.9); o.vy = 0; } }
+  if (o.vy > 0 && world.ceilingAt) { // (over its whole breadth, too: a cap or an arch slopes)
+    let c = world.ceilingAt(o.x, o.z, y0); for (let a = 0; a < 4; a++) c = Math.min(c, world.ceilingAt(o.x + (a & 1 ? 0 : a - 1) * WIDE, o.z + (a & 1 ? a - 2 : 0) * WIDE, y0)); if (o.y + 1.9 > c) { o.y = Math.max(y0, c - 1.9); o.vy = 0; }
+  }
   const least = under(o.x, o.z, Math.min(y0, o.y) - 0.01); if (o.y < least) { o.y = o.y < least - 3 ? Math.min(least, o.y + 60 * dt + 3) : least; if (o.vy < 0) o.vy = 0; }
   if (o.y > ROOF) { o.y = ROOF; if (o.vy > 0) o.vy = 0; }
   return hit;

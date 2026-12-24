@@ -1,6 +1,6 @@
 // The other side (다른 세계): the land you fall into through a sky lens. No three.js here (the tests ask it anything).
 //
-// A desert of navy sand under a violet sky, with nothing growing on it at all: long dunes; dark rock standing out of
+// A desert of navy sand under a violet sky, bare but for groves of great mushrooms and beds of crystal (growth.js): long dunes; dark rock standing out of
 // the sand as spires, as mountains and as arches one can walk under; low mist lying in it; and here and there the mist
 // turns on itself over a shallow bowl of sand. Round it lies a sea, mint where it is thin over the sand and dark teal
 // where it is deep. It is an island: past ~17 km there is only the sea, and at 20 km (REACH) one goes no further.

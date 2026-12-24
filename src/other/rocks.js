@@ -4,7 +4,7 @@
 // fluted columns grown together; a rib of rock bent over from one foot to the other), each in three finenesses, and
 // set about by land.js piecesOf at their own size and turn. The loose stones are the game's own downloaded rocks
 // (Stylized Boulder Large and Lichen-crusted rock, CC0; public/assets/LICENSES.md), their shapes only: here
-// everything wears the same dark dye over the game's rock texture, and nothing grows on any of it.
+// everything wears the same dark dye over the game's rock texture.
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { vnoise, hash2, sstep } from '../noise.js';

@@ -13,7 +13,8 @@ import { createPassage, NEAR } from './passage.js';
 import { createThrown } from './thrown.js';
 import { createUfo } from './ufo.js';
 import { UFO_LVL } from './ufoFlight.js';
-import { land, placeKind, SILVER, LANDING, REACH } from './land.js';
+import { land, SILVER, LANDING, REACH } from './land.js';
+import { placeOf } from './growth.js';
 import { CHEST, within } from './cave.js';
 import { CAVE } from './land.js';
 import { bell } from '../echoVoice.js';
@@ -38,6 +39,7 @@ export const NAMES = {
   basin: ['Basin of the Silver Lens'], sea: ['The Mint Sea', 'Sea That No River Feeds', 'The Teal Deep'], shore: ['Shore of Pale Foam', 'Where the Dunes Go Under'],
   arch: ['The Bent Stone', 'Arch of the Long Light', 'Gate Without a Wall'], spires: ['The Broken Crowns', 'Spires of the Still Sky', 'Listening Teeth'],
   canyon: ['The Split Tableland', 'Gorge of the Mint Thread', 'Walls That Keep the Echo', 'The Deep Cut'],
+  grove: ['The Lantern Wood', 'Under the Great Caps', 'Grove of the Slow Glow'], crystal: ['Garden of Standing Glass', 'The Singing Shards', 'Field of Violet Points'],
   mount: ['The Dark Range', 'Mountains Nobody Climbed'], dunes: ['The Navy Sands', 'Desert of Sleeping Waves', 'Dunes Under the Ringed World', 'Sands of the Low Mist'],
 };
 const PLACE = 1500; // m: a place's name holds for a square this wide
@@ -254,7 +256,7 @@ export function createOtherSide(d) {
     if ((radarT -= dt) <= 0) { radarT = 0.2; if (!body.classList.contains('cinema') && !d.map.open) { if (body.classList.contains('radar-min')) d.arrow(); else d.map.radar(d.radarCv); } }
     if ((ctxT -= dt) <= 0) { ctxT = 0.15; d.context(); }
     if ((hudT -= dt) <= 0) { hudT = 0.3; d.chips(); }
-    if ((placeT -= dt) <= 0 && !passage.on && !thrown.on) { placeT = 1.2; const q = placeKind(P.x, P.z), n = nameOf(q, P.x, P.z); if (q + n !== kind) { kind = q + n; d.progress.showPlaceAs('ow:' + kind, tt(n), tt('The Other Side')); } d.progress.discoverOver(placeKey(q, P.x, P.z), tt(n)); }
+    if ((placeT -= dt) <= 0 && !passage.on && !thrown.on) { placeT = 1.2; const q = placeOf(P.x, P.z), n = nameOf(q, P.x, P.z); if (q + n !== kind) { kind = q + n; d.progress.showPlaceAs('ow:' + kind, tt(n), tt('The Other Side')); } d.progress.discoverOver(placeKey(q, P.x, P.z), tt(n)); }
   }
   function draw(now) {
     if (d.map.open) return;
