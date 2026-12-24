@@ -12,7 +12,7 @@ import { createLookbook } from './lookbook.js';
 import { preventPageZoom } from './nozoom.js';
 preventPageZoom();
 import { createInput } from './input.js';
-import { createProgress, regionName, REGION, paceFor, FISH_LVL, FLASH_LVL, DROP_LVL } from './progress.js';
+import { createProgress, regionName, REGION, CELL, paceFor, FISH_LVL, FLASH_LVL, DROP_LVL } from './progress.js';
 import { store } from './store.js';
 import { runPaceFor, isAdmin } from './admin.js';
 import { createAccount } from './account.js';
@@ -127,6 +127,7 @@ import { createDive } from './dive.js';
 import { createSeaModels } from './seaModels.js';
 import { createSeaFlora } from './seaFlora.js';
 import { createSeaLife } from './seaLife.js';
+import { createDolphinRide } from './dolphinRide.js';
 import { createRadio } from './radio.js';
 import { createCoffee } from './coffee.js';
 import { createHomes, TIERS, costText, tierCost, PLOT_R, FREE_BUILD } from './homes.js';
@@ -366,7 +367,7 @@ const net = createNet({
   // what another player rides or flies, drawn under them
   ghost: (md, id, char) => {
     const [k, kind, seat, along, driver] = md.split(':');
-    return k === 'r' ? vehicles.ghost(kind) : k === 'b' ? raft.ghost(kind, Number(seat) || 0, along === 'p' ? driver : null, id) : k === 'g' ? glider.ghost() : k === 'u' ? (side.on ? side.ufoGhost() : null) : k === 'h' ? grapple.ghost(md, char) : null;
+    return k === 'r' ? vehicles.ghost(kind) : k === 'b' ? raft.ghost(kind, Number(seat) || 0, along === 'p' ? driver : null, id) : k === 'g' ? glider.ghost() : k === 'd' ? (side.on ? null : dolphins.ghost(char)) : k === 'u' ? (side.on ? side.ufoGhost() : null) : k === 'h' ? grapple.ghost(md, char) : null;
   },
   // what you have put up close by, for the players around you (and anyone who turns up later)
   share: () => {
@@ -753,6 +754,18 @@ const swampLife = createSwampLife(scene); // the swamps' crocodiles, herons and 
 const seaModels = createSeaModels();
 const seaFlora = createSeaFlora(scene, seaModels);
 const seaLife = createSeaLife(scene, seaModels, ocean);
+// a dolphin to ride: off to a far shore, or as far as you like (dolphinRide.js)
+const dolphins = createDolphinRide({
+  scene, P, hero, seaLife, ocean, camera, sfx, buzz: (k) => buzz(k), fx,
+  taken: (x, z) => museumClear(x, z) || campsNear(x, z, 40).length > 0, solids: (x, z) => world.solidsNear(x, z, []), floor: (x, z) => world.groundAt(x, z) ?? sample(x, z).h,
+  can: () => !tour.active && !side.busy && !hunting.down && !hunting.scoped && !dive.fainting && !raft.busy && !raft.aboard && !vehicles.riding && !glider.active && !grapple.busy && !actions.busy && !fishing.active && !feedback.active && !treasures.busy,
+  told: {
+    offer: () => progress.toast('Dolphin', tt('A dolphin offers its back'), tt('It carries you to a far shore · get off whenever you like')),
+    start: (m) => { emotes.stop(); refreshContext(); progress.toast('Dolphin', tt('Off to a far shore · {km} km', { km: (m / 1000).toFixed(1) }), tt('Get off whenever you like')); },
+    arrive: (m) => { input.reset(); hubTick(true); wdb.nearby(P.x, P.z, true).then(loadNearby); refreshContext(); saveAll(); setTimeout(() => progress.toast('Dolphin', tt('The dolphins set you down {km} km away', { km: (m / 1000).toFixed(1) }), tt('They wait at sea for the next time')), 700); },
+    off: () => { refreshContext(); saveAll(); },
+  },
+});
 // the museum by the first meeting camp: everyone's biggest fish and sea creatures, the ruins' relics, bottle letters (museum.js)
 const treasures = createTreasures({ scene, P, progress, onFound: (id) => { // (the book's hidden treasures: treasures.js)
   progress.toast('Treasure', tt(TREASURES[id].name), tt(TREASURES[id].blurb) + ' · ' + tt('The museum has a case for it')); progress.gain(80); saveAll(); refreshContext();
@@ -786,7 +799,7 @@ const dive = createDive({
   elsewhere: () => side.sea(), // (on the other side of a sky lens: its own sea)
 });
 vehicles.setAway(() => (side.on ? side.rides : null)); // (over there it is the other side's own ride: other/ufo.js)
-vehicles.setIndoors(() => indoorsNow()); // (no ride called up inside a home)
+vehicles.setCarried(() => dolphins.riding); vehicles.setIndoors(() => indoorsNow()); // (no ride called up inside a home)
 // message bottles by the sea (bottles.js), and the feedback box's paper plane (feedback.js)
 const bottles = createBottles({ scene, camera, P, progress, fx, models, db: wdb, hero, read: (o) => { if (!o.sea) diary.note('bottle'); readLetter(o); }, tt, name: myName,
   isGuest: () => NET_LOCAL || store.mode !== 'account', onChange: () => refreshContext(),
@@ -798,7 +811,7 @@ const bumps = createBumps({ vehicles, raft, net, fx, sfx });
 const diary = createDiary({ P, progress, db: wdb, tt, canAsk: () => !NET_LOCAL && store.mode === 'account',
   weather: () => String(weather.state || ''), placeName: () => document.getElementById('placeName')?.textContent || '' });
 const feedback = createFeedback({ scene, P, cam, hero, fx, progress, db: wdb, tt, name: myName,
-  canThrow: () => !raft.aboard && !vehicles.riding && !glider.active && !P.swim && !actions.busy && !hunting.scoped && !hunting.down && !driverView.on && P.grounded });
+  canThrow: () => !raft.aboard && !vehicles.riding && !glider.active && !dolphins.riding && !P.swim && !actions.busy && !hunting.scoped && !hunting.down && !driverView.on && P.grounded });
 let wasScoped = false, wasRiding = false;
 // the radio: twenty stations on a wheel, on by itself when you get on a ride (radio.js)
 const radio = createRadio({ tt });
@@ -904,7 +917,7 @@ const input = createInput({
     if (work.busy) return work.cancel('Stopped by hand');
     if (grapple.busy) { grapple.release(4); return; } // on the wire: Jump lets go, with a little spring
     if (!P.grounded && canGlide()) { glider.deploy(); refreshContext(); return; } // in the air, high enough: open the wing
-    if (glider.active) return;
+    if (glider.active || dolphins.riding) return;
     if (vehicles.riding) { if (vehicles.hop()) { sfx.play('jump', { jitter: 0.08 }); buzz('light'); } return; } // only the kick scooter hops
     if (!actions.busy && !raft.aboard && !camp.busy && !camp.observing && !lookouts.holding && !homes.holding) {
       // Lv.10: a second press in the air is a flash jump (once per time off the ground)
@@ -1006,6 +1019,7 @@ function noteVisit() {
 
 /** put the player down at (x, z) facing `face`, the camera behind them, the land around already built */
 function placeAt(x, z, face) {
+  dolphins.abort();
   grapple.reset(); falls.reset();
   P.x = x; P.z = z; P.y = Math.max(sample(x, z).h, SWIM_Y); P.vx = P.vz = P.vy = 0; P.face = face;
   P.swim = false; P.grounded = true; P.riding = false;
@@ -1090,6 +1104,7 @@ function refreshContext() {
   else if (lookouts.lying) { mode = 'getUp'; label = tt('Get up'); }
   else if (lookouts.holding) { /* on the ladder */ }
   else if (camp.observing) { mode = 'closelook'; label = tt('Step back'); } // E closes it; the panel's own button is the one on screen
+  else if (dolphins.riding) { if (dolphins.canGetOff) { mode = 'dolphinOff'; label = tt('Get off'); } }
   else if (raft.aboard && fishing.active) {
     mode = 'reel';
     label = tt({ bite: 'Strike!', fight: 'Hold to reel in', trophy: 'Nice catch!', show: 'Nice catch!' }[fishing.state] || 'Reel in');
@@ -1113,6 +1128,7 @@ function refreshContext() {
     else if (P.dive) { mode = 'surface'; label = tt('Surface'); }
     else if (dive.canDive()) { mode = 'dive'; label = tt('Dive'); }
     if (hunting.canAim() && mode !== 'butcher') { if (mode) { alt = 'aim'; altLabel = tt('Aim the harpoon'); } else { mode = 'aim'; label = tt('Aim the harpoon'); } } // (by a catch: Dress, and Aim in its menu)
+    if (dolphins.ready && mode !== 'butcher') { if (mode === 'dive' || mode === 'surface') { alt = mode; altLabel = label; } mode = 'dolphinOn'; label = tt('Ride the dolphin'); } // (one of the pod beside you: up on its back)
     if (P.dive && mode === 'surface' && alt === 'aim') { mode = 'aim'; label = tt('Aim the harpoon'); alt = 'surface'; altLabel = tt('Surface'); } // under water the hunt goes on: Aim first (Up rises too)
   }
   else if (actions.sitting) { /* by the fire: what you can do is all in Make (it pulses while you sit); the stick stands you up */ }
@@ -1156,8 +1172,8 @@ function refreshContext() {
   // your homes: choosing a plot (the stakes go ahead of you) takes the button, with Cancel above it; by your house or
   // igloo, what there is to do there (shared with chopping and the like when both are at hand)
   let homeOpt = null, plotOff = false;
-  if (homes.placing && (raft.aboard || vehicles.riding || glider.active || P.swim || tour.active)) homes.cancelPlacing();
-  if (!tour.active && !actions.busy && !actions.sitting && !raft.aboard && !vehicles.riding && !glider.active && !P.swim && !homes.busy && !iglooGame.active && !fishing.active) {
+  if (homes.placing && (raft.aboard || vehicles.riding || glider.active || dolphins.riding || P.swim || tour.active)) homes.cancelPlacing();
+  if (!tour.active && !actions.busy && !actions.sitting && !raft.aboard && !vehicles.riding && !glider.active && !dolphins.riding && !P.swim && !homes.busy && !iglooGame.active && !fishing.active) {
     const hn = homes.holding ? { mode: 'cabinUp', label: tt('Stand up') } : homes.near();
     if (hn && hn.mode === 'plotClaim') { mode = hn.mode; label = hn.label; alt = hn.alt; altLabel = hn.altLabel; plotOff = !!hn.off; }
     else if (hn && hn.mode.startsWith('cabin')) { mode = hn.mode; label = hn.label; alt = hn.alt || ''; altLabel = hn.altLabel || ''; plotOff = !!hn.off; } // by a house's door, or in its room: these first
@@ -1167,7 +1183,7 @@ function refreshContext() {
   ctxBtn.classList.toggle('off', plotOff);
   // by the sea on foot: one button for what the sea offers — fishing and message bottles (a menu: seaMenu)
   // (not on the first-visit walk: its fishing step wants the plain Cast button)
-  if (!tour.active && !raft.aboard && !vehicles.riding && !glider.active && !actions.busy && !actions.sitting && !fishing.active && !bottles.busy && !feedback.active && P.grounded && mode !== 'plotClaim') {
+  if (!tour.active && !raft.aboard && !vehicles.riding && !glider.active && !dolphins.riding && !actions.busy && !actions.sitting && !fishing.active && !bottles.busy && !feedback.active && P.grounded && mode !== 'plotClaim') {
     if ((!mode || mode === 'fish' || mode === 'fishLocked' || mode === 'fishShallow') && bottles.canFloat()) { mode = 'sea'; label = tt('Fishing · Message bottle'); }
   }
   // more than one thing to do on foot right here: one button naming them all, and a menu of them (setSeaMenu)
@@ -1183,9 +1199,9 @@ function refreshContext() {
   if (!mode && canGlide()) { mode = 'glide'; label = tt('Paraglide'); } // at the top of a slope, facing down it
   if (!mode && !actions.busy && hunting.canAim()) { mode = 'aim'; label = tt('Aim'); } // in a hunting ground with the rifle
   // a hidden treasure within reach comes before anything else there (under the sea too: Surface stays above it)
-  if (!tour.active && !raft.aboard && !vehicles.riding && !glider.active && !actions.busy && !fishing.active && treasures.near) { if (P.dive) { alt = 'surface'; altLabel = tt('Surface'); } mode = 'treasure'; label = tt('Take it out gently'); }
+  if (!tour.active && !raft.aboard && !vehicles.riding && !glider.active && !dolphins.riding && !actions.busy && !fishing.active && treasures.near) { if (P.dive) { alt = 'surface'; altLabel = tt('Surface'); } mode = 'treasure'; label = tt('Take it out gently'); }
   else if (treasures.busy) mode = '';
-  if (side.passage.heard && !side.busy && P.grounded && !P.swim && !actions.busy) { mode = 'lensCall'; label = tt('Call out'); alt = ''; altLabel = ''; } // a sky lens has answered: call again
+  if (side.passage.heard && !side.busy && P.grounded && !P.swim && !actions.busy && !dolphins.riding) { mode = 'lensCall'; label = tt('Call out'); alt = ''; altLabel = ''; } // a sky lens has answered: call again
   const lbl = mode + label;
   if (lbl !== ctxMode) { ctxMode = lbl; ctxBtn.hidden = !mode; ctxBtn.textContent = label; ctxBtn.dataset.mode = mode; }
   // at the telescope the panel carries its own Step back button: the gold pill below it would be a
@@ -1214,7 +1230,7 @@ function refreshContext() {
     if (inNow && !wasIn && !document.getElementById('rideMenu').hidden) vehicles.toggleMenu();
     if (inNow && vehicles.riding) vehicles.dismount(); // (no riding indoors: off the ride)
   }
-  document.body.classList.toggle('aboard', raft.aboard || vehicles.riding || glider.active); // emotes need both feet on the ground
+  document.body.classList.toggle('aboard', raft.aboard || vehicles.riding || glider.active || dolphins.riding); // emotes need both feet on the ground
   document.body.classList.toggle('ride-lamp', vehicles.hasLamps); // buggy / hovercraft: a lights button, no jump
   document.body.classList.toggle('can-travel', !tour.active); // the Travel tile, over Ride
   if (camp.tent && tentOwner !== myName()) { tentOwner = myName(); camp.setOwner(tentOwner); } // your name over it, kept current
@@ -1228,7 +1244,7 @@ function refreshContext() {
   // land actions show as disabled with the reason, so nothing is silently taken away.
   if (busy) setMenu(false);
   if (busy) { setEmoteMenu(false); wheel.close(); }
-  document.getElementById('emMove').classList.toggle('off', raft.aboard || vehicles.riding || glider.active); // moves need both feet on the ground; an emoji goes up anywhere
+  document.getElementById('emMove').classList.toggle('off', raft.aboard || vehicles.riding || glider.active || dolphins.riding); // moves need both feet on the ground; an emoji goes up anywhere
   if (!campMenu.hidden && menuKey !== menuKeyNow()) renderMenu();
 }
 function doContext(e, which = ctxBtn) {
@@ -1255,6 +1271,8 @@ function doContext(e, which = ctxBtn) {
   if (mode === 'cabinUse') { emotes.stop(); homes.cabin.use(homes.cabin.inside); refreshContext(); return; }
   if (mode === 'glide') { glider.deploy(); refreshContext(); return; }
   if (mode === 'aim') { emotes.stop(); hunting.enterScope(cam.yaw); refreshContext(); return; }
+  if (mode === 'dolphinOn') { emotes.stop(); dolphins.mount(); refreshContext(); return; }
+  if (mode === 'dolphinOff') { dolphins.getOff(); refreshContext(); return; }
   if (mode === 'dive') { dive.start(); refreshContext(); return; }
   if (mode === 'surface') { dive.surface(); refreshContext(); return; }
   if (mode === 'butcher' && nearCarcass) { hunting.butcher(nearCarcass); refreshContext(); return; }
@@ -1303,7 +1321,7 @@ function menuItems() {
     if (f && f.mine && fires.isLit(f)) items.push(['douse', tt('Put out the fire'), tt('It stays on as your camp')]);
     items.push(['stand', tt('Stand up'), tt('Leave it burning')]);
   } else {
-    const ab = raft.aboard || vehicles.riding; // a raft or a ride keeps your feet off the land: no camp or sign from the saddle
+    const ab = raft.aboard || vehicles.riding || dolphins.riding; // a raft or a ride keeps your feet off the land: no camp or sign from the saddle
     const opt = actions.campOption();
     const plot = !ab && homes.occupied(P.x, P.z, 1.2), onPlot = tt('Not on a home’s plot'); // a home's ground is kept clear
     items.push(['craft', tt('Craft gear'), tt('{a}/{b} made · from what you mine', { a: crafting.made.length, b: GEAR_ORDER.length }), false]);
@@ -1340,7 +1358,7 @@ function setMenu(open) {
 }
 /* the open menu follows the game: boarding, stepping off, sitting or spending wood redraws it in place,
    so a label like "Step off the raft first" never outlives the raft you left */
-const menuKeyNow = () => [raft.aboard, vehicles.riding, actions.sitting, progress.count('wood'), !!camp.pitch, !!camp.scope, actions.sitting ? '' : actions.campOption().kind].join('|');
+const menuKeyNow = () => [raft.aboard, vehicles.riding, dolphins.riding, actions.sitting, progress.count('wood'), !!camp.pitch, !!camp.scope, actions.sitting ? '' : actions.campOption().kind].join('|');
 /* The Make menu, in the tray (wheel.js): each thing with what it costs; what you have is in the tray's head. */
 const WHEEL_ICON = {
   camp: '<path d="M12 3c1 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8z"/><path d="M4 21l16-3M20 21L4 18"/>',
@@ -1395,7 +1413,7 @@ campMenu.addEventListener('click', (e) => {
   setMenu(false);
   const k = b.dataset.k;
   if (k === 'camp') { emotes.stop(); actions.startCamp(); }
-  else if (k === 'raft') { emotes.stop(); raft.build(); }
+  else if (k === 'raft') { if (dolphins.riding) return; emotes.stop(); raft.build(); }
   else if (k === 'sign') openSignDialog();
   else if (k === 'cook') { const id = roastPick(); if (id) cook(id); }
   else if (k === 'meat') cook('meat');
@@ -1461,7 +1479,7 @@ function homeLine() {
   return parts.join(' · ');
 }
 function homeRows() {
-  const rows = [], h = homes.house, ig = homes.igloo, signed = homesWrite(), ab = raft.aboard || vehicles.riding || glider.active;
+  const rows = [], h = homes.house, ig = homes.igloo, signed = homesWrite(), ab = raft.aboard || vehicles.riding || glider.active || dolphins.riding;
   const why = !signed ? tt('Sign in to build a home') : ab ? tt('Get off your ride first') : '';
   if (homes.placing) rows.push(['placeCancel', tt('Stop choosing a plot'), tt('The stakes come up again'), false]);
   // the house
@@ -1785,7 +1803,7 @@ function setEmoteMenu(open) {
 emoteBtn.addEventListener('click', () => setEmoteMenu(emoteMenu.hidden));
 function emote(name) {
   setEmoteMenu(false);
-  if (actions.busy || fishing.active || P.swim || !P.grounded || raft.aboard || vehicles.riding) return;
+  if (actions.busy || fishing.active || P.swim || !P.grounded || raft.aboard || vehicles.riding || dolphins.riding) return;
   if (side.held || side.riding) return;
   if (name === 'call') {
     if (!(side.on ? side.call(pitchOf(net.myId || '')) : echoes.call(indoorsNow() || !!mines.inside() || museum.inside))) { inventory.flash(tt('Wait for the echo to die away')); return; }
@@ -2565,7 +2583,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE' && !e.repeat) { if (work.busy) work.cancel('Stopped by hand'); else if (fishing.state === 'fight') holdOn(); else doContext(); }
   if (e.code === 'KeyC' && decor.can) setDecor(true);
   else if (e.code === 'KeyC' && !fishing.active && !raft.busy && (!actions.busy || actions.sitting)) setMenu(campMenu.hidden);
-  if (e.code === 'KeyR' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open) { raft.build(); refreshContext(); }
+  if (e.code === 'KeyR' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open && !dolphins.riding) { raft.build(); refreshContext(); }
   if (e.code === 'KeyB' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open) { crafting.toggle(); }
   if (e.code === 'KeyV' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open && !indoorsNow()) { vehicles.summon(); refreshContext(); }
   for (const [k, em] of Object.entries(EMOTES)) if (e.code === em.key) emote(k);
@@ -2585,7 +2603,7 @@ function fireGrapple() {
     return;
   }
   if (!grapple.unlocked) return;
-  if (!grappleOk(!(raft.aboard || vehicles.riding || glider.active || lookouts.holding || homes.holding))) return;
+  if (!grappleOk(!(raft.aboard || vehicles.riding || glider.active || dolphins.riding || lookouts.holding || homes.holding))) return;
   if (!grapple.fire(grappleAim[0], grappleAim[1])) { sfx.play('menuDenied', { jitter: 0 }); buzz('light'); } // no tree in reach
 }
 hookBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fireGrapple(); });
@@ -2685,7 +2703,7 @@ const twister = createTornado({
   },
 });
 /** may it take you now? Not out of a room, a mine, the sea, a boat, or in the middle of something with a screen of its own */
-const canBeTaken = () => !side.busy && !indoorsNow() && !mines.inside() && !museum.inside && !underwater.under && !P.dive && !P.swim && !tour.active && !decor.on && !decorFade && !raft.aboard && !raft.busy
+const canBeTaken = () => !side.busy && !indoorsNow() && !mines.inside() && !museum.inside && !underwater.under && !P.dive && !P.swim && !tour.active && !decor.on && !decorFade && !raft.aboard && !raft.busy && !dolphins.riding
   && !camp.observing && !camp.building && !camp.busy && !homes.busy && !homes.holding && !iglooGame.active && !coffee.active && !drinking.on && !hunting.down && !echoes.reading && !treasures.busy && !feedback.active
   && !bottles.busy && !bottles.writing && !hero.edging && !dive.fainting && !driverView.locked && !(actions.busy && !actions.sitting) && !props.busy && !mines.busy && !ruins.busy && !map.open;
 /** nothing answers a finger or a key while it has you (the letting go of one still gets through) */
@@ -2809,7 +2827,7 @@ function stepInner(now) {
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
   if (actions.sitting && inp.mag > 0.35 && !coffee.active && !drinking.on && !feedback.active) { stopRoast(); actions.endCamp(); setMenu(false); refreshContext(); } // walking off: up from the fire
   const benchSeated = !!(seasons.party && seasons.party.seated);
-  const frozen = taken || benchSeated || echoes.reading || treasures.busy || tour.blocking || feedback.active || bottles.busy || bottles.writing || hunting.scoped || hunting.down || lookouts.holding || homes.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || homes.busy || iglooGame.active || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding || dive.fainting;
+  const frozen = taken || benchSeated || echoes.reading || treasures.busy || tour.blocking || feedback.active || bottles.busy || bottles.writing || hunting.scoped || hunting.down || lookouts.holding || homes.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || homes.busy || iglooGame.active || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding || dolphins.riding || dive.fainting;
   let mag = frozen ? 0 : inp.mag;
   // the stick's frame: the camera's when you press it, then held for as long as you keep it down
   driverView.check();
@@ -2827,7 +2845,7 @@ function stepInner(now) {
   const refYaw = moveRef === null ? cam.yaw : moveRef;
   const fwdX = -Math.sin(refYaw), fwdZ = -Math.cos(refYaw), rgtX = Math.cos(refYaw), rgtZ = -Math.sin(refYaw);
   let mx = fwdX * -inp.y + rgtX * inp.x, mz = fwdZ * -inp.y + rgtZ * inp.x;
-  const riding = raft.aboard || vehicles.riding || glider.active;
+  const riding = raft.aboard || vehicles.riding || glider.active || dolphins.riding;
   let wishMag = Math.min(1, inp.mag);
   if (tank) {
     // a little off the way you face, every frame: a steady turn (a walk ~2 rad/s; a ride or a wing at its own best rate)
@@ -2862,7 +2880,7 @@ function stepInner(now) {
   P.jumpH = jumpFor(progress.state.lvl); P.jumpReach = jumpReach(P.jumpH, progress.state.lvl >= FLASH_LVL); // Lv.10: higher (2.5 m), then higher each level; and the flash jump
   /* aboard a raft the stick rows instead of walking (see raft.js) */
   let wish = null;
-  if ((raft.aboard || vehicles.riding || glider.active) && !actions.busy && !hero.edging) {
+  if ((raft.aboard || vehicles.riding || glider.active || dolphins.riding) && !actions.busy && !hero.edging) {
     const rl = Math.hypot(mx, mz);
     wish = rl > 0.01 ? { x: mx / rl, z: mz / rl, mag: wishMag } : { x: 0, z: 0, mag: 0 };
     wish = driverView.hold(wish); // changing seat: the ride goes on as the stick last asked
@@ -2872,9 +2890,10 @@ function stepInner(now) {
   raft.handsBusy = fishing.active; // a rod in your hands: no rowing, the paddle laid down
   bumps.update(dt); // rides knocking into each other, bumper-car style
   const raftPose = raft.update(dt, now, flying || fishing.active ? null : wish);
+  dolphins.update(dt, now, P.swim && biome(sample(P.x, P.z)) === 'sea');
   const vehPose = vehicles.update(dt, now, raft.aboard || flying ? null : wish);
   // the grapple: aimed where you push the stick, else where the camera looks; only on foot and free
-  const onFoot = !(taken || raft.aboard || vehicles.riding || flying || lookouts.holding || homes.holding);
+  const onFoot = !(taken || raft.aboard || vehicles.riding || dolphins.riding || flying || lookouts.holding || homes.holding);
   grappleAim = Math.hypot(wx, wz) > 0.2 ? [wx, wz] : [-Math.sin(cam.yaw), -Math.cos(cam.yaw)];
   grapple.pre(dt, grappleAim[0], grappleAim[1], wx, wz, grappleOk(onFoot));
   const ph = !onFoot ? { impact: 0, splash: 0 } : physics.step(P, dt, wx, wz, inp.run && !actions.busy);
@@ -2906,7 +2925,7 @@ function stepInner(now) {
   const hs = Math.hypot(P.vx, P.vz);
   wading.update(dt, now, P, hs, onFoot && !glider.active && !vehicles.riding && !raft.aboard && !actions.sitting, worldTime(), env.light, ph.impact || 0);
   const eatP = eatStep(dt, inp.mag > 0.35 || !onFoot || P.swim); // a gingerbread man in hand (walking off finishes it at once)
-  hero.animate(dt, P, hs, taken ? side.passage.pose : feedback.pose || bottles.pose || glidePose || benchPose || eatP || lookPose || campPose || homePose || raftPose || vehPose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
+  hero.animate(dt, P, hs, taken ? side.passage.pose : feedback.pose || bottles.pose || glidePose || benchPose || eatP || lookPose || campPose || homePose || raftPose || vehPose || dolphins.pose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
   grapple.render(); // the wire from the fist as the body now stands (after the pose, not a frame behind it)
   raft.postUpdate(now, dt);
   roastStep();
@@ -2923,13 +2942,13 @@ function stepInner(now) {
   // (in the driver's seat: the eyes come back to the road ahead, a little quicker, from wherever you looked)
   const seat = driverView.on, idle = performance.now() / 1000 - lookedAt > FOLLOW.wait;
   let goingNow = false;
-  if (camP.follow && started && !camp.observing && !lookouts.holding && !fishing.active && !tour.blocking && idle) {
-    const going = glider.active || ((raft.aboard || vehicles.riding) ? inp.mag > 0.1 || (seat && Math.abs(P.vx) + Math.abs(P.vz) > 1.5) : (inp.mag > 0.12 && Math.hypot(P.vx, P.vz) > 0.6));
+  if ((camP.follow || dolphins.riding) && started && !camp.observing && !lookouts.holding && !fishing.active && !tour.blocking && idle) {
+    const going = glider.active || dolphins.riding || ((raft.aboard || vehicles.riding) ? inp.mag > 0.1 || (seat && Math.abs(P.vx) + Math.abs(P.vz) > 1.5) : (inp.mag > 0.12 && Math.hypot(P.vx, P.vz) > 0.6));
     goingNow = going;
     if (going) {
       const d = Math.atan2(Math.sin(P.face + Math.PI - cam.yaw), Math.cos(P.face + Math.PI - cam.yaw));
-      if (Math.abs(d) < FOLLOW.backAway || seat) {
-        const pace = glider.active || raft.aboard || vehicles.riding ? 1 : Math.min(1, Math.hypot(P.vx, P.vz) / 3);
+      if (Math.abs(d) < FOLLOW.backAway || seat || dolphins.riding) {
+        const pace = glider.active || raft.aboard || vehicles.riding || dolphins.riding ? 1 : Math.min(1, Math.hypot(P.vx, P.vz) / 3);
         const ease = Math.min(1, Math.abs(d) / 0.6); // gentle near behind, no overshoot
         cam.yaw += Math.sign(d) * Math.min(Math.abs(d), FOLLOW.rate * (seat ? 1.4 : 1) * pace * ease * dt);
       }
@@ -2937,7 +2956,7 @@ function stepInner(now) {
   }
   // third-person camera, kept above terrain
   // trees between hero and camera dissolve (see forestry.occlude)
-  const headY = P.y + 1.3;
+  const headY = P.y + 1.3 - dolphins.lift * 0.6; // (on a dolphin's leap the eye goes up only a part of the way: you are seen to fly)
   // choosing a plot for a home: the camera stands back and looks down a little, so the whole plot is in view
   placeView += ((homes.placing ? 1 : 0) - placeView) * Math.min(1, dt * 2.5);
   if (placeView < 0.002) placeView = 0;
@@ -3014,7 +3033,7 @@ function stepInner(now) {
   camera.getWorldDirection(lookV);
   { const l = Math.hypot(lookV.x, lookV.z) || 1; animalView.x = lookV.x / l; animalView.z = lookV.z / l; }
   { const wctx = {
-    running: inp.run && inp.mag > 0.5, riding: vehicles.riding || raft.aboard || glider.active, swimming: P.swim, down: hunting.down || tour.active,
+    running: inp.run && inp.mag > 0.5, riding: vehicles.riding || raft.aboard || glider.active || dolphins.riding, swimming: P.swim, down: hunting.down || tour.active,
     onBite: hunting.bite, onNotice: hunting.notice, view: animalView, fogFar: scene.fog ? scene.fog.far : 0, lamp: lamp.k > 0.2,
   };
     animals.update(dt, now, P.x, P.z, wctx); swampLife.update(dt, now, P.x, P.z, wctx); }
@@ -3056,7 +3075,7 @@ function stepInner(now) {
     post.setHeat(Math.min(1, bio.desert * 1.2 + bio.salt) * mid * clear * (1 - (sky.rain || 0)) * env.light.day);
     // dust devils (dustDevils.js): rain and cloud lay the dust; on foot their swirl shoves you about
     devils.update(dt, worldDay(), P.x, P.z, camera, indoorsNow() ? 0 : clear * (1 - Math.min(1, (sky.rain || 0) * 2)));
-    const onGround = P.grounded && !P.swim && !raft.aboard && !vehicles.riding && !glider.active && !indoorsNow();
+    const onGround = P.grounded && !P.swim && !raft.aboard && !vehicles.riding && !glider.active && !dolphins.riding && !indoorsNow();
     devilPush(onGround ? devils.list : [], P.x, P.z, devilWind);
     devilWind.x *= 0.35; devilWind.z *= 0.35; // (a person leans into it: only a part of the wind moves you)
     // and the great tornado, if one stands here: its wind draws you in, and nearer than that it has you
@@ -3089,23 +3108,23 @@ function stepInner(now) {
   if (lenses.glare > 0.6 && !lensBurnTold) { lensBurnTold = true; progress.toast('Sky lens', tt('The light gathers here'), tt('The lens brings the sun to a point: this is where the glass came from')); buzz('light'); }
   // the sea: the swell and its spray, then the look under it (after the sky has set its own fog), the floor's plants
   // and what lives there
-  ocean.calm(raft.aboard || vehicles.riding ? P.x : null, P.z); // (a boat under you: the waves keep out of its deck)
+  ocean.calm(raft.aboard || vehicles.riding || dolphins.riding ? P.x : null, P.z); // (a boat under you: the waves keep out of its deck)
   ocean.update(dt, now, camera, sky);
   ocean.tick(dt, env.light);
   underwater.update(dt, now, camera, env.light, hunting.scoped ? Math.max(4, hunting.range || 15) : Math.max(2, camera.position.distanceTo(focusV.set(P.x, P.y + 1, P.z)))); // (the soft focus: on the diver, or through the scope on what it rests on)
   // (plain fog down there, and in the little scenes with their own light: coffee, the igloo; else the air of the land)
   AIR.uAirHalo.value.w = underwater.under || coffee.active || iglooGame.active ? 0 : 1;
-  farland.setOn(!underwater.under && !indoors); farland.update(P.x, P.z, env.light);
+  farland.setOn(!underwater.under && !indoors); farland.update(P.x, P.z, env.light, dolphins.speed > 15 ? 4 : undefined);
   // what the ring plays back: the whales, the walkers, a call and its echo (echoes.js)
   echoCtx.indoors = indoors || homes.inIgloo || !!mines.inside() || museum.inside; echoCtx.under = underwater.under;
-  echoCtx.afoot = P.grounded && !P.swim && !raft.aboard && !vehicles.riding && !glider.active && !tour.active;
+  echoCtx.afoot = P.grounded && !P.swim && !raft.aboard && !vehicles.riding && !glider.active && !dolphins.riding && !tour.active;
   echoes.update(dt, now, echoCtx);
   treasures.update(dt);
   { const seaOn = ocean.seaNear > 0.02;
-    seaFlora.update(P.x, P.z, seaOn, env.light.night, underwater.under, camera);
-    const here = sample(P.x, P.z), seaZn = zoneAt(P.x, P.z);
+    const here = sample(P.x, P.z), seaZn = zoneAt(P.x, P.z), racing = dolphins.speed > 15;
+    seaFlora.update(P.x, P.z, seaOn && !(racing && here.h < -9), env.light.night, underwater.under, camera); // (racing over the deep on a dolphin: its floor is not made out from up there)
     seaLife.update(dt, now, P.x, P.z, {
-      py: P.y, swimming: P.swim && !P.dive, diving: !!P.dive, atSea: (P.swim || raft.aboard) && biome(here) === 'sea',
+      py: P.y, swimming: P.swim && !P.dive, diving: !!P.dive, atSea: (P.swim || raft.aboard || dolphins.riding) && biome(here) === 'sea', camera, under: underwater.under, see: scene.fog ? scene.fog.far : 60, face: P.face, speed: hs, fast: racing,
       inSeaZone: seaZn && seaZn.kind === 'sea' && progress.state.lvl >= 6 ? seaZn : null, harpoon: hunting.has() && progress.state.lvl >= 6,
       down: hunting.down || tour.active, onBite: hunting.bite, onNotice: hunting.notice, night: env.light.night, markK: hunting.seaGun ? 1 / HARPOON.zoom : 1,
       onSting: () => { progress.toast('Diving', tt('A jellyfish stung you'), tt('Keep clear of their trailing threads')); buzz('light'); if (seaZn && seaZn.kind === 'sea') hunting.bite(4, null); },
@@ -3124,14 +3143,15 @@ function stepInner(now) {
   sounds(sky, dt);
   forestry.update(now);
   if ((ctxTimer -= dt) <= 0) { ctxTimer = 0.15; refreshContext(); }
-  progress.explore(P.x, P.z);
+  if (!dolphins.riding) progress.explore(P.x, P.z);
+  else { const c = Math.floor(P.x / CELL) + ',' + Math.floor(P.z / CELL); if (c !== dolphinCell) { dolphinCell = c; progress.revealAround(P.x, P.z, progress.perks.reveal, DOLPHIN_XP); } } // (so quick: the map opens as ever, the XP as slowly as from a motorboat, and no place is announced until you get off)
   if (map.open && mag > 0) map.request();
   lastFrameAt = performance.now();
   const seen = homes.cabin.netPos(); // (in the house's room: the others see you in the cabin itself)
   placeMyEmoji(dt);
   net.update(dt, netState = {
-    x: seen ? seen.x : P.x, ...diveY(seen ? seen.y : P.y), z: seen ? seen.z : P.z, rm: seen ? seen.rm : null, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: actions.sitting, fishing: fishing.active && fishing.state !== 'trophy',
-    md: vehicles.rideKind ? 'r:' + vehicles.rideKind : raft.aboard && raft.raft ? `b:${raft.raft.kind}:${raft.seat}${raft.raft.remote ? ':p:' + raft.raft.remote.id : ''}` : glider.active ? 'g' : grapple.md || (P.swim && suited() ? 's' : ''), // (on the grapple: the throw, the hang and the line, drawn for the others too)
+    x: seen ? seen.x : P.x, ...diveY(seen ? seen.y : P.y), z: seen ? seen.z : P.z, rm: seen ? seen.rm : null, face: P.face, speed: hs, swim: P.swim || dolphins.riding, grounded: P.grounded, sitting: actions.sitting, fishing: fishing.active && fishing.state !== 'trophy',
+    md: dolphins.riding ? 'd' : vehicles.rideKind ? 'r:' + vehicles.rideKind : raft.aboard && raft.raft ? `b:${raft.raft.kind}:${raft.seat}${raft.raft.remote ? ':p:' + raft.raft.remote.id : ''}` : glider.active ? 'g' : grapple.md || (P.swim && suited() ? 's' : ''), // (on the grapple: the throw, the hang and the line, drawn for the others too)
   });
   automaton.update(dt);
   bots.update(dt, P);
@@ -3150,6 +3170,7 @@ function diveY(y) {
   return y < old ? { y: old, dy: y } : { y };
 }
 const BAG_PARTS = ['pack', 'straps', 'vest', 'sling', 'slingStrap']; let bagOff = false;
+let dolphinCell = ''; const DOLPHIN_XP = 0.375;
 let socialT = 0, hudT = 0, radarT = 0, placeView = 0, iglooView = 0, iglooWant = false, iglooFade = -1, iglooSnap = false, roomWide = false;
 /** the dark you pass through at an igloo's door (over the world, under the controls) */
 const roomVeil = document.createElement('div');
@@ -3401,6 +3422,7 @@ function saveAll() {
   if (!started) return;
   if (side.on) { progress.setOther(side.where()); progress.save(side.base.x, side.base.z); return; } // (at home you are at the lens you went in by)
   if (twister.on && twister.to) { progress.save(twister.to.x, twister.to.z); return; } // (carried off by a tornado: if the game stops on the way, you go on from where you would have come down)
+  if (dolphins.landing) { progress.save(dolphins.landing.x, dolphins.landing.z); return; } // (on a dolphin's back: you go on from the shore it is bound for)
   progress.save(P.x, P.z);
 }
 setInterval(saveAll, 5000);

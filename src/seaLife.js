@@ -1,11 +1,15 @@
 // What lives in the sea, from the scanned animals of forbiddenlink/ocean-simulator (seaModels.js) and a few made here.
 //
 //   · schools of reef fish (parrotfish, wrasse, angelfish, grouper) wheeling over the floor, scattering from a diver
-//   · hammerhead sharks — only in the sea's dangerous waters (zones.js, kind 'sea', Lv.6 like any hunting ground):
-//     they patrol, and come for anyone in the water there: circling in, a rush, a bite, off again (a red mark rides over
-//     each, throbbing when it comes)
+//   · and more kinds, made in code (seaFish.js): butterflyfish, Moorish idols and rock bream about the reefs, amberjack,
+//     tuna and slow rings of barracuda in the open water, balls of sardines; an ocean sunfish on its own
+//   · sharks — only in the sea's dangerous waters (zones.js, kind 'sea', Lv.6 like any hunting ground): hammerheads, and
+//     great whites among them. They patrol, and come for anyone in the water there: circling in, a rush, a bite, off again
+//     (a red mark rides over each, throbbing when it comes); three at most come at once, the others wait round about
 //   · dolphins: out in the safe sea a pod comes to whoever is in it or on it, circling round them, and now and then
-//     one leaps clear of the water in a burst of spray; into the dangerous waters they do not follow
+//     one leaps clear of the water in a burst of spray; one of them keeps close beside a swimmer and can be ridden
+//     (dolphinRide.js). Other pods go by on their own rounds, leaping, seen from the shore too. Into the dangerous
+//     waters they do not follow
 //   · jellyfish drifting and pulsing, glowing (a sting, close to); eagle rays gliding over the sand; sea turtles;
 //     a humpback whale now and then out in the deep, coming up to blow; octopus and squid; seahorses by the kelp and
 //     corals; moray eels in the reefs; lobsters and hermit crabs on the floor; anglerfish in the deep dark, their
@@ -22,15 +26,18 @@ import { zoneAt, zonesNear } from './zones.js';
 import { causticize } from './underwater.js';
 import { seaCell, FLORA_CELL, reefField, reefDepth } from './seaFlora.js';
 import { nearestLand } from './dive.js';
+import { fishMade, makeFish } from './seaFish.js';
 
-const STYLE = { lateral: 1, vertical: 2, wing: 3, paddle: 4, jet: 5, eel: 6, walk: 7, upright: 8 };
+const STYLE = { lateral: 1, vertical: 2, wing: 3, paddle: 4, jet: 5, eel: 6, walk: 7, upright: 8, scull: 9 };
 /** every animal: its scan, length (m), how it swims, and for the harpoon its hit points, what it gives, XP */
 export const SEA_SPECIES = {
-  shark: { name: 'Hammerhead shark', model: 'shark', len: [2.6, 3.3], swim: 'lateral', amp: 0.05, speed: 2.2, hp: 6, predator: true, loot: { seafood: 2, sharkTooth: 1 }, xp: 90, thick: 0.13 },
-  dolphin: { name: 'Dolphin', model: 'dolphin', len: [2.0, 2.4], swim: 'vertical', amp: 0.05, speed: 4, safe: true, thick: 0.12, look: { lift: 1.35, twoTone: true, shine: true, rim: 0.7, min: 0.3 } },
+  shark: { name: 'Hammerhead shark', model: 'shark', len: [3.8, 4.9], swim: 'lateral', amp: 0.05, speed: 2.2, hp: 6, predator: true, bite: 22, loot: { seafood: 2, sharkTooth: 1 }, xp: 90, thick: 0.13 },
+  greatWhite: { name: 'Great white shark', made: 'greatWhite', len: [5.2, 6.4], swim: 'lateral', amp: 0.045, speed: 2.4, hp: 10, predator: true, bite: 30, loot: { seafood: 4, sharkTooth: 3 }, xp: 160, thick: 0.11, look: { rim: 0.6, min: 0.26 } },
+  dolphin: { name: 'Dolphin', model: 'dolphin', len: [2.3, 2.9], far: 'dolphinFar', swim: 'vertical', amp: 0.05, speed: 4, safe: true, thick: 0.12, look: { lift: 1.35, twoTone: true, shine: true, rim: 0.7, min: 0.3 } },
   ray: { name: 'Eagle ray', model: 'ray', len: [1.6, 2.3], swim: 'wing', amp: 0.13, speed: 1.1, hp: 3, loot: { seafood: 2 }, xp: 30, thick: 0.3 },
   turtle: { name: 'Sea turtle', model: 'turtle', len: [1.5, 1.9], swim: 'paddle', amp: 0.14, speed: 0.8, safe: true, ashore: 0.25, thick: 0.3, look: { lift: 1.3, rim: 0.65, min: 0.28 } },
   whale: { name: 'Humpback whale', model: 'whale', len: [11, 14], swim: 'vertical', amp: 0.035, speed: 1.6, safe: true, thick: 0.12 },
+  oceanSunfish: { name: 'Ocean sunfish', made: 'sunfish', len: [2.0, 2.8], swim: 'scull', amp: 0.1, speed: 0.45, safe: true, thick: 0.3, look: { rim: 0.6, min: 0.28 } },
   octopus: { name: 'Octopus', model: 'octopus', len: [0.8, 1.1], swim: 'jet', amp: 0.06, speed: 0.4, floor: 0.25, hp: 2, loot: { seafood: 1 }, xp: 18, thick: 0.25 },
   squid: { name: 'Squid', model: 'squid', len: [0.45, 0.65], swim: 'jet', amp: 0.05, speed: 0.9, hp: 1, loot: { seafood: 1 }, xp: 12, thick: 0.15 },
   seahorse: { name: 'Seahorse', model: 'seahorse', len: [0.22, 0.3], swim: 'upright', amp: 0.04, speed: 0.1, safe: true, thick: 0.2 },
@@ -47,12 +54,33 @@ export const SEA_SPECIES = {
   nautilus: { name: 'Nautilus', model: 'nautilus', len: [0.22, 0.3], swim: 'jet', amp: 0.03, speed: 0.3, safe: true, thick: 0.4 },
 };
 /** the school fish: scan, length (m) */
-export const SCHOOL_FISH = { parrotfish: 0.5, wrasse: 0.36, angelfish: 0.3, grouper: 0.65 };
-export const FISH_NAMES = { parrotfish: 'Parrotfish', wrasse: 'Wrasse', angelfish: 'Angelfish', grouper: 'Grouper' };
+export const SCHOOL_FISH = { parrotfish: 0.5, wrasse: 0.36, angelfish: 0.3, grouper: 0.65,
+  butterflyfish: 0.26, moorishIdol: 0.32, rockbream: 0.52, amberjack: 0.95, barracuda: 1.3, sardine: 0.24, tuna: 2.1 };
+export const FISH_NAMES = { parrotfish: 'Parrotfish', wrasse: 'Wrasse', angelfish: 'Angelfish', grouper: 'Grouper',
+  butterflyfish: 'Butterflyfish', moorishIdol: 'Moorish idol', rockbream: 'Rock bream', amberjack: 'Amberjack', barracuda: 'Barracuda', sardine: 'Sardine', tuna: 'Bluefin tuna' };
+const SCANNED = ['parrotfish', 'wrasse', 'angelfish', 'grouper'];
+/** how each of the made ones keeps its school. n: how many; orbit: how wide it goes round (m), at lead m/s; mid: in the open water, not
+ *  over the floor; close/sight: how near one another (m); low/top: how fast (m/s); beat: strokes a second.
+ *  ball: no school that steers but one turning mass: R across, its fish going round it at v m/s (ring: with an empty middle) */
+const WAY = {
+  butterflyfish: { n: [3, 6], orbit: [2, 4], reef: true, close: 0.8, top: 1.4, beat: 2.2 },
+  moorishIdol: { n: [4, 8], orbit: [3, 6], reef: true, close: 0.9, top: 1.6, beat: 1.8 },
+  rockbream: { n: [5, 9], orbit: [3, 7], reef: true, close: 1.2, top: 1.8, beat: 1.6 },
+  amberjack: { n: [9, 18], orbit: [9, 15], mid: true, lead: 2.6, close: 1.8, sight: 5, low: 1.5, top: 3.8, beat: 2.6 },
+  tuna: { n: [5, 9], orbit: [18, 28], mid: true, lead: 4.4, close: 3.4, sight: 9, low: 2.8, top: 5.6, beat: 2.2 },
+  sardine: { n: [70, 110], ball: true, R: [1.9, 2.8], v: 1.5, mid: true, beat: 3.4 },
+  barracuda: { n: [10, 18], ball: true, ring: true, R: [3.6, 5.6], v: 0.9, mid: true, beat: 1.1 },
+};
+const PLAIN = { n: [12, 30], orbit: [4, 11], beat: 1.6 };
 
 const LIFE_CELL = 48, REACH = 105, GONE_MS = 8 * 60 * 1000;
-const SHARK = { n: 3, sight: 60, bite: 22, reach: 2.2, charge: 6.2, back: 4.5 };
-const POD = { n: 4, after: 6, ring: [6.5, 10] };
+/** the sharks of one dangerous water, and how they come: atOnce: so many at a time, the rest keep off, going round */
+export const SHARK = { kinds: ['shark', 'shark', 'greatWhite', 'shark', 'shark', 'greatWhite', 'shark'], atOnce: 3, sight: 60, charge: 6.2, back: 4.5 };
+/** near enough to bite: its nose reaches you (it is measured from its middle) */
+export const biteReach = (len) => Math.max(2.2, len * 0.5 + 0.8);
+export const POD = { n: 7, after: 4, ring: [6, 9], wide: [11, 17] };
+/** pods on rounds of their own: one to a square of GRID m now and then, the same for every player */
+export const ROUNDS = { grid: 420, share: 0.62, see: 200, n: [3, 5], R: [34, 60], v: 4.6 };
 const MARK_M = 60;
 
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -78,8 +106,8 @@ function workOutCell(i, j) {
   const put = (kind, k, extra) => { const [px, pz] = at(k); if (depthAt(px, pz) > 0.5) out.push({ kind, slot: slot++, x: px, z: pz, ...extra }); };
   // near the floor everywhere it is shallow enough: crabs and lobsters (the shore's are the ones that come up onto it)
   if (d < 9) { const n = Math.floor(r(1) * 4); for (let k = 0; k < n; k++) put(r(k + 10) < 0.6 ? 'hermitcrab' : 'lobster', k + 10); }
-  if (d > 2 && d < 18 && r(2) < 0.55) put('school', 20, { school: Object.keys(SCHOOL_FISH)[Math.floor(r(3) * 4)] });
-  if (d > 5 && d < 22 && r(4) < 0.4) put('school', 21, { school: Object.keys(SCHOOL_FISH)[Math.floor(r(5) * 4)] });
+  if (d > 2 && d < 18 && r(2) < 0.55) put('school', 20, { school: SCANNED[Math.floor(r(3) * 4)] });
+  if (d > 5 && d < 22 && r(4) < 0.4) put('school', 21, { school: SCANNED[Math.floor(r(5) * 4)] });
   if (d > 3 && r(6) < 0.18) put('turtle', 22);
   if (d > 4 && r(7) < 0.2) put('ray', 23);
   if (d > 3 && d < 25 && r(8) < 0.22) put('octopus', 24);
@@ -96,7 +124,30 @@ function workOutCell(i, j) {
     if (r(16) < 0.7) put('moray', 64);
     for (const [kind, k] of [['cuttlefish', 65], ['pufferfish', 66], ['cowfish', 67], ['nudibranch', 68], ['seacucumber', 69]]) if (r(k) < 0.45) put(kind, k);
   } else if (d > 1 && d < 12) { if (r(70) < 0.25) put('seacucumber', 70); if (r(71) < 0.2) put('nudibranch', 71); }
+  // the made kinds, after all the others (so what was in a cell before is still there, just as it was)
+  if (d > 2.5 && d < 18 && r(80) < (fc.kind === 'reef' ? 0.8 : 0.26)) put('school', 80, { school: ['butterflyfish', 'moorishIdol', 'rockbream'][Math.floor(r(81) * 3)] });
+  if (d > 6 && r(82) < 0.2) put('school', 82, { school: r(83) < 0.6 ? 'amberjack' : 'barracuda' });
+  if (d > 7 && r(84) < 0.11) put('school', 84, { school: 'sardine' });
+  if (d > 13 && r(86) < 0.13) put('school', 86, { school: 'tuna' });
+  if (d > 9 && r(88) < 0.05) put('oceanSunfish', 88);
   return out;
+}
+
+/** the pod that has its round in square (i, j) of the sea, or null: { key, x, z, R, n, dir }: open, deep water all along it, no dangerous one near */
+const roundCache = new Map();
+export function podRound(i, j) {
+  const key = i + ',' + j; let p = roundCache.get(key);
+  if (p !== undefined) return p;
+  if (roundCache.size > 400) roundCache.clear();
+  p = null;
+  const r = (k) => hash2(i * 389 + k * 5003, j * 647 - k * 3571), G = ROUNDS.grid;
+  if (r(1) < ROUNDS.share) for (let t = 0; t < 5 && !p; t++) {
+    const x = (i + 0.2 + 0.6 * r(10 + t)) * G, z = (j + 0.2 + 0.6 * r(20 + t)) * G, R = ROUNDS.R[0] + r(30 + t) * (ROUNDS.R[1] - ROUNDS.R[0]);
+    let ok = depthAt(x, z) > 5;
+    for (let k = 0; k < 12 && ok; k++) ok = depthAt(x + Math.cos(k * 0.5236) * (R + 6), z + Math.sin(k * 0.5236) * (R + 6)) > 3.2;
+    if (ok && !zonesNear(x, z, R + 40).some((q) => q.kind === 'sea')) p = { key: 'round:' + key, x, z, R, n: ROUNDS.n[0] + Math.floor(r(2) * (ROUNDS.n[1] - ROUNDS.n[0] + 1)), dir: r(3) < 0.5 ? 1 : -1 };
+  }
+  roundCache.set(key, p); return p;
 }
 
 /* ---------- the swimming shader: the scans have no bones ---------- */
@@ -124,6 +175,8 @@ const SWIM_GLSL = (instanced) => /* glsl */ `
       transformed.y += abs(sin(w * 2. + position.z * 30. + position.x * 20.)) * uSwimA;
     #elif SWIM_STYLE == 8
       transformed.z += sin(w + tb * 3.) * uSwimA * tb;
+    #elif SWIM_STYLE == 9
+      { float fy = max(abs(position.y) - .22, 0.); transformed.z += sin(w + fy * 2.) * uSwimA * fy * 4.5; transformed.x += cos(w) * uSwimA * fy * .6; }
     #endif
   }`;
 /** look: lift (brighter), twoTone (a dark back over a pale belly, as a dolphin's), shine (a wet gloss: Phong) */
@@ -264,9 +317,19 @@ export function createSeaLife(scene, models, ocean) {
   const SCHOOL_CAP = 360;
   let fishMesh = null; // kind → [InstancedMesh per part]
   const fishU = { uSwimT: { value: 0 }, uSwimA: { value: 0.07 } };
-  function makeFish() {
+  const madeMesh = {}; // a made kind → { near, far, U }: the whole fish, and the coarser one for those a way off
+  function madeMeshes(kind) {
+    if (madeMesh[kind]) return madeMesh[kind];
+    const b = fishMade(kind); if (!b) return null; // (still being made: a moment)
+    const U = { uSwimT: { value: Math.random() * 9 }, uSwimA: { value: 0.06 } }, look = { rim: 0.6, min: 0.26, shine: b.shine > 20 };
+    const m = swimMaterial(b.parts[0].material, 'lateral', U, true, look); if (b.shine > 20) { m.shininess = b.shine; m.specular.setHex(0x5a6a70); }
+    const one = (g, cap) => { const im = new THREE.InstancedMesh(g, m, cap); im.count = 0; im.visible = false; im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(im); return im; };
+    const w = WAY[kind], cap = kind === 'sardine' ? 330 : 64;
+    return (madeMesh[kind] = { near: one(b.parts[0].geometry, cap), far: one(b.far, cap * (w.ball ? 2 : 1)), U, cap });
+  }
+  function makeFishMeshes() {
     fishMesh = {};
-    for (const kind of Object.keys(SCHOOL_FISH)) {
+    for (const kind of SCANNED) {
       const b = models.get(kind); if (!b) continue;
       fishMesh[kind] = b.parts.map((p) => {
         const mats = (Array.isArray(p.material) ? p.material : [p.material]).map((m) => swimMaterial(m, 'lateral', fishU, true));
@@ -289,17 +352,20 @@ export function createSeaLife(scene, models, ocean) {
       for (const p of a.parts) holder.add(new THREE.Mesh(p.geometry, swimMaterial(p.material, 'lateral', u)));
       holder.add(a.bulb, a.halo); glow = a;
     } else {
-      const b = models.get(sp.model); if (!b) return null;
+      const b = sp.made ? fishMade(sp.made) : models.get(sp.model); if (!b) return null;
       box = b.box;
       for (const p of b.parts) {
         const mats = (Array.isArray(p.material) ? p.material : [p.material]).map((m) => swimMaterial(m, sp.swim, u, false, sp.look));
         holder.add(new THREE.Mesh(p.geometry, mats.length > 1 ? mats : mats[0]));
       }
     }
+    // the same animal from afar, much lighter (shown past FAR_BODY)
+    let lite = null; const fb = sp.far && fishMade(sp.far);
+    if (fb) { lite = new THREE.Mesh(fb.parts[0].geometry, swimMaterial(fb.parts[0].material, sp.swim, u, false, sp.look)); lite.visible = false; holder.add(lite); }
     holder.scale.setScalar(len);
     for (const m of holder.children) { m.castShadow = false; m.receiveShadow = false; }
     group.add(holder);
-    return { holder, u, box, glow };
+    return { holder, u, box, glow, lite };
   }
 
   function make(kind, x, y, z, extra = {}) {
@@ -339,7 +405,7 @@ export function createSeaLife(scene, models, ocean) {
         want.add(key);
         if (live.has(key) || (gone.get(key) || 0) > now) continue;
         const d = depthAt(e.x, e.z);
-        if (e.kind === 'school') { if (fishMesh && fishMesh[e.school]) live.set(key, spawnSchool(key, e)); continue; }
+        if (e.kind === 'school') { if (WAY[e.school] ? madeMeshes(e.school) : fishMesh && fishMesh[e.school]) live.set(key, spawnSchool(key, e)); continue; }
         const sp = SEA_SPECIES[e.kind];
         const y = sp.floor !== undefined ? -d + 0.05 : e.kind === 'anglerfish' ? -d + 0.6 : e.kind === 'jellyfish' ? -Math.min(d - 1, 2 + hash2(i * 5 + e.slot, j) * 8) : -Math.min(d - 0.8, 1.5 + hash2(i + e.slot * 3, j * 7) * Math.max(0.5, d - 2.5));
         const a = make(e.kind, e.x, y, e.z, { key, cellD: d });
@@ -352,23 +418,31 @@ export function createSeaLife(scene, models, ocean) {
       if (a.members) { const i = schools.indexOf(a); if (i >= 0) schools.splice(i, 1); live.delete(key); continue; }
       if (a.dead && !a.butchered && at - a.deadAt < 90000) continue;
       if (a.state === 'ashore' || a.state === 'toShore') continue; // (out on the beach: back in its own time)
-      if (a.kind === 'shark' && a.zone) continue; // (a dangerous water's sharks: theirs is the reach of their water, below)
+      if (a.sp && a.sp.predator && a.zone) continue; // (a dangerous water's sharks: theirs is the reach of their water, below)
       drop(a);
     }
     // the sharks of a dangerous water you are near
     for (const zn of zonesNear(px, pz, 110)) {
       if (zn.kind !== 'sea') continue;
-      for (let k = 0; k < SHARK.n; k++) {
+      for (let k = 0; k < SHARK.kinds.length; k++) {
         const key = `shark:${zn.key}:${k}`;
         if (live.has(key) || (gone.get(key) || 0) > now) continue;
-        const a0 = k / SHARK.n * Math.PI * 2, rr = zn.r * (0.3 + 0.15 * k);
+        const a0 = k * 2.4, rr = zn.r * (0.2 + 0.09 * k);
         const x = zn.x + Math.cos(a0) * rr, z = zn.z + Math.sin(a0) * rr, d = depthAt(x, z);
         if (d < 3) continue;
-        const a = make('shark', x, -Math.min(d - 1.2, 3 + k * 1.5), z, { key, zone: zn, ring: rr, ang: a0 });
+        const a = make(SHARK.kinds[k], x, -Math.min(d - 1.4, 2.4 + (k * 2.3) % 6), z, { key, zone: zn, ring: rr, ang: a0, way: k & 1 ? -1 : 1 });
         if (a) live.set(key, a);
       }
     }
-    for (const a of list.slice()) if (a.kind === 'shark' && a.zone && (!a.dead || at - a.deadAt > 90000) && Math.hypot(a.x - px, a.z - pz) > a.zone.r + 220) drop(a);
+    for (const a of list.slice()) if (a.sp.predator && a.zone && (!a.dead || at - a.deadAt > 90000) && Math.hypot(a.x - px, a.z - pz) > a.zone.r + 220) drop(a);
+  }
+
+  /** going fast: only let go of what is out of reach */
+  function leaveBehind(px, pz) {
+    for (const [key, a] of live) {
+      if (a.zone || Math.hypot(a.x - px, a.z - pz) < REACH + 60) continue;
+      if (a.members) { const i = schools.indexOf(a); if (i >= 0) schools.splice(i, 1); live.delete(key); } else drop(a);
+    }
   }
 
   /* ---------- school fish: boids (after the classic flocking rules, and oryn-dev's and the simulator's fish) ----------
@@ -378,7 +452,8 @@ export function createSeaLife(scene, models, ocean) {
    * turns and tips its nose up and down as it climbs and dives. */
   const BOID = { sight: 3, close: 1.15, sep: 4, ali: 0.9, coh: 0.3, lead: 0.35, top: 2.1, low: 0.55, flee: 5.5, bolt: 4.6 };
   function spawnSchool(key, e) {
-    const n = 12 + Math.floor(hash2(e.x | 0, e.z | 0) * 18);
+    const w = WAY[e.school] || PLAIN, n = w.n[0] + Math.floor(hash2(e.x | 0, e.z | 0) * (w.n[1] - w.n[0])), span = (q) => q[0] + Math.random() * (q[1] - q[0]);
+    if (w.mid) return spawnOpen(key, e, w, n, span);
     // home: the richest reef within reach of where the school was put
     let hx = e.x, hz = e.z, best = -1;
     for (let k = 0; k < 12; k++) {
@@ -388,7 +463,7 @@ export function createSeaLife(scene, models, ocean) {
       if (v > best) { best = v; hx = x; hz = z; }
     }
     const d = depthAt(hx, hz), y0 = -Math.min(d - 1.2, 1.5 + Math.random() * Math.max(0.5, Math.min(6, d - 3)));
-    const s = { key, kind: e.school, len: SCHOOL_FISH[e.school], home: { x: hx, z: hz }, orbit: 4 + Math.random() * 7, ang: Math.random() * 6.28, dir: Math.random() < 0.5 ? 1 : -1,
+    const s = { key, kind: e.school, len: SCHOOL_FISH[e.school], home: { x: hx, z: hz }, w, orbit: span(w.orbit), ang: Math.random() * 6.28, dir: Math.random() < 0.5 ? 1 : -1,
       lead: { x: hx, y: y0, z: hz }, t: Math.random() * 9, scare: 0, members: [] };
     for (let k = 0; k < n; k++) {
       const a = Math.random() * 6.28, r = Math.random() * 2;
@@ -396,16 +471,51 @@ export function createSeaLife(scene, models, ocean) {
         yaw: a, pitch: 0, roll: 0, sc: 0.8 + Math.random() * 0.4 });
     }
     // where the school is as a whole (the scan's reach and the marks go by it)
-    s.x = hx; s.z = hz; s.y = y0;
+    s.spread = 4; s.x = hx; s.z = hz; s.y = y0;
     schools.push(s);
     return s;
   }
+  /** one of the open water: about a spot with room all round it; a ball turning on itself, or a school on a wide round */
+  function spawnOpen(key, e, w, n, span) {
+    let hx = e.x, hz = e.z, best = -1;
+    for (let k = 0; k < 10; k++) { const a = k * 2.4, r = k * 4, x = e.x + Math.cos(a) * r, z = e.z + Math.sin(a) * r, m = Math.min(depthAt(x, z), depthAt(x + 14, z), depthAt(x - 14, z), depthAt(x, z + 14), depthAt(x, z - 14)); if (m > best) { best = m; hx = x; hz = z; } }
+    const y0 = -Math.max(2.4, Math.min(11, depthAt(hx, hz) * (0.3 + Math.random() * 0.25))), R = w.ball ? span(w.R) : 0;
+    const s = { key, kind: e.school, w, len: SCHOOL_FISH[e.school], home: { x: hx, z: hz }, orbit: w.ball ? 3 + Math.random() * 4 : span(w.orbit), y0, R, ang: Math.random() * 6.28, dir: Math.random() < 0.5 ? 1 : -1,
+      lead: { x: hx, y: y0, z: hz }, t: Math.random() * 9, scare: 0, members: [], spread: R + 3, x: hx, y: y0, z: hz };
+    for (let k = 0; k < n; k++) {
+      const a = Math.random() * 6.28, q = w.ring ? 0.72 + Math.random() * 0.28 : 0.3 + 0.7 * Math.sqrt(Math.random()), h = (Math.random() * 2 - 1) * (w.ring ? 0.35 : Math.sqrt(1 - q * q * 0.85) * 0.75);
+      s.members.push({ a, q, h, ph: Math.random() * 6.28, ox: 0, oy: 0, oz: 0, x: hx + Math.cos(a) * (R || 2) * q, y: y0, z: hz + Math.sin(a) * (R || 2) * q, vx: Math.cos(a), vy: 0, vz: Math.sin(a), yaw: a, pitch: 0, roll: 0, sc: 0.85 + Math.random() * 0.3 });
+    }
+    schools.push(s); return s;
+  }
+  /** a ball (or a slow ring) of fish: each goes round the middle of it at the same pace, so the inner ones turn quicker; whoever comes
+   *  close opens a hollow in it, which closes again behind him */
+  function ballStep(s, dt, px, py, pz) {
+    const w = s.w; s.t += dt; s.ang += dt * s.dir * 0.35 / s.orbit;
+    const cx = s.x = s.home.x + Math.cos(s.ang) * s.orbit, cz = s.z = s.home.z + Math.sin(s.ang) * s.orbit;
+    if (s.fl === undefined || (s.flT = (s.flT || 0) - dt) <= 0) { s.flT = 0.5; s.fl = Math.max(floorY(cx, cz), floorY(cx + s.R, cz), floorY(cx - s.R, cz), floorY(cx, cz + s.R), floorY(cx, cz - s.R)); }
+    const cy = s.y = Math.max(s.fl + s.R * 0.8 + 0.5, Math.min(-1.1 - s.R * 0.8, s.y0 + Math.sin(s.t * 0.21) * 1.2)), near = Math.hypot(cx - px, cy - py, cz - pz) < s.R + BOID.flee + 2;
+    const breath = 1 + Math.sin(s.t * 0.6) * 0.1, k1 = Math.min(1, dt * 5), k2 = Math.min(1, dt * 0.9), k3 = Math.min(1, dt * 6); let scared = false;
+    for (const m of s.members) {
+      const r = m.q * s.R * breath; m.a += s.dir * w.v * (1 + s.scare * 0.5) / Math.max(0.7, r) * dt;
+      let x = cx + Math.cos(m.a) * r, z = cz + Math.sin(m.a) * r, y = cy + m.h * s.R + Math.sin(m.a * 2 + m.ph + s.t * 0.7) * 0.16 * s.R * (w.ring ? 0.5 : 1), wx = 0, wy = 0, wz = 0;
+      if (near) { const ex = x - px, ey = y - py, ez = z - pz, d = Math.hypot(ex, ey, ez) || 1; if (d < BOID.flee * 0.8) { const f = (BOID.flee * 0.8 - d) / d; wx = ex * f; wy = ey * f * 0.6; wz = ez * f; scared = true; } }
+      const k = wx || wz ? k1 : k2; m.ox += (wx - m.ox) * k; m.oy += (wy - m.oy) * k; m.oz += (wz - m.oz) * k;
+      x += m.ox; y = Math.min(-0.5, y + m.oy); z += m.oz;
+      if (dt > 0) { m.vx += ((x - m.x) / dt - m.vx) * k3; m.vy += ((y - m.y) / dt - m.vy) * k3; m.vz += ((z - m.z) / dt - m.vz) * k3; }
+      m.x = x; m.y = y; m.z = z; m.yaw = Math.atan2(m.vx, m.vz); m.pitch = Math.atan2(m.vy, Math.hypot(m.vx, m.vz) + 0.3); m.roll = -s.dir * (w.ring ? 0.12 : 0.3);
+    }
+    s.scare = scared ? 2 : Math.max(0, s.scare - dt);
+  }
+  let tick = 0;
   function schoolStep(s, dt, px, py, pz) {
+    if (s.w.ball) { ballStep(s, dt, px, py, pz); return; }
     s.t += dt;
+    const W = s.w, sight = W.sight || BOID.sight, close = W.close || BOID.close, low = W.low || BOID.low;
     // the leader goes round the reef's heart, rising and falling a little; slower while the school is scattered
-    s.ang += dt * s.dir * (s.scare > 0 ? 0.3 : 1) * 0.95 / s.orbit;
+    s.ang += dt * s.dir * (s.scare > 0 ? 0.3 : 1) * (W.lead || 0.95) / s.orbit;
     const lx = s.home.x + Math.cos(s.ang) * s.orbit, lz = s.home.z + Math.sin(s.ang) * s.orbit, fl = floorY(lx, lz);
-    s.lead.x = lx; s.lead.z = lz; s.lead.y = Math.min(-1, Math.max(fl + 1.4, fl + 2.2 + Math.sin(s.t * 0.27) * 1.1));
+    s.lead.x = lx; s.lead.z = lz; s.lead.y = Math.min(-1, Math.max(fl + 1.4, W.mid ? s.y0 + Math.sin(s.t * 0.17) * 1.6 : fl + 2.2 + Math.sin(s.t * 0.27) * 1.1));
     const M = s.members, n = M.length;
     let cx = 0, cy = 0, cz = 0, scared = false;
     for (let i = 0; i < n; i++) {
@@ -414,9 +524,9 @@ export function createSeaLife(scene, models, ocean) {
       for (let j = 0; j < n; j++) {
         if (i === j) continue;
         const o = M[j], dx = m.x - o.x, dy = m.y - o.y, dz = m.z - o.z, d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 > BOID.sight * BOID.sight) continue;
+        if (d2 > sight * sight) continue;
         k++; ax += o.vx; ay += o.vy; az += o.vz; hx += o.x; hy += o.y; hz += o.z;
-        if (d2 < BOID.close * BOID.close) { const d = Math.sqrt(d2) || 1e-3, f = (BOID.close - d) / d; sx += dx * f; sy += dy * f; sz += dz * f; }
+        if (d2 < close * close) { const d = Math.sqrt(d2) || 1e-3, f = (close - d) / d; sx += dx * f; sy += dy * f; sz += dz * f; }
       }
       let fx = sx * BOID.sep, fy = sy * BOID.sep, fz = sz * BOID.sep;
       if (k) {
@@ -427,15 +537,16 @@ export function createSeaLife(scene, models, ocean) {
       fx += (s.lead.x - m.x) * BOID.lead; fy += (s.lead.y - m.y) * BOID.lead; fz += (s.lead.z - m.z) * BOID.lead;
       // a swimmer, diver or boat close by: away from it
       const ex = m.x - px, ey = m.y - py, ez = m.z - pz, de = Math.hypot(ex, ey, ez);
-      let top = BOID.top;
-      if (de < BOID.flee) { const f = (BOID.flee - de) / BOID.flee * 9 / (de || 1); fx += ex * f; fy += ey * f * 0.5; fz += ez * f; top = BOID.bolt; scared = true; }
+      let top = W.top || BOID.top;
+      if (de < BOID.flee) { const f = (BOID.flee - de) / BOID.flee * 9 / (de || 1); fx += ex * f; fy += ey * f * 0.5; fz += ez * f; top = Math.max(BOID.bolt, top * 1.5); scared = true; }
       // off the floor and below the surface; back from water too shallow
-      const ff = floorY(m.x, m.z);
+      if (m.fl === undefined || (tick + i) % 5 === 0) m.fl = floorY(m.x, m.z); // (the floor under each, looked up now and then: they go a hand's breadth meanwhile)
+      const ff = m.fl;
       if (m.y < ff + 0.6) fy += (ff + 0.6 - m.y) * 6;
       if (m.y > -0.7) fy -= (m.y + 0.7) * 6;
       if (-ff < 1.4) { fx += (s.home.x - m.x) * 0.8; fz += (s.home.z - m.z) * 0.8; }
       m.vx += fx * dt; m.vy += fy * dt * 0.6; m.vz += fz * dt;
-      const sp = Math.hypot(m.vx, m.vy, m.vz), lim = Math.min(top, Math.max(BOID.low, sp));
+      const sp = Math.hypot(m.vx, m.vy, m.vz), lim = Math.min(top, Math.max(low, sp));
       if (sp > 1e-4) { m.vx *= lim / sp; m.vy *= lim / sp; m.vz *= lim / sp; }
       m.x += m.vx * dt; m.y += m.vy * dt; m.z += m.vz * dt;
       // bank into the turn, nose with the climb
@@ -447,30 +558,56 @@ export function createSeaLife(scene, models, ocean) {
     }
     s.scare = scared ? 2 : Math.max(0, s.scare - dt);
     s.x = cx / n; s.y = cy / n; s.z = cz / n;
+    let far = 0; for (const m of M) far = Math.max(far, (m.x - s.x) ** 2 + (m.y - s.y) ** 2 + (m.z - s.z) ** 2);
+    s.spread = Math.sqrt(far);
   }
   const fishDummy = new THREE.Object3D();
   fishDummy.rotation.order = 'YZX';
+  /* what is drawn of all this. Under water no further than the water lets one see (past its fog's end a fish is the water's own
+     colour), from above it no further and no deeper than shows through the surface; and only what the eye is turned to */
+  const frustum = new THREE.Frustum(), pm = new THREE.Matrix4(), ball = new THREE.Sphere(), eye = new THREE.Vector3();
+  const ABOVE = { far: 75, deep: 16 }, FAR_BODY = 42;
+  let reachOf = 0, seenBelow = Infinity;
+  function look(ctx) {
+    const cam = ctx.camera; if (!cam) { reachOf = 0; return; }
+    pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); frustum.setFromProjectionMatrix(pm); eye.copy(cam.position);
+    reachOf = ctx.under ? ctx.see + 1 : ABOVE.far; seenBelow = ctx.under ? Infinity : ABOVE.deep;
+  }
+  /** is a thing r across at (x, y, z) in sight at all? (no camera given: yes) */
+  function inSight(x, y, z, r) {
+    if (!reachOf) return true;
+    if (-y - r > seenBelow || Math.hypot(x - eye.x, y - eye.y, z - eye.z) - r > reachOf) return false;
+    ball.center.set(x, y, z); ball.radius = r; return frustum.intersectsSphere(ball);
+  }
   function drawSchools(px, pz) {
     if (!fishMesh) return;
     const counts = {};
     for (const k of Object.keys(fishMesh)) counts[k] = 0;
+    for (const k in madeMesh) { madeMesh[k].near.count = madeMesh[k].far.count = 0; }
     for (const s of schools) {
-      const ims = fishMesh[s.kind]; if (!ims) continue;
+      const made = madeMesh[s.kind], ims = made ? null : fishMesh[s.kind]; if (!made && !ims) continue;
       if (Math.hypot(s.x - px, s.z - pz) > REACH + 30) continue;
+      if (!(s.seen = inSight(s.x, s.y, s.z, s.spread + s.len))) continue;
+      const nearD = 9 + s.len * 13;
       for (const m of s.members) {
-        if (counts[s.kind] >= SCHOOL_CAP) break;
+        if (!inSight(m.x, m.y, m.z, s.len * 0.8)) continue;
+        const im = made && (reachOf && Math.hypot(m.x - eye.x, m.y - eye.y, m.z - eye.z) > nearD ? made.far : made.near);
+        if (made ? im.count >= im.instanceMatrix.count : counts[s.kind] >= SCHOOL_CAP) continue;
         fishDummy.position.set(m.x, m.y, m.z);
         fishDummy.rotation.set(m.roll, m.yaw + Math.PI / 2, -m.pitch);
         fishDummy.scale.setScalar(s.len * m.sc);
         fishDummy.updateMatrix();
-        for (const im of ims) im.setMatrixAt(counts[s.kind], fishDummy.matrix);
+        if (made) { im.setMatrixAt(im.count++, fishDummy.matrix); continue; }
+        for (const q of ims) q.setMatrixAt(counts[s.kind], fishDummy.matrix);
         counts[s.kind]++;
       }
     }
-    for (const [k, ims] of Object.entries(fishMesh)) for (const im of ims) { im.count = counts[k]; im.instanceMatrix.needsUpdate = true; }
+    for (const [k, ims] of Object.entries(fishMesh)) for (const im of ims) { im.count = counts[k]; im.visible = im.count > 0; im.instanceMatrix.needsUpdate = true; }
+    for (const k in madeMesh) for (const im of [madeMesh[k].near, madeMesh[k].far]) { im.visible = im.count > 0; if (im.visible) im.instanceMatrix.needsUpdate = true; }
   }
 
-  /* ---------- the pod of dolphins round whoever is out on the safe sea ---------- */
+  /* ---------- the pod of dolphins round whoever is out on the safe sea; one of them keeps by a swimmer's side ----------
+   * A dolphin that is 'held' is another's to move (dolphinRide.js: the one ridden, and those that race along with it). */
   let podT = 0, pod = [], podAng = 0;
   function podStep(dt, ctx, px, pz) {
     const atSea = ctx.atSea && !ctx.inSeaZone && depthAt(px, pz) > 3;
@@ -478,36 +615,72 @@ export function createSeaLife(scene, models, ocean) {
     if (atSea && podT > POD.after && pod.length === 0 && models.has('dolphin')) {
       const a0 = Math.random() * 6.28;
       for (let k = 0; k < POD.n; k++) {
-        const r = 40 + k * 4, x = px + Math.cos(a0) * r, z = pz + Math.sin(a0) * r;
+        const r = 34 + k * 4, a1 = a0 + (k & 1 ? 0.12 : -0.12) * k, x = px + Math.cos(a1) * r, z = pz + Math.sin(a1) * r, w = k < 4 ? POD.ring : POD.wide;
         if (depthAt(x, z) < 2.5) continue;
-        const a = make('dolphin', x, -1.2, z, { ring: POD.ring[0] + Math.random() * (POD.ring[1] - POD.ring[0]), lag: k * (Math.PI * 2 / POD.n), leapT: 4 + Math.random() * 9, bob: Math.random() * 6 });
+        const a = make('dolphin', x, -1.2, z, { yaw: Math.atan2(px - x, pz - z), speed: 5, ring: w[0] + Math.random() * (w[1] - w[0]), lag: k < 4 ? k * (Math.PI * 2 / 4) : (k - 4) * (Math.PI * 2 / (POD.n - 4)) + 0.6, wide: k >= 4, leapT: 3 + Math.random() * 9, bob: Math.random() * 6 });
         if (a) pod.push(a);
       }
     }
     if (!pod.length) return;
     podAng += dt * 0.42;
+    const swims = atSea && (ctx.swimming || ctx.diving);
+    // the one that keeps by you: the nearest of them, and it stays the one
+    let mate = swims ? pod.find((a) => a.mate && a.state !== 'leap') : null;
+    if (swims && !mate) { let bd = 30; for (const a of pod) { if (a.state === 'leap' || a.state === 'held') continue; const d = Math.hypot(a.x - px, a.z - pz); if (d < bd) { bd = d; mate = a; } } }
+    for (const a of pod) a.mate = a === mate;
     for (const a of pod.slice()) {
-      if (a.state === 'leap') continue; // (flying: leapStep)
+      if (a.state === 'leap' || a.state === 'held') continue; // (flying: leapStep; someone else's to move)
       const leaving = !atSea || Math.hypot(a.x - px, a.z - pz) > 160;
-      let tx, ty, tz;
+      let tx, ty, tz, top = leaving ? 5 : 4.2, turn = 2.2;
+      a.awayT = leaving ? (a.awayT || 0) + dt : 0;
       if (leaving) { // off out to sea, and gone
         const ax = a.x - px, az = a.z - pz, d = Math.hypot(ax, az) || 1;
         tx = a.x + ax / d * 10; tz = a.z + az / d * 10; ty = -2;
-        if (d > 120) { pod.splice(pod.indexOf(a), 1); drop(a); continue; }
+        if (depthAt(tx, tz) < 2) { const w = a.yaw + 0.9; tx = a.x + Math.sin(w) * 8; tz = a.z + Math.cos(w) * 8; } // (not up the beach)
+        if (d > 120 || (a.awayT > 30 && d > 40) || (d > 45 && depthAt(a.x, a.z) < 1.4)) { pod.splice(pod.indexOf(a), 1); drop(a); continue; }
+      } else if (a.mate) { // at your side, its back awash, going as you go
+        const f = ctx.face || 0, side = a.side || (a.side = (a.x - px) * Math.cos(f) - (a.z - pz) * Math.sin(f) > 0 ? 1 : -1);
+        const qx = px + Math.cos(f) * side * 1.9 + Math.sin(f) * 0.5, qz = pz - Math.sin(f) * side * 1.9 + Math.cos(f) * 0.5, dq = Math.hypot(qx - a.x, qz - a.z);
+        ty = ctx.diving ? Math.max(ctx.py + 0.5, floorY(qx, qz) + 0.8) : -0.32 + Math.sin(a.t * 1.1 + a.bob) * 0.07;
+        if (dq < 1.1) { tx = a.x + Math.sin(f) * 0.6 + (qx - a.x) * 0.6; tz = a.z + Math.cos(f) * 0.6 + (qz - a.z) * 0.6; top = Math.max(0.25, (ctx.speed || 0) * 1.05); turn = 1.4; } else { tx = qx; tz = qz; top = Math.min(5.5, 1 + dq); turn = 3.2; }
+        if (depthAt(tx, tz) < 1.6) { tx = a.x; tz = a.z; top = 0.2; }
       } else {
-        const an = podAng + a.lag;
+        const an = (a.wide ? -0.7 : 1) * podAng + a.lag;
         tx = px + Math.cos(an) * a.ring; tz = pz + Math.sin(an) * a.ring;
-        ty = ctx.diving ? Math.max(ctx.py + 0.6, floorY(tx, tz) + 1) : -0.9 + Math.sin(a.t * 0.8 + a.bob) * 0.35;
+        ty = ctx.diving ? Math.max(ctx.py + 0.6 + (a.wide ? 1.5 : 0), floorY(tx, tz) + 1) : -0.9 + Math.sin(a.t * 0.8 + a.bob) * 0.35;
         if (depthAt(tx, tz) < 2) { tx = a.x; tz = a.z; }
       }
       a.t += dt;
-      steer(a, tx, ty, tz, dt, leaving ? 5 : 4.2, 2.2);
+      steer(a, tx, ty, tz, dt, top, turn);
       // now and then one leaps clear (only in water deep enough, near the surface)
       a.leapT -= dt;
-      if (!leaving && a.leapT <= 0 && a.y > -2.2 && depthAt(a.x, a.z) > 3) {
-        a.leapT = 6 + Math.random() * 10;
-        a.state = 'leap'; a.vy = 6 + Math.random() * 1.5; a.speed = 5.5;
-        ocean && ocean.spray(a.x, 0.1, a.z, 14, 3.5, 0.6);
+      if (!leaving && !a.mate && a.leapT <= 0 && a.y > -2.2 && depthAt(a.x, a.z) > 3) leap(a, 6 + Math.random() * 1.5, 5.5);
+    }
+  }
+  /** up and out of the water, vy up and speed on */
+  function leap(a, vy, speed) { a.leapT = 6 + Math.random() * 10; a.state = 'leap'; a.vy = vy; a.speed = speed; ocean && ocean.spray(a.x, 0.1, a.z, 14, 3.5, 0.6); }
+
+  /* ---------- the other pods, on rounds of their own: seen from the shore, from a boat ---------- */
+  const rounds = new Map(); // podRound's key → { p, ang, members }
+  let roundT = 0;
+  function roundStep(dt, px, pz, on, fast) {
+    if ((roundT -= dt) <= 0) {
+      roundT = 1; const G = ROUNDS.grid, i0 = Math.floor(px / G), j0 = Math.floor(pz / G), want = new Set();
+      if (on && !fast && models.has('dolphin')) for (let j = j0 - 1; j <= j0 + 1; j++) for (let i = i0 - 1; i <= i0 + 1; i++) {
+        const p = podRound(i, j); if (!p || Math.hypot(p.x - px, p.z - pz) - p.R > ROUNDS.see) continue;
+        want.add(p.key); if (rounds.has(p.key)) continue;
+        const w = { p, ang: ((performance.now() / 1000 * ROUNDS.v / p.R) * p.dir) % (Math.PI * 2), members: [] }; rounds.set(p.key, w);
+        for (let k = 0; k < p.n; k++) { const lag = k * 3.4 / p.R, a = make('dolphin', p.x + Math.cos(w.ang - lag * p.dir) * p.R, -1, p.z + Math.sin(w.ang - lag * p.dir) * p.R, { round: w, lag, off: (Math.random() - 0.5) * 7, leapT: 1 + Math.random() * 8, bob: Math.random() * 6 }); if (a) w.members.push(a); }
+      }
+      for (const [k, w] of rounds) if (!want.has(k) && !(fast && Math.hypot(w.p.x - px, w.p.z - pz) - w.p.R < ROUNDS.see)) { for (const a of w.members) if (a.state !== 'held') drop(a); rounds.delete(k); }
+    }
+    for (const w of rounds.values()) {
+      w.ang += w.p.dir * ROUNDS.v / w.p.R * dt;
+      for (const a of w.members) {
+        if (a.state === 'leap' || a.state === 'held') continue;
+        a.t += dt; const an = w.ang - (a.lag - 5 / w.p.R) * w.p.dir, R = w.p.R + a.off;
+        steer(a, w.p.x + Math.cos(an) * R, -0.55 + Math.sin(a.t * 1.7 + a.bob) * 0.5, w.p.z + Math.sin(an) * R, dt, ROUNDS.v * 1.35, 1.6);
+        if ((a.leapT -= dt) <= 0) { leap(a, 6.2 + Math.random() * 1.6, 5.8); for (const b of w.members) if (b !== a && b.leapT > 0.9 && Math.random() < 0.6) b.leapT = 0.3 + Math.random() * 0.8; } // (one goes, and others after it)
       }
     }
   }
@@ -561,6 +734,7 @@ export function createSeaLife(scene, models, ocean) {
   }
 
   /* ---------- the sharks ---------- */
+  const coming = (a) => a.state === 'stalk' || a.state === 'charge' || a.state === 'back';
   function sharkStep(a, dt, ctx, px, pz) {
     const zn = a.zone || (a.zone = { x: a.home.x, z: a.home.z, r: 40, key: 'here' });
     if (a.ring === undefined) { a.ring = 12; a.ang = 0; }
@@ -569,29 +743,36 @@ export function createSeaLife(scene, models, ocean) {
     const hunting = inWater && !ctx.down && ctx.inSeaZone === zn && near < SHARK.sight;
     a.t += dt;
     if (!hunting && a.state !== 'patrol' && a.state !== 'roam') a.state = 'patrol';
-    if (hunting && (a.state === 'patrol' || a.state === 'roam')) { a.state = 'stalk'; a.t = 0; ctx.onNotice && ctx.onNotice(a); }
+    if (hunting && !coming(a) && (a.state !== 'wait' || a.t > 1)) { // (so many at once and no more: the rest go round further out until there is room)
+      let n = 0; for (const b of list) if (b !== a && !b.dead && b.sp.predator && b.zone === zn && coming(b)) n++;
+      if (n < SHARK.atOnce) { a.state = 'stalk'; a.t = 0; if (!a.noticed) { a.noticed = true; ctx.onNotice && ctx.onNotice(a); } } else { if (a.state !== 'wait') a.wa = Math.atan2(a.z - pz, a.x - px); a.state = 'wait'; a.t = 0; }
+    }
+    if (!hunting) a.noticed = false;
     const py = ctx.py + 0.6;
     if (a.state === 'stalk') { // circling in
-      const an = Math.atan2(a.z - pz, a.x - px) + dt * 0.5, r = Math.max(5, 12 - a.t * 1.2);
+      const an = Math.atan2(a.z - pz, a.x - px) + dt * 0.5, r = Math.max(a.len * 0.5 + 3.5, 12 + a.len * 0.6 - a.t * 1.2);
       steer(a, px + Math.cos(an) * r, py, pz + Math.sin(an) * r, dt, 3.2, 1.6);
       if (a.t > 4 + a.seed % 3) { a.state = 'charge'; a.t = 0; }
+    } else if (a.state === 'wait') {
+      a.wa += dt * 0.13 * (a.way || 1); const r = 19 + a.seed % 7;
+      steer(a, px + Math.cos(a.wa) * r, py - 1.5, pz + Math.sin(a.wa) * r, dt, 2.8, 1);
     } else if (a.state === 'charge') {
       steer(a, px, py, pz, dt, SHARK.charge, 2.6);
-      if (near < SHARK.reach) { ctx.onBite && ctx.onBite(SHARK.bite, a); a.state = 'back'; a.t = 0; a.away = a.yaw + Math.PI * (Math.random() < 0.5 ? 0.8 : -0.8); ocean && a.y > -1.5 && ocean.spray(a.x, 0.1, a.z, 10, 2.5); }
+      if (near < biteReach(a.len)) { ctx.onBite && ctx.onBite(a.sp.bite, a); a.state = 'back'; a.t = 0; a.away = a.yaw + Math.PI * (Math.random() < 0.5 ? 0.8 : -0.8); ocean && a.y > -1.5 && ocean.spray(a.x, 0.1, a.z, 10, 2.5); }
       if (a.t > 6) { a.state = 'stalk'; a.t = 0; }
     } else if (a.state === 'back') {
       const w = a.away === undefined ? a.yaw : a.away; // off again: a hard turn away (swung round, not snapped round)
       steer(a, a.x + Math.sin(w) * 8, a.y - 0.5, a.z + Math.cos(w) * 8, dt, SHARK.back, 3.2);
-      if (a.t > 4) { a.state = 'stalk'; a.t = 0; }
+      if (a.t > 4) { a.state = 'wait'; a.t = 1; a.wa = Math.atan2(a.z - pz, a.x - px); } // (its turn is over: another may come first)
     } else { // patrol the ring
-      a.ang += dt * 0.08;
+      a.ang += dt * 0.08 * (a.way || 1);
       const tx = zn.x + Math.cos(a.ang) * a.ring, tz = zn.z + Math.sin(a.ang) * a.ring, d = depthAt(tx, tz);
-      steer(a, tx, -Math.min(Math.max(1.5, d - 1.5), 4 + Math.sin(a.ang * 3) * 1.5), tz, dt, 2, 0.6);
+      steer(a, tx, -Math.min(Math.max(1.5, d - 1.5), 4 + Math.sin(a.ang * 3) * 2), tz, dt, 2, 0.6);
     }
-    const fl = floorY(a.x, a.z);
-    if (a.y < fl + 0.6) a.y = fl + 0.6;
-    if (a.y > -0.55) a.y = -0.55; // the fin may cut the surface
-    if (a.y > -0.9 && a.speed > 1.5 && Math.random() < dt * 4) ocean && ocean.spray(a.x, 0.05, a.z, 2, 1.2, 0.3);
+    const fl = floorY(a.x, a.z), top = -Math.max(0.5, a.len * 0.14);
+    if (a.y < fl + 0.5 + a.len * 0.12) a.y = fl + 0.5 + a.len * 0.12;
+    if (a.y > top) a.y = top; // the fin may cut the surface
+    if (a.y > top - 0.35 && a.speed > 1.5 && Math.random() < dt * 4) ocean && ocean.spray(a.x, 0.05, a.z, 2, 1.2, 0.3);
   }
 
   /* ---------- everything else ---------- */
@@ -710,6 +891,15 @@ export function createSeaLife(scene, models, ocean) {
     /** how long you have been out on the safe sea (s; the pod comes after POD.after) — settable as a testing aid */
     get podT() { return podT; }, set podT(v) { podT = v; },
     get whale() { return whale; },
+    get rounds() { return rounds; },
+    /** the dolphin at your side, near enough to climb on, or null */
+    mateNear(px, py, pz, reach = 5) { const a = pod.find((q) => q.mate && q.state === 'roam'); return a && Math.hypot(a.x - px, (a.y - py) * 0.5, a.z - pz) < reach ? a : null; },
+    /** take it, and up to n more of its pod, to move them oneself (their x, y, z, yaw, pitch, roll, speed): { mount, others }; then let them go */
+    hold(a, n = 4) { a.state = 'held'; const others = pod.filter((q) => q !== a && q.state === 'roam').sort((p, q) => Math.hypot(p.x - a.x, p.z - a.z) - Math.hypot(q.x - a.x, q.z - a.z)).slice(0, n); for (const q of others) q.state = 'held'; return { mount: a, others }; },
+    release(as) { for (const a of as) if (a.state === 'held') { a.state = 'roam'; a.pitch = a.roll = 0; a.speed = Math.min(a.speed, 6); a.vy = 0; a.side = 0; } },
+    /** a dolphin to stand in for one another player rides (moved like a held one), or null while there is none to show; and let go of again */
+    stand(x, y, z) { return wasNear && models.has('dolphin') ? make('dolphin', x, y, z, { state: 'held', stand: true }) : null; },
+    letGo(a) { if (list.includes(a)) drop(a); },
     /** what a harpoon from origin along dir (unit) strikes first: { a, head, dist, point } or null */
     hitTest(origin, dir, max = 60) {
       ray.set(origin, dir);
@@ -762,14 +952,20 @@ export function createSeaLife(scene, models, ocean) {
       group.visible = on || list.some((a) => a.state === 'ashore' || a.state === 'toShore' || a.state === 'toSea');
       if (!on && !wasNear) return;
       wasNear = on;
-      if (on) models.want();
-      if (!fishMesh && models.ready) makeFish();
+      if (on) { models.want(); makeFish(1.5); }
+      look(ctx); tick++;
+      const fast = !!ctx.fast; // (borne along at ten times a dolphin's pace: nothing new is put in the water, what is left behind goes)
+      if (!fishMesh && models.ready) makeFishMeshes();
       scanT += dt;
-      if (scanT > 0.5 && models.ready) { scanT = 0; if (on) scan(px, pz); else for (const a of list.slice()) if (a.state !== 'ashore' && a.state !== 'toShore' && a.state !== 'toSea' && !(a.dead && !a.butchered)) drop(a); }
+      if (scanT > 0.5 && models.ready) { scanT = 0; if (on && !fast) scan(px, pz); else if (on) leaveBehind(px, pz); else for (const a of list.slice()) if (a.state !== 'ashore' && a.state !== 'toShore' && a.state !== 'toSea' && !(a.dead && !a.butchered)) drop(a); }
       fishU.uSwimT.value += dt * 1.6;
-      { const ey = ctx.swimming || ctx.diving || ctx.atSea ? ctx.py + 0.8 : 1e4; for (const s of schools) schoolStep(s, dt, px, ey, pz); } // (a boat scatters them too)
+      for (const k in madeMesh) madeMesh[k].U.uSwimT.value += dt * WAY[k].beat;
+      { const ey = ctx.swimming || ctx.diving || ctx.atSea ? ctx.py + 0.8 : 1e4; for (let i = 0; i < schools.length; i++) { // (a boat scatters them too)
+          const s = schools[i]; if (reachOf && s.seen === false && Math.hypot(s.x - px, s.z - pz) > 14) { s.owed = (s.owed || 0) + dt; if ((tick + i) % 4) continue; schoolStep(s, Math.min(0.1, s.owed), px, ey, pz); s.owed = 0; continue; } // (out of sight: a step now and then does)
+          s.owed = 0; schoolStep(s, dt, px, ey, pz);
+        } }
       drawSchools(px, pz);
-      podStep(dt, ctx, px, pz);
+      podStep(dt, ctx, px, pz); roundStep(dt, px, pz, on, fast);
       whaleStep(dt, px, pz);
       let nj = 0;
       for (const a of list) {
@@ -780,7 +976,8 @@ export function createSeaLife(scene, models, ocean) {
           if (a.y < -0.7) a.y = Math.min(-0.7, a.y + dt * 0.35);
         } else if (a.jelly) jellyStep(a, dt, ctx, px, pz, now);
         else if (a.state === 'leap') leapStep(a, dt);
-        else if (a.kind === 'shark') sharkStep(a, dt, ctx, px, pz);
+        else if (a.state === 'held') { /* where its rider (or the race) has put it */ }
+        else if (a.sp.predator) sharkStep(a, dt, ctx, px, pz);
         else if (a.kind !== 'dolphin' && a !== whale) roamStep(a, dt, ctx, px, pz);
         if (a.jelly) {
           if (nj < 80) {
@@ -790,6 +987,11 @@ export function createSeaLife(scene, models, ocean) {
           continue;
         }
         place(a, now, dt);
+        if (reachOf) { // what cannot be made out from here is not drawn, and a dolphin a way off is the lighter one
+          const d = Math.hypot(a.x - eye.x, a.y - eye.y, a.z - eye.z), up = a.y > -1.2;
+          a.holder.visible = d - a.len < (up && !ctx.under ? 40 + a.len * 90 : reachOf) && (up || -a.y - a.len * 0.5 < seenBelow);
+          if (a.lite && a.holder.visible) { const far = d > FAR_BODY; if (a.lite.visible !== far) for (const m of a.holder.children) m.visible = (m === a.lite) === far; }
+        }
         if (a.mark) {
           const d = Math.hypot(a.x - px, a.z - pz);
           const show = !a.dead && (a.sp.predator ? d < MARK_M && (ctx.swimming || ctx.diving || ctx.atSea) : ctx.harpoon && d < 26 && (ctx.swimming || ctx.diving));
