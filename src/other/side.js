@@ -28,6 +28,7 @@ import { trace } from './trace.js';
 import { AIR } from '../airlight.js';
 import { lensOf, LENSES, LENS_R } from '../lens.js';
 import { sfx } from '../sfx.js';
+import { noiseSource } from '../noiseLoop.js';
 
 export const LIGHT_G = 0.66, BOUNCE = 0.4; // one weighs less there: how much; and the share of a fall's speed the ground gives back, once
 export const FLEET = 2, LEAP = 5; // (how much quicker on one's feet, how much higher one jumps)
@@ -170,8 +171,8 @@ export function createOtherSide(d) {
     const go = () => sfx.make((ctx, out) => {
       const g = ctx.createGain(), t = ctx.currentTime, all = []; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.085, t + 6); g.connect(out);
       for (const [f, a, l] of [[55, 1, 0.07], [82.6, 0.5, 0.05], [110.4, 0.34, 0.11], [164.4, 0.13, 0.083]]) { const o = ctx.createOscillator(), q = ctx.createGain(), m = ctx.createOscillator(), mg = ctx.createGain(); o.type = 'sine'; o.frequency.value = f; q.gain.value = a; m.frequency.value = l; mg.gain.value = a * 0.55; m.connect(mg).connect(q.gain); o.connect(q).connect(g); o.start(t); m.start(t); all.push(o, m); }
-      const n = ctx.createBufferSource(), b = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate), e = b.getChannelData(0); let low = 0; for (let i = 0; i < e.length; i++) { low += (Math.random() * 2 - 1 - low) * 0.06; e[i] = low * Math.min(1, i / 4000, (e.length - i) / 4000); }
-      const f = ctx.createBiquadFilter(), q = ctx.createGain(), m = ctx.createOscillator(), mg = ctx.createGain(); f.type = 'bandpass'; f.frequency.value = 420; f.Q.value = 0.7; q.gain.value = 1.6; m.frequency.value = 0.06; mg.gain.value = 190; m.connect(mg).connect(f.frequency); n.buffer = b; n.loop = true; n.connect(f).connect(q).connect(g); n.start(t); m.start(t); all.push(n, m);
+      const n = noiseSource(ctx, 6, 0.94);
+      const f = ctx.createBiquadFilter(), q = ctx.createGain(), m = ctx.createOscillator(), mg = ctx.createGain(); f.type = 'bandpass'; f.frequency.value = 420; f.Q.value = 0.7; q.gain.value = 0.27; m.frequency.value = 0.06; mg.gain.value = 190; m.connect(mg).connect(f.frequency); n.connect(f).connect(q).connect(g); n.start(t); m.start(t); all.push(n, m);
       stop = () => { const u = ctx.currentTime; g.gain.cancelScheduledValues(u); g.gain.setTargetAtTime(0, u, 0.6); setTimeout(() => { for (const o of all) try { o.stop(); } catch { /* already */ } g.disconnect(); }, 4000); };
     });
     let timer = 0; const tryIt = () => { if (!go()) timer = setTimeout(tryIt, 1500); }; tryIt();
@@ -185,10 +186,10 @@ export function createOtherSide(d) {
     if (held) { inp.x = inp.y = inp.mag = 0; inp.run = false; }
     if (inp.mag > 0.15 && d.emotes.current) d.emotes.stop();
     const pose = d.emotes.update(dt), prefs = d.camPrefs();
-    if (inp.mag > 0.12 && !prefs.steer) { if (moveRef === null) moveRef = cam.yaw; } else moveRef = null;
+    if (inp.mag > 0.12 && !prefs.steer && !ufo.riding) { if (moveRef === null) moveRef = cam.yaw; } else moveRef = null; // (the UFO goes where one looks, always)
     const yaw = moveRef === null ? cam.yaw : moveRef, fx_ = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
     let mx = fx_ * -inp.y + rx * inp.x, mz = fz * -inp.y + rz * inp.x; const ml = Math.hypot(mx, mz); let wx = 0, wz = 0;
-    if (ml > 0.01 && inp.mag > 0.08) { mx /= ml; mz /= ml; wx = mx * inp.mag; wz = mz * inp.mag; let q = Math.atan2(mx, mz) - P.face; q = Math.atan2(Math.sin(q), Math.cos(q)); P.face += q * Math.min(1, dt * 12); }
+    if (ml > 0.01 && inp.mag > 0.08) { mx /= ml; mz /= ml; wx = mx * inp.mag; wz = mz * inp.mag; if (!ufo.flying) { let q = Math.atan2(mx, mz) - P.face; q = Math.atan2(Math.sin(q), Math.cos(q)); P.face += q * Math.min(1, dt * 12); } }
     d.stride(); // (your own pace and jump, as at home: level, buffs; and what this place makes of them)
     P.pace *= FLEET; P.jumpH *= LEAP; d.dive.update(dt, inp, cam.pitch, held);
     let ph = { impact: 0, splash: 0 }, how = null; const was = P.swim;
@@ -217,11 +218,11 @@ export function createOtherSide(d) {
     const hs = Math.hypot(P.vx, P.vz);
     hero.animate(dt, P, ufo.riding ? 0 : hs, passage.on ? passage.pose : how || pose);
 
-    if (prefs.follow && !held && !thrown.on && inp.mag > 0.12 && hs > 0.6 && d.lookIdle()) { const q = Math.atan2(Math.sin(P.face + Math.PI - cam.yaw), Math.cos(P.face + Math.PI - cam.yaw)); if (Math.abs(q) < 2.4) cam.yaw += Math.sign(q) * Math.min(Math.abs(q), 1.5 * Math.min(1, hs / 3) * Math.min(1, Math.abs(q) / 0.6) * dt); }
+    if (prefs.follow && !held && !thrown.on && inp.mag > 0.12 && hs > 0.6 && d.lookIdle()) { const q = Math.atan2(Math.sin(P.face + Math.PI - cam.yaw), Math.cos(P.face + Math.PI - cam.yaw)); if (Math.abs(q) < 2.4) cam.yaw += Math.sign(q) * Math.min(Math.abs(q), (ufo.riding ? 2.6 : 1.5) * Math.min(1, hs / 3) * Math.min(1, Math.abs(q) / 0.6) * dt); }
     if (!passage.aim((x, z) => Math.max(0, land(x, z, {}).h), dt) && !thrown.aim(dt)) view(dt);
 
     const fl = passage.flash(), k = fl.k; wake += ((k > 0.02 ? 1 : 0) - wake) * Math.min(1, dt * 3);
-    w.update(dt, now, P.x, P.y, P.z, camera, k, wake, thrown.fast);
+    w.update(dt, now, P.x, P.y, P.z, camera, k, wake, thrown.fast, ufo.rush);
     dim += (within(camera.position.x, camera.position.y, camera.position.z) - dim) * Math.min(1, dt * 2.5);
     if (taking) opening(dt);
     { const s = under.update(dt, now, camera, w.light, Math.max(2, camera.position.distanceTo(lookAt.set(P.x, P.y + 1, P.z)))) > 0; if (s) AIR.uAirHalo.value.w = 0; w.submerged(s); }

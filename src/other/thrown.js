@@ -5,6 +5,7 @@ import { createFling, pickSpot, SPIN, FLY } from './fling.js';
 import { createLanding } from './gate.js';
 import { TUCK } from './passage.js';
 import { sstep, mix } from '../noise.js';
+import { noiseSource } from '../noiseLoop.js';
 
 /** d: { P, camera, cam, hero, world (stand.js), ground (ground.js), whirls, sfx, buzz, fx, begin(), end(q) } */
 export function createThrown(d) {
@@ -16,11 +17,11 @@ export function createThrown(d) {
   function rush() {
     let stop = null;
     sfx.make((ctx, out) => {
-      const T = ctx.currentTime, n = ctx.createBufferSource(), b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), e = b.getChannelData(0); for (let i = 0; i < e.length; i++) e[i] = (Math.random() * 2 - 1) * Math.min(1, i / 3000, (e.length - i) / 3000);
+      const T = ctx.currentTime, n = noiseSource(ctx, 4);
       const q = ctx.createBiquadFilter(), g = ctx.createGain(), l = ctx.createOscillator(), lg = ctx.createGain(); q.type = 'bandpass'; q.Q.value = 1.1; q.frequency.setValueAtTime(180, T); q.frequency.exponentialRampToValueAtTime(1500, T + SPIN); q.frequency.exponentialRampToValueAtTime(420, T + SPIN + FLY);
       g.gain.setValueAtTime(0, T); g.gain.linearRampToValueAtTime(0.5, T + SPIN * 0.9); g.gain.linearRampToValueAtTime(0.75, T + SPIN + 0.3); g.gain.linearRampToValueAtTime(0.16, T + SPIN + FLY); g.gain.linearRampToValueAtTime(0, T + SPIN + FLY + 2);
       l.frequency.setValueAtTime(0.6, T); l.frequency.linearRampToValueAtTime(3, T + SPIN); lg.gain.value = 0.22; l.connect(lg).connect(g.gain); // (round and round)
-      n.buffer = b; n.loop = true; n.connect(q).connect(g).connect(out); n.start(T); l.start(T); lg.gain.setValueAtTime(0.22, T + SPIN); lg.gain.linearRampToValueAtTime(0, T + SPIN + 0.6); n.stop(T + SPIN + FLY + 2.2); l.stop(T + SPIN + FLY + 2.2); stop = () => { try { n.stop(); l.stop(); } catch { /* already */ } };
+      n.connect(q).connect(g).connect(out); n.start(T); l.start(T); lg.gain.setValueAtTime(0.22, T + SPIN); lg.gain.linearRampToValueAtTime(0, T + SPIN + 0.6); n.stop(T + SPIN + FLY + 2.2); l.stop(T + SPIN + FLY + 2.2); stop = () => { try { n.stop(); l.stop(); } catch { /* already */ } };
     });
     return () => stop && stop();
   }
