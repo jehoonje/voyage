@@ -331,7 +331,7 @@ export function createBots({ scene, camera, world, fx, props, count = 5 }) {
         // simply gone; in plain sight they head straight out of it
         if (!b.away && !b.ride && (b.wildT = (b.wildT || 0) - dt) <= 0) {
           b.wildT = 0.5;
-          const zn = zoneAt(b.P.x, b.P.z);
+          const zq = zoneAt(b.P.x, b.P.z), zn = zq && !zq.ring ? zq : null; // (the burning ring has no edge near by to walk to)
           if (zn) {
             camera.getWorldDirection(tmpV);
             const dx = b.P.x - camera.position.x, dz = b.P.z - camera.position.z, d = Math.hypot(dx, dz) || 1;

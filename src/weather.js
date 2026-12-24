@@ -144,7 +144,7 @@ export function createWeather(scene, { force = null } = {}) {
       cloudyK += ((state === 'cloudy' ? 1 : 0) - cloudyK) * k; // (a grey day's few flakes in the cold come and go with it)
 
       // what falls: snow where it's cold, sand where it's dry, rain elsewhere
-      const cold = bio.cold, dry = bio.desert * (1 - cold);
+      const burn = bio.fire || 0, cold = bio.cold * (1 - burn), dry = bio.desert * (1 - cold); // (burn: in the burning ring nothing falls but its own ash, volcanoView.js)
       const fall = cur.rain;
       out.cover = cur.cover * (1 - dry * 0.55);
       out.storm = cur.storm * (1 - dry * 0.6);
@@ -155,6 +155,7 @@ export function createWeather(scene, { force = null } = {}) {
       // a high shoulder blows a little snow even under a fair sky: the air up here is below freezing
       out.snow += Math.max(0, Math.min(1, (alt - 46) / 16)) * 0.22 * (1 - out.rain * 0.6) * (1 - dry);
       out.fog = cur.fog * (1 - dry * 0.7);
+      if (burn > 0.001) { const k = 1 - burn; out.cover += (0.7 - out.cover) * burn; out.storm *= k; out.rain *= k; out.snow *= k; out.dust *= k; out.fog *= k; }
       out.wet += ((out.rain > 0.2 ? 1 : 0) - out.wet) * dt * (out.rain > 0.2 ? 0.05 : 0.008);
       out.snowCover += ((out.snow > 0.2 ? 1 : 0) - out.snowCover) * dt * (out.snow > 0.2 ? 0.02 : 0.006);
       out.name = state;

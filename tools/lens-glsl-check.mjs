@@ -12,6 +12,7 @@ const { LIGHTNING_SHADERS } = await import('../src/lightning.js');
 const { DEVIL_SHADERS } = await import('../src/dustDevilsView.js');
 const { TORNADO_SHADERS } = await import('../src/tornadoView.js');
 const { SANDWIND_SHADERS } = await import('../src/sandWindView.js');
+const { VOLCANO_SHADERS } = await import('../src/volcanoView.js');
 const { PRECIP_SHADERS } = await import('../src/weather.js');
 const OTHER = {}; // (the other side of a lens: other/)
 for (const [f, k] of [['sky', 'OTHER_SKY_SHADERS'], ['ground', 'OTHER_GROUND_SHADERS'], ['whirls', 'WHIRL_SHADERS'], ['silver', 'SILVER_SHADERS'], ['spray', 'SPRAY_SHADERS'], ['mushrooms', 'MUSHROOM_SHADERS'], ['driftView', 'DRIFT_SHADERS'], ['wildView', 'WILD_SHADERS']]) for (const [n, s] of Object.entries((await import(`../src/other/${f}.js`))[k])) OTHER['other-' + n] = s;
@@ -41,6 +42,8 @@ let bad = 0;
 const { createTerrainMaterial } = await import('../src/terrainMaterial.js');
 const tsh = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader };
 createTerrainMaterial().onBeforeCompile(tsh);
+const tfire = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader };
+createTerrainMaterial({ fire: true }).onBeforeCompile(tfire); // (the burning ring's: volcanoGround.js)
 const DEFS = `#define average three_average
 #define USE_COLOR
 #define NUM_DIR_LIGHTS 2
@@ -104,7 +107,7 @@ const SMV = 'uniform mat4 modelMatrix, modelViewMatrix, projectionMatrix, viewMa
 const FAR = { farland: [DEFS + '#include <common>\n#include <fog_pars_vertex>\n' + FAR_SHADERS.vert().replace('uniform mat4 modelMatrix', '//'), DEFS + '#include <common>\n' + FAR_SHADERS.frag()] };
 const { OASIS_SHADERS } = await import('../src/oasisView.js');
 FAR.oasis = [DEFS + '#include <common>\n' + OASIS_SHADERS.vert(), DEFS + '#include <common>\n' + OASIS_SHADERS.frag()];
-const TERRAIN = { terrain: [DEFS + 'in vec3 color;\n' + tsh.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tsh.fragmentShader] };
+const TERRAIN = { terrain: [DEFS + 'in vec3 color;\n' + tsh.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tsh.fragmentShader], 'terrain-fire': [DEFS + 'in vec3 color;\n' + tfire.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tfire.fragmentShader] };
 // what swims in the sea (seaLife.js): each way of swimming, one by one and in schools, with the dolphins' wet back and pale belly
 const { swimMaterial } = await import('../src/seaLife.js'), SWIM = {};
 for (const [style, inst, look] of [['lateral', false, {}], ['lateral', true, { shine: true }], ['vertical', false, { lift: 1.35, twoTone: true, shine: true }], ['scull', false, {}], ['wing', false, {}], ['paddle', false, {}], ['jet', false, {}], ['eel', false, {}], ['walk', false, {}], ['upright', false, {}]]) {
@@ -112,7 +115,7 @@ for (const [style, inst, look] of [['lateral', false, {}], ['lateral', true, { s
   const D = DEFS + Object.entries(m.defines || {}).map(([k, x]) => `#define ${k} ${x}\n`).join('') + '#define USE_MAP\n#define MAP_UV uv\n' + (inst ? '#define USE_INSTANCING\nin mat4 instanceMatrix;\n' : '');
   SWIM['swim-' + style + (inst ? '-school' : '')] = [D + 'in vec3 color;\n' + sh.vertexShader, D.replace('in mat4 instanceMatrix;\n', '') + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + sh.fragmentShader];
 }
-for (const [name, [v, f]] of Object.entries({ ...SWIM, ...WATER, ...FAR, ...TERRAIN, ...STONES, ...DRESSED, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...TORNADO_SHADERS, ...SANDWIND_SHADERS, ...PRECIP_SHADERS, ...OTHER, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
+for (const [name, [v, f]] of Object.entries({ ...SWIM, ...WATER, ...FAR, ...TERRAIN, ...STONES, ...DRESSED, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...VOLCANO_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...TORNADO_SHADERS, ...SANDWIND_SHADERS, ...PRECIP_SHADERS, ...OTHER, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
   for (const [kind, src, pre] of [['vert', v, VP], ['frag', f, FP]]) {
     const file = `${DIR}/${name}.${kind}`;
     const body = kind === 'frag' ? incF(src) : inc(src);

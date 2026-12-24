@@ -15,7 +15,7 @@
 //   · it steps back where the real ground stands, square by square (so where that is still being made, coming over a
 //     ridge at speed, there is land and not a hole), and the coarse sheet where the finer one is
 import * as THREE from 'three';
-import { sample, biome, groundColor } from './world.js';
+import { sample, biome, groundColor, LAVA_LOOK } from './world.js';
 import { hash2 } from './noise.js';
 import { fallsFrame, fallsWorld, rimEdge, cliffW } from './wonders.js';
 import { AIR_GLSL, AIR, CLOUD_FIELD } from './airlight.js';
@@ -74,11 +74,14 @@ void main(){
   // reads as snowy and not as a bare one
   float snowK = smoothstep(.8, .86, min(vL.r, min(vL.g, vL.b))) * (1. - sea) * (1. - wood);
   g = mix(g, vL.rgb * (.95 + .07 * m), snowK);
+  float fire = smoothstep(.1, .17, vL.a) * (1. - smoothstep(.24, .3, vL.a));
   // where it is steep, bare rock in its beds (the near ground does the same: terrainMaterial.js)
   float rock = smoothstep(.92, .74, n.y) * (1. - sea) * (1. - smoothstep(.72, .86, min(g.r, min(g.g, g.b)))) * (1. - snowK * smoothstep(.42, .55, n.y)); // (not under snow, but for the sheerest faces)
+  rock *= 1. - fire * .9;
   g = mix(g, mix(vec3(.45, .43, .39), g, .35) * (.8 + .25 * m + .18 * sin(vW.y * .9 + a * 4.) * fine), rock);
   float nl = max(dot(n, uLDir), 0.);
   col = g * (uAmb * 1.25 + uSunC * nl * 1.35 * vSh);
+  if (fire > .01) { float hot = smoothstep(.5, 1.5, vL.r) * fire; col = mix(col, mix(vec3(.5, .05, .005), vec3(1.12, .4, .05), smoothstep(.25, 1., hot)) * (.75 + .5 * a), smoothstep(0., .45, hot)); }
   col += g * uAmb * .55 * snowK; // (snow in shade is lit by the whole sky: blue-white, never grey)
   if (sea > .01) {
     // the open water: the sky low down thrown back, and the sun's road over it
@@ -124,7 +127,7 @@ export function* tileOf(sheet, ti, tj) {
   for (let j = 0; j < N; j++) {
     for (let i = 0; i < N; i++) {
       const x = x0 + (i - 1) * step, z = z0 + (j - 1) * step, s = sample(x, z), b = biome(s), wd = s.bed > 0.3 ? null : s.bloom > 0.5 ? (groveAt(x, z) > 0.35 ? CHERRY : null) : WOOD[b]; // (no tree stands on a sky lens' dry bed: lens.js)
-      const sea = s.h < 0.1 && !s.salt;
+      const sea = s.h < 0.1 && !s.salt && !(s.fire > 0.5); // (the burning ring's red pools: a stain on its floor)
       let y = sea ? -0.4 : s.h - sink, up = sea ? 0 : SAG;
       const foot = behindCliff(x, z, step * 1.5);
       if (foot < s.h - 3) { y = Math.min(y, Math.max(-1.5, foot)); up = 0; } else if (wd && !sea) { const t = wd[0] * (0.75 + 0.5 * hash2(x, z)); y += t; up += t; }
@@ -133,9 +136,9 @@ export function* tileOf(sheet, ti, tj) {
         const k = ((j - 1) * W + i - 1) * 4; lift[k / 4] = up;
         if (sea) land[k + 3] = 1; // (its colour: the shore's, below)
         else {
-          groundColor(s, x, z, c);
+          LAVA_LOOK.wide = step * 0.55; LAVA_LOOK.rivers = true; groundColor(s, x, z, c); LAVA_LOOK.wide = 0; LAVA_LOOK.rivers = false; // (a stream of lava narrower than a step of the sheet still shows: as a glow)
           for (let q = 0; q < 3; q++) land[k + q] = wd ? c[q] * 0.25 + wd[q + 1] * 0.8 : c[q] * 0.92;
-          land[k + 3] = wd ? 0.5 : 0;
+          land[k + 3] = s.fire > 0.5 ? 0.2 : wd ? 0.5 : 0; // (.2: the burning ring, volcano.js: dark rock, and what is over 1 in it glows)
         }
       }
     }

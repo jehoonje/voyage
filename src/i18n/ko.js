@@ -1192,4 +1192,8 @@ export default {
   'The Great Dunes': '높은 사구', 'Crest of the Tall Sand': '키 큰 모래 마루', 'Towers the Wind Built': '바람이 쌓은 탑',
   'Mushroom grove': '거대 버섯 숲', 'Crystal field': '수정 군락', 'The Lantern Wood': '등불 버섯 숲', 'Under the Great Caps': '큰 갓 아래', 'Grove of the Slow Glow': '느린 빛의 버섯 숲',
   'Garden of Standing Glass': '선 채로 굳은 유리 정원', 'The Singing Shards': '노래하는 수정밭', 'Field of Violet Points': '보랏빛 수정 들판',
+  // the burning ring (volcano.js)
+  'Volcanic land': '활화산 지대', 'The Burning Ring': '불타는 고리', 'Danger zone': '위험지역', 'Lava': '용암', 'Ash walker: +2 bag slots': '잿길을 걷는 자: 가방 +2칸',
+  'Keep off the lava: it burns, and you will be thrown out of here': '용암에 닿으면 체력이 닳고, 다 떨어지면 지역 밖으로 쫓겨나요',
+  'It burns: get off the lava': '뜨거워요! 용암에서 벗어나세요', 'The lava was too much': '용암을 버티지 못했어요', 'You came to outside the burning ring': '활화산 지대 밖에서 정신을 차렸어요',
 };

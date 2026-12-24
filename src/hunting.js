@@ -17,6 +17,7 @@
 import * as THREE from 'three';
 import { sample, biome, WATER_LEVEL } from './world.js';
 import { zoneAt, HUNT_LVL } from './zones.js';
+import { LAVA_HURT, LAVA_IN, wayOut } from './volcano.js';
 import { nearestCamp } from './hubs.js';
 import { SEA_SPECIES } from './seaLife.js';
 import { t as tt } from './i18n.js';
@@ -193,7 +194,7 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
   function hurt(dmg, a) {
     if (down || tour.active) return;
     lastHurt = performance.now() / 1000;
-    shake = Math.min(1, shake + dmg / 30);
+    shake = Math.min(1, shake + dmg / 30); hurtEl.classList.remove('fire');
     biteSound(a && (a.kind === 'bear' || a.kind === 'croc'));
     hurtEl.classList.remove('on'); void hurtEl.offsetWidth; hurtEl.classList.add('on');
     if (navigator.vibrate) navigator.vibrate(a && a.kind === 'bear' ? [80, 40, 120] : 60);
@@ -202,7 +203,41 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
     if (scoped && dmg >= 20) leaveScope(); // a bear's blow knocks the rifle down
     setHp(hp - dmg, a ? a.sp.name : '');
   }
+  /* ---------- the burning ring (volcano.js): lava ---------- */
+  let burnT = 0, burnSaid = -99;
+  /** in the lava, however one came to be there (on foot, on wheels, over it on a hovercraft): it burns as long as one stays */
+  function lava(dt, now) {
+    if (down || tour.active) return;
+    const s = sample(P.x, P.z);
+    if (!(s.lava > LAVA_IN) || P.y - s.h > 0.75) { burnT = Math.min(burnT, 0); return; }
+    lastHurt = now;
+    if ((burnT -= dt) <= 0) {
+      burnT = 0.42; hiss(); shake = Math.min(1, shake + 0.25); if (navigator.vibrate) navigator.vibrate(50);
+      hurtEl.classList.add('fire'); hurtEl.classList.remove('on'); void hurtEl.offsetWidth; hurtEl.classList.add('on');
+      if (fx) { fx.smoke(P.x, P.y + 0.15, P.z, 3, 0x3a2a26); if (fx.sparkle) fx.sparkle(P.x, P.y + 0.4, P.z, 5, 0xff8a3a); }
+      if (now - burnSaid > 14) { burnSaid = now; progress.toast('Lava', tt('It burns: get off the lava'), ''); }
+    }
+    setHp(hp - LAVA_HURT * dt, 'lava');
+  }
+  function hiss() { // flesh and leather on a hot stove: a short hiss
+    const c = audio(); if (!c) return; if (c.state === 'suspended') c.resume();
+    const t = c.currentTime, src = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain(); src.buffer = noise(0.5); bp.type = 'highpass'; bp.frequency.value = 2600;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + 0.03); g.gain.exponentialRampToValueAtTime(0.001, t + 0.42); src.connect(bp); bp.connect(g); g.connect(c.destination); src.start(t);
+  }
+  /** out of the ring altogether, at its nearer edge: nothing is lost by it but the way one had come */
+  function castOut() {
+    down = true; if (scoped) leaveScope();
+    const dry = (x, z) => { const s = sample(x, z); return s.h > 1.2 && s.h < 40 && !s.riv && Math.hypot(sample(x + 3, z).h - s.h, sample(x, z + 3).h - s.h) < 1.6; };
+    const spot = wayOut(P.x, P.z, dry), fade = $('fade'); fade.style.transition = 'opacity 1s'; fade.style.opacity = '1';
+    setTimeout(() => {
+      onRespawn && onRespawn(spot); hp = MAX_HP * 0.6; lastHurt = -1e9; hud();
+      setTimeout(() => { fade.style.opacity = '0'; down = false; setTimeout(() => { fade.style.transition = ''; }, 1300); }, 500);
+      progress.toast('Knocked out', tt('The lava was too much'), tt('You came to outside the burning ring'));
+    }, 1200);
+  }
+
   function knockOut(why) {
+    if (why === 'lava') { castOut(); return; }
     down = true;
     if (scoped) leaveScope();
     const lost = [];
@@ -317,7 +352,7 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
   function canAim() {
     if (!has() || !lvlOk() || down || P.riding || tour.active) return false;
     if (atSea()) return true; // the harpoon: anywhere in the sea
-    return !!zone && !P.swim && P.grounded !== false;
+    return !!zone && !zone.ring && !P.swim && P.grounded !== false;
   }
 
   /* ---------- dressing what you shot ---------- */
@@ -380,7 +415,7 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
     /** the yaw the third-person camera should take when the scope comes down */
     get camYaw() { return yaw - Math.PI; },
     /** what the gate says about (x, z) for a ride: '' or 'zone' */
-    gate(x, z) { return !lvlOk() && !tour.active && zoneAt(x, z) ? 'zone' : ''; },
+    gate(x, z) { const zn = lvlOk() || tour.active ? null : zoneAt(x, z); return zn && !zn.ring ? 'zone' : ''; },
     update(dt) {
       const now = performance.now() / 1000;
       // from Lv.6 every explorer carries a hunting rifle (no need to make one)
@@ -392,18 +427,19 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
       }
       // where you are
       const zn = zoneAt(P.x, P.z);
-      if (!lvlOk() && zn && !tour.active && !P.riding) { // below Lv.6 the edge turns you back
+      if (!lvlOk() && zn && !zn.ring && !tour.active && !P.riding) { // below Lv.6 the edge turns you back
         const dx = P.x - zn.x, dz = P.z - zn.z, d = Math.hypot(dx, dz) || 1;
         P.x = zn.x + dx / d * (zn.r + 0.4); P.z = zn.z + dz / d * (zn.r + 0.4);
         const vn = (P.vx * dx + P.vz * dz) / d; if (vn < 0) { P.vx -= vn * dx / d; P.vz -= vn * dz / d; }
         if (now - gateSaid > 5) { gateSaid = now; progress.toast('Hunting ground', tt('Too dangerous for you yet'), tt('Hunting grounds open at Lv.{n} · you are Lv.{m}', { n: HUNT_LVL, m: progress.state.lvl })); }
       }
-      const inside = lvlOk() && zn && !tour.active ? zn : null;
+      const inside = (lvlOk() || (zn && zn.ring)) && zn && !tour.active ? zn : null; // (the burning ring turns no one back: it only burns)
       if (inside !== zone) {
         zone = inside;
         if (zone && zoneSaid !== zone.key) {
           zoneSaid = zone.key;
-          if (zone.kind === 'sea') progress.toast('Hunting ground', tt(zone.name), tt('Sharks hunt these waters · get out of the water, or raise the harpoon gun with Aim'));
+          if (zone.ring) progress.toast('Danger zone', tt(zone.name), tt('Keep off the lava: it burns, and you will be thrown out of here'));
+          else if (zone.kind === 'sea') progress.toast('Hunting ground', tt(zone.name), tt('Sharks hunt these waters · get out of the water, or raise the harpoon gun with Aim'));
           else progress.toast('Hunting ground', tt(zone.name), has() ? tt('Wolves and bears hunt here too · raise the scope with Aim') : tt('Wolves and bears hunt here · a rifle would help'));
         }
         if (!zone) zoneSaid = null;
@@ -411,10 +447,11 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
       }
       if (scoped && (seaGun ? !atSea() : !zone)) leaveScope(); // out of the ground (or out of the sea) the scope comes down
       // in hand only in a hunting ground (the rifle), or in the sea (the harpoon gun)
-      if (hero && hero.holdRight) { const gun = atSea() ? harpoon : zone ? rifle : null; hero.holdRight(has() && lvlOk() && gun && !scoped && !down ? gun : null); }
+      if (hero && hero.holdRight) { const gun = atSea() ? harpoon : zone && !zone.ring ? rifle : null; hero.holdRight(has() && lvlOk() && gun && !scoped && !down ? gun : null); }
       flightStep(dt);
-      // healing, once left alone and out of their ground
-      if (!down && hp < MAX_HP && !zone && now - lastHurt > REGEN_WAIT) setHp(hp + REGEN * dt);
+      if (zone && zone.ring) lava(dt, now);
+      // healing, once left alone and out of their ground (in the burning ring too, off the lava)
+      if (!down && hp < MAX_HP && (!zone || zone.ring) && now - lastHurt > REGEN_WAIT) setHp(hp + REGEN * dt);
       shake = Math.max(0, shake - dt * 0.6);
       if (!scoped) return;
       // the scope

@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { windTime } from './wind.js';
 import { ATMOS } from './atmos.js';
 import { SURF_GLSL, SURF_T, DRY_S, UP, SURF_FAR, SURF_HOLD } from './surf.js';
+import { FIRE_HEAD, FIRE_FRAG } from './volcanoGround.js';
 
 const FRAG_HEAD = /* glsl */ `
 varying float vS; varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;
@@ -325,7 +326,8 @@ export function cliffTextures() {
   return (CLIFF = { map: get('cliff.jpg', true), nrm: get('cliff_n.jpg', false) });
 }
 
-export function createTerrainMaterial() {
+/** fire: the one the squares reaching into the burning ring wear (volcanoGround.js) */
+export function createTerrainMaterial({ fire = false } = {}) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const cliff = cliffTextures();
   mat.onBeforeCompile = (sh) => {
@@ -370,6 +372,16 @@ if (tWet > .02 || tPud > .01) {
   vec3 skyR = mix(uSkyHor, uSkyTop, pow(smoothstep(-.02, .65, Rf.y), .75)) + uSunCol * pow(max(dot(Rf, uSunDir), 0.), 600.) * 4.;
   totalEmissiveRadiance += skyR * Fr * (tPud * .95 + tWet * (1. - tPud) * .35);
 }`);
+    if (fire) { // (its own ground laid over all that; what lies under it isn't worked out where nothing of it would show)
+      const put = (k, a, b) => { if (!sh[k].includes(a)) throw new Error('fire ground: ' + a.slice(0, 40)); sh[k] = sh[k].replace(a, b); };
+      put('vertexShader', '#include <common>', '#include <common>\nattribute vec4 aV; varying vec4 vV;');
+      put('vertexShader', '#include <project_vertex>', '#include <project_vertex>\nvV = aV;');
+      put('fragmentShader', TRIPLANAR_GLSL, TRIPLANAR_GLSL + FIRE_HEAD);
+      put('fragmentShader', FRAG_SPLAT, FRAG_SPLAT + FIRE_FRAG);
+      put('fragmentShader', '\n{\n  vec2 p = vWP.xz;\n  float fade', '\nif (vV.x < .996) {\n  vec2 p = vWP.xz;\n  float fade');
+      put('fragmentShader', '#include <opaque_fragment>', 'outgoingLight += fGlow;\n#include <opaque_fragment>');
+    }
   };
+  mat.customProgramCacheKey = () => (fire ? 'land:fire' : 'land');
   return mat;
 }

@@ -6,7 +6,7 @@ const M = await import('../src/regionNames.js');
 const { SALTS } = await import('../src/wonders.js');
 let n = 0, bad = 0;
 const ok = (what, cond) => { n++; if (!cond) bad++; console.log((cond ? 'PASS  ' : 'FAIL  ') + what); };
-const W = M.REGION_WORDS, ROAM = ['sea', 'river', 'beach', 'swamp', 'meadow', 'forest', 'jungle', 'mountain', 'snow', 'desert'];
+const W = M.REGION_WORDS, ROAM = ['sea', 'river', 'beach', 'swamp', 'meadow', 'forest', 'jungle', 'mountain', 'snow', 'desert', 'volcano'];
 
 // the lists
 const dups = (a) => a.filter((v, i) => a.indexOf(v) !== i);

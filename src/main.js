@@ -46,6 +46,7 @@ import { echoesAt } from './echo.js';
 import { ATMOS } from './atmos.js';
 import { LENSES } from './lens.js';
 import { createSwampWater } from './swampView.js';
+import { createVolcanoView } from './volcanoView.js';
 import { SWAMP_MUD, SWAMP_WADE } from './swamp.js';
 import { createWading } from './wading.js';
 import { createCompassView } from './compassView.js';
@@ -265,7 +266,7 @@ const ambience = createAmbience(scene);
 const fish = createFish(scene);
 
 /* what surrounds the player, averaged over a small ring and eased over time */
-const bio = { desert: 0, jungle: 0, forest: 0, meadow: 0, sea: 0, snow: 0, cold: 0, salt: 0, floor: 0 }; // (floor: how high the low ground round about lies, m: the mist gathers there)
+const bio = { desert: 0, jungle: 0, forest: 0, meadow: 0, sea: 0, snow: 0, cold: 0, salt: 0, fire: 0, floor: 0 }; // (floor: how high the low ground round about lies, m: the mist gathers there)
 const bioT = { ...bio };
 let bioTimer = 0, floorT = 0;
 const RING = [[0, 0], [14, 0], [-14, 0], [0, 14], [0, -14], [24, 24], [-24, -24], [24, -24], [-24, 24]];
@@ -278,7 +279,8 @@ function updateBio(dt, x, z, snap = false) {
       hs.sort((a, b) => a - b); floorT = (hs[1] + hs[2] + hs[3] + hs[4]) / 4; }
     for (const [ox, oz] of RING) {
       const s = sample(x + ox, z + oz), b = biome(s), [d, w, f] = weights(s), land = s.h > 0 ? 1 : 0;
-      bioT.desert += (b === 'desert' ? 1 : b === 'salt' ? 0 : d * land * 0.5); // (the salt flat: its rain falls as rain)
+      bioT.fire += s.fire || 0;
+      bioT.desert += (b === 'desert' ? 1 : b === 'salt' || b === 'volcano' ? 0 : d * land * 0.5); // (the salt flat: its rain falls as rain)
       bioT.salt += b === 'salt' ? 1 : 0;
       bioT.jungle += b === 'jungle' ? 1 : 0;
       bioT.forest += b === 'forest' ? 1 : 0;
@@ -327,6 +329,7 @@ const flora = createWonderFlora(scene, world, camera); // their plants: the fall
 const oases = createOases(scene); // the desert's oases: their water (oasisView.js; the pools themselves: oasis.js)
 const arches = createArches(scene); // the desert's rock arches (archView.js; where they stand: arches.js)
 const farland = createFarland(scene, env, world); // the land beyond, out to the horizon (farland.js)
+const volcanoes = createVolcanoView(scene, env); // the burning ring's smoke, fountains and embers (volcanoView.js), thirty kilometres out
 const swampWater = createSwampWater(scene); // the swamps' murky pools (swamp.js), far out
 let mire = 1; // how much a swamp slows you on foot (1: not at all), eased in and out
 const wading = createWading(scene); // splashing through shallow water
@@ -3059,6 +3062,7 @@ function stepInner(now) {
   const lensLit = side.answer();
   if (lensLit.k > 0.01) sky.flash = Math.max(sky.flash || 0, lensLit.k * 0.3); // (its flash falls on the land as lightning does)
   env.update(dt, now, P.x, P.z, P.y, camera, bio, sky);
+  volcanoes.update(dt, now, camera, P.x, P.y, P.z, bio, renderer.domElement.height, indoors);
   lenses.update(dt, now, camera, P.x, P.y, P.z);
   for (const L of LENSES) lenses.flash(L, L === lensLit.L ? lensLit.k : 0);
   post.setGlare(lenses.glare * 0.8);
@@ -3072,7 +3076,7 @@ function stepInner(now) {
   }
   { // hot ground (post.js: the mirage): the desert and the salt flats, through the middle of a clear day
     const t = worldTime(), mid = Math.max(0, 1 - Math.abs(t - 0.53) / 0.17), clear = 1 - Math.min(1, Math.max(0, (env.skyUniforms.uCover.value - 0.35) / 0.4));
-    post.setHeat(Math.min(1, bio.desert * 1.2 + bio.salt) * mid * clear * (1 - (sky.rain || 0)) * env.light.day);
+    post.setHeat(Math.max(bio.fire * 0.55, Math.min(1, bio.desert * 1.2 + bio.salt) * mid * clear * (1 - (sky.rain || 0)) * env.light.day)); // (and over the lava at any hour)
     // dust devils (dustDevils.js): rain and cloud lay the dust; on foot their swirl shoves you about
     devils.update(dt, worldDay(), P.x, P.z, camera, indoorsNow() ? 0 : clear * (1 - Math.min(1, (sky.rain || 0) * 2)));
     const onGround = P.grounded && !P.swim && !raft.aboard && !vehicles.riding && !glider.active && !dolphins.riding && !indoorsNow();

@@ -6,6 +6,7 @@ import { shapeLens } from './lens.js';
 import { blossomField, shapeBlossom, carvePonds, blossomPlace, petalsAt, flowerDrifts, flowerPatch, swardAt, pathHere } from './blossom.js';
 import { reefField, boulderField, reefDepth, REEF_AT } from './seaFields.js';
 import { carveOasis, oasesNear } from './oasis.js';
+import { ringAt, shapeRing } from './volcano.js';
 
 export const WATER_LEVEL = 0;
 
@@ -128,6 +129,7 @@ const SW = { h: 0, swamp: 0, marsh: 0 };
 const LB = { h: 0, bed: 0 };
 const PD = { h: 0, pond: 0 };
 const OA = { h: 0, oasis: 0, wet: 0, L: 0 };
+const BR = { fire: 0, sand: 0, r: 0 }, BG = { h: 0, lava: -99, flow: -99, dead: 0, salt: 0, rock: 0, red: 0 };
 // the land as it would be with no oases (oasis.js judges a site by it): sample() with them left out
 let noOasis = false;
 const rawLand = (x, z) => { const was = noOasis; noOasis = true; const s = sample(x, z); noOasis = was; return { h: s.h, desert: biome(s) === 'desert' && !s.salt && !s.swamp && !s.lift && !s.bed }; };
@@ -138,7 +140,10 @@ export function sample(x, z) {
   const c = fbm(x * 0.0011, z * 0.0011, 4); // continents
   let h = c * 62 + 6;
   h += fbm(x * 0.009 + 31, z * 0.009 - 17, 3) * 9 * clamp(h / 10, 0, 1); // hills
-  const mm = sstep(0.04, 0.28, fbm(x * 0.0017 + 400, z * 0.0017 - 250, 3)) * (1 - 0.75 * bf); // mountain mask (low, in the blossom hills)
+  ringAt(x, z, BR); // the burning ring and the desert round it, thirty kilometres out (volcano.js)
+  const fire = BR.fire, sand = BR.sand;
+  let mm = sstep(0.04, 0.28, fbm(x * 0.0017 + 400, z * 0.0017 - 250, 3)) * (1 - 0.75 * bf); // mountain mask (low, in the blossom hills)
+  if (sand > 0) mm *= 1 - 0.85 * sand;
   let r = 1 - Math.abs(vnoise(x * 0.0045 + 11, z * 0.0045 + 77));
   r = r * r * r;
   h += r * 78 * mm * clamp(h / 8, 0, 1); // ridges
@@ -156,8 +161,12 @@ export function sample(x, z) {
     const crag = Math.max(0, vnoise(x * 0.075 + 5, z * 0.075 - 2) - 0.15);
     h += (crag * crag * 7 + vnoise(x * 0.16, z * 0.16) * 0.6) * hi * sstep(22, 42, h);
   }
-  const t = fbm(x * 0.0007 + 50, z * 0.0007 - 80, 3), m0 = fbm(x * 0.0009 - 200, z * 0.0009 + 130, 3);
-  const m = bf ? mix(m0, Math.max(m0, 0.1), bf) : m0; // (the blossom hills: never desert)
+  let t = fbm(x * 0.0007 + 50, z * 0.0007 - 80, 3); const m0 = fbm(x * 0.0009 - 200, z * 0.0009 + 130, 3);
+  let m = bf ? mix(m0, Math.max(m0, 0.1), bf) : m0; // (the blossom hills: never desert)
+  if (sand > 0 || fire > 0) { // (hot and dry, both; and in the desert belt no sea: its floor is sand like the rest)
+    const k = Math.max(sand, fire); t = mix(t, 0.42, k); m = mix(m, -0.42, k);
+    if (sand > 0) h = mix(h, 9 + (h > 0 ? 24 * (1 - Math.exp(-h / 30)) : 2.5 * (Math.exp(h / 20) - 1)), sand);
+  }
   // deserts: long wind-built dunes, and red mesas rising in steep terraces
   const dw = desertWeight(t, m) * sstep(2, 7, h) * (1 - mm);
   let dune = 0; // (how much the great dunes raise the sand here)
@@ -195,7 +204,7 @@ export function sample(x, z) {
   h -= deepen;
   h = shapeBlossom(x, z, h, bf); // the blossom hills' low banks lifted, and their rolling swells
   const rv = Math.abs(fbm(x * 0.0022 + 900, z * 0.0022 - 300, 3));
-  const rw = (1 - sstep(0.012, 0.05, rv)) * (1 - mm * 0.85) * (h > -1 ? 1 : 0); // rivers
+  const rw = (1 - sstep(0.012, 0.05, rv)) * (1 - mm * 0.85) * (h > -1 ? 1 : 0) * (1 - sand); // rivers
   h = mix(h, -2.6, rw);
   // everyday unevenness: low swells and hummocks on dry land, fading out at the water's edge
   const land = sstep(1, 4, h) * (1 - rw);
@@ -230,6 +239,15 @@ export function sample(x, z) {
     wet: 0, // 1 under an oasis's water (nothing grows there)
     oasisL: 0, // the height of that oasis's water
   };
+  out.fire = 0; out.lava = -99; out.flow = -99; out.dead = 0; out.crust = 0; out.bare = 0; out.red = 0;
+  if (fire > 0) { // the burning ring (volcano.js): its own ground, in the place of all that
+    shapeRing(x, z, c, rv, BG); out.h = mix(out.h, BG.h, fire);
+    out.fire = fire; // 0..1 how much of the ring this is
+    out.lava = fire > 0.6 ? BG.lava : Math.min(BG.lava, -2 - (0.6 - fire) * 30); // m in from the lava's edge (< 0: off it)
+    out.flow = BG.flow; out.dead = BG.dead; out.crust = BG.salt; out.bare = BG.rock; out.red = BG.red; // 0..1 the dead sea's floor; salt on it; bare rock; cinders burnt red
+    const k = 1 - fire; out.deepen *= k; out.seaRock *= k; out.swamp *= k; out.marsh *= k; out.pond *= k; out.dune *= k; out.duneSea = 0; out.duneF = -1; if (fire > 0.5) out.riv = false;
+    return out;
+  }
   // the desert's oases (oasis.js), cut last. (Judging a site the first time samples the land again, which reuses this
   // module's scratch objects: everything above is already copied out into out)
   if (!noOasis && desertWeight(t, m) > 0.4 && !out.lift && !out.salt) {
@@ -306,10 +324,11 @@ export function weights(s) {
 /** how snowed-over a peak is (0..1), out of the mountains' height and the climate: a peak in desert country stays
  *  bare rock. The one measure for both what the ground shows (groundColor, splat) and what counts as a snowy peak
  *  (biome): so a place is never called snowy (icy footing, igloos, the cold, its name) where no snow can be seen */
-export const peakSnow = (s, d = weights(s)[0]) => sstep(52, 60, s.h) * (1 - d);
+export const peakSnow = (s, d = weights(s)[0]) => (s.fire > 0 ? sstep(52, 60, s.h) * (1 - d) * (1 - sstep(0, 0.3, s.fire)) : sstep(52, 60, s.h) * (1 - d));
 
 export function biome(s) {
   const lh = s.lift ? s.h - s.lift : s.h; // (up on the falls' tableland: the ground it stands on)
+  if (s.fire > 0.5) return 'volcano'; // the burning ring, all of it: its ash, its rock, its lava, its red pools (volcano.js)
   if (((s.swamp > 0.5 && lh > -1.2) || (s.marsh > 0.5 && lh > -0.3)) && lh < 3) return 'swamp'; // (its pools too: shallow still water; its rising edge is the land round it)
   if (lh < -0.3) return s.riv ? 'river' : 'sea';
   if (s.salt > 0.5) return 'salt';
@@ -326,7 +345,7 @@ export function biome(s) {
 
 export const BIOME_NAME = {
   sea: 'Sea', river: 'River', beach: 'Beach', desert: 'Desert', meadow: 'Meadow',
-  forest: 'Forest', jungle: 'Jungle', mountain: 'Mountain', snow: 'Snowy peak', salt: 'Salt flat', swamp: 'Swamp',
+  forest: 'Forest', jungle: 'Jungle', mountain: 'Mountain', snow: 'Snowy peak', salt: 'Salt flat', swamp: 'Swamp', volcano: 'Volcanic land',
 };
 
 const C = {
@@ -338,6 +357,8 @@ const C = {
   salt: [0.93, 0.93, 0.91], // the salt flat
   bed: [0.7, 0.62, 0.52], // a sky lens' dry lake bed: pale cracked clay
   swamp: [0.25, 0.29, 0.15], mud: [0.27, 0.22, 0.14], // a swamp's dark moss, and the mud round its pools
+  // the burning ring: black ash, dark rock, cinders burnt red, the dead sea's cracked mud and its salt, and lava (over 1: farland.js makes it glow)
+  ash: [0.07, 0.066, 0.071], lavaRock: [0.135, 0.118, 0.117], cinder: [0.3, 0.105, 0.07], deadMud: [0.36, 0.25, 0.195], crust: [0.5, 0.43, 0.39], lava: [1.9, 0.42, 0.06],
   // the blossom hills: fresh spring grass, the colours of the wildflower drifts, petals, pale warm stone up high
   spring: [0.6, 0.74, 0.36], spring2: [0.7, 0.8, 0.42], petal: [0.95, 0.8, 0.86], stone: [0.68, 0.64, 0.58],
   fPink: [0.88, 0.56, 0.7], fWhite: [0.92, 0.92, 0.86], fBlue: [0.52, 0.52, 0.86], fRed: [0.9, 0.5, 0.32], bank: [0.3, 0.38, 0.17], oMud: [0.4, 0.33, 0.21], oBank: [0.35, 0.5, 0.19], sward: [0.36, 0.52, 0.16],
@@ -350,7 +371,20 @@ export function meadowDry(x, z) {
   return sstep(0.02, 0.62, patch * 0.75 + broad * 0.4 + fray * 0.16);
 }
 
+/** how far the lava's light reaches into the ground's colour at a sheet this coarse (farland.js sets it: m) */
+export const LAVA_LOOK = { wide: 0, rivers: false }; // (rivers: only what runs on the plains; the volcanoes' own streams are drawn by volcanoView.js)
+function fireColor(s, x, z, o) {
+  const v = 1 + vnoise(x * 0.2, z * 0.2) * 0.12, a = vnoise(x * 0.017, z * 0.017) * 0.5 + 0.5, lv = LAVA_LOOK.wide > 0 ? sstep(-LAVA_LOOK.wide, LAVA_LOOK.wide * 0.25, LAVA_LOOK.rivers && s.flow > s.lava - 6 ? -99 : s.lava) : 0;
+  for (let k = 0; k < 3; k++) {
+    let g = mix(C.ash[k], C.lavaRock[k], Math.max(s.bare, a * 0.55));
+    g = mix(g, C.cinder[k], s.red); g = mix(g, C.deadMud[k], s.dead); g = mix(g, C.crust[k], s.crust * 0.85);
+    o[k] = mix(g * v, C.lava[k], lv);
+  }
+  return o;
+}
+const FC = [0, 0, 0];
 export function groundColor(s, x, z, o) {
+  if (s.fire >= 1) return fireColor(s, x, z, o);
   const [d, w, f] = weights(s), v = 1 + vnoise(x * 0.2, z * 0.2) * 0.07;
   const sh = s.lift ? s.h - s.lift : s.h; // (the falls' tableland: coloured as the ground it was raised from)
   const fall = autumnAt(x, z) * (1 - d) * (1 - sstep(30, 40, sh));
@@ -408,11 +442,13 @@ export function groundColor(s, x, z, o) {
     g = mix(g, C.deep[k], sstep(0, -14, sh));
     o[k] = g * v;
   }
+  if (s.fire > 0) { fireColor(s, x, z, FC); for (let k = 0; k < 3; k++) o[k] = mix(o[k], FC[k], s.fire); }
   return o;
 }
 
 /** Splat weights for the terrain shader: grass, sand, rock, snow */
 export function splat(s, o, k) {
+  if (s.fire > 0.5) { o[k] = 0; o[k + 1] = 1 - s.bare; o[k + 2] = s.bare; o[k + 3] = 0; return; } // (sand and rock: what they look like there is the ring's own, terrainMaterial.js)
   const d = weights(s)[0], sh = s.lift ? s.h - s.lift : s.h;
   const sn = Math.max(peakSnow(s, d), sstep(0.15, 0.6, winterAt(s.x, s.z)) * sstep(1.6, 3, sh) * (1 - d), s.salt || 0); // (salt: white as snow)
   const rk = Math.max(sstep(30, 40, sh) * (1 - sn) * (1 - d), s.seaRock || 0);
