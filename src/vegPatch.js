@@ -10,7 +10,7 @@ import { BARK_HEAD, BARK_COLOR } from './barkDetail.js';
 
 /** patch three's shader sh (onBeforeCompile) for the flags; snowK: { value } 1 always snowed over, 0 only in fresh snow */
 /** bark: how mossy this kind of bark gets (0: none of the bark's surface: barkDetail.js) */
-export function vegPatch(sh, { flutter = false, rim = false, hang = false, stone = false, bark = 0 } = {}, snowK = { value: 0 }) {
+export function vegPatch(sh, { flutter = false, rim = false, hang = false, stone = false, bark = 0, ribs = 0 } = {}, snowK = { value: 0 }) {
   sh.uniforms.uTime = windTime;
   sh.uniforms.uRim = rimLight;
   sh.uniforms.uSnowK = snowK;
@@ -62,6 +62,26 @@ ${bark ? BARK_COLOR : ''}
   if (stone) { // the rock's own grain, cracks, lichen and relief (stoneDetail.js)
     sh.uniforms.uWet = ATMOS.wet; sh.uniforms.uLichen = { value: 1 }; sh.uniforms.uStreak = { value: 0 };
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + STONE_BUMP);
+  }
+  if (ribs) { // a saguaro's pleats: (ribs) ridges round each of its stems, from the way round its own axis the normal
+    // faces (any upright tube: the trunk and the arms alike), bending the light across each pleat and shading its
+    // groove a little, the ridges a little paler: so the column isn't a smooth pipe nor ten flat facets. No geometry
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vON, vRT;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+{ vON = objectNormal; mat3 im = mat3(1.);
+#ifdef USE_INSTANCING
+  im = mat3(instanceMatrix);
+#endif
+  vRT = normalMatrix * (im * vec3(-objectNormal.z, 0., objectNormal.x)); }`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vON, vRT;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{ float side = 1. - smoothstep(.55, .9, abs(vON.y) / max(length(vON), 1e-4));
+  diffuseColor.rgb *= 1. + .09 * cos(atan(vON.z, vON.x) * ${ribs}.) * side; }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{ float side = 1. - smoothstep(.55, .9, abs(vON.y) / max(length(vON), 1e-4)), t = length(vRT);
+  if (t > 1e-4) normal = normalize(normal + vRT / t * sin(atan(vON.z, vON.x) * ${ribs}.) * .5 * side); }`);
   }
   if (rim) {
     sh.fragmentShader = sh.fragmentShader

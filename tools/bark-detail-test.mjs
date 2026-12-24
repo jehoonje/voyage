@@ -27,7 +27,7 @@ ok('not on other vegetation', !plain.fragmentShader.includes('float north =') &&
 const veg = readFileSync(new URL('../src/vegetation.js', import.meta.url), 'utf8');
 ok('the furrows dent the bark (bump map), deepest on the brown bark', veg.includes('map: T.barkBrown, bumpMap: T.barkBrown, bumpScale: 3 }), { bark: 1 })') && veg.includes('bumpMap: T.barkBirch, bumpScale: 1.5 }), { bark: 0.35 })') && veg.includes('bumpMap: T.barkPalm, bumpScale: 2.5 }), { bark: 0.2 })'));
 ok('the snowy pines keep their bark and lose the moss to snow', veg.includes("{ snow: 1, bark: 1 }"));
-ok('bark keeps its own shader program', veg.includes('${stone ? 1 : 0}${bark ? 1 : 0}`'));
+ok('bark keeps its own shader program', veg.includes('${stone ? 1 : 0}${bark ? 1 : 0}|${ribs}`'));
 ok('compiled as vegPatch makes it', readFileSync(new URL('./lens-glsl-check.mjs', import.meta.url), 'utf8').includes("'veg-bark': veg({ bark: 1 }"));
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

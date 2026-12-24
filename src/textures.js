@@ -22,17 +22,41 @@ function toTexture(c, repeat = false) {
   return t;
 }
 
-/** one leaf: pointed oval with a faint midrib */
-function leaf(ctx, x, y, len, w, ang, fill, vein) {
+/** one leaf: pointed oval with a faint midrib. shade (the sprigs: leafCluster): a leaf is modelled, not flat — the
+ *  leaves above it cast a soft shade on it, one half of it is turned to the light and the other away, it darkens
+ *  toward the stalk and along its rim, and a big leaf shows its side veins. Painted once at startup: nothing more
+ *  to draw or read in a frame. */
+function leaf(ctx, x, y, len, w, ang, fill, vein, shade = false) {
+  const sk = typeof shade === 'number' ? shade : 1; // (how strong its shading: lighter leaves take less, so they keep their brightness)
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(ang);
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.quadraticCurveTo(w, -len * 0.45, 0, -len);
-  ctx.quadraticCurveTo(-w, -len * 0.45, 0, 0);
+  const path = () => { ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(w, -len * 0.45, 0, -len); ctx.quadraticCurveTo(-w, -len * 0.45, 0, 0); };
+  if (shade) { // its shade on the leaves already painted under it (only there: the clear part stays clear)
+    ctx.save(); ctx.globalCompositeOperation = 'source-atop';
+    ctx.translate(len * 0.05, len * 0.07); path(); ctx.fillStyle = `rgba(8,18,4,${0.26 * sk})`; ctx.fill();
+    ctx.restore();
+  }
+  path();
   ctx.fillStyle = fill;
   ctx.fill();
+  if (shade) {
+    ctx.save(); path(); ctx.clip();
+    ctx.fillStyle = 'rgba(255,255,215,0.15)'; ctx.fillRect(0, -len, w, len); // the half to the light
+    ctx.fillStyle = `rgba(0,10,0,${0.07 * sk})`; ctx.fillRect(-w, -len, w, len); // the half away
+    const g = ctx.createLinearGradient(0, 0, 0, -len * 0.55); g.addColorStop(0, `rgba(0,8,0,${0.15 * sk})`); g.addColorStop(1, 'rgba(0,8,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(-w, -len, w * 2, len); // darker toward the stalk
+    if (len > 26 && vein) { // side veins on a big leaf, swept toward the tip
+      ctx.strokeStyle = vein; ctx.lineWidth = 0.55; ctx.globalAlpha = 0.55;
+      for (let t = 0.18; t < 0.8; t += 0.13) {
+        const yy = -len * t, reach = w * Math.sin(Math.PI * Math.min(1, t * 1.15)) * 0.95;
+        for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(0, yy); ctx.quadraticCurveTo(sd * reach * 0.5, yy - len * 0.05, sd * reach, yy - len * 0.11); ctx.stroke(); }
+      }
+      ctx.globalAlpha = 1;
+    }
+    path(); ctx.strokeStyle = `rgba(0,12,0,${0.2 * sk})`; ctx.lineWidth = Math.max(0.8, w * 0.12); ctx.stroke(); // its rim (the inner half of the stroke: clipped)
+    ctx.restore();
+  }
   if (vein) {
     ctx.strokeStyle = vein; ctx.lineWidth = 0.7;
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -len * 0.85); ctx.stroke();
@@ -60,7 +84,7 @@ export function leafCluster({ size = 256, count = 260, len = [13, 20], width = 0
     const top = 1 - y / size; // leaves near the tip catch more light
     const l = between(light[0], light[1]) * (0.75 + 0.45 * top);
     const h = between(hue[0], hue[1]), sa = between(sat[0], sat[1]);
-    leaf(ctx, x, y, L, L * width, a + Math.PI / 2 + between(-0.6, 0.6), hsl(h, sa, l), hsl(h, sa - 10, l + 10, 0.5));
+    leaf(ctx, x, y, L, L * width, a + Math.PI / 2 + between(-0.6, 0.6), hsl(h, sa, l), hsl(h, sa - 10, l + 10, 0.5), light[0] >= 28 ? 0.45 : 1);
   }
   return toTexture(c);
 }
@@ -93,11 +117,15 @@ function firSpray(id = 31) {
     ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
   };
   // a soft dark core under the needles keeps the silhouette dense after mipmapping
-  ctx.fillStyle = hsl(140, 36, 13, 0.9);
-  ctx.beginPath(); ctx.moveTo(0, M);
-  for (let x = 0; x <= 236; x += 8) ctx.lineTo(x, M - (30 - 24 * (x / 236)) * between(0.55, 1)); // ragged, never a smooth leaf edge
-  for (let x = 236; x >= 0; x -= 8) ctx.lineTo(x, M + (30 - 24 * (x / 236)) * between(0.55, 1));
-  ctx.fill();
+  // (made of needles itself, crowded and in shade, not a flat dark shape: up close it reads as the spray's depth)
+  for (let x = 0; x <= 236; x += 1.6) {
+    const half = 30 - 24 * (x / 236);
+    for (let n = 0; n < 5; n++) {
+      const side = n % 2 ? 1 : -1, y = M + side * half * between(0.05, 1) * between(0.55, 1), len = between(5, 9), a = side * between(0.7, 1.2);
+      ctx.strokeStyle = hsl(between(134, 148), between(30, 40), between(10, 17), 0.95); ctx.lineWidth = between(1.4, 2.2);
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len * 0.6); ctx.stroke();
+    }
+  }
   for (let k = 0; k < 12; k++) {
     const x = 6 + k * 19, t = x / 256, side = k % 2 ? 1 : -1;
     const len = (52 - 34 * t) * between(0.85, 1.1), a = side * between(0.6, 0.8);
@@ -111,16 +139,19 @@ function firSpray(id = 31) {
 function willowStrands(id = 5) {
   seed(id);
   const [c, ctx] = canvas(128, 512);
+  // leaves all the way down each strand (they used to stop near the top and leave bare threads hanging), on the
+  // strand itself, alternating sides, thinning and paling a little toward its tip, with the odd gap
   for (let k = 0; k < 7; k++) {
-    let x = between(10, 118), y = 0;
-    const drift = between(-0.15, 0.15);
+    const x = between(10, 118), drift = between(-0.15, 0.15), end = between(380, 510);
     ctx.strokeStyle = hsl(40, 25, 30); ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + drift * 500, between(380, 510)); ctx.stroke();
-    while (y < 500) {
-      y += between(5, 9);
-      const xx = x + drift * y, len = between(16, 26);
-      leaf(ctx, xx, y, len, len * 0.16, Math.PI + between(-0.5, 0.5), hsl(between(70, 92), between(35, 50), between(26, 46)));
-      if (rnd() < 0.04) break;
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + drift * end, end); ctx.stroke();
+    let y = 0, side = 1;
+    while (y < end - 6) {
+      y += between(5, 9); side = -side;
+      const t = y / end;
+      if (rnd() < 0.08 + t * 0.12) continue; // a gap, more of them low down
+      const len = between(16, 26) * (1 - t * 0.3);
+      leaf(ctx, x + drift * y, y, len, len * 0.16, Math.PI + side * between(0.15, 0.5), hsl(between(70, 92), between(35, 50), between(26, 46)));
     }
   }
   return toTexture(c);
@@ -132,13 +163,26 @@ function palmFrond(id = 6) {
   const [c, ctx] = canvas(512, 128);
   ctx.strokeStyle = hsl(60, 30, 35); ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(0, 64); ctx.lineTo(505, 64); ctx.stroke();
-  for (let x = 10; x < 500; x += 7) {
-    const t = x / 512, len = 58 * Math.sin(Math.PI * Math.pow(t, 0.7)) + 6;
+  // each leaflet a blade that tapers from its base to a point, folded along its middle (one half to the light, the
+  // other a shade darker), spaced and swept a little unevenly, now and then with a dry brown tip
+  ctx.lineCap = 'round';
+  for (let x = 10; x < 500; x += between(5.6, 8.4)) {
+    const t = x / 512, len0 = 58 * Math.sin(Math.PI * Math.pow(t, 0.7)) + 6;
     for (const side of [-1, 1]) {
-      ctx.strokeStyle = hsl(between(85, 105), between(35, 50), between(24, 40));
-      ctx.lineWidth = 3.2 * (1 - t * 0.5);
-      ctx.beginPath(); ctx.moveTo(x, 64);
-      ctx.quadraticCurveTo(x + len * 0.3, 64 + side * len * 0.5, x + len * 0.55, 64 + side * len);
+      const len = len0 * between(0.9, 1.06), sweep = 0.55 * between(0.85, 1.15);
+      const h = between(85, 105), sa = between(35, 50), l = between(24, 40), w0 = 4.8 * (1 - t * 0.45), dry = rnd() < 0.1;
+      const at = (u) => { const a = 1 - u; return [a * a * x + 2 * a * u * (x + len * 0.3) + u * u * (x + len * sweep), a * a * 64 + 2 * a * u * (64 + side * len * 0.5) + u * u * (64 + side * len)]; };
+      const N = 7;
+      for (let k = 0; k < N; k++) {
+        const [x0, y0] = at(k / N), [x1, y1] = at((k + 1) / N), u = (k + 0.5) / N;
+        ctx.strokeStyle = dry && u > 0.78 ? hsl(34, 38, 34) : hsl(h, sa, l);
+        ctx.lineWidth = Math.max(0.6, w0 * Math.pow(1 - u, 0.5));
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      }
+      // the fold: a fine light line down the lit half
+      ctx.strokeStyle = hsl(h - 8, sa, l + 10, 0.3); ctx.lineWidth = Math.max(0.5, w0 * 0.28);
+      ctx.beginPath(); const [fx, fy] = at(0.08); ctx.moveTo(fx, fy - side * 0.5);
+      for (let k = 2; k <= 6; k++) { const [px, py] = at(k / 8); ctx.lineTo(px, py - side * 0.5); }
       ctx.stroke();
     }
   }
@@ -157,7 +201,7 @@ function fernFrond(id = 21) {
       const l = between(26, 40) * (0.8 + 0.4 * t), hu = between(92, 120);
       for (let k = 0; k < 6; k++) { // each pinna: a row of tiny lobes
         const u = k / 6, px = x + len * 0.25 * u, py = 64 + side * len * u;
-        leaf(ctx, px, py, 9 * (1 - u * 0.5) + 3, 4, side > 0 ? Math.PI * 0.75 : Math.PI * 0.25, hsl(hu, between(38, 52), l));
+        leaf(ctx, px, py, 9 * (1 - u * 0.5) + 3, 4, side > 0 ? Math.PI * 0.75 : Math.PI * 0.25, hsl(hu - u * 14, between(38, 52) + u * 6, l + u * 3), null, true); // (each lobe modelled; the newer outer ones a little paler and yellower)
       }
     }
   }
@@ -184,17 +228,28 @@ function bigLeaf(id = 22) {
     ctx.lineWidth = between(1.5, 3); ctx.beginPath(); ctx.moveTo(128 + side * 120, y - 20); ctx.lineTo(128 + side * between(40, 80), y); ctx.stroke();
   }
   ctx.globalCompositeOperation = 'source-over';
+  // the blade's own shape, from here on: everything below stays on it (the veins used to run past its edge)
+  ctx.save(); ctx.globalCompositeOperation = 'source-atop';
+  const vein = (y, side) => { ctx.beginPath(); ctx.moveTo(128, y + 10); ctx.quadraticCurveTo(128 + side * 50, y, 128 + side * 105, y - 18); };
+  // between each pair of side veins the blade bulges a little: shaded just above a vein, lit just below the next
+  for (let y = 40; y < 320; y += 14) for (const side of [-1, 1]) {
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,14,0,0.13)'; ctx.save(); ctx.translate(0, -3); vein(y, side); ctx.stroke(); ctx.restore();
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(235,255,190,0.08)'; ctx.save(); ctx.translate(0, 5); vein(y, side); ctx.stroke(); ctx.restore();
+  }
+  // a sheen down one side of the midrib, darker toward the rim
+  const sh = ctx.createLinearGradient(20, 0, 236, 0);
+  sh.addColorStop(0, 'rgba(0,12,0,0.22)'); sh.addColorStop(0.3, 'rgba(0,12,0,0)'); sh.addColorStop(0.5, 'rgba(255,255,220,0.12)'); sh.addColorStop(0.62, 'rgba(255,255,220,0)'); sh.addColorStop(1, 'rgba(0,12,0,0.2)');
+  ctx.fillStyle = sh; ctx.fillRect(0, 0, 256, 340);
   ctx.strokeStyle = hsl(75, 35, 52, 0.7); ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(128, 335); ctx.lineTo(128, 14); ctx.stroke();
   ctx.lineWidth = 1.2; ctx.strokeStyle = hsl(80, 30, 45, 0.45);
-  for (let y = 40; y < 320; y += 14) for (const side of [-1, 1]) {
-    ctx.beginPath(); ctx.moveTo(128, y + 10); ctx.quadraticCurveTo(128 + side * 50, y, 128 + side * 105, y - 18); ctx.stroke();
-  }
+  for (let y = 40; y < 320; y += 14) for (const side of [-1, 1]) { vein(y, side); ctx.stroke(); }
+  ctx.restore();
   return toTexture(c);
 }
 
 /** bark: vertical fissures over a base colour; birch gets dark horizontal lenticels */
-function bark({ base, dark, light, birch = false, id = 7 }) {
+function bark({ base, dark, light, birch = false, rings = 0, plates = 0, id = 7 }) {
   seed(id);
   const [c, ctx] = canvas(128, 256);
   ctx.fillStyle = base; ctx.fillRect(0, 0, 128, 256);
@@ -206,11 +261,71 @@ function bark({ base, dark, light, birch = false, id = 7 }) {
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + between(-3, 3), y + h); ctx.stroke();
   }
   ctx.globalAlpha = 1;
+  if (plates) { // an old trunk's bark: ridges parted by deep furrows that wander, split and stop, the ridges broken
+    // now and then across, each lit along one edge (the picture is also the bump map: this is its relief)
+    for (let k = 0; k < plates; k++) {
+      let x = (k + between(0.1, 0.9)) * (128 / plates), y = between(-40, 0);
+      while (y < 256) { // a furrow in pieces: each runs a while, drifting, then breaks and starts again close by
+        const len = between(24, 80), w = between(1.6, 3.8), drift = between(-0.08, 0.08);
+        const seg = (dx) => { ctx.beginPath(); for (let t = 0; t <= len; t += 6) ctx.lineTo(x + dx + drift * t + 1.2 * Math.sin((y + t) * 0.09 + k), y + t); };
+        for (const dx of [0, -128, 128]) { // (round the trunk: it tiles)
+          ctx.strokeStyle = 'rgba(255,238,205,0.21)'; ctx.lineWidth = 1.3; ctx.save(); ctx.translate(w * 0.85, 0); seg(dx); ctx.stroke(); ctx.restore();
+          ctx.strokeStyle = dark; ctx.globalAlpha = between(0.42, 0.68); ctx.lineWidth = w; seg(dx); ctx.stroke(); ctx.globalAlpha = 1;
+        }
+        x += drift * len + between(-3, 3); y += len + between(2, 10);
+      }
+    }
+    for (let i = 0; i < plates * 3; i++) { // the cross breaks between plates
+      const x = rnd() * 128, y = rnd() * 256, w = between(4, 10);
+      ctx.strokeStyle = dark; ctx.globalAlpha = 0.45; ctx.lineWidth = between(1, 1.6);
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y + between(-2, 2)); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+  if (rings) { // a palm's trunk: the scars of fallen fronds ring it, each segment a little swollen under its ring
+    // (a whole number of rings to the picture's height, and waves that come round to where they began: it tiles)
+    const step = 256 / rings;
+    for (let k = 0; k < rings; k++) {
+      const y0 = k * step + between(-1.5, 1.5), p1 = rnd() * 6.283, p2 = rnd() * 6.283, p3 = rnd() * 6.283, a1 = between(0.3, 1.1), a2 = between(0.2, 0.6), a3 = between(0.1, 0.4);
+      const wave = (x, off) => { const u = (x / 128) * 6.283; return y0 + off + a1 * Math.sin(u + p1) + a2 * Math.sin(u * 3 + p2) + a3 * Math.sin(u * 7 + p3); };
+      const g = ctx.createLinearGradient(0, y0, 0, y0 + step);
+      g.addColorStop(0, 'rgba(0,0,0,0.11)'); g.addColorStop(0.35, 'rgba(0,0,0,0)'); g.addColorStop(0.8, 'rgba(255,240,210,0.1)'); g.addColorStop(1, 'rgba(0,0,0,0.05)');
+      ctx.fillStyle = g; ctx.fillRect(0, y0, 128, step);
+      for (const [col, off, w, al] of [[dark, 0, 2.4, 0.44], [light, -1.8, 1.3, 0.5]]) {
+        ctx.strokeStyle = col; ctx.globalAlpha = al; ctx.lineWidth = w;
+        ctx.beginPath(); ctx.moveTo(0, wave(0, off));
+        for (let x = 4; x <= 128; x += 4) ctx.lineTo(x, wave(x, off));
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
   if (birch) {
+    // the lenticels: thin dark lens-shaped dashes across the trunk, some faint, some near black, a few in short rows
     for (let i = 0; i < 70; i++) {
-      const x = rnd() * 128, y = rnd() * 256, w = between(6, 30);
-      ctx.fillStyle = hsl(30, 10, between(8, 22));
-      ctx.fillRect(x, y, w, between(1.5, 4.5));
+      const x = rnd() * 128, y = rnd() * 256, w = between(6, 30), t = between(1.6, 4.4), l = between(8, 22);
+      const dash = (cx) => { ctx.beginPath(); ctx.moveTo(cx, y); ctx.quadraticCurveTo(cx + w / 2, y - t, cx + w, y); ctx.quadraticCurveTo(cx + w / 2, y + t * 0.8, cx, y); ctx.fill(); };
+      ctx.fillStyle = hsl(30, 10, l, between(0.55, 0.95));
+      dash(x); if (x + w > 128) dash(x - 128); // (round the trunk: it tiles)
+      if (rnd() < 0.25) { ctx.fillStyle = hsl(30, 10, l + 6, 0.6); dash(x + w + between(2, 6)); }
+    }
+    // where twigs fell: black chevrons, rough and wider than tall
+    for (let i = 0; i < 4; i++) {
+      const x = between(14, 114), y = between(20, 236), w = between(8, 14), h = between(3, 5);
+      ctx.fillStyle = hsl(28, 12, between(6, 12), 0.9);
+      // a dark brow arched over the twig's stub, thick and rough at its ends
+      ctx.strokeStyle = ctx.fillStyle; ctx.lineCap = 'round';
+      for (let k = 0; k < 3; k++) {
+        ctx.lineWidth = h * between(0.55, 0.9);
+        ctx.beginPath(); ctx.moveTo(x - w * between(0.85, 1.05), y + h * between(0.3, 0.6)); ctx.quadraticCurveTo(x + between(-2, 2), y - h * between(0.7, 1), x + w * between(0.85, 1.05), y + h * between(0.3, 0.6)); ctx.stroke();
+      }
+      ctx.fillStyle = hsl(28, 14, 20, 0.9); ctx.beginPath(); ctx.ellipse(x, y + h * 0.55, w * 0.16, h * 0.28, 0, 0, 6.283); ctx.fill();
+    }
+    // a few papery curls lifting: a bright edge with its own little shadow under it
+    for (let i = 0; i < 6; i++) {
+      const x = rnd() * 128, y = rnd() * 256, w = between(10, 22);
+      ctx.fillStyle = 'rgba(70,55,40,0.35)'; ctx.fillRect(x, y + 1.2, w, 1.4);
+      ctx.fillStyle = 'rgba(255,252,240,0.8)'; ctx.fillRect(x, y, w, 1.2);
     }
   }
   return toTexture(c, true);
@@ -234,6 +349,12 @@ export function blades({ size = 256, count = 80, hue = [72, 102], sat = [30, 52]
     ctx.quadraticCurveTo(x0 - bw * 0.5 + bend * 0.3, size - h * 0.55, x0 + bend, size - h);
     ctx.quadraticCurveTo(x0 + bw * 0.5 + bend * 0.3, size - h * 0.55, x0 + bw, size);
     ctx.fill();
+    if (bw > 1.4) { // its keel: a fine pale line up the middle catching the light, fading out before the tip
+      const m = ctx.createLinearGradient(0, size, 0, size - h);
+      m.addColorStop(0, 'rgba(255,255,220,0)'); m.addColorStop(0.35, isDry ? 'rgba(255,245,215,0.18)' : 'rgba(230,255,190,0.13)'); m.addColorStop(0.85, 'rgba(255,255,220,0)');
+      ctx.strokeStyle = m; ctx.lineWidth = Math.max(0.6, bw * 0.28);
+      ctx.beginPath(); ctx.moveTo(x0, size); ctx.quadraticCurveTo(x0 + bend * 0.3, size - h * 0.55, x0 + bend * 0.92, size - h * 0.92); ctx.stroke();
+    }
   }
   return [c, ctx];
 }
@@ -246,13 +367,26 @@ function flowers() {
   seed(11);
   for (let i = 0; i < 22; i++) {
     const x = between(20, 236), y = between(20, 120), [h, sa, l] = colours[Math.floor(rnd() * colours.length)], r = between(3, 6);
-    for (let p = 0; p < 5; p++) {
-      const a = (p / 5) * 6.283;
-      ctx.fillStyle = hsl(h, sa, l);
-      ctx.beginPath(); ctx.arc(x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.8, r * 0.7, 0, 6.283); ctx.fill();
+    // its own stem down to the ground (they used to float over the grass), with a leaf or two
+    const sx = x + between(-14, 14), sh = hsl(between(90, 110), between(30, 42), between(24, 34));
+    ctx.strokeStyle = sh; ctx.lineWidth = between(0.9, 1.4); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x, y + r * 0.6); ctx.quadraticCurveTo(x + (sx - x) * 0.2, y + (256 - y) * 0.55, sx, 256); ctx.stroke();
+    for (let k = 0, n = 1 + Math.floor(rnd() * 2); k < n; k++) {
+      const t = between(0.35, 0.75), lx = x + (sx - x) * t * t, ly = y + (256 - y) * t, side = rnd() < 0.5 ? -1 : 1;
+      leaf(ctx, lx, ly, between(7, 12), between(1.6, 2.6), side * between(0.6, 1.1), sh);
     }
-    ctx.fillStyle = hsl(45, 90, 50);
-    ctx.beginPath(); ctx.arc(x, y, r * 0.4, 0, 6.283); ctx.fill();
+    // petals that darken toward the heart and catch the light at their tips, then the heart with its rim
+    for (let p = 0; p < 5; p++) {
+      const a = (p / 5) * 6.283, px = x + Math.cos(a) * r * 0.8, py = y + Math.sin(a) * r * 0.8;
+      const g = ctx.createRadialGradient(x, y, r * 0.2, x, y, r * 1.5);
+      g.addColorStop(0, hsl(h, sa, l * 0.78)); g.addColorStop(1, hsl(h, sa, Math.min(98, l * 1.08)));
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(px, py, r * 0.7, 0, 6.283); ctx.fill();
+    }
+    ctx.fillStyle = hsl(38, 85, 36);
+    ctx.beginPath(); ctx.arc(x, y, r * 0.46, 0, 6.283); ctx.fill();
+    ctx.fillStyle = hsl(48, 92, 54);
+    ctx.beginPath(); ctx.arc(x - r * 0.06, y - r * 0.06, r * 0.34, 0, 6.283); ctx.fill();
   }
   return toTexture(c);
 }
@@ -261,11 +395,22 @@ function reeds() {
   const [c, ctx] = blades({ size: 256, count: 34, hue: [70, 95], sat: [25, 40], light: [22, 38], w: 2.2, minH: 0.7, dry: 0.15, id: 12 });
   seed(13);
   for (let i = 0; i < 6; i++) { // cattail heads
-    const x = between(30, 226), y = between(10, 50);
-    ctx.fillStyle = hsl(25, 45, between(18, 26));
-    ctx.beginPath(); ctx.ellipse(x, y + 14, 4, 14, 0, 0, 6.283); ctx.fill();
+    const x = between(30, 226), y = between(10, 50), l = between(18, 26), hw = between(3.6, 4.6);
     ctx.strokeStyle = hsl(60, 25, 30); ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(x, y + 28); ctx.lineTo(x + between(-6, 6), 256); ctx.stroke();
+    // the thin spike above the head (where its pollen was), then the velvet head: round in the light, darker at
+    // its sides, a soft sheen down the lit side, and now and then a split letting out a tuft of pale fluff
+    ctx.strokeStyle = hsl(40, 30, 32); ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(x, y + 1); ctx.lineTo(x + between(-0.8, 0.8), y - between(6, 11)); ctx.stroke();
+    const g = ctx.createLinearGradient(x - hw, 0, x + hw, 0);
+    g.addColorStop(0, hsl(24, 45, l * 0.62)); g.addColorStop(0.42, hsl(26, 45, l * 1.12)); g.addColorStop(0.62, hsl(25, 45, l)); g.addColorStop(1, hsl(22, 45, l * 0.58));
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.ellipse(x, y + 14, hw, 14, 0, 0, 6.283); ctx.fill();
+    ctx.fillStyle = 'rgba(255,230,200,0.14)'; ctx.beginPath(); ctx.ellipse(x - hw * 0.3, y + 13, hw * 0.25, 10, 0, 0, 6.283); ctx.fill();
+    if (rnd() < 0.35) { // a split head: its seed fluff bursting out
+      const fy = y + between(6, 20), side = rnd() < 0.5 ? -1 : 1;
+      for (let k = 0; k < 7; k++) { ctx.fillStyle = hsl(38, 25, between(78, 90), 0.75); ctx.beginPath(); ctx.arc(x + side * (hw + between(0, 3)), fy + between(-4, 4), between(1, 2.2), 0, 6.283); ctx.fill(); }
+    }
   }
   return toTexture(c);
 }
@@ -291,6 +436,15 @@ export function silverGrass() {
       ctx.beginPath(); ctx.moveTo(sx, sy);
       ctx.bezierCurveTo(sx + out * 0.2, sy - up, sx + out * 0.9, sy - up, sx + out * 1.2, sy - up + hang);
       ctx.stroke();
+      // its silk: fine hairs off the strand's outer half, catching the light
+      const bz = (t) => { const a = 1 - t; return [a * a * a * sx + 3 * a * a * t * (sx + out * 0.2) + 3 * a * t * t * (sx + out * 0.9) + t * t * t * (sx + out * 1.2), a * a * a * sy + 3 * a * a * t * (sy - up) + 3 * a * t * t * (sy - up) + t * t * t * (sy - up + hang)]; };
+      ctx.lineWidth = 0.5;
+      const hr = (q, j) => { const v = Math.sin(sx * 12.99 + sy * 78.23 + k * 3.7 + q * 9.1 + j * 1.3) * 43758.55; return v - Math.floor(v); }; // (its own numbers: the plumes stay where they were)
+      for (let q = 0; q < 4; q++) {
+        const t = 0.45 + q * 0.13, [hx, hy] = bz(t), hl = 2.5 + hr(q, 0) * 2.5, ha = (-2.4 + hr(q, 1) * 1.7) * (nod > 0 ? 1 : -1);
+        ctx.strokeStyle = hsl(40, 15, 88 + hr(q, 2) * 8, 0.55);
+        ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + Math.cos(ha) * hl * nod, hy + Math.sin(Math.abs(ha)) * hl * 0.6); ctx.stroke();
+      }
     }
   }
   return c;
@@ -301,15 +455,29 @@ export function fallenLeaves() {
   const [c, ctx] = canvas(256, 256);
   seed(31);
   const maple = (x, y, r, ang, fill, vein) => {
+    const outline = () => {
+      ctx.beginPath();
+      for (let i = 0; i <= 40; i++) { // five pointed lobes
+        const a = i / 40 * Math.PI * 2 - Math.PI / 2;
+        const lobe = Math.pow(Math.abs(Math.cos(a * 2.5)), 0.7), notch = Math.abs(((a + Math.PI * 1.5) % (Math.PI * 2)) - Math.PI) < 0.45 ? 0.55 : 1;
+        const rr = r * (0.42 + 0.58 * lobe) * notch;
+        ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      ctx.closePath();
+    };
+    // its shade on the leaves it lies on (only there: the clear part stays clear)
+    ctx.save(); ctx.globalCompositeOperation = 'source-atop'; ctx.translate(x + r * 0.12, y + r * 0.16); ctx.rotate(ang); outline(); ctx.fillStyle = 'rgba(20,8,0,0.08)'; ctx.fill(); ctx.restore();
     ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
-    ctx.beginPath();
-    for (let i = 0; i <= 40; i++) { // five pointed lobes
-      const a = i / 40 * Math.PI * 2 - Math.PI / 2;
-      const lobe = Math.pow(Math.abs(Math.cos(a * 2.5)), 0.7), notch = Math.abs(((a + Math.PI * 1.5) % (Math.PI * 2)) - Math.PI) < 0.45 ? 0.55 : 1;
-      const rr = r * (0.42 + 0.58 * lobe) * notch;
-      ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
-    }
-    ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+    outline(); ctx.fillStyle = fill; ctx.fill();
+    // a leaf that has curled a little as it dried: lit toward one edge, darker toward the other, browner at the rim
+    ctx.save(); outline(); ctx.clip();
+    const g = ctx.createLinearGradient(-r * 0.55, -r * 0.55, r * 0.55, r * 0.55);
+    g.addColorStop(0, 'rgba(255,240,200,0.3)'); g.addColorStop(0.5, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(30,10,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(-r, -r, r * 2, r * 2);
+    outline(); ctx.strokeStyle = 'rgba(70,30,5,0.1)'; ctx.lineWidth = Math.max(0.8, r * 0.1); ctx.stroke();
+    const hh = (k) => { const v = Math.sin(x * 12.9898 + y * 78.233 + k * 37.7) * 43758.5453; return v - Math.floor(v); }; // (its own numbers: the leaves' places stay as they were)
+    if (hh(0) < 0.3) { ctx.fillStyle = 'rgba(70,35,10,0.18)'; ctx.beginPath(); ctx.arc((hh(1) - 0.5) * r * 0.8, (hh(2) - 0.5) * r * 0.8, r * (0.1 + hh(3) * 0.1), 0, 6.283); ctx.fill(); } // a dark spot
+    ctx.restore();
     ctx.strokeStyle = vein; ctx.lineWidth = 0.8;
     for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + k * 1.2566; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8); ctx.stroke(); }
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, r * 0.9); ctx.stroke(); // stem
@@ -339,9 +507,16 @@ export function flowerHeads() {
   const tones = [[335, 72, 80], [345, 65, 86], [330, 55, 74], [0, 0, 97], [50, 40, 94], [285, 45, 82]];
   for (let i = 0; i < 95; i++) {
     const [x, y] = at(), [h, sa, l] = tones[Math.floor(rnd() * tones.length)], r = between(6, 11), n = 5 + Math.floor(rnd() * 3), a0 = rnd() * 6.283;
-    ctx.fillStyle = hsl(h + between(-6, 6), sa, l + between(-4, 3));
-    for (let k = 0; k < n; k++) { const a = a0 + (k / n) * 6.283; ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.55, r * 0.55, r * 0.34, a, 0, 6.283); ctx.fill(); }
+    const hh = h + between(-6, 6), ll = l + between(-4, 3);
+    const petals = () => { for (let k = 0; k < n; k++) { const a = a0 + (k / n) * 6.283; ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.55, r * 0.55, r * 0.34, a, 0, 6.283); ctx.fill(); } };
+    // the bloom's soft shade on the leaves and blooms under it (only there: the clear part stays clear)
+    ctx.save(); ctx.globalCompositeOperation = 'source-atop'; ctx.translate(r * 0.14, r * 0.18); ctx.fillStyle = 'rgba(30,20,30,0.2)'; petals(); ctx.restore();
+    // petals deeper toward the heart, paler at their tips
+    const g = ctx.createRadialGradient(x, y, r * 0.15, x, y, r * 1.1);
+    g.addColorStop(0, hsl(hh, Math.min(100, sa + 12), ll - 12)); g.addColorStop(0.55, hsl(hh, sa, ll)); g.addColorStop(1, hsl(hh, Math.max(0, sa - 8), Math.min(99, ll + 5)));
+    ctx.fillStyle = g; petals();
     ctx.fillStyle = hsl(between(42, 52), 85, 62); ctx.beginPath(); ctx.arc(x, y, r * 0.22, 0, 6.283); ctx.fill();
+    ctx.fillStyle = 'rgba(120,70,10,0.45)'; for (let k = 0; k < 5; k++) { const a = a0 + k * 1.2566; ctx.beginPath(); ctx.arc(x + Math.cos(a) * r * 0.15, y + Math.sin(a) * r * 0.15, r * 0.05, 0, 6.283); ctx.fill(); } // the stamens' tips
   }
   // the clear pixels take a soft leaf green (a canvas keeps them black, and seen from afar, its smaller mipmaps
   // would muddy every bloom toward brown): handed over as raw pixels, so that colour survives
@@ -367,9 +542,9 @@ export function natureTextures() {
     palm: palmFrond(),
     fern: fernFrond(),
     bigleaf: bigLeaf(),
-    barkBrown: bark({ base: hsl(28, 22, 26), dark: hsl(25, 25, 12), light: hsl(30, 15, 42), id: 7 }),
+    barkBrown: bark({ base: hsl(28, 22, 26), dark: hsl(25, 25, 12), light: hsl(30, 15, 42), plates: 8, id: 7 }),
     barkBirch: bark({ base: hsl(45, 12, 84), dark: hsl(40, 8, 60), light: hsl(45, 10, 95), birch: true, id: 14 }),
-    barkPalm: bark({ base: hsl(32, 22, 42), dark: hsl(28, 25, 24), light: hsl(35, 18, 58), id: 15 }),
+    barkPalm: bark({ base: hsl(32, 22, 42), dark: hsl(28, 25, 24), light: hsl(35, 18, 58), rings: 12, id: 15 }),
     grass: grass(),
     flowers: flowers(),
     reeds: reeds(),

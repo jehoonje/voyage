@@ -236,18 +236,69 @@ function prep(g) {
   if (!n.attributes.normal) n.computeVertexNormals();
   return n;
 }
-function faceted(parts, { jitter = 0, shade = [0.6, 1.12], moss = 0, seed: sd = 1 } = {}) {
-  const g = mergeGeometries(parts.map(prep));
+// (a broken stone: a round lump never looks like rock. A real boulder has split along a few planes, leaving broad flat
+// faces that meet in sharp edges, and the weather has rounded off the rest; it sits on a flattened foot. So: a few
+// cuts, pressed nearly flat, a squat, lopsided body, and the shading kept smooth over the weathered faces and crisp
+// only at the edges. Every point moves by its own position alone, so the corners the faces share stay shared, and
+// the stone has just as many triangles as before)
+function breakStone(g, sd) {
+  const p = g.attributes.position, R = (k) => hash2(sd * 131 + k * 17, sd * 7 - k * 29);
+  const cuts = [];
+  for (let k = 0; k < 5; k++) {
+    const a = R(k) * Math.PI * 2, up = k === 0 ? 0.75 + R(k + 40) * 0.2 : -0.15 + R(k + 40) * 0.75; // (the first one the top's broad face)
+    const c = Math.sqrt(1 - up * up);
+    cuts.push([Math.cos(a) * c, up, Math.sin(a) * c, k === 0 ? 0.84 + R(k + 80) * 0.08 : 0.6 + R(k + 80) * 0.15]); // (the top cut shallow: the stone stays as tall as before, so one stands on it where one stood before (chunks.js: its top))
+  }
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const lump = 1 + (vnoise(x * 1.7 + sd, z * 1.7 + y * 1.3) - 0.5) * 0.16; // (lopsided)
+    x *= lump * 1.08; y *= lump; z *= lump * 0.96; // (squat already: chunks.js lays each one down at 0.65 of its height)
+    for (const [nx, ny, nz, d] of cuts) { const o = x * nx + y * ny + z * nz - d; if (o > 0) { x -= nx * o * 0.94; y -= ny * o * 0.94; z -= nz * o * 0.94; } }
+    if (y < -0.5) y = -0.5 + (y + 0.5) * 0.25; // (its foot, flattened where it sits)
+    p.setXYZ(i, x, y, z);
+  }
+}
+
+// (normals smooth across faces that meet gently and broken where they meet at more than \`angle\`; each face weighs by its
+// area, so the thin slivers a cut leaves can't turn a corner's shading dark)
+function creased(g, angle) {
+  const p = g.attributes.position, n = p.count, cosA = Math.cos(angle), at = new Map(), F = new Float32Array(n), U = new Float32Array(n);
+  const key = (i) => `${Math.round(p.getX(i) * 1e4)},${Math.round(p.getY(i) * 1e4)},${Math.round(p.getZ(i) * 1e4)}`;
+  const fn = [], fa = [];
+  for (let f = 0; f < n / 3; f++) {
+    const i = f * 3, ax = p.getX(i), ay = p.getY(i), az = p.getZ(i);
+    const ux = p.getX(i + 1) - ax, uy = p.getY(i + 1) - ay, uz = p.getZ(i + 1) - az, vx = p.getX(i + 2) - ax, vy = p.getY(i + 2) - ay, vz = p.getZ(i + 2) - az;
+    const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx, a = Math.hypot(cx, cy, cz);
+    fn.push([cx, cy, cz]); fa.push(a);
+    for (let k = 0; k < 3; k++) { const kk = key(i + k); (at.get(kk) || at.set(kk, []).get(kk)).push(f); }
+  }
+  const unit = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+  const nrm = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const f = Math.floor(i / 3), fs = at.get(key(i)), all = [0, 0, 0];
+    for (const h of fs) for (let c = 0; c < 3; c++) all[c] += fn[h][c];
+    const ref = fa[f] > 1e-4 ? unit(fn[f]) : unit(all), sum = [0, 0, 0];
+    for (const h of fs) { const u = unit(fn[h]); if (u[0] * ref[0] + u[1] * ref[1] + u[2] * ref[2] > cosA) for (let c = 0; c < 3; c++) sum[c] += fn[h][c]; }
+    const r = Math.hypot(...sum) > 1e-9 ? unit(sum) : ref;
+    nrm[i * 3] = r[0]; nrm[i * 3 + 1] = r[1]; nrm[i * 3 + 2] = r[2];
+  }
+  g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+}
+
+function faceted(parts, { jitter = 0, shade = [0.6, 1.12], moss = 0, seed: sd = 1, broken = false, crease = broken ? 0.85 : 0 } = {}) {
+  let g = mergeGeometries(parts.map(prep));
   const p = g.attributes.position, n = p.count;
   let y0 = Infinity, y1 = -Infinity;
   for (let i = 0; i < n; i++) { const y = p.getY(i); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   if (jitter) {
     for (let i = 0; i < n; i++) {
-      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), kx = Math.round(x * 40), ky = Math.round(y * 40), kz = Math.round(z * 40);
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), q = crease ? 2000 : 40, kx = Math.round(x * q), ky = Math.round(y * q), kz = Math.round(z * q); // (a broken stone keys its corners finely: two copies of one corner never land on either side of a step and split apart into a crack)
       p.setXYZ(i, x + (hash3(kx, ky, kz + sd) - 0.5) * 2 * jitter, y + (hash3(ky, kz, kx + sd) - 0.5) * 1.4 * jitter, z + (hash3(kz, kx, ky + sd) - 0.5) * 2 * jitter);
     }
   }
-  g.computeVertexNormals();
+  if (broken) breakStone(g, sd);
+  if (crease) creased(g, crease); // (smooth over the faces that meet gently, a sharp edge where two meet at more than crease (0.85: 50°))
+  else g.computeVertexNormals();
   const nrm = g.attributes.normal, col = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
     const t = (p.getY(i) - y0) / Math.max(1e-3, y1 - y0), ny = nrm.getY(i);
@@ -305,6 +356,29 @@ function frondStrip(cards, a, len, lift, droop, W, segs = 5, base = 0.05) {
   }
 }
 
+/** a desert rock arch (arches.js gives its measure and where each stands): a fin of layered sandstone, narrowing as
+ * it rises, its top and ends worn uneven, a window worn through under an arched span, soft beds recessed between
+ * harder ledges, and a skirt of fallen blocks at each foot. Sculpted once when a desert is near, not at the start.
+ * win: where the window sits off the middle (each arch takes the nearest of a few) */
+export function buildArch(A, halfT, win = 0, halfL = (A, y) => A.L / 2) {
+  const { L, H, S, Ho, R } = A;
+  const arch = (x, y, z) => {
+    let d = roundBox(x, y, z, [0, H / 2, 0], [halfL(A, y), H / 2, halfT(y)], R); // (its ends lean in as it rises)
+    d -= vnoise(x * 0.17 + 3, z * 0.2 + y * 0.12) * 0.9 + vnoise(x * 0.5 - 7, y * 0.45 + z * 0.4) * 0.35 + vnoise(y * 0.3 + 5, z * 0.3) * 0.8 * sstep(L / 2 - 5, L / 2, Math.abs(x)); // (weathered faces, ragged ends)
+    d = smax(d, -ellipsoid(x, y, z, [win, -0.4, 0], [S / 2, Ho + 0.4, 30]), 1.3); // the window
+    const f = (((y + vnoise(x * 0.09, z * 0.09) * 0.5) / 1.7) % 1 + 1) % 1;
+    d += 0.24 * sstep(0.68, 0.9, f) * (1 - sstep(0.93, 1, f)); // soft beds between the ledges
+    for (const sx of [-1, 1]) {
+      d = smin(d, ellipsoid(x, y, z, [sx * (L / 2 - 3), -0.8, 0.4], [4.4, 2.2, halfT(0) + 0.9]), 1.2); // the foot's skirt
+      d = Math.min(d, roundBox(x, y, z, [sx * (L / 2 + 1.2), 0.3, -1.8 * sx], [1.3, 1.1, 1.1], 0.35) - vnoise(x * 0.9, z * 0.9 + y) * 0.15); // fallen blocks
+      d = Math.min(d, roundBox(x, y, z, [sx * (L / 2 - 6), 0.1, (halfT(0) + 2.2) * sx], [1, 0.75, 0.9], 0.3) - vnoise(x * 0.9 + 4, z * 0.9) * 0.12);
+    }
+    return smax(d, -1.4 - y, 0.3);
+  };
+  const g = sculpted(arch, [-L / 2 - 4, -1.6, -A.T / 2 - 4], [L / 2 + 4, H + 1.6, A.T / 2 + 4], 0.42);
+  return paint(faceted([g], { jitter: 0.12, crease: 0.92, seed: 5 + Math.round(win) }), (t, ny, x, y, z) => sandstone(x * 0.5, y * 0.6, z * 0.5, ny));
+}
+
 /* ---------- models ---------- */
 
 export function buildModels() {
@@ -315,28 +389,42 @@ export function buildModels() {
   seed(1);
   {
     const h = 3.4, bend = 0.05, cx = top(h, bend) * 0.8, c = V(cx, 5.0, 0);
-    const limbs = [];
+    const limbs = [], tips = [];
     for (let k = 0; k < 5; k++) {
       const a = k * 1.26 + rnd() * 0.3, from = V(bend * h * 0.6, 2.6 + rnd() * 0.6, 0);
-      limbs.push(limb(from, V(cx + Math.cos(a) * 1.6, 4.4 + rnd() * 1.2, Math.sin(a) * 1.6), 0.13));
+      const tip = V(cx + Math.cos(a) * 1.6, 4.4 + rnd() * 1.2, Math.sin(a) * 1.6);
+      limbs.push(limb(from, tip, 0.13)); tips.push(tip);
     }
     M.broadTrunk = barkGeometry([trunk(h + 0.6, 0.38, 0.2, { bend, flare: 1.45, roots: 5, gnarl: 0.035, wander: 0.01 }), ...limbs]);
+    // the crown: not one ball but the billows a real broadleaf grows, a clump of leaves at the end of each limb and a
+    // larger mass over the middle, each lit round its own heart, with shade and a glimpse of sky between them. The
+    // same 95 cards as the ball it was (the same load), over much the same space.
     const cards = new Cards();
-    crown(cards, c, V(2.4, 1.9, 2.4), 95, 1.6);
+    crown(cards, V(c.x, c.y + 0.55, c.z), V(1.75, 1.3, 1.75), 30, 1.6, { ao: [0.47, 1.05] });
+    for (const t of tips) {
+      const q = t.clone().lerp(V(c.x, t.y, c.z), 0.22);
+      crown(cards, V(q.x, q.y + 0.25, q.z), V(1.2, 1.0, 1.2), 13, 1.5, { ao: [0.47, 1.05] });
+    }
     M.broadCrown = cards.geometry();
   }
 
   // birch: slender white trunk, thin rising limbs, light airy crown
   seed(2);
   {
-    const h = 7.4, bend = 0.04, limbs = [];
+    const h = 7.4, bend = 0.04, limbs = [], tips = [];
     for (let k = 0; k < 7; k++) {
       const y = 3.4 + k * 0.5, a = k * 2.3, from = V(bend * h * (y / h) ** 2, y, 0);
-      limbs.push(limb(from, from.clone().add(V(Math.cos(a) * 1.1, 1.0 + rnd() * 0.6, Math.sin(a) * 1.1)), 0.05));
+      const tip = from.clone().add(V(Math.cos(a) * 1.1, 1.0 + rnd() * 0.6, Math.sin(a) * 1.1));
+      limbs.push(limb(from, tip, 0.05)); tips.push(tip);
     }
     M.birchTrunk = barkGeometry([trunk(h, 0.19, 0.06, { bend, flare: 1.25, uvU: 1, roots: 4, gnarl: 0.02, wander: 0.006, seg: 10 }), ...limbs], [0.75, 1.05]);
-    const cards = new Cards();
-    crown(cards, V(top(h, bend) * 0.7, 5.6, 0), V(1.6, 2.3, 1.6), 80, 1.25, { outBias: 0.5 });
+    // the crown: a birch's is airy, its leaves hung in loose sprays along the rising limbs with sky between them, not a
+    // solid egg. A light spray at each limb's end, a thin core along the stem and a tuft at the top: the same 80 cards
+    // as the egg it was (the same load), over the same height
+    const cards = new Cards(), cx = top(h, bend) * 0.7;
+    crown(cards, V(cx, 5.5, 0), V(0.95, 1.9, 0.95), 14, 1.2, { outBias: 0.5, ao: [0.47, 1.05] });
+    crown(cards, V(cx, 6.75, 0), V(0.8, 0.6, 0.8), 10, 1.15, { outBias: 0.55, ao: [0.47, 1.05] });
+    for (const t of tips) crown(cards, V(t.x * 0.95, t.y - 0.5, t.z * 0.95), V(0.8, 0.8, 0.8), 8, 1.2, { outBias: 0.55, ao: [0.47, 1.05] });
     M.birchCrown = cards.geometry();
   }
 
@@ -380,14 +468,18 @@ export function buildModels() {
       fin.computeVertexNormals();
       buttress.push(fin.rotateY(-a));
     }
-    const limbs = [];
+    const limbs = [], tips = [];
     for (let k = 0; k < 6; k++) {
-      const a = k * 1.05 + rnd() * 0.3;
-      limbs.push(limb(V(cx * 0.8, 7.6, 0), V(cx + Math.cos(a) * 2.6, 8.8 + rnd() * 0.6, Math.sin(a) * 2.6), 0.16));
+      const a = k * 1.05 + rnd() * 0.3, tip = V(cx + Math.cos(a) * 2.6, 8.8 + rnd() * 0.6, Math.sin(a) * 2.6);
+      limbs.push(limb(V(cx * 0.8, 7.6, 0), tip, 0.16)); tips.push(tip);
     }
     M.jungTrunk = barkGeometry([trunk(h, 0.6, 0.3, { bend, flare: 2.2, roots: 5, gnarl: 0.1 }), ...buttress, ...surfaceRoots(0.6, 4, 2.0, 0.18), ...limbs], [0.45, 1.0]);
+    // the canopy: a rainforest giant's spreads in heavy clusters at the ends of its great limbs, round a mass over the
+    // middle, with light falling through between them, not as one flat cushion (seen from the forest floor, the
+    // underside is what one looks at). The same 70 cards (the same load), as wide as before
     const cards = new Cards();
-    crown(cards, V(cx, 9.2, 0), V(3.8, 1.4, 3.8), 70, 2.1, { outBias: 0.4 });
+    crown(cards, V(cx, 9.6, 0), V(2.0, 1.1, 2.0), 22, 2.1, { outBias: 0.45, ao: [0.47, 1.05] });
+    for (const t of tips) { const q = t.clone().lerp(V(cx, t.y, 0), 0.1); crown(cards, V(q.x, q.y + 0.35, q.z), V(1.5, 0.85, 1.5), 8, 2.0, { outBias: 0.45, ao: [0.47, 1.05] }); }
     M.jungCrown = cards.geometry();
     const vines = new Cards();
     curtains(vines, cx, 8.6, 10);
@@ -424,11 +516,16 @@ export function buildModels() {
     M.palmFronds = cards.geometry();
   }
 
-  // bush: a small ball of leaf cards
+  // bush: not one ball but a shrub's few clumps, as a real one grows from several stems: a broad low mass, two side
+  // clumps leaning out, a tuft standing higher; each clump lit round its own middle, so the bush reads lumpy, with
+  // shade between its clumps. The same 26 cards as the ball it was (the same load), over much the same ground.
   seed(7);
   {
     const cards = new Cards();
-    crown(cards, V(0, 0.6, 0), V(1.0, 0.65, 1.0), 26, 0.95, { outBias: 0.5 });
+    crown(cards, V(0.05, 0.5, 0), V(0.85, 0.5, 0.8), 10, 0.95, { outBias: 0.5, ao: [0.47, 1.05] });
+    crown(cards, V(0.5, 0.42, 0.3), V(0.55, 0.4, 0.55), 6, 0.9, { outBias: 0.55, ao: [0.47, 1.05] });
+    crown(cards, V(-0.45, 0.38, -0.3), V(0.5, 0.38, 0.5), 5, 0.9, { outBias: 0.55, ao: [0.47, 1.05] });
+    crown(cards, V(-0.05, 0.92, -0.1), V(0.42, 0.34, 0.42), 5, 0.85, { outBias: 0.55, ao: [0.52, 1.1] });
     M.bush = cards.geometry();
   }
 
@@ -446,9 +543,9 @@ export function buildModels() {
     const tip = new THREE.SphereGeometry(r * 1.02, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).translate(x1 + side * 0.04 * sc, top, 0);
     return [new THREE.TubeGeometry(path, 14, r, 8, false), tip];
   };
-  M.cactus = faceted([saguaro, ...arm(1, 1.45, 1), ...arm(-1, 1.95, 0.8)], { shade: [0.72, 1.08] });
-  M.rock = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.12, shade: [0.55, 1.08], moss: 0.85, seed: 6 });
-  M.boulder = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.12, shade: [0.6, 1.08], seed: 6 }); // bare (desert, snow)
+  M.cactus = faceted([saguaro, ...arm(1, 1.45, 1), ...arm(-1, 1.95, 0.8)], { shade: [0.72, 1.08], crease: 0.9 }); // (smooth round stems: the pleats are drawn by its material)
+  M.rock = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.55, 1.08], moss: 0.85, seed: 6, broken: true });
+  M.boulder = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.6, 1.08], seed: 9, broken: true }); // bare (desert, snow)
 
   // fern: a low rosette of arching fronds
   seed(8);
@@ -490,7 +587,7 @@ export function buildModels() {
   }
 
   // desert: banded red boulder, a hoodoo (thin column under a cap stone), bones, and a buried stone head
-  M.redrock = paint(faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.14, seed: 11 }), (t, ny, x, y, z) => sandstone(x, y * 2.2, z, ny));
+  M.redrock = paint(faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.08, seed: 11, broken: true }), (t, ny, x, y, z) => sandstone(x, y * 2.2, z, ny));
   seed(12);
   {
     const parts = [new THREE.CylinderGeometry(1.0, 1.6, 2.2, 9, 2).translate(0, 1.1, 0), new THREE.CylinderGeometry(0.55, 0.95, 2.6, 8, 2).translate(0.1, 3.4, 0),

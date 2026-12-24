@@ -5,6 +5,7 @@ import { shapeSwamp } from './swamp.js';
 import { shapeLens } from './lens.js';
 import { blossomField, shapeBlossom, carvePonds, blossomPlace, petalsAt, flowerDrifts, flowerPatch, swardAt, pathHere } from './blossom.js';
 import { reefField, boulderField, reefDepth, REEF_AT } from './seaFields.js';
+import { carveOasis, oasesNear } from './oasis.js';
 
 export const WATER_LEVEL = 0;
 
@@ -96,6 +97,12 @@ export function pitFade(x, z) {
   for (const r of PIT_RAMPS) { const d = Math.max(Math.abs(x - r[0]), Math.abs(z - r[1])); if (d < 160) f = Math.max(f, 1 - sstep(120, 160, d)); }
   return f;
 }
+/** 0 within 220 m of a pit mine's ramp, 1 past 360 m: the great dunes keep away (the ramps fit the land as it was) */
+function pitCalm(x, z) {
+  let f = 1;
+  for (const r of PIT_RAMPS) { const d = Math.max(Math.abs(x - r[0]), Math.abs(z - r[1])); if (d < 360) f = Math.min(f, sstep(220, 360, d)); }
+  return f;
+}
 export function nearPit(x, z) {
   for (const r of PIT_RAMPS) if (Math.abs(x - r[0]) < 160 && Math.abs(z - r[1]) < 160) return true;
   return false;
@@ -120,6 +127,12 @@ const W = { h: 0, riv: false, lift: 0, salt: 0 };
 const SW = { h: 0, swamp: 0, marsh: 0 };
 const LB = { h: 0, bed: 0 };
 const PD = { h: 0, pond: 0 };
+const OA = { h: 0, oasis: 0, wet: 0, L: 0 };
+// the land as it would be with no oases (oasis.js judges a site by it): sample() with them left out
+let noOasis = false;
+const rawLand = (x, z) => { const was = noOasis; noOasis = true; const s = sample(x, z); noOasis = was; return { h: s.h, desert: biome(s) === 'desert' && !s.salt && !s.swamp && !s.lift && !s.bed }; };
+/** the oases near (x, z) (oasis.js): { x, z, R, a, ang, L } */
+export const oasesAround = (x, z) => oasesNear(x, z, rawLand);
 export function sample(x, z) {
   const bf = blossomField(x, z); // the blossom hills (blossom.js): always spring there, soft hills, no desert, few peaks
   const c = fbm(x * 0.0011, z * 0.0011, 4); // continents
@@ -147,6 +160,7 @@ export function sample(x, z) {
   const m = bf ? mix(m0, Math.max(m0, 0.1), bf) : m0; // (the blossom hills: never desert)
   // deserts: long wind-built dunes, and red mesas rising in steep terraces
   const dw = desertWeight(t, m) * sstep(2, 7, h) * (1 - mm);
+  let dune = 0; // (how much the great dunes raise the sand here)
   if (dw > 0.001) {
     const u = x * 0.82 + z * 0.57, v = -x * 0.57 + z * 0.82, wob = fbm(x * 0.004 + 21, z * 0.004 - 5, 2);
     const ph = u * 0.03 + wob * 4 + v * 0.004;
@@ -161,6 +175,16 @@ export function sample(x, z) {
     const mesa = sstep(0.115, 0.172, mn) * 2.4 + sstep(0.17, 0.195, mn) * 8 + sstep(0.27, 0.29, mn) * 7 + sstep(0.37, 0.385, mn) * 6
       + sstep(0.2, 0.26, mn) * vnoise(x * 0.04 - 9, z * 0.04) * 1.2; // weathered, uneven tops
     h += mesa * sstep(0.45, 0.8, dw);
+    // great dunes here and there: fields of tall sand hills, a long gentle back to the wind and a steeper slip face
+    // on the lee side, their crests bowed by the wind (sand seas between the plains of small ripples)
+    let sea = sstep(0.6, 0.75, vnoise(x * 0.0011 + 40, z * 0.0011 - 77) * 0.5 + 0.5 + wob * 0.15) * sstep(0.5, 0.9, dw) * (1 - sstep(2.6, 7, mesa)); // (not heaped on the mesas themselves)
+    if (sea > 0.001) sea *= pitCalm(x, z); // (nor round a pit mine: its ramps were laid on the land as it was)
+    if (sea > 0.001) {
+      const p = u * 0.0036 + wob * 1.6 + vnoise(x * 0.0019 - 5, z * 0.0019 + 12) * 0.9, f = p - Math.floor(p);
+      const back = sstep(0, 0.8, f), lee = sstep(1, 0.8, f), prof = f < 0.8 ? back * back * (1.6 - 0.6 * back) : lee * lee * (3 - 2 * lee);
+      dune = prof * (11 + 7 * (vnoise(x * 0.0023 + 3, z * 0.0023 - 9) * 0.5 + 0.5)) * sea;
+      h += dune;
+    }
   }
   // the sea floor offshore: deeper, and shaped (seaDeepen); the shore and the shallows stay as they were
   SEA.rock = 0;
@@ -181,7 +205,7 @@ export function sample(x, z) {
   shapeWonders(x, z, h, rw, rw > 0.5, W); // the salt flat and the great falls (wonders.js)
   if (W.lift || W.salt) { SW.swamp = 0; SW.marsh = 0; } // (no swamp where a wonder has shaped the land)
   shapeLens(x, z, W.h, LB); // a sky lens' dry bed (lens.js)
-  return {
+  const out = {
     h: LB.h,
     t, // temperature
     m, // moisture
@@ -196,7 +220,19 @@ export function sample(x, z) {
     deepen, // how much deeper the sea floor lies here than in 1.1.1 and before (m; < 0 where a rock stands up off it)
     seaRock: SEA.rock, // 0..1 bare rock on the sea floor (a reef's old coral rock, a ridge, a ledged wall): the ground shows rock
     bed: LB.bed, // 0..1 the dry, cracked clay under a sky lens (lens.js)
+    dune, // metres the great dunes raise the sand here
+    oasis: 0, // 0..1 an oasis and its bank: damp sand, a green bank (oasis.js)
+    wet: 0, // 1 under an oasis's water (nothing grows there)
+    oasisL: 0, // the height of that oasis's water
   };
+  // the desert's oases (oasis.js), cut last. (Judging a site the first time samples the land again, which reuses this
+  // module's scratch objects: everything above is already copied out into out)
+  if (!noOasis && desertWeight(t, m) > 0.4 && !out.lift && !out.salt) {
+    OA.oasis = 0; OA.wet = 0; OA.L = 0;
+    carveOasis(x, z, out.h, rawLand, OA);
+    out.h = OA.h; out.oasis = OA.oasis; out.wet = OA.wet; out.oasisL = OA.L;
+  }
+  return out;
 }
 
 /**
@@ -340,6 +376,11 @@ export function groundColor(s, x, z, o) {
       g = mix(g, sp, bl);
     }
     if (s.pond) g = mix(g, mix(C.mud[k], C.bank[k], sstep(-0.2, 0.6, sh)), s.pond * (1 - sstep(0.6, 1.8, sh))); // a pond: mud under the water, a mossy bank
+    if (s.oasis) { // an oasis: dark wet mud under the water and at its edge, a green bank, then damp sand back to the dunes
+      const oh = s.h - s.oasisL;
+      g = mix(g, mix(C.mud[k], C.bank[k], sstep(0.05, 0.5, oh)), s.oasis * (1 - sstep(0.9, 2.2, oh)));
+      g = mix(g, C.mud[k], s.oasis * 0.35 * (1 - sstep(2.2, 3.5, oh)) * sstep(0.9, 2.2, oh)); // (damp sand, darker)
+    }
     if (s.bloom && sh > 28) g = mix(g, C.stone[k], s.bloom * sstep(28, 40, sh) * 0.75); // the high rock: pale warm stone
     g = mix(g, C.deep[k], sstep(0, -14, sh));
     o[k] = g * v;
@@ -352,7 +393,7 @@ export function splat(s, o, k) {
   const d = weights(s)[0], sh = s.lift ? s.h - s.lift : s.h;
   const sn = Math.max(peakSnow(s, d), sstep(0.15, 0.6, winterAt(s.x, s.z)) * sstep(1.6, 3, sh) * (1 - d), s.salt || 0); // (salt: white as snow)
   const rk = Math.max(sstep(30, 40, sh) * (1 - sn) * (1 - d), s.seaRock || 0);
-  const sd = clamp(Math.max(1 - sstep(1.4, 3, sh), d, (s.bed || 0) * 0.85) * (1 - rk - sn) * (1 - Math.max(s.swamp || 0, s.marsh || 0)) * (1 - (s.bloom || 0) * sstep(0.4, 1.6, sh)) * (1 - (s.pond || 0)), 0, 1); // (a swamp's low ground is mud and moss, not sand; a lens' bed is bare clay; the blossom hills are green to the water)
+  const sd = clamp(Math.max(1 - sstep(1.4, 3, sh), d, (s.bed || 0) * 0.85) * (1 - rk - sn) * (1 - Math.max(s.swamp || 0, s.marsh || 0)) * (1 - (s.bloom || 0) * sstep(0.4, 1.6, sh)) * (1 - Math.max(s.pond || 0, (s.oasis || 0) * 0.85)), 0, 1); // (a swamp's low ground is mud and moss, not sand; a lens' bed is bare clay; the blossom hills are green to the water)
   o[k] = Math.max(0, 1 - sn - rk - sd);
   o[k + 1] = sd;
   o[k + 2] = rk;
