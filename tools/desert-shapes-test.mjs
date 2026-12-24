@@ -75,5 +75,10 @@ const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
   const g = buildModels().giantbones, n = g.attributes.position.count / 3;
   ok(`a giant's bones half buried in the sand: great ribs in a row, the spine, a tusk (${n} triangles), now and then in the desert`, n < 1200 && src('vegetation.js').includes('giantbones: [[G.giantbones, M.bone]]') && src('chunks.js').includes("< 0.00003 && !s.oasis ? 'giantbones'"));
 }
+{
+  const c = buildArch(ARCH, (y) => halfT(y, ARCH), ARCH.win, halfL).attributes.color; let olive = 0;
+  for (let i = 0; i < c.count; i++) if (c.getY(i) > c.getX(i) * 0.95 && c.getZ(i) < c.getY(i) * 0.7) olive++;
+  ok(`dry scrub in patches on the arches' flat tops (${(olive / c.count * 100).toFixed(1)}% of the rock), colour only`, olive / c.count > 0.005 && olive / c.count < 0.15);
+}
 console.log(fail ? `\n${fail} FAILED` : '\nall desert-shape tests passed');
 process.exit(fail ? 1 : 0);

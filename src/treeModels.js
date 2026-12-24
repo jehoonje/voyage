@@ -403,7 +403,11 @@ export function buildArch(A, halfT, win = 0, halfL = (A, y) => A.L / 2) {
     // the beds as broad as a big rock's are (two to three metres), their colours closer together than a boulder's, so a
     // whole cliff of them reads as layered stone and not as stripes; a little darker low down, where the sand is blown
     const [r, g, b] = sandstone(x * 0.5, y * 0.38, z * 0.5, ny), k = 0.62, low = 0.9 + 0.1 * sstep(0, 3, y);
-    return [(r * k + 0.72 * (1 - k)) * low, (g * k + 0.42 * (1 - k)) * low, (b * k + 0.28 * (1 - k)) * low];
+    const R = (r * k + 0.72 * (1 - k)) * low, G = (g * k + 0.42 * (1 - k)) * low, B = (b * k + 0.28 * (1 - k)) * low;
+    // its top and the broad ledges: wind-blown sand and tufts of dry scrub where they lie flat (in patches, never all over)
+    const flat = sstep(0.72, 0.92, ny), patch = sstep(0.05, 0.35, vnoise(x * 0.35 + 11, z * 0.35 - 4) + vnoise(x * 1.4, z * 1.4) * 0.3);
+    const scrub = flat * patch * sstep(H * 0.45, H * 0.8, y), sand = flat * (1 - patch) * 0.45;
+    return [R + (0.86 - R) * sand + (0.42 - R) * scrub, G + (0.7 - G) * sand + (0.44 - G) * scrub, B + (0.5 - B) * sand + (0.22 - B) * scrub];
   });
 }
 
