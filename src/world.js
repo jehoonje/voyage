@@ -326,7 +326,7 @@ export const BIOME_NAME = {
 };
 
 const C = {
-  beach: [0.91, 0.83, 0.6], desert: [0.89, 0.71, 0.44], meadow: [0.47, 0.6, 0.33],
+  beach: [0.91, 0.83, 0.6], desert: [0.89, 0.71, 0.44], erg: [0.9, 0.6, 0.33], meadow: [0.47, 0.6, 0.33],
   forest: [0.29, 0.45, 0.23], jungle: [0.2, 0.4, 0.18], mountain: [0.5, 0.46, 0.42],
   snow: [0.95, 0.96, 0.98], deep: [0.3, 0.34, 0.3], mesa: [0.78, 0.45, 0.3],
   fallMeadow: [0.68, 0.54, 0.29], fallFloor: [0.56, 0.38, 0.2], // autumn: straw-gold grass, a floor of fallen leaves
@@ -358,7 +358,9 @@ export function groundColor(s, x, z, o) {
     g = mix(g, C.jungle[k], w);
     g = mix(g, C.desert[k], d);
     g = mix(g, C.mountain[k], sstep(30, 40, sh) * (1 - d));
-    g = mix(g, C.mesa[k], d * sstep(10, 18, sh) * 0.6); // higher desert ground reddens
+    const erg = sstep(2, 14, s.dune || 0); // (the great dunes: sand, not rock, however high they stand)
+    g = mix(g, C.mesa[k], d * sstep(10, 18, sh) * 0.6 * (1 - erg)); // higher desert ground reddens
+    g = mix(g, C.erg[k], d * erg * 0.75); // the sand seas' own colour: a deeper, warmer gold-orange, as the Sahara's ergs are
     g = mix(g, C.snow[k], peakSnow(s, d)); // (and the snow lies over it, white)
     if (fall) g = mix(g, mix(C.fallMeadow[k], C.fallFloor[k], Math.max(f, w, litter * 0.6)), fall * 0.85);
     if (trail) g = mix(g, C.path[k], trail * 0.9);

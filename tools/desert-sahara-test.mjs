@@ -52,4 +52,10 @@ for (let cj = 4; cj < 30; cj++) for (let ci = -14; ci < 12; ci++) for (const p o
 ok(`no pale plants: agaves ${cnt.agave || 0}, brittlebush ${cnt.brittlebush || 0}`, !cnt.agave && !cnt.brittlebush);
 ok(`creosote (${cnt.creosote || 0}) only by the rocks, barrel cacti (${cnt.barrel || 0}) only in the groves`, strayScrub === 0 && strayBarrel === 0);
 ok('the same fields read by both', src('chunks.js').includes('cactusGrove(x, z), rockyPatch(x, z)') && src('wonderFloraPlan.js').includes('rockyPatch(x, z)'));
+{ // the sand seas' own colour: warmer gold-orange on the great dunes, sand not mesa rock however high they stand
+  const W = await import('../src/world.js'); const c = (x, z) => { const o = [0, 0, 0]; return W.groundColor(W.sample(x, z), x, z, o) || o; };
+  let warm = 0, n = 0;
+  for (let z = -1500; z <= 1500; z += 60) for (let x = -1500; x <= 1500; x += 60) { const s = W.sample(x, z); if (W.biome(s) !== 'desert' || (s.dune || 0) < 20) continue; const g = c(x, z); n++; if (g[0] - g[2] > 0.48) warm++; }
+  ok(`the great dunes' sand a warm gold-orange (${warm} of ${n} dune tops), colour only`, n > 0 && warm / n > 0.7 && src('world.js').includes('erg: [0.9, 0.6, 0.33]'));
+}
 console.log(fail ? `\n${fail} FAILED` : '\nall passed'); process.exit(fail ? 1 : 0);
