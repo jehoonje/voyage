@@ -329,6 +329,11 @@ function sandstone(x, y, z, ny) {
   const v = 0.82 + 0.18 * Math.max(0, ny) + vnoise(x * 3 + y, z * 3) * 0.06;
   return [b[0] * v, b[1] * v, b[2] * v];
 }
+/** a rock tower's sandstone: the beds about as thick as its blocks, their colours closer together (stripes read as paint) */
+function towerStone(t, ny, x, y, z) {
+  const [r, g, b] = sandstone(x, y * 0.62, z, ny), k = 0.7, low = 0.9 + 0.1 * sstep(0, 1.5, y);
+  return [(r * k + 0.72 * (1 - k)) * low, (g * k + 0.42 * (1 - k)) * low, (b * k + 0.28 * (1 - k)) * low];
+}
 /** wet dark foot, grey-brown rock, a green cap of moss and grass on top and ledges */
 function mossyStone(t, ny, x, y, z) {
   const m = sstep(0.55, 0.85, t) * 0.7 + sstep(0.35, 0.75, ny) * 0.7 + (vnoise(x * 1.3, z * 1.3 + y) * 0.5 + 0.5) * 0.25 * sstep(0.4, 0.8, t);
@@ -761,9 +766,9 @@ export function buildModels() {
       d = Math.min(d, roundBox(x, y, z, [-1.3, 0.25, -1.45], [0.42, 0.28, 0.36], 0.12) - vnoise(x * 2 + 5, z * 2) * 0.05);
       return smax(d, -0.4 - y, 0.1);
     };
-    M.hoodoo = paint(faceted([sculpted(stack, [-2.4, -0.6, -2.3], [2.6, 6.6, 2.1], 0.24)], { jitter: 0.04, crease: 0.9, seed: 12 }), (t, ny, x, y, z) => sandstone(x, y * 1.05, z, ny));
+    M.hoodoo = paint(faceted([sculpted(stack, [-2.4, -0.6, -2.3], [2.6, 6.6, 2.1], 0.24)], { jitter: 0.04, crease: 0.9, seed: 12 }), towerStone);
     // (and a coarser one for far chunks: vegetation.js liteParts)
-    M.hoodooLite = paint(faceted([sculpted(stack, [-2.4, -0.6, -2.3], [2.6, 6.6, 2.1], 0.38)], { jitter: 0.04, crease: 0.9, seed: 12 }), (t, ny, x, y, z) => sandstone(x, y * 1.05, z, ny));
+    M.hoodooLite = paint(faceted([sculpted(stack, [-2.4, -0.6, -2.3], [2.6, 6.6, 2.1], 0.38)], { jitter: 0.04, crease: 0.9, seed: 12 }), towerStone);
   }
   {
     // the bones of a long-dead beast half sunk in the sand: a horned skull resting on its jaw a little apart, the
