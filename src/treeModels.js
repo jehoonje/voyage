@@ -623,6 +623,28 @@ export function buildModels() {
   };
   M.mushrooms = clump(false);
   M.agarics = clump(true);
+  // water lilies on still lakes and slow rivers: a raft of round pads, each with its notch cut to the middle, overlapping
+  // a little, and a white flower or two open among them (lying on the water: chunks.js sets them at its surface)
+  seed(61);
+  {
+    const parts = [];
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.39 + rnd() * 0.5, d = i ? 0.35 + Math.sqrt(i) * 0.38 : 0, r = 0.22 + rnd() * 0.14, x = Math.cos(a) * d, z = Math.sin(a) * d;
+      const notch = 0.5, rot = rnd() * 6.283;
+      parts.push(new THREE.CircleGeometry(r, 12, notch / 2, Math.PI * 2 - notch).rotateX(-Math.PI / 2).rotateY(rot).translate(x, 0.004 * i, z));
+    }
+    for (const [x, z] of [[0.3, 0.2], [-0.6, -0.5]]) {
+      for (let k = 0; k < 8; k++) parts.push(new THREE.ConeGeometry(0.06, 0.2, 3, 1, true).translate(0, 0.1, 0).rotateZ(0.9 + (k % 2) * 0.35).rotateY(k * 0.785).translate(x, 0.02, z)); // petals
+      parts.push(new THREE.SphereGeometry(0.05, 6, 3).translate(x, 0.07, z)); // the yellow heart
+    }
+    const g = faceted(parts, { shade: [1, 1] });
+    M.lilies = paint(g, (t, ny, x, y, z) => {
+      const heart = Math.min(Math.hypot(x - 0.3, z - 0.2), Math.hypot(x + 0.6, z + 0.5)) < 0.055 && y > 0.04;
+      if (heart) return [0.95, 0.8, 0.25];
+      if (y > 0.04) return [0.96, 0.95, 0.92]; // (white petals)
+      const v = 0.85 + vnoise(x * 6, z * 6) * 0.15; return [0.22 * v, 0.42 * v, 0.16 * v];
+    });
+  }
   M.rock = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.55, 1.08], moss: 0.85, seed: 6, broken: true });
   M.boulder = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.6, 1.08], seed: 9, broken: true }); // bare (desert, snow)
 

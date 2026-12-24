@@ -25,7 +25,7 @@ const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)
 // phones stream a smaller ring of chunks (dense foliage is expensive)
 // what grows in winter in place of each summer thing (chunks below)
 const WINTER_KIND = { pine: 'snowpine', broad: 'snowpine', birch: 'snowpine', willow: 'snowpine', jungle: 'snowpine', rock: 'snowrock', log: 'snowlog', stump: 'snowstump' }; // (deadwood under snow, not green with moss)
-const WINTER_SLEEP = new Set(['bush', 'fern', 'bigleaf', 'palm', 'mushrooms', 'agarics']);
+const WINTER_SLEEP = new Set(['bush', 'fern', 'bigleaf', 'palm', 'mushrooms', 'agarics', 'lilies']);
 const SEG = 32, RADIUS = CHUNK_RADIUS, R1 = CHUNK_RADIUS + 1, STEP = CHUNK / SEG, VEG_GRID = 4;
 /** the tall wood throws shadows only from chunks this close to yours (in chunks, rows and columns); the sun's
  *  shadow box (sky.js, 40-55 m) barely reaches further, so only its outer strip loses them */
@@ -61,6 +61,13 @@ function shoreRockHere(x, z, h, wi, wj) {
     if (q.h > 0.6) return biome(q) !== 'beach';
   }
   return false;
+}
+/** water lilies here? still shallow water (a foot to a metre and a half) on lakes and slow rivers, not the sea's
+ * coasts (no deep water near), in patches */
+function lilyHere(x, z, h, wi, wj) {
+  if (h > -0.3 || h < -1.5 || hash2(wi * 37 - 1, wj * 41 + 9) > 0.18 || vnoise(x * 0.03 + 7, z * 0.03 - 4) < 0.1) return false;
+  for (let k = 0; k < 8; k++) { const a = k * 0.785; for (const d of [120, 280]) if (sample(x + Math.cos(a) * d, z + Math.sin(a) * d).h < -6) return false; } // (the open sea: its swell and surf are no place for them)
+  return true;
 }
 export const cactusSize = (rr) => (0.38 + 1.5 * rr ** 1.6) * CACTUS_UP;
 const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, cactus: 0.42, birch: 0.18, willow: 0.58 };
@@ -235,7 +242,7 @@ export class ChunkManager {
         if (s.wet) continue; // (nothing grows in an oasis's water)
         if (b === 'desert' && archClear(x, z)) continue; // (nor inside a rock arch: arches.js)
         let t = b === 'desert' && hash2(wi * 13 + 5, wj * 29 + 1) < 0.00005 && s.h < 30 ? 'stonehead'
-          : b === 'sea' ? (seaStackHere(x, z, s.h, wi, wj) ? 'seastack' : shoreRockHere(x, z, s.h, wi, wj) ? 'rock' : null) // sea stacks: pillars cut off from the land, standing in the shallows off some coasts; boulders in the shallows of rocky shores
+          : b === 'sea' ? (seaStackHere(x, z, s.h, wi, wj) ? 'seastack' : shoreRockHere(x, z, s.h, wi, wj) ? 'rock' : lilyHere(x, z, s.h, wi, wj) ? 'lilies' : null) // sea stacks: pillars cut off from the land, standing in the shallows off some coasts; boulders in the shallows of rocky shores
           : s.oasis > 0.12 && b === 'desert' ? (r < 0.26 * s.oasis ? 'palm' : r < 0.26 * s.oasis + 0.1 ? 'bush' : null) // an oasis's bank: date palms round the water, some scrub (oasis.js)
           : pickVegetation(b, r, s.h, vnoise(x * 0.0035 + 61, z * 0.0035 - 14), b === 'mountain' && s.h > 48 ? weights(s)[0] : 0); // stand: which kind of wood grows here; dry: a desert's high ground
         if (!t) continue;
@@ -256,7 +263,7 @@ export class ChunkManager {
           else if (WINTER_SLEEP.has(t) && wa > hash2(wi * 3 + 8, wj * 13 - 2)) continue;
         }
         if (onCliff(x, z, s.h)) continue; // nothing on a cliff's face: it is pushed out and drawn in there (cliffShape.js), a rock or a cactus would hang off it or sink in
-        let fy = s.h - 0.15;
+        let fy = t === 'lilies' ? 0.015 : s.h - 0.15; // (lilies float on the water's surface)
         if (FOOTED[t]) { fy = footY(t, x, z, s.h, hash2(wi + 77, wj - 31)); if (fy === null) continue; } // (big stones and lying wood set down to the ground's low side, or left out where it falls away too steeply)
         (lists[t] || (lists[t] = [])).push(x, fy, z, hash2(wi + 77, wj - 31), wi, wj);
       }

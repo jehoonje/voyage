@@ -31,7 +31,13 @@ ok('under snow in winter (no green moss in the snow), in the jungle too', src('c
 {
   const red = (g) => { const c = g.attributes.color; let n = 0; for (let i = 0; i < c.count; i++) if (c.getX(i) > 0.6 && c.getY(i) < 0.3) n++; return n / c.count; };
   ok(`mushroom clumps: ceps (${tris(M.mushrooms)} triangles) and fly agarics, red-capped (${(red(M.agarics) * 100).toFixed(0)}% red)`, tris(M.mushrooms) < 500 && red(M.agarics) > 0.15 && red(M.mushrooms) < 0.02);
-  ok('on the woods\' floor (no shadows, asleep in winter)', src('vegetation.js').includes("r < 0.548 ? 'mushrooms'") && src('vegetation.js').includes("r < 0.447 ? 'agarics'") && src('vegetation.js').includes("'mushrooms', 'agarics']);") && src('chunks.js').includes("'palm', 'mushrooms', 'agarics']);"));
+  ok('on the woods\' floor (no shadows, asleep in winter)', src('vegetation.js').includes("r < 0.548 ? 'mushrooms'") && src('vegetation.js').includes("r < 0.447 ? 'agarics'") && src('vegetation.js').includes("'mushrooms', 'agarics', 'lilies']);") && src('chunks.js').includes("'palm', 'mushrooms', 'agarics', 'lilies']);"));
+}
+{
+  const g = M.lilies, c = g.attributes.color, P = g.attributes.position; let green = 0, white = 0, y1 = 0;
+  for (let i = 0; i < c.count; i++) { if (c.getY(i) > c.getX(i) * 1.5) green++; if (c.getX(i) > 0.9 && c.getZ(i) > 0.85) white++; y1 = Math.max(y1, P.getY(i)); }
+  ok(`water lilies: green pads (${green}) with white flowers (${white}), flat on the water (${y1.toFixed(2)} m high), ${tris(g)} triangles`, green > white && white > 20 && y1 < 0.3 && tris(g) < 600);
+  ok('on still shallow water of lakes and slow rivers, not the sea\'s coasts, floating at the surface', src('chunks.js').includes("lilyHere(x, z, s.h, wi, wj) ? 'lilies'") && src('chunks.js').includes("t === 'lilies' ? 0.015") && src('vegetation.js').includes('lilies: [[G.lilies, M.bone]]'));
 }
 console.log(fail ? `\n${fail} FAILED` : '\nall deadwood tests passed');
 process.exit(fail ? 1 : 0);

@@ -89,7 +89,7 @@ export const TINT = {
 };
 
 /** ground cover: low plants whose shadows are not worth the alpha-cutout pass (chunks.js leaves them out of it) */
-export const LOW_GROWTH = new Set(['bush', 'fern', 'bigleaf', 'dryshrub', 'mushrooms', 'agarics']);
+export const LOW_GROWTH = new Set(['bush', 'fern', 'bigleaf', 'dryshrub', 'mushrooms', 'agarics', 'lilies']);
 /** the tall wood: throws shadows only from chunks close to you (chunks.js NEAR) */
 export const TALL = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'birch', 'willow']);
 
@@ -121,7 +121,8 @@ export const TYPES = {
   driftwood: [[G.driftwood, M.bone]],
   snag: [[G.snag, M.bone]],
   mushrooms: [[G.mushrooms, M.bone]], // (painted: ceps and pale caps; the fir woods' fly agarics)
-  agarics: [[G.agarics, M.bone]], // a tree that died standing (bare grey wood: painted) // (bleached by the sea: painted, no bark texture)
+  agarics: [[G.agarics, M.bone]],
+  lilies: [[G.lilies, M.bone]], // (water lilies: painted, lying on the water) // a tree that died standing (bare grey wood: painted) // (bleached by the sea: painted, no bark texture)
   stonehead: [[G.stonehead, M.stone]],
 };
 
