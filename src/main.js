@@ -3132,7 +3132,7 @@ function stepInner(now) {
       onSting: () => { progress.toast('Diving', tt('A jellyfish stung you'), tt('Keep clear of their trailing threads')); buzz('light'); if (seaZn && seaZn.kind === 'sea') hunting.bite(4, null); },
     }, seaOn); }
   ambience.update(dt, now, camera, P.x, standY, P.z, bio, env.light, sky, env.sun);
-  fish.update(dt, P);
+  fish.update(dt, P, camera);
   fires.setNight(env.light.night);
   const lampGlow = lamp.k > 0 ? Object.assign(lampLight, { x: P.x, y: P.y + 0.9, z: P.z, strength: 4.5 * lamp.k * env.light.night + 1.5 * lamp.k }) : null;
   const spot = vehicles.lampSpot; // headlamps at night: the grass ahead lights up too
