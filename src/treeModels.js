@@ -329,6 +329,30 @@ function faceted(parts, { jitter = 0, shade = [0.6, 1.12], moss = 0, seed: sd = 
   return g;
 }
 
+/** a field stone's weathering over the colours it has (colour only): the grain of the stone, crusts of pale green-grey
+ *  lichen on its open faces and the orange kind in fewer places, dark rain runs down its sides and a damp foot where
+ *  it sits in the earth (as the woods' and meadows' boulders are) */
+function weathered(g, sd) {
+  const p = g.attributes.position, n = g.attributes.normal, c = g.attributes.color;
+  let y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < p.count; i++) { y0 = Math.min(y0, p.getY(i)); y1 = Math.max(y1, p.getY(i)); }
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), ny = n.getY(i), t = (y - y0) / Math.max(1e-3, y1 - y0);
+    let R = c.getX(i), G = c.getY(i), B = c.getZ(i);
+    const speck = (hash3(Math.round(x * 14), Math.round(y * 14) + sd, Math.round(z * 14)) - 0.5) * 0.07; // (the grain)
+    R += speck; G += speck; B += speck;
+    const open = sstep(-0.4, 0.4, ny) * sstep(0.2, 0.45, t), patch = sstep(0.55, 0.68, vnoise(x * 2.2 + sd, y * 2.2 + z * 2.2));
+    const orange = open * patch * sstep(0.4, 0.48, vnoise(x * 1.7 + 20 + sd, y * 1.7 - z * 1.7));
+    const pale = open * patch * (1 - orange);
+    R += (0.64 - R) * pale * 0.5; G += (0.67 - G) * pale * 0.5; B += (0.55 - B) * pale * 0.5; // pale green-grey lichen
+    R += (0.74 - R) * orange * 0.6; G += (0.5 - G) * orange * 0.6; B += (0.22 - B) * orange * 0.6; // orange lichen
+    const run = (1 - sstep(0.3, 0.75, Math.abs(ny))) * sstep(0.58, 0.7, vnoise(x * 4 + z * 4 + sd, y * 0.4)), foot = 1 - sstep(0.05, 0.22, t);
+    const dk = (1 - 0.24 * run) * (1 - 0.22 * foot) * 1.08; // (rain runs; the damp foot; the stone as bright as it was on the whole)
+    c.setXYZ(i, R * dk, G * dk, B * dk);
+  }
+  return g;
+}
+
 /** repaint vertex colours: fn(t = 0..1 height, ny = normal.y, x, y, z) → [r, g, b] */
 function paint(g, fn) {
   const p = g.attributes.position, n = g.attributes.normal, c = g.attributes.color;
@@ -700,8 +724,8 @@ export function buildModels() {
       return [(kr + (0.42 - kr) * rim) * v, (kg + (0.16 - kg) * rim) * v, (kb + (0.14 - kb) * rim) * v];
     });
   }
-  M.rock = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.55, 1.08], moss: 0.85, seed: 6, broken: true });
-  M.boulder = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.6, 1.08], seed: 9, broken: true }); // bare (desert, snow)
+  M.rock = weathered(faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.55, 1.08], moss: 0.85, seed: 6, broken: true }), 6);
+  M.boulder = weathered(faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.6, 1.08], seed: 9, broken: true }), 9); // bare (desert, snow)
 
   // fern: a low rosette of arching fronds
   seed(8);
