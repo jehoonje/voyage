@@ -23,6 +23,7 @@
 // The same for everyone: a fixed jittered grid, hashed, over the land's own heights (world.js sample).
 import { hash2, vnoise, sstep } from './noise.js';
 import { sample, biome } from './world.js';
+import { archClear } from './arches.js';
 import { FALLS, useFalls, SALT as SALT0, FLORA_R, FLORA_BANK, floraGround, riverDist, fallsDist, fallsWater, wonderClear, saltAt, saltD } from './wonders.js';
 import { swampField, SWAMP_WATER } from './swamp.js';
 import { blossomField, blossomTree, TREE_CELL, avenueAt, pathHere, avenueDist, trailDist, AVENUE, AVE_STEP, AVE_ROW, groveAt, shrubAt, FLOWERS, flowerWeights, flowerPatch, petalsAt, pondEdge, PONDS } from './blossom.js';
@@ -217,7 +218,7 @@ export function planDesertCell(ci, cj, step = 4) {
     const gx = ci * n + i, gz = cj * n + j;
     const x = (gx + hash2(gx * 3 - 7, gz * 7 + 5)) * step, z = (gz + hash2(gx * 5 + 9, gz * 11 - 2)) * step;
     const s = sample(x, z);
-    if (s.h < 1.2 || s.riv || s.salt > 0.2 || s.oasis > 0.05 || biome(s) !== 'desert') continue; // (an oasis grows its palms instead: chunks.js)
+    if (s.h < 1.2 || s.riv || s.salt > 0.2 || s.oasis > 0.05 || biome(s) !== 'desert' || archClear(x, z)) continue; // (an oasis grows its palms instead: chunks.js)
     const sl = slopeAt(x, z, s.h);
     if (sl > 0.7) continue;
     // the stands: where the ground holds a little more water (a broad field), scrub; outside them bare sand, a lone

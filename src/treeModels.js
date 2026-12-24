@@ -356,6 +356,29 @@ function frondStrip(cards, a, len, lift, droop, W, segs = 5, base = 0.05) {
   }
 }
 
+/** a desert rock arch (arches.js gives its measure and where each stands): a fin of layered sandstone, narrowing as
+ * it rises, its top and ends worn uneven, a window worn through under an arched span, soft beds recessed between
+ * harder ledges, and a skirt of fallen blocks at each foot. Sculpted once when a desert is near, not at the start.
+ * win: where the window sits off the middle (each arch takes the nearest of a few) */
+export function buildArch(A, halfT, win = 0, halfL = (A, y) => A.L / 2) {
+  const { L, H, S, Ho, R } = A;
+  const arch = (x, y, z) => {
+    let d = roundBox(x, y, z, [0, H / 2, 0], [halfL(A, y), H / 2, halfT(y)], R); // (its ends lean in as it rises)
+    d -= vnoise(x * 0.17 + 3, z * 0.2 + y * 0.12) * 0.9 + vnoise(x * 0.5 - 7, y * 0.45 + z * 0.4) * 0.35 + vnoise(y * 0.3 + 5, z * 0.3) * 0.8 * sstep(L / 2 - 5, L / 2, Math.abs(x)); // (weathered faces, ragged ends)
+    d = smax(d, -ellipsoid(x, y, z, [win, -0.4, 0], [S / 2, Ho + 0.4, 30]), 1.3); // the window
+    const f = (((y + vnoise(x * 0.09, z * 0.09) * 0.5) / 1.7) % 1 + 1) % 1;
+    d += 0.24 * sstep(0.68, 0.9, f) * (1 - sstep(0.93, 1, f)); // soft beds between the ledges
+    for (const sx of [-1, 1]) {
+      d = smin(d, ellipsoid(x, y, z, [sx * (L / 2 - 3), -0.8, 0.4], [4.4, 2.2, halfT(0) + 0.9]), 1.2); // the foot's skirt
+      d = Math.min(d, roundBox(x, y, z, [sx * (L / 2 + 1.2), 0.3, -1.8 * sx], [1.3, 1.1, 1.1], 0.35) - vnoise(x * 0.9, z * 0.9 + y) * 0.15); // fallen blocks
+      d = Math.min(d, roundBox(x, y, z, [sx * (L / 2 - 6), 0.1, (halfT(0) + 2.2) * sx], [1, 0.75, 0.9], 0.3) - vnoise(x * 0.9 + 4, z * 0.9) * 0.12);
+    }
+    return smax(d, -1.4 - y, 0.3);
+  };
+  const g = sculpted(arch, [-L / 2 - 4, -1.6, -A.T / 2 - 4], [L / 2 + 4, H + 1.6, A.T / 2 + 4], 0.42);
+  return paint(faceted([g], { jitter: 0.12, crease: 0.92, seed: 5 + Math.round(win) }), (t, ny, x, y, z) => sandstone(x * 0.5, y * 0.6, z * 0.5, ny));
+}
+
 /* ---------- models ---------- */
 
 export function buildModels() {

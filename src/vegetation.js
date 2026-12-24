@@ -79,6 +79,7 @@ const M = {
 
 /** the oaks' own bark and leaves, for models made to stand among them (glb.js: materials named bark_vc / leaf_vc) */
 export const TREE_MAT = { bark: M.bark, leaf: M.broad };
+export const STONE_MAT = M.stone; // (painted stone: the desert's arches use it too, archView.js)
 
 /** per-instance colour variation; leaf colour itself comes from the textures */
 export const TINT = {

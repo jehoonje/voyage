@@ -97,6 +97,12 @@ export function pitFade(x, z) {
   for (const r of PIT_RAMPS) { const d = Math.max(Math.abs(x - r[0]), Math.abs(z - r[1])); if (d < 160) f = Math.max(f, 1 - sstep(120, 160, d)); }
   return f;
 }
+/** 0 within 220 m of a pit mine's ramp, 1 past 360 m: the great dunes keep away (the ramps fit the land as it was) */
+function pitCalm(x, z) {
+  let f = 1;
+  for (const r of PIT_RAMPS) { const d = Math.max(Math.abs(x - r[0]), Math.abs(z - r[1])); if (d < 360) f = Math.min(f, sstep(220, 360, d)); }
+  return f;
+}
 export function nearPit(x, z) {
   for (const r of PIT_RAMPS) if (Math.abs(x - r[0]) < 160 && Math.abs(z - r[1]) < 160) return true;
   return false;
@@ -154,6 +160,7 @@ export function sample(x, z) {
   const m = bf ? mix(m0, Math.max(m0, 0.1), bf) : m0; // (the blossom hills: never desert)
   // deserts: long wind-built dunes, and red mesas rising in steep terraces
   const dw = desertWeight(t, m) * sstep(2, 7, h) * (1 - mm);
+  let dune = 0; // (how much the great dunes raise the sand here)
   if (dw > 0.001) {
     const u = x * 0.82 + z * 0.57, v = -x * 0.57 + z * 0.82, wob = fbm(x * 0.004 + 21, z * 0.004 - 5, 2);
     const ph = u * 0.03 + wob * 4 + v * 0.004;
@@ -168,6 +175,16 @@ export function sample(x, z) {
     const mesa = sstep(0.115, 0.172, mn) * 2.4 + sstep(0.17, 0.195, mn) * 8 + sstep(0.27, 0.29, mn) * 7 + sstep(0.37, 0.385, mn) * 6
       + sstep(0.2, 0.26, mn) * vnoise(x * 0.04 - 9, z * 0.04) * 1.2; // weathered, uneven tops
     h += mesa * sstep(0.45, 0.8, dw);
+    // great dunes here and there: fields of tall sand hills, a long gentle back to the wind and a steeper slip face
+    // on the lee side, their crests bowed by the wind (sand seas between the plains of small ripples)
+    let sea = sstep(0.6, 0.75, vnoise(x * 0.0011 + 40, z * 0.0011 - 77) * 0.5 + 0.5 + wob * 0.15) * sstep(0.5, 0.9, dw) * (1 - sstep(2.6, 7, mesa)); // (not heaped on the mesas themselves)
+    if (sea > 0.001) sea *= pitCalm(x, z); // (nor round a pit mine: its ramps were laid on the land as it was)
+    if (sea > 0.001) {
+      const p = u * 0.0036 + wob * 1.6 + vnoise(x * 0.0019 - 5, z * 0.0019 + 12) * 0.9, f = p - Math.floor(p);
+      const back = sstep(0, 0.8, f), lee = sstep(1, 0.8, f), prof = f < 0.8 ? back * back * (1.6 - 0.6 * back) : lee * lee * (3 - 2 * lee);
+      dune = prof * (11 + 7 * (vnoise(x * 0.0023 + 3, z * 0.0023 - 9) * 0.5 + 0.5)) * sea;
+      h += dune;
+    }
   }
   // the sea floor offshore: deeper, and shaped (seaDeepen); the shore and the shallows stay as they were
   SEA.rock = 0;
@@ -203,6 +220,7 @@ export function sample(x, z) {
     deepen, // how much deeper the sea floor lies here than in 1.1.1 and before (m; < 0 where a rock stands up off it)
     seaRock: SEA.rock, // 0..1 bare rock on the sea floor (a reef's old coral rock, a ridge, a ledged wall): the ground shows rock
     bed: LB.bed, // 0..1 the dry, cracked clay under a sky lens (lens.js)
+    dune, // metres the great dunes raise the sand here
     oasis: 0, // 0..1 an oasis and its bank: damp sand, a green bank (oasis.js)
     wet: 0, // 1 under an oasis's water (nothing grows there)
     oasisL: 0, // the height of that oasis's water
