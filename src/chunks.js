@@ -37,6 +37,7 @@ const NEAR = 1;
 const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const LOD_ON = typeof location === 'undefined' || !/[?&]lod=0\b/.test(location.search || '');
 const LOD_FAR = TOUCH ? 40 : 70;
+const STONE_VARY = new Set(['rock', 'redrock', 'snowrock', 'hoodoo', 'crag', 'seastack', 'stonehead']); // (no cost: a colour per instance)
 // on a phone, the woods' small things cost a draw each in every chunk (jehoon picked lighter on phones only, Dec 24):
 // the lying wood throws no shadow (a few centimetres of shade under a trunk), and mushrooms show only within some 12 m
 // of the chunk's edge; a computer keeps all of it
@@ -325,6 +326,11 @@ export class ChunkManager {
           if (tint) {
             const b = TINT[tint], v = 0.82 + rr * 0.36;
             col.setRGB(b[0] * v, b[1] * (0.9 + rr * 0.2), b[2] * v);
+            im.setColorAt(q, col);
+          }
+          else if (STONE_VARY.has(t)) { // each stone a shade of its own: lighter or darker, a touch warmer or cooler
+            const h2 = (rr * 7.31) % 1, v = 0.86 + 0.26 * ((rr * 3.17) % 1), w = (h2 - 0.5) * 0.1;
+            col.setRGB(v * (1 + w), v, v * (1 - w * 1.2));
             im.setColorAt(q, col);
           }
         }

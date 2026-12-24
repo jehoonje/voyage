@@ -23,5 +23,6 @@ ok('boulders half out of the shallows along rocky shores and lake and river bank
   const ratios = ['seastack', 'crag', 'hoodoo'].map((k) => n(M[k + 'Lite']) / n(M[k]));
   ok(`the sculpted rocks have a coarser self for far chunks (${ratios.map((r) => Math.round(r * 100) + '%').join(', ')} of the triangles)`, ratios.every((r) => r < 0.45) && src('vegetation.js').includes("const LITE_ROCK = { seastack: 'seastackLite', crag: 'cragLite', hoodoo: 'hoodooLite' }"));
 }
+ok('each stone a shade of its own (a colour per instance: no extra cost)', src('chunks.js').includes("const STONE_VARY = new Set(['rock', 'redrock', 'snowrock', 'hoodoo', 'crag', 'seastack', 'stonehead'])") && src('chunks.js').includes('else if (STONE_VARY.has(t)) {'));
 console.log(fail ? `\n${fail} FAILED` : '\nall tor tests passed');
 process.exit(fail ? 1 : 0);
