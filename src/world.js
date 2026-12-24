@@ -338,7 +338,7 @@ const C = {
   snow: [0.95, 0.96, 0.98], snowBlue: [0.89, 0.93, 1.0], snowWarm: [0.99, 0.97, 0.93], deep: [0.3, 0.34, 0.3], deepSand: [0.52, 0.5, 0.42], deepSilt: [0.24, 0.27, 0.25], seagrassBed: [0.25, 0.3, 0.16], mesa: [0.78, 0.45, 0.3], mesaCream: [0.88, 0.7, 0.5], mesaDeep: [0.6, 0.27, 0.17],
   fallMeadow: [0.68, 0.54, 0.29], fallFloor: [0.56, 0.38, 0.2], // autumn: straw-gold grass, a floor of fallen leaves
   leafFloor: [0.62, 0.26, 0.1], path: [0.5, 0.39, 0.27], // a walk's packed-earth path
-  salt: [0.93, 0.93, 0.91], // the salt flat
+  salt: [0.93, 0.93, 0.91], saltClay: [0.66, 0.56, 0.43], saltRind: [0.82, 0.8, 0.75], // the salt flat
   bed: [0.7, 0.62, 0.52], // a sky lens' dry lake bed: pale cracked clay
   swamp: [0.25, 0.29, 0.15], mud: [0.27, 0.22, 0.14], peat: [0.2, 0.17, 0.11], sphagnum: [0.45, 0.5, 0.2], ironSeep: [0.5, 0.28, 0.12], // a swamp's dark moss, and the mud round its pools
   // the blossom hills: fresh spring grass, the colours of the wildflower drifts, petals, pale warm stone up high
@@ -438,7 +438,11 @@ export function groundColor(s, x, z, o) {
     if (trail) g = mix(g, C.path[k], trail * 0.9);
     if (litter) g = mix(g, C.leafFloor[k], litter * fall * 0.75); // russet under the maples
     if (snowy) g = mix(g, snowK, snowy);
-    if (s.salt) g = mix(g, C.salt[k], s.salt); // the salt flat's white crust
+    if (s.salt) { // the salt flat's white crust; round its edge, as on a real playa, the ground goes from a brown clay crust
+      // through a dirty grey-white rind to the pure salt (colour only)
+      const edge = mix(C.saltClay[k], C.saltRind[k], sstep(0.35, 0.75, s.salt));
+      g = mix(g, mix(edge, C.salt[k], sstep(0.75, 0.97, s.salt)), sstep(0, 0.4, s.salt));
+    }
     if (s.bed) g = mix(g, C.bed[k], s.bed); // the clay a lake left when it fell into the sky (lens.js)
     if (rb > 0.01) { // a river's banks are no sea beach: grey-brown gravel bars and pebbles, sandy in patches, and dark wet silt at the water
       const bank = mix(mix(C.gravel[k], C.beach[k], rsand * 0.6), C.silt[k], (1 - sstep(0.12, 0.55, sh)) * 0.85);
