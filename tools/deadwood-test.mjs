@@ -1,0 +1,19 @@
+// Deadwood on the woods' floor (a round of jehoon's "graphics better all over"): fallen trunks and stumps, mossy on
+// top, pale wood at their broken ends, light (a hundred or so triangles), and something to step onto.
+import { readFileSync } from 'fs';
+import { buildModels } from '../src/treeModels.js';
+let fail = 0;
+const ok = (msg, c) => { console.log((c ? 'ok   ' : 'FAIL ') + msg); if (!c) fail++; };
+const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
+const M = buildModels(), tris = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
+const box = (g) => { const p = g.attributes.position, a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9]; for (let i = 0; i < p.count; i++) [p.getX(i), p.getY(i), p.getZ(i)].forEach((v, j) => { a[j] = Math.min(a[j], v); b[j] = Math.max(b[j], v); }); return [a, b]; };
+const [la, lb] = box(M.log), [sa, sb] = box(M.stump);
+ok(`a fallen trunk lying along the ground: ${(lb[0] - la[0]).toFixed(1)} m long, ${lb[1].toFixed(2)} m high, ${tris(M.log)} triangles`, lb[0] - la[0] > 4.5 && lb[1] < 1 && tris(M.log) < 300);
+ok(`a stump: ${sb[1].toFixed(2)} m high, ${tris(M.stump)} triangles`, sb[1] < 1 && tris(M.stump) < 200);
+const c = M.log.attributes.color, n = M.log.attributes.normal; let moss = 0, top = 0;
+for (let i = 0; i < c.count; i++) if (n.getY(i) > 0.8) { top++; if (c.getY(i) > c.getX(i) * 1.15) moss++; }
+ok(`moss along its top (${moss} of ${top} upward points)`, moss > top * 0.4);
+ok('drawn with the bark, found in the broadleaf and fir woods', src('vegetation.js').includes('log: [[G.log, M.bark]]') && src('vegetation.js').includes("r < 0.534 ? 'log' : r < 0.536 ? 'stump'") && src('vegetation.js').includes("r < 0.433 ? 'log' : r < 0.435 ? 'stump'"));
+ok('something to step up onto along its length, not walk through', src('chunks.js').includes("for (const u of [-1.8, -0.6, 0.6, 1.8]) solids.push(") && src('chunks.js').includes("if (t === 'stump') { solids.push("));
+console.log(fail ? `\n${fail} FAILED` : '\nall deadwood tests passed');
+process.exit(fail ? 1 : 0);

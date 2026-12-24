@@ -544,6 +544,31 @@ export function buildModels() {
     return [new THREE.TubeGeometry(path, 14, r, 8, false), tip];
   };
   M.cactus = faceted([saguaro, ...arm(1, 1.45, 1), ...arm(-1, 1.95, 0.8)], { shade: [0.72, 1.08], crease: 0.9 }); // (smooth round stems: the pleats are drawn by its material)
+
+  // deadwood on the woods' floor: a fallen trunk, bark split and greened with moss along its top, a couple of broken
+  // limb stubs, the pale wood showing at its broken ends; and a stump, sawn or snapped, its rings pale on top
+  seed(41);
+  {
+    const mossy = (g, cut) => {
+      const p = g.attributes.position, n = g.attributes.normal, c = g.attributes.color;
+      for (let i = 0; i < p.count; i++) {
+        const ny = n.getY(i), x = p.getX(i), y = p.getY(i), z = p.getZ(i), m = sstep(0.35, 0.8, ny) * (0.55 + 0.45 * (vnoise(x * 1.7, z * 1.7 + y) * 0.5 + 0.5));
+        let r = c.getX(i), gg = c.getY(i), b = c.getZ(i);
+        r += (0.33 - r) * m; gg += (0.45 - gg) * m; b += (0.2 - b) * m; // (moss)
+        if (cut(x, y, z, n.getX(i), ny, n.getZ(i))) { const w = 0.8 + vnoise(x * 6, z * 6) * 0.08; r = 0.78 * w; gg = 0.62 * w; b = 0.42 * w; } // (bare wood)
+        c.setXYZ(i, r, gg, b);
+      }
+      return g;
+    };
+    const tr = trunk(5.2, 0.36, 0.27, { roots: 0, flare: 1.04, gnarl: 0.05, seg: 9, hs: 5, wander: 0.02 });
+    const stubs = [limb(V(0, 2.1, 0), V(0.55, 2.9, 0.2), 0.11), limb(V(0, 3.6, 0), V(-0.5, 4.1, -0.15), 0.08)];
+    const log = barkGeometry([tr, ...stubs]).rotateZ(-Math.PI / 2).translate(-2.6, 0.3, 0);
+    log.computeVertexNormals();
+    M.log = mossy(log, (x, y, z, nx, ny, nz) => Math.abs(nx) > 0.9 && Math.abs(x) > 2.4);
+    const st = barkGeometry([trunk(0.75, 0.44, 0.4, { roots: 5, flare: 1.55, gnarl: 0.06, seg: 10, hs: 3 })]);
+    st.computeVertexNormals();
+    M.stump = mossy(st, (x, y, z, nx, ny) => ny > 0.92 && y > 0.68);
+  }
   M.rock = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.55, 1.08], moss: 0.85, seed: 6, broken: true });
   M.boulder = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.6, 1.08], seed: 9, broken: true }); // bare (desert, snow)
 
