@@ -8,8 +8,9 @@
 // water, where it will not go itself. Then it is off again. Low over the water the air it stands on tears the sea up (spray.js).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { flyUfo, speedOf, topAt, HIGH, UFO_LVL, CLEAR, CLIMB } from './ufoFlight.js';
+import { flyUfo, speedOf, topAt, HIGH, UFO_LVL, CLEAR, CLIMB, STEEP } from './ufoFlight.js';
 import { noiseSource } from '../noiseLoop.js';
+import { holdButton } from '../holdBtn.js';
 import { createSpray } from './spray.js';
 import { OU } from './ground.js';
 import { hash2, sstep, mix, clamp } from '../noise.js';
@@ -91,13 +92,17 @@ export function ridePose(way = 0, climb = 0, now = 0) {
     armLX: -1.0 + b, armLZ: 0.1, elbowL: -0.2, armRX: -1.34 - climb * 0.05, armRZ: -0.3 + way * 0.06, elbowR: -0.2, headX: -0.05 - climb * 0.12, headY: way * 0.18 };
 }
 
+/** going ahead, how much it climbs (> 0) or dives for the way one looks: pitch, the camera's (0.3 or so at rest, more: down from
+ *  higher up, less than 0: up at the sky). A little either side of rest it keeps level; past that it soon goes steeply */
+export function lookClimb(p) { const k = p > 0.42 ? -(p - 0.42) * 3.6 : p < 0.02 ? (0.02 - p) * 4.4 : 0; return clamp(k * (0.55 + 0.45 * Math.min(1, Math.abs(k))), -STEEP, STEEP); }
+
 /** d: { P, hero, cam, tt, buzz, sfx, fx, scene, world (stand.js), sea(x, z), fleet, level(), toast, onOff() } */
 export function createUfo(d) {
   const { P, tt, buzz, sfx } = d, $ = (id) => document.getElementById(id), body = document.body;
-  let spray = null, built = null, mode = 'none', t = 0, up = false, down = false, label = null, from = null, way = 0, climb = 0, roll = 0, pitch = 0, voice = null, hush = 0, fell = 0, landing = false, last = 0;
+  let spray = null, built = null, mode = 'none', t = 0, up = false, down = false, label = null, from = null, way = 0, climb = 0, roll = 0, pitch = 0, spin = 0, voice = null, hush = 0, fell = 0, landing = false, last = 0;
   const v = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }, want = { x: 0, z: 0, up: 0 }, base = speedOf(d.fleet), top = base * HIGH, world = { groundAt: (x, z, y) => d.world.groundAt(x, z, y), ceilingAt: (x, z, y) => d.world.ceilingAt(x, z, y), sea: (x, z) => Math.max(0, d.sea(x, z)) };
 
-  const hold = (el, set) => { if (!el) return; el.addEventListener('pointerdown', (e) => { if (mode !== 'ride') return; e.preventDefault(); set(true); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, () => set(false)); };
+  const hold = (el, set) => holdButton(el, () => mode === 'ride', set);
   if (typeof document !== 'undefined') {
     hold($('jumpBtn'), (q) => { up = q; }); hold($('diveDown'), (q) => { down = q; });
     addEventListener('keydown', (e) => { if (mode !== 'ride' || (e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) return; if (e.code === 'Space') { up = true; e.preventDefault(); } if (e.code === 'KeyC' || e.code === 'ControlLeft') { down = true; e.preventDefault(); } });
@@ -166,8 +171,8 @@ export function createUfo(d) {
         return up1 > 0.15 ? ridePose(0, 0, now) : null;
       }
       // flying
-      const p = d.cam.pitch; want.x = held || landing ? 0 : wx; want.z = held || landing ? 0 : wz; want.up = held ? 0 : (up ? 1 : 0) - (down ? 1 : 0);
-      if (!held && !want.up) { if (p > 0.46) want.up = -Math.min(1, (p - 0.46) * 2.3) * ahead; else if (p < -0.05) want.up = Math.min(1, (-0.05 - p) * 2.8) * ahead; }
+      const p = d.cam.pitch; want.x = held || landing ? 0 : wx; want.z = held || landing ? 0 : wz; want.up = held ? 0 : ((up ? 1 : 0) - (down ? 1 : 0)) * 1.2; // (the buttons, held, with the stick or without)
+      if (!held && !want.up) { want.up = lookClimb(p) * ahead; }
       const face0 = P.face, low = Math.max(world.groundAt(P.x, P.z, P.y), world.sea(P.x, P.z)) + CLEAR;
       if (landing) want.up = -clamp((P.y - low) / 48, 0.06, 1);
       v.x = P.x; v.y = P.y; v.z = P.z; const hit = flyUfo(v, dt, want, world, base);
@@ -176,12 +181,12 @@ export function createUfo(d) {
       const hs = Math.hypot(v.vx, v.vz), k = hs / top;
       if (hs > 1.5 || Math.hypot(want.x, want.z) > 0.1) { let q = (Math.hypot(want.x, want.z) > 0.1 ? Math.atan2(want.x, want.z) : Math.atan2(v.vx, v.vz)) - P.face; q = Math.atan2(Math.sin(q), Math.cos(q)); P.face += q * (1 - Math.exp(-dt * 9)); } // (its nose goes to where you point, ahead of its way)
       let turn = P.face - face0; turn = Math.atan2(Math.sin(turn), Math.cos(turn)) / Math.max(dt, 1e-3);
-      way += (clamp(turn / 2.6, -1, 1) - way) * Math.min(1, dt * 7); climb += (clamp(v.vy / CLIMB, -1, 1) - climb) * Math.min(1, dt * 7);
-      roll = -way * 0.62 * (0.4 + 0.6 * k) + Math.sin(now * 0.0011) * 0.012; pitch = -climb * 0.34 + k * 0.05 + Math.sin(now * 0.0015) * 0.01;
+      spin += (clamp(turn, -4, 4) - spin) * (1 - Math.exp(-dt * 7)); /* (a thumb's moves reach us in fits: what it leans by is their run, not each of them) */ way += (clamp(spin / 2.6, -1, 1) - way) * (1 - Math.exp(-dt * 6)); climb += (clamp(Math.atan2(v.vy, Math.max(70, hs)) / 0.95, -1, 1) - climb) * (1 - Math.exp(-dt * 6));
+      roll = -way * 0.62 * (0.4 + 0.6 * k) + Math.sin(now * 0.0011) * 0.012; pitch = -climb * 0.62 + k * 0.05 + Math.sin(now * 0.0015) * 0.01;
       P.tiltX = pitch; P.tiltZ = roll; P.tiltPivot = MID;
       place(P.x, P.y, P.z, P.face); built.stick.rotation.set(clamp(k * 0.3 + (ahead > 0 ? 0.12 : 0), 0, 0.4), 0, -way * 0.3);
       { const deep = deepAt(P.x, P.z), alt = P.y - low, wet = spray.update(dt, true, P.x, P.y, P.z, v.vx, v.vz, k, alt, deep); // the water under it, or the sand
-        if (alt < 1.5 && fell < -26 && deep > 0.35 && now > hush) { hush = now + 900; spray.burst(P.x, world.sea(P.x, P.z), P.z, clamp(-fell / 60, 0.5, 1.2)); sfx.play('bigSplash', { vol: 0.7, jitter: 0.1 }); buzz('light'); } fell = alt < 1.5 ? 0 : v.vy;
+        if (alt < 1.5 && fell < -9 && deep > 0.35 && now > hush) { hush = now + 900; spray.burst(P.x, world.sea(P.x, P.z), P.z, clamp(-fell / 60, 0.5, 1.2)); sfx.play('bigSplash', { vol: 0.7, jitter: 0.1 }); buzz('light'); } fell = alt < 1.5 ? 0 : v.vy;
         if (voice) voice.set(k, climb, wet); }
       if (landing && P.y - low < 0.2 && hs < 6) { const wet = d.world.groundAt(P.x, P.z, P.y) < SWIM_Y; finish(); buzz('light'); if (wet) d.toast('UFO', tt('It will not go into the water'), tt('From here you swim')); }
       return ridePose(way, climb, now);

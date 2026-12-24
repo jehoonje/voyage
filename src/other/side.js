@@ -252,6 +252,7 @@ export function createOtherSide(d) {
   }
   let sea = 0;
   /** the usual camera: behind and above, kept over the ground and out of the rock */
+  let lifted = 0;
   function view(dt) {
     const pitch = cam.pitch, up = Math.max(0, -pitch) / 0.95, orbit = pitch > 0 ? pitch : pitch * 0.25, head = P.y + 1.3;
     const ox = Math.sin(cam.yaw) * Math.cos(orbit), oy = Math.sin(orbit), oz = Math.cos(cam.yaw) * Math.cos(orbit);
@@ -261,6 +262,7 @@ export function createOtherSide(d) {
     cam.cur += (want - cam.cur) * Math.min(1, dt * (want < cam.cur ? 22 : 5));
     const cx = P.x + ox * cam.cur, cz = P.z + oz * cam.cur;
     const floor = w.world.drawn(cx, cz); let cy = Math.max(head + oy * cam.cur, P.dive ? floor + 0.5 : Math.max(floor, 0) + 0.6);
+    if (ufo.riding) { const free = head + oy * cam.cur, need = Math.max(0, Math.max(floor, 0) + 1.2 - free); lifted += (need - lifted) * (1 - Math.exp(-dt * (need > lifted ? 9 : 2.2))); cy = Math.max(free + lifted, Math.max(floor, 0) + 0.35); } else lifted = 0; // (skimming the dunes: over them, not up and down with each)
     if (P.dive && head < -0.9) cy = Math.min(cy, surfAt(cx, cz) - 0.3); // (under the sea the eye stays under with the diver)
     camera.position.set(cx, cy, cz);
     lookAt.set(P.x, head + Math.tan(up * 1.15) * cam.cur, P.z); camera.lookAt(lookAt); camera.updateMatrixWorld();

@@ -11,6 +11,7 @@ export function createInput({ onJump, onMap, onLook, onZoom, onTap = () => {}, a
   const pinch = { id: null, x: 0, y: 0, d: 0 }; // second finger of a pinch
   const first = { id: null, t: 0, x: 0, y: 0, moved: false }; // the most recent lone touch, to spot two thumbs landing together
   const TOGETHER = 260; // ms
+  const pair = { a: null, b: null, t: 0, ax: 0, ay: 0, bx: 0, by: 0, cx: 0, cy: 0, dx: 0, dy: 0 }; // those two, till it is seen what they are about: where each came down, and where it is
   const keys = {};
   let running = false;
 
@@ -27,14 +28,11 @@ export function createInput({ onJump, onMap, onLook, onZoom, onTap = () => {}, a
   touch.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     const solo = joy.id === null && look.id === null;
-    // both thumbs down at (nearly) the same moment, the first one still: that's a pinch, wherever they are
+    // both thumbs down at (nearly) the same moment, the first one still: that may be a pinch, wherever they are
     if (!solo && first.id !== null && !first.moved && e.timeStamp - first.t < TOGETHER && pinch.id === null) {
-      if (joy.id === first.id) joyRelease();
-      Object.assign(look, { id: first.id, lx: first.x, ly: first.y });
-      Object.assign(pinch, { id: e.pointerId, x: e.clientX, y: e.clientY, d: Math.hypot(e.clientX - first.x, e.clientY - first.y) });
-      first.id = null;
-      try { touch.setPointerCapture(e.pointerId); } catch { /* synthetic */ }
-      return;
+      // (perhaps: one pushes the stick and turns the view with two thumbs that land together as well. So each is what it
+      // would be by itself, until they are seen to draw together or apart: see asPair)
+      Object.assign(pair, { a: first.id, b: e.pointerId, t: e.timeStamp, ax: first.x, ay: first.y, bx: e.clientX, by: e.clientY, cx: first.x, cy: first.y, dx: e.clientX, dy: e.clientY });
     }
     if (solo) Object.assign(first, { id: e.pointerId, t: e.timeStamp, x: e.clientX, y: e.clientY, moved: false });
     else first.id = null;
@@ -52,7 +50,17 @@ export function createInput({ onJump, onMap, onLook, onZoom, onTap = () => {}, a
     }
     try { touch.setPointerCapture(e.pointerId); } catch { /* synthetic */ }
   });
+  /** two thumbs that landed together: a pinch if both go sideways, each against the other; nothing of the kind once either
+   *  goes another way, or a while has gone by */
+  function asPair(e) {
+    if (e.pointerId === pair.a) { pair.cx = e.clientX; pair.cy = e.clientY; } else if (e.pointerId === pair.b) { pair.dx = e.clientX; pair.dy = e.clientY; } else return;
+    const ux = pair.cx - pair.ax, uy = pair.cy - pair.ay, vx = pair.dx - pair.bx, vy = pair.dy - pair.by, u = Math.hypot(ux, uy), v = Math.hypot(vx, vy);
+    if (e.timeStamp - pair.t > 600 || (u > 16 && Math.abs(uy) > Math.abs(ux)) || (v > 16 && Math.abs(vy) > Math.abs(vx)) || ((u > 44 || v > 44) && Math.min(u, v) < 8)) { pair.a = pair.b = null; return; }
+    if (u < 12 || v < 12 || ux * vx >= 0) return;
+    joyRelease(); Object.assign(look, { id: pair.a, lx: pair.cx, ly: pair.cy }); Object.assign(pinch, { id: pair.b, x: pair.dx, y: pair.dy, d: Math.hypot(pair.dx - pair.cx, pair.dy - pair.cy) }); pair.a = pair.b = first.id = null;
+  }
   touch.addEventListener('pointermove', (e) => {
+    if (pair.a !== null) asPair(e);
     if (e.pointerId === first.id) {
       if (Math.hypot(e.clientX - first.x, e.clientY - first.y) > 14) first.moved = true;
       if (first.moved) first.id = null; else { first.x = e.clientX; first.y = e.clientY; }
@@ -76,6 +84,7 @@ export function createInput({ onJump, onMap, onLook, onZoom, onTap = () => {}, a
     }
   });
   const end = (e) => {
+    if (e.pointerId === pair.a || e.pointerId === pair.b) pair.a = pair.b = null;
     // a quick touch that didn't move: a tap on the world (someone's avatar, say)
     if (e.pointerId === first.id) { first.id = null; if (!first.moved && e.type === 'pointerup' && e.timeStamp - first.t < 350) onTap(e.clientX, e.clientY); }
     if (e.pointerId === joy.id) joyRelease();
@@ -109,7 +118,7 @@ export function createInput({ onJump, onMap, onLook, onZoom, onTap = () => {}, a
   $('radar').addEventListener('click', onMap); // the radar is the map, small: a tap opens it whole
 
   // a finger whose lifting never reached us (an overlay came up over it, the page lost the pointer): let go of it
-  const reset = () => { if (joy.id !== null) joyRelease(); look.id = null; pinch.id = null; first.id = null; };
+  const reset = () => { if (joy.id !== null) joyRelease(); look.id = null; pinch.id = null; first.id = null; pair.a = pair.b = null; };
   touch.addEventListener('lostpointercapture', end);
   addEventListener('blur', reset);
 
