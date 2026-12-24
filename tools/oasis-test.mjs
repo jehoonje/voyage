@@ -27,7 +27,12 @@ ok('world.js hands them out (oasesAround)', oasesAround(all[0].x, all[0].z).some
 // what else knows of them
 const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
 ok('the land copied out before a site is judged (nested sampling can\'t spoil it)', src('world.js').includes('const out = {') && src('world.js').includes('carveOasis(x, z, out.h, rawLand, OA);'));
-ok('mud under the water, a green bank, damp sand round it', src('world.js').includes("g = mix(g, mix(C.mud[k], C.bank[k], sstep(0.05, 0.5, oh))"));
+ok('mud under the water, a green bank, damp sand round it', src('world.js').includes("g = mix(g, mix(C.oMud[k], C.oBank[k], sstep(0.05, 0.5, oh))"));
+{ // jehoon: "오아시스는 좀 밝게" — its own lighter mud and bank (not a swamp's), and clearer water
+  const L = (c) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+  ok(`the oasis brighter than before: mud ${(L([0.4, 0.33, 0.21]) / L([0.27, 0.22, 0.14])).toFixed(2)}x, bank ${(L([0.35, 0.5, 0.19]) / L([0.3, 0.38, 0.17])).toFixed(2)}x, shallow water ${(L([0.34, 0.58, 0.5]) / L([0.25, 0.42, 0.36])).toFixed(2)}x, deep ${(L([0.06, 0.27, 0.27]) / L([0.03, 0.16, 0.17])).toFixed(2)}x`,
+    src('world.js').includes('oMud: [0.4, 0.33, 0.21], oBank: [0.35, 0.5, 0.19]') && src('oasisView.js').includes('mix(vec3(.34, .58, .5), vec3(.06, .27, .27), dk)') && src('world.js').includes('swamp: [0.25, 0.29, 0.15], mud: [0.27, 0.22, 0.14]'));
+}
 ok('nothing grows in the water; palms and scrub on the bank', src('chunks.js').includes('if (s.wet) continue;') && src('chunks.js').includes("r < 0.26 * s.oasis ? 'palm'") && src('chunks.js').includes("s.oasis < 0.7 && r > 0.66 ? 'redrock'"));
 ok('the drinking place moved to the water\'s edge, no more little discs of water rolled among the props', src('biomeProps.js').includes("kind: 'oasis'") && src('biomeProps.js').includes('if (K.site) continue;') && !src('biomeProps.js').includes('CircleGeometry(1.14'));
 ok('the desert plants keep off it', src('wonderFloraPlan.js').includes('s.oasis > 0.05'));

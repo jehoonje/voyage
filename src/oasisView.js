@@ -43,7 +43,7 @@ void main(){
   // what is under it: the shallows' mud through the clear edge, darkening to deep water in the middle
   float day = clamp(dot(uSkyTop, vec3(.33)) * 1.8, .08, 1.);
   float dk = smoothstep(0., .9, vDepth);
-  vec3 body = mix(vec3(.25, .42, .36), vec3(.03, .16, .17), dk) * day; // (clear green over the sand of the shallows, deep green-black)
+  vec3 body = mix(vec3(.34, .58, .5), vec3(.06, .27, .27), dk) * day; // (clear turquoise over the pale sand of the shallows, a deep jade in the middle: desert water in full sun)
   float a = mix(.55, .95, dk);
   vec3 col = mix(body, sky, F) + glint;
   float alpha = max(a, F) * smoothstep(0., .12, vDepth); // (the edge fades out where the bed comes up)

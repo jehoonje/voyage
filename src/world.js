@@ -335,7 +335,7 @@ const C = {
   swamp: [0.25, 0.29, 0.15], mud: [0.27, 0.22, 0.14], // a swamp's dark moss, and the mud round its pools
   // the blossom hills: fresh spring grass, the colours of the wildflower drifts, petals, pale warm stone up high
   spring: [0.6, 0.74, 0.36], spring2: [0.7, 0.8, 0.42], petal: [0.95, 0.8, 0.86], stone: [0.68, 0.64, 0.58],
-  fPink: [0.88, 0.56, 0.7], fWhite: [0.92, 0.92, 0.86], fBlue: [0.52, 0.52, 0.86], fRed: [0.9, 0.5, 0.32], bank: [0.3, 0.38, 0.17], sward: [0.36, 0.52, 0.16],
+  fPink: [0.88, 0.56, 0.7], fWhite: [0.92, 0.92, 0.86], fBlue: [0.52, 0.52, 0.86], fRed: [0.9, 0.5, 0.32], bank: [0.3, 0.38, 0.17], oMud: [0.4, 0.33, 0.21], oBank: [0.35, 0.5, 0.19], sward: [0.36, 0.52, 0.16],
 };
 
 export function groundColor(s, x, z, o) {
@@ -378,8 +378,8 @@ export function groundColor(s, x, z, o) {
     if (s.pond) g = mix(g, mix(C.mud[k], C.bank[k], sstep(-0.2, 0.6, sh)), s.pond * (1 - sstep(0.6, 1.8, sh))); // a pond: mud under the water, a mossy bank
     if (s.oasis) { // an oasis: dark wet mud under the water and at its edge, a green bank, then damp sand back to the dunes
       const oh = s.h - s.oasisL;
-      g = mix(g, mix(C.mud[k], C.bank[k], sstep(0.05, 0.5, oh)), s.oasis * (1 - sstep(0.9, 2.2, oh)));
-      g = mix(g, C.mud[k], s.oasis * 0.35 * (1 - sstep(2.2, 3.5, oh)) * sstep(0.9, 2.2, oh)); // (damp sand, darker)
+      g = mix(g, mix(C.oMud[k], C.oBank[k], sstep(0.05, 0.5, oh)), s.oasis * (1 - sstep(0.9, 2.2, oh))); // (lighter than a swamp's: wet sand under clear desert water, a bank in full sun)
+      g = mix(g, C.oMud[k], s.oasis * 0.22 * (1 - sstep(2.2, 3.5, oh)) * sstep(0.9, 2.2, oh)); // (damp sand, a little darker)
     }
     if (s.bloom && sh > 28) g = mix(g, C.stone[k], s.bloom * sstep(28, 40, sh) * 0.75); // the high rock: pale warm stone
     g = mix(g, C.deep[k], sstep(0, -14, sh));
