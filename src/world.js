@@ -161,7 +161,7 @@ export function sample(x, z) {
   // deserts: long wind-built dunes, and red mesas rising in steep terraces
   const dw = desertWeight(t, m) * sstep(2, 7, h) * (1 - mm);
   let dune = 0; // (how much the great dunes raise the sand here)
-  let duneF = -1, duneSea = 0; // (where on its wave the sand lies, 0 trough .. 0.66 crest .. 1 foot of the slip face, and how much of a sand sea this is: for the sand's colour only)
+  let duneF = -1, duneSea = 0, mesaRise = 0; // (where on its wave the sand lies, 0 trough .. 0.66 crest .. 1 foot of the slip face, and how much of a sand sea this is: for the sand's colour only)
   if (dw > 0.001) {
     const u = x * 0.82 + z * 0.57, v = -x * 0.57 + z * 0.82, wob = fbm(x * 0.004 + 21, z * 0.004 - 5, 2);
     const ph = u * 0.03 + wob * 4 + v * 0.004;
@@ -177,6 +177,7 @@ export function sample(x, z) {
       + sstep(0.2, 0.26, mn) * vnoise(x * 0.04 - 9, z * 0.04) * 1.2; // weathered, uneven tops
     const mesaH = mesa * sstep(0.45, 0.8, dw);
     h += mesaH;
+    mesaRise = mesaH;
     // great dunes, wide sand seas of them as in the Sahara: tall sand hills, a long gentle back to the wind and a steeper slip face
     // on the lee side, their crests bowed by the wind (sand seas between the plains of small ripples)
     let sea = sstep(0.42, 0.6, vnoise(x * 0.0011 + 40, z * 0.0011 - 77) * 0.5 + 0.5 + wob * 0.02) * sstep(0.5, 0.9, dw) ; // (where a dune meets a mesa the sand banks up against its foot and spills over its edge, as it does in the Sahara: never a wall of sand cut off where the dune would stop)
@@ -226,6 +227,7 @@ export function sample(x, z) {
     dune, // metres the great dunes raise the sand here
     duneF, // -1 off the sand seas, else where on its dune the sand lies (0 trough, 0.66 crest, 1 foot of the slip face)
     duneSea, // 0..1 how much of a sand sea this is
+    mesaRise, // metres a red mesa's tiers raise the ground here (for the strata's colour only)
     oasis: 0, // 0..1 an oasis and its bank: damp sand, a green bank (oasis.js)
     wet: 0, // 1 under an oasis's water (nothing grows there)
     oasisL: 0, // the height of that oasis's water
@@ -332,7 +334,7 @@ export const BIOME_NAME = {
 const C = {
   beach: [0.91, 0.83, 0.6], desert: [0.89, 0.71, 0.44], erg: [0.9, 0.6, 0.33], interdune: [0.82, 0.69, 0.5], duneCrest: [0.95, 0.75, 0.48], slipFace: [0.88, 0.52, 0.27], meadow: [0.47, 0.6, 0.33], dryMeadow: [0.66, 0.6, 0.36],
   forest: [0.29, 0.45, 0.23], jungle: [0.2, 0.4, 0.18], mountain: [0.5, 0.46, 0.42],
-  snow: [0.95, 0.96, 0.98], deep: [0.3, 0.34, 0.3], mesa: [0.78, 0.45, 0.3],
+  snow: [0.95, 0.96, 0.98], deep: [0.3, 0.34, 0.3], mesa: [0.78, 0.45, 0.3], mesaCream: [0.88, 0.7, 0.5], mesaDeep: [0.6, 0.27, 0.17],
   fallMeadow: [0.68, 0.54, 0.29], fallFloor: [0.56, 0.38, 0.2], // autumn: straw-gold grass, a floor of fallen leaves
   leafFloor: [0.62, 0.26, 0.1], path: [0.5, 0.39, 0.27], // a walk's packed-earth path
   salt: [0.93, 0.93, 0.91], // the salt flat
@@ -373,6 +375,10 @@ export function groundColor(s, x, z, o) {
     g = mix(g, C.mountain[k], sstep(30, 40, sh) * (1 - d));
     const erg = sstep(2, 14, s.dune || 0); // (the great dunes: sand, not rock, however high they stand)
     g = mix(g, C.mesa[k], d * sstep(10, 18, sh) * 0.6 * (1 - erg)); // higher desert ground reddens
+    if (s.mesaRise > 0.5) { // a mesa's walls show their beds: cream and deep red sandstone in level bands, a little wavy (colour only)
+      const bt = sh * 0.2 + vnoise(x * 0.008 + 3, z * 0.008 - 5) * 0.6, b = vnoise(bt, 7.3) * 0.5 + 0.5;
+      g = mix(g, mix(C.mesaCream[k], C.mesaDeep[k], sstep(0.3, 0.7, b)), d * sstep(0.5, 4, s.mesaRise) * (1 - erg) * 0.62); // (beds some 5 m thick: the ground's 1.5 m grid draws them cleanly down a wall)
+    }
     g = mix(g, C.erg[k], d * erg * 0.75); // the sand seas' own colour: a deeper, warmer gold-orange, as the Sahara's ergs are
     if (s.duneF >= 0) { // the dune's own light, as in the Sahara: (colour only, nothing more drawn)
       const ds = d * (s.duneSea || 0);
