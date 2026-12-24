@@ -2,7 +2,7 @@
 import { vnoise, fbm, clamp, mix, sstep } from './noise.js';
 import { shapeWonders, wonderPlace } from './wonders.js';
 import { shapeSwamp } from './swamp.js';
-import { shapeLens } from './lens.js';
+import { shapeLens, lensOf } from './lens.js';
 import { blossomField, shapeBlossom, carvePonds, blossomPlace, petalsAt, flowerDrifts, flowerPatch, swardAt, pathHere } from './blossom.js';
 import { reefField, boulderField, reefDepth, REEF_AT, meadowField } from './seaFields.js';
 import { carveOasis, oasesNear } from './oasis.js';
@@ -339,7 +339,7 @@ const C = {
   fallMeadow: [0.68, 0.54, 0.29], fallFloor: [0.56, 0.38, 0.2], // autumn: straw-gold grass, a floor of fallen leaves
   leafFloor: [0.62, 0.26, 0.1], path: [0.5, 0.39, 0.27], // a walk's packed-earth path
   salt: [0.93, 0.93, 0.91], saltClay: [0.66, 0.56, 0.43], saltRind: [0.82, 0.8, 0.75], // the salt flat
-  bed: [0.7, 0.62, 0.52], // a sky lens' dry lake bed: pale cracked clay
+  bed: [0.7, 0.62, 0.52], bedRing: [0.55, 0.47, 0.38], bedCrust: [0.88, 0.86, 0.8], // a sky lens' dry lake bed: pale cracked clay
   swamp: [0.25, 0.29, 0.15], mud: [0.27, 0.22, 0.14], peat: [0.2, 0.17, 0.11], sphagnum: [0.45, 0.5, 0.2], ironSeep: [0.5, 0.28, 0.12], // a swamp's dark moss, and the mud round its pools
   // the blossom hills: fresh spring grass, the colours of the wildflower drifts, petals, pale warm stone up high
   spring: [0.6, 0.74, 0.36], spring2: [0.7, 0.8, 0.42], petal: [0.95, 0.8, 0.86], stone: [0.68, 0.64, 0.58],
@@ -390,6 +390,8 @@ export function groundColor(s, x, z, o) {
   }
   const dpf = sh < -12 && !s.riv ? sstep(-12, -18, sh) * (1 - (s.seaRock || 0)) : 0;
   const dpS = dpf > 0.01 ? sstep(0.35, 0.65, vnoise(x * 0.012 + 33, z * 0.012 - 71) * 0.5 + 0.5 + vnoise(x * 0.06 - 2, z * 0.06 + 5) * 0.1) : 0;
+  let bedRingK = 0;
+  if (s.bed) { const LZ = lensOf(x, z), lr = LZ ? Math.hypot(x - LZ.x, z - LZ.z) : 0; bedRingK = sstep(0.55, 0.72, vnoise(lr * 0.16 + 3, 11.7) * 0.5 + 0.5); } // (rings round the bed's middle, ~6 m apart, as the shore drew in)
   const mtn = sstep(30, 40, sh) * (1 - d) * (1 - (s.bloom || 0));
   let mt1 = 0, mt2 = 0, mt3 = 0;
   if (mtn > 0.01) {
@@ -443,7 +445,13 @@ export function groundColor(s, x, z, o) {
       const edge = mix(C.saltClay[k], C.saltRind[k], sstep(0.35, 0.75, s.salt));
       g = mix(g, mix(edge, C.salt[k], sstep(0.75, 0.97, s.salt)), sstep(0, 0.4, s.salt));
     }
-    if (s.bed) g = mix(g, C.bed[k], s.bed); // the clay a lake left when it fell into the sky (lens.js)
+    if (s.bed) { // the clay a lake left when it fell into the sky (lens.js); as a lake that dried does, rings round its bowl where the
+      // water stood a while as it fell, and a white crust of what it left at its old shore (colour only)
+      const rim = sstep(0.15, 0.45, s.bed) * (1 - sstep(0.55, 0.85, s.bed));
+      let bc = mix(C.bed[k], C.bedRing[k], bedRingK * 0.8);
+      bc = mix(bc, C.bedCrust[k], rim * 0.65);
+      g = mix(g, bc, s.bed);
+    }
     if (rb > 0.01) { // a river's banks are no sea beach: grey-brown gravel bars and pebbles, sandy in patches, and dark wet silt at the water
       const bank = mix(mix(C.gravel[k], C.beach[k], rsand * 0.6), C.silt[k], (1 - sstep(0.12, 0.55, sh)) * 0.85);
       g = mix(g, mix(g, bank, 1 - sstep(1.4, 3, sh)), rb); // (only the low ground that would have been beach)
