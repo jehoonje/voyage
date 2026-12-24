@@ -28,5 +28,10 @@ ok('under snow in winter (no green moss in the snow), in the jungle too', src('c
   ok(`a snag (a tree dead on its feet): ${b[1].toFixed(1)} m tall, bare grey wood, ${tris(M.snag)} triangles`, b[1] > 6.5 && tris(M.snag) < 600 && src('vegetation.js').includes('snag: [[G.snag, M.bone]]'));
   ok('a few in the fir woods, on the mountainsides and in the snow, bumped into', src('vegetation.js').includes("r < 0.4375 ? 'snag'") && src('vegetation.js').includes("r < 0.2435 ? 'snag'") && src('vegetation.js').includes("r < 0.102 ? 'snag'") && src('chunks.js').includes('snag: [0.3, 0.8, 0.5]'));
 }
+{
+  const red = (g) => { const c = g.attributes.color; let n = 0; for (let i = 0; i < c.count; i++) if (c.getX(i) > 0.6 && c.getY(i) < 0.3) n++; return n / c.count; };
+  ok(`mushroom clumps: ceps (${tris(M.mushrooms)} triangles) and fly agarics, red-capped (${(red(M.agarics) * 100).toFixed(0)}% red)`, tris(M.mushrooms) < 500 && red(M.agarics) > 0.15 && red(M.mushrooms) < 0.02);
+  ok('on the woods\' floor (no shadows, asleep in winter)', src('vegetation.js').includes("r < 0.548 ? 'mushrooms'") && src('vegetation.js').includes("r < 0.447 ? 'agarics'") && src('vegetation.js').includes("'mushrooms', 'agarics']);") && src('chunks.js').includes("'palm', 'mushrooms', 'agarics']);"));
+}
 console.log(fail ? `\n${fail} FAILED` : '\nall deadwood tests passed');
 process.exit(fail ? 1 : 0);

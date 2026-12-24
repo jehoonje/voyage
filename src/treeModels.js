@@ -600,6 +600,29 @@ export function buildModels() {
     }
     M.snag = g;
   }
+  // mushrooms on the woods' floor: a little clump, each a stem with a cap and gills under it. The broadleaf woods' are
+  // brown ceps and pale caps; the fir woods' are fly agarics, red with white flecks
+  seed(59);
+  const clump = (agaric) => {
+    const parts = [];
+    for (let i = 0; i < 5; i++) {
+      const a = i * 2.4 + rnd() * 0.6, d = i ? 0.12 + rnd() * 0.22 : 0, h = (agaric ? 0.16 : 0.1) + rnd() * 0.1 - i * 0.012, r = (agaric ? 0.09 : 0.075) + rnd() * 0.04 - i * 0.006;
+      const x = Math.cos(a) * d, z = Math.sin(a) * d, lean = (rnd() - 0.5) * 0.25;
+      parts.push(new THREE.CylinderGeometry(r * 0.32, r * 0.42, h, 6, 1).translate(0, h / 2, 0).rotateZ(lean).translate(x, 0, z));
+      const cap = new THREE.SphereGeometry(r, 8, 4, 0, Math.PI * 2, 0, Math.PI * (agaric ? 0.42 : 0.5)).scale(1, agaric ? 0.55 : 0.75, 1).translate(0, h, 0).rotateZ(lean).translate(x, 0, z);
+      parts.push(cap, new THREE.CircleGeometry(r * 0.95, 8).rotateX(Math.PI / 2).translate(0, h, 0).rotateZ(lean).translate(x, 0, z)); // (the gills underneath)
+    }
+    const g = faceted(parts, { shade: [0.9, 1.05] });
+    return paint(g, (t, ny, x, y, z) => {
+      if (ny < -0.5) return [0.86, 0.8, 0.68]; // gills
+      const capY = y > 0.06 && ny > 0.1;
+      if (!capY) return [0.9, 0.87, 0.8]; // stems
+      if (agaric) { const fleck = hash2(Math.round(x * 90), Math.round(z * 90) + Math.round(y * 90)) > 0.82; return fleck ? [0.95, 0.93, 0.88] : [0.82, 0.13, 0.08]; }
+      const v = 0.8 + vnoise(x * 30, z * 30) * 0.1; return x > 0 ? [0.55 * v, 0.36 * v, 0.2 * v] : [0.78 * v, 0.68 * v, 0.52 * v];
+    });
+  };
+  M.mushrooms = clump(false);
+  M.agarics = clump(true);
   M.rock = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.55, 1.08], moss: 0.85, seed: 6, broken: true });
   M.boulder = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.6, 1.08], seed: 9, broken: true }); // bare (desert, snow)
 
