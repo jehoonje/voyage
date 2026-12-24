@@ -166,6 +166,9 @@ export function coatMaterial() {
 	  #if NUM_DIR_LIGHTS > 0
 	    vec3 H = normalize( directionalLights[ 0 ].direction + V ); S += directionalLights[ 0 ].color * pow( max( dot( normal, H ), 0. ), 40. + 200. * gloss ) * .5;
 	  #endif
+	  #if NUM_DIR_LIGHTS > 1 // (the sun is two lights that take turns: sky.js)
+	    vec3 H1 = normalize( directionalLights[ 1 ].direction + V ); S += directionalLights[ 1 ].color * pow( max( dot( normal, H1 ), 0. ), 40. + 200. * gloss ) * .5;
+	  #endif
 	  outgoingLight += S * gloss * gloss; } }
 	#include <opaque_fragment>`);
   };

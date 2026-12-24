@@ -24,6 +24,7 @@ import { gltfLoader } from './glb.js';
 import { sample } from './world.js';
 import { zoneAt, zonesNear } from './zones.js';
 import { SWAMP_WATER } from './swamp.js';
+import { ownStretch } from './animalCoat.js';
 
 /** what each animal is like (as the rifle and the health see them: animals.js's SPECIES shape) */
 export const SWAMP_SPECIES = {
@@ -43,6 +44,10 @@ const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)
 const CROCS = touch ? 2 : 3, HERONS = touch ? 3 : 4, CRANES = 3;
 const LET_GO = 260, GONE_MS = 10 * 60 * 1000, MARK_M = 75;
 const JAW_BONE = 'n28'; // the crocodile's lower jaw (its own skeleton's name for it)
+/** the crocodile's back from the hips to the head, and its tail from the root to the tip: bent as it turns */
+const CROC_BACK = ['n22', 'n23', 'n24', 'n25', 'n26'], CROC_TAIL = ['n80', 'n81', 'n82', 'n83', 'n84', 'n85', 'n86', 'n87'];
+/** the models' lighter triangles (tools/swamp-lite.mjs): how far off, as an ordinary lens sees it, each level begins (m) */
+const LEVELS = { croc: [11, 30], heron: [8, 24], crane: [9, 28] }, SHADOW_M = touch ? 45 : 70;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
@@ -64,7 +69,17 @@ const markTex = (fill) => {
   return new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, toneMapped: false });
 };
 
-/** protos: testing aid — { kind: Object3D } in place of the model files */
+/** the lighter sets of triangles, by kind and mesh: { index (all three, one after another), levels: [[start, count] of each] } */
+export function readLite(buf) {
+  const n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
+  for (const kind in head) for (const name in head[kind]) {
+    const h = head[kind][name], total = h.sizes.reduce((x, y) => x + y, 0), at = 4 + n + h.at; let s = 0;
+    head[kind][name] = { index: h.wide === 4 ? new Uint32Array(buf.slice(at, at + total * 4)) : new Uint16Array(buf.slice(at, at + total * 2)), levels: h.sizes.map((c) => { const q = [s, c]; s += c; return q; }) };
+  }
+  return head;
+}
+
+/** protos: testing aid — { kind: Object3D, or { obj, clips, lite } } in place of the model files */
 export function createSwampLife(scene, { protos = null } = {}) {
   const group = new THREE.Group(); group.name = 'swampLife';
   scene.add(group);
@@ -78,17 +93,20 @@ export function createSwampLife(scene, { protos = null } = {}) {
   let loading = false;
   if (protos) {
     loading = true;
-    for (const kind in protos) { proto[kind] = { obj: protos[kind], clips: [], size: MODELS[kind][0].size }; fit(proto[kind]); }
+    for (const kind in protos) { const p = protos[kind]; proto[kind] = { obj: p.obj || p, clips: p.clips || [], lite: p.lite, size: MODELS[kind][0].size }; fit(proto[kind]); }
   }
+  /** (none to be had: the models as they come) */
+  async function lighter() { try { return readLite(await (await fetch('assets/models/swamp-lite.bin')).arrayBuffer()); } catch { return {}; } }
   async function load() {
     loading = true;
+    const lite = await lighter();
     for (const kind in MODELS) {
       for (const m of MODELS[kind]) {
         const gltf = await getFile(m.file);
         if (!gltf) continue;
         const src = m.node ? gltf.scene.getObjectByName(m.node) : gltf.scene;
         if (!src) continue;
-        const pr = { obj: src, clips: m.node ? [] : gltf.animations, size: m.size, real: !m.node };
+        const pr = { obj: src, clips: m.node ? [] : gltf.animations, size: m.size, real: !m.node, lite: m.node ? null : lite[kind] };
         fit(pr); proto[kind] = pr; // (fitted before anyone can make one)
         break;
       }
@@ -113,7 +131,17 @@ export function createSwampLife(scene, { protos = null } = {}) {
     p.center = box.getCenter(new THREE.Vector3());
     p.minY = box.min.y;
     p.turn = sz.x > sz.z * 1.3 && what === 'length' ? -Math.PI / 2 : 0; // (a long animal lies along z, facing +z)
-    o.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; } });
+    // left out when out of view: one wide ball round it, wide enough for any of its poses
+    const ball = new THREE.Sphere(p.center.clone(), sz.length() * 0.75);
+    o.traverse((m) => {
+      if (!m.isMesh) return;
+      m.castShadow = true; m.receiveShadow = true;
+      if (!m.isSkinnedMesh) { m.frustumCulled = false; return; }
+      const inv = new THREE.Matrix4().copy(m.matrixWorld).invert();
+      m.boundingSphere = ball.clone().applyMatrix4(inv); // (its copies get it too)
+      const l = p.lite && p.lite[m.name];
+      if (l) { m.geometry.setIndex(new THREE.BufferAttribute(l.index, 1)); m.geometry.userData.levels = l.levels; }
+    });
   }
 
   function body(kind) {
@@ -132,9 +160,20 @@ export function createSwampLife(scene, { protos = null } = {}) {
       for (const clip of p.clips) for (const [role, re] of CLIP_ROLES) if (!acts[role] && re.test(clip.name)) acts[role] = mixer.clipAction(clip);
       if (!acts.idle && p.clips[0]) acts.idle = mixer.clipAction(p.clips[0]);
     }
-    const jaw = kind === 'croc' ? root.getObjectByName(JAW_BONE) : null;
+    const jaw = kind === 'croc' ? root.getObjectByName(JAW_BONE) : null, meshes = [];
+    root.traverse((m) => {
+      if (!m.isSkinnedMesh) return;
+      m.frustumCulled = true;
+      if (!m.geometry.userData.levels) return;
+      m.geometry = ownStretch(m.geometry); meshes.push(m);
+      const R = m.geometry.drawRange, L = m.geometry.userData.levels; let from = 0, count = 0; // (its shadow from a plainer set)
+      m.onBeforeShadow = () => { from = R.start; count = R.count; const l = L[Math.max(1, m.userData.level || 0)]; R.start = l[0]; R.count = l[1]; };
+      m.onAfterShadow = () => { R.start = from; R.count = count; };
+    });
+    const bend = kind === 'croc' ? { back: CROC_BACK.map((n) => root.getObjectByName(n)).filter(Boolean), tail: CROC_TAIL.map((n) => root.getObjectByName(n)).filter(Boolean) } : null;
     group.add(holder);
-    return { holder, root, mixer, acts, now: null, nowRole: '', jaw, real: p.real };
+    const own = [jaw, ...(bend ? [...bend.back, ...bend.tail] : [])].filter(Boolean).map((j) => [j, j.quaternion.clone()]);
+    return { own, holder, root, mixer, acts, now: null, nowRole: '', jaw, real: p.real, meshes, bend };
   }
   function play(a, role, fade = 0.3) {
     const b = a.body;
@@ -176,7 +215,7 @@ export function createSwampLife(scene, { protos = null } = {}) {
     const sp = SWAMP_SPECIES[kind];
     const a = { kind, sp, zone, x, z, y: 0, hdg: Math.random() * Math.PI * 2, want: 0, speed: 0, state: 'lurk', t: 2 + Math.random() * 6,
       hp: sp.hp || 1, dead: false, butchered: false, cool: 0, seed: Math.random() * 100, body: body(kind), roll: 0, pitch: 0,
-      jaw: 0, jawWant: 0, jawT: 2 + Math.random() * 6, mark: null };
+      jaw: 0, jawWant: 0, jawT: 2 + Math.random() * 6, mark: null, curl: 0, aim: 0, wait: 0, tick: 0 };
     a.want = a.hdg;
     if (kind === 'croc') { if (ground(x, z) > SWAMP_WATER - 0.1) a.state = 'bask'; a.y = ground(x, z); }
     else { a.state = 'ground'; a.y = standY(x, z); }
@@ -442,6 +481,25 @@ export function createSwampLife(scene, { protos = null } = {}) {
     // local' = parent⁻¹ · R · parent · local
     j.quaternion.premultiply(_p).premultiply(_q).premultiply(_p.invert());
   }
+  /** a crocodile's back and tail curve into a turn, and as it comes for you its head leads */
+  function bendPose(a) {
+    const b = a.body.bend; if (!b || !b.back.length || Math.abs(a.curl) + Math.abs(a.aim) < 0.01) return;
+    a.body.holder.updateMatrixWorld(true);
+    _ax.set(0, 1, 0).applyQuaternion(a.body.holder.quaternion);
+    // (all about one axis, so each joint can be turned from where it stood before any of them were)
+    const turn = (j, ang) => { j.parent.getWorldQuaternion(_p); _q.setFromAxisAngle(_ax, ang); return new THREE.Quaternion().copy(_p).invert().multiply(_q).multiply(_p); };
+    const back = b.back.map((j, i) => turn(j, a.curl * 0.13 + (i > 2 ? a.aim * 0.5 : 0))), tail = b.tail.map((j) => turn(j, -a.curl * 0.1));
+    b.back.forEach((j, i) => j.quaternion.premultiply(back[i])); b.tail.forEach((j, i) => j.quaternion.premultiply(tail[i]));
+  }
+  const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere();
+  /** which set of triangles to draw, by how near it looks; returns how many frames to a new pose */
+  function levelOf(a, d, cam) {
+    let look = d, seen = true;
+    if (cam) { ball.center.set(a.x, a.y + 0.6, a.z); look = cam.position.distanceTo(ball.center) * Math.tan((cam.fov || 60) * Math.PI / 360) / 0.577; ball.radius = 3; seen = frustum.intersectsSphere(ball); }
+    const L = LEVELS[a.kind], l = look < L[0] ? 0 : look < L[1] ? 1 : 2;
+    for (const m of a.body.meshes) { const s = m.geometry.userData.levels[l]; m.userData.level = l; m.visible = s[1] > 0; m.geometry.setDrawRange(s[0], s[1]); m.castShadow = d < SHADOW_M; }
+    return !seen ? (d < 40 ? 3 : 8) : look > 90 ? 3 : look > 45 ? 2 : 1;
+  }
   function markUpdate(a, d, now) {
     if (!a.mark) return;
     const show = !a.dead && d < MARK_M;
@@ -520,11 +578,12 @@ export function createSwampLife(scene, { protos = null } = {}) {
       }
       return best ? { a: best, d: bd } : null;
     },
-    /** ctx: the same as animals.js's (riding, down, onBite, onNotice) */
+    /** ctx: the same as animals.js's (riding, down, onBite, onNotice, camera) */
     update(dt, now, px, pz, ctx = {}) {
       dt = Math.min(dt, 0.1);
       if ((scanT -= dt) <= 0) { scanT = 0.6; scan(px, pz); }
       if (alarmAt && performance.now() > alarmAt.until) alarmAt = null;
+      const cam = ctx.camera; if (cam && list.length) frustum.setFromProjectionMatrix(m4.multiplyMatrices(cam.projectionMatrix, m4.copy(cam.matrixWorld).invert()));
       for (const f of flocks.values()) flockUpdate(f, dt, px, pz);
       for (const a of [...list]) {
         if (!a.dead) {
@@ -533,10 +592,17 @@ export function createSwampLife(scene, { protos = null } = {}) {
         }
         if (a.dead && a.kind !== 'croc' && !a.mixerStopped) { a.mixerStopped = true; if (a.body.mixer) a.body.mixer.timeScale = 0; }
         if (a.dead && !list.includes(a)) continue;
-        const d = Math.hypot(a.x - px, a.z - pz);
-        if (a.body.mixer && d < 160) a.body.mixer.update(dt);
+        const d = Math.hypot(a.x - px, a.z - pz), every = levelOf(a, d, cam);
+        if (a.kind === 'croc') { // (how hard it is turning, and which way you are from its nose)
+          const yr = clamp(wrap(a.hdg - (a.hdg0 ?? a.hdg)) / Math.max(dt, 1e-3), -2.5, 2.5); a.hdg0 = a.hdg; a.curl += ((a.dead ? 0 : yr) - a.curl) * Math.min(1, dt * 4);
+          a.aim += ((a.state === 'charge' && !a.dead ? clamp(wrap(Math.atan2(px - a.x, pz - a.z) - a.hdg), -0.7, 0.7) : 0) - a.aim) * Math.min(1, dt * 5);
+        }
+        a.wait += dt; const pose = ++a.tick % every === 0 && d < 160;
+        // (a motion writes only what it changes: the joints turned by hand are first put back as it left them)
+        const own = pose && a.body.own; if (own) for (const [j, q] of own) j.quaternion.copy(q);
+        if (a.body.mixer && pose) { a.body.mixer.update(a.wait); a.wait = 0; }
         place(a, dt);
-        if (d < 160) jawPose(a);
+        if (own) { for (const [j, q] of own) q.copy(j.quaternion); jawPose(a); bendPose(a); }
         markUpdate(a, d, now);
       }
     },

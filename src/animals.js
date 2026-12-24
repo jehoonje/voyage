@@ -223,7 +223,7 @@ export function createAnimals(scene, { protos = null } = {}) {
     const here0 = zoneAt(px, pz), here = here0 && here0.kind ? null : here0; // (a swamp's ground: swampLife.js; the sea's: seaLife.js)
     // anything alive out of a hunting ground (one made before this rule, a stray) is cleared away
     for (const a of [...animals]) {
-      if (a.dead || within(a.zone, a.x, a.z, -2)) continue;
+      if (a.dead || a.parade || within(a.zone, a.x, a.z, -2)) continue;
       const g = groups.get(a.group); if (g) { g.members = g.members.filter((m) => m !== a); if (!g.members.length && !g.pending) groups.delete(a.group); }
       drop(a);
     }
@@ -405,6 +405,18 @@ export function createAnimals(scene, { protos = null } = {}) {
     }
   }
 
+  /** on show (parade, below): what it does over and over, whoever is near */
+  function onShow(a, dt) {
+    const w = a.parade, sp = a.sp; w.t += dt; a.t = 5;
+    const round = (v) => { const ang = Math.atan2(a.x - w.x, a.z - w.z), out = Math.hypot(a.x - w.x, a.z - w.z); a.want = ang + Math.PI / 2 + clamp((out - w.r) / w.r, -1, 1) * 0.9; steer(a, dt, 4); go(a, dt, v, 3); };
+    if (w.how === 'run') { a.state = sp.predator ? 'charge' : 'flee'; round(sp.run * 0.85); }
+    else if (w.how === 'bite') { a.state = 'charge'; a.want = w.face; steer(a, dt, 2); go(a, dt, 0, 6); if (w.t > 2.2) { w.t = 0; if (sp.predator) a.biteT = 0.45; else a.flinch = 0.5; } }
+    else if (w.how === 'fall') { if (w.t < 4) { a.state = sp.predator ? 'charge' : 'flee'; round(sp.run * 0.7); } else { a.dead = true; a.deadT = 0; a.speed = 0; } }
+    else { // a few steps, then a while on the spot
+      const u = w.t % 17; if (u < 5) { a.state = sp.predator ? 'roam' : 'walk'; round(sp.walk); } else { a.state = sp.predator ? 'rest' : u < 14 ? 'graze' : 'alert'; a.want = a.hdg; go(a, dt, 0, 4); }
+    }
+  }
+
   /* ---------- the body ---------- */
   const heightAt = (x, z) => sample(x, z).h;
   const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere();
@@ -422,8 +434,8 @@ export function createAnimals(scene, { protos = null } = {}) {
     a.wait += dt; a.tick = (a.tick || 0) + 1;
     let look = d, every = 1;
     if (cam) {
-      look = cam.position.distanceTo(a.holder.position) * Math.tan((cam.fov || 60) * Math.PI / 360) / 0.577; // (through the scope it is near)
-      ball.center.set(a.x, a.y + a.scale, a.z); ball.radius = 2.4 * a.scale;
+      ball.center.set(a.x, a.y + a.scale, a.z); look = cam.position.distanceTo(ball.center) * Math.tan((cam.fov || 60) * Math.PI / 360) / 0.577; // (through the scope it is near)
+      ball.radius = 2.4 * a.scale;
       const seen = frustum.intersectsSphere(ball);
       every = !seen && !a.dead ? (d < 40 ? 3 : 8) : look > 110 ? 4 : look > 50 ? 2 : 1; // (out of view only its shadow could show)
     } else if (d > 160 && !a.dead) every = 8;
@@ -511,9 +523,10 @@ export function createAnimals(scene, { protos = null } = {}) {
         const a = animals[i];
         const d = Math.hypot(a.x - px, a.z - pz);
         if (!a.dead) {
-          if (a.sp.predator) predator(a, dt, px, pz, ctx); else prey(a, dt, px, pz, ctx);
+          if (a.parade) onShow(a, dt); else if (a.sp.predator) predator(a, dt, px, pz, ctx); else prey(a, dt, px, pz, ctx);
           separate(a);
         }
+        else if (a.parade && a.deadT > 5) { a.dead = false; a.deadT = 0; a.lie = null; a.parade.t = 0; a.hdg = a.want = a.parade.face; a.rig.reset(); }
         show(a, dt, now, d, cam);
         place(a);
         if (a.mark) {
@@ -542,6 +555,16 @@ export function createAnimals(scene, { protos = null } = {}) {
         for (const b of made) { tmp.remove(b.holder); (pool[b.kind] || (pool[b.kind] = [])).push(b); }
       };
       compileFor(renderer, tmp, camera, scene, target).then(done, done); // (built for the target the world is drawn into)
+    },
+    /** testing aid (main.js ?see=deer,wolf&do=run): one of each kind before you, minding its own business. how: 'calm' (grazing,
+     *  walking about), 'run' (round and round), 'bite' (at the air), 'fall' (runs, is shot, gets up again) */
+    parade(kinds, x, z, face, how = 'calm') {
+      const list = kinds.filter((k) => proto[k]), c = Math.cos(face), s = Math.sin(face);
+      list.forEach((kind, i) => {
+        const off = (i - (list.length - 1) / 2) * (kind === 'rabbit' ? 2 : 3.4), far = kind === 'rabbit' ? 3.4 : how === 'calm' ? 7 : how === 'bite' ? 6 : 12;
+        const ax = x + s * far + c * off, az = z + c * far - s * off, a = make(kind, ax, az, how === 'bite' ? face + Math.PI : face + Math.PI / 2, 'show' + i, null);
+        a.parade = { x: ax, z: az, how, t: i * 0.7, r: how === 'calm' ? 1.6 : 7, face: face + Math.PI };
+      });
     },
     /** testing aid: a few of a kind right here */
     spawnHere(kind, x, z, n = 1) {

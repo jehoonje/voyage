@@ -269,6 +269,7 @@ onRestart(() => { renderer.forceContextLoss(); canvas.width = canvas.height = 1;
 { const lost = lostCrossing(); if (lost) showError('the page was lost while crossing: ' + lost); } // (a phone out of memory says nothing itself)
 renderer.debug.onShaderError = (gl, prog, vs, fs) => showError('shader: ' + [gl.getProgramInfoLog(prog), gl.getShaderInfoLog(vs), gl.getShaderInfoLog(fs)].filter(Boolean).join(' | '));
 const NET_LOCAL = DEBUG.get('net') === 'local';
+let SEE = DEBUG.get('see'); // testing aid: ?see=deer,wolf,bear,boar,rabbit sets those animals before you (animals.js parade); &do=run|bite|fall
 const DEBUG_RUN = Math.max(1, Math.min(20, parseFloat(DEBUG.get('run')) || 1)); // testing aid: ?run=N runs N× as fast (1..20)
 syncClock();
 const weather = createWeather(scene, { force: DEBUG.get('w') });
@@ -3027,8 +3028,9 @@ function stepInner(now) {
   { const l = Math.hypot(lookV.x, lookV.z) || 1; animalView.x = lookV.x / l; animalView.z = lookV.z / l; }
   { const wctx = {
     running: inp.run && inp.mag > 0.5, riding: vehicles.riding || raft.aboard || glider.active, swimming: P.swim, down: hunting.down || tour.active,
-    onBite: hunting.bite, onNotice: hunting.notice, view: animalView, fogFar: scene.fog ? scene.fog.far : 0, lamp: lamp.k > 0.2,
+    onBite: hunting.bite, onNotice: hunting.notice, view: animalView, fogFar: scene.fog ? scene.fog.far : 0, lamp: lamp.k > 0.2, camera,
   };
+    if (SEE && animals.ready && !tour.active) { animals.parade(SEE.split(','), P.x, P.z, Math.atan2(animalView.x, animalView.z), DEBUG.get('do') || 'calm'); SEE = null; }
     animals.update(dt, now, P.x, P.z, wctx); swampLife.update(dt, now, P.x, P.z, wctx); }
   hunting.update(dt);
   radio.update();
