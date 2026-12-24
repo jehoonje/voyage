@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { hash2, sstep, mix } from '../noise.js';
 import { dress } from './ground.js';
 import { LIGHT } from './land.js';
+import { capMiddle } from './growth.js';
 
 const L3 = `vec3(${LIGHT.map((v) => v.toFixed(4)).join(', ')})`;
 const STALK = 0, CAP = 1, GILL = 2, CORD = 3;
@@ -32,7 +33,7 @@ function cord(line, thick, n, sides, id) {
 /** 1 tall, its cap 1 from middle to edge, its foot at the origin. v: which; fine 0..2 */
 export function shroomShape(v, fine) {
   const r = (k) => hash2(v * 41 + k, v * 17 + 3), parts = [], TAU = Math.PI * 2;
-  const lean = [0.34, 0.2, 0.12][v % 3], way = r(1) * TAU, cx = Math.cos(way) * lean, cz = Math.sin(way) * lean, bow = [0.2, -0.3, 0.1][v % 3], bw = way + 1.3;
+  const { way, x: cx, z: cz } = capMiddle(v), bow = [0.2, -0.3, 0.1][v % 3], bw = way + 1.3;
   /** the middle of the stalk at t, foot to head */
   const mid = (t) => { const e = sstep(0, 1, t), s = Math.sin(t * Math.PI * 1.15 + 0.1) * (1 - t) ** 0.6 * bow, w = Math.sin(t * 7 + v) * 0.018 * Math.sin(t * Math.PI); return [cx * e + Math.cos(bw) * s + w, t * 0.932, cz * e + Math.sin(bw) * s - w]; };
   const girth = (t) => 0.082 + 0.17 * Math.exp(-t * 15) + 0.05 * Math.exp(-t * 3.2) + 0.2 * sstep(0.78, 1.03, t) ** 2;

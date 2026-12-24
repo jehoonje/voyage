@@ -121,9 +121,9 @@ vec3 gN = normalize(vWN), gRockN = gN; float gRockW = 0.;
   diffuseColor.rgb = c;
 }`;
 /** hollow: the cave's, dark within by its aIn */
-export function rockMaterial(hollow = false) {
+export function rockMaterial(hollow = false, more = '') {
   return dress(new THREE.MeshLambertMaterial(hollow ? { side: THREE.DoubleSide } : {}), {
-    head: HEAD, frag: ROCK, vhead: `attribute float aFoot; ${hollow ? 'attribute float aIn; ' : 'attribute float aLit; '}varying vec3 vWP, vWN; varying float vFoot, vDist, vIn, vLit;`,
+    head: HEAD, frag: ROCK + more, vhead: `attribute float aFoot; ${hollow ? 'attribute float aIn; ' : 'attribute float aLit; '}varying vec3 vWP, vWN; varying float vFoot, vDist, vIn, vLit;`,
     vert: `{ mat4 im = modelMatrix;
 #ifdef USE_INSTANCING
 im = modelMatrix * instanceMatrix;
