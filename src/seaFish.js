@@ -26,7 +26,7 @@ export function fishMade(kind) { if (state === 'idle') wantFish(); return made.g
 export function whenFish(fn) { if (state === 'ready') fn(); else { waiting.push(fn); wantFish(); } }
 
 /** the look of a kind's skin in the water, for swimMaterial */
-export const fishLook = (b, k = 5.4) => ({ rig: true, fins: true, k, rim: 0.6, min: 0.26, shine: b.shine > 20 ? b.shine : 0, gloss: 0x46545a });
+export const fishLook = (b, k = 5.4) => ({ rig: true, fins: true, k, shine: b.shine > 20 ? b.shine : 0, gloss: 0x46545a });
 
 const RIBBONS = ['aSwim'];
 /** a crowd of one kind, near ones finer: put(x, y, z, roll, yaw, pitch, size, moment, bend, vigour, haste, level) between begin() and end() */
@@ -63,7 +63,7 @@ export function stroke(f, dt, speed, turn, len, haste, W = {}) {
 /** one fish to hold, hang or mount: a mesh at once, its body there as soon as it has come. Head toward +Z, as the rod and the wall have it. glow: its own light */
 export function fishFigure(kind, glow = 0) {
   const box = new THREE.BufferGeometry(); box.boundingBox = new THREE.Box3(new THREE.Vector3(-0.08, -0.2, -0.5), new THREE.Vector3(0.08, 0.2, 0.5));
-  const u = { uSwimT: { value: 0 }, uSwimA: { value: 0 }, uBody: { value: new THREE.Vector4() } }, mesh = new THREE.Mesh(box, new THREE.MeshLambertMaterial({ emissive: glow })), first = mesh.material; mesh.userData.swim = u;
+  const u = { uSwimT: { value: 0 }, uSwimA: { value: 0 }, uBody: { value: new THREE.Vector4(0, 0, 0, 0) } }, mesh = new THREE.Mesh(box, new THREE.MeshLambertMaterial({ emissive: glow })), first = mesh.material; mesh.userData.swim = u;
   const fill = () => {
     const b = made.get(kind); if (!b) return; const g = b.lods[0].clone(); g.rotateY(Math.PI / 2); g.computeBoundingBox(); g.computeBoundingSphere(); mesh.geometry = g;
     const m = swimMaterial(b.parts[0].material, 'lateral', u, false, { ...fishLook(b), turned: true }); if (glow) m.emissive.setHex(glow); if (mesh.material === first) mesh.material = m;

@@ -31,26 +31,26 @@ import { swimMaterial, swimU, poise } from './seaSwim.js';
 
 /** every animal: its body, length (m), how it swims (seaSwim.js: its style, how far the beat goes, what else moves), and for the harpoon its hit points, what it gives, XP */
 export const SEA_SPECIES = {
-  shark: { name: 'Hammerhead shark', model: 'shark', len: [3.8, 4.9], swim: 'lateral', amp: 0.085, speed: 2.2, hp: 6, predator: true, bite: 22, loot: { seafood: 2, sharkTooth: 1 }, xp: 90, thick: 0.13, look: { shine: 26, k: 6, pect: [0.012, 0.5], rim: 0.6, min: 0.26 } },
-  greatWhite: { name: 'Great white shark', model: 'greatWhite', len: [5.2, 6.4], swim: 'lateral', amp: 0.07, speed: 2.4, hp: 10, predator: true, bite: 30, loot: { seafood: 4, sharkTooth: 3 }, xp: 160, thick: 0.11, look: { shine: 26, k: 4.6, pect: [0.014, 0.5], rim: 0.6, min: 0.26 } },
-  dolphin: { name: 'Dolphin', model: 'dolphin', len: [2.3, 2.9], swim: 'vertical', amp: 0.085, speed: 4, safe: true, thick: 0.12, look: { shine: 70, gloss: 0x5a6a70, pect: [0.02, 0.5], rim: 0.65, min: 0.28 } },
-  ray: { name: 'Eagle ray', model: 'ray', len: [1.6, 2.3], swim: 'wing', amp: 0.2, speed: 1.1, hp: 3, loot: { seafood: 2 }, xp: 30, thick: 0.3, look: { shine: 22, rim: 0.6, min: 0.26 } },
-  turtle: { name: 'Sea turtle', model: 'turtle', len: [1.5, 1.9], swim: 'paddle', amp: 1.15, speed: 0.8, safe: true, ashore: 0.25, thick: 0.3, look: { shine: 18, rim: 0.6, min: 0.28 } },
+  shark: { name: 'Hammerhead shark', model: 'shark', len: [3.8, 4.9], swim: 'lateral', amp: 0.085, speed: 2.2, hp: 6, predator: true, bite: 22, loot: { seafood: 2, sharkTooth: 1 }, xp: 90, thick: 0.13, look: { shine: 26, k: 6, pect: [0.012, 0.5] } },
+  greatWhite: { name: 'Great white shark', model: 'greatWhite', len: [5.2, 6.4], swim: 'lateral', amp: 0.07, speed: 2.4, hp: 10, predator: true, bite: 30, loot: { seafood: 4, sharkTooth: 3 }, xp: 160, thick: 0.11, look: { shine: 26, k: 4.6, pect: [0.014, 0.5] } },
+  dolphin: { name: 'Dolphin', model: 'dolphin', len: [2.3, 2.9], swim: 'vertical', amp: 0.085, speed: 4, safe: true, thick: 0.12, look: { shine: 70, gloss: 0x5a6a70, pect: [0.02, 0.5] } },
+  ray: { name: 'Eagle ray', model: 'ray', len: [1.6, 2.3], swim: 'wing', amp: 0.2, speed: 1.1, hp: 3, loot: { seafood: 2 }, xp: 30, thick: 0.3, look: { shine: 22 } },
+  turtle: { name: 'Sea turtle', model: 'turtle', len: [1.5, 1.9], swim: 'paddle', amp: 1.15, speed: 0.8, safe: true, ashore: 0.25, thick: 0.3, look: { shine: 18 } },
   whale: { name: 'Humpback whale', model: 'whale', len: [11, 14], swim: 'vertical', amp: 0.075, speed: 1.6, safe: true, thick: 0.12, look: { whale: true } },
-  oceanSunfish: { name: 'Ocean sunfish', model: 'sunfish', len: [2.0, 2.8], swim: 'scull', amp: 0.16, speed: 0.45, safe: true, thick: 0.3, look: { rim: 0.6, min: 0.28 } },
-  octopus: { name: 'Octopus', model: 'octopus', len: [0.8, 1.1], swim: 'arms', amp: 0.05, speed: 0.4, floor: 0, hp: 2, loot: { seafood: 1 }, xp: 18, thick: 0.25, look: { shine: 30, rim: 0.6, min: 0.26 } },
-  squid: { name: 'Squid', model: 'squid', len: [0.45, 0.65], swim: 'jet', amp: 0.05, speed: 0.9, hp: 1, loot: { seafood: 1 }, xp: 12, thick: 0.15, look: { shine: 60, lift: 0.86, rim: 0.6, min: 0.3 } },
+  oceanSunfish: { name: 'Ocean sunfish', model: 'sunfish', len: [2.0, 2.8], swim: 'scull', amp: 0.16, speed: 0.45, safe: true, thick: 0.3 },
+  octopus: { name: 'Octopus', model: 'octopus', len: [0.8, 1.1], swim: 'arms', amp: 0.05, speed: 0.4, floor: 0, hp: 2, loot: { seafood: 1 }, xp: 18, thick: 0.25, look: { shine: 30 } },
+  squid: { name: 'Squid', model: 'squid', len: [0.45, 0.65], swim: 'jet', amp: 0.05, speed: 0.9, hp: 1, loot: { seafood: 1 }, xp: 12, thick: 0.15, look: { shine: 60, lift: 0.86 } },
   seahorse: { name: 'Seahorse', model: 'seahorse', len: [0.22, 0.3], swim: 'upright', amp: 0.05, speed: 0.1, safe: true, thick: 0.2 },
-  moray: { name: 'Moray eel', model: 'moray', len: [1.2, 1.6], swim: 'eel', amp: 0.06, speed: 0.5, floor: 0.02, hp: 2, loot: { seafood: 1 }, xp: 20, thick: 0.08, look: { shine: 40, rim: 0.6, min: 0.26 } },
-  lobster: { name: 'Lobster', model: 'lobster', len: [0.55, 0.75], swim: 'walk', amp: 0.02, speed: 0.3, floor: 0, hp: 1, loot: { seafood: 1 }, xp: 10, ashore: 0.3, thick: 0.18, look: { shine: 34, rim: 0.6, min: 0.26 } },
-  hermitcrab: { name: 'Hermit crab', model: 'hermitcrab', len: [0.48, 0.6], swim: 'walk', amp: 0.02, speed: 0.3, floor: 0, hp: 1, loot: { seafood: 1 }, xp: 6, ashore: 0.45, thick: 0.35, look: { shine: 26, rim: 0.6, min: 0.28 } },
-  anglerfish: { name: 'Anglerfish', model: 'anglerfish', len: [0.7, 1.0], swim: 'lateral', amp: 0.06, speed: 0.35, floor: 0.6, hp: 1, loot: { seafood: 1 }, xp: 25, thick: 0.3, look: { pect: [0.045, 1.6], rod: true, rim: 0.7, min: 0.3 } },
+  moray: { name: 'Moray eel', model: 'moray', len: [1.2, 1.6], swim: 'eel', amp: 0.06, speed: 0.5, floor: 0.02, hp: 2, loot: { seafood: 1 }, xp: 20, thick: 0.08, look: { shine: 40 } },
+  lobster: { name: 'Lobster', model: 'lobster', len: [0.55, 0.75], swim: 'walk', amp: 0.02, speed: 0.3, floor: 0, hp: 1, loot: { seafood: 1 }, xp: 10, ashore: 0.3, thick: 0.18, look: { shine: 34 } },
+  hermitcrab: { name: 'Hermit crab', model: 'hermitcrab', len: [0.48, 0.6], swim: 'walk', amp: 0.02, speed: 0.3, floor: 0, hp: 1, loot: { seafood: 1 }, xp: 6, ashore: 0.45, thick: 0.35, look: { shine: 26 } },
+  anglerfish: { name: 'Anglerfish', model: 'anglerfish', len: [0.7, 1.0], swim: 'lateral', amp: 0.06, speed: 0.35, floor: 0.6, hp: 1, loot: { seafood: 1 }, xp: 25, thick: 0.3, look: { pect: [0.045, 1.6], rod: true } },
   jellyfish: { name: 'Jellyfish', model: null, len: [0.4, 0.7], safe: true, thick: 0.4 },
-  cuttlefish: { name: 'Cuttlefish', model: 'cuttlefish', len: [0.35, 0.5], swim: 'jet', amp: 0.04, speed: 0.5, safe: true, thick: 0.2, look: { shine: 40, rim: 0.6, min: 0.28 } },
-  pufferfish: { name: 'Pufferfish', model: 'pufferfish', len: [0.3, 0.4], swim: 'lateral', amp: 0.045, speed: 0.4, safe: true, thick: 0.35, look: { pect: [0.05, 2.3], puff: true, shine: 24, rim: 0.6, min: 0.28 } },
+  cuttlefish: { name: 'Cuttlefish', model: 'cuttlefish', len: [0.35, 0.5], swim: 'jet', amp: 0.04, speed: 0.5, safe: true, thick: 0.2, look: { shine: 40 } },
+  pufferfish: { name: 'Pufferfish', model: 'pufferfish', len: [0.3, 0.4], swim: 'lateral', amp: 0.045, speed: 0.4, safe: true, thick: 0.35, look: { pect: [0.05, 2.3], puff: true, shine: 24 } },
   cowfish: { name: 'Cowfish', model: 'cowfish', len: [0.25, 0.35], swim: 'lateral', amp: 0.05, speed: 0.4, safe: true, thick: 0.3 },
   nudibranch: { name: 'Sea slug', model: 'nudibranch', len: [0.12, 0.16], swim: 'creep', amp: 0.02, speed: 0.03, floor: 0, safe: true, thick: 0.3 },
-  seacucumber: { name: 'Sea cucumber', model: 'seacucumber', len: [0.3, 0.4], swim: 'creep', amp: 0.01, speed: 0.02, floor: 0, safe: true, thick: 0.3, look: { rim: 0.5, min: 0.26 } },
+  seacucumber: { name: 'Sea cucumber', model: 'seacucumber', len: [0.3, 0.4], swim: 'creep', amp: 0.01, speed: 0.02, floor: 0, safe: true, thick: 0.3 },
   nautilus: { name: 'Nautilus', model: 'nautilus', len: [0.22, 0.3], swim: 'still', amp: 0, speed: 0.3, safe: true, thick: 0.4 },
 };
 /** the school fish: length (m) */
@@ -151,29 +151,20 @@ export function podRound(i, j) {
 }
 
 /* ---------- made here: the jellyfish, and the anglerfish's lure ---------- */
+/** a moon jelly one unit across: a bell with a scalloped edge, four frilled arms under it, fine tentacles round its rim.
+ *  part: 0 the bell, 1 an arm, 2 a tentacle; uv: (round it 0..1, from the crown or the root out 0..1) */
 function jellyGeometry() {
-  const bell = new THREE.SphereGeometry(0.5, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.5);
-  const parts = [bell];
-  for (let k = 0; k < 10; k++) {
-    const a = k / 10 * Math.PI * 2, len = 0.9 + (k % 3) * 0.35;
-    const t = new THREE.CylinderGeometry(0.012, 0.004, len, 3, 8, true);
-    t.translate(Math.cos(a) * 0.36, -len / 2, Math.sin(a) * 0.36);
-    parts.push(t);
-  }
-  const arms = new THREE.CylinderGeometry(0.06, 0.02, 0.7, 6, 6, true); arms.translate(0, -0.35, 0); parts.push(arms);
-  let nv = 0; for (const g of parts) nv += g.getAttribute('position').count;
-  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), idx = [];
-  let o = 0;
-  for (const g0 of parts) {
-    const g = g0.index ? g0 : g0;
-    pos.set(g.getAttribute('position').array, o * 3); nor.set(g.getAttribute('normal').array, o * 3);
-    const ia = g.index.array; for (let i = 0; i < ia.length; i++) idx.push(ia[i] + o);
-    o += g.getAttribute('position').count;
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setIndex(idx);
-  return geo;
+  const pos = [], uv = [], part = [], idx = [], TAU = Math.PI * 2, v = (x, y, z, a, s, k) => { pos.push(x, y, z); uv.push(a, s); part.push(k); return part.length - 1; };
+  const N = 24, M = 9, rim = (a) => 1 + 0.014 * Math.cos(a * 8), rows = [];
+  for (let j = 0; j <= M; j++) { const s = j / M, g = s * 1.66, row = []; for (let i = 0; i <= N; i++) { const a = i / N * TAU, r = 0.5 * Math.sin(Math.min(g, Math.PI / 2)) * (g > Math.PI / 2 ? 0.985 : 1) * (1 + (rim(a) - 1) * s * s); row.push(v(Math.cos(a) * r, 0.34 * Math.cos(g), Math.sin(a) * r, i / N, s, 0)); } rows.push(row); }
+  for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) { const a = rows[j][i], b = rows[j][i + 1], c = rows[j + 1][i], d = rows[j + 1][i + 1]; if (j) idx.push(a, b, c); idx.push(b, d, c); }
+  const strip = (n, at) => { let last = null; for (let j = 0; j <= n; j++) { const e = at(j / n, j); if (last) idx.push(last[0], last[1], e[0], last[1], e[1], e[0]); last = e; } };
+  for (let k = 0; k < 4; k++) { const a = k / 4 * TAU + 0.4, c = Math.cos(a), q = Math.sin(a); strip(11, (s, j) => { const r = 0.05 + 0.05 * s, w = 0.085 * (1 - s * 0.75) + 0.02, f = (j & 1 ? 1 : -1) * 0.05 * (1 - s * 0.6), y = 0.16 - s * 0.95; return [v(c * r - q * f, y, q * r + c * f, k / 4, s, 1), v(c * (r + w) + q * f, y - 0.02, q * (r + w) - c * f, k / 4 + 0.1, s, 1)]; }); }
+  for (let k = 0; k < 18; k++) { const a = k / 18 * TAU, c = Math.cos(a), q = Math.sin(a), len = 0.75 + (k * 7 % 5) * 0.16, w = 0.009; strip(7, (s) => { const y = -0.02 - s * len, t = w * (1 - s * 0.7); return [v(c * 0.475 - q * t, y, q * 0.475 + c * t, a / TAU, s, 2), v(c * 0.475 + q * t, y, q * 0.475 - c * t, a / TAU, s, 2)]; }); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('part', new THREE.Float32BufferAttribute(part, 1)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
+/** how far a jellyfish's bell is drawn in at moment m (beats): in quickly, out again slowly */
+export const jellyPulse = (m) => { const f = m - Math.floor(m); return f < 0.3 ? sstep(0, 0.3, f) : 1 - sstep(0.3, 1, f); };
 function jellyMaterial() {
   const u = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uT: { value: 0 }, uGlow: { value: 0 } }]);
   return new THREE.ShaderMaterial({
@@ -181,18 +172,21 @@ function jellyMaterial() {
     vertexShader: /* glsl */ `
       #include <common>
       #include <fog_pars_vertex>
-      uniform float uT; varying vec3 vC; varying float vRim, vY;
+      uniform float uT; attribute float part, aBeat; varying vec3 vC; varying vec2 vU; varying float vRim, vPart;
+      float draw(float m) { float f = fract(m); return f < .3 ? smoothstep(0., .3, f) : 1. - smoothstep(.3, 1., f); }
       void main(){
-        vec3 p = position;
-        vec3 ip = instanceMatrix[3].xyz;
-        float ph = ip.x * .7 + ip.z * .3, pulse = sin(uT * 2.2 + ph);
-        if (p.y > -.01) p.xz *= 1. - .14 * pulse * (1. - p.y * 1.4);
-        else { float k = -p.y; p.x += sin(uT * 1.3 + ph + k * 3.) * .12 * k; p.z += cos(uT * 1.1 + ph + k * 2.6) * .12 * k; p.y *= 1. + .08 * pulse; }
+        vec3 p = position, n0 = normal; float s = uv.y, a = uv.x * 6.2831853;
+        if (part < .5) { // the bell: its rim draws in first, the crown a moment after; what it pushes out lifts it
+          float c = draw(aBeat - (1. - s) * .12); p.xz *= 1. - .3 * c * s * s; p.y = p.y * (1. + .16 * c) - .09 * c * s * s * s; n0.y -= .5 * c * s; }
+        else { // the rest hangs from it and streams after it
+          float k = part < 1.5 ? .12 : .3, c = draw(aBeat - .08 - s * .45), l = part < 1.5 ? .5 : 1.;
+          p.xz *= 1. - k * c * (1. - s * .5); p.y += .05 * c - s * .08 * draw(aBeat - .3 - s * .3);
+          float q = uT * 1.1 + a * 1. - s * 4.2; p.x += sin(q) * .16 * s * s * l + sin(uT * .5 + s * 2.) * .14 * s; p.z += cos(q * .87 + a) * .16 * s * s * l + cos(uT * .41 + s * 2.4) * .12 * s; }
         vec4 wp = modelMatrix * instanceMatrix * vec4(p, 1.);
         vec4 mvPosition = viewMatrix * wp;
-        vec3 n = normalize(normalMatrix * mat3(instanceMatrix) * normal);
+        vec3 n = normalize(normalMatrix * mat3(instanceMatrix) * n0);
         vRim = 1. - abs(dot(n, normalize(-mvPosition.xyz)));
-        vC = instanceColor; vY = position.y;
+        vC = instanceColor; vU = uv; vPart = part;
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
@@ -200,12 +194,17 @@ function jellyMaterial() {
       #include <common>
       #include <fog_pars_fragment>
       uniform float uGlow;
-      varying vec3 vC; varying float vRim, vY;
+      varying vec3 vC; varying vec2 vU; varying float vRim, vPart;
       void main(){
-        float bell = step(-.01, vY);
-        float a = (bell > .5 ? .3 + .6 * pow(max(vRim, 0.), 2.) : .6) * (1. + uGlow * .4);
-        vec3 c = vC * (bell > .5 ? .7 + 1.2 * pow(max(vRim, 0.), 2.5) : 1.2) * (1. + uGlow * 1.6); // (by night they glow: bioluminescence)
-        gl_FragColor = vec4(c, a);
+        float a, k, rim = pow(max(vRim, 0.), 2.); vec3 c = vC;
+        if (vPart < .5) {
+          float r = vU.y, an = vU.x * 6.2831853;
+          // the four rings of its middle, the fine canals running out from them, the thick bright edge
+          float leaf = abs(cos(an * 2.)), d = abs(r - .2 - .13 * leaf); float ring = smoothstep(.055, .02, d) * smoothstep(.1, .35, leaf) * step(r, .45);
+          float canal = pow(abs(cos(an * 12.)), 24.) * smoothstep(.3, .42, r) * .5, edge = smoothstep(.9, .99, r);
+          a = .2 + .5 * rim + .1 * r + ring * .45 + canal * .22 + edge * .35; k = .62 + 1.1 * rim + ring * .5 + canal * .4 + edge * .5; c = mix(c, c * vec3(1.15, .8, 1.05), ring);
+        } else if (vPart < 1.5) { a = .5 * (1. - vU.y * .75) + .15 * rim; k = 1.05; } else { a = .5 * (1. - vU.y * .8); k = 1.25; }
+        gl_FragColor = vec4(c * k * (1. + uGlow * 1.6), min(a * (1. + uGlow * .4), 1.)); // (by night they glow: bioluminescence)
         #include <fog_fragment>
       }`,
   });
@@ -251,6 +250,7 @@ export function createSeaLife(scene, models, ocean) {
   const jellies = new THREE.InstancedMesh(jellyGeometry(), jellyMat, 80);
   jellies.count = 0; jellies.frustumCulled = false; jellies.renderOrder = 4;
   jellies.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(80 * 3), 3);
+  const jellyBeat = new THREE.InstancedBufferAttribute(new Float32Array(80), 1); jellies.geometry.setAttribute('aBeat', jellyBeat);
   group.add(jellies);
   const dummy = new THREE.Object3D(), tmpC = new THREE.Color(), v1 = new THREE.Vector3(), ray = new THREE.Ray();
   const JELLY_COLS = [0x8fd8ff, 0xff9fd8, 0xc8a8ff, 0xa8ffe0, 0xffc890];
@@ -418,7 +418,7 @@ export function createSeaLife(scene, models, ocean) {
       x += m.ox; y = Math.min(-0.5, y + m.oy); z += m.oz;
       if (dt > 0) { m.vx += ((x - m.x) / dt - m.vx) * k3; m.vy += ((y - m.y) / dt - m.vy) * k3; m.vz += ((z - m.z) / dt - m.vz) * k3; }
       m.x = x; m.y = y; m.z = z; m.yaw = Math.atan2(m.vx, m.vz); m.pitch = Math.atan2(m.vy, Math.hypot(m.vx, m.vz) + 0.3); m.roll = -s.dir * (w.ring ? 0.12 : 0.3);
-      stroke(m, dt, Math.hypot(m.vx, m.vy, m.vz), -s.dir * w.v / Math.max(0.7, r), s.len * m.sc, s.scare > 1.4 ? 1 : 0, w.swim);
+      if (s.seen !== false) stroke(m, dt, Math.hypot(m.vx, m.vy, m.vz), -s.dir * w.v / Math.max(0.7, r), s.len * m.sc, s.scare > 1.4 ? 1 : 0, w.swim);
     }
     s.scare = scared ? 2 : Math.max(0, s.scare - dt);
   }
@@ -468,7 +468,7 @@ export function createSeaLife(scene, models, ocean) {
       const yaw = Math.atan2(m.vx, m.vz), turn = Math.atan2(Math.sin(yaw - m.yaw), Math.cos(yaw - m.yaw));
       m.yaw = yaw;
       const rate = turn / Math.max(dt, 1e-3); m.roll += (Math.max(-0.75, Math.min(0.75, rate * 0.22)) - m.roll) * Math.min(1, dt * 5);
-      stroke(m, dt, lim, rate, s.len * m.sc, s.scare > 1.4 ? 1 : 0, W.swim);
+      if (s.seen !== false) stroke(m, dt, lim, rate, s.len * m.sc, s.scare > 1.4 ? 1 : 0, W.swim);
       m.pitch += (Math.atan2(m.vy, Math.hypot(m.vx, m.vz)) - m.pitch) * Math.min(1, dt * 5);
       cx += m.x; cy += m.y; cz += m.z;
     }
@@ -761,7 +761,8 @@ export function createSeaLife(scene, models, ocean) {
   /* ---------- the jellyfish: drifting, pulsing, a sting close to ---------- */
   let stingSaid = -1e9;
   function jellyStep(a, dt, ctx, px, pz, now) {
-    a.y += Math.sin(now / 1000 * 1.1 + a.seed) * dt * 0.12;
+    // each draw of its bell lifts it a little, along the way it leans; in between it sinks
+    a.beat = (a.beat ?? a.seed) + dt * 0.52; const c = jellyPulse(a.beat), up = Math.max(0, c - (a.drawn ?? c)); a.drawn = c; a.push = (a.push || 0) * Math.max(0, 1 - dt * 1.3) + up * 0.42; if (a.deep === undefined) a.deep = a.y; a.y += (a.push - 0.168 - (a.y - a.deep) * 0.05) * dt;
     a.x += Math.sin(now / 9000 + a.seed) * dt * 0.08; a.z += Math.cos(now / 11000 + a.seed) * dt * 0.08;
     const fl = floorY(a.x, a.z);
     a.y = Math.max(fl + 1.4, Math.min(-1, a.y));
@@ -780,7 +781,7 @@ export function createSeaLife(scene, models, ocean) {
     else if (a.kind === 'moray') want.jaw = 0.35 + 0.35 * Math.sin(now / 900 + a.seed); else if (a.kind === 'anglerfish') want.jaw = 0.75 + 0.2 * Math.sin(now / 1700 + a.seed);
     if (a.sp.swim === 'paddle') want.go = a.state === 'toShore' || a.state === 'toSea' || a.state === 'ashore' ? (a.y > -0.25 ? 1 : 0) : 0;
     else if (a.state === 'flee' && (a.sp.swim === 'arms' || a.sp.swim === 'jet' || a.kind === 'pufferfish')) want.go = 1;
-    if (!a.frozen) poise(a, dt, want);
+    if (!a.holder.visible) { a.poise = null; if (a.state === 'held') a.bank = 0; } else if (!a.frozen) poise(a, dt, want); // (its body only while it is seen)
     a.holder.position.set(a.x, a.y, a.z);
     a.holder.rotation.set((a.roll || 0) + (a.state === 'held' ? 0 : a.bank || 0), a.yaw + Math.PI / 2, -a.pitch);
     if (a.kind === 'nautilus' && !a.dead) a.holder.rotation.z += Math.sin(now / 700 + a.seed) * 0.12; // (it rocks as it jets along)
@@ -799,7 +800,7 @@ export function createSeaLife(scene, models, ocean) {
     return [[0.33, r * 0.9, true], [0, r, false], [-0.3, r * 0.8, false]].map(([k, rr, head]) => ({ c: v1.clone().set(a.x + fx * L * k, a.y + fy * L * k, a.z + fz * L * k), r: rr, head }));
   }
 
-  let scanT = 0, wasNear = false, nightK = 0;
+  let scanT = 0, wasNear = false, nightK = 0, warmed = null;
   const api = {
     SEA_SPECIES,
     get list() { return list; },
@@ -891,12 +892,13 @@ export function createSeaLife(scene, models, ocean) {
         } else if (a.jelly) jellyStep(a, dt, ctx, px, pz, now);
         else if (a.state === 'leap') leapStep(a, dt);
         else if (a.state === 'held') { /* where its rider (or the race) has put it */ }
+        else if (a.show) { const w = a.show, R = w.r; w.t += dt; w.a = (w.a || 0) + dt * w.w * Math.max(0.25, Math.min(2, (a.sp.speed || 0.5) * 0.8)) / R; a.t += dt; steer(a, w.x + Math.sin(w.a + w.w * 0.7) * R, w.y + Math.sin(w.t * 0.35) * 0.5, w.z + Math.cos(w.a + w.w * 0.7) * R, dt, Math.min(2, (a.sp.speed || 0.5) * 0.9), 1.4); } // (testing aid: on show)
         else if (a.sp.predator) sharkStep(a, dt, ctx, px, pz);
         else if (a.kind !== 'dolphin' && a !== whale) roamStep(a, dt, ctx, px, pz);
         if (a.jelly) {
           if (nj < 80) {
-            dummy.position.set(a.x, a.y, a.z); dummy.rotation.set(Math.sin(now / 2000 + a.seed) * 0.15, a.seed, 0); dummy.scale.setScalar(a.len);
-            dummy.updateMatrix(); jellies.setMatrixAt(nj, dummy.matrix); jellies.setColorAt(nj, tmpC.set(a.col)); nj++;
+            dummy.position.set(a.x, a.y, a.z); dummy.rotation.set(Math.sin(now / 2700 + a.seed) * 0.28, a.seed, Math.cos(now / 3300 + a.seed) * 0.22); dummy.scale.setScalar(a.len);
+            dummy.updateMatrix(); jellies.setMatrixAt(nj, dummy.matrix); jellies.setColorAt(nj, tmpC.set(a.col)); jellyBeat.setX(nj, a.beat ?? a.seed); nj++;
           }
           continue;
         }
@@ -920,10 +922,27 @@ export function createSeaLife(scene, models, ocean) {
           }
         }
       }
-      jellies.count = nj; jellies.instanceMatrix.needsUpdate = true; if (jellies.instanceColor) jellies.instanceColor.needsUpdate = true;
+      jellies.count = nj; jellies.instanceMatrix.needsUpdate = jellyBeat.needsUpdate = true; if (jellies.instanceColor) jellies.instanceColor.needsUpdate = true;
       jellyMat.uniforms.uT.value = now / 1000;
       jellyMat.uniforms.uGlow.value = ctx.night || 0;
       nightK = ctx.night || 0;
+    },
+    /** the shaders of all that swims, built while nothing of it is in sight yet, and kept: build(group) → builds them (warm.js) */
+    warm(build) {
+      if (warmed || !wasNear || !models.ready || !fishMade('sardine')) return;
+      warmed = new THREE.Group(); const seen = new Set();
+      for (const kind in SEA_SPECIES) { if (kind === 'jellyfish') continue; const b = body(kind, 1); if (!b) continue; group.remove(b.holder); const k = [].concat(b.main.material).map((m) => m.type + JSON.stringify(m.defines) + m.customProgramCacheKey()).join(); if (seen.has(k)) continue; seen.add(k); warmed.add(b.holder); }
+      const c = crowdOf('sardine'), d = crowdOf('wrasse'); for (const q of [c, d]) if (q) { const m = new THREE.InstancedMesh(q.levels[2].geometry, q.material, 1); warmed.add(m); }
+      build(warmed);
+    },
+    /** testing aid (main.js ?see=shark,turtle,sardine): these before you, swimming round and round there; false: not all of them have come yet */
+    parade(kinds, x, y, z, face) {
+      if (!models.ready || !fishMade('sardine')) return false;
+      const fl = floorY(x, z), sea = kinds.filter((k) => SEA_SPECIES[k] || SCHOOL_FISH[k]), big = sea.filter((k) => SEA_SPECIES[k] && SEA_SPECIES[k].floor === undefined), low = sea.filter((k) => SEA_SPECIES[k] && SEA_SPECIES[k].floor !== undefined), at = (off, far) => [x + Math.sin(face) * far + Math.cos(face) * off, z + Math.cos(face) * far - Math.sin(face) * off];
+      let far = 1.5; big.forEach((k, i) => { const L = SEA_SPECIES[k].len[1], r = 1.2 + L * 0.9, [ax, az] = at((i & 1 ? 1 : -1) * Math.min(i, 1) * r * 0.5, far + r); far += r * 1.1; make(k, ax, Math.max(fl + 1 + L * 0.2, y + 0.3), az, { cellD: 99, show: { x: ax, z: az, y: Math.max(fl + 1 + L * 0.2, Math.min(-1 - L * 0.15, y + 0.5 + (i % 2) * 0.8)), r, w: i & 1 ? -1 : 1, t: i * 2 } }); });
+      low.forEach((k, i) => { const [ax, az] = at((i - (low.length - 1) / 2) * 1.1, 2.2 + (i & 1) * 0.6); make(k, ax, floorY(ax, az), az, { cellD: 99, yaw: face + 2 }); });
+      sea.filter((k) => SCHOOL_FISH[k]).forEach((k, i) => { const [ax, az] = at(i ? (i & 1 ? 5 : -5) : 0, 7 + i * 1.5); if (crowdOf(k)) { const q = spawnSchool('show:' + k, { school: k, x: ax, z: az }); q.home.x = ax; q.home.z = az; } });
+      return true;
     },
     /** testing aid: one of a kind right here */
     spawnHere(kind, x, y, z, extra) { return make(kind, x, y, z, extra); },

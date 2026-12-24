@@ -18,6 +18,7 @@ ${instanced ? 'attribute vec4 aSwim; // its moment, bend, vigour, haste\nuniform
 #ifdef SWIM_RIG
 attribute vec4 _rig;
 #endif
+uniform float uSwK; uniform vec3 uHinge, uFore, uRear; uniform vec2 uPect; // what is this kind's own: waves down it; where the jaw and the limbs turn; its breast fins' way (kept out of the program, so one serves many kinds)
 void swRot(inout vec2 q, float a) { float s = sin(a), c = cos(a); q = vec2(q.x * c - q.y * s, q.x * s + q.y * c); }
 /* bends the plane of q (x along the body, y across it): k the whole body's curve, w a wave across it here, dw how steep */
 void swFlex(inout vec2 q, inout vec2 n, float k, float w, float dw) {
@@ -41,7 +42,7 @@ void swim(inout vec3 p, inout vec3 n) {
     float al = 0., ph = 0., kd = 0.;
   #endif
   #ifdef SWIM_JAW // (modelled open: shut unless it opens)
-  { float a = SWIM_JAW * (sJaw - 1.) * _rig.w; vec2 q = p.xy - vec2(SWIM_HINGE); swRot(q, a); p.xy = q + vec2(SWIM_HINGE); swRot(n.xy, a); }
+  { float a = uHinge.z * (sJaw - 1.) * _rig.w; vec2 q = p.xy - uHinge.xy; swRot(q, a); p.xy = q + uHinge.xy; swRot(n.xy, a); }
   #endif
   #ifdef SWIM_PUFF // (frightened: blown up like a ball)
   { float k = sGo * .34 * smoothstep(.5, .28, abs(p.x + .06)); p.yz *= 1. + k; p.x *= 1. - sGo * .05; }
@@ -51,15 +52,15 @@ void swim(inout vec3 p, inout vec3 n) {
     p += vec3(.035 * (c * (1. - sGo) * .8 + sGo), .024 * b * (1. - sGo), sg * (.034 * b * (1. - sGo) - .05 * sGo)) * k;
     p.z += al * al * (1. - side) * .03 * sin(w * 1.17 - p.x * 15.); }
   #endif
-  #ifdef SWIM_PECT // the breast fins of the big ones
-  { float k = step(.3, kd) * step(kd, .5) * al; p.y += k * al * SWIM_PECT * sin(w * SWIM_PECTW - al * 1.2) + k * SWIM_PECT * .9 * sg * sBend; p.x += k * SWIM_PECT * .7 * cos(w * SWIM_PECTW - al); n.z -= n.y * k * SWIM_PECT * 9. * sg * sin(w * SWIM_PECTW - al * 1.2) * .5; }
+  #ifdef SWIM_BREAST // the breast fins of the big ones
+  { float k = step(.3, kd) * step(kd, .5) * al; p.y += k * al * uPect.x * sin(w * uPect.y - al * 1.2) + k * uPect.x * .9 * sg * sBend; p.x += k * uPect.x * .7 * cos(w * uPect.y - al); n.z -= n.y * k * uPect.x * 9. * sg * sin(w * uPect.y - al * 1.2) * .5; }
   #endif
   #ifdef SWIM_ROD // the angler's rod nods
   { float k = al * step(.1, kd) * step(kd, .3); p.z += k * .07 * sin(w * .61); p.y += k * .05 * sin(w * .43 + 1.); }
   #endif
 
   #if SWIM_STYLE == 1
-    { vec2 v = swWave(t, w, SWIM_K) * sA; swFlex(p.xz, n.xz, sBend, v.x, v.y); }
+    { vec2 v = swWave(t, w, uSwK) * sA; swFlex(p.xz, n.xz, sBend, v.x, v.y); }
   #elif SWIM_STYLE == 2
     #ifdef SWIM_WHALE // (its long flippers wave slowly)
     { float o = max(abs(p.z) - .085, 0.) * smoothstep(.2, .05, p.x); p.y += o * .55 * sin(w * .5 - o * 9.); }
@@ -72,7 +73,7 @@ void swim(inout vec3 p, inout vec3 n) {
       p.y += tl * tl * .16 * sin(w * .6 - p.x * 6.); p.z += tl * tl * (sBend * .9 + .14 * sin(w * .37 - p.x * 5.)); }
   #elif SWIM_STYLE == 4 // a turtle: the fore flippers beat like wings, feathering; ashore they haul it along (haste 1)
     if (al > 0.) {
-      bool fore = kd < .5; vec3 pv = fore ? vec3(SWIM_FORE) : vec3(SWIM_REAR), q = vec3(p.x, p.y, p.z * sg) - pv, m = vec3(n.xy, n.z * sg); float q0 = w - al * .75, sn = sin(q0), cs = cos(q0), lift, sweep, twist;
+      bool fore = kd < .5; vec3 pv = fore ? uFore : uRear, q = vec3(p.x, p.y, p.z * sg) - pv, m = vec3(n.xy, n.z * sg); float q0 = w - al * .75, sn = sin(q0), cs = cos(q0), lift, sweep, twist;
       if (fore) { lift = mix((.04 + .6 * sn) * sA * (.5 + .5 * al), .24 * max(0., cs) - .06, sGo); sweep = mix(.16 - .32 * cs * sA, .5 * sn, sGo); twist = mix(.55 * cs * sA * al, 0., sGo); }
       else { float o = sin(w * .5 + sg * 1.5708); lift = .1 * o; sweep = mix(.16 * o + sBend * sg * .9, .4 * sin(w + sg * 1.5708), sGo); twist = 0.; }
       swRot(q.xy, twist); swRot(m.xy, twist); swRot(q.zy, lift); swRot(m.zy, lift); swRot(q.xz, sweep); swRot(m.xz, sweep);
@@ -96,7 +97,7 @@ void swim(inout vec3 p, inout vec3 n) {
   #elif SWIM_STYLE == 9 // the ocean sunfish: its two tall fins go over together, first to one side, then to the other
     { float f = max(abs(p.y) - .22, 0.), q = w - f * 3.; p.z += sin(q) * sA * f * 5.; p.x += cos(q) * sA * f * .8; n.y -= sign(p.y) * n.z * sA * 5. * sin(q); n.x += n.z * .35 * cos(q) * f * 4.; float b = smoothstep(.25, .5, p.x); p.z += b * .02 * sin(w - 1.); }
   #elif SWIM_STYLE == 10 // an octopus: it feels its way on coiling arms; frightened, it shoots off mantle first with them streaming behind (haste)
-    { vec2 r = vec2(SWIM_ROOT); float arm = step(.3, kd) * al, body = 1. - smoothstep(0., .12, arm); vec2 o = vec2(p.x - r.x, p.z); float d = length(o); vec2 dir = o / max(d, 1e-3);
+    { vec2 r = uFore.xy; float arm = step(.3, kd) * al, body = 1. - smoothstep(0., .12, arm); vec2 o = vec2(p.x - r.x, p.z); float d = length(o); vec2 dir = o / max(d, 1e-3);
       float q = w - arm * 5. + ph, e = arm * arm * (1. - sGo); p.y += e * .05 * max(sin(q), -.2) + arm * .012 * sGo; p.xz += (vec2(-dir.y, dir.x) * .085 * cos(q * .8 + ph) - dir * .05 * (1. + sin(q))) * e;
       float br = body * smoothstep(.06, .2, p.y); p.xz = (p.xz - vec2(.06, 0.) * br) * (1. + br * .07 * sin(w * .9)) + vec2(.06, 0.) * br;
       if (sGo > 0.) {
@@ -112,32 +113,31 @@ void swim(inout vec3 p, inout vec3 n) {
   n = normalize(n);
 }`;
 
-/** base: the skin's material; style: how it swims; u: its uniforms (swimU()); look: { shine (a wet gloss; its strength), rim, min, lift,
+/** base: the skin's material; style: how it swims; u: its uniforms (swimU()); look: { shine (a wet gloss; its strength), lift,
  *  k: how many waves down it, fins: a fish's, rig: the geometry has _rig, jaw, hinge, pect: [how far, how often], rod, puff, whale, front, rear, root; turned: its nose is at +Z } */
 export function swimMaterial(base, style, u, instanced = false, look = {}) {
   let m;
   if (look.shine) { const s = look.shine === true ? 55 : look.shine; m = new THREE.MeshPhongMaterial({ map: base.map, color: base.color, side: base.side, shininess: s, specular: new THREE.Color(look.gloss ?? 0x3a4a50) }); m.name = base.name; } else m = base.clone();
   if (look.lift) m.color.multiplyScalar(look.lift);
-  const f = (v) => { const s = String(+v); return /[.e]/.test(s) ? s : s + '.'; }, D = { ...(m.defines || {}), SWIM_STYLE: STYLE[style] || 0, SWIM_K: f(look.k || 5.2) };
+  const D = { ...(m.defines || {}), SWIM_STYLE: STYLE[style] || 0 }, V = (a = [], z = 0) => new THREE.Vector3(a[0] || 0, a[1] || 0, a[2] ?? z), own = { uSwK: { value: look.k || 5.2 }, uHinge: { value: V(look.hinge, look.jaw || 0) }, uFore: { value: V(look.front || look.root) }, uRear: { value: V(look.rear) }, uPect: { value: new THREE.Vector2(...(look.pect || [0, 1])) } };
   if (look.rig) D.SWIM_RIG = 1;
-  if (look.rig && look.jaw) { D.SWIM_JAW = f(look.jaw); D.SWIM_HINGE = look.hinge.map(f).join(','); }
+  if (look.rig && look.jaw) D.SWIM_JAW = 1;
   if (look.rig && look.fins) D.SWIM_FINS = 1;
-  if (look.rig && look.pect) { D.SWIM_PECT = f(look.pect[0]); D.SWIM_PECTW = f(look.pect[1]); }
+  if (look.rig && look.pect) D.SWIM_BREAST = 1;
   if (look.rig && look.rod) D.SWIM_ROD = 1;
   if (look.puff) D.SWIM_PUFF = 1; if (look.whale) D.SWIM_WHALE = 1;
-  for (const [k, n] of [['front', 'SWIM_FORE'], ['rear', 'SWIM_REAR'], ['root', 'SWIM_ROOT']]) if (look[k]) D[n] = look[k].map(f).join(',');
   m.defines = D;
   const extra = (sh) => {
-    Object.assign(sh.uniforms, u);
+    Object.assign(sh.uniforms, u, own);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + HEAD(instanced))
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + (look.turned ? 'vec3 swP = vec3(-position.z, position.y, position.x), swN = vec3(-objectNormal.z, objectNormal.y, objectNormal.x); swim(swP, swN); swP = vec3(swP.z, swP.y, -swP.x); objectNormal = vec3(swN.z, swN.y, -swN.x);' : 'vec3 swP = position; swim(swP, objectNormal);'))
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = swP;');
   };
   extra.key = 'swim' + (instanced ? 'i' : '') + (look.turned ? 't' : '');
-  return causticize(m, extra, { rim: look.rim ?? 0.55, min: look.min ?? 0.22 });
+  return causticize(m, extra, { rim: 0.6, min: 0.27 });
 }
-export const swimU = (amp = 0.05, t = Math.random() * 10) => ({ uSwimT: { value: t }, uSwimA: { value: amp }, uBody: { value: new THREE.Vector4() } });
+export const swimU = (amp = 0.05, t = Math.random() * 10) => ({ uSwimT: { value: t }, uSwimA: { value: amp }, uBody: { value: new THREE.Vector4(0, 0, 0, 0) } });
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), turned = (d) => Math.atan2(Math.sin(d), Math.cos(d));
 /** what a kind can do. stride: body lengths a beat; beat: [slowest, fastest] a second; bend: the most it curves (rad, nose to tail); lean: into a turn (rad);
@@ -165,4 +165,9 @@ export function poise(a, dt, want = {}) {
   const lazy = W.glide ? W.glide * clamp(Math.sin(q.t * 0.62 + Math.sin(q.t * 0.23) * 1.7) * 2.2 - 0.4, 0, 1) * clamp(1 - q.push * 3 - Math.max(0, a.pitch) * 1.2, 0, 1) * (want.go ? 0 : 1) : 0; q.coast += (lazy - q.coast) * Math.min(1, dt * 2);
   a.u.uSwimT.value += dt * clamp(v / (L * W.stride), W.beat[0], W.beat[1]) * (1 + 0.35 * Math.max(0, q.push)) * (1 - q.coast * 0.9);
   a.u.uSwimA.value = (sp.amp ?? 0.05) * (0.62 + 0.3 * Math.min(1, v / Math.max(0.1, (sp.speed || 1) * 1.6)) + 0.4 * Math.max(0, q.push)) * (1 - q.coast * 1.6);
+}
+/** how far its back is lifted at x (body lengths from its middle, tailward) by the beat going down it, in body lengths: for whoever sits there (swim(), style 2) */
+export function backLift(a, x) {
+  if (!a.u || !a.u.uBody) return 0;
+  const t = x + 0.5, A = a.u.uSwimA.value, B = a.u.uBody.value; return (0.2 - 0.82 * t + 1.62 * t * t) * Math.sin(a.u.uSwimT.value * 6.2831853 - 4.4 * t) * A + B.y * x * x * 0.5;
 }

@@ -25,7 +25,7 @@
     "test:guest": "node tools/guest-save-test.mjs",
     "test:ocean": "node tools/ocean-test.mjs",
     "test:dive": "node tools/dive-test.mjs",
-    "test:sea-life": "node tools/sea-life-test.mjs && node tools/shark-hunt-test.mjs && node tools/sea-fish-test.mjs && node tools/dolphin-ride-test.mjs && node tools/pose-back-test.mjs",
+    "test:sea-life": "node tools/sea-life-test.mjs && node tools/shark-hunt-test.mjs && node tools/sea-fish-test.mjs && node tools/sea-look-test.mjs && node tools/dolphin-ride-test.mjs && node tools/pose-back-test.mjs",
     "test:seabed": "node tools/seabed-test.mjs",
     "test:reef-rock": "node tools/reef-rock-test.mjs",
     "test:sand": "node tools/sand-test.mjs",

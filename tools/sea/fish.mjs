@@ -375,7 +375,7 @@ export function fishGeometry(kind, level = 0) {
       for (let r = 0; r < N; r++) for (let i = 0; i < C; i++) { const a = g[r][i], b = g[r][i + 1], c = g[r + 1][i], d = g[r + 1][i + 1]; if (s * face > 0) idx.push(a, c, b, b, c, d); else idx.push(a, b, c, b, d, c); }
     }
   });
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const nor = g.attributes.normal.array; fixed.forEach((n, i) => { if (n) nor.set(n, i * 3); });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const nor = g.attributes.normal.array; for (let i = 0; i < nor.length; i += 3) if (Math.hypot(nor[i], nor[i + 1], nor[i + 2]) < 0.5) nor.set([0, 0, pos[i + 2] < 0 ? -1 : 1], i); fixed.forEach((n, i) => { if (n) nor.set(n, i * 3); });
   return { pos, nor, uv, rig, idx };
 }
 
