@@ -340,7 +340,7 @@ const C = {
   leafFloor: [0.62, 0.26, 0.1], path: [0.5, 0.39, 0.27], // a walk's packed-earth path
   salt: [0.93, 0.93, 0.91], // the salt flat
   bed: [0.7, 0.62, 0.52], // a sky lens' dry lake bed: pale cracked clay
-  swamp: [0.25, 0.29, 0.15], mud: [0.27, 0.22, 0.14], // a swamp's dark moss, and the mud round its pools
+  swamp: [0.25, 0.29, 0.15], mud: [0.27, 0.22, 0.14], peat: [0.2, 0.17, 0.11], sphagnum: [0.45, 0.5, 0.2], ironSeep: [0.5, 0.28, 0.12], // a swamp's dark moss, and the mud round its pools
   // the blossom hills: fresh spring grass, the colours of the wildflower drifts, petals, pale warm stone up high
   spring: [0.6, 0.74, 0.36], spring2: [0.7, 0.8, 0.42], petal: [0.95, 0.8, 0.86], stone: [0.68, 0.64, 0.58],
   fPink: [0.88, 0.56, 0.7], fWhite: [0.92, 0.92, 0.86], fBlue: [0.52, 0.52, 0.86], fRed: [0.9, 0.5, 0.32], bank: [0.3, 0.38, 0.17], oMud: [0.4, 0.33, 0.21], oBank: [0.35, 0.5, 0.19], sward: [0.36, 0.52, 0.16],
@@ -369,6 +369,12 @@ export function groundColor(s, x, z, o) {
   // snow is never one white: wind lays it in long drifts, their hollows taking the sky's blue, their crests a warmer white (colour only)
   const sdr = sstep(0.3, 0.75, vnoise(x * 0.045 + 7, z * 0.012 - 3) * 0.5 + 0.5 + vnoise(x * 0.11, z * 0.11 + 5) * 0.1), swm = sstep(0.55, 0.85, vnoise(x * 0.02 - 13, z * 0.02 + 2) * 0.5 + 0.5);
   const sfull = sstep(0.75, 1, Math.max(peakSnow(s, d), snowy));
+  let bogA = 0, bogB = 0, bogC = 0;
+  if (s.marsh) {
+    bogA = sstep(0.4, 0.7, vnoise(x * 0.03 + 41, z * 0.03 - 17) * 0.5 + 0.5); // (peat in broad patches)
+    bogB = sstep(0.6, 0.8, vnoise(x * 0.08 - 9, z * 0.08 + 33) * 0.5 + 0.5 + vnoise(x * 0.2, z * 0.2) * 0.06); // (moss cushions a few metres across)
+    bogC = sstep(0.62, 0.8, vnoise(x * 0.05 + 3, z * 0.05 + 71) * 0.5 + 0.5); // (iron seeps here and there)
+  }
   const mtn = sstep(30, 40, sh) * (1 - d) * (1 - (s.bloom || 0));
   let mt1 = 0, mt2 = 0, mt3 = 0;
   if (mtn > 0.01) {
@@ -419,7 +425,12 @@ export function groundColor(s, x, z, o) {
       g = mix(g, mix(g, bank, 1 - sstep(1.4, 3, sh)), rb); // (only the low ground that would have been beach)
     }
     g = mix(C.beach[k], g, sstep(1.4, 3, sh) + (1 - sstep(1.4, 3, sh)) * rb); // (the sea's beaches as they were)
-    if (s.marsh) g = mix(g, mix(C.mud[k], C.swamp[k], sstep(0.05, 0.5, s.h)), Math.max(s.swamp, s.marsh * (1 - sstep(2.2, 3.2, sh)))); // a swamp: moss, mud at the water (no sand)
+    if (s.marsh) { // a swamp: moss, mud at the water (no sand); the moss in its own patches as a real bog's is (colour only):
+      // dark peat, bright cushions of sphagnum, and rust-orange iron seeps where the water stands at the mud's edge
+      let moss = mix(mix(C.swamp[k], C.peat[k], bogA * 0.7), C.sphagnum[k], bogB * 0.55);
+      const mud = mix(C.mud[k], C.ironSeep[k], bogC * (1 - sstep(0.1, 0.45, s.h)) * 0.6);
+      g = mix(g, mix(mud, moss, sstep(0.05, 0.5, s.h)), Math.max(s.swamp, s.marsh * (1 - sstep(2.2, 3.2, sh))));
+    }
     if (fd) {
       let sp = mix(C.spring[k], C.spring2[k], sv);
       sp = mix(sp, C.sward[k], sw); // (under the long grass, its own deeper green: the tufts read as one mass)
