@@ -258,6 +258,8 @@ onRestart(() => { renderer.forceContextLoss(); canvas.width = canvas.height = 1;
 { const lost = lostCrossing(); if (lost) showError('the page was lost while crossing: ' + lost); } // (a phone out of memory says nothing itself)
 renderer.debug.onShaderError = (gl, prog, vs, fs) => showError('shader: ' + [gl.getProgramInfoLog(prog), gl.getShaderInfoLog(vs), gl.getShaderInfoLog(fs)].filter(Boolean).join(' | '));
 const NET_LOCAL = DEBUG.get('net') === 'local';
+let SEE = DEBUG.get('see'); // testing aid: ?see=deer,wolf,bear,boar,rabbit sets those animals before you (animals.js parade); &do=run|bite|fall
+let SEE_SEA = SEE, seaT = 0; // …and in the sea ?see=shark,turtle,sardine: under with you, and those before you (seaLife.js parade)
 const DEBUG_RUN = Math.max(1, Math.min(20, parseFloat(DEBUG.get('run')) || 1)); // testing aid: ?run=N runs N× as fast (1..20)
 syncClock();
 const weather = createWeather(scene, { force: DEBUG.get('w') });
@@ -3034,8 +3036,9 @@ function stepInner(now) {
   { const l = Math.hypot(lookV.x, lookV.z) || 1; animalView.x = lookV.x / l; animalView.z = lookV.z / l; }
   { const wctx = {
     running: inp.run && inp.mag > 0.5, riding: vehicles.riding || raft.aboard || glider.active || dolphins.riding, swimming: P.swim, down: hunting.down || tour.active,
-    onBite: hunting.bite, onNotice: hunting.notice, view: animalView, fogFar: scene.fog ? scene.fog.far : 0, lamp: lamp.k > 0.2,
+    onBite: hunting.bite, onNotice: hunting.notice, view: animalView, fogFar: scene.fog ? scene.fog.far : 0, lamp: lamp.k > 0.2, camera,
   };
+    if (SEE && animals.ready && !tour.active) { animals.parade(SEE.split(','), P.x, P.z, Math.atan2(animalView.x, animalView.z), DEBUG.get('do') || 'calm'); SEE = null; }
     animals.update(dt, now, P.x, P.z, wctx); swampLife.update(dt, now, P.x, P.z, wctx); }
   hunting.update(dt);
   radio.update();
@@ -3128,9 +3131,14 @@ function stepInner(now) {
       inSeaZone: seaZn && seaZn.kind === 'sea' && progress.state.lvl >= 6 ? seaZn : null, harpoon: hunting.has() && progress.state.lvl >= 6,
       down: hunting.down || tour.active, onBite: hunting.bite, onNotice: hunting.notice, night: env.light.night, markK: hunting.seaGun ? 1 / HARPOON.zoom : 1,
       onSting: () => { progress.toast('Diving', tt('A jellyfish stung you'), tt('Keep clear of their trailing threads')); buzz('light'); if (seaZn && seaZn.kind === 'sea') hunting.bite(4, null); },
-    }, seaOn); }
+    }, seaOn);
+    seaLife.warm((g) => compileFor(renderer, g, camera, scene, post.target).catch(() => {}));
+    if (SEE_SEA && seaOn && P.swim && !tour.active) { // (testing aid)
+      seaT += dt; if (seaT > 1 && !P.dive && dive.canDive()) dive.start(); camera.getWorldDirection(focusV);
+      if (seaT > (P.dive ? 2.6 : 5) && seaLife.parade(SEE_SEA.split(','), P.x, P.y, P.z, Math.atan2(focusV.x, focusV.z))) SEE_SEA = null;
+    } }
   ambience.update(dt, now, camera, P.x, standY, P.z, bio, env.light, sky, env.sun);
-  fish.update(dt, P);
+  fish.update(dt, P, camera);
   fires.setNight(env.light.night);
   const lampGlow = lamp.k > 0 ? Object.assign(lampLight, { x: P.x, y: P.y + 0.9, z: P.z, strength: 4.5 * lamp.k * env.light.night + 1.5 * lamp.k }) : null;
   const spot = vehicles.lampSpot; // headlamps at night: the grass ahead lights up too

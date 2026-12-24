@@ -4,6 +4,7 @@
 // edge of a ground turns back anyone below Lv.6, and going down costs part of the bag.
 //
 //   node tools/hunting-test.mjs
+import { readFileSync } from 'fs';
 import * as THREE from 'three';
 import { zoneOf, zoneAt, zonesNear, HUNT_LVL, ZONE_GRID } from '../src/zones.js';
 import { meetingCamps, campsNear } from '../src/hubs.js';
@@ -33,21 +34,13 @@ ok('170–300 m across (radius)', found.every((z) => z.r >= 170 && z.r <= 300));
 ok('hunting opens at Lv.6', HUNT_LVL === 6);
 
 /* ---------- 2. the animals ---------- */
-// stand-in skeletons (the real ones come from animals.glb): the bones the game moves and aims at
-function proto(kind) {
-  const root = new THREE.Group(); root.name = kind;
-  const B = (n, x, y, z, parent) => { const b = new THREE.Bone(); b.name = kind + '_' + n; b.position.set(x, y, z); (parent || root).add(b); return b; };
-  const s = kind === 'rabbit' ? 0.15 : kind === 'bear' ? 1.1 : 1;
-  const hips = B('hips', 0, 1 * s, -0.4 * s), spine = B('spine', 0, 0, 0.4 * s, hips), chest = B('chest', 0, 0, 0.35 * s, spine);
-  const neck = B('neck', 0, 0.1 * s, 0.15 * s, chest); B('head', 0, 0.3 * s, 0.15 * s, neck); B('tail', 0, 0, -0.1 * s, hips);
-  for (const side of ['_L', '_R']) {
-    const t = B('thigh' + side, 0.1 * s, 0, 0, hips); const sh = B('shin' + side, 0, -0.3 * s, 0, t); const f = B('foot' + side, 0, -0.3 * s, 0, sh); B('toe' + side, 0, -0.3 * s, 0, f);
-    const a = B('arm' + side, 0.1 * s, 0, 0, chest); const fo = B('fore' + side, 0, -0.3 * s, 0, a); const h = B('hand' + side, 0, -0.3 * s, 0, fo); B('fing' + side, 0, -0.3 * s, 0, h);
-  }
-  return root;
-}
+// the animals themselves, from the file the game loads
+globalThis.self ??= globalThis;
+const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
+const file = readFileSync(new URL('../public/assets/models/animals.glb', import.meta.url));
+const gltf = await new Promise((res, rej) => new GLTFLoader().parse(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), '', res, rej));
 const scene = new THREE.Scene();
-const animals = createAnimals(scene, { protos: Object.fromEntries(Object.keys(SPECIES).map((k) => [k, proto(k)])) });
+const animals = createAnimals(scene, { protos: Object.fromEntries(Object.keys(SPECIES).map((k) => [k, gltf.scene.getObjectByName(k)])) });
 const G = found.find((z) => { // a hunting ground with open dry ground in its middle
   for (let d = -40; d <= 40; d += 10) if (sample(z.x + d, z.z).h < 1 || sample(z.x, z.z + d).h < 1) return false;
   return true;
@@ -91,7 +84,7 @@ const clearAll = () => { for (const a of [...animals.list]) { a.dead = true; a.b
   d.state = 'graze'; d.t = 99; d.speed = 0;
   animals.update(0.016, 0, P.x + 400, P.z, {}); // you far off: it stays put
   d.x = P.x; d.z = P.z + 30; d.holder.position.set(d.x, d.y, d.z);
-  const c = new THREE.Vector3(); d.bones.chest.getWorldPosition(c);
+  const c = animals.spheres(d)[0].c; // (its chest)
   const eye = new THREE.Vector3(P.x, d.y + 1.0, P.z), dir = c.clone().sub(eye).normalize();
   const hit = animals.hitTest(eye, dir, 400);
   ok('a shot at its chest finds the deer', hit && hit.a === d && !hit.head, hit ? `${hit.dist.toFixed(1)} m` : 'missed');

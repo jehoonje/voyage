@@ -1,8 +1,8 @@
-// Wild animals, all of them in the hunting grounds (zones.js) and never outside one: deer, rabbits and boar grazing,
-// wolves in packs and bears — who come for you. Each keeps to its own ground: at the edge it turns along it. The bodies are sculpted and skinned in Blender (tools/animals.blend.py →
-// assets/models/animals.glb); everything they do is moved here, bone by bone, so a gait always matches the speed
-// over the ground: a walk in lateral sequence, a gallop, a rabbit's hop, the head down to graze or up and listening,
-// a lunge to bite, and the fall when one is shot.
+// Wild animals, all of them in the hunting grounds (zones.js) and never outside one: deer, hares and boar grazing,
+// wolves in packs and bears — who come for you. Each keeps to its own ground: at the edge it turns along it. The bodies
+// are sculpted by tools/animals (→ assets/models/animals.glb: three levels of detail each), their hair is grown on them
+// by animalCoat.js, and how they move — feet that stay where they are put, gaits that go by the speed, the bite, the
+// fall — is animalRig.js. What they decide to do is here.
 //
 // Where they are comes from the land (the same for everyone): on a 90 m grid round the player, a cell inside a
 // hunting ground may hold a herd or a pack, by its ground. Herds come in out of sight as you
@@ -11,109 +11,64 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { compileFor } from './warm.js';
-import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { COATS, coatGeometry, coatMaterial, ownStretch, stretchFor } from './animalCoat.js';
+import { createRig } from './animalRig.js';
 import { sample, biome } from './world.js';
 import { hash2 } from './noise.js';
 import { zoneAt } from './zones.js';
 
-/* what each animal is like. hit: [bone, radius, drop] spheres for a shot (the head is the clean one) */
+/* what each animal is like. hit: [bone, radius, where on the standing animal (y, z)] spheres for a shot (the head is the clean one) */
 export const SPECIES = {
-  deer: { name: 'Red deer', prey: true, hp: 1, walk: 1.3, run: 10.5, stride: 1.45, runStride: 3.4, flee: 26, herd: [2, 4], wide: 0.2,
-    neckGraze: 1.05, hit: [['chest', 0.27, 0.05], ['spine', 0.25, 0.05], ['hips', 0.22, 0.06], ['head', 0.13, 0, 0.18]],
+  deer: { name: 'Red deer', prey: true, hp: 1, walk: 1.3, run: 10.5, flee: 26, herd: [2, 4], wide: 0.2,
+    hit: [['chest', 0.27, 0.98, 0.25], ['spine', 0.25, 0.99, -0.1], ['hips', 0.22, 0.98, -0.42], ['head', 0.13, 1.53, 0.8]],
     loot: { meat: 3, hide: 1, antler: 1 }, xp: 45 },
-  rabbit: { name: 'Hare', prey: true, hp: 1, walk: 0.7, run: 8, stride: 0.5, runStride: 1.1, flee: 11, herd: [1, 3], wide: 0.07, hop: true,
-    neckGraze: 0.55, hit: [['spine', 0.1, 0], ['chest', 0.08, 0], ['head', 0.06, 0, 0.05]], loot: { meat: 1 }, xp: 15 },
-  boar: { name: 'Wild boar', prey: true, hp: 2, walk: 1.0, run: 7.5, stride: 1.0, runStride: 2.2, flee: 18, herd: [2, 3], wide: 0.2,
-    neckGraze: 0.7, hit: [['chest', 0.3, 0.06], ['spine', 0.27, 0.06], ['hips', 0.22, 0.04], ['head', 0.16, 0, 0.22]],
+  rabbit: { name: 'Hare', prey: true, hp: 1, walk: 0.7, run: 8, flee: 11, herd: [1, 3], wide: 0.07,
+    hit: [['spine', 0.1, 0.15, -0.04], ['chest', 0.08, 0.15, 0.06], ['head', 0.06, 0.235, 0.17]], loot: { meat: 1 }, xp: 15 },
+  boar: { name: 'Wild boar', prey: true, hp: 2, walk: 1.0, run: 7.5, flee: 18, herd: [2, 3], wide: 0.2,
+    hit: [['chest', 0.3, 0.58, 0.2], ['spine', 0.27, 0.56, -0.08], ['hips', 0.22, 0.57, -0.36], ['head', 0.16, 0.54, 0.7]],
     loot: { meat: 3, hide: 1 }, xp: 55 },
-  wolf: { name: 'Grey wolf', predator: true, hp: 1, walk: 1.5, run: 11, stride: 1.3, runStride: 3.0, sight: 28, bite: 10, reach: 1.8, cool: 1.7,
-    herd: [2, 3], stalk: 5.5, wide: 0.14, neckGraze: 0.7, hit: [['chest', 0.2, 0.04], ['spine', 0.16, 0.02], ['hips', 0.16, 0.02], ['head', 0.11, 0, 0.16]],
+  wolf: { name: 'Grey wolf', predator: true, hp: 1, walk: 1.5, run: 11, sight: 28, bite: 10, reach: 1.8, cool: 1.7,
+    herd: [2, 3], stalk: 5.5, wide: 0.14, hit: [['chest', 0.2, 0.68, 0.19], ['spine', 0.16, 0.69, -0.06], ['hips', 0.16, 0.69, -0.28], ['head', 0.11, 0.92, 0.62]],
     loot: { meat: 1, hide: 1 }, xp: 70 },
-  bear: { name: 'Brown bear', predator: true, hp: 3, walk: 1.1, run: 8.5, stride: 1.5, runStride: 2.9, sight: 28, bite: 34, reach: 2.4, cool: 1.8, stalk: 3,
-    herd: [1, 1], wide: 0.34, neckGraze: 0.6, hit: [['chest', 0.42, 0.08], ['spine', 0.42, 0.08], ['hips', 0.38, 0.06], ['head', 0.2, 0, 0.2]],
+  bear: { name: 'Brown bear', predator: true, hp: 3, walk: 1.1, run: 8.5, sight: 28, bite: 34, reach: 2.4, cool: 1.8, stalk: 3,
+    herd: [1, 1], wide: 0.34, hit: [['chest', 0.42, 0.84, 0.3], ['spine', 0.42, 0.8, -0.08], ['hips', 0.38, 0.8, -0.46], ['head', 0.2, 0.86, 0.92]],
     loot: { meat: 4, hide: 1 }, xp: 140 },
 };
 const KINDS = Object.keys(SPECIES);
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const SPAWN = 90, NEAR = 230, FAR = 320, MAX = touch ? 14 : 20, GONE_MS = 10 * 60 * 1000;
 const SHADOW_M = touch ? 45 : 70; // only animals this close cast shadows (each one is drawn again into the shadow maps)
-const POOL = 6; // bodies of each kind kept for reuse
+const POOL = 24; // bodies of each kind kept for reuse (all of them: their corners are shared, only the bones are their own)
 const SIZE = 1.15; // every animal a little bigger than life: easier to see (and to hit) out in the grass
 const LAMP_FEAR = 40; // m: a lit lantern sends wolves off this far (they won't come in while it burns)
 const EDGE = 4; // m inside a hunting ground's edge: as far out as an animal goes
 
-const tq = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const ease = (t) => t * t * (3 - 2 * t);
 const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 
-/* fur: fine streaks running along the body (the UV map's v runs nose to tail), as a normal map */
-function furNormal() {
-  if (typeof document === 'undefined') return null;
-  const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N;
-  const c = cv.getContext('2d');
-  c.fillStyle = '#808080'; c.fillRect(0, 0, N, N);
-  for (let i = 0; i < 2600; i++) {
-    const x = Math.random() * N, y = Math.random() * N, l = 6 + Math.random() * 16, g = 90 + Math.random() * 90;
-    c.strokeStyle = `rgb(${g},${g},${g})`; c.lineWidth = 0.6 + Math.random() * 0.9;
-    c.beginPath(); c.moveTo(x, y); c.lineTo(x + (Math.random() - 0.5) * 2, y + l); c.stroke();
-  }
-  const h = c.getImageData(0, 0, N, N).data, out = c.createImageData(N, N);
-  const at = (x, y) => h[(((y + N) % N) * N + ((x + N) % N)) * 4] / 255;
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const dx = (at(x + 1, y) - at(x - 1, y)) * 2.2, dy = (at(x, y + 1) - at(x, y - 1)) * 2.2;
-    const l = Math.hypot(dx, dy, 1), i = (y * N + x) * 4;
-    out.data[i] = (-dx / l * 0.5 + 0.5) * 255; out.data[i + 1] = (-dy / l * 0.5 + 0.5) * 255; out.data[i + 2] = (1 / l * 0.5 + 0.5) * 255; out.data[i + 3] = 255;
-  }
-  c.putImageData(out, 0, 0);
-  const t = new THREE.CanvasTexture(cv);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); t.anisotropy = 4;
-  return t;
-}
-
-/** protos: testing aid — ready-made armatures by kind instead of loading the file */
+/** protos: testing aid — the file's animals by name, ready loaded */
 export function createAnimals(scene, { protos = null } = {}) {
-  const proto = {}; // kind → the loaded armature, ready to clone
+  const proto = {}; // kind → { geo (every level, animalCoat.js), names, parents, places (its bones), inverses }
+  const coming = [];  // loaded, their coats still to be grown: one kind a frame
+  let coat = null;
+  const SPHERE = { deer: [1.15, 1.75], wolf: [0.62, 1.15], bear: [0.85, 1.75], boar: [0.55, 1.1], rabbit: [0.2, 0.5] }; // [height of its middle, reach round it]: for leaving it out when out of view
+
+  /** a kind from the file: its bones, and one geometry of all its levels */
+  function prepare(kind, root) {
+    const levels = [0, 1, 2].map((l) => { let g = null; root.traverse((m) => { if (m.isMesh && m.name === `${kind}_lod${l}`) g = m; }); return g; });
+    const sk = levels[0].skeleton, names = sk.bones.map((b) => b.name.slice(kind.length + 1));
+    const geo = coatGeometry(levels.map((m) => m.geometry), COATS[kind]);
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, SPHERE[kind][0], 0), SPHERE[kind][1]);
+    coat = coat || coatMaterial();
+    proto[kind] = { geo, names, parents: sk.bones.map((b) => sk.bones.indexOf(b.parent)), places: sk.bones.map((b) => b.position.clone()), inverses: sk.boneInverses };
+    // (each hit sphere: from its bone to where it sits on the standing animal)
+    const at = (n) => { let y = 0, z = 0; for (let i = names.indexOf(n); i >= 0; i = proto[kind].parents[i]) { y += proto[kind].places[i].y; z += proto[kind].places[i].z; } return [y, z]; };
+    proto[kind].hit = SPECIES[kind].hit.map(([bone, r, y, z]) => { const [by, bz] = at(bone); return { bone, r, y: y - by, z: z - bz }; });
+  }
   let ready = false;
-  const fur = furNormal();
-  const coat = new THREE.MeshPhysicalMaterial({
-    vertexColors: true, roughness: 0.92, metalness: 0, sheen: 0.55, sheenRoughness: 0.55, sheenColor: new THREE.Color(0xd8c8b0),
-    normalMap: fur, normalScale: new THREE.Vector2(0.55, 0.55),
-  });
-  const eye = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.03 });
-  // a little light of their own and a soft rim where the fur turns away from you (the land's plants are lit the
-  // same way, so an animal doesn't stand out as a dark cut-out against a sunny meadow)
-  coat.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      float rimK = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.5);
-      totalEmissiveRadiance += diffuseColor.rgb * (0.2 + 0.45 * rimK);`);
-  };
-
-  // wolves and bears: the same fur with a stronger rim of light, so a grey wolf doesn't melt into a dark wood
-  const bold = coat.clone();
-  bold.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      float rimK = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.0);
-      totalEmissiveRadiance += diffuseColor.rgb * (0.34 + 0.7 * rimK) + vec3(0.16, 0.15, 0.14) * rimK;`);
-  };
-  bold.customProgramCacheKey = () => 'animal-bold';
-
-  if (protos) { Object.assign(proto, protos); ready = true; }
-  else new GLTFLoader().load('assets/models/animals.glb', (gltf) => {
-    for (const kind of KINDS) {
-      const o = gltf.scene.getObjectByName(kind);
-      if (!o) continue;
-      o.position.set(0, 0, 0);
-      o.traverse((m) => {
-        if (!m.isMesh) return;
-        m.material = m.material && m.material.name === 'eye' ? eye : SPECIES[kind].predator ? bold : coat;
-        m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
-      });
-      proto[kind] = o;
-    }
-    ready = true;
-  });
+  if (protos) { for (const k in protos) prepare(k, protos[k]); ready = true; }
+  else new GLTFLoader().load('assets/models/animals.glb', (gltf) => { for (const kind of KINDS) { const o = gltf.scene.getObjectByName(kind); if (o) coming.push([kind, o]); } });
 
   const animals = [];
   const groups = new Map(); // cell key → { members, pending }
@@ -127,17 +82,18 @@ export function createAnimals(scene, { protos = null } = {}) {
   function body(kind) {
     const kept = pool[kind] && pool[kind].pop();
     if (kept) return kept;
-    const root = cloneSkinned(proto[kind]);
-    const holder = new THREE.Group(); holder.add(root);
-    holder.rotation.order = 'YXZ';
-    const bones = {}, rest = {}, meshes = [];
-    root.traverse((m) => { if (m.isSkinnedMesh) meshes.push(m); });
-    root.traverse((b) => {
-      if (!b.isBone) return;
-      const n = b.name.startsWith(kind + '_') ? b.name.slice(kind.length + 1) : b.name;
-      bones[n] = b; rest[n] = b.quaternion.clone();
-    });
-    return { kind, holder, root, bones, rest, meshes };
+    const p = proto[kind], bones = {}, list = p.names.map((n, i) => { const b = new THREE.Bone(); b.name = n; b.position.copy(p.places[i]); return (bones[n] = b); });
+    list.forEach((b, i) => { if (p.parents[i] >= 0) list[p.parents[i]].add(b); });
+    // (the bones live in the animal's own space, out of the scene: the rig works out where each one is itself)
+    const mesh = new THREE.SkinnedMesh(ownStretch(p.geo), coat); mesh.name = kind;
+    mesh.bindMode = THREE.DetachedBindMode; mesh.bind(new THREE.Skeleton(list, p.inverses), new THREE.Matrix4());
+    mesh.boundingSphere = p.geo.boundingSphere; mesh.castShadow = true; mesh.receiveShadow = true;
+    // its shadow is cast by a plainer body (in a shadow map's texels the two are the same shape)
+    let from = 0, count = 0; const g = mesh.geometry, R = g.drawRange;
+    mesh.onBeforeShadow = () => { from = R.start; count = R.count; const l = g.userData.levels[mesh.userData.level ? 1 : 0]; R.start = l[0]; R.count = l[1]; };
+    mesh.onAfterShadow = () => { R.start = from; R.count = count; };
+    const holder = new THREE.Group(); holder.add(mesh); holder.rotation.order = 'YXZ';
+    return { kind, holder, mesh, bones, rig: createRig(kind, bones) };
   }
   /* an animal in the tall grass is hard to see: a small marker rides over each one near you (over the grass and
      the leaves) — red over a wolf or a bear, throbbing while it comes for you; white over the deer, boar and hares */
@@ -160,18 +116,17 @@ export function createAnimals(scene, { protos = null } = {}) {
   }
   function make(kind, x, z, hdg, groupKey, zone) {
     const sp = SPECIES[kind];
-    const { holder, root, bones, rest, meshes, mark } = body(kind);
-    for (const n in bones) bones[n].quaternion.copy(rest[n]);
-    for (const m of meshes) m.castShadow = true;
+    const { holder, mesh, bones, rig, mark } = body(kind);
+    rig.reset(); mesh.castShadow = true;
     const scale = SIZE * (kind === 'deer' ? 0.92 + hash2(x | 0, z | 0) * 0.16 : kind === 'bear' ? 0.9 + hash2(x | 0, z | 0) * 0.2 : 0.95 + hash2(x | 0, z | 0) * 0.1);
     holder.scale.setScalar(scale);
     holder.position.set(x, sample(x, z).h, z); holder.rotation.set(0, hdg, 0);
     scene.add(holder);
     const a = {
-      kind, sp, holder, root, bones, rest, scale, x, z, y: sample(x, z).h, hdg, want: hdg, speed: 0, target: null,
+      kind, sp, holder, mesh, bones, rig, scale, x, z, y: sample(x, z).h, hdg, want: hdg, turn: 0, speed: 0, target: null,
       state: sp.predator ? 'roam' : 'graze', t: Math.random() * 4, phase: Math.random() * 6, hp: sp.hp, group: groupKey, zone,
-      home: { x, z }, bite: 0, biteT: 0, dead: false, deadT: 0, side: Math.random() < 0.5 ? -1 : 1, butchered: false, fade: 1, look: 0, head: 0,
-      seed: Math.random() * 100, meshes, shadow: true, mark: mark || null,
+      home: { x, z }, bite: 0, biteT: 0, dead: false, deadT: 0, side: Math.random() < 0.5 ? -1 : 1, butchered: false, fade: 1,
+      seed: Math.random() * 100, mark: mark || null, flinch: 0, wait: 0, antler: 0.62 + Math.random() * 0.46, keep: keepIn,
     };
     const m = markOf(a); if (m) { m.visible = false; scene.add(m); }
     animals.push(a);
@@ -181,8 +136,7 @@ export function createAnimals(scene, { protos = null } = {}) {
     scene.remove(a.holder);
     if (a.mark) scene.remove(a.mark);
     const kept = pool[a.kind] || (pool[a.kind] = []);
-    if (kept.length < POOL) kept.push({ kind: a.kind, holder: a.holder, root: a.root, bones: a.bones, rest: a.rest, meshes: a.meshes, mark: a.mark });
-    else a.holder.traverse((m) => { if (m.isSkinnedMesh) m.skeleton.dispose(); });
+    if (kept.length < POOL) kept.push({ kind: a.kind, holder: a.holder, mesh: a.mesh, bones: a.bones, rig: a.rig, mark: a.mark });
     const i = animals.indexOf(a); if (i >= 0) animals.splice(i, 1);
   }
   /** a herd to come in: its members are made one a frame (a phone building five bodies at once would hitch) */
@@ -269,7 +223,7 @@ export function createAnimals(scene, { protos = null } = {}) {
     const here0 = zoneAt(px, pz), here = here0 && here0.kind ? null : here0; // (a swamp's ground: swampLife.js; the sea's: seaLife.js)
     // anything alive out of a hunting ground (one made before this rule, a stray) is cleared away
     for (const a of [...animals]) {
-      if (a.dead || within(a.zone, a.x, a.z, -2)) continue;
+      if (a.dead || a.parade || within(a.zone, a.x, a.z, -2)) continue;
       const g = groups.get(a.group); if (g) { g.members = g.members.filter((m) => m !== a); if (!g.members.length && !g.pending) groups.delete(a.group); }
       drop(a);
     }
@@ -317,13 +271,15 @@ export function createAnimals(scene, { protos = null } = {}) {
 
   /* ---------- moving about ---------- */
   function dry(x, z) { return sample(x, z).h > 0.5; }
+  /** round to where it wants to face, at most rate rad/s: it leans into the turn and comes out of it, no jerk */
   function steer(a, dt, rate = 3) {
-    const d = wrap(a.want - a.hdg);
-    a.hdg = wrap(a.hdg + clamp(d, -rate * dt, rate * dt));
+    const d = wrap(a.want - a.hdg), to = clamp(d * (rate > 2 ? 9 : 3.2), -rate, rate);
+    a.turn += (to - a.turn) * Math.min(1, dt * (rate > 2 ? 12 : 5));
+    a.hdg = wrap(a.hdg + (Math.abs(a.turn * dt) > Math.abs(d) && a.turn * d > 0 ? d : a.turn * dt));
   }
   function go(a, dt, speed, accel = 3) {
     a.speed += (speed - a.speed) * Math.min(1, dt * accel);
-    if (a.speed < 0.01) return;
+    if (a.speed < 0.01) { a.speed = 0; return; }
     let dx = Math.sin(a.hdg), dz = Math.cos(a.hdg);
     // at the edge of its ground, heading out: it runs on along the edge instead (the way it was mostly going,
     // and a little back in), turning to face that way
@@ -451,114 +407,59 @@ export function createAnimals(scene, { protos = null } = {}) {
     }
   }
 
+  /** on show (parade, below): what it does over and over, whoever is near */
+  function onShow(a, dt) {
+    const w = a.parade, sp = a.sp; w.t += dt; a.t = 5;
+    const round = (v, rate = 4) => { const ang = Math.atan2(a.x - w.x, a.z - w.z), out = Math.hypot(a.x - w.x, a.z - w.z); a.want = ang + Math.PI / 2 + clamp((out - w.r) / w.r, -1, 1) * 0.9; steer(a, dt, rate); go(a, dt, v, 3); };
+    if (w.how === 'run') { a.state = sp.predator ? 'charge' : 'flee'; round(sp.run * 0.85); }
+    else if (w.how === 'bite') { a.state = 'charge'; a.want = w.face; steer(a, dt, 2); go(a, dt, 0, 6); if (w.t > 2.2) { w.t = 0; if (sp.predator) a.biteT = 0.45; else a.flinch = 0.5; } }
+    else if (w.how === 'fall') { if (w.t < 4) { a.state = sp.predator ? 'charge' : 'flee'; round(sp.run * 0.7); } else { a.dead = true; a.deadT = 0; a.speed = 0; } }
+    else { // a few steps, then a while on the spot
+      const u = w.t % 17; if (u < 5) { a.state = sp.predator ? 'roam' : 'walk'; round(sp.walk, 1.3); } else { a.state = sp.predator ? 'rest' : u < 14 ? 'graze' : 'alert'; a.want = a.hdg; go(a, dt, 0, 4); }
+    }
+  }
+
   /* ---------- the body ---------- */
-  function turn(a, name, ax, ang) {
-    const b = a.bones[name]; if (!b) return;
-    b.quaternion.copy(a.rest[name]);
-    if (ang) b.quaternion.multiply(tq.setFromAxisAngle(ax, ang));
-  }
-  function add(a, name, ax, ang) { const b = a.bones[name]; if (b && ang) b.quaternion.multiply(tq.setFromAxisAngle(ax, ang)); }
-
-  function pose(a, dt, now) {
-    const sp = a.sp, t = now / 1000;
-    for (const n in a.bones) a.bones[n].quaternion.copy(a.rest[n]);
-    if (a.dead) { deadPose(a, dt); return; }
-    const runK = clamp((a.speed - sp.walk * 1.5) / (sp.run * 0.5 - sp.walk * 1.5), 0, 1);
-    const moving = clamp(a.speed / (sp.walk * 0.6), 0, 1);
-    const stride = sp.stride + (sp.runStride - sp.stride) * runK;
-    a.phase += dt * a.speed / stride * Math.PI * 2;
-    const ph = a.phase;
-    let bob = 0, pitch = 0;
-    if (sp.hop) { // both hind feet together, then the fore feet
-      const amp = 0.55 * moving;
-      for (const s of ['_L', '_R']) {
-        turn(a, 'thigh' + s, X, amp * Math.sin(ph)); add(a, 'shin' + s, X, amp * 0.8 * Math.max(0, -Math.cos(ph)));
-        turn(a, 'arm' + s, X, amp * 0.7 * Math.sin(ph + 2.4));
-      }
-      bob = Math.max(0, Math.sin(ph)) * (0.05 + 0.1 * runK) * moving;
-      pitch = Math.cos(ph) * 0.12 * moving;
-    } else {
-      // walk: left hind, left fore, right hind, right fore — a quarter cycle apart; the run gathers into a gallop
-      const off = { thigh_L: 0, arm_L: Math.PI * (0.5 + 0.5 * runK), thigh_R: Math.PI * (1 - 0.82 * runK), arm_R: Math.PI * (1.5 - 0.32 * runK) };
-      const A = (0.32 + 0.42 * runK) * moving, flex = (0.55 + 0.55 * runK) * moving;
-      for (const s of ['_L', '_R']) {
-        const h = ph + off['thigh' + s], f = ph + off['arm' + s];
-        const hs = Math.max(0, -Math.cos(h)), fs = Math.max(0, -Math.cos(f)); // swinging forward: the joints fold
-        turn(a, 'thigh' + s, X, A * Math.sin(h) - 0.05 * runK);
-        add(a, 'shin' + s, X, flex * 0.9 * hs);
-        add(a, 'foot' + s, X, -flex * 0.75 * hs);
-        add(a, 'toe' + s, X, flex * 0.4 * hs);
-        turn(a, 'arm' + s, X, A * 0.95 * Math.sin(f));
-        add(a, 'fore' + s, X, -flex * 0.3 * fs);
-        add(a, 'hand' + s, X, flex * 1.25 * fs);
-        add(a, 'fing' + s, X, flex * 0.35 * fs);
-      }
-      bob = (Math.abs(Math.sin(ph)) * 0.025 + runK * Math.max(0, Math.sin(ph)) * 0.12) * moving * a.scale;
-      pitch = Math.sin(ph) * 0.05 * runK * moving;
-      add(a, 'spine', X, Math.sin(ph + 1) * 0.07 * runK * moving); // the back flexes in a gallop
-    }
-    // the head: down to graze, up and still to listen, low and forward at a run, low and level stalking
-    let neck = 0.1, head = 0;
-    if (a.state === 'graze' && a.speed < 0.1) { neck = sp.neckGraze * (0.85 + 0.15 * Math.sin(t * 0.7 + a.seed)); head = 0.25; }
-    else if (a.state === 'alert' || a.state === 'rest') { neck = -0.2; head = -0.08 + Math.sin(t * 1.3 + a.seed) * 0.05; }
-    else if (a.state === 'stalk') { neck = 0.45; head = -0.25; }
-    neck += runK * 0.3 + Math.sin(ph * 2) * 0.04 * moving;
-    a.head += (neck - a.head) * Math.min(1, dt * 4);
-    add(a, 'neck', X, a.head); add(a, 'head', X, head);
-    if (a.biteT > 0) { // the lunge: head up and in, jaws at you
-      a.biteT -= dt; const k = Math.sin((1 - a.biteT / 0.45) * Math.PI);
-      add(a, 'neck', X, -0.45 * k); add(a, 'head', X, 0.35 * k); bob += 0.05 * k;
-    }
-    // the tail: a flick now and then (wags as it runs)
-    add(a, 'tail', Z, Math.sin(t * (2 + runK * 4) + a.seed) * (0.12 + 0.2 * runK));
-    add(a, 'tail', X, -0.25 * runK);
-    a.bob = bob; a.pitch = pitch;
-  }
-  function deadPose(a, dt) {
-    a.deadT += dt;
-    const k = ease(clamp(a.deadT / 0.7, 0, 1));
-    for (const s of ['_L', '_R']) {
-      add(a, 'thigh' + s, X, 0.5 * k); add(a, 'shin' + s, X, 0.4 * k); add(a, 'arm' + s, X, -0.35 * k); add(a, 'hand' + s, X, 0.6 * k);
-    }
-    add(a, 'neck', X, -0.35 * k); add(a, 'head', X, 0.2 * k);
-    a.bob = 0; a.pitch = 0;
-  }
-
+  const heightAt = (x, z) => sample(x, z).h;
+  const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere();
+  /** where the animal lies or stands, from its rig */
   function place(a) {
-    const s = a.scale, L = 0.6 * s;
-    const hf = sample(a.x + Math.sin(a.hdg) * L, a.z + Math.cos(a.hdg) * L).h, hb = sample(a.x - Math.sin(a.hdg) * L, a.z - Math.cos(a.hdg) * L).h;
-    const y = Math.max(sample(a.x, a.z).h, (hf + hb) / 2);
-    a.y += (y - a.y) * 0.5;
-    const slope = Math.atan2(hb - hf, L * 2);
-    if (a.dead) {
-      const k = ease(clamp(a.deadT / 0.7, 0, 1));
-      a.holder.position.set(a.x, a.y + a.sp.wide * s * 1.15 * k - 0.02, a.z);
-      a.holder.rotation.set(slope * (1 - k), a.hdg, a.side * Math.PI / 2 * k);
-    } else {
-      a.holder.position.set(a.x, a.y + (a.bob || 0), a.z);
-      a.holder.rotation.set(slope + (a.pitch || 0), a.hdg, 0);
-    }
-    if (a.butchered) { a.fade -= 0.016; a.holder.scale.setScalar(s * Math.max(0.01, a.fade)); if (a.fade <= 0) { const g = groups.get(a.group); if (g) g.members = g.members.filter((m) => m !== a); drop(a); } }
+    const s = a.scale, h = a.holder;
+    if (a.lie) { // down: its middle comes to the ground beside where it stood
+      const { roll, y, x, pitch, mid } = a.lie, ox = (x + mid * Math.sin(roll)) * s, oy = (y - mid * Math.cos(roll)) * s, c = Math.cos(a.hdg), n = Math.sin(a.hdg), oz = oy * Math.sin(pitch), yy = oy * Math.cos(pitch);
+      h.position.set(a.x + ox * c + oz * n, a.y + yy - 0.01, a.z - ox * n + oz * c); h.rotation.set(pitch, a.hdg, roll);
+    } else { h.position.set(a.x, a.y, a.z); h.rotation.set(0, a.hdg, 0); }
+    if (a.butchered) { a.fade -= 0.016; h.scale.setScalar(s * Math.max(0.01, a.fade)); if (a.fade <= 0) { const g = groups.get(a.group); if (g) g.members = g.members.filter((m) => m !== a); drop(a); } }
+  }
+  /** its pose and how much of it to draw, by how far off it looks (cam: the camera, or none in the tests) */
+  function show(a, dt, now, d, cam) {
+    a.wait += dt; a.tick = (a.tick || 0) + 1;
+    let look = d, every = 1;
+    if (cam) {
+      ball.center.set(a.x, a.y + a.scale, a.z); look = cam.position.distanceTo(ball.center) * Math.tan((cam.fov || 60) * Math.PI / 360) / 0.577; // (through the scope it is near)
+      ball.radius = 2.4 * a.scale;
+      const seen = frustum.intersectsSphere(ball);
+      every = !seen && !a.dead ? (d < 40 ? 3 : 8) : look > 110 ? 4 : look > 50 ? 2 : 1; // (out of view only its shadow could show)
+    } else if (d > 160 && !a.dead) every = 8;
+    const still = a.dead && a.deadT > 3; // (it lies still: nothing more to work out)
+    if (!still && a.tick % every === 0) { a.rig.update(a, a.wait, now / 1000, heightAt); a.wait = 0; }
+    a.mesh.userData.level = stretchFor(a.mesh.geometry, look);
+    a.mesh.castShadow = d < SHADOW_M;
   }
 
   /* ---------- the shot ---------- */
   const ray = new THREE.Ray();
   function spheres(a) {
     a.holder.updateMatrixWorld(true);
-    const out = [];
-    for (const [bone, r, drop, along] of a.sp.hit) {
-      const b = a.bones[bone]; if (!b) continue;
-      v1.set(0, (along || 0) / a.scale, 0); b.localToWorld(v1);
-      v1.y -= drop * a.scale;
-      out.push({ c: v1.clone(), r: r * a.scale, head: bone === 'head' });
-    }
-    return out;
+    return proto[a.kind].hit.map((s) => ({ c: v1.set(0, s.y, s.z).applyMatrix4(a.bones[s.bone].matrixWorld).applyMatrix4(a.holder.matrixWorld).clone(), r: s.r * a.scale, head: s.bone === 'head' }));
   }
 
   return {
     SPECIES,
     get ready() { return ready; },
     get list() { return animals; },
+    /** the places a shot counts on it, as they are now: [{ c, r, head }] */
+    spheres,
     /** what a shot from origin along dir (unit) strikes first: { a, head, dist, point } or null */
     hitTest(origin, dir, max = 400) {
       ray.set(origin, dir);
@@ -582,7 +483,7 @@ export function createAnimals(scene, { protos = null } = {}) {
     hurt(a, dmg) {
       if (a.dead) return false;
       a.hp -= dmg;
-      if (a.hp > 0) { if (a.sp.prey) { a.state = 'flee'; a.t = 9; } else a.state = 'charge'; return false; }
+      if (a.hp > 0) { a.flinch = 0.5; if (a.sp.prey) { a.state = 'flee'; a.t = 9; } else a.state = 'charge'; return false; }
       a.dead = true; a.deadT = 0; a.speed = 0;
       return true;
     },
@@ -611,9 +512,11 @@ export function createAnimals(scene, { protos = null } = {}) {
       return best ? { a: best, d: bd } : null;
     },
     /** ctx: { running, riding, swimming, down, lamp (a lantern lit: wolves keep off), onBite(dmg, a), onNotice(a),
-     *  view: {x, z} (where the camera looks, level), fogFar (m) } */
+     *  view: {x, z} (where the camera looks, level), fogFar (m), camera } */
     update(dt, now, px, pz, ctx) {
       dt = Math.min(dt, 0.1);
+      if (coming.length) { const [k, o] = coming.shift(); prepare(k, o); ready = !coming.length; }
+      const cam = ctx.camera; if (cam && animals.length) frustum.setFromProjectionMatrix(m4.multiplyMatrices(cam.projectionMatrix, m4.copy(cam.matrixWorld).invert()));
       scanT += dt;
       if (scanT > 0.4) { scanT = 0; scan(px, pz, Date.now(), ctx); }
       if (pending.length) makeNext();
@@ -622,12 +525,11 @@ export function createAnimals(scene, { protos = null } = {}) {
         const a = animals[i];
         const d = Math.hypot(a.x - px, a.z - pz);
         if (!a.dead) {
-          if (a.sp.predator) predator(a, dt, px, pz, ctx); else prey(a, dt, px, pz, ctx);
+          if (a.parade) onShow(a, dt); else if (a.sp.predator) predator(a, dt, px, pz, ctx); else prey(a, dt, px, pz, ctx);
           separate(a);
         }
-        if (d < 160 || a.dead) pose(a, dt, now); // far off, the body keeps its last pose (it is a speck)
-        const sh = d < SHADOW_M;
-        if (sh !== a.shadow) { a.shadow = sh; for (const m of a.meshes) m.castShadow = sh; }
+        else if (a.parade && a.deadT > 5) { a.dead = false; a.deadT = 0; a.lie = null; a.parade.t = 0; a.hdg = a.want = a.parade.face; a.rig.reset(); }
+        show(a, dt, now, d, cam);
         place(a);
         if (a.mark) {
           const show = !a.dead && d < MARK_M && a.state !== 'shy';
@@ -655,6 +557,16 @@ export function createAnimals(scene, { protos = null } = {}) {
         for (const b of made) { tmp.remove(b.holder); (pool[b.kind] || (pool[b.kind] = [])).push(b); }
       };
       compileFor(renderer, tmp, camera, scene, target).then(done, done); // (built for the target the world is drawn into)
+    },
+    /** testing aid (main.js ?see=deer,wolf&do=run): one of each kind before you, minding its own business. how: 'calm' (grazing,
+     *  walking about), 'run' (round and round), 'bite' (at the air), 'fall' (runs, is shot, gets up again) */
+    parade(kinds, x, z, face, how = 'calm') {
+      const list = kinds.filter((k) => proto[k]), c = Math.cos(face), s = Math.sin(face);
+      list.forEach((kind, i) => {
+        const off = (i - (list.length - 1) / 2) * (kind === 'rabbit' ? 2 : 3.4), far = kind === 'rabbit' ? 3.4 : how === 'calm' ? 7 : how === 'bite' ? 6 : 12;
+        const ax = x + s * far + c * off, az = z + c * far - s * off, a = make(kind, ax, az, how === 'bite' ? face + Math.PI : face + Math.PI / 2, 'show' + i, null);
+        a.parade = { x: ax, z: az, how, t: i * 0.7, r: how === 'calm' ? 1.6 : 7, face: face + Math.PI };
+      });
     },
     /** testing aid: a few of a kind right here */
     spawnHere(kind, x, z, n = 1) {

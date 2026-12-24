@@ -1,5 +1,5 @@
-// The sea's new life (seaFish.js, seaLife.js): the fish made in code, the schools they go in, the pods on their rounds, and what is
-// drawn of it all (what cannot be made out from where one looks is not, so there is more in the sea and less to draw).
+// The sea's new life (seaFish.js, seaLife.js): the schools they go in, the pods on their rounds, and what is
+// drawn of it all (what cannot be made out from where one looks is not, so there is more in the sea and less to draw). How each looks and moves: tools/sea-look-test.mjs.
 //   node tools/sea-fish-test.mjs
 const noop = () => {};
 const ctx2d = new Proxy({}, { get: (t, k) => (k === 'createRadialGradient' || k === 'createLinearGradient' ? () => ({ addColorStop: noop }) : k in t ? t[k] : noop), set: (t, k, v) => { t[k] = v; return true; } });
@@ -11,26 +11,10 @@ import { readFileSync } from 'fs';
 const THREE = await import('three');
 const { sample, biome } = await import('../src/world.js');
 const { zoneAt, zonesNear } = await import('../src/zones.js');
-const { MADE_FISH, fishGeometry, fishSkin, madeFish, fishMade, makeFish } = await import('../src/seaFish.js');
+const { seaModels } = await import('./sea/read.mjs'), real = await seaModels();
 const { createSeaLife, lifeCell, podRound, SCHOOL_FISH, FISH_NAMES, SEA_SPECIES, ROUNDS, POD } = await import('../src/seaLife.js');
 let failed = 0;
 const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`); };
-
-/* ---------- each fish ---------- */
-const tris = {}, bad = [];
-for (const k of MADE_FISH) {
-  for (const far of [false, true]) {
-    const g = fishGeometry(k, far), p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv; g.computeBoundingBox(); const b = g.boundingBox;
-    tris[k + (far ? ' far' : '')] = g.index.count / 3;
-    for (let i = 0; i < p.count; i++) if (![p.getX(i), p.getY(i), p.getZ(i), n.getX(i), n.getY(i), n.getZ(i), uv.getX(i), uv.getY(i)].every(Number.isFinite)) { bad.push(k); break; }
-    if (Math.abs(b.max.x - b.min.x - 1) > 0.12 || Math.abs(b.max.z + b.min.z) > 0.03) bad.push(`${k} ${far}: ${(b.max.x - b.min.x).toFixed(2)} long`);
-    for (const i of g.index.array) if (i >= p.count) { bad.push(k + ' index'); break; }
-  }
-  const s = fishSkin(k); let lo = 255, hi = 0; for (let i = 0; i < s.data.length; i += 4) { lo = Math.min(lo, s.data[i + 1]); hi = Math.max(hi, s.data[i + 1]); } if (hi - lo < 60 || s.data.length !== s.w * s.h * 4) bad.push(k + ' skin');
-}
-ok('every made fish is whole: one unit long, even on both sides, painted', !bad.length, bad.join(' | '));
-ok('light enough to go in schools', MADE_FISH.filter((k) => k !== 'greatWhite' && k !== 'dolphinFar').every((k) => tris[k] <= 760 && tris[k + ' far'] <= 210), Object.entries(tris).filter(([k]) => /far$/.test(k)).map(([k, v]) => `${k} ${v}`).join(', '));
-ok('a kind is made a slice at a time, and is there after', (() => { let n = 0; while (!fishMade('tuna') && n < 4000) { makeFish(1); n++; } return !!fishMade('tuna') && fishMade('tuna') === madeFish('tuna'); })());
 
 /* ---------- where they are ---------- */
 const kinds = {}; let cells = 0, sun = 0;
@@ -42,8 +26,7 @@ ok('eleven kinds of school fish, all named (four there were before)', Object.key
   ok('more dolphins: pods on rounds of their own, in deep, safe water', n > sq * 0.25 && wrong === 0 && POD.n > 4, `${n} pods in ${sq} squares of open sea, ${POD.n} to the pod that comes to you`); }
 
 /* ---------- a while in the sea ---------- */
-const box = new THREE.Box3(new THREE.Vector3(-0.5, -0.12, -0.15), new THREE.Vector3(0.5, 0.12, 0.15)), parts = [{ geometry: new THREE.BoxGeometry(1, 0.24, 0.3), material: new THREE.MeshLambertMaterial() }];
-const models = { want: noop, ready: true, has: () => true, get: () => ({ parts, box }) };
+const models = real;
 const find = (kind) => { for (let j = -120; j < 120; j++) for (let i = -120; i < 120; i++) { const e = lifeCell(i, j).find((q) => q.school === kind); if (e && !zonesNear(e.x, e.z, 200).length) return e; } return null; };
 const spots = ['sardine', 'butterflyfish', 'tuna'].map(find); let land = 0, air = 0, far = 0, ms = 0, frames = 0, drawn = 0, hidden = 0; const near = {};
 for (const e of spots) {

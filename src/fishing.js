@@ -4,7 +4,7 @@
 //  gets tight or it snaps → reel in → show the catch (a big one is held overhead for everyone to see).
 // What bites depends on the water (sea / river), the land around it, the shared time of day and the weather.
 import * as THREE from 'three';
-import F from './fishModels.js';
+import { fishFigure, wantFish } from './seaFish.js';
 import { sample, biome } from './world.js';
 import { boggy } from './swamp.js';
 import { partOfDay } from './clock.js';
@@ -14,7 +14,7 @@ import { sfx } from './sfx.js';
 
 
 /**
- * model: which mesh; tint: recolour (optional); stretch: non-uniform scale; glow: emissive
+ * model: which fish (seaFish.js); stretch: longer than its cm would make it (a mere line of a fish); glow: emissive
  * cm: size range; where: weight by water; near: needs this terrain close by; when: parts of day; weather
  * fight: 0 = comes straight in, otherwise how hard it pulls
  */
@@ -23,31 +23,21 @@ export const SPECIES = {
   clown: { label: 'Clownfish', model: 'clown', cm: [9, 14], xp: 15, rarity: 'Common', where: { sea: 18 }, when: ['dawn', 'day', 'dusk'], hint: 'The sea, by day' },
   tang: { label: 'Blue tang', model: 'tang', cm: [18, 30], xp: 15, rarity: 'Common', where: { sea: 18 }, when: ['dawn', 'day', 'dusk'], hint: 'The sea, by day' },
   snapper: { label: 'Red snapper', model: 'snapper', cm: [35, 70], xp: 25, rarity: 'Uncommon', where: { sea: 14, river: 20 }, fight: 0.5, hint: 'Rivers and the sea' },
-  sunfish: { label: 'Sunfish', model: 'tang', tint: [0.98, 0.78, 0.22], cm: [25, 45], xp: 30, rarity: 'Uncommon', where: { sea: 16 }, near: 'desert', when: ['day'], fight: 0.45, hint: 'Sea off desert coasts, by day' },
-  piranha: { label: 'Jungle piranha', model: 'clown', tint: [0.75, 0.25, 0.2], cm: [15, 30], xp: 30, rarity: 'Uncommon', where: { river: 18 }, near: 'jungle', fight: 0.55, hint: 'Jungle rivers' },
-  frostchar: { label: 'Frost char', model: 'snapper', tint: [0.93, 0.66, 0.72], cm: [30, 60], xp: 35, rarity: 'Uncommon', where: { river: 16, sea: 10 }, near: 'snow', fight: 0.55, hint: 'Cold water below snowy peaks' },
-  goldcarp: { label: 'Golden carp', model: 'snapper', tint: [1, 0.76, 0.16], cm: [50, 90], xp: 80, rarity: 'Rare', where: { river: 7 }, when: ['dawn', 'dusk'], fight: 0.75, hint: 'Rivers at dawn and dusk' },
-  moonfin: { label: 'Moonfin', model: 'tang', tint: [0.62, 0.78, 1], glow: 0x1d3150, cm: [40, 80], xp: 80, rarity: 'Rare', where: { river: 7, sea: 5 }, when: ['night'], fight: 0.8, hint: 'Any water, only at night' },
-  stormeel: { label: 'Storm eel', model: 'minnow', tint: [0.22, 0.36, 0.3], stretch: [0.6, 0.75, 2.4], cm: [60, 120], xp: 100, rarity: 'Rare', where: { sea: 9 }, weather: ['rain', 'storm'], fight: 0.95, hint: 'The sea in rain or storm' },
+  sunfish: { label: 'Sunfish', model: 'sunny', cm: [25, 45], xp: 30, rarity: 'Uncommon', where: { sea: 16 }, near: 'desert', when: ['day'], fight: 0.45, hint: 'Sea off desert coasts, by day' },
+  piranha: { label: 'Jungle piranha', model: 'piranha', cm: [15, 30], xp: 30, rarity: 'Uncommon', where: { river: 18 }, near: 'jungle', fight: 0.55, hint: 'Jungle rivers' },
+  frostchar: { label: 'Frost char', model: 'char', cm: [30, 60], xp: 35, rarity: 'Uncommon', where: { river: 16, sea: 10 }, near: 'snow', fight: 0.55, hint: 'Cold water below snowy peaks' },
+  goldcarp: { label: 'Golden carp', model: 'carp', cm: [50, 90], xp: 80, rarity: 'Rare', where: { river: 7 }, when: ['dawn', 'dusk'], fight: 0.75, hint: 'Rivers at dawn and dusk' },
+  moonfin: { label: 'Moonfin', model: 'moonfin', glow: 0x1d3150, cm: [40, 80], xp: 80, rarity: 'Rare', where: { river: 7, sea: 5 }, when: ['night'], fight: 0.8, hint: 'Any water, only at night' },
+  stormeel: { label: 'Storm eel', model: 'eel', stretch: [2.4, 2.4, 2.4], cm: [60, 120], xp: 100, rarity: 'Rare', where: { sea: 9 }, weather: ['rain', 'storm'], fight: 0.95, hint: 'The sea in rain or storm' },
 };
 const ROD_LEN = 2.3, RELEASE_AT = 1.85, FLIGHT = 0.6;
 const WAIT = [1.5, 4.5], STRIKE = 1.0;
 
 /** a fish of this species, as the rod brings it in (also the museum's mounted ones) */
-export const fishMeshOf = (id) => fishMesh(SPECIES[id]);
-function fishMesh(sp) {
-  const f = F[sp.model], g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(f.p, 3));
-  const col = f.c.map((v) => v / 255);
-  if (sp.tint) for (let i = 0; i < col.length; i += 3) { // keep the light and shade, change the hue
-    const l = 0.3 * col[i] + 0.59 * col[i + 1] + 0.11 * col[i + 2], k = 0.35 + l * 1.3;
-    for (let c = 0; c < 3; c++) col[i + c] = col[i + c] * 0.2 + sp.tint[c] * k * 0.8;
-  }
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex(f.i);
-  g.computeVertexNormals();
-  return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: sp.glow || 0 }));
-}
+export const fishMeshOf = (id) => fishFigure(SPECIES[id].model, SPECIES[id].glow);
+
+/** the whole body whipping from side to side: k: how hard */
+function thrash(m, dt, k) { const u = m.userData.swim; if (!u) return; u.uSwimT.value += dt * (2 + 3.5 * k); u.uSwimA.value += (0.16 * k - u.uSwimA.value) * Math.min(1, dt * 8); u.uBody.value.x = Math.sin(u.uSwimT.value * 2.6) * 0.5 * k; }
 
 /** what kind of land is close to a fishing spot (for the near-terrain fish) */
 function surroundings(x, z) {
@@ -68,7 +58,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
   const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0xe8e8e0, transparent: true, opacity: 0.75 }));
   line.frustumCulled = false;
   const caught = {};
-  for (const [n, sp] of Object.entries(SPECIES)) { caught[n] = fishMesh(sp); caught[n].visible = false; caught[n].rotation.order = 'YXZ'; scene.add(caught[n]); }
+  const fishOf = (n) => { let m = caught[n]; if (!m) { m = caught[n] = fishMeshOf(n); m.visible = false; m.rotation.order = 'YXZ'; scene.add(m); } return m; }; // (made when first caught)
   rod.visible = float.visible = line.visible = false;
   scene.add(rod, float, line);
 
@@ -223,7 +213,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
       water = spot.river ? 'river' : 'sea';
       near = surroundings(spot.x, spot.z);
       if (!afloat()) { P.face = Math.atan2(spot.x - P.x, spot.z - P.z); P.vx = P.vz = 0; } // (on a boat you keep your seat)
-      setState('cast');
+      setState('cast'); wantFish();
       rod.visible = true;
       play('fishCast', { rate: 1.3 });
       return true;
@@ -255,7 +245,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
     /** testing aid: hold up a catch straight away */
     debugTrophy(name = 'moonfin', cm = 70) {
       catchName = name; catchCm = cm;
-      const m = caught[name], len = cm / 100 * 1.6, sp = SPECIES[name];
+      const m = fishOf(name), len = cm / 100 * 1.6, sp = SPECIES[name];
       if (sp.stretch) m.scale.set(len * sp.stretch[0], len * sp.stretch[1], len * sp.stretch[2]); else m.scale.setScalar(len);
       m.visible = true; setState('trophy'); play(null);
     },
@@ -337,24 +327,24 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
         float.position.y = Math.max(float.position.y, 0.02 + Math.sin(Math.PI * k) * 0.6 * k);
         drawLine(1 - k);
         if (catchName) {
-          const m = caught[catchName], sp = SPECIES[catchName], len = catchCm / 100 * 1.6;
+          const m = fishOf(catchName), sp = SPECIES[catchName], len = catchCm / 100 * 1.6;
           m.visible = true;
           if (sp.stretch) m.scale.set(len * sp.stretch[0], len * sp.stretch[1], len * sp.stretch[2]); else m.scale.setScalar(len);
           m.position.copy(float.position).add(new THREE.Vector3(0, -m.scale.z * 0.5, 0));
-          m.rotation.set(-Math.PI / 2, P.face, Math.sin(now * 18) * 0.5); // hanging by the mouth, thrashing
+          m.rotation.set(-Math.PI / 2, P.face, Math.sin(now * 9) * 0.3); thrash(m, dt, 1); // hanging by the mouth, thrashing
         }
         if (u >= 1) { if (catchName) landed(); else { progress.toast('Fishing', tt('Nothing this time'), tt('Cast again whenever you like')); end(); } }
       } else if (state === 'show') {
-        const m = caught[catchName];
+        const m = fishOf(catchName);
         m.position.copy(tip).add(new THREE.Vector3(0, -m.scale.z * 0.55, 0));
-        m.rotation.z = Math.sin(now * 12) * 0.4 * Math.max(0, 1 - t);
+        m.rotation.z = Math.sin(now * 9) * 0.25 * Math.max(0, 1 - t); thrash(m, dt, Math.max(0, 1 - t * 0.7));
         float.position.copy(tip);
         drawLine(0);
         if (t > 1.4) end();
       } else if (state === 'trophy') {
         // held up overhead in both hands, lying across them
         pose = trophyPose(t);
-        const m = caught[catchName];
+        const m = fishOf(catchName);
         hero.hand('R', lo); hero.hand('L', hi);
         // raised over the head: the arms are short, so the fish sits just above the hat (never in the head),
         // centred over the hands and bobbing with them
@@ -363,7 +353,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
         const gb = m.geometry.boundingBox, half = (gb.max.y - gb.min.y) * m.scale.y / 2;
         if (topOff === null) { topBox.setFromObject(hero.root); topOff = topBox.max.y - hero.root.position.y; } // hat top, in the rest pose
         m.position.y = Math.max(m.position.y, P.y + topOff) + half + 0.03 + Math.sin(t * 5.5) * 0.03;
-        m.rotation.set(0, P.face + Math.PI / 2, Math.sin(now * 9) * 0.15 * Math.max(0, 1 - t / 2));
+        m.rotation.set(0, P.face + Math.PI / 2, Math.sin(now * 9) * 0.1 * Math.max(0, 1 - t / 2)); thrash(m, dt, 0.75 * Math.max(0, Math.sin(t * 3.1 + 0.6)) * Math.max(0, 1 - t / 3));
         if (t > 2.8) end();
       }
     },

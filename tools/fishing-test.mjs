@@ -15,6 +15,7 @@ Object.defineProperty(globalThis, 'navigator', { value: { languages: [LANG], lan
 const els = new Map();
 const stub = (id) => ({ id, hidden: true, textContent: '', style: {}, dataset: {}, classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {} });
 globalThis.document = { getElementById: (id) => { if (!els.has(id)) els.set(id, stub(id)); return els.get(id); }, documentElement: {} };
+globalThis.Request = class { constructor(u) { this.url = u; } }; globalThis.fetch = () => new Promise(() => {}); // (its fish never come: it goes on all the same)
 
 const { createFishing } = await import('../src/fishing.js');
 const { findBank } = await import('../src/guide.js');
