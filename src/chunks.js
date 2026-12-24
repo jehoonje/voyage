@@ -61,6 +61,12 @@ export function smallShade(rr, lily) {
 const BARK_VARY = new Set([TREE_MAT.bark, TYPES.snowlog[0][1]]);
 // a palm's fronds (above): a deeper or fresher green, and one palm in six yellowing in the sun, as coconut palms do (no
 // paler on the whole: the beaches' palms are as bright as before)
+// the firs further up a mountain a darker, bluer green, as spruce woods look below the treeline; those in the lowland
+// woods as they were (a colour on the instance colour they already had: nothing more drawn)
+export function pineHeightShade(y) {
+  const k = Math.min(1, Math.max(0, (y - 18) / 30)), m = k * k * (3 - 2 * k);
+  return [1 - 0.16 * m, 1 - 0.1 * m, 1 - 0.02 * m];
+}
 export function palmShade(rr) {
   const a = (rr * 11.71) % 1, b = (rr * 4.37) % 1;
   if (b < 0.16) return [1.16, 1.04, 0.62]; // (sun-tired: yellower)
@@ -360,6 +366,7 @@ export class ChunkManager {
             // (an instance colour it already had: nothing more drawn; the dry scrub and the palms keep theirs)
             const hue = LEAF_HUE.has(tint) && t !== 'snowpine' ? ((rr * 13.37) % 1) - 0.5 : 0; // (the snowy firs keep their colour: snow tinted yellow or blue looks wrong)
             col.setRGB(b[0] * v * (1 + 0.16 * hue), b[1] * (0.9 + rr * 0.2), b[2] * v * (1 - 0.22 * hue));
+            if (t === 'pine') { const k = pineHeightShade(L[q * 6 + 1]); col.setRGB(col.r * k[0], col.g * k[1], col.b * k[2]); } // (up the mountain the firs grow darker)
             if (tint === 'palm') { // each palm its own crown too: most a deeper or a fresher green, one in six gone a sun-tired yellow-green
               const k = palmShade(rr); col.setRGB(col.r * k[0], col.g * k[1], col.b * k[2]);
             }
