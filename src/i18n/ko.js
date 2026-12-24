@@ -1144,6 +1144,9 @@ export default {
   // the sky lenses (lens.js)
   'The sea is glowing': '바다가 빛나요', 'Tiny creatures light up wherever the water is stirred': '물이 흔들리는 곳마다 작은 생물들이 빛을 내요',
   'The falls are running upward': '폭포가 거꾸로 흘러요', 'At first light the water remembers the lake that fell into the sky': '새벽빛이 들 무렵, 물은 하늘로 떨어진 호수를 기억해요',
+  // the great tornado (tornadoRide.js)
+  'Tornado': '토네이도', 'A tornado has come down on the desert': '사막에 거대한 토네이도가 내려왔어요', 'Go near and it takes you up, and far away': '가까이 가면 휘말려서 아주 멀리 날아가요',
+  'The tornado carried you {km} km': '토네이도에 실려 {km}km를 날아왔어요', 'Look round: this is where it let go': '바람이 놓아준 곳이에요. 주위를 둘러보세요',
   'Dust devil': '모래 회오리', 'A whirl of sand walks across the hot ground': '모래 회오리가 뜨거운 땅 위를 걸어가요', 'Open your wing over it and the hot air carries you up': '그 위에서 날개를 펴면 뜨거운 바람이 위로 실어 올려요',
   "The lens's hot spot spun up a whirlwind": '렌즈의 뜨거운 점에서 회오리가 일었어요', 'Glass grit from the bed glitters in it': '바닥의 유리 알갱이가 그 안에서 반짝여요',
   'Frost on the grass': '풀에 서리가 앉았어요', 'The night was clear and cold, and the dew froze where it lay': '밤새 맑고 추워서 이슬이 맺힌 채로 얼었어요', 'Dew on every blade': '풀잎마다 이슬이 맺혔어요', 'Look at the shadow of your head: the beads throw the sun straight back': '내 그림자 머리 둘레를 보세요. 이슬방울이 햇빛을 곧장 되돌려 보내요',

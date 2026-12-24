@@ -175,11 +175,14 @@ export function createFarland(scene, env, world) {
   // which squares of real ground stand just now (chunks.js streams them), sixteen by sixteen, wrapped round
   const ready = new Uint8Array(256), tReady = new THREE.DataTexture(ready, 16, 16, THREE.RedFormat, THREE.UnsignedByteType); tReady.needsUpdate = true;
   let readySig = -1, readyT = 0;
-  function markReady() {
-    let sig = world.chunks.size; for (const c of world.chunks.values()) if (!c.ahead && !c.cut) sig = (Math.imul(sig, 31) + c.cx * 7919 + c.cz) | 0;
+  // (only the squares near the eye: some may be made ahead at a place far off, where a tornado will drop you — main.js
+  // tornadoStep — and in sixteen by sixteen those would stand for squares down here that are not there)
+  const by = (c, px, pz) => Math.abs((c.cx + 0.5) * CHUNK - px) < CHUNK * 8 && Math.abs((c.cz + 0.5) * CHUNK - pz) < CHUNK * 8;
+  function markReady(px, pz) {
+    let sig = world.chunks.size; for (const c of world.chunks.values()) if (!c.ahead && !c.cut && by(c, px, pz)) sig = (Math.imul(sig, 31) + c.cx * 7919 + c.cz) | 0;
     if (sig === readySig) return;
     readySig = sig; ready.fill(0);
-    for (const c of world.chunks.values()) if (!c.ahead && !c.cut) ready[(c.cz & 15) * 16 + (c.cx & 15)] = 255;
+    for (const c of world.chunks.values()) if (!c.ahead && !c.cut && by(c, px, pz)) ready[(c.cz & 15) * 16 + (c.cx & 15)] = 255;
     tReady.needsUpdate = true;
   }
   const shared = {
@@ -244,7 +247,7 @@ export function createFarland(scene, env, world) {
       const f = scene.fog;
       if (f) { shared.fogColor.value.copy(f.color); shared.fogNear.value = f.near; shared.fogFar.value = f.far; }
       shared.uAmb.value.copy(L.amb); shared.uSunC.value.copy(L.sun); shared.uLDir.value.copy(S.uDir.value);
-      if (world && (readyT ^= 1)) markReady();
+      if (world && (readyT ^= 1)) markReady(px, pz);
       // the coarse sheet steps back where the finer one is, once it is all there
       const r = sheets[0].reach * 0.86;
       if (covered(px, pz, r)) sheets[1].inner.value.set(px - r, pz - r, px + r, pz + r); else sheets[1].inner.value.set(0, 0, 0, 0);
