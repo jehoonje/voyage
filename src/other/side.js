@@ -15,6 +15,7 @@ import { createUfo } from './ufo.js';
 import { UFO_LVL } from './ufoFlight.js';
 import { land, SILVER, LANDING, REACH } from './land.js';
 import { placeOf } from './growth.js';
+import { SPRING } from './drift.js';
 import { CHEST, within } from './cave.js';
 import { CAVE } from './land.js';
 import { bell } from '../echoVoice.js';
@@ -39,6 +40,7 @@ export const NAMES = {
   basin: ['Basin of the Silver Lens'], sea: ['The Mint Sea', 'Sea That No River Feeds', 'The Teal Deep'], shore: ['Shore of Pale Foam', 'Where the Dunes Go Under'],
   arch: ['The Bent Stone', 'Arch of the Long Light', 'Gate Without a Wall'], spires: ['The Broken Crowns', 'Spires of the Still Sky', 'Listening Teeth'],
   canyon: ['The Split Tableland', 'Gorge of the Mint Thread', 'Walls That Keep the Echo', 'The Deep Cut'],
+  isle: ['The Rootless Isle', 'Island That Let Go', 'Garden With No Ground'], whale: ['Back of the Sky Whale'],
   grove: ['The Lantern Wood', 'Under the Great Caps', 'Grove of the Slow Glow'], crystal: ['Garden of Standing Glass', 'The Singing Shards', 'Field of Violet Points'],
   mount: ['The Dark Range', 'Mountains Nobody Climbed'], dunes: ['The Navy Sands', 'Desert of Sleeping Waves', 'Dunes Under the Ringed World', 'Sands of the Low Mist'],
 };
@@ -54,7 +56,7 @@ export function createOtherSide(d) {
   const { renderer, scene, camera, post, hero, P, cam, tt, buzz } = d;
   let w = null, thrown = null, ufo = null, on = false, phys = null, cry = null, fx = null, map = null, under = null, ctxT = 0, home = null, base = null, from = null, stage = 0, wanted = 0, still = null, moveRef = null, lookAt = new THREE.Vector3(), hudT = 0, radarT = 0, placeT = 0, kind = '', edge = 0, wake = 0, hum = null, seaT = 0;
   let dim = 0, taking = null; // (how far in the cave the eye is; the chest being opened)
-  let readyAt = 0, first = 0, sprung = false;
+  let readyAt = 0, first = 0, sprung = false, sprang = false;
   let homeward = false, letGo = 0, told_ = 'idle'; // (on the way back; what of this side has been let go of, behind the light)
   const wind = { x: 0, z: 0 }, body = document.body, $ = (id) => document.getElementById(id), touch = matchMedia('(pointer: coarse)').matches;
 
@@ -68,7 +70,7 @@ export function createOtherSide(d) {
     thrown = createThrown({ P, camera, cam, hero, world: w.world, ground: w.ground, whirls: w.whirls, sfx, buzz, fx, begin() { d.putAway(); P.wind = null; },
       end(q) { d.input().reset(); d.leftGround(); placeT = 4.5; sprung = false; d.toast('Whirl', tt('The whirl threw you'), tt('{d} km from where it took you', { d: (q.d / 1000).toFixed(1) })); d.save(); } });
     ufo = createUfo({ P, hero, cam, tt, buzz, sfx, fx, scene: w.scene, world: w.world, sea: (x, z) => surfAt(x, z), fleet: FLEET, level: () => d.progress.state.lvl, toast: (k, a, b) => d.toast(k, a, b), onOff() { d.leftGround(); sprung = true; d.context(); } });
-    map = createOtherMap({ P, tt, peers: () => { const o = []; for (const [id, p] of d.net.peers) if (p.char && p.char.root.visible) o.push({ id, x: p.P.x, z: p.P.z, name: p.name || '' }); return o; } });
+    map = createOtherMap({ P, tt, whales: () => w.drift.whales, peers: () => { const o = []; for (const [id, p] of d.net.peers) if (p.char && p.char.root.visible) o.push({ id, x: p.P.x, z: p.P.z, name: p.name || '' }); return o; } });
     under = createUnderwater(w.scene, { sun: w.key }, post, { heightAt: surfAt, uniforms: { uDeep: { value: new THREE.Color() } } }, { floorAt: (x, z) => land(x, z, {}).h, colour: (dp, day, out) => otherWater(dp, day, out).multiplyScalar(1 - 0.74 * dim), clear: 1.7 });
     return w;
   }
@@ -195,12 +197,15 @@ export function createOtherSide(d) {
     d.stride(); // (your own pace and jump, as at home: level, buffs; and what this place makes of them)
     P.pace *= FLEET; P.jumpH *= LEAP; d.dive.update(dt, inp, cam.pitch, held);
     let ph = { impact: 0, splash: 0 }, how = null; const was = P.swim;
-    if (!passage.on) thrown.feel(dt, !taking && !P.dive && !ufo.riding && !d.map.open);
+    const aloft = P.y - w.world.drawn(P.x, P.z) > 25 && P.grounded; // (up on an isle, a whale, a cap: no whirl reaches there)
+    { const j = w.drift.update(dt, P, camera, renderer.domElement.height, ufo.riding ? 0.35 + ufo.rush : 0); // a jelly come down on: up again, higher
+      if (j && !passage.on && !thrown.on && !ufo.riding && !taking) { P.vy = Math.sqrt(2 * 26 * LIGHT_G * SPRING); P.grounded = false; P.jumping = true; P.flashed = false; sprung = true; buzz('medium'); sfx.play('jump', { vol: 0.7, rate: 0.8, jitter: 0.05 }); if (!sprang) { sprang = true; d.toast('Light jellies', tt('They throw you up'), tt('The ring of them climbs to a great cap')); } } }
+    if (!passage.on) thrown.feel(dt, !taking && !P.dive && !ufo.riding && !d.map.open && !aloft);
     if (thrown.on) { thrown.step(dt); how = thrown.pose; }
     else if (!passage.on) how = ufo.update(dt, now, wx, wz, Math.max(0, -inp.y) * Math.min(1, inp.mag), held);
     if (!passage.on && !thrown.on && ufo.riding) { const e = w.hold(P); if (e > 0.6 && edge <= 0) { edge = 40; d.toast('The Other Side', tt('Only mist from here on'), tt('The land ends twenty kilometres from the lens')); } edge -= dt; }
     else if (!passage.on && !thrown.on) {
-      P.wind = w.whirls.push(P.x, P.z, wind);
+      P.wind = aloft ? null : w.whirls.push(P.x, P.z, wind);
       if (P.wind && P.swim) { P.vx += P.wind.x * dt * 3; P.vz += P.wind.z * dt * 3; }
       P.surf = (P.dive ? 0 : 0.26) + surfAt(P.x, P.z); // (this sea bears one a little higher than home's)
       const air = !P.grounded, fell = P.vy;
@@ -216,6 +221,7 @@ export function createOtherSide(d) {
       if (ph.impact > 11) { P.land = Math.min(1, (ph.impact - 9) / 10); fx.smoke(P.x, P.y + 0.1, P.z, 3); }
       if (ph.splash > 4) { fx.splash(P.x, SWIM_Y + 1.1, P.z, Math.min(14, 4 + ph.splash)); sfx.play('bigSplash', { jitter: 0.08 }); }
     }
+    w.drift.stood(ufo.riding || passage.on || thrown.on ? { grounded: false } : P, w.world);
     P.land = Math.max(0, P.land - dt * 3);
     const hs = Math.hypot(P.vx, P.vz);
     hero.animate(dt, P, ufo.riding ? 0 : hs, passage.on ? passage.pose : how || pose);
@@ -256,7 +262,7 @@ export function createOtherSide(d) {
     if ((radarT -= dt) <= 0) { radarT = 0.2; if (!body.classList.contains('cinema') && !d.map.open) { if (body.classList.contains('radar-min')) d.arrow(); else d.map.radar(d.radarCv); } }
     if ((ctxT -= dt) <= 0) { ctxT = 0.15; d.context(); }
     if ((hudT -= dt) <= 0) { hudT = 0.3; d.chips(); }
-    if ((placeT -= dt) <= 0 && !passage.on && !thrown.on) { placeT = 1.2; const q = placeOf(P.x, P.z), n = nameOf(q, P.x, P.z); if (q + n !== kind) { kind = q + n; d.progress.showPlaceAs('ow:' + kind, tt(n), tt('The Other Side')); } d.progress.discoverOver(placeKey(q, P.x, P.z), tt(n)); }
+    if ((placeT -= dt) <= 0 && !passage.on && !thrown.on) { placeT = 1.2; const q = w.drift.on ? 'whale' : placeOf(P.x, P.z, P.y), n = nameOf(q, P.x, P.z); if (q + n !== kind) { kind = q + n; d.progress.showPlaceAs('ow:' + kind, tt(n), tt('The Other Side')); } d.progress.discoverOver(q === 'whale' ? 'whale:0,0' : placeKey(q, P.x, P.z), tt(n)); }
   }
   function draw(now) {
     if (d.map.open) return;
