@@ -174,15 +174,16 @@ export function sample(x, z) {
     const mn = fbm(x * 0.0045 - 333, z * 0.0045 + 71, 3) + vnoise(x * 0.03, z * 0.03) * 0.03 + vnoise(x * 0.09, z * 0.09) * 0.008;
     const mesa = sstep(0.115, 0.172, mn) * 2.4 + sstep(0.17, 0.195, mn) * 8 + sstep(0.27, 0.29, mn) * 7 + sstep(0.37, 0.385, mn) * 6
       + sstep(0.2, 0.26, mn) * vnoise(x * 0.04 - 9, z * 0.04) * 1.2; // weathered, uneven tops
-    h += mesa * sstep(0.45, 0.8, dw);
-    // great dunes here and there: fields of tall sand hills, a long gentle back to the wind and a steeper slip face
+    const mesaH = mesa * sstep(0.45, 0.8, dw);
+    h += mesaH;
+    // great dunes, wide sand seas of them as in the Sahara: tall sand hills, a long gentle back to the wind and a steeper slip face
     // on the lee side, their crests bowed by the wind (sand seas between the plains of small ripples)
-    let sea = sstep(0.6, 0.75, vnoise(x * 0.0011 + 40, z * 0.0011 - 77) * 0.5 + 0.5 + wob * 0.15) * sstep(0.5, 0.9, dw) * (1 - sstep(2.6, 7, mesa)); // (not heaped on the mesas themselves)
+    let sea = sstep(0.42, 0.6, vnoise(x * 0.0011 + 40, z * 0.0011 - 77) * 0.5 + 0.5 + wob * 0.02) * sstep(0.5, 0.9, dw) ; // (where a dune meets a mesa the sand banks up against its foot and spills over its edge, as it does in the Sahara: never a wall of sand cut off where the dune would stop)
     if (sea > 0.001) sea *= pitCalm(x, z); // (nor round a pit mine: its ramps were laid on the land as it was)
     if (sea > 0.001) {
-      const p = u * 0.0036 + wob * 1.6 + vnoise(x * 0.0019 - 5, z * 0.0019 + 12) * 0.9, f = p - Math.floor(p);
-      const back = sstep(0, 0.8, f), lee = sstep(1, 0.8, f), prof = f < 0.8 ? back * back * (1.6 - 0.6 * back) : lee * lee * (3 - 2 * lee);
-      dune = prof * (11 + 7 * (vnoise(x * 0.0023 + 3, z * 0.0023 - 9) * 0.5 + 0.5)) * sea;
+      const p = u * 0.003 + wob * 0.06 + vnoise(x * 0.0006 - 5, z * 0.0006 + 12) * 0.45 + vnoise(x * 0.0019 - 5, z * 0.0019 + 12) * 0.06, f = p - Math.floor(p); // (some 330 m crest to crest; the rows bowed by broad, slow warps only, so no stretch of a slip face gets squeezed steeper)
+      const back = sstep(0, 0.66, f), lee = sstep(1, 0.66, f), prof = f < 0.66 ? back * back * (1.6 - 0.6 * back) : lee; // (the slip face a third of it: tall dunes stand no steeper than sand will lie)
+      dune = Math.max(0, prof * (24 + 16 * (vnoise(x * 0.0023 + 3, z * 0.0023 - 9) * 0.5 + 0.5)) * sea - mesaH); // (Sahara-like, jehoon Dec 24: 24 to 40 m; over a mesa only what rises above it)
       h += dune;
     }
   }

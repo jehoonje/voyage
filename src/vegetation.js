@@ -171,6 +171,13 @@ export function canopyAt(b, h, stand) {
  * stand (-1..1, slowly varying): forests grow in stands of one kind — fir woods, broadleaf
  * woods, birch groves — with only a little of anything else mixed in. Jungles stay a tangle.
  */
+/** the desert, Sahara-like (desertFields.js): saguaros only in groves, rocks mostly in rocky patches with the dry scrub
+ *  only there, bones now and then, rock stacks in some stretches; the great dunes bare */
+export function pickDesert(r, grove, rocky, stand, dune) {
+  if (dune > 2.5) return r < 0.0015 ? 'bones' : null; // (the sand sea: bare but for a bleached skull now and then)
+  const a = 0.09 * grove, b = a + 0.01 + 0.1 * rocky, c = b + 0.08 * rocky, d = c + 0.003;
+  return r < a ? 'cactus' : r < b ? 'redrock' : r < c ? 'dryshrub' : r < d ? 'bones' : stand > 0.3 && r < d + 0.0015 ? 'hoodoo' : null; // (rock stacks stand in some stretches of desert, a few to a field)
+}
 /** dry: the desert's weight in the climate (world.js weights): high ground in desert country wears no snow */
 export function pickVegetation(b, r, h, stand = 0, dry = 0) {
   // willows like the low ground by rivers and lakes
@@ -182,7 +189,7 @@ export function pickVegetation(b, r, h, stand = 0, dry = 0) {
       return r < 0.34 ? 'broad' : r < 0.37 ? 'birch' : r < 0.39 ? 'rock' : r < 0.47 ? 'bush' : r < 0.53 ? 'fern' : r < 0.535 ? 'log' : r < 0.548 ? 'mushrooms' : null; // broadleaf wood (and the deadwood a wood leaves on its floor)
     case 'jungle': return r < 0.5 ? 'jungle' : r < 0.57 ? 'broad' : r < 0.67 ? 'bigleaf' : r < 0.78 ? 'fern' : r < 0.84 ? 'bush' : r < 0.86 ? 'rock' : r < 0.866 ? 'log' : null; // (and the jungle's fallen trunks, deep in moss)
     case 'meadow': return r < 0.03 ? 'broad' : r < 0.055 ? 'birch' : r < 0.07 ? 'rock' : r < 0.16 ? 'bush' : null;
-    case 'desert': return r < 0.03 ? 'cactus' : r < 0.055 ? 'redrock' : r < 0.11 ? 'dryshrub' : r < 0.113 ? 'bones' : stand > 0.3 && r < 0.1145 ? 'hoodoo' : null; // (rock stacks stand in some stretches of desert, a few to a field)
+    case 'desert': return pickDesert(r, 0, 0, stand, 0); // (chunks.js calls pickDesert with the fields)
     case 'beach': return h > 0.8 && r < 0.07 ? 'palm' : h > 0.9 && h < 3 && r < 0.082 ? 'driftwood' : null; // (driftwood the sea left along the top of the beach)
     case 'mountain': return h > 48 ? (dry > 0.5 ? (r < 0.05 ? 'redrock' : r < 0.1 ? 'dryshrub' : null) : r < 0.1 ? 'snowpine' : r < 0.16 ? 'snowrock' : null)
       : r < 0.13 ? 'pine' : r < 0.21 ? 'rock' : r < 0.24 ? 'fern' : h > 18 && stand < -0.2 && r < 0.2418 ? 'crag' : r >= 0.2418 && r < 0.2435 ? 'snag' : null; // (granite tors on the hills' shoulders, a few to a stretch)

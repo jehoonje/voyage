@@ -10,7 +10,8 @@ import { museumClear } from './museum.js';
 import { treasureClear } from './treasureSpots.js';
 import { createTerrainMaterial } from './terrainMaterial.js';
 import { cliffPush, steepness, onCliff } from './cliffShape.js';
-import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation, HUNT_THIN, liteParts, canopyAt } from './vegetation.js';
+import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation, pickDesert, HUNT_THIN, liteParts, canopyAt } from './vegetation.js';
+import { cactusGrove, rockyPatch } from './desertFields.js';
 import { huntDepth } from './zones.js';
 import { useTreeMaterials } from './glb.js';
 import { compileFor } from './warm.js';
@@ -243,6 +244,7 @@ export class ChunkManager {
           : b === 'desert' && hash2(wi * 17 + 3, wj * 19 - 7) < 0.00003 && !s.oasis ? 'giantbones' // the bones of something enormous, half buried in the sand
           : b === 'sea' ? (shoreRockHere(x, z, s.h, wi, wj) ? 'rock' : lilyHere(x, z, s.h, wi, wj) ? 'lilies' : null) // boulders in the shallows of rocky shores (no sea stacks: jehoon, Dec 24, "기둥은 지우자")
           : s.oasis > 0.12 && b === 'desert' ? (r < 0.26 * s.oasis ? 'palm' : r < 0.26 * s.oasis + 0.1 ? 'bush' : s.oasis < 0.7 && r > 0.66 ? 'redrock' : null) // an oasis's bank: date palms round the water, some scrub, red stones along its rim (oasis.js)
+          : b === 'desert' ? pickDesert(r, cactusGrove(x, z), rockyPatch(x, z), vnoise(x * 0.0035 + 61, z * 0.0035 - 14), s.dune || 0) // saguaros in groves, scrub only by the rocks, the great dunes bare (desertFields.js)
           : pickVegetation(b, r, s.h, vnoise(x * 0.0035 + 61, z * 0.0035 - 14), b === 'mountain' && s.h > 48 ? weights(s)[0] : 0); // stand: which kind of wood grows here; dry: a desert's high ground
         if (!t) continue;
         // autumn ground grows its own trees (seasons.js): the summer ones (and the mossy rocks) give way

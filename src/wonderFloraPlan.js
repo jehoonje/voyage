@@ -24,6 +24,7 @@
 import { hash2, vnoise, sstep } from './noise.js';
 import { sample, biome } from './world.js';
 import { archClear } from './arches.js';
+import { cactusGrove, rockyPatch, BARE_DUNE } from './desertFields.js';
 import { FALLS, useFalls, SALT as SALT0, FLORA_R, FLORA_BANK, floraGround, riverDist, fallsDist, fallsWater, wonderClear, saltAt, saltD } from './wonders.js';
 import { swampField, SWAMP_WATER } from './swamp.js';
 import { blossomField, blossomTree, TREE_CELL, avenueAt, pathHere, avenueDist, trailDist, AVENUE, AVE_STEP, AVE_ROW, groveAt, shrubAt, FLOWERS, flowerWeights, flowerPatch, petalsAt, pondEdge, PONDS } from './blossom.js';
@@ -228,13 +229,15 @@ export function planDesertCell(ci, cj, step = 4) {
     const clump = vnoise(x * 0.05 + 3, z * 0.05 - 11);
     const r = hash2(gx * 19 + 4, gz * 23 - 6), q = hash2(gx * 11 - 3, gz * 5 + 8), v = hash2(gx + 27, gz - 31);
     const y = s.h - 0.06;
+    // (Sahara-like, jehoon Dec 24: the pale ones, the silvery brittlebush and the blue agaves, gone; the creosote only in
+    // the rocky patches, by the stones; the barrel cacti only in the saguaros' groves; the great dunes bare: desertFields.js)
+    if ((s.dune || 0) > BARE_DUNE) continue;
     const pJosh = 0.018 * grove, pOco = (0.0012 + 0.006 * sstep(0.25, 0.5, sl)) * (1 - grove);
-    const pScrub = 0.004 + 0.075 * stand, pBarrel = 0.06 * stand * sstep(0.2, 0.45, clump), pAgave = 0.035 * stand * sstep(0.2, 0.45, -clump);
+    const pScrub = 0.07 * rockyPatch(x, z) * (0.5 + 0.5 * stand), pBarrel = 0.06 * cactusGrove(x, z) * sstep(0.2, 0.45, clump);
     if (r < pJosh) put(out, q < 0.5 ? 'joshua' : 'joshuaB', x, z, y - 0.1, v);
     else if (r < pJosh + pOco) put(out, 'ocotillo', x, z, y - 0.05, v);
-    else if (r < pJosh + pOco + pScrub) put(out, q < 0.6 ? 'creosote' : 'brittlebush', x, z, y, v);
+    else if (r < pJosh + pOco + pScrub) put(out, 'creosote', x, z, y, v);
     else if (r < pJosh + pOco + pScrub + pBarrel) put(out, 'barrel', x, z, y - 0.04, v);
-    else if (r < pJosh + pOco + pScrub + pBarrel + pAgave) put(out, 'agave', x, z, y - 0.04, v);
   }
   return out;
 }

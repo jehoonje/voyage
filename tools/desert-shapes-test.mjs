@@ -28,7 +28,7 @@ const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
     if (hi > 8) tall++;
   }
   ok(`tall dunes rise over part of the desert, not all of it (${(tall / des * 100).toFixed(0)}% of ${des} spots)`, tall / des > 0.08 && tall / des < 0.6);
-  ok('dune seas with a gentle back and a steeper slip face, kept off the mesas', src('world.js').includes('great dunes here and there') && src('world.js').includes('(1 - sstep(2.6, 7, mesa))'));
+  ok('dune seas with a gentle back and a steeper slip face, banked against the mesas', src('world.js').includes('great dunes, wide sand seas of them as in the Sahara') && src('world.js').includes('* sea - mesaH)'));
 }
 // 3. rock arches
 {
@@ -65,7 +65,7 @@ const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
   const g = buildModels().hoodoo, P = g.attributes.position;
   let y1 = 0; for (let i = 0; i < P.count; i++) y1 = Math.max(y1, P.getY(i));
   ok(`the rock stack: sculpted blocks, ${y1.toFixed(1)} m high, ${P.count / 3} triangles (light enough for a few in sight)`, src('treeModels.js').includes('const stack = (x, y, z) =>') && y1 > 6 && P.count / 3 < 4000);
-  ok('they stand in the desert now, a few to a field', src('vegetation.js').includes("stand > 0.3 && r < 0.1145 ? 'hoodoo'"));
+  ok('they stand in the desert now, a few to a field', src('vegetation.js').includes("stand > 0.3 && r < d + 0.0015 ? 'hoodoo'"));
 }
 {
   const g = buildModels().bones, n = g.attributes.position.count / 3;
