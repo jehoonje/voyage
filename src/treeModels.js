@@ -583,7 +583,25 @@ export function buildModels() {
     }
     parts.push(new THREE.SphereGeometry(r * 1.3, 10, 5).scale(1, 0.5, 1).translate(0, y, 0));
     parts.push(new THREE.SphereGeometry(1.25, 8, 4).scale(1, 0.6, 1).translate(1.2, 4.6, 0.3)); // a mossy ledge
-    M.seastack = paint(faceted(parts, { jitter: 0.2, seed: 3 }), mossyStone);
+    // a sea stack: a tall pillar of bedded grey rock the sea has cut off from the cliffs, wider at its foot, a notch
+    // worn in at the waterline (its base stands a metre or two under the water), ledges where the beds come out, and
+    // a cap of grass and thrift on top
+    const pillar = (x, y, z) => {
+      const tw = 1 + 0.06 * Math.sin(y * 0.9), w = (2.3 - 0.07 * y) * tw, notch = 0.45 * Math.exp(-(((y - 2.2) / 0.7) ** 2));
+      let d = roundBox(x, y, z, [0.15 * Math.sin(y * 0.3), 5.6, 0], [w - notch, 6.2, w * 0.8 - notch], 1.1);
+      const f = ((y / 1.3) % 1 + 1) % 1;
+      d += 0.3 * sstep(0.6, 0.85, f) * (1 - sstep(0.9, 1, f)); // (the beds: softer layers worn back between ledges)
+      d -= vnoise(x * 0.9 + 4, y * 0.25 + z * 0.9) * 0.35 + vnoise(x * 2.6, y * 2.2 - z * 2.6) * 0.06;
+      d = smin(d, ellipsoid(x, y, z, [0.4, 11.6, 0.1], [w * 0.95, 0.9, w * 0.78]), 0.6); // (its rounded top)
+      d = Math.min(d, ellipsoid(x, y, z, [2.6, 0.6, 1.4], [1.1, 1.3, 1]) - vnoise(x * 1.5, z * 1.5) * 0.12); // fallen blocks at its foot
+      return smax(d, -0.4 - y, 0.1);
+    };
+    M.seastack = paint(faceted([sculpted(pillar, [-3.4, -0.6, -2.8], [4, 13, 2.8], 0.4)], { jitter: 0.05, crease: 0.85, seed: 3 }), (t, ny, x, y, z) => {
+      const [r, g, b] = mossyStone(t, ny, x, y, z), up = sstep(0.86, 0.95, t) * sstep(0.3, 0.7, ny); // (only its top grows grass)
+      const k = 0.98 + vnoise(x * 0.5, y * 0.8) * 0.06 + 0.07 * Math.sin(y * 4.83), wet = 1 - 0.3 * (1 - sstep(0.1, 0.24, t)); // (the beds a shade apart; dark wet rock at the foot)
+      const rock = [0.5 * k * wet, 0.48 * k * wet, 0.45 * k * wet];
+      return [rock[0] + (r - rock[0]) * up, rock[1] + (g - rock[1]) * up, rock[2] + (b - rock[2]) * up];
+    });
   }
   {
     // a granite tor, as on the shoulders of hills: rounded slabs of grey stone piled on a bedrock knoll, split by

@@ -10,5 +10,12 @@ let y1 = 0, green = 0; for (let i = 0; i < P.count; i++) { y1 = Math.max(y1, P.g
 ok(`the tor: sculpted slabs, ${y1.toFixed(1)} m high, ${P.count / 3} triangles`, src('treeModels.js').includes('const tor = (x, y, z) =>') && y1 > 4.5 && P.count / 3 < 4000);
 ok(`mostly grey stone, moss only in places (${(green / P.count * 100).toFixed(0)}% green)`, green / P.count < 0.35);
 ok('its own shape (no longer the sea stack\'s), placed on the hills, bumped into at its size', src('vegetation.js').includes('crag: [[G.crag, M.stone]]') && src('vegetation.js').includes("stand < -0.2 && r < 0.2418 ? 'crag'") && src('chunks.js').includes('crag: [2.0, 0.8, 0.6]'));
+// sea stacks: the old drum-stack pillar sculpted anew and set in the shallows off some coasts
+{
+  const g = buildModels().seastack, P = g.attributes.position;
+  let y1 = 0; for (let i = 0; i < P.count; i++) y1 = Math.max(y1, P.getY(i));
+  ok(`the sea stack: a sculpted pillar of bedded rock, ${y1.toFixed(1)} m high, ${P.count / 3} triangles`, src('treeModels.js').includes('const pillar = (x, y, z) =>') && y1 > 11 && P.count / 3 < 4000);
+  ok('standing in the shallows close off a coast, boats and swimmers bump into it', src('chunks.js').includes("b === 'sea' ? (seaStackHere(x, z, s.h, wi, wj) ? 'seastack' : null)") && src('chunks.js').includes('seastack: [2.0, 0.8, 0.8]') && src('vehicles.js').includes('solidsNear'));
+}
 console.log(fail ? `\n${fail} FAILED` : '\nall tor tests passed');
 process.exit(fail ? 1 : 0);
