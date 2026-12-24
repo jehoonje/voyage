@@ -1321,6 +1321,7 @@ body.touring #radioBtn{display:none!important}
 #radioNow.enter{animation:rn-in .4s ease both}
 #radioNow.gone{opacity:0;pointer-events:none}
 body.map-open #radioNow{z-index:19} /* behind the open map */
+body.map-open #wheelBtn{display:none}
 @keyframes rn-in{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){#radioNow{transition:opacity .2s}}
 body.touring #radioNow{display:none!important}
@@ -2178,3 +2179,54 @@ body.touring.tray-open #campBtn{display:none}
   #wheelBtn svg,#wheelBtn path{transition:none}
 }
 body.touring #tray #campMenu{grid-auto-columns:170px} /* (one tile: no wider than a tile, the hand points at it) */
+
+/* ---------- through a sky lens (other/passage.js) ----------
+   A flashbang: all white at once (.on, FLASH_IN), for as long as the worlds take to change places, and then the sight
+   coming back (.off): most of it quickly, the last of the glare slowly, darkest from the edges in. Only opacity moves,
+   so the browser carries it by itself however busy the page is. */
+#warp{position:fixed;inset:0;z-index:58;overflow:hidden;pointer-events:none}
+#warp i{position:absolute;inset:0;opacity:0;will-change:opacity;background:#fff}
+#warp i+i{background:radial-gradient(circle at 50% 46%,#fff 0,rgba(255,255,255,.92) 26%,rgba(255,252,240,.5) 58%,rgba(255,250,230,.12) 100%)}
+#warp.on i{opacity:1;animation:wf-in .05s linear both}
+#warp.off i{animation:wf-out .75s cubic-bezier(.2,.5,.5,1) both}
+#warp.off i+i{animation:wf-out 1.8s cubic-bezier(.25,.35,.45,1) both}
+@keyframes wf-in{from{opacity:0}}
+@keyframes wf-out{from{opacity:1}to{opacity:0}}
+
+/* opened inside another app (inApp.js): the way out to a real browser, over everything, from the first moment */
+#inApp{z-index:200;background:rgba(6,6,8,.94);opacity:1;padding:calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom))}
+#inApp .ia-mark{display:block;margin:0 0 16px;font:400 34px/1 var(--display);color:#fff;letter-spacing:.02em}
+#inApp .ask-box .go{display:flex;align-items:center;width:100%;height:54px;margin:0 0 8px;justify-content:center;font-size:18px;text-decoration:none;box-sizing:border-box}
+#inApp .ask-box .ia-how{margin:12px 0 6px;padding:10px 12px;font-size:13.5px;line-height:1.5;color:rgba(255,255,255,.66);background:rgba(255,255,255,.06);transition:background .3s,color .3s}
+#inApp .ask-box .ia-how.look{color:#fff;background:rgba(242,181,60,.24)}
+#inApp .ia-stay{display:block;width:100%;min-height:44px;margin:0;padding:0;border:0;background:none;color:rgba(255,255,255,.62);font:500 14px/1 var(--ui);text-decoration:underline;text-underline-offset:3px}
+#inApp .ask-box .go::after{display:none}
+
+/* ============================================================================================
+   The other side of a sky lens (body.other: other/side.js). The very same interface, turned inside out: every plate,
+   button, menu and map is drawn in the opposite of its colours (black glass gone white, gold gone blue). What holds a
+   picture is turned back again, so it keeps its own. The words that stand on the world itself with no plate under them
+   stay light, with the accents' opposites in a light shade: this is a dark place.
+   ============================================================================================ */
+body.other .hud:not(#names,#joy,#setMenu,#toast,#stats,#place,#pickup),body.other #setMenu .sm-panel,body.other :is(#map,.ask,#keepCard,#radioWheel,#radioNow){filter:invert(1)}
+body.other :is(#buffs,#hp,#breath,#meAvatar,.hud img,.hud .flag,.rows .ico,#tray .tr-grid .mi i,#radioWheel .rw-disc img){filter:invert(1)}
+body.other{--sky-gold:#b7ccff;--sky-teal:#ffabc0}
+body.other #setMenu{background:rgba(228,221,250,.5)}
+body.other #fade{background:#e9e3fb}
+body.other .act-btn{background:rgba(10,10,10,.62)}
+body.other :is(#stats,#place,#toast,#pickup){--amber:var(--sky-gold);--teal:var(--sky-teal);color:#fff}
+body.other :is(#clock,#xptxt,#place b,#place small,#toast .t,#toast .x){color:#fff}
+body.other #lvl{color:var(--sky-teal)} body.other #area,body.other #toast .k{color:var(--sky-gold)}
+/* home's rides, making and hook have no place there; its menu holds three (Emote, Echo, Travel), side by side round Jump */
+body.other :is(#rideBtn,#campBtn,#hookBtn,#viewBtn,#raftSeats){display:none!important}
+body:not(.other) #callBtn{display:none!important}
+#callBtn{--wd:45ms;--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='6.5' cy='12' r='2.6'/%3E%3Cpath d='M12 8.3c1.9 2.200 1.9 5.200 0 7.400M15.300 6c3 3.500 3 8.500 0 12M18.500 3.800c4 4.800 4 11.600 0 16.400'/%3E%3C/svg%3E")}
+body.other #emoteBtn{--wd:90ms}
+@media (min-height:501px){
+  #callBtn{right:calc(27px + var(--sr));bottom:calc(59px + var(--sb));--dx:-56px;--dy:-56px}
+  body.other #emoteBtn{right:calc(104px + var(--sr));bottom:calc(40px + var(--sb));--dx:21px;--dy:-75px}
+}
+@media (max-height:500px){
+  #callBtn{right:calc(19px + var(--sr));bottom:calc(17px + var(--sb));--dx:-53px;--dy:-53px}
+  body.other #emoteBtn{right:calc(86px + var(--sr));bottom:calc(10px + var(--sb));--dx:14px;--dy:-60px}
+}

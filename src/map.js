@@ -6,7 +6,7 @@
 // the map a small arrow on the rim says which way to walk.
 import { clamp, mix, sstep } from './noise.js';
 import { sample, groundColor } from './world.js';
-import { CELL } from './progress.js';
+import { CELL, OVER_CELLS } from './progress.js';
 import { KINDS, landmarksIn, sitesWithin, LANDMARK_NAME, siteAt, LANDMARK_GRID } from './landmarks.js';
 import { zonesNear } from './zones.js';
 import { PERKS } from './perks.js';
@@ -62,8 +62,11 @@ export function createMap(progress, getPlayer, extra = {}) {
   // it back). Only the drawing changes: nothing is added to your charted ground, your XP or your save.
   const CHEAT = { out: 27, in: 7, gap: 4000 };
   let revealAll = false, cheatOut = 0, cheatIn = 0, cheatAt = 0;
+  // on the other side of a sky lens (other/map.js) it is that land's map: its cells are kept among yours, `off` cells
+  // away east (progress.js OVER_CELLS); it colours them and sets its own marks, and nothing of home's is drawn
+  let over = null;
   try { revealAll = localStorage.getItem('echo-map-all') === '1'; } catch { /* off */ }
-  const seen = (k) => revealAll || st.cells.has(k);
+  const seen = (k) => revealAll || st.cells.has(over ? over.key(k) : k);
   function cheatPress(dir) {
     const now = Date.now();
     if (now - cheatAt > CHEAT.gap) { cheatOut = 0; cheatIn = 0; }
@@ -79,7 +82,7 @@ export function createMap(progress, getPlayer, extra = {}) {
   }
   /* the charted cells as numbers (kept in step with st.cells, which only grows, or is cleared on a fresh start),
      their bounds, and the same cells gathered into blocks of a few for a map drawn far out */
-  let cellList = [], cellsSeen = 0, bbox = null;
+  let cellList = [], cellsSeen = 0, bbox = null; // (of the land the map is of now)
   const blocks = new Map(); // block size (cells) → flat [i, j, colour, …]
   let farDone = new Set(), farList = [], farUpTo = 0; // landmarks on or beside charted ground, gathered as it grows
   function syncCells() {
@@ -89,7 +92,9 @@ export function createMap(progress, getPlayer, extra = {}) {
     let k = 0;
     for (const key of st.cells) {
       if (k++ < cellsSeen) continue;
-      const c = key.indexOf(','), i = +key.slice(0, c), j = +key.slice(c + 1);
+      const c = key.indexOf(','), j = +key.slice(c + 1); let i = +key.slice(0, c);
+      if (i > OVER_CELLS / 2 !== !!over) continue; // (the other land's)
+      if (over) i -= OVER_CELLS;
       cellList.push(i, j);
       if (!bbox) bbox = [i, i, j, j];
       else { if (i < bbox[0]) bbox[0] = i; if (i > bbox[1]) bbox[1] = i; if (j < bbox[2]) bbox[2] = j; if (j > bbox[3]) bbox[3] = j; }
@@ -164,14 +169,16 @@ export function createMap(progress, getPlayer, extra = {}) {
   const marks = []; // where each landmark was drawn last, for tapping
   const labelBoxes = [];
 
-  $('legend').innerHTML = LEGEND.map(([n, c]) => `<span><i style="background:${c}"></i>${tt(n)}</span>`).join('')
+  const LEGEND_HTML = LEGEND.map(([n, c]) => `<span><i style="background:${c}"></i>${tt(n)}</span>`).join('')
     + LANDMARKS.map(([n, cls]) => `<span><i class="lm ${cls}"></i>${tt(n)}</span>`).join('')
     + `<span><i class="me" style="background:${HUB_INK};border-radius:50%;box-shadow:0 0 0 2px #fff6e2"></i>${tt('Meeting camp')}</span>`
     + `<span><i class="me" style="background:rgba(216,68,46,.25);border:2px dashed ${ZONE_INK};border-radius:50%"></i>${tt('Hunting ground')}</span>`
     + `<span><i class="me" style="background:${ONLINE_INK};border-radius:50%"></i>${tt('Explorers online')}</span>`
     + `<span><i class="me" style="background:${FRIEND_INK};border-radius:50%"></i>${tt('Friends')}</span>`;
+  $('legend').innerHTML = LEGEND_HTML;
 
   function cellColor(i, j, k) {
+    if (over) return over.colour(i, j);
     let c = colors.get(k);
     if (c) return c;
     const x = (i + 0.5) * CELL, z = (j + 0.5) * CELL, s = sample(x, z);
@@ -422,7 +429,7 @@ export function createMap(progress, getPlayer, extra = {}) {
       }
     }
     // the land round lit beacons (beacons.js): drawn in for everyone, though not your own charted land (no XP)
-    const bc = extra.getBeacons ? extra.getBeacons() : null;
+    const bc = !over && extra.getBeacons ? extra.getBeacons() : null;
     if (bc && bc.lit.length && !revealAll) {
       const step = zoom < 1 ? Math.ceil(2 / zoom) : 1, rr = Math.ceil(bc.reveal / CELL), sz = zoom * step + 0.6;
       for (const b of bc.lit) {
@@ -460,6 +467,7 @@ export function createMap(progress, getPlayer, extra = {}) {
         if (zoom >= 3 && b.name) pinLabel(b.name, sx, sy + 17, '#8a3a10');
       }
     }
+    if (over) over.marks(ctx, { w, h, zoom, toScreen, p, charted, pinLabel, edgeArrow, cell: CELL }); else {
     // the museum (museum.js): a little temple, always shown (a place everyone can find), its name close in
     const mu = extra.getMuseum ? extra.getMuseum() : null;
     if (mu) {
@@ -595,9 +603,10 @@ export function createMap(progress, getPlayer, extra = {}) {
     // mines and old ruins, charted land plainly and the dark with a hint
     drawLandmarks((cx - w / 2 / zoom) * CELL, (cx + w / 2 / zoom) * CELL,
       (cz - h / 2 / zoom) * CELL, (cz + h / 2 / zoom) * CELL, w, h, toScreen, p);
+    }
     // the other explorers online, wherever they are: a quiet dot each (an arrow on the rim when off the map) —
     // no names on the land itself, so the map stays a map
-    const others = extra.getOnline ? extra.getOnline() : [];
+    const others = over ? over.peers() : extra.getOnline ? extra.getOnline() : [];
     let rimmed = 0;
     for (const o of others) {
       const [sx, sy] = toScreen(o.x, o.z);
@@ -617,7 +626,7 @@ export function createMap(progress, getPlayer, extra = {}) {
       const mo = $('mapOnline');
       const today = extra.getVisits ? extra.getVisits() : null; // and how many came today
       // on your own (no one else on): no count shown — except to the admin
-      const n = 1 + others.length, showN = n > 1 || (extra.isAdmin && extra.isAdmin());
+      const n = 1 + (over ? extra.getOnline() : others).length, showN = n > 1 || (extra.isAdmin && extra.isAdmin());
       if (mo) {
         mo.innerHTML = (showN ? `<i></i>${tt('Online: {n}', { n: `<b>${n}</b>` })}` : '')
           + (today != null ? (showN ? '<span class="mo-sep"></span>' : '') + tt('Today: {n}', { n: `<b>${today}</b>` }) : '');
@@ -634,8 +643,8 @@ export function createMap(progress, getPlayer, extra = {}) {
     ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#0a0a0a'; ctx.lineWidth = 2.5;
     ctx.fill(); ctx.stroke();
     ctx.restore();
-    const note = extra.placeNote ? extra.placeNote() : '';
-    let stat = travel ? tt('Tap one of your camps to travel there')
+    const note = !over && extra.placeNote ? extra.placeNote() : '';
+    let stat = over ? over.stat(cellList.length / 2 * CELL * CELL / 1e6) : travel ? tt('Tap one of your camps to travel there')
       : tt('{km} km² explored · {r} regions · {b}/{all} terrains', { km: progress.areaKm2().toFixed(2), r: st.regions.size, b: st.biomes.size, all: Object.keys(PERKS).length }) + (note ? ' · ' + note : '');
     if (picked && !travel) {
       stat += ' · ' + whereIs(picked.kind, Math.hypot(picked.x - p.x, picked.z - p.z), picked.x - p.x, picked.z - p.z) + (picked.known ? '' : ` (${tt('uncharted')})`);
@@ -728,7 +737,7 @@ export function createMap(progress, getPlayer, extra = {}) {
   }
   let radarK = 1; // zoom: in a hunting ground the radar draws in (about 130 m to the rim) so the game round you spreads out
   function radar(rcv) {
-    const want = extra.radarZoom ? extra.radarZoom() : 1;
+    const want = extra.radarZoom && !over ? extra.radarZoom() : 1;
     radarK += (want - radarK) * 0.35; if (Math.abs(want - radarK) < 0.01) radarK = want;
     const rc = rcv.getContext('2d'), S = rcv.width, R = S / 2, z = S / 40 * radarK; // about 20 cells (320 m) out to the rim
     if (!hatch) {
@@ -754,6 +763,7 @@ export function createMap(progress, getPlayer, extra = {}) {
       }
     }
     const toR = (x, y) => [R + (x / CELL - pi) * z, R + (y / CELL - pj) * z];
+    if (over) over.radar(rc, { toR, R, z: z / CELL, charted }); else {
     // hunting grounds within reach: their red edge
     for (const zn of zonesNear(p.x, p.z, R / z * CELL)) {
       const [sx, sy] = toR(zn.x, zn.z), rr = zn.r / CELL * z;
@@ -809,8 +819,9 @@ export function createMap(progress, getPlayer, extra = {}) {
         rc.fillStyle = '#f2b53c'; rc.fillText('?', sx, sy + 1);
       }
     }
+    }
     // the other explorers online: a small dot each, wherever they are on the continent
-    for (const o of (extra.getOnline ? extra.getOnline() : [])) {
+    for (const o of (over ? over.peers() : extra.getOnline ? extra.getOnline() : [])) {
       const [sx, sy] = toR(o.x, o.z);
       if (Math.hypot(sx - R, sy - R) > R - 6) continue;
       rc.beginPath(); rc.arc(sx, sy, 5.5, 0, Math.PI * 2); rc.fillStyle = '#0a0a0a'; rc.fill();
@@ -825,6 +836,12 @@ export function createMap(progress, getPlayer, extra = {}) {
     rc.restore();
   }
 
+  /** the map of the other side (o: other/map.js) from now on, or home's again (null) */
+  function setOver(o) {
+    if (open) toggle();
+    over = o; cellList = []; cellsSeen = 0; bbox = null; blocks.clear(); farDone = new Set(); farList = []; farUpTo = 0; picked = null; marks.length = 0; zoom = 6;
+    $('legend').innerHTML = o ? o.legend : LEGEND_HTML;
+  }
   /** open zoomed all the way out: the little you have seen, in all that you haven't (the first-visit walk's last beat) */
   function wide() { if (!open) toggle(); travel = false; zoom = 3; center(); request(); }
   /** opens close in on where you are, then draws back as far as the map goes, every landmark pinned on the way:
@@ -842,5 +859,5 @@ export function createMap(progress, getPlayer, extra = {}) {
     };
     tick();
   }
-  return { toggle, openTravel, wide, sweep, request, radar, get open() { return open; } };
+  return { toggle, setOver, openTravel, wide, sweep, request, radar, get open() { return open; } };
 }

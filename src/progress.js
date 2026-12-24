@@ -2,6 +2,7 @@
 import { sanitizeRelics } from './relics.js';
 import { sanitizeFinds } from './treasureList.js';
 import { regionNameOf } from './regionNames.js';
+import { cleanOther } from './other/land.js';
 import { sample, biome, BIOME_NAME, seasonPlace } from './world.js';
 import { store } from './store.js';
 import { perksFor, PERKS } from './perks.js';
@@ -12,6 +13,9 @@ import { toastBuzz } from './haptics.js';
 
 export const CELL = 16;
 export const REGION = 350;
+/** the other side of a sky lens (other/): its charted ground is kept among home's own cells, this many off to the east
+ *  (600 km, where no one walks), so an app from before keeps it too, and it counts in how much you have explored */
+export const OVER_CELLS = 37500, OVER_XP = 10; // (and all XP is ten times itself there)
 const SAVE_KEY = 'mjdr-save';
 /** materials don't take a bag slot; everything else (each kind of fish…) takes one.
  *  forage (what you pick off the ground) doesn't either, so a walk never fills the bag */
@@ -54,8 +58,8 @@ function cleanSea(v) {
 export function createProgress() {
   const $ = (id) => document.getElementById(id);
   // codex: per fish { n, best (cm), where (terrain of the first one) }; buffs: { speed|bite: { until (server ms), k } }
-  const st = { xp: 0, lvl: 1, items: {}, cells: new Set(), regions: new Set(), biomes: new Set(), codex: {}, buffs: {}, name: '', guideDone: false, mines: new Set(), craft: {}, ruins: new Set(), finds: new Set(), tent: null, scope: null, stars: [], restAt: 0, spotted: new Set(), lookouts: [], visited: new Set(), letters: [], house: null, igloo: null, homeRestAt: 0, flashTold: false, cabinSets: [], giftDay: '', grappleWorn: null, relics: {}, sea: {}, given: [] };
-  let dirty = false, lastCell = '', lastPlace = '', perks = perksFor(st.biomes), cellXp = 0;
+  const st = { xp: 0, lvl: 1, items: {}, cells: new Set(), regions: new Set(), biomes: new Set(), codex: {}, buffs: {}, name: '', guideDone: false, mines: new Set(), craft: {}, ruins: new Set(), finds: new Set(), suit: null, tent: null, scope: null, stars: [], restAt: 0, spotted: new Set(), lookouts: [], visited: new Set(), letters: [], house: null, igloo: null, homeRestAt: 0, flashTold: false, cabinSets: [], giftDay: '', grappleWorn: null, relics: {}, sea: {}, given: [] };
+  let dirty = false, lastCell = '', lastPlace = '', perks = perksFor(st.biomes), cellXp = 0, rate = 1;
   const itemListeners = [], regionListeners = [];
   /** +1 to how far you can see (map reveal) while a sight buff is running */
   const sightBonus = () => { const b = st.buffs.sight; return b && b.until > serverNow() ? Math.round(b.k) : 0; };
@@ -200,7 +204,7 @@ export function createProgress() {
   }
 
   function gain(n) {
-    st.xp += n; dirty = true;
+    st.xp += Math.round(n * rate); dirty = true;
     while (st.xp >= need(st.lvl)) {
       st.xp -= need(st.lvl); st.lvl++;
       const note = st.lvl === FISH_LVL ? tt('Now you can fish by the water')
@@ -280,6 +284,9 @@ export function createProgress() {
     },
     /** the plaza's presents were opened on this day (Korean date, 'YYYY-MM-DD'): once a day each */
     openedGift(day) { st.giftDay = String(day).slice(0, 10); dirty = true; },
+    /** the diving suit out of the cave's chest (other/cave.js): yours, and on or off */
+    get suit() { return st.suit; },
+    setSuit(on) { st.suit = { on: !!on }; dirty = true; itemListeners.forEach((f) => f()); },
     /** the grapple hook on or off: kept with the save (so it is still on when you come back, on any device) */
     setGrappleWorn(on) { st.grappleWorn = !!on; dirty = true; },
     /** a food buff: kind 'speed' | 'bite', k = strength, for secs */
@@ -342,6 +349,8 @@ export function createProgress() {
       st.finds = sanitizeFinds(s.finds, Object.keys(st.relics), st.given); // (an app from before the treasures would drop the list: what you carry or gave still counts)
       st.guideDone = s.guideDone ?? (s.lvl >= 2); // saves from before the guide: only new-ish players get it
       st.flashTold = s.flashTold ?? (s.lvl >= 15); // saves from before: at Lv.15 and up the flash jump was already theirs
+      st.suit = s.suit && typeof s.suit === 'object' ? { on: s.suit.on !== false } : null; // (a save from before it has none)
+      st.other = cleanOther(s.other); // (over on the other side of a sky lens, and where: other/. An app from before drops it: you are back at the lens)
       refreshPerks();
       lastCell = ''; // reveal the ground around the player again (a reloaded save may not know it yet)
       hud();
@@ -351,7 +360,7 @@ export function createProgress() {
       st.xp = 0; st.lvl = 1; st.items = {}; st.cells.clear(); st.regions.clear(); st.biomes.clear(); st.codex = {}; st.buffs = {}; st.guideDone = false; st.mines.clear(); st.craft = {}; st.ruins.clear();
       st.name = ''; // a new explorer gets a new name (탐험가1234) rather than the last one
       st.tent = null; st.scope = null; st.stars = []; st.restAt = 0; st.spotted.clear(); st.lookouts = []; st.visited.clear(); st.letters = [];
-      st.house = null; st.igloo = null; st.homeRestAt = 0; st.flashTold = false; st.cabinSets = []; st.giftDay = ''; st.grappleWorn = null; st.relics = {}; st.sea = {}; st.given = []; st.finds = new Set();
+      st.house = null; st.igloo = null; st.homeRestAt = 0; st.flashTold = false; st.cabinSets = []; st.giftDay = ''; st.grappleWorn = null; st.relics = {}; st.sea = {}; st.given = []; st.finds = new Set(); st.suit = null; st.other = null;
       refreshPerks();
       dirty = true; hud();
     },
@@ -365,8 +374,26 @@ export function createProgress() {
         house: st.house, igloo: st.igloo, homeRestAt: st.homeRestAt, flashTold: st.flashTold, cabinSets: st.cabinSets, giftDay: st.giftDay,
         ...(st.grappleWorn == null ? {} : { grappleWorn: st.grappleWorn }),
         relics: st.relics, sea: st.sea, given: st.given, finds: [...st.finds],
+        ...(st.suit ? { suit: st.suit } : {}),
+        ...(st.other ? { other: st.other } : {}),
       });
     },
+    /** where you are on the other side of a sky lens ({ x, z, id: the lens you went in by }), or null: home */
+    setOther(o) { const v = cleanOther(o); if (JSON.stringify(v) === JSON.stringify(st.other || null)) return; st.other = v; dirty = true; },
+    /** over on the other side of a sky lens (on), or home again: how much what you do there is worth */
+    setOver(on) { rate = on ? OVER_XP : 1; cellXp = 0; lastCell = ''; lastPlace = ''; hud(); },
+    /** charts the ground round you there, as explore does at home */
+    exploreOver(px, pz) {
+      const ci = Math.floor(px / CELL), cj = Math.floor(pz / CELL), key = 'o' + ci + ',' + cj;
+      if (key === lastCell) return;
+      lastCell = key; let n = 0; const R = perks.reveal + sightBonus();
+      for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { if (i * i + j * j > R * R + 1) continue; const k = ci + i + OVER_CELLS + ',' + (cj + j); if (!st.cells.has(k)) { st.cells.add(k); n++; } }
+      if (n) { dirty = true; cellXp += n * CELL_XP; const whole = Math.floor(cellXp); if (whole) { cellXp -= whole; gain(whole); } else hud(); }
+    },
+    /** a place there come to for the first time (key: which one): its notice and its XP. False if you know it */
+    discoverOver(key, name) { const k = 'ow:' + key; if (st.regions.has(k)) return false; st.regions.add(k); dirty = true; regionToast('Region discovered', name, REGION_XP * rate, 0); gain(REGION_XP); return true; },
+    /** the place card, for somewhere that is no region of home's (the other side) */
+    showPlaceAs(key, name, kind) { if (key === placeKey) return; $('placeName').textContent = name; $('placeBiome').textContent = kind; lastPlace = ''; lastCell = ''; showPlace(key); },
     /** chart every cell within R cells of (x, z) at once (a spyglass); new ground pays as if walked (× xpRate). Returns how many were new */
     revealAround(x, z, R, xpRate = 1) {
       const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL);
