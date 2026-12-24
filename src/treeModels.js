@@ -64,7 +64,7 @@ function limb(from, to, r, bend = false) {
   // a bough is never a ruler: one joint along it, where it bends up toward the light and a little to one side (the
   // bend from a hash of where it grows, so the trees' own random numbers, and so their crowns, stay as they were)
   if (!bend) { // (roots, a pine's hidden boughs and stubs stay one straight piece)
-    const g = new THREE.CylinderGeometry(r * 0.55, r, len, 6, 1, true).translate(0, len / 2, 0); // open ends: tips hide in leaves or soil
+    const g = new THREE.CylinderGeometry(r * 0.55, r, len, r < 0.05 ? 4 : 6, 1, true).translate(0, len / 2, 0); // open ends: tips hide in leaves or soil. (A bough a few centimetres thick, a fir's inside its dense cone of sprays, is as round with four sides as with six at any distance it shows from)
     const uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i), uv.getY(i) * len / 1.6);
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize()));
