@@ -23,5 +23,10 @@ ok('something to step up onto along its length, not walk through', src('chunks.j
   ok('along the top of the beach, painted (the bone material), stepped onto', src('vegetation.js').includes('driftwood: [[G.driftwood, M.bone]]') && src('vegetation.js').includes("r < 0.082 ? 'driftwood'") && src('chunks.js').includes("if (t === 'driftwood') {"));
 }
 ok('under snow in winter (no green moss in the snow), in the jungle too', src('chunks.js').includes("log: 'snowlog', stump: 'snowstump'") && src('vegetation.js').includes('snowlog: [[G.log, M.snowBark]]') && src('vegetation.js').includes("r < 0.866 ? 'log'") && src('chunks.js').includes("t === 'snowlog' || t === 'snowstump'"));
+{
+  const [a, b] = box(M.snag);
+  ok(`a snag (a tree dead on its feet): ${b[1].toFixed(1)} m tall, bare grey wood, ${tris(M.snag)} triangles`, b[1] > 6.5 && tris(M.snag) < 600 && src('vegetation.js').includes('snag: [[G.snag, M.bone]]'));
+  ok('a few in the fir woods, on the mountainsides and in the snow, bumped into', src('vegetation.js').includes("r < 0.4375 ? 'snag'") && src('vegetation.js').includes("r < 0.2435 ? 'snag'") && src('vegetation.js').includes("r < 0.102 ? 'snag'") && src('chunks.js').includes('snag: [0.3, 0.8, 0.5]'));
+}
 console.log(fail ? `\n${fail} FAILED` : '\nall deadwood tests passed');
 process.exit(fail ? 1 : 0);

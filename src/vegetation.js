@@ -118,7 +118,8 @@ export const TYPES = {
   stump: [[G.stump, M.bark]],
   snowlog: [[G.log, M.snowBark]], // (the snowy bark: snow lies along the top where the moss was)
   snowstump: [[G.stump, M.snowBark]],
-  driftwood: [[G.driftwood, M.bone]], // (bleached by the sea: painted, no bark texture)
+  driftwood: [[G.driftwood, M.bone]],
+  snag: [[G.snag, M.bone]], // a tree that died standing (bare grey wood: painted) // (bleached by the sea: painted, no bark texture)
   stonehead: [[G.stonehead, M.stone]],
 };
 
@@ -153,7 +154,7 @@ export function pickVegetation(b, r, h, stand = 0, dry = 0) {
   if ((b === 'meadow' || b === 'forest' || b === 'jungle') && h < 5 && r < 0.05) return 'willow';
   switch (b) {
     case 'forest':
-      if (stand < -0.18) return r < 0.3 ? 'pine' : r < 0.315 ? 'broad' : r < 0.33 ? 'rock' : r < 0.43 ? 'fern' : r < 0.433 ? 'log' : r < 0.435 ? 'stump' : null; // fir wood (wide cones: fewer trunks)
+      if (stand < -0.18) return r < 0.3 ? 'pine' : r < 0.315 ? 'broad' : r < 0.33 ? 'rock' : r < 0.43 ? 'fern' : r < 0.433 ? 'log' : r < 0.435 ? 'stump' : r < 0.4375 ? 'snag' : null; // fir wood (wide cones: fewer trunks)
       if (stand > 0.28) return r < 0.34 ? 'birch' : r < 0.37 ? 'pine' : r < 0.45 ? 'bush' : r < 0.5 ? 'fern' : null; // birch grove
       return r < 0.34 ? 'broad' : r < 0.37 ? 'birch' : r < 0.39 ? 'rock' : r < 0.47 ? 'bush' : r < 0.53 ? 'fern' : r < 0.534 ? 'log' : r < 0.536 ? 'stump' : null; // broadleaf wood (and the deadwood a wood leaves on its floor)
     case 'jungle': return r < 0.5 ? 'jungle' : r < 0.57 ? 'broad' : r < 0.67 ? 'bigleaf' : r < 0.78 ? 'fern' : r < 0.84 ? 'bush' : r < 0.86 ? 'rock' : r < 0.866 ? 'log' : null; // (and the jungle's fallen trunks, deep in moss)
@@ -161,8 +162,8 @@ export function pickVegetation(b, r, h, stand = 0, dry = 0) {
     case 'desert': return r < 0.03 ? 'cactus' : r < 0.055 ? 'redrock' : r < 0.11 ? 'dryshrub' : r < 0.113 ? 'bones' : stand > 0.3 && r < 0.1145 ? 'hoodoo' : null; // (rock stacks stand in some stretches of desert, a few to a field)
     case 'beach': return h > 0.8 && r < 0.07 ? 'palm' : h > 0.9 && h < 3 && r < 0.082 ? 'driftwood' : null; // (driftwood the sea left along the top of the beach)
     case 'mountain': return h > 48 ? (dry > 0.5 ? (r < 0.05 ? 'redrock' : r < 0.1 ? 'dryshrub' : null) : r < 0.1 ? 'snowpine' : r < 0.16 ? 'snowrock' : null)
-      : r < 0.13 ? 'pine' : r < 0.21 ? 'rock' : r < 0.24 ? 'fern' : h > 18 && stand < -0.2 && r < 0.2418 ? 'crag' : null; // (granite tors on the hills' shoulders, a few to a stretch)
-    case 'snow': return r < 0.06 ? 'snowpine' : r < 0.1 ? 'snowrock' : null;
+      : r < 0.13 ? 'pine' : r < 0.21 ? 'rock' : r < 0.24 ? 'fern' : h > 18 && stand < -0.2 && r < 0.2418 ? 'crag' : r >= 0.2418 && r < 0.2435 ? 'snag' : null; // (granite tors on the hills' shoulders, a few to a stretch)
+    case 'snow': return r < 0.06 ? 'snowpine' : r < 0.1 ? 'snowrock' : r < 0.102 ? 'snag' : null;
   }
   return null;
 }

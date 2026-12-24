@@ -584,6 +584,22 @@ export function buildModels() {
     }
     M.driftwood = dw;
   }
+  // a snag: a tree that died standing, its bark long gone, the wood weathered grey and split, the top snapped off
+  // and a few broken limbs left (woods and mountainsides keep a few, as real ones do)
+  seed(53);
+  {
+    const parts = [trunk(7.2, 0.3, 0.1, { roots: 4, flare: 1.4, gnarl: 0.08, seg: 8, hs: 7, wander: 0.04 })];
+    for (const [y, a, l, r] of [[2.8, 0.4, 1.1, 0.07], [3.9, 2.6, 0.9, 0.06], [4.8, 4.4, 1.2, 0.055], [5.7, 1.5, 0.6, 0.045], [6.3, 3.6, 0.5, 0.035]])
+      parts.push(limb(V(0, y, 0), V(Math.cos(a) * l, y + l * 0.35, Math.sin(a) * l), r));
+    const g = barkGeometry(parts);
+    const p = g.attributes.position, c = g.attributes.color;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x);
+      const grain = 0.84 + 0.1 * Math.sin(a * 7 + y * 0.6 + vnoise(y * 0.5, a) * 2) + vnoise(y * 2, a * 3) * 0.05, foot = 0.72 + 0.28 * sstep(0, 1.2, y);
+      c.setXYZ(i, 0.62 * grain * foot, 0.58 * grain * foot, 0.53 * grain * foot);
+    }
+    M.snag = g;
+  }
   M.rock = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.55, 1.08], moss: 0.85, seed: 6, broken: true });
   M.boulder = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.6, 1.08], seed: 9, broken: true }); // bare (desert, snow)
 
