@@ -585,6 +585,24 @@ export function buildModels() {
     parts.push(new THREE.SphereGeometry(1.25, 8, 4).scale(1, 0.6, 1).translate(1.2, 4.6, 0.3)); // a mossy ledge
     M.seastack = paint(faceted(parts, { jitter: 0.2, seed: 3 }), mossyStone);
   }
+  {
+    // a granite tor, as on the shoulders of hills: rounded slabs of grey stone piled on a bedrock knoll, split by
+    // upright joints and worn smooth at the corners, moss and grass on the ledges and the top
+    const slabs = [[0, 0.6, 0, 2.6, 1.0, 2.1, 0.7], [-0.3, 2.15, 0.15, 1.9, 0.72, 1.6, 0.55], [0.35, 3.3, -0.1, 1.45, 0.62, 1.25, 0.5], [-0.1, 4.35, 0.1, 1.2, 0.52, 1.0, 0.45], [1.9, 1.75, -0.6, 0.95, 0.62, 0.9, 0.45]];
+    const tor = (x, y, z) => {
+      let d = Infinity;
+      for (const [bx, by, bz, hx, hy, hz, r] of slabs) d = smin(d, roundBox(x, y, z, [bx, by, bz], [hx, hy, hz], r), 0.08);
+      d = smax(d, -roundBox(x, y, z, [0.55, 2.5, 0], [0.06, 3, 3], 0.03), 0.1); // (an upright joint)
+      d = smax(d, -roundBox(x, y, z, [-0.9, 1.2, 0], [3, 3, 0.05], 0.03), 0.1);
+      d -= vnoise(x * 1.2 + 9, y * 1.1 + z * 1.2) * 0.09 + vnoise(x * 3.5, y * 3 - z * 3.5) * 0.04; // (rough grain)
+      d = Math.min(d, ellipsoid(x, y, z, [2.4, 0.2, 1.5], [0.7, 0.45, 0.6]) - vnoise(x * 2, z * 2) * 0.06, ellipsoid(x, y, z, [-2.2, 0.1, -1.4], [0.55, 0.35, 0.5])); // boulders at its foot
+      return smax(d, -0.5 - y, 0.1);
+    };
+    M.crag = paint(faceted([sculpted(tor, [-3.2, -0.7, -2.6], [3.2, 5.3, 2.6], 0.3)], { jitter: 0.04, crease: 0.9, seed: 10 }), (t, ny, x, y, z) => {
+      const [r, g, b] = mossyStone(t * 0.75, ny * 0.8, x, y, z), k = 1.1 + vnoise(x * 0.8, z * 0.8 + y) * 0.06; // (granite: a paler grey than the woods' stones, moss only in the hollows of its top)
+      return [r * k, g * k, b * k * 1.03];
+    });
+  }
 
   // desert: banded red boulder, a hoodoo (thin column under a cap stone), bones, and a buried stone head
   M.redrock = paint(faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.08, seed: 11, broken: true }), (t, ny, x, y, z) => sandstone(x, y * 2.2, z, ny));
