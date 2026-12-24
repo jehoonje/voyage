@@ -2193,6 +2193,15 @@ body.touring #tray #campMenu{grid-auto-columns:170px} /* (one tile: no wider tha
 @keyframes wf-in{from{opacity:0}}
 @keyframes wf-out{from{opacity:1}to{opacity:0}}
 
+/* opened inside another app (inApp.js): the way out to a real browser, over everything, from the first moment */
+#inApp{z-index:200;background:rgba(6,6,8,.94);opacity:1;padding:calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom))}
+#inApp .ia-mark{display:block;margin:0 0 16px;font:400 34px/1 var(--display);color:#fff;letter-spacing:.02em}
+#inApp .ask-box .go{display:flex;align-items:center;width:100%;height:54px;margin:0 0 8px;justify-content:center;font-size:18px;text-decoration:none;box-sizing:border-box}
+#inApp .ask-box .ia-how{margin:12px 0 6px;padding:10px 12px;font-size:13.5px;line-height:1.5;color:rgba(255,255,255,.66);background:rgba(255,255,255,.06);transition:background .3s,color .3s}
+#inApp .ask-box .ia-how.look{color:#fff;background:rgba(242,181,60,.24)}
+#inApp .ia-stay{display:block;width:100%;min-height:44px;margin:0;padding:0;border:0;background:none;color:rgba(255,255,255,.62);font:500 14px/1 var(--ui);text-decoration:underline;text-underline-offset:3px}
+#inApp .ask-box .go::after{display:none}
+
 /* ============================================================================================
    The other side of a sky lens (body.other: other/side.js). The very same interface, turned inside out: every plate,
    button, menu and map is drawn in the opposite of its colours (black glass gone white, gold gone blue). What holds a

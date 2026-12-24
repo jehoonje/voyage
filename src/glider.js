@@ -18,6 +18,7 @@ import { SWIM_Y, SWIM_DEPTH } from './physics.js';
 import { offCliff } from './fallsCliff.js';
 import { GLIDE_LVL } from './progress.js';
 import { buzz } from './haptics.js';
+import { createHandles, gripAt } from './gliderLines.js';
 export { GLIDE_LVL };
 
 const TRIM = 9, BAR = 12.5;          // m/s airspeed: hands up / speed bar
@@ -30,16 +31,22 @@ const SHOULDER = 1.02;               // metres above P.y where the risers clip i
  *  came through it and you hung below your own chair) */
 export const HARNESS = -0.83;
 
+const TAKE = 0.1; // the brakes are never quite let up: the slack taken in
+const grip = (side, pull, sway) => { const g = gripAt(side, pull, sway * 0.4); g.y += SHOULDER; return g; };
+/** the handles where the pose's hands are */
+const inHand = (h, pose) => { const [l, r] = pose.grips; h.hold({ x: l.x, y: l.y - SHOULDER, z: l.z }, { x: r.x, y: r.y - SHOULDER, z: r.z }); return pose; };
+
 /** hanging in the harness: legs out in front, hands up on the brake toggles; the brake side pulls down, and the
  *  body shifts its weight into the turn */
 function flyPose(bank, now) {
   const sway = Math.sin(now * 0.0017) * 0.03;
-  const l = Math.max(0, bank) / MAX_BANK, r = Math.max(0, -bank) / MAX_BANK; // which hand is pulling
+  const l = Math.max(0, bank) / MAX_BANK, r = Math.max(0, -bank) / MAX_BANK; // which way it turns
   return {
     drop: -0.36, back: -0.05, lean: -0.12, twist: sway - bank * 0.15, chestRoll: -bank * 0.22, shiftX: bank * 0.04,
     legL: -1.28 + sway, legR: -1.22 - sway, kneeL: 0.75, kneeR: 0.8,
-    armLX: -2.5 + 0.9 * r, armRX: -2.5 + 0.9 * l, armLZ: 0.32, armRZ: -0.32,
-    elbowL: -0.9 - 0.4 * r, elbowR: -0.9 - 0.4 * l, headX: 0.12,
+    armLX: -2, armRX: -2, armLZ: -0.6, armRZ: 0.6, elbowL: -0.9, elbowR: -0.9, headX: 0.12, // (what the arms start from: the grips below say where the hands are)
+    // a fist on each brake handle, beside the head, the one on the side it turns to drawn down; metres from the feet, before the rig's swing (character/grip.js)
+    grips: [grip(-1, TAKE + r * 0.8, sway), grip(1, TAKE + l * 0.8, -sway)],
   };
 }
 
@@ -109,7 +116,7 @@ export function createGlider({ scene, P, progress, models, fx, obstacles = null,
   g.rotation.order = 'YXZ';
   g.visible = false; g.name = 'glider';
   scene.add(g);
-  let wing = null, base = 0;
+  let wing = null, base = 0, handles = null;
   const ensureWing = () => {
     if (wing || !models) return !!wing;
     const m = models.make('paraglider', { fit: 'x', size: 7.47, center: false, ground: true });
@@ -117,7 +124,7 @@ export function createGlider({ scene, P, progress, models, fx, obstacles = null,
     m.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     base = HARNESS; // ground:true lifted the harness bottom to 0: put the shoulders back at the group origin
     m.position.y += base;
-    wing = m; g.add(m);
+    wing = m; g.add(m); handles = createHandles(g, m);
     return true;
   };
 
@@ -226,7 +233,7 @@ export function createGlider({ scene, P, progress, models, fx, obstacles = null,
     const sc = 0.35 + 0.65 * open; // it unfurls as it fills
     g.scale.set(sc, 0.6 + 0.4 * open, 1);
     if (Math.random() < dt * 0.6 && Math.abs(v) > 10) fx.smoke(P.x - s * 0.5, P.y + 0.4, P.z - c * 0.5, 1);
-    return flyPose(bank, now);
+    return inHand(handles, flyPose(bank, now));
   }
 
   return {
@@ -236,7 +243,7 @@ export function createGlider({ scene, P, progress, models, fx, obstacles = null,
       const gg = new THREE.Group();
       gg.rotation.order = 'YXZ'; gg.name = 'glider (other)';
       const m = models && models.make('paraglider', { fit: 'x', size: 7.47, center: false, ground: true });
-      if (m) { m.position.y += HARNESS; gg.add(m); }
+      let hh = null; if (m) { m.position.y += HARNESS; gg.add(m); hh = createHandles(gg, m); }
       scene.add(gg);
       let lastF = null, lastV = null, bk = 0, acc = 0, PP = null;
       const gs = swing();
@@ -251,7 +258,7 @@ export function createGlider({ scene, P, progress, models, fx, obstacles = null,
           swingStep(gs, dt, rollFor(bk, now), pitchFor(acc, now));
           gg.position.set(q.x, q.y + SHOULDER, q.z);
           if (peerP) { PP = peerP; hang(gg, PP, gs, q.f); } else gg.rotation.set(gs.p, q.f, gs.r);
-          return flyPose(bk, now);
+          const pose = flyPose(bk, now); return hh ? inHand(hh, pose) : pose;
         },
         show(on) { gg.visible = on; },
         dispose() { scene.remove(gg); unhang(PP); },

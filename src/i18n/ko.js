@@ -1163,4 +1163,11 @@ export default {
   'Basin of the Silver Lens': '은빛 렌즈의 분지', 'The Mint Sea': '민트빛 바다', 'Sea That No River Feeds': '강이 닿지 않는 바다', 'The Teal Deep': '청록빛 심해', 'Shore of Pale Foam': '하얀 거품 해안', 'Where the Dunes Go Under': '모래가 잠기는 해안',
   'The Bent Stone': '휘어진 바위', 'Arch of the Long Light': '긴 빛의 아치', 'Gate Without a Wall': '벽 없는 문', 'The Broken Crowns': '부서진 왕관', 'Spires of the Still Sky': '멈춘 하늘의 첨탑', 'Listening Teeth': '귀 기울인 이빨 바위',
   'The Dark Range': '검은 산줄기', 'Mountains Nobody Climbed': '아무도 오르지 않은 산', 'The Navy Sands': '남빛 모래벌', 'Desert of Sleeping Waves': '잠든 물결의 사막', 'Dunes Under the Ringed World': '고리 행성 아래 모래언덕', 'Sands of the Low Mist': '낮은 안개의 사막',
+  // opened inside another app (inApp.js)
+  'Threads': '스레드', 'Instagram': '인스타그램', 'KakaoTalk': '카카오톡', 'Facebook': '페이스북', 'LINE': '라인', 'NAVER': '네이버', 'TikTok': '틱톡', 'Snapchat': '스냅챗', 'LinkedIn': '링크드인', 'Pinterest': '핀터레스트', 'BAND': '밴드', 'Daum': '다음', 'WeChat': '위챗',
+  'Better in Safari': 'Safari에서 열어 주세요', 'Better in your browser': '브라우저에서 열어 주세요', 'Open in Safari': 'Safari로 열기', 'Open in the browser': '브라우저로 열기', 'Copy the link': '링크 복사', 'Stay here anyway': '그냥 여기서 할게요',
+  'You are in the small browser inside {app}. Signing in can be blocked here, and your trip may not be kept.': '지금은 {app} 앱 안에서 열려 있어요. 여기서는 로그인이 막히거나 여행이 저장되지 않을 수 있어요.',
+  'You are in the small browser inside another app. Signing in can be blocked here, and your trip may not be kept.': '지금은 다른 앱 안에서 열려 있어요. 여기서는 로그인이 막히거나 여행이 저장되지 않을 수 있어요.',
+  'Not opening? Tap ··· in the corner, then “Open in external browser”.': '안 열리면 화면 구석의 ··· 를 누르고 ‘외부 브라우저에서 열기’를 선택해 주세요.', 'Not opening? Tap ⋮ in the corner, then “Open in browser”.': '안 열리면 화면 구석의 ⋮ 를 누르고 ‘브라우저에서 열기’를 선택해 주세요.',
+  'Copied. Paste it into the address bar of your browser.': '복사했어요. 브라우저 주소창에 붙여넣어 주세요.',
 };

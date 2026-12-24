@@ -1,6 +1,7 @@
 // The player's hiker: sculpted parts (baked in a worker, cached), skinned to one skeleton,
 // and posed through the same pose numbers the old hero used (walk / run / jump / actions).
 import * as THREE from 'three';
+import { holdBar, closedHands } from './grip.js';
 import { EYES, HAIR, HATS, TOPS, BOTTOMS, SHOES, ACCESSORIES, DEFAULT_SPEC, HEAD_PIVOT, BODIES, kit } from './parts.js';
 import { BONES, BONE, bonesFor } from './rig.js';
 import MOCAP from './mocap.js';
@@ -837,7 +838,7 @@ export function createCharacter(scene, { cull = false } = {}) {
     face = new THREE.Group(); face.position.set(-HEAD_PIVOT[0], -HEAD_PIVOT[1], -HEAD_PIVOT[2]); J.head.add(face);
     lids = buildFace(face, s);
     face.traverse((o) => { if (o.isMesh) o.castShadow = fine; }); // (the eyes and brows sit inside the head's shadow: the coarser head casts it)
-    spec = s;
+    spec = s; closed = false;
     lodFar = false;
     return true;
   }
@@ -854,6 +855,14 @@ export function createCharacter(scene, { cull = false } = {}) {
   const E = MOCAP.edge, edgeEndY = E.p[(E.n - 1) * 3 + 1];
   // a clip played on demand over everything else (fishing): name, time, loop, rate, and a fade weight
   let ov = null, ovT = 0, ovLoop = false, ovRate = 1, ovW = 0, ovLast = null, ovUpper = false, ovSnap = false, holding = null;
+  let closed = false;
+  /** the fingers closed round what is held, or as they hang */
+  function fists(on) {
+    if (on === closed) return; closed = on;
+    const K = kit(spec ? spec.body : 'm'), B = bonesFor(K.key), w = [B[BONE.handL].pos, B[BONE.handR].pos];
+    for (const o of [...meshes, ...outlines]) { const l = o.userData.lod, k = o.userData.kind; if (!l || (k !== 'hands' && k !== 'glove')) continue; const near = o.geometry === l[0]; if (on) { o.userData.open = l[0]; l[0] = closedHands(l[0], w, K.B.hand); } else if (o.userData.open) { l[0] = o.userData.open; } if (near) o.geometry = l[0]; }
+  }
+  let grips = null, gripW = 0; const gripIn = new THREE.Vector3();
   const ovQ = mk(), ovP = new THREE.Vector3(), handTmp = new THREE.Vector3();
   const sat = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
   const pos = (v) => (v > 0 ? v : 0);
@@ -1129,6 +1138,10 @@ export function createCharacter(scene, { cull = false } = {}) {
           _reach.setFromAxisAngle(_up, -tw * 0.45); J.head.quaternion.premultiply(_reach);
         }
       }
+      // something held outside the body (a paraglider's handles): the fists brought to it. In metres from the feet.
+      if (target && target.grips) { grips = target.grips; gripW += (1 - gripW) * Math.min(1, dt * 7); if (gripW > 0.98) gripW = 1; } else gripW = Math.max(0, gripW - dt * 5);
+      fists(gripW > 0.6);
+      if (gripW > 0 && grips) for (let i = 0; i < 2; i++) { const g = grips[i]; holdBar(J, i ? 1 : -1, gripIn.set(g.x, g.y, g.z).multiplyScalar(1 / SCALE), gripW); }
       // carrying: the lantern held out a little at the left side, the rifle hanging from the right fist — only on
       // your feet with your hands free (an action, a ride, a clip or a swim has the arms to itself)
       const free = !target && !p.swim && ovW < 0.3;

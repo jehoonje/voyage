@@ -135,6 +135,7 @@ import '@fontsource/gowun-batang/400.css'; // the story's own type: the line und
 import '@fontsource/black-han-sans/400.css'; // Korean headings and buttons (split by unicode-range: a page loads only the glyphs it shows)
 import { t as tt, tn as ttn, applyDom, lang as curLang, setLang } from './i18n.js';
 import { createLangPicker } from './langPick.js';
+import { offerBrowser } from './inApp.js';
 import { restart, restarting, onRestart } from './restart.js';
 import { lostCrossing } from './other/trace.js';
 import { sfx } from './sfx.js';
@@ -145,6 +146,7 @@ import { createTips } from './tips.js';
 import DRINK_CLIP from './character/drink.js';
 import { createRuneFx, pickRuneFx } from './runeFx.js';
 applyDom(); // the page's own words, in the chosen language, before anything shows
+offerBrowser(); // (come by a link in Threads, Instagram, KakaoTalk …: the way out to a real browser)
 createLangPicker(); // the flag in the corner of the start screens
 
 // Keep the authored (non-linear) colours looking as designed.
