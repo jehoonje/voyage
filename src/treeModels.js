@@ -376,7 +376,12 @@ export function buildArch(A, halfT, win = 0, halfL = (A, y) => A.L / 2) {
     return smax(d, -1.4 - y, 0.3);
   };
   const g = sculpted(arch, [-L / 2 - 4, -1.6, -A.T / 2 - 4], [L / 2 + 4, H + 1.6, A.T / 2 + 4], A.cell || 0.42);
-  return paint(faceted([g], { jitter: 0.12, crease: 0.92, seed: 5 + Math.round(win) }), (t, ny, x, y, z) => sandstone(x * 0.5, y * 0.6, z * 0.5, ny));
+  return paint(faceted([g], { jitter: 0.12, crease: 0.92, seed: 5 + Math.round(win) }), (t, ny, x, y, z) => {
+    // the beds as broad as a big rock's are (two to three metres), their colours closer together than a boulder's, so a
+    // whole cliff of them reads as layered stone and not as stripes; a little darker low down, where the sand is blown
+    const [r, g, b] = sandstone(x * 0.5, y * 0.38, z * 0.5, ny), k = 0.62, low = 0.9 + 0.1 * sstep(0, 3, y);
+    return [(r * k + 0.72 * (1 - k)) * low, (g * k + 0.42 * (1 - k)) * low, (b * k + 0.28 * (1 - k)) * low];
+  });
 }
 
 /* ---------- models ---------- */

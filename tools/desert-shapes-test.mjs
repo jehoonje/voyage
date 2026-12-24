@@ -57,7 +57,7 @@ const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
     const near = buildArch(ARCH, (y) => halfT(y, ARCH), ARCH.win, halfL).attributes.position.count, far = buildArch({ ...ARCH, cell: farCell(ARCH) }, (y) => halfT(y, ARCH), ARCH.win, halfL).attributes.position.count;
     ok(`past ${ARCH_NEAR} m a coarser sculpt (${far / 3} triangles against ${near / 3})`, far < near * 0.3 && read('archView.js').includes('(d > ARCH_NEAR ? 1 : 0)') && read('archWorker.js').includes('cell: farCell(A)'));
   }
-  ok('layered sandstone colours, sculpted off the main thread', src('treeModels.js').includes('sandstone(x * 0.5, y * 0.6, z * 0.5, ny)') && src('archView.js').includes("new Worker(new URL('./archWorker.js'"));
+  ok('layered sandstone colours, sculpted off the main thread', src('treeModels.js').includes('sandstone(x * 0.5, y * 0.38, z * 0.5, ny)') && src('archView.js').includes("new Worker(new URL('./archWorker.js'"));
   ok('drawn far (1.6 km), dithered out at the edge; in the game and in the walking', src('archView.js').includes('FAR = 1600') && src('main.js').includes('arches.update(dt, P.x, P.z);') && src('main.js').includes('archRoofsAt(x, z)'));
 }
 // 4. rock stacks (as in the picture): blocks of layered sandstone weathered apart, standing in some stretches of desert
