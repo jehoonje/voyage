@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { hash2, vnoise } from './noise.js';
 import { sample, biome, groundColor, splat, weights, autumnAt, winterAt } from './world.js';
+import { standing } from './turf.js';
 import { archClear } from './arches.js';
 import { wonderClear, floraGround } from './wonders.js';
 import { beaconClear, CLEAR } from './beacons.js';
@@ -164,6 +165,7 @@ export class ChunkManager {
         groundColor(s, x, z, tmp);
         cl[k * 3] = tmp[0]; cl[k * 3 + 1] = tmp[1]; cl[k * 3 + 2] = tmp[2];
         splat(s, sw, k * 4);
+        sw[k * 4] += standing(s, x, z, sw[k * 4]); // (over 1: the meadow's grass stands here: turf.js, terrainMaterial.js)
         { const d = weights(s)[0], bog = Math.max(s.swamp || 0, s.marsh || 0, s.pond || 0); dz[k] = d > 0.01 ? d : -bog; } // desert (0..1), or a swamp as below 0 (terrainMaterial.js: no surf foam there)
         if (s.h < hmin) hmin = s.h;
         if (s.h > hmax) hmax = s.h;

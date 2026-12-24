@@ -16,12 +16,10 @@ import { windTime } from './wind.js';
 // a ride parting the grass (the buggy's driver's seat): radius in metres around the player, 0 = off; one for every field
 const PART = { value: 0 };
 import { natureTextures, blades, silverGrass, fallenLeaves, flowerHeads } from './textures.js';
-import { campsNear } from './hubs.js';
-import { museumClear } from './museum.js';
-import { treasureClear } from './treasureSpots.js';
 import { walkAt } from './walks.js';
 import { models } from './glb.js';
 import { createBlades, Cull, GUST_GLSL } from './meadowBlades.js';
+import { trampled } from './turf.js';
 import { QUALITY } from './quality.js';
 import { pathHere, flowerPatch, swardAt, blossomNear } from './blossom.js';
 
@@ -84,12 +82,13 @@ void main(){
   if (blades > 0.) {
     // it comes in as the single blades thin out, its own painted blades filling in from the thickest on, not growing up;
     // and each tuft of a field ends at a distance of its own, so the field has no edge
-    float from = blades * (.56 + .22 * rnd), end = uBladeEnd * (.66 + .34 * fract(rnd * 57.3));
+    float from = blades * (.47 + .24 * rnd), end = uBladeEnd * (.66 + .34 * fract(rnd * 57.3));
     vThin = 1. - smoothstep(from, from + blades * .2, distance(cameraPosition, aOff.xyz));
     sc *= 1. - smoothstep(end * .84, end, d);
+    p.y *= .74 + .48 * fract(rnd * 23.7 + aCard.z * 3.3); // (no two cards as tall as each other: the field's top is ragged, as the blades' is)
     if (uNearW <= 0. && aCard.z > .7) { // (where they stand close, seen aslant, two cards a tuft cover the ground as three did; from above, all three)
       float above = normalize(cameraPosition - aOff.xyz).y;
-      vThin = max(vThin, 1. - smoothstep(.34, .52, above)); if (above < .34) sc = 0.;
+      vThin = max(vThin, 1. - smoothstep(.45, .65, above)); if (above < .45) sc = 0.;
     }
   }
   if (uPart > 0.) sc *= .12 + .88 * smoothstep(uPart * .5, uPart, d); // pressed flat under the ride
@@ -227,7 +226,8 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
   const tuft = { x: 0, z: 0, y: 0, scale: 0 };
   function at(cx, cz, sp) {
     const jx = hash2(cx * 7 + 3, cz * 13 - 5), jz = hash2(cx * 17 - 1, cz * 5 + 11), r = hash2(cx + 101, cz - 57);
-    const x = (cx + jx) * sp, z = (cz + jz) * sp, s = sample(x, z);
+    // (the green grass stands a little nearer its cell's middle, so no bald patch is left between four tufts)
+    const x = (cx + (blades ? 0.225 + jx * 0.55 : jx)) * sp, z = (cz + (blades ? 0.225 + jz * 0.55 : jz)) * sp, s = sample(x, z);
     tuft.x = x; tuft.z = z; tuft.y = s.h; tuft.s = s;
     tuft.scale = s.h > -0.4 ? place(x, z, r, s, rgb, jx) : 0;
     return tuft;
@@ -260,7 +260,7 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
   function show(cull) {
     if (!dirty && seen === cull.turn) return;
     dirty = false; seen = cull.turn;
-    const P = uniforms.uPlayer.value, R2 = radius * radius, E2 = bladeRadius * bladeRadius, B2 = (blades * 0.56) ** 2;
+    const P = uniforms.uPlayer.value, R2 = radius * radius, E2 = bladeRadius * bladeRadius, B2 = (blades * 0.47) ** 2;
     let n = 0;
     for (let k = 0; k < N * 4; k += 4) {
       const w = all[k + 3];
@@ -327,15 +327,6 @@ const BLADES = QUALITY === 'low' ? 12 : touch ? 18 : 24;
 const FLOWER_DENSITY = { meadow: 0.55, forest: 0.08, jungle: 0.2, mountain: 0.18 };
 const SPRING = [1.62, 1.8, 1.08]; // the blossom hills' grass: a light, fresh yellow-green (blossom.js)
 
-/* a meeting camp's clearing: trampled flat around its fire (short tufts at the edge, bare in the middle) */
-function trampled(x, z) {
-  if (museumClear(x, z)) return 0; // (the museum's ground: no grass through its floor: museum.js)
-  if (treasureClear(x, z)) return 0;
-  // (the four camps and the ones every 10 km: hubs.js)
-  for (const c of campsNear(x, z, 11)) { const d = (c.x - x) ** 2 + (c.z - z) ** 2; if (d < 100) return d < 30 ? 0 : 0.35; }
-  return 1;
-}
-
 export function createGrass(scene) {
   const T = natureTextures();
   const sw = [0, 0, 0, 0], tmp = [0, 0, 0];
@@ -367,10 +358,12 @@ export function createGrass(scene) {
       const v = 0.88 + jx * 0.24;
       for (let k = 0; k < 3; k++) out[k] = (0.45 + tmp[k] * 1.1 + (DRY[k] - 0.45 - tmp[k] * 1.1) * dry) * v;
       if (bl > 0.02) for (let k = 0; k < 3; k++) out[k] += (SPRING[k] * v - out[k]) * bl;
-      const size = (GRASS_HEIGHT[b] || 0.7) * (0.75 + r * 0.55) * tr; // (the blossom hills: long grass, massed)
+      let size = (GRASS_HEIGHT[b] || 0.7) * (0.75 + r * 0.55) * tr; // (the blossom hills: long grass, massed)
       // the open meadow's own grass: single blades near by (below 0 says so). Toward a wood the two kinds mingle, by
       // how much of a wood it is, so there is no line where one ends
-      return b === 'meadow' && !(bl > 0.3) && hash2(Math.floor(x * 7), Math.floor(z * 7)) > weights(s)[2] * 2 ? -size : size;
+      if (b !== 'meadow' || bl > 0.3 || hash2(Math.floor(x * 7), Math.floor(z * 7)) <= weights(s)[2] * 2) return size;
+      size *= 0.98 + 0.26 * vnoise(x * 0.09 + 13, z * 0.09 - 21); // (taller and lower in swaths a few metres wide)
+      return -size;
     },
   }, { grid: touch ? 70 : 96, spacing: 1.6, width: 2.1, nearW: 1.15 }); // out to ~55 m on phones, ~75 m otherwise
 
@@ -411,15 +404,14 @@ export function createGrass(scene) {
 
   // the meadow, blade by blade, round the eye: the same tufts as the cards', worked out by the same rules
   const single = createBlades(scene, {
-    spacing: 0.8, reach: BLADES, part: PART, thatch: 48,
-    levels: [[BLADES * 0.34, 96, 3], [BLADES * 0.68, 56, 2], [BLADES, 36, 1]], // (how far, blades to a tuft, pieces to a blade)
+    spacing: 0.8, reach: BLADES, part: PART, thatch: 30,
+    levels: [[BLADES * 0.28, 96, 3], [BLADES * 0.64, 58, 2], [BLADES, 46, 1]], // (how far, blades to a tuft, pieces to a blade)
     cellAt(cx, cz, o) {
       const t = grass.at(cx, cz, 0.8);
       if (!(t.scale < 0)) { o.scale = 0; return; }
       o.scale = -t.scale; [o.r, o.g, o.b] = grass.rgb;
-      // (a little toward its cell's middle, so the blades cover the ground evenly; and how the ground slopes there)
-      o.x = t.x + ((cx + 0.5) * 0.8 - t.x) * 0.45; o.z = t.z + ((cz + 0.5) * 0.8 - t.z) * 0.45;
-      const h = sample(o.x, o.z).h, slope = (g) => Math.max(-1.2, Math.min(1.2, (g - h) * 2));
+      o.x = t.x; o.z = t.z;
+      const h = t.y, slope = (g) => Math.max(-1.2, Math.min(1.2, (g - h) * 2));
       o.y = h - 0.03; o.sx = slope(sample(o.x + 0.5, o.z).h); o.sz = slope(sample(o.x, o.z + 0.5).h);
     },
   });

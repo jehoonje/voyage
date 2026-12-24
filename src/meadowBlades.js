@@ -49,7 +49,7 @@ void main(){
   float d = length(eye);
   // thinning out: a blade narrows away to nothing by its own distance, and those left are wider to cover for it
   float show = 1. - smoothstep(aB.z * .78, aB.z, d);
-  float w = aF.w * (.85 + d * .16) * show;
+  float w = aF.w * (.9 + d * .2) * show;
   float len = aOff.w * aB.w * (.8 + .4 * r2);
   // how it bends: its own hang, the gust, the tremble, and whoever walks (or drives) through
   float gust = gustAt(root.xz, uTime);

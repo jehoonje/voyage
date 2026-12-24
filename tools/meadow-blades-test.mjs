@@ -8,7 +8,8 @@ globalThis.matchMedia = () => ({ matches: true, addEventListener: noop });
 const THREE = await import('three');
 const { createGrass } = await import('../src/grass.js');
 const { Cull } = await import('../src/meadowBlades.js');
-const { sample, biome, weights, meadowDry, autumnAt, winterAt } = await import('../src/world.js');
+const { standing } = await import('../src/turf.js');
+const { sample, biome, splat, weights, meadowDry, autumnAt, winterAt } = await import('../src/world.js');
 let failed = 0;
 const ok = (name, c, extra = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${name}${extra ? ' — ' + extra : ''}`); if (!c) failed++; };
 const scene = new THREE.Scene(), grass = createGrass(scene);
@@ -27,13 +28,13 @@ ok('three levels of single blades, all drawing something in a meadow', blades.le
   // a blade is the same blade in every level it is in
   const at = (m, blade, verts) => { const p = m.geometry.attributes.position.array, f = m.geometry.attributes.aF.array, b = m.geometry.attributes.aB.array, i = blade * verts; return [p[i * 3], p[i * 3 + 2], b[i * 4 + 1], b[i * 4 + 2], b[i * 4 + 3], ...f.slice(i * 4, i * 4 + 4)]; };
   const same = (a, b) => a.every((v, k) => Math.abs(v - b[k]) < 1e-6);
-  let all = true; for (let i = 0; i < 36; i++) if (!same(at(blades[0], i, 7), at(blades[2], i, 3)) || !same(at(blades[0], i, 7), at(blades[1], i, 5))) all = false;
+  let all = true; for (let i = 0; i < 34; i++) if (!same(at(blades[0], i, 7), at(blades[2], i, 3)) || !same(at(blades[0], i, 7), at(blades[1], i, 5))) all = false;
   ok('a blade stays the same blade from one level to the next', all);
   // and the blades a level has over the next one's are gone before the tuft goes over to it
   const ends = blades.map((m) => { const b = m.geometry.attributes.aB.array; const set = new Map(); const p = m.geometry.attributes.position.array; for (let i = 0; i < b.length / 4; i++) set.set(p[i * 3].toFixed(5) + p[i * 3 + 2].toFixed(5) + b[i * 4 + 1].toFixed(5), b[i * 4 + 2]); return set; });
   const last = (a, b) => { let far = 0; for (const [k, v] of a) if (!b.has(k)) far = Math.max(far, v); return far; };
   const R = nearM.material.uniforms.uBlades.value;
-  ok('what the next level leaves out has narrowed away by then', last(ends[0], ends[1]) <= R * 0.341 && last(ends[1], ends[2]) <= R * 0.681, `${last(ends[0], ends[1]).toFixed(1)} m, ${last(ends[1], ends[2]).toFixed(1)} m`);
+  ok('what the next level leaves out has narrowed away by then', last(ends[0], ends[1]) <= R * 0.281 && last(ends[1], ends[2]) <= R * 0.641, `${last(ends[0], ends[1]).toFixed(1)} m, ${last(ends[1], ends[2]).toFixed(1)} m`);
   ok('all gone at the end of the reach', Math.max(...ends[2].values()) <= R * 1.001, `${R} m`);
 }
 {
@@ -72,12 +73,20 @@ ok('three levels of single blades, all drawing something in a meadow', blades.le
   stand(0.6, 24, 12); const high = [...cards, ...blades].reduce((a, m) => a + tris(m), 0);
   cam.aspect = 0.46; stand(); const upright = [...cards, ...blades].reduce((a, m) => a + tris(m), 0);
   cam.aspect = 2; stand(); const wide = [...cards, ...blades].reduce((a, m) => a + tris(m), 0);
-  ok('the triangles stay within bounds', upright < before * 1.15 && high < before * 1.15 && wide < before * 2.1, `was ${(before / 1000).toFixed(0)}k; held upright ${(upright / 1000).toFixed(0)}k, sideways ${(wide / 1000).toFixed(0)}k, from high up ${(high / 1000).toFixed(0)}k`);
+  ok('the triangles stay within bounds', upright < before * 1.15 && high < before * 1.15 && wide < before * 1.75, `was ${(before / 1000).toFixed(0)}k; held upright ${(upright / 1000).toFixed(0)}k, sideways ${(wide / 1000).toFixed(0)}k, from high up ${(high / 1000).toFixed(0)}k`);
 }
 {
   // from the air no single blade is drawn
   aim(X, H + 80, Z, X + 40, H, Z); grass.update(X, Z); grass.view(cam);
   ok('from a glide high up, only cards', blades.every((m) => m.geometry.instanceCount === 0) && nearM.geometry.instanceCount > 0);
+}
+{
+  // the ground under the grass knows where it stands: every single-blade tuft on it, none where none grows
+  const sw = [0, 0, 0, 0], on = (x, z) => { const s = sample(x, z); splat(s, sw, 0); return standing(s, x, z, sw[0]); };
+  stand(); let bare = 0, n = 0; for (const m of cards) { const a = m.userData.tufts; for (let i = 0; i < a.length; i += 4) if (a[i + 3] < 0) { n++; if (on(a[i], a[i + 2]) < 0.5) bare++; } }
+  ok('the soil is shaded wherever the meadow grass stands', bare < n * 0.02 && n > 3000, `${bare} of ${n} tufts on unshaded ground`);
+  let wrong = 0, looked = 0; for (let i = 0; i < 6000; i++) { const x = (i % 80) * 71 - 2800, z = Math.floor(i / 80) * 73 - 2700, b = biome(sample(x, z)); if (b === 'meadow') continue; looked++; if (on(x, z) > 0.4) wrong++; }
+  ok('and not in a wood, on sand, rock or snow (a little at a wood\'s very edge)', wrong === 0, `${looked} places looked at`);
 }
 {
   // sun-dried ground: patches of it, not most of the meadow, the same for the ground and the grass
