@@ -347,14 +347,6 @@ function sandstone(x, y, z, ny) {
   const v = 0.82 + 0.18 * Math.max(0, ny) + vnoise(x * 3 + y, z * 3) * 0.06;
   return [b[0] * v, b[1] * v, b[2] * v];
 }
-/** a rock tower's sandstone: the beds about as thick as its blocks, their colours closer together (stripes read as paint) */
-function towerStone(t, ny, x, y, z) {
-  const [r, g, b] = sandstone(x, y * 0.62, z, ny), k = 0.7, low = 0.9 + 0.1 * sstep(0, 1.5, y);
-  const R = (r * k + 0.72 * (1 - k)) * low, G = (g * k + 0.42 * (1 - k)) * low, B = (b * k + 0.28 * (1 - k)) * low;
-  // desert varnish down its steep sides, as on the arches: dark streaks where rain runs off the blocks above (t: height share)
-  const v = (1 - sstep(0.45, 0.8, Math.abs(ny))) * sstep(0.4, 0.52, vnoise(Math.atan2(z, x) * 4 + 31, y * 0.22 - 7) + (vnoise(x * 6, y + z * 6) - 0.5) * 0.12) * sstep(0.1, 0.45, t) * 0.7; // (streaks round the tower, by the angle about its axis)
-  return [R + (0.24 - R) * v, G + (0.15 - G) * v, B + (0.11 - B) * v];
-}
 /** wet dark foot, grey-brown rock, a green cap of moss and grass on top and ledges */
 function mossyStone(t, ny, x, y, z) {
   const m = sstep(0.55, 0.85, t) * 0.7 + sstep(0.35, 0.75, ny) * 0.7 + (vnoise(x * 1.3, z * 1.3 + y) * 0.5 + 0.5) * 0.25 * sstep(0.4, 0.8, t);
@@ -782,7 +774,7 @@ export function buildModels() {
     M.cragLite = paint(faceted([sculpted(tor, [-3.2, -0.7, -2.6], [3.2, 5.3, 2.6], 0.48)], { jitter: 0.04, crease: 0.9, seed: 10 }), torPaint);
   }
 
-  // desert: banded red boulder, a hoodoo (thin column under a cap stone), bones, and a buried stone head
+  // desert: banded red boulder, bones, and a buried stone head
   M.redrock = paint(faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.08, seed: 11, broken: true }), (t, ny, x, y, z) => {
     const [r, g, b] = sandstone(x, y * 1.3, z, ny), k = 0.6, R = r * k + 0.7 * (1 - k), G = g * k + 0.4 * (1 - k), B = b * k + 0.27 * (1 - k);
     // as desert boulders weather: the faces turned up to sun and dew wear a dark brown patina (rock varnish), in patches;
@@ -790,26 +782,7 @@ export function buildModels() {
     const pat = sstep(0.0, 0.6, ny) * (0.25 + 0.5 * vnoise(x * 2.3 + 9, z * 2.3 + y * 2)), scour = (1 - sstep(0.12, 0.35, t)) * 0.18;
     return [R + (0.3 - R) * pat + (0.86 - R) * scour, G + (0.18 - G) * pat + (0.66 - G) * scour, B + (0.12 - B) * pat + (0.5 - B) * scour];
   });
-  seed(12);
-  {
-    // a rock stack: blocks of layered sandstone weathered apart along their beds, each a little off the one below, the
-    // softer beds between them worn back, a harder cap stone on top and fallen blocks at its foot (as such towers
-    // stand in red deserts); sculpted, so the blocks' edges are rounded by the wind and not cut like crystal
-    const blocks = [[0, 0.75, 0, 1.55, 0.95, 1.3], [0.12, 2.25, -0.08, 1.2, 0.72, 1.05], [-0.05, 3.55, 0.06, 0.95, 0.66, 0.85], [0.18, 4.75, 0, 0.78, 0.6, 0.7], [0.1, 5.85, 0.08, 1.08, 0.42, 0.95]];
-    const stack = (x, y, z) => {
-      let d = Infinity;
-      for (const [bx, by, bz, hx, hy, hz] of blocks) d = smin(d, roundBox(x, y, z, [bx, by, bz], [hx, hy, hz], Math.min(hy, hx) * 0.55), 0.32);
-      d -= vnoise(x * 1.6 + 2, y * 0.9 + z * 1.6) * 0.16 + vnoise(x * 4, y * 4 - z * 3) * 0.04; // (weathered faces)
-      const f = ((y / 0.55) % 1 + 1) % 1;
-      d += 0.07 * sstep(0.7, 0.92, f) * (1 - sstep(0.94, 1, f)); // (fine beds in each block)
-      d = Math.min(d, roundBox(x, y, z, [1.75, 0.35, 0.9], [0.5, 0.36, 0.45], 0.16) - vnoise(x * 2, z * 2) * 0.05); // fallen blocks
-      d = Math.min(d, roundBox(x, y, z, [-1.3, 0.25, -1.45], [0.42, 0.28, 0.36], 0.12) - vnoise(x * 2 + 5, z * 2) * 0.05);
-      return smax(d, -0.4 - y, 0.1);
-    };
-    M.hoodoo = paint(faceted([sculpted(stack, [-2.4, -0.6, -2.3], [2.6, 6.6, 2.1], 0.24)], { jitter: 0.04, crease: 0.9, seed: 12 }), towerStone);
-    // (and a coarser one for far chunks: vegetation.js liteParts)
-    M.hoodooLite = paint(faceted([sculpted(stack, [-2.4, -0.6, -2.3], [2.6, 6.6, 2.1], 0.38)], { jitter: 0.04, crease: 0.9, seed: 12 }), towerStone);
-  }
+  seed(12); // (the rock towers stood here: gone, jehoon Dec 25 "바위탑 없애줘"; the seed kept so the models after stay as they were)
   {
     // the bones of something enormous, long dead, half buried in a dune: its great ribs arching out of the sand in a row
   // (each one a curve that thickens toward the spine), the spine's knuckles showing along the top, a tusk or a jaw

@@ -60,12 +60,12 @@ const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
   ok('layered sandstone colours, sculpted off the main thread', src('treeModels.js').includes('sandstone(x * 0.5, y * 0.38, z * 0.5, ny)') && src('archView.js').includes("new Worker(new URL('./archWorker.js'"));
   ok('drawn far (1.6 km), dithered out at the edge; in the game and in the walking', src('archView.js').includes('FAR = 1600') && src('main.js').includes('arches.update(dt, P.x, P.z);') && src('main.js').includes('archRoofsAt(x, z)'));
 }
-// 4. rock stacks (as in the picture): blocks of layered sandstone weathered apart, standing in some stretches of desert
+// 4. the desert's rock towers are gone (jehoon, Dec 25: "바위탑 없애줘"): no model, no pick, no footing, no collision, no shade
 {
-  const g = buildModels().hoodoo, P = g.attributes.position;
-  let y1 = 0; for (let i = 0; i < P.count; i++) y1 = Math.max(y1, P.getY(i));
-  ok(`the rock stack: sculpted blocks, ${y1.toFixed(1)} m high, ${P.count / 3} triangles (light enough for a few in sight)`, src('treeModels.js').includes('const stack = (x, y, z) =>') && y1 > 6 && P.count / 3 < 4000);
-  ok('they stand in the desert now, a few to a field', src('vegetation.js').includes("stand > 0.3 && r < d + 0.0015 ? 'hoodoo'"));
+  const M = buildModels(), all = ['vegetation.js', 'chunks.js', 'footing.js', 'treeModels.js'].map(src).join('\n');
+  ok('no rock towers anywhere: not drawn near or far, nothing to bump into', !M.hoodoo && !M.hoodooLite && !/hoodoo|towerStone/.test(all));
+  const body = src('vegetation.js').split('export function pickDesert')[1].split('\n}')[0], picks = [...body.matchAll(/'([a-z]+)'/g)].map((m) => m[1]);
+  ok(`the desert picks only saguaros, red rocks, scrub and bones (${[...new Set(picks)].join(', ')}; the towers' share left bare)`, picks.length > 0 && picks.every((t) => ['cactus', 'redrock', 'dryshrub', 'bones'].includes(t)));
 }
 {
   const g = buildModels().bones, n = g.attributes.position.count / 3;
@@ -84,11 +84,6 @@ const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
   const c = buildArch(ARCH, (y) => halfT(y, ARCH), ARCH.win, halfL).attributes.color; let dark = 0;
   for (let i = 0; i < c.count; i++) if (c.getX(i) + c.getY(i) + c.getZ(i) < 1.0) dark++;
   ok(`desert varnish: dark streaks down the arch's steep faces (${(dark / c.count * 100).toFixed(1)}% of the rock), colour only`, dark / c.count > 0.015 && dark / c.count < 0.15);
-}
-{ // the rock towers carry the same varnish streaks (colour only)
-  const { buildModels } = await import('../src/treeModels.js'); const C = buildModels().hoodoo.attributes.color; let sum = 0;
-  for (let i = 0; i < C.count; i++) sum += C.getX(i) + C.getY(i) + C.getZ(i);
-  ok(`desert varnish on the rock towers too (their mean shade ${(sum / C.count).toFixed(3)}, was 1.262), colour only`, sum / C.count < 1.245 && sum / C.count > 1.1);
 }
 { // the far arches (past ARCH_NEAR) draw nothing into the sun's shadow map: its box (sky.js) ends ~340 m off, so they never could reach it
   const sky = src('sky.js'), back = +sky.match(/const SUN_BACK = (\d+)/)[1], ext = 55;

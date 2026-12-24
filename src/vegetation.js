@@ -116,7 +116,6 @@ export const TYPES = {
   snowrock: [[G.boulder, M.snowRock]],
   crag: [[G.crag, M.stone]],
   redrock: [[G.redrock, M.stone]],
-  hoodoo: [[G.hoodoo, M.stone]],
   bones: [[G.bones, M.bone]],
   giantbones: [[G.giantbones, M.bone]],
   log: [[G.windfall, M.bark]], // deadwood on the woods' floor: a fallen trunk and the stump it broke from (one shape: one draw)
@@ -138,7 +137,7 @@ export const TYPES = {
 const LITE = {};
 
 /** the lighter parts of a tall tree, in TYPES[t]'s order (null: this kind has none) */
-const LITE_ROCK = { crag: 'cragLite', hoodoo: 'hoodooLite' }; // (the sculpted rocks: a coarser sculpt, treeModels.js)
+const LITE_ROCK = { crag: 'cragLite' }; // (the sculpted rocks: a coarser sculpt, treeModels.js)
 export function liteParts(t) {
   if (LITE_ROCK[t]) return [G[LITE_ROCK[t]]];
   if (!TALL.has(t) || !TYPES[t]) return null;
@@ -172,11 +171,11 @@ export function canopyAt(b, h, stand) {
  * woods, birch groves — with only a little of anything else mixed in. Jungles stay a tangle.
  */
 /** the desert, Sahara-like (desertFields.js): saguaros only in groves, rocks mostly in rocky patches with the dry scrub
- *  only there, bones now and then, rock stacks in some stretches; the great dunes bare */
+ *  only there, bones now and then; the great dunes bare (no rock towers) */
 export function pickDesert(r, grove, rocky, stand, dune) {
   if (dune > 2.5) return r < 0.0015 ? 'bones' : null; // (the sand sea: bare but for a bleached skull now and then)
   const a = 0.09 * grove, b = a + 0.01 + 0.1 * rocky, c = b + 0.08 * rocky, d = c + 0.003;
-  return r < a ? 'cactus' : r < b ? 'redrock' : r < c ? 'dryshrub' : r < d ? 'bones' : stand > 0.3 && r < d + 0.0015 ? 'hoodoo' : null; // (rock stacks stand in some stretches of desert, a few to a field)
+  return r < a ? 'cactus' : r < b ? 'redrock' : r < c ? 'dryshrub' : r < d ? 'bones' : null; // (no rock towers: jehoon, Dec 25 "바위탑 없애줘")
 }
 /** dry: the desert's weight in the climate (world.js weights): high ground in desert country wears no snow */
 export function pickVegetation(b, r, h, stand = 0, dry = 0) {

@@ -16,10 +16,10 @@ ok('sea stacks gone: not built, not placed, nothing to bump into, no far version
 ok('boulders half out of the shallows along rocky shores and lake and river banks, not on sandy beaches', src('chunks.js').includes("shoreRockHere(x, z, s.h, wi, wj) ? 'rock'") && src('chunks.js').includes("return biome(q) !== 'beach';"));
 {
   const M = buildModels(), n = (g) => g.attributes.position.count / 3;
-  const ratios = ['crag', 'hoodoo'].map((k) => n(M[k + 'Lite']) / n(M[k]));
-  ok(`the sculpted rocks have a coarser self for far chunks (${ratios.map((r) => Math.round(r * 100) + '%').join(', ')} of the triangles)`, ratios.every((r) => r < 0.45) && src('vegetation.js').includes("const LITE_ROCK = { crag: 'cragLite', hoodoo: 'hoodooLite' }"));
+  const ratios = ['crag'].map((k) => n(M[k + 'Lite']) / n(M[k]));
+  ok(`the sculpted rocks have a coarser self for far chunks (${ratios.map((r) => Math.round(r * 100) + '%').join(', ')} of the triangles)`, ratios.every((r) => r < 0.45) && src('vegetation.js').includes("const LITE_ROCK = { crag: 'cragLite' }"));
 }
-ok('each stone a shade of its own (a colour per instance: no extra cost)', src('chunks.js').includes("const STONE_VARY = new Set(['rock', 'redrock', 'snowrock', 'hoodoo', 'crag', 'stonehead', 'log', 'snowlog', 'driftwood', 'snag', 'bones', 'cactus'])") && src('chunks.js').includes('else if (STONE_VARY.has(t)) {'));
+ok('each stone a shade of its own (a colour per instance: no extra cost)', src('chunks.js').includes("const STONE_VARY = new Set(['rock', 'redrock', 'snowrock', 'crag', 'stonehead', 'log', 'snowlog', 'driftwood', 'snag', 'bones', 'cactus'])") && src('chunks.js').includes('else if (STONE_VARY.has(t)) {'));
 { // granite weathering: grain, pale and orange lichen crusts, rain streaks (colour only)
   const C3 = buildModels().crag.attributes.color; let warm = 0;
   for (let i = 0; i < C3.count; i++) if (C3.getX(i) - C3.getZ(i) > 0.15) warm++;

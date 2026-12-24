@@ -6,14 +6,13 @@ import { hash2, vnoise } from '../src/noise.js';
 import { FOOTED, footY } from '../src/footing.js';
 let fail = 0;
 const ok = (msg, c) => { console.log((c ? 'ok   ' : 'FAIL ') + msg); if (!c) fail++; };
-const sink = { crag: 0.5, hoodoo: 0.4 }, res = { crag: [0, 0, 0], hoodoo: [0, 0, 0], log: [0, 0, 0] };
+const sink = { crag: 0.5 }, res = { crag: [0, 0, 0], log: [0, 0, 0] }; // (the desert's rock towers are gone: jehoon Dec 25)
 for (let wj = -500; wj < 500; wj++) for (let wi = -500; wi < 500; wi++) {
   const r = hash2(wi * 3 + 1, wj * 7 + 2); if (r > 0.82) continue;
   const x = (wi + hash2(wi, wj * 5 + 9)) * 4, z = (wj + hash2(wi * 11 + 3, wj)) * 4;
-  const t = r >= 0.24 && r < 0.2418 ? 'crag' : r >= 0.113 && r < 0.1145 ? 'hoodoo' : r >= 0.53 && r < 0.534 ? 'log' : null; if (!t) continue;
+  const t = r >= 0.24 && r < 0.2418 ? 'crag' : r >= 0.53 && r < 0.534 ? 'log' : null; if (!t) continue;
   const s = sample(x, z), b = biome(s), st = vnoise(x * 0.0035 + 61, z * 0.0035 - 14);
   if (t === 'crag' && !(b === 'mountain' && s.h > 18 && s.h <= 48 && st < -0.2)) continue;
-  if (t === 'hoodoo' && !(b === 'desert' && st > 0.3)) continue;
   if (t === 'log' && !(b === 'forest' && st >= -0.18 && st <= 0.28)) continue;
   const rr = hash2(wi + 77, wj - 31), y = footY(t, x, z, s.h, rr), R = res[t];
   R[0]++; if (y === null) { R[2]++; continue; }
