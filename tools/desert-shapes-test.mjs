@@ -2,7 +2,7 @@
 import { readFileSync } from 'fs';
 import { sample, biome } from '../src/world.js';
 import { archSite, archRoofsAt, archClear, ARCH, halfL, halfT } from '../src/arches.js';
-import { buildArch } from '../src/treeModels.js';
+import { buildArch, buildModels } from '../src/treeModels.js';
 let fail = 0;
 const ok = (msg, c) => { console.log((c ? 'ok   ' : 'FAIL ') + msg); if (!c) fail++; };
 const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
@@ -51,6 +51,13 @@ const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
   ok(`the sculpted arch: ${(2 * x1).toFixed(0)} m long, ${y1.toFixed(0)} m high, ${P.count / 3} triangles, a window through it`, x1 > 14 && y1 > 16 && P.count / 3 < 30000 && openMid);
   ok('layered sandstone colours, sculpted off the main thread', src('treeModels.js').includes('sandstone(x * 0.5, y * 0.6, z * 0.5, ny)') && src('archView.js').includes("new Worker(new URL('./archWorker.js'"));
   ok('drawn far (1.6 km), dithered out at the edge; in the game and in the walking', src('archView.js').includes('FAR = 1600') && src('main.js').includes('arches.update(dt, P.x, P.z);') && src('main.js').includes('archRoofsAt(x, z)'));
+}
+// 4. rock stacks (as in the picture): blocks of layered sandstone weathered apart, standing in some stretches of desert
+{
+  const g = buildModels().hoodoo, P = g.attributes.position;
+  let y1 = 0; for (let i = 0; i < P.count; i++) y1 = Math.max(y1, P.getY(i));
+  ok(`the rock stack: sculpted blocks, ${y1.toFixed(1)} m high, ${P.count / 3} triangles (light enough for a few in sight)`, src('treeModels.js').includes('const stack = (x, y, z) =>') && y1 > 6 && P.count / 3 < 4000);
+  ok('they stand in the desert now, a few to a field', src('vegetation.js').includes("stand > 0.3 && r < 0.1145 ? 'hoodoo'"));
 }
 console.log(fail ? `\n${fail} FAILED` : '\nall desert-shape tests passed');
 process.exit(fail ? 1 : 0);

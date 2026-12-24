@@ -590,9 +590,21 @@ export function buildModels() {
   M.redrock = paint(faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.08, seed: 11, broken: true }), (t, ny, x, y, z) => sandstone(x, y * 2.2, z, ny));
   seed(12);
   {
-    const parts = [new THREE.CylinderGeometry(1.0, 1.6, 2.2, 9, 2).translate(0, 1.1, 0), new THREE.CylinderGeometry(0.55, 0.95, 2.6, 8, 2).translate(0.1, 3.4, 0),
-      new THREE.CylinderGeometry(0.7, 0.5, 1.6, 8, 2).translate(0.15, 5.3, 0), new THREE.CylinderGeometry(1.25, 1.05, 0.9, 9, 1).translate(0.2, 6.5, 0.1)];
-    M.hoodoo = paint(faceted(parts, { jitter: 0.12, seed: 12 }), (t, ny, x, y, z) => sandstone(x, y, z, ny));
+    // a rock stack: blocks of layered sandstone weathered apart along their beds, each a little off the one below, the
+    // softer beds between them worn back, a harder cap stone on top and fallen blocks at its foot (as such towers
+    // stand in red deserts); sculpted, so the blocks' edges are rounded by the wind and not cut like crystal
+    const blocks = [[0, 0.75, 0, 1.55, 0.95, 1.3], [0.12, 2.25, -0.08, 1.2, 0.72, 1.05], [-0.05, 3.55, 0.06, 0.95, 0.66, 0.85], [0.18, 4.75, 0, 0.78, 0.6, 0.7], [0.1, 5.85, 0.08, 1.08, 0.42, 0.95]];
+    const stack = (x, y, z) => {
+      let d = Infinity;
+      for (const [bx, by, bz, hx, hy, hz] of blocks) d = smin(d, roundBox(x, y, z, [bx, by, bz], [hx, hy, hz], Math.min(hy, hx) * 0.55), 0.32);
+      d -= vnoise(x * 1.6 + 2, y * 0.9 + z * 1.6) * 0.16 + vnoise(x * 4, y * 4 - z * 3) * 0.04; // (weathered faces)
+      const f = ((y / 0.55) % 1 + 1) % 1;
+      d += 0.07 * sstep(0.7, 0.92, f) * (1 - sstep(0.94, 1, f)); // (fine beds in each block)
+      d = Math.min(d, roundBox(x, y, z, [1.75, 0.35, 0.9], [0.5, 0.36, 0.45], 0.16) - vnoise(x * 2, z * 2) * 0.05); // fallen blocks
+      d = Math.min(d, roundBox(x, y, z, [-1.3, 0.25, -1.45], [0.42, 0.28, 0.36], 0.12) - vnoise(x * 2 + 5, z * 2) * 0.05);
+      return smax(d, -0.4 - y, 0.1);
+    };
+    M.hoodoo = paint(faceted([sculpted(stack, [-2.4, -0.6, -2.3], [2.6, 6.6, 2.1], 0.24)], { jitter: 0.04, crease: 0.9, seed: 12 }), (t, ny, x, y, z) => sandstone(x, y * 1.05, z, ny));
   }
   {
     const bone = [];
