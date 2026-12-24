@@ -151,7 +151,7 @@ export function createRig(kind, bones) {
   }
   const A = new THREE.Quaternion();
 
-  function plant(f, x, y, z, hdg) { f.down = true; f.x = f.fx = x; f.y = f.fy = y; f.z = f.fz = z; f.hdg = f.lh = hdg; f.step = 0; f.sampled = false; }
+  function plant(f, x, y, z, hdg) { f.down = true; f.x = f.fx = x; f.y = f.fy = y; f.z = f.fz = z; f.hdg = f.lh = hdg; f.step = 0; f.sampled = f.early = false; }
   /** where leg i would stand under the body at (x, z) facing hdg */
   function neutral(L, s, x, z, hdg, out, shift = 0) { const c = Math.cos(hdg), n = Math.sin(hdg), lz = L.tip.z + shift; out.x = x + (L.tip.x * c + lz * n) * s; out.z = z + (lz * c - L.tip.x * n) * s; return out; }
 
@@ -185,11 +185,13 @@ export function createRig(kind, bones) {
       const far = Math.hypot(f.x - N.x, f.z - N.z);
       if (far > L.max * s * 1.7) { plant(f, N.x, ground(N.x, N.z), N.z, a.hdg); } // (lost: put it back)
       if (going) {
-        if (f.down && ph > g.down) { f.down = false; f.step = 0; f.lx = f.x; f.ly = f.y; f.lz = f.z; f.lh = f.hdg; f.s0 = ph; f.sampled = false; f.r0 = f.roll; }
+        const out = f.down && ph > 0.25 * g.down && ph <= g.down && (far > Math.max(L.max * s * 0.55, g.stride * g.down * s * 0.72) || Math.abs(dx * ch - dz * sh - L.tip.x * s) > L.max * s * 0.3); // (a turn has carried the body off it: it is lifted before its time)
+        if (f.down && (ph > g.down || out)) { f.early = out; f.down = false; f.step = 0; f.lx = f.x; f.ly = f.y; f.lz = f.z; f.lh = f.hdg; f.s0 = ph; f.sampled = false; f.r0 = f.roll; }
         else if (!f.down && f.step) { f.step = 0; f.lx = f.fx; f.ly = f.fy; f.lz = f.fz; f.lh = f.hdg; f.s0 = Math.min(ph, 0.98); f.r0 = f.roll; }
         if (!f.down) {
+          const landed = ph < g.down && !(f.early && ph >= f.s0);
           // in the air: on to where it will come down, half a stance ahead of where the body will be by then
-          const left = ph < g.down ? 0 : (1 - ph) * T, u = ph < g.down ? 1 : clamp((ph - f.s0) / Math.max(1 - f.s0, 0.02), 0, 1), hd = a.hdg + clamp(st.yaw, -3, 3) * (left + g.down * T * 0.25), ahead = left + g.down * T * 0.5;
+          const left = landed ? 0 : (1 - ph) * T, u = landed ? 1 : clamp((ph - f.s0) / Math.max(1 - f.s0, 0.02), 0, 1), hd = a.hdg + clamp(st.yaw, -3, 3) * (left + g.down * T * 0.25), ahead = left + g.down * T * 0.5;
           const bx = a.x + st.vx * left, bz = a.z + st.vz * left; neutral(L, s, bx, bz, hd, N, (L.hind ? 0.03 : -0.13) * L.max * ss(0.1, 1, v));
           const turnV = Math.hypot(st.vx, st.vz) * g.down * T * 0.5; f.tx = N.x + Math.sin(hd) * turnV; f.tz = N.z + Math.cos(hd) * turnV;
           if (!f.sampled || (u > 0.6 && f.sampled === 1)) { f.ty = ground(f.tx, f.tz); f.sampled = u > 0.6 ? 2 : 1; }
@@ -197,7 +199,7 @@ export function createRig(kind, bones) {
           const arch = Math.sin(Math.PI * Math.pow(u, 0.8)) * g.lift * s * (L.hind ? 0.85 : 1); f.fy = mix(f.ly, f.ty, e) + arch; f.hdg = hd;
           f.k = Math.sin(Math.PI * Math.min(1, u * 1.15)) * mix(L.hind ? 0.3 : 0.75, L.hind ? 0.7 : 1.7, clamp(v / 8, 0, 1)); // the knee and the hock folded
           f.roll = mix(f.r0 || 0, -0.12, ss(0, 0.9, u)) + Math.sin(Math.PI * Math.min(1, u * 1.3)) * (L.planti ? 0.25 : 0.55);
-          if (ph < g.down) { if (f.s0 < g.down) plant(f, f.fx, ground(f.fx, f.fz), f.fz, hd); else plant(f, f.tx, f.ty, f.tz, hd); }
+          if (landed) { if (f.s0 < g.down && !f.early) plant(f, f.fx, ground(f.fx, f.fz), f.fz, hd); else plant(f, f.tx, f.ty, f.tz, hd); }
         }
         if (f.down) { const u = clamp(ph / g.down, 0, 1); f.roll = (L.planti ? 0.95 : 0.75) * ss(L.planti ? 0.5 : 0.62, 1, u) * mix(0.75, 1.15, runK) - 0.12 * (1 - ss(0, 0.12, u)); f.k = 0; }
       } else {

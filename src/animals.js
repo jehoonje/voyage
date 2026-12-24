@@ -123,7 +123,7 @@ export function createAnimals(scene, { protos = null } = {}) {
     holder.position.set(x, sample(x, z).h, z); holder.rotation.set(0, hdg, 0);
     scene.add(holder);
     const a = {
-      kind, sp, holder, mesh, bones, rig, scale, x, z, y: sample(x, z).h, hdg, want: hdg, speed: 0, target: null,
+      kind, sp, holder, mesh, bones, rig, scale, x, z, y: sample(x, z).h, hdg, want: hdg, turn: 0, speed: 0, target: null,
       state: sp.predator ? 'roam' : 'graze', t: Math.random() * 4, phase: Math.random() * 6, hp: sp.hp, group: groupKey, zone,
       home: { x, z }, bite: 0, biteT: 0, dead: false, deadT: 0, side: Math.random() < 0.5 ? -1 : 1, butchered: false, fade: 1,
       seed: Math.random() * 100, mark: mark || null, flinch: 0, wait: 0, antler: 0.62 + Math.random() * 0.46, keep: keepIn,
@@ -271,9 +271,11 @@ export function createAnimals(scene, { protos = null } = {}) {
 
   /* ---------- moving about ---------- */
   function dry(x, z) { return sample(x, z).h > 0.5; }
+  /** round to where it wants to face, at most rate rad/s: it leans into the turn and comes out of it, no jerk */
   function steer(a, dt, rate = 3) {
-    const d = wrap(a.want - a.hdg);
-    a.hdg = wrap(a.hdg + clamp(d, -rate * dt, rate * dt));
+    const d = wrap(a.want - a.hdg), to = clamp(d * (rate > 2 ? 9 : 3.2), -rate, rate);
+    a.turn += (to - a.turn) * Math.min(1, dt * (rate > 2 ? 12 : 5));
+    a.hdg = wrap(a.hdg + (Math.abs(a.turn * dt) > Math.abs(d) && a.turn * d > 0 ? d : a.turn * dt));
   }
   function go(a, dt, speed, accel = 3) {
     a.speed += (speed - a.speed) * Math.min(1, dt * accel);
@@ -408,12 +410,12 @@ export function createAnimals(scene, { protos = null } = {}) {
   /** on show (parade, below): what it does over and over, whoever is near */
   function onShow(a, dt) {
     const w = a.parade, sp = a.sp; w.t += dt; a.t = 5;
-    const round = (v) => { const ang = Math.atan2(a.x - w.x, a.z - w.z), out = Math.hypot(a.x - w.x, a.z - w.z); a.want = ang + Math.PI / 2 + clamp((out - w.r) / w.r, -1, 1) * 0.9; steer(a, dt, 4); go(a, dt, v, 3); };
+    const round = (v, rate = 4) => { const ang = Math.atan2(a.x - w.x, a.z - w.z), out = Math.hypot(a.x - w.x, a.z - w.z); a.want = ang + Math.PI / 2 + clamp((out - w.r) / w.r, -1, 1) * 0.9; steer(a, dt, rate); go(a, dt, v, 3); };
     if (w.how === 'run') { a.state = sp.predator ? 'charge' : 'flee'; round(sp.run * 0.85); }
     else if (w.how === 'bite') { a.state = 'charge'; a.want = w.face; steer(a, dt, 2); go(a, dt, 0, 6); if (w.t > 2.2) { w.t = 0; if (sp.predator) a.biteT = 0.45; else a.flinch = 0.5; } }
     else if (w.how === 'fall') { if (w.t < 4) { a.state = sp.predator ? 'charge' : 'flee'; round(sp.run * 0.7); } else { a.dead = true; a.deadT = 0; a.speed = 0; } }
     else { // a few steps, then a while on the spot
-      const u = w.t % 17; if (u < 5) { a.state = sp.predator ? 'roam' : 'walk'; round(sp.walk); } else { a.state = sp.predator ? 'rest' : u < 14 ? 'graze' : 'alert'; a.want = a.hdg; go(a, dt, 0, 4); }
+      const u = w.t % 17; if (u < 5) { a.state = sp.predator ? 'roam' : 'walk'; round(sp.walk, 1.3); } else { a.state = sp.predator ? 'rest' : u < 14 ? 'graze' : 'alert'; a.want = a.hdg; go(a, dt, 0, 4); }
     }
   }
 
