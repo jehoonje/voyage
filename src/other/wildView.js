@@ -12,13 +12,14 @@ import { OU } from './ground.js';
 import { land, LIGHT } from './land.js';
 import { SHEETS, bakeSheet } from './stand.js';
 import { rockMaterial } from './rocks.js';
-import { shoalsNear, rayAt, leap, SPAN, fieldsNear, flowersIn, BLOOM_CELL, choirsNear, stonesOf, createTune, NOTES } from './wild.js';
+import { shoalsNear, rayAt, leap, SPAN, fieldsNear, flowersIn, BLOOM_CELL, choirsNear, stonesOf, createTune, createRace, RACE, NOTES } from './wild.js';
 import { hash2, vnoise, clamp, sstep } from '../noise.js';
 import { QUALITY } from '../quality.js';
 import { serverNow } from '../clock.js';
 
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches, low = QUALITY === 'low', TAU = Math.PI * 2;
-const L3 = `vec3(${LIGHT.map((v) => v.toFixed(4)).join(', ')})`, RAYS = 16, FEET = 24, RACE = 5, FLOWERS = low ? 420 : touch ? 950 : 1900, FLOWER_R = low ? 26 : touch ? 36 : 54;
+const L3 = `vec3(${LIGHT.map((v) => v.toFixed(4)).join(', ')})`, RAYS = 27, FEET = 24, FLOWERS = low ? 420 : touch ? 950 : 1900, FLOWER_R = low ? 26 : touch ? 36 : 54;
+const HR = {};
 export const OPEN_SECS = 80, LIFT = 17, LIFT_TOP = 95; // s the ring stays open; m/s up in its light; m up to where
 const NOISE = 'uniform sampler2D uAirNoise; float mN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; }\n';
 
@@ -45,6 +46,7 @@ void main(){
   vec4 mvPosition = viewMatrix * vec4(vW, 1.); gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
+const RAY_SHADE_V = RAY_V.replace('#include <fog_pars_vertex>', 'varying vec2 vZ;').replace('#include <fog_vertex>', 'vZ = gl_Position.zw;');
 const RAY_F = /* glsl */ `
 #include <common>
 #include <fog_pars_fragment>
@@ -170,7 +172,9 @@ export function createWild(scene, sky) {
   /* rays */
   const rg = new THREE.InstancedBufferGeometry(), rs = rayShape(); for (const k of ['position', 'normal', 'aK']) rg.setAttribute(k, rs.attributes[k]); rg.setIndex(rs.index); const rA = inst(rg, 'iA', 4, RAYS), rB = inst(rg, 'iB', 4, RAYS), rays = add(rg, mat(WILD_SHADERS.ray, { uW }, true, { side: THREE.DoubleSide }));
   const wg = wakeShape(), wA = inst(wg, 'iA', 4, RAYS), wB = inst(wg, 'iB', 4, RAYS), wake = add(wg, mat(WILD_SHADERS.wake, { uW }, true, { transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }), 5);
-  const race = Array.from({ length: RACE }, (_, i) => ({ k: 0, side: i % 2 ? 1 : -1, out: [4.6, 5.4, 8.5, 9.5, 2][i], back: [5, 10, 17, 23, 34][i], /* (ahead of it, where a tall narrow screen sees them) */ x: 0, z: 0, yaw: 0, ph: hash2(i, 9) * 20, bank: 0, was: 0 })); let racing = 0;
+  const race = createRace((x, z) => land(x, z, HR).h, (x, z) => land(x, z, HR).rock); let many = 0;
+  { // their shadows: the same shape in the same pose, as the light sees it
+    const m = new THREE.ShaderMaterial({ uniforms: { uW }, vertexShader: RAY_SHADE_V, fragmentShader: '#include <packing>\nvarying vec2 vZ; void main(){ gl_FragColor = packDepthToRGBA(.5 * vZ.x / vZ.y + .5); }', side: THREE.DoubleSide }); rays.customDepthMaterial = m; rays.castShadow = true; }
   /* flowers */
   const feet = Array.from({ length: FEET }, () => new THREE.Vector4(0, 0, -99, 0)), fg = flowerShape(), fA = inst(fg, 'iA', 4, FLOWERS), fB = inst(fg, 'iB', 2, FLOWERS); fg.instanceCount = 0; const flowers = add(fg, mat(WILD_SHADERS.flower, { uFoot: { value: feet }, uClock }, true, { side: THREE.DoubleSide })); let foot = 0, fx = 1e9, fz = 1e9, inField = false, step = 0;
   /* stones */
@@ -196,17 +200,12 @@ export function createWild(scene, sky) {
     },
     /** once a frame, before one moves. fly: up on the UFO. → { lift: in the light of an open ring, said: 'wrong' | 'open' | 'heard' | null, at: which ring } */
     update(dt, P, camera, fly = false, ear = true) {
-      clock += dt; uClock.value = clock; const t = (serverNow() / 1000) % 1e6; uW.value = t % 20000; ev.lift = false; ev.said = null; ears = [P.x, P.z]; if (!done) return ev; let n = 0; const put = (x, y, z, s, yaw, pitch, bank, ph, up, sand) => { if (n >= RAYS) return; rA.array.set([x, y, z, s], n * 4); rB.array.set([yaw, pitch, bank, ph], n * 4); wA.array.set([x, sand, z, s], n * 4); wB.array.set([yaw, 0, clamp(1 - up / 1.6, 0, 1), ph], n * 4); n++; };
+      clock += dt; uClock.value = clock; const t = (serverNow() / 1000) % 1e6; uW.value = t % 20000; ev.lift = false; ev.said = null; ears = [P.x, P.z]; if (!done) return ev; let n = 0; const put = (x, y, z, s, yaw, pitch, bank, ph, up, sand) => { if (n >= RAYS - RACE) return; /* (their places are kept for the ones that race) */ rA.array.set([x, y, z, s], n * 4); rB.array.set([yaw, pitch, bank, ph], n * 4); wA.array.set([x, sand, z, s], n * 4); wB.array.set([yaw, 0, clamp(1 - up / 1.6, 0, 1), ph], n * 4); n++; };
       // the shoals, by the clock
-      for (const q of shoalsNear(P.x, P.z, touch ? 460 : 640, sh)) for (let i = 0; i < q.n; i++) { rayAt(q, i, t, R); const h0 = high(R.x, R.z), h1 = high(R.x + Math.sin(R.yaw) * 3, R.z + Math.cos(R.yaw) * 3); put(R.x, h0 + 0.35 + R.up, R.z, SPAN * (0.8 + 0.45 * hash2(q.seed, i)), R.yaw, Math.atan((h1 - h0) / 3) * (1 - Math.min(1, Math.max(0, R.up))) + R.climb * 0.55, R.bank, i + q.seed % 7, R.up, h0); }
-      // the ones that race the UFO: up out of the sand beside it, and with it while it stays low
-      const sp = Math.hypot(P.vx, P.vz), gd = high(P.x, P.z), want = fly && sp > 26 && P.y - gd < 11 && gd > 1.2 && S.rock < 0.35 ? 1 : 0; racing += (want - racing) * Math.min(1, dt * (want ? 0.9 : 1.6)); if (racing < 0.02 && !want) racing = 0;
-      if (racing > 0) { const dx = sp > 1 ? P.vx / sp : Math.sin(P.face), dz = sp > 1 ? P.vz / sp : Math.cos(P.face), yaw = Math.atan2(dx, dz); race.forEach((r, i) => {
-        const in_ = clamp(racing * 1.5 - i * 0.1, 0, 1), x = P.x + dz * r.side * (r.out + Math.sin(clock * 0.9 + i) * 1.3) + dx * (r.back + Math.sin(clock * 0.6 + i * 2) * 2.5), z = P.z - dx * r.side * (r.out + Math.sin(clock * 0.9 + i) * 1.3) + dz * (r.back + Math.sin(clock * 0.6 + i * 2) * 2.5); if (in_ <= 0) return; let q = yaw - r.yaw; q = Math.atan2(Math.sin(q), Math.cos(q)); r.yaw += q * Math.min(1, dt * 7); r.bank += (clamp(-q * 2.2, -0.7, 0.7) - r.bank) * Math.min(1, dt * 6);
-        leap(clock, 2.9 + i * 0.5, r.ph, R); const h0 = high(x, z); if (h0 < 0.8) return; const y = Math.max(h0, high(x + dx * 4, z + dz * 4) - 1.2) + 0.35 + R.up - (1 - in_) * 2.5; if (r.was > 1 && R.up <= 1 && ear && sp > 20) sfx.play('jump', { vol: 0.22, rate: 0.55, jitter: 0.2 }); r.was = R.up; put(x, y, z, SPAN * (0.85 + 0.3 * hash2(i, 5)), r.yaw, R.climb * 0.5, r.bank, i * 1.7, R.up + (1 - in_) * 2, h0); }); }
-      rg.instanceCount = wg.instanceCount = n; rays.visible = wake.visible = n > 0; if (n) for (const a of [rA, rB, wA, wB]) a.needsUpdate = true;
+      for (const q of shoalsNear(P.x, P.z, touch ? 460 : 640, sh)) for (let i = 0; i < q.n; i++) { rayAt(q, i, t, R); const h0 = high(R.x, R.z), h1 = high(R.x + Math.sin(R.yaw) * 3, R.z + Math.cos(R.yaw) * 3); const far = touch ? 460 : 640, big = 1 - sstep(far * 0.72, far * 0.97, Math.hypot(R.x - P.x, R.z - P.z)); if (big > 0) put(R.x, h0 + 0.35 + R.up, R.z, big * SPAN * (0.8 + 0.45 * hash2(q.seed, i)), R.yaw, Math.atan((h1 - h0) / 3) * (1 - Math.min(1, Math.max(0, R.up))) + R.climb * 0.55, R.bank, i + q.seed % 7, R.up, h0); }
+      many = n;
       // feet among the flowers
-      const f0 = flowers.visible, off = P.y - gd; if (f0 && off < (fly ? 9 : 2.2)) { const l = feet[(foot + FEET - 1) % FEET]; if (Math.hypot(l.x - P.x, l.y - P.z) > (fly ? 3 : 1.15) || clock - l.z > 6) { feet[foot].set(P.x, P.z, clock, 1); foot = (foot + 1) % FEET; inField = fieldsNear(P.x, P.z, 0, sh).some((f) => Math.hypot(f.x - P.x, f.z - P.z) < f.r); if (ear && inField && clock - step > 0.24) { step = clock; bell({ f: 523.3 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16][Math.floor(hash2(Math.floor(P.x / 2), Math.floor(P.z / 2)) * 8)] / 12), gain: 0.075, wet: 1.2, long: 3 }); } } }
+      const f0 = flowers.visible, off = P.y - high(P.x, P.z); if (f0 && off < (fly ? 9 : 2.2)) { const l = feet[(foot + FEET - 1) % FEET]; if (Math.hypot(l.x - P.x, l.y - P.z) > (fly ? 3 : 1.15) || clock - l.z > 6) { feet[foot].set(P.x, P.z, clock, 1); foot = (foot + 1) % FEET; inField = fieldsNear(P.x, P.z, 0, sh).some((f) => Math.hypot(f.x - P.x, f.z - P.z) < f.r); if (ear && inField && clock - step > 0.24) { step = clock; bell({ f: 523.3 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16][Math.floor(hash2(Math.floor(P.x / 2), Math.floor(P.z / 2)) * 8)] / 12), gain: 0.075, wet: 1.2, long: 3 }); } } }
       // the stones
       choir = near.length ? near[0] : null; const s = choir && Math.hypot(choir.x - P.x, choir.z - P.z) < 420 ? know(choir) : null;
       voices = voices.filter((v) => { if ((v.t -= dt) > 0) return true; v.s.lit[v.k] = 1; if (ear) sound(v.s, v.k, 1.1, P.x, P.z); return false; });
@@ -215,6 +214,11 @@ export function createWild(scene, sky) {
       const d = Math.hypot(choir.x - P.x, choir.z - P.z); if (s.y === undefined) { s.y = high(choir.x, choir.z); for (let a = 0; a < 12; a++) s.y = Math.max(s.y, high(choir.x + Math.cos(a * 0.524) * 7, choir.z + Math.sin(a * 0.524) * 7)); } disc.position.set(choir.x, s.y + 0.06, choir.z); beam.position.set(choir.x, s.y - 1, choir.z); uK.value = sstep(0, 2.5, OPEN_SECS - s.open) * sstep(0, 3, s.open); uSing.value = s.sing || 0;
       if (!fly && s.tune.mode === 'try' && !voices.length) { let k = -1; s.q.stones.forEach((p, i) => { if (Math.hypot(p.x - P.x, p.z - P.z) < p.w + 1.5) k = i; }); if (k < 0) { if (last >= 0 && Math.hypot(s.q.stones[last].x - P.x, s.q.stones[last].z - P.z) > 4.6) last = -1; } else if (k !== last) { last = k; const r = s.tune.touch(k); if (r === 'wrong') { s.hold.fill(0); s.lit[k] = 0.6; if (ear) bell({ f: 98, gain: 0.7, wet: 1 }); ev.said = 'wrong'; } else if (r) { if (s.tune.at === 1) s.hold.fill(0); s.hold[k] = s.lit[k] = 1; if (ear) sound(s, k, 1.2, P.x, P.z); if (r === 'open') { s.open = OPEN_SECS; s.hold.fill(1); ev.said = 'open'; if (ear) for (let q = 0; q < 5; q++) bell({ f: 196 * 2 ** (NOTES[q] / 12 + 1), gain: 0.5, delay: 0.5 + q * 0.11, wet: 1.2 }); } } } }
       if (s.open > 1 && !fly && d < 3.4 && P.y < s.y + LIFT_TOP) ev.lift = true; ev.at = choir; return ev;
+    },
+    /** once a frame, after one has moved (they go by where the UFO is now, not where it was): the ones that race it */
+    run(dt, P, fly, ear = true) {
+      let n = many; if (!done) return; for (const r of race.step(dt, P, fly)) { const s = SPAN * (0.85 + 0.3 * hash2(r.i, 5)); rA.array.set([r.x, r.y, r.z, s], n * 4); rB.array.set([r.yaw, r.pitch, r.bank, r.i * 1.7], n * 4); wA.array.set([r.x, r.sand + 0.1, r.z, s], n * 4); wB.array.set([r.yaw, 0, clamp(1.15 - Math.max(0, r.up) / 2.2, 0, 1) * r.k, r.i * 1.7], n * 4); n++; if (r.fell && ear) sfx.play('jump', { vol: 0.2, rate: 0.55, jitter: 0.2 }); }
+      rg.instanceCount = wg.instanceCount = n; rays.visible = wake.visible = n > 0; if (n) for (const a of [rA, rB, wA, wB]) a.needsUpdate = true;
     },
     /** someone has called out at (x, z): the stones within hearing sing. → true if any did */
     called(x, z) { let any = false; for (const q of near) { const d = Math.hypot(q.x - x, q.z - z); if (d > 130) continue; const s = know(q); if (voices.some((v) => v.s === s) || !s.tune.called()) continue; s.hold.fill(0); last = -1; q.tune.forEach((k, i) => voices.push({ s, k, t: 1.5 + d / 343 + i * 0.72 })); any = true; } return any; },

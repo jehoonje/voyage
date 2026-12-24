@@ -18,15 +18,16 @@ export const speedOf = (fleet) => RUN * fleet * UFO_TIMES;
 /** its top speed at alt metres off the lowest it can go: base speedOf's */
 export const topAt = (base, alt) => base * mix(LOW, HIGH, sstep(12, 45, alt));
 export const CLEAR = 1.5; // m from the ground (or the sea) to the rider's own feet, at the lowest: the hull hangs 0.7 below them
-export const ROOF = 900; // m over the sea: no higher
-const CLIMB = 88, STEP = 1.1, RAMP = 1.6, WIDE = 1.4; // m/s up and down; m between two looks ahead; the steepest it rides up; half its breadth
+export const ROOF = 1500; // m over the sea: no higher
+export const CLIMB = 175; // m/s up and down
+const STEP = 1.1, RAMP = 1.6, WIDE = 1.4; // m between two looks ahead; the steepest it rides up; half its breadth
 const TURN = 7.5, GAIN = 1.7, BRAKE = 2.6; // 1/s: how quickly its way comes round to the stick's; how quickly it gathers speed, and loses it
 const FEEL = 0.9, WALL = 0.95; // s ahead it feels the land; a rise steeper than this is no dune
 
 /** o: { x, y, z, vx, vy, vz }; want: { x, z (−1..1, the way over the ground), up (−1..1) }; world: { groundAt(x, z, y),
  *  ceilingAt(x, z, y), sea(x, z) }; base: speedOf's. Returns how hard it has just struck something, m/s (0: nothing) */
 export function flyUfo(o, dt, want, world, base) {
-  const go = Math.min(1, Math.hypot(want.x, want.z)), kv = 1 - Math.exp(-dt * 5);
+  const go = Math.min(1, Math.hypot(want.x, want.z)), kv = 1 - Math.exp(-dt * 8);
   const lowest = (x, z, y) => Math.max(world.groundAt(x, z, y), world.sea ? world.sea(x, z) : 0) + CLEAR;
   const alt = o.y - lowest(o.x, o.z, o.y), top = topAt(base, alt); let s = Math.hypot(o.vx, o.vz);
   if (go > 0.05) {
@@ -38,7 +39,7 @@ export function flyUfo(o, dt, want, world, base) {
   if (s > 12) { // the land ahead: up in good time for what can be ridden over
     let was = o.y - alt, lift = 0; const n = 7, d = (s * FEEL) / n;
     for (let i = 1; i <= n; i++) { const t = (FEEL * i) / n, h = lowest(o.x + o.vx * t, o.z + o.vz * t, o.y); if ((h - was) / d > WALL && h - was > 3) break; was = h; lift = Math.max(lift, (h + 0.4 - o.y) / t); }
-    if (lift > o.vy) o.vy = Math.min(110, lift);
+    if (lift > o.vy) o.vy = Math.min(190, lift);
   }
   /** the least height its whole breadth can be at here */
   const under = (x, z, y) => { let h = lowest(x, z, y); for (let a = 0; a < 4; a++) h = Math.max(h, lowest(x + (a & 1 ? 0 : a - 1) * WIDE, z + (a & 1 ? a - 2 : 0) * WIDE, y) - 0.5); return h; };
@@ -52,11 +53,16 @@ export function flyUfo(o, dt, want, world, base) {
     const into = o.vx * ax + o.vz * az; if (into < 0) { hit = Math.max(hit, -into); o.vx -= into * ax * 1.02; o.vz -= into * az * 1.02; } else { o.vx *= 0.5; o.vz *= 0.5; }
     o.vx *= 0.985; o.vz *= 0.985;
   }
-  const y0 = o.y; o.y += o.vy * dt;
-  if (o.vy > 0 && world.ceilingAt) { // (over its whole breadth, too: a cap or an arch slopes)
-    let c = world.ceilingAt(o.x, o.z, y0); for (let a = 0; a < 4; a++) c = Math.min(c, world.ceilingAt(o.x + (a & 1 ? 0 : a - 1) * WIDE, o.z + (a & 1 ? a - 2 : 0) * WIDE, y0)); if (o.y + 1.9 > c) { o.y = Math.max(y0, c - 1.9); o.vy = 0; }
+  // up or down, a step at a time: it moves that way fast enough to have gone through the cap of a mushroom in one
+  const m = Math.min(12, Math.max(1, Math.ceil(Math.abs(o.vy * dt) / 1.2)));
+  for (let i = 0; i < m; i++) {
+    const y0 = o.y, dy = (o.vy * dt) / m; o.y += dy;
+    if (o.vy > 0 && world.ceilingAt) { // (over its whole breadth, too: a cap or an arch slopes)
+      let c = world.ceilingAt(o.x, o.z, y0); for (let a = 0; a < 4; a++) c = Math.min(c, world.ceilingAt(o.x + (a & 1 ? 0 : a - 1) * WIDE, o.z + (a & 1 ? a - 2 : 0) * WIDE, y0)); if (o.y + 1.9 > c) { o.y = Math.max(y0, c - 1.9); o.vy = 0; }
+    }
+    const least = under(o.x, o.z, Math.min(y0, o.y) - 0.01); if (o.y < least) { o.y = o.y < least - 3 ? Math.min(least, o.y + 60 * dt + 3) : least; if (o.vy < 0) o.vy = 0; }
+    if (!o.vy) break;
   }
-  const least = under(o.x, o.z, Math.min(y0, o.y) - 0.01); if (o.y < least) { o.y = o.y < least - 3 ? Math.min(least, o.y + 60 * dt + 3) : least; if (o.vy < 0) o.vy = 0; }
   if (o.y > ROOF) { o.y = ROOF; if (o.vy > 0) o.vy = 0; }
   return hit;
 }

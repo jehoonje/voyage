@@ -45,7 +45,7 @@ export const NAMES = {
   bloom: ['Field That Wakes at a Step', 'The Sleeping Meadow', 'Meadow of Slow Breath'], choir: ['The Standing Choir', 'Ring of Five Voices'],
   isle: ['The Rootless Isle', 'Island That Let Go', 'Garden With No Ground'], whale: ['Back of the Sky Whale'],
   grove: ['The Lantern Wood', 'Under the Great Caps', 'Grove of the Slow Glow'], crystal: ['Garden of Standing Glass', 'The Singing Shards', 'Field of Violet Points'],
-  mount: ['The Dark Range', 'Mountains Nobody Climbed'], dunes: ['The Navy Sands', 'Desert of Sleeping Waves', 'Dunes Under the Ringed World', 'Sands of the Low Mist'],
+  mount: ['The Dark Range', 'Mountains Nobody Climbed'], high: ['The Great Dunes', 'Crest of the Tall Sand', 'Towers the Wind Built'], dunes: ['The Navy Sands', 'Desert of Sleeping Waves', 'Dunes Under the Ringed World', 'Sands of the Low Mist'],
 };
 const PLACE = 1500; // m: a place's name holds for a square this wide
 export const placeKey = (kind, x, z) => kind + ':' + Math.floor(x / PLACE) + ',' + Math.floor(z / PLACE);
@@ -237,6 +237,7 @@ export function createOtherSide(d) {
     if (!passage.aim((x, z) => Math.max(0, land(x, z, {}).h), dt) && !thrown.aim(dt)) view(dt);
 
     const fl = passage.flash(), k = fl.k; wake += ((k > 0.02 ? 1 : 0) - wake) * Math.min(1, dt * 3);
+    w.wild.run(dt, P, ufo.flying && !passage.on && !thrown.on);
     w.update(dt, now, P.x, P.y, P.z, camera, k, wake, thrown.fast, ufo.rush);
     dim += (within(camera.position.x, camera.position.y, camera.position.z) - dim) * Math.min(1, dt * 2.5);
     if (taking) opening(dt);

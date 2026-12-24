@@ -8,7 +8,7 @@
 //            to them in that order and the ring opens (createTune)
 import { land, canyonsNear, whirlAt, WHIRL_CELL, BASIN_R, REACH } from './land.js';
 import { grovesNear, bedsNear } from './growth.js';
-import { hash2, vnoise } from '../noise.js';
+import { hash2, vnoise, sstep } from '../noise.js';
 
 const TAU = Math.PI * 2, S = {}, gs = [], cs = [], bs = [], H = (i, j, s) => hash2(i * 43 + s * 29, j * 73 - s * 5);
 /** open sand r metres round: dry, no rock, near level (within `rough` m), no grove, canyon, whirl or crystal in it */
@@ -39,7 +39,41 @@ export function rayAt(q, i, t, out = {}) {
   out.x = x; out.z = z; out.yaw = Math.atan2(x2 - x, z2 - z); out.bank = -q.dir * 0.22; leap(t, 7.5 + 6 * h(q, i + 60), h(q, i + 80) * 20, out); return out;
 }
 /** its leaps, one every T seconds: into o.up and o.climb */
-export function leap(t, T, ph, o) { const u = (((t + ph) / T) % 1 + 1) % 1, L = 1.9 / T; if (u < L) { const k = u / L; o.up = 4 * LEAP_H * k * (1 - k) + 0.1; o.climb = 1 - 2 * k; } else { o.up = 0.12 + 0.3 * Math.sin((t + ph) * 1.1); o.climb = 0; } return o; }
+export function leap(t, T, ph, o) { const u = (((t + ph) / T) % 1 + 1) % 1, L = 2.5 / T; let up = 0; o.climb = 0; if (u < L) { const k = u / L, s = Math.sin(Math.PI * k); up = LEAP_H * s * s; o.climb = Math.sin(TAU * k); } o.up = 0.12 + 0.3 * Math.sin((t + ph) * 1.1) + up; return o; }
+
+/* ---------- the rays that race the UFO ---------- */
+export const RACE = 5;
+const SLOT = [[-4.8, 6], [5.4, 11], [-8.6, 18], [9.6, 24], [1.8, 33]], OUT = 4.4; // m: to the side and ahead of it, each its own place; how deep in the sand they come from
+const damp = (r, dt) => 1 - Math.exp(-r * dt), turned = (q) => Math.atan2(Math.sin(q), Math.cos(q));
+/** they come up out of the sand far ahead and well to the side, one after another, only their dust to be seen at first, and
+ *  close in; they hold their places by the UFO's own movement (so not a hair's shiver at any speed), wheel round after it in
+ *  a turn instead of with it, ride over the land by its rise and not by its every ripple, and peel away as they came.
+ *  high(x, z) → m of ground; step(...) after the UFO has moved → the ones to be seen: [{ x, y, z, yaw, pitch, bank, sand, up, i, k }] */
+export function createRace(high, rockAt = () => 0) {
+  const l = SLOT.map((s, i) => ({ i, side: Math.sign(s[0]), s, k: 0, x: 0, z: 0, vx: 0, vz: 0, base: null, vy: 0, bank: 0, pitch: 0, yaw: 0, sunk: 0, ph: hash2(i, 9) * 20, T: 5.2 + i * 0.9, was: 0, fell: false })), out = []; let head = null, turn = 0, on = false, off = 0, t = 0, clock = 0;
+  return {
+    l, get on() { return on; },
+    step(dt, P, fly) {
+      dt = Math.min(dt, 0.1); clock += dt; const sp = Math.hypot(P.vx, P.vz), g = high(P.x, P.z), alt = P.y - g, fit = fly && g > 1 && (on ? sp > 16 && alt < 19 : sp > 28 && alt < 10); // (a hump in the land does not send them off)
+      if (fit) { off = 0; if (!on) { on = true; t = 0; } } else if (on && (off += dt) > (fly ? 0.7 : 0)) on = false; t += dt; out.length = 0; if (!on && l.every((r) => r.k <= 0)) { head = null; return out; }
+      const way = sp > 3 ? Math.atan2(P.vx, P.vz) : P.face; if (head === null) head = way; { const q = turned(way - head), w = Math.max(-1.7, Math.min(1.7, q * 2.6)); turn += (w - turn) * damp(5, dt); head += turn * dt; } const fx = Math.sin(head), fz = Math.cos(head), rush = Math.min(1, sp / 190);
+      for (const r of l) {
+        const come = on && t > 0.25 + r.i * 0.85, from = r.k; r.k = come ? Math.min(1, r.k + dt / 3.4) : Math.max(0, r.k - dt / 2.4); if (r.k <= 0) { r.base = null; continue; }
+        const e = sstep(0, 1, r.k), far = 1 - e, a = r.s[0] + r.side * far * 24 + Math.sin(clock * 0.7 + r.i * 1.9) * 0.8, b = r.s[1] + (come ? 34 : -46) * far + Math.sin(clock * 0.5 + r.i * 2.3) * 1.6, tx = fz * a + fx * b, tz = -fx * a + fz * b; // (its place, from the UFO)
+        if (from <= 0) { r.x = tx; r.z = tz; r.vx = r.vz = 0; r.yaw = head; }
+        // a spring that never overshoots
+        const w = 3.1; for (const [p, v, to] of [['x', 'vx', tx], ['z', 'vz', tz]]) { const d = r[p] - to, q = (r[v] + w * d) * dt, x = Math.exp(-w * dt); r[v] = (r[v] - w * q) * x; r[p] = to + (d + q) * x; }
+        { const d = Math.hypot(r.x, r.z), need = 4.4; if (d < need && d > 1e-3) { const k = need / d; r.x *= k; r.z *= k; } } // (never into it)
+        const x = P.x + r.x, z = P.z + r.z, vx = P.vx + r.vx, vz = P.vz + r.vz, v = Math.hypot(vx, vz), h0 = high(x, z); let up = h0; for (const s of [0.12, 0.26, 0.42]) up = Math.max(up, high(x + vx * s, z + vz * s) - s * 6);
+        if (r.base === null) { r.base = up; r.vy = 0; } else { const was = r.base; r.base += (up - r.base) * damp(up > r.base ? 7 : 2.4, dt); r.base = Math.max(r.base, h0 - 0.2); r.vy += ((r.base - was) / dt - r.vy) * damp(5, dt); }
+        r.sunk += ((h0 < 0.9 || rockAt(x, z) > 0.4 ? 1 : 0) - r.sunk) * damp(3, dt); const L = leap(clock, r.T, r.ph, r), depth = OUT * (1 - sstep(0.12, 0.62, r.k)) + r.sunk * 3.5, lift = L.up * sstep(0.35, 0.8, r.k) + 0.55 + 0.7 * rush;
+        const yaw = v > 3 ? Math.atan2(vx, vz) : head; r.yaw += turned(yaw - r.yaw) * damp(6, dt); r.bank += (Math.max(-0.75, Math.min(0.75, turn * -0.5)) - r.bank) * damp(4, dt); r.pitch += (Math.max(-0.5, Math.min(0.5, Math.atan2(r.vy, Math.max(20, v)) + L.climb * 0.34)) - r.pitch) * damp(6, dt);
+        const high_ = lift - depth; r.fell = r.was > 1.6 && high_ <= 1.6; r.was = high_; out.push({ x, y: r.base + high_, z, yaw: r.yaw, pitch: r.pitch, bank: r.bank, sand: r.base, up: high_, i: r.i, k: sstep(0, 0.25, r.k) * (1 - r.sunk), fell: r.fell });
+      }
+      return out;
+    },
+  };
+}
 
 /* ---------- the flowers ---------- */
 export const BLOOM_CELL = 6;

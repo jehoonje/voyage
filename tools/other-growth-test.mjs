@@ -59,6 +59,11 @@ ok('and the plants', [0, 1].every((v) => tuftShape(v).index.count / 3 < 300));
     for (let i = 0; i < 5 / dt; i++) { flyUfo(o, dt, { x: -Math.cos(a + off), z: -Math.sin(a + off), up: k % 3 ? 0 : Math.sin(i * dt * 2) }, world, speedOf(FLEET)); steps++; if (stand.groundAt(o.x, o.z, o.y) > o.y - 0.3) in_++; near = near || Math.hypot(o.x - g.x, o.z - g.z) < g.r * 0.6; } if (near && Math.cos(a) * (o.x - g.x) + Math.sin(a) * (o.z - g.z) < -g.r) through++; }
   ok('the UFO flies in under the caps and out again, never through a stalk', in_ === 0 && through > runs * 0.5, `${in_} inside of ${steps}; ${through}/${runs} through`); }
 
+/* ---------- the great dunes ---------- */
+{ const { highsNear, highDune, HIGH0 } = await import('../src/other/land.js'), l = highsNear(0, 0, REACH); ok('great dunes here and there', l.length > 20 && l.length < 130 && Math.hypot(HIGH0.x, HIGH0.z) < 1500, l.length); let steep = 0, top = 0, k = 0, soft = 0, lens = 0; const Q = {};
+  for (const q of l.slice(0, 14)) for (let i = 0; i < 900; i++) { const x = q.x + (rnd() * 2 - 1) * q.r, z = q.z + (rnd() * 2 - 1) * q.r, y = highDune(x, z); top = Math.max(top, y); if (y < 8) continue; k++; const g = Math.hypot(highDune(x + 2, z) - highDune(x - 2, z), highDune(x, z + 2) - highDune(x, z - 2)) / 4; if (g > 0.6) steep++; land(x, z, Q); if (Q.rock > 0.3) soft++; } for (let a = 0; a < 60; a++) lens = Math.max(lens, highDune(Math.cos(a) * 500, Math.sin(a) * 500));
+  ok('as high as towers, and of sand all over: no slope of theirs so steep it would be rock', top > 70 && steep < k * 0.03, `${top.toFixed(0)} m, ${steep}/${k} steep`); ok('none about the lens', lens === 0); void soft; }
+
 /* ---------- the spray ---------- */
 { const { createSpray, HIGHEST, SPRAY_SHADERS } = await import('../src/other/spray.js'), scene = new THREE.Scene(), s = createSpray(scene), g = s.group.children; let loud = 0, x = 0;
   for (let i = 0; i < 120; i++) loud = s.update(1 / 60, true, 300, 1.5, 1000, 0, 0, 0, 0, 20); const still = s.group.children.filter((m) => m.visible).length; ok('standing over the water it beats it down: foam, a curtain round it, drops', loud > 0.2 && still >= 3, loud.toFixed(2));
