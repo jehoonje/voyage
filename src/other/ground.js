@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { TRIPLANAR_GLSL, cliffTextures } from '../terrainMaterial.js';
 import { noiseTexture } from '../airlight.js';
-import { land, LIGHT, CAVE } from './land.js';
+import { land, LIGHT, CAVE, canyonsNear, shadeAt } from './land.js';
 import { NOISE_LOOK, CLOUDS_LOOK } from './sky.js';
 import { QUALITY } from '../quality.js';
 
@@ -68,6 +68,7 @@ vec3 gN = vec3(0., 1., 0.); float gRockW = 0.; vec3 gRockN = vec3(0., 1., 0.);
   float dp = -vWP.y; // (with the eye under there too: the light's net, thrown on the floor by the waves)
   if (dp > 0. && uEye.y < 0.) { float ca = abs(mN(p * .5 + uT * .16) - mN(p * .5 - uT * .14 + 5.)), cb = abs(mN(p * 1.1 - uT * .2 + 9.) - mN(p * 1.1 + uT * .17)); gGlow += vec3(.34, .95, .8) * (smoothstep(.13, 0., ca) * .5 + smoothstep(.1, 0., cb) * .28) * exp(-dp / 13.) * smoothstep(0., 1., dp) * (1. - inC); c *= .66; }
   c *= 1. - .4 * inC;
+  gLit = 1. - smoothstep(-5., 5., vLit - vWP.y); // (in the shadow of a canyon's walls)
   gN = normalize(vec3(N.x + sl.x, N.y, N.z + sl.y));
   // rock
   if (rk > .02) {
@@ -83,9 +84,10 @@ vec3 gN = vec3(0., 1., 0.); float gRockW = 0.; vec3 gRockN = vec3(0., 1., 0.);
   gMist = low * .5 * (1. - smoothstep(26., 60., vWP.y)) * smoothstep(-.4, .6, vWP.y);
   diffuseColor.rgb = c;
 }`;
-const SAND_HEAD = `uniform vec4 uCave; uniform vec3 uEye; varying vec3 vWP, vWN; varying float vRock, vDist; uniform sampler2D uCliff, uCliffN; vec3 gGlow = vec3(0.); float gMist = 0.;\n${LOW_MIST}${TRIPLANAR_GLSL}`;
+const SAND_HEAD = `uniform vec4 uCave; uniform vec3 uEye; varying vec3 vWP, vWN; varying float vRock, vDist, vLit; uniform sampler2D uCliff, uCliffN; vec3 gGlow = vec3(0.); float gMist = 0., gLit = 1.;\n${LOW_MIST}${TRIPLANAR_GLSL}`;
 
-/** our own colours and relief put into three's Lambert. frag: GLSL that sets diffuseColor, gN, gRockN, gRockW, gGlow, gMist */
+/** our own colours and relief put into three's Lambert. frag: GLSL that sets diffuseColor, gN, gRockN, gRockW, gGlow, gMist, gLit (0: the light does
+ *  not get here) */
 export function dress(mat, { head, frag, vert, vhead }) {
   const cliff = cliffTextures();
   mat.onBeforeCompile = (sh) => {
@@ -95,11 +97,12 @@ export function dress(mat, { head, frag, vert, vhead }) {
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + frag)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 normal = normalize((viewMatrix * vec4(mix(gN, gRockN, gRockW), 0.)).xyz);`)
+      .replace('#include <aomap_fragment>', 'reflectedLight.directDiffuse *= mix(.13, 1., gLit); reflectedLight.indirectDiffuse *= mix(.78, 1., gLit);\n#include <aomap_fragment>')
       // an edge turned to the light glows a little, as everything here does with the light behind it
       .replace('#include <opaque_fragment>', `{
   vec3 V = normalize(vWP - cameraPosition), Nw = mix(gN, gRockN, gRockW);
   float back = pow(max(dot(V, ${L3}), 0.), 3.), rim = pow(1. - clamp(dot(-V, Nw), 0., 1.), 4.);
-  outgoingLight += vec3(.62, .46, .92) * rim * (.05 + .3 * back) * (.3 + .7 * clamp(Nw.y + .3, 0., 1.)) + gGlow;
+  outgoingLight += vec3(.62, .46, .92) * rim * (.05 + .3 * back) * (.3 + .7 * clamp(Nw.y + .3, 0., 1.)) * mix(.35, 1., gLit) + gGlow;
   outgoingLight = mix(outgoingLight, uMistC, gMist);
 }
 #include <opaque_fragment>`);
@@ -109,8 +112,8 @@ normal = normalize((viewMatrix * vec4(mix(gN, gRockN, gRockW), 0.)).xyz);`)
 }
 export function sandMaterial() {
   return dress(new THREE.MeshLambertMaterial(), {
-    head: SAND_HEAD, frag: SAND, vhead: 'attribute float aRock; varying vec3 vWP, vWN; varying float vRock, vDist;',
-    vert: 'vWP = (modelMatrix * vec4(transformed, 1.)).xyz; vWN = objectNormal; vRock = aRock; vDist = -mvPosition.z;',
+    head: SAND_HEAD, frag: SAND, vhead: 'attribute float aRock, aLit; varying vec3 vWP, vWN; varying float vRock, vDist, vLit;',
+    vert: 'vWP = (modelMatrix * vec4(transformed, 1.)).xyz; vWN = objectNormal; vRock = aRock; vLit = aLit; vDist = -mvPosition.z;',
   });
 }
 
@@ -218,7 +221,7 @@ function indices() {
   INDEX = { full: new THREE.BufferAttribute(new Uint16Array(idx), 1), rim }; FLAT = new THREE.BufferAttribute(new Uint16Array(flat), 1);
   return INDEX;
 }
-const hs = new Float32Array(GN * GN), rs = new Float32Array(GN * GN), S = {};
+const hs = new Float32Array(GN * GN), rs = new Float32Array(GN * GN), S = {}, CANY = [];
 /** a square of land: its middle, its width → { geo, sea (geometry or null), lo, hi } */
 export function makeSquare(cx, cz, size) {
   const { full, rim } = indices(), st = size / SEG, half = size / 2, n = NV * NV + rim.length;
@@ -228,17 +231,17 @@ export function makeSquare(cx, cz, size) {
     const k = j * GN + i; hs[k] = S.h; rs[k] = S.rock;
     if (S.h < lo) lo = S.h; if (S.h > hi) hi = S.h; if (S.h < 0.4) wet = true;
   }
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), rock = new Float32Array(n);
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), rock = new Float32Array(n), lit = new Float32Array(n).fill(-1e3), deepIn = size < 1500 && canyonsNear(cx, cz, half * 1.5 + 250, CANY).length > 0;
   let v = 0;
   for (let j = 0; j < NV; j++) for (let i = 0; i < NV; i++, v++) {
     const k = (j + 1) * GN + i + 1; let nx = (hs[k - 1] - hs[k + 1]) / (2 * st), nz = (hs[k - GN] - hs[k + GN]) / (2 * st); const l = Math.sqrt(nx * nx + 1 + nz * nz);
     pos[v * 3] = -half + i * st; pos[v * 3 + 1] = hs[k]; pos[v * 3 + 2] = -half + j * st;
-    nor[v * 3] = nx / l; nor[v * 3 + 1] = 1 / l; nor[v * 3 + 2] = nz / l; rock[v] = rs[k];
+    nor[v * 3] = nx / l; nor[v * 3 + 1] = 1 / l; nor[v * 3 + 2] = nz / l; rock[v] = rs[k]; if (deepIn) lit[v] = shadeAt(cx - half + i * st, cz - half + j * st);
   }
   const hang = st * 1.6 + 0.4;
-  for (const r of rim) { for (let c = 0; c < 3; c++) { pos[v * 3 + c] = pos[r * 3 + c]; nor[v * 3 + c] = nor[r * 3 + c]; } pos[v * 3 + 1] -= hang; rock[v] = rock[r]; v++; }
+  for (const r of rim) { for (let c = 0; c < 3; c++) { pos[v * 3 + c] = pos[r * 3 + c]; nor[v * 3 + c] = nor[r * 3 + c]; } pos[v * 3 + 1] -= hang; rock[v] = rock[r]; lit[v] = lit[r]; v++; }
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('aRock', new THREE.BufferAttribute(rock, 1));
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('aRock', new THREE.BufferAttribute(rock, 1)); geo.setAttribute('aLit', new THREE.BufferAttribute(lit, 1));
   geo.setIndex(full);
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, (lo + hi) / 2, 0), Math.hypot(half * 1.415, (hi - lo) / 2 + hang));
   let sea = null;
@@ -283,7 +286,8 @@ export function createGround(scene, sky) {
   }
   let SHEET_ATT = null;
   function node(x, z, size) { const k = keyOf(x, z, size); let n = nodes.get(k); if (!n) nodes.set(k, (n = { key: k, x, z, size, ready: false, at: 0 })); return n; }
-  const gap = (n, x, z) => Math.hypot(Math.max(0, Math.abs(x - n.x) - n.size / 2), Math.max(0, Math.abs(z - n.z) - n.size / 2));
+  let high = 0; // m over the land, past a few storeys: from up there the near squares need not be so fine
+  const gap = (n, x, z) => Math.hypot(Math.max(0, Math.abs(x - n.x) - n.size / 2), Math.max(0, Math.abs(z - n.z) - n.size / 2), high);
   function ask(n, d) { if (!n.ready && !asked.has(n.key)) { asked.add(n.key); n.near = d / n.size; todo.push(n); } }
 
   const show = [];
@@ -322,7 +326,8 @@ export function createGround(scene, sky) {
     get waiting() { return todo.length; },
     get shown() { return last.length; },
     /** as many squares as fit in ms milliseconds; true once everything that should be drawn is there */
-    update(x, z, ms = 5) {
+    update(x, z, ms = 5, up = 0) {
+      { const h = Math.max(0, up - 60) * 0.9; if (Math.abs(h - high) > 6 + high * 0.12 || (h === 0 && high)) { high = h; settled = false; } }
       if (settled && Math.hypot(x - px, z - pz) < 4) return true;
       if (settled || Math.hypot(x - px, z - pz) > 4) { px = x; pz = z; settled = pick(x, z); }
       const t0 = performance.now(); let made = 0;
@@ -336,6 +341,14 @@ export function createGround(scene, sky) {
         for (let i = 0; i < old.length - KEEP * 0.7; i++) drop(old[i]);
       }
       return settled;
+    },
+    /** some of the squares about (x, z), where one is about to be: ms milliseconds of them, none shown. True once all are there */
+    ahead(x, z, ms = 6) {
+      const h = high; high = 0; frame++; show.length = todo.length = 0; asked.clear(); let ok = true; const t0 = performance.now();
+      const i0 = Math.floor((x - VIEW) / ROOT), i1 = Math.floor((x + VIEW) / ROOT), j0 = Math.floor((z - VIEW) / ROOT), j1 = Math.floor((z + VIEW) / ROOT);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (!walk(node((i + 0.5) * ROOT, (j + 0.5) * ROOT, ROOT), x, z)) ok = false;
+      todo.sort((a, b) => a.near - b.near); while (todo.length && performance.now() - t0 < ms) { const n = todo.shift(); if (!n.ready) build(n); }
+      high = h; settled = false; px = 1e9; return ok;
     },
     dispose() { for (const n of [...nodes.values()]) drop(n); settled = false; px = 1e9; },
   };

@@ -2,7 +2,7 @@
 // walks them, only of this land: what this gives it is the colour of a cell, the marks on it (the silver lens, the
 // rocks and the whirls one has been to) and the words. All of it is turned inside out on the screen with the rest of
 // the interface (style.css body.other), so the colours are handed over already turned, to come out as they are here.
-import { land, CAVE_MID, massifsNear, whirlsNear, piecesOf, SILVER, REACH } from './land.js';
+import { land, CAVE_MID, canyonsNear, gorgeAt, gorgePoint, massifsNear, whirlsNear, piecesOf, SILVER, REACH } from './land.js';
 import { CELL, OVER_CELLS } from '../progress.js';
 
 export const SAND = [92, 82, 176], ROCK = [40, 32, 74], MINT = [104, 232, 204], DEEP = [10, 88, 100];
@@ -19,7 +19,7 @@ const turned = (r, g, b, a = 1) => `rgba(${255 - r | 0},${255 - g | 0},${255 - b
 const PALE = turned(236, 230, 255), DARK = turned(24, 18, 52), SILVERY = turned(214, 216, 236), ROSE = turned(255, 157, 180), STONE = turned(150, 134, 214), CURL = turned(206, 176, 255), GOLD = turned(255, 214, 120);
 
 export function createOtherMap({ P, tt, peers = () => [] }) {
-  const colours = new Map(), ms = [], ws = [];
+  const colours = new Map(), ms = [], ws = [], cs = [];
   const spiral = (g, x, y, r, w) => { g.strokeStyle = CURL; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); for (let a = 0; a < 11; a += 0.4) { const q = (a / 11) * r; g[a ? 'lineTo' : 'moveTo'](x + Math.cos(a) * q, y + Math.sin(a) * q); } g.stroke(); };
   function lens(g, x, y, r) {
     const d = g.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r); d.addColorStop(0, turned(255, 255, 255)); d.addColorStop(0.55, SILVERY); d.addColorStop(1, turned(120, 118, 176));
@@ -29,17 +29,20 @@ export function createOtherMap({ P, tt, peers = () => [] }) {
   function stone(g, kind, x, y, r) {
     g.lineJoin = g.lineCap = 'round'; g.strokeStyle = DARK; g.fillStyle = STONE; g.lineWidth = Math.max(1.4, r * 0.2); g.beginPath();
     if (kind === 'arch') { g.arc(x, y + r * 0.45, r * 0.85, Math.PI, 0); g.lineTo(x + r * 0.45, y + r * 0.45); g.arc(x, y + r * 0.45, r * 0.45, 0, Math.PI, true); g.closePath(); }
+    else if (kind === 'canyon') { for (const s of [-1, 1]) { g.moveTo(x + s * r * 0.22, y - r * 0.7); g.lineTo(x + s * r, y - r * 0.7); g.lineTo(x + s * r, y + r * 0.7); g.lineTo(x + s * r * 0.35, y + r * 0.7); g.lineTo(x + s * r * 0.35, y + r * 0.1); g.lineTo(x + s * r * 0.12, y + r * 0.1); g.closePath(); } }
     else if (kind === 'mount') { g.moveTo(x - r, y + r * 0.6); g.lineTo(x - r * 0.25, y - r * 0.7); g.lineTo(x + r * 0.15, y - r * 0.1); g.lineTo(x + r * 0.45, y - r * 0.5); g.lineTo(x + r, y + r * 0.6); g.closePath(); }
     else { g.moveTo(x - r * 0.8, y + r * 0.6); g.lineTo(x - r * 0.5, y - r * 0.2); g.lineTo(x - r * 0.25, y + r * 0.2); g.lineTo(x, y - r); g.lineTo(x + r * 0.25, y + r * 0.2); g.lineTo(x + r * 0.5, y - r * 0.4); g.lineTo(x + r * 0.8, y + r * 0.6); g.closePath(); }
     g.stroke(); g.fill();
   }
   /** the hollow hill under the sea: a dark mouth in a mound, once one has been there; till then a mark that asks */
+  /** has any of a canyon been seen: along its gorge */
+  const seen = (c, charted) => { for (let q = -4; q <= 4; q++) { const u = (q / 4) * c.r * 0.92, p = gorgePoint(c, u, gorgeAt(c, u)); if (charted(p.x, p.z)) return true; } return charted(c.x, c.z); };
   function hollow(g, x, y, r, known) {
     g.lineJoin = 'round';
     if (!known) { g.beginPath(); g.arc(x, y, r, 0, 6.3); g.fillStyle = DARK; g.fill(); g.setLineDash([3, 3]); g.lineWidth = 2.2; g.strokeStyle = GOLD; g.stroke(); g.setLineDash([]); g.font = `400 ${Math.round(r * 1.4)}px Anton, Impact, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = GOLD; g.fillText('?', x, y + 1); return; }
     g.beginPath(); g.arc(x, y + r * 0.5, r, Math.PI, 0); g.closePath(); g.fillStyle = STONE; g.strokeStyle = DARK; g.lineWidth = 2; g.stroke(); g.fill(); g.beginPath(); g.arc(x, y + r * 0.5, r * 0.45, Math.PI, 0); g.closePath(); g.fillStyle = DARK; g.fill();
   }
-  const HINT = 2800; // m: within this it is asked about, as home's mines and ruins are
+  const HINT = 2800, HINT_C = 3400; // m: within this it is asked about, as home's mines and ruins are
   const NAME = { spires: 'Rock spires', arch: 'Rock arch', mount: 'Rock mountain' };
   const away = (d) => (d < 1000 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(1) + ' km');
   const dot = (c, name, extra = '') => `<span><i style="background:${c};${extra}"></i>${tt(name)}</span>`, rgb = (c) => turned(...c);
@@ -63,6 +66,7 @@ export function createOtherMap({ P, tt, peers = () => [] }) {
       }
       g.beginPath(); g.arc(ox, oy, (REACH / cell) * zoom, 0, 6.3); g.strokeStyle = ROSE; g.lineWidth = 1.5; g.setLineDash([2, 6]); g.stroke(); g.setLineDash([]); // (as far as one can go)
       { const known = charted(CAVE_MID.x, CAVE_MID.z), [x, y] = toScreen(CAVE_MID.x, CAVE_MID.z); if (known || Math.hypot(P.x - CAVE_MID.x, P.z - CAVE_MID.z) < HINT) { hollow(g, x, y, known ? 9 : 7.5, known); if (known && zoom >= 2) pinLabel(tt('Hollow hill'), x, y + 17, STONE); } }
+      if (zoom > 0.25) for (const c of canyonsNear(cx, cz, near, cs)) { const known = seen(c, charted), [x, y] = toScreen(c.x, c.z); if (known) { stone(g, 'canyon', x, y, 9); if (zoom >= 1.2) pinLabel(tt('Rock canyon'), x, y + 20, STONE); } else if (Math.hypot(P.x - c.x, P.z - c.z) < HINT_C) hollow(g, x, y, 7.5, false); }
       // the lens, always: the way home
       if (ox < -10 || oy < -10 || ox > w + 10 || oy > h + 10) edgeArrow(ox, oy, w, h, SILVERY, tt('Sky lens') + ' ' + away(Math.hypot(P.x, P.z)), true);
       else { lens(g, ox, oy, Math.max(8, (SILVER.r / cell) * zoom * 0.7)); pinLabel(tt('Sky lens'), ox, oy + Math.max(8, (SILVER.r / cell) * zoom * 0.7) + 13, SILVERY, true); }
@@ -72,6 +76,7 @@ export function createOtherMap({ P, tt, peers = () => [] }) {
       for (const q of whirlsNear(P.x, P.z, R / z, ws)) if (!q.great && charted(q.x, q.z)) { const [x, y] = toR(q.x, q.z); spiral(g, x, y, Math.max(7, q.r * z), 2.2); }
       for (const m of massifsNear(P.x, P.z, R / z, ms)) for (const q of piecesOf(m)) if (charted(q.x, q.z)) { const [x, y] = toR(q.x, q.z); if (Math.hypot(x - R, y - R) < R - 6) stone(g, q.kind === 'arch' ? 'arch' : 'spires', x, y, Math.max(6, Math.min(12, q.h * z * 0.18))); }
       { let [x, y] = toR(CAVE_MID.x, CAVE_MID.z); const d = Math.hypot(x - R, y - R), known = charted(CAVE_MID.x, CAVE_MID.z); if (known ? d < R - 8 : d / z < HINT) { if (d > R - 14) { x = R + ((x - R) / d) * (R - 14); y = R + ((y - R) / d) * (R - 14); } hollow(g, x, y, known ? 9 : 10, known); } }
+      for (const c of canyonsNear(P.x, P.z, HINT_C, cs)) { let [x, y] = toR(c.x, c.z); const d = Math.hypot(x - R, y - R), known = seen(c, charted); if (d / z > HINT_C || (known && d > R - 8)) continue; if (d > R - 14) { x = R + ((x - R) / d) * (R - 14); y = R + ((y - R) / d) * (R - 14); } if (known) stone(g, 'canyon', x, y, 10); else hollow(g, x, y, 10, false); }
       let [x, y] = toR(SILVER.x, SILVER.z); const d = Math.hypot(x - R, y - R), far = d > R - 15; if (far) { x = R + ((x - R) / d) * (R - 15); y = R + ((y - R) / d) * (R - 15); }
       lens(g, x, y, far ? 9 : 12);
     },

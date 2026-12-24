@@ -221,7 +221,7 @@ const AUTO_RES = { k: 1, ms: 16.7, last: 0, t: 0, slow: 0, quick: 0 };
 function autoRes(now) {
   const dtm = AUTO_RES.last ? now - AUTO_RES.last : 16.7;
   AUTO_RES.last = now;
-  if (side.passage.on) return; // (between two worlds both are in memory: no moment to make the picture's buffers anew)
+  if (side.held) return; // (between two worlds both are in memory: no moment to make the picture's buffers anew)
   if (dtm > 1000 || document.hidden) return; // a pause (tab away, a dialog), not slowness
   if (bench && bench.active) return; // (?bench: the resolution held while it measures)
   AUTO_RES.ms += (Math.min(dtm, 100) - AUTO_RES.ms) * 0.08;
@@ -371,7 +371,7 @@ const net = createNet({
   // what another player rides or flies, drawn under them
   ghost: (md, id, char) => {
     const [k, kind, seat, along, driver] = md.split(':');
-    return k === 'r' ? vehicles.ghost(kind) : k === 'b' ? raft.ghost(kind, Number(seat) || 0, along === 'p' ? driver : null, id) : k === 'g' ? glider.ghost() : k === 'h' ? grapple.ghost(md, char) : null;
+    return k === 'r' ? vehicles.ghost(kind) : k === 'b' ? raft.ghost(kind, Number(seat) || 0, along === 'p' ? driver : null, id) : k === 'g' ? glider.ghost() : k === 'u' ? (side.on ? side.ufoGhost() : null) : k === 'h' ? grapple.ghost(md, char) : null;
   },
   // what you have put up close by, for the players around you (and anyone who turns up later)
   share: () => {
@@ -789,6 +789,7 @@ const dive = createDive({
   tank: () => suited(), quick: () => (side.on ? 2 : 1),
   elsewhere: () => side.sea(), // (on the other side of a sky lens: its own sea)
 });
+vehicles.setAway(() => (side.on ? side.rides : null)); // (over there it is the other side's own ride: other/ufo.js)
 vehicles.setIndoors(() => indoorsNow()); // (no ride called up inside a home)
 // message bottles by the sea (bottles.js), and the feedback box's paper plane (feedback.js)
 const bottles = createBottles({ scene, camera, P, progress, fx, models, db: wdb, hero, read: (o) => { if (!o.sea) diary.note('bottle'); readLetter(o); }, tt, name: myName,
@@ -917,17 +918,17 @@ const input = createInput({
       const was = P.grounded; physics.jump(P); if (P.vy > 0 || !P.grounded) { tour.event('jump'); if (was) sfx.play('jump', { jitter: 0.08 }); }
     }
   },
-  onMap: () => { if (!side.passage.on && !tour.active) map.toggle(); },
+  onMap: () => { if (!side.held && !tour.active) map.toggle(); },
   // drag the world with your thumb: push left and the scenery follows your thumb, bringing the right side round
   // look the way you push: right turns the view right, up looks up (and the camera stops following for a moment)
-  onLook(dx, dy) { if (driverView.locked || feedback.active || side.passage.on) return; if (hunting.scoped) { hunting.look(dx, dy); return; } if (camp.observing && !watcher.active) { camp.pan(dx, dy); return; } if (!tour.allows('look')) return; cam.yaw -= dx * 0.006; cam.pitch = driverView.on ? driverView.clampPitch(cam.pitch + dy * 0.004) : clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; tour.look(dx, dy); },
+  onLook(dx, dy) { if (driverView.locked || feedback.active || side.held) return; if (hunting.scoped) { hunting.look(dx, dy); return; } if (camp.observing && !watcher.active) { camp.pan(dx, dy); return; } if (!tour.allows('look')) return; cam.yaw -= dx * 0.006; cam.pitch = driverView.on ? driverView.clampPitch(cam.pitch + dy * 0.004) : clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; tour.look(dx, dy); },
   // d > 0 zooms out; multiplicative so it feels the same near and far
-  onZoom(d) { if (side.passage.on || !tour.allows('look') || hunting.scoped || driverView.on || driverView.locked) return; cam.dist = clamp(cam.dist * Math.exp(d * 0.0015), DIST_MIN, DIST_MAX + 26 * wonders.vista); }, // (at the great falls: further back, to take it all in)
+  onZoom(d) { if (side.held || !tour.allows('look') || hunting.scoped || driverView.on || driverView.locked) return; cam.dist = clamp(cam.dist * Math.exp(d * 0.0015), DIST_MIN, DIST_MAX + 26 * wonders.vista); }, // (at the great falls: further back, to take it all in)
   allow: (k) => tour.allows(k),
   // a tap on someone passing by: a small bubble over them to befriend them (trade.js)
   onTap(x, y) {
     if (tour.active || hunting.scoped || driverView.on || feedback.active || map.open) return;
-    if (side.passage.on) return;
+    if (side.held) return;
     if (giftTap(x, y)) return; // a plaza's presents, double-tapped
     const hit = net.pick(x, y);
     if (hit) playerCard.chip(hit.id, hit.sx, hit.sy);
@@ -1071,8 +1072,9 @@ const OreLabel = { iron: 'Mine iron', copper: 'Mine copper', coal: 'Mine coal', 
 /** over on the other side the button has two things to say: the sea's, and the lens' once it has answered */
 function sideContext() {
   let mode = '', label = '';
-  if (side.on && !side.passage.on) {
+  if (side.on && !side.held) {
     if (side.opening) { /* hands full */ }
+    else if (side.riding) { if (side.flying) { mode = 'ufoOff'; label = tt('Get off'); } }
     else if (side.chestNear) { mode = 'chest'; label = tt('Open the chest'); }
     else if (P.swim) { if (P.dive) { mode = 'surface'; label = tt('Surface'); } else if (dive.canDive()) { mode = 'dive'; label = tt('Dive'); } }
     else if (side.passage.heard && P.grounded) { mode = 'lensCall'; label = tt('Call out'); }
@@ -1238,6 +1240,7 @@ function doContext(e, which = ctxBtn) {
   const mode = which.dataset.mode;
   if (mode === 'lensCall') { emote('call'); return; }
   if (mode === 'chest') { side.openChest(); refreshContext(); return; }
+  if (mode === 'ufoOff') { side.ufoOff(); refreshContext(); return; }
   if (mode === 'roast') { const id = roastPick(); if (id) cook(id); return; }
   if (mode === 'treasure') { emotes.stop(); treasures.take(); refreshContext(); return; }
   if (mode === 'bottleOpen') { emotes.stop(); bottles.open().then(() => refreshContext()); refreshContext(); return; }
@@ -1664,7 +1667,7 @@ travelMenu.addEventListener('click', (e) => {
 });
 /** the one way to get about on the other side: back to its lens */
 function askLens() {
-  if (side.passage.on) return;
+  if (side.held) return;
   travelPick = { kind: 'lens' };
   travelDlg.querySelector('b').textContent = tt('Travel to the sky lens?'); travelDlg.querySelector('small').textContent = tt('You will leave this place and arrive before the silver lens.');
   travelDlg.hidden = false; travelDlg.querySelector('.ok').focus();
@@ -1787,7 +1790,7 @@ emoteBtn.addEventListener('click', () => setEmoteMenu(emoteMenu.hidden));
 function emote(name) {
   setEmoteMenu(false);
   if (actions.busy || fishing.active || P.swim || !P.grounded || raft.aboard || vehicles.riding) return;
-  if (side.passage.on) return;
+  if (side.held || side.riding) return;
   if (name === 'call') {
     if (!(side.on ? side.call(pitchOf(net.myId || '')) : echoes.call(indoorsNow() || !!mines.inside() || museum.inside))) { inventory.flash(tt('Wait for the echo to die away')); return; }
     side.passage.called(); // (a sky lens hears it: other/passage.js)
@@ -2550,8 +2553,8 @@ setInterval(() => { if (started && !$s('setMenu').hidden && SOCIAL.has(socialTab
 addEventListener('keydown', (e) => {
   if (!started || e.target.tagName === 'INPUT' || driverView.locked || decor.on || decorFade) return; // (the Interior mode has keys of its own: decorUI.js)
   if (side.busy) { // on the other side: the moves, and T for the way to its lens
-    if (side.passage.on || e.repeat) return;
-    if (e.code === 'KeyT') askLens(); else if (e.code === 'KeyE') { if (ctxBtn.dataset.mode) doContext(); else emote('call'); }
+    if (side.held || e.repeat) return;
+    if (e.code === 'KeyT') askLens(); else if (e.code === 'KeyV') { side.rides.pick(); } else if (e.code === 'KeyE') { if (ctxBtn.dataset.mode) doContext(); else emote('call'); }
     for (const [k, em] of Object.entries(EMOTES)) if (e.code === em.key) emote(k);
     return;
   }
@@ -2649,6 +2652,7 @@ const side = createOtherSide({
     P.runPace = runPaceFor(store.mode === 'account' ? store.uid : null, progress.perks.run, P.swim) * DEBUG_RUN; P.swimPace = progress.perks.swim;
     P.jumpH = jumpFor(progress.state.lvl); P.jumpReach = jumpReach(P.jumpH, progress.state.lvl >= FLASH_LVL);
   },
+  leftGround: () => falls.reset(), // (come down from somewhere that was no fall)
   falls: (dt) => falls.update(dt, true, true), // (legs that jump so high land from anywhere)
   context: () => refreshContext(), radio: () => radio.update(),
   landing(ph) { if (grClip === 'grLand' && hero.clipDone) { grClip = null; hero.play(null); } if (ph.impact > 5) buzz(ph.impact > 11 ? 'medium' : 'light'); },

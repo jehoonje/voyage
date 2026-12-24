@@ -383,10 +383,10 @@ export function createProgress() {
     /** over on the other side of a sky lens (on), or home again: how much what you do there is worth */
     setOver(on) { rate = on ? OVER_XP : 1; cellXp = 0; lastCell = ''; lastPlace = ''; hud(); },
     /** charts the ground round you there, as explore does at home */
-    exploreOver(px, pz) {
+    exploreOver(px, pz, R = perks.reveal + sightBonus()) {
       const ci = Math.floor(px / CELL), cj = Math.floor(pz / CELL), key = 'o' + ci + ',' + cj;
       if (key === lastCell) return;
-      lastCell = key; let n = 0; const R = perks.reveal + sightBonus();
+      lastCell = key; let n = 0;
       for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { if (i * i + j * j > R * R + 1) continue; const k = ci + i + OVER_CELLS + ',' + (cj + j); if (!st.cells.has(k)) { st.cells.add(k); n++; } }
       if (n) { dirty = true; cellXp += n * CELL_XP; const whole = Math.floor(cellXp); if (whole) { cellXp -= whole; gain(whole); } else hud(); }
     },

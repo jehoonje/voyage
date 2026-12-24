@@ -5,6 +5,7 @@
 // spiral measure (how far round, against the logarithm of how far out), so they wind in at the same slant all the way.
 // With them, wisps: big soft puffs of the mist going by on the wind, and in the whirls a few motes going up.
 import * as THREE from 'three';
+import { GRIP } from './fling.js';
 import { whirlsNear, land, LIGHT, heightAt } from './land.js';
 import { OU } from './ground.js';
 import { QUALITY } from '../quality.js';
@@ -138,10 +139,12 @@ export function createWhirls(scene) {
     push(x, z, out) {
       for (let i = 0; i < Math.min(MAX, found.length); i++) {
         const w = found[i], dx = x - w.x, dz = z - w.z, d = Math.hypot(dx, dz); if (d > w.r || d < 0.5) continue;
-        const k = Math.sin((d / w.r) * Math.PI) * (w.great ? 0.55 : 0.95); out.x = ((-dz * w.spin - dx * 0.25) / d) * k; out.z = ((dx * w.spin - dz * 0.25) / d) * k; return out;
+        const k = Math.sin((d / w.r) * Math.PI) * (w.great ? 0.55 : 2.6), into = w.great ? 0.25 : 0.7; out.x = ((-dz * w.spin - dx * into) / d) * k; out.z = ((dx * w.spin - dz * into) / d) * k; return out; // (the lesser ones draw you in: fling.js)
       }
       return null;
     },
+    /** the whirl that has hold of whoever stands at (x, z), or null (the great one under the lens lets everyone by) */
+    holds: (x, z) => found.find((w) => !w.great && Math.hypot(x - w.x, z - w.z) < w.r * GRIP) || null,
     dispose() { for (const [, o] of live) { o.geometry.dispose(); o.material.dispose(); } live.clear(); scene.remove(group); },
   };
 }

@@ -1170,4 +1170,11 @@ export default {
   'You are in the small browser inside another app. Signing in can be blocked here, and your trip may not be kept.': '지금은 다른 앱 안에서 열려 있어요. 여기서는 로그인이 막히거나 여행이 저장되지 않을 수 있어요.',
   'Not opening? Tap ··· in the corner, then “Open in external browser”.': '안 열리면 화면 구석의 ··· 를 누르고 ‘외부 브라우저에서 열기’를 선택해 주세요.', 'Not opening? Tap ⋮ in the corner, then “Open in browser”.': '안 열리면 화면 구석의 ⋮ 를 누르고 ‘브라우저에서 열기’를 선택해 주세요.',
   'Copied. Paste it into the address bar of your browser.': '복사했어요. 브라우저 주소창에 붙여넣어 주세요.',
+  // the UFO, the whirls, the canyons (other/)
+  'The whirl threw you': '소용돌이에 날려 왔어요', '{d} km from where it took you': '휘말린 곳에서 {d} km',
+  'Fly anywhere': '어디든 날아가요', 'Fly anywhere over this land': '이 땅 어디든 날아다녀요', '{blurb} · {v} km/h': '{blurb} · {v} km/h', 'Stick to go · Up and Down to climb and sink': '스틱으로 이동 · 위로/아래로 버튼으로 높이 조절',
+  'It will not go into the water': '물에는 들어가지 못해요', 'It will not go into the water · come ashore': '물에는 들어가지 못해요 · 뭍으로 나와 주세요', 'From here you swim': '여기부터는 헤엄쳐요', 'Only under the open sky': '하늘이 보이는 곳에서만 부를 수 있어요',
+  'Unlocked at Lv.{n} · call it on the other side of a sky lens': 'Lv.{n} 달성 · 하늘렌즈 너머 다른 세계에서 탈것으로 불러요',
+  'Rock canyon': '절벽 계곡', 'Canyon': '절벽 계곡',
+  'The Split Tableland': '갈라진 고원', 'Gorge of the Mint Thread': '민트빛 물길의 협곡', 'Walls That Keep the Echo': '메아리를 품은 절벽', 'The Deep Cut': '깊이 베인 골짜기',
 };

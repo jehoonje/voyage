@@ -5,7 +5,7 @@
 // arch as two (its top, and the underside one walks beneath). To ask about a place is to turn it into the rock's own
 // measure and read the sheet: so what stops you is the very stone you see, whichever way it stands, at whatever size;
 // and up on it you stand on it. physics.js makes walls of whatever rises too steeply (plain).
-import { heightAt, massifsNear, piecesOf, bouldersIn, BOULDER_CELL, CAVE, CAVE_MID } from './land.js';
+import { heightAt, canyonIn, canyonPieces, massifsNear, piecesOf, bouldersIn, BOULDER_CELL, CAVE, CAVE_MID } from './land.js';
 import { caveSheets, NU, NV, STEP, U0, V0, CHEST } from './cave.js';
 
 const HEAD = 1.72, NONE = -1e4; // m: as physics.js has the head over the feet
@@ -72,6 +72,7 @@ function rocksBy(x, z) {
   const cx = (i + 0.5) * CELL, cz = (j + 0.5) * CELL, half = CELL * 0.72; l = NOTHING;
   const add = (s, r) => { if (Math.hypot(s.x - cx, s.z - cz) < r + half) { if (l === NOTHING) l = []; l.push(s); } };
   for (const m of massifsNear(cx, cz, 760, found)) for (const q of piecesOf(m)) add(pieceSolid(q), (q.kind === 'arch' ? q.w * 1.5 : q.w * 2.3) + 2);
+  { const c = canyonIn(cx, cz); if (c) for (const q of canyonPieces(c)) add(pieceSolid(q), (q.kind === 'arch' ? q.w * 1.5 : q.w * 2.3) + 2); }
   const b0 = Math.floor((cx - half - 9) / BOULDER_CELL), b1 = Math.floor((cx + half + 9) / BOULDER_CELL), c0 = Math.floor((cz - half - 9) / BOULDER_CELL), c1 = Math.floor((cz + half + 9) / BOULDER_CELL);
   for (let c = c0; c <= c1; c++) for (let b = b0; b <= b1; b++) for (const q of bouldersIn(b, c)) if (q.s > 0.75) add(stoneSolid(q), q.s * 0.8);
   if (Math.hypot(cx - CAVE_MID.x, cz - CAVE_MID.z) < 90) for (const s of hill()) { if (l === NOTHING) l = []; l.push(s); }

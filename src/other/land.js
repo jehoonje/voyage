@@ -13,6 +13,8 @@
 //   bouldersIn       the loose rocks of one small cell
 //   seabed           the floor of the sea: shelves and steps, long rocky ridges, sheer trenches, round black pits
 //   CAVE             the hollow hill down in the nearest bay (cave.js)
+//   canyonIn         the high ground cut through by gorges: whose it is (canyonPieces: the rock standing in it; shadeAt:
+//                    how high its walls' shadow comes up)
 import { sstep, mix, clamp, vnoise, fbm, hash2 } from '../noise.js';
 
 export const REACH = 20000; // m from the lens: as far as one can go
@@ -81,6 +83,84 @@ function dunes(x, z) {
   return dune(u) * 13 * big + dune(u2) * 1.7 * small + vnoise(x / 310 - 8, z / 310) * 3.5;
 }
 
+/* ---------- high ground, cut through by gorges (절벽 계곡) ---------- */
+// Here and there the land stands up as a table of rock a kilometre or two across, sheer on every side, and is cut to its
+// foot again: one great gorge winding all the way through, a mint stream along its floor; narrow side ones wandering
+// off from it; the walls in two or three great steps with ledges between. Columns of rock stand out of the walls and up
+// from the floor, and arches span the gorge from wall to wall: the very shapes the spires and arches elsewhere are.
+export const CANYON_CELL = 4000;
+const canyonCells = new Map();
+const makeCanyon = (x, z, r, top, yaw, seed) => ({ x, z, r, top, seed, yaw, s: Math.sin(yaw), c: Math.cos(yaw), a1: hash2(seed, 3) * 6.28, a2: hash2(seed, 8) * 6.28 });
+/** the nearest one, set by hand: over the dunes to the left of the lens as one lands */
+export const CANYON0 = makeCanyon(-1980, -120, 860, 78, 1.18, 77);
+export function canyonAt(i, j) {
+  const k = i + ',' + j; let c = canyonCells.get(k); if (c !== undefined) return c; c = null;
+  if (H(i, j, 101) < 0.72) {
+    const x = (i + 0.31 + 0.38 * H(i, j, 102)) * CANYON_CELL, z = (j + 0.31 + 0.38 * H(i, j, 103)) * CANYON_CELL, r = 620 + 330 * H(i, j, 104), far = Math.hypot(x, z);
+    let dry = far > 3200 && far < REACH - 2600 && Math.hypot(x - CANYON0.x, z - CANYON0.z) > 3000 && continent(x, z) > 0.05;
+    for (let a = 0; dry && a < 10; a++) if (continent(x + Math.cos(a * 0.628) * r * 1.15, z + Math.sin(a * 0.628) * r * 1.15) < 0.035) dry = false;
+    if (dry) c = makeCanyon(x, z, r, 58 + 44 * H(i, j, 105), H(i, j, 106) * Math.PI, Math.floor(H(i, j, 107) * 9999));
+  }
+  canyonCells.set(k, c); return c;
+}
+/** the canyon land (x, z) belongs to, a little way round it too, or null */
+export function canyonIn(x, z) {
+  if ((x - CANYON0.x) ** 2 + (z - CANYON0.z) ** 2 < (CANYON0.r * 1.26) ** 2) return CANYON0;
+  const c = canyonAt(Math.floor(x / CANYON_CELL), Math.floor(z / CANYON_CELL)); // (none leaves its cell)
+  return c && (x - c.x) ** 2 + (z - c.z) ** 2 < (c.r * 1.26) ** 2 ? c : null;
+}
+export function canyonsNear(x, z, R, out = []) {
+  out.length = 0; const add = (c) => { if (c && Math.hypot(c.x - x, c.z - z) < R + c.r) out.push(c); };
+  add(CANYON0); const n = CANYON_CELL;
+  for (let j = Math.floor((z - R) / n); j <= Math.floor((z + R) / n); j++) for (let i = Math.floor((x - R) / n); i <= Math.floor((x + R) / n); i++) add(canyonAt(i, j));
+  return out;
+}
+/** the great gorge's middle: how far off the straight line (m) at u along it; and half its width there */
+export const gorgeAt = (c, u) => c.r * (0.17 * Math.sin(u / (c.r * 0.34) + c.a1) + 0.055 * Math.sin(u / (c.r * 0.13) + c.a2));
+export const gorgeHalf = (c, u) => 27 + 13 * vnoise(u / 150 + c.seed, 3.3);
+/** a place in it: u along, w across → the world */
+export const gorgePoint = (c, u, w = 0) => ({ x: c.x + c.s * u + c.c * w, z: c.z + c.c * u - c.s * w });
+const CUT = { p: 0, stream: 9, edge: 0 };
+/** how much of its height stands at (x, z): p 0..1 (0: a gorge's floor, or outside); stream: m from the middle of the water;
+ *  edge: m in from its outer edge. rough: without the walls' raggedness (its shadow) */
+function cut(c, x, z, rough = false) {
+  const dx = x - c.x, dz = z - c.z, u = dx * c.s + dz * c.c, w = dx * c.c - dz * c.s;
+  const rag = rough ? 0 : vnoise(x / 47 + c.seed, z / 47) * 8 + vnoise(x / 16, z / 16 + c.seed) * 3 + Math.abs(vnoise(x / 9 + 5, z / 9)) * 1.6;
+  const m = gorgeAt(c, u), slope = (gorgeAt(c, u + 4) - m) / 4, off = Math.abs(w - m) / Math.sqrt(1 + slope * slope);
+  const edge = c.r * (1 + 0.11 * vnoise(dx / 330 + c.seed, dz / 330)) - Math.hypot(dx, dz) + rag * 1.6;
+  let d = Math.min(off - gorgeHalf(c, u) + rag, edge);
+  if (d > -2) d = Math.min(d, Math.abs(vnoise(x / 360 + c.seed * 1.7, z / 360 - c.seed)) * 205 - 11 + rag * 0.55); // (the narrow ones: where a slow noise passes through nothing)
+  CUT.stream = off; CUT.edge = edge; CUT.u = u;
+  if (d <= 0) { CUT.p = 0; CUT.d = d; return CUT; }
+  const l = 0.3 + 1.2 * (vnoise(x / 190 + 9, z / 190 + c.seed) * 0.5 + 0.5), a = 5, b = a + 9 * l, e = b + 5.5, f = e + 12 * l; // the steps: up, a ledge, up, a ledge, up
+  CUT.p = 0.4 * sstep(0, a, d) + 0.05 * sstep(a, b, d) + 0.33 * sstep(b, e, d) + 0.04 * sstep(e, f, d) + 0.18 * sstep(f, f + 5, d); CUT.d = d;
+  return CUT;
+}
+const TAN = LIGHT[1] / Math.hypot(LIGHT[0], LIGHT[2]), LX = LIGHT[0] / Math.hypot(LIGHT[0], LIGHT[2]), LZ = LIGHT[2] / Math.hypot(LIGHT[0], LIGHT[2]), OPEN = -1e3;
+/** how high the shadow of a canyon's walls comes up at (x, z), m over the sea (−1000: none) */
+export function shadeAt(x, z) {
+  const c = canyonIn(x, z); if (!c) return OPEN; let y = OPEN;
+  for (const s of [8, 18, 32, 50, 74, 104, 142]) { const p = cut(c, x + LX * s, z + LZ * s, true).p; if (p > 0.05) y = Math.max(y, 4 + p * c.top - s * TAN); }
+  return y;
+}
+/** the rock standing in it, as piecesOf's: columns out of the walls, pinnacles on the floor, arches across */
+export function canyonPieces(c) {
+  if (c.pieces) return c.pieces; const out = (c.pieces = []), h = (k) => hash2(c.seed + k * 13, c.seed * 3 - k * 29); let k = 0;
+  const stand = (u, w, tall, wide, yaw, v) => { const g = gorgePoint(c, u, w); let y = land(g.x, g.z, SCR2).h; for (let a = 0; a < 8; a++) y = Math.min(y, land(g.x + Math.cos(a * 0.785) * wide * 1.5, g.z + Math.sin(a * 0.785) * wide * 1.5, SCR2).h); y -= tall * 0.06 + 1.5; // (its foot on the lowest ground under it)
+    out.push({ kind: 'spire', x: g.x, z: g.z, y, h: tall, w: wide, yaw: yaw * 6.283, v: Math.floor(v * 4), lean: 0 }); };
+  for (let u = -c.r * 0.93; u < c.r * 0.93; u += 34 + 26 * h(k)) for (const side of [-1, 1]) {
+    k++; if (h(k + 100) < 0.22) continue; const v = u + (h(k + 200) - 0.5) * 30, tall = c.top * (0.42 + 0.62 * h(k + 300)), wide = 6 + 5.5 * h(k + 400);
+    stand(v, gorgeAt(c, v) + side * (gorgeHalf(c, v) - 1 + wide * 0.35), tall, wide, h(k + 500), h(k + 600));
+  }
+  for (let q = 0; q < 7; q++) { const u = (h(q + 700) * 2 - 1) * c.r * 0.86; stand(u, gorgeAt(c, u) + (h(q + 710) < 0.5 ? -1 : 1) * gorgeHalf(c, u) * 0.52, c.top * (0.24 + 0.3 * h(q + 720)), 3.2 + 2.6 * h(q + 730), h(q + 740), h(q + 750)); }
+  for (let q = 0; q < 4; q++) { // the arches, wall to wall, well up
+    const u = (-0.72 + q * 0.47 + 0.14 * (h(q + 800) - 0.5)) * c.r, m = gorgeAt(c, u), sl = (gorgeAt(c, u + 5) - m) / 5, g = gorgePoint(c, u, m), w = gorgeHalf(c, u) + 15, turn = c.yaw + Math.atan(sl); // (which way the gorge runs there)
+    out.push({ kind: 'arch', x: g.x, z: g.z, y: 3 + c.top * (0.1 + 0.2 * h(q + 810)), h: c.top * (0.5 + 0.16 * h(q + 820)), w, yaw: turn + (h(q + 830) < 0.5 ? 0 : Math.PI), v: q % 2, lean: 0, high: true });
+  }
+  for (const p of out) p.lit = shadeAt(p.x, p.z);
+  return out;
+}
+
 /* ---------- the rock that stands out of the sand ---------- */
 export const MASSIF_CELL = 1500;
 /** set by hand, round the lens (as one sees it on landing) */
@@ -103,7 +183,7 @@ export function massifAt(i, j) {
   m = null;
   if (Math.abs(i + 0.5) > 1 || Math.abs(j + 0.5) > 1) { // (the four cells round the lens hold only what is set there)
     if (H(i, j, 1) < 0.74) {
-      const x = (i + 0.2 + 0.6 * H(i, j, 2)) * MASSIF_CELL, z = (j + 0.2 + 0.6 * H(i, j, 3)) * MASSIF_CELL, e = continent(x, z), q = H(i, j, 4);
+      const x = (i + 0.2 + 0.6 * H(i, j, 2)) * MASSIF_CELL, z = (j + 0.2 + 0.6 * H(i, j, 3)) * MASSIF_CELL, e = canyonIn(x, z) ? -9 : continent(x, z), q = H(i, j, 4);
       const kind = q < 0.42 ? 'spires' : q < 0.7 ? 'mount' : 'arch';
       if (e > (kind === 'arch' ? -0.03 : kind === 'mount' ? 0.06 : 0.02) && Math.hypot(x, z) < REACH) {
         const s = H(i, j, 5), seed = Math.floor(H(i, j, 6) * 1e6);
@@ -170,7 +250,7 @@ export function whirlAt(i, j) {
   w = null;
   if (H(i, j, 11) < 0.42) {
     const x = (i + 0.2 + 0.6 * H(i, j, 12)) * WHIRL_CELL, z = (j + 0.2 + 0.6 * H(i, j, 13)) * WHIRL_CELL, r = 9 + 25 * H(i, j, 14) ** 1.6;
-    if (Math.hypot(x, z) > BASIN_R * 2.4 + r && Math.hypot(x, z) < REACH) {
+    if (!canyonIn(x, z) && Math.hypot(x, z) > BASIN_R * 2.4 + r && Math.hypot(x, z) < REACH) {
       const s = bare(x, z, {}); // (the ground before whirls are pressed into it)
       const steep = Math.hypot(bare(x + 9, z, SCR3).h - bare(x - 9, z, SCR3).h, bare(x, z + 9, SCR3).h - bare(x, z - 9, SCR3).h) / 18;
       if (s.h < -4) w = { x, z, r: r * 1.2, y: 0, sea: true };
@@ -218,6 +298,14 @@ function bare(x, z, out) {
       h += Math.pow(k, 1.7) * up * (0.35 + 1.2 * rg);
       rock = Math.max(rock, sstep(0.22, 0.52, k * (0.42 + rg * 1.05)));
     }
+  }
+  const cn = canyonIn(x, z);
+  if (cn) {
+    const q = cut(cn, x, z), inn = sstep(-110, 30, q.edge), up = q.p; // (its floor is levelled a little before its walls begin)
+    let f = mix(h, 3.4 + dunes(x, z) * 0.13 + vnoise(x / 33, z / 33) * 0.7, inn);
+    const wet = (1 - sstep(4 + 2.5 * vnoise(x / 60, z / 60), 12.5, q.stream)) * sstep(cn.r * 0.93, cn.r * 0.8, Math.abs(q.u)); f = mix(f, -2.3, wet); // the stream
+    h = f + up * cn.top + (up > 0.9 ? (up - 0.9) * 10 * (vnoise(x / 58, z / 58) * 4 + vnoise(x / 21, z / 21) * 1.2) : 0);
+    rock = Math.max(rock * (1 - inn), up > 0 ? 1 : 0.7 * sstep(-7, 0, q.d) * inn);
   }
   if (r < BASIN_R * 2) { // the bowl under the lens
     const k = 1 - sstep(BASIN_R * 0.75, BASIN_R * 1.75, r + vnoise(x / 40, z / 40) * 7), b = SILVER.h - 2.6 * (1 - Math.min(1, r / BASIN_R) ** 2);
@@ -268,9 +356,11 @@ export function bouldersIn(i, j) {
     const x = (i + H(i, j, 30 + q)) * BOULDER_CELL, z = (j + H(i, j, 40 + q)) * BOULDER_CELL;
     if (Math.hypot(x, z) < BASIN_R * 1.02 || Math.hypot(x - LANDING.x, z - LANDING.z) < 14) continue;
     if (Math.hypot(x - CAVE_MID.x, z - CAVE_MID.z) < 58) continue;
-    const g = land(x, z, SCR2);
+    const g = land(x, z, SCR2), hh = g.h, cn = canyonIn(x, z);
+    if (cn && (hh < 0.5 || Math.hypot(land(x + 2, z, SCR3).h - hh, land(x, z + 2, SCR3).h - hh) > 1.6)) continue; // (none hanging on a cliff, nor in the stream)
     const big = H(i, j, 50 + q), s = big > 0.94 ? 6 + 9 * H(i, j, 60 + q) : 0.7 + 3.4 * big * big;
-    put(list, x, z, s, H(i, j, 70 + q), H(i, j, 80 + q), g.h);
+    put(list, x, z, s, H(i, j, 70 + q), H(i, j, 80 + q), hh);
+    if (cn) list[list.length - 1].lit = shadeAt(x, z);
   }
   for (const b of BY_HAND) if (Math.floor(b[0] / BOULDER_CELL) === i && Math.floor(b[1] / BOULDER_CELL) === j) put(list, b[0], b[1], b[2], b[3], b[4], land(b[0], b[1], SCR2).h);
   boulderCells.set(k, list);
@@ -286,11 +376,12 @@ function put(list, x, z, s, a, b, h) {
 }
 
 /* ---------- names ---------- */
-/** what kind of place (x, z) is: 'basin' | 'sea' | 'shore' | 'arch' | 'spires' | 'mount' | 'dunes' */
+/** what kind of place (x, z) is: 'basin' | 'sea' | 'shore' | 'arch' | 'spires' | 'mount' | 'canyon' | 'dunes' */
 export function placeKind(x, z) {
   if (Math.hypot(x, z) < BASIN_R * 1.5) return 'basin';
   const l = land(x, z, SCR);
-  if (l.h < -1.2) return 'sea';
+  if (l.h < -1.2 && !canyonIn(x, z)) return 'sea';
+  { const c = canyonIn(x, z); if (c && Math.hypot(x - c.x, z - c.z) < c.r * 1.04) return 'canyon'; }
   const ms = massifsNear(x, z, 620, []);
   let best = null, bd = Infinity;
   for (const m of ms) { const d = Math.hypot(m.x - x, m.z - z) / (m.r * (m.kind === 'mount' ? 1.1 : 1.5)); if (d < 1 && d < bd) { bd = d; best = m; } }

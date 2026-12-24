@@ -10,13 +10,14 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { vnoise, hash2, sstep } from '../noise.js';
 import { TRIPLANAR_GLSL } from '../terrainMaterial.js';
 import { dress } from './ground.js';
-import { massifsNear, piecesOf, bouldersIn, BOULDER_CELL } from './land.js';
+import { massifsNear, piecesOf, canyonsNear, canyonPieces, bouldersIn, BOULDER_CELL } from './land.js';
 import { SHEETS, bakeSheet } from './stand.js';
 import { QUALITY } from '../quality.js';
 
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 export const SPIRES = 4, ARCHES = 2, STONES = 6; // (stones 0, 1 and 3: the downloaded ones, for the small; the rest our own, for the big)
 const FAR = touch ? 6400 : 8200, NEAR_AT = touch ? 190 : 300, MID_AT = touch ? 850 : 1300, STONE_NEAR = touch ? 46 : 80; // m: the fine shape within, then the middling, then the rough
+const CANYON_FAR = touch ? 2200 : 3200; // m: the columns and arches of a canyon (further off its walls are enough)
 const STONE_R = touch ? 3 : 4; // cells of loose stones drawn round you
 
 /** noise in three dimensions out of the two-dimensional one (enough for rock) */
@@ -90,7 +91,7 @@ function finish(pos, idx, g = new THREE.BufferGeometry()) {
 }
 
 /* ---------- what it is all dyed with ---------- */
-const HEAD = `varying vec3 vWP, vWN; varying float vFoot, vDist, vIn; uniform sampler2D uCliff, uCliffN; vec3 gGlow = vec3(0.); float gMist = 0.;
+const HEAD = `varying vec3 vWP, vWN; varying float vFoot, vDist, vIn, vLit; uniform sampler2D uCliff, uCliffN; vec3 gGlow = vec3(0.); float gMist = 0., gLit = 1.;
 uniform float uT; uniform vec3 uMistC, uEye; uniform sampler2D uAirNoise;
 float mN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; }
 ${TRIPLANAR_GLSL}`;
@@ -107,6 +108,7 @@ vec3 gN = normalize(vWN), gRockN = gN; float gRockW = 0.;
   // navy sand and dust lying wherever it is flat enough
   float up = smoothstep(.62, .9, mix(N.y, gRockN.y, .4 * near)) * smoothstep(.3, .6, mN(vWP.xz * .4) + .15);
   c = mix(c, vec3(.13, .12, .35), up * .62);
+  gLit = 1. - smoothstep(-6., 6., vLit - vWP.y); // (what the walls about it keep the light from)
   // the mist about its foot
   vec2 q = vWP.xz * .011 + vec2(uT * .012, uT * .007); float m = mN(q) * .5 + mN(q * 2.7 + 5. - uT * .011) * .32 + mN(q * 6.1 - 2. + uT * .02) * .18;
   gMist = (1. - smoothstep(0., 5. + 22. * m, vFoot)) * (.25 + .75 * m) * smoothstep(24., 240., dist) * .8 * smoothstep(-1., 1., vWP.y);
@@ -121,21 +123,21 @@ vec3 gN = normalize(vWN), gRockN = gN; float gRockW = 0.;
 /** hollow: the cave's, dark within by its aIn */
 export function rockMaterial(hollow = false) {
   return dress(new THREE.MeshLambertMaterial(hollow ? { side: THREE.DoubleSide } : {}), {
-    head: HEAD, frag: ROCK, vhead: `attribute float aFoot; ${hollow ? 'attribute float aIn; ' : ''}varying vec3 vWP, vWN; varying float vFoot, vDist, vIn;`,
+    head: HEAD, frag: ROCK, vhead: `attribute float aFoot; ${hollow ? 'attribute float aIn; ' : 'attribute float aLit; '}varying vec3 vWP, vWN; varying float vFoot, vDist, vIn, vLit;`,
     vert: `{ mat4 im = modelMatrix;
 #ifdef USE_INSTANCING
 im = modelMatrix * instanceMatrix;
 #endif
 vWP = (im * vec4(position, 1.)).xyz; mat3 q = mat3(im); vWN = normalize(q * (normal / vec3(dot(q[0], q[0]), dot(q[1], q[1]), dot(q[2], q[2])))); }
-vFoot = vWP.y - aFoot; vDist = -mvPosition.z; vIn = ${hollow ? 'aIn' : '0.'};`,
+vFoot = vWP.y - aFoot; vDist = -mvPosition.z; vIn = ${hollow ? 'aIn' : '0.'}; vLit = ${hollow ? '-1000.' : 'aLit'};`,
   });
 }
 
 /** many of one shape, told each time where they stand */
 function herd(group, geo, mat, max, shadow) {
-  const g = geo.clone(); g.setAttribute('aFoot', new THREE.InstancedBufferAttribute(new Float32Array(max), 1));
+  const g = geo.clone(); g.setAttribute('aFoot', new THREE.InstancedBufferAttribute(new Float32Array(max), 1)); g.setAttribute('aLit', new THREE.InstancedBufferAttribute(new Float32Array(max), 1));
   const m = new THREE.InstancedMesh(g, mat, max); m.count = 0; m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = shadow; group.add(m);
-  return { m, foot: g.attributes.aFoot, n: 0, max };
+  return { m, foot: g.attributes.aFoot, lit: g.attributes.aLit, n: 0, max };
 }
 
 /** what one walks into, and stands on: the shape seen from above (stand.js) */
@@ -144,7 +146,7 @@ export function sheet(kind, v, g) { SHEETS[kind][v] = bakeSheet(g.attributes.pos
 export function createRocks(scene, models) {
   const mat = rockMaterial(), group = new THREE.Group(); group.name = 'other-rocks'; scene.add(group);
   const herds = { spire: [], arch: [], stone: [], pebble: [] }; // (pebble: the stones further off, in their rough shape)
-  const CAP = [900, 260, 60];
+  const CAP = [1100, 300, 70];
   // the shapes, sculpted one at a time (each a few milliseconds: make())
   const jobs = []; let shaped = false;
   for (let v = 0; v < STONES; v++) jobs.push(() => { herds.stone[v] = herd(group, stoneShape(v), mat, 60, true); herds.pebble[v] = herd(group, stoneShape(v, 0), mat, 220, false); });
@@ -170,42 +172,46 @@ export function createRocks(scene, models) {
       }
       if (!pos.length) return false;
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nor), 3));
-      const h = herds.stone[v]; g.setAttribute('aFoot', h.foot); g.computeBoundingSphere(); h.m.geometry.dispose(); h.m.geometry = g; sheet('stone', v, g);
+      const h = herds.stone[v]; g.setAttribute('aFoot', h.foot); g.setAttribute('aLit', h.lit); g.computeBoundingSphere(); h.m.geometry.dispose(); h.m.geometry = g; sheet('stone', v, g);
       return false;
     });
   }
 
   const M = new THREE.Matrix4(), Qt = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), Pz = new THREE.Vector3(), Sc = new THREE.Vector3(), near = [];
-  function put(h, x, y, z, sx, sy, sz, yaw, tx, tz, foot) {
+  function put(h, x, y, z, sx, sy, sz, yaw, tx, tz, foot, lit = -1e3) {
     if (h.n >= h.max) return;
-    E.set(tx, yaw, tz); M.compose(Pz.set(x, y, z), Qt.setFromEuler(E), Sc.set(sx, sy, sz)); h.m.setMatrixAt(h.n, M); h.foot.array[h.n] = foot; h.n++;
+    E.set(tx, yaw, tz); M.compose(Pz.set(x, y, z), Qt.setFromEuler(E), Sc.set(sx, sy, sz)); h.m.setMatrixAt(h.n, M); h.foot.array[h.n] = foot; h.lit.array[h.n] = lit; h.n++;
   }
   let ax = 1e9, az = 1e9, bx = 1e9, bz = 1e9;
   function placeBig(x, z) {
     for (const h of [...herds.spire.flat(), ...herds.arch.flat()]) h.n = 0;
-    for (const m of massifsNear(x, z, FAR, near)) for (const q of piecesOf(m)) {
-      const d = Math.hypot(q.x - x, q.z - z), f = d < NEAR_AT ? 2 : d < MID_AT ? 1 : 0;
+    const set = (q) => {
+      const d = Math.hypot(q.x - x, q.z - z); if (q.lit !== undefined && d > CANYON_FAR) return;
+      const f = d < NEAR_AT ? 2 : d < MID_AT ? 1 : 0;
       const foot = q.y + q.h * (q.kind === 'arch' ? 0.03 : 0.06) + 1.5;
-      if (q.kind === 'arch') put(herds.arch[q.v % ARCHES][f], q.x, q.y, q.z, q.w, q.h, q.w * 0.95, q.yaw, 0, 0, foot);
-      else put(herds.spire[q.v % SPIRES][f], q.x, q.y, q.z, q.w * 1.5, q.h, q.w * 1.5, q.yaw, q.lean, q.lean * 0.7, foot);
-    }
+      if (q.kind === 'arch') put(herds.arch[q.v % ARCHES][f], q.x, q.y, q.z, q.w, q.h, q.w * 0.95, q.yaw, 0, 0, q.high ? -1e3 : foot, q.lit);
+      else put(herds.spire[q.v % SPIRES][f], q.x, q.y, q.z, q.w * 1.5, q.h, q.w * 1.5, q.yaw, q.lean, q.lean * 0.7, foot, q.lit);
+    };
+    for (const m of massifsNear(x, z, FAR, near)) piecesOf(m).forEach(set);
+    for (const c of canyonsNear(x, z, CANYON_FAR, near)) canyonPieces(c).forEach(set);
     flush([...herds.spire.flat(), ...herds.arch.flat()]);
   }
   function placeStones(x, z) {
     for (const h of [...herds.stone, ...herds.pebble]) h.n = 0;
     const ci = Math.floor(x / BOULDER_CELL), cj = Math.floor(z / BOULDER_CELL);
-    for (let j = -STONE_R; j <= STONE_R; j++) for (let i = -STONE_R; i <= STONE_R; i++) for (const b of bouldersIn(ci + i, cj + j)) put(herds[Math.hypot(b.x - x, b.z - z) < STONE_NEAR + b.s * 3 ? 'stone' : 'pebble'][b.v % STONES], b.x, b.y, b.z, b.s, b.s * 0.95, b.s, b.yaw, b.tip, b.tip * 0.5, b.y + b.s * 0.16);
+    for (let j = -STONE_R; j <= STONE_R; j++) for (let i = -STONE_R; i <= STONE_R; i++) for (const b of bouldersIn(ci + i, cj + j)) put(herds[Math.hypot(b.x - x, b.z - z) < STONE_NEAR + b.s * 3 ? 'stone' : 'pebble'][b.v % STONES], b.x, b.y, b.z, b.s, b.s * 0.95, b.s, b.yaw, b.tip, b.tip * 0.5, b.y + b.s * 0.16, b.lit);
     flush([...herds.stone, ...herds.pebble]);
   }
-  function flush(list) { for (const h of list) { h.m.count = h.n; h.m.visible = h.n > 0; h.m.instanceMatrix.needsUpdate = true; h.foot.needsUpdate = true; } }
+  function flush(list) { for (const h of list) { h.m.count = h.n; h.m.visible = h.n > 0; h.m.instanceMatrix.needsUpdate = true; h.foot.needsUpdate = h.lit.needsUpdate = true; } }
 
   return {
     group, material: mat, herds, make,
-    update(x, z) {
+    /** fast: gone by in a blur (flung through the air): only the great ones, and now and then */
+    update(x, z, fast = false) {
       if (!shaped && !make()) return;
       if (mine.length) borrow();
-      if (Math.hypot(x - ax, z - az) > 40) { ax = x; az = z; placeBig(x, z); }
-      if (Math.hypot(x - bx, z - bz) > 16) { bx = x; bz = z; placeStones(x, z); }
+      if (Math.hypot(x - ax, z - az) > (fast ? 700 : 40)) { ax = x; az = z; placeBig(x, z); }
+      if (!fast && Math.hypot(x - bx, z - bz) > 16) { bx = x; bz = z; placeStones(x, z); }
     },
     dispose() { for (const h of [...herds.spire.flat(), ...herds.arch.flat(), ...herds.stone, ...herds.pebble]) h.m.geometry.dispose(); scene.remove(group); mat.dispose(); },
   };

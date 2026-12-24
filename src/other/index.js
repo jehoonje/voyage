@@ -15,6 +15,7 @@ import { createCave } from './caveView.js';
 import { land, keepIn, LIGHT, SILVER, LANDING } from './land.js';
 
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+const HERE = {};
 export const FOG = { near: 90, far: 2300 };
 
 export function createOtherWorld({ renderer, models = null }) {
@@ -56,13 +57,13 @@ export function createOtherWorld({ renderer, models = null }) {
     },
     get ready() { return sky.ready && ground.shown > 0; },
     /** once a frame, before it is drawn. fl: how bright the lens flashes; pulse: how it shivers */
-    update(dt, now, x, y, z, camera, fl = 0, pulse = 0) {
+    update(dt, now, x, y, z, camera, fl = 0, pulse = 0, fast = false) {
       flash = fl * 0.3; OU.uT.value = (now / 1000) % 20000; OU.uEye.value.copy(camera.position); OU.uFlash.value = fl * 0.35; sky.uniforms.uFlash.value = fl * 0.12;
       if (!sky.ready) sky.bake(1);
       camera.updateMatrixWorld(); inv.copy(camera.matrixWorld).invert(); camera.matrixWorldInverse.copy(inv);
       scene.fog.color.setRGB(...SKY.haze); scene.fog.near = FOG.near; scene.fog.far = FOG.far; // (under its sea the water has its own: side.js)
-      sky.update(now, camera); ground.update(x, z, 4); rocks.update(x, z);
-      whirls.update(dt, x, z, renderer.domElement.height * 0.9); silver.update(now, fl, pulse); cave.update(dt, x, z, renderer.domElement.height); air(camera);
+      sky.update(now, camera); { const c = camera.position; ground.update(x, z, 4, y - Math.max(0, land(x, z, HERE).h, land(c.x, c.z, HERE).h)); } rocks.update(x, z, fast);
+      if (!fast) whirls.update(dt, x, z, renderer.domElement.height * 0.9); silver.update(now, fl, pulse); cave.update(dt, x, z, renderer.domElement.height); air(camera);
       hemi.intensity = (0.92 + fl * 0.9) * Math.PI;
       // the shadow's box: about you, a little ahead, moved a whole texel at a time
       camera.getWorldDirection(f); f.y = 0; if (f.lengthSq() > 1e-4) f.normalize(); v.set(x, y, z).addScaledVector(f, EXT * 0.4);
