@@ -761,16 +761,32 @@ export function buildModels() {
     M.hoodooLite = paint(faceted([sculpted(stack, [-2.4, -0.6, -2.3], [2.6, 6.6, 2.1], 0.38)], { jitter: 0.04, crease: 0.9, seed: 12 }), (t, ny, x, y, z) => sandstone(x, y * 1.05, z, ny));
   }
   {
-    const bone = [];
-    const skull = new THREE.SphereGeometry(0.22, 8, 6).scale(1, 0.85, 1.25).translate(0.9, 0.2, 0);
-    bone.push(skull, new THREE.BoxGeometry(0.16, 0.1, 0.3).translate(0.9, 0.08, 0.28));
-    for (let i = 0; i < 6; i++) { // ribs: half rings along a spine
-      const rib = new THREE.TorusGeometry(0.32 - i * 0.02, 0.025, 4, 10, Math.PI).rotateY(Math.PI / 2).translate(-0.1 - i * 0.16, 0.05, 0);
-      bone.push(rib);
+    // the bones of a long-dead beast half sunk in the sand: a horned skull resting on its jaw a little apart, the
+    // spine a line of knuckled vertebrae, the ribs arching out of the sand and down into it again, a leg bone thrown
+    // aside (bleached, with the eye sockets and the nose dark)
+    const bone = [], X = new THREE.Vector3();
+    const cran = new THREE.SphereGeometry(0.2, 8, 5).scale(1.15, 0.9, 1).translate(1.15, 0.16, 0.25);
+    const snout = new THREE.CylinderGeometry(0.07, 0.13, 0.42, 7, 1).rotateZ(Math.PI / 2).translate(1.47, 0.1, 0.25);
+    bone.push(cran, snout);
+    for (const sd of [-1, 1]) { // the horns: a sweep out and up, thinning to a point
+      const pts = [0, 0.33, 0.66, 1].map((t) => X.set(1.12, 0.26 + 0.18 * t * t, 0.25 + sd * (0.18 + 0.45 * t)).clone().add(new THREE.Vector3(-0.12 * t, 0, 0)));
+      const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 5, 0.04, 4), tp = tube.attributes.position;
+      for (let k = 0; k < tp.count; k++) { const t = Math.min(1, Math.abs(tp.getZ(k) - 0.25) / 0.63), c = pts[0].clone().lerp(pts[3], t); /* (thinning to a point) */ tp.setXYZ(k, c.x + (tp.getX(k) - c.x) * (1 - 0.8 * t), tp.getY(k) + (c.y - tp.getY(k)) * 0.8 * t * 0 + 0, tp.getZ(k)); }
+      bone.push(tube);
     }
-    bone.push(new THREE.CylinderGeometry(0.035, 0.035, 1.6, 5).rotateZ(Math.PI / 2).translate(-0.1, 0.32, 0));
-    bone.push(new THREE.CylinderGeometry(0.03, 0.03, 0.8, 5).rotateZ(1.2).translate(-1.3, 0.05, 0.35), new THREE.CylinderGeometry(0.03, 0.03, 0.7, 5).rotateZ(-1.3).translate(-1.4, 0.05, -0.3));
-    M.bones = paint(faceted(bone, { jitter: 0.004 }), (t) => [0.88 + t * 0.06, 0.84 + t * 0.06, 0.74 + t * 0.05]);
+    for (let i = 0; i < 9; i++) bone.push(new THREE.BoxGeometry(0.1, 0.07, 0.09).rotateY(i * 0.07).translate(0.62 - i * 0.17, 0.04 + 0.02 * Math.sin(i), 0.02 * i)); // vertebrae
+    for (let i = 0; i < 7; i++) { // ribs arching out of the sand and back into it
+      const r = 0.36 - Math.abs(i - 2.5) * 0.025;
+      bone.push(new THREE.TorusGeometry(r, 0.02, 3, 7, Math.PI * 0.85).rotateY(Math.PI / 2).rotateZ(0.12).translate(0.45 - i * 0.15, -0.08, 0.02 * i));
+    }
+    bone.push(new THREE.CylinderGeometry(0.035, 0.045, 0.75, 6).rotateZ(1.45).rotateY(0.6).translate(-0.9, 0.03, 0.5)); // a leg bone
+    bone.push(new THREE.SphereGeometry(0.06, 5, 4).translate(-0.6, 0.03, 0.62), new THREE.SphereGeometry(0.06, 5, 4).translate(-1.2, 0.03, 0.38)); // (its knuckles)
+    M.bones = paint(faceted(bone, { jitter: 0.004 }), (t, ny, x, y, z) => {
+      const socket = Math.abs(x - 1.3) < 0.07 && Math.abs(y - 0.2) < 0.07 && Math.abs(Math.abs(z - 0.25) - 0.12) < 0.06; // (the eye sockets)
+      if (socket) return [0.35, 0.3, 0.24];
+      const v = 0.9 + vnoise(x * 9, z * 9 + y) * 0.06 + t * 0.05;
+      return [0.9 * v, 0.86 * v, 0.76 * v];
+    });
   }
   {
     // a colossal head half sunk in the sand, gazing at the horizon

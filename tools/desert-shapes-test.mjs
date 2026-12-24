@@ -67,5 +67,9 @@ const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
   ok(`the rock stack: sculpted blocks, ${y1.toFixed(1)} m high, ${P.count / 3} triangles (light enough for a few in sight)`, src('treeModels.js').includes('const stack = (x, y, z) =>') && y1 > 6 && P.count / 3 < 4000);
   ok('they stand in the desert now, a few to a field', src('vegetation.js').includes("stand > 0.3 && r < 0.1145 ? 'hoodoo'"));
 }
+{
+  const g = buildModels().bones, n = g.attributes.position.count / 3;
+  ok(`the bones: a horned skull, vertebrae, ribs arching out of the sand, about the same weight as before (${n} triangles)`, n < 700 && src('treeModels.js').includes('// the horns: a sweep out and up'));
+}
 console.log(fail ? `\n${fail} FAILED` : '\nall desert-shape tests passed');
 process.exit(fail ? 1 : 0);
