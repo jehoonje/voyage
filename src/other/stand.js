@@ -5,15 +5,17 @@
 // arch as two (its top, and the underside one walks beneath). To ask about a place is to turn it into the rock's own
 // measure and read the sheet: so what stops you is the very stone you see, whichever way it stands, at whatever size;
 // and up on it you stand on it. physics.js makes walls of whatever rises too steeply (plain).
-import { heightAt, massifsNear, piecesOf, bouldersIn, BOULDER_CELL, CAVE, CAVE_MID } from './land.js';
+import { grovesNear, growingIn, bedsNear, crystalsOf } from './growth.js';
+import { heightAt, canyonIn, canyonPieces, massifsNear, piecesOf, bouldersIn, BOULDER_CELL, CAVE, CAVE_MID } from './land.js';
 import { caveSheets, NU, NV, STEP, U0, V0, CHEST } from './cave.js';
 
 const HEAD = 1.72, NONE = -1e4; // m: as physics.js has the head over the feet
 /** the sheets, by kind and shape: filled in as the rocks are made (rocks.js) */
-export const SHEETS = { spire: [], arch: [], stone: [] };
+export const SHEETS = { spire: [], arch: [], stone: [], shroom: [], crystal: [] };
 
-/** a shape's sheet. pos: x, y, z of its corners; idx: its triangles (null: every three corners one); hollow: with its underside */
-export function bakeSheet(pos, idx, n = 60, hollow = false) {
+/** a shape's sheet. pos: x, y, z of its corners; idx: its triangles (null: every three corners one); hollow: with its underside;
+ *  thin: skins nearer each other than this are one (and it is solid all the way down) */
+export function bakeSheet(pos, idx, n = 60, hollow = false, thin = 0.03) {
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (let i = 0; i < pos.length; i += 3) { if (pos[i] < x0) x0 = pos[i]; if (pos[i] > x1) x1 = pos[i]; if (pos[i + 2] < z0) z0 = pos[i + 2]; if (pos[i + 2] > z1) z1 = pos[i + 2]; }
   const nx = n, sx = (x1 - x0) / (nx - 3), nz = Math.max(5, Math.ceil((z1 - z0) / sx) + 3), st = sx, ox = x0 - st, oz = z0 - st;
@@ -31,7 +33,7 @@ export function bakeSheet(pos, idx, n = 60, hollow = false) {
       }
     }
   }
-  if (under) for (let k = 0; k < top.length; k++) if (top[k] - under[k] < 0.03) under[k] = NONE; // (one skin only over it: rock all the way down)
+  if (under) for (let k = 0; k < top.length; k++) if (top[k] - under[k] < thin) under[k] = NONE; // (one skin only over it: rock all the way down)
   return { nx, nz, st, ox, oz, top, under, r: Math.max(Math.hypot(x0, z0), Math.hypot(x1, z1), Math.hypot(x0, z1), Math.hypot(x1, z0)) };
 }
 const R = { top: 0, under: 0 };
@@ -65,15 +67,21 @@ function hill() {
   return (hollow = [{ kind: 'cave', v: 0, x: CAVE.x, y: CAVE.y, z: CAVE.z, sx: 1, sy: 1, sz: 1, leans: false, m: [s, 0, c, 0, 1, 0, c, 0, -s] }, { kind: 'chest', v: 0, x: CHEST.x, y: CHEST.y, z: CHEST.z, sx: 1, sy: 1, sz: 1, leans: false, m: [C, 0, S, 0, 1, 0, -S, 0, C] }]);
 }
 
-const CELL = 32, cells = new Map(), found = [], NOTHING = [];
+/** a mushroom, a cluster of crystal (growth.js) */
+export const growthSolid = (q) => (q.solid || (q.solid = q.kind === 'shroom' ? solidOf('shroom', q.v, q.x, q.y, q.z, q.w, q.h, q.w, q.yaw, 0, 0) : solidOf('crystal', q.v, q.x, q.y, q.z, q.s, q.s, q.s, q.yaw, 0, 0)));
+
+const CELL = 32, cells = new Map(), found = [], grown = [], NOTHING = [];
 /** the rocks that reach into the 32 m round a place */
 function rocksBy(x, z) {
   const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = i * 65536 + j; let l = cells.get(k); if (l) return l;
   const cx = (i + 0.5) * CELL, cz = (j + 0.5) * CELL, half = CELL * 0.72; l = NOTHING;
   const add = (s, r) => { if (Math.hypot(s.x - cx, s.z - cz) < r + half) { if (l === NOTHING) l = []; l.push(s); } };
   for (const m of massifsNear(cx, cz, 760, found)) for (const q of piecesOf(m)) add(pieceSolid(q), (q.kind === 'arch' ? q.w * 1.5 : q.w * 2.3) + 2);
+  { const c = canyonIn(cx, cz); if (c) for (const q of canyonPieces(c)) add(pieceSolid(q), (q.kind === 'arch' ? q.w * 1.5 : q.w * 2.3) + 2); }
   const b0 = Math.floor((cx - half - 9) / BOULDER_CELL), b1 = Math.floor((cx + half + 9) / BOULDER_CELL), c0 = Math.floor((cz - half - 9) / BOULDER_CELL), c1 = Math.floor((cz + half + 9) / BOULDER_CELL);
   for (let c = c0; c <= c1; c++) for (let b = b0; b <= b1; b++) for (const q of bouldersIn(b, c)) if (q.s > 0.75) add(stoneSolid(q), q.s * 0.8);
+  for (const g of grovesNear(cx, cz, 90, grown)) for (const q of growingIn(g)) add(growthSolid(q), q.kind === 'shroom' ? q.w * 1.5 : q.s * 1.1);
+  for (const b of bedsNear(cx, cz, 50, grown)) for (const q of crystalsOf(b)) add(growthSolid(q), q.s * 1.1);
   if (Math.hypot(cx - CAVE_MID.x, cz - CAVE_MID.z) < 90) for (const s of hill()) { if (l === NOTHING) l = []; l.push(s); }
   if (cells.size > 500) cells.clear(); cells.set(k, l);
   return l;

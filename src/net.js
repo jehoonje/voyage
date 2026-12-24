@@ -31,7 +31,7 @@ const CELL = 512, SEND_MOVING = 0.1, SEND_IDLE = 3, HELLO_EVERY = 10, FORGET_AFT
 // only has to cover one gap between their messages plus how late they arrive — measured per player, so a good link
 // is drawn close to live (~0.15 s) and only a ragged one further back (up to half a second)
 const DELAY_MIN = 0.12, DELAY_MAX = 0.5, MAX_AHEAD = 0.3;
-export const MD_RE = /^(?:s|r:(?:scooter|buggy|hover)|b:(?:raft|rowboat|motor):[0-9](?::p:[A-Za-z0-9_-]{1,64})?|g|h:[tk]:-?\d{1,6}(?:\.\d)?:-?\d{1,5}(?:\.\d)?:-?\d{1,6}(?:\.\d)?)$/; // what they are riding or flying ('s': swimming in a diving suit; ':p:<id>': along on <id>'s boat; 'h:…': on their grapple, grapple.js)
+export const MD_RE = /^(?:[su]|r:(?:scooter|buggy|hover)|b:(?:raft|rowboat|motor):[0-9](?::p:[A-Za-z0-9_-]{1,64})?|g|h:[tk]:-?\d{1,6}(?:\.\d)?:-?\d{1,5}(?:\.\d)?:-?\d{1,6}(?:\.\d)?)$/; // what they are riding or flying ('s': swimming in a diving suit; 'u': up on a UFO; ':p:<id>': along on <id>'s boat; 'h:…': on their grapple, grapple.js)
 // anyone holding the public key can post to a cell, so a flood is capped on arrival:
 // at most MAX_PEERS strangers are tracked at once, and each one gets a small message budget
 const MAX_PEERS = 40, BURST = 30, REFILL = 12; // messages: a burst of 30, then 12 a second
@@ -414,7 +414,7 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
     get count() { let n = 0; for (const p of peers.values()) if (p.char && p.char.root.visible) n++; return n; },
     get peers() { return peers; },
     /** the rides other players are on, here and drawn: { id, x, z, md, f (heading), v (speed) } — to knock into */
-    rides() { const out = []; for (const p of peers.values()) if (p.md && p.md !== 's' && p.char && p.char.root.visible) out.push({ id: p.id, x: p.P.x, z: p.P.z, md: p.md, f: p.P.face, v: p.v || 0 }); return out.filter((o) => !/:p:/.test(o.md) && o.md[0] !== 'h'); }, // (a rider along is on the driver's boat, not one of their own; on a grapple is no ride)
+    rides() { const out = []; for (const p of peers.values()) if (p.md && p.md !== 's' && p.md !== 'u' && p.char && p.char.root.visible) out.push({ id: p.id, x: p.P.x, z: p.P.z, md: p.md, f: p.P.face, v: p.v || 0 }); return out.filter((o) => !/:p:/.test(o.md) && o.md[0] !== 'h'); }, // (a rider along is on the driver's boat, not one of their own; on a grapple is no ride)
     /** everyone online in the world, you included (1 when nobody else is) */
     get online() { return 1 + this.onlinePeers.length; },
     /** the other explorers online, anywhere: [{ id, name, x, z }] for the map */
