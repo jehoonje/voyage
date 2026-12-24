@@ -114,7 +114,6 @@ export const TYPES = {
   dryshrub: [[G.bush, M.bush, 'dry']],
   snowpine: [[G.pineTrunk, M.snowBark], [G.pineLeaves, M.snowPine, 'pine']],
   snowrock: [[G.boulder, M.snowRock]],
-  seastack: [[G.seastack, M.stone]],
   crag: [[G.crag, M.stone]],
   redrock: [[G.redrock, M.stone]],
   hoodoo: [[G.hoodoo, M.stone]],
@@ -139,7 +138,7 @@ export const TYPES = {
 const LITE = {};
 
 /** the lighter parts of a tall tree, in TYPES[t]'s order (null: this kind has none) */
-const LITE_ROCK = { seastack: 'seastackLite', crag: 'cragLite', hoodoo: 'hoodooLite' }; // (the sculpted rocks: a coarser sculpt, treeModels.js)
+const LITE_ROCK = { crag: 'cragLite', hoodoo: 'hoodooLite' }; // (the sculpted rocks: a coarser sculpt, treeModels.js)
 export function liteParts(t) {
   if (LITE_ROCK[t]) return [G[LITE_ROCK[t]]];
   if (!TALL.has(t) || !TYPES[t]) return null;

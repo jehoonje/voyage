@@ -37,7 +37,7 @@ const NEAR = 1;
 const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const LOD_ON = typeof location === 'undefined' || !/[?&]lod=0\b/.test(location.search || '');
 const LOD_FAR = TOUCH ? 40 : 70;
-const STONE_VARY = new Set(['rock', 'redrock', 'snowrock', 'hoodoo', 'crag', 'seastack', 'stonehead', 'log', 'snowlog', 'driftwood', 'snag', 'bones']); // (no cost: a colour per instance; the deadwood and bones too)
+const STONE_VARY = new Set(['rock', 'redrock', 'snowrock', 'hoodoo', 'crag', 'stonehead', 'log', 'snowlog', 'driftwood', 'snag', 'bones']); // (no cost: a colour per instance; the deadwood and bones too)
 // on a phone, the woods' small things cost a draw each in every chunk (jehoon picked lighter on phones only, Dec 24):
 // the lying wood throws no shadow (a few centimetres of shade under a trunk), and mushrooms show only within some 12 m
 // of the chunk's edge; a computer keeps all of it
@@ -48,15 +48,6 @@ const SHADOW_TALL = 24, SHADOW_SPREAD = 10; // m: the tallest thing a chunk grow
 const CACTUS_UP = 1.3; // (the saguaros a third bigger than the rest's measure: 3–6 m, as tall ones stand over a desert)
 // each saguaro its own size: many young ones knee- to head-high, fewer grown, a few old giants towering over the sand
 // (about 1.7 m to 8.4 m; the average about as before, so the desert's weight on the phone stays the same)
-/** a sea stack here? the shallows (1 to 7 m deep) close off a sea coast, on some stretches of it, a few to a stretch */
-function seaStackHere(x, z, h, wi, wj) {
-  if (h > -1.2 || h < -7 || hash2(wi * 19 - 3, wj * 23 + 7) > 0.006 || vnoise(x * 0.004 - 31, z * 0.004 + 17) < 0.15) return false;
-  let shore = false;
-  for (let k = 0; k < 6 && !shore; k++) { const a = k * 1.047; if (sample(x + Math.cos(a) * 60, z + Math.sin(a) * 60).h > 1) shore = true; }
-  if (!shore) return false;
-  for (let k = 0; k < 12; k++) { const a = k * 0.5236; for (const d of [180, 380]) if (sample(x + Math.cos(a) * d, z + Math.sin(a) * d).h < -9) return true; } // (the open sea beyond, not a lake or a river)
-  return false;
-}
 /** a boulder here? the shallow water (a foot to a metre or so) along a shore that is not a sandy beach: rocky and
  * wooded coasts and the banks of lakes and rivers keep the stones the land shed, half out of the water */
 function shoreRockHere(x, z, h, wi, wj) {
@@ -77,7 +68,7 @@ function lilyHere(x, z, h, wi, wj) {
 export const cactusSize = (rr) => (0.38 + 1.5 * rr ** 1.6) * CACTUS_UP;
 const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, cactus: 0.42, birch: 0.18, willow: 0.58 };
 /** solid props: [collider radius, scale range [min, span]] before instance scale */
-const PROPS = { seastack: [2.0, 0.8, 0.8], crag: [2.0, 0.8, 0.6], snag: [0.3, 0.8, 0.5], hoodoo: [1.2, 0.6, 0.7], stonehead: [2.4, 0.95, 0.25], redrock: [0, 0.6, 1.6], snowrock: [0, 0.6, 1.6], rock: [0, 0.6, 1.6] };
+const PROPS = { crag: [2.0, 0.8, 0.6], snag: [0.3, 0.8, 0.5], hoodoo: [1.2, 0.6, 0.7], stonehead: [2.4, 0.95, 0.25], redrock: [0, 0.6, 1.6], snowrock: [0, 0.6, 1.6], rock: [0, 0.6, 1.6] };
 /** [centre height, radius] spheres approximating each tree type, before instance scale */
 const OCCLUDERS = {
   pine: [[1.6, 2.1], [3.8, 1.6], [5.9, 1.1], [7.9, 0.6]],
@@ -250,7 +241,7 @@ export class ChunkManager {
         if (b === 'desert' && archClear(x, z)) continue; // (nor inside a rock arch: arches.js)
         let t = b === 'desert' && hash2(wi * 13 + 5, wj * 29 + 1) < 0.00005 && s.h < 30 ? 'stonehead'
           : b === 'desert' && hash2(wi * 17 + 3, wj * 19 - 7) < 0.00003 && !s.oasis ? 'giantbones' // the bones of something enormous, half buried in the sand
-          : b === 'sea' ? (seaStackHere(x, z, s.h, wi, wj) ? 'seastack' : shoreRockHere(x, z, s.h, wi, wj) ? 'rock' : lilyHere(x, z, s.h, wi, wj) ? 'lilies' : null) // sea stacks: pillars cut off from the land, standing in the shallows off some coasts; boulders in the shallows of rocky shores
+          : b === 'sea' ? (shoreRockHere(x, z, s.h, wi, wj) ? 'rock' : lilyHere(x, z, s.h, wi, wj) ? 'lilies' : null) // boulders in the shallows of rocky shores (no sea stacks: jehoon, Dec 24, "기둥은 지우자")
           : s.oasis > 0.12 && b === 'desert' ? (r < 0.26 * s.oasis ? 'palm' : r < 0.26 * s.oasis + 0.1 ? 'bush' : s.oasis < 0.7 && r > 0.66 ? 'redrock' : null) // an oasis's bank: date palms round the water, some scrub, red stones along its rim (oasis.js)
           : pickVegetation(b, r, s.h, vnoise(x * 0.0035 + 61, z * 0.0035 - 14), b === 'mountain' && s.h > 48 ? weights(s)[0] : 0); // stand: which kind of wood grows here; dry: a desert's high ground
         if (!t) continue;
