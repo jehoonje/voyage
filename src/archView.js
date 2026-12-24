@@ -11,7 +11,8 @@ const FAR = 1600, MAX = 24;
 
 export function createArches(scene) {
   let meshes = null, asked = false, t = 0;
-  const fades = ARCH_KINDS.flatMap(() => [new Float32Array(MAX), new Float32Array(MAX)]), // (each kind near and far: meshes[kind * 2 + far]) m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
+  const fades = ARCH_KINDS.flatMap(() => [new Float32Array(MAX), new Float32Array(MAX)]), // (each kind near and far: meshes[kind * 2 + far])
+    m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
 
   function make(list) {
     meshes = list.map((arr, k) => {
