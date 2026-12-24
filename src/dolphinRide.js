@@ -34,7 +34,7 @@ export function ridePose(t, up = 0, k = 1) {
   };
 }
 /** thrown up onto the sand: arms out, knees gathered, then the feet down */
-function hopPose(u) {
+export function hopPose(u) {
   const o = ease(u * 4) * (1 - ease((u - 0.72) / 0.28));
   return { drop: -0.05, lean: 0.15 + 0.2 * o, legL: -0.25 - 0.85 * o, legR: -0.05 - 0.55 * o, kneeL: 0.35 + 1.1 * o, kneeR: 0.25 + 0.9 * o, armLX: -0.2 - 0.5 * o, armRX: -0.2 - 0.3 * o, armLZ: -0.3 - 1.2 * o, armRZ: 0.3 + 1.2 * o, elbowL: -0.25, elbowR: -0.25, headX: 0.05 };
 }
