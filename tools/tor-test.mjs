@@ -24,5 +24,14 @@ ok('boulders half out of the shallows along rocky shores and lake and river bank
   ok(`the sculpted rocks have a coarser self for far chunks (${ratios.map((r) => Math.round(r * 100) + '%').join(', ')} of the triangles)`, ratios.every((r) => r < 0.45) && src('vegetation.js').includes("const LITE_ROCK = { seastack: 'seastackLite', crag: 'cragLite', hoodoo: 'hoodooLite' }"));
 }
 ok('each stone a shade of its own (a colour per instance: no extra cost)', src('chunks.js').includes("const STONE_VARY = new Set(['rock', 'redrock', 'snowrock', 'hoodoo', 'crag', 'seastack', 'stonehead', 'log', 'snowlog', 'driftwood', 'snag', 'bones'])") && src('chunks.js').includes('else if (STONE_VARY.has(t)) {'));
+{ // sea stacks as real ones look: the tide's dark weed band at the foot, barnacles in it, seabirds' white streaks up high
+  const G2 = buildModels();
+  for (const k of ['seastack', 'seastackLite']) {
+    const g2 = G2[k], P2 = g2.attributes.position, C2 = g2.attributes.color; let lo = 1e9, hi = -1e9, weed = 0, white = 0;
+    for (let i = 0; i < P2.count; i++) { lo = Math.min(lo, P2.getY(i)); hi = Math.max(hi, P2.getY(i)); }
+    for (let i = 0; i < P2.count; i++) { const t = (P2.getY(i) - lo) / (hi - lo), L = 0.3 * C2.getX(i) + 0.59 * C2.getY(i) + 0.11 * C2.getZ(i); if (t < 0.1 && L < 0.3) weed++; if (t > 0.5 && L > 0.7) white++; }
+    ok(`${k}: a dark tide band at the foot (${(weed / P2.count * 100).toFixed(0)}%) and white streaks up high (${(white / P2.count * 100).toFixed(1)}%), colour only`, weed / P2.count > 0.08 && white / P2.count > 0.01 && white / P2.count < 0.1);
+  }
+}
 console.log(fail ? `\n${fail} FAILED` : '\nall tor tests passed');
 process.exit(fail ? 1 : 0);

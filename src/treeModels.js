@@ -732,19 +732,24 @@ export function buildModels() {
       d = Math.min(d, ellipsoid(x, y, z, [2.6, 0.6, 1.4], [1.1, 1.3, 1]) - vnoise(x * 1.5, z * 1.5) * 0.12); // fallen blocks at its foot
       return smax(d, -0.4 - y, 0.1);
     };
-    M.seastack = paint(faceted([sculpted(pillar, [-3.4, -0.6, -2.8], [4, 13, 2.8], 0.4)], { jitter: 0.05, crease: 0.85, seed: 3 }), (t, ny, x, y, z) => {
+    // as real sea stacks are: the beds a shade apart, grass only on the top; at the foot the tide's dark band of wet rock
+    // and weed, crusted lighter with barnacles where the waves break; and below the ledges near the top, where the
+    // seabirds sit, white streaks run down the face. (Colour only: the same triangles.)
+    const stackPaint = (t, ny, x, y, z) => {
       const [r, g, b] = mossyStone(t, ny, x, y, z), up = sstep(0.86, 0.95, t) * sstep(0.3, 0.7, ny); // (only its top grows grass)
       const k = 0.98 + vnoise(x * 0.5, y * 0.8) * 0.06 + 0.07 * Math.sin(y * 4.83), wet = 1 - 0.3 * (1 - sstep(0.1, 0.24, t)); // (the beds a shade apart; dark wet rock at the foot)
-      const rock = [0.5 * k * wet, 0.48 * k * wet, 0.45 * k * wet];
-      return [rock[0] + (r - rock[0]) * up, rock[1] + (g - rock[1]) * up, rock[2] + (b - rock[2]) * up];
-    });
+      let R = 0.5 * k * wet, G = 0.48 * k * wet, B = 0.45 * k * wet;
+      const ragged = (vnoise(x * 1.3 + z, z * 1.3) - 0.5) * 0.05, weed = 1 - sstep(0.07 + ragged, 0.13 + ragged, t); // (the tide line, not ruled straight)
+      const crust = weed * sstep(0.62, 0.78, vnoise(x * 3.1, y * 2.6 + z * 3.1)) * sstep(0.03, 0.08, t); // (barnacles, just under it)
+      R += (0.2 - R) * weed * 0.8; G += (0.21 - G) * weed * 0.8; B += (0.13 - B) * weed * 0.8; // olive-black weed and wet rock
+      R += (0.62 - R) * crust * 0.7; G += (0.6 - G) * crust * 0.7; B += (0.55 - B) * crust * 0.7;
+      const streak = sstep(0.45, 0.75, t) * (1 - sstep(0.45, 0.8, ny)) * sstep(0.34, 0.5, vnoise(x * 2.6 + z * 2.6, y * 0.15)); // (long drips down the steep faces)
+      R += (0.88 - R) * streak * 0.75; G += (0.87 - G) * streak * 0.75; B += (0.82 - B) * streak * 0.75;
+      return [R + (r - R) * up, G + (g - G) * up, B + (b - B) * up];
+    };
+    M.seastack = paint(faceted([sculpted(pillar, [-3.4, -0.6, -2.8], [4, 13, 2.8], 0.4)], { jitter: 0.05, crease: 0.85, seed: 3 }), stackPaint);
     // (and a coarser one for far chunks: vegetation.js liteParts)
-    M.seastackLite = paint(faceted([sculpted(pillar, [-3.4, -0.6, -2.8], [4, 13, 2.8], 0.64)], { jitter: 0.05, crease: 0.85, seed: 3 }), (t, ny, x, y, z) => {
-      const [r, g, b] = mossyStone(t, ny, x, y, z), up = sstep(0.86, 0.95, t) * sstep(0.3, 0.7, ny); // (only its top grows grass)
-      const k = 0.98 + vnoise(x * 0.5, y * 0.8) * 0.06 + 0.07 * Math.sin(y * 4.83), wet = 1 - 0.3 * (1 - sstep(0.1, 0.24, t)); // (the beds a shade apart; dark wet rock at the foot)
-      const rock = [0.5 * k * wet, 0.48 * k * wet, 0.45 * k * wet];
-      return [rock[0] + (r - rock[0]) * up, rock[1] + (g - rock[1]) * up, rock[2] + (b - rock[2]) * up];
-    });
+    M.seastackLite = paint(faceted([sculpted(pillar, [-3.4, -0.6, -2.8], [4, 13, 2.8], 0.64)], { jitter: 0.05, crease: 0.85, seed: 3 }), stackPaint);
   }
   {
     // a granite tor, as on the shoulders of hills: rounded slabs of grey stone piled on a bedrock knoll, split by
