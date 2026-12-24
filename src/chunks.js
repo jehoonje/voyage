@@ -42,10 +42,13 @@ const SHADOW_TALL = 24, SHADOW_SPREAD = 10; // m: the tallest thing a chunk grow
 const CACTUS_UP = 1.3; // (the saguaros a third bigger than the rest's measure: 3–6 m, as tall ones stand over a desert)
 // each saguaro its own size: many young ones knee- to head-high, fewer grown, a few old giants towering over the sand
 // (about 1.7 m to 8.4 m; the average about as before, so the desert's weight on the phone stays the same)
-/** a sea stack here? the shallows (1 to 7 m deep) close off a coast, on some stretches of it, a few to a stretch */
+/** a sea stack here? the shallows (1 to 7 m deep) close off a sea coast, on some stretches of it, a few to a stretch */
 function seaStackHere(x, z, h, wi, wj) {
   if (h > -1.2 || h < -7 || hash2(wi * 19 - 3, wj * 23 + 7) > 0.006 || vnoise(x * 0.004 - 31, z * 0.004 + 17) < 0.15) return false;
-  for (let k = 0; k < 6; k++) { const a = k * 1.047; if (sample(x + Math.cos(a) * 60, z + Math.sin(a) * 60).h > 1) return true; }
+  let shore = false;
+  for (let k = 0; k < 6 && !shore; k++) { const a = k * 1.047; if (sample(x + Math.cos(a) * 60, z + Math.sin(a) * 60).h > 1) shore = true; }
+  if (!shore) return false;
+  for (let k = 0; k < 12; k++) { const a = k * 0.5236; for (const d of [180, 380]) if (sample(x + Math.cos(a) * d, z + Math.sin(a) * d).h < -9) return true; } // (the open sea beyond, not a lake or a river)
   return false;
 }
 export const cactusSize = (rr) => (0.38 + 1.5 * rr ** 1.6) * CACTUS_UP;
