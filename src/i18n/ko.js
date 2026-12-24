@@ -1181,6 +1181,8 @@ export default {
   'Rock canyon': '절벽 계곡', 'Canyon': '절벽 계곡',
   'The Split Tableland': '갈라진 고원', 'Gorge of the Mint Thread': '민트빛 물길의 협곡', 'Walls That Keep the Echo': '메아리를 품은 절벽', 'The Deep Cut': '깊이 베인 골짜기',
   // what grows there (other/growth.js)
+  'Light jellies': '빛 해파리', 'They throw you up': '밟으면 튀어 올라요', 'The ring of them climbs to a great cap': '둥글게 늘어선 해파리를 따라가면 큰 갓 위까지 올라요', 'Hanging isle': '떠 있는 섬', 'Sky whale': '하늘 고래', 'Back of the Sky Whale': '하늘 고래의 등',
+  'The Rootless Isle': '뿌리 없는 섬', 'Island That Let Go': '땅을 놓아 버린 섬', 'Garden With No Ground': '땅 없는 정원',
   'Mushroom grove': '거대 버섯 숲', 'Crystal field': '수정 군락', 'The Lantern Wood': '등불 버섯 숲', 'Under the Great Caps': '큰 갓 아래', 'Grove of the Slow Glow': '느린 빛의 버섯 숲',
   'Garden of Standing Glass': '선 채로 굳은 유리 정원', 'The Singing Shards': '노래하는 수정밭', 'Field of Violet Points': '보랏빛 수정 들판',
 };

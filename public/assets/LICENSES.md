@@ -254,7 +254,7 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
 - `models/echo-whale.glb` — the whales of the hour of echoes: the shape alone (no textures, no colours) of "Humpback
   whale" by Connlan_Immure (https://sketchfab.com/3d-models/humpback-whale-idle-bd64878acb0844b2be796ee91855c69e),
   CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), taken from `sea-life.glb`. Changed: thinned, re-oriented,
-  textures removed, drawn as light by our own shader (`tools/echo-whale.mjs`, `src/whales.js`).
+  textures removed, drawn as light by our own shader (`tools/echo-whale.mjs`, `src/whales.js`; and the sky whales of the other side, `src/other/driftView.js`).
 - `models/treasures.glb` — the twelve treasures and the places they hide in: made for this game, sculpted by script in
   Blender (`tools/treasures.blend.py`), no outside source.
 - The type of the book's pages — **Gowun Batang** by Yang Heeryu (https://github.com/yangheeryu/Gowun-Batang),

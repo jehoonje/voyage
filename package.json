@@ -38,7 +38,7 @@
     "test:coast": "node tools/coast-falls-test.mjs",
     "test:fallswater": "node tools/falls-water-test.mjs",
     "test:lens": "node tools/lens-test.mjs",
-    "test:other": "node tools/other-world-test.mjs && node tools/other-ufo-test.mjs && node tools/other-growth-test.mjs",
+    "test:other": "node tools/other-world-test.mjs && node tools/other-ufo-test.mjs && node tools/other-growth-test.mjs && node tools/other-drift-test.mjs",
     "test:meteors": "node tools/meteors-test.mjs",
     "test:puddles": "node tools/puddles-test.mjs",
     "test:glowsea": "node tools/glow-sea-test.mjs",

@@ -6,12 +6,15 @@
 // measure and read the sheet: so what stops you is the very stone you see, whichever way it stands, at whatever size;
 // and up on it you stand on it. physics.js makes walls of whatever rises too steeply (plain).
 import { grovesNear, growingIn, bedsNear, crystalsOf } from './growth.js';
+import { islesNear, isleThings } from './drift.js';
 import { heightAt, canyonIn, canyonPieces, massifsNear, piecesOf, bouldersIn, BOULDER_CELL, CAVE, CAVE_MID } from './land.js';
 import { caveSheets, NU, NV, STEP, U0, V0, CHEST } from './cave.js';
 
 const HEAD = 1.72, NONE = -1e4; // m: as physics.js has the head over the feet
 /** the sheets, by kind and shape: filled in as the rocks are made (rocks.js) */
-export const SHEETS = { spire: [], arch: [], stone: [], shroom: [], crystal: [] };
+export const SHEETS = { spire: [], arch: [], stone: [], shroom: [], crystal: [], isle: [], whale: [] };
+/** what one can stand on that moves (driftView.js: the whales): solids, put where they are each frame */
+export const MOVING = [];
 
 /** a shape's sheet. pos: x, y, z of its corners; idx: its triangles (null: every three corners one); hollow: with its underside;
  *  thin: skins nearer each other than this are one (and it is solid all the way down) */
@@ -81,6 +84,7 @@ function rocksBy(x, z) {
   const b0 = Math.floor((cx - half - 9) / BOULDER_CELL), b1 = Math.floor((cx + half + 9) / BOULDER_CELL), c0 = Math.floor((cz - half - 9) / BOULDER_CELL), c1 = Math.floor((cz + half + 9) / BOULDER_CELL);
   for (let c = c0; c <= c1; c++) for (let b = b0; b <= b1; b++) for (const q of bouldersIn(b, c)) if (q.s > 0.75) add(stoneSolid(q), q.s * 0.8);
   for (const g of grovesNear(cx, cz, 90, grown)) for (const q of growingIn(g)) add(growthSolid(q), q.kind === 'shroom' ? q.w * 1.5 : q.s * 1.1);
+  for (const q of islesNear(cx, cz, 40, grown)) { add(q.solid || (q.solid = solidOf('isle', q.v, q.x, q.y, q.z, q.r, q.r, q.r, q.yaw, 0, 0)), q.r * 1.3); for (const p of isleThings(q)) { growthSolid(p).floor = p.y - 0.5; add(p.solid, p.kind === 'shroom' ? p.w * 1.5 : p.s * 1.1); } }
   for (const b of bedsNear(cx, cz, 50, grown)) for (const q of crystalsOf(b)) add(growthSolid(q), q.s * 1.1);
   if (Math.hypot(cx - CAVE_MID.x, cz - CAVE_MID.z) < 90) for (const s of hill()) { if (l === NOTHING) l = []; l.push(s); }
   if (cells.size > 500) cells.clear(); cells.set(k, l);
@@ -90,8 +94,9 @@ const at = { top: NONE, under: Infinity };
 /** the rock at (x, z) for a body whose feet are at y: at.top, how high it stands (NONE: none, or it passes overhead);
  *  at.under, the underside of what does pass overhead */
 function rock(x, z, y) {
-  at.top = NONE; at.under = Infinity;
-  for (const s of rocksBy(x, z)) {
+  at.top = NONE; at.under = Infinity; at.on = null; const l = rocksBy(x, z);
+  for (let i = 0; i < l.length + MOVING.length; i++) {
+    const s = i < l.length ? l[i] : MOVING[i - l.length];
     const sheet = SHEETS[s.kind][s.v]; if (!sheet) continue;
     const m = s.m, dx = x - s.x, dz = z - s.z; let lx = m[0] * dx + m[6] * dz, lz = m[2] * dx + m[8] * dz;
     if (Math.abs(lx) > s.sx * sheet.r || Math.abs(lz) > s.sz * sheet.r) continue;
@@ -101,7 +106,8 @@ function rock(x, z, y) {
     } else if (!read(sheet, lx / s.sx, lz / s.sz)) continue;
     const lift = s.y + m[3] * lx + m[5] * lz, top = lift + m[4] * R.top * s.sy;
     if (R.under !== NONE) { const u = lift + m[4] * R.under * s.sy; if (y + HEAD <= u + 0.06) { if (u < at.under) at.under = u; continue; } }
-    if (top > at.top) at.top = top;
+    if (s.floor !== undefined && y + HEAD <= s.floor) { if (s.floor < at.under) at.under = s.floor; continue; } // (a crystal up on an isle: nothing of it below that)
+    if (top > at.top) { at.top = top; at.on = s; }
   }
   return at;
 }
@@ -119,6 +125,8 @@ export function createStand(st) {
     drawn,
     /** the ground, or the rock on it, under feet at height y (left out: from up in the sky) */
     groundAt(x, z, y = 1e6) { return Math.max(drawn(x, z), rock(x, z, y).top); },
+    /** which moving thing (MOVING) bears feet at (x, y, z), or null */
+    riding(x, z, y) { if (!MOVING.length) return null; const q = rock(x, z, y); return q.on && q.on.kind === 'whale' && Math.abs(q.top - y) < 0.6 ? q.on : null; },
     /** the underside of the rock over one's head here, or Infinity */
     ceilingAt(x, z, y) { return rock(x, z, y).under; },
     /** is (x, y, z) inside rock? */
