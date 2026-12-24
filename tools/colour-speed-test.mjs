@@ -10,6 +10,7 @@ const body = w.split('export function groundColor')[1], loop = body.slice(body.i
 ok(loop.length > 500 && !/vnoise\(|fbm\(|peakSnow\(|fallsDist\(|lensOf\(|meadowField\(/.test(loop), 'no noise or lookups inside the per-channel loop');
 ok(w.includes('sh < 30 && nearFalls(x, z)) {'), 'the falls are measured only within 500 m of one');
 ok(w.includes('const fineAt = (wl, step) =>') && !/const fine = /.test(body), 'no little function made afresh for each point');
+ok(w.includes('const FALLS_XZ = Float64Array.from(') && w.includes('if (beachW < 1) {') && w.includes("sfull > 0 ? mix(mix(C.snow[k]") && w.includes('if (sh > 34 && s.h < 60) mt1 ='), 'no work for what cannot show: the beach inland, drifts where no snow lies thick, the mountain\'s patterns off their heights');
 // and a rough budget: colouring a point costs no more than finding it (sample) does
 const pts = []; for (let i = 0; i < 60000; i++) pts.push([(i * 37.13) % 9000 - 4500, (i * 91.71) % 9000 - 4500]);
 const S = pts.map(([x, z]) => sample(x, z)), o = [0, 0, 0];

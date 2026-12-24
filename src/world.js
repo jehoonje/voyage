@@ -356,7 +356,8 @@ export function meadowDry(x, z) {
 /** 1 where a pattern of wavelength wl (m) shows at points step m apart, 0 where it would only speckle */
 const fineAt = (wl, step) => sstep(wl * 0.6, wl * 0.25, step);
 /** within 500 m of one of the great falls (a quick look before the exact distance) */
-function nearFalls(x, z) { for (const G of FALLSES) if (Math.abs(x - G.x) < 500 && Math.abs(z - G.z) < 500) return true; return false; }
+const FALLS_XZ = Float64Array.from(FALLSES.flatMap((G) => [G.x, G.z]));
+function nearFalls(x, z) { for (let i = 0; i < FALLS_XZ.length; i += 2) if (Math.abs(x - FALLS_XZ[i]) < 500 && Math.abs(z - FALLS_XZ[i + 1]) < 500) return true; return false; }
 export function groundColor(s, x, z, o, step = 1.5) {
   // step: metres between the points this colours (the near ground 1.5; the far sheets 24 and 64, the map coarser): a
   // pattern finer than the points can carry is drawn as its average there, not as speckle (farland.js, map.js)
@@ -390,7 +391,8 @@ export function groundColor(s, x, z, o, step = 1.5) {
   }
   const sgr = sh < -1 && !s.riv ? sstep(0.52, 0.66, meadowField(x, z)) * sstep(1.3, 3, -sh) * (1 - sstep(9, 13, -sh)) * (1 - (s.seaRock || 0)) * 0.7 : 0;
   let bGold = 0, bShell = 0, wrk = 0;
-  if (sh < 3 && sh > -1 && !rb) {
+  const marshW = s.marsh ? Math.max(s.swamp || 0, s.marsh * (1 - sstep(2.2, 3.2, sh))) : 0;
+  if (sh < 3 && sh > -1 && !rb && marshW < 1) { // (where a swamp's moss covers it all, no beach shows)
     const bn = vnoise(x * 0.0025 - 61, z * 0.0025 + 19) * 0.5 + 0.5; // (one beach to the next, ~400 m)
     bGold = sstep(0.55, 0.75, bn); bShell = sstep(0.45, 0.25, bn);
     wrk = (1 - sstep(0.1, 0.2, Math.abs(sh - 1.15))) * sstep(0.45, 0.6, vnoise(x * 0.18 + 5, z * 0.18 - 3) * 0.5 + 0.5) * (1 - d) * (1 - (s.marsh || 0)) * 0.55 * fineAt(6, step); // (in clumps along the line, gaps between; too thin to show from afar)
@@ -407,9 +409,9 @@ export function groundColor(s, x, z, o, step = 1.5) {
   const mtn = sstep(30, 40, sh) * (1 - d) * (1 - (s.bloom || 0));
   let mt1 = 0, mt2 = 0, mt3 = 0;
   if (mtn > 0.01) {
-    mt1 = sstep(0.3, 0.7, vnoise(x * 0.011 + 17, z * 0.011 - 23) * 0.5 + 0.5 + vnoise(x * 0.05, z * 0.05 + 9) * 0.12); // (patches some 90 m across, ragged edges)
-    mt2 = mix(0.3, sstep(0.55, 0.75, vnoise(x * 0.04 - 31, z * 0.04 + 6) * 0.5 + 0.5), fineAt(25, step)); // (turf in clumps)
-    mt3 = sstep(0.58, 0.72, vnoise(x * 0.022 + 51, z * 0.022 - 4) * 0.5 + 0.5 + (vnoise(x * 0.09, z * 0.09 - 3) * 0.08)); // (snow patches)
+    if (sh > 34 && s.h < 60) mt1 = sstep(0.3, 0.7, vnoise(x * 0.011 + 17, z * 0.011 - 23) * 0.5 + 0.5 + vnoise(x * 0.05, z * 0.05 + 9) * 0.12); // (patches some 90 m across, ragged edges)
+    if (sh < 44) mt2 = mix(0.3, sstep(0.55, 0.75, vnoise(x * 0.04 - 31, z * 0.04 + 6) * 0.5 + 0.5), fineAt(25, step)); // (turf in clumps)
+    if (sh > 45 && s.h < 60) mt3 = sstep(0.58, 0.72, vnoise(x * 0.022 + 51, z * 0.022 - 4) * 0.5 + 0.5 + (vnoise(x * 0.09, z * 0.09 - 3) * 0.08)); // (snow patches)
   }
   if (bl > 0.01) {
     fd = flowerDrifts(x, z); ft = flowerPatch(x, z) * 0.22; pet = petalsAt(x, z) * 0.75; ap = pathHere(x, z); sw = swardAt(x, z) * 0.85;
@@ -424,7 +426,7 @@ export function groundColor(s, x, z, o, step = 1.5) {
   if (s.duneF >= 0) { duneDs = d * (s.duneSea || 0); crestW = duneDs * ergW * mix(0.1, 1 - sstep(0, 0.07, Math.abs(s.duneF - 0.66)), fineAt(40, step)) * 0.5; slipW = duneDs * ergW * sstep(0.68, 0.76, s.duneF) * 0.32; }
   const peakW = peakSnow(s, d), beachW = sstep(1.4, 3, sh), deepW = sstep(0, -14, sh);
   for (let k = 0; k < 3; k++) {
-    const snowK = mix(mix(C.snow[k], C.snowBlue[k], sdr * 0.55 * sfull), C.snowWarm[k], swm * (1 - sdr) * 0.5 * sfull); // (thin snow at its edge stays plain white)
+    const snowK = sfull > 0 ? mix(mix(C.snow[k], C.snowBlue[k], sdr * 0.55 * sfull), C.snowWarm[k], swm * (1 - sdr) * 0.5 * sfull) : C.snow[k]; // (thin snow at its edge stays plain white)
     let g = mix(C.meadow[k], C.forest[k], f);
     if (dry) g = mix(g, C.dryMeadow[k], dry);
     g = mix(g, C.jungle[k], w);
@@ -473,9 +475,11 @@ export function groundColor(s, x, z, o, step = 1.5) {
     }
     // a sea beach (colour only): each its own sand, warm gold on one, near-white shell sand on another, and along the
     // top of the wet sand the line of dark weed and drift the high tide left
-    let bk = mix(mix(C.beach[k], C.beachGold[k], bGold * 0.6), C.beachShell[k], bShell * 0.6);
-    bk = mix(bk, C.wrack[k], wrk);
-    g = mix(bk, g, beachW + (1 - beachW) * rb); // (the sea's beaches as they were)
+    if (beachW < 1) {
+      let bk = mix(mix(C.beach[k], C.beachGold[k], bGold * 0.6), C.beachShell[k], bShell * 0.6);
+      bk = mix(bk, C.wrack[k], wrk);
+      g = mix(bk, g, beachW + (1 - beachW) * rb);
+    } // (the sea's beaches as they were)
     if (s.marsh) { // a swamp: moss, mud at the water (no sand); the moss in its own patches as a real bog's is (colour only):
       // dark peat, bright cushions of sphagnum, and rust-orange iron seeps where the water stands at the mud's edge
       let moss = mix(mix(C.swamp[k], C.peat[k], bogA * 0.7), C.sphagnum[k], bogB * 0.55);
