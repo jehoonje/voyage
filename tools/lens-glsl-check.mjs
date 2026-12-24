@@ -62,7 +62,9 @@ const vsrc = (await import('fs')).readFileSync(new URL('../src/vegetation.js', i
 const thru = vsrc.match(/const LEAF_LIGHT = [^\n]*\n  `([^`]*)`/);
 if (!thru) { bad++; console.log('FAIL foliage: the light through the leaves is not where it was in vegetation.js'); }
 const LEAF_LIGHT = THREE.ShaderChunk.lights_lambert_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', thru ? thru[1] : '');
-const folF = THREE.ShaderLib.lambert.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos; uniform float uRim;').replace('#include <opaque_fragment>', RIM).replace('#include <lights_lambert_pars_fragment>', LEAF_LIGHT);
+const edge = vsrc.match(/\{ vec3 fN = normalize\( cross[^}]*\}/); // (the edge-on fade, as vegetation.js has it)
+if (!edge) { bad++; console.log('FAIL foliage: the edge-on fade is not where it was in vegetation.js'); }
+const folF = THREE.ShaderLib.lambert.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + (edge ? edge[0] : '')).replace('#include <common>', '#include <common>\nvarying vec3 vWPos; uniform float uRim;').replace('#include <opaque_fragment>', RIM).replace('#include <lights_lambert_pars_fragment>', LEAF_LIGHT);
 const folV = THREE.ShaderLib.lambert.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;').replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.)).xyz;');
 const { DEW_HEAD } = await import('../src/dew.js');
 // the vegetation as vegPatch.js really patches it: the rocks (their own surface: stoneDetail.js), a cactus (rim), a

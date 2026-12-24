@@ -46,7 +46,12 @@ export function foliage(map, opts = {}) {
   vec4 sampledDiffuseColor = texture2D( map, vMapUv );
   sampledDiffuseColor.rgb = min( sampledDiffuseColor.rgb / max( sampledDiffuseColor.a, .08 ), 1. );
   diffuseColor *= sampledDiffuseColor;
-#endif`)
+#endif
+  // a leaf card seen edge on is a hard thin line, which a real leaf never shows: it fades out as it turns edge on
+  // (its own face from the screen's slopes, so the bent normals the light uses don't count), the crown a little
+  // sparser and no longer scratched with lines
+  { vec3 fN = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) );
+    diffuseColor.a *= smoothstep( .1, .28, abs( dot( fN, normalize( vViewPosition ) ) ) ); }`)
       // a leaf is thin: light falling on its far side comes through, yellower than what it throws back, most of all
       // looking toward the sun (the light here already has the shadow taken off it)
       .replace('#include <lights_lambert_pars_fragment>', LEAF_LIGHT);
