@@ -407,7 +407,12 @@ export function buildArch(A, halfT, win = 0, halfL = (A, y) => A.L / 2) {
     // its top and the broad ledges: wind-blown sand and tufts of dry scrub where they lie flat (in patches, never all over)
     const flat = sstep(0.72, 0.92, ny), patch = sstep(0.05, 0.35, vnoise(x * 0.35 + 11, z * 0.35 - 4) + vnoise(x * 1.4, z * 1.4) * 0.3);
     const scrub = flat * patch * sstep(H * 0.45, H * 0.8, y), sand = flat * (1 - patch) * 0.45;
-    return [R + (0.86 - R) * sand + (0.42 - R) * scrub, G + (0.7 - G) * sand + (0.44 - G) * scrub, B + (0.5 - B) * sand + (0.22 - B) * scrub];
+    // desert varnish, as on the walls of real sandstone arches and buttes: long dark streaks of iron and manganese where
+    // rain runs down the steep faces from the rim, dark brown to near black, ragged and in bands (never on the flat)
+    const steep = 1 - sstep(0.35, 0.7, Math.abs(ny)), run = sstep(0.46, 0.6, vnoise(x * 1.1 + z * 1.1 + 31, y * 0.09 - 7) + (vnoise(x * 4, y * 0.6 + z * 4) - 0.5) * 0.12);
+    const varnish = steep * run * sstep(H * 0.15, H * 0.55, y) * 0.62;
+    const r0 = R + (0.86 - R) * sand + (0.42 - R) * scrub, g0 = G + (0.7 - G) * sand + (0.44 - G) * scrub, b0 = B + (0.5 - B) * sand + (0.22 - B) * scrub;
+    return [r0 + (0.24 - r0) * varnish, g0 + (0.15 - g0) * varnish, b0 + (0.11 - b0) * varnish];
   });
 }
 

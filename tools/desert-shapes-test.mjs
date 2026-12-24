@@ -80,5 +80,10 @@ const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
   for (let i = 0; i < c.count; i++) if (c.getY(i) > c.getX(i) * 0.95 && c.getZ(i) < c.getY(i) * 0.7) olive++;
   ok(`dry scrub in patches on the arches' flat tops (${(olive / c.count * 100).toFixed(1)}% of the rock), colour only`, olive / c.count > 0.005 && olive / c.count < 0.15);
 }
+{ // desert varnish: dark streaks down the steep faces from the rim (colour only)
+  const c = buildArch(ARCH, (y) => halfT(y, ARCH), ARCH.win, halfL).attributes.color; let dark = 0;
+  for (let i = 0; i < c.count; i++) if (c.getX(i) + c.getY(i) + c.getZ(i) < 1.0) dark++;
+  ok(`desert varnish: dark streaks down the arch's steep faces (${(dark / c.count * 100).toFixed(1)}% of the rock), colour only`, dark / c.count > 0.015 && dark / c.count < 0.15);
+}
 console.log(fail ? `\n${fail} FAILED` : '\nall desert-shape tests passed');
 process.exit(fail ? 1 : 0);
