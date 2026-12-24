@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { hash2, vnoise } from './noise.js';
 import { sample, biome, groundColor, splat, weights, autumnAt, winterAt } from './world.js';
 import { archClear } from './arches.js';
+import { FOOTED, footY } from './footing.js';
 import { wonderClear, floraGround } from './wonders.js';
 import { beaconClear, CLEAR } from './beacons.js';
 import { museumClear } from './museum.js';
@@ -255,7 +256,9 @@ export class ChunkManager {
           else if (WINTER_SLEEP.has(t) && wa > hash2(wi * 3 + 8, wj * 13 - 2)) continue;
         }
         if (onCliff(x, z, s.h)) continue; // nothing on a cliff's face: it is pushed out and drawn in there (cliffShape.js), a rock or a cactus would hang off it or sink in
-        (lists[t] || (lists[t] = [])).push(x, s.h - 0.15, z, hash2(wi + 77, wj - 31), wi, wj);
+        let fy = s.h - 0.15;
+        if (FOOTED[t]) { fy = footY(t, x, z, s.h, hash2(wi + 77, wj - 31)); if (fy === null) continue; } // (big stones and lying wood set down to the ground's low side, or left out where it falls away too steeply)
+        (lists[t] || (lists[t] = [])).push(x, fy, z, hash2(wi + 77, wj - 31), wi, wj);
       }
       if ((gj & 3) === 3) yield;
     }
