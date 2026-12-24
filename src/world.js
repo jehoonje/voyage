@@ -335,7 +335,7 @@ export const BIOME_NAME = {
 const C = {
   beach: [0.91, 0.83, 0.6], desert: [0.89, 0.71, 0.44], erg: [0.9, 0.6, 0.33], interdune: [0.82, 0.69, 0.5], duneCrest: [0.95, 0.75, 0.48], slipFace: [0.88, 0.52, 0.27], meadow: [0.47, 0.6, 0.33], dryMeadow: [0.66, 0.6, 0.36],
   forest: [0.29, 0.45, 0.23], jungle: [0.2, 0.4, 0.18], mountain: [0.5, 0.46, 0.42], gravel: [0.55, 0.52, 0.46], silt: [0.36, 0.32, 0.26], rockCool: [0.41, 0.42, 0.44], rockWarm: [0.58, 0.48, 0.37], alpine: [0.42, 0.48, 0.3],
-  snow: [0.95, 0.96, 0.98], deep: [0.3, 0.34, 0.3], mesa: [0.78, 0.45, 0.3], mesaCream: [0.88, 0.7, 0.5], mesaDeep: [0.6, 0.27, 0.17],
+  snow: [0.95, 0.96, 0.98], snowBlue: [0.89, 0.93, 1.0], snowWarm: [0.99, 0.97, 0.93], deep: [0.3, 0.34, 0.3], mesa: [0.78, 0.45, 0.3], mesaCream: [0.88, 0.7, 0.5], mesaDeep: [0.6, 0.27, 0.17],
   fallMeadow: [0.68, 0.54, 0.29], fallFloor: [0.56, 0.38, 0.2], // autumn: straw-gold grass, a floor of fallen leaves
   leafFloor: [0.62, 0.26, 0.1], path: [0.5, 0.39, 0.27], // a walk's packed-earth path
   salt: [0.93, 0.93, 0.91], // the salt flat
@@ -366,6 +366,9 @@ export function groundColor(s, x, z, o) {
   let fd = null, ft = 0, pet = 0, ap = 0, sv = 0, sw = 0;
   const rb = (s.rw > 0 ? sstep(0, 0.3, s.rw) : 0) * (1 - d * 0.8) * (1 - (s.bloom || 0)) * (1 - Math.max(s.swamp || 0, s.marsh || 0));
   const rsand = rb > 0.01 ? sstep(0.45, 0.7, vnoise(x * 0.03 + 21, z * 0.03 - 8) * 0.5 + 0.5) : 0; // (sandy bars here and there)
+  // snow is never one white: wind lays it in long drifts, their hollows taking the sky's blue, their crests a warmer white (colour only)
+  const sdr = sstep(0.3, 0.75, vnoise(x * 0.045 + 7, z * 0.012 - 3) * 0.5 + 0.5 + vnoise(x * 0.11, z * 0.11 + 5) * 0.1), swm = sstep(0.55, 0.85, vnoise(x * 0.02 - 13, z * 0.02 + 2) * 0.5 + 0.5);
+  const sfull = sstep(0.75, 1, Math.max(peakSnow(s, d), snowy));
   const mtn = sstep(30, 40, sh) * (1 - d) * (1 - (s.bloom || 0));
   let mt1 = 0, mt2 = 0, mt3 = 0;
   if (mtn > 0.01) {
@@ -378,6 +381,7 @@ export function groundColor(s, x, z, o) {
     sv = vnoise(x * 0.05 + 4, z * 0.05 - 2) * 0.5 + 0.5;
   }
   for (let k = 0; k < 3; k++) {
+    const snowK = mix(mix(C.snow[k], C.snowBlue[k], sdr * 0.55 * sfull), C.snowWarm[k], swm * (1 - sdr) * 0.5 * sfull); // (thin snow at its edge stays plain white)
     let g = mix(C.meadow[k], C.forest[k], f);
     if (dry) g = mix(g, C.dryMeadow[k], dry);
     g = mix(g, C.jungle[k], w);
@@ -387,7 +391,7 @@ export function groundColor(s, x, z, o) {
       // tufts of alpine turf at its lower edge, and old snow lingering in hollows a little below the snowline
       g = mix(g, mix(C.rockCool[k], C.rockWarm[k], mt1), mtn * sstep(34, 42, sh) * (1 - sstep(52, 60, s.h)) * 0.75); // (the bare rock: the lower slopes keep their own ground; under the snowcap, the snow's)
       g = mix(g, C.alpine[k], mtn * mt2 * (1 - sstep(36, 44, sh)) * 0.6);
-      g = mix(g, C.snow[k], mtn * mt3 * sstep(45, 52, sh) * (1 - sstep(52, 60, s.h)) * 0.85);
+      g = mix(g, snowK, mtn * mt3 * sstep(45, 52, sh) * (1 - sstep(52, 60, s.h)) * 0.85);
     }
     const erg = sstep(2, 14, s.dune || 0); // (the great dunes: sand, not rock, however high they stand)
     g = mix(g, C.mesa[k], d * sstep(10, 18, sh) * 0.6 * (1 - erg)); // higher desert ground reddens
@@ -403,11 +407,11 @@ export function groundColor(s, x, z, o) {
       g = mix(g, C.duneCrest[k], ds * erg * crest * 0.5);
       g = mix(g, C.slipFace[k], ds * erg * sstep(0.68, 0.76, s.duneF) * 0.32); // and the slip face of loose sand just slid: a richer orange
     }
-    g = mix(g, C.snow[k], peakSnow(s, d)); // (and the snow lies over it, white)
+    g = mix(g, snowK, peakSnow(s, d)); // (and the snow lies over it, white)
     if (fall) g = mix(g, mix(C.fallMeadow[k], C.fallFloor[k], Math.max(f, w, litter * 0.6)), fall * 0.85);
     if (trail) g = mix(g, C.path[k], trail * 0.9);
     if (litter) g = mix(g, C.leafFloor[k], litter * fall * 0.75); // russet under the maples
-    if (snowy) g = mix(g, C.snow[k], snowy);
+    if (snowy) g = mix(g, snowK, snowy);
     if (s.salt) g = mix(g, C.salt[k], s.salt); // the salt flat's white crust
     if (s.bed) g = mix(g, C.bed[k], s.bed); // the clay a lake left when it fell into the sky (lens.js)
     if (rb > 0.01) { // a river's banks are no sea beach: grey-brown gravel bars and pebbles, sandy in patches, and dark wet silt at the water
