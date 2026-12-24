@@ -23,7 +23,7 @@ export { CHUNK, CHUNK_RADIUS };
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 // phones stream a smaller ring of chunks (dense foliage is expensive)
 // what grows in winter in place of each summer thing (chunks below)
-const WINTER_KIND = { pine: 'snowpine', broad: 'snowpine', birch: 'snowpine', willow: 'snowpine', jungle: 'snowpine', rock: 'snowrock' };
+const WINTER_KIND = { pine: 'snowpine', broad: 'snowpine', birch: 'snowpine', willow: 'snowpine', jungle: 'snowpine', rock: 'snowrock', log: 'snowlog', stump: 'snowstump' }; // (deadwood under snow, not green with moss)
 const WINTER_SLEEP = new Set(['bush', 'fern', 'bigleaf', 'palm']);
 const SEG = 32, RADIUS = CHUNK_RADIUS, R1 = CHUNK_RADIUS + 1, STEP = CHUNK / SEG, VEG_GRID = 4;
 /** the tall wood throws shadows only from chunks this close to yours (in chunks, rows and columns); the sun's
@@ -315,10 +315,10 @@ export class ChunkManager {
           trees.set(key, tree);
           solids.push({ x: tree.x, z: tree.z, r: TRUNK_R[t] * tree.sc, top: Infinity, tree });
         }
-      } else if (t === 'log' || t === 'stump' || t === 'driftwood') { // deadwood: something to step up onto, not walk through
+      } else if (t === 'log' || t === 'stump' || t === 'driftwood' || t === 'snowlog' || t === 'snowstump') { // deadwood: something to step up onto, not walk through
         for (let q = 0; q < cnt; q++) {
           const rr = L[q * 6 + 3], x = L[q * 6], y = L[q * 6 + 1], z = L[q * 6 + 2], sc = 0.75 + rr * 0.6;
-          if (t === 'stump') { solids.push({ x, z, r: 0.5 * sc, top: y + 0.75 * sc }); continue; }
+          if (t === 'stump' || t === 'snowstump') { solids.push({ x, z, r: 0.5 * sc, top: y + 0.75 * sc }); continue; }
           const a = rr * 6.283, dx = Math.cos(a), dz = -Math.sin(a); // (the log's length, turned as it was drawn)
           if (t === 'driftwood') { for (const u of [-1.4, -0.2, 1]) solids.push({ x: x + dx * u * sc, z: z + dz * u * sc, r: 0.3 * sc, top: y + 0.5 * sc }); continue; }
           for (const u of [-1.8, -0.6, 0.6, 1.8]) solids.push({ x: x + dx * u * sc, z: z + dz * u * sc, r: 0.42 * sc, top: y + 0.78 * sc });

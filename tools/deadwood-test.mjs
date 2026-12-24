@@ -14,7 +14,7 @@ const c = M.log.attributes.color, n = M.log.attributes.normal; let moss = 0, top
 for (let i = 0; i < c.count; i++) if (n.getY(i) > 0.8) { top++; if (c.getY(i) > c.getX(i) * 1.15) moss++; }
 ok(`moss along its top (${moss} of ${top} upward points)`, moss > top * 0.4);
 ok('drawn with the bark, found in the broadleaf and fir woods', src('vegetation.js').includes('log: [[G.log, M.bark]]') && src('vegetation.js').includes("r < 0.534 ? 'log' : r < 0.536 ? 'stump'") && src('vegetation.js').includes("r < 0.433 ? 'log' : r < 0.435 ? 'stump'"));
-ok('something to step up onto along its length, not walk through', src('chunks.js').includes("for (const u of [-1.8, -0.6, 0.6, 1.8]) solids.push(") && src('chunks.js').includes("if (t === 'stump') { solids.push("));
+ok('something to step up onto along its length, not walk through', src('chunks.js').includes("for (const u of [-1.8, -0.6, 0.6, 1.8]) solids.push(") && src('chunks.js').includes("if (t === 'stump' || t === 'snowstump') { solids.push("));
 // driftwood along the beaches: bleached, no moss, no bark texture
 {
   const g = M.driftwood, c = g.attributes.color; let pale = 0;
@@ -22,5 +22,6 @@ ok('something to step up onto along its length, not walk through', src('chunks.j
   ok(`driftwood: bleached silver-grey (${(pale / c.count * 100).toFixed(0)}%), ${tris(g)} triangles`, pale / c.count > 0.9 && tris(g) < 300);
   ok('along the top of the beach, painted (the bone material), stepped onto', src('vegetation.js').includes('driftwood: [[G.driftwood, M.bone]]') && src('vegetation.js').includes("r < 0.082 ? 'driftwood'") && src('chunks.js').includes("if (t === 'driftwood') {"));
 }
+ok('under snow in winter (no green moss in the snow), in the jungle too', src('chunks.js').includes("log: 'snowlog', stump: 'snowstump'") && src('vegetation.js').includes('snowlog: [[G.log, M.snowBark]]') && src('vegetation.js').includes("r < 0.866 ? 'log'") && src('chunks.js').includes("t === 'snowlog' || t === 'snowstump'"));
 console.log(fail ? `\n${fail} FAILED` : '\nall deadwood tests passed');
 process.exit(fail ? 1 : 0);
