@@ -43,6 +43,15 @@ const LEAF_HUE = new Set(['pine', 'broad', 'jungle', 'birch', 'willow', 'bush', 
 const STONE_VARY = new Set(['rock', 'redrock', 'snowrock', 'crag', 'stonehead', 'log', 'snowlog', 'driftwood', 'snag', 'bones', 'cactus']); // (no cost: a colour per instance; the deadwood and bones too)
 // each tree's trunk a bark of its own too: some older and darker, some greyer, some a warmer red-brown (the brown bark
 // already had an instance-colour program, for the fallen logs: no new program, nothing more drawn)
+// the forest floor's mushrooms and the water lilies each a shade of their own too (they wear the bones' painted material,
+// whose instance-colour program the bones already use: nothing new drawn or built)
+const SMALL_VARY = new Set(['mushrooms', 'agarics', 'lilies']);
+export function smallShade(rr, lily) {
+  const a = (rr * 6.83) % 1, b = (rr * 2.91) % 1, v = 0.88 + 0.24 * a;
+  if (!lily) return [v * (1 + (b - 0.5) * 0.08), v, v * (1 - (b - 0.5) * 0.1)]; // (a cap a little lighter or darker, warmer or cooler)
+  const h = b - 0.5; // pads: some a yellower, some a deeper blue-green, as in a real pond
+  return [v * (1 + 0.22 * h), v * (1 + 0.04 * h), v * (1 - 0.3 * h)];
+}
 const BARK_VARY = new Set([TREE_MAT.bark, TYPES.snowlog[0][1]]);
 // a palm's fronds (above): a deeper or fresher green, and one palm in six yellowing in the sun, as coconut palms do (no
 // paler on the whole: the beaches' palms are as bright as before)
@@ -350,6 +359,7 @@ export class ChunkManager {
             }
             im.setColorAt(q, col);
           }
+          else if (SMALL_VARY.has(t)) { const k = smallShade(rr, t === 'lilies'); col.setRGB(k[0], k[1], k[2]); im.setColorAt(q, col); }
           else if (BARK_VARY.has(mat) && !STONE_VARY.has(t)) { const k = barkShade(rr, mat !== TREE_MAT.bark); col.setRGB(k[0], k[1], k[2]); im.setColorAt(q, col); }
           else if (STONE_VARY.has(t)) { // each stone a shade of its own: lighter or darker, a touch warmer or cooler
             const h2 = (rr * 7.31) % 1, v = 0.86 + 0.26 * ((rr * 3.17) % 1), w = (h2 - 0.5) * 0.1;
@@ -501,7 +511,7 @@ export class ChunkManager {
       dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
       for (const t in TYPES) {
         for (const [geo, mat, tint0] of TYPES[t]) {
-          const tint = tint0 || STONE_VARY.has(t) || (BARK_VARY.has(mat) && t !== 'pine' && t !== 'snowpine'); // (a stone's own shade is an instance colour too: its own program; the bark both ways: the trunks and logs with a colour, the models that wear the oaks' bark (glb.js) without, warmed here by the pine's)
+          const tint = tint0 || STONE_VARY.has(t) || SMALL_VARY.has(t) || (BARK_VARY.has(mat) && t !== 'pine' && t !== 'snowpine'); // (a stone's own shade is an instance colour too: its own program; the bark both ways: the trunks and logs with a colour, the models that wear the oaks' bark (glb.js) without, warmed here by the pine's)
           const id = mat.uuid + (tint ? '+c' : '');
           if (made.has(id)) continue; // the same material with or without instance colours: one program each
           made.add(id);
