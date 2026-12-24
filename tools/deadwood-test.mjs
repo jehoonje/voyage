@@ -13,7 +13,7 @@ ok(`a stump: ${sb[1].toFixed(2)} m high, ${tris(M.stump)} triangles`, sb[1] < 1 
 const c = M.log.attributes.color, n = M.log.attributes.normal; let moss = 0, top = 0;
 for (let i = 0; i < c.count; i++) if (n.getY(i) > 0.8) { top++; if (c.getY(i) > c.getX(i) * 1.15) moss++; }
 ok(`moss along its top (${moss} of ${top} upward points)`, moss > top * 0.4);
-ok('drawn with the bark, found in the broadleaf and fir woods', src('vegetation.js').includes('log: [[G.log, M.bark]]') && src('vegetation.js').includes("r < 0.534 ? 'log' : r < 0.536 ? 'stump'") && src('vegetation.js').includes("r < 0.433 ? 'log' : r < 0.435 ? 'stump'"));
+ok('drawn with the bark as one shape with its stump (one draw for both), found in the broadleaf and fir woods', src('vegetation.js').includes('log: [[G.windfall, M.bark]]') && tris(M.windfall) === tris(M.log) + tris(M.stump) && src('vegetation.js').includes("r < 0.535 ? 'log'") && src('vegetation.js').includes("r < 0.434 ? 'log'"));
 ok('something to step up onto along its length, not walk through', src('chunks.js').includes("for (const u of [-1.8, -0.6, 0.6, 1.8]) solids.push(") && src('chunks.js').includes("if (t === 'stump' || t === 'snowstump') { solids.push("));
 // driftwood along the beaches: bleached, no moss, no bark texture
 {
@@ -22,7 +22,7 @@ ok('something to step up onto along its length, not walk through', src('chunks.j
   ok(`driftwood: bleached silver-grey (${(pale / c.count * 100).toFixed(0)}%), ${tris(g)} triangles`, pale / c.count > 0.9 && tris(g) < 300);
   ok('along the top of the beach, painted (the bone material), stepped onto', src('vegetation.js').includes('driftwood: [[G.driftwood, M.bone]]') && src('vegetation.js').includes("r < 0.082 ? 'driftwood'") && src('chunks.js').includes("if (t === 'driftwood') {"));
 }
-ok('under snow in winter (no green moss in the snow), in the jungle too', src('chunks.js').includes("log: 'snowlog', stump: 'snowstump'") && src('vegetation.js').includes('snowlog: [[G.log, M.snowBark]]') && src('vegetation.js').includes("r < 0.866 ? 'log'") && src('chunks.js').includes("t === 'snowlog' || t === 'snowstump'"));
+ok('under snow in winter (no green moss in the snow), in the jungle too', src('chunks.js').includes("log: 'snowlog', stump: 'snowstump'") && src('vegetation.js').includes('snowlog: [[G.windfall, M.snowBark]]') && src('vegetation.js').includes("r < 0.866 ? 'log'") && src('chunks.js').includes("t === 'snowlog' || t === 'snowstump'"));
 {
   const [a, b] = box(M.snag);
   ok(`a snag (a tree dead on its feet): ${b[1].toFixed(1)} m tall, bare grey wood, ${tris(M.snag)} triangles`, b[1] > 6.5 && tris(M.snag) < 600 && src('vegetation.js').includes('snag: [[G.snag, M.bone]]'));

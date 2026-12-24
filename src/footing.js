@@ -5,7 +5,7 @@ import { sample } from './world.js';
    downhill side. These are set down to the lowest ground under them instead (the uphill side sinks in, as a boulder
    does into a hillside), and left out where the ground falls away more than they could cover. A log is checked at
    both its ends, along the way it lies (turned by rr as it is drawn). */
-export const FOOTED = { crag: [3.3, 0.8, 0.6, 1.8], hoodoo: [1.9, 0.6, 0.7, 1.5], seastack: [2.4, 0.8, 0.8, 9], stump: [0.6, 0.75, 0.6, 0.7], snowstump: [0.6, 0.75, 0.6, 0.7], snag: [0.5, 0.8, 0.5, 0.8], log: [2.6], snowlog: [2.6], driftwood: [2.2] };
+export const FOOTED = { crag: [3.3, 0.8, 0.6, 1.8], hoodoo: [1.9, 0.6, 0.7, 1.5], seastack: [2.4, 0.8, 0.8, 9], stump: [0.6, 0.75, 0.6, 0.7], snowstump: [0.6, 0.75, 0.6, 0.7], snag: [0.5, 0.8, 0.5, 0.8], log: [3.2], snowlog: [3.2], driftwood: [2.2] };
 export function footY(t, x, z, h, rr) {
   const F = FOOTED[t];
   if (F.length === 1) {

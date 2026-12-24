@@ -568,6 +568,9 @@ export function buildModels() {
     const st = barkGeometry([trunk(0.75, 0.44, 0.4, { roots: 5, flare: 1.55, gnarl: 0.06, seg: 10, hs: 3 })]);
     st.computeVertexNormals();
     M.stump = mossy(st, (x, y, z, nx, ny) => ny > 0.92 && y > 0.68);
+    // the fallen trunk with the stump it broke from beside its foot: one shape, so a wood's floor costs one draw for both
+    const base = M.stump.clone().translate(-3.25, -0.12, 0.35);
+    M.windfall = mergeGeometries([M.log.clone().toNonIndexed(), base.toNonIndexed()]);
   }
   // driftwood on the beaches: a trunk the sea has carried and stripped, bleached silver-grey, its wood grain drawn out
   // along its length in fine streaks, a wad of worn roots at one end
