@@ -783,7 +783,13 @@ export function buildModels() {
   }
 
   // desert: banded red boulder, a hoodoo (thin column under a cap stone), bones, and a buried stone head
-  M.redrock = paint(faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.08, seed: 11, broken: true }), (t, ny, x, y, z) => { const [r, g, b] = sandstone(x, y * 1.3, z, ny), k = 0.6; return [r * k + 0.7 * (1 - k), g * k + 0.4 * (1 - k), b * k + 0.27 * (1 - k)]; }); // (beds softer than they were: a boulder is one stone, not a stack of stripes)
+  M.redrock = paint(faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.08, seed: 11, broken: true }), (t, ny, x, y, z) => {
+    const [r, g, b] = sandstone(x, y * 1.3, z, ny), k = 0.6, R = r * k + 0.7 * (1 - k), G = g * k + 0.4 * (1 - k), B = b * k + 0.27 * (1 - k);
+    // as desert boulders weather: the faces turned up to sun and dew wear a dark brown patina (rock varnish), in patches;
+    // low down, where the blown sand scours it, the stone is paler and fresh (beds softer than they were: one stone, not stripes)
+    const pat = sstep(0.0, 0.6, ny) * (0.25 + 0.5 * vnoise(x * 2.3 + 9, z * 2.3 + y * 2)), scour = (1 - sstep(0.12, 0.35, t)) * 0.18;
+    return [R + (0.3 - R) * pat + (0.86 - R) * scour, G + (0.18 - G) * pat + (0.66 - G) * scour, B + (0.12 - B) * pat + (0.5 - B) * scour];
+  });
   seed(12);
   {
     // a rock stack: blocks of layered sandstone weathered apart along their beds, each a little off the one below, the

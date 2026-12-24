@@ -94,5 +94,10 @@ const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
   const sky = src('sky.js'), back = +sky.match(/const SUN_BACK = (\d+)/)[1], ext = 55;
   ok(`far arches throw no shadow they could never show (the shadow box reaches ${Math.round(Math.hypot(back + 40, ext))} m at most, they stand past 350 m)`, src('archView.js').includes('mesh.castShadow = k % 2 === 0;') && Math.hypot(back + 40, ext) < 350);
 }
+{ // desert boulders: a dark patina on the faces turned up, paler stone scoured by sand low down (colour only)
+  const { buildModels } = await import('../src/treeModels.js'); const g = buildModels().redrock, C = g.attributes.color, N = g.attributes.normal; const a = [0, 0], b = [0, 0];
+  for (let i = 0; i < C.count; i++) { const v = C.getX(i) + C.getY(i) + C.getZ(i); if (N.getY(i) > 0.6) { a[0] += v; a[1]++; } else if (N.getY(i) < -0.2) { b[0] += v; b[1]++; } }
+  ok(`desert boulders darker on top (${(a[0] / a[1]).toFixed(2)}) than below (${(b[0] / b[1]).toFixed(2)}), colour only`, a[0] / a[1] < b[0] / b[1] - 0.08);
+}
 console.log(fail ? `\n${fail} FAILED` : '\nall desert-shape tests passed');
 process.exit(fail ? 1 : 0);
