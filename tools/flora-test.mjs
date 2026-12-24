@@ -111,7 +111,7 @@ function glbNames(file) {
   const json = JSON.parse(b.slice(20, 20 + len).toString('utf8'));
   return new Set((json.meshes || []).map((m) => m.name).concat((json.nodes || []).map((n) => n.name)));
 }
-for (const [file, which] of [['wonder-flora.glb', undefined], ['swamp-flora.glb', 'swamp']]) {
+for (const [file, which] of [['wonder-flora.glb', undefined], ['swamp-flora.glb', 'swamp'], ['desert-flora.glb', 'desert']]) {
   const f = path.join(ROOT, 'public/assets/models', file);
   ok(`${file} is there, and small (< 1.6 MB)`, fs.existsSync(f) && fs.statSync(f).size < 1.6e6, fs.existsSync(f) ? `${(fs.statSync(f).size / 1024) | 0} KB` : 'missing');
   if (!fs.existsSync(f)) continue;

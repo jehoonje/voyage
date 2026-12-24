@@ -816,17 +816,17 @@ export const TOPS = {
   workjacket: { name: 'Work jacket', g: { tex: 'canvas', loose: 0.03, over: 0.012, sleeve: 0.02, cinch: true, hem: 0.41, cuffCinch: true, hood: 'none', collar: false, open: 0.022, inner: true, zip: false, shirtcollar: 'top' }, c: 0x8a74b8, accent: 0xe0703a, accentName: 'Inner layer' },
 };
 export const BOTTOMS = {
-  wide: { name: 'Wide trousers', g: { type: 'wide' }, c: 0xa69c86 },
+  wide: { name: 'Wide trousers', g: { type: 'wide', split: true }, c: 0xa69c86 },
   cargo: { name: 'Wide cargos', g: { type: 'wide', cargo: true, split: true }, c: 0x6b6a4f },
   camo: { name: 'Camo cargos', g: { type: 'wide', cargo: true, split: true }, tex: 'camo', c: 0xffffff },
   balloon: { name: 'Balloon cargos', g: { type: 'balloon', cargo: true, split: true }, c: 0x6e7260 },
-  shorts: { name: 'Shorts', g: { type: 'shorts' }, c: 0x4a4a52 },
+  shorts: { name: 'Shorts', g: { type: 'shorts', split: true }, c: 0x4a4a52 },
   cargoshorts: { name: 'Cargo shorts', g: { type: 'shorts', cargo: true, split: true }, c: 0x9a7440 },
   skirt: { name: 'Skirt + inner shorts', g: { type: 'skirt' }, tex: 'floral', c: 0xffffff },
   // from the lookbook (a skirt's s: hem height, r: its radius there, folds, seam, fray)
-  jeans: { name: 'Baggy jeans', g: { type: 'wide', baggy: 1.1, cuff: true }, tex: 'denim', c: 0x3a5480 },
-  chinos: { name: 'Pleated chinos', g: { type: 'wide', baggy: 1.15, crease: true, pleats: true }, c: 0x5f7a46 },
-  cordpants: { name: 'Corduroy trousers', g: { type: 'wide', baggy: 1.1 }, tex: 'cord', c: 0x9a6a3a },
+  jeans: { name: 'Baggy jeans', g: { type: 'wide', baggy: 1.1, cuff: true, split: true }, tex: 'denim', c: 0x3a5480 },
+  chinos: { name: 'Pleated chinos', g: { type: 'wide', baggy: 1.15, crease: true, pleats: true, split: true }, c: 0x5f7a46 },
+  cordpants: { name: 'Corduroy trousers', g: { type: 'wide', baggy: 1.1, split: true }, tex: 'cord', c: 0x9a6a3a },
   miniskirt: { name: 'Denim mini skirt', g: { type: 'skirt', s: { hem: 0.335, r: 0.152, folds: 0.002, fray: true } }, tex: 'denim', texScale: 20, c: 0x8ab0cc },
   quiltskirt: { name: 'Quilted midi skirt', g: { type: 'skirt', s: { hem: 0.17, r: 0.205, folds: 0.006, nf: 7 } }, tex: 'quilt', texScale: 12, c: 0x8a8a3c },
   cordskirt: { name: 'Corduroy midi skirt', g: { type: 'skirt', s: { hem: 0.15, r: 0.165, folds: 0.002, seam: true } }, tex: 'cord', texScale: 20, c: 0x4a7a90 },

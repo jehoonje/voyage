@@ -10,7 +10,8 @@ import * as THREE from 'three';
 import { t as tt } from './i18n.js';
 import { hash2 } from './noise.js';
 import { models } from './glb.js';
-import { sample, biome, winterAt } from './world.js';
+import { sample, biome, winterAt, oasesAround } from './world.js';
+import { archClear } from './arches.js';
 import { sfx } from './sfx.js';
 
 /** the props you pick by hand (they get a pluck sound) */
@@ -252,20 +253,18 @@ export const KINDS = {
     },
   },
 
+  // the spring you drink from: now the shore of one of the desert's oases (oasis.js), the water itself the oasis's own
+  // (oasisView.js); here only a few flat stones and reeds where one kneels at the edge. Placed by the oasis, not
+  // rolled with the other props (site: true)
   oasis: {
-    biomes: ['desert'], label: 'Drink', dur: 2.0, respawn: 300e3, weight: 0.8, flat: true,
+    biomes: ['desert'], label: 'Drink', dur: 2.0, respawn: 300e3, weight: 0, site: true,
     build: () => {
-      const solid = [], water = [];
-      for (let i = 0; i < 10; i++) {
-        const a = (i / 10) * 6.283;
-        solid.push(rock(0.24 + (i % 3) * 0.05, i % 2 ? 0x8a8378 : 0x968e82, [Math.cos(a) * 1.22, 0.12, Math.sin(a) * 1.22], [i, i * 2, 0], [1, 0.7, 1]));
+      const solid = [];
+      for (let i = 0; i < 4; i++) solid.push(rock(0.22 + (i % 2) * 0.08, i % 2 ? 0x8a8378 : 0x968e82, [-0.5 + i * 0.36, 0.06, -0.35 + (i % 2) * 0.2], [i, i * 2, 0], [1.3, 0.45, 1]));
+      for (const [x, z, h] of [[-0.9, -0.2, 0.9], [-1.05, 0.1, 0.75], [0.95, -0.15, 0.8], [1.1, 0.15, 0.65]]) {
+        solid.push(piece(new THREE.CylinderGeometry(0.015, 0.025, h, 4), 0x5a7a34, [x, h / 2, z], [0, 0, x * 0.1]));
       }
-      water.push(piece(new THREE.CircleGeometry(1.14, 14).rotateX(-Math.PI / 2), 0x2f7fa8, [0, 0.24, 0]));
-      solid.push(piece(new THREE.CylinderGeometry(0.035, 0.045, 0.8, 4), 0x4c7038, [-1.5, 0.4, 0.4], [0, 0, 0.1]));
-      solid.push(piece(new THREE.ConeGeometry(0.1, 0.3, 5), 0x5c8438, [-1.5, 0.9, 0.4], [0, 0.4, 0]));
-      solid.push(piece(new THREE.CylinderGeometry(0.03, 0.04, 0.65, 4), 0x4c7038, [1.45, 0.33, -0.5], [0, 0, -0.14]));
-      solid.push(piece(new THREE.ConeGeometry(0.09, 0.26, 5), 0x5c8438, [1.47, 0.78, -0.5], [0, 1.2, 0]));
-      return { solid, water };
+      return { solid };
     },
     use({ progress, fx, p }) {
       progress.addBuff('speed', 0.15, 150);
@@ -362,6 +361,7 @@ export const KINDS = {
 /** which kinds can stand on each biome, with their share of the draws */
 const BY_BIOME = {};
 for (const [kind, K] of Object.entries(KINDS)) {
+  if (K.site) continue; // (placed by its site: the oasis)
   for (const b of K.biomes) (BY_BIOME[b] || (BY_BIOME[b] = [])).push([kind, K.weight || 1]);
 }
 
@@ -439,13 +439,23 @@ export function createBiomeProps({ scene, world, P, progress, fx, onPickup, onLe
       const x = (ci + 0.16 + hash2(ci + 31, cj + 17) * 0.68) * CELL;
       const z = (cj + 0.16 + hash2(ci + 91, cj + 71) * 0.68) * CELL;
       const s = sample(x, z), b = biome(s), mix = BY_BIOME[b];
-      if (mix && s.h > 0.7 && s.h < 96 && winterAt(x, z) < 0.3) { // the peaks' crystals and cairns stay up on the peaks, not on a snowy meadow
+      if (mix && s.h > 0.7 && s.h < 96 && winterAt(x, z) < 0.3 && !(s.oasis > 0.3) && !archClear(x, z, 3)) { // (nothing in or right by an oasis's water: its own drinking place is there) // the peaks' crystals and cairns stay up on the peaks, not on a snowy meadow
         // only what fits the ground here: a spring needs level ground, a cairn or a bush does not
         const flat = slope(x, z);
         const fits = mix.filter(([k]) => flat <= (KINDS[k].flat ? 0.3 : 0.85));
         let r = hash2(ci + 5, cj + 101) * fits.reduce((n, [, w]) => n + w, 0), kind = fits.length ? fits[fits.length - 1][0] : null;
         for (const [k, w] of fits) if ((r -= w) < 0) { kind = k; break; }
         if (kind && !world.nearestTree(x, z, 1.5)) out = { id, kind, x, z, y: s.h - SINK, rot: hash2(ci + 61, cj + 7) * 6.283 };
+      }
+    }
+    // an oasis whose middle is in this cell: its drinking place at the water's edge, on the side its hash picks
+    if (!out) {
+      const cx = (ci + 0.5) * CELL, cz = (cj + 0.5) * CELL;
+      for (const o of oasesAround(cx, cz)) {
+        if (Math.floor(o.x / CELL) !== ci || Math.floor(o.z / CELL) !== cj) continue;
+        const t = o.seed * 0.0628 + 1.3, dx = Math.cos(t), dz = Math.sin(t);
+        let d = 0; while (d < o.R * o.a * 2.5 && sample(o.x + dx * d, o.z + dz * d).h < o.L + 0.04) d += 0.5; // out to the dry edge
+        out = { id, kind: 'oasis', x: o.x + dx * (d + 0.4), z: o.z + dz * (d + 0.4), y: sample(o.x + dx * (d + 0.4), o.z + dz * (d + 0.4)).h - SINK, rot: Math.atan2(-dx, -dz) };
       }
     }
     if (slots.size > 4000) slots.clear();

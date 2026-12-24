@@ -71,7 +71,7 @@ const { DEW_HEAD } = await import('../src/dew.js');
 // willow's leaves (flutter, hang, rim), as instanced meshes
 const { vegPatch } = await import('../src/vegPatch.js');
 const veg = (opts, defs = '') => { const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader }; vegPatch(sh, opts); return [DEFS + defs + '#define USE_INSTANCING\nin mat4 instanceMatrix;\nin vec3 color;\n' + sh.vertexShader, DEFS + defs + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + sh.fragmentShader]; };
-const VEG = { 'veg-rock': veg({ stone: true }), 'veg-cactus': veg({ rim: true }), 'veg-willow': veg({ flutter: true, hang: true, rim: true }), 'veg-plain': veg({}), 'veg-bark': veg({ bark: 1 }, '#define USE_MAP\n#define USE_BUMPMAP\n#define MAP_UV uv\n#define BUMPMAP_UV uv\n') };
+const VEG = { 'veg-rock': veg({ stone: true }), 'veg-cactus': veg({ rim: true, ribs: 14 }), 'veg-willow': veg({ flutter: true, hang: true, rim: true }), 'veg-plain': veg({}), 'veg-bark': veg({ bark: 1 }, '#define USE_MAP\n#define USE_BUMPMAP\n#define MAP_UV uv\n#define BUMPMAP_UV uv\n') };
 // dressed and mined stone (stoneDetail.js stonePatch): the ruins' blocks, the mines' rock
 const { stonePatch } = await import('../src/stoneDetail.js');
 const stoneMat = (defs) => { const m = stonePatch(new THREE.MeshLambertMaterial(), { lichen: 1, streak: .5 }); const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader }; m.onBeforeCompile(sh); return [DEFS + defs + 'in vec3 color;\n' + sh.vertexShader, DEFS + defs + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + sh.fragmentShader]; };
@@ -89,8 +89,14 @@ const WATER = { water: [DEFS + WATER_SHADERS.vert(), DEFS + WATER_SHADERS.frag()
 const { seaFragment, seaVertex } = await import('../src/ocean.js');
 if (!seaFragment(WATER_SHADERS.frag())) { bad++; console.log('FAIL ocean: the water shader is not the one ocean.js knows'); }
 else { WATER.ocean = [DEFS + seaVertex(), DEFS + seaFragment(WATER_SHADERS.frag())]; WATER['ocean-fullsky'] = [DEFS + '#define FULL_SKY\n' + seaVertex(), DEFS + '#define FULL_SKY\n' + seaFragment(WATER_SHADERS.frag())]; }
+// the land beyond (farland.js): a ShaderMaterial, so three's own prefix is put in front as it does
+const { FAR_SHADERS } = await import('../src/farland.js');
+const SMV = 'uniform mat4 modelMatrix, modelViewMatrix, projectionMatrix, viewMatrix; uniform mat3 normalMatrix; uniform vec3 cameraPosition;\n';
+const FAR = { farland: [DEFS + '#include <common>\n#include <fog_pars_vertex>\n' + FAR_SHADERS.vert().replace('uniform mat4 modelMatrix', '//'), DEFS + '#include <common>\n' + FAR_SHADERS.frag()] };
+const { OASIS_SHADERS } = await import('../src/oasisView.js');
+FAR.oasis = [DEFS + '#include <common>\n' + OASIS_SHADERS.vert(), DEFS + '#include <common>\n' + OASIS_SHADERS.frag()];
 const TERRAIN = { terrain: [DEFS + 'in vec3 color;\n' + tsh.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tsh.fragmentShader] };
-for (const [name, [v, f]] of Object.entries({ ...WATER, ...TERRAIN, ...STONES, ...DRESSED, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...PRECIP_SHADERS, ...OTHER, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
+for (const [name, [v, f]] of Object.entries({ ...WATER, ...FAR, ...TERRAIN, ...STONES, ...DRESSED, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...PRECIP_SHADERS, ...OTHER, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
   for (const [kind, src, pre] of [['vert', v, VP], ['frag', f, FP]]) {
     const file = `${DIR}/${name}.${kind}`;
     writeFileSync(file, pre + inc(src));

@@ -28,6 +28,9 @@ const SALT_SHOW = 20000; // m: the map marks the salt flats and the great falls 
 import { BLOSSOM } from './blossom.js';
 import { createBlossomView } from './blossomView.js';
 import { createWonderFlora } from './wonderFlora.js';
+import { createOases } from './oasisView.js';
+import { createArches } from './archView.js';
+import { archRoofsAt } from './arches.js';
 import { createLenses } from './lensView.js';
 import { createMeteors } from './meteorsView.js';
 import { createDustDevils } from './dustDevilsView.js';
@@ -318,6 +321,8 @@ const echo = { t: 0, x: Infinity, z: Infinity }; // where the echoes were last w
 const lightning = createLightning(scene, sfx); // the bolts in a storm, and their thunder (lightning.js, thunder.js)
 const blossomView = createBlossomView(scene, weather); // the blossom hills: falling petals, their fair sky (blossom.js)
 const flora = createWonderFlora(scene, world, camera); // their plants: the falls' riverside wood, the salt flat's scrub, the swamps'
+const oases = createOases(scene); // the desert's oases: their water (oasisView.js; the pools themselves: oasis.js)
+const arches = createArches(scene); // the desert's rock arches (archView.js; where they stand: arches.js)
 const farland = createFarland(scene, env, world); // the land beyond, out to the horizon (farland.js)
 const swampWater = createSwampWater(scene); // the swamps' murky pools (swamp.js), far out
 let mire = 1; // how much a swamp slows you on foot (1: not at all), eased in and out
@@ -727,7 +732,7 @@ async function syncMyHomes() {
 physics.setStatics(() => [...mines.colliders(), ...ruins.colliders(), ...lookouts.colliders(), ...automaton.colliders(), ...camp.colliders(), ...homes.colliders(), ...museum.colliders(), ...(seasons.party ? seasons.party.colliders(P.x, P.z) : []), ...(P.swim || P.y < 0.5 ? seaFlora.colliders(P.x, P.z) : [])]); // walls, columns, automaton, tent and telescope, homes
 physics.setIndoors(() => homes.indoorSolids()); // (in the house's room nothing of the world outside is in the way)
 physics.setCeilings((x, z) => Math.min(homes.ceilingAt(x, z), mines.ceilingAt(x, z), museum.ceilingAt(x, z))); // (roofs: a jump bumps its head under the eaves, not through)
-physics.setRoofs((x, z) => { const m = museum.roofsAt(x, z); return m.length ? homes.roofsAt(x, z).concat(m) : homes.roofsAt(x, z); }); // (the museum's roof too) // (and from the side they are walls, from above a place to stand)
+physics.setRoofs((x, z) => { const m = museum.roofsAt(x, z), a = archRoofsAt(x, z), h = homes.roofsAt(x, z); return m.length || a.length ? h.concat(m, a) : h; }); // (and the desert's rock arches: under the window you walk through, from the side the rock is a wall, its top somewhere to stand) // (the museum's roof too) // (and from the side they are walls, from above a place to stand)
 // the first visit: a short walk through the basics before any sign-in, then a reel of what else is out there
 const tour = createTour({
   scene, camera, P, cam, world, progress, actions, fires, fishing, inventory, map, campCost: CAMP_COST,
@@ -2940,6 +2945,8 @@ function stepInner(now) {
   blossomView.update(dt, P.x, P.z, now * 0.001); // (the blossom hills keep a fair sky)
   wonders.update(dt, now, P.x, P.z, worldTime(), weather.last, env.light); // (its weather first: the salt flat keeps its own)
   flora.update(dt, P.x, P.z, now * 0.001);
+  oases.update(dt, P.x, P.z);
+  arches.update(dt, P.x, P.z);
   swampWater.update(dt, P.x, P.z, now * 0.001);
   { const far = 3600; if (Math.abs(camera.far - far) > 4) { camera.far = far; camera.updateProjectionMatrix(); } } // (a great view: seen far off)
   if (!wonders.vista && cam.dist > DIST_MAX) cam.dist = Math.max(DIST_MAX, cam.dist - dt * 12); // (leaving it: back in)

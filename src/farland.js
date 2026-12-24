@@ -69,11 +69,17 @@ void main(){
   float a = tn(vW.xz * .13), b = tn(vW.xz * .13 + uLDir.xz * .35), m = tn(vW.xz * .021);
   vec3 g = vL.rgb * mix(.88 + .24 * m, (.78 + .3 * m) * (1. + (a - b) * 1.5 * fine), wood);
   g *= 1. - (1. - tn(vW.xz * .05 + 7.)) * .14 * (1. - wood);
+  // snow (the land's own colour says so: world.js peakSnow): it stays white from afar, only a little mottled, as the
+  // snow on the peaks does close by, and the bare rock shows through it only on the sheerest faces, so a snowy range
+  // reads as snowy and not as a bare one
+  float snowK = smoothstep(.8, .86, min(vL.r, min(vL.g, vL.b))) * (1. - sea) * (1. - wood);
+  g = mix(g, vL.rgb * (.95 + .07 * m), snowK);
   // where it is steep, bare rock in its beds (the near ground does the same: terrainMaterial.js)
-  float rock = smoothstep(.92, .74, n.y) * (1. - sea) * (1. - smoothstep(.72, .86, min(g.r, min(g.g, g.b)))); // (not under snow)
+  float rock = smoothstep(.92, .74, n.y) * (1. - sea) * (1. - smoothstep(.72, .86, min(g.r, min(g.g, g.b)))) * (1. - snowK * smoothstep(.42, .55, n.y)); // (not under snow, but for the sheerest faces)
   g = mix(g, mix(vec3(.45, .43, .39), g, .35) * (.8 + .25 * m + .18 * sin(vW.y * .9 + a * 4.) * fine), rock);
   float nl = max(dot(n, uLDir), 0.);
   col = g * (uAmb * 1.25 + uSunC * nl * 1.35 * vSh);
+  col += g * uAmb * .55 * snowK; // (snow in shade is lit by the whole sky: blue-white, never grey)
   if (sea > .01) {
     // the open water: the sky low down thrown back, and the sun's road over it
     vec3 r = normalize(vec3(v.x, abs(v.y) + .03 + (tn(vW.xz * .06 + uTime * .1) - .5) * .05, v.z));
@@ -89,7 +95,11 @@ void main(){
   col += soundShell(vv * d, uPulseV, uPulseC) + soundShell(vv * d, uPulseV2, uPulseC2);
   // (its haze: the land's own near by, and with distance the sky's at the horizon)
   vec3 far = mix(fogColor, uHorizon * vec3(.9, .95, 1.), .85 * smoothstep(110., 900., d));
-  col = airOver(col, normalize(vv), d, vW.y, far, fogNear, fogFar);
+  vec3 hz = airOver(col, normalize(vv), d, vW.y, far, fogNear, fogFar);
+  // snow outshines the air in front of it: a snowfield reads white across many kilometres where rock and grass fade into
+  // the haze, so a snowy peak is known for one from afar. The snow is hazed as if it stood half as far
+  if (snowK > .01) hz = mix(hz, airOver(col, normalize(vv), d * .5, vW.y, far, fogNear, fogFar), snowK * .85);
+  col = hz;
   gl_FragColor = vec4(col, 1.);
 }`;
 
@@ -241,3 +251,4 @@ export function createFarland(scene, env, world) {
     },
   };
 }
+export const FAR_SHADERS = { vert: () => VERT, frag: () => FRAG }; // (for the GLSL check: tools/lens-glsl-check.mjs)

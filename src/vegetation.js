@@ -12,14 +12,14 @@ const G = buildModels();
  * Whole tree bends with the wind (more toward the top, trunk and crown together);
  * foliage also flutters, and lit edges get a soft rim of light.
  */
-export function vegShader(mat, { flutter = false, rim = false, hang = false, snow = 0, stone = false, bark = 0 } = {}) {
+export function vegShader(mat, { flutter = false, rim = false, hang = false, snow = 0, stone = false, bark = 0, ribs = 0 } = {}) {
   // snow: 1 = always snow-covered; 0 = only while fresh snow is falling (ATMOS.snow)
   const snowK = { value: snow };
-  mat.onBeforeCompile = (sh) => vegPatch(sh, { flutter, rim, hang, stone, bark }, snowK);
+  mat.onBeforeCompile = (sh) => vegPatch(sh, { flutter, rim, hang, stone, bark, ribs }, snowK);
   addFade(mat);
   // three.js keeps one shader program per material kind, told apart by this key: without it the cactus (rim) and
   // the rocks (stone) would share whichever compiled first
-  mat.customProgramCacheKey = () => `veg|${flutter ? 1 : 0}${rim ? 1 : 0}${hang ? 1 : 0}${stone ? 1 : 0}${bark ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `veg|${flutter ? 1 : 0}${rim ? 1 : 0}${hang ? 1 : 0}${stone ? 1 : 0}${bark ? 1 : 0}|${ribs}`;
   return mat;
 }
 
@@ -70,7 +70,7 @@ const M = {
   bigleaf: foliage(T.bigleaf),
   snowPine: foliage(T.pine, { snow: 1 }),
   snowBark: vegShader(Lm(0xffffff, { map: T.barkBrown, bumpMap: T.barkBrown, bumpScale: 3 }), { snow: 1, bark: 1 }),
-  cact: vegShader(Lm(0x4f8a4a), { rim: true }),
+  cact: vegShader(Lm(0x4f8a4a), { rim: true, ribs: 14 }), // (its pleats drawn in the light: vegPatch.js)
   rock: vegShader(Lm(0x948f88), { stone: true }),
   snowRock: vegShader(Lm(0xb4b2ba), { snow: 1, stone: true }),
   stone: vegShader(Lm(0xffffff), { stone: true }), // colours painted into the model
@@ -79,6 +79,7 @@ const M = {
 
 /** the oaks' own bark and leaves, for models made to stand among them (glb.js: materials named bark_vc / leaf_vc) */
 export const TREE_MAT = { bark: M.bark, leaf: M.broad };
+export const STONE_MAT = M.stone; // (painted stone: the desert's arches use it too, archView.js)
 
 /** per-instance colour variation; leaf colour itself comes from the textures */
 export const TINT = {

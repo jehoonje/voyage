@@ -1,0 +1,56 @@
+// The desert as in jehoon's picture: saguaros each their own size, great dunes here and there, rock arches.
+import { readFileSync } from 'fs';
+import { sample, biome } from '../src/world.js';
+import { archSite, archRoofsAt, archClear, ARCH, halfL, halfT } from '../src/arches.js';
+import { buildArch } from '../src/treeModels.js';
+let fail = 0;
+const ok = (msg, c) => { console.log((c ? 'ok   ' : 'FAIL ') + msg); if (!c) fail++; };
+const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
+
+// 1. saguaros: from young ones to old giants, the average about as before (the same weight on the phone)
+{
+  const m = src('chunks.js').match(/export const cactusSize = \(rr\) => \((.+?)\) \* CACTUS_UP;/);
+  const f = new Function('rr', `return (${m[1]}) * 1.3;`), hs = [];
+  for (let i = 0; i < 1000; i++) hs.push(3.45 * f((i + 0.5) / 1000));
+  const avg = hs.reduce((a, b) => a + b) / hs.length, before = 3.45 * 1.05 * 1.3;
+  ok(`saguaros from ${hs[0].toFixed(1)} m to ${hs[999].toFixed(1)} m tall`, hs[0] < 2.2 && hs[999] > 7.5);
+  ok(`more young ones than giants (median ${hs[500].toFixed(1)} m)`, hs[500] < (hs[0] + hs[999]) / 2);
+  ok(`the average about as before (${avg.toFixed(2)} m vs ${before.toFixed(2)} m)`, Math.abs(avg - before) / before < 0.12);
+  ok('the drawn size and the one you bump into agree', src('chunks.js').includes('cactusSize(rr) : 0.75 + rr * 0.6') && src('chunks.js').includes('r: TRUNK_R.cactus * cactusSize(rr)'));
+}
+// 2. great dunes here and there: tall sand hills in some of the desert, small ripples in the rest
+{
+  let tall = 0, des = 0;
+  for (let x = -6000; x <= 6000; x += 97) for (let z = -6000; z <= 6000; z += 89) {
+    const s = sample(x, z); if (biome(s) !== 'desert') continue; des++;
+    let hi = 0; for (let k = 0; k < 8; k++) hi = Math.max(hi, sample(x + k * 0.82 * 35, z + k * 0.57 * 35).dune); // (along one dune's length of wind)
+    if (hi > 8) tall++;
+  }
+  ok(`tall dunes rise over part of the desert, not all of it (${(tall / des * 100).toFixed(0)}% of ${des} spots)`, tall / des > 0.08 && tall / des < 0.6);
+  ok('dune seas with a gentle back and a steeper slip face, kept off the mesas', src('world.js').includes('great dunes here and there') && src('world.js').includes('(1 - sstep(2.6, 7, mesa))'));
+}
+// 3. rock arches
+{
+  const all = [];
+  for (let cj = -10; cj <= 10; cj++) for (let ci = -10; ci <= 10; ci++) { const a = archSite(ci, cj); if (a) all.push(a); }
+  ok(`arches stand in the deserts round the start (${all.length})`, all.length >= 10);
+  ok('each its own size and turn', new Set(all.map((a) => a.sx.toFixed(3) + a.ang.toFixed(3))).size === all.length && Math.max(...all.map((a) => a.sx)) / Math.min(...all.map((a) => a.sx)) > 1.3);
+  ok('on open desert ground, the same for everyone', all.every((a) => biome(sample(a.x, a.z)) === 'desert' && !sample(a.x, a.z).oasis) && JSON.stringify(archSite(2, 1)) === JSON.stringify(archSite(2, 1)));
+  let walk = 0;
+  for (const a of all) {
+    const ca = Math.cos(a.ang), sa = Math.sin(a.ang), at = (u, v) => archRoofsAt(a.x + ca * u * a.sx - sa * v * a.sz, a.z + sa * u * a.sx + ca * v * a.sz);
+    const win = at(ARCH.win, 0), leg = at(12, 0), beside = at(0, 8);
+    if (win.length === 1 && win[0].under - a.y > 7 && win[0].top - a.y > win[0].under - a.y + 4 && leg.length === 1 && leg[0].under < a.y && beside.length === 0) walk++;
+  }
+  ok(`under the window you walk through, the legs are walls, the top somewhere to stand (${walk} of ${all.length})`, walk === all.length);
+  ok('cacti, plants and props kept out of the rock', archClear(all[0].x, all[0].z) && !archClear(all[0].x + 200, all[0].z + 200) && src('chunks.js').includes("archClear(x, z)) continue;") && src('wonderFloraPlan.js').includes('archClear(x, z)') && src('biomeProps.js').includes('!archClear(x, z, 3)'));
+  const g = buildArch(ARCH, halfT, ARCH.win, halfL), P = g.attributes.position;
+  let y1 = -Infinity, x1 = 0, openMid = true;
+  for (let i = 0; i < P.count; i++) { y1 = Math.max(y1, P.getY(i)); x1 = Math.max(x1, Math.abs(P.getX(i))); }
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i); if (Math.abs(x - ARCH.win) < 2 && y > 0.5 && y < ARCH.Ho - 2) openMid = false; }
+  ok(`the sculpted arch: ${(2 * x1).toFixed(0)} m long, ${y1.toFixed(0)} m high, ${P.count / 3} triangles, a window through it`, x1 > 14 && y1 > 16 && P.count / 3 < 30000 && openMid);
+  ok('layered sandstone colours, sculpted off the main thread', src('treeModels.js').includes('sandstone(x * 0.5, y * 0.6, z * 0.5, ny)') && src('archView.js').includes("new Worker(new URL('./archWorker.js'"));
+  ok('drawn far (1.6 km), dithered out at the edge; in the game and in the walking', src('archView.js').includes('FAR = 1600') && src('main.js').includes('arches.update(dt, P.x, P.z);') && src('main.js').includes('archRoofsAt(x, z)'));
+}
+console.log(fail ? `\n${fail} FAILED` : '\nall desert-shape tests passed');
+process.exit(fail ? 1 : 0);
