@@ -130,7 +130,7 @@ const blocked = (lx, lz, y = s.floorY) => { const p = W(lx, lz); return sol.some
   const sql = src('supabase/migrations/20261220_museum.sql');
   ok('records: anyone reads, a signed-in player gives, guarded by the server (giver, time, bigger only, relics first only, rate)', /create policy "anyone sees the museum"/.test(sql) && /new\.given_by := auth\.uid\(\)/.test(sql) && /not bigger than the record/.test(sql) && /the museum has this one already/.test(sql) && />= 40 then/.test(sql));
   const most = (k) => { const m = sql.match(new RegExp(`when '${k}' then ([0-9.]+)`)); return m ? +m[1] : null; };
-  ok('the biggest each kind can be is the game\'s own', Object.keys(SPECIES).every((id) => most('fish:' + id) === SPECIES[id].cm[1]) && M.SEA_IDS.every((id) => most('sea:' + id) === SEA_SPECIES[id].len[1]) && R.RELIC_IDS.every((id) => most('relic:' + id) === 0));
+  ok('the biggest each kind can be is the game\'s own', Object.keys(SPECIES).every((id) => most('fish:' + id) === SPECIES[id].cm[1]) && M.SEA_IDS.every((id) => most('sea:' + id) === M.seaMost(id) && M.seaMost(id) <= SEA_SPECIES[id].len[1]) && R.RELIC_IDS.every((id) => most('relic:' + id) === 0));
   ok('a db that ran the first migration takes the new relics', /'relic:duck' then 0/.test(src('supabase/migrations/20261221_museum_relics.sql')) && !/astrolabe/.test(sql));
   ok('letters: names and words clean, a few an hour', /public\.text_is_clean\(note\)/.test(sql) && />= 6 then/.test(sql));
   const wdb = src('src/worlddb.js');

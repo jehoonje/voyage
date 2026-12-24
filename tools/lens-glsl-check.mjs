@@ -16,11 +16,14 @@ const { PRECIP_SHADERS } = await import('../src/weather.js');
 const OTHER = {}; // (the other side of a lens: other/)
 for (const [f, k] of [['sky', 'OTHER_SKY_SHADERS'], ['ground', 'OTHER_GROUND_SHADERS'], ['whirls', 'WHIRL_SHADERS'], ['silver', 'SILVER_SHADERS'], ['spray', 'SPRAY_SHADERS'], ['mushrooms', 'MUSHROOM_SHADERS'], ['driftView', 'DRIFT_SHADERS'], ['wildView', 'WILD_SHADERS']]) for (const [n, s] of Object.entries((await import(`../src/other/${f}.js`))[k])) OTHER['other-' + n] = s;
 const inc = (s) => s.replace(/#include <(\w+)>/g, (_, k) => inc(THREE.ShaderChunk[k]));
+// (this glslangValidator takes three's unused average() in <common> for a clash with a name of its own: left out here, nothing calls it)
+const incF = (s) => inc(s).replace(/^float average\( const in vec3 v \).*$/m, '');
 const VP = `#version 300 es
 precision highp float; precision highp int;
 #define attribute in
 #define varying out
 #define texture2D texture
+#define textureCube texture
 uniform mat4 modelMatrix, modelViewMatrix, projectionMatrix, viewMatrix; uniform mat3 normalMatrix; uniform vec3 cameraPosition; uniform bool isOrthographic;
 in vec3 position; in vec3 normal; in vec2 uv;
 `;
@@ -28,6 +31,7 @@ const FP = `#version 300 es
 precision highp float; precision highp int;
 #define varying in
 #define texture2D texture
+#define textureCube texture
 #define gl_FragColor pc_fragColor
 out highp vec4 pc_fragColor;
 uniform mat4 viewMatrix; uniform vec3 cameraPosition; uniform bool isOrthographic;
@@ -66,7 +70,9 @@ const vsrc = (await import('fs')).readFileSync(new URL('../src/vegetation.js', i
 const thru = vsrc.match(/const LEAF_LIGHT = [^\n]*\n  `([^`]*)`/);
 if (!thru) { bad++; console.log('FAIL foliage: the light through the leaves is not where it was in vegetation.js'); }
 const LEAF_LIGHT = THREE.ShaderChunk.lights_lambert_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', thru ? thru[1] : '');
-const folF = THREE.ShaderLib.lambert.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos; uniform float uRim;').replace('#include <opaque_fragment>', RIM).replace('#include <lights_lambert_pars_fragment>', LEAF_LIGHT);
+const edge = vsrc.match(/\{ vec3 fN = normalize\( cross[^}]*\}/); // (the edge-on fade, as vegetation.js has it)
+if (!edge) { bad++; console.log('FAIL foliage: the edge-on fade is not where it was in vegetation.js'); }
+const folF = THREE.ShaderLib.lambert.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + (edge ? edge[0] : '')).replace('#include <common>', '#include <common>\nvarying vec3 vWPos; uniform float uRim;').replace('#include <opaque_fragment>', RIM).replace('#include <lights_lambert_pars_fragment>', LEAF_LIGHT);
 const folV = THREE.ShaderLib.lambert.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;').replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.)).xyz;');
 const { DEW_HEAD } = await import('../src/dew.js');
 const { GUST_GLSL, BLADE_SHADERS } = await import('../src/meadowBlades.js');
@@ -99,13 +105,23 @@ const FAR = { farland: [DEFS + '#include <common>\n#include <fog_pars_vertex>\n'
 const { OASIS_SHADERS } = await import('../src/oasisView.js');
 FAR.oasis = [DEFS + '#include <common>\n' + OASIS_SHADERS.vert(), DEFS + '#include <common>\n' + OASIS_SHADERS.frag()];
 const TERRAIN = { terrain: [DEFS + 'in vec3 color;\n' + tsh.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tsh.fragmentShader] };
-for (const [name, [v, f]] of Object.entries({ ...WATER, ...FAR, ...TERRAIN, ...STONES, ...DRESSED, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...TORNADO_SHADERS, ...SANDWIND_SHADERS, ...PRECIP_SHADERS, ...OTHER, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
+// what swims in the sea (seaLife.js): each way of swimming, one by one and in schools, with the dolphins' wet back and pale belly
+const { swimMaterial } = await import('../src/seaLife.js'), SWIM = {};
+for (const [style, inst, look] of [['lateral', false, {}], ['lateral', true, { shine: true }], ['vertical', false, { lift: 1.35, twoTone: true, shine: true }], ['scull', false, {}], ['wing', false, {}], ['paddle', false, {}], ['jet', false, {}], ['eel', false, {}], ['walk', false, {}], ['upright', false, {}]]) {
+  const m = swimMaterial(new THREE.MeshLambertMaterial(), style, { uSwimT: { value: 0 }, uSwimA: { value: 0.05 } }, inst, look), L = look.shine ? THREE.ShaderLib.phong : THREE.ShaderLib.lambert, sh = { uniforms: {}, vertexShader: L.vertexShader, fragmentShader: L.fragmentShader }; m.onBeforeCompile(sh);
+  const D = DEFS + Object.entries(m.defines || {}).map(([k, x]) => `#define ${k} ${x}\n`).join('') + '#define USE_MAP\n#define MAP_UV uv\n' + (inst ? '#define USE_INSTANCING\nin mat4 instanceMatrix;\n' : '');
+  SWIM['swim-' + style + (inst ? '-school' : '')] = [D + 'in vec3 color;\n' + sh.vertexShader, D.replace('in mat4 instanceMatrix;\n', '') + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + sh.fragmentShader];
+}
+for (const [name, [v, f]] of Object.entries({ ...SWIM, ...WATER, ...FAR, ...TERRAIN, ...STONES, ...DRESSED, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...TORNADO_SHADERS, ...SANDWIND_SHADERS, ...PRECIP_SHADERS, ...OTHER, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
   for (const [kind, src, pre] of [['vert', v, VP], ['frag', f, FP]]) {
     const file = `${DIR}/${name}.${kind}`;
-    writeFileSync(file, pre + inc(src));
+    const body = kind === 'frag' ? incF(src) : inc(src);
+    // (three declares instanceMatrix itself for an instanced mesh: so here too, where a shader uses it without its own)
+    const need = kind === 'vert' && /instanceMatrix/.test(body) && !/mat4\s+instanceMatrix/.test(pre + body) ? 'in mat4 instanceMatrix;\n' : '';
+    writeFileSync(file, pre + need + body);
     try { execSync(`glslangValidator ${file}`, { stdio: 'pipe' }); console.log('ok  ', name, kind); }
     catch (e) { bad++; console.log('FAIL', name, kind, '\n' + e.stdout.toString().split('\n').slice(0, 12).join('\n')); }
   }
 }
-rmSync(DIR, { recursive: true, force: true });
+if (!process.env.KEEP) rmSync(DIR, { recursive: true, force: true });
 process.exit(bad ? 1 : 0);

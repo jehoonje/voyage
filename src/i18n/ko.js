@@ -1050,6 +1050,10 @@ export default {
   'Octopus': '문어', 'Squid': '오징어', 'Seahorse': '해마', 'Moray eel': '곰치', 'Lobster': '바닷가재', 'Hermit crab': '소라게',
   'Anglerfish': '아귀', 'Jellyfish': '해파리', 'Cuttlefish': '갑오징어', 'Pufferfish': '복어', 'Cowfish': '뿔복', 'Sea slug': '갯민숭달팽이',
   'Sea cucumber': '해삼', 'Nautilus': '앵무조개', 'Parrotfish': '비늘돔', 'Wrasse': '놀래기', 'Angelfish': '엔젤피시', 'Grouper': '능성어',
+  'Great white shark': '백상아리', 'Ocean sunfish': '개복치', 'Butterflyfish': '나비고기', 'Moorish idol': '깃대돔', 'Rock bream': '돌돔', 'Amberjack': '방어', 'Barracuda': '꼬치고기', 'Sardine': '정어리', 'Bluefin tuna': '참다랑어',
+  // riding a dolphin (dolphinRide.js)
+  'Ride the dolphin': '돌고래 타기', 'A dolphin offers its back': '돌고래가 등을 내밀어요', 'It carries you to a far shore · get off whenever you like': '타면 먼 육지로 데려다줘요 · 언제든 내릴 수 있어요',
+  'Off to a far shore · {km} km': '먼 육지로 출발 · {km}km', 'Get off whenever you like': '언제든 내릴 수 있어요', 'The dolphins set you down {km} km away': '돌고래가 {km}km 떨어진 육지에 내려줬어요', 'They wait at sea for the next time': '바다에 가면 또 만날 수 있어요',
   'Shark Deep': '상어 심해', 'Hammerhead Reach': '귀상어 해역', 'Grey Fin Waters': '회색 지느러미 바다', 'Bluewater Drop': '푸른 절벽 바다', 'Jaws Shoal': '이빨 여울', 'Riptide Deep': '이안류 심해',
   // beacons (beacons.js)
   'Beacon': '봉화대', 'Light the beacon': '봉화 올리기', 'You lit the beacon': '봉화를 올렸어요', 'Already burning': '이미 타오르고 있어요',

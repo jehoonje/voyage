@@ -17,7 +17,7 @@ for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) {
   const l = planDesertCell(ci0 + i, cj0 + j); perCell.push(l.length);
   for (const p of l) { n++; C[p.kind] = (C[p.kind] || 0) + 1; if (biome(sample(p.x, p.z)) !== 'desert') off++; }
 }
-ok(`a deep desert grows them (${n} plants in 576 m square: ${Object.entries(C).map(([k, v]) => k + ' ' + v).join(', ')})`, n > 150 && KINDS.filter((k) => C[k]).length >= 6);
+ok(`a deep desert grows a few of them, the pale ones (agave, brittlebush) no more (${n} plants in 576 m square: ${Object.entries(C).map(([k, v]) => k + ' ' + v).join(', ')})`, n > 30 && KINDS.filter((k) => C[k]).length >= 4 && !C.agave && !C.brittlebush);
 ok('only on desert ground', off === 0);
 perCell.sort((a, b) => a - b);
 ok(`in stands, with bare sand between (cells: emptiest ${perCell[0]}, middle ${perCell[40]}, fullest ${perCell[80]})`, perCell[80] >= perCell[40] * 2 && perCell[0] <= perCell[40] / 2);

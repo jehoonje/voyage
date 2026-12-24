@@ -4,13 +4,15 @@ import { hash2, vnoise } from './noise.js';
 import { sample, biome, groundColor, splat, weights, autumnAt, winterAt } from './world.js';
 import { standing } from './turf.js';
 import { archClear } from './arches.js';
+import { FOOTED, footY } from './footing.js';
 import { wonderClear, floraGround } from './wonders.js';
 import { beaconClear, CLEAR } from './beacons.js';
 import { museumClear } from './museum.js';
 import { treasureClear } from './treasureSpots.js';
 import { createTerrainMaterial } from './terrainMaterial.js';
 import { cliffPush, steepness, onCliff } from './cliffShape.js';
-import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation, HUNT_THIN, liteParts } from './vegetation.js';
+import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation, pickDesert, HUNT_THIN, liteParts, canopyAt } from './vegetation.js';
+import { cactusGrove, rockyPatch } from './desertFields.js';
 import { huntDepth } from './zones.js';
 import { useTreeMaterials } from './glb.js';
 import { compileFor } from './warm.js';
@@ -24,8 +26,8 @@ export { CHUNK, CHUNK_RADIUS };
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 // phones stream a smaller ring of chunks (dense foliage is expensive)
 // what grows in winter in place of each summer thing (chunks below)
-const WINTER_KIND = { pine: 'snowpine', broad: 'snowpine', birch: 'snowpine', willow: 'snowpine', jungle: 'snowpine', rock: 'snowrock' };
-const WINTER_SLEEP = new Set(['bush', 'fern', 'bigleaf', 'palm']);
+const WINTER_KIND = { pine: 'snowpine', broad: 'snowpine', birch: 'snowpine', willow: 'snowpine', jungle: 'snowpine', rock: 'snowrock', log: 'snowlog', stump: 'snowstump' }; // (deadwood under snow, not green with moss)
+const WINTER_SLEEP = new Set(['bush', 'fern', 'bigleaf', 'palm', 'mushrooms', 'agarics', 'lilies']);
 const SEG = 32, RADIUS = CHUNK_RADIUS, R1 = CHUNK_RADIUS + 1, STEP = CHUNK / SEG, VEG_GRID = 4;
 /** the tall wood throws shadows only from chunks this close to yours (in chunks, rows and columns); the sun's
  *  shadow box (sky.js, 40-55 m) barely reaches further, so only its outer strip loses them */
@@ -37,16 +39,38 @@ const NEAR = 1;
 const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const LOD_ON = typeof location === 'undefined' || !/[?&]lod=0\b/.test(location.search || '');
 const LOD_FAR = TOUCH ? 40 : 70;
+const STONE_VARY = new Set(['rock', 'redrock', 'snowrock', 'crag', 'stonehead', 'log', 'snowlog', 'driftwood', 'snag', 'bones', 'cactus']); // (no cost: a colour per instance; the deadwood and bones too)
+// on a phone, the woods' small things cost a draw each in every chunk (jehoon picked lighter on phones only, Dec 24):
+// the lying wood throws no shadow (a few centimetres of shade under a trunk), and mushrooms show only within some 12 m
+// of the chunk's edge; a computer keeps all of it
+const PHONE_NO_SHADOW = new Set(['log', 'snowlog', 'stump', 'snowstump', 'driftwood']), PHONE_CLOSE = new Set(['mushrooms', 'agarics']), CLOSE = 12;
 /** collider radius per type, before instance scale: the trunk as it stands at body height, flare included —
  *  the jungle giant's root flare and buttress fins reach about a metre out, so its circle covers them */
 const SHADOW_TALL = 24, SHADOW_SPREAD = 10; // m: the tallest thing a chunk grows above its ground, and how far a crown leans out
 const CACTUS_UP = 1.3; // (the saguaros a third bigger than the rest's measure: 3–6 m, as tall ones stand over a desert)
 // each saguaro its own size: many young ones knee- to head-high, fewer grown, a few old giants towering over the sand
 // (about 1.7 m to 8.4 m; the average about as before, so the desert's weight on the phone stays the same)
+/** a boulder here? the shallow water (a foot to a metre or so) along a shore that is not a sandy beach: rocky and
+ * wooded coasts and the banks of lakes and rivers keep the stones the land shed, half out of the water */
+function shoreRockHere(x, z, h, wi, wj) {
+  if (h > -0.2 || h < -1.6 || hash2(wi * 29 + 11, wj * 31 - 5) > 0.12) return false;
+  for (let k = 0; k < 6; k++) {
+    const a = k * 1.047, q = sample(x + Math.cos(a) * 14, z + Math.sin(a) * 14);
+    if (q.h > 0.6) return biome(q) !== 'beach';
+  }
+  return false;
+}
+/** water lilies here? still shallow water (a foot to a metre and a half) on lakes and slow rivers, not the sea's
+ * coasts (no deep water near), in patches */
+function lilyHere(x, z, h, wi, wj) {
+  if (h > -0.3 || h < -1.5 || hash2(wi * 37 - 1, wj * 41 + 9) > 0.18 || vnoise(x * 0.03 + 7, z * 0.03 - 4) < 0.1) return false;
+  for (let k = 0; k < 8; k++) { const a = k * 0.785; for (const d of [120, 280]) if (sample(x + Math.cos(a) * d, z + Math.sin(a) * d).h < -6) return false; } // (the open sea: its swell and surf are no place for them)
+  return true;
+}
 export const cactusSize = (rr) => (0.38 + 1.5 * rr ** 1.6) * CACTUS_UP;
 const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, cactus: 0.42, birch: 0.18, willow: 0.58 };
 /** solid props: [collider radius, scale range [min, span]] before instance scale */
-const PROPS = { seastack: [1.5, 0.8, 0.8], crag: [1.3, 0.5, 0.5], hoodoo: [1.2, 0.6, 0.7], stonehead: [2.4, 0.95, 0.25], redrock: [0, 0.6, 1.6], snowrock: [0, 0.6, 1.6], rock: [0, 0.6, 1.6] };
+const PROPS = { crag: [2.0, 0.8, 0.6], snag: [0.3, 0.8, 0.5], stonehead: [2.4, 0.95, 0.25], redrock: [0, 0.6, 1.6], snowrock: [0, 0.6, 1.6], rock: [0, 0.6, 1.6] };
 /** [centre height, radius] spheres approximating each tree type, before instance scale */
 const OCCLUDERS = {
   pine: [[1.6, 2.1], [3.8, 1.6], [5.9, 1.1], [7.9, 0.6]],
@@ -119,7 +143,7 @@ export class ChunkManager {
   *_make(cx, cz) {
     const n = SEG + 1, W = SEG + 3, hg = new Float32Array(W * W);
     const pos = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3);
-    const cl = new Float32Array(n * n * 3), sw = new Float32Array(n * n * 4), dz = new Float32Array(n * n);
+    const cl = new Float32Array(n * n * 3), sw = new Float32Array(n * n * 4), dz = new Float32Array(n * n), canopy = new Float32Array(n * n);
     const x0 = cx * CHUNK, z0 = cz * CHUNK;
     let hmin = 1e9, hmax = -1e9;
     const ss = [];
@@ -167,6 +191,7 @@ export class ChunkManager {
         splat(s, sw, k * 4);
         sw[k * 4] += standing(s, x, z, sw[k * 4]); // (over 1: the meadow's grass stands here: turf.js, terrainMaterial.js)
         { const d = weights(s)[0], bog = Math.max(s.swamp || 0, s.marsh || 0, s.pond || 0); dz[k] = d > 0.01 ? d : -bog; } // desert (0..1), or a swamp as below 0 (terrainMaterial.js: no surf foam there)
+        canopy[k] = s.h > 1 && !(s.bloom > 0.3) ? canopyAt(biome(s), s.h, vnoise(x * 0.0035 + 61, z * 0.0035 - 14)) : 0; // (how much crown is overhead: the far forest floor's shade, terrainMaterial.js)
         if (s.h < hmin) hmin = s.h;
         if (s.h > hmax) hmax = s.h;
       }
@@ -179,6 +204,7 @@ export class ChunkManager {
     geo.setAttribute('aW', new THREE.BufferAttribute(sw, 4));
     geo.setAttribute('aD', new THREE.BufferAttribute(dz, 1));
     geo.setAttribute('aC', new THREE.BufferAttribute(cav, 1));
+    geo.setAttribute('aS', new THREE.BufferAttribute(canopy, 1));
     geo.setIndex(new THREE.BufferAttribute(GROUND_INDEX, 1));
     geo.computeBoundingSphere();
 
@@ -217,7 +243,10 @@ export class ChunkManager {
         if (s.wet) continue; // (nothing grows in an oasis's water)
         if (b === 'desert' && archClear(x, z)) continue; // (nor inside a rock arch: arches.js)
         let t = b === 'desert' && hash2(wi * 13 + 5, wj * 29 + 1) < 0.00005 && s.h < 30 ? 'stonehead'
-          : s.oasis > 0.12 && b === 'desert' ? (r < 0.26 * s.oasis ? 'palm' : r < 0.26 * s.oasis + 0.1 ? 'bush' : null) // an oasis's bank: date palms round the water, some scrub (oasis.js)
+          : b === 'desert' && hash2(wi * 17 + 3, wj * 19 - 7) < 0.00003 && !s.oasis ? 'giantbones' // the bones of something enormous, half buried in the sand
+          : b === 'sea' ? (shoreRockHere(x, z, s.h, wi, wj) ? 'rock' : lilyHere(x, z, s.h, wi, wj) ? 'lilies' : null) // boulders in the shallows of rocky shores (no sea stacks: jehoon, Dec 24, "기둥은 지우자")
+          : s.oasis > 0.12 && b === 'desert' ? (r < 0.26 * s.oasis ? 'palm' : r < 0.26 * s.oasis + 0.1 ? 'bush' : s.oasis < 0.7 && r > 0.66 ? 'redrock' : null) // an oasis's bank: date palms round the water, some scrub, red stones along its rim (oasis.js)
+          : b === 'desert' ? pickDesert(r, cactusGrove(x, z), rockyPatch(x, z), vnoise(x * 0.0035 + 61, z * 0.0035 - 14), s.dune || 0) // saguaros in groves, scrub only by the rocks, the great dunes bare (desertFields.js)
           : pickVegetation(b, r, s.h, vnoise(x * 0.0035 + 61, z * 0.0035 - 14), b === 'mountain' && s.h > 48 ? weights(s)[0] : 0); // stand: which kind of wood grows here; dry: a desert's high ground
         if (!t) continue;
         // autumn ground grows its own trees (seasons.js): the summer ones (and the mossy rocks) give way
@@ -237,7 +266,9 @@ export class ChunkManager {
           else if (WINTER_SLEEP.has(t) && wa > hash2(wi * 3 + 8, wj * 13 - 2)) continue;
         }
         if (onCliff(x, z, s.h)) continue; // nothing on a cliff's face: it is pushed out and drawn in there (cliffShape.js), a rock or a cactus would hang off it or sink in
-        (lists[t] || (lists[t] = [])).push(x, s.h - 0.15, z, hash2(wi + 77, wj - 31), wi, wj);
+        let fy = t === 'lilies' ? 0.015 : s.h - 0.15; // (lilies float on the water's surface)
+        if (FOOTED[t]) { fy = footY(t, x, z, s.h, hash2(wi + 77, wj - 31)); if (fy === null) continue; } // (big stones and lying wood set down to the ground's low side, or left out where it falls away too steeply)
+        (lists[t] || (lists[t] = [])).push(x, fy, z, hash2(wi + 77, wj - 31), wi, wj);
       }
       if ((gj & 3) === 3) yield;
     }
@@ -277,7 +308,8 @@ export class ChunkManager {
         if (LOD_ON && TOUCH && LOW_GROWTH.has(t)) im.userData.low = true;
         im.frustumCulled = false; // culled per chunk instead
         // what it may throw shadows as (cull decides when, see _dress): the wood only close by, ground cover never
-        im.userData.shadow = LOW_GROWTH.has(t) ? 'never' : TALL.has(t) ? 'near' : 'always';
+        im.userData.shadow = LOW_GROWTH.has(t) || (TOUCH && PHONE_NO_SHADOW.has(t)) ? 'never' : TALL.has(t) ? 'near' : 'always';
+        if (LOD_ON && TOUCH && PHONE_CLOSE.has(t)) im.userData.close = true; // (on a phone: only from the chunks right round you)
         im.castShadow = im.userData.shadow !== 'never' && !im.userData.shadowBy;
         if (mat.userData.depth) im.customDepthMaterial = mat.userData.depth; // leaf-shaped shadows
         for (let q = 0; q < cnt; q++) {
@@ -294,6 +326,11 @@ export class ChunkManager {
             col.setRGB(b[0] * v, b[1] * (0.9 + rr * 0.2), b[2] * v);
             im.setColorAt(q, col);
           }
+          else if (STONE_VARY.has(t)) { // each stone a shade of its own: lighter or darker, a touch warmer or cooler
+            const h2 = (rr * 7.31) % 1, v = 0.86 + 0.26 * ((rr * 3.17) % 1), w = (h2 - 0.5) * 0.1;
+            col.setRGB(v * (1 + w), v, v * (1 - w * 1.2));
+            im.setColorAt(q, col);
+          }
         }
         group.add(im);
         meshes.push(im);
@@ -306,6 +343,15 @@ export class ChunkManager {
           if (felled.has(key)) { tree.hidden = true; poseTree(tree, 0, 0, 1, 0); }
           trees.set(key, tree);
           solids.push({ x: tree.x, z: tree.z, r: TRUNK_R[t] * tree.sc, top: Infinity, tree });
+        }
+      } else if (t === 'log' || t === 'stump' || t === 'driftwood' || t === 'snowlog' || t === 'snowstump') { // deadwood: something to step up onto, not walk through
+        for (let q = 0; q < cnt; q++) {
+          const rr = L[q * 6 + 3], x = L[q * 6], y = L[q * 6 + 1], z = L[q * 6 + 2], sc = 0.75 + rr * 0.6;
+          if (t === 'stump' || t === 'snowstump') { solids.push({ x, z, r: 0.5 * sc, top: y + 0.75 * sc }); continue; }
+          const a = rr * 6.283, dx = Math.cos(a), dz = -Math.sin(a); // (the log's length, turned as it was drawn)
+          if (t === 'driftwood') { for (const u of [-1.4, -0.2, 1]) solids.push({ x: x + dx * u * sc, z: z + dz * u * sc, r: 0.3 * sc, top: y + 0.5 * sc }); continue; }
+          for (const u of [-1.8, -0.6, 0.6, 1.8]) solids.push({ x: x + dx * u * sc, z: z + dz * u * sc, r: 0.42 * sc, top: y + 0.78 * sc });
+          solids.push({ x: x + (dx * -3.25 - dz * 0.35) * sc, z: z + (dz * -3.25 + dx * 0.35) * sc, r: 0.5 * sc, top: y + 0.63 * sc }); // (the stump it broke from)
         }
       } else if (t === 'cactus' || PROPS[t]) {
         for (let q = 0; q < cnt; q++) {
@@ -428,9 +474,10 @@ export class ChunkManager {
       dummy.position.set(camera.position.x, camera.position.y - 4000, camera.position.z); // under the ground, past every far plane
       dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
       for (const t in TYPES) {
-        for (const [geo, mat, tint] of TYPES[t]) {
+        for (const [geo, mat, tint0] of TYPES[t]) {
+          const tint = tint0 || STONE_VARY.has(t); // (a stone's own shade is an instance colour too: its own program)
           const id = mat.uuid + (tint ? '+c' : '');
-          if (made.has(id)) continue; // the same material, tinted or not, is the same program
+          if (made.has(id)) continue; // the same material with or without instance colours: one program each
           made.add(id);
           const wrap = new THREE.BufferGeometry(); // as a chunk dresses it: the shared buffers plus a fade
           wrap.setIndex(geo.index);
@@ -681,9 +728,11 @@ export class ChunkManager {
         c.far = far;
         for (const m of c.meshes) {
           if (m.userData.lod) m.geometry = m.userData.lod[far ? 1 : 0];
-          if (m.userData.low) m.visible = !far;
+          if (m.userData.low) m.visible = !far && (!m.userData.close || c.close);
         }
       }
+      const close = LOD_ON && TOUCH && Math.hypot(c.sphere.center.x - camera.position.x, c.sphere.center.y - camera.position.y, c.sphere.center.z - camera.position.z) - c.sphere.radius < CLOSE;
+      if (close !== c.close) { c.close = close; for (const m of c.meshes) if (m.userData.close) m.visible = !c.far && close; }
       const near = Math.abs(c.cx - ccx) <= NEAR && Math.abs(c.cz - ccz) <= NEAR;
       if (cast !== c.cast || near !== c.near) { c.cast = cast; c.near = near; this._dress(c); }
       // a chunk kept for its shadows only (beside or behind you, out of the view): its meshes stay out of the picture

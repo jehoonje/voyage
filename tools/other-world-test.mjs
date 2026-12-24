@@ -147,7 +147,7 @@ ok('every lens of home leads there and back', LENSES.length === 5 && /lensOf\(P\
 /* ---------- the way back is light, and a page lost on it is told of ---------- */
 ok('going back, this side is let go of behind the light, frames before home is drawn', /ready\(late\) \{ if \(on\) return lighten\(\);/.test(side) && /w\.ground\.dispose\(\); stage = 0;/.test(side) && /return letGo > 4;/.test(side) && /if \(homeward && letGo\) return;/.test(side));
 ok('from the first moment of the way back the save has you home', /if \(on\) \{ homeward = true; letGo = 0; d\.progress\.setOther\(null\); d\.save\(\); \}/.test(side) && /where: \(\) => \(homeward \? null :/.test(side) && cleanOther(null) === null);
-ok('the picture keeps its size while a lens has you', /if \(side\.held\) return; \/\/ \(between two worlds/.test(main));
+ok('the picture keeps its size while a lens has you', main.includes('RES.tick(now, document.hidden || side.held ||') && /Between two worlds both are in memory/.test(main));
 { const kept = new Map(); globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
   const { trace, lostCrossing } = await import('../src/other/trace.js'); trace('home · plunge'); const a = lostCrossing(), b = lostCrossing(); trace('home · warp'); trace(null); ok('where a crossing was lost is told once, and never after one that was finished', a === 'home · plunge' && b === '' && lostCrossing() === ''); delete globalThis.localStorage; }
 

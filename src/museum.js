@@ -21,6 +21,8 @@ import { meetingCamps } from './hubs.js';
 import { sitesWithin, forgetLandmarks } from './landmarks.js';
 import { SPECIES as FISH, fishMeshOf } from './fishing.js';
 import { SEA_SPECIES } from './seaLife.js';
+/** the longest of a kind the museum takes (m): its record book (museum_most, in the database) was drawn up when the hammerheads were smaller, and a longer one is entered as that */
+export const seaMost = (id) => Math.min(SEA_SPECIES[id].len[1], id === 'shark' ? 3.3 : Infinity);
 import { RELICS, RELIC_IDS, GIFTS, GIFT_IDS } from './relics.js';
 import { TREASURES, TREASURE_IDS } from './treasureList.js';
 import { createModels } from './glb.js';
@@ -483,7 +485,7 @@ export function createMuseum({ scene, P, models = null, treasureModels = null, s
     }
     for (const id of SEA_IDS) {
       const c = sea[id]; if (!c || !c.best) continue;
-      const r = records.get('sea:' + id), best = Math.min(c.best, SEA_SPECIES[id].len[1]);
+      const r = records.get('sea:' + id), best = Math.min(c.best, seaMost(id));
       out.push({ key: 'sea:' + id, kind: 'sea', title: tt(SEA_SPECIES[id].name), size: best, mine: tt('Your best: {m} m', { m: best.toFixed(2) }),
         there: r ? tt('Record: {m} m · {name}', { m: r.size.toFixed(2), name: r.name }) : tt('No record yet'), can: !r || best > r.size + 1e-6 });
     }

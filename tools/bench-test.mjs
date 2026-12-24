@@ -43,7 +43,7 @@ ok('it shows how many shaders there are around each step, and the drawing scale'
 ok('a frame rate held at 30 is named', /held at 30/.test(T));
 ok('every layer comes back after its turn', grass.layers.mask === 1 && pine.layers.mask === 1 && renderer.shadowMap.autoUpdate && !plain && !half && seenGrassOff && seenTreesOff);
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-ok('main.js: the plain picture without the passes, the resolution held while it measures', main.includes('if (benchPlain) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }') && main.includes('if (bench && bench.active) return;'));
+ok('main.js: the plain picture without the passes, the resolution held while it measures', main.includes('if (benchPlain) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }') && main.includes('RES.tick(now, document.hidden || side.held || twister.on || !!(bench && bench.active))'));
 // a sign-in comes back to the page without ?bench: the tab remembers it
 ok('the tab remembers ?bench (a sign-in comes back without it)', store['echo-bench'] === '1');
 location.search = '';
