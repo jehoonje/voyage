@@ -90,27 +90,39 @@ export const PIT_RAMPS = [
   [-394,941,-0.4593,-0.8883,54],
   [9992,-1567,0.2832,0.9591,62],
 ];
+/** the ramps sorted into 512 m squares, each holding every ramp that could matter anywhere in it (within 360 m, or
+ *  its own length and a little), so a point looks only at the few near it, not all of them, every time */
+const RAMP_CELL = 512, RAMP_GRID = new Map(), NO_RAMPS = [];
+for (const r of PIT_RAMPS) {
+  const reach = Math.max(360, r[4] + 8);
+  for (let i = Math.floor((r[0] - reach) / RAMP_CELL); i <= Math.floor((r[0] + reach) / RAMP_CELL); i++)
+    for (let j = Math.floor((r[1] - reach) / RAMP_CELL); j <= Math.floor((r[1] + reach) / RAMP_CELL); j++) {
+      const k = i * 100003 + j; if (!RAMP_GRID.has(k)) RAMP_GRID.set(k, []); RAMP_GRID.get(k).push(r);
+    }
+}
+const rampsNear = (x, z) => RAMP_GRID.get(Math.floor(x / RAMP_CELL) * 100003 + Math.floor(z / RAMP_CELL)) || NO_RAMPS;
 /** within 160 m of a pit mine's ramp (its pit and banks): the swamps leave it be */
 /** 1 within 120 m of a pit mine's ramp, fading to 0 by 160 m (cliffShape.js: its banks left as they are) */
 export function pitFade(x, z) {
   let f = 0;
-  for (const r of PIT_RAMPS) { const d = Math.max(Math.abs(x - r[0]), Math.abs(z - r[1])); if (d < 160) f = Math.max(f, 1 - sstep(120, 160, d)); }
+  for (const r of rampsNear(x, z)) { const d = Math.max(Math.abs(x - r[0]), Math.abs(z - r[1])); if (d < 160) f = Math.max(f, 1 - sstep(120, 160, d)); }
   return f;
 }
 /** 0 within 220 m of a pit mine's ramp, 1 past 360 m: the great dunes keep away (the ramps fit the land as it was) */
 function pitCalm(x, z) {
   let f = 1;
-  for (const r of PIT_RAMPS) { const d = Math.max(Math.abs(x - r[0]), Math.abs(z - r[1])); if (d < 360) f = Math.min(f, sstep(220, 360, d)); }
+  for (const r of rampsNear(x, z)) { const d = Math.max(Math.abs(x - r[0]), Math.abs(z - r[1])); if (d < 360) f = Math.min(f, sstep(220, 360, d)); }
   return f;
 }
 export function nearPit(x, z) {
-  for (const r of PIT_RAMPS) if (Math.abs(x - r[0]) < 160 && Math.abs(z - r[1]) < 160) return true;
+  for (const r of rampsNear(x, z)) if (Math.abs(x - r[0]) < 160 && Math.abs(z - r[1]) < 160) return true;
   return false;
 }
 const RAMP_G = 0.55, RAMP_H0 = -0.9, RAMP_W = 2.2, RAMP_B = 2.5;
 function pitRamps(x, z, h) {
-  for (let i = 0; i < PIT_RAMPS.length; i++) {
-    const r = PIT_RAMPS[i], L = r[4];
+  const R = rampsNear(x, z);
+  for (let i = 0; i < R.length; i++) {
+    const r = R[i], L = r[4];
     if (Math.abs(x - r[0]) > L + 8 || Math.abs(z - r[1]) > L + 8) continue;
     const ox = x - r[0], oz = z - r[1];
     const s = ox * r[2] + oz * r[3];
