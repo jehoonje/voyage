@@ -67,7 +67,7 @@ const c = Math.cos(s.face), sn = Math.sin(s.face), W = (lx, lz) => ({ x: s.x + c
   ok('in the hall counts as inside; the porch and the steps do not', M.inMuseum(W(0, 0).x, W(0, 0).z) && !M.inMuseum(W(0, 8).x, W(0, 8).z) && !M.inMuseum(W(0, 12).x, W(0, 12).z));
   const cl = (lx, lz) => { const p = W(lx, lz); return M.museumClear(p.x, p.z); };
   ok('no trees, rocks or grass on its ground or its steps', cl(0, 0) && cl(12, -9) && cl(-12, 9) && cl(0, 13) && cl(0, 16) && !cl(0, 30) && !cl(30, 0));
-  ok('chunks.js and grass.js keep its ground clear', /if \(museumClear\(x, z\)\) continue;/.test(src('src/chunks.js')) && /if \(museumClear\(x, z\)\) return 0;/.test(src('src/grass.js')));
+  ok('chunks.js and grass.js keep its ground clear', /if \(museumClear\(x, z\)\) continue;/.test(src('src/chunks.js')) && /if \(museumClear\(x, z\)\) return 0;/.test(src('src/turf.js')) && /const tr = trampled\(x, z\);\s+if \(!tr\) return 0;/.test(src('src/grass.js'))); // (the grass's rule for it: turf.js trampled)
 }
 
 // ---------- solid where it should be, open where you walk in

@@ -40,6 +40,15 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
   // turf under the grass cards: darker and earthier so gaps between tufts read as shade, not lawn
   vec3 grass = base*gPat*vec3(.72,.7,.66) + vec3(.03,.025,-.01)*smoothstep(.62,.9,nA)*fade;
 
+  // where grass stands (vW.x over 1: turf.js) the soil shows only between its blades: close by it is in
+  // their shade, dark and mossy, and out where the grass thins away, it has the colour the field itself has from afar
+  float lush = clamp(vW.x - 1., 0., 1.);
+  if (lush > 0.) {
+    float straw = smoothstep(.04, .12, base.r - base.g); // (autumn's ground is straw-coloured, and so is what stands on it)
+    vec3 under = base * mix(vec3(.47, .52, .24), vec3(.4, .36, .3), straw) * (.8 + .4 * nC), field = base * mix(vec3(.63, .68, .38), vec3(.74, .74, .72), straw) * gPat;
+    grass = mix(grass, mix(under, mix(field, grass, smoothstep(80., 150., vDist)), smoothstep(14., 38., vDist)), lush);
+  }
+
   // beach and riverbank sand (as it was): broad wind ripples, grain
   // desert sand: real sand is read by its grain and by light, not by stripes painted on it.
   //   · tiny wind ripples (~14 cm, a gentle windward side and a short steep lee) only as relief (tBump): seen close
@@ -89,7 +98,7 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
   float snowH = (nA - .5) * .35 + (nB - .5) * .05;
 
   // weights: vertex splat, steep slopes → rock, then height-blend for organic edges
-  vec4 w = vW;
+  vec4 w = min(vW, 1.);
   w.w = max(w.w, uSnowfall * .8 * (1. - w.y)); // fresh snow settles on everything but sand
   float steep = 1. - smoothstep(.6, .85, vNy);
   w.z = max(w.z, steep*(1. - w.w*.7));
@@ -130,7 +139,7 @@ float tBump = 0., tRockW = 0., tPud = 0., tWet = 0., tSurf = 0.; vec3 tRockN = v
   diffuseColor.rgb *= mix(1., .8 + .3 * smoothstep(.0, .4, rockH), b.z * bumpFade);
   diffuseColor.rgb *= 1. - .12 * b.x * smoothstep(.0, -.15, grassH) * bumpFade;
   // bare soil peeking through the turf
-  diffuseColor.rgb = mix(diffuseColor.rgb, base * vec3(.72, .6, .46), .3 * b.x * smoothstep(.55, .85, nC) * fade);
+  diffuseColor.rgb = mix(diffuseColor.rgb, base * vec3(.72, .6, .46), .3 * b.x * smoothstep(.55, .85, nC) * fade * (1. - lush));
   // wet, darker bank along the waterline; rain wets everything
   float wet = max((1. - smoothstep(.2, 1.6, vWP.y)) * step(-.6, vWP.y), uWet * .55 * (1. - b.w));
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.52, .5, .44), wet * .7);
