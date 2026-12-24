@@ -662,11 +662,12 @@ export function buildModels() {
   // a little, and a white flower or two open among them (lying on the water: chunks.js sets them at its surface)
   seed(61);
   {
-    const parts = [];
+    const parts = [], pads = [];
     for (let i = 0; i < 9; i++) {
       const a = i * 2.39 + rnd() * 0.5, d = i ? 0.35 + Math.sqrt(i) * 0.38 : 0, r = 0.22 + rnd() * 0.14, x = Math.cos(a) * d, z = Math.sin(a) * d;
       const notch = 0.5, rot = rnd() * 6.283;
       parts.push(new THREE.CircleGeometry(r, 12, notch / 2, Math.PI * 2 - notch).rotateX(-Math.PI / 2).rotateY(rot).translate(x, 0.004 * i, z));
+      pads.push([x, z, r]);
     }
     for (const [x, z] of [[0.3, 0.2], [-0.6, -0.5]]) {
       for (let k = 0; k < 8; k++) parts.push(new THREE.ConeGeometry(0.06, 0.2, 3, 1, true).translate(0, 0.1, 0).rotateZ(0.9 + (k % 2) * 0.35).rotateY(k * 0.785).translate(x, 0.02, z)); // petals
@@ -676,8 +677,13 @@ export function buildModels() {
     M.lilies = paint(g, (t, ny, x, y, z) => {
       const heart = Math.min(Math.hypot(x - 0.3, z - 0.2), Math.hypot(x + 0.6, z + 0.5)) < 0.055 && y > 0.04;
       if (heart) return [0.95, 0.8, 0.25];
-      if (y > 0.04) return [0.96, 0.95, 0.92]; // (white petals)
-      const v = 0.85 + vnoise(x * 6, z * 6) * 0.15; return [0.22 * v, 0.42 * v, 0.16 * v];
+      if (y > 0.04) { const blush = 1 - sstep(0.05, 0.12, y); return [0.97, 0.95 - 0.12 * blush, 0.93 - 0.08 * blush]; } // (white petals, blushed pink at their base)
+      // each pad its own: most a fresh or deep green, an older one yellowing, a young one still red-bronze; paler and
+      // glossy at the middle where the stem holds it, the rim darker and tinged wine-red as real ones curl a little
+      const i = Math.max(0, Math.min(pads.length - 1, Math.round(y / 0.004))), [px, pz, pr] = pads[i], d = Math.min(1, Math.hypot(x - px, z - pz) / pr);
+      const KIND = [[0.22, 0.42, 0.16], [0.16, 0.34, 0.13], [0.24, 0.44, 0.17], [0.38, 0.42, 0.17], [0.2, 0.38, 0.15], [0.36, 0.22, 0.14], [0.21, 0.4, 0.15], [0.18, 0.36, 0.14], [0.26, 0.43, 0.16]];
+      const [kr, kg, kb] = KIND[i % KIND.length], v = (0.85 + vnoise(x * 6, z * 6) * 0.15) * (1.12 - 0.22 * d), rim = sstep(0.75, 1, d) * 0.35;
+      return [(kr + (0.42 - kr) * rim) * v, (kg + (0.16 - kg) * rim) * v, (kb + (0.14 - kb) * rim) * v];
     });
   }
   M.rock = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.55, 1.08], moss: 0.85, seed: 6, broken: true });

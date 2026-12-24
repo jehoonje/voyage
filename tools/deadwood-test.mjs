@@ -39,5 +39,10 @@ ok('under snow in winter (no green moss in the snow), in the jungle too', src('c
   ok(`water lilies: green pads (${green}) with white flowers (${white}), flat on the water (${y1.toFixed(2)} m high), ${tris(g)} triangles`, green > white && white > 20 && y1 < 0.3 && tris(g) < 600);
   ok('on still shallow water of lakes and slow rivers, not the sea\'s coasts, floating at the surface', src('chunks.js').includes("lilyHere(x, z, s.h, wi, wj) ? 'lilies'") && src('chunks.js').includes("t === 'lilies' ? 0.015") && src('vegetation.js').includes('lilies: [[G.lilies, M.bone]]'));
 }
+{ // water lilies: each pad its own green (one yellowing, one still red-bronze), wine-red rims, petals blushed at the base
+  const C = buildModels().lilies.attributes.color; let red = 0;
+  for (let i = 0; i < C.count; i++) if (C.getX(i) > C.getY(i) * 1.2) red++;
+  ok(`lily pads in several greens with reddish rims and a red young pad (${red} of ${C.count} points reddish), colour only`, red > 20 && red < C.count * 0.4);
+}
 console.log(fail ? `\n${fail} FAILED` : '\nall deadwood tests passed');
 process.exit(fail ? 1 : 0);
