@@ -7,12 +7,13 @@
 // and up on it you stand on it. physics.js makes walls of whatever rises too steeply (plain).
 import { grovesNear, growingIn, bedsNear, crystalsOf } from './growth.js';
 import { islesNear, isleThings } from './drift.js';
+import { choirsNear, stonesOf } from './wild.js';
 import { heightAt, canyonIn, canyonPieces, massifsNear, piecesOf, bouldersIn, BOULDER_CELL, CAVE, CAVE_MID } from './land.js';
 import { caveSheets, NU, NV, STEP, U0, V0, CHEST } from './cave.js';
 
 const HEAD = 1.72, NONE = -1e4; // m: as physics.js has the head over the feet
 /** the sheets, by kind and shape: filled in as the rocks are made (rocks.js) */
-export const SHEETS = { spire: [], arch: [], stone: [], shroom: [], crystal: [], isle: [], whale: [] };
+export const SHEETS = { spire: [], arch: [], stone: [], shroom: [], crystal: [], isle: [], whale: [], pillar: [] };
 /** what one can stand on that moves (driftView.js: the whales): solids, put where they are each frame */
 export const MOVING = [];
 
@@ -85,6 +86,7 @@ function rocksBy(x, z) {
   for (let c = c0; c <= c1; c++) for (let b = b0; b <= b1; b++) for (const q of bouldersIn(b, c)) if (q.s > 0.75) add(stoneSolid(q), q.s * 0.8);
   for (const g of grovesNear(cx, cz, 90, grown)) for (const q of growingIn(g)) add(growthSolid(q), q.kind === 'shroom' ? q.w * 1.5 : q.s * 1.1);
   for (const q of islesNear(cx, cz, 40, grown)) { add(q.solid || (q.solid = solidOf('isle', q.v, q.x, q.y, q.z, q.r, q.r, q.r, q.yaw, 0, 0)), q.r * 1.3); for (const p of isleThings(q)) { growthSolid(p).floor = p.y - 0.5; add(p.solid, p.kind === 'shroom' ? p.w * 1.5 : p.s * 1.1); } }
+  for (const q of choirsNear(cx, cz, 30, grown)) for (const p of stonesOf(q)) add(p.solid || (p.solid = solidOf('pillar', p.v, p.x, p.y, p.z, p.w, p.h, p.w, p.yaw, 0, 0)), p.w * 1.4);
   for (const b of bedsNear(cx, cz, 50, grown)) for (const q of crystalsOf(b)) add(growthSolid(q), q.s * 1.1);
   if (Math.hypot(cx - CAVE_MID.x, cz - CAVE_MID.z) < 90) for (const s of hill()) { if (l === NOTHING) l = []; l.push(s); }
   if (cells.size > 500) cells.clear(); cells.set(k, l);

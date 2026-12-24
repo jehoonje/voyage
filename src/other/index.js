@@ -1,6 +1,6 @@
 // The other side (다른 세계), brought together: a scene of its own, apart from the one at home, made the first time a
 // lens begins to open and kept after that. land.js says where everything is; sky.js, ground.js, rocks.js, whirls.js and
-// silver.js draw it, growthView.js what grows there, driftView.js what is up in its air; gate.js is how one comes and goes. main.js steps this one or home, never both.
+// silver.js draw it, growthView.js what grows there, driftView.js what is up in its air, wildView.js what lives low on it; gate.js is how one comes and goes. main.js steps this one or home, never both.
 import * as THREE from 'three';
 import { AIR } from '../airlight.js';
 import { SHADOW_ONLY } from '../layers.js';
@@ -14,6 +14,7 @@ import { createSilver } from './silver.js';
 import { createCave } from './caveView.js';
 import { createGrowth } from './growthView.js';
 import { createDrift } from './driftView.js';
+import { createWild } from './wildView.js';
 import { land, keepIn, LIGHT, SILVER, LANDING } from './land.js';
 
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -33,7 +34,7 @@ export function createOtherWorld({ renderer, models = null }) {
 
   const sky = createOtherSky(renderer); scene.add(sky.dome);
   const blank = new THREE.WebGLCubeRenderTarget(4).texture; // (until there is a picture of home)
-  const ground = createGround(scene, sky), rocks = createRocks(scene, models), whirls = createWhirls(scene), silver = createSilver(scene, sky, blank), cave = createCave(scene, sky), growth = createGrowth(scene, sky), drift = createDrift(scene, sky);
+  const ground = createGround(scene, sky), rocks = createRocks(scene, models), whirls = createWhirls(scene), silver = createSilver(scene, sky, blank), cave = createCave(scene, sky), growth = createGrowth(scene, sky), drift = createDrift(scene, sky), wild = createWild(scene, sky);
   silver.setHome(blank, 0);
 
   const L = new THREE.Vector3(...LIGHT), v = new THREE.Vector3(), rx = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), L).normalize(), ry = new THREE.Vector3().crossVectors(L, rx), f = new THREE.Vector3();
@@ -50,12 +51,12 @@ export function createOtherWorld({ renderer, models = null }) {
   }
   const inv = new THREE.Matrix4();
   return {
-    scene, sky, blank, key, ground, rocks, whirls, silver, cave, growth, drift, light: { day: 0.75, night: 0.25, dusk: 0.4 }, sunColor: sun, view: VIEW,
+    scene, sky, blank, key, ground, rocks, whirls, silver, cave, growth, drift, wild, light: { day: 0.75, night: 0.25, dusk: 0.4 }, sunColor: sun, view: VIEW,
     /** for physics.js: the ground, and the rock on it (stand.js) */
     world: createStand(SMALL / SEG),
     /** make what is needed to stand at (x, z), ms milliseconds of it; true once it is all there */
     prepare(x, z, ms = 8, sky_ = 1) {
-      if (!rocks.make(ms) || !growth.make(ms) || !drift.make(ms)) return false; const a = sky.bake(sky_); rocks.update(x, z); growth.update(x, z); drift.place(x, z); const b = ground.update(x, z, ms); whirls.update(0, x, z, 900); return a && b;
+      if (!rocks.make(ms) || !growth.make(ms) || !drift.make(ms) || !wild.make(ms)) return false; const a = sky.bake(sky_); rocks.update(x, z); growth.update(x, z); drift.place(x, z); wild.place(x, z); const b = ground.update(x, z, ms); whirls.update(0, x, z, 900); return a && b;
     },
     get ready() { return sky.ready && ground.shown > 0; },
     /** once a frame, before it is drawn. fl: how bright the lens flashes; pulse: how it shivers; rush: 0..1, how fast one goes by
@@ -65,7 +66,7 @@ export function createOtherWorld({ renderer, models = null }) {
       if (!sky.ready) sky.bake(1);
       camera.updateMatrixWorld(); inv.copy(camera.matrixWorld).invert(); camera.matrixWorldInverse.copy(inv);
       scene.fog.color.setRGB(...SKY.haze); scene.fog.near = FOG.near; scene.fog.far = FOG.far; // (under its sea the water has its own: side.js)
-      sky.update(now, camera); { const c = camera.position; ground.update(x, z, 4 + 3 * rush, y - Math.max(0, land(x, z, HERE).h, land(c.x, c.z, HERE).h)); } rocks.update(x, z, fast); growth.update(x, z, renderer.domElement.height, fast, rush); drift.place(x, z);
+      sky.update(now, camera); { const c = camera.position; ground.update(x, z, 4 + 3 * rush, y - Math.max(0, land(x, z, HERE).h, land(c.x, c.z, HERE).h)); } rocks.update(x, z, fast); growth.update(x, z, renderer.domElement.height, fast, rush); drift.place(x, z); if (!fast) wild.place(x, z);
       if (!fast) whirls.update(dt, x, z, renderer.domElement.height * 0.9); silver.update(now, fl, pulse); cave.update(dt, x, z, renderer.domElement.height); air(camera);
       hemi.intensity = (0.92 + fl * 0.9) * Math.PI;
       // the shadow's box: about you, a little ahead, moved a whole texel at a time

@@ -1183,6 +1183,8 @@ export default {
   // what grows there (other/growth.js)
   'Light jellies': '빛 해파리', 'They throw you up': '밟으면 튀어 올라요', 'The ring of them climbs to a great cap': '둥글게 늘어선 해파리를 따라가면 큰 갓 위까지 올라요', 'Hanging isle': '떠 있는 섬', 'Sky whale': '하늘 고래', 'Back of the Sky Whale': '하늘 고래의 등',
   'The Rootless Isle': '뿌리 없는 섬', 'Island That Let Go': '땅을 놓아 버린 섬', 'Garden With No Ground': '땅 없는 정원',
+  'Standing stones': '울리는 돌기둥', 'Singing stones': '울리는 돌기둥', 'The stones answer': '돌기둥이 노래로 답해요', 'Touch them in the order they sang': '노래한 순서대로 다가가 보세요', 'Not that one': '그 돌이 아니에요', 'Call out again to hear the tune': '메아리를 다시 부르면 노래를 또 들려줘요', 'The ring opens': '둥근 자리가 열렸어요', 'Step into the light: it carries you up': '빛 안에 서면 위로 올려 줘요', 'The song of five stones': '다섯 돌의 노래',
+  'Sleeping flowers': '잠든 꽃밭', 'Field That Wakes at a Step': '발끝에 깨어나는 꽃밭', 'The Sleeping Meadow': '잠든 꽃들의 들', 'Meadow of Slow Breath': '느리게 숨 쉬는 꽃밭', 'The Standing Choir': '서서 노래하는 돌들', 'Ring of Five Voices': '다섯 목소리의 자리',
   'Mushroom grove': '거대 버섯 숲', 'Crystal field': '수정 군락', 'The Lantern Wood': '등불 버섯 숲', 'Under the Great Caps': '큰 갓 아래', 'Grove of the Slow Glow': '느린 빛의 버섯 숲',
   'Garden of Standing Glass': '선 채로 굳은 유리 정원', 'The Singing Shards': '노래하는 수정밭', 'Field of Violet Points': '보랏빛 수정 들판',
 };
