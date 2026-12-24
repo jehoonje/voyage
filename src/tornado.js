@@ -1,8 +1,9 @@
-// The great tornado (토네이도): once in a while, over a big desert by day, the cloud comes down.
+// The great sandstorm (거대한 모래바람; a tornado of sand): once in a while, over a big desert by day, the sand gets up.
 //
-// A storm cloud turns slowly three quarters of a kilometre up; out of its belly a funnel lets itself down, touches the
-// sand, and the sand goes up. It stands there for three minutes or so, wandering at a run's pace, a column of dust
-// eight hundred metres tall with a churning skirt of sand at its foot, and then thins to a rope and is gone.
+// It winds itself up off the ground into a stout column two hundred metres thick and eight hundred tall, great folds of
+// sand rolling up round it, opens out at the top into a crown of smoke the wind draws away, and rolls a low bank of
+// dust out over the desert from its foot. It stands there for three minutes or so, wandering at a run's pace, and then
+// thins and is gone.
 //
 // Whoever it catches it takes: round and round it and up, into the cloud, out over the top, and five kilometres and
 // more across the country, to be dropped on the ground somewhere nobody chose (createRide here is the way of it;
@@ -23,17 +24,17 @@ export const DAY_SECS = 960; // real seconds per shared day (sky.js DAY_LENGTH)
 export const GRID = 3000; // m: the world in squares this big, at most one tornado in each at a time
 export const SLOT = DAY_SECS / 4; // s: morning (from sunrise) and afternoon each have their chance; none by night
 export const CHANCE = 0.65; // of one, in a square with desert enough, each morning and each afternoon
-export const GROW = 24, ROPE = 26; // s: letting itself down; thinning away
+export const GROW = 24, ROPE = 26; // s: winding itself up; thinning away
 export const SEE = 3300; // m: from how far it is seen (the camera sees 3.6 km)
 
 /* ---------- its shape: the view's shader has the same numbers (SHAPE_GLSL) ---------- */
-export const H = 820; // m: from the sand to the cloud's belly
-export const FOOT = 34; // m: the funnel's radius where it stands
-export const DECK_R = 560; // m: how far the turning cloud reaches
-export const SPIN = 58; // m/s: the wind at the funnel's skin
-export const SKIRT_R = 165, SKIRT_H = 125; // m: the churned-up sand round its foot
-/** the funnel's radius at a share h of its height */
-export const radiusAt = (h) => FOOT * (1 + 0.95 * h + 3.6 * h * h * h * h);
+export const H = 820; // m: from the sand to the middle of its crown
+export const FOOT = 100; // m: the column's radius where it stands
+export const DECK_R = 430; // m: how far its crown of smoking sand reaches
+export const SPIN = 58; // m/s: the wind at the column's skin
+export const SKIRT_R = 330, SKIRT_H = 105; // m: the low bank of sand rolling out round its foot
+/** the column's radius at a share h of its height: stout, hardly wider till it opens into the crown */
+export const radiusAt = (h) => FOOT * (1 + 0.2 * h + 1.5 * h * h * h * h * h * h);
 /** how far its spine stands from over its foot at a share h of its height: leaning with the wind, snaking slowly.
  *  lean: { x, z } (a unit vector), t: its own clock (s) */
 export function spineAt(h, t, lean, ph, out = { x: 0, z: 0 }) {
@@ -42,7 +43,7 @@ export function spineAt(h, t, lean, ph, out = { x: 0, z: 0 }) {
   return out;
 }
 export const SHAPE_GLSL = /* glsl */ `
-float radiusAt(float h){ return ${FOOT.toFixed(1)} * (1. + .95 * h + 3.6 * h * h * h * h); }
+float radiusAt(float h){ float q = h * h * h; return ${FOOT.toFixed(1)} * (1. + .2 * h + 1.5 * q * q); }
 vec2 spineAt(float h){
   float along = 105. * h * sqrt(h) + cos(h * 3.7 - uClock * .09 + uPh) * 17. * h, across = sin(h * 5.2 + uClock * .13 + uPh) * 26. * h;
   return vec2(uLean.x * along - uLean.y * across, uLean.y * along + uLean.x * across);
@@ -150,10 +151,10 @@ export function calledTornado(x, z, dx, dz, secs, far = 900, pace = Math.max(6, 
 export function groundUnder(x, z) { let s = sample(x, z).h * 2; for (let k = 0; k < 6; k++) s += Math.max(0, sample(x + Math.cos(k * 1.047) * 45, z + Math.sin(k * 1.047) * 45).h); return s / 8; }
 
 /* ---------- the wind of it ---------- */
-export const PULL_R = 280; // m: from here in, it draws you
+export const PULL_R = 340; // m: from here in, it draws you
 /** the wind on someone on foot d m from its middle: { inward, round } m/s. Someone who runs gets away from the edge of it */
-export function pullAt(d, k = 1) { if (d > PULL_R) return { inward: 0, round: 0 }; const s = 5.6 * Math.exp(-Math.max(0, d - 60) / 62) * k * (1 - sstep(PULL_R * 0.7, PULL_R, d)); return { inward: s, round: s * 0.55 }; }
-export const CATCH_R = 58; // m: on the ground, nearer than this it has you
+export function pullAt(d, k = 1) { if (d > PULL_R) return { inward: 0, round: 0 }; const s = 5.6 * Math.exp(-Math.max(0, d - 105) / 66) * k * (1 - sstep(PULL_R * 0.7, PULL_R, d)); return { inward: s, round: s * 0.55 }; }
+export const CATCH_R = 104; // m: on the ground, nearer than this it has you
 /** does it have someone at (x, y, z)? base: the ground it stands on (m), t: its own clock */
 const sp = { x: 0, z: 0 };
 export function caught(tw, x, y, z, base, t) {
@@ -203,9 +204,9 @@ export function clearOf(x, z, solids) {
 }
 
 /* ---------- the way there ---------- */
-export const WHIRL_T = 15.5; // s: round and up
-export const TOP = 0.955; // of its height: into the cloud, and out from there
-export const VEIL = 0.8; // of its height: from here to the end of the whirl one is in the cloud (the land may change below)
+export const WHIRL_T = 12.6; // s: round and up
+export const TOP = 0.955; // of its height: into the crown, and out from there
+export const VEIL = 0.8; // of its height: from here to the end of the whirl one is in the crown (the land may change below)
 export const DROP_H = 55, DROP_BACK = 60, DROP_T = 1.7; // m over the ground and m before the first thump, where the wind lets go; s from there down
 const RUNOUT = 25.5; // m from the first thump to where one lies (other/gate.js createLanding)
 const smoothTo = (u) => u * u * u * (u * (u * 6 - 15) + 10);
@@ -226,16 +227,16 @@ export function createRide(from, tw, to, floor = (x, z) => Math.max(0, sample(x,
   const a0 = Math.atan2(from.z - tw.z, from.x - tw.x), r0 = Math.max(6, Math.hypot(from.x - tw.x, from.z - tw.z)), turn = tw.turn;
   const h0 = clamp((from.y - tw.base) / H, 0, 0.85);
   // how fast round at a share u of the whirl (rad/s): quick low down, slower where the funnel is wide
-  const w = (u) => sstep(0.035, 0.2, u) * mix(2.25, 0.8, sstep(0.25, 1, u));
+  const w = (u) => sstep(0.06, 0.22, u) * mix(2.85, 1.05, sstep(0.36, 1, u));
   // let go where the way round points the way to go: the whole turn stretched or drawn in a little to end there
   let sum = 0; for (let i = 0; i < 400; i++) sum += w((i + 0.5) / 400) * (WHIRL_T / 400);
   const want = Math.atan2(dir.z, dir.x) - turn * Math.PI / 2; // (there the tangent, turning that way, is dir)
   let over = ((want - a0) * turn) % (Math.PI * 2); if (over < 0) over += Math.PI * 2;
   const turns = Math.max(0, Math.round((sum - over) / (Math.PI * 2))), fit = (over + turns * Math.PI * 2) / sum;
-  const flyT = 13 + D * 0.00105;
+  const flyT = 11 + D * 0.00092;
   const s = { t: 0, phase: 'whirl', u: 0, x: from.x, y: from.y, z: from.z, vx: 0, vy: 0, vz: 0, mx: from.x, my: from.y, mz: from.z, a: a0, r: r0, h: h0, done: false, gone: 0 };
   // over whatever stands round its foot first of all: the highest of the ground where one goes round
-  let clear = Math.max(from.y + 3, tw.base); for (let k = 0; k < 36; k++) for (const m of [36, 50, 64, 78]) clear = Math.max(clear, floor(tw.x + Math.cos(k * 0.1745) * m, tw.z + Math.sin(k * 0.1745) * m) + 3.5);
+  let clear = Math.max(from.y + 3, tw.base); for (let k = 0; k < 60; k++) for (const m of [90, 104, 118, 130, 142]) clear = Math.max(clear, floor(tw.x + Math.cos(k * 0.10472) * m, tw.z + Math.sin(k * 0.10472) * m) + 3.5);
   let a = a0, p0 = null, bump = 0, wob = 0, pace = null; const q = { x: 0, z: 0 };
   const A = { x: to.x - dir.x * (RUNOUT + DROP_BACK), z: to.z - dir.z * (RUNOUT + DROP_BACK) }; A.y = Math.max(floor(A.x, A.z), to.y) + DROP_H;
   const out = DROP_BACK / DROP_T; let goal = null; // (a few metres' change of where one comes down, taken up over a second or two)
@@ -260,12 +261,12 @@ export function createRide(from, tw, to, floor = (x, z) => Math.max(0, sample(x,
         const u = s.u = Math.min(1, s.t / WHIRL_T);
         a += turn * w(u) * fit * dt; s.a = a;
         // up: hardly at first, then faster and faster
-        const h = s.h = h0 + (TOP - h0) * (0.1 * u * u + 0.9 * u ** 2.7), R = radiusAt(h) * 1.16 + 7;
+        const h = s.h = h0 + (TOP - h0) * (0.1 * u * u + 0.9 * u ** 2.7), R = FOOT * 1.2 + 14 + 62 * h * h * h;
         spineAt(h, tw.t, tw.lean, tw.ph, q);
         const e = smoothTo(Math.min(1, s.t / 3.4)), r = s.r = mix(r0, R, e);
         const cx = tw.x + q.x, cz = tw.z + q.z;
         s.mx = cx + Math.cos(a) * r; s.mz = cz + Math.sin(a) * r;
-        s.my = Math.max(from.y + (clear - from.y) * sstep(0, 1.7, s.t) + (h - h0) * H, floor(s.mx, s.mz) + 0.05);
+        s.my = Math.max(from.y + (clear - from.y) * sstep(0, 1.5, s.t) + (h - h0) * H, floor(s.mx, s.mz) + 0.05);
         wob = 1.5 * sstep(1, 4, s.t);
         if (dt > 0) pace = [(s.mx - was[0]) / dt, (s.my - was[1]) / dt, (s.mz - was[2]) / dt];
         if (u >= 1) letGo();

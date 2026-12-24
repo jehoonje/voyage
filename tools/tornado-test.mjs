@@ -49,12 +49,12 @@ ok('it lets itself down and thins away smoothly', calm === 0);
 /* ---------- its size and its wind ---------- */
 ok('huge and tall', T.H >= 800 && T.radiusAt(1) > 150 && T.FOOT * 2 > 60, `(${T.H} m tall; ${T.FOOT * 2} m across at the foot, ${Math.round(T.radiusAt(1) * 2)} m under the cloud)`);
 ok('wider the higher', [...Array(50).keys()].every((i) => T.radiusAt((i + 1) / 50) > T.radiusAt(i / 50)));
-ok('its wind draws you in, stronger the nearer', T.pullAt(70).inward > T.pullAt(140).inward && T.pullAt(140).inward > T.pullAt(240).inward && T.pullAt(300).inward === 0);
-ok('a runner gets away from all but the nearest of it', T.pullAt(100).inward < RUN * 0.75, `(${T.pullAt(100).inward.toFixed(1)} m/s at 100 m; a run is ${RUN})`);
-ok('someone who stands there within its reach is drawn into it', (() => { let d = 130, t = 0; while (d > T.CATCH_R && t < 120) { d -= T.pullAt(d).inward * 0.05; t += 0.05; } return t < 60; })());
+ok('its wind draws you in, stronger the nearer', T.pullAt(110).inward > T.pullAt(160).inward && T.pullAt(160).inward > T.pullAt(260).inward && T.pullAt(350).inward === 0);
+ok('a runner gets away from all but the nearest of it', T.pullAt(140).inward < RUN * 0.75, `(${T.pullAt(140).inward.toFixed(1)} m/s at 140 m; a run is ${RUN})`);
+ok('someone who stands there within its reach is drawn into it', (() => { let d = 180, t = 0; while (d > T.CATCH_R && t < 120) { d -= T.pullAt(d).inward * 0.05; t += 0.05; } return t < 60; })());
 const tw = { ...T.calledTornado(0, 0, 0, 1, 0, 0), x: 0, z: 0, k: 1, base: 5, t: 100 };
-ok('it takes one on foot', T.caught(tw, 40, 5, 10, 5, 100) && !T.caught(tw, 90, 5, 0, 5, 100));
-{ const s = T.spineAt(0.4, 100, tw.lean, tw.ph); ok('and on the wing, wherever the funnel leans to just there', T.caught(tw, s.x + 60, 5 + 0.4 * T.H, s.z, 5, 100) && !T.caught(tw, s.x + 160, 5 + 0.4 * T.H, s.z, 5, 100)); }
+ok('it takes one on foot', T.caught(tw, 40, 5, 10, 5, 100) && !T.caught(tw, 130, 5, 0, 5, 100));
+{ const s = T.spineAt(0.4, 100, tw.lean, tw.ph); ok('and on the wing, wherever the funnel leans to just there', T.caught(tw, s.x + 60, 5 + 0.4 * T.H, s.z, 5, 100) && !T.caught(tw, s.x + 220, 5 + 0.4 * T.H, s.z, 5, 100)); }
 ok('not while it is still letting itself down', !T.caught({ ...tw, k: 0.3 }, 10, 5, 0, 5, 100));
 
 /* ---------- where one comes down ---------- */
@@ -71,7 +71,7 @@ ok('a tree in the way: a few steps aside', (() => { const A = T.anchorOf(...squa
 /* ---------- the way there ---------- */
 { let turns = 1e9, top = 1e9, jolt = 0, low = 1e9, secs = [], end = 0, miss = 0, climb = true, first = 1e9, peak = 0, slow = 0;
   for (const [i, j] of squares) for (let k = 0; k < 6; k++) for (const turn of [1, -1]) {
-    const A = T.anchorOf(i, j), a = rnd() * 6.283, x = A.x + Math.cos(a) * 55, z = A.z + Math.sin(a) * 55, to = T.landingFor(x, z, rnd), w = { ...tw, x: A.x, z: A.z, base: T.groundUnder(A.x, A.z), t: 50, turn }, floor = (p, q) => Math.max(0, sample(p, q).h);
+    const A = T.anchorOf(i, j), a = rnd() * 6.283, x = A.x + Math.cos(a) * 100, z = A.z + Math.sin(a) * 100, to = T.landingFor(x, z, rnd), w = { ...tw, x: A.x, z: A.z, base: T.groundUnder(A.x, A.z), t: 50, turn }, floor = (p, q) => Math.max(0, sample(p, q).h);
     to.y = floor(to.x, to.z); const from = { x, y: sample(x, z).h, z }, R = T.createRide(from, w, to), dt = 1 / 60; let v = null, m = null, round = 0, a0 = R.state.a, high = 0, y0 = from.y, fly = false;
     while (!R.state.done) {
       w.t += dt; w.x += 4 * dt; const s = R.step(dt); high = Math.max(high, s.y);
@@ -84,10 +84,10 @@ ok('a tree in the way: a few steps aside', (() => { const A = T.anchorOf(...squa
   ok('round and round it on the way up', turns > 2.6, `(${turns.toFixed(1)} times at the least)`); ok('all the way up into the cloud', top > T.H * 0.95, `(${top.toFixed(0)} m up at the least)`); ok('always up, once off the ground', climb);
   ok('no jolt anywhere, letting go at the top either', jolt < 25, `(at most ${jolt.toFixed(1)} m/s between two frames, at speeds up to ${peak.toFixed(0)} m/s)`);
   ok('well over the land on the way across', low > 40, `(${low.toFixed(0)} m at the least)`); ok('it lets go just before the place, over it, no longer fast', end < 25 && miss < 1 && slow < 60, `(${slow.toFixed(0)} m/s)`);
-  ok('not for ever: under 40 s', Math.max(...secs) < 40, `(${Math.min(...secs).toFixed(0)}–${Math.max(...secs).toFixed(0)} s)`); }
+  ok('not for ever: under 33 s', Math.max(...secs) < 33, `(${Math.min(...secs).toFixed(0)}–${Math.max(...secs).toFixed(0)} s)`); }
 
 /* ---------- the picture ---------- */
-ok('the shader has the same shape as the rest of the game', TORNADO_GLSL.includes(T.SHAPE_GLSL) && T.SHAPE_GLSL.includes('.95 * h + 3.6 * h * h * h * h') && T.radiusAt(0.5) === T.FOOT * (1 + 0.95 * 0.5 + 3.6 * 0.0625));
+ok('the shader has the same shape as the rest of the game', TORNADO_GLSL.includes(T.SHAPE_GLSL) && T.SHAPE_GLSL.includes('.2 * h + 1.5 * q * q') && Math.abs(T.radiusAt(0.5) - T.FOOT * (1 + 0.1 + 1.5 / 64)) < 1e-9);
 { const cam = new THREE.PerspectiveCamera(60, 0.46, 0.3, 3600), vp = new THREE.Matrix4(), W = 704, Hh = 1530, rows = []; let same = true, cover = true;
   for (const d of [120, 300, 700, 1200, 2000, 3000]) { cam.position.set(0, 8, -d); cam.lookAt(0, 8 + Math.min(d * 0.5, 330), 0); cam.updateMatrixWorld(); cam.updateProjectionMatrix(); vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     const q = { ...tw, base: 0 }, r = screenRect(q, vp, cam.position), [w, h] = pictureSize((r[2] - r[0]) / 2 * W, (r[3] - r[1]) / 2 * Hh); if (w * h > PIX * 1.02) same = false; rows.push(`${d} m: ${w}×${h}`);
@@ -103,6 +103,6 @@ ok('the walk feels its wind, the ear its roar', main.includes('devilWind.x += tw
 ok('a game stopped on the way goes on from where one would have come down', main.includes('progress.save(twister.to.x, twister.to.z); return;'));
 ok('anything going wrong sets one on the ground with the screen as it was', main.includes('catch (e) { twister.abort(); env.water.visible = true; throw e; }') && ride.includes("body.classList.remove('cinema')"));
 ok('the far land goes by the ground near the eye only', read('farland.js').includes('!c.ahead && !c.cut && by(c, px, pz)) ready['));
-ok('said in Korean', ["'Tornado':", "'A tornado has come down on the desert':", "'Go near and it takes you up, and far away':", "'The tornado carried you {km} km':", "'Look round: this is where it let go':"].every((k) => ko.includes(k)));
+ok('said in Korean', ["'Sandstorm':", "'A great sandstorm is whirling over the desert':", "'Go near and it takes you up, and far away':", "'The sandstorm carried you {km} km':", "'Look round: this is where it let go':"].every((k) => ko.includes(k)));
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

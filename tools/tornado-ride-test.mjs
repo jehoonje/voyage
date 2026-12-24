@@ -47,12 +47,12 @@ if (process.argv[1] && process.argv[1].endsWith('tornado-ride-test.mjs')) {
   ok('and there again on the ground', all((r) => !r.after.cinema && !r.after.on && r.log.ended));
   ok('five kilometres and more away', all((r) => r.dist > 5000), `(${(least((r) => r.dist) / 1000).toFixed(1)}–${(most((r) => r.dist) / 1000).toFixed(1)} km)`);
   ok('on one’s feet, upright, on the ground', all((r) => Math.abs(r.up) < 0.05 && r.P.grounded && !r.P.tiltX && !r.P.tiltZ));
-  ok('spinning all the while on the way up', all((r) => r.spin > 60), `(${(least((r) => r.spin) / 6.283).toFixed(0)} times round oneself at the least)`);
+  ok('spinning all the while on the way up', all((r) => r.spin > 130), `(${(least((r) => r.spin) / 6.283).toFixed(0)} times round oneself at the least)`);
   ok('all of it seen: the player never out of the picture', all((r) => r.lost === 0), `(${most((r) => r.lost)} frames lost)`);
   ok('the eye neither in one’s face nor lost far off', least((r) => r.near) > 2.2 && most((r) => r.far) < 32, `(${least((r) => r.near).toFixed(1)}–${most((r) => r.far).toFixed(1)} m)`);
   ok('never under the ground', least((r) => r.low) > 0.4, `(${least((r) => r.low).toFixed(1)} m)`); ok('no cut: it never jumps', all((r) => r.jump < 2.6), `(at most ${most((r) => r.jump).toFixed(1)} m between two frames)`);
-  ok('the view as wide again as before', all((r) => Math.abs(r.after.fov - 60) < 1e-6)); ok('under 45 s in all', most((r) => r.secs) < 45, `(${least((r) => r.secs).toFixed(0)}–${most((r) => r.secs).toFixed(0)} s)`);
-  ok('not a second time straight after', all((r) => !r.again), `(${GRACE} s)`); ok('said when one is near', all((r) => r.log.said.includes('A tornado has come down on the desert')));
+  ok('the view as wide again as before', all((r) => Math.abs(r.after.fov - 60) < 1e-6)); ok('under 37 s in all', most((r) => r.secs) < 37, `(${least((r) => r.secs).toFixed(0)}–${most((r) => r.secs).toFixed(0)} s)`);
+  ok('not a second time straight after', all((r) => !r.again), `(${GRACE} s)`); ok('said when one is near', all((r) => r.log.said.includes('A great sandstorm is whirling over the desert')));
   for (const at of [0.5, 9, 25]) { const r = play(squares[3], { breakAt: at, seed: 9 }); ok(`something wrong ${at} s in: on the ground, the controls back`, !r.after.cinema && !r.after.on && Math.abs(r.up) < 0.05 && r.dist > 5000 && r.log.ended); }
   void DROP_T; console.log(failed ? `\n${failed} FAILED` : '\nall passed'); process.exit(failed ? 1 : 0);
 }

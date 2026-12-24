@@ -2684,7 +2684,7 @@ const twister = createTornado({
   end({ from, to }) {
     input.reset(); falls.reset(); grClip = null; wingFall = false; world.update(P.x, P.z); updateBio(0, P.x, P.z, true); hubTick(true); wdb.nearby(P.x, P.z, true).then(loadNearby); refreshContext(); saveAll();
     const km = (Math.hypot(to.x - from.x, to.z - from.z) / 1000).toFixed(1);
-    setTimeout(() => progress.toast('Tornado', tt('The tornado carried you {km} km', { km }), tt('Look round: this is where it let go')), 900);
+    setTimeout(() => progress.toast('Sandstorm', tt('The sandstorm carried you {km} km', { km }), tt('Look round: this is where it let go')), 900);
   },
 });
 /** may it take you now? Not out of a room, a mine, the sea, a boat, or in the middle of something with a screen of its own */
@@ -2709,7 +2709,7 @@ function tornadoStep(dt, now) {
   wonders.update(dt, now, F.x, F.z, worldTime(), weather.last, env.light);
   seasons.update(dt, F.x, sample(F.x, F.z).h, F.z); flora.update(dt, F.x, F.z, now * 0.001); oases.update(dt, F.x, F.z); arches.update(dt, F.x, F.z); blossomView.update(dt, F.x, F.z, now * 0.001); swampWater.update(dt, F.x, F.z, now * 0.001);
   const sky = weather.last = weather.update(dt, camera, bio, env.light, Math.min(P.y, 45), high > 90); // (up there no sand and no rain blows past)
-  env.follow(worldTime()); twister.update(dt, worldDay(), env.light); darken(sky);
+  env.follow(worldTime()); twister.update(dt, worldDay(), env.light); dusty(sky);
   env.update(dt, now, P.x, P.z, P.y, camera, bio, sky);
   env.water.visible = high < 240; // (the near sea is a sheet a few hundred metres wide: from high up its edge would show; the far land has its own)
   lenses.update(dt, now, camera, P.x, P.y, P.z); post.setGlare(0); post.setHeat(0); devils.update(dt, 0, P.x, P.z, camera, 0);
@@ -2722,8 +2722,8 @@ function tornadoStep(dt, now) {
   net.update(dt, netState = { ...twister.seen(), face: P.face, speed: 0, swim: false, grounded: P.grounded, sitting: false, fishing: false, md: '' });
   draw(now);
 }
-/** the sky under a tornado's cloud: closing over and darker */
-function darken(sky) { const g = twister.gloom; if (g > 0.01) { sky.cover = Math.max(sky.cover, mix(sky.cover, 0.7, g)); sky.storm = Math.max(sky.storm, 0.35 * g); } }
+/** the air about it: hazy with sand, the sky gone pale and warm */
+function dusty(sky) { const g = twister.gloom; if (g > 0.01) sky.dust = Math.max(sky.dust, 0.16 * g); }
 
 let stepFails = 0;
 // ?fps=30: draw at most this many frames a second (a test: does a phone that slows down after a few minutes hold
@@ -3024,7 +3024,7 @@ function stepInner(now) {
   if (!wonders.vista && cam.dist > DIST_MAX) cam.dist = Math.max(DIST_MAX, cam.dist - dt * 12); // (leaving it: back in)
   const sky = weather.last = weather.update(dt, camera, bio, env.light, standY, indoors);
   env.follow(worldTime()); // one shared clock for every player
-  darken(sky);
+  dusty(sky);
   const lensLit = side.answer();
   if (lensLit.k > 0.01) sky.flash = Math.max(sky.flash || 0, lensLit.k * 0.3); // (its flash falls on the land as lightning does)
   env.update(dt, now, P.x, P.z, P.y, camera, bio, sky);

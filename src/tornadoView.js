@@ -1,13 +1,12 @@
 // Drawing the great tornado (tornado.js has where, how big and how it stands).
 //
-// It is a volume of dust, not a picture on a cone: along each line of sight the dust in the way is summed up, lit by
-// the sun through whatever dust lies toward it (Beer's law), so it has a bright flank and a dark one, glows at its edge
-// against a low sun, goes from sand-colour at the foot to storm-grey under the cloud, and one can stand in it. The dust
-// is carried round by the vortex's own wind (faster where the funnel is narrow), wound into slanting ropes, and boils
-// as it goes; at the foot the sand is flung out and up in a churning bowl; overhead the cloud it hangs from turns with it.
+// It is a volume of sand, not a picture on a cone: a body with folds, lips and billows (deep: how far inside it a point
+// is), looked into along each line of sight. Each billow has its bright side and its dark one by how fast the sand thins
+// out toward the sun, and lies in the shadow of the fold over it; pale tan where the light falls, brown in the hollows.
+// It goes round as it boils, its loose sand slower than its core, and its dust hangs in the air all about.
 //
 // Following light through a volume for every pixel of a phone's screen would cook the phone. So:
-//   · it is worked out into a small picture of its own (PIX: about a hundred thousand pixels) that is fitted round the
+//   · it is worked out into a small picture of its own (PIX: under a hundred thousand pixels) that is fitted round the
 //     part of the screen where the tornado is. Close by, that is the whole screen (soft dust, seen large, needs no more);
 //     far off, it is a small patch, so it is as sharp as the screen. Its cost is the same near and far;
 //   · the screen itself then only looks that picture up, once a pixel;
@@ -24,9 +23,9 @@ import { H, DECK_R, SPIN, SKIRT_R, SKIRT_H, SHAPE_GLSL, SEE, radiusAt, spineAt }
 
 const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 /** pixels the volume is worked out for, and the most steps along each line of sight */
-export const PIX = QUALITY === 'low' ? 52000 : TOUCH ? 104000 : 190000;
+export const PIX = QUALITY === 'low' ? 52000 : TOUCH ? 90000 : 170000;
 export const STEPS = QUALITY === 'low' ? 34 : 46;
-export const HALF_AT = 1100; // m
+export const HALF_AT = 800; // m
 const STREAKS = TOUCH ? 420 : 800, BITS = TOUCH ? 70 : 130;
 
 const f1 = (v) => (Number.isInteger(v) ? v + '.' : String(v));
@@ -35,8 +34,7 @@ export const TORNADO_GLSL = /* glsl */ `
 uniform sampler2D uAirNoise;
 uniform vec3 uBase, uEye, uSunD, uSunC, uTopC, uHorC;
 uniform vec2 uLean;
-uniform float uClock, uPh, uTurn, uGrow, uRope, uDay, uSpark, uSeen, uThin;
-uniform vec3 uSparkAt;
+uniform float uClock, uPh, uTurn, uGrow, uRope, uSeen, uThin;
 ${SHAPE_GLSL}
 float n3(vec3 p){ // (iq: a point in a volume from one look at the texture: airlight.js packs two slices)
   vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -44,64 +42,48 @@ float n3(vec3 p){ // (iq: a point in a volume from one look at the texture: airl
   return mix(rg.x, rg.y, f.y);
 }
 vec2 turned(vec2 v, float a){ float c = cos(a), s = sin(a); return vec2(v.x * c + v.y * s, v.y * c - v.x * s); }
-/** the dust's own pattern at u (a unit vector: where round it), r (its share of the funnel's radius), y (m up): carried
- *  round at w rad/s, each height at its own pace. So it never winds itself up into thread, it is told twice, each for a
- *  few seconds, one fading in as the other fades out */
-float ropes(vec2 u, float r, float y, float w){
-  float s = 0.;
-  for (int i = 0; i < 2; i++) {
-    float c = uClock / 3.6 + float(i) * .5, k = fract(c), n = floor(c) * 7.3 + float(i) * 3.1;
-    vec2 q = turned(u, uTurn * (w * (k - .5) * 3.6 + y * .011));
-    vec3 p = vec3(q.x * 1.9 + n, y * .031 - uClock * .55 - r * .8, q.y * 1.9 + r * 1.3);
-    float a = n3(p) * .5 + n3(vec3(q.x * 4.2 - n, y * .1 - uClock * 1.15, q.y * 4.2 + r * 2.6)) * .33 + n3(vec3(q.x * 9.5 + n, y * .24 - uClock * 2.1, q.y * 9.5 + r * 4.)) * .17;
-    s += a * (1. - abs(k * 2. - 1.));
-  }
-  return s;
+float puff(float n){ return 1. - abs(n * 2. - 1.) * 1.25; } // (round heads with sharp folds between them, as smoke has)
+/** its billows at p (c: from the axis), going round at w rad/s, finer ones faster: about 0 … 1. fine: with the smallest */
+float billows(vec2 c, float y, float w, float fine){
+  float up = uClock * 9.;
+  vec2 a = turned(c, uTurn * (w * (uClock + y * .0065))), b = turned(c, uTurn * (w * (uClock * 1.16 + y * .0105)));
+  float s = n3(vec3(a.x, y * 1.15 - up, a.y) * .0125) * .5 + puff(n3(vec3(b.x, y * 1.35 - up * 1.4, b.y) * .031 + 7.)) * .3;
+  if (fine < .5) return s + .1;
+  vec2 e = turned(c, uTurn * (w * (uClock * 1.34 + y * .014)));
+  return s + puff(n3(vec3(e.x, y * 1.5 - up * 2., e.y) * .078 + 3.)) * .14 + n3(vec3(e.x, y * 1.6 - up * 2.6, e.y) * .19) * .1;
 }
-/** how thick the dust is at p (m from its foot): x: per metre; y: 0 sand … 1 cloud; z: its own pattern */
-vec3 dust(vec3 p, out vec2 fromAxis, out float R){
+/** how deep in the sand p is (m from its foot): m, less than nothing outside; soft: 0 the column … 1 the loose sand round and over it */
+float deep(vec3 p, float fine, out float soft){
   float h = clamp(p.y / ${f1(H)}, 0., 1.);
-  vec2 c = p.xz - spineAt(h); float r = length(c); vec2 u = c / max(r, .01);
-  fromAxis = c;
-  R = radiusAt(h) * (1. - .72 * uRope * (1. - .5 * h));
-  float d = 0., kind = smoothstep(.5, .98, h), n = .5;
-  // the funnel, let down from the cloud as it grows
-  float tip = ${f1(H)} * (1. - uGrow * 1.04), down = smoothstep(tip, tip + 130., p.y) * smoothstep(${f1(H * 1.06)}, ${f1(H * .97)}, p.y);
-  if (down > 0. && r < R * 1.5) {
-    n = ropes(u, r / R, p.y, ${f1(SPIN)} / R);
-    float e = r / R + (n - .5) * .7;
-    d = smoothstep(1.1, .74, e) * down * (4.2 / R) * (.12 + 3. * n * n * n + .25 * h) * (1. - .75 * uRope);
+  vec2 c = p.xz - spineAt(h); float r = length(c), R = radiusAt(h) * (1. - .4 * uRope);
+  float hy = p.y / ${f1(H)}, col = -400., crown = -400., low = -400.;
+  // the column: great folds wound up round it, each with a lip hanging over the hollow below
+  if (r < R * 1.14 + 75.) {
+    float s = fract(p.y / 215. - uTurn * atan(c.y, c.x) / 6.2831853 - uClock * .085 + (n3(vec3(c * .006 + 9., p.y * .006).xzy) - .5) * 1.1);
+    col = R * (.8 + .34 * smoothstep(0., .16, s) * (1. - .8 * s)) - r - max(0., p.y - ${f1(H * 1.12)} * uGrow) * 1.5;
   }
-  // the sand flung up round its foot: a bowl of it, thrown out and curling over
-  float sk = smoothstep(.72, 1., uGrow) * (1. - uRope) * (1. - .84 * uThin); // (uThin: thinned for whoever is being carried up through it, or they would see nothing but brown)
-  if (sk > 0. && p.y < ${f1(SKIRT_H * 1.35)} && r < ${f1(SKIRT_R * 1.75)}) {
-    vec2 cr = turned(c, uTurn * uClock * .34);
-    float b = n3(vec3(turned(u, uTurn * uClock * .42) * (2. + r * .01), p.y * .026 - uClock * .42 + r * .016).xzy) * .42
-            + n3(vec3(cr * .034, p.y * .05 - uClock * .6).xzy) * .33 + n3(vec3(cr * .1, p.y * .13 - uClock * 1.3).xzy) * .25;
-    float q = length(vec2((r - 58.) / ${f1(SKIRT_R - 55)}, p.y / ${f1(SKIRT_H)}));
-    d += smoothstep(1.02, .5, q + (b - .5) * 1.7) * .036 * sk * (.3 + 1.4 * b);
-    d += exp(-p.y / 7.) * smoothstep(${f1(SKIRT_R * 1.7)}, ${f1(SKIRT_R * .8)}, r + (b - .5) * 90.) * .02 * sk * (.3 + 1.4 * b); // and the sheet of sand running in along the ground
-    n = mix(n, b, step(R * 1.2, r)); 
+  // its crown: from half way up it opens out into great lobes of smoke, drawn off down the wind and thinning away above
+  if (hy > .48) {
+    vec2 k = c - uLean * (260. * smoothstep(.62, 1.3, hy));
+    float lobe = n3(vec3(turned(k, uTurn * uClock * .045) * .0068, p.y * .0062 - uClock * .02).xzy + 5.) - .5;
+    crown = R * .72 + 185. * smoothstep(.5, .95, hy + lobe * .3) + lobe * 215. * smoothstep(.52, .8, hy) - length(k) - 260. * smoothstep(1., 1.3, hy - lobe * .5) - (1. - smoothstep(.55, 1., uGrow)) * 330. - 90. * smoothstep(.62, .5, hy);
   }
-  // the cloud over it, turning, its belly let down in the middle
-  float base = ${f1(H)} * (.95 - .13 * exp(-r * r / 52000.));
-  if (p.y > base - 60. && r < ${f1(DECK_R)}) {
-    vec2 q = turned(u, uTurn * (uClock * .16 + 2.4 * log(1. + r / 90.))); // (wound in toward the middle)
-    float wide = n3(vec3(q.x * 1.3 + 4., r * .0042, q.y * 1.3)), b = n3(vec3(q.x * 2.8, r * .012 + uClock * .05, q.y * 2.8 + p.y * .012)) * .5 + n3(vec3(turned(c, uTurn * uClock * .16) * .021, p.y * .02).xzy) * .32 + n3(vec3(turned(c, uTurn * uClock * .16) * .055, p.y * .05).xzy) * .18;
-    float e = (p.y - base) / 60. + (b - .5) * 3.;
-    float up = smoothstep(-.4, .8, e) * smoothstep(${f1(H * 1.13)}, ${f1(H * 1.0)}, p.y + (b - .5) * 190. + r * .06);
-    d += up * smoothstep(${f1(DECK_R * .98)}, ${f1(DECK_R * .42)}, r + (b - .5) * 260. + (wide - .5) * 420.) * (.004 + .026 * b * b + .01 * exp(-r / 160.)) * smoothstep(0., .5, uGrow) * (1. - .8 * uRope);
-    kind = max(kind, smoothstep(.0, .6, e)); n = mix(n, b, .6);
+  // the bank of sand rolling out from under it, higher here and lower there
+  if (p.y < ${f1(SKIRT_H * 1.8)}) {
+    float bank = (.5 + 1.1 * n3(vec3(turned(p.xz, uTurn * uClock * .05) * .0075, uClock * .05).xzy)) * smoothstep(.12, .6, uGrow) * (1. - .75 * uThin) * (1. - .6 * uRope);
+    low = (1. - length(vec2(max(0., r - 60.) / ${f1(SKIRT_R - 60)}, p.y / (${f1(SKIRT_H)} * bank + 1.)))) * 60.;
   }
-  return vec3(d, kind, n);
+  float loose = max(crown, low), dv = clamp(.5 + (loose - col) / 110., 0., 1.), body = mix(col, loose, dv) + 55. * dv * (1. - dv);
+  soft = smoothstep(.3, 1., dv);
+  float b = body < -48. ? .56 : soft < .5 ? billows(c, p.y, .52, fine) : billows(c, p.y, .13, fine);
+  return body + (b - .56) * mix(92., p.y < 200. ? 92. : 150., soft);
 }
 /** m to the nearest of it, never more than there is (so the way through clear air is taken in long strides) */
 float clearTo(vec3 p){
   float h = clamp(p.y / ${f1(H)}, 0., 1.); vec2 c = p.xz - spineAt(h); float r = length(c);
-  float fun = (r - radiusAt(h) * 1.35) * .72;
-  float bowl = max(r - ${f1(SKIRT_R * 1.3)}, p.y - ${f1(SKIRT_H * 1.3)}), sheet = max(r - ${f1(SKIRT_R * 1.7)}, p.y - 24.);
-  float deck = max(r - ${f1(DECK_R)}, ${f1(H * .78)} - p.y);
-  return min(min(fun, deck), min(bowl, sheet));
+  float col = (r - radiusAt(h) - 32.) * .8, bank = max(r - ${f1(SKIRT_R + 45)}, p.y - ${f1(SKIRT_H * 1.75)});
+  float crown = max(r - ${f1(DECK_R)}, ${f1(H * .52)} - p.y) * .9;
+  return min(min(col, crown), bank);
 }
 vec4 tornado(vec3 eye, vec3 d, float jit){
   vec3 o = eye - uBase;
@@ -110,39 +92,42 @@ vec4 tornado(vec3 eye, vec3 d, float jit){
   if (q < 0.) return vec4(0.);
   float t0 = 0., t1 = 1e5;
   if (a > 1e-7) { float s = sqrt(q); t0 = max(0., (-b - s) / a); t1 = (-b + s) / a; }
-  if (abs(d.y) > 1e-5) { float g = -o.y / d.y, top = (${f1(H * 1.2)} - o.y) / d.y; t0 = max(t0, min(g, top)); t1 = min(t1, max(g, top)); }
+  if (abs(d.y) > 1e-5) { float g = -o.y / d.y, top = (${f1(H * 1.22)} - o.y) / d.y; t0 = max(t0, min(g, top)); t1 = min(t1, max(g, top)); }
   if (t1 <= t0) return vec4(0.);
-  vec3 col = vec3(0.); float T = 1., t = t0, wsum = 0.;
-  vec2 sd = normalize(uSunD.xz + vec2(1e-4)); float lie = max(uSunD.y, .12), cotan = sqrt(1. - min(lie * lie, .99)) / lie;
-  float mu = dot(d, uSunD), fwd = .55 + 1.5 * pow(max(mu, 0.), 5.) + .25 * max(-mu, 0.);
+  vec3 col = vec3(0.), lit = uSunC * .74 + uHorC * .3; float T = 1., t = t0, wsum = 0., told = 0., sun = 0., of = 0., was = 1., gone = 0., there = smoothstep(0., .4, uGrow) * (1. - .85 * uRope);
+  float mu = dot(d, uSunD), fwd = .3 * pow(max(mu, 0.), 4.);
   for (int i = 0; i < ${STEPS}; i++) {
-    if (t > t1 || T < .02) break;
+    if (t > t1 || T < .05) break;
     vec3 p = o + d * t; float gap = clearTo(p);
-    if (gap > 3.) { t += max(gap, (9. + t * .008) * (1. + float(i) * .04)); continue; } // (never creeping along its side)
-    float h = clamp(p.y / ${f1(H)}, 0., 1.);
-    float st = p.y > ${f1(H * .76)} ? 27. : p.y < ${f1(SKIRT_H * 1.3)} ? 11. : clamp(radiusAt(h) * .19, 7., 24.);
-    st = min(st * (.85 + t * .00035), t1 - t + 1.);
-    vec2 c; float R; vec3 g = dust(p + d * st * jit, c, R);
-    if (g.x > 1e-5) {
-      // toward the sun: out through the funnel, and past the cloud's edge or not
-      float al = dot(c, sd), pr = max(R * R - max(dot(c, c) - al * al, 0.), 0.), way = max(sqrt(pr) - al, 0.) * sqrt(1. + 1. / (cotan * cotan + .2));
-      float in_ = smoothstep(1.25, .9, length(c) / R);
-      float low = (1. - in_) * smoothstep(210., 120., p.y); // (in the bowl of sand: what of it lies toward the sun)
-      float tau = way * (2.1 / R) * in_ + low * max(150. - al, 0.) * .011 * (1. - p.y / 260.) + (1. - g.z) * (1. - g.z) * 3.4;
-      float beam = exp(-tau) + .34 * exp(-tau * .3) + .1 * exp(-tau * .08);
-      vec2 over = p.xz + sd * (${f1(H * .95)} - p.y) * cotan;
-      float shade = mix(1. - .72 * smoothstep(${f1(DECK_R * .95)}, ${f1(DECK_R * .5)}, length(over)) * uGrow, .3, smoothstep(.84, .95, h));
-      vec3 sand = mix(vec3(.66, .47, .29), vec3(.8, .64, .45), smoothstep(0., .35, h) * .7 + g.z * .4), body = mix(sand, vec3(.5, .52, .57), g.y);
-      float open = mix(1., .42, smoothstep(.55, 1., h)) * (.55 + .45 * smoothstep(0., .7, length(c) / R)) * (.45 + 1.1 * g.z);
-      vec3 light = uSunC * beam * (1. - .7 * g.y) * shade * fwd * .8 + (uTopC * .45 + uHorC * .55) * open * .62 + uSunC * vec3(.8, .62, .42) * .1 * exp(-p.y / 170.) * uDay;
-      light += uSunC * smoothstep(${f1(H * .97)}, ${f1(H * 1.1)}, p.y) * (.3 + 1.1 * g.z) * uSunD.y; // (its top stands in the sun)
-      light += vec3(.75, .82, 1.) * uSpark * exp(-length(p - uSparkAt) / 120.) * 3.2; // (lightning in the cloud)
-      float w = (1. - exp(-g.x * st)) * T;
-      col += body * light * w; T -= w; wsum += w;
+    if (gap > 3.) { // (clear air, but for the dust that hangs in it all about)
+      float go = max(gap, (9. + t * .008) * (1. + float(i) * .04)), rr = length(p.xz);
+      float w = (1. - exp(-min(go, t1 - t) * .0019 * exp(-rr / 260. - p.y / 620.) * smoothstep(${f1(DECK_R + 60)}, 260., rr) * there)) * T * (1. - .7 * uThin);
+      col += vec3(.84, .72, .59) * lit * w; T -= w; wsum += w; t += go; was = 1.; continue;
     }
-    t += g.x > 1e-5 ? st : st * 1.8;
+    float soft, s2, st = min((p.y > ${f1(H * .72)} ? 24. : p.y < ${f1(SKIRT_H)} ? 17. : 13.) * (.85 + t * .00035), t1 - t + 1.);
+    vec3 q = p + d * st * jit * .4; float m = deep(q, 1., soft), thin = 1. - .8 * smoothstep(.8, 1.2, q.y / ${f1(H)});
+    if (m > 0. && was < 0.) { float back = gone * m / (m - was) * .9; t -= back; q -= d * back; m *= .1; } // (gone past its skin: back to just there, or the strides would show on it)
+    was = m;
+    if (m > 0.) {
+      float thick = mix(.09, .03, soft) * thin * smoothstep(0., mix(18., 70., soft), m) * there * mix(1., smoothstep(10., 60., t), uThin);
+      // the sun on it: how fast it thins out toward the sun, close by (each billow's own bright side and dark one) and
+      // farther off (the great folds, the hollow under a lip, the side turned away). Asked anew only as far as it is still seen
+      float w = (1. - exp(-thick * st)) * T;
+      if ((told <= 0. || abs(of - soft) > .35) && w > .004) {
+        float far = smoothstep(mix(58., 74., soft), mix(-40., -8., soft), deep(q + uSunD * mix(62., 30., soft), 0., s2)), by = soft > .85 ? far : smoothstep(-.9, 1.5, (m - deep(q + uSunD * 15., 0., s2)) / 15.);
+        sun = by * .55 + far * .55; told = .24; of = soft;
+      }
+      told -= w;
+      float l = sun * mix(.62, 1., smoothstep(34., 0., m)) + fwd * (1. - smoothstep(0., 30., m));
+      l *= mix(.8, 1.06, smoothstep(0., 330., q.y));
+      vec3 sand = mix(mix(vec3(.37, .27, .19), vec3(.645, .5, .37), smoothstep(0., .5, l)), vec3(.96, .785, .6), smoothstep(.42, 1.05, l));
+      sand = mix(sand, sand * .72 + vec3(.22, .178, .145), soft * .45); // (the loose sand paler, the sky coming through)
+      col += sand * lit * w; T -= w; wsum += w;
+    }
+    gone = m > 0. ? st : clamp(-m * .6, 7. + float(i) * .16, 48.); t += gone; // (feeling its way up to the billows: their edges stay sharp)
   }
   if (wsum < .004) return vec4(0.);
+  if (T < .05) { col = col / wsum; wsum = 1.; }
   return vec4(col, wsum);
 }`;
 
@@ -193,7 +178,7 @@ ${SHAPE_GLSL}
 /** where a thing with seed s is after t seconds: carried in along the ground, round, and up the outside of the funnel */
 vec3 flown(vec4 s, float t, float low){
   float life = low > .5 ? 7. : 13. + s.w * 9., k = fract(s.x + t / life), y, r;
-  if (low > .5) { r = mix(${f1(SKIRT_R * 1.9)}, 42., pow(k, .8)) * (.8 + .4 * s.y); y = 1. + s.z * 9. + 30. * pow(k, 5.) * s.w; }
+  if (low > .5) { r = mix(${f1(SKIRT_R * 1.35)}, ${f1(84 + 10)}, pow(k, .8)) * (.8 + .4 * s.y); y = 1. + s.z * 9. + 30. * pow(k, 5.) * s.w; }
   else { float h = pow(k, 1.5) * (.3 + .6 * s.y); y = 4. + h * ${f1(H)}; r = radiusAt(h) * (1.06 + .5 * s.z * s.z) + 26. * (1. - k) * s.z; }
   float a = s.w * 6.2832 + s.x * 40. + uTurn * (low > .5 ? 34. : ${f1(SPIN)}) * t / (r + 14.);
   vec2 q = spineAt(clamp(y / ${f1(H)}, 0., 1.));
@@ -250,9 +235,9 @@ export function screenRect(tw, vp, eye, out = [0, 0, 0, 0]) {
     if (a < x0) x0 = a; if (a > x1) x1 = a; if (b < y0) y0 = b; if (b > y1) y1 = b;
   };
   const ring = (cx, y, cz, r) => { for (let i = 0; i < 12; i++) put(cx + Math.cos(i * 0.5236) * r, tw.base + y, cz + Math.sin(i * 0.5236) * r); };
-  ring(tw.x, -4, tw.z, SKIRT_R * 1.8); ring(tw.x, SKIRT_H * 1.35, tw.z, SKIRT_R * 1.45);
+  ring(tw.x, -4, tw.z, SKIRT_R + 50); ring(tw.x, SKIRT_H * 1.7, tw.z, SKIRT_R * 1.1);
   for (const h of [0.35, 0.6, 0.78]) { spineAt(h, tw.t, tw.lean, tw.ph, _s); ring(tw.x + _s.x, h * H, tw.z + _s.z, radiusAt(h) * 1.6); }
-  spineAt(1, tw.t, tw.lean, tw.ph, _s); ring(tw.x + _s.x, H * 0.76, tw.z + _s.z, DECK_R); ring(tw.x + _s.x, H * 1.21, tw.z + _s.z, DECK_R);
+  spineAt(1, tw.t, tw.lean, tw.ph, _s); ring(tw.x + _s.x, H * 0.66, tw.z + _s.z, DECK_R); ring(tw.x + _s.x, H * 1.21, tw.z + _s.z, DECK_R);
   if (behind === n) return null;
   if (behind) { out[0] = out[1] = -1; out[2] = out[3] = 1; return out; }
   out[0] = Math.max(-1, x0); out[1] = Math.max(-1, y0); out[2] = Math.min(1, x1); out[3] = Math.min(1, y1);
@@ -268,7 +253,7 @@ export function createTornadoView(scene) {
   };
   let rt = null;
   const rect = new THREE.Vector4(-1, -1, 1, 1), part = new THREE.Vector4(-1, -1, 1, 1), then = new THREE.Matrix4(), vp = new THREE.Matrix4(), inv = new THREE.Matrix4();
-  const V = { ...S, uEye: { value: new THREE.Vector3() }, uDay: { value: 1 }, uSpark: { value: 0 }, uSparkAt: { value: new THREE.Vector3() }, uSeen: { value: 1 }, uThin: { value: 0 }, uUnproj: { value: inv }, uViewM: { value: new THREE.Matrix4() }, uRect: { value: rect }, uMid: { value: 100 }, fogColor: { value: new THREE.Color() }, fogNear: { value: 60 }, fogFar: { value: 190 }, ...AIR };
+  const V = { ...S, uEye: { value: new THREE.Vector3() }, uSeen: { value: 1 }, uThin: { value: 0 }, uUnproj: { value: inv }, uViewM: { value: new THREE.Matrix4() }, uRect: { value: rect }, uMid: { value: 100 }, fogColor: { value: new THREE.Color() }, fogNear: { value: 60 }, fogFar: { value: 190 }, ...AIR };
   const volScene = new THREE.Scene(), volCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const volMat = new THREE.ShaderMaterial({ uniforms: V, vertexShader: FULL, fragmentShader: VOLUME_FRAG, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
   const vol = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), volMat); vol.frustumCulled = false; volScene.add(vol);
@@ -284,23 +269,20 @@ export function createTornadoView(scene) {
   };
   const streaks = swarm(new THREE.PlaneGeometry(2, 2), STREAKS, STREAK_VERT, STREAK_FRAG, { transparent: true, depthWrite: false, side: THREE.DoubleSide }); streaks.renderOrder = 905; streaks.name = 'tornado-sand';
   const bits = swarm(new THREE.IcosahedronGeometry(0.8, 0), BITS, BIT_VERT, BIT_FRAG, {}); bits.name = 'tornado-debris';
-  let tw = null, drawn = false, wait = 0, spark = 0, sparkIn = 4;
+  let tw = null, drawn = false, wait = 0;
   const size = new THREE.Vector2(), box = [0, 0, 0, 0];
 
   return {
     get on() { return !!tw; },
-    /** 0..1: the sand at its foot thinned out (you are in it, going up) */
+    /** 0..1: the sand at its foot thinned out (you are in it, going up), and clear air left about the eye */
     set thin(k) { V.uThin.value = k; }, get thin() { return V.uThin.value; },
     /** testing aid */
     get state() { return { on: !!tw, drawn, rect: [rect.x, rect.y, rect.z, rect.w], size: rt ? [rt.width, rt.height] : null, wait }; },
     /** call every frame: which one to draw ({ x, z, base, t (its clock, s), turn, lean, ph, grow, rope }) or null */
-    set(t, dt = 0, day = 1) {
+    set(t) {
       tw = t; streaks.visible = bits.visible = !!t && t.d < 950 && t.grow > 0.7; if (!t) { quad.visible = false; drawn = false; return; }
-      S.uBase.value.set(t.x, t.base, t.z); S.uLean.value.set(t.lean.x, t.lean.z); S.uClock.value = t.t % 3600; S.uPh.value = t.ph; S.uTurn.value = t.turn; S.uGrow.value = t.grow; S.uRope.value = t.rope; V.uDay.value = day;
+      S.uBase.value.set(t.x, t.base, t.z); S.uLean.value.set(t.lean.x, t.lean.z); S.uClock.value = t.t % 3600; S.uPh.value = t.ph; S.uTurn.value = t.turn; S.uGrow.value = t.grow; S.uRope.value = t.rope;
       V.uSeen.value = 1 - Math.min(1, Math.max(0, (t.d - (SEE - 500)) / 500)); // (coming into view over the last half kilometre)
-      // lightning in the cloud, now and then: two or three flickers from one place
-      if ((sparkIn -= dt) <= 0) { sparkIn = 5 + Math.random() * 9; spark = 0.55; const a = Math.random() * 6.283, r = 60 + Math.random() * 260; V.uSparkAt.value.set(Math.cos(a) * r, H * (0.9 + Math.random() * 0.14), Math.sin(a) * r); }
-      spark = Math.max(0, spark - dt); V.uSpark.value = spark > 0.47 ? 1 : spark > 0.38 ? 0.12 : spark > 0.3 ? 0.8 : spark > 0.12 ? spark * 1.1 : 0;
     },
     /** just before the world is drawn: works out the picture for this camera. inFront: m; nothing nearer than this is covered by it */
     draw(renderer, camera, fog, inFront = null) {

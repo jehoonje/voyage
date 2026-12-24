@@ -97,15 +97,15 @@ export function createTornado({ scene, P, camera, cam, hero, fx, sfx, buzz, tt, 
     const go = Math.atan2(ride.dir.x, ride.dir.z);
     if (s.phase === 'whirl') { // round and round, and over and over as well
       const k = sstep(0, 1.6, s.t);
-      P.face += shown.turn * -(1.2 + 5.6 * k) * dt;
-      P.tiltPivot = 0.9; P.tiltX = k * (-0.5 + Math.sin(s.t * 1.37) * 0.85); P.tiltZ = k * (Math.sin(s.t * 1.83 + 0.7) * 0.75);
+      P.face += shown.turn * -(2 + 9.4 * k) * dt;
+      P.tiltPivot = 0.9; P.tiltX = k * (-0.5 + Math.sin(s.t * 2.15) * 0.85); P.tiltZ = k * (Math.sin(s.t * 2.9 + 0.7) * 0.75);
       if ((buzzT -= dt) <= 0) { buzzT = s.t < 4 ? 0.35 : 0.8; buzz(s.t < 4 ? 'medium' : 'light'); }
       if (s.t < 2.4 && (puff -= dt) <= 0) { puff = 0.12; fx.dust(P.x, P.y, P.z); }
     } else { // out over the top: still turning, slower and slower, then stretched out into the wind, face to the way ahead
-      const u = s.u, ease = sstep(0.12, 0.62, u), spin = (1 - ease) * 6.2;
+      const u = s.u, ease = sstep(0.12, 0.62, u), spin = (1 - ease) * 10.5;
       P.face += shown.turn * -spin * dt; if (ease > 0.35) P.face = turnTo(P.face, go, Math.min(1, dt * 2.4 * ease));
-      P.tiltPivot = 0.9; const roll = Math.sin(s.t * 1.83 + 0.7);
-      P.tiltX = mix(-0.5 + Math.sin(s.t * 1.37) * 0.85, 0.12 + Math.sin(s.t * 0.9) * 0.16, ease) * (1 - sstep(0.9, 1, u)); P.tiltZ = mix(roll * 0.75, Math.sin(s.t * 0.74) * 0.42, ease) * (1 - sstep(0.9, 1, u));
+      P.tiltPivot = 0.9; const roll = Math.sin(s.t * 2.9 + 0.7);
+      P.tiltX = mix(-0.5 + Math.sin(s.t * 2.15) * 0.85, 0.12 + Math.sin(s.t * 0.9) * 0.16, ease) * (1 - sstep(0.9, 1, u)); P.tiltZ = mix(roll * 0.75, Math.sin(s.t * 0.74) * 0.42, ease) * (1 - sstep(0.9, 1, u));
       // the place itself, looked over once its trees and stones are there: a few steps aside if one stands in the way
       if (!aimed && u > 0.72) { aimed = true; const c = clearOf(ride.to.x, ride.to.z, solids); if (c.x !== ride.to.x || c.z !== ride.to.z) ride.aim({ x: c.x, z: c.z, y: floor(c.x, c.z) }); }
     }
@@ -136,7 +136,7 @@ export function createTornado({ scene, P, camera, cam, hero, fx, sfx, buzz, tt, 
     /** 0..1: how dark the sky stands under it */
     get gloom() { return gloom; },
     /** 0..1: how loud it is here */
-    get loud() { const n = near; return n && mode === 'idle' ? n.grow * (1 - n.rope) * Math.max(0, 1 - Math.max(0, n.d - 90) / 1500) ** 2.2 : 0; },
+    get loud() { const n = near; return n && mode === 'idle' ? n.grow * (1 - n.rope) * Math.max(0, 1 - Math.max(0, n.d - 140) / 1500) ** 2.2 : 0; },
     /** round where the ground is to be made while it has you */
     get focus() { return moved ? ride.to : at; },
     /** the ground there may be made now (you are in the cloud, or past it) */
@@ -150,12 +150,12 @@ export function createTornado({ scene, P, camera, cam, hero, fx, sfx, buzz, tt, 
       free = Math.max(0, free - dt); follow(dt, day);
       { const k = mode !== 'idle' ? 1 : 0; view.thin += (k - view.thin) * Math.min(1, dt * 1.6); }
       const g = near && !hidden ? near.grow * (1 - near.rope) * (1 - sstep(700, SEE - 300, near.d)) : 0; gloom += (g - gloom) * Math.min(1, dt * 0.45);
-      view.set(near && !hidden && ready === 2 ? near : null, dt, light ? light.day : 1);
+      view.set(near && !hidden && ready === 2 ? near : null);
       wind.x = wind.z = 0;
       if (!near || mode !== 'idle') return;
       if (afoot && near.d > 1) { const f = pullAt(near.d, near.k), ix = (near.x - P.x) / near.d, iz = (near.z - P.z) / near.d; wind.x = ix * f.inward + iz * f.round * near.turn; wind.z = iz * f.inward - ix * f.round * near.turn; }
-      if (!told && near.d < 1900 && near.grow > 0.35 && !hidden && performance.now() - sayAt > 6000) { told = true; toast('Tornado', tt('A tornado has come down on the desert'), tt('Go near and it takes you up, and far away')); buzz('medium'); }
-      if (near.d < 260 && (buzzT -= dt) <= 0) { buzzT = mix(0.5, 1.6, near.d / 260); buzz('light'); }
+      if (!told && near.d < 1900 && near.grow > 0.35 && !hidden && performance.now() - sayAt > 6000) { told = true; toast('Sandstorm', tt('A great sandstorm is whirling over the desert'), tt('Go near and it takes you up, and far away')); buzz('medium'); }
+      if (near.d < 320 && (buzzT -= dt) <= 0) { buzzT = mix(0.5, 1.6, near.d / 320); buzz('light'); }
       if (can && free <= 0 && caught(near, P.x, P.y, P.z, near.base, near.t)) take();
     },
     /** one step of being carried off (main.js tornadoStep) */
