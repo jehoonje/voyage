@@ -253,7 +253,7 @@ const DEG = Math.PI / 180;
   for (const t of [0, EMOTES.call.dur]) for (const k of ['armLX', 'armRX', 'lean', 'headX']) if (Math.abs(pose(t)[k] || 0) > 0.02) still = false;
   for (let t = 0; t <= EMOTES.call.dur; t += 0.05) { const p = pose(t); for (const k of chans) if (k !== 'headY' && !Number.isFinite(p[k])) whole = false; for (const k in p) if (!Number.isFinite(p[k])) whole = false; }
   ok('the call begins and ends standing, in the poses\' own channels', still && whole);
-  ok('there is a button for it, and a key of its own', /data-emote="call"/.test(html) && new Set(Object.values(EMOTES).map((e) => e.key)).size === Object.keys(EMOTES).length);
+  ok('there is a button for it, and a key of its own', /id="emMove"/.test(html) && EMOTES.call.key === 'Digit6' && Object.values(EMOTES).filter((e) => e.key === EMOTES.call.key).length === 1);
   ok('someone you have blocked isn\'t heard', /m\.type === 'call'[\s\S]{0,140}peerBlocked/.test(main));
   ok('the air is patched before anything is drawn', main.indexOf("'./airlight.js'") > 0 && main.indexOf("'./airlight.js'") < main.indexOf("from './world.js'") && main.indexOf("'./airlight.js'") < main.indexOf("from './sky.js'"));
   ok('the whale and the book type are credited', /echo-whale\.glb/.test(lic) && /Gowun Batang/.test(lic));

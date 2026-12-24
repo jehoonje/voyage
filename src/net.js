@@ -6,7 +6,7 @@
 //   st   position, facing, speed and what you're doing (sitting, fishing, emote), ~4/s while moving
 //   hi   name + character look (on joining a cell, every 10 s, and when someone asks "who")
 //   who  "I see you but don't know your look"
-//   ev   one-offs: an emote, a catch, a fire or a sign appearing, a fire going out
+//   ev   one-offs: an emote, an emoji, a catch, a fire or a sign appearing, a fire going out
 //   dm   a word to one player near you (to: their id): asking to trade, an offer, ready, done (trade.js)
 //
 // Transports: Supabase Realtime broadcast, or (testing, ?net=local) BroadcastChannel between tabs.
@@ -21,6 +21,7 @@ import { createCharacter, sanitize } from './character/character.js';
 import { DEFAULT_SPEC } from './character/parts.js';
 import { EMOTES, trophyPose, FIRE_SIT } from './emotes.js';
 import { SPECIES } from './fishing.js';
+import { createEmojiPops, isEmoji } from './emoji.js';
 import { t as tt } from './i18n.js';
 import { isClean } from './clean.js';
 
@@ -220,6 +221,7 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
   // timers run on the wall clock (not frame time, which is capped when frames are slow)
   let home = null, sendAt = 0, helloAt = 0, lastSig = '', whoT = 0, enabled = false;
   const labels = document.getElementById('names');
+  const pops = createEmojiPops(labels); // emoji over the others' heads
 
   /** presence state ({ key: [state] }) → the others online, and only them */
   function readPresence(state) {
@@ -293,7 +295,7 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
     if (p.char) p.char.dispose();
     if (p.ghost) { p.ghost.dispose(); p.ghost = null; }
     onEvent && onEvent({ type: 'gone', from: p.id });
-    p.label.remove();
+    p.label.remove(); pops.drop(p.id);
     peers.delete(p.id);
   }
 
@@ -354,6 +356,7 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
         if (m.k === 'call') { const q = p.buf[p.buf.length - 1]; if (q && onEvent) onEvent({ type: 'call', from: p.id, x: q.x, y: q.y, z: q.z }); } // (heard from where they stand)
       }
       else if (e === 'emote' && m.k === null) p.emote = null;
+      else if (e === 'emoji' && isEmoji(m.k)) pops.show(p.id, m.k); // (over their head, see update)
       else if (e === 'catch' && SPECIES[m.sp]) {
         const cm = Math.round(Math.max(1, Math.min(200, num(m.cm))));
         if (m.big) p.trophy = 0.001;
@@ -554,7 +557,7 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
         const vis = shown.has(p) && !!p.char && p.char.ready && (!warm || p.warm === 'done' || (p.warm === 'pending' && now - p.warmAt > 1.5)); // (never held back long)
         if (p.char) p.char.root.visible = vis;
         if (p.ghost) p.ghost.show(vis);
-        if (!vis) { p.label.hidden = true; continue; }
+        if (!vis) { p.label.hidden = true; pops.place(p.id, dt); continue; }
         const want = Math.min(DELAY_MAX, Math.max(DELAY_MIN, Math.min(0.25, p.gap || 0.2) + (p.late || 0) + 0.03));
         p.delay = p.delay === undefined ? want : p.delay + (want - p.delay) * Math.min(1, dt * 1.5); // (eased: no lurch)
         let q = sampleAt(p, now - p.delay);
@@ -583,13 +586,14 @@ export function createNet({ scene, camera, local = false, onEvent, ghost = null,
         // name tag (and what they just caught) above the head
         tmpV.set(p.P.x, p.P.y + 2.05, p.P.z).project(camera);
         const dist = Math.sqrt((p.P.x - s.x) ** 2 + (p.P.z - s.z) ** 2);
-        if (tmpV.z > 1 || dist > 70) { p.label.hidden = true; }
+        if (tmpV.z > 1 || dist > 70) { p.label.hidden = true; pops.place(p.id, dt); }
         else {
           p.label.hidden = false;
           if (p.sayT > 0) { p.sayT -= dt; p.label.textContent = `${p.name} · ${p.say}`; p.label.classList.add('say'); }
           else if (p.label.classList.contains('say')) { p.label.textContent = p.name; p.label.classList.remove('say'); }
           const lx = Math.round(((tmpV.x + 1) / 2) * w), ly = Math.round(((1 - tmpV.y) / 2) * h);
           if (lx !== p.lx || ly !== p.ly) { p.lx = lx; p.ly = ly; p.label.style.transform = `translate(${lx}px, ${ly}px) translate(-50%, -100%)`; } // (whole pixels: no restyle for a sliver)
+          pops.place(p.id, dt, lx, ly - 26); // an emoji: just above the name
           const op = Math.round(Math.max(0.35, 1 - dist / 70) * 50) / 50;
           if (op !== p.op) { p.op = op; p.label.style.opacity = String(op); }
         }

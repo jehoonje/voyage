@@ -4,6 +4,7 @@
 //   node tools/outfit-test.mjs
 import { readFileSync } from 'fs';
 import { bake } from '../src/character/bake.js';
+import { BONES } from '../src/character/rig.js';
 import { partShape, kit, TOPS, BOTTOMS, SHOES, BODY_KEYS, forBody } from '../src/character/parts.js';
 
 let n = 0, bad = 0;
@@ -60,10 +61,12 @@ for (const body of BODY_KEYS) {
   }
 }
 ok('no leg comes through any trousers or skirt, on either body', through.length === 0, through.join(' '));
-// cargos: wide, and still two legs — clear air between them from below the crotch to the hem, in the full mesh and in the
-// coarser copy (the shadow, a figure far off); their outside, pockets and seat as wide as they were
+// trousers and shorts: wide, and still two legs — clear air between them from below the crotch to the hem, in the full mesh
+// and in the coarser copy (the shadow, a figure far off); their outside, pockets and seat as wide as they were. Each leg's
+// cloth goes with its own leg alone, or a web would stretch between them when they part (the breaststroke's kick)
+const trousers = Object.keys(BOTTOMS).filter((b) => BOTTOMS[b].g.type !== 'skirt'), other = BONES.map((b) => b.side || 0);
 const legs2 = [];
-for (const body of BODY_KEYS) for (const [b, plain] of [['cargo', 'wide'], ['camo', 'wide'], ['balloon', null], ['cargoshorts', 'shorts']]) {
+for (const body of BODY_KEYS) for (const b of trousers) {
   const g = BOTTOMS[b].g, f = partShape('bottom', { g, body }).sdf, was = partShape('bottom', { g: { ...g, split: false }, body }).sdf, { Y, Yinv } = kit(body);
   const hem = g.type === 'shorts' ? 0.28 : g.type === 'balloon' ? 0.1 : 0.085, tag = `${b}/${body}`;
   for (let y = hem; y <= 0.3; y += 0.01) for (let z = -0.09; z <= 0.09; z += 0.01) if (f(0, Y(y), z) < 0.009) { legs2.push(`${tag} joined at ${y.toFixed(2)}`); z = 1; y = 1; }
@@ -73,9 +76,10 @@ for (const body of BODY_KEYS) for (const [b, plain] of [['cargo', 'wide'], ['cam
   for (const q of [1.6, 3.2]) { // no triangle bridges the middle below the crotch
     const m = bake('bottom', { g, body }, q), at = (i, k) => m.position[m.index[i] * 3 + k];
     for (let i = 0; i < m.index.length; i += 3) { const x = [at(i, 0), at(i + 1, 0), at(i + 2, 0)], top = Math.max(at(i, 1), at(i + 1, 1), at(i + 2, 1)); if (Yinv(top) < 0.3 && Math.min(...x) < 0 && Math.max(...x) > 0) { legs2.push(`${tag} ×${q} bridged`); break; } }
+    for (let v = 0; v < m.skinIndex.length; v++) { const p = (v >> 2) * 3; if (Yinv(m.position[p + 1]) < 0.3 && m.skinWeight[v] > 0 && m.position[p] * other[m.skinIndex[v]] < 0) { legs2.push(`${tag} ×${q} pulled by the other leg`); break; } }
   }
 }
-ok('cargos keep their two legs apart (both bodies, near and far), as wide outside as before', legs2.length === 0, legs2.join(' · '));
+ok('all trousers and shorts keep their two legs apart (both bodies, near and far, swimming too), as wide outside as before', trousers.length === 9 && legs2.length === 0, legs2.join(' · '));
 // bare arms under a tee: covered by the sleeve at the shoulder; the layer under an open jacket shows only in its opening
 for (const body of BODY_KEYS) {
   const top = partShape('top', { g: TOPS.workjacket.g, body }).sdf, inner = bake('inner', { body }, 2).position, Y = kit(body).Y, w = TOPS.workjacket.g.open;

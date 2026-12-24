@@ -67,7 +67,7 @@
     "test:admin": "node tools/admin-test.mjs",
     "test:map": "node tools/map-zoom-test.mjs",
     "test:stream": "node tools/chunk-stream-test.mjs && node tools/warm-test.mjs && node tools/shadow-turns-test.mjs",
-    "test:ui": "node tools/ui-size-test.mjs && node tools/buttons-test.mjs",
+    "test:ui": "node tools/ui-size-test.mjs && node tools/buttons-test.mjs && node tools/wheel-test.mjs",
     "test:wake": "node tools/wake-test.mjs",
     "test:trade": "node tools/trade-test.mjs",
     "shots:showcase": "python3 tools/showcase-shots.py",
