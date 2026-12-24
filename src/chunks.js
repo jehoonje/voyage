@@ -329,6 +329,7 @@ export class ChunkManager {
           else if (STONE_VARY.has(t)) { // each stone a shade of its own: lighter or darker, a touch warmer or cooler
             const h2 = (rr * 7.31) % 1, v = 0.86 + 0.26 * ((rr * 3.17) % 1), w = (h2 - 0.5) * 0.1;
             col.setRGB(v * (1 + w), v, v * (1 - w * 1.2));
+            if (t === 'rock' && L[q * 6 + 1] < 0.6) { const wet = Math.min(1, Math.max(0, (0.6 - L[q * 6 + 1]) / 1.2)); col.setRGB(col.r * (1 - 0.3 * wet), col.g * (1 - 0.18 * wet), col.b * (1 - 0.34 * wet)); } // a boulder in the shallows: wet, dark, a film of green weed on it (colour only)
             im.setColorAt(q, col);
           }
         }
