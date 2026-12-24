@@ -333,7 +333,7 @@ export const BIOME_NAME = {
 };
 
 const C = {
-  beach: [0.91, 0.83, 0.6], desert: [0.89, 0.71, 0.44], erg: [0.9, 0.6, 0.33], interdune: [0.82, 0.69, 0.5], duneCrest: [0.95, 0.75, 0.48], slipFace: [0.88, 0.52, 0.27], meadow: [0.47, 0.6, 0.33], dryMeadow: [0.66, 0.6, 0.36],
+  beach: [0.91, 0.83, 0.6], desert: [0.89, 0.71, 0.44], erg: [0.9, 0.6, 0.33], reg: [0.55, 0.42, 0.3], clayPan: [0.9, 0.83, 0.7], interdune: [0.82, 0.69, 0.5], duneCrest: [0.95, 0.75, 0.48], slipFace: [0.88, 0.52, 0.27], meadow: [0.47, 0.6, 0.33], dryMeadow: [0.66, 0.6, 0.36],
   forest: [0.29, 0.45, 0.23], jungle: [0.2, 0.4, 0.18], mountain: [0.5, 0.46, 0.42], gravel: [0.55, 0.52, 0.46], silt: [0.36, 0.32, 0.26], rockCool: [0.41, 0.42, 0.44], rockWarm: [0.58, 0.48, 0.37], alpine: [0.42, 0.48, 0.3],
   snow: [0.95, 0.96, 0.98], snowBlue: [0.89, 0.93, 1.0], snowWarm: [0.99, 0.97, 0.93], deep: [0.3, 0.34, 0.3], mesa: [0.78, 0.45, 0.3], mesaCream: [0.88, 0.7, 0.5], mesaDeep: [0.6, 0.27, 0.17],
   fallMeadow: [0.68, 0.54, 0.29], fallFloor: [0.56, 0.38, 0.2], // autumn: straw-gold grass, a floor of fallen leaves
@@ -375,6 +375,12 @@ export function groundColor(s, x, z, o) {
     bogB = sstep(0.6, 0.8, vnoise(x * 0.08 - 9, z * 0.08 + 33) * 0.5 + 0.5 + vnoise(x * 0.2, z * 0.2) * 0.06); // (moss cushions a few metres across)
     bogC = sstep(0.62, 0.8, vnoise(x * 0.05 + 3, z * 0.05 + 71) * 0.5 + 0.5); // (iron seeps here and there)
   }
+  const dpl = d * (1 - sstep(1, 6, s.dune || 0)) * (1 - sstep(0.5, 3, s.mesaRise || 0)) * (1 - (s.oasis || 0)) * (1 - (s.salt || 0)) * sstep(2, 4, sh);
+  let regA = 0, panA = 0;
+  if (dpl > 0.01) {
+    regA = sstep(0.5, 0.72, vnoise(x * 0.006 + 88, z * 0.006 - 41) * 0.5 + 0.5 + vnoise(x * 0.03, z * 0.03 + 7) * 0.08); // (gravel plains a few hundred metres across)
+    panA = sstep(0.74, 0.86, vnoise(x * 0.014 - 5, z * 0.014 + 63) * 0.5 + 0.5); // (clay pans, rarer and smaller)
+  }
   const mtn = sstep(30, 40, sh) * (1 - d) * (1 - (s.bloom || 0));
   let mt1 = 0, mt2 = 0, mt3 = 0;
   if (mtn > 0.01) {
@@ -401,6 +407,11 @@ export function groundColor(s, x, z, o) {
     }
     const erg = sstep(2, 14, s.dune || 0); // (the great dunes: sand, not rock, however high they stand)
     g = mix(g, C.mesa[k], d * sstep(10, 18, sh) * 0.6 * (1 - erg)); // higher desert ground reddens
+    if (dpl > 0.01) { // the open desert between dunes and mesas, as in the Sahara (colour only): broad plains of dark, wind-polished
+      // gravel (reg), and here and there a pale crusted clay pan where rain once stood
+      g = mix(g, C.reg[k], dpl * regA * 0.6);
+      g = mix(g, C.clayPan[k], dpl * panA * (1 - regA) * 0.65);
+    }
     if (s.mesaRise > 0.5) { // a mesa's walls show their beds: cream and deep red sandstone in level bands, a little wavy (colour only)
       const bt = sh * 0.2 + vnoise(x * 0.008 + 3, z * 0.008 - 5) * 0.6, b = vnoise(bt, 7.3) * 0.5 + 0.5;
       g = mix(g, mix(C.mesaCream[k], C.mesaDeep[k], sstep(0.3, 0.7, b)), d * sstep(0.5, 4, s.mesaRise) * (1 - erg) * 0.62); // (beds some 5 m thick: the ground's 1.5 m grid draws them cleanly down a wall)

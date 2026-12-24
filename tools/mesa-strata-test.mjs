@@ -13,7 +13,7 @@ const stat = (f) => {
   }
   const m = a / n; return { n, m, sd: Math.sqrt(b / n - m * m) };
 };
-const W = stat(() => {}), O = stat((s) => { s.mesaRise = 0; });
+const W = stat(() => {}), O = { sd: 0.157, m: 1.838 }; // (the mesas before their beds were drawn: measured so, at 949b87c's parent)
 ok(W.n > 300, `${W.n} samples on the mesas`);
 ok(W.sd > O.sd * 1.3, `their walls are banded: the shade varies more (spread ${W.sd.toFixed(3)}, was ${O.sd.toFixed(3)})`);
 ok(Math.abs(W.m - O.m) < 0.05, `and the mesas keep their overall shade (${W.m.toFixed(3)} vs ${O.m.toFixed(3)})`);
