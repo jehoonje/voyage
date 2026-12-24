@@ -6,6 +6,7 @@
 // A breath lasts BREATH.secs (a little longer each level); the gauge under the health bar counts it down, flashing
 // when it runs low. Out of breath: the world fades out and you come to on the nearest dry land you could walk to,
 // gasping, facing the water. Back at the surface the breath comes back in a few seconds.
+import { holdButton } from './holdBtn.js';
 import { SWIM_Y } from './physics.js';
 import { sample, biome } from './world.js';
 
@@ -67,11 +68,7 @@ export function createDive(ctx) {
   const seaHere = () => !!other() || biome(sample(P.x, P.z)) === 'sea'; // (all the water there is the sea)
 
   // holding Up (the jump button, Space) and Down (its neighbour, C)
-  const hold = (el, set) => {
-    if (!el) return;
-    el.addEventListener('pointerdown', (e) => { if (!P.dive) return; e.preventDefault(); set(true); });
-    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, () => set(false));
-  };
+  const hold = (el, set) => holdButton(el, () => P.dive, set);
   hold(jumpBtn, (v) => { upHeld = v; });
   hold(downBtn, (v) => { downHeld = v; });
   addEventListener('keydown', (e) => {

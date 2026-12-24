@@ -43,7 +43,14 @@ export function createFling(whirl, from, to, floor = () => 0) {
   const dx = from.x - whirl.x, dz = from.z - whirl.z, r0 = Math.max(1.2, Math.hypot(dx, dz)), a0 = Math.atan2(dz, dx), sgn = whirl.spin || 1, r1 = Math.min(r0, 3 + whirl.r * 0.1);
   const base = Math.max(floor(whirl.x, whirl.z), from.y - 2), up = 9 + whirl.r * 0.3, s = { t: 0, x: from.x, y: from.y, z: from.z, phase: 'spin', turn: 0, u: 0, v: 0 };
   const end = { x: to.x - Math.sin(to.dir) * BACK, z: to.z - Math.cos(to.dir) * BACK }; end.y = Math.max(floor(end.x, end.z), to.y) + OVER;
-  let p0 = null, tx = 0, tz = 0;
+  let p0 = null, tx = 0, tz = 0, over = null;
+  const arc = (u) => mix(p0.y, end.y, sstep(0, 1, u)) + TOP * 10.915 * u ** 1.5 * (1 - u) ** 2, room = (u) => 14 * Math.min(1, u * 8) * (1 - sstep(0.9, 1, u)), N = 180;
+  /** how much higher the way must lie to clear what stands under it: looked at all along before setting off, and drawn as one smooth swell */
+  function survey() {
+    let l = Array.from({ length: N + 1 }, (_, i) => { const u = i / N, k = flown(u); return Math.max(0, floor(mix(p0.x, end.x, k), mix(p0.z, end.z, k)) + room(u) + 5 * Math.min(1, u * 8, (1 - u) * 8) - arc(u)); });
+    const each = (f) => { l = l.map((_, i) => f(i)); }, W = 11, at = (i) => l[Math.max(0, Math.min(N, i))]; const wide = l.map((_, i) => { let m = 0; for (let j = -W; j <= W; j++) m = Math.max(m, at(i + j)); return m; }); l = wide;
+    for (let q = 0; q < 2; q++) each((i) => { let m = 0; for (let j = -5; j <= 5; j++) m += at(i + j); return m / 11; }); over = l;
+  }
   return {
     state: s, end,
     step(dt) {
@@ -53,10 +60,10 @@ export function createFling(whirl, from, to, floor = () => 0) {
         const a = a0 + sgn * s.turn, r = mix(r0, r1, sstep(0, 0.8, u)) * (1 + 0.5 * sstep(0.86, 1, u));
         s.x = whirl.x + Math.cos(a) * r; s.z = whirl.z + Math.sin(a) * r; s.y = mix(from.y, base, sstep(0, 0.3, u)) + up * u ** 1.8 + Math.sin(s.turn * 1.3) * 0.25 * u;
       } else {
-        if (!p0) { p0 = { x: s.x, y: s.y, z: s.z }; }
-        const u = s.u = Math.min(1, (s.t - SPIN) / FLY), k = flown(u), hump = 10.915 * u ** 1.5 * (1 - u) ** 2; s.phase = u >= 1 ? 'done' : 'fly';
-        tx = mix(p0.x, end.x, k); tz = mix(p0.z, end.z, k); const y = mix(p0.y, end.y, sstep(0, 1, u)) + TOP * hump;
-        s.x = tx; s.z = tz; s.y = Math.max(y, floor(tx, tz) + 12 * Math.min(1, u * 8) * (1 - sstep(0.9, 1, u))); // (over whatever stands in the way)
+        if (!p0) { p0 = { x: s.x, y: s.y, z: s.z }; survey(); }
+        const u = s.u = Math.min(1, (s.t - SPIN) / FLY), k = flown(u); s.phase = u >= 1 ? 'done' : 'fly';
+        tx = mix(p0.x, end.x, k); tz = mix(p0.z, end.z, k); const q = u * N, i = Math.min(N - 1, Math.floor(q)), y = arc(u) + mix(over[i], over[i + 1], q - i) * sstep(0, 0.07, u) * (1 - sstep(0.88, 1, u));
+        s.x = tx; s.z = tz; s.y = Math.max(y, floor(tx, tz) + 0.4 * room(u)); // (over whatever stands in the way)
         s.turn += dt * mix(9, 2.4, u);
       }
       s.v = dt > 0 ? Math.hypot(s.x - ox, s.y - oy, s.z - oz) / dt : s.v;

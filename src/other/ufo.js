@@ -1,16 +1,19 @@
-// The UFO (UFO): the one ride of the other side, from Lv.30. Two smooth cones of bare cement grown together at the waist, their
+// The UFO (UFO): the one ride of the other side, from Lv.30. Two smooth cones of deep navy grown together at the waist, their
 // ends cut off flat; in the waist a cockpit is let into it, a rim round its edge, and one sits down in that to the ribs, legs
-// ahead under the nose, a little stick between the knees. Nothing on it turns, shines or opens.
+// ahead under the nose, a little stick between the knees. Nothing on it turns or opens; all over it
+// lie grains of light, very many and very small, that glint by turns, as if it had been through the stars.
 //
 // Called from Ride it comes down out of the sky to where you stand and takes you up. The stick, Up (Jump, Space) and Down
 // (its neighbour, C) fly it (ufoFlight.js: how). Getting off, it sets you down first, wherever you are; over the sea, on the
 // water, where it will not go itself. Then it is off again. Low over the water the air it stands on tears the sea up (spray.js).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { flyUfo, speedOf, topAt, HIGH, UFO_LVL, CLEAR } from './ufoFlight.js';
+import { flyUfo, speedOf, topAt, HIGH, UFO_LVL, CLEAR, CLIMB, STEEP } from './ufoFlight.js';
 import { noiseSource } from '../noiseLoop.js';
+import { holdButton } from '../holdBtn.js';
 import { createSpray } from './spray.js';
-import { sstep, mix, clamp } from '../noise.js';
+import { OU } from './ground.js';
+import { hash2, sstep, mix, clamp } from '../noise.js';
 import { SWIM_Y } from '../physics.js';
 
 const MID = 0.05; // m: the hull's middle, from the rider's feet as they would stand (the hips come down into the cockpit)
@@ -37,11 +40,11 @@ function shapes() {
   SHAPE = mergeGeometries(parts.map((g, i) => { const q = g.toNonIndexed(), p = q.attributes.position, r = new Float32Array(p.count); for (let k = 0; k < p.count; k++) r[k] = i < 3 ? hullAt(p.getZ(k)) : -1; q.setAttribute('aR', new THREE.BufferAttribute(r, 1)); q.deleteAttribute('uv'); return q; }));
   const cyl = (r0, r1, h, y) => new THREE.CylinderGeometry(r1, r0, h, 14).translate(0, y, 0);
   STICK = mergeGeometries([cyl(0.075, 0.07, 0.03, 0.01), cyl(0.06, 0.058, 0.025, 0.035), cyl(0.048, 0.044, 0.025, 0.06), cyl(0.014, 0.014, 0.17, 0.14), cyl(0.026, 0.03, 0.095, 0.26), new THREE.SphereGeometry(0.031, 14, 10).translate(0, 0.31, 0)].map((g) => { const q = g.toNonIndexed(); q.deleteAttribute('uv'); return q; }));
-  CEMENT = new THREE.MeshLambertMaterial({ color: 0x5f625b }); RUBBER = new THREE.MeshLambertMaterial({ color: 0x191a1d }); LINING = new THREE.MeshLambertMaterial({ color: 0x24252b, side: THREE.DoubleSide });
+  CEMENT = new THREE.MeshLambertMaterial({ color: 0x080d2b }); RUBBER = new THREE.MeshLambertMaterial({ color: 0x191a1d }); LINING = new THREE.MeshLambertMaterial({ color: 0x24252b, side: THREE.DoubleSide });
   // where the cockpit is the hull is open: that much of its skin is left out (and lets the light by)
   const OPEN = `{ vec2 q = vec2(vHull.x / ${PIT.x.toFixed(4)}, (vHull.z - ${PIT.at.toFixed(4)}) / ${PIT.z.toFixed(4)}); if (vHull.y > 0. && vHull.y < ${(WAIST + 0.12).toFixed(3)} && dot(q, q) < .97 && abs(length(vHull.xy) - vHullR) < .012) discard; }`, V_HULL = `attribute float aR; varying vec3 vHull; varying float vHullR;`;
   SHADE = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); SHADE.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + V_HULL).replace('#include <begin_vertex>', '#include <begin_vertex>\nvHull = position; vHullR = aR;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vHull; varying float vHullR;').replace('#include <map_fragment>', OPEN + '\n#include <map_fragment>'); };
-  CEMENT.onBeforeCompile = (sh) => { // smoothed by hand: broad faint clouds in the grey, and a grain one sees only close to
+  CEMENT.onBeforeCompile = (sh) => { // smoothed by hand: broad faint clouds in the blue, and a grain one sees only close to
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + V_HULL).replace('#include <begin_vertex>', '#include <begin_vertex>\nvHull = position; vHullR = aR;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vHull; varying float vHullR;
@@ -50,14 +53,35 @@ float cN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); re
       .replace('#include <color_fragment>', `#include <color_fragment>
 ${OPEN}
 { vec3 q = vHull + 7.; float a = cN(q * vec3(1.7, 1.7, 2.6)) * .6 + cN(q * 5.3) * .4, g = cN(q * 46.) * .5 + cN(q * 90.) * .5, d = length(vViewPosition);
-  diffuseColor.rgb *= (.9 + .2 * a) * (1. + (g - .5) * .16 * (1. - smoothstep(4., 16., d))); }`);
+  diffuseColor.rgb *= (.85 + .3 * a) * (1. + (g - .5) * .12 * (1. - smoothstep(4., 16., d))); }`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float rim = pow(1. - abs(dot(normalize(vNormal), normalize(vViewPosition))), 3.); totalEmissiveRadiance += vec3(.07, .09, .3) * rim; }'); // (its edge drawn thinly against a dark sky)
   };
-  CEMENT.customProgramCacheKey = () => 'ufo-cement';
+  CEMENT.customProgramCacheKey = () => 'ufo-navy'; strew();
+}
+/* the grains of light on it: strewn evenly over its skin, each with its own time to glint */
+let GLINT = null, GLINTS = null; const PX = new THREE.Vector2();
+const GLINT_V = /* glsl */ `
+attribute vec4 aG; uniform float uT, uPx; varying float vA, vS; // aG: the way its bit of skin faces; a number of its own
+void main(){
+  vec4 mv = modelViewMatrix * vec4(position + aG.xyz * .004, 1.); vec3 n = normalize(normalMatrix * aG.xyz); float z = max(-mv.z, .1), face = dot(n, normalize(-mv.xyz)), h = aG.w, t = uT * (.5 + 1.7 * fract(h * 37.)) + h * 90.;
+  float glint = pow(.5 + .5 * sin(t), 14.), big = step(.9, fract(h * 91.)); gl_Position = projectionMatrix * mv; float px = uPx * projectionMatrix[1][1] * .5 / z; // (screen dots to a metre there)
+  gl_PointSize = clamp(px * (.0045 + .004 * fract(h * 53.) + .006 * big * glint), 1.15, 5.); vA = smoothstep(.02, .3, face) * (.3 + .3 * fract(h * 17.) + 1.3 * glint) * clamp(px / 55., .12, 1.); vS = big * glint;
+}`, GLINT_F = 'varying float vA, vS; void main(){ vec2 q = gl_PointCoord * 2. - 1.; float d = length(q); if (d > 1.) discard; float a = smoothstep(1., .25, d) + vS * smoothstep(.22, 0., min(abs(q.x), abs(q.y))) * (1. - d); gl_FragColor = vec4(vec3(1., 1., 1.06) * a * vA, 1.); }';
+export const UFO_SHADERS = { glint: [GLINT_V, GLINT_F] }, GRAINS = 5200;
+function strew() {
+  const p = SHAPE.attributes.position, m = SHAPE.attributes.normal, n = p.count / 3, sum = new Float32Array(n), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), N = new THREE.Vector3(); let s = 0; for (let i = 0; i < n; i++) { a.fromBufferAttribute(p, i * 3); b.fromBufferAttribute(p, i * 3 + 1).sub(a); c.fromBufferAttribute(p, i * 3 + 2).sub(a); s += b.cross(c).length(); sum[i] = s; }
+  const pos = [], att = []; for (let k = 0; pos.length < GRAINS * 3 && k < GRAINS * 2; k++) {
+    const want = hash2(k, 3) * s; let lo = 0, hi = n - 1; while (lo < hi) { const q = (lo + hi) >> 1; if (sum[q] < want) lo = q + 1; else hi = q; } let u = hash2(k, 17), v = hash2(k, 29); if (u + v > 1) { u = 1 - u; v = 1 - v; } const i = lo * 3, w = 1 - u - v;
+    a.fromBufferAttribute(p, i).multiplyScalar(w).addScaledVector(b.fromBufferAttribute(p, i + 1), u).addScaledVector(c.fromBufferAttribute(p, i + 2), v); N.fromBufferAttribute(m, i).multiplyScalar(w).addScaledVector(b.fromBufferAttribute(m, i + 1), u).addScaledVector(c.fromBufferAttribute(m, i + 2), v).normalize();
+    if (a.y > 0 && (a.x / PIT.x) ** 2 + ((a.z - PIT.at) / PIT.z) ** 2 < 0.97) continue; pos.push(a.x, a.y, a.z); att.push(N.x, N.y, N.z, hash2(k, 41)); }
+  GLINT = new THREE.BufferGeometry(); GLINT.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); GLINT.setAttribute('aG', new THREE.BufferAttribute(new Float32Array(att), 4));
+  GLINTS = new THREE.ShaderMaterial({ uniforms: { uT: OU.uT, uPx: { value: 900 } }, vertexShader: GLINT_V, fragmentShader: GLINT_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
 }
 export function buildUfo() {
   shapes(); const g = new THREE.Group(); g.name = 'ufo'; g.rotation.order = 'YXZ';
   const hull = new THREE.Mesh(SHAPE, CEMENT), well = new THREE.Mesh(WELL, LINING), stick = new THREE.Mesh(STICK, RUBBER); stick.position.set(0, 0.33, 0.29); stick.scale.setScalar(0.92); hull.customDepthMaterial = SHADE;
   for (const m of [hull, well, stick]) { m.castShadow = true; m.receiveShadow = true; g.add(m); }
+  const dust = new THREE.Points(GLINT, GLINTS); dust.frustumCulled = false; dust.renderOrder = 4; dust.onBeforeRender = (r) => { GLINTS.uniforms.uPx.value = r.getDrawingBufferSize(PX).y; }; g.add(dust);
   return { g, stick };
 }
 
@@ -68,13 +92,17 @@ export function ridePose(way = 0, climb = 0, now = 0) {
     armLX: -1.0 + b, armLZ: 0.1, elbowL: -0.2, armRX: -1.34 - climb * 0.05, armRZ: -0.3 + way * 0.06, elbowR: -0.2, headX: -0.05 - climb * 0.12, headY: way * 0.18 };
 }
 
+/** going ahead, how much it climbs (> 0) or dives for the way one looks: pitch, the camera's (0.3 or so at rest, more: down from
+ *  higher up, less than 0: up at the sky). A little either side of rest it keeps level; past that it soon goes steeply */
+export function lookClimb(p) { const k = p > 0.42 ? -(p - 0.42) * 3.6 : p < 0.02 ? (0.02 - p) * 4.4 : 0; return clamp(k * (0.55 + 0.45 * Math.min(1, Math.abs(k))), -STEEP, STEEP); }
+
 /** d: { P, hero, cam, tt, buzz, sfx, fx, scene, world (stand.js), sea(x, z), fleet, level(), toast, onOff() } */
 export function createUfo(d) {
   const { P, tt, buzz, sfx } = d, $ = (id) => document.getElementById(id), body = document.body;
-  let spray = null, built = null, mode = 'none', t = 0, up = false, down = false, label = null, from = null, way = 0, climb = 0, roll = 0, pitch = 0, voice = null, hush = 0, fell = 0, landing = false, last = 0;
+  let spray = null, built = null, mode = 'none', t = 0, up = false, down = false, label = null, from = null, way = 0, climb = 0, roll = 0, pitch = 0, spin = 0, voice = null, hush = 0, fell = 0, landing = false, last = 0;
   const v = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }, want = { x: 0, z: 0, up: 0 }, base = speedOf(d.fleet), top = base * HIGH, world = { groundAt: (x, z, y) => d.world.groundAt(x, z, y), ceilingAt: (x, z, y) => d.world.ceilingAt(x, z, y), sea: (x, z) => Math.max(0, d.sea(x, z)) };
 
-  const hold = (el, set) => { if (!el) return; el.addEventListener('pointerdown', (e) => { if (mode !== 'ride') return; e.preventDefault(); set(true); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, () => set(false)); };
+  const hold = (el, set) => holdButton(el, () => mode === 'ride', set);
   if (typeof document !== 'undefined') {
     hold($('jumpBtn'), (q) => { up = q; }); hold($('diveDown'), (q) => { down = q; });
     addEventListener('keydown', (e) => { if (mode !== 'ride' || (e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) return; if (e.code === 'Space') { up = true; e.preventDefault(); } if (e.code === 'KeyC' || e.code === 'ControlLeft') { down = true; e.preventDefault(); } });
@@ -143,22 +171,22 @@ export function createUfo(d) {
         return up1 > 0.15 ? ridePose(0, 0, now) : null;
       }
       // flying
-      const p = d.cam.pitch; want.x = held || landing ? 0 : wx; want.z = held || landing ? 0 : wz; want.up = held ? 0 : (up ? 1 : 0) - (down ? 1 : 0);
-      if (!held && !want.up) { if (p > 0.6) want.up = -Math.min(1, (p - 0.6) * 2.2) * ahead; else if (p < -0.12) want.up = Math.min(1, (-0.12 - p) * 2.4) * ahead; }
+      const p = d.cam.pitch; want.x = held || landing ? 0 : wx; want.z = held || landing ? 0 : wz; want.up = held ? 0 : ((up ? 1 : 0) - (down ? 1 : 0)) * 1.2; // (the buttons, held, with the stick or without)
+      if (!held && !want.up) { want.up = lookClimb(p) * ahead; }
       const face0 = P.face, low = Math.max(world.groundAt(P.x, P.z, P.y), world.sea(P.x, P.z)) + CLEAR;
-      if (landing) want.up = -clamp((P.y - low) / 26, 0.12, 1.6);
+      if (landing) want.up = -clamp((P.y - low) / 48, 0.06, 1);
       v.x = P.x; v.y = P.y; v.z = P.z; const hit = flyUfo(v, dt, want, world, base);
       if (hit > 14 && now > hush) { hush = now + 500; buzz(hit > 45 ? 'heavy' : 'medium'); sfx.thud(Math.min(1, 0.25 + hit / 90)); for (let i = 0; i < 3; i++) d.fx.smoke(v.x, v.y, v.z, 3, 0x8d82cf); }
       P.x = v.x; P.y = v.y; P.z = v.z; P.vx = v.vx; P.vz = v.vz; P.vy = 0; P.grounded = false; P.swim = false; P.dive = false;
       const hs = Math.hypot(v.vx, v.vz), k = hs / top;
       if (hs > 1.5 || Math.hypot(want.x, want.z) > 0.1) { let q = (Math.hypot(want.x, want.z) > 0.1 ? Math.atan2(want.x, want.z) : Math.atan2(v.vx, v.vz)) - P.face; q = Math.atan2(Math.sin(q), Math.cos(q)); P.face += q * (1 - Math.exp(-dt * 9)); } // (its nose goes to where you point, ahead of its way)
       let turn = P.face - face0; turn = Math.atan2(Math.sin(turn), Math.cos(turn)) / Math.max(dt, 1e-3);
-      way += (clamp(turn / 2.6, -1, 1) - way) * Math.min(1, dt * 7); climb += (clamp(v.vy / 88, -1, 1) - climb) * Math.min(1, dt * 7);
-      roll = -way * 0.62 * (0.4 + 0.6 * k) + Math.sin(now * 0.0011) * 0.012; pitch = -climb * 0.34 + k * 0.05 + Math.sin(now * 0.0015) * 0.01;
+      spin += (clamp(turn, -4, 4) - spin) * (1 - Math.exp(-dt * 7)); /* (a thumb's moves reach us in fits: what it leans by is their run, not each of them) */ way += (clamp(spin / 2.6, -1, 1) - way) * (1 - Math.exp(-dt * 6)); climb += (clamp(Math.atan2(v.vy, Math.max(70, hs)) / 0.95, -1, 1) - climb) * (1 - Math.exp(-dt * 6));
+      roll = -way * 0.62 * (0.4 + 0.6 * k) + Math.sin(now * 0.0011) * 0.012; pitch = -climb * 0.62 + k * 0.05 + Math.sin(now * 0.0015) * 0.01;
       P.tiltX = pitch; P.tiltZ = roll; P.tiltPivot = MID;
       place(P.x, P.y, P.z, P.face); built.stick.rotation.set(clamp(k * 0.3 + (ahead > 0 ? 0.12 : 0), 0, 0.4), 0, -way * 0.3);
       { const deep = deepAt(P.x, P.z), alt = P.y - low, wet = spray.update(dt, true, P.x, P.y, P.z, v.vx, v.vz, k, alt, deep); // the water under it, or the sand
-        if (alt < 1.5 && fell < -26 && deep > 0.35 && now > hush) { hush = now + 900; spray.burst(P.x, world.sea(P.x, P.z), P.z, clamp(-fell / 60, 0.5, 1.2)); sfx.play('bigSplash', { vol: 0.7, jitter: 0.1 }); buzz('light'); } fell = alt < 1.5 ? 0 : v.vy;
+        if (alt < 1.5 && fell < -9 && deep > 0.35 && now > hush) { hush = now + 900; spray.burst(P.x, world.sea(P.x, P.z), P.z, clamp(-fell / 60, 0.5, 1.2)); sfx.play('bigSplash', { vol: 0.7, jitter: 0.1 }); buzz('light'); } fell = alt < 1.5 ? 0 : v.vy;
         if (voice) voice.set(k, climb, wet); }
       if (landing && P.y - low < 0.2 && hs < 6) { const wet = d.world.groundAt(P.x, P.z, P.y) < SWIM_Y; finish(); buzz('light'); if (wet) d.toast('UFO', tt('It will not go into the water'), tt('From here you swim')); }
       return ridePose(way, climb, now);
