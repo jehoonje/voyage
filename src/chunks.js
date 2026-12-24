@@ -41,6 +41,15 @@ const LOD_ON = typeof location === 'undefined' || !/[?&]lod=0\b/.test(location.s
 const LOD_FAR = TOUCH ? 40 : 70;
 const LEAF_HUE = new Set(['pine', 'broad', 'jungle', 'birch', 'willow', 'bush', 'fern', 'bigleaf']); // (leaves that vary in hue tree to tree)
 const STONE_VARY = new Set(['rock', 'redrock', 'snowrock', 'crag', 'stonehead', 'log', 'snowlog', 'driftwood', 'snag', 'bones', 'cactus']); // (no cost: a colour per instance; the deadwood and bones too)
+// each tree's trunk a bark of its own too: some older and darker, some greyer, some a warmer red-brown (the brown bark
+// already had an instance-colour program, for the fallen logs: no new program, nothing more drawn)
+const BARK_VARY = new Set([TREE_MAT.bark, TYPES.snowlog[0][1]]);
+export function barkShade(rr, snowy) {
+  const a = (rr * 5.71) % 1, b = (rr * 9.13) % 1;
+  if (snowy) { const v = 0.92 + 0.12 * a; return [v, v, v]; } // (snow on the bark: lighter or darker only, never tinted)
+  const v = 0.84 + 0.34 * a, w = (b - 0.5) * 0.24; // w>0 a warmer, redder bark; w<0 a cooler, greyer one
+  return [v * (1 + w), v * (1 + w * 0.25), v * (1 - w * 0.9)];
+}
 // on a phone, the woods' small things cost a draw each in every chunk (jehoon picked lighter on phones only, Dec 24):
 // the lying wood throws no shadow (a few centimetres of shade under a trunk), and mushrooms show only within some 12 m
 // of the chunk's edge; a computer keeps all of it
@@ -330,6 +339,7 @@ export class ChunkManager {
             col.setRGB(b[0] * v * (1 + 0.16 * hue), b[1] * (0.9 + rr * 0.2), b[2] * v * (1 - 0.22 * hue));
             im.setColorAt(q, col);
           }
+          else if (BARK_VARY.has(mat) && !STONE_VARY.has(t)) { const k = barkShade(rr, mat !== TREE_MAT.bark); col.setRGB(k[0], k[1], k[2]); im.setColorAt(q, col); }
           else if (STONE_VARY.has(t)) { // each stone a shade of its own: lighter or darker, a touch warmer or cooler
             const h2 = (rr * 7.31) % 1, v = 0.86 + 0.26 * ((rr * 3.17) % 1), w = (h2 - 0.5) * 0.1;
             col.setRGB(v * (1 + w), v, v * (1 - w * 1.2));
@@ -480,7 +490,7 @@ export class ChunkManager {
       dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
       for (const t in TYPES) {
         for (const [geo, mat, tint0] of TYPES[t]) {
-          const tint = tint0 || STONE_VARY.has(t); // (a stone's own shade is an instance colour too: its own program)
+          const tint = tint0 || STONE_VARY.has(t) || (BARK_VARY.has(mat) && t !== 'pine' && t !== 'snowpine'); // (a stone's own shade is an instance colour too: its own program; the bark both ways: the trunks and logs with a colour, the models that wear the oaks' bark (glb.js) without, warmed here by the pine's)
           const id = mat.uuid + (tint ? '+c' : '');
           if (made.has(id)) continue; // the same material with or without instance colours: one program each
           made.add(id);
