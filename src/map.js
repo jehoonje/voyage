@@ -51,11 +51,18 @@ function homeIcon(c, x, y, r, fill, kind, ink = true) {
   if (ink) { c.lineWidth = 1.5; c.strokeStyle = '#1a1208'; c.stroke(); }
 }
 
+/** a great sandstorm's mark: a stout whirl of sand, wide above (r: half its height) */
+function stormIcon(c, x, y, r) {
+  c.beginPath(); c.arc(x, y, r * 1.5, 0, Math.PI * 2); c.fillStyle = '#3b2a18'; c.fill(); c.lineWidth = r * 0.24; c.strokeStyle = '#f0cf98'; c.stroke();
+  c.lineCap = 'round'; c.strokeStyle = '#f0cf98'; c.lineWidth = r * 0.3;
+  for (const [dy, w, dx] of [[-0.8, 0.92, 0.05], [-0.28, 0.7, -0.08], [0.24, 0.46, 0.08], [0.74, 0.22, -0.02]]) { c.beginPath(); c.moveTo(x + (dx - w) * r, y + (dy - 0.07) * r); c.quadraticCurveTo(x + dx * r, y + (dy + 0.24) * r, x + (dx + w) * r, y + (dy - 0.07) * r); c.stroke(); }
+}
+
 export function createMap(progress, getPlayer, extra = {}) {
   const $ = (id) => document.getElementById(id);
   const el = $('map'), cv = $('mapCv'), ctx = cv.getContext('2d');
   const st = progress.state;
-  let showAll = false, open = false, zoom = 6, cx = 0, cz = 0, raf = 0, travel = false, moved = 0, liveT = 0;
+  let showAll = false, open = false, zoom = 6, cx = 0, cz = 0, raf = 0, travel = false, moved = 0, liveT = 0, stormy = false;
   let picked = null; // the landmark last tapped: { kind, key, x, z, known }
   const colors = new Map(), tmp = [0, 0, 0];
   // a cheat: zoom out 27 times and then in 7 times, in a row, and the whole map lights up (the same again puts
@@ -542,6 +549,19 @@ export function createMap(progress, getPlayer, extra = {}) {
         pinLabel(name, sx, sy + 25, '#b03a70', true);
       }
     }
+    // the great sandstorms (tornado.js): each where it stands just now, the ground it reaches for ringed, from its rising
+    // to its end (shrinking and fading with it); off the map, the way to the nearest
+    const storms = extra.getStorms ? extra.getStorms() : [];
+    stormy = storms.length > 0;
+    for (let n = 0; n < storms.length; n++) {
+      const s = storms[n], [sx, sy] = toScreen(s.x, s.z), rr = Math.max(17, 340 / CELL * zoom) * (0.45 + 0.55 * s.k), name = tt('Great sandstorm');
+      if (sx < -10 || sy < -10 || sx > w + 10 || sy > h + 10) { if (n === 0) edgeArrow(sx, sy, w, h, '#e0a860', name + ' ' + far(s.d), true); continue; }
+      ctx.save(); ctx.globalAlpha = 0.3 + 0.7 * s.k;
+      ctx.beginPath(); ctx.arc(sx, sy, rr, 0, Math.PI * 2); ctx.fillStyle = 'rgba(214,160,92,.34)'; ctx.fill();
+      ctx.setLineDash([5, 4]); ctx.lineWidth = 2; ctx.strokeStyle = '#b9803f'; ctx.stroke(); ctx.setLineDash([]);
+      stormIcon(ctx, sx, sy, 5 + 3 * s.k); ctx.restore();
+      if (zoom >= 0.6) pinLabel(name, sx, sy + 21, '#e0a860', true);
+    }
     // signs: small posts
     for (const sg of (extra.getSigns ? extra.getSigns() : [])) {
       const [sx, sy] = toScreen(sg.x, sg.z);
@@ -633,7 +653,7 @@ export function createMap(progress, getPlayer, extra = {}) {
         mo.hidden = !mo.innerHTML;
       }
     }
-    if (open) { clearTimeout(liveT); liveT = setTimeout(request, 3000); } // others move: keep the dots current while the map is up
+    if (open) { clearTimeout(liveT); liveT = setTimeout(request, stormy ? 1000 : 3000); } // others move: keep the dots current while the map is up
     const px = w / 2 + (p.x / CELL - cx) * zoom, py = h / 2 + (p.z / CELL - cz) * zoom;
     ctx.save();
     ctx.translate(px, py);
@@ -781,6 +801,12 @@ export function createMap(progress, getPlayer, extra = {}) {
       if (a.dead) { rc.lineWidth = 1.6; rc.strokeStyle = GAME_INK; rc.stroke(); }
       else { rc.fillStyle = a.sp.predator ? PREDATOR_INK : GAME_INK; rc.fill(); }
     }
+    // the nearest great sandstorm: where it stands, or on the rim the way to it (as far as it is seen)
+    { const s = extra.getStorms ? extra.getStorms()[0] : null;
+      if (s && s.d < 3300) {
+        let [sx, sy] = toR(s.x, s.z); const d = Math.hypot(sx - R, sy - R), in_ = R - 17; if (d > in_) { sx = R + (sx - R) * in_ / d; sy = R + (sy - R) * in_ / d; }
+        rc.save(); rc.globalAlpha = 0.35 + 0.65 * s.k; stormIcon(rc, sx, sy, 8.5); rc.restore();
+      } }
     // your camps
     for (const c of (extra.getCamps ? extra.getCamps() : [])) {
       const [sx, sy] = toR(c.x, c.z);

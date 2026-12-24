@@ -16,7 +16,7 @@ const FALL_LEAN = 1.38; // rad: how far forward the falling clip already lies (c
 const WARP_MIN = 0.45, WARP_MAX = 14; // s behind the light, at the least and at the most
 const FLASH_IN = 0.05; // s: from nothing to all white (style.css #warp.on)
 /** head tucked in, knees up, arms round them: how one goes over and over */
-const TUCK = { drop: -0.1, lean: 0.85, twist: 0, legL: -1.75, legR: -1.6, kneeL: 2.1, kneeR: 1.95, armLX: -1.0, armRX: -1.15, armLZ: 0.1, armRZ: -0.1, elbowL: -1.5, elbowR: -1.4, headX: 0.5 };
+export const TUCK = { drop: -0.1, lean: 0.85, twist: 0, legL: -1.75, legR: -1.6, kneeL: 2.1, kneeR: 1.95, armLX: -1.0, armRX: -1.15, armLZ: 0.1, armRZ: -0.1, elbowL: -1.5, elbowR: -1.4, headX: 0.5 };
 
 /* ---------- the sounds, made here ---------- */
 const voice = {
