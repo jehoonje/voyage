@@ -326,7 +326,7 @@ export class ChunkManager {
             const b = TINT[tint], v = 0.82 + rr * 0.36;
             // and each tree a green of its own, as a real wood is: some a warmer yellow-green, some a cooler blue-green
             // (an instance colour it already had: nothing more drawn; the dry scrub and the palms keep theirs)
-            const hue = LEAF_HUE.has(tint) ? ((rr * 13.37) % 1) - 0.5 : 0;
+            const hue = LEAF_HUE.has(tint) && t !== 'snowpine' ? ((rr * 13.37) % 1) - 0.5 : 0; // (the snowy firs keep their colour: snow tinted yellow or blue looks wrong)
             col.setRGB(b[0] * v * (1 + 0.16 * hue), b[1] * (0.9 + rr * 0.2), b[2] * v * (1 - 0.22 * hue));
             im.setColorAt(q, col);
           }

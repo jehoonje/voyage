@@ -15,5 +15,6 @@ for (let i = 0; i < N; i++) {
 ok(warm > N * 0.15 && cool > N * 0.15, `some trees warmer, some cooler (${warm} warm, ${cool} cool of ${N})`);
 ok(Math.abs(mr - mr0) / mr0 < 0.01, `on the whole as bright as before (${(mr / N).toFixed(3)} vs ${(mr0 / N).toFixed(3)})`);
 ok(sd > sd0 * 3, 'the hue spreads tree to tree, not only the brightness');
+ok(src.includes("LEAF_HUE.has(tint) && t !== 'snowpine'"), 'the snowy firs keep their colour, so their snow stays white');
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);
