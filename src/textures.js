@@ -212,7 +212,7 @@ function pohutukawaSpray(flowering) {
 
 /** cabbage-tree tuft (tī kōuka): long narrow sword-shaped leaves fanning up and out from one point 41% up the picture,
  *  the outer ones bowing over at their tips, and below that point the old dead leaves hanging as a straw-brown skirt */
-function strapTuft(id = 23) {
+function strapTuft(flowering = false, id = 23) {
   seed(id);
   const S = 256, [c, ctx] = canvas(S, S), ox = S / 2, oy = S * (1 - 0.414);
   ctx.lineCap = 'round';
@@ -238,6 +238,18 @@ function strapTuft(id = 23) {
     const t = between(-1, 1), ang = t * 1.45, l = between(78, 118) * (0.85 + 0.25 * Math.abs(t)), hu = between(88, 112), sa = between(32, 48), li = between(24, 40);
     const young = Math.abs(t) < 0.3 && rnd() < 0.5;
     blade(ang, l, between(3.4, 5.4), (u) => hsl(hu - (young ? 10 : 0), sa, li + (young ? 8 : 0) + u * 5), Math.sign(t) * Math.abs(t) * 2.2);
+  }
+  if (flowering) { // late spring into summer (Nov, Dec): big sprays of tiny creamy flowers rising out of the tuft
+    for (let p = 0; p < 2; p++) {
+      const a0 = (p ? 1 : -1) * between(0.15, 0.4), L = between(70, 95), bx = ox + Math.sin(a0) * L, by = oy - Math.cos(a0) * L;
+      ctx.strokeStyle = hsl(60, 25, 62); ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(bx, by); ctx.stroke();
+      for (let k = 0; k < 9; k++) { // its side branches, each crowded with flowers along its end
+        const u = 0.35 + 0.65 * (k / 8), sx = ox + (bx - ox) * u, sy = oy + (by - oy) * u, side = k % 2 ? 1 : -1, bl = between(14, 26) * (1.15 - u * 0.5);
+        const ex = sx + side * bl * 0.9, ey = sy - bl * 0.45;
+        ctx.strokeStyle = hsl(60, 22, 66); ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+        for (let f = 0; f < 9; f++) { const v = 0.3 + 0.7 * (f / 8); ctx.fillStyle = hsl(52, 40, between(86, 94)); ctx.beginPath(); ctx.arc(sx + (ex - sx) * v + between(-1.5, 1.5), sy + (ey - sy) * v + between(-1.5, 1.5), between(1.1, 1.7), 0, 6.283); ctx.fill(); }
+      }
+    }
   }
   return toTexture(c);
 }
@@ -608,7 +620,7 @@ export function natureTextures() {
     pine: firSpray(),
     willow: willowStrands(),
     palm: palmFrond(),
-    strap: strapTuft(),
+    strap: strapTuft([10, 11].includes(new Date().getMonth())), // (the cabbage trees in flower in Nov and Dec)
     pohutukawa: pohutukawaSpray([11, 0].includes(new Date().getMonth())), // (in flower over the southern summer: Dec and Jan)
     fern: fernFrond(),
     bigleaf: bigLeaf(),
