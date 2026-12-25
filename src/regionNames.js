@@ -151,6 +151,19 @@ const KINDS = {
       바위사막|Stone Desert, 오아시스|Oasis, 모래바다|Sand Sea, 마른골|Dry Gulch, 모래길|Sand Road, 황야|Badlands,
       사막길|Desert Road, 붉은벌판|Red Plain, 모래골|Sand Hollow`),
   },
+  // the burning ring (volcano.js)
+  volcano: {
+    mods: [...pairs(`들끓는|Seething, 타오르는|Ablaze, 잿가루|Cinder, 용암|Lava, 유황|Sulphur, 그을린|Scorched, 끓는|Boiling, 벌건|Red-hot,
+      연기나는|Smoking, 재덮인|Ash-clad, 불티|Spark, 숯검정|Soot, 갈라터진|Riven, 으르렁대는|Growling, 불씨|Ember, 화산재|Tephra,
+      흑요석|Obsidian, 녹아내린|Molten, 메마른|Barren, 불길|Flame, 분노한|Wrathful, 땅울림|Earth-rumble, 부석|Pumice,
+      대장장이의|Smith's, 풀무|Bellows, 모루|Anvil, 불새|Firebird, 살라만더|Salamander, 불뱀|Fire-serpent, 재투성이|Cinder-strewn,
+      현무암|Basalt, 불꽃|Blaze, 검붉은|Dark-red, 굳어버린|Hardened, 불타버린|Burnt-out, 열기|Heat, 분화하는|Erupting, 잿바람|Ash-wind,
+      무너져내린|Fallen-in, 식지않는|Uncooled, 화덕|Hearth, 가마솥|Cauldron, 지옥불|Hellfire, 타들어가는|Smouldering,
+      불길한|Ominous, 핏빛|Blood-red, 석탄|Coal, 재의|Ash's`), ...ANY.filter(([k]) => !['안개', '맑은', '무지개', '장밋빛', '푸른', '비취빛', '하늘빛', '흐린'].includes(k))],
+    nouns: pairs(`화산|Volcano, 분화구|Crater, 용암밭|Lava Field, 잿더미|Ash Heaps, 용암강|Lava River, 잿벌판|Ash Plain, 불의땅|Fire Land,
+      화구|Caldera, 재언덕|Cinder Hill, 용암길|Lava Road, 탄숲|Burnt Wood, 검은들|Black Field, 화산골|Fire Hollow, 마른바다|Dry Sea,
+      불모지|Barrens, 용암고원|Lava Plateau, 잉걸밭|Ember Field, 유황골|Sulphur Hollow`),
+  },
   // the salt flats: few squares, named one by one (see saltIndex)
   salt: {
     mods: pairs(`거울|Mirror, 저녁물|Evening-water, 새하얀|Snow-white, 반짝이는|Glittering, 은빛|Silver, 고요한|Quiet,
@@ -192,7 +205,7 @@ function shortest(N, b, reach) { // the shortest step (in squares) between two s
   return best;
 }
 /** the lattice of a kind: { N, b, min } (b: the one that keeps the same names furthest apart) */
-const KNOWN_B = { 3216: 1052, 3328: 1582, 3248: 1491, 3168: 222, 3008: 806, 525: 42 }; // N → b, as worked out below (a list changed: worked out again)
+const KNOWN_B = { 3216: 1052, 3096: 1052, 3328: 1582, 3248: 1491, 3168: 222, 3008: 806, 525: 42 }; // N → b, as worked out below (a list changed: worked out again)
 export function latticeOf(kind, fresh = false) {
   if (lat[kind] && !fresh) return lat[kind];
   const K = KINDS[kind] || KINDS.meadow, N = K.mods.length * K.nouns.length;

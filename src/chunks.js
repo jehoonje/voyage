@@ -11,7 +11,7 @@ import { museumClear } from './museum.js';
 import { treasureClear } from './treasureSpots.js';
 import { createTerrainMaterial } from './terrainMaterial.js';
 import { cliffPush, steepness, onCliff } from './cliffShape.js';
-import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation, pickDesert, HUNT_THIN, liteParts, canopyAt } from './vegetation.js';
+import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation, pickDesert, pickBurnt, HUNT_THIN, liteParts, canopyAt } from './vegetation.js';
 import { cactusGrove, rockyPatch } from './desertFields.js';
 import { huntDepth } from './zones.js';
 import { useTreeMaterials } from './glb.js';
@@ -39,7 +39,7 @@ const NEAR = 1;
 const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const LOD_ON = typeof location === 'undefined' || !/[?&]lod=0\b/.test(location.search || '');
 const LOD_FAR = TOUCH ? 40 : 70;
-const STONE_VARY = new Set(['rock', 'redrock', 'snowrock', 'crag', 'stonehead', 'log', 'snowlog', 'driftwood', 'snag', 'bones', 'cactus']); // (no cost: a colour per instance; the deadwood and bones too)
+const STONE_VARY = new Set(['basalt', 'rock', 'redrock', 'snowrock', 'crag', 'stonehead', 'log', 'snowlog', 'driftwood', 'snag', 'bones', 'cactus']); // (no cost: a colour per instance; the deadwood and bones too)
 // on a phone, the woods' small things cost a draw each in every chunk (jehoon picked lighter on phones only, Dec 24):
 // the lying wood throws no shadow (a few centimetres of shade under a trunk), and mushrooms show only within some 12 m
 // of the chunk's edge; a computer keeps all of it
@@ -67,10 +67,12 @@ function lilyHere(x, z, h, wi, wj) {
   for (let k = 0; k < 8; k++) { const a = k * 0.785; for (const d of [120, 280]) if (sample(x + Math.cos(a) * d, z + Math.sin(a) * d).h < -6) return false; } // (the open sea: its swell and surf are no place for them)
   return true;
 }
+/** where a wood stood in the burning ring before it burnt, 0..1 */
+const burntWood = (x, z) => Math.min(1, Math.max(0, vnoise(x * 0.0085 + 90, z * 0.0085 - 17) * 1.9 + 0.32));
 export const cactusSize = (rr) => (0.38 + 1.5 * rr ** 1.6) * CACTUS_UP;
 const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, cactus: 0.42, birch: 0.18, willow: 0.58 };
 /** solid props: [collider radius, scale range [min, span]] before instance scale */
-const PROPS = { crag: [2.0, 0.8, 0.6], snag: [0.3, 0.8, 0.5], stonehead: [2.4, 0.95, 0.25], redrock: [0, 0.6, 1.6], snowrock: [0, 0.6, 1.6], rock: [0, 0.6, 1.6] };
+const PROPS = { charred: [0.3, 0.75, 0.6], charred2: [0.3, 0.75, 0.6], charred3: [0.3, 0.75, 0.6], basalt: [0, 0.35, 1.9], crag: [2.0, 0.8, 0.6], snag: [0.3, 0.8, 0.5], stonehead: [2.4, 0.95, 0.25], redrock: [0, 0.6, 1.6], snowrock: [0, 0.6, 1.6], rock: [0, 0.6, 1.6] };
 /** [centre height, radius] spheres approximating each tree type, before instance scale */
 const OCCLUDERS = {
   pine: [[1.6, 2.1], [3.8, 1.6], [5.9, 1.1], [7.9, 0.6]],
@@ -113,6 +115,7 @@ export class ChunkManager {
   constructor(scene) {
     this.scene = scene;
     this.mat = createTerrainMaterial();
+    this.fireMat = null; // (the burning ring's ground, made when one first comes near it: fireGround)
     this.chunks = new Map();
     this.hookSources = []; // more trees a grapple can bite into, drawn by others (addGrappleSource)
     this.queue = [];
@@ -146,13 +149,14 @@ export class ChunkManager {
     const cl = new Float32Array(n * n * 3), sw = new Float32Array(n * n * 4), dz = new Float32Array(n * n), canopy = new Float32Array(n * n);
     const x0 = cx * CHUNK, z0 = cz * CHUNK;
     let hmin = 1e9, hmax = -1e9;
-    const ss = [];
+    const ss = []; let burns = null, flows = null; // (aV: only where the square reaches into the burning ring, volcano.js)
     // one extra ring of samples so normals match across chunk seams
     for (let j = -1; j <= SEG + 1; j++) {
       for (let i = -1; i <= SEG + 1; i++) {
         const s = sample(x0 + i * STEP, z0 + j * STEP);
         hg[(j + 1) * W + i + 1] = s.h;
-        if (i >= 0 && j >= 0 && i <= SEG && j <= SEG) ss[j * n + i] = s;
+        if (s.lava > -14) { if (!flows) flows = new Uint8Array(W * W); flows[(j + 1) * W + i + 1] = 1; }
+        if (i >= 0 && j >= 0 && i <= SEG && j <= SEG) { const k = j * n + i; ss[k] = s; if (s.fire > 0) { if (!burns) { burns = new Float32Array(n * n * 4); for (let q = 1; q < burns.length; q += 4) burns[q] = -20; } burns[k * 4] = s.fire; burns[k * 4 + 1] = s.lava; burns[k * 4 + 2] = s.dead; burns[k * 4 + 3] = s.crust; } }
       }
       if ((j & 3) === 3) yield;
     }
@@ -166,7 +170,7 @@ export class ChunkManager {
       const a = (j + 1) * W + i + 1;
       const gx = (hAt(i + 1, j) - hAt(i - 1, j)) / (2 * STEP), gz = (hAt(i, j + 1) - hAt(i, j - 1)) / (2 * STEP);
       const sl = Math.hypot(gx, gz), st = steepness(sl);
-      const d = st > 0 ? cliffPush(x0 + i * STEP, hg[a], z0 + j * STEP, st) : 0;
+      const d = st > 0 && !(flows && flows[a]) ? cliffPush(x0 + i * STEP, hg[a], z0 + j * STEP, st) : 0;
       push[a] = d;
       dg[a * 2] = d ? (-gx / sl) * d : 0; dg[a * 2 + 1] = d ? (-gz / sl) * d : 0; // (downhill: out into the open air)
       if (d) anySteep = true;
@@ -209,7 +213,8 @@ export class ChunkManager {
     geo.computeBoundingSphere();
 
     const group = new THREE.Group();
-    const ground = new THREE.Mesh(geo, this.mat); ground.name = 'ground';
+    if (burns) geo.setAttribute('aV', new THREE.BufferAttribute(burns, 4));
+    const ground = new THREE.Mesh(geo, burns ? this.fireGround() : this.mat); ground.name = 'ground';
     ground.receiveShadow = true;
     group.add(ground);
     yield;
@@ -230,6 +235,9 @@ export class ChunkManager {
     this.chunks.set(cx + ',' + cz, { cx, cz, group, geo, sphere, box, meshes, trees, solids, ahead, pushed: anySteep });
   }
 
+  /** the material of the squares that reach into the burning ring */
+  fireGround() { return this.fireMat || (this.fireMat = createTerrainMaterial({ fire: true })); }
+
   *_vegetation(cx, cz, group, out) {
     const lists = {}, gn = CHUNK / VEG_GRID;
     for (let gj = 0; gj < gn; gj++) {
@@ -246,6 +254,7 @@ export class ChunkManager {
           : b === 'desert' && hash2(wi * 17 + 3, wj * 19 - 7) < 0.00003 && !s.oasis ? 'giantbones' // the bones of something enormous, half buried in the sand
           : b === 'sea' ? (shoreRockHere(x, z, s.h, wi, wj) ? 'rock' : lilyHere(x, z, s.h, wi, wj) ? 'lilies' : null) // boulders in the shallows of rocky shores (no sea stacks: jehoon, Dec 24, "기둥은 지우자")
           : s.oasis > 0.12 && b === 'desert' ? (r < 0.26 * s.oasis ? 'palm' : r < 0.26 * s.oasis + 0.1 ? 'bush' : s.oasis < 0.7 && r > 0.66 ? 'redrock' : null) // an oasis's bank: date palms round the water, some scrub, red stones along its rim (oasis.js)
+          : b === 'volcano' ? pickBurnt(r, hash2(wi * 5 - 3, wj * 11 + 1), s, burntWood(x, z))
           : b === 'desert' ? pickDesert(r, cactusGrove(x, z), rockyPatch(x, z), vnoise(x * 0.0035 + 61, z * 0.0035 - 14), s.dune || 0) // saguaros in groves, scrub only by the rocks, the great dunes bare (desertFields.js)
           : pickVegetation(b, r, s.h, vnoise(x * 0.0035 + 61, z * 0.0035 - 14), b === 'mountain' && s.h > 48 ? weights(s)[0] : 0); // stand: which kind of wood grows here; dry: a desert's high ground
         if (!t) continue;
@@ -265,6 +274,7 @@ export class ChunkManager {
           if (WINTER_KIND[t]) { if (hash2(wi * 11 - 3, wj * 7 + 5) < 0.3 * wa) continue; t = WINTER_KIND[t]; }
           else if (WINTER_SLEEP.has(t) && wa > hash2(wi * 3 + 8, wj * 13 - 2)) continue;
         }
+        if (s.fire > 0.04 && b !== 'volcano') { if (hash2(wi * 21 + 9, wj * 5 - 2) < s.fire * 1.5) continue; if (TALL.has(t) || t === 'cactus') t = 'charred2'; } // (the ring's edge: scorched)
         if (onCliff(x, z, s.h)) continue; // nothing on a cliff's face: it is pushed out and drawn in there (cliffShape.js), a rock or a cactus would hang off it or sink in
         let fy = t === 'lilies' ? 0.015 : s.h - 0.15; // (lilies float on the water's surface)
         if (FOOTED[t]) { fy = footY(t, x, z, s.h, hash2(wi + 77, wj - 31)); if (fy === null) continue; } // (big stones and lying wood set down to the ground's low side, or left out where it falls away too steeply)
@@ -344,12 +354,12 @@ export class ChunkManager {
           trees.set(key, tree);
           solids.push({ x: tree.x, z: tree.z, r: TRUNK_R[t] * tree.sc, top: Infinity, tree });
         }
-      } else if (t === 'log' || t === 'stump' || t === 'driftwood' || t === 'snowlog' || t === 'snowstump') { // deadwood: something to step up onto, not walk through
+      } else if (t === 'log' || t === 'stump' || t === 'driftwood' || t === 'charlog' || t === 'snowlog' || t === 'snowstump') { // deadwood: something to step up onto, not walk through
         for (let q = 0; q < cnt; q++) {
           const rr = L[q * 6 + 3], x = L[q * 6], y = L[q * 6 + 1], z = L[q * 6 + 2], sc = 0.75 + rr * 0.6;
           if (t === 'stump' || t === 'snowstump') { solids.push({ x, z, r: 0.5 * sc, top: y + 0.75 * sc }); continue; }
           const a = rr * 6.283, dx = Math.cos(a), dz = -Math.sin(a); // (the log's length, turned as it was drawn)
-          if (t === 'driftwood') { for (const u of [-1.4, -0.2, 1]) solids.push({ x: x + dx * u * sc, z: z + dz * u * sc, r: 0.3 * sc, top: y + 0.5 * sc }); continue; }
+          if (t === 'driftwood' || t === 'charlog') { for (const u of [-1.4, -0.2, 1]) solids.push({ x: x + dx * u * sc, z: z + dz * u * sc, r: 0.3 * sc, top: y + 0.5 * sc }); continue; }
           for (const u of [-1.8, -0.6, 0.6, 1.8]) solids.push({ x: x + dx * u * sc, z: z + dz * u * sc, r: 0.42 * sc, top: y + 0.78 * sc });
           solids.push({ x: x + (dx * -3.25 - dz * 0.35) * sc, z: z + (dz * -3.25 + dx * 0.35) * sc, r: 0.5 * sc, top: y + 0.63 * sc }); // (the stump it broke from)
         }

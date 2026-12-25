@@ -1164,6 +1164,10 @@ export default {
   'Travel to the sky lens?': '하늘렌즈로 이동할까요?', 'You will leave this place and arrive before the silver lens.': '이곳을 떠나 은빛 렌즈 앞에 도착해요.',
   'You are before the lens': '이미 렌즈 앞이에요', 'You arrive at the sky lens': '하늘렌즈 앞에 도착했어요', 'Call three times to go home': '메아리를 세 번 부르면 돌아가요',
   'Only the sky lens leads out of here': '여기서는 하늘렌즈로만 이동할 수 있어요', '{d} to the sky lens': '하늘렌즈까지 {d}',
+  'Wingsuit': '윙슈트', 'You put on the wingsuit': '윙슈트를 입었어요', 'Webs of cloth to fly on: five times as fast as the paraglider, and it turns on the spot': '팔다리 사이 날개막으로 나는 옷 · 패러글라이더보다 5배 빠르고 바로바로 꺾여요',
+  'Leap from somewhere high, then press Jump once more': '높은 곳에서 뛰어내린 뒤 점프를 한 번 더 누르면 펼쳐져요', 'From high up you paraglide again': '높은 곳에서 다시 패러글라이딩을 해요', 'You fly': '날고 있어요', 'Fold the wingsuit': '윙슈트 접기',
+  'Stick to turn · look down to dive, up to climb on your speed': '스틱으로 방향 전환 · 아래를 보면 급강하, 위를 보면 속도로 솟구쳐요',
+  'The Violet Vale': '보랏빛 협곡', 'Crystal cave': '수정 동굴', 'Valley of Hanging Light': '빛이 드리운 골짜기', 'Where the Roots Shine': '뿌리가 빛나는 곳',
   'Diving suit': '잠수복', 'A tank and a regulator come with it: your breath never runs out under water': '산소통과 호흡기가 달려 있어 물속에서 숨이 줄지 않아요', 'You put it on': '잠수복을 입었어요', 'In the water you breathe from the tank, as long as you like': '물속에서 산소통으로 계속 숨 쉴 수 있어요', 'Open the chest': '보물상자 열기', 'No more running out of breath · take it off or put it on in your bag': '이제 물속에서 숨이 줄지 않아요 · 가방에서 입고 벗을 수 있어요', 'Hollow hill': '해저 동굴',
   '{km} km² explored here': '이 세계 {km} km² 탐험', 'Navy sand': '남색 모래', 'Dark rock': '검은 바위', 'Mint shallows': '민트빛 얕은 바다', 'Teal deep': '청록빛 깊은 바다', 'Whirl': '소용돌이',
   'Rock spires': '바위 첨탑', 'Rock arch': '아치 바위', 'Rock mountain': '바위산',
@@ -1192,4 +1196,8 @@ export default {
   'The Great Dunes': '높은 사구', 'Crest of the Tall Sand': '키 큰 모래 마루', 'Towers the Wind Built': '바람이 쌓은 탑',
   'Mushroom grove': '거대 버섯 숲', 'Crystal field': '수정 군락', 'The Lantern Wood': '등불 버섯 숲', 'Under the Great Caps': '큰 갓 아래', 'Grove of the Slow Glow': '느린 빛의 버섯 숲',
   'Garden of Standing Glass': '선 채로 굳은 유리 정원', 'The Singing Shards': '노래하는 수정밭', 'Field of Violet Points': '보랏빛 수정 들판',
+  // the burning ring (volcano.js)
+  'Volcanic land': '활화산 지대', 'The Burning Ring': '불타는 고리', 'Danger zone': '위험지역', 'Lava': '용암', 'Ash walker: +2 bag slots': '잿길을 걷는 자: 가방 +2칸',
+  'Keep off the lava: it burns, and you will be thrown out of here': '용암에 닿으면 체력이 닳고, 다 떨어지면 지역 밖으로 쫓겨나요',
+  'It burns: get off the lava': '뜨거워요! 용암에서 벗어나세요', 'The lava was too much': '용암을 버티지 못했어요', 'You came to outside the burning ring': '활화산 지대 밖에서 정신을 차렸어요',
 };

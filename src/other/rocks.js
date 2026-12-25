@@ -10,7 +10,8 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { vnoise, hash2, sstep } from '../noise.js';
 import { TRIPLANAR_GLSL } from '../terrainMaterial.js';
 import { dress } from './ground.js';
-import { massifsNear, piecesOf, canyonsNear, canyonPieces, bouldersIn, BOULDER_CELL } from './land.js';
+import { massifsNear, piecesOf, canyonsNear, canyonPieces, bouldersIn, BOULDER_CELL, valePieces } from './land.js';
+import { valeNear } from './vale.js';
 import { SHEETS, bakeSheet } from './stand.js';
 import { QUALITY } from '../quality.js';
 
@@ -193,6 +194,7 @@ export function createRocks(scene, models) {
       else put(herds.spire[q.v % SPIRES][f], q.x, q.y, q.z, q.w * 1.5, q.h, q.w * 1.5, q.yaw, q.lean, q.lean * 0.7, foot, q.lit);
     };
     for (const m of massifsNear(x, z, FAR, near)) piecesOf(m).forEach(set);
+    if (valeNear(x, z, CANYON_FAR)) valePieces().forEach(set); // (the violet vale's: vale.js)
     for (const c of canyonsNear(x, z, CANYON_FAR, near)) canyonPieces(c).forEach(set);
     flush([...herds.spire.flat(), ...herds.arch.flat()]);
   }

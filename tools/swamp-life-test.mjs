@@ -24,7 +24,7 @@ globalThis.performance = globalThis.performance || { now: () => Date.now() };
 /* the grounds */
 const zones = [];
 for (let j = -22; j < 22; j++) for (let i = -22; i < 22; i++) { const z = zoneOf(i, j); if (z && z.kind === 'swamp') zones.push(z); }
-ok('some swamps are dangerous grounds', zones.length >= 10, `${zones.length} in a 66 km square`);
+ok('some swamps are dangerous grounds', zones.length >= 6, /* (none from 30 to 40 km out: the burning ring and its desert, volcano.js) */ `${zones.length} in a 66 km square`);
 ok('only out past the nearest hunting grounds', zones.every((z) => Math.hypot(z.x, z.z) > SWAMP_FROM), `nearest ${Math.min(...zones.map((z) => hubD(z.x, z.z) - z.r)) | 0} m`);
 ok('each on swamp, with open water in it', zones.every((z) => sample(z.x, z.z).swamp > 0.3));
 ok('named, and in Korean', zones.every((z) => !!ko[z.name]) && !!ko['Nile crocodile'] && !!ko['A crocodile is coming out of the water']);

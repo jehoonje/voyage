@@ -1191,14 +1191,12 @@ body.touring #compassView{display:none}
 #bagList li.gear .num em{display:block;font-style:normal;font-size:10px;color:var(--amber);white-space:nowrap}
 
 /* ---------- hunting: health, the bite, the scope (hunting.js) ---------- */
-#hp{display:flex;align-items:center;gap:6px;width:var(--stack-w);margin-top:6px;padding:4px 7px;background:rgba(10,10,10,.55);border:1px solid rgba(255,255,255,.18);pointer-events:none}
+/* right under the experience bar and as long as it, no box about it: how much is left, written on the bar */
+#hp{position:relative;box-sizing:border-box;width:var(--stack-w);height:14px;margin-top:4px;background:rgba(10,10,10,.72);overflow:hidden;pointer-events:none}
 #hp[hidden]{display:none}
-#hp .hp-k{font-size:10px;color:#f4d6cf;white-space:nowrap}
-#hp .hp-bar{flex:1;height:6px;background:rgba(255,255,255,.14);overflow:hidden}
-#hp .hp-bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#c0392b,#ef6b4f);transition:width .25s}
-#hp b{font:400 13px/1 var(--num);color:#fff;min-width:24px;text-align:right}
-#hp.danger{border-color:rgba(226,80,60,.8);box-shadow:0 0 0 1px rgba(226,80,60,.35)}
-#hp.low .hp-bar i{animation:hp-pulse .8s ease-in-out infinite}
+#hp i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#c0392b,#ef6b4f);transition:width .25s}
+#hp b{position:absolute;inset:0;display:grid;place-items:center;font:400 12px/1 var(--num);color:#fff;text-shadow:0 0 2px #000,0 1px 2px rgba(0,0,0,.8)}
+#hp.low i{animation:hp-pulse .8s ease-in-out infinite}
 @keyframes hp-pulse{50%{opacity:.45}}
 /* the breath under the sea (dive.js): as the health bar, in the water's blue */
 #breath{display:flex;align-items:center;gap:6px;width:var(--stack-w);margin-top:6px;padding:4px 7px;background:rgba(10,10,10,.55);border:1px solid rgba(255,255,255,.18);pointer-events:none}
@@ -1218,6 +1216,7 @@ body.diving #runBtn{visibility:hidden} /* (no running under water: Down takes it
 #scope.harpoon .sc-spear{display:block}
 #hurt{position:fixed;inset:0;z-index:38;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(160,10,0,0) 45%,rgba(170,12,0,.55) 100%)}
 #hurt.on{animation:hurt-flash .7s ease-out}
+#hurt.fire{background:radial-gradient(ellipse at center,rgba(255,110,20,0) 40%,rgba(255,96,12,.6) 100%)}
 @keyframes hurt-flash{0%{opacity:1}100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){#hurt.on{animation-duration:.01s}}
 
@@ -2219,7 +2218,7 @@ body.other :is(#stats,#place,#toast,#pickup){--amber:var(--sky-gold);--teal:var(
 body.other :is(#clock,#xptxt,#place b,#place small,#toast .t,#toast .x){color:#fff}
 body.other #lvl{color:var(--sky-teal)} body.other #area,body.other #toast .k{color:var(--sky-gold)}
 /* home's making and hook have no place there; its menu holds four (Emote, Echo, Ride, Travel) round Jump */
-body.ufo #diveDown{display:block} body.ufo #runBtn{visibility:hidden}
+body.ufo #diveDown,body.winged #diveDown{display:block} body.ufo #runBtn,body.winged #runBtn{visibility:hidden}
 body.other :is(#campBtn,#hookBtn,#viewBtn,#raftSeats){display:none!important}
 body:not(.other) #callBtn{display:none!important}
 #callBtn{--wd:90ms;--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='6.5' cy='12' r='2.6'/%3E%3Cpath d='M12 8.3c1.9 2.200 1.9 5.200 0 7.400M15.300 6c3 3.500 3 8.500 0 12M18.500 3.800c4 4.800 4 11.600 0 16.400'/%3E%3C/svg%3E")}

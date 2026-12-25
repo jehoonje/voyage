@@ -91,7 +91,7 @@ for (const [id, sp] of Object.entries(SPECIES)) {
   ITEMS['fish_' + id] = { name: sp.label, desc: tt('{where} · cooked: {effect}', { where: tt(sp.hint), effect: tt(cook.text) }), icon: fishIcon(b, f, !!sp.stretch), species: id };
 }
 
-const TERRAINS = ['meadow', 'forest', 'jungle', 'beach', 'desert', 'river', 'sea', 'mountain', 'snow', 'salt', 'swamp'];
+const TERRAINS = ['meadow', 'forest', 'jungle', 'beach', 'desert', 'river', 'sea', 'mountain', 'snow', 'salt', 'swamp', 'volcano'];
 
 const EDIBLE = new Set(['berry', 'fruit']); // fruit you can eat from the bag, anywhere
 

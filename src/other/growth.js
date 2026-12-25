@@ -10,6 +10,7 @@
 //   placeOf      land.js placeKind, and these: 'grove', 'crystal'
 import { land, placeKind, canyonIn, canyonsNear, gorgeAt, gorgeHalf, gorgePoint, shadeAt, whirlAt, WHIRL_CELL, BASIN_R, LANDING, CAVE_MID, REACH } from './land.js';
 import { islesNear } from './drift.js';
+import { valeNear, valeGround, GROTTO_MID } from './vale.js';
 import { hash2, vnoise, mix } from '../noise.js';
 
 export const GROVE_CELL = 1300, BED_CELL = 640, TUFT_CELL = 12;
@@ -37,7 +38,7 @@ export function groveAt(i, j) {
   if (H(i, j, 1) < 0.62) for (let t = 0; t < 5 && !g; t++) {
     const x = (i + 0.16 + 0.68 * H(i, j, 10 + t)) * GROVE_CELL, z = (j + 0.16 + 0.68 * H(i, j, 20 + t)) * GROVE_CELL, r = 105 + 65 * H(i, j, 3), far = Math.hypot(x, z);
     if (far < 620 || far > REACH - 1500 || GROVES.some((q) => Math.hypot(q.x - x, q.z - z) < 480)) continue;
-    { const c = canyonsNear(x, z, r + 120, [])[0]; if (c) continue; }
+    if (valeNear(x, z, r + 60)) continue; { const c = canyonsNear(x, z, r + 120, [])[0]; if (c) continue; }
     let ok = !whirled(x, z, 20), lo = 1e9, hi = -1e9; // (dry, no rock, and near enough level)
     for (let a = 0; ok && a < 9; a++) { const d = a ? r * 0.6 : 0; land(x + Math.cos(a * 0.785) * d, z + Math.sin(a * 0.785) * d, S); lo = Math.min(lo, S.h); hi = Math.max(hi, S.h); if (S.h < 1.6 || S.rock > 0.16 || hi - lo > 30) ok = false; }
     if (ok) g = makeGrove(x, z, r, Math.floor(H(i, j, 4) * 9999), 3 + Math.floor(H(i, j, 5) * 3));
@@ -92,7 +93,7 @@ export function bedAt(i, j) {
   const k = i + ',' + j; let b = beds.get(k); if (b !== undefined) return b; b = null;
   if (H(i, j, 41) < 0.66) for (let t = 0; t < 3 && !b; t++) {
     const x = (i + 0.08 + 0.84 * H(i, j, 50 + t)) * BED_CELL, z = (j + 0.08 + 0.84 * H(i, j, 60 + t)) * BED_CELL, far = Math.hypot(x, z), big = H(i, j, 42) < 0.34;
-    if (far < BASIN_R * 1.9 || far > REACH - 600 || canyonIn(x, z) || whirled(x, z, 14) || Math.hypot(x - CAVE_MID.x, z - CAVE_MID.z) < 95) continue;
+    if (far < BASIN_R * 1.9 || far > REACH - 600 || canyonIn(x, z) || valeNear(x, z, 20) || whirled(x, z, 14) || Math.hypot(x - CAVE_MID.x, z - CAVE_MID.z) < 95) continue;
     land(x, z, S); const y = S.h; if (y < -42 || (y < 0.8 && H(i, j, 43) < 0.45) || Math.hypot(land(x + 6, z, S).h - y, land(x, z + 6, S).h - y) > 3.4) continue;
     b = makeBed(x, z, big ? 17 + 12 * H(i, j, 44) : 7 + 8 * H(i, j, 44), big ? 9 + 9 * H(i, j, 45) : 2.6 + 4 * H(i, j, 45), (big ? 7 : 3) + Math.floor(5 * H(i, j, 46)), Math.floor(H(i, j, 47) * 9999)); b.big = big;
   }
@@ -122,11 +123,12 @@ export function crystalsOf(b) {
 }
 
 /* ---------- the little shining plants ---------- */
-const tufts = new Map(), GN = [], BN = [];
+const tufts = new Map(), GN = [], BN = [], VG = { h: 0, rock: 0, k: 0, green: 0 };
 /** those of a small cell: [{ x, y, z, s (m tall), yaw, v, tint }] */
 export function tuftsIn(i, j) {
   const k = i * 65536 + j; let l = tufts.get(k); if (l) return l; l = []; const c = TUFT_CELL, cx = (i + 0.5) * c, cz = (j + 0.5) * c, g = groveK(cx, cz, grovesNear(cx, cz, c, GN)); let near = 0; for (const b of bedsNear(cx, cz, c, BN)) near = Math.max(near, 1 - Math.hypot(b.x - cx, b.z - cz) / (b.r + c));
-  const lush = Math.max(g > 0 ? 0.25 + g * 1.3 : 0, near * 0.7) * (0.7 + 1.5 * Math.max(0, vnoise(cx / 27, cz / 27) + 0.35)), n = Math.min(17, Math.floor(lush * 12 + H(i, j, 70)));
+  const vg = valeNear(cx, cz) && valeGround(cx, cz, 0, 0, VG) && VG.k > 0.5 && Math.hypot(cx - GROTTO_MID.x, cz - GROTTO_MID.z) > 34 ? VG.green : 0; // (the violet vale's ledges and banks: vale.js)
+  const lush = Math.max(g > 0 ? 0.25 + g * 1.3 : 0, near * 0.7, vg * 0.95) * (0.7 + 1.5 * Math.max(0, vnoise(cx / 27, cz / 27) + 0.35)), n = Math.min(17, Math.floor(lush * 12 + H(i, j, 70)));
   if (lush > 0) for (let q = 0; q < n; q++) { const x = (i + H(i, j, 80 + q)) * c, z = (j + H(i, j, 100 + q)) * c; if (!open(x, z)) continue; const s = H(i, j, 120 + q); l.push({ x, z, y: S2.h - 0.03, s: 0.35 + 1.1 * s * s + (s > 0.93 ? 0.9 : 0), yaw: H(i, j, 140 + q) * 6.283, v: H(i, j, 160 + q) < 0.62 ? 0 : 1, tint: H(i, j, 180 + q) }); }
   if (tufts.size > 1400) tufts.clear(); tufts.set(k, l); return l;
 }
