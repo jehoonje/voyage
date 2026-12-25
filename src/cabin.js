@@ -50,7 +50,7 @@ const OPENINGS = [['front', 0.7, 1.8, 0, 2.1], // the door (always first), then 
   ...[-1.25, 3.75].map((x) => win('front', x)), ...[-1.25, 1.25, 3.75].map((x) => win('back', x)),
   win('left', 0), win('right', 0)];
 /** the underside of the roof over a point of the room (above the floor's frame: the plot's ground) */
-export const roofAt = (lz) => FLOOR + WALL_H + ROOF_K * Math.max(0, ROOM.z1 - Math.abs(lz));
+export const roofAt = (lz, style = 'log') => (KINDS[style] && KINDS[style].flat ? FLOOR + KINDS[style].flat : FLOOR + WALL_H + ROOF_K * Math.max(0, ROOM.z1 - Math.abs(lz)));
 export const MAX_ITEMS = 40;
 const HANG = 0.9; // (how far a chandelier hangs under the roof on its chain)
 
@@ -110,13 +110,34 @@ export const CATALOG = [
   { key: 'ukulele', name: 'Ukulele', cat: 'decor', w: 0.18, d: 0.05, h: 0.53, place: 'hang', at: 1.35, max: 3, src: 'Ukulele_01' },
   { key: 'rugRound', name: 'Round rug', cat: 'decor', w: 2.0, d: 2.0, h: 0.02, place: 'rug', max: 4, src: null },
   { key: 'rugWool', name: 'Wool rug', cat: 'decor', w: 2.4, d: 1.6, h: 0.02, place: 'rug', max: 4, src: null },
+  // ---- with the hanok, the house on the water and the desert house: made for them, at home in any (tools/room-*.blend.py).
+  // (lift: how high you sit on a floor seat; hang: a longer chain. The code's numbers end at 62, so one is left.)
+  { key: 'soban', name: 'Soban table', cat: 'table', w: 0.72, d: 0.5, h: 0.3, place: 'floor', top: 0.29, max: 6, src: null },
+  { key: 'byeongpung', name: 'Folding screen', cat: 'decor', w: 1.78, d: 0.32, h: 1.56, place: 'floor', max: 3, src: null },
+  { key: 'bandaji', name: 'Bandaji chest', cat: 'storage', w: 1.0, d: 0.49, h: 0.8, place: 'wall', top: 0.8, max: 4, src: null },
+  { key: 'jang', name: 'Three-tier wardrobe', cat: 'storage', w: 1.12, d: 0.49, h: 1.62, place: 'wall', max: 3, src: null },
+  { key: 'boryo', name: 'Boryo floor seat', cat: 'seat', w: 1.77, d: 0.91, h: 0.53, place: 'floor', use: 'floorSit', lift: 0.13, inset: -0.02, max: 3, src: null },
+  { key: 'yo', name: 'Floor bedding', cat: 'seat', w: 2.0, d: 1.18, h: 0.26, place: 'floor', use: 'lie', top: 0.14, max: 3, src: null },
+  { key: 'bangseok', name: 'Silk floor cushion', cat: 'seat', w: 0.6, d: 0.6, h: 0.1, place: 'small', use: 'floorSit', lift: 0.08, inset: 0, max: 10, src: null },
+  { key: 'deungjan', name: 'Paper floor lamp', cat: 'light', w: 0.3, d: 0.3, h: 0.81, place: 'small', light: 1, max: 6, src: null },
+  { key: 'moonJar', name: 'Moon jar', cat: 'decor', w: 0.4, d: 0.39, h: 0.41, place: 'small', max: 6, src: null },
+  { key: 'rattanChair', name: 'Rattan armchair', cat: 'seat', w: 0.9, d: 0.77, h: 1.02, place: 'floor', use: 'sit', seat: 0.44, cozy: 1, inset: 0.02, max: 6, src: null },
+  { key: 'canopyBed', name: 'Canopy bed', cat: 'seat', w: 2.14, d: 1.52, h: 2.03, place: 'floor', use: 'lie', top: 0.5, max: 2, src: null },
+  { key: 'surfboard', name: 'Surfboard', cat: 'decor', w: 0.5, d: 0.22, h: 1.98, place: 'wall', max: 4, src: null },
+  { key: 'pottedPalm', name: 'Potted palm', cat: 'decor', w: 0.86, d: 0.86, h: 1.0, place: 'floor', round: 0.24, max: 6, src: null },
+  { key: 'wovenLamp', name: 'Woven bamboo lamp', cat: 'light', w: 0.5, d: 0.5, h: 0.46, place: 'ceiling', light: 2, hang: 1.35, max: 4, src: null },
+  { key: 'divan', name: 'Desert divan', cat: 'seat', w: 2.0, d: 0.83, h: 0.72, place: 'floor', top: 0.36, use: 'sit', seat: 0.36, seats: 3, cozy: 1, inset: -0.06, max: 4, src: null },
+  { key: 'brassTable', name: 'Brass tray table', cat: 'table', w: 0.78, d: 0.78, h: 0.44, place: 'floor', top: 0.42, max: 4, src: null },
+  { key: 'starLantern', name: 'Pierced brass lantern', cat: 'light', w: 0.3, d: 0.3, h: 0.58, place: 'small', light: 1, max: 8, src: null },
+  { key: 'kilim', name: 'Kilim rug', cat: 'decor', w: 2.52, d: 1.6, h: 0.02, place: 'rug', max: 4, src: null },
 ];
 /** the Decorate list's tabs, in order */
 export const CATS = ['seat', 'table', 'storage', 'light', 'decor'];
 export const BY_KEY = Object.fromEntries(CATALOG.map((c, i) => [c.key, { ...c, id: i }]));
 const BY_ID = CATALOG.map((c) => BY_KEY[c.key]);
 /** pillows go up onto the things you sit and lie on; lamps and pots onto tables and shelves */
-const SOFT = new Set(['bench', 'bed', 'armchair', 'crate', 'woodSofa', 'sofa', 'ottoman']);
+const SOFT = new Set(['bench', 'bed', 'armchair', 'crate', 'woodSofa', 'sofa', 'ottoman', 'yo', 'canopyBed', 'divan']), CUSHION = new Set(['pillows', 'bangseok']);
+const BY_18 = 44; // (pieces from here on: walked round a little closer, colliders())
 
 /* ---------------------------------------------------------------- the layout code: 'w' then four characters a piece
    (which, x, z, turn: 64 steps across the room each way, 16 turns), the URL-safe base-64 letters the server's shape
@@ -253,7 +274,7 @@ function surfaceUnder(items, key, x, z, skip = -1) {
   items.forEach((it, i) => {
     if (i === skip) return;
     const c = BY_KEY[it.key];
-    if (!c || !c.top || (key === 'pillows') !== SOFT.has(it.key) || !over(c, it, x, z)) return;
+    if (!c || !c.top || CUSHION.has(key) !== SOFT.has(it.key) || !over(c, it, x, z)) return;
     if (!best || c.top > best.top) best = { i, top: c.top };
   });
   return best;
@@ -273,10 +294,13 @@ export function toWall(c, x, z) {
 }
 const wallOf = (it) => { const q = ((qr(it.r) % TURNS) + TURNS) % TURNS; return q === 0 ? 'back' : q === 8 ? 'front' : q === 4 ? 'left' : q === 12 ? 'right' : ''; };
 /** how high a piece stands (its base over the floor) */
-export function baseOf(items, it, i = -1) {
+export function baseOf(items, it, i = -1, style = 'log') {
   const c = BY_KEY[it.key];
   if (c.place === 'hang') return c.at - c.h / 2;
-  if (c.place === 'ceiling') return roofAt(it.z) - FLOOR - HANG - c.h;
+  if (c.place === 'ceiling') { // (under a flat ceiling on a short chain; a lamp on a long one never lower than a head)
+    const top = roofAt(it.z, style) - FLOOR, flat = KINDS[style] && KINDS[style].flat;
+    return flat ? top - 0.2 - c.h : c.hang ? Math.min(top - 0.08 - c.h, Math.max(2.05, top - c.hang - c.h)) : top - HANG - c.h;
+  }
   if (c.place === 'small') { const s = surfaceUnder(items, it.key, it.x, it.z, i); return s ? s.top : 0; }
   if (c.place === 'rug') return 0.004; // (just over the boards)
   return 0;
@@ -336,13 +360,22 @@ export function canPlace(items, it, skip = -1) {
   }
   return { ok: true, why: '' };
 }
+/** what a new house of each kind has in its room to begin with (yours to change): [piece, x, z, turn] */
+const PI = Math.PI;
+const FIRST = {
+  hanok: [['byeongpung', 1.25, -2.96, 0], ['boryo', 1.25, -2.28, 0], ['soban', 1.25, -1.42, 0], ['bangseok', 0.45, -0.75, PI + 0.4], ['bangseok', 2.05, -0.75, PI - 0.4], ['bandaji', -2.5, -1.9, PI / 2], ['moonJar', -2.5, -1.9, PI / 2],
+    ['jang', 5.0, -1.9, -PI / 2], ['deungjan', 2.75, -2.75, 0], ['yo', 3.85, 0.95, 0]],
+  stilt: [['canopyBed', -1.6, -2.38, 0], ['wovenLamp', 1.25, 0, 0], ['rugRound', 2.7, -1.25, 0], ['rattanChair', 1.9, -1.9, 0.5], ['rattanChair', 3.5, -1.9, -0.5], ['sideTable', 2.7, -2.4, 0], ['candles', 2.7, -2.4, 0], ['pottedPalm', 4.75, -2.65, 0], ['surfboard', 5.1, 1.7, -PI / 2]],
+  adobe: [['kilim', 1.25, -1.35, 0], ['divan', 1.25, -2.72, 0], ['brassTable', 1.25, -1.5, 0], ['starLantern', 1.25, -1.5, 0], ['divan', 4.82, 0, -PI / 2], ['pottedPalm', 4.7, -2.65, 0], ['starLantern', -0.2, -2.9, 0], ['clayPlanter', -2.4, -2.8, 0]],
+};
+export const firstRoom = (style) => (FIRST[style] || []).map(([key, x, z, r]) => { const c = BY_KEY[key], q = c.place === 'wall' ? toWall(c, x, z) : { x, z, r }; return snapItem({ key, x: q.x, z: q.z, r: q.r }); });
 /** where you sit or lie on a piece: [{ x, z, face, y }] in the house frame (y over the floor) */
 export function spotsOf(it) {
   const c = BY_KEY[it.key], co = Math.cos(it.r), si = Math.sin(it.r);
   const at = (a, b) => ({ x: it.x + a * co + b * si, z: it.z - a * si + b * co });
   if (c.use === 'sit' || c.use === 'floorSit') {
     const n = c.seats || 1, out = [];
-    for (let k = 0; k < n; k++) { const a = n > 1 ? (k - (n - 1) / 2) * (c.w / n) : 0; out.push({ ...at(a, c.inset ?? 0.12), face: it.r, y: c.use === 'floorSit' ? 0 : c.seat }); }
+    for (let k = 0; k < n; k++) { const a = n > 1 ? (k - (n - 1) / 2) * (c.w / n) : 0; out.push({ ...at(a, c.inset ?? 0.12), face: it.r, y: c.use === 'floorSit' ? c.lift || 0 : c.seat }); }
     return out;
   }
   if (c.use === 'lie') return [{ ...at(c.w / 2 - 0.22, 0), face: it.r + Math.PI / 2, y: c.top }]; // the feet at its +x end
@@ -606,8 +639,8 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
   const layoutOf = (rec) => decodeLayout(rec.shape);
 
   /* ---------- drawing a room ---------- */
-  function makeItem(it, items, i) {
-    const c = BY_KEY[it.key];
+  function makeItem(it, items, i, style = 'log') {
+    const c = BY_KEY[it.key], base = baseOf(items, it, i, style);
     const g = new THREE.Group();
     const fm = fileModel(it.key);
     if (fm) g.add(fm);
@@ -618,9 +651,9 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     let hands = null;
     if (it.key === 'clock') { hands = clockHands(); if (fm) hands.position.z += 0.03; g.add(hands); }
     if (c.place === 'ceiling') { // its chain up to the roof
-      const ch = new THREE.Mesh(CHAIN_GEO, MAT.iron); ch.scale.y = HANG + 0.05; ch.position.y = c.h - 0.05; g.add(ch);
+      const ch = new THREE.Mesh(CHAIN_GEO, MAT.iron); ch.scale.y = roofAt(it.z, style) - FLOOR - base - c.h + 0.05; ch.position.y = c.h - 0.05; g.add(ch);
     }
-    g.position.set(it.x, FLOOR + baseOf(items, it, i), it.z);
+    g.position.set(it.x, FLOOR + base, it.z);
     g.rotation.y = it.r;
     return { it, g, hands };
   }
@@ -633,6 +666,7 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
   // picked from Decorate), not the whole set at once, so going in loads only what that room has; until it is in, the
   // simple model stands there, the same size
   const files = new Map(); let filesIn = 0;
+  const lamps = new Set();
   function loaderOf(key) {
     if (!CABIN_FILES[key] || typeof document === 'undefined' || typeof window === 'undefined') return null; // (in a browser only)
     let f = files.get(key);
@@ -642,6 +676,7 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
   // near a house, its room's pieces start coming in before you open the door (once per layout it has)
   const fetched = new Set();
   function prefetch(rec) {
+    if (kind(rec)) roomFile(rec.style);
     if (!rec.shape || fetched.has(rec.shape)) return;
     fetched.add(rec.shape);
     for (const it of layoutOf(rec)) loaderOf(it.key);
@@ -650,24 +685,54 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     const f = loaderOf(key);
     if (!f) return null;
     // scaled to the piece's own width (its front toward +z: tools/cabin.blend.py turns each so)
-    return f.has(key) ? f.make(key, { fit: 'x', size: BY_KEY[key].w }) : null;
+    const g = f.has(key) ? f.make(key, { fit: 'x', size: BY_KEY[key].w }) : null;
+    if (g) g.traverse((o) => { if (o.isMesh && /^glass_glow/.test(o.material.name) && !lamps.has(o.material)) { lamps.add(o.material); o.material.emissive.setRGB(1, 0.74, 0.46); } }); // (its light through paper or brass: warm, brighter at night, below)
+    return g;
   }
   const filesLoaded = () => { let n = 0; for (const f of files.values()) n += f.loaded; return n; };
   function dressRoom(rec, room) {
     while (room.items.length) room.g.remove(room.items.pop().g);
     room.layout = layoutOf(rec);
     room.shape = rec.shape;
-    room.layout.forEach((it, i) => { const m = makeItem(it, room.layout, i); room.g.add(m.g); room.items.push(m); });
+    room.layout.forEach((it, i) => { const m = makeItem(it, room.layout, i, rec.style); room.g.add(m.g); room.items.push(m); });
+  }
+  /* the room itself: the log house's is made here (buildShell); the others' come from their own files, each fetched when
+     you come near such a house, the log room standing in until it is there */
+  const roomFiles = new Map(), panes = new Set();
+  function roomFile(style) {
+    let f = roomFiles.get(style);
+    if (!f) { f = createModels({ room: KINDS[style].room }); roomFiles.set(style, f); if (typeof window !== 'undefined') f.start(); }
+    return f;
+  }
+  function dressShell(rec, room) {
+    for (const m of room.g.children.filter((q) => q.userData.part)) room.g.remove(m);
+    room.style = rec.style; room.waiting = false;
+    const made = kind(rec) && roomFile(rec.style).has('room') ? roomFile(rec.style).make('room', { raw: true }) : null;
+    if (made) {
+      made.updateMatrixWorld(true);
+      const list = [];
+      made.traverse((o) => { if (!o.isMesh) return; let n = o; while (n && !/^(floor|roof|wall_)/.test(n.name || '')) n = n.parent; list.push([o, n ? n.name : 'floor']); });
+      for (const [o, name] of list) {
+        const q = new THREE.Mesh(o.geometry, o.material); q.applyMatrix4(o.matrixWorld);
+        q.userData.part = (/^(floor|roof|wall_(back|front|left|right))/.exec(name) || [, 'floor'])[1].replace('wall_', '');
+        q.castShadow = q.userData.part !== 'floor'; q.receiveShadow = true;
+        if (/^glass_glow/.test(o.material.name)) { panes.add(o.material); q.castShadow = false; }
+        room.g.add(q);
+      }
+      return;
+    }
+    room.waiting = !!kind(rec);
+    if (!shell) shell = buildShell(floorTexture());
+    for (const m of shell.children) { const q = new THREE.Mesh(m.geometry, m.material); q.castShadow = m.castShadow; q.receiveShadow = true; q.userData.part = m.userData.part; room.g.add(q); }
   }
   function roomOf(rec) {
     let room = rooms.get(rec);
     if (!room) {
       const g = new THREE.Group(); g.name = 'cabinRoom';
-      if (!shell) shell = buildShell(floorTexture());
-      for (const m of shell.children) { const q = new THREE.Mesh(m.geometry, m.material); q.castShadow = m.castShadow; q.receiveShadow = true; q.userData.part = m.userData.part; g.add(q); }
-      room = { g, layout: [], shape: null, items: [] };
+      room = { g, layout: [], shape: null, items: [], style: null };
       rooms.set(rec, room); group.add(g);
     }
+    if (room.style !== rec.style || (room.waiting && roomFile(rec.style).has('room'))) dressShell(rec, room);
     room.g.position.set(rec.x, rec.y + UP, rec.z); room.g.rotation.y = rec.face;
     if (room.shape !== rec.shape) dressRoom(rec, room);
     return room;
@@ -768,7 +833,7 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     a.t += dt;
     const k = ease(a.t / 0.6);
     if (a.kind === 'sit' || a.kind === 'floorSit') {
-      setPlayer(rec, a.from.x + (s.x - a.from.x) * k, a.from.z + (s.z - a.from.z) * k, s.face, floorY(rec));
+      setPlayer(rec, a.from.x + (s.x - a.from.x) * k, a.from.z + (s.z - a.from.z) * k, s.face, floorY(rec) + (a.kind === 'floorSit' ? s.y * k : 0));
       const pose = a.kind === 'sit' ? chairPose(s.y, a.c.cozy) : FLOOR_SIT;
       const o = mix(STAND, pose, k); o.lean += Math.sin(a.t * 1.4) * 0.02 * k; return o;
     }
@@ -810,7 +875,7 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
   const decorToast = (a, b = '') => progress.toast('Home', tt(a), b);
   function beginDecor() {
     const rec = inside;
-    if (!rec || !rec.own || !placed || act || trans || decor) return false;
+    if (!rec || !(rec.own || rec.demo) || !placed || act || trans || decor) return false;
     const room = roomOf(rec);
     const ring = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([0, 1, 2, 3].map(() => new THREE.Vector3())), SELM);
     ring.renderOrder = 6; ring.frustumCulled = false; ring.visible = false; room.g.add(ring);
@@ -917,7 +982,7 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     const it = d.drag && d.drag.cand ? d.drag.cand : d.sel >= 0 ? d.items[d.sel] : null;
     d.ring.visible = !!it;
     if (!it) return;
-    const c = BY_KEY[it.key], y = FLOOR + (d.drag ? d.drag.base : baseOf(d.items, it, d.sel)) + 0.03;
+    const c = BY_KEY[it.key], y = FLOOR + (d.drag ? d.drag.base : baseOf(d.items, it, d.sel, d.rec.style)) + 0.03;
     const pos = d.ring.geometry.attributes.position;
     corners({ ...c, w: c.w + 0.08, d: Math.max(c.d, 0.04) + 0.08 }, it.x, it.z, it.r).forEach(([x, z], k) => pos.setXYZ(k, x, y, z));
     pos.needsUpdate = true;
@@ -944,7 +1009,7 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     const rest = d.items.filter((_, j) => j !== g.i && !g.riders.includes(j));
     const v = canPlace(rest, cand);
     const s = c.place === 'small' ? surfaceUnder(rest, cand.key, cand.x, cand.z) : null;
-    Object.assign(g, { cand, ok: v.ok, why: v.why, base: c.place === 'small' ? (s ? s.top : 0) : baseOf(rest, cand) });
+    Object.assign(g, { cand, ok: v.ok, why: v.why, base: c.place === 'small' ? (s ? s.top : 0) : baseOf(rest, cand, -1, d.rec.style) });
     const room = rooms.get(d.rec), m = room && room.items[g.i];
     if (m) { m.g.position.set(cand.x, FLOOR + g.base, cand.z); m.g.rotation.y = cand.r; }
     for (const j of g.riders) {
@@ -1153,6 +1218,8 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     }
     if (MAT.glow) MAT.glow.emissiveIntensity = 0.25 + 1.6 * nt;
     if (PANE) { PANE.emissive.setRGB(0.74 - 0.66 * nt, 0.84 - 0.72 * nt, 0.95 - 0.7 * nt); PANE.emissiveIntensity = 0.9 - 0.5 * nt; } // (the sky outside the windows)
+    for (const m of lamps) m.emissiveIntensity = 0.4 + 0.6 * nt;
+    for (const m of panes) { m.emissive.setRGB(0.72 - 0.62 * nt, 0.74 - 0.6 * nt, 0.72 - 0.48 * nt); } // (day behind the paper, the louvres, the pierced screens; at night the moon)
     if (MAT.fire) MAT.fire.emissiveIntensity = 0.9 + 0.35 * Math.sin(flick * 9) * Math.sin(flick * 3.7 + 1);
     if (inside && placed) {
       const room = rooms.get(inside);
@@ -1181,12 +1248,12 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
   function roomCeil(x, z) {
     if (!inside || !placed) return Infinity;
     const l = toLocal(inside, x, z);
-    return inside.y + UP + Math.max(FLOOR + 1.4, roofAt(Math.min(Math.abs(l.z), ROOM.z1)) - 0.3);
+    return inside.y + UP + Math.max(FLOOR + 1.4, roofAt(Math.min(Math.abs(l.z), ROOM.z1), inside.style) - 0.3);
   }
   /** the roof's underside over (x, z) in the room you are in (world y): a jump stops under it */
   function ceilingAt(x, z) {
     if (!inside || !placed) return Infinity;
-    return inside.y + UP + roofAt(Math.min(Math.abs(toLocal(inside, x, z).z), ROOM.z1));
+    return inside.y + UP + roofAt(Math.min(Math.abs(toLocal(inside, x, z).z), ROOM.z1), inside.style) - (kind(inside) && kind(inside).flat ? 0.2 : 0); // (under its beams)
   }
 
   /* ---------- the walker's solids in the rooms: a floor to stand on, the furniture to walk round ---------- */
@@ -1214,7 +1281,8 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
       if (cc.place === 'ceiling' || cc.place === 'hang' || cc.place === 'rug' || (cc.place === 'small' && surfaceUnder(room.layout, it.key, it.x, it.z))) continue;
       // the footprint as a row of circles along its longer side
       const long = Math.max(cc.w, cc.d), short = Math.min(cc.w, cc.d), r = Math.max(0.1, short / 2 - 0.04);
-      const n = Math.max(1, Math.round(long / short)), alongX = cc.w >= cc.d;
+      if (cc.round) { out.push({ ...w(it.x, it.z), r: cc.round, top: Infinity, kind: 'furniture' }); continue; } // (leaves out over a small pot)
+      const n = cc.id < BY_18 ? Math.max(1, Math.round(long / short)) : long - short < 0.1 ? 1 : 1 + Math.ceil((long - short) / (r * 1.3)), alongX = cc.w >= cc.d;
       for (let k = 0; k < n; k++) {
         const a = n > 1 ? (k / (n - 1) - 0.5) * (long - short) : 0;
         const px = alongX ? a : 0, pz = alongX ? 0 : a;
@@ -1245,7 +1313,7 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
       if (!doorHung(rec) || Math.abs(rec.x - P.x) > 9 || Math.abs(rec.z - P.z) > 9 || P.y > rec.y + 2) continue; // (not from up on its roof)
       const l = toLocal(rec, P.x, P.z), Z = kind(rec) ? kind(rec).zone : LOG_ZONE;
       if (l.z > Z.z0 && l.z < Z.z1 && Math.abs(l.x - Z.x) < Z.w) { // (the cabin's own door, outside: DOOR_OUT, not the room's)
-        return { mode: 'cabinIn', label: rec.own ? tt('Go inside') : tt('Visit {name}\'s house', { name: rec.name || tt('Someone') }), rec };
+        return { mode: 'cabinIn', label: rec.own || rec.demo ? tt('Go inside') : tt('Visit {name}\'s house', { name: rec.name || tt('Someone') }), rec };
       }
     }
     return null;
@@ -1253,12 +1321,14 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
 
   return {
     update, cameraMax, roomCeil, colliders, enter, leave, use, standUp, near: nearHouse,
+    /** testing aid: the loader of a kind's own room */
+    roomFile, get roomNow() { return inside ? rooms.get(inside) : null; },
     /** the Interior mode (furnishing your own room from above): see its block above */
     decor: {
       begin: beginDecor, end: endDecor, pick, select, dragStart, dragMove, dragEnd, turn: turnSel, copy: copySel, remove: removeSel,
       add: addPiece, undo, redo, clear: clearAll, load: loadSet, orbit, zoom, pan, view, fit, roomFor: (k) => (decor ? roomFor(k) : ''),
       get on() { return !!decor; },
-      get can() { return !!inside && !!inside.own && placed && !act && !trans; },
+      get can() { return !!inside && !!(inside.own || inside.demo) && placed && !act && !trans; },
       get sel() { return decor && decor.sel >= 0 ? { i: decor.sel, ...decor.items[decor.sel], ...BY_KEY[decor.items[decor.sel].key] } : null; },
       get dragging() { return !!(decor && decor.drag); },
       get shape() { return decor ? decor.rec.shape : inside ? inside.shape : '0'; },

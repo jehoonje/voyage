@@ -9,6 +9,9 @@
 // stands for no furniture). So the save, the server's table and its rules, and the players' news of each other carry it
 // as they are; an app from before these houses leaves that piece out and draws a log house on the plot.
 //
+// Inside, each has its own room (room: tools/room-<kind>.blend.py; flat: a flat ceiling this high over its floor), the
+// same size and with the same door and windows as the log house's, so any furniture goes in any of them.
+//
 // Here: each kind's own measures, in the house's frame (metres, y up from the plot's level, the front toward +z; the
 // Blender files model with z up and the front toward -y, so their y is -z here). Pure numbers: the tests walk on them.
 import { sample } from './world.js';
@@ -36,7 +39,7 @@ function hanokRoof(x, z) {
 }
 const PAV = { x: -3.35, z: 3.75, h: 0.86 };
 const hanok = {
-  file: 'assets/models/house-hanok.glb', name: 'Hanok',
+  file: 'assets/models/house-hanok.glb', room: 'assets/models/room-hanok.glb', name: 'Hanok',
   core: 0.86, uneven: { core: 1.2, plot: 2.4 }, r: 7.2, reach: 9.5,
   door: { x: 1.05, z: -0.15 }, zone: { x: 1.05, w: 1.0, z0: -0.1, z1: 2.3 }, out: { x: 1.05, z: 0.5, y: 0.62 },
   rest: () => ({ x: 1.05, z: 1.4 }), yard: () => ({ x: 1.05, z: 3.0 }),
@@ -86,7 +89,7 @@ const hanok = {
 
 /* ================================================================ the desert house */
 const adobe = {
-  file: 'assets/models/house-adobe.glb', name: 'Desert house',
+  file: 'assets/models/house-adobe.glb', room: 'assets/models/room-adobe.glb', flat: 3.15, name: 'Desert house',
   core: 0.75, uneven: { core: 1.1, plot: 2.4 }, r: 7.2, reach: 9.5,
   door: { x: 0.55, z: 1.35 }, zone: { x: 0.55, w: 1.0, z0: 1.4, z1: 3.1 }, out: { x: 0.55, z: 2.05, y: 0.15 },
   rest: () => ({ x: 0.55, z: 2.4 }), yard: (t, s) => ({ x: 0.55, z: has(t, s, 3, 5) ? 4.6 : 3.8 }),
@@ -141,7 +144,7 @@ function thatch(x, z) { // (hipped: tools/house-stilt.blend.py ROOF)
   return 2.42 + 2.73 * f - 0.16 * Math.sin(Math.PI * f);
 }
 const stilt = {
-  file: 'assets/models/house-stilt.glb', name: 'House on the water', water: true,
+  file: 'assets/models/house-stilt.glb', room: 'assets/models/room-stilt.glb', name: 'House on the water', water: true,
   core: 0.7, uneven: null, r: 7.2, reach: 26,
   door: { x: 0.55, z: 0.5 }, zone: { x: 0.55, w: 1.0, z0: 0.55, z1: 2.3 }, out: { x: 0.55, z: 1.2, y: DECK },
   rest: () => ({ x: 0.55, z: 1.5 }), yard: null, // (you arrive at the shore end of its walkway: homes.js)

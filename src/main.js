@@ -132,7 +132,7 @@ import { createRadio } from './radio.js';
 import { createCoffee } from './coffee.js';
 import { createHomes, groundCheck, tiersOf, costText, tierCost, PLOT_R, FREE_BUILD } from './homes.js';
 import { KINDS } from './houseKinds.js';
-import { kindShape } from './cabin.js';
+import { kindShape, encodeLayout, extrasOf, firstRoom } from './cabin.js';
 import { createDecorUI, cleanSets } from './decorUI.js';
 import { createIglooGame } from './igloo.js';
 import { createTrade, createPlayerCard } from './trade.js';
@@ -3326,7 +3326,7 @@ function previewHouses(list, tier, stage) {
       if (groundCheck('house', x, z, style, face).ok) at = { a, d, x, z, face };
     }
     if (!at) continue;
-    homes.showOther({ kind: 'house', x: at.x, z: at.z, face: at.face, tier, stage, shape: kindShape(style), name: tt('Preview'), owner: 'preview:' + style });
+    homes.showOther({ kind: 'house', x: at.x, z: at.z, face: at.face, tier, stage, shape: encodeLayout(firstRoom(style), extrasOf(kindShape(style))), name: tt('Preview'), owner: 'preview:' + style }, true);
     if (!first) first = at;
   }
   if (!first) return;
@@ -3334,6 +3334,7 @@ function previewHouses(list, tier, stage) {
   const back = first.d - 14;
   if (back > 0 && sample(x0 + Math.sin(first.a) * back, z0 + Math.cos(first.a) * back).h > 0.4) { P.x = x0 + Math.sin(first.a) * back; P.z = z0 + Math.cos(first.a) * back; }
   P.face = Math.atan2(first.x - P.x, first.z - P.z); cam.yaw = P.face + Math.PI;
+  if (DEBUG.has('in')) homes.stepIn(first.x, first.z); // (&in: straight into its room)
 }
 
 /* the clock (night and day turn without a word: the sky says it well enough) */

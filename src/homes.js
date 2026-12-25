@@ -27,7 +27,7 @@ import { sample, biome, winterAt } from './world.js';
 import { felled, poseTree } from './forestry.js';
 import { walkAt } from './walks.js';
 import { t as tt } from './i18n.js';
-import { createCabin, kindOf, kindShape } from './cabin.js';
+import { createCabin, kindOf, kindShape, decodeLayout, encodeLayout, extrasOf, firstRoom } from './cabin.js';
 import { KINDS, OVER_SEA, DECK, PIER, pierOf, pierTop } from './houseKinds.js';
 import { holdGround, freeGround } from './homeGround.js';
 import { decodeBlocks, footprint, BL, blockCount, buildIglooFree, iglooSolids, iglooExtent, enclosure, SHAPE_RE, hasEntrance, entranceAt, entranceSpan, ENTRANCE, windowMat } from './iglooBlocks.js';
@@ -704,6 +704,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     job = null;
     for (const [k, v] of Object.entries(st.cost)) progress.takeItem(k, v);
     rec.stage = st.n;
+    if (rec.tier === 1 && rec.stage >= 5 && KINDS[rec.style] && !decodeLayout(rec.shape).length) rec.shape = encodeLayout(firstRoom(rec.style), extrasOf(rec.shape)); // (its room comes with a few things of its own country)
     save(rec);
     dress(rec);
     const T = tiersOf(rec)[rec.tier], K = kindOfHouse(rec);
@@ -828,7 +829,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
   const keyOf = (r) => `${r.kind}:${Math.round(r.x * 4)},${Math.round(r.z * 4)}`;
   /** one of someone else's (from the server, or a player nearby saying so): { kind, x, z, face, tier, stage, shape,
    *  name, owner (their account, or player id) } */
-  function showOther(r) {
+  function showOther(r, demo = false) { // (demo: a look at one, yours to walk into and rearrange, kept nowhere: main.js ?house=)
     if (!r || !PLOT_R[r.kind] || !Number.isFinite(r.x) || !Number.isFinite(r.z)) return;
     // yours come from your own save, not from the server
     for (const k of ['house', 'igloo']) if (mine[k] && Math.hypot(mine[k].x - r.x, mine[k].z - r.z) < 0.5) return;
@@ -837,7 +838,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     if (r.owner) for (const [k, o] of others) if (k !== key && o.kind === r.kind && o.owner === r.owner) { drop(o); others.delete(k); }
     const rec = {
       kind: r.kind, x: r.x, z: r.z, face: Number(r.face) || 0, tier: Math.max(1, Math.min(3, Math.round(r.tier) || 1)), stage: Math.max(0, Math.min(5, Math.round(r.stage) || 0)),
-      shape: typeof r.shape === 'string' && SHAPE_RE.test(r.shape) ? r.shape : '0', name: String(r.name || '').slice(0, 24), owner: r.owner || (old && old.owner) || '', own: false,
+      shape: typeof r.shape === 'string' && SHAPE_RE.test(r.shape) ? r.shape : '0', name: String(r.name || '').slice(0, 24), owner: r.owner || (old && old.owner) || '', own: false, demo,
     };
     rec.style = rec.kind === 'house' ? kindOf(rec.shape) : 'log';
     rec.y = groundCheck(rec.kind, rec.x, rec.z, rec.style, rec.face).y;
@@ -1252,6 +1253,8 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     get holding() { return cabin.holding; },
     /** the room of the house you are in */
     cabin,
+    /** straight into the room of the house at (x, z) (a preview: main.js) */
+    stepIn(x, z) { const rec = houses().find((r) => Math.hypot(r.x - x, r.z - z) < 1); return !!rec && cabin.enter(rec); },
     /** through the door of the house you are by */
     goIn() { const d = cabin.inside ? null : cabin.near(houses()); return !!(d && d.rec && cabin.enter(d.rec)); },
     set onWarm(f) { onWarm = f; },
