@@ -67,7 +67,7 @@ ok(canPlace([S('diningTable', 1.25, 0)], ch).ok && baseOf([], ch) + FLOOR + BY_K
 const sp = spotsOf(S('bench', 1.6, -2.8));
 ok(sp.length === 2 && sp.every((s) => s.y === BY_KEY.bench.seat), 'two can sit on the bench');
 const bed = spotsOf(S('bed', 2.6, -2.65))[0];
-ok(Math.abs(bed.x - (S('bed', 2.6, -2.65).x + BY_KEY.bed.w / 2 - 0.22)) < 0.02 && bed.y === BY_KEY.bed.top, 'lying down from the foot of the bed');
+ok(Math.abs(bed.x - (S('bed', 2.6, -2.65).x + BY_KEY.bed.bed.x)) < 0.02 && bed.y === BY_KEY.bed.top, 'lying down: the hips at the middle of the bed');
 const st = spotsOf(S('stove', 1, -1.2))[0];
 ok(st.z > -1.2 && Math.abs(st.face - Math.PI) < 1e-9, 'warming up in front of the stove, facing it');
 

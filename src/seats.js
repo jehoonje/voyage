@@ -82,3 +82,48 @@ export function stepping(d) {
   const a = Math.sin(d * 7.5), b = Math.cos(d * 7.5);
   return { ...STAND, legL: 0.5 * a, legR: -0.5 * a, kneeL: 0.1 + 0.7 * Math.max(0, -b), kneeR: 0.1 + 0.7 * Math.max(0, b), armLX: -0.3 * a, armRX: 0.3 * a, lean: 0.05 };
 }
+
+/* ---------- lying down ----------
+   Down on the bed's edge as on a chair; the legs up and round onto it, turned to its length, the hips drawn to its
+   middle; then back onto the pillow, by way of the elbows. Getting up is the same way back. Onto bedding on the floor
+   one steps, sits with the legs out before one, and leans back. The whole body turns about the hips (tilt, about pivot
+   metres over the floor): as the back goes down the hips open by as much, so the legs stay where they lie.
+   A piece's bed (cabin.js CATALOG) = { x, z: where the hips lie, front: the mattress's edge, low: bedding on the floor,
+   prop, nod: how far the back and the head are bent up for its pillow }. */
+const SWING = 0.7, BACK = 1.0; // s: round onto it; back onto the pillow
+const LIE_RIDE = 0.122;        // m: the hips over the mattress, on one's back
+const lagged = (t, from, secs) => ease((t - from) / secs);
+/** the bed's edge, as something to sit on */
+const edgeOf = (c) => ({ ...c, use: 'sit', seat: c.top, front: c.bed.front, cozy: 0, shin: 0.25 });
+/** where the hips lie on it, on the piece's own x and z */
+export const bedSpot = (c) => ({ x: c.bed.x, z: c.bed.z });
+/** the way to it, as wayTo */
+export function wayToBed(c, x, z, ok) { return c.bed.low ? [bedSpot(c)] : wayTo(edgeOf(c), x, z, { x: c.bed.x, z: hipZ(edgeOf(c)) }, ok); }
+/** s from standing by it to lying */
+export const lieTime = (c) => (c.bed.low ? SIT_TIME : SIT_TIME + SWING) + BACK + 0.15;
+
+const LYING = { ...STAND, legL: 0.03, legR: -0.2, legLZ: -0.07, legRZ: 0.1, kneeL: 0.04, kneeR: 0.32, toeL: 0.7, toeR: 0.45, // (one knee a little up)
+  armLX: 0.36, armLZ: -0.26, armLY: 0.5, elbowL: -0.2, armRX: 0.2, armRZ: 0.1, armRY: -1.0, elbowR: -1.3 }; // (one arm beside one, the other hand on the belly)
+/**
+ * t seconds into it: { z: the hips on the piece's own z, turn: 0 facing off its edge .. 1 along it, the feet that way,
+ *  tilt (rad, back), pivot (m over where one stands: the floor, or the low bedding's top), pose }. The hips' x is the bed's own all the while.
+ */
+export function lieDown(c, t, fit = BODY) {
+  const B = c.bed, up = B.low ? 0 : c.top, D = (over) => (up + over - fit.hip) / fit.unit, // (on low bedding one stands, so it is measured from its top)
+    lie = { ...LYING, drop: D(LIE_RIDE), lean: B.prop, headX: B.prop * 0.6 + B.nod };
+  const out = { ...STAND, drop: D(RIDE + 0.02), lean: 0.12, legL: -1.56, legR: -1.6, legLZ: -0.05, legRZ: 0.05, kneeL: 0.12, kneeR: 0.3, toeL: 0, toeR: 0, armLX: 0.35, armRX: 0.35, armLZ: -0.3, armRZ: 0.3, elbowL: -0.25, elbowR: -0.25 };
+  let z = B.z, turn = 1, t1, from;
+  if (B.low) { t1 = SIT_TIME; const k = ease(t / t1); from = blend(STAND, out, k); }
+  else {
+    const e = edgeOf(c), a = sitDown(e, Math.min(t, SIT_TIME), fit), z0 = hipZ(e) + stepOff(e); t1 = SIT_TIME + SWING;
+    if (t <= SIT_TIME) { from = a.pose; z = z0 + (hipZ(e) - z0) * a.k; turn = 0; }
+    else { // the legs up first, then round
+      const u = (t - SIT_TIME) / SWING; from = blend(a.pose, out, ease(u / 0.6)); turn = lagged(t, SIT_TIME + LAG + 0.2 * SWING, 0.8 * SWING); z = hipZ(e) + (B.z - hipZ(e)) * turn;
+      from.legL -= 0.22 * Math.sin(Math.PI * Math.min(1, u)); from.legR -= 0.22 * Math.sin(Math.PI * Math.min(1, u));
+    }
+  }
+  if (t <= t1) return { z, turn, tilt: 0, pivot: up + RIDE, pose: from };
+  const k = ease((t - t1) / BACK), pose = blend(from, lie, k), held = Math.sin(Math.PI * k); // (held on the elbows on the way)
+  pose.armLX = from.armLX + (lie.armLX - from.armLX) * k + 0.45 * held; pose.armRX = from.armRX * (1 - k) + lie.armRX * k + 0.45 * held; pose.elbowL -= 0.35 * held; pose.lean += 0.12 * held;
+  return { z, turn, tilt: -1.5 * lagged(t, t1 + LAG, BACK), pivot: up + RIDE + (LIE_RIDE - RIDE) * k, pose };
+}

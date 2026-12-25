@@ -1,4 +1,4 @@
-// Sitting down (앉기). Every seat of the houses' furniture, from its own model, and the
+// Sitting down (앉기) and lying down (눕기). Every seat of the houses' furniture, from its own model, and the
 // real figure on it, skinned: nothing of the body goes through the seat, its edge, its back or its arms, on either body,
 // seated and on the way down; the steps there go round a chair and not through it; the players about you see the same.
 //   node tools/sit-test.mjs
@@ -14,7 +14,7 @@ const { MeshoptDecoder } = await import('three/examples/jsm/libs/meshopt_decoder
 const { createCharacter } = await import('../src/character/character.js');
 const { CATALOG, BY_KEY, ROOM, FLOOR, UP, DOOR_IN, spotsOf, encodeLayout, createCabin } = await import('../src/cabin.js');
 const { CABIN_FILES } = await import('../src/cabinFiles.js');
-const { seatPose, sitDown, stepOff, STAND, BAG_PARTS } = await import('../src/seats.js');
+const { seatPose, sitDown, stepOff, STAND, BAG_PARTS, lieDown, lieTime, bedSpot } = await import('../src/seats.js');
 let n = 0, bad = 0;
 const ok = (name, c, info = '') => { n++; if (!c) bad++; console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); };
 const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
@@ -135,6 +135,45 @@ for (const [who, c] of Object.entries(bodies)) {
   cabin.standUp(); { const l = loc(); ok('…and up again, off its front edge', cabin.seatOn === 0 && !cabin.holding && l[0] < 3.6 - BY_KEY.boryo.d / 2 && l[0] > 2.6 && Math.abs(P.y - floor) < 0.01, l.map((q) => q.toFixed(2)).join()); }
   put(1.3, -1.45); cabin.use(rec); for (let i = 0; i < 20; i++) cabin.update(1 / 60, i / 60, [rec]); { const l = loc(); cabin.standUp(); const k = loc(); ok('changing one\'s mind on the way: one stops there', Math.hypot(k[0] - l[0], k[1] - l[1]) < 0.01 && !cabin.holding); }
   const net = read('src/net.js'), main = read('src/main.js');
-  ok('net.js carries it, only in a room, and poses the other body by its own measures', /rm: s\.rm, \.\.\.\(s\.seat \? \{ st: s\.seat \} : \{\}\)/.test(net) && /seatedPose\(seat, p\.char\.fit\)/.test(net) && /seat: seen \? homes\.cabin\.seatOn : 0/.test(main) && /fit: \(\) => hero\.fit/.test(main));
+  ok('net.js carries it, only in a room, and poses the other body by its own measures', /rm: s\.rm, \.\.\.\(s\.seat \? \{ st: s\.seat \} : \{\}\)/.test(net) && /seatedPose\(seat, p\.char\.fit, p\.seatT\)/.test(net) && /p\.P\.tiltX = pose\.tilt/.test(net) && /seat: seen \? homes\.cabin\.seatOn : 0/.test(main) && /fit: \(\) => hero\.fit/.test(main));
+}
+/* ---------- lying down ---------- */
+{
+  const beds = CATALOG.filter((c) => c.use === 'lie'); ok('three beds', beds.length === 3, beds.map((c) => c.key).join(' '));
+  const at = (q, d) => G({ x: q.bed.x, y: q.bed.low ? q.top : 0, z: d.z, face: (Math.PI / 2) * d.turn, tiltX: d.tilt, tiltZ: 0, tiltPivot: d.tilt ? d.pivot : 0 });
+  const J = ['head', 'handL', 'handR', 'footL', 'footR', 'hips', 'shinL', 'shinR'], places = (c) => J.map((b) => c.bone(b, new THREE.Vector3()));
+  for (const q of beds) {
+    const f = solid(await trisOf(q.key)), blanket = q.key === 'bed'; // (the day bed's blanket lies in a heap at its foot: the feet go under it)
+    for (const [who, c] of Object.entries(bodies)) {
+      const all = lieTime(q); let last = null, fast = 0, what = '', deep = { d: 0 }; hold(c, at(q, lieDown(q, 0, c.fit)), STAND, 0.6);
+      const step = (t, i) => {
+        const d = lieDown(q, t, c.fit); c.animate(1 / 60, at(q, d), 0, d.pose); const now = places(c); if (last) now.forEach((v, k) => { const m = v.distanceTo(last[k]); if (m > fast) { fast = m; what = J[k]; } }); last = now;
+        if (i % 9 === 0 && t > 0.7) { const w = deepest(c, (x, y, z) => (blanket && x > 0.15 ? 0 : f(x, y, z)), { every: 9, floor: -1 }); if (w.d > deep.d) deep = { ...w, t }; }
+      };
+      let i = 0; for (; i < (all + 0.5) * 60; i++) step(Math.min(all, i / 60), i);
+      const [head, hL, hR, , , hips] = places(c), top = q.top;
+      ok(`${who} on the ${q.name.toLowerCase()}: flat on their back, the head on the pillow`, head.x < hips.x - 0.4 && head.y > top + 0.12 && head.y < top + 0.42 && Math.abs(hips.y - top - 0.122) < 0.02);
+      ok('…the arms at rest: one beside them on the bed, the other hand on the belly', hL.y - top < 0.16 && hR.y - top < 0.34 && hR.y > hips.y && Math.abs(hR.z - q.bed.z) < 0.17 && Math.abs(hL.z - q.bed.z) > 0.17, `${cm(hL.y - top)}, ${cm(hR.y - top)} over it`);
+      ok('…on it and not in it, on the way too', deep.d < 0.045, `at most ${cm(deep.d)} (${deep.who}, ${(deep.t || 0).toFixed(1)} s)`);
+      for (; i > 0; i--) step(Math.min(all, (i / 60) * 1.25 - 0.6), 1);
+      ok('…down and up again with no jolt', fast < 0.09, `at most ${cm(fast)} a frame (${what})`);
+    }
+  }
+  // in a room
+  const P = { x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, face: 0, grounded: true, swim: false, pace: 1 }, fig = bodies['a man in chinos'], rest = [];
+  const cabin = createCabin({ group: new THREE.Group(), P, progress: { state: { cabinHint: 1 }, touch() {}, toast() {} }, fit: () => fig.fit, rested: () => { rest.push(1); return ''; } });
+  const its = [{ key: 'bed', x: 0, z: -2.65, r: 0 }, { key: 'yo', x: 3.4, z: 0.6, r: Math.PI / 2 }], rec = { kind: 'house', x: 37, z: -12, y: 3, face: 0.7, tier: 2, stage: 5, shape: encodeLayout(its), own: true, name: 'Me' };
+  const C = Math.cos(rec.face), S = Math.sin(rec.face), put = (x, z) => { P.x = rec.x + x * C + z * S; P.z = rec.z - x * S + z * C; }, loc = () => { const dx = P.x - rec.x, dz = P.z - rec.z; return [dx * C - dz * S, dx * S + dz * C]; };
+  put(DOOR_IN.x, 4); cabin.enter(rec); for (let i = 0; i < 40; i++) cabin.update(1 / 60, i / 60, [rec]); const floor = rec.y + UP + FLOOR;
+  for (const [it, x, z] of [[its[0], 0.4, -1.8], [its[1], 2.4, 0.9]]) {
+    const q = BY_KEY[it.key], s = spotsOf(it)[0]; put(x, z); P.y = floor; let jump = 0, last = loc(), tilt = 0;
+    const run = (secs, stop) => { let i = 0; for (; i < secs * 60 && !(stop && stop()); i++) { cabin.update(1 / 60, i / 60, [rec]); const l = loc(); jump = Math.max(jump, Math.hypot(l[0] - last[0], l[1] - last[1])); last = l; tilt = Math.min(tilt, P.tiltX || 0); } return i / 60; };
+    ok(`the ${q.name.toLowerCase()} is in reach`, cabin.use(rec)); run(5); const l = loc(), n = rest.length;
+    ok('…lying on it, and rested', cabin.acting === 'lie' && Math.hypot(l[0] - s.x, l[1] - s.z) < 0.02 && P.tiltX < -1.45 && P.tiltPivot > 0 && cabin.seatOn === q.id + 1 && n > 0);
+    const lies = cabin.seatedPose(cabin.seatOn, fig.fit); ok('…the others see one lying there', Math.abs(lies.tilt - P.tiltX) < 1e-6 && Math.abs(lies.pivot - P.tiltPivot) < 1e-6 && cabin.seatedPose(cabin.seatOn, fig.fit, 0).tilt === 0);
+    cabin.standUp(); const told = cabin.seatOn; cabin.standUp(); const took = run(6, () => !cabin.holding), e = loc(), fx = Math.sin(it.r), fz = Math.cos(it.r), out = (e[0] - it.x) * fx + (e[1] - it.z) * fz;
+    ok('…up again by the way one came, onto the floor before it', told === q.id + 101 && !cabin.holding && P.tiltX === 0 && P.tiltPivot === 0 && Math.abs(P.y - floor) < 0.02 && out > q.d / 2 - 0.02 && jump < 0.08 && took < 3, `${took.toFixed(1)} s, ${out.toFixed(2)} m out, at most ${cm(jump)} a frame`);
+  }
+  put(0.4, -1.8); cabin.use(rec); for (let i = 0; i < 240; i++) cabin.update(1 / 60, i / 60, [rec]); cabin.standUp(true); ok('taken off it at once (the door, a ride): nothing of the tilt stays', !cabin.holding && P.tiltX === 0 && P.tiltPivot === 0);
 }
 console.log(bad ? `${bad} of ${n} failed` : `all ${n} checks passed`); process.exit(bad ? 1 : 0);
