@@ -32,7 +32,8 @@ vec3 heatC(float h){ vec3 c = mix(vec3(.012, .009, .01), vec3(.3, .024, .004), s
 export const FIRE_FRAG = /* glsl */ `
 if (vV.x > .002) {
   vec2 p = vWP.xz; float near = 1. - smoothstep(10., 42., vDist), mid = 1. - smoothstep(50., 190., vDist), k = vV.x, n1 = fb(p * .13), n2 = fb(p * .9 + 3.), n3 = vn(p * 6.3), up = vNy;
-  float lv = vV.y + (n2 - .5) * 2.1 + (n3 - .5) * .5 * near, dead = smoothstep(.25, .7, vV.z + (n2 - .5) * .3);
+  float lv = vV.y + (n2 - .5) * 2.1 + (n3 - .5) * .5 * near - 9. * smoothstep(.975, .84, up) * smoothstep(60., 32., vWP.y), // (out on the plain it lies level between its banks: none of it stands up their sides)
+    dead = smoothstep(.25, .7, vV.z + (n2 - .5) * .3);
   float steep = 1. - smoothstep(.62, .86, up), rock = clamp(max(steep, smoothstep(.35, .75, vW.z + (n2 - .5) * .6)) * (1. - dead * .8), 0., 1.);
   float bump = 0.; tRockW *= 1. - k;
   // ash
