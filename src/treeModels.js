@@ -739,6 +739,20 @@ export function buildModels() {
     M.cabbageTufts = cards.geometry();
   }
 
+  // harakeke, New Zealand flax: the coasts' great clump of strap leaves, a metre and a half and more, fanning up and
+  // out from one root mass, a fan in the middle and a ring round it (the cabbage tree's own strap picture and material:
+  // no new program). In a coastal chunk it stands where a bush would (chunks.js), in fewer cards than the bush (24 to 26)
+  seed(33);
+  {
+    const cards = new Cards();
+    tuft(cards, V(0, 0.29, 0), 2.4); // (the fans set low, their dead skirts in the ground: flax keeps no skirt, as the cabbage tree does)
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * 6.283 + (rnd() - 0.5) * 0.5, r = 0.3 + rnd() * 0.2, size = 1.8 + rnd() * 0.4;
+      tuft(cards, V(Math.cos(a) * r, size * 0.12, Math.sin(a) * r), size);
+    }
+    M.flax = cards.geometry();
+  }
+
   // bush: not one ball but a shrub's few clumps, as a real one grows from several stems: a broad low mass, two side
   // clumps leaning out, a tuft standing higher; each clump lit round its own middle, so the bush reads lumpy, with
   // shade between its clumps. The same 26 cards as the ball it was (the same load), over much the same ground.

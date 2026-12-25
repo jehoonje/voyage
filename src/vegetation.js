@@ -192,7 +192,7 @@ export const TINT = {
 };
 
 /** ground cover: low plants whose shadows are not worth the alpha-cutout pass (chunks.js leaves them out of it) */
-export const LOW_GROWTH = new Set(['bush', 'fern', 'bigleaf', 'dryshrub', 'mushrooms', 'agarics', 'lilies']);
+export const LOW_GROWTH = new Set(['bush', 'flax', 'fern', 'bigleaf', 'dryshrub', 'mushrooms', 'agarics', 'lilies']);
 /** the tall wood: throws shadows only from chunks close to you (chunks.js NEAR) */
 export const TALL = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'nikau', 'cabbage', 'datepalm', 'pohutukawa', 'birch', 'willow']);
 
@@ -206,6 +206,7 @@ export const TYPES = {
   palm: [[G.palmTrunk, M.palmBark], [G.palmFronds, M.palm, 'palm']],
   nikau: [[G.nikauTrunk, M.palmBark], [G.nikauFronds, M.nikau, 'palm']], // New Zealand's palm (treeModels.js); a stretch of beach grows one kind (chunks.js)
   cabbage: [[G.cabbageTrunk, M.bark], [G.cabbageTufts, M.cabbage, 'palm']], // the cabbage tree, tī kōuka
+  flax: [[G.flax, M.cabbage, 'palm']], // harakeke, the coasts' flax, where a bush would grow there (chunks.js)
   pohutukawa: [[G.pohuTrunk, M.bark], [G.pohuCrown, M.pohutukawa, 'broad']], // the coasts' broadleaf: New Zealand's Christmas tree (chunks.js)
   datepalm: [[G.dateTrunk, M.dateBark], [G.dateFronds, M.nikau, 'palm']], // the oases' date palms, stiff fronds and orange dates (treeModels.js)
   cactus: [[G.cactus, M.cact]],
@@ -244,7 +245,7 @@ const FROND_SEGS = { palm: 4, datepalm: 4, nikau: 6 }; // (cards to a frond: tre
 export function liteParts(t) {
   if (LITE_ROCK[t]) return [G[LITE_ROCK[t]]];
   if (!TALL.has(t) || !TYPES[t]) return null;
-  if (!LITE[t]) LITE[t] = TYPES[t].map(([g, mat]) => (FROND_SEGS[t] && mat.alphaTest ? liteFronds(g, FROND_SEGS[t]) : t === 'cabbage' && mat.alphaTest ? liteTufts(g, 3) : mat.alphaTest && !g.index && g.attributes.position.count % 6 === 0 && g.attributes.position.count > 60 ? liteCards(g) : g.index ? liteTrunk(g) : g));
+  if (!LITE[t]) LITE[t] = TYPES[t].map(([g, mat]) => (FROND_SEGS[t] && mat.alphaTest ? liteFronds(g, FROND_SEGS[t]) : (t === 'cabbage' || t === 'flax') && mat.alphaTest ? liteTufts(g, 3) : mat.alphaTest && !g.index && g.attributes.position.count % 6 === 0 && g.attributes.position.count > 60 ? liteCards(g) : g.index ? liteTrunk(g) : g));
   return LITE[t];
 }
 
