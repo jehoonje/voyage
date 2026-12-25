@@ -124,6 +124,7 @@ const pile = () => find('fk-pile').kids.map((k) => k.textContent);
   ok('someone near is drawn, with a ❗ over them', !!r.char && !r.tag.t.hidden && !r.tag.m.hidden && recs.filter((q) => q.char).length === 1 && room === 1);
   by(r); run(1.5); const early = !!F.debug.talk; run(1); ok('two seconds by them and they begin to talk', !early && !!F.debug.talk && F.debug.talk.r === r);
   run(1.2); ok('the first bubble is up, the camera on its way in', pile()[0] === BEATS.mandeok.at(-1).ko[0] && F.cine.w > 0.9, pile().join(' / '));
+  ok('the way they tell is to the next one, not to themselves', /남서쪽|서쪽/.test(F.debug.talk.lines.at(-1)) && / ([5-9]\d\dm|\d.*km)/.test(F.debug.talk.lines.at(-1)), F.debug.talk.lines.at(-1));
   steer = { mag: 1 }; run(0.2); ok('pushing the stick ends it', !F.debug.talk); steer = idle; run(4); ok('and it does not start again by itself while you stay', !F.debug.talk && F.cine.w === 0);
   ok('nor is it counted as heard', !rewards.done.md1);
   goTo(r.P.x + 12, r.P.z); by(r); run(2.4); ok('gone off and come back, it does', !!F.debug.talk); F.tap(1, 1); run(40, () => F.debug.talk && F.debug.talk.stage === 'ask');

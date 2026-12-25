@@ -132,7 +132,7 @@ export function createFolk(ctx) {
   }
   function begin(r, beat = news(r), stage = 'say', lines = null) {
     const l = lines || (beat ? linesOf(beat, done(), ko) : say(IDLE[r.p.id][over(r.st) ? 1 : 0]));
-    talk = { r, beat, stage, lines: words(r, l, beat && !beat.ask && beat.id), i: -1, t: 0, len: 0.35, gone: false };
+    talk = { r, beat, stage, lines: words(r, l, beat && beat.id), i: -1, t: 0, len: 0.35, gone: false };
     r.dwell = 0; r.wait = true; r.talkFrom = r.P.face; cine.on = true;
     pile.replaceChildren(); who.textContent = nameOf(r.p); chat.hidden = false; shut.hidden = false; picks.hidden = true;
     document.body.classList.add('folk-talk'); ctx.onTalk(true);
@@ -328,6 +328,7 @@ export function createFolk(ctx) {
     if (best && best.dwell >= DWELL && inp.mag < 0.15) begin(best);
     // the two runners keep the one clock, and stop it to talk
     for (const st of STORIES) if (ENDS[st.id].run && over(st)) { const a = recOf[Object.keys(ENDS[st.id].at)[0]]; if (!(talk && talk.r.st === st)) a.lapT = (a.lapT || 0) + dt; }
+    if ((talk || (deed && deed.kind === 'still')) && inp.mag < 0.15) { P.vx = P.vz = 0; P.wind = null; } // (no gust, and no slow slide down a slope, carries you off in the middle of a word)
     if (talk) {
       const T = talk; T.off = ctx.can() ? 0 : (T.off || 0) + dt; // (off the ground for a moment is nothing)
       if (inp.mag > 0.3 || T.off > 0.4 || T.r.d > BREAK || !T.r.char) stop();
