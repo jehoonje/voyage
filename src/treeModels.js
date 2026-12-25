@@ -682,8 +682,8 @@ export function buildModels() {
     }
     M.pohuTrunk = barkGeometry([trunk(h + 0.3, 0.46, 0.32, { flare: 1.5, seg: 12, hs: 7, roots: 6, gnarl: 0.09, wander: 0.02 }), ...limbs], [0.58, 1.0]);
     const cards = new Cards();
-    crown(cards, V(0, 3.75, 0), V(2.9, 1.15, 2.9), 40, 1.7, { ao: [0.45, 1.05] });
-    for (const t of tips) crown(cards, V(t.x * 0.9, t.y + 0.45, t.z * 0.9), V(1.4, 0.85, 1.4), 13, 1.55, { ao: [0.47, 1.05] });
+    crown(cards, V(0, 3.75, 0), V(2.9, 1.15, 2.9), 40, 1.6, { ao: [0.45, 1.05] });
+    for (const t of tips) crown(cards, V(t.x * 0.9, t.y + 0.45, t.z * 0.9), V(1.4, 0.85, 1.4), 13, 1.46, { ao: [0.47, 1.05] });
     M.pohuCrown = cards.geometry();
   }
 
