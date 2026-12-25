@@ -5,16 +5,16 @@
 // not given away, but the nearest few show as a faint dashed pin, and while they are off the edge of
 // the map a small arrow on the rim says which way to walk.
 import { clamp, mix, sstep } from './noise.js';
-import { sample, groundColor } from './world.js';
+import { sample, groundColor, LAVA_LOOK } from './world.js';
 import { CELL, OVER_CELLS } from './progress.js';
 import { KINDS, landmarksIn, sitesWithin, LANDMARK_NAME, siteAt, LANDMARK_GRID } from './landmarks.js';
-import { zonesNear } from './zones.js';
+import { zonesNear, FIRE_ZONE } from './zones.js';
 import { PERKS } from './perks.js';
 const ZONE_INK = '#d8442e', GAME_INK = '#f3e3bf', PREDATOR_INK = '#ff5236';
 import { t as tt } from './i18n.js';
 
 const LEGEND = [['Forest', '#527f3a'], ['Jungle', '#30702b'], ['Meadow', '#94bf59'], ['Desert', '#e3b570'],
-  ['Beach', '#e8d499'], ['Mountain', '#80766b'], ['Snowy peak', '#f2f4f7'], ['Salt flat', '#ededea'], ['Swamp', '#4a5a2c'], ['Water', '#3f8fc4']];
+  ['Beach', '#e8d499'], ['Mountain', '#80766b'], ['Snowy peak', '#f2f4f7'], ['Salt flat', '#ededea'], ['Swamp', '#4a5a2c'], ['Volcanic land', '#3a2422'], ['Water', '#3f8fc4']];
 const LANDMARKS = [['Mine', 'mine'], ['Ruin', 'ruin'], ['Lookout', 'lookout'], ['Uncharted', 'hint']];
 const HINT_M = 2800; // a landmark still in the dark this close shows as a faint pin (the nearest few)
 const HINT_N = 3; // per kind
@@ -206,7 +206,7 @@ export function createMap(progress, getPlayer, extra = {}) {
       const t = sstep(0, -18, s.h);
       c = `rgb(${mix(96, 26, t) | 0},${mix(170, 78, t) | 0},${mix(205, 140, t) | 0})`;
     } else {
-      groundColor(s, x, z, tmp, CELL); // (a map cell's colour: patterns finer than a cell drawn as their average)
+      LAVA_LOOK.wide = 14; groundColor(s, x, z, tmp, CELL); LAVA_LOOK.wide = 0; // (the lava's streams show on it; a map cell's colour: patterns finer than a cell drawn as their average)
       c = `rgb(${(tmp[0] * 255) | 0},${(tmp[1] * 255) | 0},${(tmp[2] * 255) | 0})`;
     }
     colors.set(k, c);
@@ -623,6 +623,15 @@ export function createMap(progress, getPlayer, extra = {}) {
         ctx.restore(); // no words on it: the red hatching says it (the legend explains it)
       }
     }
+    // the burning ring (volcano.js), all of it one danger zone: a red band right round the world
+    {
+      const [ox, oy] = toScreen(0, 0), [r0, r1] = FIRE_ZONE.ring.map((r) => r / CELL * zoom), near = Math.hypot(Math.max(0, ox - w, -ox), Math.max(0, oy - h, -oy)), farC = Math.max(...[[0, 0], [w, 0], [0, h], [w, h]].map(([a, b]) => Math.hypot(ox - a, oy - b)));
+      if (farC > r0 && near < r1) {
+        ctx.save(); ctx.beginPath(); ctx.arc(ox, oy, r1, 0, Math.PI * 2); ctx.arc(ox, oy, r0, 0, Math.PI * 2, true); ctx.fillStyle = 'rgba(216,68,46,.15)'; ctx.fill();
+        ctx.setLineDash([6, 4]); ctx.lineWidth = 2; ctx.strokeStyle = ZONE_INK; for (const r of [r0, r1]) { ctx.beginPath(); ctx.arc(ox, oy, r, 0, Math.PI * 2); ctx.stroke(); }
+        ctx.restore();
+      }
+    }
     // meeting camps: always on the map (everyone knows where they are), a flame in a pale ring with its name
     for (const hb of (extra.getHubs ? extra.getHubs() : [])) {
       const [sx, sy] = toScreen(hb.x, hb.z), r = travel ? 11 : 8;
@@ -812,6 +821,7 @@ export function createMap(progress, getPlayer, extra = {}) {
       rc.fillStyle = 'rgba(216,68,46,.14)'; rc.fill();
       rc.setLineDash([5, 4]); rc.lineWidth = 2.5; rc.strokeStyle = ZONE_INK; rc.stroke(); rc.setLineDash([]);
     }
+    { const [ox, oy] = toR(0, 0); for (const q of FIRE_ZONE.ring) { const rr = q / CELL * z; if (Math.abs(Math.hypot(ox - R, oy - R) - rr) > R) continue; rc.beginPath(); rc.arc(ox, oy, rr, 0, Math.PI * 2); rc.setLineDash([5, 4]); rc.lineWidth = 2.5; rc.strokeStyle = ZONE_INK; rc.stroke(); rc.setLineDash([]); } } // (the burning ring's two edges)
     // in a hunting ground, the game round you: prey as pale dots, wolves and bears red, a fallen one as a ring
     for (const a of (extra.getGame ? extra.getGame() : [])) {
       if (a.butchered) continue;

@@ -1,0 +1,25 @@
+// The wingsuit's flight (src/wingsuitFlight.js): as far down for its way as the paraglider and better, five times as fast, round at
+// once to where the stick points; height and speed trade, and neither comes from nowhere; into nothing, through nothing.
+import { flySuit, opened, CRUISE, FAST, TOP, TIMES, SPIN } from '../src/wingsuitFlight.js';
+let bad = 0, n = 0; const ok = (c, m, x = '') => { n++; if (!c) bad++; console.log((c ? 'ok    ' : 'FAIL  ') + m + (x !== '' ? ' · ' + x : '')); };
+const flat = (h = 0) => ({ ground: () => h, sea: () => -1e9 }), still = { x: 0, z: 0, look: 0, bar: false }, f = (v) => v.toFixed(1), E = (o) => o.v * o.v / 19.6 + o.y;
+const run = (o, s, want, world, each) => { for (let t = 0, dt = 1 / 60; t < s; t += dt) { const r = flySuit(o, dt, typeof want === 'function' ? want(t, o) : want, world); if (each) each(o, t); if (r) return { ...r, t }; } return null; };
+
+{ const o = opened(0, 3000, 0, 0, 4, -8); let at45 = null; run(o, 12, still, flat(), (q, t) => { if (at45 === null && q.v > CRUISE - 2) at45 = t; });
+  ok(TIMES === 5 && CRUISE === 45 && FAST === 62.5, 'five times the paraglider: 45 m/s, 62.5 with the bar');
+  ok(at45 !== null && at45 < 3, 'opened at a crawl it is at full speed soon', f(at45) + ' s');
+  const z0 = o.z, y0 = o.y; run(o, 20, still, flat()); const r = (o.z - z0) / (y0 - o.y); ok(Math.abs(o.v - CRUISE) < 1.5, 'left alone it holds that', f(o.v) + ' m/s'); ok(r > 11 && r < 15, 'and goes a dozen metres on for each one down', f(r));
+  run(o, 15, { ...still, bar: true }, flat()); ok(Math.abs(o.v - FAST) < 4, 'with the bar held, faster', f(o.v)); }
+for (const a of [0.5, 1.57, 3.0, -2.2]) { const o = opened(0, 3000, 0, 0, 45, -3, false); let t90 = null, most = 0; const v0 = o.v; run(o, 3, { x: Math.sin(a), z: Math.cos(a), look: 0 }, flat(), (q, t) => { const e = Math.abs(Math.atan2(Math.sin(a - q.hdg), Math.cos(a - q.hdg))); if (t90 === null && e < 0.12) t90 = t; most = Math.max(most, Math.abs(q.spin)); if (t90 !== null && t > t90 + 0.4 && e > 0.15) t90 = 99; });
+  ok(t90 !== null && t90 < 0.35 + Math.abs(a) / SPIN * 1.35, `round to ${a} rad and there it stays`, f(t90 * 1000) + ' ms'); ok(o.v > v0 * 0.86, 'keeping its speed', f(o.v)); }
+{ const o = opened(0, 3000, 0, 0, 45, -3, false); run(o, 5, still, flat()); let e = E(o), rose = 0, top = 0, low = 1e9, most = 0; const y0 = o.y;
+  run(o, 90, (t) => ({ ...still, look: t % 16 < 7 ? -1 : 1 }), flat(-1e5), (q) => { const k = E(q); rose = Math.max(rose, k - e); e = Math.min(e, k); top = Math.max(top, q.v); low = Math.min(low, q.v); most = Math.max(most, q.y - y0); });
+  ok(rose < 0.6, 'diving and climbing by turns it never gains by it', f(rose) + ' m'); ok(top > 74 && top <= TOP + 2, 'a dive is fast, and no faster than it may be', f(top)); ok(low > 12, 'a climb ends before it stands still', f(low)); }
+{ const o = opened(0, 3000, 0, 0, 45, -3, false); run(o, 6, { ...still, look: -1 }, flat(-1e5)); const y = o.y; let up = 0; run(o, 8, { ...still, look: 1 }, flat(-1e5), (q) => { up = Math.max(up, q.y - y); }); ok(up > 90, 'and out of a dive it goes well up again', f(up) + ' m'); }
+{ const wall = { ground: (x, z) => (z > 60 && z < 90 ? 300 : 0), sea: () => -1e9 }; let inside = 0; for (let k = 0; k < 40; k++) { const o = opened(0, 120, 0, -0.7 + k * 0.035, 60, -2, false); run(o, 6, { x: 0, z: 1, look: 0 }, wall, (q) => { if (q.z > 60.3 && q.z < 89.7 && q.y < 290) inside++; }); } ok(!inside, 'flown at a cliff it is turned along it, never in', inside); }
+{ const hill = { ground: (x, z) => Math.max(0, z * 0.45), sea: () => -1e9 }, o = opened(0, 60, 0, 0, 45, -2, false), r = run(o, 12, still, hill); ok(r && !r.water && Math.abs(o.y - hill.ground(o.x, o.z)) < 0.1, 'it lands on a slope, on it', r && f(r.v)); }
+{ const o = opened(0, 30, 0, 0, 45, -2, false), r = run(o, 30, { ...still, look: -0.6 }, { ground: () => -20, sea: () => 0 }); ok(r && r.water && Math.abs(o.y) < 0.01, 'and in the sea, at its face'); }
+{ const cliff = { ground: (x, z) => (z < 2 ? 40 : 0), sea: () => -1e9 }, o = opened(0, 40.15, 0, 0, 3, 0), r = run(o, 1.4, still, cliff); ok(!r && o.z > 15, 'run off the edge of a cliff it is off, not down again on the lip', f(o.z)); }
+{ let through = 0; const roof = { ground: () => 0, sea: () => -1e9, ceiling: () => 50 }; const o = opened(0, 20, 0, 0, 80, 0, false); run(o, 4, { ...still, look: 1 }, roof, (q) => { if (q.y > 49) through++; }); ok(!through, 'under a roof it stays under it'); }
+{ const a = opened(0, 900, 0, 0, 45, -3, false), b = opened(0, 900, 0, 0, 45, -3, false), w = (t) => ({ x: Math.sin(t), z: Math.cos(t), look: Math.sin(t * 0.7) }); for (let t = 0; t < 5; t += 1 / 120) flySuit(a, 1 / 120, w(t), flat()); for (let t = 0; t < 5; t += 1 / 30) flySuit(b, 1 / 30, w(t), flat()); ok(Math.hypot(a.x - b.x, a.z - b.z) < 25 && Math.abs(a.y - b.y) < 14, 'the same flight, whatever the frames', f(Math.hypot(a.x - b.x, a.z - b.z)) + ' m, ' + f(Math.abs(a.y - b.y)) + ' m'); }
+console.log(`\n${n - bad}/${n} passed`); process.exit(bad ? 1 : 0);

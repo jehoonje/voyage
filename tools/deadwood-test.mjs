@@ -20,7 +20,7 @@ ok('something to step up onto along its length, not walk through', src('chunks.j
   const g = M.driftwood, c = g.attributes.color; let pale = 0;
   for (let i = 0; i < c.count; i++) if (c.getX(i) > 0.5 && Math.abs(c.getX(i) - c.getY(i)) < 0.08) pale++;
   ok(`driftwood: bleached silver-grey (${(pale / c.count * 100).toFixed(0)}%), ${tris(g)} triangles`, pale / c.count > 0.9 && tris(g) < 300);
-  ok('along the top of the beach, painted (the bone material), stepped onto', src('vegetation.js').includes('driftwood: [[G.driftwood, M.bone]]') && src('vegetation.js').includes("r < 0.082 ? 'driftwood'") && src('chunks.js').includes("if (t === 'driftwood') {"));
+  ok('along the top of the beach, painted (the bone material), stepped onto', src('vegetation.js').includes('driftwood: [[G.driftwood, M.bone]]') && src('vegetation.js').includes("r < 0.082 ? 'driftwood'") && src('chunks.js').includes("if (t === 'driftwood' || t === 'charlog') {"));
 }
 ok('under snow in winter (no green moss in the snow), in the jungle too', src('chunks.js').includes("log: 'snowlog', stump: 'snowstump'") && src('vegetation.js').includes('snowlog: [[G.windfall, M.snowBark]]') && src('vegetation.js').includes("r < 0.866 ? 'log'") && src('chunks.js').includes("t === 'snowlog' || t === 'snowstump'"));
 {

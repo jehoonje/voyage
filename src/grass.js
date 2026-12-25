@@ -400,7 +400,7 @@ export function createGrass(scene) {
     sparse: (s) => biome(s) === 'beach', // (a sea beach's odd clump: kept whole)
     place(x, z, r, s, out) {
       const b = biome(s);
-      if (b === 'desert' || b === 'snow' || b === 'mountain') return 0;
+      if (b === 'desert' || b === 'snow' || b === 'mountain' || s.fire > 0.1) return 0; // (nor by the burning ring's pools: volcano.js)
       if (b === 'sea') return 0; // open sea shallows stay clear
       const shore = sstep(-0.6, 0.2, s.h) * (1 - sstep(1.2, 2.2, s.h)); // band around the water's edge
       // reeds belong to rivers and lakes; sandy sea beaches only get the odd clump

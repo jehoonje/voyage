@@ -1,4 +1,4 @@
-// What each of the eleven terrains gives you the first time you set foot on it.
+// What each of the twelve terrains gives you the first time you set foot on it.
 // Perks are worked out from the terrains you've found, so older saves get them too.
 export const PERKS = {
   meadow: { text: 'Wide eyes: you reveal more of the map around you', reveal: 1 },
@@ -12,6 +12,7 @@ export const PERKS = {
   snow: { text: 'Steady hands: more time to strike when a fish bites', strike: 0.35 },
   salt: { text: 'Clear horizon: you reveal more of the map around you', reveal: 1 },
   swamp: { text: 'Bog walker: +2 bag slots', slots: 2 },
+  volcano: { text: 'Ash walker: +2 bag slots', slots: 2 },
 };
 export const BASE_SLOTS = 6, BASE_REVEAL = 3;
 

@@ -8,6 +8,8 @@ import { hash2 } from './noise.js';
 import { campsNear } from './hubs.js';
 import { swampField } from './swamp.js';
 import { blossomField } from './blossom.js';
+import { FIRE_ZONE, inFire, fireNear } from './volcano.js';
+export { FIRE_ZONE };
 
 export const HUNT_LVL = 6;
 export const ZONE_GRID = 1500;
@@ -32,7 +34,9 @@ export function zoneOf(i, j) {
     const x = (i + 0.5) * ZONE_GRID + (hash2(i * 13 - 1, j * 5 + 9) - 0.5) * (ZONE_GRID - 2 * MARGIN);
     const zz = (j + 0.5) * ZONE_GRID + (hash2(i * 3 + 17, j * 19 - 4) - 0.5) * (ZONE_GRID - 2 * MARGIN);
     const r = 170 + hash2(i - 8, j + 21) * 130;
-    if (blossomField(x, zz) > 0 || blossomField(x + r, zz) > 0 || blossomField(x - r, zz) > 0 || blossomField(x, zz + r) > 0 || blossomField(x, zz - r) > 0) {
+    if (fireNear(x, zz, r)) {
+      // the burning ring (volcano.js): all of it is one danger zone of its own, and nothing hunts there (zoneAt)
+    } else if (blossomField(x, zz) > 0 || blossomField(x + r, zz) > 0 || blossomField(x - r, zz) > 0 || blossomField(x, zz + r) > 0 || blossomField(x, zz - r) > 0) {
       // the blossom hills (blossom.js): no wolves or crocodiles there
     } else if (land(x, zz, r) && !campsNear(x, zz, PLAZA_CLEAR + r).length) {
       z = { key, x, z: zz, r, name: NAMES[Math.floor(hash2(i + 41, j - 3) * NAMES.length)] };
@@ -92,8 +96,9 @@ export function zonesNear(x, z, d = 0) {
   }
   return out;
 }
-/** the hunting ground (x, z) stands in, or null */
+/** the hunting ground (x, z) stands in, or null; or the burning ring (FIRE_ZONE, kind 'volcano': no circle, but a belt) */
 export function zoneAt(x, z) {
+  if (inFire(x, z)) return FIRE_ZONE;
   const i = Math.floor(x / ZONE_GRID), j = Math.floor(z / ZONE_GRID);
   for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
     const zn = zoneOf(i + di, j + dj);
@@ -105,7 +110,7 @@ export function zoneAt(x, z) {
  *  its woods, chunks.js) */
 export function huntDepth(x, z) {
   const zn = zoneAt(x, z);
-  if (!zn) return 0;
+  if (!zn || zn.ring) return 0;
   const t = Math.min(1, (zn.r - Math.hypot(zn.x - x, zn.z - z)) / 40);
   return t * t * (3 - 2 * t);
 }

@@ -21,7 +21,7 @@ import { sfx } from './sfx.js';
 import { fallsDist, fallsWater, fallsSpeed, riverDist, LIP_V } from './wonders.js';
 import { lensOf } from './lens.js';
 
-const ZONE = { forest: 'forest', jungle: 'forest', meadow: 'meadow', beach: 'beach', sea: 'beach', desert: 'high', mountain: 'high', snow: 'high', salt: 'salt', swamp: 'swamp' };
+const ZONE = { forest: 'forest', jungle: 'forest', meadow: 'meadow', beach: 'beach', sea: 'beach', desert: 'high', mountain: 'high', snow: 'high', salt: 'salt', swamp: 'swamp', volcano: 'volcano' };
 export const BEDS = {
   forest: { day: 'forest', night: 'forest-night', rain: 'forest-rainy' },
   meadow: { day: 'grassfield', night: 'grassfield-night', rain: 'grassfield-rainny' },
@@ -33,6 +33,8 @@ export const BEDS = {
   salt: { day: 'desert-and-mountainpeak', rain: 'grassfield-rainny', quiet: 0.3 },
   // the swamps: frogs and insects by day, a thick frog-and-cricket chorus by night, rain pattering on still water
   swamp: { day: 'swamp', night: 'swamp-night', rain: 'swamp-rainy' },
+  // the burning ring: a dry wind and little else; its rumble, and the lava's own sound, are volcanoView.js's
+  volcano: { day: 'desert-and-mountainpeak', quiet: 0.7 },
 };
 const RIVER_M = 90, FALLS_M = 120;
 const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -53,7 +55,7 @@ export function surroundings(x, z) {
   const zones = {};
   let total = 0;
   const add = (px, pz, w) => {
-    const s = sample(px, pz), b0 = s.h < -0.3 && s.riv ? 'river' : biome(s);
+    const s = sample(px, pz), b0 = s.h < -0.3 && s.riv && !(s.fire > 0.5) ? 'river' : biome(s);
     const b = s.bloom > 0.5 && (b0 === 'sea' || b0 === 'beach') ? 'meadow' : b0, k = ZONE[b]; // (the blossom hills' still lakes: the meadow's birdsong, no surf)
     total += w;
     if (k) zones[k] = (zones[k] || 0) + w;

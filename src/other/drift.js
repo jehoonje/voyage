@@ -9,6 +9,7 @@
 //             great mushroom, each a leap over the last, up to its cap
 import { land, massifsNear, canyonsNear, highsNear, REACH } from './land.js';
 import { grovesNear, giantsOf, growingIn, capOver, CAPS, CLUSTERS } from './growth.js';
+import { HUNG, valeNear, VALE } from './vale.js';
 import { hash2, mix, sstep, vnoise } from '../noise.js';
 
 const S = {}, TAU = Math.PI * 2, H = (i, j, s) => hash2(i * 59 + s * 17, j * 61 - s * 13), ms = [], cs = [], gs = [];
@@ -18,6 +19,7 @@ export function topOf(x, z, r) {
   const h = y; for (const m of massifsNear(x, z, 760, ms)) if (!m.sea && Math.hypot(m.x - x, m.z - z) < m.r * 1.25 + r) y = Math.max(y, land(m.x, m.z, S).h + (m.kind === 'mount' ? m.top * 0.7 + 84 : m.top * (m.kind === 'arch' ? 1.5 : 1.15))); // (its spires with it)
   for (const q of highsNear(x, z, r + 20, cs)) y = Math.max(y, 16 + q.top * 1.02);
   for (const c of canyonsNear(x, z, r + 20, cs)) y = Math.max(y, c.top * 1.15 + 6);
+  if (valeNear(x, z, r - 100)) y = Math.max(y, VALE.top * 1.3);
   for (const g of grovesNear(x, z, r + 30, gs)) y = Math.max(y, h + 98);
   return y;
 }
@@ -56,18 +58,20 @@ const makeIsle = (x, z, r, v, yaw, seed, up) => ({ kind: 'isle', x, z, r, v, yaw
 const isles = new Map(); let mine = null; const wn = [];
 /** one hung by hand: past the lens, to the right as one lands */
 export const isle0 = () => mine || (mine = makeIsle(330, -640, 58, 0, 0.6, 4, 20));
+/** those that hang in the violet vale, between its walls (vale.js) */
+let hangs = null; const hung = () => hangs || (hangs = HUNG.map((q) => { const o = makeIsle(q.x, q.z, q.r, q.i % ISLES, 1.3 + q.i * 2.1, 30 + q.i, 0); o.y = q.y; return o; }));
 export function isleOf(i, j) {
   const k = i + ',' + j; let q = isles.get(k); if (q !== undefined) return q; q = null;
   if (H(i, j, 21) < 0.66) for (let t = 0; t < 4 && !q; t++) {
     const x = (i + 0.1 + 0.8 * H(i, j, 30 + t)) * ISLE_CELL, z = (j + 0.1 + 0.8 * H(i, j, 40 + t)) * ISLE_CELL, r = 26 + 44 * H(i, j, 22) ** 1.4, far = Math.hypot(x, z);
-    if (far < 900 || far > REACH - 900 || !clear(x, z, r)) continue; q = makeIsle(x, z, r, Math.floor(H(i, j, 23) * ISLES), H(i, j, 24) * TAU, Math.floor(H(i, j, 25) * 9999), 70 * H(i, j, 26));
+    if (far < 900 || far > REACH - 900 || valeNear(x, z, -150) || !clear(x, z, r)) continue; q = makeIsle(x, z, r, Math.floor(H(i, j, 23) * ISLES), H(i, j, 24) * TAU, Math.floor(H(i, j, 25) * 9999), 70 * H(i, j, 26));
   }
   isles.set(k, q); return q;
 }
 /** out of every whale's way */
 function clear(x, z, r) { for (const w of whalesNear(x, z, 200, wn)) for (let k = 0; k < 60; k++) { const p = loop(w, (k / 60) * TAU); if (Math.hypot(p.x - x, p.z - z) < r * 1.2 + w.len * 0.5 + 40) return false; } return true; }
 export function islesNear(x, z, R, out = []) {
-  out.length = 0; const add = (q) => { if (q && Math.hypot(q.x - x, q.z - z) < R + q.r * 1.25) out.push(q); }, n = ISLE_CELL, m = R + 90; add(isle0());
+  out.length = 0; const add = (q) => { if (q && Math.hypot(q.x - x, q.z - z) < R + q.r * 1.25) out.push(q); }, n = ISLE_CELL, m = R + 90; add(isle0()); for (const q of hung()) add(q);
   for (let j = Math.floor((z - m) / n); j <= Math.floor((z + m) / n); j++) for (let i = Math.floor((x - m) / n); i <= Math.floor((x + m) / n); i++) add(isleOf(i, j));
   return out;
 }

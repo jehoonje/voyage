@@ -6,6 +6,7 @@ import { buildModels, FROND_TAG, CURTAIN_TAG } from './treeModels.js';
 import { natureTextures } from './textures.js';
 import { vegPatch } from './vegPatch.js';
 import { ATMOS } from './atmos.js';
+import { charTree } from './charTree.js';
 
 const G = buildModels();
 
@@ -257,6 +258,10 @@ for (const mat of [M.palmBark, M.dateBark]) { // (the date palms' dates the same
   const key = M.dateFrond.customProgramCacheKey;
   M.dateFrond.customProgramCacheKey = () => key() + '|stiff';
 }
+// the burning ring (volcano.js): charcoal, and black rock no lichen grows on
+M.char = vegShader(Lm(0xffffff, { map: T.barkBrown, bumpMap: T.barkBrown, bumpScale: 4 }));
+M.basalt = vegShader(Lm(0x39312f), { stone: true });
+{ const was = M.basalt.onBeforeCompile; M.basalt.onBeforeCompile = (sh, r) => { was(sh, r); sh.uniforms.uLichen = { value: 0 }; }; }
 
 /** the oaks' own bark and leaves, for models made to stand among them (glb.js: materials named bark_vc / leaf_vc) */
 export const TREE_MAT = { bark: M.bark, leaf: M.broad };
@@ -272,7 +277,7 @@ export const TINT = {
 /** ground cover: low plants whose shadows are not worth the alpha-cutout pass (chunks.js leaves them out of it) */
 export const LOW_GROWTH = new Set(['bush', 'flax', 'fern', 'bigleaf', 'dryshrub', 'mushrooms', 'agarics', 'lilies']);
 /** the tall wood: throws shadows only from chunks close to you (chunks.js NEAR) */
-export const TALL = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'cabbage', 'datepalm', 'pohutukawa', 'birch', 'willow']);
+export const TALL = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'cabbage', 'datepalm', 'pohutukawa', 'birch', 'willow', 'charred', 'charred2', 'charred3']);
 
 /** each type: list of [geometry, material, tintKey?] parts sharing one transform */
 export const TYPES = {
@@ -308,6 +313,11 @@ export const TYPES = {
   agarics: [[G.agarics, M.bone]],
   lilies: [[G.lilies, M.bone]], // (water lilies: painted, lying on the water) // a tree that died standing (bare grey wood: painted) // (bleached by the sea: painted, no bark texture)
   stonehead: [[G.stonehead, M.stone]],
+  charred: [[charTree(3, { tall: 7.6, stems: 3, forks: 4 }), M.char]], // the burning ring's burnt trees (charTree.js), and its black stones
+  charred2: [[charTree(11, { tall: 6.2, stems: 2, forks: 4, spread: 0.55 }), M.char]],
+  charred3: [[charTree(23, { tall: 8.6, stems: 1, forks: 4, spread: 0.36 }), M.char]],
+  charlog: [[charTree(31, { tall: 6.4, stems: 1, forks: 3, spread: 0.5, lying: true }), M.char]],
+  basalt: [[G.boulder, M.basalt]],
 };
 
 /* A lighter tree for chunks further off (chunks.js lod): the trunk (with its boughs and roots) simplified to some 40% of
@@ -346,6 +356,14 @@ export function canopyAt(b, h, stand) {
   return 0;
 }
 
+/** what stands in the burning ring: burnt trees where a wood once was (wood 0..1), black stones; bare up the great
+ *  volcanoes (up: m), and on the dead sea's floor (dead 0..1) old bones and stranded wood; nothing in or by the lava */
+export function pickBurnt(r, h2, s, wood) {
+  if (s.lava > -2.5) return null;
+  if (s.dead > 0.45) return s.h < 0.1 ? null : r < 0.006 ? 'bones' : r < 0.011 ? 'charlog' : r < 0.03 ? 'basalt' : null;
+  const up = Math.min(1, Math.max(0, (s.h - 40) / 45)), t = (0.012 + 0.085 * wood) * (1 - up) * (1 - s.bare * 0.6);
+  return r < t ? ['charred', 'charred2', 'charred3'][Math.floor(h2 * 3)] : r < t + 0.006 * (1 - up) ? 'charlog' : r < t + 0.05 + 0.05 * s.bare ? 'basalt' : null;
+}
 /** pick a vegetation type for a biome given a random r in [0,1) */
 /**
  * stand (-1..1, slowly varying): forests grow in stands of one kind — fir woods, broadleaf

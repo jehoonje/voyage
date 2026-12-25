@@ -40,6 +40,8 @@ const AMB_DAY = col(0x8c8c8c), AMB_NIGHT = col(0x2e3266); // grass ambient
 
 // fog tints by biome (mixed into the horizon colour)
 const FOG_DESERT = col(0xf0c48e), FOG_JUNGLE = col(0x9fc0a0), FOG_SNOW = col(0xdfe8f4), FOG_DUST = col(0xc8874a);
+// the burning ring (volcano.js): a red sky under smoke by day, a glow on the clouds' bellies by night
+const FIRE_TOP = col(0x74301f), FIRE_HOR = col(0xf08c46), FIRE_FOG = col(0xa06a4e), FIRE_TOP_N = col(0x1e0a0a), FIRE_HOR_N = col(0x74200e), FIRE_SUN = col(0xffb07c), FIRE_LIT = col(0x7c3526), FIRE_SHADE = col(0x180c0d), FIRE_HEMI = col(0xf2d2c6), FIRE_GROUND = col(0x7a5046);
 
 const H21 = /* glsl */ `
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -217,10 +219,10 @@ const WATER_FRAG = /* glsl */ `
 #ifdef FULL_SKY
 // (a computer: the whole sky mirrored — the clouds, a sunset's colours, the aurora, the stars of a dark night)
 ${SKY_COLOR}
-uniform float uRain, uGold;
+uniform float uRain, uGold, uBrine;
 uniform vec3 uSunCol;
 #else
-uniform float uTime, uDay, uRain, uGold;
+uniform float uTime, uDay, uRain, uGold, uBrine;
 uniform vec3 uTop, uHorizon, uDir, uSunCol, uHalo, uBand, uFogC;
 uniform float uBandK, uGlow, uCover;
 ${H21}
@@ -284,8 +286,9 @@ void main(){
   vec2 gq = p * 7. + vec2(t * 1.7, -t * 1.3);
   float gl = step(.975, r21(floor(gq))) * (1. - smoothstep(.05, .2, length(fract(gq) - .5))) * pow(sd, 6.) * 1.5;
   vec3 tint = mix(vec3(.012, .035, .085), vec3(.05, .345, .39), uDay);
+  tint = mix(tint, vec3(.17, .028, .014) * (.3 + .7 * uDay), uBrine); // (the burning ring's pools: red brine)
   // light through a wave's back: where it stands between you and a low sun it lights up green from inside
-  tint += vec3(.05, .3, .22) * uDay * pow(max(dot(-v, normalize(vec3(uDir.x, -.12, uDir.z))), 0.), 4.) * clamp(length(g) * .9, 0., 1.);
+  tint += vec3(.05, .3, .22) * (1. - uBrine) * uDay * pow(max(dot(-v, normalize(vec3(uDir.x, -.12, uDir.z))), 0.), 4.) * clamp(length(g) * .9, 0., 1.);
   // 윤슬 at sunrise and sunset: a road of glints running out across the water to the low sun. Each glint is a
   // wavelet facing just right for a moment; they crowd thick in the middle of the road and thin out at its sides,
   // and over it lies a soft golden sheen.
@@ -399,7 +402,7 @@ export function createEnvironment(scene, startTime = 0.3) {
 
   // water: reflects the same sky gradient, with a sun / moon streak
   const waterU = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-    uTime: { value: 0 }, uDay: { value: 1 }, uSunCol: { value: new THREE.Color() }, uRain: { value: 0 }, uGold: { value: 0 },
+    uTime: { value: 0 }, uDay: { value: 1 }, uSunCol: { value: new THREE.Color() }, uRain: { value: 0 }, uGold: { value: 0 }, uBrine: { value: 0 },
   }]);
   Object.assign(waterU, { uTop: skyU.uTop, uHorizon: skyU.uHorizon, uDir: skyU.uDir, uHalo: skyU.uHalo, uBand: skyU.uBand, uBandK: skyU.uBandK,
     uGlow: skyU.uGlow, uCover: skyU.uCover, uFogC: skyU.uFogC, uCloudMap: skyU.uCloudMap, uRing: skyU.uRing, uSunP: skyU.uSunP });
@@ -474,14 +477,21 @@ export function createEnvironment(scene, startTime = 0.3) {
     fogTint.lerp(tmpC.copy(FOG_JUNGLE).multiplyScalar(dayish), bio.jungle * 0.45);
     fogTint.lerp(tmpC.copy(FOG_SNOW).multiplyScalar(dayish), Math.max(bio.snow * 0.4, wx.snow * 0.5));
     fogTint.lerp(tmpC.copy(FOG_DUST).multiplyScalar(dayish), wx.dust * 0.85);
+    const burn = bio.fire || 0;
+    if (burn > 0.002) { // the burning ring: the whole sky goes red, and the smoke stands in it
+      tmpC.copy(FIRE_TOP_N).lerp(FIRE_TOP, day); zenith.lerp(tmpC, burn * 0.94);
+      tmpC.copy(FIRE_HOR_N).lerp(FIRE_HOR, day * (1 - 0.3 * grey)); horizon.lerp(tmpC, burn * 0.94);
+      tmpC.copy(FIRE_FOG).multiplyScalar(mix(0.34, 1, day)); fogTint.lerp(tmpC, burn * 0.92);
+    }
     scene.fog.color.copy(fogTint);
     // morning mist lies thick at dawn; jungles are always a little hazy
     const dawnMist = sstep(0.18, 0.24, time) * (1 - sstep(0.3, 0.37, time)) * (1 - (bio.salt || 0)); // (none on the salt flat: its mirror wants the far horizon)
-    const thick = Math.min(1, wx.fog + dawnMist * 0.55 + bio.jungle * 0.3 + wx.rain * 0.35 + wx.snow * 0.45 + wx.dust * 0.92);
+    const thick = Math.min(1, wx.fog + dawnMist * 0.55 + bio.jungle * 0.3 + wx.rain * 0.35 + wx.snow * 0.45 + wx.dust * 0.92) * (1 - 0.5 * burn);
     const seen = Math.max(day, lamp * 0.85, dusk * 0.62); // by lantern light the night fog stands back almost as far as by day
     let near = mix(20, touch ? 55 : 70, seen), far = mix(92, touch ? 145 : 190, seen);
     const vk = vista * mix(0.35, 1, seen); // a great view (the falls, wondersView.js): the haze stands far back
     near = mix(near, 160, vk); far = mix(far, 560, vk);
+    near = mix(near, 90, burn); far = mix(far, 620, burn); // (the burning ring: dry air; its smoke hides what is far, not what is near)
     scene.fog.near = mix(near, 4, thick);
     scene.fog.far = mix(far, 55, thick);
     skyU.uFogC.value.copy(fogTint);
@@ -493,6 +503,8 @@ export function createEnvironment(scene, startTime = 0.3) {
     // the afterglow: with the sun just gone the whole sky is still lit, and lights the land, evenly and a little rosy
     const after = dusk * (1 - day) * (1 - grey * 0.7);
     hemi.color.lerp(tmpC.setRGB(0.95, 0.74, 0.78), after * 0.55); hemi.groundColor.lerp(tmpC.setRGB(0.42, 0.33, 0.36), after * 0.5); hemi.intensity += after * 0.42 * Math.PI;
+
+    if (burn > 0.002) { hemi.color.lerp(tmpC.copy(FIRE_HEMI).multiplyScalar(mix(0.5, 1, day)), burn * 0.7); hemi.groundColor.lerp(tmpC.copy(FIRE_GROUND), burn * 0.8); hemi.intensity *= 1 + burn * mix(0.6, 0.65, day); } // (lit from the smoke above, and from the lava below)
 
     // sun above the horizon, moon otherwise; both fade to zero at the horizon so the swap is invisible
     const cx = Math.cos(a), shade = (1 - sstep(0.4, 1, cover) * 0.78) * (1 - wx.dust * 0.45);
@@ -521,6 +533,7 @@ export function createEnvironment(scene, startTime = 0.3) {
       skyU.uMoon.value = sstep(0, 0.12, -el) * (1 - grey) * (1 - galaxy * 0.7); // (under a dark sky the moon's glow stands back for the Milky Way)
     }
     ATMOS.day.value = el >= 0 ? sstep(0, 0.15, el) : 0; // (the water lilies open by it: vegetation.js)
+    if (burn > 0.002) { key.color.lerp(FIRE_SUN, burn * 0.8); key.intensity *= 1 + 0.1 * burn; skyU.uDisc.value.lerp(FIRE_SUN, burn * 0.7); skyU.uHalo.value.lerp(tmpC.setRGB(1, 0.32, 0.12), burn * 0.85); skyU.uGlow.value *= 1 - 0.35 * burn; } // (a red sun, seen through smoke)
     discDir.copy(dir);
     if (discDir.y < 0.02) { discDir.y = 0.02; discDir.normalize(); }
     const held = slots[cur].dir;
@@ -537,7 +550,8 @@ export function createEnvironment(scene, startTime = 0.3) {
     // cloud colours: white tops and blue-grey bellies by day, peach at dusk, slate by night
     skyU.uCloudLit.value.setRGB(1, 0.99, 0.97).lerp(tmpC.setRGB(1, 0.74, 0.62), dusk * 0.8).lerp(tmpC.setRGB(0.26, 0.26, 0.4), 1 - day).multiplyScalar(1 - storm * 0.45); // (by the moon: pale blue)
     skyU.uCloudShade.value.setRGB(0.8, 0.83, 0.9).lerp(tmpC.setRGB(0.62, 0.45, 0.6), dusk * 0.6).lerp(tmpC.setRGB(0.15, 0.14, 0.27), 1 - day).multiplyScalar((1 - storm * 0.55) * (1 - grey * 0.18));
-    skyU.uRainbow.value = wx.rainbow * day * sstep(0.03, 0.08, el) * (1 - sstep(0.55, 0.65, el)); // (only with the sun low enough to throw one: it fades in and out)
+    if (burn > 0.002) { const n = mix(0.3, 1, day); skyU.uCloudLit.value.lerp(tmpC.copy(FIRE_LIT).multiplyScalar(n), burn * 0.9); skyU.uCloudShade.value.lerp(tmpC.copy(FIRE_SHADE).multiplyScalar(mix(0.6, 1, day)), burn * 0.94); skyU.uBandK.value *= 1 - 0.5 * burn; }
+    skyU.uRainbow.value = (1 - burn) * wx.rainbow * day * sstep(0.03, 0.08, el) * (1 - sstep(0.55, 0.65, el)); // (only with the sun low enough to throw one: it fades in and out)
     skyU.uAurora.value = (1 - day) * bio.cold * (1 - grey);
     skyU.uFlash.value = wx.flash;
     // the air's optics (SKY_COLOR): the low sun squashed by refraction, its green flash as it goes, the pillar of light
@@ -550,7 +564,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     // the ring: where it stands from here, how much of it shows, and whether it is being played (heavens.js)
     const phi = latitude(pz), sp = sunRound(time, phi);
     skyU.uSunP.value.set(sp[0], sp[1], sp[2]);
-    skyU.uRing.value.set(Math.sin(phi), Math.cos(phi), (1 - sstep(0.6, 1, cover) * 0.7) * (1 - wx.dust * 0.9), echoHour(time));
+    skyU.uRing.value.set(Math.sin(phi), Math.cos(phi), (1 - sstep(0.6, 1, cover) * 0.7) * (1 - wx.dust * 0.9) * (1 - 0.8 * burn), echoHour(time));
 
     // the air (airlight.js): lit toward the sun as the sky is, the mist lying on the low ground
     const A = AIR.uAirHalo.value, B = AIR.uAirBand.value;
@@ -571,7 +585,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     }
 
     waterU.uDay.value = day;
-    waterU.uRain.value = wx.rain;
+    waterU.uRain.value = wx.rain; waterU.uBrine.value = burn;
     waterU.uGold.value = el >= 0 ? sstep(0, 0.08, el) * (1 - sstep(0.18, 0.4, el)) * shade * (1 - wx.rain * 0.8) // a low sun: the road of glints
       : sstep(0.01, 0.07, -el) * (1 - sstep(0.35, 0.75, -el)) * 0.75 * shade * (1 - wx.rain * 0.9) * (1 - grey); // and by night the moon's own silver road on the sea
     waterU.uSunCol.value.copy(skyU.uDisc.value).multiplyScalar((el >= 0 ? sstep(0, 0.1, el) : 0.6 * sstep(0, 0.15, -el)) * shade); // (nothing at the horizon either way)
@@ -581,7 +595,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     light.amb.r += after * 0.2; light.amb.g += after * 0.145; light.amb.b += after * 0.135;
     light.sun.copy(key.color).multiplyScalar((key.intensity / Math.PI) * 0.53);
 
-    const nightVis = (1 - sstep(-0.16, 0, el)) * (1 - sstep(0.4, 0.8, cover)); // (from sunset into deep twilight: the brightest first, star_frag)
+    const nightVis = (1 - burn) * (1 - sstep(-0.16, 0, el)) * (1 - sstep(0.4, 0.8, cover)); // (from sunset into deep twilight: the brightest first, star_frag)
     skyU.uGalaxy.value = galaxy * (1 - sstep(-0.18, 0.02, el)) * (1 - sstep(0.4, 0.8, cover)); // (only once it is properly dark)
     starU.uOpacity.value = nightVis * (1 - skyU.uGalaxy.value * 0.9); // (the dark sky's own stars take over: the mirror shows those)
     stars.visible = nightVis > 0.01;

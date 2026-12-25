@@ -2,7 +2,7 @@
 import { AIR } from './airlight.js'; // (first of all: it patches three's fog and shadows before any material is made)
 import * as THREE from 'three';
 import { clamp, mix } from './noise.js';
-import { sample, biome, weights, winterAt } from './world.js';
+import { sample, biome, weights, winterAt, WATER_LEVEL } from './world.js';
 import { ChunkManager } from './chunks.js';
 import { createEnvironment } from './sky.js';
 import { createCharacter, loadSpec, saveSpec, setLodEye } from './character/character.js';
@@ -48,6 +48,7 @@ import { echoesAt } from './echo.js';
 import { ATMOS } from './atmos.js';
 import { LENSES } from './lens.js';
 import { createSwampWater } from './swampView.js';
+import { createVolcanoView } from './volcanoView.js';
 import { SWAMP_MUD, SWAMP_WADE } from './swamp.js';
 import { createWading } from './wading.js';
 import { createCompassView } from './compassView.js';
@@ -76,6 +77,8 @@ import { createFish } from './fish.js';
 import { createFishing, SPECIES } from './fishing.js';
 import { createRafts, BOATS } from './raft.js';
 import { createGlider } from './glider.js';
+import { createWingsuit, joinWings } from './wingsuit.js';
+import { offCliff } from './fallsCliff.js';
 import { createGrapple } from './grapple.js';
 import { createFalls, DAZE_SECS } from './falls.js';
 import { createVehicles, VEHICLES } from './vehicles.js';
@@ -271,7 +274,7 @@ const ambience = createAmbience(scene);
 const fish = createFish(scene);
 
 /* what surrounds the player, averaged over a small ring and eased over time */
-const bio = { desert: 0, jungle: 0, forest: 0, meadow: 0, sea: 0, snow: 0, cold: 0, salt: 0, floor: 0 }; // (floor: how high the low ground round about lies, m: the mist gathers there)
+const bio = { desert: 0, jungle: 0, forest: 0, meadow: 0, sea: 0, snow: 0, cold: 0, salt: 0, fire: 0, floor: 0 }; // (floor: how high the low ground round about lies, m: the mist gathers there)
 const bioT = { ...bio };
 let bioTimer = 0, floorT = 0;
 const RING = [[0, 0], [14, 0], [-14, 0], [0, 14], [0, -14], [24, 24], [-24, -24], [24, -24], [-24, 24]];
@@ -284,7 +287,8 @@ function updateBio(dt, x, z, snap = false) {
       hs.sort((a, b) => a - b); floorT = (hs[1] + hs[2] + hs[3] + hs[4]) / 4; }
     for (const [ox, oz] of RING) {
       const s = sample(x + ox, z + oz), b = biome(s), [d, w, f] = weights(s), land = s.h > 0 ? 1 : 0;
-      bioT.desert += (b === 'desert' ? 1 : b === 'salt' ? 0 : d * land * 0.5); // (the salt flat: its rain falls as rain)
+      bioT.fire += s.fire || 0;
+      bioT.desert += (b === 'desert' ? 1 : b === 'salt' || b === 'volcano' ? 0 : d * land * 0.5); // (the salt flat: its rain falls as rain)
       bioT.salt += b === 'salt' ? 1 : 0;
       bioT.jungle += b === 'jungle' ? 1 : 0;
       bioT.forest += b === 'forest' ? 1 : 0;
@@ -334,6 +338,7 @@ const oases = createOases(scene); // the desert's oases: their water (oasisView.
 const arches = createArches(scene); // the desert's rock arches (archView.js; where they stand: arches.js)
 const bridges = createBridges(scene, { warm: (g) => compileFor(renderer, g, camera, scene, post.target) }); // the rope bridges over the gorges (bridges.js; where they hang: bridgeSites.js)
 const farland = createFarland(scene, env, world); // the land beyond, out to the horizon (farland.js)
+const volcanoes = createVolcanoView(scene, env); // the burning ring's smoke, fountains and embers (volcanoView.js), thirty kilometres out
 const swampWater = createSwampWater(scene); // the swamps' murky pools (swamp.js), far out
 let mire = 1; // how much a swamp slows you on foot (1: not at all), eased in and out
 const wading = createWading(scene); // splashing through shallow water
@@ -375,7 +380,7 @@ const net = createNet({
   // what another player rides or flies, drawn under them
   ghost: (md, id, char) => {
     const [k, kind, seat, along, driver] = md.split(':');
-    return k === 'r' ? vehicles.ghost(kind) : k === 'b' ? raft.ghost(kind, Number(seat) || 0, along === 'p' ? driver : null, id) : k === 'g' ? glider.ghost() : k === 'd' ? (side.on ? null : dolphins.ghost(char)) : k === 'u' ? (side.on ? side.ufoGhost() : null) : k === 'h' ? grapple.ghost(md, char) : null;
+    return k === 'r' ? vehicles.ghost(kind) : k === 'b' ? raft.ghost(kind, Number(seat) || 0, along === 'p' ? driver : null, id) : k === 'g' ? (side.on ? null : glider.ghost()) : k === 'w' ? (side.on ? side.wingGhost(char) : glider.ghostSuit(char)) : k === 'd' ? (side.on ? null : dolphins.ghost(char)) : k === 'u' ? (side.on ? side.ufoGhost() : null) : k === 'h' ? grapple.ghost(md, char) : null;
   },
   // what you have put up close by, for the players around you (and anyone who turns up later)
   share: () => {
@@ -504,6 +509,7 @@ const inventory = createInventory(progress, {
     if (id === 'lantern') { inventory.close(); turnLamp(!lamp.until); }
     if (id === 'grapple') { wearGrapple(!wornNow()); inventory.refresh(); }
     if (id === 'suit') { wearSuit(!suited()); inventory.refresh(); }
+    if (id === 'wing') { wearWing(!winged()); inventory.refresh(); }
   },
 });
 const compassAim = { t: 0, x: 0, z: 0, site: null };
@@ -528,12 +534,17 @@ function updateLamp(dt) {
 const SUIT_ICON = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M11 10l5-4h8l5 4 3 12-4 1-2-7v18H14V16l-2 7-4-1z" fill="#20252b"/><path d="M11 10l5-4h8l5 4 1 4-10 2-10-2z" fill="#1fae9f"/><rect x="17" y="17" width="6" height="14" rx="3" fill="#b9c4cc"/><path d="M17 21h6M17 26h6" stroke="#f2b53c" stroke-width="1.6"/><path d="M20 17c0-5 9-6 9-1" stroke="#6b757d" stroke-width="1.6" fill="none"/></svg>';
 const suited = () => !!(progress.suit && progress.suit.on);
 function wearSuit(on) { progress.setSuit(on); hero.suit(on); progress.toast('Diving suit', tt(on ? 'You put it on' : 'Taken off'), on ? tt('In the water you breathe from the tank, as long as you like') : ''); saveAll(); }
+/* the wingsuit, out of the chest in the violet vale: worn, it opens where the paraglider would; off, the paraglider is back */
+const WING_ICON = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 9c-1 5-8 8-17 9 5 4 9 7 11 11l2 6 4-4 4 4 2-6c2-4 6-7 11-11-9-1-16-4-17-9z" fill="#4b3aa8"/><path d="M3 18c5 4 9 7 11 11l2 6 4-4 4 4 2-6c2-4 6-7 11-11" fill="none" stroke="#7dffdc" stroke-width="1.7" stroke-linejoin="round"/><path d="M17.5 13h5l-.6 13h-3.8z" fill="#1c1d4c"/><circle cx="20" cy="8" r="3.4" fill="#262a63"/></svg>';
+function wearWing(on) { if (glider.suit) return; progress.setWing(on); progress.toast('Wingsuit', tt(on ? 'You put on the wingsuit' : 'Taken off'), on ? tt('Leap from somewhere high, then press Jump once more') : tt('From high up you paraglide again')); saveAll(); }
 function gearOwned() {
   const hook = grappleOwned() ? [{ id: 'grapple', name: GEAR.grapple.name, desc: GEAR.grapple.text, icon: GEAR_ICON.grapple,
     use: wornNow() ? 'Worn · double-tap to take it off' : 'Double-tap to put it on' }] : [];
   const suit = progress.suit ? [{ id: 'suit', name: 'Diving suit', desc: 'A tank and a regulator come with it: your breath never runs out under water', icon: SUIT_ICON,
     use: suited() ? 'Worn · double-tap to take it off' : 'Double-tap to put it on' }] : [];
-  return hook.concat(suit, GEAR_ORDER.filter((id) => id !== 'grapple' && crafting.has(id)).map((id) => ({ id, name: GEAR[id].name, desc: GEAR[id].text, icon: GEAR_ICON[id], use: id === 'compass' ? 'Double-tap to take it out' : id === 'lantern' ? 'Double-tap to light it for 2 minutes' : '' })));
+  const wing = progress.wing ? [{ id: 'wing', name: 'Wingsuit', desc: 'Webs of cloth to fly on: five times as fast as the paraglider, and it turns on the spot', icon: WING_ICON,
+    use: winged() ? 'Worn · double-tap to take it off' : 'Double-tap to put it on' }] : [];
+  return hook.concat(suit, wing, GEAR_ORDER.filter((id) => id !== 'grapple' && crafting.has(id)).map((id) => ({ id, name: GEAR[id].name, desc: GEAR[id].text, icon: GEAR_ICON[id], use: id === 'compass' ? 'Double-tap to take it out' : id === 'lantern' ? 'Double-tap to light it for 2 minutes' : '' })));
 }
 const compassView = createCompassView({
   getView: () => {
@@ -615,10 +626,29 @@ const grapple = createGrapple({ scene, P, world, fx, sfx, buzz,
   hands: (top, low) => { if (!hero.root.visible) return false; hero.point('handR', FIST, top); hero.point('handL', FIST, low); return true; },
   hookModel: () => models.make('grappleHook', { raw: true }),
   level: () => progress.state.lvl }); // (from Lv.15 it reaches a little further each level: grappleReach)
-const glider = createGlider({ scene, P, progress, models, fx, obstacles: (x, z, out) => world.obstaclesNear(x, z, out), thermal: (x, y, z) => devilLift(devils.list, x, y, z), deck: bridges }); // (trees, rocks and pillars: glanced off) // paragliding from Lv.8
+const winged = () => !!(progress.wing && progress.wing.on);
+/* the wingsuit (wingsuit.js): from the other side's vale; while it is worn it opens where the paraglider would */
+const wingsuit = (() => {
+  const near = [], floor = (x, z, y = -1e9) => Math.max(world.groundAt(x, z) ?? -1e9, sample(x, z).h, bridges.floorAt(x, z, y, 0.1) ?? -1e9), at = { x: 0, y: 0, z: 0, vx: 0, vz: 0 };
+  return createWingsuit({ scene, P, hero, cam, fx, sfx, buzz, tt, smoke: 0x9a9690, eye: () => camera.position, may: () => !indoorsNow(), reach: () => (P.jumpReach || 0) + 0.8,
+    hint: () => progress.toast('Wingsuit', tt('You fly'), tt('Stick to turn · look down to dive, up to climb on your speed')), onDown() { falls.reset(); refreshContext(); },
+    world: {
+      ground: floor, sea: () => WATER_LEVEL,
+      // a slope one flies at pushes the air up it; a dust devil's is warm
+      lift(o) { const s = Math.sin(o.hdg), c = Math.cos(o.hdg), h = sample(o.x, o.z).h, up = (sample(o.x + s * 45, o.z + c * 45).h - h) / 45, k = Math.max(0, 1 - (o.y - Math.max(0, h)) / 90); return (up > 0.12 ? Math.min(9, up * 13) * k : 0) + 2.5 * devilLift(devils.list, o.x, o.y, o.z); },
+      // trees, rocks and pillars; the great falls' cliffs; and a rope bridge: down onto its planks (floor), along its side
+      clear(o) {
+        let n = null; world.obstaclesNear(o.x, o.z, near);
+        for (const q of near) { if (o.y + 1.35 < q.y0 || o.y + 0.65 > q.y1) continue; const dx = o.x - q.x, dz = o.z - q.z, rr = q.r + 0.4, l = Math.hypot(dx, dz) || 1e-4; if (l >= rr) continue; o.x = q.x + (dx / l) * rr; o.z = q.z + (dz / l) * rr; n = [dx / l, dz / l]; }
+        at.x = o.x; at.y = o.y; at.z = o.z; at.vx = at.vz = 0; const f = offCliff(at, (x, z) => world.groundAt(x, z) ?? sample(x, z).h, 1.2); if (f) { o.x = at.x; o.z = at.z; n = [f[0], f[1]]; }
+        const b = bridges.bump(o.x, o.z, o.y, 1.35); if (b) { o.x = b[2]; o.z = b[3]; n = [b[0], b[1]]; } return n; // (a rope bridge's side)
+      },
+    } });
+})();
+const glider = joinWings(createGlider({ scene, P, progress, models, fx, obstacles: (x, z, out) => world.obstaclesNear(x, z, out), thermal: (x, y, z) => devilLift(devils.list, x, y, z), deck: bridges }), wingsuit, winged); // (trees, rocks and pillars: glanced off) // paragliding from Lv.8
 /** inside a home: a house's room or an igloo (no rides, no wing in there) */
 const indoorsNow = () => homes.cabin.placed || homes.inIgloo;
-const canGlide = () => !indoorsNow() && glider.canDeploy(); // (never off a floor up in the house's room)
+const canGlide = () => !indoorsNow() && !(P.deck && P.grounded) && glider.canDeploy(); // (never off a floor up in the house's room, nor through a rope bridge's side ropes: over them first)
 // level-gated rides (V or the Ride panel): a scooter, a buggy, a hovercraft (see vehicles.js)
 const vehicles = createVehicles({ scene, P, progress, world, fires, fx, build: work, mountOnSummon: true, ownSpeed: () => RUN * (P.pace || 1) * (progress.perks.run || 1) }); // called behind the gauge, ridden at once, stowed on stepping off
 physics.setHulls(() => [...raft.colliders(), ...vehicles.colliders()]); // a raft and a parked ride are things you walk into
@@ -1031,7 +1061,7 @@ function noteVisit() {
 /** put the player down at (x, z) facing `face`, the camera behind them, the land around already built */
 function placeAt(x, z, face) {
   dolphins.abort();
-  grapple.reset(); falls.reset();
+  grapple.reset(); falls.reset(); if (glider.active) glider.reset();
   P.x = x; P.z = z; P.y = Math.max(sample(x, z).h, SWIM_Y, bridges.standY(x, z) ?? -Infinity); P.vx = P.vz = P.vy = 0; P.face = face;
   P.swim = false; P.grounded = true; P.riding = false;
   cam.yaw = face + Math.PI; cam.pitch = 0.3; cam.dist = cam.cur = 8.5;
@@ -1097,6 +1127,8 @@ function sideContext() {
     if (side.opening) { /* hands full */ }
     else if (side.riding) { if (side.flying) { mode = 'ufoOff'; label = tt('Get off'); } }
     else if (side.chestNear) { mode = 'chest'; label = tt('Open the chest'); }
+    else if (side.wing.active) { mode = 'wingOff'; label = tt('Fold the wingsuit'); }
+    else if (side.canWing || side.canLeap) { mode = 'wingOn'; label = tt('Wingsuit'); }
     else if (P.swim) { if (P.dive) { mode = 'surface'; label = tt('Surface'); } else if (dive.canDive()) { mode = 'dive'; label = tt('Dive'); } }
     else if (side.passage.heard && P.grounded) { mode = 'lensCall'; label = tt('Call out'); }
   }
@@ -1109,7 +1141,7 @@ function refreshContext() {
   nearProp = null; nearOre = null; nearRune = null; nearCarcass = null;
   if (hunting.scoped || hunting.down) { /* the scope has its own buttons; down, nothing */ }
   else if (glider.active) { /* flying: the stick steers, Run is the speed bar, the ground lands you */ }
-  else if (!P.grounded && canGlide()) { mode = 'glide'; label = tt('Paraglide'); }
+  else if (!P.grounded && canGlide()) { mode = 'glide'; label = tt(winged() ? 'Wingsuit' : 'Paraglide'); }
   else if (bridges.over) { /* up on a rope bridge: the boats, trees and fires far below are not at hand */ }
   else if (raft.busy) { /* lashing logs together: no other action while the hands are full */ }
   else if (lookouts.scoping) { mode = 'scopeOff'; label = tt('Step back'); }
@@ -1202,13 +1234,13 @@ function refreshContext() {
   const others = [];
   if (mode && MULTI_OK.has(mode) && !tour.active && P.grounded && !actions.busy && !actions.sitting) {
     if (homeOpt) others.push(homeOpt);
-    if (canGlide()) others.push(['glide', tt('Paraglide')]);
+    if (canGlide()) others.push(['glide', tt(winged() ? 'Wingsuit' : 'Paraglide')]);
     if (hunting.canAim()) others.push(['aim', tt('Aim')]);
   }
   ctxOpts = others.length || mode === 'sea' ? [[mode, label], ...others] : [];
   if (others.length) { label = ctxOpts.map((o) => o[1]).join(' · '); mode = 'multi'; }
   if (mode !== 'sea' && mode !== 'multi' && !seaMenu.hidden) setSeaMenu(false); // walked away
-  if (!mode && canGlide()) { mode = 'glide'; label = tt('Paraglide'); } // at the top of a slope, facing down it
+  if (!mode && canGlide()) { mode = 'glide'; label = tt(winged() ? 'Wingsuit' : 'Paraglide'); } // at the top of a slope, facing down it
   if (!mode && !actions.busy && hunting.canAim()) { mode = 'aim'; label = tt('Aim'); } // in a hunting ground with the rifle
   // a hidden treasure within reach comes before anything else there (under the sea too: Surface stays above it)
   if (!tour.active && !raft.aboard && !vehicles.riding && !glider.active && !dolphins.riding && !actions.busy && !fishing.active && treasures.near) { if (P.dive) { alt = 'surface'; altLabel = tt('Surface'); } mode = 'treasure'; label = tt('Take it out gently'); }
@@ -1265,6 +1297,8 @@ function doContext(e, which = ctxBtn) {
   if (mode === 'lensCall') { emote('call'); return; }
   if (mode === 'chest') { side.openChest(); refreshContext(); return; }
   if (mode === 'ufoOff') { side.ufoOff(); refreshContext(); return; }
+  if (mode === 'wingOn') { side.openWing(); refreshContext(); return; }
+  if (mode === 'wingOff') { side.foldWing(); refreshContext(); return; }
   if (mode === 'roast') { const id = roastPick(); if (id) cook(id); return; }
   if (mode === 'treasure') { emotes.stop(); treasures.take(); refreshContext(); return; }
   if (mode === 'bottleOpen') { emotes.stop(); bottles.open().then(() => refreshContext()); refreshContext(); return; }
@@ -2618,7 +2652,7 @@ const grappleOk = (onFoot) => onFoot && started && !P.swim && !actions.busy && !
 function fireGrapple() {
   if (side.busy) return;
   if (glider.active) { // on the wing (Lv.20): let go of it, and fall
-    if (progress.state.lvl >= DROP_LVL && glider.drop()) { falls.startAt(P.y); wingFall = P.y - sample(P.x, P.z).h > WING_FALL; refreshContext(); }
+    if ((glider.suit || progress.state.lvl >= DROP_LVL) && glider.drop()) { falls.startAt(P.y); wingFall = P.y - sample(P.x, P.z).h > WING_FALL; refreshContext(); }
     return;
   }
   if (!grapple.unlocked) return;
@@ -2664,7 +2698,7 @@ function hardLanding(h) {
 /** taken (by a sky lens, by a tornado): every menu, window and held thing put away */
 function putAllAway() {
   setMenu(false); setEmoteMenu(false); setTravelMenu(false); setHomeMenu(false); vehicles.closeMenu(); wheel.close(); inventory.close(); crafting.close?.(); travelDlg.hidden = true;
-  if (map.open) map.toggle(); if (fishing.active) fishing.cancel(); if (homes.placing) homes.cancelPlacing(); if (compassView.open) compassView.close?.();
+  if (glider.suit) glider.reset(); if (map.open) map.toggle(); if (fishing.active) fishing.cancel(); if (homes.placing) homes.cancelPlacing(); if (compassView.open) compassView.close?.();
   emotes.stop(); grapple.reset(); falls.reset(); grClip = null; wingFall = false; input.reset(); hero.lantern(false);
 }
 
@@ -2675,6 +2709,8 @@ const side = createOtherSide({
   renderer, scene, camera, post, hero, P, cam, tt, buzz, models, net, progress, map, dive, env, clouds, world, weather, bio, emotes, radarCv: document.getElementById('radarCv'),
   input: () => input, camPrefs: () => camPrefs, save: () => saveAll(), toast: (k, t, x) => progress.toast(k, t, x),
   suited: () => suited(),
+  winged: () => winged(), saw: () => camera.position,
+  gotWing() { progress.setWing(true); saveAll(); progress.toast('Treasure', tt('Wingsuit'), tt('Leap from somewhere high, then press Jump once more')); progress.gain(80); buzz('heavy'); inventory.refresh(); },
   gotSuit() { progress.setSuit(true); hero.suit(true); saveAll(); progress.toast('Treasure', tt('Diving suit'), tt('No more running out of breath · take it off or put it on in your bag')); progress.gain(80); buzz('heavy'); inventory.refresh(); },
   fx, floor: (x, z) => world.groundAt(x, z) ?? sample(x, z).h,
   away: () => indoorsNow() || !!mines.inside() || museum.inside || underwater.under || tour.active,
@@ -2860,7 +2896,7 @@ function stepInner(now) {
   // camera turns your walk" is on walks you where it looks, as before. The stick (a phone) keeps its own feel.
   const lookingNow = input.touching.look || performance.now() / 1000 - lookedAt < 0.35;
   const tank = inp.key && inp.mag > 0 && inp.kf >= 0 && camP.follow && !(camP.steer && lookingNow);
-  if (inp.mag > 0.12 && !camP.steer && !tank) { if (moveRef === null) moveRef = cam.yaw; } else moveRef = null;
+  if (inp.mag > 0.12 && !camP.steer && !tank && !glider.suit) { if (moveRef === null) moveRef = cam.yaw; } else moveRef = null;
   const refYaw = moveRef === null ? cam.yaw : moveRef;
   const fwdX = -Math.sin(refYaw), fwdZ = -Math.cos(refYaw), rgtX = Math.cos(refYaw), rgtZ = -Math.sin(refYaw);
   let mx = fwdX * -inp.y + rgtX * inp.x, mz = fwdZ * -inp.y + rgtZ * inp.x;
@@ -2868,7 +2904,7 @@ function stepInner(now) {
   let wishMag = Math.min(1, inp.mag);
   if (tank) {
     // a little off the way you face, every frame: a steady turn (a walk ~2 rad/s; a ride or a wing at its own best rate)
-    const a = P.face - inp.kt * (glider.active ? 0.9 : riding ? 0.6 : 0.17); // (a heading grows to the left: D turns it down)
+    const a = P.face - inp.kt * (glider.suit ? 0.5 : glider.active ? 0.9 : riding ? 0.6 : 0.17); // (a heading grows to the left: D turns it down)
     mx = Math.sin(a); mz = Math.cos(a);
     if (inp.kf === 0) { // A or D alone
       if (riding) wishMag = 0.45;
@@ -2923,7 +2959,7 @@ function stepInner(now) {
   grapple.post();
   bridges.feel(P, dt, onFoot && !indoorsNow(), ph.impact);
   // on the wing (Lv.20) the same button lets go of it
-  const dropMode = glider.active && progress.state.lvl >= DROP_LVL && !tour.active;
+  const dropMode = glider.active && (glider.suit || progress.state.lvl >= DROP_LVL) && !tour.active;
   { const hide = !(dropMode || (grapple.unlocked && grappleOk(onFoot))); if (hookBtn.hidden !== hide) hookBtn.hidden = hide;
     // the strip's handle keeps its place over the button as long as a grapple is worn, even while the button is away (a swim, a ride)
     const lift = dropMode || (grapple.unlocked && !homes.cabin.placed);
@@ -2949,6 +2985,7 @@ function stepInner(now) {
   wading.update(dt, now, P, hs, onFoot && !glider.active && !vehicles.riding && !raft.aboard && !actions.sitting, worldTime(), env.light, ph.impact || 0);
   const eatP = eatStep(dt, inp.mag > 0.35 || !onFoot || P.swim); // a gingerbread man in hand (walking off finishes it at once)
   hero.animate(dt, P, hs, taken ? side.passage.pose : feedback.pose || bottles.pose || glidePose || benchPose || eatP || lookPose || campPose || homePose || raftPose || vehPose || dolphins.pose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
+  glider.after(dt, now, camera.position); // (a wingsuit's webs, between the limbs as they now are)
   grapple.render(); // the wire from the fist as the body now stands (after the pose, not a frame behind it)
   raft.postUpdate(now, dt);
   roastStep();
@@ -2973,7 +3010,7 @@ function stepInner(now) {
       if (Math.abs(d) < FOLLOW.backAway || seat || dolphins.riding) {
         const pace = glider.active || raft.aboard || vehicles.riding || dolphins.riding ? 1 : Math.min(1, Math.hypot(P.vx, P.vz) / 3);
         const ease = Math.min(1, Math.abs(d) / 0.6); // gentle near behind, no overshoot
-        cam.yaw += Math.sign(d) * Math.min(Math.abs(d), FOLLOW.rate * (seat ? 1.4 : 1) * pace * ease * dt);
+        cam.yaw += Math.sign(d) * Math.min(Math.abs(d), FOLLOW.rate * (seat ? 1.4 : glider.suit ? 2.4 : 1) * pace * ease * dt);
       }
     }
   }
@@ -2995,6 +3032,8 @@ function stepInner(now) {
   }
   let pitchNow = cam.pitch + (Math.max(cam.pitch, 0.66) - cam.pitch) * placeView;
   let distNow = cam.dist + (Math.max(cam.dist, homes.placing === 'igloo' ? 11 : 17) - cam.dist) * placeView;
+  { const e = Math.min(1, dt * 2.6); wingK += ((glider.suit ? 1 : 0) - wingK) * e; wingRush += (glider.rush - wingRush) * e; if (wingK < 0.004 && !glider.suit) wingK = wingRush = 0; // on the wingsuit the eye stands back, and sees wider the faster it goes
+    if (wingK > 0) distNow += (Math.max(cam.dist, 5.6) + 2.6 * wingRush - distNow) * wingK; const z = 1 / (1 + 0.3 * wingRush); if (Math.abs(camera.zoom - z) > 5e-4) { camera.zoom = z; camera.updateProjectionMatrix(); } }
   if (homes.roomSnap) { iglooSnap = true; const y = homes.cabin.snapYaw; if (y !== null) cam.yaw = y; } // (stood in the house's room behind the dark, or back out of it)
   pitchNow += (Math.min(Math.max(pitchNow, -0.05), roomWide ? 0.7 : 0.38) - pitchNow) * iglooView; // (the house's room is bigger: a little further back, a little higher)
   distNow += (Math.min(Math.max(distNow, roomWide ? 2.2 : 1.5), roomWide ? 5.0 : 2.3) - distNow) * iglooView;
@@ -3084,6 +3123,7 @@ function stepInner(now) {
   const lensLit = side.answer();
   if (lensLit.k > 0.01) sky.flash = Math.max(sky.flash || 0, lensLit.k * 0.3); // (its flash falls on the land as lightning does)
   env.update(dt, now, P.x, P.z, P.y, camera, bio, sky);
+  volcanoes.update(dt, now, camera, P.x, P.y, P.z, bio, renderer.domElement.height, indoors);
   lenses.update(dt, now, camera, P.x, P.y, P.z);
   for (const L of LENSES) lenses.flash(L, L === lensLit.L ? lensLit.k : 0);
   post.setGlare(lenses.glare * 0.8);
@@ -3097,7 +3137,7 @@ function stepInner(now) {
   }
   { // hot ground (post.js: the mirage): the desert and the salt flats, through the middle of a clear day
     const t = worldTime(), mid = Math.max(0, 1 - Math.abs(t - 0.53) / 0.17), clear = 1 - Math.min(1, Math.max(0, (env.skyUniforms.uCover.value - 0.35) / 0.4));
-    post.setHeat(Math.min(1, bio.desert * 1.2 + bio.salt) * mid * clear * (1 - (sky.rain || 0)) * env.light.day);
+    post.setHeat(Math.max(bio.fire * 0.55, Math.min(1, bio.desert * 1.2 + bio.salt) * mid * clear * (1 - (sky.rain || 0)) * env.light.day)); // (and over the lava at any hour)
     // dust devils (dustDevils.js): rain and cloud lay the dust; on foot their swirl shoves you about
     devils.update(dt, worldDay(), P.x, P.z, camera, indoorsNow() ? 0 : clear * (1 - Math.min(1, (sky.rain || 0) * 2)));
     const onGround = P.grounded && !P.swim && !raft.aboard && !vehicles.riding && !glider.active && !dolphins.riding && !indoorsNow();
@@ -3139,7 +3179,7 @@ function stepInner(now) {
   underwater.update(dt, now, camera, env.light, hunting.scoped ? Math.max(4, hunting.range || 15) : Math.max(2, camera.position.distanceTo(focusV.set(P.x, P.y + 1, P.z)))); // (the soft focus: on the diver, or through the scope on what it rests on)
   // (plain fog down there, and in the little scenes with their own light: coffee, the igloo; else the air of the land)
   AIR.uAirHalo.value.w = underwater.under || coffee.active || iglooGame.active ? 0 : 1;
-  farland.setOn(!underwater.under && !indoors); farland.update(P.x, P.z, env.light, dolphins.speed > 15 ? 4 : undefined);
+  farland.setOn(!underwater.under && !indoors); farland.update(P.x, P.z, env.light, dolphins.speed > 15 || glider.suit ? 4 : bio.fire > 0.3 ? 2 : undefined);
   // what the ring plays back: the whales, the walkers, a call and its echo (echoes.js)
   echoCtx.indoors = indoors || homes.inIgloo || !!mines.inside() || museum.inside; echoCtx.under = underwater.under;
   echoCtx.afoot = P.grounded && !P.swim && !raft.aboard && !vehicles.riding && !glider.active && !dolphins.riding && !tour.active;
@@ -3173,7 +3213,7 @@ function stepInner(now) {
   sounds(sky, dt);
   forestry.update(now);
   if ((ctxTimer -= dt) <= 0) { ctxTimer = 0.15; refreshContext(); }
-  if (!dolphins.riding) progress.explore(P.x, P.z);
+  if (!dolphins.riding) progress.explore(P.x, P.z, glider.suit ? DOLPHIN_XP : 1);
   else { const c = Math.floor(P.x / CELL) + ',' + Math.floor(P.z / CELL); if (c !== dolphinCell) { dolphinCell = c; progress.revealAround(P.x, P.z, progress.perks.reveal, DOLPHIN_XP); } } // (so quick: the map opens as ever, the XP as slowly as from a motorboat, and no place is announced until you get off)
   if (map.open && mag > 0) map.request();
   lastFrameAt = performance.now();
@@ -3181,7 +3221,7 @@ function stepInner(now) {
   placeMyEmoji(dt);
   net.update(dt, netState = {
     x: seen ? seen.x : P.x, ...diveY(seen ? seen.y : P.y), z: seen ? seen.z : P.z, rm: seen ? seen.rm : null, face: P.face, speed: hs, swim: P.swim || dolphins.riding, grounded: P.grounded, sitting: actions.sitting, fishing: fishing.active && fishing.state !== 'trophy',
-    md: dolphins.riding ? 'd' : vehicles.rideKind ? 'r:' + vehicles.rideKind : raft.aboard && raft.raft ? `b:${raft.raft.kind}:${raft.seat}${raft.raft.remote ? ':p:' + raft.raft.remote.id : ''}` : glider.active ? 'g' : grapple.md || (P.swim && suited() ? 's' : ''), // (on the grapple: the throw, the hang and the line, drawn for the others too)
+    md: dolphins.riding ? 'd' : vehicles.rideKind ? 'r:' + vehicles.rideKind : raft.aboard && raft.raft ? `b:${raft.raft.kind}:${raft.seat}${raft.raft.remote ? ':p:' + raft.raft.remote.id : ''}` : glider.active ? (glider.suit ? 'w' : 'g') : grapple.md || (P.swim && suited() ? 's' : ''), // (on the grapple: the throw, the hang and the line, drawn for the others too)
   });
   automaton.update(dt);
   bots.update(dt, P);
@@ -3200,6 +3240,7 @@ function diveY(y) {
   return y < old ? { y: old, dy: y } : { y };
 }
 const BAG_PARTS = ['pack', 'straps', 'vest', 'sling', 'slingStrap']; let bagOff = false;
+let wingK = 0, wingRush = 0; // (how far the camera is with the wingsuit: 0 … 1, and with its speed)
 let dolphinCell = ''; const DOLPHIN_XP = 0.375;
 let socialT = 0, hudT = 0, radarT = 0, placeView = 0, iglooView = 0, iglooWant = false, iglooFade = -1, iglooSnap = false, roomWide = false;
 /** the dark you pass through at an igloo's door (over the world, under the controls) */

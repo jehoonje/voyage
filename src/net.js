@@ -325,7 +325,7 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
         at = ts + p.off;
         p.late = Math.max(now - at, (p.late || 0) * 0.97);
       }
-      const md = typeof m.md === 'string' && MD_RE.test(m.md) ? m.md : '';
+      const md = typeof m.md === 'string' && MD_RE.test(m.md) ? (m.md === 'g' && m.ws ? 'w' : m.md) : ''; // (a wingsuit goes out as a paraglider with a mark on it: what the apps before it can draw)
       // (a diver below the old sea floor sends its true depth as dy: the 1.1.1 apps and before keep to y)
       const s = { at, x: num(m.x) - OX, y: Number.isFinite(m.dy) && Math.abs(m.dy) < 2000 ? m.dy : num(m.y, 2000), z: num(m.z), f: num(m.f, 10), v: Math.min(40, Math.abs(num(m.v))), sw: !!m.sw, si: !!m.si, fi: !!m.fi, g: m.g !== false, md };
       // in a house's room: where in it (its own frame, metres)
@@ -414,7 +414,7 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
     get count() { let n = 0; for (const p of peers.values()) if (p.char && p.char.root.visible) n++; return n; },
     get peers() { return peers; },
     /** the rides other players are on, here and drawn: { id, x, z, md, f (heading), v (speed) } — to knock into */
-    rides() { const out = []; for (const p of peers.values()) if (p.md && p.md !== 's' && p.md !== 'u' && p.char && p.char.root.visible) out.push({ id: p.id, x: p.P.x, z: p.P.z, md: p.md, f: p.P.face, v: p.v || 0 }); return out.filter((o) => !/:p:/.test(o.md) && o.md[0] !== 'h'); }, // (a rider along is on the driver's boat, not one of their own; on a grapple is no ride)
+    rides() { const out = []; for (const p of peers.values()) if (p.md && p.md !== 's' && p.md !== 'u' && p.md !== 'w' && p.char && p.char.root.visible) out.push({ id: p.id, x: p.P.x, z: p.P.z, md: p.md, f: p.P.face, v: p.v || 0 }); return out.filter((o) => !/:p:/.test(o.md) && o.md[0] !== 'h'); }, // (a rider along is on the driver's boat, not one of their own; on a grapple is no ride)
     /** everyone online in the world, you included (1 when nobody else is) */
     get online() { return 1 + this.onlinePeers.length; },
     /** the other explorers online, anywhere: [{ id, name, x, z }] for the map */
@@ -498,7 +498,7 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
       const sig = `${s.x.toFixed(1)},${s.y.toFixed(1)},${s.dy === undefined ? '' : s.dy.toFixed(1)},${s.z.toFixed(1)},${s.face.toFixed(2)},${s.swim},${s.sitting},${s.fishing},${s.md || ''},${s.rm ? s.rm.join(',') : ''}`;
       if ((sig !== lastSig && wall >= sendAt) || wall >= sendAt + SEND_IDLE) {
         lastSig = sig; sendAt = wall + SEND_MOVING;
-        send({ t: 'st', ts: Math.round(performance.now()), x: +(s.x + OX).toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), f: +s.face.toFixed(3), v: +s.speed.toFixed(2), sw: s.swim, si: s.sitting, fi: s.fishing, g: s.grounded, md: s.md || '', ...(s.rm ? { rm: s.rm } : {}), ...(s.dy !== undefined ? { dy: +s.dy.toFixed(2) } : {}) });
+        send({ t: 'st', ts: Math.round(performance.now()), x: +(s.x + OX).toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), f: +s.face.toFixed(3), v: +s.speed.toFixed(2), sw: s.swim, si: s.sitting, fi: s.fishing, g: s.grounded, md: s.md === 'w' ? 'g' : s.md || '', ...(s.md === 'w' ? { ws: 1 } : {}), ...(s.rm ? { rm: s.rm } : {}), ...(s.dy !== undefined ? { dy: +s.dy.toFixed(2) } : {}) });
       }
       if (wall >= helloAt) { helloAt = wall + HELLO_EVERY; hello(); }
       // tell the whole world where I am standing (only when it changes, and now and then anyway)

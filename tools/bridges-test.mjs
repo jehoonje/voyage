@@ -161,6 +161,17 @@ function game() {
   ok('flown at its side: along it, not through', !thru && near < 2, `${near.toFixed(1)} m off its middle`);
   gl.reset();
 }
+{ // the wingsuit (main.js gives it the planks as ground, and the deck's side): from above it lands on them, at its side it goes along
+  const { flySuit, opened } = await import('../src/wingsuitFlight.js');
+  const b = list[4], { br, P } = game(); [P.x, P.z] = S.fromBridge(b, b.L / 2, 0); P.y = 500; br.update(1 / 60, 1, P.x, P.z, 1);
+  const world = { ground: (x, z, y = -1e9) => Math.max(sample(x, z).h, br.floorAt(x, z, y, 0.1) ?? -1e9), sea: () => 0, clear(o) { const q = br.bump(o.x, o.z, o.y, 1.35); if (!q) return null; o.x = q[2]; o.z = q[3]; return [q[0], q[1]]; } };
+  let landed = 0, n = 0, thru = 0, m = 0;
+  for (const look of [-1, -0.5, 0]) for (const v of [20, 45]) { n++; const [x, z] = S.fromBridge(b, b.L * 0.3, 0), o = opened(x, S.restY(b, b.L * 0.3) + (look ? 6 : 1.5), z, Math.atan2(b.dx, b.dz), v, -9, false); let r = null; for (let k = 0; k < 400 && !r; k++) { br.update(1 / 60, k / 60, o.x, o.z, 1); r = flySuit(o, 1 / 60, { x: b.dx, z: b.dz, look, bar: false }, world); } const top = br.standY(o.x, o.z); if (r && !r.water && top !== null && Math.abs(o.y - top) < 0.6) landed++; }
+  ok('a wingsuit comes down onto the planks', landed >= n - 1, `${landed} of ${n}`); // (one may fly on past the end)
+  for (const dy of [-3, -1.6, -1.2, -0.9, -0.6]) for (const v of [25, 60, 85]) for (const side of [-1, 1]) { m++; const [x, z] = S.fromBridge(b, b.L / 2, side * 25), o = opened(x, S.restY(b, b.L / 2) + dy, z, Math.atan2(-b.dz * -side, b.dx * -side), v, 0, false); { const [ax, az] = S.fromBridge(b, b.L / 2, 0); o.hdg = Math.atan2(ax - x, az - z); } o.pitch = 0;
+    for (let k = 0; k < 90; k++) { br.update(1 / 60, k / 60, o.x, o.z, 1); const r = flySuit(o, 1 / 60, { x: 0, z: 0, look: 0, bar: false }, world), [s2, v2] = S.toBridge(b, o.x, o.z), top = S.restY(b, Math.max(0, Math.min(b.L, s2))); if (r) break; if (Math.abs(v2) < 0.8 && s2 > 0 && s2 < b.L && o.y < top - 0.7 && o.y + 1.3 > top) { thru++; break; } } }
+  ok('…and at its side goes along it or under, never through', !thru, `${thru} of ${m}`);
+}
 { // someone else on it
   const b = list[1], G = game(); G.put(b, 5); for (let k = 0; k < 30; k++) G.frame(1 / 60, 0, 0, false);
   const [x, z] = S.fromBridge(b, b.L / 2), q = { x, z, y: S.restY(b, b.L / 2) - 0.25 }; let far = 0;
