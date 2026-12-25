@@ -4,6 +4,7 @@ import { hash2, vnoise } from './noise.js';
 import { sample, biome, groundColor, splat, weights, autumnAt, winterAt } from './world.js';
 import { standing } from './turf.js';
 import { archClear } from './arches.js';
+import { bridgeClear } from './bridgeSites.js';
 import { FOOTED, footY } from './footing.js';
 import { wonderClear, floraGround } from './wonders.js';
 import { beaconClear, CLEAR } from './beacons.js';
@@ -70,6 +71,7 @@ function lilyHere(x, z, h, wi, wj) {
 export const cactusSize = (rr) => (0.38 + 1.5 * rr ** 1.6) * CACTUS_UP;
 const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, cactus: 0.42, birch: 0.18, willow: 0.58 };
 /** solid props: [collider radius, scale range [min, span]] before instance scale */
+const BIG = new Set(['crag', 'snag', 'cactus', 'stonehead', 'giantbones']); // (what else stands as high as a rope bridge's low ends: kept from under them)
 const PROPS = { crag: [2.0, 0.8, 0.6], snag: [0.3, 0.8, 0.5], stonehead: [2.4, 0.95, 0.25], redrock: [0, 0.6, 1.6], snowrock: [0, 0.6, 1.6], rock: [0, 0.6, 1.6] };
 /** [centre height, radius] spheres approximating each tree type, before instance scale */
 const OCCLUDERS = {
@@ -255,6 +257,7 @@ export class ChunkManager {
         if (wonderClear(x, z) > hash2(wi * 7 - 5, wj * 11 + 3) * 1.15) continue; // the open ground round the great falls (wonders.js)
         if (beaconClear(x, z) < CLEAR) continue; // the hilltop round a beacon kept open (beacons.js)
         if (museumClear(x, z)) continue; // the museum's ground: nothing through its floor or on its steps (museum.js)
+        { const br = bridgeClear(x, z, s.h); if (br > 1 || (br && (TALL.has(t) || BIG.has(t)))) continue; } // (nor up through a rope bridge, or in the way onto it: bridgeSites.js)
         if (treasureClear(x, z, 2.6)) continue; // (nor through a treasure's hiding place: treasureSpots.js)
         if (t !== 'rock' && floraGround(x, z) > hash2(wi * 3 - 9, wj * 5 + 7)) continue; // the falls' riverside wood grows here instead (wonderFlora.js)
         if (HUNT_THIN[b] && TALL.has(t) && hash2(wi * 17 + 4, wj * 23 - 9) < HUNT_THIN[b] * huntDepth(x, z)) continue; // the hunting grounds' woods, thinned (vegetation.js)

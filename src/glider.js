@@ -76,7 +76,8 @@ const unhang = (PP) => { if (PP) { PP.tiltX = PP.tiltZ = 0; PP.tiltPivot = 0; } 
 
 /** the pilot's reach for obstacles: harness to canopy (m above P.y), and how far round the body counts */
 const BODY_LO = 0.1, BODY_HI = 2.6, BODY_R = 0.55;
-export function createGlider({ scene, P, progress, models, fx, obstacles = null, thermal = null }) {
+export function createGlider({ scene, P, progress, models, fx, obstacles = null, thermal = null, deck = null }) {
+  // deck: the rope bridges (bridges.js): floorAt(x, z, y, reach) their planks under you, bump(x, z, y, tall) their side
   const near = [], landAt = (x, z) => sample(x, z).h;
   let bumpAt = -1e9;
   /** glance off whatever the pilot is flying into: pushed back out to its side, the heading turned along it */
@@ -132,7 +133,8 @@ export function createGlider({ scene, P, progress, models, fx, obstacles = null,
   const sw = swing();
 
   const ground = (x, z) => Math.max(sample(x, z).h, WATER_LEVEL);
-  const clearance = () => P.y - ground(P.x, P.z);
+  const planks = (reach) => (deck ? deck.floorAt(P.x, P.z, P.y, reach) : null);
+  const clearance = () => P.y - Math.max(ground(P.x, P.z), planks(0.5) ?? -Infinity);
   /** a slope falling away in front of you: somewhere to run off */
   const launchEdge = () => {
     const s = Math.sin(P.face), c = Math.cos(P.face), h0 = sample(P.x, P.z).h;
@@ -160,7 +162,7 @@ export function createGlider({ scene, P, progress, models, fx, obstacles = null,
     return true;
   }
 
-  function land(water) {
+  function land(water, on = null) {
     active = false; g.visible = false;
     unhang(P); // on your feet (or swimming): upright again
     P.vy = 0; P.jumping = false;
@@ -170,7 +172,7 @@ export function createGlider({ scene, P, progress, models, fx, obstacles = null,
       fx.splash(P.x, WATER_LEVEL + 0.1, P.z, 10);
       sfx.play('bigSplash', { jitter: 0.08 }); // down off the wing into the water
     } else {
-      P.grounded = true; P.y = sample(P.x, P.z).h;
+      P.grounded = true; P.y = on ?? sample(P.x, P.z).h;
       P.vx = s * Math.min(v, 4); P.vz = c * Math.min(v, 4); // a few running steps out of the landing
       P.land = Math.min(1, Math.abs(vy) / 6);
       fx.smoke(P.x, P.y + 0.1, P.z, 3);
@@ -203,7 +205,7 @@ export function createGlider({ scene, P, progress, models, fx, obstacles = null,
     const s = Math.sin(hdg), c = Math.cos(hdg);
     const hHere = sample(P.x, P.z).h, hAhead = sample(P.x + s * 18, P.z + c * 18).h;
     const rise = (hAhead - hHere) / 18;
-    const near = Math.max(0, 1 - clearance() / 60); // strongest close over the slope
+    const near = Math.max(0, 1 - (P.y - ground(P.x, P.z)) / 60); // strongest close over the slope
     const lift = rise > 0.12 ? Math.min(2.4, rise * 3.2) * near : 0;
     // a thermal under you (a dust devil marks one: dustDevils.js) carries you up
     const therm = thermal ? thermal(P.x, P.y, P.z) : 0;
@@ -219,6 +221,11 @@ export function createGlider({ scene, P, progress, models, fx, obstacles = null,
     if (glance(now)) { P.vx = Math.sin(hdg) * v; P.vz = Math.cos(hdg) * v; P.face = hdg; }
     // the great falls' cliffs: turned along the face, never into it (it would land you half way up it, inside the rock)
     { const n = offCliff(P, landAt, 1.6); if (n && turnOff(n[0], n[1], now)) { P.vx = Math.sin(hdg) * v; P.vz = Math.cos(hdg) * v; P.face = hdg; } }
+
+    // a rope bridge: down onto its planks, or against its side and along it
+    { const top = planks(0.9), b = top === null && deck ? deck.bump(P.x, P.z, P.y, BODY_HI) : null;
+      if (top !== null && P.y <= top + 0.04 && launchT > 0.5) { land(false, top); return null; }
+      if (b) { P.x = b[2]; P.z = b[3]; if (turnOff(b[0], b[1], now)) { P.vx = Math.sin(hdg) * v; P.vz = Math.cos(hdg) * v; P.face = hdg; } } }
 
     // the ground (or the sea) comes up: land
     const gH = sample(P.x, P.z).h;

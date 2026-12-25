@@ -114,7 +114,13 @@ for (const [name, style, inst, look] of [['shark', 'lateral', false, { rig: true
   const D = DEFS + Object.entries(m.defines || {}).map(([k, x]) => `#define ${k} ${x}\n`).join('') + '#define USE_MAP\n#define MAP_UV uv\n' + (inst ? '#define USE_INSTANCING\nin mat4 instanceMatrix;\n' : '');
   SWIM['swim-' + name] = [D + 'in vec3 color;\n' + sh.vertexShader, D.replace('in mat4 instanceMatrix;\n', '') + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + sh.fragmentShader];
 }
-for (const [name, [v, f]] of Object.entries({ ...SWIM, ...WATER, ...FAR, ...TERRAIN, ...STONES, ...DRESSED, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...TORNADO_SHADERS, ...SANDWIND_SHADERS, ...PRECIP_SHADERS, ...OTHER, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
+// the rope bridges (bridges.js): Lambert bent by the bridge's motion, and the same for its shadow
+const { bend } = await import('../src/bridges.js'), BRIDGE = {};
+for (const [name, lib, fat, defs] of [['bridge', 'lambert', true, '#define USE_MAP\n#define MAP_UV uv\nin vec3 color;\n'], ['bridge-shadow', 'depth', false, '#define DEPTH_PACKING 3201\n']]) {
+  const m = bend({}, {}, fat), sh = { uniforms: {}, vertexShader: THREE.ShaderLib[lib].vertexShader, fragmentShader: THREE.ShaderLib[lib].fragmentShader }; m.onBeforeCompile(sh);
+  BRIDGE[name] = [DEFS + defs + sh.vertexShader, DEFS + defs.replace('in vec3 color;\n', '') + (lib === 'lambert' ? 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' : '') + sh.fragmentShader];
+}
+for (const [name, [v, f]] of Object.entries({ ...BRIDGE, ...SWIM, ...WATER, ...FAR, ...TERRAIN, ...STONES, ...DRESSED, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...TORNADO_SHADERS, ...SANDWIND_SHADERS, ...PRECIP_SHADERS, ...OTHER, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
   for (const [kind, src, pre] of [['vert', v, VP], ['frag', f, FP]]) {
     const file = `${DIR}/${name}.${kind}`;
     const body = kind === 'frag' ? incF(src) : inc(src);

@@ -42,6 +42,8 @@ export function createPhysics(world, fires, { plain = false } = {}) {
   let statics = null; // () => [{x, z, r, top}]: fixed walls (mine walls, door posts)
   let ceilings = null; // (x, z) => the underside of a roof over here (world y), or Infinity
   let roofs = null; // (x, z) => the roofs over here as slabs: [{ under, top }] (world y)
+  let decks = null; // the rope bridges (bridges.js): { grade(P, out), hold(P, x0, z0) }: the lie of the deck under you, and its side ropes
+  const lean = [0, 0];
   let indoors = null; // () => the walls of a room you are inside (and nothing of the world outside), or null
   const flow = [0, 0];
   let held = null; // statics() looked up once for the short steps of one move (they don't move in a frame)
@@ -123,6 +125,8 @@ export function createPhysics(world, fires, { plain = false } = {}) {
     /** roofs as slabs: a function (x, z) → [{ under, top }]. Nobody goes into one from the side (a jump at the eaves
      *  stops at their edge instead of passing into the roof), and from above you land and stand on it */
     setRoofs(fn) { roofs = fn; },
+    /** the rope bridges' decks: their tops are slabs (setRoofs); this is their lie underfoot, and the ropes at their sides */
+    setDecks(d) { decks = d; },
     /** a room of its own (the cabin's): a function returning its walls while you are in it, else null — the world outside is skipped */
     setIndoors(fn) { indoors = fn; },
     /**
@@ -203,8 +207,9 @@ export function createPhysics(world, fires, { plain = false } = {}) {
       const e = 0.6;
       feet = P.y;
       const g0 = plain ? (x, z) => lie(P, x, z, e) : h;
-      const gx = (g0(P.x + e, P.z) - g0(P.x - e, P.z)) / (2 * e);
-      const gz = (g0(P.x, P.z + e) - g0(P.x, P.z - e)) / (2 * e);
+      const deck = !!decks && P.grounded && !P.swim && !(indoors && indoors()) && decks.grade(P, lean); // (on a rope bridge: its planks, not the gorge under it)
+      const gx = deck ? lean[0] : (g0(P.x + e, P.z) - g0(P.x - e, P.z)) / (2 * e);
+      const gz = deck ? lean[1] : (g0(P.x, P.z + e) - g0(P.x, P.z - e)) / (2 * e);
       const grade = Math.hypot(gx, gz);
 
       // target velocity
@@ -259,6 +264,7 @@ export function createPhysics(world, fires, { plain = false } = {}) {
         P.z += P.vz * dt / steps;
         if (plain) { walls(P, x0, z0); feet = P.y; continue; }
         support = Math.max(support, collide(P));
+        if (decks && !P.hooked && !(indoors && indoors())) decks.hold(P, x0, z0); // (between a rope bridge's side ropes)
         if (!(indoors && indoors())) offCliff(P, h); // the great falls' cliffs are walls: walking, jumping, swimming, falling past them
       }
       held = null;

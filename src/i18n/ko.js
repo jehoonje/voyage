@@ -96,6 +96,8 @@ export default {
   'Progress lost by clearing the browser, a network fault or a game update cannot be guaranteed.': '브라우저 기록 삭제, 네트워크 오류, 업데이트로 사라진 진행은 보장하기 어려워요.',
   'You can ask the developer to delete your account and its data at any time.': '언제든 개발자에게 계정과 데이터 삭제를 요청할 수 있어요.',
   'Unfold the map': '지도 펼치기',
+  'Rope bridge': '출렁다리', 'Too narrow for a ride · cross it on foot': '탈것은 못 건너요 · 걸어서 건너 주세요', 'Not on the rope bridge': '출렁다리 위에서는 안 돼요',
+  'Step onto firm ground first': '먼저 단단한 땅으로 나와 주세요', 'Too close to a rope bridge': '출렁다리와 너무 가까워요',
   'Ride': '탈것',
   'Emote': '감정표현',
   // the wheel and its tray (wheel.js), emoji and the newer moves

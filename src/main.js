@@ -31,6 +31,8 @@ import { createWonderFlora } from './wonderFlora.js';
 import { createOases } from './oasisView.js';
 import { createArches } from './archView.js';
 import { archRoofsAt } from './arches.js';
+import { createBridges } from './bridges.js';
+import { bridgeList, bridgePlot } from './bridgeSites.js';
 import { createLenses } from './lensView.js';
 import { createMeteors } from './meteorsView.js';
 import { createDustDevils } from './dustDevilsView.js';
@@ -328,6 +330,7 @@ const blossomView = createBlossomView(scene, weather); // the blossom hills: fal
 const flora = createWonderFlora(scene, world, camera); // their plants: the falls' riverside wood, the salt flat's scrub, the swamps'
 const oases = createOases(scene); // the desert's oases: their water (oasisView.js; the pools themselves: oasis.js)
 const arches = createArches(scene); // the desert's rock arches (archView.js; where they stand: arches.js)
+const bridges = createBridges(scene, { warm: (g) => compileFor(renderer, g, camera, scene, post.target) }); // the rope bridges over the gorges (bridges.js; where they hang: bridgeSites.js)
 const farland = createFarland(scene, env, world); // the land beyond, out to the horizon (farland.js)
 const swampWater = createSwampWater(scene); // the swamps' murky pools (swamp.js), far out
 let mire = 1; // how much a swamp slows you on foot (1: not at all), eased in and out
@@ -362,6 +365,7 @@ const wdb = createWorldDB({ offline: NET_LOCAL });
 const net = createNet({
   scene, camera, local: NET_LOCAL, onEvent: netEvent,
   hidePeer: (id) => safety.peerBlocked(id), // someone you blocked isn't drawn
+  onDeck: (id, q, v, dt) => { if (!side.on) bridges.peer(id, q, v, dt); }, // someone on a rope bridge: on its planks as they hang here
   // a house's room is one place: whoever is in it with you is in there with you (cabin.js)
   roomPos: (x, z, lx, lz) => homes.cabin.roomPos(x, z, lx, lz),
   // a player's body has its shaders built before it is shown, so someone walking up doesn't stall the frame
@@ -475,6 +479,7 @@ const map = createMap(progress, () => P, {
   getFalls: () => FALLSES.filter((g) => Math.hypot(g.x - P.x, g.z - P.z) <= SALT_SHOW), // the great falls within 20 km of you (wonders.js)
   getLenses: () => LENSES.filter((L) => Math.hypot(L.x - P.x, L.z - P.z) <= SALT_SHOW), // the sky lenses within 20 km of you (lens.js)
   getStorms: () => twister.marks(worldDay()), // the great sandstorms standing within 6 km of you, for as long as they stand (tornado.js)
+  getBridges: () => bridgeList(), // the rope bridges, once the ground by one is charted (bridgeSites.js)
   getBlossom: () => BLOSSOM, // the blossom hills, always marked: the one place it is always spring (blossom.js)
   getBeacons: () => beacons.mapList, // (lit beacons, their links, the land round them: beacons.js)
   getVisits: () => visitsToday,
@@ -561,7 +566,7 @@ function readLetter({ from = '', note = '', orig = '', sea = false, id = null, o
 const props = createBiomeProps({ scene, world, P, progress, fx, onPickup: (txt) => inventory.flash(txt), onLetter: (o) => readLetter(o) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5 });
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { side, blossomView, lenses, meteors, lightning, devils, farland, clouds, AIR, echoes, treasures, spotOf, placeOf, placeFor, beacons, museum, ocean, underwater, dive, seaLife, dolphins, seaFlora, seaModels, seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { side, bridges, physics, blossomView, lenses, meteors, lightning, devils, farland, clouds, AIR, echoes, treasures, spotOf, placeOf, placeFor, beacons, museum, ocean, underwater, dive, seaLife, dolphins, seaFlora, seaModels, seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   onCatch: ({ species, cm, big }) => { net.event('catch', { sp: species, cm, big }); tour.event('caught'); diary.note('fish', tt(species)); },
@@ -601,14 +606,14 @@ const FIST = [0, -0.06, 0];
 const grapple = createGrapple({ scene, P, world, fx, sfx, buzz,
   canUse: () => wornNow() && grappleOwned() && !museum.inside && !mines.inside() && !indoorsNow(), // (not in the museum's hall, a mine, a house's room or an igloo)
   // no tree hooked through a wall or a roof, and the wire draws you in only as far as the walls let it (physics.js)
-  lineBlocked: (ax, ay, az, bx, by, bz) => physics.lineBlocked(ax, ay, az, bx, by, bz),
+  lineBlocked: (ax, ay, az, bx, by, bz) => physics.lineBlocked(ax, ay, az, bx, by, bz) || bridges.crosses(ax, ay, az, bx, by, bz),
   moveTo: (x, y, z) => physics.moveTo(P, x, y, z),
   // the line leaves the right fist (the one it is thrown with, and the upper one on the rope); on the wire it runs on
   // through the left fist below it. The fist: 6 cm down the hand from the wrist (as tools/grapple.blend.py has it)
   hands: (top, low) => { if (!hero.root.visible) return false; hero.point('handR', FIST, top); hero.point('handL', FIST, low); return true; },
   hookModel: () => models.make('grappleHook', { raw: true }),
   level: () => progress.state.lvl }); // (from Lv.15 it reaches a little further each level: grappleReach)
-const glider = createGlider({ scene, P, progress, models, fx, obstacles: (x, z, out) => world.obstaclesNear(x, z, out), thermal: (x, y, z) => devilLift(devils.list, x, y, z) }); // (trees, rocks and pillars: glanced off) // paragliding from Lv.8
+const glider = createGlider({ scene, P, progress, models, fx, obstacles: (x, z, out) => world.obstaclesNear(x, z, out), thermal: (x, y, z) => devilLift(devils.list, x, y, z), deck: bridges }); // (trees, rocks and pillars: glanced off) // paragliding from Lv.8
 /** inside a home: a house's room or an igloo (no rides, no wing in there) */
 const indoorsNow = () => homes.cabin.placed || homes.inIgloo;
 const canGlide = () => !indoorsNow() && glider.canDeploy(); // (never off a floor up in the house's room)
@@ -664,6 +669,7 @@ function plotBlocked(x, z, R) {
   if (sitesWithin('mine', x, z, R + 22).length) return 'Too close to a mine';
   if (sitesWithin('ruin', x, z, R + 18).length) return 'Too close to the ruins';
   if (sitesWithin('lookout', x, z, R + 9).length) return 'Too close to a treehouse';
+  if (bridgePlot(x, z, R)) return 'Too close to a rope bridge';
   for (const f of fires.list) if (Math.hypot(f.x - x, f.z - z) < R + 1.5) return 'A campfire is in the way';
   for (const s of signs.list) if (Math.hypot(s.x - x, s.z - z) < R + 0.5) return 'A sign is in the way';
   return null;
@@ -735,10 +741,11 @@ async function syncMyHomes() {
     else if (!rec && row && Date.now() - row.at > 10 * 60e3) wdb.removeHome(kind); // (a fresh one may be another device's, its save not in yet)
   }
 }
-physics.setStatics(() => [...mines.colliders(), ...ruins.colliders(), ...lookouts.colliders(), ...automaton.colliders(), ...camp.colliders(), ...homes.colliders(), ...museum.colliders(), ...(seasons.party ? seasons.party.colliders(P.x, P.z) : []), ...(P.swim || P.y < 0.5 ? seaFlora.colliders(P.x, P.z) : [])]); // walls, columns, automaton, tent and telescope, homes
+physics.setStatics(() => [...bridges.colliders(P.x, P.z), ...mines.colliders(), ...ruins.colliders(), ...lookouts.colliders(), ...automaton.colliders(), ...camp.colliders(), ...homes.colliders(), ...museum.colliders(), ...(seasons.party ? seasons.party.colliders(P.x, P.z) : []), ...(P.swim || P.y < 0.5 ? seaFlora.colliders(P.x, P.z) : [])]); // walls, columns, automaton, tent and telescope, homes
 physics.setIndoors(() => homes.indoorSolids()); // (in the house's room nothing of the world outside is in the way)
-physics.setCeilings((x, z) => Math.min(homes.ceilingAt(x, z), mines.ceilingAt(x, z), museum.ceilingAt(x, z))); // (roofs: a jump bumps its head under the eaves, not through)
-physics.setRoofs((x, z) => { const m = museum.roofsAt(x, z), a = archRoofsAt(x, z), h = homes.roofsAt(x, z); return m.length || a.length ? h.concat(m, a) : h; }); // (and the desert's rock arches: under the window you walk through, from the side the rock is a wall, its top somewhere to stand) // (the museum's roof too) // (and from the side they are walls, from above a place to stand)
+physics.setCeilings((x, z) => Math.min(homes.ceilingAt(x, z), mines.ceilingAt(x, z), museum.ceilingAt(x, z), bridges.ceilingAt(x, z))); // (roofs: a jump bumps its head under the eaves, not through)
+physics.setRoofs((x, z) => { const m = museum.roofsAt(x, z), a = archRoofsAt(x, z), h = homes.roofsAt(x, z), d = bridges.roofsAt(x, z); return m.length || a.length || d.length ? h.concat(m, a, d) : h; }); // (and the desert's rock arches: under the window you walk through, from the side the rock is a wall, its top somewhere to stand) // (the museum's roof too) // (and from the side they are walls, from above a place to stand)
+physics.setDecks(bridges); // (the rope bridges: their planks carry you, their ropes hold you in)
 // the first visit: a short walk through the basics before any sign-in, then a reel of what else is out there
 const tour = createTour({
   scene, camera, P, cam, world, progress, actions, fires, fishing, inventory, map, campCost: CAMP_COST,
@@ -791,7 +798,7 @@ const hunting = createHunting({
   },
   onChange: { itemName: (id) => (ITEMS[id] ? ITEMS[id].name : id), refresh: () => { inventory.refresh(); refreshContext(); } },
 });
-vehicles.setGate((x, z) => hunting.gate(x, z));
+vehicles.setGate((x, z) => hunting.gate(x, z) || bridges.gate(x, z));
 // diving under the sea, the breath it takes, and coming to on the shore when it runs out (dive.js)
 const dive = createDive({
   P, progress, tt, sfx, buzz: (k) => buzz(k), heightAt: (x, z) => ocean.heightAt(x, z),
@@ -1023,7 +1030,7 @@ function noteVisit() {
 function placeAt(x, z, face) {
   dolphins.abort();
   grapple.reset(); falls.reset();
-  P.x = x; P.z = z; P.y = Math.max(sample(x, z).h, SWIM_Y); P.vx = P.vz = P.vy = 0; P.face = face;
+  P.x = x; P.z = z; P.y = Math.max(sample(x, z).h, SWIM_Y, bridges.standY(x, z) ?? -Infinity); P.vx = P.vz = P.vy = 0; P.face = face;
   P.swim = false; P.grounded = true; P.riding = false;
   cam.yaw = face + Math.PI; cam.pitch = 0.3; cam.dist = cam.cur = 8.5;
   world.update(x, z, true); updateBio(0, x, z, true);
@@ -1101,6 +1108,7 @@ function refreshContext() {
   if (hunting.scoped || hunting.down) { /* the scope has its own buttons; down, nothing */ }
   else if (glider.active) { /* flying: the stick steers, Run is the speed bar, the ground lands you */ }
   else if (!P.grounded && canGlide()) { mode = 'glide'; label = tt('Paraglide'); }
+  else if (bridges.over) { /* up on a rope bridge: the boats, trees and fires far below are not at hand */ }
   else if (raft.busy) { /* lashing logs together: no other action while the hands are full */ }
   else if (lookouts.scoping) { mode = 'scopeOff'; label = tt('Step back'); }
   else if (lookouts.lying) { mode = 'getUp'; label = tt('Get up'); }
@@ -1186,7 +1194,7 @@ function refreshContext() {
   // by the sea on foot: one button for what the sea offers — fishing and message bottles (a menu: seaMenu)
   // (not on the first-visit walk: its fishing step wants the plain Cast button)
   if (!tour.active && !raft.aboard && !vehicles.riding && !glider.active && !dolphins.riding && !actions.busy && !actions.sitting && !fishing.active && !bottles.busy && !feedback.active && P.grounded && mode !== 'plotClaim') {
-    if ((!mode || mode === 'fish' || mode === 'fishLocked' || mode === 'fishShallow') && bottles.canFloat()) { mode = 'sea'; label = tt('Fishing · Message bottle'); }
+    if ((!mode || mode === 'fish' || mode === 'fishLocked' || mode === 'fishShallow') && !bridges.over && bottles.canFloat()) { mode = 'sea'; label = tt('Fishing · Message bottle'); }
   }
   // more than one thing to do on foot right here: one button naming them all, and a menu of them (setSeaMenu)
   const others = [];
@@ -1325,7 +1333,7 @@ function menuItems() {
   } else {
     const ab = raft.aboard || vehicles.riding || dolphins.riding; // a raft or a ride keeps your feet off the land: no camp or sign from the saddle
     const opt = actions.campOption();
-    const plot = !ab && homes.occupied(P.x, P.z, 1.2), onPlot = tt('Not on a home’s plot'); // a home's ground is kept clear
+    const rope = !!P.deck, plot = !ab && (rope || homes.occupied(P.x, P.z, 1.2)), onPlot = rope ? tt('Not on the rope bridge') : tt('Not on a home’s plot'); // a home's ground is kept clear (and nothing is put up on a rope bridge)
     items.push(['craft', tt('Craft gear'), tt('{a}/{b} made · from what you mine', { a: crafting.made.length, b: GEAR_ORDER.length }), false]);
     // your camp: a tent and a telescope, to pitch and to move as you go
     items.push(['tent', camp.pitch ? tt('Move the tent here') : tt('Pitch a tent'),
@@ -1341,7 +1349,7 @@ function menuItems() {
     else if (plot) items.push(['camp', tt('Make camp'), onPlot, true]);
     else items.push(['camp', tt('Make camp'), tt('{n} wood · you have {have}', { n: CAMP_COST, have: wood }), wood < CAMP_COST]);
     if (!ab) {
-      const spot = raft.launchSpot();
+      const spot = rope ? null : raft.launchSpot();
       const bk = BOATS[raft.kind];
       items.push(['raft', tt('Launch a {boat}', { boat: tt(bk.name).toLowerCase() }), spot ? tt('{n} wood · you have {have}', { n: bk.cost, have: wood }) : tt('Stand by the water to launch one'), !spot || wood < bk.cost]);
     }
@@ -1360,7 +1368,7 @@ function setMenu(open) {
 }
 /* the open menu follows the game: boarding, stepping off, sitting or spending wood redraws it in place,
    so a label like "Step off the raft first" never outlives the raft you left */
-const menuKeyNow = () => [raft.aboard, vehicles.riding, dolphins.riding, actions.sitting, progress.count('wood'), !!camp.pitch, !!camp.scope, actions.sitting ? '' : actions.campOption().kind].join('|');
+const menuKeyNow = () => [raft.aboard, vehicles.riding, dolphins.riding, actions.sitting, progress.count('wood'), !!camp.pitch, !!camp.scope, !!P.deck, actions.sitting ? '' : actions.campOption().kind].join('|');
 /* The Make menu, in the tray (wheel.js): each thing with what it costs; what you have is in the tray's head. */
 const WHEEL_ICON = {
   camp: '<path d="M12 3c1 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8z"/><path d="M4 21l16-3M20 21L4 18"/>',
@@ -2585,7 +2593,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE' && !e.repeat) { if (work.busy) work.cancel('Stopped by hand'); else if (fishing.state === 'fight') holdOn(); else doContext(); }
   if (e.code === 'KeyC' && decor.can) setDecor(true);
   else if (e.code === 'KeyC' && !fishing.active && !raft.busy && (!actions.busy || actions.sitting)) setMenu(campMenu.hidden);
-  if (e.code === 'KeyR' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open && !dolphins.riding) { raft.build(); refreshContext(); }
+  if (e.code === 'KeyR' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open && !dolphins.riding && !P.deck) { raft.build(); refreshContext(); }
   if (e.code === 'KeyB' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open) { crafting.toggle(); }
   if (e.code === 'KeyV' && !e.repeat && !actions.busy && !raft.busy && !fishing.active && !map.open && !indoorsNow()) { vehicles.summon(); refreshContext(); }
   for (const [k, em] of Object.entries(EMOTES)) if (e.code === em.key) emote(k);
@@ -2898,9 +2906,13 @@ function stepInner(now) {
   const onFoot = !(taken || raft.aboard || vehicles.riding || dolphins.riding || flying || lookouts.holding || homes.holding);
   grappleAim = Math.hypot(wx, wz) > 0.2 ? [wx, wz] : [-Math.sin(cam.yaw), -Math.cos(cam.yaw)];
   grapple.pre(dt, grappleAim[0], grappleAim[1], wx, wz, grappleOk(onFoot));
+  // the rope bridges swing by the shared clock (harder in bad weather), and carry you with them (bridges.js)
+  bridges.update(dt, serverNow() / 1000, P.x, P.z, 1 + 0.5 * ((weather.last && weather.last.rain) || 0) + 0.7 * ((weather.last && weather.last.storm) || 0));
+  if (onFoot) bridges.carry(P);
   const ph = !onFoot ? { impact: 0, splash: 0 } : physics.step(P, dt, wx, wz, inp.run && !actions.busy);
   homes.cabin.keep(); // (in a house's room: its walls hold you, whatever pushed you)
   grapple.post();
+  bridges.feel(P, dt, onFoot && !indoorsNow(), ph.impact);
   // on the wing (Lv.20) the same button lets go of it
   const dropMode = glider.active && progress.state.lvl >= DROP_LVL && !tour.active;
   { const hide = !(dropMode || (grapple.unlocked && grappleOk(onFoot))); if (hookBtn.hidden !== hide) hookBtn.hidden = hide;
@@ -2958,7 +2970,7 @@ function stepInner(now) {
   }
   // third-person camera, kept above terrain
   // trees between hero and camera dissolve (see forestry.occlude)
-  const headY = P.y + 1.3 - dolphins.lift * 0.6; // (on a dolphin's leap the eye goes up only a part of the way: you are seen to fly)
+  const headY = P.y + 1.3 - dolphins.lift * 0.6 - bridges.bob * 0.6; // (on a dolphin's leap the eye goes up only a part of the way: you are seen to fly)
   // choosing a plot for a home: the camera stands back and looks down a little, so the whole plot is in view
   placeView += ((homes.placing ? 1 : 0) - placeView) * Math.min(1, dt * 2.5);
   if (placeView < 0.002) placeView = 0;
@@ -2993,6 +3005,7 @@ function stepInner(now) {
     const cx = P.x + ox * cam.cur, cz = P.z + oz * cam.cur;
     let cy = Math.max(Math.min(headY + oy * cam.cur, homes.roomCeil(cx, cz), museum.roomCeil(cx, cz)), (P.dive ? sample(cx, cz).h + 0.5 : Math.max(sample(cx, cz).h, 0) + 0.6));
     if (P.dive && headY < -0.9) cy = Math.min(cy, ocean.heightAt(cx, cz) - 0.3); // under the sea: the eye stays under with the diver
+    cy = bridges.eye(cx, cz, cy); // (on a rope bridge: over its planks)
     camera.position.set(cx, cy, cz);
     drinkV.set(P.x, headY + Math.tan(up * 1.15) * cam.cur, P.z);
     drinkCam(camera.position, drinkV); // drinking a cup by the fire: in close
@@ -3283,7 +3296,7 @@ function begin(cont) {
   const tod = worldTime();
   if (DEBUG.has('cam')) { const [pt, ds, yw] = DEBUG.get('cam').split(',').map(Number); if (isFinite(pt)) cam.pitch = pt; if (isFinite(ds)) cam.dist = ds; if (isFinite(yw)) cam.yaw = yw; }
   env.time = tod;
-  P.y = Math.max(sample(P.x, P.z).h, SWIM_Y);
+  P.y = Math.max(sample(P.x, P.z).h, SWIM_Y, bridges.standY(P.x, P.z) ?? -Infinity);
   P.vx = P.vz = P.vy = 0;
   P.riding = false;
   world.update(P.x, P.z, true);

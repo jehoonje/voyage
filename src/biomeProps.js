@@ -12,6 +12,7 @@ import { hash2 } from './noise.js';
 import { models } from './glb.js';
 import { sample, biome, winterAt, oasesAround } from './world.js';
 import { archClear } from './arches.js';
+import { bridgeClear } from './bridgeSites.js';
 import { sfx } from './sfx.js';
 
 /** the props you pick by hand (they get a pluck sound) */
@@ -439,7 +440,7 @@ export function createBiomeProps({ scene, world, P, progress, fx, onPickup, onLe
       const x = (ci + 0.16 + hash2(ci + 31, cj + 17) * 0.68) * CELL;
       const z = (cj + 0.16 + hash2(ci + 91, cj + 71) * 0.68) * CELL;
       const s = sample(x, z), b = biome(s), mix = BY_BIOME[b];
-      if (mix && s.h > 0.7 && s.h < 96 && winterAt(x, z) < 0.3 && !(s.oasis > 0.3) && !archClear(x, z, 3)) { // (nothing in or right by an oasis's water: its own drinking place is there) // the peaks' crystals and cairns stay up on the peaks, not on a snowy meadow
+      if (mix && s.h > 0.7 && s.h < 96 && winterAt(x, z) < 0.3 && !(s.oasis > 0.3) && !archClear(x, z, 3) && !bridgeClear(x, z, s.h)) { // (nothing in or right by an oasis's water: its own drinking place is there) // the peaks' crystals and cairns stay up on the peaks, not on a snowy meadow
         // only what fits the ground here: a spring needs level ground, a cairn or a bush does not
         const flat = slope(x, z);
         const fits = mix.filter(([k]) => flat <= (KINDS[k].flat ? 0.3 : 0.85));
