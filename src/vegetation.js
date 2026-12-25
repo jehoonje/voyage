@@ -142,7 +142,7 @@ export const TINT = {
 /** ground cover: low plants whose shadows are not worth the alpha-cutout pass (chunks.js leaves them out of it) */
 export const LOW_GROWTH = new Set(['bush', 'fern', 'bigleaf', 'dryshrub', 'mushrooms', 'agarics', 'lilies']);
 /** the tall wood: throws shadows only from chunks close to you (chunks.js NEAR) */
-export const TALL = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'nikau', 'cabbage', 'birch', 'willow']);
+export const TALL = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'nikau', 'cabbage', 'datepalm', 'birch', 'willow']);
 
 /** each type: list of [geometry, material, tintKey?] parts sharing one transform */
 export const TYPES = {
@@ -154,6 +154,7 @@ export const TYPES = {
   palm: [[G.palmTrunk, M.palmBark], [G.palmFronds, M.palm, 'palm']],
   nikau: [[G.nikauTrunk, M.palmBark], [G.nikauFronds, M.nikau, 'palm']], // New Zealand's palm (treeModels.js); a stretch of beach grows one kind (chunks.js)
   cabbage: [[G.cabbageTrunk, M.bark], [G.cabbageTufts, M.cabbage, 'palm']], // the cabbage tree, tī kōuka
+  datepalm: [[G.dateTrunk, M.palmBark], [G.dateFronds, M.nikau, 'palm']], // the oases' date palms, stiff fronds and orange dates (treeModels.js)
   cactus: [[G.cactus, M.cact]],
   rock: [[G.rock, M.rock]],
   bush: [[G.bush, M.bush, 'bush']],

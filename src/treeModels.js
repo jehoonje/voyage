@@ -263,6 +263,23 @@ function nikauFronds(cards, ty, count = 9) {
   }
 }
 
+/** a date palm's fronds: stiff, rising at about 30° and bowing over only toward their tips, the lower ones flatter
+ *  (9 × 6 cards, as a coconut palm's crown) */
+function dateFronds(cards, ty, count = 9) {
+  for (let k = 0; k < count; k++) {
+    const a = (k / count) * 6.283 + hash2(k, 27) * 0.45, dx = Math.cos(a), dz = Math.sin(a), sx = -dz, sz = dx;
+    const low = k % 3 === 0, len = 3.0 * (0.88 + hash2(k, 23) * 0.24), lift = low ? 0.55 : 1.25 + hash2(k, 25) * 0.4, W = 0.7;
+    const at = (t) => V(dx * len * t * 0.86, ty + lift * t - (low ? 1.5 : 1.25) * t * t * t, dz * len * t * 0.86);
+    for (let sgi = 0; sgi < 6; sgi++) {
+      const t0 = sgi / 6, t1 = (sgi + 1) / 6, p0 = at(t0), p1 = at(t1);
+      const n = V(dx * 0.25, 1, dz * 0.25).normalize();
+      const sh0 = 0.6 + 0.45 * t0, sh1 = 0.6 + 0.45 * t1;
+      cards.quad(p0.clone().add(V(-sx * W, -0.04, -sz * W)), p1.clone().add(V(-sx * W, -0.04, -sz * W)), p1.clone().add(V(sx * W, -0.04, sz * W)), p0.clone().add(V(sx * W, -0.04, sz * W)),
+        [[t0, 0], [t1, 0], [t1, 1], [t0, 1]], [n, n, n, n], [sh0, sh1, sh1, sh0]);
+    }
+  }
+}
+
 /** a cabbage tree's leaf tuft at a branch tip: four crossed cards of the strap-leaf picture (its leaves fanning up from
  *  a point 41% up the card, the dead skirt hanging below), each turned and tipped a little its own way */
 function tuft(cards, tip, size) {
@@ -647,6 +664,28 @@ export function buildModels() {
     const cards = new Cards();
     nikauFronds(cards, h + cs);
     M.nikauFronds = cards.geometry();
+  }
+
+  // date palm (Phoenix dactylifera), the oases' own: a straight thick trunk (no lean to speak of), its crown of stiff
+  // fronds held up and out, arching only at their ends, and clusters of orange dates hanging under them (the same
+  // aNut marks as the coconuts: each palm bears its own few clusters, or none). Trunk 456 triangles, fronds 108
+  seed(33);
+  {
+    const h = 5.8;
+    const clusters = [0.5, 2.1, 3.7, 5.2].map((a, k) => {
+      const c = V(Math.cos(a) * 0.32, h - 0.55 - (k % 2) * 0.12, Math.sin(a) * 0.32);
+      return withNut(new THREE.SphereGeometry(0.17, 6, 4).scale(1, 1.9, 1).translate(c.x, c.y, c.z), c, k + 2);
+    });
+    const tone = (g, rgb, shade = null) => {
+      const p = g.attributes.position, c = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i++) { const k = shade ? shade[0] + (shade[1] - shade[0]) * Math.min(1, p.getY(i) / (h * 0.6)) : 1; c[i * 3] = rgb[0] * k; c[i * 3 + 1] = rgb[1] * k; c[i * 3 + 2] = rgb[2] * k; }
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g;
+    };
+    const stem = withNut(trunk(h, 0.32, 0.27, { bend: 0.01, flare: 1.3, hs: 10, uvU: 1.4, roots: 8, gnarl: 0.05, wander: 0.01 }));
+    M.dateTrunk = paintedBark([tone(stem, [1, 0.96, 0.9], [0.62, 1.05]), ...clusters.map((g) => tone(g, [2.1, 1.15, 0.32]))]);
+    const cards = new Cards();
+    dateFronds(cards, h);
+    M.dateFronds = cards.geometry();
   }
 
   // cabbage tree, tī kōuka (Cordyline australis): a short corky trunk that has forked after flowering into a few stout

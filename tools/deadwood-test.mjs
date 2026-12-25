@@ -31,7 +31,7 @@ ok('under snow in winter (no green moss in the snow), in the jungle too', src('c
 {
   const red = (g) => { const c = g.attributes.color; let n = 0; for (let i = 0; i < c.count; i++) if (c.getX(i) > 0.6 && c.getY(i) < 0.3) n++; return n / c.count; };
   ok(`mushroom clumps: ceps (${tris(M.mushrooms)} triangles) and fly agarics, red-capped (${(red(M.agarics) * 100).toFixed(0)}% red)`, tris(M.mushrooms) < 500 && red(M.agarics) > 0.15 && red(M.mushrooms) < 0.02);
-  ok('on the woods\' floor (no shadows, asleep in winter)', src('vegetation.js').includes("r < 0.548 ? 'mushrooms'") && src('vegetation.js').includes("r < 0.447 ? 'agarics'") && src('vegetation.js').includes("'mushrooms', 'agarics', 'lilies']);") && src('chunks.js').includes("'palm', 'nikau', 'cabbage', 'mushrooms', 'agarics', 'lilies']);"));
+  ok('on the woods\' floor (no shadows, asleep in winter)', src('vegetation.js').includes("r < 0.548 ? 'mushrooms'") && src('vegetation.js').includes("r < 0.447 ? 'agarics'") && src('vegetation.js').includes("'mushrooms', 'agarics', 'lilies']);") && src('chunks.js').includes("'palm', 'nikau', 'cabbage', 'datepalm', 'mushrooms', 'agarics', 'lilies']);"));
 }
 {
   const g = M.lilies, c = g.attributes.color, P = g.attributes.position; let green = 0, white = 0, y1 = 0;

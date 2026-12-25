@@ -4,9 +4,9 @@ import * as THREE from 'three';
 
 /** trees of one kind still differ in height: a per-tree vertical stretch */
 // (the palms more than the rest: a coconut palm may be a short stout one or a tall slender one, half as tall again)
-const STRETCH = { palm: [0.74, 0.74], nikau: [0.86, 0.5], cabbage: [0.82, 0.42] }; // [least, span]
+const STRETCH = { palm: [0.74, 0.74], nikau: [0.86, 0.5], cabbage: [0.82, 0.42], datepalm: [0.8, 0.5] }; // [least, span]
 export const treeStretch = (rr, t) => { const u = (rr * 7.31) % 1, s = STRETCH[t]; return s ? s[0] + s[1] * u : 0.84 + 0.34 * u; };
-export const CHOPPABLE = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'nikau', 'cabbage', 'birch', 'willow']);
+export const CHOPPABLE = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'nikau', 'cabbage', 'datepalm', 'birch', 'willow']);
 export const RESPAWN_MS = 45000;
 const GROW_MS = 2500;
 

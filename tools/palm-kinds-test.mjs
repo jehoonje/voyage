@@ -17,7 +17,7 @@ const fn = (text, name, ...args) => { const i = text.indexOf(`export function ${
 // shapes and their cost
 const M = buildModels(), tri = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
 const OLD = { trunk: 504, leaves: 108 }; // (the coconut palm before: three nuts, 9 fronds)
-for (const [k, trunk, leaves] of [['coconut palm', 'palmTrunk', 'palmFronds'], ['nikau', 'nikauTrunk', 'nikauFronds'], ['cabbage tree', 'cabbageTrunk', 'cabbageTufts']]) {
+for (const [k, trunk, leaves] of [['coconut palm', 'palmTrunk', 'palmFronds'], ['nikau', 'nikauTrunk', 'nikauFronds'], ['cabbage tree', 'cabbageTrunk', 'cabbageTufts'], ['date palm', 'dateTrunk', 'dateFronds']]) {
   ok(tri(M[trunk]) <= OLD.trunk && tri(M[leaves]) <= OLD.leaves, `${k}: no more triangles than the coconut palm had  trunk ${tri(M[trunk])} (≤${OLD.trunk}) · leaves ${tri(M[leaves])} (≤${OLD.leaves})`);
 }
 const nutIds = new Set(); { const a = M.palmTrunk.attributes.aNut; for (let i = 0; i < a.count; i++) if (a.getW(i) > 1.5) nutIds.add(a.getW(i)); }
@@ -26,6 +26,9 @@ ok(nutIds.size === 6, `the coconut palm's six coconuts each told apart  ${[...nu
 { const box = new THREE.Box3().setFromBufferAttribute(M.nikauFronds.attributes.position), cbox = new THREE.Box3().setFromBufferAttribute(M.palmFronds.attributes.position);
   const rise = (b, top) => b.max.y - top; // how far the fronds reach above where they spring from
   ok(rise(box, 6.6) > 1.2 && rise(cbox, 5.4) < 1.0, `the nikau holds its fronds up like a feather duster, the coconut palm's arch over  nikau +${rise(box, 6.6).toFixed(2)} m · coconut +${rise(cbox, 5.4).toFixed(2)} m`); }
+{ const ids = new Set(), a = M.dateTrunk.attributes.aNut; for (let i = 0; i < a.count; i++) if (a.getW(i) > 1.5) ids.add(a.getW(i));
+  const fb = new THREE.Box3().setFromBufferAttribute(M.dateFronds.attributes.position), tb = new THREE.Box3().setFromBufferAttribute(M.dateTrunk.attributes.position);
+  ok(ids.size === 4 && fb.max.y - 5.8 > 0.4 && tb.max.x - tb.min.x > 0.6, `the date palm: a thick trunk, stiff fronds held up (+${(fb.max.y - 5.8).toFixed(2)} m), four date clusters each its own (${[...ids].join(',')})`); }
 { const b = new THREE.Box3().setFromBufferAttribute(M.cabbageTrunk.attributes.position); ok(b.max.x - b.min.x > 1.6 && b.max.z - b.min.z > 1.6, `the cabbage tree forks into a spread of branches  ${(b.max.x - b.min.x).toFixed(1)} × ${(b.max.z - b.min.z).toFixed(1)} m`); }
 { const lite = liteTrunk(M.palmTrunk); ok(lite !== M.palmTrunk && lite.attributes.aNut && tri(lite) < tri(M.palmTrunk), `the far, lighter coconut palm keeps its coconuts told apart  ${tri(lite)} triangles`); }
 
@@ -40,7 +43,7 @@ const tot = n.palm + n.nikau + n.cabbage, pc = (k) => n[k] / tot * 100;
 ok(pc('palm') > 40 && pc('palm') < 60 && pc('nikau') > 20 && pc('nikau') < 38 && pc('cabbage') > 12 && pc('cabbage') < 30, `coconut palms on about half the shores, nikau and cabbage trees on the rest  ${pc('palm').toFixed(0)}% · ${pc('nikau').toFixed(0)}% · ${pc('cabbage').toFixed(0)}%`);
 ok(same / pairs > 0.85, `a grove of one kind runs on along the shore (next chunk the same kind)  ${(same / pairs * 100).toFixed(0)}%`);
 ok(chunks.includes("const shoreKind = palmKind((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK);") && chunks.includes("if (t === 'palm' && b === 'beach') t = shoreKind;"), 'a chunk grows one kind of beach palm (one pair of meshes, as before: no more draws)');
-ok(/s\.oasis > 0\.12 && b === 'desert' \? \(r < 0\.26 \* s\.oasis \? 'palm'/.test(chunks), 'the oases keep their date palms');
+ok(/s\.oasis > 0\.12 && b === 'desert' \? \(r < 0\.26 \* s\.oasis \? 'datepalm'/.test(chunks), 'the oases grow date palms of their own');
 
 // each palm its own
 const palmLean = fn(chunks, 'palmLean');
@@ -49,7 +52,7 @@ let mx = 0, sum = 0, toward = 0, N = 2000;
 for (let q = 0; q < N; q++) { const [l, d] = palmLean('palm', (q + 0.5) / N, 10, 0, slope); mx = Math.max(mx, l); sum += l; if (Math.cos(d) > 0.4) toward++; }
 ok(mx > 0.22 && mx < 0.28 && sum / N > 0.07, `coconut palms lean, some barely, some by up to ~15°  mean ${(sum / N * 57.3).toFixed(1)}° · most ${(mx * 57.3).toFixed(1)}°`);
 ok(toward / N > 0.8, `and lean over toward the sea, give or take  ${(toward / N * 100).toFixed(0)}%`);
-{ let m2 = 0; for (let q = 0; q < N; q++) m2 = Math.max(m2, palmLean('nikau', (q + 0.5) / N, 0, 0, slope)[0]); ok(m2 < 0.05, `the nikau stand nearly straight  ≤${(m2 * 57.3).toFixed(1)}°`); }
+for (const t of ['nikau', 'datepalm']) { let m2 = 0; for (let q = 0; q < N; q++) m2 = Math.max(m2, palmLean(t, (q + 0.5) / N, 0, 0, slope)[0]); ok(m2 < 0.05, `the ${t === 'nikau' ? 'nikau' : 'date palms'} stand nearly straight  ≤${(m2 * 57.3).toFixed(1)}°`); }
 { const S = forestry.match(/const STRETCH = ({[^}]*})/)[1]; const ST = new Function(`return ${S}`)(); ok(ST.palm[1] >= 0.6 && ST.palm[0] + ST.palm[1] > 1.4, `coconut palms short and stout to tall and slender  ${ST.palm[0]}–${(ST.palm[0] + ST.palm[1]).toFixed(2)} of the model's height`); }
 ok(veg.includes("float shown = floor(palmHash(ip, 3.) * 7.), size = mix(.7, 1.4, palmHash(ip, 7.));"), 'each palm its own number of coconuts (none to six) and their size');
 ok(veg.includes('spread = mix(.86, 1.16, palmHash(ip, 11.)), droop = mix(-.35, 1., palmHash(ip, 13.))'), 'each coconut palm spreads and droops its fronds its own way');
@@ -60,7 +63,7 @@ ok(/if \(tint === 'palm'\)/.test(chunks) && /nikau: \[\[G\.nikauTrunk, M\.palmBa
 ok(/nikau: 0\.22, cabbage: 0\.3/.test(chunks) && /nikau: \[\[3, 0\.3\], \[6\.9, 1\.9\]\]/.test(chunks), 'a trunk to bump into and a top for the hook, for each kind');
 ok(chunks.includes("tree.lx = tl * Math.cos(tree.leanDir); tree.lz = tl * Math.sin(tree.leanDir);") && chunks.includes('key: t.key, lx: t.lx, lz: t.lz })') && grapple.includes('x: t.x + (t.lx || 0) * up'), 'the hook bites a leaning palm where its trunk is at that height');
 ok(forestry.includes("treeTurn(qYaw, t.rr, t.lean || 0, t.leanDir || 0)") && chunks.includes('Math.tan(tree.lean = leans[q * 2])'), 'a felled palm falls (and grows back) from its own lean');
-ok(/CHOPPABLE = new Set\(\[[^\]]*'nikau', 'cabbage'/.test(forestry), 'the new kinds can be felled like the coconut palm');
+ok(/CHOPPABLE = new Set\(\[[^\]]*'nikau', 'cabbage', 'datepalm'/.test(forestry), 'the new kinds can be felled like the coconut palm');
 // the lean direction (forestry treeTurn): the top tips toward the heading
 { const turn = new Function('THREE', `const UP = new THREE.Vector3(0,1,0), qLean = new THREE.Quaternion(), leanAxis = new THREE.Vector3(); ${forestry.slice(forestry.indexOf('export function treeTurn'), forestry.indexOf('\n}\n', forestry.indexOf('export function treeTurn')) + 2).replace('export function treeTurn', 'return function treeTurn')}`)(THREE);
   const q = turn(new THREE.Quaternion(), 0.3, 0.2, 1.0), top = new THREE.Vector3(0, 1, 0).applyQuaternion(q);

@@ -27,7 +27,7 @@ const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)
 // phones stream a smaller ring of chunks (dense foliage is expensive)
 // what grows in winter in place of each summer thing (chunks below)
 const WINTER_KIND = { pine: 'snowpine', broad: 'snowpine', birch: 'snowpine', willow: 'snowpine', jungle: 'snowpine', rock: 'snowrock', log: 'snowlog', stump: 'snowstump' }; // (deadwood under snow, not green with moss)
-const WINTER_SLEEP = new Set(['bush', 'fern', 'bigleaf', 'palm', 'nikau', 'cabbage', 'mushrooms', 'agarics', 'lilies']);
+const WINTER_SLEEP = new Set(['bush', 'fern', 'bigleaf', 'palm', 'nikau', 'cabbage', 'datepalm', 'mushrooms', 'agarics', 'lilies']);
 const SEG = 32, RADIUS = CHUNK_RADIUS, R1 = CHUNK_RADIUS + 1, STEP = CHUNK / SEG, VEG_GRID = 4;
 /** the tall wood throws shadows only from chunks this close to yours (in chunks, rows and columns); the sun's
  *  shadow box (sky.js, 40-55 m) barely reaches further, so only its outer strip loses them */
@@ -107,11 +107,11 @@ function lilyHere(x, z, h, wi, wj) {
   return true;
 }
 export const cactusSize = (rr) => (0.38 + 1.5 * rr ** 1.6) * CACTUS_UP;
-const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, nikau: 0.22, cabbage: 0.3, cactus: 0.42, birch: 0.18, willow: 0.58 };
+const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, nikau: 0.22, cabbage: 0.3, datepalm: 0.36, cactus: 0.42, birch: 0.18, willow: 0.58 };
 /* The beaches' palms (jehoon, Dec 25: "뉴질랜드처럼 야자나무 다양하면"): a stretch of coast grows one kind — coconut palms,
    nikau or cabbage trees — so a chunk still draws its palms in one pair of meshes (no more draws); the kind from a slow
    field at the chunk's middle, so a grove of one kind runs on along the shore for some hundreds of metres. The oases
-   keep their date palms (the coconut palm's shape). */
+   grow date palms of their own (treeModels.js). */
 export function palmKind(x, z) {
   const k = vnoise(x * 0.0012 + 300, z * 0.0012 - 70);
   return k < 0.02 ? 'palm' : k < 0.3 ? 'nikau' : 'cabbage';
@@ -120,7 +120,7 @@ export function palmKind(x, z) {
  *  some barely, some by up to 15°; the nikau stand nearly straight, the cabbage trees a little askew */
 export function palmLean(t, rr, x, z, ground) {
   const u = (rr * 5.13) % 1, w = (rr * 3.71) % 1;
-  const lean = t === 'palm' ? (u < 0.35 ? u * 0.1 : 0.035 + (u - 0.35) * 0.34) : t === 'nikau' ? u * 0.04 : u * 0.09;
+  const lean = t === 'palm' ? (u < 0.35 ? u * 0.1 : 0.035 + (u - 0.35) * 0.34) : t === 'nikau' || t === 'datepalm' ? u * 0.04 : u * 0.09;
   let dir = w * 6.283;
   if (t === 'palm') {
     const gx = ground(x + 1.5, z) - ground(x - 1.5, z), gz = ground(x, z + 1.5) - ground(x, z - 1.5);
@@ -128,7 +128,7 @@ export function palmLean(t, rr, x, z, ground) {
   }
   return [lean, dir];
 }
-const LEANS = new Set(['palm', 'nikau', 'cabbage']);
+const LEANS = new Set(['palm', 'nikau', 'cabbage', 'datepalm']);
 /** solid props: [collider radius, scale range [min, span]] before instance scale */
 const PROPS = { crag: [2.0, 0.8, 0.6], snag: [0.3, 0.8, 0.5], stonehead: [2.4, 0.95, 0.25], redrock: [0, 0.6, 1.6], snowrock: [0, 0.6, 1.6], rock: [0, 0.6, 1.6] };
 /** [centre height, radius] spheres approximating each tree type, before instance scale */
@@ -140,6 +140,7 @@ const OCCLUDERS = {
   palm: [[2.5, 0.4], [5.3, 2.4]],
   nikau: [[3, 0.3], [6.9, 1.9]],
   cabbage: [[1.4, 0.35], [4.0, 1.8]],
+  datepalm: [[2.6, 0.45], [6.3, 2.4]],
   birch: [[1.6, 0.3], [4.9, 1.6]],
   willow: [[1.3, 0.6], [3.6, 2.7]],
 };
@@ -308,7 +309,7 @@ export class ChunkManager {
         let t = b === 'desert' && hash2(wi * 13 + 5, wj * 29 + 1) < 0.00005 && s.h < 30 ? 'stonehead'
           : b === 'desert' && hash2(wi * 17 + 3, wj * 19 - 7) < 0.00003 && !s.oasis ? 'giantbones' // the bones of something enormous, half buried in the sand
           : b === 'sea' ? (shoreRockHere(x, z, s.h, wi, wj) ? 'rock' : lilyHere(x, z, s.h, wi, wj) ? 'lilies' : null) // boulders in the shallows of rocky shores (no sea stacks: jehoon, Dec 24, "기둥은 지우자")
-          : s.oasis > 0.12 && b === 'desert' ? (r < 0.26 * s.oasis ? 'palm' : r < 0.26 * s.oasis + 0.1 ? 'bush' : s.oasis < 0.7 && r > 0.66 ? 'redrock' : null) // an oasis's bank: date palms round the water, some scrub, red stones along its rim (oasis.js)
+          : s.oasis > 0.12 && b === 'desert' ? (r < 0.26 * s.oasis ? 'datepalm' : r < 0.26 * s.oasis + 0.1 ? 'bush' : s.oasis < 0.7 && r > 0.66 ? 'redrock' : null) // an oasis's bank: date palms round the water, some scrub, red stones along its rim (oasis.js)
           : b === 'desert' ? pickDesert(r, cactusGrove(x, z), rockyPatch(x, z), vnoise(x * 0.0035 + 61, z * 0.0035 - 14), s.dune || 0) // saguaros in groves, scrub only by the rocks, the great dunes bare (desertFields.js)
           : pickVegetation(b, r, s.h, vnoise(x * 0.0035 + 61, z * 0.0035 - 14), b === 'mountain' && s.h > 48 ? weights(s)[0] : 0); // stand: which kind of wood grows here; dry: a desert's high ground
         if (!t) continue;
