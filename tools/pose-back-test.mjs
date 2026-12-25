@@ -18,7 +18,7 @@ let failed = 0;
 const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`); };
 const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 
-const EXTRA = ['hipYaw', 'sway', 'shiftX', 'chestRoll', 'headX', 'headY', 'toeL', 'toeR', 'armLY', 'armRY', 'legLZ', 'legRZ'];
+const EXTRA = ['hipYaw', 'sway', 'shiftX', 'chestRoll', 'headX', 'headY', 'toeL', 'toeR', 'armLY', 'armRY', 'legLZ', 'legRZ', 'legLY', 'legRY'];
 const src = read('src/character/character.js').match(/const KEYS = \[\.\.\.POSE_KEYS, ([^\]]*)\]/)[1].replace(/'/g, '').split(', ');
 ok('every joint a pose can turn is tried here', src.join() === EXTRA.join(), src.filter((k) => !EXTRA.includes(k)).join(' '));
 const all = Object.fromEntries([...POSE_KEYS, ...EXTRA].map((k, i) => [k, i % 2 ? 0.6 : -0.6]));

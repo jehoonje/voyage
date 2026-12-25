@@ -138,6 +138,7 @@ import { createCoffee } from './coffee.js';
 import { createHomes, groundCheck, tiersOf, costText, tierCost, PLOT_R, FREE_BUILD } from './homes.js';
 import { KINDS } from './houseKinds.js';
 import { kindShape, encodeLayout, extrasOf, firstRoom } from './cabin.js';
+import { BAG_PARTS } from './seats.js';
 import { createDecorUI, cleanSets } from './decorUI.js';
 import { createIglooGame } from './igloo.js';
 import { createTrade, createPlayerCard } from './trade.js';
@@ -375,6 +376,7 @@ const net = createNet({
   onDeck: (id, q, v, dt) => { if (!side.on) bridges.peer(id, q, v, dt); }, // someone on a rope bridge: on its planks as they hang here
   // a house's room is one place: whoever is in it with you is in there with you (cabin.js)
   roomPos: (x, z, lx, lz) => homes.cabin.roomPos(x, z, lx, lz),
+  seatedPose: (n, fit, t) => homes.cabin.seatedPose(n, fit, t), // …sitting or lying on what they sit or lie on
   // a player's body has its shaders built before it is shown, so someone walking up doesn't stall the frame
   warm: (root) => compileFor(renderer, root, camera, side.on ? side.world.scene : scene, post.target),
   // what another player rides or flies, drawn under them
@@ -711,6 +713,7 @@ const homes = createHomes({
   night: () => env.light.night, tentAt: () => camp.tent, me: myName,
   moveTo: (x, z, face) => placeAt(x, z, face), // out of a house whose walls went up round you
   worldTime, // (the wall clock in the house's room)
+  fit: () => hero.fit, // (your own body, for the seats in it)
 });
 homes.onRested = (r) => { hunting.heal(r.hp); saveAll(); };
 homes.onWarm = (hp) => hunting.heal(hp); // hands to the stove in the house's room
@@ -2865,7 +2868,7 @@ function stepInner(now) {
   if (homes.holding && !homes.busy && inp.mag > 0.35) { homes.cabin.standUp(); refreshContext(); } // (off the chair, the bed, away from the stove)
   decorTick(dt);
   { // sat down or lying down at home, or on a plaza's bench, the bag comes off (it would stand through a chair's or the bench's back, or the bed), and on again after
-    const off = /^(sit|lie)$/.test(homes.cabin.acting) || !!benchPose;
+    const off = /^(sit|floorSit|lie)$/.test(homes.cabin.acting) || !!benchPose;
     if (off !== bagOff) { bagOff = off; hero.hideParts(BAG_PARTS, off); }
   }
   work.update(dt, P); // the build gauge: fills, and throws the work down if the walker wanders off
@@ -3220,7 +3223,7 @@ function stepInner(now) {
   const seen = homes.cabin.netPos(); // (in the house's room: the others see you in the cabin itself)
   placeMyEmoji(dt);
   net.update(dt, netState = {
-    x: seen ? seen.x : P.x, ...diveY(seen ? seen.y : P.y), z: seen ? seen.z : P.z, rm: seen ? seen.rm : null, face: P.face, speed: hs, swim: P.swim || dolphins.riding, grounded: P.grounded, sitting: actions.sitting, fishing: fishing.active && fishing.state !== 'trophy',
+    x: seen ? seen.x : P.x, ...diveY(seen ? seen.y : P.y), z: seen ? seen.z : P.z, rm: seen ? seen.rm : null, seat: seen ? homes.cabin.seatOn : 0, face: P.face, speed: hs, swim: P.swim || dolphins.riding, grounded: P.grounded, sitting: actions.sitting, fishing: fishing.active && fishing.state !== 'trophy',
     md: dolphins.riding ? 'd' : vehicles.rideKind ? 'r:' + vehicles.rideKind : raft.aboard && raft.raft ? `b:${raft.raft.kind}:${raft.seat}${raft.raft.remote ? ':p:' + raft.raft.remote.id : ''}` : glider.active ? (glider.suit ? 'w' : 'g') : grapple.md || (P.swim && suited() ? 's' : ''), // (on the grapple: the throw, the hang and the line, drawn for the others too)
   });
   automaton.update(dt);
@@ -3239,7 +3242,7 @@ function diveY(y) {
   const s = sample(P.x, P.z), old = s.h + (s.deepen || 0) + 0.3;
   return y < old ? { y: old, dy: y } : { y };
 }
-const BAG_PARTS = ['pack', 'straps', 'vest', 'sling', 'slingStrap']; let bagOff = false;
+let bagOff = false;
 let wingK = 0, wingRush = 0; // (how far the camera is with the wingsuit: 0 … 1, and with its speed)
 let dolphinCell = ''; const DOLPHIN_XP = 0.375;
 let socialT = 0, hudT = 0, radarT = 0, placeView = 0, iglooView = 0, iglooWant = false, iglooFade = -1, iglooSnap = false, roomWide = false;
@@ -3367,6 +3370,9 @@ function begin(cont) {
   else if (pos && progress.state.other && !DEBUG.has('at')) side.resume(progress.state.other);
 }
 
+// (the log house's own room starts empty: here it is shown with one of each chair in it, to sit on, and a bed to lie on)
+const CHAIRS = [['woodSofa', 0, -2.75, 0], ['sofa', 2.15, -2.7, 0], ['armchair', 3.75, -2.65, 0], ['bench', -1.95, -2.8, 0], ['chair', -2.4, -1.2, Math.PI / 2], ['chair2', -2.4, -0.1, Math.PI / 2], ['stool', -2.4, 0.9, Math.PI / 2],
+  ['rockingChair', 4.7, -1.2, -Math.PI / 2], ['ottoman', 4.8, 0, -Math.PI / 2], ['crate', 4.9, 1.2, -Math.PI / 2], ['pillows', 1.25, -0.9, 0], ['bed', 3.4, 2.7, Math.PI]].map(([key, x, z, r]) => ({ key, x, z, r }));
 /** a look at the kinds of house without building one: ?house=hanok|stilt|adobe|log (&tier=1..3, &stage=0..5) stands one in
  *  front of ?at, on the nearest ground it can stand on, seen by you alone (nothing is saved or sent) */
 function previewHouses(list, tier, stage) {
@@ -3380,7 +3386,7 @@ function previewHouses(list, tier, stage) {
       if (groundCheck('house', x, z, style, face).ok) at = { a, d, x, z, face };
     }
     if (!at) continue;
-    homes.showOther({ kind: 'house', x: at.x, z: at.z, face: at.face, tier, stage, shape: encodeLayout(firstRoom(style), extrasOf(kindShape(style))), name: tt('Preview'), owner: 'preview:' + style }, true);
+    homes.showOther({ kind: 'house', x: at.x, z: at.z, face: at.face, tier, stage, shape: encodeLayout(style === 'log' ? CHAIRS : firstRoom(style), extrasOf(kindShape(style))), name: tt('Preview'), owner: 'preview:' + style }, true);
     if (!first) first = at;
   }
   if (!first) return;

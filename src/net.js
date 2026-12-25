@@ -20,6 +20,7 @@ import { supabase } from './supabase.js';
 import { createCharacter, sanitize } from './character/character.js';
 import { DEFAULT_SPEC } from './character/parts.js';
 import { EMOTES, trophyPose, FIRE_SIT } from './emotes.js';
+import { BAG_PARTS } from './seats.js';
 import { SPECIES } from './fishing.js';
 import { createEmojiPops, isEmoji } from './emoji.js';
 import { t as tt } from './i18n.js';
@@ -192,7 +193,7 @@ function localPresence() {
  */
 /* roomPos(x, z, lx, lz) → { x, z, up } | null: someone in a house's room (rl, rz: where in it) is shown there with you
  * when you are in the same room; anyone else sees them in the cabin itself (x, y, z as sent) */
-export function createNet({ scene: homeScene, camera, local = false, onEvent, ghost = null, share = null, hidePeer = null, warm = null, roomPos = null, onDeck = null }) {
+export function createNet({ scene: homeScene, camera, local = false, onEvent, ghost = null, share = null, hidePeer = null, warm = null, roomPos = null, seatedPose = null, onDeck = null }) {
   const transport = local ? localTransport() : supabaseTransport();
   const presence = local ? localPresence() : supabasePresence();
   // who is online anywhere, by their presence key (this tab's own entry is left out)
@@ -329,7 +330,7 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
       // (a diver below the old sea floor sends its true depth as dy: the 1.1.1 apps and before keep to y)
       const s = { at, x: num(m.x) - OX, y: Number.isFinite(m.dy) && Math.abs(m.dy) < 2000 ? m.dy : num(m.y, 2000), z: num(m.z), f: num(m.f, 10), v: Math.min(40, Math.abs(num(m.v))), sw: !!m.sw, si: !!m.si, fi: !!m.fi, g: m.g !== false, md };
       // in a house's room: where in it (its own frame, metres)
-      if (Array.isArray(m.rm) && m.rm.length === 2 && m.rm.every((v) => Number.isFinite(v) && Math.abs(v) < 20)) { s.rl = m.rm[0]; s.rz = m.rm[1]; }
+      if (Array.isArray(m.rm) && m.rm.length === 2 && m.rm.every((v) => Number.isFinite(v) && Math.abs(v) < 20)) { s.rl = m.rm[0]; s.rz = m.rm[1]; if (Number.isInteger(m.st) && m.st > 0 && m.st < 200) s.seat = m.st; } // (st: the kind of piece they sit on there)
       // a jump across the map (travel): start again from there, rather than sliding all the way
       const last = p.buf[p.buf.length - 1];
       if (last && (s.x - last.x) ** 2 + (s.z - last.z) ** 2 > 25 * 25) p.buf.length = 0;
@@ -495,10 +496,10 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
       }
       updateCells(s.x + OX, s.z);
       // send my state: often while it changes, now and then while still
-      const sig = `${s.x.toFixed(1)},${s.y.toFixed(1)},${s.dy === undefined ? '' : s.dy.toFixed(1)},${s.z.toFixed(1)},${s.face.toFixed(2)},${s.swim},${s.sitting},${s.fishing},${s.md || ''},${s.rm ? s.rm.join(',') : ''}`;
+      const sig = `${s.x.toFixed(1)},${s.y.toFixed(1)},${s.dy === undefined ? '' : s.dy.toFixed(1)},${s.z.toFixed(1)},${s.face.toFixed(2)},${s.swim},${s.sitting},${s.fishing},${s.md || ''},${s.rm ? s.rm.join(',') + ',' + (s.seat || 0) : ''}`;
       if ((sig !== lastSig && wall >= sendAt) || wall >= sendAt + SEND_IDLE) {
         lastSig = sig; sendAt = wall + SEND_MOVING;
-        send({ t: 'st', ts: Math.round(performance.now()), x: +(s.x + OX).toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), f: +s.face.toFixed(3), v: +s.speed.toFixed(2), sw: s.swim, si: s.sitting, fi: s.fishing, g: s.grounded, md: s.md === 'w' ? 'g' : s.md || '', ...(s.md === 'w' ? { ws: 1 } : {}), ...(s.rm ? { rm: s.rm } : {}), ...(s.dy !== undefined ? { dy: +s.dy.toFixed(2) } : {}) });
+        send({ t: 'st', ts: Math.round(performance.now()), x: +(s.x + OX).toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), f: +s.face.toFixed(3), v: +s.speed.toFixed(2), sw: s.swim, si: s.sitting, fi: s.fishing, g: s.grounded, md: s.md === 'w' ? 'g' : s.md || '', ...(s.md === 'w' ? { ws: 1 } : {}), ...(s.rm ? { rm: s.rm, ...(s.seat ? { st: s.seat } : {}) } : {}), ...(s.dy !== undefined ? { dy: +s.dy.toFixed(2) } : {}) });
       }
       if (wall >= helloAt) { helloAt = wall + HELLO_EVERY; hello(); }
       // tell the whole world where I am standing (only when it changes, and now and then anyway)
@@ -566,9 +567,9 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
         if (!vis) { p.label.hidden = true; pops.place(p.id, dt); continue; }
         const want = Math.min(DELAY_MAX, Math.max(DELAY_MIN, Math.min(0.25, p.gap || 0.2) + (p.late || 0) + 0.03));
         p.delay = p.delay === undefined ? want : p.delay + (want - p.delay) * Math.min(1, dt * 1.5); // (eased: no lurch)
-        let q = sampleAt(p, now - p.delay);
+        let q = sampleAt(p, now - p.delay), seat = 0;
         // in the room you are in too: with you in there, not in the cabin's little outside
-        if (roomPos && q.rl !== undefined) { const w = roomPos(q.x, q.z, q.rl, q.rz); if (w) q = { ...q, x: w.x, y: q.y + w.up, z: w.z }; }
+        if (roomPos && q.rl !== undefined) { const w = roomPos(q.x, q.z, q.rl, q.rz); if (w) { q = { ...q, x: w.x, y: q.y + w.up, z: w.z }; seat = q.seat || 0; } }
         Object.assign(p.P, { x: q.x, y: q.y, z: q.z, face: q.f, swim: q.sw, grounded: q.g }); p.v = q.v || 0;
         if (onDeck && q.g && !q.sw && !q.md && q.rl === undefined) onDeck(p.id, p.P, p.v, dt); // (on a rope bridge: on its planks as they hang here, bridges.js)
         // what they ride or fly: a stand-in under them, and the body posed on it
@@ -585,10 +586,17 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
         else if (p.trophy > 0) { p.trophy += dt; pose = trophyPose(p.trophy); if (p.trophy > 2.8) p.trophy = 0; }
         else if (p.emote && q.v < 0.3) { p.emoteT += dt; const e = EMOTES[p.emote]; pose = e.pose(p.emoteT); if (e.dur && p.emoteT > e.dur) p.emote = null; }
         else if (q.si) pose = FIRE_SIT;
+        else if (seat && seatedPose) { // on a chair or a bed in the room you are both in (over 100: getting up from it)
+          const up = seat > 100, n = seat % 100; if (p.seatN !== n) { p.seatT = p.seatN === undefined || up ? 99 : 0; p.seatN = n; }
+          p.seatT = Math.max(0, p.seatT + (up ? -1.25 : 1) * dt); pose = seatedPose(seat, p.char.fit, p.seatT);
+          if (pose && pose.tilt !== undefined) { p.seatT = pose.at; p.P.tiltX = pose.tilt; p.P.tiltPivot = pose.tilt ? pose.pivot : 0; p.laid = true; }
+        }
+        if (!seat || p.ghost) { p.seatN = 0; if (p.laid) { p.laid = false; if (!p.ghost) p.P.tiltX = p.P.tiltPivot = 0; } }
         if (q.v >= 0.3) p.emote = null;
         if (q.fi !== p.fishing) { p.fishing = q.fi; p.clip = null; p.char.play(q.fi ? 'fishIdle' : null, { loop: true }); }
         if (p.clip && !q.si) { p.clip = null; p.char.play(null); } // stood up: the stick goes away
         if (p.char.suit) p.char.suit(p.md === 's');
+        if (!!seat !== !!p.bagOff) { p.bagOff = !!seat; p.char.hideParts(BAG_PARTS, p.bagOff); } // (the bag off, as one's own is)
         p.char.animate(dt, p.P, q.v, pose);
         if (p.ghost && p.ghost.after) p.ghost.after(); // (drawn from the body as it is posed: a grapple's line from the fists)
         // name tag (and what they just caught) above the head

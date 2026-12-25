@@ -844,7 +844,7 @@ export function createCharacter(scene, { cull = false } = {}) {
   }
 
   // extra channels only locomotion drives (action poses leave them at 0)
-  const KEYS = [...POSE_KEYS, 'hipYaw', 'sway', 'shiftX', 'chestRoll', 'headX', 'headY', 'toeL', 'toeR', 'armLY', 'armRY', 'legLZ', 'legRZ']; // (legLZ, legRZ: the thighs apart, astride something)
+  const KEYS = [...POSE_KEYS, 'hipYaw', 'sway', 'shiftX', 'chestRoll', 'headX', 'headY', 'toeL', 'toeR', 'armLY', 'armRY', 'legLZ', 'legRZ', 'legLY', 'legRY']; // (legLZ, legRZ: the thighs apart, astride something; legLY, legRY: turned about their own length, legs crossed)
   const cur = Object.fromEntries(KEYS.map((k) => [k, 0]));
   const tg = { ...cur };
   let phase = 0, breathT = 0, blinkT = 2, moveW = 0, runW = 0, airT = 0;
@@ -875,6 +875,8 @@ export function createCharacter(scene, { cull = false } = {}) {
      *  a seat at a real height (a plaza bench) is reached with drop = (seat + 0.06 − hipHeight) / poseUnit */
     get hipHeight() { return rest[0].y * SCALE; },
     get poseUnit() { return dropK * SCALE; },
+    /** what a seat needs to know of this body (seats.js) */
+    get fit() { return { hip: rest[0].y * SCALE, unit: dropK * SCALE, skirt: !!spec && BOTTOMS[spec.bottom].g.type === 'skirt' }; },
     /** true while hauling out of the water (input should wait) */
     get edging() { return edgeT >= 0; },
     /** play the grab-the-bank clip; drop = how far below the new ground the body started (world m) */
@@ -1060,7 +1062,7 @@ export function createCharacter(scene, { cull = false } = {}) {
       J.spine.rotation.set(cur.lean, cur.twist - cur.hipYaw * 1.8, cur.chestRoll - cur.sway * 1.2);
       // head stays level and looks ahead whatever the body does
       J.head.rotation.set(-cur.lean * 0.6 + cur.headX, cur.hipYaw * 0.8 - cur.twist * 0.6 + cur.headY, -(cur.chestRoll - cur.sway * 0.2) * 0.8);
-      J.thighL.rotation.set(cur.legL, 0, cur.legLZ - cur.sway); J.thighR.rotation.set(cur.legR, 0, cur.legRZ - cur.sway);
+      J.thighL.rotation.set(cur.legL, cur.legLY, cur.legLZ - cur.sway); J.thighR.rotation.set(cur.legR, cur.legRY, cur.legRZ - cur.sway);
       J.shinL.rotation.x = cur.kneeL; J.shinR.rotation.x = cur.kneeR;
       J.footL.rotation.x = -(cur.legL + cur.kneeL) * 0.85 + cur.toeL; J.footR.rotation.x = -(cur.legR + cur.kneeR) * 0.85 + cur.toeR;
       J.upperArmL.rotation.set(cur.armLX, cur.armLY, cur.armLZ); J.upperArmR.rotation.set(cur.armRX, cur.armRY, cur.armRZ);

@@ -82,6 +82,7 @@
     "test:pits": "node tools/pits-test.mjs",
     "test:homes": "node tools/homes-test.mjs && node tools/house-kinds-test.mjs && node tools/homes-db-test.mjs && node tools/cabin-test.mjs",
     "ios": "vite build && npx cap sync ios",
+    "test:sit": "node tools/sit-test.mjs",
     "test:cabinroom": "node tools/cabin-room-test.mjs",
     "test:cabindecor": "node tools/cabin-decor-test.mjs",
     "test:interior": "node tools/cabin-interior-test.mjs",
