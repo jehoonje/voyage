@@ -29,9 +29,11 @@ const kinds = (c) => { const m = new Map(); for (const im of c.meshes) m.set(im.
 const { TYPES, LOW_GROWTH } = await import('../src/vegetation.js');
 const { buildModels } = await import('../src/treeModels.js');
 const G = buildModels(), cards = (g) => g.attributes.position.count / 6;
-ok(`a clump of strap leaves in fewer cards than a bush  ${cards(G.flax)} to ${cards(G.bush)}`, cards(G.flax) <= cards(G.bush) && cards(G.flax) >= 20);
+ok(`a clump of strap leaves in fewer cards than a bush  ${cards(G.flax)} to ${cards(G.bush)}`, cards(G.flax) <= cards(G.bush) && cards(G.flax) >= 12);
 const box = new THREE.Box3().setFromBufferAttribute(G.flax.attributes.position);
-ok(`a metre and a half and more tall, wider than high  ${box.max.y.toFixed(1)} m tall, ${(box.max.x - box.min.x).toFixed(1)} m across`, box.max.y > 1.4 && box.max.y < 2.2 && box.max.x - box.min.x > box.max.y);
+ok(`over a metre tall, wider than high  ${box.max.y.toFixed(1)} m tall, ${(box.max.x - box.min.x).toFixed(1)} m across`, box.max.y > 1.0 && box.max.y < 2.2 && box.max.x - box.min.x > box.max.y);
+const area = (g) => { const p = g.attributes.position; let a = 0; for (let i = 0; i < p.count; i += 3) { const A = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(p, i + k)); a += A[1].sub(A[0]).cross(A[2].sub(A[0])).length() / 2; } return a; };
+ok(`its cards about as much of the screen as a bush's (no more to fill)  ${area(G.flax).toFixed(0)} m² to ${area(G.bush).toFixed(0)} m²`, area(G.flax) < area(G.bush) * 1.12);
 ok("the cabbage tree's material: no new program", TYPES.flax[0][1] === TYPES.cabbage[1][1] && LOW_GROWTH.has('flax'));
 let coast = 0, flaxC = 0, mixed = 0, inland = 0, inlandBush = 0, inlandFlax = 0;
 for (const [x0, z0] of [[-112, -128], [-257, -41], [337, 250], [-167, 225]]) for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {

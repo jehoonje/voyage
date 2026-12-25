@@ -739,15 +739,15 @@ export function buildModels() {
     M.cabbageTufts = cards.geometry();
   }
 
-  // harakeke, New Zealand flax: the coasts' great clump of strap leaves, a metre and a half and more, fanning up and
+  // harakeke, New Zealand flax: the coasts' clump of strap leaves, a metre or so, fanning up and
   // out from one root mass, a fan in the middle and a ring round it (the cabbage tree's own strap picture and material:
-  // no new program). In a coastal chunk it stands where a bush would (chunks.js), in fewer cards than the bush (24 to 26)
+  // no new program). In a coastal chunk it stands where a bush would (chunks.js), in fewer cards than the bush (12 to 26)
   seed(33);
   {
     const cards = new Cards();
-    tuft(cards, V(0, 0.29, 0), 2.4); // (the fans set low, their dead skirts in the ground: flax keeps no skirt, as the cabbage tree does)
-    for (let k = 0; k < 7; k++) {
-      const a = (k / 7) * 6.283 + (rnd() - 0.5) * 0.5, r = 0.3 + rnd() * 0.2, size = 1.8 + rnd() * 0.4;
+    tuft(cards, V(0, 0.2, 0), 1.7); // (the fans set low, their dead skirts in the ground: flax keeps no skirt, as the cabbage tree does)
+    for (let k = 0; k < 3; k++) { // (a ring of three: the clump's leaf cards no more ground to cover on screen than a bush)
+      const a = (k / 3) * 6.283 + (rnd() - 0.5) * 0.6, r = 0.26 + rnd() * 0.14, size = 1.25 + rnd() * 0.12;
       tuft(cards, V(Math.cos(a) * r, size * 0.12, Math.sin(a) * r), size);
     }
     M.flax = cards.geometry();
