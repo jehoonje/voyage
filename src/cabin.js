@@ -22,6 +22,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { t as tt } from './i18n.js';
 import { CABIN_FILES } from './cabinFiles.js';
 import { createModels } from './glb.js';
+import { KINDS, KIND_CODE } from './houseKinds.js';
 
 /* ---------------------------------------------------------------- the room
    Through the door you step into a room of its own (as into an igloo, behind a moment of dark): a little roomier than
@@ -40,6 +41,7 @@ export const ROOF_K = 0.5;                                    // the roof's pitc
 export const DOOR_IN = { x: 1.25, z: ROOM.z1 - 0.85 };        // where you stand coming in (facing in)
 export const DOOR_OUT = { x: 0.55, z: 2.95 };                 // and going out (on the step or the porch, outside)
 const CABIN = { x0: -1.21, x1: 3.71, z0: -2.06, z1: 2.06 };   // the cabin's own walls (outside, where the others see you)
+const LOG_ZONE = { x: DOOR_OUT.x, w: 1.05, z0: 2.3, z1: 4.1 }; // (where by the log house's door you can go in)
 const DOOR_CLEAR = { x0: 0.45, x1: 2.05, z0: ROOM.z1 - 1.05, z1: ROOM.z1 }; // kept clear inside the door
 /** openings in the walls: [wall, from, to, bottom, top] (along x for the front and back walls, z for the gables) */
 const WIN = [0.95, 1.95];
@@ -133,14 +135,36 @@ export const snapItem = (it) => ({ key: it.key, x: ux(qx(it.x)), z: uz(qz(it.z))
 // 'w_' then five letters a piece: which (6 bits), x and z (9 bits each: 512 steps across CODE), turn (4 bits).
 // (An older 'w' code, four letters a piece with 64 steps, still reads: each piece where it was across the room. A room
 // furnished in 1.1's hall, with pieces out past these walls, is drawn in to fit: fitLayout.)
-export function encodeLayout(items) {
-  if (!items || !items.length) return '0';
-  let s = 'w_';
-  for (const it of items.slice(0, MAX_ITEMS)) {
+//
+// A piece this version doesn't know (one added later, or not a piece at all: KIND below) is left out of the room it
+// draws, but its letters are kept and written back when the room is changed (extrasOf), so nothing newer is lost.
+const KIND = 63; // the last number a piece can have stands for what kind of house this is (houseKinds.js), its x saying which
+const five = (v) => { let s = ''; for (let k = 4; k >= 0; k--) s += B64[Math.floor(v / 64 ** k) % 64]; return s; };
+/** the letters of what is in a code and is no piece known here */
+export function extrasOf(shape) {
+  const out = [];
+  if (typeof shape !== 'string' || !shape.startsWith('w_') || (shape.length - 2) % 5) return out;
+  for (let i = 2; i < shape.length; i += 5) { const id = B64.indexOf(shape[i]) * 4 + Math.floor(B64.indexOf(shape[i + 1]) / 16); if (id >= CATALOG.length) out.push(shape.slice(i, i + 5)); }
+  return out;
+}
+/** what kind of house a code belongs to: 'log', or one of houseKinds.js */
+export function kindOf(shape) {
+  for (const e of extrasOf(shape)) {
+    const n = [...e].reduce((a, ch) => a * 64 + B64.indexOf(ch), 0);
+    if (Math.floor(n / 2 ** 22) === KIND) return KIND_CODE[Math.floor(n / 2 ** 13) % STEPS] || 'log';
+  }
+  return 'log';
+}
+/** an empty room's code for a new house of this kind */
+export const kindShape = (kind) => { const i = KIND_CODE.indexOf(kind); return i > 0 ? 'w_' + five(KIND * 2 ** 22 + i * 2 ** 13) : '0'; };
+export function encodeLayout(items, extras = []) {
+  if ((!items || !items.length) && !extras.length) return '0';
+  let s = 'w_' + extras.slice(0, 60).join(''); // (first, so that a full room never pushes them out)
+  for (const it of (items || []).slice(0, MAX_ITEMS)) {
     const c = BY_KEY[it.key];
     if (!c) continue;
     const v = c.id * 2 ** 22 + qx(it.x) * 2 ** 13 + qz(it.z) * 16 + qr(it.r || 0); // 28 bits
-    for (let k = 4; k >= 0; k--) s += B64[Math.floor(v / 64 ** k) % 64];
+    s += five(v);
   }
   return s.length > 2 ? s : '0';
 }
@@ -574,6 +598,8 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
   /* ---------- frames ---------- */
   const toLocal = (rec, x, z) => { const c = Math.cos(rec.face), s = Math.sin(rec.face), dx = x - rec.x, dz = z - rec.z; return { x: dx * c - dz * s, z: dx * s + dz * c }; };
   const toWorld = (rec, lx, lz) => { const c = Math.cos(rec.face), s = Math.sin(rec.face); return { x: rec.x + lx * c + lz * s, z: rec.z - lx * s + lz * c }; };
+  const kind = (rec) => (rec && KINDS[rec.style]) || null; // (null: the log house, whose measures are here)
+  const cabinOf = (rec) => (kind(rec) ? kind(rec).inner : CABIN); // the house's own inside, as it stands out there
   const doorHung = (rec) => rec && rec.kind === 'house' && (rec.tier > 1 || rec.stage >= 5);
   const hasWalls = (rec) => rec && rec.kind === 'house' && (rec.tier > 1 || rec.stage >= 2);
   const inRoom = (rec, x, z, pad = 0) => { const l = toLocal(rec, x, z); return l.x > ROOM.x0 - pad && l.x < ROOM.x1 + pad && l.z > ROOM.z0 - pad && l.z < ROOM.z1 + pad; };
@@ -822,7 +848,7 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
   }
   /** a new layout for the room (kept for undo) */
   function commit(items) {
-    const d = decor, shape = encodeLayout(items);
+    const d = decor, shape = encodeLayout(items, extrasOf(d.rec.shape));
     if (shape === d.rec.shape) { d.items = layoutOf(d.rec); dressRoom(d.rec, roomOf(d.rec)); placeRing(); return false; }
     d.undo.push(d.rec.shape); if (d.undo.length > 50) d.undo.shift();
     d.redo.length = 0;
@@ -1061,9 +1087,9 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
   }
   /** out on the doorstep of this house, facing away from it */
   function outAt(rec) {
-    const w = toWorld(rec, DOOR_OUT.x, DOOR_OUT.z), face = rec.face;
+    const o = kind(rec) ? kind(rec).out : { ...DOOR_OUT, y: FLOOR }, w = toWorld(rec, o.x, o.z), face = rec.face;
     if (moveTo) moveTo(w.x, w.z, face); else { P.x = w.x; P.z = w.z; P.face = face; }
-    P.y = Math.max(P.y > rec.y + UP / 2 ? -Infinity : P.y, rec.y + FLOOR); // (onto the porch's boards, or the step)
+    P.y = Math.max(P.y > rec.y + UP / 2 ? -Infinity : P.y, rec.y + o.y); // (onto the porch's boards, or the step)
     P.vx = P.vz = P.vy = 0; P.tiltX = P.tiltZ = 0;
   }
   function update(dt, now, houses) {
@@ -1078,7 +1104,7 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     for (const rec of houses) {
       if (!hasWalls(rec)) continue;
       const d = Math.hypot(rec.x - P.x, rec.z - P.z);
-      if (d < 45 || rec === inside || floors.has(rec) && d < 60) { near.add(rec); floorOf(rec); }
+      if (d < 45 || rec === inside || floors.has(rec) && d < 60) { near.add(rec); if (!kind(rec)) floorOf(rec); } // (the others' doors are shut to: nothing of their floors shows)
       if (d < 14 && doorHung(rec)) prefetch(rec);
     }
     if (inside) roomOf(inside);
@@ -1216,9 +1242,9 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     }
     // by a house's door, outside it
     for (const rec of houses) {
-      if (!doorHung(rec) || Math.abs(rec.x - P.x) > 9 || Math.abs(rec.z - P.z) > 9) continue;
-      const l = toLocal(rec, P.x, P.z);
-      if (l.z > 2.3 && l.z < 4.1 && Math.abs(l.x - DOOR_OUT.x) < 1.05) { // (the cabin's own door, outside: DOOR_OUT, not the room's)
+      if (!doorHung(rec) || Math.abs(rec.x - P.x) > 9 || Math.abs(rec.z - P.z) > 9 || P.y > rec.y + 2) continue; // (not from up on its roof)
+      const l = toLocal(rec, P.x, P.z), Z = kind(rec) ? kind(rec).zone : LOG_ZONE;
+      if (l.z > Z.z0 && l.z < Z.z1 && Math.abs(l.x - Z.x) < Z.w) { // (the cabin's own door, outside: DOOR_OUT, not the room's)
         return { mode: 'cabinIn', label: rec.own ? tt('Go inside') : tt('Visit {name}\'s house', { name: rec.name || tt('Someone') }), rec };
       }
     }
@@ -1268,10 +1294,10 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     /** where the players about you see you while you are in the room: in the cabin itself, moving as you move */
     netPos() {
       if (!inside || !placed) return null;
-      const l = toLocal(inside, P.x, P.z);
+      const l = toLocal(inside, P.x, P.z), CABIN = cabinOf(inside);
       const kx = (CABIN.x1 - CABIN.x0 - 0.8) / (ROOM.x1 - ROOM.x0), kz = (CABIN.z1 - CABIN.z0 - 0.8) / (ROOM.z1 - ROOM.z0);
       const w = toWorld(inside, (CABIN.x0 + CABIN.x1) / 2 + (l.x - (ROOM.x0 + ROOM.x1) / 2) * kx, (l.z - (ROOM.z0 + ROOM.z1) / 2) * kz);
-      return { x: w.x, y: P.y - UP, z: w.z, rm: [+l.x.toFixed(2), +l.z.toFixed(2)] };
+      return { x: w.x, y: P.y - UP + (kind(inside) ? kind(inside).floor - FLOOR : 0), z: w.z, rm: [+l.x.toFixed(2), +l.z.toFixed(2)] };
     },
     /** after each step of the body: still inside the room's walls, and on its floor */
     keep() { if (inside && placed && !trans && !act) keepIn(inside); },
@@ -1279,10 +1305,10 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
      *  the room you are in, where they really are (world x, z, and how far up the room is), else null */
     roomPos(x, z, lx, lz) {
       if (!inside || !placed) return null;
-      const l = toLocal(inside, x, z);
+      const l = toLocal(inside, x, z), CABIN = cabinOf(inside);
       if (l.x < CABIN.x0 - 1 || l.x > CABIN.x1 + 1 || l.z < CABIN.z0 - 1 || l.z > CABIN.z1 + 1) return null; // (another house)
       const w = toWorld(inside, Math.max(ROOM.x0, Math.min(ROOM.x1, lx)), Math.max(ROOM.z0, Math.min(ROOM.z1, lz)));
-      return { x: w.x, z: w.z, up: UP };
+      return { x: w.x, z: w.z, up: UP - (kind(inside) ? kind(inside).floor - FLOOR : 0) };
     },
     /** the ground the room stands over (world y), for what goes by how high you are (weather, seasons) */
     get groundY() { return inside && placed ? inside.y + FLOOR : null; },

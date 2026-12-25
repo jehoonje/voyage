@@ -16,7 +16,7 @@ import { dedup, prune, quantize, reorder } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const src = fs.readFileSync(path.join(ROOT, 'src/glb.js'), 'utf8') + fs.readFileSync(path.join(ROOT, 'src/museum.js'), 'utf8'); // (the museum fetches its own)
+const src = fs.readFileSync(path.join(ROOT, 'src/glb.js'), 'utf8') + fs.readFileSync(path.join(ROOT, 'src/museum.js'), 'utf8') + fs.readFileSync(path.join(ROOT, 'src/houseKinds.js'), 'utf8'); // (the museum fetches its own)
 const files = [...src.matchAll(/'(assets\/models\/[\w-]+\.glb)'/g)].map((m) => m[1]).filter((f) => !/treehouse/.test(f));
 
 await MeshoptDecoder.ready; await MeshoptEncoder.ready;

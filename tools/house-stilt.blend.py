@@ -252,7 +252,8 @@ def t1_details():
     node('T1S5_c_shutters', mb)
     ex, ey = DX0 + 0.1, DY0 + 0.1
     mb = MB(); rail(mb, [(-0.35, ey), (ex, ey)]); rail(mb, [(DX1 - 0.1, ey), (1.45, ey)]); node('T1S5_d_rail_u21', mb)
-    mb = MB(); rail(mb, [(ex, ey), (ex, 0.75), (ex, DY1 - 0.1), (0.1, DY1 - 0.1), (DX1 - 0.1, DY1 - 0.1), (DX1 - 0.1, 0.75), (DX1 - 0.1, ey)]); node('T1S5_e_rail', mb)
+    mb = MB(); rail(mb, [(ex, ey), (ex, 0.75)]); node('T1S5_f_rail_u31', mb)          # (gives way to the bridge across to the pavilion)
+    mb = MB(); rail(mb, [(ex, 0.75), (ex, DY1 - 0.1), (0.1, DY1 - 0.1), (DX1 - 0.1, DY1 - 0.1), (DX1 - 0.1, 0.75), (DX1 - 0.1, ey)]); node('T1S5_e_rail', mb)
 
 # ================================================================ tier 2: out over the water
 def t2_deck():
@@ -262,7 +263,8 @@ def t2_deck():
     node('T2S1_a_piles', mb)
     mb = MB(); deck(mb, DX0, DX1, SY, DY0 - 0.01); node('T2S1_b_deck', mb)
     e = 0.1
-    mb = MB(); rail(mb, [(-0.35, SY + e), (DX0 + e, SY + e), (DX0 + e, DY0 + e)]); node('T2S2_a_rail', mb)
+    mb = MB(); rail(mb, [(-0.35, SY + e), (DX0 + e, SY + e)]); node('T2S2_a_rail', mb)
+    mb = MB(); rail(mb, [(DX0 + e, SY + e), (DX0 + e, DY0 + e)]); node('T2S2_c_rail_u34', mb)     # (and this one to the net)
     mb = MB(); rail(mb, [(1.45, SY + e), (DX1 - e, SY + e), (DX1 - e, SY + 1.0)]); node('T2S2_b_rail', mb)
 def t2_porch():
     mb = MB(); y = DY0 + 0.05; ze, zr = 2.3, 3.02; xs = (HX0 - 0.3, 0.0 - 0.3, 1.4, HX1 + 0.3)
@@ -274,8 +276,8 @@ def t2_porch():
 def t2_steps():
     # steps down the right side of the sun deck into the water
     mb = MB(); x0, y = DX1, SY + 1.75
-    for s in (-0.42, 0.42): beam(mb, (x0 - 0.02, y + s, FZ - 0.06), (x0 + 1.75, y + s, FZ - 1.9), 0.06, 0.16, 'timber', wood(0.7, 0.82))
-    for i in range(7): z = FZ - 0.24 * (i + 1); box(mb, (x0 + 0.23 * (i + 1) - 0.05, y, z), (0.24, 0.84, 0.045), 'timber', col=wood() if i < 5 else (0.5, 0.56, 0.42), tile=1.4, along='y')
+    for s in (-0.42, 0.42): beam(mb, (x0 - 0.02, y + s, FZ - 0.06), (x0 + 2.2, y + s, FZ - 2.38), 0.06, 0.16, 'timber', wood(0.7, 0.82))
+    for i in range(9): z = FZ - 0.24 * (i + 1); box(mb, (x0 + 0.23 * (i + 1) - 0.05, y, z), (0.24, 0.84, 0.045), 'timber', col=wood() if i < 5 else (0.5, 0.56, 0.42), tile=1.4, along='y')
     for s in (-0.46, 0.46): tube(mb, [(x0 - 0.1, y + s, FZ - 0.2), (x0 - 0.1, y + s, FZ + 0.95)], 0.05, 'timber', seg=8, col=wood(), caps=True); tube(mb, [(x0 + 1.1, y + s, FZ - 1.6), (x0 + 1.1, y + s, FZ - 0.3)], 0.045, 'timber', seg=7, col=wood(), caps=True); rope(mb, (x0 - 0.1, y + s, FZ + 0.9), (x0 + 1.1, y + s, FZ - 0.35), 0.05)
     node('T2S4_a_steps', mb)
     mb = MB()                                                            # a net and floats hung on the rail, a fish trap
