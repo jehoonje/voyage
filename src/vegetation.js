@@ -101,6 +101,12 @@ const NUT_TINT = /* glsl */ `
     vec3 tint = kind < .62 ? vec3(.72, 1.12, .5) : kind < .82 ? vec3(1.42, 1.2, .5) : vec3(.92, .74, .56); // green, king, dry
     vColor *= tint * mix(.86, 1.1, own);
 #endif`;
+/* and each date palm's dates their own ripeness: most the painted amber, some palms' golden yellow, some deep red */
+const DATE_TINT = /* glsl */ `
+#if defined( USE_COLOR )
+    float kind = palmHash(ip, 23.);
+    vColor *= kind < .55 ? vec3(1.) : kind < .78 ? vec3(.95, 1.6, 1.2) : vec3(.8, .55, 1.1);
+#endif`;
 const PALM_H = G.palmCrown.y; // (the coconut palm's trunk height, treeModels.js)
 for (const mat of [M.palmBark, M.dateBark]) { // (the date palms' dates the same way: treeModels.js)
   const prev = mat.onBeforeCompile;
@@ -113,7 +119,7 @@ for (const mat of [M.palmBark, M.dateBark]) { // (the date palms' dates the same
   if (aNut.w > 1.5) { // one of a coconut palm's nuts (treeModels.js): shown if within this palm's count, at its size
     vec2 ip = instanceMatrix[3].xz;
     float shown = floor(palmHash(ip, 3.) * 7.), size = mix(.7, 1.4, palmHash(ip, 7.));
-    transformed = aNut.xyz + (transformed - aNut.xyz) * (aNut.w - 2. < shown ? size : 0.);${mat === M.palmBark ? NUT_TINT : ''}
+    transformed = aNut.xyz + (transformed - aNut.xyz) * (aNut.w - 2. < shown ? size : 0.);${mat === M.palmBark ? NUT_TINT : DATE_TINT}
   }
   { // a leaning palm's trunk bowed, not a straight stick: it leaves the sand at twice its lean and rises to upright
     // under the crown, as a palm grows back toward the light. Its foot and its crown stay where they were (so the grapple's
@@ -126,7 +132,7 @@ for (const mat of [M.palmBark, M.dateBark]) { // (the date palms' dates the same
 #endif`);
   };
   const key = mat.customProgramCacheKey;
-  mat.customProgramCacheKey = () => key() + (mat === M.palmBark ? '|nuts|tint' : '|nuts'); // (the date palms' own: their dates keep their painted orange)
+  mat.customProgramCacheKey = () => key() + (mat === M.palmBark ? '|nuts|tint' : '|nuts|dates'); // (the date palms' own: their dates keep their painted orange)
 }
 {
   const C = G.palmCrown, prev = M.palm.onBeforeCompile;

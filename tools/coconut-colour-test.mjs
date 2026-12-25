@@ -17,7 +17,10 @@ ok(hue(cols[0]) > 70 && hue(cols[0]) < 110 && hue(cols[1]) > 30 && hue(cols[1]) 
 let n = [0, 0, 0];
 for (let i = 0; i < 3000; i++) { const k = palmHash(i * 7.31 - 900, i * 3.17 + 400, 17); n[k < a ? 0 : k < b ? 1 : 2]++; }
 ok(n[0] > 1650 && n[1] > 450 && n[2] > 400, `most palms green-nutted: ${n.map((v, i) => `${names[i]} ${(v / 30).toFixed(0)}%`).join(', ')}`);
-ok(veg.includes("${mat === M.palmBark ? NUT_TINT : ''}") && veg.includes("'|nuts|tint' : '|nuts'"), 'only the coconut palms: the dates keep their painted orange, each in its own program');
+ok(veg.includes("${mat === M.palmBark ? NUT_TINT : DATE_TINT}") && veg.includes("'|nuts|tint' : '|nuts|dates'"), 'the coconuts these, the dates their own (amber, golden, red: DATE_TINT), each in its own program');
 ok(tint.includes('#if defined( USE_COLOR )') && tint.includes('vColor *=') && !/gl_FragColor|diffuseColor/.test(tint), 'on the vertex colour (the palm bark is drawn with vertex colours): no sum more per pixel');
+const dt = veg.match(/const DATE_TINT = \/\* glsl \*\/ `([\s\S]*?)`;/)[1], dv = [[1, 1, 1], ...[...dt.matchAll(/vec3\(([\d., ]+)\)/g)].slice(1).map((m) => m[1].split(',').map(Number))];
+const date = [0.48 * 2.1, 0.38 * 1.15, 0.28 * 0.32], dc = dv.map((t) => t.map((v, i) => v * date[i])); // (the dates' painted amber: tone [2.1, 1.15, 0.32] on the date bark)
+ok(dv.length === 3 && hue(dc[1]) > hue(dc[0]) + 8 && hue(dc[2]) < hue(dc[0]) - 8, `each date palm's dates: amber hue ${hue(dc[0]).toFixed(0)}°, golden ${hue(dc[1]).toFixed(0)}°, red ${hue(dc[2]).toFixed(0)}°`);
 console.log(fails ? `${fails} failed` : 'all passed');
 process.exit(fails ? 1 : 0);
