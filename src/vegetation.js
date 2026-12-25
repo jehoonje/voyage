@@ -92,6 +92,7 @@ const M = {
    no more drawn, a few sums a vertex. */
 const PALM_HASH = /* glsl */ `
 float palmHash(vec2 p, float k) { vec3 q = fract(vec3(p.xyx + k) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }`;
+const PALM_H = G.palmCrown.y; // (the coconut palm's trunk height, treeModels.js)
 for (const mat of [M.palmBark, M.dateBark]) { // (the date palms' dates the same way: treeModels.js)
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
@@ -104,6 +105,14 @@ for (const mat of [M.palmBark, M.dateBark]) { // (the date palms' dates the same
     vec2 ip = instanceMatrix[3].xz;
     float shown = floor(palmHash(ip, 3.) * 7.), size = mix(.7, 1.4, palmHash(ip, 7.));
     transformed = aNut.xyz + (transformed - aNut.xyz) * (aNut.w - 2. < shown ? size : 0.);
+  }
+  { // a leaning palm's trunk bowed, not a straight stick: it leaves the sand at twice its lean and rises to upright
+    // under the crown, as a palm grows back toward the light. Its foot and its crown stay where they were (so the grapple's
+    // grip and what you bump into too); a palm being felled straightens out as it tips (chopping, forestry.js)
+    vec3 up = instanceMatrix[1].xyz;
+    float s = clamp(transformed.y / ${PALM_H.toFixed(2)}, 0., 1.), tilt = length(up.xz) / length(up);
+    vec2 bow = up.xz * (${PALM_H.toFixed(2)} * s * (1. - s) * smoothstep(.6, .3, tilt));
+    transformed += inverse(mat3(instanceMatrix)) * vec3(bow.x, 0., bow.y);
   }
 #endif`);
   };
