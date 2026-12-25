@@ -80,8 +80,8 @@ const _q = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Y = new THREE
 export function lie(out, hdg, pitch, bank, k) { return out.setFromAxisAngle(Y, hdg).multiply(_q.setFromAxisAngle(X, (Math.PI / 2 - pitch - LEAN) * k)).multiply(_q.setFromAxisAngle(Y, -bank * k)); }
 /** arms and legs: spread, the arm it turns to drawn in a little and the other reaching; swept back in a dive */
 export function suitPose(bank, dive, now, k = 1) {
-  const f = Math.sin(now * 0.0023) * 0.03, l = Math.max(0, -bank) * 0.22, r = Math.max(0, bank) * 0.22, arm = 1.3 - dive * 0.5, leg = 0.36 - dive * 0.15; // (bank > 0: round to its left, the rig's +x hand)
-  return { drop: 0, back: 0, lean: -0.1 * k, twist: 0, chestRoll: bank * 0.1, legL: 0.04 - f, legR: 0.04 + f, legLZ: -leg, legRZ: leg, kneeL: 0.035 + f, kneeR: 0.035 - f, /* (straight: bent even a little, spread legs read as bowed) */ toeL: 0.95, toeR: 0.95,
+  const f = Math.sin(now * 0.0023) * 0.03, l = Math.max(0, -bank) * 0.22, r = Math.max(0, bank) * 0.22, arm = 1.3 - dive * 0.5, leg = 0.42 - dive * 0.17; // (bank > 0: round to its left, the rig's +x hand)
+  return { drop: 0, back: 0, lean: -0.1 * k, twist: 0, chestRoll: bank * 0.1, legL: 0.1 - f, legR: 0.1 + f, legLZ: -leg, legRZ: leg, kneeL: 0.16 + f, kneeR: 0.16 - f, toeL: 0.95, toeR: 0.95,
     armLX: 0.12, armRX: 0.12, armLZ: -(arm + f + l - r * 0.6), armRZ: arm - f + r - l * 0.6, elbowL: -0.1, elbowR: -0.1, headX: -0.62 * k, headY: bank * 0.3 };
 }
 

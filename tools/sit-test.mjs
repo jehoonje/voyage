@@ -1,7 +1,6 @@
-// Sitting down (앉기) and the legs in the air (공중에서 다리). Every seat of the houses' furniture, from its own model, and the
+// Sitting down (앉기). Every seat of the houses' furniture, from its own model, and the
 // real figure on it, skinned: nothing of the body goes through the seat, its edge, its back or its arms, on either body,
 // seated and on the way down; the steps there go round a chair and not through it; the players about you see the same.
-// Then the falling clip, a fall, a jump, the rope and the wingsuit: long legs near together, no bent knees.
 //   node tools/sit-test.mjs
 import { readFileSync } from 'fs';
 const noop = () => {};
@@ -16,7 +15,6 @@ const { createCharacter } = await import('../src/character/character.js');
 const { CATALOG, BY_KEY, ROOM, FLOOR, UP, DOOR_IN, spotsOf, encodeLayout, createCabin } = await import('../src/cabin.js');
 const { CABIN_FILES } = await import('../src/cabinFiles.js');
 const { seatPose, sitDown, stepOff, STAND, BAG_PARTS } = await import('../src/seats.js');
-const { suitPose } = await import('../src/wingsuit.js');
 let n = 0, bad = 0;
 const ok = (name, c, info = '') => { n++; if (!c) bad++; console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); };
 const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
@@ -138,20 +136,5 @@ for (const [who, c] of Object.entries(bodies)) {
   put(1.3, -1.45); cabin.use(rec); for (let i = 0; i < 20; i++) cabin.update(1 / 60, i / 60, [rec]); { const l = loc(); cabin.standUp(); const k = loc(); ok('changing one\'s mind on the way: one stops there', Math.hypot(k[0] - l[0], k[1] - l[1]) < 0.01 && !cabin.holding); }
   const net = read('src/net.js'), main = read('src/main.js');
   ok('net.js carries it, only in a room, and poses the other body by its own measures', /rm: s\.rm, \.\.\.\(s\.seat \? \{ st: s\.seat \} : \{\}\)/.test(net) && /seatedPose\(seat, p\.char\.fit\)/.test(net) && /seat: seen \? homes\.cabin\.seatOn : 0/.test(main) && /fit: \(\) => hero\.fit/.test(main));
-}
-/* ---------- in the air ---------- */
-{
-  const at = (c, s) => { const h = new THREE.Quaternion(), hb = c.root.getObjectByName('hips'); hb.getWorldQuaternion(h).invert(); const q = (b) => c.bone(b + s, new THREE.Vector3()).applyQuaternion(h), T = q('thigh'), K = q('shin'), A = q('foot'), a = K.clone().sub(T), b = A.clone().sub(K); return { knee: a.angleTo(b) * 57.3, out: Math.atan2((s === 'L' ? -1 : 1) * a.x, Math.hypot(a.y, a.z)) * 57.3 }; };
-  for (const [who, c] of Object.entries(bodies)) {
-    const most = (secs) => { let k = 0, o = 0; for (let t = 0; t < secs; t += 0.1) { hold(c, { grounded: false }, null, 0.1); for (const s of 'LR') { const l = at(c, s); k = Math.max(k, l.knee); o = Math.max(o, l.out); } } return [k, o]; };
-    hold(c, {}, null, 0.5); hold(c, { grounded: false }, null, 0.9); let [k, o] = most(2); ok(`${who}, falling: long legs`, k < 17 && o < 6, `knees at most ${k.toFixed(0)}°, thighs ${o.toFixed(0)}° out`);
-    c.play('grFall', { loop: true }); hold(c, { grounded: false }, null, 0.8); [k, o] = most(4.5); ok(`${who}, carried off by the storm: long legs`, k < 24 && o < 14, `knees at most ${k.toFixed(0)}°, thighs ${o.toFixed(0)}° out`);
-    c.play('grLetGo', { snap: true }); hold(c, { grounded: false }, null, 0.9); [k, o] = most(0.5); ok(`${who}, flung from the rope: long legs`, k < 17 && o < 6, `knees at most ${k.toFixed(0)}°`);
-    c.play(null); hold(c, { grounded: false }, suitPose(0, 0, 0), 1.2); const l = at(c, 'L'); ok(`${who}, in the wingsuit: spread, and straight`, l.knee < 10 && l.out > 14 && l.out < 26, `knees ${l.knee.toFixed(0)}°, thighs ${l.out.toFixed(0)}° out`);
-  }
-  // the clip's arms and trunk, and its swing, as they were
-  const GR = (await import('../src/character/grappleClips.js')).default.grFall, raw = /"?grFall"?:\{.*?"q":\[([^\]]*)\]/.exec(read('src/character/grappleClips.js'))[1].split(',').map(Number); let moved = 0, legs = 0;
-  for (let f = 0; f < GR.n; f++) for (let b = 0; b < 16; b++) for (let i = 0; i < 4; i++) { const k = (f * 16 + b) * 4 + i, d = Math.abs(GR.q[k] - raw[k]); if (b < 10) moved = Math.max(moved, d); else legs = Math.max(legs, d); }
-  ok('only the legs of the falling clip are changed', moved === 0 && legs > 0.1);
 }
 console.log(bad ? `${bad} of ${n} failed` : `all ${n} checks passed`); process.exit(bad ? 1 : 0);

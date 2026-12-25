@@ -19,7 +19,6 @@ import { store } from '../store.js';
 
 import { SHADOW_ONLY } from '../layers.js';
 import { steadyLanding } from './landing.js';
-import { longLegs, trailLegs } from './falling.js';
 export const SCALE = 1.35; // model metres → world metres (about 1.7 m with hair)
 export const POSE_KEYS = ['drop', 'back', 'lean', 'twist', 'legL', 'legR', 'kneeL', 'kneeR',
   'armLX', 'armRX', 'armLZ', 'armRZ', 'elbowL', 'elbowR'];
@@ -495,11 +494,6 @@ const RUN_ARM = {
 Object.assign(MOCAP, CLIPS, DRINK, POSES, GRAPPLE_CLIPS, GRAPPLE_MOVES, EMOTE_CLIPS); // clips keyframed in Blender (tools/roast.blend.py) or solved in node (tools/drink-clip.mjs), and held Mixamo poses (tools/pose-convert.mjs), play like the mocap ones
 // the hard landing: no head shake, the face to the ground while crouched (landing.js)
 steadyLanding(MOCAP.grLand, BONES);
-// in the air the legs are long and near together, not bowed (falling.js): falling, carried off by the sandstorm, on the
-// grapple's rope and flung from it
-longLegs(MOCAP.grFall, BONES);
-trailLegs(MOCAP.grLetGo, BONES, { from: 0.55, to: 1 });
-trailLegs(MOCAP.grHang, BONES, { from: 0.55, to: 0.55 });
 const NB = BONES.length;
 const _reach = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
 const UPPER_END = BONE.thighL; // bones 1 … 9: spine, neck, head and both arms (rig.js order)
@@ -871,7 +865,6 @@ export function createCharacter(scene, { cull = false } = {}) {
   let grips = null, gripW = 0; const gripIn = new THREE.Vector3();
   const ovQ = mk(), ovP = new THREE.Vector3(), handTmp = new THREE.Vector3();
   const sat = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
-  const ease01 = (v) => { const k = sat(v); return k * k * (3 - 2 * k); };
   const pos = (v) => (v > 0 ? v : 0);
 
   return {
@@ -1038,14 +1031,13 @@ export function createCharacter(scene, { cull = false } = {}) {
             elbowL: -0.5, elbowR: -0.5, legL: 0.3 * sL, legR: 0.3 * sR, kneeL: 0.3, kneeR: 0.3, lean: 0.25, drop: 0, hipYaw: 0,
           });
         }
-        // airborne: a stride's lift of the leading knee as the jump goes up, then both legs long and near together, the
-        // toes down, for as long as one falls (bent for the whole of a fall, they read as bow legs); arms lift for balance
+        // airborne: knees tuck at the top of the jump, arms lift for balance
         airT = !p.grounded && !p.swim ? airT + dt : 0;
         if (airT > 0) {
-          const a = sat(airT * 6), up = a * (1 - ease01((airT - 0.22) / 0.4)), tread = a * Math.sin(airT * 5.2) * 0.05;
-          tg.kneeL += 0.1 * a + 0.42 * up; tg.kneeR += 0.05 * a + 0.1 * up; tg.legL -= 0.06 * a + 0.3 * up + tread; tg.legR += 0.07 * a + tread;
+          const a = sat(airT * 6);
+          tg.kneeL += 0.7 * a; tg.kneeR += 0.35 * a; tg.legL -= 0.45 * a; tg.legR -= 0.1 * a;
           tg.armLZ -= 0.35 * a; tg.armRZ += 0.35 * a; tg.armLX -= 0.2 * a; tg.armRX += 0.15 * a; tg.elbowL -= 0.3 * a; tg.elbowR -= 0.3 * a;
-          tg.toeL += 0.35 * a; tg.toeR += 0.35 * a;
+          tg.toeL += 0.25 * a; tg.toeR += 0.25 * a;
         }
         const lk = p.land || 0; // landing squash, 0..1
         tg.drop -= 0.22 * lk; tg.lean += 0.25 * lk; tg.legL -= 0.6 * lk; tg.legR -= 0.6 * lk;
