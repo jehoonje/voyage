@@ -107,6 +107,8 @@ function lilyHere(x, z, h, wi, wj) {
   return true;
 }
 export const cactusSize = (rr) => (0.38 + 1.5 * rr ** 1.6) * CACTUS_UP;
+/** and each saguaro its own girth: some stout old columns, some slim (another of its numbers: not tied to its height) */
+export const cactusGirth = (rr) => 0.86 + 0.3 * ((rr * 11.29) % 1);
 const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, nikau: 0.22, cabbage: 0.3, datepalm: 0.36, cactus: 0.42, birch: 0.18, willow: 0.58 };
 /* The beaches' palms (jehoon, Dec 25: "뉴질랜드처럼 야자나무 다양하면"): a stretch of coast grows one kind — coconut palms,
    nikau or cabbage trees — so a chunk still draws its palms in one pair of meshes (no more draws); the kind from a slow
@@ -391,6 +393,7 @@ export class ChunkManager {
           if (leans) treeTurn(dummy.quaternion, rr, leans[q * 2], leans[q * 2 + 1]); else dummy.rotation.set(0, rr * 6.283, 0);
           if (P && !P[0]) dummy.scale.set(sc * (1 + rr), sc * 0.65, sc); // boulders: squat
           else if (TRUNK_R[t] && t !== 'cactus') { const w = sc * treeGirth(rr, t); dummy.scale.set(w, sc * treeStretch(rr, t), w); } // (its own height and girth: forestry.js)
+          else if (t === 'cactus') { const w = sc * cactusGirth(rr); dummy.scale.set(w, sc, w); }
           else dummy.scale.setScalar(sc);
           dummy.updateMatrix();
           im.setMatrixAt(q, dummy.matrix);
@@ -444,7 +447,7 @@ export class ChunkManager {
       } else if (t === 'cactus' || PROPS[t]) {
         for (let q = 0; q < cnt; q++) {
           const rr = L[q * 6 + 3], x = L[q * 6], y = L[q * 6 + 1], z = L[q * 6 + 2], P = PROPS[t];
-          if (t === 'cactus') solids.push({ x, z, r: TRUNK_R.cactus * cactusSize(rr), top: Infinity, cactus: { y, h: 3.45 * cactusSize(rr) } }); // (a saguaro: the grapple bites into it too)
+          if (t === 'cactus') solids.push({ x, z, r: TRUNK_R.cactus * cactusSize(rr) * cactusGirth(rr), top: Infinity, cactus: { y, h: 3.45 * cactusSize(rr) } }); // (a saguaro: the grapple bites into it too)
           else if (P[0]) solids.push({ x, z, r: P[0] * (P[1] + rr * P[2]), top: Infinity }); // pillars and statues
           else {
             const sc = P[1] + rr * P[2];

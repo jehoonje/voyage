@@ -19,5 +19,8 @@ for (const [t, lo, hi] of [['broad', 0.86, 1.16], ['pine', 0.86, 1.16], ['palm',
 ok(chunks.includes('const w = sc * treeGirth(rr, t); dummy.scale.set(w, sc * treeStretch(rr, t), w);'), 'set down with it');
 ok(chunks.includes('r: TRUNK_R[t] * tree.sc * treeGirth(rr, t)'), 'the trunk you bump into as thick as the one drawn');
 ok(f.includes('const w = g * treeGirth(t.rr, t.type);\n  d.scale.set(w, g * treeStretch(t.rr, t.type), w);'), 'a felled tree falls and grows back with its own girth');
+{ const g = new Function(`${chunks.match(/export const cactusGirth = [^\n]*/)[0].replace('export ', '')}; return cactusGirth;`)();
+  let mn = 9, mx = 0; for (let q = 0; q < N; q++) { const v = g((q + 0.5) / N); mn = Math.min(mn, v); mx = Math.max(mx, v); }
+  ok(mn > 0.85 && mx < 1.17 && chunks.includes("else if (t === 'cactus') { const w = sc * cactusGirth(rr); dummy.scale.set(w, sc, w); }") && chunks.includes('r: TRUNK_R.cactus * cactusSize(rr) * cactusGirth(rr)'), `saguaros stout or slim too  ${mn.toFixed(2)}–${mx.toFixed(2)}, bumped into as drawn`); }
 console.log(fails ? `${fails} failed` : 'all passed');
 process.exit(fails ? 1 : 0);
