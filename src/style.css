@@ -2202,15 +2202,19 @@ body.touring #tray #campMenu{grid-auto-columns:170px} /* (one tile: no wider tha
 #inApp .ia-stay{display:block;width:100%;min-height:44px;margin:0;padding:0;border:0;background:none;color:rgba(255,255,255,.62);font:500 14px/1 var(--ui);text-decoration:underline;text-underline-offset:3px}
 #inApp .ask-box .go::after{display:none}
 
+/* the quests you are in the middle of, very small at the top of the map */
+#mapQuest{list-style:none;margin:5px 0 0;padding:0;font-size:10.5px;line-height:1.5;color:rgba(255,255,255,.82)}
+#mapQuest li{display:flex;align-items:baseline;gap:5px}
+#mapQuest li::before{content:"";flex:none;width:5px;height:5px;border-radius:1.5px;background:var(--amber);transform:translateY(-1px)}
 /* ---------- the people of the land (folk/folk.js): the mark over a head and its ring, the talk in close, a story's end ---------- */
 #folk{position:fixed;inset:0;z-index:4;pointer-events:none;font-family:var(--ui)}
 .fk-tag{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 8px 2px;border:0;background:none;color:var(--ink);pointer-events:none;will-change:transform}
 .fk-tag.reach{pointer-events:auto;cursor:pointer}
 .fk-mark{position:relative;display:grid;place-items:center;width:44px;height:44px;animation:fk-bob 1.5s ease-in-out infinite}
-.fk-mark svg{position:absolute;inset:0;width:44px;height:44px;transform:rotate(-90deg)}
-.fk-mark circle{fill:rgba(10,10,10,.82);stroke:rgba(255,255,255,.22);stroke-width:4}
-.fk-mark .go{fill:none;stroke:var(--amber);stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1}
-.fk-mark i{position:relative;font:normal 23px/1 "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+.fk-mark svg{position:absolute;inset:0;width:44px;height:44px}
+.fk-mark rect{fill:rgba(10,10,10,.86);stroke:rgba(255,255,255,.24);stroke-width:4}
+.fk-mark .go{fill:none;stroke-width:4;stroke:var(--amber);stroke-dasharray:1;stroke-dashoffset:1}
+.fk-mark .bang{fill:#ff4a3d}
 .fk-name{font-size:13px;font-weight:700;line-height:1.2;text-shadow:var(--ol);white-space:nowrap}
 @keyframes fk-bob{50%{transform:translateY(-5px)}}
 .fk-chat{position:absolute;left:0;top:0;width:min(86vw,400px);display:flex;flex-direction:column;align-items:center;gap:6px;will-change:transform}
@@ -2218,6 +2222,9 @@ body.touring #tray #campMenu{grid-auto-columns:170px} /* (one tile: no wider tha
 .fk-pile{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;pointer-events:auto;cursor:pointer}
 .fk-pile p{margin:0;max-width:100%;box-sizing:border-box;padding:9px 14px 10px;border-radius:16px;background:rgba(10,10,10,.84);font-size:17px;font-weight:500;line-height:1.4;text-align:center;text-wrap:balance;animation:fk-in .24s cubic-bezier(.2,1.4,.4,1) both;transition:opacity .25s}
 .fk-pile p:nth-last-child(2){opacity:.72}.fk-pile p:nth-last-child(3){opacity:.42}
+/* said to the end: a tap brings the next */
+.fk-pile p.wait::after{content:"";display:inline-block;width:0;height:0;margin-left:8px;vertical-align:2px;border:5px solid transparent;border-top:7px solid var(--amber);border-bottom:0;animation:fk-nod 1s ease-in-out infinite}
+@keyframes fk-nod{50%{transform:translateY(3px)}}
 @keyframes fk-in{from{opacity:0;transform:translateY(8px) scale(.94)}}
 .fk-picks{position:absolute;left:50%;bottom:calc(clamp(20px,22vh,190px) + var(--sb));transform:translateX(-50%);display:flex;gap:10px;pointer-events:auto}
 .fk-picks button{min-height:48px;padding:10px 20px;border:0;border-radius:24px;background:rgba(10,10,10,.84);color:var(--ink);font-size:16px;font-weight:700;white-space:nowrap;cursor:pointer}
@@ -2234,7 +2241,7 @@ body.touring #tray #campMenu{grid-auto-columns:170px} /* (one tile: no wider tha
 body.folk-talk .hud:not(#joy),body.folk-talk #gameTip,body.folk-talk #seaMenu{opacity:0!important;pointer-events:none!important}
 body.folk-talk .hud:not(#joy){transition:opacity .3s}
 @media (max-height:500px){.fk-pile p{font-size:15px;padding:6px 12px 7px}.fk-pile p:nth-last-child(3){display:none}.fk-picks{bottom:calc(16px + var(--sb))}.fk-cap{top:16%}}
-@media (prefers-reduced-motion:reduce){.fk-mark,.fk-pile p,.fk-end{animation:none}}
+@media (prefers-reduced-motion:reduce){.fk-mark,.fk-pile p,.fk-pile p.wait::after,.fk-end{animation:none}}
 
 /* ============================================================================================
    The other side of a sky lens (body.other: other/side.js). The very same interface, turned inside out: every plate,

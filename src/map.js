@@ -39,11 +39,11 @@ const whereIs = (kind, d, dx, dz) => tt('{name} · {d} {dir}', { name: tt(LANDMA
  * onTravel(camp) → travel there (only offered while sitting at a fire, via openTravel)
  */
 /** a home's mark: a little house with a pitched roof, or an igloo's dome */
-/** someone with something to tell you: an exclamation mark on an amber disc */
+/** someone with something to tell you: a thick exclamation mark on a square with its corners rounded, as over their head */
 function folkPin(c, x, y, r) {
-  c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fillStyle = '#f2b53c'; c.fill(); c.lineWidth = r * 0.2; c.strokeStyle = '#0a0a0a'; c.stroke();
-  c.fillStyle = '#0a0a0a'; c.beginPath(); c.moveTo(x - r * 0.2, y - r * 0.6); c.lineTo(x + r * 0.2, y - r * 0.6); c.lineTo(x + r * 0.11, y + r * 0.16); c.lineTo(x - r * 0.11, y + r * 0.16); c.fill();
-  c.beginPath(); c.arc(x, y + r * 0.47, r * 0.16, 0, Math.PI * 2); c.fill();
+  c.beginPath(); c.roundRect ? c.roundRect(x - r, y - r, r * 2, r * 2, r * 0.52) : c.rect(x - r, y - r, r * 2, r * 2); c.fillStyle = '#0a0a0a'; c.fill(); c.lineWidth = r * 0.2; c.strokeStyle = '#f2b53c'; c.stroke();
+  c.fillStyle = '#ff4a3d'; c.beginPath(); c.moveTo(x - r * 0.26, y - r * 0.64); c.lineTo(x + r * 0.26, y - r * 0.64); c.lineTo(x + r * 0.17, y + r * 0.18); c.lineTo(x - r * 0.17, y + r * 0.18); c.fill();
+  c.beginPath(); c.arc(x, y + r * 0.5, r * 0.21, 0, Math.PI * 2); c.fill();
 }
 function homeIcon(c, x, y, r, fill, kind, ink = true) {
   c.beginPath();
@@ -648,11 +648,11 @@ export function createMap(progress, getPlayer, extra = {}) {
       ctx.fillStyle = '#ffe08a'; ctx.fill();
       if (zoom >= 2) pinLabel(tt('Meeting camp'), sx, sy + r + 10, HUB_INK);
     }
-    // whoever comes next in a story you have begun (folk/): a ❗ in amber, with the name
+    // whoever comes next in a story you have begun (folk/): the ❗, no name
     for (const f of (extra.getFolk ? extra.getFolk() : [])) {
       const [sx, sy] = toScreen(f.x, f.z);
       if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) continue;
-      folkPin(ctx, sx, sy, 9); pinLabel(f.name, sx, sy + 19, '#f2b53c');
+      folkPin(ctx, sx, sy, 9); // (no name under it: what to do is listed at the top, #mapQuest)
     }
     // the rope bridges on the ground you have charted
     for (const b of (extra.getBridges ? extra.getBridges() : [])) {
@@ -712,6 +712,9 @@ export function createMap(progress, getPlayer, extra = {}) {
       stat += ' · ' + whereIs(picked.kind, Math.hypot(picked.x - p.x, picked.z - p.z), picked.x - p.x, picked.z - p.z) + (picked.known ? '' : ` (${tt('uncharted')})`);
     }
     $('mapStat').textContent = stat;
+    { // what you are in the middle of, very small under it: the quest and how far it is
+      const p = getPlayer(), q = (over || travel ? [] : extra.getFolk ? extra.getFolk() : []).map((f) => { const d = Math.hypot(f.x - p.x, f.z - p.z); return f.quest + ' · ' + (d < 950 ? Math.max(1, Math.round(d / 50)) * 50 + ' m' : (d / 1000).toFixed(1) + ' km'); }), k = q.join('\n'), box = $('mapQuest');
+      if (box && k !== questsShown) { questsShown = k; box.replaceChildren(...q.map((s) => { const li = document.createElement('li'); li.textContent = s; return li; })); box.hidden = !q.length; } }
   }
   const request = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); };
   const center = () => { const p = getPlayer(); cx = p.x / CELL; cz = p.z / CELL; };
@@ -797,6 +800,7 @@ export function createMap(progress, getPlayer, extra = {}) {
     bigHatch = ctx.createPattern(t, 'repeat');
     return bigHatch;
   }
+  var questsShown = ''; // (what the list under the map's title holds now)
   let radarK = 1; // zoom: in a hunting ground the radar draws in (about 130 m to the rim) so the game round you spreads out
   function radar(rcv) {
     const want = extra.radarZoom && !over ? extra.radarZoom() : 1;

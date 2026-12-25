@@ -988,6 +988,7 @@ const input = createInput({
     if (driverView.locked || feedback.active || bottles.busy || decor.on || decorFade) return;
     if (tour.blocking || !tour.allows('jump') || hunting.scoped || hunting.down) return;
     if (P.dive || dive.fainting) return; // under the sea the button is Up, held (dive.js)
+    if (folk.talking) { folk.tap(0, 0); return; } // (Space: on with what they say)
     if (folk.frozen) { folk.getUp(); return; }
     if (work.busy) return work.cancel('Stopped by hand');
     if (grapple.busy) { grapple.release(4); return; } // on the wire: Jump lets go, with a little spring

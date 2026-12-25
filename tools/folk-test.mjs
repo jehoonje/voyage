@@ -19,11 +19,12 @@ let clock = 0; const real = performance.now.bind(performance); performance.now =
 
 const THREE = await import('three');
 const { PEOPLE, byId, homeOf } = await import('../src/folk/people.js');
-const { BEATS, IDLE, STORIES, storyOf, beatFor, nextStep, ended, isStep, linesOf, wayTo, fillWay } = await import('../src/folk/stories.js');
+const { BEATS, IDLE, STORIES, QUESTS, storyOf, beatFor, nextStep, ended, isStep, linesOf, wayTo, fillWay } = await import('../src/folk/stories.js');
 const { REWARDS, cleanFolk, joinFolk, createRewards } = await import('../src/folk/rewards.js');
 const { DOING, ENDS, STAND, lapAt, talkPose } = await import('../src/folk/doing.js');
 const { makeProp, HELD } = await import('../src/folk/props.js');
 const { createFolk, endCentre, raceWay, fireOf, placeFrom, beatTime, FAR_HOUSE } = await import('../src/folk/folk.js');
+const { syllables, phrase, VOICES, VOWELS, MOST } = await import('../src/folk/voice.js');
 const { packCells, unpackCells, cellBytes, createCellKeeper } = await import('../src/cellPack.js');
 const { sample } = await import('../src/world.js');
 const { zonesNear } = await import('../src/zones.js');
@@ -65,9 +66,25 @@ const gives = beats.map((b) => b.give).filter(Boolean);
 ok('eight rewards, each given once', gives.length === 8 && new Set(gives).size === 8 && gives.every((g) => REWARDS[g]) && Object.keys(REWARDS).length === 8, gives.join(' '));
 ok('the way is told right', wayTo({ x: 0, z: 0 }, { x: 0, z: -1200 }, true).dir === '북쪽' && wayTo({ x: 0, z: 0 }, { x: 900, z: 900 }, false).dir === 'southeast' && wayTo({ x: 0, z: 0 }, { x: 0, z: -1200 }, true).km === '1.2km' && wayTo({ x: 0, z: 0 }, { x: -400, z: 10 }, false).km === '400 m' && fillWay('{km} {dir}', { km: 'a', dir: 'b' }) === 'a b');
 
+/* ---------- the quests ---------- */
+const names = PEOPLE.flatMap((p) => [p.name.ko, p.name.en]), steps = STORIES.flatMap((s) => s.path.map(([, id], i) => [id, i, BEATS[s.path[i][0]].find((b) => b.id === id)]));
+ok('each step but a mere first word is a quest, in both languages', steps.every(([id, i, b]) => (QUESTS[id] ? HAN.test(QUESTS[id].ko) && !HAN.test(QUESTS[id].en) : i === 0 && !b.deed)) && Object.keys(QUESTS).every((k) => steps.some((s) => s[0] === k)), Object.keys(QUESTS).length);
+ok('short, and with nobody named', Object.values(QUESTS).every((q) => q.ko.length <= 22 && q.en.length <= 44 && !names.some((x) => q.ko.includes(x) || q.en.includes(x))), Object.values(QUESTS).filter((q) => q.ko.length > 22 || q.en.length > 44 || names.some((x) => q.ko.includes(x) || q.en.includes(x))).map((q) => q.ko + ' / ' + q.en).join(' | '));
+{ const mapSrc = readFileSync(new URL('../src/map.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+  ok('the map lists them very small, and puts no name by the mark', /mapQuest/.test(mapSrc) && !/pinLabel\(f\./.test(mapSrc) && /#mapQuest\{[^}]*font-size:10\.5px/.test(css) && /id="mapQuest"/.test(readFileSync(new URL('../index.html', import.meta.url), 'utf8')));
+  ok('the mark: a square with its corners rounded, the ring along its edge', /<rect[^>]*rx=\\?"11/.test(readFileSync(new URL('../src/folk/folk.js', import.meta.url), 'utf8')) && !/❗<\/i>/.test(readFileSync(new URL('../src/folk/folk.js', import.meta.url), 'utf8'))); }
+
+/* ---------- their voices ---------- */
+ok('everyone has a voice of their own', PEOPLE.every((p) => VOICES[p.id]) && new Set(Object.values(VOICES).map((v) => v.f)).size === 16);
+ok('a syllable for each written, none for a pause', syllables('사십 년째 맡아 둔 거라.').length === 9 && !syllables('...').length && !syllables('.........').length && syllables('race you to that flag').length === 5 && syllables('ㅋㅋㅋㅋ').every((q) => q.laugh) && syllables('(하품)')[0].yawn === 1 && syllables('(yawns)')[0].yawn === 1, syllables('사십 년째 맡아 둔 거라.').length);
+ok('a question goes up at its end', syllables('저랑 같이 가실래요?').at(-1).up === 1 && !syllables('갔어요.').at(-1).up);
+{ const all = [], slow = []; for (const [who, a] of Object.entries(BEATS)) for (const q of a) for (const l of [q, q.after, q.lost, q.short, q.no].filter(Boolean)) for (const lang of ['ko', 'en']) for (const t of l[lang]) { const P2 = phrase(fillWay(t, { km: '1.2km', dir: '북쪽' }), who); all.push(P2); if (P2.dur > 5.2) slow.push(t + ' ' + P2.dur.toFixed(1)); if (P2.notes.some((n2) => !VOWELS[n2.v] || !(n2.f > 120 && n2.f < 900) || !(n2.d > 0.05))) slow.push('odd: ' + t); }
+  ok('every line can be said, and none goes on and on', !slow.length && all.length > 250, slow.join(' | ')); }
+ok('time to read each at leisure', beatTime('님', true) >= 2.4 && beatTime('나머지 반쪽은 제가 갖고 있어요. 달라고만 하면 줄 건데, 삼 년째 안 오네요.', true) > 6 && beatTime('hey', false) >= 2.4);
+
 /* ---------- the words of the screens ---------- */
 const src = ['folk.js', 'rewards.js'].map((f) => readFileSync(new URL('../src/folk/' + f, import.meta.url), 'utf8')).join('\n');
-const keys = [...src.matchAll(/tt\('((?:[^'\\]|\\.)+)'/g)].map((m) => m[1]).concat(Object.values(REWARDS).flatMap((r) => [r.name, r.desc]), 'Reward', 'Story', 'Taken off', 'Stowed in your bag', 'Worn · double-tap to take it off', 'In use · double-tap to put it away', 'Double-tap to put it on', 'Double-tap to use it', 'Double-tap to sit down on it', 'You got there first', 'They got there first', 'Sit on the empty chair', "Too close to someone's home", 'Turned up bright · you can see further for 6 minutes', 'Double-tap to light it for 6 minutes');
+const keys = [...src.matchAll(/tt\('((?:[^'\\]|\\.)+)'/g)].map((m) => m[1]).concat(Object.values(REWARDS).flatMap((r) => [r.name, r.desc]), 'Quests', 'Quest complete', 'New quest', 'Taken off', 'Stowed in your bag', 'Worn · double-tap to take it off', 'In use · double-tap to put it away', 'Double-tap to put it on', 'Double-tap to use it', 'Double-tap to sit down on it', 'You got there first', 'They got there first', 'Sit on the empty chair', "Too close to someone's home", 'Turned up bright · you can see further for 6 minutes', 'Double-tap to light it for 6 minutes');
 ok('every notice about them has its Korean', keys.length > 30 && keys.every((k) => HAN.test(ko[k] || '')), keys.filter((k) => !HAN.test(ko[k] || '')).join(' | '));
 
 /* ---------- what is kept ---------- */
@@ -125,7 +142,9 @@ const pile = () => find('fk-pile').kids.map((k) => k.textContent);
   by(r); run(1.5); const early = !!F.debug.talk; run(1); ok('two seconds by them and they begin to talk', !early && !!F.debug.talk && F.debug.talk.r === r);
   run(1.2); ok('the first bubble is up, the camera on its way in', pile()[0] === BEATS.mandeok.at(-1).ko[0] && F.cine.w > 0.9, pile().join(' / '));
   ok('the way they tell is to the next one, not to themselves', /남서쪽|서쪽/.test(F.debug.talk.lines.at(-1)) && / ([5-9]\d\dm|\d.*km)/.test(F.debug.talk.lines.at(-1)), F.debug.talk.lines.at(-1));
-  steer = { mag: 1 }; run(0.2); ok('pushing the stick ends it', !F.debug.talk); steer = idle; run(4); ok('and it does not start again by itself while you stay', !F.debug.talk && F.cine.w === 0);
+  { const at = F.debug.talk.i; F.tap(1, 1); run(0.1); ok('a tap brings the next bubble at once', F.debug.talk.i === at + 1); }
+  steer = { mag: 1 }; run(0.1); steer = idle; run(0.1); ok('a brush of the stick does not end it', !!F.debug.talk);
+  steer = { mag: 1 }; run(0.25); ok('pushing the stick ends it', !F.debug.talk); steer = idle; run(4); ok('and it does not start again by itself while you stay', !F.debug.talk && F.cine.w === 0);
   ok('nor is it counted as heard', !rewards.done.md1);
   goTo(r.P.x + 12, r.P.z); by(r); run(2.4); ok('gone off and come back, it does', !!F.debug.talk); F.tap(1, 1); run(40, () => F.debug.talk && F.debug.talk.stage === 'ask');
   const picks = find('fk-picks'); ok('and at the end, two answers to choose from', !picks.hidden && picks.kids.length === 2, picks.kids.map((k) => k.textContent).join(' | '));
@@ -142,6 +161,7 @@ function hear(id) {
 }
 for (const s of STORIES) {
   const why = []; for (const [who, id] of s.path) if (!rewards.done[id]) { const w = hear(who); if (w || !rewards.done[id]) why.push(who + ' ' + (w || 'other')); if (F.debug.scene2) break; }
+  ok(`  a short notice for each quest done`, s.path.filter(([, id], i) => QUESTS[id] && i < s.path.length - 1).every(([, id]) => pr.log.filter((l) => l[0] === 'Quest complete' && l[1] === QUESTS[id].ko).length === 1));
   const S = F.debug.scene2; ok(`"${s.name.en}": heard out, person by person`, !why.length && ended(s, rewards.done) && !!S, why.join(', '));
   if (!S) continue; run(6); const E = ENDS[s.id], there = Object.keys(E.at).map(rec);
   ok('  and at its end they are all together', there.every((r) => r.char && r.slot === 'end' && Math.hypot(r.P.x - endCentre(s).x, r.P.z - endCentre(s).z) < (E.R || 2.2) + 1.6) && !!moved && !find('fk-end').hidden, there.map((r) => r.p.id).join(', '));

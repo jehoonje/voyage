@@ -1233,7 +1233,7 @@ export default {
   'Folding Chair': '접이식 의자', 'Open it anywhere and sit · after a minute you run 10% faster for 2 minutes': '어디서나 펴고 앉아요 · 1분 쉬면 2분 동안 10% 빨리 달려요',
   'Double-tap to sit down on it': '두 번 탭하면 펴고 앉아요', 'In use · double-tap to put it away': '쓰는 중 · 두 번 탭하면 넣어 둬요', 'Double-tap to use it': '두 번 탭하면 써요', 'Stowed in your bag': '가방에 넣어 뒀어요',
   'Turned up bright · you can see further for 6 minutes': '환하게 켰어요 · 6분 동안 더 멀리 보여요', 'Double-tap to light it for 6 minutes': '두 번 탭하면 6분 동안 환하게 켜요',
-  'Reward': '보상', 'Story': '사연', 'A story ends': '사연 하나가 끝났어요', 'Go!': '출발!', 'To the flag · {n} m': '깃발까지 {n}m', 'You got there first': '내가 먼저 왔어요', 'They got there first': '한발 늦었어요',
+  'Quests': '진행 중인 퀘스트', 'Quest complete': '퀘스트 완료', 'New quest': '새 퀘스트', 'A story ends': '사연 하나가 끝났어요', 'Go!': '출발!', 'To the flag · {n} m': '깃발까지 {n}m', 'You got there first': '내가 먼저 왔어요', 'They got there first': '한발 늦었어요',
   'Keep still · {n}': '가만히 있어요 · {n}', 'Keep still for {n} seconds': '{n}초 동안 가만히 있어요',
   'Stand somewhere open first': '먼저 트인 곳에 서 주세요', 'Find a level spot': '평평한 곳을 찾아 주세요', 'Well rested': '푹 쉬었어요', 'You run 10% faster for 2 minutes': '2분 동안 10% 빨리 달려요',
   'Sit on the empty chair': '빈 의자에 앉기', "Too close to someone's home": '다른 사람이 사는 곳과 너무 가까워요',

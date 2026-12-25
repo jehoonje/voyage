@@ -155,6 +155,15 @@ export const STORIES = [
   { id: 4, name: { ko: '꺼지지 않는 불', en: "The Fire That Won't Go Out" }, path: [['noah', 'no1'], ['jangsu', 'js1'], ['haeyul', 'hy1'], ['geumja', 'gj1'], ['noah', 'no2']], at: 'noah', who: ['noah', 'jangsu', 'haeyul', 'geumja'],
     end: { ko: '큰불 하나를 넷이 둘러앉아요. 노아는 이제 자도 된다는 걸 알아요.', en: 'Four of them round one big fire. Noah knows he can sleep now.' } },
 ];
+/** each step as a quest, in a few words and without a name: what the map lists while it is yours to do, and what the notice says
+ *  when it is done. (A story's first word is no quest unless there is something to do for it: it begins one.) */
+const Q = (ko, en) => ({ ko, en });
+export const QUESTS = {
+  bs1: Q('콩 까는 할머니에게 쪽지 전하기', 'Take the note to the bean lady'), ed1: Q('다리 옆 꼬마에게 답장 묻기', 'Ask the kid by the bridge for the reply'), yh1: Q('등 고치는 집에서 그날 일 듣기', 'Hear what happened, at the lamp mender’s'), md2: Q('빈 의자 옆 할아버지에게 알려 주기', 'Tell the old man by the empty chair'),
+  to1: Q('깃발까지 달리기 시합하기', 'Race to the flag'), mi1: Q('신발 만드는 사람 찾아가기', 'Find the shoemaker'), bg1: Q('언덕 위 중계 아저씨에게 물어보기', 'Ask the announcer on the hill'), sd1: Q('밑창 고치는 할머니에게 말 전하기', 'Take word to the old sole mender'), to2: Q('마지막 시합 심판 보기', 'Judge the last race'),
+  se1: Q('끊긴 강을 지도 스승에게 물어보기', 'Ask the map teacher about the broken river'), ma1: Q('유적의 아이가 한 말 알아보기', 'Find out what the kid at the ruins said'), dd1: Q('바닷가에서 10초 숨죽이기', 'Hold still for ten seconds by the sea'), gr2: Q('길 잃은 제자에게 알려 주기', 'Tell the lost pupil'),
+  no1: Q('꺼져 가는 불에 장작 5개 주기', 'Give five wood to a dying fire'), js1: Q('나무꾼에게 큰 장작 받기', 'Get a great log from the woodcutter'), hy1: Q('산꼭대기의 형에게 말 전하기', 'Take word to the brother on the peak'), gj1: Q('누비옷 할머니에게 조끼 묻기', 'Ask the quilter about the vests'), no2: Q('불가로 돌아가기', 'Go back to the fire'),
+};
 export const storyOf = (id) => STORIES.find((s) => s.id === id);
 
 /* ---------------------------------------------------------------- where you are in it (pure: tools/folk-test.mjs) */
