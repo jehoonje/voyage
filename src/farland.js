@@ -17,6 +17,7 @@
 import * as THREE from 'three';
 import { sample, biome, groundColor, LAVA_LOOK } from './world.js';
 import { hash2 } from './noise.js';
+import { FIRE_FROM, FIRE_TO } from './volcano.js';
 import { fallsFrame, fallsWorld, rimEdge, cliffW } from './wonders.js';
 import { AIR_GLSL, AIR, CLOUD_FIELD } from './airlight.js';
 import { CLOUD_LOOKUP } from './cloudSea.js';
@@ -26,6 +27,7 @@ import { QUALITY } from './quality.js';
 
 const LOW = QUALITY === 'low';
 /** the two sheets: m between corners, corners to a tile's side, how far they reach (m), how much lower they lie than the ground */
+const FIRE_SHEET = { step: 12, n: 32, sink: 0.7, shave: 0 };
 export const SHEETS = [{ step: 24, n: 16, reach: LOW ? 640 : 960, sink: 0.7, shave: 0.5 }, { step: 64, n: 24, reach: LOW ? 2100 : 3500, sink: 3 }];
 /** how high the crowns stand over the ground, and their colour from afar */
 const WOOD = { forest: [7, 0.25, 0.37, 0.16], jungle: [9, 0.2, 0.36, 0.14], swamp: [4, 0.27, 0.31, 0.16] };
@@ -37,26 +39,32 @@ export const NEAR = Math.round((CHUNK_RADIUS + 1.5) * CHUNK);
 const SAG = 1.8; // m: how far under the real ground's edge
 
 const VERT = /* glsl */ `
+attribute float aHot; // the burning ring: m in from the edge of the lava, < 0 off it
 attribute float aLift; // m: how far it comes down next to the real ground
 attribute vec4 aLand; // rgb: the ground's colour; a: 1 sea, .5 wood, 0 open
-varying vec3 vW, vN; varying vec4 vL; varying float vSh;
+varying vec3 vW, vN; varying vec4 vL; varying float vSh, vHot;
 uniform vec4 uCloudA, uCloudB; uniform sampler2D uAirNoise;
 ${CLOUD_FIELD}
 void main(){
   vec4 wp = modelMatrix * vec4(position, 1.);
   vec2 off = abs(wp.xz - cameraPosition.xz);
   wp.y -= aLift * (1. - smoothstep(${NEAR}., ${NEAR * 2}., max(off.x, off.y)));
-  vW = wp.xyz; vN = normal; vL = aLand;
+  vW = wp.xyz; vN = normal; vL = aLand; vHot = aHot;
   vSh = 1. - uCloudA.w * smoothstep(0., .13, cloudField(wp.xz + uCloudB.xy * (uCloudB.z - wp.y)) - uCloudA.z - .02);
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 const FRAG = /* glsl */ `
 uniform vec4 uInner; uniform vec3 uAmb, uSunC, uLDir, fogColor, uTop, uHorizon, uDir, uSunCol, uSnow; uniform float fogNear, fogFar, uDay, uTime;
 uniform sampler2D uAirNoise, tReady;
-varying vec3 vW, vN; varying vec4 vL; varying float vSh;
+varying vec3 vW, vN; varying vec4 vL; varying float vSh, vHot;
 ${AIR_GLSL}
 ${CLOUD_LOOKUP}
 float tn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; }
+float fbm3(vec2 p){ return tn(p) * .5 + tn(p * 2.03 + 7.) * .3 + tn(p * 4.1 - 3.) * .2; }
+float ridge(vec2 p){ return 1. - abs(tn(p) * 2. - 1.); }
+/** the slag on the lava, as volcanoGround.js has it, by the size it can be told apart at from here */
+float slagF(vec2 q, float fine){ vec2 w = q + vec2(tn(q * .45), tn(q * .45 + 9.)) * 2.2; float a = ridge(w * .42), b = ridge(w * 1.15 + 4.), c = ridge(w * 3.3 - 7.); return a * a * a * a * .8 + b * b * b * b * b * .5 + c * c * c * c * c * .22 * fine + (tn(q * .2 + 3.) - .5) * .35; }
+vec3 heatF(float h){ vec3 c = mix(vec3(.02, .014, .015), vec3(.3, .024, .004), smoothstep(.16, .44, h)); c = mix(c, vec3(.98, .23, .018), smoothstep(.4, .7, h)); return mix(c, vec3(1.28, .7, .16), smoothstep(.72, 1.1, h)); }
 void main(){
   if (vW.x > uInner.x && vW.x < uInner.z && vW.z > uInner.y && vW.z < uInner.w) discard; // the finer sheet is there
   ivec2 ch = ivec2(floor(vW.xz / ${CHUNK}.));
@@ -80,9 +88,25 @@ void main(){
   rock *= 1. - fire * .9;
   g = mix(g, mix(vec3(.45, .43, .39), g, .35) * (.8 + .25 * m + .18 * sin(vW.y * .9 + a * 4.) * fine), rock);
   g *= 1. + fire * 1.9 * (1. - smoothstep(350., 1700., d)) * (1. - smoothstep(.46, .62, vL.r)); // (its cinders glint: as light, from the air, as the ground they go on from)
+  // the burning ring from the air: slabs of old lava, ash and cinders between them, as sharp as the ground one stands on
+  float lava = 0., bank = 0.; vec2 fp = vW.xz; float f2 = 0.;
+  if (fire > .01) {
+    float f0 = 1. - smoothstep(170., 460., d), f1 = 1. - smoothstep(500., 1400., d), n1 = fbm3(fp * .13), big = fbm3(fp * .031 + 40.); f2 = mix(.5, fbm3(fp * .9 + 3.), f0);
+    float md = tn(fp * .46 + 11.) * .6 + tn(fp * 1.1 - 6.) * .4, cr = ridge(fp * .19 + n1 * 1.5), cs = ridge(fp * .52 + 9. + n1), slab = smoothstep(.4, .52, fbm3(fp * .052 + 31.) + (f2 - .5) * .2 + (md - .5) * .24 * f1), crack = smoothstep(.86, .97, cr) * f1 * .7 + smoothstep(.86, .97, cs) * f0 * .5;
+    vec3 ash = g * (.7 + .3 * n1 + .5 * (f2 - .5) + .2 * big + .85 * (md - .5) * f1) * (1. + (tn(fp * 2.7) - .5) * .7 * f0);
+    vec3 old = vec3(.105, .094, .098) * (.62 + .55 * tn(fp * .3 + 5.) + .5 * (f2 - .5)) * (1. + .9 * (md - .5) * f1) * (1. - .85 * min(crack, 1.));
+    g = mix(g, mix(ash, old, slab * .85 * (1. - smoothstep(.3, .5, vL.r))), fire * f1);
+    float lv = vHot + (f2 - .5) * 3. + (n1 - .5) * 5., w = max(fwidth(lv) * .75, .35); lava = smoothstep(-w, w, lv) * fire; bank = exp(min(lv, 0.) / 5.) * fire * (1. - lava) * step(-38., vHot);
+  }
   float nl = max(dot(n, uLDir), 0.);
   col = g * (uAmb * 1.25 + uSunC * nl * 1.35 * vSh);
   if (fire > .01) { float hot = smoothstep(.5, 1.5, vL.r) * fire; col = mix(col, mix(vec3(.5, .05, .005), vec3(1.12, .4, .05), smoothstep(.25, 1., hot)) * (.75 + .5 * a), smoothstep(0., .45, hot)); }
+  if (bank > .01) col += (g * 5. + .02) * vec3(1., .24, .045) * bank * .9; // (its light on the banks)
+  if (lava > .001) {
+    float wa = tn(fp * .009 + 60.) * 12.6; vec2 fl = vec2(cos(wa), sin(wa)) * uTime * .12; float s1 = 1. - smoothstep(130., 330., d), s2 = 1. - smoothstep(420., 1100., d);
+    float h = mix(slagF((fp - fl) * .28, 1.), slagF(fp - fl, s1), s1 * .75); h = mix(.66, h * 1.2 + .03, s2) + exp(-max(vHot, 0.) * .5) * .2;
+    col = mix(col, heatF(h), lava);
+  }
   col += g * uAmb * .55 * snowK; // (snow in shade is lit by the whole sky: blue-white, never grey)
   if (sea > .01) {
     // the open water: the sky low down thrown back, and the sun's road over it
@@ -103,6 +127,8 @@ void main(){
   // snow outshines the air in front of it: a snowfield reads white across many kilometres where rock and grass fade into
   // the haze, so a snowy peak is known for one from afar. The snow is hazed as if it stood half as far
   if (snowK > .01) hz = mix(hz, airOver(col, normalize(vv), d * .5, vW.y, far, fogNear, fogFar), snowK * .85);
+  // smoke lies over what is too far off to be made out there, in banks that drift; the mountains stand out of it
+  if (fire > .01) { float s = tn(vW.xz * .0046 + vec2(uTime * .012, 0.)) * .6 + tn(vW.xz * .013 - vec2(0., uTime * .02)) * .4, k = smoothstep(430., 1250., d + (s - .5) * 520.) * (1. - smoothstep(50., 270., vW.y + (s - .5) * 90.)); hz = mix(hz, mix(fogColor * .72, uHorizon * vec3(.62, .5, .5), .35) * (.72 + .5 * s), k * fire * .84); }
   col = hz;
   gl_FragColor = vec4(col, 1.);
 }`;
@@ -122,7 +148,8 @@ export function behindCliff(x, z, r) {
 
 /** one tile of a sheet, as a generator: a few corners at a time (yields so the caller can stop between them) */
 export function* tileOf(sheet, ti, tj) {
-  const { step, n, sink, shave = 0 } = sheet, N = n + 3, W = n + 1; // (a corner more all round, for the slopes at its edges)
+  if (sheet === SHEETS[0]) { const T = sheet.step * sheet.n, r = Math.hypot((ti + 0.5) * T, (tj + 0.5) * T); if (r > FIRE_FROM - T * 0.4 && r < FIRE_TO + T * 0.4) sheet = FIRE_SHEET; } // (seen from the air there, streams of lava want a finer one)
+  const { step, n, sink, shave = 0 } = sheet, hot = new Float32Array((n + 1) * (n + 1)).fill(-40), N = n + 3, W = n + 1; // (a corner more all round, for the slopes at its edges)
   const x0 = ti * n * step, z0 = tj * n * step, h = new Float32Array(N * N), land = new Float32Array(W * W * 4), lift = new Float32Array(W * W), c = [0, 0, 0];
   let hi = -Infinity;
   for (let j = 0; j < N; j++) {
@@ -137,7 +164,7 @@ export function* tileOf(sheet, ti, tj) {
         const k = ((j - 1) * W + i - 1) * 4; lift[k / 4] = up;
         if (sea) land[k + 3] = 1; // (its colour: the shore's, below)
         else {
-          LAVA_LOOK.wide = step * 0.72; LAVA_LOOK.rivers = true; groundColor(s, x, z, c); LAVA_LOOK.wide = 0; LAVA_LOOK.rivers = false; // (a stream of lava narrower than a step of the sheet still shows: as a glow)
+          if (step < 64 && s.fire > 0.5) hot[k / 4] = s.flow > s.lava - 6 ? -40 : s.lava; else LAVA_LOOK.wide = step * 0.72; LAVA_LOOK.rivers = true; groundColor(s, x, z, c); LAVA_LOOK.wide = 0; LAVA_LOOK.rivers = false; // (a stream of lava narrower than a step of the sheet still shows: as a glow)
           for (let q = 0; q < 3; q++) land[k + q] = wd ? c[q] * 0.25 + wd[q + 1] * 0.8 : c[q] * 0.92;
           land[k + 3] = s.fire > 0.5 ? 0.2 : wd ? 0.5 : 0; // (.2: the burning ring, volcano.js: dark rock, and what is over 1 in it glows)
         }
@@ -162,7 +189,9 @@ export function* tileOf(sheet, ti, tj) {
     const nx = h[q - 1] - h[q + 1], nz = h[q - N] - h[q + N], l = Math.hypot(nx, 2 * step, nz);
     nrm[k] = nx / l; nrm[k + 1] = 2 * step / l; nrm[k + 2] = nz / l;
   }
-  return { x0, z0, pos, nrm, land, lift, hi };
+  // (the finer one's edges as its neighbours have them, that lie twice as coarse: no gap between)
+  if (sheet === FIRE_SHEET) for (let i = 1; i < n; i += 2) for (const [q, d] of [[i, 1], [n * W + i, 1], [i * W, W], [i * W + n, W]]) pos[q * 3 + 1] = (pos[(q - d) * 3 + 1] + pos[(q + d) * 3 + 1]) / 2;
+  return { x0, z0, pos, nrm, land, lift, hot, hi, n };
 }
 
 const INDEX = new Map();
@@ -220,7 +249,7 @@ export function createFarland(scene, env, world) {
     if (sh.tiles.has(key)) return;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(r.pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(r.nrm, 3)); geo.setAttribute('aLand', new THREE.BufferAttribute(r.land, 4)); geo.setAttribute('aLift', new THREE.BufferAttribute(r.lift, 1));
-    geo.setIndex(indexOf(sh.n));
+    geo.setAttribute('aHot', new THREE.BufferAttribute(r.hot, 1)); geo.setIndex(indexOf(r.n));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(sh.size / 2, r.hi / 2, sh.size / 2), sh.size * 0.72 + Math.max(0, r.hi));
     const mesh = new THREE.Mesh(geo, sh.mat);
     mesh.position.set(r.x0, 0, r.z0); mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.renderOrder = 850; // (after the near world: most of it is hidden behind that)

@@ -2,18 +2,19 @@
 // walks them, only of this land: what this gives it is the colour of a cell, the marks on it (the silver lens, the
 // rocks and the whirls one has been to) and the words. All of it is turned inside out on the screen with the rest of
 // the interface (style.css body.other), so the colours are handed over already turned, to come out as they are here.
-import { GROTTO_MID, VALE, valePoint, riverMid } from './vale.js';
+import { GROTTO_MID, VALE, valePoint, riverMid, valeNear } from './vale.js';
 import { land, CAVE_MID, canyonsNear, gorgeAt, gorgePoint, massifsNear, whirlsNear, piecesOf, SILVER, REACH } from './land.js';
 import { grovesNear, bedsNear } from './growth.js';
 import { islesNear } from './drift.js';
 import { fieldsNear, choirsNear } from './wild.js';
 import { CELL, OVER_CELLS } from '../progress.js';
 
-export const SAND = [92, 82, 176], ROCK = [40, 32, 74], MINT = [104, 232, 204], DEEP = [10, 88, 100];
+export const SAND = [92, 82, 176], ROCK = [40, 32, 74], MINT = [104, 232, 204], DEEP = [10, 88, 100], VIOLET = [158, 128, 240];
 const S = {}, S2 = {};
 /** the colour of the land at (x, z), as it is: [r, g, b]; e: how far to look for the slope (m) */
 export function mapColour(x, z, e = 12) {
   land(x, z, S); const h = S.h, rock = S.rock;
+  if (h < 0 && valeNear(x, z)) return VIOLET; // (the violet vale's river)
   if (h < 0) { const k = Math.min(1, -h / 24) ** 0.7; return MINT.map((v, i) => v + (DEEP[i] - v) * k); }
   land(x + e, z + e, S2); const s = Math.max(-0.5, Math.min(0.5, (S2.h - h) / e)), k = 1 + s * 0.7 + Math.min(0.12, h / 1200), r = Math.min(1, rock * 1.4);
   return SAND.map((v, i) => Math.max(0, Math.min(255, (v + (ROCK[i] - v) * r) * k)));

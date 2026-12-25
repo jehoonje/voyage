@@ -3156,7 +3156,7 @@ function stepInner(now) {
   underwater.update(dt, now, camera, env.light, hunting.scoped ? Math.max(4, hunting.range || 15) : Math.max(2, camera.position.distanceTo(focusV.set(P.x, P.y + 1, P.z)))); // (the soft focus: on the diver, or through the scope on what it rests on)
   // (plain fog down there, and in the little scenes with their own light: coffee, the igloo; else the air of the land)
   AIR.uAirHalo.value.w = underwater.under || coffee.active || iglooGame.active ? 0 : 1;
-  farland.setOn(!underwater.under && !indoors); farland.update(P.x, P.z, env.light, dolphins.speed > 15 ? 4 : undefined);
+  farland.setOn(!underwater.under && !indoors); farland.update(P.x, P.z, env.light, dolphins.speed > 15 || glider.suit ? 4 : bio.fire > 0.3 ? 2 : undefined);
   // what the ring plays back: the whales, the walkers, a call and its echo (echoes.js)
   echoCtx.indoors = indoors || homes.inIgloo || !!mines.inside() || museum.inside; echoCtx.under = underwater.under;
   echoCtx.afoot = P.grounded && !P.swim && !raft.aboard && !vehicles.riding && !glider.active && !dolphins.riding && !tour.active;

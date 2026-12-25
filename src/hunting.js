@@ -189,7 +189,6 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
     hpBar.style.width = (hp / MAX_HP) * 100 + '%';
     hpTxt.textContent = Math.ceil(hp);
     hpEl.classList.toggle('low', hp < 35);
-    hpEl.classList.toggle('danger', !!zone);
   }
   function hurt(dmg, a) {
     if (down || tour.active) return;

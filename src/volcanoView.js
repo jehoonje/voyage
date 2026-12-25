@@ -84,14 +84,15 @@ void main(){
 
 /* ---------- steam off the ground ---------- */
 const WISP_V = /* glsl */ `
-attribute vec2 aQ; attribute vec4 iA, iB; uniform float uT; varying vec2 vQ; varying float vT, vK, vD, vS_;
+attribute vec2 aQ; attribute vec4 iA, iB; uniform float uT; varying vec2 vQ; varying float vT, vK, vD, vS_, vUp;
 void main(){
+  vUp = 1. - smoothstep(9., 34., cameraPosition.y - iA.y); // (from the air they would only veil the ground right under one)
   float t = fract(uT * .055 * (.8 + .4 * iB.x) + iB.y), s = iA.w * (.55 + 1.25 * t); vec3 c = iA.xyz + vec3(${WIND[0]} * t * t * 7., t * iA.w * 1.9 + s * .4, ${WIND[1]} * t * t * 7.);
   vec4 mv = viewMatrix * vec4(c, 1.); float r = iB.y * 30. + t * (iB.x - .5) * 2.; mv.xy += mat2(cos(r), -sin(r), sin(r), cos(r)) * aQ * s; gl_Position = projectionMatrix * mv; vQ = aQ; vT = t; vK = iB.z; vD = -mv.z; vS_ = iB.y * 70. + iB.x * 9.;
 }`;
 const WISP_F = /* glsl */ `
-varying vec2 vQ; varying float vT, vK, vD, vS_; uniform float uT; uniform vec3 uLit; ${NOISE}${HAZE}
-void main(){ float n = mN(vQ * 1.6 + vS_) * .55 + mN(vQ * 4.1 - vS_ - uT * .1) * .3 + mN(vQ * 9. + vS_) * .15, a = smoothstep(1., .1, length(vQ) + (n - .5) * 1.5) * smoothstep(0., .12, vT) * (1. - smoothstep(.35, 1., vT)) * .3 * smoothstep(2.5, 9., vD) * (1. - smoothstep(110., 170., vD)); if (a < .004) discard;
+varying vec2 vQ; varying float vT, vK, vD, vS_, vUp; uniform float uT; uniform vec3 uLit; ${NOISE}${HAZE}
+void main(){ float n = mN(vQ * 1.6 + vS_) * .55 + mN(vQ * 4.1 - vS_ - uT * .1) * .3 + mN(vQ * 9. + vS_) * .15, a = smoothstep(1., .1, length(vQ) + (n - .5) * 1.5) * smoothstep(0., .12, vT) * (1. - smoothstep(.35, 1., vT)) * .3 * smoothstep(2.5, 9., vD) * (1. - smoothstep(110., 170., vD)) * vUp; if (a < .004) discard;
   gl_FragColor = vec4(mix(uHaze * .85, uLit, .35) + vec3(.8, .16, .02) * vK * exp(-vT * 6.), a); }`;
 
 /* ---------- ash and embers about one ---------- */

@@ -10,7 +10,7 @@ import { islesNear, isleThings } from './drift.js';
 import { choirsNear, stonesOf } from './wild.js';
 import { heightAt, canyonIn, canyonPieces, massifsNear, piecesOf, bouldersIn, BOULDER_CELL, CAVE, CAVE_MID, valePieces } from './land.js';
 import { GROTTO, GROTTO_MID, valeNear } from './vale.js';
-import { caveSheets, NU, NV, STEP, U0, V0, CHEST, CHEST2, grottoGems } from './cave.js';
+import { caveSheets, NU, NV, STEP, U0, V0, CHEST, CHEST2 } from './cave.js';
 
 const HEAD = 1.72, NONE = -1e4; // m: as physics.js has the head over the feet
 /** the sheets, by kind and shape: filled in as the rocks are made (rocks.js) */
@@ -73,7 +73,7 @@ function hillOf(C, chest) {
 }
 const hill = () => hollow || (hollow = hillOf(CAVE, CHEST));
 /** the violet vale's cave: the hill, the chest, and those of its crystals that stand on its floor */
-const hill2 = () => hollow2 || (hollow2 = [...hillOf(GROTTO, CHEST2), ...grottoGems().filter((q) => !q.hang).map((q) => solidOf('crystal', q.v, q.x, q.y, q.z, q.s * 0.8, q.s * 0.8, q.s * 0.8, q.yaw, 0, 0))]);
+const hill2 = () => hollow2 || (hollow2 = [...hillOf(GROTTO, CHEST2), ...[0, 1].map((v) => solidOf('gems', v, GROTTO_MID.x, GROTTO.y, GROTTO_MID.z, 1, 1, 1, 0, 0, 0))]); // (all of them at once, just as they are drawn: gemSheets.js)
 
 /** a mushroom, a cluster of crystal (growth.js) */
 export const growthSolid = (q) => (q.solid || (q.solid = q.kind === 'shroom' ? solidOf('shroom', q.v, q.x, q.y, q.z, q.w, q.h, q.w, q.yaw, 0, 0) : solidOf('crystal', q.v, q.x, q.y, q.z, q.s, q.s, q.s, q.yaw, 0, 0)));
@@ -93,7 +93,7 @@ function rocksBy(x, z) {
   for (const q of choirsNear(cx, cz, 30, grown)) for (const p of stonesOf(q)) add(p.solid || (p.solid = solidOf('pillar', p.v, p.x, p.y, p.z, p.w, p.h, p.w, p.yaw, 0, 0)), p.w * 1.4);
   for (const b of bedsNear(cx, cz, 50, grown)) for (const q of crystalsOf(b)) add(growthSolid(q), q.s * 1.1);
   if (Math.hypot(cx - CAVE_MID.x, cz - CAVE_MID.z) < 90) for (const s of hill()) { if (l === NOTHING) l = []; l.push(s); }
-  if (Math.hypot(cx - GROTTO_MID.x, cz - GROTTO_MID.z) < 120) for (const s of hill2()) add(s, s.kind === 'cave' ? 1e4 : s.sx * 1.2 + 1);
+  if (Math.hypot(cx - GROTTO_MID.x, cz - GROTTO_MID.z) < 120) for (const s of hill2()) add(s, s.kind === 'chest' ? 3 : 1e4);
   if (valeNear(cx, cz)) for (const q of valePieces()) add(pieceSolid(q), q.w * 2.3 + 2);
   if (cells.size > 500) cells.clear(); cells.set(k, l);
   return l;
@@ -105,7 +105,7 @@ function rock(x, z, y) {
   at.top = NONE; at.under = Infinity; at.on = null; const l = rocksBy(x, z);
   for (let i = 0; i < l.length + MOVING.length; i++) {
     const s = i < l.length ? l[i] : MOVING[i - l.length];
-    const sheet = SHEETS[s.kind][s.v]; if (!sheet) continue;
+    const sheet = SHEETS[s.kind] && SHEETS[s.kind][s.v]; if (!sheet) continue;
     const m = s.m, dx = x - s.x, dz = z - s.z; let lx = m[0] * dx + m[6] * dz, lz = m[2] * dx + m[8] * dz;
     if (Math.abs(lx) > s.sx * sheet.r || Math.abs(lz) > s.sz * sheet.r) continue;
     if (s.leans) { // (a leaning one: its skin straight above here, felt for from its foot up)

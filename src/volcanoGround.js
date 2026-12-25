@@ -75,7 +75,7 @@ if (vV.x > .002) {
     float wa = vn(p * .009 + 60.) * 12.6, sl = length(vWN.xz); vec2 dn = normalize(mix(vec2(cos(wa), sin(wa)), vWN.xz / max(sl, 1e-3), smoothstep(.1, .3, sl))); float v = .3 + min(sl, .6) * 1.1, t0 = uTime * .21, a0 = fract(t0), a1 = fract(t0 + .5), wt = abs(a0 * 2. - 1.);
     float h = mix(slag(p - dn * v * a0 * 2.4 + floor(t0) * 3.7, near), slag(p - dn * v * a1 * 2.4 + floor(t0 + .5) * 5.3 + 11., near), wt);
     float deep = smoothstep(1., 9., lv), rim = exp(-max(lv, 0.) * 1.5);
-    h = h * 1.05 - .05 + deep * .5 * (vn(p * .11 - dn * uTime * .03) - .42) + rim * .32 + min(sl, .5) * .35; h = mix(h, .6 + deep * .12, smoothstep(80., 280., vDist)); h += .04 * sin(uTime * .9 + n1 * 14.);
+    h = h * 1.05 - .05 + deep * .5 * (vn(p * .11 - dn * uTime * .03) - .42) + rim * .32 + min(sl, .5) * .35; h = mix(h, slag((p - dn * v * uTime * .1) * .28, 1.) * 1.08 + rim * .2, smoothstep(60., 200., vDist) * .8); // (from further off, by its larger rafts: never a smooth band) h += .04 * sin(uTime * .9 + n1 * 14.);
     col = mix(col, vec3(.022, .018, .02) * (.7 + .7 * n3), L); fGlow += heatC(h) * L; bump = mix(bump, -h * .16, L); tRockW *= 1. - L * k; tWet *= 1. - L;
   }
   diffuseColor.rgb = mix(diffuseColor.rgb, col, k); fGlow *= k; tBump = mix(tBump, bump * (1. - smoothstep(25., 95., vDist)), k); tPud *= 1. - k;

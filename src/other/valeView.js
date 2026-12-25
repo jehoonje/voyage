@@ -13,6 +13,7 @@ import { clusterShape, crystalMaterial } from './crystals.js';
 import { caveGeometry, makeChest } from './caveView.js';
 import { grottoGems, grotto, CHEST2, ROOM2, roof, back, way } from './cave.js';
 import { VALE, GROTTO, GROTTO_MID, FALLS, ROOTS, downWall, valePoint } from './vale.js';
+import { gemSheet, gemTurn } from './gemSheets.js';
 import { heightAt, LIGHT } from './land.js';
 import { growVale, GROWTH_SHADERS } from './valeGrowth.js';
 import { noiseTexture } from '../airlight.js';
@@ -28,21 +29,21 @@ const NOISE = 'uniform sampler2D uAirNoise; float mN(vec2 p){ vec2 i = floor(p),
 /** aN: the way it runs; aS: side (−1, 1), m along it, half its width, how it shines */
 const ROOT_V = /* glsl */ `
 #include <fog_pars_vertex>
-attribute vec3 aN; attribute vec4 aS; varying vec4 vS; uniform float uT;
+attribute vec3 aN; attribute vec4 aS; varying vec4 vS; varying float vD; uniform float uT;
 void main(){
   vec3 p = position, e = normalize(cameraPosition - p); float d = distance(cameraPosition, p); vec3 side = normalize(cross(aN, e) + 1e-5); float w = max(aS.z, d * .00085); // (never thinner than a line)
-  p += side * aS.x * w * 2.6; p += e * .25; vS = vec4(aS.xy, aS.z / w, aS.w);
-  vec4 mvPosition = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mvPosition; gl_Position.z -= .6 * (1.3 + d * .035) / max(d, 2.); // (a metre or so nearer than it is, further off more: the rock it hangs down is drawn more roughly there)
+  p += side * aS.x * w * 2.6; p += e * .06; vS = vec4(aS.xy, aS.z / w, aS.w); vD = d;
+  vec4 mvPosition = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mvPosition; gl_Position.z -= .6 * (.1 + d * .05) / max(d, 2.); // (a metre or so nearer than it is, further off more: the rock it hangs down is drawn more roughly there)
   #include <fog_vertex>
 }`;
 const ROOT_F = /* glsl */ `
 #include <common>
 #include <fog_pars_fragment>
-varying vec4 vS; uniform float uT; ${NOISE}
-void main(){
-  float x = abs(vS.x), core = smoothstep(.42, .16, x), halo = exp(-x * x * 5.) * .34; float run = pow(.5 + .5 * sin(vS.y * .24 - uT * 1.5 + vS.w * 40.), 6.), n = mN(vec2(vS.y * .3, vS.w * 90.));
+varying vec4 vS; varying float vD; uniform float uT; ${NOISE}
+void main(){ // (close by: a root with a vein of light in it, and no blur of light about it)
+  float x = abs(vS.x), off = smoothstep(6., 34., vD), core = smoothstep(.42, .16, x), halo = exp(-x * x * 5.) * .34 * off; float run = pow(.5 + .5 * sin(vS.y * .24 - uT * 1.5 + vS.w * 40.), 6.), n = mN(vec2(vS.y * .3, vS.w * 90.));
   vec3 c = mix(vec3(.1, .62, .52), vec3(.5, 1.25, 1.02), clamp(n * .8 + run * .6, 0., 1.)); c = mix(c, vec3(.5, .5, 1.25), smoothstep(.72, .9, fract(vS.w * 7.7)) * .7);
-  float a = (core * (.5 + .5 * n) + halo) * mix(.42, 1., vS.z) * (.72 + .5 * run); if (a < .01) discard; gl_FragColor = vec4(c * (.75 + .55 * run), a);
+  float a = (core * mix(.95, .5 + .5 * n, off) + halo) * mix(.42, 1., vS.z) * mix(1., .72 + .5 * run, off) * smoothstep(1.6, 5., vD); c = mix(mix(vec3(.05, .09, .15), c, smoothstep(.22, .02, x) * (.45 + .55 * run)), c, off); if (a < .01) discard; gl_FragColor = vec4(c * (.75 + .55 * run), a);
   #include <fog_fragment>
 }`;
 /** made a few bundles at a time: → jobs, the last of which hands over the shape */
@@ -54,15 +55,25 @@ export function rootJobs(ground, done) {
       for (const s of [-1, 1]) { pos.push(p.x, p.y, p.z); dir.push(dx, dy, dz); att.push(s, run, w * (1 - 0.72 * t), glow); } }
     for (let i = 0; i < pts.length - 1; i++) { const q = b + i * 2; ix.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
   };
-  const step = low ? 5 : touch ? 3.6 : 2.7;
-  const bundles = (from, to) => { for (const r of ROOTS.slice(from, to)) for (let q = 0; q < (low ? Math.ceil(r.n / 2) : r.n); q++) {
-    const h = (s) => hash2(r.k * 41 + q * 7 + s, s * 17 - q * 3), u = r.u + (h(1) - 0.5) * r.wide, end = r.to + (r.from - r.to) * 0.42 * h(2), wob = 1.4 + 2.6 * h(3), spread = (h(4) - 0.5) * 0.24;
-    const pts = downWall(ground, u, r.s, r.from + 2 * h(5), end, step, (m) => vnoise(m / 9 + r.k * 3 + q, 4.4) * wob + m * spread); if (pts.length < 3) continue;
-    // (out from the face a hand's breadth, and swaying off it where it falls sheer)
-    for (let i = 0; i < pts.length; i++) { const o = 0.35 + 0.5 * Math.abs(vnoise(i / 3 + q, r.k)), n = valePoint(0, 0), m = valePoint(0, -r.s * o); pts[i].x += m.x - n.x; pts[i].z += m.z - n.z; pts[i].y += 0.12; }
-    strand(pts, 0.07 + 0.11 * h(6) ** 1.5, h(7));
-    // side roots off it, forking toward its foot
-    if (!low) for (let f = 0; f < 2; f++) { const at = Math.floor(pts.length * (0.35 + 0.45 * h(8 + f))), p = pts[at]; if (!p || h(12 + f) < 0.3) continue; const l = [p]; let x = p.x, y = p.y, z = p.z; const along = (h(14 + f) - 0.5) * 2.2, a = valePoint(0, 0), b = valePoint(1, 0), n = 4 + Math.floor(5 * h(16 + f)); for (let i = 1; i <= n; i++) { const k = Math.min(pts.length - 1, at + i); x = pts[k].x + (b.x - a.x) * along * i * 0.8; z = pts[k].z + (b.z - a.z) * along * i * 0.8; y = pts[k].y; l.push({ x, y, z }); } strand(l, 0.055, h(20 + f)); }
+  const step = low ? 3.4 : touch ? 2.5 : 1.5, A0 = valePoint(0, 0), AU = valePoint(1, 0), ux = AU.x - A0.x, uz = AU.z - A0.z; // (ux, uz: along the wall)
+  /** they hang: out over the lip of a ledge and down its face, swaying more the lower, and end there, each at its own height. Along the flat of a
+   *  ledge, or over the path, nothing runs */
+  const bundles = (from, to) => { for (const r of ROOTS.slice(from, to)) {
+    const N = low ? Math.ceil(r.n / 2) : r.n, o = valePoint(0, -r.s), ox = o.x - A0.x, oz = o.z - A0.z; // (ox, oz: out from the wall)
+    for (let q = 0; q < N; q++) {
+      const h = (s) => hash2(r.k * 41 + q * 7 + s, s * 17 - q * 3), side = q / Math.max(1, N - 1) - 0.5, face = downWall(ground, r.u + (side + (h(1) - 0.5) * 0.35) * r.wide * 0.8, r.s, r.from + 3, r.to, 0.8); let i = 0;
+      while (i < face.length - 1) {
+        const sheer = (k) => face[k].y - face[k + 1].y > 1.5 * Math.hypot(face[k].x - face[k + 1].x, face[k].z - face[k + 1].z); if (!sheer(i)) { i++; continue; }
+        let e = i; while (e < face.length - 1 && (sheer(e) || (e < face.length - 2 && sheer(e + 1)))) e++; const top = face[i].y, drop = top - face[e].y, b = i; i = e + 1; if (drop < 7) continue;
+        const long = drop * Math.min(0.97, 0.42 + 0.62 * h(2 + (b % 5))), wob = 0.5 + 1.1 * h(3), fan = side * (0.05 + 0.13 * h(4)), sd = r.k * 3.1 + q * 1.7 + b, at = (m, more = 0) => { // m down from the lip
+          const y = top - m; let k = b; while (k < e - 1 && face[k + 1].y > y) k++; const p = face[k], n = face[k + 1], t = Math.max(0, Math.min(1, (p.y - y) / (p.y - n.y + 1e-6))), low_ = m / long, away = 0.35 + 0.35 * Math.abs(vnoise(m / 6 + sd, 1.7)) + 0.5 * Math.sin(Math.min(1, m / 3) * 1.57) * (1 - low_) , w = (vnoise(m / 7.5 + sd, 4.4) * wob + vnoise(m / 2.3 + sd, 8.1) * 0.2) * Math.min(1, m / 4) + fan * m + more;
+          return { x: p.x + (n.x - p.x) * t + ux * w + ox * away, y, z: p.z + (n.z - p.z) * t + uz * w + oz * away }; };
+        const pts = []; { const p = at(0); for (const [back_, up] of [[0.7, 0], [0.35, 0.08], [0.05, 0.06]]) pts.push({ x: p.x - ox * (back_ + 0.35), y: Math.max(top + up, ground(p.x - ox * (back_ + 0.35), p.z - oz * (back_ + 0.35)) + up), z: p.z - oz * (back_ + 0.35) }); } // (from the turf at its edge, over)
+        for (let m = 0.5; m < long; m += step) pts.push(at(m)); pts.push(at(long)); if (pts.length < 6) continue; const thick = 0.028 + 0.055 * h(6) ** 1.5; strand(pts, thick, h(7));
+        // it forks toward its foot, as roots do
+        if (!low) for (let f = 0; f < 3; f++) { if (h(12 + f) < 0.25) continue; const m0 = long * (0.3 + 0.5 * h(8 + f)), l = [], way_ = (h(14 + f) < 0.5 ? -1 : 1) * (0.25 + 0.45 * h(16 + f)), end = Math.min(drop * 0.98, m0 + 4 + 9 * h(18 + f)); for (let m = m0; m < end; m += step * 0.8) l.push(at(m, way_ * (m - m0) ** 0.8)); if (l.length > 3) strand(l, thick * 0.6, h(20 + f)); }
+      }
+    }
   }
   };
   // over the cave: they come down off the hill's back and hang across its brow
@@ -75,7 +86,7 @@ export function rootJobs(ground, done) {
       if (u < 1 && roof(u, v, 1) > 0 && backAt(u, v) < roof(u, v, 1) + 0.2) { const b = l[l.length - 1], long = Math.min(7, 1 + 7 * h(7) ** 1.5); for (let y = 0.5; y < long; y += 0.6) l.push({ x: b.x + Math.sin(y * 1.3 + k) * 0.12, y: b.y - y, z: b.z }); break; }
     }
     if (l.length < 6) continue;
-    strand(l, 0.055 + 0.1 * h(5) ** 1.5, h(6));
+    strand(l, 0.03 + 0.055 * h(5) ** 1.5, h(6));
   }
   };
   const all = () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aN', new THREE.Float32BufferAttribute(dir, 3)); g.setAttribute('aS', new THREE.Float32BufferAttribute(att, 4)); g.setIndex(ix); g.computeBoundingSphere(); done(g); }, jobs = [];
@@ -162,6 +173,7 @@ export function createVale(scene, sky, { light, gift }) {
       const per = low ? 2 : 4, n = f.feet.length * per, g = new THREE.InstancedBufferGeometry(), A = new Float32Array(n * 4), B = new Float32Array(n); f.feet.forEach((p, i) => { for (let k = 0; k < per; k++) { A.set([p.x, p.y + 0.5, p.z, p.r * (0.8 + 0.4 * hash2(i, k))], (i * per + k) * 4); B[i * per + k] = hash2(i * 3 + 1, k * 7); } });
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3)); g.setAttribute('aQ', new THREE.BufferAttribute(new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1]), 2)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(B, 1)); g.instanceCount = n;
       const s = new THREE.Mesh(g, mat(VALE_SHADERS.spray2)); s.renderOrder = 5; s.frustumCulled = false; group.add(s); },
+    () => gemSheet(0), () => gemSheet(1), // (first of all: nobody is to walk through them)
     ...rootJobs(ground, (g) => { const m = new THREE.Mesh(g, mat(VALE_SHADERS.root, { side: THREE.DoubleSide })); m.renderOrder = 4; m.frustumCulled = false; group.add(m); near.clear(); }),
     ...growth.jobs,
     () => { stone = rockMaterial(true); const m = new THREE.Mesh(caveGeometry(GROTTO), stone); m.castShadow = m.receiveShadow = true; cave.add(m); },
@@ -173,9 +185,9 @@ export function createVale(scene, sky, { light, gift }) {
       const m = new THREE.Mesh(g, mat(VALE_SHADERS.veil, { side: THREE.DoubleSide }, false)); m.renderOrder = 7; cave.add(m); },
     () => { // the crystals: each cluster on its own foot, leaning as it grew
       inner = new THREE.Group(); group.add(inner); const by = [[], [], [], []], glass = crystalMaterial(sky, L3); for (const q of grottoGems()) by[q.v].push(q);
-      const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), ax = new THREE.Vector3(), P = new THREE.Vector3(), Sc = new THREE.Vector3();
+      const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), Sc = new THREE.Vector3();
       by.forEach((l, v) => { if (!l.length) return; const g = clusterShape(v, low ? 0 : 1), at = (k, n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(l.length * n), n); g.setAttribute(k, a); return a; }, foot = at('aFoot', 1), lit = at('aLit', 1), kin = at('aI', 4), m = new THREE.InstancedMesh(g, glass, l.length);
-        l.forEach((q, i) => { ax.set(Math.cos(q.way), 0, -Math.sin(q.way)); Q.setFromAxisAngle(ax, (q.hang ? Math.PI : 0) + q.lean).multiply(Y.setFromAxisAngle(up, q.yaw)); m.setMatrixAt(i, M.compose(P.set(q.x, q.y, q.z), Q, Sc.setScalar(q.s))); foot.array[i] = -1e3; lit.array[i] = -1e3; kin.array.set([q.tint, q.ph, q.s, 0], i * 4); });
+        l.forEach((q, i) => { gemTurn(q, Q); m.setMatrixAt(i, M.compose(P.set(q.x, q.y, q.z), Q, Sc.setScalar(q.s))); foot.array[i] = -1e3; lit.array[i] = -1e3; kin.array.set([q.tint, q.ph, q.s, 0], i * 4); });
         m.frustumCulled = false; inner.add(m); });
       const n = low ? 60 : 170, p = new Float32Array(n * 3), a = new Float32Array(n * 4), mg = new THREE.BufferGeometry(); for (let i = 0; i < n; i++) { const d = hash2(i, 3) < 0.7, w = hash2(i, 4) * 6.283, r = Math.sqrt(hash2(i, 5)) * ROOM2.r * 0.8, u = d ? ROOM2.u + Math.cos(w) * r : 4 + 26 * hash2(i, 6), v = d ? ROOM2.v + Math.sin(w) * r : way(u, 1) + (hash2(i, 7) - 0.5) * 3, c = Math.max(0.6, roof(u, v, 1)), q = grotto.toWorld(u, v); p.set([q.x, GROTTO.y + (0.3 + hash2(i, 8) * (c - 0.5)) * GROTTO.k, q.z], i * 3); a.set([hash2(i, 9), hash2(i, 10), hash2(i, 11), hash2(i, 12)], i * 4); }
       mg.setAttribute('position', new THREE.BufferAttribute(p, 3)); mg.setAttribute('aM', new THREE.BufferAttribute(a, 4)); motes = new THREE.Points(mg, mat(VALE_SHADERS['cave-mote'], { blending: THREE.AdditiveBlending }, false)); motes.frustumCulled = false; motes.renderOrder = 6; inner.add(motes); },

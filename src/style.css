@@ -1191,14 +1191,12 @@ body.touring #compassView{display:none}
 #bagList li.gear .num em{display:block;font-style:normal;font-size:10px;color:var(--amber);white-space:nowrap}
 
 /* ---------- hunting: health, the bite, the scope (hunting.js) ---------- */
-#hp{display:flex;align-items:center;gap:6px;width:var(--stack-w);margin-top:6px;padding:4px 7px;background:rgba(10,10,10,.55);border:1px solid rgba(255,255,255,.18);pointer-events:none}
+/* right under the experience bar and as long as it, no box about it: how much is left, written on the bar */
+#hp{position:relative;box-sizing:border-box;width:var(--stack-w);height:14px;margin-top:4px;background:rgba(10,10,10,.72);overflow:hidden;pointer-events:none}
 #hp[hidden]{display:none}
-#hp .hp-k{font-size:10px;color:#f4d6cf;white-space:nowrap}
-#hp .hp-bar{flex:1;height:6px;background:rgba(255,255,255,.14);overflow:hidden}
-#hp .hp-bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#c0392b,#ef6b4f);transition:width .25s}
-#hp b{font:400 13px/1 var(--num);color:#fff;min-width:24px;text-align:right}
-#hp.danger{border-color:rgba(226,80,60,.8);box-shadow:0 0 0 1px rgba(226,80,60,.35)}
-#hp.low .hp-bar i{animation:hp-pulse .8s ease-in-out infinite}
+#hp i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#c0392b,#ef6b4f);transition:width .25s}
+#hp b{position:absolute;inset:0;display:grid;place-items:center;font:400 12px/1 var(--num);color:#fff;text-shadow:0 0 2px #000,0 1px 2px rgba(0,0,0,.8)}
+#hp.low i{animation:hp-pulse .8s ease-in-out infinite}
 @keyframes hp-pulse{50%{opacity:.45}}
 /* the breath under the sea (dive.js): as the health bar, in the water's blue */
 #breath{display:flex;align-items:center;gap:6px;width:var(--stack-w);margin-top:6px;padding:4px 7px;background:rgba(10,10,10,.55);border:1px solid rgba(255,255,255,.18);pointer-events:none}
