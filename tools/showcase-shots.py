@@ -42,15 +42,14 @@ STAGE = r"""
     for (const f of [...G.fires.list]) G.fires.remove(f);
     if (G.camp.observing) G.camp.stopLooking();
     // everyone is parked far off (a 'fire' that never goes out keeps them from wandering back in) until a scene calls them
-    for (const b of B) { b.fire = { x: 1e6, z: 1e6 }; b.isLit = () => true; b.state = 'idle'; b.t = 999; b.emote = null; b.say = ''; b.sayT = 0; b.label.classList.remove('say'); b.label.textContent = b.name; b.P.x = 1e6; b.P.z = 1e6; }
+    for (const b of B) { b.fire = { x: 1e6, z: 1e6 }; b.isLit = () => true; b.state = 'fireSit'; b.sitT = 1; b.t = 1e9; b.emote = null; b.re = null; b.emoji = null; b.mate = null; b.ground = null; b.P.x = 1e6; b.P.z = 1e6; }
   }
-  /** a bot standing at (x, z) facing (fx, fz), doing an emote (or nothing), maybe saying something */
-  function bot(i, x, z, fx, fz, emote, line) {
+  /** a bot standing at (x, z) facing (fx, fz), doing an emote (or nothing), (they never talk) */
+  function bot(i, x, z, fx, fz, emote) {
     const b = B[i]; if (!b) return;
     Object.assign(b.P, { x, z, y: S(x, z).h, vx: 0, vz: 0, face: Math.atan2(fx - x, fz - z) });
-    b.fire = null; b.rod.visible = false;
-    if (emote) { b.state = 'emote'; b.emote = emote; b.emoteT = Math.random() * 0.6; b.t = 999; } else { b.state = 'look'; b.t = 999; b.lookT = 0; }
-    if (line) { b.say = line; b.sayT = 999; b.label.classList.add('say'); }
+    b.fire = null; b.rod.visible = false; b.ground = null; b.to = null; b.passAt = 1e9;
+    if (emote) { b.state = 'emote'; b.emote = emote; b.emoteT = Math.random() * 0.6; b.t = 999; } else { b.state = 'stand'; b.t = 999; }
   }
   const at = (x, z, f, side, ahead) => [x + Math.sin(f) * ahead + Math.cos(f) * side, z + Math.cos(f) * ahead - Math.sin(f) * side];
 
@@ -64,7 +63,7 @@ STAGE = r"""
       const pts = [[-1.9 * k, 1.4, 'wave', 'hi there!'], [1.7 * k, 1.1, 'cheer', ''], [-0.7 * k, 3.1, 'clap', ''], [0.9 * k, 3.4, null, 'nice hat']];
       pts.forEach(([sd, dp, em, line], i) => {
         const bx = x + Math.cos(cy) * sd - Math.sin(cy) * dp, bz = z - Math.sin(cy) * sd - Math.cos(cy) * dp;
-        bot(i, bx, bz, bx + Math.sin(cy) * 10, bz + Math.cos(cy) * 10, em, line);
+        bot(i, bx, bz, bx + Math.sin(cy) * 10, bz + Math.cos(cy) * 10, em);
       });
       setTimeout(() => G.emotes.play('wave'), 200);
       view(cy, 0.3, shape === 'p' ? 6.2 : 6.4);
@@ -74,7 +73,6 @@ STAGE = r"""
       const [x, z] = openAround(G.P.x + 300, G.P.z - 200, 7, 1, 2.6), h = S(x, z).h; // a sandy shore: no tall grass round the fire
       const fire = G.fires.spawn(x, h, z, { id: 'shot-fire', mine: false, ownerName: B[0].name, litUntil: G.serverNow() + 30 * 60e3 }, true);
       G.bots.sitAt(fire, 3, (q) => G.fires.isLit(q));
-      B[1].say = 'caught a moonfin last night'; B[1].sayT = 999; B[1].label.classList.add('say');
       const a = 5.84; G.placeAt(x + Math.sin(a) * 1.35, z + Math.cos(a) * 1.35, a + Math.PI);
       G.actions.startCamp(); // sits at the lit fire beside them
       view(shape === 'p' ? a + 0.3 : a + 0.75, shape === 'p' ? 0.32 : 0.24, shape === 'p' ? 5.2 : 5.6);
@@ -153,7 +151,7 @@ STAGE = r"""
       // climbers: one waves up at you, two are on their way up the snow, one sits by the fire
       [[25, 2.5, 'wave', 'nice launch!'], [29, -2, null, ''], [33, 1, null, '']].forEach(([t, sd, em, line], i) => {
         const [bx, bz] = P(t, sd * sg);
-        if (em) bot(i, bx, bz, ...P(14, 0), em, line); else bot(i, bx, bz, ...P(-30, 0), null, line);
+        if (em) bot(i, bx, bz, ...P(14, 0), em); else bot(i, bx, bz, ...P(-30, 0), null);
       });
       if (B[3]) G.bots.sitAt(G.fires.nearest(fx, fz, 2), 1, (q) => G.fires.isLit(q));
       // you: in the air over the slope, wing open, heading on down it

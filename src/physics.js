@@ -7,7 +7,8 @@ import { fallsCurrent, fallsWater } from './wonders.js';
 
 export const WALK = 2.3, RUN = 4.8;
 export const SWIM_DEPTH = -1.15, SWIM_Y = -1.1;
-const G = 26, RADIUS = 0.35, JUMP_V = 9.5, HEAD = 1.72; // (the top of the head, over the feet)
+export const JUMP_V = 9.5, GRAVITY = 26;
+const G = GRAVITY, RADIUS = 0.35, HEAD = 1.72; // (the top of the head, over the feet)
 const SUB = 0.22; // m: the longest step taken between two looks at the walls
 const RATE = { ground: 9, brake: 12, air: 1.6, water: 3, flung: 0.35 }; // how fast velocity follows input (1/s)
 const SLIDE_FROM = 1.15; // grade (rise/run) where the ground starts pushing you down (~49°)

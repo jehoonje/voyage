@@ -86,7 +86,6 @@ export default {
   'Tap Jump again in the air to double jump': '점프 중 공중에서 점프 버튼을 한 번 더 누르면 2단 점프!',
   'Press Space again in the air to double jump': '점프 중 공중에서 스페이스를 한 번 더 누르면 2단 점프!',
   'New gear': 'NEW GEAR', 'Crampons': '아이젠', 'No more slipping on snowy slopes': '이제 눈 덮인 비탈에서 미끄러지지 않아요',
-  'mind if I ride along?': '나도 타도 돼?', 'nice raft': '뗏목 좋다', 'thanks for the ride': '태워줘서 고마워',
   'Settings': '설정', 'Language': '언어', 'Changing it takes you back to the start screen.': '바꾸면 처음 화면으로 돌아가요.',
   'Interface size': '인터페이스 크기', 'Notice size': '알림 크기', 'On a small screen, make the buttons and panels or the notices smaller.': '화면이 작은 폰이라면 버튼·창이나 알림을 작게 줄여 보세요.', 'Hide the top display': '상단 정보 숨기기', 'Hide centre notices': '중앙 알림 끄기', 'Measure performance': '성능 측정', 'Cooler phone (30 fps)': '발열 줄이기 (30프레임)', 'Draws half as many frames a second: the phone stays cooler and the battery lasts longer, a little less smooth.': '1초에 그리는 횟수를 절반으로 줄여요. 폰이 덜 뜨거워지고 배터리가 오래가는 대신 조금 덜 부드러워요.', 'Terms of use': '이용 약관', 'Back to the main screen': '메인으로 나가기',
   'Echo is a free exploration game. Features may change or stop at any time.': 'Echo는 무료 탐험 게임이에요. 기능은 예고 없이 바뀌거나 중단될 수 있어요.',
@@ -478,13 +477,6 @@ export default {
   'Big pack': '큰 배낭', 'Camo pack': '카모 배낭', 'Daypack': '데이팩', 'Fingerless gloves': '핑거리스 장갑', 'Gloves': '장갑', 'Goggles': '고글',
   'Harness vest': '하네스 베스트', 'Headphones': '헤드폰', 'Rope belt': '로프 벨트', 'Rope sling': '로프 슬링', 'Sling bag': '슬링백',
 
-  /* ---------- what the other explorers say ---------- */
-  'hey': '안녕', 'hey there': '안녕하세요~', 'hi': '하이', 'oh — hey': '앗, 안녕', 'morning': '좋은 아침~',
-  'nice spot': '여기 명당이네', 'quiet out here': '여긴 조용하다', 'good light today': '오늘 햇살 좋네',
-  'any luck?': '좀 잡았어?', 'nothing biting': '입질이 없네', 'saw a big one': '방금 대물 봤어', 'cold water': '물 차갑다',
-  'brb': '잠깐만~', 'warm one': '따뜻하다', 'nice fire': '불 좋네',
-  'oh, nice': '오, 좋다', 'found some': '좀 찾았다', 'these are good': '이거 괜찮네',
-  'weird carvings': '조각 신기하네', 'who made this?': '누가 만든 걸까?',
   "Couldn't build it · {why}": '만들지 못했어요 · {why}',
   'Start': '시작하기',
   'Touch the left side of the screen: a joystick appears under your thumb · push it to walk': '화면 왼쪽을 터치하면 손가락 아래에 조이스틱이 생겨요 · 밀어서 이동하세요',
