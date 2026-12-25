@@ -3,6 +3,7 @@
 // time: 0 = midnight, 0.25 ≈ sunrise, 0.5 = noon, 0.75 ≈ sunset.
 import { isKo } from './i18n.js';
 import { AIR } from './airlight.js'; // (first: it patches three's fog and shadows before anything is made with them)
+import './shadowSkip.js'; // (and a resting light's shadow map left unread: shadowSkip.js)
 import * as THREE from 'three';
 import { SHADOW_ONLY } from './layers.js';
 import { sstep, mix } from './noise.js';
