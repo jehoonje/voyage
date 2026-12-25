@@ -56,6 +56,30 @@ export function liteFronds(g, segs) {
   out.computeBoundingSphere();
   return out;
 }
+/** a cabbage tree's crown, far off: every tuft kept (a whole tuft gone leaves a bare branch end), two of its three cards,
+ *  each grown a little round its middle. Two thirds of the cards: still well under the coconut palm's far crown */
+export function liteTufts(g, per = 3) {
+  const n = g.attributes.position.count, cards = n / 6;
+  if (cards % per) return liteCards(g);
+  return thinKeep(g, (k) => k % per !== per - 1, 1.25);
+}
+function thinKeep(g, keepCard, grow) {
+  const A = g.attributes, n = A.position.count / 6, keep = [];
+  for (let k = 0; k < n; k++) if (keepCard(k)) keep.push(k);
+  const out = new THREE.BufferGeometry();
+  for (const name in A) {
+    const a = A[name], w = a.itemSize, arr = new Float32Array(keep.length * 6 * w);
+    keep.forEach((k, j) => { for (let i = 0; i < 6; i++) for (let e = 0; e < w; e++) arr[(j * 6 + i) * w + e] = a.getComponent(k * 6 + i, e); });
+    out.setAttribute(name, new THREE.BufferAttribute(arr, w));
+  }
+  const P = out.attributes.position, c = new THREE.Vector3(), v = new THREE.Vector3();
+  for (let j = 0; j < keep.length; j++) {
+    c.set(0, 0, 0); for (let i = 0; i < 6; i++) c.add(v.fromBufferAttribute(P, j * 6 + i)); c.multiplyScalar(1 / 6);
+    for (let i = 0; i < 6; i++) { v.fromBufferAttribute(P, j * 6 + i).sub(c).multiplyScalar(grow).add(c); P.setXYZ(j * 6 + i, v.x, v.y, v.z); }
+  }
+  out.computeBoundingSphere();
+  return out;
+}
 /** leaf cards: non-indexed, 6 vertices a card; or indexed, two triangles a card (as a quad is exported) */
 export function liteCards(g) {
   if (g.index) return liteIndexedCards(g);

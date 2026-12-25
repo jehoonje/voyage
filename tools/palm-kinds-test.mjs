@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { vnoise } from '../src/noise.js';
 import { buildModels } from '../src/treeModels.js';
-import { liteTrunk, liteFronds, liteCards } from '../src/lite.js';
+import { liteTrunk, liteFronds, liteCards, liteTufts } from '../src/lite.js';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m); if (!c) fails++; };
 const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
@@ -48,6 +48,8 @@ for (const [k, segs] of [['palmFronds', 4], ['dateFronds', 4], ['nikauFronds', 6
   }
   ok(joined && tri(L) <= tri(liteCards(M[k])), `${k} far off: whole fronds kept, joined end to end, no more triangles  ${tri(L)} (cards ${tri(liteCards(M[k]))})`);
 }
+{ const L = liteTufts(M.cabbageTufts, 3), tufts = M.cabbageTufts.attributes.position.count / 18, kept = L.attributes.position.count / 6;
+  ok(kept === tufts * 2 && tri(L) + tri(M.cabbageTrunk) < tri(liteFronds(M.palmFronds, 4)) + tri(M.palmTrunk), `a cabbage tree far off keeps every tuft (two cards of three each), still lighter than a coconut palm far off  ${kept} cards of ${tufts * 3}`); }
 ok(veg.includes("FROND_SEGS[t] && mat.alphaTest ? liteFronds(g, FROND_SEGS[t])") && /const FROND_SEGS = \{ palm: 4, datepalm: 4, nikau: 6 \}/.test(veg), 'the far palms drawn with them');
 
 // which kind where: groves along the shore, one kind a chunk
