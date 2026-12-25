@@ -17,7 +17,7 @@ const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
   ok(`saguaros from ${hs[0].toFixed(1)} m to ${hs[999].toFixed(1)} m tall`, hs[0] < 2.2 && hs[999] > 7.5);
   ok(`more young ones than giants (median ${hs[500].toFixed(1)} m)`, hs[500] < (hs[0] + hs[999]) / 2);
   ok(`the average about as before (${avg.toFixed(2)} m vs ${before.toFixed(2)} m)`, Math.abs(avg - before) / before < 0.12);
-  ok('the drawn size and the one you bump into agree', src('chunks.js').includes('cactusSize(rr) : 0.75 + rr * 0.6') && src('chunks.js').includes('r: TRUNK_R.cactus * cactusSize(rr)'));
+  ok('the drawn size and the one you bump into agree', src('chunks.js').includes('cactusSize(rr) : treeSize(t, rr, L[q * 6 + 1])') && src('chunks.js').includes('r: TRUNK_R.cactus * cactusSize(rr)'));
 }
 // 2. great dunes here and there: tall sand hills in some of the desert, small ripples in the rest
 {

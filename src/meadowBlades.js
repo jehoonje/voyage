@@ -8,10 +8,12 @@
 //   · cost: a blade is a solid strip with nothing cut out of it, so a phone's graphics chip draws what is in front
 //     once and skips the rest (a cut-out card it must draw again and again). A tuft near by has many blades, farther
 //     off fewer and wider ones, and only the tufts in view are sent at all (Cull, also used by grass.js).
+import { SUN_SHADOW_W } from './sunShadow.js';
 import * as THREE from 'three';
 import { ATMOS } from './atmos.js';
 import { DEW_HEAD } from './dew.js';
 import { windTime } from './wind.js';
+import { groundVersion, changedSince } from './homeGround.js';
 
 /** the wind blows this way over the land (x, z), as it always has for the grass */
 export const GUST_GLSL = /* glsl */ `
@@ -105,11 +107,12 @@ const FRAG = /* glsl */ `
 #include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
 #include <shadowmask_pars_fragment>
+${SUN_SHADOW_W}
 uniform vec3 uAmb, uSun; uniform vec4 uFire; uniform vec3 uSunWay;
 ${DEW_HEAD}
 varying vec3 vCol, vWorld; varying vec3 vLit; varying vec2 vB;
 void main(){
-  float sunLit = getShadowMask();
+  float sunLit = sunShadowW();
   vec3 lit = uAmb * vLit.x + uSun * sunLit * vLit.y;
 #ifdef USE_FOG
   // with the sun behind it, the light comes through, warm and yellow-green (as the cards have it: grass.js)
@@ -226,7 +229,7 @@ export function createBlades(scene, { spacing, reach, levels: LV, thatch = 40, p
   const cellX = new Int32Array(N).fill(1 << 30), cellZ = new Int32Array(N).fill(1 << 30);
   const D = new Float32Array(N * 9); // x y z size, tint, slope
   const out = { x: 0, y: 0, z: 0, scale: 0, r: 0, g: 0, b: 0, sx: 0, sz: 0 };
-  let lastKey = NaN, dirty = true, seen = -1, on = true;
+  let lastKey = NaN, dirty = true, seen = -1, on = true, homesSeen = groundVersion();
   return {
     reach, levels,
     set visible(v) { on = v; for (const l of levels) l.mesh.visible = v; },
@@ -238,6 +241,10 @@ export function createBlades(scene, { spacing, reach, levels: LV, thatch = 40, p
     /** the tufts of the cells round (ex, ez), the eye: only those that came in since the last time are worked out */
     fill(ex, ez) {
       const fx = ex / spacing, fz = ez / spacing, key = Math.floor(fx * 2) * 65536 + Math.floor(fz * 2);
+      if (homesSeen !== groundVersion()) { // a house came or went: its ground is planted anew (homeGround.js)
+        for (const h of changedSince(homesSeen)) for (let i = 0; i < N; i++) if (Math.abs(cellX[i] * spacing - h.x) < 12 && Math.abs(cellZ[i] * spacing - h.z) < 12) { cellX[i] = 1 << 30; lastKey = NaN; }
+        homesSeen = groundVersion();
+      }
       if (key === lastKey) return;
       lastKey = key;
       for (let i = 0; i < N; i++) {

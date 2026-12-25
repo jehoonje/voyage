@@ -6,6 +6,7 @@
 // Wind, gusts, distance fade and "push away from the player" run on the GPU.
 // The green grass of every land and the straw of autumn: the tufts round the eye are drawn blade by blade instead (meadowBlades.js), and these cards take over
 // from them farther out.
+import { SUN_SHADOW_W } from './sunShadow.js';
 import * as THREE from 'three';
 import { DEW_HEAD } from './dew.js';
 import { ATMOS } from './atmos.js';
@@ -20,6 +21,7 @@ import { walkAt } from './walks.js';
 import { models } from './glb.js';
 import { createBlades, Cull, GUST_GLSL } from './meadowBlades.js';
 import { trampled, fernDrift } from './turf.js';
+import { groundVersion, changedSince } from './homeGround.js';
 import { QUALITY } from './quality.js';
 import { pathHere, flowerPatch, swardAt, blossomNear } from './blossom.js';
 
@@ -135,8 +137,9 @@ const FRAG = /* glsl */ `
 #include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
 #include <shadowmask_pars_fragment>
+${SUN_SHADOW_W}
 uniform sampler2D uTex;
-uniform vec3 uAmb; uniform vec3 uSun; uniform vec4 uFire; uniform float uPre;
+uniform vec3 uAmb; uniform vec3 uSun; uniform vec4 uFire; uniform float uPre; uniform float uEdge;
 uniform vec3 uSunWay; // (toward the sun or the moon)
 ${DEW_HEAD}
 varying vec3 vCol; varying vec3 vWorld; varying vec2 vUv; varying float vH; varying float vEdge; varying float vThin; varying float vCard; varying float vSeed;
@@ -145,10 +148,12 @@ void main(){
   // a card seen edge-on (from above, a hard line) thins away, its blades' tips going first
   // (and a crossed card has no straight foot: each of its blades ends in the ground at a height of its own)
   float foot = vCard > .5 ? 1. - smoothstep(0., .03 + .17 * fract(sin(floor(vUv.x * 41. + vSeed * 97.) * 12.9898) * 43758.5453), vH) : 0.;
-  if (t.a < .4 + .5 * (1. - smoothstep(.1, .42, vEdge)) * (.4 + .6 * vH) + .62 * vThin + .7 * foot) discard;
+  // (uEdge: how much a field thins its cards seen edge-on; the tall reeds hardly at all, or seen side-on their thin stems
+  // broke into rows of dark dots)
+  if (t.a < .4 + .5 * uEdge * (1. - smoothstep(.1, .42, vEdge)) * (.4 + .6 * vH) + .62 * vThin + .7 * foot) discard;
   if (uPre > .5) t.rgb = min(t.rgb / max(t.a, .02), 1.); // (textures.js: kept multiplied by its alpha, so far tufts keep their colour instead of going black)
   // the lower part of a meadow sits in its own shade
-  float sunLit = getShadowMask();
+  float sunLit = sunShadowW();
   vec3 lit = uAmb * (.65 + .5 * vH) + uSun * sunLit * (.75 + .35 * vH);
 #ifdef USE_FOG
   // a blade is thin: with the sun behind it, the light comes through, warm and yellow-green
@@ -188,7 +193,7 @@ function nearAndFar(scene, opts, { grid, spacing, width, cards = 3, nearW }) {
 export const keepOf = (fx, fz) => [hash2(fx * 3 + 7, fz * 5 - 2) < 0.5 ? 0 : 1, hash2(fx * 11 - 4, fz * 7 + 9) < 0.5 ? 0 : 1];
 
 /** One wrapped field. place(x, z, r, s, out, jx) returns a scale (0 = none) and writes a tint into out. */
-function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0, meshH = false, place, sparse = null, keep = null, blades = 0, bladeGrid = grid }) {
+function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0, meshH = false, place, sparse = null, keep = null, blades = 0, bladeGrid = grid, edge = 1 }) {
   // (bladeGrid: the meadow's tufts go this much farther than the others': only those in view are drawn, so there is room)
   const radius = (grid * spacing) / 2, bladeRadius = (bladeGrid * spacing) / 2; grid = bladeGrid;
   const N = grid * grid;
@@ -212,6 +217,7 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
   uniforms.uPart = PART;
   uniforms.uTex = { value: map };
   uniforms.uPre = { value: map && map.premultiplyAlpha ? 1 : 0 };
+  uniforms.uEdge = { value: edge };
   const mat = new THREE.ShaderMaterial({
     uniforms, vertexShader: VERT, fragmentShader: FRAG, fog: true, lights: true, side: THREE.DoubleSide, alphaToCoverage: true,
   });
@@ -223,7 +229,7 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
 
   const cellX = new Int32Array(N).fill(1 << 30), cellZ = new Int32Array(N).fill(1 << 30);
   const rgb = [0, 0, 0];
-  let lastKey = NaN;
+  let lastKey = NaN, homesSeen = groundVersion();
 
   /** one tuft of the near grid's cell (cx, cz), at its spacing sp: where it stands, and its size (0: none) */
   const tuft = { x: 0, z: 0, y: 0, scale: 0 };
@@ -296,6 +302,10 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
       uniforms.uPlayer.value.set(px, 0, pz);
       const fx = px / spacing, fz = pz / spacing;
       const key = Math.floor(fx * 2) * 65536 + Math.floor(fz * 2); // the wrap only moves on whole/half cells
+      if (homesSeen !== groundVersion()) { // a house came or went: its ground is planted anew
+        for (const h of changedSince(homesSeen)) for (let i = 0; i < N; i++) if (Math.abs(cellX[i] * spacing - h.x) < 12 && Math.abs(cellZ[i] * spacing - h.z) < 12) { cellX[i] = 1 << 30; lastKey = NaN; }
+        homesSeen = groundVersion();
+      }
       if (key === lastKey) return;
       lastKey = key;
       let lo = N, hi = -1;
@@ -386,7 +396,7 @@ export function createGrass(scene) {
 
   // reeds and rushes along the waterline, including the shallows
   const reeds = nearAndFar(scene, {
-    grid: touch ? 44 : 56, spacing: 1.1, geometry: crossedCards(2, 0.9), map: T.reeds, stiff: 0.6,
+    grid: touch ? 44 : 56, spacing: 1.1, geometry: crossedCards(2, 0.9), map: T.reeds, stiff: 0.6, edge: 0.25,
     sparse: (s) => biome(s) === 'beach', // (a sea beach's odd clump: kept whole)
     place(x, z, r, s, out) {
       const b = biome(s);
@@ -397,6 +407,9 @@ export function createGrass(scene) {
       if (r >= shore * (b === 'beach' ? 0.015 : 0.75)) return 0;
       const wa = winterAt(x, z); // in winter, dry and pale
       out[0] = 0.95 + wa * 0.2; out[1] = 0.95; out[2] = 0.9 - wa * 0.25;
+      // a sea beach's odd clump is dune grass in the sun and salt, pale grey-green and straw, not a riverbank's dark
+      // rushes: on the bright sand the dark ones, in a palm's shade, read near black
+      if (b === 'beach') { out[0] = 1.95; out[1] = 1.7; out[2] = 1.9; }
       return 1.5 + r * 0.9;
     },
   }, { grid: touch ? 50 : 64, spacing: 2.2, width: 1.6, cards: 2, nearW: 0.9 });

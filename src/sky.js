@@ -3,6 +3,7 @@
 // time: 0 = midnight, 0.25 ≈ sunrise, 0.5 = noon, 0.75 ≈ sunset.
 import { isKo } from './i18n.js';
 import { AIR } from './airlight.js'; // (first: it patches three's fog and shadows before anything is made with them)
+import './shadowSkip.js'; // (and a resting light's shadow map left unread: shadowSkip.js)
 import * as THREE from 'three';
 import { SHADOW_ONLY } from './layers.js';
 import { sstep, mix } from './noise.js';
@@ -531,6 +532,7 @@ export function createEnvironment(scene, startTime = 0.3) {
       skyU.uGlow.value = 0.3 * (1 - galaxy * 0.75) * fm;
       skyU.uMoon.value = sstep(0, 0.12, -el) * (1 - grey) * (1 - galaxy * 0.7); // (under a dark sky the moon's glow stands back for the Milky Way)
     }
+    ATMOS.day.value = el >= 0 ? sstep(0, 0.15, el) : 0; // (the water lilies open by it: vegetation.js)
     if (burn > 0.002) { key.color.lerp(FIRE_SUN, burn * 0.8); key.intensity *= 1 + 0.1 * burn; skyU.uDisc.value.lerp(FIRE_SUN, burn * 0.7); skyU.uHalo.value.lerp(tmpC.setRGB(1, 0.32, 0.12), burn * 0.85); skyU.uGlow.value *= 1 - 0.35 * burn; } // (a red sun, seen through smoke)
     discDir.copy(dir);
     if (discDir.y < 0.02) { discDir.y = 0.02; discDir.normalize(); }

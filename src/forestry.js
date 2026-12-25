@@ -3,26 +3,43 @@
 import * as THREE from 'three';
 
 /** trees of one kind still differ in height: a per-tree vertical stretch */
-export const treeStretch = (rr) => 0.84 + 0.34 * ((rr * 7.31) % 1);
-export const CHOPPABLE = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'birch', 'willow']);
+// (the palms more than the rest: a coconut palm may be a short stout one or a tall slender one, half as tall again)
+const STRETCH = { palm: [0.74, 0.74], cabbage: [0.82, 0.42], datepalm: [0.8, 0.5] }; // [least, span]
+export const treeStretch = (rr, t) => { const u = (rr * 7.31) % 1, s = STRETCH[t]; return s ? s[0] + s[1] * u : 0.84 + 0.34 * u; };
+/** and in girth: each tree a little stouter or slimmer than the next, trunk and crown together (an old wide oak beside a
+ *  narrow young one; a stout palm beside a slim one), from another of its own numbers so tall trees are not all thin */
+const GIRTH = { palm: [0.8, 0.45], cabbage: [0.84, 0.4], datepalm: [0.86, 0.34] }; // [least, span]
+export const treeGirth = (rr, t) => { const u = (rr * 9.83) % 1, s = GIRTH[t]; return s ? s[0] + s[1] * u : 0.87 + 0.28 * u; };
+export const CHOPPABLE = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'cabbage', 'datepalm', 'pohutukawa', 'birch', 'willow']);
 export const RESPAWN_MS = 45000;
 const GROW_MS = 2500;
 
 /** tree key → time (performance.now ms) at which it grows back */
 export const felled = new Map();
 
-const d = new THREE.Object3D(), qFall = new THREE.Quaternion(), qYaw = new THREE.Quaternion();
+const d = new THREE.Object3D(), qFall = new THREE.Quaternion(), qYaw = new THREE.Quaternion(), qLean = new THREE.Quaternion();
+const leanAxis = new THREE.Vector3();
+
+/** q: a tree's turn about its own trunk (rr), then leaning lean radians toward the heading dir (a palm leans toward the
+ *  sea: chunks.js); the same for a tree as it is set out and as it falls or grows back here */
+export function treeTurn(q, rr, lean = 0, dir = 0) {
+  q.setFromAxisAngle(UP, rr * 6.283);
+  if (!lean) return q;
+  leanAxis.set(Math.sin(dir), 0, -Math.cos(dir));
+  return q.premultiply(qLean.setFromAxisAngle(leanAxis, lean));
+}
 const axis = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
 /** fall: radians toward (dx,dz); grow: 0..1 scale factor */
 export function poseTree(t, fall = 0, dx = 0, dz = 1, grow = 1) {
   axis.set(dz, 0, -dx).normalize();
   qFall.setFromAxisAngle(axis, fall);
-  qYaw.setFromAxisAngle(UP, t.rr * 6.283);
+  treeTurn(qYaw, t.rr, t.lean || 0, t.leanDir || 0);
   d.position.set(t.x, t.y, t.z);
   d.quaternion.copy(qFall).multiply(qYaw);
   const g = t.sc * Math.max(grow, 0.0001);
-  d.scale.set(g, g * treeStretch(t.rr), g);
+  const w = g * treeGirth(t.rr, t.type);
+  d.scale.set(w, g * treeStretch(t.rr, t.type), w);
   d.updateMatrix();
   for (const m of t.meshes) {
     m.setMatrixAt(t.idx, d.matrix);

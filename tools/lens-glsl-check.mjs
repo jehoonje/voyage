@@ -92,8 +92,15 @@ const FOLIAGE = { foliage: [DEFS + 'in vec3 color;\n' + folV, DEFS + 'vec4 linea
 // the grass's own shader (grass.js needs a page to load, so its source is read as text)
 const { readFileSync } = await import('fs');
 const gsrc = readFileSync(new URL('../src/grass.js', import.meta.url), 'utf8');
-const lit = (name) => { const a = gsrc.indexOf('const ' + name + ' = /* glsl */ `') ; const b = gsrc.indexOf('`;', a); return gsrc.slice(gsrc.indexOf('`', a) + 1, b).replace('${DEW_HEAD}', DEW_HEAD).replace('${GUST_GLSL}', GUST_GLSL); };
+const { SUN_SHADOW_W } = await import('../src/sunShadow.js');
+const lit = (name) => { const a = gsrc.indexOf('const ' + name + ' = /* glsl */ `') ; const b = gsrc.indexOf('`;', a); return gsrc.slice(gsrc.indexOf('`', a) + 1, b).replace('${DEW_HEAD}', DEW_HEAD).replace('${GUST_GLSL}', GUST_GLSL).replace('${SUN_SHADOW_W}', SUN_SHADOW_W); };
 const GRASS = { grass: [DEFS + lit('VERT'), DEFS + lit('FRAG')], ...Object.fromEntries(Object.entries(BLADE_SHADERS).map(([k, [v, f]]) => [k, [DEFS + v, DEFS + f]])) };
+// and as the game draws them, with the sun's two shadow-casting lights (sky.js): the shadow lookups unrolled, as three
+// does, so the weighted sun shadow (sunShadow.js) is compiled as it runs
+const SHADOWED = DEFS.replace('#define NUM_DIR_LIGHT_SHADOWS 0', '#define NUM_DIR_LIGHT_SHADOWS 2') + '#define USE_SHADOWMAP\n#define SHADOWMAP_TYPE_PCF_SOFT\n';
+const unroll = (src) => src.replace(/#pragma unroll_loop_start\s+for\s*\(\s*int\s+i\s*=\s*0\s*;\s*i\s*<\s*NUM_DIR_LIGHT_SHADOWS\s*;\s*i\s*\+\+\s*\)\s*{([\s\S]+?)}\s+#pragma unroll_loop_end/g, (_, body) => [0, 1].map((k) => body.replace(/\[\s*i\s*\]/g, `[ ${k} ]`).replace(/UNROLLED_LOOP_INDEX/g, k)).join('\n'));
+GRASS['grass-shadowed'] = [SHADOWED + lit('VERT'), SHADOWED + lit('FRAG')];
+for (const [k, [v, f]] of Object.entries(BLADE_SHADERS)) GRASS[k + '-shadowed'] = [SHADOWED + v, SHADOWED + f];
 // the water, as a phone draws it and as a computer does (the whole sky mirrored)
 const { WATER_SHADERS } = await import('../src/sky.js');
 const WATER = { water: [DEFS + WATER_SHADERS.vert(), DEFS + WATER_SHADERS.frag()], 'water-fullsky': [DEFS + '#define FULL_SKY\n' + WATER_SHADERS.vert(), DEFS + '#define FULL_SKY\n' + WATER_SHADERS.frag()] };
@@ -117,10 +124,16 @@ for (const [name, style, inst, look] of [['shark', 'lateral', false, { rig: true
   const D = DEFS + Object.entries(m.defines || {}).map(([k, x]) => `#define ${k} ${x}\n`).join('') + '#define USE_MAP\n#define MAP_UV uv\n' + (inst ? '#define USE_INSTANCING\nin mat4 instanceMatrix;\n' : '');
   SWIM['swim-' + name] = [D + 'in vec3 color;\n' + sh.vertexShader, D.replace('in mat4 instanceMatrix;\n', '') + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + sh.fragmentShader];
 }
-for (const [name, [v, f]] of Object.entries({ ...SWIM, ...WATER, ...FAR, ...TERRAIN, ...STONES, ...DRESSED, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...VOLCANO_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...TORNADO_SHADERS, ...SANDWIND_SHADERS, ...PRECIP_SHADERS, ...OTHER, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
+// the rope bridges (bridges.js): Lambert bent by the bridge's motion, and the same for its shadow
+const { bend } = await import('../src/bridges.js'), BRIDGE = {};
+for (const [name, lib, fat, defs] of [['bridge', 'lambert', true, '#define USE_MAP\n#define MAP_UV uv\nin vec3 color;\n'], ['bridge-shadow', 'depth', false, '#define DEPTH_PACKING 3201\n']]) {
+  const m = bend({}, {}, fat), sh = { uniforms: {}, vertexShader: THREE.ShaderLib[lib].vertexShader, fragmentShader: THREE.ShaderLib[lib].fragmentShader }; m.onBeforeCompile(sh);
+  BRIDGE[name] = [DEFS + defs + sh.vertexShader, DEFS + defs.replace('in vec3 color;\n', '') + (lib === 'lambert' ? 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' : '') + sh.fragmentShader];
+}
+for (const [name, [v, f]] of Object.entries({ ...BRIDGE, ...SWIM, ...WATER, ...FAR, ...TERRAIN, ...STONES, ...DRESSED, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...VOLCANO_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...TORNADO_SHADERS, ...SANDWIND_SHADERS, ...PRECIP_SHADERS, ...OTHER, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
   for (const [kind, src, pre] of [['vert', v, VP], ['frag', f, FP]]) {
     const file = `${DIR}/${name}.${kind}`;
-    const body = kind === 'frag' ? incF(src) : inc(src);
+    const body0 = kind === 'frag' ? incF(src) : inc(src), body = name.endsWith('-shadowed') ? unroll(body0) : body0;
     // (three declares instanceMatrix itself for an instanced mesh: so here too, where a shader uses it without its own)
     const need = kind === 'vert' && /instanceMatrix/.test(body) && !/mat4\s+instanceMatrix/.test(pre + body) ? 'in mat4 instanceMatrix;\n' : '';
     writeFileSync(file, pre + need + body);

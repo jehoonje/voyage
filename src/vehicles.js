@@ -537,6 +537,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
   function call(kind) {
     if (calling) return false;
     if (P.swim && !VEHICLES[kind].amphibious) { progress.toast('Ride', tt('Get out of the water first'), tt('Call it from dry ground')); return false; }
+    if (P.deck) { progress.toast('Rope bridge', tt('Not on the rope bridge'), tt('Step onto firm ground first')); return false; }
     const here = !room(kind, P.x, P.z, P.face) ? { x: P.x, z: P.z, hdg: P.face } : null;
     if (!here && !parkSpot(kind)) { progress.toast('Ride', tt('No room here'), tt('Try a few steps into the open')); return false; }
     const D = VEHICLES[kind];
@@ -673,6 +674,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
       wall: ['A wall of ground', tt('Turn aside and find a gentler way up')],
       cliff: ['A drop', tt('The ground falls away · find another way down')],
       rock: ['Blocked', tt('A tree or a boulder is in the way')],
+      bridge: ['Rope bridge', tt('Too narrow for a ride · cross it on foot')],
       zone: ['Hunting ground', tt('Too dangerous for you yet · it opens at Lv.6')],
     }[reason];
     if (msg) progress.toast(msg[0], msg[1], '');

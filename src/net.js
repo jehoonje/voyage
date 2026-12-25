@@ -192,7 +192,7 @@ function localPresence() {
  */
 /* roomPos(x, z, lx, lz) → { x, z, up } | null: someone in a house's room (rl, rz: where in it) is shown there with you
  * when you are in the same room; anyone else sees them in the cabin itself (x, y, z as sent) */
-export function createNet({ scene: homeScene, camera, local = false, onEvent, ghost = null, share = null, hidePeer = null, warm = null, roomPos = null }) {
+export function createNet({ scene: homeScene, camera, local = false, onEvent, ghost = null, share = null, hidePeer = null, warm = null, roomPos = null, onDeck = null }) {
   const transport = local ? localTransport() : supabaseTransport();
   const presence = local ? localPresence() : supabasePresence();
   // who is online anywhere, by their presence key (this tab's own entry is left out)
@@ -570,6 +570,7 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
         // in the room you are in too: with you in there, not in the cabin's little outside
         if (roomPos && q.rl !== undefined) { const w = roomPos(q.x, q.z, q.rl, q.rz); if (w) q = { ...q, x: w.x, y: q.y + w.up, z: w.z }; }
         Object.assign(p.P, { x: q.x, y: q.y, z: q.z, face: q.f, swim: q.sw, grounded: q.g }); p.v = q.v || 0;
+        if (onDeck && q.g && !q.sw && !q.md && q.rl === undefined) onDeck(p.id, p.P, p.v, dt); // (on a rope bridge: on its planks as they hang here, bridges.js)
         // what they ride or fly: a stand-in under them, and the body posed on it
         if ((q.md || '') !== (p.md || '')) {
           if (p.ghost) { p.ghost.dispose(); p.ghost = null; }

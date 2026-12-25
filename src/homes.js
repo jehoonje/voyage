@@ -12,18 +12,24 @@
 //     tier 3  a log wing, its walls, its roof, a woodshed, a fence and the little things of a lived-in place
 //   Its windows light up at night. Rest at the door: a better rest than the tent's, better with each tier.
 //
+//   Three more kinds of house go up the same way, each on its own ground (houseKinds.js): one on piles over the shallows
+//   with a walkway to the shore, one of earth in the desert, and a Korean tiled-roof house (hanok). One house a player,
+//   whichever kind; its own file is fetched when one stands near, or when you choose its plot.
+//
 //   The igloo is stacked in its own game (igloo.js); here it stands in the world as you left it (iglooShape.js).
 //
 // Your own are kept in the save and on the server (one house and one igloo a player, main.js); everyone else's come
 // from the server (and live from players nearby), drawn the same, with a name over them.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { models } from './glb.js';
+import { models, createModels } from './glb.js';
 import { sample, biome, winterAt } from './world.js';
 import { felled, poseTree } from './forestry.js';
 import { walkAt } from './walks.js';
 import { t as tt } from './i18n.js';
-import { createCabin } from './cabin.js';
+import { createCabin, kindOf, kindShape, decodeLayout, encodeLayout, extrasOf, firstRoom } from './cabin.js';
+import { KINDS, OVER_SEA, DECK, PIER, pierOf, pierTop } from './houseKinds.js';
+import { holdGround, freeGround } from './homeGround.js';
 import { decodeBlocks, footprint, BL, blockCount, buildIglooFree, iglooSolids, iglooExtent, enclosure, SHAPE_RE, hasEntrance, entranceAt, entranceSpan, ENTRANCE, windowMat } from './iglooBlocks.js';
 
 export const HOUSE_R = 7.2, IGLOO_R = 5.8; // (a big igloo is about 8 m across, and its entrance stands out a metre)
@@ -38,6 +44,8 @@ export const TIERS = [null,
   { name: 'Homestead', steps: [['Raise the wing', { wood: 7, iron: 1 }], ['Finish the wing', { wood: 6, quartz: 1 }], ['Roof the wing', { wood: 6, iron: 1 }], ['Build the woodshed', { wood: 5 }], ['Fence the yard', { wood: 4, copper: 3, iron: 1 }]],
     rest: { k: 0.25, secs: 600, hp: 80 } },
 ];
+/** the tiers of a house by its kind (each kind's names and steps are its own; the rest one takes there is the same) */
+export const tiersOf = (rec) => { const K = rec && KINDS[rec.style]; return K ? K.tiers : TIERS; };
 export const IGLOO_REST = { k: 0.12, secs: 300, hp: 25 };
 export const STEP_SECS = 4.2;                 // a step's work under the gauge
 export const REST_MS = 6 * 60e3;              // a home rests you again after this long
@@ -46,7 +54,7 @@ export const FREE_BUILD = true;
 const costOf = (cost) => (FREE_BUILD ? {} : cost);
 export const costText = (cost) => Object.entries(cost).map(([k, v]) => `${tt(STUFF[k] || k)} ${v}`).join(' · ');
 const sumCost = (list) => { const o = {}; for (const c of list) for (const [k, v] of Object.entries(c)) o[k] = (o[k] || 0) + v; return o; };
-export const tierCost = (tier) => sumCost(TIERS[tier].steps.map((s) => costOf(s[1])));
+export const tierCost = (tier, rec = null) => sumCost(tiersOf(rec)[tier].steps.map((s) => costOf(s[1])));
 
 /* ---------------------------------------------------------------- the ground */
 /* How uneven the ground may be. What matters is what the home stands on: the house's floor goes on the highest ground
@@ -62,10 +70,11 @@ export function inAvenue(x, z, r = 0) {
 }
 /** is the ground here fit for a plot? (height, biome and the avenue: what stands on it is checked by the caller)
  *  { ok, why, y }: y is where the floor goes (the highest ground under the cabin; the plinth reaches down to the rest) */
-export function groundCheck(kind, x, z) {
-  const R = PLOT_R[kind];
+export function groundCheck(kind, x, z, style = 'log', face = 0) {
+  const R = PLOT_R[kind], K = kind === 'house' ? KINDS[style] : null;
+  if (K && K.water) return waterCheck(x, z, face);
   let lo = Infinity, hi = -Infinity, core = -Infinity, coreLo = Infinity, wet = false, beach = false, snowy = 0, n = 0;
-  for (const [rr, k] of [[0, 1], [0.35, 8], [0.7, 12], [1, 16]]) {
+  for (const [rr, k] of K ? [[0, 1], [0.35, 8], [0.6, 12], [K.core, 16], [1, 16]] : [[0, 1], [0.35, 8], [0.7, 12], [1, 16]]) {
     for (let i = 0; i < k; i++) {
       const a = (i / k) * Math.PI * 2, px = x + Math.sin(a) * rr * R, pz = z + Math.cos(a) * rr * R;
       const s = sample(px, pz), b = biome(s);
@@ -73,7 +82,7 @@ export function groundCheck(kind, x, z) {
       else if (b === 'beach' || s.h < 2.4) beach = true;
       if (b === 'snow' || winterAt(px, pz) > 0.5) snowy++;
       lo = Math.min(lo, s.h); hi = Math.max(hi, s.h); n++;
-      if (rr <= 0.7) { core = Math.max(core, s.h); coreLo = Math.min(coreLo, s.h); }
+      if (rr <= (K ? K.core : 0.7)) { core = Math.max(core, s.h); coreLo = Math.min(coreLo, s.h); }
     }
   }
   // the house's floor on the highest ground under it (its stone plinth reaches 1.4 m down to the rest); an igloo
@@ -83,8 +92,31 @@ export function groundCheck(kind, x, z) {
   if (wet) return { ok: false, why: 'Too close to the water', y };
   if (beach) return { ok: false, why: 'Not on the beach', y };
   if (kind === 'igloo' && snowy < n * 0.8) return { ok: false, why: 'An igloo needs snow', y };
-  const U = UNEVEN[kind] || UNEVEN.house;
+  const U = (K && K.uneven) || UNEVEN[kind] || UNEVEN.house;
   if (core - coreLo > U.core || hi - lo > U.plot) return { ok: false, why: 'Too steep here', y };
+  return { ok: true, why: '', y };
+}
+
+/** …for a house on the water: over the shallows, the shore near enough in front of it for its walkway */
+function waterCheck(x, z, face) {
+  const y = OVER_SEA, c = Math.cos(face), s = Math.sin(face);
+  let wet = 0, n = 0, hi = -Infinity, lo = Infinity, sea = true;
+  for (const [rr, k] of [[0, 1], [0.35, 8], [0.7, 12]]) for (let i = 0; i < k; i++) {
+    const a = (i / k) * Math.PI * 2, q = sample(x + Math.sin(a) * rr * HOUSE_R, z + Math.cos(a) * rr * HOUSE_R), b = biome(q);
+    if (q.h < -0.15) wet++;
+    if (b !== 'sea' && b !== 'beach') sea = false;
+    hi = Math.max(hi, q.h); lo = Math.min(lo, q.h); n++;
+  }
+  if (sample(x, z).h > -0.2 || wet < n * 0.6) return { ok: false, why: 'Stand on the shore and face the water', y };
+  if (!sea) return { ok: false, why: 'Only on the sea', y };
+  if (lo < -4) return { ok: false, why: 'Too deep here', y };
+  for (const [lx, lz] of [[-5, 0.9], [-6.4, 0.9], [-4.8, 4.4], [4.2, -1.4], [5.4, 2.7]]) hi = Math.max(hi, sample(x + lx * c + lz * s, z - lx * s + lz * c).h); // (its pavilion, its boat, its steps into the sea)
+  if (hi > 0.7) return { ok: false, why: 'Too close to the shore', y };
+  const p = pierOf(x, z, face);
+  if (!p) return { ok: false, why: 'Too far from the shore', y };
+  // the walkway: over sea and sand only, down onto ground one can stand on
+  const b = biome(sample(x + PIER.x * c + (p.z1 + 1) * s, z - PIER.x * s + (p.z1 + 1) * c));
+  if (b === 'river' || b === 'swamp') return { ok: false, why: 'Only on the sea', y };
   return { ok: true, why: '', y };
 }
 
@@ -188,7 +220,7 @@ function plotRing(x, z, R, n, mat = null) {
   const g = new THREE.Group(); g.name = 'plotRing';
   const pts = [];
   for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2, px = x + Math.sin(a) * R, pz = z + Math.cos(a) * R, y = sample(px, pz).h;
+    const a = (i / n) * Math.PI * 2, px = x + Math.sin(a) * R, pz = z + Math.cos(a) * R, y = Math.max(sample(px, pz).h, -0.05); // (over the sea: standing out of the water)
     const s = new THREE.Mesh(STAKE_GEO, mat || WOOD_MAT); s.position.set(px, y + 0.4, pz); s.rotation.z = (i % 3 - 1) * 0.06; g.add(s);
     pts.push(new THREE.Vector3(px, y + 0.72, pz));
   }
@@ -251,22 +283,35 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
   const markers = [];                             // amber rings at the foot of trees still on your plot
   const markerMat = new THREE.MeshBasicMaterial({ color: 0xffb547, transparent: true, opacity: 0.85, depthWrite: false });
 
+  /* ---------- the other kinds of house (houseKinds.js): their own files, fetched when one stands near ---------- */
+  const kindOfHouse = (rec) => (rec && rec.kind === 'house' && KINDS[rec.style]) || null; // (null: the log house, or an igloo)
+  const files = new Map(); // style → its own little loader
+  function fileOf(style) {
+    if (!KINDS[style]) return models;
+    let f = files.get(style);
+    if (!f) { f = createModels({ house: KINDS[style].file }); files.set(style, f); if (typeof window !== 'undefined') f.start(); } // (only in a browser: tests install stand-ins)
+    return f;
+  }
+  const NEAR_FILE = 420; // m: a house of another kind this near: its file is fetched
+  const wantsFile = (rec) => !kindOfHouse(rec) || rec.own && !!job || Math.hypot(rec.x - P.x, rec.z - P.z) < NEAR_FILE;
+
   /* ---------- the house model, staged ---------- */
-  const partOf = (name) => { const m = /^T(\d)S(\d)_/.exec(name || ''); return m ? { t: +m[1], s: +m[2], x1: /_x1$/.test(name) } : null; };
+  // (_x1: gone once the windows are glazed; _u21: gone from tier 2, step 1 on, where the next thing built takes its place)
+  const partOf = (name) => { const m = /^T(\d)S(\d)_/.exec(name || ''), u = m && /_u(\d)(\d)$/.exec(name); return m ? { t: +m[1], s: +m[2], until: u ? +u[1] * 10 + +u[2] : /_x1$/.test(name) ? 25 : 99 } : null; };
   function houseParts(inst) {
     const parts = [];
     inst.traverse((o) => { const p = partOf(o.name); if (p && !partOf(o.parent && o.parent.name)) parts.push({ o, ...p }); });
     parts.sort((a, b) => (a.t - b.t) || (a.s - b.s) || (a.o.name < b.o.name ? -1 : 1));
     return parts;
   }
-  const shown = (p, tier, stage) => (p.t < tier || (p.t === tier && p.s <= stage)) && !(p.x1 && (tier > 2 || (tier === 2 && stage >= 5)));
+  const shown = (p, tier, stage) => (p.t < tier || (p.t === tier && p.s <= stage)) && tier * 10 + stage < p.until;
   /** the house as far as it is built: one mesh per material (quick to draw), the pieces of a step still to come kept
    *  apart and hidden (they go up one by one as you work) */
   function dressHouse(rec) {
     const g = rec.g;
     clearGroup(g);
     if (rec.tier === 1 && rec.stage === 0) dressPlot(rec); else dropRing(rec);
-    const inst = models.make('house', { raw: true });
+    const K = kindOfHouse(rec), inst = wantsFile(rec) ? fileOf(rec.style).make('house', { raw: true }) : null;
     if (!inst) { // the model is still on its way: its stakes and name meanwhile (update() dresses it once it is in)
       rec.dressed = false;
       if (!(rec.tier === 1 && rec.stage === 0)) dressPlot(rec);
@@ -303,7 +348,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     for (const { mat } of byMat.values()) if (/_vc$/.test(mat.name || '')) mat.side = THREE.DoubleSide;
     // what the model leaves open, closed: under the bottom logs on the plinth (the gable walls' first logs ride half a
     // log up, as notched logs do), and behind the door's boards
-    if (rec.tier > 1 || rec.stage >= 2) {
+    if (!K && (rec.tier > 1 || rec.stage >= 2)) {
       const geos = [];
       const box = (x0, x1, y0, y1, z0, z1) => { const q = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); q.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); geos.push(q); };
       box(-1.58, -1.22, 0.44, 0.74, -2.2, 2.2); box(3.72, 4.08, 0.44, 0.74, -2.2, 2.2);  // the gable walls
@@ -313,13 +358,79 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
       const fill = new THREE.Mesh(mergeGeometries(geos, false), SILL_MAT); fill.castShadow = fill.receiveShadow = true;
       geos.forEach((q) => q.dispose()); g.add(fill);
     }
+    if (K) { const q = groundwork(rec, K, byMat); if (q) g.add(q); }
     // the next step's pieces, waiting (shown as the work goes on)
     rec.next = [];
     for (const p of next) { p.o.removeFromParent(); p.o.visible = false; p.o.userData.y0 = p.o.position.y; p.o.userData.tpl = true; g.add(p.o); rec.next.push(p.o); }
     if (!(rec.tier === 1 && rec.stage === 0)) {
       const tag = nameTag(rec.own ? tt('{name}\'s house', { name: me() || tt('Me') }) : tt('{name}\'s house', { name: rec.name || tt('Someone') }));
-      tag.position.set(1.2, 6.3, 0); g.add(tag);
+      if (K) tag.position.set(K.tag.x, K.tag.y, K.tag.z); else tag.position.set(1.2, 6.3, 0);
+      g.add(tag);
     }
+  }
+  /** what a kind of house needs of the ground it happens to stand on, made here: steps down from its front where the
+   *  ground falls away, the walkway of a house on the water to the shore → one mesh, or null */
+  function groundwork(rec, K, byMat) {
+    const geos = [];
+    const box = (x0, x1, y0, y1, z0, z1, tone, tilt = 0) => {
+      const q = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
+      if (tilt) q.rotateX(tilt);
+      q.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+      const n = q.attributes.position.count, col = new Float32Array(n * 3), uv = q.attributes.uv;
+      for (let i = 0; i < n; i++) { const e = q.attributes.position.getY(i) > (y0 + y1) / 2 ? 1 : 0.72; col.fill(tone * e, i * 3, i * 3 + 3); uv.setXY(i, uv.getX(i) * Math.max(0.3, x1 - x0) * 0.5 + (geos.length * 0.37) % 1, uv.getY(i) * Math.max(0.2, z1 - z0) * 0.5 + (geos.length * 0.61) % 1); }
+      q.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      geos.push(q);
+    };
+    let mat = null;
+    const pick = (re) => { for (const { mat: m } of byMat.values()) if (re.test(m.name || '')) mat = m; };
+    if (K.water) {
+      const p = pierHere(rec);
+      if (!p) return null;
+      pick(/^deckwood/);
+      const X0 = PIER.x - PIER.w / 2, X1 = PIER.x + PIER.w / 2;
+      const tilt = Math.atan(PIER.slope);
+      let k = 0;
+      for (let lz = p.z0 + 0.02; lz < p.z1 - 0.05; lz += 0.2, k++) { // the boards across it
+        const on = lz + 0.09 < p.zs, y = pierTop(p, lz + 0.09), r = ((k * 7919) % 13) / 13;
+        box(X0 - 0.03 - r * 0.05, X1 + 0.03 + ((r * 5) % 1) * 0.05, y - 0.05, y, lz, lz + 0.18, 0.78 + r * 0.24, on ? 0 : tilt);
+      }
+      const beam = (a, b) => { const n = Math.max(1, Math.round((b - a) / 1.6)); for (let i = 0; i < n; i++) { const z0 = a + (b - a) * i / n, z1 = a + (b - a) * (i + 1) / n, y0 = pierTop(p, z0), y1 = pierTop(p, z1), m = (y0 + y1) / 2 - 0.12; for (const x of [X0 + 0.16, X1 - 0.16]) box(x - 0.05, x + 0.05, m - 0.07, m + 0.07, z0, z1 + 0.02, 0.6, Math.atan2(y0 - y1, z1 - z0)); } };
+      beam(p.z0, p.zs); beam(p.zs, p.z1);
+      for (let lz = p.z0 + 1.5; lz < p.z1 - 0.6; lz += 2.3) for (const x of [X0 + 0.16, X1 - 0.16]) { // its posts, down into the sand
+        const w = worldOf(rec, { x, z: lz }), foot = sample(w.x, w.z).h - rec.y - 0.6, top = pierTop(p, lz) - 0.1, post = top + (lz < p.zs ? (((lz * 10) | 0) % 2 ? 0.32 : 0.2) : 0);
+        if (post - foot > 0.3) box(x - 0.08 + (x < PIER.x ? -0.16 : 0.16), x + 0.08 + (x < PIER.x ? -0.16 : 0.16), foot, post, lz - 0.08, lz + 0.08, 0.62);
+      }
+    } else {
+      pick(K.stepMat);
+      for (const s of stepsDown(rec, K)) box(s.x0 - s.back[0], s.x1, s.low, s.top, s.z0 - s.back[1], s.z1, 0.86 + (geos.length % 3) * 0.05);
+    }
+    if (!geos.length || !mat) { for (const q of geos) q.dispose(); return null; }
+    const mesh = new THREE.Mesh(mergeGeometries(geos, false), mat); mesh.castShadow = mesh.receiveShadow = true; mesh.name = 'groundwork';
+    for (const q of geos) q.dispose();
+    return mesh;
+  }
+  /** the walkway of a house on the water, once its deck is down (houseKinds.js pierOf), or null */
+  function pierHere(rec) {
+    const K = kindOfHouse(rec);
+    if (!K || !K.water || rec.tier === 1 && rec.stage < 2) return null;
+    return pierOf(rec.x, rec.z, rec.face, K.pierFrom(rec.tier, rec.stage));
+  }
+  /** steps on down from where one steps up onto a house, where its ground falls away there: [{ x0, x1, z0, z1, top, low, back }] (its own
+   *  frame; back: how far the first of them reaches in under the doorstep) */
+  function stepsDown(rec, K) {
+    const out = [];
+    if (!K.steps || rec.tier === 1 && rec.stage === 0) return out;
+    for (const S of K.steps(rec.tier, rec.stage)) {
+      let top = S.top;
+      const side = S.x !== undefined; // (toward +x; otherwise toward +z)
+      for (let k = 0, a = side ? S.x : S.z; k < 9; k++, a += 0.32) {
+        let g = Infinity; for (const f of [0, 0.5, 1]) { const w = worldOf(rec, side ? { x: a + 0.3, z: S.z0 + (S.z1 - S.z0) * f } : { x: S.x0 + (S.x1 - S.x0) * f, z: a + 0.3 }); g = Math.min(g, sample(w.x, w.z).h - rec.y); }
+        if (top - g <= 0.24) break;
+        top -= 0.16;
+        out.push({ back: k ? [0, 0] : side ? [0.4, 0] : [0, 0.5], ...(side ? { x0: a - 0.02, x1: a + 0.32, z0: S.z0, z1: S.z1 } : { x0: S.x0, x1: S.x1, z0: a - 0.02, z1: a + 0.32 }), top, low: Math.min(top - 0.2, g - 0.3) });
+      }
+    }
+    return out;
   }
   function placeGroup(rec) {
     rec.g.position.set(rec.x, rec.y, rec.z);
@@ -334,10 +445,11 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     const g = rec.g;
     dropRing(rec);
     rec.ring = plotRing(rec.x, rec.z, PLOT_R[rec.kind] - 0.3, rec.kind === 'house' ? 22 : 12);
+    const low = kindOfHouse(rec) && kindOfHouse(rec).water ? sample(rec.x, rec.z).h - rec.y - 0.4 : 0; // (over the water: its post down to the sea floor)
     group.add(rec.ring);
     const tag = nameTag(rec.own ? tt('Your plot') : tt('{name}\'s plot', { name: rec.name || tt('Someone') }));
     tag.position.set(0, 1.9, 0); g.add(tag);
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.5, 0.1), WOOD_MAT); post.position.set(0, 0.75, 0); g.add(post);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.5 - low, 0.1), WOOD_MAT); post.position.set(0, 0.75 + low / 2, 0); g.add(post);
     const board = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.4, 0.05), WOOD_MAT); board.position.set(0, 1.35, 0.06); g.add(board);
   }
   function dressIgloo(rec) {
@@ -363,13 +475,42 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     if (rec.kind === 'house') dressHouse(rec);
     else dressIgloo(rec);
     rec.solids = solidsOf(rec);
-    rec.ceils = rec.kind === 'house' ? houseCeilings(rec.tier, rec.stage) : null;
+    rec.ceils = rec.kind === 'house' && !kindOfHouse(rec) ? houseCeilings(rec.tier, rec.stage) : null;
+    rec.slabs = kindOfHouse(rec) ? slabsOf(rec) : null;
+    hold0(rec);
+  }
+  /** a kind's floors and roofs as slabs, in its own frame (houseKinds.js), with what groundwork() makes */
+  function slabsOf(rec) {
+    const K = kindOfHouse(rec);
+    if (rec.tier === 1 && rec.stage === 0) return [];
+    const out = K.slabs(rec.tier, rec.stage), p = pierHere(rec);
+    if (p) out.push({ x0: PIER.x - PIER.w / 2 - 0.05, x1: PIER.x + PIER.w / 2 + 0.05, z0: p.z0 - 0.02, z1: p.z1, under: (x, z) => pierTop(p, z) - 0.25, top: (x, z) => pierTop(p, z), deck: true });
+    for (const s of stepsDown(rec, K)) out.push({ x0: s.x0, x1: s.x1, z0: s.z0, z1: s.z1, under: () => -Infinity, top: () => s.top, deck: true });
+    let R = 0; for (const s of out) R = Math.max(R, Math.hypot(Math.max(Math.abs(s.x0), Math.abs(s.x1)), Math.max(Math.abs(s.z0), Math.abs(s.z1))));
+    out.R = R + 0.5; // (how far out any of them reaches)
+    out.pier = p;
+    return out;
+  }
+  /** the ground under a house of these kinds, kept clear of what grows (homeGround.js, chunks.js plantsAway) */
+  const holdKey = (rec) => `${rec.own ? 'my' : 'o'}:${rec.x},${rec.z}`;
+  function hold0(rec) {
+    const K = kindOfHouse(rec);
+    if (!K || K.water) return;
+    holdGround(holdKey(rec), { x: rec.x, z: rec.z, face: rec.face, boxes: K.floors, r: K.clear });
+    if (world.plantsAway) world.plantsAway(holdKey(rec), rec.x, rec.z, K.clear);
+  }
+  function letGround(rec) {
+    if (!kindOfHouse(rec) || kindOfHouse(rec).water) return;
+    freeGround(holdKey(rec));
+    if (world.plantsBack) world.plantsBack(holdKey(rec));
   }
   function solidsOf(rec) {
     const c = Math.cos(rec.face), s = Math.sin(rec.face);
     const w = (lx, lz) => ({ x: rec.x + lx * c + lz * s, z: rec.z - lx * s + lz * c });
     if (rec.kind === 'house') {
       if (rec.tier === 1 && rec.stage === 0) return [];
+      const K = kindOfHouse(rec);
+      if (K) return K.solids(rec.tier, rec.stage).map(([lx, lz, r, top, base]) => ({ ...w(lx, lz), r, top: rec.y + top, base: base === undefined ? -Infinity : rec.y + base, kind: 'house' }));
       return houseSolids(rec.tier, rec.stage).map(([lx, lz, r, top]) => ({ ...w(lx, lz), r, top: rec.y + top, kind: 'house' })).concat(porchSteps(rec));
     }
     return iglooSolids(decodeBlocks(rec.shape), { entrance: hasEntrance(rec.shape) }).map((q) => ({ ...w(q.x, q.z), r: q.r, top: Infinity, kind: 'igloo' }));
@@ -377,6 +518,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
   function drop(rec) {
     if (!rec) return;
     if (rec.kind === 'house') cabin.forget(rec);
+    letGround(rec);
     dropRing(rec);
     if (rec.g) { group.remove(rec.g); clearGroup(rec.g); rec.g = null; }
   }
@@ -413,6 +555,12 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
       const built = o.kind === 'house' ? (o.tier > 1 || o.stage > 0) : blockCount(o.shape) > 0;
       if (built && world.hideTreesNear) world.hideTreesNear(o.x, o.z, PLOT_R[o.kind]);
     }
+    for (const rec of [mine.house, ...others.values()]) {
+      if (!kindOfHouse(rec) || Math.abs(rec.x - P.x) > 220 || Math.abs(rec.z - P.z) > 220) continue;
+      hold0(rec); // (chunks come and go: what grows on its ground put away in the new ones too)
+      const p = rec.slabs && rec.slabs.pier;
+      if (p && world.hideTreesNear) for (let lz = p.z0; lz <= p.z1 + 0.8; lz += 1.2) { const w = worldOf(rec, { x: PIER.x, z: lz }); world.hideTreesNear(w.x, w.z, 1.5); }
+    }
   }
   /** trees still standing on a plot */
   const standing = (rec) => (world.treesWithin ? world.treesWithin(rec.x, rec.z, PLOT_R[rec.kind], treeBuf).length : 0);
@@ -431,7 +579,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
   /* ---------- choosing a plot ---------- */
   const R_AHEAD = { house: HOUSE_R + 1.2, igloo: IGLOO_R + 0.8 };
   /** what stands in the way of a plot here (beyond the ground itself) */
-  function clash(kind, x, z) {
+  function clash(kind, x, z, style = 'log', face = 0) {
     const R = PLOT_R[kind];
     for (const k of ['house', 'igloo']) {
       const r = mine[k];
@@ -440,14 +588,23 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     for (const o of others.values()) if (Math.hypot(o.x - x, o.z - z) < R + PLOT_R[o.kind] + 0.5) return 'Someone else\'s plot is here';
     const t = tentAt();
     if (t && Math.hypot(t.x - x, t.z - z) < R + 2.2) return 'Your tent is in the way';
-    return blocked(x, z, R);
+    const why = blocked(x, z, R), K = kind === 'house' ? KINDS[style] : null;
+    if (why || !K) return why;
+    if (K.water) { // its walkway keeps clear of everyone's plots too
+      const p = pierOf(x, z, face), c = Math.cos(face), s = Math.sin(face);
+      if (p) for (let lz = p.z0; lz <= p.z1 + 1; lz += 1.5) {
+        const px = x + PIER.x * c + lz * s, pz = z - PIER.x * s + lz * c;
+        for (const o of [mine.igloo, ...others.values()]) if (o && Math.hypot(o.x - px, o.z - pz) < PLOT_R[o.kind] + 1) return 'Someone else\'s plot is here';
+      }
+    } else if (world.stoneWithin && world.stoneWithin(x, z, K.clear - 0.6)) return 'A rock is in the way';
+    return null;
   }
-  function checkPlot(kind, x, z) {
-    const why = clash(kind, x, z); // (someone's home, or the world's own places, first: the likelier thing to say)
+  function checkPlot(kind, x, z, style = 'log', face = 0) {
+    const why = clash(kind, x, z, style, face); // (someone's home, or the world's own places, first: the likelier thing to say)
     if (why) return { ok: false, why };
-    return groundCheck(kind, x, z);
+    return groundCheck(kind, x, z, style, face);
   }
-  function startPlacing(kind) {
+  function startPlacing(kind, style = 'log') {
     if (job || restPhase) return false;
     if (mine[kind]) return false;
     if (P.swim || !P.grounded) { progress.toast('Home', tt('Stand on dry land first'), ''); return false; }
@@ -456,9 +613,10 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
       return false;
     }
     const g = new THREE.Group(); group.add(g);
-    placing = { kind, x: P.x, z: P.z, face: 0, y: 0, ok: false, why: '', g, at: '' };
+    if (kind === 'house' && KINDS[style]) fileOf(style); // (on its way while you look for the spot)
+    placing = { kind, style: kind === 'house' && KINDS[style] ? style : 'log', x: P.x, z: P.z, face: 0, y: 0, ok: false, why: '', g, at: '' };
     updatePlacing(true);
-    progress.toast(kind === 'house' ? 'House' : 'Igloo', tt('Choose your plot'), tt('Walk to move it · the stakes turn green where it can go'));
+    progress.toast(kind === 'house' ? 'House' : 'Igloo', tt('Choose your plot'), KINDS[style] && KINDS[style].water ? tt('Walk along the shore, facing the sea · the stakes turn green where it can go') : tt('Walk to move it · the stakes turn green where it can go'));
     return true;
   }
   function cancelPlacing() {
@@ -467,12 +625,18 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
   }
   const OKC = new THREE.MeshLambertMaterial({ color: 0x8fdc6e, emissive: 0x1c3a10 }), BADC = new THREE.MeshLambertMaterial({ color: 0xe35a3f, emissive: 0x3a120a });
   function updatePlacing(force = false) {
-    const pl = placing, d = R_AHEAD[pl.kind];
-    const x = P.x + Math.sin(P.face) * d, z = P.z + Math.cos(P.face) * d;
+    const pl = placing, d = R_AHEAD[pl.kind], K = pl.kind === 'house' ? KINDS[pl.style] : null;
+    let x = P.x + Math.sin(P.face) * d, z = P.z + Math.cos(P.face) * d;
     const at = `${Math.round(x * 2)},${Math.round(z * 2)}`;
     if (!force && at === pl.at) return;
-    pl.at = at; pl.x = x; pl.z = z; pl.face = P.face + Math.PI;
-    const c = checkPlot(pl.kind, x, z);
+    pl.at = at; pl.face = P.face + Math.PI;
+    let c = checkPlot(pl.kind, x, z, pl.style, pl.face);
+    // over the water: as far out in front of you as it takes to be over the shallows
+    if (K && K.water && !c.ok) for (let e = d + 1.5; e <= d + 12; e += 1.5) {
+      const X = P.x + Math.sin(P.face) * e, Z = P.z + Math.cos(P.face) * e, q = checkPlot(pl.kind, X, Z, pl.style, pl.face);
+      if (q.ok) { x = X; z = Z; c = q; break; }
+    }
+    pl.x = x; pl.z = z;
     pl.ok = c.ok; pl.why = c.why || ''; pl.y = c.y ?? sample(x, z).h;
     while (pl.g.children.length) { const c = pl.g.children[0]; pl.g.remove(c); c.traverse((o) => { if (o.isMesh && o.geometry !== STAKE_GEO) o.geometry.dispose(); }); }
     pl.g.add(plotRing(x, z, PLOT_R[pl.kind] - 0.3, pl.kind === 'house' ? 22 : 12, pl.ok ? OKC : BADC));
@@ -483,7 +647,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     const pl = placing;
     if (!pl || !pl.ok) { if (pl) progress.toast('Home', tt(pl.why || 'Not here'), ''); return false; }
     cancelPlacing();
-    const rec = { kind: pl.kind, x: +pl.x.toFixed(2), z: +pl.z.toFixed(2), y: +pl.y.toFixed(3), face: +pl.face.toFixed(3), tier: 1, stage: 0, cut: [], shape: '0', done: false, own: true };
+    const rec = { kind: pl.kind, x: +pl.x.toFixed(2), z: +pl.z.toFixed(2), y: +pl.y.toFixed(3), face: +pl.face.toFixed(3), tier: 1, stage: 0, cut: [], shape: pl.kind === 'house' ? kindShape(pl.style) : '0', style: pl.style, done: false, own: true };
     mine[rec.kind] = rec;
     save(rec);
     dress(rec);
@@ -509,7 +673,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
   function nextStep() {
     const rec = mine.house;
     if (!rec || rec.stage >= 5) return null;
-    const [label, cost] = TIERS[rec.tier].steps[rec.stage];
+    const [label, cost] = tiersOf(rec)[rec.tier].steps[rec.stage];
     return { label, cost: costOf(cost), n: rec.stage + 1, tier: rec.tier };
   }
   const has = (cost) => Object.entries(cost).every(([k, v]) => progress.count(k) >= v);
@@ -525,7 +689,8 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     const nodes = rec.next || [];
     // standing where the walls will go: out to the doorstep first, to work from there
     { const c = Math.cos(rec.face), s = Math.sin(rec.face), dx = P.x - rec.x, dz = P.z - rec.z, lx = dx * c - dz * s, lz = dx * s + dz * c;
-      if (lx > -4.9 && lx < 4.4 && lz > -2.8 && lz < 2.8) letOut(rec); }
+      const K = kindOfHouse(rec), b = K ? K.box : [-4.9, 4.4, -2.8, 2.8];
+      if (lx > b[0] && lx < b[1] && lz > b[2] && lz < b[3]) letOut(rec, true); }
     P.face = Math.atan2(rec.x - P.x, rec.z - P.z); P.vx = P.vz = 0;
     const ok = build && build.start ? build.start({
       label: tt(st.label), secs: STEP_SECS,
@@ -539,11 +704,12 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     job = null;
     for (const [k, v] of Object.entries(st.cost)) progress.takeItem(k, v);
     rec.stage = st.n;
+    if (rec.tier === 1 && rec.stage >= 5 && KINDS[rec.style] && !decodeLayout(rec.shape).length) rec.shape = encodeLayout(firstRoom(rec.style), extrasOf(rec.shape)); // (its room comes with a few things of its own country)
     save(rec);
     dress(rec);
-    const T = TIERS[rec.tier];
+    const T = tiersOf(rec)[rec.tier], K = kindOfHouse(rec);
     if (rec.stage >= 5) {
-      progress.toast('House', tt(rec.tier === 1 ? 'Your log cabin is built!' : rec.tier === 2 ? 'The porch and the chimney are done!' : 'Your homestead is complete!'), tt('Rest at its door · travel back to it from anywhere'));
+      progress.toast('House', tt(K ? K.done[rec.tier] : rec.tier === 1 ? 'Your log cabin is built!' : rec.tier === 2 ? 'The porch and the chimney are done!' : 'Your homestead is complete!'), tt('Rest at its door · travel back to it from anywhere'));
       progress.gain(40 * rec.tier);
       fx.smoke(rec.x, rec.y + 0.4, rec.z, 8);
     } else {
@@ -558,12 +724,13 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     if (!rec || rec.stage < 5 || rec.tier >= 3) return false;
     rec.tier += 1; rec.stage = 0;
     save(rec); dress(rec);
-    progress.toast('House', tt(TIERS[rec.tier].name), FREE_BUILD ? tt('Build it step by step at the house') : tt('Build it step by step at the house · {cost} in all', { cost: costText(tierCost(rec.tier)) }));
+    progress.toast('House', tt(tiersOf(rec)[rec.tier].name), FREE_BUILD ? tt('Build it step by step at the house') : tt('Build it step by step at the house · {cost} in all', { cost: costText(tierCost(rec.tier, rec)) }));
     return true;
   }
   /** take it down: the pieces sink away, the plot's trees grow again, a part of what it took comes back */
   /** the home goes: it sinks away in a cloud of dust, and the plot's trees grow again one after another */
   function takeAway(rec) {
+    letGround(rec);
     dropRing(rec);
     if (rec.g) {
       const g = rec.g; rec.g = null;
@@ -583,7 +750,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     markTrees();
   }
   /** what has gone into the house so far */
-  const spentOn = (rec) => (rec.kind !== 'house' ? {} : sumCost([...TIERS.slice(1, rec.tier).flatMap((T) => T.steps.map((s) => costOf(s[1]))), ...TIERS[rec.tier].steps.slice(0, rec.stage).map((s) => costOf(s[1]))]));
+  const spentOn = (rec) => (rec.kind !== 'house' ? {} : sumCost([...tiersOf(rec).slice(1, rec.tier).flatMap((T) => T.steps.map((s) => costOf(s[1]))), ...tiersOf(rec)[rec.tier].steps.slice(0, rec.stage).map((s) => costOf(s[1]))]));
   /** give back a share of it (half when you take it down yourself, all of it when the plot turns out to be taken) */
   function refund(rec, share) {
     const back = {};
@@ -636,6 +803,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
 
   /* ---------- resting at home ---------- */
   function restAt(rec) {
+    if (kindOfHouse(rec)) return kindOfHouse(rec).rest(rec.tier, rec.stage);
     if (rec.kind === 'house') return REST_AT(rec.tier);
     const bl = decodeBlocks(rec.shape);
     return { x: 0, z: hasEntrance(rec.shape) ? entranceSpan(bl).front + 0.6 : iglooExtent(bl).door + 0.9 };
@@ -650,7 +818,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     const left = (progress.state.homeRestAt || 0) + REST_MS - Date.now();
     if (left > 0) { progress.toast('Home', tt("You're already rested"), tt('Rest again in {n} min', { n: Math.ceil(left / 60000) })); return false; }
     P.vx = P.vz = 0;
-    const d = worldOf(rec, rec.kind === 'house' ? DOOR : { x: 0, z: 0 });
+    const d = worldOf(rec, kindOfHouse(rec) ? kindOfHouse(rec).door : rec.kind === 'house' ? DOOR : { x: 0, z: 0 });
     P.face = Math.atan2(d.x - P.x, d.z - P.z);
     restPhase = 'down'; resting = 0; restRec = rec;
     return true;
@@ -661,7 +829,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
   const keyOf = (r) => `${r.kind}:${Math.round(r.x * 4)},${Math.round(r.z * 4)}`;
   /** one of someone else's (from the server, or a player nearby saying so): { kind, x, z, face, tier, stage, shape,
    *  name, owner (their account, or player id) } */
-  function showOther(r) {
+  function showOther(r, demo = false) { // (demo: a look at one, yours to walk into and rearrange, kept nowhere: main.js ?house=)
     if (!r || !PLOT_R[r.kind] || !Number.isFinite(r.x) || !Number.isFinite(r.z)) return;
     // yours come from your own save, not from the server
     for (const k of ['house', 'igloo']) if (mine[k] && Math.hypot(mine[k].x - r.x, mine[k].z - r.z) < 0.5) return;
@@ -670,10 +838,12 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     if (r.owner) for (const [k, o] of others) if (k !== key && o.kind === r.kind && o.owner === r.owner) { drop(o); others.delete(k); }
     const rec = {
       kind: r.kind, x: r.x, z: r.z, face: Number(r.face) || 0, tier: Math.max(1, Math.min(3, Math.round(r.tier) || 1)), stage: Math.max(0, Math.min(5, Math.round(r.stage) || 0)),
-      shape: typeof r.shape === 'string' && SHAPE_RE.test(r.shape) ? r.shape : '0', name: String(r.name || '').slice(0, 24), owner: r.owner || (old && old.owner) || '', own: false,
+      shape: typeof r.shape === 'string' && SHAPE_RE.test(r.shape) ? r.shape : '0', name: String(r.name || '').slice(0, 24), owner: r.owner || (old && old.owner) || '', own: false, demo,
     };
-    rec.y = groundCheck(rec.kind, rec.x, rec.z).y;
+    rec.style = rec.kind === 'house' ? kindOf(rec.shape) : 'log';
+    rec.y = groundCheck(rec.kind, rec.x, rec.z, rec.style, rec.face).y;
     if (old && old.tier === rec.tier && old.stage === rec.stage && old.shape === rec.shape && old.name === rec.name && Math.abs(old.face - rec.face) < 1e-3) return;
+    if (old && old.style !== rec.style) letGround(old);
     if (old) { rec.g = old.g; rec.ring = old.ring; rec.fromDb = old.fromDb; }
     others.set(key, rec);
     dress(rec);
@@ -708,7 +878,8 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
       const s = progress.state[kind];
       if (!s || mine[kind] || !Number.isFinite(s.x) || !Number.isFinite(s.z)) continue;
       const rec = { kind, x: s.x, y: s.y, z: s.z, face: Number(s.face) || 0, tier: s.tier || 1, stage: s.stage || 0, cut: Array.isArray(s.cut) ? s.cut.filter((k) => typeof k === 'string').slice(0, 400) : [], shape: s.shape || '0', done: !!s.done, own: true };
-      if (!Number.isFinite(rec.y)) rec.y = groundCheck(kind, rec.x, rec.z).y;
+      rec.style = kind === 'house' ? kindOf(rec.shape) : 'log';
+      if (!Number.isFinite(rec.y)) rec.y = groundCheck(kind, rec.x, rec.z, rec.style, rec.face).y;
       mine[kind] = rec;
       keep(rec);
       // someone else's drawn there (the server's copy of this one, from before it was yours to load): yours now
@@ -728,16 +899,45 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
       if (rec === cabin.inside) continue; // (gone in by its door)
       const c = Math.cos(rec.face), s = Math.sin(rec.face), dx = P.x - rec.x, dz = P.z - rec.z;
       const lx = dx * c - dz * s, lz = dx * s + dz * c; // (the inverse of worldOf)
+      const K = kindOfHouse(rec);
+      if (K) { // (up on its roof, or swimming under its floor: not shut in)
+        if (P.y > rec.y + K.floor - 0.7 && P.y < rec.y + 2.1 && K.rooms(rec.tier, rec.stage).some(([x0, z0, x1, z1]) => lx > x0 && lx < x1 && lz > z0 && lz < z1)) return rec;
+        continue;
+      }
       if (enclosures(rec.tier, rec.stage).some(([x0, z0, x1, z1]) => lx > x0 && lx < x1 && lz > z0 && lz < z1)) return rec;
     }
     return null;
   }
   /** out of it: to the doorstep, facing the door */
-  function letOut(rec) {
+  function letOut(rec, work = false) {
+    const K = kindOfHouse(rec);
+    if (K) { // (to its yard; the house on the water: onto its deck, or before there is one to the shore)
+      const deck = K.water && (rec.tier > 1 || rec.stage >= 2), at = K.water ? (deck ? { x: K.door.x, z: work && rec.tier === 1 ? 1.45 : K.out.z } : shoreOf(rec)) : K.yard(rec.tier, rec.stage);
+      const r = worldOf(rec, at), face = Math.atan2(rec.x - r.x, rec.z - r.z);
+      if (moveTo) moveTo(r.x, r.z, face); else { P.x = r.x; P.z = r.z; P.face = face; }
+      if (deck) P.y = rec.y + DECK;
+      P.vx = P.vz = 0;
+      fx.smoke(r.x, P.y + 0.2, r.z, 3);
+      return;
+    }
     const r = worldOf(rec, { x: restAt(rec).x, z: restAt(rec).z + 0.8 }), face = Math.atan2(rec.x - r.x, rec.z - r.z);
     if (moveTo) moveTo(r.x, r.z, face); else { P.x = r.x; P.z = r.z; P.face = face; }
     P.vx = P.vz = 0;
     fx.smoke(r.x, rec.y + 0.3, r.z, 3);
+  }
+  /** the shore end of a water house's walkway (or where it will be), in its own frame */
+  function shoreOf(rec) {
+    const p = pierOf(rec.x, rec.z, rec.face) || { z1: 6 };
+    return { x: PIER.x, z: p.z1 + 0.9 };
+  }
+  /** near enough to your house to work on it: on its plot, or anywhere along its walkway */
+  function atHouse(rec) {
+    if (!rec) return false;
+    if (Math.hypot(rec.x - P.x, rec.z - P.z) < HOUSE_R + 2.5) return true;
+    const K = kindOfHouse(rec);
+    if (!K || !K.water) return false;
+    const [lx, lz] = localOf(rec, P.x, P.z);
+    return Math.abs(lx - PIER.x) < 3 && lz > 0 && lz < shoreOf(rec).z + 2.5;
   }
   let shutT = 0;
   function update(dt, now) {
@@ -747,7 +947,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     // houses drawn before their model arrived get dressed once it is in
     if ((dressT -= dt) <= 0) {
       dressT = 0.8;
-      for (const rec of [mine.house, mine.igloo, ...others.values()]) if (rec && rec.kind === 'house' && !(rec.tier === 1 && rec.stage === 0) && !rec.dressed && models.has('house')) dress(rec);
+      for (const rec of [mine.house, mine.igloo, ...others.values()]) if (rec && rec.kind === 'house' && !(rec.tier === 1 && rec.stage === 0) && !rec.dressed && wantsFile(rec) && fileOf(rec.style).has('house')) dress(rec);
     }
     // windows warm at night; the doorway of an igloo glows; smoke from a finished chimney
     const nt = night();
@@ -779,9 +979,12 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     if ((smokeT -= dt) <= 0) {
       smokeT = 0.7;
       for (const rec of [mine.house, ...others.values()]) {
-        if (!rec || rec.kind !== 'house' || !rec.g || !(rec.tier > 2 || (rec.tier === 2 && rec.stage >= 4))) continue;
+        if (!rec || rec.kind !== 'house' || !rec.g) continue;
+        const K = kindOfHouse(rec), at = K && K.smoke(rec.tier, rec.stage);
+        if (K ? !at : !(rec.tier > 2 || (rec.tier === 2 && rec.stage >= 4))) continue;
         if (Math.abs(rec.x - P.x) > 140 || Math.abs(rec.z - P.z) > 140) continue;
-        tmpV.copy(CHIMNEY_TOP).applyAxisAngle(new THREE.Vector3(0, 1, 0), rec.face).add(rec.g.position);
+        if (K) tmpV.set(...at); else tmpV.copy(CHIMNEY_TOP);
+        tmpV.applyAxisAngle(new THREE.Vector3(0, 1, 0), rec.face).add(rec.g.position);
         fx.smoke(tmpV.x, tmpV.y, tmpV.z, 1);
       }
     }
@@ -851,14 +1054,14 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     if (h) {
       const d = Math.hypot(h.x - P.x, h.z - P.z);
       const st = nextStep();
-      if (st && d < HOUSE_R + 2.5) {
+      if (st && atHouse(h)) {
         const n = needsClearing(h) ? standing(h) : 0;
         if (!n) return { mode: 'homeBuild', label: tt('Build · {step}', { step: tt(st.label) }) };
         if (d < HOUSE_R - 1) return { mode: 'homeTrees', label: tt('{n} trees to fell first', { n }) };
       }
       if (h.stage >= 5 || h.tier > 1) {
         const r = worldOf(h, restAt(h));
-        if (Math.hypot(r.x - P.x, r.z - P.z) < 2.6) return { mode: 'homeRest', label: tt('Rest at home') };
+        if (Math.hypot(r.x - P.x, r.z - P.z) < 2.6 && !(kindOfHouse(h) && P.y > h.y + 2)) return { mode: 'homeRest', label: tt('Rest at home') };
       }
     }
     const ig = mine.igloo;
@@ -946,6 +1149,16 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
       if (Math.abs(lx) > q.w - 0.12 || ly > ENTRANCE.h - 0.12) return true;
     }
     return false;
+  }
+  /** every floor and roof over (x, z) of the houses that are not log houses: f(slab, underside, top) in world height */
+  function eachSlab(x, z, f) {
+    for (const rec of [mine.house, ...others.values()]) {
+      if (!rec || !rec.slabs || !rec.slabs.length) continue;
+      const dx = x - rec.x, dz = z - rec.z, R = rec.slabs.R;
+      if (dx * dx + dz * dz > R * R) continue;
+      const c = Math.cos(rec.face), s = Math.sin(rec.face), lx = dx * c - dz * s, lz = dx * s + dz * c;
+      for (const q of rec.slabs) if (lx > q.x0 && lx < q.x1 && lz > q.z0 && lz < q.z1) f(q, rec.y + q.under(lx, lz), rec.y + q.top(lx, lz));
+    }
   }
   const HEAD_ROOM = 1.8; // (the walker's head, 1.72 m over the feet, with a little to spare)
   let inIgloo = null, roomK = 0;
@@ -1040,6 +1253,8 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     get holding() { return cabin.holding; },
     /** the room of the house you are in */
     cabin,
+    /** straight into the room of the house at (x, z) (a preview: main.js) */
+    stepIn(x, z) { const rec = houses().find((r) => Math.hypot(r.x - x, r.z - z) < 1); return !!rec && cabin.enter(rec); },
     /** through the door of the house you are by */
     goIn() { const d = cabin.inside ? null : cabin.near(houses()); return !!(d && d.rec && cabin.enter(d.rec)); },
     set onWarm(f) { onWarm = f; },
@@ -1054,14 +1269,16 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     arrival(kind) {
       const rec = mine[kind];
       if (!rec) return null;
-      const r = worldOf(rec, { x: restAt(rec).x, z: restAt(rec).z + 0.8 });
+      const K = kindOfHouse(rec), at = K ? (K.water ? shoreOf(rec) : K.yard(rec.tier, rec.stage)) : null;
+      const r = worldOf(rec, at || { x: restAt(rec).x, z: restAt(rec).z + 0.8 });
       return { x: r.x, z: r.z, face: Math.atan2(rec.x - r.x, rec.z - r.z) };
     },
+    atHouse,
     nextStep, startPlacing, cancelPlacing, claim, buildStep, upgrade, demolish, lose, rest, setIglooShape, noteIglooShape, near, onFelled,
     set onRested(f) { onRested = f; },
     showOther, hideOther, sync, prune, update,
     /** the plot under the stakes while you choose one: { kind, x, z, ok, why } */
-    get placingSpot() { return placing ? { kind: placing.kind, x: placing.x, z: placing.z, ok: placing.ok, why: placing.why } : null; },
+    get placingSpot() { return placing ? { kind: placing.kind, style: placing.style, x: placing.x, z: placing.z, ok: placing.ok, why: placing.why } : null; },
     /** look at the plot under the stakes again (after hearing of homes nearby) */
     recheckPlot() { if (placing) updatePlacing(true); return placing ? placing.ok : false; },
     /** yours within a few hundred metres, for the players about you: [kind, x, z, face, tier, stage, shape] */
@@ -1078,6 +1295,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
           if (s.tier !== rec.tier || s.stage !== rec.stage || (s.shape || '0') !== rec.shape || !!s.done !== rec.done) {
             if (job && job.rec === rec && build && build.cancel) build.cancel('');
             Object.assign(rec, { tier: s.tier || 1, stage: s.stage || 0, shape: s.shape || '0', done: !!s.done });
+            if (kind === 'house') rec.style = kindOf(rec.shape);
             dress(rec);
           }
           if (Array.isArray(s.cut)) for (const k of s.cut) if (typeof k === 'string' && !rec.cut.includes(k)) rec.cut.push(k);
@@ -1107,7 +1325,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     },
     /** solid circles for the walker */
     /** the lowest roof over (x, z) (world y), or Infinity: a jump stops under it (physics.setCeilings) */
-    ceilingAt(x, z) {
+    ceilingAt(x, z, y) {
       if (cabin.placed) return cabin.ceilingAt(x, z);
       let best = Infinity;
       // in an igloo: the blocks overhead (never lower than a head's height over the ground, so the bump always comes)
@@ -1120,6 +1338,9 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
         const c = Math.cos(rec.face), s = Math.sin(rec.face), dx = x - rec.x, dz = z - rec.z, lx = dx * c - dz * s, lz = dx * s + dz * c;
         for (const [x0, x1, z0, z1, f] of rec.ceils) if (lx > x0 && lx < x1 && lz > z0 && lz < z1) best = Math.min(best, rec.y + f(lx, lz));
       }
+      eachSlab(x, z, (s, under) => { // (a floor one stands over is no roof: only what is overhead)
+        if (under > -Infinity && (y === undefined ? !s.deck : under > y + 1)) best = Math.min(best, under);
+      });
       return best;
     },
     /** the roofs over (x, z) as slabs (world y): [{ under, top }] — physics keeps you out of them and lets you stand on them */
@@ -1132,6 +1353,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
         const c = Math.cos(rec.face), s = Math.sin(rec.face), dx = x - rec.x, dz = z - rec.z, lx = dx * c - dz * s, lz = dx * s + dz * c;
         for (const [x0, x1, z0, z1, f, t] of rec.ceils) if (lx > x0 && lx < x1 && lz > z0 && lz < z1) { const u = rec.y + f(lx, lz); out.push({ under: u, top: u + t }); }
       }
+      eachSlab(x, z, (s, under, top) => out.push({ under, top }));
       return out;
     },
     colliders() {
@@ -1139,7 +1361,8 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
       if (cabin.placed) return out; // (the room's own walls come through indoorSolids)
       for (const rec of [mine.house, mine.igloo, ...others.values()]) {
         if (!rec || !rec.solids || Math.abs(rec.x - P.x) > 14 || Math.abs(rec.z - P.z) > 14) continue;
-        for (const s of rec.solids) out.push(s);
+        if (kindOfHouse(rec)) { for (const s of rec.solids) if (P.y > s.base - 0.6) out.push(s); } // (what stands on a deck is nothing to one swimming under it)
+        else for (const s of rec.solids) out.push(s);
       }
       return out;
     },
@@ -1162,6 +1385,8 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
       }
       markTrees();
     },
+    /** testing aid: another kind's file, to put a stand-in model in */
+    fileOf,
     /** testing aid */
     debug() {
       const pl = placing && { kind: placing.kind, ok: placing.ok, why: placing.why, x: +placing.x.toFixed(1), z: +placing.z.toFixed(1) };

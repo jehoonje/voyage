@@ -7,11 +7,15 @@ import { wonderClear } from './wonders.js';
 import { campsNear } from './hubs.js';
 import { museumClear } from './museum.js';
 import { treasureClear } from './treasureSpots.js';
+import { bridgeClear } from './bridgeSites.js';
+import { underHouse } from './homeGround.js';
 
 /* a meeting camp's clearing: trampled flat around its fire (short tufts at the edge, bare in the middle) */
 export function trampled(x, z) {
   if (museumClear(x, z)) return 0; // (the museum's ground: no grass through its floor: museum.js)
   if (treasureClear(x, z)) return 0;
+  if (bridgeClear(x, z) > 1) return 0; // (a rope bridge's ramps, and where its planks hang low)
+  if (underHouse(x, z)) return 0; // (nor through a house's: homeGround.js)
   // (the four camps and the ones every 10 km: hubs.js)
   for (const c of campsNear(x, z, 11)) { const d = (c.x - x) ** 2 + (c.z - z) ** 2; if (d < 100) return d < 30 ? 0 : 0.35; }
   return 1;
