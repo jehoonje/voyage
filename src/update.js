@@ -124,13 +124,17 @@ function show(w) {
 }
 const toStore = (url) => () => { location.href = url; }; // (the app hands a page off its own to the App Store)
 
+/** the app's version: what it told the page as it started (ios SceneDelegate.swift), else the App plugin's. (Apps up to 1.6.0 could be built
+ *  without that plugin: they never knew their own version, and showed no update window) */
+export function installedVersion(info, told = globalThis.ECHO_APP_VERSION) { return [told, info && info.version].find((v) => typeof v === 'string' && VER_RE.test(v)) || null; }
+
 let asked = ''; // the store version already offered (Later): not again this run
 let noticesDone = false;
 async function check(App) {
   if (open && open.stays) return;
   const app = !!App;
-  const [info, store, r] = app ? await Promise.all([App.getInfo().catch(() => null), storeInfo(), rule()]) : [null, null, null];
-  const version = info && info.version;
+  const [info, store, r] = app ? await Promise.all([Promise.resolve(App.getInfo && App.getInfo()).catch(() => null), storeInfo(), rule()]) : [null, null, null];
+  const version = app ? installedVersion(info) : null;
   const want = app ? updateWanted(version, store && store.version, r) : null;
   if (want === 'force') {
     show({ stays: true, title: tt('A new version is out'), body: tt('Update the game to keep playing'), buttons: [{ label: tt('Update'), go: toStore(store.url) }] });
@@ -155,6 +159,7 @@ export function watchForUpdate() {
   if (!isApp()) { check(null).catch(() => {}); return; }
   import('@capacitor/app').then(({ App }) => {
     check(App).catch(() => {});
-    App.addListener('resume', () => check(App).catch(() => {}));
+    // (back at the front: the page's own word for it, that needs no plugin)
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(App).catch(() => {}); });
   }).catch(() => { check(null).catch(() => {}); });
 }

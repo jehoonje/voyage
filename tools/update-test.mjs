@@ -52,10 +52,14 @@ ok('very long text is cut, not shown whole', P([row({ body_ko: 'ㄱ'.repeat(900)
 ok('the update: only in the app; the notices: everywhere', /if \(!isApp\(\)\) \{ check\(null\)/.test(src) && /const \[info, store, r\] = app \?/.test(src));
 const sql = readFileSync(new URL('../supabase/migrations/20261214_notices.sql', import.meta.url), 'utf8');
 ok('the tables: everyone reads (live notices only), nobody but the dashboard writes', /create policy "anyone reads live notices" on public\.notices for select to anon, authenticated\s+using \(active and starts_at <= now\(\) and ends_at > now\(\)\);/.test(sql) && /for select to anon, authenticated using \(true\);/.test(sql) && !/for (insert|update|delete|all)/.test(sql));
-ok('checked once the game is up, and again when the app comes back', /appBooted\(\); watchForUpdate\(\);/.test(main) && /App\.addListener\('resume', \(\) => check\(App\)\.catch/.test(src));
+ok('checked once the game is up, and again when the app comes back', /appBooted\(\); watchForUpdate\(\);/.test(main) && /addEventListener\('visibilitychange', \(\) => \{ if \(document\.visibilityState === 'visible'\) check\(App\)/.test(src));
 ok('forced: a window with only Update, that nothing closes', /if \(want === 'force'\) \{\n    show\(\{ stays: true,[^\n]*buttons: \[\{ label: tt\('Update'\), go: toStore\(store\.url\) \}\] \}\);/.test(src) && /if \(open && open\.stays\) return;/.test(src));
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')), spm = readFileSync(new URL('../ios/App/CapApp-SPM/Package.swift', import.meta.url), 'utf8');
 ok("the app's version comes from the app itself (@capacitor/app, in the iOS project)", !!pkg.dependencies['@capacitor/app'] && /CapacitorApp/.test(spm));
+
+const { installedVersion: V } = await import('../src/update.js'), sw = readFileSync(new URL('../ios/App/App/SceneDelegate.swift', import.meta.url), 'utf8');
+ok('the app tells the page its version itself, whichever plugins it was built with', V(null, '1.7.0') === '1.7.0' && V({ version: '1.5.0' }, undefined) === '1.5.0' && V(null, undefined) === null && V({ version: '' }, 'x') === null);
+ok('(and says it as the page starts)', /window\.ECHO_APP_VERSION = /.test(sw) && /CFBundleShortVersionString/.test(sw) && /rootViewController = GameViewController\(\)/.test(sw));
 
 console.log(bad ? `\n${bad} of ${n} checks failed` : `\nall ${n} checks passed`);
 process.exit(bad ? 1 : 0);
