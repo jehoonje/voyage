@@ -65,13 +65,15 @@ for (const [name, want, x, z, others] of [['coconut palms', 'palm', 337, 250, ['
 }
 // a sweep of shore chunks: no chunk ever draws two kinds of palm, nor oaks beside its pōhutukawa (no more draws than before)
 {
-  let built = 0, mixed = 0, both = 0;
+  let built = 0, mixed = 0, both = 0, bad = 0;
   for (const [x0, z0] of [[337, 250], [-167, 225], [-37, -15], [-112, -128]]) for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
     const c = at(x0 + i * CHUNK, z0 + j * CHUNK), k = kinds(c); built++;
     if (['palm', 'nikau', 'cabbage', 'datepalm'].filter((t) => k.has(t)).length > 1) mixed++;
     if (k.has('pohutukawa') && k.has('broad')) both++;
+    for (const im of c.meshes) { const a = im.instanceMatrix.array; for (let q = 0; q < a.length; q++) if (!Number.isFinite(a[q])) { bad++; break; } }
   }
   ok('round the shores no chunk draws two kinds of palm, nor oaks beside its pōhutukawa', mixed === 0 && both === 0, `${built} chunks · ${mixed} mixed palms · ${both} mixed broadleaf`);
+  ok('and every tree set down in them has a whole, finite place, turn and size', bad === 0, `${bad} meshes with a bad matrix`);
 }
 console.log(failed ? `${failed} FAILED` : 'all passed');
 process.exit(failed ? 1 : 0);
