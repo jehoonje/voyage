@@ -27,7 +27,7 @@ const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)
 // phones stream a smaller ring of chunks (dense foliage is expensive)
 // what grows in winter in place of each summer thing (chunks below)
 const WINTER_KIND = { pine: 'snowpine', broad: 'snowpine', pohutukawa: 'snowpine', birch: 'snowpine', willow: 'snowpine', jungle: 'snowpine', rock: 'snowrock', log: 'snowlog', stump: 'snowstump' }; // (deadwood under snow, not green with moss)
-const WINTER_SLEEP = new Set(['bush', 'flax', 'fern', 'bigleaf', 'palm', 'nikau', 'cabbage', 'datepalm', 'mushrooms', 'agarics', 'lilies']);
+const WINTER_SLEEP = new Set(['bush', 'flax', 'fern', 'bigleaf', 'palm', 'cabbage', 'datepalm', 'mushrooms', 'agarics', 'lilies']);
 const SEG = 32, RADIUS = CHUNK_RADIUS, R1 = CHUNK_RADIUS + 1, STEP = CHUNK / SEG, VEG_GRID = 4;
 /** the tall wood throws shadows only from chunks this close to yours (in chunks, rows and columns); the sun's
  *  shadow box (sky.js, 40-55 m) barely reaches further, so only its outer strip loses them */
@@ -109,15 +109,15 @@ function lilyHere(x, z, h, wi, wj) {
 export const cactusSize = (rr) => (0.38 + 1.5 * rr ** 1.6) * CACTUS_UP;
 /** and each saguaro its own girth: some stout old columns, some slim (another of its numbers: not tied to its height) */
 export const cactusGirth = (rr) => 0.86 + 0.3 * ((rr * 11.29) % 1);
-const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, nikau: 0.22, cabbage: 0.3, datepalm: 0.36, pohutukawa: 0.5, cactus: 0.42, birch: 0.18, willow: 0.58 };
-/* The beaches' palms (jehoon, Dec 25: "뉴질랜드처럼 야자나무 다양하면"): a stretch of coast grows one kind — coconut palms,
-   nikau or cabbage trees — so a chunk still draws its palms in one pair of meshes (no more draws); the kind from a slow
+const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, cabbage: 0.3, datepalm: 0.36, pohutukawa: 0.5, cactus: 0.42, birch: 0.18, willow: 0.58 };
+/* The beaches' palms (jehoon, Dec 25: "뉴질랜드처럼 야자나무 다양하면"): a stretch of coast grows one kind — coconut palms
+   or cabbage trees (no nikau: jehoon, Dec 25, "이나무는 빼줘"; don't bring them back) — so a chunk still draws its palms in one pair of meshes (no more draws); the kind from a slow
    field at the chunk's middle, so a grove of one kind runs on along the shore for some hundreds of metres. The oases
    grow date palms of their own (treeModels.js). */
 export function palmKind(x, z) {
   if (x * x + z * z < 160 * 160) return 'palm'; // (the beach everyone first wakes on keeps its coconut palms, as it always had)
   const k = vnoise(x * 0.0012 + 300, z * 0.0012 - 70);
-  return k < 0.02 ? 'palm' : k < 0.3 ? 'nikau' : 'cabbage';
+  return k < 0.3 ? 'palm' : 'cabbage'; // (the coconut palms where the nikau grew, too)
 }
 /** whether a chunk lies by the sea (the open sea's deep water within some 160 m of its middle): its broadleaf trees are pōhutukawa,
  *  New Zealand's Christmas tree, which grows along the coasts, leaning out over the water. The whole chunk the one way,
@@ -128,10 +128,10 @@ export function nearCoast(x, z) {
   return null;
 }
 /** [lean (rad), heading] of one palm: a coconut palm most of all leans, over toward the sea (downhill) give or take,
- *  some barely, some by up to 15°; the nikau stand nearly straight, the cabbage trees a little askew */
+ *  some barely, some by up to 15°; the date palms stand nearly straight, the cabbage trees a little askew */
 export function palmLean(t, rr, x, z, ground, sea = null) {
   const u = (rr * 5.13) % 1, w = (rr * 3.71) % 1;
-  let lean = t === 'palm' ? (u < 0.35 ? u * 0.1 : 0.035 + (u - 0.35) * 0.34) : t === 'nikau' || t === 'datepalm' ? u * 0.04
+  let lean = t === 'palm' ? (u < 0.35 ? u * 0.1 : 0.035 + (u - 0.35) * 0.34) : t === 'datepalm' ? u * 0.04
     : t === 'cabbage' ? u * 0.09 : t === 'pohutukawa' ? 0.03 + u * 0.12 : (WOOD_LEAN[t] || 0) * u ** 1.6; // (the woods: most stand straight, a few lean a little)
   let dir = w * 6.283;
   if (t === 'pohutukawa' && sea !== null) dir = sea + (w - 0.5) * 1.3; // (out over the sea: the chunk's heading to it, nearCoast)
@@ -152,7 +152,7 @@ export function palmLean(t, rr, x, z, ground, sea = null) {
    and jungle trees a touch, the firs hardly at all. Only how each is set down (the hook and the felling follow it):
    nothing more drawn. */
 const WOOD_LEAN = { broad: 0.07, birch: 0.13, jungle: 0.05, willow: 0.16, pine: 0.025, snowpine: 0.02, snag: 0.24 }; // (a snag: dead on its feet, its roots rotting, leaning more than the living)
-const LEANS = new Set(['palm', 'nikau', 'cabbage', 'datepalm', 'pohutukawa', ...Object.keys(WOOD_LEAN)]);
+const LEANS = new Set(['palm', 'cabbage', 'datepalm', 'pohutukawa', ...Object.keys(WOOD_LEAN)]);
 /* Up toward the treeline the firs grow smaller and bent, as they do on a real mountainside (the last ones low, wind-shorn,
    all leaning away from the prevailing west wind): how far into that, 0..1, from where one stands. Only how each is set
    down (smaller: less to draw if anything) */
@@ -170,7 +170,6 @@ const OCCLUDERS = {
   broad: [[1.2, 0.5], [3.8, 2.0]],
   jungle: [[2, 0.6], [4.5, 0.6], [7.4, 3.0]],
   palm: [[2.5, 0.4], [5.3, 2.4]],
-  nikau: [[3, 0.3], [6.9, 1.9]],
   cabbage: [[1.4, 0.35], [4.0, 1.8]],
   datepalm: [[2.6, 0.45], [6.3, 2.4]],
   pohutukawa: [[1.2, 0.55], [3.8, 2.9]],

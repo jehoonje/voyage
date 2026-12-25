@@ -250,23 +250,6 @@ function fronds(cards, tx, ty, count = 13) {
   }
 }
 
-/** a nikau's fronds: held up and out from the crownshaft like a feather duster, arching only near their tips; the two
- *  oldest lower and flatter, as the outer fronds are before they fall (same cards as a coconut palm's crown: 9 × 6) */
-function nikauFronds(cards, ty, count = 9) {
-  for (let k = 0; k < count; k++) {
-    const old = k < 2, a = (k / count) * 6.283 + hash2(k, 17) * 0.5, dx = Math.cos(a), dz = Math.sin(a), sx = -dz, sz = dx;
-    const len = 2.7 * (0.88 + hash2(k, 13) * 0.24), up = old ? 0.4 : 0.95 + hash2(k, 15) * 0.25, W = 0.58;
-    const reach = old ? 0.8 : 0.56, at = (t) => V(dx * len * t * reach, ty + len * t * up * 0.8 - (old ? 1.2 : 0.6) * t * t * t, dz * len * t * reach);
-    for (let sgi = 0; sgi < 6; sgi++) {
-      const t0 = sgi / 6, t1 = (sgi + 1) / 6, p0 = at(t0), p1 = at(t1);
-      const n = V(dx * 0.3, 1, dz * 0.3).normalize();
-      const sh0 = 0.62 + 0.45 * t0, sh1 = 0.62 + 0.45 * t1;
-      cards.quad(p0.clone().add(V(-sx * W, 0, -sz * W)), p1.clone().add(V(-sx * W, 0, -sz * W)), p1.clone().add(V(sx * W, 0, sz * W)), p0.clone().add(V(sx * W, 0, sz * W)),
-        [[t0, 0], [t1, 0], [t1, 1], [t0, 1]], [n, n, n, n], [sh0, sh1, sh1, sh0]);
-    }
-  }
-}
-
 /** a date palm's fronds: stiff, rising at about 30° and bowing over only toward their tips, the lower ones flatter
  *  (13 × 4 cards, as a coconut palm's crown) */
 function dateFronds(cards, ty, count = 13) {
@@ -648,28 +631,6 @@ export function buildModels() {
     M.palmCrown = { x: tx, y: h }; // (where the fronds spring from: each palm spreads and droops its own way round it, vegetation.js)
   }
 
-  // nikau, New Zealand's own palm (Rhopalostylis sapida): a straight grey-green trunk ringed with old leaf scars, a
-  // smooth bulging green crownshaft up to a metre long at its top, and the fronds held up and out like a feather duster
-  // (not drooping as a coconut's do); a few sprays of small red fruit under the crownshaft. No more triangles than the
-  // coconut palm (its trunk 424 to the coconut's 480, its fronds the same 108)
-  seed(31);
-  {
-    const h = 5.6, cs = 1.0;
-    const stem = withNut(trunk(h, 0.2, 0.15, { bend: 0.015, flare: 1.35, hs: 10, uvU: 1, roots: 7, gnarl: 0.02, wander: 0.012 }));
-    const shaft = withNut(new THREE.LatheGeometry([[0.15, 0], [0.205, 0.12], [0.235, 0.4], [0.225, 0.7], [0.17, 0.92], [0.11, cs + 0.05]]
-      .map(([r, y]) => new THREE.Vector2(r, y)), 10).translate(0, h - 0.04, 0));
-    const fruit = [0.6, 2.6, 4.5].map((a) => withNut(new THREE.IcosahedronGeometry(0.12, 0).scale(1, 1.5, 1).translate(Math.cos(a) * 0.27, h - 0.1, Math.sin(a) * 0.27)));
-    const tone = (g, rgb, shade = null) => { // the trunk grey-green (shaded by height), the crownshaft green, the fruit red
-      const p = g.attributes.position, c = new Float32Array(p.count * 3);
-      for (let i = 0; i < p.count; i++) { const k = shade ? shade[0] + (shade[1] - shade[0]) * Math.min(1, p.getY(i) / (h * 0.6)) : 1; c[i * 3] = rgb[0] * k; c[i * 3 + 1] = rgb[1] * k; c[i * 3 + 2] = rgb[2] * k; }
-      g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g;
-    };
-    M.nikauTrunk = paintedBark([tone(stem, [0.86, 1.0, 0.86], [0.6, 1.08]), tone(shaft, [0.82, 1.32, 0.6]), ...fruit.map((g) => tone(g, [2.3, 0.55, 0.45]))]);
-    const cards = new Cards();
-    nikauFronds(cards, h + cs);
-    M.nikauFronds = cards.geometry();
-  }
-
   // pōhutukawa (Metrosideros excelsa), New Zealand's Christmas tree, on the coasts: a short thick trunk that splits low
   // into a few great limbs spreading out wide and low, under a broad, flattish dome of dark dense leaves (crimson with
   // flowers in December: textures.js). Wider than it is tall. Trunk 352 triangles and crown 92 cards (an oak's 364 and 95)
@@ -713,8 +674,8 @@ export function buildModels() {
   // cabbage tree, tī kōuka (Cordyline australis): a short corky trunk that has forked after flowering into a few stout
   // branches, and those again, each ending in a dense tuft of long narrow sword-shaped leaves held up and out, the old
   // dead ones hanging below as a brown skirt (the strap-leaf picture, vegetation.js). Its bark is the oaks' own
-  // (corky grey-brown, a shade of its own each: chunks.js). Trunk some 340 triangles, tufts 42 (seven tufts of three cards: half as much leaf again to draw as a coconut palm's crown, the nikau's slim one
-  // half as much: along the shores, as much in all as the coconut palms alone had)
+  // (corky grey-brown, a shade of its own each: chunks.js). Trunk some 340 triangles, tufts 42 (seven tufts of three cards: half as much leaf again to draw as a coconut palm's crown;
+  // they grow along about a quarter of the shores)
   seed(32);
   {
     const stem = trunk(3.0, 0.25, 0.18, { flare: 1.45, seg: 10, hs: 6, uvU: 1.5, roots: 5, gnarl: 0.07, wander: 0.03 });
@@ -736,7 +697,7 @@ export function buildModels() {
       for (let i = 0; i < c.count; i++) { const k = c.getX(i); c.setXYZ(i, k * 1.18, k * 1.28, k * 1.46); }
     }
     const cards = new Cards();
-    for (const t of tips) tuft(cards, t, 1.8 + rnd() * 0.3); // (the picture's leaves fill some two thirds of it: tufts a metre or so across)
+    for (const t of tips) tuft(cards, t, 1.58 + rnd() * 0.27); // (the picture's leaves fill some two thirds of it: tufts a metre or so across; a little smaller since the coconut palms took the nikau's shores, so the shores' leaves to draw stay as they were)
     M.cabbageTufts = cards.geometry();
   }
 

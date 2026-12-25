@@ -71,7 +71,7 @@ const M = {
   bush: foliage(T.bush),
   pine: foliage(T.pine),
   palm: foliage(T.palm),
-  nikau: foliage(T.palm), // (the same frond picture; held up stiff, so without the coconut palms' own droop below)
+  dateFrond: foliage(T.palm), // (the date palms' fronds: the same frond picture; held up stiff, so without the coconut palms' own droop below)
   cabbage: foliage(T.strap),
   pohutukawa: foliage(T.pohutukawa),
   willow: foliage(T.willow, { hang: true }),
@@ -182,9 +182,9 @@ for (const mat of [M.palmBark, M.dateBark]) { // (the date palms' dates the same
   const key = M.willow.customProgramCacheKey;
   M.willow.customProgramCacheKey = () => key() + '|curtain';
 }
-{ // the nikau's and the date palms' fronds the same way, a little (their trunks stand straight: the crown round x = 0)
-  const prev = M.nikau.onBeforeCompile;
-  M.nikau.onBeforeCompile = (sh, r) => {
+{ // the date palms' fronds the same way, a little (their trunks stand straight: the crown round x = 0)
+  const prev = M.dateFrond.onBeforeCompile;
+  M.dateFrond.onBeforeCompile = (sh, r) => {
     prev(sh, r);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>${PALM_HASH}`)
@@ -197,8 +197,8 @@ for (const mat of [M.palmBark, M.dateBark]) { // (the date palms' dates the same
   }
 #endif`);
   };
-  const key = M.nikau.customProgramCacheKey;
-  M.nikau.customProgramCacheKey = () => key() + '|stiff';
+  const key = M.dateFrond.customProgramCacheKey;
+  M.dateFrond.customProgramCacheKey = () => key() + '|stiff';
 }
 
 /** the oaks' own bark and leaves, for models made to stand among them (glb.js: materials named bark_vc / leaf_vc) */
@@ -215,7 +215,7 @@ export const TINT = {
 /** ground cover: low plants whose shadows are not worth the alpha-cutout pass (chunks.js leaves them out of it) */
 export const LOW_GROWTH = new Set(['bush', 'flax', 'fern', 'bigleaf', 'dryshrub', 'mushrooms', 'agarics', 'lilies']);
 /** the tall wood: throws shadows only from chunks close to you (chunks.js NEAR) */
-export const TALL = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'nikau', 'cabbage', 'datepalm', 'pohutukawa', 'birch', 'willow']);
+export const TALL = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'cabbage', 'datepalm', 'pohutukawa', 'birch', 'willow']);
 
 /** each type: list of [geometry, material, tintKey?] parts sharing one transform */
 export const TYPES = {
@@ -225,11 +225,10 @@ export const TYPES = {
   broad: [[G.broadTrunk, M.bark], [G.broadCrown, M.broad, 'broad']],
   jungle: [[G.jungTrunk, M.bark], [G.jungCrown, M.jungle, 'jungle'], [G.jungVines, M.willow, 'jungle']],
   palm: [[G.palmTrunk, M.palmBark], [G.palmFronds, M.palm, 'palm']],
-  nikau: [[G.nikauTrunk, M.palmBark], [G.nikauFronds, M.nikau, 'palm']], // New Zealand's palm (treeModels.js); a stretch of beach grows one kind (chunks.js)
   cabbage: [[G.cabbageTrunk, M.bark], [G.cabbageTufts, M.cabbage, 'palm']], // the cabbage tree, tī kōuka
   flax: [[G.flax, M.cabbage, 'palm']], // harakeke, the coasts' flax, where a bush would grow there (chunks.js)
   pohutukawa: [[G.pohuTrunk, M.bark], [G.pohuCrown, M.pohutukawa, 'broad']], // the coasts' broadleaf: New Zealand's Christmas tree (chunks.js)
-  datepalm: [[G.dateTrunk, M.dateBark], [G.dateFronds, M.nikau, 'palm']], // the oases' date palms, stiff fronds and orange dates (treeModels.js)
+  datepalm: [[G.dateTrunk, M.dateBark], [G.dateFronds, M.dateFrond, 'palm']], // the oases' date palms, stiff fronds and orange dates (treeModels.js)
   cactus: [[G.cactus, M.cact]],
   rock: [[G.rock, M.rock]],
   bush: [[G.bush, M.bush, 'bush']],
@@ -262,7 +261,7 @@ const LITE = {};
 
 /** the lighter parts of a tall tree, in TYPES[t]'s order (null: this kind has none) */
 const LITE_ROCK = { crag: 'cragLite' }; // (the sculpted rocks: a coarser sculpt, treeModels.js)
-const FROND_SEGS = { palm: 4, datepalm: 4, nikau: 6 }; // (cards to a frond: treeModels.js; thinned frond by frond far off)
+const FROND_SEGS = { palm: 4, datepalm: 4 }; // (cards to a frond: treeModels.js; thinned frond by frond far off)
 export function liteParts(t) {
   if (LITE_ROCK[t]) return [G[LITE_ROCK[t]]];
   if (!TALL.has(t) || !TYPES[t]) return null;
