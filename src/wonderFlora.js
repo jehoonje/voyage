@@ -17,6 +17,7 @@ import { swampField, SWAMP_FROM } from './swamp.js';
 import { FLORA_KINDS, TREE_KINDS, SHADOW_KINDS, planFalls, planSalt, planSwampCell, SWAMP_CELL, planBlossomCell, BLOSSOM_CELL, planBloomCell, BLOOM_CELL, planDesertCell, DESERT_CELL } from './wonderFloraPlan.js';
 import { BLOSSOM } from './blossom.js';
 import { sample, biome } from './world.js';
+import { groundVersion, changedSince, onPlot } from './homeGround.js';
 
 const FILES = { wonder: 'assets/models/wonder-flora.glb', swamp: 'assets/models/swamp-flora.glb', blossom: 'assets/models/blossom-flora.glb', desert: 'assets/models/desert-flora.glb' };
 /** the big riverside and swamp trees: a lighter make past this far (m), as the blossom hills' trees have */
@@ -235,7 +236,7 @@ export function createWonderFlora(scene, world, camera) {
       for (const list of lists(true)) for (const p of list) {
         if (!p.r || done.has(p) || Math.floor(p.x / CHUNK) !== ccx + i || Math.floor(p.z / CHUNK) !== ccz + j) continue;
         done.add(p);
-        c.solids.push({ x: p.x, z: p.z, r: p.r, top: Infinity });
+        c.solids.push({ x: p.x, z: p.z, r: p.r, top: Infinity, flora: p });
       }
     }
   }
@@ -250,7 +251,7 @@ export function createWonderFlora(scene, world, camera) {
         if (Math.max(Math.abs(i), Math.abs(j)) !== ring) continue;
         const key = (ci0 + i) + ',' + (cj0 + j);
         if (map.has(key)) continue;
-        const list = plan(ci0 + i, cj0 + j);
+        const list = plan(ci0 + i, cj0 + j).filter((p) => !onPlot(p.x, p.z, p.r || 0)); // (nothing through a house: homeGround.js)
         map.set(key, list);
         made++;
         if (list.length) lastFill.t = Math.min(lastFill.t, 0.15);
@@ -262,6 +263,21 @@ export function createWonderFlora(scene, world, camera) {
         if (Math.max(Math.abs(ci - ci0), Math.abs(cj - cj0)) > R * 1.5) map.delete(key);
       }
     }
+  }
+  /** a house came or went: the ground round it laid out anew (the trunks and stones it stood among go from the chunks too) */
+  let homesSeen = groundVersion();
+  function replant() {
+    for (const h of changedSince(homesSeen)) {
+      for (const [map, size] of [[cells, SWAMP_CELL], [bigCells, BLOSSOM_CELL], [bloomCells, BLOOM_CELL], [desertCells, DESERT_CELL]]) {
+        for (let cj = Math.floor((h.z - 10) / size); cj <= Math.floor((h.z + 10) / size); cj++) for (let ci = Math.floor((h.x - 10) / size); ci <= Math.floor((h.x + 10) / size); ci++) {
+          const key = ci + ',' + cj, old = map.get(key);
+          if (!old) continue;
+          map.delete(key);
+          if (old.some((p) => p.r)) for (const c of world.chunks.values()) if (solidsAdded.has(c.solids)) for (let i = c.solids.length - 1; i >= 0; i--) if (c.solids[i].flora && old.includes(c.solids[i].flora)) { solidsAdded.get(c.solids).delete(c.solids[i].flora); c.solids.splice(i, 1); }
+        }
+      }
+    }
+    homesSeen = groundVersion(); lastFill.t = 0;
   }
   let swampy = false;
   const swampCells = (px, pz) => layCells(cells, SWAMP_CELL, SWAMP_REACH, planSwampCell, px, pz);
@@ -284,6 +300,7 @@ export function createWonderFlora(scene, world, camera) {
     get sites() { return sites; },
     update(dt, px, pz, t) {
       wind.value = t;
+      if (homesSeen !== groundVersion()) replant();
       const SALT = saltOf(px, pz); // (the nearest salt flat: wonders.js SALTS)
       const FG = fallsOf(px, pz); // (the nearest great falls: wonders.js FALLSES)
       const nf = Math.hypot(px - FG.x, pz - FG.z) < NEAR_AT + 900, ns = Math.hypot(px - SALT.x, pz - SALT.z) < NEAR_AT + SALT.r;

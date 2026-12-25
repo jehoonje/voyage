@@ -628,6 +628,49 @@ export class ChunkManager {
     }
   }
 
+  /** the bushes, ferns, flowers and small stones within r of a point put away (a house stands there: homes.js), kept to
+   *  be put back by plantsBack. Once a chunk (key: whose), so it may be asked again and again as chunks come in. */
+  plantsAway(key, px, pz, r) {
+    const c0 = Math.floor((px - r) / CHUNK), c1 = Math.floor((px + r) / CHUNK), d0 = Math.floor((pz - r) / CHUNK), d1 = Math.floor((pz + r) / CHUNK), m4 = this._dummy.matrix;
+    for (let cz = d0; cz <= d1; cz++) for (let cx = c0; cx <= c1; cx++) {
+      const c = this.chunks.get(cx + ',' + cz);
+      if (!c || (c.away && c.away.has(key))) continue;
+      const gone = [];
+      for (const m of c.meshes) {
+        if (CHOPPABLE.has(m.name)) continue; // (trees are felled: hideTreesNear)
+        let hit = false;
+        for (let i = 0; i < m.count; i++) {
+          m.getMatrixAt(i, m4);
+          const e = m4.elements;
+          if ((e[12] - px) ** 2 + (e[14] - pz) ** 2 > r * r) continue;
+          gone.push([m, i, m4.clone()]); hit = true;
+          for (const k of [0, 1, 2, 4, 5, 6, 8, 9, 10]) e[k] = 0;
+          m.setMatrixAt(i, m4);
+        }
+        if (hit) m.instanceMatrix.needsUpdate = true;
+      }
+      (c.away || (c.away = new Map())).set(key, gone);
+    }
+  }
+  plantsBack(key) {
+    for (const c of this.chunks.values()) {
+      const gone = c.away && c.away.get(key);
+      if (!gone) continue;
+      for (const [m, i, mat] of gone) { m.setMatrixAt(i, mat); m.instanceMatrix.needsUpdate = true; }
+      c.away.delete(key);
+    }
+  }
+  /** a stone, a cactus or the like (nothing one can fell) standing within r of a point? (flora: the laid-out plants
+   *  make way for a house by themselves: wonderFlora.js) */
+  stoneWithin(px, pz, r) {
+    const c0 = Math.floor((px - r - 3) / CHUNK), c1 = Math.floor((px + r + 3) / CHUNK), d0 = Math.floor((pz - r - 3) / CHUNK), d1 = Math.floor((pz + r + 3) / CHUNK);
+    for (let cz = d0; cz <= d1; cz++) for (let cx = c0; cx <= c1; cx++) {
+      const c = this.chunks.get(cx + ',' + cz);
+      if (c) for (const s of c.solids) if (!s.tree && !s.flora && Math.hypot(s.x - px, s.z - pz) < r + s.r) return true;
+    }
+    return false;
+  }
+
   /** every standing tree within r of a point (a plot to be cleared before a house goes up), written into out */
   treesWithin(px, pz, r, out = []) {
     out.length = 0;

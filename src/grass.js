@@ -20,6 +20,7 @@ import { walkAt } from './walks.js';
 import { models } from './glb.js';
 import { createBlades, Cull, GUST_GLSL } from './meadowBlades.js';
 import { trampled, fernDrift } from './turf.js';
+import { groundVersion, changedSince } from './homeGround.js';
 import { QUALITY } from './quality.js';
 import { pathHere, flowerPatch, swardAt, blossomNear } from './blossom.js';
 
@@ -223,7 +224,7 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
 
   const cellX = new Int32Array(N).fill(1 << 30), cellZ = new Int32Array(N).fill(1 << 30);
   const rgb = [0, 0, 0];
-  let lastKey = NaN;
+  let lastKey = NaN, homesSeen = groundVersion();
 
   /** one tuft of the near grid's cell (cx, cz), at its spacing sp: where it stands, and its size (0: none) */
   const tuft = { x: 0, z: 0, y: 0, scale: 0 };
@@ -296,6 +297,10 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
       uniforms.uPlayer.value.set(px, 0, pz);
       const fx = px / spacing, fz = pz / spacing;
       const key = Math.floor(fx * 2) * 65536 + Math.floor(fz * 2); // the wrap only moves on whole/half cells
+      if (homesSeen !== groundVersion()) { // a house came or went: its ground is planted anew
+        for (const h of changedSince(homesSeen)) for (let i = 0; i < N; i++) if (Math.abs(cellX[i] * spacing - h.x) < 12 && Math.abs(cellZ[i] * spacing - h.z) < 12) { cellX[i] = 1 << 30; lastKey = NaN; }
+        homesSeen = groundVersion();
+      }
       if (key === lastKey) return;
       lastKey = key;
       let lo = N, hi = -1;

@@ -132,7 +132,9 @@ import { createSeaLife } from './seaLife.js';
 import { createDolphinRide } from './dolphinRide.js';
 import { createRadio } from './radio.js';
 import { createCoffee } from './coffee.js';
-import { createHomes, TIERS, costText, tierCost, PLOT_R, FREE_BUILD } from './homes.js';
+import { createHomes, groundCheck, tiersOf, costText, tierCost, PLOT_R, FREE_BUILD } from './homes.js';
+import { KINDS } from './houseKinds.js';
+import { kindShape } from './cabin.js';
 import { createDecorUI, cleanSets } from './decorUI.js';
 import { createIglooGame } from './igloo.js';
 import { createTrade, createPlayerCard } from './trade.js';
@@ -743,7 +745,7 @@ async function syncMyHomes() {
 }
 physics.setStatics(() => [...bridges.colliders(P.x, P.z), ...mines.colliders(), ...ruins.colliders(), ...lookouts.colliders(), ...automaton.colliders(), ...camp.colliders(), ...homes.colliders(), ...museum.colliders(), ...(seasons.party ? seasons.party.colliders(P.x, P.z) : []), ...(P.swim || P.y < 0.5 ? seaFlora.colliders(P.x, P.z) : [])]); // walls, columns, automaton, tent and telescope, homes
 physics.setIndoors(() => homes.indoorSolids()); // (in the house's room nothing of the world outside is in the way)
-physics.setCeilings((x, z) => Math.min(homes.ceilingAt(x, z), mines.ceilingAt(x, z), museum.ceilingAt(x, z), bridges.ceilingAt(x, z))); // (roofs: a jump bumps its head under the eaves, not through)
+physics.setCeilings((x, z, y) => Math.min(homes.ceilingAt(x, z, y), mines.ceilingAt(x, z), museum.ceilingAt(x, z), bridges.ceilingAt(x, z))); // (roofs: a jump bumps its head under the eaves, not through)
 physics.setRoofs((x, z) => { const m = museum.roofsAt(x, z), a = archRoofsAt(x, z), h = homes.roofsAt(x, z), d = bridges.roofsAt(x, z); return m.length || a.length || d.length ? h.concat(m, a, d) : h; }); // (and the desert's rock arches: under the window you walk through, from the side the rock is a wall, its top somewhere to stand) // (the museum's roof too) // (and from the side they are walls, from above a place to stand)
 physics.setDecks(bridges); // (the rope bridges: their planks carry you, their ropes hold you in)
 // the first visit: a short walk through the basics before any sign-in, then a reel of what else is out there
@@ -1482,23 +1484,30 @@ const nearHome = (rec, r) => !!rec && Math.hypot(rec.x - P.x, rec.z - P.z) < r;
 function homeLine() {
   const h = homes.house, ig = homes.igloo;
   if (!homesWrite() && !h && !ig) return tt('Sign in to build a home');
-  if (!h && !ig) return tt('A log house, or an igloo on snow');
+  if (!h && !ig) return tt('A house of your own, or an igloo on snow');
   const parts = [];
-  if (h) parts.push(h.stage >= 5 ? tt(TIERS[h.tier].name) : tt('{tier} {n}/5', { tier: tt(TIERS[h.tier].name), n: h.stage }));
+  if (h) parts.push(h.stage >= 5 ? tt(tiersOf(h)[h.tier].name) : tt('{tier} {n}/5', { tier: tt(tiersOf(h)[h.tier].name), n: h.stage }));
   if (ig) parts.push(ig.done ? tt('Igloo') : tt('Igloo · {n} blocks', { n: homes.iglooBlocks }));
   return parts.join(' · ');
 }
+/** the kinds of house to choose from: [kind (houseKinds.js), what it is, where it goes] */
+const HOUSES = [
+  ['log', 'Build a log house', 'Logs, a porch and a chimney · on any flat ground'],
+  ['hanok', 'Build a hanok', 'A Korean tiled-roof house · on any flat ground'],
+  ['stilt', 'Build a house on the water', 'On piles, with a walkway · from a beach, facing the sea'],
+  ['adobe', 'Build a desert house', 'Earth walls and a roof to climb · on any flat ground'],
+];
 function homeRows() {
   const rows = [], h = homes.house, ig = homes.igloo, signed = homesWrite(), ab = raft.aboard || vehicles.riding || glider.active || dolphins.riding;
   const why = !signed ? tt('Sign in to build a home') : ab ? tt('Get off your ride first') : '';
   if (homes.placing) rows.push(['placeCancel', tt('Stop choosing a plot'), tt('The stakes come up again'), false]);
   // the house
-  if (!h) rows.push(['houseNew', tt('Build a log house'), why || (FREE_BUILD ? tt('Tier 1 · no materials needed for now') : tt('Tier 1 · {cost} in all · wood alone to begin', { cost: costText(tierCost(1)) })), !!why || !!homes.placing]);
+  if (!h) for (const [style, name, where] of HOUSES) rows.push(['houseNew:' + style, tt(name), why || tt(where), !!why || !!homes.placing]);
   else {
-    const st = homes.nextStep(), near = nearHome(h, PLOT_R.house + 2.5);
-    if (st) rows.push(['houseStep', tt('{tier} · step {n} of 5', { tier: tt(TIERS[h.tier].name), n: st.n }), near ? (FREE_BUILD ? tt(st.label) : tt('{step} · {cost}', { step: tt(st.label), cost: costText(st.cost) })) : tt('Next: {step} · go to your house to build it', { step: tt(st.label) }), false]);
-    else if (h.tier < 3) rows.push(['houseUp', tt('Raise it to a {name}', { name: tt(TIERS[h.tier + 1].name).toLowerCase() }), (FREE_BUILD ? tt('Tier {t} · step by step, no materials needed', { t: h.tier + 1 }) : tt('Tier {t} · {cost} in all, step by step', { t: h.tier + 1, cost: costText(tierCost(h.tier + 1)) })), false]);
-    else rows.push(['', tt('Your homestead is complete'), tt('Rest at its door any time'), true]);
+    const st = homes.nextStep(), near = homes.atHouse(h);
+    if (st) rows.push(['houseStep', tt('{tier} · step {n} of 5', { tier: tt(tiersOf(h)[h.tier].name), n: st.n }), near ? (FREE_BUILD ? tt(st.label) : tt('{step} · {cost}', { step: tt(st.label), cost: costText(st.cost) })) : tt('Next: {step} · go to your house to build it', { step: tt(st.label) }), false]);
+    else if (h.tier < 3) rows.push(['houseUp', tt('Raise it to a {name}', { name: tt(tiersOf(h)[h.tier + 1].name).toLowerCase() }), (FREE_BUILD ? tt('Tier {t} · step by step, no materials needed', { t: h.tier + 1 }) : tt('Tier {t} · {cost} in all, step by step', { t: h.tier + 1, cost: costText(tierCost(h.tier + 1, h)) })), false]);
+    else rows.push(['', tt(KINDS[h.style] ? 'Your house is complete' : 'Your homestead is complete'), tt('Rest at its door any time'), true]);
     rows.push(['houseDown', tt('Take down the house'), FREE_BUILD ? tt('The trees on the plot grow again') : tt('Half of what went into it comes back · the trees grow again'), false, true]);
   }
   // the igloo
@@ -1522,12 +1531,12 @@ homeMenu.addEventListener('click', (e) => {
   const b = e.target.closest('[data-hk]');
   if (!b || b.disabled || !b.dataset.hk) return;
   e.stopPropagation();
-  const k = b.dataset.hk, h = homes.house, ig = homes.igloo;
+  const [k, style] = b.dataset.hk.split(':'), h = homes.house, ig = homes.igloo;
   setHomeMenu(false);
   emotes.stop();
   if (k === 'placeCancel') homes.cancelPlacing();
-  else if (k === 'houseNew' || k === 'iglooNew') { if (!homesWrite()) progress.toast('Home', tt('Sign in to build a home'), tt('Homes stay in the world for everyone to see')); else homes.startPlacing(k === 'houseNew' ? 'house' : 'igloo'); }
-  else if (k === 'houseStep') { if (nearHome(h, PLOT_R.house + 2.5)) homes.buildStep(); else askTravel('house'); }
+  else if (k === 'houseNew' || k === 'iglooNew') { if (!homesWrite()) progress.toast('Home', tt('Sign in to build a home'), tt('Homes stay in the world for everyone to see')); else homes.startPlacing(k === 'houseNew' ? 'house' : 'igloo', style); }
+  else if (k === 'houseStep') { if (homes.atHouse(h)) homes.buildStep(); else askTravel('house'); }
   else if (k === 'houseUp') homes.upgrade();
   else if (k === 'iglooGo') { if (nearHome(ig, PLOT_R.igloo + 2.5)) openIgloo(); else askTravel('igloo'); }
   else if (k === 'houseDown' || k === 'iglooDown') askDemolish(k === 'houseDown' ? 'house' : 'igloo');
@@ -1664,7 +1673,7 @@ function renderTravel() {
   for (const [kind, rec] of [['house', homes.house], ['igloo', homes.igloo]]) {
     if (!rec) continue;
     const d = Math.hypot(rec.x - P.x, rec.z - P.z), here = d < PLOT_R[kind] + 4;
-    const what = kind === 'house' ? (rec.tier === 1 && rec.stage === 0 ? tt('Your plot') : tt(TIERS[rec.tier].name)) : tt('Igloo');
+    const what = kind === 'house' ? (rec.tier === 1 && rec.stage === 0 ? tt('Your plot') : tt(tiersOf(rec)[rec.tier].name)) : tt('Igloo');
     rows.push([kind, '', kind === 'house' ? tt('House') : tt('Igloo'), here ? tt('You are there now') : tt('{what} · {d}', { what, d: kmOrM(d) }), here]);
   }
   if (friends.signedIn) {
@@ -3290,6 +3299,7 @@ function begin(cont) {
   if (DEBUG.has('autumn') || DEBUG.has('winter')) { const a = seasons.place(P.x, P.z); P.x = a.x; P.z = a.z; P.face = a.face; cam.yaw = a.face + Math.PI; }
   if (DEBUG.has('find')) { const q = placeOf(DEBUG.get('find')); if (q) { const h = spotOf(DEBUG.get('find')); P.x = q[0] + Math.sin(h.face) * 9; P.z = q[2] + Math.cos(h.face) * 9; P.face = h.face + Math.PI; cam.yaw = h.face; } } // (testing aid: ?find=<treasure>, near where it hides)
   if (DEBUG.has('echo')) { const a = placeFor(DEBUG.get('echo'), P.x, P.z, serverNow() / 1000); if (a) { P.x = a.x; P.z = a.z; P.face = a.face; cam.yaw = a.face + Math.PI; } } // (testing aid: under a whale, in a valley that answers, by a ruin)
+  if (DEBUG.has('house')) previewHouses(DEBUG.get('house').split(','), parseInt(DEBUG.get('tier'), 10) || 3, DEBUG.has('stage') ? parseInt(DEBUG.get('stage'), 10) || 0 : 5); // (a finished house of a kind in front of you, for you alone: see below)
   if (DEBUG.has('t')) pinTime(parseFloat(DEBUG.get('t')) || 0);
   if (DEBUG.has('lvl')) progress.state.lvl = Math.max(1, parseInt(DEBUG.get('lvl'), 10) || 1); // testing aid
   if (DEBUG.has('wood')) progress.addItem('wood', parseInt(DEBUG.get('wood'), 10) || 0);
@@ -3314,6 +3324,29 @@ function begin(cont) {
   // you left the game on the other side of a sky lens: back there (testing aid: ?other or ?other=x,z)
   if (DEBUG.has('other')) { const [x, z] = (DEBUG.get('other') || '').split(',').map(Number); side.resume(isFinite(x) && isFinite(z) ? { x, z, id: '' } : { x: 0, z: 114, id: '' }); }
   else if (pos && progress.state.other && !DEBUG.has('at')) side.resume(progress.state.other);
+}
+
+/** a look at the kinds of house without building one: ?house=hanok|stilt|adobe|log (&tier=1..3, &stage=0..5) stands one in
+ *  front of ?at, on the nearest ground it can stand on, seen by you alone (nothing is saved or sent) */
+function previewHouses(list, tier, stage) {
+  const x0 = P.x, z0 = P.z;
+  let first = null;
+  for (const style of list) {
+    let at = null;
+    for (let d = 13; d <= 45 && !at; d += 1.5) for (let k = 0; k < 24 && !at; k++) {
+      const a = (first ? first.a : Math.PI) + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 12), x = x0 + Math.sin(a) * d, z = z0 + Math.cos(a) * d, face = a + Math.PI;
+      if (homes.occupied(x, z, 8)) continue;
+      if (groundCheck('house', x, z, style, face).ok) at = { a, d, x, z, face };
+    }
+    if (!at) continue;
+    homes.showOther({ kind: 'house', x: at.x, z: at.z, face: at.face, tier, stage, shape: kindShape(style), name: tt('Preview'), owner: 'preview:' + style });
+    if (!first) first = at;
+  }
+  if (!first) return;
+  // stand back from it as far as shows it whole
+  const back = first.d - 14;
+  if (back > 0 && sample(x0 + Math.sin(first.a) * back, z0 + Math.cos(first.a) * back).h > 0.4) { P.x = x0 + Math.sin(first.a) * back; P.z = z0 + Math.cos(first.a) * back; }
+  P.face = Math.atan2(first.x - P.x, first.z - P.z); cam.yaw = P.face + Math.PI;
 }
 
 /* the clock (night and day turn without a word: the sky says it well enough) */
