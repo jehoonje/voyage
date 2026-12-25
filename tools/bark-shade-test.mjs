@@ -18,7 +18,7 @@ ok(Math.abs(mean - 1) < 0.04, `the trunks as bright as before on average  ${mean
 ok(maxV - minV > 0.25, `some trunks darker, some lighter  ${minV.toFixed(2)}..${maxV.toFixed(2)}`);
 ok(warm > N * 0.15 && cool > N * 0.15, `some warmer red-brown, some greyer  warm ${(warm / N * 100).toFixed(0)}% · grey ${(cool / N * 100).toFixed(0)}%`);
 ok(snowTint === 0 && sMin > 0.9 && sMax < 1.05, `snow on the bark: lighter or darker only, never tinted  ${sMin.toFixed(2)}..${sMax.toFixed(2)}`);
-ok(/BIRCH_BARK = TYPES\.birch\[0\]\[1\], PALM_BARK = TYPES\.palm\[0\]\[1\], BARK_VARY = new Set\(\[TREE_MAT\.bark, TYPES\.snowlog\[0\]\[1\], BIRCH_BARK, PALM_BARK\]\)/.test(src), 'the brown bark and the snowy bark (they already had coloured programs, for the logs), the birches\' and the coconut palms\' (a program each more, warmed up at the start)');
+ok(/BIRCH_BARK = TYPES\.birch\[0\]\[1\], PALM_BARK = TYPES\.palm\[0\]\[1\], DATE_BARK = TYPES\.datepalm\[0\]\[1\], BARK_VARY = new Set\(\[TREE_MAT\.bark, TYPES\.snowlog\[0\]\[1\], BIRCH_BARK, PALM_BARK, DATE_BARK\]\)/.test(src), 'the brown bark and the snowy bark (they already had coloured programs, for the logs), the birches\', the coconut and the date palms\' (a program each more, warmed up at the start)');
 ok(['log', 'snowlog'].every((t) => new RegExp(`STONE_VARY = new Set\\([^)]*'${t}'`).test(src)), 'the logs that made those coloured programs are still coloured');
 ok(src.includes("(BARK_VARY.has(mat) && t !== 'pine' && t !== 'snowpine')"), 'the warm-up still builds the uncoloured bark program too (the models that wear the oaks bark)');
 console.log(fails ? `${fails} failed` : 'all passed');

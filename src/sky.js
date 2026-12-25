@@ -520,6 +520,7 @@ export function createEnvironment(scene, startTime = 0.3) {
       skyU.uGlow.value = 0.3 * (1 - galaxy * 0.75) * fm;
       skyU.uMoon.value = sstep(0, 0.12, -el) * (1 - grey) * (1 - galaxy * 0.7); // (under a dark sky the moon's glow stands back for the Milky Way)
     }
+    ATMOS.day.value = el >= 0 ? sstep(0, 0.15, el) : 0; // (the water lilies open by it: vegetation.js)
     discDir.copy(dir);
     if (discDir.y < 0.02) { discDir.y = 0.02; discDir.normalize(); }
     const held = slots[cur].dir;

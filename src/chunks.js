@@ -59,7 +59,7 @@ export function smallShade(rr, lily) {
   const h = b - 0.5; // pads: some a yellower, some a deeper blue-green, as in a real pond
   return [v * (1 + 0.22 * h), v * (1 + 0.04 * h), v * (1 - 0.3 * h)];
 }
-const BIRCH_BARK = TYPES.birch[0][1], PALM_BARK = TYPES.palm[0][1], BARK_VARY = new Set([TREE_MAT.bark, TYPES.snowlog[0][1], BIRCH_BARK, PALM_BARK]);
+const BIRCH_BARK = TYPES.birch[0][1], PALM_BARK = TYPES.palm[0][1], DATE_BARK = TYPES.datepalm[0][1], BARK_VARY = new Set([TREE_MAT.bark, TYPES.snowlog[0][1], BIRCH_BARK, PALM_BARK, DATE_BARK]);
 // a palm's fronds (above): a deeper or fresher green, and one palm in six yellowing in the sun, as coconut palms do (no
 // paler on the whole: the beaches' palms are as bright as before)
 // the firs further up a mountain a darker, bluer green, as spruce woods look below the treeline; those in the lowland
@@ -456,7 +456,7 @@ export class ChunkManager {
             im.setColorAt(q, col);
           }
           else if (SMALL_VARY.has(t)) { const k = smallShade(rr, t === 'lilies'); col.setRGB(k[0], k[1], k[2]); im.setColorAt(q, col); }
-          else if (BARK_VARY.has(mat) && !STONE_VARY.has(t)) { const k = mat === BIRCH_BARK ? birchShade(rr) : mat === PALM_BARK ? palmBarkShade(rr) : barkShade(rr, mat !== TREE_MAT.bark); col.setRGB(k[0], k[1], k[2]); im.setColorAt(q, col); }
+          else if (BARK_VARY.has(mat) && !STONE_VARY.has(t)) { const k = mat === BIRCH_BARK ? birchShade(rr) : mat === PALM_BARK || mat === DATE_BARK ? palmBarkShade(rr) : barkShade(rr, mat !== TREE_MAT.bark); col.setRGB(k[0], k[1], k[2]); im.setColorAt(q, col); }
           else if (STONE_VARY.has(t)) { // each stone a shade of its own: lighter or darker, a touch warmer or cooler
             const h2 = (rr * 7.31) % 1, v = 0.86 + 0.26 * ((rr * 3.17) % 1), w = (h2 - 0.5) * 0.1;
             col.setRGB(v * (1 + w), v, v * (1 - w * 1.2));
