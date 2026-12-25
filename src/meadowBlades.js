@@ -8,6 +8,7 @@
 //   · cost: a blade is a solid strip with nothing cut out of it, so a phone's graphics chip draws what is in front
 //     once and skips the rest (a cut-out card it must draw again and again). A tuft near by has many blades, farther
 //     off fewer and wider ones, and only the tufts in view are sent at all (Cull, also used by grass.js).
+import { SUN_SHADOW_W } from './sunShadow.js';
 import * as THREE from 'three';
 import { ATMOS } from './atmos.js';
 import { DEW_HEAD } from './dew.js';
@@ -105,11 +106,12 @@ const FRAG = /* glsl */ `
 #include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
 #include <shadowmask_pars_fragment>
+${SUN_SHADOW_W}
 uniform vec3 uAmb, uSun; uniform vec4 uFire; uniform vec3 uSunWay;
 ${DEW_HEAD}
 varying vec3 vCol, vWorld; varying vec3 vLit; varying vec2 vB;
 void main(){
-  float sunLit = getShadowMask();
+  float sunLit = sunShadowW();
   vec3 lit = uAmb * vLit.x + uSun * sunLit * vLit.y;
 #ifdef USE_FOG
   // with the sun behind it, the light comes through, warm and yellow-green (as the cards have it: grass.js)

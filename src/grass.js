@@ -6,6 +6,7 @@
 // Wind, gusts, distance fade and "push away from the player" run on the GPU.
 // The green grass of every land and the straw of autumn: the tufts round the eye are drawn blade by blade instead (meadowBlades.js), and these cards take over
 // from them farther out.
+import { SUN_SHADOW_W } from './sunShadow.js';
 import * as THREE from 'three';
 import { DEW_HEAD } from './dew.js';
 import { ATMOS } from './atmos.js';
@@ -135,6 +136,7 @@ const FRAG = /* glsl */ `
 #include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
 #include <shadowmask_pars_fragment>
+${SUN_SHADOW_W}
 uniform sampler2D uTex;
 uniform vec3 uAmb; uniform vec3 uSun; uniform vec4 uFire; uniform float uPre; uniform float uEdge;
 uniform vec3 uSunWay; // (toward the sun or the moon)
@@ -150,7 +152,7 @@ void main(){
   if (t.a < .4 + .5 * uEdge * (1. - smoothstep(.1, .42, vEdge)) * (.4 + .6 * vH) + .62 * vThin + .7 * foot) discard;
   if (uPre > .5) t.rgb = min(t.rgb / max(t.a, .02), 1.); // (textures.js: kept multiplied by its alpha, so far tufts keep their colour instead of going black)
   // the lower part of a meadow sits in its own shade
-  float sunLit = getShadowMask();
+  float sunLit = sunShadowW();
   vec3 lit = uAmb * (.65 + .5 * vH) + uSun * sunLit * (.75 + .35 * vH);
 #ifdef USE_FOG
   // a blade is thin: with the sun behind it, the light comes through, warm and yellow-green
