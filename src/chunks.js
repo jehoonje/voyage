@@ -120,19 +120,21 @@ export function palmKind(x, z) {
 }
 /** whether a chunk lies by the sea (the open sea's deep water within some 160 m of its middle): its broadleaf trees are pōhutukawa,
  *  New Zealand's Christmas tree, which grows along the coasts, leaning out over the water. The whole chunk the one way,
- *  so it still draws its broadleaf in one pair of meshes (no more draws) */
+ *  so it still draws its broadleaf in one pair of meshes (no more draws). Returns the heading toward that water (the
+ *  nearest found), or null: the chunk's pōhutukawa lean that way, without each feeling out the ground's slope */
 export function nearCoast(x, z) {
-  for (let k = 0; k < 8; k++) { const a = k * 0.785; for (const d of [70, 160]) if (sample(x + Math.cos(a) * d, z + Math.sin(a) * d).h < -6) return true; } // (the open sea's depth: not a lake's or a river's)
-  return false;
+  for (const d of [70, 160]) for (let k = 0; k < 8; k++) { const a = k * 0.785; if (sample(x + Math.cos(a) * d, z + Math.sin(a) * d).h < -6) return a; } // (the open sea's depth: not a lake's or a river's)
+  return null;
 }
 /** [lean (rad), heading] of one palm: a coconut palm most of all leans, over toward the sea (downhill) give or take,
  *  some barely, some by up to 15°; the nikau stand nearly straight, the cabbage trees a little askew */
-export function palmLean(t, rr, x, z, ground) {
+export function palmLean(t, rr, x, z, ground, sea = null) {
   const u = (rr * 5.13) % 1, w = (rr * 3.71) % 1;
   const lean = t === 'palm' ? (u < 0.35 ? u * 0.1 : 0.035 + (u - 0.35) * 0.34) : t === 'nikau' || t === 'datepalm' ? u * 0.04
     : t === 'cabbage' ? u * 0.09 : t === 'pohutukawa' ? 0.03 + u * 0.12 : (WOOD_LEAN[t] || 0) * u ** 1.6; // (the woods: most stand straight, a few lean a little)
   let dir = w * 6.283;
-  if (t === 'palm' || t === 'willow' || t === 'pohutukawa') { // (and a willow leans out over the water below it, a pōhutukawa over the sea)
+  if (t === 'pohutukawa' && sea !== null) dir = sea + (w - 0.5) * 1.3; // (out over the sea: the chunk's heading to it, nearCoast)
+  else if (t === 'palm' || t === 'willow') { // (and a willow leans out over the water below it)
     const gx = ground(x + 1.5, z) - ground(x - 1.5, z), gz = ground(x, z + 1.5) - ground(x, z - 1.5);
     if (Math.hypot(gx, gz) > 0.05) dir = Math.atan2(-gz, -gx) + (w - 0.5) * 1.3;
   }
@@ -311,7 +313,7 @@ export class ChunkManager {
 
   *_vegetation(cx, cz, group, out) {
     const shoreKind = palmKind((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK);
-    const coastal = nearCoast((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK); // (its broadleaf trees pōhutukawa: nearCoast below)
+    const seaward = nearCoast((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK), coastal = seaward !== null; // (its broadleaf trees pōhutukawa: nearCoast below)
     const lists = {}, gn = CHUNK / VEG_GRID;
     for (let gj = 0; gj < gn; gj++) {
       for (let gi = 0; gi < gn; gi++) {
@@ -359,7 +361,7 @@ export class ChunkManager {
     for (const t in lists) {
       const L = lists[t], cnt = L.length / 6, typeMeshes = [], lite = LOD_ON ? liteParts(t) : null;
       let leans = null;
-      if (LEANS.has(t)) { leans = new Float32Array(cnt * 2); for (let q = 0; q < cnt; q++) { const [l, d] = palmLean(t, L[q * 6 + 3], L[q * 6], L[q * 6 + 2], (x, z) => sample(x, z).h); leans[q * 2] = l; leans[q * 2 + 1] = d; } }
+      if (LEANS.has(t)) { leans = new Float32Array(cnt * 2); for (let q = 0; q < cnt; q++) { const [l, d] = palmLean(t, L[q * 6 + 3], L[q * 6], L[q * 6 + 2], (x, z) => sample(x, z).h, seaward); leans[q * 2] = l; leans[q * 2 + 1] = d; } }
       let part = -1;
       for (const [g, mat, tint] of TYPES[t]) {
         part++;

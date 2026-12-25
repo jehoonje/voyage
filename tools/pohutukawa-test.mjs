@@ -19,11 +19,11 @@ ok(w > h * 1.25 && w > (o.max.x - o.min.x) * 1.2, `a broad flat dome, wider than
 // where: by the sea
 const i = chunks.indexOf('export function nearCoast'), nearCoast = new Function('sample', chunks.slice(i, chunks.indexOf('\n}\n', i) + 2).replace('export function nearCoast', 'return function'))(sample);
 let coastBeach = 0, nb = 0, inland = 0, ni = 0;
-for (let k = 0; k < 400; k++) { const x = (k % 20) * 211 - 2100, z = Math.floor(k / 20) * 197 - 1900, s = sample(x, z); if (s.h > 0.5 && s.h < 3) { nb++; if (nearCoast(x, z)) coastBeach++; } if (s.h > 40) { ni++; if (nearCoast(x, z)) inland++; } }
+for (let k = 0; k < 400; k++) { const x = (k % 20) * 211 - 2100, z = Math.floor(k / 20) * 197 - 1900, s = sample(x, z); if (s.h > 0.5 && s.h < 3) { nb++; if (nearCoast(x, z) !== null) coastBeach++; } if (s.h > 40) { ni++; if (nearCoast(x, z) !== null) inland++; } }
 ok(coastBeach / Math.max(1, nb) > 0.4, `found along the coasts  ${(coastBeach / Math.max(1, nb) * 100).toFixed(0)}% of low shore ground`);
-ok(chunks.includes('.h < -6) return true; } // (the open sea'), "by the open sea only (its depth), not by a lake or a river (the lilies' lakes have no such depth near: chunks.js lilyHere)");
-ok(chunks.includes("else if (t === 'broad' && coastal) t = 'pohutukawa';") && chunks.includes('const coastal = nearCoast((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK);'), "a coastal chunk's broadleaf all pōhutukawa (one pair of meshes: no more draws)");
-ok(chunks.includes("t === 'pohutukawa' ? 0.03 + u * 0.12") && chunks.includes("t === 'palm' || t === 'willow' || t === 'pohutukawa'"), 'leaning out over the sea (downhill), as they do');
+ok(chunks.includes('.h < -6) return a; } // (the open sea'), "by the open sea only (its depth), not by a lake or a river (the lilies' lakes have no such depth near: chunks.js lilyHere)");
+ok(chunks.includes("else if (t === 'broad' && coastal) t = 'pohutukawa';") && chunks.includes('const seaward = nearCoast((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK), coastal = seaward !== null;'), "a coastal chunk's broadleaf all pōhutukawa (one pair of meshes: no more draws)");
+ok(chunks.includes("t === 'pohutukawa' ? 0.03 + u * 0.12") && chunks.includes("if (t === 'pohutukawa' && sea !== null) dir = sea + (w - 0.5) * 1.3;") && chunks.includes('(x, z) => sample(x, z).h, seaward);'), 'leaning out over the sea, as they do (the chunk\'s heading to the water, found once)');
 ok(tex.includes('pohutukawaSpray([11, 0].includes(new Date().getMonth()))'), 'in flower in December and January');
 ok(/pohutukawa: \[\[G\.pohuTrunk, M\.bark\], \[G\.pohuCrown, M\.pohutukawa, 'broad'\]\]/.test(veg), "the oak's bark (a shade of its own each) and each tree its own green (the broadleaf tint)");
 ok(/CHOPPABLE = new Set\(\[[^\]]*'pohutukawa'/.test(forestry) && /pohutukawa: 0\.5,/.test(chunks) && /pohutukawa: \[\[1\.2, 0\.55\], \[3\.8, 2\.9\]\]/.test(chunks) && chunks.includes("pohutukawa: 'snowpine'"), 'felled, bumped into and hooked like a tree; under snow in a winter land like the oaks');
