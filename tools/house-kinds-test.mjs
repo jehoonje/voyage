@@ -188,7 +188,7 @@ const at = (l) => `(${l.x.toFixed(2)}, ${l.z.toFixed(2)}) y ${l.y.toFixed(2)}`;
   const walk = (lx, lz, secs) => { for (let i = 0; i < secs * 60; i++) { const [x, z] = w(lx, lz), d = Math.hypot(x - P.x, z - P.z); if (d < 0.1) break; W.phys.step(P, DT, (x - P.x) / d, (z - P.z) / d, false); c.keep(); W.homes.update(DT, i * 16); } return loc(); };
   let l = walk(1.25, -3, 4); ok('…stopped by the table and the seat, not through them', l[1] > -1.3, l.map((v) => v.toFixed(2)).join());
   walk(1.25, 0.2, 3); l = walk(0.45, -0.1, 3); const u = c.near([]); ok('…a cushion to sit on', u && u.mode === 'cabinUse', JSON.stringify(u && u.mode));
-  c.use(rec); for (let i = 0; i < 60; i++) W.homes.update(DT, i * 16); ok('…sitting up on it, not in the floor', c.acting === 'floorSit' && Math.abs(P.y - (rec.y + UP + FLOOR) - 0.08) < 0.01);
+  c.use(rec); for (let i = 0; i < 60; i++) W.homes.update(DT, i * 16); ok('…sitting up on it, not in the floor', c.acting === 'floorSit' && Math.abs(P.y - (rec.y + UP + FLOOR) - BY_KEY.bangseok.lift) < 0.01);
   c.standUp(); ok('nothing of a preview is saved as yours', W.homes.house && W.homes.house.x === A.x);
   // its own room drawn from its file (the real file, less its pictures), in place of the log room that stood in
   const { gltfLoader } = await import('../src/glb.js');
