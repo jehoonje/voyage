@@ -197,13 +197,13 @@ function pohutukawaSpray(flowering) {
   seed(25);
   const ctx = t.image.getContext('2d'), S = t.image.width, R = S / 2;
   ctx.lineCap = 'round';
-  for (let i = 0; i < 26; i++) {
-    const a = rnd() * 6.283, r = Math.sqrt(rnd()) * R * 0.82, x = R + Math.cos(a) * r, y = R + Math.sin(a) * r * 0.95, n = 22, L = between(7, 11), hu = between(352, 362);
+  for (let i = 0; i < 30; i++) {
+    const a = rnd() * 6.283, r = Math.sqrt(rnd()) * R * 0.82, x = R + Math.cos(a) * r, y = R + Math.sin(a) * r * 0.95, n = 26, L = between(9, 14), hu = between(352, 362);
     for (let k = 0; k < n; k++) { // a brush of stamens, crimson, each with a pale gold anther
       const b = (k / n) * 6.283 + between(-0.15, 0.15), l = L * between(0.7, 1.05), ex = x + Math.cos(b) * l, ey = y + Math.sin(b) * l * 0.9;
       ctx.strokeStyle = hsl(hu, between(72, 86), between(34, 46)); ctx.lineWidth = between(1.1, 1.7);
       ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey); ctx.stroke();
-      ctx.fillStyle = hsl(48, 70, 62, 0.9); ctx.beginPath(); ctx.arc(ex, ey, 0.9, 0, 6.283); ctx.fill();
+      if (k % 2) { ctx.fillStyle = hsl(44, 55, 52, 0.75); ctx.beginPath(); ctx.arc(ex, ey, 0.6, 0, 6.283); ctx.fill(); } // (a tiny gold anther on some: the brush stays crimson)
     }
   }
   t.needsUpdate = true;
