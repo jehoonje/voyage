@@ -76,7 +76,7 @@ export const GROWTH_SHADERS = { flower: [FLOWER_V, FLOWER_F], heather: [FLOWER_V
 /** U: the uniforms all of it shares (uT, uAirNoise). → { jobs (to be done one after another), update(x, z, camera) } */
 export function growVale(group, U, { low, touch }) {
   const mat = ([v, f], o = {}, fog = true) => new THREE.ShaderMaterial({ uniforms: Object.assign(fog ? THREE.UniformsUtils.merge([THREE.UniformsLib.fog]) : {}, U), vertexShader: v, fragmentShader: f, fog, side: THREE.DoubleSide, ...o });
-  const slices = [], G = { h: 0, rock: 0, k: 0, green: 0 }, far = touch ? 230 : 330, uK = { value: 0 }; let mist = null, end = null;
+  const slices = [], G = { h: 0, rock: 0, k: 0, green: 0 }, far = touch ? 185 : 330, uK = { value: 0 }; let mist = null, end = null;
   const n = Math.ceil((VALE.len - 60) / SLICE), kinds = []; let mats = null;
   /** what grows in slice i: flowers and heather, thick about the cave and along the path, scattered on the ledges and the banks */
   const grow = (i) => () => {

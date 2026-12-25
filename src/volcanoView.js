@@ -44,7 +44,7 @@ void main(){
   float up = puff(vQ + vec2(-.05, .11)), rim = clamp((d - up) * 1.6 + .5, 0., 1.); // (thicker below than above here: its upper side, in the light)
   float hot = exp(-vAge * 17.) * (.55 + .6 * uHard);
   vec3 c = mix(uDark, uLit, rim * rim * rim * (.25 + .6 * vAge) * .8) + vec3(1.1, .28, .035) * hot * (.4 + 1.1 * (1. - rim)) ;
-  c = mix(c, uHaze, hazeAt(vD) * .6); float a = d * smoothstep(0., .015, vAge) * pow(1. - vAge, .8) * mix(1., .8, vAge);
+  c = mix(c, uHaze, hazeAt(vD) * .6); float a = d * smoothstep(0., .015, vAge) * pow(max(1. - vAge, 0.), .8) * mix(1., .8, vAge);
   gl_FragColor = vec4(c, a);
 }`;
 

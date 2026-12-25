@@ -45,7 +45,8 @@ void main(){
   float a = (core * (.5 + .5 * n) + halo) * mix(.42, 1., vS.z) * (.72 + .5 * run); if (a < .01) discard; gl_FragColor = vec4(c * (.75 + .55 * run), a);
   #include <fog_fragment>
 }`;
-export function rootShape(ground) {
+/** made a few bundles at a time: → jobs, the last of which hands over the shape */
+export function rootJobs(ground, done) {
   const pos = [], dir = [], att = [], ix = [];
   const strand = (pts, w, glow) => {
     let run = 0; const b = pos.length / 3;
@@ -54,7 +55,7 @@ export function rootShape(ground) {
     for (let i = 0; i < pts.length - 1; i++) { const q = b + i * 2; ix.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
   };
   const step = low ? 5 : touch ? 3.6 : 2.7;
-  for (const r of ROOTS) for (let q = 0; q < (low ? Math.ceil(r.n / 2) : r.n); q++) {
+  const bundles = (from, to) => { for (const r of ROOTS.slice(from, to)) for (let q = 0; q < (low ? Math.ceil(r.n / 2) : r.n); q++) {
     const h = (s) => hash2(r.k * 41 + q * 7 + s, s * 17 - q * 3), u = r.u + (h(1) - 0.5) * r.wide, end = r.to + (r.from - r.to) * 0.42 * h(2), wob = 1.4 + 2.6 * h(3), spread = (h(4) - 0.5) * 0.24;
     const pts = downWall(ground, u, r.s, r.from + 2 * h(5), end, step, (m) => vnoise(m / 9 + r.k * 3 + q, 4.4) * wob + m * spread); if (pts.length < 3) continue;
     // (out from the face a hand's breadth, and swaying off it where it falls sheer)
@@ -63,8 +64,9 @@ export function rootShape(ground) {
     // side roots off it, forking toward its foot
     if (!low) for (let f = 0; f < 2; f++) { const at = Math.floor(pts.length * (0.35 + 0.45 * h(8 + f))), p = pts[at]; if (!p || h(12 + f) < 0.3) continue; const l = [p]; let x = p.x, y = p.y, z = p.z; const along = (h(14 + f) - 0.5) * 2.2, a = valePoint(0, 0), b = valePoint(1, 0), n = 4 + Math.floor(5 * h(16 + f)); for (let i = 1; i <= n; i++) { const k = Math.min(pts.length - 1, at + i); x = pts[k].x + (b.x - a.x) * along * i * 0.8; z = pts[k].z + (b.z - a.z) * along * i * 0.8; y = pts[k].y; l.push({ x, y, z }); } strand(l, 0.055, h(20 + f)); }
   }
+  };
   // over the cave: they come down off the hill's back and hang across its brow
-  for (let k = 0; k < (low ? 40 : 120); k++) {
+  const brow = (from, to) => { for (let k = from; k < Math.min(to, low ? 40 : 120); k++) {
     const h = (s) => hash2(k * 13 + s, s * 29 + k), l = [], turn = (h(4) - 0.5) * 0.9; let a = (k / 120) * 6.283 * (low ? 3 : 1) + h(1) * 0.3, u = 25 + Math.cos(a) * (3 + 15 * h(2)), v = Math.sin(a) * (3 + 15 * h(2)), px = 0, py = 0;
     for (let i = 0; i < 90; i++) { // (each goes the way water would, not quite straight, and off the brow it hangs)
       const top = backAt(u, v); if (top < 0.35) break; const gu = (backAt(u + 0.5, v) - backAt(u - 0.5, v)), gv = (backAt(u, v + 0.5) - backAt(u, v - 0.5)), g = Math.hypot(gu, gv), n = Math.hypot(1, gu, gv), out = 0.17 / n, p = grotto.toWorld(u - gu * out, v - gv * out), y = GROTTO.y + top * GROTTO.k + 0.25 / n, w = l[l.length - 1];
@@ -75,7 +77,9 @@ export function rootShape(ground) {
     if (l.length < 6) continue;
     strand(l, 0.055 + 0.1 * h(5) ** 1.5, h(6));
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aN', new THREE.Float32BufferAttribute(dir, 3)); g.setAttribute('aS', new THREE.Float32BufferAttribute(att, 4)); g.setIndex(ix); g.computeBoundingSphere(); return g;
+  };
+  const all = () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aN', new THREE.Float32BufferAttribute(dir, 3)); g.setAttribute('aS', new THREE.Float32BufferAttribute(att, 4)); g.setIndex(ix); g.computeBoundingSphere(); done(g); }, jobs = [];
+  for (let k = 0; k < ROOTS.length; k += 9) jobs.push(() => bundles(k, k + 9)); for (let k = 0; k < 120; k += 40) jobs.push(() => brow(k, k + 40)); jobs.push(all); return jobs;
 }
 let sheets = null; // (the hill's back, as it is drawn: cave.js back, asked at a point)
 const backAt = (u, v) => { sheets = sheets || new Map(); const k = Math.round(u * 5) * 4096 + Math.round(v * 5); let h = sheets.get(k); if (h === undefined) sheets.set(k, (h = back(u, v, 1))); return h; };
@@ -158,7 +162,7 @@ export function createVale(scene, sky, { light, gift }) {
       const per = low ? 2 : 4, n = f.feet.length * per, g = new THREE.InstancedBufferGeometry(), A = new Float32Array(n * 4), B = new Float32Array(n); f.feet.forEach((p, i) => { for (let k = 0; k < per; k++) { A.set([p.x, p.y + 0.5, p.z, p.r * (0.8 + 0.4 * hash2(i, k))], (i * per + k) * 4); B[i * per + k] = hash2(i * 3 + 1, k * 7); } });
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3)); g.setAttribute('aQ', new THREE.BufferAttribute(new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1]), 2)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(B, 1)); g.instanceCount = n;
       const s = new THREE.Mesh(g, mat(VALE_SHADERS.spray2)); s.renderOrder = 5; s.frustumCulled = false; group.add(s); },
-    () => { const m = new THREE.Mesh(rootShape(ground), mat(VALE_SHADERS.root, { side: THREE.DoubleSide })); m.renderOrder = 4; m.frustumCulled = false; group.add(m); near.clear(); },
+    ...rootJobs(ground, (g) => { const m = new THREE.Mesh(g, mat(VALE_SHADERS.root, { side: THREE.DoubleSide })); m.renderOrder = 4; m.frustumCulled = false; group.add(m); near.clear(); }),
     ...growth.jobs,
     () => { stone = rockMaterial(true); const m = new THREE.Mesh(caveGeometry(GROTTO), stone); m.castShadow = m.receiveShadow = true; cave.add(m); },
     () => { // the curtain: as wide and as high as the way in is there
