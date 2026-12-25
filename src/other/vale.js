@@ -24,7 +24,7 @@ export const riverHalf = (u) => 15.5 + 6 * vnoise(u / 60, 2.2);
 /* ---------- the ledge with the cave ---------- */
 export const TERRACE = { u: 560, half: 80, deep: 128, y: 34 };
 /** the hill the cave is in: half as large again as the one under the sea (cave.js), which is its pattern. yaw: the way in */
-export const GROTTO = (() => { const u = TERRACE.u, w = valeMid(u) - valeHalf(u) - 32, p = valePoint(u, w); return { ...p, y: TERRACE.y, yaw: Math.atan2(-RX, -RZ), k: 1.5, v: 1 }; })();
+export const GROTTO = (() => { const u = TERRACE.u - 25, w = valeMid(u) - valeHalf(u) - 30, p = valePoint(u, w), c = Math.cos(0.62), q = Math.sin(0.62); return { ...p, y: TERRACE.y, yaw: Math.atan2(-RX * c + AX * q, -RZ * c + AZ * q), k: 1.5, v: 1 }; })(); // (turned a little to meet who comes up the path)
 export const GROTTO_MID = { x: GROTTO.x + Math.sin(GROTTO.yaw) * 45, z: GROTTO.z + Math.cos(GROTTO.yaw) * 45 };
 /** the path: up from the floor to the ledge, and on past it along the wall to where one sees the whole of the vale */
 export const PATH = { from: TERRACE.u - 330, to: TERRACE.u - 66, on: TERRACE.u + 66, end: TERRACE.u + 560 };
