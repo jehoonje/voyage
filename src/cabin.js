@@ -23,6 +23,7 @@ import { t as tt } from './i18n.js';
 import { CABIN_FILES } from './cabinFiles.js';
 import { createModels } from './glb.js';
 import { KINDS, KIND_CODE } from './houseKinds.js';
+import { STAND, seatSpots, seatPose, sitDown, stepOff, wayTo, stepping, WALK } from './seats.js';
 
 /* ---------------------------------------------------------------- the room
    Through the door you step into a room of its own (as into an igloo, behind a moment of dark): a little roomier than
@@ -59,8 +60,9 @@ const HANG = 0.9; // (how far a chandelier hangs under the roof on its chain)
    place: floor | wall (stands on the floor, back to a wall) | hang (on a wall, up high) | ceiling | small (on the floor,
    or up on a surface it is over) | rug (flat on the floor: other pieces stand on it, only rugs keep apart from it).
    top: a surface small pieces can stand on. use: what you can do with it (inset: how far in from its front you sit).
-   seat / inset: how high you sit and how far in front of its middle you stand to sit (seated, the hips go 0.12 m back
-   from there: chairPose's back), measured off each model — the seat's top, and its back's face less 0.25 m.
+   seat / front: how high its seat is, and where (on its own z) the seat's front edge is, measured off each model: where
+   on it you sit and how the legs go over the edge comes from these (seats.js). span: the width there is to sit in
+   between its arms, when that is less than w. A floor seat's lift: its height; inset: where on its z the hips go.
    cat: its tab in the Decorate list. src: the Poly Haven model it is drawn from (null: drawn here only). */
 export const CATALOG = [
   // (the first seventeen keep their order: a house's layout code names a piece by its place in this list, and the
@@ -72,23 +74,23 @@ export const CATALOG = [
   { key: 'diningTable', name: 'Dining table', cat: 'table', w: 1.95, d: 1.2, h: 0.76, place: 'floor', top: 0.76, max: 2, src: 'dining_table' },
   { key: 'smallTable', name: 'Small table', cat: 'table', w: 0.92, d: 0.44, h: 0.53, place: 'floor', top: 0.53, max: 6, src: 'small_wooden_table_01' },
   { key: 'simpleTable', name: 'Plain table', cat: 'table', w: 1.06, d: 0.66, h: 0.75, place: 'floor', top: 0.75, max: 3, src: 'wooden_table_02' },
-  { key: 'chair', name: 'Wooden chair', cat: 'seat', w: 0.43, d: 0.54, h: 0.95, place: 'floor', use: 'sit', seat: 0.45, inset: 0.07, max: 12, src: 'painted_wooden_chair_01' },
-  { key: 'bench', name: 'Wooden bench', cat: 'seat', w: 1.17, d: 0.5, h: 0.89, place: 'floor', top: 0.65, use: 'sit', seat: 0.65, seats: 2, max: 4, src: 'painted_wooden_bench' },
-  { key: 'armchair', name: 'Armchair', cat: 'seat', w: 0.85, d: 0.77, h: 1.07, place: 'floor', top: 0.49, use: 'sit', seat: 0.49, cozy: 1, inset: -0.01, max: 3, src: 'ArmChair_01' },
+  { key: 'chair', name: 'Wooden chair', cat: 'seat', w: 0.43, d: 0.54, h: 0.95, place: 'floor', use: 'sit', seat: 0.45, front: 0.265, max: 12, src: 'painted_wooden_chair_01' },
+  { key: 'bench', name: 'Wooden bench', cat: 'seat', w: 1.17, d: 0.5, h: 0.89, place: 'floor', top: 0.65, use: 'sit', seat: 0.65, front: 0.25, seats: 2, span: 1.0, max: 4, src: 'painted_wooden_bench' },
+  { key: 'armchair', name: 'Armchair', cat: 'seat', w: 0.85, d: 0.77, h: 1.07, place: 'floor', top: 0.49, use: 'sit', seat: 0.5, front: 0.355, cozy: 1, max: 3, src: 'ArmChair_01' },
   { key: 'bed', name: 'Day bed', cat: 'seat', w: 1.97, d: 0.86, h: 1.13, place: 'floor', use: 'lie', top: 0.52, max: 2, src: 'vintage_day_bed' },
   { key: 'shelves', name: 'Display shelves', cat: 'storage', w: 1.08, d: 0.37, h: 1.56, place: 'wall', max: 6, src: 'wooden_display_shelves_01' },
   { key: 'cabinet', name: 'Cabinet', cat: 'storage', w: 1.0, d: 0.52, h: 0.99, place: 'wall', top: 0.99, max: 4, src: 'painted_wooden_cabinet' },
-  { key: 'crate', name: 'Wooden crate', cat: 'storage', w: 0.95, d: 0.43, h: 0.38, place: 'floor', top: 0.38, use: 'sit', seat: 0.38, max: 8, src: 'wooden_crate_02' },
+  { key: 'crate', name: 'Wooden crate', cat: 'storage', w: 0.95, d: 0.43, h: 0.38, place: 'floor', top: 0.38, use: 'sit', seat: 0.38, front: 0.2, max: 8, src: 'wooden_crate_02' },
   { key: 'clock', name: 'Wall clock', cat: 'decor', w: 0.34, d: 0.05, h: 0.34, place: 'hang', at: 1.62, max: 2, src: 'wall_clock' },
-  { key: 'pillows', name: 'Throw pillows', cat: 'decor', w: 0.7, d: 0.34, h: 0.34, place: 'small', use: 'floorSit', max: 8, src: 'throw_pillows_01' },
+  { key: 'pillows', name: 'Throw pillows', cat: 'decor', w: 0.7, d: 0.34, h: 0.34, place: 'small', use: 'floorSit', inset: 0.29, max: 8, src: 'throw_pillows_01' },
   { key: 'pot', name: 'Lidded pot', cat: 'decor', w: 0.42, d: 0.32, h: 0.24, place: 'small', max: 10, src: 'ceramic_pot' },
   // ---- added in 1.2 (an older app leaves these out of the room it draws)
-  { key: 'rockingChair', name: 'Rocking chair', cat: 'seat', w: 0.7, d: 0.83, h: 0.98, place: 'floor', use: 'sit', seat: 0.42, cozy: 1, inset: 0.13, max: 3, src: 'Rockingchair_01' },
-  { key: 'woodSofa', name: 'Painted settee', cat: 'seat', w: 2.0, d: 0.64, h: 1.04, place: 'floor', top: 0.5, use: 'sit', seat: 0.5, seats: 3, inset: -0.01, max: 2, src: 'painted_wooden_sofa' },
-  { key: 'sofa', name: 'Sofa', cat: 'seat', w: 1.6, d: 0.67, h: 0.81, place: 'floor', top: 0.39, use: 'sit', seat: 0.4, seats: 2, cozy: 1, inset: 0.04, max: 2, src: 'Sofa_01' },
-  { key: 'ottoman', name: 'Leather ottoman', cat: 'seat', w: 0.66, d: 0.46, h: 0.47, place: 'floor', top: 0.46, use: 'sit', seat: 0.46, max: 4, src: 'Ottoman_01' },
-  { key: 'stool', name: 'Wooden stool', cat: 'seat', w: 0.38, d: 0.4, h: 0.57, place: 'floor', top: 0.57, use: 'sit', seat: 0.57, max: 8, src: 'painted_wooden_stool' },
-  { key: 'chair2', name: 'Ladder-back chair', cat: 'seat', w: 0.5, d: 0.52, h: 0.99, place: 'floor', use: 'sit', seat: 0.46, inset: 0.08, max: 12, src: 'painted_wooden_chair_02' },
+  { key: 'rockingChair', name: 'Rocking chair', cat: 'seat', w: 0.7, d: 0.83, h: 0.98, place: 'floor', use: 'sit', seat: 0.43, front: 0.345, cozy: 1, max: 3, src: 'Rockingchair_01' },
+  { key: 'woodSofa', name: 'Painted settee', cat: 'seat', w: 2.0, d: 0.64, h: 1.04, place: 'floor', top: 0.5, use: 'sit', seat: 0.5, front: 0.315, seats: 3, max: 2, src: 'painted_wooden_sofa' },
+  { key: 'sofa', name: 'Sofa', cat: 'seat', w: 1.6, d: 0.67, h: 0.81, place: 'floor', top: 0.39, use: 'sit', seat: 0.4, front: 0.31, seats: 2, span: 1.16, cozy: 1, max: 2, src: 'Sofa_01' },
+  { key: 'ottoman', name: 'Leather ottoman', cat: 'seat', w: 0.66, d: 0.46, h: 0.47, place: 'floor', top: 0.46, use: 'sit', seat: 0.46, front: 0.215, max: 4, src: 'Ottoman_01' },
+  { key: 'stool', name: 'Wooden stool', cat: 'seat', w: 0.38, d: 0.4, h: 0.57, place: 'floor', top: 0.57, use: 'sit', seat: 0.57, front: 0.2, max: 8, src: 'painted_wooden_stool' },
+  { key: 'chair2', name: 'Ladder-back chair', cat: 'seat', w: 0.5, d: 0.52, h: 0.99, place: 'floor', use: 'sit', seat: 0.46, front: 0.26, max: 12, src: 'painted_wooden_chair_02' },
   { key: 'paintedTable', name: 'Farmhouse table', cat: 'table', w: 1.9, d: 0.9, h: 0.76, place: 'floor', top: 0.76, max: 2, src: 'painted_wooden_table' },
   { key: 'nightstand', name: 'Nightstand', cat: 'table', w: 0.5, d: 0.5, h: 0.61, place: 'floor', top: 0.61, max: 6, src: 'painted_wooden_nightstand' },
   { key: 'sideTable', name: 'Side table', cat: 'table', w: 0.55, d: 0.45, h: 0.55, place: 'floor', top: 0.55, max: 6, src: 'side_table_01' },
@@ -116,17 +118,17 @@ export const CATALOG = [
   { key: 'byeongpung', name: 'Folding screen', cat: 'decor', w: 1.78, d: 0.32, h: 1.56, place: 'floor', max: 3, src: null },
   { key: 'bandaji', name: 'Bandaji chest', cat: 'storage', w: 1.0, d: 0.49, h: 0.8, place: 'wall', top: 0.8, max: 4, src: null },
   { key: 'jang', name: 'Three-tier wardrobe', cat: 'storage', w: 1.12, d: 0.49, h: 1.62, place: 'wall', max: 3, src: null },
-  { key: 'boryo', name: 'Boryo floor seat', cat: 'seat', w: 1.77, d: 0.91, h: 0.53, place: 'floor', use: 'floorSit', lift: 0.13, inset: -0.02, max: 3, src: null },
+  { key: 'boryo', name: 'Boryo floor seat', cat: 'seat', w: 1.77, d: 0.91, h: 0.53, place: 'floor', use: 'floorSit', lift: 0.135, inset: -0.17, max: 3, src: null },
   { key: 'yo', name: 'Floor bedding', cat: 'seat', w: 2.0, d: 1.18, h: 0.26, place: 'floor', use: 'lie', top: 0.14, max: 3, src: null },
-  { key: 'bangseok', name: 'Silk floor cushion', cat: 'seat', w: 0.6, d: 0.6, h: 0.1, place: 'small', use: 'floorSit', lift: 0.08, inset: 0, max: 10, src: null },
+  { key: 'bangseok', name: 'Silk floor cushion', cat: 'seat', w: 0.6, d: 0.6, h: 0.1, place: 'small', use: 'floorSit', lift: 0.095, inset: -0.06, max: 10, src: null },
   { key: 'deungjan', name: 'Paper floor lamp', cat: 'light', w: 0.3, d: 0.3, h: 0.81, place: 'small', light: 1, max: 6, src: null },
   { key: 'moonJar', name: 'Moon jar', cat: 'decor', w: 0.4, d: 0.39, h: 0.41, place: 'small', max: 6, src: null },
-  { key: 'rattanChair', name: 'Rattan armchair', cat: 'seat', w: 0.9, d: 0.77, h: 1.02, place: 'floor', use: 'sit', seat: 0.44, cozy: 1, inset: 0.02, max: 6, src: null },
+  { key: 'rattanChair', name: 'Rattan armchair', cat: 'seat', w: 0.9, d: 0.77, h: 1.02, place: 'floor', use: 'sit', seat: 0.46, front: 0.355, cozy: 1, max: 6, src: null },
   { key: 'canopyBed', name: 'Canopy bed', cat: 'seat', w: 2.14, d: 1.52, h: 2.03, place: 'floor', use: 'lie', top: 0.5, max: 2, src: null },
   { key: 'surfboard', name: 'Surfboard', cat: 'decor', w: 0.5, d: 0.22, h: 1.98, place: 'wall', max: 4, src: null },
   { key: 'pottedPalm', name: 'Potted palm', cat: 'decor', w: 0.86, d: 0.86, h: 1.0, place: 'floor', round: 0.24, max: 6, src: null },
   { key: 'wovenLamp', name: 'Woven bamboo lamp', cat: 'light', w: 0.5, d: 0.5, h: 0.46, place: 'ceiling', light: 2, hang: 1.35, max: 4, src: null },
-  { key: 'divan', name: 'Desert divan', cat: 'seat', w: 2.0, d: 0.83, h: 0.72, place: 'floor', top: 0.36, use: 'sit', seat: 0.36, seats: 3, cozy: 1, inset: -0.06, max: 4, src: null },
+  { key: 'divan', name: 'Desert divan', cat: 'seat', w: 2.0, d: 0.83, h: 0.72, place: 'floor', top: 0.36, use: 'sit', seat: 0.36, front: 0.385, seats: 3, span: 1.44, cozy: 1, max: 4, src: null },
   { key: 'brassTable', name: 'Brass tray table', cat: 'table', w: 0.78, d: 0.78, h: 0.44, place: 'floor', top: 0.42, max: 4, src: null },
   { key: 'starLantern', name: 'Pierced brass lantern', cat: 'light', w: 0.3, d: 0.3, h: 0.58, place: 'small', light: 1, max: 8, src: null },
   { key: 'kilim', name: 'Kilim rug', cat: 'decor', w: 2.52, d: 1.6, h: 0.02, place: 'rug', max: 4, src: null },
@@ -373,11 +375,7 @@ export const firstRoom = (style) => (FIRST[style] || []).map(([key, x, z, r]) =>
 export function spotsOf(it) {
   const c = BY_KEY[it.key], co = Math.cos(it.r), si = Math.sin(it.r);
   const at = (a, b) => ({ x: it.x + a * co + b * si, z: it.z - a * si + b * co });
-  if (c.use === 'sit' || c.use === 'floorSit') {
-    const n = c.seats || 1, out = [];
-    for (let k = 0; k < n; k++) { const a = n > 1 ? (k - (n - 1) / 2) * (c.w / n) : 0; out.push({ ...at(a, c.inset ?? 0.12), face: it.r, y: c.use === 'floorSit' ? c.lift || 0 : c.seat }); }
-    return out;
-  }
+  if (c.use === 'sit' || c.use === 'floorSit') return seatSpots(c).map((q) => ({ ...at(q.x, q.z), face: it.r, y: c.use === 'floorSit' ? c.lift || 0 : c.seat, own: q }));
   if (c.use === 'lie') return [{ ...at(c.w / 2 - 0.22, 0), face: it.r + Math.PI / 2, y: c.top }]; // the feet at its +x end
   if (c.use === 'warm') return [{ ...at(0, c.d / 2 + 0.55), face: it.r + Math.PI, y: 0 }];         // in front of its door
   return [];
@@ -600,13 +598,8 @@ function buildShell(tex) {
 }
 
 /* ---------------------------------------------------------------- poses */
-const STAND = { drop: 0, back: 0, lean: 0, twist: 0, legL: 0, legR: 0, kneeL: 0.04, kneeR: 0.04, armLX: 0, armRX: 0, armLZ: -0.06, armRZ: 0.06, elbowL: -0.2, elbowR: -0.2 };
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const mix = (a, b, k) => { const o = {}; for (const c in b) o[c] = (a[c] || 0) + (b[c] - (a[c] || 0)) * k; return o; };
-/** on a chair: hips on the seat (the poses' 0.93 m hip height), thighs level, shins down */
-const chairPose = (seat, cozy) => ({ ...STAND, drop: seat + 0.06 - 0.93, back: -0.12, lean: cozy ? -0.2 : -0.04, legL: -1.5, legR: -1.42, kneeL: 1.48, kneeR: 1.38,
-  armLX: -0.55, armRX: -0.5, armLZ: 0.16, armRZ: -0.16, elbowL: -0.75, elbowR: -0.7, headX: cozy ? 0.12 : 0.05 });
-const FLOOR_SIT = { ...STAND, drop: -0.76, back: -0.3, lean: -0.05, legL: -1.75, legR: -1.6, kneeL: 1.75, kneeR: 1.65, armLX: -0.55, armRX: -0.55, armLZ: 0.2, armRZ: -0.2, elbowL: -0.85, elbowR: -0.85 };
 const WARM = { ...STAND, drop: -0.42, lean: 0.32, legL: -1.3, kneeL: 1.6, legR: -0.4, kneeR: 1.45, armLX: -1.25, armRX: -1.2, armLZ: 0.1, armRZ: -0.1, elbowL: -0.35, elbowR: -0.35, headX: 0.1 };
 const LIE = { ...STAND, lean: -0.06, legL: -0.12, legR: -0.06, kneeL: 0.16, kneeR: 0.1, armLX: -0.55, armRX: -0.55, armLZ: 0.42, armRZ: -0.42, elbowL: -1.5, elbowR: -1.5, headX: -0.35 };
 
@@ -618,8 +611,9 @@ const LIE = { ...STAND, lean: -0.06, legL: -0.12, legR: -0.06, kneeL: 0.16, knee
  *   rested(rec)      → the toast's words once you have slept (homes gives the rest), or '' if not yet due
  *   onWarm(hp)       health back at the stove
  *   moveTo(x, z, face)  put the walker down out of doors
+ *   fit()            the walker's body, for a seat: { hip, unit, skirt } (character.js fit)
  */
-export function createCabin({ group, P, progress, fx = null, sfx = null, worldTime = () => 0.5, night = () => 0, save = () => {}, rested = () => '', onWarm = () => {}, moveTo = null }) {
+export function createCabin({ group, P, progress, fx = null, sfx = null, worldTime = () => 0.5, night = () => 0, save = () => {}, rested = () => '', onWarm = () => {}, moveTo = null, fit = null }) {
   const rooms = new Map();              // house rec → { g, layout, shape, items: [{ it, g, hands }] }
   let inside = null;                    // the house you are in (rec)
   let placed = false;                   // …and standing in its room (not yet, while the dark comes down)
@@ -816,10 +810,12 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     if (!act) return;
     const rec = act.rec, s = act.spot;
     P.tiltX = P.tiltZ = 0;
-    if (act.kind !== 'warm') {
+    if (act.way && act.sat < 0) { P.y = floorY(rec); } // (still on the way there: just stop)
+    else if (act.kind !== 'warm') {
       // up and a step forward off it (to the bed's side for the bed)
       const f = act.kind === 'lie' ? act.it.r : s.face;
-      let lx = s.x + Math.sin(f) * 0.6, lz = s.z + Math.cos(f) * 0.6;
+      const far = act.kind === 'sit' ? stepOff(act.c) + 0.1 : act.kind === 'floorSit' ? Math.max(0.5, act.c.d / 2 - act.c.inset + 0.3) : 0.6; // (clear of its front)
+      let lx = s.x + Math.sin(f) * far, lz = s.z + Math.cos(f) * far;
       if (act.kind === 'lie') { const c = act.c; const mid = { x: act.it.x + Math.sin(act.it.r) * (c.d / 2 + 0.4), z: act.it.z + Math.cos(act.it.r) * (c.d / 2 + 0.4) }; lx = mid.x; lz = mid.z; }
       lx = Math.max(ROOM.x0 + 0.4, Math.min(ROOM.x1 - 0.4, lx)); lz = Math.max(ROOM.z0 + 0.4, Math.min(ROOM.z1 - 0.4, lz));
       setPlayer(rec, lx, lz, s.face - (act.kind === 'lie' ? Math.PI / 2 : 0), floorY(rec));
@@ -828,15 +824,39 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     act = null;
     if (!quiet) P.vx = P.vz = 0;
   }
+  /** onto a seat: the few steps round to its front, turned about, and down onto it (seats.js) */
+  function sitPose(a, dt) {
+    const c = a.c, it = a.it, co = Math.cos(it.r), si = Math.sin(it.r), f = fit ? fit() : undefined;
+    const own = (x, z) => ({ x: it.x + x * co + z * si, z: it.z - x * si + z * co });
+    if (!a.way) {
+      const dx = a.from.x - it.x, dz = a.from.z - it.z, ok = (x, z) => { const q = own(x, z); return q.x > ROOM.x0 + 0.2 && q.x < ROOM.x1 - 0.2 && q.z > ROOM.z0 + 0.2 && q.z < ROOM.z1 - 0.2; };
+      a.way = wayTo(c, dx * co - dz * si, dx * si + dz * co, a.spot.own, ok).map((q) => own(q.x, q.z)); a.at = { ...a.from }; a.gone = 0; a.face = P.face - a.rec.face; a.sat = -1;
+    }
+    const turn = (to, rate) => { const d = Math.atan2(Math.sin(to - a.face), Math.cos(to - a.face)); a.face += Math.max(-9 * dt, Math.min(9 * dt, d * Math.min(1, dt * rate))); return Math.abs(d); };
+    let pose;
+    if (a.sat < 0) { // walking there
+      let left = WALK * dt;
+      while (a.way.length && left > 0) {
+        const q = a.way[0], d = Math.hypot(q.x - a.at.x, q.z - a.at.z);
+        if (d > 0.02 && (a.way.length > 1 || d > 0.25)) turn(Math.atan2(q.x - a.at.x, q.z - a.at.z), 12);
+        if (d <= left) { a.at = { x: q.x, z: q.z }; a.way.shift(); left -= d; a.gone += d; } else { a.at.x += ((q.x - a.at.x) / d) * left; a.at.z += ((q.z - a.at.z) / d) * left; a.gone += left; left = 0; }
+      }
+      pose = a.way.length ? stepping(a.gone) : STAND;
+      if (!a.way.length && turn(a.spot.face, 12) < 0.45) { a.sat = 0; a.stood = { ...a.at }; }
+      // (up onto a floor cushion with the last step)
+      setPlayer(a.rec, a.at.x, a.at.z, a.face, floorY(a.rec) + (a.kind === 'floorSit' ? a.spot.y * ease((0.55 - Math.hypot(a.spot.x - a.at.x, a.spot.z - a.at.z)) / 0.35) : 0));
+      return { ...pose };
+    }
+    a.sat += dt; turn(a.spot.face, 10);
+    const s = a.spot, d = sitDown(c, a.sat, f);
+    setPlayer(a.rec, a.stood.x + (s.x - a.stood.x) * d.k, a.stood.z + (s.z - a.stood.z) * d.k, a.face, floorY(a.rec) + (a.kind === 'floorSit' ? s.y : 0));
+    d.pose.lean += Math.sin(a.sat * 1.4) * 0.02 * Math.min(1, a.sat); return d.pose;
+  }
   function actPose(dt) {
     const a = act, rec = a.rec, s = a.spot;
     a.t += dt;
     const k = ease(a.t / 0.6);
-    if (a.kind === 'sit' || a.kind === 'floorSit') {
-      setPlayer(rec, a.from.x + (s.x - a.from.x) * k, a.from.z + (s.z - a.from.z) * k, s.face, floorY(rec) + (a.kind === 'floorSit' ? s.y * k : 0));
-      const pose = a.kind === 'sit' ? chairPose(s.y, a.c.cozy) : FLOOR_SIT;
-      const o = mix(STAND, pose, k); o.lean += Math.sin(a.t * 1.4) * 0.02 * k; return o;
-    }
+    if (a.kind === 'sit' || a.kind === 'floorSit') return sitPose(a, dt);
     if (a.kind === 'warm') {
       setPlayer(rec, a.from.x + (s.x - a.from.x) * k, a.from.z + (s.z - a.from.z) * k, s.face, floorY(rec));
       if ((a.warmT += dt) > 3) { a.warmT = 0; onWarm(6); if (!a.told) { a.told = true; progress.toast('Home', tt('Warm by the stove'), tt('A little health back while you stay')); } }
@@ -1352,6 +1372,10 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     get holding() { return !!act; },
     /** what you are doing on a piece: 'sit' | 'floorSit' | 'lie' | 'warm' | '' */
     get acting() { return act ? act.kind : ''; },
+    /** the kind of seat you are sitting on (its number in the list), told to the others in the room; 0 when on your feet */
+    get seatOn() { return act && act.sat >= 0 ? act.c.id + 1 : 0; },
+    /** another player in this room sits on a piece of that kind: how their body is held (fit: theirs), or null */
+    seatedPose(n, f) { const c = BY_ID[n - 1]; return c && /^(sit|floorSit)$/.test(c.use || '') ? seatPose(c, f) : null; },
     /** the lamp of the room you are in: brighter for each light in it */
     get lightK() { return lightK; },
     /** the room's light: over where you are (the hall is too big for one lamp to fill), under the beams */

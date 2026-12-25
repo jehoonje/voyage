@@ -270,7 +270,7 @@ function enclosures(tier, stage) {
   if (has(3, 1)) out.push([-4.35, -1.7, -1.35, 1.9]);  // the wing
   return out;
 }
-export function createHomes({ scene, world, P, progress, fx, sfx = null, build = null, blocked = () => null, onSave = () => {}, night = () => 0, tentAt = () => null, me = () => '', moveTo = null, worldTime = () => 0.5 }) {
+export function createHomes({ scene, world, P, progress, fx, sfx = null, build = null, blocked = () => null, onSave = () => {}, night = () => 0, tentAt = () => null, me = () => '', moveTo = null, worldTime = () => 0.5, fit = null }) {
   const group = new THREE.Group(); group.name = 'homes';
   scene.add(group);
   const mine = { house: null, igloo: null };     // { kind, x, y, z, face, tier, stage, cut: [], shape, g, solids }
@@ -1165,6 +1165,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
   /* ---------- inside the house: its room (cabin.js) ---------- */
   let onWarm = null;
   const cabin = createCabin({
+    fit,
     group, P, progress, fx, sfx, worldTime, night, moveTo,
     save: (rec) => { if (rec.own) save(rec); },
     onWarm: (hp) => { if (onWarm) onWarm(hp); },
