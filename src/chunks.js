@@ -18,7 +18,7 @@ import { useTreeMaterials } from './glb.js';
 import { compileFor } from './warm.js';
 
 useTreeMaterials(TREE_MAT); // models built to stand among the oaks wear the oaks' bark and leaves
-import { CHOPPABLE, felled, poseTree, treeStretch, treeTurn } from './forestry.js';
+import { CHOPPABLE, felled, poseTree, treeStretch, treeTurn, treeGirth } from './forestry.js';
 
 import { CHUNK, CHUNK_RADIUS } from './reach.js';
 import { SHADOW_ONLY } from './layers.js';
@@ -390,7 +390,7 @@ export class ChunkManager {
           dummy.position.set(L[q * 6], L[q * 6 + 1] - (t === 'stonehead' ? 0.6 : 0), L[q * 6 + 2]);
           if (leans) treeTurn(dummy.quaternion, rr, leans[q * 2], leans[q * 2 + 1]); else dummy.rotation.set(0, rr * 6.283, 0);
           if (P && !P[0]) dummy.scale.set(sc * (1 + rr), sc * 0.65, sc); // boulders: squat
-          else if (TRUNK_R[t] && t !== 'cactus') dummy.scale.set(sc, sc * treeStretch(rr, t), sc);
+          else if (TRUNK_R[t] && t !== 'cactus') { const w = sc * treeGirth(rr, t); dummy.scale.set(w, sc * treeStretch(rr, t), w); } // (its own height and girth: forestry.js)
           else dummy.scale.setScalar(sc);
           dummy.updateMatrix();
           im.setMatrixAt(q, dummy.matrix);
@@ -430,7 +430,7 @@ export class ChunkManager {
           }
           if (felled.has(key)) { tree.hidden = true; poseTree(tree, 0, 0, 1, 0); }
           trees.set(key, tree);
-          solids.push({ x: tree.x, z: tree.z, r: TRUNK_R[t] * tree.sc, top: Infinity, tree });
+          solids.push({ x: tree.x, z: tree.z, r: TRUNK_R[t] * tree.sc * treeGirth(rr, t), top: Infinity, tree });
         }
       } else if (t === 'log' || t === 'stump' || t === 'driftwood' || t === 'snowlog' || t === 'snowstump') { // deadwood: something to step up onto, not walk through
         for (let q = 0; q < cnt; q++) {

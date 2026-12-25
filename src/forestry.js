@@ -6,6 +6,10 @@ import * as THREE from 'three';
 // (the palms more than the rest: a coconut palm may be a short stout one or a tall slender one, half as tall again)
 const STRETCH = { palm: [0.74, 0.74], nikau: [0.86, 0.5], cabbage: [0.82, 0.42], datepalm: [0.8, 0.5] }; // [least, span]
 export const treeStretch = (rr, t) => { const u = (rr * 7.31) % 1, s = STRETCH[t]; return s ? s[0] + s[1] * u : 0.84 + 0.34 * u; };
+/** and in girth: each tree a little stouter or slimmer than the next, trunk and crown together (an old wide oak beside a
+ *  narrow young one; a stout palm beside a slim one), from another of its own numbers so tall trees are not all thin */
+const GIRTH = { palm: [0.8, 0.45], nikau: [0.84, 0.36], cabbage: [0.84, 0.4], datepalm: [0.86, 0.34] }; // [least, span]
+export const treeGirth = (rr, t) => { const u = (rr * 9.83) % 1, s = GIRTH[t]; return s ? s[0] + s[1] * u : 0.87 + 0.28 * u; };
 export const CHOPPABLE = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'nikau', 'cabbage', 'datepalm', 'birch', 'willow']);
 export const RESPAWN_MS = 45000;
 const GROW_MS = 2500;
@@ -34,7 +38,8 @@ export function poseTree(t, fall = 0, dx = 0, dz = 1, grow = 1) {
   d.position.set(t.x, t.y, t.z);
   d.quaternion.copy(qFall).multiply(qYaw);
   const g = t.sc * Math.max(grow, 0.0001);
-  d.scale.set(g, g * treeStretch(t.rr, t.type), g);
+  const w = g * treeGirth(t.rr, t.type);
+  d.scale.set(w, g * treeStretch(t.rr, t.type), w);
   d.updateMatrix();
   for (const m of t.meshes) {
     m.setMatrixAt(t.idx, d.matrix);
