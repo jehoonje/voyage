@@ -4,7 +4,7 @@ import { hash2, vnoise } from './noise.js';
 import { sample, biome, groundColor, splat, weights, autumnAt, winterAt } from './world.js';
 import { standing } from './turf.js';
 import { archClear } from './arches.js';
-import { FOOTED, footY } from './footing.js';
+import { FOOTED, footY, deadYaw } from './footing.js';
 import { wonderClear, floraGround } from './wonders.js';
 import { beaconClear, CLEAR } from './beacons.js';
 import { museumClear } from './museum.js';
@@ -414,7 +414,7 @@ export class ChunkManager {
         for (let q = 0; q < cnt; q++) {
           const rr = L[q * 6 + 3], P = PROPS[t], sc = P ? P[1] + rr * P[2] : (t === 'cactus' ? cactusSize(rr) : treeSize(t, rr, L[q * 6 + 1]));
           dummy.position.set(L[q * 6], L[q * 6 + 1] - (t === 'stonehead' ? 0.6 : 0), L[q * 6 + 2]);
-          if (leans) treeTurn(dummy.quaternion, rr, leans[q * 2], leans[q * 2 + 1]); else dummy.rotation.set(0, rr * 6.283, 0);
+          if (leans) treeTurn(dummy.quaternion, rr, leans[q * 2], leans[q * 2 + 1]); else dummy.rotation.set(0, t === 'driftwood' ? deadYaw(t, L[q * 6], L[q * 6 + 2], rr) : rr * 6.283, 0); // (driftwood along the shore: footing.js)
           if (P && !P[0]) dummy.scale.set(sc * (1 + rr), sc * 0.65, sc); // boulders: squat
           else if (TRUNK_R[t] && t !== 'cactus') { const w = sc * treeGirth(rr, t); dummy.scale.set(w, sc * treeStretch(rr, t), w); } // (its own height and girth: forestry.js)
           else if (t === 'cactus') { const w = sc * cactusGirth(rr); dummy.scale.set(w, sc, w); }
@@ -463,7 +463,7 @@ export class ChunkManager {
         for (let q = 0; q < cnt; q++) {
           const rr = L[q * 6 + 3], x = L[q * 6], y = L[q * 6 + 1], z = L[q * 6 + 2], sc = 0.75 + rr * 0.6;
           if (t === 'stump' || t === 'snowstump') { solids.push({ x, z, r: 0.5 * sc, top: y + 0.75 * sc }); continue; }
-          const a = rr * 6.283, dx = Math.cos(a), dz = -Math.sin(a); // (the log's length, turned as it was drawn)
+          const a = deadYaw(t, x, z, rr), dx = Math.cos(a), dz = -Math.sin(a); // (the log's length, turned as it was drawn)
           if (t === 'driftwood') { for (const u of [-1.4, -0.2, 1]) solids.push({ x: x + dx * u * sc, z: z + dz * u * sc, r: 0.3 * sc, top: y + 0.5 * sc }); continue; }
           for (const u of [-1.8, -0.6, 0.6, 1.8]) solids.push({ x: x + dx * u * sc, z: z + dz * u * sc, r: 0.42 * sc, top: y + 0.78 * sc });
           solids.push({ x: x + (dx * -3.25 - dz * 0.35) * sc, z: z + (dz * -3.25 + dx * 0.35) * sc, r: 0.5 * sc, top: y + 0.63 * sc }); // (the stump it broke from)
