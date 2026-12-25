@@ -756,6 +756,11 @@ export function buildModels() {
       r += (L * 1.32 - r) * cork * 0.9; g += (L * 0.7 - g) * cork * 0.9; b += (L * 1.0 - b) * cork * 0.9; // (on its green, a grey-brown)
       c.setXYZ(i, r, g, b);
     }
+    // which arm a vertex is of (1 the lower, on +x; 2 the higher, on -x; 0 the stem): a young saguaro has none yet, and
+    // grows them only as it gets tall (vegetation.js folds them away by its size)
+    const arm = new Float32Array(p.count);
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), out = Math.hypot(x, p.getZ(i)) > 0.425; arm[i] = out && x > 0 && y > 1.2 ? 1 : out && x < 0 && y > 1.7 ? 2 : 0; } // (the stem is 0.41 m round at most up there)
+    M.cactus.setAttribute('aArm', new THREE.BufferAttribute(arm, 1));
   }
 
   // deadwood on the woods' floor: a fallen trunk, bark split and greened with moss along its top, a couple of broken
