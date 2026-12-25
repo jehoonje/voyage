@@ -586,7 +586,12 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
         else if (p.trophy > 0) { p.trophy += dt; pose = trophyPose(p.trophy); if (p.trophy > 2.8) p.trophy = 0; }
         else if (p.emote && q.v < 0.3) { p.emoteT += dt; const e = EMOTES[p.emote]; pose = e.pose(p.emoteT); if (e.dur && p.emoteT > e.dur) p.emote = null; }
         else if (q.si) pose = FIRE_SIT;
-        else if (seat && seatedPose) pose = seatedPose(seat, p.char.fit); // on a chair in the room you are both in
+        else if (seat && seatedPose) { // on a chair or a bed in the room you are both in (over 100: getting up from it)
+          const up = seat > 100, n = seat % 100; if (p.seatN !== n) { p.seatT = p.seatN === undefined || up ? 99 : 0; p.seatN = n; }
+          p.seatT = Math.max(0, p.seatT + (up ? -1.25 : 1) * dt); pose = seatedPose(seat, p.char.fit, p.seatT);
+          if (pose && pose.tilt !== undefined) { p.seatT = pose.at; p.P.tiltX = pose.tilt; p.P.tiltPivot = pose.tilt ? pose.pivot : 0; p.laid = true; }
+        }
+        if (!seat || p.ghost) { p.seatN = 0; if (p.laid) { p.laid = false; if (!p.ghost) p.P.tiltX = p.P.tiltPivot = 0; } }
         if (q.v >= 0.3) p.emote = null;
         if (q.fi !== p.fishing) { p.fishing = q.fi; p.clip = null; p.char.play(q.fi ? 'fishIdle' : null, { loop: true }); }
         if (p.clip && !q.si) { p.clip = null; p.char.play(null); } // stood up: the stick goes away

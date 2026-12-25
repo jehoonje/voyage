@@ -376,7 +376,7 @@ const net = createNet({
   onDeck: (id, q, v, dt) => { if (!side.on) bridges.peer(id, q, v, dt); }, // someone on a rope bridge: on its planks as they hang here
   // a house's room is one place: whoever is in it with you is in there with you (cabin.js)
   roomPos: (x, z, lx, lz) => homes.cabin.roomPos(x, z, lx, lz),
-  seatedPose: (n, fit) => homes.cabin.seatedPose(n, fit), // …sitting on what they sit on
+  seatedPose: (n, fit, t) => homes.cabin.seatedPose(n, fit, t), // …sitting or lying on what they sit or lie on
   // a player's body has its shaders built before it is shown, so someone walking up doesn't stall the frame
   warm: (root) => compileFor(renderer, root, camera, side.on ? side.world.scene : scene, post.target),
   // what another player rides or flies, drawn under them
@@ -3370,9 +3370,9 @@ function begin(cont) {
   else if (pos && progress.state.other && !DEBUG.has('at')) side.resume(progress.state.other);
 }
 
-// (the log house's own room starts empty: here it is shown with one of each chair in it, to sit on)
+// (the log house's own room starts empty: here it is shown with one of each chair in it, to sit on, and a bed to lie on)
 const CHAIRS = [['woodSofa', 0, -2.75, 0], ['sofa', 2.15, -2.7, 0], ['armchair', 3.75, -2.65, 0], ['bench', -1.95, -2.8, 0], ['chair', -2.4, -1.2, Math.PI / 2], ['chair2', -2.4, -0.1, Math.PI / 2], ['stool', -2.4, 0.9, Math.PI / 2],
-  ['rockingChair', 4.7, -1.2, -Math.PI / 2], ['ottoman', 4.8, 0, -Math.PI / 2], ['crate', 4.9, 1.2, -Math.PI / 2], ['pillows', 1.25, -0.9, 0]].map(([key, x, z, r]) => ({ key, x, z, r }));
+  ['rockingChair', 4.7, -1.2, -Math.PI / 2], ['ottoman', 4.8, 0, -Math.PI / 2], ['crate', 4.9, 1.2, -Math.PI / 2], ['pillows', 1.25, -0.9, 0], ['bed', 3.4, 2.7, Math.PI]].map(([key, x, z, r]) => ({ key, x, z, r }));
 /** a look at the kinds of house without building one: ?house=hanok|stilt|adobe|log (&tier=1..3, &stage=0..5) stands one in
  *  front of ?at, on the nearest ground it can stand on, seen by you alone (nothing is saved or sent) */
 function previewHouses(list, tier, stage) {

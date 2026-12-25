@@ -23,7 +23,7 @@ import { t as tt } from './i18n.js';
 import { CABIN_FILES } from './cabinFiles.js';
 import { createModels } from './glb.js';
 import { KINDS, KIND_CODE } from './houseKinds.js';
-import { STAND, seatSpots, seatPose, sitDown, stepOff, wayTo, stepping, WALK } from './seats.js';
+import { STAND, seatSpots, seatPose, sitDown, stepOff, wayTo, stepping, WALK, bedSpot, wayToBed, lieDown, lieTime } from './seats.js';
 
 /* ---------------------------------------------------------------- the room
    Through the door you step into a room of its own (as into an igloo, behind a moment of dark): a little roomier than
@@ -63,6 +63,7 @@ const HANG = 0.9; // (how far a chandelier hangs under the roof on its chain)
    seat / front: how high its seat is, and where (on its own z) the seat's front edge is, measured off each model: where
    on it you sit and how the legs go over the edge comes from these (seats.js). span: the width there is to sit in
    between its arms, when that is less than w. A floor seat's lift: its height; inset: where on its z the hips go.
+   bed: how one lies on it (seats.js lieDown).
    cat: its tab in the Decorate list. src: the Poly Haven model it is drawn from (null: drawn here only). */
 export const CATALOG = [
   // (the first seventeen keep their order: a house's layout code names a piece by its place in this list, and the
@@ -77,7 +78,7 @@ export const CATALOG = [
   { key: 'chair', name: 'Wooden chair', cat: 'seat', w: 0.43, d: 0.54, h: 0.95, place: 'floor', use: 'sit', seat: 0.45, front: 0.265, max: 12, src: 'painted_wooden_chair_01' },
   { key: 'bench', name: 'Wooden bench', cat: 'seat', w: 1.17, d: 0.5, h: 0.89, place: 'floor', top: 0.65, use: 'sit', seat: 0.65, front: 0.25, seats: 2, span: 1.0, max: 4, src: 'painted_wooden_bench' },
   { key: 'armchair', name: 'Armchair', cat: 'seat', w: 0.85, d: 0.77, h: 1.07, place: 'floor', top: 0.49, use: 'sit', seat: 0.5, front: 0.355, cozy: 1, max: 3, src: 'ArmChair_01' },
-  { key: 'bed', name: 'Day bed', cat: 'seat', w: 1.97, d: 0.86, h: 1.13, place: 'floor', use: 'lie', top: 0.52, max: 2, src: 'vintage_day_bed' },
+  { key: 'bed', name: 'Day bed', cat: 'seat', w: 1.97, d: 0.86, h: 1.13, place: 'floor', use: 'lie', top: 0.52, bed: { x: -0.1, z: 0.05, front: 0.37, prop: 0.2, nod: 0.12 }, max: 2, src: 'vintage_day_bed' },
   { key: 'shelves', name: 'Display shelves', cat: 'storage', w: 1.08, d: 0.37, h: 1.56, place: 'wall', max: 6, src: 'wooden_display_shelves_01' },
   { key: 'cabinet', name: 'Cabinet', cat: 'storage', w: 1.0, d: 0.52, h: 0.99, place: 'wall', top: 0.99, max: 4, src: 'painted_wooden_cabinet' },
   { key: 'crate', name: 'Wooden crate', cat: 'storage', w: 0.95, d: 0.43, h: 0.38, place: 'floor', top: 0.38, use: 'sit', seat: 0.38, front: 0.2, max: 8, src: 'wooden_crate_02' },
@@ -119,12 +120,12 @@ export const CATALOG = [
   { key: 'bandaji', name: 'Bandaji chest', cat: 'storage', w: 1.0, d: 0.49, h: 0.8, place: 'wall', top: 0.8, max: 4, src: null },
   { key: 'jang', name: 'Three-tier wardrobe', cat: 'storage', w: 1.12, d: 0.49, h: 1.62, place: 'wall', max: 3, src: null },
   { key: 'boryo', name: 'Boryo floor seat', cat: 'seat', w: 1.77, d: 0.91, h: 0.53, place: 'floor', use: 'floorSit', lift: 0.135, inset: -0.17, max: 3, src: null },
-  { key: 'yo', name: 'Floor bedding', cat: 'seat', w: 2.0, d: 1.18, h: 0.26, place: 'floor', use: 'lie', top: 0.14, max: 3, src: null },
+  { key: 'yo', name: 'Floor bedding', cat: 'seat', w: 2.0, d: 1.18, h: 0.26, place: 'floor', use: 'lie', top: 0.17, bed: { x: -0.14, z: 0, front: 0.53, low: 1, prop: 0.2, nod: 0.12 }, max: 3, src: null },
   { key: 'bangseok', name: 'Silk floor cushion', cat: 'seat', w: 0.6, d: 0.6, h: 0.1, place: 'small', use: 'floorSit', lift: 0.095, inset: -0.06, max: 10, src: null },
   { key: 'deungjan', name: 'Paper floor lamp', cat: 'light', w: 0.3, d: 0.3, h: 0.81, place: 'small', light: 1, max: 6, src: null },
   { key: 'moonJar', name: 'Moon jar', cat: 'decor', w: 0.4, d: 0.39, h: 0.41, place: 'small', max: 6, src: null },
   { key: 'rattanChair', name: 'Rattan armchair', cat: 'seat', w: 0.9, d: 0.77, h: 1.02, place: 'floor', use: 'sit', seat: 0.46, front: 0.355, cozy: 1, max: 6, src: null },
-  { key: 'canopyBed', name: 'Canopy bed', cat: 'seat', w: 2.14, d: 1.52, h: 2.03, place: 'floor', use: 'lie', top: 0.5, max: 2, src: null },
+  { key: 'canopyBed', name: 'Canopy bed', cat: 'seat', w: 2.14, d: 1.52, h: 2.03, place: 'floor', use: 'lie', top: 0.5, bed: { x: -0.03, z: 0.4, front: 0.68, prop: 0.3, nod: 0.15 }, max: 2, src: null },
   { key: 'surfboard', name: 'Surfboard', cat: 'decor', w: 0.5, d: 0.22, h: 1.98, place: 'wall', max: 4, src: null },
   { key: 'pottedPalm', name: 'Potted palm', cat: 'decor', w: 0.86, d: 0.86, h: 1.0, place: 'floor', round: 0.24, max: 6, src: null },
   { key: 'wovenLamp', name: 'Woven bamboo lamp', cat: 'light', w: 0.5, d: 0.5, h: 0.46, place: 'ceiling', light: 2, hang: 1.35, max: 4, src: null },
@@ -137,6 +138,7 @@ export const CATALOG = [
 export const CATS = ['seat', 'table', 'storage', 'light', 'decor'];
 export const BY_KEY = Object.fromEntries(CATALOG.map((c, i) => [c.key, { ...c, id: i }]));
 const BY_ID = CATALOG.map((c) => BY_KEY[c.key]);
+const RISING = 100; // (seatOn: added to a piece's number while one gets up from it)
 /** pillows go up onto the things you sit and lie on; lamps and pots onto tables and shelves */
 const SOFT = new Set(['bench', 'bed', 'armchair', 'crate', 'woodSofa', 'sofa', 'ottoman', 'yo', 'canopyBed', 'divan']), CUSHION = new Set(['pillows', 'bangseok']);
 const BY_18 = 44; // (pieces from here on: walked round a little closer, colliders())
@@ -376,7 +378,7 @@ export function spotsOf(it) {
   const c = BY_KEY[it.key], co = Math.cos(it.r), si = Math.sin(it.r);
   const at = (a, b) => ({ x: it.x + a * co + b * si, z: it.z - a * si + b * co });
   if (c.use === 'sit' || c.use === 'floorSit') return seatSpots(c).map((q) => ({ ...at(q.x, q.z), face: it.r, y: c.use === 'floorSit' ? c.lift || 0 : c.seat, own: q }));
-  if (c.use === 'lie') return [{ ...at(c.w / 2 - 0.22, 0), face: it.r + Math.PI / 2, y: c.top }]; // the feet at its +x end
+  if (c.use === 'lie') { const q = bedSpot(c); return [{ ...at(q.x, q.z), face: it.r + Math.PI / 2, y: c.top, own: q }]; } // where the hips lie, the feet toward its +x end
   if (c.use === 'warm') return [{ ...at(0, c.d / 2 + 0.55), face: it.r + Math.PI, y: 0 }];         // in front of its door
   return [];
 }
@@ -601,7 +603,6 @@ function buildShell(tex) {
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const mix = (a, b, k) => { const o = {}; for (const c in b) o[c] = (a[c] || 0) + (b[c] - (a[c] || 0)) * k; return o; };
 const WARM = { ...STAND, drop: -0.42, lean: 0.32, legL: -1.3, kneeL: 1.6, legR: -0.4, kneeR: 1.45, armLX: -1.25, armRX: -1.2, armLZ: 0.1, armRZ: -0.1, elbowL: -0.35, elbowR: -0.35, headX: 0.1 };
-const LIE = { ...STAND, lean: -0.06, legL: -0.12, legR: -0.06, kneeL: 0.16, kneeR: 0.1, armLX: -0.55, armRX: -0.55, armLZ: 0.42, armRZ: -0.42, elbowL: -1.5, elbowR: -1.5, headX: -0.35 };
 
 /* ---------------------------------------------------------------- the runtime */
 /**
@@ -792,7 +793,7 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
       if (!c.use) continue;
       if (c.use === 'floorSit' && surfaceUnder(room.layout, it.key, it.x, it.z)) continue; // (pillows up on a bench are for show)
       for (const s of spotsOf(it)) {
-        const d = Math.hypot(s.x - l.x, s.z - l.z) - (c.use === 'lie' ? 0.6 : 0);
+        const d = Math.hypot(s.x - l.x, s.z - l.z) - (c.use === 'lie' ? 0.4 : 0);
         if (d < r && (!best || d < best.d)) best = { d, it, c, spot: s };
       }
     }
@@ -808,46 +809,53 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
   }
   function standUp(quiet = false) {
     if (!act) return;
+    if (act.kind === 'lie' && act.sat > 0 && !quiet) { act.rising = true; if (fadeEl && act.slept === 'dark') fadeEl.classList.remove('on'); return; } // (up from the bed by the way one lay down: liePose)
     const rec = act.rec, s = act.spot;
-    P.tiltX = P.tiltZ = 0;
-    if (act.way && act.sat < 0) { P.y = floorY(rec); } // (still on the way there: just stop)
+    if (act.way && !(act.sat > 0)) { P.y = floorY(rec); } // (still on the way there: just stop)
     else if (act.kind !== 'warm') {
-      // up and a step forward off it (to the bed's side for the bed)
-      const f = act.kind === 'lie' ? act.it.r : s.face;
-      const far = act.kind === 'sit' ? stepOff(act.c) + 0.1 : act.kind === 'floorSit' ? Math.max(0.5, act.c.d / 2 - act.c.inset + 0.3) : 0.6; // (clear of its front)
-      let lx = s.x + Math.sin(f) * far, lz = s.z + Math.cos(f) * far;
-      if (act.kind === 'lie') { const c = act.c; const mid = { x: act.it.x + Math.sin(act.it.r) * (c.d / 2 + 0.4), z: act.it.z + Math.cos(act.it.r) * (c.d / 2 + 0.4) }; lx = mid.x; lz = mid.z; }
-      lx = Math.max(ROOM.x0 + 0.4, Math.min(ROOM.x1 - 0.4, lx)); lz = Math.max(ROOM.z0 + 0.4, Math.min(ROOM.z1 - 0.4, lz));
-      setPlayer(rec, lx, lz, s.face - (act.kind === 'lie' ? Math.PI / 2 : 0), floorY(rec));
+      // up and a step forward off it, clear of its front
+      const f = act.kind === 'lie' ? act.it.r : s.face, c = act.c;
+      const far = act.kind === 'sit' ? stepOff(c) + 0.1 : act.kind === 'floorSit' ? Math.max(0.5, c.d / 2 - c.inset + 0.3) : c.d / 2 - c.bed.z + 0.4;
+      const lx = Math.max(ROOM.x0 + 0.4, Math.min(ROOM.x1 - 0.4, s.x + Math.sin(f) * far)), lz = Math.max(ROOM.z0 + 0.4, Math.min(ROOM.z1 - 0.4, s.z + Math.cos(f) * far));
+      setPlayer(rec, lx, lz, f, floorY(rec));
     }
+    endAct(quiet);
+  }
+  function endAct(quiet = false) {
+    P.tiltX = P.tiltZ = 0; P.tiltPivot = 0;
     if (fadeEl && act.slept === 'dark') fadeEl.classList.remove('on');
     act = null;
     if (!quiet) P.vx = P.vz = 0;
   }
+  /** a point of a piece's own x and z, in the house frame */
+  const own = (it, x, z) => { const co = Math.cos(it.r), si = Math.sin(it.r); return { x: it.x + x * co + z * si, z: it.z - x * si + z * co }; };
+  const turnTo = (a, to, rate, dt) => { const d = Math.atan2(Math.sin(to - a.face), Math.cos(to - a.face)); a.face += Math.max(-9 * dt, Math.min(9 * dt, d * Math.min(1, dt * rate))); return Math.abs(d); };
+  /** the few steps to a seat or a bed, round to its front, and turned to `face`: the pose, or null once there */
+  function walkTo(a, dt, face) {
+    const c = a.c, it = a.it;
+    if (!a.way) {
+      const co = Math.cos(it.r), si = Math.sin(it.r), dx = a.from.x - it.x, dz = a.from.z - it.z, ok = (x, z) => { const q = own(it, x, z); return q.x > ROOM.x0 + 0.2 && q.x < ROOM.x1 - 0.2 && q.z > ROOM.z0 + 0.2 && q.z < ROOM.z1 - 0.2; };
+      const x = dx * co - dz * si, z = dx * si + dz * co;
+      a.way = (a.kind === 'lie' ? wayToBed(c, x, z, ok) : wayTo(c, x, z, a.spot.own, ok)).map((q) => own(it, q.x, q.z)); a.at = { ...a.from }; a.gone = 0; a.face = P.face - a.rec.face; a.sat = -1;
+    }
+    if (a.sat >= 0) return null;
+    let left = WALK * dt;
+    while (a.way.length && left > 0) {
+      const q = a.way[0], d = Math.hypot(q.x - a.at.x, q.z - a.at.z);
+      if (d > 0.02 && (a.way.length > 1 || d > 0.25)) turnTo(a, Math.atan2(q.x - a.at.x, q.z - a.at.z), 12, dt);
+      if (d <= left) { a.at = { x: q.x, z: q.z }; a.way.shift(); left -= d; a.gone += d; } else { a.at.x += ((q.x - a.at.x) / d) * left; a.at.z += ((q.z - a.at.z) / d) * left; a.gone += left; left = 0; }
+    }
+    const pose = a.way.length ? stepping(a.gone) : STAND;
+    if (!a.way.length && turnTo(a, face, 12, dt) < (a.kind === 'lie' ? 0.05 : 0.45)) { a.sat = 0; a.stood = { ...a.at }; }
+    const near = Math.hypot(a.spot.x - a.at.x, a.spot.z - a.at.z); // (up onto a floor cushion, or bedding, with the last step)
+    setPlayer(a.rec, a.at.x, a.at.z, a.face, floorY(a.rec) + (a.kind === 'floorSit' ? a.spot.y * ease((0.55 - near) / 0.35) : a.kind === 'lie' && c.bed.low ? c.top * ease((0.85 - near) / 0.3) : 0));
+    return { ...pose };
+  }
   /** onto a seat: the few steps round to its front, turned about, and down onto it (seats.js) */
   function sitPose(a, dt) {
-    const c = a.c, it = a.it, co = Math.cos(it.r), si = Math.sin(it.r), f = fit ? fit() : undefined;
-    const own = (x, z) => ({ x: it.x + x * co + z * si, z: it.z - x * si + z * co });
-    if (!a.way) {
-      const dx = a.from.x - it.x, dz = a.from.z - it.z, ok = (x, z) => { const q = own(x, z); return q.x > ROOM.x0 + 0.2 && q.x < ROOM.x1 - 0.2 && q.z > ROOM.z0 + 0.2 && q.z < ROOM.z1 - 0.2; };
-      a.way = wayTo(c, dx * co - dz * si, dx * si + dz * co, a.spot.own, ok).map((q) => own(q.x, q.z)); a.at = { ...a.from }; a.gone = 0; a.face = P.face - a.rec.face; a.sat = -1;
-    }
-    const turn = (to, rate) => { const d = Math.atan2(Math.sin(to - a.face), Math.cos(to - a.face)); a.face += Math.max(-9 * dt, Math.min(9 * dt, d * Math.min(1, dt * rate))); return Math.abs(d); };
-    let pose;
-    if (a.sat < 0) { // walking there
-      let left = WALK * dt;
-      while (a.way.length && left > 0) {
-        const q = a.way[0], d = Math.hypot(q.x - a.at.x, q.z - a.at.z);
-        if (d > 0.02 && (a.way.length > 1 || d > 0.25)) turn(Math.atan2(q.x - a.at.x, q.z - a.at.z), 12);
-        if (d <= left) { a.at = { x: q.x, z: q.z }; a.way.shift(); left -= d; a.gone += d; } else { a.at.x += ((q.x - a.at.x) / d) * left; a.at.z += ((q.z - a.at.z) / d) * left; a.gone += left; left = 0; }
-      }
-      pose = a.way.length ? stepping(a.gone) : STAND;
-      if (!a.way.length && turn(a.spot.face, 12) < 0.45) { a.sat = 0; a.stood = { ...a.at }; }
-      // (up onto a floor cushion with the last step)
-      setPlayer(a.rec, a.at.x, a.at.z, a.face, floorY(a.rec) + (a.kind === 'floorSit' ? a.spot.y * ease((0.55 - Math.hypot(a.spot.x - a.at.x, a.spot.z - a.at.z)) / 0.35) : 0));
-      return { ...pose };
-    }
-    a.sat += dt; turn(a.spot.face, 10);
+    const c = a.c, f = fit ? fit() : undefined;
+    if (!(a.sat >= 0)) { const w = walkTo(a, dt, a.spot.face); if (w) return w; }
+    a.sat += dt; turnTo(a, a.spot.face, 10, dt);
     const s = a.spot, d = sitDown(c, a.sat, f);
     setPlayer(a.rec, a.stood.x + (s.x - a.stood.x) * d.k, a.stood.z + (s.z - a.stood.z) * d.k, a.face, floorY(a.rec) + (a.kind === 'floorSit' ? s.y : 0));
     d.pose.lean += Math.sin(a.sat * 1.4) * 0.02 * Math.min(1, a.sat); return d.pose;
@@ -862,22 +870,37 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
       if ((a.warmT += dt) > 3) { a.warmT = 0; onWarm(6); if (!a.told) { a.told = true; progress.toast('Home', tt('Warm by the stove'), tt('A little health back while you stay')); } }
       const o = mix(STAND, WARM, k); o.armLZ += Math.sin(a.t * 2.1) * 0.05; o.armRZ -= Math.sin(a.t * 2.1 + 1) * 0.05; return o;
     }
-    // the bed: to its foot, then laid back along it (the body pivots at the feet), the head toward its far end
-    const ka = ease(a.t / 0.5), kb = ease((a.t - 0.45) / 0.8);
-    setPlayer(rec, a.from.x + (s.x - a.from.x) * ka, a.from.z + (s.z - a.from.z) * ka, s.face, floorY(rec) + (s.y + 0.1) * kb);
-    // yaw to the bed's length, then a tilt back about the body's own side (the rig turns heading first: its root's
-    // Euler order is YXZ, so the angles go in as they are)
-    P.tiltX = -1.5 * kb; P.tiltZ = 0;
-    if (!a.slept && a.t > 2.2) {
-      const words = rested(rec);
-      if (words) { a.slept = 'dark'; a.sleepT = 0; if (fadeEl) fadeEl.classList.add('on'); a.words = words; }
-      else a.slept = 'awake';
+    return liePose(a, dt);
+  }
+  /** onto the bed: to its edge, down on it, round and back onto the pillow (seats.js lieDown); getting up, the way back */
+  function liePose(a, dt) {
+    const c = a.c, it = a.it, f = fit ? fit() : undefined;
+    if (!(a.sat >= 0)) { const w = walkTo(a, dt, c.bed.low ? a.spot.face : it.r); if (w) return w; }
+    const all = lieTime(c);
+    const low = c.bed.low ? c.top : 0;
+    if (a.rising && a.sat <= 0) { // off low bedding with a step or two
+      a.off = Math.min(all, (a.off || 0) + WALK * dt); const far = c.d / 2 - c.bed.z + 0.35, e = Math.min(a.off, far), q = own(it, c.bed.x, c.bed.z + e);
+      turnTo(a, it.r, 12, dt); setPlayer(a.rec, Math.max(ROOM.x0 + 0.4, Math.min(ROOM.x1 - 0.4, q.x)), Math.max(ROOM.z0 + 0.4, Math.min(ROOM.z1 - 0.4, q.z)), a.face, floorY(a.rec) + low * ease((far - e) / 0.35));
+      if (e >= far) { endAct(); } return stepping(e);
+    }
+    if (a.rising) { a.sat -= dt * 1.25; a.sat = Math.max(0, a.sat); } else a.sat = Math.min(all, a.sat + dt);
+    const d = lieDown(c, a.sat, f), q = own(it, c.bed.x, d.z);
+    setPlayer(a.rec, q.x, q.z, (a.face = it.r + (Math.PI / 2) * d.turn), floorY(a.rec) + low);
+    P.tiltX = d.tilt; P.tiltZ = 0; P.tiltPivot = d.tilt ? d.pivot : 0;
+    if (a.rising && a.sat <= 0 && !low) { endAct(); return d.pose; }
+    if (!a.rising && a.sat >= all) {
+      a.lay = (a.lay || 0) + dt; d.pose.lean += Math.sin(a.lay * 1.3) * 0.012; // (breathing)
+      if (!a.slept && a.lay > 0.5) {
+        const words = rested(a.rec);
+        if (words) { a.slept = 'dark'; a.sleepT = 0; if (fadeEl) fadeEl.classList.add('on'); a.words = words; }
+        else a.slept = 'awake';
+      }
     }
     if (a.slept === 'dark' && (a.sleepT += dt) > 2.2) {
       a.slept = 'done'; if (fadeEl) fadeEl.classList.remove('on');
       progress.toast('Rested', tt('You slept well in your own bed'), a.words);
     }
-    return mix(STAND, LIE, ka);
+    return d.pose;
   }
 
   /* ---------- furnishing: the Interior mode (its controls: decorUI.js; its camera and fades: main.js) ----------
@@ -1165,7 +1188,7 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
   let lightK = 0, flick = 0;
   /** out of the room at once (the house went, or you were sent somewhere else) */
   function clearInside() {
-    if (act) { P.tiltX = P.tiltZ = 0; if (fadeEl && act.slept === 'dark') fadeEl.classList.remove('on'); }
+    if (act) { P.tiltX = P.tiltZ = 0; P.tiltPivot = 0; if (fadeEl && act.slept === 'dark') fadeEl.classList.remove('on'); }
     // still up in the room (its house went): down to its door, not a fall from the sky
     if (inside && P.y > inside.y + UP / 2) outAt(inside);
     endDecor(); inside = null; placed = false; trans = null; act = null;
@@ -1175,7 +1198,7 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     const o = kind(rec) ? kind(rec).out : { ...DOOR_OUT, y: FLOOR }, w = toWorld(rec, o.x, o.z), face = rec.face;
     if (moveTo) moveTo(w.x, w.z, face); else { P.x = w.x; P.z = w.z; P.face = face; }
     P.y = Math.max(P.y > rec.y + UP / 2 ? -Infinity : P.y, rec.y + o.y); // (onto the porch's boards, or the step)
-    P.vx = P.vz = P.vy = 0; P.tiltX = P.tiltZ = 0;
+    P.vx = P.vz = P.vy = 0; P.tiltX = P.tiltZ = 0; P.tiltPivot = 0;
   }
   function update(dt, now, houses) {
     snap = false; snapYaw = null;
@@ -1373,9 +1396,13 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
     /** what you are doing on a piece: 'sit' | 'floorSit' | 'lie' | 'warm' | '' */
     get acting() { return act ? act.kind : ''; },
     /** the kind of seat you are sitting on (its number in the list), told to the others in the room; 0 when on your feet */
-    get seatOn() { return act && act.sat >= 0 ? act.c.id + 1 : 0; },
-    /** another player in this room sits on a piece of that kind: how their body is held (fit: theirs), or null */
-    seatedPose(n, f) { const c = BY_ID[n - 1]; return c && /^(sit|floorSit)$/.test(c.use || '') ? seatPose(c, f) : null; },
+    get seatOn() { return !act || !(act.sat >= 0) || (act.rising && act.sat <= 0) ? 0 : act.c.id + 1 + (act.rising ? RISING : 0); }, // (+ RISING: getting up from it)
+    /** another player in this room sits on a piece of that kind: how their body is held (fit: theirs), or null; for a bed also how far the body is tilted back, and about what */
+    seatedPose(n, f, t = Infinity) {
+      const c = BY_ID[(n % RISING) - 1]; if (!c) return null;
+      if (c.use === 'lie') { const all = lieTime(c), at = Math.min(all, t), d = lieDown(c, at, f); return { ...d.pose, tilt: d.tilt, pivot: d.pivot, at }; } // (t: s into lying down)
+      return /^(sit|floorSit)$/.test(c.use || '') ? seatPose(c, f) : null;
+    },
     /** the lamp of the room you are in: brighter for each light in it */
     get lightK() { return lightK; },
     /** the room's light: over where you are (the hall is too big for one lamp to fill), under the beams */
