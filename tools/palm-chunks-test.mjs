@@ -38,7 +38,7 @@ const near = (x, z, want) => { // the chunk there, or one beside it, that grows 
   return null;
 };
 const m4 = new THREE.Matrix4(), up = new THREE.Vector3(), sc = new THREE.Vector3(), q = new THREE.Quaternion(), p = new THREE.Vector3();
-for (const [name, want, x, z, others] of [['coconut palms', 'palm', 337, 250, ['nikau', 'cabbage']], ['nikau', 'nikau', -167, 225, ['palm', 'cabbage']], ['cabbage trees', 'cabbage', -37, -15, ['palm', 'nikau']], ['date palms by an oasis', 'datepalm', -1873, -1807, ['palm']], ['pōhutukawa by the sea', 'pohutukawa', -112, -128, ['broad']]]) {
+for (const [name, want, x, z, others] of [['coconut palms', 'palm', 337, 250, ['nikau', 'cabbage']], ['nikau', 'nikau', -167, 225, ['palm', 'cabbage']], ['cabbage trees', 'cabbage', -257, -41, ['palm', 'nikau']], ['coconut palms on the start beach', 'palm', -37, -15, ['nikau', 'cabbage']], ['date palms by an oasis', 'datepalm', -1873, -1807, ['palm']], ['pōhutukawa by the sea', 'pohutukawa', -112, -128, ['broad']]]) {
   const c = near(x, z, want);
   if (!c) { ok(`${name} grow by ${x},${z}`, false); continue; }
   const k = kinds(c), n = [...c.trees.values()].filter((t) => t.type === want).length;
@@ -66,7 +66,7 @@ for (const [name, want, x, z, others] of [['coconut palms', 'palm', 337, 250, ['
 // a sweep of shore chunks: no chunk ever draws two kinds of palm, nor oaks beside its pōhutukawa (no more draws than before)
 {
   let built = 0, mixed = 0, both = 0, bad = 0;
-  for (const [x0, z0] of [[337, 250], [-167, 225], [-37, -15], [-112, -128]]) for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+  for (const [x0, z0] of [[337, 250], [-167, 225], [-257, -41], [-37, -15], [-112, -128]]) for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
     const c = at(x0 + i * CHUNK, z0 + j * CHUNK), k = kinds(c); built++;
     if (['palm', 'nikau', 'cabbage', 'datepalm'].filter((t) => k.has(t)).length > 1) mixed++;
     if (k.has('pohutukawa') && k.has('broad')) both++;

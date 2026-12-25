@@ -115,6 +115,7 @@ const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.
    field at the chunk's middle, so a grove of one kind runs on along the shore for some hundreds of metres. The oases
    grow date palms of their own (treeModels.js). */
 export function palmKind(x, z) {
+  if (x * x + z * z < 160 * 160) return 'palm'; // (the beach everyone first wakes on keeps its coconut palms, as it always had)
   const k = vnoise(x * 0.0012 + 300, z * 0.0012 - 70);
   return k < 0.02 ? 'palm' : k < 0.3 ? 'nikau' : 'cabbage';
 }
