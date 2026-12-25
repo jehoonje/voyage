@@ -120,7 +120,7 @@ float palmHash(vec2 p, float k) { vec3 q = fract(vec3(p.xyx + k) * .1031); q += 
     vec2 ip = instanceMatrix[3].xz, o = transformed.xz - vec2(${C.x.toFixed(3)}, 0.);
     float spread = mix(.86, 1.16, palmHash(ip, 11.)), droop = mix(-.35, 1., palmHash(ip, 13.)), d = length(o);
     transformed.xz = vec2(${C.x.toFixed(3)}, 0.) + o * spread;
-    transformed.y -= droop * .085 * d * d * step(${(C.y - 1.6).toFixed(2)}, transformed.y);
+    transformed.y -= droop * .085 * d * d;
   }
 #endif`);
   };

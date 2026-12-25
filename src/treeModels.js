@@ -230,16 +230,18 @@ function curtains(cards, cx, cy, count) {
   }
 }
 
-/** palm fronds: arched strips mapped with the frond texture (u along, v across) */
-function fronds(cards, tx, ty, count = 9) {
+/** palm fronds: arched strips mapped with the frond texture (u along, v across). A real coconut palm carries a crown of
+ *  twenty-odd fronds, the young ones standing up in the middle, the old ones hanging low round the outside: here 13 in
+ *  three ages (4 cards each: the same 104 triangles the 9 smoother ones took), so the crown reads full, not a star */
+function fronds(cards, tx, ty, count = 13) {
   for (let k = 0; k < count; k++) {
-    const a = (k / count) * 6.283 + hash2(k, 7) * 0.4, dx = Math.cos(a), dz = Math.sin(a), sx = -dz, sz = dx;
-    const len = 3.1 * (0.85 + hash2(k, 3) * 0.3), lift = 0.5 + hash2(k, 5) * 0.3, W = 0.8;
-    const at = (t) => V(tx + dx * len * t, ty + lift * t - 1.9 * t * t, dz * len * t);
-    for (let sgi = 0; sgi < 6; sgi++) {
-      const t0 = sgi / 6, t1 = (sgi + 1) / 6, p0 = at(t0), p1 = at(t1);
+    const age = k % 3, a = (k / count) * 6.283 + hash2(k, 7) * 0.4, dx = Math.cos(a), dz = Math.sin(a), sx = -dz, sz = dx; // age 0 young, 2 old
+    const len = 3.1 * (0.85 + hash2(k, 3) * 0.3) * [0.82, 1, 1.06][age], lift = [1.35, 0.55, 0.05][age] + hash2(k, 5) * 0.3, bow = [1.45, 1.9, 2.35][age], W = 0.6; // (narrower cards: the crown no more leaf area to draw than the 9 had)
+    const at = (t) => V(tx + dx * len * t, ty + lift * t - bow * t * t, dz * len * t);
+    for (let sgi = 0; sgi < 4; sgi++) {
+      const t0 = sgi / 4, t1 = (sgi + 1) / 4, p0 = at(t0), p1 = at(t1);
       const n = V(0, 1, 0);
-      const sh0 = 0.6 + 0.45 * t0, sh1 = 0.6 + 0.45 * t1;
+      const sh0 = (0.6 + 0.45 * t0) * (age === 2 ? 0.9 : 1), sh1 = (0.6 + 0.45 * t1) * (age === 2 ? 0.9 : 1); // (the old ones in the crown's own shade)
       cards.quad(p0.clone().add(V(-sx * W, -0.05, -sz * W)), p1.clone().add(V(-sx * W, -0.05, -sz * W)), p1.clone().add(V(sx * W, -0.05, sz * W)), p0.clone().add(V(sx * W, -0.05, sz * W)),
         [[t0, 0], [t1, 0], [t1, 1], [t0, 1]], [n, n, n, n], [sh0, sh1, sh1, sh0]);
     }
@@ -264,14 +266,14 @@ function nikauFronds(cards, ty, count = 9) {
 }
 
 /** a date palm's fronds: stiff, rising at about 30° and bowing over only toward their tips, the lower ones flatter
- *  (9 × 6 cards, as a coconut palm's crown) */
-function dateFronds(cards, ty, count = 9) {
+ *  (13 × 4 cards, as a coconut palm's crown) */
+function dateFronds(cards, ty, count = 13) {
   for (let k = 0; k < count; k++) {
     const a = (k / count) * 6.283 + hash2(k, 27) * 0.45, dx = Math.cos(a), dz = Math.sin(a), sx = -dz, sz = dx;
-    const low = k % 3 === 0, len = 3.0 * (0.88 + hash2(k, 23) * 0.24), lift = low ? 0.55 : 1.25 + hash2(k, 25) * 0.4, W = 0.7;
+    const low = k % 3 === 0, len = 3.0 * (0.88 + hash2(k, 23) * 0.24), lift = low ? 0.55 : 1.25 + hash2(k, 25) * 0.4, W = 0.5;
     const at = (t) => V(dx * len * t * 0.86, ty + lift * t - (low ? 1.5 : 1.25) * t * t * t, dz * len * t * 0.86);
-    for (let sgi = 0; sgi < 6; sgi++) {
-      const t0 = sgi / 6, t1 = (sgi + 1) / 6, p0 = at(t0), p1 = at(t1);
+    for (let sgi = 0; sgi < 4; sgi++) {
+      const t0 = sgi / 4, t1 = (sgi + 1) / 4, p0 = at(t0), p1 = at(t1);
       const n = V(dx * 0.25, 1, dz * 0.25).normalize();
       const sh0 = 0.6 + 0.45 * t0, sh1 = 0.6 + 0.45 * t1;
       cards.quad(p0.clone().add(V(-sx * W, -0.04, -sz * W)), p1.clone().add(V(-sx * W, -0.04, -sz * W)), p1.clone().add(V(sx * W, -0.04, sz * W)), p0.clone().add(V(sx * W, -0.04, sz * W)),

@@ -20,6 +20,10 @@ const OLD = { trunk: 504, leaves: 108 }; // (the coconut palm before: three nuts
 for (const [k, trunk, leaves] of [['coconut palm', 'palmTrunk', 'palmFronds'], ['nikau', 'nikauTrunk', 'nikauFronds'], ['cabbage tree', 'cabbageTrunk', 'cabbageTufts'], ['date palm', 'dateTrunk', 'dateFronds']]) {
   ok(tri(M[trunk]) <= OLD.trunk && tri(M[leaves]) <= OLD.leaves, `${k}: no more triangles than the coconut palm had  trunk ${tri(M[trunk])} (≤${OLD.trunk}) · leaves ${tri(M[leaves])} (≤${OLD.leaves})`);
 }
+{ const area = (g) => { const p = g.attributes.position; let A = 0; for (let i = 0; i < p.count; i += 3) { const a = new THREE.Vector3().fromBufferAttribute(p, i), u = new THREE.Vector3().fromBufferAttribute(p, i + 1).sub(a), v = new THREE.Vector3().fromBufferAttribute(p, i + 2).sub(a); A += u.cross(v).length() / 2; } return A; };
+  const cards = M.palmFronds.attributes.position.count / 6, A = area(M.palmFronds);
+  ok(cards === 52 && Math.abs(A / 51.2 - 1) < 0.05, `a full coconut crown: 13 fronds in three ages, as much leaf to draw as the 9 had  ${cards} cards · ${A.toFixed(1)} m² (was 51.2)`);
+  ok(Math.abs(area(M.dateFronds) / 36 - 1) < 0.06, `the date palm's crown as much leaf too  ${area(M.dateFronds).toFixed(1)} m² (36)`); }
 const nutIds = new Set(); { const a = M.palmTrunk.attributes.aNut; for (let i = 0; i < a.count; i++) if (a.getW(i) > 1.5) nutIds.add(a.getW(i)); }
 ok(nutIds.size === 6, `the coconut palm's six coconuts each told apart  ${[...nutIds].join(',')}`);
 { const a = M.nikauTrunk.attributes.aNut; let any = 0; for (let i = 0; i < a.count; i++) if (a.getW(i) > 1.5) any++; ok(a && any === 0, 'the nikau shares the palm bark, and none of it is taken for a coconut'); }
