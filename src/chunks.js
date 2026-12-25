@@ -146,6 +146,14 @@ export function palmLean(t, rr, x, z, ground, sea = null) {
    nothing more drawn. */
 const WOOD_LEAN = { broad: 0.07, birch: 0.13, jungle: 0.05, willow: 0.16, pine: 0.025, snowpine: 0.02 };
 const LEANS = new Set(['palm', 'nikau', 'cabbage', 'datepalm', 'pohutukawa', ...Object.keys(WOOD_LEAN)]);
+/* Up toward the treeline the firs grow smaller and bent, as they do on a real mountainside (the last ones low, wind-shorn,
+   all leaning away from the prevailing west wind): how far into that, 0..1, from where one stands. Only how each is set
+   down (smaller: less to draw if anything) */
+export function treelineK(t, y) {
+  const k = t === 'pine' ? (y - 32) / 16 : t === 'snowpine' ? (y - 50) / 14 : -1;
+  return k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k);
+}
+const treeSize = (t, rr, y) => (0.75 + rr * 0.6) * (1 - 0.42 * treelineK(t, y)); // (a tree's own size, shrunk toward the treeline)
 /** solid props: [collider radius, scale range [min, span]] before instance scale */
 const PROPS = { crag: [2.0, 0.8, 0.6], snag: [0.3, 0.8, 0.5], stonehead: [2.4, 0.95, 0.25], redrock: [0, 0.6, 1.6], snowrock: [0, 0.6, 1.6], rock: [0, 0.6, 1.6] };
 /** [centre height, radius] spheres approximating each tree type, before instance scale */
@@ -361,7 +369,11 @@ export class ChunkManager {
     for (const t in lists) {
       const L = lists[t], cnt = L.length / 6, typeMeshes = [], lite = LOD_ON ? liteParts(t) : null;
       let leans = null;
-      if (LEANS.has(t)) { leans = new Float32Array(cnt * 2); for (let q = 0; q < cnt; q++) { const [l, d] = palmLean(t, L[q * 6 + 3], L[q * 6], L[q * 6 + 2], (x, z) => sample(x, z).h, seaward); leans[q * 2] = l; leans[q * 2 + 1] = d; } }
+      if (LEANS.has(t)) { leans = new Float32Array(cnt * 2); for (let q = 0; q < cnt; q++) {
+        let [l, d] = palmLean(t, L[q * 6 + 3], L[q * 6], L[q * 6 + 2], (x, z) => sample(x, z).h, seaward);
+        const k = treelineK(t, L[q * 6 + 1]); if (k > 0 && k * 0.17 > l) { l = k * 0.17; d = (((L[q * 6 + 3] * 6.17) % 1) - 0.5) * 0.7; } // (bent away from the west wind: toward +x, give or take)
+        leans[q * 2] = l; leans[q * 2 + 1] = d;
+      } }
       let part = -1;
       for (const [g, mat, tint] of TYPES[t]) {
         part++;
@@ -400,7 +412,7 @@ export class ChunkManager {
         im.castShadow = im.userData.shadow !== 'never' && !im.userData.shadowBy;
         if (mat.userData.depth) im.customDepthMaterial = mat.userData.depth; // leaf-shaped shadows
         for (let q = 0; q < cnt; q++) {
-          const rr = L[q * 6 + 3], P = PROPS[t], sc = P ? P[1] + rr * P[2] : (t === 'cactus' ? cactusSize(rr) : 0.75 + rr * 0.6);
+          const rr = L[q * 6 + 3], P = PROPS[t], sc = P ? P[1] + rr * P[2] : (t === 'cactus' ? cactusSize(rr) : treeSize(t, rr, L[q * 6 + 1]));
           dummy.position.set(L[q * 6], L[q * 6 + 1] - (t === 'stonehead' ? 0.6 : 0), L[q * 6 + 2]);
           if (leans) treeTurn(dummy.quaternion, rr, leans[q * 2], leans[q * 2 + 1]); else dummy.rotation.set(0, rr * 6.283, 0);
           if (P && !P[0]) dummy.scale.set(sc * (1 + rr), sc * 0.65, sc); // boulders: squat
@@ -438,7 +450,7 @@ export class ChunkManager {
       if (CHOPPABLE.has(t)) {
         for (let q = 0; q < cnt; q++) {
           const rr = L[q * 6 + 3], key = L[q * 6 + 4] + ',' + L[q * 6 + 5];
-          const tree = { key, type: t, x: L[q * 6], y: L[q * 6 + 1], z: L[q * 6 + 2], rr, sc: 0.75 + rr * 0.6, meshes: typeMeshes, idx: q, hidden: false, busy: false };
+          const tree = { key, type: t, x: L[q * 6], y: L[q * 6 + 1], z: L[q * 6 + 2], rr, sc: treeSize(t, rr, L[q * 6 + 1]), meshes: typeMeshes, idx: q, hidden: false, busy: false };
           if (leans) { // (a leaning palm: how far its trunk drifts per metre up, for the hook: grapple.js)
             const tl = Math.tan(tree.lean = leans[q * 2]); tree.leanDir = leans[q * 2 + 1];
             tree.lx = tl * Math.cos(tree.leanDir); tree.lz = tl * Math.sin(tree.leanDir);
