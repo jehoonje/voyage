@@ -16,10 +16,12 @@ export function vegPatch(sh, { flutter = false, rim = false, hang = false, stone
   sh.uniforms.uSnowK = snowK;
   sh.uniforms.uSnowfall = ATMOS.snow;
   sh.vertexShader = sh.vertexShader
-    .replace('#include <common>', '#include <common>\nuniform float uTime; varying float vUpN; varying vec3 vWPos; varying vec3 vWN;' + (bark ? '\nvarying float vBaseH, vTreeSeed;' : ''))
+    .replace('#include <common>', '#include <common>\nuniform float uTime; varying float vUpN; varying vec3 vWPos; varying vec3 vWN; varying float vSnowSeed;' + (bark ? '\nvarying float vBaseH, vTreeSeed;' : ''))
     .replace('#include <begin_vertex>', `#include <begin_vertex>
+vSnowSeed = .5;
 #ifdef USE_INSTANCING
 vec3 ip = instanceMatrix[3].xyz;
+vSnowSeed = fract(sin(dot(ip.xz, vec2(.713, 1.371))) * 4375.85); // (each tree or stone its own: how much snow it holds)
 float hy = max(transformed.y, 0.);
 vec2 sway = vec2(sin(uTime * 1.1 + ip.x * .13 + ip.z * .07), cos(uTime * .9 + ip.x * .05 - ip.z * .11));
 transformed.xz += sway * hy * hy * .0032;
@@ -48,11 +50,11 @@ transformed.xz += vec2(sin(uTime * 1.6 + ip.x * .3 + transformed.y * .8), cos(uT
 ` : ''} }`);
   // snow settles on whatever faces the sky, in uneven patches
   sh.fragmentShader = sh.fragmentShader
-    .replace('#include <common>', '#include <common>\nuniform float uSnowK, uSnowfall; varying float vUpN; varying vec3 vWPos; varying vec3 vWN;' + (stone ? STONE_HEAD : '') + (bark ? BARK_HEAD : ''))
+    .replace('#include <common>', '#include <common>\nuniform float uSnowK, uSnowfall; varying float vUpN; varying vec3 vWPos; varying vec3 vWN; varying float vSnowSeed;' + (stone ? STONE_HEAD : '') + (bark ? BARK_HEAD : ''))
     .replace('#include <color_fragment>', `#include <color_fragment>
 ${stone ? STONE_COLOR : ''}
 ${bark ? BARK_COLOR : ''}
-{ float k = max(uSnowK, uSnowfall * .75);
+{ float k = min(max(uSnowK, uSnowfall * .75) * mix(.7, 1.3, vSnowSeed), 1.); // (each its own load: one fir bowed white, the next with its green showing through, as wind and sun leave them)
   if (k > .01) {
     float patchy = fract(sin(dot(floor(vWPos.xz * 2.3 + vWPos.y * 1.7), vec2(12.9898, 78.233))) * 43758.5453);
     float sn = smoothstep(.15, .55, vUpN + (patchy - .5) * .35) * k;
