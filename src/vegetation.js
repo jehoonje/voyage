@@ -108,18 +108,14 @@ const DATE_TINT = /* glsl */ `
     vColor *= kind < .55 ? vec3(1.) : kind < .78 ? vec3(.95, 1.6, 1.2) : vec3(.8, .55, 1.1);
 #endif`;
 const PALM_H = G.palmCrown.y; // (the coconut palm's trunk height, treeModels.js)
-for (const mat of [M.palmBark, M.dateBark]) { // (the date palms' dates the same way: treeModels.js)
-  const prev = mat.onBeforeCompile;
-  mat.onBeforeCompile = (sh, r) => {
-    prev(sh, r);
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec4 aNut;${PALM_HASH}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
+/** a palm trunk's shape in its vertex shader: its own few nuts at their own size, and a leaning trunk bowed (tint: the
+ *  nuts' colour, in the picture only) */
+const palmShape = (tint) => `#include <begin_vertex>
 #ifdef USE_INSTANCING
   if (aNut.w > 1.5) { // one of a coconut palm's nuts (treeModels.js): shown if within this palm's count, at its size
     vec2 ip = instanceMatrix[3].xz;
     float shown = floor(palmHash(ip, 3.) * 7.), size = mix(.7, 1.4, palmHash(ip, 7.));
-    transformed = aNut.xyz + (transformed - aNut.xyz) * (aNut.w - 2. < shown ? size : 0.);${mat === M.palmBark ? NUT_TINT : DATE_TINT}
+    transformed = aNut.xyz + (transformed - aNut.xyz) * (aNut.w - 2. < shown ? size : 0.);${tint}
   }
   { // a leaning palm's trunk bowed, not a straight stick: it leaves the sand at twice its lean and rises to upright
     // under the crown, as a palm grows back toward the light. Its foot and its crown stay where they were (so the grapple's
@@ -129,10 +125,26 @@ for (const mat of [M.palmBark, M.dateBark]) { // (the date palms' dates the same
     vec2 bow = up.xz * (${PALM_H.toFixed(2)} * s * (1. - s) * smoothstep(.6, .3, tilt));
     transformed += inverse(mat3(instanceMatrix)) * vec3(bow.x, 0., bow.y);
   }
-#endif`);
+#endif`;
+for (const mat of [M.palmBark, M.dateBark]) { // (the date palms' dates the same way: treeModels.js)
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    prev(sh, r);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute vec4 aNut;${PALM_HASH}`)
+      .replace('#include <begin_vertex>', palmShape(mat === M.palmBark ? NUT_TINT : DATE_TINT));
   };
   const key = mat.customProgramCacheKey;
   mat.customProgramCacheKey = () => key() + (mat === M.palmBark ? '|nuts|tint' : '|nuts|dates'); // (the date palms' own: their dates keep their painted orange)
+  // and its shadow the same shape: the bowed trunk's, with its own nuts (it was the straight trunk with all six)
+  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  depth.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute vec4 aNut;${PALM_HASH}`)
+      .replace('#include <begin_vertex>', palmShape(''));
+  };
+  depth.customProgramCacheKey = () => 'palm-depth';
+  mat.userData.depth = depth;
 }
 {
   const C = G.palmCrown, prev = M.palm.onBeforeCompile;
