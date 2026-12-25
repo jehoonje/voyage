@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { liteCards, liteTrunk, liteFronds, liteTufts } from './lite.js';
 import { addFade } from './forestry.js';
-import { buildModels } from './treeModels.js';
+import { buildModels, FROND_TAG } from './treeModels.js';
 import { natureTextures } from './textures.js';
 import { vegPatch } from './vegPatch.js';
 
@@ -141,6 +141,17 @@ for (const mat of [M.palmBark, M.dateBark]) { // (the date palms' dates the same
     float spread = mix(.86, 1.16, palmHash(ip, 11.)), droop = mix(-.35, 1., palmHash(ip, 13.)), d = length(o);
     transformed.xz = vec2(${C.x.toFixed(3)}, 0.) + o * spread;
     transformed.y -= droop * .085 * d * d;
+#ifdef USE_COLOR
+    // and an old frond here and there (three in ten of the old ones, so one or two a palm) dead: straw-brown, hanging
+    // down against the trunk until it falls, as on a real coconut palm (told apart by the trace on its blue, treeModels.js)
+    float tag = color.r - color.b;
+    if (tag > ${(FROND_TAG / 2).toFixed(5)} && palmHash(ip, floor(tag / ${FROND_TAG.toFixed(4)} + .5) * 1.7 + 19.) < .3) {
+      vec2 h = transformed.xz - vec2(${C.x.toFixed(3)}, 0.);
+      transformed.xz = vec2(${C.x.toFixed(3)}, 0.) + h * .5;
+      transformed.y -= .3 * d * d;
+      vColor *= vec3(2., 1.05, 1.4);
+    }
+#endif
   }
 #endif`);
   };

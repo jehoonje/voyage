@@ -106,14 +106,14 @@ function barkGeometry(parts, shade = [0.55, 1.05]) {
 class Cards {
   constructor() { this.pos = []; this.nrm = []; this.uv = []; this.col = []; }
   /** quad with corners a,b,c,d (counter-clockwise), uvs, per-corner normal and shade */
-  quad(a, b, c, d, uvs, normals, shades) {
+  quad(a, b, c, d, uvs, normals, shades, tag = 0) { // (tag: a trace taken off the blue, unseen, to tell one card from another in a shader)
     const vs = [a, b, c, a, c, d], idx = [0, 1, 2, 0, 2, 3];
     vs.forEach((v, k) => {
       const j = idx[k];
       this.pos.push(v.x, v.y, v.z);
       this.nrm.push(normals[j].x, normals[j].y, normals[j].z);
       this.uv.push(uvs[j][0], uvs[j][1]);
-      this.col.push(shades[j], shades[j], shades[j]);
+      this.col.push(shades[j], shades[j], shades[j] - tag);
     });
   }
   geometry() {
@@ -233,6 +233,7 @@ function curtains(cards, cx, cy, count) {
 /** palm fronds: arched strips mapped with the frond texture (u along, v across). A real coconut palm carries a crown of
  *  twenty-odd fronds, the young ones standing up in the middle, the old ones hanging low round the outside: here 13 in
  *  three ages (4 cards each: the same 104 triangles the 9 smoother ones took), so the crown reads full, not a star */
+export const FROND_TAG = 0.0005; // (an old coconut frond's number, k + 1, times this, off its blue: vegetation.js finds its dead ones)
 function fronds(cards, tx, ty, count = 13) {
   for (let k = 0; k < count; k++) {
     const age = k % 3, a = (k / count) * 6.283 + hash2(k, 7) * 0.4, dx = Math.cos(a), dz = Math.sin(a), sx = -dz, sz = dx; // age 0 young, 2 old
@@ -243,7 +244,7 @@ function fronds(cards, tx, ty, count = 13) {
       const n = V(0, 1, 0);
       const sh0 = (0.6 + 0.45 * t0) * (age === 2 ? 0.9 : 1), sh1 = (0.6 + 0.45 * t1) * (age === 2 ? 0.9 : 1); // (the old ones in the crown's own shade)
       cards.quad(p0.clone().add(V(-sx * W, -0.05, -sz * W)), p1.clone().add(V(-sx * W, -0.05, -sz * W)), p1.clone().add(V(sx * W, -0.05, sz * W)), p0.clone().add(V(sx * W, -0.05, sz * W)),
-        [[t0, 0], [t1, 0], [t1, 1], [t0, 1]], [n, n, n, n], [sh0, sh1, sh1, sh0]);
+        [[t0, 0], [t1, 0], [t1, 1], [t0, 1]], [n, n, n, n], [sh0, sh1, sh1, sh0], age === 2 ? (k + 1) * FROND_TAG : 0); // (the old ones told apart: some die, vegetation.js)
     }
   }
 }
