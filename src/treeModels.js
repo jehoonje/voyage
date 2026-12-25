@@ -711,6 +711,10 @@ export function buildModels() {
       }
     });
     M.cabbageTrunk = barkGeometry(parts, [0.62, 1.0]);
+    { // its bark a paler, greyer cork than the oaks' brown (the same picture, a cooler, lighter colour on it)
+      const c = M.cabbageTrunk.attributes.color;
+      for (let i = 0; i < c.count; i++) { const k = c.getX(i); c.setXYZ(i, k * 1.18, k * 1.28, k * 1.46); }
+    }
     const cards = new Cards();
     for (const t of tips) tuft(cards, t, 1.8 + rnd() * 0.3); // (the picture's leaves fill some two thirds of it: tufts a metre or so across)
     M.cabbageTufts = cards.geometry();

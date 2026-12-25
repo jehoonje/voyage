@@ -33,6 +33,8 @@ ok(nutIds.size === 6, `the coconut palm's six coconuts each told apart  ${[...nu
 { const ids = new Set(), a = M.dateTrunk.attributes.aNut; for (let i = 0; i < a.count; i++) if (a.getW(i) > 1.5) ids.add(a.getW(i));
   const fb = new THREE.Box3().setFromBufferAttribute(M.dateFronds.attributes.position), tb = new THREE.Box3().setFromBufferAttribute(M.dateTrunk.attributes.position);
   ok(ids.size === 4 && fb.max.y - 5.8 > 0.4 && tb.max.x - tb.min.x > 0.6, `the date palm: a thick trunk, stiff fronds held up (+${(fb.max.y - 5.8).toFixed(2)} m), four date clusters each its own (${[...ids].join(',')})`); }
+{ const c = M.cabbageTrunk.attributes.color; let r = 0, b = 0; for (let i = 0; i < c.count; i++) { r += c.getX(i); b += c.getZ(i); }
+  ok(b / r > 1.15 && r / c.count > 0.85, `the cabbage tree's bark a paler, greyer cork than the oaks' brown  (blue/red ${(b / r).toFixed(2)}, light ${(r / c.count).toFixed(2)})`); }
 { const b = new THREE.Box3().setFromBufferAttribute(M.cabbageTrunk.attributes.position); ok(b.max.x - b.min.x > 1.6 && b.max.z - b.min.z > 1.6, `the cabbage tree forks into a spread of branches  ${(b.max.x - b.min.x).toFixed(1)} × ${(b.max.z - b.min.z).toFixed(1)} m`); }
 { const lite = liteTrunk(M.palmTrunk); ok(lite !== M.palmTrunk && lite.attributes.aNut && tri(lite) < tri(M.palmTrunk), `the far, lighter coconut palm keeps its coconuts told apart  ${tri(lite)} triangles`); }
 
