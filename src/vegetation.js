@@ -128,6 +128,25 @@ float palmHash(vec2 p, float k) { vec3 q = fract(vec3(p.xyx + k) * .1031); q += 
   M.palm.customProgramCacheKey = () => key() + '|fronds';
 }
 
+{ // the nikau's and the date palms' fronds the same way, a little (their trunks stand straight: the crown round x = 0)
+  const prev = M.nikau.onBeforeCompile;
+  M.nikau.onBeforeCompile = (sh, r) => {
+    prev(sh, r);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>${PALM_HASH}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef USE_INSTANCING
+  { vec2 ip = instanceMatrix[3].xz;
+    float spread = mix(.88, 1.12, palmHash(ip, 17.)), droop = mix(-.2, .5, palmHash(ip, 19.)), d = length(transformed.xz);
+    transformed.xz *= spread;
+    transformed.y -= droop * .07 * d * d;
+  }
+#endif`);
+  };
+  const key = M.nikau.customProgramCacheKey;
+  M.nikau.customProgramCacheKey = () => key() + '|stiff';
+}
+
 /** the oaks' own bark and leaves, for models made to stand among them (glb.js: materials named bark_vc / leaf_vc) */
 export const TREE_MAT = { bark: M.bark, leaf: M.broad };
 export const STONE_MAT = M.stone; // (painted stone: the desert's arches use it too, archView.js)

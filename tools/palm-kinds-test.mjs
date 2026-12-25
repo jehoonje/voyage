@@ -63,7 +63,8 @@ for (const t of ['nikau', 'datepalm']) { let m2 = 0; for (let q = 0; q < N; q++)
 { const S = forestry.match(/const STRETCH = ({[^}]*})/)[1]; const ST = new Function(`return ${S}`)(); ok(ST.palm[1] >= 0.6 && ST.palm[0] + ST.palm[1] > 1.4, `coconut palms short and stout to tall and slender  ${ST.palm[0]}–${(ST.palm[0] + ST.palm[1]).toFixed(2)} of the model's height`); }
 ok(veg.includes("float shown = floor(palmHash(ip, 3.) * 7.), size = mix(.7, 1.4, palmHash(ip, 7.));"), 'each palm its own number of coconuts (none to six) and their size');
 ok(veg.includes('spread = mix(.86, 1.16, palmHash(ip, 11.)), droop = mix(-.35, 1., palmHash(ip, 13.))'), 'each coconut palm spreads and droops its fronds its own way');
-ok(veg.includes("key() + '|nuts'") && veg.includes("key() + '|fronds'"), 'those two drawn with programs of their own (not shared with the other bark and leaves)');
+ok(veg.includes('spread = mix(.88, 1.12, palmHash(ip, 17.)), droop = mix(-.2, .5, palmHash(ip, 19.))'), 'the nikau and the date palms each spread and bow their fronds a little their own way');
+ok(veg.includes("key() + '|nuts'") && veg.includes("key() + '|fronds'") && veg.includes("key() + '|stiff'"), 'those drawn with programs of their own (not shared with the other bark and leaves)');
 ok(/if \(tint === 'palm'\)/.test(chunks) && /nikau: \[\[G\.nikauTrunk, M\.palmBark\], \[G\.nikauFronds, M\.nikau, 'palm'\]\]/.test(veg) && /cabbage: \[\[G\.cabbageTrunk, M\.bark\], \[G\.cabbageTufts, M\.cabbage, 'palm'\]\]/.test(veg), "every kind keeps each palm's own leaf colour (palmShade)");
 
 // the hook, bumping into it, felling
