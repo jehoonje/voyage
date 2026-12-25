@@ -253,8 +253,8 @@ function fronds(cards, tx, ty, count = 13) {
 function nikauFronds(cards, ty, count = 9) {
   for (let k = 0; k < count; k++) {
     const old = k < 2, a = (k / count) * 6.283 + hash2(k, 17) * 0.5, dx = Math.cos(a), dz = Math.sin(a), sx = -dz, sz = dx;
-    const len = 2.7 * (0.88 + hash2(k, 13) * 0.24), up = old ? 0.55 : 0.95 + hash2(k, 15) * 0.35, W = 0.62;
-    const at = (t) => V(dx * len * t * 0.78, ty + len * t * up * 0.62 - (old ? 1.2 : 0.75) * t * t * t, dz * len * t * 0.78);
+    const len = 2.7 * (0.88 + hash2(k, 13) * 0.24), up = old ? 0.4 : 0.95 + hash2(k, 15) * 0.25, W = 0.58;
+    const reach = old ? 0.8 : 0.56, at = (t) => V(dx * len * t * reach, ty + len * t * up * 0.8 - (old ? 1.2 : 0.6) * t * t * t, dz * len * t * reach);
     for (let sgi = 0; sgi < 6; sgi++) {
       const t0 = sgi / 6, t1 = (sgi + 1) / 6, p0 = at(t0), p1 = at(t1);
       const n = V(dx * 0.3, 1, dz * 0.3).normalize();
@@ -282,12 +282,12 @@ function dateFronds(cards, ty, count = 13) {
   }
 }
 
-/** a cabbage tree's leaf tuft at a branch tip: four crossed cards of the strap-leaf picture (its leaves fanning up from
+/** a cabbage tree's leaf tuft at a branch tip: three crossed cards of the strap-leaf picture (its leaves fanning up from
  *  a point 41% up the card, the dead skirt hanging below), each turned and tipped a little its own way */
 function tuft(cards, tip, size) {
   const UV = [[0, 0], [1, 0], [1, 1], [0, 1]], O = 0.414;
-  for (let k = 0; k < 4; k++) {
-    const a = (k / 4) * Math.PI + (rnd() - 0.5) * 0.35, tilt = (rnd() - 0.5) * 0.3;
+  for (let k = 0; k < 3; k++) {
+    const a = (k / 3) * Math.PI + (rnd() - 0.5) * 0.35, tilt = (rnd() - 0.5) * 0.3;
     const sx = Math.cos(a), sz = Math.sin(a), w = size / 2;
     const upV = V(-sz * tilt, 1, sx * tilt).normalize();
     const lo = tip.clone().addScaledVector(upV, -size * O), hi = tip.clone().addScaledVector(upV, size * (1 - O));
@@ -693,12 +693,13 @@ export function buildModels() {
   // cabbage tree, tī kōuka (Cordyline australis): a short corky trunk that has forked after flowering into a few stout
   // branches, and those again, each ending in a dense tuft of long narrow sword-shaped leaves held up and out, the old
   // dead ones hanging below as a brown skirt (the strap-leaf picture, vegetation.js). Its bark is the oaks' own
-  // (corky grey-brown, a shade of its own each: chunks.js). Trunk some 320 triangles, tufts 56
+  // (corky grey-brown, a shade of its own each: chunks.js). Trunk some 340 triangles, tufts 42 (seven tufts of three cards: half as much leaf again to draw as a coconut palm's crown, the nikau's slim one
+  // half as much: along the shores, as much in all as the coconut palms alone had)
   seed(32);
   {
-    const stem = trunk(2.5, 0.25, 0.18, { flare: 1.45, seg: 10, hs: 6, uvU: 1.5, roots: 5, gnarl: 0.07, wander: 0.03 });
+    const stem = trunk(3.0, 0.25, 0.18, { flare: 1.45, seg: 10, hs: 6, uvU: 1.5, roots: 5, gnarl: 0.07, wander: 0.03 });
     const parts = [stem], tips = [];
-    const fork = V(0, 2.42, 0);
+    const fork = V(0, 2.92, 0);
     [[0.35, 0.62], [2.45, 0.5], [4.4, 0.7]].forEach(([a, lean], k) => {
       const len = 1.25 + rnd() * 0.35, d = V(Math.cos(a) * Math.sin(lean), Math.cos(lean), Math.sin(a) * Math.sin(lean));
       const end = fork.clone().addScaledVector(d, len);
@@ -711,7 +712,7 @@ export function buildModels() {
     });
     M.cabbageTrunk = barkGeometry(parts, [0.62, 1.0]);
     const cards = new Cards();
-    for (const t of tips) tuft(cards, t, 1.35 + rnd() * 0.3);
+    for (const t of tips) tuft(cards, t, 1.8 + rnd() * 0.3); // (the picture's leaves fill some two thirds of it: tufts a metre or so across)
     M.cabbageTufts = cards.geometry();
   }
 

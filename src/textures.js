@@ -208,9 +208,9 @@ function strapTuft(id = 23) {
     }
   };
   // the skirt first (behind): dead leaves hanging straight down, straw to brown
-  for (let i = 0; i < 46; i++) {
-    const ang = Math.PI + between(-0.42, 0.42), l = between(38, 92), hu = between(30, 42), li = between(34, 56);
-    blade(ang, l, between(3, 5), (u) => hsl(hu, between(25, 38), li - u * 8), between(-0.3, 0.3));
+  for (let i = 0; i < 60; i++) { // (a shaggy skirt close round the stem: short, many, a little curled)
+    const ang = Math.PI + between(-0.5, 0.5), l = between(30, 72), hu = between(30, 42), sa = between(25, 38), li = between(34, 56);
+    blade(ang, l, between(3, 5), (u) => hsl(hu, sa, li - u * 8), between(-0.5, 0.5));
   }
   // the living leaves: the inner ones nearly upright and stiff, the outer ones longer, bowing over
   for (let i = 0; i < 70; i++) {

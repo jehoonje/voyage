@@ -45,6 +45,9 @@ for (let i = -150; i < 150; i++) for (let j = -150; j < 150; j++) {
 }
 const tot = n.palm + n.nikau + n.cabbage, pc = (k) => n[k] / tot * 100;
 ok(pc('palm') > 40 && pc('palm') < 60 && pc('nikau') > 20 && pc('nikau') < 38 && pc('cabbage') > 12 && pc('cabbage') < 30, `coconut palms on about half the shores, nikau and cabbage trees on the rest  ${pc('palm').toFixed(0)}% · ${pc('nikau').toFixed(0)}% · ${pc('cabbage').toFixed(0)}%`);
+{ const area = (g) => { const p = g.attributes.position; let A = 0; for (let i = 0; i < p.count; i += 3) { const a = new THREE.Vector3().fromBufferAttribute(p, i), u = new THREE.Vector3().fromBufferAttribute(p, i + 1).sub(a), v = new THREE.Vector3().fromBufferAttribute(p, i + 2).sub(a); A += u.cross(v).length() / 2; } return A; };
+  const mean = (n.palm * area(M.palmFronds) + n.nikau * area(M.nikauFronds) + n.cabbage * area(M.cabbageTufts)) / tot;
+  ok(Math.abs(mean / 51.2 - 1) < 0.08, `along the shores as much leaf to draw in all as the coconut palms alone had  ${mean.toFixed(1)} m² a palm (51.2)`); }
 ok(same / pairs > 0.85, `a grove of one kind runs on along the shore (next chunk the same kind)  ${(same / pairs * 100).toFixed(0)}%`);
 ok(chunks.includes("const shoreKind = palmKind((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK);") && chunks.includes("if (t === 'palm' && b === 'beach') t = shoreKind;"), 'a chunk grows one kind of beach palm (one pair of meshes, as before: no more draws)');
 ok(/s\.oasis > 0\.12 && b === 'desert' \? \(r < 0\.26 \* s\.oasis \? 'datepalm'/.test(chunks), 'the oases grow date palms of their own');
