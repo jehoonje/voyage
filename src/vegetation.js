@@ -92,6 +92,15 @@ const M = {
    no more drawn, a few sums a vertex. */
 const PALM_HASH = /* glsl */ `
 float palmHash(vec2 p, float k) { vec3 q = fract(vec3(p.xyx + k) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }`;
+/* the coconuts' own colour, not the trunk's grey-brown (they were painted with its bark): each palm's nuts green, a few
+   palms' the orange-gold of the king coconut, a few the brown of dry husk, each nut a little its own; set on the vertex
+   colour, so not a sum more for a single pixel */
+const NUT_TINT = /* glsl */ `
+#if defined( USE_COLOR )
+    float kind = palmHash(ip, 17.), own = palmHash(ip, aNut.w * 5.1);
+    vec3 tint = kind < .62 ? vec3(.72, 1.12, .5) : kind < .82 ? vec3(1.42, 1.2, .5) : vec3(.92, .74, .56); // green, king, dry
+    vColor *= tint * mix(.86, 1.1, own);
+#endif`;
 const PALM_H = G.palmCrown.y; // (the coconut palm's trunk height, treeModels.js)
 for (const mat of [M.palmBark, M.dateBark]) { // (the date palms' dates the same way: treeModels.js)
   const prev = mat.onBeforeCompile;
@@ -104,7 +113,7 @@ for (const mat of [M.palmBark, M.dateBark]) { // (the date palms' dates the same
   if (aNut.w > 1.5) { // one of a coconut palm's nuts (treeModels.js): shown if within this palm's count, at its size
     vec2 ip = instanceMatrix[3].xz;
     float shown = floor(palmHash(ip, 3.) * 7.), size = mix(.7, 1.4, palmHash(ip, 7.));
-    transformed = aNut.xyz + (transformed - aNut.xyz) * (aNut.w - 2. < shown ? size : 0.);
+    transformed = aNut.xyz + (transformed - aNut.xyz) * (aNut.w - 2. < shown ? size : 0.);${mat === M.palmBark ? NUT_TINT : ''}
   }
   { // a leaning palm's trunk bowed, not a straight stick: it leaves the sand at twice its lean and rises to upright
     // under the crown, as a palm grows back toward the light. Its foot and its crown stay where they were (so the grapple's
@@ -117,7 +126,7 @@ for (const mat of [M.palmBark, M.dateBark]) { // (the date palms' dates the same
 #endif`);
   };
   const key = mat.customProgramCacheKey;
-  mat.customProgramCacheKey = () => key() + '|nuts';
+  mat.customProgramCacheKey = () => key() + (mat === M.palmBark ? '|nuts|tint' : '|nuts'); // (the date palms' own: their dates keep their painted orange)
 }
 {
   const C = G.palmCrown, prev = M.palm.onBeforeCompile;

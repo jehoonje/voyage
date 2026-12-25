@@ -32,6 +32,6 @@ const up = pose(0, 0, 1.7), p = new THREE.Vector3(0.1, 2, 0.05);
 ok(bowed(up, p).distanceTo(p.clone().applyMatrix4(up)) < 1e-6, 'a straight palm untouched');
 const felled = pose(1.2, 0.4, 0.3), q = new THREE.Vector3(0, H / 2, 0);
 ok(bowed(felled, q).distanceTo(q.clone().applyMatrix4(felled)) < 1e-6, 'a palm tipping over as it is felled straightens out');
-ok(src.includes('const PALM_H = G.palmCrown.y;') && src.includes('inverse(mat3(instanceMatrix)) * vec3(bow.x, 0., bow.y)') && src.includes("key() + '|nuts'"), 'in the palm bark\'s own shader (its program already there: none more to build)');
+ok(src.includes('const PALM_H = G.palmCrown.y;') && src.includes('inverse(mat3(instanceMatrix)) * vec3(bow.x, 0., bow.y)') && src.includes("'|nuts|tint' : '|nuts'"), 'in the palm bark\'s own shader (its program already there: none more to build)');
 console.log(fails ? `${fails} failed` : 'all passed');
 process.exit(fails ? 1 : 0);
