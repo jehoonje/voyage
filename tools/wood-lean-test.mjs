@@ -15,6 +15,9 @@ ok(B.mx > 6 && B.mx < 8 && B.straight > 0.25, `birches: up to ${B.mx.toFixed(1)}
 ok(O.mx < 4.2 && O.straight > 0.4, `broadleaf trees: up to ${O.mx.toFixed(1)}°, ${(O.straight * 100).toFixed(0)}% within 1°`);
 ok(P.mx < 1.6, `firs hardly at all: up to ${P.mx.toFixed(1)}°`);
 ok(W.down > 0.8, `willows lean out over the water below them  ${(W.down * 100).toFixed(0)}% downhill`);
+const D = stats('snag');
+ok(D.mx > 12 && D.mx < 15 && D.mx > B.mx * 1.6, `dead snags lean most: up to ${D.mx.toFixed(1)}°`);
+ok(/snag: \[\[G\.snag, M\.bone\]\]/.test(readFileSync(new URL('../src/vegetation.js', import.meta.url), 'utf8')) && /PROPS = \{[^}]*snag: \[0\.3/.test(chunks), 'a snag still one mesh and one post to bump into at its foot (nothing more drawn)');
 ok(/const LEANS = new Set\(\['palm', 'nikau', 'cabbage', 'datepalm', 'pohutukawa', \.\.\.Object\.keys\(WOOD_LEAN\)\]\)/.test(chunks), "set through the palms' lean (the hook and the felling follow it)");
 console.log(fails ? `${fails} failed` : 'all passed');
 process.exit(fails ? 1 : 0);

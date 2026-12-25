@@ -144,7 +144,7 @@ export function palmLean(t, rr, x, z, ground, sea = null) {
    way (rad at most): the birches most (their groves full of leaning stems), the willows out over the water, the broadleaf
    and jungle trees a touch, the firs hardly at all. Only how each is set down (the hook and the felling follow it):
    nothing more drawn. */
-const WOOD_LEAN = { broad: 0.07, birch: 0.13, jungle: 0.05, willow: 0.16, pine: 0.025, snowpine: 0.02 };
+const WOOD_LEAN = { broad: 0.07, birch: 0.13, jungle: 0.05, willow: 0.16, pine: 0.025, snowpine: 0.02, snag: 0.24 }; // (a snag: dead on its feet, its roots rotting, leaning more than the living)
 const LEANS = new Set(['palm', 'nikau', 'cabbage', 'datepalm', 'pohutukawa', ...Object.keys(WOOD_LEAN)]);
 /* Up toward the treeline the firs grow smaller and bent, as they do on a real mountainside (the last ones low, wind-shorn,
    all leaning away from the prevailing west wind): how far into that, 0..1, from where one stands. Only how each is set
