@@ -120,15 +120,21 @@ export function palmKind(x, z) {
  *  some barely, some by up to 15°; the nikau stand nearly straight, the cabbage trees a little askew */
 export function palmLean(t, rr, x, z, ground) {
   const u = (rr * 5.13) % 1, w = (rr * 3.71) % 1;
-  const lean = t === 'palm' ? (u < 0.35 ? u * 0.1 : 0.035 + (u - 0.35) * 0.34) : t === 'nikau' || t === 'datepalm' ? u * 0.04 : u * 0.09;
+  const lean = t === 'palm' ? (u < 0.35 ? u * 0.1 : 0.035 + (u - 0.35) * 0.34) : t === 'nikau' || t === 'datepalm' ? u * 0.04
+    : t === 'cabbage' ? u * 0.09 : (WOOD_LEAN[t] || 0) * u ** 1.6; // (the woods: most stand straight, a few lean a little)
   let dir = w * 6.283;
-  if (t === 'palm') {
+  if (t === 'palm' || t === 'willow') { // (and a willow leans out over the water below it)
     const gx = ground(x + 1.5, z) - ground(x - 1.5, z), gz = ground(x, z + 1.5) - ground(x, z - 1.5);
     if (Math.hypot(gx, gz) > 0.05) dir = Math.atan2(-gz, -gx) + (w - 0.5) * 1.3;
   }
   return [lean, dir];
 }
-const LEANS = new Set(['palm', 'nikau', 'cabbage', 'datepalm']);
+/* The woods' trees not all bolt upright either, as no real wood is: most stand straight, a few lean a little, each its own
+   way (rad at most): the birches most (their groves full of leaning stems), the willows out over the water, the broadleaf
+   and jungle trees a touch, the firs hardly at all. Only how each is set down (the hook and the felling follow it):
+   nothing more drawn. */
+const WOOD_LEAN = { broad: 0.07, birch: 0.13, jungle: 0.05, willow: 0.16, pine: 0.025, snowpine: 0.02 };
+const LEANS = new Set(['palm', 'nikau', 'cabbage', 'datepalm', ...Object.keys(WOOD_LEAN)]);
 /** solid props: [collider radius, scale range [min, span]] before instance scale */
 const PROPS = { crag: [2.0, 0.8, 0.6], snag: [0.3, 0.8, 0.5], stonehead: [2.4, 0.95, 0.25], redrock: [0, 0.6, 1.6], snowrock: [0, 0.6, 1.6], rock: [0, 0.6, 1.6] };
 /** [centre height, radius] spheres approximating each tree type, before instance scale */
