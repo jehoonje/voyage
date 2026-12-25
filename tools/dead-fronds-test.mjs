@@ -18,6 +18,10 @@ ok(sum / N > 0.8 && sum / N < 1.8 && none / N > 0.15 && none / N < 0.45, `${(sum
 const tint = veg.match(/vColor \*= vec3\(([\d., ]+)\);\n    \}\n#endif\n  \}/)[1].split(',').map(Number), green = [0.25, 0.38, 0.17];
 const dead = green.map((v, i) => v * tint[i]);
 ok(dead[0] > dead[1] && dead[1] > dead[2] && dead[0] > 0.4, `straw-brown: the frond's green (${green}) made ${dead.map((v) => v.toFixed(2))}`);
-ok(veg.includes('transformed.y -= .3 * d * d;') && veg.includes('+ h * .5;') && veg.includes("key() + '|fronds'"), 'hanging down against the trunk, in the fronds\' own program');
+// (the shader's swing, in JS: an old frond's tip (3 m out, 1 m below the crown) hangs near straight down, a hand off the trunk)
+const swing = (r0, y0) => { const r = r0 * 0.75, yy = y0 * 0.75; return [Math.max(r * 0.41 + yy * 0.91, 0.2), -r * 0.91 + yy * 0.41]; };
+const [tr, ty] = swing(3, -1), [mr] = swing(1.5, -0.3);
+ok(tr < 0.6 && ty < -2 && ty > -2.8 && mr >= 0.2 && Math.abs(0.41 ** 2 + 0.91 ** 2 - 1) < 0.01, `hanging down by the trunk: its tip ${tr.toFixed(2)} m out and ${(-ty).toFixed(1)} m below the crown (swung, not stretched, shrivelled to 3/4)`);
+ok(veg.includes('r2 = max(r * .41 + yy * .91, .2)') && veg.includes("key() + '|fronds'"), "in the fronds' own program");
 console.log(fails ? `${fails} failed` : 'all passed');
 process.exit(fails ? 1 : 0);

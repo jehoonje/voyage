@@ -146,9 +146,11 @@ for (const mat of [M.palmBark, M.dateBark]) { // (the date palms' dates the same
     // down against the trunk until it falls, as on a real coconut palm (told apart by the trace on its blue, treeModels.js)
     float tag = color.r - color.b;
     if (tag > ${(FROND_TAG / 2).toFixed(5)} && palmHash(ip, floor(tag / ${FROND_TAG.toFixed(4)} + .5) * 1.7 + 19.) < .3) {
+      // (swung down about the crown in its own upright plane, shrivelled a little: hanging near straight down, a hand
+      // off the trunk)
       vec2 h = transformed.xz - vec2(${C.x.toFixed(3)}, 0.);
-      transformed.xz = vec2(${C.x.toFixed(3)}, 0.) + h * .5;
-      transformed.y -= .3 * d * d;
+      float r = length(h) * .75, yy = (transformed.y - ${C.y.toFixed(3)}) * .75, r2 = max(r * .41 + yy * .91, .2); // (shrivelled to three quarters)
+      transformed = vec3(vec2(${C.x.toFixed(3)}, 0.) + normalize(h + 1e-4) * r2, ${C.y.toFixed(3)} - r * .91 + yy * .41).xzy;
       vColor *= vec3(2., 1.05, 1.4);
     }
 #endif
