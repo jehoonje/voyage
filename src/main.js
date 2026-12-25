@@ -1049,7 +1049,7 @@ function noteVisit() {
 /** put the player down at (x, z) facing `face`, the camera behind them, the land around already built */
 function placeAt(x, z, face) {
   dolphins.abort();
-  grapple.reset(); falls.reset();
+  grapple.reset(); falls.reset(); if (glider.active) glider.reset();
   P.x = x; P.z = z; P.y = Math.max(sample(x, z).h, SWIM_Y); P.vx = P.vz = P.vy = 0; P.face = face;
   P.swim = false; P.grounded = true; P.riding = false;
   cam.yaw = face + Math.PI; cam.pitch = 0.3; cam.dist = cam.cur = 8.5;

@@ -20,6 +20,7 @@ import { SPRING } from './drift.js';
 import { wildAt } from './wild.js';
 import { LIFT } from './wildView.js';
 import { CHEST, CHEST2, within } from './cave.js';
+import { valeNear } from './vale.js';
 import { createWingsuit, ghostSuit } from '../wingsuit.js';
 import { CAVE } from './land.js';
 import { bell } from '../echoVoice.js';
@@ -254,7 +255,7 @@ export function createOtherSide(d) {
     sfx.listen(P.x, P.z); if (sea > 0.02) sfx.loop('beach', sea * 0.6); if (P.swim) sfx.loop('swim', 0.25 + 0.75 * Math.min(1, hs / 2.5)); if (wing.active) { const k = wing.readout.speed / 330; sfx.loop('wind', 0.4 + 0.6 * Math.min(1, k), 0.85 + 0.45 * Math.min(1, k)); } sfx.update();
     d.emoji(dt); d.radio();
     d.net.update(dt, d.state({ x: P.x, y: P.y, z: P.z, rm: null, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: false, fishing: false, md: ufo.riding ? 'u' : wing.active ? 'w' : P.swim && d.suited() ? 's' : '', wx: base.x, wz: base.z }));
-    if (!passage.on && !thrown.on) d.progress.exploreOver(P.x, P.z, ufo.riding ? 0 : wing.active ? 1 : undefined); // (from the UFO only what lies right under it: it goes ten times as fast)
+    if (!passage.on && !thrown.on) d.progress.exploreOver(P.x, P.z, wing.active ? 1 : ufo.riding ? 0 : undefined); // (from the UFO only what lies right under it: it goes ten times as fast)
     hud(dt); d.autoRes(now); draw(now);
   }
   let sea = 0;
@@ -265,6 +266,7 @@ export function createOtherSide(d) {
     const ox = Math.sin(cam.yaw) * Math.cos(orbit), oy = Math.sin(orbit), oz = Math.cos(cam.yaw) * Math.cos(orbit);
     wingRush += (wing.rush - wingRush) * Math.min(1, dt * 2.6); const rush = Math.max(ufo.rush, wingRush); let want = cam.dist * (1 - 0.45 * up); if (ufo.riding) want = Math.max(want, 7.5) + 4.5 * rush; else if (wing.active) want = Math.max(want, 5.6) + 2.6 * wingRush;
     { const z = camera.zoom + (1 / (1 + 0.32 * rush) - camera.zoom) * Math.min(1, dt * 3); if (Math.abs(z - camera.zoom) > 1e-4) { camera.zoom = Math.abs(z - 1) < 1e-3 ? 1 : z; camera.updateProjectionMatrix(); } }
+    if (!P.dive && valeNear(P.x, P.z)) for (let t = 1.2; t < want; t += 0.6) if (w.world.drawn(P.x + ox * t, P.z + oz * t) > head + oy * t + 1.6) { want = Math.max(1.6, t - 0.8); break; } // (nor through the steps of the vale's walls)
     for (let t = 0.8; t < want; t += 0.4) if (w.world.inside(P.x + ox * t, head + oy * t - 0.25, P.z + oz * t)) { want = Math.max(1.2, t - 0.45); break; } // (a rock between: in front of it)
     cam.cur += (want - cam.cur) * Math.min(1, dt * (want < cam.cur ? 22 : 5));
     const cx = P.x + ox * cam.cur, cz = P.z + oz * cam.cur;
@@ -306,7 +308,7 @@ export function createOtherSide(d) {
     if (Math.hypot(P.x - LANDING.x, P.z - LANDING.z) < 26) { d.toast('Travel', tt('You are before the lens'), ''); return false; }
     const f = $('fade'); f.classList.add('on'); d.emotes.stop();
     setTimeout(() => {
-      ufo.drop(); wing.reset(); d.leftGround(); P.x = LANDING.x; P.z = LANDING.z; P.y = Math.max(land(P.x, P.z, {}).h, SWIM_Y); P.vx = P.vy = P.vz = 0; P.face = LANDING.face; P.swim = false; P.grounded = true; cam.yaw = P.face + Math.PI; cam.pitch = -0.17; cam.dist = cam.cur = 8.5;
+      wing.reset(); ufo.drop(); d.leftGround(); P.x = LANDING.x; P.z = LANDING.z; P.y = Math.max(land(P.x, P.z, {}).h, SWIM_Y); P.vx = P.vy = P.vz = 0; P.face = LANDING.face; P.swim = false; P.grounded = true; cam.yaw = P.face + Math.PI; cam.pitch = -0.17; cam.dist = cam.cur = 8.5;
       for (let i = 0; i < 40 && !w.prepare(P.x, P.z, 60, 1); i++) { /* the land there, all of it, behind the dark */ }
       placeT = 0; setTimeout(() => f.classList.remove('on'), 250); d.toast('Travel', tt('You arrive at the sky lens'), tt('Call three times to go home'));
     }, 480);

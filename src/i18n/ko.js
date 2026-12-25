@@ -1167,7 +1167,7 @@ export default {
   'Wingsuit': '윙슈트', 'You put on the wingsuit': '윙슈트를 입었어요', 'Webs of cloth to fly on: five times as fast as the paraglider, and it turns on the spot': '팔다리 사이 날개막으로 나는 옷 · 패러글라이더보다 5배 빠르고 바로바로 꺾여요',
   'Leap from somewhere high, then press Jump once more': '높은 곳에서 뛰어내린 뒤 점프를 한 번 더 누르면 펼쳐져요', 'From high up you paraglide again': '높은 곳에서 다시 패러글라이딩을 해요', 'You fly': '날고 있어요', 'Fold the wingsuit': '윙슈트 접기',
   'Stick to turn · look down to dive, up to climb on your speed': '스틱으로 방향 전환 · 아래를 보면 급강하, 위를 보면 속도로 솟구쳐요',
-  'The Violet Vale': '보랏빛 협곡', 'Valley of Hanging Light': '빛이 드리운 골짜기', 'Where the Roots Shine': '뿌리가 빛나는 곳',
+  'The Violet Vale': '보랏빛 협곡', 'Crystal cave': '수정 동굴', 'Valley of Hanging Light': '빛이 드리운 골짜기', 'Where the Roots Shine': '뿌리가 빛나는 곳',
   'Diving suit': '잠수복', 'A tank and a regulator come with it: your breath never runs out under water': '산소통과 호흡기가 달려 있어 물속에서 숨이 줄지 않아요', 'You put it on': '잠수복을 입었어요', 'In the water you breathe from the tank, as long as you like': '물속에서 산소통으로 계속 숨 쉴 수 있어요', 'Open the chest': '보물상자 열기', 'No more running out of breath · take it off or put it on in your bag': '이제 물속에서 숨이 줄지 않아요 · 가방에서 입고 벗을 수 있어요', 'Hollow hill': '해저 동굴',
   '{km} km² explored here': '이 세계 {km} km² 탐험', 'Navy sand': '남색 모래', 'Dark rock': '검은 바위', 'Mint shallows': '민트빛 얕은 바다', 'Teal deep': '청록빛 깊은 바다', 'Whirl': '소용돌이',
   'Rock spires': '바위 첨탑', 'Rock arch': '아치 바위', 'Rock mountain': '바위산',

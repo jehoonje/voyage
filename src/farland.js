@@ -79,6 +79,7 @@ void main(){
   float rock = smoothstep(.92, .74, n.y) * (1. - sea) * (1. - smoothstep(.72, .86, min(g.r, min(g.g, g.b)))) * (1. - snowK * smoothstep(.42, .55, n.y)); // (not under snow, but for the sheerest faces)
   rock *= 1. - fire * .9;
   g = mix(g, mix(vec3(.45, .43, .39), g, .35) * (.8 + .25 * m + .18 * sin(vW.y * .9 + a * 4.) * fine), rock);
+  g *= 1. + fire * 1.9 * (1. - smoothstep(350., 1700., d)) * (1. - smoothstep(.46, .62, vL.r)); // (its cinders glint: as light, from the air, as the ground they go on from)
   float nl = max(dot(n, uLDir), 0.);
   col = g * (uAmb * 1.25 + uSunC * nl * 1.35 * vSh);
   if (fire > .01) { float hot = smoothstep(.5, 1.5, vL.r) * fire; col = mix(col, mix(vec3(.5, .05, .005), vec3(1.12, .4, .05), smoothstep(.25, 1., hot)) * (.75 + .5 * a), smoothstep(0., .45, hot)); }
@@ -136,7 +137,7 @@ export function* tileOf(sheet, ti, tj) {
         const k = ((j - 1) * W + i - 1) * 4; lift[k / 4] = up;
         if (sea) land[k + 3] = 1; // (its colour: the shore's, below)
         else {
-          LAVA_LOOK.wide = step * 0.55; LAVA_LOOK.rivers = true; groundColor(s, x, z, c); LAVA_LOOK.wide = 0; LAVA_LOOK.rivers = false; // (a stream of lava narrower than a step of the sheet still shows: as a glow)
+          LAVA_LOOK.wide = step * 0.72; LAVA_LOOK.rivers = true; groundColor(s, x, z, c); LAVA_LOOK.wide = 0; LAVA_LOOK.rivers = false; // (a stream of lava narrower than a step of the sheet still shows: as a glow)
           for (let q = 0; q < 3; q++) land[k + q] = wd ? c[q] * 0.25 + wd[q + 1] * 0.8 : c[q] * 0.92;
           land[k + 3] = s.fire > 0.5 ? 0.2 : wd ? 0.5 : 0; // (.2: the burning ring, volcano.js: dark rock, and what is over 1 in it glows)
         }

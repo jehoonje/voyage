@@ -20,35 +20,36 @@ let CLOTH = null, TRAIL = null;
 function cloth() {
   if (CLOTH) return CLOTH; const N = 256, draw = (f) => { const c = document.createElement('canvas'); c.width = c.height = N; f(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
   // (u: from the body out along the limb; v: from the limb back to the free edge, which is at the top)
-  const map = draw((q) => { const g = q.createLinearGradient(0, N, 0, 0); g.addColorStop(0, '#1a1b46'); g.addColorStop(0.55, '#35308a'); g.addColorStop(1, '#6a4fc4'); q.fillStyle = g; q.fillRect(0, 0, N, N);
+  const map = draw((q) => { const g = q.createLinearGradient(0, N, 0, 0); g.addColorStop(0, '#23246a'); g.addColorStop(0.5, '#4a3fb8'); g.addColorStop(1, '#8f6cf0'); q.fillStyle = g; q.fillRect(0, 0, N, N);
     for (let i = 0; i <= 7; i++) { const x = (i / 7) * N, h = q.createLinearGradient(x - 18, 0, x + 18, 0); h.addColorStop(0, 'rgba(8,8,34,0)'); h.addColorStop(0.5, 'rgba(8,8,34,.5)'); h.addColorStop(1, 'rgba(8,8,34,0)'); q.fillStyle = h; q.fillRect(x - 18, 0, 36, N); q.fillStyle = 'rgba(190,180,255,.3)'; q.fillRect(x - 0.8, 0, 1.6, N); }
-    q.fillStyle = 'rgba(10,10,38,.55)'; q.fillRect(0, N * 0.86, N, N * 0.14); q.fillStyle = '#b9f7e4'; q.fillRect(0, 0, N, 5); });
-  const glow = draw((q) => { q.fillStyle = '#000'; q.fillRect(0, 0, N, N); const g = q.createLinearGradient(0, 0, 0, 34); g.addColorStop(0, '#7dffdc'); g.addColorStop(0.16, '#2fae94'); g.addColorStop(1, '#000'); q.fillStyle = g; q.fillRect(0, 0, N, 34); q.fillStyle = '#20205a'; for (let i = 0; i <= 7; i++) q.fillRect((i / 7) * N - 1, 0, 2, N); });
+    q.fillStyle = 'rgba(10,10,38,.45)'; q.fillRect(0, N * 0.9, N, N * 0.1); q.fillStyle = '#b9f7e4'; q.fillRect(0, 0, N, 9); });
+  const glow = draw((q) => { q.fillStyle = '#16123e'; q.fillRect(0, 0, N, N); const g = q.createLinearGradient(0, 0, 0, 34); g.addColorStop(0, '#7dffdc'); g.addColorStop(0.3, '#46d6b6'); g.addColorStop(1, '#16123e'); q.fillStyle = g; q.fillRect(0, 0, N, 34); q.fillStyle = '#3a3490'; for (let i = 0; i <= 7; i++) q.fillRect((i / 7) * N - 1, 0, 2, N); });
   CLOTH = new THREE.MeshStandardMaterial({ map, emissiveMap: glow, emissive: 0xffffff, emissiveIntensity: 0.85, roughness: 0.62, metalness: 0, side: THREE.DoubleSide }); CLOTH.name = 'wingsuit'; return CLOTH;
 }
+const REACH_OUT = 1.6; // (how far past the hand the wing goes: so many forearms)
 const NU = 9, NW = 8, V = (NU + 1) * (NW + 1);
 /** the three webs as one shape; set(at, billow, flap, now): at is where the joints are, about whatever it is hung on */
 export function webs() {
   const g = new THREE.BufferGeometry(), pos = new Float32Array(V * 9), uv = new Float32Array(V * 6), ix = [];
   for (let m = 0; m < 3; m++) for (let i = 0; i <= NU; i++) for (let j = 0; j <= NW; j++) { const k = m * V + i * (NW + 1) + j; uv[k * 2] = i / NU; uv[k * 2 + 1] = j / NW; if (i < NU && j < NW) { const a = k, b = k + 1, c = k + NW + 1, d = c + 1; ix.push(a, c, b, b, c, d); } }
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(ix);
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3(), hem = new THREE.Vector3(), put = (k) => { pos[k * 3] = p.x; pos[k * 3 + 1] = p.y; pos[k * 3 + 2] = p.z; };
+  const tip = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3(), hem = new THREE.Vector3(), put = (k) => { pos[k * 3] = p.x; pos[k * 3 + 1] = p.y; pos[k * 3 + 2] = p.z; };
   g.userData.set = (J, billow, flap, now) => {
     // which way is the back: the cloth bellies out to it
     const [sL, eL, hL, sR, eR, hR, tL, kL, fL, tR, kR, fR] = J; a.subVectors(sR, sL); b.addVectors(tL, tR).multiplyScalar(0.5); c.addVectors(sL, sR).multiplyScalar(0.5).sub(b); n.crossVectors(c, a).normalize(); // (the shoulders' line and the spine's; out of the back)
     for (let m = 0; m < 2; m++) {
-      const S = m ? sR : sL, E = m ? eR : eL, H = m ? hR : hL, T = m ? tR : tL, K = m ? kR : kL; hem.lerpVectors(T, K, 0.55);
+      const S = m ? sR : sL, E = m ? eR : eL, H = m ? hR : hL, T = m ? tR : tL, K = m ? kR : kL, F = m ? fR : fL; hem.lerpVectors(K, F, 0.72); tip.subVectors(H, E).multiplyScalar(REACH_OUT).add(H); // (out past the hand on a stay, and down to the ankle)
       for (let i = 0; i <= NU; i++) {
-        const u = i / NU; if (u < 0.5) a.lerpVectors(S, E, u * 2); else a.lerpVectors(E, H, u * 2 - 1); const deep = Math.pow(1 - u, 0.72) * 0.9 + 0.1;
+        const u = i / NU; if (u < 0.5) a.lerpVectors(S, E, u * 2); else a.lerpVectors(E, tip, u * 2 - 1); const deep = Math.pow(1 - u, 0.62) * 0.86 + 0.14;
         for (let j = 0; j <= NW; j++) { // down the side from the armpit to the thigh, less and less of it toward the hand
           const w = j / NW; if (w < 0.62) b.lerpVectors(S, T, w / 0.62); else b.lerpVectors(T, hem, (w - 0.62) / 0.38);
           p.copy(a).addScaledVector(q.subVectors(b, S), deep); const belly = Math.sin(Math.min(1, u * 1.15) * Math.PI) * Math.sin(Math.PI * (0.12 + 0.88 * w) ** 0.8 * 0.97);
-          p.addScaledVector(n, belly * 0.085 * billow + w * w * Math.sin(now * 0.041 + u * 8 + m * 2) * 0.011 * flap); put(m * V + i * (NW + 1) + j);
+          p.addScaledVector(n, belly * 0.11 * billow + w * w * Math.sin(now * 0.041 + u * 8 + m * 2) * 0.011 * flap); put(m * V + i * (NW + 1) + j);
         }
       }
     }
     for (let i = 0; i <= NU; i++) { const u = i / NU, arc = Math.sin(u * Math.PI); // between the legs, its hem cut back in the middle
-      for (let j = 0; j <= NW; j++) { const w = (j / NW) * (1 - 0.2 * arc); if (w < 0.5) { a.lerpVectors(tL, kL, w * 2); b.lerpVectors(tR, kR, w * 2); } else { a.lerpVectors(kL, fL, w * 2 - 1); b.lerpVectors(kR, fR, w * 2 - 1); } p.lerpVectors(a, b, u).addScaledVector(n, arc * 0.07 * billow * Math.sin(Math.PI * Math.min(1, w + 0.1)) + w * w * Math.sin(now * 0.037 + u * 7) * 0.012 * flap); put(2 * V + i * (NW + 1) + j); } }
+      for (let j = 0; j <= NW; j++) { const w = (j / NW) * (1.16 - 0.26 * arc); if (w < 0.5) { a.lerpVectors(tL, kL, w * 2); b.lerpVectors(tR, kR, w * 2); } else { a.lerpVectors(kL, fL, w * 2 - 1); b.lerpVectors(kR, fR, w * 2 - 1); } p.lerpVectors(a, b, u).addScaledVector(n, arc * 0.08 * billow * Math.sin(Math.PI * Math.min(1, w + 0.1)) + w * w * Math.sin(now * 0.037 + u * 7) * 0.012 * flap); put(2 * V + i * (NW + 1) + j); } }
     g.attributes.position.needsUpdate = true; g.computeVertexNormals();
   };
   return g;
@@ -79,7 +80,7 @@ const _q = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Y = new THREE
 export function lie(out, hdg, pitch, bank, k) { return out.setFromAxisAngle(Y, hdg).multiply(_q.setFromAxisAngle(X, (Math.PI / 2 - pitch - LEAN) * k)).multiply(_q.setFromAxisAngle(Y, -bank * k)); }
 /** arms and legs: spread, the arm it turns to drawn in a little and the other reaching; swept back in a dive */
 export function suitPose(bank, dive, now, k = 1) {
-  const f = Math.sin(now * 0.0023) * 0.03, l = Math.max(0, -bank) * 0.22, r = Math.max(0, bank) * 0.22, arm = 1.12 - dive * 0.42, leg = 0.33 - dive * 0.13; // (bank > 0: round to its left, the rig's +x hand)
+  const f = Math.sin(now * 0.0023) * 0.03, l = Math.max(0, -bank) * 0.22, r = Math.max(0, bank) * 0.22, arm = 1.3 - dive * 0.5, leg = 0.42 - dive * 0.17; // (bank > 0: round to its left, the rig's +x hand)
   return { drop: 0, back: 0, lean: -0.1 * k, twist: 0, chestRoll: bank * 0.1, legL: 0.1 - f, legR: 0.1 + f, legLZ: -leg, legRZ: leg, kneeL: 0.16 + f, kneeR: 0.16 - f, toeL: 0.95, toeR: 0.95,
     armLX: 0.12, armRX: 0.12, armLZ: -(arm + f + l - r * 0.6), armRZ: arm - f + r - l * 0.6, elbowL: -0.1, elbowR: -0.1, headX: -0.62 * k, headY: bank * 0.3 };
 }
