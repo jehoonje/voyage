@@ -412,6 +412,7 @@ export function createBots({ scene, camera, world, fx, props, count = 5, keepOut
 
   return {
     get list() { return bots; },
+    makeRoom,
     /** seat n bots at a fire straight away (a camp already going when you arrive); returns their names */
     sitAt(f, n, isLit) {
       const out = [];
@@ -539,6 +540,16 @@ export function createBots({ scene, camera, world, fx, props, count = 5, keepOut
       }
     },
   };
+
+  /** n of the people of the land (folk/) are drawn: as many of the hikers furthest off stand aside meanwhile, so no more
+   *  figures are drawn than ever (one always stays) */
+  function makeRoom(n, p) {
+    const on = bots.filter((b) => !b.away), want = Math.max(1, bots.length - n);
+    for (const b of bots) if (b.away) b.backT = Math.max(b.backT, on.length >= want ? 3 : 0);
+    if (on.length <= want) return;
+    const b = on.map((o) => ({ o, d: Math.hypot(o.P.x - p.x, o.P.z - p.z) })).sort((a, c) => c.d - a.d)[0];
+    if (b.d > 24 && !b.o.ride && !b.o.fire) leave(b.o, 5);
+  }
 
   /** out of the world for a while */
   function leave(b, backIn) {

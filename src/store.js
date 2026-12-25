@@ -14,6 +14,8 @@
 //  · when the row has moved on, the newer row is read back, both runs' maps are joined (revealed
 //    ground only ever grows) and the joined save is written; the game reloads from it
 import { supabase } from './supabase.js';
+import { unpackCells, createCellKeeper } from './cellPack.js';
+import { joinFolk } from './folk/rewards.js';
 
 const FIELD = { 'mjdr-save': 'progress', 'mjdr-hero': 'look', 'mjdr-time': 'time_of_day' };
 const LEGACY = Object.keys(FIELD); // saves from before accounts lived in localStorage under these keys
@@ -60,11 +62,12 @@ function joinProgress(base, extra) {
     ...base,
     lvl: Math.max(a, b),
     xp: b > a ? extra.xp : a > b ? base.xp : Math.max(base.xp || 0, extra.xp || 0),
-    cells: un(base.cells, extra.cells),
+    cells: createCellKeeper()(new Set(un(unpackCells(base.cells), unpackCells(extra.cells)))), // (either may be packed, and so may the two together: cellPack.js)
     regions: un(base.regions, extra.regions),
     biomes: un(base.biomes, extra.biomes),
     ...(base.suit || extra.suit ? { suit: base.suit || extra.suit } : {}), // (found on either: yours)
     ...(base.wing || extra.wing ? { wing: base.wing || extra.wing } : {}),
+    ...((base.craft && base.craft.folk) || (extra.craft && extra.craft.folk) ? { craft: { ...base.craft, folk: joinFolk(base.craft && base.craft.folk, extra.craft && extra.craft.folk) } } : {}), // (the people you met and what they gave you)
     x: extra.x ?? base.x, z: extra.z ?? base.z, // this device's last spot
     other: (extra.x == null ? base.other : extra.other) ?? null, // (and whether that was on the other side of a sky lens: it goes with the spot)
   };

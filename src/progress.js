@@ -10,6 +10,7 @@ import { serverNow } from './clock.js';
 import { t as tt, isKo } from './i18n.js';
 import { sfx } from './sfx.js';
 import { toastBuzz } from './haptics.js';
+import { unpackCells, createCellKeeper } from './cellPack.js';
 
 export const CELL = 16;
 export const REGION = 350;
@@ -60,9 +61,10 @@ export function createProgress() {
   // codex: per fish { n, best (cm), where (terrain of the first one) }; buffs: { speed|bite: { until (server ms), k } }
   const st = { xp: 0, lvl: 1, items: {}, cells: new Set(), regions: new Set(), biomes: new Set(), codex: {}, buffs: {}, name: '', guideDone: false, mines: new Set(), craft: {}, ruins: new Set(), finds: new Set(), suit: null, wing: null, tent: null, scope: null, stars: [], restAt: 0, spotted: new Set(), lookouts: [], visited: new Set(), letters: [], house: null, igloo: null, homeRestAt: 0, flashTold: false, cabinSets: [], giftDay: '', grappleWorn: null, relics: {}, sea: {}, given: [] };
   let dirty = false, lastCell = '', lastPlace = '', perks = perksFor(st.biomes), cellXp = 0, rate = 1;
-  const itemListeners = [], regionListeners = [];
+  const itemListeners = [], regionListeners = [], cellsToKeep = createCellKeeper(); // (a very big map is kept packed: cellPack.js)
+  let moreSight = () => 0; // (glasses that see further: folk/rewards.js)
   /** +1 to how far you can see (map reveal) while a sight buff is running */
-  const sightBonus = () => { const b = st.buffs.sight; return b && b.until > serverNow() ? Math.round(b.k) : 0; };
+  const sightBonus = () => { const b = st.buffs.sight; return (b && b.until > serverNow() ? Math.round(b.k) : 0) + moreSight(); };
   const snowfields = () => { let n = 0; for (const k of st.regions) if (k.endsWith(',snow')) n++; return n; };
   const refreshPerks = () => { perks = perksFor(st.biomes); itemListeners.forEach((f) => f()); };
   const slotsUsed = () => Object.keys(st.items).filter((k) => st.items[k] > 0 && !NO_SLOT.has(k)).length;
@@ -330,6 +332,8 @@ export function createProgress() {
       return true;
     },
     onItems(f) { itemListeners.push(f); },
+    /** f() → how many cells further you see, always (on top of a sight buff) */
+    setSight(f) { moreSight = f; },
     hasSave() { const s = readSave(); return !!(s && s.cells && s.cells.length); },
     /** restore saved progress; returns saved position or null */
     load() {
@@ -338,7 +342,7 @@ export function createProgress() {
       st.xp = s.xp; st.lvl = s.lvl;
       st.items = s.items || (s.wood ? { wood: s.wood } : {});
       itemListeners.forEach((f) => f());
-      st.cells = new Set(s.cells); st.regions = new Set(s.regions); st.biomes = new Set(s.biomes);
+      st.cells = new Set(unpackCells(s.cells)); st.regions = new Set(s.regions); st.biomes = new Set(s.biomes);
       st.codex = s.codex || {}; st.buffs = s.buffs || {}; if (s.name) st.name = s.name;
       st.mines = new Set(s.mines || []); st.craft = s.craft || {}; st.ruins = new Set(s.ruins || []);
       st.tent = s.tent || null; st.scope = s.scope || null; st.stars = s.stars || []; st.restAt = s.restAt || 0;
@@ -372,7 +376,7 @@ export function createProgress() {
       if (!dirty) return;
       dirty = false;
       store.set(SAVE_KEY, {
-        xp: st.xp, lvl: st.lvl, items: st.items, cells: [...st.cells], regions: [...st.regions], biomes: [...st.biomes], x: px, z: pz,
+        xp: st.xp, lvl: st.lvl, items: st.items, cells: cellsToKeep(st.cells), regions: [...st.regions], biomes: [...st.biomes], x: px, z: pz,
         codex: st.codex, buffs: st.buffs, name: st.name, guideDone: st.guideDone, mines: [...st.mines], craft: st.craft, ruins: [...st.ruins],
         tent: st.tent, scope: st.scope, stars: st.stars, restAt: st.restAt, spotted: [...st.spotted], lookouts: st.lookouts, visited: [...st.visited], letters: st.letters,
         house: st.house, igloo: st.igloo, homeRestAt: st.homeRestAt, flashTold: st.flashTold, cabinSets: st.cabinSets, giftDay: st.giftDay,

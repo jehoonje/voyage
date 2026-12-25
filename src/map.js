@@ -39,6 +39,12 @@ const whereIs = (kind, d, dx, dz) => tt('{name} · {d} {dir}', { name: tt(LANDMA
  * onTravel(camp) → travel there (only offered while sitting at a fire, via openTravel)
  */
 /** a home's mark: a little house with a pitched roof, or an igloo's dome */
+/** someone with something to tell you: an exclamation mark on an amber disc */
+function folkPin(c, x, y, r) {
+  c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fillStyle = '#f2b53c'; c.fill(); c.lineWidth = r * 0.2; c.strokeStyle = '#0a0a0a'; c.stroke();
+  c.fillStyle = '#0a0a0a'; c.beginPath(); c.moveTo(x - r * 0.2, y - r * 0.6); c.lineTo(x + r * 0.2, y - r * 0.6); c.lineTo(x + r * 0.11, y + r * 0.16); c.lineTo(x - r * 0.11, y + r * 0.16); c.fill();
+  c.beginPath(); c.arc(x, y + r * 0.47, r * 0.16, 0, Math.PI * 2); c.fill();
+}
 function homeIcon(c, x, y, r, fill, kind, ink = true) {
   c.beginPath();
   if (kind === 'igloo') { c.moveTo(x - r, y + r * 0.55); c.arc(x, y + r * 0.55, r, Math.PI, 0); c.closePath(); }
@@ -642,6 +648,12 @@ export function createMap(progress, getPlayer, extra = {}) {
       ctx.fillStyle = '#ffe08a'; ctx.fill();
       if (zoom >= 2) pinLabel(tt('Meeting camp'), sx, sy + r + 10, HUB_INK);
     }
+    // whoever comes next in a story you have begun (folk/): a ❗ in amber, with the name
+    for (const f of (extra.getFolk ? extra.getFolk() : [])) {
+      const [sx, sy] = toScreen(f.x, f.z);
+      if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) continue;
+      folkPin(ctx, sx, sy, 9); pinLabel(f.name, sx, sy + 19, '#f2b53c');
+    }
     // the rope bridges on the ground you have charted
     for (const b of (extra.getBridges ? extra.getBridges() : [])) {
       const [sx, sy] = toScreen(b.x, b.z);
@@ -838,6 +850,11 @@ export function createMap(progress, getPlayer, extra = {}) {
         let [sx, sy] = toR(s.x, s.z); const d = Math.hypot(sx - R, sy - R), in_ = R - 17; if (d > in_) { sx = R + (sx - R) * in_ / d; sy = R + (sy - R) * in_ / d; }
         rc.save(); rc.globalAlpha = 0.35 + 0.65 * s.k; stormIcon(rc, sx, sy, 8.5); rc.restore();
       } }
+    // whoever comes next in a story you have begun: where they are, or on the rim the way to them
+    for (const f of (extra.getFolk ? extra.getFolk() : [])) {
+      let [sx, sy] = toR(f.x, f.z); const d = Math.hypot(sx - R, sy - R), in_ = R - 14; if (d > in_) { sx = R + (sx - R) * in_ / d; sy = R + (sy - R) * in_ / d; }
+      folkPin(rc, sx, sy, 10);
+    }
     // your camps
     for (const c of (extra.getCamps ? extra.getCamps() : [])) {
       const [sx, sy] = toR(c.x, c.z);

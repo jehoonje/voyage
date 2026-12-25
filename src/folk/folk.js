@@ -1,0 +1,405 @@
+// The people of the land, in the world (people.js: who; stories.js: what they say; rewards.js: what they give; doing.js:
+// what they are at). A person is drawn only near you, their house stands from further off. Whoever has something to tell
+// you wears a ❗ over the head: stand by them for two seconds, or tap them, and the camera goes in close and they talk,
+// one bubble after another. Pushing the stick (or the ×) ends it at once, and it does not begin again by itself till
+// you have been away. These are the only ones in the land who talk: the bots never do.
+import * as THREE from 'three';
+import { createCharacter } from '../character/character.js';
+import { sample } from '../world.js';
+import { seatSpots, stepOff, sitDown, SIT_TIME } from '../seats.js';
+import { PEOPLE, byId, homeOf } from './people.js';
+import { IDLE, STORIES, storyOf, beatFor, nextStep, ended, isStep, linesOf, wayTo, fillWay } from './stories.js';
+import { REWARDS } from './rewards.js';
+import { DOING, STAND, CHAIR, ENDS, lapAt, talkPose } from './doing.js';
+import { makeProp, HELD } from './props.js';
+
+export const FAR_HOUSE = 700, SHOW = 110, KEEP = 150, NEAR = 4.5, DWELL = 2, REACH = 13; // m, s: house up; person drawn; let go of; how near counts; how long; how far a tap reaches
+const BREAK = 17, AWAY = 9, FIRE_AT = 1.35, FIRE_SEE = 380;
+const RACE_M = 120, STILL = 10, WOOD = 5;
+const STEP_XP = 30, STORY_XP = 150;
+const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* ---------------------------------------------------------------- places (pure: tools/folk-test.mjs) */
+/** a place given in someone's own frame (x to their left as they face, z ahead) */
+export function placeFrom(c, at) { const s = Math.sin(c.face), k = Math.cos(c.face); return { x: c.x + at.x * k + at.z * s, z: c.z - at.x * s + at.z * k, face: c.face + (at.face || 0) }; }
+/** where a story's people come together at its end */
+export function endCentre(st) { const h = homeOf(byId[st.at]); return st.id === 4 ? { ...placeFrom(h, { x: 0, z: FIRE_AT }), face: h.face } : h; }
+/** where Noah's kind keep their fire */
+export const fireOf = (p) => (DOING[p.does].fire ? placeFrom(homeOf(p), { x: 0, z: FIRE_AT }) : null);
+/** an open stretch for a race: the way (rad) and how long, over the evenest dry ground */
+export function raceWay(x, z, h = (a, b) => sample(a, b).h, len = RACE_M) {
+  let best = null;
+  for (let k = 0; k < 24; k++) {
+    const a = (k / 24) * Math.PI * 2; let was = h(x, z), rough = 0, d = 0;
+    for (let s = 5; s <= len; s += 5) { const y = h(x + Math.sin(a) * s, z + Math.cos(a) * s); if (y < 0.5 || Math.abs(y - was) > 3.2) break; rough += Math.abs(y - was); was = y; d = s; }
+    const score = d - rough * 1.4; if (!best || score > best.score) best = { a, d, score };
+  }
+  return best;
+}
+/** how long a bubble stays before the next: by its length, a pause for a pause */
+export const beatTime = (s, ko) => (/^[.…]+$/.test(s) ? 1.15 : clamp(0.75 + s.length * (ko ? 0.085 : 0.05), 1.1, 4.4));
+
+export function createFolk(ctx) {
+  const { scene, camera, P, world, homes, fires, progress, rewards, bots, tt, ko, sfx, hero } = ctx;
+  const now = () => performance.now() / 1000, ground = (x, z) => Math.max(sample(x, z).h, world.groundAt ? world.groundAt(x, z) ?? -1e9 : -1e9, ctx.deck(x, z) ?? -1e9);
+  const say = (q) => (ko ? q.ko : q.en), nameOf = (p) => say(p.name);
+  const recs = PEOPLE.map((p) => ({ p, st: storyOf(p.story), D: DOING[p.does], char: null, P: { x: 0, y: 0, z: 0, face: 0, grounded: true, swim: false, land: 0, vy: 0, pace: 1 }, slot: '', t: Math.random() * 20, d: Infinity, v: 0, prop: null, held: null, dwell: 0, wait: false, hushed: 0, lace: 0, tag: null, up: false, look: 0, askew: 0 }));
+  const recOf = Object.fromEntries(recs.map((r) => [r.p.id, r]));
+  const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), head = new THREE.Vector3(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
+  const cine = { w: 0, on: false, pos: new THREE.Vector3(), look: new THREE.Vector3(), hide: false };
+  let talk = null, deed = null, scene2 = null, sit = null, slow = 0, build = 0, awake = true, flag = null;
+  const groups = new Map(), lit = new Map(); // story id → what stands about its people at the end; who → their fire
+
+  /* ---------------------------------------------------------------- on the screen */
+  const el = (tag, cls, host, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; if (host) host.append(e); return e; };
+  const ui = el('div', '', document.body); ui.id = 'folk';
+  const tags = el('div', 'fk-tags', ui), chat = el('div', 'fk-chat', ui), who = el('b', 'fk-who', chat), pile = el('div', 'fk-pile', chat);
+  const picks = el('div', 'fk-picks', ui), cap = el('div', 'fk-cap', ui), card = el('div', 'fk-end', ui), veil = el('div', 'fk-veil', ui);
+  const shut = el('button', 'fk-shut', ui, '×'); shut.type = 'button'; shut.setAttribute('aria-label', tt('Close'));
+  chat.hidden = picks.hidden = cap.hidden = card.hidden = shut.hidden = true; chat.setAttribute('aria-live', 'polite');
+  shut.addEventListener('click', () => (scene2 ? (scene2.skip = true) : stop()));
+  pile.addEventListener('click', () => hurry());
+  card.addEventListener('click', () => { if (scene2) scene2.skip = true; });
+  const RING = '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21"/><circle class="go" cx="24" cy="24" r="21" pathLength="1"/></svg><i>❗</i>';
+  function tagFor(r) {
+    const t = el('button', 'fk-tag', tags); t.type = 'button'; t.hidden = true;
+    const m = el('span', 'fk-mark', t); m.innerHTML = RING; const n = el('span', 'fk-name', t, nameOf(r.p));
+    t.addEventListener('click', (e) => { e.stopPropagation(); poke(r); });
+    r.tag = { t, m, n, go: m.querySelector('.go'), x: NaN, y: NaN, k: -1, near: null, mark: null };
+  }
+  const caption = (s) => { if (!s) { cap.hidden = true; return; } if (cap.textContent !== s) cap.textContent = s; cap.hidden = false; };
+
+  /* ---------------------------------------------------------------- where each is now */
+  const done = () => rewards.done;
+  const over = (st) => ended(st, done());
+  const news = (r) => beatFor(r.p.id, done());
+  /** their own place, or with the others once their story has ended */
+  function placeOf(r) { const E = ENDS[r.st.id], e = over(r.st) && E.at[r.p.id] ? E.at[r.p.id] : null; return { e, at: e ? placeFrom(endCentre(r.st), { ...e, z: e.seat ? seatSpots(CHAIR)[0].z : e.z }) : homeOf(r.p) }; }
+  function stand(r) {
+    const { e, at } = placeOf(r); r.slot = e ? 'end' : 'home'; r.v = 0; r.away = false; r.home = at; Object.assign(r.P, { x: at.x, z: at.z, face: at.face, y: ground(at.x, at.z), grounded: true });
+    if (e && e.seat) r.P.y = ground(endCentre(r.st).x, endCentre(r.st).z); // (on the one level the chairs stand on)
+    outfit(r);
+  }
+  /** what they hold and have by them, for where they are */
+  function outfit(r) {
+    for (const k of ['prop', 'held']) if (r[k]) { scene.remove(r[k]); r[k] = null; }
+    if (r.slot !== 'home' || !r.char) return;
+    if (r.D.prop) { r.prop = makeProp(r.D.prop); r.prop.position.set(r.home.x, r.P.y, r.home.z); r.prop.rotation.y = r.home.face; scene.add(r.prop); }
+    if (r.D.hold && HELD[r.D.hold]) { r.held = makeProp(r.D.hold); r.held.rotation.order = 'YXZ'; scene.add(r.held); }
+  }
+  function wake(r) {
+    stand(r); r.char = createCharacter(scene, { cull: true }); r.char.root.visible = false;
+    r.char.apply(r.p.look, r.p.x3).catch(() => { /* they stay unseen until it works */ }); outfit(r); if (!r.tag) tagFor(r);
+  }
+  function rest(r) { if (r.char) { r.char.dispose(); r.char = null; } outfit(r); if (r.tag) r.tag.t.hidden = true; r.dwell = 0; r.wait = false; if (deed && deed.r === r) endDeed(); }
+  /** a thing spread on the ground: over its slope */
+  function lay(m, c) { const e = 0.9, n = v1.set(ground(c.x - e, c.z) - ground(c.x + e, c.z), 2 * e, ground(c.x, c.z - e) - ground(c.x, c.z + e)).normalize(); m.quaternion.setFromUnitVectors(v2.set(0, 1, 0), n).multiply(new THREE.Quaternion().setFromAxisAngle(v2, c.face)); m.position.y += 0.03; }
+  /** the houses, what stands about a story's end, the fires: looked over once a second */
+  function tidy() {
+    const N = [];
+    for (const r of recs) {
+      const h = r.p.house, at = r.char ? r.home : placeOf(r).at; r.d = Math.hypot((r.char ? r.P.x : at.x) - P.x, (r.char ? r.P.z : at.z) - P.z);
+      if (h && Math.hypot(h.x - P.x, h.z - P.z) < FAR_HOUSE && !homes.occupied(h.x, h.z)) homes.showOther({ kind: 'house', x: h.x, z: h.z, face: h.face, tier: h.tier, stage: 5, shape: ctx.layout(h.style), name: nameOf(r.p), owner: 'folk:' + r.p.id });
+      if (r.d < 260 && world.hideTreesNear) { world.hideTreesNear(at.x, at.z, r.D.prop ? 3.6 : 2.6); }
+      if (r.char && r.d < SHOW) N.push(r);
+    }
+    for (const st of STORIES) {
+      const c = endCentre(st), d = Math.hypot(c.x - P.x, c.z - P.z), E = ENDS[st.id], is = over(st), have = groups.get(st.id);
+      if (is && E.prop && d < FIRE_SEE && !have) { const m = makeProp(E.prop); m.position.set(c.x, ground(c.x, c.z), c.z); m.rotation.y = c.face; if (E.lies) lay(m, c); scene.add(m); groups.set(st.id, m); }
+      else if (have && (!is || d > FIRE_SEE + 60)) { scene.remove(have); groups.delete(st.id); }
+      if (is && d < 260 && world.hideTreesNear) world.hideTreesNear(c.x, c.z, E.R ? E.R + 3 : 4);
+    }
+    for (const p of PEOPLE) { // a fire of theirs is kept alight, for anyone to sit by; a great one once the story has ended
+      const f = fireOf(p); if (!f) continue;
+      const near = Math.hypot(f.x - P.x, f.z - P.z) < FIRE_SEE, big = over(storyOf(p.story)), id = 'folk-' + p.id + (big ? '-great' : '');
+      const is = fires.list.find((q) => q.id === id), old = lit.get(p.id);
+      if (old && old !== id) { const q = fires.list.find((x) => x.id === old); if (q) fires.remove(q); lit.delete(p.id); }
+      if (near && !is) { fires.spawn(f.x, ground(f.x, f.z), f.z, { id, hub: true, mine: false, big, ownerName: nameOf(p), litUntil: ctx.serverNow() + 1e12 }, true); lit.set(p.id, id); }
+      if (near && world.hideTreesNear) world.hideTreesNear(f.x, f.z, 5);
+    }
+    if (N.length && bots.makeRoom) bots.makeRoom(N.length, P);
+  }
+
+  /* ---------------------------------------------------------------- talking */
+  const free = () => awake && !talk && !deed && !scene2 && !sit && ctx.can();
+  function poke(r) { if (r.d > REACH || (!news(r) && r.d > NEAR + 2)) return false; if (talk && talk.r === r) { hurry(); return true; } if (!free()) return false; begin(r); return true; }
+  /** the words with the way in them: to the next of the story, as things will stand once this is heard */
+  function words(r, list, id) {
+    const d = { ...done(), ...(id ? { [id]: 1 } : {}) }, nx = nextStep(r.st, d), to = nx && homeOf(byId[nx[0]]), w = to ? wayTo(r.P, to, ko) : { dir: '', km: '' };
+    return list.map((s) => fillWay(s, w));
+  }
+  function begin(r, beat = news(r), stage = 'say', lines = null) {
+    const l = lines || (beat ? linesOf(beat, done(), ko) : say(IDLE[r.p.id][over(r.st) ? 1 : 0]));
+    talk = { r, beat, stage, lines: words(r, l, beat && !beat.ask && beat.id), i: -1, t: 0, len: 0.35, gone: false };
+    r.dwell = 0; r.wait = true; r.talkFrom = r.P.face; cine.on = true;
+    pile.replaceChildren(); who.textContent = nameOf(r.p); chat.hidden = false; shut.hidden = false; picks.hidden = true;
+    document.body.classList.add('folk-talk'); ctx.onTalk(true);
+  }
+  function hurry() { if (talk && talk.stage !== 'ask') talk.t = Math.max(talk.t, talk.len); }
+  /** the talk is over (or left in the middle): the camera back, the screens back */
+  function stop() {
+    if (!talk) return; const r = talk.r; talk = null; cine.on = false; if (r.char) r.char.speak(0);
+    chat.hidden = shut.hidden = picks.hidden = true; document.body.classList.remove('folk-talk'); ctx.onTalk(false);
+  }
+  function bubble(s) {
+    const b = el('p', '', pile, s); while (pile.children.length > 3) pile.firstChild.remove();
+    void b; sfx.play('pluck', { vol: 0.16, rate: 1.7, jitter: 0.12, ui: true });
+  }
+  function next() {
+    const T = talk;
+    if (++T.i < T.lines.length) { T.t = 0; T.len = beatTime(T.lines[T.i], ko); bubble(T.lines[T.i]); return; }
+    const q = T.beat;
+    if (T.stage === 'say' && q && q.ask) return ask(q);
+    if (T.stage === 'no') { T.r.hushed = now() + 300; return stop(); }
+    if (T.stage === 'short' || !q) return stop();
+    heard(T.r, q);
+  }
+  function ask(q) {
+    talk.stage = 'ask'; picks.replaceChildren(); picks.hidden = false;
+    say(q.ask).forEach((s, k) => { const b = el('button', k ? '' : 'yes', picks, s); b.type = 'button'; b.addEventListener('click', () => answer(q, !k)); });
+  }
+  function answer(q, yes) {
+    if (!talk || talk.stage !== 'ask') return; const r = talk.r; picks.hidden = true; ctx.buzz('light');
+    if (!yes) { r.quietFor = q.id; again(r, q, 'no', say(q.no)); return; }
+    if (q.deed === 'wood') { const has = progress.takeItem('wood', WOOD); again(r, q, has ? 'after' : 'short', say(has ? q.after : q.short)); return; }
+    if (q.deed) { stop(); (q.deed === 'race' ? race : still)(r, q); return; }
+    heard(r, q);
+  }
+  /** the same talk goes on with other words */
+  function again(r, q, stage, lines) { talk.stage = stage; talk.lines = words(r, lines, stage === 'after' ? q.id : null); talk.i = -1; talk.t = 0; talk.len = 0.25; }
+  /** a beat heard to its end: it is done, and what comes of it */
+  function heard(r, q) {
+    const step = isStep(r.st, q.id), was = over(r.st);
+    stop(); rewards.mark(q.id);
+    if (q.give && rewards.give(q.give)) { const R = REWARDS[q.give]; progress.toast('Reward', tt(R.name), tt(R.desc)); ctx.buzz('heavy'); }
+    if (step) progress.gain(STEP_XP);
+    ctx.onChange();
+    if (q.end && !was) theEnd(r.st);
+  }
+
+  /* ---------------------------------------------------------------- something to do first */
+  function endDeed() { if (deed && deed.r) deed.r.v = 0; if (flag) { scene.remove(flag); flag = null; } deed = null; caption(''); }
+  function race(r, q) {
+    const w = raceWay(r.P.x, r.P.z), len = Math.max(40, Math.min(RACE_M, w.d));
+    const fx = r.P.x + Math.sin(w.a) * len, fz = r.P.z + Math.cos(w.a) * len;
+    flag = makeProp('flag'); flag.position.set(fx, ground(fx, fz), fz); flag.rotation.y = w.a + Math.PI / 2; scene.add(flag);
+    if (world.hideTreesNear) for (let s = 0; s <= len + 4; s += 4) world.hideTreesNear(r.P.x + Math.sin(w.a) * s, r.P.z + Math.cos(w.a) * s, 2.6);
+    deed = { kind: 'race', r, q, a: w.a, len, x: fx, z: fz, t: -3, gone: 0, lace: 0, won: null }; r.away = true;
+  }
+  function raceStep(dt) {
+    const D = deed, r = D.r, was = D.t; D.t += dt;
+    if (D.t < 0) { const n = Math.ceil(-D.t); if (n !== Math.ceil(-was) || was === -3) sfx.play('pluck', { vol: 0.3, rate: 1, ui: true }); caption(String(n)); r.P.face += wrap(D.a - r.P.face) * Math.min(1, dt * 6); r.v = 0; return; }
+    const toGo = Math.hypot(D.x - P.x, D.z - P.z), v = ctx.ownSpeed() * 1.03;
+    if (!ctx.afoot() || r.d > 220) { endDeed(); r.wait = true; return; } // (off on a ride, or wandered away: another time)
+    const laced = D.gone > D.len * 0.5 && D.lace < 2.6; if (laced) D.lace += dt; // (that shoelace)
+    r.lacing = laced;
+    const at = Math.hypot(D.x - r.P.x, D.z - r.P.z);
+    r.v = laced || at < 1.6 ? 0 : Math.min(v, at * 3);
+    if (r.v) { const a = Math.atan2(D.x - r.P.x, D.z - r.P.z); r.P.face += wrap(a - r.P.face) * Math.min(1, dt * 8); r.P.x += Math.sin(r.P.face) * r.v * dt; r.P.z += Math.cos(r.P.face) * r.v * dt; r.P.y = ground(r.P.x, r.P.z); D.gone += r.v * dt; }
+    if (D.won === null) { if (toGo < 3.2) { D.won = true; sfx.play('levelup', { vol: 0.4 }); ctx.buzz('medium'); } else if (at < 2.4) D.won = false; }
+    caption(D.won === null ? (D.t < 1 ? tt('Go!') : tt('To the flag · {n} m', { n: Math.round(toGo) })) : D.won ? tt('You got there first') : tt('They got there first'));
+    if (D.won !== null && at < 2.6 && r.d < 9 && Math.hypot(P.vx, P.vz) < 0.8) { const { q, won } = D; endDeed(); r.lacing = false; r.away = true; begin(r, q, 'after', say(won ? q.after : q.lost)); }
+  }
+  function still(r, q) { deed = { kind: 'still', r, q, t: 0, x: P.x, z: P.z }; }
+  function stillStep(dt, inp) {
+    const D = deed; if (D.r.d > 14 || !ctx.afoot()) { endDeed(); D.r.wait = true; return; }
+    if (inp.mag > 0.15 || Math.hypot(P.x - D.x, P.z - D.z) > 0.25) { D.t = 0; D.x = P.x; D.z = P.z; } else D.t += dt;
+    caption(D.t > 0 ? tt('Keep still · {n}', { n: Math.ceil(STILL - D.t) }) : tt('Keep still for {n} seconds', { n: STILL }));
+    if (D.t >= STILL) { const { q } = D; endDeed(); ctx.buzz('medium'); begin(D.r, q, 'after', say(q.after)); }
+  }
+
+  /* ---------------------------------------------------------------- the end of a story: everyone together */
+  function theEnd(st) { scene2 = { st, t: 0, cut: false, skip: false, held: 0 }; document.body.classList.add('folk-talk'); ctx.onTalk(true); shut.hidden = false; card.replaceChildren(el('small', '', null, tt('A story ends')), el('b', '', null, say(st.name)), el('p', '', null, say(st.end))); }
+  const IN = 0.7, HOLD = 8.5;
+  function endStep(dt) {
+    const S = scene2, E = ENDS[S.st.id], c = endCentre(S.st); S.t += dt;
+    const ready = () => Object.keys(E.at).every((id) => recOf[id].char && recOf[id].char.ready);
+    if (!S.cut) {
+      veil.style.opacity = String(Math.min(1, S.t / IN));
+      if (S.t < IN) return;
+      S.cut = true; S.t = IN; // behind the dark: everyone to their place, and you a few steps before them
+      for (const id in E.at) { const r = recOf[id]; if (!r.char) wake(r); else stand(r); }
+      const y = placeFrom(c, { x: 0.6, z: (E.R || 1.6) + 3.4 }); ctx.moveTo(y.x, y.z, c.face + Math.PI); tidy();
+    }
+    if (!S.up) { S.held += dt; if (S.held < 0.5 || (!ready() && S.held < 4)) return; S.up = true; S.t = IN; card.hidden = false; }
+    const a = c.face + 0.32 + (S.t - IN) * 0.022, g = ground(c.x, c.z), K = E.cam;
+    cine.w = 1; const d = K.d * (camera.aspect < 1 ? 1.5 : 1); cine.pos.set(c.x + Math.sin(a) * d, 0, c.z + Math.cos(a) * d); cine.pos.y = Math.max(g + K.h, ground(cine.pos.x, cine.pos.z) + 0.8); cine.look.set(c.x, g + K.y + 0.25, c.z);
+    veil.style.opacity = String(Math.max(0, 1 - (S.t - IN) / 0.8));
+    if (S.t > IN + HOLD || (S.skip && S.t > IN + 1)) {
+      scene2 = null; card.hidden = shut.hidden = true; veil.style.opacity = '0'; cine.on = false; document.body.classList.remove('folk-talk'); ctx.onTalk(false);
+      progress.toast('Story', say(S.st.name), tt('A story ends') + ` · +${STORY_XP} XP`); progress.gain(STORY_XP); for (const id in E.at) recOf[id].wait = true; ctx.onChange();
+    }
+  }
+
+  /* ---------------------------------------------------------------- the folding chair: yours, or the one kept free */
+  function sitDownAt(chair, own) { sit = { chair, own, t: 0, x: chair.x, z: chair.z, face: chair.face, y: ground(chair.x, chair.z), mesh: null, fed: false }; if (own) { sit.mesh = makeProp('chair'); sit.mesh.position.set(sit.x, sit.y, sit.z); sit.mesh.rotation.y = sit.face; scene.add(sit.mesh); } P.vx = P.vz = 0; ctx.onSit(true); }
+  /** out of the bag: opened behind you, and sat down on */
+  function openChair() {
+    if (sit) { getUp(); return; }
+    const k = seatSpots(CHAIR)[0].z + stepOff(CHAIR), x = P.x - Math.sin(P.face) * k, z = P.z - Math.cos(P.face) * k;
+    if (!ctx.can() || talk || deed || scene2) { progress.toast('Folding Chair', tt('Not here'), tt('Stand somewhere open first')); return; }
+    if (Math.abs(ground(x, z) - P.y) > 0.3 || (world.nearestTree && world.nearestTree(x, z, 0.7))) { progress.toast('Folding Chair', tt('Not here'), tt('Find a level spot')); return; }
+    sitDownAt({ x, z, face: P.face }, true);
+  }
+  function getUp() { if (!sit) return; const S = sit; if (S.mesh) scene.remove(S.mesh); const p = placeFrom(S, { x: 0, z: seatSpots(CHAIR)[0].z + stepOff(CHAIR) }); P.x = p.x; P.z = p.z; P.y = ground(P.x, P.z); sit = null; ctx.onSit(false); }
+  function sitStep(dt) {
+    const S = sit; S.t += dt; const fit = hero.fit, z0 = seatSpots(CHAIR)[0].z, so = stepOff(CHAIR), q = sitDown(CHAIR, Math.min(S.t, SIT_TIME * 1.4), fit), p = placeFrom(S, { x: 0, z: z0 + so * (1 - q.k) });
+    P.x = p.x; P.z = p.z; P.y = S.y; P.face = S.face; P.vx = P.vz = P.vy = 0; P.grounded = true; S.pose = q.pose;
+    if (!S.fed && S.t > 60) { S.fed = true; progress.addBuff('speed', 0.1, 120); progress.toast('Folding Chair', tt('Well rested'), tt('You run 10% faster for 2 minutes')); }
+  }
+  /** the third chair, by Mandeok and Boksun */
+  const spare = () => { const st = STORIES[0]; if (!over(st)) return null; const c = placeFrom(endCentre(st), { x: 1.62, z: 0.12, face: -0.22 }); return c; };
+
+  /* ---------------------------------------------------------------- each frame */
+  function live(r, dt) {
+    const t = (r.t += dt), E = ENDS[r.st.id], ch = r.char, talking = talk && talk.r === r, busy = deed && deed.r === r && deed.kind === 'race';
+    let pose, face = r.home.face, y = r.P.y, headY = 0;
+    // how they turn to you: when you are near they look round; talking, the whole of them (but for those who sit)
+    const dx = P.x - r.P.x, dz = P.z - r.P.z, to = Math.atan2(dx, dz), seated = (r.slot === 'end' && !E.run) || r.D.sits;
+    if (busy) pose = r.lacing ? DOING.warmup.pose(8 + 0.6 + Math.min(1.6, deed.lace)) : r.v > 0.2 ? null : { ...STAND, armLZ: -0.3, armRZ: 0.3, lean: 0.12, elbowL: -0.7, elbowR: -0.7 };
+    else if (r.slot === 'end') {
+      if (E.run) { // the two of them, lap after lap, side by side
+        const c = endCentre(r.st), L = lapAt(t2(r), E.R), R = Math.hypot(E.at[r.p.id].x, E.at[r.p.id].z), stopT = talking || (talk && talk.r.st === r.st);
+        if (stopT) r.held2 = (r.held2 || 0) + dt;
+        const vx = c.x + Math.sin(L.a) * R, vz = c.z + Math.cos(L.a) * R; r.P.x = vx; r.P.z = vz; y = r.P.y = ground(vx, vz); r.v = stopT ? 0 : L.v * R / E.R; face = L.a + Math.PI / 2;
+        pose = r.v > 0.2 ? null : r.p.id === 'taeo' ? { ...STAND, lean: 0.55, armLX: -0.6, armRX: -0.6, elbowL: -0.35, elbowR: -0.35, headX: -0.2 + 0.05 * Math.sin(t * 6), legL: -0.1, legR: -0.1 } : DOING.yawn.pose(t);
+      } else pose = E.pose(r.p.id, t, ch.fit);
+      ch.doze(E.asleep === r.p.id && !talking);
+    } else {
+      pose = r.D.pose(t, ch.fit); if (r.D.turn && !talking) face += r.D.turn(t); if (r.D.up && !talking) y += r.D.up(t);
+      ch.doze(!!(r.D.eyes && !talking && r.D.eyes(t)));
+    }
+    if (r.away && !busy) { face = r.P.face; pose = talkPose(t, 0); if (!talking && r.d > 45) stand(r); } // (left where the race ended; back home once you have gone)
+    if (talking) {
+      const k = talk.stage === 'ask' ? 0 : talk.t < talk.len * 0.72 && talk.i >= 0 ? 1 : 0; r.look += (k - r.look) * Math.min(1, dt * 8);
+      if (!seated) { const T = talkPose(t, r.look), H = r.slot === 'home' && r.D.hold; pose = H ? { ...T, ...keepHold(r.D.hold, r.D.pose(t)) } : T; face = to + 0.24 * (talk.side || 0); } else pose = { ...pose, headX: 0.02 + 0.05 * Math.sin(t * 2.7) * r.look };
+      const quiet = /^[.…]+$/.test(talk.lines[Math.max(0, talk.i)] || ''); ch.speak(k && !quiet ? 0.25 + 0.75 * Math.abs(Math.sin(t * 9.3) * Math.sin(t * 5.1 + 1)) : 0);
+    } else { r.look = 0; ch.speak(r.D.yawns && r.slot === 'home' ? r.D.yawns(t) : 0); }
+    if (!busy) { const lap = r.slot === 'end' && E.run && !talking; r.P.face += wrap(face - r.P.face) * Math.min(1, dt * (lap ? 12 : 5)); }
+    if (pose) {
+      if ((talking || (r.d < 7 && !scene2 && !r.D.eyes)) && !(E.asleep === r.p.id && r.slot === 'end' && !talking)) headY = clamp(wrap(to - r.P.face), -1.05, 1.05);
+      r.askew += (headY - r.askew) * Math.min(1, dt * 4);
+      const st = r.p.x3 && r.p.x3.stoop && !seated ? r.p.x3.stoop : 0;
+      if (st || Math.abs(r.askew) > 0.02) pose = { ...pose, lean: (pose.lean || 0) + st * 0.7, headX: (pose.headX || 0) - st * 0.4, headY: (pose.headY || 0) * (1 - Math.min(1, Math.abs(r.askew) * 3)) + r.askew };
+    }
+    r.P.pace = busy ? Math.max(1, r.v / 4.8) : 1;
+    const py = r.P.y; r.P.y = y; ch.animate(dt, r.P, r.v, pose); r.P.y = py;
+    if (r.held) carry(r, talking);
+  }
+  const t2 = (r) => recOf[Object.keys(ENDS[r.st.id].at)[0]].lapT || 0;
+  const LOW = { armLX: -0.75, armRX: -0.75, armLZ: 0.14, armRZ: -0.14, elbowL: -1.35, elbowR: -1.35 };
+  /** what keeps hold of a thing while they talk: the arm it is on; both, brought down off the face */
+  const keepHold = (kind, p) => (HELD[kind] && HELD[kind].both ? LOW : HELD[kind] && HELD[kind].hand === 'L' ? { armLX: p.armLX, armLZ: p.armLZ, elbowL: p.elbowL } : {});
+  function carry(r, talking) {
+    const H = HELD[r.D.hold], m = r.held, k = r.p.x3 ? r.p.x3.scale : 1, f = r.P.face; r.char.root.updateMatrixWorld(true);
+    if (H.both) {
+      r.char.point('handL', [0, -0.05, 0], v1); r.char.point('handR', [0, -0.05, 0], v2);
+      const both = v1.distanceTo(v2) < 0.62 && !(talking && H.one); if (both) v1.lerp(v2, 0.5);
+      if (H.eyes && both) { m.position.copy(r.char.point('head', H.eyes, v1)); eul.set(0.12, f + r.askew, 0, 'YXZ'); m.quaternion.setFromEuler(eul); m.scale.setScalar(k); return; } // (up to the eyes)
+      m.position.copy(v1);
+    } else m.position.copy(r.char.point(H.hand === 'L' ? 'handL' : 'handR', [0, -0.05, 0], v1));
+    const [x, y, z] = H.at; m.position.x += (Math.cos(f) * x + Math.sin(f) * z) * k; m.position.y += y * k; m.position.z += (-Math.sin(f) * x + Math.cos(f) * z) * k;
+    eul.set(H.pitch || 0, f + (H.flip ? Math.PI : 0), 0, 'YXZ'); if (H.flip) eul.x = -eul.x; if (H.hand === 'R' && talking) eul.x = 1.1; m.quaternion.setFromEuler(eul); m.scale.setScalar(k);
+  }
+
+  function update(dt, inp) {
+    if (!awake) return;
+    if ((slow -= dt) <= 0) { slow = 1; tidy(); }
+    if ((build -= dt) <= 0) { build = 0.3; // one of them at a time comes into being
+      const w = recs.filter((r) => !r.char && r.d < SHOW + 12).sort((a, b) => a.d - b.d)[0]; if (w) wake(w);
+      for (const r of recs) if (r.char && r.d > KEEP && !(scene2 && ENDS[scene2.st.id].at[r.p.id])) rest(r); }
+    if (scene2) endStep(dt);
+    if (deed) (deed.kind === 'race' ? raceStep(dt) : stillStep(dt, inp));
+    if (sit) { if (inp.mag > 0.35 || !ctx.stay()) getUp(); else sitStep(dt); }
+    // who is near, who you stand by
+    const can = free(); let best = null;
+    for (const r of recs) {
+      if (!r.char) continue;
+      r.d = Math.hypot(r.P.x - P.x, r.P.z - P.z); r.up = r.char.ready && r.d < SHOW; r.char.root.visible = r.up;
+      for (const k of ['prop', 'held']) if (r[k]) r[k].visible = r.up;
+      const want = over(r.st) && ENDS[r.st.id].at[r.p.id] ? 'end' : 'home';
+      if (r.slot !== want && !(talk && talk.r === r) && !scene2) stand(r);
+      if (r.wait && r.d > AWAY) r.wait = false;
+      if (can && !r.wait && r.d < NEAR && Math.abs(P.y - r.P.y) < 3 && now() > r.hushed && news(r) && (!best || r.d < best.d)) best = r;
+    }
+    for (const r of recs) { if (r === best) r.dwell = Math.min(DWELL, r.dwell + dt); else if (r.dwell > 0) r.dwell = Math.max(0, r.dwell - dt * 2); }
+    if (best && best.dwell >= DWELL && inp.mag < 0.15) begin(best);
+    // the two runners keep the one clock, and stop it to talk
+    for (const st of STORIES) if (ENDS[st.id].run && over(st)) { const a = recOf[Object.keys(ENDS[st.id].at)[0]]; if (!(talk && talk.r.st === st)) a.lapT = (a.lapT || 0) + dt; }
+    if (talk) {
+      const T = talk; T.off = ctx.can() ? 0 : (T.off || 0) + dt; // (off the ground for a moment is nothing)
+      if (inp.mag > 0.3 || T.off > 0.4 || T.r.d > BREAK || !T.r.char) stop();
+      else if (T.stage !== 'ask' && (T.t += dt) >= T.len) next();
+    }
+    for (const r of recs) if (r.up) live(r, dt);
+  }
+
+  /** after the walker's own camera is set: in close on whoever talks. Moves camera and look point (as runeFx.cine) */
+  function shot(dt, eye, look) {
+    if (scene2) { if (cine.w > 0 && scene2.cut) { eye.copy(cine.pos); look.copy(cine.look); } return !!(scene2.cut && scene2.up); }
+    cine.w = clamp(cine.w + (cine.on ? dt / 0.75 : -dt / 0.6), 0, 1); if (cine.w <= 0) return false;
+    if (talk && talk.r.char) {
+      const r = talk.r, a0 = Math.atan2(P.x - r.P.x, P.z - r.P.z);
+      if (talk.side === undefined) { const c = Math.atan2(eye.x - r.P.x, eye.z - r.P.z); talk.side = wrap(c - a0) < 0 ? -1 : 1; }
+      r.char.point('head', [0, 0.1, 0], head); if (talk.fresh === undefined) { cine.look.copy(head); talk.fresh = 1; }
+      const tall = camera.aspect < 1, d = tall ? 1.75 : 1.5, a = a0 + 0.5 * talk.side;
+      head.y += tall ? 0.2 : 0.12; cine.look.lerp(head, Math.min(1, dt * 5));
+      cine.pos.set(cine.look.x + Math.sin(a) * d, cine.look.y + 0.06, cine.look.z + Math.cos(a) * d); cine.pos.y = Math.max(cine.pos.y, ground(cine.pos.x, cine.pos.z) + 0.35);
+    }
+    const w = ease(cine.w); eye.lerp(cine.pos, w); look.lerp(cine.look, w); return true;
+  }
+  /** the marks and the bubbles, where they belong on the screen now */
+  function draw() {
+    const w = innerWidth, h = innerHeight, hide = !!talk || !!scene2 || !awake || ctx.covered();
+    for (const r of recs) {
+      const T = r.tag; if (!T) continue;
+      const q = r.up && !hide && !(deed && deed.r === r) ? news(r) : null, show = r.up && !hide && (q || r.d < 24);
+      if (show) { v1.set(r.P.x, r.P.y + (r.D.sits || (r.slot === 'end' && !ENDS[r.st.id].run) ? 1.35 : 1.98 * (r.p.x3 ? r.p.x3.scale : 1)), r.P.z).project(camera); }
+      if (!show || v1.z > 1 || v1.z < -1) { if (!T.t.hidden) T.t.hidden = true; continue; }
+      T.t.hidden = false; const x = Math.round((v1.x + 1) / 2 * w), y = Math.round((1 - v1.y) / 2 * h);
+      if (x !== T.x || y !== T.y) { T.x = x; T.y = y; T.t.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`; }
+      if (T.mark !== !!q) { T.mark = !!q; T.m.hidden = !q; }
+      const near = r.d < 24, reach = r.d < REACH; if (T.near !== near) { T.near = near; T.n.hidden = !near; } if (T.reach !== reach) { T.reach = reach; T.t.classList.toggle('reach', reach); }
+      const k = Math.round(r.dwell / DWELL * 40) / 40; if (k !== T.k) { T.k = k; T.go.style.strokeDashoffset = String(1 - k); }
+    }
+    if (talk && talk.r.char) {
+      talk.r.char.point('head', [0, 0.32, 0], v1).project(camera);
+      const x = clamp((v1.x + 1) / 2 * w, w * 0.5 - 60, w * 0.5 + 60), y = clamp((1 - v1.y) / 2 * h, h * 0.24, h * 0.62);
+      chat.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -100%)`;
+    }
+  }
+
+  return {
+    update, shot, draw, openChair, cine,
+    /** a tap on the world: them, or on with the talk. True if it was for us */
+    tap(cx, cy) {
+      if (scene2) { scene2.skip = true; return true; }
+      if (talk) { hurry(); return true; }
+      let best = null, bd = Infinity;
+      for (const r of recs) {
+        if (!r.up || r.d > REACH) continue;
+        v1.set(r.P.x, r.P.y + 0.1, r.P.z).project(camera); if (v1.z > 1) continue; v2.set(r.P.x, r.P.y + 1.8, r.P.z).project(camera);
+        const x = (v1.x + 1) / 2 * innerWidth, y0 = (1 - v1.y) / 2 * innerHeight, y1 = (1 - v2.y) / 2 * innerHeight, y = clamp(cy, Math.min(y0, y1), Math.max(y0, y1)), d = Math.hypot(cx - x, cy - y);
+        if (d < Math.max(28, Math.abs(y0 - y1) * 0.3) && d < bd) { bd = d; best = r; }
+      }
+      return best ? poke(best) : false;
+    },
+    get talking() { return !!talk || !!scene2; }, get sitting() { return !!sit; }, get frozen() { return !!sit || !!scene2; }, get pose() { return sit ? sit.pose : null; }, get racing() { return !!deed; },
+    /** the empty chair at your side, to sit down on (the button) */
+    nearSeat() { if (sit || !free()) return false; const c = spare(); return !!c && Math.hypot(c.x - P.x, c.z - P.z) < 1.7; },
+    takeSeat() { const c = spare(); if (c && !sit) sitDownAt(c, false); }, getUp,
+    colliders() {
+      const out = []; for (const r of recs) if (r.char && r.d < 40 && !(r.slot === 'end' && ENDS[r.st.id].run) && !(deed && deed.r === r)) { out.push({ x: r.P.x, z: r.P.z, r: 0.34, top: r.P.y + 1.7 }); if (r.prop && r.D.prop === 'logs') { const p = placeFrom(r.home, { x: -1.2, z: 0.1 }); out.push({ x: p.x, z: p.z, r: 0.5, top: r.P.y + 0.62 }); } }
+      return out;
+    },
+    /** what the map marks: the next one of each story you have begun */
+    pins() { const d = done(), out = []; for (const st of STORIES) { const n = nextStep(st, d); if (n && st.path.some(([, k]) => d[k])) { const h = homeOf(byId[n[0]]); out.push({ x: h.x, z: h.z, name: nameOf(byId[n[0]]) }); } } return out; },
+    /** no building over their houses or where they stand */
+    blocks(x, z, R) { for (const p of PEOPLE) { const h = homeOf(p); if (Math.hypot(h.x - x, h.z - z) < R + 5) return true; if (p.house && Math.hypot(p.house.x - x, p.house.z - z) < R + 13) return true; } return false; },
+    /** gone to the other side of a lens, or back */
+    setAwake(v) { if (v === awake) return; awake = v; if (!v) { stop(); endDeed(); getUp(); if (scene2) { scene2 = null; card.hidden = shut.hidden = true; veil.style.opacity = '0'; document.body.classList.remove('folk-talk'); ctx.onTalk(false); } for (const r of recs) if (r.tag) r.tag.t.hidden = true; } },
+    get debug() { return { recs, talk, deed, scene2, cine, begin: (id) => begin(recOf[id]) }; },
+  };
+}

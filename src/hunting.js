@@ -31,7 +31,7 @@ const SWAY = 0.0065;     // rad: how far the view drifts with each breath (at th
 const REGEN = 2.5, REGEN_WAIT = 8; // health a second, once you have been left alone this long and are out of the ground
 const LOSS = 0.3;        // share of each stack lost when you go down
 
-export function createHunting({ P, progress, animals, hero, fx, work, crafting, tour, onRespawn, onChange, scene = null }) {
+export function createHunting({ P, progress, animals, hero, fx, work, crafting, tour, onRespawn, onChange, scene = null, ease = () => 1 }) {
   const $ = (id) => document.getElementById(id);
   const scopeEl = $('scope'), hpEl = $('hp'), hpBar = $('hpBar'), hpTxt = $('hpTxt'), hurtEl = $('hurt');
   let hp = MAX_HP, lastHurt = -1e9, down = false, zone = null, gateSaid = -1e9, zoneSaid = null;
@@ -200,7 +200,7 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
     // knocked back a little, away from the jaws
     if (a) { const dx = P.x - a.x, dz = P.z - a.z, d = Math.hypot(dx, dz) || 1; P.vx += dx / d * (a.kind === 'bear' ? 6 : 3); P.vz += dz / d * (a.kind === 'bear' ? 6 : 3); }
     if (scoped && dmg >= 20) leaveScope(); // a bear's blow knocks the rifle down
-    setHp(hp - dmg, a ? a.sp.name : '');
+    setHp(hp - dmg * (ease()), a ? a.sp.name : '');
   }
   /* ---------- the burning ring (volcano.js): lava ---------- */
   let burnT = 0, burnSaid = -99;

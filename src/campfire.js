@@ -155,7 +155,7 @@ export function createCampfires(scene, fx) {
       for (const f of [...fires]) {
         f.level += (f.target - f.level) * Math.min(1, dt * (f.state === 'dousing' ? 2.5 : 1.8));
         f.flames.forEach((m, i) => {
-          const s = m.userData.s * f.level;
+          const s = m.userData.s * f.level * (f.big ? 2 : 1); // (a great log on it: folk/rewards.js)
           m.visible = s > 0.02;
           const w = 0.9 + 0.12 * Math.sin(now * 0.02 + i * 2.1);
           m.scale.set(s * w, s * (flick + 0.18 * Math.sin(now * 0.013 + i)), s * w);
@@ -175,8 +175,8 @@ export function createCampfires(scene, fx) {
       }
       if (lit) {
         light.position.set(lit.x, lit.y + 0.8, lit.z);
-        light.intensity = lit.level * flick * (7 + 6 * night);
-        light.distance = 14 + 8 * night;
+        light.intensity = lit.level * flick * (7 + 6 * night) * (lit.big ? 1.35 : 1);
+        light.distance = (14 + 8 * night) * (lit.big ? 1.4 : 1);
         Object.assign(glow, { x: lit.x, y: lit.y, z: lit.z, strength: lit.level * flick * (0.25 + 0.45 * night) });
         emitRate = lit.level > 0.4 ? 14 * lit.level : 0;
         if (Math.random() < emitRate * dt) emit(lit);

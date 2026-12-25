@@ -153,7 +153,7 @@ export function createInventory(progress, opts = {}) {
       ['Altars opened', p.ruinsFound ? p.ruinsFound() : 0, 'Runes touched in the order the marks show'],
       ['Relics found', Object.values(p.relics || {}).reduce((a, n) => a + n, 0), 'Out of an altar · give them to the museum'],
       ['Rides unlocked', [2, 4, 6].filter((l) => (p.state.lvl || 1) >= l).length, 'Scooter, buggy, hovercraft'],
-      ['Gear made', p.state.craft ? Object.keys(p.state.craft).length : 0, 'Pickaxe, lantern, boots, compass, rifle'],
+      ['Gear made', p.state.craft ? Object.keys(p.state.craft).filter((k) => k !== 'folk').length : 0, 'Pickaxe, lantern, boots, compass, rifle'],
       ['Fish recorded', Object.values(p.state.codex || {}).filter((c) => c && c.n).length, 'In your field guide'],
       ['Terrains walked', (p.state.biomes || new Set()).size, 'Out of nine'],
       ['Stars named', (p.state.stars || []).length, 'Out of eight constellations'],

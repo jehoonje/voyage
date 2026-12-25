@@ -18,6 +18,7 @@ import { SWIM_Y } from '../physics.js';
 import { store } from '../store.js';
 
 import { SHADOW_ONLY } from '../layers.js';
+import { dressFolk, folkFace, drawMarks } from './folkParts.js'; // (the people of the land: folk.js)
 import { steadyLanding } from './landing.js';
 export const SCALE = 1.35; // model metres → world metres (about 1.7 m with hair)
 export const POSE_KEYS = ['drop', 'back', 'lean', 'twist', 'legL', 'legR', 'kneeL', 'kneeR',
@@ -231,17 +232,18 @@ diffuseColor.rgb *= texture2D(uD, vR.zy * uS).rgb * w.x + texture2D(uD, vR.xz * 
   return m;
 }
 const plain = (color) => { const m = toon({ color }); m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', FILL(0.14)); }; return m; };
-function faceDecal(freckles) {
+function faceDecal(freckles, marks = '') {
   const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
   sd = 7;
   if (freckles) for (let i = 0; i < 80; i++) { const a = rnd() * 6.283, r = Math.sqrt(rnd()); g.fillStyle = `rgba(160,85,55,${0.28 + rnd() * 0.3})`; g.beginPath(); g.arc(128 + Math.cos(a) * r * 82, 135 + Math.sin(a) * r * 26, 1.4 + rnd() * 1.6, 0, 6.283); g.fill(); }
   for (const s of [-1, 1]) { const gr = g.createRadialGradient(128 + s * 70, 150, 0, 128 + s * 70, 150, 34); gr.addColorStop(0, 'rgba(235,115,105,.35)'); gr.addColorStop(1, 'rgba(235,115,105,0)'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); }
+  if (marks) drawMarks(g, marks.split(','));
   return new THREE.CanvasTexture(c);
 }
 const DECALS = {};
-function skinMat(color, freckles) {
+function skinMat(color, freckles, marks = '') {
   const m = toon({ color });
-  const f = DECALS[freckles] || (DECALS[freckles] = faceDecal(freckles));
+  const dk = freckles + marks, f = DECALS[dk] || (DECALS[dk] = faceDecal(freckles, marks));
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uF = { value: f };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vR; varying vec3 vRN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = position; vRN = normal;');
@@ -437,7 +439,7 @@ function buildFace(face, s) {
     brow.position.set(sd * 0.064, 1.098 + (E.brow ?? 0) * 0.01, 0.16);
     if (s.hat !== 'bandana') face.add(brow); // (a bandana comes down over the brows)
   }
-  const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0036, 6, 18, Math.PI * 0.72).rotateZ(Math.PI + 0.36), new THREE.MeshBasicMaterial({ color: 0x8a3c30 }));
+  const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0036, 6, 18, Math.PI * 0.72).rotateZ(Math.PI + 0.36), new THREE.MeshBasicMaterial({ color: 0x8a3c30 })); mouth.name = 'mouth';
   mouth.position.set(0.006, 0.928, 0.152); face.add(mouth);
   if (s.acc.goggles) {
     const lens = toon({ color: s.acc.goggles.c });
@@ -581,7 +583,7 @@ export function createCharacter(scene, { cull = false } = {}) {
 
   // face rides the head bone; meshes inside use model-space positions (the m body's: on a shorter body the head
   // bone, and the face with it, rides lower by as much as the head's own mesh was cut lower)
-  let face = null, lids = [];
+  let face = null, lids = [], mouth = null;
   const IDENT = new THREE.Matrix4();
 
   // axe in the right hand: handle along +z, blade toward −y (as the old hero)
@@ -792,10 +794,12 @@ export function createCharacter(scene, { cull = false } = {}) {
   }
   const bodyPos = (n) => BONES[BONE[n]].pos; // (drawn on the m body: on a shorter one each piece rides lower with its bone)
 
-  async function apply(s) {
+  /** x: what one of the people of the land has beyond a hiker's wardrobe (folkParts.js) */
+  async function apply(s, x = null) {
     s = sanitize(s);
     const my = ++token;
     const list = partsFor(s); if (suited) list.push(...suitParts(s));
+    if (x) dressFolk(list, s, x, { cloth, plain, skin: (marks) => skinMat(s.skin, s.freckles, marks) });
     const [geos, coarse] = await Promise.all([Promise.all(list.map((p) => geometry(p.kind, p.params))), Promise.all(list.map((p) => geometry(p.kind, p.params, SHADOW_Q(p.kind))))]);
     if (my !== token) return false; // a newer choice arrived meanwhile
     restOn(kit(s.body).key); // the skeleton to the body the new parts were cut for
@@ -837,6 +841,8 @@ export function createCharacter(scene, { cull = false } = {}) {
     if (face) { J.head.remove(face); face.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); }
     face = new THREE.Group(); face.position.set(-HEAD_PIVOT[0], -HEAD_PIVOT[1], -HEAD_PIVOT[2]); J.head.add(face);
     lids = buildFace(face, s);
+    mouth = x ? folkFace(face, s, x, { toon, plain }) : null;
+    if (x) { const k = SCALE * (x.scale || 1), w = x.wide || 1; root.scale.set(k * w, k, k * w); J.head.scale.set(1 / w, 1, 1 / w); } // (their height; broad or thin, the head as ever)
     face.traverse((o) => { if (o.isMesh) o.castShadow = fine; }); // (the eyes and brows sit inside the head's shadow: the coarser head casts it)
     spec = s; closed = false;
     lodFar = false;
@@ -847,7 +853,7 @@ export function createCharacter(scene, { cull = false } = {}) {
   const KEYS = [...POSE_KEYS, 'hipYaw', 'sway', 'shiftX', 'chestRoll', 'headX', 'headY', 'toeL', 'toeR', 'armLY', 'armRY', 'legLZ', 'legRZ', 'legLY', 'legRY']; // (legLZ, legRZ: the thighs apart, astride something; legLY, legRY: turned about their own length, legs crossed)
   const cur = Object.fromEntries(KEYS.map((k) => [k, 0]));
   const tg = { ...cur };
-  let phase = 0, breathT = 0, blinkT = 2, moveW = 0, runW = 0, airT = 0;
+  let asleep = false, phase = 0, breathT = 0, blinkT = 2, moveW = 0, runW = 0, airT = 0;
   let mocapU = 0, mocapW = 0, swimU = 0, swimW = 0, edgeT = -1, edgeDrop = 0;
   const mk = () => Array.from({ length: NB }, () => new THREE.Quaternion());
   const neckQ = new THREE.Quaternion(), tmpQ = new THREE.Quaternion();
@@ -914,6 +920,9 @@ export function createCharacter(scene, { cull = false } = {}) {
       for (const m of [...meshes, ...outlines]) m.visible = seen(m.userData.kind);
       for (const m of proxies) m.visible = !fine && seen(m.userData.kind);
     },
+    /** one of the people of the land speaking: how far the mouth is open now (0..1), and the eyes held shut (asleep) */
+    speak(k) { if (!mouth) return; mouth.open.visible = k > 0.08; mouth.arc.visible = !mouth.open.visible; mouth.open.scale.set(1, Math.max(0.1, k), 1); },
+    doze(on) { asleep = !!on; },
     /** world position of a hand ('L' = the −x hand, which holds the top of a rod) */
     hand(side, out = new THREE.Vector3()) { root.updateMatrixWorld(true); return J[side === 'L' ? 'handL' : 'handR'].getWorldPosition(out); },
     apply,
@@ -1253,9 +1262,18 @@ export function createCharacter(scene, { cull = false } = {}) {
       else { glow.visible = false; glow.intensity = 0; }
       // blink every few seconds (a clip may hold the eyelids itself: shut to taste the coffee)
       blinkT -= dt;
-      const shut = eyesK >= 0 ? Math.min(1, Math.max(0, eyesK)) : blinkT < 0.12 ? 1 : 0;
+      const shut = eyesK >= 0 ? Math.min(1, Math.max(0, eyesK)) : asleep || blinkT < 0.12 ? 1 : 0;
       for (const l of lids) { l.visible = shut > 0.02; l.rotation.x = 0.12 - (1 - shut) * l.userData.span; for (const sh of l.userData.shines) sh.visible = shut < 0.55; }
       if (blinkT < 0) blinkT = 2.5 + Math.random() * 3;
     },
   };
 }
+
+/** for the tests and tools (tools/folk-test.mjs): the parts one of the people of the land is built from, and their face */
+export function lookParts(s, x) {
+  s = sanitize(s);
+  const list = partsFor(s);
+  if (x) dressFolk(list, s, x, { cloth, plain, skin: (marks) => skinMat(s.skin, s.freckles, marks) });
+  return list.map((p) => ({ kind: p.kind, params: p.params, color: p.mat().color.getHex() }));
+}
+export function lookFace(face, s, x) { s = sanitize(s); const l = buildFace(face, s); if (x) folkFace(face, s, x, { toon, plain }); return l; }

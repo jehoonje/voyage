@@ -19,7 +19,7 @@ const FIRE_DIST = 1.35, SWING = 0.85, SWINGS = 3, SIT_REACH = 3;
 const CHOP_STAND = 1.02; // m from the trunk's centre where the axe blade meets the bark (times the tree's size)
 export const CAMP_COST = 6, RELIGHT_COST = 2, SIGN_COST = 3, BURN_MIN = 5; // a fire burns this long, then goes out by itself and stays as a cold camp
 
-export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign, onFelled, chopSwings = () => SWINGS }) {
+export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign, onFelled, chopSwings = () => SWINGS, burnMins = (n) => n, bigFire = () => false }) {
   let kind = null, phase = '', t = 0, fire = null, tree = null, swings = 0, hit = false, wobT = 9;
   let dir = [0, 1], th = 0, om = 0, bounced = false, settled = 0, stand = null;
   const pose = { ...STAND, axe: false };
@@ -62,7 +62,7 @@ export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign
     const x = P.x + Math.sin(P.face) * FIRE_DIST, z = P.z + Math.cos(P.face) * FIRE_DIST, h = sample(x, z).h;
     if (h < 0.2) { progress.toast('Camp', tt("Can't light a fire here"), tt('Step a little away from the water')); return false; }
     if (!pay(CAMP_COST, 'Camp')) return false;
-    fire = fires.spawn(x, h, z, { mine: true, ownerName: progress.state.name });
+    fire = fires.spawn(x, h, z, { mine: true, big: bigFire(), ownerName: progress.state.name });
     kind = 'camp'; phase = 'place'; t = 0;
     return true;
   }
@@ -123,12 +123,12 @@ export function createActions({ P, fires, fx, progress, onPickup, onCamp, onSign
       set(KNEEL, { armLX: -1.2 + r, armRX: -1.2 - r, armLZ: 0.25, armRZ: -0.25 });
       if (t > 0.4 && t - dt <= 0.4) sfx.play('ignite', { at: fire, jitter: 0.03 }); // the match struck
       if (t > 0.4 && t < 1.6) fires.strike(fire);
-      if (fire.relit && t > 1.1 && fire.state === 'cold') fires.relight(fire, serverNow() + BURN_MIN * 60000);
+      if (fire.relit && t > 1.1 && fire.state === 'cold') { fire.big = bigFire(); fires.relight(fire, serverNow() + burnMins(BURN_MIN) * 60000); }
       fires.setLevel(fire, ease((t - 1.1) / 1.4));
       if (t > 2.7) {
         phase = 'sit'; t = 0;
-        fire.litUntil = serverNow() + BURN_MIN * 60000;
-        progress.toast('Camp', tt(fire.relit ? 'Fire relit' : 'Campfire lit'), tt('Burns for {n} min · cook, rest or travel between camps', { n: BURN_MIN }));
+        fire.litUntil = serverNow() + burnMins(BURN_MIN) * 60000;
+        progress.toast('Camp', tt(fire.relit ? 'Fire relit' : 'Campfire lit'), tt('Burns for {n} min · cook, rest or travel between camps', { n: burnMins(BURN_MIN) }));
         if (!fire.relit) progress.gain(10);
         onCamp && onCamp(fire, fire.relit ? 'relit' : 'made');
         fire.relit = false;

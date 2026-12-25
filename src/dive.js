@@ -62,7 +62,7 @@ export function createDive(ctx) {
   const $ = (id) => document.getElementById(id);
   const gauge = $('breath'), bar = $('breathBar'), txt = $('breathTxt'), downBtn = $('diveDown'), jumpBtn = $('jumpBtn');
   let breath = 1, fainting = false, warned = false, upHeld = false, downHeld = false, toSurface = false, wasActive = false, jumpLabel = null, duck = 0, idleTop = 0;
-  const secs = () => breathSecs(progress.state.lvl), tank = () => !!(ctx.tank && ctx.tank()), quick = () => (ctx.quick ? ctx.quick() : 1);
+  const secs = () => breathSecs(progress.state.lvl) + (ctx.more ? ctx.more() : 0), tank = () => !!(ctx.tank && ctx.tank()), quick = () => (ctx.quick ? ctx.quick() : 1);
   const other = () => (ctx.elsewhere && ctx.elsewhere()) || null, noKind = () => '';
   const depthHere = () => -(other() || sample)(P.x, P.z).h;
   const seaHere = () => !!other() || biome(sample(P.x, P.z)) === 'sea'; // (all the water there is the sea)
