@@ -22,7 +22,7 @@ let coastBeach = 0, nb = 0, inland = 0, ni = 0;
 for (let k = 0; k < 400; k++) { const x = (k % 20) * 211 - 2100, z = Math.floor(k / 20) * 197 - 1900, s = sample(x, z); if (s.h > 0.5 && s.h < 3) { nb++; if (nearCoast(x, z)) coastBeach++; } if (s.h > 40) { ni++; if (nearCoast(x, z)) inland++; } }
 ok(coastBeach / Math.max(1, nb) > 0.4, `found along the coasts  ${(coastBeach / Math.max(1, nb) * 100).toFixed(0)}% of low shore ground`);
 ok(chunks.includes('.h < -6) return true; } // (the open sea'), "by the open sea only (its depth), not by a lake or a river (the lilies' lakes have no such depth near: chunks.js lilyHere)");
-ok(chunks.includes("else if (t === 'broad' && coastal && (b === 'meadow' || b === 'forest')) t = 'pohutukawa';") && chunks.includes('const coastal = nearCoast((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK);'), "a coastal chunk's broadleaf all pōhutukawa (one pair of meshes: no more draws)");
+ok(chunks.includes("else if (t === 'broad' && coastal) t = 'pohutukawa';") && chunks.includes('const coastal = nearCoast((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK);'), "a coastal chunk's broadleaf all pōhutukawa (one pair of meshes: no more draws)");
 ok(chunks.includes("t === 'pohutukawa' ? 0.03 + u * 0.12") && chunks.includes("t === 'palm' || t === 'willow' || t === 'pohutukawa'"), 'leaning out over the sea (downhill), as they do');
 ok(tex.includes('pohutukawaSpray([11, 0].includes(new Date().getMonth()))'), 'in flower in December and January');
 ok(/pohutukawa: \[\[G\.pohuTrunk, M\.bark\], \[G\.pohuCrown, M\.pohutukawa, 'broad'\]\]/.test(veg), "the oak's bark (a shade of its own each) and each tree its own green (the broadleaf tint)");

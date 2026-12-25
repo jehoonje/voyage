@@ -331,7 +331,7 @@ export class ChunkManager {
           : pickVegetation(b, r, s.h, vnoise(x * 0.0035 + 61, z * 0.0035 - 14), b === 'mountain' && s.h > 48 ? weights(s)[0] : 0); // stand: which kind of wood grows here; dry: a desert's high ground
         if (!t) continue;
         if (t === 'palm' && b === 'beach') t = shoreKind; // (one kind of palm to a chunk: palmKind above)
-        else if (t === 'broad' && coastal && (b === 'meadow' || b === 'forest')) t = 'pohutukawa';
+        else if (t === 'broad' && coastal) t = 'pohutukawa'; // (every one in the chunk, whatever wood it stands in: one pair of meshes)
         // autumn ground grows its own trees (seasons.js): the summer ones (and the mossy rocks) give way
         if (t !== 'stonehead' && autumnAt(x, z) > hash2(wi * 5 + 1, wj * 3 - 7)) continue;
         if (s.bloom > 0.05 + hash2(wi * 9 - 2, wj * 7 + 4) * 0.5) continue; // the blossom hills grow their own cherries, flowers and stones (wonderFlora.js)
