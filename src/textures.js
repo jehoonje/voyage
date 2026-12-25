@@ -189,6 +189,38 @@ function palmFrond(id = 6) {
   return toTexture(c);
 }
 
+/** cabbage-tree tuft (tī kōuka): long narrow sword-shaped leaves fanning up and out from one point 41% up the picture,
+ *  the outer ones bowing over at their tips, and below that point the old dead leaves hanging as a straw-brown skirt */
+function strapTuft(id = 23) {
+  seed(id);
+  const S = 256, [c, ctx] = canvas(S, S), ox = S / 2, oy = S * (1 - 0.414);
+  ctx.lineCap = 'round';
+  const blade = (ang, len, w, col, droop) => { // one leaf: a tapering blade, its tip bowed by its own weight
+    const N = 9;
+    let x = ox, y = oy, a = ang;
+    for (let k = 0; k < N; k++) {
+      const u = (k + 0.5) / N, step = len / N;
+      a += droop * u * 0.11;
+      const nx = x + Math.sin(a) * step, ny = y - Math.cos(a) * step;
+      ctx.strokeStyle = col(u); ctx.lineWidth = Math.max(0.7, w * (1 - u * 0.85));
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(nx, ny); ctx.stroke();
+      x = nx; y = ny;
+    }
+  };
+  // the skirt first (behind): dead leaves hanging straight down, straw to brown
+  for (let i = 0; i < 46; i++) {
+    const ang = Math.PI + between(-0.42, 0.42), l = between(38, 92), hu = between(30, 42), li = between(34, 56);
+    blade(ang, l, between(3, 5), (u) => hsl(hu, between(25, 38), li - u * 8), between(-0.3, 0.3));
+  }
+  // the living leaves: the inner ones nearly upright and stiff, the outer ones longer, bowing over
+  for (let i = 0; i < 70; i++) {
+    const t = between(-1, 1), ang = t * 1.45, l = between(78, 118) * (0.85 + 0.25 * Math.abs(t)), hu = between(88, 112), sa = between(32, 48), li = between(24, 40);
+    const young = Math.abs(t) < 0.3 && rnd() < 0.5;
+    blade(ang, l, between(3.4, 5.4), (u) => hsl(hu - (young ? 10 : 0), sa, li + (young ? 8 : 0) + u * 5), Math.sign(t) * Math.abs(t) * 2.2);
+  }
+  return toTexture(c);
+}
+
 /** fern frond: thin rachis along x, rows of small rounded pinnae tapering to the tip */
 function fernFrond(id = 21) {
   seed(id);
@@ -540,6 +572,7 @@ export function natureTextures() {
     pine: firSpray(),
     willow: willowStrands(),
     palm: palmFrond(),
+    strap: strapTuft(),
     fern: fernFrond(),
     bigleaf: bigLeaf(),
     barkBrown: bark({ base: hsl(28, 22, 26), dark: hsl(25, 25, 12), light: hsl(30, 15, 42), plates: 8, id: 7 }),

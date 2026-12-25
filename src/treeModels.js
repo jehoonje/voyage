@@ -246,6 +246,54 @@ function fronds(cards, tx, ty, count = 9) {
   }
 }
 
+/** a nikau's fronds: held up and out from the crownshaft like a feather duster, arching only near their tips; the two
+ *  oldest lower and flatter, as the outer fronds are before they fall (same cards as a coconut palm's crown: 9 × 6) */
+function nikauFronds(cards, ty, count = 9) {
+  for (let k = 0; k < count; k++) {
+    const old = k < 2, a = (k / count) * 6.283 + hash2(k, 17) * 0.5, dx = Math.cos(a), dz = Math.sin(a), sx = -dz, sz = dx;
+    const len = 2.7 * (0.88 + hash2(k, 13) * 0.24), up = old ? 0.55 : 0.95 + hash2(k, 15) * 0.35, W = 0.62;
+    const at = (t) => V(dx * len * t * 0.78, ty + len * t * up * 0.62 - (old ? 1.2 : 0.75) * t * t * t, dz * len * t * 0.78);
+    for (let sgi = 0; sgi < 6; sgi++) {
+      const t0 = sgi / 6, t1 = (sgi + 1) / 6, p0 = at(t0), p1 = at(t1);
+      const n = V(dx * 0.3, 1, dz * 0.3).normalize();
+      const sh0 = 0.62 + 0.45 * t0, sh1 = 0.62 + 0.45 * t1;
+      cards.quad(p0.clone().add(V(-sx * W, 0, -sz * W)), p1.clone().add(V(-sx * W, 0, -sz * W)), p1.clone().add(V(sx * W, 0, sz * W)), p0.clone().add(V(sx * W, 0, sz * W)),
+        [[t0, 0], [t1, 0], [t1, 1], [t0, 1]], [n, n, n, n], [sh0, sh1, sh1, sh0]);
+    }
+  }
+}
+
+/** a cabbage tree's leaf tuft at a branch tip: four crossed cards of the strap-leaf picture (its leaves fanning up from
+ *  a point 41% up the card, the dead skirt hanging below), each turned and tipped a little its own way */
+function tuft(cards, tip, size) {
+  const UV = [[0, 0], [1, 0], [1, 1], [0, 1]], O = 0.414;
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI + (rnd() - 0.5) * 0.35, tilt = (rnd() - 0.5) * 0.3;
+    const sx = Math.cos(a), sz = Math.sin(a), w = size / 2;
+    const upV = V(-sz * tilt, 1, sx * tilt).normalize();
+    const lo = tip.clone().addScaledVector(upV, -size * O), hi = tip.clone().addScaledVector(upV, size * (1 - O));
+    const side = V(sx * w, 0, sz * w);
+    const n = V(tip.x, 0, tip.z).normalize().add(V(0, 0.9, 0)).normalize(); // (lit as the outside of the crown is)
+    cards.quad(lo.clone().sub(side), lo.clone().add(side), hi.clone().add(side), hi.clone().sub(side), UV, [n, n, n, n], [0.62, 0.62, 1.05, 1.05]);
+  }
+}
+
+/** aNut on every vertex of g: (centre, number) for one of a palm's coconuts, (0,0,0,0) for anything else (vegetation.js
+ *  reads it: a nut shown or not, and how big, on each palm) */
+function withNut(g, c = null, k = 0) {
+  const n = g.attributes.position.count, a = new Float32Array(n * 4);
+  if (c) for (let i = 0; i < n; i++) { a[i * 4] = c.x; a[i * 4 + 1] = c.y; a[i * 4 + 2] = c.z; a[i * 4 + 3] = k; }
+  g.setAttribute('aNut', new THREE.BufferAttribute(a, 4));
+  return g;
+}
+
+/** a trunk whose parts bring their own colours (barkGeometry shades every part alike by height) */
+function paintedBark(parts) {
+  const g = mergeGeometries(parts.map((p) => (p.index ? p : p.setIndex([...Array(p.attributes.position.count).keys()]))));
+  g.computeBoundingSphere();
+  return g;
+}
+
 /* ---------- flat low-poly helpers kept for cactus and rock ---------- */
 const hash3 = (a, b, c) => hash2(a * 73856 + c * 19349, b * 83492 - c * 7);
 function prep(g) {
@@ -559,17 +607,71 @@ export function buildModels() {
     M.willowCurtain = cur.geometry();
   }
 
-  // palm: curved ringed trunk, coconuts, arched fronds
+  // palm: curved ringed trunk, coconuts, arched fronds. The coconuts are six, each told apart (aNut: its middle and its
+  // number), so each palm can show its own few of them, at its own size (vegetation.js: none on some, up to six on
+  // others); the nuts a lighter sphere each (they were half the trunk's triangles: now fewer in all)
   seed(6);
   {
     const h = 5.4, bend = 0.12, tx = top(h, bend);
+    const nuts = [0.2, 1.25, 2.3, 3.4, 4.4, 5.5].map((a, k) => {
+      const c = V(tx + Math.cos(a) * (0.2 + (k % 2) * 0.06), h - 0.28 - (k % 3) * 0.09, Math.sin(a) * (0.2 + (k % 2) * 0.06));
+      return withNut(new THREE.SphereGeometry(0.15, 6, 4).translate(c.x, c.y, c.z), c, k + 2);
+    });
     M.palmTrunk = barkGeometry([
-      trunk(h, 0.27, 0.16, { bend, flare: 1.55, hs: 10, uvU: 1, roots: 9, gnarl: 0.03, wander: 0.02 }), // palms: a tight root boss, no spreading roots
-      ...[0, 2.1, 4.2].map((a) => new THREE.SphereGeometry(0.17, 8, 6).translate(tx + Math.cos(a) * 0.2, h - 0.25, Math.sin(a) * 0.2)),
+      withNut(trunk(h, 0.27, 0.16, { bend, flare: 1.55, hs: 10, uvU: 1, roots: 9, gnarl: 0.03, wander: 0.02 })), // palms: a tight root boss, no spreading roots
+      ...nuts,
     ], [0.6, 1.05]);
     const cards = new Cards();
     fronds(cards, tx, h);
     M.palmFronds = cards.geometry();
+    M.palmCrown = { x: tx, y: h }; // (where the fronds spring from: each palm spreads and droops its own way round it, vegetation.js)
+  }
+
+  // nikau, New Zealand's own palm (Rhopalostylis sapida): a straight grey-green trunk ringed with old leaf scars, a
+  // smooth bulging green crownshaft up to a metre long at its top, and the fronds held up and out like a feather duster
+  // (not drooping as a coconut's do); a few sprays of small red fruit under the crownshaft. No more triangles than the
+  // coconut palm (its trunk 424 to the coconut's 480, its fronds the same 108)
+  seed(31);
+  {
+    const h = 5.6, cs = 1.0;
+    const stem = withNut(trunk(h, 0.2, 0.15, { bend: 0.015, flare: 1.35, hs: 10, uvU: 1, roots: 7, gnarl: 0.02, wander: 0.012 }));
+    const shaft = withNut(new THREE.LatheGeometry([[0.15, 0], [0.205, 0.12], [0.235, 0.4], [0.225, 0.7], [0.17, 0.92], [0.11, cs + 0.05]]
+      .map(([r, y]) => new THREE.Vector2(r, y)), 10).translate(0, h - 0.04, 0));
+    const fruit = [0.6, 2.6, 4.5].map((a) => withNut(new THREE.IcosahedronGeometry(0.12, 0).scale(1, 1.5, 1).translate(Math.cos(a) * 0.27, h - 0.1, Math.sin(a) * 0.27)));
+    const tone = (g, rgb, shade = null) => { // the trunk grey-green (shaded by height), the crownshaft green, the fruit red
+      const p = g.attributes.position, c = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i++) { const k = shade ? shade[0] + (shade[1] - shade[0]) * Math.min(1, p.getY(i) / (h * 0.6)) : 1; c[i * 3] = rgb[0] * k; c[i * 3 + 1] = rgb[1] * k; c[i * 3 + 2] = rgb[2] * k; }
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g;
+    };
+    M.nikauTrunk = paintedBark([tone(stem, [0.86, 1.0, 0.86], [0.6, 1.08]), tone(shaft, [0.82, 1.32, 0.6]), ...fruit.map((g) => tone(g, [2.3, 0.55, 0.45]))]);
+    const cards = new Cards();
+    nikauFronds(cards, h + cs);
+    M.nikauFronds = cards.geometry();
+  }
+
+  // cabbage tree, tī kōuka (Cordyline australis): a short corky trunk that has forked after flowering into a few stout
+  // branches, and those again, each ending in a dense tuft of long narrow sword-shaped leaves held up and out, the old
+  // dead ones hanging below as a brown skirt (the strap-leaf picture, vegetation.js). Its bark is the oaks' own
+  // (corky grey-brown, a shade of its own each: chunks.js). Trunk some 320 triangles, tufts 56
+  seed(32);
+  {
+    const stem = trunk(2.5, 0.25, 0.18, { flare: 1.45, seg: 10, hs: 6, uvU: 1.5, roots: 5, gnarl: 0.07, wander: 0.03 });
+    const parts = [stem], tips = [];
+    const fork = V(0, 2.42, 0);
+    [[0.35, 0.62], [2.45, 0.5], [4.4, 0.7]].forEach(([a, lean], k) => {
+      const len = 1.25 + rnd() * 0.35, d = V(Math.cos(a) * Math.sin(lean), Math.cos(lean), Math.sin(a) * Math.sin(lean));
+      const end = fork.clone().addScaledVector(d, len);
+      parts.push(limb(fork, end, 0.13, true));
+      for (const s of k === 1 ? [-1, 0, 1] : [-1, 1]) { // (each branch forked again: two ways, the middle one three)
+        const a2 = a + s * (0.45 + rnd() * 0.25), l2 = lean * 0.7 + 0.12, e2 = end.clone().add(V(Math.cos(a2) * Math.sin(l2), Math.cos(l2), Math.sin(a2) * Math.sin(l2)).multiplyScalar(0.7 + rnd() * 0.3));
+        parts.push(limb(end, e2, 0.085, true));
+        tips.push(e2);
+      }
+    });
+    M.cabbageTrunk = barkGeometry(parts, [0.62, 1.0]);
+    const cards = new Cards();
+    for (const t of tips) tuft(cards, t, 1.35 + rnd() * 0.3);
+    M.cabbageTufts = cards.geometry();
   }
 
   // bush: not one ball but a shrub's few clumps, as a real one grows from several stems: a broad low mass, two side

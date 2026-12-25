@@ -18,7 +18,7 @@ import { useTreeMaterials } from './glb.js';
 import { compileFor } from './warm.js';
 
 useTreeMaterials(TREE_MAT); // models built to stand among the oaks wear the oaks' bark and leaves
-import { CHOPPABLE, felled, poseTree, treeStretch } from './forestry.js';
+import { CHOPPABLE, felled, poseTree, treeStretch, treeTurn } from './forestry.js';
 
 import { CHUNK, CHUNK_RADIUS } from './reach.js';
 import { SHADOW_ONLY } from './layers.js';
@@ -27,7 +27,7 @@ const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)
 // phones stream a smaller ring of chunks (dense foliage is expensive)
 // what grows in winter in place of each summer thing (chunks below)
 const WINTER_KIND = { pine: 'snowpine', broad: 'snowpine', birch: 'snowpine', willow: 'snowpine', jungle: 'snowpine', rock: 'snowrock', log: 'snowlog', stump: 'snowstump' }; // (deadwood under snow, not green with moss)
-const WINTER_SLEEP = new Set(['bush', 'fern', 'bigleaf', 'palm', 'mushrooms', 'agarics', 'lilies']);
+const WINTER_SLEEP = new Set(['bush', 'fern', 'bigleaf', 'palm', 'nikau', 'cabbage', 'mushrooms', 'agarics', 'lilies']);
 const SEG = 32, RADIUS = CHUNK_RADIUS, R1 = CHUNK_RADIUS + 1, STEP = CHUNK / SEG, VEG_GRID = 4;
 /** the tall wood throws shadows only from chunks this close to yours (in chunks, rows and columns); the sun's
  *  shadow box (sky.js, 40-55 m) barely reaches further, so only its outer strip loses them */
@@ -107,7 +107,28 @@ function lilyHere(x, z, h, wi, wj) {
   return true;
 }
 export const cactusSize = (rr) => (0.38 + 1.5 * rr ** 1.6) * CACTUS_UP;
-const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, cactus: 0.42, birch: 0.18, willow: 0.58 };
+const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, nikau: 0.22, cabbage: 0.3, cactus: 0.42, birch: 0.18, willow: 0.58 };
+/* The beaches' palms (jehoon, Dec 25: "뉴질랜드처럼 야자나무 다양하면"): a stretch of coast grows one kind — coconut palms,
+   nikau or cabbage trees — so a chunk still draws its palms in one pair of meshes (no more draws); the kind from a slow
+   field at the chunk's middle, so a grove of one kind runs on along the shore for some hundreds of metres. The oases
+   keep their date palms (the coconut palm's shape). */
+export function palmKind(x, z) {
+  const k = vnoise(x * 0.0012 + 300, z * 0.0012 - 70);
+  return k < 0.02 ? 'palm' : k < 0.3 ? 'nikau' : 'cabbage';
+}
+/** [lean (rad), heading] of one palm: a coconut palm most of all leans, over toward the sea (downhill) give or take,
+ *  some barely, some by up to 15°; the nikau stand nearly straight, the cabbage trees a little askew */
+export function palmLean(t, rr, x, z, ground) {
+  const u = (rr * 5.13) % 1, w = (rr * 3.71) % 1;
+  const lean = t === 'palm' ? (u < 0.35 ? u * 0.1 : 0.035 + (u - 0.35) * 0.34) : t === 'nikau' ? u * 0.04 : u * 0.09;
+  let dir = w * 6.283;
+  if (t === 'palm') {
+    const gx = ground(x + 1.5, z) - ground(x - 1.5, z), gz = ground(x, z + 1.5) - ground(x, z - 1.5);
+    if (Math.hypot(gx, gz) > 0.05) dir = Math.atan2(-gz, -gx) + (w - 0.5) * 1.3;
+  }
+  return [lean, dir];
+}
+const LEANS = new Set(['palm', 'nikau', 'cabbage']);
 /** solid props: [collider radius, scale range [min, span]] before instance scale */
 const PROPS = { crag: [2.0, 0.8, 0.6], snag: [0.3, 0.8, 0.5], stonehead: [2.4, 0.95, 0.25], redrock: [0, 0.6, 1.6], snowrock: [0, 0.6, 1.6], rock: [0, 0.6, 1.6] };
 /** [centre height, radius] spheres approximating each tree type, before instance scale */
@@ -117,6 +138,8 @@ const OCCLUDERS = {
   broad: [[1.2, 0.5], [3.8, 2.0]],
   jungle: [[2, 0.6], [4.5, 0.6], [7.4, 3.0]],
   palm: [[2.5, 0.4], [5.3, 2.4]],
+  nikau: [[3, 0.3], [6.9, 1.9]],
+  cabbage: [[1.4, 0.35], [4.0, 1.8]],
   birch: [[1.6, 0.3], [4.9, 1.6]],
   willow: [[1.3, 0.6], [3.6, 2.7]],
 };
@@ -270,6 +293,7 @@ export class ChunkManager {
   }
 
   *_vegetation(cx, cz, group, out) {
+    const shoreKind = palmKind((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK);
     const lists = {}, gn = CHUNK / VEG_GRID;
     for (let gj = 0; gj < gn; gj++) {
       for (let gi = 0; gi < gn; gi++) {
@@ -288,6 +312,7 @@ export class ChunkManager {
           : b === 'desert' ? pickDesert(r, cactusGrove(x, z), rockyPatch(x, z), vnoise(x * 0.0035 + 61, z * 0.0035 - 14), s.dune || 0) // saguaros in groves, scrub only by the rocks, the great dunes bare (desertFields.js)
           : pickVegetation(b, r, s.h, vnoise(x * 0.0035 + 61, z * 0.0035 - 14), b === 'mountain' && s.h > 48 ? weights(s)[0] : 0); // stand: which kind of wood grows here; dry: a desert's high ground
         if (!t) continue;
+        if (t === 'palm' && b === 'beach') t = shoreKind; // (one kind of palm to a chunk: palmKind above)
         // autumn ground grows its own trees (seasons.js): the summer ones (and the mossy rocks) give way
         if (t !== 'stonehead' && autumnAt(x, z) > hash2(wi * 5 + 1, wj * 3 - 7)) continue;
         if (s.bloom > 0.05 + hash2(wi * 9 - 2, wj * 7 + 4) * 0.5) continue; // the blossom hills grow their own cherries, flowers and stones (wonderFlora.js)
@@ -314,6 +339,8 @@ export class ChunkManager {
     const meshes = [], trees = new Map(), solids = [], dummy = this._dummy, col = this._col;
     for (const t in lists) {
       const L = lists[t], cnt = L.length / 6, typeMeshes = [], lite = LOD_ON ? liteParts(t) : null;
+      let leans = null;
+      if (LEANS.has(t)) { leans = new Float32Array(cnt * 2); for (let q = 0; q < cnt; q++) { const [l, d] = palmLean(t, L[q * 6 + 3], L[q * 6], L[q * 6 + 2], (x, z) => sample(x, z).h); leans[q * 2] = l; leans[q * 2 + 1] = d; } }
       let part = -1;
       for (const [g, mat, tint] of TYPES[t]) {
         part++;
@@ -354,9 +381,9 @@ export class ChunkManager {
         for (let q = 0; q < cnt; q++) {
           const rr = L[q * 6 + 3], P = PROPS[t], sc = P ? P[1] + rr * P[2] : (t === 'cactus' ? cactusSize(rr) : 0.75 + rr * 0.6);
           dummy.position.set(L[q * 6], L[q * 6 + 1] - (t === 'stonehead' ? 0.6 : 0), L[q * 6 + 2]);
-          dummy.rotation.set(0, rr * 6.283, 0);
+          if (leans) treeTurn(dummy.quaternion, rr, leans[q * 2], leans[q * 2 + 1]); else dummy.rotation.set(0, rr * 6.283, 0);
           if (P && !P[0]) dummy.scale.set(sc * (1 + rr), sc * 0.65, sc); // boulders: squat
-          else if (TRUNK_R[t] && t !== 'cactus') dummy.scale.set(sc, sc * treeStretch(rr), sc);
+          else if (TRUNK_R[t] && t !== 'cactus') dummy.scale.set(sc, sc * treeStretch(rr, t), sc);
           else dummy.scale.setScalar(sc);
           dummy.updateMatrix();
           im.setMatrixAt(q, dummy.matrix);
@@ -390,6 +417,10 @@ export class ChunkManager {
         for (let q = 0; q < cnt; q++) {
           const rr = L[q * 6 + 3], key = L[q * 6 + 4] + ',' + L[q * 6 + 5];
           const tree = { key, type: t, x: L[q * 6], y: L[q * 6 + 1], z: L[q * 6 + 2], rr, sc: 0.75 + rr * 0.6, meshes: typeMeshes, idx: q, hidden: false, busy: false };
+          if (leans) { // (a leaning palm: how far its trunk drifts per metre up, for the hook: grapple.js)
+            const tl = Math.tan(tree.lean = leans[q * 2]); tree.leanDir = leans[q * 2 + 1];
+            tree.lx = tl * Math.cos(tree.leanDir); tree.lz = tl * Math.sin(tree.leanDir);
+          }
           if (felled.has(key)) { tree.hidden = true; poseTree(tree, 0, 0, 1, 0); }
           trees.set(key, tree);
           solids.push({ x: tree.x, z: tree.z, r: TRUNK_R[t] * tree.sc, top: Infinity, tree });
@@ -645,7 +676,7 @@ export class ChunkManager {
         if (dx * dx + dz * dz > r * r) continue;
         const parts = OCCLUDERS[t.type];
         const top = (parts ? Math.max(...parts.map(([h, rr]) => h + rr)) : 6) * t.sc;
-        out.push({ x: t.x, z: t.z, y: t.y, top, r: (TRUNK_R[t.type] || 0.3) * t.sc, key: t.key });
+        out.push({ x: t.x, z: t.z, y: t.y, top, r: (TRUNK_R[t.type] || 0.3) * t.sc, key: t.key, lx: t.lx, lz: t.lz });
       }
       for (const s of c.solids) { // the desert's saguaros hold a hook as well as a tree does
         if (!s.cactus) continue;

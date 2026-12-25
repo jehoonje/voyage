@@ -88,7 +88,7 @@ export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUs
   const from = new THREE.Vector3(), to = new THREE.Vector3(), tip = new THREE.Vector3();
 
   const unlocked = () => !!canUse();
-  const anchorOf = (t) => ({ x: t.x, y: t.y + Math.min(9, Math.max(2.2, t.top * ANCHOR)), z: t.z });
+  const anchorOf = (t) => { const up = Math.min(9, Math.max(2.2, t.top * ANCHOR)); return { x: t.x + (t.lx || 0) * up, y: t.y + up, z: t.z + (t.lz || 0) * up }; }; // (lx, lz: a leaning palm's trunk drifts this far per metre up: chunks.js)
 
   /** the hill in the way? (the terrain between your hip and the point, sampled along the line) */
   function clearLine(ax, ay, az, bx, by, bz) {

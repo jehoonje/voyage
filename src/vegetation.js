@@ -70,6 +70,8 @@ const M = {
   bush: foliage(T.bush),
   pine: foliage(T.pine),
   palm: foliage(T.palm),
+  nikau: foliage(T.palm), // (the same frond picture; held up stiff, so without the coconut palms' own droop below)
+  cabbage: foliage(T.strap),
   willow: foliage(T.willow, { hang: true }),
   fern: foliage(T.fern),
   bigleaf: foliage(T.bigleaf),
@@ -81,6 +83,50 @@ const M = {
   stone: vegShader(Lm(0xffffff), { stone: true }), // colours painted into the model
   bone: vegShader(Lm(0xffffff)), // (bleached bone: no lichen, no rock grain)
 };
+
+/* Each palm its own: how many of its six coconuts it carries (none on about one in seven) and how big, and how wide
+   and how low its fronds spread, from its own place in the world (hash of the instance's position: the same palm the
+   same every visit). In the drawing only (the shadows keep the crown's mean shape, as they keep it still in the wind):
+   no more drawn, a few sums a vertex. */
+const PALM_HASH = /* glsl */ `
+float palmHash(vec2 p, float k) { vec3 q = fract(vec3(p.xyx + k) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }`;
+{
+  const prev = M.palmBark.onBeforeCompile;
+  M.palmBark.onBeforeCompile = (sh, r) => {
+    prev(sh, r);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute vec4 aNut;${PALM_HASH}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef USE_INSTANCING
+  if (aNut.w > 1.5) { // one of a coconut palm's nuts (treeModels.js): shown if within this palm's count, at its size
+    vec2 ip = instanceMatrix[3].xz;
+    float shown = floor(palmHash(ip, 3.) * 7.), size = mix(.7, 1.4, palmHash(ip, 7.));
+    transformed = aNut.xyz + (transformed - aNut.xyz) * (aNut.w - 2. < shown ? size : 0.);
+  }
+#endif`);
+  };
+  const key = M.palmBark.customProgramCacheKey;
+  M.palmBark.customProgramCacheKey = () => key() + '|nuts';
+}
+{
+  const C = G.palmCrown, prev = M.palm.onBeforeCompile;
+  M.palm.onBeforeCompile = (sh, r) => {
+    prev(sh, r);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>${PALM_HASH}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef USE_INSTANCING
+  { // a coconut palm's fronds: spread a little wider or tighter, and drooping more or less toward their tips
+    vec2 ip = instanceMatrix[3].xz, o = transformed.xz - vec2(${C.x.toFixed(3)}, 0.);
+    float spread = mix(.86, 1.16, palmHash(ip, 11.)), droop = mix(-.35, 1., palmHash(ip, 13.)), d = length(o);
+    transformed.xz = vec2(${C.x.toFixed(3)}, 0.) + o * spread;
+    transformed.y -= droop * .085 * d * d * step(${(C.y - 1.6).toFixed(2)}, transformed.y);
+  }
+#endif`);
+  };
+  const key = M.palm.customProgramCacheKey;
+  M.palm.customProgramCacheKey = () => key() + '|fronds';
+}
 
 /** the oaks' own bark and leaves, for models made to stand among them (glb.js: materials named bark_vc / leaf_vc) */
 export const TREE_MAT = { bark: M.bark, leaf: M.broad };
@@ -96,7 +142,7 @@ export const TINT = {
 /** ground cover: low plants whose shadows are not worth the alpha-cutout pass (chunks.js leaves them out of it) */
 export const LOW_GROWTH = new Set(['bush', 'fern', 'bigleaf', 'dryshrub', 'mushrooms', 'agarics', 'lilies']);
 /** the tall wood: throws shadows only from chunks close to you (chunks.js NEAR) */
-export const TALL = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'birch', 'willow']);
+export const TALL = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'nikau', 'cabbage', 'birch', 'willow']);
 
 /** each type: list of [geometry, material, tintKey?] parts sharing one transform */
 export const TYPES = {
@@ -106,6 +152,8 @@ export const TYPES = {
   broad: [[G.broadTrunk, M.bark], [G.broadCrown, M.broad, 'broad']],
   jungle: [[G.jungTrunk, M.bark], [G.jungCrown, M.jungle, 'jungle'], [G.jungVines, M.willow, 'jungle']],
   palm: [[G.palmTrunk, M.palmBark], [G.palmFronds, M.palm, 'palm']],
+  nikau: [[G.nikauTrunk, M.palmBark], [G.nikauFronds, M.nikau, 'palm']], // New Zealand's palm (treeModels.js); a stretch of beach grows one kind (chunks.js)
+  cabbage: [[G.cabbageTrunk, M.bark], [G.cabbageTufts, M.cabbage, 'palm']], // the cabbage tree, tī kōuka
   cactus: [[G.cactus, M.cact]],
   rock: [[G.rock, M.rock]],
   bush: [[G.bush, M.bush, 'bush']],

@@ -70,6 +70,22 @@ function plain(g) {
   if (g.index) out.setIndex(Array.from(g.index.array));
   return out;
 }
+/** an attribute the simplifier does not carry (a palm's aNut: which coconut a vertex belongs to) put back on the
+ *  simplified mesh from the original vertex at the same place (the simplifier only takes vertices away, it moves none);
+ *  false if some vertex has no such twin */
+function restore(out, g, name) {
+  const P = g.attributes.position, A = g.attributes[name], w = A.itemSize, at = new Map();
+  const key = (x, y, z) => `${Math.round(x * 1e4)},${Math.round(y * 1e4)},${Math.round(z * 1e4)}`;
+  for (let i = 0; i < P.count; i++) at.set(key(P.getX(i), P.getY(i), P.getZ(i)), i);
+  const Q = out.attributes.position, arr = new Float32Array(Q.count * w);
+  for (let i = 0; i < Q.count; i++) {
+    const j = at.get(key(Q.getX(i), Q.getY(i), Q.getZ(i)));
+    if (j === undefined) return false;
+    for (let e = 0; e < w; e++) arr[i * w + e] = A.getComponent(j, e);
+  }
+  out.setAttribute(name, new THREE.BufferAttribute(arr, w));
+  return true;
+}
 /** a trunk or bark: simplified to about LITE_TRUNK of its triangles (kept whole if the simplifier would lose an attribute) */
 export function liteTrunk(g) {
   // the simplifier welds the vertices first (a bark mesh repeats them along its seams), so how many to take away is
@@ -87,7 +103,7 @@ export function liteTrunk(g) {
       if (tri(out) <= want) break;
     }
     if (!best) return src;
-    for (const name in g.attributes) if (!best.attributes[name]) return src;
+    for (const name in g.attributes) if (!best.attributes[name] && !restore(best, g, name)) return src;
     best.computeBoundingSphere();
     return best;
   } catch { return src; }
