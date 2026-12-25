@@ -1,6 +1,7 @@
 // The cabin's furniture files (cabin.js): Poly Haven's CC0 pieces, made small by tools/cabin-assets.mjs
 // (1k textures, meshopt) into public/assets/models/cabin/<key>.glb. That script writes this list too: a piece named
 // here is drawn from its file, any other by the simple model cabin.js builds, the same size.
+// (The last eighteen are the game's own: tools/room-hanok, room-stilt and room-adobe .blend.py.)
 export const CABIN_FILES = {
   stove: 'assets/models/cabin/stove.glb',
   chandelier: 'assets/models/cabin/chandelier.glb',
@@ -43,4 +44,22 @@ export const CABIN_FILES = {
   mirror: 'assets/models/cabin/mirror.glb',
   axe: 'assets/models/cabin/axe.glb',
   ukulele: 'assets/models/cabin/ukulele.glb',
+  soban: 'assets/models/cabin/soban.glb',
+  byeongpung: 'assets/models/cabin/byeongpung.glb',
+  bandaji: 'assets/models/cabin/bandaji.glb',
+  jang: 'assets/models/cabin/jang.glb',
+  boryo: 'assets/models/cabin/boryo.glb',
+  yo: 'assets/models/cabin/yo.glb',
+  bangseok: 'assets/models/cabin/bangseok.glb',
+  deungjan: 'assets/models/cabin/deungjan.glb',
+  moonJar: 'assets/models/cabin/moonJar.glb',
+  rattanChair: 'assets/models/cabin/rattanChair.glb',
+  canopyBed: 'assets/models/cabin/canopyBed.glb',
+  surfboard: 'assets/models/cabin/surfboard.glb',
+  pottedPalm: 'assets/models/cabin/pottedPalm.glb',
+  wovenLamp: 'assets/models/cabin/wovenLamp.glb',
+  divan: 'assets/models/cabin/divan.glb',
+  brassTable: 'assets/models/cabin/brassTable.glb',
+  starLantern: 'assets/models/cabin/starLantern.glb',
+  kilim: 'assets/models/cabin/kilim.glb',
 };

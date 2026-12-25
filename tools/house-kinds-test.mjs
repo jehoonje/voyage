@@ -13,7 +13,7 @@ globalThis.addEventListener = noop;
 const THREE = await import('three');
 const { createHomes, groundCheck, tiersOf } = await import('../src/homes.js');
 const { KINDS, KIND_CODE, DECK, OVER_SEA, pierOf } = await import('../src/houseKinds.js');
-const { encodeLayout, decodeLayout, extrasOf, kindOf, kindShape, CATALOG } = await import('../src/cabin.js');
+const { encodeLayout, decodeLayout, extrasOf, kindOf, kindShape, CATALOG, BY_KEY, canPlace, firstRoom, baseOf, roofAt, spotsOf, ROOM, FLOOR, UP } = await import('../src/cabin.js');
 const { createPhysics } = await import('../src/physics.js');
 const { sample } = await import('../src/world.js');
 const { underHouse } = await import('../src/homeGround.js');
@@ -147,6 +147,71 @@ const at = (l) => `(${l.x.toFixed(2)}, ${l.z.toFixed(2)}) y ${l.y.toFixed(2)}`;
   W = setup('stilt', A, 3, 5); W.put(-2, 0.9, 0.45); l = W.go(-4, 0.9, 5); ok('stilt: over the bridge to the pavilion', Math.abs(l.y - DECK) < 0.05 && l.x < -3.6, at(l));
   for (let t = 1; t <= 3; t++) for (let s = 0; s <= 5; s++) setup('stilt', A, t, s);
   ok('stilt: not on dry land', !groundCheck('house', 0, 0, 'stilt', 0).ok);
+}
+/* ---------- inside: each its own room, a few things in it from the start, eighteen new pieces ---------- */
+{
+  const { CABIN_FILES } = await import('../src/cabinFiles.js');
+  const fresh = CATALOG.slice(44);
+  ok('eighteen new pieces, on the end of the list, ids the code can hold', fresh.length === 18 && CATALOG.length <= 63 && CATALOG[43].key === 'rugWool');
+  for (const c of fresh) {
+    ok(`${c.key}: named in Korean`, !!ko[c.name]);
+    const j = jsonOf(CABIN_FILES[c.key]);
+    // (its size as the file has it: the bounds of its points through its nodes)
+    let lo = [9, 9, 9], hi = [-9, -9, -9];
+    const walk = (i, m) => { const q = j.nodes[i], M = m.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(...(q.translation || [0, 0, 0])), new THREE.Quaternion(...(q.rotation || [0, 0, 0, 1])), new THREE.Vector3(...(q.scale || [1, 1, 1]))));
+      if (q.mesh !== undefined) for (const p of j.meshes[q.mesh].primitives) { const a = j.accessors[p.attributes.POSITION], k = a.normalized ? (a.componentType === 5122 ? 32767 : 127) : 1; for (const s of [a.min, a.max]) { const v = new THREE.Vector3(s[0] / k, s[1] / k, s[2] / k).applyMatrix4(M).toArray(); lo = lo.map((x, n) => Math.min(x, v[n])); hi = hi.map((x, n) => Math.max(x, v[n])); } }
+      for (const n of q.children || []) walk(n, M); };
+    for (const n of j.scenes[0].nodes) walk(n, new THREE.Matrix4());
+    const k = c.w / (hi[0] - lo[0]), d = (hi[2] - lo[2]) * k, h = (hi[1] - lo[1]) * k;
+    ok(`${c.key}: as big as the list says`, Math.abs(k - 1) < 0.04 && Math.abs(d - c.d) < 0.05 && Math.abs(h - c.h) < 0.16, `${(hi[0] - lo[0]).toFixed(2)} × ${d.toFixed(2)} × ${h.toFixed(2)}`);
+  }
+  for (const k of Object.keys(KINDS)) {
+    const list = firstRoom(k), put = [];
+    for (const it of list) { const r = canPlace(put, it); ok(`${k}: ${it.key} fits where it is set down`, r.ok, r.why); put.push(it); }
+    const code = encodeLayout(list, extrasOf(kindShape(k)));
+    ok(`${k}: its first things are kept, and its kind with them`, DB.test(code) && code.length < 880 && decodeLayout(code).length === list.length && kindOf(code) === k);
+    const j = jsonOf(KINDS[k].room), names = j.nodes.map((q) => q.name || '');
+    ok(`${k}: a room of its own: floor, four walls, roof`, ['floor', 'roof', 'wall_back', 'wall_front', 'wall_left', 'wall_right'].every((p) => names.includes(p)) && j.materials.some((m) => m.name === 'glass_glow'));
+    for (const lamp of ['chandelier', 'wovenLamp']) for (const z of [0, 1.5]) { const b = baseOf([], { key: lamp, x: 0, z, r: 0 }, -1, k), c = BY_KEY[lamp]; ok(`${k}: a ${lamp} hangs under its ceiling, at ${z}`, b + c.h < roofAt(z, k) - FLOOR && (z || b > 1.74), b.toFixed(2)); }
+  }
+  // walked into: a preview's room, its furniture solid, a floor cushion to sit on
+  const A = find('hanok', true), W = setup('hanok', A, 1, 5);
+  const B = { x: A.x + 40, z: A.z, face: 0.8 };
+  W.homes.showOther({ kind: 'house', x: B.x, z: B.z, face: B.face, tier: 3, stage: 5, shape: encodeLayout(firstRoom('hanok'), extrasOf(kindShape('hanok'))), name: 'x', owner: 'preview:hanok' }, true);
+  P.x = B.x; P.z = B.z + 12; P.y = sample(P.x, P.z).h;
+  ok('a preview: straight into its room', W.homes.stepIn(B.x, B.z));
+  for (let i = 0; i < 60; i++) W.homes.update(DT, i * 16);
+  const c = W.homes.cabin, rec = c.inside; ok('…and standing in it', c.placed && rec.style === 'hanok' && Math.abs(P.y - (rec.y + UP + FLOOR)) < 0.05);
+  ok('…free to rearrange it', c.decor.can);
+  W.phys.setIndoors(() => W.homes.indoorSolids());
+  const cs = Math.cos(B.face), sn = Math.sin(B.face), w = (lx, lz) => [B.x + lx * cs + lz * sn, B.z - lx * sn + lz * cs], loc = () => { const dx = P.x - B.x, dz = P.z - B.z; return [dx * cs - dz * sn, dx * sn + dz * cs]; };
+  const walk = (lx, lz, secs) => { for (let i = 0; i < secs * 60; i++) { const [x, z] = w(lx, lz), d = Math.hypot(x - P.x, z - P.z); if (d < 0.1) break; W.phys.step(P, DT, (x - P.x) / d, (z - P.z) / d, false); c.keep(); W.homes.update(DT, i * 16); } return loc(); };
+  let l = walk(1.25, -3, 4); ok('…stopped by the table and the seat, not through them', l[1] > -1.3, l.map((v) => v.toFixed(2)).join());
+  walk(1.25, 0.2, 3); l = walk(0.45, -0.1, 3); const u = c.near([]); ok('…a cushion to sit on', u && u.mode === 'cabinUse', JSON.stringify(u && u.mode));
+  c.use(rec); for (let i = 0; i < 60; i++) W.homes.update(DT, i * 16); ok('…sitting up on it, not in the floor', c.acting === 'floorSit' && Math.abs(P.y - (rec.y + UP + FLOOR) - 0.08) < 0.01);
+  c.standUp(); ok('nothing of a preview is saved as yours', W.homes.house && W.homes.house.x === A.x);
+  // its own room drawn from its file (the real file, less its pictures), in place of the log room that stood in
+  const { gltfLoader } = await import('../src/glb.js');
+  const parsed = (rel) => new Promise((yes, no) => {
+    const b = readFileSync(new URL('../public/' + rel, import.meta.url)), len = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + len).toString());
+    for (const m of j.materials) { delete m.emissiveTexture; delete m.pbrMetallicRoughness.baseColorTexture; } delete j.textures; delete j.images;
+    let s = Buffer.from(JSON.stringify(j)); s = Buffer.concat([s, Buffer.alloc((4 - (s.length % 4)) % 4, 32)]); const rest = b.subarray(20 + len), h = Buffer.alloc(20);
+    b.copy(h, 0, 0, 20); h.writeUInt32LE(20 + s.length + rest.length, 8); h.writeUInt32LE(s.length, 12);
+    const all = Buffer.concat([h, s, rest]); gltfLoader().parse(all.buffer.slice(all.byteOffset, all.byteOffset + all.length), '', yes, no);
+  });
+  const names = (room) => [...new Set(room.g.children.map((q) => q.userData.part).filter(Boolean))].sort().join();
+  for (const k of ['hanok', 'stilt', 'adobe']) {
+  if (k !== 'hanok') { c.leave(); for (let i = 0; i < 60; i++) W.homes.update(DT, i * 16);
+    W.homes.showOther({ kind: 'house', x: B.x, z: B.z, face: B.face, tier: 3, stage: 5, shape: encodeLayout(firstRoom(k), extrasOf(kindShape(k))), name: 'x', owner: 'preview:hanok' }, true); W.homes.stepIn(B.x, B.z); for (let i = 0; i < 60; i++) W.homes.update(DT, i * 16); }
+  const before = c.roomNow.g.children.filter((q) => q.userData.part).length;
+  const g = await parsed(KINDS[k].room); c.roomFile(k).install('room', g.scene); W.homes.update(DT, 0);
+  const parts = c.roomNow.g.children.filter((q) => q.userData.part), box = new THREE.Box3(); for (const q of parts) { q.updateMatrix(); q.geometry.computeBoundingBox(); box.union(q.geometry.boundingBox.clone().applyMatrix4(q.matrix)); }
+  ok(k + ': ' + 'its own room comes in for the stand-in', before > 0 && parts.length !== before && names(c.roomNow) === 'back,floor,front,left,right,roof', `${before} → ${parts.length}: ${names(c.roomNow)}`);
+  ok(k + ': ' + '…round the same floor', Math.abs(box.min.x - ROOM.x0) < 0.4 && Math.abs(box.max.x - ROOM.x1) < 0.4 && Math.abs(box.min.z - ROOM.z0) < 0.4 && Math.abs(box.max.z - ROOM.z1) < 0.4 && box.min.y > FLOOR - 0.5 && box.min.y < FLOOR && box.max.y > FLOOR + 2.4, [box.min, box.max].map((v) => v.toArray().map((q) => q.toFixed(2)).join()).join(' … '));
+  const rel = (q) => q.geometry.boundingBox.clone().applyMatrix4(q.matrix).getCenter(new THREE.Vector3());
+  ok(k + ': ' + '…its back wall at the back, its left wall on the left', parts.filter((q) => q.userData.part === 'back').every((q) => rel(q).z < -2.8) && parts.filter((q) => q.userData.part === 'left').every((q) => rel(q).x < -2.4) && parts.filter((q) => q.userData.part === 'front').some((q) => rel(q).z > 2.8));
+  ok(k + ': ' + '…the furniture still in it', c.roomNow.items.length === firstRoom(k).length);
+  }
 }
 ok('a log house stays a log house', tiersOf({ style: 'log' })[1].name === 'Log cabin' && KIND_CODE[0] === 'log');
 console.log(bad ? `${bad} of ${n} failed` : `house kinds: all ${n} passed`);
