@@ -28,6 +28,34 @@ function thin(get, n, per, attrs) {
   out.computeBoundingSphere();
   return out;
 }
+/** a palm's crown, far off: thinned by whole fronds (every other one kept, each a strip of `segs` cards) rather than by
+ *  single cards, which left the fronds broken into scattered pieces; each kept frond widened (1.8 across, round its
+ *  own midrib) so the crown stays about as full against the sky. No more triangles than liteCards keeps (half) */
+const FROND_WIDEN = 1.8;
+export function liteFronds(g, segs) {
+  const per = 6 * segs, n = g.attributes.position.count, fronds = Math.floor(n / per);
+  if (fronds < 4 || n % per) return liteCards(g);
+  const keep = []; for (let f = 0; keep.length < Math.floor(fronds / 2); f += 2) keep.push(f); // (no more than half: no more triangles than liteCards)
+  const out = new THREE.BufferGeometry(), A = g.attributes;
+  for (const name in A) {
+    const a = A[name], w = a.itemSize, arr = new Float32Array(keep.length * per * w);
+    keep.forEach((f, j) => { for (let i = 0; i < per; i++) for (let e = 0; e < w; e++) arr[(j * per + i) * w + e] = a.getComponent(f * per + i, e); });
+    out.setAttribute(name, new THREE.BufferAttribute(arr, w));
+  }
+  // a card's six corners are a, b, c, a, c, d (a, d at its near end, b, c at its far end): each pushed out from the
+  // middle of its own end
+  const P = out.attributes.position, v = new THREE.Vector3(), o = new THREE.Vector3(), mid = new THREE.Vector3();
+  for (let c0 = 0; c0 < P.count; c0 += 6) {
+    const near = mid.clone().fromBufferAttribute(P, c0).add(o.fromBufferAttribute(P, c0 + 5)).multiplyScalar(0.5);
+    const far = new THREE.Vector3().fromBufferAttribute(P, c0 + 1).add(o.fromBufferAttribute(P, c0 + 2)).multiplyScalar(0.5);
+    for (const [i, m] of [[0, near], [3, near], [5, near], [1, far], [2, far], [4, far]]) {
+      v.fromBufferAttribute(P, c0 + i).sub(m).multiplyScalar(FROND_WIDEN).add(m);
+      P.setXYZ(c0 + i, v.x, v.y, v.z);
+    }
+  }
+  out.computeBoundingSphere();
+  return out;
+}
 /** leaf cards: non-indexed, 6 vertices a card; or indexed, two triangles a card (as a quad is exported) */
 export function liteCards(g) {
   if (g.index) return liteIndexedCards(g);

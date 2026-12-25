@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { vnoise } from '../src/noise.js';
 import { buildModels } from '../src/treeModels.js';
-import { liteTrunk } from '../src/lite.js';
+import { liteTrunk, liteFronds, liteCards } from '../src/lite.js';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m); if (!c) fails++; };
 const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
@@ -37,6 +37,18 @@ ok(nutIds.size === 6, `the coconut palm's six coconuts each told apart  ${[...nu
   ok(b / r > 1.15 && r / c.count > 0.85, `the cabbage tree's bark a paler, greyer cork than the oaks' brown  (blue/red ${(b / r).toFixed(2)}, light ${(r / c.count).toFixed(2)})`); }
 { const b = new THREE.Box3().setFromBufferAttribute(M.cabbageTrunk.attributes.position); ok(b.max.x - b.min.x > 1.6 && b.max.z - b.min.z > 1.6, `the cabbage tree forks into a spread of branches  ${(b.max.x - b.min.x).toFixed(1)} × ${(b.max.z - b.min.z).toFixed(1)} m`); }
 { const lite = liteTrunk(M.palmTrunk); ok(lite !== M.palmTrunk && lite.attributes.aNut && tri(lite) < tri(M.palmTrunk), `the far, lighter coconut palm keeps its coconuts told apart  ${tri(lite)} triangles`); }
+
+// far off: the crown thinned by whole fronds (a frond's cards stay joined end to end), no more triangles than before
+for (const [k, segs] of [['palmFronds', 4], ['dateFronds', 4], ['nikauFronds', 6]]) {
+  const L = liteFronds(M[k], segs), P = L.attributes.position, per = 6 * segs; let joined = true;
+  for (let f = 0; f < P.count / per; f++) for (let c = 0; c < segs - 1; c++) { // card c's far end is card c+1's near end
+    const o = f * per + c * 6, far = new THREE.Vector3().fromBufferAttribute(P, o + 1).add(new THREE.Vector3().fromBufferAttribute(P, o + 2)).multiplyScalar(0.5);
+    const near = new THREE.Vector3().fromBufferAttribute(P, o + 6).add(new THREE.Vector3().fromBufferAttribute(P, o + 11)).multiplyScalar(0.5);
+    if (far.distanceTo(near) > 1e-3) joined = false;
+  }
+  ok(joined && tri(L) <= tri(liteCards(M[k])), `${k} far off: whole fronds kept, joined end to end, no more triangles  ${tri(L)} (cards ${tri(liteCards(M[k]))})`);
+}
+ok(veg.includes("FROND_SEGS[t] && mat.alphaTest ? liteFronds(g, FROND_SEGS[t])") && /const FROND_SEGS = \{ palm: 4, datepalm: 4, nikau: 6 \}/.test(veg), 'the far palms drawn with them');
 
 // which kind where: groves along the shore, one kind a chunk
 const palmKind = fn(chunks, "palmKind", "vnoise"), CH = 48;

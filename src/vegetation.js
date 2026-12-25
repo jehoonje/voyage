@@ -1,6 +1,6 @@
 // Vegetation library: models, materials with wind and per-biome spawn rules.
 import * as THREE from 'three';
-import { liteCards, liteTrunk } from './lite.js';
+import { liteCards, liteTrunk, liteFronds } from './lite.js';
 import { addFade } from './forestry.js';
 import { buildModels } from './treeModels.js';
 import { natureTextures } from './textures.js';
@@ -208,10 +208,11 @@ const LITE = {};
 
 /** the lighter parts of a tall tree, in TYPES[t]'s order (null: this kind has none) */
 const LITE_ROCK = { crag: 'cragLite' }; // (the sculpted rocks: a coarser sculpt, treeModels.js)
+const FROND_SEGS = { palm: 4, datepalm: 4, nikau: 6 }; // (cards to a frond: treeModels.js; thinned frond by frond far off)
 export function liteParts(t) {
   if (LITE_ROCK[t]) return [G[LITE_ROCK[t]]];
   if (!TALL.has(t) || !TYPES[t]) return null;
-  if (!LITE[t]) LITE[t] = TYPES[t].map(([g, mat]) => (mat.alphaTest && !g.index && g.attributes.position.count % 6 === 0 && g.attributes.position.count > 60 ? liteCards(g) : g.index ? liteTrunk(g) : g));
+  if (!LITE[t]) LITE[t] = TYPES[t].map(([g, mat]) => (FROND_SEGS[t] && mat.alphaTest ? liteFronds(g, FROND_SEGS[t]) : mat.alphaTest && !g.index && g.attributes.position.count % 6 === 0 && g.attributes.position.count > 60 ? liteCards(g) : g.index ? liteTrunk(g) : g));
   return LITE[t];
 }
 
