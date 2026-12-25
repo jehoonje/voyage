@@ -106,14 +106,14 @@ function barkGeometry(parts, shade = [0.55, 1.05]) {
 class Cards {
   constructor() { this.pos = []; this.nrm = []; this.uv = []; this.col = []; }
   /** quad with corners a,b,c,d (counter-clockwise), uvs, per-corner normal and shade */
-  quad(a, b, c, d, uvs, normals, shades, tag = 0) { // (tag: a trace taken off the blue, unseen, to tell one card from another in a shader)
+  quad(a, b, c, d, uvs, normals, shades, tag = 0) { // (tag: a trace taken off the blue, unseen, to tell one card (or, as four, one corner) from another in a shader)
     const vs = [a, b, c, a, c, d], idx = [0, 1, 2, 0, 2, 3];
     vs.forEach((v, k) => {
       const j = idx[k];
       this.pos.push(v.x, v.y, v.z);
       this.nrm.push(normals[j].x, normals[j].y, normals[j].z);
       this.uv.push(uvs[j][0], uvs[j][1]);
-      this.col.push(shades[j], shades[j], shades[j] - tag);
+      this.col.push(shades[j], shades[j], shades[j] - (Array.isArray(tag) ? tag[j] : tag));
     });
   }
   geometry() {
@@ -219,16 +219,17 @@ function firCrown(cards, { y0 = 0.5, y1 = 8.7, whorls = 14, maxLen = 2.4 } = {})
 }
 
 /** willow curtains: vertical strand cards hanging from the crown rim, facing outward */
-function curtains(cards, cx, cy, count) {
+function curtains(cards, cx, cy, count, tag = 0) {
   for (let k = 0; k < count; k++) {
     const a = (k / count) * 6.283 + rnd() * 0.3, out = V(Math.cos(a), 0, Math.sin(a)), side = V(-out.z, 0, out.x);
     const rad = 1.3 + rnd() * 1.4, top = cy + 0.4 - rad * 0.25, len = 2.6 + rnd() * 1.4, w = 0.9;
     const c0 = V(cx + out.x * rad, top, out.z * rad), c1 = c0.clone().addScaledVector(out, 0.35).add(V(0, -len, 0));
     const n = out.clone().add(V(0, 0.2, 0)).normalize();
     cards.quad(c1.clone().addScaledVector(side, -w / 2), c1.clone().addScaledVector(side, w / 2), c0.clone().addScaledVector(side, w / 2), c0.clone().addScaledVector(side, -w / 2),
-      [[0, 0], [1, 0], [1, 1], [0, 1]], [n, n, n, n], [0.6, 0.6, 1.05, 1.05]);
+      [[0, 0], [1, 0], [1, 1], [0, 1]], [n, n, n, n], [0.6, 0.6, 1.05, 1.05], [tag, tag, 0, 0]); // (its hanging tips told apart, on a willow: vegetation.js)
   }
 }
+export const CURTAIN_TAG = 0.0008; // (a willow strand's lower corners: each willow lets its curtain hang its own length, vegetation.js)
 
 /** palm fronds: arched strips mapped with the frond texture (u along, v across). A real coconut palm carries a crown of
  *  twenty-odd fronds, the young ones standing up in the middle, the old ones hanging low round the outside: here 13 in
@@ -623,7 +624,7 @@ export function buildModels() {
     crown(dome, V(cx, 4.4, 0), V(2.5, 1.1, 2.5), 40, 1.4);
     M.willowDome = dome.geometry();
     const cur = new Cards();
-    curtains(cur, cx, 4.5, 46);
+    curtains(cur, cx, 4.5, 46, CURTAIN_TAG); // (each willow's own length: vegetation.js)
     M.willowCurtain = cur.geometry();
   }
 

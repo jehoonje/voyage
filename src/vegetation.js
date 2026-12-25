@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { liteCards, liteTrunk, liteFronds, liteTufts } from './lite.js';
 import { addFade } from './forestry.js';
-import { buildModels, FROND_TAG } from './treeModels.js';
+import { buildModels, FROND_TAG, CURTAIN_TAG } from './treeModels.js';
 import { natureTextures } from './textures.js';
 import { vegPatch } from './vegPatch.js';
 
@@ -167,6 +167,21 @@ for (const mat of [M.palmBark, M.dateBark]) { // (the date palms' dates the same
   M.palm.customProgramCacheKey = () => key() + '|fronds';
 }
 
+{ // each weeping willow lets its curtain hang its own length: some sweeping nearly to the ground, some short (only the
+  // strands' lower corners move, told by the trace on their blue: treeModels.js; the jungle's vines, drawn the same, stay)
+  const prev = M.willow.onBeforeCompile;
+  M.willow.onBeforeCompile = (sh, r) => {
+    prev(sh, r);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>${PALM_HASH}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+#if defined( USE_INSTANCING ) && defined( USE_COLOR )
+  if (color.r - color.b > ${(CURTAIN_TAG / 2).toFixed(5)}) transformed.y = max(4.4 - (4.4 - transformed.y) * mix(.8, 1.25, palmHash(instanceMatrix[3].xz, 31.)), .15);
+#endif`);
+  };
+  const key = M.willow.customProgramCacheKey;
+  M.willow.customProgramCacheKey = () => key() + '|curtain';
+}
 { // the nikau's and the date palms' fronds the same way, a little (their trunks stand straight: the crown round x = 0)
   const prev = M.nikau.onBeforeCompile;
   M.nikau.onBeforeCompile = (sh, r) => {

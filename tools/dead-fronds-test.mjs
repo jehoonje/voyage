@@ -7,7 +7,7 @@ const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m); if (!c) fails
 const tm = readFileSync(new URL('../src/treeModels.js', import.meta.url), 'utf8'), veg = readFileSync(new URL('../src/vegetation.js', import.meta.url), 'utf8');
 const TAG = Number(tm.match(/export const FROND_TAG = ([\d.]+);/)[1]), COUNT = Number(tm.match(/function fronds\(cards, tx, ty, count = (\d+)\)/)[1]);
 const old = [...Array(COUNT).keys()].filter((k) => k % 3 === 2);
-ok(tm.includes('age === 2 ? (k + 1) * FROND_TAG : 0') && tm.includes('this.col.push(shades[j], shades[j], shades[j] - tag);'), `only the ${old.length} old fronds of ${COUNT} are told apart`);
+ok(tm.includes('age === 2 ? (k + 1) * FROND_TAG : 0') && tm.includes('this.col.push(shades[j], shades[j], shades[j] - (Array.isArray(tag) ? tag[j] : tag));'), `only the ${old.length} old fronds of ${COUNT} are told apart`);
 ok((COUNT + 1) * TAG < 0.008, `the trace off their blue unseen: at most ${((COUNT + 1) * TAG * 255).toFixed(1)} of 255`);
 const fract = (x) => x - Math.floor(x);
 const palmHash = (px, pz, k) => { let q = [fract((px + k) * 0.1031), fract((pz + k) * 0.1031), fract((px + k) * 0.1031)]; const d = q[0] * (q[1] + 33.33) + q[1] * (q[2] + 33.33) + q[2] * (q[0] + 33.33); q = q.map((v) => v + d); return fract((q[0] + q[1]) * q[2]); };
