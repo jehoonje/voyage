@@ -472,7 +472,7 @@ function flowers() {
 }
 
 function reeds() {
-  const [c, ctx] = blades({ size: 256, count: 34, hue: [70, 95], sat: [25, 40], light: [22, 38], w: 2.2, minH: 0.7, dry: 0.15, id: 12 });
+  const [c, ctx] = blades({ size: 256, count: 34, hue: [70, 95], sat: [25, 40], light: [22, 38], w: 2.9, minH: 0.7, dry: 0.15, id: 12 }); // (stems a little stouter: 2.2 px ones came apart in dots close by)
   seed(13);
   for (let i = 0; i < 6; i++) { // cattail heads
     const x = between(30, 226), y = between(10, 50), l = between(18, 26), hw = between(3.6, 4.6);

@@ -33,5 +33,6 @@ ok(bowed(up, p).distanceTo(p.clone().applyMatrix4(up)) < 1e-6, 'a straight palm 
 const felled = pose(1.2, 0.4, 0.3), q = new THREE.Vector3(0, H / 2, 0);
 ok(bowed(felled, q).distanceTo(q.clone().applyMatrix4(felled)) < 1e-6, 'a palm tipping over as it is felled straightens out');
 ok(src.includes('const PALM_H = G.palmCrown.y;') && src.includes('inverse(mat3(instanceMatrix)) * vec3(bow.x, 0., bow.y)') && src.includes("'|nuts|tint' : '|nuts|dates'"), 'in the palm bark\'s own shader (its program already there: none more to build)');
+ok(src.includes("depth.onBeforeCompile = (sh) =>") && src.includes(".replace('#include <begin_vertex>', palmShape(''));") && src.includes('mat.userData.depth = depth;'), 'its shadow bowed the same (and with its own nuts): the trunk\'s own depth material');
 console.log(fails ? `${fails} failed` : 'all passed');
 process.exit(fails ? 1 : 0);
