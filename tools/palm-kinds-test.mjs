@@ -70,7 +70,7 @@ ok(/s\.oasis > 0\.12 && b === 'desert' \? \(r < 0\.26 \* s\.oasis \? 'datepalm'/
 
 // each palm its own
 const palmLean = fn(chunks, 'palmLean');
-const slope = (x, z) => -0.08 * x; // (a beach falling toward +x: the sea)
+const slope = (x, z) => 3.8 - 0.08 * x; // (a beach falling toward +x: the sea; here 3 m up the sand, above where the tide makes them lean further: palm-shore-lean-test)
 let mx = 0, sum = 0, toward = 0, N = 2000;
 for (let q = 0; q < N; q++) { const [l, d] = palmLean('palm', (q + 0.5) / N, 10, 0, slope); mx = Math.max(mx, l); sum += l; if (Math.cos(d) > 0.4) toward++; }
 ok(mx > 0.22 && mx < 0.28 && sum / N > 0.07, `coconut palms lean, some barely, some by up to ~15°  mean ${(sum / N * 57.3).toFixed(1)}° · most ${(mx * 57.3).toFixed(1)}°`);

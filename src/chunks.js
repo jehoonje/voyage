@@ -131,13 +131,19 @@ export function nearCoast(x, z) {
  *  some barely, some by up to 15°; the nikau stand nearly straight, the cabbage trees a little askew */
 export function palmLean(t, rr, x, z, ground, sea = null) {
   const u = (rr * 5.13) % 1, w = (rr * 3.71) % 1;
-  const lean = t === 'palm' ? (u < 0.35 ? u * 0.1 : 0.035 + (u - 0.35) * 0.34) : t === 'nikau' || t === 'datepalm' ? u * 0.04
+  let lean = t === 'palm' ? (u < 0.35 ? u * 0.1 : 0.035 + (u - 0.35) * 0.34) : t === 'nikau' || t === 'datepalm' ? u * 0.04
     : t === 'cabbage' ? u * 0.09 : t === 'pohutukawa' ? 0.03 + u * 0.12 : (WOOD_LEAN[t] || 0) * u ** 1.6; // (the woods: most stand straight, a few lean a little)
   let dir = w * 6.283;
   if (t === 'pohutukawa' && sea !== null) dir = sea + (w - 0.5) * 1.3; // (out over the sea: the chunk's heading to it, nearCoast)
   else if (t === 'palm' || t === 'willow') { // (and a willow leans out over the water below it)
     const gx = ground(x + 1.5, z) - ground(x - 1.5, z), gz = ground(x, z + 1.5) - ground(x, z - 1.5);
     if (Math.hypot(gx, gz) > 0.05) dir = Math.atan2(-gz, -gx) + (w - 0.5) * 1.3;
+    // a coconut palm at the very top of the tide leans out further over the water, as the sea undercuts its roots and
+    // it grows out toward the open light: up to half as much again on the lowest sand (the four heights above, averaged)
+    if (t === 'palm') {
+      const h = (ground(x + 1.5, z) + ground(x - 1.5, z) + ground(x, z + 1.5) + ground(x, z - 1.5)) / 4;
+      lean *= 1 + 0.5 * Math.min(1, Math.max(0, (2.4 - h) / 1.4));
+    }
   }
   return [lean, dir];
 }
