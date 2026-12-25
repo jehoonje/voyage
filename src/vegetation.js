@@ -64,6 +64,7 @@ const M = {
   bark: vegShader(Lm(0xffffff, { map: T.barkBrown, bumpMap: T.barkBrown, bumpScale: 3 }), { bark: 1 }),
   birchBark: vegShader(Lm(0xffffff, { map: T.barkBirch, bumpMap: T.barkBirch, bumpScale: 1.5 }), { bark: 0.35 }),
   palmBark: vegShader(Lm(0xffffff, { map: T.barkPalm, bumpMap: T.barkPalm, bumpScale: 2.5 }), { bark: 0.2 }),
+  dateBark: vegShader(Lm(0xffffff, { map: T.barkDate, bumpMap: T.barkDate, bumpScale: 3 }), { bark: 0.2 }), // (the lattice of old leaf bases: textures.js)
   broad: foliage(T.broad),
   birch: foliage(T.birch),
   jungle: foliage(T.jungle),
@@ -91,9 +92,9 @@ const M = {
    no more drawn, a few sums a vertex. */
 const PALM_HASH = /* glsl */ `
 float palmHash(vec2 p, float k) { vec3 q = fract(vec3(p.xyx + k) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }`;
-{
-  const prev = M.palmBark.onBeforeCompile;
-  M.palmBark.onBeforeCompile = (sh, r) => {
+for (const mat of [M.palmBark, M.dateBark]) { // (the date palms' dates the same way: treeModels.js)
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
     prev(sh, r);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\nattribute vec4 aNut;${PALM_HASH}`)
@@ -106,8 +107,8 @@ float palmHash(vec2 p, float k) { vec3 q = fract(vec3(p.xyx + k) * .1031); q += 
   }
 #endif`);
   };
-  const key = M.palmBark.customProgramCacheKey;
-  M.palmBark.customProgramCacheKey = () => key() + '|nuts';
+  const key = mat.customProgramCacheKey;
+  mat.customProgramCacheKey = () => key() + '|nuts';
 }
 {
   const C = G.palmCrown, prev = M.palm.onBeforeCompile;
@@ -175,7 +176,7 @@ export const TYPES = {
   nikau: [[G.nikauTrunk, M.palmBark], [G.nikauFronds, M.nikau, 'palm']], // New Zealand's palm (treeModels.js); a stretch of beach grows one kind (chunks.js)
   cabbage: [[G.cabbageTrunk, M.bark], [G.cabbageTufts, M.cabbage, 'palm']], // the cabbage tree, tī kōuka
   pohutukawa: [[G.pohuTrunk, M.bark], [G.pohuCrown, M.pohutukawa, 'broad']], // the coasts' broadleaf: New Zealand's Christmas tree (chunks.js)
-  datepalm: [[G.dateTrunk, M.palmBark], [G.dateFronds, M.nikau, 'palm']], // the oases' date palms, stiff fronds and orange dates (treeModels.js)
+  datepalm: [[G.dateTrunk, M.dateBark], [G.dateFronds, M.nikau, 'palm']], // the oases' date palms, stiff fronds and orange dates (treeModels.js)
   cactus: [[G.cactus, M.cact]],
   rock: [[G.rock, M.rock]],
   bush: [[G.bush, M.bush, 'bush']],

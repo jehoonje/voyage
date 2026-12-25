@@ -302,7 +302,7 @@ function bigLeaf(id = 22) {
 }
 
 /** bark: vertical fissures over a base colour; birch gets dark horizontal lenticels */
-function bark({ base, dark, light, birch = false, rings = 0, plates = 0, id = 7 }) {
+function bark({ base, dark, light, birch = false, rings = 0, plates = 0, scales = 0, id = 7 }) {
   seed(id);
   const [c, ctx] = canvas(128, 256);
   ctx.fillStyle = base; ctx.fillRect(0, 0, 128, 256);
@@ -352,6 +352,21 @@ function bark({ base, dark, light, birch = false, rings = 0, plates = 0, id = 7 
       }
       ctx.globalAlpha = 1;
     }
+  }
+  if (scales) { // a date palm's trunk: the stubs of old leaf bases, a lattice of overlapping diamonds round it, each a
+    // little proud (lit along its top edge, a dark gap under it). Whole columns and rows to the picture: it tiles
+    const cols = scales, rows = scales * 2, w = 128 / cols, h = 256 / rows;
+    for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) {
+      const cx = (q + (r % 2) * 0.5) * w + between(-1, 1), cy = (r + 0.5) * h + between(-1, 1);
+      for (const dx of [0, -128, 128]) {
+        const x = cx + dx, d = (k) => { ctx.beginPath(); ctx.moveTo(x - w * 0.55 * k, cy); ctx.lineTo(x, cy - h * 0.62 * k); ctx.lineTo(x + w * 0.55 * k, cy); ctx.lineTo(x, cy + h * 0.62 * k); ctx.closePath(); };
+        ctx.globalAlpha = 0.5; ctx.strokeStyle = dark; ctx.lineWidth = 2.4; d(1); ctx.stroke(); // the gap round it
+        ctx.globalAlpha = between(0.12, 0.3); ctx.fillStyle = rnd() < 0.5 ? light : dark; d(0.82); ctx.fill(); // its own face, lighter or darker
+        ctx.globalAlpha = 0.45; ctx.strokeStyle = light; ctx.lineWidth = 1.2; // its top edge in the light
+        ctx.beginPath(); ctx.moveTo(x - w * 0.45, cy - h * 0.08); ctx.lineTo(x, cy - h * 0.52); ctx.lineTo(x + w * 0.45, cy - h * 0.08); ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
   }
   if (birch) {
     // the lenticels: thin dark lens-shaped dashes across the trunk, some faint, some near black, a few in short rows
@@ -600,6 +615,7 @@ export function natureTextures() {
     barkBrown: bark({ base: hsl(28, 22, 26), dark: hsl(25, 25, 12), light: hsl(30, 15, 42), plates: 8, id: 7 }),
     barkBirch: bark({ base: hsl(45, 12, 84), dark: hsl(40, 8, 60), light: hsl(45, 10, 95), birch: true, id: 14 }),
     barkPalm: bark({ base: hsl(32, 22, 42), dark: hsl(28, 25, 24), light: hsl(35, 18, 58), rings: 12, id: 15 }),
+    barkDate: bark({ base: hsl(30, 26, 38), dark: hsl(26, 28, 20), light: hsl(36, 22, 56), scales: 6, id: 16 }),
     grass: grass(),
     flowers: flowers(),
     reeds: reeds(),
