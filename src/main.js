@@ -3631,6 +3631,8 @@ function driftBg(dt) { bg.t += dt; bg.a += dt * 0.035; bgPose(); farland.update(
 }
 requestAnimationFrame(step);
 // fade the whole screen in once it is ready in the right language: fonts loaded (or 1.5 s), two frames drawn
-Promise.race([document.fonts ? document.fonts.ready : Promise.resolve(), new Promise((r) => setTimeout(r, 1500))])
+// (Korean text's web font: asked for here and not in the page's head, where it held back even the first paint)
+const webFont = new Promise((r) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.onload = l.onerror = () => r(); l.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;900&display=swap'; document.head.appendChild(l); });
+Promise.race([webFont.then(() => (document.fonts ? document.fonts.ready : null)), new Promise((r) => setTimeout(r, 1500))])
   .then(() => requestAnimationFrame(() => requestAnimationFrame(() => { document.documentElement.classList.remove('boot'); revealStart(); appBooted(); watchForUpdate(); })));
 watchTaps(); // the iOS app: a tick under the finger for menus and pickers

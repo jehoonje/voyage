@@ -1194,6 +1194,7 @@ export default {
   'Travel to the sky lens?': '하늘렌즈로 이동할까요?', 'You will leave this place and arrive before the silver lens.': '이곳을 떠나 은빛 렌즈 앞에 도착해요.',
   'You are before the lens': '이미 렌즈 앞이에요', 'You arrive at the sky lens': '하늘렌즈 앞에 도착했어요', 'Call three times to go home': '메아리를 세 번 부르면 돌아가요',
   'Only the sky lens leads out of here': '여기서는 하늘렌즈로만 이동할 수 있어요', '{d} to the sky lens': '하늘렌즈까지 {d}',
+  'Going back to the other world…': '다른 세계로 돌아가는 중…',
   'Wingsuit': '윙슈트', 'You put on the wingsuit': '윙슈트를 입었어요', 'Webs of cloth to fly on: five times as fast as the paraglider, and it turns on the spot': '팔다리 사이 날개막으로 나는 옷 · 패러글라이더보다 5배 빠르고 바로바로 꺾여요',
   'Leap from somewhere high, then press Jump once more': '높은 곳에서 뛰어내린 뒤 점프를 한 번 더 누르면 펼쳐져요', 'From high up you paraglide again': '높은 곳에서 다시 패러글라이딩을 해요', 'You fly': '날고 있어요', 'Fold the wingsuit': '윙슈트 접기',
   'Stick to turn · look down to dive, up to climb on your speed': '스틱으로 방향 전환 · 아래를 보면 급강하, 위를 보면 속도로 솟구쳐요',

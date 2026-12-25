@@ -2185,11 +2185,18 @@ body.touring #tray #campMenu{grid-auto-columns:170px} /* (one tile: no wider tha
    coming back (.off): most of it quickly, the last of the glare slowly, darkest from the edges in. Only opacity moves,
    so the browser carries it by itself however busy the page is. */
 #warp{position:fixed;inset:0;z-index:58;overflow:hidden;pointer-events:none}
-#warp i{position:absolute;inset:0;opacity:0;will-change:opacity;background:#fff}
-#warp i+i{background:radial-gradient(circle at 50% 46%,#fff 0,rgba(255,255,255,.92) 26%,rgba(255,252,240,.5) 58%,rgba(255,250,230,.12) 100%)}
-#warp.on i{opacity:1;animation:wf-in .05s linear both}
-#warp.off i{animation:wf-out .75s cubic-bezier(.2,.5,.5,1) both}
-#warp.off i+i{animation:wf-out 1.8s cubic-bezier(.25,.35,.45,1) both}
+#warp>i{position:absolute;inset:0;opacity:0;will-change:opacity;background:#fff}
+#warp>i+i{background:radial-gradient(circle at 50% 46%,#fff 0,rgba(255,255,255,.92) 26%,rgba(255,252,240,.5) 58%,rgba(255,250,230,.12) 100%)}
+/* playing on over there (passage.js cross): no flash but a dark sheet, the rings and a word, while that world is put together */
+#warp .wait{position:absolute;inset:0;display:none}
+#warp .wait b{position:absolute;left:0;right:0;top:calc(50% + 78px);text-align:center;font:400 17px/1.3 var(--display);color:#fff}
+#warp.calm>i{background:#0b0a18}
+#warp.calm .wait{display:block}
+#warp.calm.off .wait{opacity:0;transition:opacity .3s}
+#warp .rings i{border-color:#a993ff}
+#warp.on>i{opacity:1;animation:wf-in .05s linear both}
+#warp.off>i{animation:wf-out .75s cubic-bezier(.2,.5,.5,1) both}
+#warp.off>i+i{animation:wf-out 1.8s cubic-bezier(.25,.35,.45,1) both}
 @keyframes wf-in{from{opacity:0}}
 @keyframes wf-out{from{opacity:1}to{opacity:0}}
 

@@ -111,7 +111,7 @@ export function createPassage({ P, camera, cam, hero, tt, toast, buzz, lens, wak
       const s = still ? q.to : land.step(0); P.x = s.x; P.y = s.y; P.z = s.z; if (still) { P.face = q.to.face; land.state.k = 1; land.state.x = P.x; land.state.y = P.y; land.state.z = P.z; } return;
     }
     if (t < WARP_MIN) return;
-    warp.className = 'off'; setTimeout(() => { if (mode !== 'warp') { warp.hidden = true; warp.className = ''; } }, 1900);
+    warp.className = warp.classList.contains('calm') ? 'calm off' : 'off'; setTimeout(() => { if (mode !== 'warp') { warp.hidden = true; warp.className = ''; } }, 1900);
     mode = 'land'; hero.root.visible = true;
     if (still) land.state.t = OUT_T; else hero.play('grFall', { loop: true, rate: 1.5 });
   }
@@ -201,7 +201,7 @@ export function createPassage({ P, camera, cam, hero, tt, toast, buzz, lens, wak
     /** how the body is held while it has you (hero.animate), or null */
     get pose() { return mode === 'land' ? tucked : null; },
     /** straight across, without the pull (a game carried on over there): the light, and the worlds changed behind it */
-    cross() { L = lens() || { x: P.x, z: P.z + 30, cy: P.y + 40, r: 20 }; from = { x: P.x, y: P.y, z: P.z }; mode = 'warp'; plunge = null; t0 = now() - 0.35; seen = 0; pull = createPull(from, L); fov0 = camera.fov; warp.hidden = false; warp.className = 'on now'; body.classList.add('cinema', 'cinema-fade'); hero.root.visible = false; begin(); wake(true); },
+    cross() { L = lens() || { x: P.x, z: P.z + 30, cy: P.y + 40, r: 20 }; from = { x: P.x, y: P.y, z: P.z }; mode = 'warp'; plunge = null; t0 = now() - 0.35; seen = 0; pull = createPull(from, L); fov0 = camera.fov; warp.hidden = false; warp.className = 'on now calm'; body.classList.add('cinema', 'cinema-fade'); hero.root.visible = false; begin(); wake(true); },
     voice,
   };
 }

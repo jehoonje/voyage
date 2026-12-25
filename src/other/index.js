@@ -23,7 +23,7 @@ const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)
 const HERE = {};
 export const FOG = { near: 90, far: 2300 };
 
-export function createOtherWorld({ renderer, models = null }) {
+export function createOtherWorld({ renderer, models = null, warm = null }) {
   const scene = new THREE.Scene(); scene.name = 'other';
   scene.background = new THREE.Color(...SKY.haze); scene.fog = new THREE.Fog(new THREE.Color(...SKY.haze), FOG.near, FOG.far);
   const hemi = new THREE.HemisphereLight(0xa08be8, 0x4a3a86, 0.92 * Math.PI);
@@ -36,7 +36,7 @@ export function createOtherWorld({ renderer, models = null }) {
 
   const sky = createOtherSky(renderer); scene.add(sky.dome);
   const blank = new THREE.WebGLCubeRenderTarget(4).texture; // (until there is a picture of home)
-  const ground = createGround(scene, sky), rocks = createRocks(scene, models), whirls = createWhirls(scene), silver = createSilver(scene, sky, blank), cave = createCave(scene, sky), growth = createGrowth(scene, sky), drift = createDrift(scene, sky), wild = createWild(scene, sky), vale = createVale(scene, sky, { light: cave.light, gift: giftSuit });
+  const ground = createGround(scene, sky), rocks = createRocks(scene, models), whirls = createWhirls(scene), silver = createSilver(scene, sky, blank), cave = createCave(scene, sky), growth = createGrowth(scene, sky), drift = createDrift(scene, sky), wild = createWild(scene, sky), vale = createVale(scene, sky, { light: cave.light, gift: giftSuit, warm });
   silver.setHome(blank, 0);
 
   const L = new THREE.Vector3(...LIGHT), v = new THREE.Vector3(), rx = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), L).normalize(), ry = new THREE.Vector3().crossVectors(L, rx), f = new THREE.Vector3();
