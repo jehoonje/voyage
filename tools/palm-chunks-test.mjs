@@ -63,5 +63,15 @@ for (const [name, want, x, z, others] of [['coconut palms', 'palm', 337, 250, ['
   const list = cm.grappleTrees(t.x, t.z, 4).filter((g) => g.key === t.key)[0];
   ok('the hook is told how a leaning palm leans', list && Math.abs(Math.hypot(list.lx, list.lz) - Math.tan(t.lean)) < 1e-6, list ? `${(t.lean * 57.3).toFixed(1)}°` : 'not offered');
 }
+// a sweep of shore chunks: no chunk ever draws two kinds of palm, nor oaks beside its pōhutukawa (no more draws than before)
+{
+  let built = 0, mixed = 0, both = 0;
+  for (const [x0, z0] of [[337, 250], [-167, 225], [-37, -15], [-112, -128]]) for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+    const c = at(x0 + i * CHUNK, z0 + j * CHUNK), k = kinds(c); built++;
+    if (['palm', 'nikau', 'cabbage', 'datepalm'].filter((t) => k.has(t)).length > 1) mixed++;
+    if (k.has('pohutukawa') && k.has('broad')) both++;
+  }
+  ok('round the shores no chunk draws two kinds of palm, nor oaks beside its pōhutukawa', mixed === 0 && both === 0, `${built} chunks · ${mixed} mixed palms · ${both} mixed broadleaf`);
+}
 console.log(failed ? `${failed} FAILED` : 'all passed');
 process.exit(failed ? 1 : 0);
