@@ -11,6 +11,7 @@ export const ATMOS = {
   // the surf (surf.js): its clock (s), the sea's state, and the sea mask round the eye (ocean.js fills them)
   surfT: { value: 0 }, surfA: { value: 0.8 }, seaDepth: { value: null }, foamTex: { value: null }, seaDepthAt: { value: new Vector4(1e9, 1e9, 200, 0) },
   glow: { value: 0 }, // 0..1 the sea shining blue where it is stirred, by night (glowSea.js)
+  day: { value: 1 }, // 0..1 the sun up (0 from just under the horizon through the night: sky.js); the water lilies open by it
   // the sky as the puddles mirror it (sky.js keeps these up to date): zenith, horizon, the way to the sun, its colour
   skyTop: { value: new Color() }, skyHor: { value: new Color() }, sunDir: { value: new Vector3(0, 1, 0) }, sunCol: { value: new Color() },
 };

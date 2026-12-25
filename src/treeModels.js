@@ -871,6 +871,11 @@ export function buildModels() {
       const [kr, kg, kb] = KIND[i % KIND.length], v = (0.85 + vnoise(x * 6, z * 6) * 0.15) * (1.12 - 0.22 * d), rim = sstep(0.75, 1, d) * 0.35;
       return [(kr + (0.42 - kr) * rim) * v, (kg + (0.16 - kg) * rim) * v, (kb + (0.14 - kb) * rim) * v];
     });
+    { // which corners are a flower's petals (and its heart): they close by night and open by day (vegetation.js)
+      const p = M.lilies.attributes.position, a = new Float32Array(p.count);
+      for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k); if (y > 0.034 && Math.min(Math.hypot(x - 0.3, z - 0.2), Math.hypot(x + 0.6, z + 0.5)) < 0.3) a[k] = 1; } // (above the topmost pad, at 0.032)
+      M.lilies.setAttribute('aPetal', new THREE.BufferAttribute(a, 1));
+    }
   }
   M.rock = weathered(faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.55, 1.08], moss: 0.85, seed: 6, broken: true }), 6);
   M.boulder = weathered(faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.6, 1.08], seed: 9, broken: true }), 9); // bare (desert, snow)

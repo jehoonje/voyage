@@ -5,6 +5,7 @@ import { addFade } from './forestry.js';
 import { buildModels, FROND_TAG, CURTAIN_TAG } from './treeModels.js';
 import { natureTextures } from './textures.js';
 import { vegPatch } from './vegPatch.js';
+import { ATMOS } from './atmos.js';
 
 const G = buildModels();
 
@@ -108,6 +109,26 @@ const DATE_TINT = /* glsl */ `
     vColor *= kind < .55 ? vec3(1.) : kind < .78 ? vec3(.95, 1.6, 1.2) : vec3(.8, .55, 1.1);
 #endif`;
 const PALM_H = G.palmCrown.y; // (the coconut palm's trunk height, treeModels.js)
+/* The water lilies' flowers open with the morning and close for the night, as real ones do: each petal drawn in toward
+   its flower's middle and up, a closed white bud, when the sun is down (ATMOS.day). On the bones' material they share,
+   only the corners the lilies mark as petals move (the bones and the rest have none). */
+{
+  const prev = M.bone.onBeforeCompile;
+  M.bone.onBeforeCompile = (sh, r) => {
+    prev(sh, r);
+    sh.uniforms.uDay = ATMOS.day;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aPetal; uniform float uDay;').replace('#include <begin_vertex>', `#include <begin_vertex>
+  if (aPetal > .5) {
+    vec2 c = distance(transformed.xz, vec2(.3, .2)) < distance(transformed.xz, vec2(-.6, -.5)) ? vec2(.3, .2) : vec2(-.6, -.5);
+    float shut = 1. - uDay;
+    vec2 o = transformed.xz - c;
+    transformed.xz = c + o * (1. - .72 * shut);
+    transformed.y += length(o) * .55 * shut;
+  }`);
+  };
+  const key = M.bone.customProgramCacheKey;
+  M.bone.customProgramCacheKey = () => key() + '|petals';
+}
 /* A saguaro grows its first arm only when it is tall (some seventy years old), a second later and not always: the
    short ones a single stem, the middling one arm, most of the tall ones two. The arms folded away into the stem by the
    instance's own size (the stem as it was: what you bump into and the hook's grip the same), in the picture and in its
