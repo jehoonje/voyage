@@ -46,13 +46,22 @@ export const STONE_COLOR = /* glsl */ `
   float rel = st_relief(vWPos, near); st_rel0 = rel;
   float cav = smoothstep(.42, .2, rel);
   c *= 1. - cav * .38 * mid;
-  // lichen: round crusts on faces open to the sky, never in the cracks; grey-green mostly, some orange
-  float lp = st_fbm(vWPos * .55 + 11.), lk = smoothstep(.56, .66, lp + st_n3(vWPos * 3.1) * .12 * near) * smoothstep(-.25, .45, up) * (1. - cav) * (1. - red * .7);
+  // lichen: round crusts on faces open to the sky, never in the cracks; grey-green mostly, some orange (none where the
+  // sea's spray reaches: the shore rocks' lowest metres and a half)
+  float lp = st_fbm(vWPos * .55 + 11.), lk = smoothstep(.56, .66, lp + st_n3(vWPos * 3.1) * .12 * near) * smoothstep(-.25, .45, up) * (1. - cav) * (1. - red * .7) * smoothstep(.9, 1.9, vWPos.y);
   vec3 lc = mix(vec3(.62, .66, .5), vec3(.8, .52, .22), smoothstep(.6, .75, st_n3(vWPos * .23 - 7.)));
   c = mix(c, lc * (.75 + .3 * g), clamp(lk * .7 * uLichen, 0., .9) * mid);
   // desert varnish: dark streaks down the steep sunny faces of the red stone, where water ran for centuries
   float vs = smoothstep(.55, .8, st_n3(vec3((vWPos.x + vWPos.z) * 1.9, vWPos.y * .14, (vWPos.x - vWPos.z) * 1.9)));
   c = mix(c, c * vec3(.42, .34, .3), vs * steep * max(red, uStreak) * .75 * mid);
+  // the sea's marks on a rock at the shore: wet and dark from the water up to where the waves reach, and the lowest of it
+  // furred with dark weed, its edge ragged (at sea level only: a rock up the beach or inland has none)
+  float tide = smoothstep(1.15, .35, vWPos.y) * smoothstep(-1.3, -.25, vWPos.y) * step(.01, uLichen); // (not in the mines, whose rock grows no lichen: their tunnels run at any height)
+  if (tide > .01) {
+    float weed = smoothstep(.55, .25, vWPos.y + (g - .5) * .6);
+    c = mix(c, c * vec3(.56, .53, .5), tide * .75 * mid);
+    c = mix(c, vec3(.15, .19, .1) * (.75 + .5 * g), weed * tide * .65 * mid);
+  }
   }
   // rain darkens it
   c *= 1. - uWet * .32;
