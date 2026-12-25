@@ -11,3 +11,4 @@ dist
 # Mixamo source clips stay local (license: no redistribution of raw files)
 tools/mocap/
 *.fbx
+tools/sea/build/

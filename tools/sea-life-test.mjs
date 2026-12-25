@@ -21,6 +21,7 @@ const { meetingCamps } = await import('../src/hubs.js');
 const { sample, biome } = await import('../src/world.js');
 const { seaCell } = await import('../src/seaFlora.js');
 const { createSeaLife, lifeCell, SEA_SPECIES } = await import('../src/seaLife.js');
+await (await import('./sea/read.mjs')).seaModels(); // (the schools' fish, taken in)
 let n = 0, bad = 0;
 const ok = (name, c, info = '') => { n++; if (!c) bad++; console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); };
 

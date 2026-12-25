@@ -2,6 +2,7 @@
 // sunbeams slanting through forest canopies, fireflies at night (and drifting motes in
 // misty jungle by day), gulls wheeling over the sea, and dust skating over desert sand.
 import * as THREE from 'three';
+import { createGulls } from './gulls.js';
 import { sample } from './world.js';
 import { mix, sstep } from './noise.js';
 import { worldTime } from './clock.js';
@@ -82,21 +83,7 @@ export function createAmbience(scene) {
   motes.frustumCulled = false;
   scene.add(motes);
 
-  /* gulls: two-triangle birds circling and gliding above the shore */
-  const gullMat = new THREE.MeshLambertMaterial({ color: 0xf4f4f0, side: THREE.DoubleSide });
-  const wingGeo = new THREE.BufferGeometry();
-  wingGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.18, 0, 0, -0.12, 0.75, 0.02, -0.05], 3));
-  wingGeo.computeVertexNormals();
-  const bodyGeo = new THREE.ConeGeometry(0.07, 0.5, 5).rotateX(Math.PI / 2);
-  const gulls = [];
-  for (let i = 0; i < GULLS; i++) {
-    const g = new THREE.Group(), L = new THREE.Mesh(wingGeo, gullMat), R = new THREE.Mesh(wingGeo, gullMat);
-    R.scale.x = -1;
-    g.add(L, R, new THREE.Mesh(bodyGeo, gullMat));
-    g.visible = false;
-    scene.add(g);
-    gulls.push({ g, L, R, a: Math.random() * 6.28, r: 14 + Math.random() * 18, h: 11 + Math.random() * 8, sp: 0.25 + Math.random() * 0.2, ph: Math.random() * 10, cx: 0, cz: 0 });
-  }
+  const gulls = createGulls(scene, (x, z) => sample(x, z).h, GULLS); // over the shore (gulls.js)
   let gullVis = 0;
   const sunDir = new THREE.Vector3(), bx = new THREE.Vector3(), bz = new THREE.Vector3(), scl = new THREE.Vector3(), rel = new THREE.Vector3();
 
@@ -172,18 +159,7 @@ export function createAmbience(scene) {
 
       // gulls over the sea by day
       gullVis += ((bio.sea > 0.15 && light.day > 0.5 && wx.storm < 0.5 ? 1 : 0) - gullVis) * Math.min(1, dt * 0.5);
-      for (const gl of gulls) {
-        gl.g.visible = gullVis > 0.05;
-        if (!gl.g.visible) { gl.cx = px; gl.cz = pz; continue; }
-        gl.cx += (px - gl.cx) * dt * 0.05; gl.cz += (pz - gl.cz) * dt * 0.05;
-        gl.a += dt * gl.sp;
-        const x = gl.cx + Math.cos(gl.a) * gl.r, z = gl.cz + Math.sin(gl.a) * gl.r;
-        gl.g.position.set(x, Math.max(sample(x, z).h, 0) + gl.h + Math.sin(t * 0.5 + gl.ph) * 1.5, z);
-        gl.g.rotation.set(0, -gl.a, 0.35); // banking into the circle
-        const flap = Math.sin(t * 7 + gl.ph) * (Math.sin(t * 0.4 + gl.ph) > 0.2 ? 0.55 : 0.08); // flap, then glide
-        gl.L.rotation.z = flap; gl.R.rotation.z = -flap;
-        gl.g.scale.setScalar(gullVis);
-      }
+      gulls.update(dt, t, px, pz, gullVis);
     },
   };
 }

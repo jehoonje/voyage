@@ -981,6 +981,7 @@ export function createCharacter(scene, { cull = false } = {}) {
         const toe = (ph) => (0.45 * pos(Math.sin(ph) - 0.35) - 0.22 * pos(-Math.sin(ph) - 0.55) * (1 - r)) * w;
         const armA = (0.38 + 0.35 * r) * w, lag = 0.3;
         const idle = 1 - w;
+        for (const k of KEYS) tg[k] = 0; // (what the last pose turned and nothing below does: the thighs apart, astride, would stay so)
         Object.assign(tg, {
           // two dips per cycle: low on contact when walking, at mid-stance when running
           drop: -(0.035 * (1 - r) * Math.abs(sL) + 0.075 * r * (1 - Math.abs(sL))) * w - (0.02 * r) - 0.006 * idle * (1 + Math.sin(breathT * 1.7)),

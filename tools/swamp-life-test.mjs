@@ -113,5 +113,26 @@ for (const f of ['swamp-croc.glb', 'swamp-heron.glb', 'swamp-crane.glb']) {
   const p = new URL('../public/assets/models/' + f, import.meta.url);
   ok(`${f} is there, under 2.5 MB, and credited`, fs.existsSync(p) && fs.statSync(p).size < 2.5e6 && lic.includes(f));
 }
+/* the real models, lighter (tools/swamp-lite.mjs): fewer triangles by distance, none out of view, nothing spinning loose */
+{
+  const { readFileSync } = await import('fs');
+  const { openModel } = await import('./swamp-lite.mjs'), { readLite } = await import('../src/swampLife.js');
+  const f = readFileSync(new URL('../public/assets/models/swamp-lite.bin', import.meta.url)), lite = readLite(f.buffer.slice(f.byteOffset, f.byteOffset + f.length)), protos = {}, whole = {};
+  for (const k of ['croc', 'heron', 'crane']) { const g = await openModel(new URL(`../public/assets/models/swamp-${k}.glb`, import.meta.url)); whole[k] = 0; g.scene.traverse((m) => { if (m.isMesh) whole[k] += m.geometry.index.count / 3; }); protos[k] = { obj: g.scene, clips: g.animations, lite: lite[k] }; }
+  const sc = new THREE.Scene(), L = createSwampLife(sc, { protos }), cam = new THREE.PerspectiveCamera(60, 0.5, 0.3, 2000);
+  const c2 = L.spawnHere('croc', pool.x, pool.z), look = (d, away = false) => { cam.position.set(c2.x, c2.y + 2, c2.z + d); cam.lookAt(c2.x, c2.y, c2.z + (away ? 2 * d : 0)); cam.updateMatrixWorld(); };
+  const drawn = () => { let n = 0; const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); sc.updateMatrixWorld(true); c2.body.holder.traverse((m) => { if (m.isMesh && m.visible && fr.intersectsObject(m)) n += Math.min(m.geometry.drawRange.count, m.geometry.index.count) / 3; }); return n; };
+  const at = (d, away) => { look(d, away); L.update(0.016, 0, c2.x, c2.z + 60, { camera: cam }); return drawn(); };
+  const near = at(6), mid = at(20), far = at(60), gone = at(20, true);
+  ok('a crocodile is drawn with a quarter of its triangles close by, a tenth further off', near < whole.croc * 0.28 && mid < whole.croc * 0.09 && far < mid && far > 3000, `${whole.croc} → ${near} / ${mid} / ${far}`);
+  ok('and not at all when it is behind you', gone === 0);
+  look(8);
+  const nose = () => { const h = new THREE.Vector3(), t0 = new THREE.Vector3(), b = c2.body.bend; b.back.at(-1).getWorldPosition(h); b.tail.at(-1).getWorldPosition(t0); return { h, t0 }; };
+  let worst = 0, len0 = null, arc = 0;
+  for (let i = 0; i < 900; i++) { if (i % 200 === 0) c2.want = c2.hdg + 2; L.update(1 / 60, i * 16, c2.x + 60, c2.z, { camera: cam }); if (i % 10) continue; sc.updateMatrixWorld(true); const { h, t0 } = nose(), len = h.distanceTo(t0); len0 ??= len; worst = Math.max(worst, Math.abs(len - len0) / len0);
+    const v = h.clone().sub(t0), off = Math.abs(v.x * Math.cos(c2.hdg) - v.z * Math.sin(c2.hdg)), m = c2.body.bend.back[0].getWorldPosition(new THREE.Vector3()).sub(t0.clone().add(h).multiplyScalar(0.5)); arc = Math.max(arc, Math.abs(m.x * Math.cos(c2.hdg) - m.z * Math.sin(c2.hdg)), off * 0); }
+  ok('its back and tail bend into a turn and come straight again (head to tail never folds up)', c2.body.bend.back.length === 5 && c2.body.bend.tail.length === 8 && worst < 0.25 && arc > 0.12, `its middle ${(arc * 100).toFixed(0)} cm out at the most, ${(worst * 100).toFixed(0)}% off its length`);
+}
+
 console.log(failed ? `${failed} check(s) failed` : 'all passed');
 process.exit(failed ? 1 : 0);

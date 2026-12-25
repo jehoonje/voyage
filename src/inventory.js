@@ -22,8 +22,8 @@ const fishIcon = (body, fin, long = false) => `<svg viewBox="0 0 40 40" aria-hid
     : `<path d="M6 20c5-8 15-10 22-4l6-5v18l-6-5c-7 6-17 4-22-4z" fill="${body}"/><path d="M15 12c3-3 8-3 10 0zM15 28c3 3 8 3 10 0z" fill="${fin}"/>`}
   <circle cx="${long ? 8 : 12}" cy="18.5" r="1.8" fill="#111"/>
 </svg>`;
-const BASE_COL = { minnow: ['#c98fb0', '#b0789a'], clown: ['#e8741c', '#f4f2ea'], tang: ['#2f5fb0', '#f2c21a'], snapper: ['#d0503a', '#e89a3a'] };
-const hex = (c) => '#' + c.map((v) => Math.round(Math.min(1, v) * 255).toString(16).padStart(2, '0')).join('');
+const BASE_COL = { minnow: ['#c98fb0', '#b0789a'], clown: ['#e8741c', '#f4f2ea'], tang: ['#2f5fb0', '#f2c21a'], snapper: ['#d0503a', '#e89a3a'],
+  sunny: ['#e0a838', '#c88a24'], piranha: ['#8a8a86', '#c8371e'], char: ['#d99a94', '#6f7f8c'], carp: ['#f0ac24', '#cf7414'], moonfin: ['#86a8ec', '#dfeeff'], eel: ['#39504c', '#6fc0d8'] };
 
 export const ITEMS = {
   wood: { name: 'Wood', desc: tt('From chopping trees. Campfire {c} · raft {r} · sign {s}.', { c: CAMP_COST, r: RAFT_COST, s: SIGN_COST }), free: true, icon: ICON_WOOD },
@@ -86,7 +86,7 @@ for (const [id, ore] of Object.entries({
 })) ITEMS[id] = { name: ore[0], desc: ore[1], free: true, icon: ORE_ICON(ore[2], ore[3]) };
 
 for (const [id, sp] of Object.entries(SPECIES)) {
-  const [b, f] = sp.tint ? [hex(sp.tint), hex(sp.tint.map((v) => v * 0.75))] : BASE_COL[sp.model];
+  const [b, f] = BASE_COL[sp.model];
   const cook = COOK[sp.rarity];
   ITEMS['fish_' + id] = { name: sp.label, desc: tt('{where} · cooked: {effect}', { where: tt(sp.hint), effect: tt(cook.text) }), icon: fishIcon(b, f, !!sp.stretch), species: id };
 }

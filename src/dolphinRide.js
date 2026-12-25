@@ -6,6 +6,7 @@
 //   off → mount (it comes under you) → swim → (get off: slow → off) or (the shore: hop → off)
 //
 // It only ever crosses safe, deep water, so nothing hunts one on its back, and one may always get off.
+import { backLift } from './seaSwim.js';
 import * as THREE from 'three';
 import { sample } from './world.js';
 import { clearOf } from './tornado.js';
@@ -34,7 +35,7 @@ export function ridePose(t, up = 0, k = 1) {
   };
 }
 /** thrown up onto the sand: arms out, knees gathered, then the feet down */
-function hopPose(u) {
+export function hopPose(u) {
   const o = ease(u * 4) * (1 - ease((u - 0.72) / 0.28));
   return { drop: -0.05, lean: 0.15 + 0.2 * o, legL: -0.25 - 0.85 * o, legR: -0.05 - 0.55 * o, kneeL: 0.35 + 1.1 * o, kneeR: 0.25 + 0.9 * o, armLX: -0.2 - 0.5 * o, armRX: -0.2 - 0.3 * o, armLZ: -0.3 - 1.2 * o, armRZ: 0.3 + 1.2 * o, elbowL: -0.25, elbowR: -0.25, headX: 0.05 };
 }
@@ -43,7 +44,7 @@ const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector
 /** sets the rider (P) astride the dolphin a (x, y, z, yaw, pitch, roll, len); hip: how high the hips stand over the feet in the pose */
 export function seatOn(a, P, hip) {
   _e.set(-(a.pitch || 0), a.yaw, -(a.roll || 0), 'YXZ'); _q.setFromEuler(_e); // (as its body is turned: seaLife.js place; the body's +z is the way it goes)
-  _v.set(0, SEAT.y * a.len + SIT, -SEAT.x * a.len).applyQuaternion(_q); _u.set(0, hip, 0);
+  _v.set(0, (SEAT.y + backLift(a, SEAT.x)) * a.len + SIT, -SEAT.x * a.len).applyQuaternion(_q); _u.set(0, hip, 0);
   _u.applyQuaternion(_q);
   P.x = a.x + _v.x - _u.x; P.y = a.y + _v.y - _u.y; P.z = a.z + _v.z - _u.z; P.face = a.yaw; P.tiltX = _e.x; P.tiltZ = _e.z; P.tiltPivot = 0;
 }
