@@ -189,6 +189,71 @@ function palmFrond(id = 6) {
   return toTexture(c);
 }
 
+/** pōhutukawa, New Zealand's Christmas tree: a spray of thick dark elliptic leaves, and (in December and January, by
+ *  the player's own calendar) its crimson flowers, round brushes of stamens tipped with gold, scattered over it */
+function pohutukawaSpray(flowering) {
+  const t = leafCluster({ id: 24, count: 230, len: [14, 21], width: 0.48, hue: [100, 125], sat: [26, 40], light: [15, 28], twig: 2.6 });
+  if (!flowering) return t;
+  seed(25);
+  const ctx = t.image.getContext('2d'), S = t.image.width, R = S / 2;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 30; i++) {
+    const a = rnd() * 6.283, r = Math.sqrt(rnd()) * R * 0.82, x = R + Math.cos(a) * r, y = R + Math.sin(a) * r * 0.95, n = 26, L = between(9, 14), hu = between(352, 362);
+    for (let k = 0; k < n; k++) { // a brush of stamens, crimson, each with a pale gold anther
+      const b = (k / n) * 6.283 + between(-0.15, 0.15), l = L * between(0.7, 1.05), ex = x + Math.cos(b) * l, ey = y + Math.sin(b) * l * 0.9;
+      ctx.strokeStyle = hsl(hu, between(72, 86), between(34, 46)); ctx.lineWidth = between(1.1, 1.7);
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey); ctx.stroke();
+      if (k % 2) { ctx.fillStyle = hsl(44, 55, 52, 0.75); ctx.beginPath(); ctx.arc(ex, ey, 0.6, 0, 6.283); ctx.fill(); } // (a tiny gold anther on some: the brush stays crimson)
+    }
+  }
+  t.needsUpdate = true;
+  return t;
+}
+
+/** cabbage-tree tuft (tī kōuka): long narrow sword-shaped leaves fanning up and out from one point 41% up the picture,
+ *  the outer ones bowing over at their tips, and below that point the old dead leaves hanging as a straw-brown skirt */
+function strapTuft(flowering = false, id = 23) {
+  seed(id);
+  const S = 256, [c, ctx] = canvas(S, S), ox = S / 2, oy = S * (1 - 0.414);
+  ctx.lineCap = 'round';
+  const blade = (ang, len, w, col, droop) => { // one leaf: a tapering blade, its tip bowed by its own weight
+    const N = 9;
+    let x = ox, y = oy, a = ang;
+    for (let k = 0; k < N; k++) {
+      const u = (k + 0.5) / N, step = len / N;
+      a += droop * u * 0.11;
+      const nx = x + Math.sin(a) * step, ny = y - Math.cos(a) * step;
+      ctx.strokeStyle = col(u); ctx.lineWidth = Math.max(0.7, w * (1 - u * 0.85));
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(nx, ny); ctx.stroke();
+      x = nx; y = ny;
+    }
+  };
+  // the skirt first (behind): dead leaves hanging straight down, straw to brown
+  for (let i = 0; i < 60; i++) { // (a shaggy skirt close round the stem: short, many, a little curled)
+    const ang = Math.PI + between(-0.5, 0.5), l = between(30, 72), hu = between(30, 42), sa = between(25, 38), li = between(34, 56);
+    blade(ang, l, between(3, 5), (u) => hsl(hu, sa, li - u * 8), between(-0.5, 0.5));
+  }
+  // the living leaves: the inner ones nearly upright and stiff, the outer ones longer, bowing over
+  for (let i = 0; i < 70; i++) {
+    const t = between(-1, 1), ang = t * 1.45, l = between(78, 118) * (0.85 + 0.25 * Math.abs(t)), hu = between(88, 112), sa = between(32, 48), li = between(24, 40);
+    const young = Math.abs(t) < 0.3 && rnd() < 0.5;
+    blade(ang, l, between(3.4, 5.4), (u) => hsl(hu - (young ? 10 : 0), sa, li + (young ? 8 : 0) + u * 5), Math.sign(t) * Math.abs(t) * 2.2);
+  }
+  if (flowering) { // late spring into summer (Nov, Dec): big sprays of tiny creamy flowers rising out of the tuft
+    for (let p = 0; p < 2; p++) {
+      const a0 = (p ? 1 : -1) * between(0.15, 0.4), L = between(70, 95), bx = ox + Math.sin(a0) * L, by = oy - Math.cos(a0) * L;
+      ctx.strokeStyle = hsl(60, 25, 62); ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(bx, by); ctx.stroke();
+      for (let k = 0; k < 9; k++) { // its side branches, each crowded with flowers along its end
+        const u = 0.35 + 0.65 * (k / 8), sx = ox + (bx - ox) * u, sy = oy + (by - oy) * u, side = k % 2 ? 1 : -1, bl = between(14, 26) * (1.15 - u * 0.5);
+        const ex = sx + side * bl * 0.9, ey = sy - bl * 0.45;
+        ctx.strokeStyle = hsl(60, 22, 66); ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+        for (let f = 0; f < 9; f++) { const v = 0.3 + 0.7 * (f / 8); ctx.fillStyle = hsl(52, 40, between(86, 94)); ctx.beginPath(); ctx.arc(sx + (ex - sx) * v + between(-1.5, 1.5), sy + (ey - sy) * v + between(-1.5, 1.5), between(1.1, 1.7), 0, 6.283); ctx.fill(); }
+      }
+    }
+  }
+  return toTexture(c);
+}
+
 /** fern frond: thin rachis along x, rows of small rounded pinnae tapering to the tip */
 function fernFrond(id = 21) {
   seed(id);
@@ -249,7 +314,7 @@ function bigLeaf(id = 22) {
 }
 
 /** bark: vertical fissures over a base colour; birch gets dark horizontal lenticels */
-function bark({ base, dark, light, birch = false, rings = 0, plates = 0, id = 7 }) {
+function bark({ base, dark, light, birch = false, rings = 0, plates = 0, scales = 0, id = 7 }) {
   seed(id);
   const [c, ctx] = canvas(128, 256);
   ctx.fillStyle = base; ctx.fillRect(0, 0, 128, 256);
@@ -299,6 +364,21 @@ function bark({ base, dark, light, birch = false, rings = 0, plates = 0, id = 7 
       }
       ctx.globalAlpha = 1;
     }
+  }
+  if (scales) { // a date palm's trunk: the stubs of old leaf bases, a lattice of overlapping diamonds round it, each a
+    // little proud (lit along its top edge, a dark gap under it). Whole columns and rows to the picture: it tiles
+    const cols = scales, rows = scales * 2, w = 128 / cols, h = 256 / rows;
+    for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) {
+      const cx = (q + (r % 2) * 0.5) * w + between(-1, 1), cy = (r + 0.5) * h + between(-1, 1);
+      for (const dx of [0, -128, 128]) {
+        const x = cx + dx, d = (k) => { ctx.beginPath(); ctx.moveTo(x - w * 0.55 * k, cy); ctx.lineTo(x, cy - h * 0.62 * k); ctx.lineTo(x + w * 0.55 * k, cy); ctx.lineTo(x, cy + h * 0.62 * k); ctx.closePath(); };
+        ctx.globalAlpha = 0.5; ctx.strokeStyle = dark; ctx.lineWidth = 2.4; d(1); ctx.stroke(); // the gap round it
+        ctx.globalAlpha = between(0.12, 0.3); ctx.fillStyle = rnd() < 0.5 ? light : dark; d(0.82); ctx.fill(); // its own face, lighter or darker
+        ctx.globalAlpha = 0.45; ctx.strokeStyle = light; ctx.lineWidth = 1.2; // its top edge in the light
+        ctx.beginPath(); ctx.moveTo(x - w * 0.45, cy - h * 0.08); ctx.lineTo(x, cy - h * 0.52); ctx.lineTo(x + w * 0.45, cy - h * 0.08); ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
   }
   if (birch) {
     // the lenticels: thin dark lens-shaped dashes across the trunk, some faint, some near black, a few in short rows
@@ -540,11 +620,14 @@ export function natureTextures() {
     pine: firSpray(),
     willow: willowStrands(),
     palm: palmFrond(),
+    strap: strapTuft([10, 11].includes(new Date().getMonth())), // (the cabbage trees in flower in Nov and Dec)
+    pohutukawa: pohutukawaSpray([11, 0].includes(new Date().getMonth())), // (in flower over the southern summer: Dec and Jan)
     fern: fernFrond(),
     bigleaf: bigLeaf(),
     barkBrown: bark({ base: hsl(28, 22, 26), dark: hsl(25, 25, 12), light: hsl(30, 15, 42), plates: 8, id: 7 }),
     barkBirch: bark({ base: hsl(45, 12, 84), dark: hsl(40, 8, 60), light: hsl(45, 10, 95), birch: true, id: 14 }),
     barkPalm: bark({ base: hsl(32, 22, 42), dark: hsl(28, 25, 24), light: hsl(35, 18, 58), rings: 12, id: 15 }),
+    barkDate: bark({ base: hsl(30, 26, 38), dark: hsl(26, 28, 20), light: hsl(36, 22, 56), scales: 6, id: 16 }),
     grass: grass(),
     flowers: flowers(),
     reeds: reeds(),

@@ -22,7 +22,7 @@ for (const t of TALL) {
   // a crown's kept cards are grown: the biggest card's edge in the lighter crown is longer than in the whole one
   const crownI = F.findIndex(([g, m]) => m.alphaTest && !g.index && g.attributes.position.count > 60);
   if (crownI >= 0) {
-    const edge = (g) => { const P = g.attributes.position; let m = 0; for (let i = 0; i < P.count; i += 6) m = Math.max(m, Math.hypot(P.getX(i + 1) - P.getX(i), P.getY(i + 1) - P.getY(i), P.getZ(i + 1) - P.getZ(i))); return m; };
+    const edge = (g) => { const P = g.attributes.position, d = (i, j) => Math.hypot(P.getX(j) - P.getX(i), P.getY(j) - P.getY(i), P.getZ(j) - P.getZ(i)); let m = 0; for (let i = 0; i < P.count; i += 6) m = Math.max(m, d(i, i + 1), d(i + 1, i + 2)); return m; }; // (along or across: a palm's far fronds are widened only: lite.js liteFronds)
     if (!(edge(L[crownI]) > edge(F[crownI][0]) * 1.2)) grown = false;
   }
   console.log(`  ${t}: ${f} → ${l} triangles`);

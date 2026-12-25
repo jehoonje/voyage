@@ -28,6 +28,58 @@ function thin(get, n, per, attrs) {
   out.computeBoundingSphere();
   return out;
 }
+/** a palm's crown, far off: thinned by whole fronds (every other one kept, each a strip of `segs` cards) rather than by
+ *  single cards, which left the fronds broken into scattered pieces; each kept frond widened (1.8 across, round its
+ *  own midrib) so the crown stays about as full against the sky. No more triangles than liteCards keeps (half) */
+const FROND_WIDEN = 1.8;
+export function liteFronds(g, segs) {
+  const per = 6 * segs, n = g.attributes.position.count, fronds = Math.floor(n / per);
+  if (fronds < 4 || n % per) return liteCards(g);
+  const keep = []; for (let f = 0; keep.length < Math.floor(fronds / 2); f += 2) keep.push(f); // (no more than half: no more triangles than liteCards)
+  const out = new THREE.BufferGeometry(), A = g.attributes;
+  for (const name in A) {
+    const a = A[name], w = a.itemSize, arr = new Float32Array(keep.length * per * w);
+    keep.forEach((f, j) => { for (let i = 0; i < per; i++) for (let e = 0; e < w; e++) arr[(j * per + i) * w + e] = a.getComponent(f * per + i, e); });
+    out.setAttribute(name, new THREE.BufferAttribute(arr, w));
+  }
+  // a card's six corners are a, b, c, a, c, d (a, d at its near end, b, c at its far end): each pushed out from the
+  // middle of its own end
+  const P = out.attributes.position, v = new THREE.Vector3(), o = new THREE.Vector3(), mid = new THREE.Vector3();
+  for (let c0 = 0; c0 < P.count; c0 += 6) {
+    const near = mid.clone().fromBufferAttribute(P, c0).add(o.fromBufferAttribute(P, c0 + 5)).multiplyScalar(0.5);
+    const far = new THREE.Vector3().fromBufferAttribute(P, c0 + 1).add(o.fromBufferAttribute(P, c0 + 2)).multiplyScalar(0.5);
+    for (const [i, m] of [[0, near], [3, near], [5, near], [1, far], [2, far], [4, far]]) {
+      v.fromBufferAttribute(P, c0 + i).sub(m).multiplyScalar(FROND_WIDEN).add(m);
+      P.setXYZ(c0 + i, v.x, v.y, v.z);
+    }
+  }
+  out.computeBoundingSphere();
+  return out;
+}
+/** a cabbage tree's crown, far off: every tuft kept (a whole tuft gone leaves a bare branch end), two of its three cards,
+ *  each grown a little round its middle. Two thirds of the cards: still well under the coconut palm's far crown */
+export function liteTufts(g, per = 3) {
+  const n = g.attributes.position.count, cards = n / 6;
+  if (cards % per) return liteCards(g);
+  return thinKeep(g, (k) => k % per !== per - 1, 1.25);
+}
+function thinKeep(g, keepCard, grow) {
+  const A = g.attributes, n = A.position.count / 6, keep = [];
+  for (let k = 0; k < n; k++) if (keepCard(k)) keep.push(k);
+  const out = new THREE.BufferGeometry();
+  for (const name in A) {
+    const a = A[name], w = a.itemSize, arr = new Float32Array(keep.length * 6 * w);
+    keep.forEach((k, j) => { for (let i = 0; i < 6; i++) for (let e = 0; e < w; e++) arr[(j * 6 + i) * w + e] = a.getComponent(k * 6 + i, e); });
+    out.setAttribute(name, new THREE.BufferAttribute(arr, w));
+  }
+  const P = out.attributes.position, c = new THREE.Vector3(), v = new THREE.Vector3();
+  for (let j = 0; j < keep.length; j++) {
+    c.set(0, 0, 0); for (let i = 0; i < 6; i++) c.add(v.fromBufferAttribute(P, j * 6 + i)); c.multiplyScalar(1 / 6);
+    for (let i = 0; i < 6; i++) { v.fromBufferAttribute(P, j * 6 + i).sub(c).multiplyScalar(grow).add(c); P.setXYZ(j * 6 + i, v.x, v.y, v.z); }
+  }
+  out.computeBoundingSphere();
+  return out;
+}
 /** leaf cards: non-indexed, 6 vertices a card; or indexed, two triangles a card (as a quad is exported) */
 export function liteCards(g) {
   if (g.index) return liteIndexedCards(g);
@@ -70,6 +122,22 @@ function plain(g) {
   if (g.index) out.setIndex(Array.from(g.index.array));
   return out;
 }
+/** an attribute the simplifier does not carry (a palm's aNut: which coconut a vertex belongs to) put back on the
+ *  simplified mesh from the original vertex at the same place (the simplifier only takes vertices away, it moves none);
+ *  false if some vertex has no such twin */
+function restore(out, g, name) {
+  const P = g.attributes.position, A = g.attributes[name], w = A.itemSize, at = new Map();
+  const key = (x, y, z) => `${Math.round(x * 1e4)},${Math.round(y * 1e4)},${Math.round(z * 1e4)}`;
+  for (let i = 0; i < P.count; i++) at.set(key(P.getX(i), P.getY(i), P.getZ(i)), i);
+  const Q = out.attributes.position, arr = new Float32Array(Q.count * w);
+  for (let i = 0; i < Q.count; i++) {
+    const j = at.get(key(Q.getX(i), Q.getY(i), Q.getZ(i)));
+    if (j === undefined) return false;
+    for (let e = 0; e < w; e++) arr[i * w + e] = A.getComponent(j, e);
+  }
+  out.setAttribute(name, new THREE.BufferAttribute(arr, w));
+  return true;
+}
 /** a trunk or bark: simplified to about LITE_TRUNK of its triangles (kept whole if the simplifier would lose an attribute) */
 export function liteTrunk(g) {
   // the simplifier welds the vertices first (a bark mesh repeats them along its seams), so how many to take away is
@@ -87,7 +155,7 @@ export function liteTrunk(g) {
       if (tri(out) <= want) break;
     }
     if (!best) return src;
-    for (const name in g.attributes) if (!best.attributes[name]) return src;
+    for (const name in g.attributes) if (!best.attributes[name] && !restore(best, g, name)) return src;
     best.computeBoundingSphere();
     return best;
   } catch { return src; }

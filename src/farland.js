@@ -16,7 +16,7 @@
 //     ridge at speed, there is land and not a hole), and the coarse sheet where the finer one is
 import * as THREE from 'three';
 import { sample, biome, groundColor } from './world.js';
-import { hash2 } from './noise.js';
+import { hash2, vnoise } from './noise.js';
 import { fallsFrame, fallsWorld, rimEdge, cliffW } from './wonders.js';
 import { AIR_GLSL, AIR, CLOUD_FIELD } from './airlight.js';
 import { CLOUD_LOOKUP } from './cloudSea.js';
@@ -29,6 +29,15 @@ const LOW = QUALITY === 'low';
 export const SHEETS = [{ step: 24, n: 16, reach: LOW ? 640 : 960, sink: 0.7, shave: 0.5 }, { step: 64, n: 24, reach: LOW ? 2100 : 3500, sink: 3 }];
 /** how high the crowns stand over the ground, and their colour from afar */
 const WOOD = { forest: [7, 0.25, 0.37, 0.16], jungle: [9, 0.2, 0.36, 0.14], swamp: [4, 0.27, 0.31, 0.16] };
+/** a forest from afar takes the colour of the wood that grows there (vegetation.js pickVegetation's stand): the fir woods
+ *  a darker blue-green, as their needles are, the birch groves a lighter yellow-green, the broadleaf woods as before.
+ *  Returns how much to scale each channel of WOOD.forest (only the tiles' colours: nothing more drawn) */
+export function woodTone(x, z) {
+  const stand = vnoise(x * 0.0035 + 61, z * 0.0035 - 14);
+  const sm = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const fir = sm(-0.04, -0.32, stand), birch = sm(0.14, 0.42, stand);
+  return [1 - 0.3 * fir + 0.22 * birch, 1 - 0.2 * fir + 0.12 * birch, 1 - 0.02 * fir + 0.08 * birch];
+}
 const CHERRY = [5, 0.9, 0.7, 0.78]; // the blossom hills' groves: pink from kilometres off (blossom.js)
 
 /** m: as far as the real ground can reach from you, and a corner more. Up to there the far land lies down (aLift); by
@@ -133,8 +142,9 @@ export function* tileOf(sheet, ti, tj) {
         const k = ((j - 1) * W + i - 1) * 4; lift[k / 4] = up;
         if (sea) land[k + 3] = 1; // (its colour: the shore's, below)
         else {
-          groundColor(s, x, z, c);
-          for (let q = 0; q < 3; q++) land[k + q] = wd ? c[q] * 0.25 + wd[q + 1] * 0.8 : c[q] * 0.92;
+          groundColor(s, x, z, c, step);
+          const tone = wd && b === 'forest' && wd !== CHERRY ? woodTone(x, z) : null; // (which wood: firs, birches or broadleaf)
+          for (let q = 0; q < 3; q++) land[k + q] = wd ? c[q] * 0.25 + wd[q + 1] * 0.8 * (tone ? tone[q] : 1) : c[q] * 0.92;
           land[k + 3] = wd ? 0.5 : 0;
         }
       }

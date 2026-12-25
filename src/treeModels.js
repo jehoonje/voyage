@@ -106,14 +106,14 @@ function barkGeometry(parts, shade = [0.55, 1.05]) {
 class Cards {
   constructor() { this.pos = []; this.nrm = []; this.uv = []; this.col = []; }
   /** quad with corners a,b,c,d (counter-clockwise), uvs, per-corner normal and shade */
-  quad(a, b, c, d, uvs, normals, shades) {
+  quad(a, b, c, d, uvs, normals, shades, tag = 0) { // (tag: a trace taken off the blue, unseen, to tell one card (or, as four, one corner) from another in a shader)
     const vs = [a, b, c, a, c, d], idx = [0, 1, 2, 0, 2, 3];
     vs.forEach((v, k) => {
       const j = idx[k];
       this.pos.push(v.x, v.y, v.z);
       this.nrm.push(normals[j].x, normals[j].y, normals[j].z);
       this.uv.push(uvs[j][0], uvs[j][1]);
-      this.col.push(shades[j], shades[j], shades[j]);
+      this.col.push(shades[j], shades[j], shades[j] - (Array.isArray(tag) ? tag[j] : tag));
     });
   }
   geometry() {
@@ -219,31 +219,83 @@ function firCrown(cards, { y0 = 0.5, y1 = 8.7, whorls = 14, maxLen = 2.4 } = {})
 }
 
 /** willow curtains: vertical strand cards hanging from the crown rim, facing outward */
-function curtains(cards, cx, cy, count) {
+function curtains(cards, cx, cy, count, tag = 0) {
   for (let k = 0; k < count; k++) {
     const a = (k / count) * 6.283 + rnd() * 0.3, out = V(Math.cos(a), 0, Math.sin(a)), side = V(-out.z, 0, out.x);
     const rad = 1.3 + rnd() * 1.4, top = cy + 0.4 - rad * 0.25, len = 2.6 + rnd() * 1.4, w = 0.9;
     const c0 = V(cx + out.x * rad, top, out.z * rad), c1 = c0.clone().addScaledVector(out, 0.35).add(V(0, -len, 0));
     const n = out.clone().add(V(0, 0.2, 0)).normalize();
     cards.quad(c1.clone().addScaledVector(side, -w / 2), c1.clone().addScaledVector(side, w / 2), c0.clone().addScaledVector(side, w / 2), c0.clone().addScaledVector(side, -w / 2),
-      [[0, 0], [1, 0], [1, 1], [0, 1]], [n, n, n, n], [0.6, 0.6, 1.05, 1.05]);
+      [[0, 0], [1, 0], [1, 1], [0, 1]], [n, n, n, n], [0.6, 0.6, 1.05, 1.05], [tag, tag, 0, 0]); // (its hanging tips told apart, on a willow: vegetation.js)
+  }
+}
+export const CURTAIN_TAG = 0.0008; // (a willow strand's lower corners: each willow lets its curtain hang its own length, vegetation.js)
+
+/** palm fronds: arched strips mapped with the frond texture (u along, v across). A real coconut palm carries a crown of
+ *  twenty-odd fronds, the young ones standing up in the middle, the old ones hanging low round the outside: here 13 in
+ *  three ages (4 cards each: the same 104 triangles the 9 smoother ones took), so the crown reads full, not a star */
+export const FROND_TAG = 0.0005; // (an old coconut frond's number, k + 1, times this, off its blue: vegetation.js finds its dead ones)
+function fronds(cards, tx, ty, count = 13) {
+  for (let k = 0; k < count; k++) {
+    const age = k % 3, a = (k / count) * 6.283 + hash2(k, 7) * 0.4, dx = Math.cos(a), dz = Math.sin(a), sx = -dz, sz = dx; // age 0 young, 2 old
+    const len = 3.1 * (0.85 + hash2(k, 3) * 0.3) * [0.82, 1, 1.06][age], lift = [1.35, 0.55, 0.05][age] + hash2(k, 5) * 0.3, bow = [1.45, 1.9, 2.35][age], W = 0.6; // (narrower cards: the crown no more leaf area to draw than the 9 had)
+    const at = (t) => V(tx + dx * len * t, ty + lift * t - bow * t * t, dz * len * t);
+    for (let sgi = 0; sgi < 4; sgi++) {
+      const t0 = sgi / 4, t1 = (sgi + 1) / 4, p0 = at(t0), p1 = at(t1);
+      const n = V(0, 1, 0);
+      const sh0 = (0.6 + 0.45 * t0) * (age === 2 ? 0.9 : 1), sh1 = (0.6 + 0.45 * t1) * (age === 2 ? 0.9 : 1); // (the old ones in the crown's own shade)
+      cards.quad(p0.clone().add(V(-sx * W, -0.05, -sz * W)), p1.clone().add(V(-sx * W, -0.05, -sz * W)), p1.clone().add(V(sx * W, -0.05, sz * W)), p0.clone().add(V(sx * W, -0.05, sz * W)),
+        [[t0, 0], [t1, 0], [t1, 1], [t0, 1]], [n, n, n, n], [sh0, sh1, sh1, sh0], age === 2 ? (k + 1) * FROND_TAG : 0); // (the old ones told apart: some die, vegetation.js)
+    }
   }
 }
 
-/** palm fronds: arched strips mapped with the frond texture (u along, v across) */
-function fronds(cards, tx, ty, count = 9) {
+/** a date palm's fronds: stiff, rising at about 30° and bowing over only toward their tips, the lower ones flatter
+ *  (13 × 4 cards, as a coconut palm's crown) */
+function dateFronds(cards, ty, count = 13) {
   for (let k = 0; k < count; k++) {
-    const a = (k / count) * 6.283 + hash2(k, 7) * 0.4, dx = Math.cos(a), dz = Math.sin(a), sx = -dz, sz = dx;
-    const len = 3.1 * (0.85 + hash2(k, 3) * 0.3), lift = 0.5 + hash2(k, 5) * 0.3, W = 0.8;
-    const at = (t) => V(tx + dx * len * t, ty + lift * t - 1.9 * t * t, dz * len * t);
-    for (let sgi = 0; sgi < 6; sgi++) {
-      const t0 = sgi / 6, t1 = (sgi + 1) / 6, p0 = at(t0), p1 = at(t1);
-      const n = V(0, 1, 0);
+    const a = (k / count) * 6.283 + hash2(k, 27) * 0.45, dx = Math.cos(a), dz = Math.sin(a), sx = -dz, sz = dx;
+    const low = k % 3 === 0, len = 3.0 * (0.88 + hash2(k, 23) * 0.24), lift = low ? 0.55 : 1.25 + hash2(k, 25) * 0.4, W = 0.5;
+    const at = (t) => V(dx * len * t * 0.86, ty + lift * t - (low ? 1.5 : 1.25) * t * t * t, dz * len * t * 0.86);
+    for (let sgi = 0; sgi < 4; sgi++) {
+      const t0 = sgi / 4, t1 = (sgi + 1) / 4, p0 = at(t0), p1 = at(t1);
+      const n = V(dx * 0.25, 1, dz * 0.25).normalize();
       const sh0 = 0.6 + 0.45 * t0, sh1 = 0.6 + 0.45 * t1;
-      cards.quad(p0.clone().add(V(-sx * W, -0.05, -sz * W)), p1.clone().add(V(-sx * W, -0.05, -sz * W)), p1.clone().add(V(sx * W, -0.05, sz * W)), p0.clone().add(V(sx * W, -0.05, sz * W)),
+      cards.quad(p0.clone().add(V(-sx * W, -0.04, -sz * W)), p1.clone().add(V(-sx * W, -0.04, -sz * W)), p1.clone().add(V(sx * W, -0.04, sz * W)), p0.clone().add(V(sx * W, -0.04, sz * W)),
         [[t0, 0], [t1, 0], [t1, 1], [t0, 1]], [n, n, n, n], [sh0, sh1, sh1, sh0]);
     }
   }
+}
+
+/** a cabbage tree's leaf tuft at a branch tip: three crossed cards of the strap-leaf picture (its leaves fanning up from
+ *  a point 41% up the card, the dead skirt hanging below), each turned and tipped a little its own way */
+function tuft(cards, tip, size) {
+  const UV = [[0, 0], [1, 0], [1, 1], [0, 1]], O = 0.414;
+  for (let k = 0; k < 3; k++) {
+    const a = (k / 3) * Math.PI + (rnd() - 0.5) * 0.35, tilt = (rnd() - 0.5) * 0.3;
+    const sx = Math.cos(a), sz = Math.sin(a), w = size / 2;
+    const upV = V(-sz * tilt, 1, sx * tilt).normalize();
+    const lo = tip.clone().addScaledVector(upV, -size * O), hi = tip.clone().addScaledVector(upV, size * (1 - O));
+    const side = V(sx * w, 0, sz * w);
+    const n = V(tip.x, 0, tip.z).normalize().add(V(0, 0.9, 0)).normalize(); // (lit as the outside of the crown is)
+    cards.quad(lo.clone().sub(side), lo.clone().add(side), hi.clone().add(side), hi.clone().sub(side), UV, [n, n, n, n], [0.62, 0.62, 1.05, 1.05]);
+  }
+}
+
+/** aNut on every vertex of g: (centre, number) for one of a palm's coconuts, (0,0,0,0) for anything else (vegetation.js
+ *  reads it: a nut shown or not, and how big, on each palm) */
+function withNut(g, c = null, k = 0) {
+  const n = g.attributes.position.count, a = new Float32Array(n * 4);
+  if (c) for (let i = 0; i < n; i++) { a[i * 4] = c.x; a[i * 4 + 1] = c.y; a[i * 4 + 2] = c.z; a[i * 4 + 3] = k; }
+  g.setAttribute('aNut', new THREE.BufferAttribute(a, 4));
+  return g;
+}
+
+/** a trunk whose parts bring their own colours (barkGeometry shades every part alike by height) */
+function paintedBark(parts) {
+  const g = mergeGeometries(parts.map((p) => (p.index ? p : p.setIndex([...Array(p.attributes.position.count).keys()]))));
+  g.computeBoundingSphere();
+  return g;
 }
 
 /* ---------- flat low-poly helpers kept for cactus and rock ---------- */
@@ -326,6 +378,30 @@ function faceted(parts, { jitter = 0, shade = [0.6, 1.12], moss = 0, seed: sd = 
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.computeBoundingSphere();
+  return g;
+}
+
+/** a field stone's weathering over the colours it has (colour only): the grain of the stone, crusts of pale green-grey
+ *  lichen on its open faces and the orange kind in fewer places, dark rain runs down its sides and a damp foot where
+ *  it sits in the earth (as the woods' and meadows' boulders are) */
+function weathered(g, sd) {
+  const p = g.attributes.position, n = g.attributes.normal, c = g.attributes.color;
+  let y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < p.count; i++) { y0 = Math.min(y0, p.getY(i)); y1 = Math.max(y1, p.getY(i)); }
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), ny = n.getY(i), t = (y - y0) / Math.max(1e-3, y1 - y0);
+    let R = c.getX(i), G = c.getY(i), B = c.getZ(i);
+    const speck = (hash3(Math.round(x * 14), Math.round(y * 14) + sd, Math.round(z * 14)) - 0.5) * 0.07; // (the grain)
+    R += speck; G += speck; B += speck;
+    const open = sstep(-0.4, 0.4, ny) * sstep(0.2, 0.45, t), patch = sstep(0.55, 0.68, vnoise(x * 2.2 + sd, y * 2.2 + z * 2.2));
+    const orange = open * patch * sstep(0.4, 0.48, vnoise(x * 1.7 + 20 + sd, y * 1.7 - z * 1.7));
+    const pale = open * patch * (1 - orange);
+    R += (0.64 - R) * pale * 0.5; G += (0.67 - G) * pale * 0.5; B += (0.55 - B) * pale * 0.5; // pale green-grey lichen
+    R += (0.74 - R) * orange * 0.6; G += (0.5 - G) * orange * 0.6; B += (0.22 - B) * orange * 0.6; // orange lichen
+    const run = (1 - sstep(0.3, 0.75, Math.abs(ny))) * sstep(0.58, 0.7, vnoise(x * 4 + z * 4 + sd, y * 0.4)), foot = 1 - sstep(0.05, 0.22, t);
+    const dk = (1 - 0.24 * run) * (1 - 0.22 * foot) * 1.08; // (rain runs; the damp foot; the stone as bright as it was on the whole)
+    c.setXYZ(i, R * dk, G * dk, B * dk);
+  }
   return g;
 }
 
@@ -531,21 +607,112 @@ export function buildModels() {
     crown(dome, V(cx, 4.4, 0), V(2.5, 1.1, 2.5), 40, 1.4);
     M.willowDome = dome.geometry();
     const cur = new Cards();
-    curtains(cur, cx, 4.5, 46);
+    curtains(cur, cx, 4.5, 46, CURTAIN_TAG); // (each willow's own length: vegetation.js)
     M.willowCurtain = cur.geometry();
   }
 
-  // palm: curved ringed trunk, coconuts, arched fronds
+  // palm: curved ringed trunk, coconuts, arched fronds. The coconuts are six, each told apart (aNut: its middle and its
+  // number), so each palm can show its own few of them, at its own size (vegetation.js: none on some, up to six on
+  // others); the nuts a lighter sphere each (they were half the trunk's triangles: now fewer in all)
   seed(6);
   {
     const h = 5.4, bend = 0.12, tx = top(h, bend);
+    const nuts = [0.2, 1.25, 2.3, 3.4, 4.4, 5.5].map((a, k) => {
+      const c = V(tx + Math.cos(a) * (0.2 + (k % 2) * 0.06), h - 0.28 - (k % 3) * 0.09, Math.sin(a) * (0.2 + (k % 2) * 0.06));
+      return withNut(new THREE.SphereGeometry(0.15, 6, 4).translate(c.x, c.y, c.z), c, k + 2);
+    });
     M.palmTrunk = barkGeometry([
-      trunk(h, 0.27, 0.16, { bend, flare: 1.55, hs: 10, uvU: 1, roots: 9, gnarl: 0.03, wander: 0.02 }), // palms: a tight root boss, no spreading roots
-      ...[0, 2.1, 4.2].map((a) => new THREE.SphereGeometry(0.17, 8, 6).translate(tx + Math.cos(a) * 0.2, h - 0.25, Math.sin(a) * 0.2)),
+      withNut(trunk(h, 0.27, 0.16, { bend, flare: 1.55, hs: 10, uvU: 1, roots: 9, gnarl: 0.03, wander: 0.02 })), // palms: a tight root boss, no spreading roots
+      ...nuts,
     ], [0.6, 1.05]);
     const cards = new Cards();
     fronds(cards, tx, h);
     M.palmFronds = cards.geometry();
+    M.palmCrown = { x: tx, y: h }; // (where the fronds spring from: each palm spreads and droops its own way round it, vegetation.js)
+  }
+
+  // pōhutukawa (Metrosideros excelsa), New Zealand's Christmas tree, on the coasts: a short thick trunk that splits low
+  // into a few great limbs spreading out wide and low, under a broad, flattish dome of dark dense leaves (crimson with
+  // flowers in December: textures.js). Wider than it is tall. Trunk 352 triangles and crown 92 cards (an oak's 364 and 95)
+  seed(34);
+  {
+    const h = 1.5, limbs = [], tips = [];
+    for (let k = 0; k < 4; k++) {
+      const a = k * 1.571 + rnd() * 0.5, from = V(0, h - 0.1, 0), mid = V(Math.cos(a) * 1.3, h + 0.9 + rnd() * 0.4, Math.sin(a) * 1.3);
+      const tip = V(Math.cos(a + 0.2) * 2.6, h + 1.6 + rnd() * 0.5, Math.sin(a + 0.2) * 2.6);
+      limbs.push(limb(from, mid, 0.21, true), limb(mid, tip, 0.12, true)); tips.push(tip);
+    }
+    M.pohuTrunk = barkGeometry([trunk(h + 0.3, 0.46, 0.32, { flare: 1.5, seg: 12, hs: 7, roots: 6, gnarl: 0.09, wander: 0.02 }), ...limbs], [0.58, 1.0]);
+    const cards = new Cards();
+    crown(cards, V(0, 3.75, 0), V(2.9, 1.15, 2.9), 40, 1.6, { ao: [0.45, 1.05] });
+    for (const t of tips) crown(cards, V(t.x * 0.9, t.y + 0.45, t.z * 0.9), V(1.4, 0.85, 1.4), 13, 1.46, { ao: [0.47, 1.05] });
+    M.pohuCrown = cards.geometry();
+  }
+
+  // date palm (Phoenix dactylifera), the oases' own: a straight thick trunk (no lean to speak of), its crown of stiff
+  // fronds held up and out, arching only at their ends, and clusters of orange dates hanging under them (the same
+  // aNut marks as the coconuts: each palm bears its own few clusters, or none). Trunk 456 triangles, fronds 108
+  seed(33);
+  {
+    const h = 5.8;
+    const clusters = [0.5, 2.1, 3.7, 5.2].map((a, k) => {
+      const c = V(Math.cos(a) * 0.32, h - 0.55 - (k % 2) * 0.12, Math.sin(a) * 0.32);
+      return withNut(new THREE.SphereGeometry(0.17, 6, 4).scale(1, 1.9, 1).translate(c.x, c.y, c.z), c, k + 2);
+    });
+    const tone = (g, rgb, shade = null) => {
+      const p = g.attributes.position, c = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i++) { const k = shade ? shade[0] + (shade[1] - shade[0]) * Math.min(1, p.getY(i) / (h * 0.6)) : 1; c[i * 3] = rgb[0] * k; c[i * 3 + 1] = rgb[1] * k; c[i * 3 + 2] = rgb[2] * k; }
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g;
+    };
+    const stem = withNut(trunk(h, 0.32, 0.27, { bend: 0.01, flare: 1.3, hs: 10, uvU: 1.4, roots: 8, gnarl: 0.05, wander: 0.01 }));
+    M.dateTrunk = paintedBark([tone(stem, [1, 0.96, 0.9], [0.62, 1.05]), ...clusters.map((g) => tone(g, [2.1, 1.15, 0.32]))]);
+    const cards = new Cards();
+    dateFronds(cards, h);
+    M.dateFronds = cards.geometry();
+  }
+
+  // cabbage tree, tī kōuka (Cordyline australis): a short corky trunk that has forked after flowering into a few stout
+  // branches, and those again, each ending in a dense tuft of long narrow sword-shaped leaves held up and out, the old
+  // dead ones hanging below as a brown skirt (the strap-leaf picture, vegetation.js). Its bark is the oaks' own
+  // (corky grey-brown, a shade of its own each: chunks.js). Trunk some 340 triangles, tufts 42 (seven tufts of three cards: half as much leaf again to draw as a coconut palm's crown;
+  // they grow along about a quarter of the shores)
+  seed(32);
+  {
+    const stem = trunk(3.0, 0.25, 0.18, { flare: 1.45, seg: 10, hs: 6, uvU: 1.5, roots: 5, gnarl: 0.07, wander: 0.03 });
+    const parts = [stem], tips = [];
+    const fork = V(0, 2.92, 0);
+    [[0.35, 0.62], [2.45, 0.5], [4.4, 0.7]].forEach(([a, lean], k) => {
+      const len = 1.25 + rnd() * 0.35, d = V(Math.cos(a) * Math.sin(lean), Math.cos(lean), Math.sin(a) * Math.sin(lean));
+      const end = fork.clone().addScaledVector(d, len);
+      parts.push(limb(fork, end, 0.13, true));
+      for (const s of k === 1 ? [-1, 0, 1] : [-1, 1]) { // (each branch forked again: two ways, the middle one three)
+        const a2 = a + s * (0.45 + rnd() * 0.25), l2 = lean * 0.7 + 0.12, e2 = end.clone().add(V(Math.cos(a2) * Math.sin(l2), Math.cos(l2), Math.sin(a2) * Math.sin(l2)).multiplyScalar(0.7 + rnd() * 0.3));
+        parts.push(limb(end, e2, 0.085, true));
+        tips.push(e2);
+      }
+    });
+    M.cabbageTrunk = barkGeometry(parts, [0.62, 1.0]);
+    { // its bark a paler, greyer cork than the oaks' brown (the same picture, a cooler, lighter colour on it)
+      const c = M.cabbageTrunk.attributes.color;
+      for (let i = 0; i < c.count; i++) { const k = c.getX(i); c.setXYZ(i, k * 1.18, k * 1.28, k * 1.46); }
+    }
+    const cards = new Cards();
+    for (const t of tips) tuft(cards, t, 1.58 + rnd() * 0.27); // (the picture's leaves fill some two thirds of it: tufts a metre or so across; a little smaller since the coconut palms took the nikau's shores, so the shores' leaves to draw stay as they were)
+    M.cabbageTufts = cards.geometry();
+  }
+
+  // harakeke, New Zealand flax: the coasts' clump of strap leaves, a metre or so, fanning up and
+  // out from one root mass, a fan in the middle and a ring round it (the cabbage tree's own strap picture and material:
+  // no new program). In a coastal chunk it stands where a bush would (chunks.js), in fewer cards than the bush (12 to 26)
+  seed(33);
+  {
+    const cards = new Cards();
+    tuft(cards, V(0, 0.2, 0), 1.7); // (the fans set low, their dead skirts in the ground: flax keeps no skirt, as the cabbage tree does)
+    for (let k = 0; k < 3; k++) { // (a ring of three: the clump's leaf cards no more ground to cover on screen than a bush)
+      const a = (k / 3) * 6.283 + (rnd() - 0.5) * 0.6, r = 0.26 + rnd() * 0.14, size = 1.25 + rnd() * 0.12;
+      tuft(cards, V(Math.cos(a) * r, size * 0.12, Math.sin(a) * r), size);
+    }
+    M.flax = cards.geometry();
   }
 
   // bush: not one ball but a shrub's few clumps, as a real one grows from several stems: a broad low mass, two side
@@ -700,8 +867,8 @@ export function buildModels() {
       return [(kr + (0.42 - kr) * rim) * v, (kg + (0.16 - kg) * rim) * v, (kb + (0.14 - kb) * rim) * v];
     });
   }
-  M.rock = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.55, 1.08], moss: 0.85, seed: 6, broken: true });
-  M.boulder = faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.6, 1.08], seed: 9, broken: true }); // bare (desert, snow)
+  M.rock = weathered(faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.55, 1.08], moss: 0.85, seed: 6, broken: true }), 6);
+  M.boulder = weathered(faceted([new THREE.DodecahedronGeometry(1, 2)], { jitter: 0.07, shade: [0.6, 1.08], seed: 9, broken: true }), 9); // bare (desert, snow)
 
   // fern: a low rosette of arching fronds
   seed(8);
@@ -869,7 +1036,17 @@ export function buildModels() {
       return smax(d, -0.2 - y, 0.1);
     };
     const g = sculpted(head, [-2.8, -0.4, -2.6], [2.8, 6.6, 3.1], 0.15);
-    M.stonehead = paint(faceted([g.rotateZ(0.12).rotateX(-0.08)], { jitter: 0.03 }), (t, ny, x, y, z) => sandstone(x, y * 1.4, z, ny).map((v) => v * 0.95));
+    M.stonehead = paint(faceted([g.rotateZ(0.12).rotateX(-0.08)], { jitter: 0.03 }), (t, ny, x, y, z) => {
+      // a carved head left to the desert for ages (colour only): dark desert varnish run down its cheeks from the brow,
+      // its foot scoured pale by the blowing sand, and sand lying drifted in what faces the sky (brow, eye sockets, top)
+      const [r, g, b] = sandstone(x, y * 1.4, z, ny).map((v) => v * 0.95);
+      const run = (1 - sstep(0.35, 0.8, Math.abs(ny))) * sstep(0.56, 0.7, vnoise(Math.atan2(z, x) * 7 + 3, y * 0.25)) * sstep(0.25, 0.55, t), dk = 1 - 0.32 * run;
+      const scour = (1 - sstep(0.08, 0.3, t)) * 0.35, drift = sstep(0.55, 0.85, ny) * sstep(0.45, 0.6, vnoise(x * 1.5 + 4, z * 1.5 - 2) * 0.5 + 0.5 + 0.1) * 0.7;
+      let R = r * dk, G = g * dk, B = b * dk;
+      R += (0.86 - R) * scour; G += (0.68 - G) * scour; B += (0.5 - B) * scour;
+      R += (0.9 - R) * drift; G += (0.7 - G) * drift; B += (0.45 - B) * drift; // (the dunes' own sand)
+      return [R, G, B];
+    });
   }
 
   return M;

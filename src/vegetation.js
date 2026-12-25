@@ -1,8 +1,8 @@
 // Vegetation library: models, materials with wind and per-biome spawn rules.
 import * as THREE from 'three';
-import { liteCards, liteTrunk } from './lite.js';
+import { liteCards, liteTrunk, liteFronds, liteTufts } from './lite.js';
 import { addFade } from './forestry.js';
-import { buildModels } from './treeModels.js';
+import { buildModels, FROND_TAG, CURTAIN_TAG } from './treeModels.js';
 import { natureTextures } from './textures.js';
 import { vegPatch } from './vegPatch.js';
 
@@ -64,12 +64,16 @@ const M = {
   bark: vegShader(Lm(0xffffff, { map: T.barkBrown, bumpMap: T.barkBrown, bumpScale: 3 }), { bark: 1 }),
   birchBark: vegShader(Lm(0xffffff, { map: T.barkBirch, bumpMap: T.barkBirch, bumpScale: 1.5 }), { bark: 0.35 }),
   palmBark: vegShader(Lm(0xffffff, { map: T.barkPalm, bumpMap: T.barkPalm, bumpScale: 2.5 }), { bark: 0.2 }),
+  dateBark: vegShader(Lm(0xffffff, { map: T.barkDate, bumpMap: T.barkDate, bumpScale: 3 }), { bark: 0.2 }), // (the lattice of old leaf bases: textures.js)
   broad: foliage(T.broad),
   birch: foliage(T.birch),
   jungle: foliage(T.jungle),
   bush: foliage(T.bush),
   pine: foliage(T.pine),
   palm: foliage(T.palm),
+  dateFrond: foliage(T.palm), // (the date palms' fronds: the same frond picture; held up stiff, so without the coconut palms' own droop below)
+  cabbage: foliage(T.strap),
+  pohutukawa: foliage(T.pohutukawa),
   willow: foliage(T.willow, { hang: true }),
   fern: foliage(T.fern),
   bigleaf: foliage(T.bigleaf),
@@ -81,6 +85,121 @@ const M = {
   stone: vegShader(Lm(0xffffff), { stone: true }), // colours painted into the model
   bone: vegShader(Lm(0xffffff)), // (bleached bone: no lichen, no rock grain)
 };
+
+/* Each palm its own: how many of its six coconuts it carries (none on about one in seven) and how big, and how wide
+   and how low its fronds spread, from its own place in the world (hash of the instance's position: the same palm the
+   same every visit). In the drawing only (the shadows keep the crown's mean shape, as they keep it still in the wind):
+   no more drawn, a few sums a vertex. */
+const PALM_HASH = /* glsl */ `
+float palmHash(vec2 p, float k) { vec3 q = fract(vec3(p.xyx + k) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }`;
+/* the coconuts' own colour, not the trunk's grey-brown (they were painted with its bark): each palm's nuts green, a few
+   palms' the orange-gold of the king coconut, a few the brown of dry husk, each nut a little its own; set on the vertex
+   colour, so not a sum more for a single pixel */
+const NUT_TINT = /* glsl */ `
+#if defined( USE_COLOR )
+    float kind = palmHash(ip, 17.), own = palmHash(ip, aNut.w * 5.1);
+    vec3 tint = kind < .62 ? vec3(.72, 1.12, .5) : kind < .82 ? vec3(1.42, 1.2, .5) : vec3(.92, .74, .56); // green, king, dry
+    vColor *= tint * mix(.86, 1.1, own);
+#endif`;
+/* and each date palm's dates their own ripeness: most the painted amber, some palms' golden yellow, some deep red */
+const DATE_TINT = /* glsl */ `
+#if defined( USE_COLOR )
+    float kind = palmHash(ip, 23.);
+    vColor *= kind < .55 ? vec3(1.) : kind < .78 ? vec3(.95, 1.6, 1.2) : vec3(.8, .55, 1.1);
+#endif`;
+const PALM_H = G.palmCrown.y; // (the coconut palm's trunk height, treeModels.js)
+for (const mat of [M.palmBark, M.dateBark]) { // (the date palms' dates the same way: treeModels.js)
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    prev(sh, r);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute vec4 aNut;${PALM_HASH}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef USE_INSTANCING
+  if (aNut.w > 1.5) { // one of a coconut palm's nuts (treeModels.js): shown if within this palm's count, at its size
+    vec2 ip = instanceMatrix[3].xz;
+    float shown = floor(palmHash(ip, 3.) * 7.), size = mix(.7, 1.4, palmHash(ip, 7.));
+    transformed = aNut.xyz + (transformed - aNut.xyz) * (aNut.w - 2. < shown ? size : 0.);${mat === M.palmBark ? NUT_TINT : DATE_TINT}
+  }
+  { // a leaning palm's trunk bowed, not a straight stick: it leaves the sand at twice its lean and rises to upright
+    // under the crown, as a palm grows back toward the light. Its foot and its crown stay where they were (so the grapple's
+    // grip and what you bump into too); a palm being felled straightens out as it tips (chopping, forestry.js)
+    vec3 up = instanceMatrix[1].xyz;
+    float s = clamp(transformed.y / ${PALM_H.toFixed(2)}, 0., 1.), tilt = length(up.xz) / length(up);
+    vec2 bow = up.xz * (${PALM_H.toFixed(2)} * s * (1. - s) * smoothstep(.6, .3, tilt));
+    transformed += inverse(mat3(instanceMatrix)) * vec3(bow.x, 0., bow.y);
+  }
+#endif`);
+  };
+  const key = mat.customProgramCacheKey;
+  mat.customProgramCacheKey = () => key() + (mat === M.palmBark ? '|nuts|tint' : '|nuts|dates'); // (the date palms' own: their dates keep their painted orange)
+}
+{
+  const C = G.palmCrown, prev = M.palm.onBeforeCompile;
+  M.palm.onBeforeCompile = (sh, r) => {
+    prev(sh, r);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>${PALM_HASH}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef USE_INSTANCING
+  { // a coconut palm's fronds: spread a little wider or tighter, and drooping more or less toward their tips
+    vec2 ip = instanceMatrix[3].xz, o = transformed.xz - vec2(${C.x.toFixed(3)}, 0.);
+    float spread = mix(.86, 1.16, palmHash(ip, 11.)), droop = mix(-.35, 1., palmHash(ip, 13.)), d = length(o);
+    transformed.xz = vec2(${C.x.toFixed(3)}, 0.) + o * spread;
+    transformed.y -= droop * .085 * d * d;
+#ifdef USE_COLOR
+    // and an old frond here and there (three in ten of the old ones, so one or two a palm) dead: straw-brown, hanging
+    // down against the trunk until it falls, as on a real coconut palm (told apart by the trace on its blue, treeModels.js)
+    float tag = color.r - color.b;
+    if (tag > ${(FROND_TAG / 2).toFixed(5)} && palmHash(ip, floor(tag / ${FROND_TAG.toFixed(4)} + .5) * 1.7 + 19.) < .3) {
+      // (swung down about the crown in its own upright plane, shrivelled a little: hanging near straight down, a hand
+      // off the trunk)
+      vec2 h = transformed.xz - vec2(${C.x.toFixed(3)}, 0.);
+      float r = length(h) * .75, yy = (transformed.y - ${C.y.toFixed(3)}) * .75, r2 = max(r * .41 + yy * .91, .2); // (shrivelled to three quarters)
+      transformed = vec3(vec2(${C.x.toFixed(3)}, 0.) + normalize(h + 1e-4) * r2, ${C.y.toFixed(3)} - r * .91 + yy * .41).xzy;
+      vColor *= vec3(2., 1.05, 1.4);
+    }
+#endif
+  }
+#endif`);
+  };
+  const key = M.palm.customProgramCacheKey;
+  M.palm.customProgramCacheKey = () => key() + '|fronds';
+}
+
+{ // each weeping willow lets its curtain hang its own length: some sweeping nearly to the ground, some short (only the
+  // strands' lower corners move, told by the trace on their blue: treeModels.js; the jungle's vines, drawn the same, stay)
+  const prev = M.willow.onBeforeCompile;
+  M.willow.onBeforeCompile = (sh, r) => {
+    prev(sh, r);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>${PALM_HASH}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+#if defined( USE_INSTANCING ) && defined( USE_COLOR )
+  if (color.r - color.b > ${(CURTAIN_TAG / 2).toFixed(5)}) transformed.y = max(4.4 - (4.4 - transformed.y) * mix(.8, 1.25, palmHash(instanceMatrix[3].xz, 31.)), .15);
+#endif`);
+  };
+  const key = M.willow.customProgramCacheKey;
+  M.willow.customProgramCacheKey = () => key() + '|curtain';
+}
+{ // the date palms' fronds the same way, a little (their trunks stand straight: the crown round x = 0)
+  const prev = M.dateFrond.onBeforeCompile;
+  M.dateFrond.onBeforeCompile = (sh, r) => {
+    prev(sh, r);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>${PALM_HASH}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef USE_INSTANCING
+  { vec2 ip = instanceMatrix[3].xz;
+    float spread = mix(.88, 1.12, palmHash(ip, 17.)), droop = mix(-.2, .5, palmHash(ip, 19.)), d = length(transformed.xz);
+    transformed.xz *= spread;
+    transformed.y -= droop * .07 * d * d;
+  }
+#endif`);
+  };
+  const key = M.dateFrond.customProgramCacheKey;
+  M.dateFrond.customProgramCacheKey = () => key() + '|stiff';
+}
 
 /** the oaks' own bark and leaves, for models made to stand among them (glb.js: materials named bark_vc / leaf_vc) */
 export const TREE_MAT = { bark: M.bark, leaf: M.broad };
@@ -94,9 +213,9 @@ export const TINT = {
 };
 
 /** ground cover: low plants whose shadows are not worth the alpha-cutout pass (chunks.js leaves them out of it) */
-export const LOW_GROWTH = new Set(['bush', 'fern', 'bigleaf', 'dryshrub', 'mushrooms', 'agarics', 'lilies']);
+export const LOW_GROWTH = new Set(['bush', 'flax', 'fern', 'bigleaf', 'dryshrub', 'mushrooms', 'agarics', 'lilies']);
 /** the tall wood: throws shadows only from chunks close to you (chunks.js NEAR) */
-export const TALL = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'birch', 'willow']);
+export const TALL = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'cabbage', 'datepalm', 'pohutukawa', 'birch', 'willow']);
 
 /** each type: list of [geometry, material, tintKey?] parts sharing one transform */
 export const TYPES = {
@@ -106,6 +225,10 @@ export const TYPES = {
   broad: [[G.broadTrunk, M.bark], [G.broadCrown, M.broad, 'broad']],
   jungle: [[G.jungTrunk, M.bark], [G.jungCrown, M.jungle, 'jungle'], [G.jungVines, M.willow, 'jungle']],
   palm: [[G.palmTrunk, M.palmBark], [G.palmFronds, M.palm, 'palm']],
+  cabbage: [[G.cabbageTrunk, M.bark], [G.cabbageTufts, M.cabbage, 'palm']], // the cabbage tree, tī kōuka
+  flax: [[G.flax, M.cabbage, 'palm']], // harakeke, the coasts' flax, where a bush would grow there (chunks.js)
+  pohutukawa: [[G.pohuTrunk, M.bark], [G.pohuCrown, M.pohutukawa, 'broad']], // the coasts' broadleaf: New Zealand's Christmas tree (chunks.js)
+  datepalm: [[G.dateTrunk, M.dateBark], [G.dateFronds, M.dateFrond, 'palm']], // the oases' date palms, stiff fronds and orange dates (treeModels.js)
   cactus: [[G.cactus, M.cact]],
   rock: [[G.rock, M.rock]],
   bush: [[G.bush, M.bush, 'bush']],
@@ -138,10 +261,11 @@ const LITE = {};
 
 /** the lighter parts of a tall tree, in TYPES[t]'s order (null: this kind has none) */
 const LITE_ROCK = { crag: 'cragLite' }; // (the sculpted rocks: a coarser sculpt, treeModels.js)
+const FROND_SEGS = { palm: 4, datepalm: 4 }; // (cards to a frond: treeModels.js; thinned frond by frond far off)
 export function liteParts(t) {
   if (LITE_ROCK[t]) return [G[LITE_ROCK[t]]];
   if (!TALL.has(t) || !TYPES[t]) return null;
-  if (!LITE[t]) LITE[t] = TYPES[t].map(([g, mat]) => (mat.alphaTest && !g.index && g.attributes.position.count % 6 === 0 && g.attributes.position.count > 60 ? liteCards(g) : g.index ? liteTrunk(g) : g));
+  if (!LITE[t]) LITE[t] = TYPES[t].map(([g, mat]) => (FROND_SEGS[t] && mat.alphaTest ? liteFronds(g, FROND_SEGS[t]) : (t === 'cabbage' || t === 'flax') && mat.alphaTest ? liteTufts(g, 3) : mat.alphaTest && !g.index && g.attributes.position.count % 6 === 0 && g.attributes.position.count > 60 ? liteCards(g) : g.index ? liteTrunk(g) : g));
   return LITE[t];
 }
 
