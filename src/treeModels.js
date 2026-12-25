@@ -668,6 +668,24 @@ export function buildModels() {
     M.nikauFronds = cards.geometry();
   }
 
+  // pōhutukawa (Metrosideros excelsa), New Zealand's Christmas tree, on the coasts: a short thick trunk that splits low
+  // into a few great limbs spreading out wide and low, under a broad, flattish dome of dark dense leaves (crimson with
+  // flowers in December: textures.js). Wider than it is tall. Trunk 352 triangles and crown 92 cards (an oak's 364 and 95)
+  seed(34);
+  {
+    const h = 1.5, limbs = [], tips = [];
+    for (let k = 0; k < 4; k++) {
+      const a = k * 1.571 + rnd() * 0.5, from = V(0, h - 0.1, 0), mid = V(Math.cos(a) * 1.3, h + 0.9 + rnd() * 0.4, Math.sin(a) * 1.3);
+      const tip = V(Math.cos(a + 0.2) * 2.6, h + 1.6 + rnd() * 0.5, Math.sin(a + 0.2) * 2.6);
+      limbs.push(limb(from, mid, 0.21, true), limb(mid, tip, 0.12, true)); tips.push(tip);
+    }
+    M.pohuTrunk = barkGeometry([trunk(h + 0.3, 0.46, 0.32, { flare: 1.5, seg: 12, hs: 7, roots: 6, gnarl: 0.09, wander: 0.02 }), ...limbs], [0.58, 1.0]);
+    const cards = new Cards();
+    crown(cards, V(0, 3.75, 0), V(2.9, 1.15, 2.9), 40, 1.7, { ao: [0.45, 1.05] });
+    for (const t of tips) crown(cards, V(t.x * 0.9, t.y + 0.45, t.z * 0.9), V(1.4, 0.85, 1.4), 13, 1.55, { ao: [0.47, 1.05] });
+    M.pohuCrown = cards.geometry();
+  }
+
   // date palm (Phoenix dactylifera), the oases' own: a straight thick trunk (no lean to speak of), its crown of stiff
   // fronds held up and out, arching only at their ends, and clusters of orange dates hanging under them (the same
   // aNut marks as the coconuts: each palm bears its own few clusters, or none). Trunk 456 triangles, fronds 108

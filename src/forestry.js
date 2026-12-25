@@ -10,7 +10,7 @@ export const treeStretch = (rr, t) => { const u = (rr * 7.31) % 1, s = STRETCH[t
  *  narrow young one; a stout palm beside a slim one), from another of its own numbers so tall trees are not all thin */
 const GIRTH = { palm: [0.8, 0.45], nikau: [0.84, 0.36], cabbage: [0.84, 0.4], datepalm: [0.86, 0.34] }; // [least, span]
 export const treeGirth = (rr, t) => { const u = (rr * 9.83) % 1, s = GIRTH[t]; return s ? s[0] + s[1] * u : 0.87 + 0.28 * u; };
-export const CHOPPABLE = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'nikau', 'cabbage', 'datepalm', 'birch', 'willow']);
+export const CHOPPABLE = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'nikau', 'cabbage', 'datepalm', 'pohutukawa', 'birch', 'willow']);
 export const RESPAWN_MS = 45000;
 const GROW_MS = 2500;
 

@@ -189,6 +189,27 @@ function palmFrond(id = 6) {
   return toTexture(c);
 }
 
+/** pōhutukawa, New Zealand's Christmas tree: a spray of thick dark elliptic leaves, and (in December and January, by
+ *  the player's own calendar) its crimson flowers, round brushes of stamens tipped with gold, scattered over it */
+function pohutukawaSpray(flowering) {
+  const t = leafCluster({ id: 24, count: 230, len: [14, 21], width: 0.48, hue: [100, 125], sat: [26, 40], light: [15, 28], twig: 2.6 });
+  if (!flowering) return t;
+  seed(25);
+  const ctx = t.image.getContext('2d'), S = t.image.width, R = S / 2;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 26; i++) {
+    const a = rnd() * 6.283, r = Math.sqrt(rnd()) * R * 0.82, x = R + Math.cos(a) * r, y = R + Math.sin(a) * r * 0.95, n = 22, L = between(7, 11), hu = between(352, 362);
+    for (let k = 0; k < n; k++) { // a brush of stamens, crimson, each with a pale gold anther
+      const b = (k / n) * 6.283 + between(-0.15, 0.15), l = L * between(0.7, 1.05), ex = x + Math.cos(b) * l, ey = y + Math.sin(b) * l * 0.9;
+      ctx.strokeStyle = hsl(hu, between(72, 86), between(34, 46)); ctx.lineWidth = between(1.1, 1.7);
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey); ctx.stroke();
+      ctx.fillStyle = hsl(48, 70, 62, 0.9); ctx.beginPath(); ctx.arc(ex, ey, 0.9, 0, 6.283); ctx.fill();
+    }
+  }
+  t.needsUpdate = true;
+  return t;
+}
+
 /** cabbage-tree tuft (tī kōuka): long narrow sword-shaped leaves fanning up and out from one point 41% up the picture,
  *  the outer ones bowing over at their tips, and below that point the old dead leaves hanging as a straw-brown skirt */
 function strapTuft(id = 23) {
@@ -573,6 +594,7 @@ export function natureTextures() {
     willow: willowStrands(),
     palm: palmFrond(),
     strap: strapTuft(),
+    pohutukawa: pohutukawaSpray([11, 0].includes(new Date().getMonth())), // (in flower over the southern summer: Dec and Jan)
     fern: fernFrond(),
     bigleaf: bigLeaf(),
     barkBrown: bark({ base: hsl(28, 22, 26), dark: hsl(25, 25, 12), light: hsl(30, 15, 42), plates: 8, id: 7 }),

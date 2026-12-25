@@ -26,7 +26,7 @@ export { CHUNK, CHUNK_RADIUS };
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 // phones stream a smaller ring of chunks (dense foliage is expensive)
 // what grows in winter in place of each summer thing (chunks below)
-const WINTER_KIND = { pine: 'snowpine', broad: 'snowpine', birch: 'snowpine', willow: 'snowpine', jungle: 'snowpine', rock: 'snowrock', log: 'snowlog', stump: 'snowstump' }; // (deadwood under snow, not green with moss)
+const WINTER_KIND = { pine: 'snowpine', broad: 'snowpine', pohutukawa: 'snowpine', birch: 'snowpine', willow: 'snowpine', jungle: 'snowpine', rock: 'snowrock', log: 'snowlog', stump: 'snowstump' }; // (deadwood under snow, not green with moss)
 const WINTER_SLEEP = new Set(['bush', 'fern', 'bigleaf', 'palm', 'nikau', 'cabbage', 'datepalm', 'mushrooms', 'agarics', 'lilies']);
 const SEG = 32, RADIUS = CHUNK_RADIUS, R1 = CHUNK_RADIUS + 1, STEP = CHUNK / SEG, VEG_GRID = 4;
 /** the tall wood throws shadows only from chunks this close to yours (in chunks, rows and columns); the sun's
@@ -109,7 +109,7 @@ function lilyHere(x, z, h, wi, wj) {
 export const cactusSize = (rr) => (0.38 + 1.5 * rr ** 1.6) * CACTUS_UP;
 /** and each saguaro its own girth: some stout old columns, some slim (another of its numbers: not tied to its height) */
 export const cactusGirth = (rr) => 0.86 + 0.3 * ((rr * 11.29) % 1);
-const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, nikau: 0.22, cabbage: 0.3, datepalm: 0.36, cactus: 0.42, birch: 0.18, willow: 0.58 };
+const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, nikau: 0.22, cabbage: 0.3, datepalm: 0.36, pohutukawa: 0.5, cactus: 0.42, birch: 0.18, willow: 0.58 };
 /* The beaches' palms (jehoon, Dec 25: "뉴질랜드처럼 야자나무 다양하면"): a stretch of coast grows one kind — coconut palms,
    nikau or cabbage trees — so a chunk still draws its palms in one pair of meshes (no more draws); the kind from a slow
    field at the chunk's middle, so a grove of one kind runs on along the shore for some hundreds of metres. The oases
@@ -118,14 +118,21 @@ export function palmKind(x, z) {
   const k = vnoise(x * 0.0012 + 300, z * 0.0012 - 70);
   return k < 0.02 ? 'palm' : k < 0.3 ? 'nikau' : 'cabbage';
 }
+/** whether a chunk lies by the sea (the open sea's deep water within some 160 m of its middle): its broadleaf trees are pōhutukawa,
+ *  New Zealand's Christmas tree, which grows along the coasts, leaning out over the water. The whole chunk the one way,
+ *  so it still draws its broadleaf in one pair of meshes (no more draws) */
+export function nearCoast(x, z) {
+  for (let k = 0; k < 8; k++) { const a = k * 0.785; for (const d of [70, 160]) if (sample(x + Math.cos(a) * d, z + Math.sin(a) * d).h < -6) return true; } // (the open sea's depth: not a lake's or a river's)
+  return false;
+}
 /** [lean (rad), heading] of one palm: a coconut palm most of all leans, over toward the sea (downhill) give or take,
  *  some barely, some by up to 15°; the nikau stand nearly straight, the cabbage trees a little askew */
 export function palmLean(t, rr, x, z, ground) {
   const u = (rr * 5.13) % 1, w = (rr * 3.71) % 1;
   const lean = t === 'palm' ? (u < 0.35 ? u * 0.1 : 0.035 + (u - 0.35) * 0.34) : t === 'nikau' || t === 'datepalm' ? u * 0.04
-    : t === 'cabbage' ? u * 0.09 : (WOOD_LEAN[t] || 0) * u ** 1.6; // (the woods: most stand straight, a few lean a little)
+    : t === 'cabbage' ? u * 0.09 : t === 'pohutukawa' ? 0.03 + u * 0.12 : (WOOD_LEAN[t] || 0) * u ** 1.6; // (the woods: most stand straight, a few lean a little)
   let dir = w * 6.283;
-  if (t === 'palm' || t === 'willow') { // (and a willow leans out over the water below it)
+  if (t === 'palm' || t === 'willow' || t === 'pohutukawa') { // (and a willow leans out over the water below it, a pōhutukawa over the sea)
     const gx = ground(x + 1.5, z) - ground(x - 1.5, z), gz = ground(x, z + 1.5) - ground(x, z - 1.5);
     if (Math.hypot(gx, gz) > 0.05) dir = Math.atan2(-gz, -gx) + (w - 0.5) * 1.3;
   }
@@ -136,7 +143,7 @@ export function palmLean(t, rr, x, z, ground) {
    and jungle trees a touch, the firs hardly at all. Only how each is set down (the hook and the felling follow it):
    nothing more drawn. */
 const WOOD_LEAN = { broad: 0.07, birch: 0.13, jungle: 0.05, willow: 0.16, pine: 0.025, snowpine: 0.02 };
-const LEANS = new Set(['palm', 'nikau', 'cabbage', 'datepalm', ...Object.keys(WOOD_LEAN)]);
+const LEANS = new Set(['palm', 'nikau', 'cabbage', 'datepalm', 'pohutukawa', ...Object.keys(WOOD_LEAN)]);
 /** solid props: [collider radius, scale range [min, span]] before instance scale */
 const PROPS = { crag: [2.0, 0.8, 0.6], snag: [0.3, 0.8, 0.5], stonehead: [2.4, 0.95, 0.25], redrock: [0, 0.6, 1.6], snowrock: [0, 0.6, 1.6], rock: [0, 0.6, 1.6] };
 /** [centre height, radius] spheres approximating each tree type, before instance scale */
@@ -149,6 +156,7 @@ const OCCLUDERS = {
   nikau: [[3, 0.3], [6.9, 1.9]],
   cabbage: [[1.4, 0.35], [4.0, 1.8]],
   datepalm: [[2.6, 0.45], [6.3, 2.4]],
+  pohutukawa: [[1.2, 0.55], [3.8, 2.9]],
   birch: [[1.6, 0.3], [4.9, 1.6]],
   willow: [[1.3, 0.6], [3.6, 2.7]],
 };
@@ -303,6 +311,7 @@ export class ChunkManager {
 
   *_vegetation(cx, cz, group, out) {
     const shoreKind = palmKind((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK);
+    const coastal = nearCoast((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK); // (its broadleaf trees pōhutukawa: nearCoast below)
     const lists = {}, gn = CHUNK / VEG_GRID;
     for (let gj = 0; gj < gn; gj++) {
       for (let gi = 0; gi < gn; gi++) {
@@ -322,6 +331,7 @@ export class ChunkManager {
           : pickVegetation(b, r, s.h, vnoise(x * 0.0035 + 61, z * 0.0035 - 14), b === 'mountain' && s.h > 48 ? weights(s)[0] : 0); // stand: which kind of wood grows here; dry: a desert's high ground
         if (!t) continue;
         if (t === 'palm' && b === 'beach') t = shoreKind; // (one kind of palm to a chunk: palmKind above)
+        else if (t === 'broad' && coastal && (b === 'meadow' || b === 'forest')) t = 'pohutukawa';
         // autumn ground grows its own trees (seasons.js): the summer ones (and the mossy rocks) give way
         if (t !== 'stonehead' && autumnAt(x, z) > hash2(wi * 5 + 1, wj * 3 - 7)) continue;
         if (s.bloom > 0.05 + hash2(wi * 9 - 2, wj * 7 + 4) * 0.5) continue; // the blossom hills grow their own cherries, flowers and stones (wonderFlora.js)
