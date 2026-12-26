@@ -179,7 +179,7 @@ export function coatMaterial() {
 /** what each coat is like (growTufts' options) */
 export const COATS = {
   deer: { tufts: 4200, wide: 0.012, lift: 0.22, tip: 1.1, grizzle: 0.1, min: 0.012 },
-  wolf: { tufts: 6500, wide: 0.012, lift: 0.34, tip: 1.1, grizzle: 0.45, min: 0.012 },
+  wolf: { tufts: 6500, wide: 0.014, lift: 0.38, tip: 1.1, grizzle: 0.45, min: 0.012 },
   bear: { tufts: 7000, wide: 0.017, lift: 0.36, tip: 1.16, grizzle: 0.16, min: 0.012 },
   boar: { tufts: 6000, wide: 0.009, lift: 0.42, tip: 1.22, grizzle: 0.4, min: 0.01 },
   rabbit: { tufts: 3600, wide: 0.005, lift: 0.3, tip: 1.08, grizzle: 0.3, min: 0.004 },
