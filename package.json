@@ -82,7 +82,7 @@
     "test:fishing": "node tools/fishing-test.mjs && node tools/fishing-test.mjs ko",
     "test:hunting": "node tools/hunting-test.mjs && node tools/animals-look-test.mjs",
     "test:radio": "node tools/radio-test.mjs",
-    "test:pits": "node tools/pits-test.mjs",
+    "test:pits": "node tools/pits-test.mjs && node tools/bank-ways-test.mjs",
     "test:homes": "node tools/homes-test.mjs && node tools/house-kinds-test.mjs && node tools/homes-db-test.mjs && node tools/cabin-test.mjs",
     "ios": "vite build && npx cap sync ios",
     "test:sit": "node tools/sit-test.mjs",
