@@ -46,12 +46,13 @@ function surroundings(x, z) {
   return near;
 }
 
-export function createFishing({ scene, P, hero, progress, fx, getWeather, onPickup, onCatch, onState }) {
+export function createFishing({ scene, P, hero, progress, fx, getWeather, onPickup, onCatch, onState, gifts = { bite: () => 1, strain: () => 1, glow: () => 0 } }) {
   const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.022, ROD_LEN, 6).translate(0, ROD_LEN / 2, 0), new THREE.MeshLambertMaterial({ color: 0x3a2a1c }));
   rod.add(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.35, 8).translate(0, 0.25, 0), new THREE.MeshLambertMaterial({ color: 0x1c1c1c })));
   const float = new THREE.Group();
   float.add(new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xe8352a })));
   float.add(new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xf4f2ea })));
+  for (const m of float.children) { m.material.emissive.setHex(0x9ce84a); m.material.emissiveIntensity = 0; } // (a glow float: folk/rewards.js)
   const SEG = 18, linePos = new Float32Array((SEG + 1) * 3);
   const lineGeo = new THREE.BufferGeometry();
   lineGeo.setAttribute('position', new THREE.BufferAttribute(linePos, 3));
@@ -139,7 +140,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
 
   function newWait(scale = 1) {
     const perk = progress.perks.bite, buff = progress.buff('bite').k;
-    const w = (WAIT[0] + Math.random() * (WAIT[1] - WAIT[0])) * perk * (1 - buff) * scale;
+    const w = (WAIT[0] + Math.random() * (WAIT[1] - WAIT[0])) * perk * (1 - buff) * scale * gifts.bite();
     biteAt = t + w;
     nibbles = [];
     const n = Math.floor(Math.random() * 3); // 0–2 little nibbles before the real bite
@@ -253,6 +254,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
     setHold(on) { hold = on; },
     cancel() { if (state !== 'off' && state !== 'trophy') end(); },
     update(dt) {
+      { const g = 0.9 * gifts.glow(); for (const m of float.children) m.material.emissiveIntensity = g; }
       if (state === 'off') return;
       t += dt;
       const now = performance.now() / 1000;
@@ -301,7 +303,7 @@ export function createFishing({ scene, P, hero, progress, fx, getWeather, onPick
           surgeT = surge ? 0.5 + Math.random() * 0.8 : 1.2 + Math.random() * 1.8;
           if (surge) fx.splash(float.position.x, 0.05, float.position.z, 4);
         }
-        if (hold) { pull += dt * 0.2 * (1 - surge * 0.6); tension += dt * (0.32 + surge * 1.0); }
+        if (hold) { pull += dt * 0.2 * (1 - surge * 0.6); tension += dt * (0.32 + surge * 1.0) * gifts.strain(); }
         else { pull -= dt * (0.03 + surge * 0.08); tension -= dt * 0.75; }
         tension = Math.max(0, Math.min(1, tension)); pull = Math.max(0, Math.min(1, pull));
         snapT = tension >= 1 ? snapT + dt : 0;

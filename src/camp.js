@@ -50,7 +50,7 @@ const REST = { ...STAND, drop: -0.72, back: -0.28, lean: 0.12, legL: -1.9, legR:
 export const BUILD_SECS = { tent: 2.6, scope: 3.2 };
 
 /** now defaults to this device's clock; the game hands in the shared server clock (see clock.js) */
-export function createCamp({ scene, world, P, progress, fx, time = () => Date.now(), build = null, onFind = null }) {
+export function createCamp({ scene, world, P, progress, fx, time = () => Date.now(), build = null, onFind = null, freeTent = () => false, warm = () => 1 }) {
   const group = new THREE.Group();
   scene.add(group); group.name ||= 'camp'; // (?perf names it)
   let tent = null, scope = null; // { x, y, z, face, g }
@@ -185,12 +185,12 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
     const x = P.x + Math.sin(P.face) * 2.4, z = P.z + Math.cos(P.face) * 2.4;
     const y = clearGround(x, z, 1.9);
     if (y === null) { progress.toast('Tent', tt('Not enough room here'), tt('Find flat, dry, open ground')); return false; }
-    if (!tent && !has(TENT_COST)) { shortOf(TENT_COST, 'Tent'); return false; }
+    if (!tent && !freeTent() && !has(TENT_COST)) { shortOf(TENT_COST, 'Tent'); return false; }
     return begin(tt(tent ? 'Moving the tent' : 'Pitching the tent'), BUILD_SECS.tent, () => placeTent(x, y, z));
   }
 
   function placeTent(x, y, z) {
-    if (!tent && !pay(TENT_COST, 'Tent')) return false; // the wood was spent elsewhere meanwhile
+    if (!tent && !freeTent() && !pay(TENT_COST, 'Tent')) return false; // the wood was spent elsewhere meanwhile
     if (tent) { group.remove(tent.g); lampPivot = null; lampGlow = null; }
     const g = new THREE.Group();
     g.position.set(x, y, z);
@@ -503,9 +503,10 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
         else if (restPhase === 'rest' && resting > 1.5) {
           restPhase = 'up'; resting = 0; restDone = true;
           progress.state.restAt = time();
-          progress.addBuff('speed', REST_BUFF.k, REST_BUFF.secs);
+          const secs = REST_BUFF.secs * warm(); // (under a warm blanket: longer)
+          progress.addBuff('speed', REST_BUFF.k, secs);
           progress.gain(REST_XP);
-          progress.toast('Rested', tt('The road feels shorter'), tt('+{p}% pace for {m} min', { p: Math.round(REST_BUFF.k * 100), m: Math.round(REST_BUFF.secs / 60) }) + ` · +${REST_XP} XP`);
+          progress.toast('Rested', tt('The road feels shorter'), tt('+{p}% pace for {m} min', { p: Math.round(REST_BUFF.k * 100), m: Math.round(secs / 60) }) + ` · +${REST_XP} XP`);
         } else if (restPhase === 'up' && resting > 0.5) {
           if (fadeEl) fadeEl.classList.remove('on');
           restPhase = ''; resting = 0;

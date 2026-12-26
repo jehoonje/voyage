@@ -99,7 +99,7 @@ export function createInventory(progress, opts = {}) {
   const { canCook, onCook, onEat, bitingNow, gear = () => [], onGear = () => {} } = opts;
   const $ = (id) => document.getElementById(id);
   const btn = $('bagBtn'), panel = $('bag'), list = $('bagList'), empty = $('bagEmpty'), badge = $('bagCount'), pickup = $('pickup');
-  let tab = 'bag';
+  let tab = 'bag', unfolded = false; const FOLD = 6;
 
   function renderBag() {
     const rows = Object.keys(ITEMS).filter((id) => progress.count(id) > 0);
@@ -114,8 +114,13 @@ export function createInventory(progress, opts = {}) {
       + (mines ? ' · ' + ttn(mines, '{n} mine found', '{n} mines found') : '');
     empty.hidden = rows.length + owned.length > 0;
     // the gear you have made first (it takes no slot); the compass can be taken out
-    list.innerHTML = owned.map((g) => `<li class="gear" data-gear="${g.id}"><span class="ico">${g.icon}</span><span class="txt"><b>${tt(g.name)}</b><small>${tt(g.desc)} <em>${tt('Takes no slot')}</em></small></span>`
-      + `<span class="num">×1${g.use ? `<em>${tt(g.use)}</em>` : ''}</span></li>`).join('') + rows.map((id) => {
+    // (what the people of the land gave you, once there is a good deal of it, folds up under one line)
+    const line = (g) => `<li class="gear" data-gear="${g.id}"><span class="ico">${g.icon}</span><span class="txt"><b>${tt(g.name)}</b><small>${tt(g.desc)} <em>${tt('Takes no slot')}</em></small></span>`
+      + `<span class="num">×1${g.use ? `<em>${tt(g.use)}</em>` : ''}</span></li>`;
+    const theirs = owned.filter((g) => g.id.startsWith('folk:')), fold = theirs.length > FOLD, inUse = theirs.filter((g) => g.on).length;
+    list.innerHTML = owned.filter((g) => !theirs.includes(g)).map(line).join('')
+      + (fold ? `<li class="gear fold" data-fold aria-expanded="${unfolded}"><span class="ico">${theirs[0].icon}</span><span class="txt"><b>${tt('Gifts from people you met')}</b><small>${tt('{n} in use', { n: inUse })}</small></span><span class="num">×${theirs.length}<em>${tt(unfolded ? 'Tap to fold up' : 'Tap to look through')}</em></span></li>` : '')
+      + (!fold || unfolded ? theirs.map(line).join('') : '') + rows.map((id) => {
       const it = ITEMS[id];
       const use = cook && it.species ? `<button class="use" data-cook="${it.species}">${tt('Cook')}</button>`
         : EDIBLE.has(id) && onEat ? `<button class="use" data-eat="${id}">${tt('Eat')}</button>` : '';
@@ -209,7 +214,10 @@ export function createInventory(progress, opts = {}) {
   });
   // a double tap (or double click) on a piece of gear uses it: two taps on the same row in quick succession
   let lastTap = { id: null, t: 0, x: 0, y: 0 };
+  let from = [0, 0]; const moved = (e) => Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 10; // (a scroll, not a tap)
+  list.addEventListener('pointerdown', (e) => { from = [e.clientX, e.clientY]; });
   list.addEventListener('pointerup', (e) => {
+    if (e.target.closest('[data-fold]') && !moved(e)) { unfolded = !unfolded; const y = list.scrollTop; renderBag(); list.scrollTop = y; return; }
     const row = e.target.closest('[data-gear]');
     if (!row) return;
     const now = performance.now(), id = row.dataset.gear;

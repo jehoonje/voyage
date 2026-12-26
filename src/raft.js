@@ -18,6 +18,7 @@ import { fallsCurrent } from './wonders.js';
 import { t as tt } from './i18n.js';
 import { sfx } from './sfx.js';
 import { createWake } from './wake.js';
+import { makeProp } from './folk/props.js';
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export const RAFT_COST = 4; // wood, against 6 for a campfire
@@ -278,7 +279,7 @@ function craftPose(t) {
   };
 }
 
-export function createRafts({ scene, P, hero, progress, fx, onPickup, work = null, models = null }) {
+export function createRafts({ scene, P, hero, progress, fx, onPickup, work = null, models = null, sail = () => 0 }) {
   const rafts = [];
   let riding = null, seatId = 0;
   let wakeT = 0, hudKey = '';
@@ -845,7 +846,8 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
         r.hdg += step;
         r.turn = step / Math.max(dt, 1e-4);
         const pull = Math.max(0, Math.cos(Math.min(Math.PI, Math.abs(d)))); // full thrust when pointed the right way
-        const target = BOATS[r.kind].speed * wish.mag * (0.35 + 0.65 * pull);
+        if (r.kind === 'raft' && !!r.sail !== !!sail()) { if (r.sail) { r.g.remove(r.sail); r.sail = null; } else { r.sail = makeProp('mysail'); r.sail.position.set(0, DECK - 0.02, 0.98); r.g.add(r.sail); } }
+        const target = (r.kind === 'raft' && sail() ? sail() : BOATS[r.kind].speed) * wish.mag * (0.35 + 0.65 * pull);
         r.speed += (target - r.speed) * Math.min(1, dt * BOATS[r.kind].accel);
       } else {
         r.speed += (0 - r.speed) * Math.min(1, dt * DRAG);

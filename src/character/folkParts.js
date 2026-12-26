@@ -17,6 +17,15 @@ export function dressFolk(list, s, x, M) {
     add('hat', { hat: 'fedora' }, () => M.cloth(x.hatColor ?? 0x4a4038, 'fleece', 22));
     add('fkBand', {}, () => M.cloth(0x1f1a17, 'cotton', 30));
   }
+  if (has('straw')) { // (hair flattened under it as under a fedora)
+    for (const p of list) if (p.kind === 'hair') p.params = { ...p.params, hat: 'straw' };
+    drop('hat'); add('hat', { hat: 'straw' }, () => M.cloth(0xe0c078, 'knit', 26)); add('fkBand', { straw: true }, () => M.cloth(x.hatColor ?? 0xb04a5a, 'cotton', 30));
+  }
+  if (s.hat === 'pombeanie') for (const p of list) if (p.kind === 'hat' || p.kind === 'hair') p.params = { ...p.params, hat: 'pomhigh' }; // (their eyes to be seen)
+  if (has('bald')) { drop('hair'); if (x.fringe) add('fkFringe', {}, () => M.plain(s.hairColor)); }
+  if (has('longbeard')) add('fkLongbeard', {}, () => M.plain(s.hairColor));
+  if (has('pockets')) { const g2 = g.inner ? { loose: 0.01, hood: 'none', collar: false, hem: 0.42 } : g; add('fkVest', { g: g2 }, () => M.cloth(x.vest ?? 0x8a7a50, 'canvas', 22)); add('fkPockets', { g: g2 }, () => M.cloth(x.vest2 ?? 0x6f6340, 'canvas', 22)); }
+  if (has('scarf')) add('fkScarf', {}, () => M.cloth(x.scarf ?? 0xc84a4a, 'knit', 16));
   if (has('coat')) add('fkCoat', { hem: x.hem ?? 0.15 }, () => M.cloth(s.topColor, g.tex || 'canvas', 22));
   if (has('beard')) add('fkBeard', {}, () => M.plain(s.hairColor));
   if (has('tash')) add('fkTash', {}, () => M.plain(s.hairColor));
@@ -52,9 +61,9 @@ export function folkFace(face, s, x, { toon, plain }) {
   // the mouth: turned up or down, lying on the face, and an open one that shows while they speak
   const was = face.getObjectByName('mouth'); if (was) was.visible = false;
   const lip = new THREE.MeshBasicMaterial({ color: 0x7a3428 }), arc = new THREE.Mesh(x.frown ? new THREE.TorusGeometry(0.025, 0.0038, 6, 18, Math.PI * 0.62).rotateZ(Math.PI * 0.19) : new THREE.TorusGeometry(0.024, 0.0038, 6, 18, Math.PI * 0.72).rotateZ(Math.PI + 0.36), lip);
-  arc.position.set(0.004, x.frown ? 0.896 : 0.932, x.frown ? 0.1665 : 0.1795); arc.rotation.x = x.frown ? 0.32 : 0.4; if (has('beard')) arc.position.set(0, 0.948, 0.184); face.add(arc);
+  arc.position.set(0.004, x.frown ? 0.896 : 0.932, x.frown ? 0.1665 : 0.1795); arc.rotation.x = x.frown ? 0.32 : 0.4; if ((has('beard') || has('longbeard'))) arc.position.set(0, 0.948, 0.184); face.add(arc);
   const open = new THREE.Mesh(new THREE.SphereGeometry(0.017, 14, 10).scale(1, 1, 0.42), new THREE.MeshBasicMaterial({ color: 0x4a1c16 }));
-  open.position.set(0.002, has('beard') ? 0.934 : 0.918, 0.1665); open.visible = false; face.add(open);
+  open.position.set(0.002, (has('beard') || has('longbeard')) ? 0.934 : 0.918, 0.1665); open.visible = false; face.add(open);
   return { arc, open };
 }
 
@@ -80,6 +89,8 @@ export function drawMarks(g, marks) {
     if (m === 'ST') for (const [x, y, r, a] of [[-0.09, 0.96, 17, 0.5], [-0.07, 0.945, 10, 0.4], [0.1, 1.075, 13, 0.4], [0.018, 0.99, 7, 0.45]]) soft(x, y, r, '38,32,30', a, 1.4);
     if (m === 'MD') for (const [x, y, r] of [[0.092, 0.955, 13], [0.075, 0.938, 8], [0.108, 0.975, 6], [-0.1, 0.985, 6]]) soft(x, y, r, '104,70,40', 0.85, 1.2);
     if (m === 'MK') for (const s of [-1, 1]) soft(s * 0.061, 1.035, 44, '255,236,214', 0.28, 1.15); // (paler where the goggles sit)
+    if (m === 'SC') { line([[-0.105, 1.0], [-0.09, 0.97], [-0.086, 0.935]], 3.2, 'rgba(150,84,70,.62)'); line([[-0.103, 1.0], [-0.088, 0.97], [-0.084, 0.935]], 1.2, 'rgba(250,214,196,.6)'); for (const y of [0.985, 0.962]) line([[-0.108, y], [-0.095, y - 0.003], [-0.083, y - 0.004]], 1.2, 'rgba(150,84,70,.45)'); }
+    if (m === 'PT') for (const [x, y, r, c, a] of [[-0.085, 0.965, 9, '232,118,44', 0.9], [-0.072, 0.978, 5, '232,118,44', 0.9], [0.098, 1.0, 7, '42,140,170', 0.85], [0.082, 0.945, 5, '244,239,226', 0.95], [0.012, 0.985, 6, '232,118,44', 0.75], [-0.1, 1.075, 5, '244,239,226', 0.9]]) soft(x, y, r, c, a, 1.15);
     if (m === 'PL') { g.save(); g.translate(X(0.088), Y(0.968)); g.rotate(-0.5); g.fillStyle = '#e9c9a0'; g.strokeStyle = 'rgba(120,80,50,.5)'; g.lineWidth = 1.2; g.beginPath(); g.roundRect(-19, -7, 38, 14, 6); g.fill(); g.stroke(); g.fillStyle = '#f7ead6'; g.fillRect(-7, -6, 14, 12); g.restore(); }
   }
 }

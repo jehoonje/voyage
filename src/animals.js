@@ -322,6 +322,11 @@ export function createAnimals(scene, { protos = null } = {}) {
     const sp = a.sp, d = Math.hypot(a.x - px, a.z - pz);
     const scare = sp.flee * (ctx.running ? 1.35 : ctx.riding ? 1.6 : 1) * (ctx.crouch ? 0.6 : 1);
     const alarmed = alarmAt && Math.hypot(alarmAt.x - a.x, alarmAt.z - a.z) < alarmAt.r;
+    // treats in your pocket (folk/rewards.js), going softly: rabbits and deer come up to you, and stay about
+    if (ctx.lure && !alarmed && (a.kind === 'rabbit' || a.kind === 'deer') && d < 34 && a.state !== 'flee') {
+      const more = d > (a.kind === 'deer' ? 3.2 : 1.7); a.want = Math.atan2(px - a.x, pz - a.z) + (more ? Math.sin(a.seed + d * 0.4) * 0.3 : 0); steer(a, dt, 2.2); go(a, dt, more ? sp.walk * 1.5 : 0, 3);
+      a.state = more ? 'walk' : 'alert'; a.target = null; a.t = 2; return;
+    }
     if (a.state !== 'flee' && (d < scare || alarmed)) {
       // a deer doesn't always bolt: about half stand and watch you instead — until you come right up, or a shot
       if (a.kind === 'deer' && !alarmed && d > scare * 0.4) {

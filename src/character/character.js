@@ -583,7 +583,7 @@ export function createCharacter(scene, { cull = false } = {}) {
 
   // face rides the head bone; meshes inside use model-space positions (the m body's: on a shorter body the head
   // bone, and the face with it, rides lower by as much as the head's own mesh was cut lower)
-  let face = null, lids = [], mouth = null;
+  let face = null, lids = [], mouth = null, extra = null;
   const IDENT = new THREE.Matrix4();
 
   // axe in the right hand: handle along +z, blade toward −y (as the old hero)
@@ -899,6 +899,8 @@ export function createCharacter(scene, { cull = false } = {}) {
     bone(name, out = new THREE.Vector3()) { root.updateMatrixWorld(true); const b = J[name]; return b ? b.getWorldPosition(out) : out; },
     /** where several bones are in the world, all at once (the webs of a wingsuit) */
     joints(names, out) { root.updateMatrixWorld(true); names.forEach((n, i) => { if (J[n]) out[i].setFromMatrixPosition(J[n].matrixWorld); }); return out; },
+    /** something worn on the head beyond the wardrobe (a mask: folk/gifts.js), in the body's own measures; null takes it off */
+    headgear(o) { if (extra) J.head.remove(extra); extra = null; if (!o) return; extra = new THREE.Group(); extra.position.set(-HEAD_PIVOT[0], -HEAD_PIVOT[1], -HEAD_PIVOT[2]); extra.add(o); J.head.add(extra); },
     /** the eye at the driver's seat (driverView.js): the head and neck, and all they wear, fold away to nothing so
      *  the camera can sit where they were (the body, the arms on the bars, stay) */
     hideHead(on) { J.neck.scale.setScalar(on ? 1e-4 : 1); }, // (from the neck up: the collar too, which sits right under the eye)

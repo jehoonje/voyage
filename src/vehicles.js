@@ -301,7 +301,7 @@ function hoverPose(bob, lean) {
  * moment, then you are on it where you stand; stepping off stows it. Without them (the tests) a summoned
  * ride is parked beside you at once, to walk up to and board.
  */
-export function createVehicles({ scene, P, progress, world, fires, fx, build = null, mountOnSummon = false, ownSpeed = () => 0 }) {
+export function createVehicles({ scene, P, progress, world, fires, fx, build = null, mountOnSummon = false, ownSpeed = () => 0, gifts = { call: () => 0, beam: () => 1 } }) {
   /** a ride's top speed: its own, plus the rider's own (ownSpeed, m/s: how fast they run on foot) */
   const topOf = (D) => D.speed + Math.max(0, ownSpeed() || 0);
   const wake = createWake(scene); // a hovercraft's water (wake.js)
@@ -448,8 +448,9 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     // the light itself: from the nose, reaching out ahead
     const sh = Math.sin(v.hdg), ch = Math.cos(v.hdg), fy = v.y + v.lamps.y * 0.8 + 0.3;
     head.position.set(v.x + sh * v.lamps.front, fy, v.z + ch * v.lamps.front);
-    head.target.position.set(v.x + sh * 14, fy - 1.6, v.z + ch * 14);
-    head.intensity = 26 + 70 * lampK;
+    const far = gifts.beam(); // (a headlamp out of the bag: further, and as bright out there)
+    head.distance = 42 * far; head.target.position.set(v.x + sh * 14 * far, fy - 1.6, v.z + ch * 14 * far);
+    head.intensity = (26 + 70 * lampK) * far * far;
     BEAM_U.uTime.value = performance.now() / 1000;
     const d = 6.5, x = v.x + Math.sin(v.hdg) * d, z = v.z + Math.cos(v.hdg) * d;
     const h = Math.max(sample(x, z).h, VEHICLES[v.kind].amphibious ? WATER_LEVEL : -Infinity);
@@ -554,7 +555,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
       board(ride);
     };
     if (!build || !build.start) { arrive(); return true; }
-    const ok = build.start({ label: tt('Calling the {ride}', { ride: tt(D.name).toLowerCase() }), secs: SUMMON_SECS[kind], done: arrive, onCancel: () => { calling = null; }, compact: true });
+    const ok = build.start({ label: tt('Calling the {ride}', { ride: tt(D.name).toLowerCase() }), secs: (kind === 'scooter' && gifts.call()) || SUMMON_SECS[kind], done: arrive, onCancel: () => { calling = null; }, compact: true });
     if (!ok) { progress.toast('Ride', tt('Your hands are full'), tt('Finish what you are doing first')); return false; }
     calling = kind; build.anchor(P.x, P.z);
     P.vx = P.vz = 0;

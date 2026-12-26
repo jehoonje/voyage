@@ -4,11 +4,17 @@
 // A person's beats, the furthest along first: the first whose `need` are all done and which is not done itself is what
 // they have to say now (and why they wear the ❗). Hearing it out does it (id), unless it waits on something:
 //   ask    two answers to choose from: the first goes ahead, the second leaves it for later (no: what they say then)
-//   deed   something to do first: 'race' to the flag, 'still' ten seconds without moving, 'wood' to give
-//          (after / lost / short: what they say when it is done, lost, or you haven't the wood)
+//   deed   something to do first: 'race' to the flag, 'still' ten seconds without moving, 'bring' (bring: [item, how many])
+//          to give, 'emote' (emote: any one of these) to do with them, 'find' (find: [prop, how many]) to look for about them
+//          (after / lost / short: what they say when it is done, lost, or you haven't enough)
 //   skip   { if, n }: the first n bubbles are left out when you have heard them already
 //   give   a reward (rewards.js); end: the story's end, everyone together (ENDS)
 // {dir} and {km}: which way and how far the story goes on from there.
+// The first four stories are written out here; the others are tales (tales/*.js), put together below (tale).
+import T1 from './tales/a.js';
+import T2 from './tales/b.js';
+import T3 from './tales/c.js';
+import T4 from './tales/d.js';
 
 const b = (id, ko, en, more = {}) => ({ id, ko, en, need: [], ...more });
 const LATER = { ko: '다음에요', en: 'Maybe later' };
@@ -101,7 +107,7 @@ export const BEATS = {
     b('no2', ['...', '형?', '형이야?', '...', '나 안 잤음', '진짜임'], ['...', 'bro?', 'is that you?', '...', 'i wasnt asleep', 'i swear'], { need: ['gj1'], end: 4 }),
     b('no1', ['나 안 잠', '눈만 감은 거임', '진짜...', 'ㅈㅉ', '불 꺼지면 안 됨', '형이 이거 보고 오는 거라', '근데 나무가 없음', '장작 5개만...'],
       ['not asleep', 'just resting my eyes', 'i swe', 'swwea', 'fire cant go out', 'its how my brother finds his way back', 'but im out of wood', 'can u spare 5...'],
-      { ask: { ko: ['장작 5개 주기', LATER.ko], en: ['Give 5 wood', LATER.en] }, no: { ko: ['ㅇㅇ', '안 잠'], en: ['k', 'not asleep'] }, deed: 'wood',
+      { ask: { ko: ['장작 5개 주기', LATER.ko], en: ['Give 5 wood', LATER.en] }, no: { ko: ['ㅇㅇ', '안 잠'], en: ['k', 'not asleep'] }, deed: 'bring', bring: ['wood', 5],
         short: { ko: ['...없네', '저기 나무 많음', '베어 오면 됨', '나 안 자고 있을게'], en: ['...u dont have 5', 'lots of trees over there', 'just chop some', 'ill be awake'] },
         after: { ko: ['오', '살았음', '장수 아저씨네 진짜 큰 장작 있댔는데', '졸려... 아니 바빠서 못 가지러 감', '{dir} {km}', '나 안 잠'], en: ['oh', 'lifesaver', 'Jangsu has this HUGE log', 'but im too sleep. busy. too busy', '{km} {dir}', 'not asleep'] } }),
   ],
@@ -144,16 +150,21 @@ export const IDLE = {
   geumja: [{ ko: ['소매 뒤집어 봐.', '내 그럴 줄 알았다.'], en: ['Turn that sleeve out.', 'I knew it.'] }, { ko: ['둘 다 등이 뜨뜻하지?', '그게 옷이다.'], en: ['Warm backs, both of you?', "THAT'S a garment."] }],
 };
 
-/** the four stories: the order their beats go in, and how each ends. at: whose place they come together at; who: who comes */
+/** the stories: the order their beats go in, and how each ends. at: whose place they come together at; who: who comes; then:
+ *  whom to look for next, and what is said of them there once the story has ended */
 export const STORIES = [
   { id: 1, name: { ko: '맡아 둔 옆자리', en: 'A Seat Kept' }, path: [['mandeok', 'md1'], ['boksun', 'bs1'], ['eden', 'ed1'], ['yeonhwa', 'yh1'], ['mandeok', 'md2']], at: 'mandeok', who: ['mandeok', 'boksun'],
-    end: { ko: '둘이 나란히 앉아 있고, 이제 빈 의자는 지나가는 사람 몫이에요.', en: 'They sit side by side, and the empty chair is for whoever comes by.' } },
+    end: { ko: '둘이 나란히 앉아 있고, 이제 빈 의자는 지나가는 사람 몫이에요.', en: 'They sit side by side, and the empty chair is for whoever comes by.' },
+    then: { to: 'chorom', ko: ['{dir} {km}쯤에 풀에 이름 지어 주는 꼬마가 있더군.', '나더러 의자 할아버지래.'], en: ['There is a child about {km} {dir} who names the grass.', 'I am Grandpa Chair, apparently.'] } },
   { id: 2, name: { ko: '지기 싫은 두 사람', en: 'Two Sore Losers' }, path: [['taeo', 'to1'], ['miru', 'mi1'], ['bonggu', 'bg1'], ['sundeok', 'sd1'], ['taeo', 'to2']], at: 'taeo', who: ['taeo', 'miru'],
-    end: { ko: '둘이 같은 신발을 신고 나란히 뛰어요. 누가 이겼는지는 서로 다르게 말해요.', en: 'Same shoes, side by side. Ask who won and you get two answers.' } },
+    end: { ko: '둘이 같은 신발을 신고 나란히 뛰어요. 누가 이겼는지는 서로 다르게 말해요.', en: 'Same shoes, side by side. Ask who won and you get two answers.' },
+    then: { to: 'yeoul', ko: ['{dir} {km} 바닷가에', '편지 기다리는 애 있음. 병으로 받는대'], en: ['on the shore {km} {dir}', 'theres a kid waiting for mail. by bottle'] } },
   { id: 3, name: { ko: '반쪽짜리 지도', en: 'Half a Map' }, path: [['garam', 'gr1'], ['seori', 'se1'], ['maru', 'ma1'], ['dodam', 'dd1'], ['garam', 'gr2']], at: 'garam', who: ['garam', 'seori', 'maru', 'dodam'],
-    end: { ko: '지도 두 장을 맞대니 강이 이어져요. 넷이 거기로 소풍을 가요.', en: 'Put together, the two halves join the river. The four of them have a picnic over it.' } },
+    end: { ko: '지도 두 장을 맞대니 강이 이어져요. 넷이 거기로 소풍을 가요.', en: 'Put together, the two halves join the river. The four of them have a picnic over it.' },
+    then: { to: 'parang', ko: ['{dir} {km} 바닷가에요,', '거인 발자국을 찾았다는 아이가 있어요. 지도엔 없던데요...'], en: ['On the beach {km} {dir},', 'a kid says they found a giant\'s footprint. It isn\'t on the map...'] } },
   { id: 4, name: { ko: '꺼지지 않는 불', en: "The Fire That Won't Go Out" }, path: [['noah', 'no1'], ['jangsu', 'js1'], ['haeyul', 'hy1'], ['geumja', 'gj1'], ['noah', 'no2']], at: 'noah', who: ['noah', 'jangsu', 'haeyul', 'geumja'],
-    end: { ko: '큰불 하나를 넷이 둘러앉아요. 노아는 이제 자도 된다는 걸 알아요.', en: 'Four of them round one big fire. Noah knows he can sleep now.' } },
+    end: { ko: '큰불 하나를 넷이 둘러앉아요. 노아는 이제 자도 된다는 걸 알아요.', en: 'Four of them round one big fire. Noah knows he can sleep now.' },
+    then: { to: 'dalbo', ko: ['{dir} {km}에 별 세는 형 있음', '밤에 나랑 같이 깨어 있어 줌'], en: ['{km} {dir} theres a guy who counts stars', 'he stays up with me at night'] } },
 ];
 /** each step as a quest, in a few words and without a name: what the map lists while it is yours to do, and what the notice says
  *  when it is done. (A story's first word is no quest unless there is something to do for it: it begins one.) */
@@ -164,7 +175,28 @@ export const QUESTS = {
   se1: Q('끊긴 강을 지도 스승에게 물어보기', 'Ask the map teacher about the broken river'), ma1: Q('유적의 아이가 한 말 알아보기', 'Find out what the kid at the ruins said'), dd1: Q('바닷가에서 10초 숨죽이기', 'Hold still for ten seconds by the sea'), gr2: Q('길 잃은 제자에게 알려 주기', 'Tell the lost pupil'),
   no1: Q('꺼져 가는 불에 장작 5개 주기', 'Give five wood to a dying fire'), js1: Q('나무꾼에게 큰 장작 받기', 'Get a great log from the woodcutter'), hy1: Q('산꼭대기의 형에게 말 전하기', 'Take word to the brother on the peak'), gj1: Q('누비옷 할머니에게 조끼 묻기', 'Ask the quilter about the vests'), no2: Q('불가로 돌아가기', 'Go back to the fire'),
 };
-export const storyOf = (id) => STORIES.find((s) => s.id === id);
+/* ---------------------------------------------------------------- the tales */
+/** a tale, written short, made into the same beats: { id, name, end, steps, idle, then }, each text [ko, en]
+ *  a step: who, q (the quest, [ko, en]; none for a mere first word), ko, en, and as above ask (the first answer), no, deed,
+ *  after, lost, short, give; pre: what they say when you come before their turn, [n, ko, en]: their first n bubbles and
+ *  then these (or { ko, en }: these alone) */
+function tale(T) {
+  const two = (a) => (a ? { ko: a[0], en: a[1] } : undefined), path = [], seen = {};
+  T.steps.forEach((s, i) => {
+    const id = s.who + (seen[s.who] = (seen[s.who] || 0) + 1), was = path.length ? path.at(-1)[1] : null, B = (BEATS[s.who] ||= []), q = b(id, s.ko, s.en, { need: was ? [was] : [] });
+    if (s.ask) Object.assign(q, { ask: { ko: [s.ask[0], LATER.ko], en: [s.ask[1], LATER.en] }, no: two(s.no) });
+    for (const k of ['deed', 'bring', 'emote', 'find', 'give']) if (s[k]) q[k] = s[k];
+    for (const k of ['after', 'lost', 'short']) if (s[k]) q[k] = two(s[k]);
+    if (i === T.steps.length - 1) q.end = T.id;
+    if (s.pre) { const P = Array.isArray(s.pre) ? s.pre : [0, s.pre.ko, s.pre.en], n = P[0]; if (n) q.skip = { if: s.who + 0, n }; B.push(q, b(s.who + 0, [...s.ko.slice(0, n), ...P[1]], [...s.en.slice(0, n), ...P[2]], { not: was })); } else B.unshift(q);
+    if (s.q) QUESTS[id] = two(s.q);
+    path.push([s.who, id]);
+  });
+  for (const k in T.idle) { const [a, a2, z, z2] = T.idle[k]; IDLE[k] = [{ ko: a, en: a2 }, { ko: z, en: z2 }]; }
+  STORIES.push({ id: T.id, name: two(T.name), path, at: T.steps[0].who, who: Object.keys(T.idle), end: two(T.end), then: T.then ? { to: T.then[0], ko: T.then[1], en: T.then[2] } : null });
+}
+[...T1, ...T2, ...T3, ...T4].forEach(tale);
+export const storyOf = (id) => STORIES[id - 1];
 
 /* ---------------------------------------------------------------- where you are in it (pure: tools/folk-test.mjs) */
 /** what someone has to say now that you have not heard: a beat, or null. done: { beatId: 1 } */

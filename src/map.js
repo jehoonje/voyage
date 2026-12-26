@@ -40,6 +40,10 @@ const whereIs = (kind, d, dx, dz) => tt('{name} · {d} {dir}', { name: tt(LANDMA
  */
 /** a home's mark: a little house with a pitched roof, or an igloo's dome */
 /** someone with something to tell you: a thick exclamation mark on a square with its corners rounded, as over their head */
+function buoyPin(c, x, y, r) {
+  c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fillStyle = '#7fd0d4'; c.fill(); c.lineWidth = r * 0.24; c.strokeStyle = '#0f4a52'; c.stroke();
+  c.beginPath(); c.moveTo(x, y - r); c.lineTo(x, y + r); c.moveTo(x - r, y); c.lineTo(x + r, y); c.strokeStyle = '#c9a36a'; c.stroke();
+}
 function folkPin(c, x, y, r) {
   c.beginPath(); c.roundRect ? c.roundRect(x - r, y - r, r * 2, r * 2, r * 0.52) : c.rect(x - r, y - r, r * 2, r * 2); c.fillStyle = '#0a0a0a'; c.fill(); c.lineWidth = r * 0.2; c.strokeStyle = '#f2b53c'; c.stroke();
   c.fillStyle = '#ff4a3d'; c.beginPath(); c.moveTo(x - r * 0.26, y - r * 0.64); c.lineTo(x + r * 0.26, y - r * 0.64); c.lineTo(x + r * 0.17, y + r * 0.18); c.lineTo(x - r * 0.17, y + r * 0.18); c.fill();
@@ -654,6 +658,8 @@ export function createMap(progress, getPlayer, extra = {}) {
       if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) continue;
       folkPin(ctx, sx, sy, 9); // (no name under it: what to do is listed at the top, #mapQuest)
     }
+    // the glass buoy you left on the water
+    { const b = extra.getBuoy && extra.getBuoy(); if (b) { const [sx, sy] = toScreen(b[0], b[1]); if (sx > -20 && sy > -20 && sx < w + 20 && sy < h + 20) buoyPin(ctx, sx, sy, 8); } }
     // the rope bridges on the ground you have charted
     for (const b of (extra.getBridges ? extra.getBridges() : [])) {
       const [sx, sy] = toScreen(b.x, b.z);
@@ -712,8 +718,8 @@ export function createMap(progress, getPlayer, extra = {}) {
       stat += ' · ' + whereIs(picked.kind, Math.hypot(picked.x - p.x, picked.z - p.z), picked.x - p.x, picked.z - p.z) + (picked.known ? '' : ` (${tt('uncharted')})`);
     }
     $('mapStat').textContent = stat;
-    { // what you are in the middle of, very small under it: the quest and how far it is
-      const p = getPlayer(), q = (over || travel ? [] : extra.getFolk ? extra.getFolk() : []).map((f) => { const d = Math.hypot(f.x - p.x, f.z - p.z); return f.quest + ' · ' + (d < 950 ? Math.max(1, Math.round(d / 50)) * 50 + ' m' : (d / 1000).toFixed(1) + ' km'); }), k = q.join('\n'), box = $('mapQuest');
+    { // what you are in the middle of, very small under it: the quest and how far it is (the five nearest)
+      const p = getPlayer(), q = (over || travel ? [] : extra.getFolk ? extra.getFolk() : []).map((f) => ({ ...f, d: Math.hypot(f.x - p.x, f.z - p.z) })).sort((a, b) => a.d - b.d).slice(0, 5).map((f) => { const d = f.d; return f.quest + ' · ' + (d < 950 ? Math.max(1, Math.round(d / 50)) * 50 + ' m' : (d / 1000).toFixed(1) + ' km'); }), k = q.join('\n'), box = $('mapQuest');
       if (box && k !== questsShown) { questsShown = k; box.replaceChildren(...q.map((s) => { const li = document.createElement('li'); li.textContent = s; return li; })); box.hidden = !q.length; } }
   }
   const request = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); };

@@ -270,7 +270,7 @@ function enclosures(tier, stage) {
   if (has(3, 1)) out.push([-4.35, -1.7, -1.35, 1.9]);  // the wing
   return out;
 }
-export function createHomes({ scene, world, P, progress, fx, sfx = null, build = null, blocked = () => null, onSave = () => {}, night = () => 0, tentAt = () => null, me = () => '', moveTo = null, worldTime = () => 0.5, fit = null }) {
+export function createHomes({ scene, world, P, progress, fx, sfx = null, build = null, blocked = () => null, onSave = () => {}, night = () => 0, tentAt = () => null, me = () => '', moveTo = null, worldTime = () => 0.5, fit = null, warm = () => 1 }) {
   const group = new THREE.Group(); group.name = 'homes';
   scene.add(group);
   const mine = { house: null, igloo: null };     // { kind, x, y, z, face, tier, stage, cut: [], shape, g, solids }
@@ -1019,7 +1019,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
       else if (restPhase === 'rest' && resting > 1.6) {
         restPhase = 'up'; resting = 0;
         const R = restRec.kind === 'house' ? TIERS[restRec.tier].rest : IGLOO_REST;
-        const base = restRec.kind === 'house' && restRec.stage < 5 && restRec.tier > 1 ? TIERS[restRec.tier - 1].rest : R;
+        const own = restRec.kind === 'house' && restRec.stage < 5 && restRec.tier > 1 ? TIERS[restRec.tier - 1].rest : R, base = { ...own, secs: own.secs * warm() }; // (under a warm blanket: longer)
         progress.state.homeRestAt = Date.now(); progress.touch();
         progress.addBuff('speed', base.k, base.secs);
         if (onRested) onRested(base);
@@ -1175,7 +1175,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
       const left = (progress.state.homeRestAt || 0) + REST_MS - Date.now();
       if (left > 0) { progress.toast('Home', tt("You're already rested"), tt('Rest again in {n} min', { n: Math.ceil(left / 60000) })); return ''; }
       const R = TIERS[rec.tier].rest, base = rec.stage < 5 && rec.tier > 1 ? TIERS[rec.tier - 1].rest : R;
-      const bed = { k: +(base.k + 0.05).toFixed(2), secs: Math.round(base.secs * 1.5), hp: base.hp + 20 };
+      const bed = { k: +(base.k + 0.05).toFixed(2), secs: Math.round(base.secs * 1.5 * warm()), hp: base.hp + 20 };
       progress.state.homeRestAt = Date.now(); progress.touch();
       progress.addBuff('speed', bed.k, bed.secs);
       if (onRested) onRested(bed);
@@ -1319,6 +1319,8 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
       for (const o of others.values()) out.push({ kind: o.kind, x: o.x, z: o.z, mine: false });
       return out;
     },
+    /** your own house, once its walls are up: { x, z, face } or null (what the people of the land gave you stands before it) */
+    get myHouse() { const h = mine.house; return h && (h.stage >= 5 || h.tier > 1) ? h : null; },
     /** the home whose plot a point is on (yours or anyone's), or null: no campfire, tent or sign goes up there */
     occupied(x, z, pad = 0) {
       for (const r of [mine.house, mine.igloo, ...others.values()]) if (r && Math.hypot(r.x - x, r.z - z) < PLOT_R[r.kind] + pad) return r;

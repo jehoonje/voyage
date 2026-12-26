@@ -3,7 +3,8 @@
 //   x, z, face   where they are (a house's own, and where before it its owner stands: at, in the house's frame)
 //   does         what they are at when you come by (folk.js DOING)
 //   look, x3     the wardrobe's look, and what is theirs alone (character/folkParts.js)
-// The first sixteen, four stories. The whole cast of two hundred is planned the same way; add people here.
+// The first sixteen, four stories; those of the tales are in cast.js.
+import { CAST } from './cast.js';
 
 export const PEOPLE = [
   { id: 'mandeok', story: 1, name: { ko: '만덕', en: 'Mandeok' }, x: -489, z: -1338, does: 'chair',
@@ -54,6 +55,7 @@ export const PEOPLE = [
   { id: 'geumja', story: 4, name: { ko: '금자', en: 'Geumja' }, house: { style: 'hanok', tier: 1, x: 518, z: -2036, face: 1.09 }, at: [2.9, 4.4], does: 'sew',
     look: { body: 'f', skin: 0xe0a882, eyes: 'narrow', iris: 0x2c2420, freckles: false, hair: 'slick', hairColor: 0xe8e4dc, hat: 'none', hatColor: 0x1c1e20, top: 'sherpa', topColor: 0x6c5a82, bottom: 'quiltskirt', bottomColor: 0x5a4688, shoes: 'rain', shoesColor: 0x2e2f31, soleColor: 0xe8e4da, acc: {} },
     x3: { scale: 0.909, wide: 1.12, marks: ['W2'], add: ['glasses', 'lowbun'], stoop: 0.14, frown: true, glassesLow: true } },
+  ...CAST,
 ];
 export const byId = Object.fromEntries(PEOPLE.map((p) => [p.id, p]));
 

@@ -366,7 +366,7 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
         if (m.big) p.trophy = 0.001;
         p.say = `${tt(SPECIES[m.sp].label)} · ${cm} cm${m.big ? '!' : ''}`; p.sayT = 4;
         onEvent && onEvent({ type: 'catch', from: p.id, name: p.name, species: m.sp, cm, big: !!m.big, near: true });
-      } else if (e === 'fire' || e === 'fireOut' || e === 'sign' || e === 'signGone' || e === 'home' || e === 'homeGone') {
+      } else if (e === 'fire' || e === 'fireOut' || e === 'sign' || e === 'signGone' || e === 'home' || e === 'homeGone' || e === 'bloom' || e === 'feast') {
         onEvent && onEvent({ ...m, type: e, from: p.id, by: p.name });
       }
     }

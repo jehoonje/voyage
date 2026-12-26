@@ -17,10 +17,12 @@ export const MOST = 30; // syllables in one line, at most
 export function syllables(text) {
   const out = []; let gap = 0;
   const add = (o) => { out.push({ v: 'a', c: '', long: 1, gap, ...o }); gap = 0; };
-  let s = text.replace(/\((?:하품|yawns)\)/g, '\u0001').replace(/[.…]{2,}/g, '\u0002').replace(/lmao+|LMAO+|lol/g, 'ㅋㅋㅋ');
+  // what is written in brackets is done, not said (a yawn is; so is what somebody else pipes up with, "!"; a whistle goes on two notes)
+  let s = text.replace(/\((?:하품|yawns)\)/g, '\u0001').replace(/\((?:휘파람|whistles)[^)]*\)/g, '\u0003').replace(/\([^)!]*\)/g, '').replace(/[.…]{2,}/g, '\u0002').replace(/lmao+|LMAO+|lol/g, 'ㅋㅋㅋ');
   for (let i = 0; i < s.length && out.length < MOST; i++) {
     const ch = s[i], k = ch.charCodeAt(0);
     if (ch === '\u0001') { add({ v: 'a', long: 7, yawn: 1 }); continue; }
+    if (ch === '\u0003') { for (const long of [1.6, 1, 2.4]) add({ v: 'u', long, whistle: 1 }); continue; }
     if (ch === '\u0002') { gap += out.length ? 2 : 0; continue; }
     if (k >= 0xac00 && k <= 0xd7a3) { const n = k - 0xac00; add({ v: JUNG[((n / 28) | 0) % 21], c: CHO[(n / 588) | 0], long: n % 28 ? 1.08 : 1 }); continue; }
     if ('ㅋㅎ'.includes(ch)) { add({ v: 'w', c: 'h', long: 0.72, laugh: 1 }); continue; }
@@ -46,17 +48,38 @@ export const VOICES = {
   taeo: { f: 381, s: 0.088, z: 1.41, d: 0.15 }, miru: { f: 480, s: 0.128, z: 1.50, d: 0.08 }, bonggu: { f: 358, s: 0.090, z: 1.32, d: 0.24 }, sundeok: { f: 469, s: 0.090, z: 1.46, d: 0.21 },
   garam: { f: 335, s: 0.112, z: 1.36, d: 0.11 }, seori: { f: 486, s: 0.106, z: 1.50, d: 0.06 }, maru: { f: 585, s: 0.086, z: 1.71, d: 0.18 }, dodam: { f: 452, s: 0.131, z: 1.48, d: 0.08 },
   noah: { f: 372, s: 0.142, z: 1.41, d: 0.06 }, jangsu: { f: 244, s: 0.131, z: 1.18, d: 0.06 }, haeyul: { f: 327, s: 0.119, z: 1.34, d: 0.11 }, geumja: { f: 406, s: 0.104, z: 1.41, d: 0.15 },
+  danbi: { f: 456, s: 0.090, z: 1.5, d: 0.11 }, eunjo: { f: 316, s: 0.125, z: 1.29, d: 0.22 }, hanui: { f: 472, s: 0.094, z: 1.52, d: 0.16 }, chunsam: { f: 281, s: 0.128, z: 1.24, d: 0.24 },
+  danu: { f: 376, s: 0.092, z: 1.38, d: 0.12 }, iseo: { f: 511, s: 0.118, z: 1.58, d: 0.07 }, chadol: { f: 314, s: 0.090, z: 1.29, d: 0.17 }, malsuk: { f: 432, s: 0.092, z: 1.47, d: 0.15 },
+  solbi: { f: 592, s: 0.104, z: 1.7, d: 0.13 }, beomsu: { f: 286, s: 0.132, z: 1.25, d: 0.07 }, nuri: { f: 478, s: 0.105, z: 1.53, d: 0.18 }, kkotnim: { f: 410, s: 0.110, z: 1.43, d: 0.16 },
+  yeoul: { f: 499, s: 0.108, z: 1.56, d: 0.14 }, sora: { f: 595, s: 0.090, z: 1.71, d: 0.12 }, cheongpa: { f: 279, s: 0.120, z: 1.24, d: 0.19 }, yunseul: { f: 437, s: 0.140, z: 1.47, d: 0.17 },
+  ttukttak: { f: 404, s: 0.083, z: 1.42, d: 0.22 }, gicheol: { f: 292, s: 0.112, z: 1.26, d: 0.08 }, bora: { f: 484, s: 0.120, z: 1.54, d: 0.07 }, banjang: { f: 322, s: 0.092, z: 1.3, d: 0.21 },
+  nunsol: { f: 489, s: 0.098, z: 1.55, d: 0.16 }, seolhui: { f: 427, s: 0.126, z: 1.46, d: 0.14 }, bingo: { f: 304, s: 0.096, z: 1.28, d: 0.12 }, somi: { f: 616, s: 0.100, z: 1.74, d: 0.19 },
+  sani: { f: 341, s: 0.104, z: 1.33, d: 0.17 }, dolsoe: { f: 272, s: 0.124, z: 1.23, d: 0.15 }, chaeyun: { f: 443, s: 0.110, z: 1.48, d: 0.13 }, okbun: { f: 448, s: 0.112, z: 1.49, d: 0.11 },
+  jwau: { f: 336, s: 0.090, z: 1.32, d: 0.18 }, nachim: { f: 305, s: 0.115, z: 1.28, d: 0.08 }, dasom: { f: 457, s: 0.142, z: 1.5, d: 0.14 }, chilbok: { f: 297, s: 0.100, z: 1.26, d: 0.12 },
+  doto: { f: 405, s: 0.090, z: 1.43, d: 0.19 }, pilsun: { f: 395, s: 0.108, z: 1.41, d: 0.17 }, uram: { f: 298, s: 0.120, z: 1.27, d: 0.15 }, miok: { f: 426, s: 0.108, z: 1.46, d: 0.13 },
+  dalbo: { f: 348, s: 0.143, z: 1.34, d: 0.11 }, hwaran: { f: 473, s: 0.083, z: 1.53, d: 0.18 }, goyo: { f: 310, s: 0.145, z: 1.28, d: 0.05 }, eunha: { f: 477, s: 0.112, z: 1.53, d: 0.14 },
+  chorom: { f: 589, s: 0.090, z: 1.7, d: 0.12 }, ganghae: { f: 280, s: 0.118, z: 1.24, d: 0.19 }, gureum: { f: 287, s: 0.140, z: 1.25, d: 0.17 }, dubu: { f: 460, s: 0.122, z: 1.51, d: 0.15 },
+  wolcheok: { f: 295, s: 0.092, z: 1.26, d: 0.24 }, maengsun: { f: 430, s: 0.130, z: 1.46, d: 0.11 }, yaho: { f: 377, s: 0.086, z: 1.38, d: 0.23 }, bongnam: { f: 282, s: 0.116, z: 1.24, d: 0.16 },
+  noeulmaen: { f: 359, s: 0.084, z: 1.36, d: 0.24 }, hongsi: { f: 447, s: 0.130, z: 1.49, d: 0.12 }, tamjeong: { f: 418, s: 0.124, z: 1.44, d: 0.19 }, yeongi: { f: 351, s: 0.138, z: 1.34, d: 0.17 },
+  pisik: { f: 413, s: 0.090, z: 1.44, d: 0.25 }, jeongsaek: { f: 303, s: 0.128, z: 1.27, d: 0.03 }, alkong: { f: 510, s: 0.092, z: 1.58, d: 0.11 }, mujin: { f: 259, s: 0.138, z: 1.21, d: 0.10 },
+  hangi: { f: 485, s: 0.087, z: 1.54, d: 0.16 }, okdam: { f: 328, s: 0.144, z: 1.31, d: 0.14 }, saecham: { f: 428, s: 0.100, z: 1.46, d: 0.12 }, bulssine: { f: 334, s: 0.092, z: 1.32, d: 0.19 },
+  parang: { f: 550, s: 0.085, z: 1.64, d: 0.23 }, gipo: { f: 429, s: 0.145, z: 1.46, d: 0.07 }, deungdae: { f: 288, s: 0.128, z: 1.25, d: 0.13 }, morae: { f: 517, s: 0.100, z: 1.59, d: 0.11 },
+  jilpeok: { f: 366, s: 0.100, z: 1.37, d: 0.18 }, geumrye: { f: 458, s: 0.094, z: 1.5, d: 0.16 }, hapju: { f: 299, s: 0.106, z: 1.27, d: 0.09 }, gwidong: { f: 311, s: 0.112, z: 1.29, d: 0.12 },
+  bital: { f: 397, s: 0.086, z: 1.41, d: 0.22 }, yeomdong: { f: 283, s: 0.130, z: 1.24, d: 0.06 }, gitdeun: { f: 440, s: 0.128, z: 1.48, d: 0.15 }, sappun: { f: 459, s: 0.122, z: 1.51, d: 0.13 },
+  kkuldanji: { f: 483, s: 0.098, z: 1.54, d: 0.11 }, ungsik: { f: 246, s: 0.142, z: 1.19, d: 0.06 }, jambo: { f: 360, s: 0.145, z: 1.36, d: 0.16 }, hansot: { f: 399, s: 0.100, z: 1.42, d: 0.20 },
+  teukjong: { f: 512, s: 0.084, z: 1.58, d: 0.12 }, gyoyeol: { f: 296, s: 0.104, z: 1.26, d: 0.19 }, somun: { f: 431, s: 0.104, z: 1.46, d: 0.17 }, mukmuk: { f: 252, s: 0.140, z: 1.2, d: 0.05 },
+  jwau2: { f: 332, s: 0.102, z: 1.32, d: 0.13 }, alkong2: { f: 367, s: 0.104, z: 1.37, d: 0.11 },
 };
 const PLAIN = { f: 410, s: 0.108, z: 1.4, d: 0.12 };
 export const voiceOf = (id) => VOICES[id] || PLAIN;
 
 /** when each syllable sounds and how high: [{ t, d, f, v, c, ... }], and how long it all takes */
 export function phrase(text, id) {
-  const V = voiceOf(id), S = syllables(text), n = S.length, out = []; let t = 0;
+  const V = voiceOf(id), S = syllables(text), n = S.length, out = [], tiny = /^\(.*!.*\)$/.test(text) ? 1.32 : 1; let t = 0; // (somebody smaller, in brackets)
   S.forEach((q, i) => {
     t += q.gap * V.s; const d = V.s * q.long, along = n > 1 ? i / (n - 1) : 0;
     const dance = Math.sin(i * 2.399 + text.length) * V.d + Math.sin(i * 1.1 + text.charCodeAt(0)) * V.d * 0.6; // (its own little tune, the same each time)
-    out.push({ ...q, t, d, f: V.f * (1.07 - 0.13 * along) * (1 + dance) * (q.loud ? 1.14 : 1) * (q.laugh ? 1.22 - 0.05 * (i % 4) : 1) }); t += d;
+    out.push({ ...q, t, d, f: V.f * tiny * (q.whistle ? [1.5, 1.9, 1.65][i % 3] : 1) * (1.07 - 0.13 * along) * (1 + dance) * (q.loud ? 1.14 : 1) * (q.laugh ? 1.22 - 0.05 * (i % 4) : 1) }); t += d;
   });
   return { notes: out, dur: t };
 }

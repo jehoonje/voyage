@@ -36,11 +36,11 @@ const ok = (name, c, info = '') => { n++; if (!c) bad++; console.log(`${c ? 'PAS
 const H = (x, z) => sample(x, z).h;
 
 /* ---------- who they are ---------- */
-ok('sixteen people, four stories of four', PEOPLE.length === 16 && STORIES.length === 4 && STORIES.every((s) => PEOPLE.filter((p) => p.story === s.id).length === 4));
-ok('eight houses, all on dry ground, all within 4 km', PEOPLE.filter((p) => p.house).length === 8 && PEOPLE.every((p) => { const h = homeOf(p); return H(h.x, h.z) > 0.3 && Math.hypot(h.x, h.z) < 4000; }));
+ok('ninety-six people, twenty-four stories of four', PEOPLE.length === 96 && STORIES.length === 24 && STORIES.every((s) => PEOPLE.filter((p) => p.story === s.id).length === 4));
+ok('forty-eight houses, all on dry ground, all short of the volcanoes', PEOPLE.filter((p) => p.house).length === 48 && PEOPLE.every((p) => { const h = homeOf(p); return H(h.x, h.z) > 0.3 && Math.hypot(h.x, h.z) < (p.story <= 4 ? 4000 : 22000); }));
 ok('none of them stands in a hunting ground', PEOPLE.every((p) => { const h = homeOf(p); return !zonesNear(h.x, h.z, 12).length; }), PEOPLE.filter((p) => { const h = homeOf(p); return zonesNear(h.x, h.z, 12).length; }).map((p) => p.id).join(' '));
-ok('each with a look of their own the wardrobe knows, and something to be at', new Set(PEOPLE.map((p) => JSON.stringify(p.look))).size === 16 && PEOPLE.every((p) => DOING[p.does] && JSON.stringify(sanitize(p.look)) === JSON.stringify(sanitize(sanitize(p.look)))));
-ok('names in both languages, clean', PEOPLE.every((p) => /^[가-힣]{2,4}$/.test(p.name.ko) && /^[A-Z][a-z]+$/.test(p.name.en) && isClean(p.name.ko) && isClean(p.name.en)));
+ok('each with a look of their own the wardrobe knows, and something to be at', new Set(PEOPLE.map((p) => JSON.stringify(p.look))).size === 96 && PEOPLE.every((p) => DOING[p.does] && JSON.stringify(sanitize(p.look)) === JSON.stringify(sanitize(sanitize(p.look)))));
+ok('names in both languages, clean', PEOPLE.every((p) => /^[가-힣]{2,4}( [가-힣]{2,4})?$/.test(p.name.ko) && /^[A-Z][a-z]+( and [A-Z][a-z]*)?$/.test(p.name.en) && isClean(p.name.ko) && isClean(p.name.en)));
 
 /* ---------- what they say ---------- */
 const beats = Object.values(BEATS).flat(), HAN = /[가-힣ㄱ-ㅎㅏ-ㅣ]/;
@@ -63,11 +63,12 @@ for (const s of STORIES) {
 ok('and met in any other order nobody is stuck', (() => { // everyone in turn, whoever has something: it always ends
   for (let k = 0; k < 40; k++) { const d = {}, order = [...PEOPLE].sort((a, b) => Math.sin(k * 91 + a.x * 7 + (a.house || a).x) - Math.sin(k * 91 + b.x * 7 + (b.house || b).x)); for (let r = 0; r < 12; r++) for (const p of order) { const q = beatFor(p.id, d); if (q) d[q.id] = 1; } if (!STORIES.every((s) => ended(s, d))) return false; } return true; })());
 const gives = beats.map((b) => b.give).filter(Boolean);
-ok('eight rewards, each given once', gives.length === 8 && new Set(gives).size === 8 && gives.every((g) => REWARDS[g]) && Object.keys(REWARDS).length === 8, gives.join(' '));
+ok('forty-eight rewards, each given once', gives.length === 48 && new Set(gives).size === 48 && gives.every((g) => REWARDS[g]) && Object.keys(REWARDS).length === 48, gives.join(' '));
 ok('the way is told right', wayTo({ x: 0, z: 0 }, { x: 0, z: -1200 }, true).dir === '북쪽' && wayTo({ x: 0, z: 0 }, { x: 900, z: 900 }, false).dir === 'southeast' && wayTo({ x: 0, z: 0 }, { x: 0, z: -1200 }, true).km === '1.2km' && wayTo({ x: 0, z: 0 }, { x: -400, z: 10 }, false).km === '400 m' && fillWay('{km} {dir}', { km: 'a', dir: 'b' }) === 'a b');
 
 /* ---------- the quests ---------- */
-const names = PEOPLE.flatMap((p) => [p.name.ko, p.name.en]), steps = STORIES.flatMap((s) => s.path.map(([, id], i) => [id, i, BEATS[s.path[i][0]].find((b) => b.id === id)]));
+const PLAIN = new Set(['nachim', 'yeongi', 'deungdae', 'somun']); // (their names are also the plain words for a compass, smoke, a lighthouse, a rumor)
+const names = PEOPLE.flatMap((p) => (PLAIN.has(p.id) ? [p.name.en] : [p.name.ko, p.name.en])), steps = STORIES.flatMap((s) => s.path.map(([, id], i) => [id, i, BEATS[s.path[i][0]].find((b) => b.id === id)]));
 ok('each step but a mere first word is a quest, in both languages', steps.every(([id, i, b]) => (QUESTS[id] ? HAN.test(QUESTS[id].ko) && !HAN.test(QUESTS[id].en) : i === 0 && !b.deed)) && Object.keys(QUESTS).every((k) => steps.some((s) => s[0] === k)), Object.keys(QUESTS).length);
 ok('short, and with nobody named', Object.values(QUESTS).every((q) => q.ko.length <= 22 && q.en.length <= 44 && !names.some((x) => q.ko.includes(x) || q.en.includes(x))), Object.values(QUESTS).filter((q) => q.ko.length > 22 || q.en.length > 44 || names.some((x) => q.ko.includes(x) || q.en.includes(x))).map((q) => q.ko + ' / ' + q.en).join(' | '));
 { const mapSrc = readFileSync(new URL('../src/map.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
@@ -75,7 +76,7 @@ ok('short, and with nobody named', Object.values(QUESTS).every((q) => q.ko.lengt
   ok('the mark: a square with its corners rounded, the ring along its edge', /<rect[^>]*rx=\\?"11/.test(readFileSync(new URL('../src/folk/folk.js', import.meta.url), 'utf8')) && !/❗<\/i>/.test(readFileSync(new URL('../src/folk/folk.js', import.meta.url), 'utf8'))); }
 
 /* ---------- their voices ---------- */
-ok('everyone has a voice of their own', PEOPLE.every((p) => VOICES[p.id]) && new Set(Object.values(VOICES).map((v) => v.f)).size === 16);
+ok('everyone has a voice of their own', PEOPLE.every((p) => VOICES[p.id]) && new Set(Object.values(VOICES).map((v) => v.f)).size === 98 && PEOPLE.every((p) => !p.mate || VOICES[p.id + '2']));
 ok('a syllable for each written, none for a pause', syllables('사십 년째 맡아 둔 거라.').length === 9 && !syllables('...').length && !syllables('.........').length && syllables('race you to that flag').length === 5 && syllables('ㅋㅋㅋㅋ').every((q) => q.laugh) && syllables('(하품)')[0].yawn === 1 && syllables('(yawns)')[0].yawn === 1, syllables('사십 년째 맡아 둔 거라.').length);
 ok('a question goes up at its end', syllables('저랑 같이 가실래요?').at(-1).up === 1 && !syllables('갔어요.').at(-1).up);
 { const all = [], slow = []; for (const [who, a] of Object.entries(BEATS)) for (const q of a) for (const l of [q, q.after, q.lost, q.short, q.no].filter(Boolean)) for (const lang of ['ko', 'en']) for (const t of l[lang]) { const P2 = phrase(fillWay(t, { km: '1.2km', dir: '북쪽' }), who); all.push(P2); if (P2.dur > 5.2) slow.push(t + ' ' + P2.dur.toFixed(1)); if (P2.notes.some((n2) => !VOWELS[n2.v] || !(n2.f > 120 && n2.f < 1200) || !(n2.d > 0.05))) slow.push('odd: ' + t); }
@@ -84,7 +85,7 @@ ok('a mumble: every vowel half swallowed, no hiss or click in it', Object.values
 ok('time to read each at leisure', beatTime('님', true) >= 2.4 && beatTime('나머지 반쪽은 제가 갖고 있어요. 달라고만 하면 줄 건데, 삼 년째 안 오네요.', true) > 6 && beatTime('hey', false) >= 2.4);
 
 /* ---------- the words of the screens ---------- */
-const src = ['folk.js', 'rewards.js'].map((f) => readFileSync(new URL('../src/folk/' + f, import.meta.url), 'utf8')).join('\n');
+const src = ['folk.js', 'rewards.js', 'gifts.js'].map((f) => readFileSync(new URL('../src/folk/' + f, import.meta.url), 'utf8')).join('\n');
 const keys = [...src.matchAll(/tt\('((?:[^'\\]|\\.)+)'/g)].map((m) => m[1]).concat(Object.values(REWARDS).flatMap((r) => [r.name, r.desc]), 'Quests', 'Quest complete', 'New quest', 'Taken off', 'Stowed in your bag', 'Worn · double-tap to take it off', 'In use · double-tap to put it away', 'Double-tap to put it on', 'Double-tap to use it', 'Double-tap to sit down on it', 'You got there first', 'They got there first', 'Sit on the empty chair', "Too close to someone's home", 'Turned up bright · you can see further for 6 minutes', 'Double-tap to light it for 6 minutes');
 ok('every notice about them has its Korean', keys.length > 30 && keys.every((k) => HAN.test(ko[k] || '')), keys.filter((k) => !HAN.test(ko[k] || '')).join(' | '));
 
@@ -94,8 +95,8 @@ const mk = (state = {}) => { const log = []; return { log, state: { items: {}, l
   const pr = mk(), R = createRewards(pr);
   ok('with nothing owned nothing changes', R.pace(1.1) === 1.1 && R.jump() === 0 && R.hurt() === 1 && R.breath() === 0 && R.sight() === 0 && R.lamp() === 1 && R.burn(5) === 5 && !R.bigFire() && !R.list().length && !pr.state.craft);
   for (const g of gives) R.give(g);
-  ok('one thing to the feet, one to the charm', R.on('bouncy') !== R.on('wind') && R.on('tank') !== R.on('glasses') && R.list().length === 8);
-  R.wear('wind', true); R.wear('tank', true);
+  ok('one thing to the feet, one to the charm', ['feet', 'body', 'charm', 'face'].every((at) => Object.keys(REWARDS).filter((g) => REWARDS[g].at === at && R.on(g)).length === 1) && R.list().length === 48);
+  R.wear('wind', true); R.wear('tank', true); R.wear('quilt', true);
   ok('and they do what they say', R.pace(1.1) === 1.2 && R.jump() === 0 && R.hurt() === 0.8 && R.breath() === 30 && R.sight() === 0 && R.lamp() === 3 && R.burn(5) === 15 && R.bigFire());
   R.tap('folk:bouncy'); ok('a double tap changes shoes', R.jump() === 0.4 && R.pace(1) === 1 && !R.on('wind'));
   R.mark('md1'); const back = cleanFolk(JSON.parse(JSON.stringify(pr.state.craft.folk)));
@@ -125,10 +126,10 @@ for (const s of STORIES) {
 /* ---------- a run through it all ---------- */
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 390 / 844, 0.1, 500), P = { x: 0, y: 0, z: 0, face: 0, vx: 0, vz: 0, vy: 0, grounded: true, swim: false, pace: 1 };
 const pr = mk({ items: { wood: 0 } }), rewards = createRewards(pr), shown = [], fires = { list: [], spawn(x, y, z, m) { const f = { x, y, z, ...m }; this.list.push(f); return f; }, remove(f) { this.list.splice(this.list.indexOf(f), 1); } };
-let can = true, saves = 0, moved = null, room = 0;
+let sparks = 0, emote = null, can = true, saves = 0, moved = null, room = 0;
 const homes = { occupied: (x, z) => shown.some((h) => Math.hypot(h.x - x, h.z - z) < 7) ? {} : null, showOther: (h) => shown.push(h) };
 const F = createFolk({ scene, camera, P, world: { hideTreesNear: noop, nearestTree: () => null, groundAt: () => null }, homes, fires, progress: pr, rewards, bots: { makeRoom: (k) => { room = k; } }, tt: (s, v = {}) => s.replace(/\{(\w+)\}/g, (m, k) => v[k] ?? m), ko: true, sfx: { play: noop }, hero: { fit: { hip: 0.567, unit: 0.61, skirt: false } },
-  serverNow: () => 1e12, buzz: noop, deck: () => null, layout: (s) => 'w' + s, can: () => can, afoot: () => true, stay: () => true, covered: () => false, ownSpeed: () => 5.4, moveTo: (x, z, f) => { moved = { x, z, f }; P.x = x; P.z = z; P.face = f; }, onTalk: noop, onSit: noop, onChange: () => { saves++; } });
+  serverNow: () => 1e12, buzz: noop, deck: () => null, layout: (s) => 'w' + s, can: () => can, afoot: () => true, stay: () => true, covered: () => false, ownSpeed: () => 5.4, moveTo: (x, z, f) => { moved = { x, z, f }; P.x = x; P.z = z; P.face = f; }, onTalk: noop, onSit: noop, emote: () => emote, doEmote: (k) => { emote = k; }, firework: () => { sparks++; }, onChange: () => { saves++; } });
 const fake = (r) => { const at = new THREE.Vector3(); r.char.dispose(); r.char = { ready: true, root: { visible: true, updateMatrixWorld: noop }, fit: { hip: 0.567, unit: 0.61, skirt: false }, mouth: 0, slept: false, animate(dt, p, v, pose) { at.set(p.x, p.y, p.z); this.pose = pose; this.v = v; }, point: (nm, l, out) => out.set(at.x + (nm === 'handL' ? -0.2 : nm === 'handR' ? 0.2 : 0), at.y + (nm === 'head' ? 1.5 : 1), at.z), speak(k) { this.mouth = Math.max(this.mouth, k); }, doze(on) { this.slept = on; }, dispose: noop, apply: () => Promise.resolve() }; r.faked = true; };
 const { recs } = F.debug, rec = (id) => recs.find((r) => r.p.id === id), idle = { mag: 0 }, DT = 1 / 30;
 let steer = idle; const nan = [];
@@ -155,8 +156,8 @@ const pile = () => find('fk-pile').kids.map((k) => k.textContent);
 /** go to someone and hear out what they have to say; do what they ask */
 function hear(id) {
   const h = homeOf(byId[id]); goTo(h.x + 30, h.z); const r = rec(id); by(r); run(0.2); const q = beatFor(id, rewards.done); if (!q) return 'nothing to say'; r.tag.t.click(); if (!F.debug.talk) return 'would not talk';
-  for (let k = 0; k < 6; k++) { run(60, () => !F.debug.talk || F.debug.talk.stage === 'ask'); if (F.debug.talk) { find('fk-picks').kids[0].click(); if (q.deed === 'wood' && !rewards.done[q.id] && F.debug.talk.stage === 'short') { run(20, () => !F.debug.talk); pr.state.items.wood = 7; by(r); r.tag.t.click(); continue; } }
-    if (F.debug.deed) { const D = F.debug.deed; if (D.kind === 'race') { for (let t = 0; t < 60 && F.debug.deed; t += DT) { const d = F.debug.deed, a = Math.atan2(d.x - P.x, d.z - P.z), toGo = Math.hypot(d.x - P.x, d.z - P.z); if (d.t > 0 && toGo > 1) { P.x += Math.sin(a) * 5.4 * DT; P.z += Math.cos(a) * 5.4 * DT; } run(DT / 2); } } else run(12, () => !F.debug.deed); continue; }
+  for (let k = 0; k < 6; k++) { run(60, () => !F.debug.talk || F.debug.talk.stage === 'ask'); if (F.debug.talk) { find('fk-picks').kids[0].click(); if (q.deed === 'bring' && !rewards.done[q.id] && F.debug.talk.stage === 'short') { run(20, () => !F.debug.talk); pr.state.items[q.bring[0]] = q.bring[1] + 2; by(r); r.tag.t.click(); continue; } }
+    if (F.debug.deed) { const D = F.debug.deed; if (D.kind === 'race') { for (let t = 0; t < 60 && F.debug.deed; t += DT) { const d = F.debug.deed, a = Math.atan2(d.x - P.x, d.z - P.z), toGo = Math.hypot(d.x - P.x, d.z - P.z); if (d.t > 0 && toGo > 1) { P.x += Math.sin(a) * 5.4 * DT; P.z += Math.cos(a) * 5.4 * DT; } run(DT / 2); } } else if (D.kind === 'emote') { emote = null; run(0.5); const pick = find('fk-picks'); if (pick.hidden) return 'no button for the emote'; pick.kids[0].click(); run(3, () => !F.debug.deed); emote = null; } else if (D.kind === 'find') { for (const p of [...D.spots]) { if (F.debug.deed !== D) break; P.x = p.x; P.z = p.z; P.y = H(p.x, p.z); run(0.2); } if (F.debug.deed === D) { by(r); run(0.3); } } else run(12, () => !F.debug.deed); continue; }
     if (!F.debug.talk) break; }
   return rewards.done[q.id] ? '' : 'not done: ' + q.id;
 }
@@ -166,17 +167,19 @@ for (const s of STORIES) {
   const S = F.debug.scene2; ok(`"${s.name.en}": heard out, person by person`, !why.length && ended(s, rewards.done) && !!S, why.join(', '));
   if (!S) continue; run(6); const E = ENDS[s.id], there = Object.keys(E.at).map(rec);
   ok('  and at its end they are all together', there.every((r) => r.char && r.slot === 'end' && Math.hypot(r.P.x - endCentre(s).x, r.P.z - endCentre(s).z) < (E.R || 2.2) + 1.6) && !!moved && !find('fk-end').hidden, there.map((r) => r.p.id).join(', '));
-  if (E.asleep) ok('  Noah asleep at last', rec('noah').char.slept);
+  if (E.asleep) ok('  one of them asleep at last', rec(E.asleep).char.slept);
   run(12, () => !F.debug.scene2); ok('  then the world is yours again', !F.debug.scene2 && find('fk-end').hidden && !body.classList.contains('folk-talk') && find('fk-veil').style.opacity === '0');
   goTo(endCentre(s).x + 400, endCentre(s).z); const none = there.every((q) => !q.char); goTo(endCentre(s).x + 30, endCentre(s).z); run(2); ok('  and there they stay, for whenever you come back', none && there.every((q) => q.char && q.slot === 'end'));
   const r = there[0]; goTo(r.P.x + 40, r.P.z); by(r); run(0.1); ok('  and no one of them wears a ❗ any more', there.every((q) => !beatFor(q.p.id, rewards.done))); 
 }
-ok('all eight rewards are yours', gives.every((g) => rewards.own(g)));
+ok('all forty-eight rewards are yours', gives.every((g) => rewards.own(g)));
 ok('XP for each step and each story', pr.log.filter((l) => l[0] === 'xp').reduce((s, l) => s + l[1], 0) === STORIES.reduce((s, q) => s + q.path.length * 30 + 150, 0), pr.log.filter((l) => l[0] === 'xp').length);
-ok('five pieces of wood were given, no more', pr.state.items.wood === 2);
-ok('each house was put up once', shown.length === 8 && new Set(shown.map((h) => h.x)).size === 8, shown.length);
+ok('only what was asked for was taken', beats.filter((b) => b.deed === 'bring').every((b) => pr.state.items[b.bring[0]] === 2), JSON.stringify(pr.state.items));
+ok('fireworks over the four who watch the stars', sparks > 0, sparks);
+ok('each house was put up once', shown.length === 48 && new Set(shown.map((h) => h.x)).size === 48, shown.length);
 ok('a great fire burns for the four of them', fires.list.some((f) => f.big && f.id === 'folk-noah-great') && !fires.list.some((f) => f.id === 'folk-noah'));
-{ F.openChair(); run(1.5); ok('the folding chair: sat on where you are', F.sitting && F.pose && F.pose.legL < -1.2); run(60); ok('a minute on it and you are quicker', pr.log.some((l) => l[0] === 'buff' && l[1] === 'speed' && l[2] === 0.1)); steer = { mag: 1 }; run(0.1); steer = idle; ok('up again with the stick', !F.sitting); }
+{ F.openSeat(); run(1.5); ok('the folding chair: sat on where you are', F.sitting && F.pose && F.pose.legL < -1.2); run(60); ok('a minute on it and you are quicker', pr.log.some((l) => l[0] === 'buff' && l[1] === 'speed' && l[2] === 0.1)); steer = { mag: 1 }; run(0.1); steer = idle; ok('up again with the stick', !F.sitting); }
+for (const [id, need, secs] of [['bench', 31, 120], ['swing', 61, 240], ['hammock', 31, 180]]) { F.openSeat(id); run(2); const sat = F.sitting && !!F.pose; pr.log.length = 0; run(need); ok(`  and the ${id}`, sat && pr.log.some((l) => l[0] === 'buff' && l[3] === secs), pr.log.map((l) => l[0]).join(' ')); F.getUp(); }
 { const c = placeFrom(endCentre(STORIES[0]), { x: 1.62, z: 1 }); goTo(c.x, c.z); ok('the third chair is for whoever comes by', F.nearSeat()); F.takeSeat(); run(1); ok('  and one can sit there', F.sitting); F.getUp(); }
 can = false; goTo(homeOf(byId.garam).x, homeOf(byId.garam).z + 3); run(4); ok('nobody starts talking to someone who is busy', !F.debug.talk); can = true;
 F.setAwake(false); ok('all of it is put by on the other side of a lens', recs.every((r) => !r.tag || r.tag.t.hidden)); F.setAwake(true);

@@ -31,7 +31,7 @@ const SWAY = 0.0065;     // rad: how far the view drifts with each breath (at th
 const REGEN = 2.5, REGEN_WAIT = 8; // health a second, once you have been left alone this long and are out of the ground
 const LOSS = 0.3;        // share of each stack lost when you go down
 
-export function createHunting({ P, progress, animals, hero, fx, work, crafting, tour, onRespawn, onChange, scene = null, ease = () => 1 }) {
+export function createHunting({ P, progress, animals, hero, fx, work, crafting, tour, onRespawn, onChange, scene = null, ease = () => 1, bearCoat = () => 1, knife = () => 1 }) {
   const $ = (id) => document.getElementById(id);
   const scopeEl = $('scope'), hpEl = $('hp'), hpBar = $('hpBar'), hpTxt = $('hpTxt'), hurtEl = $('hurt');
   let hp = MAX_HP, lastHurt = -1e9, down = false, zone = null, gateSaid = -1e9, zoneSaid = null;
@@ -198,9 +198,10 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
     hurtEl.classList.remove('on'); void hurtEl.offsetWidth; hurtEl.classList.add('on');
     if (navigator.vibrate) navigator.vibrate(a && a.kind === 'bear' ? [80, 40, 120] : 60);
     // knocked back a little, away from the jaws
-    if (a) { const dx = P.x - a.x, dz = P.z - a.z, d = Math.hypot(dx, dz) || 1; P.vx += dx / d * (a.kind === 'bear' ? 6 : 3); P.vz += dz / d * (a.kind === 'bear' ? 6 : 3); }
+    const coat = a && a.kind === 'bear' ? bearCoat() : 1; // (a bearhide coat: 30% less, and it keeps you on your feet)
+    if (a && coat === 1) { const dx = P.x - a.x, dz = P.z - a.z, d = Math.hypot(dx, dz) || 1; P.vx += dx / d * (a.kind === 'bear' ? 6 : 3); P.vz += dz / d * (a.kind === 'bear' ? 6 : 3); }
     if (scoped && dmg >= 20) leaveScope(); // a bear's blow knocks the rifle down
-    setHp(hp - dmg * (ease()), a ? a.sp.name : '');
+    setHp(hp - dmg * (ease()) * coat, a ? a.sp.name : '');
   }
   /* ---------- the burning ring (volcano.js): lava ---------- */
   let burnT = 0, burnSaid = -99;
@@ -358,9 +359,9 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
   function butcher(a) {
     if (!a) return false;
     const ok = work.start({
-      label: tt('Dressing the {animal}', { animal: tt(a.sp.name).toLowerCase() }), secs: a.kind === 'rabbit' || a.len < 0.7 ? 1.4 : 2.6,
+      label: tt('Dressing the {animal}', { animal: tt(a.sp.name).toLowerCase() }), secs: (a.kind === 'rabbit' || a.len < 0.7 ? 1.4 : 2.6) * knife(),
       done: () => {
-        const got = animals.butcher(a); if (!got) return;
+        const got = animals.butcher(a); if (!got) return; if (got.meat && knife() < 1) got.meat++; // (a hunter's knife: one more)
         const bits = [];
         for (const id of ['meat', 'hide', 'antler', 'crocHide', 'crocMeat', 'feather', 'seafood', 'sharkTooth']) if (got[id]) { if (progress.addItem(id, got[id])) bits.push(`${tt(onChange.itemName(id))} +${got[id]}`); else bits.push(tt('No room for the {item}', { item: tt(onChange.itemName(id)).toLowerCase() })); }
         progress.gain(got.xp);

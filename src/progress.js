@@ -62,6 +62,7 @@ export function createProgress() {
   const st = { xp: 0, lvl: 1, items: {}, cells: new Set(), regions: new Set(), biomes: new Set(), codex: {}, buffs: {}, name: '', guideDone: false, mines: new Set(), craft: {}, ruins: new Set(), finds: new Set(), suit: null, wing: null, tent: null, scope: null, stars: [], restAt: 0, spotted: new Set(), lookouts: [], visited: new Set(), letters: [], house: null, igloo: null, homeRestAt: 0, flashTold: false, cabinSets: [], giftDay: '', grappleWorn: null, relics: {}, sea: {}, given: [] };
   let dirty = false, lastCell = '', lastPlace = '', perks = perksFor(st.biomes), cellXp = 0, rate = 1;
   const itemListeners = [], regionListeners = [], cellsToKeep = createCellKeeper(); // (a very big map is kept packed: cellPack.js)
+  let moreSlots = () => 0; // (a pocket sewn on: folk/rewards.js)
   let moreSight = () => 0; // (glasses that see further: folk/rewards.js)
   /** +1 to how far you can see (map reveal) while a sight buff is running */
   const sightBonus = () => { const b = st.buffs.sight; return (b && b.until > serverNow() ? Math.round(b.k) : 0) + moreSight(); };
@@ -252,12 +253,12 @@ export function createProgress() {
     count: (id) => st.items[id] || 0,
     /** add n of an item; false if it's a new kind and every bag slot is taken */
     addItem(id, n) {
-      if (!st.items[id] && !NO_SLOT.has(id) && slotsUsed() >= perks.slots) return false;
+      if (!st.items[id] && !NO_SLOT.has(id) && slotsUsed() >= perks.slots + moreSlots()) return false;
       st.items[id] = (st.items[id] || 0) + n; dirty = true; itemListeners.forEach((f) => f());
       return true;
     },
     get perks() { return perks; },
-    slots: () => ({ used: slotsUsed(), max: perks.slots }),
+    slots: () => ({ used: slotsUsed(), max: perks.slots + moreSlots() }),
     /** a relic out of a ruin's altar (relics.js): kept apart from the bag, no slot */
     addRelic(id) { st.relics[id] = Math.min(99, (st.relics[id] || 0) + 1); dirty = true; },
     /** one given away (to the museum): false if there was none */
@@ -334,6 +335,7 @@ export function createProgress() {
     onItems(f) { itemListeners.push(f); },
     /** f() → how many cells further you see, always (on top of a sight buff) */
     setSight(f) { moreSight = f; },
+    setSlots(f) { moreSlots = f; },
     hasSave() { const s = readSave(); return !!(s && s.cells && s.cells.length); },
     /** restore saved progress; returns saved position or null */
     load() {

@@ -70,7 +70,7 @@
     "test:grapple": "node tools/grapple-test.mjs && node tools/grapple-walls-test.mjs",
     "test:falls": "node tools/falls-test.mjs",
     "test:bots": "node tools/bots-test.mjs",
-    "test:folk": "node tools/folk-test.mjs",
+    "test:folk": "node tools/folk-test.mjs && node tools/gifts-test.mjs",
     "test:admin": "node tools/admin-test.mjs",
     "test:map": "node tools/map-zoom-test.mjs",
     "test:stream": "node tools/chunk-stream-test.mjs && node tools/warm-test.mjs && node tools/shadow-turns-test.mjs",

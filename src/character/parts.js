@@ -30,7 +30,7 @@
 //     a style wider than the usual box gets its own in HAIR_BOX. tools/hair-test.mjs checks all of it, every hat
 //     included, and the bake time.
 import { cone, ellipsoid, roundBox, smin, smax } from './sculpt.js';
-import { folkShape, fedora } from './folkShapes.js';
+import { folkShape, fedora, straw } from './folkShapes.js';
 
 const cl = (v, a, b) => (v < a ? a : v > b ? b : v);
 const has = (T, k) => typeof k === 'string' && Object.hasOwn(T, k);
@@ -358,7 +358,8 @@ const HAT_SDF = {
   pombeanie: (x, y, z) => smin(smin(smax(ellipsoid(x, y, z, [0, 1.1, -0.02], [0.19, 0.2, 0.195]), 1.04 - y + 0.05 * Math.max(0, -z), 0.02), smax(Math.abs(cone(x, y, z, [0, 1.04, -0.02], [0, 1.11, -0.02], 0.195, 0.19)) - 0.016, Math.max(1.04 - y, y - 1.11), 0.01), 0.01), ellipsoid(x, y, z, [0, 1.32, -0.03], [0.05, 0.05, 0.05]), 0.02),
   bandana: (x, y, z) => smin(smax(ellipsoid(x, y, z, [0, 1.09, -0.02], [0.186, 0.165, 0.19]), 1.07 - y + 0.12 * Math.max(0, -z), 0.015), Math.min(cone(x, y, z, [0, 1.02, -0.18], [-0.04, 0.93, -0.21], 0.02, 0.01), cone(x, y, z, [0, 1.02, -0.18], [0.04, 0.92, -0.2], 0.02, 0.01)), 0.02),
   visor: (x, y, z) => smin(smax(Math.abs(ellipsoid(x, y, z, [0, 1.12, -0.02], [0.19, 0.1, 0.195])) - 0.006, Math.abs(y - 1.13) - 0.022, 0.006), brim(0.14, 0.15, 0.3)(x, y, z), 0.02),
-  fedora, // (worn by one of the people of the land: not in the wardrobe)
+  pomhigh: (x, y, z) => HAT_SDF.pombeanie(x, y - 0.045, z), // (the same, pushed up off the brow)
+  fedora, straw, // (worn by some of the people of the land: not in the wardrobe)
 };
 /* How hair sits under each hat, so none of it comes through the hat:
    rim(x, z)  how low the hat comes down there: the hair above it is inside the hat, so it goes (a visor has none: the
@@ -371,8 +372,9 @@ const capRim = (x, z) => 1.13 + 0.05 * Math.max(0, -z);
 const HAT_FIT = {
   _: { rim: capRim, pinch: 0.188 },
   bucket: { rim: capRim, pinch: 0.235 }, // (out to just inside its brim)
-  fedora: { rim: capRim, pinch: 0.235 },
+  fedora: { rim: capRim, pinch: 0.235 }, straw: { rim: capRim, pinch: 0.235 },
   pombeanie: { rim: (x, z) => 1.05 + 0.05 * Math.max(0, -z), pinch: 0.192 },
+  pomhigh: { rim: (x, z) => 1.095 + 0.05 * Math.max(0, -z), pinch: 0.192 },
   bandana: { rim: (x, z) => 1.07 + 0.12 * Math.max(0, -z), pinch: 0.184 },
   visor: { rim: null, band: [1.1, 1.16], pinch: 0.182 },
 };
@@ -876,7 +878,7 @@ export const DEFAULT_SPEC = {
 /* ================= part shapes ================= */
 const BOX = {
   top: [[-0.24, 0.33, -0.13], [0.24, 0.8, 0.13]], bottom: [[-0.17, 0.06, -0.12], [0.17, 0.52, 0.12]], legs: [[-0.12, 0.05, -0.06], [0.12, 0.46, 0.06]],
-  shoes: [[-0.15, -0.01, -0.07], [0.15, 0.23, 0.17]], head: [[-0.22, 0.68, -0.2], [0.22, 1.21, 0.21]], hair: [[-0.26, 0.6, -0.3], [0.26, 1.33, 0.25]], hat: [[-0.3, 1.0, -0.28], [0.3, 1.4, 0.38]],
+  shoes: [[-0.15, -0.01, -0.07], [0.15, 0.23, 0.17]], head: [[-0.22, 0.68, -0.2], [0.22, 1.21, 0.21]], hair: [[-0.26, 0.6, -0.3], [0.26, 1.33, 0.25]], hat: [[-0.3, 1.0, -0.28], [0.3, 1.4, 0.38]], pomhigh: [[-0.3, 1.0, -0.28], [0.3, 1.46, 0.38]], straw: [[-0.36, 1.06, -0.4], [0.36, 1.27, 0.36]],
   bag: [[-0.2, 0.38, -0.33], [0.2, 0.93, 0.15]], hands: [[-0.21, 0.26, -0.04], [0.21, 0.41, 0.06]],
 };
 /** hair that reaches past the usual box (a box that cuts a mesh leaves a hole where it cut) */
@@ -973,7 +975,7 @@ function shapeOn(kind, p, K) {
     case 'ropeBelt': return { sdf: ropeBelt, box: [[-0.17, 0.3, -0.14], [0.17, 0.5, 0.14]], cell: 0.003, bones: 'hips' };
     case 'phones': return { sdf: phones(p.overHat), box: [[-0.29, 0.92, -0.1], [0.29, 1.35, 0.06]], cell: 0.0035, bones: 'skull' };
     case 'goggles': return { sdf: goggles, box: [[-0.22, 1.13, -0.22], [0.22, 1.25, 0.22]], cell: 0.003, bones: 'skull' };
-    case 'hat': return { sdf: HAT_SDF[p.hat], box: BOX.hat, cell: 0.0042, bones: 'skull' };
+    case 'hat': return { sdf: HAT_SDF[p.hat], box: BOX[p.hat] || BOX.hat, cell: 0.0042, bones: 'skull' };
     case 'hair': {
       const f = HAIR_SDF[p.hair];
       let sdf = f;

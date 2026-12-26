@@ -6,7 +6,8 @@ export const DAZE_SECS = 5, DAZE_SLOW = 0.3; // s; how slow you are just after (
 export const FALL_MIN = 20; // m
 
 /** onHard(h): called on a hard landing, with how far you fell */
-export function createFalls(P, onHard) {
+/** soft(): on feather shoes (folk/rewards.js) one lands lightly however far it was */
+export function createFalls(P, onHard, soft = () => false) {
   let top = null, wire = false, wasAir = false, daze = 0;
   const hurtFrom = () => Math.max(FALL_MIN, (P.jumpReach || 0) + 2);
   return {
@@ -30,7 +31,7 @@ export function createFalls(P, onHard) {
       let hard = false;
       if (wasAir && top !== null && !wire && !quiet) {
         const h = top - P.y;
-        if (h > hurtFrom()) { daze = DAZE_SECS; hard = true; onHard(h); }
+        if (h > hurtFrom() && !soft()) { daze = DAZE_SECS; hard = true; onHard(h); }
       }
       top = null; wire = false; wasAir = false;
       return hard;

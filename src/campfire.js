@@ -21,6 +21,10 @@ export function createCampfires(scene, fx) {
   // outer flame is a normal translucent orange so it keeps its colour; inner layers add glow
   const flameMats = [[0xff5a12, 0.85, THREE.NormalBlending], [0xff9a22, 0.55, THREE.AdditiveBlending], [0xffd870, 0.6, THREE.AdditiveBlending]]
     .map(([c, o, b]) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: b, depthWrite: false }));
+  // the colors a Blue Ember gives your own fires (folk/rewards.js): made the first time one burns so
+  const HUED = { blue: [0x1f52e8, 0x3f9cff, 0xbfe6ff], green: [0x18a048, 0x4fe07a, 0xe0ffc0], violet: [0x7a2ad8, 0xb45aff, 0xf0ccff] }, GLOW = { blue: 0x5aa0ff, green: 0x62e88a, violet: 0xb070ff }, huedMats = {};
+  const matsOf = (hue) => (!HUED[hue] ? flameMats : huedMats[hue] || (huedMats[hue] = flameMats.map((m, i) => { const q = m.clone(); q.color.setHex(HUED[hue][i]); return q; })));
+  let hueNow = () => '';
   const FLAME = [[1, 0, 0], [0.75, 0.06, 0.04], [0.45, -0.03, -0.02]];
 
   // sparks
@@ -84,7 +88,7 @@ export function createCampfires(scene, fx) {
     const flames = FLAME.map(([s, ox, oz], i) => {
       const m = new THREE.Mesh(flameGeo, flameMats[i]);
       m.position.set(ox, 0.05, oz);
-      m.userData.s = s;
+      m.userData.s = s; m.userData.k = i;
       m.visible = false;
       return m;
     });
@@ -149,11 +153,14 @@ export function createCampfires(scene, fx) {
       f.state = 'dousing'; f.target = 0; f.age = 0; f.litUntil = serverNow();
       fx.smoke(f.x, f.y + 0.3, f.z, 10);
     },
+    /** the color your own fires burn in now: f() → '' | 'blue' | 'green' | 'violet' */
+    setHue(f) { hueNow = f; },
     update(dt, now) {
       let lit = null, emitRate = 0;
       const flick = 0.85 + 0.12 * Math.sin(now * 0.017) + 0.08 * Math.sin(now * 0.041);
       for (const f of [...fires]) {
         f.level += (f.target - f.level) * Math.min(1, dt * (f.state === 'dousing' ? 2.5 : 1.8));
+        { const h = f.mine && !f.hub ? hueNow() : ''; if ((f.hue || '') !== h) { f.hue = h; const q = matsOf(h); f.flames.forEach((m) => { m.material = q[m.userData.k]; }); } }
         f.flames.forEach((m, i) => {
           const s = m.userData.s * f.level * (f.big ? 2 : 1); // (a great log on it: folk/rewards.js)
           m.visible = s > 0.02;
@@ -174,7 +181,7 @@ export function createCampfires(scene, fx) {
         if (f.level > 0.05 && (!lit || f.level > lit.level)) lit = f;
       }
       if (lit) {
-        light.position.set(lit.x, lit.y + 0.8, lit.z);
+        light.position.set(lit.x, lit.y + 0.8, lit.z); light.color.setHex(GLOW[lit.hue] || 0xff8a3a);
         light.intensity = lit.level * flick * (7 + 6 * night) * (lit.big ? 1.35 : 1);
         light.distance = (14 + 8 * night) * (lit.big ? 1.4 : 1);
         Object.assign(glow, { x: lit.x, y: lit.y, z: lit.z, strength: lit.level * flick * (0.25 + 0.45 * night) });
