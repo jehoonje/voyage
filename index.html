@@ -35,17 +35,17 @@
     #boot{position:fixed;inset:0;z-index:9999;background:#0a0a0a;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .55s ease-out,visibility 0s .55s}
     html.boot #boot{opacity:1;visibility:visible;transition:none;animation:boot-go .5s 25s forwards}
     .rings{position:absolute;left:50%;top:50%;width:0;height:0}
-    .rings i{position:absolute;left:-60px;top:-60px;width:120px;height:120px;box-sizing:border-box;border:2px solid #f2b53c;border-radius:50%;opacity:0;animation:rings 2.4s linear infinite}
-    .rings i+i{animation-delay:.8s}
-    .rings i+i+i{animation-delay:1.6s}
-    @keyframes rings{0%{transform:scale(.08);opacity:0}12%{opacity:.95}100%{transform:scale(1);opacity:0}}
+    /* two waves, one after the other, out past the corners of the screen. (Moved by the browser alone: they go on while the game is made) */
+    .rings i{position:absolute;left:-25vmax;top:-25vmax;width:50vmax;height:50vmax;box-sizing:border-box;border:2px solid #f2b53c;border-radius:50%;opacity:0;will-change:transform,opacity;animation:rings 3.6s cubic-bezier(.3,.3,.6,1) infinite}
+    .rings i+i{animation-delay:1.8s}
+    @keyframes rings{0%{transform:scale(.02);opacity:0}8%{opacity:.95}60%{opacity:.6}100%{transform:scale(2.9);opacity:0}}
     @keyframes boot-go{to{opacity:0;visibility:hidden}}
   </style>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 </head>
 <body>
-  <div id="boot" aria-hidden="true"><div class="rings"><i></i><i></i><i></i></div></div>
+  <div id="boot" aria-hidden="true"><div class="rings"><i></i><i></i></div></div>
   <!-- the stylesheet -->
   <link rel="stylesheet" href="/src/style.css">
   <canvas id="view"></canvas>
@@ -291,7 +291,7 @@
   </form>
   <div id="fade" aria-hidden="true"></div>
   <!-- through a sky lens: rings of light, moved by the browser alone while the worlds change places behind them (other/passage.js) -->
-  <div id="warp" aria-hidden="true" hidden><i></i><i></i><div class="wait"><div class="rings"><i></i><i></i><i></i></div><b data-i18n>Going back to the other world…</b></div></div>
+  <div id="warp" aria-hidden="true" hidden><i></i><i></i><div class="wait"><div class="rings"><i></i><i></i></div></div></div>
   <!-- bitten: the edges of the view flash red -->
   <div id="hurt" aria-hidden="true"></div>
   <!-- the rifle scope: the glass, its reticle and read-outs, and the three things you can do -->
