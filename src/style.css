@@ -2187,7 +2187,7 @@ body.touring #tray #campMenu{grid-auto-columns:170px} /* (one tile: no wider tha
 #warp{position:fixed;inset:0;z-index:58;overflow:hidden;pointer-events:none}
 #warp>i{position:absolute;inset:0;opacity:0;will-change:opacity;background:#fff}
 #warp>i+i{background:radial-gradient(circle at 50% 46%,#fff 0,rgba(255,255,255,.92) 26%,rgba(255,252,240,.5) 58%,rgba(255,250,230,.12) 100%)}
-/* playing on over there (passage.js cross): no flash but a dark sheet and the two waves, while that world is put together */
+/* playing on over there (passage.js cross): no flash but a dark sheet and the rings, while that world is put together */
 #warp .wait{position:absolute;inset:0;display:none;overflow:hidden}
 #warp.calm>i{background:#0b0a18}
 #warp.calm .wait{display:block}
