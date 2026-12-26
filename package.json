@@ -23,7 +23,7 @@
     "test:work": "node tools/work-test.mjs",
     "test:social": "node tools/social-test.mjs",
     "test:walks": "node tools/walks-test.mjs",
-    "test:guest": "node tools/guest-save-test.mjs",
+    "test:guest": "node tools/guest-save-test.mjs && node tools/save-size-test.mjs",
     "test:ocean": "node tools/ocean-test.mjs",
     "test:dive": "node tools/dive-test.mjs",
     "test:sea-life": "node tools/sea-life-test.mjs && node tools/shark-hunt-test.mjs && node tools/sea-fish-test.mjs && node tools/sea-look-test.mjs && node tools/dolphin-ride-test.mjs && node tools/pose-back-test.mjs",
