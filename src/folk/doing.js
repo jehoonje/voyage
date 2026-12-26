@@ -110,6 +110,8 @@ export const DOING = {
   hands: { pose: (t) => { const k = now_(t, 6, 2.4); return breath(t, { armRX: -0.1, armRZ: 0.42, elbowR: -0.12, armLX: -1.0 * k, armLZ: -0.1, elbowL: -0.5, headY: -0.5 * k, lean: -0.08 * k }); }, mate: (t) => { const k = now_(t, 6, 2.4, 3); return breath(t, { armLX: -0.1, armLZ: -0.42, elbowL: -0.12, armRX: -1.0 * k, armRZ: 0.1, elbowR: -0.5, headY: 0.5 * k, lean: -0.08 * k }); } },
   /** sets one flat stone on another, holding a breath */
   stack: { prop: 'cairn', pose: (t) => { const k = now_(t, 9, 6); return { ...STAND, drop: -0.42 * k, lean: 0.35 * k, legL: -1.25 * k, legR: -0.9 * k, kneeL: 1.4 * k + 0.04, kneeR: 1.5 * k + 0.04, armLX: -1.1 * k, armRX: -1.1 * k, armLZ: 0.2 * k, armRZ: -0.2 * k, elbowL: -0.5, elbowR: -0.5, headX: 0.25 * k }; } },
+  // looking about on the ground for something small, a hand to the cap now and then
+  seek: { pose: (t) => { const k = now_(t, 7, 2.4, 3); return breath(t, { lean: 0.16, headX: 0.3 - 0.25 * k, headY: 0.55 * S(t * 0.7) * (1 - k), armLX: -0.1, armLZ: -0.5, elbowL: -1.5, armRX: -0.1 - 2.2 * k, armRZ: 0.5 - 0.2 * k, elbowR: -1.5 - 0.35 * k, headZ: 0.12 * k }); } },
   squat: { prop: 'weed', pose: (t) => { const k = 1 - now_(t, 13, 3, 10); return { ...STAND, drop: -0.46 * k, lean: 0.3 * k, legL: -1.4 * k, legR: -1.3 * k, kneeL: 1.75 * k + 0.04, kneeR: 1.7 * k + 0.04, armLX: -0.9 * k, armRX: -1.15 * k + 0.12 * S(t * 3) * k, elbowL: -0.9, elbowR: -0.5, headX: 0.15 * k, headY: 0.15 * S(t * 0.8) }; } },
   /** so big; no, so big */
   boast: { pose: (t) => { const u = t % 9, w = u < 2.5 ? 0.45 : u < 7.5 ? 0.45 + 0.75 * ease((u - 2.5) / 2.2) : 1.2 * ease((9 - u) / 1.4); return breath(t, { armLX: -0.75, armRX: -0.75, armLZ: -0.15 - w, armRZ: 0.15 + w, elbowL: -0.3, elbowR: -0.3, headY: 0.3 * S(t * 1.2), lean: -0.05 }); } },
@@ -172,6 +174,7 @@ const SIT_GRASS = (t, o = {}) => { const p = EMOTES.sit.pose(9 + t); return { ..
 const ring = (n, r, a0 = 0) => Array.from({ length: n }, (_, i) => { const a = a0 + (i / n) * Math.PI * 2; return { x: Math.sin(a) * r, z: Math.cos(a) * r, face: a + Math.PI }; });
 const R3 = ring(4, 1.25, 1.1), R4 = ring(4, 1.55, 1.1); // (seen from a little to one side: two near, two beyond, nobody in front of another)
 export const ENDS = {
+  0: { at: {} }, // (the first friend's favour: nobody moves for it)
   1: { prop: 'chairs3', cam: { d: 4.2, h: 1.5, y: 0.9 }, at: { mandeok: { x: -0.52, z: 0, face: 0, seat: true }, boksun: { x: 0.52, z: 0, face: 0, seat: true } }, pose: (id, t, fit) => ({ ...sitOn(CHAIR, fit), headY: (id === 'boksun' ? -1 : 1) * 0.55 * now_(t, 9, 3, id === 'boksun' ? 1 : 2), headX: 0.06 }) },
   2: { run: true, R: 6.5, cam: { d: 9.5, h: 2.6, y: 0.9 }, at: { taeo: { x: 0, z: 6.5, face: Math.PI / 2 }, miru: { x: 0, z: 7.5, face: Math.PI / 2 } } },
   3: { prop: 'picnic', lies: true, cam: { d: 4.4, h: 2.2, y: 0.5 }, at: { garam: R3[1], seori: R3[2], maru: R3[0], dodam: R3[3] }, pose: (id, t) => SIT_GRASS(t, id === 'garam' || id === 'seori' ? { headX: 0.28, headY: 0.2 * S(t * 0.7) } : { headY: 0.35 * S(t * 0.5 + 2) }) },

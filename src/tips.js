@@ -27,7 +27,7 @@ const TIPS = [
   'Stuttering? Set Graphics to Low.',
   // what each level opens, a line each
   'Lv.2: fishing and a kick scooter.',
-  'Lv.4: the trail buggy.',
+  'Someone at the plaza has a trail buggy for whoever helps them.',
   'Lv.5: build a rowboat.',
   'Lv.6: the hovercraft and hunting.',
   'Lv.7: build a motorboat.',

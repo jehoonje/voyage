@@ -76,7 +76,8 @@ const unhang = (PP) => { if (PP) { PP.tiltX = PP.tiltZ = 0; PP.tiltPivot = 0; } 
 
 /** the pilot's reach for obstacles: harness to canopy (m above P.y), and how far round the body counts */
 const BODY_LO = 0.1, BODY_HI = 2.6, BODY_R = 0.55;
-export function createGlider({ scene, P, progress, models, fx, obstacles = null, thermal = null, deck = null }) {
+export function createGlider({ scene, P, progress, models, fx, obstacles = null, thermal = null, deck = null, open: early = () => false }) {
+  // early(): the wing opens now whatever your level (the first-visit walk lends you one)
   // deck: the rope bridges (bridges.js): floorAt(x, z, y, reach) their planks under you, bump(x, z, y, tall) their side
   const near = [], landAt = (x, z) => sample(x, z).h;
   let bumpAt = -1e9;
@@ -142,7 +143,7 @@ export function createGlider({ scene, P, progress, models, fx, obstacles = null,
   };
 
   function canDeploy() {
-    if (active || P.swim || P.riding || progress.state.lvl < GLIDE_LVL) return false;
+    if (active || P.swim || P.riding || (progress.state.lvl < GLIDE_LVL && !early())) return false;
     if (!P.grounded) return clearance() > Math.max(DEPLOY_CLEAR, (P.jumpReach || 0) + 0.8) && P.vy < 2; // (never at the top of your own jump)
     return launchEdge();
   }

@@ -16,6 +16,8 @@
 import { supabase } from './supabase.js';
 import { unpackCells, createCellKeeper } from './cellPack.js';
 import { joinFolk } from './folk/rewards.js';
+import { buggyMine, FAVOUR } from './folk/first.js';
+import { joinTonight } from './tonight.js';
 
 const FIELD = { 'mjdr-save': 'progress', 'mjdr-hero': 'look', 'mjdr-time': 'time_of_day' };
 const LEGACY = Object.keys(FIELD); // saves from before accounts lived in localStorage under these keys
@@ -57,7 +59,9 @@ function joinProgress(base, extra) {
   if (!base) return extra ?? null;
   if (!extra) return base;
   if (!cells(base.cells).length) return base; // a fresh start on the other device: that is the newer truth
-  const a = base.lvl || 1, b = extra.lvl || 1;
+  const a = base.lvl || 1, b = extra.lvl || 1, folkOf = (s) => (s.craft && s.craft.folk) || {};
+  const folk = joinFolk(base.craft && base.craft.folk, extra.craft && extra.craft.folk), buggy = [base, extra].some((s) => buggyMine(s.lvl || 1, folkOf(s).done || {})); // (whoever had the trail buggy in either has it)
+  const tonight = joinTonight(base.craft && base.craft.tonight, extra.craft && extra.craft.tonight);
   return {
     ...base,
     lvl: Math.max(a, b),
@@ -67,7 +71,7 @@ function joinProgress(base, extra) {
     biomes: un(base.biomes, extra.biomes),
     ...(base.suit || extra.suit ? { suit: base.suit || extra.suit } : {}), // (found on either: yours)
     ...(base.wing || extra.wing ? { wing: base.wing || extra.wing } : {}),
-    ...((base.craft && base.craft.folk) || (extra.craft && extra.craft.folk) ? { craft: { ...base.craft, folk: joinFolk(base.craft && base.craft.folk, extra.craft && extra.craft.folk) } } : {}), // (the people you met and what they gave you)
+    ...(folk || tonight ? { craft: { ...base.craft, ...(folk ? { folk: buggy && folk.done ? { ...folk, done: { ...folk.done, [FAVOUR]: 1 } } : folk } : {}), ...(tonight ? { tonight } : {}) } } : {}), // (the people you met and what they gave you)
     x: extra.x ?? base.x, z: extra.z ?? base.z, // this device's last spot
     other: (extra.x == null ? base.other : extra.other) ?? null, // (and whether that was on the other side of a sky lens: it goes with the spot)
   };

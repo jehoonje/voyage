@@ -719,7 +719,7 @@ export function createMap(progress, getPlayer, extra = {}) {
     }
     $('mapStat').textContent = stat;
     { // what you are in the middle of, very small under it: the quest and how far it is (the five nearest)
-      const p = getPlayer(), q = (over || travel ? [] : extra.getFolk ? extra.getFolk() : []).map((f) => ({ ...f, d: Math.hypot(f.x - p.x, f.z - p.z) })).sort((a, b) => a.d - b.d).slice(0, 5).map((f) => { const d = f.d; return f.quest + ' · ' + (d < 950 ? Math.max(1, Math.round(d / 50)) * 50 + ' m' : (d / 1000).toFixed(1) + ' km'); }), k = q.join('\n'), box = $('mapQuest');
+      const p = getPlayer(), q = (over || travel ? [] : extra.getFolk ? extra.getFolk() : []).map((f) => ({ ...f, d: Math.hypot(f.x - p.x, f.z - p.z) })).sort((a, b) => a.d - b.d).slice(0, 5).map((f) => { const d = f.d; if (f.plain) return f.quest; return f.quest + ' · ' + (d < 950 ? Math.max(1, Math.round(d / 50)) * 50 + ' m' : (d / 1000).toFixed(1) + ' km'); }), k = q.join('\n'), box = $('mapQuest');
       if (box && k !== questsShown) { questsShown = k; box.replaceChildren(...q.map((s) => { const li = document.createElement('li'); li.textContent = s; return li; })); box.hidden = !q.length; } }
   }
   const request = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); };

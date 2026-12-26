@@ -1,4 +1,5 @@
-// Level-gated rides: a kick scooter at Lv.2, a trail buggy at Lv.4, a hovercraft at Lv.6.
+// The rides: a kick scooter at Lv.2, a hovercraft at Lv.6, and a trail buggy from the first friend at the plaza, at any level
+// (folk/first.js; whoever began before that was so has it at Lv.4, as they were told).
 //
 // Each one is summoned in front of you (Ride panel, or V), boarded with E, steered with the same
 // stick that walks you — camera-relative, so pushing forward always goes where you look — and
@@ -20,6 +21,7 @@ import { skinGround } from './fallsCliff.js';
 import { inSwamp, SWAMP_WHEELS } from './swamp.js';
 import { createWake } from './wake.js';
 import { UFO_LVL } from './other/ufoFlight.js';
+import { buggyMine, FAVOUR_ERA } from './folk/first.js';
 
 const REACH = 2.6; // how close you stand to board
 const LAMPED = new Set(['buggy', 'hover']);
@@ -332,7 +334,9 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
   let summonKey = 'scooter', lastLvl = progress.state.lvl || 1, blockSay = 0, sayReason = '', dustT = 0;
 
   const list = (id) => VEHICLES[id];
-  const unlocked = (id) => (progress.state.lvl || 1) >= VEHICLES[id].lvl;
+  const heard = () => { const c = progress.state.craft; return (c && c.folk && c.folk.done) || {}; };
+  const unlocked = (id) => (id === 'buggy' ? buggyMine(progress.state.lvl || 1, heard()) : (progress.state.lvl || 1) >= VEHICLES[id].lvl);
+  const byFavour = (id) => id === 'buggy' && !!heard()[FAVOUR_ERA];
   /** the circles a ride's hull is made of, [ahead, r]: one round the origin unless the kind lists its own */
   const bodyOf = (D) => D.body || [[0, D.radius]];
   /** gather the solids near the hull (around its middle, so a long nose still finds the tree ahead of it) */
@@ -496,7 +500,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
       return false;
     }
     if (!unlocked(kind)) {
-      progress.toast('Ride', tt('{ride} is locked', { ride: tt(VEHICLES[kind].name) }), tt('Unlocks at Lv.{n} · you are Lv.{lvl}', { n: VEHICLES[kind].lvl, lvl: progress.state.lvl }));
+      progress.toast('Ride', tt('{ride} is locked', { ride: tt(VEHICLES[kind].name) }), byFavour(kind) ? tt('Someone at the plaza will give it to you for a small favour') : tt('Unlocks at Lv.{n} · you are Lv.{lvl}', { n: VEHICLES[kind].lvl, lvl: progress.state.lvl }));
       return false;
     }
     if (aboard || (carried && carried())) { progress.toast('Ride', tt('Get off first'), tt("You're already riding")); return false; }
@@ -826,7 +830,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     return VEHICLE_ORDER.map((kind) => {
       const D = VEHICLES[kind];
       const name = tt(D.name);
-      if (!unlocked(kind)) return [kind, name, tt('Unlocks at Lv.{n}', { n: D.lvl }), true];
+      if (!unlocked(kind)) return [kind, name, byFavour(kind) ? tt('Help someone at the plaza') : tt('Unlocks at Lv.{n}', { n: D.lvl }), true];
       if (calling) return [kind, name, tt(calling === kind ? 'On its way…' : 'One ride at a time'), true];
       if (aboard) {
         if (ride && ride.kind === kind) return [kind, name, tt('Riding · {v} km/h · tap to get off', { v: Math.round(Math.abs(ride.spd) * 3.6) }), false];
@@ -869,7 +873,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     if (lvl === lastLvl) return;
     for (const kind of VEHICLE_ORDER) {
       const D = VEHICLES[kind];
-      if (D.lvl > lastLvl && D.lvl <= lvl) progress.toast('New ride', tt(D.name), tt('Unlocked at Lv.{n} · call it from Ride', { n: D.lvl }));
+      if (D.lvl > lastLvl && D.lvl <= lvl && !(kind === 'buggy' && (byFavour(kind) || heard().first1))) progress.toast('New ride', tt(D.name), tt('Unlocked at Lv.{n} · call it from Ride', { n: D.lvl }));
     }
     if (UFO_LVL > lastLvl && UFO_LVL <= lvl) progress.toast('New ride', 'UFO', tt('Unlocked at Lv.{n} · call it on the other side of a sky lens', { n: UFO_LVL }));
     lastLvl = lvl;
@@ -902,6 +906,8 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
           hoverWater(kind, q.x, q.z, q.f, q.v || 0, 0, dt, v);
           return pose(v, dt);
         },
+        /** parked: on its wheels at (x, y, z), its nose toward f */
+        stand(x, y, z, f) { built.group.position.set(x, y, z); built.group.rotation.set(0, f, 0); },
         show(on) { built.group.visible = on; },
         dispose() { scene.remove(built.group); },
       };
@@ -919,6 +925,10 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     get lampSpot() { return ride && ride.lamps && ride.lamps.on ? ride.lamps.pool.position : null; },
     /** a ride is being called (the gauge is filling) */
     get calling() { return calling; },
+    /** may you call it (its level reached, or it was given to you) */
+    has: unlocked,
+    /** its model is here to be drawn */
+    loaded: (kind) => !models.has || models.has(MODELS[VEHICLES[kind].art].key),
     get vehicle() { return ride; },
     get list() { return VEHICLE_ORDER.map((id) => ({ ...VEHICLES[id], id, unlocked: unlocked(id), out: !!ride && ride.kind === id })); },
     /** solid hulls to walk into: [{ x, z, r }] (physics) */

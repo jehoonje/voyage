@@ -101,7 +101,7 @@ import { createOtherSide } from './other/side.js';
 import { createNet, cleanName } from './net.js';
 import { isClean, shown } from './clean.js';
 import { createSafety } from './safety.js';
-import { appBooted, appBusy, appWaiting } from './native.js';
+import { appBooted, appBusy, appWaiting, isApp, WEB } from './native.js';
 import { watchForUpdate } from './update.js';
 import { supabase } from './supabase.js';
 import { createWorldDB } from './worlddb.js';
@@ -142,6 +142,10 @@ import { createRewards, HUES } from './folk/rewards.js';
 import { createGifts } from './folk/gifts.js';
 import { createBeast, createMask, BEASTS, BEAST_KINDS } from './folk/beasts.js';
 import { createFolk } from './folk/folk.js';
+import { FAVOUR, FAVOUR_ERA, friendAt } from './folk/first.js';
+import { createGoals } from './goals.js';
+import { createTonight } from './tonight.js';
+import { createInvite, inviteLink, findFriend, beside, PARAM as INVITE_PARAM, LOOK_FOR } from './invite.js';
 import { BAG_PARTS } from './seats.js';
 import { createDecorUI, cleanSets } from './decorUI.js';
 import { createIglooGame } from './igloo.js';
@@ -153,7 +157,7 @@ import '@fontsource/black-han-sans/400.css'; // Korean headings and buttons (spl
 import { t as tt, tn as ttn, applyDom, lang as curLang, setLang, isKo } from './i18n.js';
 import { createLangPicker } from './langPick.js';
 import { offerBrowser } from './inApp.js';
-import { restart, restarting, onRestart } from './restart.js';
+import { restart, restarting, onRestart, cleanHref } from './restart.js';
 import { lostCrossing } from './other/trace.js';
 import { sfx } from './sfx.js';
 import { buzz, watchTaps, hapticsAvailable, hapticsOn, setHaptics } from './haptics.js';
@@ -493,7 +497,7 @@ const map = createMap(progress, () => P, {
   getFalls: () => FALLSES.filter((g) => Math.hypot(g.x - P.x, g.z - P.z) <= SALT_SHOW), // the great falls within 20 km of you (wonders.js)
   getLenses: () => LENSES.filter((L) => Math.hypot(L.x - P.x, L.z - P.z) <= SALT_SHOW), // the sky lenses within 20 km of you (lens.js)
   getBuoy: () => { try { return side.on ? null : rewards.buoy; } catch { return null; } }, // (a glass buoy left on the water: folk/gifts.js)
-  getFolk: () => { try { return folk.pins(); } catch { return []; } }, // whoever comes next in a story you have begun (folk/)
+  getFolk: () => { try { const g = goals.pin; return g ? [...folk.pins(), g] : folk.pins(); } catch { return []; } }, // (and the next thing to go and see: goals.js) // whoever comes next in a story you have begun (folk/)
   getStorms: () => twister.marks(worldDay()), // the great sandstorms standing within 6 km of you, for as long as they stand (tornado.js)
   getBridges: () => bridgeList(), // the rope bridges, once the ground by one is charted (bridgeSites.js)
   getBlossom: () => BLOSSOM, // the blossom hills, always marked: the one place it is always spring (blossom.js)
@@ -670,7 +674,7 @@ const wingsuit = (() => {
       },
     } });
 })();
-const glider = joinWings(createGlider({ scene, P, progress, models, fx, obstacles: (x, z, out) => world.obstaclesNear(x, z, out), thermal: (x, y, z) => devilLift(devils.list, x, y, z), deck: bridges }), wingsuit, winged); // (trees, rocks and pillars: glanced off) // paragliding from Lv.8
+const glider = joinWings(createGlider({ scene, P, progress, models, fx, obstacles: (x, z, out) => world.obstaclesNear(x, z, out), thermal: (x, y, z) => devilLift(devils.list, x, y, z), deck: bridges, open: () => tour.wingOpen }), wingsuit, winged); // (trees, rocks and pillars: glanced off) // paragliding from Lv.8
 /** inside a home: a house's room or an igloo (no rides, no wing in there) */
 const indoorsNow = () => homes.cabin.placed || homes.inIgloo;
 const canGlide = () => !indoorsNow() && !(P.deck && P.grounded) && glider.canDeploy(); // (never off a floor up in the house's room, nor through a rope bridge's side ropes: over them first)
@@ -714,7 +718,8 @@ const ruins = createRuins({ scene, world, P, progress, fx, onRelic: () => saveAl
 const lookouts = createLookouts({ scene, world, P, progress, sitesWithin,
   otherFires: () => fires.list.filter((f) => !f.mine && fires.isLit(f)) });
 // your camp: a tent to rest in and a telescope for the night sky (see camp.js)
-const camp = createCamp({ scene, world, P, progress, fx, time: serverNow, build: work, freeTent: () => rewards.on('lighttent'), warm: () => rewards.value('warm', 1), onFind: (c, first) => buzz(first ? 'medium' : 'light') }); // a constellation lit up in the glass
+const tonight = createTonight({ progress, tt, now: serverNow, night: () => env.light.night > 0.6 }); // the aurora promised to somebody new (tonight.js)
+const camp = createCamp({ scene, world, P, progress, fx, time: serverNow, build: work, freeTent: () => rewards.on('lighttent'), freeScope: () => tonight.free, onScope: () => { if (tonight.free) tonight.spent(); }, warm: () => rewards.value('warm', 1), onFind: (c, first) => buzz(first ? 'medium' : 'light') }); // a constellation lit up in the glass
 // a CC0 automaton (GLTFLoader) stands by the nearest mine and waves you in
 const automaton = createAutomaton({ scene, P, mines });
 /* homes: a log house raised step by step from wood and ore, and an igloo stacked from snow blocks in a little game of
@@ -757,10 +762,66 @@ const folk = createFolk({
   moveTo: (x, z, face) => { placeAt(x, z, face); cam.dist = cam.cur = 6; },
   onTalk: (on) => { if (on) { setMenu(false); setEmoteMenu(false); inventory.close(); emotes.stop(); P.vx = P.vz = 0; } refreshContext(); },
   onSit: () => refreshContext(),
+  hasRide: (k) => vehicles.has(k) && !(DEBUG.has('first') && !rewards.done[FAVOUR]), // (testing aid: ?first, the plaza as somebody new finds it)
+  showRide: (k) => (vehicles.loaded(k) ? vehicles.ghost(k) : null),
+  onRide: () => { setTimeout(() => { if (started && tonight.promise()) saveAll(); }, 9000); }, // (the first friend's buggy; and with it the word about tonight)
   emote: () => emotes.current, doEmote: (k) => { setEmoteMenu(false); emotes.play(k); },
   firework: (x, y, z) => gifts.firework(x, y, z, { star: true }),
   onChange: () => { inventory.refresh(); map.request(); saveAll(); },
 });
+/* the first days: the next thing worth a look (goals.js), the aurora of the evening they were told of (tonight.js), a friend's link (invite.js) */
+const HUD_MENU = () => side.busy || tour.active || map.open || indoorsNow() || folk.talking || document.body.classList.contains('fight');
+const goals = createGoals({
+  host: document.getElementById('leftStack'), P, tt, lvl: () => (DEBUG.has('first') ? 1 : progress.state.lvl || 1), friend: () => folk.friend,
+  list: () => {
+    const out = [];
+    for (const kind of ['mine', 'lookout', 'ruin']) for (const s of sitesWithin(kind, P.x, P.z, 3600)) if (!(kind === 'mine' ? progress.state.mines.has(s.key) : kind === 'lookout' ? (progress.state.lookouts || []).includes(s.key) : progress.visited('ruin', s.key))) out.push({ kind, key: s.key, x: s.x, z: s.z });
+    return [...out, ...folk.strangers()];
+  },
+  seen: () => ({ mine: progress.minesFound(), lookout: (progress.state.lookouts || []).length, ruin: progress.state.visited.size, person: folk.met }),
+  can: () => started && performance.now() - beganAt > 7000 && !P.swim && !glider.active, hidden: () => !started || HUD_MENU() || folk.racing,
+  onOpen: () => { if (!side.held && !map.open) map.toggle(); }, onChange: () => map.request(),
+});
+let beganAt = 0, tonightK = 0, tonightT = 0, tonightHeld = false, tonightSaid = false;
+/** once a second: the word about tonight for whoever has played a while; the evening it was given for */
+function firstDays(dt) {
+  goals.update(dt);
+  const dark = env.light.night > 0.55 && !side.on, on = started && !tour.active && (tonight.on || DEBUG.has('aurora')); // (testing aid: ?aurora&t=0.93)
+  tonightK += ((on && !side.on ? 1 : 0) - tonightK) * Math.min(1, dt * 0.4);
+  if ((tonightT -= dt) > 0) return; tonightT = 1;
+  if (!started || tour.active || side.busy || folk.talking) return;
+  const played = performance.now() - beganAt;
+  if (played > 24000 && tonight.keep()) { saveAll(); tonightSaid = env.light.night > 0.6; }
+  else if (played > 240000 && !folk.friend.asked && tonight.promise()) saveAll();
+  if (on && dark && !tonightSaid) { tonightSaid = true; progress.toast('Aurora', tt('The aurora is out, as promised'), tt('Look up at the sky')); }
+  if ((on && dark) !== tonightHeld) { tonightHeld = on && dark; weather.steer(tonightHeld ? 'fair' : null); } // (clear skies for it)
+}
+const invite = createInvite();
+/** the world's list says where a player is only roughly: once they are seen for themselves, the last few steps to their side */
+function stepUp(id, q) {
+  const t0 = performance.now(), look = setInterval(() => {
+    const p = net.peers.get(id), b = p && p.heard && p.buf.length ? p.buf[p.buf.length - 1] : null; if (!b && performance.now() - t0 < 14000) return;
+    clearInterval(look); if (!b || Math.hypot(P.x - q.x, P.z - q.z) > 6 || Math.hypot(b.x - P.x, b.z - P.z) < 9) return;
+    const s = beside(b.x, b.z, (x, z) => sample(x, z).h, 12); if (s) placeAt(s.x, s.z, s.face);
+  }, 400);
+}
+/** come in on a friend's link: beside them as soon as they are seen among the players online */
+function meetFriend(fresh) {
+  const inv = invite.now; if (!inv) return; const t0 = performance.now();
+  try { if (new URLSearchParams(location.search).has(INVITE_PARAM)) history.replaceState(null, '', cleanHref(location.href, [INVITE_PARAM])); } catch { /* as it is, then */ }
+  const look = setInterval(() => {
+    if (!started) return;
+    const f = findFriend(inv, net.onlinePeers, (id) => id.replace(/-[^-]*$/, ''));
+    if (!f && performance.now() - t0 < LOOK_FOR * 1000) return;
+    clearInterval(look); invite.done();
+    if (!f) { progress.toast('Friend', tt('Your friend is not here right now'), fresh ? tt('This is where they were') : ''); return; }
+    const near = Math.hypot(f.x - P.x, f.z - P.z) < 45, title = tt('You arrive next to {name}', { name: f.name });
+    if (near) { progress.toast('Friend', tt('{name} is right here', { name: f.name }), tt('Wave from the emotes to say hello')); return; }
+    const q = beside(f.x, f.z, (x, z) => sample(x, z).h) || { x: f.x, z: f.z, face: 0 };
+    const go = () => { if (teleport(q.x, q.z, q.face, title, tt('Wave from the emotes to say hello'))) stepUp(f.id, q); };
+    if (fresh) go(); else askInvite(f, go);
+  }, 500);
+}
 /* what some of the things they give do in the world: flowers, smoke, fireworks, what stands before your house (folk/gifts.js) */
 const WINDY = { storm: 1, rain: 0.6, cloudy: 0.35, fog: 0.08 };
 let onBench = false; // (on a plaza's bench: set each frame)
@@ -840,7 +901,7 @@ physics.setRoofs((x, z) => { const m = museum.roofsAt(x, z), a = archRoofsAt(x, 
 physics.setDecks(bridges); // (the rope bridges: their planks carry you, their ropes hold you in)
 // the first visit: a short walk through the basics before any sign-in, then a reel of what else is out there
 const tour = createTour({
-  scene, camera, P, cam, world, progress, actions, fires, fishing, inventory, map, campCost: CAMP_COST,
+  scene, camera, P, cam, world, progress, actions, fires, fishing, inventory, map, campCost: CAMP_COST, glider, whales: echoes.whales, serverNow,
   base: null, // set when the walk begins
   teleport: placeAt,
   setTime: (t) => { holdTime(t); env.time = t; },
@@ -1458,8 +1519,8 @@ function menuItems() {
     items.push(['tent', camp.pitch ? tt('Move the tent here') : tt('Pitch a tent'),
       plot ? onPlot : camp.pitch ? tt('Rest inside for a few minutes of quicker travel') : tt('{n} wood · a place to rest out in the wild', { n: TENT_COST.wood }), ab || !!plot || wood < TENT_COST.wood]);
     items.push(['scope', camp.scope ? tt('Move the telescope here') : tt('Set up a telescope'),
-      plot ? onPlot : camp.scope ? tt('Read the night sky wherever you camp') : tt('{w} wood · {i} iron · {q} crystal', { w: SCOPE_COST.wood, i: SCOPE_COST.iron, q: SCOPE_COST.quartz }),
-      ab || !!plot || Object.entries(SCOPE_COST).some(([id, n]) => progress.count(id) < n)]);
+      plot ? onPlot : camp.scope ? tt('Read the night sky wherever you camp') : tonight.free ? tt('No materials needed this time') : tt('{w} wood · {i} iron · {q} crystal', { w: SCOPE_COST.wood, i: SCOPE_COST.iron, q: SCOPE_COST.quartz }),
+      ab || !!plot || !tonight.free && Object.entries(SCOPE_COST).some(([id, n]) => progress.count(id) < n)]);
     items.push(['home', tt('Home'), homeLine(), false]);
     if (ab) items.push(['camp', tt('Make camp'), raft.aboard ? tt('Step off the raft first') : tt('Get off your ride first'), true]);
     else if (opt.kind === 'sit') items.push(['camp', tt('Sit by the fire'), opt.fire.mine ? tt('Your campfire') : tt("{name}'s campfire", { name: opt.fire.ownerName || tt('Someone') })]);
@@ -1823,6 +1884,11 @@ function askLens() {
   travelDlg.hidden = false; travelDlg.querySelector('.ok').focus();
 }
 /** ask before going (kind: camp | tent | friend) */
+function askInvite(f, go) {
+  travelPick = { kind: 'invite', go };
+  travelDlg.querySelector('b').textContent = tt('{name} is calling you', { name: f.name }); travelDlg.querySelector('small').textContent = tt('You will leave this place and arrive next to {name}.', { name: f.name });
+  travelDlg.hidden = false; travelDlg.querySelector('.ok').focus();
+}
 function askTravel(kind, id) {
   const f = kind === 'friend' ? friends.friends.find((q) => q.id === id) : null;
   if (kind === 'friend' && !f) return;
@@ -1843,6 +1909,7 @@ travelDlg.addEventListener('submit', (e) => {
   const t = travelPick; travelPick = null;
   if (!t) return;
   if (t.kind === 'lens') { side.toLens(); return; }
+  if (t.kind === 'invite') { t.go(); return; }
   if (t.kind === 'tent') goToTent();
   else if (t.kind === 'house' || t.kind === 'igloo') goHome(t.kind);
   else if (t.kind === 'camp') goToCamp();
@@ -2566,7 +2633,7 @@ function friendRow(f, acts) {
 }
 function renderFriends() {
   const signed = friends.signedIn;
-  $s('frGuest').hidden = signed; $s('frBody').hidden = !signed;
+  $s('frGuest').hidden = signed; $s('frBody').hidden = !signed; $s('frInvite').hidden = !started;
   if (!signed) return;
   $s('frCode').textContent = friends.code || '······';
   const list = friends.friends.sort((a, b) => (!!b.at - !!a.at) || a.name.localeCompare(b.name));
@@ -2668,6 +2735,12 @@ $s('frAdd').addEventListener('submit', async (e) => {
   if (r === 'sent' || r === 'accepted' || r === 'already' || r === 'pending') $s('frInput').value = '';
 });
 $s('frInput').addEventListener('input', (e) => { const v = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); if (v !== e.target.value) e.target.value = v; });
+$s('frInviteGo').addEventListener('click', async () => {
+  if (!started) return; const at = side.on ? side.base : P, url = inviteLink(isApp() || !/^https?:$/.test(location.protocol) ? WEB : location.origin, String(net.myId || '').replace(/-[^-]*$/, ''), at.x, at.z), text = tt('Come and walk with me in Echo'), say = $s('frInviteMsg');
+  say.textContent = '';
+  if (navigator.share) try { await navigator.share({ title: 'ECHO', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; /* the old way, then */ }
+  try { await navigator.clipboard.writeText(text + ' ' + url); say.textContent = tt('Copied · send it to a friend'); } catch { say.textContent = url; }
+});
 $s('frCopy').addEventListener('click', async () => {
   const c = friends.code;
   if (!c) return;
@@ -2963,6 +3036,7 @@ function stepInner(now) {
   onBench = !!benchPose;
   if ((lookouts.scoping || lookouts.lying) && inp.mag > 0.35) { lookouts.stop(); refreshContext(); } // walking off: up and away
   if (seasons.party && seasons.party.seated && inp.mag > 0.35) { seasons.party.stand(); refreshContext(); } // walking off: up from the bench
+  firstDays(dt);
   if (homes.holding && !homes.busy && inp.mag > 0.35) { homes.cabin.standUp(); refreshContext(); } // (off the chair, the bed, away from the stove)
   decorTick(dt);
   { // sat down or lying down at home, or on a plaza's bench, the bag comes off (it would stand through a chair's or the bench's back, or the bed), and on again after
@@ -3086,7 +3160,7 @@ function stepInner(now) {
   wading.update(dt, now, P, hs, onFoot && !glider.active && !vehicles.riding && !raft.aboard && !actions.sitting, worldTime(), env.light, ph.impact || 0);
   const eatP = eatStep(dt, inp.mag > 0.35 || !onFoot || P.swim); // a gingerbread man in hand (walking off finishes it at once)
   const posed = taken ? side.passage.pose : feedback.pose || bottles.pose || glidePose || benchPose || folk.pose || eatP || lookPose || campPose || homePose || raftPose || vehPose || dolphins.pose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose;
-  hero.animate(dt, P, hs, posed);
+  hero.animate(dt, P, hs, tour.pose(posed));
   mask.update(dt, now, !!posed || !!taken);
   glider.after(dt, now, camera.position); // (a wingsuit's webs, between the limbs as they now are)
   grapple.render(); // the wire from the fist as the body now stands (after the pose, not a frame behind it)
@@ -3173,6 +3247,7 @@ function stepInner(now) {
     }
     const close = folk.shot(dt, camera.position, drinkV); // one of the people of the land speaking: in close on them
     if (close) { camera.lookAt(drinkV); camera.updateMatrixWorld(); }
+    if (tour.shot(dt, camera.position, drinkV)) { camera.lookAt(drinkV); camera.updateMatrixWorld(); } // (the first-visit walk: the view, the whale)
     { const out = close && camera.position.distanceToSquared(focusV.set(P.x, P.y + 1.45, P.z)) < 0.75; if (out !== folkHid) { folkHid = out; hero.root.visible = !out; } } // (never through the walker's own head)
   }
   if (taken) side.passage.aim((x, z) => Math.max(0, sample(x, z).h), dt); // (drawn up into a lens: seen from before you)
@@ -3225,7 +3300,7 @@ function stepInner(now) {
   windOverSand(dt, indoors || underwater.under || !!mines.inside());
   const sky = weather.last = weather.update(dt, camera, bio, env.light, standY, indoors);
   env.follow(worldTime()); // one shared clock for every player
-  dusty(sky);
+  dusty(sky); sky.aurora = tonightK;
   const lensLit = side.answer();
   if (lensLit.k > 0.01) sky.flash = Math.max(sky.flash || 0, lensLit.k * 0.3); // (its flash falls on the land as lightning does)
   env.update(dt, now, P.x, P.z, P.y, camera, bio, sky);
@@ -3403,15 +3478,27 @@ function busyUntilSmooth(label) {
   };
   requestAnimationFrame(watch);
 }
+/** where one new here starts at a plaza: this side of its fire, its first friend past it, in sight */
+function startAt(hub) {
+  const f = friendAt(hub), a0 = Math.atan2(f.x - hub.x, f.z - hub.z) + Math.PI;
+  for (let k = 0; k < 24; k++) {
+    const a = a0 + (Math.random() - 0.5) * (0.7 + k * 0.12), d = 7 + Math.random() * 1.6, x = hub.x + Math.sin(a) * d, z = hub.z + Math.cos(a) * d;
+    if (sample(x, z).h > 0.4 && Math.abs(sample(x + 1, z).h - sample(x - 1, z).h) < 0.7 && Math.abs(sample(x, z + 1).h - sample(x, z - 1).h) < 0.7) return { x, z, face: Math.atan2(f.x - x, f.z - z) };
+  }
+  return spotNear(hub);
+}
 function begin(cont) {
   busyUntilSmooth('Drawing the world…');
   const pos = cont ? progress.load() : null;
   if (pos) { P.x = pos.x; P.z = pos.z; }
   else {
     // new here: a few steps from one of the meeting camps (where everyone new starts out), facing its fire
-    const hubs = meetingCamps(), hub = hubs[Math.floor(Math.random() * hubs.length)], sp = hub && spotNear(hub);
+    // (somebody stands past the fire who could use a hand: folk/first.js); or beside the friend whose link it was
+    const hubs = meetingCamps(), hub = hubs[Math.floor(Math.random() * hubs.length)], inv = invite.now;
+    const sp = (inv && beside(inv.x, inv.z, (x, z) => sample(x, z).h)) || (hub && startAt(hub));
     if (sp) { P.x = sp.x; P.z = sp.z; P.face = sp.face; cam.yaw = sp.face + Math.PI; } else [P.x, P.z] = findNiceSpawn() || findSpawn();
     progress.reset(); progress.addItem('wood', 5); // a little wood to start with
+    rewards.mark(FAVOUR_ERA);
   }
   // your public name: from the creator, else what you had, else a fresh 탐험가1234
   const typed = cleanName(document.getElementById('crName').value);
@@ -3429,7 +3516,8 @@ function begin(cont) {
   }
   // a quiet start: the first seconds are for looking around, so only a welcome (or a level) speaks; weather,
   // night and day and the like stay silent until then
-  progress.setToastFilter((k) => k === 'Welcome' || k === 'Welcome back' || k === 'Level up' || k === 'New move');
+  progress.setToastFilter((k) => k === 'Welcome' || k === 'Welcome back' || k === 'Level up' || k === 'New move' || k === 'Friend' || k === 'Travel');
+  beganAt = performance.now(); meetFriend(!pos);
   setTimeout(() => { if (!tour.active) progress.setToastFilter(null); }, 20000);
   setTimeout(() => progress.tellFlash(), 3500); // already past Lv.10 when the flash jump came to Lv.10: told once, now
   myCamps = [];
@@ -3521,7 +3609,6 @@ function beginTour() {
   introEl.hidden = true;
   busyUntilSmooth('Drawing the world…');
   sfx.music('vibes', 0.2, 1.5); // the walk: the creator's tune, quietly underneath, until it ends
-  preloadShowcase();
   const base = findNiceSpawn() || findSpawn();
   tour.setBase(base);
   P.riding = false;
@@ -3530,11 +3617,13 @@ function beginTour() {
   hero.root.visible = true;
   // the walk speaks for itself: only its own notes, a catch and a word about wood or the fire get through
   progress.setToastFilter(() => false); // the walk's own box says everything (a fishing toast would talk over it); each step ends on a big Done!
+  setTimeout(() => { if (tour.active) preloadShowcase(); }, 60e3); // (its pictures while you walk; not for one who skips at once)
   tour.start(parseInt(DEBUG.get('tourat'), 10) || 0); // ?tourat=N: open on a later scene (testing aid)
 }
 function tourDone(completed) {
   markTour(completed ? 'done' : 'skipped');
   if (fishing.active) fishing.cancel();
+  if (glider.active) glider.reset();
   actions.leave();
   setMenu(false);
   started = false; // the world holds still behind the reel and the sign-in card
@@ -3544,12 +3633,12 @@ function tourDone(completed) {
   hero.root.visible = false;
   setBg(P.x, P.z);
   sfx.music('lounge', 1, 2); // back to the sign-in music under the reel and the card
-  showcase.start();
+  if (completed) showcase.start(); else startEl.hidden = false; // (one Skip skips all of it: the reel too)
 }
 // the sign-in card (and the first visit's intro card) play the lounge tune, from the first tap on
 sfx.music('lounge', 1, 1.5);
 if (FIRST_VISIT) {
-  startEl.hidden = true; introEl.hidden = false;
+  startEl.hidden = true; introEl.hidden = false; introEl.querySelector('.ti-friend').hidden = !invite.now;
   const ready = setInterval(() => {
     if (!hero.ready) return;
     clearInterval(ready);

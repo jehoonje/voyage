@@ -1,0 +1,97 @@
+// Headless checks for a newcomer's first days: the peak and the whale of the walk (tourView.js), the first friend and their
+// buggy (folk/first.js), the next goal (goals.js), the aurora promised for the evening (tonight.js), a friend's link (invite.js).
+//   node tools/first-days-test.mjs
+import { readFileSync } from 'node:fs';
+process.env.TZ = 'Asia/Seoul';
+const store = {}; globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } }; globalThis.sessionStorage = globalThis.localStorage; globalThis.location ||= { search: '' }; globalThis.addEventListener = () => {};
+let failed = 0;
+const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra !== '' ? '  ' + extra : ''}`); };
+const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
+const { sample } = await import('../src/world.js'); const H = (x, z) => sample(x, z).h;
+const { PEAK, podOver, openWay } = await import('../src/tourView.js');
+const { LENSES } = await import('../src/lens.js');
+const { whaleAt } = await import('../src/whales.js');
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/* ---------- the walk: the peak, and the whale ---------- */
+{ const y = H(PEAK.x, PEAK.z), s = Math.sin(PEAK.face), c = Math.cos(PEAK.face); let clear = true, low = y;
+  for (let d = 6; d <= 180; d += 3) for (const q of [-0.16, 0, 0.16]) { const g = H(PEAK.x + Math.sin(PEAK.face + q) * d, PEAK.z + Math.cos(PEAK.face + q) * d); low = Math.min(low, g); if (g > y + 1.5 - d * 0.16) clear = false; }
+  ok('the wing opens from high up', y > 90, y.toFixed(0) + ' m'); ok('  with the ground falling away before you', low < y - 45, (y - low).toFixed(0) + ' m down'); ok('  and nothing in the way of the flight', clear); void s; void c;
+  const L = LENSES.reduce((a, b) => (Math.hypot(a.x - PEAK.x, a.z - PEAK.z) < Math.hypot(b.x - PEAK.x, b.z - PEAK.z) ? a : b)), d = Math.hypot(L.x - PEAK.x, L.z - PEAK.z);
+  ok('a sky lens hangs where the wing points', d < 1300 && Math.abs(wrap(Math.atan2(L.x - PEAK.x, L.z - PEAK.z) - PEAK.face)) < 0.25, d.toFixed(0) + ' m'); }
+for (const yaw of [0, 1.1, -2.4]) { const p = podOver(500, -300, yaw, 100), a = whaleAt(p, 0, 100), b = whaleAt(p, 0, 102); ok(`the whale comes over your head, going your way (${yaw})`, Math.hypot(a.x - 500, a.z + 300) < 34 && Math.abs(wrap(Math.atan2(b.x - a.x, b.z - a.z) - yaw)) < 0.1, Math.hypot(a.x - 500, a.z + 300).toFixed(0)); }
+{ const wall = (x, z) => (z > 40 ? 90 : 2); ok('the eye goes up where the sky is open', Math.cos(openWay(0, 0, 0, Math.PI, wall)) < 0.3); }
+const T = src('tour.js'), M = src('main.js');
+ok('one Skip goes past the reel too', /if \(completed\) showcase\.start\(\); else startEl\.hidden = false;/.test(M));
+
+/* ---------- the first friend ---------- */
+const { FRIEND, FIRST, FIRST_BEATS, FIRST_QUEST, FAVOUR, FAVOUR_ERA, friendAt, settleFriend, buggyMine } = await import('../src/folk/first.js');
+const { meetingCamps, gridCamp } = await import('../src/hubs.js');
+const { findSpots } = await import('../src/folk/folk.js');
+const { cleanFolk } = await import('../src/folk/rewards.js');
+const camps = [...meetingCamps(), ...[[1, 0], [0, 1], [-1, -1]].map(([i, j]) => gridCamp(i, j)).filter(Boolean)];
+for (const h of camps) {
+  const f = friendAt(h), n = findSpots(f.x, f.z, 3); let worst = 0, wet = 9;
+  for (const p of n) { let was = H(f.x, f.z); const L = Math.hypot(p.x - f.x, p.z - f.z); for (let d = 1; d <= L; d++) { const y = H(f.x + (p.x - f.x) * d / L, f.z + (p.z - f.z) * d / L); worst = Math.max(worst, Math.abs(y - was)); wet = Math.min(wet, y); was = y; } }
+  ok(`${h.id}: they stand on dry, level ground by the fire`, H(f.x, f.z) > 0.4 && Math.abs(H(f.x + 2, f.z) - H(f.x - 2, f.z)) < 1.6 && Math.hypot(f.x - h.x, f.z - h.z) < 13, H(f.x, f.z).toFixed(1));
+  ok(`  and the three nuts can be walked to`, n.length === 3 && worst < 1.5 && wet > -0.6, `steepest metre ${worst.toFixed(2)}, lowest ${wet.toFixed(1)}`);
+}
+{ const h = meetingCamps()[2]; settleFriend(h.x + 90, h.z); ok('they are at the camp nearest you', Math.hypot(FRIEND.x - h.x, FRIEND.z - h.z) < 13 && !settleFriend(h.x, h.z)); }
+ok('a favour, told in both languages, of a plaza person and no story of the four', FIRST.id === 0 && FIRST_BEATS[0].id === FAVOUR && /[가-힣]/.test(FIRST_QUEST.ko) && !/[가-힣]/.test(FIRST_QUEST.en) && FIRST_BEATS[0].ko.length === FIRST_BEATS[0].en.length);
+ok('no clipped endings or 님 in what they say', [FIRST_BEATS[0].ko, FIRST_BEATS[0].after.ko, FIRST_BEATS[0].no.ko].flat().every((s) => !/(음|슴|함|님)[.!?]?$/.test(s)));
+const done = (...k) => Object.fromEntries(k.map((x) => [x, 1]));
+ok('new here: no level opens it, the favour does, at any level', !buggyMine(1, done(FAVOUR_ERA)) && !buggyMine(9, done(FAVOUR_ERA)) && buggyMine(1, done(FAVOUR_ERA, FAVOUR)));
+ok('whoever began before keeps it at Lv.4', buggyMine(4, {}) && buggyMine(30, {}) && !buggyMine(3, {}) && buggyMine(1, done(FAVOUR)));
+ok('both marks are kept in the save', cleanFolk({ done: done(FAVOUR, FAVOUR_ERA) }).done[FAVOUR] && cleanFolk({ done: done(FAVOUR, FAVOUR_ERA) }).done[FAVOUR_ERA]);
+ok('a new trip is marked as one', /rewards\.mark\(FAVOUR_ERA\)/.test(M) && /if \(pos\)[\s\S]{0,1200}else \{[\s\S]{0,1200}rewards\.mark\(FAVOUR_ERA\)/.test(M));
+{ const st = src('store.js'), body = st.slice(st.indexOf('function joinProgress'), st.indexOf('/** tell the game to re-read'));
+  const { joinFolk } = await import('../src/folk/rewards.js'), { joinTonight } = await import('../src/tonight.js');
+  const join = new Function('cells', 'un', 'createCellKeeper', 'unpackCells', 'joinFolk', 'buggyMine', 'FAVOUR', 'joinTonight', body + '; return joinProgress;')((v) => (Array.isArray(v) ? v : []), (a, b) => [...new Set([...(a || []), ...(b || [])])], () => (s) => [...s], (v) => v || [], joinFolk, buggyMine, FAVOUR, joinTonight);
+  const old = { lvl: 12, xp: 5, cells: [1], craft: { axe: 2 } }, fresh = { lvl: 1, xp: 0, cells: [2], craft: { folk: { done: done(FAVOUR_ERA), own: {}, on: {}, seen: {} }, tonight: { due: 5 } } };
+  for (const [a, b, n] of [[old, fresh, 'old account, new guest trip'], [fresh, old, 'the other way round']]) { const j = join(a, b), d = j.craft.folk.done; ok(`joined saves never lose the buggy (${n})`, buggyMine(j.lvl, d) && j.lvl === 12 && j.craft.tonight.due === 5); }
+  const two = join({ ...fresh, lvl: 2 }, fresh); ok('  nor hand it out', !buggyMine(two.lvl, two.craft.folk.done));
+}
+
+/* ---------- the next goal ---------- */
+const { nextGoal, GOAL_LINES, GOAL_CALL, goalLine, GOAL_LVL } = await import('../src/goals.js');
+const ko = (await import('../src/i18n/ko.js')); const KO = ko.default || ko.ko || Object.values(ko).find((v) => v && typeof v === 'object' && v.Make);
+{ const at = { x: 0, z: 0 }, near = [{ kind: 'mine', key: 'a', x: 120, z: 0 }, { kind: 'mine', key: 'b', x: 300, z: 0 }, { kind: 'lookout', key: 'c', x: 700, z: 0 }, { kind: 'person', key: 'd', x: 0, z: 1500 }], friend = { x: 9, z: 9, news: true }, not = { ...friend, news: false };
+  ok('first of all the friend at the plaza', nextGoal({ lvl: 1, at, friend, list: near, seen: {} }).kind === 'friend');
+  const g = nextGoal({ lvl: 1, at, friend: not, list: near, seen: {} }); ok('then what is nearest', g.id === 'mine:a');
+  ok('then another kind before a second mine', nextGoal({ lvl: 2, at, friend: not, list: near.slice(1), seen: { mine: 1 } }).id === 'lookout:c');
+  ok('kept to while you are on your way', nextGoal({ lvl: 2, at: { x: 0, z: 1400 }, friend: not, list: near, seen: {}, was: g }).id === 'mine:a');
+  ok('nothing further off than you would go', nextGoal({ lvl: 1, at, friend: not, list: [{ kind: 'ruin', key: 'z', x: 5000, z: 0 }], seen: {} }) === null);
+  ok('and none from Lv.6 on', nextGoal({ lvl: GOAL_LVL, at, friend: not, list: near, seen: {} }) === null); }
+const lines = [...Object.values(GOAL_LINES).flat(), GOAL_CALL];
+ok('each line in Korean too, none in metres', lines.every((l) => KO[l] && !/\d/.test(l + KO[l])), lines.filter((l) => !KO[l]).join(' | '));
+ok('one more of a kind is said otherwise', goalLine({ kind: 'mine', n: 0 }) !== goalLine({ kind: 'mine', n: 1 }) && goalLine({ kind: 'friend', n: 3 }) === GOAL_LINES.friend[0]);
+
+/* ---------- tonight ---------- */
+const { dueFrom, dayOf, createTonight } = await import('../src/tonight.js');
+const at = (s) => Date.parse(s + '+09:00');
+ok('in the morning: this evening at six', dueFrom(at('2026-12-27T10:00:00')) === at('2026-12-27T18:00:00') && dayOf(dueFrom(at('2026-12-27T10:00:00')), at('2026-12-27T10:00:00')) === 'today');
+ok('past midnight: the evening of that day', dueFrom(at('2026-12-27T01:30:00')) === at('2026-12-27T18:00:00'));
+ok('in the evening: tomorrow', dueFrom(at('2026-12-27T21:00:00')) === at('2026-12-28T18:00:00') && dayOf(dueFrom(at('2026-12-27T21:00:00')), at('2026-12-27T21:00:00')) === 'tomorrow');
+{ let now = at('2026-12-27T10:00:00'), said = []; const progress = { state: { lvl: 1, craft: {}, scope: null }, touch() {}, toast: (...a) => said.push(a) }, N = createTonight({ progress, tt: (s) => { if (!KO[s]) ok('in Korean: ' + s, false); return s; }, now: () => now });
+  ok('told once', N.promise() && !N.promise() && said.length === 1 && /tonight/.test(said[0][1])); ok('  nothing of it yet', !N.keep() && !N.on && !N.free);
+  progress.state.craft = JSON.parse(JSON.stringify(progress.state.craft)); now = at('2026-12-27T19:10:00');
+  ok('back in the evening: the aurora is theirs, the telescope free', N.keep() && N.on && N.free && said.length === 2 && !N.keep());
+  progress.state.scope = { x: 0, z: 0 }; N.spent(); ok('  once it stands it is spent', !N.free && N.on); progress.state.scope = null; ok('  for good', !N.free);
+  now += 25 * 3600e3; ok('  and the sky is everyone\'s again a day later', !N.on);
+  const late = { state: { lvl: 2, craft: { tonight: { due: at('2026-12-27T18:00:00') } }, scope: null }, touch() {}, toast() {} }; now = at('2027-01-04T09:00:00'); const L = createTonight({ progress: late, tt: (s) => s, now: () => now }); ok('back a week later: kept all the same', L.keep() && L.on && L.free);
+  const vet = createTonight({ progress: { state: { lvl: 20, craft: {}, scope: null }, touch() {}, toast() {} }, tt: (s) => s, now: () => now }); ok('not for one who knows the land', !vet.promise()); }
+ok('the sky and the telescope ask for it', /wx\.aurora/.test(src('sky.js')) && /freeScope: \(\) => tonight\.free/.test(M) && (src('camp.js').match(/freeScope\(\)/g) || []).length === 2);
+
+/* ---------- a friend's link ---------- */
+const { markOf, inviteLink, readInvite, findFriend, beside, createInvite, KEEP_FOR } = await import('../src/invite.js');
+const uid = '0f8c1d2e-1111-4222-8333-abcdefabcdef', link = inviteLink('https://echo.example', uid, -12.4, 903.7), q = readInvite(new URL(link).search);
+ok('the link says who and where, not their id', q && q.x === -12 && q.z === 904 && q.who === markOf(uid) && !link.includes(uid.slice(0, 8)), link);
+ok('nothing but such a link is read', [null, '', '?with=x', '?with=' + markOf(uid), `?with=${markOf(uid)}.1.<b>`, `?with=${markOf(uid)}.99999999.0`, '?with=../../x.1.2'].every((s) => readInvite(s || '') === null));
+ok('the friend is found by any of their tabs', findFriend(q, [{ id: 'g-aaa-x1' }, { id: uid + '-k3j2h1g0', x: 1, z: 2 }], (id) => id.replace(/-[^-]*$/, ''))?.x === 1);
+{ const m = new Set(); for (let i = 0; i < 60000; i++) m.add(markOf('g-' + i)); ok('no two marks alike', m.size === 60000 && [...m].every((x) => /^[a-z0-9]{10}$/.test(x))); }
+{ const b = beside(100, 100, () => 5), sea = beside(100, 100, () => -4); ok('beside them, looking at them; none in the sea', b && Math.hypot(b.x - 100, b.z - 100) < 5 && Math.abs(wrap(b.face - Math.atan2(100 - b.x, 100 - b.z))) < 1e-9 && sea === null); }
+{ const box = globalThis.localStorage; let now = 1e12; const A = createInvite({ search: new URL(link).search, now: () => now, box }); ok('kept over signing in', A.now && createInvite({ search: '', now: () => now + 6e5, box }).now?.who === q.who);
+  ok('  for a day', createInvite({ search: '', now: () => now + KEEP_FOR + 1, box }).now === null); A.done(); ok('  and used once', A.now === null && createInvite({ search: '', now: () => now, box }).now === null); }
+void T;
+console.log(failed ? `\n${failed} failed` : '\nall passed');
+setTimeout(() => process.exit(failed ? 1 : 0), 50);

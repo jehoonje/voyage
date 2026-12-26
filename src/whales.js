@@ -105,17 +105,20 @@ export function createWhales({ scene, onSee = () => {}, file = 'assets/models/ec
     const g = new THREE.Group(), turn = new THREE.Group(); turn.add(mesh); g.add(turn, pts); g.visible = false; scene.add(g);
     return (pool[i] = { g, turn, mesh, pts, U, ground: null });
   }
-  let near = [], lookT = 0, songT = 6, seen = 0;
+  let near = [], lookT = 0, songT = 6, seen = 0, staged = null;
   const M = ATMOS.memory.value;
   return {
     /** the whales in sight now: [{ x, y, z, d }], nearest first */
     get near() { return near; },
+    /** one pod and no other, wherever the rest are tonight (the first-visit walk's own whale: tourView.js); null: the country's again */
+    stage(p) { staged = p; near = []; lookT = 0; },
     /** call every frame. secs: the world's own seconds (clock.js serverNow / 1000); t: its time of day; k: 0 hides them (under a roof, under the sea); side(a): how far to the right a direction lies, −1..1 */
     update(dt, now, px, pz, secs, t, k = 1, side = () => 0) {
       const hour = echoHour(t) * k;
       if (hour > 0.01 || echoHour(t + 0.02) > 0.01) ask();
       if (!geo || hour < 0.01) { for (const b of pool) if (b) b.g.visible = false; near = []; M.w = 0; return; }
-      if ((lookT -= dt) <= 0 || !near.length) {
+      if (staged) { if (!near.length) for (let q = 0; q < staged.n; q++) near.push({ p: staged, q, d: 0, key: 'staged,' + q }); }
+      else if ((lookT -= dt) <= 0 || !near.length) {
         lookT = 0.5; near = [];
         const ci = Math.floor(px / COUNTRY), cj = Math.floor(pz / COUNTRY), night = nightOf(secs);
         for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
@@ -138,8 +141,8 @@ export function createWhales({ scene, onSee = () => {}, file = 'assets/models/ec
       // the old light on the ground under the nearest
       const a = near[0];
       if (a) { M.x = a.x; M.y = a.z; M.z = 150; M.w = hour * 0.5 * Math.max(0, 1 - Math.max(0, a.d - 260) / 260); } else M.w = 0;
-      if (a && a.d < 700) { seen += dt; if (seen > 3) { seen = -1e9; onSee(a); } }
-      if (a && (songT -= dt) <= 0) {
+      if (a && !staged && a.d < 700) { seen += dt; if (seen > 3) { seen = -1e9; onSee(a); } }
+      if (a && !staged && (songT -= dt) <= 0) {
         songT = 13 + Math.random() * 16;
         const s = near[Math.floor(Math.random() * Math.min(2, near.length))], d = Math.hypot(s.d, s.y || 80), c = carried(d * 0.6);
         if (d < 1300) whaleSong({ delay: d / SOUND_SPEED, gain: 1.5 * c.gain * (0.4 + 0.6 * hour), cut: c.cut, pan: side(Math.atan2(s.x - px, s.z - pz)), young: s.len < 30 });

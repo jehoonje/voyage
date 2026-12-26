@@ -8,12 +8,13 @@ import { createCharacter } from '../character/character.js';
 import { sample } from '../world.js';
 import { seatSpots, stepOff, sitDown, SIT_TIME } from '../seats.js';
 import { PEOPLE, byId, homeOf } from './people.js';
-import { BEATS, IDLE, STORIES, QUESTS, storyOf, beatFor, nextStep, ended, isStep, linesOf, wayTo, fillWay } from './stories.js';
+import { BEATS, IDLE, STORIES, QUESTS, questOf, storyOf, beatFor, nextStep, ended, isStep, linesOf, wayTo, fillWay } from './stories.js';
 import { REWARDS, RESTS, MASKS } from './rewards.js';
 import { DOING, STAND, CHAIR, ENDS, lapAt, talkPose } from './doing.js';
 import { makeProp, HELD, SOLID } from './props.js';
 import { EMOTES } from '../emotes.js';
 import { speak, voiceOf } from './voice.js';
+import { FRIEND, FIRST_BEATS, BUGGY_BY, settleFriend } from './first.js';
 
 export const FAR_HOUSE = 700, SHOW = 110, KEEP = 150, NEAR = 4.5, DWELL = 2, REACH = 13; // m, s: house up; person drawn; let go of; how near counts; how long; how far a tap reaches
 const BREAK = 17, AWAY = 9, FIRE_AT = 1.35, FIRE_SEE = 380;
@@ -67,7 +68,9 @@ export function createFolk(ctx) {
   const { scene, camera, P, world, homes, fires, progress, rewards, bots, tt, ko, sfx, hero } = ctx;
   const now = () => performance.now() / 1000, ground = (x, z) => Math.max(sample(x, z).h, world.groundAt ? world.groundAt(x, z) ?? -1e9 : -1e9, ctx.deck(x, z) ?? -1e9);
   const say = (q) => (ko ? q.ko : q.en), nameOf = (p) => say(p.name);
-  const cast = PEOPLE.flatMap((p) => (p.mate ? [p, { ...p, ...p.mate, id: p.id + '2', mateOf: p.id, house: null }] : [p])); // (two in one spot: the second goes by the first)
+  byId[FRIEND.id] = FRIEND; settleFriend(P.x, P.z); // (the first friend, at the camp nearest you)
+  const spareBuggy = () => !(ctx.hasRide && ctx.hasRide('buggy')); FIRST_BEATS[0].when = spareBuggy; // (whoever has theirs already is not asked for the favour)
+  const cast = [...PEOPLE, FRIEND].flatMap((p) => (p.mate ? [p, { ...p, ...p.mate, id: p.id + '2', mateOf: p.id, house: null }] : [p])); // (two in one spot: the second goes by the first)
   const recs = cast.map((p) => ({ p, k: p.mateOf || p.id, st: storyOf(p.story), D: DOING[p.does], char: null, P: { x: 0, y: 0, z: 0, face: 0, grounded: true, swim: false, land: 0, vy: 0, pace: 1 }, slot: '', t: Math.random() * 20, d: Infinity, v: 0, prop: null, held: null, dwell: 0, wait: false, hushed: 0, lace: 0, tag: null, up: false, look: 0, askew: 0 }));
   const recOf = Object.fromEntries(recs.map((r) => [r.p.id, r]));
   for (const q of recs) { q.main = recOf[q.k]; if (q.p.mateOf) q.main.mate = q; }
@@ -112,7 +115,9 @@ export function createFolk(ctx) {
   /** what they hold and have by them, for where they are */
   function outfit(r) {
     for (const k of ['prop', 'held']) if (r[k]) { scene.remove(r[k]); r[k] = null; }
+    if (r.ride) { r.ride.dispose(); r.ride = null; }
     if (r.slot !== 'home' || !r.char) return;
+    if (r.p === FRIEND && spareBuggy() && ctx.showRide && (r.ride = ctx.showRide('buggy'))) { const q = placeFrom(r.home, BUGGY_BY); r.ride.stand(q.x, ground(q.x, q.z), q.z, q.face); }
     if (r.D.prop && !r.p.mateOf) { r.prop = makeProp(r.D.prop); r.prop.position.set(r.home.x, r.P.y, r.home.z); r.prop.rotation.y = r.home.face; scene.add(r.prop); }
     if (r.D.hold && HELD[r.D.hold]) { r.held = makeProp(r.D.hold); r.held.rotation.order = 'YXZ'; scene.add(r.held); }
   }
@@ -131,7 +136,8 @@ export function createFolk(ctx) {
   }
   /** the houses, what stands about a story's end, the fires: looked over once a second */
   function tidy() {
-    const N = [];
+    const N = [], pal = recOf[FRIEND.id];
+    if (!pal.char) settleFriend(P.x, P.z); else if (pal.slot === 'home' && !(talk && talk.r === pal) && spareBuggy() !== !!pal.ride) outfit(pal); // (their buggy, once its model is here; gone once it is yours)
     for (const r of recs) {
       const h = r.p.house, at = r.char ? r.home : placeOf(r).at; r.d = Math.hypot((r.char ? r.P.x : at.x) - P.x, (r.char ? r.P.z : at.z) - P.z);
       if (h && Math.hypot(h.x - P.x, h.z - P.z) < FAR_HOUSE && !homes.occupied(h.x, h.z)) homes.showOther({ kind: 'house', x: h.x, z: h.z, face: h.face, tier: h.tier, stage: 5, shape: ctx.layout(h.style), name: nameOf(r.p), owner: 'folk:' + r.p.id });
@@ -211,12 +217,13 @@ export function createFolk(ctx) {
   function heard(r, q) {
     const step = isStep(r.st, q.id), was = over(r.st);
     stop(); rewards.mark(q.id);
-    const Q = QUESTS[q.id], got = q.give && rewards.give(q.give) ? REWARDS[q.give] : null, nx = nextStep(r.st, done());
+    const Q = questOf(q.id), got = q.give && rewards.give(q.give) ? REWARDS[q.give] : null, nx = nextStep(r.st, done());
     if (got) ctx.buzz('heavy'); else if (step) ctx.buzz('medium');
     // one short notice: what is done now, and what you were given for it; or what has begun
-    if (Q && !q.end) progress.toast('Quest complete', say(Q), got ? `${tt(got.name)} · ${tt(got.desc)}` : `+${STEP_XP} XP`);
+    if (Q && !q.end) progress.toast('Quest complete', say(Q), got ? `${tt(got.name)} · ${tt(got.desc)}` : q.ride ? tt('The Trail Buggy is yours · call it from Ride') : `+${STEP_XP} XP`);
     else if (step && !q.end && nx) progress.toast('New quest', say(QUESTS[nx[1]]), '');
     if (step) progress.gain(STEP_XP);
+    if (q.ride) { ctx.buzz('heavy'); outfit(r); if (ctx.onRide) ctx.onRide(q.ride); }
     ctx.onChange();
     if (q.end && !was) theEnd(r.st);
   }
@@ -273,7 +280,7 @@ export function createFolk(ctx) {
     const D = deed; D.t += dt; if (D.r.d > 90 || !D.r.char || !ctx.stay()) { endDeed(); D.r.wait = true; return; }
     let near = Infinity;
     for (const p of D.spots) { if (p.got) continue; const d = Math.hypot(p.x - P.x, p.z - P.z); p.glow.material.opacity = 0.34 + 0.12 * Math.sin(D.t * 3); if (d < FOUND) { p.got = true; D.got++; scene.remove(p.m, p.glow); p.m = null; sfx.play('pluck', { vol: 0.35, rate: 1 + 0.15 * D.got, ui: true }); ctx.buzz('medium'); } else near = Math.min(near, d); }
-    if (D.got < D.spots.length) { caption(tt('Found {n} of {m} · {d} m', { n: D.got, m: D.spots.length, d: Math.round(near) })); return; }
+    if (D.got < D.spots.length) { caption(D.r.p === FRIEND ? tt('Found {n} of {m} · go to the light', { n: D.got, m: D.spots.length }) : tt('Found {n} of {m} · {d} m', { n: D.got, m: D.spots.length, d: Math.round(near) })); return; }
     caption(tt('All found · go back to them'));
     if (D.r.d < 5.5) { const { r, q } = D; endDeed(); begin(r, q, 'after', say(q.after)); }
   }
@@ -402,7 +409,7 @@ export function createFolk(ctx) {
     for (const r of recs) {
       if (!r.char) continue;
       r.d = Math.hypot(r.P.x - P.x, r.P.z - P.z); r.up = r.char.ready && r.d < SHOW; r.char.root.visible = r.up;
-      for (const k of ['prop', 'held']) if (r[k]) r[k].visible = r.up;
+      for (const k of ['prop', 'held']) if (r[k]) r[k].visible = r.up; if (r.ride) r.ride.show(r.up);
       const want = over(r.st) && ENDS[r.st.id].at[r.k] ? 'end' : 'home';
       if (r.slot !== want && !(talk && talk.r === r) && !scene2) stand(r);
       if (r.wait && r.d > AWAY) r.wait = false;
@@ -480,12 +487,17 @@ export function createFolk(ctx) {
     nearSeat() { if (sit || !free()) return false; const c = spare(); return !!c && Math.hypot(c.x - P.x, c.z - P.z) < 1.7; },
     takeSeat() { const c = spare(); if (c && !sit) sitDownAt(c, false); }, getUp,
     colliders() {
-      const out = []; for (const r of recs) if (r.char && r.d < 40 && !(r.slot === 'end' && ENDS[r.st.id].run) && !(deed && deed.r === r)) { out.push({ x: r.P.x, z: r.P.z, r: 0.34, top: r.P.y + 1.7 }); const q = r.prop && SOLID[r.D.prop]; if (q) { const p = placeFrom(r.home, { x: q[0], z: q[1] }); out.push({ x: p.x, z: p.z, r: q[2], top: r.P.y + q[3] }); } }
+      const out = []; for (const r of recs) if (r.char && r.d < 40 && !(r.slot === 'end' && ENDS[r.st.id].run) && !(deed && deed.r === r)) { out.push({ x: r.P.x, z: r.P.z, r: 0.34, top: r.P.y + 1.7 }); if (r.ride) { const b = placeFrom(r.home, BUGGY_BY); for (const k of [-0.6, 0, 0.6]) out.push({ x: b.x + Math.sin(b.face) * k, z: b.z + Math.cos(b.face) * k, r: 0.62, top: r.P.y + 1.1 }); } const q = r.prop && SOLID[r.D.prop]; if (q) { const p = placeFrom(r.home, { x: q[0], z: q[1] }); out.push({ x: p.x, z: p.z, r: q[2], top: r.P.y + q[3] }); } }
       for (const st of STORIES) { const q = groups.has(st.id) && SOLID[ENDS[st.id].prop]; if (q) { const c = endCentre(st), p = placeFrom(c, { x: q[0], z: q[1] }); out.push({ x: p.x, z: p.z, r: q[2], top: ground(c.x, c.z) + q[3] }); } }
       return out;
     },
     /** what the map marks: the next one of each story you have begun */
     pins() { const d = done(), out = []; for (const st of STORIES) { const n = nextStep(st, d); if (n && st.path.some(([, k]) => d[k])) { const h = homeOf(byId[n[0]]); out.push({ x: h.x, z: h.z, quest: say(QUESTS[n[1]]) }); } } return out; }, // (no names: the quest's own words)
+    /** those nearby you have not spoken to yet, and how many you have (goals.js) */
+    strangers(R = 3600) { const d = done(), out = []; for (const p of PEOPLE) { const h = homeOf(p); if (Math.hypot(h.x - P.x, h.z - P.z) < R && storyOf(p.story).path[0][0] === p.id && !(BEATS[p.id] || []).some((q) => d[q.id])) out.push({ kind: 'person', key: p.id, x: h.x, z: h.z }); } return out; },
+    get met() { const d = done(); let n = 0; for (const p of PEOPLE) if ((BEATS[p.id] || []).some((q) => d[q.id])) n++; return n; },
+    /** where the first friend is, and whether they have the favour to ask still (goals.js) */
+    get friend() { return { x: FRIEND.x, z: FRIEND.z, news: !!news(recOf[FRIEND.id]), asked: !!(deed && deed.r.p === FRIEND) }; },
     /** no building over their houses or where they stand */
     blocks(x, z, R) { for (const p of PEOPLE) { const h = homeOf(p); if (Math.hypot(h.x - x, h.z - z) < R + 5) return true; if (p.house && Math.hypot(p.house.x - x, p.house.z - z) < R + 13) return true; } return false; },
     /** gone to the other side of a lens, or back */

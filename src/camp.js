@@ -50,7 +50,7 @@ const REST = { ...STAND, drop: -0.72, back: -0.28, lean: 0.12, legL: -1.9, legR:
 export const BUILD_SECS = { tent: 2.6, scope: 3.2 };
 
 /** now defaults to this device's clock; the game hands in the shared server clock (see clock.js) */
-export function createCamp({ scene, world, P, progress, fx, time = () => Date.now(), build = null, onFind = null, freeTent = () => false, warm = () => 1 }) {
+export function createCamp({ scene, world, P, progress, fx, time = () => Date.now(), build = null, onFind = null, freeTent = () => false, freeScope = () => false, onScope = () => {}, warm = () => 1 }) {
   const group = new THREE.Group();
   scene.add(group); group.name ||= 'camp'; // (?perf names it)
   let tent = null, scope = null; // { x, y, z, face, g }
@@ -251,12 +251,13 @@ export function createCamp({ scene, world, P, progress, fx, time = () => Date.no
     const x = P.x + Math.sin(P.face + 1.6) * 2.2, z = P.z + Math.cos(P.face + 1.6) * 2.2;
     const y = clearGround(x, z, 1.1);
     if (y === null) { progress.toast('Telescope', tt('Not enough room here'), tt('Find flat, dry, open ground')); return false; }
-    if (!scope && !has(SCOPE_COST)) { shortOf(SCOPE_COST, 'Telescope'); return false; }
+    if (!scope && !freeScope() && !has(SCOPE_COST)) { shortOf(SCOPE_COST, 'Telescope'); return false; }
     return begin(tt(scope ? 'Moving the telescope' : 'Setting up the telescope'), BUILD_SECS.scope, () => placeScope(x, y, z));
   }
 
   function placeScope(x, y, z) {
-    if (!scope && !pay(SCOPE_COST, 'Telescope')) return false;
+    if (!scope && !freeScope() && !pay(SCOPE_COST, 'Telescope')) return false;
+    onScope();
     if (scope) group.remove(scope.g);
     const g = telescopeModel();
     g.position.set(x, y, z);

@@ -15,6 +15,7 @@ import T1 from './tales/a.js';
 import T2 from './tales/b.js';
 import T3 from './tales/c.js';
 import T4 from './tales/d.js';
+import { FIRST, FIRST_BEATS, FIRST_IDLE, FIRST_QUEST, FAVOUR } from './first.js';
 
 const b = (id, ko, en, more = {}) => ({ id, ko, en, need: [], ...more });
 const LATER = { ko: '다음에요', en: 'Maybe later' };
@@ -196,12 +197,15 @@ function tale(T) {
   STORIES.push({ id: T.id, name: two(T.name), path, at: T.steps[0].who, who: Object.keys(T.idle), end: two(T.end), then: T.then ? { to: T.then[0], ko: T.then[1], en: T.then[2] } : null });
 }
 [...T1, ...T2, ...T3, ...T4].forEach(tale);
-export const storyOf = (id) => STORIES[id - 1];
+BEATS.duri = FIRST_BEATS; IDLE.duri = FIRST_IDLE;
+export const storyOf = (id) => (id ? STORIES[id - 1] : FIRST);
+/** a step's words as a quest, or undefined */
+export const questOf = (id) => (id === FAVOUR ? FIRST_QUEST : QUESTS[id]);
 
 /* ---------------------------------------------------------------- where you are in it (pure: tools/folk-test.mjs) */
 /** what someone has to say now that you have not heard: a beat, or null. done: { beatId: 1 } */
 export function beatFor(who, done) {
-  for (const q of BEATS[who] || []) if (!done[q.id] && !(q.not && done[q.not]) && q.need.every((k) => done[k])) return q;
+  for (const q of BEATS[who] || []) if (!done[q.id] && !(q.not && done[q.not]) && q.need.every((k) => done[k]) && (!q.when || q.when())) return q;
   return null;
 }
 /** the next step of a story ([person, beat]), or null once it has ended */

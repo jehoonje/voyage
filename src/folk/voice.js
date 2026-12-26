@@ -68,7 +68,7 @@ export const VOICES = {
   bital: { f: 397, s: 0.086, z: 1.41, d: 0.22 }, yeomdong: { f: 283, s: 0.130, z: 1.24, d: 0.06 }, gitdeun: { f: 440, s: 0.128, z: 1.48, d: 0.15 }, sappun: { f: 459, s: 0.122, z: 1.51, d: 0.13 },
   kkuldanji: { f: 483, s: 0.098, z: 1.54, d: 0.11 }, ungsik: { f: 246, s: 0.142, z: 1.19, d: 0.06 }, jambo: { f: 360, s: 0.145, z: 1.36, d: 0.16 }, hansot: { f: 399, s: 0.100, z: 1.42, d: 0.20 },
   teukjong: { f: 512, s: 0.084, z: 1.58, d: 0.12 }, gyoyeol: { f: 296, s: 0.104, z: 1.26, d: 0.19 }, somun: { f: 431, s: 0.104, z: 1.46, d: 0.17 }, mukmuk: { f: 252, s: 0.140, z: 1.2, d: 0.05 },
-  jwau2: { f: 332, s: 0.102, z: 1.32, d: 0.13 }, alkong2: { f: 367, s: 0.104, z: 1.37, d: 0.11 },
+  duri: { f: 503, s: 0.094, z: 1.56, d: 0.19 }, jwau2: { f: 332, s: 0.102, z: 1.32, d: 0.13 }, alkong2: { f: 367, s: 0.104, z: 1.37, d: 0.11 },
 };
 const PLAIN = { f: 410, s: 0.108, z: 1.4, d: 0.12 };
 export const voiceOf = (id) => VOICES[id] || PLAIN;

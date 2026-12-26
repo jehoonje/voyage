@@ -162,6 +162,12 @@
       <p class="sm-note" id="setCamNote" hidden data-i18n>In the driver's seat the camera turns with the joystick, and turning it doesn't change your way. Your own settings come back with the view from behind.</p>
     </div>
     <div class="sm-pane" data-pane="friends" role="tabpanel" aria-labelledby="smTabFr" hidden>
+      <div id="frInvite" class="fr-invite" hidden>
+        <b data-i18n>Play together from the start</b>
+        <p data-i18n>Whoever opens your link starts right beside you.</p>
+        <button type="button" class="sm-btn" id="frInviteGo" data-i18n>Send an invite link</button>
+        <p id="frInviteMsg" class="sm-note" role="status"></p>
+      </div>
       <div id="frGuest" class="sm-empty" hidden>
         <b data-i18n>Sign in to add friends</b>
         <p data-i18n>Friends are kept with your account, so they need a signed-in player.</p>
@@ -346,7 +352,8 @@
     <div class="card">
       <div class="eyebrow en-only" data-i18n>A calm exploration game</div>
       <h1 data-i18n>The Unknown Continent</h1>
-      <p class="pitch en-only" data-i18n>Before you sign in, take a short walk. It only takes two minutes.</p>
+      <p class="pitch en-only" data-i18n>Before you sign in, take a short walk. It only takes three minutes.</p>
+      <p class="ti-friend" hidden data-i18n>A friend is waiting for you in Echo. Take the walk first, or skip it and meet them right away.</p>
       <button class="go loading" id="tiGo" type="button" disabled aria-label="Loading…" data-i18n-aria><span class="spin" aria-hidden="true"></span></button>
       <button class="link" id="tiSkip" type="button" data-i18n>Skip to sign-in</button>
     </div>

@@ -76,7 +76,7 @@ ok('short, and with nobody named', Object.values(QUESTS).every((q) => q.ko.lengt
   ok('the mark: a square with its corners rounded, the ring along its edge', /<rect[^>]*rx=\\?"11/.test(readFileSync(new URL('../src/folk/folk.js', import.meta.url), 'utf8')) && !/❗<\/i>/.test(readFileSync(new URL('../src/folk/folk.js', import.meta.url), 'utf8'))); }
 
 /* ---------- their voices ---------- */
-ok('everyone has a voice of their own', PEOPLE.every((p) => VOICES[p.id]) && new Set(Object.values(VOICES).map((v) => v.f)).size === 98 && PEOPLE.every((p) => !p.mate || VOICES[p.id + '2']));
+ok('everyone has a voice of their own', PEOPLE.every((p) => VOICES[p.id]) && new Set(Object.values(VOICES).map((v) => v.f)).size === 99 && PEOPLE.every((p) => !p.mate || VOICES[p.id + '2']));
 ok('a syllable for each written, none for a pause', syllables('사십 년째 맡아 둔 거라.').length === 9 && !syllables('...').length && !syllables('.........').length && syllables('race you to that flag').length === 5 && syllables('ㅋㅋㅋㅋ').every((q) => q.laugh) && syllables('(하품)')[0].yawn === 1 && syllables('(yawns)')[0].yawn === 1, syllables('사십 년째 맡아 둔 거라.').length);
 ok('a question goes up at its end', syllables('저랑 같이 가실래요?').at(-1).up === 1 && !syllables('갔어요.').at(-1).up);
 { const all = [], slow = []; for (const [who, a] of Object.entries(BEATS)) for (const q of a) for (const l of [q, q.after, q.lost, q.short, q.no].filter(Boolean)) for (const lang of ['ko', 'en']) for (const t of l[lang]) { const P2 = phrase(fillWay(t, { km: '1.2km', dir: '북쪽' }), who); all.push(P2); if (P2.dur > 5.2) slow.push(t + ' ' + P2.dur.toFixed(1)); if (P2.notes.some((n2) => !VOWELS[n2.v] || !(n2.f > 120 && n2.f < 1200) || !(n2.d > 0.05))) slow.push('odd: ' + t); }

@@ -552,7 +552,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     skyU.uCloudShade.value.setRGB(0.8, 0.83, 0.9).lerp(tmpC.setRGB(0.62, 0.45, 0.6), dusk * 0.6).lerp(tmpC.setRGB(0.15, 0.14, 0.27), 1 - day).multiplyScalar((1 - storm * 0.55) * (1 - grey * 0.18));
     if (burn > 0.002) { const n = mix(0.3, 1, day); skyU.uCloudLit.value.lerp(tmpC.copy(FIRE_LIT).multiplyScalar(n), burn * 0.9); skyU.uCloudShade.value.lerp(tmpC.copy(FIRE_SHADE).multiplyScalar(mix(0.6, 1, day)), burn * 0.94); skyU.uBandK.value *= 1 - 0.5 * burn; }
     skyU.uRainbow.value = (1 - burn) * wx.rainbow * day * sstep(0.03, 0.08, el) * (1 - sstep(0.55, 0.65, el)); // (only with the sun low enough to throw one: it fades in and out)
-    skyU.uAurora.value = (1 - day) * bio.cold * (1 - grey);
+    skyU.uAurora.value = (1 - day) * Math.max(bio.cold, wx.aurora || 0) * (1 - grey); // (over the cold land; and wherever you are, on the night it was promised you: tonight.js)
     skyU.uFlash.value = wx.flash;
     // the air's optics (SKY_COLOR): the low sun squashed by refraction, its green flash as it goes, the pillar of light
     const sunLow = el >= 0 ? 1 - sstep(0.02, 0.12, el) : 0;

@@ -87,7 +87,7 @@ export const BOTTLE_TIPS = [
   'Settings also turn off the centre notices and the sound effects.',
   'Tap the small map (top left) for the whole map: mines, ruins and lookouts you have found are on it.',
   'Climb a treehouse lookout in the forest and look through its spyglass: a wide stretch of map is charted at once.',
-  'Rides: a kick scooter from Lv.2, a trail buggy from Lv.4, a hovercraft from Lv.6 (the Rides button).',
+  'Rides: a kick scooter from Lv.2, a trail buggy from someone at the plaza, a hovercraft from Lv.6 (the Rides button).',
   'By the water you can lash a raft from wood; a rowboat from Lv.5 and a motorboat from Lv.7.',
   'Pitch a tent from the Make menu and you can travel back to it from anywhere (the Travel button).',
 ];
