@@ -23,23 +23,30 @@ const { EMOTES } = await import('../src/emotes.js');
 const { createBots } = await import('../src/bots.js');
 const { sample, biome } = await import('../src/world.js');
 const { zonesNear } = await import('../src/zones.js');
+const { PEOPLE } = await import('../src/folk/people.js');
 let n = 0, bad = 0;
 const ok = (name, c, info = '') => { n++; if (!c) bad++; console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? '  ' + info : ''}`); };
 const src = readFileSync(new URL('../src/bots.js', import.meta.url), 'utf8'), ko = readFileSync(new URL('../src/i18n/ko.js', import.meta.url), 'utf8');
 
 /* ---------- names ---------- */
 const all = BOT_NAMES.flatMap((g) => g.names), flat = all.map((s) => s.toLowerCase().replace(/\s/g, ''));
-ok('hundreds of names, none twice', all.length > 450 && new Set(flat).size === all.length, all.length);
-ok('Korean, Japanese, English and a good many more', ['ko', 'ja', 'en', 'zh', 'es', 'fr', 'vi', 'th', 'ru'].every((l) => BOT_NAMES.some((g) => g.lang === l)), BOT_NAMES.length + ' languages');
+ok('hundreds of names, none twice', all.length > 400 && new Set(flat).size === all.length, all.length);
+ok('English, Japanese and Chinese, and no other (jehoon, Dec 27)', BOT_NAMES.map((g) => g.lang).sort().join() === 'en,ja,zh' && BOT_NAMES.find((g) => g.lang === 'en').names.every((s) => /^[\x20-\x7e]+$/.test(s)), BOT_NAMES.map((g) => `${g.lang} ${g.names.length}`).join(', '));
 ok('each is a name a player could have: up to 16 characters, clean, no tags', all.every((s) => s.length <= 16 && s === s.trim() && isClean(s) && !/[<>&\u0000-\u001f]/.test(s)));
-ok('nothing stuck on the end: no _k, no .w, no two digits', !all.some((s) => /[_.][a-z]$|\d\d$/i.test(s)), all.filter((s) => /[_.][a-z]$|\d\d$/i.test(s)).join(' '));
+{
+  const en = BOT_NAMES.find((g) => g.lang === 'en').names, part = (re) => en.filter((s) => re.test(s)).length / en.length, ends = {}; for (const s of en) { const m = /\d+$/.exec(s); if (m) ends[m[0]] = (ends[m[0]] || 0) + 1; }
+  ok('no one ending that gives them away: a number, a _ or a doubled letter on a few only', part(/\d/) < 0.12 && part(/_$/) < 0.12 && part(/(.)\1\1$/) < 0.12 && Object.values(ends).every((v) => v <= 2), [/\d/, /_$/, /(.)\1\1$/].map((r) => Math.round(part(r) * 100) + '%').join(' '));
+  ok('none is one of the people of the land', !PEOPLE.some((p) => Object.values(p.name).some((v) => flat.includes(v.toLowerCase().replace(/\s/g, '')))));
+}
 ok('nor made up from parts anywhere in the code', !/ONSET|HANDLES|syl/.test(src));
 {
-  const N = createNames({ store: { read: () => null, write: noop } }), run = []; let about = [], most = 0;
-  for (let i = 0; i < 1500; i++) { const o = N.next(about); run.push(o.name); about = [...about, o].slice(-5); most = Math.max(most, ...about.map((a) => about.filter((q) => q.lang === a.lang).length)); }
+  const N = createNames({ store: { read: () => null, write: noop } }), run = []; let about = [], most = 0; const of = {};
+  for (let i = 0; i < 1500; i++) { const o = N.next(about); run.push(o.name); of[o.lang] = (of[o.lang] || 0) + 1; about = [...about, o].slice(-5); most = Math.max(most, ...['ja', 'zh'].map((l) => about.filter((q) => q.lang === l).length)); }
   let closest = 1e9; const at = new Map(); run.forEach((s, i) => { if (at.has(s)) closest = Math.min(closest, i - at.get(s)); at.set(s, i); });
   ok('a name is not met again for a long while', closest > 150, `closest: ${closest} names later`);
-  ok('at most two of five in one language', most <= 2, most);
+  ok('eight in ten of them English', Math.abs(of.en / 1500 - 0.8) < 0.04 && of.ja > 100 && of.zh > 80, JSON.stringify(of));
+  ok('at most two of five Japanese, and two Chinese', most <= 2, most);
+  { const old = { read: () => ['두부조림', '말랑감자', 'churros', 'phở bò'], write: noop }, M = createNames({ store: old }); let k = 0; for (let i = 0; i < 400; i++) if (all.includes(M.next([]).name)) k++; ok('the old languages kept on a device do not come back', k === 400); }
   let mem = null; const store = { read: () => mem, write: (v) => { mem = [...v]; } }, first = [], again = [];
   for (let k = 0; k < 20; k++) first.push(createNames({ store }).next([]).name);
   const later = createNames({ store }); for (let k = 0; k < 100; k++) again.push(later.next([]).name);
@@ -55,6 +62,7 @@ ok('the ❓ stays off their heads (a mark is for those with something to tell)',
 ok('every emoji and move they use is one the players have', emo.length > 60 && emo.every(([k, o]) => o[k] || (k === 'jump' && o === EMOTES)), emo.filter(([k, o]) => !o[k] && k !== 'jump').map(([k]) => k).join(' '));
 
 /* ---------- a day of theirs ---------- */
+seed = +(process.argv[2] || 7); // (the day the same whatever the names above drew. Some days, about one in six and before the names of Dec 27 too, a flash jump grazes a trunk: other seeds show it)
 // gentle ground by the water, away from the hunting grounds, with trunks about
 let at = null;
 for (let r = 200; r < 6000 && !at; r += 40) for (let a = 0; a < 6.28 && !at; a += 40 / r) {

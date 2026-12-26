@@ -7,6 +7,7 @@ import { blossomField, shapeBlossom, carvePonds, blossomPlace, petalsAt, flowerD
 import { reefField, boulderField, reefDepth, REEF_AT, meadowField } from './seaFields.js';
 import { carveOasis, oasesNear } from './oasis.js';
 import { ringAt, shapeRing } from './volcano.js';
+import { bankWays } from './bankWays.js';
 
 export const WATER_LEVEL = 0;
 
@@ -139,6 +140,7 @@ function pitRamps(x, z, h) {
 const W = { h: 0, riv: false, lift: 0, salt: 0 };
 const SW = { h: 0, swamp: 0, marsh: 0 };
 const LB = { h: 0, bed: 0 };
+const BW = { h: 0, way: 0 };
 const PD = { h: 0, pond: 0 };
 const OA = { h: 0, oasis: 0, wet: 0, L: 0 };
 const BR = { fire: 0, sand: 0, r: 0 }, BG = { h: 0, lava: -99, flow: -99, dead: 0, salt: 0, rock: 0, red: 0 };
@@ -227,6 +229,7 @@ export function sample(x, z) {
   PD.pond = 0;
   if (bf > 0) { carvePonds(x, z, h, PD); h = PD.h; } // the blossom hills' ponds, cut into the finished ground (blossom.js)
   h = pitRamps(x, z, h);
+  bankWays(x, z, h, BW); h = BW.h; // the ways up out of the gorges by the plazas (bankWays.js)
   shapeWonders(x, z, h, rw, rw > 0.5, W); // the salt flat and the great falls (wonders.js)
   if (W.lift || W.salt) { SW.swamp = 0; SW.marsh = 0; } // (no swamp where a wonder has shaped the land)
   shapeLens(x, z, W.h, LB); // a sky lens' dry bed (lens.js)
@@ -251,6 +254,7 @@ export function sample(x, z) {
     duneSea, // 0..1 how much of a sand sea this is
     mesaRise, // metres a red mesa's tiers raise the ground here (for the strata's colour only)
     oasis: 0, // 0..1 an oasis and its bank: damp sand, a green bank (oasis.js)
+    way: BW.way, // 0..1 the trodden path up out of a gorge by a plaza (bankWays.js)
     wet: 0, // 1 under an oasis's water (nothing grows there)
     oasisL: 0, // the height of that oasis's water
   };
@@ -412,7 +416,8 @@ export function groundColor(s, x, z, o, step = 1.5) {
   const fall = autumnAt(x, z) * (1 - d) * (1 - sstep(30, 40, sh));
   const litter = fall ? litterAt(x, z) : 0;
   const trail = fall ? pathAt(x, z) : 0;
-  const snowy = winterAt(x, z) * (1 - d) * sstep(1.6, 3, sh);
+  const way = s.way || 0; // (a trodden path up out of a gorge: bare earth, the snow on it worn away)
+  const snowy = winterAt(x, z) * (1 - d) * sstep(1.6, 3, sh) * (1 - 0.85 * way);
   // the blossom hills (blossom.js): the spring meadow, its wildflower drifts, petals under the cherries, the avenue
   const bl = s.bloom ? s.bloom * sstep(0.5, 2.2, sh) * (1 - sstep(28, 40, sh)) : 0;
   const open = (1 - f) * (1 - d) * (1 - w) * (1 - bl) * (1 - sstep(24, 34, sh)), dry = open > 0.02 ? meadowDry(x, z) * open * 0.42 : 0;
@@ -502,6 +507,7 @@ export function groundColor(s, x, z, o, step = 1.5) {
     if (fall) g = mix(g, mix(C.fallMeadow[k], C.fallFloor[k], Math.max(f, w, litter * 0.6)), fall * 0.85);
     if (trail) g = mix(g, C.path[k], trail * 0.9);
     if (litter) g = mix(g, C.leafFloor[k], litter * fall * 0.75); // russet under the maples
+    if (way) g = mix(g, C.path[k], way * 0.8);
     if (snowy) g = mix(g, snowK, snowy);
     if (s.salt) { // the salt flat's white crust; round its edge, as on a real playa, the ground goes from a brown clay crust
       // through a dirty grey-white rind to the pure salt (colour only)
@@ -565,9 +571,9 @@ export function groundColor(s, x, z, o, step = 1.5) {
 export function splat(s, o, k) {
   if (s.fire > 0.5) { o[k] = 0; o[k + 1] = 1 - s.bare; o[k + 2] = s.bare; o[k + 3] = 0; return; } // (sand and rock: what they look like there is the ring's own, terrainMaterial.js)
   const d = weights(s)[0], sh = s.lift ? s.h - s.lift : s.h;
-  const sn = Math.max(peakSnow(s, d), sstep(0.15, 0.6, winterAt(s.x, s.z)) * sstep(1.6, 3, sh) * (1 - d), s.salt || 0); // (salt: white as snow)
+  const sn = Math.max(peakSnow(s, d), sstep(0.15, 0.6, winterAt(s.x, s.z)) * sstep(1.6, 3, sh) * (1 - d) * (1 - 0.85 * (s.way || 0)), s.salt || 0); // (salt: white as snow)
   const rk = Math.max(sstep(30, 40, sh) * (1 - sn) * (1 - d), s.seaRock || 0);
-  const sd = clamp(Math.max(1 - sstep(1.4, 3, sh), d, (s.bed || 0) * 0.85) * (1 - rk - sn) * (1 - Math.max(s.swamp || 0, s.marsh || 0)) * (1 - (s.bloom || 0) * sstep(0.4, 1.6, sh)) * (1 - Math.max(s.pond || 0, (s.oasis || 0) * 0.85)), 0, 1); // (a swamp's low ground is mud and moss, not sand; a lens' bed is bare clay; the blossom hills are green to the water)
+  const sd = clamp(Math.max(1 - sstep(1.4, 3, sh), d, (s.bed || 0) * 0.85, (s.way || 0) * 0.8) * (1 - rk - sn) * (1 - Math.max(s.swamp || 0, s.marsh || 0)) * (1 - (s.bloom || 0) * sstep(0.4, 1.6, sh)) * (1 - Math.max(s.pond || 0, (s.oasis || 0) * 0.85)), 0, 1); // (a swamp's low ground is mud and moss, not sand; a lens' bed is bare clay; the blossom hills are green to the water)
   o[k] = Math.max(0, 1 - sn - rk - sd);
   o[k + 1] = sd;
   o[k + 2] = rk;
