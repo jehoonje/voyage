@@ -773,6 +773,7 @@ const gifts = createGifts({
   clear: (x, z) => { if (world.hideTreesNear) world.hideTreesNear(x, z, 1.6); }, tell: (d) => net.event('bloom', d),
 });
 if (NET_LOCAL) { window.__folk = folk; window.__gifts = gifts; window.__rewards = rewards; } // (for looking at them while testing)
+const ENDING = { id: +DEBUG.get('ending') || 0, t: 0 }; // ?ending=1 … 24: look at the end of a story, and nothing given for it
 const folkAfoot = () => P.grounded && !P.swim && !raft.aboard && !raft.busy && !vehicles.riding && !glider.active && !dolphins.riding && !lookouts.holding && !homes.holding && !actions.sitting && !indoorsNow() && !mines.inside() && !museum.inside && !grapple.busy;
 // stacking the igloo: its own full-screen game
 const iglooGame = createIglooGame({
@@ -2958,6 +2959,7 @@ function stepInner(now) {
   beacons.update(dt, camera);
   museum.update(dt);
   const lookPose = lookouts.update(dt, now);
+  if (ENDING.id && started && !tour.active && folkAfoot() && (ENDING.t += dt) > 1.5) { folk.tryEnd(ENDING.id); ENDING.id = 0; }
   folk.update(dt, inp); gifts.update(dt);
   const benchPose = seasons.party ? seasons.party.seatPose(dt, P, { hip: hero.hipHeight, unit: hero.poseUnit }) : null; // sitting on a plaza's bench (the hips on its seat, for this body)
   onBench = !!benchPose;

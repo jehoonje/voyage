@@ -97,7 +97,8 @@ export function createFolk(ctx) {
 
   /* ---------------------------------------------------------------- where each is now */
   const done = () => rewards.done;
-  const over = (st) => ended(st, done());
+  let trial = 0; // (a story shown as ended just to look at it: main.js ?ending=)
+  const over = (st) => st.id === trial || ended(st, done());
   const news = (r) => (r.p.mateOf ? null : beatFor(r.p.id, done()));
   /** their own place, or with the others once their story has ended */
   function placeOf(r) {
@@ -279,7 +280,8 @@ export function createFolk(ctx) {
   }
 
   /* ---------------------------------------------------------------- the end of a story: everyone together */
-  function theEnd(st) { scene2 = { st, t: 0, cut: false, skip: false, held: 0 }; document.body.classList.add('folk-talk'); ctx.onTalk(true); shut.hidden = false; card.replaceChildren(el('small', '', null, tt('A story ends')), el('b', '', null, say(st.name)), el('p', '', null, say(st.end))); }
+  function theEnd(st) { scene2 = { st, t: 0, cut: false, skip: false, held: 0 }; document.body.classList.add('folk-talk'); ctx.onTalk(true); shut.hidden = false; card.replaceChildren(el('small', '', null, tt('A story ends')), el('b', '', null, say(st.name)), el('p', '', null, say(st.end)));
+    if (document.fonts && document.fonts.load) document.fonts.load('16px "Gowun Batang"', card.textContent).catch(() => { /* the phone's own then */ }); } // (its letters are in before the notice is)
   const IN = 0.7, HOLD = 8.5;
   function endStep(dt) {
     const S = scene2, E = ENDS[S.st.id], c = endCentre(S.st); S.t += dt;
@@ -297,6 +299,7 @@ export function createFolk(ctx) {
     veil.style.opacity = String(Math.max(0, 1 - (S.t - IN) / 0.8));
     if (S.t > IN + HOLD || (S.skip && S.t > IN + 1)) {
       scene2 = null; card.hidden = shut.hidden = true; veil.style.opacity = '0'; cine.on = false; document.body.classList.remove('folk-talk'); ctx.onTalk(false);
+      if (S.st.id === trial) { for (const id in E.at) recOf[id].wait = true; return; }
       progress.toast('Quest complete', say(S.st.name), `+${STORY_XP} XP`); progress.gain(STORY_XP); for (const id in E.at) recOf[id].wait = true; masks(); ctx.onChange();
     }
   }
@@ -385,7 +388,7 @@ export function createFolk(ctx) {
   }
 
   /** a mask for each of the first five stories seen to their end, whichever they are */
-  function masks() { let n = 0; for (const id of MASKS.slice(0, STORIES.filter(over).length)) if (rewards.keep(id)) { n++; progress.toast(REWARDS[id].name, tt('A mask to turn into an animal'), tt('Double-tap it in your bag to put it on')); } return n; }
+  function masks() { let n = 0; for (const id of MASKS.slice(0, STORIES.filter((st) => ended(st, done())).length)) if (rewards.keep(id)) { n++; progress.toast(REWARDS[id].name, tt('A mask to turn into an animal'), tt('Double-tap it in your bag to put it on')); } return n; }
   const GIVES = Object.values(BEATS).flat().filter((q) => q.give).map((q) => [q.id, q.give]); let healT = 2;
   function update(dt, inp) {
     if ((healT -= dt) <= 0) { healT = 20; if (!talk && !scene2 && rewards.heal(GIVES) + masks()) ctx.onChange(); } // (a thing an older version of the game dropped from the save)
@@ -474,7 +477,7 @@ export function createFolk(ctx) {
       return best ? poke(best) : false;
     },
     /** how many stories you have seen to their end */
-    get ended() { return STORIES.filter(over).length; },
+    get ended() { return STORIES.filter((st) => ended(st, done())).length; },
     get talking() { return !!talk || !!scene2; }, get sitting() { return !!sit; }, get frozen() { return !!sit || !!scene2; }, get pose() { return sit ? sit.pose : null; }, get racing() { return !!deed; },
     /** the empty chair at your side, to sit down on (the button) */
     nearSeat() { if (sit || !free()) return false; const c = spare(); return !!c && Math.hypot(c.x - P.x, c.z - P.z) < 1.7; },
@@ -490,6 +493,8 @@ export function createFolk(ctx) {
     blocks(x, z, R) { for (const p of PEOPLE) { const h = homeOf(p); if (Math.hypot(h.x - x, h.z - z) < R + 5) return true; if (p.house && Math.hypot(p.house.x - x, p.house.z - z) < R + 13) return true; } return false; },
     /** gone to the other side of a lens, or back */
     setAwake(v) { if (v === awake) return; awake = v; if (!v) { stop(); endDeed(); getUp(); if (scene2) { scene2 = null; card.hidden = shut.hidden = true; veil.style.opacity = '0'; document.body.classList.remove('folk-talk'); ctx.onTalk(false); } for (const r of recs) if (r.tag) r.tag.t.hidden = true; } },
+    /** testing aid (main.js ?ending=2): a story's end as it will be, with nothing given for it */
+    tryEnd(id) { const st = STORIES[id - 1]; if (!st || talk || deed || scene2) return; trial = id; theEnd(st); },
     get debug() { return { recs, talk, deed, scene2, cine, begin: (id) => begin(recOf[id]) }; },
   };
 }

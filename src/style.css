@@ -2235,10 +2235,10 @@ body.touring #tray #campMenu{grid-auto-columns:170px} /* (one tile: no wider tha
 .fk-shut{position:absolute;top:calc(var(--edge) + var(--st));right:calc(var(--edge) + var(--sr));width:46px;height:46px;border:0;border-radius:50%;background:rgba(10,10,10,.7);color:var(--ink);font-size:26px;line-height:1;pointer-events:auto;cursor:pointer}
 .fk-cap{position:absolute;left:50%;top:24%;transform:translateX(-50%);padding:9px 18px;border-radius:14px;background:rgba(10,10,10,.8);font-size:18px;font-weight:700;white-space:nowrap}
 .fk-veil{position:absolute;inset:0;background:#0a0a0a;opacity:0}
-.fk-end{position:absolute;left:50%;bottom:calc(9vh + var(--sb));transform:translateX(-50%);width:min(88vw,430px);box-sizing:border-box;padding:16px 20px 18px;text-align:center;background:rgba(10,10,10,.78);border-radius:16px;pointer-events:auto;cursor:pointer;animation:fk-rise 1.1s .5s ease both}
-.fk-end small{display:block;font-size:13px;font-weight:600;color:var(--amber)}
-.fk-end b{display:block;margin:4px 0 6px;font-size:21px;line-height:1.3}
-.fk-end p{margin:0;font-size:15px;line-height:1.6;color:var(--ink-2);text-wrap:balance}
+.fk-end{position:absolute;left:50%;bottom:calc(9vh + var(--sb));transform:translateX(-50%);width:min(88vw,430px);box-sizing:border-box;padding:16px 20px 18px;text-align:center;background:rgba(10,10,10,.78);border-radius:0;font-family:var(--book);word-break:keep-all;pointer-events:auto;cursor:pointer;animation:fk-rise 1.1s .5s ease both}
+.fk-end small{display:block;font-size:14px;color:var(--amber)}
+.fk-end b{display:block;margin:5px 0 8px;font-size:25px;font-weight:400;line-height:1.3;color:#fff}
+.fk-end p{margin:0;font-size:16px;line-height:1.7;color:var(--ink-2);text-wrap:balance}
 @keyframes fk-rise{from{opacity:0}}
 body.folk-talk .hud:not(#joy),body.folk-talk #gameTip,body.folk-talk #seaMenu{opacity:0!important;pointer-events:none!important}
 body.folk-talk .hud:not(#joy){transition:opacity .3s}
