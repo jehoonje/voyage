@@ -1,11 +1,13 @@
-// The people of the land speaking: not words, but the sound of them. One short sung syllable for each that is written,
-// with its own vowel (어 is not 이) and a touch of its consonant, small and round as a toy's, each person at their own
-// height and pace; up at the end of a question, a chuckle for ㅋㅋ, a long fall for a yawn, nothing at all for "...".
+// The people of the land speaking: no words to be made out, only a tiny mumble (웅얼웅얼), as somebody very small would
+// talk behind closed lips. It keeps the time and the tune of what is written (a hum for each syllable, a rest for each
+// comma, up at the end of a question, a chuckle for ㅋㅋ, a long fall for a yawn, nothing at all for "..."), but the lips
+// hardly open: the hums run into one another, every vowel is blurred toward 우 and 어, and there is no hiss or click.
 // All of it made on the spot, one oscillator to a line: no files.
 import { sfx } from '../sfx.js';
 
-/** a vowel's two resonances, Hz (a grown person's; a voice's own size moves them up: voiceOf) */
-export const VOWELS = { a: [820, 1300], v: [620, 980], o: [470, 820], u: [350, 760], w: [390, 1420], i: [310, 2350], e: [520, 1950] };
+/** how far the lips open on a vowel: its two resonances, Hz, all of them half swallowed (a voice's own size moves them up) */
+export const VOWELS = { a: [560, 980], v: [500, 860], o: [420, 740], u: [340, 660], w: [370, 900], i: [310, 1240], e: [430, 1120] };
+const SHUT = [250, 620]; // (and closed, humming: where each begins and ends)
 const JUNG = ['a', 'e', 'a', 'e', 'v', 'e', 'v', 'e', 'o', 'a', 'e', 'e', 'o', 'u', 'v', 'e', 'i', 'u', 'w', 'i', 'i']; // ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ
 const CHO = ['k', 'k', 'n', 't', 't', 'n', 'm', 'k', 'k', 's', 's', '', 't', 't', 's', 'k', 't', 'k', 'h'];             // ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ
 const LATIN = { a: 'a', e: 'e', i: 'i', o: 'o', u: 'u', y: 'i' }, CONS = (c) => (/[sczfxj]/.test(c) ? 's' : /[mnlrwv]/.test(c) ? 'n' : /[h]/.test(c) ? 'h' : /[a-z]/.test(c) ? 'k' : '');
@@ -38,14 +40,14 @@ export function syllables(text) {
   return out;
 }
 
-/** a person's own voice: pitch (Hz), s per syllable, the size of the mouth (1 grown, more: smaller), how much it dances */
+/** a person's own mumble: pitch (Hz; all of them tiny), s per syllable, the size of the mouth (1 grown, more: smaller), how much it dances */
 export const VOICES = {
-  mandeok: { f: 196, s: 0.152, z: 1.06, d: 0.05 }, boksun: { f: 292, s: 0.122, z: 1.2, d: 0.09 }, eden: { f: 470, s: 0.092, z: 1.48, d: 0.13 }, yeonhwa: { f: 306, s: 0.148, z: 1.24, d: 0.06 },
-  taeo: { f: 268, s: 0.098, z: 1.2, d: 0.1 }, miru: { f: 338, s: 0.142, z: 1.28, d: 0.05 }, bonggu: { f: 252, s: 0.1, z: 1.12, d: 0.16 }, sundeok: { f: 330, s: 0.1, z: 1.24, d: 0.14 },
-  garam: { f: 236, s: 0.124, z: 1.16, d: 0.07 }, seori: { f: 342, s: 0.118, z: 1.28, d: 0.04 }, maru: { f: 448, s: 0.096, z: 1.46, d: 0.12 }, dodam: { f: 318, s: 0.146, z: 1.26, d: 0.05 },
-  noah: { f: 262, s: 0.158, z: 1.2, d: 0.04 }, jangsu: { f: 172, s: 0.146, z: 1, d: 0.04 }, haeyul: { f: 230, s: 0.132, z: 1.14, d: 0.07 }, geumja: { f: 286, s: 0.116, z: 1.2, d: 0.1 },
+  mandeok: { f: 278, s: 0.137, z: 1.25, d: 0.08 }, boksun: { f: 415, s: 0.110, z: 1.41, d: 0.14 }, eden: { f: 610, s: 0.083, z: 1.73, d: 0.20 }, yeonhwa: { f: 435, s: 0.133, z: 1.46, d: 0.09 },
+  taeo: { f: 381, s: 0.088, z: 1.41, d: 0.15 }, miru: { f: 480, s: 0.128, z: 1.50, d: 0.08 }, bonggu: { f: 358, s: 0.090, z: 1.32, d: 0.24 }, sundeok: { f: 469, s: 0.090, z: 1.46, d: 0.21 },
+  garam: { f: 335, s: 0.112, z: 1.36, d: 0.11 }, seori: { f: 486, s: 0.106, z: 1.50, d: 0.06 }, maru: { f: 585, s: 0.086, z: 1.71, d: 0.18 }, dodam: { f: 452, s: 0.131, z: 1.48, d: 0.08 },
+  noah: { f: 372, s: 0.142, z: 1.41, d: 0.06 }, jangsu: { f: 244, s: 0.131, z: 1.18, d: 0.06 }, haeyul: { f: 327, s: 0.119, z: 1.34, d: 0.11 }, geumja: { f: 406, s: 0.104, z: 1.41, d: 0.15 },
 };
-const PLAIN = { f: 290, s: 0.12, z: 1.2, d: 0.08 };
+const PLAIN = { f: 410, s: 0.108, z: 1.4, d: 0.12 };
 export const voiceOf = (id) => VOICES[id] || PLAIN;
 
 /** when each syllable sounds and how high: [{ t, d, f, v, c, ... }], and how long it all takes */
@@ -59,29 +61,28 @@ export function phrase(text, id) {
   return { notes: out, dur: t };
 }
 
-/** wire a phrase to `out` at time t0 (any audio context: tools/folk-test.mjs renders it to look at) */
+/** wire a phrase to `out` at time t0 (any audio context: it can be rendered to look at) */
 export function sing(ctx, out, { notes, dur }, id, t0) {
-  const V = voiceOf(id), bus = ctx.createGain(), body = ctx.createGain(), osc = ctx.createOscillator(), f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(), g1 = ctx.createGain(), g2 = ctx.createGain(), warm = ctx.createBiquadFilter(), gw = ctx.createGain(), round = ctx.createBiquadFilter();
-  osc.type = 'sawtooth'; f1.type = f2.type = 'bandpass'; f1.Q.value = 3.2; f2.Q.value = 5; g1.gain.value = 1.5; g2.gain.value = 0.85; warm.type = 'lowpass'; warm.frequency.value = V.f * 1.6; gw.gain.value = 0.42;
-  bus.gain.value = V.z > 1.4 ? 1.3 : 1.7; body.gain.value = 0;
-  osc.connect(f1).connect(g1).connect(body); osc.connect(f2).connect(g2).connect(body); osc.connect(warm).connect(gw).connect(body); body.connect(round).connect(bus); bus.connect(out);
-  round.type = 'lowpass'; round.frequency.value = 3000 + 900 * (V.z - 1); round.Q.value = 0.4; // (the buzz off the top: a round little voice)
-  // the breath of the consonants: one bit of noise, let through for a moment
-  const len = Math.floor(ctx.sampleRate * 0.5), nb = ctx.createBuffer(1, len, ctx.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < len; i++) nd[i] = Math.random() * 2 - 1;
-  const air = ctx.createBufferSource(), af = ctx.createBiquadFilter(), ag = ctx.createGain(); air.buffer = nb; air.loop = true; af.type = 'bandpass'; af.Q.value = 0.8; ag.gain.value = 0; air.connect(af).connect(ag).connect(bus);
-  const F = osc.frequency, G = body.gain, A = ag.gain;
-  for (const q of notes) {
-    const t = t0 + q.t, e = t + q.d, [a, b] = VOWELS[q.v], top = (q.loud ? 0.62 : 0.5) * (q.c === 'n' || q.c === 'm' ? 0.92 : 1), on = q.c === 's' ? 0.034 : q.c === 'h' ? 0.024 : 0.01;
-    if (q.yawn) { F.setValueAtTime(q.f * 0.95, t); F.linearRampToValueAtTime(q.f * 1.3, t + q.d * 0.35); F.linearRampToValueAtTime(q.f * 0.62, e); } else { F.setValueAtTime(q.f * 1.05, t); F.linearRampToValueAtTime(q.f, t + q.d * 0.35); F.linearRampToValueAtTime(q.f * (q.up ? 1.42 : 0.95), e); }
-    f1.frequency.setTargetAtTime(a * V.z, t, 0.011); f2.frequency.setTargetAtTime(b * V.z, t, 0.013);
-    G.setValueAtTime(q.c === 'n' || q.c === 'm' ? 0.12 : 0.0001, t); G.linearRampToValueAtTime(top, t + on + 0.014); G.setValueAtTime(top, t + Math.max(on + 0.015, q.d * 0.5)); G.linearRampToValueAtTime(0.0001, e - 0.004);
-    if (q.c === 's' || q.c === 'h' || q.c === 'k' || q.c === 't') {
-      const soft = q.c === 'h' ? 0.1 : q.c === 's' ? 0.13 : 0.16, d = q.c === 's' ? 0.045 : q.c === 'h' ? 0.035 : 0.014;
-      af.frequency.setValueAtTime(q.c === 's' ? 5600 : q.c === 'h' ? 1500 * V.z : q.c === 't' ? 3600 : 2100, t); A.setValueAtTime(soft, t); A.linearRampToValueAtTime(0, t + d);
-    }
-  }
-  osc.start(t0); osc.stop(t0 + dur + 0.05); air.start(t0); air.stop(t0 + dur + 0.05);
-  osc.onended = () => { for (const n of [osc, f1, f2, g1, g2, warm, gw, body, round, bus, air, af, ag]) n.disconnect(); };
+  const V = voiceOf(id), G = () => ctx.createGain(), B = (type, f, q) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
+  const osc = ctx.createOscillator(), wob = ctx.createOscillator(), wg = G(), f1 = B('bandpass', SHUT[0] * V.z, 2.4), f2 = B('bandpass', SHUT[1] * V.z, 3.4), nose = B('lowpass', V.f * 1.15, 0.7), g1 = G(), g2 = G(), g0 = G(), body = G(), lips = B('lowpass', 700, 0.5), wool = B('lowpass', 2100, 0.5), bus = G();
+  osc.type = 'sawtooth'; g1.gain.value = 1.25; g2.gain.value = 0.55; g0.gain.value = 0.8; body.gain.value = 0; bus.gain.value = 1.3 * (300 / V.f) ** 0.45; // (nose: the hum that is always there)
+  osc.connect(f1).connect(g1).connect(body); osc.connect(f2).connect(g2).connect(body); osc.connect(nose).connect(g0).connect(body); body.connect(lips).connect(wool).connect(bus); bus.connect(out);
+  wob.frequency.value = 6.3; wg.gain.value = V.f * 0.014; wob.connect(wg).connect(osc.frequency); // (a little tremble)
+  const F = osc.frequency, A = body.gain, L = lips.frequency; let last = 0;
+  F.setValueAtTime(notes[0].f * 0.92, t0); A.setValueAtTime(0.0001, t0);
+  notes.forEach((q, i) => {
+    const t = t0 + q.t, nx = notes[i + 1], run = i > 0 && q.t - last < 0.01, on = nx && nx.t - (q.t + q.d) < 0.01, [a, b] = VOWELS[q.v], top = q.loud ? 0.62 : 0.5, open = (q.loud ? 2300 : 1500) * (0.8 + 0.2 * V.z);
+    // the tune slides from one to the next, and never steps
+    if (q.yawn) { F.setTargetAtTime(q.f * 1.25, t, q.d * 0.14); F.setTargetAtTime(q.f * 0.6, t + q.d * 0.42, q.d * 0.22); } else { F.setTargetAtTime(q.f * 1.04, t, 0.02); F.setTargetAtTime(q.f * (q.up ? 1.45 : 0.94), t + q.d * (q.up ? 0.28 : 0.5), q.up ? 0.05 : 0.03); }
+    // the lips: 웅 (opens a little, and shuts again), quieter while they are shut
+    f1.frequency.setTargetAtTime(a * V.z, t + q.d * 0.06, 0.022); f2.frequency.setTargetAtTime(b * V.z, t + q.d * 0.1, 0.028); L.setTargetAtTime(open, t + q.d * 0.06, 0.02);
+    f1.frequency.setTargetAtTime(SHUT[0] * V.z, t + q.d * 0.66, 0.024); f2.frequency.setTargetAtTime(SHUT[1] * V.z, t + q.d * 0.62, 0.028); L.setTargetAtTime(620, t + q.d * 0.66, 0.02);
+    if (!run) A.setTargetAtTime(top * 0.35, t - 0.012 > t0 ? t - 0.012 : t0, 0.01);
+    A.setTargetAtTime(top, t + q.d * 0.08, 0.018); A.setTargetAtTime(on ? top * (q.laugh ? 0.08 : 0.3) : 0.0001, t + q.d * (on ? 0.68 : q.up ? 0.95 : 0.72), on ? 0.018 : 0.026);
+    last = q.t + q.d;
+  });
+  const end = t0 + dur + 0.18; osc.start(t0); wob.start(t0); osc.stop(end); wob.stop(end);
+  osc.onended = () => { for (const n of [osc, wob, wg, f1, f2, nose, g1, g2, g0, body, lips, wool, bus]) n.disconnect(); };
   return () => { const t = ctx.currentTime; bus.gain.cancelScheduledValues(t); bus.gain.setTargetAtTime(0, t, 0.018); }; // (cut short: gone in a moment, without a click)
 }
 /** say a line, in someone's voice: { dur (s), stop } (silent where there is nothing to say, or no sound now) */
