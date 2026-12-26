@@ -117,11 +117,12 @@ export function createGifts(ctx) {
   }
 
   /* ---------- the mask ---------- */
-  let mask = null, eyes = null, worn = false;
+  const FACE = Object.fromEntries(Object.keys(REWARDS).filter((k) => REWARDS[k].at === 'face').map((k) => [k, REWARDS[k].beast ? 'mask_' + REWARDS[k].beast : 'wornmask'])), made = {};
+  let eyes = null, worn = '';
   function maskStep() {
-    const on = rewards.on('foxmask') && !P.dive; if (on !== worn && ctx.hero.headgear) {
-      worn = on; if (on && !mask) { const m = makeProp('wornmask'); m.position.set(0, 1.0, 0.128); mask = new THREE.Group(); mask.add(m); eyes = [-1, 1].map((k) => { const e = new THREE.Mesh(new THREE.SphereGeometry(0.026, 12, 8).scale(1.25, 0.62, 0.5), new THREE.MeshBasicMaterial({ color: 0x1c1612 })); e.position.set(k * 0.062, 1.03, 0.2); e.rotation.z = k * 0.3; mask.add(e); return e; }); }
-      ctx.hero.headgear(on ? mask : null);
+    const on = P.dive ? '' : Object.keys(FACE).find((k) => rewards.on(k)) || ''; if (on !== worn && ctx.hero.headgear) {
+      worn = on; if (on && !made[on]) { const m = makeProp(FACE[on]), mask = made[on] = new THREE.Group(); m.position.set(0, 1.0, 0.128); mask.add(m); mask.userData.eyes = [-1, 1].map((k) => { const e = new THREE.Mesh(new THREE.SphereGeometry(0.026, 12, 8).scale(1.25, 0.62, 0.5), new THREE.MeshBasicMaterial({ color: 0x1c1612 })); e.position.set(k * 0.062, 1.03, 0.2); e.rotation.z = k * 0.3; mask.add(e); return e; }); }
+      ctx.hero.headgear(on ? made[on] : null); eyes = on ? made[on].userData.eyes : null;
     }
     if (worn && eyes) { const n = clamp(ctx.night() * 1.3 - 0.15, 0, 1); for (const e of eyes) e.material.color.setRGB(0.012 + 1.0 * n, 0.008 + 0.72 * n, 0.006 + 0.2 * n); }
   }

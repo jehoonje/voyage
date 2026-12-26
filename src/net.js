@@ -17,7 +17,7 @@
 // BroadcastChannel the cells use (a heartbeat and a goodbye). One entry per open tab, bots never appear.
 import * as THREE from 'three';
 import { supabase } from './supabase.js';
-import { createCharacter, sanitize } from './character/character.js';
+import { createCharacter, sanitize, SCALE } from './character/character.js';
 import { DEFAULT_SPEC } from './character/parts.js';
 import { EMOTES, trophyPose, FIRE_SIT } from './emotes.js';
 import { BAG_PARTS } from './seats.js';
@@ -193,7 +193,7 @@ function localPresence() {
  */
 /* roomPos(x, z, lx, lz) → { x, z, up } | null: someone in a house's room (rl, rz: where in it) is shown there with you
  * when you are in the same room; anyone else sees them in the cabin itself (x, y, z as sent) */
-export function createNet({ scene: homeScene, camera, local = false, onEvent, ghost = null, share = null, hidePeer = null, warm = null, roomPos = null, seatedPose = null, onDeck = null }) {
+export function createNet({ scene: homeScene, camera, local = false, onEvent, ghost = null, share = null, hidePeer = null, warm = null, roomPos = null, seatedPose = null, onDeck = null, beastOf = null }) {
   const transport = local ? localTransport() : supabaseTransport();
   const presence = local ? localPresence() : supabasePresence();
   // who is online anywhere, by their presence key (this tab's own entry is left out)
@@ -298,6 +298,7 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
   function drop(p) {
     if (p.char) p.char.dispose();
     if (p.ghost) { p.ghost.dispose(); p.ghost = null; }
+    if (beastOf && p.beast) beastOf(p, 0, 0);
     onEvent && onEvent({ type: 'gone', from: p.id });
     p.label.remove(); pops.drop(p.id);
     peers.delete(p.id);
@@ -328,7 +329,7 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
       }
       const md = typeof m.md === 'string' && MD_RE.test(m.md) ? (m.md === 'g' && m.ws ? 'w' : m.md) : ''; // (a wingsuit goes out as a paraglider with a mark on it: what the apps before it can draw)
       // (a diver below the old sea floor sends its true depth as dy: the 1.1.1 apps and before keep to y)
-      const s = { at, x: num(m.x) - OX, y: Number.isFinite(m.dy) && Math.abs(m.dy) < 2000 ? m.dy : num(m.y, 2000), z: num(m.z), f: num(m.f, 10), v: Math.min(40, Math.abs(num(m.v))), sw: !!m.sw, si: !!m.si, fi: !!m.fi, g: m.g !== false, md };
+      const s = { at, x: num(m.x) - OX, y: Number.isFinite(m.dy) && Math.abs(m.dy) < 2000 ? m.dy : num(m.y, 2000), z: num(m.z), f: num(m.f, 10), v: Math.min(40, Math.abs(num(m.v))), sw: !!m.sw, si: !!m.si, fi: !!m.fi, g: m.g !== false, md, bt: Number.isInteger(m.bt) ? m.bt : 0 };
       // in a house's room: where in it (its own frame, metres)
       if (Array.isArray(m.rm) && m.rm.length === 2 && m.rm.every((v) => Number.isFinite(v) && Math.abs(v) < 20)) { s.rl = m.rm[0]; s.rz = m.rm[1]; if (Number.isInteger(m.st) && m.st > 0 && m.st < 200) s.seat = m.st; } // (st: the kind of piece they sit on there)
       // a jump across the map (travel): start again from there, rather than sliding all the way
@@ -496,10 +497,10 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
       }
       updateCells(s.x + OX, s.z);
       // send my state: often while it changes, now and then while still
-      const sig = `${s.x.toFixed(1)},${s.y.toFixed(1)},${s.dy === undefined ? '' : s.dy.toFixed(1)},${s.z.toFixed(1)},${s.face.toFixed(2)},${s.swim},${s.sitting},${s.fishing},${s.md || ''},${s.rm ? s.rm.join(',') + ',' + (s.seat || 0) : ''}`;
+      const sig = `${s.x.toFixed(1)},${s.y.toFixed(1)},${s.dy === undefined ? '' : s.dy.toFixed(1)},${s.z.toFixed(1)},${s.face.toFixed(2)},${s.swim},${s.sitting},${s.fishing},${s.md || ''}${s.bt || ''},${s.rm ? s.rm.join(',') + ',' + (s.seat || 0) : ''}`;
       if ((sig !== lastSig && wall >= sendAt) || wall >= sendAt + SEND_IDLE) {
         lastSig = sig; sendAt = wall + SEND_MOVING;
-        send({ t: 'st', ts: Math.round(performance.now()), x: +(s.x + OX).toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), f: +s.face.toFixed(3), v: +s.speed.toFixed(2), sw: s.swim, si: s.sitting, fi: s.fishing, g: s.grounded, md: s.md === 'w' ? 'g' : s.md || '', ...(s.md === 'w' ? { ws: 1 } : {}), ...(s.rm ? { rm: s.rm, ...(s.seat ? { st: s.seat } : {}) } : {}), ...(s.dy !== undefined ? { dy: +s.dy.toFixed(2) } : {}) });
+        send({ t: 'st', ts: Math.round(performance.now()), x: +(s.x + OX).toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), f: +s.face.toFixed(3), v: +s.speed.toFixed(2), sw: s.swim, si: s.sitting, fi: s.fishing, g: s.grounded, md: s.md === 'w' ? 'g' : s.md || '', ...(s.md === 'w' ? { ws: 1 } : {}), ...(s.bt ? { bt: s.bt } : {}), ...(s.rm ? { rm: s.rm, ...(s.seat ? { st: s.seat } : {}) } : {}), ...(s.dy !== undefined ? { dy: +s.dy.toFixed(2) } : {}) });
       }
       if (wall >= helloAt) { helloAt = wall + HELLO_EVERY; hello(); }
       // tell the whole world where I am standing (only when it changes, and now and then anyway)
@@ -564,7 +565,7 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
         const vis = shown.has(p) && !!p.char && p.char.ready && (!warm || p.warm === 'done' || (p.warm === 'pending' && now - p.warmAt > 1.5)); // (never held back long)
         if (p.char) p.char.root.visible = vis;
         if (p.ghost) p.ghost.show(vis);
-        if (!vis) { p.label.hidden = true; pops.place(p.id, dt); continue; }
+        if (!vis) { if (beastOf && p.beast) { beastOf(p, 0, dt); p.beast = 0; } p.label.hidden = true; pops.place(p.id, dt); continue; }
         const want = Math.min(DELAY_MAX, Math.max(DELAY_MIN, Math.min(0.25, p.gap || 0.2) + (p.late || 0) + 0.03));
         p.delay = p.delay === undefined ? want : p.delay + (want - p.delay) * Math.min(1, dt * 1.5); // (eased: no lurch)
         let q = sampleAt(p, now - p.delay), seat = 0;
@@ -598,9 +599,10 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
         if (p.char.suit) p.char.suit(p.md === 's');
         if (!!seat !== !!p.bagOff) { p.bagOff = !!seat; p.char.hideParts(BAG_PARTS, p.bagOff); } // (the bag off, as one's own is)
         p.char.animate(dt, p.P, q.v, pose);
+        if (beastOf) { p.beast = beastOf(p, q.bt && !p.md && !pose && !q.sw ? q.bt : 0, dt); p.char.root.scale.setScalar(p.beast ? 1e-4 : SCALE); } // (in an animal mask: the animal in their place)
         if (p.ghost && p.ghost.after) p.ghost.after(); // (drawn from the body as it is posed: a grapple's line from the fists)
         // name tag (and what they just caught) above the head
-        tmpV.set(p.P.x, p.P.y + 2.05, p.P.z).project(camera);
+        tmpV.set(p.P.x, p.P.y + (p.beast || 2.05), p.P.z).project(camera);
         const dist = Math.sqrt((p.P.x - s.x) ** 2 + (p.P.z - s.z) ** 2);
         if (tmpV.z > 1 || dist > 70) { p.label.hidden = true; pops.place(p.id, dt); }
         else {

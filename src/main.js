@@ -140,6 +140,7 @@ import { KINDS } from './houseKinds.js';
 import { kindShape, encodeLayout, extrasOf, firstRoom } from './cabin.js';
 import { createRewards, HUES } from './folk/rewards.js';
 import { createGifts } from './folk/gifts.js';
+import { createBeast, createMask, BEASTS, BEAST_KINDS } from './folk/beasts.js';
 import { createFolk } from './folk/folk.js';
 import { BAG_PARTS } from './seats.js';
 import { createDecorUI, cleanSets } from './decorUI.js';
@@ -375,6 +376,7 @@ const signs = createSigns(scene, {
 const wdb = createWorldDB({ offline: NET_LOCAL });
 const net = createNet({
   scene, camera, local: NET_LOCAL, onEvent: netEvent,
+  beastOf: (p, n, dt) => beastOf(p, side.on ? 0 : n, dt), // someone in an animal mask (folk/beasts.js)
   hidePeer: (id) => safety.peerBlocked(id), // someone you blocked isn't drawn
   onDeck: (id, q, v, dt) => { if (!side.on) bridges.peer(id, q, v, dt); }, // someone on a rope bridge: on its planks as they hang here
   // a house's room is one place: whoever is in it with you is in there with you (cabin.js)
@@ -848,6 +850,21 @@ const tour = createTour({
 });
 // wild animals, the hunting grounds and the rifle (animals.js, zones.js, hunting.js)
 const animals = createAnimals(scene);
+/* the animal masks (folk/beasts.js): on your own feet, with nothing in hand, you go about as the animal. ?mask=wolf tries one on */
+const MASK_TRY = BEASTS[DEBUG.get('mask')] ? DEBUG.get('mask') : '';
+const mask = createMask({ scene, animals, P, camera, hero, worn: () => rewards.value('beast', MASK_TRY), puff: (x, y, z) => { fx.smoke(x, y, z, 10, 0xe8e2d4); sfx.play('pluck', { vol: 0.3, rate: 0.7, ui: true }); },
+  free: () => started && !side.busy && !side.on && !tour.active && !P.swim && !P.dive && !raft.aboard && !raft.busy && !vehicles.riding && !glider.active && !dolphins.riding && !lookouts.holding && !homes.holding && !homes.placing && !actions.sitting && !actions.busy && !work.busy
+    && !indoorsNow() && !mines.inside() && !museum.inside && !grapple.busy && !folk.sitting && !folk.talking && !hunting.scoped && !hunting.down && !fishing.active && !coffee.active && !iglooGame.active && !decor.on && !camp.busy && !camp.observing && !driverView.on && !(lamp.k > 0.05) });
+if (NET_LOCAL) window.__mask = mask; // (for looking at it from outside, as with the folk above)
+/** another player in a mask: their animal under their name. Returns how high the name stands, or 0 */
+const theirs = new Map();
+function beastOf(p, n, dt) {
+  const k = BEAST_KINDS[n - 1] || ''; let b = theirs.get(p.id);
+  if (!k) { if (b) { b.off(); theirs.delete(p.id); fx.smoke(p.P.x, p.P.y + 0.6, p.P.z, 8, 0xe8e2d4); } return 0; }
+  if (!b) theirs.set(p.id, (b = createBeast(scene, animals)));
+  if (b.kind !== k) { if (!b.be(k)) return 0; fx.smoke(p.P.x, p.P.y + 0.6, p.P.z, 8, 0xe8e2d4); }
+  b.update(dt, performance.now(), p.P, p.v || 0, camera); return BEASTS[k].tag;
+}
 const swampLife = createSwampLife(scene); // the swamps' crocodiles, herons and cranes
 // the sea's floor and what lives in it (seaFlora.js, seaLife.js; the scans are fetched only once the sea is near)
 const seaModels = createSeaModels();
@@ -879,7 +896,7 @@ const museum = createMuseum({ scene, P, seaModels, treasureModels: treasures.mod
 const wild = joinWild(joinWild(animals, swampLife), seaLife); // (the rifle, the harpoon and the health see them all as one)
 const animalView = { x: 0, z: 1 }, lookV = new THREE.Vector3(); // where the camera looks, level (game comes in out of shot)
 const hunting = createHunting({
-  P, progress, animals: wild, hero, fx, work, crafting, tour, scene, ease: () => rewards.hurt(), bearCoat: () => rewards.value('bear', 1), knife: () => rewards.value('dress', 1), // (a quilted vest, a bearhide coat, a hunter's knife)
+  P, progress, animals: wild, hero, fx, work, crafting, tour, scene, ease: () => rewards.hurt() * mask.power.hurt, bearCoat: () => rewards.value('bear', 1), knife: () => rewards.value('dress', 1), // (a quilted vest, a bearhide coat, a hunter's knife)
   onRespawn: (spot) => {
     if (vehicles.riding) vehicles.dismount();
     if (raft.aboard) raft.stepOff();
@@ -3012,11 +3029,11 @@ function stepInner(now) {
   // a swamp underfoot: slow going through the mud and the reeds, slower still wading its pools (a boat goes as ever)
   { const ss = sample(P.x, P.z), sw = biome(ss) === 'swamp' && !rewards.on('bogboots') ? (ss.h < -0.15 ? SWAMP_WADE : SWAMP_MUD) : 1;
     mire += (sw - mire) * Math.min(1, dt * 3); }
-  P.pace = paceFor(progress.state.lvl) * (1 + progress.buff('speed').k) * (1 + progress.buff('ginger').k) * rewards.pace(crafting.bonus('boots'), underFoot(dt)) * mire * falls.pace; // (a gingerbread man: twice as quick) (dazed after a hard landing: slow, coming back)
+  P.pace = paceFor(progress.state.lvl) * (1 + progress.buff('speed').k) * (1 + progress.buff('ginger').k) * rewards.pace(crafting.bonus('boots'), underFoot(dt)) * mask.power.pace * mire * falls.pace; // (a gingerbread man: twice as quick) (dazed after a hard landing: slow, coming back)
   // snow underfoot: slippery on a slope until you've earned crampons (several snowfields found)
   P.grip = biome(sample(P.x, P.z)) === 'snow' && winterAt(P.x, P.z) < 0.5 ? (progress.crampons || rewards.on('snowgrips') ? 'spikes' : 'slick') : rewards.on('goatshoes') ? 'spikes' : null; // a snowy meadow isn't an icy peak
   P.runPace = runPaceFor(store.mode === 'account' ? store.uid : null, perks.run, P.swim) * DEBUG_RUN; P.swimPace = perks.swim * rewards.value('swim', 1); // the admin runs twice as fast
-  P.jumpH = jumpFor(progress.state.lvl) + rewards.jump() / JUMP_M; P.jumpReach = jumpReach(P.jumpH, progress.state.lvl >= FLASH_LVL); // Lv.10: higher (2.5 m), then higher each level; and the flash jump
+  P.jumpH = jumpFor(progress.state.lvl) + (rewards.jump() + mask.power.jump) / JUMP_M; P.jumpReach = jumpReach(P.jumpH, progress.state.lvl >= FLASH_LVL); // Lv.10: higher (2.5 m), then higher each level; and the flash jump
   /* aboard a raft the stick rows instead of walking (see raft.js) */
   let wish = null;
   if ((raft.aboard || vehicles.riding || glider.active || dolphins.riding) && !actions.busy && !hero.edging) {
@@ -3068,7 +3085,9 @@ function stepInner(now) {
   const hs = Math.hypot(P.vx, P.vz);
   wading.update(dt, now, P, hs, onFoot && !glider.active && !vehicles.riding && !raft.aboard && !actions.sitting, worldTime(), env.light, ph.impact || 0);
   const eatP = eatStep(dt, inp.mag > 0.35 || !onFoot || P.swim); // a gingerbread man in hand (walking off finishes it at once)
-  hero.animate(dt, P, hs, taken ? side.passage.pose : feedback.pose || bottles.pose || glidePose || benchPose || folk.pose || eatP || lookPose || campPose || homePose || raftPose || vehPose || dolphins.pose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose);
+  const posed = taken ? side.passage.pose : feedback.pose || bottles.pose || glidePose || benchPose || folk.pose || eatP || lookPose || campPose || homePose || raftPose || vehPose || dolphins.pose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose;
+  hero.animate(dt, P, hs, posed);
+  mask.update(dt, now, !!posed || !!taken);
   glider.after(dt, now, camera.position); // (a wingsuit's webs, between the limbs as they now are)
   grapple.render(); // the wire from the fist as the body now stands (after the pose, not a frame behind it)
   raft.postUpdate(now, dt);
@@ -3100,7 +3119,7 @@ function stepInner(now) {
   }
   // third-person camera, kept above terrain
   // trees between hero and camera dissolve (see forestry.occlude)
-  const headY = P.y + 1.3 - dolphins.lift * 0.6 - bridges.bob * 0.6; // (on a dolphin's leap the eye goes up only a part of the way: you are seen to fly)
+  const headY = P.y + 1.3 - mask.eye - dolphins.lift * 0.6 - bridges.bob * 0.6; // (on a dolphin's leap the eye goes up only a part of the way: you are seen to fly)
   // choosing a plot for a home: the camera stands back and looks down a little, so the whole plot is in view
   placeView += ((homes.placing ? 1 : 0) - placeView) * Math.min(1, dt * 2.5);
   if (placeView < 0.002) placeView = 0;
@@ -3184,7 +3203,7 @@ function stepInner(now) {
   { const l = Math.hypot(lookV.x, lookV.z) || 1; animalView.x = lookV.x / l; animalView.z = lookV.z / l; }
   { const wctx = {
     running: inp.run && inp.mag > 0.5, riding: vehicles.riding || raft.aboard || glider.active || dolphins.riding, swimming: P.swim, down: hunting.down || tour.active,
-    onBite: hunting.bite, onNotice: hunting.notice, lure: rewards.on('treats') && !hunting.scoped && !(inp.run && inp.mag > 0.5) && !vehicles.riding, view: animalView, fogFar: scene.fog ? scene.fog.far : 0, lamp: lamp.k > 0.2, camera,
+    onBite: hunting.bite, onNotice: hunting.notice, kin: mask.kind, lure: rewards.on('treats') && !hunting.scoped && !(inp.run && inp.mag > 0.5) && !vehicles.riding, view: animalView, fogFar: scene.fog ? scene.fog.far : 0, lamp: lamp.k > 0.2, camera,
   };
     if (SEE && animals.ready && !tour.active) { animals.parade(SEE.split(','), P.x, P.z, Math.atan2(animalView.x, animalView.z), DEBUG.get('do') || 'calm'); SEE = null; }
     animals.update(dt, now, P.x, P.z, wctx); swampLife.update(dt, now, P.x, P.z, wctx); }
@@ -3307,6 +3326,7 @@ function stepInner(now) {
   const seen = homes.cabin.netPos(); // (in the house's room: the others see you in the cabin itself)
   placeMyEmoji(dt);
   net.update(dt, netState = {
+    bt: mask.id,
     x: seen ? seen.x : P.x, ...diveY(seen ? seen.y : P.y), z: seen ? seen.z : P.z, rm: seen ? seen.rm : null, seat: seen ? homes.cabin.seatOn : 0, face: P.face, speed: hs, swim: P.swim || dolphins.riding, grounded: P.grounded, sitting: actions.sitting, fishing: fishing.active && fishing.state !== 'trophy',
     md: dolphins.riding ? 'd' : vehicles.rideKind ? 'r:' + vehicles.rideKind : raft.aboard && raft.raft ? `b:${raft.raft.kind}:${raft.seat}${raft.raft.remote ? ':p:' + raft.raft.remote.id : ''}` : glider.active ? (glider.suit ? 'w' : 'g') : grapple.md || (P.swim && suited() ? 's' : ''), // (on the grapple: the throw, the hang and the line, drawn for the others too)
   });

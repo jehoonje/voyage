@@ -6,7 +6,7 @@ const noop = () => {}, g2d = new Proxy({}, { get: (t, k) => (/^create(Radial|Lin
 globalThis.document = { createElement: () => ({ getContext: () => g2d, width: 0, height: 0, style: {} }), addEventListener: noop }; globalThis.localStorage = { getItem: () => null, setItem: noop }; globalThis.location = { search: '' };
 const THREE = await import('three');
 const { createGifts, homeSpots, HOME_PIECES, TUNE } = await import('../src/folk/gifts.js');
-const { REWARDS, createRewards, cleanFolk, joinFolk, HUES, RESTS } = await import('../src/folk/rewards.js');
+const { REWARDS, MASKS, createRewards, cleanFolk, joinFolk, HUES, RESTS } = await import('../src/folk/rewards.js');
 const { KINDS } = await import('../src/folk/props.js');
 const { createFalls } = await import('../src/falls.js');
 const { STORIES, BEATS } = await import('../src/folk/stories.js');
@@ -25,7 +25,7 @@ run(12); ok('  and stay a while', G.debug.blooms.count === grown); run(10); ok('
 air = true; P.vx = 20; run(3, (dt) => { P.x += 20 * dt; }); const puffs = G.debug.puffs.length; ok('smoke behind you in the air', puffs > 40, puffs); air = false; P.vx = 0; run(10); ok('  gone by and by', G.debug.puffs.length === 0);
 ok('a firework goes up, and those near you are told', G.sendUp() && told.length === 1 && Number.isFinite(told[0].x + told[0].y + told[0].z)); run(2); ok('  it opens', G.debug.shows.length === 1 && G.debug.shows[0].bang); run(4); ok('  and is over', G.debug.shows.length === 0);
 for (let i = 0; i < 4; i++) G.firework(i, 5, 0); ok('no more than four at a time', G.firework(9, 5, 0) === false); run(6);
-ok('the mask is on your face', !!head); rewards.wear('foxmask', false); run(0.1); ok('  and off it', head === null);
+for (const k of ['foxmask', ...MASKS]) { rewards.wear(k, true); run(0.1); ok(`${REWARDS[k].name}: on your face`, !!head); } rewards.wear(MASKS[4], false); run(0.1); ok('  and off it', head === null);
 ok('a buoy needs the water', !G.leaveBuoy() && !rewards.buoy); sea = 0.2; ok('  and is left on it', G.leaveBuoy() && rewards.buoy.length === 2); sea = null;
 heard.length = 0; sit = true; run(20); ok('the music box plays while you sit', heard.length >= 2, heard.length); sit = false; run(1);
 ok('its tune keeps to its bars', TUNE.every(([b, l]) => b >= 0 && b < 16 && l > 0));

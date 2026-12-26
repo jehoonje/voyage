@@ -34,6 +34,16 @@ export const REWARDS = {
     icon: I('<path d="M4 7h32v2H4z" fill="#6a4426"/><path d="M8 9h8v8H8z" fill="#d8487a"/><path d="M16 9h8v8h-8z" fill="#e8c04a"/><path d="M24 9h8v8h-8z" fill="#4a9ad0"/><path d="M8 17h8v8H8z" fill="#5fb48a"/><path d="M16 17h8v8h-8z" fill="#8a5ab0"/><path d="M24 17h8v8h-8z" fill="#e8762c"/><path d="M8 25h8v8H8z" fill="#4a9ad0"/><path d="M16 25h8v8h-8z" fill="#d8487a"/><path d="M24 25h8v8h-8z" fill="#e8c04a"/>') },
   foxmask: { name: 'Fox Mask', at: 'face', desc: 'Its eyes shine a little in the dark',
     icon: I('<path d="M6 5l8 7h12l8-7 1 15-9 12-6 4-6-4L5 20z" fill="#e0762c"/><path d="M20 22l8 6-8 8-8-8z" fill="#f4efe2"/><path d="M11 18l6 3M29 18l-6 3" stroke="#1c1612" stroke-width="2.6" stroke-linecap="round"/><circle cx="20" cy="30" r="1.8" fill="#1c1612"/>') },
+  rabbitmask: { name: 'Hare Mask', at: 'face', beast: 'rabbit', desc: 'You turn into a hare · you jump 1.2 m higher and run 15% faster, and grazing animals do not fear you',
+    icon: I('<path d="M13 16C8 8 9 1 12 1s5 7 4 14zM27 16c5-8 4-15 1-15s-5 7-4 14z" fill="#b89a78"/><path d="M20 12c9 0 13 6 13 13s-6 12-13 12S7 32 7 25s4-13 13-13z" fill="#c9ae8c"/><circle cx="14" cy="21" r="2" fill="#1c1612"/><circle cx="26" cy="21" r="2" fill="#1c1612"/><path d="M17 27h6l-3 3z" fill="#d88a8a"/>') },
+  deermask: { name: 'Deer Mask', at: 'face', beast: 'deer', desc: 'You turn into a deer · you run 40% faster, and grazing animals do not fear you',
+    icon: I('<path d="M14 13C7 11 4 7 5 2M8 8L4 9M26 13c7-2 10-6 9-11M32 8l4 1" stroke="#7a5a38" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M12 13h16l2 8-5 14c-2 4-8 4-10 0l-5-14z" fill="#a8703f"/><path d="M16 27h8l-1 8c-1 3-5 3-6 0z" fill="#e8d2b0"/><circle cx="14" cy="21" r="2" fill="#1c1612"/><circle cx="26" cy="21" r="2" fill="#1c1612"/><path d="M17 32h6l-3 3z" fill="#1c1612"/>') },
+  boarmask: { name: 'Boar Mask', at: 'face', beast: 'boar', desc: 'You turn into a wild boar · you run 20% faster and are hurt 30% less',
+    icon: I('<path d="M8 6l6 6h12l6-6 1 14-6 13H13L7 20z" fill="#5a4636"/><ellipse cx="20" cy="29" rx="7" ry="5" fill="#8a6a58"/><circle cx="17.500" cy="29" r="1.300" fill="#1c1612"/><circle cx="22.500" cy="29" r="1.300" fill="#1c1612"/><circle cx="14" cy="21" r="2" fill="#1c1612"/><circle cx="26" cy="21" r="2" fill="#1c1612"/><path d="M11 33c-2-2-2-5 0-7M29 33c2-2 2-5 0-7" stroke="#f4efe2" stroke-width="2.6" fill="none" stroke-linecap="round"/>') },
+  wolfmask: { name: 'Wolf Mask', at: 'face', beast: 'wolf', desc: 'You turn into a wolf · you run 30% faster, and wolves leave you alone',
+    icon: I('<path d="M6 3l8 9h12l8-9 1 17-8 12-7 5-7-5-8-12z" fill="#7c8288"/><path d="M20 20l7 8-7 9-7-9z" fill="#dfe2e4"/><path d="M11 18l6 3M29 18l-6 3" stroke="#e8c04a" stroke-width="2.800" stroke-linecap="round"/><path d="M17 31h6l-3 3z" fill="#1c1612"/>') },
+  bearmask: { name: 'Bear Mask', at: 'face', beast: 'bear', desc: 'You turn into a bear · you are hurt half as much, and wolves and bears leave you alone',
+    icon: I('<circle cx="9" cy="10" r="5" fill="#5a3a24"/><circle cx="31" cy="10" r="5" fill="#5a3a24"/><circle cx="20" cy="21" r="15" fill="#6a4730"/><ellipse cx="20" cy="27" rx="7" ry="5.500" fill="#b08a60"/><circle cx="14" cy="21" r="2" fill="#1c1612"/><circle cx="26" cy="21" r="2" fill="#1c1612"/><ellipse cx="20" cy="25" rx="3" ry="2" fill="#1c1612"/>') },
   flowerpouch: { name: 'Flower Pouch', at: 'on', desc: 'Flowers open where you walk, for 20 seconds',
     icon: I('<path d="M12 15h16l5 14a6 6 0 01-6 8H13a6 6 0 01-6-8z" fill="#8a6aa0"/><path d="M11 13h18v4H11z" fill="#e8dcc0"/><circle cx="14" cy="9" r="4" fill="#e8c04a"/><circle cx="21" cy="6" r="4" fill="#d878a8"/><circle cx="27" cy="10" r="4" fill="#f2f0e8"/>') },
   buoy: { name: 'Glass Buoy', at: 'use', desc: 'Leave it on the water: the map shows it, and it glows at night',
@@ -105,6 +115,8 @@ export const REWARDS = {
   hammock: { name: 'Travel Hammock', at: 'use', desc: 'Open it anywhere and lie down · after half a minute you run 10% faster for 3 minutes',
     icon: I('<path d="M4 4v32M36 4v32" stroke="#6a4426" stroke-width="3.4" stroke-linecap="round"/><path d="M5 12c5 14 25 14 30 0-4 20-26 20-30 0z" fill="#4a9ad0"/><path d="M8 18c6 9 18 9 24 0" stroke="#f4f1e8" stroke-width="2" fill="none"/>') },
 };
+/** the animal masks, in the order they come: one for each of the first five stories you see to their end (folk.js) */
+export const MASKS = Object.keys(REWARDS).filter((k) => REWARDS[k].beast);
 export const WORN = new Set(['feet', 'body', 'charm', 'face']);
 /** how long to rest on what you open out of the bag, and what it does: s sat, s of being 10% quicker */
 export const RESTS = { chair: [60, 120], bench: [30, 120], swing: [60, 240], hammock: [30, 180] };
@@ -150,6 +162,8 @@ export function createRewards(progress, { onChange = () => {}, onUse = () => {} 
     mark(id) { write().done[id] = 1; progress.touch(); }, see(id) { if (!(read() && read().seen && read().seen[id])) { write().seen[id] = 1; progress.touch(); } },
     /** yours now, and on at once */
     give(id) { const f = write(); if (!REWARDS[id] || f.own[id]) return false; f.own[id] = 1; wear(id, true); return true; },
+    /** yours now, but left in the bag */
+    keep(id) { const f = write(); if (!REWARDS[id] || f.own[id]) return false; f.own[id] = 1; f.on[id] = 0; progress.touch(); onChange(id); return true; },
     /** the numbers the game asks for (each what it is with nothing owned) */
     /** pace: at: { river, sand }: by a river or a lake, on sand (each only where its shoes are worn) */
     pace: (boots, at = {}) => Math.max(boots, best('pace', 1), at.river ? best('river', 1) : 1, at.sand ? best('sand', 1) : 1), jump: () => best('jump', 0), hurt: () => best('hurt', 1), breath: () => best('breath', 0), sight: () => best('sight', 0), lamp: () => best('lamp', 1),

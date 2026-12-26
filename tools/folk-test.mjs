@@ -20,7 +20,7 @@ let clock = 0; const real = performance.now.bind(performance); performance.now =
 const THREE = await import('three');
 const { PEOPLE, byId, homeOf } = await import('../src/folk/people.js');
 const { BEATS, IDLE, STORIES, QUESTS, storyOf, beatFor, nextStep, ended, isStep, linesOf, wayTo, fillWay } = await import('../src/folk/stories.js');
-const { REWARDS, cleanFolk, joinFolk, createRewards } = await import('../src/folk/rewards.js');
+const { REWARDS, MASKS, cleanFolk, joinFolk, createRewards } = await import('../src/folk/rewards.js');
 const { DOING, ENDS, STAND, lapAt, talkPose } = await import('../src/folk/doing.js');
 const { makeProp, HELD } = await import('../src/folk/props.js');
 const { createFolk, endCentre, raceWay, fireOf, placeFrom, beatTime, FAR_HOUSE } = await import('../src/folk/folk.js');
@@ -63,7 +63,7 @@ for (const s of STORIES) {
 ok('and met in any other order nobody is stuck', (() => { // everyone in turn, whoever has something: it always ends
   for (let k = 0; k < 40; k++) { const d = {}, order = [...PEOPLE].sort((a, b) => Math.sin(k * 91 + a.x * 7 + (a.house || a).x) - Math.sin(k * 91 + b.x * 7 + (b.house || b).x)); for (let r = 0; r < 12; r++) for (const p of order) { const q = beatFor(p.id, d); if (q) d[q.id] = 1; } if (!STORIES.every((s) => ended(s, d))) return false; } return true; })());
 const gives = beats.map((b) => b.give).filter(Boolean);
-ok('forty-eight rewards, each given once', gives.length === 48 && new Set(gives).size === 48 && gives.every((g) => REWARDS[g]) && Object.keys(REWARDS).length === 48, gives.join(' '));
+ok('forty-eight rewards, each given once', gives.length === 48 && new Set(gives).size === 48 && gives.every((g) => REWARDS[g]) && Object.keys(REWARDS).filter((k) => !REWARDS[k].beast).length === 48, gives.join(' '));
 ok('the way is told right', wayTo({ x: 0, z: 0 }, { x: 0, z: -1200 }, true).dir === '북쪽' && wayTo({ x: 0, z: 0 }, { x: 900, z: 900 }, false).dir === 'southeast' && wayTo({ x: 0, z: 0 }, { x: 0, z: -1200 }, true).km === '1.2km' && wayTo({ x: 0, z: 0 }, { x: -400, z: 10 }, false).km === '400 m' && fillWay('{km} {dir}', { km: 'a', dir: 'b' }) === 'a b');
 
 /* ---------- the quests ---------- */
@@ -172,6 +172,7 @@ for (const s of STORIES) {
   goTo(endCentre(s).x + 400, endCentre(s).z); const none = there.every((q) => !q.char); goTo(endCentre(s).x + 30, endCentre(s).z); run(2); ok('  and there they stay, for whenever you come back', none && there.every((q) => q.char && q.slot === 'end'));
   const r = there[0]; goTo(r.P.x + 40, r.P.z); by(r); run(0.1); ok('  and no one of them wears a ❗ any more', there.every((q) => !beatFor(q.p.id, rewards.done))); 
 }
+ok('five animal masks too, one for each of the first five stories, left in the bag', MASKS.length === 5 && MASKS.every((k) => rewards.own(k) && !rewards.on(k)) && MASKS.every((k) => pr.log.filter((l) => l[0] === REWARDS[k].name).length === 1));
 ok('all forty-eight rewards are yours', gives.every((g) => rewards.own(g)));
 ok('XP for each step and each story', pr.log.filter((l) => l[0] === 'xp').reduce((s, l) => s + l[1], 0) === STORIES.reduce((s, q) => s + q.path.length * 30 + 150, 0), pr.log.filter((l) => l[0] === 'xp').length);
 ok('only what was asked for was taken', beats.filter((b) => b.deed === 'bring').every((b) => pr.state.items[b.bring[0]] === 2), JSON.stringify(pr.state.items));

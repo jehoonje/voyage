@@ -27,6 +27,8 @@ const chair = (x = 0, z = 0, ry = 0, cloth = 0xc4622c) => {
   return out;
 };
 /* ---- pieces used more than once ---- */
+/** a mask: the shell, the muzzle, the nose, and each side's own */
+const face = (c, muzzle, nose, side) => [put([ball(0.16).scale(1, 0.92, 0.5), c]), put([ball(0.09).scale(1.05, 0.72, 0.78), muzzle, 0, -0.06, 0.05]), put([ball(0.026).scale(1.2, 0.8, 0.8), nose, 0, -0.03, 0.12]), ...[-1, 1].flatMap(side)];
 const bench = (x, z, c) => [put([box(1.5, 0.05, 0.36), c, x, 0.395, z]), ...[-0.62, 0.62].flatMap((a) => [-0.12, 0.12].map((k) => put([rod(0.032, 0.38, 6), WOOD, x + a, 0.19, z + k])))];
 const cairn = (x, z, n) => Array.from({ length: n }, (_, i) => put([new THREE.DodecahedronGeometry(0.19 - i * 0.028, 0).scale(1.15, 0.42, 1), [0x8f8a84, 0xa09a92, 0x7c7873][i % 3], x + Math.sin(i * 2.1) * 0.02, 0.07 + i * 0.105, z + Math.cos(i * 1.7) * 0.02, 0, i * 1.3]));
 /** foxtail grass: stems, each with its brush */
@@ -141,6 +143,11 @@ const MAKE = {
   mygramo: () => gramophone(0, 0),
   bloom: () => [put([rod(0.006, 0.16, 4), 0x5a8a3a, 0, 0.08]), ...[0, 1, 2, 3, 4].map((i) => put([ball(0.026).scale(1, 0.45, 1.3), 0xffffff, Math.sin(i * 1.257) * 0.032, 0.165, Math.cos(i * 1.257) * 0.032, 0, i * 1.257]))],
   wornmask: () => [put([ball(0.16).scale(1, 0.92, 0.5), 0xe0762c]), put([ball(0.09).scale(1.1, 0.7, 0.75), 0xf4efe2, 0, -0.06, 0.05]), put([new THREE.ConeGeometry(0.03, 0.05, 6), 0x1c1612, 0, -0.035, 0.125, Math.PI / 2]), ...[-1, 1].flatMap((k) => [put([new THREE.ConeGeometry(0.052, 0.13, 5), 0xe0762c, k * 0.095, 0.155, 0.01, 0, 0, -k * 0.25]), put([new THREE.ConeGeometry(0.028, 0.08, 5), 0x2a1c16, k * 0.095, 0.15, 0.03, 0, 0, -k * 0.25]), put([box(0.05, 0.012, 0.012), 0xc84a4a, k * 0.105, -0.03, 0.062, 0, k * 0.4, k * 0.3])])],
+  mask_rabbit: () => face(0xc9ae8c, 0xf0e4d0, 0xd88a8a, (k) => [put([ball(0.03).scale(1, 4.2, 0.5), 0xb89a78, k * 0.065, 0.25, 0, -0.05, 0, -k * 0.16]), put([ball(0.018).scale(1, 4.4, 0.4), 0xe8b8b0, k * 0.065, 0.25, 0.013, -0.05, 0, -k * 0.16])]),
+  mask_deer: () => face(0xa8703f, 0xe8d2b0, 0x1c1612, (k) => [put([ball(0.03).scale(0.7, 1.9, 0.5), 0x8a5a34, k * 0.165, 0.09, 0, 0, 0, -k * 1.0]), put([rod(0.011, 0.24), 0x7a5a38, k * 0.1, 0.24, 0, 0, 0, -k * 0.5]), put([rod(0.008, 0.11), 0x7a5a38, k * 0.155, 0.24, 0.02, 0.4, 0, -k * 1.3]), put([rod(0.008, 0.1), 0x7a5a38, k * 0.12, 0.33, 0, 0, 0, k * 0.4])]),
+  mask_boar: () => face(0x5a4636, 0x8a6a58, 0x8a6a58, (k) => [put([new THREE.ConeGeometry(0.045, 0.12, 5), 0x4a382a, k * 0.1, 0.15, 0, 0.2, 0, -k * 0.5]), put([new THREE.ConeGeometry(0.012, 0.075, 6), 0xf4efe2, k * 0.07, -0.05, 0.11, 0.2, 0, -k * 0.35]), put([ball(0.012), 0x1c1612, k * 0.02, -0.04, 0.142])]),
+  mask_wolf: () => face(0x7c8288, 0xdfe2e4, 0x1c1612, (k) => [put([new THREE.ConeGeometry(0.05, 0.14, 5), 0x6a7076, k * 0.095, 0.16, 0.01, 0, 0, -k * 0.2]), put([new THREE.ConeGeometry(0.028, 0.09, 5), 0x2a2e34, k * 0.095, 0.155, 0.03, 0, 0, -k * 0.2]), put([ball(0.05).scale(1, 0.6, 0.4), 0x5c6268, k * 0.07, 0.075, 0.05])]),
+  mask_bear: () => face(0x6a4730, 0xb08a60, 0x1c1612, (k) => [put([ball(0.05).scale(1, 1, 0.6), 0x5a3a24, k * 0.12, 0.13, 0]), put([ball(0.03).scale(1, 1, 0.6), 0xb08a60, k * 0.12, 0.128, 0.018])]),
   mysail: () => [put([rod(0.045, 2.7, 7), WOOD, 0, 1.4, 0.05]), put([rod(0.028, 1.7), WOOD, 0, 2.5, 0.08, 0, 0, Math.PI / 2]), put([rod(0.028, 1.7), WOOD, 0, 0.95, 0.08, 0, 0, Math.PI / 2]), ...Array.from({ length: 7 }, (_, i) => { const u = i / 6 * 2 - 1; return put([box(1.6, 0.235, 0.012), i % 3 === 1 ? 0x2c6a8a : 0xf4efe2, 0, 1.03 + i * 0.232, 0.08 + 0.2 * (1 - u * u), -u * 0.42]); })],
   paw: () => [put([rod(0.09, 0.012, 12).scale(1, 1, 0.85), 0x3a2c20, 0, 0.02]), ...[-1.5, -0.5, 0.5, 1.5].map((k) => put([rod(0.034, 0.012, 8).scale(1, 1, 1.25), 0x3a2c20, k * 0.052, 0.02, 0.115 - Math.abs(k) * 0.018]))],
   button: () => [put([rod(0.085, 0.022, 14), 0x2a2e34, 0, 0.03, 0, 0.25]), ...[-1, 1].map((k) => put([rod(0.014, 0.03, 6), 0xd8dce0, k * 0.025, 0.032, 0, 0.25]))],

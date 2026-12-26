@@ -320,7 +320,7 @@ export function createAnimals(scene, { protos = null } = {}) {
 
   function prey(a, dt, px, pz, ctx) {
     const sp = a.sp, d = Math.hypot(a.x - px, a.z - pz);
-    const scare = sp.flee * (ctx.running ? 1.35 : ctx.riding ? 1.6 : 1) * (ctx.crouch ? 0.6 : 1);
+    const scare = sp.flee * (ctx.running ? 1.35 : ctx.riding ? 1.6 : 1) * (ctx.crouch ? 0.6 : 1) * (ctx.kin === 'rabbit' || ctx.kin === 'deer' || ctx.kin === 'boar' ? 0 : 1); // (one of their own: folk/beasts.js)
     const alarmed = alarmAt && Math.hypot(alarmAt.x - a.x, alarmAt.z - a.z) < alarmAt.r;
     // treats in your pocket (folk/rewards.js), going softly: rabbits and deer come up to you, and stay about
     if (ctx.lure && !alarmed && (a.kind === 'rabbit' || a.kind === 'deer') && d < 34 && a.state !== 'flee') {
@@ -365,7 +365,8 @@ export function createAnimals(scene, { protos = null } = {}) {
     const sp = a.sp, d = Math.hypot(a.x - px, a.z - pz);
     const zone = a.zone;
     // you are fair game while you are on foot in their ground
-    const inGround = zone && Math.hypot(px - zone.x, pz - zone.z) < zone.r + 20 && !ctx.riding && !ctx.swimming && !ctx.down;
+    const inGround = zone && Math.hypot(px - zone.x, pz - zone.z) < zone.r + 20 && !ctx.riding && !ctx.swimming && !ctx.down
+      && !(a.hp === sp.hp && (ctx.kin === 'bear' || (ctx.kin === 'wolf' && a.kind === 'wolf'))); // (wolves let a wolf be, and nobody troubles a bear: until it is shot at)
     const alarmed = alarmAt && Math.hypot(alarmAt.x - a.x, alarmAt.z - a.z) < alarmAt.r * 1.4;
     a.t -= dt; a.bite = Math.max(0, a.bite - dt);
     // a lit lantern: wolves won't face it — they turn tail and keep off while it burns
@@ -563,6 +564,9 @@ export function createAnimals(scene, { protos = null } = {}) {
       };
       compileFor(renderer, tmp, camera, scene, target).then(done, done); // (built for the target the world is drawn into)
     },
+    /** a body of this kind for someone to go about in (folk/beasts.js), or null; and back into the pool */
+    lend(kind) { return ready && proto[kind] ? body(kind) : null; },
+    giveBack(b) { b.rig.reset(); const kept = pool[b.kind] || (pool[b.kind] = []); if (kept.length < POOL) kept.push(b); },
     /** testing aid (main.js ?see=deer,wolf&do=run): one of each kind before you, minding its own business. how: 'calm' (grazing,
      *  walking about), 'run' (round and round), 'bite' (at the air), 'fall' (runs, is shot, gets up again) */
     parade(kinds, x, z, face, how = 'calm') {

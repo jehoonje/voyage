@@ -9,7 +9,7 @@ import { sample } from '../world.js';
 import { seatSpots, stepOff, sitDown, SIT_TIME } from '../seats.js';
 import { PEOPLE, byId, homeOf } from './people.js';
 import { BEATS, IDLE, STORIES, QUESTS, storyOf, beatFor, nextStep, ended, isStep, linesOf, wayTo, fillWay } from './stories.js';
-import { REWARDS, RESTS } from './rewards.js';
+import { REWARDS, RESTS, MASKS } from './rewards.js';
 import { DOING, STAND, CHAIR, ENDS, lapAt, talkPose } from './doing.js';
 import { makeProp, HELD, SOLID } from './props.js';
 import { EMOTES } from '../emotes.js';
@@ -297,7 +297,7 @@ export function createFolk(ctx) {
     veil.style.opacity = String(Math.max(0, 1 - (S.t - IN) / 0.8));
     if (S.t > IN + HOLD || (S.skip && S.t > IN + 1)) {
       scene2 = null; card.hidden = shut.hidden = true; veil.style.opacity = '0'; cine.on = false; document.body.classList.remove('folk-talk'); ctx.onTalk(false);
-      progress.toast('Quest complete', say(S.st.name), `+${STORY_XP} XP`); progress.gain(STORY_XP); for (const id in E.at) recOf[id].wait = true; ctx.onChange();
+      progress.toast('Quest complete', say(S.st.name), `+${STORY_XP} XP`); progress.gain(STORY_XP); for (const id in E.at) recOf[id].wait = true; masks(); ctx.onChange();
     }
   }
 
@@ -384,9 +384,11 @@ export function createFolk(ctx) {
     eul.set(H.pitch || 0, f + (H.flip ? Math.PI : 0), 0, 'YXZ'); if (H.flip) eul.x = -eul.x; if (H.hand === 'R' && talking) eul.x = 1.1; m.quaternion.setFromEuler(eul); m.scale.setScalar(k);
   }
 
+  /** a mask for each of the first five stories seen to their end, whichever they are */
+  function masks() { let n = 0; for (const id of MASKS.slice(0, STORIES.filter(over).length)) if (rewards.keep(id)) { n++; progress.toast(REWARDS[id].name, tt('A mask to turn into an animal'), tt('Double-tap it in your bag to put it on')); } return n; }
   const GIVES = Object.values(BEATS).flat().filter((q) => q.give).map((q) => [q.id, q.give]); let healT = 2;
   function update(dt, inp) {
-    if ((healT -= dt) <= 0) { healT = 20; if (!talk && rewards.heal(GIVES)) ctx.onChange(); } // (a thing an older version of the game dropped from the save)
+    if ((healT -= dt) <= 0) { healT = 20; if (!talk && !scene2 && rewards.heal(GIVES) + masks()) ctx.onChange(); } // (a thing an older version of the game dropped from the save)
     if (!awake) return;
     if ((slow -= dt) <= 0) { slow = 1; tidy(); }
     if ((build -= dt) <= 0) { build = 0.3; // one of them at a time comes into being
