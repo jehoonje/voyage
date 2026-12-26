@@ -149,6 +149,7 @@ const pile = () => find('fk-pile').kids.map((k) => k.textContent);
   steer = { mag: 1 }; run(0.25); ok('pushing the stick ends it', !F.debug.talk); steer = idle; run(4); ok('and it does not start again by itself while you stay', !F.debug.talk && F.cine.w === 0);
   ok('nor is it counted as heard', !rewards.done.md1);
   goTo(r.P.x + 12, r.P.z); by(r); run(2.4); ok('gone off and come back, it does', !!F.debug.talk); F.tap(1, 1); run(40, () => F.debug.talk && F.debug.talk.stage === 'ask');
+  { const L = BEATS.mandeok.at(-1).ko.length; ok('only the last three bubbles stay up', L > 3 && pile().length === 3 && pile()[2] === F.debug.talk.lines.at(-1), `${pile().length} of ${L}`); }
   const picks = find('fk-picks'); ok('and at the end, two answers to choose from', !picks.hidden && picks.kids.length === 2, picks.kids.map((k) => k.textContent).join(' | '));
   picks.kids[1].click(); run(12, () => !F.debug.talk); ok('"later" leaves it open, and they do not press you', !rewards.done.md1 && (goTo(r.P.x + 12, r.P.z), by(r), run(3), !F.debug.talk));
   ok('though a tap still works', F.debug.recs && (by(r), run(0.1), r.tag.t.click(), !!F.debug.talk)); run(40, () => F.debug.talk && F.debug.talk.stage === 'ask'); picks.kids[0].click(); run(1);

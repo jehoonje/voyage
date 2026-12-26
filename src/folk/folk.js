@@ -183,7 +183,8 @@ export function createFolk(ctx) {
   }
   function bubble(s) {
     for (const q of pile.children) q.classList.remove('wait');
-    const act = /^\([^!]*\)$/.test(s); talk.bub = el('p', act ? 'act' : '', pile, s); talk.by = talk.r.mate && talk.i % 2 ? talk.r.mate : talk.r; // (what is done and not said; two of them: turn about) while (pile.children.length > 3) pile.firstChild.remove();
+    const act = /^\([^!]*\)$/.test(s); talk.bub = el('p', act ? 'act' : '', pile, s); talk.by = talk.r.mate && talk.i % 2 ? talk.r.mate : talk.r; // (what is done and not said; two of them: turn about)
+    while (pile.children.length > 3) pile.firstChild.remove(); // the last three stay up, the older ones fading
     if (talk.voice) talk.voice.stop(); talk.voice = speak(s, talk.by.p.id); talk.len = Math.max(talk.len, talk.voice.dur + 0.9);
   }
   function next() {
