@@ -386,7 +386,7 @@ export function createMap(progress, getPlayer, extra = {}) {
     }
 
     // the nearest few still standing in the dark: a faint pin, or an arrow if they are off the map
-    for (const kind of showAll ? [] : KINDS) {
+    for (const kind of showAll || (extra.quiet && extra.quiet()) ? [] : KINDS) {
       const ink = inkOf(kind), near = [];
       for (const s of sitesWithin(kind, p.x, p.z, HINT_M)) {
         if (known(s)) continue;

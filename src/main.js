@@ -515,6 +515,7 @@ const map = createMap(progress, () => P, {
   getLenses: () => LENSES.filter((L) => Math.hypot(L.x - P.x, L.z - P.z) <= SALT_SHOW), // the sky lenses within 20 km of you (lens.js)
   getBuoy: () => { try { return side.on ? null : rewards.buoy; } catch { return null; } }, // (a glass buoy left on the water: folk/gifts.js)
   // the one ❗ to go to (goals.js headFor). In the first days it is what the line on the screen says and nothing else (jehoon, Dec 27); from Lv.6 on the people who have something to ask as well
+  quiet: () => (progress.state.lvl || 1) < FREE_LVL && !!goals.goal, // (the first days: no ? on the great map either, only where to go now)
   getHead: () => { try { const g = goals.goal; if (g && g.here) return null; const free = (progress.state.lvl || 1) >= FREE_LVL, pin = goals.pin; return headFor(pin ? [pin] : free ? folk.pins() : [], free ? folk.callers() : [], P); } catch { return null; } },
   getFolk: () => { try { const g = goals.pin; return g ? [...folk.pins(), g] : folk.pins(); } catch { return []; } }, // (and the next thing to go and see: goals.js) // whoever comes next in a story you have begun (folk/)
   getStorms: () => twister.marks(worldDay()), // the great sandstorms standing within 6 km of you, for as long as they stand (tornado.js)

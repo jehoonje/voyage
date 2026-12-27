@@ -52,4 +52,9 @@ if (part !== 'deeds') { const why = { last: [], shut: [], mid: [] };
     const W = start(who, before(who, q)); speak(W); if (W.F.debug.talk.lines.length < 3) continue; W.run(60, () => !W.F.debug.talk || W.F.debug.talk.i === 1); W.stick = 1; W.run(0.3); W.stick = 0; const off = !W.F.debug.talk && !W.rewards.done[q.id]; W.go(W.r.P.x + 12, W.r.P.z); speak(W); W.run(0.5); if (!off || !W.F.debug.talk || W.F.debug.talk.i !== 1) why.mid.push(q.id);
   }
   ok('gone on at the last words: heard', !why.last.length, why.last.join(' ')); ok('closed: heard, and what they give is yours', !why.shut.length, why.shut.join(' ')); ok('walked off in the middle: on from there, not from the start', !why.mid.length, why.mid.join(' ')); }
+{ // before Lv.6: a word and no more, but for the first friend and what is begun already
+  const none = { done: {}, own: {}, on: {}, seen: {} }, early = open(none, {}, 3), later = open(none, {}, 6), h = early.homeOf('taeo'); early.go(h.x + 30, h.z); later.go(h.x + 30, h.z);
+  ok('to begin with nobody but the first friend has anything to ask; from Lv.6 on they do', !early.F.callers(3000).some((q) => Math.hypot(q.x - h.x, q.z - h.z) < 5) && later.F.callers(3000).some((q) => Math.hypot(q.x - h.x, q.z - h.z) < 5) && !early.F.strangers().length && later.F.strangers().length > 0 && early.F.friend.news);
+  const r = early.rec('taeo'); early.by(r); early.run(0.2); r.tag.t.click(); const T = early.F.debug.talk; ok('spoken to all the same, they have a word and ask for nothing', !T || !T.beat);
+  const begun = open({ ...none, done: { [storyOf(byId.taeo.story).path[0][1]]: 1 } }, {}, 3); begun.go(h.x + 30, h.z); ok('a story begun already goes on', begun.F.pins().length > 0 && begun.F.callers(1e5, 99).length > early.F.callers(1e5, 99).length); }
 console.log(`\n${n - bad}/${n} passed`); process.exit(bad ? 1 : 0);

@@ -17,6 +17,7 @@ import { speak, voiceOf } from './voice.js';
 import { FRIEND, FIRST_BEATS, BUGGY_BY, settleFriend } from './first.js';
 import { makeGlow, pointAt } from '../beacon.js';
 
+export const FOLK_LVL = 6; // the level the stories begin at
 export const FAR_HOUSE = 700, SHOW = 110, KEEP = 150, NEAR = 4.5, DWELL = 2, REACH = 13; // m, s: house up; person drawn; let go of; how near counts; how long; how far a tap reaches
 const BREAK = 17, AWAY = 9, FIRE_AT = 1.35, FIRE_SEE = 380;
 const LAST = 99, RACE_M = 120, STILL = 10, WITH = 1.5, WITH_R = 12, FIND_R = [13, 30], FOUND = 3.2, LEAN = 2.5; // (with: s of an emote together, and how near; find: how far off the things lie, and how near is found)
@@ -101,7 +102,10 @@ export function createFolk(ctx) {
   const done = () => rewards.done;
   let trial = 0; // (a story shown as ended just to look at it: main.js ?ending=)
   const over = (st) => st.id === trial || ended(st, done());
-  const news = (r) => (r.p.mateOf ? null : beatFor(r.p.id, done()));
+  /** the stories begin at Lv.6 (jehoon, Dec 27: to begin with there is one thing to do, and people asking all round the plaza only
+   *  confused). Before that someone met has a word for you and no more; the first friend at the plaza, and a story begun already, go on */
+  const mayAsk = (p) => p === FRIEND || (progress.state.lvl || 1) >= FOLK_LVL || storyOf(p.story).path.some(([, k]) => done()[k]) || (BEATS[p.id] || []).some((q) => done()[q.id]);
+  const news = (r) => (r.p.mateOf || !mayAsk(r.p) ? null : beatFor(r.p.id, done()));
   /** their own place, or with the others once their story has ended */
   function placeOf(r) {
     if (r.p.mateOf) { const q = placeOf(r.main), [x, z, face] = r.p.at; return { e: q.e, at: placeFrom(q.at, { x, z, face }) }; }
@@ -540,11 +544,11 @@ export function createFolk(ctx) {
     /** what the map marks: the next one of each story you have begun */
     pins() { const d = done(), out = []; for (const st of STORIES) { const n = nextStep(st, d); if (n && st.path.some(([, k]) => d[k])) { const h = homeOf(byId[n[0]]); out.push({ x: h.x, z: h.z, quest: say(QUESTS[n[1]]) }); } } return out; }, // (no names: the quest's own words)
     /** those nearby you have not spoken to yet, and how many you have (goals.js) */
-    strangers(R = 3600) { const d = done(), out = []; for (const p of PEOPLE) { const h = homeOf(p); if (Math.hypot(h.x - P.x, h.z - P.z) < R && storyOf(p.story).path[0][0] === p.id && !(BEATS[p.id] || []).some((q) => d[q.id])) out.push({ kind: 'person', key: p.id, x: h.x, z: h.z }); } return out; },
+    strangers(R = 3600) { if ((progress.state.lvl || 1) < FOLK_LVL) return []; const d = done(), out = []; for (const p of PEOPLE) { const h = homeOf(p); if (Math.hypot(h.x - P.x, h.z - P.z) < R && storyOf(p.story).path[0][0] === p.id && !(BEATS[p.id] || []).some((q) => d[q.id])) out.push({ kind: 'person', key: p.id, x: h.x, z: h.z }); } return out; },
     /** those about you with something to say, nearest first: the ones who wear a ❗ (the maps twinkle where they are) */
     callers(R = 2500, n = 8) {
-      if (!awake) return []; const d = done(), out = [];
-      for (const r of recs) { if (r.p.mateOf || (deed && deed.r === r)) continue; const h = r.char ? r.P : homeOf(r.p), m = Math.hypot(h.x - P.x, h.z - P.z); if (m < R && beatFor(r.p.id, d)) out.push({ x: h.x, z: h.z, d: m }); }
+      if (!awake) return []; const out = [];
+      for (const r of recs) { if (r.p.mateOf || (deed && deed.r === r)) continue; const h = r.char ? r.P : homeOf(r.p), m = Math.hypot(h.x - P.x, h.z - P.z); if (m < R && news(r)) out.push({ x: h.x, z: h.z, d: m }); }
       return out.sort((a, b) => a.d - b.d).slice(0, n);
     },
     get met() { const d = done(); let n = 0; for (const p of PEOPLE) if ((BEATS[p.id] || []).some((q) => d[q.id])) n++; return n; },

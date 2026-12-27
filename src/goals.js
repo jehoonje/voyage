@@ -42,10 +42,10 @@ export function nextGoal({ lvl, at, friend, list, seen, was = null, altar = null
   if (lvl >= GOAL_LVL && !was) return null;
   if (altar && was && was.id === 'ruin:' + altar) return { ...was, here: true };
   if (mine && was && was.id === 'mine:' + mine.key) return { ...was, here: true, in: !!mine.in };
-  let best = null, keep = null;
+  let best = null, keep = null; const reach = list.some((q) => Math.hypot(q.x - at.x, q.z - at.z) <= GOAL_REACH) ? GOAL_REACH : STAY; // (nothing near: what there is further off, so there is always something to do)
   for (const q of list) {
     const d = Math.hypot(q.x - at.x, q.z - at.z), id = q.kind + ':' + q.key; if (was && was.id === id && d < STAY) keep = d;
-    if (d > GOAL_REACH) continue; const s = d + KIND_M * (seen[q.kind] || 0); if (!best || s < best.s) best = { s, d, id, kind: q.kind, x: q.x, z: q.z, n: seen[q.kind] || 0, ...(q.sign ? { sign: q.sign } : {}) };
+    if (d > reach) continue; const s = d + KIND_M * (seen[q.kind] || 0); if (!best || s < best.s) best = { s, d, id, kind: q.kind, x: q.x, z: q.z, n: seen[q.kind] || 0, ...(q.sign ? { sign: q.sign } : {}) };
   }
   if (lvl >= GOAL_LVL) return keep !== null ? { ...was, here: false, kept: true } : null;
   const nearer = keep > NEARER && best && best.kind === was.kind && best.d < keep * 0.5; // (another of the same kind has come to lie less than half as far off: that one, the nearest to where you are now)

@@ -53,4 +53,5 @@ ok('nobody in sight: somebody comes by, and it is tried again', /bots\.gather\(P
   ok('and it stays on the map for as long as the map is open', /!off \|\| \(ctx\.mapUp/.test(src('goals.js')) && /mapUp: \(\) => map\.open/.test(M));
   ok('on both maps, twinkling, with how far it is', (P.match(/extra\.getHead \?/g) || []).length === 2 && !/getCallers/.test(P) && !!KO['Go here · {d}']);
   ok('the map itself is not drawn over for it', /id = 'mapGlow'/.test(P) && /#mapGlow\{[^}]*pointer-events:none/.test(CSS)); }
+ok('a notice with a sentence under it is drawn small', /toggle\('sm', !!q\[2\]\)/.test(src('progress.js')) && /#toast\.sm \.t\{font-size:clamp\(16px/.test(CSS));
 console.log(`\n${n - bad}/${n} passed`); process.exit(bad ? 1 : 0);
