@@ -51,7 +51,7 @@ ok('nobody in sight: somebody comes by, and it is tried again', /bots\.gather\(P
   ok('else the next step of a story, if it is not far off; else the nearest person', go([off, step], [a, b]) === 's' && go([off], [a, b]) === 'b' && go([off], []) === 'o' && go([], []) === null);
   ok('in the first days only what the line says; the people from Lv.6 on', /headFor\(pin \? \[pin\] : free \? folk\.pins\(\) : \[\], free \? folk\.callers\(\) : \[\], P\)/.test(M));
   ok('and it stays on the map for as long as the map is open', /!off \|\| \(ctx\.mapUp/.test(src('goals.js')) && /mapUp: \(\) => map\.open/.test(M));
-  ok('on both maps, twinkling, with how far it is', (P.match(/extra\.getHead \?/g) || []).length === 2 && !/getCallers/.test(P) && !!KO['Go here · {d}']);
+  ok('on both maps, with how far it is, and quite still: nothing that blinks or hurries (jehoon, Dec 27)', !/twinkle|STILL|f\.pulse/.test(P) && (P.match(/extra\.getHead \?/g) || []).length === 2 && !/getCallers/.test(P) && !!KO['Go here · {d}']);
   ok('the map itself is not drawn over for it', /id = 'mapGlow'/.test(P) && /#mapGlow\{[^}]*pointer-events:none/.test(CSS)); }
 ok('a notice with a sentence under it is drawn small', /toggle\('sm', !!q\[2\]\)/.test(src('progress.js')) && /#toast\.sm \.t\{font-size:clamp\(16px/.test(CSS));
 console.log(`\n${n - bad}/${n} passed`); process.exit(bad ? 1 : 0);

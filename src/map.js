@@ -44,17 +44,6 @@ function buoyPin(c, x, y, r) {
   c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fillStyle = '#7fd0d4'; c.fill(); c.lineWidth = r * 0.24; c.strokeStyle = '#0f4a52'; c.stroke();
   c.beginPath(); c.moveTo(x, y - r); c.lineTo(x, y + r); c.moveTo(x - r, y); c.lineTo(x + r, y); c.strokeStyle = '#c9a36a'; c.stroke();
 }
-const STILL = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion:reduce)') : { matches: false };
-/** the pin twinkling: a gold light that swells round it, and two stars at its corners. t: s; k: which one, so no two go together */
-function twinkle(c, x, y, r, t, k = 0) {
-  const u = STILL.matches ? 0.5 : (t * 0.62 + k * 0.37) % 1, a = Math.sin(Math.PI * u);
-  c.save(); c.beginPath(); c.arc(x, y, r * (1.3 + 1.1 * u), 0, Math.PI * 2); c.lineWidth = r * 0.26; c.strokeStyle = `rgba(255,206,84,${(0.95 * (1 - u)).toFixed(2)})`; c.stroke();
-  for (const [dx, dy, s, w] of [[1, -1, 0.62, a], [-1.02, 0.95, 0.46, STILL.matches ? 1 : Math.abs(Math.cos(Math.PI * u))]]) {
-    const X = x + dx * r, Y = y + dy * r, S = r * s * (0.35 + w); c.globalAlpha = 0.25 + 0.75 * w; c.fillStyle = '#ffe680'; c.strokeStyle = '#7a4a00'; c.lineWidth = r * 0.08; c.beginPath();
-    for (let i = 0; i < 8; i++) { const q = i * Math.PI / 4, m = i % 2 ? S * 0.32 : S; c.lineTo(X + Math.sin(q) * m, Y - Math.cos(q) * m); } c.closePath(); c.fill(); c.stroke();
-  }
-  c.restore();
-}
 function folkPin(c, x, y, r) {
   c.beginPath(); c.roundRect ? c.roundRect(x - r, y - r, r * 2, r * 2, r * 0.52) : c.rect(x - r, y - r, r * 2, r * 2); c.fillStyle = '#0a0a0a'; c.fill(); c.lineWidth = r * 0.2; c.strokeStyle = '#f2b53c'; c.stroke();
   c.fillStyle = '#ff4a3d'; c.beginPath(); c.moveTo(x - r * 0.26, y - r * 0.64); c.lineTo(x + r * 0.26, y - r * 0.64); c.lineTo(x + r * 0.17, y + r * 0.18); c.lineTo(x - r * 0.17, y + r * 0.18); c.fill();
@@ -437,7 +426,7 @@ export function createMap(progress, getPlayer, extra = {}) {
 
   /* -------------------------------- drawing -------------------------------- */
 
-  // the one ❗ to go to twinkles on a sheet of its own over the map and its legend, with how far it is, so the map itself is not drawn over and over
+  // the one ❗ to go to stands (quite still: it is there when you want it, and hurries nobody — jehoon, Dec 27) on a sheet of its own over the map and its legend, with how far it is, so the map itself is not drawn over and over
   const lights = []; let glowCv = null, glowRaf = 0;
   function glow() {
     glowRaf = 0; if (!cv.after) return; const on = open && !over && lights.length > 0; if (!glowCv && !on) return;
@@ -445,11 +434,10 @@ export function createMap(progress, getPlayer, extra = {}) {
     const c = glowCv.getContext('2d'), dpr = Math.min(devicePixelRatio, 2); if (glowCv.width !== cv.width || glowCv.height !== cv.height) { glowCv.width = cv.width; glowCv.height = cv.height; }
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, glowCv.width, glowCv.height); if (!on) return;
     for (const [x, y, r, text] of lights) {
-      twinkle(c, x, y, r, performance.now() / 1000); folkPin(c, x, y, r);
+      folkPin(c, x, y, r);
       c.font = '700 12px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
       const tw = c.measureText(text).width + 14, tx = clamp(x, tw / 2 + 6, cv.clientWidth - tw / 2 - 6), ty = y + r + 16; c.fillStyle = '#f2b53c'; c.fillRect(tx - tw / 2, ty - 10, tw, 20); c.fillStyle = '#0a0a0a'; c.fillText(text, tx, ty + 0.5);
     }
-    if (!STILL.matches) glowRaf = requestAnimationFrame(glow);
   }
   function draw() {
     lights.length = 0; if (!glowRaf) glowRaf = requestAnimationFrame(glow);
@@ -894,13 +882,12 @@ export function createMap(progress, getPlayer, extra = {}) {
     // whoever comes next in a story you have begun: where they are, or on the rim the way to them
     for (const f of (extra.getFolk ? extra.getFolk() : [])) {
       let [sx, sy] = toR(f.x, f.z); const d = Math.hypot(sx - R, sy - R), in_ = R - 14; if (d > in_) { sx = R + (sx - R) * in_ / d; sy = R + (sy - R) * in_ / d; }
-      if (f.pulse && !STILL.matches) { const u = (performance.now() / 1800) % 1; rc.beginPath(); rc.arc(sx, sy, 12 + 9 * u, 0, Math.PI * 2); rc.lineWidth = 3; rc.strokeStyle = `rgba(242,181,60,${(0.8 * (1 - u)).toFixed(2)})`; rc.stroke(); } // (the next thing to go and see: a calm ring going out from it)
       folkPin(rc, sx, sy, 10);
     }
-    // the one to go to now, twinkling: where it is, or on the rim the way to it
+    // the one to go to now: where it is, or on the rim the way to it
     { const q = extra.getHead ? extra.getHead() : null;
       if (q) { let [sx, sy] = toR(q.x, q.z); const d = Math.hypot(sx - R, sy - R), in_ = R - 16; if (d > in_) { sx = R + (sx - R) * in_ / d; sy = R + (sy - R) * in_ / d; }
-        twinkle(rc, sx, sy, 11, performance.now() / 1000); folkPin(rc, sx, sy, 11); } }
+        folkPin(rc, sx, sy, 11); } }
     // your camps
     for (const c of (extra.getCamps ? extra.getCamps() : [])) {
       const [sx, sy] = toR(c.x, c.z);

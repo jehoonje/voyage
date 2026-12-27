@@ -80,7 +80,7 @@ const ko = (await import('../src/i18n/ko.js')); const KO = ko.default || ko.ko |
     ok('right by another with the one you head for far off yet: that one; else the one you head for', go(0) === 'mine:a' && go(500) === 'ruin:b'); }
   ok('an arrow to each of them from any distance, till you are there', ['mine', 'lookout', 'ruin', 'person', 'friend'].every((kind) => arrowOf({ ...g, kind }, at(1500), 1) && arrowOf({ ...g, kind }, at(40), 5) && !arrowOf({ ...g, kind }, at(4), 1)));
   ok('none from Lv.6 on, nor by the altar, nor with nothing to go to', !arrowOf(g, at(500), GOAL_LVL) && !arrowOf({ ...g, here: true }, at(12), 1) && !arrowOf(null, at(5), 1));
-  ok('put away with the line, in talks, menus and notices; and a calm ring round it on the small map', /!off && arrowOf\(goal/.test(src('goals.js')) && /body\.folk-talk #goalSpot/.test(src('style.css')) && /body:has\(#toast\.on\) #goalSpot\{opacity:0\}/.test(src('style.css')) && /f\.pulse && !STILL\.matches/.test(src('map.js')));
+  ok('put away with the line, in talks, menus and notices', /!off && arrowOf\(goal/.test(src('goals.js')) && /body\.folk-talk #goalSpot/.test(src('style.css')) && /body:has\(#toast\.on\) #goalSpot\{opacity:0\}/.test(src('style.css')));
   ok('the visit counts only in among the columns', /sitesWithin\('ruin', P\.x, P\.z, 7\)\[0\]/.test(M)); }
 const lines = [...Object.values(GOAL_LINES).flat(), GOAL_CALL];
 ok('each line in Korean too, none in metres', lines.every((l) => KO[l] && !/\d/.test(l + KO[l])), lines.filter((l) => !KO[l]).join(' | '));

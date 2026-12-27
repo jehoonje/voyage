@@ -545,7 +545,7 @@ export function createFolk(ctx) {
     pins() { const d = done(), out = []; for (const st of STORIES) { const n = nextStep(st, d); if (n && st.path.some(([, k]) => d[k])) { const h = homeOf(byId[n[0]]); out.push({ x: h.x, z: h.z, quest: say(QUESTS[n[1]]) }); } } return out; }, // (no names: the quest's own words)
     /** those nearby you have not spoken to yet, and how many you have (goals.js) */
     strangers(R = 3600) { if ((progress.state.lvl || 1) < FOLK_LVL) return []; const d = done(), out = []; for (const p of PEOPLE) { const h = homeOf(p); if (Math.hypot(h.x - P.x, h.z - P.z) < R && storyOf(p.story).path[0][0] === p.id && !(BEATS[p.id] || []).some((q) => d[q.id])) out.push({ kind: 'person', key: p.id, x: h.x, z: h.z }); } return out; },
-    /** those about you with something to say, nearest first: the ones who wear a ❗ (the maps twinkle where they are) */
+    /** those about you with something to say, nearest first: the ones who wear a ❗ */
     callers(R = 2500, n = 8) {
       if (!awake) return []; const out = [];
       for (const r of recs) { if (r.p.mateOf || (deed && deed.r === r)) continue; const h = r.char ? r.P : homeOf(r.p), m = Math.hypot(h.x - P.x, h.z - P.z); if (m < R && news(r)) out.push({ x: h.x, z: h.z, d: m }); }
