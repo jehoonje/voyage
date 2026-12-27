@@ -41,7 +41,7 @@ function roar(sfx, whirl, fly) {
  * solids(x, z) → what stands there (once its ground is made); taken(x, z): ground kept for something; warm(view): builds its shaders (a promise); begin(): put everything away; end({ x, z }): on the ground again;
  * force: a number of metres (?tornado): one of your own, that far off, coming to you
  */
-export function createTornado({ scene, P, camera, cam, hero, fx, sfx, buzz, tt, toast, floor, solids, taken = null, warm = null, begin, end, force = null, ending = false, rnd = Math.random }) {
+export function createTornado({ scene, P, camera, cam, hero, fx, sfx, buzz, tt, toast, floor, solids, taken = null, warm = null, begin, end, force = null, ending = false, rnd = Math.random, early = () => false }) {
   const view = createTornadoView(scene), scout = createScout(), wide = createScout(MARKS), marks = [], body = document.body, list = [];
   let near = null, look = 0, clock = 0, base = 0, baseAt = 0, gloom = 0, mine = null, told = false, buzzT = 0, free = 0, ready = 0; // (ready: 0 its shaders not asked for, 1 being built, 2 there)
   const wind = { x: 0, z: 0 };
@@ -162,7 +162,7 @@ export function createTornado({ scene, P, camera, cam, hero, fx, sfx, buzz, tt, 
       wind.x = wind.z = 0;
       if (!near || mode !== 'idle') return;
       if (afoot && near.d > 1) { const f = pullAt(near.d, near.k), ix = (near.x - P.x) / near.d, iz = (near.z - P.z) / near.d; wind.x = ix * f.inward + iz * f.round * near.turn; wind.z = iz * f.inward - ix * f.round * near.turn; }
-      if (!told && near.d < 1900 && near.grow > 0.35 && !hidden && performance.now() - sayAt > 6000) { told = true; toast('Sandstorm', tt('A great sandstorm is whirling over the desert'), tt('Go near and it takes you up, and far away')); buzz('medium'); }
+      if (!told && !early() && near.d < 1900 && near.grow > 0.35 && !hidden && performance.now() - sayAt > 6000) { told = true; toast('Sandstorm', tt('A great sandstorm is whirling over the desert'), tt('Go near and it takes you up, and far away')); buzz('medium'); }
       if (near.d < 320 && (buzzT -= dt) <= 0) { buzzT = mix(0.5, 1.6, near.d / 320); buzz('light'); }
       if (can && free <= 0 && caught(near, P.x, P.y, P.z, near.base, near.t)) take();
     },
