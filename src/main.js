@@ -87,7 +87,7 @@ import { createMines, sitesNear as mineSites } from './mines.js';
 import { createCrafting, GEAR_ORDER, GEAR, GEAR_ICON } from './crafting.js';
 import { createAutomaton } from './automaton.js';
 import { createRuins, sitesNear as ruinSites } from './ruins.js';
-import { createLookouts } from './lookouts.js';
+import { createLookouts, ladderFoot } from './lookouts.js';
 import { createBeacons } from './beacons.js';
 import { createMuseum, museumSite, museumArrival, museumClear } from './museum.js';
 import { sitesWithin } from './landmarks.js';
@@ -143,7 +143,7 @@ import { createGifts } from './folk/gifts.js';
 import { createBeast, createMask, BEASTS, BEAST_KINDS } from './folk/beasts.js';
 import { createFolk } from './folk/folk.js';
 import { FAVOUR, FAVOUR_ERA, friendAt } from './folk/first.js';
-import { createGoals, headFor, ALTAR_M, MINE_M } from './goals.js';
+import { createGoals, headFor, ALTAR_M, MINE_M, LOOK_M } from './goals.js';
 import { createTonight } from './tonight.js';
 import { createInvite, inviteLink, findFriend, beside, PARAM as INVITE_PARAM, LOOK_FOR } from './invite.js';
 import { BAG_PARTS } from './seats.js';
@@ -803,11 +803,12 @@ const goals = createGoals({
   aloft: () => glider.active || P.swim && P.dive,
   scene, camera, ground: (x, z) => Math.max(world.groundAt(x, z) ?? -1e9, sample(x, z).h), altar: () => { const r = sitesWithin('ruin', P.x, P.z, ALTAR_M)[0]; return r && progress.visited('ruin', r.key) && !progress.state.ruins.has(r.key) ? r.key : null; },
   mapUp: () => map.open && started && !tour.active, // (the line goes behind the open map; its place on it stays)
+  look: () => { const s = sitesWithin('lookout', P.x, P.z, LOOK_M)[0], L = s && lookouts.list.find((q) => q.key === s.key); return L && !(progress.state.lookouts || []).includes(s.key) ? { key: s.key, in: P.y > L.deckY - 0.4 } : null; },
   mine: () => { const m = mines.inside(), s = m || sitesWithin('mine', P.x, P.z, MINE_M)[0]; return s && !dugMines.has(s.key) ? { key: s.key, in: !!m } : null; },
   host: document.getElementById('leftStack'), P, tt, lvl: () => (DEBUG.has('first') ? 1 : progress.state.lvl || 1), friend: () => folk.friend,
   list: () => {
     const out = [];
-    for (const kind of ['mine', 'lookout', 'ruin']) for (const s of sitesWithin(kind, P.x, P.z, 3600)) if (!(kind === 'mine' ? progress.state.mines.has(s.key) : kind === 'lookout' ? (progress.state.lookouts || []).includes(s.key) : progress.visited('ruin', s.key))) out.push({ kind, key: s.key, x: s.x, z: s.z, ...(kind === 'mine' ? { sign: { x: s.x + Math.sin(s.face) * 6.5, z: s.z + Math.cos(s.face) * 6.5 } } : {}) }); // (a mine's light: before its mouth)
+    for (const kind of ['mine', 'lookout', 'ruin']) for (const s of sitesWithin(kind, P.x, P.z, 3600)) if (!(kind === 'mine' ? progress.state.mines.has(s.key) : kind === 'lookout' ? (progress.state.lookouts || []).includes(s.key) : progress.visited('ruin', s.key))) out.push({ kind, key: s.key, x: s.x, z: s.z, ...(kind === 'mine' ? { sign: { x: s.x + Math.sin(s.face) * 6.5, z: s.z + Math.cos(s.face) * 6.5 } } : kind === 'lookout' ? { sign: ladderFoot(s) } : {}) }); // (a mine's light: before its mouth; a treehouse's: at the foot of its ladder)
     return [...out, ...folk.strangers()];
   },
   seen: () => ({ mine: progress.minesFound(), lookout: (progress.state.lookouts || []).length, ruin: progress.state.visited.size, person: folk.met }),

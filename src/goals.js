@@ -11,7 +11,8 @@ export const GOAL_LVL = 6, GOAL_REACH = 1600, STAY = 3600, NEARER = 250, KIND_M 
 /** a place is shown in the world too, from this near: a shaft of light over it and a mark on the screen, seen through the
  *  trees; till you stand before it (m). The people have their own ❗ over their heads */
 export const SIGN_M = 230, SIGN_TILL = { mine: 9, lookout: 9, ruin: 7 };
-export const signOf = (g, at) => { if (!g || g.here || !(g.kind in SIGN_TILL)) return false; const d = Math.hypot(g.x - at.x, g.z - at.z); return d < SIGN_M && d > SIGN_TILL[g.kind]; };
+export const signOf = (g, at) => { if (!g || !(g.kind in SIGN_TILL)) return false; if (g.here) return g.kind === 'lookout' && !g.in && !!g.sign && Math.hypot(g.sign.x - at.x, g.sign.z - at.z) > LADDER_M; // (under a treehouse: over the foot of its ladder, which may be round the other side)
+  const d = Math.hypot(g.x - at.x, g.z - at.z); return d < SIGN_M && d > SIGN_TILL[g.kind]; };
 /** and an arrow leads there from however far off, along a way one can walk (route.js), till Lv.6: to the people too, till you
  *  stand by them. Only the one the line speaks of */
 export const ARROW_TILL = { ...SIGN_TILL, person: 6, friend: 6 }, OWN_MARK = 100; // m: ...; from this near the people's own ❗ is seen, if they are on the screen
@@ -20,6 +21,8 @@ const PAD = [54, 236, 252], ASTRAY = 32, AGAIN = 5; // px clear of the line and 
 /** by an altar not yet opened: what to do there */
 /** at a mine: go in, and take something out of its wall. (It used to be over without a word as one came to the mouth of it) */
 export const MINE_LINES = ['This is the old mine. Go on inside.', 'Stand by a glittering seam and tap Mine.'], MINE_M = 15;
+/** at a treehouse: up the ladder, and to the spyglass, which is what ends it */
+export const LOOK_LINES = ['This is the treehouse. Stand at the foot of the ladder to climb up.', 'Go to the spyglass and look through it.'], LOOK_M = 13, LADDER_M = 1.4; // (m: ...; within reach of it, lookouts.js)
 export const ALTAR_LINE = 'Touch the three stones in the order of their marks: one, two, three.', ALTAR_M = 16;
 
 /** what is said of each, [English, English for one more of the kind] (Korean: i18n/ko.js) */
@@ -35,13 +38,15 @@ export const GOAL_CALL = 'It is marked on your map. Want to go and see?';
 /** the next one, or null.
  *  at: { x, z }; friend: { x, z, news } of folk.js; list: [{ kind, key, x, z }] near and not yet seen; seen: { kind: n };
  *  was: the one there is now (kept to till it is done or left far behind); altar: the key of an unopened one you stand by;
- *  mine: { key, in } of one you are at (in: inside it) and have taken nothing out of yet. From Lv.6 on nothing new is begun, but
+ *  mine: { key, in } of one you are at (in: inside it) and have taken nothing out of yet; look: { key, in } of a treehouse you are
+ *  at (in: up on its deck) and have not looked out from yet. From Lv.6 on nothing new is begun, but
  *  what you were on your way to is seen through (kept) */
-export function nextGoal({ lvl, at, friend, list, seen, was = null, altar = null, mine = null }) {
+export function nextGoal({ lvl, at, friend, list, seen, was = null, altar = null, mine = null, look = null }) {
   if (friend && friend.news && (lvl < GOAL_LVL || Math.hypot(friend.x - at.x, friend.z - at.z) < STAY)) return { id: 'friend', kind: 'friend', x: friend.x, z: friend.z, n: 0 };
   if (lvl >= GOAL_LVL && !was) return null;
   if (altar && was && was.id === 'ruin:' + altar) return { ...was, here: true };
   if (mine && was && was.id === 'mine:' + mine.key) return { ...was, here: true, in: !!mine.in };
+  if (look && was && was.id === 'lookout:' + look.key) return { ...was, here: true, in: !!look.in };
   let best = null, keep = null; const reach = list.some((q) => Math.hypot(q.x - at.x, q.z - at.z) <= GOAL_REACH) ? GOAL_REACH : STAY; // (nothing near: what there is further off, so there is always something to do)
   for (const q of list) {
     const d = Math.hypot(q.x - at.x, q.z - at.z), id = q.kind + ':' + q.key; if (was && was.id === id && d < STAY) keep = d;
@@ -52,7 +57,7 @@ export function nextGoal({ lvl, at, friend, list, seen, was = null, altar = null
   if (keep !== null && !nearer && !(keep > FAR && best && best.d < CLOSE)) return { ...was, here: false }; // (kept to; unless it is far off yet and you have come right by another)
   if (!best) return null; const { s, d, ...g } = best; return g;
 }
-export const goalLine = (g) => { if (g.here) return g.kind === 'mine' ? MINE_LINES[g.in ? 1 : 0] : ALTAR_LINE; const l = GOAL_LINES[g.kind]; return l[g.n ? l.length - 1 : 0]; };
+export const goalLine = (g) => { if (g.here) { const h = { mine: MINE_LINES, lookout: LOOK_LINES }[g.kind]; return h ? h[g.in ? 1 : 0] : ALTAR_LINE; } const l = GOAL_LINES[g.kind]; return l[g.n ? l.length - 1 : 0]; };
 
 /** of all there is to see to, the one to go to now (jehoon, Dec 27: a map full of ❗ says nothing): what the line on the screen speaks
  *  of (pulse); else the nearest next step of a story you have begun; else whoever is nearest with something to ask */
@@ -103,7 +108,7 @@ export function createGoals(ctx) {
     update(dt) {
       if ((next -= dt) > 0) return; next = 1;
       off = ctx.hidden(); if (off) { if (!el.hidden) el.hidden = true; return; }
-      if (ctx.can()) set(nextGoal({ lvl: ctx.lvl(), at: ctx.P, friend: ctx.friend(), list: ctx.list(), seen: ctx.seen(), was: goal, altar: ctx.altar(), mine: ctx.mine ? ctx.mine() : null }));
+      if (ctx.can()) set(nextGoal({ lvl: ctx.lvl(), at: ctx.P, friend: ctx.friend(), list: ctx.list(), seen: ctx.seen(), was: goal, altar: ctx.altar(), mine: ctx.mine ? ctx.mine() : null, look: ctx.look ? ctx.look() : null }));
       if (goal) steer();
       const show = !!goal; if (show) told++;
       if (el.hidden === show) el.hidden = !show;

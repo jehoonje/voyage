@@ -76,6 +76,9 @@ export function sitesNear(px, pz, scan = SCAN) {
   return out.sort((a, b) => Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz));
 }
 
+/** where one stands to climb a treehouse */
+export function ladderFoot(s) { const c = Math.cos(s.face), n = Math.sin(s.face), z = LADDER.foot + 0.15; return { x: s.x + LADDER.x * c + z * n, z: s.z - LADDER.x * n + z * c }; }
+
 /* ---------------- poses ---------------- */
 const STAND = { drop: 0, back: 0, lean: 0, twist: 0, legL: 0, legR: 0, kneeL: 0.04, kneeR: 0.04, armLX: 0, armRX: 0, armLZ: -0.06, armRZ: 0.06, elbowL: -0.2, elbowR: -0.2 };
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));

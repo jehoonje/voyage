@@ -59,7 +59,7 @@ ok('a new trip is marked as one', /rewards\.mark\(FAVOUR_ERA\)/.test(M) && /if \
 }
 
 /* ---------- the next goal ---------- */
-const { nextGoal, GOAL_LINES, GOAL_CALL, goalLine, GOAL_LVL, GOAL_REACH, signOf, SIGN_M, ALTAR_LINE, arrowOf } = await import('../src/goals.js');
+const { nextGoal, GOAL_LINES, GOAL_CALL, goalLine, GOAL_LVL, GOAL_REACH, signOf, SIGN_M, ALTAR_LINE, LOOK_LINES, arrowOf } = await import('../src/goals.js');
 const ko = (await import('../src/i18n/ko.js')); const KO = ko.default || ko.ko || Object.values(ko).find((v) => v && typeof v === 'object' && v.Make);
 { const at = { x: 0, z: 0 }, near = [{ kind: 'mine', key: 'a', x: 120, z: 0 }, { kind: 'mine', key: 'b', x: 300, z: 0 }, { kind: 'lookout', key: 'c', x: 700, z: 0 }, { kind: 'person', key: 'd', x: 0, z: 1500 }], friend = { x: 9, z: 9, news: true }, not = { ...friend, news: false };
   ok('first of all the friend at the plaza', nextGoal({ lvl: 1, at, friend, list: near, seen: {} }).kind === 'friend');
@@ -78,6 +78,13 @@ const ko = (await import('../src/i18n/ko.js')); const KO = ko.default || ko.ko |
   ok('nothing a long way off while there is something near', GOAL_REACH <= 1600 && nextGoal({ lvl: 1, at: at(0), friend: null, seen: { mine: 1 }, list: [{ kind: 'mine', key: 'a', x: 300, z: 0 }, { kind: 'ruin', key: 'b', x: 1500, z: 0 }] }).id === 'mine:a');
   { const far = { id: 'ruin:b', kind: 'ruin', x: 900, z: 0, n: 0 }, l = [{ kind: 'ruin', key: 'b', x: 900, z: 0 }, { kind: 'mine', key: 'a', x: 100, z: 0 }], go = (x) => nextGoal({ lvl: 1, at: at(x), friend: null, seen: {}, list: l, was: far }).id;
     ok('right by another with the one you head for far off yet: that one; else the one you head for', go(0) === 'mine:a' && go(500) === 'ruin:b'); }
+  { // at a treehouse: up the ladder, then the spyglass; it is over once one has looked out, and not before
+    const t = { id: 'lookout:t', kind: 'lookout', x: 0, z: 0, n: 0, sign: { x: 6, z: 0 } }, l = [{ kind: 'lookout', key: 't', x: 0, z: 0 }], b = { lvl: 2, at: at(5), friend: null, seen: {}, list: l, was: t }, low = nextGoal({ ...b, look: { key: 't', in: false } }), up = nextGoal({ ...b, was: low, look: { key: 't', in: true } });
+    ok('at a treehouse: the ladder, then the spyglass, each in Korean too', goalLine(low) === LOOK_LINES[0] && goalLine(up) === LOOK_LINES[1] && LOOK_LINES.every((q) => KO[q]));
+    ok('  the light stands at the ladder till you do', signOf(low, { x: -6, z: 0 }) && !signOf(low, at(5)) && !signOf(up, { x: -6, z: 0 }) && !arrowOf(low, at(5), 1));
+    ok('  walked off without a look: it leads back there; looked out: the next', goalLine(nextGoal({ ...b, at: at(40), was: up })) === GOAL_LINES.lookout[0] && nextGoal({ ...b, was: up, list: [] }) === null);
+    ok('  seen through at Lv.6 as well', goalLine(nextGoal({ ...b, lvl: GOAL_LVL, look: { key: 't', in: false } })) === LOOK_LINES[0]);
+    const { sitesNear, ladderFoot } = await import('../src/lookouts.js'), s = sitesNear(182, -613)[0], f = ladderFoot(s); ok('  the ladder is under the house', Math.hypot(f.x - s.x, f.z - s.z) < 9, Math.hypot(f.x - s.x, f.z - s.z).toFixed(1) + ' m'); }
   ok('an arrow to each of them from any distance, till you are there', ['mine', 'lookout', 'ruin', 'person', 'friend'].every((kind) => arrowOf({ ...g, kind }, at(1500), 1) && arrowOf({ ...g, kind }, at(40), 5) && !arrowOf({ ...g, kind }, at(4), 1)));
   ok('none from Lv.6 on, nor by the altar, nor with nothing to go to', !arrowOf(g, at(500), GOAL_LVL) && !arrowOf({ ...g, here: true }, at(12), 1) && !arrowOf(null, at(5), 1));
   ok('put away with the line, in talks, menus and notices', /!off && arrowOf\(goal/.test(src('goals.js')) && /body\.folk-talk #goalSpot/.test(src('style.css')) && /body:has\(#toast\.on\) #goalSpot\{opacity:0\}/.test(src('style.css')));

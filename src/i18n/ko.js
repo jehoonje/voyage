@@ -1330,6 +1330,7 @@ export default {
   'Stack them up': '쌓아 올리기', 'Close the roof, put up the entrance': '지붕을 닫고 입구를 세우면 완성', 'Auto-build can do it for you too.': '자동 짓기로 한 번에 지을 수도 있어요.',
   'Opens on snow, from Lv.{n}': 'Lv.{n}부터 눈밭에서 열려요', 'Opens when you come to snow': '눈밭에 가면 열려요', 'Almost there': '거의 다 됐어요',
   'Run to that flag': '저 깃발까지 달려요', 'Something out of the old mine': '옛 광산에서 광석 캐 보기',
+  'This is the treehouse. Stand at the foot of the ladder to climb up.': '여기가 나무집이에요. 사다리 앞에 서면 올라갈 수 있어요.', 'Go to the spyglass and look through it.': '이제 단안경 앞에 서서 들여다보세요.',
   'This is the old mine. Go on inside.': '여기가 옛 광산이에요. 안으로 들어가 보세요.', 'Stand by a glittering seam and tap Mine.': '반짝이는 광맥 앞에서 채굴 버튼을 눌러 보세요.',
   // calling a friend over (friends.js)
   'Call over': '이리 와', 'Call them over here instead': '이리 오라고 부르기', 'Come over here! · {d} away': '“이리 와!” · {d} 거리', 'Go to them': '갈게',
