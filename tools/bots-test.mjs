@@ -127,7 +127,7 @@ ok('and the flash jump, once in a while', flashes > 0);
 const gaps = jumpsAt.flatMap((a) => a.slice(1).map((t, i) => t - a[i])), cv = (a) => { const m = a.reduce((s, v) => s + v, 0) / a.length; return Math.sqrt(a.reduce((s, v) => s + (v - m) ** 2, 0) / a.length) / m; };
 ok('at no fixed beat: neither the jumps nor how long they stand about', cv(gaps) > 0.8 && cv(stays.stand) > 0.5 && cv(stays.walk) > 0.4, [gaps, stays.stand, stays.walk].map((a) => cv(a).toFixed(2)).join(' '));
 ok('no two in step', inStep < jumpsAt.flat().length * 0.03 && both <= 2, `${inStep} jumps together, ${both} times the same move at once`);
-ok('an emoji now and then, not all the time', pops.length / hours > 8 && pops.length / hours < 110, `${(pops.length / hours).toFixed(0)} an hour each`);
+ok('and never a bubble over their heads, words or emoji', pops.length === 0 && !/emo-pop|EmojiPops/.test(src));
 ok('nothing on a name tag but the name', made.filter((o) => o.className.startsWith('name')).every((o) => known(o.textContent) && o.lang && !o.className.includes('say')));
 ok('nobody sticks to a spot', stuck < 200, stuck.toFixed(0) + ' s at most');
 ok('nobody goes faster than a player', fastest < 10, fastest.toFixed(1) + ' m/s');

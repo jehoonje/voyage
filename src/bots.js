@@ -4,8 +4,8 @@
 // no reason at all, standing about, turning round halfway, sitting down, following somebody for a bit, skimming stones or
 // fishing at the water's edge, and picking over the things that grow on the ground.
 //
-// They never say anything: no words, no mark over the head. What they have to tell is an emoji (the players' own,
-// emoji.js) or a move (emotes.js), after a beat, and often nothing at all. Most of the time you pass, they just carry on.
+// They never say anything: no words, no mark and no emoji over the head (jehoon, Dec 27: no bubbles). What they have to
+// tell is a move (emotes.js), after a beat, and often nothing at all. Most of the time you pass, they just carry on.
 //
 // What keeps them from looking like machines: each has its own nature (one jumps a lot, one mostly sits), how long a thing
 // lasts has no usual length (`long`), nobody does the same thing twice running, and a bot does not start on what
@@ -18,7 +18,6 @@ import { zoneAt, zonesNear } from './zones.js';
 import { createCharacter, sanitize } from './character/character.js';
 import { SKIN_TONES, HAIR_COLORS, IRIS_COLORS, GEAR_COLORS, EYES, HAIR, HATS, TOPS, BOTTOMS, SHOES, BODY_KEYS, forBody } from './character/parts.js';
 import { EMOTES, FIRE_SIT } from './emotes.js';
-import { createEmojiPops } from './emoji.js';
 import { createNames } from './botNames.js';
 import { WALK, RUN, JUMP_V, FLASH_V, FLASH_H, GRAVITY } from './physics.js';
 
@@ -129,7 +128,7 @@ export function createBots({ scene, camera, world, fx, props, count = 5, keepOut
   const rodEuler = new THREE.Euler(-0.62, 0, 0, 'YXZ');
   const rodGeo = new THREE.CylinderGeometry(0.012, 0.022, 1.95, 5).translate(0, 0.95, 0);
   const rodMat = new THREE.MeshLambertMaterial({ color: 0x8a5a32 });
-  const names = createNames({ plain, lang: plainLang }), pops = createEmojiPops(labels), solids = [];
+  const names = createNames({ plain, lang: plainLang }), solids = [];
   let started = false, rafts = null, lastRaft = null, tryRaft = 0, now = 0, lastHello = -99, wasUp = false, jumpsSeen = 0, jumpSeenAt = -99;
 
   /* ---------- who they are ---------- */
@@ -171,7 +170,6 @@ export function createBots({ scene, camera, world, fx, props, count = 5, keepOut
   /** nothing pending: no answer owed, no emoji about to go up */
   function quiet(b) {
     b.re = null; b.emoji = null; b.mate = null; b.withT = 0; b.hops = 0; b.flashIn = 0; b.pause = 0; b.blocks = 0; b.side = null; b.glance = null; b.then = null;
-    pops.drop(b.id);
   }
 
   function make(px, pz) {
@@ -528,7 +526,7 @@ export function createBots({ scene, camera, world, fx, props, count = 5, keepOut
         // draw nearby bots only
         const vis = dp < SHOW && b.char.ready;
         b.char.root.visible = vis;
-        if (!vis) { b.label.hidden = true; b.rod.visible = false; pops.drop(b.id); continue; }
+        if (!vis) { b.label.hidden = true; b.rod.visible = false; continue; }
         b.char.animate(dt, b.P, b.v, pose);
         if (b.rod.visible) { // the rod rides in their right hand
           b.char.hand('R', handV);
@@ -537,11 +535,10 @@ export function createBots({ scene, camera, world, fx, props, count = 5, keepOut
           b.rod.quaternion.setFromEuler(rodEuler);
         }
         tmpV.set(b.P.x, b.P.y + 2.05, b.P.z).project(camera);
-        if (tmpV.z > 1 || dp > TAG) { b.label.hidden = true; pops.place(b.id, dt); continue; }
+        if (tmpV.z > 1 || dp > TAG) { b.label.hidden = true; continue; }
         b.label.hidden = false;
         const lx = Math.round(((tmpV.x + 1) / 2) * w), ly = Math.round(((1 - tmpV.y) / 2) * h);
         if (lx !== b.lx || ly !== b.ly) { b.lx = lx; b.ly = ly; b.label.style.transform = `translate(${lx}px, ${ly}px) translate(-50%, -100%)`; } // (whole pixels, as net.js does it)
-        pops.place(b.id, dt, lx, ly - 26); // an emoji: just above the name
         const op = Math.round(Math.max(0.35, 1 - dp / TAG) * 50) / 50;
         if (op !== b.op) { b.op = op; b.label.style.opacity = String(op); }
       }
@@ -567,7 +564,7 @@ export function createBots({ scene, camera, world, fx, props, count = 5, keepOut
 
   /** one bot's moment: what they do, and the pose for it (null: walking, jumping, standing as anyone does) */
   function live(b, dt, P, dp) {
-    if (b.emoji && (b.emoji.t -= dt) <= 0) { if (dp < TAG && b.char.root.visible) pops.show(b.id, b.emoji.k); b.emoji = null; }
+    if (b.emoji && (b.emoji.t -= dt) <= 0) { b.emoji = null; } // (what they feel is not shown: no bubble over a bot's head. The beat of it stays, and with it all they do)
     if (b.state !== 'fish') b.rod.visible = false;
     if (!b.P.grounded) { airborne(b, dt, dp); return null; }
     b.t -= dt;
