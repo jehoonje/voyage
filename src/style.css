@@ -1882,6 +1882,8 @@ body.fight :is(#wheelBtn,#tray,#campBtn,#rideBtn,#travelBtn,#emoteBtn,#lightBtn)
 #toast{width:min(300px,calc(100vw - 48px))}
 #toast .t{font-size:clamp(19px,5.4vw,26px)}
 #toast .x{font-size:12px}
+#toast.tip{width:min(330px,calc(100vw - 40px))} /* a tip: two short sentences, a line each, read while walking */
+#toast.tip .x{font-size:13px;line-height:1.5;white-space:pre-line;word-break:keep-all;text-wrap:balance}
 #toast .k{font-size:13px}
 
 /* a tip now and then, at the very top: small and pale, fading in and out (tips.js) */

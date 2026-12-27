@@ -11,6 +11,7 @@ import { t as tt, isKo } from './i18n.js';
 import { sfx } from './sfx.js';
 import { toastBuzz } from './haptics.js';
 import { unpackCells, createCellKeeper } from './cellPack.js';
+import { LEVEL_TIPS, inLines } from './firstTips.js';
 
 export const CELL = 16;
 export const REGION = 350;
@@ -75,27 +76,37 @@ export function createProgress() {
   //  - one of a kind already waiting replaces the waiting one (the newest news wins);
   //  - at most three wait; the oldest goes (a level-up is never the one dropped);
   //  - a notice that waited more than 6 s is let go unread (it's old news by then);
-  //  - with others waiting, each stays up only briefly; a tap puts the one showing away.
+  //  - with others waiting, each stays up only briefly; a tap puts the one showing away;
+  //  - a tip (q.tip: the first line, a level's up to Lv.5) is there to be read: others waiting don't cut it short, it never
+  //    goes stale, and it waits while the screen is given to something else; replaced before it was read, it is told later.
   const queue = [];
   const MAX_WAITING = 3, STALE_MS = 6000;
-  let busy = false, cur = null, holdT = 0, gapT = 0;
-  function paint(q) { $('toastK').textContent = tt(q[0]); $('toastT').textContent = q[1]; $('toastX').textContent = q[2]; } // the kind is an English key (filters use it)
+  const TIP_MS = 4800, READ_MS = 2600;
+  let busy = false, cur = null, holdT = 0, gapT = 0, covered = () => false, unread = () => {};
+  function paint(q) { $('toastK').textContent = tt(q[0]); $('toastT').textContent = q[1]; $('toastX').textContent = q[2]; $('toast').classList.toggle('tip', !!q.tip); } // the kind is an English key (filters use it)
   function holdFor(q) {
     // long enough to read: 3.4 s, plus a little for every letter (up to 6 s); quicker while more are waiting
     const letters = (q[1] || '').length + (q[2] || '').length;
     const hold = Math.min(6000, 3400 + letters * 45);
+    if (q.tip) return queue.length ? Math.min(TIP_MS, hold) : hold;
     return queue.length ? Math.max(1800, Math.min(2600, hold * 0.55)) : hold;
   }
   function hide() {
     clearTimeout(holdT); clearTimeout(gapT);
     $('toast').classList.remove('on');
+    if (cur && cur.tip) for (const q of queue) q.at += Date.now() - Math.max(q.at, cur.shownAt); // (what waited behind a tip hasn't aged for it)
     cur = null;
     gapT = setTimeout(next, queue.length ? 260 : 500);
   }
   function next() {
     const now = Date.now();
-    while (queue.length && now - queue[0].at > STALE_MS && queue[0][0] !== 'Level up') queue.shift(); // old news
-    const q = queue.shift();
+    while (queue.length && now - queue[0].at > STALE_MS && queue[0][0] !== 'Level up' && !queue[0].tip) queue.shift(); // old news
+    let i = 0;
+    if (queue.length && queue[0].tip && covered()) { // nobody would see it now: whatever else there is goes first
+      i = queue.findIndex((q) => !q.tip);
+      if (i < 0) { busy = true; cur = null; clearTimeout(gapT); gapT = setTimeout(next, 500); return; }
+    }
+    const q = queue.splice(i, 1)[0];
     if (!q) { busy = false; cur = null; return; }
     busy = true; cur = q; q.shownAt = Date.now();
     paint(q);
@@ -107,18 +118,19 @@ export function createProgress() {
     if (!cur || !queue.length) return;
     clearTimeout(holdT);
     const shown = Date.now() - cur.shownAt;
-    holdT = setTimeout(hide, Math.max(0, Math.min(2200, holdFor(cur)) - shown));
+    holdT = setTimeout(hide, Math.max(0, (cur.tip ? holdFor(cur) : Math.min(2200, holdFor(cur))) - shown));
   }
   if (typeof document !== 'undefined') { const el = document.getElementById('toast'); if (el) { el.addEventListener('click', () => { if (cur) hide(); }); } }
   function enqueue(item) {
     item.at = Date.now();
     if (cur && cur[0] === item[0]) { // the same kind showing now: say the new thing in its place
-      cur[1] = item[1]; cur[2] = item[2]; paint(cur);
+      if (cur.tip && Date.now() - cur.shownAt < READ_MS) unread(cur.tip);
+      cur[1] = item[1]; cur[2] = item[2]; cur.tip = item.tip; paint(cur);
       clearTimeout(holdT); holdT = setTimeout(hide, holdFor(cur)); cur.shownAt = Date.now();
       return;
     }
     const same = queue.findIndex((q) => q[0] === item[0]);
-    if (same >= 0) queue.splice(same, 1);
+    if (same >= 0) { const [was] = queue.splice(same, 1); if (was.tip) unread(was.tip); }
     queue.push(item);
     while (queue.length > MAX_WAITING) {
       const drop = queue.findIndex((q) => q[0] !== 'Level up');
@@ -151,7 +163,7 @@ export function createProgress() {
     placeTimer = setTimeout(tick, 60); // the region's own notice is queued in the same step: let it start first
   }
   let toastFilter = null; // the first-visit walk keeps its own few words on screen and lets the rest go
-  const toast = (k, t, x) => { if (toastFilter && !toastFilter(k)) return; toastBuzz(k); enqueue([k, t, x]); };
+  const toast = (k, t, x, tip = null) => { if (toastFilter && !toastFilter(k)) return; toastBuzz(k); const q = [k, t, x]; q.tip = tip; enqueue(q); };
   // regions passed one after another while earlier notices are still up: one notice for them all, the newest
   // name, how many, and the XP together (instead of a string of notices blinking on and off)
   const REGIONISH = new Set(['Region discovered', 'First discovery!']);
@@ -206,18 +218,23 @@ export function createProgress() {
     statAt = now; sfx.play('statUp', { jitter: 0 });
   }
 
+  /** the notice of a level: up to Lv.5 with something to go and do (firstTips.js), then what it opens, or your quicker step */
+  function levelToast(lvl) {
+    const tip = LEVEL_TIPS[lvl];
+    const note = tip ? inLines(tt(tip.say))
+      : lvl === 7 ? tt('Now you can build a motorboat by the water')
+        : lvl === GLIDE_LVL ? tt('Now you can paraglide · jump from somewhere high')
+          : lvl === 10 ? tt('You jump higher now') // (and the flash jump opens: its own notice follows, tellFlash)
+            : lvl > 10 && lvl <= 20 ? tt('You walk a little faster · and jump a little higher') // (physics.jumpFor tops out at Lv.20)
+              : tt('You walk a little faster');
+    toast('Level up', tt('Lv.{n}', { n: lvl }), note, tip ? lvl : null);
+  }
+
   function gain(n) {
     st.xp += Math.round(n * rate); dirty = true;
     while (st.xp >= need(st.lvl)) {
       st.xp -= need(st.lvl); st.lvl++;
-      const note = st.lvl === FISH_LVL ? tt('Now you can fish by the water')
-        : st.lvl === 5 ? tt('Now you can build a rowboat by the water')
-          : st.lvl === 7 ? tt('Now you can build a motorboat by the water')
-            : st.lvl === GLIDE_LVL ? tt('Now you can paraglide · jump from somewhere high')
-              : st.lvl === 10 ? tt('You jump higher now') // (and the flash jump opens: its own notice follows, tellFlash)
-                  : st.lvl > 10 && st.lvl <= 20 ? tt('You walk a little faster · and jump a little higher') // (physics.jumpFor tops out at Lv.20)
-                    : tt('You walk a little faster');
-      toast('Level up', tt('Lv.{n}', { n: st.lvl }), note);
+      levelToast(st.lvl);
       sfx.play('levelup', { jitter: 0 });
     }
     tellFlash();
@@ -245,6 +262,9 @@ export function createProgress() {
     state: st,
     areaKm2,
     toast,
+    levelToast,
+    /** tips wait while covered() (nobody sees the notices); unread(tip) is told of one replaced before it was read */
+    setTips(o) { covered = o.covered; unread = o.unread; },
     /** the place name has come in at the side (after any notices): f(regionKey) */
     onPlaceShown(f) { placeShown.push(f); },
     /** is the current place's name on screen yet */

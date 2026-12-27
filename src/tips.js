@@ -33,9 +33,10 @@ const TIPS = [
   'Lv.7: build a motorboat.',
   'Lv.8: paragliding from up high.',
 ];
+// (a tip a level brings by itself, firstTips.js, keeps out of here till the level after)
 const FIRST = 90e3, EVERY = 150e3, HOLD = 7000;
 
-export function createTips({ tt = (s) => s, canShow = () => true }) {
+export function createTips({ tt = (s) => s, canShow = () => true, may = () => true }) {
   if (typeof document === 'undefined') return { update() {} };
   const all = TIPS;
   const el = document.createElement('div');
@@ -46,6 +47,8 @@ export function createTips({ tt = (s) => s, canShow = () => true }) {
     if (!order.length) { order = all.map((_, i) => i); for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; } }
     return all[order.pop()];
   };
+  const told = []; // lines to say first (tell)
+  const pick = () => { if (told.length) return told.shift(); let s = draw(); for (let k = 0; k < all.length && !may(s); k++) s = draw(); return s; };
   /** clear of what is already at the top: below the radio's pill when it is showing, between the small map and the
    *  stats on a phone */
   function place() {
@@ -79,11 +82,13 @@ export function createTips({ tt = (s) => s, canShow = () => true }) {
       if (now < next || hideAt) return;
       if (!canShow()) { next = now + 8000; return; } // busy: try again a little later
       next = now + EVERY;
-      el.textContent = tt(draw());
+      el.textContent = tt(pick());
       el.hidden = false; place();
       void el.offsetWidth; el.classList.add('on');
       hideAt = now + HOLD;
     },
+    /** say this one next, and before long */
+    tell(line, soon = 20e3) { if (told.includes(line)) return; told.push(line); next = Math.min(next, Math.max(performance.now(), hideAt) + soon); },
     /** testing aid */
     showNow() { next = 0; hideAt = 0; },
   };

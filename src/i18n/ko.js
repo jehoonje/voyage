@@ -77,7 +77,6 @@ export default {
   'Drives': '운전',
   'The water is too shallow': '물이 얕아요', 'Turn back toward deeper water': '깊은 물 쪽으로 방향을 돌려 보세요', 'The {boat} needs deeper water · turn back out': '{boat}는 더 깊은 물이 필요해요 · 바깥쪽으로 돌려 보세요',
   'Rowboat': '나무 보트', 'Motorboat': '모터보트', 'Building the {boat}': '{boat} 만드는 중', '{boat} launched': '{boat} 띄움!', 'Launch a {boat}': '{boat} 띄우기',
-  'Now you can build a rowboat by the water': '이제 물가에서 나무 보트를 만들 수 있어요',
   'Now you can build a motorboat by the water': '이제 물가에서 모터보트를 만들 수 있어요',
   'Now you can paraglide · jump from somewhere high': '이제 패러글라이딩을 할 수 있어요 · 높은 곳에서 뛰어내리세요',
   'You jump higher now': '이제 점프가 더 높아졌어요',
@@ -186,7 +185,6 @@ export default {
 
   /* ---------- level, terrain, places ---------- */
   'Me · Lv.{n}': '나 · Lv.{n}', 'Lv.{n}': 'Lv.{n}',
-  'Now you can fish by the water': '이제 물가에서 낚시를 할 수 있어요',
   'You walk a little faster': '이동 속도가 조금 올랐어요', 'Farther places are calling': '더 먼 곳이 기다리고 있어요',
   'Sea': '바다', 'River': '강', 'Beach': '해변', 'Desert': '사막', 'Meadow': '초원', 'Forest': '숲', 'Jungle': '정글', 'Mountain': '산악', 'Snowy peak': '설산', 'Salt flat': '소금사막', 'Swamp': '늪지대', 'Great falls': '큰 폭포', 'Sky lens': '하늘렌즈', 'Cherry blossom hills': '벚꽃 동산', 'Cherry blossom avenue': '벚꽃길',
   'the wild': '야생',
@@ -1307,6 +1305,12 @@ export default {
   'There is a stone altar nobody can read. Care to try?': '아무도 읽지 못한 돌 제단이 있어요. 한번 풀어 볼래요?', 'Another stone altar stands nearby. Its marks may say something else.': '근처에 돌 제단이 또 있어요. 이번 무늬는 다를지도 몰라요.',
   'Someone out there is all alone. What are they up to?': '저쪽에 혼자 있는 사람이 있어요. 뭘 하고 있을까요?', 'Someone else is out there on their own. Shall we say hello?': '저쪽에도 누가 혼자 있어요. 인사하러 가 볼까요?',
   'It is marked on your map. Want to go and see?': '지도에 표시해 뒀어요. 보러 가 볼래요?',
+  // the first words, and a tip with each level up to Lv.5 (firstTips.js)
+  'Setting off': '출발', 'What can you see out there?': '저 멀리 뭐가 보이나요?', 'Walk towards whatever catches your eye.': '마음 가는 쪽으로 걸어가 보세요.',
+  'You can fish by the water now. Too far to walk? Call a kick scooter from Ride.': '이제 물가에서 낚시할 수 있어요. 멀면 탈것에서 킥보드를 불러 타고 가요.',
+  'A "?" on the small map means a place you have not found yet. Want to see what is there?': '작은 지도의 "?"는 아직 못 찾은 곳이에요. 뭐가 있는지 가 볼래요?',
+  'Not sure where to go? Climb a treehouse in the woods. Its spyglass fills in the map around you.': '갈 곳이 고민되면 숲속 나무집에 올라가 봐요. 단안경을 보면 주변 지도가 밝혀져요.',
+  'With just 6 wood you can launch a rowboat. Want to try Make by the water?': '목재 6개면 나무 보트를 띄울 수 있어요. 물가에서 만들기를 눌러 볼래요?',
   'Aurora': '오로라', 'The aurora comes out tonight': '오늘 밤에 오로라가 떠요', 'The aurora comes out tomorrow night': '내일 밤에 오로라가 떠요',
   'Come back this evening and you can set up a telescope too': '저녁에 다시 오면 망원경도 세울 수 있어요', 'Come back tomorrow evening and you can set up a telescope too': '내일 저녁에 다시 오면 망원경도 세울 수 있어요',
   'The aurora is out, as promised': '약속한 오로라가 떴어요', 'The aurora comes out as soon as it gets dark': '해가 지면 오로라가 떠요', 'Look up at the sky': '하늘을 올려다보세요',

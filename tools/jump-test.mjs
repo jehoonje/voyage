@@ -92,8 +92,8 @@ ok('Lv.10 jumps 2.5 m', JUMP_LVL === 10 && Math.abs(M(10) - 2.5) < 1e-9);
 ok('10 cm higher each level after', Math.abs(M(11) - 2.6) < 1e-9 && Math.abs(M(15) - 3.0) < 1e-9, `Lv.15 ${M(15).toFixed(2)} m · Lv.20 ${M(20).toFixed(2)} m`);
 ok('up to 3.5 m at Lv.20, and never more', Math.abs(M(20) - 3.5) < 1e-9 && M(60) === M(20));
 ok('it comes from the level alone, so explorers already past Lv.10 have it at once', M(30) === M(20) && M(12) > 2.5);
-ok('the Lv.10 notice says so', prog.includes("st.lvl === 10 ? tt('You jump higher now')") && typeof KO['You jump higher now'] === 'string');
-ok('each level up to Lv.20 says the jump grew', prog.includes("st.lvl > 10 && st.lvl <= 20 ? tt('You walk a little faster · and jump a little higher')") && typeof KO['You walk a little faster · and jump a little higher'] === 'string');
+ok('the Lv.10 notice says so', prog.includes("lvl === 10 ? tt('You jump higher now')") && typeof KO['You jump higher now'] === 'string');
+ok('each level up to Lv.20 says the jump grew', prog.includes("lvl > 10 && lvl <= 20 ? tt('You walk a little faster · and jump a little higher')") && typeof KO['You walk a little faster · and jump a little higher'] === 'string');
 if (spot) {
   const lo = hop([], jumpFor(9)), hi = hop([], jumpFor(10)), top = hop([], jumpFor(20));
   ok('on the real physics, Lv.10 jumps about 2.5 m', Math.abs(hi.top - 2.5) < 0.12, `${lo.top.toFixed(2)} m → ${hi.top.toFixed(2)} m`);

@@ -164,6 +164,7 @@ import { buzz, watchTaps, hapticsAvailable, hapticsOn, setHaptics } from './hapt
 import { createSoundscape } from './soundscape.js';
 import { Q, QUALITY, setQuality } from './quality.js';
 import { createTips } from './tips.js';
+import { START_KIND, START_WORDS, LEVEL_TIPS, LAST_TIP_LVL, mayCome, startTold, markStart } from './firstTips.js';
 import DRINK_CLIP from './character/drink.js';
 import { createRuneFx, pickRuneFx } from './runeFx.js';
 applyDom(); // the page's own words, in the chosen language, before anything shows
@@ -779,9 +780,10 @@ const goals = createGoals({
     return [...out, ...folk.strangers()];
   },
   seen: () => ({ mine: progress.minesFound(), lookout: (progress.state.lookouts || []).length, ruin: progress.state.visited.size, person: folk.met }),
-  can: () => started && performance.now() - beganAt > 7000 && !P.swim && !glider.active, hidden: () => !started || HUD_MENU() || folk.racing,
+  can: () => started && performance.now() - beganAt > 7000 && performance.now() > hushTill && !P.swim && !glider.active, hidden: () => !started || HUD_MENU() || folk.racing,
   onOpen: () => { if (!side.held && !map.open) map.toggle(); }, onChange: () => map.request(),
 });
+let hushTill = 0; // (somebody new is being told the first words till then: the next goal and the little tips come after)
 let beganAt = 0, tonightK = 0, tonightT = 0, tonightHeld = false, tonightSaid = false;
 /** once a second: the word about tonight for whoever has played a while; the evening it was given for */
 function firstDays(dt) {
@@ -1804,10 +1806,15 @@ const TIPS = [
   'Every new kind of terrain you reach gives you a perk.',
 ];
 // in play: a tip now and then at the very top (tips.js)
-const gameTips = createTips({ tt, canShow: () => started && !tour.active && !side.busy && !twister.on && !document.hidden
+const gameTips = createTips({ tt, may: (s) => mayCome(s, progress.state.lvl || 1), canShow: () => started && performance.now() > hushTill + 45e3 && !tour.active && !side.busy && !twister.on && !document.hidden
   && !document.body.classList.contains('map-open') && !document.body.classList.contains('fight') && !document.body.classList.contains('watching')
   && !document.getElementById('toast').classList.contains('on') && document.getElementById('setMenu').hidden });
 setInterval(() => gameTips.update(), 1000);
+// a level's tip: not under the map, a talk or a scene, and if the next level took its place at once, said at the top later
+progress.setTips({
+  covered: () => ['map-open', 'folk-talk', 'cinema', 'watching'].some((c) => document.body.classList.contains(c)),
+  unread: (lvl) => { if (LEVEL_TIPS[lvl]) gameTips.tell(LEVEL_TIPS[lvl].top); },
+});
 {
   const tipEl = document.getElementById('tipText');
   let ti = Math.floor(Math.random() * TIPS.length);
@@ -3470,12 +3477,12 @@ function socialTick(dt) {
 }
 
 /* the iOS app: a busy HUD while the world is first built, down once frames come smoothly again */
-function busyUntilSmooth(label) {
+function busyUntilSmooth(label, then) {
   appBusy(label);
   const t0 = performance.now(); let prev = t0, calm = 0;
   const watch = (now) => {
     calm = now - prev < 50 ? calm + 1 : 0; prev = now;
-    if ((calm >= 8 && now - t0 > 600) || now - t0 > 10000) { appBusy(false); return; }
+    if ((calm >= 8 && now - t0 > 600) || now - t0 > 10000) { appBusy(false); if (then) then(); return; }
     requestAnimationFrame(watch);
   };
   requestAnimationFrame(watch);
@@ -3490,7 +3497,9 @@ function startAt(hub) {
   return spotNear(hub);
 }
 function begin(cont) {
-  busyUntilSmooth('Drawing the world…');
+  let firstWords = null; // (once the world stands; on a slow phone, whose frames never come smoothly, soon all the same)
+  const speak = () => { const say = firstWords; firstWords = null; if (say) say(); };
+  busyUntilSmooth('Drawing the world…', () => setTimeout(speak, 1200)); setTimeout(speak, 5000);
   const pos = cont ? progress.load() : null;
   if (pos) { P.x = pos.x; P.z = pos.z; }
   else {
@@ -3511,14 +3520,25 @@ function begin(cont) {
   friends.start();
   bots.start(P);
   if (!pos) setTimeout(botCamp, 400); // new here: someone's already got a fire going close by (once the trees are in)
+  let welcome = null;
   if (!pos && tourResult() === 'done' && !progress.state.guideDone) {
     // the first-visit walk taught chopping, a campfire and fishing: a welcome bonus for it (paid once)
     progress.setGuideDone(); markTour('done-paid');
-    setTimeout(() => { progress.gain(50); progress.toast('Welcome', tt('Your first walk counts'), '+50 XP'); }, 1800);
+    welcome = () => { progress.gain(50); progress.toast('Welcome', tt('Your first walk counts'), '+50 XP'); };
+  }
+  // the very first thing said to somebody new, once: look out there (firstTips.js); then the welcome for their walk
+  const aid = DEBUG.get('tip'), first = !pos && !startTold(), lookOut = () => progress.toast(START_KIND, tt(START_WORDS[0]), tt(START_WORDS[1]), 'start');
+  if (aid) { // testing aid: ?tip=start, 2 … 5, all
+    const list = aid === 'all' ? ['start', 2, 3, 4, 5] : [aid === 'start' ? aid : Math.max(2, Math.min(LAST_TIP_LVL, parseInt(aid, 10) || 2))];
+    hushTill = Infinity;
+    firstWords = () => { hushTill = performance.now() + list.length * 6800; list.forEach((q, i) => setTimeout(() => (q === 'start' ? lookOut() : progress.levelToast(q)), i * 6800)); };
+  } else if (first || welcome) {
+    hushTill = Infinity;
+    firstWords = () => { hushTill = performance.now() + (first ? 5600 : 0) + (welcome ? 4600 : 0); if (first) { lookOut(); markStart(); } if (welcome) welcome(); };
   }
   // a quiet start: the first seconds are for looking around, so only a welcome (or a level) speaks; weather,
   // night and day and the like stay silent until then
-  progress.setToastFilter((k) => k === 'Welcome' || k === 'Welcome back' || k === 'Level up' || k === 'New move' || k === 'Friend' || k === 'Travel');
+  progress.setToastFilter((k) => k === START_KIND || k === 'Welcome' || k === 'Welcome back' || k === 'Level up' || k === 'New move' || k === 'Friend' || k === 'Travel');
   beganAt = performance.now(); meetFriend(!pos);
   setTimeout(() => { if (!tour.active) progress.setToastFilter(null); }, 20000);
   setTimeout(() => progress.tellFlash(), 3500); // already past Lv.10 when the flash jump came to Lv.10: told once, now
@@ -3541,6 +3561,7 @@ function begin(cont) {
   if (DEBUG.has('house')) previewHouses(DEBUG.get('house').split(','), parseInt(DEBUG.get('tier'), 10) || 3, DEBUG.has('stage') ? parseInt(DEBUG.get('stage'), 10) || 0 : 5); // (a finished house of a kind in front of you, for you alone: see below)
   if (DEBUG.has('t')) pinTime(parseFloat(DEBUG.get('t')) || 0);
   if (DEBUG.has('lvl')) progress.state.lvl = Math.max(1, parseInt(DEBUG.get('lvl'), 10) || 1); // testing aid
+  if (+aid >= 2) progress.state.lvl = Math.max(progress.state.lvl, Math.min(LAST_TIP_LVL, +aid)); // (?tip=N: at that level, so what it tells of can be tried)
   if (DEBUG.has('wood')) progress.addItem('wood', parseInt(DEBUG.get('wood'), 10) || 0);
   const tod = worldTime();
   if (DEBUG.has('cam')) { const [pt, ds, yw] = DEBUG.get('cam').split(',').map(Number); if (isFinite(pt)) cam.pitch = pt; if (isFinite(ds)) cam.dist = ds; if (isFinite(yw)) cam.yaw = yw; }

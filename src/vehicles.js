@@ -872,8 +872,8 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     const lvl = progress.state.lvl || 1;
     if (lvl === lastLvl) return;
     for (const kind of VEHICLE_ORDER) {
-      const D = VEHICLES[kind];
-      if (D.lvl > lastLvl && D.lvl <= lvl && !(kind === 'buggy' && (byFavour(kind) || heard().first1))) progress.toast('New ride', tt(D.name), tt('Unlocked at Lv.{n} · call it from Ride', { n: D.lvl }));
+      const D = VEHICLES[kind]; // (the scooter: the notice of Lv.2 itself tells of it, firstTips.js)
+      if (D.lvl > lastLvl && D.lvl <= lvl && kind !== 'scooter' && !(kind === 'buggy' && (byFavour(kind) || heard().first1))) progress.toast('New ride', tt(D.name), tt('Unlocked at Lv.{n} · call it from Ride', { n: D.lvl }));
     }
     if (UFO_LVL > lastLvl && UFO_LVL <= lvl) progress.toast('New ride', 'UFO', tt('Unlocked at Lv.{n} · call it on the other side of a sky lens', { n: UFO_LVL }));
     lastLvl = lvl;
