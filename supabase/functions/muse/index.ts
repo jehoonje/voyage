@@ -9,12 +9,16 @@
 //   { act: 'diary', stats, lang }
 //       a few lines of the day's journal from what the explorer did today → { text }
 //
+// Only for those who said yes to Gemini, 18 or older (src/aiConsent.js; kept in the account's user metadata, echo_ai):
+// without it a note goes afloat as written and no journal is written. That holds for older apps too, which never ask.
+//
 // Each explorer may ask a few times a day (ai_take). Secrets: GEMINI_API_KEY (set in the dashboard); the Supabase
 // URL, anon and service keys come with every function.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 
 const MODEL = 'gemini-3.5-flash-lite';
 const CAP = { bottle: 12, diary: 3 };
+const AI_ASK = 1; // the question they must have said yes to (AI_ASK in src/aiConsent.js: raise both together)
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -75,6 +79,8 @@ Deno.serve(async (req) => {
   const { data: who } = await asUser.auth.getUser();
   const uid = who?.user?.id;
   if (!uid) return out({ error: 'sign in' }, 401);
+  const said = who?.user?.user_metadata?.echo_ai;
+  const consent = !!said && said.ok === true && Number(said.v) >= AI_ASK;
   let body: Record<string, unknown>;
   try { body = await req.json(); } catch { return out({ error: 'body' }, 400); }
   const lang = body.lang === 'ko' ? 'ko' : 'en';
@@ -84,7 +90,7 @@ Deno.serve(async (req) => {
     const x = Number(body.x), z = Number(body.z);
     if (!message || !Number.isFinite(x) || !Number.isFinite(z)) return out({ error: 'bottle' }, 400);
     let vet: { ok?: boolean; ko?: string; en?: string; reply?: string } | null = null;
-    const { data: may } = await admin.rpc('ai_take', { uid, what: 'bottle', cap: CAP.bottle });
+    const { data: may } = consent ? await admin.rpc('ai_take', { uid, what: 'bottle', cap: CAP.bottle }) : { data: false };
     if (may) vet = await gemini(BOTTLE_PROMPT(message, lang), {
       type: 'object', properties: { ok: { type: 'boolean' }, ko: { type: 'string' }, en: { type: 'string' }, reply: { type: 'string' } }, required: ['ok', 'ko', 'en', 'reply'],
     });
@@ -104,6 +110,7 @@ Deno.serve(async (req) => {
   }
 
   if (body.act === 'diary') {
+    if (!consent) return out({ error: 'consent' }, 403);
     const s = (body.stats && typeof body.stats === 'object') ? body.stats as Record<string, unknown> : {};
     const facts: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(s).slice(0, 16)) facts[clip(k, 24)] = Array.isArray(v) ? v.slice(0, 8).map((e) => clip(e, 40)) : typeof v === 'number' ? v : clip(v, 60);
