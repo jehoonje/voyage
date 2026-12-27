@@ -35,7 +35,7 @@
     "test:museum": "node tools/museum-test.mjs",
     "test:plazagrid": "node tools/plaza-grid-test.mjs",
     "test:salts": "node tools/salt-flats-test.mjs",
-    "test:regionnames": "node tools/region-names-test.mjs",
+    "test:regionnames": "node tools/region-names-test.mjs && node tools/region-firsts-test.mjs",
     "test:coast": "node tools/coast-falls-test.mjs",
     "test:fallswater": "node tools/falls-water-test.mjs",
     "test:lens": "node tools/lens-test.mjs",
