@@ -19,6 +19,7 @@ const SCAN = 2;
 const R = 4.4; // ring radius
 const PILLAR_R = 5.6; // where the rune pillars stand
 const REACH = 2.7;
+const CLEAR_R = PILLAR_R + 2.4, WAY_IN = 15, CLEAR_M = 260; // m: clear of trees round it, and before its way in; from how near that is seen to
 const REWARD = { quartz: 2, xp: 40 };
 
 const M = {
@@ -68,6 +69,15 @@ export function site(ci, cj) {
   }
   if (Math.abs(sample(x + Math.sin(face) * 9, z + Math.cos(face) * 9).h - s.h) > 4.5) return null;
   return { key: ci + ',' + cj, x, z, y: s.h, face, biome: b };
+}
+
+let lastK = '', lastS = null;
+/** is this the floor of a ruin, or the way in to it? (no head-high ferns there: grass.js. A ruin stands well inside its own
+ *  square, so only that one is asked) */
+export function onRuin(x, z) {
+  const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL), k = ci + ',' + cj; if (k !== lastK) { lastK = k; lastS = site(ci, cj); }
+  if (!lastS) return false; const dx = x - lastS.x, dz = z - lastS.z; if (dx * dx + dz * dz < 6.8 * 6.8) return true;
+  const s = Math.sin(lastS.face), c = Math.cos(lastS.face), on = dx * s + dz * c; return on > 0 && on < 14 && Math.abs(dx * c - dz * s) < 1.8;
 }
 
 export function sitesNear(px, pz, scan = SCAN) {
@@ -166,9 +176,10 @@ export function createRuins({ scene, world, P, progress, fx, onLit = null, onRel
     }
     const glyphs = [];
     for (let i = 0; i < 3; i++) {
-      const gx = (i - 1) * 0.42;
-      glyphs.push(add(g, new THREE.IcosahedronGeometry(0.075, 0), M.glyph, [gx, ay + 0.72, az + 0.62], [0, 0, 0]));
-      for (let k = 0; k <= i; k++) add(g, box(0.05, 0.05, 0.03), M.glyph, [gx, ay + 0.6 + k * 0.07, az + 0.66], [0, 0, 0]); // i+1 dots: the order
+      const gx = (i - 1) * 0.42, on = (d) => [ax + Math.cos(site.face) * gx + Math.sin(site.face) * d, az - Math.sin(site.face) * gx + Math.cos(site.face) * d]; // (on the face it turns to you, whichever way that is)
+      const [mx, mz] = on(0.62), [nx, nz] = on(0.66);
+      glyphs.push(add(g, new THREE.IcosahedronGeometry(0.075, 0), M.glyph, [mx, ay + 0.72, mz], [0, site.face, 0]));
+      for (let k = 0; k <= i; k++) add(g, box(0.05, 0.05, 0.03), M.glyph, [nx, ay + 0.6 + k * 0.07, nz], [0, site.face, 0]); // i+1 dots: the order
     }
     solids.push({ x: site.x, z: site.z, r: 1.15, top: Infinity, ruin: site.key });
     const altarTop = ay + 0.72;
@@ -195,8 +206,16 @@ export function createRuins({ scene, world, P, progress, fx, onLit = null, onRel
     };
   }
 
-  function place(r) { built.set(r.key, r); if (world.hideTreesNear) world.hideTreesNear(r.x, r.z, R + 2); return r; }
+  function place(r) { built.set(r.key, r); clear(r); return r; }
+  /** no tree on it or in the way in, no fern over the altar's marks. Asked again at every look round: a ruin is put up long
+   *  before the woods about it come in, and those then grew right through it, altar and stones and all */
+  function clear(r) {
+    if (Math.hypot(r.x - P.x, r.z - P.z) > CLEAR_M) return;
+    if (world.hideTreesNear) { world.hideTreesNear(r.x, r.z, CLEAR_R); for (let d = CLEAR_R; d <= WAY_IN; d += 2) world.hideTreesNear(r.x + Math.sin(r.face) * d, r.z + Math.cos(r.face) * d, 2.4); }
+    if (world.plantsAway) world.plantsAway('ruin:' + r.key, r.x, r.z, R);
+  }
   function drop(r) {
+    if (world.plantsBack) world.plantsBack('ruin:' + r.key);
     group.remove(r.g);
     built.delete(r.key);
   }
@@ -216,6 +235,7 @@ export function createRuins({ scene, world, P, progress, fx, onLit = null, onRel
     }
     waiting.sort((a, b) => Math.hypot(b.x - P.x, b.z - P.z) - Math.hypot(a.x - P.x, a.z - P.z)); // nearest last: popped first
     for (const r of [...built.values()]) if (!keep.has(r.key)) drop(r);
+    for (const r of built.values()) clear(r);
     firstScan = false;
   }
   function buildOne() {

@@ -2252,6 +2252,8 @@ body.folk-talk .hud:not(#joy){transition:opacity .3s}
 
 /* something to find (folk/folk.js): a mark over it, an arrow at the edge of the screen when it is out of sight */
 body:has(#toast.on) .fk-cap{top:calc(30% + 64px)}
+#goalSpot{position:fixed;inset:0;z-index:4;pointer-events:none;overflow:hidden}
+body.folk-talk #goalSpot,body.map-open #goalSpot,body:has(.sheet:not([hidden])) #goalSpot,body:has(#setMenu:not([hidden])) #goalSpot{display:none}
 .fk-spot{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}
 .fk-spot[hidden]{display:none}
 .fk-spot b{position:absolute;left:-13px;top:-13px;width:26px;height:26px;filter:drop-shadow(0 0 0 #0a0a0a) drop-shadow(0 1px 3px rgba(0,0,0,.6))}

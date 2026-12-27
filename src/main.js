@@ -143,7 +143,7 @@ import { createGifts } from './folk/gifts.js';
 import { createBeast, createMask, BEASTS, BEAST_KINDS } from './folk/beasts.js';
 import { createFolk } from './folk/folk.js';
 import { FAVOUR, FAVOUR_ERA, friendAt } from './folk/first.js';
-import { createGoals } from './goals.js';
+import { createGoals, ALTAR_M } from './goals.js';
 import { createTonight } from './tonight.js';
 import { createInvite, inviteLink, findFriend, beside, PARAM as INVITE_PARAM, LOOK_FOR } from './invite.js';
 import { BAG_PARTS } from './seats.js';
@@ -773,10 +773,11 @@ const folk = createFolk({
 /* the first days: the next thing worth a look (goals.js), the aurora of the evening they were told of (tonight.js), a friend's link (invite.js) */
 const HUD_MENU = () => side.busy || tour.active || map.open || indoorsNow() || folk.talking || document.body.classList.contains('fight');
 const goals = createGoals({
+  scene, camera, ground: (x, z) => Math.max(world.groundAt(x, z) ?? -1e9, sample(x, z).h), altar: () => { const r = sitesWithin('ruin', P.x, P.z, ALTAR_M)[0]; return r && progress.visited('ruin', r.key) && !progress.state.ruins.has(r.key) ? r.key : null; },
   host: document.getElementById('leftStack'), P, tt, lvl: () => (DEBUG.has('first') ? 1 : progress.state.lvl || 1), friend: () => folk.friend,
   list: () => {
     const out = [];
-    for (const kind of ['mine', 'lookout', 'ruin']) for (const s of sitesWithin(kind, P.x, P.z, 3600)) if (!(kind === 'mine' ? progress.state.mines.has(s.key) : kind === 'lookout' ? (progress.state.lookouts || []).includes(s.key) : progress.visited('ruin', s.key))) out.push({ kind, key: s.key, x: s.x, z: s.z });
+    for (const kind of ['mine', 'lookout', 'ruin']) for (const s of sitesWithin(kind, P.x, P.z, 3600)) if (!(kind === 'mine' ? progress.state.mines.has(s.key) : kind === 'lookout' ? (progress.state.lookouts || []).includes(s.key) : progress.visited('ruin', s.key))) out.push({ kind, key: s.key, x: s.x, z: s.z, ...(kind === 'mine' ? { sign: { x: s.x + Math.sin(s.face) * 6.5, z: s.z + Math.cos(s.face) * 6.5 } } : {}) }); // (a mine's light: before its mouth)
     return [...out, ...folk.strangers()];
   },
   seen: () => ({ mine: progress.minesFound(), lookout: (progress.state.lookouts || []).length, ruin: progress.state.visited.size, person: folk.met }),
@@ -3060,7 +3061,7 @@ function stepInner(now) {
   // walked up to a ruin: it is ticked on the map as visited, so you know not to go again
   if ((ruinVisitT -= dt) <= 0) {
     ruinVisitT = 0.6;
-    const r = sitesWithin('ruin', P.x, P.z, 22)[0];
+    const r = sitesWithin('ruin', P.x, P.z, 7)[0]; // (in among its columns: from further off, woods could still hide it)
     if (r && progress.visit('ruin', r.key)) { inventory.flash(tt('Ruin ticked on your map')); map.request(); }
   }
   if (inp.mag > 0.15 && emotes.current) emotes.stop(); // walking off ends an emote
@@ -3418,7 +3419,7 @@ function stepInner(now) {
   });
   automaton.update(dt);
   bots.update(dt, P);
-  folk.draw();
+  folk.draw(); goals.draw(dt);
   tour.update(dt, hs, inp.run);
   socialTick(dt);
   autoRes(now);

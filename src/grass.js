@@ -21,6 +21,7 @@ import { walkAt } from './walks.js';
 import { models } from './glb.js';
 import { createBlades, Cull, GUST_GLSL } from './meadowBlades.js';
 import { trampled, fernDrift } from './turf.js';
+import { onRuin } from './ruins.js';
 import { groundVersion, changedSince } from './homeGround.js';
 import { QUALITY } from './quality.js';
 import { pathHere, flowerPatch, swardAt, blossomNear } from './blossom.js';
@@ -517,7 +518,7 @@ export function createGrass(scene) {
         if (trampled(x, z) < 1 || winterAt(x, z)) return 0;
         if (jx < wonderClear(x, z) * 1.1) return 0; // (the open ground round the great falls)
         const drift = Math.max(fernDrift(x, z), fernDrift(x, z, 37));
-        if (r >= 0.95 * drift) return 0;
+        if (r >= 0.95 * drift || onRuin(x, z)) return 0;
         // (its photo texture is far darker than the painted grass cards: lifted to sit with them)
         const v = 0.85 + jx * 0.3;
         out[0] = 1.75 * v; out[1] = 2.0 * v; out[2] = 1.45 * v;

@@ -25,7 +25,7 @@ const T = src('tour.js'), M = src('main.js');
 ok('one Skip goes past the reel too', /if \(completed\) showcase\.start\(\); else startEl\.hidden = false;/.test(M));
 
 ok('the walk is never kept as a trip to go on with', /function saveAll\(\) \{\s*if \(!started \|\| !onTrip\) return;/.test(M));
-{ const F = src('folk/folk.js'), g = F.slice(F.indexOf('function makeGlow'), F.indexOf('export function createFolk')); ok('what lights up a thing to find shows on snow by day: laid over it, not added to it', !/AdditiveBlending/.test(g) && /BEAM_H = 1[0-9]/.test(F)); ok('  and a mark over it, or at the edge of the screen', /'fk-spot'/.test(F) && /\.fk-spot\.off/.test(src('style.css'))); }
+{ const F = src('beacon.js'), g = F.slice(F.indexOf('function makeGlow'), F.indexOf('export function pointAt')); ok('what lights up a thing to find shows on snow by day: laid over it, not added to it', !/AdditiveBlending/.test(g) && /BEAM_H = 1[0-9]/.test(F)); ok('  and a mark over it, or at the edge of the screen', /'fk-spot'/.test(src('folk/folk.js')) && /'fk-spot'/.test(src('goals.js')) && /\.fk-spot\.off/.test(src('style.css'))); }
 
 /* ---------- the first friend ---------- */
 const { FRIEND, FIRST, FIRST_BEATS, FIRST_QUEST, FAVOUR, FAVOUR_ERA, friendAt, settleFriend, buggyMine } = await import('../src/folk/first.js');
@@ -59,15 +59,26 @@ ok('a new trip is marked as one', /rewards\.mark\(FAVOUR_ERA\)/.test(M) && /if \
 }
 
 /* ---------- the next goal ---------- */
-const { nextGoal, GOAL_LINES, GOAL_CALL, goalLine, GOAL_LVL } = await import('../src/goals.js');
+const { nextGoal, GOAL_LINES, GOAL_CALL, goalLine, GOAL_LVL, GOAL_REACH, signOf, SIGN_M, ALTAR_LINE } = await import('../src/goals.js');
 const ko = (await import('../src/i18n/ko.js')); const KO = ko.default || ko.ko || Object.values(ko).find((v) => v && typeof v === 'object' && v.Make);
 { const at = { x: 0, z: 0 }, near = [{ kind: 'mine', key: 'a', x: 120, z: 0 }, { kind: 'mine', key: 'b', x: 300, z: 0 }, { kind: 'lookout', key: 'c', x: 700, z: 0 }, { kind: 'person', key: 'd', x: 0, z: 1500 }], friend = { x: 9, z: 9, news: true }, not = { ...friend, news: false };
   ok('first of all the friend at the plaza', nextGoal({ lvl: 1, at, friend, list: near, seen: {} }).kind === 'friend');
   const g = nextGoal({ lvl: 1, at, friend: not, list: near, seen: {} }); ok('then what is nearest', g.id === 'mine:a');
   ok('then another kind before a second mine', nextGoal({ lvl: 2, at, friend: not, list: near.slice(1), seen: { mine: 1 } }).id === 'lookout:c');
-  ok('kept to while you are on your way', nextGoal({ lvl: 2, at: { x: 0, z: 1400 }, friend: not, list: near, seen: {}, was: g }).id === 'mine:a');
+  ok('kept to while you are on your way', nextGoal({ lvl: 2, at: { x: 0, z: 700 }, friend: not, list: near, seen: {}, was: g }).id === 'mine:a');
   ok('nothing further off than you would go', nextGoal({ lvl: 1, at, friend: not, list: [{ kind: 'ruin', key: 'z', x: 5000, z: 0 }], seen: {} }) === null);
   ok('and none from Lv.6 on', nextGoal({ lvl: GOAL_LVL, at, friend: not, list: near, seen: {} }) === null); }
+{ // shown in the world: from as far off as it can first be met with, till you stand before it; and at an altar, what to do there
+  const at = (d) => ({ x: d, z: 0 }), g = { id: 'ruin:q', kind: 'ruin', x: 0, z: 0, n: 0 };
+  ok('a light and a mark over the place, from near on till you are there', signOf(g, at(185)) && signOf(g, at(12)) && !signOf(g, at(5)) && !signOf(g, at(SIGN_M + 5)) && signOf({ ...g, kind: 'mine' }, at(60)) && signOf({ ...g, kind: 'lookout' }, at(60)));
+  ok('none over people, who have their own ❗', !signOf({ ...g, kind: 'person' }, at(60)) && !signOf({ ...g, kind: 'friend' }, at(60)) && !signOf(null, at(60)));
+  const base = { lvl: 2, at: at(5), friend: null, seen: {}, was: g }, here = nextGoal({ ...base, list: [], altar: 'q' });
+  ok('by the altar: how it is opened, and no light over it any more', here.here && goalLine(here) === ALTAR_LINE && !signOf(here, at(12)) && !!KO[ALTAR_LINE]);
+  ok('opened, or left behind: something else', nextGoal({ ...base, was: here, list: [], altar: null }) === null);
+  ok('nothing a long way off while there is something near', GOAL_REACH <= 1600 && nextGoal({ lvl: 1, at: at(0), friend: null, seen: { mine: 1 }, list: [{ kind: 'mine', key: 'a', x: 300, z: 0 }, { kind: 'ruin', key: 'b', x: 1500, z: 0 }] }).id === 'mine:a');
+  { const far = { id: 'ruin:b', kind: 'ruin', x: 900, z: 0, n: 0 }, l = [{ kind: 'ruin', key: 'b', x: 900, z: 0 }, { kind: 'mine', key: 'a', x: 100, z: 0 }], go = (x) => nextGoal({ lvl: 1, at: at(x), friend: null, seen: {}, list: l, was: far }).id;
+    ok('right by another with the one you head for far off yet: that one; else the one you head for', go(0) === 'mine:a' && go(500) === 'ruin:b'); }
+  ok('the visit counts only in among the columns', /sitesWithin\('ruin', P\.x, P\.z, 7\)\[0\]/.test(M)); }
 const lines = [...Object.values(GOAL_LINES).flat(), GOAL_CALL];
 ok('each line in Korean too, none in metres', lines.every((l) => KO[l] && !/\d/.test(l + KO[l])), lines.filter((l) => !KO[l]).join(' | '));
 ok('one more of a kind is said otherwise', goalLine({ kind: 'mine', n: 0 }) !== goalLine({ kind: 'mine', n: 1 }) && goalLine({ kind: 'friend', n: 3 }) === GOAL_LINES.friend[0]);

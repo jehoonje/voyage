@@ -15,6 +15,7 @@ import { makeProp, HELD, SOLID } from './props.js';
 import { EMOTES } from '../emotes.js';
 import { speak, voiceOf } from './voice.js';
 import { FRIEND, FIRST_BEATS, BUGGY_BY, settleFriend } from './first.js';
+import { makeGlow, pointAt } from '../beacon.js';
 
 export const FAR_HOUSE = 700, SHOW = 110, KEEP = 150, NEAR = 4.5, DWELL = 2, REACH = 13; // m, s: house up; person drawn; let go of; how near counts; how long; how far a tap reaches
 const BREAK = 17, AWAY = 9, FIRE_AT = 1.35, FIRE_SEE = 380;
@@ -59,18 +60,6 @@ export function findSpots(x, z, n, h = (a, b) => sample(a, b).h) {
 export const beatTime = (s, ko) => (/^[.…]+$/.test(s) ? 2 : clamp(1.7 + s.length * (ko ? 0.13 : 0.075), 2.4, 8));
 const TAP_REST = 0.22; // s: two taps in a row are one
 
-/** a tall shaft of light over something to be found. Laid over what is behind it and not added to it: light added to snow by
- *  day is white on white, and the plazas lie under snow. A pale heart in an orange coat, so it stands out on either */
-const BEAM_H = 16;
-function makeGlow() {
-  const coat = (r0, r1, hex, a) => {
-    const g = new THREE.CylinderGeometry(r1, r0, BEAM_H, 14, 8, true); g.translate(0, BEAM_H / 2, 0); const p = g.attributes.position, c = new Float32Array(p.count * 4), q = new THREE.Color(hex);
-    for (let i = 0; i < p.count; i++) c.set([q.r, q.g, q.b, a * (1 - p.getY(i) / BEAM_H) ** 1.2], i * 4); g.setAttribute('color', new THREE.BufferAttribute(c, 4));
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false })); m.renderOrder = 5; return m;
-  };
-  const g = new THREE.Group(), ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.86, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff8a1c, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false }));
-  ring.position.y = 0.12; ring.renderOrder = 5; g.add(coat(0.5, 0.34, 0xff7a10, 0.68), coat(0.2, 0.14, 0xffe27a, 0.95), ring); g.userData.ring = ring; return g;
-}
 /** kept with what is done (rewards.js): a search promised, and each thing of it found; it goes on from there */
 const goId = (q) => q.id + 'go', gotId = (q, i) => q.id + 'n' + i;
 export function createFolk(ctx) {
@@ -498,11 +487,7 @@ export function createFolk(ctx) {
     // each thing still to be found: a mark over it, or at the edge of the screen on the side it lies, pointing to it
     if (deed && deed.spots) for (const p of deed.spots) {
       if (p.got || !p.el) continue; if (p.el.hidden !== hide) p.el.hidden = hide; if (hide) continue;
-      v1.set(p.x, p.glow.position.y + 1.5, p.z).project(camera); const back = v1.z > 1; let x = v1.x, y = v1.y; if (back) { x = -x; y = -Math.abs(y) - 0.4; }
-      const mx = 1 - 60 / w, top = 1 - 2 * 190 / h, low = -1 + 2 * 210 / h, off = back || Math.abs(x) > mx || y > top || y < low;
-      if (off) { const k = Math.max(Math.abs(x) / mx, y > 0 ? y / Math.max(0.1, top) : y / Math.min(-0.1, low), 1e-3); if (back || k > 1) { x /= k; y /= k; } }
-      const X = Math.round((x + 1) / 2 * w), Y = Math.round((1 - y) / 2 * h); p.el.classList.toggle('off', off);
-      p.el.style.transform = `translate(${X}px, ${Y}px)`; p.el.firstChild.style.transform = off ? `rotate(${Math.round(Math.atan2(X - w / 2, h / 2 - Y) * 57.3)}deg)` : '';
+      pointAt(p.el, v1.set(p.x, p.glow.position.y + 1.5, p.z), camera, w, h);
     }
     if (talk && talk.r.char) {
       talk.r.char.point('head', [0, 0.32, 0], v1).project(camera);

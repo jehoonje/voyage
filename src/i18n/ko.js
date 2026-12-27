@@ -1299,7 +1299,7 @@ export default {
   'Open your wing': '날개를 펴 보세요', 'Tap Paraglide and step off into the air': '패러글라이딩을 누르고 날아올라 보세요', 'Press E and step off into the air': 'E를 누르고 날아올라 보세요',
   'Fly': '날아 보세요', 'Push the stick the way you want to go': '가고 싶은 쪽으로 조이스틱을 밀어 보세요', 'Steer with W A S D or the arrow keys': 'WASD나 방향키로 방향을 잡아 보세요', 'Look up': '하늘을 보세요',
   'The Trail Buggy is yours · call it from Ride': '트레일 버기를 받았어요 · 탈것 버튼으로 불러요', 'Found {n} of {m} · go to the light': '너트 {n}/{m} · 빛나는 곳으로 가 보세요',
-  'Picked up a wheel nut': '너트를 주웠어요', '{n} still to find': '{n}개 남았어요', 'That was the last one · take them back to Duri': '다 모았어요 · 두리에게 돌아가세요', 'All {m} found · go back to Duri': '너트 {m}개를 다 찾았어요 · 두리에게 돌아가세요',
+  'Picked up a wheel nut': '너트를 주웠어요', 'Touch the three stones in the order of their marks: one, two, three.': '점이 하나, 둘, 셋 새겨진 돌을 차례대로 만져 보세요.', '{n} still to find': '{n}개 남았어요', 'That was the last one · take them back to Duri': '다 모았어요 · 두리에게 돌아가세요', 'All {m} found · go back to Duri': '너트 {m}개를 다 찾았어요 · 두리에게 돌아가세요',
   'Help someone at the plaza': '광장에서 부탁을 들어주세요', 'Someone at the plaza will give it to you for a small favour': '광장에서 짧은 부탁을 들어주면 받을 수 있어요',
   'Someone by the plaza fire looks like they could use a hand.': '광장 불가에 난처해 보이는 사람이 있어요.',
   'They say something glitters inside an old mine near here.': '근처 옛 광산 안에서 뭔가 반짝인대요.', 'There is another old mine nearby. Who knows what is still in its walls?': '근처에 광산이 하나 더 있어요. 벽 속에 뭐가 남아 있을까요?',

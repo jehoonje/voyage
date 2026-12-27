@@ -4,7 +4,7 @@
 //
 //   node tools/ruins-test.mjs
 import * as THREE from 'three';
-import { createRuins, site, sitesNear } from '../src/ruins.js';
+import { createRuins, site, sitesNear, onRuin } from '../src/ruins.js';
 import { sample, biome } from '../src/world.js';
 import { createPhysics } from '../src/physics.js';
 
@@ -131,6 +131,14 @@ ok('the journal records it once', logs.length === 1 && opened.has(found.key));
   for (let i = 0; i < 200; i++) ruins.update(1 / 60);
   ok('ruins far behind are dropped', ruins.list.every((r) => Math.hypot(r.x - P.x, r.z - P.z) < 900), `${ruins.list.length} still built`);
 }
+
+/* ---------- the woods keep off it ---------- */
+{ const cut = [], away = []; const Q = { ...P, x: found.x + 100, z: found.z }, R2 = createRuins({ scene: new THREE.Scene(), world: { ...world, hideTreesNear: (x, z, r) => cut.push([x, z, r]), plantsAway: (k) => away.push(k), plantsBack() {} }, P: Q, progress, fx });
+  R2.update(1 / 60); const first = cut.length; cut.length = 0; R2.update(1.6); const mine = cut.filter(([x, z]) => Math.hypot(x - found.x, z - found.z) < 20);
+  ok('trees that come in after it are cleared from it too, again and again', first > 0 && mine.some(([x, z, r]) => x === found.x && z === found.z && r > 7) && away.includes('ruin:' + found.key));
+  ok('and from before its way in', mine.some(([x, z]) => Math.hypot(x - found.x - Math.sin(found.face) * 12, z - found.z - Math.cos(found.face) * 12) < 1.2));
+  const s = Math.sin(found.face), c = Math.cos(found.face); ok('no head-high ferns on it or in the way in', onRuin(found.x, found.z) && onRuin(found.x + 5, found.z) && onRuin(found.x + s * 12, found.z + c * 12) && !onRuin(found.x - s * 12, found.z - c * 12) && !onRuin(found.x + 30, found.z));
+  const r = R2.list.find((q) => q.key === found.key), g = r.glyphs.map((m) => m.position); ok('the altar turns its marks to whoever walks up', g.every((q) => q.x * s + q.z * c > 0.5 && q.x * s + q.z * c < 0.8)); }
 
 console.log(failed === 0 ? '\nall checks passed' : `\n${failed} check(s) failed`);
 process.exit(failed ? 1 : 0);

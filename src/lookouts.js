@@ -166,6 +166,7 @@ export function createLookouts({ scene, world, P, progress, sitesWithin = () => 
     const keep = new Set();
     for (const s of sitesNear(P.x, P.z)) { keep.add(s.key); if (!built.has(s.key)) place(build(s)); }
     for (const L of [...built.values()]) if (!keep.has(L.key) && !(act && act.L === L)) drop(L);
+    if (world.hideTreesNear) for (const L of built.values()) world.hideTreesNear(L.x, L.z, 10.5); // (again: the woods may have come in after it)
     // a model that was still loading when its tree was built: build it again now
     for (const L of [...built.values()]) if (!L.ready && !(act && act.L === L) && models.make('treehouse')) { drop(L); place(build(L)); }
   }
