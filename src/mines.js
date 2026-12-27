@@ -667,7 +667,7 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
         if (lanternOn && m && !found.has(m.key)) { // the first time you step inside
           found.add(m.key);
           if (!progress.findMine || progress.findMine(m.key)) progress.gain(15);
-          progress.toast('A mine', tt('A timbered mine'), tt('Lantern out · there is ore in these walls'));
+          progress.toast('A mine', tt('A timbered mine'), tt('There is ore in these walls'));
         }
       }
       insideNow = !!m;

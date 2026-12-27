@@ -359,7 +359,7 @@ export default {
   'Heavy and grey; it rings under the pick': '묵직한 회색 돌, 곡괭이질하면 쨍 울려요', 'Green streaks run through the stone': '돌 사이로 초록빛 줄무늬가 보여요',
   'Light and black; it smudges your hands': '가볍고 새까매서 손에 묻어나요', 'Clear and cold to hold': '투명하고 손에 쥐면 차가워요',
   'This seam is bare': '광맥이 바닥났어요', 'It fills in again in a minute': '1분 뒤에 다시 채워져요',
-  'A mine': '광산', 'A timbered mine': '버팀목을 댄 갱도', 'Lantern out · there is ore in these walls': '랜턴을 켜세요 · 벽마다 광석이 있어요', 'Mined': '채굴',
+  'A mine': '광산', 'A timbered mine': '버팀목을 댄 갱도', 'There is ore in these walls': '벽마다 광석이 있어요', 'Mined': '채굴',
   'first rune': '첫 번째 룬', 'second rune': '두 번째 룬', 'third rune': '세 번째 룬',
   'Ruins': '유적', 'This altar is already open': '이미 열린 제단이에요', 'What it held is in your bag': '보상은 이미 가방에 있어요',
   'The altar opens': '제단이 열렸어요!', 'The runes lit in the order the marks showed': '표식 순서대로 룬이 빛났어요',

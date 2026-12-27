@@ -17,7 +17,10 @@ const M = await import('../src/uiSize.js');
 const { pivotOf, scaleFor, fitOf, UI_STEPS, NOTE_STEPS } = M;
 
 ok('a kept interface size is read back', M.uiSize() === 0.8);
-ok('a kept size that is not one of the steps falls back to 100%', M.noteSize() === 1);
+ok('a kept size that is not one of the steps falls back to the first one', M.noteSize() === M.NOTE_FIRST && M.NOTE_FIRST === 0.9);
+ok('a size that was picked holds for every piece', M.sizeOf('stats') === 0.8 && M.sizeOf('jumpBtn') === 0.8);
+{ store.clear(); const N = await import('../src/uiSize.js?none'); ok('none picked: the notices and the top of the screen at 90%, the buttons and the stick as they were', N.noteSize() === 0.9 && ['leftStack', 'stats', 'place', 'mapBtn', 'bagBtn', 'radioBtn', 'viewBtn', 'compass'].every((id) => N.sizeOf(id) === 0.9) && ['jumpBtn', 'runBtn', 'bag', 'setMenu', 'joy', 'ctxBtn'].every((id) => N.sizeOf(id) === 1) && N.uiSize() === 1);
+  store.set('echo-ui-size', '1'); store.set('echo-note-size', '1'); const P = await import('../src/uiSize.js?full'); ok('100% picked before stays 100%', P.sizeOf('stats') === 1 && P.noteSize() === 1); store.clear(); store.set('echo-ui-size', '0.8'); store.set('echo-note-size', '7'); }
 ok('the steps include 100% and go both ways', UI_STEPS.includes(1) && Math.min(...UI_STEPS) < 1 && Math.max(...UI_STEPS) > 1 && NOTE_STEPS.includes(1));
 
 /** what the browser draws: box r (at scale 1) scaled by s about the page point layout + origin */

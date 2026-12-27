@@ -17,10 +17,17 @@ export const NOTE_STEPS = [0.8, 0.9, 1, 1.15];
  *  scales it about its own centre) and things that move by animation */
 const SKIP = new Set(['names', 'stars', 'bottleTags', 'toast', 'pickup', 'joy', 'radioNow', 'terms']);
 
-const snap = (v, steps) => (steps.includes(v) ? v : 1);
-function read(key, steps) { try { return snap(parseFloat(localStorage.getItem(key)), steps); } catch { return 1; } }
+/** till a size is picked: the notices, and what stands along the top of the screen, a tenth smaller; the buttons under
+ *  your thumbs and the stick as they are. A size that was picked holds for all of it */
+export const NOTE_FIRST = 0.9, TOP_FIRST = 0.9;
+const TOP = new Set(['leftStack', 'stats', 'place', 'mapBtn', 'bagBtn', 'radioBtn', 'viewBtn', 'compass']);
+const snap = (v, steps, none = 1) => (steps.includes(v) ? v : none);
+function read(key, steps, none) { try { return snap(parseFloat(localStorage.getItem(key)), steps, none); } catch { return none; } }
 
-let ui = read(KEY_UI, UI_STEPS), nt = read(KEY_NT, NOTE_STEPS);
+let ui = read(KEY_UI, UI_STEPS, 0), nt = read(KEY_NT, NOTE_STEPS, NOTE_FIRST), picked = !!ui; ui = ui || 1;
+/** the size one piece (by its id) is drawn at */
+export const sizeOf = (id) => (picked ? ui : TOP.has(id) ? TOP_FIRST : 1);
+const plain = () => picked && ui === 1; // (nothing to scale)
 export const uiSize = () => ui;
 export const noteSize = () => nt;
 
@@ -75,27 +82,27 @@ function clear(el) { el.style.scale = ''; el.style.transformOrigin = ''; fitted.
 export function refit() {
   const W = innerWidth, H = innerHeight, jobs = [];
   for (const el of pieces()) {
-    if (ui === 1) { if (fitted.has(el)) jobs.push([el, null]); continue; }
+    const s = sizeOf(el.id); if (s === 1) { if (fitted.has(el)) jobs.push([el, null]); continue; }
     if (el.hidden || !el.offsetWidth || !el.offsetHeight || el.offsetParent !== null) continue; // not shown, or not pinned to the screen
     if (el.classList.contains('whl')) { // the wheel's buttons and those they replace fly and shrink (style.css): where they stand, not mid-flight
       const L = el.offsetLeft, T = el.offsetTop;
-      jobs.push([el, fitOf({ left: L, top: T, right: L + el.offsetWidth, bottom: T + el.offsetHeight }, { left: L, top: T }, 1, [0, 0], ui, W, H)]);
+      jobs.push([el, fitOf({ left: L, top: T, right: L + el.offsetWidth, bottom: T + el.offsetHeight }, { left: L, top: T }, 1, [0, 0], s, W, H)]);
       continue;
     }
     const r = el.getBoundingClientRect();
     if (r.width >= W * 0.95 && r.height >= H * 0.9) { if (fitted.has(el)) jobs.push([el, null]); continue; } // a layer over the whole screen
     const f = fitted.get(el) || { s: 1, o: [0, 0] };
-    jobs.push([el, fitOf(r, { left: el.offsetLeft, top: el.offsetTop }, f.s, f.o, ui, W, H)]);
+    jobs.push([el, fitOf(r, { left: el.offsetLeft, top: el.offsetTop }, f.s, f.o, s, W, H)]);
   }
   let moved = false;
   for (const [el, fit] of jobs) {
     if (!fit) { clear(el); moved = true; continue; }
-    const o = fit.origin.map((v) => Math.round(v * 10) / 10), s = Math.round(fit.scale * 1000) / 1000;
+    const o = fit.origin.map((v) => Math.round(v * 10) / 10), k = Math.round(fit.scale * 1000) / 1000;
     const f = fitted.get(el);
-    if (f && f.s === s && f.o[0] === o[0] && f.o[1] === o[1]) continue;
+    if (f && f.s === k && f.o[0] === o[0] && f.o[1] === o[1]) continue;
     el.style.transformOrigin = `${o[0]}px ${o[1]}px`;
-    el.style.scale = String(s);
-    fitted.set(el, { s, o });
+    el.style.scale = String(k);
+    fitted.set(el, { s: k, o });
     moved = true;
   }
   if (moved) for (const f of afterFit) f();
@@ -107,7 +114,7 @@ export function onFit(f) { afterFit.add(f); }
 let queued = false, lastFit = 0;
 /** fit again soon: at most every ~120 ms, so a busy screen doesn't measure every piece every frame */
 export function requestFit() {
-  if (queued || (ui === 1 && !fitted.size)) return;
+  if (queued || (plain() && !fitted.size)) return;
   queued = true;
   const wait = Math.max(0, 120 - (performance.now() - lastFit));
   setTimeout(() => requestAnimationFrame(() => { queued = false; lastFit = performance.now(); refit(); }), wait);
@@ -123,7 +130,7 @@ function paint() {
 }
 
 export function setUiSize(v) {
-  ui = snap(v, UI_STEPS);
+  ui = snap(v, UI_STEPS); picked = true;
   try { localStorage.setItem(KEY_UI, String(ui)); } catch { /* this time only */ }
   paint();
   for (const f of listeners) f(ui);
@@ -153,9 +160,9 @@ export function initUiSize() {
         else if (m.target === document.body || (m.target.classList && m.target.classList.contains('hud'))) { hit = true; if (m.attributeName === 'hidden' && !m.target.hidden) shown = true; }
       }
       // a piece just shown is fitted before it is drawn (no flash at full size); the rest in a moment
-      if (shown && ui !== 1) refit(); else if (hit) requestFit();
+      if (shown && !plain()) refit(); else if (hit) requestFit();
     }).observe(document.body, { childList: true, attributes: true, subtree: true, attributeFilter: ['hidden', 'class'] });
   }
   // and now and then, for anything that moved across the middle of the screen without any of the above
-  setInterval(() => { if (ui !== 1) requestFit(); }, 1500);
+  setInterval(() => { if (!plain()) requestFit(); }, 1500);
 }
