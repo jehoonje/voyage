@@ -143,7 +143,7 @@ import { createGifts } from './folk/gifts.js';
 import { createBeast, createMask, BEASTS, BEAST_KINDS } from './folk/beasts.js';
 import { createFolk } from './folk/folk.js';
 import { FAVOUR, FAVOUR_ERA, friendAt } from './folk/first.js';
-import { createGoals, ALTAR_M, MINE_M } from './goals.js';
+import { createGoals, headFor, ALTAR_M, MINE_M } from './goals.js';
 import { createTonight } from './tonight.js';
 import { createInvite, inviteLink, findFriend, beside, PARAM as INVITE_PARAM, LOOK_FOR } from './invite.js';
 import { BAG_PARTS } from './seats.js';
@@ -514,7 +514,9 @@ const map = createMap(progress, () => P, {
   getFalls: () => FALLSES.filter((g) => Math.hypot(g.x - P.x, g.z - P.z) <= SALT_SHOW), // the great falls within 20 km of you (wonders.js)
   getLenses: () => LENSES.filter((L) => Math.hypot(L.x - P.x, L.z - P.z) <= SALT_SHOW), // the sky lenses within 20 km of you (lens.js)
   getBuoy: () => { try { return side.on ? null : rewards.buoy; } catch { return null; } }, // (a glass buoy left on the water: folk/gifts.js)
-  getCallers: () => { try { return folk.callers(); } catch { return []; } }, // (whoever near you has something to ask: a ❗ that twinkles)
+  // the one ❗ to go to (goals.js headFor). In the first days it is what the line on the screen says and nothing else (jehoon, Dec 27); from Lv.6 on the people who have something to ask as well
+  quiet: () => (progress.state.lvl || 1) < FREE_LVL && !!goals.goal, // (the first days: no ? on the great map either, only where to go now)
+  getHead: () => { try { const g = goals.goal; if (g && g.here) return null; const free = (progress.state.lvl || 1) >= FREE_LVL, pin = goals.pin; return headFor(pin ? [pin] : free ? folk.pins() : [], free ? folk.callers() : [], P); } catch { return null; } },
   getFolk: () => { try { const g = goals.pin; return g ? [...folk.pins(), g] : folk.pins(); } catch { return []; } }, // (and the next thing to go and see: goals.js) // whoever comes next in a story you have begun (folk/)
   getStorms: () => twister.marks(worldDay()), // the great sandstorms standing within 6 km of you, for as long as they stand (tornado.js)
   getBridges: () => bridgeList(), // the rope bridges, once the ground by one is charted (bridgeSites.js)
@@ -800,6 +802,7 @@ const goals = createGoals({
   land: { h: (x, z) => sample(x, z).h, slick: (x, z) => !progress.crampons && !rewards.on('snowgrips') && biome(sample(x, z)) === 'snow' && winterAt(x, z) < 0.5, bridges: bridgeList(), deck: (x, z) => bridges.floorAt(x, z, 1e9, 0.1) },
   aloft: () => glider.active || P.swim && P.dive,
   scene, camera, ground: (x, z) => Math.max(world.groundAt(x, z) ?? -1e9, sample(x, z).h), altar: () => { const r = sitesWithin('ruin', P.x, P.z, ALTAR_M)[0]; return r && progress.visited('ruin', r.key) && !progress.state.ruins.has(r.key) ? r.key : null; },
+  mapUp: () => map.open && started && !tour.active, // (the line goes behind the open map; its place on it stays)
   mine: () => { const m = mines.inside(), s = m || sitesWithin('mine', P.x, P.z, MINE_M)[0]; return s && !dugMines.has(s.key) ? { key: s.key, in: !!m } : null; },
   host: document.getElementById('leftStack'), P, tt, lvl: () => (DEBUG.has('first') ? 1 : progress.state.lvl || 1), friend: () => folk.friend,
   list: () => {

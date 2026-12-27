@@ -1891,6 +1891,11 @@ body.fight :is(#wheelBtn,#tray,#campBtn,#rideBtn,#travelBtn,#emoteBtn,#lightBtn)
 #toast.tip{width:min(330px,calc(100vw - 40px))} /* a tip: two short sentences, a line each, read while walking */
 #toast.tip .x{font-size:13px;line-height:1.5;white-space:pre-line;word-break:keep-all;text-wrap:balance}
 #toast .k{font-size:13px}
+/* a notice with a sentence under it (setting off, a level, a find …) takes up no more of the view than the weather's one word (jehoon, Dec 27) */
+#toast.sm{width:min(270px,calc(100vw - 72px))}
+#toast.sm .k{font-size:11px;letter-spacing:.12em}
+#toast.sm .t{font-size:clamp(16px,4.4vw,19px);margin:2px 0 4px;text-shadow:2px 2px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000}
+#toast.sm .x,#toast.sm.tip .x{padding:4px 9px;font-size:11.5px;line-height:1.4}
 
 /* a tip now and then, at the very top: small and pale, fading in and out (tips.js) */
 #gameTip{position:fixed;top:calc(8px + var(--st,0px));z-index:18;box-sizing:border-box;padding:0 4px;text-align:center;pointer-events:none;
@@ -1903,7 +1908,7 @@ body.fight :is(#wheelBtn,#tray,#campBtn,#rideBtn,#travelBtn,#emoteBtn,#lightBtn)
 #scopeWatch{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(190px + var(--sb,0px));z-index:31;height:42px;padding:0 18px;border:2px solid var(--amber);
   background:var(--amber);color:#0a0a0a;font-family:var(--display);font-size:15px;cursor:pointer}
 #scopeWatch[hidden]{display:none}
-#mapGlow{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#mapGlow{z-index:3;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #travelCall{display:block;width:100%;height:42px;margin-top:8px;border:2px solid var(--amber);background:none;color:var(--amber);font:400 14px/1 var(--display);cursor:pointer}
 #travelCall[hidden]{display:none}
 /* what comes after the first days (nextSteps.js): one card, three short lines */

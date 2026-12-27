@@ -83,7 +83,7 @@ export function createProgress() {
   const MAX_WAITING = 3, STALE_MS = 6000;
   const TIP_MS = 4800, READ_MS = 2600;
   let busy = false, cur = null, holdT = 0, gapT = 0, covered = () => false, unread = () => {}, shownTip = () => {};
-  function paint(q) { $('toastK').textContent = tt(q[0]); $('toastT').textContent = q[1]; $('toastX').textContent = q[2]; $('toast').classList.toggle('tip', !!q.tip); } // the kind is an English key (filters use it)
+  function paint(q) { $('toastK').textContent = tt(q[0]); $('toastT').textContent = q[1]; $('toastX').textContent = q[2]; $('toast').classList.toggle('tip', !!q.tip); $('toast').classList.toggle('sm', !!q[2]); } // the kind is an English key (filters use it)
   function holdFor(q) {
     // long enough to read: 3.4 s, plus a little for every letter (up to 6 s); quicker while more are waiting
     const letters = (q[1] || '').length + (q[2] || '').length;
