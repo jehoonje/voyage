@@ -38,11 +38,19 @@ ok('the tiles are the ones in the menus', Object.values(GLINTS).every((g) => M.i
   ok('something taken out of it: over', nextGoal({ ...b, mine: null }) === null);
   ok('and gone on with past Lv.5, though none is begun', !!nextGoal({ ...b, lvl: GOAL_LVL, mine: { key: 'a', in: false } }) && nextGoal({ ...b, lvl: GOAL_LVL, was: null }) === null);
   ok('done with a word and something for it', /onDug: \(key\)[\s\S]{0,420}Quest complete[\s\S]{0,120}gain\(30\)/.test(M)); }
+{ const { nextGoal } = await import('../src/goals.js'), g = (k, x) => ({ kind: 'lookout', key: k, x, z: 0 }), was = { id: 'lookout:a', kind: 'lookout', x: 1000, z: 0, n: 0 }, b = { lvl: 3, friend: null, seen: {}, was };
+  ok('a treehouse (or a mine) that has come to lie much nearer than the one you head for: that one', nextGoal({ ...b, at: { x: 0, z: 0 }, list: [g('a', 1000), g('b', 400)] }).id === 'lookout:b' && nextGoal({ ...b, at: { x: 0, z: 0 }, list: [g('a', 1000), g('b', 700)] }).id === 'lookout:a' && nextGoal({ ...b, at: { x: 850, z: 0 }, list: [g('a', 1000), g('b', 900)] }).id === 'lookout:a'); }
 /* ---------- the screen ---------- */
 ok('the quest mark: red on black, the same over their heads, in the line and on the maps (jehoon, Dec 27)', /\.fk-mark rect\{fill:rgba\(10,10,10/.test(CSS) && !/#goal i\{[^}]*background:#fff/.test(CSS) && /c\.fillStyle = '#0a0a0a'; c\.fill\(\); c\.lineWidth = r \* 0\.2; c\.strokeStyle = '#f2b53c'/.test(src('map.js')));
 ok('at a telescope the two buttons stand apart', /body\.scoping #ctxBtn\{[^}]*bottom/.test(CSS) && /body\.scoping #scopeWatch\{[^}]*bottom/.test(CSS));
 ok('nobody in sight: somebody comes by, and it is tried again', /bots\.gather\(P\); watchWait/.test(M) && /watchTick\(\);/.test(M));
 /* ---------- who has something to ask, on the maps ---------- */
-{ const F = src('folk/folk.js'), P = src('map.js'); ok('whoever near you wears a ❗ is on both maps, twinkling', /callers\(R = 2500/.test(F) && /getCallers: \(\) =>/.test(M) && (P.match(/besides\(extra\.getCallers/g) || []).length === 2 && /twinkle\(rc,/.test(P) && /twinkle\(c,/.test(P));
+{ const P = src('map.js'); const { headFor } = await import('../src/goals.js'), at = { x: 0, z: 0 }, goal = { x: 900, z: 0, pulse: true, id: 'g' }, step = { x: 700, z: 0, id: 's' }, off = { x: 9000, z: 0, id: 'o' }, a = { x: 300, z: 0, id: 'a' }, b = { x: 200, z: 0, id: 'b' };
+  const go = (pins, callers) => { const q = headFor(pins, callers, at); return q && q.id; };
+  ok('one ❗ to go to, not a map full: what the line speaks of, before all else', go([step, goal], [a, b]) === 'g');
+  ok('else the next step of a story, if it is not far off; else the nearest person', go([off, step], [a, b]) === 's' && go([off], [a, b]) === 'b' && go([off], []) === 'o' && go([], []) === null);
+  ok('in the first days only what the line says; the people from Lv.6 on', /headFor\(pin \? \[pin\] : free \? folk\.pins\(\) : \[\], free \? folk\.callers\(\) : \[\], P\)/.test(M));
+  ok('and it stays on the map for as long as the map is open', /!off \|\| \(ctx\.mapUp/.test(src('goals.js')) && /mapUp: \(\) => map\.open/.test(M));
+  ok('on both maps, twinkling, with how far it is', (P.match(/extra\.getHead \?/g) || []).length === 2 && !/getCallers/.test(P) && !!KO['Go here · {d}']);
   ok('the map itself is not drawn over for it', /id = 'mapGlow'/.test(P) && /#mapGlow\{[^}]*pointer-events:none/.test(CSS)); }
 console.log(`\n${n - bad}/${n} passed`); process.exit(bad ? 1 : 0);

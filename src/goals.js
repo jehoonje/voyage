@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { makeGlow, pointAt } from './beacon.js';
 import { createRoute, ahead } from './route.js';
-export const GOAL_LVL = 6, GOAL_REACH = 1600, STAY = 3600, KIND_M = 600, FAR = 500, CLOSE = 160; // m: how far off one may lie; dropped past this; what having seen one of a kind already weighs
+export const GOAL_LVL = 6, GOAL_REACH = 1600, STAY = 3600, NEARER = 250, KIND_M = 600, FAR = 500, CLOSE = 160; // m: how far off one may lie; dropped past this; what having seen one of a kind already weighs
 
 /** a place is shown in the world too, from this near: a shaft of light over it and a mark on the screen, seen through the
  *  trees; till you stand before it (m). The people have their own ❗ over their heads */
@@ -48,11 +48,19 @@ export function nextGoal({ lvl, at, friend, list, seen, was = null, altar = null
     if (d > GOAL_REACH) continue; const s = d + KIND_M * (seen[q.kind] || 0); if (!best || s < best.s) best = { s, d, id, kind: q.kind, x: q.x, z: q.z, n: seen[q.kind] || 0, ...(q.sign ? { sign: q.sign } : {}) };
   }
   if (lvl >= GOAL_LVL) return keep !== null ? { ...was, here: false, kept: true } : null;
-  if (keep !== null && !(keep > FAR && best && best.d < CLOSE)) return { ...was, here: false }; // (kept to; unless it is far off yet and you have come right by another)
+  const nearer = keep > NEARER && best && best.kind === was.kind && best.d < keep * 0.5; // (another of the same kind has come to lie less than half as far off: that one, the nearest to where you are now)
+  if (keep !== null && !nearer && !(keep > FAR && best && best.d < CLOSE)) return { ...was, here: false }; // (kept to; unless it is far off yet and you have come right by another)
   if (!best) return null; const { s, d, ...g } = best; return g;
 }
 export const goalLine = (g) => { if (g.here) return g.kind === 'mine' ? MINE_LINES[g.in ? 1 : 0] : ALTAR_LINE; const l = GOAL_LINES[g.kind]; return l[g.n ? l.length - 1 : 0]; };
 
+/** of all there is to see to, the one to go to now (jehoon, Dec 27: a map full of ❗ says nothing): what the line on the screen speaks
+ *  of (pulse); else the nearest next step of a story you have begun; else whoever is nearest with something to ask */
+export const NEXT_M = 2500; // m: a step further off than this waits behind someone near by
+export function headFor(pins, callers, at) {
+  const near = (l) => l.map((q) => ({ ...q, d: Math.hypot(q.x - at.x, q.z - at.z) })).sort((a, b) => a.d - b.d)[0] || null;
+  const goal = near(pins.filter((q) => q.pulse)), step = near(pins.filter((q) => !q.pulse)); return goal || (step && step.d < NEXT_M ? step : near(callers) || step);
+}
 /** ctx: { host (where it goes), scene, camera, ground(x, z), altar() (nextGoal), land (route.js), aloft() (in the air: no arrow), P, tt, lvl(), friend(), list(), seen(), can() (it may be said now), hidden() (nothing of it: a
  *  menu, the other side), onOpen() (a tap: the map), onChange(), onNew() } */
 export function createGoals(ctx) {
@@ -90,7 +98,7 @@ export function createGoals(ctx) {
   }
   return {
     /** for the maps: where it is and its line, without how far */
-    get pin() { return goal && !goal.here && !off ? { x: goal.x, z: goal.z, quest: tt(goalLine(goal)), plain: true, pulse: true } : null; },
+    get pin() { return goal && !goal.here && (!off || (ctx.mapUp && ctx.mapUp())) ? { x: goal.x, z: goal.z, quest: tt(goalLine(goal)), plain: true, pulse: true } : null; },
     get goal() { return goal; }, get aim() { return aim; }, get way() { return way && way.path; },
     update(dt) {
       if ((next -= dt) > 0) return; next = 1;

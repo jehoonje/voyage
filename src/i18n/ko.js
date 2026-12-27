@@ -1335,4 +1335,5 @@ export default {
   'Call over': '이리 와', 'Call them over here instead': '이리 오라고 부르기', 'Come over here! · {d} away': '“이리 와!” · {d} 거리', 'Go to them': '갈게',
   '{name} is on the way': '{name}님이 오고 있어요', '{name} can’t come right now': '{name}님은 지금 못 온대요', 'You called {name} over': '{name}님을 불렀어요',
   'You called {name} a moment ago': '방금 {name}님을 불렀어요', 'They arrive beside you if they say yes': '수락하면 바로 옆으로 와요', 'Friends can’t follow you here': '여기로는 친구를 부를 수 없어요',
+  'Go here · {d}': '여기로 가 보세요 · {d}',
 };

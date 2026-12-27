@@ -55,8 +55,6 @@ function twinkle(c, x, y, r, t, k = 0) {
   }
   c.restore();
 }
-/** the ones with a ❗ who are not already on the map as the next step of something */
-const besides = (callers, pins) => callers.filter((q) => !pins.some((f) => Math.hypot(f.x - q.x, f.z - q.z) < 12));
 function folkPin(c, x, y, r) {
   c.beginPath(); c.roundRect ? c.roundRect(x - r, y - r, r * 2, r * 2, r * 0.52) : c.rect(x - r, y - r, r * 2, r * 2); c.fillStyle = '#0a0a0a'; c.fill(); c.lineWidth = r * 0.2; c.strokeStyle = '#f2b53c'; c.stroke();
   c.fillStyle = '#ff4a3d'; c.beginPath(); c.moveTo(x - r * 0.26, y - r * 0.64); c.lineTo(x + r * 0.26, y - r * 0.64); c.lineTo(x + r * 0.17, y + r * 0.18); c.lineTo(x - r * 0.17, y + r * 0.18); c.fill();
@@ -439,14 +437,19 @@ export function createMap(progress, getPlayer, extra = {}) {
 
   /* -------------------------------- drawing -------------------------------- */
 
-  // the ❗ near you twinkle on a sheet of their own over the map, so the map itself is not drawn over and over
+  // the one ❗ to go to twinkles on a sheet of its own over the map and its legend, with how far it is, so the map itself is not drawn over and over
   const lights = []; let glowCv = null, glowRaf = 0;
   function glow() {
     glowRaf = 0; if (!cv.after) return; const on = open && !over && lights.length > 0; if (!glowCv && !on) return;
     if (!glowCv) { glowCv = document.createElement('canvas'); glowCv.id = 'mapGlow'; glowCv.setAttribute('aria-hidden', 'true'); cv.after(glowCv); }
     const c = glowCv.getContext('2d'), dpr = Math.min(devicePixelRatio, 2); if (glowCv.width !== cv.width || glowCv.height !== cv.height) { glowCv.width = cv.width; glowCv.height = cv.height; }
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, glowCv.width, glowCv.height); if (!on) return;
-    lights.forEach(([x, y, r], k) => twinkle(c, x, y, r, performance.now() / 1000, k)); if (!STILL.matches) glowRaf = requestAnimationFrame(glow);
+    for (const [x, y, r, text] of lights) {
+      twinkle(c, x, y, r, performance.now() / 1000); folkPin(c, x, y, r);
+      c.font = '700 12px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      const tw = c.measureText(text).width + 14, tx = clamp(x, tw / 2 + 6, cv.clientWidth - tw / 2 - 6), ty = y + r + 16; c.fillStyle = '#f2b53c'; c.fillRect(tx - tw / 2, ty - 10, tw, 20); c.fillStyle = '#0a0a0a'; c.fillText(text, tx, ty + 0.5);
+    }
+    if (!STILL.matches) glowRaf = requestAnimationFrame(glow);
   }
   function draw() {
     lights.length = 0; if (!glowRaf) glowRaf = requestAnimationFrame(glow);
@@ -681,12 +684,11 @@ export function createMap(progress, getPlayer, extra = {}) {
     for (const f of (extra.getFolk ? extra.getFolk() : [])) {
       const [sx, sy] = toScreen(f.x, f.z);
       if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) continue;
-      folkPin(ctx, sx, sy, 9); if (Math.hypot(f.x - p.x, f.z - p.z) < 2500) lights.push([sx, sy, 9]); // (no name under it: what to do is listed at the top, #mapQuest)
+      folkPin(ctx, sx, sy, 8); // (no name under it: what to do is listed at the top, #mapQuest)
     }
-    // and whoever near you has something to ask
-    for (const q of besides(extra.getCallers ? extra.getCallers() : [], extra.getFolk ? extra.getFolk() : [])) {
-      const [sx, sy] = toScreen(q.x, q.z); if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) continue; folkPin(ctx, sx, sy, 11); lights.push([sx, sy, 11]);
-    }
+    // and the one to go to now: always in sight, at the edge if it lies further off
+    { const q = extra.getHead ? extra.getHead() : null;
+      if (q && !travel) { const [sx, sy] = toScreen(q.x, q.z); lights.push([clamp(sx, 26, w - 26), clamp(sy, 130, h - 60), 12, tt('Go here · {d}', { d: far(q.d) })]); } }
     // the glass buoy you left on the water
     { const b = extra.getBuoy && extra.getBuoy(); if (b) { const [sx, sy] = toScreen(b[0], b[1]); if (sx > -20 && sy > -20 && sx < w + 20 && sy < h + 20) buoyPin(ctx, sx, sy, 8); } }
     // the rope bridges on the ground you have charted
@@ -895,11 +897,10 @@ export function createMap(progress, getPlayer, extra = {}) {
       if (f.pulse && !STILL.matches) { const u = (performance.now() / 1800) % 1; rc.beginPath(); rc.arc(sx, sy, 12 + 9 * u, 0, Math.PI * 2); rc.lineWidth = 3; rc.strokeStyle = `rgba(242,181,60,${(0.8 * (1 - u)).toFixed(2)})`; rc.stroke(); } // (the next thing to go and see: a calm ring going out from it)
       folkPin(rc, sx, sy, 10);
     }
-    // whoever near you has something to ask: those on the small map where they are, else the nearest one on the rim
-    { let far = 0; besides(extra.getCallers ? extra.getCallers() : [], extra.getFolk ? extra.getFolk() : []).forEach((q, k) => {
-      let [sx, sy] = toR(q.x, q.z); const d = Math.hypot(sx - R, sy - R), in_ = R - 16; if (d > in_) { if (far++) return; sx = R + (sx - R) * in_ / d; sy = R + (sy - R) * in_ / d; }
-      folkPin(rc, sx, sy, 11); twinkle(rc, sx, sy, 11, performance.now() / 1000, k);
-    }); }
+    // the one to go to now, twinkling: where it is, or on the rim the way to it
+    { const q = extra.getHead ? extra.getHead() : null;
+      if (q) { let [sx, sy] = toR(q.x, q.z); const d = Math.hypot(sx - R, sy - R), in_ = R - 16; if (d > in_) { sx = R + (sx - R) * in_ / d; sy = R + (sy - R) * in_ / d; }
+        twinkle(rc, sx, sy, 11, performance.now() / 1000); folkPin(rc, sx, sy, 11); } }
     // your camps
     for (const c of (extra.getCamps ? extra.getCamps() : [])) {
       const [sx, sy] = toR(c.x, c.z);
