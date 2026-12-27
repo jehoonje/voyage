@@ -2250,6 +2250,14 @@ body.folk-talk .hud:not(#joy){transition:opacity .3s}
 @media (max-height:500px){.fk-pile p{font-size:15px;padding:6px 12px 7px}.fk-pile p:nth-last-child(3){display:none}.fk-picks{bottom:calc(16px + var(--sb))}.fk-cap{top:16%}}
 @media (prefers-reduced-motion:reduce){.fk-mark,.fk-pile p,.fk-pile p.wait::after,.fk-end{animation:none}}
 
+/* something to find (folk/folk.js): a mark over it, an arrow at the edge of the screen when it is out of sight */
+body:has(#toast.on) .fk-cap{top:calc(24% + 86px)}
+.fk-spot{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}
+.fk-spot[hidden]{display:none}
+.fk-spot b{position:absolute;left:-13px;top:-13px;width:26px;height:26px;filter:drop-shadow(0 0 0 #0a0a0a) drop-shadow(0 1px 3px rgba(0,0,0,.6))}
+.fk-spot b::before,.fk-spot b::after{content:"";position:absolute;inset:0;background:#0a0a0a;clip-path:polygon(50% 100%,8% 34%,30% 4%,70% 4%,92% 34%)}
+.fk-spot b::after{inset:4px;background:var(--amber)}
+.fk-spot.off b::before,.fk-spot.off b::after{clip-path:polygon(50% 0,96% 92%,50% 70%,4% 92%)}
 /* the next thing to go and see, under the small map (goals.js); a friend's link (invite.js) */
 #goal{display:flex;align-items:flex-start;gap:7px;width:max-content;max-width:min(188px,46vw);margin-top:6px;padding:7px 9px 7px 7px;border:0;border-radius:0;background:rgba(10,10,10,.72);color:#fff;text-align:left;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
 #goal[hidden]{display:none}

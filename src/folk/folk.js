@@ -59,10 +59,17 @@ export function findSpots(x, z, n, h = (a, b) => sample(a, b).h) {
 export const beatTime = (s, ko) => (/^[.…]+$/.test(s) ? 2 : clamp(1.7 + s.length * (ko ? 0.13 : 0.075), 2.4, 8));
 const TAP_REST = 0.22; // s: two taps in a row are one
 
-/** a soft upright shaft of light over something to be found */
+/** a tall shaft of light over something to be found. Laid over what is behind it and not added to it: light added to snow by
+ *  day is white on white, and the plazas lie under snow. A pale heart in an orange coat, so it stands out on either */
+const BEAM_H = 16;
 function makeGlow() {
-  const g = new THREE.CylinderGeometry(0.16, 0.4, 3.4, 12, 1, true); g.translate(0, 1.7, 0); const p = g.attributes.position, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const k = (1 - p.getY(i) / 3.4) ** 1.5; c.set([k, 0.78 * k, 0.36 * k], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); m.renderOrder = 5; return m;
+  const coat = (r0, r1, hex, a) => {
+    const g = new THREE.CylinderGeometry(r1, r0, BEAM_H, 14, 8, true); g.translate(0, BEAM_H / 2, 0); const p = g.attributes.position, c = new Float32Array(p.count * 4), q = new THREE.Color(hex);
+    for (let i = 0; i < p.count; i++) c.set([q.r, q.g, q.b, a * (1 - p.getY(i) / BEAM_H) ** 1.2], i * 4); g.setAttribute('color', new THREE.BufferAttribute(c, 4));
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false })); m.renderOrder = 5; return m;
+  };
+  const g = new THREE.Group(), ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.86, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff8a1c, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false }));
+  ring.position.y = 0.12; ring.renderOrder = 5; g.add(coat(0.5, 0.34, 0xff7a10, 0.68), coat(0.2, 0.14, 0xffe27a, 0.95), ring); g.userData.ring = ring; return g;
 }
 export function createFolk(ctx) {
   const { scene, camera, P, world, homes, fires, progress, rewards, bots, tt, ko, sfx, hero } = ctx;
@@ -231,7 +238,7 @@ export function createFolk(ctx) {
   }
 
   /* ---------------------------------------------------------------- something to do first */
-  function endDeed() { if (deed && deed.r) deed.r.v = 0; if (deed && deed.spots) for (const q of deed.spots) if (q.m) scene.remove(q.m, q.glow); if (deed && deed.kind === 'emote') picks.hidden = true; if (flag) { scene.remove(flag); flag = null; } deed = null; caption(''); }
+  function endDeed() { if (deed && deed.r) deed.r.v = 0; if (deed && deed.spots) for (const q of deed.spots) { if (q.m) scene.remove(q.m, q.glow); if (q.el) q.el.remove(); } if (deed && deed.kind === 'emote') picks.hidden = true; if (flag) { scene.remove(flag); flag = null; } deed = null; caption(''); }
   function race(r, q) {
     const w = raceWay(r.P.x, r.P.z), len = Math.max(40, Math.min(RACE_M, w.d));
     const fx = r.P.x + Math.sin(w.a) * len, fz = r.P.z + Math.cos(w.a) * len;
@@ -275,13 +282,13 @@ export function createFolk(ctx) {
   /** things that lie about: go up to each, and then back to them */
   function search(r, q) {
     const [kind, n] = q.find, spots = findSpots(r.P.x, r.P.z, n);
-    for (const p of spots) { p.m = makeProp(kind); p.m.scale.setScalar(1.7); p.m.position.set(p.x, ground(p.x, p.z), p.z); p.glow = makeGlow(); p.glow.position.copy(p.m.position); scene.add(p.m, p.glow); if (world.hideTreesNear) world.hideTreesNear(p.x, p.z, 2.2); }
+    for (const p of spots) { p.m = makeProp(kind); p.m.scale.setScalar(1.7); p.m.position.set(p.x, ground(p.x, p.z), p.z); p.glow = makeGlow(); p.glow.position.copy(p.m.position); p.el = el('i', 'fk-spot', tags); p.el.append(el('b')); scene.add(p.m, p.glow); if (world.hideTreesNear) world.hideTreesNear(p.x, p.z, 2.2); }
     deed = { kind: 'find', r, q, spots, got: 0, t: 0 };
   }
   function searchStep(dt) {
     const D = deed; D.t += dt; if (D.r.d > 90 || !D.r.char || !ctx.stay()) { endDeed(); D.r.wait = true; return; }
     let near = Infinity;
-    for (const p of D.spots) { if (p.got) continue; const d = Math.hypot(p.x - P.x, p.z - P.z); p.glow.material.opacity = 0.34 + 0.12 * Math.sin(D.t * 3); if (d < FOUND) { p.got = true; D.got++; scene.remove(p.m, p.glow); p.m = null; sfx.play('pluck', { vol: 0.35, rate: 1 + 0.15 * D.got, ui: true }); ctx.buzz('medium'); } else near = Math.min(near, d); }
+    for (const p of D.spots) { if (p.got) continue; const d = Math.hypot(p.x - P.x, p.z - P.z); p.glow.userData.ring.scale.setScalar(1 + 0.45 * ((D.t * 0.7) % 1)); p.glow.userData.ring.material.opacity = 0.95 * (1 - (D.t * 0.7) % 1); if (d < FOUND) { p.got = true; D.got++; scene.remove(p.m, p.glow); p.m = null; if (p.el) p.el.remove(); sfx.play('pluck', { vol: 0.35, rate: 1 + 0.15 * D.got, ui: true }); ctx.buzz('medium'); } else near = Math.min(near, d); }
     if (D.got < D.spots.length) { caption(D.r.p === FRIEND ? tt('Found {n} of {m} · go to the light', { n: D.got, m: D.spots.length }) : tt('Found {n} of {m} · {d} m', { n: D.got, m: D.spots.length, d: Math.round(near) })); return; }
     caption(tt('All found · go back to them'));
     if (D.r.d < 5.5) { const { r, q } = D; endDeed(); begin(r, q, 'after', say(q.after)); }
@@ -461,6 +468,15 @@ export function createFolk(ctx) {
       if (T.mark !== !!q) { T.mark = !!q; T.m.hidden = !q; }
       const near = r.d < 24, reach = r.d < REACH; if (T.near !== near) { T.near = near; T.n.hidden = !near; } if (T.reach !== reach) { T.reach = reach; T.t.classList.toggle('reach', reach); }
       const k = Math.round(r.dwell / DWELL * 40) / 40; if (k !== T.k) { T.k = k; T.go.style.strokeDashoffset = String(1 - k); }
+    }
+    // each thing still to be found: a mark over it, or at the edge of the screen on the side it lies, pointing to it
+    if (deed && deed.spots) for (const p of deed.spots) {
+      if (p.got || !p.el) continue; if (p.el.hidden !== hide) p.el.hidden = hide; if (hide) continue;
+      v1.set(p.x, p.glow.position.y + 1.5, p.z).project(camera); const back = v1.z > 1; let x = v1.x, y = v1.y; if (back) { x = -x; y = -Math.abs(y) - 0.4; }
+      const mx = 1 - 60 / w, top = 1 - 2 * 190 / h, low = -1 + 2 * 210 / h, off = back || Math.abs(x) > mx || y > top || y < low;
+      if (off) { const k = Math.max(Math.abs(x) / mx, y > 0 ? y / Math.max(0.1, top) : y / Math.min(-0.1, low), 1e-3); if (back || k > 1) { x /= k; y /= k; } }
+      const X = Math.round((x + 1) / 2 * w), Y = Math.round((1 - y) / 2 * h); p.el.classList.toggle('off', off);
+      p.el.style.transform = `translate(${X}px, ${Y}px)`; p.el.firstChild.style.transform = off ? `rotate(${Math.round(Math.atan2(X - w / 2, h / 2 - Y) * 57.3)}deg)` : '';
     }
     if (talk && talk.r.char) {
       talk.r.char.point('head', [0, 0.32, 0], v1).project(camera);

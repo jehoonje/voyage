@@ -24,6 +24,9 @@ for (const yaw of [0, 1.1, -2.4]) { const p = podOver(500, -300, yaw, 100), a = 
 const T = src('tour.js'), M = src('main.js');
 ok('one Skip goes past the reel too', /if \(completed\) showcase\.start\(\); else startEl\.hidden = false;/.test(M));
 
+ok('the walk is never kept as a trip to go on with', /function saveAll\(\) \{\s*if \(!started \|\| tour\.active\) return;/.test(M));
+{ const F = src('folk/folk.js'), g = F.slice(F.indexOf('function makeGlow'), F.indexOf('export function createFolk')); ok('what lights up a thing to find shows on snow by day: laid over it, not added to it', !/AdditiveBlending/.test(g) && /BEAM_H = 1[0-9]/.test(F)); ok('  and a mark over it, or at the edge of the screen', /'fk-spot'/.test(F) && /\.fk-spot\.off/.test(src('style.css'))); }
+
 /* ---------- the first friend ---------- */
 const { FRIEND, FIRST, FIRST_BEATS, FIRST_QUEST, FAVOUR, FAVOUR_ERA, friendAt, settleFriend, buggyMine } = await import('../src/folk/first.js');
 const { meetingCamps, gridCamp } = await import('../src/hubs.js');

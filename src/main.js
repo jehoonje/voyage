@@ -3738,7 +3738,7 @@ contBtn.addEventListener('click', async () => {
 });
 
 function saveAll() {
-  if (!started) return;
+  if (!started || tour.active) return; // (the first walk is no trip of yours: kept, it stood there afterwards as a trip to go on with, far from any plaza and some levels up)
   if (side.on) { progress.setOther(side.where()); progress.save(side.base.x, side.base.z); return; } // (at home you are at the lens you went in by)
   if (twister.on && twister.to) { progress.save(twister.to.x, twister.to.z); return; } // (carried off by a tornado: if the game stops on the way, you go on from where you would have come down)
   if (dolphins.landing) { progress.save(dolphins.landing.x, dolphins.landing.z); return; } // (on a dolphin's back: you go on from the shore it is bound for)
