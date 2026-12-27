@@ -276,3 +276,78 @@ Nothing was copied; these are the published methods the shaders follow.
 No new files. It is drawn from what the game already has: the shapes of `boulder-large.glb` and `rock-lichen.glb` (CC0, above) as its
 loose stones, `textures/rock/cliff.jpg` and `cliff_n.jpg` (our own) on all of its rock, `textures/sea/foam.png` (our own) along its shore,
 and the font Gowun Batang (OFL, above) for its interface. Its sand, spires, arches, sky, clouds, mist and silver are worked out in code.
+
+## The house's furniture (`models/cabin/`)
+
+From **Poly Haven** (<https://polyhaven.com>), CC0 1.0: made lighter and restyled in Blender (`tools/cabin.blend.py`), packed by
+`tools/cabin-assets.mjs`.
+
+| file | Poly Haven model |
+|---|---|
+| `stove.glb` | <https://polyhaven.com/a/barrel_stove> |
+| `chandelier.glb` | <https://polyhaven.com/a/lantern_chandelier_01> |
+| `woodLantern.glb` | <https://polyhaven.com/a/wooden_lantern_01> |
+| `oilLantern.glb` | <https://polyhaven.com/a/vintage_oil_lamp> |
+| `diningTable.glb` | <https://polyhaven.com/a/dining_table> |
+| `smallTable.glb` | <https://polyhaven.com/a/small_wooden_table_01> |
+| `simpleTable.glb` | <https://polyhaven.com/a/wooden_table_02> |
+| `chair.glb` | <https://polyhaven.com/a/painted_wooden_chair_01> |
+| `bench.glb` | <https://polyhaven.com/a/painted_wooden_bench> |
+| `armchair.glb` | <https://polyhaven.com/a/ArmChair_01> |
+| `bed.glb` | <https://polyhaven.com/a/vintage_day_bed> |
+| `shelves.glb` | <https://polyhaven.com/a/wooden_display_shelves_01> |
+| `cabinet.glb` | <https://polyhaven.com/a/painted_wooden_cabinet> |
+| `crate.glb` | <https://polyhaven.com/a/wooden_crate_02> |
+| `clock.glb` | <https://polyhaven.com/a/wall_clock> |
+| `pillows.glb` | <https://polyhaven.com/a/throw_pillows_01> |
+| `pot.glb` | <https://polyhaven.com/a/ceramic_pot> |
+| `rockingChair.glb` | <https://polyhaven.com/a/Rockingchair_01> |
+| `woodSofa.glb` | <https://polyhaven.com/a/painted_wooden_sofa> |
+| `sofa.glb` | <https://polyhaven.com/a/Sofa_01> |
+| `ottoman.glb` | <https://polyhaven.com/a/Ottoman_01> |
+| `stool.glb` | <https://polyhaven.com/a/painted_wooden_stool> |
+| `chair2.glb` | <https://polyhaven.com/a/painted_wooden_chair_02> |
+| `paintedTable.glb` | <https://polyhaven.com/a/painted_wooden_table> |
+| `nightstand.glb` | <https://polyhaven.com/a/painted_wooden_nightstand> |
+| `sideTable.glb` | <https://polyhaven.com/a/side_table_01> |
+| `bookcase.glb` | <https://polyhaven.com/a/wooden_bookshelf_worn> |
+| `paintedShelves.glb` | <https://polyhaven.com/a/painted_wooden_shelves> |
+| `tallShelf.glb` | <https://polyhaven.com/a/Shelf_01> |
+| `hutch.glb` | <https://polyhaven.com/a/painted_wooden_cabinet_02> |
+| `basket.glb` | <https://polyhaven.com/a/wicker_basket_02> |
+| `bucket.glb` | <https://polyhaven.com/a/wooden_bucket_01> |
+| `enamelPot.glb` | <https://polyhaven.com/a/pot_enamel_01> |
+| `succulent.glb` | <https://polyhaven.com/a/potted_plant_04> |
+| `clayPlanter.glb` | <https://polyhaven.com/a/planter_pot_clay> |
+| `frame.glb` | <https://polyhaven.com/a/hanging_picture_frame_01> |
+| `print.glb` | <https://polyhaven.com/a/hanging_picture_frame_02> |
+| `painting.glb` | <https://polyhaven.com/a/fancy_picture_frame_01> |
+| `mirror.glb` | <https://polyhaven.com/a/ornate_mirror_01> |
+| `axe.glb` | <https://polyhaven.com/a/wooden_axe> |
+| `ukulele.glb` | <https://polyhaven.com/a/Ukulele_01> |
+
+Made for this game in Blender (`tools/room-hanok.blend.py`, `room-stilt.blend.py`, `room-adobe.blend.py`): `bandaji.glb`, `bangseok.glb`, `boryo.glb`, `brassTable.glb`, `byeongpung.glb`, `canopyBed.glb`, `deungjan.glb`, `divan.glb`, `jang.glb`, `kilim.glb`, `moonJar.glb`, `pottedPalm.glb`, `rattanChair.glb`, `soban.glb`, `starLantern.glb`, `surfboard.glb`, `wovenLamp.glb`, `yo.glb`.
+
+## Other models made for this game in Blender
+
+- `house.glb`, `house-hanok.glb`, `house-stilt.glb`, `house-adobe.glb` (`tools/house*.blend.py`) and the rooms inside,
+  `room-hanok.glb`, `room-stilt.glb`, `room-adobe.glb` (`tools/room-*.blend.py`).
+- `museum.glb`, `relics.glb` (`tools/museum.blend.py`), `grapple-hook.glb` (`tools/grapple.blend.py`), `fish-stick.glb`
+  (`tools/roast.blend.py`).
+
+## Software and fonts in the build
+
+Full licence texts: `public/credits/licenses/`. The page players see: `public/credits/index.html`.
+
+| what | licence |
+|---|---|
+| three.js <https://github.com/mrdoob/three.js> | MIT |
+| meshoptimizer <https://github.com/zeux/meshoptimizer> | MIT |
+| supabase-js <https://github.com/supabase/supabase-js> | MIT |
+| Capacitor <https://github.com/ionic-team/capacitor> | MIT |
+| Capacitor plugins (App, Haptics, Splash Screen) <https://github.com/ionic-team/capacitor-plugins> | MIT |
+| @capgo/capacitor-social-login <https://github.com/Cap-go/capacitor-social-login> | MPL-2.0 |
+| Anton <https://github.com/googlefonts/AntonFont> | OFL-1.1 |
+| Black Han Sans <https://github.com/zesstype/Black-Han-Sans> | OFL-1.1 |
+| Gowun Batang <https://github.com/yangheeryu/Gowun-Batang> | OFL-1.1 |
+| Noto Sans KR (served by Google Fonts, not in the build) | OFL-1.1 |

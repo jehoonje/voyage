@@ -1089,6 +1089,7 @@ body.radar-min #radarMini{display:flex}
 .sm-switch input:checked + i{background:var(--amber)}
 .sm-switch input:checked + i::after{transform:translateX(18px);background:#0a0a0a}
 .sm-switch input:focus-visible + i{outline:2px solid #fff;outline-offset:2px}
+a.sm-link{text-decoration:none}
 .sm-link b{font:400 18px/1 var(--ui);color:rgba(255,255,255,.6)}
 .sm-exit{color:var(--amber)}
 #terms{inset:0;z-index:60;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.6)}
