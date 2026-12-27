@@ -367,7 +367,7 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     if (e.code === 'ArrowRight' || e.code === 'KeyD') viewWant += Math.PI / 4;
     if (e.code === 'ArrowUp' || e.code === 'KeyW') elevWant = clamp(elevWant + 0.2, 0.1, 1.15);
     if (e.code === 'ArrowDown' || e.code === 'KeyS') elevWant = clamp(elevWant - 0.2, 0.1, 1.15);
-    if (e.code === 'Enter' && closed) close(true);
+    if (e.code === 'Enter' && closed && entrance) close(true);
   }, true);
 
   /** the saw goes round: the block lifts out of the snow and lies beside its hollow, waiting to be carried */
@@ -777,9 +777,9 @@ export function createIglooGame({ tt = (s, p) => (p ? String(s).replace(/\{(\w+)
     // whatever can't stand is gone by the time you are back
     for (let guard = 0; guard < 20; guard++) { const u = unstable(blocks); if (!u.length) break; u.sort((a, b) => b.i - a.i).forEach((e) => blocks.splice(e.i, 1)); }
     R.ghost.visible = false; showGuide(false);
-    const keep = enclosure(blocks).closed;
+    const whole = enclosure(blocks).closed, keep = whole && entrance; // (done as the Done button has it: closed, and a way in)
     open_ = false; cancelAnimationFrame(raf);
-    onSave(shape(), keep);
+    onSave(shape(), keep, whole && !entrance);
     root.classList.remove('on'); document.body.classList.remove('igloo-on');
     hideT = setTimeout(() => { if (!open_) root.hidden = true; }, 560);
     onClose(keep || done);

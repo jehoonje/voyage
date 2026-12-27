@@ -22,6 +22,10 @@ ok('every triangle is kept', t2 === tris, `${t2} of ${tris}`);
 const b1 = new THREE.Box3().setFromObject(root, true), b2 = new THREE.Box3().setFromObject(out, true);
 ok('same place and size', b1.min.distanceTo(b2.min) < 1e-3 && b1.max.distanceTo(b2.max) < 1e-3);
 ok('shadows kept', out.children.every((m) => m.castShadow));
+{ // a tree among the pieces: its trunk and leaves are drawn by a fade of their own (world.js), which without it is nought: a treehouse with a hole where the trunk was
+  const g = new THREE.BoxGeometry(1, 1, 1), n0 = g.attributes.position.count; g.setAttribute('aFade', new THREE.BufferAttribute(new Float32Array(n0).fill(1), 1)); const r = new THREE.Group(); r.add(new THREE.Mesh(g, mats[0]));
+  const a = mergeByMaterial(r).children[0].geometry.attributes.aFade; ok('a tree’s fade is kept', !!a && a.count === n0 && a.array.every((v) => v === 1));
+}
 const lk = readFileSync(new URL('../src/lookouts.js', import.meta.url), 'utf8');
 ok('the treehouse is merged once and copied for each lookout', lk.includes('houseTpl = mergeByMaterial(raw)') && lk.includes('houseTpl.clone()'));
 console.log(failed ? `${failed} failed` : 'all passed');

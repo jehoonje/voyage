@@ -82,7 +82,7 @@ export function createProgress() {
   const queue = [];
   const MAX_WAITING = 3, STALE_MS = 6000;
   const TIP_MS = 4800, READ_MS = 2600;
-  let busy = false, cur = null, holdT = 0, gapT = 0, covered = () => false, unread = () => {};
+  let busy = false, cur = null, holdT = 0, gapT = 0, covered = () => false, unread = () => {}, shownTip = () => {};
   function paint(q) { $('toastK').textContent = tt(q[0]); $('toastT').textContent = q[1]; $('toastX').textContent = q[2]; $('toast').classList.toggle('tip', !!q.tip); } // the kind is an English key (filters use it)
   function holdFor(q) {
     // long enough to read: 3.4 s, plus a little for every letter (up to 6 s); quicker while more are waiting
@@ -109,7 +109,7 @@ export function createProgress() {
     const q = queue.splice(i, 1)[0];
     if (!q) { busy = false; cur = null; return; }
     busy = true; cur = q; q.shownAt = Date.now();
-    paint(q);
+    paint(q); if (q.tip) shownTip(q.tip);
     $('toast').classList.add('on');
     clearTimeout(holdT); holdT = setTimeout(hide, holdFor(q));
   }
@@ -264,7 +264,7 @@ export function createProgress() {
     toast,
     levelToast,
     /** tips wait while covered() (nobody sees the notices); unread(tip) is told of one replaced before it was read */
-    setTips(o) { covered = o.covered; unread = o.unread; },
+    setTips(o) { covered = o.covered; unread = o.unread; if (o.shown) shownTip = o.shown; }, // (shown(tip): it is up now)
     /** the place name has come in at the side (after any notices): f(regionKey) */
     onPlaceShown(f) { placeShown.push(f); },
     /** is the current place's name on screen yet */

@@ -20,6 +20,7 @@ import { makeGlow, pointAt } from '../beacon.js';
 export const FAR_HOUSE = 700, SHOW = 110, KEEP = 150, NEAR = 4.5, DWELL = 2, REACH = 13; // m, s: house up; person drawn; let go of; how near counts; how long; how far a tap reaches
 const BREAK = 17, AWAY = 9, FIRE_AT = 1.35, FIRE_SEE = 380;
 const LAST = 99, RACE_M = 120, STILL = 10, WITH = 1.5, WITH_R = 12, FIND_R = [13, 30], FOUND = 3.2, LEAN = 2.5; // (with: s of an emote together, and how near; find: how far off the things lie, and how near is found)
+const FLAG = 2.2, LACE = 1.5, SHOWN = 3.6, OFF_FOOT = 2.5; // s: the one stop for the shoelace; the flag shown before the race; this long off your feet (a jump, a stumble down a bank are nothing) and it is left for another time
 const STEP_XP = 30, STORY_XP = 150;
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -235,28 +236,36 @@ export function createFolk(ctx) {
     else if (step && !q.end && nx) progress.toast('New quest', say(QUESTS[nx[1]]), '');
     if (step) progress.gain(STEP_XP);
     if (q.ride) { ctx.buzz('heavy'); outfit(r); if (ctx.onRide) ctx.onRide(q.ride); }
-    ctx.onChange();
+    ctx.onChange(); if (step && ctx.onStep) ctx.onStep();
     if (q.end && !was) theEnd(r.st);
   }
 
   /* ---------------------------------------------------------------- something to do first */
-  function endDeed() { if (deed && deed.r) deed.r.v = 0; if (deed && deed.spots) for (const q of deed.spots) { if (q.m) scene.remove(q.m, q.glow); if (q.el) q.el.remove(); } if (deed && deed.kind === 'emote') picks.hidden = true; if (flag) { scene.remove(flag); flag = null; } deed = null; caption(''); }
+  function endDeed() { if (deed && deed.r) deed.r.v = 0; if (deed && deed.show < SHOWN) shown(); if (deed && deed.spots) for (const q of deed.spots) { if (q.m) scene.remove(q.m, q.glow); if (q.el) q.el.remove(); } if (deed && deed.kind === 'emote') picks.hidden = true; if (flag) { scene.remove(flag); flag = null; } deed = null; caption(''); }
   /** left undone: another time, from the asking on */
   function drop() { const { r, q } = deed; endDeed(); r.wait = true; r.lacing = false; r.left = { id: q.id, i: LAST }; }
   function race(r, q) {
     const w = raceWay(r.P.x, r.P.z), len = Math.max(40, Math.min(RACE_M, w.d));
     const fx = r.P.x + Math.sin(w.a) * len, fz = r.P.z + Math.cos(w.a) * len;
-    flag = makeProp('flag'); flag.position.set(fx, ground(fx, fz), fz); flag.rotation.y = w.a + Math.PI / 2; scene.add(flag);
+    // a flag you can see from the start: three times a man's height, its cloth square to whoever comes running (it stood edge on to them), a shaft of light up from its top and a mark on the screen that stays on it
+    flag = makeProp('flag'); flag.position.set(fx, ground(fx, fz), fz); flag.rotation.y = w.a + Math.PI + 0.25; flag.scale.setScalar(FLAG); scene.add(flag);
+    const p = { x: fx, z: fz, m: flag, glow: makeGlow(24), el: el('i', 'fk-spot', tags), got: false }; p.el.append(el('b')); p.glow.position.copy(flag.position); p.glow.position.y += 2.7 * FLAG; p.glow.userData.ring.position.y -= 2.7 * FLAG; scene.add(p.glow);
     if (world.hideTreesNear) for (let s = 0; s <= len + 4; s += 4) world.hideTreesNear(r.P.x + Math.sin(w.a) * s, r.P.z + Math.cos(w.a) * s, 2.6);
-    deed = { kind: 'race', r, q, a: w.a, len, x: fx, z: fz, t: -3, gone: 0, lace: 0, won: null }; r.away = true;
+    deed = { kind: 'race', r, q, a: w.a, len, x: fx, z: fz, t: -3, gone: 0, lace: 0, tied: false, off: 0, won: null, spots: [p], show: 0 }; r.away = true;
+    document.body.classList.add('folk-talk'); ctx.onTalk(true); caption(tt('Run to that flag')); // (first of all, where it is: every button off the screen, and the eye goes there and back: shot)
   }
+  /** the flag has been seen: the screens back */
+  function shown() { deed.show = SHOWN; if (!talk && !scene2) { document.body.classList.remove('folk-talk'); ctx.onTalk(false); } }
   function raceStep(dt) {
-    const D = deed, r = D.r, was = D.t; D.t += dt;
+    const D = deed, r = D.r;
+    { const k = (D.beam = ((D.beam || 0) + dt * 0.7) % 1), ring = D.spots[0].glow.userData.ring; ring.scale.setScalar(1 + 0.45 * k); ring.material.opacity = 0.95 * (1 - k); }
+    if (D.show < SHOWN) { if (D.show < 1.6 && D.show + dt >= 1.6 && ctx.look) ctx.look(D.a); P.vx = P.vz = 0; r.v = 0; r.P.face += wrap(D.a - r.P.face) * Math.min(1, dt * 6); if ((D.show += dt) >= SHOWN) shown(); return; }
+    const was = D.t; D.t += dt; D.off = ctx.afoot() ? 0 : D.off + dt;
     if (D.t < 0) { const n = Math.ceil(-D.t); if (n !== Math.ceil(-was) || was === -3) sfx.play('pluck', { vol: 0.3, rate: 1, ui: true }); caption(String(n)); r.P.face += wrap(D.a - r.P.face) * Math.min(1, dt * 6); r.v = 0; return; }
     const toGo = Math.hypot(D.x - P.x, D.z - P.z), v = ctx.ownSpeed() * 1.03;
-    if (D.won !== null && (!ctx.afoot() || r.d > 25)) { const { q } = D; drop(); return heard(r, q); } // (run, and off without a word: it is run all the same)
-    if (!ctx.afoot() || r.d > 220) return drop(); // (off on a ride, or wandered away: another time)
-    const laced = D.gone > D.len * 0.5 && D.lace < 2.6; if (laced) D.lace += dt; // (that shoelace)
+    if (D.won !== null && (D.off > OFF_FOOT || r.d > 25)) { const { q } = D; drop(); return heard(r, q); } // (run, and off without a word: it is run all the same)
+    if (D.off > OFF_FOOT || r.d > 220) return drop(); // (off on a ride, or wandered away: another time)
+    const laced = !D.tied && D.gone > D.len * 0.5; if (laced && (D.lace += dt) >= LACE) D.tied = true; // (that shoelace: once, and on)
     r.lacing = laced;
     const at = Math.hypot(D.x - r.P.x, D.z - r.P.z);
     r.v = laced || at < 1.6 ? 0 : Math.min(v, at * 3);
@@ -267,8 +276,8 @@ export function createFolk(ctx) {
   }
   function still(r, q) { deed = { kind: 'still', r, q, t: 0, x: P.x, z: P.z }; }
   function stillStep(dt, inp) {
-    const D = deed; if (D.r.d > 14 || !ctx.afoot()) return drop();
-    if (inp.mag > 0.15 || Math.hypot(P.x - D.x, P.z - D.z) > 0.25) { D.t = 0; D.x = P.x; D.z = P.z; } else D.t += dt;
+    const D = deed, off = !ctx.afoot(); D.off = off ? (D.off || 0) + dt : 0; if (D.r.d > 14 || D.off > OFF_FOOT) return drop();
+    if (off || inp.mag > 0.15 || Math.hypot(P.x - D.x, P.z - D.z) > 0.25) { D.t = 0; D.x = P.x; D.z = P.z; } else D.t += dt;
     caption(D.t > 0 ? tt('Keep still · {n}', { n: Math.ceil(STILL - D.t) }) : tt('Keep still for {n} seconds', { n: STILL }));
     if (D.t >= STILL) { const { q } = D; endDeed(); ctx.buzz('medium'); begin(D.r, q, 'after', say(q.after)); }
   }
@@ -279,7 +288,7 @@ export function createFolk(ctx) {
     picks.replaceChildren(); const b = el('button', 'yes', picks, tt(EMOTES[k].label)); b.type = 'button'; b.addEventListener('click', () => { ctx.buzz('light'); ctx.doEmote(k); }); picks.hidden = false;
   }
   function togetherStep(dt) {
-    const D = deed; if (D.r.d > WITH_R || !ctx.afoot()) return drop();
+    const D = deed; D.off = ctx.afoot() ? 0 : (D.off || 0) + dt; if (D.r.d > WITH_R || D.off > OFF_FOOT) return drop();
     const on = D.q.emote.includes(ctx.emote()); D.t = on ? D.t + dt : 0; if (picks.hidden !== on) picks.hidden = on;
     caption(on ? '' : tt('Your turn'));
     if (D.t >= WITH) { const { r, q } = D; endDeed(); ctx.buzz('medium'); begin(r, q, 'after', say(q.after)); }
@@ -459,6 +468,11 @@ export function createFolk(ctx) {
   /** after the walker's own camera is set: in close on whoever talks. Moves camera and look point (as runeFx.cine) */
   function shot(dt, eye, look) {
     if (scene2) { if (cine.w > 0 && scene2.cut) { eye.copy(cine.pos); look.copy(cine.look); } return !!(scene2.cut && scene2.up); }
+    if (deed && deed.show < SHOWN) { // over to the flag, a moment before it, and back
+      const D = deed, t = D.show, w = ease(t / 1.1) * ease((SHOWN - t) / 0.9), s = Math.sin(D.a), k = Math.cos(D.a), off = 12 - 2 * (t / SHOWN), y = ground(D.x, D.z);
+      v1.set(D.x - s * off + k * 3.4, 0, D.z - k * off - s * 3.4); v1.y = Math.max(y + 4, ground(v1.x, v1.z) + 1.8); v2.set(D.x, y + 3.9, D.z);
+      eye.lerp(v1, w); eye.y += Math.sin(Math.PI * w) * 7; look.lerp(v2, Math.min(1, w * 1.5)); return true;
+    }
     cine.w = clamp(cine.w + (cine.on ? dt / 0.75 : -dt / 0.6), 0, 1); if (cine.w <= 0) return false;
     if (talk && talk.r.char) {
       const r = talk.r, a0 = Math.atan2(P.x - r.P.x, P.z - r.P.z);
@@ -472,7 +486,7 @@ export function createFolk(ctx) {
   }
   /** the marks and the bubbles, where they belong on the screen now */
   function draw() {
-    const w = innerWidth, h = innerHeight, hide = !!talk || !!scene2 || !awake || ctx.covered();
+    const w = innerWidth, h = innerHeight, hide = !!talk || !!scene2 || !awake || ctx.covered() || !!(deed && deed.show < SHOWN);
     for (const r of recs) {
       const T = r.tag; if (!T) continue;
       const q = r.up && !hide && !(deed && deed.r === r) ? news(r) : null, show = r.up && !hide && (q || r.d < 24);
@@ -502,6 +516,7 @@ export function createFolk(ctx) {
     tap(cx, cy) {
       if (scene2) { scene2.skip = true; return true; }
       if (talk) { hurry(); return true; }
+      if (deed && deed.show < SHOWN) { deed.show = Math.max(deed.show, SHOWN - 0.9); return true; } // (seen it: back)
       let best = null, bd = Infinity;
       for (const r of recs) {
         if (!r.up || r.d > REACH) continue;
@@ -513,7 +528,7 @@ export function createFolk(ctx) {
     },
     /** how many stories you have seen to their end */
     get ended() { return STORIES.filter((st) => ended(st, done())).length; },
-    get talking() { return !!talk || !!scene2; }, get sitting() { return !!sit; }, get frozen() { return !!sit || !!scene2 || !!(talk && talk.lean); }, get pose() { return sit ? sit.pose : null; }, get racing() { return !!deed; },
+    get talking() { return !!talk || !!scene2; }, get sitting() { return !!sit; }, get frozen() { return !!sit || !!scene2 || !!(talk && talk.lean) || !!(deed && deed.show < SHOWN); }, get pose() { return sit ? sit.pose : null; }, get racing() { return !!deed; },
     /** the empty chair at your side, to sit down on (the button) */
     nearSeat() { if (sit || !free()) return false; const c = spare(); return !!c && Math.hypot(c.x - P.x, c.z - P.z) < 1.7; },
     takeSeat() { const c = spare(); if (c && !sit) sitDownAt(c, false); }, getUp,
@@ -526,6 +541,12 @@ export function createFolk(ctx) {
     pins() { const d = done(), out = []; for (const st of STORIES) { const n = nextStep(st, d); if (n && st.path.some(([, k]) => d[k])) { const h = homeOf(byId[n[0]]); out.push({ x: h.x, z: h.z, quest: say(QUESTS[n[1]]) }); } } return out; }, // (no names: the quest's own words)
     /** those nearby you have not spoken to yet, and how many you have (goals.js) */
     strangers(R = 3600) { const d = done(), out = []; for (const p of PEOPLE) { const h = homeOf(p); if (Math.hypot(h.x - P.x, h.z - P.z) < R && storyOf(p.story).path[0][0] === p.id && !(BEATS[p.id] || []).some((q) => d[q.id])) out.push({ kind: 'person', key: p.id, x: h.x, z: h.z }); } return out; },
+    /** those about you with something to say, nearest first: the ones who wear a ❗ (the maps twinkle where they are) */
+    callers(R = 2500, n = 8) {
+      if (!awake) return []; const d = done(), out = [];
+      for (const r of recs) { if (r.p.mateOf || (deed && deed.r === r)) continue; const h = r.char ? r.P : homeOf(r.p), m = Math.hypot(h.x - P.x, h.z - P.z); if (m < R && beatFor(r.p.id, d)) out.push({ x: h.x, z: h.z, d: m }); }
+      return out.sort((a, b) => a.d - b.d).slice(0, n);
+    },
     get met() { const d = done(); let n = 0; for (const p of PEOPLE) if ((BEATS[p.id] || []).some((q) => d[q.id])) n++; return n; },
     /** where the first friend is, and whether they have the favour to ask still (goals.js) */
     get friend() { return { x: FRIEND.x, z: FRIEND.z, news: !!news(recOf[FRIEND.id]), asked: !!(deed && deed.r.p === FRIEND) }; },

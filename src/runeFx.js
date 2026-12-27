@@ -190,7 +190,7 @@ void main(){
 }`;
 
 /** the effect itself; ground(x, z) gives the land's height (for the camera), pxHeight() the height in pixels of what is drawn */
-export function createRuneFx({ scene, camera = null, variant = 0, random = Math.random, ground = () => -Infinity, pxHeight = () => 800, veil = null }) {
+export function createRuneFx({ scene, camera = null, variant = 0, random = Math.random, ground = () => -Infinity, pxHeight = () => 800, veil = null, woods = null, clear = null }) {
   const root = new THREE.Group();
   root.visible = false;
   scene.add(root); root.name ||= 'runeFx'; // (?perf names it)
@@ -349,6 +349,29 @@ export function createRuneFx({ scene, camera = null, variant = 0, random = Math.
     return k;
   }
   const cine = { w: 0, pos: new THREE.Vector3(), look: new THREE.Vector3() };
+  /** where to stand to see all of it: as near to the player's own side as may be, but where no crown or trunk or rise of the
+   *  land is between (woods(x, z, r): what stands about, upright cylinders { x, z, r, y0, y1 }). Nearer, or higher up, if need be.
+   *  What is still in the way there is put aside (clear(x, z, r)) */
+  function stand(c, draft) {
+    const list = woods ? woods(c.x, c.z, draft.dist + 8) : [], a0 = Math.atan2(c.dir.x, c.dir.z), top = c.y + draft.look * c.m;
+    const inWay = (px, py, pz) => { // how much is between the eye there and the light
+      let n = 0;
+      for (const [ty, k] of [[c.y + 1.2, 2], [c.y + 5, 2], [top, 1.5], [top + draft.look * 0.7, 1]]) for (let i = 0; i <= 14; i++) {
+        const u = i / 15, x = px + (c.x - px) * u, y = py + (ty - py) * u, z = pz + (c.z - pz) * u, pad = i < 3 ? 1.6 : 0.3;
+        if (y < ground(x, z) + 0.2) { n += k * 2; continue; }
+        for (const t of list) if (y > t.y0 && y < t.y1 && (t.x - x) ** 2 + (t.z - z) ** 2 < (t.r + pad) ** 2) { n += k; break; }
+      }
+      return n;
+    };
+    let best = null;
+    for (let i = 0; i < 24; i++) for (const d of [1, 0.78, 0.6]) for (const up of [3, 7, 12]) {
+      const a = a0 + ((i + 1) >> 1) * (i % 2 ? 1 : -1) * (Math.PI / 12), px = c.x + Math.sin(a) * draft.dist * d, pz = c.z + Math.cos(a) * draft.dist * d, py = Math.max(c.y + up, ground(px, pz) + 1.6);
+      const s = inWay(px, py, pz) + Math.abs(a - a0) * 0.35 + (1 - d) * 3 + (up - 3) * 0.12; if (!best || s < best.s) best = { s, px, py, pz };
+      if (!i && d === 1 && up === 3 && s < 0.01) return { px, py, pz }; // (nothing in the way: as ever)
+    }
+    if (clear) for (let u = 0; u <= 0.8; u += 0.1) clear(best.px + (c.x - best.px) * u, best.pz + (c.z - best.pz) * u, 3.2);
+    return best;
+  }
 
   function play(x, y, z, strength = 1, { cinematic = strength >= 0.99, from = null } = {}) {
     const kind = choose();
@@ -364,6 +387,7 @@ export function createRuneFx({ scene, camera = null, variant = 0, random = Math.
     if (dir.lengthSq() < 0.01) dir.set(0, 0, 1);
     dir.normalize();
     cur = { draft, kind, x, y, z, s, m: 0.42 + 0.58 * s, rate: 1 / (0.62 + 0.38 * s), t: 0, dir, cinematic, flashed: false, px: 400, release: Infinity };
+    if (cinematic) cur.at = stand(cur, draft);
     root.position.set(x, y, z);
     root.visible = true;
     for (const c of draft.g.children) c.visible = true;
@@ -408,8 +432,7 @@ export function createRuneFx({ scene, camera = null, variant = 0, random = Math.
         let w = env(c.t, 0, 0.8, D - 1.5, D - 0.2);
         if (c.release !== Infinity) w *= 1 - smooth((c.t - c.release) / 0.5);
         cine.w = w;
-        cine.pos.set(c.x + c.dir.x * draft.dist, c.y + 3, c.z + c.dir.z * draft.dist);
-        cine.pos.y = Math.max(cine.pos.y, ground(cine.pos.x, cine.pos.z) + 1.6);
+        cine.pos.set(c.at.px, c.at.py, c.at.pz);
         cine.look.set(c.x, c.y + draft.look * c.m, c.z);
       } else cine.w = 0;
       if (!alive) {

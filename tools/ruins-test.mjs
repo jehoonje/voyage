@@ -132,6 +132,11 @@ ok('the journal records it once', logs.length === 1 && opened.has(found.key));
   ok('ruins far behind are dropped', ruins.list.every((r) => Math.hypot(r.x - P.x, r.z - P.z) < 900), `${ruins.list.length} still built`);
 }
 
+/* ---------- opened once is opened, after a reload too ---------- */
+{ const Q = { ...P, x: found.x, z: found.z }, gave = []; const R3 = createRuins({ scene: new THREE.Scene(), world, P: Q, fx, progress: { ...progress, hasRuin: (k) => k === found.key, addItem: (...a) => { gave.push(a); return true; }, gain: (v) => gave.push(v) } });
+  for (let i = 0; i < 60; i++) R3.update(0.1);
+  ok('an altar opened before the game was closed stays open, and gives nothing a second time', R3.debug().ruins.some((r) => r.key === found.key && r.solved) && (R3.nearest(found.x, found.z, 25) || { ruin: {} }).ruin.key !== found.key && !gave.length); }
+
 /* ---------- the woods keep off it ---------- */
 { const cut = [], away = []; const Q = { ...P, x: found.x + 100, z: found.z }, R2 = createRuins({ scene: new THREE.Scene(), world: { ...world, hideTreesNear: (x, z, r) => cut.push([x, z, r]), plantsAway: (k) => away.push(k), plantsBack() {} }, P: Q, progress, fx });
   R2.update(1 / 60); const first = cut.length; cut.length = 0; R2.update(1.6); const mine = cut.filter(([x, z]) => Math.hypot(x - found.x, z - found.z) < 20);

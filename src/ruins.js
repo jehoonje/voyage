@@ -105,6 +105,8 @@ export function createRuins({ scene, world, P, progress, fx, onLit = null, onRel
   scene.add(group); group.name ||= 'ruins'; // (?perf names it)
   const built = new Map();
   const solved = new Map(); // key → device ms it was opened (kept for the session)
+  /** opened now, or on some other day (what it held is not given twice) */
+  const isOpen = (key) => solved.has(key) || !!(progress.hasRuin && progress.hasRuin(key));
   let act = null, scanT = 2, glow = 0;
 
   function build(site) {
@@ -247,7 +249,7 @@ export function createRuins({ scene, world, P, progress, fx, onLit = null, onRel
   function nearest(px, pz, maxD = REACH, face = 0) {
     let best = null, bd = maxD * maxD;
     for (const r of built.values()) {
-      if (solved.has(r.key)) continue;
+      if (isOpen(r.key)) continue;
       for (let i = 0; i < r.runes.length; i++) {
         const w = r.runes[i].getWorldPosition(r.runes[i].position.clone());
         const dx = w.x - px, dz = w.z - pz, d2 = dx * dx + dz * dz;
@@ -262,7 +264,7 @@ export function createRuins({ scene, world, P, progress, fx, onLit = null, onRel
 
   function use(node) {
     if (act || !node) return false;
-    if (solved.has(node.ruin.key)) { progress.toast('Ruins', tt('This altar is already open'), tt('What it held is in your bag')); return false; }
+    if (isOpen(node.ruin.key)) { progress.toast('Ruins', tt('This altar is already open'), tt('What it held is in your bag')); return false; }
     P.face = Math.atan2(node.x - P.x, node.z - P.z);
     P.vx = P.vz = 0;
     act = { node, t: 0, done: false };
@@ -280,7 +282,7 @@ export function createRuins({ scene, world, P, progress, fx, onLit = null, onRel
     nearest, use, sitesNear,
     nearestSite(px = P.x, pz = P.z) { return sitesNear(px, pz)[0] || null; },
     debug() {
-      return { ruins: [...built.values()].map((r) => ({ key: r.key, x: +r.x.toFixed(1), z: +r.z.toFixed(1), step: r.step, solved: solved.has(r.key) })), busy: !!act };
+      return { ruins: [...built.values()].map((r) => ({ key: r.key, x: +r.x.toFixed(1), z: +r.z.toFixed(1), step: r.step, solved: isOpen(r.key) })), busy: !!act };
     },
     update(dt) {
       scanT += dt;
@@ -288,7 +290,7 @@ export function createRuins({ scene, world, P, progress, fx, onLit = null, onRel
       else if (waiting.length) buildOne();
       // the open altars breathe a little light
       glow += dt;
-      for (const r of built.values()) if (solved.has(r.key)) r.prize.visible = true;
+      for (const r of built.values()) if (!r.prize.visible && isOpen(r.key)) { r.prize.visible = true; for (const q of r.runes) q.material = M.runeOn; }
       if (!act) return null;
       act.t += dt;
       const u = Math.min(1, act.t / 0.85);

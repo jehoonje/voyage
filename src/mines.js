@@ -227,7 +227,7 @@ function swingPose(u) {
 
 /* ---------------------------------- the mines ---------------------------------- */
 
-export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
+export function createMines({ scene, world, P, progress, fx, hero, hasGear, onDug = null }) {
   const group = new THREE.Group();
   scene.add(group); group.name ||= 'mines'; // (?perf names it)
   const built = new Map(); // key → mine
@@ -695,6 +695,7 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear }) {
           n.bare.visible = true;
           progress.toast('Mined', `${tt(ore.label)} +${got}`, tt(ore.hint));
           act = null;
+          if (onDug) onDug(n.site);
           return swingPose(1);
         }
         act.t = 0;

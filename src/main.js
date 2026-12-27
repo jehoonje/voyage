@@ -143,7 +143,7 @@ import { createGifts } from './folk/gifts.js';
 import { createBeast, createMask, BEASTS, BEAST_KINDS } from './folk/beasts.js';
 import { createFolk } from './folk/folk.js';
 import { FAVOUR, FAVOUR_ERA, friendAt } from './folk/first.js';
-import { createGoals, ALTAR_M } from './goals.js';
+import { createGoals, ALTAR_M, MINE_M } from './goals.js';
 import { createTonight } from './tonight.js';
 import { createInvite, inviteLink, findFriend, beside, PARAM as INVITE_PARAM, LOOK_FOR } from './invite.js';
 import { BAG_PARTS } from './seats.js';
@@ -164,6 +164,7 @@ import { buzz, watchTaps, hapticsAvailable, hapticsOn, setHaptics } from './hapt
 import { createSoundscape } from './soundscape.js';
 import { Q, QUALITY, setQuality } from './quality.js';
 import { createTips } from './tips.js';
+import { createCard, createGlint, freeNow, iglooNow, iglooOpen, wasTold, told as toldNext, FREE_LVL, IGLOO_LVL, KNOWS_LVL } from './nextSteps.js';
 import { START_KIND, START_WORDS, LEVEL_TIPS, LAST_TIP_LVL, mayCome, startTold, markStart } from './firstTips.js';
 import DRINK_CLIP from './character/drink.js';
 import { createRuneFx, pickRuneFx } from './runeFx.js';
@@ -415,7 +416,22 @@ const friends = createFriends({
   onChange: () => { renderSocial(); frCheckOpen(); },
   // a friend request while you play: asked right there, with its answer (it also waits in Settings › Friends)
   onRequest: (r) => friendAsk(r),
+  onCall: (c) => friendCall(c),
 });
+/** a friend calls you over ('이리 와'): asked at the top of the screen, with its answer, for as long as a call waits; or the answer to yours */
+function friendCall(c) {
+  if (!started || safety.isBlocked(c.id)) return;
+  if (c.k !== 'come') { progress.toast('Friends', tt(c.k === 'coming' ? '{name} is on the way' : '{name} can’t come right now', { name: c.name }), ''); buzz('light'); return; }
+  buzz('medium'); sfx.play('pluck', { vol: 0.45, ui: true });
+  askBar.show({ key: 'come:' + c.id, text: tt('{name} is calling you', { name: c.name }), sub: tt('Come over here! · {d} away', { d: kmOrM(Math.hypot(c.at.x - P.x, c.at.z - P.z)) }), yesLabel: tt('Go to them'), noLabel: tt('Later'), secs: 25,
+    yes: () => friends.answer(c.id, goToFriend(c.id) === true), no: (timedOut) => { if (!timedOut) friends.answer(c.id, false); } });
+}
+/** call one over; says how that went */
+function callFriend(id) {
+  const f = friends.friends.find((q) => q.id === id), name = f ? f.name : ''; if (side.busy) { progress.toast('Friends', tt('Friends can’t follow you here'), ''); return; }
+  const r = friends.call(id); if (r === 'called') { buzz('light'); emotes.play?.('wave'); }
+  progress.toast('Friends', tt({ called: 'You called {name} over', away: '{name} is not online now', wait: 'You called {name} a moment ago', error: 'Could not reach the server · try again' }[r], { name }), r === 'called' ? tt('They arrive beside you if they say yes') : '');
+}
 /* a friend request: a window in the middle of the screen that stays until it is answered — ✕ declines, Accept makes
    you friends. One at a time (the next waits its turn), and not on top of another question or window. A request
    still unanswered comes back the next time you play; one answered elsewhere (Settings › Friends, or withdrawn by
@@ -498,6 +514,7 @@ const map = createMap(progress, () => P, {
   getFalls: () => FALLSES.filter((g) => Math.hypot(g.x - P.x, g.z - P.z) <= SALT_SHOW), // the great falls within 20 km of you (wonders.js)
   getLenses: () => LENSES.filter((L) => Math.hypot(L.x - P.x, L.z - P.z) <= SALT_SHOW), // the sky lenses within 20 km of you (lens.js)
   getBuoy: () => { try { return side.on ? null : rewards.buoy; } catch { return null; } }, // (a glass buoy left on the water: folk/gifts.js)
+  getCallers: () => { try { return folk.callers(); } catch { return []; } }, // (whoever near you has something to ask: a ❗ that twinkles)
   getFolk: () => { try { const g = goals.pin; return g ? [...folk.pins(), g] : folk.pins(); } catch { return []; } }, // (and the next thing to go and see: goals.js) // whoever comes next in a story you have begun (folk/)
   getStorms: () => twister.marks(worldDay()), // the great sandstorms standing within 6 km of you, for as long as they stand (tornado.js)
   getBridges: () => bridgeList(), // the rope bridges, once the ground by one is charted (bridgeSites.js)
@@ -607,7 +624,7 @@ const gathering = Object.create(progress, { addItem: { value: (id, n) => progres
 const props = createBiomeProps({ scene, world, P, progress: gathering, fx, onPickup: (txt) => inventory.flash(rewards.value('pick', 1) > 1 && /^(Berries|Glow cap|Cactus fruit) /.test(txt) ? txt.replace(/\d+$/, (n) => n * 2) : txt), onLetter: (o) => readLetter(o) });
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5,
-  keepOut: (x, z) => !!homes.occupied(x, z, 0.5) }); // (nobody strolls through a house)
+  plain: tt('Explorer'), plainLang: isKo ? 'ko' : 'en', keepOut: (x, z) => !!homes.occupied(x, z, 0.5) }); // (nobody strolls through a house)
 if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { side, bridges, physics, blossomView, lenses, meteors, lightning, devils, farland, clouds, AIR, echoes, treasures, spotOf, placeOf, placeFor, beacons, museum, ocean, underwater, dive, seaLife, dolphins, seaFlora, seaModels, seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
@@ -707,13 +724,19 @@ function paintCamPrefs() {
 const crafting = createCrafting({ progress, P, build: work, onMade: (id) => { if (id === 'lantern') hero.lanternBoost(crafting.bonus('lantern')); if (id === 'grapple' && !wornNow()) wearGrapple(true); inventory.refresh(); } }); // (a new grapple goes straight on)
 if (crafting.has('lantern')) hero.lanternBoost(crafting.bonus('lantern'));
 // mines in the mountains: a timbered mouth, a stone tunnel and seams of ore to work (see mines.js)
-const mines = createMines({ scene, world, P, progress, fx, hero, hasGear: (id) => crafting.has(id) });
+const mines = createMines({ scene, world, P, progress, fx, hero, hasGear: (id) => crafting.has(id), onDug: (key) => {
+  if (dugMines.has(key)) return; dugMines.add(key);
+  const was = goals.goal; if (progress.findMine(key)) progress.gain(15); // (a seam by the mouth counts as well as one inside)
+  if (was && was.id === 'mine:' + key) { progress.toast('Quest complete', tt('Something out of the old mine'), '+30 XP'); progress.gain(30); buzz('medium'); }
+} });
+const dugMines = new Set(); // (mines something was taken out of since the game opened: goals.js)
 // old ruins: a broken ring of columns with an altar and three runes (see ruins.js)
 // the great light over the altar when a rune lights: one of three at random (?runefx=1|2|3 holds one; ?runedemo shows them)
 const runeVeil = document.createElement('div'); // its flash over the screen (over the world, under the controls)
 runeVeil.style.cssText = 'position:fixed;inset:0;opacity:0;pointer-events:none;';
 canvas.insertAdjacentElement('afterend', runeVeil);
-const runeFx = createRuneFx({ scene, camera, variant: pickRuneFx(location.search), ground: (x, z) => Math.max(sample(x, z).h, 0), pxHeight: () => (post.target ? post.target.height : renderer.domElement.height), veil: runeVeil });
+const runeFx = createRuneFx({ scene, camera, variant: pickRuneFx(location.search), ground: (x, z) => Math.max(sample(x, z).h, 0), pxHeight: () => (post.target ? post.target.height : renderer.domElement.height), veil: runeVeil,
+  woods: (x, z, r) => world.obstaclesNear(x, z, [], r), clear: (x, z, r) => { if (world.hideTreesNear) world.hideTreesNear(x, z, r); } });
 const ruins = createRuins({ scene, world, P, progress, fx, onRelic: () => saveAll(), onFirst: () => echoes.altar(), onLit: (r, step, n) => { runeDemoLeft = 0; runeFx.play(r.x, r.altarY, r.z, step / n, { from: P }); } }); // (a real rune ends the demo)
 // treehouse lookouts in the forest and the jungle: a ladder, a spyglass, a hammock (see lookouts.js)
 const lookouts = createLookouts({ scene, world, P, progress, sitesWithin,
@@ -762,7 +785,8 @@ const folk = createFolk({
   ownSpeed: () => RUN * (P.pace || 1) * (P.runPace || 1),
   moveTo: (x, z, face) => { placeAt(x, z, face); cam.dist = cam.cur = 6; },
   onTalk: (on) => { if (on) { setMenu(false); setEmoteMenu(false); inventory.close(); emotes.stop(); P.vx = P.vz = 0; } refreshContext(); },
-  onSit: () => refreshContext(),
+  look: (a) => { cam.yaw = a + Math.PI; P.face = a; }, // (while the eye is elsewhere: on coming back the flag is ahead)
+  onSit: () => refreshContext(), onStep: () => { if ((progress.state.lvl || 1) >= FREE_LVL) stepped = true; },
   hasRide: (k) => vehicles.has(k) && !(DEBUG.has('first') && !rewards.done[FAVOUR]), // (testing aid: ?first, the plaza as somebody new finds it)
   showRide: (k) => (vehicles.loaded(k) ? vehicles.ghost(k) : null),
   onRide: () => { setTimeout(() => { if (started && tonight.promise()) saveAll(); }, 9000); }, // (the first friend's buggy; and with it the word about tonight)
@@ -776,6 +800,7 @@ const goals = createGoals({
   land: { h: (x, z) => sample(x, z).h, slick: (x, z) => !progress.crampons && !rewards.on('snowgrips') && biome(sample(x, z)) === 'snow' && winterAt(x, z) < 0.5, bridges: bridgeList(), deck: (x, z) => bridges.floorAt(x, z, 1e9, 0.1) },
   aloft: () => glider.active || P.swim && P.dive,
   scene, camera, ground: (x, z) => Math.max(world.groundAt(x, z) ?? -1e9, sample(x, z).h), altar: () => { const r = sitesWithin('ruin', P.x, P.z, ALTAR_M)[0]; return r && progress.visited('ruin', r.key) && !progress.state.ruins.has(r.key) ? r.key : null; },
+  mine: () => { const m = mines.inside(), s = m || sitesWithin('mine', P.x, P.z, MINE_M)[0]; return s && !dugMines.has(s.key) ? { key: s.key, in: !!m } : null; },
   host: document.getElementById('leftStack'), P, tt, lvl: () => (DEBUG.has('first') ? 1 : progress.state.lvl || 1), friend: () => folk.friend,
   list: () => {
     const out = [];
@@ -788,6 +813,32 @@ const goals = createGoals({
 });
 let hushTill = 0; // (somebody new is being told the first words till then: the next goal and the little tips come after)
 let beganAt = 0, tonightK = 0, tonightT = 0, tonightHeld = false, tonightSaid = false;
+/* after the first days: the land is yours, an igloo on the snow (nextSteps.js) */
+const nextCard = createCard({ tt }), glint = createGlint({ there: (w) => w === 'water' && folkAfoot() && !!raft.launchSpot() });
+function twinkle(b, on) { if (b.classList.contains('twinkle') === on && (!on || b.lastElementChild)) return; b.classList.toggle('twinkle', on); if (on) b.append(document.createElement('i'), document.createElement('i')); else b.querySelectorAll(':scope>i').forEach((q) => q.remove()); }
+let stepped = false, heldGoal = false, freeFrom = 0, cardAid = ['free', 'igloo'].includes(DEBUG.get('tip')) ? DEBUG.get('tip') : '';
+/** is nothing else going on that a card would come down on? */
+const calm = () => folkAfoot() && !HUD_MENU() && !folk.racing && !nextCard.open && performance.now() > hushTill && !actions.busy && !work.busy && !fishing.active && !hunting.scoped && !hunting.down && !coffee.active && !iglooGame.active && !decor.on && !homes.placing && !homes.busy
+  && !camp.busy && !camp.observing && !driverView.on && !feedback.active && !bottles.busy && !bottles.writing && !treasures.busy && !echoes.reading && !ruins.busy && !mines.busy && runeFx.cine.w <= 0 && !document.getElementById('toast').classList.contains('on')
+  && document.getElementById('bag').hidden && document.getElementById('setMenu').hidden && document.getElementById('tray').hidden && homeMenu.hidden && !document.querySelector('.screen:not([hidden]),.dlg:not([hidden])');
+function showNext(id) {
+  toldNext(progress, id); saveAll(); P.vx = P.vz = 0; input.reset(); emotes.stop(); buzz('medium'); sfx.play('levelup', { vol: 0.35, jitter: 0 });
+  nextCard.show(id, { ok: () => { if (id !== 'igloo') return; if (!homesWrite()) progress.toast('Home', tt('Sign in to build a home'), tt('Homes stay in the world for everyone to see')); else homes.startPlacing('igloo'); },
+    done: () => { input.reset(); if (id === 'free') glint.start('home'); refreshContext(); } });
+}
+function nextSteps() {
+  const lvl = progress.state.lvl || 1, has = !!homes.igloo;
+  if (cardAid) { if (calm()) { const id = cardAid; cardAid = ''; showNext(id); } return true; }
+  if (lvl >= FREE_LVL && !wasTold(progress, 'free')) {
+    if (!freeFrom) freeFrom = performance.now();
+    if (goals.goal) heldGoal = true; else if (heldGoal) { heldGoal = false; stepped = true; } // (what they were on their way to is done)
+    if (lvl >= KNOWS_LVL) toldNext(progress, 'free');
+    else if (freeNow({ lvl, told: false, busy: !!goals.goal || folk.pins().length > 0, stepped, waited: performance.now() - freeFrom }) && calm()) { showNext('free'); return true; }
+  }
+  if (has && !wasTold(progress, 'igloo')) toldNext(progress, 'igloo');
+  if (iglooNow({ lvl, open: iglooOpen(progress, has), snow: onSnow() }) && calm()) { showNext('igloo'); return true; }
+  return false;
+}
 /** once a second: the word about tonight for whoever has played a while; the evening it was given for */
 function firstDays(dt) {
   goals.update(dt);
@@ -796,6 +847,7 @@ function firstDays(dt) {
   if ((tonightT -= dt) > 0) return; tonightT = 1;
   if (!started || tour.active || side.busy || folk.talking) return;
   const played = performance.now() - beganAt;
+  if (played > 6000 && nextSteps()) return;
   if (played > 24000 && tonight.keep()) { saveAll(); tonightSaid = env.light.night > 0.6; }
   else if (played > 240000 && !folk.friend.asked && tonight.promise()) saveAll();
   if (on && dark && !tonightSaid) { tonightSaid = true; progress.toast('Aurora', tt('The aurora is out, as promised'), tt('Look up at the sky')); }
@@ -845,7 +897,7 @@ const folkAfoot = () => P.grounded && !P.swim && !raft.aboard && !raft.busy && !
 const iglooGame = createIglooGame({
   tt, sfx,
   onChange: (shape) => homes.noteIglooShape(shape),
-  onSave: (shape, done) => homes.setIglooShape(shape, done),
+  onSave: (shape, done, noDoor) => { homes.setIglooShape(shape, done); if (noDoor && homes.igloo && !homes.igloo.done) progress.toast('Igloo', tt('Almost there'), tt('Put up the entrance to finish')); },
   onClose: () => { input.reset(); refreshContext(); saveAll(); }, // (no finger left held down on the world)
 });
 function openIgloo() {
@@ -1410,7 +1462,7 @@ function refreshContext() {
   document.body.classList.toggle('fight', fishing.state === 'fight');
   const busy = (actions.busy && !actions.sitting) || raft.busy || props.busy || mines.busy || ruins.busy || lookouts.holding || camp.busy || camp.building || camp.observing; // sitting by a fire you can still open the camp menu
   document.body.classList.toggle('busy', busy); // aboard a raft the stick still rows, so it stays live
-  { const ping = actions.sitting && !roasting && !coffee.active; campBtn.classList.toggle('ping', ping); document.getElementById('wheelBtn').classList.toggle('ping', ping); } // sitting by a fire: there is something to make
+  { const g = tour.active ? '' : glint.at(), ping = (actions.sitting && !roasting && !coffee.active) || g === 'campBtn'; campBtn.classList.toggle('ping', ping); document.getElementById('rideBtn').classList.toggle('ping', g === 'rideBtn'); document.getElementById('wheelBtn').classList.toggle('ping', ping || !!g); for (const id of ['campBtn', 'rideBtn', 'wheelBtn']) twinkle(document.getElementById(id), !!g && (id === g || id === 'wheelBtn')); } // sitting by a fire: there is something to make
   { // in your own room the Make button is Interior (furnish it from above); in someone else's there is nothing to make
     const own = decor.can || decor.on, lab = tt(own ? 'Interior' : 'Make');
     if (campBtn.textContent !== lab) campBtn.textContent = lab;
@@ -1697,7 +1749,8 @@ function homeRows() {
     rows.push(['houseDown', tt('Take down the house'), FREE_BUILD ? tt('The trees on the plot grow again') : tt('Half of what went into it comes back · the trees grow again'), false, true]);
   }
   // the igloo
-  if (!ig) rows.push(['iglooNew', tt('Build an igloo'), why || (onSnow() ? tt('Here on the snow · cut blocks and stack them') : tt('Only on snow: high peaks, or the meeting camps in winter')), !!why || !!homes.placing]);
+  if (!ig && !iglooOpen(progress, false)) rows.push(['', tt('Build an igloo'), (progress.state.lvl || 1) < IGLOO_LVL ? tt('Opens on snow, from Lv.{n}', { n: IGLOO_LVL }) : tt('Opens when you come to snow'), true]);
+  else if (!ig) rows.push(['iglooNew', tt('Build an igloo'), why || (onSnow() ? tt('Here on the snow · cut blocks and stack them') : tt('Only on snow: high peaks, or the meeting camps in winter')), !!why || !!homes.placing]);
   else {
     const near = nearHome(ig, PLOT_R.igloo + 2.5);
     rows.push(['iglooGo', ig.done ? tt('Add to your igloo') : tt('Keep building your igloo'), near ? (ig.done ? tt('Closed: {n} blocks', { n: homes.iglooBlocks }) : tt('{n} blocks laid · close the walls and the roof', { n: homes.iglooBlocks })) : tt('Go to your igloo to build it'), false]);
@@ -1772,7 +1825,7 @@ const watcher = createWatcher({
   camera, tt, hero,
   targets: () => {
     const out = [];
-    for (const p of net.peers.values()) if (p.char && p.char.root.visible) out.push({ key: 'p:' + p.id, name: p.name, pos: p.char.root.position });
+    for (const p of net.peers.values()) if (p.char && p.char.root.visible) out.push({ key: 'p:' + p.id, name: p.name, pos: p.char.root.position, real: true });
     for (const b of bots.list) if (b.char && b.char.root.visible && !b.away) out.push({ key: 'b:' + b.name, name: b.name, pos: b.char.root.position });
     return out;
   },
@@ -1784,8 +1837,21 @@ document.getElementById('stWatch').addEventListener('click', () => {
   const s = camp.scope;
   if (!s) return;
   watchFrom = 'camp';
-  if (!watcher.start({ x: s.x, y: s.y + 1.55, z: s.z })) { watchFrom = ''; progress.toast('Telescope', tt('No one in sight just now'), tt('Explorers within a few hundred metres show up in the glass')); }
+  watchSomeone({ x: s.x, y: s.y + 1.55, z: s.z });
 });
+/** the glass on somebody: whoever is about, and if there is nobody just now, the explorers who roam the land come by (it used
+ *  to say no one was in sight, and that was that) */
+let watchWait = null;
+function watchSomeone(...at) {
+  if (watcher.start(...at)) return;
+  bots.gather(P); watchWait = { at, from: watchFrom, till: performance.now() + 5000 };
+}
+function watchTick() {
+  const W = watchWait; if (!W) return;
+  if (!(W.from === 'tree' ? lookouts.scoping : camp.observing)) { watchWait = null; watchFrom = ''; return; } // (stepped back meanwhile)
+  watchFrom = W.from; if (watcher.start(...W.at)) { watchWait = null; return; }
+  if (performance.now() > W.till) { watchWait = null; watchFrom = ''; progress.toast('Telescope', tt('No one in sight just now'), tt('Explorers within a few hundred metres show up in the glass')); }
+}
 // up in a treehouse, at the spyglass: the same glass turned on other players
 const scopeWatch = document.getElementById('scopeWatch');
 scopeWatch.addEventListener('click', (e) => {
@@ -1794,7 +1860,7 @@ scopeWatch.addEventListener('click', (e) => {
   if (!eye) return;
   watchFrom = 'tree';
   // (the glass looks from a little way short of them, under the leaves: watcher.js)
-  if (!watcher.start(eye, 0.7, 6.5)) { watchFrom = ''; progress.toast('Telescope', tt('No one in sight just now'), tt('Explorers within a few hundred metres show up in the glass')); }
+  watchSomeone(eye, 0.7, 6.5);
 });
 document.getElementById('workStop').addEventListener('click', () => { work.cancel('Stopped by hand'); refreshContext(); });
 campBtn.addEventListener('click', () => { if (decor.can) { wheel.close(); setDecor(true); } else setMenu(campMenu.hidden); });
@@ -1818,6 +1884,7 @@ setInterval(() => gameTips.update(), 1000);
 // a level's tip: not under the map, a talk or a scene, and if the next level took its place at once, said at the top later
 progress.setTips({
   covered: () => ['map-open', 'folk-talk', 'cinema', 'watching'].some((c) => document.body.classList.contains(c)),
+  shown: (lvl) => glint.start(lvl), // (the button it speaks of shimmers: nextSteps.js)
   unread: (lvl) => { if (LEVEL_TIPS[lvl]) gameTips.tell(LEVEL_TIPS[lvl].top); },
 });
 {
@@ -1892,20 +1959,20 @@ travelMenu.addEventListener('click', (e) => {
 /** the one way to get about on the other side: back to its lens */
 function askLens() {
   if (side.held) return;
-  travelPick = { kind: 'lens' };
+  travelPick = { kind: 'lens' }; document.getElementById('travelCall').hidden = true;
   travelDlg.querySelector('b').textContent = tt('Travel to the sky lens?'); travelDlg.querySelector('small').textContent = tt('You will leave this place and arrive before the silver lens.');
   travelDlg.hidden = false; travelDlg.querySelector('.ok').focus();
 }
 /** ask before going (kind: camp | tent | friend) */
 function askInvite(f, go) {
-  travelPick = { kind: 'invite', go };
+  travelPick = { kind: 'invite', go }; document.getElementById('travelCall').hidden = true;
   travelDlg.querySelector('b').textContent = tt('{name} is calling you', { name: f.name }); travelDlg.querySelector('small').textContent = tt('You will leave this place and arrive next to {name}.', { name: f.name });
   travelDlg.hidden = false; travelDlg.querySelector('.ok').focus();
 }
 function askTravel(kind, id) {
   const f = kind === 'friend' ? friends.friends.find((q) => q.id === id) : null;
   if (kind === 'friend' && !f) return;
-  travelPick = { kind, id, name: f ? f.name : '' };
+  travelPick = { kind, id, name: f ? f.name : '' }; document.getElementById('travelCall').hidden = kind !== 'friend';
   const [title, line] = kind === 'tent' ? [tt('Travel to your tent?'), tt('You will leave this place and arrive at your tent.')]
     : kind === 'house' ? [tt('Travel to your house?'), tt('You will leave this place and arrive at its door.')]
     : kind === 'igloo' ? [tt('Travel to your igloo?'), tt('You will leave this place and arrive at its door.')]
@@ -1916,6 +1983,7 @@ function askTravel(kind, id) {
   travelDlg.querySelector('small').textContent = line;
   travelDlg.hidden = false; travelDlg.querySelector('.ok').focus();
 }
+document.getElementById('travelCall').addEventListener('click', () => { const t = travelPick; travelDlg.hidden = true; travelPick = null; if (t && t.kind === 'friend') callFriend(t.id); });
 document.getElementById('travelCancel').addEventListener('click', () => { travelDlg.hidden = true; });
 travelDlg.addEventListener('submit', (e) => {
   e.preventDefault(); travelDlg.hidden = true;
@@ -1968,7 +2036,7 @@ function goToCamp() {
 }
 function goToFriend(id) {
   const f = friends.friends.find((q) => q.id === id);
-  if (!f || !f.at) { progress.toast('Travel', tt('{name} is not online now', { name: f ? f.name : '' }), ''); return; }
+  if (!f || !f.at) { progress.toast('Travel', tt('{name} is not online now', { name: f ? f.name : '' }), ''); return false; }
   // a step or two from where they last said they were (dry ground if there is any close by)
   let best = null;
   for (let k = 0; k < 24 && !best; k++) {
@@ -1976,7 +2044,7 @@ function goToFriend(id) {
     if (sample(x, z).h > 0.3) best = { x, z };
   }
   const p = best || { x: f.at.x, z: f.at.z };
-  teleport(p.x, p.z, Math.atan2(f.at.x - p.x, f.at.z - p.z), tt('You arrive next to {name}', { name: f.name }));
+  return teleport(p.x, p.z, Math.atan2(f.at.x - p.x, f.at.z - p.z), tt('You arrive next to {name}', { name: f.name }));
 }
 
 /* meeting camps: a fire that never goes out, a signpost, a little clearing (built as you come near) */
@@ -2654,7 +2722,7 @@ function renderFriends() {
   $s('frInSec').hidden = !inc.length; $s('frInN').textContent = inc.length || '';
   $s('frIn').innerHTML = inc.map((f) => friendRow(f, `<button type="button" class="sm-btn" data-fr="accept">${esc(tt('Accept'))}</button><button type="button" class="sm-btn sm-ghost" data-fr="remove">${esc(tt('Decline'))}</button>`)).join('');
   $s('frN').textContent = list.length || '';
-  $s('frList').innerHTML = list.length ? list.map((f) => friendRow(f, (f.at ? `<button type="button" class="sm-btn" data-fr="go">${esc(tt('Go'))}</button>` : '')
+  $s('frList').innerHTML = list.length ? list.map((f) => friendRow(f, (f.at ? `<button type="button" class="sm-btn" data-fr="call">${esc(tt('Call over'))}</button><button type="button" class="sm-btn" data-fr="go">${esc(tt('Go'))}</button>` : '')
     + `<button type="button" class="sm-btn sm-ghost" data-fr="remove" data-ask="1" aria-label="${esc(tt('Remove friend'))}">${esc(tt('Remove'))}</button>`)).join('')
     : `<li class="none">${esc(friends.loaded ? tt('No friends yet · share your code, or add someone nearby') : tt('Loading…'))}</li>`;
   $s('frOutSec').hidden = !out.length; $s('frOutN').textContent = out.length || '';
@@ -2765,6 +2833,7 @@ for (const id of ['frIn', 'frList', 'frOut', 'frNear']) {
     if (!b || !li) return;
     const who = li.dataset.id, kind = b.dataset.fr;
     if (kind === 'remove' && b.dataset.ask === '1') { b.dataset.ask = '2'; b.classList.add('warn'); b.classList.remove('sm-ghost'); b.textContent = tt('Sure?'); setTimeout(() => { if (b.isConnected) renderSocial(); }, 3000); return; }
+    if (kind === 'call') { document.getElementById('setBtn').click(); callFriend(who); return; }
     if (kind === 'go') { document.getElementById('setBtn').click(); askTravel('friend', who); return; }
     b.disabled = true;
     if (kind === 'accept') frResult((await friends.accept(who)) === true ? 'accepted' : 'error');
@@ -3071,7 +3140,7 @@ function stepInner(now) {
   if (fishing.active && inp.mag > 0.35 && fishing.state !== 'show') fishing.cancel(); // walking off reels the line in
   if (actions.sitting && inp.mag > 0.35 && !coffee.active && !drinking.on && !feedback.active) { stopRoast(); actions.endCamp(); setMenu(false); refreshContext(); } // walking off: up from the fire
   const benchSeated = !!(seasons.party && seasons.party.seated);
-  const frozen = taken || folk.frozen || benchSeated || echoes.reading || treasures.busy || tour.blocking || feedback.active || bottles.busy || bottles.writing || hunting.scoped || hunting.down || lookouts.holding || homes.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || homes.busy || iglooGame.active || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding || dolphins.riding || dive.fainting;
+  const frozen = taken || folk.frozen || benchSeated || echoes.reading || treasures.busy || tour.blocking || nextCard.open || feedback.active || bottles.busy || bottles.writing || hunting.scoped || hunting.down || lookouts.holding || homes.holding || actions.busy || props.busy || mines.busy || ruins.busy || camp.busy || camp.building || camp.observing || homes.busy || iglooGame.active || hero.edging || fishing.active || raft.aboard || raft.busy || vehicles.riding || dolphins.riding || dive.fainting;
   let mag = frozen ? 0 : inp.mag;
   // the stick's frame: the camera's when you press it, then held for as long as you keep it down
   driverView.check();
@@ -3266,6 +3335,7 @@ function stepInner(now) {
   }
   if (taken) side.passage.aim((x, z) => Math.max(0, sample(x, z).h), dt); // (drawn up into a lens: seen from before you)
   if (camp.observing) camp.aim(camera, now, watcher.active); // at the eyepiece (the sky is put away while the glass is on someone)
+  watchTick();
   if (watcher.active && !(watchFrom === 'tree' ? lookouts.scoping : camp.observing)) watcher.stop(); else watcher.aim(dt); // the glass on someone wandering about
   scopeWatch.hidden = !lookouts.scoping || watcher.active;
   if (hunting.scoped) hunting.aim(camera); // the eye at the rifle's scope
@@ -3534,7 +3604,7 @@ function begin(cont) {
   // the very first thing said to somebody new, once: look out there (firstTips.js); then the welcome for their walk
   const aid = DEBUG.get('tip'), first = !pos && !startTold(), lookOut = () => progress.toast(START_KIND, tt(START_WORDS[0]), tt(START_WORDS[1]), 'start');
   if (aid) { // testing aid: ?tip=start, 2 … 5, all
-    const list = aid === 'all' ? ['start', 2, 3, 4, 5] : [aid === 'start' ? aid : Math.max(2, Math.min(LAST_TIP_LVL, parseInt(aid, 10) || 2))];
+    const list = ['free', 'igloo'].includes(aid) ? [] : aid === 'all' ? ['start', 2, 3, 4, 5] : [aid === 'start' ? aid : Math.max(2, Math.min(LAST_TIP_LVL, parseInt(aid, 10) || 2))];
     hushTill = Infinity;
     firstWords = () => { hushTill = performance.now() + list.length * 6800; list.forEach((q, i) => setTimeout(() => (q === 'start' ? lookOut() : progress.levelToast(q)), i * 6800)); };
   } else if (first || welcome) {
