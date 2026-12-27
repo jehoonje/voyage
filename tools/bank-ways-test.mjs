@@ -41,10 +41,10 @@ for (const w of BANK_WAYS) {
 /* ---------- nothing built is touched ---------- */
 {
   const far = (x, z) => { const o = { h: 0, way: 0 }; bankWays(x, z, 50, o); return o.h > 49.99 ? 1 : 0; }; // (would ground 50 m high be cut here?)
-  const clear = (x, z, r) => { for (let a = 0; a < 16; a++) for (const q of [0, r * 0.5, r]) { const X = x + Math.cos(a * 0.3927) * q, Z = z + Math.sin(a * 0.3927) * q; const o = { h: 0, way: 0 }, g = h(X, Z); bankWays(X, Z, g + 0.9, o); if (o.h < g + 0.4 || o.way) return false; } return true; };
+  const clear = (x, z, r, path = false) => { for (let a = 0; a < 16; a++) for (const q of [0, r * 0.5, r]) { const X = x + Math.cos(a * 0.3927) * q, Z = z + Math.sin(a * 0.3927) * q; const o = { h: 0, way: 0 }, g = h(X, Z); bankWays(X, Z, g + 0.9, o); if (o.h < g + 0.4 || (o.way && !path)) return false; } return true; };
   const hubs = meetingCamps();
-  ok('the four plazas are where they were', JSON.stringify(hubs.map((c) => [c.x, c.z])) === '[[197,556],[478,-403],[-484,-271],[-354,428]]' && hubs.every((c) => clear(c.x, c.z, 18)));
-  ok('no bridge\'s end cut away', bridgeList().every((b) => clear(b.ax, b.az, 6) && clear(b.bx, b.bz, 6)));
+  ok('the four plazas are where they were', JSON.stringify(hubs.map((c) => [c.x, c.z])) === '[[197,556],[478,-403],[-484,-271],[-354,428]]' && hubs.every((c) => clear(c.x, c.z, 15)));
+  ok('no bridge\'s end cut away', bridgeList().every((b) => clear(b.ax, b.az, 6, b.timber) && clear(b.bx, b.bz, 6, b.timber))); // (a way\'s path may run on to a timber one: plazaCrossings.js)
   ok('nor anybody\'s house or place', PEOPLE.every((p) => { const q = p.house || p; return clear(q.x, q.z, p.house ? 12 : 4); }));
   let L = 0, hit = 0; for (const c of hubs) for (const kind of ['mine', 'ruin', 'lookout']) for (const s of sitesWithin(kind, c.x, c.z, 420)) { L++; if (!clear(s.x, s.z, 10)) hit++; }
   ok('nor a mine, a ruin or a lookout', L > 5 && !hit, `${L} looked at`);

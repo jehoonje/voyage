@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { sample, WATER_LEVEL } from './world.js';
 import { SWIM_Y, SWIM_DEPTH } from './physics.js';
+import { bridgeLow } from './timberBridge.js';
 import { skinGround } from './fallsCliff.js';
 import { fallsCurrent } from './wonders.js';
 
@@ -297,7 +298,7 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
   const matGeo = new THREE.PlaneGeometry(0.96, 0.5).rotateX(-Math.PI / 2);
   const coilGeo = new THREE.TorusGeometry(0.14, 0.038, 5, 12).rotateX(-Math.PI / 2);
 
-  const depth = (x, z) => -Math.max(sample(x, z).h, skinGround(x, z)); // metres of water under (x,z) (none where a great falls' rock stands: fallsCliff.js)
+  const depth = (x, z) => (bridgeLow(x, z) ? -1 : -Math.max(sample(x, z).h, skinGround(x, z))); // metres of water under (x,z) (none where a great falls' rock stands: fallsCliff.js; nor where a bridge's legs do, or its low ends: timberBridge.js)
   const wave = (now, seed) => Math.sin(now * 0.0015 + seed) * 0.045 + Math.sin(now * 0.0031 + seed * 2.3) * 0.018;
 
   function makeRaft(x, z, hdg, kind = 'raft') {

@@ -328,7 +328,10 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
 
   let ride = null; // { kind, g, x, z, y, hdg, spd, kick, bump, seed, wheels, steer, fans }
   let aboard = false;
-  let gate = null; // (x, z) → '' or a reason the ride may not go there (hunting.js: a hunting ground below Lv.6)
+  let decks = null; // (x, z, y) → a bridge's planks there for a ride at height y, or null (the timber bridges by the plazas: bridges.js rideAt)
+  /** the ground for a ride at height y: the land, or a bridge's planks over it */
+  const land = (x, z, y = Infinity) => { const h = sample(x, z).h, d = decks ? decks(x, z, y) : null; return d === null ? h : Math.max(h, d); };
+  let gate = null; // (x, z, y) → '' or a reason the ride may not go there (hunting.js: a hunting ground below Lv.6)
   let carried = null; // () → true while something else bears one along (a dolphin: main.js)
   let indoors = null; // () → true while inside a home (main.js): no ride is called up there
   let summonKey = 'scooter', lastLvl = progress.state.lvl || 1, blockSay = 0, sayReason = '', dustT = 0;
@@ -362,24 +365,25 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
   const hullPts = (D) => [[0, D.hull.l], [0, -D.hull.l], [D.hull.w, 0], [-D.hull.w, 0], [0, 0]];
 
   /** the highest ground under the hull at (x, z) facing hdg */
-  function topAt(kind, x, z, hdg) {
+  function topAt(kind, x, z, hdg, y = Infinity) {
     const D = VEHICLES[kind], c = Math.cos(hdg), s = Math.sin(hdg);
     let top = -Infinity;
-    for (const [lx, lz] of hullPts(D)) { const hx = x + lx * c + lz * s, hz = z - lx * s + lz * c; top = Math.max(top, sample(hx, hz).h, skinGround(hx, hz)); } // (and the great falls' rock, as it is drawn: fallsCliff.js)
+    for (const [lx, lz] of hullPts(D)) { const hx = x + lx * c + lz * s, hz = z - lx * s + lz * c; top = Math.max(top, land(hx, hz, y), skinGround(hx, hz)); } // (and the great falls' rock, as it is drawn: fallsCliff.js)
     return top;
   }
 
   /** is a ride of this kind clear to stand at (x, z) facing hdg? '' when it is */
   function room(kind, x, z, hdg, fromY) {
     const D = VEHICLES[kind];
-    const top = topAt(kind, x, z, hdg);
-    if (!D.amphibious && (top < -D.wade || sample(x, z).h < -D.wade)) return 'water'; // its own wheels must stay out of it
+    const at = fromY === undefined ? P.y : fromY, top = topAt(kind, x, z, hdg, at);
+    if (gate && gate(x, z, at) === 'rail') return 'rail';
+    if (!D.amphibious && (top < -D.wade || land(x, z, at) < -D.wade)) return 'water'; // its own wheels must stay out of it
     const here = fromY === undefined ? top : fromY;
     const rise = top - here;
     if (rise > D.stepUp) return 'wall';
     if (rise > 0) {
       // measured over the hull's front, so a long buggy feels the hill before its nose does
-      const ahead = topAt(kind, x + Math.sin(hdg) * GRADE_E, z + Math.cos(hdg) * GRADE_E, hdg);
+      const ahead = topAt(kind, x + Math.sin(hdg) * GRADE_E, z + Math.cos(hdg) * GRADE_E, hdg, at);
       if ((ahead - top) / GRADE_E > D.climb) return 'steep';
     }
     if (fromY !== undefined && here - top > D.drop) return 'cliff';
@@ -393,7 +397,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
   }
 
   /** ground height to sit on: terrain, or the water's surface for a hovercraft over the sea */
-  const baseAt = (kind, x, z) => (VEHICLES[kind].amphibious ? Math.max(sample(x, z).h, WATER_LEVEL + 0.02) : sample(x, z).h);
+  const baseAt = (kind, x, z, y = P.y) => (VEHICLES[kind].amphibious ? Math.max(land(x, z, y), WATER_LEVEL + 0.02) : land(x, z, y));
 
   function make(kind, x, z, hdg) {
     const built = BUILDERS[VEHICLES[kind].art]();
@@ -457,7 +461,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     head.intensity = (26 + 70 * lampK) * far * far;
     BEAM_U.uTime.value = performance.now() / 1000;
     const d = 6.5, x = v.x + Math.sin(v.hdg) * d, z = v.z + Math.cos(v.hdg) * d;
-    const h = Math.max(sample(x, z).h, VEHICLES[v.kind].amphibious ? WATER_LEVEL : -Infinity);
+    const h = Math.max(land(x, z, v.y), VEHICLES[v.kind].amphibious ? WATER_LEVEL : -Infinity);
     v.lamps.pool.position.set(x, h + 0.08, z);
     v.lamps.pool.rotation.set(-Math.PI / 2, v.hdg, 0, 'YXZ'); // lying flat, its long axis along the heading
   }
@@ -483,7 +487,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
         const a = P.face + da, x = P.x + Math.sin(a) * r, z = P.z + Math.cos(a) * r;
         if (room(kind, x, z, a) !== '') continue;
         // level enough to stand parked (a ride left on a cliff edge would slide off in real life)
-        const e = 1.1, gx = sample(x + e, z).h - sample(x - e, z).h, gz = sample(x, z + e).h - sample(x, z - e).h;
+        const e = 1.1, gx = land(x + e, z, P.y) - land(x - e, z, P.y), gz = land(x, z + e, P.y) - land(x, z - e, P.y);
         if (Math.hypot(gx, gz) / (2 * e) > 0.5) continue;
         return { x, z, hdg: a };
       }
@@ -542,7 +546,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
   function call(kind) {
     if (calling) return false;
     if (P.swim && !VEHICLES[kind].amphibious) { progress.toast('Ride', tt('Get out of the water first'), tt('Call it from dry ground')); return false; }
-    if (P.deck) { progress.toast('Rope bridge', tt('Not on the rope bridge'), tt('Step onto firm ground first')); return false; }
+    if (P.deck === 'rope') { progress.toast('Rope bridge', tt('Not on the rope bridge'), tt('Step onto firm ground first')); return false; }
     const here = !room(kind, P.x, P.z, P.face) ? { x: P.x, z: P.z, hdg: P.face } : null;
     if (!here && !parkSpot(kind)) { progress.toast('Ride', tt('No room here'), tt('Try a few steps into the open')); return false; }
     const D = VEHICLES[kind];
@@ -595,7 +599,8 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     ];
     for (const [a, r] of order) {
       const x = v.x + Math.sin(a) * r, z = v.z + Math.cos(a) * r;
-      const h = sample(x, z).h;
+      if (gate && gate(x, z, v.y) === 'rail') continue; // (nor over a bridge's rail)
+      const h = land(x, z, v.y);
       if (h < -0.25 && !VEHICLES[v.kind].amphibious) continue; // don't step into the sea off a scooter
       const solids = [];
       world.solidsNear(x, z, solids);
@@ -606,7 +611,8 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     }
     const a = v.hdg + Math.PI / 2, r = D.hull.w + 0.8;
     const x = v.x + Math.sin(a) * r, z = v.z + Math.cos(a) * r;
-    return { x, z, h: sample(x, z).h };
+    if (gate && gate(x, z, v.y) === 'rail') return { x: v.x, z: v.z, h: land(v.x, v.z, v.y) }; // (no room to either side on a bridge: where it stood)
+    return { x, z, h: land(x, z, v.y) };
   }
 
   /** step off, and the ride is stowed away again: nothing is left standing in the field */
@@ -642,8 +648,8 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
   /** put the body on its hull, following the ground under it (never below it) */
   function place(v, dt) {
     const D = VEHICLES[v.kind];
-    const target = baseAt(v.kind, v.x, v.z) + D.clearance;
-    const top = topAt(v.kind, v.x, v.z, v.hdg);
+    const from = dt <= 0 ? P.y : v.y, target = baseAt(v.kind, v.x, v.z, from) + D.clearance;
+    const top = topAt(v.kind, v.x, v.z, v.hdg, from);
     const rest = Math.max(target, top + D.clearance);
     if (dt <= 0) v.y = rest;
     // up a rise: quick, but eased (a hard snap reads as a jolt), and never more than a few cm into it
@@ -652,8 +658,8 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     // pitch and roll read the ground under and a little beyond the axles (a wider footprint rides over
     // small bumps), and the hull eases into them like it has suspension
     const c = Math.cos(v.hdg), s = Math.sin(v.hdg), hf = D.hull.l * 1.3, hw = D.hull.w * 1.3;
-    const front = sample(v.x + s * hf, v.z + c * hf).h, back = sample(v.x - s * hf, v.z - c * hf).h;
-    const left = sample(v.x - c * hw, v.z + s * hw).h, right = sample(v.x + c * hw, v.z - s * hw).h;
+    const front = land(v.x + s * hf, v.z + c * hf, v.y), back = land(v.x - s * hf, v.z - c * hf, v.y);
+    const left = land(v.x - c * hw, v.z + s * hw, v.y), right = land(v.x + c * hw, v.z - s * hw, v.y);
     const pitch = Math.atan2(front - back, hf * 2) * (D.amphibious ? 0.5 : 0.75);
     const roll = Math.atan2(right - left, hw * 2) * 0.55 - clamp(-v.turnLean * 0.5, -0.1, 0.1);
     const k = dt <= 0 ? 1 : Math.min(1, dt * (D.amphibious ? 3 : 6));
@@ -679,6 +685,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
       wall: ['A wall of ground', tt('Turn aside and find a gentler way up')],
       cliff: ['A drop', tt('The ground falls away · find another way down')],
       rock: ['Blocked', tt('A tree or a boulder is in the way')],
+      rail: ['Wooden bridge', tt('Mind the rail')],
       bridge: ['Rope bridge', tt('Too narrow for a ride · cross it on foot')],
       zone: ['Hunting ground', tt('Too dangerous for you yet · it opens at Lv.6')],
     }[reason];
@@ -688,13 +695,13 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
   /** can the ride be at (x, z) heading hdg? '' when yes */
   function clear(v, x, z, hdg) {
     const D = VEHICLES[v.kind];
-    if (gate) { const g = gate(x, z); if (g) return g; } // a hunting ground you are not ready for
-    const top = topAt(v.kind, x, z, hdg);
-    if (!D.amphibious && (top < -D.wade || sample(x, z).h < -D.wade)) return 'water';
+    if (gate) { const g = gate(x, z, v.y); if (g) return g; } // (a bridge's rails;) a hunting ground you are not ready for
+    const top = topAt(v.kind, x, z, hdg, v.y);
+    if (!D.amphibious && (top < -D.wade || land(x, z, v.y) < -D.wade)) return 'water';
     const rise = top - v.y;
     if (rise > D.stepUp) return 'wall';
     if (rise > 0) {
-      const ahead = topAt(v.kind, x + Math.sin(hdg) * GRADE_E, z + Math.cos(hdg) * GRADE_E, hdg);
+      const ahead = topAt(v.kind, x + Math.sin(hdg) * GRADE_E, z + Math.cos(hdg) * GRADE_E, hdg, v.y);
       if ((ahead - top) / GRADE_E > D.climb) return 'steep';
     }
     if (v.y - top > D.drop) return 'cliff';
@@ -743,7 +750,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
       const reverse = Math.cos(d) < -0.55 && D.seat === 'sit';
       const bog = D.amphibious || !inSwamp(sample(v.x, v.z)) ? 1 : SWAMP_WHEELS; // wheels bog down in a swamp
       const target = (reverse ? -0.32 : 1) * topOf(D) * mag * (0.3 + 0.7 * pull) * bog;
-      const uphill = Math.max(0, (topAt(v.kind, v.x + Math.sin(v.hdg) * GRADE_E, v.z + Math.cos(v.hdg) * GRADE_E, v.hdg) - v.y) / GRADE_E);
+      const uphill = Math.max(0, (topAt(v.kind, v.x + Math.sin(v.hdg) * GRADE_E, v.z + Math.cos(v.hdg) * GRADE_E, v.hdg, v.y) - v.y) / GRADE_E);
       const slope = uphill > 0.18 ? 1 / (1 + uphill * 1.1) : 1 + Math.min(0.12, -uphill * 0.12);
       v.spd += (target * slope - v.spd) * Math.min(1, dt * (Math.abs(target) > Math.abs(v.spd) ? D.accel : D.brake));
     } else {
@@ -780,13 +787,13 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     for (const f of v.fans) f.rotation.z += dt * (6 + Math.abs(v.spd) * 2.2);
 
     // dust off the wheels; on water a hovercraft's spray, trail and the ring under its skirt
-    hoverWater(v.kind, v.x, v.z, v.hdg, v.spd, Math.max(-2, Math.min(2, v.turnLean || 0)), dt, v);
+    if (v.y < 1) hoverWater(v.kind, v.x, v.z, v.hdg, v.spd, Math.max(-2, Math.min(2, v.turnLean || 0)), dt, v);
     dustT -= dt;
     if (dustT <= 0 && Math.abs(v.spd) > 3) {
       dustT = 0.12;
       const back = v.hdg + Math.PI;
       const bx = v.x + Math.sin(back) * D.hull.l * 0.8, bz = v.z + Math.cos(back) * D.hull.l * 0.8;
-      if (!(D.amphibious && sample(v.x, v.z).h < -0.2)) fx.smoke(bx, v.y + 0.12, bz, 1, 0xb5a58c); // (on water: wake.js)
+      if (!(D.amphibious && v.y < 1 && sample(v.x, v.z).h < -0.2)) fx.smoke(bx, v.y + 0.12, bz, 1, 0xb5a58c); // (on water: wake.js)
     }
     return pose(v, dt);
   }
@@ -903,7 +910,7 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
           built.group.rotation.set(0, q.f, 0);
           for (const w of built.wheels) w.rotation.x += (v.spd * dt) / 0.26;
           for (const f of built.fans) f.rotation.z += dt * (6 + Math.abs(v.spd) * 2.2);
-          hoverWater(kind, q.x, q.z, q.f, q.v || 0, 0, dt, v);
+          if (q.y - D.deck < 1) hoverWater(kind, q.x, q.z, q.f, q.v || 0, 0, dt, v); // (not up on a bridge over it)
           return pose(v, dt);
         },
         /** parked: on its wheels at (x, y, z), its nose toward f */
@@ -914,6 +921,8 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
     },
     toggleLamps() { return aboard && ride ? setLamps(ride, !ride.lamps?.on) : false; },
     setGate(f) { gate = f; },
+    /** f(x, z, y): the planks of a bridge a ride at height y may go over, or null */
+    setDecks(f) { decks = f; },
     /** f(): what is ridden where you are now ({ items(), pick(kind) }), or null: these */
     setAway(f) { away = f; },
     /** f(): true while you are inside a home (a house's room, an igloo): no ride is called up there */

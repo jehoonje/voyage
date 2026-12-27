@@ -61,14 +61,15 @@ function homeIcon(c, x, y, r, fill, kind, ink = true) {
   if (ink) { c.lineWidth = 1.5; c.strokeStyle = '#1a1208'; c.stroke(); }
 }
 
-/** a rope bridge's mark: two posts and the deck hanging between them (r: half its width) */
-function bridgeIcon(c, x, y, r) {
+/** a rope bridge's mark: two posts and the deck hanging between them (r: half its width); up: a timber one's, its deck risen in the middle */
+function bridgeIcon(c, x, y, r, up = false) {
   c.save(); c.lineCap = 'round';
   for (const [w, col] of [[r * 0.62, '#2a1d10'], [r * 0.28, BRIDGE_INK]]) {
     c.lineWidth = w; c.strokeStyle = col; c.beginPath();
     c.moveTo(x - r, y - r * 0.6); c.lineTo(x - r, y + r * 0.45); c.moveTo(x + r, y - r * 0.6); c.lineTo(x + r, y + r * 0.45);
-    c.moveTo(x - r, y - r * 0.45); c.quadraticCurveTo(x, y + r * 0.35, x + r, y - r * 0.45);
-    c.moveTo(x - r, y + r * 0.1); c.quadraticCurveTo(x, y + r * 0.95, x + r, y + r * 0.1); c.stroke();
+    const k = up ? -0.8 : 0.8; // (how far the middle hangs down)
+    c.moveTo(x - r, y - r * 0.45); c.quadraticCurveTo(x, y + r * (k - 0.45), x + r, y - r * 0.45);
+    c.moveTo(x - r, y + r * 0.1); c.quadraticCurveTo(x, y + r * (k + 0.1), x + r, y + r * 0.1); c.stroke();
   }
   c.restore();
 }
@@ -201,6 +202,7 @@ export function createMap(progress, getPlayer, extra = {}) {
   const LEGEND_HTML = LEGEND.map(([n, c]) => `<span><i style="background:${c}"></i>${tt(n)}</span>`).join('')
     + LANDMARKS.map(([n, cls]) => `<span><i class="lm ${cls}"></i>${tt(n)}</span>`).join('')
     + `<span><i class="me" style="background:none;border:2px solid ${BRIDGE_INK};border-top:0;border-radius:0 0 50% 50%"></i>${tt('Rope bridge')}</span>`
+    + `<span><i class="me" style="background:none;border:2px solid ${BRIDGE_INK};border-bottom:0;border-radius:50% 50% 0 0"></i>${tt('Wooden bridge')}</span>`
     + `<span><i class="me" style="background:${HUB_INK};border-radius:50%;box-shadow:0 0 0 2px #fff6e2"></i>${tt('Meeting camp')}</span>`
     + `<span><i class="me" style="background:rgba(216,68,46,.25);border:2px dashed ${ZONE_INK};border-radius:50%"></i>${tt('Hunting ground')}</span>`
     + `<span><i class="me" style="background:${ONLINE_INK};border-radius:50%"></i>${tt('Explorers online')}</span>`
@@ -665,8 +667,8 @@ export function createMap(progress, getPlayer, extra = {}) {
       const [sx, sy] = toScreen(b.x, b.z);
       if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30 || !(charted(b.ax, b.az) || charted(b.bx, b.bz))) continue;
       const r = clamp(zoom * 1.1, 5.5, 8);
-      bridgeIcon(ctx, sx, sy, r);
-      if (zoom >= 4) pinLabel(tt('Rope bridge'), sx, sy + r + 9, BRIDGE_INK);
+      bridgeIcon(ctx, sx, sy, r, b.timber);
+      if (zoom >= 4) pinLabel(tt(b.timber ? 'Wooden bridge' : 'Rope bridge'), sx, sy + r + 9, BRIDGE_INK);
     }
     // mines and old ruins, charted land plainly and the dark with a hint
     drawLandmarks((cx - w / 2 / zoom) * CELL, (cx + w / 2 / zoom) * CELL,

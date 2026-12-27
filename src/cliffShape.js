@@ -9,6 +9,7 @@ import { hash2 } from './noise.js';
 import { wonderClear } from './wonders.js';
 import { pitFade, sample } from './world.js';
 import { wayAside } from './bankWays.js';
+import { crossingAside } from './plazaCrossings.js';
 
 const sst = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const h3 = (i, j, k) => hash2(i * 7 + k * 131, j * 13 - k * 71);
@@ -50,7 +51,7 @@ export function onCliff(x, z, h = sample(x, z).h) {
  */
 export function cliffPush(x, y, z, st) {
   if (st <= 0 || y < 1.5) return 0;
-  const keep = (1 - sst(0, 0.1, wonderClear(x, z))) * (1 - pitFade(x, z)) * sst(3.5, 8, wayAside(x, z)); // (faded out, not cut: no tears; and no rock pushed out over a way up: bankWays.js)
+  const keep = (1 - sst(0, 0.1, wonderClear(x, z))) * (1 - pitFade(x, z)) * sst(3.5, 8, wayAside(x, z)) * sst(0.5, 4, crossingAside(x, z)); // (faded out, not cut: no tears; and no rock pushed out over a way up: bankWays.js)
   if (keep <= 0) return 0;
   const shore = sst(1.5, 4, y) * keep;
   // ridged knobs and ribs (a few metres across)

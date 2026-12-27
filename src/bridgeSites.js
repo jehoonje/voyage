@@ -8,6 +8,7 @@
 // weight and the steps of whoever is on it) is laid over that as a few slow waves (bridges.js, and the same sum in
 // the shader): deckAt is the one place both the walking and the picture take it from.
 import { sample } from './world.js';
+import { TIMBER, DECK_UP, DECK_HALF } from './plazaCrossings.js';
 
 export const SAG = 0.052;    // of its length: how far the middle hangs down
 export const LIFT = 0.4;     // m: the deck's ends over the highest ground there
@@ -16,6 +17,10 @@ export const HALF = 0.95;    // m: half the planks' length (the deck's width)
 export const WALK = 0.66;    // m: how far off the middle the side ropes let you go
 export const RAIL = 1.05;    // m: the hand ropes over the planks
 export const THICK = 0.12;   // m: planks and the ropes under them
+// Each bridge carries its own of these (half, walk, ramp, thick), for the broad timber ones by the plazas (plazaCrossings.js) are
+// built of the same maths: b.timber, no ropes, so they never move, and they rise in the middle (sag < 0) instead of hanging.
+const ROPE = { timber: false, half: HALF, walk: WALK, ramp: RAMP, thick: THICK };
+const BEAM = { timber: true, half: DECK_HALF, walk: DECK_HALF - 0.32, ramp: 0.7, thick: 0.42 };
 
 /** [x, z of one end, x, z of the other] */
 export const BRIDGES = [
@@ -37,7 +42,7 @@ export const BRIDGES = [
 
 const h = (x, z) => sample(x, z).h;
 let list = null;
-/** every bridge: { i, ax, az, bx, bz, L, dx, dz (the way from A to B), ya, yb (the deck's ends), ga, gb (the ground at
+/** the rope bridges, then the timber ones: { i, ax, az, bx, bz, L, dx, dz (the way from A to B), ya, yb (the deck's ends), ga, gb (the ground at
  *  the foot of its ramps), sag, x, z (the middle) } */
 export function bridgeList() {
   if (list) return list;
@@ -49,9 +54,13 @@ export function bridgeList() {
       return y + LIFT;
     };
     const foot = (x, z) => Math.min(h(x, z) + 0.18, Math.max(h(x, z), ...[-0.9, -0.45, 0.45, 0.9].map((q) => h(x - dz * q, z + dx * q)))); // (the highest under a ramp's last plank, so none of it sinks in; but never too high a step up)
-    return { i, ax, az, bx, bz, L, dx, dz, ya: end(ax, az, -1), yb: end(bx, bz, 1), sag: SAG * L, x: (ax + bx) / 2, z: (az + bz) / 2,
+    return { ...ROPE, i, ax, az, bx, bz, L, dx, dz, ya: end(ax, az, -1), yb: end(bx, bz, 1), sag: SAG * L, x: (ax + bx) / 2, z: (az + bz) / 2,
       ga: foot(ax - dx * RAMP, az - dz * RAMP), gb: foot(bx + dx * RAMP, bz + dz * RAMP) };
   });
+  for (const [ax, az, ay, bx, bz, by, up] of TIMBER) { // (the ground at their ends is laid level at just that height)
+    const L = Math.hypot(bx - ax, bz - az);
+    list.push({ ...BEAM, i: list.length, ax, az, bx, bz, L, dx: (bx - ax) / L, dz: (bz - az) / L, ya: ay + DECK_UP, yb: by + DECK_UP, sag: -up, x: (ax + bx) / 2, z: (az + bz) / 2, ga: ay - 0.05, gb: by - 0.05 });
+  }
   return list;
 }
 
@@ -66,8 +75,8 @@ export const fromBridge = (b, s, v = 0) => [b.ax + b.dx * s + b.dz * v, b.az + b
 
 /** the deck's height at rest, s along it (its ramps too), as the ropes hang */
 export function restY(b, s) {
-  if (s < 0) return b.ya + (b.ga + 0.05 - b.ya) * Math.min(1, -s / RAMP);
-  if (s > b.L) return b.yb + (b.gb + 0.05 - b.yb) * Math.min(1, (s - b.L) / RAMP);
+  if (s < 0) return b.ya + (b.ga + 0.05 - b.ya) * Math.min(1, -s / b.ramp);
+  if (s > b.L) return b.yb + (b.gb + 0.05 - b.yb) * Math.min(1, (s - b.L) / b.ramp);
   const u = s / b.L;
   return b.ya + (b.yb - b.ya) * u - 4 * b.sag * u * (1 - u);
 }
@@ -107,9 +116,10 @@ vec3 bridgeMove(float u) {
 
 /** the top of the planks at (s, v) as they lie now, or null off them. v is measured from the deck's middle as it is */
 export function deckAt(b, m, s, v) {
-  if (s < -RAMP || s > b.L + RAMP) return null;
+  if (s < -b.ramp || s > b.L + b.ramp) return null;
   const u = s / b.L, off = v - sway(m, u);
-  if (Math.abs(off) > HALF) return null;
+  if (Math.abs(off) > b.half) return null;
+  if (b.timber) return restY(b, s);
   return restY(b, s) + heave(b, m, u) + roll(m, u) * off;
 }
 
@@ -132,7 +142,15 @@ const sv = [0, 0];
 export function bridgeClear(x, z, hh) {
   for (const b of bridgesAt(x, z)) {
     const [s, v] = toBridge(b, x, z, sv), a = Math.abs(v), past = s < 0 ? -s : s > b.L ? s - b.L : 0;
-    if (a > 6 || past > 12) continue;
+    if (a > 7 || past > 12) continue;
+    if (b.timber) { // (broader, and its rails and posts)
+      if (past > 0 || s < 1.5 || s > b.L - 1.5) { if (a < 2.9 && past < 5.5) return 2; if (a < 4.6) return 1; continue; }
+      const up = restY(b, s) - (hh === undefined ? h(x, z) : hh);
+      if (up < 2.6 && a < 3.4) return 2;
+      if (up < 17) return 1;
+      continue;
+    }
+    if (a > 6) continue;
     if (past > 0 || s < 1.5 || s > b.L - 1.5) { if (a < 2 && past < 5.5) return 2; if (a < 3.6) return 1; continue; }
     const up = restY(b, s) - (hh === undefined ? h(x, z) : hh);
     if (up < 2.6 && a < 2.2) return 2;
@@ -140,12 +158,12 @@ export function bridgeClear(x, z, hh) {
   }
   return 0;
 }
-/** is a home's plot (its middle, its radius) over a bridge, its posts or the way onto it? */
+/** is a home's plot (its middle, its radius) over a bridge, its posts or the way onto it? 'rope' | 'timber' | '' */
 export function bridgePlot(x, z, R) {
   for (const b of bridgeList()) {
     if (Math.abs(b.x - x) > b.L + R + 20 || Math.abs(b.z - z) > b.L + R + 20) continue;
     const [s, v] = toBridge(b, x, z, sv), over = Math.max(0, -s - 6, s - b.L - 6);
-    if (Math.hypot(over, Math.max(0, Math.abs(v) - 3)) < R) return true;
+    if (Math.hypot(over, Math.max(0, Math.abs(v) - 3 - (b.half - HALF))) < R) return b.timber ? 'timber' : 'rope';
   }
-  return false;
+  return '';
 }

@@ -1,4 +1,5 @@
 // Headless checks for the rope bridges (src/bridgeSites.js, bridgeShape.js, bridges.js):
+// (The timber ones by the plazas: tools/plaza-bridges-test.mjs.)
 //  - where they hang: within 10 km of the middle, both ends on firm level ground, a deep gorge between, clear of mines,
 //    ruins, treehouses, camps, hunting grounds and autumn walks; the ground as it is drawn never comes up through the deck,
 //  - walked with the game's own physics, there and back, at 60 and at 20 frames a second, in fair weather and a storm:
@@ -30,7 +31,7 @@ const { walkAt } = await import('../src/walks.js');
 
 let failed = 0;
 const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`); };
-const list = S.bridgeList(), h = (x, z) => sample(x, z).h;
+const list = S.bridgeList().filter((b) => !b.timber), h = (x, z) => sample(x, z).h;
 
 /* ---------- where they hang ---------- */
 {

@@ -7,11 +7,15 @@
 // on), a jump's landing a big one, and it swings on by itself and dies away. The shader bends the whole bridge by the
 // same sum the feet go by (MOVE_GLSL / heave, sway, roll), so the planks are always right under them.
 //
+// The broad timber bridges by the plazas (b.timber: plazaCrossings.js, timberBridge.js) are the same thing standing still: no waves, and
+// the rides may go over them (rideAt, gate).
+//
 // For the walking (physics.js): the deck is a thin slab (roofsAt, ceilingAt), its lie (grade) rather than the ground's
 // far below decides the going, and the side ropes hold you in (hold) unless you jump over them. You swing with it.
 import * as THREE from 'three';
-import { bridgeList, bridgesAt, toBridge, fromBridge, restY, deckAt, heave, sway, roll, stillness, MOVE_GLSL, HALF, WALK, RAIL, THICK, RAMP } from './bridgeSites.js';
+import { bridgeList, bridgesAt, toBridge, fromBridge, restY, deckAt, heave, sway, roll, stillness, MOVE_GLSL, RAIL } from './bridgeSites.js';
 import { buildBridge, bridgePaint, POST_AT, POST_V, POST_H } from './bridgeShape.js';
+import { buildTimber, GATE_AT, GATE_V, GATE_H } from './timberBridge.js';
 import { sample, peakSnow } from './world.js';
 import { SHADOW_ONLY } from './layers.js';
 
@@ -19,7 +23,7 @@ export const SEE = 1100, NEAR = 85, SHADE = 130; // m: drawn at all; plank by pl
 const FEEL = 260;                                // m: the springs run only for a bridge this near
 const HEAVY = 0.14;                              // m: how far one person draws the middle down (a little more on a long bridge)
 const STEP_WALK = 0.75, STEP_RUN = 1.15;         // m between footfalls
-const G = 9.8;
+const G = 9.8, RIDE_UP = 1.2; // m/s²; m: how far under the planks a ride still counts as on them
 
 /** how a bridge swings by itself: its waves' natural pace (rad/s) from how deep it hangs, as a hanging rope's is */
 function paces(b) {
@@ -67,7 +71,7 @@ export function createBridges(scene, { warm = null } = {}) {
 
   for (const b of list) {
     b.move = stillness(); b.wind = stillness(); b.q = [0, 0, 0, 0, 0, 0, 0, 0]; b.w = [0, 0, 0, 0, 0, 0, 0, 0]; // (the springs: four up and down, two to the side, two of roll; where they are, how fast)
-    b.pace = paces(b); b.people = new Map(); b.slots = [null, null, null, null]; b.live = false; b.d = Infinity;
+    b.pace = b.timber ? null : paces(b); b.people = new Map(); b.slots = [null, null, null, null]; b.live = false; b.d = Infinity;
   }
 
   /* ---------- the picture ---------- */
@@ -99,7 +103,7 @@ export function createBridges(scene, { warm = null } = {}) {
   function make(b) {
     if (!b.view) { makeView(b); return; }
     const v = b.view;
-    if (!v.job) v.job = { it: buildBridge(b, { far: !v.far, ground: ground(b), snow: snowOn(b) }), far: !v.far };
+    if (!v.job) v.job = { it: (b.timber ? buildTimber : buildBridge)(b, { far: !v.far, ground: ground(b), snow: snowOn(b) }), far: !v.far };
     const r = v.job.it.next();
     if (!r.done) return;
     const m = mesh(b, r.value, v.mat);
@@ -195,7 +199,8 @@ export function createBridges(scene, { warm = null } = {}) {
       for (const b of list) {
         const [s, v] = toBridge(b, x, z, sv);
         b.d = Math.hypot(Math.max(0, -s, s - b.L), v);
-        if (b.d < SEE + 50) {
+        if (b.timber && b.d < SEE + 50) { if (wants(b) && (!best || b.d < best.d)) best = b; } // (it stands still)
+        else if (b.d < SEE + 50) {
           const u = on === b ? onS / b.L : 0, was = on === b ? sway(b.move, u) : 0;
           windMove(b, t, gust, b.wind);
           if (b.d < FEEL || b.live) settle(b, dt); else { const m = b.move, c = b.wind; for (let k = 0; k < 4; k++) m.v[k] = c.v[k]; m.l[0] = c.l[0]; m.l[1] = c.l[1]; m.r[0] = c.r[0]; m.r[1] = c.r[1]; }
@@ -214,22 +219,22 @@ export function createBridges(scene, { warm = null } = {}) {
       if (stood) {
         on = f.b; onS = f.s; drop = f.top - sample(P.x, P.z).h; bob = heave(f.b, f.b.move, f.s / f.b.L); const u = f.s / f.b.L;
         for (let k = 0; k < 8; k += 2) { const w = f.b.move.on[k + 1]; if (w > 0) bob += 4 * w * Math.min(u * (1 - f.b.move.on[k]), f.b.move.on[k] * (1 - u)); } // (its slow sinking under your weight is no bounce)
-        if (!wasDown && impact > 1) kick(f.b, u, f.v, -Math.min(1.1, 0.12 + impact * 0.055), 0);
-        person(f.b, 'me', f.s, f.v, Math.hypot(P.vx, P.vz), true, dt);
+        if (!f.b.timber && !wasDown && impact > 1) kick(f.b, u, f.v, -Math.min(1.1, 0.12 + impact * 0.055), 0);
+        if (!f.b.timber) person(f.b, 'me', f.s, f.v, Math.hypot(P.vx, P.vz), true, dt);
       } else on = null;
-      P.deck = stood; wasDown = stood || (!!P.grounded && !f);
+      P.deck = stood ? (f.b.timber ? 'timber' : 'rope') : false; wasDown = stood || (!!P.grounded && !f);
     },
     /** another player who may be on one: their feet put on its deck as it lies here (net.js), and their steps in it */
     peer(id, q, speed, dt) {
       const f = find(q.x, q.z);
       if (!f || Math.abs(q.y - f.top) > 0.75) return;
-      q.y = f.top; person(f.b, id, f.s, f.v, speed, true, dt);
+      q.y = f.top; if (!f.b.timber) person(f.b, id, f.s, f.v, speed, true, dt);
     },
 
     /* ---- for physics.js ---- */
     /** the deck over (x, z) as a slab */
-    roofsAt(x, z) { const f = find(x, z); if (!f) return NONE; SLAB[0].under = f.top - THICK; SLAB[0].top = f.top; return SLAB; },
-    ceilingAt(x, z) { const f = find(x, z); return f ? f.top - THICK : Infinity; },
+    roofsAt(x, z) { const f = find(x, z); if (!f) return NONE; SLAB[0].under = f.top - f.b.thick; SLAB[0].top = f.top; return SLAB; },
+    ceilingAt(x, z) { const f = find(x, z); return f ? f.top - f.b.thick : Infinity; },
     /** standing on (or just over) the deck: its lie, rise per metre along x and z, into out; false: not on one */
     grade(P, out) {
       const f = find(P.x, P.z);
@@ -242,13 +247,13 @@ export function createBridges(scene, { warm = null } = {}) {
     hold(P, x0, z0) {
       for (const b of bridgesAt(P.x, P.z)) {
         const [s, v] = toBridge(b, P.x, P.z, sv);
-        if (s < 0.2 || s > b.L - 0.2 || Math.abs(v) > 3) continue;
-        const u = s / b.L, l = sway(b.move, u), top = restY(b, s) + heave(b, b.move, u) + roll(b.move, u) * Math.max(-HALF, Math.min(HALF, v - l));
+        if (s < 0.2 || s > b.L - 0.2 || Math.abs(v) > b.half + 2) continue;
+        const u = s / b.L, l = sway(b.move, u), top = restY(b, s) + heave(b, b.move, u) + roll(b.move, u) * Math.max(-b.half, Math.min(b.half, v - l));
         if (P.y < top - 0.35 || P.y > top + RAIL - 0.12) continue; // (under it, or over the hand rope: a jump takes you out)
         const [s0, v0] = toBridge(b, x0, z0, sv0), a = v - l, a0 = v0 - l;
         let to = a;
-        if (Math.abs(a0) <= HALF || s0 < 0.2 || s0 > b.L - 0.2) { if (Math.abs(a) > WALK && Math.abs(a0) <= HALF) to = Math.sign(a) * Math.max(WALK, Math.min(Math.abs(a), Math.abs(a0) - 0.01)); }
-        else if (Math.abs(a) < HALF + 0.3) to = Math.sign(a0) * (HALF + 0.3); // (from outside: the net is a wall)
+        if (Math.abs(a0) <= b.half || s0 < 0.2 || s0 > b.L - 0.2) { if (Math.abs(a) > b.walk && Math.abs(a0) <= b.half) to = Math.sign(a) * Math.max(b.walk, Math.min(Math.abs(a), Math.abs(a0) - 0.01)); }
+        else if (Math.abs(a) < b.half + 0.3) to = Math.sign(a0) * (b.half + 0.3); // (from outside: the net is a wall)
         if (to === a) continue;
         P.x += b.dz * (to - a); P.z -= b.dx * (to - a);
         const out = P.vx * b.dz - P.vz * b.dx; // how fast it was going across
@@ -259,7 +264,7 @@ export function createBridges(scene, { warm = null } = {}) {
     colliders(x, z) {
       const near = bridgesAt(x, z); if (!near.length) return NONE;
       const res = [];
-      for (const b of near) { b.posts = b.posts || [[-POST_AT, b.ya], [b.L + POST_AT, b.yb]].flatMap(([s, y]) => [-POST_V, POST_V].map((v) => { const [px, pz] = fromBridge(b, s, v); return { x: px, z: pz, r: 0.15, top: y + POST_H }; })); res.push(...b.posts); }
+      for (const b of near) { const at = b.timber ? GATE_AT : POST_AT, off = b.timber ? GATE_V : POST_V, high = b.timber ? GATE_H : POST_H; b.posts = b.posts || [[-at, b.ya], [b.L + at, b.yb]].flatMap(([s, y]) => [-off, off].map((v) => { const [px, pz] = fromBridge(b, s, v); return { x: px, z: pz, r: 0.15, top: y + high }; })); res.push(...b.posts); }
       return res;
     },
     /** does the straight line between the two points go through a deck? (a grapple's wire) */
@@ -280,17 +285,29 @@ export function createBridges(scene, { warm = null } = {}) {
     bump(x, z, y, tall) {
       for (const b of bridgesAt(x, z)) {
         const [s, v] = toBridge(b, x, z, sv); if (s < -0.6 || s > b.L + 0.6) continue;
-        const u = s / b.L, a = v - sway(b.move, u), top = restY(b, s) + heave(b, b.move, u); if (Math.abs(a) > HALF + 0.5 || y > top - 0.5 || y + tall < top - THICK) continue;
-        const o = Math.sign(a) || 1, d = HALF + 0.52 - Math.abs(a);
+        const u = s / b.L, a = v - sway(b.move, u), top = restY(b, s) + heave(b, b.move, u); if (Math.abs(a) > b.half + 0.5 || y > top - 0.5 || y + tall < top - b.thick) continue;
+        const o = Math.sign(a) || 1, d = b.half + 0.52 - Math.abs(a);
         return [b.dz * o, -b.dx * o, x + b.dz * o * d, z - b.dx * o * d];
       }
       return null;
     },
-    /** may a ride go here? Not up a ramp and between the posts: too narrow */
-    gate(x, z) {
-      for (const b of bridgesAt(x, z)) { const [s, v] = toBridge(b, x, z, sv); if (Math.abs(v) < 2 && ((s > -RAMP - 1 && s < 2) || (s > b.L - 2 && s < b.L + RAMP + 1))) return 'bridge'; }
+    /** may a ride (at height y) go here? Not up a rope bridge's ramp and between its posts: too narrow. On a timber bridge
+     *  all the way over, between its rails; and not in under one with too little room (a hovercraft on the river) */
+    gate(x, z, y = Infinity) {
+      for (const b of bridgesAt(x, z)) {
+        const [s, v] = toBridge(b, x, z, sv);
+        if (b.timber) {
+          if (s < -0.6 || s > b.L + 0.6) continue;
+          const a = Math.abs(v), top = restY(b, s);
+          if (y < top - RIDE_UP) { if (a < b.half + 0.9 && y + 2.7 > top - b.thick) return 'rail'; } else if (y < top + 2.5 && a > b.half - 0.75 && a < b.half + 0.9) return 'rail';
+          continue;
+        }
+        if (Math.abs(v) < 2 && ((s > -b.ramp - 1 && s < 2) || (s > b.L - 2 && s < b.L + b.ramp + 1))) return 'bridge';
+      }
       return '';
     },
+    /** a timber bridge's planks for a ride at height y over (x, z) (it may roll up onto them from a little below), or null */
+    rideAt(x, z, y = Infinity) { const f = find(x, z); return f && f.b.timber && y >= f.top - RIDE_UP ? f.top : null; },
     /** the camera's height at (cx, cz): not down through the deck you stand on */
     eye(cx, cz, cy) { const f = on ? find(cx, cz) : null; return f && f.b === on ? Math.max(cy, f.top + 0.55) : cy; },
     /** where to stand at (x, z): on the deck, or null */

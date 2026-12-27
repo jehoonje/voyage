@@ -732,7 +732,7 @@ function plotBlocked(x, z, R) {
   if (sitesWithin('mine', x, z, R + 22).length) return 'Too close to a mine';
   if (sitesWithin('ruin', x, z, R + 18).length) return 'Too close to the ruins';
   if (sitesWithin('lookout', x, z, R + 9).length) return 'Too close to a treehouse';
-  if (bridgePlot(x, z, R)) return 'Too close to a rope bridge';
+  { const b = bridgePlot(x, z, R); if (b) return b === 'timber' ? 'Too close to a bridge' : 'Too close to a rope bridge'; }
   if (folk.blocks(x, z, R)) return "Too close to someone's home";
   for (const f of fires.list) if (Math.hypot(f.x - x, f.z - z) < R + 1.5) return 'A campfire is in the way';
   for (const s of signs.list) if (Math.hypot(s.x - x, s.z - z) < R + 0.5) return 'A sign is in the way';
@@ -969,7 +969,8 @@ const hunting = createHunting({
   },
   onChange: { itemName: (id) => (ITEMS[id] ? ITEMS[id].name : id), refresh: () => { inventory.refresh(); refreshContext(); } },
 });
-vehicles.setGate((x, z) => hunting.gate(x, z) || bridges.gate(x, z));
+vehicles.setGate((x, z, y) => hunting.gate(x, z) || bridges.gate(x, z, y));
+vehicles.setDecks((x, z, y) => bridges.rideAt(x, z, y)); // (over the timber bridges by the plazas)
 // diving under the sea, the breath it takes, and coming to on the shore when it runs out (dive.js)
 const dive = createDive({
   P, progress, tt, sfx, buzz: (k) => buzz(k), heightAt: (x, z) => ocean.heightAt(x, z),
@@ -1517,7 +1518,7 @@ function menuItems() {
   } else {
     const ab = raft.aboard || vehicles.riding || dolphins.riding; // a raft or a ride keeps your feet off the land: no camp or sign from the saddle
     const opt = actions.campOption();
-    const rope = !!P.deck, plot = !ab && (rope || homes.occupied(P.x, P.z, 1.2)), onPlot = rope ? tt('Not on the rope bridge') : tt('Not on a home’s plot'); // a home's ground is kept clear (and nothing is put up on a rope bridge)
+    const rope = !!P.deck, plot = !ab && (rope || homes.occupied(P.x, P.z, 1.2)), onPlot = rope ? tt(P.deck === 'timber' ? 'Not on the bridge' : 'Not on the rope bridge') : tt('Not on a home’s plot'); // a home's ground is kept clear (and nothing is put up on a rope bridge)
     items.push(['craft', tt('Craft gear'), tt('{a}/{b} made · from what you mine', { a: crafting.made.length, b: GEAR_ORDER.length }), false]);
     // your camp: a tent and a telescope, to pitch and to move as you go
     items.push(['tent', camp.pitch ? tt('Move the tent here') : tt('Pitch a tent'),

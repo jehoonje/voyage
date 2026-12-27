@@ -8,6 +8,7 @@ import { reefField, boulderField, reefDepth, REEF_AT, meadowField } from './seaF
 import { carveOasis, oasesNear } from './oasis.js';
 import { ringAt, shapeRing } from './volcano.js';
 import { bankWays } from './bankWays.js';
+import { crossings } from './plazaCrossings.js';
 
 export const WATER_LEVEL = 0;
 
@@ -229,7 +230,7 @@ export function sample(x, z) {
   PD.pond = 0;
   if (bf > 0) { carvePonds(x, z, h, PD); h = PD.h; } // the blossom hills' ponds, cut into the finished ground (blossom.js)
   h = pitRamps(x, z, h);
-  bankWays(x, z, h, BW); h = BW.h; // the ways up out of the gorges by the plazas (bankWays.js)
+  bankWays(x, z, h, BW); crossings(x, z, BW); h = BW.h; // the ways up out of the gorges by the plazas (bankWays.js), and the ground at the ends of the bridges over them (plazaCrossings.js)
   shapeWonders(x, z, h, rw, rw > 0.5, W); // the salt flat and the great falls (wonders.js)
   if (W.lift || W.salt) { SW.swamp = 0; SW.marsh = 0; } // (no swamp where a wonder has shaped the land)
   shapeLens(x, z, W.h, LB); // a sky lens' dry bed (lens.js)
@@ -254,7 +255,7 @@ export function sample(x, z) {
     duneSea, // 0..1 how much of a sand sea this is
     mesaRise, // metres a red mesa's tiers raise the ground here (for the strata's colour only)
     oasis: 0, // 0..1 an oasis and its bank: damp sand, a green bank (oasis.js)
-    way: BW.way, // 0..1 the trodden path up out of a gorge by a plaza (bankWays.js)
+    way: BW.way, // 0..1 a trodden path: up out of a gorge by a plaza (bankWays.js), or to a bridge there (plazaCrossings.js)
     wet: 0, // 1 under an oasis's water (nothing grows there)
     oasisL: 0, // the height of that oasis's water
   };

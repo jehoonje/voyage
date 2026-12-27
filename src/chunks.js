@@ -13,6 +13,7 @@ import { treasureClear } from './treasureSpots.js';
 import { createTerrainMaterial } from './terrainMaterial.js';
 import { cliffPush, steepness, onCliff } from './cliffShape.js';
 import { onBankWay } from './bankWays.js';
+import { crossingAside } from './plazaCrossings.js';
 import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation, pickDesert, pickBurnt, HUNT_THIN, liteParts, canopyAt } from './vegetation.js';
 import { cactusGrove, rockyPatch } from './desertFields.js';
 import { huntDepth } from './zones.js';
@@ -381,6 +382,7 @@ export class ChunkManager {
         if (museumClear(x, z)) continue; // the museum's ground: nothing through its floor or on its steps (museum.js)
         { const br = bridgeClear(x, z, s.h); if (br > 1 || (br && (TALL.has(t) || BIG.has(t)))) continue; } // (nor up through a rope bridge, or in the way onto it: bridgeSites.js)
         if (onBankWay(x, z, TALL.has(t) || BIG.has(t) ? 2 : -0.8)) continue; // (nor in the way up out of a gorge by a plaza: bankWays.js)
+        if (crossingAside(x, z) < (TALL.has(t) || BIG.has(t) ? 3.6 : 0.6)) continue; // (nor on the path to a bridge there: plazaCrossings.js)
         if (treasureClear(x, z, 2.6)) continue; // (nor through a treasure's hiding place: treasureSpots.js)
         if (t !== 'rock' && floraGround(x, z) > hash2(wi * 3 - 9, wj * 5 + 7)) continue; // the falls' riverside wood grows here instead (wonderFlora.js)
         if (HUNT_THIN[b] && TALL.has(t) && hash2(wi * 17 + 4, wj * 23 - 9) < HUNT_THIN[b] * huntDepth(x, z)) continue; // the hunting grounds' woods, thinned (vegetation.js)
