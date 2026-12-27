@@ -744,6 +744,7 @@ export function createCharacter(scene, { cull = false } = {}) {
   fitLantern();
   models.whenReady(fitLantern);
   const glow = new THREE.PointLight(0xffb565, 0, 13, 1.4); glow.position.set(0, 2.1, 0); glow.visible = false; root.add(glow);
+  let glowKept = false; // (keepGlow: the lantern's light stays in the scene when it is out)
   let lanternOn = false, lanternBoost = 1, lanternHeld = 0; // held: 0..1, the lantern taken out of the bag and turned up
   // what the right fist carries along (the hunting rifle, in a hunting ground), and how much each arm is given
   // over to carrying (0..1, eased) — the lantern held out a little at the left side, the rifle down at the right
@@ -933,6 +934,11 @@ export function createCharacter(scene, { cull = false } = {}) {
     get dressed() { return dressed; },
     /** carry the lantern (in the left hand, lighting the way) */
     lantern(on) { lanternOn = !!on; },
+    /** the player's own character: its lantern's light stays in the scene, dark, when it is out. A light that comes and
+     *  goes changes every shader in view (three builds them for so many lights), and the game stops while they are
+     *  rebuilt: going into a mine (the lantern lights itself there), or out again. Others' characters, that never
+     *  light one, keep theirs out of the scene (each would cost every pixel a light) */
+    keepGlow() { glowKept = true; glow.visible = true; },
     /** k 0..1: the lantern out in your hand, turned up bright (inventory double-tap) */
     lanternHold(k) { lanternHeld = Math.max(0, Math.min(1, Number(k) || 0)); },
     /** what goes on the roasting stick: 'fish' or 'meat' */
@@ -1261,7 +1267,7 @@ export function createCharacter(scene, { cull = false } = {}) {
         bloom.material.opacity = 0.3 * flick * bright * (1 + lanternHeld * 0.6);
         bloom.scale.setScalar(1.6 * up * 0.75);
       }
-      else { glow.visible = false; glow.intensity = 0; }
+      else { glow.visible = glowKept; glow.intensity = 0; } // (the player's own: left in the scene, dark, so lighting it rebuilds no shader: keepGlow)
       // blink every few seconds (a clip may hold the eyelids itself: shut to taste the coffee)
       blinkT -= dt;
       const shut = eyesK >= 0 ? Math.min(1, Math.max(0, eyesK)) : asleep || blinkT < 0.12 ? 1 : 0;

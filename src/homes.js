@@ -966,7 +966,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     roomK += ((inIgloo || cabin.placed ? 1 : 0) - roomK) * Math.min(1, dt * 4);
     roomLight.distance = inIgloo ? 9 : 20; // (the house's hall: a lamp over wherever you are)
     roomLight.intensity = roomK * (inIgloo ? 3.5 + 5 * nt : cabin.lightK * (2.0 + 3.8 * nt));
-    roomLight.visible = roomK > 0.01;
+    if (roomK <= 0.01) roomLight.intensity = 0; // (dark, not taken out: shadowSkip.js skips a dark lamp's light)
     for (const rec of [mine.house, mine.igloo, ...others.values()]) {
       if (!rec || !rec.g) continue;
       if (rec.kind === 'igloo' && rec.glow) rec.glow.material.opacity = 0.55 * nt;
@@ -1185,7 +1185,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
   });
   const houses = () => [mine.house, ...others.values()].filter((r) => r && r.kind === 'house');
   // the lamp of the igloo you are in: snow lit warm from within
-  const roomLight = new THREE.PointLight(0xffc28a, 0, 9, 1.4); roomLight.visible = false; group.add(roomLight);
+  const roomLight = new THREE.PointLight(0xffc28a, 0, 9, 1.4); group.add(roomLight); // (always in the scene, dark outside: going in or out rebuilds no shader)
   /** how far the camera may stand back from you along (ox, oz) (its sideways step per metre back) before it would go into
    *  an igloo's dome: walking out of one, the camera stays outside it behind you instead of inside looking at the wall
    *  (inside, the top is cut away and the camera looks down in from above: no limit) */

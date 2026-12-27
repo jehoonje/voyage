@@ -19,7 +19,7 @@ import { sample, biome, groundColor, LAVA_LOOK } from './world.js';
 import { hash2, vnoise } from './noise.js';
 import { FIRE_FROM, FIRE_TO } from './volcano.js';
 import { fallsFrame, fallsWorld, rimEdge, cliffW } from './wonders.js';
-import { AIR_GLSL, AIR, CLOUD_FIELD } from './airlight.js';
+import { AIR_GLSL, AIR, CLOUD_FIELD, AIR_END } from './airlight.js';
 import { CLOUD_LOOKUP } from './cloudSea.js';
 import { groveAt } from './blossom.js';
 import { CHUNK, CHUNK_RADIUS } from './reach.js';
@@ -28,7 +28,7 @@ import { QUALITY } from './quality.js';
 const LOW = QUALITY === 'low';
 /** the two sheets: m between corners, corners to a tile's side, how far they reach (m), how much lower they lie than the ground */
 const FIRE_SHEET = { step: 12, n: 32, sink: 0.7, shave: 0 };
-export const SHEETS = [{ step: 24, n: 16, reach: LOW ? 640 : 960, sink: 0.7, shave: 0.5 }, { step: 64, n: 24, reach: LOW ? 2100 : 3500, sink: 3 }];
+export const SHEETS = [{ step: 24, n: 16, reach: LOW ? 640 : 960, sink: 0.7, shave: 0.5 }, { step: 64, n: 24, reach: AIR_END + 100, sink: 3 }]; // (the coarse one to just past where the haze closes, airlight.js: it used to reach 3.5 km, all of it built a tile at a time as you went)
 /** how high the crowns stand over the ground, and their colour from afar */
 const WOOD = { forest: [7, 0.25, 0.37, 0.16], jungle: [9, 0.2, 0.36, 0.14], swamp: [4, 0.27, 0.31, 0.16] };
 /** a forest from afar takes the colour of the wood that grows there (vegetation.js pickVegetation's stand): the fir woods

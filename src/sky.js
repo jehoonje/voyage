@@ -2,7 +2,7 @@
 // reflective water, driven by the day–night clock, the weather and the biome you stand in.
 // time: 0 = midnight, 0.25 ≈ sunrise, 0.5 = noon, 0.75 ≈ sunset.
 import { isKo } from './i18n.js';
-import { AIR } from './airlight.js'; // (first: it patches three's fog and shadows before anything is made with them)
+import { AIR, AIR_END } from './airlight.js'; // (first: it patches three's fog and shadows before anything is made with them)
 import './shadowSkip.js'; // (and a resting light's shadow map left unread: shadowSkip.js)
 import * as THREE from 'three';
 import { SHADOW_ONLY } from './layers.js';
@@ -574,7 +574,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     B.w = (bio.floor || 0) + 7;
     AIR.uAirSun.value.w = skyU.uGlow.value * 0.85 * (1 - cover * 0.8) * (1 - thick * 0.5);
     AIR.uAirFar.value.x = mix(mix(1500, 2900, day), 260, thick); AIR.uAirFar.value.y = mix(24, 260, thick);
-    AIR.uAirFar.value.z = day * (1 - grey * 0.7) * (1 - wx.dust);
+    AIR.uAirFar.value.z = day * (1 - grey * 0.7) * (1 - wx.dust); AIR.uAirFar.value.w = AIR_END; // (the haze closes by here: past it the far land is coarse, airlight.js; the other world sets its own)
     AIR.uCloudA.value.w = mix(0.3, 0.5, day) * (1 - sstep(0.55, 0.9, cover));
     { const ly = Math.max(0.14, dir.y); AIR.uCloudB.value.x = dir.x / ly; AIR.uCloudB.value.y = dir.z / ly; }
     if (camera) {

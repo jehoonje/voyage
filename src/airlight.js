@@ -19,12 +19,17 @@
 import * as THREE from 'three';
 
 const v4 = (x = 0, y = 0, z = 0, w = 0) => ({ x, y, z, w });
+/** m: by here everything is lost in the haze (the far land is laid only a little past it: farland.js) */
+export const AIR_END = 2000;
 export const AIR = {
   uAirSun: { value: v4(0, 1, 0, 0) },   // xyz: toward the sun, as the camera sees it; w: how strongly the haze glows round it
   uAirUp: { value: v4(0, 1, 0, 0) },    // xyz: up, as the camera sees it; w: the eye's height (m)
   uAirHalo: { value: v4(0, 0, 0, 1) },  // rgb: the glow round the sun; w: on (0: plain fog: under the sea, other scenes)
   uAirBand: { value: v4(0, 0, 0, 0) },  // rgb: the golden band at dawn and dusk; w: the height the mist lies at (m)
-  uAirFar: { value: v4(2600, 24, 1, 0) }, // x: how far clear air lets one see (m); y: the mist's scale height (m); z: how blue
+  uAirFar: { value: v4(2600, 24, 1, AIR_END) }, // x: how far clear air lets one see (m); y: the mist's scale height (m); z: how blue;
+  // w: where the haze closes altogether (m; 0: never). The far land is coarse past a kilometre (farland.js): rather than
+  // show its jagged ridges, the air takes it, from half this distance on (jehoon, Dec 28: "멀리보이는 곳을 깨지게
+  // 유지해야하면 차라리 안개처리해")
   // a call going out over the land, and its echo coming back (echoCall.js): a shell of light where the sound just now
   // is. V: xyz where it came from, as the camera sees it, w: how far it has got (m). C: rgb its light, w: 1 while it goes
   uPulseV: { value: v4() }, uPulseC: { value: v4() }, uPulseV2: { value: v4() }, uPulseC2: { value: v4() },
@@ -92,7 +97,7 @@ vec3 soundShell(vec3 v, vec4 from, vec4 c){
 float airLost(float d, float y, float near, float far){
   float a = max(uAirUp.w - uAirBand.w, 0.), b = max(y - uAirBand.w, 0.), H = uAirFar.y;
   float thick = abs(b - a) < .5 ? exp(-min(a, b) / H) : H * (exp(-a / H) - exp(-b / H)) / (b - a); // the mist passed through, 1 down in it
-  return 1. - (1. - smoothstep(near, far, d * thick)) * exp(-d / uAirFar.x);
+  return 1. - (1. - smoothstep(near, far, d * thick)) * exp(-d / uAirFar.x) * (uAirFar.w > 0. ? 1. - smoothstep(uAirFar.w * .5, uAirFar.w, d) : 1.);
 }
 /** the haze's own colour looking along v (in the camera's own space) */
 vec3 airGlow(vec3 v, vec3 base){

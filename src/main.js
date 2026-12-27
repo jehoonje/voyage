@@ -323,7 +323,7 @@ weather.onChange((st) => {
   const msg = what[st] || (st === 'fog' ? ['Fog', 'A thick fog settles in'] : st === 'clear' ? ['Clear skies', 'The weather clears up'] : null);
   if (msg) progress.toast('Weather', tt(msg[0]), ''); // the word says it: no sentence under it
 });
-const hero = createCharacter(scene);
+const hero = createCharacter(scene); hero.keepGlow(); // (its lantern's light always in the scene, dark when out: lighting it rebuilds no shader)
 setLodEye(camera); // (other figures far off draw their coarser parts: character.js)
 const FIRST_VISIT = wantsTour(); // the very first visit starts with a short walk, before any sign-in
 // the saved look arrives after sign-in; a first visit walks in a random outfit of its own (restyled before setting off for real)
