@@ -14,11 +14,11 @@ import { DOING, STAND, CHAIR, ENDS, lapAt, talkPose } from './doing.js';
 import { makeProp, HELD, SOLID } from './props.js';
 import { EMOTES } from '../emotes.js';
 import { speak, voiceOf } from './voice.js';
-import { FRIEND, FIRST_BEATS, FAVOUR, PROMISED, NUTS, BUGGY_BY, settleFriend } from './first.js';
+import { FRIEND, FIRST_BEATS, BUGGY_BY, settleFriend } from './first.js';
 
 export const FAR_HOUSE = 700, SHOW = 110, KEEP = 150, NEAR = 4.5, DWELL = 2, REACH = 13; // m, s: house up; person drawn; let go of; how near counts; how long; how far a tap reaches
 const BREAK = 17, AWAY = 9, FIRE_AT = 1.35, FIRE_SEE = 380;
-const RACE_M = 120, STILL = 10, WITH = 1.5, WITH_R = 12, FIND_R = [13, 30], FOUND = 3.2, LEAN = 2.5; // (with: s of an emote together, and how near; find: how far off the things lie, and how near is found)
+const LAST = 99, RACE_M = 120, STILL = 10, WITH = 1.5, WITH_R = 12, FIND_R = [13, 30], FOUND = 3.2, LEAN = 2.5; // (with: s of an emote together, and how near; find: how far off the things lie, and how near is found)
 const STEP_XP = 30, STORY_XP = 150;
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -71,6 +71,8 @@ function makeGlow() {
   const g = new THREE.Group(), ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.86, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff8a1c, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false }));
   ring.position.y = 0.12; ring.renderOrder = 5; g.add(coat(0.5, 0.34, 0xff7a10, 0.68), coat(0.2, 0.14, 0xffe27a, 0.95), ring); g.userData.ring = ring; return g;
 }
+/** kept with what is done (rewards.js): a search promised, and each thing of it found; it goes on from there */
+const goId = (q) => q.id + 'go', gotId = (q, i) => q.id + 'n' + i;
 export function createFolk(ctx) {
   const { scene, camera, P, world, homes, fires, progress, rewards, bots, tt, ko, sfx, hero } = ctx;
   const now = () => performance.now() / 1000, ground = (x, z) => Math.max(sample(x, z).h, world.groundAt ? world.groundAt(x, z) ?? -1e9 : -1e9, ctx.deck(x, z) ?? -1e9);
@@ -93,7 +95,7 @@ export function createFolk(ctx) {
   const picks = el('div', 'fk-picks', ui), cap = el('div', 'fk-cap', ui), card = el('div', 'fk-end', ui), veil = el('div', 'fk-veil', ui);
   const shut = el('button', 'fk-shut', ui, '×'); shut.type = 'button'; shut.setAttribute('aria-label', tt('Close'));
   chat.hidden = picks.hidden = cap.hidden = card.hidden = shut.hidden = true; chat.setAttribute('aria-live', 'polite');
-  shut.addEventListener('click', () => (scene2 ? (scene2.skip = true) : leave()));
+  shut.addEventListener('click', () => (scene2 ? (scene2.skip = true) : leave(true)));
   pile.addEventListener('click', () => hurry());
   card.addEventListener('click', () => { if (scene2) scene2.skip = true; });
   const RING = '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="3" y="3" width="42" height="42" rx="11"/><path class="go" pathLength="1" d="M24 3h10a11 11 0 0 1 11 11v20a11 11 0 0 1-11 11H14A11 11 0 0 1 3 34V14A11 11 0 0 1 14 3z"/><path class="bang" d="M18.4 12.6a3.4 3.4 0 0 1 3.4-3.6h4.4a3.4 3.4 0 0 1 3.4 3.6l-1.1 13.2a2.9 2.9 0 0 1-2.9 2.6h-3.2a2.9 2.9 0 0 1-2.9-2.6zM19.2 35.4a4.8 4.6 0 1 0 9.6 0a4.8 4.6 0 1 0-9.6 0z"/></svg>';
@@ -183,7 +185,8 @@ export function createFolk(ctx) {
   }
   function begin(r, beat = news(r), stage = 'say', lines = null) {
     const l = lines || (beat ? linesOf(beat, done(), ko) : small(r));
-    talk = { r, beat, stage, lines: words(r, l, beat && beat.id), i: -1, t: 0, len: 0.35, gone: false };
+    const had = r.left && beat && stage === 'say' && r.left.id === beat.id ? Math.min(r.left.i, l.length - 1) - 1 : -1; r.left = null; // (broken off before: on from there, and not all of it again)
+    talk = { r, beat, stage, lines: words(r, l, beat && beat.id), i: had, t: 0, len: 0.35, gone: false, lean: LEAN }; if (stage === 'after') owed(beat);
     r.dwell = 0; r.wait = true; r.talkFrom = r.P.face; cine.on = true;
     pile.replaceChildren(); who.textContent = nameOf(r.p); chat.hidden = false; shut.hidden = false; picks.hidden = true;
     document.body.classList.add('folk-talk'); ctx.onTalk(true);
@@ -194,9 +197,14 @@ export function createFolk(ctx) {
     if (!talk) return; const r = talk.r; if (talk.voice) talk.voice.stop(); talk = null; cine.on = false; if (r.char) r.char.speak(0); if (r.mate && r.mate.char) r.mate.char.speak(0);
     chat.hidden = shut.hidden = picks.hidden = true; document.body.classList.remove('folk-talk'); ctx.onTalk(false);
   }
-  /** broken off in the middle. What they asked for was done by the time they thank you, so it counts, heard out or not:
-   *  otherwise whoever ran up to them, or closed the talk, was asked for the very same thing again */
-  function leave() { if (talk && talk.stage === 'after' && talk.beat) heard(talk.r, talk.beat); else stop(); }
+  /** broken off in the middle (shut: with the ×). What they asked for was done by the time they thank you, so that counts, heard
+   *  out or not; so does a talk with nothing to answer once its last words are up, or closed. Otherwise whoever ran up to them,
+   *  or on too soon, was told and asked the very same thing over and over. Any other goes on where it was */
+  function leave(shut_ = false) {
+    const T = talk; if (!T || !T.beat) return stop(); const { r, beat: q } = T;
+    if (T.stage === 'after' || (T.stage === 'say' && !q.ask && (shut_ || T.i >= T.lines.length - 1))) return heard(r, q);
+    stop(); if (T.stage !== 'no') r.left = { id: q.id, i: T.stage === 'say' ? Math.max(0, T.i) : LAST };
+  }
   function bubble(s) {
     for (const q of pile.children) q.classList.remove('wait');
     const act = /^\([^!]*\)$/.test(s); talk.bub = el('p', act ? 'act' : '', pile, s); talk.by = talk.r.mate && talk.i % 2 ? talk.r.mate : talk.r; // (what is done and not said; two of them: turn about)
@@ -209,7 +217,7 @@ export function createFolk(ctx) {
     const q = T.beat;
     if (T.stage === 'say' && q && q.ask) return ask(q);
     if (T.stage === 'no') { T.r.hushed = now() + 300; return stop(); }
-    if (T.stage === 'short' || !q) return stop();
+    if (T.stage === 'short' || !q) { if (q && !deed) T.r.left = { id: q.id, i: LAST }; return stop(); }
     heard(T.r, q);
   }
   function ask(q) {
@@ -223,8 +231,10 @@ export function createFolk(ctx) {
     if (q.deed) { stop(); ({ race, still, emote: together, find: search })[q.deed](r, q); return; }
     heard(r, q);
   }
+  /** what they asked for is done: kept at once, before they have thanked you for it (what comes of it: heard) */
+  function owed(q) { rewards.mark(q.id); ctx.onChange(); }
   /** the same talk goes on with other words */
-  function again(r, q, stage, lines) { talk.stage = stage; talk.lines = words(r, lines, stage === 'after' ? q.id : null); talk.i = -1; talk.t = 0; talk.len = 0.25; }
+  function again(r, q, stage, lines) { if (stage === 'after') owed(q); talk.stage = stage; talk.lines = words(r, lines, stage === 'after' ? q.id : null); talk.i = -1; talk.t = 0; talk.len = 0.25; }
   /** a beat heard to its end: it is done, and what comes of it */
   function heard(r, q) {
     const step = isStep(r.st, q.id), was = over(r.st);
@@ -242,6 +252,8 @@ export function createFolk(ctx) {
 
   /* ---------------------------------------------------------------- something to do first */
   function endDeed() { if (deed && deed.r) deed.r.v = 0; if (deed && deed.spots) for (const q of deed.spots) { if (q.m) scene.remove(q.m, q.glow); if (q.el) q.el.remove(); } if (deed && deed.kind === 'emote') picks.hidden = true; if (flag) { scene.remove(flag); flag = null; } deed = null; caption(''); }
+  /** left undone: another time, from the asking on */
+  function drop() { const { r, q } = deed; endDeed(); r.wait = true; r.lacing = false; r.left = { id: q.id, i: LAST }; }
   function race(r, q) {
     const w = raceWay(r.P.x, r.P.z), len = Math.max(40, Math.min(RACE_M, w.d));
     const fx = r.P.x + Math.sin(w.a) * len, fz = r.P.z + Math.cos(w.a) * len;
@@ -253,7 +265,8 @@ export function createFolk(ctx) {
     const D = deed, r = D.r, was = D.t; D.t += dt;
     if (D.t < 0) { const n = Math.ceil(-D.t); if (n !== Math.ceil(-was) || was === -3) sfx.play('pluck', { vol: 0.3, rate: 1, ui: true }); caption(String(n)); r.P.face += wrap(D.a - r.P.face) * Math.min(1, dt * 6); r.v = 0; return; }
     const toGo = Math.hypot(D.x - P.x, D.z - P.z), v = ctx.ownSpeed() * 1.03;
-    if (!ctx.afoot() || r.d > 220) { endDeed(); r.wait = true; return; } // (off on a ride, or wandered away: another time)
+    if (D.won !== null && (!ctx.afoot() || r.d > 25)) { const { q } = D; drop(); return heard(r, q); } // (run, and off without a word: it is run all the same)
+    if (!ctx.afoot() || r.d > 220) return drop(); // (off on a ride, or wandered away: another time)
     const laced = D.gone > D.len * 0.5 && D.lace < 2.6; if (laced) D.lace += dt; // (that shoelace)
     r.lacing = laced;
     const at = Math.hypot(D.x - r.P.x, D.z - r.P.z);
@@ -265,7 +278,7 @@ export function createFolk(ctx) {
   }
   function still(r, q) { deed = { kind: 'still', r, q, t: 0, x: P.x, z: P.z }; }
   function stillStep(dt, inp) {
-    const D = deed; if (D.r.d > 14 || !ctx.afoot()) { endDeed(); D.r.wait = true; return; }
+    const D = deed; if (D.r.d > 14 || !ctx.afoot()) return drop();
     if (inp.mag > 0.15 || Math.hypot(P.x - D.x, P.z - D.z) > 0.25) { D.t = 0; D.x = P.x; D.z = P.z; } else D.t += dt;
     caption(D.t > 0 ? tt('Keep still · {n}', { n: Math.ceil(STILL - D.t) }) : tt('Keep still for {n} seconds', { n: STILL }));
     if (D.t >= STILL) { const { q } = D; endDeed(); ctx.buzz('medium'); begin(D.r, q, 'after', say(q.after)); }
@@ -277,7 +290,7 @@ export function createFolk(ctx) {
     picks.replaceChildren(); const b = el('button', 'yes', picks, tt(EMOTES[k].label)); b.type = 'button'; b.addEventListener('click', () => { ctx.buzz('light'); ctx.doEmote(k); }); picks.hidden = false;
   }
   function togetherStep(dt) {
-    const D = deed; if (D.r.d > WITH_R || !ctx.afoot()) { endDeed(); D.r.wait = true; return; }
+    const D = deed; if (D.r.d > WITH_R || !ctx.afoot()) return drop();
     const on = D.q.emote.includes(ctx.emote()); D.t = on ? D.t + dt : 0; if (picks.hidden !== on) picks.hidden = on;
     caption(on ? '' : tt('Your turn'));
     if (D.t >= WITH) { const { r, q } = D; endDeed(); ctx.buzz('medium'); begin(r, q, 'after', say(q.after)); }
@@ -287,22 +300,23 @@ export function createFolk(ctx) {
     const [kind, n] = q.find, spots = findSpots(r.P.x, r.P.z, n);
     for (const p of spots) { p.m = makeProp(kind); p.m.scale.setScalar(1.7); p.m.position.set(p.x, ground(p.x, p.z), p.z); p.glow = makeGlow(); p.glow.position.copy(p.m.position); p.el = el('i', 'fk-spot', tags); p.el.append(el('b')); scene.add(p.m, p.glow); if (world.hideTreesNear) world.hideTreesNear(p.x, p.z, 2.2); }
     deed = { kind: 'find', r, q, spots, got: 0, t: 0, said: 0, by: 0 };
-    if (r.p === FRIEND) { if (!done()[PROMISED]) { rewards.mark(PROMISED); ctx.onChange(); } spots.forEach((p, i) => { if (done()[NUTS[i]]) { lift(p); deed.got++; } }); deed.said = deed.got; }
+    if (!done()[goId(q)]) { rewards.mark(goId(q)); ctx.onChange(); } spots.forEach((p, i) => { if (done()[gotId(q, i)]) { lift(p); deed.got++; } }); deed.said = deed.got;
   }
   const lift = (p) => { p.got = true; scene.remove(p.m, p.glow); p.m = null; if (p.el) p.el.remove(); };
-  /** the first friend's favour, begun before (a reload, or gone too far off): it goes on where it was, with no second asking */
+  /** a search promised before (a reload, or gone too far off): it goes on where it was, with no second asking */
   function goOn() {
-    const r = recOf[FRIEND.id], d = done(); if (!d[PROMISED] || d[FAVOUR] || !r.char || r.d > 60 || !news(r) || !free()) return; search(r, FIRST_BEATS[0]);
+    if (!free()) return; const d = done();
+    for (const r of recs) { if (!r.char || r.d > 60) continue; const q = news(r); if (q && q.deed === 'find' && d[goId(q)]) { search(r, q); return; } }
   }
   /** come back to them with some still out there: how many */
   function left(D) { D.said = D.got; D.by = 0; if (!D.q.left) return; const n = D.spots.length - D.got; begin(D.r, D.q, 'short', say(D.q.left).map((s) => s.replace('{n}', n))); }
   function searchStep(dt) {
-    const D = deed; if (talk) return; D.t += dt; if (D.r.d > 90 || !D.r.char || !ctx.stay()) { endDeed(); D.r.wait = true; return; }
+    const D = deed; if (talk) return; D.t += dt; if (D.r.d > 90 || !D.r.char || !ctx.stay()) return drop();
     let near = Infinity;
-    for (const p of D.spots) { if (p.got) continue; const d = Math.hypot(p.x - P.x, p.z - P.z); p.glow.userData.ring.scale.setScalar(1 + 0.45 * ((D.t * 0.7) % 1)); p.glow.userData.ring.material.opacity = 0.95 * (1 - (D.t * 0.7) % 1); if (d < FOUND) { lift(p); D.got++; if (D.r.p === FRIEND) { rewards.mark(NUTS[D.spots.indexOf(p)]); ctx.onChange(); const n = D.spots.length - D.got; progress.toast('Found', tt('Picked up a wheel nut'), n ? tt('{n} still to find', { n }) : tt('That was the last one · take them back to Duri')); } sfx.play('pluck', { vol: 0.35, rate: 1 + 0.15 * D.got, ui: true }); ctx.buzz('medium'); } else near = Math.min(near, d); }
+    for (const p of D.spots) { if (p.got) continue; const d = Math.hypot(p.x - P.x, p.z - P.z); p.glow.userData.ring.scale.setScalar(1 + 0.45 * ((D.t * 0.7) % 1)); p.glow.userData.ring.material.opacity = 0.95 * (1 - (D.t * 0.7) % 1); if (d < FOUND) { lift(p); D.got++; rewards.mark(gotId(D.q, D.spots.indexOf(p))); ctx.onChange(); if (D.r.p === FRIEND) { const n = D.spots.length - D.got; progress.toast('Found', tt('Picked up a wheel nut'), n ? tt('{n} still to find', { n }) : tt('That was the last one · take them back to Duri')); } sfx.play('pluck', { vol: 0.35, rate: 1 + 0.15 * D.got, ui: true }); ctx.buzz('medium'); } else near = Math.min(near, d); }
     if (D.got < D.spots.length) { caption(D.r.p === FRIEND ? tt('Found {n} of {m} · go to the light', { n: D.got, m: D.spots.length }) : tt('Found {n} of {m} · {d} m', { n: D.got, m: D.spots.length, d: Math.round(near) })); D.by = D.r.d < NEAR && D.got > D.said ? D.by + dt : 0; if (D.by > 0.6 && ctx.can()) left(D); return; }
     caption(D.r.p === FRIEND ? tt('All {m} found · go back to Duri', { m: D.spots.length }) : tt('All found · go back to them'));
-    if (D.r.d < 5.5) { const { r, q } = D; endDeed(); begin(r, q, 'after', say(q.after)); talk.lean = LEAN; }
+    if (D.r.d < 5.5) { const { r, q } = D; endDeed(); begin(r, q, 'after', say(q.after)); }
   }
 
   /* ---------------------------------------------------------------- the end of a story: everyone together */

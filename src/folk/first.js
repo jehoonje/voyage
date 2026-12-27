@@ -8,8 +8,6 @@ import { nearestCamp } from '../hubs.js';
 /** kept with what you have done for the others (rewards.js done): the favour done; and begun in a version that has it: from
  *  then on it is the favour that brings the buggy, and no longer a level */
 export const FAVOUR = 'first1', FAVOUR_ERA = 'bgfr';
-/** ... and how far it has come: promised, and each nut picked up. It goes on from there after a reload, or a while away */
-export const PROMISED = 'first1go', NUTS = ['first1n0', 'first1n1', 'first1n2'];
 /** is the trail buggy yours? done: { beat: 1 }. Whoever began before this keeps the Lv.4 they were promised */
 export const buggyMine = (lvl, done = {}) => !!done[FAVOUR] || (lvl >= 4 && !done[FAVOUR_ERA]);
 

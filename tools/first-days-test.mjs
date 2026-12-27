@@ -47,11 +47,7 @@ ok('new here: no level opens it, the favour does, at any level', !buggyMine(1, d
 ok('whoever began before keeps it at Lv.4', buggyMine(4, {}) && buggyMine(30, {}) && !buggyMine(3, {}) && buggyMine(1, done(FAVOUR)));
 ok('both marks are kept in the save', cleanFolk({ done: done(FAVOUR, FAVOUR_ERA) }).done[FAVOUR] && cleanFolk({ done: done(FAVOUR, FAVOUR_ERA) }).done[FAVOUR_ERA]);
 ok('a new trip is marked as one', /rewards\.mark\(FAVOUR_ERA\)/.test(M) && /if \(pos\)[\s\S]{0,1200}else \{[\s\S]{0,1200}rewards\.mark\(FAVOUR_ERA\)/.test(M));
-{ const { PROMISED, NUTS } = await import('../src/folk/first.js'), F = src('folk/folk.js'), M2 = src('i18n/ko.js'), marks = [PROMISED, ...NUTS], fn = (n) => F.slice(F.indexOf(`function ${n}(`), F.indexOf('\n  }', F.indexOf(`function ${n}(`)));
-  ok('the favour begun and each nut are kept in the save', NUTS.length === FIRST_BEATS[0].find[1] && new Set([...marks, FAVOUR, FAVOUR_ERA]).size === 6 && marks.every((k) => cleanFolk({ done: done(...marks) }).done[k]));
-  ok('  and it goes on from there, never asked twice', /rewards\.mark\(PROMISED\)/.test(fn('search')) && /done\(\)\[NUTS\[i\]\]/.test(fn('search')) && /rewards\.mark\(NUTS\[/.test(fn('searchStep')) && /else if \(!deed\) goOn\(\);/.test(F));
-  ok('a thank-you broken off still counts', /talk\.stage === 'after' && talk\.beat\) heard\(talk\.r, talk\.beat\); else stop\(\)/.test(F) && /T\.r\.d > BREAK \|\| !T\.r\.char\) leave\(\);/.test(F) && /scene2\.skip = true\) : leave\(\)/.test(F) && /if \(!v\) \{ leave\(\);/.test(F));
-  ok('  and running up to them does not break it off', /talk\.lean = LEAN/.test(fn('searchStep')) && /talk && talk\.lean/.test(F));
+{ const F = src('folk/folk.js'), M2 = src('i18n/ko.js'); // (that it is finished, whatever breaks it off, and kept: folk-test.mjs)
   ok('back with some missing: they say how many', FIRST_BEATS[0].left.ko.some((l) => l.includes('{n}')) && FIRST_BEATS[0].left.en.some((l) => l.includes('{n}')));
   ok('each nut picked up is told, in Korean too', ['Picked up a wheel nut', '{n} still to find', 'That was the last one · take them back to Duri', 'All {m} found · go back to Duri'].every((k) => F.includes(k) && M2.includes(`'${k}':`))); }
 { const st = src('store.js'), body = st.slice(st.indexOf('function joinProgress'), st.indexOf('/** tell the game to re-read'));
