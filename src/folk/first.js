@@ -8,6 +8,8 @@ import { nearestCamp } from '../hubs.js';
 /** kept with what you have done for the others (rewards.js done): the favour done; and begun in a version that has it: from
  *  then on it is the favour that brings the buggy, and no longer a level */
 export const FAVOUR = 'first1', FAVOUR_ERA = 'bgfr';
+/** ... and how far it has come: promised, and each nut picked up. It goes on from there after a reload, or a while away */
+export const PROMISED = 'first1go', NUTS = ['first1n0', 'first1n1', 'first1n2'];
 /** is the trail buggy yours? done: { beat: 1 }. Whoever began before this keeps the Lv.4 they were promised */
 export const buggyMine = (lvl, done = {}) => !!done[FAVOUR] || (lvl >= 4 && !done[FAVOUR_ERA]);
 
@@ -23,6 +25,7 @@ export const FIRST_BEATS = [{ id: FAVOUR, need: [], ride: 'buggy',
   ask: { ko: ['같이 찾아 줄게', '나중에'], en: ["I'll help you look", 'Later'] },
   no: { ko: ['그래, 천천히 둘러봐.', '나 여기 있을게.'], en: ['Sure, take a look around first.', "I'll be right here."] },
   deed: 'find', find: ['nut', 3],
+  left: { ko: ['아직 {n}개 남았어.', '주황색 빛이 나는 데로 가 봐!'], en: ['Still {n} to go.', 'Head for the orange light!'] },
   after: { ko: ['세 개 다 찾았네! 고마워.', '잠깐만, 이것만 조이면...', '됐다! 이 버기, 이제 네가 타.', '나는 고치는 게 더 재밌거든. 멀리까지 가 보고 와!'], en: ['You found all three! Thank you.', 'Hold on, let me just tighten these...', "There! The buggy's yours now.", 'I like fixing them more than riding them. Go and see how far it takes you!'] } }];
 export const FIRST_IDLE = [
   { ko: ['버기는 흙길이랑 얕은 물도 잘 건너.', '언덕에서는 살살 몰아야 해.'], en: ['The buggy is good on dirt, and in shallow water too.', 'Go easy on the hills, though.'] },

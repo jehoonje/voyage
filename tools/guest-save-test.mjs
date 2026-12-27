@@ -90,5 +90,13 @@ ok('… and the account is untouched by it', table.get('u1').progress.cells.leng
 store.useGuest(); // signed out
 ok('after signing out the guest trip is there to continue', (store.get('mjdr-save') || {}).cells?.length === 3);
 
+/* ---------- the first walk, saved by mistake as a guest's trip (store.js walkSave) ---------- */
+{ const walk = { ...trip(300), lvl: 3, name: '', items: { wood: 4 }, craft: {}, mines: [], ruins: [], finds: [], guideDone: false, house: null, igloo: null, tent: null, scope: null, x: 1677, z: 2508 }, put = (g) => localStorage.setItem('echo-guest', JSON.stringify({ at: 1, ...g }));
+  const seen = async (g) => { put(g); const q = await fresh(); q.useGuest(); return q.get('mjdr-save'); };
+  ok('a walk left in the save is no trip to go on with', (await seen({ 'mjdr-save': walk })) === null && !(await fresh()).guestSaved());
+  put({ 'mjdr-save': walk }); { const q = await fresh(); q.useGuest(); ok('… nor carried into an account', !q.stashGuest()); q.set('mjdr-save', trip(2)); ok('… and the new trip is kept in its place', JSON.parse(localStorage.getItem('echo-guest'))['mjdr-save'].cells.length === 2); }
+  const kept = [['a named one', { 'mjdr-save': { ...walk, name: '탐험가1234' } }], ['one with a character', { 'mjdr-save': walk, 'mjdr-hero': { body: 'f' } }], ['one from before names were kept', { 'mjdr-save': (({ name, ...o }) => o)(walk) }], ['one with a house', { 'mjdr-save': { ...walk, house: { x: 1 } } }], ['one with a mine found', { 'mjdr-save': { ...walk, mines: ['a'] } }], ['one further on', { 'mjdr-save': { ...walk, lvl: 9 } }]];
+  for (const [n, g] of kept) ok(`a real trip is left alone: ${n}`, (await seen(g)) !== null); }
+
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

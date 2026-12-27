@@ -1178,6 +1178,7 @@ function findSpawn() {
 }
 
 let started = false, last = performance.now();
+let onTrip = false; // in the world on a trip of one's own: from begin() on, never in the first walk
 let ruinVisitT = 0;
 /* testing aid: ?runedemo plays the altar's great light three times soon after you start, at the ruin you stand in
    (or a little ahead of you anywhere else), so it can be looked at without solving one; then it stops, and it
@@ -3573,7 +3574,7 @@ function begin(cont) {
   updateBio(0, P.x, P.z, true); // know the land at once (no rain falling on a desert for the first seconds)
   document.getElementById('start').hidden = true;
   hero.root.visible = true;
-  started = true;
+  started = onTrip = true;
   noteVisit();
   sfx.music(null, 0, 2.5); // into the world: the menu music fades away (the game itself has none)
   camp.setOwner(myName());
@@ -3738,7 +3739,7 @@ contBtn.addEventListener('click', async () => {
 });
 
 function saveAll() {
-  if (!started || tour.active) return; // (the first walk is no trip of yours: kept, it stood there afterwards as a trip to go on with, far from any plaza and some levels up)
+  if (!started || !onTrip) return; // (the first walk is no trip of yours: kept, it stood there afterwards as a trip to go on with, far from any plaza and some levels up)
   if (side.on) { progress.setOther(side.where()); progress.save(side.base.x, side.base.z); return; } // (at home you are at the lens you went in by)
   if (twister.on && twister.to) { progress.save(twister.to.x, twister.to.z); return; } // (carried off by a tornado: if the game stops on the way, you go on from where you would have come down)
   if (dolphins.landing) { progress.save(dolphins.landing.x, dolphins.landing.z); return; } // (on a dolphin's back: you go on from the shore it is bound for)

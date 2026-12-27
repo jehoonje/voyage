@@ -38,11 +38,17 @@ function readLocal(k) { try { return JSON.parse(localStorage.getItem(k) || 'null
 function writeLocal(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } }
 function dropLocal(k) { try { localStorage.removeItem(k); } catch { /* storage unavailable */ } }
 
+/** a "trip" that is only the first-visit walk, saved by mistake while it was played (till 27 December 2026): begin()
+ *  (main.js) names every real trip as it starts and the creator keeps its look first, and the walk has neither; nor has
+ *  it anything only a trip can have. Anything less sure is somebody's trip and is left alone */
+export const walkSave = (s, look) => !!s && typeof s === 'object' && s.name === '' && !look && !s.guideDone && !s.house && !s.igloo && !s.tent && !s.scope && (s.lvl || 1) <= 5
+  && !cells(s.mines).length && !cells(s.ruins).length && !cells(s.finds).length && !(s.craft && s.craft.folk);
 /** the guest save kept on this device, into `mem` */
 function loadGuest() {
   mem.clear();
   const g = readLocal(GUEST_KEY);
   if (g && typeof g === 'object') for (const k of Object.keys(FIELD)) if (g[k] != null) mem.set(k, g[k]);
+  if (walkSave(mem.get('mjdr-save'), mem.get('mjdr-hero'))) mem.delete('mjdr-save'); // (one starts anew, at a plaza)
 }
 function saveGuest() {
   const g = { at: Date.now() };
@@ -199,7 +205,7 @@ export const store = {
     try { sessionStorage.setItem(CARRY, JSON.stringify({ at: Date.now(), progress: mem.get('mjdr-save'), look: mem.get('mjdr-hero') ?? null, time_of_day: mem.get('mjdr-time') ?? null })); return true; } catch { return false; }
   },
   /** a guest trip is kept on this device (it has ground on its map) */
-  guestSaved() { const g = readLocal(GUEST_KEY); return !!(g && g['mjdr-save'] && cells(g['mjdr-save'].cells).length); },
+  guestSaved() { const g = readLocal(GUEST_KEY); return !!(g && g['mjdr-save'] && cells(g['mjdr-save'].cells).length && !walkSave(g['mjdr-save'], g['mjdr-hero'])); },
   /** a guest's trip is waiting to be kept by signing in */
   carryWaiting() { try { const c = JSON.parse(sessionStorage.getItem(CARRY) || 'null'); return !!(c && Date.now() - c.at < CARRY_FOR); } catch { return false; } },
 

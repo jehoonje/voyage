@@ -24,7 +24,7 @@ for (const yaw of [0, 1.1, -2.4]) { const p = podOver(500, -300, yaw, 100), a = 
 const T = src('tour.js'), M = src('main.js');
 ok('one Skip goes past the reel too', /if \(completed\) showcase\.start\(\); else startEl\.hidden = false;/.test(M));
 
-ok('the walk is never kept as a trip to go on with', /function saveAll\(\) \{\s*if \(!started \|\| tour\.active\) return;/.test(M));
+ok('the walk is never kept as a trip to go on with', /function saveAll\(\) \{\s*if \(!started \|\| !onTrip\) return;/.test(M));
 { const F = src('folk/folk.js'), g = F.slice(F.indexOf('function makeGlow'), F.indexOf('export function createFolk')); ok('what lights up a thing to find shows on snow by day: laid over it, not added to it', !/AdditiveBlending/.test(g) && /BEAM_H = 1[0-9]/.test(F)); ok('  and a mark over it, or at the edge of the screen', /'fk-spot'/.test(F) && /\.fk-spot\.off/.test(src('style.css'))); }
 
 /* ---------- the first friend ---------- */
@@ -47,6 +47,13 @@ ok('new here: no level opens it, the favour does, at any level', !buggyMine(1, d
 ok('whoever began before keeps it at Lv.4', buggyMine(4, {}) && buggyMine(30, {}) && !buggyMine(3, {}) && buggyMine(1, done(FAVOUR)));
 ok('both marks are kept in the save', cleanFolk({ done: done(FAVOUR, FAVOUR_ERA) }).done[FAVOUR] && cleanFolk({ done: done(FAVOUR, FAVOUR_ERA) }).done[FAVOUR_ERA]);
 ok('a new trip is marked as one', /rewards\.mark\(FAVOUR_ERA\)/.test(M) && /if \(pos\)[\s\S]{0,1200}else \{[\s\S]{0,1200}rewards\.mark\(FAVOUR_ERA\)/.test(M));
+{ const { PROMISED, NUTS } = await import('../src/folk/first.js'), F = src('folk/folk.js'), M2 = src('i18n/ko.js'), marks = [PROMISED, ...NUTS], fn = (n) => F.slice(F.indexOf(`function ${n}(`), F.indexOf('\n  }', F.indexOf(`function ${n}(`)));
+  ok('the favour begun and each nut are kept in the save', NUTS.length === FIRST_BEATS[0].find[1] && new Set([...marks, FAVOUR, FAVOUR_ERA]).size === 6 && marks.every((k) => cleanFolk({ done: done(...marks) }).done[k]));
+  ok('  and it goes on from there, never asked twice', /rewards\.mark\(PROMISED\)/.test(fn('search')) && /done\(\)\[NUTS\[i\]\]/.test(fn('search')) && /rewards\.mark\(NUTS\[/.test(fn('searchStep')) && /else if \(!deed\) goOn\(\);/.test(F));
+  ok('a thank-you broken off still counts', /talk\.stage === 'after' && talk\.beat\) heard\(talk\.r, talk\.beat\); else stop\(\)/.test(F) && /T\.r\.d > BREAK \|\| !T\.r\.char\) leave\(\);/.test(F) && /scene2\.skip = true\) : leave\(\)/.test(F) && /if \(!v\) \{ leave\(\);/.test(F));
+  ok('  and running up to them does not break it off', /talk\.lean = LEAN/.test(fn('searchStep')) && /talk && talk\.lean/.test(F));
+  ok('back with some missing: they say how many', FIRST_BEATS[0].left.ko.some((l) => l.includes('{n}')) && FIRST_BEATS[0].left.en.some((l) => l.includes('{n}')));
+  ok('each nut picked up is told, in Korean too', ['Picked up a wheel nut', '{n} still to find', 'That was the last one · take them back to Duri', 'All {m} found · go back to Duri'].every((k) => F.includes(k) && M2.includes(`'${k}':`))); }
 { const st = src('store.js'), body = st.slice(st.indexOf('function joinProgress'), st.indexOf('/** tell the game to re-read'));
   const { joinFolk } = await import('../src/folk/rewards.js'), { joinTonight } = await import('../src/tonight.js');
   const join = new Function('cells', 'un', 'createCellKeeper', 'unpackCells', 'joinFolk', 'buggyMine', 'FAVOUR', 'joinTonight', body + '; return joinProgress;')((v) => (Array.isArray(v) ? v : []), (a, b) => [...new Set([...(a || []), ...(b || [])])], () => (s) => [...s], (v) => v || [], joinFolk, buggyMine, FAVOUR, joinTonight);
