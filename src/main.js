@@ -773,6 +773,8 @@ const folk = createFolk({
 /* the first days: the next thing worth a look (goals.js), the aurora of the evening they were told of (tonight.js), a friend's link (invite.js) */
 const HUD_MENU = () => side.busy || tour.active || map.open || indoorsNow() || folk.talking || document.body.classList.contains('fight');
 const goals = createGoals({
+  land: { h: (x, z) => sample(x, z).h, slick: (x, z) => !progress.crampons && !rewards.on('snowgrips') && biome(sample(x, z)) === 'snow' && winterAt(x, z) < 0.5, bridges: bridgeList(), deck: (x, z) => bridges.floorAt(x, z, 1e9, 0.1) },
+  aloft: () => glider.active || P.swim && P.dive,
   scene, camera, ground: (x, z) => Math.max(world.groundAt(x, z) ?? -1e9, sample(x, z).h), altar: () => { const r = sitesWithin('ruin', P.x, P.z, ALTAR_M)[0]; return r && progress.visited('ruin', r.key) && !progress.state.ruins.has(r.key) ? r.key : null; },
   host: document.getElementById('leftStack'), P, tt, lvl: () => (DEBUG.has('first') ? 1 : progress.state.lvl || 1), friend: () => folk.friend,
   list: () => {
@@ -836,7 +838,7 @@ const gifts = createGifts({
   hidden: () => side.on || indoorsNow() || mines.inside() || museum.inside, house: () => homes.myHouse, stories: () => folk.ended, free: (x, z) => !homes.occupied(x, z, 0.4) && !folk.blocks(x, z, 1),
   clear: (x, z) => { if (world.hideTreesNear) world.hideTreesNear(x, z, 1.6); }, tell: (d) => net.event('bloom', d),
 });
-if (NET_LOCAL) { window.__folk = folk; window.__gifts = gifts; window.__rewards = rewards; } // (for looking at them while testing)
+if (NET_LOCAL) { window.__folk = folk; window.__gifts = gifts; window.__rewards = rewards; window.__goals = goals; } // (for looking at them while testing)
 const ENDING = { id: +DEBUG.get('ending') || 0, t: 0 }; // ?ending=1 … 24: look at the end of a story, and nothing given for it
 const folkAfoot = () => P.grounded && !P.swim && !raft.aboard && !raft.busy && !vehicles.riding && !glider.active && !dolphins.riding && !lookouts.holding && !homes.holding && !actions.sitting && !indoorsNow() && !mines.inside() && !museum.inside && !grapple.busy;
 // stacking the igloo: its own full-screen game

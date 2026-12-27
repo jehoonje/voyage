@@ -5,12 +5,18 @@
 // The choosing is pure (tools/first-days-test.mjs); createGoals puts it on the screen, under the small map.
 import * as THREE from 'three';
 import { makeGlow, pointAt } from './beacon.js';
+import { createRoute, ahead } from './route.js';
 export const GOAL_LVL = 6, GOAL_REACH = 1600, STAY = 3600, KIND_M = 600, FAR = 500, CLOSE = 160; // m: how far off one may lie; dropped past this; what having seen one of a kind already weighs
 
 /** a place is shown in the world too, from this near: a shaft of light over it and a mark on the screen, seen through the
  *  trees; till you stand before it (m). The people have their own ❗ over their heads */
 export const SIGN_M = 230, SIGN_TILL = { mine: 9, lookout: 9, ruin: 7 };
 export const signOf = (g, at) => { if (!g || g.here || !(g.kind in SIGN_TILL)) return false; const d = Math.hypot(g.x - at.x, g.z - at.z); return d < SIGN_M && d > SIGN_TILL[g.kind]; };
+/** and an arrow leads there from however far off, along a way one can walk (route.js), till Lv.6: to the people too, till you
+ *  stand by them. Only the one the line speaks of */
+export const ARROW_TILL = { ...SIGN_TILL, person: 6, friend: 6 }, OWN_MARK = 100; // m: ...; from this near the people's own ❗ is seen, if they are on the screen
+export const arrowOf = (g, at, lvl) => !!g && !g.here && lvl < GOAL_LVL && Math.hypot(g.x - at.x, g.z - at.z) > ARROW_TILL[g.kind];
+const PAD = [54, 236, 252], ASTRAY = 32, AGAIN = 5; // px clear of the line and the buttons; m off the way, and s since the last, before another way is looked for
 /** by an altar not yet opened: what to do there */
 export const ALTAR_LINE = 'Touch the three stones in the order of their marks: one, two, three.', ALTAR_M = 16;
 
@@ -41,7 +47,7 @@ export function nextGoal({ lvl, at, friend, list, seen, was = null, altar = null
 }
 export const goalLine = (g) => { if (g.here) return ALTAR_LINE; const l = GOAL_LINES[g.kind]; return l[g.n ? l.length - 1 : 0]; };
 
-/** ctx: { host (where it goes), scene, camera, ground(x, z), altar() (nextGoal), P, tt, lvl(), friend(), list(), seen(), can() (it may be said now), hidden() (nothing of it: a
+/** ctx: { host (where it goes), scene, camera, ground(x, z), altar() (nextGoal), land (route.js), aloft() (in the air: no arrow), P, tt, lvl(), friend(), list(), seen(), can() (it may be said now), hidden() (nothing of it: a
  *  menu, the other side), onOpen() (a tap: the map), onChange(), onNew() } */
 export function createGoals(ctx) {
   const { tt } = ctx; let goal = null, next = 0, told = 0, off = false;
@@ -49,32 +55,53 @@ export function createGoals(ctx) {
   const mark = document.createElement('i'), box = document.createElement('span'), line = document.createElement('b'), call = document.createElement('small');
   mark.textContent = '!'; mark.setAttribute('aria-hidden', 'true'); box.append(line, call); el.append(mark, box); ctx.host.append(el);
   const layer = document.createElement('div'), spot = document.createElement('i'), v = new THREE.Vector3(); let glow = null, glowT = 0; // the light over it and the mark on the screen
-  layer.id = 'goalSpot'; layer.setAttribute('aria-hidden', 'true'); spot.className = 'fk-spot'; spot.hidden = true; spot.append(document.createElement('b')); layer.append(spot); document.body.append(layer);
+  const aim = { x: 0, z: 0, y: 0 }, lead = { x: 0, z: 0 }; let way = null, wayT = 0, aimed = false; // where the arrow points now, on its way to where it should; the way there
+  layer.id = 'goalSpot'; layer.setAttribute('aria-hidden', 'true'); spot.className = 'fk-spot way'; spot.hidden = true; spot.append(document.createElement('b')); layer.append(spot); document.body.append(layer);
   el.addEventListener('click', () => ctx.onOpen());
   function set(g) {
     const same = goal && g && goal.id === g.id && !goal.here === !g.here; goal = g; if (same) return;
     if (g) { line.textContent = tt(goalLine(g)); call.textContent = tt(GOAL_CALL); told = 0; }
-    ctx.onChange();
+    way = null; aimed = false; ctx.onChange();
+  }
+  /** once a second: the way there, looked for anew if you have strayed from it; and the bit of it to make for now */
+  function steer() {
+    const P = ctx.P, q = goal.sign || goal, d = Math.hypot(q.x - P.x, q.z - P.z); wayT += 1; lead.x = q.x; lead.z = q.z;
+    if (!ctx.land || !arrowOf(goal, P, ctx.lvl()) || d < 18) return;
+    if (!way) { way = createRoute(ctx.land, P, q); wayT = 0; return; }
+    if (!way.path) return; const a = ahead(ctx.land, way.path, P); if (a.off > ASTRAY && wayT > AGAIN) { way = createRoute(ctx.land, P, q); wayT = 0; return; }
+    if (a.last && !way.path.whole && a.off < 12) return; // (no further on foot: straight there)
+    if (!a.last) { lead.x = a.x; lead.z = a.z; }
+  }
+  /** each frame: the arrow, over the bit of the way ahead or at the edge of the screen on its side */
+  function point(dt) {
+    if (way && !way.path && way.step(50)) way = { path: way.path }; // (what it looked through let go of)
+    const w = innerWidth, h = innerHeight;
+    if (goal.kind === 'person' || goal.kind === 'friend') { // (they are there on the screen, with a ❗ of their own)
+      const near = Math.hypot(goal.x - ctx.P.x, goal.z - ctx.P.z) < OWN_MARK; if (near) { v.set(goal.x, ctx.ground(goal.x, goal.z) + 1.5, goal.z).project(ctx.camera); if (v.z < 1 && Math.abs(v.x) < 0.94 && Math.abs(v.y) < 0.9) { if (!spot.hidden) spot.hidden = true; return; } }
+    }
+    const k = aimed ? Math.min(1, dt * 2.5) : 1; if (k === 1 || Math.abs(lead.x - aim.x) + Math.abs(lead.z - aim.z) > 0.05) { aim.x += (lead.x - aim.x) * k; aim.z += (lead.z - aim.z) * k; const y = ctx.ground(aim.x, aim.z) + 2; aim.y += (y - aim.y) * (aimed ? Math.min(1, dt * 4) : 1); } aimed = true;
+    if (spot.hidden) spot.hidden = false; pointAt(spot, v.set(aim.x, aim.y, aim.z), ctx.camera, w, h, PAD);
   }
   return {
     /** for the maps: where it is and its line, without how far */
-    get pin() { return goal && !goal.here && !off ? { x: goal.x, z: goal.z, quest: tt(goalLine(goal)), plain: true } : null; },
-    get goal() { return goal; },
+    get pin() { return goal && !goal.here && !off ? { x: goal.x, z: goal.z, quest: tt(goalLine(goal)), plain: true, pulse: true } : null; },
+    get goal() { return goal; }, get aim() { return aim; }, get way() { return way && way.path; },
     update(dt) {
       if ((next -= dt) > 0) return; next = 1;
       off = ctx.hidden(); if (off) { if (!el.hidden) el.hidden = true; return; }
       if (ctx.can()) set(nextGoal({ lvl: ctx.lvl(), at: ctx.P, friend: ctx.friend(), list: ctx.list(), seen: ctx.seen(), was: goal, altar: ctx.altar() }));
+      if (goal) steer();
       const show = !!goal; if (show) told++;
       if (el.hidden === show) el.hidden = !show;
       const full = told <= 14 && !(goal && goal.here); if (call.hidden === full) call.hidden = !full; // (the asking: only while it is new)
     },
     /** each frame, once the camera is set: the light over the place, and its mark */
     draw(dt) {
-      const on = !off && signOf(goal, ctx.P); if (spot.hidden === on) spot.hidden = !on; if (glow && glow.visible !== on) glow.visible = on; if (!on) return;
+      const arrow = !off && arrowOf(goal, ctx.P, ctx.lvl()) && !ctx.aloft(); if (arrow) point(dt); else if (!spot.hidden) spot.hidden = true;
+      const on = !off && signOf(goal, ctx.P); if (glow && glow.visible !== on) glow.visible = on; if (!on) return;
       if (!glow) { glow = makeGlow(26); ctx.scene.add(glow); }
       const q = goal.sign || goal; if (glow.position.x !== q.x || glow.position.z !== q.z) glow.position.set(q.x, ctx.ground(q.x, q.z), q.z);
       glowT = (glowT + dt * 0.7) % 1; const ring = glow.userData.ring; ring.scale.setScalar(1 + 0.45 * glowT); ring.material.opacity = 0.95 * (1 - glowT);
-      pointAt(spot, v.set(q.x, glow.position.y + 2, q.z), ctx.camera, innerWidth, innerHeight);
     },
   };
 }

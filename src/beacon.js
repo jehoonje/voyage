@@ -16,11 +16,12 @@ export function makeGlow(BEAM = BEAM_H) {
   ring.position.y = 0.12; ring.renderOrder = 5; g.add(coat(0.5, 0.34, 0xff7a10, 0.68), coat(0.2, 0.14, 0xffe27a, 0.95), ring); g.userData.ring = ring; return g;
 }
 
-/** the mark (el: .fk-spot, a <b> in it) put over the world point v (changed), or at the edge of the screen pointing to it */
-export function pointAt(el, v, camera, w, h) {
+/** the mark (el: .fk-spot, a <b> in it) put over the world point v (changed), or at the edge of the screen pointing to it (pad:
+ *  px kept free at the sides, above and below). True if it is off the screen */
+export function pointAt(el, v, camera, w, h, pad = [60, 190, 210]) {
   v.project(camera); const back = v.z > 1; let x = v.x, y = v.y; if (back) { x = -x; y = -Math.abs(y) - 0.4; }
-  const mx = 1 - 60 / w, top = 1 - 2 * 190 / h, low = -1 + 2 * 210 / h, off = back || Math.abs(x) > mx || y > top || y < low;
+  const mx = 1 - 2 * Math.min(pad[0], w * 0.2) / w, top = 1 - 2 * Math.min(pad[1], h * 0.36) / h, low = -1 + 2 * Math.min(pad[2], h * 0.36) / h, off = back || Math.abs(x) > mx || y > top || y < low;
   if (off) { const k = Math.max(Math.abs(x) / mx, y > 0 ? y / Math.max(0.1, top) : y / Math.min(-0.1, low), 1e-3); if (back || k > 1) { x /= k; y /= k; } }
   const X = Math.round((x + 1) / 2 * w), Y = Math.round((1 - y) / 2 * h); el.classList.toggle('off', off);
-  el.style.transform = `translate(${X}px, ${Y}px)`; el.firstChild.style.transform = off ? `rotate(${Math.round(Math.atan2(X - w / 2, h / 2 - Y) * 57.3)}deg)` : '';
+  el.style.transform = `translate(${X}px, ${Y}px)`; el.firstChild.style.transform = off ? `rotate(${Math.round(Math.atan2(X - w / 2, h / 2 - Y) * 57.3)}deg)` : ''; return off;
 }

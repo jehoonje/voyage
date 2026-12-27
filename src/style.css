@@ -2256,6 +2256,9 @@ body:has(#toast.on) .fk-cap{top:calc(30% + 64px)}
 body.folk-talk #goalSpot,body.map-open #goalSpot,body:has(.sheet:not([hidden])) #goalSpot,body:has(#setMenu:not([hidden])) #goalSpot{display:none}
 .fk-spot{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}
 .fk-spot[hidden]{display:none}
+#goalSpot .fk-spot b{transform-origin:50% 50%;scale:.84}
+body:has(#toast.on) #goalSpot{opacity:0}
+#goalSpot{transition:opacity .25s}
 .fk-spot b{position:absolute;left:-13px;top:-13px;width:26px;height:26px;filter:drop-shadow(0 0 0 #0a0a0a) drop-shadow(0 1px 3px rgba(0,0,0,.6))}
 .fk-spot b::before,.fk-spot b::after{content:"";position:absolute;inset:0;background:#0a0a0a;clip-path:polygon(50% 100%,8% 34%,30% 4%,70% 4%,92% 34%)}
 .fk-spot b::after{inset:4px;background:var(--amber)}

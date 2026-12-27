@@ -25,7 +25,7 @@ const T = src('tour.js'), M = src('main.js');
 ok('one Skip goes past the reel too', /if \(completed\) showcase\.start\(\); else startEl\.hidden = false;/.test(M));
 
 ok('the walk is never kept as a trip to go on with', /function saveAll\(\) \{\s*if \(!started \|\| !onTrip\) return;/.test(M));
-{ const F = src('beacon.js'), g = F.slice(F.indexOf('function makeGlow'), F.indexOf('export function pointAt')); ok('what lights up a thing to find shows on snow by day: laid over it, not added to it', !/AdditiveBlending/.test(g) && /BEAM_H = 1[0-9]/.test(F)); ok('  and a mark over it, or at the edge of the screen', /'fk-spot'/.test(src('folk/folk.js')) && /'fk-spot'/.test(src('goals.js')) && /\.fk-spot\.off/.test(src('style.css'))); }
+{ const F = src('beacon.js'), g = F.slice(F.indexOf('function makeGlow'), F.indexOf('export function pointAt')); ok('what lights up a thing to find shows on snow by day: laid over it, not added to it', !/AdditiveBlending/.test(g) && /BEAM_H = 1[0-9]/.test(F)); ok('  and a mark over it, or at the edge of the screen', /'fk-spot'/.test(src('folk/folk.js')) && /'fk-spot way'/.test(src('goals.js')) && /\.fk-spot\.off/.test(src('style.css'))); }
 
 /* ---------- the first friend ---------- */
 const { FRIEND, FIRST, FIRST_BEATS, FIRST_QUEST, FAVOUR, FAVOUR_ERA, friendAt, settleFriend, buggyMine } = await import('../src/folk/first.js');
@@ -59,7 +59,7 @@ ok('a new trip is marked as one', /rewards\.mark\(FAVOUR_ERA\)/.test(M) && /if \
 }
 
 /* ---------- the next goal ---------- */
-const { nextGoal, GOAL_LINES, GOAL_CALL, goalLine, GOAL_LVL, GOAL_REACH, signOf, SIGN_M, ALTAR_LINE } = await import('../src/goals.js');
+const { nextGoal, GOAL_LINES, GOAL_CALL, goalLine, GOAL_LVL, GOAL_REACH, signOf, SIGN_M, ALTAR_LINE, arrowOf } = await import('../src/goals.js');
 const ko = (await import('../src/i18n/ko.js')); const KO = ko.default || ko.ko || Object.values(ko).find((v) => v && typeof v === 'object' && v.Make);
 { const at = { x: 0, z: 0 }, near = [{ kind: 'mine', key: 'a', x: 120, z: 0 }, { kind: 'mine', key: 'b', x: 300, z: 0 }, { kind: 'lookout', key: 'c', x: 700, z: 0 }, { kind: 'person', key: 'd', x: 0, z: 1500 }], friend = { x: 9, z: 9, news: true }, not = { ...friend, news: false };
   ok('first of all the friend at the plaza', nextGoal({ lvl: 1, at, friend, list: near, seen: {} }).kind === 'friend');
@@ -78,6 +78,9 @@ const ko = (await import('../src/i18n/ko.js')); const KO = ko.default || ko.ko |
   ok('nothing a long way off while there is something near', GOAL_REACH <= 1600 && nextGoal({ lvl: 1, at: at(0), friend: null, seen: { mine: 1 }, list: [{ kind: 'mine', key: 'a', x: 300, z: 0 }, { kind: 'ruin', key: 'b', x: 1500, z: 0 }] }).id === 'mine:a');
   { const far = { id: 'ruin:b', kind: 'ruin', x: 900, z: 0, n: 0 }, l = [{ kind: 'ruin', key: 'b', x: 900, z: 0 }, { kind: 'mine', key: 'a', x: 100, z: 0 }], go = (x) => nextGoal({ lvl: 1, at: at(x), friend: null, seen: {}, list: l, was: far }).id;
     ok('right by another with the one you head for far off yet: that one; else the one you head for', go(0) === 'mine:a' && go(500) === 'ruin:b'); }
+  ok('an arrow to each of them from any distance, till you are there', ['mine', 'lookout', 'ruin', 'person', 'friend'].every((kind) => arrowOf({ ...g, kind }, at(1500), 1) && arrowOf({ ...g, kind }, at(40), 5) && !arrowOf({ ...g, kind }, at(4), 1)));
+  ok('none from Lv.6 on, nor by the altar, nor with nothing to go to', !arrowOf(g, at(500), GOAL_LVL) && !arrowOf({ ...g, here: true }, at(12), 1) && !arrowOf(null, at(5), 1));
+  ok('put away with the line, in talks, menus and notices; and a calm ring round it on the small map', /!off && arrowOf\(goal/.test(src('goals.js')) && /body\.folk-talk #goalSpot/.test(src('style.css')) && /body:has\(#toast\.on\) #goalSpot\{opacity:0\}/.test(src('style.css')) && /f\.pulse && !STILL\.matches/.test(src('map.js')));
   ok('the visit counts only in among the columns', /sitesWithin\('ruin', P\.x, P\.z, 7\)\[0\]/.test(M)); }
 const lines = [...Object.values(GOAL_LINES).flat(), GOAL_CALL];
 ok('each line in Korean too, none in metres', lines.every((l) => KO[l] && !/\d/.test(l + KO[l])), lines.filter((l) => !KO[l]).join(' | '));

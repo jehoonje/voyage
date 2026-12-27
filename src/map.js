@@ -44,6 +44,7 @@ function buoyPin(c, x, y, r) {
   c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fillStyle = '#7fd0d4'; c.fill(); c.lineWidth = r * 0.24; c.strokeStyle = '#0f4a52'; c.stroke();
   c.beginPath(); c.moveTo(x, y - r); c.lineTo(x, y + r); c.moveTo(x - r, y); c.lineTo(x + r, y); c.strokeStyle = '#c9a36a'; c.stroke();
 }
+const STILL = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion:reduce)') : { matches: false };
 function folkPin(c, x, y, r) {
   c.beginPath(); c.roundRect ? c.roundRect(x - r, y - r, r * 2, r * 2, r * 0.52) : c.rect(x - r, y - r, r * 2, r * 2); c.fillStyle = '#0a0a0a'; c.fill(); c.lineWidth = r * 0.2; c.strokeStyle = '#f2b53c'; c.stroke();
   c.fillStyle = '#ff4a3d'; c.beginPath(); c.moveTo(x - r * 0.26, y - r * 0.64); c.lineTo(x + r * 0.26, y - r * 0.64); c.lineTo(x + r * 0.17, y + r * 0.18); c.lineTo(x - r * 0.17, y + r * 0.18); c.fill();
@@ -865,6 +866,7 @@ export function createMap(progress, getPlayer, extra = {}) {
     // whoever comes next in a story you have begun: where they are, or on the rim the way to them
     for (const f of (extra.getFolk ? extra.getFolk() : [])) {
       let [sx, sy] = toR(f.x, f.z); const d = Math.hypot(sx - R, sy - R), in_ = R - 14; if (d > in_) { sx = R + (sx - R) * in_ / d; sy = R + (sy - R) * in_ / d; }
+      if (f.pulse && !STILL.matches) { const u = (performance.now() / 1800) % 1; rc.beginPath(); rc.arc(sx, sy, 12 + 9 * u, 0, Math.PI * 2); rc.lineWidth = 3; rc.strokeStyle = `rgba(242,181,60,${(0.8 * (1 - u)).toFixed(2)})`; rc.stroke(); } // (the next thing to go and see: a calm ring going out from it)
       folkPin(rc, sx, sy, 10);
     }
     // your camps
