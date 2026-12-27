@@ -124,12 +124,12 @@ function shoreFrom(x, z, maxD = 55) {
   return best;
 }
 
-export function createBots({ scene, camera, world, fx, props, count = 5, keepOut = null }) {
+export function createBots({ scene, camera, world, fx, props, count = 5, keepOut = null, plain = undefined, plainLang = undefined }) {
   const bots = [], labels = document.getElementById('names'), tmpV = new THREE.Vector3(), handV = new THREE.Vector3();
   const rodEuler = new THREE.Euler(-0.62, 0, 0, 'YXZ');
   const rodGeo = new THREE.CylinderGeometry(0.012, 0.022, 1.95, 5).translate(0, 0.95, 0);
   const rodMat = new THREE.MeshLambertMaterial({ color: 0x8a5a32 });
-  const names = createNames(), pops = createEmojiPops(labels), solids = [];
+  const names = createNames({ plain, lang: plainLang }), pops = createEmojiPops(labels), solids = [];
   let started = false, rafts = null, lastRaft = null, tryRaft = 0, now = 0, lastHello = -99, wasUp = false, jumpsSeen = 0, jumpSeenAt = -99;
 
   /* ---------- who they are ---------- */
@@ -140,7 +140,7 @@ export function createBots({ scene, camera, world, fx, props, count = 5, keepOut
 
   function rename(b) {
     const o = names.next(bots.filter((q) => q !== b));
-    b.name = o.name; b.lang = o.lang;
+    b.name = o.name; b.lang = o.lang; b.plain = !!o.plain;
     b.label.textContent = b.name;
     b.label.lang = b.lang; // (Japanese and Chinese characters each in their own shapes)
   }
@@ -413,6 +413,13 @@ export function createBots({ scene, camera, world, fx, props, count = 5, keepOut
   return {
     get list() { return bots; },
     makeRoom,
+    /** somebody to look at through the glass: up to n of them about P, on their way somewhere (the ones far off or away come in,
+     *  out of shot; whoever sits by a fire or rides along stays there). How many there are now */
+    gather(P, n = 3) {
+      const here = () => bots.filter((b) => !b.away && near(b.P, P) < 85).length;
+      for (const b of bots) { if (here() >= n) break; if (b.ride || (!b.away && near(b.P, P) < 85) || (b.fire && !b.away && near(b.P, P) < KEEP)) continue; b.fire = null; if (place(b, P.x, P.z)) go(b); }
+      return here();
+    },
     /** seat n bots at a fire straight away (a camp already going when you arrive); returns their names */
     sitAt(f, n, isLit) {
       const out = [];

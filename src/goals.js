@@ -15,9 +15,11 @@ export const signOf = (g, at) => { if (!g || g.here || !(g.kind in SIGN_TILL)) r
 /** and an arrow leads there from however far off, along a way one can walk (route.js), till Lv.6: to the people too, till you
  *  stand by them. Only the one the line speaks of */
 export const ARROW_TILL = { ...SIGN_TILL, person: 6, friend: 6 }, OWN_MARK = 100; // m: ...; from this near the people's own ❗ is seen, if they are on the screen
-export const arrowOf = (g, at, lvl) => !!g && !g.here && lvl < GOAL_LVL && Math.hypot(g.x - at.x, g.z - at.z) > ARROW_TILL[g.kind];
+export const arrowOf = (g, at, lvl) => !!g && !g.here && (lvl < GOAL_LVL || !!g.kept) && Math.hypot(g.x - at.x, g.z - at.z) > ARROW_TILL[g.kind];
 const PAD = [54, 236, 252], ASTRAY = 32, AGAIN = 5; // px clear of the line and the buttons; m off the way, and s since the last, before another way is looked for
 /** by an altar not yet opened: what to do there */
+/** at a mine: go in, and take something out of its wall. (It used to be over without a word as one came to the mouth of it) */
+export const MINE_LINES = ['This is the old mine. Go on inside.', 'Stand by a glittering seam and tap Mine.'], MINE_M = 15;
 export const ALTAR_LINE = 'Touch the three stones in the order of their marks: one, two, three.', ALTAR_M = 16;
 
 /** what is said of each, [English, English for one more of the kind] (Korean: i18n/ko.js) */
@@ -32,20 +34,24 @@ export const GOAL_CALL = 'It is marked on your map. Want to go and see?';
 
 /** the next one, or null.
  *  at: { x, z }; friend: { x, z, news } of folk.js; list: [{ kind, key, x, z }] near and not yet seen; seen: { kind: n };
- *  was: the one there is now (kept to till it is done or left far behind); altar: the key of an unopened one you stand by */
-export function nextGoal({ lvl, at, friend, list, seen, was = null, altar = null }) {
+ *  was: the one there is now (kept to till it is done or left far behind); altar: the key of an unopened one you stand by;
+ *  mine: { key, in } of one you are at (in: inside it) and have taken nothing out of yet. From Lv.6 on nothing new is begun, but
+ *  what you were on your way to is seen through (kept) */
+export function nextGoal({ lvl, at, friend, list, seen, was = null, altar = null, mine = null }) {
   if (friend && friend.news && (lvl < GOAL_LVL || Math.hypot(friend.x - at.x, friend.z - at.z) < STAY)) return { id: 'friend', kind: 'friend', x: friend.x, z: friend.z, n: 0 };
-  if (lvl >= GOAL_LVL) return null;
+  if (lvl >= GOAL_LVL && !was) return null;
   if (altar && was && was.id === 'ruin:' + altar) return { ...was, here: true };
+  if (mine && was && was.id === 'mine:' + mine.key) return { ...was, here: true, in: !!mine.in };
   let best = null, keep = null;
   for (const q of list) {
     const d = Math.hypot(q.x - at.x, q.z - at.z), id = q.kind + ':' + q.key; if (was && was.id === id && d < STAY) keep = d;
     if (d > GOAL_REACH) continue; const s = d + KIND_M * (seen[q.kind] || 0); if (!best || s < best.s) best = { s, d, id, kind: q.kind, x: q.x, z: q.z, n: seen[q.kind] || 0, ...(q.sign ? { sign: q.sign } : {}) };
   }
+  if (lvl >= GOAL_LVL) return keep !== null ? { ...was, here: false, kept: true } : null;
   if (keep !== null && !(keep > FAR && best && best.d < CLOSE)) return { ...was, here: false }; // (kept to; unless it is far off yet and you have come right by another)
   if (!best) return null; const { s, d, ...g } = best; return g;
 }
-export const goalLine = (g) => { if (g.here) return ALTAR_LINE; const l = GOAL_LINES[g.kind]; return l[g.n ? l.length - 1 : 0]; };
+export const goalLine = (g) => { if (g.here) return g.kind === 'mine' ? MINE_LINES[g.in ? 1 : 0] : ALTAR_LINE; const l = GOAL_LINES[g.kind]; return l[g.n ? l.length - 1 : 0]; };
 
 /** ctx: { host (where it goes), scene, camera, ground(x, z), altar() (nextGoal), land (route.js), aloft() (in the air: no arrow), P, tt, lvl(), friend(), list(), seen(), can() (it may be said now), hidden() (nothing of it: a
  *  menu, the other side), onOpen() (a tap: the map), onChange(), onNew() } */
@@ -59,7 +65,7 @@ export function createGoals(ctx) {
   layer.id = 'goalSpot'; layer.setAttribute('aria-hidden', 'true'); spot.className = 'fk-spot way'; spot.hidden = true; spot.append(document.createElement('b')); layer.append(spot); document.body.append(layer);
   el.addEventListener('click', () => ctx.onOpen());
   function set(g) {
-    const same = goal && g && goal.id === g.id && !goal.here === !g.here; goal = g; if (same) return;
+    const same = goal && g && goal.id === g.id && !goal.here === !g.here && !goal.in === !g.in; goal = g; if (same) return;
     if (g) { line.textContent = tt(goalLine(g)); call.textContent = tt(GOAL_CALL); told = 0; }
     way = null; aimed = false; ctx.onChange();
   }
@@ -89,7 +95,7 @@ export function createGoals(ctx) {
     update(dt) {
       if ((next -= dt) > 0) return; next = 1;
       off = ctx.hidden(); if (off) { if (!el.hidden) el.hidden = true; return; }
-      if (ctx.can()) set(nextGoal({ lvl: ctx.lvl(), at: ctx.P, friend: ctx.friend(), list: ctx.list(), seen: ctx.seen(), was: goal, altar: ctx.altar() }));
+      if (ctx.can()) set(nextGoal({ lvl: ctx.lvl(), at: ctx.P, friend: ctx.friend(), list: ctx.list(), seen: ctx.seen(), was: goal, altar: ctx.altar(), mine: ctx.mine ? ctx.mine() : null }));
       if (goal) steer();
       const show = !!goal; if (show) told++;
       if (el.hidden === show) el.hidden = !show;

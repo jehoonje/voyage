@@ -45,6 +45,18 @@ function buoyPin(c, x, y, r) {
   c.beginPath(); c.moveTo(x, y - r); c.lineTo(x, y + r); c.moveTo(x - r, y); c.lineTo(x + r, y); c.strokeStyle = '#c9a36a'; c.stroke();
 }
 const STILL = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion:reduce)') : { matches: false };
+/** the pin twinkling: a gold light that swells round it, and two stars at its corners. t: s; k: which one, so no two go together */
+function twinkle(c, x, y, r, t, k = 0) {
+  const u = STILL.matches ? 0.5 : (t * 0.62 + k * 0.37) % 1, a = Math.sin(Math.PI * u);
+  c.save(); c.beginPath(); c.arc(x, y, r * (1.3 + 1.1 * u), 0, Math.PI * 2); c.lineWidth = r * 0.26; c.strokeStyle = `rgba(255,206,84,${(0.95 * (1 - u)).toFixed(2)})`; c.stroke();
+  for (const [dx, dy, s, w] of [[1, -1, 0.62, a], [-1.02, 0.95, 0.46, STILL.matches ? 1 : Math.abs(Math.cos(Math.PI * u))]]) {
+    const X = x + dx * r, Y = y + dy * r, S = r * s * (0.35 + w); c.globalAlpha = 0.25 + 0.75 * w; c.fillStyle = '#ffe680'; c.strokeStyle = '#7a4a00'; c.lineWidth = r * 0.08; c.beginPath();
+    for (let i = 0; i < 8; i++) { const q = i * Math.PI / 4, m = i % 2 ? S * 0.32 : S; c.lineTo(X + Math.sin(q) * m, Y - Math.cos(q) * m); } c.closePath(); c.fill(); c.stroke();
+  }
+  c.restore();
+}
+/** the ones with a ❗ who are not already on the map as the next step of something */
+const besides = (callers, pins) => callers.filter((q) => !pins.some((f) => Math.hypot(f.x - q.x, f.z - q.z) < 12));
 function folkPin(c, x, y, r) {
   c.beginPath(); c.roundRect ? c.roundRect(x - r, y - r, r * 2, r * 2, r * 0.52) : c.rect(x - r, y - r, r * 2, r * 2); c.fillStyle = '#0a0a0a'; c.fill(); c.lineWidth = r * 0.2; c.strokeStyle = '#f2b53c'; c.stroke();
   c.fillStyle = '#ff4a3d'; c.beginPath(); c.moveTo(x - r * 0.26, y - r * 0.64); c.lineTo(x + r * 0.26, y - r * 0.64); c.lineTo(x + r * 0.17, y + r * 0.18); c.lineTo(x - r * 0.17, y + r * 0.18); c.fill();
@@ -427,7 +439,17 @@ export function createMap(progress, getPlayer, extra = {}) {
 
   /* -------------------------------- drawing -------------------------------- */
 
+  // the ❗ near you twinkle on a sheet of their own over the map, so the map itself is not drawn over and over
+  const lights = []; let glowCv = null, glowRaf = 0;
+  function glow() {
+    glowRaf = 0; if (!cv.after) return; const on = open && !over && lights.length > 0; if (!glowCv && !on) return;
+    if (!glowCv) { glowCv = document.createElement('canvas'); glowCv.id = 'mapGlow'; glowCv.setAttribute('aria-hidden', 'true'); cv.after(glowCv); }
+    const c = glowCv.getContext('2d'), dpr = Math.min(devicePixelRatio, 2); if (glowCv.width !== cv.width || glowCv.height !== cv.height) { glowCv.width = cv.width; glowCv.height = cv.height; }
+    c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, glowCv.width, glowCv.height); if (!on) return;
+    lights.forEach(([x, y, r], k) => twinkle(c, x, y, r, performance.now() / 1000, k)); if (!STILL.matches) glowRaf = requestAnimationFrame(glow);
+  }
   function draw() {
+    lights.length = 0; if (!glowRaf) glowRaf = requestAnimationFrame(glow);
     const dpr = Math.min(devicePixelRatio, 2), w = cv.clientWidth, h = cv.clientHeight;
     if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -659,7 +681,11 @@ export function createMap(progress, getPlayer, extra = {}) {
     for (const f of (extra.getFolk ? extra.getFolk() : [])) {
       const [sx, sy] = toScreen(f.x, f.z);
       if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) continue;
-      folkPin(ctx, sx, sy, 9); // (no name under it: what to do is listed at the top, #mapQuest)
+      folkPin(ctx, sx, sy, 9); if (Math.hypot(f.x - p.x, f.z - p.z) < 2500) lights.push([sx, sy, 9]); // (no name under it: what to do is listed at the top, #mapQuest)
+    }
+    // and whoever near you has something to ask
+    for (const q of besides(extra.getCallers ? extra.getCallers() : [], extra.getFolk ? extra.getFolk() : [])) {
+      const [sx, sy] = toScreen(q.x, q.z); if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) continue; folkPin(ctx, sx, sy, 11); lights.push([sx, sy, 11]);
     }
     // the glass buoy you left on the water
     { const b = extra.getBuoy && extra.getBuoy(); if (b) { const [sx, sy] = toScreen(b[0], b[1]); if (sx > -20 && sy > -20 && sx < w + 20 && sy < h + 20) buoyPin(ctx, sx, sy, 8); } }
@@ -869,6 +895,11 @@ export function createMap(progress, getPlayer, extra = {}) {
       if (f.pulse && !STILL.matches) { const u = (performance.now() / 1800) % 1; rc.beginPath(); rc.arc(sx, sy, 12 + 9 * u, 0, Math.PI * 2); rc.lineWidth = 3; rc.strokeStyle = `rgba(242,181,60,${(0.8 * (1 - u)).toFixed(2)})`; rc.stroke(); } // (the next thing to go and see: a calm ring going out from it)
       folkPin(rc, sx, sy, 10);
     }
+    // whoever near you has something to ask: those on the small map where they are, else the nearest one on the rim
+    { let far = 0; besides(extra.getCallers ? extra.getCallers() : [], extra.getFolk ? extra.getFolk() : []).forEach((q, k) => {
+      let [sx, sy] = toR(q.x, q.z); const d = Math.hypot(sx - R, sy - R), in_ = R - 16; if (d > in_) { if (far++) return; sx = R + (sx - R) * in_ / d; sy = R + (sy - R) * in_ / d; }
+      folkPin(rc, sx, sy, 11); twinkle(rc, sx, sy, 11, performance.now() / 1000, k);
+    }); }
     // your camps
     for (const c of (extra.getCamps ? extra.getCamps() : [])) {
       const [sx, sy] = toR(c.x, c.z);

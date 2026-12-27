@@ -784,7 +784,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
     const rec = mine.igloo;
     if (!rec) return;
     const was = rec.done;
-    rec.shape = shape; rec.done = !!done && enclosure(decodeBlocks(shape)).closed;
+    rec.shape = shape; rec.done = (!!done || was) && enclosure(decodeBlocks(shape)).closed; // (one finished before entrances came stays finished)
     save(rec); dress(rec); markTrees();
     if (rec.done && !was) {
       progress.toast('Igloo', tt('Your igloo is built!'), tt('Rest inside · travel back to it from anywhere'));

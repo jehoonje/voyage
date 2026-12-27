@@ -1320,4 +1320,19 @@ export default {
   'Play together from the start': '친구랑 처음부터 같이', 'Whoever opens your link starts right beside you.': '링크를 연 친구는 바로 내 옆에서 시작해요.', 'Send an invite link': '초대 링크 보내기', 'Come and walk with me in Echo': '에코에서 같이 걷자',
   'A friend is waiting for you in Echo. Take the walk first, or skip it and meet them right away.': '친구가 에코에서 기다리고 있어요. 산책을 먼저 해도 되고, 건너뛰고 바로 만나도 돼요.',
   'Your friend is not here right now': '친구가 지금은 접속해 있지 않아요', 'This is where they were': '친구가 있던 곳이에요', '{name} is right here': '{name}님이 바로 옆에 있어요', 'Wave from the emotes to say hello': '이모트로 손을 흔들어 인사해 보세요', '{name} is calling you': '{name}님이 부르고 있어요',
+  // nextSteps.js, and the words round it
+  'From here on': '이제부터', 'Go wherever you like': '마음껏 돌아다녀 보세요', 'Got it!': '확인',
+  'People who need a hand': '도움이 필요한 사람들', 'Look for the ❗ over their heads': '머리 위 ❗를 찾아가 보세요',
+  'Lands you have not seen': '아직 못 본 땅', 'Desert, swamp, snow, and under the sea': '사막, 늪, 설산, 바닷속까지',
+  'A house of your own': '내 집 짓기', 'Under Make › Home': '만들기 › 집에서 지어요',
+  'New': '새로 열렸어요', 'You can build an igloo': '이글루를 지을 수 있어요', 'Build one': '지어 보기',
+  'Choose a spot': '터 잡기', 'Level ground, on snow': '눈 위 평평한 곳이면 돼요', 'Saw blocks of snow': '눈 블록 자르기', 'Drag along the snow': '눈 위를 쭉 끌면 잘려요',
+  'Stack them up': '쌓아 올리기', 'Close the roof, put up the entrance': '지붕을 닫고 입구를 세우면 완성', 'Auto-build can do it for you too.': '자동 짓기로 한 번에 지을 수도 있어요.',
+  'Opens on snow, from Lv.{n}': 'Lv.{n}부터 눈밭에서 열려요', 'Opens when you come to snow': '눈밭에 가면 열려요', 'Almost there': '거의 다 됐어요',
+  'Run to that flag': '저 깃발까지 달려요', 'Something out of the old mine': '옛 광산에서 광석 캐 보기',
+  'This is the old mine. Go on inside.': '여기가 옛 광산이에요. 안으로 들어가 보세요.', 'Stand by a glittering seam and tap Mine.': '반짝이는 광맥 앞에서 채굴 버튼을 눌러 보세요.',
+  // calling a friend over (friends.js)
+  'Call over': '이리 와', 'Call them over here instead': '이리 오라고 부르기', 'Come over here! · {d} away': '“이리 와!” · {d} 거리', 'Go to them': '갈게',
+  '{name} is on the way': '{name}님이 오고 있어요', '{name} can’t come right now': '{name}님은 지금 못 온대요', 'You called {name} over': '{name}님을 불렀어요',
+  'You called {name} a moment ago': '방금 {name}님을 불렀어요', 'They arrive beside you if they say yes': '수락하면 바로 옆으로 와요', 'Friends can’t follow you here': '여기로는 친구를 부를 수 없어요',
 };

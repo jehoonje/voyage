@@ -30,6 +30,7 @@ const src = readFileSync(new URL('../src/bots.js', import.meta.url), 'utf8'), ko
 
 /* ---------- names ---------- */
 const all = BOT_NAMES.flatMap((g) => g.names), flat = all.map((s) => s.toLowerCase().replace(/\s/g, ''));
+const known = (s) => all.includes(s) || /^Explorer\d{4}$/.test(s);
 ok('hundreds of names, none twice', all.length > 400 && new Set(flat).size === all.length, all.length);
 ok('English, Japanese and Chinese, and no other (jehoon, Dec 27)', BOT_NAMES.map((g) => g.lang).sort().join() === 'en,ja,zh' && BOT_NAMES.find((g) => g.lang === 'en').names.every((s) => /^[\x20-\x7e]+$/.test(s)), BOT_NAMES.map((g) => `${g.lang} ${g.names.length}`).join(', '));
 ok('each is a name a player could have: up to 16 characters, clean, no tags', all.every((s) => s.length <= 16 && s === s.trim() && isClean(s) && !/[<>&\u0000-\u001f]/.test(s)));
@@ -38,18 +39,20 @@ ok('each is a name a player could have: up to 16 characters, clean, no tags', al
   ok('no one ending that gives them away: a number, a _ or a doubled letter on a few only', part(/\d/) < 0.12 && part(/_$/) < 0.12 && part(/(.)\1\1$/) < 0.12 && Object.values(ends).every((v) => v <= 2), [/\d/, /_$/, /(.)\1\1$/].map((r) => Math.round(part(r) * 100) + '%').join(' '));
   ok('none is one of the people of the land', !PEOPLE.some((p) => Object.values(p.name).some((v) => flat.includes(v.toLowerCase().replace(/\s/g, '')))));
 }
+const HALF = [{ name: 'Explorer1000', plain: true }]; // (one of those about: the next has a name of their own)
 ok('nor made up from parts anywhere in the code', !/ONSET|HANDLES|syl/.test(src));
 {
-  const N = createNames({ store: { read: () => null, write: noop } }), run = []; let about = [], most = 0; const of = {};
-  for (let i = 0; i < 1500; i++) { const o = N.next(about); run.push(o.name); of[o.lang] = (of[o.lang] || 0) + 1; about = [...about, o].slice(-5); most = Math.max(most, ...['ja', 'zh'].map((l) => about.filter((q) => q.lang === l).length)); }
+  const N = createNames({ store: { read: () => null, write: noop } }), run = [], plain = []; let about = [], most = 0, few = 9, many = 0; const of = {};
+  for (let i = 0; i < 1500; i++) { const o = N.next(about); if (o.plain) { plain.push(o.name); of.plain = (of.plain || 0) + 1; } else run.push(o.name); if (!o.plain) of[o.lang] = (of[o.lang] || 0) + 1; about = [...about, o].slice(-5); most = Math.max(most, ...['ja', 'zh'].map((l) => about.filter((q) => q.lang === l).length)); if (i > 10) { const k = about.filter((q) => q.plain).length; few = Math.min(few, k); many = Math.max(many, k); } }
   let closest = 1e9; const at = new Map(); run.forEach((s, i) => { if (at.has(s)) closest = Math.min(closest, i - at.get(s)); at.set(s, i); });
   ok('a name is not met again for a long while', closest > 150, `closest: ${closest} names later`);
-  ok('eight in ten of them English', Math.abs(of.en / 1500 - 0.8) < 0.04 && of.ja > 100 && of.zh > 80, JSON.stringify(of));
-  ok('at most two of five Japanese, and two Chinese', most <= 2, most);
-  { const old = { read: () => ['두부조림', '말랑감자', 'churros', 'phở bò'], write: noop }, M = createNames({ store: old }); let k = 0; for (let i = 0; i < 400; i++) if (all.includes(M.next([]).name)) k++; ok('the old languages kept on a device do not come back', k === 400); }
+  ok('every other one goes by the name a newcomer is given (탐험가2324), four digits', few >= 2 && many <= 3 && plain.every((s) => /^Explorer[1-9]\d{3}$/.test(s)), `${few}–${many} of five`);
+  ok('of the rest about 95 in a hundred English, a Japanese or Chinese one now and then (jehoon, Dec 27)', of.en / run.length > 0.92 && of.ja > 5 && of.zh > 3 && of.ja + of.zh < run.length * 0.08, JSON.stringify(of));
+  ok('never two Japanese about at once, nor two Chinese', most <= 1, most);
+  { const old = { read: () => ['두부조림', '말랑감자', 'churros', 'phở bò'], write: noop }, M = createNames({ store: old }); let k = 0; for (let i = 0; i < 400; i++) if (all.includes(M.next(HALF).name)) k++; ok('the old languages kept on a device do not come back', k === 400); }
   let mem = null; const store = { read: () => mem, write: (v) => { mem = [...v]; } }, first = [], again = [];
-  for (let k = 0; k < 20; k++) first.push(createNames({ store }).next([]).name);
-  const later = createNames({ store }); for (let k = 0; k < 100; k++) again.push(later.next([]).name);
+  for (let k = 0; k < 20; k++) first.push(createNames({ store }).next(HALF).name);
+  const later = createNames({ store }); for (let k = 0; k < 100; k++) again.push(later.next(HALF).name);
   ok('nor the next time you open the game', new Set(first).size === 20 && !again.some((s) => first.includes(s)));
   ok('a spoilt list on the device is no trouble', [5, 'x', { a: 1 }, [1, null]].every((v) => typeof createNames({ store: { read: () => v, write: noop } }).next([]).name === 'string'));
 }
@@ -125,7 +128,7 @@ const gaps = jumpsAt.flatMap((a) => a.slice(1).map((t, i) => t - a[i])), cv = (a
 ok('at no fixed beat: neither the jumps nor how long they stand about', cv(gaps) > 0.8 && cv(stays.stand) > 0.5 && cv(stays.walk) > 0.4, [gaps, stays.stand, stays.walk].map((a) => cv(a).toFixed(2)).join(' '));
 ok('no two in step', inStep < jumpsAt.flat().length * 0.03 && both <= 2, `${inStep} jumps together, ${both} times the same move at once`);
 ok('an emoji now and then, not all the time', pops.length / hours > 8 && pops.length / hours < 110, `${(pops.length / hours).toFixed(0)} an hour each`);
-ok('nothing on a name tag but the name', made.filter((o) => o.className.startsWith('name')).every((o) => all.includes(o.textContent) && o.lang && !o.className.includes('say')));
+ok('nothing on a name tag but the name', made.filter((o) => o.className.startsWith('name')).every((o) => known(o.textContent) && o.lang && !o.className.includes('say')));
 ok('nobody sticks to a spot', stuck < 200, stuck.toFixed(0) + ' s at most');
 ok('nobody goes faster than a player', fastest < 10, fastest.toFixed(1) + ' m/s');
 ok('cheap: the solids about looked up only a few times a second', looked / (T * DT) < 80 && ms < 1.5, `${(looked / (T * DT)).toFixed(0)}/s, ${ms.toFixed(3)} ms a frame`);
@@ -147,13 +150,13 @@ ok('cheap: the solids about looked up only a few times a second', looked / (T * 
   const f = { x: at.x + 4, z: at.z + 4 }; let lit = true;
   const got = bots.sitAt(f, 2, () => lit);
   for (let j = 0; j < 300; j++) bots.update(DT, P);
-  ok('two at a camp\'s fire sit, by name', got.length === 2 && got.every((s) => all.includes(s)) && L.slice(0, 2).every((b) => b.state === 'fireSit' && poses[L.indexOf(b)].drop < -0.6));
+  ok('two at a camp\'s fire sit, by name', got.length === 2 && got.every((s) => known(s)) && L.slice(0, 2).every((b) => b.state === 'fireSit' && poses[L.indexOf(b)].drop < -0.6));
   lit = false; for (let j = 0; j < 60; j++) bots.update(DT, P);
   ok('it goes out: they get up', L.slice(0, 2).every((b) => !b.fire));
   const r = {}; let boat = r, sat = null; const deck = { x: at.x + 6, y: 0.4, z: at.z, hdg: 1 };
   bots.setRafts({ get aboard() { return !!boat; }, get raft() { return boat; }, seat: 0, seatsOf: () => [{ id: 0 }, { id: 1 }], seatPos: () => deck, setSeat: (a, b, c) => { sat = c; }, clearSeat: () => { sat = null; }, bowPose: () => ({ drop: -0.5 }) });
   let rode = false; for (let k = 0; k < 40 && !rode; k++) { boat = null; bots.update(DT, P); boat = r; for (let j = 0; j < 900 && !rode; j++) { bots.update(DT, P); rode = !!sat; } }
-  ok('somebody comes along on your raft', rode && all.includes(sat.name));
+  ok('somebody comes along on your raft', rode && known(sat.name));
   const rider = L.find((b) => b.ride); boat = null; for (let j = 0; j < 60; j++) bots.update(DT, P);
   ok('and gets off when you do', !rider.ride && sat === null);
   const before = L.map((b) => b.name), far = { ...P, x: at.x + 2000 }; let back = 0;
@@ -162,6 +165,13 @@ ok('cheap: the solids about looked up only a few times a second', looked / (T * 
   for (let j = 0; j < 30 * 90; j++) bots.update(DT, P);
   back = L.filter((b) => !b.away).length;
   ok('and about you again after a while, some of them someone new', back >= 4 && new Set(L.map((b) => b.name)).size === 5, `${back} back, ${L.filter((b, i) => b.name !== before[i]).length} new`);
+}
+/* ---------- somebody for the telescope ---------- */
+{
+  const far = { ...P, x: at.x + 1500, y: sample(at.x + 1500, at.z).h }; bots.update(DT, far); // (moved a long way: nobody about there yet)
+  const dry = sample(far.x, far.z).h > 0.5, got = bots.gather(far), about = L.filter((b) => !b.away && Math.hypot(b.P.x - far.x, b.P.z - far.z) < 85).length;
+  const home = bots.gather(P), near = L.filter((b) => !b.away && Math.hypot(b.P.x - P.x, b.P.z - P.z) < 85).length;
+  ok('whoever looks through a telescope finds somebody: they come by where nobody was', home >= 3 && near === home && got === about && (!dry || got > 0), `${home} here, ${got} there`);
 }
 console.log(`\n${n - bad}/${n} passed`);
 if (bad) process.exit(1);

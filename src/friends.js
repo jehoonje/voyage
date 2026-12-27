@@ -8,24 +8,30 @@
 // with the same answers the database gives.
 import { supabase } from './supabase.js';
 
+export const CALL_AGAIN = 20; // s: before the same friend can be called again
 const POLL = 60; // s: how often the list is refreshed while you play (the fallback: a ping, below, brings it at once)
 
 /* a nudge to another account: "your friends list changed, look again" — sent on a broadcast channel of its own per
    account (fr:<account id>), so a request, an answer or a removal shows on the other player's screen within a moment
-   instead of at their next poll. It carries nothing: the list itself is only ever read through the database. */
+   instead of at their next poll. It carries nothing: the list itself is only ever read through the database.
+   The same channel brings a friend's call ('이리 와': come) and the answer to it. That says who it is from and no more, and is
+   not taken at its word: it counts only from an account that is your friend and is online now, and where they stand comes
+   from the presence channel (heard, below). An app from before knows only the nudge and lets it by. */
 const inboxName = (id) => 'fr:' + id;
-function supabaseInbox(uid, onPing) {
+function supabaseInbox(uid, onPing, onCall) {
   const ch = supabase.channel(inboxName(uid), { config: { broadcast: { self: false, ack: false } } });
   ch.on('broadcast', { event: 'ping' }, () => onPing());
+  ch.on('broadcast', { event: 'call' }, ({ payload }) => onCall(payload));
   ch.subscribe();
   return {
-    ping(id) {
+    /** what: { from, k } → a friend's call or its answer; without it, the nudge */
+    ping(id, what = null) {
       // (the other account's channel for a moment: joined, the nudge sent, left again)
       const to = supabase.channel(inboxName(id), { config: { broadcast: { self: false, ack: false } } });
       let done = false;
       const end = () => { if (done) return; done = true; setTimeout(() => supabase.removeChannel(to), 500); };
       to.subscribe((status) => {
-        if (status === 'SUBSCRIBED') to.send({ type: 'broadcast', event: 'ping', payload: {} }).catch(() => {}).finally(end);
+        if (status === 'SUBSCRIBED') (what ? to.send({ type: 'broadcast', event: 'call', payload: what }) : to.send({ type: 'broadcast', event: 'ping', payload: {} })).catch(() => {}).finally(end);
         else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') end();
       });
       setTimeout(end, 8000);
@@ -33,11 +39,11 @@ function supabaseInbox(uid, onPing) {
     close() { supabase.removeChannel(ch); },
   };
 }
-function localInbox(uid, onPing) {
+function localInbox(uid, onPing, onCall) {
   if (typeof BroadcastChannel === 'undefined') return { ping() {}, close() {} };
   const bc = new BroadcastChannel('echo-fr-inbox');
-  bc.onmessage = (e) => { if (e.data && e.data.to === uid) onPing(); };
-  return { ping(id) { bc.postMessage({ to: id }); }, close() { bc.close(); } };
+  bc.onmessage = (e) => { if (e.data && e.data.to === uid) { if (e.data.what) onCall(e.data.what); else onPing(); } };
+  return { ping(id, what = null) { bc.postMessage({ to: id, ...(what ? { what } : {}) }); }, close() { bc.close(); } };
 }
 const CODE_RE = /^[A-Z2-9]{6}$/;
 
@@ -111,10 +117,19 @@ function localBackend(uid) {
  * getMe() → { uid (null for a guest), name, lvl }; getOnline() → net.onlinePeers ([{ id, name, x, z }]);
  * onChange() after the list changes; onRequest(row) when a new request comes in while you play
  */
-export function createFriends({ local = false, getMe, getOnline, onChange = () => {}, onRequest = () => {} }) {
+export function createFriends({ local = false, getMe, getOnline, onChange = () => {}, onRequest = () => {}, onCall = () => {} }) {
   let backend = null, uid = null, code = '', rows = [], loaded = false, pollT = 0, savedSig = '', busy = false;
   let inbox = null, pingT = 0, again = false;
   const seenIncoming = new Set();
+  /* calling a friend over */
+  const calledAt = new Map(), heardAt = new Map(), waitingOn = new Map(); // account → ms: when you called them, when they last called you, till when an answer of theirs counts
+  function heard(m) {
+    if (!m || typeof m !== 'object' || typeof m.from !== 'string' || !backend) return;
+    const f = rows.find((r) => r.id === m.from && r.status === 'accepted'), at = f && whereIs(f.id), t = Date.now(); if (!f || !at) return;
+    if (m.k === 'come') { if (t - (heardAt.get(f.id) || 0) < CALL_AGAIN * 1000 - 2000) return; heardAt.set(f.id, t); }
+    else if (m.k === 'coming' || m.k === 'later') { if (!(waitingOn.get(f.id) > t)) return; waitingOn.delete(f.id); } else return;
+    try { onCall({ k: m.k, id: f.id, name: f.name, at }); } catch { /* the UI's own problem */ }
+  }
   const changed = () => { try { onChange(); } catch { /* the UI's own problem */ } };
   // what we last heard for this account, kept on this device: the Friends and My info tabs show it at once (even the
   // first time they are opened after signing in), and the server's answer replaces it a moment later
@@ -131,7 +146,7 @@ export function createFriends({ local = false, getMe, getOnline, onChange = () =
     backend = uid ? (local ? localBackend(uid) : supabaseBackend(uid)) : null;
     if (inbox) { inbox.close(); inbox = null; }
     // nudged by another player (a request, an answer): look again now (a burst of nudges: once)
-    if (uid) { try { inbox = (local ? localInbox : supabaseInbox)(uid, () => { clearTimeout(pingT); pingT = setTimeout(() => refresh(), 250); }); } catch { inbox = null; } }
+    if (uid) { try { inbox = (local ? localInbox : supabaseInbox)(uid, () => { clearTimeout(pingT); pingT = setTimeout(() => refresh(), 250); }, heard); } catch { inbox = null; } }
     const cached = backend && readCache();
     if (cached) { rows = cached.rows; code = cached.code || ''; loaded = true; }
     changed();
@@ -215,6 +230,14 @@ export function createFriends({ local = false, getMe, getOnline, onChange = () =
       return act(() => backend.request(c, null));
     },
     addId: (id) => act(() => backend.request(null, id)),
+    /** call a friend over → 'called' | 'away' (not online now) | 'wait' (called a moment ago) | 'error' */
+    call(id) {
+      const f = rows.find((r) => r.id === id && r.status === 'accepted'), t = Date.now(); if (!inbox || !f) return 'error';
+      if (!whereIs(id)) return 'away'; if (t - (calledAt.get(id) || 0) < CALL_AGAIN * 1000) return 'wait';
+      calledAt.set(id, t); waitingOn.set(id, t + 60e3); inbox.ping(id, { from: uid, k: 'come' }); return 'called';
+    },
+    /** your answer to their call */
+    answer(id, coming) { if (inbox && rows.some((r) => r.id === id && r.status === 'accepted')) inbox.ping(id, { from: uid, k: coming ? 'coming' : 'later' }); },
     accept: (id) => act(() => backend.accept(id)),
     remove: (id) => act(() => backend.remove(id)),
   };
