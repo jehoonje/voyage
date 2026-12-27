@@ -57,6 +57,9 @@ function cleanSea(v) {
   return out;
 }
 
+/** what the land does by itself (dew on the grass, falling stars, the weather turning …): from Lv.4 on. Before that the first
+ *  things to do are quite enough to read (jehoon, Dec 27). Nothing of the scenery itself is held back, only the word about it */
+export const SCENE_LVL = 4, SCENE = new Set(['Morning', 'Night sky', 'Weather', 'Great falls', 'Dust devil', 'Nearby']);
 export function createProgress() {
   const $ = (id) => document.getElementById(id);
   // codex: per fish { n, best (cm), where (terrain of the first one) }; buffs: { speed|bite: { until (server ms), k } }
@@ -163,7 +166,7 @@ export function createProgress() {
     placeTimer = setTimeout(tick, 60); // the region's own notice is queued in the same step: let it start first
   }
   let toastFilter = null; // the first-visit walk keeps its own few words on screen and lets the rest go
-  const toast = (k, t, x, tip = null) => { if (toastFilter && !toastFilter(k)) return; toastBuzz(k); const q = [k, t, x]; q.tip = tip; enqueue(q); };
+  const toast = (k, t, x, tip = null) => { if ((st.lvl || 1) < SCENE_LVL && SCENE.has(k)) return; if (toastFilter && !toastFilter(k)) return; toastBuzz(k); const q = [k, t, x]; q.tip = tip; enqueue(q); };
   // regions passed one after another while earlier notices are still up: one notice for them all, the newest
   // name, how many, and the XP together (instead of a string of notices blinking on and off)
   const REGIONISH = new Set(['Region discovered', 'First discovery!']);

@@ -12,7 +12,7 @@ import { createLookbook } from './lookbook.js';
 import { preventPageZoom } from './nozoom.js';
 preventPageZoom();
 import { createInput } from './input.js';
-import { createProgress, regionName, REGION, CELL, paceFor, FISH_LVL, FLASH_LVL, DROP_LVL } from './progress.js';
+import { createProgress, regionName, REGION, CELL, paceFor, FISH_LVL, FLASH_LVL, DROP_LVL, SCENE_LVL } from './progress.js';
 import { store } from './store.js';
 import { runPaceFor, isAdmin } from './admin.js';
 import { createAccount } from './account.js';
@@ -2996,7 +2996,7 @@ document.getElementById('callBtn').addEventListener('click', () => { wheel.close
 /* ---------- the tornado (토네이도: tornado.js, tornadoView.js, tornadoRide.js) ----------
    A great one stands over a big desert now and then. It takes whoever comes too near: a loop of its own runs then
    (tornadoStep), everything else here stands still, and one comes down five kilometres and more away. */
-const twister = createTornado({
+const twister = createTornado({ early: () => (progress.state.lvl || 1) < SCENE_LVL,
   scene, P, camera, cam, hero, fx, sfx, buzz, tt, toast: (k, t, x) => progress.toast(k, t, x), taken: (x, z) => museumClear(x, z) || campsNear(x, z, 40).length > 0,
   floor: (x, z) => world.groundAt(x, z) ?? sample(x, z).h, solids: (x, z) => world.solidsNear(x, z, []), warm: (v) => v.warm(renderer, camera, post.target),
   force: DEBUG.has('tornado') ? Math.max(130, parseFloat(DEBUG.get('tornado')) || (DEBUG.has('ending') ? 620 : 900)) : null, ending: DEBUG.has('ending'), // (testing aid: ?tornado or ?tornado=<m>: one of your own, that far before you, coming to you; with &ending: standing there and dying away, over and over)
