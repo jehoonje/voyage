@@ -15,6 +15,7 @@ const SEA_REACH = 7;        // how close the open sea must be to set one afloat
 const COOLDOWN = 90e3;      // between two of your bottles (ms)
 const LOAD_EVERY = 25e3;    // ask for the ones nearby again after this long (or after a walk)
 const KEY = 'echo-bottle-at';
+const SHORES = [[280, 900], [90, 300], [20, 100], [0, 40]]; // how far off a bottle washes up (m), the first that has a shore
 
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const STAND = { drop: 0, back: 0, lean: 0, twist: 0, legL: 0, legR: 0, kneeL: 0.04, kneeR: 0.04, armLX: 0, armRX: 0, armLZ: -0.06, armRZ: 0.06, elbowL: -0.2, elbowR: -0.2 };
@@ -107,16 +108,28 @@ export function createBottles({ scene, camera, P, progress, fx, models, db, hero
     }
     return best;
   }
-  /** a shore some way off where a bottle can wash up: dry sand (or grass) with the sea right beside it */
-  function shoreNear(x0, z0, rings = [[280, 900], [90, 300]]) {
+  /** a shore some way off where a bottle can wash up: dry sand (or grass) with the sea right beside it. It looks along
+   *  lines going out from (x0, z0) for a place where land meets sea, one ring after another; the last ring is the beach
+   *  underfoot, so whoever can set a bottle afloat has a shore for it to reach */
+  function shoreNear(x0, z0, rings = SHORES) {
+    const dry = (s) => s.h > 0.05 && s.h < 1.1 && !s.riv && !boggy(s) && s.lava < -2;
     for (const [r0, r1] of rings) {
-      for (let k = 0; k < 90; k++) {
-        const a = Math.random() * Math.PI * 2, r = r0 + Math.random() * (r1 - r0);
-        const x = x0 + Math.sin(a) * r, z = z0 + Math.cos(a) * r, s = sample(x, z);
-        if (s.h < 0.05 || s.h > 1.1 || s.riv) continue;
-        for (let j = 0; j < 8; j++) {
-          const b = (j / 8) * Math.PI * 2;
-          if (isSea(x + Math.sin(b) * 4, z + Math.cos(b) * 4)) return { x: x + Math.sin(b) * 0.8, z: z + Math.cos(b) * 0.8 };
+      const step = Math.min(14, (r1 - r0) / 12), a0 = Math.random() * Math.PI * 2;
+      for (let k = 0; k < 24; k++) {
+        const a = a0 + k * 2.399963, sx = Math.sin(a), sz = Math.cos(a); // (each line well away from the last ones)
+        const from = r0 + Math.random() * (r1 - r0) * (k < 12 ? 0.6 : 0.1);
+        for (let r = from, was = null; r <= r1; r += step) {
+          const up = sample(x0 + sx * r, z0 + sz * r).h > 0.15;
+          if (was !== null && up !== was) { // the water's edge lies between this step and the last
+            let lo = r - step, hi = r;
+            for (let j = 0; j < 7; j++) { const m = (lo + hi) / 2; if ((sample(x0 + sx * m, z0 + sz * m).h > 0.15) === was) lo = m; else hi = m; }
+            const e = was ? lo : hi, x = x0 + sx * e, z = z0 + sz * e; // (its dry side)
+            if (dry(sample(x, z))) for (const off of [4, 8]) for (let j = 0; j < 8; j++) {
+              const b = (j / 8) * Math.PI * 2;
+              if (isSea(x + Math.sin(b) * off, z + Math.cos(b) * off)) return { x, z };
+            }
+          }
+          was = up;
         }
       }
     }
@@ -206,8 +219,11 @@ export function createBottles({ scene, camera, P, progress, fx, models, db, hero
     float(message = '') {
       const a = seaWay();
       if (a === null || tossT >= 0) return false;
-      const since = Date.now() - lastAt();
+      const guest = isGuest(), since = Date.now() - lastAt();
       if (since < COOLDOWN) { progress.toast('Message bottle', tt('Your last bottle has only just gone'), tt('Wait {s} s for the next one', { s: Math.ceil((COOLDOWN - since) / 1000) })); return false; }
+      // its shore (a guest's stays a memory, and needs none). None anywhere: it can't go, so it isn't thrown
+      const shore = guest ? null : shoreNear(P.x, P.z);
+      if (!guest && !shore) { progress.toast('Message bottle', tt('The sea didn\'t take this one'), tt('Try from another beach')); return false; }
       try { localStorage.setItem(KEY, String(Date.now())); } catch { /* not kept */ }
       P.face = a; tossT = 0;
       // where it goes in: a few metres out into the sea
@@ -215,14 +231,21 @@ export function createBottles({ scene, camera, P, progress, fx, models, db, hero
       const to = [P.x + Math.sin(a) * (d + 1), P.z + Math.cos(a) * (d + 1)];
       const g = bottleMesh(); g.visible = false; group.add(g);
       drifting.push({ g, t: -0.58, a, to, vx: Math.sin(a) * 0.95, vz: Math.cos(a) * 0.95, x: to[0], z: to[1], from: null, spin: (Math.random() - 0.5) * 0.6 });
-      // its shore, and off it goes into the shared sea (a guest's stays a memory)
-      const shore = shoreNear(P.x, P.z);
-      if (!isGuest() && shore) db.floatBottle({ x: shore.x, z: shore.z, name: name(), message: String(message).slice(0, NOTE_MAX), lang, ai: !!consent && consent.ok }).then((r) => {
-        if (r && r.ok) { replyAt = performance.now() + 9 * 60e3; return; } // (the sea writes back: look for it in a while)
+      // off it goes into the shared sea; said to be gone only once it is
+      const seen = new Promise((r) => setTimeout(r, 1300)); // (in the water by then)
+      if (guest) { seen.then(() => progress.toast('Message bottle', tt('Off it goes on the waves'), tt('Sign in, and your bottles reach other explorers'))); return true; }
+      const note = String(message).slice(0, NOTE_MAX);
+      const gone = Promise.resolve(db.floatBottle({ x: shore.x, z: shore.z, name: name(), message: note, lang, ai: !!consent && consent.ok })).catch(() => null);
+      Promise.all([gone, seen]).then(([r]) => {
+        if (r && r.ok) {
+          replyAt = performance.now() + 9 * 60e3; // (the sea writes back: look for it in a while)
+          progress.toast('Message bottle', tt('Off it goes on the waves'), tt('One day it washes up on a shore, and someone opens it'));
+          return;
+        }
+        const ta = desk && desk.querySelector('textarea'); if (ta && !ta.value) { ta.value = note; desk._count(); } // (their words are there for the next try)
         if (r && r.why === 'words') progress.toast('Message bottle', tt('The sea gave this one back'), tt('Notes travel to strangers: keep it kind, and leave out names and contacts'));
         else progress.toast('Message bottle', tt('The sea didn\'t take this one'), tt('Try again in a while'));
       });
-      setTimeout(() => progress.toast('Message bottle', tt('Off it goes on the waves'), isGuest() ? tt('Sign in, and your bottles reach other explorers') : tt('One day it washes up on a shore, and someone opens it')), 1300);
       return true;
     },
     /** open the one in reach: yours to read if no one else got to it first */

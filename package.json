@@ -21,7 +21,7 @@
     "test:collision": "node tools/collision-test.mjs",
     "test:camp": "node tools/camp-test.mjs",
     "test:work": "node tools/work-test.mjs",
-    "test:social": "node tools/social-test.mjs && node tools/clean-test.mjs && node tools/ai-consent-test.mjs",
+    "test:social": "node tools/social-test.mjs && node tools/clean-test.mjs && node tools/bottles-test.mjs && node tools/ai-consent-test.mjs",
     "test:walks": "node tools/walks-test.mjs",
     "test:guest": "node tools/guest-save-test.mjs && node tools/save-size-test.mjs",
     "test:ocean": "node tools/ocean-test.mjs",

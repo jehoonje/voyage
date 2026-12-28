@@ -734,7 +734,7 @@ export default {
   'Turn to face the open water': '탁 트인 물 쪽을 바라봐 주세요', 'Then try again': '그다음 다시 해 보세요', 'Ruin ticked on your map': '다녀온 유적을 지도에 체크했어요',
   'Open the bottle': '유리병 열어 보기', 'Set a message bottle afloat': '유리병 편지 띄우기', 'Set a bottle afloat': '유리병 띄우기', 'Message bottle': '유리병 편지',
   'Your last bottle has only just gone': '방금 띄운 유리병이 막 떠났어요', 'Wait {s} s for the next one': '{s}초 뒤에 또 띄울 수 있어요',
-  "The sea didn't take this one": '이번 유리병은 바다에 닿지 못했어요', 'Try again in a while': '잠시 뒤에 다시 띄워 보세요',
+  "The sea didn't take this one": '이번 유리병은 바다에 닿지 못했어요', 'Try again in a while': '잠시 뒤에 다시 띄워 보세요', 'Try from another beach': '다른 바닷가에서 띄워 보세요',
   'Off it goes on the waves': '유리병이 파도를 타고 떠나요', 'Sign in, and your bottles reach other explorers': '로그인하면 내 유리병이 다른 탐험가에게 닿아요',
   'One day it washes up on a shore, and someone opens it': '언젠가 어느 해안에 닿으면 누군가 열어 볼 거예요',
   'Someone opened this one just before you': '누군가 방금 먼저 열어 봤어요', 'Only the cork is left': '코르크 마개만 남았어요',
