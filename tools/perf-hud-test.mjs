@@ -33,5 +33,12 @@ ok('and the groups with the most draw calls', hud.includes("'\\nmost draws: '"))
   ok('...frames on time add no line', h.longs.length === 1);
   ok('main.js notes the save, chunks built, a step of the resolution and a first find', ["perfHud.note('save'", "perfHud.note('chunk×'", "perfHud.note('scale→'", "perfHud.note('first find')"].every((w) => main.includes(w)));
 }
+// the page's time outside the frame (perfWatch.js), set up before any other module
+{
+  const w = readFileSync(new URL('../src/perfWatch.js', import.meta.url), 'utf8');
+  ok('?perf times every timer, other frame callback and event handler, by where it was set up, and main.js imports it first of all', main.split('\n').find((l) => l.startsWith('import ')).includes("from './perfWatch.js'") && ['window.setTimeout = function', 'window.setInterval = function', 'window.requestAnimationFrame = function', 'EventTarget.prototype.addEventListener = function'].every((x) => w.includes(x)) && main.includes('perfWatch.own = step;'));
+  ok('...nothing is wrapped without ?perf', w.includes("const ON = typeof location !== 'undefined' && /[?&]perf\\b/.test(location.search)") && /if \(ON\) \{/.test(w));
+  ok('...and the read-out shows it with the running page animations', hud.includes('other js ${tot.toFixed(0)} ms/s') && hud.includes('document.getAnimations()'));
+}
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

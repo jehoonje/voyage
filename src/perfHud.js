@@ -3,6 +3,7 @@
 // built, the resolution the scene is drawn at, and which of the heavier layers are on. Made so one screenshot from a
 // phone says where the time goes. Off unless asked for: it costs nothing then.
 import { Q, QUALITY } from './quality.js';
+import { takeWatch } from './perfWatch.js';
 
 /** renderer: three's; post: post.js's (for its scale). Returns { frame(now) } to call once at the top of each frame,
  *  or null when ?perf isn't on the address */
@@ -46,6 +47,14 @@ export function createPerfHud(renderer, post, scene = null, pending = null) {
     r[0]++; r[1] += Math.min(cnt, geometry.drawRange.count) / 3 * (inst === Infinity ? 1 : inst);
     return rbd(camera, sc, geometry, material, object, group);
   };
+  // the page's own time outside the frame (perfWatch.js): timers, other frame callbacks, events, a second's worth;
+  // the CSS animations running; the frame loop's time is not in it
+  function outside() {
+    const [tot, rows] = takeWatch(3), all = typeof document.getAnimations === 'function' ? document.getAnimations() : [];
+    const tag = (a) => { const t = a.effect && a.effect.target; return (a.animationName || a.transitionProperty || 'anim') + (t ? '@' + (t.id || (typeof t.className === 'string' && t.className.split(' ')[0]) || t.tagName) : ''); };
+    const names = [...new Set(all.map(tag))].slice(0, 3).join(' ');
+    return `\nother js ${tot.toFixed(0)} ms/s  css anim ${all.length}${names ? ': ' + names : ''}` + (rows.length ? '\n  ' + rows.map(([k, v]) => `${k} ${v.toFixed(0)}`).join('\n  ') : '');
+  }
   function heaviest() {
     const rows = [...shown5].sort((a, b) => b[1][1] - a[1][1]).slice(0, 6).map(([k, [d, t]]) => `${String(k).slice(0, 13)} ${d}d ${(t / 1000).toFixed(0)}k`);
     // and by draw calls (many small draws cost as much as many triangles: a model in hundreds of pieces)
@@ -92,7 +101,7 @@ export function createPerfHud(renderer, post, scene = null, pending = null) {
         + `${QUALITY}${/[?&]fps=[1-9]/.test(location.search) ? ' (fps cap ' + new URLSearchParams(location.search).get('fps') + ')' : ''}  ×${(pr * sc).toFixed(2)} px  shadows ${Q.shadowMap}  light ${Q.light ? 'on' : 'off'}  smaa ${Q.smaa ? 'on' : 'off'}\n`
         + `cpu ${cpu.toFixed(1)} ms (update ${(cpu - rnd).toFixed(1)}  render ${rnd.toFixed(1)})  wait ${Math.max(0, acc / n - cpu).toFixed(1)} ms  loops ${dup ? 1 + dup / n : 1}\n`
         + `up ${ago(now)}  back ${hidden ? ago(now - backAt) + ' ago' : 'never'} (${hidden}×)  ${q ? q + '  ' : ''}tex ${mem.textures} geo ${mem.geometries}\n`
-        + heaviest() + (longs.length ? '\nlong: ' + longs.join('\nlong: ') : '');
+        + heaviest() + outside() + (longs.length ? '\nlong: ' + longs.join('\nlong: ') : '');
       cpuAcc = 0; rAcc = 0; dup = 0;
       shown = now; acc = 0; n = 0; worst = 0; long = 0; calls = 0; tris = 0; sCalls = 0; sTris = 0;
     },

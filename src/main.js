@@ -1,5 +1,6 @@
 // Entry: renderer, player physics, camera, and the main loop.
-import { AIR } from './airlight.js'; // (first of all: it patches three's fog and shadows before any material is made)
+import { watch as perfWatch } from './perfWatch.js'; // (?perf: times every timer and event handler, so it goes before everything that sets one up)
+import { AIR } from './airlight.js'; // (first: it patches three's fog and shadows before any material is made)
 import * as THREE from 'three';
 import { clamp, mix } from './noise.js';
 import { sample, biome, weights, winterAt, WATER_LEVEL } from './world.js';
@@ -3074,6 +3075,7 @@ let stepFails = 0;
 // ?fps=30: draw at most this many frames a second (a test: does a phone that slows down after a few minutes hold
 // steady when it works half as hard?). Off unless asked for.
 let capLast = 0;
+perfWatch.own = step; // (?perf: the frame loop's own time is shown apart from the page's other work)
 function step(now) {
   requestAnimationFrame(step);
   if (fpsCap && now - capLast < 1000 / fpsCap - 4) return;
