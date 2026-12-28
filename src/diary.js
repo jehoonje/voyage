@@ -6,7 +6,10 @@ import { sample, biome } from './world.js';
 import { lang } from './i18n.js';
 
 const KEY = 'echo-diary-day', LOG = 'echo-diary-log';
-const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
+// (a Seoul date as text is slow to work out, about half a millisecond, and update() asks every frame: worked out
+// again only once a minute or so, which is soon enough for the day to turn)
+let dayText = '', dayAt = -1e9;
+const today = () => { const t = Date.now(); if (t - dayAt > 30e3 || t < dayAt) { dayAt = t; dayText = new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' }); } return dayText; };
 
 export function createDiary({ P, progress, db, tt, canAsk = () => false, weather = () => '', placeName = () => '' }) {
   // the day's log (kept through a reload on the same day)

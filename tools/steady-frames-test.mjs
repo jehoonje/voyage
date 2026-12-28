@@ -51,4 +51,15 @@ ok('...but a sandstorm\'s column is still seen coming from far off', read('src/t
 ok('...set each frame in this world (the other world keeps its own, far clear air: 0)', /AIR\.uAirFar\.value\.w = AIR_END;/.test(read('src/sky.js')) && /set\(AIR\.uAirFar\.value, 7400, 58, 0\.12, 0\)/.test(read('src/other/index.js')));
 const { SHEETS } = await import('../src/farland.js').catch(() => ({ SHEETS: null }));
 ok('the far land laid out only as far as the haze lets it be seen (it reached 3.5 km)', SHEETS && SHEETS[1].reach === AIR_END + 100 && SHEETS[1].reach < 3500 && SHEETS[0].reach <= 960);
+// the day's journal asked for Seoul's date every frame (half a millisecond of text work): now once in 30 s
+{
+  const d = read('src/diary.js');
+  let n = 0; const real = Date.prototype.toLocaleDateString; Date.prototype.toLocaleDateString = function (...a) { n++; return real.apply(this, a); };
+  globalThis.localStorage = globalThis.localStorage || { getItem: () => null, setItem() {} };
+  const { createDiary } = await import('../src/diary.js');
+  const P = { x: 0, z: 0 }, diary = createDiary({ P, progress: { areaKm2: () => 0, state: {} }, db: {}, tt: (x) => x });
+  const before = n; for (let i = 0; i < 600; i++) diary.update(1 / 60);
+  Date.prototype.toLocaleDateString = real;
+  ok('the journal works out the date about once in 30 s, not every frame (600 frames)', n - before <= 1 && d.includes('t - dayAt > 30e3'), `${n - before} times`);
+}
 if (failed) { console.log(`\n${failed} failed`); process.exitCode = 1; } else console.log('\nall passed');
