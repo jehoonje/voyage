@@ -68,7 +68,7 @@ export function createPerfHud(renderer, post, scene = null, pending = null) {
   // else happened since (note(): a save, chunks built, a step of the resolution, a place's first discovery), the last
   // three kept on screen, so one screenshot names the cause of a stall while walking
   const upSec = { tex: 0, texB: 0, buf: 0, bufB: 0 }; let domSec = 0; const domSecWhat = new Map();
-  const notes = [], longs = []; let lastCpu = 0, lastR = 0, progsWas = 0, texWas = 0, geoWas = 0;
+  const notes = [], longs = [], longest = []; let lastCpu = 0, lastR = 0, progsWas = 0, texWas = 0, geoWas = 0;
   // the graphics card's share, sampled: every 30th frame waits at its end for the card to finish it (a one-pixel
   // read from a side target), so 'busy' is our work and the card's together, for that frame
   let nth = 0, busyAcc = 0, busyN = 0, sideFb = null; const px1 = new Uint8Array(4);
@@ -104,6 +104,8 @@ export function createPerfHud(renderer, post, scene = null, pending = null) {
         const ups = (u.tex ? ` up tex ${u.tex}×${kb(u.texB)}${bigs ? ' (' + bigs + ')' : ''}` : '') + (u.mip ? ` mips ${u.mip}` : '') + (u.bufB > 64e3 ? ` buf ${u.buf}×${kb(u.bufB)}` : '') + (u.comp ? ` link ${u.comp}` : '') + (watch.dom ? ` dom ${watch.dom} ${top ? top[0] : ''}` : '');
         longs.unshift(`${(now - last).toFixed(0)}ms ${ago(now)}: cpu ${lastCpu.toFixed(0)} (render ${lastR.toFixed(0)}) thread held ${watch.gap.toFixed(0)}${ups}${d(pg, progsWas, 'shader')}${d(mem.textures, texWas, 'tex')}${d(mem.geometries, geoWas, 'geo')}${notes.length ? ', ' + notes.join(', ') : ''}`);
         if (longs.length > 3) longs.pop();
+        // and the longest two since the page opened, kept (the last three alone let a big one scroll away)
+        longest.push([now - last, longs[0]]); longest.sort((a, b) => b[0] - a[0]); if (longest.length > 2) longest.pop();
       }
       progsWas = pg; texWas = mem.textures; geoWas = mem.geometries; notes.length = 0; watch.gap = 0;
       domSec += watch.dom; for (const [k, v] of watch.domWhat) domSecWhat.set(k, (domSecWhat.get(k) || 0) + v); watch.dom = 0; watch.domWhat.clear();
@@ -128,7 +130,7 @@ export function createPerfHud(renderer, post, scene = null, pending = null) {
         + `cpu ${cpu.toFixed(1)} ms (update ${(cpu - rnd).toFixed(1)}  render ${rnd.toFixed(1)})  wait ${Math.max(0, acc / n - cpu).toFixed(1)} ms  loops ${dup ? 1 + dup / n : 1}\n`
         + (busyN ? `busy with the graphics card ${(busyAcc / busyN).toFixed(1)} ms (every 30th frame)\n` : '')
         + `up ${ago(now)}  back ${hidden ? ago(now - backAt) + ' ago' : 'never'} (${hidden}×)  ${q ? q + '  ' : ''}tex ${mem.textures} geo ${mem.geometries}\n`
-        + heaviest() + outside() + (longs.length ? '\nlong: ' + longs.join('\nlong: ') : '');
+        + heaviest() + outside() + (longs.length ? '\nlong: ' + longs.join('\nlong: ') : '') + longest.filter(([, l]) => !longs.includes(l)).map(([, l]) => '\nlongest: ' + l).join('');
       cpuAcc = 0; rAcc = 0; dup = 0; busyAcc = 0; busyN = 0;
       shown = now; acc = 0; n = 0; worst = 0; long = 0; calls = 0; tris = 0; sCalls = 0; sTris = 0;
     },

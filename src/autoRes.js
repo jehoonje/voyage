@@ -15,8 +15,15 @@ export function createAutoRes({ setScale, cap = () => 0 }) {
     const dtm = st.last ? now - st.last : 16.7;
     st.last = now;
     if (dtm > 1000 || paused) return; // a pause (tab away, a dialog, ?bench measuring), not slowness
+    const aim = aimOf();
+    // A lone long frame among frames on time (the phone stopping a moment to put the picture on screen, with hardly
+    // any work of ours in it: 0.12–0.15 s now and then) is not slowness a smaller picture would cure: left out of
+    // the pace, so it neither steps the picture down nor keeps it from climbing back. Long frames one after another
+    // (more than two) are slowness, and count.
+    st.longRun = dtm > aim * 2.5 ? (st.longRun || 0) + 1 : 0;
+    if (st.longRun && st.longRun <= 2) return;
     st.ms += (Math.min(dtm, 100) - st.ms) * 0.08;
-    const s = dtm / 1000, aim = aimOf();
+    const s = dtm / 1000;
     // the phone's own hold, seen
     if (!cap()) {
       if (st.held) { st.fast = st.ms < 22 ? st.fast + s : 0; if (st.fast > 3) { st.held = 0; st.fast = 0; } }

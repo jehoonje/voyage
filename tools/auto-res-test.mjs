@@ -34,6 +34,17 @@ function run(frame, sec, { cap = 0, from } = {}) {
   ok('held at 30 but frames of 50 ms: the picture still gets smaller', k <= 0.8, `scale ${k}`);
   ok('while the hold stays', r.st.held > 30);
 }
+// 3b. frames on time, but now and then the page stops for 0.12–0.15 s with no work of ours in it (the phone putting
+//     the picture on screen): a smaller picture can't help that, so it stays sharp, and climbs back if it was lowered
+{
+  const stall = (k, t) => (Math.floor(t / 1300) !== Math.floor((t + 16.7) / 1300) ? 140 : 1000 / 60); // one 140 ms stop every 1.3 s
+  const { k, ks } = run(stall, 40);
+  ok('on time with a short stop every second or so: the picture stays full size', k === 1 && Math.min(...ks) === 1, `scale ${k}, lowest ${Math.min(...ks)}`);
+  const back = run(stall, 40, { from: { k: RES_MIN, ms: 16.7 } });
+  ok('...and from the smallest it climbs back to full', back.k === 1, `scale ${back.k}`);
+  const slow = run(() => 60, 20);
+  ok('but frames that are all long (60 ms each) still step it down', slow.k < 1, `scale ${slow.k}`);
+}
 // 4. the phone lets go (60 fps again): the hold ends, 16.7 ms is the aim again
 {
   const { r } = run(() => 1000 / 60, 10, { from: { held: 1000 / 30, ms: 33.3 } });
