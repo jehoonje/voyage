@@ -10,7 +10,7 @@ import { takeWatch, watch } from './perfWatch.js';
 export function createPerfHud(renderer, post, scene = null, pending = null) {
   if (typeof location === 'undefined' || !/[?&]perf\b/.test(location.search) || typeof document === 'undefined') return null;
   const el = document.createElement('pre');
-  el.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:99999;margin:0;padding:6px 8px;background:rgba(0,0,0,.62);color:#cfe;font:11px/1.35 ui-monospace,Menlo,monospace;pointer-events:none;white-space:pre;border-radius:6px';
+  el.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:99999;margin:0;padding:6px 8px;background:rgba(0,0,0,.62);color:#cfe;font:11px/1.35 ui-monospace,Menlo,monospace;pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere;right:6px;border-radius:6px';
   document.body.appendChild(el); watch.skip = el; // (its own text changes are not counted)
   renderer.info.autoReset = false; // (one frame's worth across all the passes, reset here at the top of each frame)
   // where a slow frame's time goes: our own work (update, and the render calls that hand the frame to the graphics
@@ -100,14 +100,15 @@ export function createPerfHud(renderer, post, scene = null, pending = null) {
         const d = (a, b, w) => (a > b ? ` +${a - b} ${w}` : '');
         const u = watch.up, kb = (b) => (b > 1e6 ? (b / 1e6).toFixed(1) + 'MB' : (b / 1e3).toFixed(0) + 'kB');
         const top = [...watch.domWhat].sort((a, b) => b[1] - a[1])[0];
-        const ups = (u.tex ? ` up tex ${u.tex}×${kb(u.texB)}` : '') + (u.bufB > 64e3 ? ` buf ${u.buf}×${kb(u.bufB)}` : '') + (u.comp ? ` link ${u.comp}` : '') + (watch.dom ? ` dom ${watch.dom} ${top ? top[0] : ''}` : '');
+        const bigs = u.big.slice().sort((a, b) => b[0] - a[0]).slice(0, 3).map(([b, d]) => `${d} ${kb(b)}`).join(' ');
+        const ups = (u.tex ? ` up tex ${u.tex}×${kb(u.texB)}${bigs ? ' (' + bigs + ')' : ''}` : '') + (u.mip ? ` mips ${u.mip}` : '') + (u.bufB > 64e3 ? ` buf ${u.buf}×${kb(u.bufB)}` : '') + (u.comp ? ` link ${u.comp}` : '') + (watch.dom ? ` dom ${watch.dom} ${top ? top[0] : ''}` : '');
         longs.unshift(`${(now - last).toFixed(0)}ms ${ago(now)}: cpu ${lastCpu.toFixed(0)} (render ${lastR.toFixed(0)}) thread held ${watch.gap.toFixed(0)}${ups}${d(pg, progsWas, 'shader')}${d(mem.textures, texWas, 'tex')}${d(mem.geometries, geoWas, 'geo')}${notes.length ? ', ' + notes.join(', ') : ''}`);
         if (longs.length > 3) longs.pop();
       }
       progsWas = pg; texWas = mem.textures; geoWas = mem.geometries; notes.length = 0; watch.gap = 0;
       domSec += watch.dom; for (const [k, v] of watch.domWhat) domSecWhat.set(k, (domSecWhat.get(k) || 0) + v); watch.dom = 0; watch.domWhat.clear();
       upSec.tex += watch.up.tex; upSec.texB += watch.up.texB; upSec.buf += watch.up.buf; upSec.bufB += watch.up.bufB;
-      watch.up.tex = watch.up.texB = watch.up.buf = watch.up.bufB = watch.up.comp = 0;
+      watch.up.tex = watch.up.texB = watch.up.buf = watch.up.bufB = watch.up.comp = watch.up.mip = 0; watch.up.big.length = 0;
       if (last) {
         const dt = now - last;
         acc += dt; n++; worst = Math.max(worst, dt); if (dt > 50) long++;

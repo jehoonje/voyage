@@ -40,6 +40,8 @@ ok('and the groups with the most draw calls', hud.includes("'\\nmost draws: '"))
   ok('?perf times every timer, other frame callback and event handler, by where it was set up, and main.js imports it first of all', main.split('\n').find((l) => l.startsWith('import ')).includes("from './perfWatch.js'") && ['window.setTimeout = function', 'window.setInterval = function', 'window.requestAnimationFrame = function', 'EventTarget.prototype.addEventListener = function'].every((x) => w.includes(x)) && main.includes('perfWatch.own = step;'));
   ok('...nothing is wrapped without ?perf', w.includes("const ON = typeof location !== 'undefined' && /[?&]perf\\b/.test(location.search)") && /if \(ON\) \{/.test(w));
   ok('...and what went up to the graphics card each frame (textures, buffers, shaders), shown on a long frame and a second at a time', w.includes("for (const n of ['texImage2D', 'texSubImage2D'") && w.includes("for (const n of ['bufferData', 'bufferSubData']") && hud.includes('up tex ${u.tex}') && hud.includes('up/s tex'));
+  ok('a long frame names its large texture uploads by size, and counts mipmap builds', w.includes('u.big.push([b, dims(a, n)])') && w.includes('G.generateMipmap') && hud.includes('mips ${u.mip}') && hud.includes('watch.up.big.length = 0'));
+  ok('long lines wrap inside the screen (on a phone their ends were cut off)', hud.includes('white-space:pre-wrap;overflow-wrap:anywhere;right:6px'));
   ok('...and the read-out shows it with the running page animations', hud.includes('other js ${tot.toFixed(0)} ms/s') && hud.includes('document.getAnimations()'));
 }
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');

@@ -4,7 +4,7 @@
 // code it was set up (file and place in the built file, matched to the source afterwards), and perfHud shows the
 // three that took most in the last second. Imported first of all in main.js so it sees what every module sets up.
 // Off unless ?perf is on the address: nothing is wrapped then.
-export const watch = { on: false, acc: new Map(), total: 0, rafs: 0, own: null, gap: 0, up: { tex: 0, texB: 0, buf: 0, bufB: 0, comp: 0 }, dom: 0, domWhat: new Map(), skip: null }; // own: the game's frame loop (main.js), not counted here
+export const watch = { on: false, acc: new Map(), total: 0, rafs: 0, own: null, gap: 0, up: { tex: 0, texB: 0, buf: 0, bufB: 0, comp: 0, mip: 0, big: [] }, dom: 0, domWhat: new Map(), skip: null }; // own: the game's frame loop (main.js), not counted here
 const ON = typeof location !== 'undefined' && /[?&]perf\b/.test(location.search) && typeof window !== 'undefined';
 if (ON) {
   watch.on = true;
@@ -34,7 +34,11 @@ if (ON) {
   if (typeof WebGL2RenderingContext !== 'undefined') {
     const G = WebGL2RenderingContext.prototype, u = watch.up;
     const bytesOf = (a) => { for (const x of a) if (x && typeof x.byteLength === 'number') return x.byteLength; for (const x of a) if (x && (x.width || x.videoWidth)) return (x.width || x.videoWidth) * (x.height || x.videoHeight) * 4; return 0; };
-    for (const n of ['texImage2D', 'texSubImage2D', 'texImage3D', 'texSubImage3D', 'compressedTexImage2D', 'texStorage2D']) { const f = G[n]; if (f) G[n] = function (...a) { u.tex++; u.texB += bytesOf(a); return f.apply(this, a); }; }
+    // (each upload over 16 kB is named by its size, the largest first on a long frame: which texture a stall came with)
+    const WH = { texSubImage2D: 4, texSubImage3D: 5 }; // (where width and height stand in each call; the rest: 3)
+    const dims = (a, n) => { for (const x of a) if (x && (x.width || x.videoWidth)) return (x.width || x.videoWidth) + 'x' + (x.height || x.videoHeight); const i = WH[n] || 3; return typeof a[i] === 'number' ? a[i] + 'x' + a[i + 1] : '?'; };
+    for (const n of ['texImage2D', 'texSubImage2D', 'texImage3D', 'texSubImage3D', 'compressedTexImage2D', 'texStorage2D']) { const f = G[n]; if (f) G[n] = function (...a) { const b = bytesOf(a); u.tex++; u.texB += b; if (b > 16e3 && u.big.length < 8) u.big.push([b, dims(a, n)]); return f.apply(this, a); }; }
+    { const f = G.generateMipmap; G.generateMipmap = function (...a) { u.mip++; return f.apply(this, a); }; }
     for (const n of ['bufferData', 'bufferSubData']) { const f = G[n]; if (f) G[n] = function (...a) { u.buf++; u.bufB += typeof a[1] === 'number' ? a[1] : bytesOf(a); return f.apply(this, a); }; }
     { const f = G.linkProgram; G.linkProgram = function (...a) { u.comp++; return f.apply(this, a); }; }
   }
