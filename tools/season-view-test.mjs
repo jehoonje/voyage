@@ -10,7 +10,7 @@ globalThis.document = { createElement: el, getElementById: el, body: el(), docum
 globalThis.Request = class { constructor(u) { this.url = u; } }; globalThis.fetch = () => new Promise(() => {});
 globalThis.matchMedia = () => ({ matches: true, addEventListener: noop });
 const { featuredWalks } = await import('../src/walks.js');
-const { treeInView, KEEP_ROUND, VIEW_SPARE, VIEW_TURN } = await import('../src/seasons.js');
+const { treeInView, shadeIn, KEEP_ROUND, VIEW_SPARE, VIEW_TURN } = await import('../src/seasons.js');
 let failed = 0;
 const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`); };
 const walks = featuredWalks().filter((w) => w.trees && w.trees.length > 50);
@@ -37,5 +37,27 @@ ok('no tree that can be in the picture is left out, even just before a turn is c
 ok('...and far fewer are drawn', shown < all * 0.75, `${shown} of ${all} (${Math.round(100 * shown / all)}%)`);
 ok('everything within 70 m stays, whichever way you look (shadows: the sun\'s box is 40 to 55 m)', KEEP_ROUND >= 70 && treeInView({ on: true, x: 0, z: 0, fx: 0, fz: 1, cos: 0.99 }, { x: 0, z: -60 }, 60 * 60));
 ok('looking steeply down, all of them', treeInView({ on: false }, { x: 0, z: -160 }, 160 * 160));
+// their shadows: only the trees whose shadow can land in the sun's box go into the shadow map (sky.js shadowBox)
+{
+  const ts = walks[0].trees, cx = ts.reduce((a, t) => a + t.x, 0) / ts.length, cz = ts.reduce((a, t) => a + t.z, 0) / ts.length, cy = ts[0].y;
+  let cast = 0, lost = 0, all = 0;
+  for (const el of [0.25, 0.6, 1.1]) for (const az of [0.3, 2.1, 4.4]) {
+    const sun = [Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)];
+    const lx = { x: -Math.sin(az), y: 0, z: Math.cos(az) }, ly = { x: sun[1] * lx.z - sun[2] * lx.y, y: sun[2] * lx.x - sun[0] * lx.z, z: sun[0] * lx.y - sun[1] * lx.x };
+    const box = { focus: { x: cx, y: cy, z: cz }, lx, ly, ext: 40 };
+    for (const t of ts) {
+      if ((t.x - cx) ** 2 + (t.z - cz) ** 2 > 170 * 170) continue;
+      all++; const on = shadeIn(box, t); if (on) cast++;
+      // a point of the tree that lands in the box (trunk, crown) and the tree left out: a shadow lost
+      for (const [dx, dy, dz] of [[0, 0, 0], [0, 6, 0], [2, 9, 0], [-2, 12, 1], [0, 14, -2]]) {
+        const x = t.x + dx * t.sc - cx, y = t.y + dy * t.sc * (t.sy || 1) - cy, z = t.z + dz * t.sc - cz;
+        const u = x * lx.x + y * lx.y + z * lx.z, v = x * ly.x + y * ly.y + z * ly.z;
+        if (Math.abs(u) < 40 && Math.abs(v) < 40 && !on) lost++;
+      }
+    }
+  }
+  ok('no tree that can throw a shadow into the sun\'s box is left out of the shadow map', lost === 0, `${lost} lost`);
+  ok('...and far fewer are drawn into it', cast < all * 0.6, `${cast} of ${all} (${Math.round(100 * cast / all)}%)`);
+}
 if (failed) { console.log(`\n${failed} failed`); process.exitCode = 1; } else console.log('\nall passed');
 process.exit(failed ? 1 : 0);

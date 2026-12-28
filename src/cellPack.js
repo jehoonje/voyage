@@ -50,14 +50,20 @@ export function unpackCells(list) {
 /** what a save should hold for this Set of cells: the plain list, or packed once it is too big. Asked every few seconds,
  *  so the packing is kept and only what is new since is added on behind it (a Set keeps its order and only grows) */
 export function createCellKeeper(over = PACK_OVER) {
-  let of = null, bytes = 0, counted = 0, packed = null, upTo = 0;
+  // The cells come in the order they were found (a Set keeps it), and none is ever taken out but by starting over. So
+  // what was found since the last save is read from a place kept in the list, not looked for from its start: every
+  // five seconds while you explore, a map of 200,000 cells was gone through twice over (its size, and what is new since
+  // it was last packed), the most of a save's time (jehoon's phone, Dec 28). The same list comes out.
+  let of = null, bytes = 0, counted = 0, packed = null, upTo = 0, it = null, tail = [];
+  const restart = (set) => { of = set; bytes = counted = 0; packed = null; upTo = 0; it = null; tail = []; };
   return (set) => {
-    if (set !== of || set.size < counted) { of = set; bytes = counted = 0; packed = null; upTo = 0; }
-    if (set.size > counted) { let k = 0; if (counted === 0) bytes = cellBytes(set); else for (const c of set) if (k++ >= counted) bytes += c.length + 4; counted = set.size; }
+    if (set !== of || set.size < counted) restart(set);
+    if (!it) it = set.values(); // (after a start over: from the top)
+    // the cells found since the last call, read on from the kept place (never past the last: a finished reader stays finished)
+    for (let n = set.size - counted; n > 0; n--) { const c = it.next().value; bytes += c.length + 4; if (packed) tail.push(c); }
+    counted = set.size;
     if (bytes <= over) return [...set];
-    if (!packed || set.size - upTo > 6000) { packed = packCells(set); upTo = set.size; return packed.slice(); }
-    const out = packed.slice(); let k = 0;
-    if (set.size > upTo) for (const c of set) if (k++ >= upTo) out.push(c);
-    return out;
+    if (!packed || set.size - upTo > 6000) { packed = packCells(set); upTo = set.size; tail = []; return packed.slice(); }
+    return packed.concat(tail);
   };
 }

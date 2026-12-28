@@ -39,3 +39,16 @@ ok(whole(again, [land, walked]) && cellBytes(again) < 300_000, 'the newer one ta
 const old = [...new Set([...land, ...packed])]; // both open at once: the older app joins its full map with the packed one
 ok(whole(old, [land]) && cellBytes(old) < LIMIT * 0.6, 'the two joined by the older app still fit');
 console.log(`the size of a save: ${n} checks passed`);
+
+// the keeper reads only what is new since its last call (a big map was gone through from its top every five seconds)
+{
+  const { createCellKeeper, packCells } = await import('../src/cellPack.js');
+  const set = new Set(); for (let i = 0; i < 400; i++) for (let j = 0; j < 400; j++) if ((i * 7 + j * 3) % 11) set.add(i + ',' + j);
+  const keep = createCellKeeper(1000), ref = (s, upTo, packed) => packed.concat([...s].slice(upTo));
+  let packed = keep(set), upTo = set.size, same = true;
+  for (let r = 0; r < 5; r++) { for (let k = 0; k < 40; k++) set.add((900 + r) + ',' + k); const out = keep(set); if (JSON.stringify(out) !== JSON.stringify(ref(set, upTo, packed))) same = false; }
+  let t0 = performance.now(); for (let r = 0; r < 20; r++) { set.add('7777,' + r); keep(set); } const per = (performance.now() - t0) / 20;
+  const okk = same && per < 2;
+  console.log(`${okk ? 'PASS' : 'FAIL'}  a save after a little more exploring reads only the new cells, and gives the same list  ${per.toFixed(2)} ms a save, ${set.size} cells`);
+  if (!okk) process.exitCode = 1;
+}

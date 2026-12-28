@@ -25,6 +25,7 @@ import { hash2, vnoise, sstep } from './noise.js';
 import { CHUNK } from './chunks.js';
 import { createXmasParty } from './xmasParty.js';
 import { plazaSnowAt } from './plazaSnow.js';
+import { SHADOW_ONLY } from './layers.js';
 
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const REGION_R = 115; // each region: all-in to ~70 m from its middle, fading out by 115 m
@@ -102,6 +103,20 @@ function twinkling(mat) {
  * start: 'autumn' | 'winter' for the season previews (?autumn / ?winter: place() lays out a region of each near
  * the start), or null: then only the autumn walks out in the world (walks.js) are drawn, as you come near them
  */
+/** can season tree t throw a shadow into the sun's shadow box ({ focus, lx, ly, ext }: sky.js shadowBox; null: say yes):
+ *  its box (trunk foot to crown top, crown wide) seen from the sun, on the shadow map's two axes, as chunks.js does */
+export function shadeIn(box, t) {
+  if (!box) return true;
+  const I = TREE_INFO[t.kind] || { crown: [8, 3] }, top = (I.crown[0] + I.crown[1]) * t.sc * (t.sy || 1) + 1, w = I.crown[1] * t.sc * 1.6 + 1;
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity; const f = box.focus, lx = box.lx, ly = box.ly;
+  for (let k = 0; k < 8; k++) {
+    const x = t.x + (k & 1 ? w : -w) - f.x, y = t.y + (k & 2 ? top : -1) - f.y, z = t.z + (k & 4 ? w : -w) - f.z;
+    const u = x * lx.x + y * lx.y + z * lx.z, v = x * ly.x + y * ly.y + z * ly.z;
+    if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
+  }
+  const e = box.ext + 6; // (and a margin: while the sun steps on, the other of its two lights looks from a degree away: sky.js)
+  return u1 > -e && u0 < e && v1 > -e && v0 < e;
+}
 /** is a season tree t (d2: m² from you) drawn, the eye looking as view says ({ on, x, z, fx, fz, cos }: seasons' showTrees) */
 export function treeInView(view, t, d2) {
   if (!view.on || d2 < KEEP_ROUND * KEEP_ROUND) return true;
@@ -315,7 +330,7 @@ export function createSeasons(scene, world, start = null) {
   }
 
   /* ---------- meshes ---------- */
-  let treePools = null, near = null;
+  let treePools = null, near = null, shadePools = null, shadeKey = '', inSight = [];
   /* ---------- December round the plazas (winter.js): a Christmas tree by each plaza's fire, snowmen, snowy rocks ---------- */
   const xmasTrees = [], xmasGifts = [], hideAround = [];
   (function layDecember() {
@@ -358,6 +373,19 @@ export function createSeasons(scene, world, start = null) {
     const cap = touch ? 170 : 280;
     treePools = {};
     for (const k of TREE_KINDS) treePools[k] = pools(k, cap);
+    // their shadows from twins seen only by the sun's shadow cameras, holding just the trees whose shadow can land
+    // in the sun's shadow box (sky.js): every tree in sight was drawn into the shadow map too, most of them outside
+    // it (jehoon's phone, Dec 28: the shadow pass 0.5 to 1.2 million triangles on the metasequoia road). The same
+    // shadows: three draws nothing into the map from outside the box either.
+    shadePools = {};
+    for (const k of TREE_KINDS) shadePools[k] = treePools[k].map((im) => {
+      if (!im.castShadow) return null;
+      const sh = new THREE.InstancedMesh(im.geometry, im.material, cap);
+      sh.name = im.name; sh.count = 0; sh.frustumCulled = false; sh.castShadow = true; sh.receiveShadow = false;
+      sh.layers.set(SHADOW_ONLY); sh.userData.shadowOnly = true; sh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      if (im.customDepthMaterial) sh.customDepthMaterial = im.customDepthMaterial;
+      im.castShadow = false; group.add(sh); return sh;
+    }).filter(Boolean);
     // scarecrows and heaps of leaves (the preview's and the walks'), the nearest ones
     decorPools = {
       scarecrow: pools('scarecrow', 8, { receive: false }), leafpileA: pools('leafpileA', 90, { shadow: false }), leafpileB: pools('leafpileB', 90, { shadow: false }),
@@ -410,8 +438,10 @@ export function createSeasons(scene, world, start = null) {
     for (const k of TREE_KINDS) count[k] = 0;
     nearTrees = [];
     const seen = trees.map((t) => [t, (t.x - px) ** 2 + (t.z - pz) ** 2]).filter((e) => e[1] < TREE_SIGHT * TREE_SIGHT).sort((a, b) => a[1] - b[1]);
+    inSight = []; shadeKey = ''; // (the shadows chosen again from these: shadeTrees)
     for (const [t, d2] of seen) {
       if (d2 < 50 * 50) nearTrees.push(t);
+      inSight.push(t);
       if (count[t.kind] >= cap || !inView(t, d2)) continue;
       put(treePools[t.kind], count[t.kind]++, t);
     }
@@ -426,6 +456,21 @@ export function createSeasons(scene, world, start = null) {
       put(ims, dn[d.kind]++, d);
     }
     for (const k in dn) for (const im of decorPools[k]) { im.count = dn[k]; im.instanceMatrix.needsUpdate = true; }
+  }
+
+  /** fill the shadow twins with the trees whose shadow can fall in the sun's box (box: sky.js shadowBox, null: all) */
+  function shadeTrees(box) {
+    if (!shadePools) return;
+    const key = box ? [Math.round(box.focus.x / 2), Math.round(box.focus.y / 2), Math.round(box.focus.z / 2), box.lx.x.toFixed(3), box.lx.y.toFixed(3), box.lx.z.toFixed(3), box.ly.x.toFixed(3), box.ly.y.toFixed(3), box.ly.z.toFixed(3), box.ext].join(',') : 'all';
+    if (key === shadeKey) return;
+    shadeKey = key;
+    const count = {}, cap = treePools.mapleA[0].instanceMatrix.count;
+    for (const k of TREE_KINDS) count[k] = 0;
+    for (const t of inSight) {
+      if (count[t.kind] >= cap || !shadeIn(box, t)) continue;
+      put(shadePools[t.kind], count[t.kind]++, t);
+    }
+    for (const k in count) for (const im of shadePools[k]) { im.count = count[k]; im.instanceMatrix.needsUpdate = true; }
   }
 
   /* ---------- the autumn walks out in the world: their trees and things join in as you come near ---------- */
@@ -627,13 +672,14 @@ export function createSeasons(scene, world, start = null) {
   return {
     place,
     get sites() { return sites; },
-    update(dt, px, py, pz, camera = null) {
+    update(dt, px, py, pz, camera = null, shadowBox = undefined) {
       if ((walkT -= dt) <= 0) { walkT = 1.2; addWalks(px, pz); nearWinter = winterNear(px, pz); if (nearWinter) fetchModels(); }
       if (!built) return;
       const near2 = (c) => (px - c.x) ** 2 + (pz - c.z) ** 2 < (REGION_R + TREE_SIGHT) ** 2;
       group.visible = nearWalk || nearWinter || (!!sites && (near2(sites.autumn) || near2(sites.winter)));
       if (!group.visible) return;
       showTrees(px, pz, camera);
+      shadeTrees(shadowBox === undefined ? null : shadowBox);
       showNear(px, pz);
       if ((tidyT -= dt) <= 0) { tidyT = 0.5; tidy(px, pz); }
       updateLeaves(dt, windTime.value);
