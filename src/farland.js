@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { sample, biome, groundColor, LAVA_LOOK } from './world.js';
 import { hash2, vnoise } from './noise.js';
 import { FIRE_FROM, FIRE_TO } from './volcano.js';
+import { mesaVista } from './greatMesas.js';
 import { fallsFrame, fallsWorld, rimEdge, cliffW } from './wonders.js';
 import { AIR_GLSL, AIR, CLOUD_FIELD, AIR_END } from './airlight.js';
 import { CLOUD_LOOKUP } from './cloudSea.js';
@@ -95,7 +96,21 @@ void main(){
   // where it is steep, bare rock in its beds (the near ground does the same: terrainMaterial.js)
   float rock = smoothstep(.92, .74, n.y) * (1. - sea) * (1. - smoothstep(.72, .86, min(g.r, min(g.g, g.b)))) * (1. - snowK * smoothstep(.42, .55, n.y)); // (not under snow, but for the sheerest faces)
   rock *= 1. - fire * .9;
-  g = mix(g, mix(vec3(.45, .43, .39), g, .35) * (.8 + .25 * m + .18 * sin(vW.y * .9 + a * 4.) * fine), rock);
+  // the great mesas past the burning ring (greatMesas.js; only there is desert rock this high): their walls not grey but
+  // in thick red, orange and buff beds a few metres deep, streaked dark with desert varnish down from the ledges, as the
+  // near ground has them (terrainMaterial.js), so a mesa a few hundred metres off is the same red wall close to
+  float gmW = smoothstep(34800., 35600., length(vW.xz)) * smoothstep(42., 70., vW.y) * (1. - fire);
+  vec3 rockG = mix(vec3(.45, .43, .39), g, .35) * (.8 + .25 * m + .18 * sin(vW.y * .9 + a * 4.) * fine);
+  if (gmW > 0.) {
+    float bedY = vW.y / 7.5 + tn(vW.xz * .012) * .7, bedN = fract(sin(floor(bedY) * 12.9898 + 3.1) * 43758.5453);
+    vec3 bedC = bedN < .4 ? vec3(.7, .33, .2) : bedN < .7 ? vec3(.8, .47, .3) : bedN < .88 ? vec3(.62, .27, .18) : vec3(.86, .66, .48);
+    bedC *= .9 + .2 * tn(vec2((vW.x + vW.z) * .08, vW.y * .6));
+    float varnish = smoothstep(.58, .86, tn(vec2((vW.x - vW.z) * .22, vW.y * .018))) * fine;
+    bedC *= (1. - .42 * varnish) * (.86 + .2 * m);
+    rockG = mix(rockG, bedC, gmW);
+    rock = max(rock, smoothstep(.86, .6, n.y) * gmW); // (a mesa's walls are rock all the way down to the fallen rock at their foot)
+  }
+  g = mix(g, rockG, rock);
   g *= 1. + fire * 1.9 * (1. - smoothstep(350., 1700., d)) * (1. - smoothstep(.46, .62, vL.r)); // (its cinders glint: as light, from the air, as the ground they go on from)
   // the burning ring from the air: slabs of old lava, ash and cinders between them, as sharp as the ground one stands on
   float lava = 0., bank = 0.; vec2 fp = vW.xz; float f2 = 0.;
@@ -157,7 +172,7 @@ export function behindCliff(x, z, r) {
 
 /** one tile of a sheet, as a generator: a few corners at a time (yields so the caller can stop between them) */
 export function* tileOf(sheet, ti, tj) {
-  if (sheet === SHEETS[0]) { const T = sheet.step * sheet.n, r = Math.hypot((ti + 0.5) * T, (tj + 0.5) * T); if (r > FIRE_FROM - T * 0.4 && r < FIRE_TO + T * 0.4) sheet = FIRE_SHEET; } // (seen from the air there, streams of lava want a finer one)
+  if (sheet === SHEETS[0]) { const T = sheet.step * sheet.n, cx = (ti + 0.5) * T, cz = (tj + 0.5) * T, r = Math.hypot(cx, cz); if ((r > FIRE_FROM - T * 0.4 && r < FIRE_TO + T * 0.4) || mesaVista(cx, cz, T * 0.75) > 0) sheet = FIRE_SHEET; } // (seen from the air there, streams of lava want a finer one; and the great mesas' sheer walls, greatMesas.js, would be pyramids at 24 m)
   const { step, n, sink, shave = 0 } = sheet, hot = new Float32Array((n + 1) * (n + 1)).fill(-40), N = n + 3, W = n + 1; // (a corner more all round, for the slopes at its edges)
   const x0 = ti * n * step, z0 = tj * n * step, h = new Float32Array(N * N), land = new Float32Array(W * W * 4), lift = new Float32Array(W * W), c = [0, 0, 0];
   let hi = -Infinity;
@@ -166,6 +181,7 @@ export function* tileOf(sheet, ti, tj) {
       const x = x0 + (i - 1) * step, z = z0 + (j - 1) * step, s = sample(x, z), b = biome(s), wd = s.bed > 0.3 ? null : s.bloom > 0.5 ? (groveAt(x, z) > 0.35 ? CHERRY : null) : WOOD[b]; // (no tree stands on a sky lens' dry bed: lens.js)
       const sea = s.h < 0.1 && !s.salt && !(s.fire > 0.5); // (the burning ring's red pools: a stain on its floor)
       let y = sea ? -0.4 : s.h - sink, up = sea ? 0 : SAG;
+      if (s.gmTop > 0) { y += sink * 0.85 * s.gmTop; up *= 1 - 0.85 * s.gmTop; } // (up on a great mesa's flat top, seen along it from close by: lying lower than the ground, its edge showed as a row of square steps; greatMesas.js)
       const foot = behindCliff(x, z, step * 1.5);
       if (foot < s.h - 3) { y = Math.min(y, Math.max(-1.5, foot)); up = 0; } else if (wd && !sea) { const t = wd[0] * (0.75 + 0.5 * hash2(x, z)); y += t; up += t; }
       h[j * N + i] = y; if (y > hi) hi = y;

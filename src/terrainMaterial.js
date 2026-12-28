@@ -91,6 +91,19 @@ diffuseColor.rgb *= 1. - .34 * vS * smoothstep(58., 92., vDist);
   float band = fract(vWP.y*.42 + nA*.25 + vn(p*.05)*.6);
   vec3 sandstone = band < .35 ? vec3(.62,.3,.2) : band < .7 ? vec3(.78,.47,.29) : band < .82 ? vec3(.88,.72,.54) : vec3(.56,.27,.19);
   sandstone *= (.82 + .2*nB + .12*strata*fade) * (1. - .18*crack*fade);
+  // the great mesas past the burning ring (greatMesas.js: walls 100 m and more, and only there is desert rock this
+  // high): their walls in thick beds a few metres deep, each its own shade of red, orange or a paler buff, with thin
+  // pale partings between; and desert varnish, dark streaks run down the faces from the ledges where water spills
+  float bigRock = smoothstep(42., 70., vWP.y) * smoothstep(.6, .9, vD) * smoothstep(34800., 35600., length(vWP.xz)); // (out past the ring only: the red mesas near the plazas keep their look)
+  if (bigRock > 0.) {
+    float bedY = vWP.y / 7.5 + vn(p * .012) * .7 + vn(p * .06) * .08, bed = fract(bedY), bedN = h21(vec2(floor(bedY), 3.));
+    vec3 bedC = bedN < .4 ? vec3(.7, .33, .2) : bedN < .7 ? vec3(.8, .47, .3) : bedN < .88 ? vec3(.62, .27, .18) : vec3(.86, .66, .48);
+    bedC *= .9 + .2 * vn(vec2((vWP.x + vWP.z) * .08, vWP.y * .6)); // (a bed is not one even colour along its length)
+    bedC = mix(bedC, vec3(.9, .78, .62), (1. - smoothstep(0., .05, bed)) * .7); // (a thin pale parting at its foot)
+    float varnish = smoothstep(.58, .86, vn(vec2((vWP.x - vWP.z) * .22, vWP.y * .018))) * (.6 + .4 * vn(vec2((vWP.x - vWP.z) * 1.3, vWP.y * .1)));
+    bedC *= 1. - .42 * varnish * steepF;
+    sandstone = mix(sandstone, mix(sandstone, bedC, .75) * (1. - .18*crack*fade), bigRock);
+  }
   rockC = mix(rockC, sandstone, smoothstep(.2, .6, vD));
 
   // snow: bright, cool hollows

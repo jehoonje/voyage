@@ -7,6 +7,7 @@ import { blossomField, shapeBlossom, carvePonds, blossomPlace, petalsAt, flowerD
 import { reefField, boulderField, reefDepth, REEF_AT, meadowField } from './seaFields.js';
 import { carveOasis, oasesNear } from './oasis.js';
 import { ringAt, shapeRing } from './volcano.js';
+import { greatMesaAt } from './greatMesas.js';
 import { bankWays } from './bankWays.js';
 import { crossings } from './plazaCrossings.js';
 
@@ -150,6 +151,7 @@ let noOasis = false;
 const rawLand = (x, z) => { const was = noOasis; noOasis = true; const s = sample(x, z); noOasis = was; return { h: s.h, desert: biome(s) === 'desert' && !s.salt && !s.swamp && !s.lift && !s.bed }; };
 /** the oases near (x, z) (oasis.js): { x, z, R, a, ang, L } */
 export const oasesAround = (x, z) => oasesNear(x, z, rawLand);
+const GMS = { k: 0, h: 0, rise: 0, river: 0, top: 0 }; // (greatMesas.js's answer, reused)
 export function sample(x, z) {
   const bf = blossomField(x, z); // the blossom hills (blossom.js): always spring there, soft hills, no desert, few peaks
   const c = fbm(x * 0.0011, z * 0.0011, 4); // continents
@@ -214,13 +216,17 @@ export function sample(x, z) {
       duneF = f; duneSea = sea;
     }
   }
+  // the great mesas past the burning ring (greatMesas.js): the valley floor and its tablelands in the place of the dunes
+  greatMesaAt(x, z, h, GMS);
+  const gmesa = GMS.k;
+  if (gmesa > 0) { h = GMS.h; mesaRise = Math.max(mesaRise * (1 - gmesa), GMS.rise); dune *= 1 - gmesa; duneSea *= 1 - gmesa; if (gmesa > 0.5) duneF = -1; }
   // the sea floor offshore: deeper, and shaped (seaDeepen); the shore and the shallows stay as they were
   SEA.rock = 0;
   const deepen = h < -1 ? seaDeepen(x, z, h) : 0;
   h -= deepen;
   h = shapeBlossom(x, z, h, bf); // the blossom hills' low banks lifted, and their rolling swells
   const rv = Math.abs(fbm(x * 0.0022 + 900, z * 0.0022 - 300, 3));
-  const rw = (1 - sstep(0.012, 0.05, rv)) * (1 - mm * 0.85) * (h > -1 ? 1 : 0) * (1 - sand); // rivers
+  const rw = Math.max((1 - sstep(0.012, 0.05, rv)) * (1 - mm * 0.85) * (h > -1 ? 1 : 0) * (1 - sand), gmesa ? GMS.river : 0); // rivers (and the mesa country's own)
   h = mix(h, -2.6, rw);
   // everyday unevenness: low swells and hummocks on dry land, fading out at the water's edge
   const land = sstep(1, 4, h) * (1 - rw);
@@ -254,6 +260,8 @@ export function sample(x, z) {
     duneF, // -1 off the sand seas, else where on its dune the sand lies (0 trough, 0.66 crest, 1 foot of the slip face)
     duneSea, // 0..1 how much of a sand sea this is
     mesaRise, // metres a red mesa's tiers raise the ground here (for the strata's colour only)
+    gmesa, // 0..1 the great mesa country past the burning ring (greatMesas.js): desert however high it stands
+    gmTop: gmesa ? GMS.top : 0, // 0..1 up on one of its flat tops
     oasis: 0, // 0..1 an oasis and its bank: damp sand, a green bank (oasis.js)
     way: BW.way, // 0..1 a trodden path: up out of a gorge by a plaza (bankWays.js), or to a bridge there (plazaCrossings.js)
     wet: 0, // 1 under an oasis's water (nothing grows there)
@@ -270,7 +278,7 @@ export function sample(x, z) {
   }
   // the desert's oases (oasis.js), cut last. (Judging a site the first time samples the land again, which reuses this
   // module's scratch objects: everything above is already copied out into out)
-  if (!noOasis && desertWeight(t, m) > 0.4 && !out.lift && !out.salt) {
+  if (!noOasis && desertWeight(t, m) > 0.4 && !out.lift && !out.salt && !gmesa) { // (none up on a mesa)
     OA.oasis = 0; OA.wet = 0; OA.L = 0;
     carveOasis(x, z, out.h, rawLand, OA);
     out.h = OA.h; out.oasis = OA.oasis; out.wet = OA.wet; out.oasisL = OA.L;
@@ -356,6 +364,7 @@ export function biome(s) {
   const [d, w, f] = weights(s);
   if (WINTER.r && d < 0.5 && zoneAt(WINTER, s.x, s.z) > 0.5) return 'snow'; // the ?winter preview's ground: snowy meadow
   if (d > 0.5 && s.h < 52) return 'desert'; // mesas stay desert
+  if (s.gmesa > 0.5) return 'desert'; // and the great mesas past the ring, however high (greatMesas.js)
   if (peakSnow(s, d) > 0.6) return 'snow'; // (where the snow plainly shows: a desert's high ground is bare, a mountain)
   if (lh > 36) return 'mountain';
   if (s.bloom > 0.5) return 'meadow'; // the blossom hills: a flowering meadow under cherries (their own trees)
@@ -371,7 +380,7 @@ export const BIOME_NAME = {
 const C = {
   beach: [0.91, 0.83, 0.6], beachGold: [0.93, 0.77, 0.5], beachShell: [0.95, 0.92, 0.82], wrack: [0.3, 0.26, 0.17], desert: [0.89, 0.71, 0.44], erg: [0.9, 0.6, 0.33], reg: [0.55, 0.42, 0.3], clayPan: [0.9, 0.83, 0.7], interdune: [0.82, 0.69, 0.5], duneCrest: [0.95, 0.75, 0.48], slipFace: [0.88, 0.52, 0.27], meadow: [0.47, 0.6, 0.33], dryMeadow: [0.66, 0.6, 0.36],
   forest: [0.29, 0.45, 0.23], jungle: [0.2, 0.4, 0.18], mountain: [0.5, 0.46, 0.42], gravel: [0.55, 0.52, 0.46], silt: [0.36, 0.32, 0.26], rockCool: [0.41, 0.42, 0.44], rockWarm: [0.58, 0.48, 0.37], alpine: [0.42, 0.48, 0.3],
-  snow: [0.95, 0.96, 0.98], snowBlue: [0.89, 0.93, 1.0], snowWarm: [0.99, 0.97, 0.93], deep: [0.3, 0.34, 0.3], sprayMoss: [0.2, 0.36, 0.12], deepSand: [0.52, 0.5, 0.42], deepSilt: [0.24, 0.27, 0.25], seagrassBed: [0.25, 0.3, 0.16], mesa: [0.78, 0.45, 0.3], mesaCream: [0.88, 0.7, 0.5], mesaDeep: [0.6, 0.27, 0.17],
+  snow: [0.95, 0.96, 0.98], snowBlue: [0.89, 0.93, 1.0], snowWarm: [0.99, 0.97, 0.93], deep: [0.3, 0.34, 0.3], sprayMoss: [0.2, 0.36, 0.12], deepSand: [0.52, 0.5, 0.42], deepSilt: [0.24, 0.27, 0.25], seagrassBed: [0.25, 0.3, 0.16], mesa: [0.78, 0.45, 0.3], mesaFloor: [0.74, 0.47, 0.32], mesaCream: [0.88, 0.7, 0.5], mesaDeep: [0.6, 0.27, 0.17],
   fallMeadow: [0.68, 0.54, 0.29], fallFloor: [0.56, 0.38, 0.2], // autumn: straw-gold grass, a floor of fallen leaves
   leafFloor: [0.62, 0.26, 0.1], path: [0.5, 0.39, 0.27], // a walk's packed-earth path
   salt: [0.93, 0.93, 0.91], saltClay: [0.66, 0.56, 0.43], saltRind: [0.82, 0.8, 0.75], // the salt flat
@@ -474,6 +483,10 @@ export function groundColor(s, x, z, o, step = 1.5) {
   const rockW = mtn * sstep(34, 42, sh) * (1 - sstep(52, 60, s.h)) * 0.75, turfW = mtn * mt2 * (1 - sstep(36, 44, sh)) * 0.6, oldSnowW = mtn * mt3 * sstep(45, 52, sh) * (1 - sstep(52, 60, s.h)) * 0.85;
   let bedsB = 0, bedsW = 0;
   if (s.mesaRise > 0.5) { const bt = sh * 0.2 + vnoise(x * 0.008 + 3, z * 0.008 - 5) * 0.6; bedsB = sstep(0.3, 0.7, mix(0.5, vnoise(bt, 7.3) * 0.5 + 0.5, fineAt(8, step))); bedsW = d * sstep(0.5, 4, s.mesaRise) * (1 - ergW) * 0.62; }
+  // the great mesas past the ring (greatMesas.js): red rock through and through, the valley floor between them a red-orange
+  // sand and soil, as in canyon country (not the pale sand of the dunes)
+  const gmK = s.gmesa || 0, gmRock = gmK * sstep(3, 14, s.mesaRise || 0);
+  if (gmK > 0) bedsW = Math.max(bedsW, gmRock * 0.82) * (1 - (s.gmTop || 0) * 0.85); // (the beds show in the walls; the tops are the one caprock)
   let duneDs = 0, crestW = 0, slipW = 0;
   if (s.duneF >= 0) { duneDs = d * (s.duneSea || 0); crestW = duneDs * ergW * mix(0.1, 1 - sstep(0, 0.07, Math.abs(s.duneF - 0.66)), fineAt(40, step)) * 0.5; slipW = duneDs * ergW * sstep(0.68, 0.76, s.duneF) * 0.32; }
   const peakW = peakSnow(s, d), beachW = sstep(1.4, 3, sh), deepW = sstep(0, -14, sh);
@@ -490,7 +503,8 @@ export function groundColor(s, x, z, o, step = 1.5) {
       g = mix(g, C.alpine[k], turfW);
       g = mix(g, snowK, oldSnowW);
     }
-    g = mix(g, C.mesa[k], mesaW); // higher desert ground reddens (the great dunes: sand, not rock, however high they stand)
+    g = mix(g, C.mesaFloor[k], gmK * (1 - gmRock) * 0.75); // (the great mesas' valley floor)
+    g = mix(g, C.mesa[k], Math.max(mesaW, gmRock * 0.85)); // higher desert ground reddens (the great dunes: sand, not rock, however high they stand)
     if (dpl > 0.01) { // the open desert between dunes and mesas, as in the Sahara (colour only): broad plains of dark, wind-polished
       // gravel (reg), and here and there a pale crusted clay pan where rain once stood
       g = mix(g, C.reg[k], dpl * regA * 0.6);
@@ -573,7 +587,7 @@ export function splat(s, o, k) {
   if (s.fire > 0.5) { o[k] = 0; o[k + 1] = 1 - s.bare; o[k + 2] = s.bare; o[k + 3] = 0; return; } // (sand and rock: what they look like there is the ring's own, terrainMaterial.js)
   const d = weights(s)[0], sh = s.lift ? s.h - s.lift : s.h;
   const sn = Math.max(peakSnow(s, d), sstep(0.15, 0.6, winterAt(s.x, s.z)) * sstep(1.6, 3, sh) * (1 - d) * (1 - 0.85 * (s.way || 0)), s.salt || 0); // (salt: white as snow)
-  const rk = Math.max(sstep(30, 40, sh) * (1 - sn) * (1 - d), s.seaRock || 0);
+  const rk = Math.max(sstep(30, 40, sh) * (1 - sn) * (1 - d), s.seaRock || 0, (s.gmesa || 0) * sstep(8, 30, s.mesaRise || 0)); // (the great mesas: bare red rock, tops and walls: greatMesas.js)
   const sd = clamp(Math.max(1 - sstep(1.4, 3, sh), d, (s.bed || 0) * 0.85, (s.way || 0) * 0.8) * (1 - rk - sn) * (1 - Math.max(s.swamp || 0, s.marsh || 0)) * (1 - (s.bloom || 0) * sstep(0.4, 1.6, sh)) * (1 - Math.max(s.pond || 0, (s.oasis || 0) * 0.85)), 0, 1); // (a swamp's low ground is mud and moss, not sand; a lens' bed is bare clay; the blossom hills are green to the water)
   o[k] = Math.max(0, 1 - sn - rk - sd);
   o[k + 1] = sd;
