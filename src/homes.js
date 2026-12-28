@@ -856,17 +856,32 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
   }
   /** what the server has in a box round you: new ones shown, changed ones redrawn, and (when the answer held every
    *  home in the box) the ones no longer there taken away */
+  // (built one a frame, not all at once: a whole answer's houses, igloos and furniture in one frame were a stop
+  //  of a second and more on a phone)
+  const toShow = [];
   function sync(rows, box, full) {
     if (!Array.isArray(rows)) return;
     const seen = new Set();
-    for (const r of rows) { if (r.mine) continue; showOther(r); seen.add(keyOf(r)); }
-    if (!full || !box) return;
-    const [bx, bz, half] = box;
-    for (const [k, o] of others) {
-      if (seen.has(k) || !o.fromDb) continue;
-      if (Math.abs(o.x - bx) < half && Math.abs(o.z - bz) < half) { drop(o); others.delete(k); }
+    for (const r of rows) { if (r.mine) continue; seen.add(keyOf(r)); }
+    if (full && box) {
+      const [bx, bz, half] = box;
+      for (const [k, o] of others) {
+        if (seen.has(k) || !o.fromDb) continue;
+        if (Math.abs(o.x - bx) < half && Math.abs(o.z - bz) < half) { drop(o); others.delete(k); }
+      }
+      for (let i = toShow.length - 1; i >= 0; i--) { const q = toShow[i]; if (!seen.has(keyOf(q)) && Math.abs(q.x - bx) < half && Math.abs(q.z - bz) < half) toShow.splice(i, 1); } // (waiting, and gone since)
     }
-    for (const r of rows) { const o = others.get(keyOf(r)); if (o) o.fromDb = true; }
+    for (const r of rows) {
+      if (r.mine) continue;
+      const k = keyOf(r), i = toShow.findIndex((q) => keyOf(q) === k);
+      if (i >= 0) toShow[i] = r; else toShow.push(r); // (a newer answer about the same one: the newer row)
+    }
+  }
+  /** one of the waiting rows built (update() calls it each frame) */
+  function showNext() {
+    const r = toShow.shift(); if (!r) return;
+    showOther(r);
+    const o = others.get(keyOf(r)); if (o) o.fromDb = true;
   }
   /** forget the ones far away */
   function prune(px, pz, far = 900) {
@@ -941,6 +956,7 @@ export function createHomes({ scene, world, P, progress, fx, sfx = null, build =
   }
   let shutT = 0;
   function update(dt, now) {
+    if (toShow.length) showNext();
     if (placing) updatePlacing();
     if ((shutT -= dt) <= 0) { shutT = 0.25; if (!restPhase) { const rec = shutIn(); if (rec) letOut(rec); } }
     if ((clearT -= dt) <= 0) { clearT = 1.2; keepClear(); if (mine.house && needsClearing(mine.house) || mine.igloo && needsClearing(mine.igloo)) markTrees(); }

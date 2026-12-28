@@ -71,4 +71,9 @@ ok('the far land laid out only as far as the haze lets it be seen (it reached 3.
     && m.includes('setHidden(ctxBtn, ') && m.includes('setHidden(ctxAlt, ') && m.includes('setHidden(scopeWatch, ') && m.includes("if (lb.getAttribute('aria-pressed') !== on)")
     && /const setHidden = \(el, v\) => \{ if \(el && el\.hidden !== v\) el\.hidden = v; \};/.test(m));
 }
+// other players' homes from the server: built one a frame, not a whole answer in one frame (a stop of a second and more)
+{
+  const h = read('src/homes.js');
+  ok("the server's homes are built one a frame", h.includes('if (toShow.length) showNext();') && /function sync\(rows, box, full\) \{[\s\S]*?toShow\.push\(r\)/.test(h) && !/for \(const r of rows\) \{ if \(r\.mine\) continue; showOther\(r\);/.test(h));
+}
 if (failed) { console.log(`\n${failed} failed`); process.exitCode = 1; } else console.log('\nall passed');
