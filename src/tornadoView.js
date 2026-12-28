@@ -146,6 +146,7 @@ export const VOLUME_FRAG = /* glsl */ `
 varying vec2 vUv;
 uniform mat4 uUnproj; uniform mat4 uViewM; uniform vec4 uRect; uniform vec3 fogColor; uniform float fogNear, fogFar, uMid;
 ${TORNADO_GLSL}
+#define AIR_NO_END
 ${AIR_GLSL}
 void main(){
   vec2 n = mix(uRect.xy, uRect.zw, vUv);

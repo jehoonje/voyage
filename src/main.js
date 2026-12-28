@@ -3376,7 +3376,7 @@ function stepInner(now) {
   trade.update(dt);
   { const riding = vehicles.riding || raft.aboard; if (riding !== wasRiding) { wasRiding = riding; if (riding) radio.rideOn(); else radio.rideOff(); } }
   const indoors = homes.cabin.placed, standY = indoors ? homes.cabin.groundY : P.y; // (the house's room is a room of its own up above: the weather and the world go by the house itself)
-  if (seasons) seasons.update(dt, P.x, standY, P.z);
+  if (seasons) seasons.update(dt, P.x, standY, P.z, camera); // (camera: the season trees well behind the view are left out)
   updateBio(dt, P.x, P.z);
   blossomView.update(dt, P.x, P.z, now * 0.001); // (the blossom hills keep a fair sky)
   wonders.update(dt, now, P.x, P.z, worldTime(), weather.last, env.light); // (its weather first: the salt flat keeps its own)

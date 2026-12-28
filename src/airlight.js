@@ -20,7 +20,8 @@ import * as THREE from 'three';
 
 const v4 = (x = 0, y = 0, z = 0, w = 0) => ({ x, y, z, w });
 /** m: by here everything is lost in the haze (the far land is laid only a little past it: farland.js) */
-export const AIR_END = 2000;
+export const AIR_END = 1200; // (2000 at first: the far ridges' coarse peaks still stood out over the mist in the lowlands, dark pieces floating on
+// the sky — jehoon's phone, Dec 28 — so the air closes as the far land grows coarse, ~1 km: farland.js)
 export const AIR = {
   uAirSun: { value: v4(0, 1, 0, 0) },   // xyz: toward the sun, as the camera sees it; w: how strongly the haze glows round it
   uAirUp: { value: v4(0, 1, 0, 0) },    // xyz: up, as the camera sees it; w: the eye's height (m)
@@ -97,7 +98,12 @@ vec3 soundShell(vec3 v, vec4 from, vec4 c){
 float airLost(float d, float y, float near, float far){
   float a = max(uAirUp.w - uAirBand.w, 0.), b = max(y - uAirBand.w, 0.), H = uAirFar.y;
   float thick = abs(b - a) < .5 ? exp(-min(a, b) / H) : H * (exp(-a / H) - exp(-b / H)) / (b - a); // the mist passed through, 1 down in it
-  return 1. - (1. - smoothstep(near, far, d * thick)) * exp(-d / uAirFar.x) * (uAirFar.w > 0. ? 1. - smoothstep(uAirFar.w * .5, uAirFar.w, d) : 1.);
+#ifdef AIR_NO_END
+  float end = 1.; // (a sandstorm's column: seen coming from far off, as it always was: tornadoView.js)
+#else
+  float end = uAirFar.w > 0. ? 1. - smoothstep(uAirFar.w * .5, uAirFar.w, d) : 1.;
+#endif
+  return 1. - (1. - smoothstep(near, far, d * thick)) * exp(-d / uAirFar.x) * end;
 }
 /** the haze's own colour looking along v (in the camera's own space) */
 vec3 airGlow(vec3 v, vec3 base){

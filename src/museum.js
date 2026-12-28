@@ -15,6 +15,7 @@
 // The building is solid: its podium and walls are circles the walker can't pass (the door and steps the way in), its
 // floor and steps are ground to stand on (floorAt), its ceiling a lid for a jump and for the camera.
 import * as THREE from 'three';
+import { mergeStill } from './mergeStill.js';
 import { LAY } from './museumLayout.js';
 import { sample } from './world.js';
 import { meetingCamps } from './hubs.js';
@@ -35,6 +36,7 @@ export const FISH_IDS = Object.keys(FISH);
 export const SEA_IDS = [...LAY.sea.hung, ...LAY.sea.plinths].map((s) => s.kind);
 const H = LAY.hall, W = LAY.walls, PO = LAY.podium, ST = LAY.steps, FL = LAY.floor;
 const NEAR = 140; // m: built (and its records read) this close
+const INNER_SEEN = 90; // m: the hall's insides drawn this close (museum 187 draws from a glider passing by: jehoon's phone, Dec 28)
 // the treasures' cases (treasureList.js): two rows of six, down the west side between the fish wall and the sea's creatures
 const TRE = { x: [-9.35, -8.15], z: LAY.relics.z, top: 1.86, glass: 0.72, w: 0.74 };
 const RELIC_SCALE = 2.4; // the relics (small things) are shown larger than life, so they read from across the hall
@@ -227,6 +229,7 @@ export function createMuseum({ scene, P, models = null, treasureModels = null, s
   if (!models) models = createModels(MUSEUM_FILES);
   let fetching = false;
   let built = false, building = null, loadAt = -1e9, loading = false;
+  const outdoor = new Set(); // (the sign at the foot of the steps: seen from outside)
   const records = new Map(); // key → { key, kind, size, name, at, mine }
   let letters = []; // [{ id, from, note, name, at, mine }]
   const shown = { fish: new Map(), sea: new Map(), relic: new Map(), letters: [] };
@@ -267,24 +270,27 @@ export function createMuseum({ scene, P, models = null, treasureModels = null, s
     const m = models.make('museum', { raw: true });
     if (!m) return false;
     building = m;
+    const litCache = new Map();
     m.traverse((o) => {
       if (!o.isMesh) return;
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       // (the lantern's glass lets the sun in; the hall's own surfaces, and the sky seen through the skylight, light themselves)
       if (mats.some((q) => /glass/.test(q.name))) o.castShadow = false;
       // (and the pale stone outside a little too: limestone stays light in the shade)
-      const sw = (q) => (/_in(_vc)?$/.test(q.name) ? litWithin(q, 1) : /glass_in/.test(q.name) ? litWithin(q, 1.6) : /^(ashlar|lime)_vc$/.test(q.name) ? litWithin(q, 0.32) : q);
+      const lit = (q, k) => litCache.get(q.uuid + k) || litCache.set(q.uuid + k, litWithin(q, k)).get(q.uuid + k); // (one lit copy for each material, shared by every part that wears it: so they can be drawn together, mergeStill.js)
+      const sw = (q) => (/_in(_vc)?$/.test(q.name) ? lit(q, 1) : /glass_in/.test(q.name) ? lit(q, 1.6) : /^(ashlar|lime)_vc$/.test(q.name) ? lit(q, 0.32) : q);
       o.material = Array.isArray(o.material) ? o.material.map(sw) : sw(o.material);
     });
     group.add(m);
     group.position.set(s.x, s.y, s.z); group.rotation.y = s.face;
+    mergeStill(m); // (the hall itself, some hundred and fifty parts: one draw for each kind of surface)
     // the sign at the foot of the steps
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65), new THREE.MeshLambertMaterial({ map: label([tt('Museum'), tt('Fish · sea creatures · relics · letters')], 1024, 256, { font: 'bold 120px serif', small: '52px serif', bg: '#2d3a33', ink: '#e9dcb4' }) }));
-    sign.position.set(ST.x1 + 2.2, 1.1, ST.z1 + 0.6); sign.rotation.y = -0.35; group.add(sign);
+    sign.position.set(ST.x1 + 2.2, 1.1, ST.z1 + 0.6); sign.rotation.y = -0.35; group.add(sign); outdoor.add(sign);
     const post = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.85, 0.12), new THREE.MeshLambertMaterial({ color: 0x5a3a24 }));
-    post.position.copy(sign.position); post.position.y -= 0.02; post.rotation.y = sign.rotation.y; post.translateZ(-0.07); group.add(post);
+    post.position.copy(sign.position); post.position.y -= 0.02; post.rotation.y = sign.rotation.y; post.translateZ(-0.07); group.add(post); outdoor.add(post);
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.8, 0.12), post.material);
-    for (const dx of [-1.1, 1.1]) { const q = leg.clone(); q.position.copy(post.position); q.rotation.y = post.rotation.y; q.translateX(dx); q.position.y = 0.4; group.add(q); }
+    for (const dx of [-1.1, 1.1]) { const q = leg.clone(); q.position.copy(post.position); q.rotation.y = post.rotation.y; q.translateX(dx); q.position.y = 0.4; group.add(q); outdoor.add(q); }
     // glass hoods over the relic cases
     const glassMat = new THREE.MeshLambertMaterial({ color: 0xcfe3ea, transparent: true, opacity: 0.16, depthWrite: false, emissive: 0x22313a });
     const R = LAY.relics;
@@ -627,6 +633,9 @@ export function createMuseum({ scene, P, models = null, treasureModels = null, s
         if (performance.now() - loadAt > 90e3) reload();
       }
       group.visible = built && d < NEAR + 60;
+      // what stands inside the hall (the fish wall, the sea's creatures, relics, letters, the cases) can't be told apart
+      // through its windows from further off than this: left out till you come closer, the hall itself always there
+      if (built) { const inner = d < INNER_SEEN; for (const o of group.children) if (o !== building && !outdoor.has(o)) o.visible = inner; }
       if (!paper.hidden && d > 40) closeLetter(); // (gone from the museum: put the letter away)
       // (the sea's models came in after the hall was dressed: hang them now)
       if (built && !seaShown && seaModels && (seaCheck += dt) > 2) { seaCheck = 0; seaModels.want(); if (seaModels.has(SEA_SPECIES.shark.model)) dress(); }

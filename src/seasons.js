@@ -29,6 +29,7 @@ import { plazaSnowAt } from './plazaSnow.js';
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const REGION_R = 115; // each region: all-in to ~70 m from its middle, fading out by 115 m
 const TREE_SIGHT = 170;
+export const KEEP_ROUND = 70, VIEW_SPARE = 0.7, VIEW_TURN = 0.3; // m round you always drawn (past the sun's shadow box, 40 or 55 m, and a long shadow: sky.js); rad of cone past the view's edge; rad of turn that chooses again
 const TREE_INFO = { mapleA: { r: 0.4, crown: [5.0, 2.4] }, mapleB: { r: 0.38, crown: [4.6, 2.1] }, ginkgo: { r: 0.32, crown: [5.6, 1.7] }, seqA: { r: 0.5, crown: [9.5, 2.0] }, seqB: { r: 0.45, crown: [8.2, 1.8] } };
 const TREE_KINDS = Object.keys(TREE_INFO);
 const SEQ_LEAVES = [[0.72, 0.3, 0.12], [0.82, 0.42, 0.16], [0.62, 0.24, 0.1]];
@@ -101,6 +102,12 @@ function twinkling(mat) {
  * start: 'autumn' | 'winter' for the season previews (?autumn / ?winter: place() lays out a region of each near
  * the start), or null: then only the autumn walks out in the world (walks.js) are drawn, as you come near them
  */
+/** is a season tree t (d2: m² from you) drawn, the eye looking as view says ({ on, x, z, fx, fz, cos }: seasons' showTrees) */
+export function treeInView(view, t, d2) {
+  if (!view.on || d2 < KEEP_ROUND * KEEP_ROUND) return true;
+  const dx = t.x - view.x, dz = t.z - view.z, l = Math.hypot(dx, dz);
+  return l < 14 || (dx * view.fx + dz * view.fz) / l > view.cos;
+}
 export function createSeasons(scene, world, start = null) {
   const group = new THREE.Group();
   group.name = 'seasons';
@@ -376,17 +383,37 @@ export function createSeasons(scene, world, start = null) {
   }
 
   let treesAt = null, nearTrees = [];
-  function showTrees(px, pz) {
-    if (treesAt && (px - treesAt[0]) ** 2 + (pz - treesAt[1]) ** 2 < 36) return;
+  // which way the eye looks: a tree well behind it is left out (they were all drawn, whole, out to 170 m round you,
+  // and from over a maple wood a million triangles of them; jehoon's phone, Dec 28). Those near you all stay, for
+  // their shadows and for a quick turn; the rest are kept within a wide cone round the view, chosen again whenever the
+  // view has turned a little, long before the edge of the cone can come into sight. Looking steeply down, all of them.
+  let eyeYaw = null;
+  const view = { on: false, x: 0, z: 0, fx: 0, fz: 1, cos: -1 };
+  function eyeFrom(cam) {
+    if (!cam) { view.on = false; return false; }
+    const e = cam.matrixWorld.elements, fx = -e[8], fz = -e[10], h = Math.hypot(fx, fz);
+    const was = view.on;
+    view.on = h > 0.55; // (looking down more steeply than about 57°: the whole round of the ground is in view)
+    if (!view.on) return was;
+    const half = Math.atan(Math.tan((cam.fov * Math.PI) / 360) * Math.max(cam.aspect || 1, 1)); // (the wider of the two half-angles)
+    view.x = e[12]; view.z = e[14]; view.fx = fx / h; view.fz = fz / h; view.cos = Math.cos(Math.min(Math.PI, half + VIEW_SPARE));
+    const yaw = Math.atan2(view.fx, view.fz), turned = eyeYaw === null || Math.abs(Math.atan2(Math.sin(yaw - eyeYaw), Math.cos(yaw - eyeYaw))) > VIEW_TURN;
+    if (turned) eyeYaw = yaw;
+    return turned || !was;
+  }
+  const inView = (t, d2) => treeInView(view, t, d2);
+  function showTrees(px, pz, cam = null) {
+    const turned = eyeFrom(cam);
+    if (!turned && treesAt && (px - treesAt[0]) ** 2 + (pz - treesAt[1]) ** 2 < 36) return;
     treesAt = [px, pz];
     const count = {}, cap = treePools.mapleA[0].instanceMatrix.count;
     for (const k of TREE_KINDS) count[k] = 0;
     nearTrees = [];
     const seen = trees.map((t) => [t, (t.x - px) ** 2 + (t.z - pz) ** 2]).filter((e) => e[1] < TREE_SIGHT * TREE_SIGHT).sort((a, b) => a[1] - b[1]);
     for (const [t, d2] of seen) {
-      if (count[t.kind] >= cap) continue;
-      put(treePools[t.kind], count[t.kind]++, t);
       if (d2 < 50 * 50) nearTrees.push(t);
+      if (count[t.kind] >= cap || !inView(t, d2)) continue;
+      put(treePools[t.kind], count[t.kind]++, t);
     }
     for (const k in count) for (const im of treePools[k]) { im.count = count[k]; im.instanceMatrix.needsUpdate = true; }
     // the scarecrows and heaps nearest you
@@ -600,13 +627,13 @@ export function createSeasons(scene, world, start = null) {
   return {
     place,
     get sites() { return sites; },
-    update(dt, px, py, pz) {
+    update(dt, px, py, pz, camera = null) {
       if ((walkT -= dt) <= 0) { walkT = 1.2; addWalks(px, pz); nearWinter = winterNear(px, pz); if (nearWinter) fetchModels(); }
       if (!built) return;
       const near2 = (c) => (px - c.x) ** 2 + (pz - c.z) ** 2 < (REGION_R + TREE_SIGHT) ** 2;
       group.visible = nearWalk || nearWinter || (!!sites && (near2(sites.autumn) || near2(sites.winter)));
       if (!group.visible) return;
-      showTrees(px, pz);
+      showTrees(px, pz, camera);
       showNear(px, pz);
       if ((tidyT -= dt) <= 0) { tidyT = 0.5; tidy(px, pz); }
       updateLeaves(dt, windTime.value);

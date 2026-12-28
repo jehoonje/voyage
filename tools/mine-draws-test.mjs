@@ -56,6 +56,22 @@ const twin = new THREE.Group(); scene.add(twin);
   ok('...every triangle, where it stood', now.t === before.t && bb.min.distanceTo(ab.min) < 1e-4 && bb.max.distanceTo(ab.max) < 1e-4, `${before.t} / ${now.t} triangles`);
   ok('...and it still throws a shadow', g.children.find((c) => c.userData.merged).castShadow === true);
 }
+// see-through parts and parts with different shader patches stay apart; the museum's hall is put together too, its insides left out from afar
+{
+  const g = new THREE.Group(); scene.add(g);
+  const glass = new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.2 });
+  for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), glass); m.position.x = i * 2; g.add(m); }
+  const a = new THREE.MeshLambertMaterial(), b = a.clone(), c = a.clone();
+  const u1 = { value: 1 }, u2 = { value: 0.3 }; b.onBeforeCompile = (sh) => { sh.uniforms.k = u1; }; c.onBeforeCompile = (sh) => { sh.uniforms.k = u2; };
+  for (const m of [b, c]) { const q = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m); q.position.z = 3; g.add(q); const r = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m); r.position.z = 5; g.add(r); }
+  mergeStill(g);
+  const glassLeft = g.children.filter((o) => o.material === glass && !o.userData.merged).length, merged = g.children.filter((o) => o.userData.merged).length;
+  ok('see-through parts keep their own order of drawing (not merged)', glassLeft === 3);
+  ok('parts patched alike in text but holding different values are never put together', merged === 2, `${merged} merged meshes`);
+  const mu = (await import('node:fs')).readFileSync(new URL('../src/museum.js', import.meta.url), 'utf8');
+  ok('the museum\'s hall is put together, one lit copy of each material shared by its parts', mu.includes('mergeStill(m);') && mu.includes('litCache.get(q.uuid + k)'));
+  ok('...and its insides are left out from further than 90 m, the hall and the sign always there', /const INNER_SEEN = 90;/.test(mu) && mu.includes("if (o !== building && !outdoor.has(o)) o.visible = inner;") && mu.includes('outdoor.add(sign);'));
+}
 // the seams are not merged: one goes bare when worked
 {
   const node = mine.nodes[0];

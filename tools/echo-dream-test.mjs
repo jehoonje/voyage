@@ -105,7 +105,7 @@ const DEG = Math.PI / 180;
     for (const [x, z] of [[0, 0], fallsWorld(-200, 0, G), fallsWorld(120, 0, G)]) if (behindCliff(x, z, 36) !== Infinity) stray++;
     ok('...but for the last corner before a great falls\' cliff, let down so nothing coarse stands before the rock', sunk === let0 && stray === 0, `${sunk} of ${let0}`);
   }
-  ok('...and it reaches as far as the haze lets one see (2 km: past that the air takes it, airlight.js)', SHEETS[1].reach >= 2000 && SHEETS[0].step < SHEETS[1].step);
+  ok('...and it reaches as far as the haze lets one see (past 1.2 km the air takes it, airlight.js)', SHEETS[1].reach >= 1200 && SHEETS[0].step < SHEETS[1].step);
 }
 
 /* ---------------- a call ---------------- */

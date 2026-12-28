@@ -42,12 +42,13 @@ ok('the lamp in a house or an igloo is never taken out of the scene', !/roomLigh
 }
 const { AIR, AIR_END } = await import('../src/airlight.js');
 const air = read('src/airlight.js');
-ok('the air closes by 2 km, from half that on', AIR_END === 2000 && AIR.uAirFar.value.w === AIR_END && air.includes('* (uAirFar.w > 0. ? 1. - smoothstep(uAirFar.w * .5, uAirFar.w, d) : 1.)'));
+ok('the air closes by 1.2 km, from half that on (where the far land grows coarse)', AIR_END === 1200 && AIR.uAirFar.value.w === AIR_END && air.includes('float end = uAirFar.w > 0. ? 1. - smoothstep(uAirFar.w * .5, uAirFar.w, d) : 1.;'));
+ok('...but a sandstorm\'s column is still seen coming from far off', read('src/tornadoView.js').includes('#define AIR_NO_END\n${AIR_GLSL}') && air.includes('#ifdef AIR_NO_END'));
 {
   const lost = (d, x = 2900, w = AIR_END) => { const s = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }; return 1 - Math.exp(-d / x) * (1 - s(w * 0.5, w, d)); };
-  ok('...a ridge by day, as before up to a kilometre, four fifths gone at 1.6 km, gone at 2', Math.abs(lost(900) - (1 - Math.exp(-900 / 2900))) < 1e-9 && lost(1600) > 0.75 && lost(2000) === 1, `${lost(900).toFixed(2)} ${lost(1600).toFixed(2)} ${lost(2000).toFixed(2)}`);
+  ok('...a ridge by day as before up to 600 m, four fifths gone at 1 km (where the coarse land starts), gone at 1.2 km', Math.abs(lost(590) - (1 - Math.exp(-590 / 2900))) < 1e-9 && lost(1000) > 0.78 && lost(1200) === 1, `${lost(590).toFixed(2)} ${lost(1000).toFixed(2)} ${lost(1200).toFixed(2)}`);
 }
 ok('...set each frame in this world (the other world keeps its own, far clear air: 0)', /AIR\.uAirFar\.value\.w = AIR_END;/.test(read('src/sky.js')) && /set\(AIR\.uAirFar\.value, 7400, 58, 0\.12, 0\)/.test(read('src/other/index.js')));
 const { SHEETS } = await import('../src/farland.js').catch(() => ({ SHEETS: null }));
-ok('the far land laid out only as far as the haze lets it be seen (it reached 3.5 km)', SHEETS && SHEETS[1].reach === AIR_END + 100 && SHEETS[1].reach < 3500);
+ok('the far land laid out only as far as the haze lets it be seen (it reached 3.5 km)', SHEETS && SHEETS[1].reach === AIR_END + 100 && SHEETS[1].reach < 3500 && SHEETS[0].reach <= 960);
 if (failed) { console.log(`\n${failed} failed`); process.exitCode = 1; } else console.log('\nall passed');
