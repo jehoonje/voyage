@@ -22,7 +22,7 @@ const { sample } = await import('../src/world.js');
 const H = (x, z) => sample(x, z).h, DT = 1 / 30;
 const find = (cls, root) => { for (const k of root.kids || []) { if (k && k.className && k.className.split(' ').includes(cls)) return k; const q = k && k.kids && find(cls, k); if (q) return q; } return null; };
 /** the game opened on a save's folk page ({ done, own, on, seen }) */
-export function open(folk = { done: {}, own: {}, on: {}, seen: {} }, items = {}, lvl = 6) {
+export function open(folk = { done: {}, own: {}, on: {}, seen: {} }, items = {}, lvl = 30) {
   body.kids = []; const log = [];
   const pr = { log, state: { items, lvl, craft: { folk: cleanFolk(JSON.parse(JSON.stringify(folk))) } }, touch: noop, toast: (...a) => log.push(a), gain(x) { log.push(['xp', x]); }, addBuff: noop, takeItem(id, k) { if ((this.state.items[id] || 0) < k) return false; this.state.items[id] -= k; return true; } };
   const P = { x: 0, y: 0, z: 0, face: 0, vx: 0, vz: 0, vy: 0, grounded: true, swim: false, pace: 1 }, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 390 / 844, 0.1, 500), rewards = createRewards(pr);

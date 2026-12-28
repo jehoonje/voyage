@@ -72,11 +72,11 @@ export function createCrafting({ progress, onMade, build = null, P = null, gifts
   }
   const lvlLock = (g) => (g.lvl && progress.state.lvl < g.lvl ? tt('Lv.{n}', { n: g.lvl }) + ' · ' : '');
 
-  /** what the people give: gifts() → { parts (givers.js giftParts), from: the level they begin to ask at, or 0 once they do } */
+  /** what the people give: gifts() → { parts (givers.js giftParts), from, quest, more (giftHead) } */
   function giftRows() {
     const G = gifts && gifts(); if (!G) return '';
     const all = G.parts.reduce((n, p) => n + p.rows.length, 0), have = G.parts.reduce((n, p) => n + p.have, 0);
-    return `<li class="part big"><b>${tt('From the people you meet')}</b><span>${have}/${all}</span><small>${G.from ? tt('Do them a favour and it is yours · they begin to ask at Lv.{n}', { n: G.from }) + ' · <span>' + tt('You are Lv.{n}', { n: progress.state.lvl }) + '</span>' : tt('Do them a favour and it is yours · look for the ❗ over their heads')}</small></li>`
+    return `<li class="part big"><b>${tt('From the people you meet')}</b><span>${have}/${all}</span><small>${G.from ? tt('Do them a favour and it is yours · they begin to ask at Lv.{n}', { n: G.from }) + ' · <span>' + tt('You are Lv.{n}', { n: progress.state.lvl }) + '</span>' : (G.quest ? tt('Finish the quest you are on, and you can take another · {quest}', { quest: G.quest }) : tt('Do them a favour and it is yours · look for the ❗ over their heads') + (G.more ? ' · ' + tt('more of them ask at Lv.{n}', { n: G.more }) : ''))}</small></li>`
       + G.parts.map((p) => `<li class="part"><b>${tt(p.title)}</b><span>${p.have}/${p.rows.length}</span></li>` + p.rows.map(({ id, own, how }) => {
         const R = REWARDS[id];
         return `<li class="gift${own ? '' : ' off'}" data-gift="${id}"><span class="ico">${R.icon}</span><span class="txt"><b>${tt(R.name)}</b><small>${tt(R.desc)}</small>`

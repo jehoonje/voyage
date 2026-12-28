@@ -16,8 +16,8 @@ import { EMOTES } from '../emotes.js';
 import { speak, voiceOf } from './voice.js';
 import { FRIEND, FIRST_BEATS, BUGGY_BY, settleFriend } from './first.js';
 import { makeGlow, pointAt } from '../beacon.js';
+import { goId as goOf, begun, underWay, heldBack, questNow } from './ladder.js';
 
-export const FOLK_LVL = 6; // the level the stories begin at
 export const FAR_HOUSE = 700, SHOW = 110, KEEP = 150, NEAR = 4.5, DWELL = 2, REACH = 13; // m, s: house up; person drawn; let go of; how near counts; how long; how far a tap reaches
 const BREAK = 17, AWAY = 9, FIRE_AT = 1.35, FIRE_SEE = 380;
 const LAST = 99, RACE_M = 120, STILL = 10, WITH = 1.5, WITH_R = 12, FIND_R = [13, 30], FOUND = 3.2, LEAN = 2.5; // (with: s of an emote together, and how near; find: how far off the things lie, and how near is found)
@@ -63,7 +63,7 @@ export const beatTime = (s, ko) => (/^[.…]+$/.test(s) ? 2 : clamp(1.7 + s.leng
 const TAP_REST = 0.22; // s: two taps in a row are one
 
 /** kept with what is done (rewards.js): a search promised, and each thing of it found; it goes on from there */
-const goId = (q) => q.id + 'go', gotId = (q, i) => q.id + 'n' + i;
+const goId = (q) => goOf(q.id), gotId = (q, i) => q.id + 'n' + i;
 export function createFolk(ctx) {
   const { scene, camera, P, world, homes, fires, progress, rewards, bots, tt, ko, sfx, hero } = ctx;
   const now = () => performance.now() / 1000, ground = (x, z) => Math.max(sample(x, z).h, world.groundAt ? world.groundAt(x, z) ?? -1e9 : -1e9, ctx.deck(x, z) ?? -1e9);
@@ -102,10 +102,17 @@ export function createFolk(ctx) {
   const done = () => rewards.done;
   let trial = 0; // (a story shown as ended just to look at it: main.js ?ending=)
   const over = (st) => st.id === trial || ended(st, done());
-  /** the stories begin at Lv.6 (jehoon, Dec 27: to begin with there is one thing to do, and people asking all round the plaza only
-   *  confused). Before that someone met has a word for you and no more; the first friend at the plaza, and a story begun already, go on */
-  const mayAsk = (p) => p === FRIEND || (progress.state.lvl || 1) >= FOLK_LVL || storyOf(p.story).path.some(([, k]) => done()[k]) || (BEATS[p.id] || []).some((q) => done()[q.id]);
-  const news = (r) => (r.p.mateOf || !mayAsk(r.p) ? null : beatFor(r.p.id, done()));
+  /** each story opens at a level of its own, and one is under way at a time (ladder.js). Whoever cannot ask yet has a word for you
+   *  all the same, and says what it waits for */
+  let turn = null; const lvl = () => (ctx.lvl ? ctx.lvl() : progress.state.lvl || 1);
+  const on = () => turn || (turn = underWay(done(), rewards.now)), hold = (st) => heldBack(st, done(), lvl(), on());
+  /** gone on with a step of it: this is the one now, till its end */
+  function take(st) { turn = null; const id = st.id && begun(st, done()) && !ended(st, done()) ? st.id : 0; if (st.id && rewards.now !== id) rewards.set('now', id); }
+  /** what somebody has to ask or tell now: who has it wears the ❗. In a story under way only whoever comes next */
+  function news(r) {
+    if (r.p.mateOf || (deed && deed.r !== r) || hold(r.st)) return null;
+    const q = beatFor(r.p.id, done()); return q && r.st.id && !isStep(r.st, q.id) && on().includes(r.st) ? null : q;
+  }
   /** their own place, or with the others once their story has ended */
   function placeOf(r) {
     if (r.p.mateOf) { const q = placeOf(r.main), [x, z, face] = r.p.at; return { e: q.e, at: placeFrom(q.at, { x, z, face }) }; }
@@ -172,10 +179,13 @@ export function createFolk(ctx) {
     const d = { ...done(), ...(id ? { [id]: 1 } : {}) }, nx = nextStep(r.st, d), then = r.st.then, to = nx ? homeOf(byId[nx[0]]) : then ? homeOf(byId[then.to]) : null, w = to ? wayTo(r.P, to, ko) : { dir: '', km: '' };
     return list.map((s) => fillWay(s, w));
   }
-  /** with nothing new to tell: a word or two; and once their story has ended, whom you might look for next */
+  /** with nothing new to tell: a word or two, and why they cannot ask yet; and once their story has ended, whom you might look for
+   *  next, if they would have you now */
   function small(r) {
-    const o = over(r.st), l = say(IDLE[r.p.id][o ? 1 : 0]), n = r.st.then;
-    return o && n && r.p.id === r.st.at && !done()[storyOf(byId[n.to].story).path[0][1]] ? [...l, ...say(n)] : l;
+    const o = over(r.st), l = say(IDLE[r.p.id][o ? 1 : 0]), n = r.st.then, h = o ? null : hold(r.st);
+    if (h) return [...l, h.lvl ? tt('(They will ask you for help from Lv.{n})', { n: h.lvl }) : tt('(First finish the quest you are on: {quest})', { quest: say(questNow(h.busy, done())) })];
+    if (!o) { const q = r.st.id && on().includes(r.st) && beatFor(r.p.id, done()); return q ? linesOf(q, done(), ko) : l; } // (of the story under way, but not their turn: whom to see first)
+    const to = n && storyOf(byId[n.to].story); return to && r.p.id === r.st.at && !begun(to, done()) && !hold(to) ? [...l, ...say(n)] : l;
   }
   function begin(r, beat = news(r), stage = 'say', lines = null) {
     const l = lines || (beat ? linesOf(beat, done(), ko) : small(r));
@@ -188,8 +198,9 @@ export function createFolk(ctx) {
   function hurry() { if (talk && talk.stage !== 'ask' && talk.t > TAP_REST) talk.t = Math.max(talk.t, talk.len); }
   /** the talk is over (or left in the middle): the camera back, the screens back */
   function stop() {
-    if (!talk) return; const r = talk.r; if (talk.voice) talk.voice.stop(); talk = null; cine.on = false; if (r.char) r.char.speak(0); if (r.mate && r.mate.char) r.mate.char.speak(0);
+    if (!talk) return; const { r, vow } = talk; if (talk.voice) talk.voice.stop(); talk = null; cine.on = false; if (r.char) r.char.speak(0); if (r.mate && r.mate.char) r.mate.char.speak(0);
     chat.hidden = shut.hidden = picks.hidden = true; document.body.classList.remove('folk-talk'); ctx.onTalk(false);
+    if (vow) progress.toast('New quest', say(QUESTS[vow]), '');
   }
   /** broken off in the middle (shut: with the ×). What they asked for was done by the time they thank you, so that counts, heard
    *  out or not; so does a talk with nothing to answer once its last words are up, or closed. Otherwise whoever ran up to them,
@@ -220,19 +231,23 @@ export function createFolk(ctx) {
   }
   function answer(q, yes) {
     if (!talk || talk.stage !== 'ask') return; const r = talk.r; picks.hidden = true; ctx.buzz('light');
-    if (!yes) { r.quietFor = q.id; again(r, q, 'no', say(q.no)); return; }
-    if (q.deed === 'bring') { const has = progress.takeItem(q.bring[0], q.bring[1]); again(r, q, has ? 'after' : 'short', say(has ? q.after : q.short)); return; }
+    const first = r.st.id && r.st.path[0][1] === q.id; // (a story's first step, said yes to, is under way even while you are off to get what they need; and "later" lays it down again)
+    if (!yes) { if (first && done()[goId(q)]) { rewards.unmark(goId(q)); take(r.st); ctx.onChange(); } r.quietFor = q.id; again(r, q, 'no', say(q.no)); return; }
+    if (q.deed === 'bring') {
+      const has = progress.takeItem(q.bring[0], q.bring[1]); again(r, q, has ? 'after' : 'short', say(has ? q.after : q.short));
+      if (!has && first && !done()[goId(q)]) { rewards.mark(goId(q)); take(r.st); talk.vow = q.id; ctx.onChange(); } return;
+    }
     if (q.deed) { stop(); ({ race, still, emote: together, find: search })[q.deed](r, q); return; }
     heard(r, q);
   }
   /** what they asked for is done: kept at once, before they have thanked you for it (what comes of it: heard) */
-  function owed(q) { rewards.mark(q.id); ctx.onChange(); }
+  function owed(q) { rewards.mark(q.id); if (talk) take(talk.r.st); ctx.onChange(); }
   /** the same talk goes on with other words */
   function again(r, q, stage, lines) { if (stage === 'after') owed(q); talk.stage = stage; talk.lines = words(r, lines, stage === 'after' ? q.id : null); talk.i = -1; talk.t = 0; talk.len = 0.25; }
   /** a beat heard to its end: it is done, and what comes of it */
   function heard(r, q) {
     const step = isStep(r.st, q.id), was = over(r.st);
-    stop(); rewards.mark(q.id);
+    stop(); rewards.mark(q.id); if (step) take(r.st);
     const Q = questOf(q.id), got = q.give && rewards.give(q.give) ? REWARDS[q.give] : null, nx = nextStep(r.st, done());
     if (got) ctx.buzz('heavy'); else if (step) ctx.buzz('medium');
     // one short notice: what is done now, and what you were given for it; or what has begun
@@ -434,7 +449,7 @@ export function createFolk(ctx) {
   const GIVES = Object.values(BEATS).flat().filter((q) => q.give).map((q) => [q.id, q.give]); let healT = 2;
   function update(dt, inp) {
     if ((healT -= dt) <= 0) { healT = 20; if (!talk && !scene2 && rewards.heal(GIVES) + masks()) ctx.onChange(); } // (a thing an older version of the game dropped from the save)
-    if (!awake) return;
+    turn = null; if (!awake) return;
     if ((slow -= dt) <= 0) { slow = 1; tidy(); }
     if ((build -= dt) <= 0) { build = 0.3; // one of them at a time comes into being
       const w = recs.filter((r) => !r.char && r.d < SHOW + 12).sort((a, b) => a.d - b.d)[0]; if (w) wake(w);
@@ -541,15 +556,17 @@ export function createFolk(ctx) {
       for (const st of STORIES) { const q = groups.has(st.id) && SOLID[ENDS[st.id].prop]; if (q) { const c = endCentre(st), p = placeFrom(c, { x: q[0], z: q[1] }); out.push({ x: p.x, z: p.z, r: q[2], top: ground(c.x, c.z) + q[3] }); } }
       return out;
     },
-    /** what the map marks: the next one of each story you have begun */
-    pins() { const d = done(), out = []; for (const st of STORIES) { const n = nextStep(st, d); if (n && st.path.some(([, k]) => d[k])) { const h = homeOf(byId[n[0]]); out.push({ x: h.x, z: h.z, quest: say(QUESTS[n[1]]) }); } } return out; }, // (no names: the quest's own words)
+    /** what the map marks: the next one of the story under way */
+    pins() { const d = done(), out = []; for (const st of on()) { const n = nextStep(st, d); if (n) { const h = homeOf(byId[n[0]]); out.push({ x: h.x, z: h.z, quest: say(QUESTS[n[1]]) }); } } return out; }, // (no names: the quest's own words)
     /** those nearby you have not spoken to yet, and how many you have (goals.js) */
-    strangers(R = 3600) { if ((progress.state.lvl || 1) < FOLK_LVL) return []; const d = done(), out = []; for (const p of PEOPLE) { const h = homeOf(p); if (Math.hypot(h.x - P.x, h.z - P.z) < R && storyOf(p.story).path[0][0] === p.id && !(BEATS[p.id] || []).some((q) => d[q.id])) out.push({ kind: 'person', key: p.id, x: h.x, z: h.z }); } return out; },
-    /** those about you with something to say, nearest first: the ones who wear a ❗ */
+    strangers(R = 3600) { const d = done(), out = []; for (const p of PEOPLE) { const h = homeOf(p); if (Math.hypot(h.x - P.x, h.z - P.z) < R && storyOf(p.story).path[0][0] === p.id && !hold(storyOf(p.story)) && !(BEATS[p.id] || []).some((q) => d[q.id])) out.push({ kind: 'person', key: p.id, x: h.x, z: h.z }); } return out; },
+    /** those about you with something to say, nearest first: the ones who wear a ❗. Nobody about, and nothing under way: whoever
+     *  is nearest of those a story that is open to you begins with, however far */
     callers(R = 2500, n = 8) {
       if (!awake) return []; const out = [];
       for (const r of recs) { if (r.p.mateOf || (deed && deed.r === r)) continue; const h = r.char ? r.P : homeOf(r.p), m = Math.hypot(h.x - P.x, h.z - P.z); if (m < R && news(r)) out.push({ x: h.x, z: h.z, d: m }); }
-      return out.sort((a, b) => a.d - b.d).slice(0, n);
+      if (!out.length && !deed && !on().length) for (const st of STORIES) if (!ended(st, done()) && !hold(st)) { const h = homeOf(byId[st.path[0][0]]); out.push({ x: h.x, z: h.z, d: Math.hypot(h.x - P.x, h.z - P.z), far: true }); }
+      out.sort((a, b) => a.d - b.d); return out.length && out[0].far ? out.slice(0, 1) : out.slice(0, n);
     },
     get met() { const d = done(); let n = 0; for (const p of PEOPLE) if ((BEATS[p.id] || []).some((q) => d[q.id])) n++; return n; },
     /** where the first friend is, and whether they have the favour to ask still (goals.js) */

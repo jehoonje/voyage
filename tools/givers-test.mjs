@@ -11,7 +11,8 @@ globalThis.Request = class { constructor(u) { this.url = u; } }; globalThis.fetc
 const { REWARDS, MASKS, createRewards } = await import('../src/folk/rewards.js');
 const { BEATS, STORIES, storyOf, nextStep } = await import('../src/folk/stories.js');
 const { byId, homeOf } = await import('../src/folk/people.js');
-const { GIVERS, PARTS, partOf, howToGet, giftParts } = await import('../src/folk/givers.js');
+const { GIVERS, PARTS, partOf, howToGet, giftParts, giftHead } = await import('../src/folk/givers.js');
+const { LADDER } = await import('../src/folk/ladder.js');
 const { createCrafting, GEAR_ORDER } = await import('../src/crafting.js');
 const { default: KO } = await import('../src/i18n/ko.js');
 
@@ -48,13 +49,19 @@ ok('on the other side of a lens it names no way there', !/\d/.test(howToGet('win
 
 /* ---------- the panel ---------- */
 const progress = { state: { lvl: 3, craft: {} }, count: () => 0, takeItem: () => false, gain() {}, toast() {}, touch() {} }, rewards = createRewards(progress);
-const craft = createCrafting({ progress, gifts: () => ({ parts: giftParts({ own: rewards.own, done: rewards.done, at, ko }), from: progress.state.lvl < 6 ? 6 : 0 }) });
+const craft = createCrafting({ progress, gifts: () => { const q = { own: rewards.own, done: rewards.done, at, ko, lvl: progress.state.lvl, now: rewards.now }; return { parts: giftParts(q), ...giftHead(q) }; } });
 const html = () => els.get('craftList').innerHTML, rowOf = (id) => html().match(new RegExp(`<li class="([^"]*)" data-gift="${id}">(.*?)</li>`)), note = () => els.get('craftNote').textContent;
 craft.open();
 ok('the six you make are there as before, with their button', GEAR_ORDER.every((id) => html().includes(`data-make="${id}"`)) && /0.*6/.test(note()), note());
 ok('and every reward under them, greyed, with a tip', ids.every((id) => { const r = rowOf(id); return r && r[1] === 'gift off' && /class="getby"/.test(r[2]); }));
 ok('none of them has a button', !/data-gift[^]*data-make/.test(html()));
-ok('below Lv.6 it says when people begin to ask', /Lv\.6/.test(html())); progress.state.lvl = 6; craft.render(); ok('  and from Lv.6 on, what to look for', !/Lv\.6/.test(html()) && /❗/.test(html()));
+ok('below Lv.6 it says when people begin to ask', /Lv\.6/.test(html())); progress.state.lvl = 6; craft.render(); ok('  and from Lv.6 on, what to look for, and when more of them ask', !/Lv\.6\b/.test(html()) && /❗/.test(html()) && /❗[^<]*Lv\.7\b/.test(html()));
+{ const tip = (id) => rowOf(id)[2].match(/class="getby">(.*)<\/small>/)[1], gated = ids.filter((id) => GIVERS[id]), lv = (id) => LADDER[byId[GIVERS[id].who].story];
+  ok('  a tip says the level it opens at, if you are not there yet', gated.every((id) => (lv(id) > 6) === new RegExp(`Lv\\.${lv(id)}\\b`).test(tip(id))), tip('goatshoes').replace(/<[^>]+>/g, ''));
+  const order = [...html().matchAll(/data-gift="(\w+)"/g)].map((m) => m[1]).filter((id) => GIVERS[id] && partOf(id) === 'wear').map(lv); ok('  what is open now at the top, then level by level', order.every((l, i) => !i || order[i - 1] <= l), order.join(' '));
+  rewards.mark('md1'); craft.render(); const Q = ko ? '콩 까는 할머니' : 'the bean lady';
+  ok('one under way: said at the top, and the tips of the others say it comes first', html().includes(Q) && !/❗/.test(html()) && !/Lv\.|퀘스트|quest/.test(tip('chair')) && /퀘스트 다음에|After the quest/.test(tip('fireworks')) && /Lv\.30/.test(tip('goatshoes')), tip('fireworks').replace(/<[^>]+>/g, ''));
+  rewards.unmark('md1'); progress.state.lvl = 30; craft.render(); ok('at Lv.30 nothing waits for a level any more', !/Lv\./.test(html())); }
 { const p = giftParts({ own: () => false, done: {}, at, ko }); ok('each part has the nearest to get at the top', p.every((q) => q.rows.every((r, i) => !i || q.rows[i - 1].how.d <= r.how.d))); ok('the parts hold all of them once', p.length === PARTS.length && p.flatMap((q) => q.rows).length === ids.length && ids.every((id) => PARTS.some(([k]) => k === partOf(id)))); }
 rewards.give('chair'); rewards.keep('rabbitmask'); craft.render();
 ok('what is yours is not greyed, and needs no tip', ['chair', 'rabbitmask'].every((id) => { const r = rowOf(id); return r[1] === 'gift' && !/class="getby"/.test(r[2]); }));
