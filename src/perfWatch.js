@@ -4,7 +4,7 @@
 // code it was set up (file and place in the built file, matched to the source afterwards), and perfHud shows the
 // three that took most in the last second. Imported first of all in main.js so it sees what every module sets up.
 // Off unless ?perf is on the address: nothing is wrapped then.
-export const watch = { on: false, acc: new Map(), total: 0, rafs: 0, own: null }; // own: the game's frame loop (main.js), not counted here
+export const watch = { on: false, acc: new Map(), total: 0, rafs: 0, own: null, gap: 0 }; // own: the game's frame loop (main.js), not counted here
 const ON = typeof location !== 'undefined' && /[?&]perf\b/.test(location.search) && typeof window !== 'undefined';
 if (ON) {
   watch.on = true;
@@ -20,6 +20,11 @@ if (ON) {
     try { return f.apply(this, a); } finally { const d = performance.now() - t, k = kind + ' ' + where; watch.acc.set(k, (watch.acc.get(k) || 0) + d); watch.total += d; }
   };
   const st = window.setTimeout, si = window.setInterval, raf = window.requestAnimationFrame;
+  // a probe every 8 ms (not timed itself): the longest it waited past its time since the last frame is how long the
+  // page's thread was held by anything at all (our code, the browser's own work: a clean-up of memory, laying out the
+  // page). A long frame with the thread free was held elsewhere: the graphics card, or the screen's compositing
+  let probeAt = performance.now();
+  (function probe() { const t = performance.now(), late = t - probeAt - 8; if (late > watch.gap) watch.gap = late; probeAt = t; st.call(window, probe, 8); })();
   window.setTimeout = function (f, ...a) { return typeof f === 'function' ? st.call(window, time('timeout', site(), f), ...a) : st.call(window, f, ...a); };
   window.setInterval = function (f, ...a) { return typeof f === 'function' ? si.call(window, time('every', site(), f), ...a) : si.call(window, f, ...a); };
   // every frame callback but the game's own (its time is the frame's work, shown apart)

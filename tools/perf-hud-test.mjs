@@ -31,6 +31,7 @@ ok('and the groups with the most draw calls', hud.includes("'\\nmost draws: '"))
   ok('a frame over 100 ms is named with what happened before it', /^163ms/.test(L) && L.includes('+2 shader') && L.includes('+1 tex') && L.includes('save 42') && L.includes('chunk×1 12'), L);
   h.frame(1196.7); h.frame(1213.4);
   ok('...frames on time add no line', h.longs.length === 1);
+  ok('...and says how long the page\'s thread was held in it (a probe every 8 ms), and samples the graphics card\'s time every 30th frame', L.includes('thread held') && readFileSync(new URL('../src/perfWatch.js', import.meta.url), 'utf8').includes('(function probe()') && hud.includes('if (++nth % 30 === 0 && waitCard())'));
   ok('main.js notes the save, chunks built, a step of the resolution and a first find', ["perfHud.note('save'", "perfHud.note('chunk×'", "perfHud.note('scale→'", "perfHud.note('first find')"].every((w) => main.includes(w)));
 }
 // the page's time outside the frame (perfWatch.js), set up before any other module

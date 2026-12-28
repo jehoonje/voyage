@@ -3,7 +3,7 @@
 // built, the resolution the scene is drawn at, and which of the heavier layers are on. Made so one screenshot from a
 // phone says where the time goes. Off unless asked for: it costs nothing then.
 import { Q, QUALITY } from './quality.js';
-import { takeWatch } from './perfWatch.js';
+import { takeWatch, watch } from './perfWatch.js';
 
 /** renderer: three's; post: post.js's (for its scale). Returns { frame(now) } to call once at the top of each frame,
  *  or null when ?perf isn't on the address */
@@ -65,6 +65,16 @@ export function createPerfHud(renderer, post, scene = null, pending = null) {
   // else happened since (note(): a save, chunks built, a step of the resolution, a place's first discovery), the last
   // three kept on screen, so one screenshot names the cause of a stall while walking
   const notes = [], longs = []; let lastCpu = 0, lastR = 0, progsWas = 0, texWas = 0, geoWas = 0;
+  // the graphics card's share, sampled: every 30th frame waits at its end for the card to finish it (a one-pixel
+  // read from a side target), so 'busy' is our work and the card's together, for that frame
+  let nth = 0, busyAcc = 0, busyN = 0, sideFb = null; const px1 = new Uint8Array(4);
+  function waitCard() {
+    const gl = renderer.getContext && renderer.getContext(); if (!gl || !gl.readPixels) return false;
+    if (!sideFb) { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); sideFb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, sideFb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); if (renderer.resetState) renderer.resetState(); }
+    const was = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sideFb); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px1); gl.bindFramebuffer(gl.FRAMEBUFFER, was);
+    return true;
+  }
   const progsNow = () => (renderer.info.programs ? renderer.info.programs.length : 0);
   return {
     /** something that happened this frame, with how long it took (ms), for a long frame's line */
@@ -72,17 +82,22 @@ export function createPerfHud(renderer, post, scene = null, pending = null) {
     /** the long frames' lines (tests) */
     get longs() { return longs; },
     /** call when the frame's work is done (after the last render) */
-    done() { if (t0) { lastCpu = performance.now() - t0; lastR = rNow; cpuAcc += lastCpu; rAcc += rNow; t0 = 0; rNow = 0; } },
+    done() {
+      if (!t0) return;
+      lastCpu = performance.now() - t0; lastR = rNow; cpuAcc += lastCpu; rAcc += rNow;
+      if (++nth % 30 === 0 && waitCard()) { busyAcc += performance.now() - t0; busyN++; }
+      t0 = 0; rNow = 0;
+    },
     frame(now) {
       if (now === last) { dup++; t0 = performance.now(); rNow = 0; return; } // a second frame loop in the same frame
       t0 = performance.now(); rNow = 0;
       const pg = progsNow(), mem = renderer.info.memory;
       if (last && now - last > 100) {
         const d = (a, b, w) => (a > b ? ` +${a - b} ${w}` : '');
-        longs.unshift(`${(now - last).toFixed(0)}ms ${ago(now)}: cpu ${lastCpu.toFixed(0)} (render ${lastR.toFixed(0)})${d(pg, progsWas, 'shader')}${d(mem.textures, texWas, 'tex')}${d(mem.geometries, geoWas, 'geo')}${notes.length ? ', ' + notes.join(', ') : ''}`);
+        longs.unshift(`${(now - last).toFixed(0)}ms ${ago(now)}: cpu ${lastCpu.toFixed(0)} (render ${lastR.toFixed(0)}) thread held ${watch.gap.toFixed(0)}${d(pg, progsWas, 'shader')}${d(mem.textures, texWas, 'tex')}${d(mem.geometries, geoWas, 'geo')}${notes.length ? ', ' + notes.join(', ') : ''}`);
         if (longs.length > 3) longs.pop();
       }
-      progsWas = pg; texWas = mem.textures; geoWas = mem.geometries; notes.length = 0;
+      progsWas = pg; texWas = mem.textures; geoWas = mem.geometries; notes.length = 0; watch.gap = 0;
       if (last) {
         const dt = now - last;
         acc += dt; n++; worst = Math.max(worst, dt); if (dt > 50) long++;
@@ -100,9 +115,10 @@ export function createPerfHud(renderer, post, scene = null, pending = null) {
         + `  of them shadows: ${sCalls} draws  ${(sTris / 1000).toFixed(0)}k tris\n`
         + `${QUALITY}${/[?&]fps=[1-9]/.test(location.search) ? ' (fps cap ' + new URLSearchParams(location.search).get('fps') + ')' : ''}  ×${(pr * sc).toFixed(2)} px  shadows ${Q.shadowMap}  light ${Q.light ? 'on' : 'off'}  smaa ${Q.smaa ? 'on' : 'off'}\n`
         + `cpu ${cpu.toFixed(1)} ms (update ${(cpu - rnd).toFixed(1)}  render ${rnd.toFixed(1)})  wait ${Math.max(0, acc / n - cpu).toFixed(1)} ms  loops ${dup ? 1 + dup / n : 1}\n`
+        + (busyN ? `busy with the graphics card ${(busyAcc / busyN).toFixed(1)} ms (every 30th frame)\n` : '')
         + `up ${ago(now)}  back ${hidden ? ago(now - backAt) + ' ago' : 'never'} (${hidden}×)  ${q ? q + '  ' : ''}tex ${mem.textures} geo ${mem.geometries}\n`
         + heaviest() + outside() + (longs.length ? '\nlong: ' + longs.join('\nlong: ') : '');
-      cpuAcc = 0; rAcc = 0; dup = 0;
+      cpuAcc = 0; rAcc = 0; dup = 0; busyAcc = 0; busyN = 0;
       shown = now; acc = 0; n = 0; worst = 0; long = 0; calls = 0; tris = 0; sCalls = 0; sTris = 0;
     },
   };
