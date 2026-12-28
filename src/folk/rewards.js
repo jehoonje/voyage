@@ -159,7 +159,7 @@ export function createRewards(progress, { onChange = () => {}, onUse = () => {} 
   return {
     own, on, wear,
     get done() { const f = read(); return (f && f.done) || {}; }, get seen() { const f = read(); return (f && f.seen) || {}; },
-    mark(id) { write().done[id] = 1; progress.touch(); }, unmark(id) { delete write().done[id]; progress.touch(); }, get now() { const f = read(); return (f && f.set && f.set.now) || 0; }, see(id) { if (!(read() && read().seen && read().seen[id])) { write().seen[id] = 1; progress.touch(); } },
+    mark(id) { write().done[id] = 1; progress.touch(); }, get now() { const f = read(); return (f && f.set && f.set.now) || 0; }, see(id) { if (!(read() && read().seen && read().seen[id])) { write().seen[id] = 1; progress.touch(); } },
     /** yours now, and on at once */
     give(id) { const f = write(); if (!REWARDS[id] || f.own[id]) return false; f.own[id] = 1; wear(id, true); return true; },
     /** yours now, but left in the bag */

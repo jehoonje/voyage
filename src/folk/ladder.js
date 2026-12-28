@@ -8,6 +8,12 @@
 // Under way is a story from its first yes to its end. While one is, nobody else asks for anything (no ❗, no answer to
 // give). Whoever had several begun from before goes on with any one of them: that one is then the one under way (kept as
 // set.now, rewards.js), the others wait as they are and come back after it, and nothing new is begun till all are done.
+//
+// Given up (포기, jehoon, Dec 29): the story is laid down where it stands. Every step done stays done, so what was given is
+// kept, nothing is given or handed over twice, and whoever comes next in it takes it up again from there. Laying down and
+// taking up are counted in what is done (q3off1, q3on1, q3off2 …) and never taken out again: two devices' saves are joined by
+// putting all of both together (rewards.js joinFolk), older versions of the game pass the marks on, and whichever count is
+// ahead says how it stands.
 // All of it pure (tools/ladder-test.mjs); folk.js and givers.js go by it.
 import { STORIES, nextStep, ended, QUESTS } from './stories.js';
 
@@ -28,9 +34,15 @@ export const levelOf = (st) => LADDER[st.id] || 1;
 /** kept with what is done: something promised that is still to be brought or found (their first step, or a search) */
 export const goId = (id) => id + 'go';
 export const begun = (st, done) => st.path.some(([, k]) => done[k]) || !!done[goId(st.path[0][1])];
+const count = (st, done, way) => { let n = 0; while (done['q' + st.id + way + (n + 1)]) n++; return n; };
+/** given up, and not taken up again */
+export const laidDown = (st, done) => !!done['q' + st.id + 'off1'] && count(st, done, 'off') > count(st, done, 'on');
+/** the mark that lays a story down now, and those that take it up again */
+export const downMark = (st, done) => 'q' + st.id + 'off' + (count(st, done, 'off') + 1);
+export function upMarks(st, done) { const out = []; for (let n = count(st, done, 'on') + 1, to = count(st, done, 'off'); n <= to; n++) out.push('q' + st.id + 'on' + n); return out; }
 /** the story under way, alone in a list; or every one begun, where none of several has been gone on with yet; or none */
 export function underWay(done, now = 0) {
-  const l = STORIES.filter((st) => begun(st, done) && !ended(st, done)), c = l.length > 1 && l.find((st) => st.id === now); return c ? [c] : l;
+  const l = STORIES.filter((st) => begun(st, done) && !ended(st, done) && !laidDown(st, done)), c = l.length > 1 && l.find((st) => st.id === now); return c ? [c] : l;
 }
 /** what keeps a story from you now: null (nothing), { lvl } it opens at, or { busy } the story that comes first. on: underWay() */
 export function heldBack(st, done, lvl, on) {

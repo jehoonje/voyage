@@ -16,7 +16,7 @@ import { EMOTES } from '../emotes.js';
 import { speak, voiceOf } from './voice.js';
 import { FRIEND, FIRST_BEATS, BUGGY_BY, settleFriend } from './first.js';
 import { makeGlow, pointAt } from '../beacon.js';
-import { goId as goOf, begun, underWay, heldBack, questNow } from './ladder.js';
+import { goId as goOf, begun, underWay, heldBack, questNow, laidDown, downMark, upMarks } from './ladder.js';
 
 export const FAR_HOUSE = 700, SHOW = 110, KEEP = 150, NEAR = 4.5, DWELL = 2, REACH = 13; // m, s: house up; person drawn; let go of; how near counts; how long; how far a tap reaches
 const BREAK = 17, AWAY = 9, FIRE_AT = 1.35, FIRE_SEE = 380;
@@ -105,13 +105,15 @@ export function createFolk(ctx) {
   /** each story opens at a level of its own, and one is under way at a time (ladder.js). Whoever cannot ask yet has a word for you
    *  all the same, and says what it waits for */
   let turn = null; const lvl = () => (ctx.lvl ? ctx.lvl() : progress.state.lvl || 1);
-  const on = () => turn || (turn = underWay(done(), rewards.now)), hold = (st) => heldBack(st, done(), lvl(), on());
+  const on = () => turn || (turn = underWay(done(), rewards.now)), hold = (st) => heldBack(st, done(), lvl(), on()), aside = (st) => laidDown(st, done()) && !ended(st, done());
   /** gone on with a step of it: this is the one now, till its end */
-  function take(st) { turn = null; const id = st.id && begun(st, done()) && !ended(st, done()) ? st.id : 0; if (st.id && rewards.now !== id) rewards.set('now', id); }
-  /** what somebody has to ask or tell now: who has it wears the ❗. In a story under way only whoever comes next */
+  function take(st) { if (aside(st)) for (const k of upMarks(st, done())) rewards.mark(k); turn = null; const id = st.id && begun(st, done()) && !ended(st, done()) ? st.id : 0; if (st.id && rewards.now !== id) rewards.set('now', id); }
+  /** given up: laid down as it stands (ladder.js). Whoever is by does not begin about it again by themselves */
+  function layDown(st) { rewards.mark(downMark(st, done())); turn = null; if (rewards.now) rewards.set('now', 0); for (const r of recs) if (r.st === st) { r.wait = true; r.left = null; } ctx.onChange(); }
+  /** what somebody has to ask or tell now: who has it wears the ❗. In a story begun only whoever comes next */
   function news(r) {
     if (r.p.mateOf || (deed && deed.r !== r) || hold(r.st)) return null;
-    const q = beatFor(r.p.id, done()); return q && r.st.id && !isStep(r.st, q.id) && on().includes(r.st) ? null : q;
+    const q = beatFor(r.p.id, done()); return q && r.st.id && !isStep(r.st, q.id) && begun(r.st, done()) ? null : q;
   }
   /** their own place, or with the others once their story has ended */
   function placeOf(r) {
@@ -183,11 +185,16 @@ export function createFolk(ctx) {
    *  next, if they would have you now */
   function small(r) {
     const o = over(r.st), l = say(IDLE[r.p.id][o ? 1 : 0]), n = r.st.then, h = o ? null : hold(r.st);
-    if (h) return [...l, h.lvl ? tt('(They will ask you for help from Lv.{n})', { n: h.lvl }) : tt('(First finish the quest you are on: {quest})', { quest: say(questNow(h.busy, done())) })];
+    if (h) return [...l, h.lvl ? tt('(They will ask you for help from Lv.{n})', { n: h.lvl }) : tt('(First finish the quest you are on: {quest}. Or give it up on the map)', { quest: say(questNow(h.busy, done())) })];
+    if (!o && aside(r.st)) return [...l, tt('(The quest you gave up goes on {km} {dir} of here: {quest})', { quest: say(questNow(r.st, done())), km: '{km}', dir: '{dir}' })];
     if (!o) { const q = r.st.id && on().includes(r.st) && beatFor(r.p.id, done()); return q ? linesOf(q, done(), ko) : l; } // (of the story under way, but not their turn: whom to see first)
     const to = n && storyOf(byId[n.to].story); return to && r.p.id === r.st.at && !begun(to, done()) && !hold(to) ? [...l, ...say(n)] : l;
   }
+  /** whoever comes next in a story given up asks first whether you want to go on with it (if they would not ask anything by themselves) */
+  const goOnAsk = (r) => { const line = (l) => [IDLE[r.p.id][0][l][0], tt('(The quest you gave up: {quest})', { quest: say(questNow(r.st, done())) })];
+    return { id: 'goon', goon: true, ko: line('ko'), en: line('en'), ask: { ko: ['이어서 할게요', '다음에요'], en: ["I'll go on with it", 'Maybe later'] }, no: { ko: [], en: [] } }; };
   function begin(r, beat = news(r), stage = 'say', lines = null) {
+    if (beat && stage === 'say' && !beat.ask && aside(r.st)) beat = goOnAsk(r);
     const l = lines || (beat ? linesOf(beat, done(), ko) : small(r));
     const had = r.left && beat && stage === 'say' && r.left.id === beat.id ? Math.min(r.left.i, l.length - 1) - 1 : -1; r.left = null; // (broken off before: on from there, and not all of it again)
     talk = { r, beat, stage, lines: words(r, l, beat && beat.id), i: had, t: 0, len: 0.35, gone: false, lean: LEAN }; if (stage === 'after') owed(beat);
@@ -232,10 +239,12 @@ export function createFolk(ctx) {
   function answer(q, yes) {
     if (!talk || talk.stage !== 'ask') return; const r = talk.r; picks.hidden = true; ctx.buzz('light');
     const first = r.st.id && r.st.path[0][1] === q.id; // (a story's first step, said yes to, is under way even while you are off to get what they need; and "later" lays it down again)
-    if (!yes) { if (first && done()[goId(q)]) { rewards.unmark(goId(q)); take(r.st); ctx.onChange(); } r.quietFor = q.id; again(r, q, 'no', say(q.no)); return; }
+    if (!yes) { if (first && on().includes(r.st)) layDown(r.st); r.quietFor = q.id; again(r, q, 'no', say(q.no)); return; }
+    if (q.goon) { take(r.st); stop(); ctx.onChange(); return begin(r); }
+    const again_ = aside(r.st); if (again_) take(r.st); // (a yes takes up what was given up)
     if (q.deed === 'bring') {
       const has = progress.takeItem(q.bring[0], q.bring[1]); again(r, q, has ? 'after' : 'short', say(has ? q.after : q.short));
-      if (!has && first && !done()[goId(q)]) { rewards.mark(goId(q)); take(r.st); talk.vow = q.id; ctx.onChange(); } return;
+      if (!has && first && (again_ || !done()[goId(q)])) { rewards.mark(goId(q)); take(r.st); talk.vow = q.id; ctx.onChange(); } return;
     }
     if (q.deed) { stop(); ({ race, still, emote: together, find: search })[q.deed](r, q); return; }
     heard(r, q);
@@ -323,7 +332,7 @@ export function createFolk(ctx) {
   /** a search promised before (a reload, or gone too far off): it goes on where it was, with no second asking */
   function goOn() {
     if (!free()) return; const d = done();
-    for (const r of recs) { if (!r.char || r.d > 60) continue; const q = news(r); if (q && q.deed === 'find' && d[goId(q)]) { search(r, q); return; } }
+    for (const r of recs) { if (!r.char || r.d > 60) continue; const q = news(r); if (q && q.deed === 'find' && d[goId(q)] && !aside(r.st)) { search(r, q); return; } }
   }
   /** come back to them with some still out there: how many */
   function left(D) { D.said = D.got; D.by = 0; if (!D.q.left) return; const n = D.spots.length - D.got; begin(D.r, D.q, 'short', say(D.q.left).map((s) => s.replace('{n}', n))); }
@@ -557,17 +566,19 @@ export function createFolk(ctx) {
       return out;
     },
     /** what the map marks: the next one of the story under way */
-    pins() { const d = done(), out = []; for (const st of on()) { const n = nextStep(st, d); if (n) { const h = homeOf(byId[n[0]]); out.push({ x: h.x, z: h.z, quest: say(QUESTS[n[1]]) }); } } return out; }, // (no names: the quest's own words)
+    pins() { const d = done(), out = []; for (const st of on()) { const n = nextStep(st, d); if (n) { const h = homeOf(byId[n[0]]); out.push({ x: h.x, z: h.z, quest: say(QUESTS[n[1]]), id: st.id }); } } return out; }, // (no names: the quest's own words)
     /** those nearby you have not spoken to yet, and how many you have (goals.js) */
     strangers(R = 3600) { const d = done(), out = []; for (const p of PEOPLE) { const h = homeOf(p); if (Math.hypot(h.x - P.x, h.z - P.z) < R && storyOf(p.story).path[0][0] === p.id && !hold(storyOf(p.story)) && !(BEATS[p.id] || []).some((q) => d[q.id])) out.push({ kind: 'person', key: p.id, x: h.x, z: h.z }); } return out; },
     /** those about you with something to say, nearest first: the ones who wear a ❗. Nobody about, and nothing under way: whoever
-     *  is nearest of those a story that is open to you begins with, however far */
+     *  is nearest of those a story that is open to you begins with, however far; one given up only when there is no other */
     callers(R = 2500, n = 8) {
       if (!awake) return []; const out = [];
-      for (const r of recs) { if (r.p.mateOf || (deed && deed.r === r)) continue; const h = r.char ? r.P : homeOf(r.p), m = Math.hypot(h.x - P.x, h.z - P.z); if (m < R && news(r)) out.push({ x: h.x, z: h.z, d: m }); }
-      if (!out.length && !deed && !on().length) for (const st of STORIES) if (!ended(st, done()) && !hold(st)) { const h = homeOf(byId[st.path[0][0]]); out.push({ x: h.x, z: h.z, d: Math.hypot(h.x - P.x, h.z - P.z), far: true }); }
-      out.sort((a, b) => a.d - b.d); return out.length && out[0].far ? out.slice(0, 1) : out.slice(0, n);
+      for (const r of recs) { if (r.p.mateOf || (deed && deed.r === r)) continue; const h = r.char ? r.P : homeOf(r.p), m = Math.hypot(h.x - P.x, h.z - P.z); if (m < R && news(r) && !aside(r.st)) out.push({ x: h.x, z: h.z, d: m }); }
+      if (!out.length && !deed && !on().length) for (const st of STORIES) if (!ended(st, done()) && !hold(st)) { const h = homeOf(byId[nextStep(st, done())[0]]); out.push({ x: h.x, z: h.z, d: Math.hypot(h.x - P.x, h.z - P.z), far: true, aside: aside(st) }); }
+      out.sort((a, b) => !!a.aside - !!b.aside || a.d - b.d); return out.length && out[0].far ? out.slice(0, 1) : out.slice(0, n);
     },
+    /** the quest under way given up (the map's list: map.js), by its story: true if it was */
+    giveUp(id) { const st = STORIES[id - 1]; if (!st || talk || scene2 || !on().includes(st)) return false; if (deed && deed.r.st === st) drop(); layDown(st); ctx.buzz('light'); return true; },
     get met() { const d = done(); let n = 0; for (const p of PEOPLE) if ((BEATS[p.id] || []).some((q) => d[q.id])) n++; return n; },
     /** where the first friend is, and whether they have the favour to ask still (goals.js) */
     get friend() { return { x: FRIEND.x, z: FRIEND.z, news: !!news(recOf[FRIEND.id]), asked: !!(deed && deed.r.p === FRIEND) }; },
