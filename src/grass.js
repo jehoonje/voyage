@@ -480,7 +480,7 @@ export function createGrass(scene) {
     const lMap = new THREE.CanvasTexture(fallenLeaves()); lMap.premultiplyAlpha = true;
     lMap.anisotropy = 8;
     const litter = createField(scene, {
-      grid: touch ? 70 : 96, spacing: 0.75, geometry: flatCard(1.5), map: lMap, stiff: 0,
+      grid: 96, spacing: 0.75, geometry: flatCard(1.5), map: lMap, stiff: 0, // out to 36 m on phones too (26 m left the far half of a walk bare; ~8% of a frame, against 6%)
       place(x, z, r, s, out, jx) {
         const a = autumnAt(x, z);
         if (!a || s.h < 0.8 || s.riv) return 0;

@@ -59,5 +59,10 @@ ok('looking steeply down, all of them', treeInView({ on: false }, { x: 0, z: -16
   ok('no tree that can throw a shadow into the sun\'s box is left out of the shadow map', lost === 0, `${lost} lost`);
   ok('...and far fewer are drawn into it', cast < all * 0.6, `${cast} of ${all} (${Math.round(100 * cast / all)}%)`);
 }
+// the fallen leaves on an autumn walk reach as far on a phone as on a computer (36 m): at 26 m the far half of the path was bare
+{
+  const src = (await import('fs')).readFileSync(new URL('../src/grass.js', import.meta.url), 'utf8');
+  ok('the fallen leaves are laid out to 36 m on phones too', /grid: 96, spacing: 0\.75, geometry: flatCard\(1\.5\), map: lMap/.test(src));
+}
 if (failed) { console.log(`\n${failed} failed`); process.exitCode = 1; } else console.log('\nall passed');
 process.exit(failed ? 1 : 0);
