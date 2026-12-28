@@ -1,7 +1,7 @@
 // The desert as in jehoon's picture: saguaros each their own size, great dunes here and there, rock arches.
 import { readFileSync } from 'fs';
 import { sample, biome } from '../src/world.js';
-import { archSite, archRoofsAt, archClear, ARCH, ARCH_B, ARCH_KINDS, halfL, halfT, ARCH_NEAR, farCell } from '../src/arches.js';
+import { archSite, archRoofsAt, archClear, ARCH, ARCH_B, ARCH_KINDS, halfL, halfT, ARCH_NEAR, farCell, nearestArch } from '../src/arches.js';
 import { buildArch, buildModels } from '../src/treeModels.js';
 let fail = 0;
 const ok = (msg, c) => { console.log((c ? 'ok   ' : 'FAIL ') + msg); if (!c) fail++; };
@@ -58,6 +58,16 @@ const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
     ok(`past ${ARCH_NEAR} m a coarser sculpt (${far / 3} triangles against ${near / 3})`, far < near * 0.3 && read('archView.js').includes('(d > ARCH_NEAR ? 1 : 0)') && read('archWorker.js').includes('cell: farCell(A)'));
   }
   ok('layered sandstone colours, sculpted off the main thread', src('treeModels.js').includes('sandstone(x * 0.5, y * 0.38, z * 0.5, ny)') && src('archView.js').includes("new Worker(new URL('./archWorker.js'"));
+  { // the game's own drawing, with a worker that (as archWorker.js does) answers only when it is asked
+    const noop = () => {}, was = [globalThis.document, globalThis.Worker]; let asked = 0;
+    const any = new Proxy(noop, { get: (_, k) => (k === Symbol.toPrimitive ? () => 1 : k === 'data' ? new Uint8ClampedArray(4 << 20) : any), set: () => true, apply: () => any }); // (a canvas that takes whatever is drawn on it)
+    globalThis.document ??= { createElement: () => ({ getContext: () => any, style: {} }), getElementById: () => null, addEventListener: noop };
+    globalThis.Worker = class { postMessage() { asked++; const a = () => new Float32Array(9); queueMicrotask(() => this.onmessage({ data: ARCH_KINDS.flatMap(() => [0, 1].map(() => ({ position: a(), normal: a(), color: a() }))) })); } terminate() {} };
+    const { createArches } = await import('../src/archView.js'), put = [], A = nearestArch(0, 0, 8000), view = createArches({ add: (m) => put.push(m) });
+    view.update(1, A.x, A.z); await 0; await 0; view.update(1, A.x, A.z);
+    ok(`by an arch the worker is asked once (${asked}) and the arches stand in the scene (${view.count} drawn)`, asked === 1 && put.length === ARCH_KINDS.length * 2 && view.count >= 1);
+    [globalThis.document, globalThis.Worker] = was;
+  }
   ok('drawn far (1.6 km), dithered out at the edge; in the game and in the walking', src('archView.js').includes('FAR = 1600') && src('main.js').includes('arches.update(dt, P.x, P.z);') && src('main.js').includes('archRoofsAt(x, z)'));
 }
 // 4. the desert's rock towers are gone (jehoon, Dec 25: "바위탑 없애줘"): no model, no pick, no footing, no collision, no shade
