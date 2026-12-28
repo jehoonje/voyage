@@ -74,12 +74,24 @@ export function createSigns(scene, { hide = () => false, words = (t) => t } = {}
       board.position.set(0, 1.2, 0.06); board.castShadow = true;
       g.add(post, board); scene.add(g);
       const o = { ...s, g, tex, mats: [face, edge] };
+      // Someone else's sign comes in from far off: its board is handed to the graphics card as a picture made ready
+      // off the page's thread (an ImageBitmap) and shown once that is done, a moment later. Handed over as a canvas,
+      // the first frame it came into view stopped while the whole 1024×536 board was read back and copied (about
+      // a sixth of a second for two of them on a phone). The same picture either way. (Your own sign: at once, as before.)
+      if (!s.mine && typeof createImageBitmap === 'function') {
+        board.visible = false;
+        createImageBitmap(tex.image).then((bm) => {
+          if (signs.get(s.id) !== o) { bm.close && bm.close(); return; } // (taken down meanwhile)
+          tex.image = bm; tex.flipY = false; tex.repeat.set(1, -1); tex.offset.set(0, 1); // (a bitmap is not flipped on the way in: turned by its coordinates instead)
+          tex.needsUpdate = true; o.bitmap = bm; board.visible = true;
+        }, () => { board.visible = true; }); // (no bitmap: the canvas, as before)
+      }
       signs.set(s.id, o);
       return o;
     },
     remove(id) {
       const o = signs.get(id); if (!o) return;
-      scene.remove(o.g); o.tex.dispose(); o.mats.forEach((m) => m.dispose());
+      scene.remove(o.g); o.tex.dispose(); o.mats.forEach((m) => m.dispose()); if (o.bitmap && o.bitmap.close) o.bitmap.close();
       signs.delete(id);
     },
     /** the nearest sign within r */

@@ -122,3 +122,52 @@ export function createLightWarmer({ renderer, scene, camera, target, every = 1.2
     },
   };
 }
+
+// ---- things already in the scene, before they come into view ---------------------------------------------------
+// Much is put into the scene some way off, out of view (a treehouse lookout, a lone house, a ruin, a sign), and its
+// shaders were built only the frame it first came into view: on a phone a frame of 1.7 s for a treehouse's seven at
+// once. This walks the scene a little every tick and builds, a couple at a time, the shader of any (mesh, material)
+// it has not met yet, for the lights the scene has now: by the time it comes into view the shader is waiting.
+// (Only what is shown: a thing hidden is left until it is shown. Bounded: so many objects looked at a tick.)
+
+/** every `every` s: look at up to `look` objects, build up to `perBatch` new shaders. Call tick(dt) once a frame. */
+export function createSceneWarmer({ renderer, scene, camera, target, every = 0.25, perBatch = 2, look = 1500, start = 2 }) {
+  const seen = new Set();
+  let t = start, stack = [], lastCount = -1;
+  const stats = { built: 0, looked: 0 };
+  return {
+    stats,
+    tick(dt) {
+      if ((t -= dt) > 0) return;
+      t = every;
+      if (!stack.length) {
+        // a round starts: if the scene's lights have changed (a fire built), what was built before was for the old count
+        let n = 0; for (const c of scene.children) if (c.isLight && c.visible) n++;
+        if (n !== lastCount) { lastCount = n; seen.clear(); }
+        stack.push(scene);
+      }
+      const batch = new Group();
+      let n = 0;
+      while (stack.length && n < look && batch.children.length < perBatch) {
+        const o = stack.pop(); n++;
+        if (!o.visible) continue;
+        const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : null;
+        if (mats && (o.isMesh || o.isInstancedMesh || o.isSkinnedMesh) && !o.isSprite) {
+          for (const m of mats) {
+            if (!m || !m.visible) continue;
+            const k = variantKey(o, m) + (o.receiveShadow ? 'r' : '');
+            if (seen.has(k)) continue;
+            seen.add(k);
+            const p = standIn(o, m); p.receiveShadow = o.receiveShadow;
+            batch.add(p);
+          }
+        }
+        for (let i = o.children.length - 1; i >= 0; i--) stack.push(o.children[i]);
+      }
+      stats.looked += n;
+      if (!batch.children.length) return;
+      stats.built += batch.children.length;
+      try { compileFor(renderer, batch, camera, scene, target()).catch(() => {}); } catch { /* it builds when first seen */ }
+    },
+  };
+}

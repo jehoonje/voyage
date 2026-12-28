@@ -68,7 +68,7 @@ import { createEchoes, placeFor, pitchOf } from './echoes.js';
 import { createTreasures, spotOf, placeOf } from './treasures.js';
 import { TREASURES } from './treasureList.js';
 import { PAGES } from './saga.js';
-import { compileFor, createModelWarmer } from './warm.js';
+import { compileFor, createModelWarmer, createSceneWarmer } from './warm.js';
 import { createPerfHud } from './perfHud.js';
 import { createAutoRes } from './autoRes.js';
 import { createBench, isPreview } from './bench.js';
@@ -238,6 +238,8 @@ const draw = (now) => {
 };
 // shaders built ahead of need: each downloaded model as it arrives, and every kind of tree and rock (see warm.js)
 const modelWarmer = createModelWarmer({ renderer, scene, camera, models, target: () => post.target });
+// (and whatever is put into the scene out of view, before it comes into view: warm.js createSceneWarmer)
+const sceneWarmer = createSceneWarmer({ renderer, scene, camera, target: () => post.target });
 // and for one light more, so the lantern coming on in a mine (or a house's lamp) finds its shaders built
 // (no light warmer any more, warm.js createLightWarmer: no light comes or goes now — the lantern and the house lamp stay in
 // the scene, dark, hero.keepGlow, homes.js — and building every shader a second time for one light more, a batch each
@@ -3382,7 +3384,7 @@ function stepInner(now) {
   grass.update(P.x, P.z);
   animals.warm(renderer, camera, post.target);
   world.warm(renderer, camera, post.target);
-  modelWarmer.tick(dt);
+  modelWarmer.tick(dt); sceneWarmer.tick(dt);
   camera.getWorldDirection(lookV);
   { const l = Math.hypot(lookV.x, lookV.z) || 1; animalView.x = lookV.x / l; animalView.z = lookV.z / l; }
   { const wctx = {
