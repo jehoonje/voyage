@@ -52,12 +52,28 @@ export function createPerfHud(renderer, post, scene = null, pending = null) {
     const byD = [...shown5].sort((a, b) => b[1][0] - a[1][0]).slice(0, 3).map(([k, [d]]) => `${String(k).slice(0, 13)} ${d}d`);
     return rows.slice(0, 3).join('  ') + (rows.length > 3 ? '\n' + rows.slice(3).join('  ') : '') + '\nmost draws: ' + byD.join('  ');
   }
+  // a frame over 100 ms, named: what our own frame before it took, new shaders, new textures and shapes, and what
+  // else happened since (note(): a save, chunks built, a step of the resolution, a place's first discovery), the last
+  // three kept on screen, so one screenshot names the cause of a stall while walking
+  const notes = [], longs = []; let lastCpu = 0, lastR = 0, progsWas = 0, texWas = 0, geoWas = 0;
+  const progsNow = () => (renderer.info.programs ? renderer.info.programs.length : 0);
   return {
+    /** something that happened this frame, with how long it took (ms), for a long frame's line */
+    note(tag, ms) { if (notes.length < 8) notes.push(ms != null ? `${tag} ${ms.toFixed(0)}` : tag); },
+    /** the long frames' lines (tests) */
+    get longs() { return longs; },
     /** call when the frame's work is done (after the last render) */
-    done() { if (t0) { cpuAcc += performance.now() - t0; rAcc += rNow; t0 = 0; rNow = 0; } },
+    done() { if (t0) { lastCpu = performance.now() - t0; lastR = rNow; cpuAcc += lastCpu; rAcc += rNow; t0 = 0; rNow = 0; } },
     frame(now) {
       if (now === last) { dup++; t0 = performance.now(); rNow = 0; return; } // a second frame loop in the same frame
       t0 = performance.now(); rNow = 0;
+      const pg = progsNow(), mem = renderer.info.memory;
+      if (last && now - last > 100) {
+        const d = (a, b, w) => (a > b ? ` +${a - b} ${w}` : '');
+        longs.unshift(`${(now - last).toFixed(0)}ms ${ago(now)}: cpu ${lastCpu.toFixed(0)} (render ${lastR.toFixed(0)})${d(pg, progsWas, 'shader')}${d(mem.textures, texWas, 'tex')}${d(mem.geometries, geoWas, 'geo')}${notes.length ? ', ' + notes.join(', ') : ''}`);
+        if (longs.length > 3) longs.pop();
+      }
+      progsWas = pg; texWas = mem.textures; geoWas = mem.geometries; notes.length = 0;
       if (last) {
         const dt = now - last;
         acc += dt; n++; worst = Math.max(worst, dt); if (dt > 50) long++;
@@ -68,7 +84,7 @@ export function createPerfHud(renderer, post, scene = null, pending = null) {
       renderer.info.reset(); fsCalls = 0; fsTris = 0;
       if (per.size) { shown5.clear(); for (const [k, v] of per) shown5.set(k, [v[0], v[1]]); per.clear(); }
       if (now - shown < 1000 || !n) return;
-      const pr = renderer.getPixelRatio(), sc = post && post.scale ? post.scale : 1, mem = renderer.info.memory;
+      const pr = renderer.getPixelRatio(), sc = post && post.scale ? post.scale : 1;
       const cpu = cpuAcc / n, rnd = rAcc / n, q = pending ? pending() : '';
       el.textContent = `${(1000 / (acc / n)).toFixed(0)} fps  ${(acc / n).toFixed(1)} ms avg  ${worst.toFixed(0)} ms worst  ${long} long (>50 ms)\n`
         + `${calls} draws  ${(tris / 1000).toFixed(0)}k tris  ${renderer.info.programs ? renderer.info.programs.length : '?'} shaders\n`
@@ -76,7 +92,7 @@ export function createPerfHud(renderer, post, scene = null, pending = null) {
         + `${QUALITY}${/[?&]fps=[1-9]/.test(location.search) ? ' (fps cap ' + new URLSearchParams(location.search).get('fps') + ')' : ''}  ×${(pr * sc).toFixed(2)} px  shadows ${Q.shadowMap}  light ${Q.light ? 'on' : 'off'}  smaa ${Q.smaa ? 'on' : 'off'}\n`
         + `cpu ${cpu.toFixed(1)} ms (update ${(cpu - rnd).toFixed(1)}  render ${rnd.toFixed(1)})  wait ${Math.max(0, acc / n - cpu).toFixed(1)} ms  loops ${dup ? 1 + dup / n : 1}\n`
         + `up ${ago(now)}  back ${hidden ? ago(now - backAt) + ' ago' : 'never'} (${hidden}×)  ${q ? q + '  ' : ''}tex ${mem.textures} geo ${mem.geometries}\n`
-        + heaviest();
+        + heaviest() + (longs.length ? '\nlong: ' + longs.join('\nlong: ') : '');
       cpuAcc = 0; rAcc = 0; dup = 0;
       shown = now; acc = 0; n = 0; worst = 0; long = 0; calls = 0; tris = 0; sCalls = 0; sTris = 0;
     },

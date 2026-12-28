@@ -246,7 +246,7 @@ let fpsCap = FPS_ASKED || (coolOn && !FPS_FREE ? 30 : 0);
 // automatic resolution (autoRes.js): smaller when frames run slow, back to full when there is room, and a phone's own
 // 30 fps hold recognised as on time. (Between two worlds both are in memory: no moment to make the picture's buffers anew;
 // nor while a tornado has you: the far ground is being made on the way.)
-const RES = createAutoRes({ setScale: (k) => post.setScale(k), cap: () => fpsCap });
+const RES = createAutoRes({ setScale: (k) => { const t = performance.now(); post.setScale(k); if (perfHud) perfHud.note('scale→' + k.toFixed(2), performance.now() - t); }, cap: () => fpsCap });
 const AUTO_RES = RES.st;
 const autoRes = (now) => RES.tick(now, document.hidden || side.held || twister.on || !!(bench && bench.active));
 
@@ -2427,7 +2427,7 @@ function rollFirst() {
 // one question to the world per region visit, shared by the notice (progress.js) and the tag at the side
 const claims = new Map();
 function claimRegion(rk) {
-  if (!claims.has(rk)) { if (claims.size > 40) claims.clear(); claims.set(rk, wdb.claimFirst(rk, myName())); }
+  if (!claims.has(rk)) { if (claims.size > 40) claims.clear(); claims.set(rk, wdb.claimFirst(rk, myName())); if (perfHud) perfHud.note('first find'); }
   return claims.get(rk);
 }
 progress.setRegionClaim(claimRegion);
@@ -3086,7 +3086,7 @@ function step(now) {
     try { draw(now); } catch { /* nothing more to do this frame */ }
   }
   if (perfHud) perfHud.done();
-  if (bench) { bench.frame(now, benchLast, started); benchLast = performance.now() - frameStart; }
+  if (bench) { bench.frame(now, benchLast, started); if (bench.active) bench.sync(); benchLast = performance.now() - frameStart; } // (a run: the frame's work up to the graphics card's end of it)
 }
 function stepInner(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
@@ -3355,7 +3355,7 @@ function stepInner(now) {
   world.update(P.x, P.z);
   // in the driver's seat the eye looks out level to the horizon: new ground comes in more slowly, and the land
   // wholly past the fog (only fog there anyway) isn't drawn — the frame time goes to what is near
-  world.pump(driverView.on ? 1 : 2);
+  { const q = world.queue.length, t = performance.now(); world.pump(driverView.on ? 1 : 2); if (perfHud && world.queue.length < q) perfHud.note('chunk×' + (q - world.queue.length), performance.now() - t); }
   world.cull(camera, P.x, P.z, env.shadowBox, driverView.on && scene.fog ? scene.fog.far + 8 : Infinity);
   windTime.value = now / 1000;
   updateLamp(dt);
@@ -3826,7 +3826,7 @@ function saveAll() {
   if (dolphins.landing) { progress.save(dolphins.landing.x, dolphins.landing.z); return; } // (on a dolphin's back: you go on from the shore it is bound for)
   progress.save(P.x, P.z);
 }
-setInterval(saveAll, 5000);
+setInterval(() => { const t = performance.now(); saveAll(); if (perfHud) perfHud.note('save', performance.now() - t); }, 5000); // (?perf: a long frame names it)
 
 /* a guest who'd like to keep their trip in an account (it is already kept on this device): it is set aside for this tab (store.stashGuest), and the start screen
    opens on the sign-in buttons; whichever account they come back with takes it in (store.useAccount) */

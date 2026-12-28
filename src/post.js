@@ -363,7 +363,8 @@ export function createPost(renderer, { plain = false } = {}) {
   }
   const sunV = new THREE.Vector3();
   function light(camera, time, sky, night) {
-    // the halos: down by halves, and up again
+    uniforms.uBloom.value = test.bloom ? BLOOM0 : 0;
+    if (test.bloom) { // the halos: down by halves, and up again
     M.down.uniforms.uFirst.value = 1; run(M.down, rt, down[0]);
     M.down.uniforms.uFirst.value = 0; for (let i = 1; i < LV; i++) run(M.down, down[i - 1], down[i]);
     for (let i = LV - 2; i >= 0; i--) run(M.up, i === LV - 2 ? down[LV - 1] : up[i + 1], up[i], down[i]);
@@ -375,9 +376,10 @@ export function createPost(renderer, { plain = false } = {}) {
       run(M.eye, down[LV - 1], eye[1 - eyeAt], eye[eyeAt]); eyeAt = 1 - eyeAt;
       uniforms.tEye.value = eye[eyeAt].texture;
     }
+    }
     // the shafts, with the sun (or the moon) before you
     let k = 0;
-    if (sky && uniforms.uUnder.value < 0.5) {
+    if (sky && test.shafts && uniforms.uUnder.value < 0.5) {
       sunV.copy(sky.uDir.value).transformDirection(camera.matrixWorldInverse);
       if (sunV.z < -0.12) {
         const ty = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), sx = sunV.x / -sunV.z / (ty * camera.aspect), sy = sunV.y / -sunV.z / ty;
@@ -411,6 +413,22 @@ export function createPost(renderer, { plain = false } = {}) {
   const passes = LIGHT ? { ao: lpass(AO_FRAG) } : null;
   if (LIGHT) uniforms.tAO.value = lt.texture;
   let checked = false;
+  // ?bench's switches: each of the picture passes left out for a few seconds, to measure what it costs on the phone
+  // (the picture is not the same while one is out; everything is put back after its turn)
+  const test = { ao: true, bloom: true, shafts: true };
+  const HAS_LIGHT = LIGHT, BLOOM0 = uniforms.uBloom.value;
+  function testDepth(on) { // the scene's depth (for the light in the air and the contact shade) given up, or back
+    if (!HAS_LIGHT || on === LIGHT) return;
+    LIGHT = on; uniforms.uLightOn.value = on ? 1 : 0;
+    rt.dispose(); if (rt.depthTexture) rt.depthTexture.dispose();
+    rt.depthTexture = on ? new THREE.DepthTexture(rt.width, rt.height) : null;
+    uniforms.tDepth.value = rt.depthTexture; lightU.tDepth.value = rt.depthTexture;
+  }
+  function testTarget(type, samples) { // the scene's target as 8-bit or with fewer samples, or back
+    if (rt.texture.type === type && rt.samples === samples) return;
+    rt.dispose(); rt.texture.type = type; rt.samples = samples; if (rt.depthTexture) { rt.depthTexture.dispose(); rt.depthTexture = new THREE.DepthTexture(rt.width, rt.height); uniforms.tDepth.value = rt.depthTexture; lightU.tDepth.value = rt.depthTexture; }
+    uniforms.uExpose.value = type === THREE.HalfFloatType ? 1 : 0;
+  }
   function lightOff() {
     LIGHT = false;
     uniforms.uLightOn.value = 0;
@@ -452,6 +470,14 @@ export function createPost(renderer, { plain = false } = {}) {
     get scale() { return scale; },
     /** where the world is drawn (shaders are built for it: warm.js) */
     get target() { return rt; },
+    /** ?bench: leave one pass out for a while (ao, bloom, shafts, depth, hdr, msaa2, msaa0), or put it back */
+    setTest(name, on) {
+      if (name in test) test[name] = on;
+      else if (name === 'depth') testDepth(on);
+      else if (name === 'hdr') testTarget(on ? TYPE : THREE.UnsignedByteType, rt.samples);
+      else if (name === 'msaa2') testTarget(rt.texture.type, on ? (deep ? 0 : SAMPLES) : Math.min(2, SAMPLES));
+      else if (name === 'msaa0') testTarget(rt.texture.type, on ? (deep ? 0 : SAMPLES) : 0);
+    },
     /** a soft view (a hard landing): px is the blur's reach in page pixels (0: sharp) */
     setDaze(px) { uniforms.uDaze.value = px * renderer.getPixelRatio() * scale; },
     setScale(k) { if (Math.abs(k - scale) < 0.001) return; scale = k; resize(); },
@@ -500,7 +526,7 @@ export function createPost(renderer, { plain = false } = {}) {
         uniforms.uHaze.value = sun.haze;
         uniforms.uMist.value = (sun.mist || 0) * sun.k;
         uniforms.uAO.value = 0.6;
-        renderer.setRenderTarget(lt); renderer.render(passes.ao, postCam);
+        if (test.ao) { renderer.setRenderTarget(lt); renderer.render(passes.ao, postCam); } else uniforms.uAO.value = 0;
         if (!checked) { // once: should this device refuse the target's depth with MSAA, go on without the light
           checked = true;
           const gl = renderer.getContext();
