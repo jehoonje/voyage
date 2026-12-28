@@ -5,7 +5,11 @@
 // The effects are handed out through `bonus(id)` so the systems that own them stay in charge:
 // the pick decides how many swings a seam takes, the lantern how far its light reaches, the boots
 // your pace, the compass a line on the HUD.
+//
+// Under what you make stands what the people of the land give for a favour (folk/givers.js): greyed, with who gives it and
+// what to do now, until it is yours.
 import { ORES } from './mines.js';
+import { REWARDS } from './folk/rewards.js';
 import { t as tt } from './i18n.js';
 
 export const GEAR = {
@@ -51,7 +55,7 @@ export const GEAR_ICON = {
 /** how long a piece of gear takes to make at the bench */
 export const CRAFT_SECS = 2.4;
 
-export function createCrafting({ progress, onMade, build = null, P = null }) {
+export function createCrafting({ progress, onMade, build = null, P = null, gifts = null }) {
   const $ = (id) => document.getElementById(id);
   const panel = $('craft'), list = $('craftList'), note = $('craftNote');
   const has = (id) => !!(progress.state.craft && progress.state.craft[id]);
@@ -68,16 +72,28 @@ export function createCrafting({ progress, onMade, build = null, P = null }) {
   }
   const lvlLock = (g) => (g.lvl && progress.state.lvl < g.lvl ? tt('Lv.{n}', { n: g.lvl }) + ' · ' : '');
 
+  /** what the people give: gifts() → { parts (givers.js giftParts), from: the level they begin to ask at, or 0 once they do } */
+  function giftRows() {
+    const G = gifts && gifts(); if (!G) return '';
+    const all = G.parts.reduce((n, p) => n + p.rows.length, 0), have = G.parts.reduce((n, p) => n + p.have, 0);
+    return `<li class="part big"><b>${tt('From the people you meet')}</b><span>${have}/${all}</span><small>${G.from ? tt('Do them a favour and it is yours · they begin to ask at Lv.{n}', { n: G.from }) + ' · <span>' + tt('You are Lv.{n}', { n: progress.state.lvl }) + '</span>' : tt('Do them a favour and it is yours · look for the ❗ over their heads')}</small></li>`
+      + G.parts.map((p) => `<li class="part"><b>${tt(p.title)}</b><span>${p.have}/${p.rows.length}</span></li>` + p.rows.map(({ id, own, how }) => {
+        const R = REWARDS[id];
+        return `<li class="gift${own ? '' : ' off'}" data-gift="${id}"><span class="ico">${R.icon}</span><span class="txt"><b>${tt(R.name)}</b><small>${tt(R.desc)}</small>`
+          + (own ? '' : `<small class="getby"><b>${how.from}</b>${how.next ? ' · ' + how.next : ''}</small>`) + `</span>${own ? `<span class="num">${tt('Yours')}</span>` : ''}</li>`;
+      }).join('')).join('');
+  }
+
   function render() {
     if (!list) return;
     const made = GEAR_ORDER.filter(has).length;
-    if (note) note.textContent = made === GEAR_ORDER.length ? tt('Your kit is complete.') : tt('{n} of {all} made · from what you mine', { n: made, all: GEAR_ORDER.length });
+    if (note) note.textContent = made === GEAR_ORDER.length ? tt(gifts ? 'You have made all there is to make.' : 'Your kit is complete.') : tt('{n} of {all} made · from what you mine', { n: made, all: GEAR_ORDER.length });
     list.innerHTML = GEAR_ORDER.map((id) => {
       const g = GEAR[id], own = has(id), ok = canMake(g.cost, g);
       const right = own ? `<span class="num">${tt('Made')}</span>` : `<button class="use" data-make="${id}"${ok ? '' : ' disabled'}>${tt('Make')}</button>`;
       return `<li class="${own ? '' : ok ? '' : 'locked'}"><span class="ico">${GEAR_ICON[id]}</span>`
         + `<span class="txt"><b>${tt(g.name)}</b><small>${tt(g.text)} · ${own ? tt(g.at) : lvlLock(g) + costLine(g.cost)}</small></span>${right}</li>`;
-    }).join('');
+    }).join('') + giftRows();
   }
 
   function setOpen(open, which) {
@@ -85,7 +101,7 @@ export function createCrafting({ progress, onMade, build = null, P = null }) {
     panel.hidden = !open;
     const btn = $('craftBtn');
     if (btn) btn.setAttribute('aria-expanded', open);
-    if (open) render();
+    if (open) { render(); if (list) list.scrollTop = 0; }
     void which;
   }
 

@@ -143,7 +143,8 @@ import { kindShape, encodeLayout, extrasOf, firstRoom } from './cabin.js';
 import { createRewards, HUES } from './folk/rewards.js';
 import { createGifts } from './folk/gifts.js';
 import { createBeast, createMask, BEASTS, BEAST_KINDS } from './folk/beasts.js';
-import { createFolk } from './folk/folk.js';
+import { createFolk, FOLK_LVL } from './folk/folk.js';
+import { giftParts } from './folk/givers.js';
 import { FAVOUR, FAVOUR_ERA, friendAt } from './folk/first.js';
 import { createGoals, headFor, ALTAR_M, MINE_M, LOOK_M } from './goals.js';
 import { createTonight } from './tonight.js';
@@ -734,7 +735,7 @@ function paintCamPrefs() {
   if (note) note.hidden = !driverView.on;
 }
 // gear made from what you bring back (see crafting.js), and the mines that ask whether you carry it
-const crafting = createCrafting({ progress, P, build: work, onMade: (id) => { if (id === 'lantern') hero.lanternBoost(crafting.bonus('lantern')); if (id === 'grapple' && !wornNow()) wearGrapple(true); inventory.refresh(); } }); // (a new grapple goes straight on)
+const crafting = createCrafting({ progress, P, build: work, gifts: () => ({ parts: giftParts({ own: rewards.own, done: rewards.done, at: side.on ? null : P, ko: isKo }), from: (progress.state.lvl || 1) < FOLK_LVL ? FOLK_LVL : 0 }), onMade: (id) => { if (id === 'lantern') hero.lanternBoost(crafting.bonus('lantern')); if (id === 'grapple' && !wornNow()) wearGrapple(true); inventory.refresh(); } }); // (a new grapple goes straight on)
 if (crafting.has('lantern')) hero.lanternBoost(crafting.bonus('lantern'));
 // mines in the mountains: a timbered mouth, a stone tunnel and seams of ore to work (see mines.js)
 const mines = createMines({ scene, world, P, progress, fx, hero, hasGear: (id) => crafting.has(id), onDug: (key) => {
