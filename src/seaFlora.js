@@ -386,7 +386,7 @@ export function createSeaFlora(scene, models) {
     }
   }
 
-  let at = null, dirty = false, reach = REACH.above, lookYaw = null, pending = 0;
+  let at = null, dirty = false, reach = REACH.above, lookYaw = null, pending = 0, todo = [], madeSince = 0;
   const look = { x: 0, z: 1 };
   const CELLS_A_FRAME = 1; // (a cell takes a few ms: one a frame, nearest first)
   const cellKey = (i, j) => i + ',' + j + (corals ? 'c' : '');
@@ -404,10 +404,10 @@ export function createSeaFlora(scene, models) {
     }
     cells.sort((a, b) => a[0] - b[0]);
     let made = 0;
-    pending = 0;
+    pending = 0; todo = []; madeSince = 0;
     for (const [, i, j] of cells) {
       if (!cache.has(cellKey(i, j))) {
-        if (made >= CELLS_A_FRAME) { pending++; continue; } // (the rest in the frames after)
+        if (made >= CELLS_A_FRAME) { pending++; todo.push([i, j]); continue; } // (the rest in the frames after)
         made++;
       }
       for (const [kind, m, col] of cellAt(i, j).items) {
@@ -462,7 +462,14 @@ export function createSeaFlora(scene, models) {
         if (lookYaw === null || Math.abs(Math.atan2(Math.sin(yaw - lookYaw), Math.cos(yaw - lookYaw))) > 0.45) { lookYaw = yaw; look.x = fx / l; look.z = fz / l; dirty = true; }
       }
       const ci = Math.floor(px / FLORA_CELL), cj = Math.floor(pz / FLORA_CELL);
-      if (dirty || pending > 0 || !at || at[0] !== ci || at[1] !== cj) { at = [ci, cj]; dirty = false; grow(px, pz); }
+      if (dirty || !at || at[0] !== ci || at[1] !== cj) { at = [ci, cj]; dirty = false; grow(px, pz); }
+      else if (pending > 0) {
+        // the cells still to lay out: one a frame, and everything gathered into the meshes again only once eight are
+        // ready, or the last one (it used to be gathered again, and every instance sent to the graphics card again,
+        // every frame while cells were still coming: dozens of frames running, coming up to a coast)
+        const c = todo.shift(); if (c) { cellAt(c[0], c[1]); madeSince++; }
+        if (!todo.length || madeSince >= 8) grow(px, pz);
+      }
     },
   };
 }

@@ -67,7 +67,7 @@ import { createEchoes, placeFor, pitchOf } from './echoes.js';
 import { createTreasures, spotOf, placeOf } from './treasures.js';
 import { TREASURES } from './treasureList.js';
 import { PAGES } from './saga.js';
-import { compileFor, createModelWarmer, createLightWarmer } from './warm.js';
+import { compileFor, createModelWarmer } from './warm.js';
 import { createPerfHud } from './perfHud.js';
 import { createAutoRes } from './autoRes.js';
 import { createBench, isPreview } from './bench.js';
@@ -233,7 +233,9 @@ const draw = (now) => {
 // shaders built ahead of need: each downloaded model as it arrives, and every kind of tree and rock (see warm.js)
 const modelWarmer = createModelWarmer({ renderer, scene, camera, models, target: () => post.target });
 // and for one light more, so the lantern coming on in a mine (or a house's lamp) finds its shaders built
-const lightWarmer = createLightWarmer({ renderer, scene, camera, target: () => post.target });
+// (no light warmer any more, warm.js createLightWarmer: no light comes or goes now — the lantern and the house lamp stay in
+// the scene, dark, hero.keepGlow, homes.js — and building every shader a second time for one light more, a batch each
+// second as new land came into view, was work for nothing just when the view was changing: jehoon, Dec 28)
 // frames a second at most: ?fps=N (a test), or Settings › Graphics › "Cooler phone (30 fps)" (kept on this device).
 // 0 = as many as the screen shows. At 30 every other frame of a 60 Hz screen is drawn, so they stay evenly spaced.
 const FPS_ASKED = Math.max(0, Math.min(60, parseInt(new URLSearchParams(location.search).get('fps'), 10) || 0));
@@ -323,7 +325,7 @@ weather.onChange((st) => {
   const msg = what[st] || (st === 'fog' ? ['Fog', 'A thick fog settles in'] : st === 'clear' ? ['Clear skies', 'The weather clears up'] : null);
   if (msg) progress.toast('Weather', tt(msg[0]), ''); // the word says it: no sentence under it
 });
-const hero = createCharacter(scene); hero.keepGlow(); // (its lantern's light always in the scene, dark when out: lighting it rebuilds no shader)
+const hero = createCharacter(scene); hero.keepGlow(scene); // (its lantern's light always in the scene, dark when out: lighting it rebuilds no shader)
 setLodEye(camera); // (other figures far off draw their coarser parts: character.js)
 const FIRST_VISIT = wantsTour(); // the very first visit starts with a short walk, before any sign-in
 // the saved look arrives after sign-in; a first visit walks in a random outfit of its own (restyled before setting off for real)
@@ -3361,7 +3363,6 @@ function stepInner(now) {
   animals.warm(renderer, camera, post.target);
   world.warm(renderer, camera, post.target);
   modelWarmer.tick(dt);
-  lightWarmer.tick(dt);
   camera.getWorldDirection(lookV);
   { const l = Math.hypot(lookV.x, lookV.z) || 1; animalView.x = lookV.x / l; animalView.z = lookV.z / l; }
   { const wctx = {

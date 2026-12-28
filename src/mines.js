@@ -9,6 +9,7 @@
 // keeps the sun out, and the hiker carries a lantern while inside.
 import { stonePatch } from './stoneDetail.js';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hash2 } from './noise.js';
 import { sample, biome } from './world.js';
 import { models } from './glb.js';
@@ -98,6 +99,46 @@ const ORE_LIST = Object.keys(ORES);
 /* ---------------------------------- geometry helpers ---------------------------------- */
 const rockGeo = new THREE.DodecahedronGeometry(1, 0);
 const crystalGeo = new THREE.ConeGeometry(0.1, 0.5, 5);
+
+/* A mine is some forty pieces (slabs of wall and roof, boulders, timbers, the cart, the braziers), and every one was
+   drawn on its own: from the beach six mines up on the hills were close to 300 draws a frame, for 50k triangles
+   (jehoon's phone, Dec 28). Once a mine is whole, the pieces that never move are put together, one mesh for each kind
+   of material: the same stone and wood where they stood, in a dozen draws. Copies of a model that were each given
+   their own (equal) material, weathered to the same tone, count as one kind. The seams stay apart, and so does
+   anything that moves or is hidden. */
+const matKey = (m) => [m.type, m.name, m.color && m.color.getHexString(), m.emissive && m.emissive.getHexString(), m.map && m.map.uuid,
+  m.normalMap && m.normalMap.uuid, m.roughnessMap && m.roughnessMap.uuid, m.transparent, m.opacity, m.side, m.vertexColors, m.alphaTest, m.depthWrite,
+  m.depthTest, m.blending, m.roughness, m.metalness, m.flatShading, m.fog, m.onBeforeCompile, m.customProgramCacheKey()].join('|');
+export function mergeStill(g, keep = new Set()) {
+  g.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(g.matrixWorld).invert(), m4 = new THREE.Matrix4(), kinds = new Map();
+  g.traverse((o) => {
+    if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || o.isPoints || Array.isArray(o.material)) return;
+    for (let p = o; p && p !== g; p = p.parent) if (keep.has(p) || !p.visible) return;
+    const geo = o.geometry;
+    if (geo.morphAttributes && Object.keys(geo.morphAttributes).length) return;
+    if (o.matrixWorld.determinant() <= 0) return; // (a mirrored piece: its faces would turn inside out)
+    const attrs = Object.keys(geo.attributes).sort().map((n) => n + geo.attributes[n].itemSize + geo.attributes[n].array.constructor.name + geo.attributes[n].normalized).join(',');
+    const k = matKey(o.material) + '#' + attrs + '#' + !!geo.index + '#' + o.castShadow + o.receiveShadow + o.renderOrder + o.layers.mask + (o.customDepthMaterial ? o.customDepthMaterial.uuid : '');
+    (kinds.get(k) || kinds.set(k, []).get(k)).push(o);
+  });
+  let merged = 0;
+  for (const list of kinds.values()) {
+    if (list.length < 2) continue;
+    const geos = list.map((o) => { const c = new THREE.BufferGeometry(); for (const n in o.geometry.attributes) c.setAttribute(n, o.geometry.attributes[n].clone()); if (o.geometry.index) c.setIndex(o.geometry.index.clone()); return c.applyMatrix4(m4.multiplyMatrices(inv, o.matrixWorld)); });
+    let one = null;
+    try { one = mergeGeometries(geos, false); } catch { one = null; }
+    for (const c of geos) c.dispose();
+    if (!one) continue; // (pieces that can't be put together stay as they were)
+    const a = list[0], mesh = new THREE.Mesh(one, a.material);
+    mesh.castShadow = a.castShadow; mesh.receiveShadow = a.receiveShadow; mesh.renderOrder = a.renderOrder; mesh.layers.mask = a.layers.mask;
+    if (a.customDepthMaterial) mesh.customDepthMaterial = a.customDepthMaterial;
+    mesh.userData.merged = true; mesh.name = 'mine stone';
+    for (const o of list) o.removeFromParent();
+    g.add(mesh); merged += list.length;
+  }
+  return merged;
+}
 
 function add(parent, geo, mat, pos, rot = [0, 0, 0], sc = 1) {
   const m = new THREE.Mesh(geo, mat);
@@ -489,6 +530,8 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear, onDu
     solids.push({ x: site.x + ox, z: site.z + oz, r: 1.45, top: Infinity, mine: site.key, kind: 'outcrop' });
     nodes.push(makeNode(g, { id: nodeId(site, veins.length), kind: ORE_LIST[Math.floor(hash2(site.key.length, 9) * ORE_LIST.length)], lx: ox, lz: oz, ly: ogh + 0.75, face: oa, site: site.key, outside: true }));
 
+    yield;
+    g.userData.stillPieces = mergeStill(g, new Set(nodes.map((n) => n.root))); // (the seams stay apart: each goes bare and fills in again)
     const mine = { ...site, g, nodes, solids, camMax: R * 0.62, ceilY };
     return mine;
   }
@@ -529,6 +572,7 @@ export function createMines({ scene, world, P, progress, fx, hero, hasGear, onDu
 
   function drop(mine) {
     group.remove(mine.g);
+    mine.g.traverse((o) => { if (o.userData.merged) o.geometry.dispose(); }); // (its own merged stone and timber: nothing else shares them)
     built.delete(mine.key);
     if (act && act.node.site === mine.key) act = null;
   }

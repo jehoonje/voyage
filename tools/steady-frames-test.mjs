@@ -19,8 +19,10 @@ ok('a point light and a spot light add themselves only where they reach', LAMP_S
   ok('...the point and spot lights, not the sun and moon (always lit, always in reach)', pre(p) && pre(s) && !pre(d));
 }
 const ch = read('src/character/character.js');
-ok('the player\'s lantern light stays in the scene when it is out', /keepGlow\(\) \{ glowKept = true; glow\.visible = true; \}/.test(ch) && /glow\.visible = glowKept; glow\.intensity = 0;/.test(ch) && !/glow\.visible = false; glow\.intensity = 0;/.test(ch));
-ok('...kept so for the player only', /const hero = createCharacter\(scene\); hero\.keepGlow\(\);/.test(read('src/main.js')) && (read('src/main.js').match(/keepGlow\(\)/g) || []).length === 1);
+ok('the player\'s lantern light stays in the scene when it is out', /keepGlow\(scene\) \{ glowKept = true; glow\.visible = true; if \(scene\) scene\.add\(glow\); \}/.test(ch) && /root\.localToWorld\(glow\.position\)/.test(ch) && /glow\.visible = glowKept; glow\.intensity = 0;/.test(ch) && !/glow\.visible = false; glow\.intensity = 0;/.test(ch));
+ok('...kept so for the player only', /const hero = createCharacter\(scene\); hero\.keepGlow\(scene\);/.test(read('src/main.js')) && (read('src/main.js').match(/keepGlow\(/g) || []).length === 1);
+ok('...in the scene itself, so hiding the figure (a mask, the telescope, aiming) takes no light out of the count', /scene\.add\(glow\)/.test(ch));
+ok('no shaders built a second time for a light that no longer comes and goes (the light warmer is gone from the game)', !/lightWarmer|createLightWarmer\(/.test(read('src/main.js')));
 const homes = read('src/homes.js');
 ok('the lamp in a house or an igloo is never taken out of the scene', !/roomLight\.visible\s*=/.test(homes) && /if \(roomK <= 0\.01\) roomLight\.intensity = 0;/.test(homes));
 {
