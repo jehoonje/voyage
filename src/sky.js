@@ -2,7 +2,7 @@
 // reflective water, driven by the day–night clock, the weather and the biome you stand in.
 // time: 0 = midnight, 0.25 ≈ sunrise, 0.5 = noon, 0.75 ≈ sunset.
 import { isKo } from './i18n.js';
-import { AIR } from './airlight.js'; // (first: it patches three's fog and shadows before anything is made with them)
+import { AIR, AIR_END } from './airlight.js'; // (first: it patches three's fog and shadows before anything is made with them)
 import './shadowSkip.js'; // (and a resting light's shadow map left unread: shadowSkip.js)
 import * as THREE from 'three';
 import { SHADOW_ONLY } from './layers.js';
@@ -79,12 +79,25 @@ vec3 aurora(vec3 d, float t){
   // the layers flow into one smooth sheet at any angle.
   float gap = length(d.xz) / hd * .5 * (2.2 / 30.), g2 = gap * gap * 1.35;
   float k1 = 1. / (1. / 34. + g2), k2 = 1. / (1. / 26. + g2), n1 = sqrt(k1 / 34.), n2 = sqrt(k2 / 26.);
+  // only the layers this pixel's ray can cross a curtain in: worked out before, not found by trying all thirty (each
+  // try is three looks into the noise, and the sky is most of the screen at sea or in the air). The curtains' line
+  // never strays more than 2.15 from where it starts (bend 1.7, fold .45); a curtain is under .002 past D from it, so
+  // two of them under .004, where the loop skips a layer anyway: the very same light, from fewer tries.
+  float D1 = sqrt(max(log(n1 / .002), 0.) / k1), D2 = sqrt(max(log(.7 * n2 / .002), 0.) / k2) / 1.15;
+  float lo = min(.9 - D1, -1.6 - D2) - 2.16, hi = max(.9 + D1, -1.6 + D2) + 2.16, q = d.z / hd * .5; // (a layer at alt crosses at p.y = q * alt)
+  int i0 = 0, i1 = 29;
+  if (abs(q) > 1e-4) {
+    float u = (lo / q - 1.) / 2.2, w = (hi / q - 1.) / 2.2; // (the layers' fi between these: alt = 1 + fi * 2.2)
+    i0 = int(floor(clamp(min(u, w), -1., 2.) * 30. - jit)); i1 = int(ceil(clamp(max(u, w), -1., 2.) * 30. - jit));
+  }
   for (int i = 0; i < 30; i++){
+    if (i < i0 || i > i1) continue;
     float fi = (float(i) + jit) / 30.;
     float alt = 1. + fi * 2.2;                         // this layer's height: the lowest is the hem
     vec2 p = d.xz / hd * alt * .5;                     // where the ray crosses it
     // the curtains' line: a long slow meander with smaller folds that travel along it
     float bend = sin(p.x * .32 + t * .021) * 1.25 + sin(p.x * .71 - t * .034) * .45;
+    if (abs(p.y - bend - .9) > D1 + .46 && abs(p.y - bend + 1.6) > D2 + .46) continue; // (far from both curtains whatever the fold: no look into the noise)
     float fold = (vn(vec2(p.x * 1.1 + t * .05, t * .03)) - .5) * .9;
     float off = p.y - bend - fold;
     float d1 = abs(off - .9), d2 = abs(off + 1.6) * 1.15;
@@ -311,6 +324,7 @@ void main(){
 
 /** the water's shaders (tools/lens-glsl-check.mjs compiles them, both ways) */
 export const WATER_SHADERS = { vert: () => WATER_VERT, frag: () => WATER_FRAG };
+export const SKY_SHADERS = { vert: () => SKY_VERT, frag: () => SKY_FRAG }; // (tools/aurora-skip-test.mjs builds them)
 
 export function createEnvironment(scene, startTime = 0.3) {
   let time = startTime, lamp = 0; // lamp 0..1: the lantern turned up (main.js), pushing the dark back
@@ -574,7 +588,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     B.w = (bio.floor || 0) + 7;
     AIR.uAirSun.value.w = skyU.uGlow.value * 0.85 * (1 - cover * 0.8) * (1 - thick * 0.5);
     AIR.uAirFar.value.x = mix(mix(1500, 2900, day), 260, thick); AIR.uAirFar.value.y = mix(24, 260, thick);
-    AIR.uAirFar.value.z = day * (1 - grey * 0.7) * (1 - wx.dust);
+    AIR.uAirFar.value.z = day * (1 - grey * 0.7) * (1 - wx.dust); AIR.uAirFar.value.w = AIR_END; // (the haze closes by here: past it the far land is coarse, airlight.js; the other world sets its own)
     AIR.uCloudA.value.w = mix(0.3, 0.5, day) * (1 - sstep(0.55, 0.9, cover));
     { const ly = Math.max(0.14, dir.y); AIR.uCloudB.value.x = dir.x / ly; AIR.uCloudB.value.y = dir.z / ly; }
     if (camera) {
