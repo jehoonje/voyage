@@ -49,6 +49,23 @@ function run(frame, sec, { cap = 0, from } = {}) {
   const { ks } = run(() => 1000 / 60, 20);
   ok('a phone at 60 fps: full size throughout', ks.every((v) => v === 1));
 }
+// 7. our own 30 cap, and a phone that misses 33 ms by a little at the bigger sizes (frames of 50 ms, 49 on average:
+//    jehoon's maple road at ×1.40 px): it gets smaller until frames come on time, and stays there
+{
+  const f = (k) => (k > 0.75 ? 50 : 1000 / 30);
+  const { k, ks } = run(f, 600, { cap: 30, from: { k: 0.8, ms: 48.6 } });
+  ok('capped at 30, frames of 50 ms: smaller until on time', k === 0.7, `scale ${k}`);
+  const late = ks.slice(-3000); // (the last ~100 s)
+  let changes = 0; for (let n = 1; n < late.length; n++) if (late[n] !== late[n - 1]) changes++;
+  ok('and does not keep stepping up and down', changes <= 2, `${changes} changes in the last 100 s`);
+  ok('...capped and on time at every size: full size kept', run(() => 1000 / 30, 60, { cap: 30 }).ks.every((v) => v === 1));
+  // a third of frames missing (39 ms) is not 'clearly missing': left alone
+  let n2 = 0; const third = run(() => (n2++ % 3 === 0 ? 50 : 1000 / 30), 60, { cap: 30 });
+  ok('...a frame in three late: left at full size', third.ks.every((v) => v === 1));
+  // it cooled down: the bigger size is tried again later and kept
+  const cool = run((kk, t) => (t < 60000 && kk > 0.75 ? 50 : 1000 / 30), 400, { cap: 30, from: { k: 0.8, ms: 48.6 } });
+  ok('...and once the phone keeps up again, back to full size', cool.k === 1, `scale ${cool.k}`);
+}
 // cost of climbing back, for the report
 console.log(`     pixels at full vs ${RES_MIN}: ×${(1 / (RES_MIN * RES_MIN)).toFixed(2)}`);
 console.log(fail ? `\n${fail} FAILED` : '\nall passed'); process.exit(fail ? 1 : 0);

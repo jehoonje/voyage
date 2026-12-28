@@ -206,7 +206,8 @@ resize();
 post = createPost(renderer, { plain: QUALITY === 'low' });
 // ?bench: the layers' costs measured on the device, one taken away at a time (bench.js)
 let benchPlain = false;
-const bench = createBench({ renderer, scene, post, setPlain(on) { benchPlain = on; }, setHalf(on) { post.setScale(on ? AUTO_RES.k * 0.5 : AUTO_RES.k); } });
+const bench = createBench({ renderer, scene, post, setPlain(on) { benchPlain = on; }, setHalf(on) { post.setScale(on ? AUTO_RES.k * 0.5 : AUTO_RES.k); }, setSky(off) { benchNoSky = off; } });
+let benchNoSky = false; // (?bench: the sky's turn, its clouds not drawn either)
 let benchLast = 0; // ms of our own work in the last frame (for ?bench)
 const perfHud = createPerfHud(renderer, post, scene, () => { const q = world.queue.length + (world.job ? 1 : 0); return (q ? q + ' chunks  ' : '') + 'audio ' + sfx.audioState; }); // (?perf: frame time, draws, which layers are on, what is drawn most, where the time goes)
 let dazeAt = -1; // when the last hard landing was (performance.now ms), or -1
@@ -218,7 +219,7 @@ function dazeTick(now) { // the hard landing's soft view: sharpens over the daze
 }
 const draw = (now) => {
   if (side.on) { side.draw(now); return; } // (the other side of a sky lens has a scene of its own: other/side.js)
-  clouds.tick(now, weather.last);
+  if (!benchNoSky) clouds.tick(now, weather.last);
   twister.draw(renderer, camera, scene.fog); // (the tornado's own small picture: tornadoView.js)
   // the light in the air (post.js) goes by the sun, or the moon, as it shines now, and the haze's reach: short in mist
   // (the fog drawn in close), the best part of a kilometre in the clear air the far land is seen through (farland.js)
@@ -239,8 +240,9 @@ const modelWarmer = createModelWarmer({ renderer, scene, camera, models, target:
 // frames a second at most: ?fps=N (a test), or Settings › Graphics › "Cooler phone (30 fps)" (kept on this device).
 // 0 = as many as the screen shows. At 30 every other frame of a 60 Hz screen is drawn, so they stay evenly spaced.
 const FPS_ASKED = Math.max(0, Math.min(60, parseInt(new URLSearchParams(location.search).get('fps'), 10) || 0));
+const FPS_FREE = /[?&]fps=0\b/.test(location.search); // (&fps=0: no cap at all, the cool-phone switch too, e.g. for ?bench)
 let coolOn = false; try { coolOn = localStorage.getItem('echo-cool') === '1'; } catch { /* not kept */ }
-let fpsCap = FPS_ASKED || (coolOn ? 30 : 0);
+let fpsCap = FPS_ASKED || (coolOn && !FPS_FREE ? 30 : 0);
 // automatic resolution (autoRes.js): smaller when frames run slow, back to full when there is room, and a phone's own
 // 30 fps hold recognised as on time. (Between two worlds both are in memory: no moment to make the picture's buffers anew;
 // nor while a tornado has you: the far ground is being made on the way.)
@@ -2629,7 +2631,7 @@ const SOCIAL = new Set(['friends', 'me']);
     const cool = document.getElementById('setCool');
     cool.checked = coolOn;
     cool.addEventListener('change', () => {
-      coolOn = cool.checked; fpsCap = FPS_ASKED || (coolOn ? 30 : 0);
+      coolOn = cool.checked; fpsCap = FPS_ASKED || (coolOn && !FPS_FREE ? 30 : 0);
       RES.repace(); // (the new pace is not slowness)
       try { localStorage.setItem('echo-cool', coolOn ? '1' : ''); } catch { /* not kept */ }
     });

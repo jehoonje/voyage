@@ -15,7 +15,7 @@ ok('main.js paces frames by the cap', main.includes('if (fpsCap && now - capLast
 ok('on a 60 Hz screen: 30 frames a second, every one 33 ms apart', pace(60, 30).length === 60 && g60.every((g) => Math.abs(g - 33.33) < 0.1), `${pace(60, 30).length / 2}/s`);
 ok('on a 120 Hz screen too', g120.every((g) => Math.abs(g - 33.33) < 0.1) && pace(120, 30).length === 60);
 ok('without it, every frame', pace(60, 0).length === 120);
-ok('off unless chosen, kept on this device', main.includes("coolOn = localStorage.getItem('echo-cool') === '1'") && main.includes("let fpsCap = FPS_ASKED || (coolOn ? 30 : 0);") && main.includes("localStorage.setItem('echo-cool', coolOn ? '1' : '')"));
+ok('off unless chosen, kept on this device', main.includes("coolOn = localStorage.getItem('echo-cool') === '1'") && main.includes("let fpsCap = FPS_ASKED || (coolOn && !FPS_FREE ? 30 : 0);") && main.includes("localStorage.setItem('echo-cool', coolOn ? '1' : '')"));
 ok('the automatic resolution takes 33 ms as on time when it is on', main.includes('cap: () => fpsCap') && main.includes('RES.repace();') && readFileSync(new URL('../src/autoRes.js', import.meta.url), 'utf8').includes('cap() ? 1000 / cap()'));
 ok('a switch in the graphics tab, with a line on what it does, in Korean too', html.includes('id="setCool"') && ko.includes("'Cooler phone (30 fps)': '발열 줄이기 (30프레임)'") && ko.includes("'Draws half as many frames a second: the phone stays cooler and the battery lasts longer, a little less smooth.'"));
 const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');

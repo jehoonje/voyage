@@ -73,7 +73,7 @@ export function createPerfHud(renderer, post, scene = null, pending = null) {
       el.textContent = `${(1000 / (acc / n)).toFixed(0)} fps  ${(acc / n).toFixed(1)} ms avg  ${worst.toFixed(0)} ms worst  ${long} long (>50 ms)\n`
         + `${calls} draws  ${(tris / 1000).toFixed(0)}k tris  ${renderer.info.programs ? renderer.info.programs.length : '?'} shaders\n`
         + `  of them shadows: ${sCalls} draws  ${(sTris / 1000).toFixed(0)}k tris\n`
-        + `${QUALITY}${/[?&]fps=\d/.test(location.search) ? ' (fps cap ' + new URLSearchParams(location.search).get('fps') + ')' : ''}  ×${(pr * sc).toFixed(2)} px  shadows ${Q.shadowMap}  light ${Q.light ? 'on' : 'off'}  smaa ${Q.smaa ? 'on' : 'off'}\n`
+        + `${QUALITY}${/[?&]fps=[1-9]/.test(location.search) ? ' (fps cap ' + new URLSearchParams(location.search).get('fps') + ')' : ''}  ×${(pr * sc).toFixed(2)} px  shadows ${Q.shadowMap}  light ${Q.light ? 'on' : 'off'}  smaa ${Q.smaa ? 'on' : 'off'}\n`
         + `cpu ${cpu.toFixed(1)} ms (update ${(cpu - rnd).toFixed(1)}  render ${rnd.toFixed(1)})  wait ${Math.max(0, acc / n - cpu).toFixed(1)} ms  loops ${dup ? 1 + dup / n : 1}\n`
         + `up ${ago(now)}  back ${hidden ? ago(now - backAt) + ' ago' : 'never'} (${hidden}×)  ${q ? q + '  ' : ''}tex ${mem.textures} geo ${mem.geometries}\n`
         + heaviest();

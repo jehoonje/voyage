@@ -411,7 +411,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     new THREE.ShaderMaterial({ uniforms: skyU, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false }),
   );
   dome.renderOrder = 900; // after the opaque world, so only pixels where sky shows are shaded (clouds are costly)
-  dome.frustumCulled = false;
+  dome.frustumCulled = false; dome.name = 'sky'; // (?perf and ?bench go by it)
   scene.add(dome);
 
   // water: reflects the same sky gradient, with a sun / moon streak
