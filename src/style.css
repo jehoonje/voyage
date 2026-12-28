@@ -665,6 +665,21 @@ body:has(#fishMeter:not([hidden])) #place{visibility:hidden}
 .tabs button{height:44px;border-radius:0;background:rgba(255,255,255,.12);color:#fff;font-family:var(--display);font-size:14px;padding:0 2px;overflow:hidden;text-overflow:ellipsis}
 .tabs button[aria-selected="true"]{background:#fff;color:#0a0a0a}
 #craft .tabs{display:none}
+/* what the people give, under what you make: greyed till it is yours, but who gives it stays easy to read */
+#craftList .part{grid-template-columns:1fr auto;gap:2px 10px;padding:12px 4px 4px;background:none;border:0}
+#craftList .part b{font-family:var(--display);font-weight:400;font-size:15px;color:var(--ink-2)}
+#craftList .part>span{font-family:var(--num);font-size:15px;color:var(--ink-2)}
+#craftList .part.big{margin-top:14px;padding-top:16px;border-top:2px solid rgba(255,255,255,.18)}
+#craftList .part.big b{font-size:20px;color:#fff}
+#craftList .part.big>span{font-size:20px;color:var(--amber)}
+#craftList .part small{grid-column:1/-1;font-size:12px;line-height:1.45;color:var(--ink-2)}
+#craftList .part small span{white-space:nowrap}
+#craftList .gift{content-visibility:auto;contain-intrinsic-size:auto 84px} /* (fifty rows: only those on the screen are drawn) */
+#craftList .gift.off{background:rgba(255,255,255,.035)}
+#craftList .gift.off:hover{border-left-color:transparent}
+#craftList .gift.off .ico{filter:grayscale(1);opacity:.4}
+#craftList .gift.off .txt>b,#craftList .gift.off .txt>small:not(.getby){opacity:.62}
+#craftList .getby b{font-family:var(--ui);font-weight:700;font-size:12px;color:var(--amber)}
 .slots{font-weight:700;color:#a0a0a0}
 .rows{gap:3px}
 .rows li{border-radius:0;background:rgba(255,255,255,.07);border-left:4px solid transparent}

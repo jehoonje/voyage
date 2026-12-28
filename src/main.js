@@ -144,6 +144,7 @@ import { createRewards, HUES } from './folk/rewards.js';
 import { createGifts } from './folk/gifts.js';
 import { createBeast, createMask, BEASTS, BEAST_KINDS } from './folk/beasts.js';
 import { createFolk } from './folk/folk.js';
+import { giftParts, giftHead } from './folk/givers.js';
 import { FAVOUR, FAVOUR_ERA, friendAt } from './folk/first.js';
 import { createGoals, headFor, ALTAR_M, MINE_M, LOOK_M } from './goals.js';
 import { createTonight } from './tonight.js';
@@ -527,7 +528,7 @@ const map = createMap(progress, () => P, {
   getBuoy: () => { try { return side.on ? null : rewards.buoy; } catch { return null; } }, // (a glass buoy left on the water: folk/gifts.js)
   // the one ❗ to go to (goals.js headFor). In the first days it is what the line on the screen says and nothing else (jehoon, Dec 27); from Lv.6 on the people who have something to ask as well
   quiet: () => (progress.state.lvl || 1) < FREE_LVL && !!goals.goal, // (the first days: no ? on the great map either, only where to go now)
-  getHead: () => { try { const g = goals.goal; if (g && g.here) return null; const free = (progress.state.lvl || 1) >= FREE_LVL, pin = goals.pin; return headFor(pin ? [pin] : free ? folk.pins() : [], free ? folk.callers() : [], P); } catch { return null; } },
+  getHead: () => { try { const g = goals.goal; if (g && g.here) return null; const free = folkLvl() >= FREE_LVL, pin = goals.pin; return headFor(pin ? [pin] : free ? folk.pins() : [], free ? folk.callers() : [], P); } catch { return null; } },
   getFolk: () => { try { const g = goals.pin; return g ? [...folk.pins(), g] : folk.pins(); } catch { return []; } }, // (and the next thing to go and see: goals.js) // whoever comes next in a story you have begun (folk/)
   getStorms: () => twister.marks(worldDay()), // the great sandstorms standing within 6 km of you, for as long as they stand (tornado.js)
   getBridges: () => bridgeList(), // the rope bridges, once the ground by one is charted (bridgeSites.js)
@@ -734,7 +735,8 @@ function paintCamPrefs() {
   if (note) note.hidden = !driverView.on;
 }
 // gear made from what you bring back (see crafting.js), and the mines that ask whether you carry it
-const crafting = createCrafting({ progress, P, build: work, onMade: (id) => { if (id === 'lantern') hero.lanternBoost(crafting.bonus('lantern')); if (id === 'grapple' && !wornNow()) wearGrapple(true); inventory.refresh(); } }); // (a new grapple goes straight on)
+const folkLvl = () => Math.min(99, parseInt(DEBUG.get('qlvl'), 10) || 0) || progress.state.lvl || 1; // (testing aid: ?qlvl=12, the people as they are to somebody of that level; your own stays as it is)
+const crafting = createCrafting({ progress, P, build: work, gifts: () => { const q = { own: rewards.own, done: rewards.done, at: side.on ? null : P, ko: isKo, lvl: folkLvl(), now: rewards.now }; return { parts: giftParts(q), ...giftHead(q) }; }, onMade: (id) => { if (id === 'lantern') hero.lanternBoost(crafting.bonus('lantern')); if (id === 'grapple' && !wornNow()) wearGrapple(true); inventory.refresh(); } }); // (a new grapple goes straight on)
 if (crafting.has('lantern')) hero.lanternBoost(crafting.bonus('lantern'));
 // mines in the mountains: a timbered mouth, a stone tunnel and seams of ore to work (see mines.js)
 const mines = createMines({ scene, world, P, progress, fx, hero, hasGear: (id) => crafting.has(id), onDug: (key) => {
@@ -787,7 +789,7 @@ homes.onWarm = (hp) => hunting.heal(hp); // hands to the stove in the house's ro
 /* the people of the land (folk/): in lone houses and out in the open, a story to every four of them */
 const FOLK_LOG = [['chair', -2.4, -1.2, Math.PI / 2], ['rockingChair', 4.7, -1.2, -Math.PI / 2], ['bed', 3.4, 2.7, Math.PI]].map(([key, x, z, r]) => ({ key, x, z, r })); // (what stands in a log house of theirs)
 const folk = createFolk({
-  scene, camera, P, world, homes, fires, progress, rewards, bots, tt, ko: isKo, sfx, hero, serverNow, buzz: (k) => buzz(k),
+  scene, camera, P, world, homes, fires, progress, rewards, bots, tt, ko: isKo, sfx, hero, serverNow, buzz: (k) => buzz(k), lvl: folkLvl,
   deck: (x, z) => bridges.standY(x, z), layout: (style) => encodeLayout(style === 'log' ? FOLK_LOG : firstRoom(style), extrasOf(kindShape(style))),
   // free to be spoken to: on your own two feet, with nothing else going on
   can: () => started && folkAfoot() && !side.busy && !tour.active && !actions.busy && !work.busy && !hunting.down && !hunting.scoped && !coffee.active && !iglooGame.active && !map.open && !fishing.active

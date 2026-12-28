@@ -90,7 +90,7 @@ const keys = [...src.matchAll(/tt\('((?:[^'\\]|\\.)+)'/g)].map((m) => m[1]).conc
 ok('every notice about them has its Korean', keys.length > 30 && keys.every((k) => HAN.test(ko[k] || '')), keys.filter((k) => !HAN.test(ko[k] || '')).join(' | '));
 
 /* ---------- what is kept ---------- */
-const mk = (state = {}) => { const log = []; return { log, state: { items: {}, lvl: 6, ...state }, touch: noop, toast: (...a) => log.push(a), gain(x) { log.push(['xp', x]); }, addBuff: (...a) => log.push(['buff', ...a]), takeItem(id, k) { if ((this.state.items[id] || 0) < k) return false; this.state.items[id] -= k; return true; } }; };
+const mk = (state = {}) => { const log = []; return { log, state: { items: {}, lvl: 30, ...state }, touch: noop, toast: (...a) => log.push(a), gain(x) { log.push(['xp', x]); }, addBuff: (...a) => log.push(['buff', ...a]), takeItem(id, k) { if ((this.state.items[id] || 0) < k) return false; this.state.items[id] -= k; return true; } }; };
 {
   const pr = mk(), R = createRewards(pr);
   ok('with nothing owned nothing changes', R.pace(1.1) === 1.1 && R.jump() === 0 && R.hurt() === 1 && R.breath() === 0 && R.sight() === 0 && R.lamp() === 1 && R.burn(5) === 5 && !R.bigFire() && !R.list().length && !pr.state.craft);

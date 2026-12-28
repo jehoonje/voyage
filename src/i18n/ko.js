@@ -348,6 +348,16 @@ export default {
   'Trail Boots': '트레일 부츠', 'Soft copper-tanned leather': '구리로 무두질한 부드러운 가죽', 'Walk 10% faster': '걷기 속도 +10%',
   'Explorer’s Compass': '탐험가의 나침반', 'A crystal set in iron': '쇠틀에 박은 수정', 'Points the way to the nearest mine': '가장 가까운 광산 방향을 알려 줘요',
   'Your kit is complete.': '장비를 모두 갖췄어요!', '{n} of {all} made · from what you mine': '{n} / {all} 제작 · 채굴한 광석으로 만들어요',
+  'You have made all there is to make.': '직접 만드는 장비는 모두 갖췄어요!',
+  'From the people you meet': '사람들에게 받는 장비', 'Yours': '받음',
+  'Do them a favour and it is yours · they begin to ask at Lv.{n}': '부탁을 들어주면 받을 수 있어요 · 사람들은 Lv.{n}부터 부탁해요',
+  'Do them a favour and it is yours · look for the ❗ over their heads': '부탁을 들어주면 받을 수 있어요 · 머리 위에 ❗가 뜬 사람을 찾아보세요',
+  'more of them ask at Lv.{n}': 'Lv.{n}에 새 부탁이 더 열려요', 'Finish the quest you are on, and you can take another · {quest}': '지금 하는 퀘스트를 끝내야 다음 부탁을 받을 수 있어요 · {quest}',
+  'Opens at Lv.{n}': 'Lv.{n}에 열려요', 'After the quest you are on': '지금 하는 퀘스트 다음에',
+  '(They will ask you for help from Lv.{n})': '(Lv.{n}부터 이 사람의 부탁을 들어줄 수 있어요)', '(First finish the quest you are on: {quest})': '(지금 하는 퀘스트를 먼저 끝내야 해요: {quest})',
+  'To wear': '몸에 걸치는 것', 'To carry and use': '들고 다니며 쓰는 것', 'For your house': '집 앞에 두는 것', 'Animal masks': '동물 가면',
+  'Get it from {name}': '{name}에게 받아요', 'Go to them now': '지금 찾아가면 돼요', 'Starts with {name}': '{name}부터 시작', 'Next is {name}': '다음은 {name}',
+  '{dir}, {km}': '{dir} {km}', 'Finish one of their stories': '사람들 이야기 하나를 끝까지 보면 받아요', 'Finish {n} of their stories': '사람들 이야기 {n}개를 끝까지 보면 받아요', '{n} so far': '지금 {n}개',
   'Made': '제작 완료', 'Not enough for the {gear}': '{gear} 재료가 부족해요', 'Making the {gear}': '{gear} 제작 중', 'Craft': '제작',
 
   /* ---------- camp and signs (actions) ---------- */

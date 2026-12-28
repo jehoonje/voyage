@@ -123,14 +123,14 @@ export const RESTS = { chair: [60, 120], bench: [30, 120], swing: [60, 240], ham
 /** the campfire's colors a Blue Ember goes through */
 export const HUES = ['', 'blue', 'green', 'violet'];
 
-/** what is in the save, cleaned: { done: { beat: 1 }, own: { id: 1 }, on: { id: 1 | 0 }, seen: { beat: 1 }, set: { hue, buoy: [x, z] } } */
+/** what is in the save, cleaned: { done: { beat: 1 }, own: { id: 1 }, on: { id: 1 | 0 }, seen: { beat: 1 }, set: { hue, buoy: [x, z], now: the story under way (ladder.js) } } */
 export function cleanFolk(v) {
   const o = { done: {}, own: {}, on: {}, seen: {} };
   if (!v || typeof v !== 'object') return o;
   for (const k of ['done', 'seen']) if (v[k] && typeof v[k] === 'object') for (const id of Object.keys(v[k]).slice(0, 900)) if (/^[a-z0-9]{2,12}$/.test(id) && v[k][id]) o[k][id] = 1;
   for (const id of Object.keys(REWARDS)) { if (v.own && v.own[id]) { o.own[id] = 1; o.on[id] = v.on && v.on[id] === 0 ? 0 : 1; } }
   const s = v.set, set = {}; // (what a thing of theirs is set to)
-  if (s && typeof s === 'object') { if (HUES.indexOf(s.hue) > 0) set.hue = s.hue; if (Array.isArray(s.buoy) && s.buoy.length === 2 && s.buoy.every((n) => Number.isFinite(n) && Math.abs(n) < 1e6)) set.buoy = s.buoy.map((n) => Math.round(n * 10) / 10); }
+  if (s && typeof s === 'object') { if (HUES.indexOf(s.hue) > 0) set.hue = s.hue; if (Array.isArray(s.buoy) && s.buoy.length === 2 && s.buoy.every((n) => Number.isFinite(n) && Math.abs(n) < 1e6)) set.buoy = s.buoy.map((n) => Math.round(n * 10) / 10); if (Number.isInteger(s.now) && s.now > 0 && s.now < 1000) set.now = s.now; }
   if (Object.keys(set).length) o.set = set;
   return o;
 }
@@ -159,7 +159,7 @@ export function createRewards(progress, { onChange = () => {}, onUse = () => {} 
   return {
     own, on, wear,
     get done() { const f = read(); return (f && f.done) || {}; }, get seen() { const f = read(); return (f && f.seen) || {}; },
-    mark(id) { write().done[id] = 1; progress.touch(); }, see(id) { if (!(read() && read().seen && read().seen[id])) { write().seen[id] = 1; progress.touch(); } },
+    mark(id) { write().done[id] = 1; progress.touch(); }, unmark(id) { delete write().done[id]; progress.touch(); }, get now() { const f = read(); return (f && f.set && f.set.now) || 0; }, see(id) { if (!(read() && read().seen && read().seen[id])) { write().seen[id] = 1; progress.touch(); } },
     /** yours now, and on at once */
     give(id) { const f = write(); if (!REWARDS[id] || f.own[id]) return false; f.own[id] = 1; wear(id, true); return true; },
     /** yours now, but left in the bag */
