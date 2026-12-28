@@ -4,7 +4,7 @@
 // code it was set up (file and place in the built file, matched to the source afterwards), and perfHud shows the
 // three that took most in the last second. Imported first of all in main.js so it sees what every module sets up.
 // Off unless ?perf is on the address: nothing is wrapped then.
-export const watch = { on: false, acc: new Map(), total: 0, rafs: 0, own: null, gap: 0 }; // own: the game's frame loop (main.js), not counted here
+export const watch = { on: false, acc: new Map(), total: 0, rafs: 0, own: null, gap: 0, up: { tex: 0, texB: 0, buf: 0, bufB: 0, comp: 0 }, dom: 0, domWhat: new Map(), skip: null }; // own: the game's frame loop (main.js), not counted here
 const ON = typeof location !== 'undefined' && /[?&]perf\b/.test(location.search) && typeof window !== 'undefined';
 if (ON) {
   watch.on = true;
@@ -29,6 +29,23 @@ if (ON) {
   window.setInterval = function (f, ...a) { return typeof f === 'function' ? si.call(window, time('every', site(), f), ...a) : si.call(window, f, ...a); };
   // every frame callback but the game's own (its time is the frame's work, shown apart)
   window.requestAnimationFrame = function (f) { watch.rafs++; return raf.call(window, f === watch.own || typeof f !== 'function' ? f : time('frame', site(), f)); };
+  // what goes up to the graphics card, a frame at a time: textures and buffers (how many, how many bytes), and
+  // shaders handed over to be built; a long frame shows it (a card can wait for one it is still drawing with)
+  if (typeof WebGL2RenderingContext !== 'undefined') {
+    const G = WebGL2RenderingContext.prototype, u = watch.up;
+    const bytesOf = (a) => { for (const x of a) if (x && typeof x.byteLength === 'number') return x.byteLength; for (const x of a) if (x && (x.width || x.videoWidth)) return (x.width || x.videoWidth) * (x.height || x.videoHeight) * 4; return 0; };
+    for (const n of ['texImage2D', 'texSubImage2D', 'texImage3D', 'texSubImage3D', 'compressedTexImage2D', 'texStorage2D']) { const f = G[n]; if (f) G[n] = function (...a) { u.tex++; u.texB += bytesOf(a); return f.apply(this, a); }; }
+    for (const n of ['bufferData', 'bufferSubData']) { const f = G[n]; if (f) G[n] = function (...a) { u.buf++; u.bufB += typeof a[1] === 'number' ? a[1] : bytesOf(a); return f.apply(this, a); }; }
+    { const f = G.linkProgram; G.linkProgram = function (...a) { u.comp++; return f.apply(this, a); }; }
+  }
+  // changes to the page's own elements (text, classes, styles, added or taken away): each makes the browser lay out
+  // and paint part of the page again, which can hold up the next frame; counted a frame at a time, by element
+  if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
+    const name = (t) => (t && t.nodeType === 3 ? t.parentElement : t);
+    const mo = new MutationObserver((recs) => { for (const r of recs) { const el = name(r.target); if (!el || (watch.skip && watch.skip.contains(el))) continue; watch.dom++; const k = (el.id ? '#' + el.id : (typeof el.className === 'string' && el.className ? '.' + el.className.split(' ')[0] : el.tagName.toLowerCase())) + (r.type === 'attributes' ? '[' + r.attributeName + ']' : ''); watch.domWhat.set(k, (watch.domWhat.get(k) || 0) + 1); } });
+    const go = () => mo.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    if (document.documentElement) go(); else st.call(window, go, 0);
+  }
   const add = EventTarget.prototype.addEventListener, rem = EventTarget.prototype.removeEventListener, wrapped = new WeakMap();
   EventTarget.prototype.addEventListener = function (type, f, o) {
     if (typeof f !== 'function') return add.call(this, type, f, o);

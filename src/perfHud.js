@@ -11,7 +11,7 @@ export function createPerfHud(renderer, post, scene = null, pending = null) {
   if (typeof location === 'undefined' || !/[?&]perf\b/.test(location.search) || typeof document === 'undefined') return null;
   const el = document.createElement('pre');
   el.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:99999;margin:0;padding:6px 8px;background:rgba(0,0,0,.62);color:#cfe;font:11px/1.35 ui-monospace,Menlo,monospace;pointer-events:none;white-space:pre;border-radius:6px';
-  document.body.appendChild(el);
+  document.body.appendChild(el); watch.skip = el; // (its own text changes are not counted)
   renderer.info.autoReset = false; // (one frame's worth across all the passes, reset here at the top of each frame)
   // where a slow frame's time goes: our own work (update, and the render calls that hand the frame to the graphics
   // card), against the wait after it for the next frame (the graphics card, or the phone holding frames back); whether
@@ -53,7 +53,10 @@ export function createPerfHud(renderer, post, scene = null, pending = null) {
     const [tot, rows] = takeWatch(3), all = typeof document.getAnimations === 'function' ? document.getAnimations() : [];
     const tag = (a) => { const t = a.effect && a.effect.target; return (a.animationName || a.transitionProperty || 'anim') + (t ? '@' + (t.id || (typeof t.className === 'string' && t.className.split(' ')[0]) || t.tagName) : ''); };
     const names = [...new Set(all.map(tag))].slice(0, 3).join(' ');
-    return `\nother js ${tot.toFixed(0)} ms/s  css anim ${all.length}${names ? ': ' + names : ''}` + (rows.length ? '\n  ' + rows.map(([k, v]) => `${k} ${v.toFixed(0)}`).join('\n  ') : '');
+    const kb = (b) => (b / 1e3).toFixed(0) + 'kB', up = `\nup/s tex ${upSec.tex}×${kb(upSec.texB)}  buf ${upSec.buf}×${kb(upSec.bufB)}`;
+    upSec.tex = upSec.texB = upSec.buf = upSec.bufB = 0;
+    const dw = [...domSecWhat].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k, v]) => `${k} ${v}`).join(' '); const dom = `  page changes/s ${domSec}${dw ? ': ' + dw : ''}`; domSec = 0; domSecWhat.clear();
+    return up + dom + `\nother js ${tot.toFixed(0)} ms/s  css anim ${all.length}${names ? ': ' + names : ''}` + (rows.length ? '\n  ' + rows.map(([k, v]) => `${k} ${v.toFixed(0)}`).join('\n  ') : '');
   }
   function heaviest() {
     const rows = [...shown5].sort((a, b) => b[1][1] - a[1][1]).slice(0, 6).map(([k, [d, t]]) => `${String(k).slice(0, 13)} ${d}d ${(t / 1000).toFixed(0)}k`);
@@ -64,6 +67,7 @@ export function createPerfHud(renderer, post, scene = null, pending = null) {
   // a frame over 100 ms, named: what our own frame before it took, new shaders, new textures and shapes, and what
   // else happened since (note(): a save, chunks built, a step of the resolution, a place's first discovery), the last
   // three kept on screen, so one screenshot names the cause of a stall while walking
+  const upSec = { tex: 0, texB: 0, buf: 0, bufB: 0 }; let domSec = 0; const domSecWhat = new Map();
   const notes = [], longs = []; let lastCpu = 0, lastR = 0, progsWas = 0, texWas = 0, geoWas = 0;
   // the graphics card's share, sampled: every 30th frame waits at its end for the card to finish it (a one-pixel
   // read from a side target), so 'busy' is our work and the card's together, for that frame
@@ -94,10 +98,16 @@ export function createPerfHud(renderer, post, scene = null, pending = null) {
       const pg = progsNow(), mem = renderer.info.memory;
       if (last && now - last > 100) {
         const d = (a, b, w) => (a > b ? ` +${a - b} ${w}` : '');
-        longs.unshift(`${(now - last).toFixed(0)}ms ${ago(now)}: cpu ${lastCpu.toFixed(0)} (render ${lastR.toFixed(0)}) thread held ${watch.gap.toFixed(0)}${d(pg, progsWas, 'shader')}${d(mem.textures, texWas, 'tex')}${d(mem.geometries, geoWas, 'geo')}${notes.length ? ', ' + notes.join(', ') : ''}`);
+        const u = watch.up, kb = (b) => (b > 1e6 ? (b / 1e6).toFixed(1) + 'MB' : (b / 1e3).toFixed(0) + 'kB');
+        const top = [...watch.domWhat].sort((a, b) => b[1] - a[1])[0];
+        const ups = (u.tex ? ` up tex ${u.tex}×${kb(u.texB)}` : '') + (u.bufB > 64e3 ? ` buf ${u.buf}×${kb(u.bufB)}` : '') + (u.comp ? ` link ${u.comp}` : '') + (watch.dom ? ` dom ${watch.dom} ${top ? top[0] : ''}` : '');
+        longs.unshift(`${(now - last).toFixed(0)}ms ${ago(now)}: cpu ${lastCpu.toFixed(0)} (render ${lastR.toFixed(0)}) thread held ${watch.gap.toFixed(0)}${ups}${d(pg, progsWas, 'shader')}${d(mem.textures, texWas, 'tex')}${d(mem.geometries, geoWas, 'geo')}${notes.length ? ', ' + notes.join(', ') : ''}`);
         if (longs.length > 3) longs.pop();
       }
       progsWas = pg; texWas = mem.textures; geoWas = mem.geometries; notes.length = 0; watch.gap = 0;
+      domSec += watch.dom; for (const [k, v] of watch.domWhat) domSecWhat.set(k, (domSecWhat.get(k) || 0) + v); watch.dom = 0; watch.domWhat.clear();
+      upSec.tex += watch.up.tex; upSec.texB += watch.up.texB; upSec.buf += watch.up.buf; upSec.bufB += watch.up.bufB;
+      watch.up.tex = watch.up.texB = watch.up.buf = watch.up.bufB = watch.up.comp = 0;
       if (last) {
         const dt = now - last;
         acc += dt; n++; worst = Math.max(worst, dt); if (dt > 50) long++;

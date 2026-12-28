@@ -62,4 +62,13 @@ ok('the far land laid out only as far as the haze lets it be seen (it reached 3.
   Date.prototype.toLocaleDateString = real;
   ok('the journal works out the date about once in 30 s, not every frame (600 frames)', n - before <= 1 && d.includes('t - dayAt > 30e3'), `${n - before} times`);
 }
+// the page's own elements, written each frame only when they change: setting hidden (or an attribute) again to the
+// same value still makes the browser look at the page anew (?perf counted 169 such changes a second standing still)
+{
+  const m = read('src/main.js'), bots = read('src/bots.js'), net = read('src/net.js'), dive = read('src/dive.js');
+  ok('name tags, the breath gauge, the context buttons, the scope view and the light button are written only when they change',
+    !/b\.label\.hidden = (true|false)/.test(bots) && !/p\.label\.hidden = (true|false)/.test(net) && dive.includes('if (gauge.hidden !== !show) gauge.hidden = !show;')
+    && m.includes('setHidden(ctxBtn, ') && m.includes('setHidden(ctxAlt, ') && m.includes('setHidden(scopeWatch, ') && m.includes("if (lb.getAttribute('aria-pressed') !== on)")
+    && /const setHidden = \(el, v\) => \{ if \(el && el\.hidden !== v\) el\.hidden = v; \};/.test(m));
+}
 if (failed) { console.log(`\n${failed} failed`); process.exitCode = 1; } else console.log('\nall passed');

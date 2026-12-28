@@ -39,6 +39,7 @@ ok('and the groups with the most draw calls', hud.includes("'\\nmost draws: '"))
   const w = readFileSync(new URL('../src/perfWatch.js', import.meta.url), 'utf8');
   ok('?perf times every timer, other frame callback and event handler, by where it was set up, and main.js imports it first of all', main.split('\n').find((l) => l.startsWith('import ')).includes("from './perfWatch.js'") && ['window.setTimeout = function', 'window.setInterval = function', 'window.requestAnimationFrame = function', 'EventTarget.prototype.addEventListener = function'].every((x) => w.includes(x)) && main.includes('perfWatch.own = step;'));
   ok('...nothing is wrapped without ?perf', w.includes("const ON = typeof location !== 'undefined' && /[?&]perf\\b/.test(location.search)") && /if \(ON\) \{/.test(w));
+  ok('...and what went up to the graphics card each frame (textures, buffers, shaders), shown on a long frame and a second at a time', w.includes("for (const n of ['texImage2D', 'texSubImage2D'") && w.includes("for (const n of ['bufferData', 'bufferSubData']") && hud.includes('up tex ${u.tex}') && hud.includes('up/s tex'));
   ok('...and the read-out shows it with the running page animations', hud.includes('other js ${tot.toFixed(0)} ms/s') && hud.includes('document.getAnimations()'));
 }
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');

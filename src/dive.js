@@ -83,7 +83,7 @@ export function createDive(ctx) {
 
   function hud(show) {
     if (!gauge) return;
-    gauge.hidden = !show;
+    if (gauge.hidden !== !show) gauge.hidden = !show; // (only when it changes: set again each frame, the browser looked at the page anew)
     if (!show) return;
     bar.style.width = breath * 100 + '%';
     txt.textContent = tank() ? '∞' : Math.ceil(breath * secs());

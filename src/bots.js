@@ -22,6 +22,9 @@ import { createEmojiPops } from './emoji.js';
 import { createNames } from './botNames.js';
 import { WALK, RUN, JUMP_V, FLASH_V, FLASH_H, GRAVITY } from './physics.js';
 
+// (only when it changes: setting it again to the same value still made the browser look at the page anew, a few times every frame)
+const setHidden = (el, v) => { if (el.hidden !== v) el.hidden = v; };
+
 const SPAWN = [12, 50], KEEP = 260, SHOW = 110, PASS = 7, TAG = 60; // (TAG: how far a name is read)
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const chance = (p) => Math.random() < p;
@@ -511,7 +514,7 @@ export function createBots({ scene, camera, world, fx, props, count = 5, keepOut
           } else b.leaving = false;
         }
         if (b.away) {
-          b.char.root.visible = false; b.label.hidden = true; b.rod.visible = false;
+          b.char.root.visible = false; setHidden(b.label, true); b.rod.visible = false;
           b.backT -= dt;
           // someone you had not met (another name in other clothes), or the one from before, catching up
           if (b.stranger && b.backT < 2.5) { b.stranger = false; b.newAt = now + 90; b.nature = nature(); rename(b); b.char.apply(randomLook()).catch(() => {}); }
@@ -528,7 +531,7 @@ export function createBots({ scene, camera, world, fx, props, count = 5, keepOut
         // draw nearby bots only
         const vis = dp < SHOW && b.char.ready;
         b.char.root.visible = vis;
-        if (!vis) { b.label.hidden = true; b.rod.visible = false; pops.drop(b.id); continue; }
+        if (!vis) { setHidden(b.label, true); b.rod.visible = false; pops.drop(b.id); continue; }
         b.char.animate(dt, b.P, b.v, pose);
         if (b.rod.visible) { // the rod rides in their right hand
           b.char.hand('R', handV);
@@ -537,8 +540,8 @@ export function createBots({ scene, camera, world, fx, props, count = 5, keepOut
           b.rod.quaternion.setFromEuler(rodEuler);
         }
         tmpV.set(b.P.x, b.P.y + 2.05, b.P.z).project(camera);
-        if (tmpV.z > 1 || dp > TAG) { b.label.hidden = true; pops.place(b.id, dt); continue; }
-        b.label.hidden = false;
+        if (tmpV.z > 1 || dp > TAG) { setHidden(b.label, true); pops.place(b.id, dt); continue; }
+        setHidden(b.label, false);
         const lx = Math.round(((tmpV.x + 1) / 2) * w), ly = Math.round(((1 - tmpV.y) / 2) * h);
         if (lx !== b.lx || ly !== b.ly) { b.lx = lx; b.ly = ly; b.label.style.transform = `translate(${lx}px, ${ly}px) translate(-50%, -100%)`; } // (whole pixels, as net.js does it)
         pops.place(b.id, dt, lx, ly - 26); // an emoji: just above the name

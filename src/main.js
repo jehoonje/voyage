@@ -170,6 +170,9 @@ import { createCard, createGlint, freeNow, iglooNow, iglooOpen, wasTold, told as
 import { START_KIND, START_WORDS, LEVEL_TIPS, LAST_TIP_LVL, mayCome, startTold, markStart } from './firstTips.js';
 import DRINK_CLIP from './character/drink.js';
 import { createRuneFx, pickRuneFx } from './runeFx.js';
+// (an element shown or hidden only when that changes: set again to the same value every frame, it still made the
+// browser look at the page anew, a few times a frame; ?perf counts such changes)
+const setHidden = (el, v) => { if (el && el.hidden !== v) el.hidden = v; };
 applyDom(); // the page's own words, in the chosen language, before anything shows
 offerBrowser(); // (come by a link in Threads, Instagram, KakaoTalk …: the way out to a real browser)
 createLangPicker(); // the flag in the corner of the start screens
@@ -1466,10 +1469,10 @@ function refreshContext() {
   // at the telescope the panel carries its own Step back button: the gold pill below it would be a
   // second one saying the same thing, so it waits until the eye comes away from the barrel
   // (worked out afresh every time, so nothing stays hidden once its reason has passed)
-  ctxBtn.hidden = !ctxBtn.dataset.mode || camp.observing || !tour.allowsCtx(ctxBtn.dataset.mode); // the first-visit walk: only the step's own action
+  setHidden(ctxBtn, !ctxBtn.dataset.mode || camp.observing || !tour.allowsCtx(ctxBtn.dataset.mode)); // the first-visit walk: only the step's own action
   // a second, smaller choice above it (on a boat at rest: Step off)
   if (ctxAlt.dataset.mode !== alt || ctxAlt.textContent !== altLabel) { ctxAlt.dataset.mode = alt; ctxAlt.textContent = altLabel; }
-  ctxAlt.hidden = !alt || ctxBtn.hidden || tour.active;
+  setHidden(ctxAlt, !alt || ctxBtn.hidden || tour.active);
   document.body.classList.toggle('observing', camp.observing);
   ctxBtn.classList.toggle('bite', fishing.state === 'bite');
   document.body.classList.toggle('fight', fishing.state === 'fight');
@@ -1497,7 +1500,7 @@ function refreshContext() {
   // (a notice that began at the side stays there until it is gone, even if the line is reeled in meanwhile)
   const sideNow = document.body.classList.contains('toast-side') && document.getElementById('toast').classList.contains('on');
   document.body.classList.toggle('toast-side', (fishing.active && fishing.state !== 'fight') || (sideNow && fishing.state !== 'fight'));
-  { const lb = document.getElementById('lightBtn'); lb.classList.toggle('on', vehicles.lampsOn); lb.setAttribute('aria-pressed', vehicles.lampsOn); }
+  { const lb = document.getElementById('lightBtn'), on = String(!!vehicles.lampsOn); lb.classList.toggle('on', vehicles.lampsOn); if (lb.getAttribute('aria-pressed') !== on) lb.setAttribute('aria-pressed', on); } // (written only when it changes)
   // A menu opened on purpose stays open until the player closes it or picks an item: only an action
   // that takes the hands (or a raft being built) shuts it. While rowing, Make stays put — its
   // land actions show as disabled with the reason, so nothing is silently taken away.
@@ -3360,7 +3363,7 @@ function stepInner(now) {
   if (camp.observing) camp.aim(camera, now, watcher.active); // at the eyepiece (the sky is put away while the glass is on someone)
   watchTick();
   if (watcher.active && !(watchFrom === 'tree' ? lookouts.scoping : camp.observing)) watcher.stop(); else watcher.aim(dt); // the glass on someone wandering about
-  scopeWatch.hidden = !lookouts.scoping || watcher.active;
+  setHidden(scopeWatch, !lookouts.scoping || watcher.active);
   if (hunting.scoped) hunting.aim(camera); // the eye at the rifle's scope
   if (wasScoped && !hunting.scoped) { cam.yaw = hunting.camYaw; cam.pitch = 0.22; refreshContext(); } // the scope comes down: look the way the rifle pointed
   wasScoped = hunting.scoped;

@@ -26,6 +26,9 @@ import { createEmojiPops, isEmoji } from './emoji.js';
 import { t as tt } from './i18n.js';
 import { isClean } from './clean.js';
 
+// (only when it changes: setting it again to the same value still made the browser look at the page anew, a few times every frame)
+const setHidden = (el, v) => { if (el.hidden !== v) el.hidden = v; };
+
 const byD2 = (a, b) => a.d2 - b.d2;
 const CELL = 512, SEND_MOVING = 0.1, SEND_IDLE = 3, HELLO_EVERY = 10, FORGET_AFTER = 15, MAX_AVATARS = 12;
 // how far behind the others are drawn: their states are laid out on the sender's own clock (see receive), so this
@@ -288,7 +291,7 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
     if (!p) {
       if (peers.size >= MAX_PEERS) return null; // full: strangers past the cap are ignored until someone leaves
       p = { tokens: BURST, tokAt: performance.now() / 1000, id, name: 'Explorer', look: null, char: null, buf: [], heard: 0, st: {}, emote: null, emoteT: 0, trophy: 0, label: null, P: { x: 0, y: 0, z: 0, face: 0, grounded: true, swim: false, land: 0, vy: 0 }, fishing: false };
-      p.label = document.createElement('div'); p.label.className = 'name peer'; p.label.textContent = p.name; p.label.hidden = true;
+      p.label = document.createElement('div'); p.label.className = 'name peer'; p.label.textContent = p.name; setHidden(p.label, true);
       p.label.dataset.peer = id; // a tap on a player's name: their card (befriend, trade)
       labels.appendChild(p.label);
       peers.set(id, p);
@@ -565,7 +568,7 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
         const vis = shown.has(p) && !!p.char && p.char.ready && (!warm || p.warm === 'done' || (p.warm === 'pending' && now - p.warmAt > 1.5)); // (never held back long)
         if (p.char) p.char.root.visible = vis;
         if (p.ghost) p.ghost.show(vis);
-        if (!vis) { if (beastOf && p.beast) { beastOf(p, 0, dt); p.beast = 0; } p.label.hidden = true; pops.place(p.id, dt); continue; }
+        if (!vis) { if (beastOf && p.beast) { beastOf(p, 0, dt); p.beast = 0; } setHidden(p.label, true); pops.place(p.id, dt); continue; }
         const want = Math.min(DELAY_MAX, Math.max(DELAY_MIN, Math.min(0.25, p.gap || 0.2) + (p.late || 0) + 0.03));
         p.delay = p.delay === undefined ? want : p.delay + (want - p.delay) * Math.min(1, dt * 1.5); // (eased: no lurch)
         let q = sampleAt(p, now - p.delay), seat = 0;
@@ -604,9 +607,9 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
         // name tag (and what they just caught) above the head
         tmpV.set(p.P.x, p.P.y + (p.beast || 2.05), p.P.z).project(camera);
         const dist = Math.sqrt((p.P.x - s.x) ** 2 + (p.P.z - s.z) ** 2);
-        if (tmpV.z > 1 || dist > 70) { p.label.hidden = true; pops.place(p.id, dt); }
+        if (tmpV.z > 1 || dist > 70) { setHidden(p.label, true); pops.place(p.id, dt); }
         else {
-          p.label.hidden = false;
+          setHidden(p.label, false);
           if (p.sayT > 0) { p.sayT -= dt; p.label.textContent = `${p.name} · ${p.say}`; p.label.classList.add('say'); }
           else if (p.label.classList.contains('say')) { p.label.textContent = p.name; p.label.classList.remove('say'); }
           const lx = Math.round(((tmpV.x + 1) / 2) * w), ly = Math.round(((1 - tmpV.y) / 2) * h);
