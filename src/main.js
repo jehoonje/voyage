@@ -102,7 +102,7 @@ import { createOtherSide } from './other/side.js';
 import { createNet, cleanName } from './net.js';
 import { isClean, shown } from './clean.js';
 import { createSafety } from './safety.js';
-import { appBooted, appBusy, appWaiting, isApp, WEB } from './native.js';
+import { appBooted, appBusy, appWaiting, isApp, WEB, appLinks } from './native.js';
 import { watchForUpdate } from './update.js';
 import { supabase } from './supabase.js';
 import { createWorldDB } from './worlddb.js';
@@ -120,6 +120,7 @@ import { createDriverView } from './driverView.js';
 import { createLetter, drawFortune } from './fortunes.js';
 import { createBottles } from './bottles.js';
 import { createDiary } from './diary.js';
+import { createAiConsent } from './aiConsent.js';
 import { createFeedback } from './feedback.js';
 import { createBumps } from './bumps.js';
 import { createWatcher } from './watcher.js';
@@ -1046,15 +1047,18 @@ const dive = createDive({
 });
 vehicles.setAway(() => (side.on ? side.rides : null)); // (over there it is the other side's own ride: other/ufo.js)
 vehicles.setCarried(() => dolphins.riding); vehicles.setIndoors(() => indoorsNow()); // (no ride called up inside a home)
+// may Gemini read your bottles and write your journal? Asked before the first of either (aiConsent.js)
+const aiConsent = createAiConsent({ auth: supabase.auth, uid: () => (!NET_LOCAL && store.mode === 'account' ? store.uid : null), tt, links: appLinks,
+  onChange: () => { if (socialTab === 'me' && !document.getElementById('setMenu').hidden) renderMe(); } });
 // message bottles by the sea (bottles.js), and the feedback box's paper plane (feedback.js)
-const bottles = createBottles({ scene, camera, P, progress, fx, models, db: wdb, hero, read: (o) => { if (!o.sea) diary.note('bottle'); readLetter(o); }, tt, name: myName,
+const bottles = createBottles({ scene, camera, P, progress, fx, models, db: wdb, hero, read: (o) => { if (!o.sea) diary.note('bottle'); readLetter(o); }, tt, name: myName, consent: aiConsent,
   isGuest: () => NET_LOCAL || store.mode !== 'account', onChange: () => refreshContext(),
   skip: (r) => safety.isBlocked(r.owner) || safety.isHidden('bottle', r.id) });
 // a block or a report: what it covers stops showing at once
 safety.onChange(() => { signs.recheck(); bottles.reload(); if (socialTab === 'me' && !document.getElementById('setMenu').hidden) renderMe(); });
 const bumps = createBumps({ vehicles, raft, net, fx, sfx });
 // today's journal: written by the muse after a rest, once a day (diary.js)
-const diary = createDiary({ P, progress, db: wdb, tt, canAsk: () => !NET_LOCAL && store.mode === 'account',
+const diary = createDiary({ P, progress, db: wdb, tt, consent: aiConsent, canAsk: () => !NET_LOCAL && store.mode === 'account',
   weather: () => String(weather.state || ''), placeName: () => document.getElementById('placeName')?.textContent || '' });
 const feedback = createFeedback({ scene, P, cam, hero, fx, progress, db: wdb, tt, name: myName,
   canThrow: () => !raft.aboard && !vehicles.riding && !glider.active && !dolphins.riding && !P.swim && !actions.busy && !hunting.scoped && !hunting.down && !driverView.on && P.grounded });
@@ -2779,7 +2783,16 @@ function renderMe() {
   $s('meBlockSec').hidden = !bl.length; $s('meBlockN').textContent = bl.length || '';
   $s('meBlocked').innerHTML = bl.map((b) => `<li data-id="${esc(b.id)}"><i class="av">${initial(b.name || '?')}</i><div class="who"><b>${esc(shown(b.name, tt('Someone')) || tt('Someone'))}</b><small>${esc(tt('You blocked them'))}</small></div><div class="acts"><button type="button" class="sm-btn sm-ghost" data-unblock="1">${esc(tt('Unblock'))}</button></div></li>`).join('');
   $s('meDelete').hidden = NET_LOCAL || store.mode !== 'account';
+  $s('meAiSec').hidden = $s('meDelete').hidden; $s('meAi').checked = aiConsent.ok;
 }
+// Gemini for bottles and the journal: off at once; on goes through the question again (what is sent, and the age)
+$s('meAi').addEventListener('change', async (e) => {
+  const on = e.target.checked;
+  e.target.checked = aiConsent.ok; // (the answer moves the switch, not the finger)
+  if (on) { if (await aiConsent.ask({ again: true })) progress.toast('Account', tt('Gemini is on'), tt('For your bottles and your journal')); }
+  else if (await aiConsent.set(false)) progress.toast('Account', tt('Gemini is off'), tt('Nothing more is sent from now on'));
+  else progress.toast('Account', tt('Off on this device'), tt("The server couldn't be reached · it goes up next time"));
+});
 $s('meBlocked').addEventListener('click', (e) => {
   const b = e.target.closest('[data-unblock]'); if (!b) return;
   const id = b.closest('li').dataset.id; safety.unblock(id);
@@ -3601,7 +3614,8 @@ function begin(cont) {
   else if (!progress.state.name) progress.setName(defaultName());
   net.setMe({ id: DEBUG.get('as') || store.uid || 'g-' + Math.random().toString(36).slice(2, 12), name: myName(), look: hero.spec });
   net.start();
-  friends.start();
+  friends.start(); aiConsent.load();
+  if (DEBUG.has('aiask')) setTimeout(() => aiConsent.preview(), 1500); // (a look at the Gemini question)
   bots.start(P);
   if (!pos) setTimeout(botCamp, 400); // new here: someone's already got a fire going close by (once the trees are in)
   let welcome = null;
