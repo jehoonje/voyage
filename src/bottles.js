@@ -26,7 +26,7 @@ function tossPose(t) {
     legL: -0.18 * swing * (1 - down), kneeL: 0.04 + 0.2 * swing * (1 - down), headX: 0.12 * swing * (1 - down) };
 }
 
-export function createBottles({ scene, camera, P, progress, fx, models, db, hero, read, tt = (s) => s, name = () => '', isGuest = () => true, onChange = () => {}, skip = () => false }) {
+export function createBottles({ scene, camera, P, progress, fx, models, db, hero, read, tt = (s) => s, name = () => '', isGuest = () => true, onChange = () => {}, skip = () => false, consent = null }) {
   const group = new THREE.Group(); scene.add(group); group.name ||= 'bottles'; // (?perf names it)
   const waiting = new Map(); // id → { id, x, z, from, g, seed }
   const drifting = [];       // your own on their way: { g, x, z, y, vx, vz, t, from: [x,y,z], to: [x,z] }
@@ -183,9 +183,11 @@ export function createBottles({ scene, camera, P, progress, fx, models, db, hero
     seaAngle() { return seaWay(); },
     /** seconds until you can set the next one afloat (0: now) */
     get waitLeft() { return Math.max(0, Math.ceil((COOLDOWN - (Date.now() - lastAt())) / 1000)); },
-    /** write the note first; then it goes in the bottle and the bottle goes in the sea */
+    /** write the note first; then it goes in the bottle and the bottle goes in the sea. The very first time, whether
+     *  Gemini may read it comes before that (aiConsent.js); either answer leads to the desk */
     write() {
       if (!doc) return false;
+      if (consent && !isGuest() && consent.answer === null) { consent.ask().then(() => api.write()); return true; }
       buildDesk();
       desk.querySelector('.fb-h').textContent = tt('A note for the bottle');
       desk.querySelector('.fb-sub').textContent = tt('Whoever finds it on some far shore will read it. Be kind.');
@@ -198,7 +200,7 @@ export function createBottles({ scene, camera, P, progress, fx, models, db, hero
       setTimeout(() => desk.querySelector('textarea').focus(), 50);
       return true;
     },
-    get writing() { return !!desk && !desk.hidden; },
+    get writing() { return (!!desk && !desk.hidden) || (!!consent && consent.open); },
     get list() { return [...waiting.values()]; },
     /** throw one in: the arm swings, it arcs into the water and drifts off; it washes up somewhere else later */
     float(message = '') {
@@ -215,7 +217,7 @@ export function createBottles({ scene, camera, P, progress, fx, models, db, hero
       drifting.push({ g, t: -0.58, a, to, vx: Math.sin(a) * 0.95, vz: Math.cos(a) * 0.95, x: to[0], z: to[1], from: null, spin: (Math.random() - 0.5) * 0.6 });
       // its shore, and off it goes into the shared sea (a guest's stays a memory)
       const shore = shoreNear(P.x, P.z);
-      if (!isGuest() && shore) db.floatBottle({ x: shore.x, z: shore.z, name: name(), message: String(message).slice(0, NOTE_MAX), lang }).then((r) => {
+      if (!isGuest() && shore) db.floatBottle({ x: shore.x, z: shore.z, name: name(), message: String(message).slice(0, NOTE_MAX), lang, ai: !!consent && consent.ok }).then((r) => {
         if (r && r.ok) { replyAt = performance.now() + 9 * 60e3; return; } // (the sea writes back: look for it in a while)
         if (r && r.why === 'words') progress.toast('Message bottle', tt('The sea gave this one back'), tt('Notes travel to strangers: keep it kind, and leave out names and contacts'));
         else progress.toast('Message bottle', tt('The sea didn\'t take this one'), tt('Try again in a while'));

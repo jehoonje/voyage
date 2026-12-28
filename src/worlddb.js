@@ -98,11 +98,11 @@ export function createWorldDB({ offline = false } = {}) {
         return (data || []).filter((r) => !store.uid || r.owner !== store.uid).map((r) => ({ id: r.id, x: r.x, z: r.z, from: r.owner_name || '', owner: r.owner || null }));
       } catch { return []; }
     },
-    /** { ok } — through the muse (the sea reads it: kind notes go, in both languages, and it writes back), or
-     *  straight in if the muse can't be reached. { ok: false, why: 'words' } when the sea won't take its words */
-    async floatBottle({ x, z, name, message, lang = 'en' }) {
+    /** { ok } — through the muse if they said yes to Gemini (ai; aiConsent.js): the sea reads it, kind notes go in both
+     *  languages, and it writes back. Without a yes, or if the muse can't be reached, straight in as written. { ok: false, why: 'words' } when the sea won't take its words */
+    async floatBottle({ x, z, name, message, lang = 'en', ai = false }) {
       if (!canWrite()) return { ok: false };
-      try {
+      if (ai) try {
         const { data, error } = await supabase.functions.invoke('muse', { body: { act: 'bottle', x, z, name, message, lang } });
         if (!error && data && (data.ok === true || data.why === 'words')) return data; // (any other trouble: straight in, as before)
       } catch { /* the muse isn't there: as before */ }
@@ -119,7 +119,7 @@ export function createWorldDB({ offline = false } = {}) {
     async readSeaReply(id) {
       try { const { data, error } = await supabase.rpc('read_sea_reply', { rid: id }); return error ? null : data; } catch { return null; }
     },
-    /** a few lines of today's journal from the muse (Gemini), or null */
+    /** a few lines of today's journal from the muse (Gemini), or null (asked only with their yes: diary.js) */
     async diary(stats, lang = 'en') {
       if (!canWrite()) return null;
       try { const { data, error } = await supabase.functions.invoke('muse', { body: { act: 'diary', stats, lang } }); return !error && data && data.text ? data.text : null; } catch { return null; }

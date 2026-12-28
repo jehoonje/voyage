@@ -1,14 +1,15 @@
 // Today's journal. The game keeps a small log of the day as you play (how far you walked, the land you mapped, the
 // places and lands you passed through, what you caught, the bottles you found), and after a rest — at home or in
 // your tent — the muse (supabase/functions/muse, Gemini) writes it up in a few lines, once a day. It comes as a
-// card: a picture of where you are, the entry, the day's numbers, ready to keep or share.
+// card: a picture of where you are, the entry, the day's numbers, ready to keep or share. Only with their yes to
+// Gemini (aiConsent.js): the first time a day is ready to be written, they are asked.
 import { sample, biome } from './world.js';
 import { lang } from './i18n.js';
 
 const KEY = 'echo-diary-day', LOG = 'echo-diary-log';
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
 
-export function createDiary({ P, progress, db, tt, canAsk = () => false, weather = () => '', placeName = () => '' }) {
+export function createDiary({ P, progress, db, tt, canAsk = () => false, consent = null, weather = () => '', placeName = () => '' }) {
   // the day's log (kept through a reload on the same day)
   let log = null;
   try { const s = JSON.parse(localStorage.getItem(LOG) || 'null'); if (s && s.day === today()) log = s; } catch { /* fresh */ }
@@ -88,6 +89,7 @@ export function createDiary({ P, progress, db, tt, canAsk = () => false, weather
     if (asking) return;
     asking = true;
     try {
+      if (!consent || !(await consent.ask())) return; // (asked once; after a no, no journal)
       const f = facts();
       const text = await db.diary(f, lang);
       if (!text) return;
