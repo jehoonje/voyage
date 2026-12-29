@@ -113,7 +113,7 @@ export function height(u, z) {
   // level round the road
   const v = sstep(64, 13, offRoad(u, z)); if (v > 0) h += (roadY(u) + around(u, z, 24, 14) * 0.25 * sstep(3, 12, offRoad(u, z)) - h) * v;
   const l = lakeAt(u, z);
-  if (l > -0.55) { const s = sstep(-0.55, 0.02, l); h += (1.5 - h) * s; if (l > -0.06) h = Math.min(h, 1.5 - sstep(-0.06, 0.5, l) * 11.5); }
+  if (l > -0.55) { const s = sstep(-0.55, 0.02, l); h += (1.5 - h) * s; if (l > -0.06) h = Math.min(h, 1.5 - sstep(-0.06, 0.1, l) * 2.3 - sstep(0.05, 0.75, l) * 8.2); } // (a clear shelf, then the deep)
   return h;
 }
 

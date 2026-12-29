@@ -154,7 +154,7 @@ export function createRollSide(d) {
     place(x, z, face) { P.x = x; P.z = z; P.y = Math.max(drawn(x, z), SWIM_Y); P.vx = P.vy = P.vz = 0; P.face = face; P.swim = false; P.grounded = true; cam.yaw = face + Math.PI; },
     splash(x, z) { fx.splash(x, SWIM_Y + 1.1, z, 9); },
     call(pitch) { return cry.fire(P.x, P.y + 1.5, P.z, { mine: true, pitch }); }, hear() {},
-    jump(flash) { if (flash.held) return; if (!P.grounded && flash && phys.flash(P)) { sfx.play('flashJump', { jitter: 0.04 }); buzz('medium'); fx.flash(P.x, P.y + 0.05, P.z, Math.sin(P.face), Math.cos(P.face)); return; } const g = P.grounded; if (phys.jump(P) && g) sfx.play('jump', { jitter: 0.08 }); },
+    jump(again) { if (flash.held) return; if (!P.grounded && again && phys.flash(P)) { sfx.play('flashJump', { jitter: 0.04 }); buzz('medium'); fx.flash(P.x, P.y + 0.05, P.z, Math.sin(P.face), Math.cos(P.face)); return; } const g = P.grounded; if (phys.jump(P) && g) sfx.play('jump', { jitter: 0.08 }); },
     /** once a frame, home's or this one's. busy: something else has one (a lens, a tornado): nothing begins */
     tick(dt, busy = false) {
       if (!flash.busy && start) cross('white'); flash.tick(dt); if (on && (keepT -= dt) <= 0) { keepT = 2; keep(); }
@@ -176,10 +176,10 @@ export function createRollSide(d) {
 export function either(lens, roll) {
   return new Proxy(lens, { get(_, k) { const s = roll.busy ? roll : lens, v = s[k]; return typeof v === 'function' ? v.bind(s) : v; } });
 }
-/** where ?roll starts one: out on the road, the land all the way up; ?roll=u,z[,face] anywhere; ?roll=in just come in, the land still flat */
+/** where ?roll starts one: out on the road, the land all the way up; ?roll=u,z[,face[,pitch]] anywhere; ?roll=in just come in, the land still flat */
 export function rollStart(text) {
-  const [x, z, face] = String(text || '').split(',').map(Number);
-  if (Number.isFinite(x) && Number.isFinite(z) && text) return { x, z, face: Number.isFinite(face) ? face : 0, pitch: 0.06, dist: 11 };
+  const [x, z, face, pitch] = String(text || '').split(',').map(Number);
+  if (Number.isFinite(x) && Number.isFinite(z) && text) return { x, z, face: Number.isFinite(face) ? face : 0, pitch: Number.isFinite(pitch) ? pitch : 0.06, dist: 11 };
   if (text === 'gate' || text === 'in') return { x: 6, z: ROAD, face: Math.PI / 2, pitch: 0.12, dist: 8.5, flat: true };
   return { x: 300, z: roadZ(300), face: Math.PI / 2, pitch: 0.02, dist: 10 };
 }
