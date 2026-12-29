@@ -15,7 +15,7 @@ import { sample, biome, weights, meadowDry, groundColor, splat, autumnAt, winter
 import { wonderClear } from './wonders.js';
 import { windTime } from './wind.js';
 // a ride parting the grass (the buggy's driver's seat): radius in metres around the player, 0 = off; one for every field
-const PART = { value: 0 };
+export const PART = { value: 0 };
 import { natureTextures, blades, silverGrass, fallenLeaves, flowerHeads } from './textures.js';
 import { walkAt } from './walks.js';
 import { models } from './glb.js';
@@ -29,7 +29,7 @@ import { pathHere, flowerPatch, swardAt, blossomNear } from './blossom.js';
 const touch = matchMedia('(pointer: coarse)').matches;
 
 /** one card lying flat on the ground, w across (fallen leaves) */
-function flatCard(w) {
+export function flatCard(w) {
   const g = new THREE.InstancedBufferGeometry(), h = w / 2;
   g.setAttribute('position', new THREE.Float32BufferAttribute([-h, 0.13, -h, h, 0.13, -h, h, 0.13, h, -h, 0.13, h], 3)); // lifted clear of the soil
   g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
@@ -38,7 +38,7 @@ function flatCard(w) {
 }
 
 /** `planes` vertical cards crossing at the centre, width w, height 1 (scaled per instance) */
-function crossedCards(planes, w) {
+export function crossedCards(planes, w) {
   const pos = [], uv = [], idx = [], card = [];
   for (let k = 0; k < planes; k++) {
     const a = (k / planes) * Math.PI + 0.3, c = Math.cos(a) * w / 2, s = Math.sin(a) * w / 2, b = pos.length / 3;
@@ -174,7 +174,7 @@ void main(){
 
 /** A wrapped field plus a sparser one of bigger tufts beyond it, so the grass reaches further out without the
  *  cost of the near density all the way: the far one fades in as the near one thins out. far: { grid, spacing, width } */
-function nearAndFar(scene, opts, { grid, spacing, width, cards = 3, nearW }) {
+export function nearAndFar(scene, opts, { grid, spacing, width, cards = 3, nearW }) {
   // the far field's cells are 2×2 of the near field's: each holds one of their tufts (the same place, size and colour),
   // and the near field leaves that one out, so a tuft is drawn by one field only, near and far alike. Walking, the
   // near field's own tufts thin out past some 20 m, the kept ones stay where they are; nothing swaps places.
@@ -193,8 +193,9 @@ function nearAndFar(scene, opts, { grid, spacing, width, cards = 3, nearW }) {
 /** which of a far cell's four near cells (2×2) it keeps: the same for every field, from the world position alone */
 export const keepOf = (fx, fz) => [hash2(fx * 3 + 7, fz * 5 - 2) < 0.5 ? 0 : 1, hash2(fx * 11 - 4, fz * 7 + 9) < 0.5 ? 0 : 1];
 
-/** One wrapped field. place(x, z, r, s, out, jx) returns a scale (0 = none) and writes a tint into out. */
-function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0, meshH = false, place, sparse = null, keep = null, blades = 0, bladeGrid = grid, edge = 1 }) {
+/** One wrapped field. place(x, z, r, s, out, jx) returns a scale (0 = none) and writes a tint into out.
+ *  (ground: another land's own: (x, z) to { h }, and cells: how many go round it, where it comes round to itself: roll/verge.js) */
+export function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0, meshH = false, place, sparse = null, keep = null, blades = 0, bladeGrid = grid, edge = 1, ground = sample, cells = 0 }) {
   // (bladeGrid: the meadow's tufts go this much farther than the others': only those in view are drawn, so there is room)
   const radius = (grid * spacing) / 2, bladeRadius = (bladeGrid * spacing) / 2; grid = bladeGrid;
   const N = grid * grid;
@@ -235,9 +236,10 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
   /** one tuft of the near grid's cell (cx, cz), at its spacing sp: where it stands, and its size (0: none) */
   const tuft = { x: 0, z: 0, y: 0, scale: 0 };
   function at(cx, cz, sp) {
+    const c0 = cx; if (cells) cx -= Math.floor(cx / cells) * cells;
     const jx = hash2(cx * 7 + 3, cz * 13 - 5), jz = hash2(cx * 17 - 1, cz * 5 + 11), r = hash2(cx + 101, cz - 57);
     // (the green grass stands a little nearer its cell's middle, so no bald patch is left between four tufts)
-    const x = (cx + (blades ? 0.225 + jx * 0.55 : jx)) * sp, z = (cz + (blades ? 0.225 + jz * 0.55 : jz)) * sp, s = sample(x, z);
+    const x = (c0 + (blades ? 0.225 + jx * 0.55 : jx)) * sp, z = (cz + (blades ? 0.225 + jz * 0.55 : jz)) * sp, s = ground(x, z);
     tuft.x = x; tuft.z = z; tuft.y = s.h; tuft.s = s; tuft.r = r; tuft.jx = jx;
     tuft.scale = s.h > -0.4 ? place(x, z, r, s, rgb, jx) : 0;
     return tuft;
@@ -331,11 +333,18 @@ function createField(scene, { grid, spacing, geometry, map, stiff = 1, inner = 0
   };
 }
 
+/** autumn's straw and its fallen leaves, painted once: home's walks wear them, and the rolled land's road (roll/verge.js) */
+let fallen = null;
+export function fallPictures() {
+  if (fallen) return fallen; const [c] = blades({ count: 90, hue: [32, 50], sat: [30, 50], light: [34, 58], dry: 0.3, minH: 0.4, w: 4, id: 19 });
+  const straw = new THREE.CanvasTexture(c), leaves = new THREE.CanvasTexture(fallenLeaves()); straw.premultiplyAlpha = leaves.premultiplyAlpha = true; straw.anisotropy = 4; leaves.anisotropy = 8; return (fallen = { straw, leaves });
+}
+
 const GRASS_DENSITY = { meadow: 1, forest: 0.95, jungle: 0.95, mountain: 0.45, beach: 0.04, swamp: 0.12 }; // (a swamp: its own reeds and cattails, wonderFlora.js, and a little grass on the hummocks) // sea beaches: bare sand, the odd tuft at the back
 const GRASS_HEIGHT = { meadow: 1.15, forest: 0.85, jungle: 1.0, mountain: 0.5, beach: 0.55 };
 const DRY = [1.25, 1.05, 0.62];
 /** how far the meadow's single blades go from the eye (m): meadowBlades.js */
-const BLADES = QUALITY === 'low' ? 12 : touch ? 18 : 24;
+export const BLADES = QUALITY === 'low' ? 12 : touch ? 18 : 24;
 const FLOWER_DENSITY = { meadow: 0.55, forest: 0.08, jungle: 0.2, mountain: 0.18 };
 const SPRING = [1.62, 1.8, 1.08]; // the blossom hills' grass: a light, fresh yellow-green (blossom.js)
 
@@ -453,9 +462,7 @@ export function createGrass(scene) {
   // Made the first time there is any autumn ground, so the rest of the time it costs nothing.
   let fall = null, light = null;
   function makeFall() {
-    const [c] = blades({ count: 90, hue: [32, 50], sat: [30, 50], light: [34, 58], dry: 0.3, minH: 0.4, w: 4, id: 19 });
-    const map = new THREE.CanvasTexture(c); map.premultiplyAlpha = true;
-    map.anisotropy = 4;
+    const { straw: map, leaves: lMap } = fallPictures();
     fall = nearAndFar(scene, {
       grid: touch ? 72 : 92, spacing: 0.8, geometry: crossedCards(3, 1.15), map,
       place: straw, blades: BLADES, bladeGrid: touch ? 86 : 108,
@@ -477,8 +484,6 @@ export function createGrass(scene) {
     }, { grid: touch ? 60 : 80, spacing: 2.6, width: 2.2, nearW: 1.25 }); // out to ~80 m on phones, ~105 m otherwise
     fields.push(silver);
     // fallen maple leaves lying in drifts on the ground, thick under the trees (AUTUMN.litterAt)
-    const lMap = new THREE.CanvasTexture(fallenLeaves()); lMap.premultiplyAlpha = true;
-    lMap.anisotropy = 8;
     const litter = createField(scene, {
       grid: 96, spacing: 0.75, geometry: flatCard(1.5), map: lMap, stiff: 0, // out to 36 m on phones too (26 m left the far half of a walk bare; ~8% of a frame, against 6%)
       place(x, z, r, s, out, jx) {

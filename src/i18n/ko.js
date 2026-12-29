@@ -187,6 +187,7 @@ export default {
   /* ---------- level, terrain, places ---------- */
   'Me · Lv.{n}': '나 · Lv.{n}', 'Lv.{n}': 'Lv.{n}',
   'You walk a little faster': '이동 속도가 조금 올랐어요', 'Farther places are calling': '더 먼 곳이 기다리고 있어요',
+  'Follow the road and it brings you back to where you began': '길을 따라 계속 걸으면 한 바퀴 돌아 제자리로 와요', // (the rolled land: src/roll/)
   'Sea': '바다', 'River': '강', 'Beach': '해변', 'Desert': '사막', 'Meadow': '초원', 'Forest': '숲', 'Jungle': '정글', 'Mountain': '산악', 'Snowy peak': '설산', 'Salt flat': '소금사막', 'Swamp': '늪지대', 'Great falls': '큰 폭포', 'Sky lens': '하늘렌즈', 'Cherry blossom hills': '벚꽃 동산', 'Cherry blossom avenue': '벚꽃길',
   'the wild': '야생',
   'Wide eyes: you reveal more of the map around you': '넓은 시야: 지도가 밝혀지는 범위 증가',

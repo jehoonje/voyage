@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { noiseTexture } from '../airlight.js';
 import { BEND, BEND_GLSL } from './bend.js';
-import { SHEET, NU, NZ, STEP, Z0, Z1, C, TILE, LAKES } from './land.js';
+import { SHEET, NU, NZ, STEP, Z0, Z1, C, TILE, LAKES, roadLine } from './land.js';
 
 export const WOOD_IN = 270, WOOD_OUT = 372; // m: past the first the wood turns from trees into ground, done by the second
 const LEVELS = [{ s: 3, n: 32, m: 32 }, { s: 6, n: 64, m: 64 }, { s: 12, n: 64, m: 84 }]; // (half as many squares each way: round, along)
@@ -18,7 +18,7 @@ const LEVELS = [{ s: 3, n: 32, m: 32 }, { s: 6, n: 64, m: 64 }, { s: 12, n: 64, 
 /** what all of it shares */
 export const GU = {
   uH: { value: null }, uLook: { value: null }, uAt: { value: new THREE.Vector2() }, uT: { value: 0 }, uAirNoise: { value: noiseTexture() },
-  uLitter: { value: null }, uLitterN: { value: null }, uCrowns: { value: null }, uSunW: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uSkyC: { value: new THREE.Color(0.4, 0.55, 0.75) },
+  uRoad: { value: null }, uLitter: { value: null }, uLitterN: { value: null }, uCrowns: { value: null }, uSunW: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uSkyC: { value: new THREE.Color(0.4, 0.55, 0.75) },
 };
 const NOISE = /* glsl */ `uniform sampler2D uAirNoise; float gN2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; }\n`;
 const HEIGHTS = /* glsl */ `
@@ -59,11 +59,19 @@ vec3 gN;
   float str = gN2(vec2(sa * .035, sb * .9)) * .55 + gN2(vec2(sa * .11, sb * 2.7) + 9.) * .45;
   paleC *= .8 + .4 * mix(.5, str, mid * .8 + .2) ; paleC = mix(paleC, floorC * 1.15, smoothstep(.62, .82, n2 * .6 + n3 * .4) * .5);
   float pk = smoothstep(.25, .75, pale + (n3 - .5) * .5); c = mix(floorC, paleC, pk);
-  // the path one comes in by: trodden earth, a few leaves blown over it
-  if (p.y < 330.) { float q = smoothstep(2.9, 1.1, abs(p.x - floor(p.x / ${C.toFixed(1)} + .5) * ${C.toFixed(1)} - sin(p.y * .013) * 5. * smoothstep(30., 110., p.y)) + (n4 - .5) * 1.1) * smoothstep(316., 262., p.y); q *= smoothstep(.72, .5, texture2D(uLitterN, ua).b * .55 + n4 * .45); c = mix(c, vec3(.33, .25, .18) * (.75 + .35 * n4 + .2 * n3), q * .85); }
+  // along the road (land.js roadZ): home's avenue. Straw-coloured ground, dark where the straw stands on it, and the path's packed earth
+float av = 0.;
+  { float ru = p.x / ${STEP.toFixed(1)}, ri = floor(ru), rz = mix(texelFetch(uRoad, ivec2(int(ri) & ${NU - 1}, 0), 0).r, texelFetch(uRoad, ivec2(int(ri + 1.) & ${NU - 1}, 0), 0).r, ru - ri), rd = abs(p.y - rz);
+    if (rd < 70.) {
+      float w = 1. - smoothstep(190., 330., abs(p.x - floor(p.x / ${C.toFixed(1)} + .5) * ${C.toFixed(1)})); av = smoothstep(34. + 32. * w, 16. + 30. * w, rd + (n2 - .5) * 5.);
+      vec3 sb = mix(vec3(.62, .43, .21), vec3(.56, .33, .16), clamp(n1 * 1.3 - .15, 0., 1.)) * (.86 + .28 * n2), sc = sb * mix(mix(vec3(.47, .42, .35), vec3(.72, .7, .66), smoothstep(12., 40., dist)), vec3(.62), 1. - smoothstep(6., 3., rd)) * (.86 + .28 * n4);
+      vec3 pc = vec3(.4, .265, .16) * (.76 + .24 * n4 + .2 * n3); sc = mix(sc, pc, smoothstep(3.7, 1.9, rd + (n3 - .5) * .9));
+      // (past where the leaves lie one by one, verge.js: their colour)
+      sc = mix(sc, mix(vec3(.4, .15, .065), vec3(.56, .27, .1), n4) * (.7 + .5 * n3), smoothstep(5.2, 3.4, rd + (n3 - .5) * 2.) * smoothstep(24., 36., flatD) * .8); c = mix(c, sc, av);
+    } }
   // round the water: wet, dark, then under it stones and silt
   float wet = smoothstep(1.5, .15, vWP.y); c *= 1. - .5 * wet; if (vWP.y < .1) c = mix(c, vec3(.16, .17, .14) * (.7 + .6 * n4), smoothstep(.1, -.8, vWP.y));
-  vec2 dn = (texture2D(uLitterN, ua).rg - .5) * near * 1.5 * (1. - wet * .6) + (vec2(n4, gN2(p * 1.7 + 31.)) - .5) * .5 * mid;
+  vec2 dn = (texture2D(uLitterN, ua).rg - .5) * near * 1.5 * (1. - wet * .6) * (1. - av * .8) + (vec2(n4, gN2(p * 1.7 + 31.)) - .5) * .5 * mid;
   vec3 gn = normalize(vec3(N.x + dn.x, N.y, N.z + dn.y));
   // the wood from far off: the crowns as they stand there, seen from above
   float far = smoothstep(${WOOD_IN.toFixed(1)}, ${WOOD_OUT.toFixed(1)}, flatD);
@@ -72,7 +80,7 @@ vec3 gN;
     vec2 cn = (k.rg * 2. - 1.) / max(open, .3); vec3 w = crownTone(k.a, gN2(p * .013 + 7.), n1) * (.3 + .8 * k.b) * mix(.45, 1., open);
     c = mix(c, w, th * far); gn = normalize(mix(gn, normalize(vec3(N.x + cn.x * .95, N.y, N.z + cn.y * .95)), th * far));
   }
-  c *= mix(1., .62, wood * (1. - far)); // (under the trees)
+  c *= mix(1., .62, wood * (1. - far) * (1. - av)); // (under the trees)
   gN = gn; diffuseColor.rgb = c;
 }`;
 /** the colours of the wood: t a tree's own (0..1), a and b where it stands */
@@ -95,7 +103,7 @@ function groundMaterial() {
       .replace('#include <project_vertex>', 'vec4 mvPosition = viewMatrix * vec4(rollP(transformed), 1.); gl_Position = projectionMatrix * mvPosition;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#if defined( USE_SHADOWMAP )\n worldPosition.xyz = rollP(vWP);\n#endif')
       .replace('#include <shadowmap_vertex>', 'transformedNormal = mat3(viewMatrix) * vec3(0., 1., 0.);\n#include <shadowmap_vertex>');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; uniform vec2 uAt; uniform sampler2D uLook, uLitter, uLitterN, uCrowns;\n${LOOK_UV}${NOISE}${CROWN_TONE}\nuniform vec4 uBend; vec3 rollN(vec3 n, float x){ float a = (x - uBend.x) * uBend.y, c = cos(a), s = sin(a); return vec3(n.x * c - n.y * s, n.x * s + n.y * c, n.z); }`)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; uniform vec2 uAt; uniform sampler2D uLook, uLitter, uLitterN, uCrowns, uRoad;\n${LOOK_UV}${NOISE}${CROWN_TONE}\nuniform vec4 uBend; vec3 rollN(vec3 n, float x){ float a = (x - uBend.x) * uBend.y, c = cos(a), s = sin(a); return vec3(n.x * c - n.y * s, n.x * s + n.y * c, n.z); }`)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + LAND)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mat3(viewMatrix) * rollN(gN, vWP.x));');
   };
@@ -134,6 +142,7 @@ uniform sampler2D uH;
 vec2 sk(vec2 q){ vec2 i = floor(q), f = fract(q); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).gb * 2. - 1.; }
 vec3 rollN(vec3 n, float x){ float a = (x - uBend.x) * uBend.y, c = cos(a), s = sin(a); return vec3(n.x * c - n.y * s, n.x * s + n.y * c, n.z); }
 void main(){
+  if (vDeep < -1.) discard; // (only where there is a hollow for it: past the land's own edge, still open, there is nothing to lie on)
   vec2 p = vWP.xz; float eye = distance(cameraPosition, vP3), d = max(vDeep, 0.);
   vec2 g = sk(p * .16 + uT * vec2(.05, .03)) * .6 + sk(p.yx * .47 - uT * vec2(.11, .08)) * .5 + sk(p * 1.6 + uT * vec2(.3, -.22)) * .35 / (1. + eye * .02) + sk(p.yx * 4.1 - uT * .5) * .22 / (1. + eye * .06);
   float calm = .35 + .65 * smoothstep(.35, .65, gN2(p * .018 + uT * .01)); // (patches the wind does not reach)
@@ -153,6 +162,7 @@ export function createGround(scene) {
   const mat = groundMaterial(), group = new THREE.Group(); group.name = 'roll-ground';
   const tex = (data, format, type, filter) => { const t = new THREE.DataTexture(data, NU, NZ, format, type); t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.minFilter = filter ? THREE.LinearMipmapLinearFilter : THREE.NearestFilter; t.magFilter = filter ? THREE.LinearFilter : THREE.NearestFilter; t.generateMipmaps = !!filter; if (filter) t.anisotropy = 4; return t; };
   GU.uH.value = tex(SHEET.h, THREE.RedFormat, THREE.FloatType, false); GU.uLook.value = tex(SHEET.look, THREE.RGBAFormat, THREE.UnsignedByteType, true);
+  GU.uRoad.value = new THREE.DataTexture(roadLine(), NU, 1, THREE.RedFormat, THREE.FloatType); GU.uRoad.value.needsUpdate = true;
   const add = (geo) => { geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m); return m; };
   const rims = [];
   LEVELS.forEach((L, l) => {

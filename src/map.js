@@ -74,6 +74,13 @@ function bridgeIcon(c, x, y, r, up = false) {
   c.restore();
 }
 
+/** the rolled land's sign: a road that goes up, over and round to itself, among red trees */
+function rolledIcon(c, x, y, r) {
+  c.save(); c.setLineDash([]); c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fillStyle = '#fff3e2'; c.fill(); c.lineWidth = r * 0.18; c.strokeStyle = '#a8431a'; c.stroke();
+  c.beginPath(); c.arc(x, y, r * 0.5, 0, Math.PI * 2); c.lineWidth = r * 0.24; c.strokeStyle = '#8a5a34'; c.stroke();
+  for (let k = 0; k < 8; k++) { const a = (k + 0.5) * Math.PI / 4; c.beginPath(); c.arc(x + Math.cos(a) * r * 0.76, y + Math.sin(a) * r * 0.76, r * 0.13, 0, Math.PI * 2); c.fillStyle = k % 2 ? '#e0702a' : '#c23f1c'; c.fill(); }
+  c.restore();
+}
 /** a great sandstorm's mark: a stout whirl of sand, wide above (r: half its height) */
 function stormIcon(c, x, y, r) {
   c.beginPath(); c.arc(x, y, r * 1.5, 0, Math.PI * 2); c.fillStyle = '#3b2a18'; c.fill(); c.lineWidth = r * 0.24; c.strokeStyle = '#f0cf98'; c.stroke();
@@ -588,6 +595,9 @@ export function createMap(progress, getPlayer, extra = {}) {
         pinLabel(name, sx, sy + 25, '#b03a70', true);
       }
     }
+    // the hidden way into the rolled land (roll/gate.js): only for whoever has been in by it
+    const rl = extra.getRolled ? extra.getRolled() : null;
+    if (rl) { const [sx, sy] = toScreen(rl.x, rl.z); if (sx > -20 && sy > -20 && sx < w + 20 && sy < h + 20) { rolledIcon(ctx, sx, sy, 11); if (zoom >= 0.6) pinLabel(tt('The Rolled Autumn'), sx, sy + 23, '#a8431a', true); } }
     // the great sandstorms (tornado.js): each where it stands just now, the ground it reaches for ringed, from its rising
     // to its end (shrinking and fading with it); off the map, the way to the nearest
     const storms = extra.getStorms ? extra.getStorms() : [];
@@ -890,6 +900,7 @@ export function createMap(progress, getPlayer, extra = {}) {
     { const q = extra.getHead ? extra.getHead() : null;
       if (q) { let [sx, sy] = toR(q.x, q.z); const d = Math.hypot(sx - R, sy - R), in_ = R - 16; if (d > in_) { sx = R + (sx - R) * in_ / d; sy = R + (sy - R) * in_ / d; }
         folkPin(rc, sx, sy, 11); } }
+    { const q = extra.getRolled ? extra.getRolled() : null; if (q) { const [sx, sy] = toR(q.x, q.z); if (Math.hypot(sx - R, sy - R) < R - 9) rolledIcon(rc, sx, sy, 9); } }
     // your camps
     for (const c of (extra.getCamps ? extra.getCamps() : [])) {
       const [sx, sy] = toR(c.x, c.z);

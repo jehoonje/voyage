@@ -13,7 +13,7 @@ import { windTime } from '../wind.js';
 import { bends, rolled, BEND, BEND_GLSL } from './bend.js';
 import { standIn, lighter, toneOf } from './standIn.js';
 import { hash2 } from '../noise.js';
-import { drawn, woodAt, paleAt, avenueAt, pathAt, lakeAt, around, treesIn, TREE, TILE, C, Z0, KINDS, PATTERN, near as nearU } from './land.js';
+import { drawn, paleAt, avenueAt, lakeAt, around, treesIn, decor, TREE, TILE, C, Z0, KINDS, PATTERN, near as nearU } from './land.js';
 import { GU, WOOD_OUT } from './groundView.js';
 
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -86,8 +86,8 @@ export function createTrees(scene, renderer) {
   /* ---------- further off ---------- */
   // (which kinds share one: far off a maple is a maple. Their shapes are made once the trees themselves are here)
   const far = [
-    { of: [0], cap: touch ? 700 : 1100 }, { of: [1], cap: touch ? 700 : 1100 }, { of: [2], cap: touch ? 220 : 320 }, { of: [3], cap: 220 }, { of: [4], cap: 120 },
-    { of: [0, 1, 2], cap: 6000, plain: true }, { of: [3, 4], cap: 260, plain: true },
+    { of: [0], cap: touch ? 700 : 1100 }, { of: [1], cap: touch ? 700 : 1100 }, { of: [2], cap: touch ? 220 : 320 }, { of: [3], cap: 320 }, { of: [4], cap: 180 },
+    { of: [0, 1, 2], cap: 6000, plain: true }, { of: [3, 4], cap: 460, plain: true },
   ].map((q) => { q.at = new Float32Array(q.cap * 4); q.how = new Float32Array(q.cap * 2); q.col = new Float32Array(q.cap * 3); q.n = 0; q.geo = null; return q; });
   const finer = [], plainer = []; for (const q of far) for (const k of q.of) (q.plain ? plainer : finer)[k] = q;
   function standIns(parts) {
@@ -115,11 +115,18 @@ export function createTrees(scene, renderer) {
     const reach = (N / 2) * G;
     for (let j = -N / 2; j < N / 2; j++) for (let i = -N / 2; i < N / 2; i++) {
       const a = ci + i, b = cj + j, wa = Math.round(((a * G) - Math.floor((a * G) / C) * C) / G), h0 = hash2(wa * 7 + 3, b * 11 - 5), h1 = hash2(wa * 13 - 1, b * 3 + 17), h2 = hash2(wa + 51, b - 29), u = (a + h1) * G, w = (b + h2) * G, d = Math.hypot(u - x, w - z); if ((d - reach * 0.6) / (reach * 0.4) > h1) continue;
-      const av = avenueAt(u, w), pale = paleAt(u, w), drift = around(u, w, 24, 31) * 0.6 + around(u, w, 12, 32) * 0.5, much = Math.max(av * 0.8, pale * (drift > 0.12 ? 0.75 : drift > -0.1 ? 0.16 : 0.03), 0.07); if (h0 > much || pathAt(u, w) > 0.15 || lakeAt(u, w) > -0.06) continue;
+      if (avenueAt(u, w) > 0.05) continue; const pale = paleAt(u, w), drift = around(u, w, 24, 31) * 0.6 + around(u, w, 12, 32) * 0.5, much = Math.max(pale * (drift > 0.12 ? 0.75 : drift > -0.1 ? 0.16 : 0.03), 0.07); if (h0 > much || lakeAt(u, w) > -0.06) continue;
       const kind = h0 < 0.012 ? 'leafpileA' : h2 > 0.86 ? 'grassB' : 'grassA', q = low[kind]; if (!q.im || q.n >= q.cap) continue; const s = (0.75 + h2 * 0.65) * (kind === 'leafpileA' ? 1.2 : 1);
       m4.compose(v.set(u, drawn(u, w) - 0.03, w), q4.setFromAxisAngle(up, h1 * 6.283), sc.set(s, s, s)).toArray(q.im.instanceMatrix.array, q.n++ * 16);
     }
     for (const k in low) { const q = low[k]; if (q.im) { q.im.count = q.n; q.im.instanceMatrix.needsUpdate = true; } }
+  }
+  // the road's benches and lamp posts, as they stand along the avenue at home
+  const posts = {}, postMat = bends(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x1c1712 })), glowMat = bends(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
+  function setPosts(x) {
+    for (const k in posts) posts[k].count = 0;
+    for (const t of decor()) { const u = x + nearU(t.u - x), d = Math.abs(u - x); if (d > 190) continue; const y = drawn(u, t.z) - 0.03; m4.compose(v.set(u, y, t.z), q4.setFromAxisAngle(up, t.yaw), sc.set(1, 1, 1)); for (const k in posts) if (k.startsWith(t.kind)) posts[k].setMatrixAt(posts[k].count++, m4); if (d < 24) solids.push(u, t.z, t.kind === 'bench' ? 0.6 : 0.15, y); }
+    for (const k in posts) posts[k].instanceMatrix.needsUpdate = true;
   }
   function fetch() {
     if (fetching) return; fetching = true;
@@ -128,6 +135,7 @@ export function createTrees(scene, renderer) {
       gltf.scene.traverse((o) => {
         if (!o.isMesh) return; const [kind, part] = o.name.split('_'), k = KINDS.indexOf(kind);
         if (low[o.name]) { const q = low[o.name], im = (q.im = new THREE.InstancedMesh(o.geometry.clone().applyMatrix4(o.matrixWorld), q.mat, q.cap)); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.count = 0; im.frustumCulled = false; im.matrixAutoUpdate = false; im.receiveShadow = true; im.name = 'roll-' + o.name; group.add(im); }
+        if (/^(bench|lamppost)/.test(o.name)) { const im = (posts[o.name] = new THREE.InstancedMesh(o.geometry.clone().applyMatrix4(o.matrixWorld), /glow$/.test(o.name) ? glowMat : postMat, 24)); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.count = 0; im.frustumCulled = false; im.matrixAutoUpdate = false; im.castShadow = im.receiveShadow = !/glow$/.test(o.name); im.customDepthMaterial = plainDepth; group.add(im); }
         if (k < 0) return;
         const whole = o.geometry.clone().applyMatrix4(o.matrixWorld), q = real[k]; parts[k][part] = whole;
         // (a metasequoia's trunk has two thousand corners of boughs: whole close by, and past that only the longest)
@@ -194,6 +202,7 @@ export function createTrees(scene, renderer) {
         }
       }
     }
+    if (loaded) setPosts(x);
     // (the nearest first: only those near enough to throw a shadow into its box are drawn into it, onBeforeShadow below)
     for (const r of real) {
       r.list.sort((a, b) => a[0] - b[0]); r.n = Math.min(r.cap, r.list.length); r.shade = r.full = 0; while (r.full < r.n && r.list[r.full][0] < FULL) r.full++;

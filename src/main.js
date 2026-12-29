@@ -26,6 +26,7 @@ import { createSeasons } from './seasons.js';
 import { createWonders } from './wondersView.js';
 import { SALTS, FALLSES } from './wonders.js';
 const SALT_SHOW = 20000; // m: the map marks the salt flats and the great falls within this of you
+import { gate as hiddenGate } from './roll/gate.js';
 import { BLOSSOM } from './blossom.js';
 import { createBlossomView } from './blossomView.js';
 import { createWonderFlora } from './wonderFlora.js';
@@ -541,6 +542,7 @@ const map = createMap(progress, () => P, {
   getFolk: () => { try { const g = goals.pin; return g ? [...folk.pins(), g] : folk.pins(); } catch { return []; } }, // (and the next thing to go and see: goals.js) // whoever comes next in a story you have begun (folk/)
   getStorms: () => twister.marks(worldDay()), // the great sandstorms standing within 6 km of you, for as long as they stand (tornado.js)
   getBridges: () => bridgeList(), // the rope bridges, once the ground by one is charted (bridgeSites.js)
+  getRolled: () => (progress.knows('ow:roll') ? hiddenGate() : null), // the hidden way into the rolled land, once one has been in by it (roll/gate.js)
   getBlossom: () => BLOSSOM, // the blossom hills, always marked: the one place it is always spring (blossom.js)
   getBeacons: () => beacons.mapList, // (lit beacons, their links, the land round them: beacons.js)
   getVisits: () => visitsToday,
@@ -2989,10 +2991,10 @@ function hardLanding(h) {
 }
 
 /** taken (by a sky lens, by a tornado): every menu, window and held thing put away */
-function putAllAway() {
+function putAllAway(walking = false) {
   setMenu(false); setEmoteMenu(false); setTravelMenu(false); setHomeMenu(false); vehicles.closeMenu(); wheel.close(); inventory.close(); crafting.close?.(); travelDlg.hidden = document.getElementById('quitDlg').hidden = true;
   if (glider.suit) glider.reset(); if (map.open) map.toggle(); if (fishing.active) fishing.cancel(); if (homes.placing) homes.cancelPlacing(); if (compassView.open) compassView.close?.();
-  emotes.stop(); grapple.reset(); falls.reset(); grClip = null; wingFall = false; input.reset(); hero.lantern(false);
+  emotes.stop(); grapple.reset(); falls.reset(); grClip = null; wingFall = false; if (!walking) input.reset(); hero.lantern(false);
 }
 
 /* ---------- the other side of a sky lens (다른 세계: src/other/) ----------
@@ -3008,7 +3010,7 @@ const SIDE_NEEDS = {
   fx, floor: (x, z) => world.groundAt(x, z) ?? sample(x, z).h,
   away: () => indoorsNow() || !!mines.inside() || museum.inside || underwater.under || tour.active,
   placeHome: (x, z, face) => placeAt(x, z, face),
-  putAway: () => putAllAway(), // (taken)
+  putAway: (walking) => putAllAway(walking), // (taken)
   onEnter() { ctxBtn.hidden = true; ctxAlt.hidden = true; ctxMode = ''; ctxBtn.dataset.mode = ''; hookBtn.hidden = true; for (const c of ['aboard', 'busy', 'fight', 'observing', 'hook-on', 'in-room']) document.body.classList.remove(c); },
   onHome() { hubTick(true); wdb.nearby(P.x, P.z, true).then(loadNearby); refreshContext(); saveAll(); },
   /** your own pace and jump: the level's, and what you have eaten */

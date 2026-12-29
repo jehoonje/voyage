@@ -1,11 +1,11 @@
-// The rolled land (src/roll/): the land that curls up into a tube: the same place again after C metres round, its heights on
+// The rolled land (src/roll/): the land that curls up into a tube, ahead and behind as one goes down its road: the same place again after C metres, its heights on
 // one sheet that the shader draws and the feet stand on; the way in at the end of the autumn walk and the same way out;
 // a body that walks right round it, over the ridge and through the lakes' shores, always on the ground; its trees; its words.
 //   node tools/roll-test.mjs
 import { readFileSync, statSync } from 'fs';
 import * as THREE from 'three';
 import * as L from '../src/roll/land.js';
-import { gate, byGate, fromGate, hazeIn, seenFrom, crosses, inward, outward, HALF, IN_Z, OUT_Z, OUT_ON } from '../src/roll/gate.js';
+import { gate, byGate, fromGate, seen, seenFrom, crosses, through, inward, outward, homeRoad, HALF, LIP } from '../src/roll/gate.js';
 import { createPhysics, RUN, SWIM_Y } from '../src/physics.js';
 import { sample } from '../src/world.js';
 import { walkOf, WALK_CELL } from '../src/walks.js';
@@ -24,12 +24,22 @@ ok('what the feet stand on is what the corners say', [0, 5, 77, 300].every((i) =
 { let wet = 0; for (const l of L.LAKES) if (L.drawn(l.u, l.z) < -4) wet++; ok('every lake is deep enough to swim in', wet === L.LAKES.length, wet); }
 { let dry = 0, all = 0; for (let j = 0; j < L.NZ; j += 3) for (let i = 0; i < L.NU; i += 3) { const u = i * L.STEP, z = L.Z0 + j * L.STEP; if (L.lakeAt(u, z) < -0.2) { all++; if (L.SHEET.h[j * L.NU + i] > 0.5) dry++; } } ok('and no water but in them', dry === all, `${dry} of ${all}`); }
 ok('the ridge winds: its crest is under one a turn further in at the same place round', [0, 1, 2, 3].every((k) => Math.abs(L.coilAt(100, L.COIL_Z + (L.COIL * 100) / L.C + k * L.COIL)) < 10));
-ok('flat at the way in, closed by the first ridge', L.curl(IN_Z) < 0.05 && L.curl(L.COIL_Z) === 1);
+ok('flat where one comes in, and all the way up a quarter of a kilometre on', L.curlAt(LIP * 2, L.ROAD) === 0 && [250, -250].every((u) => L.curlAt(u, L.ROAD) === 1) && L.curlAt(0, L.ROAD + 260) === 1);
+
+/* ---------- the road: home's own avenue, and right round ---------- */
+{ const w = walkOf(Math.floor(-762 / WALK_CELL), Math.floor(2166 / WALK_CELL)); let off = 0, high = 0; for (let u = -18; u <= 165; u += 3) { const h = homeRoad(u); off = Math.max(off, Math.abs(L.ROAD - h.side - L.roadZ(u))); high = Math.max(high, Math.abs(h.h - homeRoad(0).h - (L.roadY(u) - L.roadY(0)))); }
+  ok('the road one comes to lies as the avenue at home does, bends, rise and fall', off < 0.05 && high < 0.06, `${off.toFixed(3)} m, ${high.toFixed(3)} m`);
+  const mine = w.trees.filter((t) => { const q = byGate(t.x, t.z); return q.on > 4 && q.on < 150 && Math.abs(q.side - homeRoad(q.on).side) < 14; }); let far = 0, close = 0; for (const t of mine) { const q = byGate(t.x, t.z); const m = Math.min(...L.avenue().map((a) => (a.kind === L.KINDS.indexOf(t.kind) ? Math.hypot(a.u - q.on, L.ROAD - q.side - a.z) : 99))); far = Math.max(far, m); if (q.on < 80) close = Math.max(close, m); }
+  ok('and every tree of it stands there again', mine.length > 70 && close < 0.7 && far < 2.2, `${mine.length} trees, ${close.toFixed(2)} m off at most close by, ${far.toFixed(2)} far down it`);
+  let step = 0, low = 9, up = 0; for (let u = 0; u < L.C; u += 2) { step = Math.max(step, Math.abs(L.roadZ(u + 2) - L.roadZ(u)) / 2); low = Math.min(low, L.drawn(u, L.roadZ(u))); up = Math.max(up, Math.abs(L.drawn(u + 2, L.roadZ(u + 2)) - L.drawn(u, L.roadZ(u))) / 2); }
+  ok('it goes right round and meets itself, dry and gentle', step < 0.45 && low > 3 && up < 0.35 && Math.abs(L.roadZ(0) - L.roadZ(L.C)) < 1e-6, `turns ${step.toFixed(2)}, climbs ${up.toFixed(2)}, ${low.toFixed(1)} m at its lowest`);
+  ok('no cloud stands on it', (await import('../src/roll/cloudsView.js')).CLOUDS.every(([, z, high, size]) => Math.abs(z - L.ROAD) > size * 0.75 + 12 || high > 60));
+  ok('leaves lie down the road and straw along it', L.litterAt(400, L.roadZ(400)) > 0.5 && L.pathAt(400, L.roadZ(400)) === 1 && L.pathAt(400, L.roadZ(400) + 8) === 0 && L.avenueAt(400, L.roadZ(400) + 10) === 1 && L.avenueAt(400, L.ROAD + 80) === 0); }
 
 /* ---------- the bend ---------- */
 { const v = new THREE.Vector3(), w = new THREE.Vector3(), f = {}; B.setBend(50, 1 / L.R);
   B.rolled(50, 3, 0, v); ok('whoever walks stands where they stand', v.distanceTo(new THREE.Vector3(50, 3, 0)) < 1e-6);
-  B.rolled(50 + L.C / 2, 0, 0, v); B.rolled(50 - L.C / 2, 0, 0, w); ok('the two sides meet straight overhead', v.distanceTo(w) < 1e-3 && Math.abs(v.y - 2 * L.R) < 1e-3, v.y.toFixed(1) + ' m up');
+  B.rolled(50 + L.C / 2, 0, 0, v); B.rolled(50 - L.C / 2, 0, 0, w); ok('what lies ahead and what lies behind meet straight overhead', v.distanceTo(w) < 1e-3 && Math.abs(v.y - 2 * L.R) < 1e-3, v.y.toFixed(1) + ' m up');
   let e = 0; for (const [x, y] of [[60, 4], [300, 20], [-500, 2], [700, 9]]) { B.rolled(x, y, 0, v); B.unrolled(v.x, v.y, f); e = Math.max(e, Math.hypot(L.near(f.x - x), f.y - y)); } ok('and back from where it is drawn to where it lies', e < 1e-3, e);
   B.setBend(50, 1e-7); B.rolled(350, 8, 5, v); ok('unbent, it lies flat', v.distanceTo(new THREE.Vector3(350, 8, 5)) < 0.02); }
 
@@ -47,20 +57,21 @@ ok('flat at the way in, closed by the first ridge', L.curl(IN_Z) < 0.05 && L.cur
   let worst = 0; for (let d = -70; d < 5; d += 0.1) worst = Math.max(worst, Math.abs(eye(d, 1) - eye(d + 0.1, 1))); ok('it comes and goes softly', worst < 0.07, worst.toFixed(3));
   const go = (a, b, s = 0) => { const p = fromGate(a, s), o = fromGate(b, s); return crosses(p.x, p.z, o.x, o.z, g.y); };
   ok('one goes in from its own side only', go(-1.2, -0.7) && !go(0.5, -1.2) && !go(3, 0) && !go(-9, -8)); ok('and anywhere across the path, not past the trees', [-5.5, -3, 0, 3, 5.5].every((s) => go(-1.2, -0.7, s)) && !go(-1.2, -0.7, HALF.w) && !go(-1.2, -0.7, -HALF.w));
-  const o = fromGate(OUT_ON, 0); ok('home again one stands before it, on dry ground', byGate(o.x, o.z).on < -3 && sample(o.x, o.z).h > 1);
-  ok('in there: clear air where one comes to, thick mist where it takes one home', hazeIn(IN_Z) === 0 && hazeIn(OUT_Z) > 0.8);
-  ok('one goes on the way one was going', Math.abs(inward(g.a)) < 1e-9 && Math.abs(outward(inward(1.2)) - 1.2) < 1e-9); }
-{ const side = read('src/roll/side.js'), post = read('src/post.js'); ok('no notice, no mark on the map gives it away', !/Mist stands/.test(side) && !/gate\(\)/.test(read('src/map.js'))); ok('off its line the picture passes do nothing for it', /if \(uGate\.x \+ uGate\.y > \.004\) c = hiddenGate\(c\);/.test(post) && /if \(k <= 0 && all <= 0\) return null;/.test(read('src/roll/gateView.js'))); }
+  ok('in there it leads out the same way, from the road beyond it only', through(1.2, 0.7, 0, 0) && !through(-1.2, 0.7, 0, 0) && !through(-3, -3.2, 0, 0) && seen(12, 0, 3) > 0.98 && seen(-12, 0, 3) === 0);
+  ok('one goes on the way one was going', Math.abs(inward(g.a) - Math.PI / 2) < 1e-9 && Math.abs(outward(inward(1.2)) - 1.2) < 1e-9); }
+{ const side = read('src/roll/side.js'), post = read('src/post.js'); ok('no mark on the map gives it away, till one has been in by it', /getRolled: \(\) => \(progress\.knows\('ow:roll'\) \? hiddenGate\(\) : null\)/.test(read('src/main.js')) && /came && d\.progress\.know\(KNOWN\)/.test(side) && /KNOWN = 'ow:roll'/.test(side));
+  { globalThis.document ??= { getElementById: () => null }; const src = read('src/progress.js'); ok('what one knows is kept with the regions of one\'s save', /know\(key\) \{ if \(st\.regions\.has\(key\)\) return false; st\.regions\.add\(key\); dirty = true/.test(src) && /regions: \[\.\.\.st\.regions\]/.test(src)); }
+  ok('going over is a moment of white, and one keeps walking through it', /background:#fffdf8/.test(read('src/style.css')) && /d\.putAway\(true\)/.test(side) && /if \(!walking\) input\.reset\(\);/.test(read('src/main.js'))); ok('off its line the picture passes do nothing for it', /if \(uGate\.x > \.004\) c = hiddenGate\(c\);/.test(post) && /if \(k <= 0\) return null;/.test(read('src/roll/gateView.js'))); }
 
 /* ---------- a walk right round ---------- */
 { const land = { groundAt: (x, z) => L.drawn(x, z), drawn: L.drawn }, ph = createPhysics(land, { colliders: () => [] }, { plain: true });
-  for (const z0 of [L.COIL_Z, 620, 1180]) { const P = { x: 0, y: L.drawn(0, z0), z: z0, vx: 0, vy: 0, vz: 0, grounded: true, face: 0, pace: 2.6 }; let t = 0, off = 0, up = 0; while (P.x < L.C && t < 400) { const s = P.swim; ph.step(P, 1 / 60, 1, 0, true); t += 1 / 60; if (!P.swim && !s && P.grounded) off = Math.max(off, Math.abs(P.y - L.drawn(P.x, P.z))); up = Math.max(up, P.y); }
+  for (const z0 of [L.COIL_Z, 620, L.ROAD, 1180]) { const P = { x: 0, y: L.drawn(0, z0), z: z0, vx: 0, vy: 0, vz: 0, grounded: true, face: 0, pace: 2.6 }; let t = 0, off = 0, up = 0; while (P.x < L.C && t < 400) { const s = P.swim; ph.step(P, 1 / 60, 1, 0, true); t += 1 / 60; if (!P.swim && !s && P.grounded) off = Math.max(off, Math.abs(P.y - L.drawn(P.x, P.z))); up = Math.max(up, P.y); }
     ok(`right round from z = ${z0}, feet on the ground all the way`, P.x >= L.C && off < 0.05 && Math.abs(P.y - L.drawn(0, P.z)) < 1, `${t.toFixed(0)} s, ${up.toFixed(0)} m up at most`); }
   const P = { x: 0, y: L.drawn(0, 330), z: 330, vx: 0, vy: 0, vz: 0, grounded: true, face: 0, pace: 1, jumpH: 2.4, light: 0.72 }; ph.jump(P); let top = 0; for (let i = 0; i < 200; i++) { ph.step(P, 1 / 60, 0, 0, false); top = Math.max(top, P.y - L.drawn(0, 330)); } ok('one jumps higher there, and comes down', top > 3 && P.grounded, top.toFixed(1) + ' m'); }
 
 /* ---------- the trees ---------- */
 { const a = L.treesIn(3, 12), b = L.treesIn(3 + L.C / L.TILE, 12); ok('the wood comes round too', a === b && a.length > 0); let wet = 0, many = 0, near = 9; for (let j = 0; j < 32; j++) for (let i = 0; i < L.C / L.TILE; i++) { const l = L.treesIn(i, j); many += l.length / L.TREE; for (let k = 0; k < l.length; k += L.TREE) if (l[k + 1] < 0.3) wet++; }
-  ok('none of them stands in the water', wet === 0, `${many} trees`); for (const t of L.AVENUE) near = Math.min(near, Math.abs(t.u - L.pathU(t.z))); ok('the avenue leaves its path clear', near > 3, near.toFixed(1) + ' m'); }
+  ok('none of them stands in the water', wet === 0, `${many} trees`); for (const t of L.avenue()) near = Math.min(near, L.offRoad(t.u, t.z)); ok('the avenue leaves its path clear', near > 3, near.toFixed(1) + ' m'); }
 
 /* ---------- the stand-ins further off ---------- */
 { const b = readFileSync(new URL('../public/assets/models/autumn.glb', import.meta.url)), n = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + n)), bin = b.subarray(28 + n), T = { 5126: Float32Array, 5123: Uint16Array, 5125: Uint32Array, 5121: Uint8Array };

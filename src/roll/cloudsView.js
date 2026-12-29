@@ -7,11 +7,12 @@ import { rolled, BEND } from './bend.js';
 import { C, near } from './land.js';
 import { GU } from './groundView.js';
 
-/** where they stand: u, z, up (m), size, turn, which shape */
+/** where they stand: u, z, up (m), size, turn, which shape. None on the road (z about 906) or low over it */
 export const CLOUDS = [
-  [262, 868, -26, 172, 0.5, 0], [430, 965, -20, 120, 2.2, 1], [120, 1010, -18, 92, 4, 1],
-  [-250, 1110, -22, 128, 2.6, 0], [-420, 610, 16, 74, 1.1, 1], [640, 480, 34, 58, 3.3, 2], [560, 1330, -20, 150, 1.7, 0], [40, 1480, 60, 84, 5.2, 1],
-  [-560, 1560, -18, 140, 0.2, 0], [330, 1890, -10, 150, 2, 0], [-140, 2050, 20, 130, 3.4, 1], [-640, 960, 70, 46, 0.7, 2], [90, 640, 150, 34, 2.4, 2], [-90, 800, 196, 44, 0.9, 2], [240, 430, 128, 24, 1.9, 2], [700, 1820, 10, 110, 4.4, 1],
+  [262, 1136, -26, 172, 0.5, 0], [430, 1236, -20, 120, 2.2, 1], [120, 1240, -18, 92, 4, 1], [-250, 1170, -22, 128, 2.6, 0], [-420, 610, 16, 74, 1.1, 1], [640, 480, 34, 58, 3.3, 2],
+  [560, 1370, -20, 150, 1.7, 0], [40, 1500, 60, 84, 5.2, 1], [-560, 1560, -18, 140, 0.2, 0], [330, 1890, -10, 150, 2, 0], [-140, 2050, 20, 130, 3.4, 1], [-640, 1030, 70, 46, 0.7, 2],
+  [90, 640, 150, 34, 2.4, 2], [-90, 786, 196, 44, 0.9, 2], [240, 430, 128, 24, 1.9, 2], [700, 1820, 10, 110, 4.4, 1],
+  [-170, 660, -18, 118, 3, 1], [500, 700, -20, 104, 5.1, 0], [40, 420, -16, 140, 1.4, 0], [720, 930, 118, 62, 0.6, 1], [-300, 240, 20, 120, 2.2, 0],
 ];
 
 const V = /* glsl */ `
@@ -63,11 +64,12 @@ export function createClouds(scene) {
   return {
     group, list, base, get ready() { return ready; },
     fetch() { if (fetching) return; fetching = true; fetch('assets/roll-clouds.bin').then((r) => r.arrayBuffer()).then(read).catch(() => { fetching = false; }); },
-    /** turned with the land to where they are for one at x; returns how much one is in the midst of one (0..1) */
-    update(x, eye) {
-      let inside = 0;
+    /** turned with the land to where they are for one at x; returns how much one is in the midst of one (0..1). k: how far it has curled up:
+     *  they gather as it does, and over the flat land there are none */
+    update(x, eye, k = 1) {
+      let inside = 0; const g = Math.min(1, Math.max(0, (k - 0.08) / 0.6)), grown = g * g * (3 - 2 * g); group.visible = grown > 0.01; if (!group.visible) return 0;
       for (const c of list) {
-        const a = rolled(x + near(c.u - x), c.up, c.z, v); e.set(0, c.turn, a); q.setFromEuler(e); c.mesh.matrix.compose(v, q, s.setScalar(c.size)); c.mesh.matrixWorldNeedsUpdate = true;
+        const a = rolled(x + near(c.u - x), c.up, c.z, v); e.set(0, c.turn, a); q.setFromEuler(e); c.mesh.matrix.compose(v, q, s.setScalar(c.size * grown)); c.mesh.matrixWorldNeedsUpdate = true;
         c.own.uSunO.value.copy(GU.uSunW.value).applyQuaternion(q.invert());
         const d = eye.distanceTo(v.addScaledVector(s.set(-Math.sin(a), Math.cos(a), 0), c.size * 0.42)); const w = d / c.size, fine = c.fine ? w < 5.6 : w < 5; if (fine !== c.fine) { c.fine = fine; c.mesh.geometry = shapes[c.k * 2 + (fine ? 0 : 1)]; } inside = Math.max(inside, 1 - Math.min(1, Math.max(0, (d - c.size * 0.3) / (c.size * 0.45))));
       }
