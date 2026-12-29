@@ -100,6 +100,7 @@ import { createEmojiPops, EMOJI, EMOJI_GAP } from './emoji.js';
 import { createWheel } from './wheel.js';
 import { createOtherSide } from './other/side.js';
 import { createRollSide, either, rollStart } from './roll/side.js';
+import { createCurl } from './curl/index.js';
 import { createNet, cleanName } from './net.js';
 import { isClean, shown } from './clean.js';
 import { createSafety } from './safety.js';
@@ -269,7 +270,8 @@ const clouds = createCloudSea(renderer, env); // the clouds, worked out into a m
 const ocean = createOcean(env, scene);
 const underwater = createUnderwater(scene, env, post, ocean);
 const world = new ChunkManager(scene);
-const DEBUG = new URLSearchParams(location.search); // testing aid: ?at=x,z  &t=0..1 (clock)  &w=weather  &net=local (tabs see each other)  &as=<id> (stand in for an account)
+const DEBUG = new URLSearchParams(location.search); const curl = DEBUG.has('curl') ? createCurl({ renderer, scene, camera, params: DEBUG, tt }) : null; // (?curl, a trial: the land on both sides curls up overhead: curl/)
+// testing aid: ?at=x,z  &t=0..1 (clock)  &w=weather  &net=local (tabs see each other)  &as=<id> (stand in for an account)
 // a preview build (voyage-git-…, or ?errors): what goes wrong is written on the screen, so a phone can show us
 const SHOW_ERRORS = /^voyage-git-/.test(location.hostname) || DEBUG.has('errors');
 let errShown = 0;
@@ -3029,7 +3031,7 @@ const SIDE_NEEDS = {
 const lensSide = createOtherSide(SIDE_NEEDS);
 /* the rolled land (말려 올라간 단풍 세계: src/roll/), over the end of an autumn walk: another scene of its own, stepped the same way */
 const rollSide = createRollSide(SIDE_NEEDS), side = either(lensSide, rollSide);
-if (NET_LOCAL) Object.assign(window, { __roll: rollSide, __me: P, __cam: cam }); // (for looking at it from outside)
+if (NET_LOCAL) Object.assign(window, { __roll: rollSide, __me: P, __cam: cam, __curl: curl, __gl: renderer }); // (for looking at it from outside)
 document.getElementById('callBtn').addEventListener('click', () => { wheel.close(); emote('call'); });
 
 /* ---------- the tornado (토네이도: tornado.js, tornadoView.js, tornadoRide.js) ----------
@@ -3388,6 +3390,7 @@ function stepInner(now) {
   feedback.aim(camera); // the paper plane: in over your shoulder, and up after it
   if (lookouts.scoping && !watcher.active) lookouts.aim(camera, now); // the eye at the spyglass, out over the treetops // the eye at the telescope, slowly crossing the sky
 
+  if (curl) curl.update(dt, P, cam.yaw, farland, !tour.active && !homes.inIgloo && !homes.cabin.placed && !mines.inside() && !museum.inside && !underwater.under); // (before anything asks what is in view)
   world.update(P.x, P.z);
   // in the driver's seat the eye looks out level to the horizon: new ground comes in more slowly, and the land
   // wholly past the fog (only fog there anyway) isn't drawn — the frame time goes to what is near

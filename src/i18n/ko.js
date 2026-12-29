@@ -1378,5 +1378,5 @@ export default {
   // the rolled land (src/roll/)
   'Autumn': '가을', 'The Rolled Autumn': '말려 올라간 가을', 'Where the Avenue Rises': '길이 말려 오르는 곳', 'The Winding Ridge': '휘감아 도는 능선', 'Lake That Hangs Overhead': '머리 위에 걸린 호수', 'The Wood Without a Sky': '하늘 없는 단풍 숲', 'Toward the Blue Opening': '푸른 구멍을 향해',
   'The land curls up': '땅이 말려 올라가요', 'Walk to either side and you go all the way round': '옆으로 계속 걸으면 한 바퀴 돌아 제자리로 와요', 'The land draws in toward the light from here': '여기부터는 빛을 향해 좁아져서 더 갈 수 없어요',
-  'Mist stands at the end of the avenue': '가로수길 끝에 안개가 서 있어요', 'Walk on into it': '안개 속으로 그대로 걸어가 보세요', 'Go back to the autumn walk?': '단풍길로 돌아갈까요?', 'You will leave this place and arrive at the end of the walk.': '여기를 떠나 단풍길 끝에 도착해요.',
+  'Mist stands at the end of the avenue': '가로수길 끝에 안개가 서 있어요', 'Walk on into it': '안개 속으로 그대로 걸어가 보세요', 'Curl up the land': '땅 말아 올리기', 'Lay the land flat': '땅 다시 펴기', 'Go back to the autumn walk?': '단풍길로 돌아갈까요?', 'You will leave this place and arrive at the end of the walk.': '여기를 떠나 단풍길 끝에 도착해요.',
 };

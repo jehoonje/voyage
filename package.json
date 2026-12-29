@@ -110,7 +110,7 @@
     "test:scenewarm": "node tools/scene-warmer-test.mjs",
     "test:greatmesa": "node tools/great-mesa-test.mjs",
     "test:farfine": "node tools/far-fine-test.mjs",
-    "test:roll": "node tools/roll-test.mjs"
+    "test:roll": "node tools/roll-test.mjs && node tools/curl-test.mjs"
   },
   "dependencies": {
     "@capacitor/app": "^8.1.2",
