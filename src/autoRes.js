@@ -8,8 +8,8 @@
    the cost. From then the aim is 33 ms, and the picture climbs back to full; frames really slower than 33 ms still
    step it down. Frames at 60 again (the phone let go) end the hold. ?fps / the cool-phone switch (cap) set it outright. */
 export const RES_MIN = 0.65;
-export function createAutoRes({ setScale, cap = () => 0 }) {
-  const st = { k: 1, ms: 16.7, last: 0, slow: 0, quick: 0, held: 0, top: 0, floorT: 0, fast: 0, failK: 2, failWait: 30 };
+export function createAutoRes({ setScale, cap = () => 0, max = 1 }) { // max: the most it climbs to (?sharp=90: 0.9, to try a phone at a little less than full)
+  const st = { k: max, ms: 16.7, last: 0, slow: 0, quick: 0, held: 0, top: 0, floorT: 0, fast: 0, failK: 2, failWait: 30 };
   const aimOf = () => (cap() ? 1000 / cap() : st.held || 16.7);
   function tick(now, paused = false) {
     const dtm = st.last ? now - st.last : 16.7;
@@ -39,11 +39,11 @@ export function createAutoRes({ setScale, cap = () => 0 }) {
     st.slow = st.ms > aim * (at30 ? 1.2 : 1.44) ? st.slow + s : 0;
     st.quick = st.ms < aim * 1.11 ? st.quick + s : 0;
     if (st.slow > 1.5 && st.k > RES_MIN) {
-      if (st.k >= 1 - 1e-6) { st.top = st.ms; st.floorT = 0; } // (the pace at full size, to compare at the smallest)
+      if (st.k >= max - 1e-6) { st.top = st.ms; st.floorT = 0; } // (the pace at full size, to compare at the smallest)
       if (at30) { if (st.k >= st.failK - 1e-6) st.failWait = Math.min(120, st.failWait * 2); st.failK = st.k; } // (too slow at this size: tried again later, each time later)
       st.k = Math.max(RES_MIN, +(st.k - 0.1).toFixed(2)); st.slow = 0; setScale(st.k);
-    } else if (st.quick > 4 && st.k < 1) {
-      const up = Math.min(1, +(st.k + 0.1).toFixed(2));
+    } else if (st.quick > 4 && st.k < max - 1e-6) {
+      const up = Math.min(max, +(st.k + 0.1).toFixed(2));
       if (!at30 || up < st.failK - 1e-6 || st.quick > st.failWait) { st.k = up; st.quick = 0; setScale(st.k); }
     }
   }

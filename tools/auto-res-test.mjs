@@ -77,6 +77,15 @@ function run(frame, sec, { cap = 0, from } = {}) {
   const cool = run((kk, t) => (t < 60000 && kk > 0.75 ? 50 : 1000 / 30), 400, { cap: 30, from: { k: 0.8, ms: 48.6 } });
   ok('...and once the phone keeps up again, back to full size', cool.k === 1, `scale ${cool.k}`);
 }
+// ?sharp=90: the picture climbs only to 90%, still steps down when slow and back up to 90% once there is room
+{
+  let k = 0.9; const r = createAutoRes({ setScale: (v) => { k = v; }, max: 0.9 });
+  let t = 0, low = 1;
+  while (t < 40000) { const ms = t < 8000 ? 30 : 12; t += ms; r.tick(t); low = Math.min(low, k); }
+  ok('?sharp=90: starts at 90%, steps down when slow, climbs back to 90% and no higher', r.st.k === 0.9 && low < 0.9, `scale ${r.st.k}, lowest ${low}`);
+  const main = (await import('fs')).readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  ok('...and the game reads it from the address', /\[\?&\]sharp=/.test(main) && main.includes('max: SHARP_MAX'));
+}
 // cost of climbing back, for the report
 console.log(`     pixels at full vs ${RES_MIN}: ×${(1 / (RES_MIN * RES_MIN)).toFixed(2)}`);
 console.log(fail ? `\n${fail} FAILED` : '\nall passed'); process.exit(fail ? 1 : 0);
