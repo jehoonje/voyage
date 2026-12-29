@@ -112,8 +112,9 @@ export function createWhales({ scene, onSee = () => {}, file = 'assets/models/ec
     get near() { return near; },
     /** one pod and no other, wherever the rest are tonight (the first-visit walk's own whale: tourView.js); null: the country's again */
     stage(p) { staged = p; near = []; lookT = 0; },
-    /** call every frame. secs: the world's own seconds (clock.js serverNow / 1000); t: its time of day; k: 0 hides them (under a roof, under the sea); side(a): how far to the right a direction lies, −1..1 */
-    update(dt, now, px, pz, secs, t, k = 1, side = () => 0) {
+    /** call every frame. secs: the world's own seconds (clock.js serverNow / 1000); t: its time of day; k: 0 hides them (under a roof, under the sea); side(a): how far to the right a direction lies, −1..1;
+     *  mute: seen only, no song and nobody there to have met them (behind the title) */
+    update(dt, now, px, pz, secs, t, k = 1, side = () => 0, mute = false) {
       const hour = echoHour(t) * k;
       if (hour > 0.01 || echoHour(t + 0.02) > 0.01) ask();
       if (!geo || hour < 0.01) { for (const b of pool) if (b) b.g.visible = false; near = []; M.w = 0; return; }
@@ -141,8 +142,8 @@ export function createWhales({ scene, onSee = () => {}, file = 'assets/models/ec
       // the old light on the ground under the nearest
       const a = near[0];
       if (a) { M.x = a.x; M.y = a.z; M.z = 150; M.w = hour * 0.5 * Math.max(0, 1 - Math.max(0, a.d - 260) / 260); } else M.w = 0;
-      if (a && !staged && a.d < 700) { seen += dt; if (seen > 3) { seen = -1e9; onSee(a); } }
-      if (a && !staged && (songT -= dt) <= 0) {
+      if (a && !staged && !mute && a.d < 700) { seen += dt; if (seen > 3) { seen = -1e9; onSee(a); } }
+      if (a && !staged && !mute && (songT -= dt) <= 0) {
         songT = 13 + Math.random() * 16;
         const s = near[Math.floor(Math.random() * Math.min(2, near.length))], d = Math.hypot(s.d, s.y || 80), c = carried(d * 0.6);
         if (d < 1300) whaleSong({ delay: d / SOUND_SPEED, gain: 1.5 * c.gain * (0.4 + 0.6 * hour), cut: c.cut, pan: side(Math.atan2(s.x - px, s.z - pz)), young: s.len < 30 });

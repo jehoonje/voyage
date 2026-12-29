@@ -98,7 +98,7 @@ export function createEchoes({ scene, camera, P, progress, tt = (s) => s, secs, 
       hum.level(hour * (k ? 1 : 0.25));
 
     },
-    /** behind the title: the whales go over there too */
-    drift(dt, now) { const t = time(); whales.update(dt, now, camera.position.x, camera.position.z, secs(), t, 1); },
+    /** behind the title: the whales go over there too, without a sound (the sign-in music has the screen) */
+    drift(dt, now) { const t = time(); whales.update(dt, now, camera.position.x, camera.position.z, secs(), t, 1, undefined, true); },
   };
 }

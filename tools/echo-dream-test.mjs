@@ -256,6 +256,7 @@ const DEG = Math.PI / 180;
   ok('there is a button for it, and a key of its own', /id="emMove"/.test(html) && EMOTES.call.key === 'Digit6' && Object.values(EMOTES).filter((e) => e.key === EMOTES.call.key).length === 1);
   ok('someone you have blocked isn\'t heard', /m\.type === 'call'[\s\S]{0,140}peerBlocked/.test(main));
   ok('the air is patched before anything is drawn', main.indexOf("'./airlight.js'") > 0 && main.indexOf("'./airlight.js'") < main.indexOf("from './world.js'") && main.indexOf("'./airlight.js'") < main.indexOf("from './sky.js'"));
+  ok('behind the title the whales are seen and not heard', /drift\(dt, now\) \{[^\n]*whales\.update\([^\n]*, undefined, true\); \}/.test(src('echoes.js')) && /!staged && !mute && \(songT -= dt\)/.test(src('whales.js')) && /!staged && !mute && a\.d < 700/.test(src('whales.js')));
   ok('the whale and the book type are credited', /echo-whale\.glb/.test(lic) && /Gowun Batang/.test(lic));
 }
 
