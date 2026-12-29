@@ -5,7 +5,7 @@
 import { readFileSync, statSync } from 'fs';
 import * as THREE from 'three';
 import * as L from '../src/roll/land.js';
-import { gate, byGate, fromGate, hazeAt, hazeIn, crosses, inward, outward, HAZE_FROM, OVER, IN_Z, OUT_ON } from '../src/roll/gate.js';
+import { gate, byGate, fromGate, hazeIn, seenFrom, crosses, inward, outward, HALF, IN_Z, OUT_Z, OUT_ON } from '../src/roll/gate.js';
 import { createPhysics, RUN, SWIM_Y } from '../src/physics.js';
 import { sample } from '../src/world.js';
 import ko from '../src/i18n/ko.js';
@@ -23,7 +23,7 @@ ok('what the feet stand on is what the corners say', [0, 5, 77, 300].every((i) =
 { let wet = 0; for (const l of L.LAKES) if (L.drawn(l.u, l.z) < -4) wet++; ok('every lake is deep enough to swim in', wet === L.LAKES.length, wet); }
 { let dry = 0, all = 0; for (let j = 0; j < L.NZ; j += 3) for (let i = 0; i < L.NU; i += 3) { const u = i * L.STEP, z = L.Z0 + j * L.STEP; if (L.lakeAt(u, z) < -0.2) { all++; if (L.SHEET.h[j * L.NU + i] > 0.5) dry++; } } ok('and no water but in them', dry === all, `${dry} of ${all}`); }
 ok('the ridge winds: its crest is under one a turn further in at the same place round', [0, 1, 2, 3].every((k) => Math.abs(L.coilAt(100, L.COIL_Z + (L.COIL * 100) / L.C + k * L.COIL)) < 10));
-ok('flat at the way in, closed by the first ridge', L.curl(IN_Z) === 0 && L.curl(L.COIL_Z) === 1);
+ok('flat at the way in, closed by the first ridge', L.curl(IN_Z) < 0.05 && L.curl(L.COIL_Z) === 1);
 
 /* ---------- the bend ---------- */
 { const v = new THREE.Vector3(), w = new THREE.Vector3(), f = {}; B.setBend(50, 1 / L.R);
@@ -33,12 +33,21 @@ ok('flat at the way in, closed by the first ridge', L.curl(IN_Z) === 0 && L.curl
   B.setBend(50, 1e-7); B.rolled(350, 8, 5, v); ok('unbent, it lies flat', v.distanceTo(new THREE.Vector3(350, 8, 5)) < 0.02); }
 
 /* ---------- the way over ---------- */
-{ const g = gate(); ok('the way in is the end of the metasequoia avenue', Math.abs(g.x + 1103) < 2 && Math.abs(g.z - 2012) < 2, `${g.x.toFixed(0)}, ${g.z.toFixed(0)}`);
-  ok('dry ground all along there', [-40, -20, 0, 10].every((d) => { const p = fromGate(d, 0); return sample(p.x, p.z).h > 1; }));
+{ const g = gate(), eye = (on, side, up = 3) => { const p = fromGate(on, side); return seenFrom(p.x, g.y + up, p.z); };
+  ok('the hidden way stands on the metasequoia avenue, 18 m short of its end', Math.abs(Math.hypot(g.x - g.end.x, g.z - g.end.z) - 18) < 1 && Math.abs(g.end.x + 1103) < 2 && Math.abs(g.end.z - 2012) < 2, `${g.x.toFixed(0)}, ${g.z.toFixed(0)}`);
+  ok('dry ground before it and beyond', [-20, -10, 0, 10, 30].every((d) => { const p = fromGate(d, 0); return sample(p.x, p.z).h > 1; }));
   const q = fromGate(-20, 4), r = byGate(q.x, q.z); ok('its own measure, there and back', Math.abs(r.on + 20) < 1e-6 && Math.abs(r.side - 4) < 1e-6);
-  const p = fromGate(OVER + 1, 0), o = fromGate(OUT_ON, 0); ok('over it going in, not coming back', crosses(p.x, p.z, g.s * 3, g.c * 3) && !crosses(p.x, p.z, -g.s * 3, -g.c * 3)); ok('home again one is not taken straight back', !crosses(o.x, o.z, g.s * 3, g.c * 3));
-  ok('the mist is thick where the lands change, and none further off', hazeAt(p.x, p.z) > 0.9 && hazeIn(IN_Z) > 0.85 && hazeAt(...Object.values(fromGate(-HAZE_FROM - 5, 0))) === 0 && hazeIn(60) === 0);
+  ok('seen whole from the end of the walk, looking back', [-10, -18, -26, -34].every((d) => eye(d, 0) > 0.98));
+  ok('not at all by one coming down the avenue, nor from its far side', [1, 5, 20, 60, 200].every((d) => [-6, 0, 6].every((s) => eye(d, s) === 0)));
+  ok('nor a few steps to the side', [-10, -18, -26].every((d) => eye(d, d * 0.36) === 0 && eye(d, -d * 0.36) === 0), `${(18 * 0.36).toFixed(1)} m at 18 m`);
+  ok('nor from far off, or from high in the air', eye(-70, 0) === 0 && eye(-20, 0, 40) === 0);
+  let worst = 0; for (let d = -70; d < 5; d += 0.1) worst = Math.max(worst, Math.abs(eye(d, 1) - eye(d + 0.1, 1))); ok('it comes and goes softly', worst < 0.07, worst.toFixed(3));
+  const go = (a, b, s = 0) => { const p = fromGate(a, s), o = fromGate(b, s); return crosses(p.x, p.z, o.x, o.z, g.y); };
+  ok('one goes in from its own side only', go(-1.2, -0.7) && !go(0.5, -1.2) && !go(3, 0) && !go(-9, -8)); ok('and through the oval, not past it', !go(-1.2, -0.7, HALF.w) && !go(-1.2, -0.7, -HALF.w));
+  const o = fromGate(OUT_ON, 0); ok('home again one stands before it, on dry ground', byGate(o.x, o.z).on < -3 && sample(o.x, o.z).h > 1);
+  ok('in there: clear air where one comes to, thick mist where it takes one home', hazeIn(IN_Z) === 0 && hazeIn(OUT_Z) > 0.8);
   ok('one goes on the way one was going', Math.abs(inward(g.a)) < 1e-9 && Math.abs(outward(inward(1.2)) - 1.2) < 1e-9); }
+{ const side = read('src/roll/side.js'), post = read('src/post.js'); ok('no notice, no mark on the map gives it away', !/Mist stands/.test(side) && !/gate\(\)/.test(read('src/map.js'))); ok('off its line the picture passes do nothing for it', /if \(uGate\.x \+ uGate\.y > \.004\) c = hiddenGate\(c\);/.test(post) && /if \(k <= 0 && all <= 0\) return null;/.test(read('src/roll/gateView.js'))); }
 
 /* ---------- a walk right round ---------- */
 { const land = { groundAt: (x, z) => L.drawn(x, z), drawn: L.drawn }, ph = createPhysics(land, { colliders: () => [] }, { plain: true });

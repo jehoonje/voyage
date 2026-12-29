@@ -34,12 +34,12 @@ void main(){
   // the curls too small for its shape: rounded noise, finer the nearer one is, as a relief and as light and shade
   vec3 q = vP * 15. + vec3(0., -uT * .02, 0.); float px = d / uSize, f2 = 1. - smoothstep(1.2, 3.4, px), f3 = 1. - smoothstep(.4, 1.6, px);
   float a = puff(q), b = puff(q * 2.6 + 3.), e = f3 > .01 ? puff(q * 6.3 - 2.) : .5, h = (a * .55 + b * .3 * f2 + .15 * (1. - f2) + e * .15 * f3 + .075 * (1. - f3));
-  vec3 dx = dFdx(vW), dy = dFdy(vW), r1 = cross(dy, N), r2 = cross(N, dx); float det = dot(dx, r1); vec3 gr = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2) * uSize * .015 * (1. - .6 * f3); N = normalize(abs(det) * N - gr);
+  vec3 dx = dFdx(vW), dy = dFdy(vW), r1 = cross(dy, N), r2 = cross(N, dx); float det = dot(dx, r1); vec3 gr = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2) * uSize * .015 * (1. - .6 * f3); N = normalize(max(abs(det), 1e-7) * N - gr);
   float l = dot(N, uSunW), sun = vSun * mix(.7, 1.2, smoothstep(-.3, .8, l)) * (.8 + .34 * h);
-  float open = pow(vOpen, .8) * (.74 + .4 * h), up = dot(N, vec3(0., 1., 0.)) * .5 + .5;
+  float open = pow(max(vOpen, 0.), .8) * (.74 + .4 * h), up = dot(N, vec3(0., 1., 0.)) * .5 + .5;
   vec3 c = uSunC * sun + mix(uBounce, uShade, up) * open;
   // light coming through its thin edges, most toward the sun
-  float rim = pow(1. - abs(dot(N, V)), 2.5); c += uSunC * rim * (.1 + .35 * pow(max(dot(V, uSunW), 0.), 3.)) * vOpen;
+  float rim = pow(max(1. - abs(dot(N, V)), 0.), 2.5); c += uSunC * rim * (.1 + .35 * pow(max(dot(V, uSunW), 0.), 3.)) * vOpen;
   gl_FragColor = vec4(c, 1.);
   #include <fog_fragment>
 }`;
