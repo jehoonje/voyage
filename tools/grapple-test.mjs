@@ -1,6 +1,7 @@
 // Headless checks for the grapple (src/grapple.js), on the real player physics (src/physics.js) over real terrain:
-//   · only worn (an item, the team's alone for now); it picks a tree where you aim, a good way off, not behind a hill
-//   · the hook flies, bites, and the wire hauls you up and over to the tree like a magnet, then lets go by it
+//   · only worn (an item, the team's alone for now); it picks the farthest tree in reach where you aim, one you can be
+//     hauled to in a straight line (no hill, no trunk between), and reaches further with every level
+//   · the hook flies, bites, and the wire hauls you up and over to the tree like a magnet, quicker and quicker, then lets go by it
 //   · the wire is a rope: never longer than it was, so pushing sideways swings you instead of stretching it
 //   · let go in the air and you fly on (the air barely slows you), and can fire again at the next tree
 // and that the game gives it as gear to the admin account, worn from the bag, with its button over Run and the Q key.
@@ -8,7 +9,7 @@
 //   node tools/grapple-test.mjs
 import * as THREE from 'three';
 import { readFileSync, existsSync } from 'node:fs';
-import { createGrapple, HIP, THROW_LEAD, grappleReach } from '../src/grapple.js';
+import { createGrapple, HIP, THROW_LEAD, grappleReach, pullSpeed, chooseTree } from '../src/grapple.js';
 import { createPhysics, RUN } from '../src/physics.js';
 import { sample } from '../src/world.js';
 
@@ -112,13 +113,14 @@ if (spot) {
     const q = rig(20, [tree(0, -16)]);
     for (let i = 0; i < 10; i++) frame(q);
     ok('a tree behind you is not picked', !q.g.ready && q.g.fire(0, 1) === false);
-    const far = rig(20, [tree(0, 40)]), near = rig(20, [tree(0, 3)]);
-    for (let i = 0; i < 10; i++) { frame(far); frame(near); }
-    ok('nor one out of reach, nor one right beside you', !far.g.ready && !near.g.ready);
-    ok('the reach: 30 m to Lv.14, then 1.5 m further each level from Lv.15, to 60 m', grappleReach(1) === 30 && grappleReach(14) === 30 && grappleReach(15) === 31.5 && grappleReach(20) === 39 && grappleReach(34) === 60 && grappleReach(80) === 60);
-    const far25 = rig(20, [tree(0, 40)], 25), far14 = rig(20, [tree(0, 40)], 14);
-    for (let i = 0; i < 10; i++) { frame(far25); frame(far14); }
-    ok('a tree 40 m off: out of reach at Lv.14, in reach at Lv.25', !far14.g.ready && far25.g.ready);
+    const near = rig(20, [tree(0, 3)]);
+    const far10 = rig(true, [tree(0, 40)], 10), far25 = rig(true, [tree(0, 40)], 25);
+    for (let i = 0; i < 10; i++) { frame(far10); frame(near); frame(far25); }
+    ok('nor one out of reach, nor one right beside you', !far10.g.ready && !near.g.ready);
+    ok('the reach: 30 m to Lv.10, then 2 m further each level, to 80 m', grappleReach(1) === 30 && grappleReach(10) === 30 && grappleReach(11) === 32 && grappleReach(20) === 50 && grappleReach(35) === 80 && grappleReach(80) === 80);
+    let less = 0; for (let l = 1; l < 90; l++) if (grappleReach(l) < Math.min(60, 30 + 1.5 * Math.max(0, l - 14)) || grappleReach(l + 1) < grappleReach(l)) less++;
+    ok('at no level less than it was (30 m, 1.5 m more a level from Lv.15, to 60), nor less than the level before', less === 0);
+    ok('a tree 40 m off: out of reach at Lv.10, in reach at Lv.25', !far10.g.ready && far25.g.ready);
     far25.g.fire(0, 1);
     let got = false;
     for (let t = 0; t < 6 && !got; t += DT) { frame(far25); got = Math.hypot(far25.P.x - spot.x, far25.P.z - (spot.z + 40)) < 4; }
@@ -128,6 +130,46 @@ if (spot) {
     for (let i = 0; i < 10; i++) w.g.pre(DT, 0, 1, 0, 0, !w.P.swim);
     ok('not while swimming', !w.g.ready);
   }
+}
+
+/* ---------- which tree: the farthest you can be hauled to, where you aim ---------- */
+{
+  const T = (x, z, o = {}) => ({ x, z, y: 0, top: 12, r: 0.35, key: x + ',' + z, ...o }), me = { x: 0, y: HIP, z: 0 };
+  const at = (trees, o = {}, ux = 0, uz = 1) => { const g = chooseTree(trees, me, ux, uz, { reach: 50, ground: () => 0, ...o }); return g && g.t.key; };
+  const row = [T(3, 12), T(-3, 20), T(3, 30), T(-3, 44), T(3, 58)];
+  ok('the farthest in reach, not the nearest nor the one 16 m off', at(row) === '-3,44' && at(row, { reach: 30 }) === '-3,20' && at(row, { reach: 80 }) === '3,58');
+  ok('still aimed: what is far but well off to the side does not win over what is ahead', at([T(0, 30), T(38, 26)]) === '0,30' && at([T(0, 30), T(38, 26)], {}, 0.83, 0.557) === '38,26');
+  ok('a trunk in the way of you: the one before it, or another clear one', at([T(0, 20), T(0, 40)]) === '0,20' && at([T(0, 20), T(0.1, 40), T(6, 35)]) === '6,35');
+  ok('a hill in the way: not that one', at([T(4, 20), T(0, 45)], { ground: (x, z) => (z > 25 && z < 40 ? 9 : 0) }) === '4,20');
+  ok('a wall in the way: not that one', at([T(4, 20), T(0, 45)], { walled: (ax, ay, az, bx, by, bz) => bz > 30 }) === '4,20');
+  ok('none you can be hauled straight to: the nearest the wire itself reaches (as ever); none at all: none', at([T(0, 24), T(0.2, 30)], { ground: (x, z) => (z > 8 && z < 12 ? 2.5 : 0) }) === '0,24' && at([T(0, 24)], { ground: () => 30 }) === null);
+  ok('the ring keeps to its tree till another is clearly better', at([T(3, 40), T(-3, 41.5)], { keep: '3,40' }) === '3,40' && at([T(3, 40), T(-3, 41.5)]) === '-3,41.5' && at([T(3, 30), T(-3, 41.5)], { keep: '3,30' }) === '-3,41.5');
+  // a thick wood, 900 trees in reach: no stall
+  let a = 7; const rnd = () => ((a = (a * 16807) % 2147483647) / 2147483647), wood = [];
+  for (let i = 0; i < 900; i++) { const r = 80 * Math.sqrt(rnd()), b = rnd() * 6.283; wood.push(T(Math.cos(b) * r, Math.sin(b) * r)); }
+  let worst = 0, sum = 0; for (let i = 0; i < 300; i++) { const b = i * 0.7, t0 = performance.now(); chooseTree(wood, me, Math.sin(b), Math.cos(b), { reach: 80, ground: (x, z) => sample(x, z).h - 40 }); const ms = performance.now() - t0; sum += ms; if (i > 50) worst = Math.max(worst, ms); }
+  ok('looked for in a moment even in a thick wood (900 trees)', sum / 300 < 1.5, `${(sum / 300).toFixed(2)} ms, ${worst.toFixed(2)} at worst`);
+}
+/* ---------- quicker and quicker, the nearer the tree ---------- */
+if (spot) {
+  for (const L of [16, 30, 50, 80]) { let up = true, was = 0; for (let d = L; d >= 2; d -= 0.5) { const v = pullSpeed(d, L); if (v <= was) up = false; was = v; } ok(`a ${L} m wire: the pull quickens all the way in`, up && was <= 46, `${pullSpeed(L, L).toFixed(0)} to ${was.toFixed(0)} m/s`); }
+  for (const [L, lvl, fps] of [[16, 10, 60], [28, 10, 60], [28, 10, 20], [48, 22, 60], [55, 30, 20]]) {
+    const q = rig(true, [tree(0, L)], lvl), dt = 1 / fps, sp = []; let low = 0, t = 0, on = 0;
+    for (let i = 0; i < 6; i++) frame(q);
+    const step = () => { q.g.pre(dt, 0, 1, 0, 0, true); q.phys.step(q.P, dt, 0, 0, false); q.g.post(); };
+    if (!q.g.fire(0, 1)) { ok(`hauled ${L} m`, false, 'no tree'); continue; }
+    for (; t < 8; t += dt) { const x = q.P.x, y = q.P.y, z = q.P.z; step(); if (q.g.hooked) { on += dt; sp.push(Math.hypot(q.P.x - x, q.P.y - y, q.P.z - z) / dt); if (on > 0.4 && q.P.y - sample(q.P.x, q.P.z).h < 0.02) low++; } else if (on) break; }
+    const third = Math.floor(sp.length / 3), mean = (k) => sp.slice(k * third, (k + 1) * third).reduce((p, v) => p + v, 0) / third, v = Math.hypot(q.P.vx, q.P.vy, q.P.vz);
+    ok(`hauled ${L} m at ${fps} fps: each third of the way quicker than the last, off the ground, let go no faster than 26 m/s`, mean(0) < mean(1) && mean(1) < mean(2) && low === 0 && v < 26.8 + 5.5, `${[0, 1, 2].map((k) => mean(k).toFixed(0)).join(' · ')} m/s in ${on.toFixed(2)} s`);
+    for (let s = 0; s < 4 && !q.P.grounded; s += dt) step();
+    ok(`  and comes down by the tree: not through it, not flung on past`, q.P.grounded && Math.abs(q.P.z - (spot.z + L)) < 6 && Math.hypot(q.P.x - spot.x, q.P.z - (spot.z + L)) > 0.6, `${(q.P.z - spot.z - L).toFixed(1)} m from it`);
+  }
+  // held up on the way (a post the hook knows nothing of): the wire lets go, and you can walk on
+  const T = tree(0, 26), post = { x: spot.x, z: spot.z + 13, r: 1.2, top: Infinity }, q = rig(true, [T]);
+  const w2 = { grappleTrees: (px, pz, r, out) => { out.length = 0; out.push(T); return out; }, solidsNear: (x, z, out) => { out.length = 0; out.push(post); return out; } }, ph = createPhysics(w2, { colliders: () => [] });
+  q.g.fire(0, 1); let on = 0, t = 0;
+  for (; t < 6; t += DT) { q.g.pre(DT, 0, 1, 0, 0, true); ph.step(q.P, DT, 0, 0, false); q.g.post(); if (q.g.hooked) on += DT; else if (on) break; }
+  ok('stopped dead by something on the way: it lets go by itself soon after', on > 0 && on < 2.2 && !q.g.busy, `${on.toFixed(2)} s on the wire`);
 }
 
 /* ---------- the line stays in the fist, round a trunk and back ---------- */
