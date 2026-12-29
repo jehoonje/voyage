@@ -2379,6 +2379,14 @@ body:not(.other,.roll) #callBtn{display:none!important}
   #callBtn{right:calc(86px + var(--sr));bottom:calc(10px + var(--sb));--dx:14px;--dy:-60px}
 }
 
-/* ---------- the rolled land (src/roll/): no map, making, hook or ride in there yet; the white between it and home ---------- */
-body.roll :is(#radar,#radarFold,#radarMini,#mapBtn,#campBtn,#hookBtn,#viewBtn,#raftSeats,#rideBtn,#mapQuest,#goalSpot,#folk){display:none!important}
+/* ---------- the rolled land (src/roll/): no making, hook or ride in there yet, and one way out, on foot; the white between it and home (flash.js) ---------- */
+body.roll :is(#campBtn,#hookBtn,#viewBtn,#raftSeats,#rideBtn,#travelBtn,#mapQuest,#goalSpot,#folk,#goal){display:none!important}
+/* going over: all that lies on the picture goes before the white comes, and is back once it has cleared */
+body.hushed :is(.hud,#gameTip,#seaMenu,#folk,#goalSpot,#rollWay,#mapHead){opacity:0!important;transition:opacity .13s linear!important}
+body.hushed :is(.hud:not(#joy),#rollWay){pointer-events:none!important}
+body.unhush :is(.hud,#gameTip,#rollWay){transition:opacity .5s ease!important}
+#rollWay{position:fixed;inset:0;z-index:4;pointer-events:none;overflow:hidden;transition:opacity .25s}
+body:is(.map-open,.cinema) #rollWay,body:has(.sheet:not([hidden])) #rollWay,body:has(#setMenu:not([hidden])) #rollWay{display:none}
+body:has(#toast.on) #rollWay{opacity:.0}
+#rollWay small{position:absolute;left:0;top:16px;transform:translateX(-50%);white-space:nowrap;font-size:13px;font-weight:700;color:#fff;text-shadow:var(--ol)}
 #rollVeil{position:fixed;inset:0;z-index:3;pointer-events:none;background:#fffdf8;opacity:0}

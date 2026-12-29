@@ -103,7 +103,9 @@ export function createMap(progress, getPlayer, extra = {}) {
   // away east (progress.js OVER_CELLS); it colours them and sets its own marks, and nothing of home's is drawn
   let over = null;
   try { revealAll = localStorage.getItem('echo-map-all') === '1'; } catch { /* off */ }
-  const seen = (k) => revealAll || st.cells.has(over ? over.key(k) : k);
+  // (a land small enough to be shown whole, the rolled one: roll/map.js: `whole`, and lit(i, j) says what there is of it)
+  const whole = () => !!(over && over.whole);
+  const seen = (k) => (whole() ? over.lit(+k.slice(0, k.indexOf(',')), +k.slice(k.indexOf(',') + 1)) : revealAll || st.cells.has(over ? over.key(k) : k));
   function cheatPress(dir) {
     const now = Date.now();
     if (now - cheatAt > CHEAT.gap) { cheatOut = 0; cheatIn = 0; }
@@ -124,7 +126,7 @@ export function createMap(progress, getPlayer, extra = {}) {
   let farDone = new Set(), farList = [], farUpTo = 0; // landmarks on or beside charted ground, gathered as it grows
   function syncCells() {
     const n = st.cells.size;
-    if (n === cellsSeen) return;
+    if (n === cellsSeen || whole()) return;
     if (n < cellsSeen) { cellList = []; cellsSeen = 0; bbox = null; farDone = new Set(); farList = []; farUpTo = 0; }
     let k = 0;
     for (const key of st.cells) {
@@ -160,6 +162,7 @@ export function createMap(progress, getPlayer, extra = {}) {
    *  (and where you stand), but never past ZOOM_FLOOR, and never less far than it always could */
   function minZoom() {
     syncCells();
+    if (whole()) return Math.min(ZOOM_NEAR, over.zoom());
     if (!bbox) return ZOOM_NEAR;
     const w = cv.clientWidth || 360, h = cv.clientHeight || 640, p = getPlayer();
     const pi = p.x / CELL, pj = p.z / CELL;
@@ -456,9 +459,9 @@ export function createMap(progress, getPlayer, extra = {}) {
     const i0 = Math.floor(cx - w / 2 / zoom) - 1, i1 = Math.ceil(cx + w / 2 / zoom) + 1;
     const j0 = Math.floor(cz - h / 2 / zoom) - 1, j1 = Math.ceil(cz + h / 2 / zoom) + 1;
     syncCells();
-    if (revealAll || (i1 - i0 + 1) * (j1 - j0 + 1) <= cellsSeen) {
+    if (whole() || revealAll || (i1 - i0 + 1) * (j1 - j0 + 1) <= cellsSeen) {
       // walk the view cell by cell (the whole map lit and zoomed far out: in blocks of a few cells, one colour each)
-      const step = revealAll ? Math.max(1, Math.ceil(2.5 / zoom)) : 1;
+      const step = revealAll && !whole() ? Math.max(1, Math.ceil(2.5 / zoom)) : 1;
       const snap = (v) => Math.floor(v / step) * step;
       for (let j = snap(j0); j <= j1; j += step) {
         const sy = h / 2 + (j - cz) * zoom;
@@ -959,7 +962,7 @@ export function createMap(progress, getPlayer, extra = {}) {
   /** the map of the other side (o: other/map.js) from now on, or home's again (null) */
   function setOver(o) {
     if (open) toggle();
-    over = o; cellList = []; cellsSeen = 0; bbox = null; blocks.clear(); farDone = new Set(); farList = []; farUpTo = 0; picked = null; marks.length = 0; zoom = 6;
+    over = o; cellList = []; cellsSeen = 0; bbox = null; blocks.clear(); farDone = new Set(); farList = []; farUpTo = 0; picked = null; marks.length = 0; zoom = o && o.zoom ? o.zoom() : 6;
     $('legend').innerHTML = o ? o.legend : LEGEND_HTML;
   }
   /** open zoomed all the way out: the little you have seen, in all that you haven't (the first-visit walk's last beat) */

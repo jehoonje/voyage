@@ -22,10 +22,10 @@ export function createGateView() {
       const g = gate(), q = byGate(p.x, p.z), o = show(dt, -q.on, q.side, p.y - g.y, may); if (!o) return null;
       o.at.set(g.x, g.y + UP, g.z); o.x.set(g.c, 0, -g.s).divideScalar(HALF.w); o.y.set(0, 1 / HALF.h, 0); o.n.set(g.s, 0, g.c); return o;
     },
-    /** in there, on its other side (the bend set): it stands across the road at u = 0, for one who has come from there and turns round */
+    /** in there (the bend set): it stands across the road at u = 0, to be seen and gone through from either side */
     inside(dt, p, may) {
-      const u = near(p.x), y = roadY(0), o = show(dt, u, p.z - roadZ(0), p.y - y, may); if (!o) return null;
-      const a = rolled(p.x - u, y + UP, roadZ(0), o.at); o.x.set(0, 0, 1 / HALF.w); o.y.set(-Math.sin(a), Math.cos(a), 0).divideScalar(HALF.h); o.n.set(-Math.cos(a), -Math.sin(a), 0); return o;
+      const u = near(p.x), side = u < 0 ? -1 : 1, y = roadY(0), o = show(dt, Math.abs(u), p.z - roadZ(0), p.y - y, may); if (!o) return null;
+      const a = rolled(p.x - u, y + UP, roadZ(0), o.at); o.x.set(0, 0, side / HALF.w); o.y.set(-Math.sin(a), Math.cos(a), 0).divideScalar(HALF.h); o.n.set(-Math.cos(a), -Math.sin(a), 0).multiplyScalar(side); return o;
     },
   };
 }

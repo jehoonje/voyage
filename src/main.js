@@ -1197,7 +1197,7 @@ const input = createInput({
       const was = P.grounded; physics.jump(P); if (P.vy > 0 || !P.grounded) { tour.event('jump'); if (was) sfx.play('jump', { jitter: 0.08 }); }
     }
   },
-  onMap: () => { if (!side.held && !side.trial && !tour.active) map.toggle(); },
+  onMap: () => { if (!side.held && (!side.trial || side.mapped) && !tour.active) map.toggle(); },
   // drag the world with your thumb: push left and the scenery follows your thumb, bringing the right side round
   // look the way you push: right turns the view right, up looks up (and the camera stops following for a moment)
   onLook(dx, dy) { if (driverView.locked || feedback.active || side.held) return; if (hunting.scoped) { hunting.look(dx, dy); return; } if (camp.observing && !watcher.active) { camp.pan(dx, dy); return; } if (!tour.allows('look')) return; cam.yaw -= dx * 0.006; cam.pitch = driverView.on ? driverView.clampPitch(cam.pitch + dy * 0.004) : clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; tour.look(dx, dy); },
@@ -3708,6 +3708,7 @@ function begin(cont) {
   syncMyHomes();
   // you left the game on the other side of a sky lens: back there (testing aid: ?other or ?other=x,z)
   if (DEBUG.has('other')) { const [x, z] = (DEBUG.get('other') || '').split(',').map(Number); side.resume(isFinite(x) && isFinite(z) ? { x, z, id: '' } : { x: 0, z: 114, id: '' }); }
+  else if (rollSide.resumeIn(P.x, P.z, DEBUG.has('at') || DEBUG.has('roll'))) { /* the game was shut in the rolled land: back in it, just as it was (roll/kept.js) */ }
   else if (DEBUG.has('roll')) rollSide.startAt(rollStart(DEBUG.get('roll'))); // (testing aid: ?roll, ?roll=u,z, ?roll=in: straight into the rolled land; one's place at home stays as it was)
   else if (pos && progress.state.other && !DEBUG.has('at')) side.resume(progress.state.other);
 }
@@ -3865,7 +3866,7 @@ contBtn.addEventListener('click', async () => {
 
 function saveAll() {
   if (!started || !onTrip) return; // (the first walk is no trip of yours: kept, it stood there afterwards as a trip to go on with, far from any plaza and some levels up)
-  if (side.on) { progress.setOther(side.where()); progress.save(side.base.x, side.base.z); return; } // (at home you are at the lens you went in by)
+  if (side.on) { progress.setOther(side.where()); rollSide.keep(); progress.save(side.base.x, side.base.z); return; } // (at home you are at the lens you went in by)
   if (twister.on && twister.to) { progress.save(twister.to.x, twister.to.z); return; } // (carried off by a tornado: if the game stops on the way, you go on from where you would have come down)
   if (dolphins.landing) { progress.save(dolphins.landing.x, dolphins.landing.z); return; } // (on a dolphin's back: you go on from the shore it is bound for)
   progress.save(P.x, P.z);
