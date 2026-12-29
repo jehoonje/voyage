@@ -42,7 +42,7 @@ export function createStay({ C, land, flash, ready, settled, d }) {
           if (w.here && !w.up && !first && seen && !fast && tod < NOON + 3 / DAY && ready() && far(x, z) && !d.aloft()) { mode = 'rise'; close(true); }
           else if (!fast || ready()) over(enter, () => true, first || thrown ? 'white' : undefined);
         }
-        thrown = false;
+        else thrown = false;
       } else if (gone > 300) { // (elsewhere all at once: home, to a friend, carried off)
         if (!here) leave(); else { leave(); was.here = false; thrown = true; }
       } else if (w.here && !here && gone < 60 && mode !== 'sink') { over(leave, settled); }

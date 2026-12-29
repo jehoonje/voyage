@@ -196,7 +196,8 @@ function localPresence() {
  */
 /* roomPos(x, z, lx, lz) → { x, z, up } | null: someone in a house's room (rl, rz: where in it) is shown there with you
  * when you are in the same room; anyone else sees them in the cabin itself (x, y, z as sent) */
-export function createNet({ scene: homeScene, camera, local = false, onEvent, ghost = null, share = null, hidePeer = null, warm = null, roomPos = null, seatedPose = null, onDeck = null, beastOf = null }) {
+export function createNet({ scene: homeScene, camera, local = false, onEvent, ghost = null, share = null, hidePeer = null, warm = null, roomPos = null, seatedPose = null, onDeck = null, beastOf = null, ring = null }) {
+  // ring: the blossom hills curled up into a ring (curl/loop.js): { across(x, z): one's place by the seam's other side, or null; beside(q): where someone stands as seen from here, or null }
   const transport = local ? localTransport() : supabaseTransport();
   const presence = local ? localPresence() : supabasePresence();
   // who is online anywhere, by their presence key (this tab's own entry is left out)
@@ -271,8 +272,8 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
   function send(m) { if (home && joined.has(home)) joined.get(home).send({ ...m, i: me.id }); }
   const hello = () => { let w = null; try { w = share ? share() : null; } catch { /* nothing to show */ } send({ t: 'hi', n: me.name, l: me.look, w }); };
 
-  function updateCells(x, z) {
-    const want = new Set(wanted(x, z));
+  function updateCells(x, z, too = null) {
+    const want = new Set(wanted(x, z)); if (too) for (const k of wanted(too[0], too[1])) want.add(k);
     for (const [k, ch] of joined) if (!want.has(k)) { ch.leave(); joined.delete(k); }
     let fresh = false;
     for (const k of want) if (!joined.has(k)) { joined.set(k, transport.join('cell:' + k, receive)); fresh = true; }
@@ -498,7 +499,7 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
         hiddenAt = 0;
         if (away || gone > RESUME_FRESH * 1000) { away = false; helloAt = 0; sendAt = 0; refreshPresence(wall); }
       }
-      updateCells(s.x + OX, s.z);
+      updateCells(s.x + OX, s.z, ring && !OX ? ring.across(s.x, s.z) : null);
       // send my state: often while it changes, now and then while still
       const sig = `${s.x.toFixed(1)},${s.y.toFixed(1)},${s.dy === undefined ? '' : s.dy.toFixed(1)},${s.z.toFixed(1)},${s.face.toFixed(2)},${s.swim},${s.sitting},${s.fishing},${s.md || ''}${s.bt || ''},${s.rm ? s.rm.join(',') + ',' + (s.seat || 0) : ''}`;
       if ((sig !== lastSig && wall >= sendAt) || wall >= sendAt + SEND_IDLE) {
@@ -537,7 +538,7 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
       nearList.length = 0;
       for (const p of peers.values()) {
         if (!p.look || !p.buf.length || (hidePeer && hidePeer(p.id))) continue; // (someone you blocked: not drawn)
-        const q = p.buf[p.buf.length - 1];
+        const q0 = p.buf[p.buf.length - 1], q = (ring && ring.beside(q0)) || q0;
         p.d2 = (q.x - s.x) ** 2 + (q.z - s.z) ** 2;
         nearList.push(p);
       }
@@ -571,7 +572,7 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
         if (!vis) { if (beastOf && p.beast) { beastOf(p, 0, dt); p.beast = 0; } setHidden(p.label, true); pops.place(p.id, dt); continue; }
         const want = Math.min(DELAY_MAX, Math.max(DELAY_MIN, Math.min(0.25, p.gap || 0.2) + (p.late || 0) + 0.03));
         p.delay = p.delay === undefined ? want : p.delay + (want - p.delay) * Math.min(1, dt * 1.5); // (eased: no lurch)
-        let q = sampleAt(p, now - p.delay), seat = 0;
+        let q = sampleAt(p, now - p.delay), seat = 0; if (ring) { const r = ring.beside(q); if (r) q = { ...q, ...r }; }
         // in the room you are in too: with you in there, not in the cabin's little outside
         if (roomPos && q.rl !== undefined) { const w = roomPos(q.x, q.z, q.rl, q.rz); if (w) { q = { ...q, x: w.x, y: q.y + w.up, z: w.z }; seat = q.seat || 0; } }
         Object.assign(p.P, { x: q.x, y: q.y, z: q.z, face: q.f, swim: q.sw, grounded: q.g }); p.v = q.v || 0;

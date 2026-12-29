@@ -56,7 +56,7 @@ ok('no sudden spikes (10 cm apart, under 1.2 m different: only the clefts are sh
 ok('the same for everyone', cliffPush(-474, 11, 393, 1) === cliffPush(-474, 11, 393, 1));
 
 const ch = src('chunks.js');
-ok('the mesh is pushed sideways only: x and z, the height left as sampled', /pos\[k \* 3\] = x \+ dg\[a \* 2\]; pos\[k \* 3 \+ 1\] = s\.h; pos\[k \* 3 \+ 2\] = z \+ dg\[a \* 2 \+ 1\];/.test(ch));
+ok('the mesh is pushed sideways only: x and z, the height left as sampled', /pos\[k \* 3\] = x0 \+ i \* STEP \+ dg\[a \* 2\]; pos\[k \* 3 \+ 1\] = s\.h; pos\[k \* 3 \+ 2\] = z0 \+ j \* STEP \+ dg\[a \* 2 \+ 1\];/.test(ch));
 ok('...along the slope\'s fall, out into the open air', /dg\[a \* 2\] = d \? \(-gx \/ sl\) \* d : 0/.test(ch));
 ok('...the ring pushed too, so normals match across chunk seams', /for \(let j = -1; j <= SEG \+ 1; j\+\+\) for \(let i = -1; i <= SEG \+ 1; i\+\+\)/.test(ch) && /hAt\(i \+ 1, j\)/.test(ch));
 ok('...the ground\'s height (world.js sample) not touched', !/cliffPush/.test(src('world.js')) && !/from '\.\/cliffShape/.test(src('world.js')));

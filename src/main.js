@@ -3,7 +3,7 @@ import { watch as perfWatch } from './perfWatch.js'; // (?perf: times every time
 import { AIR } from './airlight.js'; // (first: it patches three's fog and shadows before any material is made)
 import * as THREE from 'three';
 import { clamp, mix } from './noise.js';
-import { sample, biome, weights, winterAt, WATER_LEVEL } from './world.js';
+import { sample, land, biome, weights, winterAt, WATER_LEVEL } from './world.js';
 import { ChunkManager } from './chunks.js';
 import { createEnvironment } from './sky.js';
 import { createCharacter, loadSpec, saveSpec, setLodEye } from './character/character.js';
@@ -102,7 +102,7 @@ import { createWheel } from './wheel.js';
 import { createOtherSide } from './other/side.js';
 import { createRollSide, FLEET, LEAP, LIGHT_G, either, rollStart } from './roll/side.js';
 import { createCurl } from './curl/index.js';
-import { LOOP, beside as roundRing } from './curl/loop.js';
+import { LOOP, beside as ringBeside, across } from './curl/loop.js';
 import { createNet, cleanName } from './net.js';
 import { isClean, shown } from './clean.js';
 import { createSafety } from './safety.js';
@@ -408,6 +408,7 @@ const net = createNet({
   scene, camera, local: NET_LOCAL, onEvent: netEvent,
   beastOf: (p, n, dt) => beastOf(p, side.on ? 0 : n, dt), // someone in an animal mask (folk/beasts.js)
   hidePeer: (id) => safety.peerBlocked(id), // someone you blocked isn't drawn
+  ring: { across, beside: (q) => ringBeside(q, P.x, P.z, sample, land) }, // (in the blossom hills curled up into a ring: who is over its seam is near)
   onDeck: (id, q, v, dt) => { if (!side.on) bridges.peer(id, q, v, dt); }, // someone on a rope bridge: on its planks as they hang here
   // a house's room is one place: whoever is in it with you is in there with you (cabin.js)
   roomPos: (x, z, lx, lz) => homes.cabin.roomPos(x, z, lx, lz),
@@ -3144,7 +3145,7 @@ function stepInner(now) {
   last = now;
   if (sizeChanged()) resize(); // the screen changed under us without saying so (see resize)
   if (creator.active) { creator.frame(dt); return; }
-  if (!started) { if (!startScreen.hidden || !introScreen.hidden) driftBg(dt); world.warm(renderer, camera, post.target); modelWarmer.tick(dt); draw(now); return; }
+  if (!started) { if (!startScreen.hidden || !introScreen.hidden) driftBg(dt); curl.early(P); world.warm(renderer, camera, post.target); modelWarmer.tick(dt); draw(now); return; }
 
   folk.setAwake(!side.busy && !twister.on);
   lensSide.tick(dt); // a sky lens called to: it answers, and takes you (other/)

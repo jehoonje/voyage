@@ -31,7 +31,7 @@ const flsrc = fs.readFileSync(new URL('../src/farland.js', import.meta.url), 'ut
 ok('...and the mesas are laid finer close by whether you fly or not', flsrc.includes('(high || sheetFor(sh, ti, tj, false) === MESA_FAR)'));
 ok('laid finer only close by and only when high, stepped back once well past', FINE_IN < FINE_OUT && FINE_OUT < SHEETS[0].reach && FINE_DOWN < FINE_UP);
 const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-ok('the game hands the far land how high the camera is', /farland\.update\(P\.x, P\.z, env\.light, [^\n]*camera\.position\.y\)/.test(main));
+ok('the game hands the far land how high the camera is', /farland\.update\(PS\.x, PS\.z, env\.light, [^\n]*camera\.position\.y\)/.test(main));
 // and lit as the near ground's own material is (the sky's light by which way it faces, and the sun's), so from the air
 // the land just past the real ground's edge is not a dark brown band beside the pale sand
 const fl = fs.readFileSync(new URL('../src/farland.js', import.meta.url), 'utf8'), sky = fs.readFileSync(new URL('../src/sky.js', import.meta.url), 'utf8');

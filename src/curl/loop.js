@@ -81,5 +81,11 @@ export function lay(L) { LOOP.was = LOOP.set ? { ...LOOP, was: null } : null; Ob
 export function close(on) { if (LOOP.on === on) return; LOOP.on = on; LOOP.lap = 0; LOOP.dx = LOOP.dz = 0; LOOP.v++; }
 /** round once more (d: 1), or back over the seam (-1): how far one's true place is put: [x, z] */
 export function round(d) { LOOP.lap += d; LOOP.dx = LOOP.lap * LOOP.Vx; LOOP.dz = LOOP.lap * LOOP.Vz; return [-d * LOOP.Vx, -d * LOOP.Vz]; }
-/** someone else's true place, as near one's own as the ring has it */
-export function beside(x, z, px, pz) { if (!LOOP.on) return null; const m = Math.round((along(px, pz) - along(x, z)) / LOOP.C); return m ? [x + m * LOOP.Vx, z + m * LOOP.Vz] : null; }
+/** someone else (q: { x, y, z, g: on the ground }) as they stand in the ring of whoever is at (px, pz): their true place, or that a ring's length this way or that,
+ *  whichever is nearer; and on the ground as it is here (their own stretch may lie otherwise). Null: just where they are */
+export function beside(q, px, pz, sample, land) {
+  if (!LOOP.on) return null; const m = Math.round((along(px, pz) - along(q.x, q.z)) / LOOP.C), u = along(q.x, q.z); if (!m && u >= W && u <= LOOP.C - W) return null;
+  const h = home(q.x, q.z), here = sample(h[0], h[1]).h, there = land(q.x, q.z).h; return { x: q.x + m * LOOP.Vx, y: q.g && !q.sw && Math.abs(q.y - there) < 14 ? here : q.y + here - there, z: q.z + m * LOOP.Vz };
+}
+/** near the seam: one's place on its other side, whose people are as near as one's own */
+export function across(x, z) { if (!LOOP.on) return null; const u = along(x, z), d = u < 130 ? 1 : u > LOOP.C - 130 ? -1 : 0; return d ? [x + d * LOOP.Vx, z + d * LOOP.Vz] : null; }

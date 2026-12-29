@@ -70,7 +70,7 @@ const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 ok('on the wing from Lv.20 (in the wingsuit always), the grapple button lets go of it (worn or not)', /const dropMode = glider\.active && \(glider\.suit \|\| progress\.state\.lvl >= DROP_LVL\) && !tour\.active;/.test(main) && /if \(\(glider\.suit \|\| progress\.state\.lvl >= DROP_LVL\) && glider\.drop\(\)\) \{ falls\.startAt\(P\.y\);/.test(main));
 ok('the fall from there counts', /falls\.startAt\(P\.y\)/.test(main));
 ok('a hard landing: the thud, dust, the screen\'s edges dark, slowed', /function hardLanding\(h\) \{[\s\S]{0,300}fx\.dust\([\s\S]{0,80}sfx\.thud\([\s\S]{0,200}dazeEl\.classList\.add\('on'\)/.test(main) && /\* falls\.pace;/.test(main));
-ok('it watches only on foot, never on a wing or a wire', /falls\.update\(dt, onFoot && !glider\.active && !grapple\.busy, tour\.active\);/.test(main));
+ok('it watches only on foot, never on a wing or a wire', /falls\.update\(dt, onFoot && !glider\.active && !grapple\.busy, tour\.active \|\| curl\.closed > 0\.3\);/.test(main));
 
 console.log(failed ? `\n${failed} FAILED` : '\nall fall checks passed');
 process.exit(failed ? 1 : 0);

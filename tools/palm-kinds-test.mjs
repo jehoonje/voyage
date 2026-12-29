@@ -61,7 +61,7 @@ ok(pc('palm') > 64 && pc('palm') < 84 && pc('cabbage') > 16 && pc('cabbage') < 3
   const mean = (n.palm * area(M.palmFronds) + n.cabbage * area(M.cabbageTufts)) / tot;
   ok(Math.abs(mean / 51.2 - 1) < 0.08, `along the shores as much leaf to draw in all as the coconut palms alone had  ${mean.toFixed(1)} m² a palm (51.2)`); }
 ok(same / pairs > 0.85, `a grove of one kind runs on along the shore (next chunk the same kind)  ${(same / pairs * 100).toFixed(0)}%`);
-ok(chunks.includes("const shoreKind = palmKind((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK);") && chunks.includes("if (t === 'palm' && b === 'beach') t = shoreKind;"), 'a chunk grows one kind of beach palm (one pair of meshes, as before: no more draws)');
+ok(chunks.includes("const shoreKind = palmKind(X + 0.5 * CHUNK, Z + 0.5 * CHUNK);") && chunks.includes("if (t === 'palm' && b === 'beach') t = shoreKind;"), 'a chunk grows one kind of beach palm (one pair of meshes, as before: no more draws)');
 ok(/s\.oasis > 0\.12 && b === 'desert' \? \(r < 0\.26 \* s\.oasis \? 'datepalm'/.test(chunks), 'the oases grow date palms of their own');
 
 // each palm its own
