@@ -1,14 +1,14 @@
 // The bend (말기): what makes flat land into the inside of a great tube, in the vertex shader of everything that stands on it.
 //
 // All of this land is laid out flat (land.js), in metres round (x), up (y) and along (z). Each vertex, once it is where it
-// belongs on the flat, is turned about an axis 1/k metres above whoever is walking: what lies d metres to the side goes
+// belongs on the flat, is turned about an axis 1/k metres above whoever is walking: what lies d metres ahead or behind goes
 // d·k radians round. k = 0 leaves it flat; k = 1/R closes it. The one who walks is always at the very bottom, upright: no
-// gravity to turn, no camera to tip, and walking to the side brings round what was overhead.
-// Toward the far end the tube draws in and wanders off its line (uMouth), past where anyone can go.
+// gravity to turn, no camera to tip, and walking on brings round what was overhead. (Its road goes round: x is ahead and behind.)
+// Toward its two ends the tube draws in and wanders off its line, past where anyone can go.
 //
 // The same sum in JS (rolled, unrolled) for whatever is placed whole: the clouds, the camera's floor, what is in view.
 import * as THREE from 'three';
-import { R, MOUTH1, Z1 } from './land.js';
+import { R, MOUTH0, MOUTH1, Z0, Z1 } from './land.js';
 
 export const BEND = {
   uBend: { value: new THREE.Vector4(0, 1 / R, 0, 0) },   // x: where the walker is (m round); y: k; z, w: sin and cos of how far round they are, for the far end's wander
@@ -16,13 +16,11 @@ export const BEND = {
 /** GLSL: vec3 rollP(vec3 p) a place on the flat to where it is drawn; vec3 rollN(vec3 n, float x) a direction there */
 export const BEND_GLSL = /* glsl */ `
 uniform vec4 uBend;
-#define MOUTH ${MOUTH1.toFixed(1)}
-#define MOUTH_L ${(Z1 - MOUTH1).toFixed(1)}
 vec3 rollP(vec3 p){
   float d = p.x - uBend.x, a = d * uBend.y, h = a * .5, sh = sin(h), ch = cos(h), sc = abs(h) < 1e-3 ? 1. : sh / h, c = 1. - 2. * sh * sh, s = 2. * sh * ch;
   vec2 q = vec2(d * ch * sc - p.y * s, d * sh * sc + p.y * c);
-  float m = max(p.z - MOUTH, 0.) / MOUTH_L;
-  if (m > 0. && uBend.y > 0.) { // (it draws in toward the far opening, and turns aside)
+  float m = max(p.z - ${MOUTH1.toFixed(1)}, 0.) / ${(Z1 - MOUTH1).toFixed(1)} + max(${MOUTH0.toFixed(1)} - p.z, 0.) / ${(MOUTH0 - Z0).toFixed(1)};
+  if (m > 0. && uBend.y > 0.) { // (it draws in toward its openings, and turns aside)
     float ax = 1. / uBend.y, k = smoothstep(0., 1., uBend.y * ${R.toFixed(3)}); m = min(m, 1.); float w = 1. - .8 * k * m * m * (3. - 2. * m);
     q = vec2(0., ax) + (q - vec2(0., ax)) * w + vec2(uBend.w * .55 - uBend.z * .25, uBend.z * .55 + uBend.w * .25) * (m * m * 90. * k);
   }

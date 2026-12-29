@@ -1,33 +1,37 @@
-// The rolled land (말려 올라간 땅): a wood in autumn whose ground curls up at both sides and closes overhead, so one can walk
-// right round it. No three.js here (the tests ask it anything).
+// The rolled land (말려 올라간 땅): a wood in autumn whose ground curls up ahead of one and behind and closes overhead, so one can
+// walk right round it. No three.js here (the tests ask it anything).
 //
 // It is worked out FLAT, as a strip: u goes round (C metres, and then it is the same place again), z goes along, y is up
 // from the ground. One walks, jumps and swims on that strip as on any land, always upright; only the drawing is rolled
-// (bend.js), about whoever is looking, so what was overhead comes round under one's feet as one walks to the side.
+// (bend.js), about whoever is looking, so what was overhead comes round under one's feet as one walks on.
 //
 //   heights     one sheet of them (SHEET), baked once from height(): the shader draws it and the feet stand on it
 //   the coil    a long smooth ridge of pale fallen leaves winding round and round the inside, a turn every COIL metres:
 //               walk along its crest and you go right round and come out further in
 //   lakes       hollows filled to y = 0
 //   wood        where the trees stand (the same TILE of them over and over, thinned by the wood's own edge)
-//   the way in  an avenue at the near end (z about 0), flat there and open to the sky: curl(z) says how far it has rolled up
+//   the road    the metasequoia avenue goes right round, at z about ROAD. Where one comes in (u = 0) it is the very one at home that one
+//               was walking on (its bends, its rise and fall, its trees one by one: gate.js), for a couple of hundred metres; and there the
+//               land is still flat, and open to the sky: curlAt(u, z) says how far it has rolled up for one who gets that far
 import { sstep, clamp, hash2 } from '../noise.js';
+import { homeRoad, homeRow, homeDecor } from './gate.js';
 
 export const C = 1536, R = C / (Math.PI * 2);          // m round, and from the ground to the middle of it all (244 m)
 export const Z0 = -384, Z1 = 2688;                     // the strip's two ends (m)
 export const STEP = 3, NU = C / STEP, NZ = (Z1 - Z0) / STEP; // the sheet: 512 × 1024 heights, 3 m apart
 export const TILE = 96;                                // m: the trees' pattern comes again after this
-export const WALK0 = -14, WALK1 = 1840;                // how far one can go along it
-export const CURL0 = 24, CURL1 = 236;                  // z over which it curls up from flat to closed
-export const MOUTH1 = 1980;                            // from here on in it draws together toward the far opening
+export const WALK0 = 190, WALK1 = 1840;                // how far one can go along it
+export const ROAD = 906;                               // z: about where the road goes round
+export const CURL0 = 26, CURL1 = 250;                  // m from where one comes in: over these it curls up, from flat to closed
+export const MOUTH0 = 150, MOUTH1 = 1980;              // past these it draws together toward its two openings
 export const COIL = 384, COIL_Z = 330;                 // m: a turn of the ridge; where it crosses u = 0 first
 export const CREST = 13;                               // m: how high it stands
 const COIL_COS = Math.cos(Math.atan2(COIL, C));
 
 export const wrap = (u) => u - Math.floor(u / C) * C;               // 0 … C
 export const near = (d) => d - Math.round(d / C) * C;               // the short way round: -C/2 … C/2
-/** how far it has curled up when one stands at z: 0 flat … 1 closed */
-export const curl = (z) => sstep(CURL0, CURL1, z);
+/** how far it has curled up for one who has come as far as (u, z): 0 flat … 1 closed. (It does not lie down again: side.js) */
+export const curlAt = (u, z) => sstep(CURL0, CURL1, Math.hypot(near(u), z - ROAD));
 
 /** smooth noise that comes round again: cells of `cell` m (C must hold a whole number of them), -1 … 1 */
 export function around(u, z, cell, seed = 0) {
@@ -39,9 +43,9 @@ export function around(u, z, cell, seed = 0) {
 
 /** the water: u, z, half its size round and along, and how it is turned */
 export const LAKES = [
-  { u: 186, z: 562, a: 128, b: 84, turn: 0.25 },       // beyond the first ridge, on the left as one comes over it
-  { u: 742, z: 706, a: 160, b: 90, turn: -0.2 },       // straight overhead from there
-  { u: -330, z: 826, a: 112, b: 80, turn: 0.45 },
+  { u: 186, z: 562, a: 128, b: 84, turn: 0.25 },
+  { u: 742, z: 706, a: 160, b: 90, turn: -0.2 },       // straight overhead from where one comes in
+  { u: -330, z: 772, a: 112, b: 66, turn: 0.2 },       // beside the road, where it comes round again
   { u: 300, z: 1366, a: 146, b: 78, turn: -0.3 },
   { u: 900, z: 1132, a: 104, b: 76, turn: 0.1 },
 ];
@@ -70,15 +74,34 @@ function begun(u, z) {
 /** its outline: a long back on the near side, falling a little quicker on the far one */
 function ridge(d) { const w = d < 0 ? 46 : 38, k = clamp(1 - Math.abs(d) / w, 0, 1); return k * k * (3 - 2 * k); }
 
-/** the avenue one comes in by: 1 on it, 0 away from it */
-export function avenueAt(u, z) {
-  if (z > COIL_Z + 20) return 0;
-  const d = Math.abs(near(u) - pathU(z)); return sstep(34, 12, d) * sstep(COIL_Z - 20, COIL_Z - 90, z);
+/* ---------- the road ---------- */
+const HOME_AS_IS = 170, HOME_GONE = 340;               // m in from u = 0: home's road just as it is, and none of it left
+/** the road's own numbers every STEP m round: z of its middle, its height; worked out once */
+const RD = { z: null, y: null };
+function layRoad() {
+  const z = new Float32Array(NU), y = new Float32Array(NU), h0 = homeRoad(0).h;
+  for (let i = 0; i < NU; i++) {
+    const u = near(i * STEP), t = (u / C) * Math.PI * 2, d = u < 0 ? sstep(-150, -20, u) : 1 - sstep(HOME_AS_IS, HOME_GONE, u), own = 1 - d;
+    const h = d > 0 ? homeRoad(Math.max(-20, u)) : null; // (its last metres at home, and past them no more)
+    z[i] = ROAD + (Math.sin(t * 4) * 5 + Math.sin(t * 7 + 1) * 3) * own - (h ? h.side * d : 0);
+    // (over the ridge, where that comes across half way round, by a pass)
+    y[i] = ROAD_Y + (h ? (h.h - h0) * d : 0) + (Math.sin(t * 5 + 2) * 1.1 + Math.sin(t * 11) * 0.5 + 7 * sstep(230, 40, Math.abs(Math.abs(u) - C / 2))) * own;
+  }
+  RD.z = z; RD.y = y;
 }
-/** where its path lies at z */
-export const pathU = (z) => Math.sin(z * 0.013) * 5 * sstep(30, 110, z);
+export const ROAD_Y = 8.5;
+const of = (a, u) => { const q = wrap(u) / STEP, i = Math.floor(q), f = q - i; return a[i % NU] + (a[(i + 1) % NU] - a[i % NU]) * f; };
+/** where its middle lies at u, and how high it is there */
+export function roadZ(u) { if (!RD.z) layRoad(); return of(RD.z, u); }
+export function roadY(u) { if (!RD.y) layRoad(); return of(RD.y, u); }
+/** its line, for the shader: z every STEP m round */
+export function roadLine() { if (!RD.z) layRoad(); return RD.z; }
+/** m from the middle of it */
+export const offRoad = (u, z) => (Math.abs(z - ROAD) > 90 ? 90 : Math.abs(z - roadZ(u)));
+/** the open strip along it: 1 on it, 0 in the wood. Wide where one comes in, as at home; further on the wood stands closer */
+export function avenueAt(u, z) { const d = offRoad(u, z); if (d >= 70) return 0; const w = 1 - sstep(190, 330, Math.abs(near(u))); return sstep(34 + 32 * w, 16 + 30 * w, d); }
 /** how trodden the ground is */
-export function pathAt(u, z) { return z > COIL_Z - 14 ? 0 : sstep(2.7, 1.2, Math.abs(near(u) - pathU(z)) + around(u, z, 6, 3) * 0.35) * sstep(COIL_Z - 14, COIL_Z - 60, z); }
+export function pathAt(u, z) { const d = offRoad(u, z); return d > 6 ? 0 : 1 - sstep(1.8, 3.5, d + around(u, z, 6, 3) * 0.2); }
 
 /** the ground's height (m) */
 export function height(u, z) {
@@ -87,8 +110,8 @@ export function height(u, z) {
   const d = coilAt(u, z), k = ridge(d), first = begun(u, z);
   const top = CREST + 5.5 + around(u, z, 384, 8) * 2.6;
   h += (Math.max(h * 0.35 + top, h) - h) * k * first;
-  // level round the avenue
-  const v = avenueAt(u, z); h += (4.5 + sstep(120, COIL_Z - 40, z) * 3 - h) * v;
+  // level round the road
+  const v = sstep(64, 13, offRoad(u, z)); if (v > 0) h += (roadY(u) + around(u, z, 24, 14) * 0.25 * sstep(3, 12, offRoad(u, z)) - h) * v;
   const l = lakeAt(u, z);
   if (l > -0.55) { const s = sstep(-0.55, 0.02, l); h += (1.5 - h) * s; if (l > -0.06) h = Math.min(h, 1.5 - sstep(-0.06, 0.5, l) * 11.5); }
   return h;
@@ -101,8 +124,9 @@ export function cover(u, z, h, out) {
   const glade = sstep(0.36, 0.62, around(u, z, 192, 21) * 0.62 + around(u, z, 96, 22) * 0.5);
   let wood = (1 - pale) * (1 - glade); if (pale > 0.02) wood *= sstep(0.5, 0.05, pale);
   const l = lakeAt(u, z); wood *= sstep(0.02, -0.12, l) * sstep(0.7, 1.7, h);
-  out.path = pathAt(u, z); wood *= 1 - avenueAt(u, z);
-  out.wood = wood; out.pale = Math.max(pale, glade * 0.6 * (1 - pale)); out.avenue = avenueAt(u, z);
+  // along the road: its own rows of trees (seen from far off they are a wood too, two trees deep), and lawns
+  const v = avenueAt(u, z), d2 = offRoad(u, z); wood *= 1 - v; out.rows = d2 < 24 ? sstep(3.6, 5.6, d2) * sstep(15.5, 12.5, d2) : 0;
+  out.path = pathAt(u, z); out.wood = Math.max(wood, out.rows * 0.92); out.pale = Math.max(pale, glade * 0.6 * (1 - pale)) * (1 - v); out.avenue = v;
   return out;
 }
 
@@ -162,19 +186,40 @@ export function treesIn(i, j) {
   l = []; const u0 = (((i % n) + n) % n) * TILE, z0 = Z0 + j * TILE;
   if (z0 >= Z0 && z0 < Z1) {
     for (const t of PATTERN) {
-      const u = u0 + t.x, z = z0 + t.z, w = woodAt(u, z); if (w < 0.08 + t.keep * 0.75) continue;
+      const u = u0 + t.x, z = z0 + t.z, w = woodAt(u, z) * (1 - sstep(0.1, 0.5, avenueAt(u, z))); if (w < 0.08 + t.keep * 0.75) continue;
       l.push(u, drawn(u, z) - 0.2, z, t.s * (0.82 + 0.18 * w), t.yaw, t.kind, t.tone, 0.92 + t.keep * 0.2);
     }
-    for (const t of AVENUE) { const u = wrap(t.u); if (u >= u0 && u < u0 + TILE && t.z >= z0 && t.z < z0 + TILE) l.push(u, drawn(u, t.z) - 0.2, t.z, t.s, t.yaw, t.kind, t.tone, 1); }
+    for (const t of avenue()) { const u = wrap(t.u); if (u >= u0 && u < u0 + TILE && t.z >= z0 && t.z < z0 + TILE) l.push(u, drawn(u, t.z) - 0.2, t.z, t.s, t.yaw, t.kind, t.tone, t.tall); }
   }
   l = new Float32Array(l); tiles.set(k, l); return l;
 }
-/** the avenue's two rows, as the walk at home has them (walks.js), so the one goes on into the other */
-export const AVENUE = (() => {
-  let s = 777; const rnd = () => (s = (s * 48271) % 2147483647) / 2147483647, out = [];
-  for (let z = -120, n = 0; z < COIL_Z - 62; z += 3.2, n++) for (const k of [-1, 1]) {
-    const off = 3 + (n % 2 ? 8.6 : 3.4); if (rnd() < 0.04) continue;
-    out.push({ u: pathU(z) + (off + (rnd() - 0.5) * 0.6) * k, z, s: (n % 2 ? 0.85 : 0.92) + rnd() * 0.22, yaw: rnd() * 6.283, kind: rnd() < 0.75 ? 3 : 4, tone: rnd() });
+/** the road's own trees: { u, z, s, yaw, kind, tone, tall }. Where one comes in, the very ones that stand there at home; from there on
+ *  two rows either side, as the walk at home has them (walks.js) */
+let AV = null;
+export function avenue() {
+  if (AV) return AV; let s = 777; const rnd = () => (s = (s * 48271) % 2147483647) / 2147483647, out = [], END = HOME_GONE - 20, gap = 3.2;
+  for (const t of homeRow()) if (t.on > -21 && t.on < END && Math.abs(t.off) < 60) out.push({ u: t.on, z: roadZ(t.on) - t.off, s: t.s, yaw: t.yaw, kind: KINDS.indexOf(t.kind), tone: rnd(), tall: t.tall });
+  const many = Math.floor((C - 21.6 - END) / gap / 2) * 2, step = (C - 21.6 - END) / many;
+  for (let n = 0; n <= many; n++) for (const k of [-1, 1]) {
+    const u = END + n * step, off = 3 + (n % 2 ? 8.6 : 3.4); if (rnd() < 0.04) continue;
+    out.push({ u, z: roadZ(u) + (off + (rnd() - 0.5) * 0.6) * k, s: (n % 2 ? 0.85 : 0.92) + rnd() * 0.22, yaw: rnd() * 6.283, kind: rnd() < 0.75 ? 3 : 4, tone: rnd(), tall: 0.94 + rnd() * 0.14 });
   }
-  return out;
-})();
+  return (AV = out);
+}
+/** its benches and lamp posts: { kind, u, z, yaw }, home's first and then as at home */
+let DE = null;
+export function decor() {
+  if (DE) return DE; const out = [], turn = (u) => Math.atan2(2, roadZ(u + 1) - roadZ(u - 1)); let n = 0, last = { bench: 0, lamppost: 0 };
+  for (const t of homeDecor()) if (t.on > -21 && t.on < 300) { out.push({ kind: t.kind, u: t.on, z: roadZ(t.on) - t.off, yaw: t.yaw }); last[t.kind] = Math.max(last[t.kind], t.on); }
+  for (const [kind, gap, off] of [['bench', 37, 4.3], ['lamppost', 44, 4.9]]) for (let u = last[kind] + gap; u < C - 30; u += gap) { const k = n++ % 2 ? 1 : -1; out.push({ kind, u, z: roadZ(u) + off * k, yaw: kind === 'bench' ? turn(u) + (k > 0 ? Math.PI / 2 : -Math.PI / 2) : 0 }); }
+  return (DE = out);
+}
+/** how thick the fallen leaves lie: down the road, and under its trees (as walks.js walkLitter has it) */
+let LG = null;
+export function litterAt(u, z) {
+  const d = offRoad(u, z); if (d > 66) return 0; const x = wrap(u);
+  if (!LG) { LG = new Map(); for (const t of avenue()) { const k = Math.floor(wrap(t.u) / 8) * 1000 + Math.floor(t.z / 8); (LG.get(k) || LG.set(k, []).get(k)).push(t); } }
+  let k = (1 - sstep(2.4, 4.6, d)) * 0.6; const ci = Math.floor(x / 8), cj = Math.floor(z / 8), n = C / 8;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) for (const t of LG.get((((ci + i) % n) + n) % n * 1000 + cj + j) || []) k = Math.max(k, sstep(3.6 * t.s, 1.2, Math.hypot(near(x - t.u), z - t.z)) * 0.9);
+  return k;
+}

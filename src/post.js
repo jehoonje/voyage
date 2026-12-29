@@ -33,7 +33,7 @@
 //     shimmering, that is never there when you reach it (an inferior mirage); and the air over it wavers;
 //   · the dazzle of standing in a sky lens' burning spot;
 //   · a hidden way over to another land (roll/gateView.js): the air standing in it bends what is seen through it, and
-//     here and there lets the other land through. The picture is only looked up elsewhere in itself: no pass of its own.
+//     white light comes through it. The picture is only looked up elsewhere in itself: no pass of its own.
 // (The halos and the shafts are the ones above.)
 import * as THREE from 'three';
 import { Q } from './quality.js';
@@ -148,30 +148,28 @@ vec3 mirage(vec3 c){
   return mix(c, m, k * .85);
 }
 // the hidden way over (see the top of the file): an upright oval of air, O before the eye, X and Y its axes (over its half
-// sizes) and N what it faces, all as the camera sees them. uGate: how much of it shows, how far it has taken the whole view,
-// how much of the other land comes through, and whether there is the scene's depth to go by
-uniform vec4 uGate; uniform vec3 uGateO, uGateX, uGateY, uGateN; uniform mat3 uGateM; uniform vec2 uGateT; uniform sampler2D tGate;
+// sizes) and N what it faces, all as the camera sees them. uGate: how much of it shows, how much white light comes through
+// it, and (w) whether there is the scene's depth to go by
+uniform vec4 uGate; uniform vec3 uGateO, uGateX, uGateY, uGateN;
 float gH(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
 float gN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(gH(i), gH(i + vec2(1., 0.)), f.x), mix(gH(i + vec2(0., 1.)), gH(i + 1.), f.x), f.y); }
 vec3 hiddenGate(vec3 c){
   vec3 ray = vec3((vUv * 2. - 1.) * uTan, -1.);
   float nd = dot(ray, uGateN), t = uGate.x > .004 && abs(nd) > 1e-4 ? dot(uGateO, uGateN) / nd : -1.; vec3 p = ray * t - uGateO; // (t: how far off, straight ahead)
   vec2 q = t > 0. ? vec2(dot(p, uGateX), dot(p, uGateY)) : vec2(9.);
-  float r = length(q), all = uGate.y; if (r > 1.5 && all < .004) return c;
-  bool there = uGate.w > .5 && all < .99; float z = there ? viewZ(texture2D(tDepth, vUv).x) : 1e6;
-  vec2 w = t > 0. ? q * vec2(2.1, 1.7) : (vUv * 2. - 1.) * 1.4;
+  float r = length(q); if (r > 1.5) return c;
+  bool there = uGate.w > .5; float z = there ? viewZ(texture2D(tDepth, vUv).x) : 1e6;
+  vec2 w = q * vec2(2.1, 1.7);
   float n1 = gN(w * vec2(3.2, 2.1) - vec2(uTime * .23, uTime * 1.15)), n2 = gN(w * vec2(2.7, 2.6) + vec2(7.3 + uTime * .31, -uTime * .85)), n3 = gN(w * vec2(9., 5.) - vec2(3., uTime * 2.6)), e = r + (n1 - .5) * .34 + (n3 - .5) * .1;
-  float m = t > 0. && z > t ? (1. - smoothstep(.5, 1.02, e)) * uGate.x : 0., k = max(m, all); if (k < .004) return c;
+  float m = t > 0. && z > t ? (1. - smoothstep(.5, 1.02, e)) * uGate.x : 0.; if (m < .004) return c;
   // bent: the shimmer of hot air, and toward the rim the lens' own pull, each colour a little differently
-  vec2 bend = (vec2(n1 + n3 * .6, n2 + n3 * .5) - vec2(.8, .75)) * .62 + w * smoothstep(.1, .95, r) * .3; bend *= k * 1.35 / (max(t, 3.5) * uTan) * .5; bend = clamp(bend, -.09, .09);
+  vec2 bend = (vec2(n1 + n3 * .6, n2 + n3 * .5) - vec2(.8, .75)) * .62 + w * smoothstep(.1, .95, r) * .3; bend *= m * 1.35 / (max(t, 3.5) * uTan) * .5; bend = clamp(bend, -.09, .09);
   vec2 a = vUv + bend; if (there && viewZ(texture2D(tDepth, a).x) < t) a = vUv; // (not of what stands before it)
   vec3 o = vec3(texture2D(tDiffuse, a + bend * .16).r, texture2D(tDiffuse, a).g, texture2D(tDiffuse, a - bend * .16).b); if (lost(o)) o = c;
-  // the other land, seen through it
-  vec3 d = uGateM * normalize(ray + vec3((vec2(n1, n2) - .5) * .075, 0.)); vec2 g = d.xy / max(-d.z, .05) / uGateT * .5 + .5, rim = smoothstep(vec2(0.), vec2(.08), g) * smoothstep(vec2(0.), vec2(.08), 1. - g);
-  float open = smoothstep(.34, .72, n2 * .55 + n1 * .25 + (1. - r) * .42) * uGate.z * (m > 0. ? smoothstep(1., .55, e) : 0.); open = max(open * mix(rim.x * rim.y, 1., all), all);
-  g = clamp(g, .012, .988); o = mix(o, texture2D(tGate, g).rgb, open);
-  o += vec3(1., .72, .42) * (exp(-(e - .84) * (e - .84) * 100.) * .16 + pow(n3 * n1, 3.) * .5) * m * (1. - all); // (light caught in the folds of it)
-  return mix(c, o, max(smoothstep(0., .35, m), all));
+  // the light on the other side of it: a glimmer from afar, and close to it nearly all there is
+  o = mix(o, vec3(1.02, 1., .96), uGate.y * smoothstep(1.02, .25, e) * (.55 + .45 * smoothstep(.3, .7, n2 * .6 + n1 * .4)));
+  o += vec3(1., .72, .42) * (exp(-(e - .84) * (e - .84) * 100.) * .16 + pow(n3 * n1, 3.) * .5) * m; // (light caught in the folds of it)
+  return mix(c, o, smoothstep(0., .35, m));
 }
 void main(){
   vec2 heatUv = vUv;
@@ -185,7 +183,7 @@ void main(){
     if (lost(c)) c = vec3(0.);
     c = mirage(c);
   }
-  if (uGate.x + uGate.y > .004) c = hiddenGate(c);
+  if (uGate.x > .004) c = hiddenGate(c);
   if (uDaze > .05) { // a hard landing: the whole view soft for a moment (main.js), drawn here, not by the page over it
     vec3 acc = c; float n = 1.;
     for (int i = 0; i < 8; i++) { float a = float(i) * .7854 + .39; vec3 q = texture2D(tDiffuse, vUv + vec2(cos(a), sin(a)) * uTexel * uDaze).rgb; if (!lost(q)) { acc += q; n += 1.; } }
@@ -348,7 +346,7 @@ export function createPost(renderer, { plain = false } = {}) {
     uFogFar: { value: 50 }, uUpView: { value: new THREE.Vector3(0, 1, 0) }, uTan: { value: new THREE.Vector2(1, 1) },
     tAO: { value: null }, uAOTexel: { value: new THREE.Vector2(1, 1) }, uAO: { value: 0 },
     uLightOn: { value: LIGHT ? 1 : 0 }, uMie: { value: 0 }, uHaze: { value: 150 }, uGlare: { value: 0 },
-    uGate: { value: new THREE.Vector4() }, uGateO: { value: new THREE.Vector3(0, 0, -1) }, uGateX: { value: new THREE.Vector3(1, 0, 0) }, uGateY: { value: new THREE.Vector3(0, 1, 0) }, uGateN: { value: new THREE.Vector3(0, 0, 1) }, uGateM: { value: new THREE.Matrix3() }, uGateT: { value: new THREE.Vector2(1, 1) }, tGate: { value: null },
+    uGate: { value: new THREE.Vector4() }, uGateO: { value: new THREE.Vector3(0, 0, -1) }, uGateX: { value: new THREE.Vector3(1, 0, 0) }, uGateY: { value: new THREE.Vector3(0, 1, 0) }, uGateN: { value: new THREE.Vector3(0, 0, 1) },
     uMist: { value: 0 }, uHeat: { value: 0 }, uDaze: { value: 0 }, uSunView: { value: new THREE.Vector3(0, 0, -1) }, uSunCol: { value: new THREE.Color() },
   };
   if (LIGHT) uniforms.tDepth.value = rt.depthTexture;
@@ -391,7 +389,7 @@ export function createPost(renderer, { plain = false } = {}) {
     fsQuad.material = mat;
     renderer.setRenderTarget(dst); renderer.render(fsScene, postCam);
   }
-  const sunV = new THREE.Vector3(), gateM = new THREE.Matrix4();
+  const sunV = new THREE.Vector3();
   function light(camera, time, sky, night) {
     uniforms.uBloom.value = test.bloom ? BLOOM0 : 0;
     if (test.bloom) { // the halos: down by halves, and up again
@@ -529,10 +527,9 @@ export function createPost(renderer, { plain = false } = {}) {
     },
     /** 0..1: how hot the ground round you is (the desert, a salt flat, by day): the mirage and the heat haze */
     setHeat(k) { uniforms.uHeat.value = k; },
-    /** a hidden way over (roll/gateView.js), or null: k how much of it shows, all how far it has taken the whole view, open how
-     *  much of the other land comes through; at, x, y, n (world): where, its axes over its half sizes, what it faces; picture:
-     *  the other land's texture, tan: its half extents, turn (Matrix4): from this world's directions to the picture's */
-    setGate(g) { gate = g; setDeep(); uniforms.uGate.value.set(g ? g.k : 0, g ? g.all : 0, g ? g.open : 0, rt.depthTexture ? 1 : 0); if (g) { uniforms.tGate.value = g.picture; uniforms.uGateT.value.copy(g.tan); } },
+    /** a hidden way over (roll/gateView.js), or null: k how much of it shows, white how much light comes through it; at, x, y, n (world):
+     *  where, its axes over its half sizes, what it faces */
+    setGate(g) { gate = g; setDeep(); uniforms.uGate.value.set(g ? g.k : 0, g ? g.white : 0, 0, rt.depthTexture ? 1 : 0); },
     /** 0..1: standing in a lens' burning spot */
     setGlare(k) { uniforms.uGlare.value = k; },
     /** dusk 0..1, night 0..1 drive the grade; sky: the sky's uniforms (sky.js), for the sun's shafts */
@@ -567,10 +564,9 @@ export function createPost(renderer, { plain = false } = {}) {
           if (gl.getError() !== gl.NO_ERROR) lightOff();
         }
       }
-      if (gate && gate.k + gate.all > 0.004) {
+      if (gate && gate.k > 0.004) {
         const ty = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), V = camera.matrixWorldInverse; uniforms.uTan.value.set(ty * camera.aspect, ty);
         uniforms.uGateO.value.copy(gate.at).applyMatrix4(V); for (const [u, v] of [[uniforms.uGateX, gate.x], [uniforms.uGateY, gate.y], [uniforms.uGateN, gate.n]]) { const l = v.length(); u.value.copy(v).transformDirection(V).multiplyScalar(l); }
-        uniforms.uGateM.value.setFromMatrix4(gateM.multiplyMatrices(gate.turn, camera.matrixWorld));
       }
       light(camera, time, sky, night);
       if (smaa) { // (the finished picture into its own target, then smoothed on its way to the screen)

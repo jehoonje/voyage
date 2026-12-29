@@ -423,6 +423,9 @@ export function createProgress() {
       for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { if (i * i + j * j > R * R + 1) continue; const k = ci + i + OVER_CELLS + ',' + (cj + j); if (!st.cells.has(k)) { st.cells.add(k); n++; } }
       if (n) { dirty = true; cellXp += n * CELL_XP; const whole = Math.floor(cellXp); if (whole) { cellXp -= whole; gain(whole); } else hud(); }
     },
+    /** somewhere hidden come to for the first time: kept (with the regions: any version of the game keeps those), and nothing said here */
+    know(key) { if (st.regions.has(key)) return false; st.regions.add(key); dirty = true; return true; },
+    knows: (key) => st.regions.has(key),
     /** a place there come to for the first time (key: which one): its notice and its XP. False if you know it */
     discoverOver(key, name) { const k = 'ow:' + key; if (st.regions.has(k)) return false; st.regions.add(k); dirty = true; regionToast('Region discovered', name, REGION_XP * rate, 0); gain(REGION_XP); return true; },
     /** the place card, for somewhere that is no region of home's (the other side) */

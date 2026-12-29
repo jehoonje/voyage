@@ -2379,6 +2379,6 @@ body:not(.other,.roll) #callBtn{display:none!important}
   #callBtn{right:calc(86px + var(--sr));bottom:calc(10px + var(--sb));--dx:14px;--dy:-60px}
 }
 
-/* ---------- the rolled land (src/roll/): no map, making, hook or ride in there yet; the mist between it and home ---------- */
+/* ---------- the rolled land (src/roll/): no map, making, hook or ride in there yet; the white between it and home ---------- */
 body.roll :is(#radar,#radarFold,#radarMini,#mapBtn,#campBtn,#hookBtn,#viewBtn,#raftSeats,#rideBtn,#mapQuest,#goalSpot,#folk){display:none!important}
-#rollVeil{position:fixed;inset:0;z-index:3;pointer-events:none;background:linear-gradient(#d9dcdd,#e3ddd3 70%,#d8cbbb);opacity:0}
+#rollVeil{position:fixed;inset:0;z-index:3;pointer-events:none;background:#fffdf8;opacity:0}
