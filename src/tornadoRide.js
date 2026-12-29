@@ -201,6 +201,7 @@ export function createTornado({ scene, P, camera, cam, hero, fx, sfx, buzz, tt, 
       camera.updateMatrixWorld();
     },
     /** just before the world is drawn */
+    set veil(k) { view.veil = mode === 'idle' ? k : 0; },
     draw(renderer, cam3, fog) { view.draw(renderer, cam3, fog, mode === 'idle' ? null : mode === 'ride' && ride.state.phase === 'whirl' ? off.length() + 2.6 : null); },
   };
 }

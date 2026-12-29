@@ -326,7 +326,7 @@ export function createFarland(scene, env, world) {
   }
   let planAt = null, high = false, highT = 0;
   return {
-    group,
+    group, materials: sheets.map((s) => s.mat),
     /** testing aid: tiles laid, tiles still to come */
     get state() { let fine = 0; for (const t of sheets[0].tiles.values()) if (t.fine) fine++; return { near: sheets[0].tiles.size, far: sheets[1].tiles.size, fine, high, waiting: want.length + (job ? 1 : 0) }; },
     setOn(v) { on = v; group.visible = v; },

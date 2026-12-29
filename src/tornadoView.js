@@ -282,13 +282,15 @@ export function createTornadoView(scene) {
   };
   const streaks = swarm(new THREE.PlaneGeometry(2, 2), STREAKS, STREAK_VERT, STREAK_FRAG, { transparent: true, depthWrite: false, side: THREE.DoubleSide }); streaks.renderOrder = 905; streaks.name = 'tornado-sand';
   const bits = swarm(new THREE.IcosahedronGeometry(0.8, 0), BITS, BIT_VERT, BIT_FRAG, {}); bits.name = 'tornado-debris';
-  let tw = null, drawn = false, wait = 0;
+  let tw = null, drawn = false, wait = 0, veil = 0;
   const size = new THREE.Vector2(), box = [0, 0, 0, 0];
 
   return {
     get on() { return !!tw; },
     /** 0..1: the sand at its foot thinned out (you are in it, going up), and clear air left about the eye */
     set thin(k) { V.uThin.value = k; }, get thin() { return V.uThin.value; },
+    /** 0..1: a far one gone from sight (the land curled up overhead, ?curl: it would stand straight up through it) */
+    set veil(k) { veil = k; },
     /** testing aid */
     get state() { return { on: !!tw, drawn, rect: [rect.x, rect.y, rect.z, rect.w], size: rt ? [rt.width, rt.height] : null, wait }; },
     /** call every frame: which one to draw ({ x, z, base, t (its clock, s), turn, lean, ph, grow, rope }) or null */
@@ -296,6 +298,7 @@ export function createTornadoView(scene) {
       tw = t; streaks.visible = bits.visible = !!t && t.d < 950 && t.grow > 0.7; if (!t) { quad.visible = false; drawn = false; return; }
       S.uBase.value.set(t.x, t.base, t.z); S.uLean.value.set(t.lean.x, t.lean.z); S.uClock.value = t.t % 3600; S.uPh.value = t.ph; S.uTurn.value = t.turn; S.uGrow.value = t.grow; S.uRope.value = t.rope;
       V.uSeen.value = 1 - Math.min(1, Math.max(0, (t.d - (SEE - 500)) / 500)); // (coming into view over the last half kilometre)
+      if (veil > 0 && t.d > 400) { V.uSeen.value *= 1 - veil; if (veil >= 1) { tw = null; quad.visible = streaks.visible = bits.visible = drawn = false; } }
     },
     /** just before the world is drawn: works out the picture for this camera. inFront: m; nothing nearer than this is covered by it */
     draw(renderer, camera, fog, inFront = null) {

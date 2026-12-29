@@ -228,6 +228,7 @@ function dazeTick(now) { // the hard landing's soft view: sharpens over the daze
 const draw = (now) => {
   if (side.on) { side.draw(now); return; } // (the other side of a sky lens has a scene of its own: other/side.js)
   if (!benchNoSky) clouds.tick(now, weather.last);
+  if (curl) twister.veil = Math.min(1, curl.closed * 4);
   twister.draw(renderer, camera, scene.fog); // (the tornado's own small picture: tornadoView.js)
   // the light in the air (post.js) goes by the sun, or the moon, as it shines now, and the haze's reach: short in mist
   // (the fog drawn in close), the best part of a kilometre in the clear air the far land is seen through (farland.js)
@@ -367,7 +368,7 @@ const flora = createWonderFlora(scene, world, camera); // their plants: the fall
 const oases = createOases(scene); // the desert's oases: their water (oasisView.js; the pools themselves: oasis.js)
 const arches = createArches(scene); // the desert's rock arches (archView.js; where they stand: arches.js)
 const bridges = createBridges(scene, { warm: (g) => compileFor(renderer, g, camera, scene, post.target) }); // the rope bridges over the gorges (bridges.js; where they hang: bridgeSites.js)
-const farland = createFarland(scene, env, world); // the land beyond, out to the horizon (farland.js)
+const farland = createFarland(scene, env, world); if (curl) curl.meet(farland, env); // the land beyond, out to the horizon (farland.js)
 const volcanoes = createVolcanoView(scene, env); // the burning ring's smoke, fountains and embers (volcanoView.js), thirty kilometres out
 const swampWater = createSwampWater(scene); // the swamps' murky pools (swamp.js), far out
 let mire = 1; // how much a swamp slows you on foot (1: not at all), eased in and out
@@ -1012,7 +1013,7 @@ function beastOf(p, n, dt) {
 const swampLife = createSwampLife(scene); // the swamps' crocodiles, herons and cranes
 // the sea's floor and what lives in it (seaFlora.js, seaLife.js; the scans are fetched only once the sea is near)
 const seaModels = createSeaModels();
-const seaFlora = createSeaFlora(scene, seaModels);
+const seaFlora = createSeaFlora(scene, seaModels); if (curl) seaFlora.sharp = true;
 const seaLife = createSeaLife(scene, seaModels, ocean);
 // a dolphin to ride: off to a far shore, or as far as you like (dolphinRide.js)
 const dolphins = createDolphinRide({

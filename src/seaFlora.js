@@ -391,6 +391,24 @@ export function createSeaFlora(scene, models) {
   const CELLS_A_FRAME = 1; // (a cell takes a few ms: one a frame, nearest first)
   const cellKey = (i, j) => i + ',' + j + (corals ? 'c' : '');
   const cellAt = (i, j) => { let c = cache.get(cellKey(i, j)); if (!c) { if (cache.size > 600) cache.clear(); c = layCell(i, j); cache.set(cellKey(i, j), c); } return c; };
+  // sharp (the ?curl trial): what stands wholly beside a tall phone's narrow picture, or behind it, is not drawn either:
+  // over half of what is near. Nothing that could be seen goes: the wedge is widened by how far the eye may turn, lean and
+  // walk before the next look round. cone: {x, z: the eye, sin, cos of the wedge's half} or null (all round, as ever)
+  let sharp = false, cone = null, steep = null;
+  const LEAN = 0.2, TURN = 0.45, STEP = 6;
+  function wedge(camera, under) {
+    if (!sharp || under || !camera) return null;
+    const tv = Math.tan(camera.fov * Math.PI / 360) / (camera.zoom || 1), p = Math.abs(steep) + LEAN, f = Math.cos(p) - Math.sin(p) * tv, e = camera.matrixWorld.elements;
+    if (f < 0.35 || e[13] > 14) return null; // (looking well down, or from high up)
+    const h = Math.atan(tv * camera.aspect / f) + TURN + 0.05;
+    return h < 1.45 ? { x: e[12], z: e[14], sin: Math.sin(h), cos: Math.cos(h) } : null;
+  }
+  function beside(m, geo) {
+    if (!geo.boundingSphere) geo.computeBoundingSphere();
+    const e = m.elements, b = geo.boundingSphere, r = (b.radius + b.center.length()) * m.getMaxScaleOnAxis() + STEP + 5; // (+ 5: the eye draws nearer or further, plants sway)
+    const ax = e[12] - cone.x, az = e[14] - cone.z, along = ax * look.x + az * look.z, side = Math.abs(ax * look.z - az * look.x);
+    return along < 0 ? ax * ax + az * az > r * r : side * cone.cos - along * cone.sin > r;
+  }
   function grow(px, pz) {
     const ci = Math.floor(px / FLORA_CELL), cj = Math.floor(pz / FLORA_CELL), R = Math.ceil(reach / FLORA_CELL);
     const cnt = {};
@@ -412,11 +430,11 @@ export function createSeaFlora(scene, models) {
       }
       for (const [kind, m, col] of cellAt(i, j).items) {
         if (kind.startsWith('scan:')) {
-          const ims = corals && corals[kind.slice(5)]; if (!ims || cnt[kind] >= SCAN_CAP) continue;
+          const ims = corals && corals[kind.slice(5)]; if (!ims || cnt[kind] >= SCAN_CAP || (cone && beside(m, ims[0].geometry))) continue;
           for (const im of ims) { im.setMatrixAt(cnt[kind], m); im.setColorAt(cnt[kind], tmpC.set(col)); }
           cnt[kind]++;
         } else {
-          const im = mesh[kind]; if (!im || cnt[kind] >= im.instanceMatrix.count) continue;
+          const im = mesh[kind]; if (!im || cnt[kind] >= im.instanceMatrix.count || (cone && beside(m, im.geometry))) continue;
           im.setMatrixAt(cnt[kind], m); im.setColorAt(cnt[kind], tmpC.set(col)); cnt[kind]++;
         }
       }
@@ -448,6 +466,7 @@ export function createSeaFlora(scene, models) {
       return out;
     },
     /** on: the sea is near; under: the eye is under the water. Regrown when the eye has gone a cell on or turned */
+    set sharp(v) { if (v !== sharp) { sharp = v; dirty = true; } },
     update(px, pz, on, night = 0, under = false, camera = null) {
       group.visible = on;
       if (!on) return;
@@ -458,11 +477,13 @@ export function createSeaFlora(scene, models) {
       const want = under ? REACH.under : REACH.above;
       if (want !== reach) { reach = want; dirty = true; }
       if (camera) { // which way the eye looks (regrown when it has turned a good way)
-        const e = camera.matrixWorld.elements, fx = -e[8], fz = -e[10], l = Math.hypot(fx, fz) || 1, yaw = Math.atan2(fx, fz);
+        const e = camera.matrixWorld.elements, fx = -e[8], fy = -e[9], fz = -e[10], l = Math.hypot(fx, fz) || 1, yaw = Math.atan2(fx, fz);
+        const pitch = Math.asin(Math.max(-1, Math.min(1, fy / Math.hypot(fx, fy, fz)))); if (sharp && (steep === null || Math.abs(pitch - steep) > LEAN)) { steep = pitch; dirty = true; }
         if (lookYaw === null || Math.abs(Math.atan2(Math.sin(yaw - lookYaw), Math.cos(yaw - lookYaw))) > 0.45) { lookYaw = yaw; look.x = fx / l; look.z = fz / l; dirty = true; }
       }
+      if (cone && camera && Math.hypot(camera.position.x - cone.x, camera.position.z - cone.z) > STEP) dirty = true;
       const ci = Math.floor(px / FLORA_CELL), cj = Math.floor(pz / FLORA_CELL);
-      if (dirty || !at || at[0] !== ci || at[1] !== cj) { at = [ci, cj]; dirty = false; grow(px, pz); }
+      if (dirty || !at || at[0] !== ci || at[1] !== cj) { at = [ci, cj]; dirty = false; cone = wedge(camera, under); grow(px, pz); }
       else if (pending > 0) {
         // the cells still to lay out: one a frame, and everything gathered into the meshes again only once eight are
         // ready, or the last one (it used to be gathered again, and every instance sent to the graphics card again,
