@@ -25,7 +25,7 @@ const CAP = 0.62, SOFT = 0.35, SEAM = 0.84;
 /** m: a side of the picture of the land laid out round one (bake.js) */
 export const SIDE = 54, SPAN = SIDE * CHUNK;
 /** R: the tube's radius (m; index.js says); end: where the land gives out into the sky (m from one: the coarse sheet lies a little further, ../farland.js) */
-export const RING = { R: 400, end: 1280 };
+export const RING = { R: 244, end: 1280 };
 /** the two as the shaders know them */
 export const ringGLSL = () => `#define CU_R ${RING.R.toFixed(1)}\n#define CU_END ${RING.end.toFixed(1)}\n`;
 export const BEND = { k: 0, x: 0, y: 0, z: 0, sx: 1, sz: 0 }; // (sx, sz: which way is "to the side")

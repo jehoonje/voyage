@@ -1,6 +1,6 @@
 // The blossom hills curl up (벚꽃동산이 말려 올라간다; jehoon, Dec 29): at noon, on everyone's one clock, the land before one and
 // behind one there rises and within a few breaths has closed far overhead, its groves and ponds hanging from it, lost at the very
-// top in the sky and the clouds that were there before; it stands so all afternoon, and as the sun goes it lies down again. Nobody
+// top in the sky and the clouds that were there before; it stands so until seven, just after the sun, and lies down again. Nobody
 // is moved anywhere: who is in the hills at noon sees it rise, who walks in later sees it rise as they come in over the edge,
 // and who leaves sees it sink. From outside the hills it is the hills as ever.
 // The tube lies across the cherry avenue, the same way for everyone, so that down the avenue the land ahead goes up, and friends
@@ -21,7 +21,7 @@ import { compileFor } from '../warm.js';
 import { createCrowns, NEAR } from './crowns.js';
 import { isUp, inHills, isLow, NOON, FLAT, UP, DOWN } from './hours.js';
 
-export const RADIUS = 400, STAY = 14; // m; s (how long the trial's one round stands)
+export const RADIUS = 244, STAY = 14; // m; s (how long the trial's one round stands)
 const ease = (u) => { u = Math.min(1, Math.max(0, u)); return u * u * u * (u * (u * 6 - 15) + 10); };
 /** how closed it is (0 flat … 1), t seconds into a round */
 export function closedAt(t) { return t < UP ? ease(t / UP) : t < UP + STAY ? 1 : t < UP + STAY + DOWN ? 1 - ease((t - UP - STAY) / DOWN) : 0; }

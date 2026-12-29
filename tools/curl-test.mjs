@@ -8,13 +8,13 @@ globalThis.addEventListener ??= () => {}; globalThis.matchMedia ??= () => ({ mat
 const B = await import('../src/curl/bend.js');
 const { FAR_SHADERS } = await import('../src/farland.js');
 let n = 0, bad = 0; const ok = (name, c, info = '') => { n++; if (!c) bad++; console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? '  ' + info : ''}`); };
-const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8'), R = 400, v = new THREE.Vector3(), w = new THREE.Vector3();
+const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8'), R = 244, v = new THREE.Vector3(), w = new THREE.Vector3();
 
 Object.assign(B.BEND, { k: 1 / R, x: 100, y: 5, z: -40, sx: 0.6, sz: 0.8 });
 B.curled(100, 5, -40, v); ok('whoever stands there stands where they stand', v.distanceTo(new THREE.Vector3(100, 5, -40)) < 1e-6);
 { const h = Math.PI * R; B.curled(100 + 0.6 * h, 20, -40 + 0.8 * h, v); B.curled(100 - 0.6 * h, -3, -40 - 0.8 * h, w); ok('the two sides meet straight overhead, whatever their heights', v.distanceTo(w) < 0.5 && Math.abs(v.y - 5 - 2 * R) < 0.5, v.y.toFixed(1)); }
 B.curled(100 + 0.8 * 500, 9, -40 - 0.6 * 500, v); ok('along the tube nothing moves', v.distanceTo(new THREE.Vector3(500, 9, -340)) < 1e-6);
-{ B.curled(100 + 0.6 * 628, 5 + 600, -40 + 0.8 * 628, v); ok('a mountain on the wall does not reach across', Math.hypot(v.x - 100, v.z + 40) > R * 0.3, Math.hypot(v.x - 100, v.z + 40).toFixed(0)); }
+{ B.curled(100 + 0.6 * 383, 5 + 400, -40 + 0.8 * 383, v); ok('a mountain on the wall does not reach across', Math.hypot(v.x - 100, v.z + 40) > R * 0.3, Math.hypot(v.x - 100, v.z + 40).toFixed(0)); }
 B.BEND.k = 1e-6; B.curled(400, 30, 200, v); ok('barely begun, it lies all but flat', v.distanceTo(new THREE.Vector3(400, 30, 200)) < 0.1); B.BEND.k = 0;
 
 const head = '#version 300 es\nuniform mat4 projectionMatrix;\nuniform mat4 viewMatrix;\n';
@@ -35,10 +35,10 @@ const { isUp, inHills, isLow, NOON, SINKS, FLAT, UP, DOWN } = await import('../s
   // (in the hills: on its way up or down from wherever it was)
   const move = new Function('UP', 'DOWN', `let c = 0, from = null; ${ease}\n${src.match(/  function toward\(goal, dt\) \{.*?\n  \}/s)[0]}\nreturn (g, dt) => (c = toward(g, dt));`), go = move(UP, DOWN); let v = 0, w = 0, f = 0; jump = 0;
   const run = (g, s) => { for (let i = 0; i < s * 60; i++) { v = go(g, 1 / 60); jump = Math.max(jump, Math.abs(v - w)); w = v; } return v; };
-  ok(`in the hills it is up in ${UP} s and down in ${DOWN}`, run(1, UP - 0.5) < 1 && run(1, 0.6) === 1 && run(1, 30) === 1 && run(0, DOWN - 0.5) > 0 && run(0, 0.6) === 0); f = run(1, 4); run(0, 0.1); ok('turned round on the way it neither jumps nor sticks', f > 0.2 && jump < 0.006 && run(0, DOWN) === 0 && run(1, UP + 0.1) === 1, jump.toFixed(4)); }
+  ok(`in the hills it is up in ${UP} s and down in ${DOWN}`, run(1, UP - 0.5) < 1 && run(1, 0.6) === 1 && run(1, 30) === 1 && run(0, DOWN - 0.5) > 0 && run(0, 0.6) === 0); f = run(1, UP * 0.45); run(0, 0.1); ok('turned round on the way it neither jumps nor sticks', f > 0.2 && jump < 0.006 && run(0, DOWN) === 0 && run(1, UP + 0.1) === 1, jump.toFixed(4)); }
 { const { AVENUE, avenueAt, blossomField, BLOSSOM } = await import('../src/blossom.js');
-  ok('up from noon, all afternoon, and down as the sun goes', isUp(NOON) && isUp(0.625) && isUp(0.77) && !isUp(SINKS) && [0, 0.2, 0.45, 0.499, 0.785, 0.95].every((t) => !isUp(t)));
-  { const DAY = +read('src/sky.js').match(/DAY_LENGTH = (\d+)/)[1], el = (t) => Math.sin((t - 0.25) * Math.PI * 2) * 0.9 + 0.18; ok('it lies flat as the last of the sun goes', Math.abs((FLAT - SINKS) * DAY - DOWN) < 1e-6 && el(FLAT) < 0 && el(FLAT) > -0.03); }
+  ok('up from noon till seven', isUp(NOON) && isUp(0.625) && isUp(18.9 / 24) && !isUp(19 / 24) && SINKS === 19 / 24 && [0, 0.2, 0.45, 0.499, 0.795, 0.95].every((t) => !isUp(t)));
+  { const DAY = +read('src/sky.js').match(/DAY_LENGTH = (\d+)/)[1], el = (t) => Math.sin((t - 0.25) * Math.PI * 2) * 0.9 + 0.18; ok('it lies down in the last red after the sun', Math.abs((FLAT - SINKS) * DAY - DOWN) < 1e-6 && el(SINKS) < 0 && el(FLAT) > -0.15, el(FLAT).toFixed(3)); }
   let up = 0, last = 0; for (let u = -AVENUE.len / 2; u <= AVENUE.len / 2; u += 20) { const [x, z] = avenueAt(u); if (inHills(blossomField(x, z))) up++; else last++; } ok('all along the cherry avenue one is well inside', up > 100 && last === 0, `${up}`);
   let turns = 0, was = false, out = 0, into = 0; for (let u = 3800; u > 2000; u -= 2) { const v = inHills(blossomField(AVENUE.x - AVENUE.c * u, AVENUE.z - AVENUE.s * u), was); if (v !== was) { turns++; into = u; } was = v; } for (let u = 2000; u < 3800; u += 2) { const v = inHills(blossomField(AVENUE.x - AVENUE.c * u, AVENUE.z - AVENUE.s * u), was); if (v !== was) { turns++; out = u; } was = v; }
   ok('walking in, it rises once; walking out, it sinks once, a little further out', turns === 2 && out - into > 25, `${out - into} m`); ok('nobody flies into the ceiling', isLow(3) && !isLow(20) && isLow(20, true) && !isLow(40, true));
