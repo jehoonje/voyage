@@ -159,11 +159,11 @@ vec3 hiddenGate(vec3 c){
   vec2 q = t > 0. ? vec2(dot(p, uGateX), dot(p, uGateY)) : vec2(9.);
   float r = length(q), all = uGate.y; if (r > 1.5 && all < .004) return c;
   bool there = uGate.w > .5 && all < .99; float z = there ? viewZ(texture2D(tDepth, vUv).x) : 1e6;
-  vec2 w = t > 0. ? q : (vUv * 2. - 1.) * 1.4;
+  vec2 w = t > 0. ? q * vec2(2.1, 1.7) : (vUv * 2. - 1.) * 1.4;
   float n1 = gN(w * vec2(3.2, 2.1) - vec2(uTime * .23, uTime * 1.15)), n2 = gN(w * vec2(2.7, 2.6) + vec2(7.3 + uTime * .31, -uTime * .85)), n3 = gN(w * vec2(9., 5.) - vec2(3., uTime * 2.6)), e = r + (n1 - .5) * .34 + (n3 - .5) * .1;
   float m = t > 0. && z > t ? (1. - smoothstep(.5, 1.02, e)) * uGate.x : 0., k = max(m, all); if (k < .004) return c;
   // bent: the shimmer of hot air, and toward the rim the lens' own pull, each colour a little differently
-  vec2 bend = (vec2(n1 + n3 * .6, n2 + n3 * .5) - vec2(.8, .75)) * .62 + w * smoothstep(.1, .95, r) * .34; bend *= k / (max(t, 2.5) * uTan) * .5; bend = clamp(bend, -.09, .09);
+  vec2 bend = (vec2(n1 + n3 * .6, n2 + n3 * .5) - vec2(.8, .75)) * .62 + w * smoothstep(.1, .95, r) * .3; bend *= k * 1.35 / (max(t, 3.5) * uTan) * .5; bend = clamp(bend, -.09, .09);
   vec2 a = vUv + bend; if (there && viewZ(texture2D(tDepth, a).x) < t) a = vUv; // (not of what stands before it)
   vec3 o = vec3(texture2D(tDiffuse, a + bend * .16).r, texture2D(tDiffuse, a).g, texture2D(tDiffuse, a - bend * .16).b); if (lost(o)) o = c;
   // the other land, seen through it

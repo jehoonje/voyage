@@ -1,5 +1,5 @@
-// The way over (넘어가는 길), a hidden one: on the metasequoia avenue by (-762, 2166) (walks.js), 18 m short of where it ends high over
-// the river. Whoever walks the avenue walks right through the place and sees nothing. It shows only from the walk's end, to one
+// The way over (넘어가는 길), a hidden one: on the metasequoia avenue by (-762, 2166) (walks.js), 22 m short of where it ends high over
+// the river, from the one row of trees to the other. Whoever walks the avenue walks right through the place and sees nothing. It shows only from the walk's end, to one
 // who turns round and looks back down the avenue: there the air between the last trees shimmers and bends the light, and
 // whoever goes into it from that side comes out in the rolled land. From anywhere else there is nothing there, to see or
 // to go through. The way back is the mist the avenue in there begins in; it leads out at the same spot. No three.js here.
@@ -7,7 +7,7 @@ import { walkOf, WALK_CELL } from '../walks.js';
 import { sample } from '../world.js';
 import { clamp, sstep } from '../noise.js';
 
-export const BEFORE = 18, HALF = Object.freeze({ w: 2.7, h: 4.1 }), UP = 3.5; // m: how far short of the end; its half sizes; how high its middle is
+export const BEFORE = 21.6, HALF = Object.freeze({ w: 6.7, h: 8.2 }), UP = 6.6; // m: how far short of the end (where two trees stand face to face, 6.4 m either side); its half sizes; how high its middle is
 export const IN_Z = 46, OUT_Z = 13, OUT_ON = -6.5; // m: where one comes to in there, where the mist takes one home, and where one is then
 const NEAR = Object.freeze({ full: 0.17, none: 0.34, far: 62 }); // (rad off its line, and m: 10 degrees all of it, 19.5 nothing)
 
@@ -27,11 +27,12 @@ export function fromGate(on, side) { const g = gate(); return { x: g.x + g.s * o
 /** how much of it an eye at (x, y, z) sees, 0..1: only one on its line, before it, and not from far off */
 export function seenFrom(x, y, z) {
   const q = byGate(x, z); if (q.on > -1.5 || q.d > NEAR.far) return 0;
-  const off = Math.atan2(Math.hypot(q.side, Math.max(0, Math.abs(y - gate().y - UP) - 7)), -q.on); // (a little higher or lower makes no odds: an eye may be above one)
+  const wide = 4.6 * (1 - sstep(9, 24, -q.on)), off = Math.atan2(Math.hypot(Math.max(0, Math.abs(q.side) - wide), Math.max(0, Math.abs(y - gate().y - 3.5) - 7)), -q.on); // (wide: close to it, anywhere before the opening is on its line)
+  // (a little higher or lower makes no odds: an eye may be above one)
   return (1 - sstep(NEAR.full, NEAR.none, off)) * sstep(1.5, 4, -q.on) * (1 - sstep(NEAR.far - 16, NEAR.far, q.d));
 }
 /** has one just gone into it, from (x0, z0) to (x, z)? Only from its own side, and through the oval itself */
-export function crosses(x0, z0, x, z, y) { const p = byGate(x0, z0), q = byGate(x, z), lip = -0.9; return p.on < lip && q.on >= lip && q.on < 4 && Math.abs(q.side) < HALF.w * 0.7 && Math.abs(y - gate().y) < 4; }
+export function crosses(x0, z0, x, z, y) { const p = byGate(x0, z0), q = byGate(x, z), lip = -0.9; return p.on < lip && q.on >= lip && q.on < 4 && Math.abs(q.side) < 5.7 && Math.abs(y - gate().y) < 4; }
 /** in there: how thick the mist is, by how far along one is */
 export const hazeIn = (z) => 1 - sstep(4, 40, z);
 /** from the one land's directions to the other's: the way in is +z in there (three's +x lies to its left) */
