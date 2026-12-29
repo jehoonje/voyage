@@ -228,7 +228,7 @@ function dazeTick(now) { // the hard landing's soft view: sharpens over the daze
 const draw = (now) => {
   if (side.on) { side.draw(now); return; } // (the other side of a sky lens has a scene of its own: other/side.js)
   if (!benchNoSky) clouds.tick(now, weather.last);
-  if (curl) twister.veil = Math.min(1, curl.closed * 4);
+  twister.veil = Math.min(1, curl.closed * 4);
   twister.draw(renderer, camera, scene.fog); // (the tornado's own small picture: tornadoView.js)
   // the light in the air (post.js) goes by the sun, or the moon, as it shines now, and the haze's reach: short in mist
   // (the fog drawn in close), the best part of a kilometre in the clear air the far land is seen through (farland.js)
@@ -271,7 +271,7 @@ const clouds = createCloudSea(renderer, env); // the clouds, worked out into a m
 const ocean = createOcean(env, scene);
 const underwater = createUnderwater(scene, env, post, ocean);
 const world = new ChunkManager(scene);
-const DEBUG = new URLSearchParams(location.search); const curl = DEBUG.has('curl') ? createCurl({ renderer, scene, camera, params: DEBUG, tt }) : null; // (?curl, a trial: the land on both sides curls up overhead: curl/)
+const DEBUG = new URLSearchParams(location.search); const curl = createCurl({ renderer, scene, camera, params: DEBUG, tt, time: worldTime, target: () => post.target }); // (of an afternoon the blossom hills' land curls up overhead; ?curl: anywhere, a trial: curl/)
 // testing aid: ?at=x,z  &t=0..1 (clock)  &w=weather  &net=local (tabs see each other)  &as=<id> (stand in for an account)
 // a preview build (voyage-git-…, or ?errors): what goes wrong is written on the screen, so a phone can show us
 const SHOW_ERRORS = /^voyage-git-/.test(location.hostname) || DEBUG.has('errors');
@@ -368,7 +368,7 @@ const flora = createWonderFlora(scene, world, camera); // their plants: the fall
 const oases = createOases(scene); // the desert's oases: their water (oasisView.js; the pools themselves: oasis.js)
 const arches = createArches(scene); // the desert's rock arches (archView.js; where they stand: arches.js)
 const bridges = createBridges(scene, { warm: (g) => compileFor(renderer, g, camera, scene, post.target) }); // the rope bridges over the gorges (bridges.js; where they hang: bridgeSites.js)
-const farland = createFarland(scene, env, world); if (curl) curl.meet(farland, env); // the land beyond, out to the horizon (farland.js)
+const farland = createFarland(scene, env, world); curl.meet(farland, env); // the land beyond, out to the horizon (farland.js)
 const volcanoes = createVolcanoView(scene, env); // the burning ring's smoke, fountains and embers (volcanoView.js), thirty kilometres out
 const swampWater = createSwampWater(scene); // the swamps' murky pools (swamp.js), far out
 let mire = 1; // how much a swamp slows you on foot (1: not at all), eased in and out
@@ -1013,7 +1013,7 @@ function beastOf(p, n, dt) {
 const swampLife = createSwampLife(scene); // the swamps' crocodiles, herons and cranes
 // the sea's floor and what lives in it (seaFlora.js, seaLife.js; the scans are fetched only once the sea is near)
 const seaModels = createSeaModels();
-const seaFlora = createSeaFlora(scene, seaModels); if (curl) seaFlora.sharp = true;
+const seaFlora = createSeaFlora(scene, seaModels);
 const seaLife = createSeaLife(scene, seaModels, ocean);
 // a dolphin to ride: off to a far shore, or as far as you like (dolphinRide.js)
 const dolphins = createDolphinRide({
@@ -3138,7 +3138,7 @@ function stepInner(now) {
   rollSide.tick(dt, tour.active || lensSide.busy || twister.on); // (and the mist at the end of the autumn walk: roll/)
   if (side.on) { side.step(dt, now); lastFrameAt = performance.now(); return; }
   if (side.covered) { farland.update(P.x, P.z, env.light, 12); lastFrameAt = performance.now(); return; } // (nothing of home shows through the light: its time goes to getting the other side ready)
-  if (twister.on) { try { tornadoStep(dt, now); } catch (e) { twister.abort(); env.water.visible = true; throw e; } if (!twister.on) env.water.visible = true; return; } // (carried off: on the ground again whatever happens)
+  if (twister.on) { curl.lay(); try { tornadoStep(dt, now); } catch (e) { twister.abort(); env.water.visible = true; throw e; } if (!twister.on) env.water.visible = true; return; } // (carried off: on the ground again whatever happens)
   const taken = side.passage.on;
 
   // movement relative to camera
@@ -3391,7 +3391,7 @@ function stepInner(now) {
   feedback.aim(camera); // the paper plane: in over your shoulder, and up after it
   if (lookouts.scoping && !watcher.active) lookouts.aim(camera, now); // the eye at the spyglass, out over the treetops // the eye at the telescope, slowly crossing the sky
 
-  if (curl) curl.update(dt, P, cam.yaw, farland, !tour.active && !homes.inIgloo && !homes.cabin.placed && !mines.inside() && !museum.inside && !underwater.under); // (before anything asks what is in view)
+  curl.update(dt, P, cam.yaw, farland, !tour.active && !homes.inIgloo && !homes.cabin.placed && !mines.inside() && !museum.inside && !underwater.under && !camp.observing && !lookouts.scoping, () => sample(P.x, P.z).h); // (before anything asks what is in view)
   world.update(P.x, P.z);
   // in the driver's seat the eye looks out level to the horizon: new ground comes in more slowly, and the land
   // wholly past the fog (only fog there anyway) isn't drawn — the frame time goes to what is near
@@ -3422,7 +3422,7 @@ function stepInner(now) {
   updateBio(dt, P.x, P.z);
   blossomView.update(dt, P.x, P.z, now * 0.001); // (the blossom hills keep a fair sky)
   wonders.update(dt, now, P.x, P.z, worldTime(), weather.last, env.light); // (its weather first: the salt flat keeps its own)
-  flora.update(dt, P.x, P.z, now * 0.001);
+  flora.treesTo = curl.treesTo; flora.update(dt, P.x, P.z, now * 0.001);
   oases.update(dt, P.x, P.z);
   arches.update(dt, P.x, P.z);
   swampWater.update(dt, P.x, P.z, now * 0.001);
@@ -3499,7 +3499,7 @@ function stepInner(now) {
   treasures.update(dt);
   { const seaOn = ocean.seaNear > 0.02;
     const here = sample(P.x, P.z), seaZn = zoneAt(P.x, P.z), racing = dolphins.speed > 15;
-    seaFlora.update(P.x, P.z, seaOn && !(racing && here.h < -9), env.light.night, underwater.under, camera); // (racing over the deep on a dolphin: its floor is not made out from up there)
+    seaFlora.sharp = curl.trial || curl.closed > 0; seaFlora.update(P.x, P.z, seaOn && !(racing && here.h < -9), env.light.night, underwater.under, camera); // (racing over the deep on a dolphin: its floor is not made out from up there)
     seaLife.update(dt, now, P.x, P.z, {
       py: P.y, swimming: P.swim && !P.dive, diving: !!P.dive, atSea: (P.swim || raft.aboard || dolphins.riding) && biome(here) === 'sea', camera, under: underwater.under, see: scene.fog ? scene.fog.far : 60, face: P.face, speed: hs, fast: racing,
       inSeaZone: seaZn && seaZn.kind === 'sea' && progress.state.lvl >= 6 ? seaZn : null, harpoon: hunting.has() && progress.state.lvl >= 6,

@@ -193,6 +193,7 @@ export function createWonderFlora(scene, world, camera) {
   }
 
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
+  let treesTo = Infinity;
   const fwd = new THREE.Vector3(), lastFill = { x: Infinity, z: Infinity, a: 0, t: 0 };
   /** fill each kind's meshes with the copies in reach and not behind you (nearest first if a kind runs out of room) */
   function fill(px, pz) {
@@ -204,7 +205,7 @@ export function createWonderFlora(scene, world, camera) {
     for (const list of lists()) {
       for (const p of list) {
         const K = FLORA_KINDS[p.kind], far = K.far * REACH, dx = p.x - px, dz = p.z - pz, d2 = dx * dx + dz * dz;
-        if (d2 > far * far) continue;
+        if (d2 > far * far || (d2 > treesTo * treesTo && K.file === 'blossom' && TREE_KINDS.has(p.kind))) continue;
         const kind = K.lod && d2 > (K.lodAt * REACH) ** 2 ? K.lod : p.kind; // (far off: its lighter make)
         const ims = meshes[kind];
         if (!ims) continue;
@@ -296,6 +297,8 @@ export function createWonderFlora(scene, world, camera) {
     get count() { let k = 0; for (const l of lists()) k += l.length; return k; },
     get drawn() { let k = 0; for (const kind in meshes) k += meshes[kind][0].count; return k; },
     get ready() { return files.wonder === 'ready' || files.swamp === 'ready' || files.blossom === 'ready' || files.desert === 'ready'; },
+    /** m: the blossom hills' trees only this far (while their land stands curled up overhead others take over from there: curl/crowns.js) */
+    set treesTo(m) { if (m !== treesTo) { treesTo = m; lastFill.t = 0; } },
     get blossomReady() { return files.blossom === 'ready'; },
     get sites() { return sites; },
     update(dt, px, pz, t) {

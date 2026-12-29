@@ -1,4 +1,4 @@
-// The land curling up over one's head (말려 올라가는 땅), on the ordinary map: ?curl, a trial (index.js).
+// The land curling up over one's head (말려 올라가는 땅), on the ordinary map: in the blossom hills of an afternoon (index.js).
 //
 // The rolled autumn land (../roll/bend.js) was built to be bent: each of its materials knows how. Home has some 126 shaders in
 // 58 files that don't. So here the bend is put into all of them at once, at the one door they all go through: the WebGL
@@ -8,13 +8,16 @@
 // laid over the whole screen, and the sun's shadow maps are left as they are: the light and its shadows stay those of the flat land.
 //
 // How far it is bent lies in one small buffer all programs read (a uniform block: binding 0, which is every block's own when
-// nobody says otherwise, and three uses none), written once a picture. Nothing here runs unless ?curl is in the address.
+// nobody says otherwise, and three uses none), written when it changes. While it is 0 the lines are passed over and the corner is
+// where its own main put it, to the last bit; the far land's own shader is left as it is and a second one, which reads the
+// land's picture, takes its place only while the land is up (dress, below).
 //
 //   d   metres to the side of whoever stands there, across the way they faced when it began
 //   k   1 / the tube's radius: 0 flat. What lies d to the side goes d·k radians round; at half a turn the two sides meet
 //       overhead, and what is further off than that is folded away in the seam (there it is seen edge on: nothing)
 import * as THREE from 'three';
 import { CHUNK } from '../reach.js';
+import { BLOSSOM } from '../blossom.js';
 
 /** what stands up more than CAP of the radius toward the axis is pressed together there (a mountain opposite would reach down through one); up to SOFT of that untouched */
 const CAP = 0.62, SOFT = 0.35, SEAM = 0.84;
@@ -51,10 +54,13 @@ export const FAR_VERT = [
   ['  vW = wp.xyz;', `  vW = wp.xyz; { float kk = ${LIT}; if (kk > 0.) { float hh = textureLod(tCurlH, wp.xz / ${SPAN}., 0.).r; wp.y = mix(wp.y, hh < 0. ? max(hh, -2.6) - .7 : hh - .7, kk); } }\n  vW = wp.xyz;`],
 ];
 export const FAR_AIR = [
+  // (it reaches a few metres in under the real ground: stood up before one, the hand's breadth between the two was a crack along every square)
+  ['if (texelFetch(tReady, ch & 15, 0).r > .5 && all(', `vec4 cuE = vec4(floor((vW.xz - 5.) / ${CHUNK}.), floor((vW.xz + 5.) / ${CHUNK}.)); ivec4 cuI = ivec4(cuE) & 15;
+  if (min(min(texelFetch(tReady, cuI.xy, 0).r, texelFetch(tReady, cuI.zw, 0).r), min(texelFetch(tReady, cuI.xw, 0).r, texelFetch(tReady, cuI.zy, 0).r)) > .5 && all(`],
   ['varying vec4 vL;', 'varying vec4 vL; vec4 cuL; vec4 cuV(){ return vL; }\n#define vL cuL\nuniform vec4 uCurlB; uniform float uCoarse; uniform sampler2D tCurlC, tCurlH;'],
   // the colour, the shore, the wood and the slope from the picture, at this very dot
-  ['  vec3 n = normalize(vN), col;', `  vec3 n = normalize(vN), col; cuL = cuV(); float cuK = ${LIT}, cuH = 9.; vec4 cuT = vec4(0.);
-  float cuR = distance(vW.xz, uCurlB.xy); if (uCurlB.z > 0. && (uCoarse > .5 ? cuR < uCurlB.w - 24. || cuR > 1178. : cuR > uCurlB.w)) discard; // (the fine sheet up to there; from there on the coarse one, which fades into the sky and is drawn after it)
+  ['  vec3 n = normalize(vN), col;', `  vec3 n = normalize(vN), col; cuL = cuV(); float cuB = 1. - smoothstep(${BLOSSOM.r + 200}., ${BLOSSOM.r + 500}., distance(vW.xz, vec2(${BLOSSOM.x}., ${BLOSSOM.z}.))); cuL.rgb = mix(cuL.rgb, vec3(.36, .47, .2) + (cuL.rgb - vec3(.36, .47, .2)) * vec3(.62, .5, .62), cuB * smoothstep(-.1, .2, cuL.b - cuL.g + .1)); float cuK = ${LIT}, cuH = 9.; vec4 cuT = vec4(0.);
+  float cuR = distance(vW.xz, uCurlB.xy); if (uCurlB.z > 0. && (uCoarse > .5 ? cuR < uCurlB.w - 24. || (cuR > 1178. && uCurlB.z > .99) : cuR > uCurlB.w)) discard; // (the fine sheet up to there; from there on the coarse one, which fades into the sky and is drawn after it)
   if (cuK > .002) {
     vec2 q = vW.xz / ${SPAN}.; const float e = 5. / ${SPAN}.; cuT = textureLod(tCurlC, q, 0.); cuH = textureLod(tCurlH, q, 0.).r;
     vec3 m = normalize(vec3(textureLod(tCurlH, q - vec2(e, 0.), 0.).r - textureLod(tCurlH, q + vec2(e, 0.), 0.).r, 10., textureLod(tCurlH, q - vec2(0., e), 0.).r - textureLod(tCurlH, q + vec2(0., e), 0.).r));
@@ -64,6 +70,8 @@ export const FAR_AIR = [
   float fine = 1. - smoothstep(500., 1800., d);`],
   // (rock where the bank is truly sheer, and not under a wood: it was in every triangle that went down to a shore)
   ['  rock *= 1. - fire * .9;', '  rock *= 1. - fire * .9; rock *= 1. - cuK * (1. - smoothstep(.86, .62, n.y) * (1. - .85 * wood) * smoothstep(1.5, 5., cuH));'],
+  // (the groves in bloom further off than the picture reaches: their pink in the open light, not a wood's shade)
+  ['uAmb * 1.25 + uSunC * nl * 1.35 * vSh, wood);', 'uAmb * 1.25 + uSunC * nl * 1.35 * vSh, wood * (1. - cuB));'],
   // looked down on, water is not a mirror: its own colour, pale over the sand, dark where it is deep, white along the shore
   ['    col = mix(col, w, sea);', `    if (cuK > .002) {
       float ndv = abs(dot(normalize(vCurl), normalize(vCuUp))), F = .02 + .98 * pow(1. - ndv, 5.), deep = max(-cuH, 0.), rip = tn(vW.xz * .09 + uTime * .25) * .5 + tn(vW.xz * .31 - uTime * .4) * .5;
@@ -75,11 +83,11 @@ export const FAR_AIR = [
   ['vec3 vv = (viewMatrix * vec4(v, 0.)).xyz;', 'vec3 vv = normalize(vCurl); float dC = length(vCurl), yC = uAirUp.w + dot(vCurl, uAirUp.xyz);'],
   // (lost in the haze high up, it takes the sky's colour there, not the horizon's)
   ['.85 * smoothstep(110., 900., d));', `.85 * smoothstep(110., 900., dC)); float hC = dot(vv, uAirUp.xyz);
-  far = mix(far, mix(uHorizon, uTop, pow(smoothstep(-.02, .65, hC), .75)), smoothstep(.0, .12, hC));`],
+  far = mix(far, mix(uHorizon, uTop, pow(smoothstep(-.02, .65, hC), .75)), smoothstep(.0, .12, hC) * uCurlB.z);`],
   ['airOver(col, normalize(vv), d, vW.y, far', 'airOver(col, vv, dC, yC, far'],
   ['airOver(col, normalize(vv), d * .5, vW.y, far', 'airOver(col, vv, dC * (.5 + .4 * step(.0001, vSeam)), yC, far'],
   // (toward the sheet's end it lets the sky through, its clouds, stars and northern lights: no edge. soften, below)
-  ['  gl_FragColor = vec4(col, 1.);', '  gl_FragColor = vec4(col, uCurlB.z > 0. ? 1. - smoothstep(uCurlB.w, 1180., cuR) : 1.);'],
+  ['  gl_FragColor = vec4(col, 1.);', '  gl_FragColor = vec4(col, 1. - uCurlB.z * smoothstep(uCurlB.w, 1180., cuR));'],
   // (along every shore its a goes 0 … 1 through the burning ring's own .2: from the ground a hair of a line, from right above a dark ring round each water)
   ['(1. - smoothstep(.24, .3, vL.a));', '(1. - smoothstep(.24, .3, vL.a)) * step(28000., length(vW.xz));'],
   // (and seen from right above, close by, open land wants its tufts and patches: from the ground they lie too flat to tell)
@@ -92,18 +100,18 @@ export const FAR_AIR = [
 ];
 /** the near water (../ocean.js), a plane of its own 700 m across, gives way to the far land's sea well before its coarse rim: the two lay
  *  within a hand's breadth of each other there, and once bent took turns in stripes */
-export const NEAR_SEA = ['* smoothstep(-.02, .35, thick));', '* smoothstep(-.02, .35, thick) * (1. - uCurlB.z * smoothstep(120., 230., distance(vWorld.xz, cameraPosition.xz))));'];
+export const NEAR_SEA = ['* smoothstep(-.02, .35, thick));', '* smoothstep(-.02, .35, thick) * (uCurlB.z > 0. ? 1. - uCurlB.z * smoothstep(120., 230., distance(vWorld.xz, cameraPosition.xz)) : 1.));'];
 export function bentSource(src) {
   if (!src.startsWith('#version 300 es')) return src;
   if (src.includes('gl_FragCoord') || !src.includes('gl_Position')) { // (a fragment shader)
     if (src.includes('uSeaGlow') && src.includes(NEAR_SEA[0])) return src.replace(NEAR_SEA[0], NEAR_SEA[1]).replace('uniform float uL,', 'uniform vec4 uCurlB;\nuniform float uL,');
-    if (!src.includes('tReady') || !src.includes('uInner')) return src;
+    if (!src.includes('CURLED')) return src; // (the far land's second shader: dress)
     for (const [a, b] of FAR_AIR) src = src.replace(a, () => b);
     return src.replace(MAIN, 'in vec3 vCurl, vDrawn, vCuUp; in float vSeam;\nvoid main()');
   }
   if (src.includes('UNBENT')) return src; // (placed where it is drawn already: clouds.js)
   if (!PLACES.test(src.replace('uniform mat4 projectionMatrix;', '')) || SKY.test(src) || !MAIN.test(src)) return src;
-  const far = src.includes('attribute float aLift'), fog = /\bvec3\s+vFogPos\b/.test(src), pts = /gl_PointSize/.test(src);
+  const far = src.includes('CURLED'), fog = /\bvec3\s+vFogPos\b/.test(src), pts = /gl_PointSize/.test(src);
   if (far) for (const [a, b] of FAR_VERT) src = src.replace(a, () => b);
   return src.replace(MAIN, `${CURL_GLSL}${far ? 'out vec3 vCurl, vDrawn, vCuUp; out float vSeam;\n' : ''}void curlMain()`) + `
 void main(){
@@ -116,7 +124,7 @@ void main(){
 }
 
 /** in at the door, before the first shader is built. want(scene, camera): is this the picture that bends? */
-export function hookShaders(renderer, want, air = null) {
+export function hookShaders(renderer, camera, want, air = null) {
   const gl = renderer.getContext(), put = gl.shaderSource; let n = 0;
   gl.shaderSource = function (sh, src) { const s = bentSource(src); if (s !== src) n++; return put.call(gl, sh, s); };
   const data = new Float32Array(12), was = new Float32Array(12).fill(NaN), buf = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, buf); gl.bufferData(gl.UNIFORM_BUFFER, 48, gl.DYNAMIC_DRAW); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, buf);
@@ -131,15 +139,17 @@ export function hookShaders(renderer, want, air = null) {
     if (!same) { was.set(data); gl.bindBuffer(gl.UNIFORM_BUFFER, buf); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data); }
     const back = k > 0 && air ? air(scene) : null, r = render.call(renderer, scene, camera); if (back) back(); return r;
   };
-  hookSight();
+  eye = camera; hookSight();
   return { get shaders() { return n; } };
 }
 
 /* ---------- what is in view ---------- */
 /** whatever asks "is this ball in the camera's view?" (three itself, the ground's squares, animals, fish) is told where the ball is drawn */
-let sight = false;
+let sight = false, eye = null;
 function hookSight() {
   if (sight) return; sight = true;
+  // (where on the screen is this place? asked for name tags, the ! over people, beacons: where it is drawn)
+  const flat = THREE.Vector3.prototype.project; THREE.Vector3.prototype.project = function (cam) { if (BEND.k > 0 && cam === eye) curled(this.x, this.y, this.z, this); return flat.call(this, cam); };
   const S = new THREE.Sphere(), plain = THREE.Frustum.prototype.intersectsSphere;
   THREE.Frustum.prototype.intersectsSphere = function (ball) {
     const k = BEND.k; if (!(k > 0)) return plain.call(this, ball);
@@ -155,14 +165,17 @@ export const LAND = { uCurlB: { value: new THREE.Vector4(0, 0, 0, 905) }, tCurlC
 /** once a frame. The far land's coarse sheet, which reaches out to where it fades away, wears a see-through twin of its material, drawn over
  *  the finished sky; the finer one stays solid, drawn before it (no sky is worked out behind it). And what is out of view, or folded away, isn't drawn */
 export function dress(farland, scene, frustum, c) {
-  const B = LAND.uCurlB.value;
+  const B = LAND.uCurlB.value, plain = farland.materials, bent = bentOf(farland);
   for (const m of farland.group.children) {
-    let mat = m.userData.solid; if (!mat) mat = m.userData.solid = m.material; m.frustumCulled = !(c > 0);
-    const coarse = m.geometry.attributes.position.array[3] > 40;
-    if (coarse) { if (!mat.userData.thin) { const t = (mat.userData.thin = new THREE.ShaderMaterial({ vertexShader: mat.vertexShader, fragmentShader: mat.fragmentShader, side: mat.side, transparent: true })); t.uniforms = mat.uniforms; } m.material = mat.userData.thin; m.renderOrder = -10; }
-    if (c > 0) { const b = m.geometry.boundingBox || (m.geometry.computeBoundingBox(), m.geometry.boundingBox), S = b.max.x; m.visible = seesLand(frustum, m.position.x, m.position.z, S, coarse ? 8 : 3, Math.min(-3, b.min.y), b.max.y, 1, coarse ? B.w : 0, coarse ? 1190 : B.w); } else m.visible = true;
+    const i = Math.max(plain.indexOf(m.material), bent.indexOf(m.material)), up = c > 0; m.material = (up ? bent : plain)[i]; m.frustumCulled = !up; m.renderOrder = up && i ? -10 : 850; if (!up) { m.visible = true; continue; }
+    const b = m.geometry.boundingBox || (m.geometry.computeBoundingBox(), m.geometry.boundingBox);
+    m.visible = seesLand(frustum, m.position.x, m.position.z, b.max.x, i ? 8 : 3, Math.min(-3, b.min.y), b.max.y, 1, i ? B.w : 0, i ? 1190 : B.w);
   }
-  for (const o of scene.children) if (o.isPoints && o.renderOrder === 901) o.renderOrder = -20; // (the stars, before it)
+  for (const o of scene.children) if (o.isPoints && (o.renderOrder === 901 || o.renderOrder === -20)) o.renderOrder = c > 0 ? -20 : 901; // (the stars, before it)
+}
+/** the two sheets' materials for while it is up */
+export function bentOf(farland) {
+  return (farland.curled ||= farland.materials.map((m, i) => { const t = new THREE.ShaderMaterial({ vertexShader: '// CURLED\n' + m.vertexShader, fragmentShader: '// CURLED\n' + m.fragmentShader, side: m.side, transparent: i > 0 }); t.uniforms = { ...m.uniforms, ...LAND, uCoarse: { value: i }, uInner: { value: new THREE.Vector4() } }; return t; }));
 }
 
 const S1 = new THREE.Sphere(), plainSees = THREE.Frustum.prototype.intersectsSphere;

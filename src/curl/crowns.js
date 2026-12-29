@@ -1,4 +1,4 @@
-// The wood on the land overhead (?curl, a trial). The real trees (../chunks.js) stand only some hundred metres round you on a
+// The wood on the land overhead (index.js). The real trees (../chunks.js) stand only some hundred metres round you on a
 // phone, and past them the land is a coarse sheet with woods mottled onto it: right for a horizon, bare as a wall and a
 // ceiling. So while the land is curled up the same trees' crowns stand on that sheet: the very places the real ones will
 // stand (the same cells, the same chances), one in a few of them and wider for it, plain lumps and cones in the colour of their
@@ -8,6 +8,8 @@ import { CHUNK } from '../reach.js';
 import { noiseTexture } from '../airlight.js';
 import { seesLand } from './bend.js';
 
+/** m: how far the hills' real trees stand while the land is up. Further off their light make is thin and grey, meant for the haze: these take over */
+export const NEAR = 125;
 const BLOCK = 4, SIZE = BLOCK * CHUNK; // squares of ground to a side drawn as one
 
 /** a crown: one lump, or (near) one great one with smaller ones heaped about it */
@@ -36,35 +38,51 @@ export function createCrowns(scene, farland, bake) {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uGrow; uniform sampler2D tReady; varying vec3 vLf;').replace('#include <begin_vertex>', `#include <begin_vertex>
   { vec2 at = instanceMatrix[3].xz; ivec2 ch = ivec2(floor(at / ${CHUNK}.)); float real = step(.5, texelFetch(tReady, ch & 15, 0).r) * step(max(abs(at.x - cameraPosition.x), abs(at.y - cameraPosition.z)), ${CHUNK * 7}.); transformed *= uGrow * (1. - real);
+#ifdef BLOOM
+    transformed = position * uGrow * smoothstep(${NEAR - 34}., ${NEAR - 8}., distance(at, cameraPosition.xz));
+#endif
     if (cuO.w > 0.) transformed *= 1. - smoothstep(.84, .9, abs(dot((viewMatrix * vec4(instanceMatrix[3].xyz, 1.)).xyz - cuO.xyz, cuS.xyz)) / cuU.w);
     vLf = (instanceMatrix * vec4(position, 0.)).xyz + at.xyx * .37; }`);
     // (foliage: light and dark clumps, ragged at the rim)
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vLf; uniform sampler2D uLeafN;
+#ifdef BLOOM
+#define LEAST .4
+#else
+#define LEAST .62
+#endif
 float lfN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uLeafN, (i + f + .5) / 256., 0.).r; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-  { float a = lfN(vLf.xy * 1.5 + vLf.z * .7) * .55 + lfN(vLf.zy * 3.1 - vLf.x) * .45, rim = abs(dot(normalize(vNormal), normalize(vViewPosition))); if (a * .8 + rim * 1.7 < .62) discard; diffuseColor.rgb *= .42 + 1.05 * a * a + .28 * a; }`);
+  { float a = lfN(vLf.xy * 1.5 + vLf.z * .7) * .55 + lfN(vLf.zy * 3.1 - vLf.x) * .45, rim = abs(dot(normalize(vNormal), normalize(vViewPosition))); if (a * .8 + rim * 1.7 < LEAST) discard; 
+#ifdef BLOOM
+    diffuseColor.rgb *= .58 + .78 * a; totalEmissiveRadiance += diffuseColor.rgb * .2;
+#else
+    diffuseColor.rgb *= .42 + 1.05 * a * a + .28 * a;
+#endif
+  }`);
   };
-  const G = [[lump(true), lump(false)], [cone(3), cone(1)]], blocks = new Map();
+  // (the hills' own in bloom: fuller, a little light of their own in the shade, as the real ones have: ../wonderFlora.js; those stand NEAR m round one while the land is up)
+  const pink = mat.clone(); pink.onBeforeCompile = mat.onBeforeCompile; pink.defines = { BLOOM: 1 }; pink.customProgramCacheKey = () => 'curl-bloom';
+  const G = [[lump(true), lump(false)], [cone(3), cone(1)], [lump(true), lump(true)]], mats = [mat, mat, pink], blocks = new Map();
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3(), C = new THREE.Color(); let seen = -1;
   const off = (b, x, z) => Math.hypot(Math.max(0, Math.abs((b.i + 0.5) * SIZE - x) - SIZE / 2), Math.max(0, Math.abs((b.j + 0.5) * SIZE - z) - SIZE / 2));
   /** one block, once all its squares are there */
   function lay(i, j) {
     const out = []; for (let b = 0; b < BLOCK; b++) for (let a = 0; a < BLOCK; a++) { const t = bake.trees.get((i * BLOCK + a) + ',' + (j * BLOCK + b)); if (!t) return false; for (const f of t) out.push(f); }
     const ms = []; let y0 = 1e9, y1 = -1e9;
-    for (const kind of [0, 1]) {
+    for (const kind of [0, 1, 2]) {
       let n = 0; for (let o = 0; o < out.length; o += 9) if (out[o + 5] === kind) { n++; y0 = Math.min(y0, out[o + 1]); y1 = Math.max(y1, out[o + 1] + 9); } if (!n) continue;
-      const im = new THREE.InstancedMesh(G[kind][0], mat, n); let k = 0; im.name = 'curl-crowns'; im.matrixAutoUpdate = false; im.frustumCulled = false; im.userData.kind = kind;
-      for (let o = 0; o < out.length; o += 9) if (out[o + 5] === kind) { im.setMatrixAt(k, M.compose(v.set(out[o], out[o + 1], out[o + 2]), q.setFromAxisAngle(up, out[o + 4]), sc.setScalar(out[o + 3]))); im.setColorAt(k++, C.setRGB(out[o + 6], out[o + 7], out[o + 8])); }
+      const im = new THREE.InstancedMesh(G[kind][0], mats[kind], n); let k = 0; im.name = 'curl-crowns'; im.matrixAutoUpdate = false; im.frustumCulled = false; im.userData.kind = kind;
+      for (let o = 0; o < out.length; o += 9) if (out[o + 5] === kind) { im.setMatrixAt(k, M.compose(v.set(out[o], out[o + 1], out[o + 2]), q.setFromAxisAngle(up, out[o + 4]), kind === 2 ? sc.set(out[o + 3] * 1.7, out[o + 3] * 1.15, out[o + 3] * 1.7) : sc.setScalar(out[o + 3]))); im.setColorAt(k++, C.setRGB(out[o + 6], out[o + 7], out[o + 8])); }
       ms.push(im); group.add(im);
     }
     blocks.set(i + ',' + j, { i, j, ms, y0, y1 }); return true;
   }
   return {
-    group, sheet: null, // (the far land's own uniforms: its haze goes by these)
+    group, samples: () => [0, 2].map((k) => { const m = new THREE.InstancedMesh(G[k][0], mats[k], 1); m.setColorAt(0, C); return m; }), sheet: null, // (the far land's own uniforms: its haze goes by these)
     /** grow: how far they have come up (0 … 1); frustum: the camera's (nothing out of view, or folded away past the top, is drawn) */
     update(x, z, grow, frustum) {
-      if (!U.tReady.value) { const m = farland.group.children[0]; if (!m) return; U.tReady.value = m.material.uniforms.tReady.value; this.sheet = m.material.uniforms; }
+      if (!U.tReady.value) { const u = farland.materials[0].uniforms; U.tReady.value = u.tReady.value; this.sheet = u; }
       U.uGrow.value = grow; group.visible = grow > 0.001;
       if (bake.trees.size !== seen || !bake.waiting) { // (a block or two a frame, as their squares come)
         seen = bake.trees.size; const ci = Math.floor(x / SIZE), cj = Math.floor(z / SIZE); let n = 0;

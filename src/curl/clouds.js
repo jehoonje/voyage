@@ -1,4 +1,4 @@
-// Great white clouds inside the curled-up land (?curl): along the join overhead, and in the two ways out of the tube, where
+// Great white clouds inside the curled-up land (index.js): along the join overhead, and in the two ways out of the tube, where
 // the land is coarsest and gives way to the sky. They are the rolled autumn land's own clouds (../roll/cloudsView.js: solid
 // shapes that carry their light with them), the coarser cut of each. They swell up as the land closes and are gone before it lies
 // flat; drawn before the land behind them, so what they cover is not worked out at all.
@@ -25,7 +25,7 @@ export function createCurlClouds(scene, land, sky) {
   }
   const m = new THREE.Matrix4(), turn = new THREE.Quaternion(), about = new THREE.Quaternion(), q = new THREE.Quaternion(), axis = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), at = new THREE.Vector3(), s = new THREE.Vector3(), ball = new THREE.Sphere(), sees = Object.getPrototypeOf(new THREE.Frustum()).intersectsSphere;
   return {
-    group, fetch: fetchThem, list,
+    group, fetch: fetchThem, list, samples: () => list.slice(0, 1).map((o) => new THREE.Mesh(o.mesh.geometry, o.mesh.material)),
     /** c: how closed; the frustum: the camera's */
     update(c, frustum) {
       const grow = Math.min(1, Math.max(0, (c - 0.52) / 0.42)); group.visible = grow > 0.01 && list.length > 0; if (!group.visible) return;
