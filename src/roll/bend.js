@@ -1,0 +1,82 @@
+// The bend (말기): what makes flat land into the inside of a great tube, in the vertex shader of everything that stands on it.
+//
+// All of this land is laid out flat (land.js), in metres round (x), up (y) and along (z). Each vertex, once it is where it
+// belongs on the flat, is turned about an axis 1/k metres above whoever is walking: what lies d metres to the side goes
+// d·k radians round. k = 0 leaves it flat; k = 1/R closes it. The one who walks is always at the very bottom, upright: no
+// gravity to turn, no camera to tip, and walking to the side brings round what was overhead.
+// Toward the far end the tube draws in and wanders off its line (uMouth), past where anyone can go.
+//
+// The same sum in JS (rolled, unrolled) for whatever is placed whole: the clouds, the camera's floor, what is in view.
+import * as THREE from 'three';
+import { R, MOUTH1, Z1 } from './land.js';
+
+export const BEND = {
+  uBend: { value: new THREE.Vector4(0, 1 / R, 0, 0) },   // x: where the walker is (m round); y: k; z, w: sin and cos of how far round they are, for the far end's wander
+};
+/** GLSL: vec3 rollP(vec3 p) a place on the flat to where it is drawn; vec3 rollN(vec3 n, float x) a direction there */
+export const BEND_GLSL = /* glsl */ `
+uniform vec4 uBend;
+#define MOUTH ${MOUTH1.toFixed(1)}
+#define MOUTH_L ${(Z1 - MOUTH1).toFixed(1)}
+vec3 rollP(vec3 p){
+  float d = p.x - uBend.x, a = d * uBend.y, h = a * .5, sh = sin(h), ch = cos(h), sc = abs(h) < 1e-3 ? 1. : sh / h, c = 1. - 2. * sh * sh, s = 2. * sh * ch;
+  vec2 q = vec2(d * ch * sc - p.y * s, d * sh * sc + p.y * c);
+  float m = max(p.z - MOUTH, 0.) / MOUTH_L;
+  if (m > 0. && uBend.y > 0.) { // (it draws in toward the far opening, and turns aside)
+    float ax = 1. / uBend.y, k = smoothstep(0., 1., uBend.y * ${R.toFixed(3)}); m = min(m, 1.); float w = 1. - .8 * k * m * m * (3. - 2. * m);
+    q = vec2(0., ax) + (q - vec2(0., ax)) * w + vec2(uBend.w * .55 - uBend.z * .25, uBend.z * .55 + uBend.w * .25) * (m * m * 90. * k);
+  }
+  return vec3(uBend.x + q.x, q.y, p.z);
+}
+vec3 rollN(vec3 n, float x){ float a = (x - uBend.x) * uBend.y, c = cos(a), s = sin(a); return vec3(n.x * c - n.y * s, n.x * s + n.y * c, n.z); }
+`;
+/** set once a frame: the walker at x, k (per metre) */
+export function setBend(x, k) { const a = -x / R; BEND.uBend.value.set(x, k, Math.sin(a), Math.cos(a)); }
+
+/** where (x, y, z) on the flat is drawn: into out; returns how far round it is turned (rad) */
+export function rolled(x, y, z, out) {
+  const { x: px, y: k } = BEND.uBend.value, d = x - px, a = d * k, h = a / 2, sh = Math.sin(h), ch = Math.cos(h), sc = Math.abs(h) < 1e-4 ? 1 : sh / h;
+  out.set(px + d * ch * sc - y * Math.sin(a), d * sh * sc + y * Math.cos(a), z); return a;
+}
+/** and back: the flat place of something drawn at (X, Y): { x, y } into out */
+export function unrolled(X, Y, out) {
+  const { x: px, y: k } = BEND.uBend.value, d = X - px;
+  if (k < 1e-6) { out.x = X; out.y = Y; return out; }
+  const r = 1 / k, a = Math.atan2(d, r - Y); out.x = px + a * r; out.y = r - Math.hypot(d, r - Y); return out;
+}
+
+const PV = `
+  { vec4 bw = vec4(transformed, 1.);
+#ifdef USE_INSTANCING
+    bw = instanceMatrix * bw;
+#endif
+    bw = modelMatrix * bw; bw.xyz = rollP(bw.xyz); mvPosition = viewMatrix * bw; gl_Position = projectionMatrix * mvPosition; }`;
+/** any of three's own materials (and the game's, built on them) made to bend with the land */
+export function bends(mat) {
+  if (mat.userData.bends) return mat; mat.userData.bends = true;
+  const was = mat.onBeforeCompile, key = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : () => '';
+  mat.onBeforeCompile = (sh, r) => {
+    if (was) was.call(mat, sh, r);
+    Object.assign(sh.uniforms, BEND);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + BEND_GLSL)
+      .replace('#include <project_vertex>', '#include <project_vertex>\n' + PV)
+      .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
+  { mat3 bv = mat3(viewMatrix);
+#ifdef BEND_AT
+    float bx = BEND_AT;
+#else
+    vec4 bo = vec4(0., 0., 0., 1.);
+#ifdef USE_INSTANCING
+    bo = instanceMatrix * bo;
+#endif
+    float bx = (modelMatrix * bo).x;
+#endif
+    transformedNormal = bv * rollN(transpose(bv) * transformedNormal, bx); }`)
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0
+  worldPosition.xyz = rollP(worldPosition.xyz);
+#endif`);
+  };
+  mat.customProgramCacheKey = () => key() + '|bends';
+  return mat;
+}

@@ -99,6 +99,7 @@ import { createEmotes, EMOTES } from './emotes.js';
 import { createEmojiPops, EMOJI, EMOJI_GAP } from './emoji.js';
 import { createWheel } from './wheel.js';
 import { createOtherSide } from './other/side.js';
+import { createRollSide, either, rollStart } from './roll/side.js';
 import { createNet, cleanName } from './net.js';
 import { isClean, shown } from './clean.js';
 import { createSafety } from './safety.js';
@@ -831,7 +832,7 @@ const goals = createGoals({
   },
   seen: () => ({ mine: progress.minesFound(), lookout: (progress.state.lookouts || []).length, ruin: progress.state.visited.size, person: folk.met }),
   can: () => started && performance.now() - beganAt > 7000 && performance.now() > hushTill && !P.swim && !glider.active, hidden: () => !started || HUD_MENU() || folk.racing,
-  onOpen: () => { if (!side.held && !map.open) map.toggle(); }, onChange: () => map.request(),
+  onOpen: () => { if (!side.held && !side.trial && !map.open) map.toggle(); }, onChange: () => map.request(),
 });
 let hushTill = 0; // (somebody new is being told the first words till then: the next goal and the little tips come after)
 let beganAt = 0, tonightK = 0, tonightT = 0, tonightHeld = false, tonightSaid = false;
@@ -1191,7 +1192,7 @@ const input = createInput({
       const was = P.grounded; physics.jump(P); if (P.vy > 0 || !P.grounded) { tour.event('jump'); if (was) sfx.play('jump', { jitter: 0.08 }); }
     }
   },
-  onMap: () => { if (!side.held && !tour.active) map.toggle(); },
+  onMap: () => { if (!side.held && !side.trial && !tour.active) map.toggle(); },
   // drag the world with your thumb: push left and the scenery follows your thumb, bringing the right side round
   // look the way you push: right turns the view right, up looks up (and the camera stops following for a moment)
   onLook(dx, dy) { if (driverView.locked || feedback.active || side.held) return; if (hunting.scoped) { hunting.look(dx, dy); return; } if (camp.observing && !watcher.active) { camp.pan(dx, dy); return; } if (!tour.allows('look')) return; cam.yaw -= dx * 0.006; cam.pitch = driverView.on ? driverView.clampPitch(cam.pitch + dy * 0.004) : clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; tour.look(dx, dy); },
@@ -1354,7 +1355,7 @@ function sideContext() {
     else if (side.chestNear) { mode = 'chest'; label = tt('Open the chest'); }
     else if (side.wing.active) { mode = 'wingOff'; label = tt('Fold the wingsuit'); }
     else if (side.canWing || side.canLeap) { mode = 'wingOn'; label = tt('Wingsuit'); }
-    else if (P.swim) { if (P.dive) { mode = 'surface'; label = tt('Surface'); } else if (dive.canDive()) { mode = 'dive'; label = tt('Dive'); } }
+    else if (P.swim && !side.trial) { if (P.dive) { mode = 'surface'; label = tt('Surface'); } else if (dive.canDive()) { mode = 'dive'; label = tt('Dive'); } }
     else if (side.passage.heard && P.grounded) { mode = 'lensCall'; label = tt('Call out'); }
   }
   if (mode + label !== ctxMode) { ctxMode = mode + label; ctxBtn.textContent = label; ctxBtn.dataset.mode = mode; }
@@ -1985,7 +1986,7 @@ travelMenu.addEventListener('click', (e) => {
 function askLens() {
   if (side.held) return;
   travelPick = { kind: 'lens' }; document.getElementById('travelCall').hidden = true;
-  travelDlg.querySelector('b').textContent = tt('Travel to the sky lens?'); travelDlg.querySelector('small').textContent = tt('You will leave this place and arrive before the silver lens.');
+  travelDlg.querySelector('b').textContent = tt(side.trial ? 'Go back to the autumn walk?' : 'Travel to the sky lens?'); travelDlg.querySelector('small').textContent = tt(side.trial ? 'You will leave this place and arrive at the end of the walk.' : 'You will leave this place and arrive before the silver lens.');
   travelDlg.hidden = false; travelDlg.querySelector('.ok').focus();
 }
 /** ask before going (kind: camp | tent | friend) */
@@ -2994,7 +2995,7 @@ function putAllAway() {
 /* ---------- the other side of a sky lens (다른 세계: src/other/) ----------
    Call out three times before a lens and it takes you in; what is over there is a scene of its own, stepped by
    side.step while everything here stands still. This is what it needs of the game. */
-const side = createOtherSide({
+const SIDE_NEEDS = {
   renderer, scene, camera, post, hero, P, cam, tt, buzz, models, net, progress, map, dive, env, clouds, world, weather, bio, emotes, radarCv: document.getElementById('radarCv'),
   input: () => input, camPrefs: () => camPrefs, save: () => saveAll(), toast: (k, t, x) => progress.toast(k, t, x),
   suited: () => suited(),
@@ -3023,7 +3024,12 @@ const side = createOtherSide({
   clock: (dt) => { env.follow(worldTime()); updateDayNight(dt); },
   arrow: () => { rmArrow.style.transform = `rotate(${Math.atan2(Math.cos(P.face), Math.sin(P.face)) + Math.PI / 2}rad)`; },
   chips() { const bh = buffChips(progress).map((t) => `<span>${t}</span>`).join(''); if (bh !== buffsEl.dataset.was) { buffsEl.dataset.was = bh; buffsEl.innerHTML = bh; } },
-});
+  canCross: () => canBeTaken() && !vehicles.riding && !glider.active && !grapple.busy && !fishing.active && !work.busy && !indoorsNow(),
+};
+const lensSide = createOtherSide(SIDE_NEEDS);
+/* the rolled land (말려 올라간 단풍 세계: src/roll/), over the end of an autumn walk: another scene of its own, stepped the same way */
+const rollSide = createRollSide(SIDE_NEEDS), side = either(lensSide, rollSide);
+if (NET_LOCAL) Object.assign(window, { __roll: rollSide, __me: P, __cam: cam }); // (for looking at it from outside)
 document.getElementById('callBtn').addEventListener('click', () => { wheel.close(); emote('call'); });
 
 /* ---------- the tornado (토네이도: tornado.js, tornadoView.js, tornadoRide.js) ----------
@@ -3125,7 +3131,8 @@ function stepInner(now) {
   if (!started) { if (!startScreen.hidden || !introScreen.hidden) driftBg(dt); world.warm(renderer, camera, post.target); modelWarmer.tick(dt); draw(now); return; }
 
   folk.setAwake(!side.busy && !twister.on);
-  side.tick(dt); // a sky lens called to: it answers, and takes you (other/)
+  lensSide.tick(dt); // a sky lens called to: it answers, and takes you (other/)
+  rollSide.tick(dt, tour.active || lensSide.busy || twister.on); // (and the mist at the end of the autumn walk: roll/)
   if (side.on) { side.step(dt, now); lastFrameAt = performance.now(); return; }
   if (side.covered) { farland.update(P.x, P.z, env.light, 12); lastFrameAt = performance.now(); return; } // (nothing of home shows through the light: its time goes to getting the other side ready)
   if (twister.on) { try { tornadoStep(dt, now); } catch (e) { twister.abort(); env.water.visible = true; throw e; } if (!twister.on) env.water.visible = true; return; } // (carried off: on the ground again whatever happens)
@@ -3531,6 +3538,7 @@ function stepInner(now) {
   tour.update(dt, hs, inp.run);
   socialTick(dt);
   autoRes(now);
+  rollSide.haze(scene.fog); // (the mist at the end of the autumn walk: roll/)
   if (!coffee.active && !iglooGame.active) { draw(now); diary.afterDraw(renderer.domElement); } // brewing, stacking an igloo: they draw their own scene; the world's last frame waits behind
 }
 
@@ -3695,6 +3703,7 @@ function begin(cont) {
   syncMyHomes();
   // you left the game on the other side of a sky lens: back there (testing aid: ?other or ?other=x,z)
   if (DEBUG.has('other')) { const [x, z] = (DEBUG.get('other') || '').split(',').map(Number); side.resume(isFinite(x) && isFinite(z) ? { x, z, id: '' } : { x: 0, z: 114, id: '' }); }
+  else if (DEBUG.has('roll')) rollSide.startAt(rollStart(DEBUG.get('roll'))); // (testing aid: ?roll, ?roll=u,z, ?roll=in: straight into the rolled land; one's place at home stays as it was)
   else if (pos && progress.state.other && !DEBUG.has('at')) side.resume(progress.state.other);
 }
 

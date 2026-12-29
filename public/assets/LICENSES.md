@@ -271,6 +271,11 @@ Nothing was copied; these are the published methods the shaders follow.
 - Emotes in `src/character/emoteClips.js` (dance, bow, shrug, shy, stretch) — animations from **Mixamo** (Adobe),
   retargeted to the hiker. Used under Mixamo's terms: royalty-free in a game; the source files are not in the repo.
 
+## The rolled autumn land (`src/roll/`)
+
+- `roll-clouds.bin`: three cloud shapes and the light in them, worked out by `tools/roll-cloud.py` for this game. No outside source.
+- `textures/roll/litter.webp`, `litter-n.webp`: fallen leaves drawn by `tools/roll-litter.py` for this game. No outside source.
+
 ## The other side of a sky lens (`src/other/`)
 
 No new files. It is drawn from what the game already has: the shapes of `boulder-large.glb` and `rock-lichen.glb` (CC0, above) as its

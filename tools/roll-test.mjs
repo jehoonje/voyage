@@ -1,0 +1,57 @@
+// The rolled land (src/roll/): the land that curls up into a tube: the same place again after C metres round, its heights on
+// one sheet that the shader draws and the feet stand on; the way in at the end of the autumn walk and the same way out;
+// a body that walks right round it, over the ridge and through the lakes' shores, always on the ground; its trees; its words.
+//   node tools/roll-test.mjs
+import { readFileSync, statSync } from 'fs';
+import * as THREE from 'three';
+import * as L from '../src/roll/land.js';
+import { gate, byGate, fromGate, hazeAt, hazeIn, crosses, inward, outward, HAZE_FROM, OVER, IN_Z, OUT_ON } from '../src/roll/gate.js';
+import { createPhysics, RUN, SWIM_Y } from '../src/physics.js';
+import { sample } from '../src/world.js';
+import ko from '../src/i18n/ko.js';
+globalThis.addEventListener ??= () => {}; globalThis.matchMedia ??= () => ({ matches: false }); globalThis.localStorage ??= { getItem: () => null, setItem() {} };
+const B = await import('../src/roll/bend.js');
+let n = 0, bad = 0; const ok = (name, c, info = '') => { n++; if (!c) bad++; console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? '  ' + info : ''}`); };
+const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8'), size = (f) => statSync(new URL('../' + f, import.meta.url)).size;
+
+/* ---------- the land ---------- */
+{ let k = 0; const t = performance.now(); while (!L.bake(6)) k++; ok('its heights are worked out a little at a time', k > 5, `${k} pieces, ${(performance.now() - t).toFixed(0)} ms`); }
+{ let worst = 0, steep = 0; for (let j = 0; j < L.NZ; j++) for (let i = 0; i < L.NU; i++) { const d = Math.abs(L.SHEET.h[j * L.NU + ((i + 1) % L.NU)] - L.SHEET.h[j * L.NU + i]) / L.STEP; if (i === L.NU - 1) worst = Math.max(worst, d); else steep = Math.max(steep, d); }
+  ok('it comes round to itself without a step', worst <= steep, worst.toFixed(2)); ok('nowhere too steep to walk', steep < 1.15, steep.toFixed(2)); }
+ok('the same place a whole way round', [0, 13.7, 400, 1535.9].every((u) => [0, 330, 700, 1500].every((z) => Math.abs(L.height(u, z) - L.height(u + L.C, z)) < 1e-6 && Math.abs(L.drawn(u, z) - L.drawn(u - L.C, z)) < 1e-6)));
+ok('what the feet stand on is what the corners say', [0, 5, 77, 300].every((i) => [10, 200, 600].every((j) => Math.abs(L.drawn(i * L.STEP, L.Z0 + j * L.STEP) - L.SHEET.h[j * L.NU + i]) < 1e-4)));
+{ let wet = 0; for (const l of L.LAKES) if (L.drawn(l.u, l.z) < -4) wet++; ok('every lake is deep enough to swim in', wet === L.LAKES.length, wet); }
+{ let dry = 0, all = 0; for (let j = 0; j < L.NZ; j += 3) for (let i = 0; i < L.NU; i += 3) { const u = i * L.STEP, z = L.Z0 + j * L.STEP; if (L.lakeAt(u, z) < -0.2) { all++; if (L.SHEET.h[j * L.NU + i] > 0.5) dry++; } } ok('and no water but in them', dry === all, `${dry} of ${all}`); }
+ok('the ridge winds: its crest is under one a turn further in at the same place round', [0, 1, 2, 3].every((k) => Math.abs(L.coilAt(100, L.COIL_Z + (L.COIL * 100) / L.C + k * L.COIL)) < 10));
+ok('flat at the way in, closed by the first ridge', L.curl(IN_Z) === 0 && L.curl(L.COIL_Z) === 1);
+
+/* ---------- the bend ---------- */
+{ const v = new THREE.Vector3(), w = new THREE.Vector3(), f = {}; B.setBend(50, 1 / L.R);
+  B.rolled(50, 3, 0, v); ok('whoever walks stands where they stand', v.distanceTo(new THREE.Vector3(50, 3, 0)) < 1e-6);
+  B.rolled(50 + L.C / 2, 0, 0, v); B.rolled(50 - L.C / 2, 0, 0, w); ok('the two sides meet straight overhead', v.distanceTo(w) < 1e-3 && Math.abs(v.y - 2 * L.R) < 1e-3, v.y.toFixed(1) + ' m up');
+  let e = 0; for (const [x, y] of [[60, 4], [300, 20], [-500, 2], [700, 9]]) { B.rolled(x, y, 0, v); B.unrolled(v.x, v.y, f); e = Math.max(e, Math.hypot(L.near(f.x - x), f.y - y)); } ok('and back from where it is drawn to where it lies', e < 1e-3, e);
+  B.setBend(50, 1e-7); B.rolled(350, 8, 5, v); ok('unbent, it lies flat', v.distanceTo(new THREE.Vector3(350, 8, 5)) < 0.02); }
+
+/* ---------- the way over ---------- */
+{ const g = gate(); ok('the way in is the end of the metasequoia avenue', Math.abs(g.x + 1103) < 2 && Math.abs(g.z - 2012) < 2, `${g.x.toFixed(0)}, ${g.z.toFixed(0)}`);
+  ok('dry ground all along there', [-40, -20, 0, 10].every((d) => { const p = fromGate(d, 0); return sample(p.x, p.z).h > 1; }));
+  const q = fromGate(-20, 4), r = byGate(q.x, q.z); ok('its own measure, there and back', Math.abs(r.on + 20) < 1e-6 && Math.abs(r.side - 4) < 1e-6);
+  const p = fromGate(OVER + 1, 0), o = fromGate(OUT_ON, 0); ok('over it going in, not coming back', crosses(p.x, p.z, g.s * 3, g.c * 3) && !crosses(p.x, p.z, -g.s * 3, -g.c * 3)); ok('home again one is not taken straight back', !crosses(o.x, o.z, g.s * 3, g.c * 3));
+  ok('the mist is thick where the lands change, and none further off', hazeAt(p.x, p.z) > 0.9 && hazeIn(IN_Z) > 0.85 && hazeAt(...Object.values(fromGate(-HAZE_FROM - 5, 0))) === 0 && hazeIn(60) === 0);
+  ok('one goes on the way one was going', Math.abs(inward(g.a)) < 1e-9 && Math.abs(outward(inward(1.2)) - 1.2) < 1e-9); }
+
+/* ---------- a walk right round ---------- */
+{ const land = { groundAt: (x, z) => L.drawn(x, z), drawn: L.drawn }, ph = createPhysics(land, { colliders: () => [] }, { plain: true });
+  for (const z0 of [L.COIL_Z, 620, 1180]) { const P = { x: 0, y: L.drawn(0, z0), z: z0, vx: 0, vy: 0, vz: 0, grounded: true, face: 0, pace: 2.6 }; let t = 0, off = 0, up = 0; while (P.x < L.C && t < 400) { const s = P.swim; ph.step(P, 1 / 60, 1, 0, true); t += 1 / 60; if (!P.swim && !s && P.grounded) off = Math.max(off, Math.abs(P.y - L.drawn(P.x, P.z))); up = Math.max(up, P.y); }
+    ok(`right round from z = ${z0}, feet on the ground all the way`, P.x >= L.C && off < 0.05 && Math.abs(P.y - L.drawn(0, P.z)) < 1, `${t.toFixed(0)} s, ${up.toFixed(0)} m up at most`); }
+  const P = { x: 0, y: L.drawn(0, 330), z: 330, vx: 0, vy: 0, vz: 0, grounded: true, face: 0, pace: 1, jumpH: 2.4, light: 0.72 }; ph.jump(P); let top = 0; for (let i = 0; i < 200; i++) { ph.step(P, 1 / 60, 0, 0, false); top = Math.max(top, P.y - L.drawn(0, 330)); } ok('one jumps higher there, and comes down', top > 3 && P.grounded, top.toFixed(1) + ' m'); }
+
+/* ---------- the trees ---------- */
+{ const a = L.treesIn(3, 12), b = L.treesIn(3 + L.C / L.TILE, 12); ok('the wood comes round too', a === b && a.length > 0); let wet = 0, many = 0, near = 9; for (let j = 0; j < 32; j++) for (let i = 0; i < L.C / L.TILE; i++) { const l = L.treesIn(i, j); many += l.length / L.TREE; for (let k = 0; k < l.length; k += L.TREE) if (l[k + 1] < 0.3) wet++; }
+  ok('none of them stands in the water', wet === 0, `${many} trees`); for (const t of L.AVENUE) near = Math.min(near, Math.abs(t.u - L.pathU(t.z))); ok('the avenue leaves its path clear', near > 3, near.toFixed(1) + ' m'); }
+
+/* ---------- its files, its words, its place in the game ---------- */
+ok('what it downloads stays small', ['roll-clouds.bin', 'textures/roll/litter.webp', 'textures/roll/litter-n.webp'].reduce((s, f) => s + size('public/assets/' + f), 0) < 1.7e6);
+{ const src = read('src/roll/side.js'), said = [...src.matchAll(/tt\('((?:[^'\\]|\\.)+)'/g)].map((m) => m[1]), names = [...src.match(/const NAMES = \{(.*?)\};/s)[1].matchAll(/: '([^']+)'/g)].map((m) => m[1]); ok('all it says is said in Korean too', [...said, ...names, 'Go back to the autumn walk?', 'You will leave this place and arrive at the end of the walk.', 'The Rolled Autumn'].every((k) => ko[k]), [...said, ...names].filter((k) => !ko[k]).join(' | ')); }
+{ const m = read('src/main.js'), names = new Set([...m.matchAll(/(?<![\w./])side\.(?!js\b)(\w+)/g)].map((q) => q[1])), src = read('src/roll/side.js'); const miss = [...names].filter((k) => !new RegExp(`(get ${k}\\(|\\b${k}[:(,]|\\b${k} \\})`).test(src.slice(src.indexOf('  return {\n    passage')))); ok('it answers to every name the game asks the other side by', miss.length === 0, miss.join(', ')); }
+console.log(`${n - bad}/${n}`); process.exit(bad ? 1 : 0);
