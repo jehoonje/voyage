@@ -3132,7 +3132,7 @@ function stepInner(now) {
 
   folk.setAwake(!side.busy && !twister.on);
   lensSide.tick(dt); // a sky lens called to: it answers, and takes you (other/)
-  rollSide.tick(dt, tour.active || lensSide.busy || twister.on); // (and the mist at the end of the autumn walk: roll/)
+  rollSide.tick(dt, tour.active || lensSide.busy || twister.on); // (and the hidden way at the end of the autumn walk: roll/)
   if (side.on) { side.step(dt, now); lastFrameAt = performance.now(); return; }
   if (side.covered) { farland.update(P.x, P.z, env.light, 12); lastFrameAt = performance.now(); return; } // (nothing of home shows through the light: its time goes to getting the other side ready)
   if (twister.on) { try { tornadoStep(dt, now); } catch (e) { twister.abort(); env.water.visible = true; throw e; } if (!twister.on) env.water.visible = true; return; } // (carried off: on the ground again whatever happens)
@@ -3538,7 +3538,6 @@ function stepInner(now) {
   tour.update(dt, hs, inp.run);
   socialTick(dt);
   autoRes(now);
-  rollSide.haze(scene.fog); // (the mist at the end of the autumn walk: roll/)
   if (!coffee.active && !iglooGame.active) { draw(now); diary.afterDraw(renderer.domElement); } // brewing, stacking an igloo: they draw their own scene; the world's last frame waits behind
 }
 

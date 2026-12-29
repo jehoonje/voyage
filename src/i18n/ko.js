@@ -1317,6 +1317,7 @@ export default {
   'twice as long, with the spice': '양념 덕에 두 배 오래', 'You run 10% faster for 4 minutes': '4분 동안 10% 빨리 달려요',
   'You run 10% faster for 3 minutes': '3분 동안 10% 빨리 달려요', 'Your turn': '이제 해 보세요',
   'Found {n} of {m} · {d} m': '{m}개 중 {n}개 찾음 · {d}m', 'All found · go back to them': '다 찾았어요 · 돌아가서 알려 주세요',
+  'Hidden place': '숨은 곳',
   'Gifts from people you met': '만난 사람들이 준 것', '{n} in use': '{n}개 쓰는 중',
   'Tap to fold up': '눌러서 접기', 'Tap to look through': '눌러서 펼치기',
   'Hare Mask': '토끼 가면', 'You turn into a hare · you jump 1.2 m higher and run 15% faster, and grazing animals do not fear you': '토끼로 변해요 · 1.2m 더 높이 뛰고 15% 빨라져요 · 초식동물이 안 무서워해요',
