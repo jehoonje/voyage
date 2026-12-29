@@ -8,6 +8,7 @@ import * as L from '../src/roll/land.js';
 import { gate, byGate, fromGate, hazeIn, seenFrom, crosses, inward, outward, HALF, IN_Z, OUT_Z, OUT_ON } from '../src/roll/gate.js';
 import { createPhysics, RUN, SWIM_Y } from '../src/physics.js';
 import { sample } from '../src/world.js';
+import { walkOf, WALK_CELL } from '../src/walks.js';
 import ko from '../src/i18n/ko.js';
 globalThis.addEventListener ??= () => {}; globalThis.matchMedia ??= () => ({ matches: false }); globalThis.localStorage ??= { getItem: () => null, setItem() {} };
 const B = await import('../src/roll/bend.js');
@@ -34,16 +35,18 @@ ok('flat at the way in, closed by the first ridge', L.curl(IN_Z) < 0.05 && L.cur
 
 /* ---------- the way over ---------- */
 { const g = gate(), eye = (on, side, up = 3) => { const p = fromGate(on, side); return seenFrom(p.x, g.y + up, p.z); };
-  ok('the hidden way stands on the metasequoia avenue, 18 m short of its end', Math.abs(Math.hypot(g.x - g.end.x, g.z - g.end.z) - 18) < 1 && Math.abs(g.end.x + 1103) < 2 && Math.abs(g.end.z - 2012) < 2, `${g.x.toFixed(0)}, ${g.z.toFixed(0)}`);
+  ok('the hidden way stands on the metasequoia avenue, 22 m short of its end', Math.abs(Math.hypot(g.x - g.end.x, g.z - g.end.z) - 21.6) < 1 && Math.abs(g.end.x + 1103) < 2 && Math.abs(g.end.z - 2012) < 2, `${g.x.toFixed(0)}, ${g.z.toFixed(0)}`);
   ok('dry ground before it and beyond', [-20, -10, 0, 10, 30].every((d) => { const p = fromGate(d, 0); return sample(p.x, p.z).h > 1; }));
   const q = fromGate(-20, 4), r = byGate(q.x, q.z); ok('its own measure, there and back', Math.abs(r.on + 20) < 1e-6 && Math.abs(r.side - 4) < 1e-6);
   ok('seen whole from the end of the walk, looking back', [-10, -18, -26, -34].every((d) => eye(d, 0) > 0.98));
   ok('not at all by one coming down the avenue, nor from its far side', [1, 5, 20, 60, 200].every((d) => [-6, 0, 6].every((s) => eye(d, s) === 0)));
-  ok('nor a few steps to the side', [-10, -18, -26].every((d) => eye(d, d * 0.36) === 0 && eye(d, -d * 0.36) === 0), `${(18 * 0.36).toFixed(1)} m at 18 m`);
+  ok('nor from out among the trees at the side', [-8, -14, -20, -26, -34].every((d) => { const s = 4.6 + 0.36 * -d; return eye(d, s) === 0 && eye(d, -s) === 0; }) && eye(-24, 9) === 0 && eye(-24, -9) === 0);
+  ok('close to it, seen from anywhere across the path', [-5.4, -3, 0, 3, 5.4].every((s) => eye(-9.5, s) > 0.9));
+  { const l = walkOf(Math.floor(-762 / WALK_CELL), Math.floor(2166 / WALK_CELL)).trees.map((t) => byGate(t.x, t.z)).filter((q) => Math.abs(q.on) < 1 && Math.abs(q.side) < 9); ok('it fills the path between two trees that stand face to face', l.length === 2 && l[0].side * l[1].side < 0 && l.every((q) => Math.abs(Math.abs(q.side) - HALF.w) < 0.7), l.map((q) => q.side.toFixed(1)).join(', ')); }
   ok('nor from far off, or from high in the air', eye(-70, 0) === 0 && eye(-20, 0, 40) === 0);
   let worst = 0; for (let d = -70; d < 5; d += 0.1) worst = Math.max(worst, Math.abs(eye(d, 1) - eye(d + 0.1, 1))); ok('it comes and goes softly', worst < 0.07, worst.toFixed(3));
   const go = (a, b, s = 0) => { const p = fromGate(a, s), o = fromGate(b, s); return crosses(p.x, p.z, o.x, o.z, g.y); };
-  ok('one goes in from its own side only', go(-1.2, -0.7) && !go(0.5, -1.2) && !go(3, 0) && !go(-9, -8)); ok('and through the oval, not past it', !go(-1.2, -0.7, HALF.w) && !go(-1.2, -0.7, -HALF.w));
+  ok('one goes in from its own side only', go(-1.2, -0.7) && !go(0.5, -1.2) && !go(3, 0) && !go(-9, -8)); ok('and anywhere across the path, not past the trees', [-5.5, -3, 0, 3, 5.5].every((s) => go(-1.2, -0.7, s)) && !go(-1.2, -0.7, HALF.w) && !go(-1.2, -0.7, -HALF.w));
   const o = fromGate(OUT_ON, 0); ok('home again one stands before it, on dry ground', byGate(o.x, o.z).on < -3 && sample(o.x, o.z).h > 1);
   ok('in there: clear air where one comes to, thick mist where it takes one home', hazeIn(IN_Z) === 0 && hazeIn(OUT_Z) > 0.8);
   ok('one goes on the way one was going', Math.abs(inward(g.a)) < 1e-9 && Math.abs(outward(inward(1.2)) - 1.2) < 1e-9); }
@@ -58,6 +61,20 @@ ok('flat at the way in, closed by the first ridge', L.curl(IN_Z) < 0.05 && L.cur
 /* ---------- the trees ---------- */
 { const a = L.treesIn(3, 12), b = L.treesIn(3 + L.C / L.TILE, 12); ok('the wood comes round too', a === b && a.length > 0); let wet = 0, many = 0, near = 9; for (let j = 0; j < 32; j++) for (let i = 0; i < L.C / L.TILE; i++) { const l = L.treesIn(i, j); many += l.length / L.TREE; for (let k = 0; k < l.length; k += L.TREE) if (l[k + 1] < 0.3) wet++; }
   ok('none of them stands in the water', wet === 0, `${many} trees`); for (const t of L.AVENUE) near = Math.min(near, Math.abs(t.u - L.pathU(t.z))); ok('the avenue leaves its path clear', near > 3, near.toFixed(1) + ' m'); }
+
+/* ---------- the stand-ins further off ---------- */
+{ const b = readFileSync(new URL('../public/assets/models/autumn.glb', import.meta.url)), n = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + n)), bin = b.subarray(28 + n), T = { 5126: Float32Array, 5123: Uint16Array, 5125: Uint32Array, 5121: Uint8Array };
+  const part = (name) => { const p = j.meshes[j.nodes.find((q) => q.name === name).mesh].primitives[0], g = new THREE.BufferGeometry(), get = (i) => { const a = j.accessors[i], v = j.bufferViews[a.bufferView], w = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[a.type], o = (v.byteOffset || 0) + (a.byteOffset || 0), K = T[a.componentType], z = K.BYTES_PER_ELEMENT, st = v.byteStride || w * z, out = new K(a.count * w); for (let k = 0; k < a.count; k++) out.set(new K(new Uint8Array(bin.subarray(o + k * st, o + k * st + w * z)).buffer), k * w); return new THREE.BufferAttribute(out, w, !!a.normalized); };
+    g.setAttribute('position', get(p.attributes.POSITION)); g.setAttribute('color', get(p.attributes.COLOR_0)); g.setIndex(get(p.indices)); return g; };
+  const leaves = (g) => { const p = g.attributes.position.array, ix = g.index.array, l = []; for (let t = 0; t < ix.length; t += 3) for (const w of [0, 1, 2]) for (const a of [0, 1, 2]) l.push([0, 1, 2].reduce((m, c) => m + p[ix[t + c] * 3 + a] * (c === w ? 0.6 : 0.2), 0)); return l; }; // (the leaves lie within their cards)
+  const wide = (p, y0, y1, k) => { const l = []; for (let i = 0; i < p.length; i += 3) if (p[i + 1] > y0 && p[i + 1] <= y1) l.push(Math.hypot(p[i], p[i + 2])); l.sort((a, c) => a - c); return l[Math.floor(l.length * k)] || 0; };
+  const S = await import('../src/roll/standIn.js'); let worst = 0, tall = 0, bark = true, tris = [];
+  for (const k of ['mapleA', 'mapleB', 'ginkgo', 'seqA', 'seqB']) { const c = part(k + '_crown'), t = part(k + '_trunk'), slim = k[0] === 's', g = S.standIn(c, t, slim ? 12 : 8, slim ? 9 : 12), ao = g.attributes.aAo.array, p = g.attributes.position.array, top = Math.max(...c.attributes.position.array.filter((_, i) => i % 3 === 1)); tris.push(g.index.count / 3);
+    const f = [...p].filter((_, i) => ao[Math.floor(i / 3)] > 0), l = leaves(c); tall = Math.max(tall, Math.abs(Math.max(...p.filter((_, i) => i % 3 === 1)) - top) / top);
+    for (let q = 0.35; q < 0.88; q += 0.18) { const a = wide(l, top * q, top * (q + 0.18), 0.9), e = wide(f, top * q, top * (q + 0.18), 0.6); worst = Math.max(worst, Math.abs(a - e) / Math.max(a, 1)); }
+    let low = 9, foot = 0; for (let i = 0; i < ao.length; i++) if (ao[i] < 0) { low = Math.min(low, p[i * 3 + 1]); if (p[i * 3 + 1] < 0.5) foot = Math.max(foot, Math.hypot(p[i * 3], p[i * 3 + 2])); } if (low > 0 || foot < 0.25) bark = false; }
+  ok('a tree far off has the outline of the tree it stands in for', worst < 0.3 && tall < 0.09, `${(worst * 100).toFixed(0)}% off at most, ${(tall * 100).toFixed(0)}% in height`); ok('and a trunk that stands on the ground', bark); ok('and stays cheap', tris.every((t) => t < 330), tris.join(', '));
+  const same = S.toneOf(0.4, 100, 500, 0), again = S.toneOf(0.4, 100, 500, 0); ok('its colour is its own, near or far', same.every((v, i) => v === again[i] && v > 0 && v < 1) && /cl\[c \+ a\] \* pt\[a\]/.test(read('src/roll/treesView.js')) && /q\.col\[n \* 3\] = cl\[c\]/.test(read('src/roll/treesView.js'))); }
 
 /* ---------- its files, its words, its place in the game ---------- */
 ok('what it downloads stays small', ['roll-clouds.bin', 'textures/roll/litter.webp', 'textures/roll/litter-n.webp'].reduce((s, f) => s + size('public/assets/' + f), 0) < 1.7e6);
