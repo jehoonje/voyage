@@ -8,7 +8,7 @@ let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m); if (!c) fails++; };
 const g = readFileSync(new URL('../src/grass.js', import.meta.url), 'utf8'), tx = readFileSync(new URL('../src/textures.js', import.meta.url), 'utf8');
 const reeds = g.slice(g.indexOf('const reeds = nearAndFar('), g.indexOf("/** the short straw of autumn ground"));
-ok(reeds.includes("edge: 0.25") && g.includes('uniforms.uEdge = { value: edge };') && g.includes('bladeGrid = grid, edge = 1 })'), 'the reeds hardly thinned edge-on, every other field as before');
+ok(reeds.includes("edge: 0.25") && g.includes('uniforms.uEdge = { value: edge };') && g.includes('bladeGrid = grid, edge = 1'), 'the reeds hardly thinned edge-on, every other field as before');
 ok(g.includes('.5 * uEdge * (1. - smoothstep(.1, .42, vEdge))'), 'in the cards\' own discard (a uniform: nothing more to work out)');
 const m = reeds.match(/if \(b === 'beach'\) \{ out\[0\] = ([\d.]+); out\[1\] = ([\d.]+); out\[2\] = ([\d.]+); \}/);
 const olive = [0.3, 0.35, 0.2], shade = 0.55 * 0.65 * 1.24; // (the reed picture's colour; lit in shade by the grass's ambient alone)
