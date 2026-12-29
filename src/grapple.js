@@ -2,27 +2,35 @@
 // tree and the next, swinging from one to another.
 //
 // A small physics model rather than a script:
-//   · the hook flies out (~140 m/s) to a point high on the trunk of a tree ahead (the one you face or steer toward,
-//     6–30 m off (further from Lv.15: grappleReach), not hidden behind a hill); when it bites, you are on the wire
-//   · on the wire: a steady pull along it (REEL_A), your weight (G_WIRE, lighter than on foot: the wire holds you),
-//     and the stick: pushing sideways or back gives a push that way (STEER_A) — the wire turns that into a swing,
-//     as a pendulum does (the wire only ever shortens: you are never let out further than you were)
+//   · the hook flies out (~140 m/s) to a point high on the trunk of a tree ahead: the FARTHEST one it can reach where you
+//     face or steer (chooseTree), 6–30 m off, further with every level past Lv.10 (grappleReach), with nothing standing
+//     between you and it; when it bites, you are on the wire
+//   · on the wire: a pull along it that takes you quicker and quicker the nearer you come to the tree (pullSpeed), your
+//     weight (G_WIRE, lighter than on foot: the wire holds you, and holds you up on its line), and the stick: pushing
+//     sideways or back gives a push that way (STEER_A) — the wire turns that into a swing, as a pendulum does (the wire
+//     only ever shortens: you are never let out further than you were)
 //   · let go (the button again, or Jump) and you fly on with what you had — the air barely slows you (P.flung) —
 //     and can fire again in the air, at the next tree
-//   · close to the tree you let go by yourself with a little kick up, to land on it or carry on past it
+//   · close to the tree you let go by yourself with a little kick up, the last of the speed taken off (ARRIVE_V), to land
+//     by it or carry on past it; held up on the way (a trunk, a rock), the wire lets go too (STUCK)
 // physics.js still moves you, stops you at trunks and walls, and lands you; this file only says how the wire pulls.
 import * as THREE from 'three';
 import { sample } from './world.js';
 
 const RANGE = 30, MIN_RANGE = 6;     // m: how far the hook reaches (at first), and the nearest a tree is worth a shot
-export const REACH_FROM = 15, REACH_STEP = 1.5, REACH_MAX = 60; // from Lv.15 each level lets it reach 1.5 m further, to 60 m (Lv.34)
+export const REACH_FROM = 11, REACH_STEP = 2, REACH_MAX = 80; // made at Lv.10; from Lv.11 each level lets it reach 2 m further, to 80 m (Lv.35: the nearest a phone's trees end is 96 m)
 /** how far the hook reaches at a level (m) */
 export const grappleReach = (lvl) => Math.min(REACH_MAX, RANGE + REACH_STEP * Math.max(0, (lvl | 0) - REACH_FROM + 1));
 const CONE = 1.1;                    // rad either side of where you aim that a tree can be picked
+const BODY = 0.35, FEET = 1;         // m: half your width past a trunk (physics.js RADIUS), and the room under the wire for your legs
+const KEEP = 1.1;                    // the tree already ringed stays so till another is this much better (no hopping about)
 const HOOK_V = 140;                  // m/s: the hook in flight
 const REEL_A = 34;                   // m/s²: the pull along the wire
 const REEL_V = 12;                   // m/s: how fast the wire is wound in
-const MAX_V = 26;                    // m/s: the fastest the wire takes you
+const MAX_V = 26;                    // m/s: the fastest you swing about on the wire
+const END_V = 18, END_PER_M = 0.45, END_MAX = 46; // m/s: how fast it has you by the tree: 18, and 0.45 more a metre of wire, to 46
+const ARRIVE_V = 26;                 // m/s: and the most you keep as you let go there (so a long haul flings you no further than a short one)
+const STUCK = 0.3, STUCK_V = 2;      // s of hardly moving (m/s) on the wire: something is in the way, it lets go
 const G_WIRE = 15;                   // m/s²: your weight on the wire
 const STEER_A = 16;                  // m/s²: the stick, pushing you about on the wire
 const HOLD = 3;                      // s: the longest one wire holds before it lets go
@@ -31,6 +39,68 @@ export const HIP = 1.35;             // m above P.y where the wire is held: the 
 const LET_GO_KICK = 5.5;             // m/s up as you let go by the tree
 export const THROW_LEAD = 0.14;      // s: the arm's whip forward (the throw clip, tools/grapple.blend.py RELEASE) before the hook leaves the hand
 const FIST = [0, -0.06, 0];          // the fist: 6 cm down the hand from the wrist (as main.js has it for you)
+
+/** how fast the wire takes you (m/s, along it), d metres from the tree on a wire that bit at len metres: from v0 (as it is
+ *  wound in, or what you came with) quicker and quicker to the end, as a magnet has it */
+export function pullSpeed(d, len, v0 = REEL_V) {
+  const end = Math.max(v0, Math.min(END_MAX, END_V + END_PER_M * len)), far = Math.max(1, len - MIN_RANGE * 0.25);
+  return v0 + (end - v0) * Math.min(1, Math.max(0, (len - d) / far));
+}
+
+/** where the hook bites a tree: up its trunk (lx, lz: a leaning palm's trunk drifts this far per metre up: chunks.js) */
+export const anchorOf = (t) => { const up = Math.min(9, Math.max(2.2, t.top * ANCHOR)); return { x: t.x + (t.lx || 0) * up, y: t.y + up, z: t.z + (t.lz || 0) * up }; };
+
+/** the land in the way? (sampled along the line, every 4 m or so; room: m kept free under it) */
+function clearLand(ground, ax, ay, az, bx, by, bz, room) {
+  const n = Math.max(8, Math.ceil(Math.hypot(bx - ax, bz - az) / 4));
+  for (let k = 1; k < n; k++) {
+    const f = k / n;
+    if (ground(ax + (bx - ax) * f, az + (bz - az) * f) > ay + (by - ay) * f - room) return false;
+  }
+  return true;
+}
+/** a trunk in the way of you, hauled along the line to tree t? (flat: a trunk stands taller than you fly) */
+function clearTrunks(trees, t, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1e-6;
+  for (const o of trees) {
+    if (o === t) continue;
+    const ox = o.x - ax, oz = o.z - az, f = (ox * dx + oz * dz) / l2;
+    if (f <= 0 || f >= 1) continue;
+    const r = o.r + BODY, ex = ox - dx * f, ez = oz - dz * f;
+    if (ex * ex + ez * ez < r * r) return false;
+  }
+  return true;
+}
+
+/**
+ * Which tree the hook takes: the FARTHEST in reach where you aim. trees: as world.grappleTrees gives them; me: { x, y, z }
+ * (y: the hands, HIP over the feet); (ux, uz): the aim, a unit vector; reach: m (grappleReach); ground(x, z): the land's
+ * height; walled(ax, ay, az, bx, by, bz): something built between; keep: the key of the tree ringed a moment ago.
+ * "Farthest where you aim" is distance times cos² of how far off the aim it stands: straight ahead every metre counts, at
+ * 45° half of it, so a turn of the camera or the stick picks another. Tried from the farthest in; the first you can be
+ * hauled to in a straight line — no hill, no trunk, no wall in the way — is it. None: the nearest the wire itself gets
+ * through to, as it always was. Returns { t, a } (the tree, where the hook bites) or null.
+ */
+export function chooseTree(trees, me, ux, uz, { reach, ground, walled = () => false, keep = null }) {
+  const found = [];
+  for (const t of trees) {
+    const a = anchorOf(t), dx = a.x - me.x, dz = a.z - me.z, flat = Math.hypot(dx, dz);
+    if (flat < MIN_RANGE + t.r) continue;
+    const d = Math.hypot(flat, a.y - me.y);
+    if (d > reach) continue;
+    const cos = (dx * ux + dz * uz) / flat;
+    if (cos < COS_CONE) continue;
+    found.push({ t, a, d, score: d * cos * cos * (t.key === keep ? KEEP : 1) });
+  }
+  found.sort((p, q) => q.score - p.score);
+  for (const { t, a } of found) {
+    if (clearTrunks(trees, t, me.x, me.z, a.x, a.z) && clearLand(ground, me.x, me.y, me.z, a.x, a.y, a.z, FEET) && !walled(me.x, me.y, me.z, a.x, a.y, a.z)) return { t, a };
+  }
+  found.sort((p, q) => p.d - q.d);
+  for (const { t, a } of found) if (clearLand(ground, me.x, me.y, me.z, a.x, a.y, a.z, 0.2) && !walled(me.x, me.y, me.z, a.x, a.y, a.z)) return { t, a };
+  return null;
+}
+const COS_CONE = Math.cos(CONE);
 
 /** what another player's game is told of your grapple (net.js 'md'): 'h:t:<x>:<y>:<z>' while the hook is thrown and on
  *  its way to (x, y, z), 'h:k:…' while you hang from it there; '' otherwise. To a tenth of a metre. */
@@ -84,43 +154,18 @@ export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUs
   const trees = [];
   let state = 'idle'; // idle · winding (the arm swings) · flying (the hook on its way) · hooked
   let windT = 0;
-  let anchor = null, tree = null, len = 0, holdFor = HOLD, flyT = 0, flyDur = 0, heldT = 0, lookT = 0, aimed = null, cool = 0;
+  let anchor = null, tree = null, len = 0, len0 = 0, v0 = REEL_V, rise = 0, stuckT = 0, lastX = 0, lastY = 0, lastZ = 0, holdFor = HOLD, flyT = 0, flyDur = 0, heldT = 0, lookT = 0, aimed = null, cool = 0;
   const from = new THREE.Vector3(), to = new THREE.Vector3(), tip = new THREE.Vector3();
 
   const unlocked = () => !!canUse();
-  const anchorOf = (t) => { const up = Math.min(9, Math.max(2.2, t.top * ANCHOR)); return { x: t.x + (t.lx || 0) * up, y: t.y + up, z: t.z + (t.lz || 0) * up }; }; // (lx, lz: a leaning palm's trunk drifts this far per metre up: chunks.js)
 
-  /** the hill in the way? (the terrain between your hip and the point, sampled along the line) */
-  function clearLine(ax, ay, az, bx, by, bz) {
-    for (let k = 1; k < 8; k++) {
-      const f = k / 8, x = ax + (bx - ax) * f, z = az + (bz - az) * f, y = ay + (by - ay) * f;
-      if (sample(x, z).h > y - 0.2) return false;
-    }
-    return true;
-  }
-
-  /** the best tree to shoot at from here, aiming along (ax, az): near the middle of the aim, a good way off, above you */
+  const ground = (x, z) => sample(x, z).h, me = { x: 0, y: 0, z: 0 };
+  /** the farthest tree to shoot at from here, aiming along (ax, az): chooseTree */
   function pick(ax, az) {
-    const al = Math.hypot(ax, az) || 1, ux = ax / al, uz = az / al;
-    const reach = grappleReach(level());
+    const al = Math.hypot(ax, az) || 1, reach = grappleReach(level());
     world.grappleTrees(P.x, P.z, reach, trees);
-    const found = [];
-    const hy = P.y + HIP;
-    for (const t of trees) {
-      const a = anchorOf(t), dx = a.x - P.x, dz = a.z - P.z, flat = Math.hypot(dx, dz);
-      if (flat < MIN_RANGE + t.r) continue;
-      const d = Math.hypot(flat, a.y - hy);
-      if (d > reach) continue;
-      const ang = Math.acos(Math.max(-1, Math.min(1, (dx * ux + dz * uz) / flat)));
-      if (ang > CONE) continue;
-      if (!clearLine(P.x, hy, P.z, a.x, a.y, a.z)) continue;
-      const score = ang * 9 + Math.abs(d - 16) * 0.35 - Math.max(0, Math.min(4, a.y - hy)) * 0.5;
-      found.push({ t, a, score });
-    }
-    // the best one with nothing built in the way (no tree hooked through a wall or a roof)
-    found.sort((p, q) => p.score - q.score);
-    for (let k = 0; k < found.length && k < 6; k++) if (!walled(P.x, hy, P.z, found[k].a.x, found[k].a.y, found[k].a.z)) return { t: found[k].t, a: found[k].a };
-    return null;
+    me.x = P.x; me.y = P.y + HIP; me.z = P.z;
+    return chooseTree(trees, me, ax / al, az / al, { reach, ground, walled, keep: aimed && aimed.t.key });
   }
 
   let realHook = null, flyF = 0, letGo = false;
@@ -134,8 +179,10 @@ export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUs
     hookHead.position.copy(to); hookHead.lookAt(from); hookHead.rotateY(Math.PI);
   }
 
-  function release(kick = 0) {
+  function release(kick = 0, most = Infinity) {
     if (state === 'idle') return;
+    const sp = Math.hypot(P.vx, P.vy, P.vz);
+    if (state === 'hooked' && sp > most) { const k = most / sp; P.vx *= k; P.vy *= k; P.vz *= k; }
     letGo = state === 'hooked'; // (let go of the rope: the body shows it — main.js plays grLetGo)
     state = 'idle'; anchor = tree = null;
     wire.visible = hookHead.visible = tail.visible = false;
@@ -208,12 +255,15 @@ export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUs
         if (f >= 1) { // it bites
           state = 'hooked';
           len = Math.hypot(anchor.x - P.x, anchor.y - (P.y + HIP), anchor.z - P.z);
-          holdFor = HOLD + Math.max(0, len - RANGE) / MAX_V; // (a longer wire, from Lv.15: held long enough to get there)
+          holdFor = HOLD + Math.max(0, len - RANGE) / MAX_V; // (a longer wire: held long enough to get there)
           if (fx) fx.chips(anchor.x, anchor.y, anchor.z, 6, tree ? tree.y : anchor.y - 3);
           if (sfx) sfx.play('chop', { vol: 0.55, rate: 1.4, at: { x: anchor.x, z: anchor.z } });
           buzz('medium');
           P.grounded = false; P.jumping = true; P.flung = false;
           if (P.vy < 2) P.vy = Math.max(P.vy, 2.5); // off the ground as the wire takes you
+          // the haul: how long it is, how steeply it rises, and what speed toward the tree you came with (in the air, off the last one)
+          len0 = len; rise = (anchor.y - (P.y + HIP)) / Math.max(0.1, len); stuckT = 0; lastX = P.x; lastY = P.y - 1; lastZ = P.z;
+          v0 = Math.max(REEL_V, Math.min(MAX_V, (P.vx * (anchor.x - P.x) + P.vz * (anchor.z - P.z)) / Math.max(0.1, len)));
         }
         return;
       }
@@ -223,13 +273,24 @@ export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUs
       let dx = anchor.x - hx, dy = anchor.y - hy, dz = anchor.z - hz;
       const d = Math.hypot(dx, dy, dz) || 1e-3;
       dx /= d; dy /= d; dz /= d;
-      if (d < (tree ? tree.r : 0.4) + 1.3 || heldT > holdFor) { release(LET_GO_KICK); return; } // there: let go, a little kick up
+      const toward = P.vx * dx + P.vy * dy + P.vz * dz, most = pullSpeed(d, len0, v0);
+      // there (or there before the next look at it): let go, a little kick up
+      if (d < (tree ? tree.r : 0.4) + 1.3 + Math.max(0, toward) * dt * 0.5 || heldT > holdFor) { release(LET_GO_KICK, ARRIVE_V); return; }
       if (walled(hx, hy, hz, anchor.x, anchor.y, anchor.z)) { release(); return; } // swung behind a wall, or one came between: the wire slips off
-      // the pull, your weight, and the stick (sideways or back; what points along the wire only adds to the pull)
-      let ax2 = dx * REEL_A + wx * STEER_A, ay2 = dy * REEL_A - G_WIRE, az2 = dz * REEL_A + wz * STEER_A;
+      stuckT = Math.hypot(P.x - lastX, P.y - lastY, P.z - lastZ) < STUCK_V * dt ? stuckT + dt : 0;
+      lastX = P.x; lastY = P.y; lastZ = P.z;
+      if (stuckT > STUCK) { release(LET_GO_KICK, ARRIVE_V); return; }
+      // the pull (stronger near the tree, as the speed it makes for: pullSpeed), your weight, and the stick (sideways or
+      // back; what points along the wire only adds to the pull)
+      const near = Math.min(1, Math.max(0, 1 - d / len0)), pull = REEL_A * (1 + near);
+      // sagging below the straight line you were shot along: the taut wire holds you up on it
+      const under = (dy - rise) * d, lift = under > 0 ? Math.max(0, Math.min(2 * G_WIRE, G_WIRE + under * 30 - (P.vy - toward * rise) * 8)) : 0;
+      const ax2 = dx * pull + wx * STEER_A, ay2 = dy * pull - G_WIRE + lift, az2 = dz * pull + wz * STEER_A;
       P.vx += ax2 * dt; P.vy += ay2 * dt; P.vz += az2 * dt;
-      const sp = Math.hypot(P.vx, P.vy, P.vz);
-      if (sp > MAX_V) { const k = MAX_V / sp; P.vx *= k; P.vy *= k; P.vz *= k; }
+      const over = P.vx * dx + P.vy * dy + P.vz * dz - most; // no quicker toward it than the pull has you by now
+      if (over > 0) { P.vx -= over * dx; P.vy -= over * dy; P.vz -= over * dz; }
+      const sp = Math.hypot(P.vx, P.vy, P.vz), top = Math.max(MAX_V, most);
+      if (sp > top) { const k = top / sp; P.vx *= k; P.vy *= k; P.vz *= k; }
       len = Math.max(0.5, Math.min(len, d) - REEL_V * dt); // wound in, never let out
       P.hooked = true; P.jumping = true; P.flung = false;
       // the body faces where you steer (the stick; let go of it and it turns to where you're flying), and the chest

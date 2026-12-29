@@ -697,7 +697,7 @@ const grapple = createGrapple({ scene, P, world, fx, sfx, buzz,
   // through the left fist below it. The fist: 6 cm down the hand from the wrist (as tools/grapple.blend.py has it)
   hands: (top, low) => { if (!hero.root.visible) return false; hero.point('handR', FIST, top); hero.point('handL', FIST, low); return true; },
   hookModel: () => models.make('grappleHook', { raw: true }),
-  level: () => progress.state.lvl }); // (from Lv.15 it reaches a little further each level: grappleReach)
+  level: () => progress.state.lvl }); // (from Lv.11 it reaches a little further each level: grappleReach)
 const winged = () => !!(progress.wing && progress.wing.on);
 /* the wingsuit (wingsuit.js): from the other side's vale; while it is worn it opens where the paraglider would */
 const wingsuit = (() => {
