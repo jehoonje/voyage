@@ -459,7 +459,7 @@ export function createEnvironment(scene, startTime = 0.3) {
   scene.add(stars);
 
   /** lighting summary for custom shaders (grass), post grade and gameplay */
-  const light = { day: 1, night: 0, dusk: 0, sunUp: 1, amb: new THREE.Color(), sun: new THREE.Color() };
+  const light = { day: 1, night: 0, dusk: 0, sunUp: 1, amb: new THREE.Color(), sun: new THREE.Color(), hemiSky: new THREE.Color(), hemiGround: new THREE.Color(), sunLin: new THREE.Color() }; // (hemi…, sunLin: the light the near ground's own material gets, as it gets it: for what has to look the same, farland.js)
   const fogTint = new THREE.Color(), tmpC = new THREE.Color();
   const NOBIO = { desert: 0, jungle: 0, snow: 0, sea: 0, forest: 0, cold: 0 };
   const NOWX = { cover: 0.3, rain: 0, snow: 0, dust: 0, fog: 0, storm: 0, flash: 0, rainbow: 0 };
@@ -608,6 +608,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     { const g = grey * 0.24 + storm * 0.2; light.amb.r *= 1 - g * 1.12; light.amb.g *= 1 - g; light.amb.b *= 1 - g * 0.8; }
     light.amb.r += after * 0.2; light.amb.g += after * 0.145; light.amb.b += after * 0.135;
     light.sun.copy(key.color).multiplyScalar((key.intensity / Math.PI) * 0.53);
+    light.hemiSky.copy(hemi.color).multiplyScalar(hemi.intensity / Math.PI); light.hemiGround.copy(hemi.groundColor).multiplyScalar(hemi.intensity / Math.PI); light.sunLin.copy(key.color).multiplyScalar(key.intensity / Math.PI);
 
     const nightVis = (1 - burn) * (1 - sstep(-0.16, 0, el)) * (1 - sstep(0.4, 0.8, cover)); // (from sunset into deep twilight: the brightest first, star_frag)
     skyU.uGalaxy.value = galaxy * (1 - sstep(-0.18, 0.02, el)) * (1 - sstep(0.4, 0.8, cover)); // (only once it is properly dark)

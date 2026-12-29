@@ -32,6 +32,11 @@ const FIRE_SHEET = { step: 12, n: 32, sink: 0.7, shave: 0 };
 // the great mesas' walls (greatMesas.js): 150 m of sheer rock, a stone's throw past the real ground, drawn at 12 m stood
 // over one like a slanting ceiling; at 6 m they stand up as walls
 const MESA_SHEET = { step: 6, n: 64, sink: 0.7, shave: 0 };
+/** the plain sheet's tiles nearest you while you are up in the air (gliding, flying): from up there the land just past
+ *  the real ground's edge (100 to 400 m on a phone) is seen from above and close, and at 24 m its corners showed as big
+ *  pale triangles. Laid only then, and only there (FINE_IN), and stepped back again once you are well past (FINE_OUT) */
+const FINE_SHEET = { step: 12, n: 32, sink: 0.7, shave: 0.5 };
+export const FINE_IN = 150, FINE_OUT = 420, FINE_UP = 45, FINE_DOWN = 30; // m: to a tile's nearest edge; m over the ground
 export const SHEETS = [{ step: 24, n: 16, reach: LOW ? 640 : 960, sink: 0.7, shave: 0.5 }, { step: 64, n: 24, reach: AIR_END + 100, sink: 3 }]; // (the coarse one to just past where the haze closes, airlight.js: it used to reach 3.5 km, all of it built a tile at a time as you went)
 /** how high the crowns stand over the ground, and their colour from afar */
 const WOOD = { forest: [7, 0.25, 0.37, 0.16], jungle: [9, 0.2, 0.36, 0.14], swamp: [4, 0.27, 0.31, 0.16] };
@@ -67,7 +72,7 @@ void main(){
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 const FRAG = /* glsl */ `
-uniform vec4 uInner; uniform vec3 uAmb, uSunC, uLDir, fogColor, uTop, uHorizon, uDir, uSunCol, uSnow; uniform float fogNear, fogFar, uDay, uTime;
+uniform vec4 uInner; uniform vec3 uAmb, uSunC, uHemiS, uHemiG, uSunL, uLDir, fogColor, uTop, uHorizon, uDir, uSunCol, uSnow; uniform float fogNear, fogFar, uDay, uTime;
 uniform sampler2D uAirNoise, tReady;
 varying vec3 vW, vN; varying vec4 vL; varying float vSh, vHot;
 ${AIR_GLSL}
@@ -89,7 +94,7 @@ void main(){
   // crowns: lumps of light and dark a tree or so across, each lit on its sunny side
   float a = tn(vW.xz * .13), b = tn(vW.xz * .13 + uLDir.xz * .35), m = tn(vW.xz * .021);
   vec3 g = vL.rgb * mix(.88 + .24 * m, (.78 + .3 * m) * (1. + (a - b) * 1.5 * fine), wood);
-  g *= 1. - (1. - tn(vW.xz * .05 + 7.)) * .14 * (1. - wood);
+  g *= 1. + (tn(vW.xz * .05 + 7.) - .5) * .14 * (1. - wood); // (light and dark about the land's own colour, as the near ground's grain is: it had only darkened)
   // snow (the land's own colour says so: world.js peakSnow): it stays white from afar, only a little mottled, as the
   // snow on the peaks does close by, and the bare rock shows through it only on the sheerest faces, so a snowy range
   // reads as snowy and not as a bare one
@@ -126,7 +131,12 @@ void main(){
     float lv = vHot + (f2 - .5) * 3. + (n1 - .5) * 5., w = max(fwidth(lv) * .75, .35); lava = smoothstep(-w, w, lv) * fire; bank = exp(min(lv, 0.) / 5.) * fire * (1. - lava) * step(-38., vHot);
   }
   float nl = max(dot(n, uLDir), 0.);
-  col = g * (uAmb * 1.25 + uSunC * nl * 1.35 * vSh);
+  // lit as the near ground's own material is (sky.js light.hemi…, sunLin: the sky's light by which way it faces, and the
+  // sun's): it had its own lighter recipe, half as bright again as that on level ground in the sun, which the haze hid
+  // from the ground, but from up in the air (gliding over the desert) the land just past the real ground's edge was a
+  // dark brown band beside the pale sand
+  // dark brown band beside the pale sand. (Woods keep the old one: the trees close by are lit by it too, vegetation.js)
+  col = g * mix((mix(uHemiG, uHemiS, n.y * .5 + .5) + uSunL * nl * vSh) / .92, uAmb * 1.25 + uSunC * nl * 1.35 * vSh, wood); // (/ .92: its colours are laid a little darker, below, for the woods' sake)
   if (fire > .01) { float hot = smoothstep(.5, 1.5, vL.r) * fire; col = mix(col, mix(vec3(.5, .05, .005), vec3(1.12, .4, .05), smoothstep(.25, 1., hot)) * (.75 + .5 * a), smoothstep(0., .45, hot)); }
   if (bank > .01) col += (g * 5. + .02) * vec3(1., .24, .045) * bank * .9; // (its light on the banks)
   if (lava > .001) {
@@ -176,8 +186,15 @@ export function behindCliff(x, z, r) {
 /** one tile of a sheet, as a generator: a few corners at a time (yields so the caller can stop between them). (The
  *  plain sheet is known by its step: createFarland hands in its own copy of it, so asking for SHEETS[0] itself never
  *  matched, and the finer sheets for the burning ring and the mesas were never laid.) */
-export function* tileOf(sheet, ti, tj) {
-  if (sheet.step === SHEETS[0].step) { const T = sheet.step * sheet.n, cx = (ti + 0.5) * T, cz = (tj + 0.5) * T, r = Math.hypot(cx, cz); if (r > FIRE_FROM - T * 0.4 && r < FIRE_TO + T * 0.4) sheet = FIRE_SHEET; else if (mesaVista(cx, cz, T * 0.75) > 0) sheet = MESA_SHEET; } // (seen from the air there, streams of lava want a finer one; and the great mesas' sheer walls, greatMesas.js, would be pyramids at 24 m)
+export function sheetFor(sheet, ti, tj, fine = false) {
+  if (sheet.step !== SHEETS[0].step) return sheet;
+  const T = sheet.step * sheet.n, cx = (ti + 0.5) * T, cz = (tj + 0.5) * T, r = Math.hypot(cx, cz);
+  if (r > FIRE_FROM - T * 0.4 && r < FIRE_TO + T * 0.4) return FIRE_SHEET; // (seen from the air there, streams of lava want a finer one)
+  if (mesaVista(cx, cz, T * 0.75) > 0) return MESA_SHEET; // (the great mesas' sheer walls, greatMesas.js, would be pyramids at 24 m)
+  return fine ? FINE_SHEET : sheet;
+}
+export function* tileOf(sheet, ti, tj, fine = false) {
+  sheet = sheetFor(sheet, ti, tj, fine);
   const { step, n, sink, shave = 0 } = sheet, hot = new Float32Array((n + 1) * (n + 1)).fill(-40), N = n + 3, W = n + 1; // (a corner more all round, for the slopes at its edges)
   const x0 = ti * n * step, z0 = tj * n * step, h = new Float32Array(N * N), land = new Float32Array(W * W * 4), lift = new Float32Array(W * W), c = [0, 0, 0];
   let hi = -Infinity;
@@ -214,14 +231,15 @@ export function* tileOf(sheet, ti, tj) {
   const pos = new Float32Array(W * W * 3), nrm = new Float32Array(W * W * 3);
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
     const k = (j * W + i) * 3, q = (j + 1) * N + i + 1;
-    // (a single corner standing up out of all those round it would be a spike here, where the land has a round bank: let half down)
-    const round = (h[q - 1] + h[q + 1] + h[q - N] + h[q + N]) / 4, up = shave && land[(j * W + i) * 4 + 3] !== 1 ? Math.min(4, Math.max(0, h[q] - round) * shave) : 0;
+    // (a single corner standing up out of all those round it would be a spike here, where the land has a round bank: let half down;
+    // not on the tile's edge, where it has to meet its neighbour, which may be laid finer and so would let it down otherwise)
+    const round = (h[q - 1] + h[q + 1] + h[q - N] + h[q + N]) / 4, up = shave && land[(j * W + i) * 4 + 3] !== 1 && i > 0 && j > 0 && i < n && j < n ? Math.min(4, Math.max(0, h[q] - round) * shave) : 0;
     pos[k] = i * step; pos[k + 1] = h[q] - up; pos[k + 2] = j * step;
     const nx = h[q - 1] - h[q + 1], nz = h[q - N] - h[q + N], l = Math.hypot(nx, 2 * step, nz);
     nrm[k] = nx / l; nrm[k + 1] = 2 * step / l; nrm[k + 2] = nz / l;
   }
   // (the finer one's edges as its neighbours have them, that lie twice as coarse: no gap between)
-  if (sheet === FIRE_SHEET || sheet === MESA_SHEET) { // (every 24 m along its edges, as its neighbours of the plain sheet have it; between, straight from one to the next)
+  if (sheet === FIRE_SHEET || sheet === MESA_SHEET || sheet === FINE_SHEET) { // (every 24 m along its edges, as its neighbours of the plain sheet have it; between, straight from one to the next)
     const R = SHEETS[0].step / step;
     for (const [o, d] of [[0, 1], [n * W, 1], [0, W], [n, W]]) for (let i = 0; i < n; i++) {
       const b = i - (i % R); if (b === i) continue;
@@ -259,7 +277,7 @@ export function createFarland(scene, env, world) {
   const shared = {
     tReady: { value: tReady },
     uAmb: { value: new THREE.Color() }, uSunC: { value: new THREE.Color() }, uLDir: { value: new THREE.Vector3(0, 1, 0) },
-    fogColor: { value: new THREE.Color() }, fogNear: { value: 60 }, fogFar: { value: 190 }, uSunCol: env.waterUniforms.uSunCol, uTime: S.uTime,
+    fogColor: { value: new THREE.Color() }, fogNear: { value: 60 }, fogFar: { value: 190 }, uSunCol: env.waterUniforms.uSunCol, uTime: S.uTime, uHemiS: { value: new THREE.Color() }, uHemiG: { value: new THREE.Color() }, uSunL: { value: new THREE.Color() },
     uTop: S.uTop, uHorizon: S.uHorizon, uDir: S.uDir, uDay: S.uDay, uCloudMap: S.uCloudMap, ...AIR,
   };
   const sheets = SHEETS.map((sh) => {
@@ -276,22 +294,27 @@ export function createFarland(scene, env, world) {
       const near = (i, j) => Math.hypot(Math.max(0, i * T - px, px - (i + 1) * T), Math.max(0, j * T - pz, pz - (j + 1) * T)); // m to the tile's nearest edge
       for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
         const ti = ci + i, tj = cj + j, d = near(ti, tj);
-        if (d < sh.reach && !sh.tiles.has(ti + ',' + tj)) want.push({ sh, ti, tj, d: d + (sh === sheets[0] ? 0 : 200) });
+        if (d >= sh.reach) continue;
+        const t = sh.tiles.get(ti + ',' + tj);
+        if (!t) { want.push({ sh, ti, tj, d: d + (sh === sheets[0] ? 0 : 200), fine: sh === sheets[0] && high && d < FINE_IN }); continue; }
+        // (up in the air the plain sheet's nearest tiles are laid again finer; once well past, coarse again: the old one stays till the new one is done)
+        const fine = t.fine ? d < FINE_OUT : high && d < FINE_IN;
+        if (sh === sheets[0] && fine !== t.fine && sheetFor(sh, ti, tj, fine) !== sheetFor(sh, ti, tj, t.fine)) want.push({ sh, ti, tj, d: d + (fine ? 0 : 400), fine });
       }
       for (const [key, t] of sh.tiles) if (near(t.ti, t.tj) > sh.reach + T * 0.75) { group.remove(t.mesh); t.mesh.geometry.dispose(); sh.tiles.delete(key); }
     }
     want.sort((a, b) => b.d - a.d); // (taken from the end: the nearest first)
   }
   function finish(q, r) {
-    const { sh, ti, tj } = q, key = ti + ',' + tj;
-    if (sh.tiles.has(key)) return;
+    const { sh, ti, tj } = q, key = ti + ',' + tj, old = sh.tiles.get(key);
+    if (old) { if (old.fine === !!q.fine) return; group.remove(old.mesh); old.mesh.geometry.dispose(); }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(r.pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(r.nrm, 3)); geo.setAttribute('aLand', new THREE.BufferAttribute(r.land, 4)); geo.setAttribute('aLift', new THREE.BufferAttribute(r.lift, 1));
     geo.setAttribute('aHot', new THREE.BufferAttribute(r.hot, 1)); geo.setIndex(indexOf(r.n));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(sh.size / 2, r.hi / 2, sh.size / 2), sh.size * 0.72 + Math.max(0, r.hi));
     const mesh = new THREE.Mesh(geo, sh.mat);
     mesh.position.set(r.x0, 0, r.z0); mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.renderOrder = 850; // (after the near world: most of it is hidden behind that)
-    group.add(mesh); sh.tiles.set(key, { ti, tj, mesh });
+    group.add(mesh); sh.tiles.set(key, { ti, tj, mesh, fine: !!q.fine });
   }
   /** is every tile the finer sheet wants within r metres there? (the coarse one only steps back once it is) */
   function covered(px, pz, r) {
@@ -299,25 +322,26 @@ export function createFarland(scene, env, world) {
     for (let j = Math.floor((pz - r) / T); j <= Math.floor((pz + r) / T); j++) for (let i = Math.floor((px - r) / T); i <= Math.floor((px + r) / T); i++) if (!sh.tiles.has(i + ',' + j)) return false;
     return true;
   }
-  let planAt = null;
+  let planAt = null, high = false, highT = 0;
   return {
     group,
     /** testing aid: tiles laid, tiles still to come */
-    get state() { return { near: sheets[0].tiles.size, far: sheets[1].tiles.size, waiting: want.length + (job ? 1 : 0) }; },
+    get state() { let fine = 0; for (const t of sheets[0].tiles.values()) if (t.fine) fine++; return { near: sheets[0].tiles.size, far: sheets[1].tiles.size, fine, high, waiting: want.length + (job ? 1 : 0) }; },
     setOn(v) { on = v; group.visible = v; },
     /** call every frame, after the sky is set. L: env.light; ms: how long it may work on new tiles this frame */
-    update(px, pz, L, ms = budget) {
+    update(px, pz, L, ms = budget, camY) {
       if (!on) return;
+      if (camY !== undefined && ++highT > 20) { highT = 0; const up = camY - Math.max(0, sample(px, pz).h), h = high ? up > FINE_DOWN : up > FINE_UP; if (h !== high) { high = h; planAt = null; } } // (how high over the ground: a few times a second)
       if (!planAt || Math.hypot(px - planAt[0], pz - planAt[1]) > 90) { planAt = [px, pz]; plan(px, pz); }
       const t0 = performance.now();
       while (performance.now() - t0 < ms) {
-        if (!job) { const q = want.pop(); if (!q) break; job = { q, it: tileOf(q.sh, q.ti, q.tj) }; }
+        if (!job) { const q = want.pop(); if (!q) break; job = { q, it: tileOf(q.sh, q.ti, q.tj, q.fine) }; }
         const r = job.it.next();
         if (r.done) { finish(job.q, r.value); job = null; }
       }
       const f = scene.fog;
       if (f) { shared.fogColor.value.copy(f.color); shared.fogNear.value = f.near; shared.fogFar.value = f.far; }
-      shared.uAmb.value.copy(L.amb); shared.uSunC.value.copy(L.sun); shared.uLDir.value.copy(S.uDir.value);
+      shared.uAmb.value.copy(L.amb); shared.uSunC.value.copy(L.sun); if (L.hemiSky) { shared.uHemiS.value.copy(L.hemiSky); shared.uHemiG.value.copy(L.hemiGround); shared.uSunL.value.copy(L.sunLin); } shared.uLDir.value.copy(S.uDir.value);
       if (world && (readyT ^= 1)) markReady(px, pz);
       // the coarse sheet steps back where the finer one is, once it is all there
       const r = sheets[0].reach * 0.86;

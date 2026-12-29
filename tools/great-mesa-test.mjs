@@ -51,7 +51,7 @@ ok('the tops bare red rock to the ground shader', n > 0 && rockTop === n, `${roc
 // the view: the haze stands back among them, and the far land is laid finer over them
 ok('among them the haze stands back (as at the great falls)', mesaVista(t.x, t.z) === 1 && mesaVista(0, 0) === 0);
 const fl = fs.readFileSync(new URL('../src/farland.js', import.meta.url), 'utf8'), wv = fs.readFileSync(new URL('../src/wondersView.js', import.meta.url), 'utf8');
-ok('...the far land there with the same red rock beds as close by', fl.includes('mesaVista(cx, cz, T * 0.75) > 0) sheet = MESA_SHEET') && fl.includes('float gmW = smoothstep(34800., 35600., length(vW.xz))') && wv.includes('mesaVista(px, pz)'));
+ok('...the far land there with the same red rock beds as close by', fl.includes('if (mesaVista(cx, cz, T * 0.75) > 0) return MESA_SHEET') && fl.includes('float gmW = smoothstep(34800., 35600., length(vW.xz))') && wv.includes('mesaVista(px, pz)'));
 // the far land picks its finer sheets for the copy of the plain sheet the game hands it (it had compared with SHEETS[0]
 // itself, so neither the burning ring's 12 m sheet nor the mesas' ever came into use)
 {
