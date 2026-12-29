@@ -290,6 +290,10 @@
     <div class="dlg-row"><button type="button" id="travelCancel" data-i18n>Cancel</button><button type="submit" class="ok" data-i18n>Go</button></div>
     <button type="button" id="travelCall" data-i18n hidden>Call them over here instead</button>
   </form>
+  <form id="quitDlg" class="hud dlg" role="alertdialog" aria-labelledby="quitT" aria-describedby="quitS" hidden>
+    <label><b id="quitT" data-i18n>Give up this quest?</b><small id="quitQ"></small><small id="quitS" data-i18n>You keep everything you were given. Go back to them any time to carry on from here.</small></label>
+    <div class="dlg-row"><button type="button" id="quitCancel" data-i18n>Keep going</button><button type="submit" class="ok" data-i18n>Give up</button></div>
+  </form>
   <div id="fade" aria-hidden="true"></div>
   <!-- through a sky lens: rings of light, moved by the browser alone while the worlds change places behind them (other/passage.js) -->
   <div id="warp" aria-hidden="true" hidden><i></i><i></i></div>

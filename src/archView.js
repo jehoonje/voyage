@@ -40,6 +40,7 @@ export function createArches(scene) {
       const w = new Worker(new URL('./archWorker.js', import.meta.url), { type: 'module' });
       w.onmessage = (e) => { make(e.data); w.terminate(); };
       w.onerror = () => { w.terminate(); buildHere(); };
+      w.postMessage(0); // (it sculpts only once asked)
     } catch { buildHere(); }
   }
   async function buildHere() { // (no workers here: sculpt them in place, once)

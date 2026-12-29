@@ -61,7 +61,7 @@ ok('below Lv.6 it says when people begin to ask', /Lv\.6/.test(html())); progres
   const order = [...html().matchAll(/data-gift="(\w+)"/g)].map((m) => m[1]).filter((id) => GIVERS[id] && partOf(id) === 'wear').map(lv); ok('  what is open now at the top, then level by level', order.every((l, i) => !i || order[i - 1] <= l), order.join(' '));
   rewards.mark('md1'); craft.render(); const Q = ko ? '콩 까는 할머니' : 'the bean lady';
   ok('one under way: said at the top, and the tips of the others say it comes first', html().includes(Q) && !/❗/.test(html()) && !/Lv\.|퀘스트|quest/.test(tip('chair')) && /퀘스트 다음에|After the quest/.test(tip('fireworks')) && /Lv\.30/.test(tip('goatshoes')), tip('fireworks').replace(/<[^>]+>/g, ''));
-  rewards.unmark('md1'); progress.state.lvl = 30; craft.render(); ok('at Lv.30 nothing waits for a level any more', !/Lv\./.test(html())); }
+  delete rewards.done.md1; progress.state.lvl = 30; craft.render(); ok('at Lv.30 nothing waits for a level any more', !/Lv\./.test(html())); }
 { const p = giftParts({ own: () => false, done: {}, at, ko }); ok('each part has the nearest to get at the top', p.every((q) => q.rows.every((r, i) => !i || q.rows[i - 1].how.d <= r.how.d))); ok('the parts hold all of them once', p.length === PARTS.length && p.flatMap((q) => q.rows).length === ids.length && ids.every((id) => PARTS.some(([k]) => k === partOf(id)))); }
 rewards.give('chair'); rewards.keep('rabbitmask'); craft.render();
 ok('what is yours is not greyed, and needs no tip', ['chair', 'rabbitmask'].every((id) => { const r = rowOf(id); return r[1] === 'gift' && !/class="getby"/.test(r[2]); }));

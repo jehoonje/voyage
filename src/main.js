@@ -533,6 +533,7 @@ const map = createMap(progress, () => P, {
   // the one ❗ to go to (goals.js headFor). In the first days it is what the line on the screen says and nothing else (jehoon, Dec 27); from Lv.6 on the people who have something to ask as well
   quiet: () => (progress.state.lvl || 1) < FREE_LVL && !!goals.goal, // (the first days: no ? on the great map either, only where to go now)
   getHead: () => { try { const g = goals.goal; if (g && g.here) return null; const free = folkLvl() >= FREE_LVL, pin = goals.pin; return headFor(pin ? [pin] : free ? folk.pins() : [], free ? folk.callers() : [], P); } catch { return null; } },
+  onGiveUp: (id, quest) => { const d = document.getElementById('quitDlg'); d.dataset.id = id; document.getElementById('quitQ').textContent = quest; d.hidden = false; document.getElementById('quitCancel').focus({ preventScroll: true }); }, // (asked first: the quest under way given up, folk.giveUp)
   getFolk: () => { try { const g = goals.pin; return g ? [...folk.pins(), g] : folk.pins(); } catch { return []; } }, // (and the next thing to go and see: goals.js) // whoever comes next in a story you have begun (folk/)
   getStorms: () => twister.marks(worldDay()), // the great sandstorms standing within 6 km of you, for as long as they stand (tornado.js)
   getBridges: () => bridgeList(), // the rope bridges, once the ground by one is charted (bridgeSites.js)
@@ -2008,6 +2009,8 @@ function askTravel(kind, id) {
   travelDlg.hidden = false; travelDlg.querySelector('.ok').focus();
 }
 document.getElementById('travelCall').addEventListener('click', () => { const t = travelPick; travelDlg.hidden = true; travelPick = null; if (t && t.kind === 'friend') callFriend(t.id); });
+document.getElementById('quitCancel').addEventListener('click', () => { document.getElementById('quitDlg').hidden = true; });
+document.getElementById('quitDlg').addEventListener('submit', (e) => { e.preventDefault(); const d = e.currentTarget; d.hidden = true; if (folk.giveUp(+d.dataset.id)) map.request(); });
 document.getElementById('travelCancel').addEventListener('click', () => { travelDlg.hidden = true; });
 travelDlg.addEventListener('submit', (e) => {
   e.preventDefault(); travelDlg.hidden = true;
@@ -2983,7 +2986,7 @@ function hardLanding(h) {
 
 /** taken (by a sky lens, by a tornado): every menu, window and held thing put away */
 function putAllAway() {
-  setMenu(false); setEmoteMenu(false); setTravelMenu(false); setHomeMenu(false); vehicles.closeMenu(); wheel.close(); inventory.close(); crafting.close?.(); travelDlg.hidden = true;
+  setMenu(false); setEmoteMenu(false); setTravelMenu(false); setHomeMenu(false); vehicles.closeMenu(); wheel.close(); inventory.close(); crafting.close?.(); travelDlg.hidden = document.getElementById('quitDlg').hidden = true;
   if (glider.suit) glider.reset(); if (map.open) map.toggle(); if (fishing.active) fishing.cancel(); if (homes.placing) homes.cancelPlacing(); if (compassView.open) compassView.close?.();
   emotes.stop(); grapple.reset(); falls.reset(); grClip = null; wingFall = false; input.reset(); hero.lantern(false);
 }
