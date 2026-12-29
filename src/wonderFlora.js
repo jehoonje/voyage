@@ -304,6 +304,8 @@ export function createWonderFlora(scene, world, camera) {
     /** m: the blossom hills' trees only this far (while their land stands curled up overhead others take over from there: curl/crowns.js) */
     set treesTo(m) { treesTo = m; },
     get blossomReady() { return files.blossom === 'ready'; },
+    /** a kind's parts (bark, leaves), as they are drawn: what a picture of it is taken from (curl/trees.js) */
+    partsOf(kind) { return meshes[kind]; },
     get sites() { return sites; },
     update(dt, px, pz, t) {
       wind.value = t;

@@ -1,102 +1,156 @@
-// The wood on the land overhead (index.js). The real trees (../chunks.js) stand only some hundred metres round you on a
-// phone, and past them the land is a coarse sheet with woods mottled onto it: right for a horizon, bare as a wall and a
-// ceiling. So while the land is curled up the same trees' crowns stand on that sheet: the very places the real ones will
-// stand (the same cells, the same chances), one in a few of them and wider for it, plain lumps and cones in the colour of their
-// wood. Laid a little at a time, square by square; where the real ground stands they are not (as the far land's sheet isn't).
+// The trees on the land overhead (index.js). The real ones (../chunks.js, ../wonderFlora.js) stand only some hundred metres round one
+// while the land is up; past them stand pictures of those very trees, each where the real one will stand, turned as it is turned, its
+// size: taken once from the real tree (its trunk, its boughs, its blossom) from eight sides and three heights, and laid on a card
+// that always faces the eye. So a tree seen across the ring has a trunk and the shape it has close by, and when the real one takes
+// over nothing changes but how fine it is. (Before, they were plain lumps on no trunk; jehoon, Dec 29: "모양이 다르고 나무기둥도 투명해서".)
+// Two triangles a tree. The pictures are taken a few a frame while the land still lies flat.
 import * as THREE from 'three';
 import { CHUNK } from '../reach.js';
 import { noiseTexture } from '../airlight.js';
-import { seesLand, CURL_SKY } from './bend.js';
+import { rimLight } from '../wind.js';
+import { TYPES, liteParts } from '../vegetation.js';
+import { FLORA_KINDS } from '../wonderFloraPlan.js';
+import { seesLand, CURL_SKY, SIDE, LAND, RING, ringGLSL } from './bend.js';
 
-/** m: how far the hills' real trees stand while the land is up. Further off their light make is thin and grey, meant for the haze: these take over */
+/** m: how far the hills' real trees stand while the land is up: these take over from there */
 export const NEAR = 125;
+/** a tree in bake.js's lists: x, y, z, size, turn, kind, r, g, b, how wide for its height */
+export const TREE = 10;
+/** which trees there are pictures of. HILLS: the blossom hills' own (their light make: wonderFlora.js); WOOD: the land's (vegetation.js) */
+export const HILLS = ['cherryA', 'cherryB', 'cherryC', 'cherryOld', 'redbud', 'tibetan', 'peach', 'almond'], WOOD = ['pine', 'snowpine', 'broad', 'birch', 'jungle', 'willow', 'palm', 'datepalm'];
 const BLOCK = 4, SIZE = BLOCK * CHUNK; // squares of ground to a side drawn as one
+const ATLAS = 2048, BIG = 128, SMALL = 64, SIDES = 8, UPS = [0.1, 0.62, 1.13], EDGE = 0.045, MILD = 0.68; // rad: how steeply down they are taken; EDGE: a cell's empty rim; MILD: kept this much darker, so a light petal fits
+/** where in the picture one of them is: x, y, side (px) */
+const cell = (k, up, side) => { const i = (k % 8) * SIDES * UPS.length + up * SIDES + side; return k < 8 ? [(i % 16) * BIG, Math.floor(i / 16) * BIG, BIG] : [(i % 32) * SMALL, 12 * BIG + Math.floor(i / 32) * SMALL, SMALL]; };
 
-/** a crown: one lump, or (near) one great one with smaller ones heaped about it */
-function lump(near) {
-  let s = 77; const rnd = () => (s = (s * 48271) % 2147483647) / 2147483647, pos = [], nor = [], col = [], ix = [], balls = near ? [[0, 4.5, 0, 2.2], [1.5, 3.6, 0.5, 1.45], [-1.2, 3.7, 1.1, 1.5], [-0.4, 3.5, -1.6, 1.45], [0.5, 5.9, -0.3, 1.35]] : [[0, 4.3, 0, 2.75]];
-  balls.forEach(([bx, by, bz, r], b) => {
-    const g = new THREE.IcosahedronGeometry(1, b === 0 && near ? 1 : 0), p = g.attributes.position, at = new Map(), n = pos.length / 3, id = [];
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), key = [x, y, z].map((v) => v.toFixed(3)).join(); if (!at.has(key)) { at.set(key, at.size); const j = 1 + (rnd() - 0.5) * 0.36, X = bx + x * j * r, Y = by + y * j * r * 0.92, Z = bz + z * j * r, l = Math.hypot(X, (Y - 3.6) * 1.1, Z) || 1, nx = x * 0.6 + X / l * 0.5, ny = y * 0.6 + (Y - 3.6) / l * 0.55, nz = z * 0.6 + Z / l * 0.5, m = Math.hypot(nx, ny, nz) || 1; pos.push(X, Y, Z); nor.push(nx / m, ny / m, nz / m); const ao = 0.34 + 0.72 * Math.min(1, Math.max(0, (Y - 1.8) / 4.6)); col.push(ao, ao, ao); } id.push(n + at.get(key)); }
-    for (let i = 0; i < id.length; i += 3) if (Math.max(pos[id[i] * 3 + 1], pos[id[i + 1] * 3 + 1], pos[id[i + 2] * 3 + 1]) > by - r * 0.35) ix.push(id[i], id[i + 1], id[i + 2]);
-  });
-  return made(pos, nor, col, ix);
+/** takes the pictures. partsOf(kind): a hill tree's meshes, once they are there */
+function createPictures(renderer, partsOf) {
+  const rt = new THREE.WebGLRenderTarget(ATLAS, ATLAS, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+  const one = new THREE.WebGLRenderTarget(BIG * 2, BIG * 2, { samples: 4, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  const sizes = Array.from({ length: 16 }, () => new THREE.Vector4(4, 4, 4, 1)); // how wide from its middle, half how high, how high its middle; and its own glow
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100), sc = new THREE.Scene(), flat = new THREE.Camera(), quad = new THREE.Scene(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3();
+  const copy = new THREE.ShaderMaterial({ uniforms: { t: { value: one.texture }, w: { value: 1 } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending, vertexShader: 'varying vec2 u; uniform float w; void main(){ u = uv * w; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'varying vec2 u; uniform sampler2D t; void main(){ gl_FragColor = texture2D(t, u); }' });
+  quad.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), copy)); quad.children[0].frustumCulled = false;
+  // (the leaves read from a smaller copy of their picture, as the real ones out where these take over)
+  const paint = (map, leaf, lit, soft, cut, own, snow, full = 0.55) => new THREE.ShaderMaterial({ uniforms: { map: { value: map }, lit: { value: lit }, soft: { value: soft }, snow: { value: snow }, less: { value: 1.4 }, full: { value: full } }, side: leaf ? THREE.DoubleSide : THREE.FrontSide, blending: THREE.NoBlending, defines: { ...(own ? { OWN: 1 } : {}), ...(leaf ? { LEAF: 1 } : {}) },
+    vertexShader: 'attribute vec3 color; varying vec2 u; varying vec3 c; void main(){ u = uv; c = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `varying vec2 u; varying vec3 c; uniform sampler2D map; uniform float lit, soft, snow, less, full; void main(){ vec4 t = texture2D(map, u, less);
+#ifdef LEAF
+#ifdef OWN
+      { vec2 q = u * vec2(textureSize(map, 0)), x = dFdx(q), y = dFdy(q); t.a *= 1. + full * clamp(.5 * log2(max(max(dot(x, x), dot(y, y)), 1.)) + less, 0., 6.); }
+#else
+      t.rgb = min(t.rgb / max(t.a, .08), 1.);
+#endif
+      if (t.a < ${cut.toFixed(2)}) discard;
+#endif
+      vec3 k = t.rgb * lit; if (soft > 0.) { float sl = dot(k, vec3(.299, .587, .114)); vec3 sp = 1. - (1. - mix(vec3(sl), k, 1. - .55 * soft)) * (1. - .3 * soft); k = mix(k, sp, min(1., soft * 1.6)); }
+      k = mix(k * c, vec3(.86, .92, .97) * (.55 + .45 * c.g), snow); gl_FragColor = vec4(k * ${MILD}, 1.); }` });
+  const jobs = [], done = new Set(), begun = new Set();
+  function begin(k) {
+    const hill = k < 8, name = (hill ? HILLS : WOOD)[k % 8], K = FLORA_KINDS[name]; let parts;
+    if (hill) { const far = partsOf(K.lod || name); if (!far) return; parts = far.map((m) => ({ geo: m.geometry, m: m.material, leaf: m.material.alphaTest > 0 })); }
+    else { const lite = liteParts(name); parts = TYPES[name].map(([geo, m], i) => ({ geo: (lite && lite[i]) || geo, m, leaf: m.alphaTest > 0 })); }
+    begun.add(k); let r = 0, y0 = 1e9, y1 = -1e9; const g = new THREE.Group(), soft = hill ? K.soft ?? 0.3 : 0;
+    for (const p of parts) { const P = p.geo.attributes.position; for (let i = 0; i < P.count; i++) { r = Math.max(r, Math.hypot(P.getX(i), P.getZ(i))); y0 = Math.min(y0, P.getY(i)); y1 = Math.max(y1, P.getY(i)); } const m = new THREE.Mesh(p.geo, paint(p.m.map, p.leaf, p.leaf && hill ? K.lit : p.m.color.r, p.leaf ? soft : 0, hill ? 0.5 : 0.3, hill, name === 'snowpine' && p.leaf ? 0.6 : 0, 0.55)); m.frustumCulled = false; g.add(m); }
+    sizes[k].set(r, (y1 - y0) / 2, (y0 + y1) / 2, hill ? K.glow || 0 : 0);
+    for (let a = 0; a < UPS.length; a++) for (let b = 0; b < SIDES; b++) jobs.push({ k, g, a, b, last: a === UPS.length - 1 && b === SIDES - 1 });
+  }
+  let fresh = false;
+  return {
+    texture: rt.texture, sizes, /** have all of these been taken? */ has: (ks) => ks.every((k) => done.has(k)),
+    /** some more of them */
+    step(ks, n = 8) {
+      const next = ks.find((k) => !begun.has(k)); if (next !== undefined) begin(next); /* (a kind a frame) */ if (!jobs.length) return;
+      const was = renderer.getRenderTarget(), auto = renderer.autoClear, shade = renderer.shadowMap.autoUpdate, cc = new THREE.Color(), ca = renderer.getClearAlpha(); renderer.getClearColor(cc); renderer.setClearColor(0, 0); renderer.autoClear = false; renderer.shadowMap.autoUpdate = false;
+      if (!fresh) { fresh = true; renderer.setRenderTarget(rt); renderer.clear(); }
+      while (n-- > 0 && jobs.length) {
+        const j = jobs.shift(), s = sizes[j.k], e = UPS[j.a], az = (j.b / SIDES) * Math.PI * 2, [x, y, w] = cell(j.k, j.a, j.b), h = s.y * Math.cos(e) + s.x * Math.sin(e), wide = 1 / (1 - 2 * EDGE);
+        cam.left = -s.x * wide; cam.right = s.x * wide; cam.top = h * wide; cam.bottom = -h * wide; cam.updateProjectionMatrix(); v.set(Math.sin(az) * Math.cos(e), Math.sin(e), Math.cos(az) * Math.cos(e)); cam.position.set(0, s.z, 0).addScaledVector(v, 50); cam.up.copy(up); cam.lookAt(0, s.z, 0);
+        sc.clear(); sc.add(j.g); one.viewport.set(0, 0, w * 2, w * 2); renderer.setRenderTarget(one); renderer.clear(); renderer.render(sc, cam);
+        copy.uniforms.w.value = w / BIG; rt.viewport.set(x, y, w, w); renderer.setRenderTarget(rt); renderer.render(quad, flat); if (j.last) { done.add(j.k); for (const m of j.g.children) m.material.dispose(); }
+      }
+      if (!jobs.length && ks.every((k) => begun.has(k))) { renderer.setRenderTarget(null); const gl = renderer.getContext(), t = renderer.properties.get(rt.texture).__webglTexture; renderer.state.bindTexture(gl.TEXTURE_2D, t); gl.generateMipmap(gl.TEXTURE_2D); renderer.state.unbindTexture(); }
+      renderer.setRenderTarget(was); renderer.setClearColor(cc, ca); renderer.autoClear = auto; renderer.shadowMap.autoUpdate = shade;
+    },
+  };
 }
-function cone(tiers) {
-  const pos = [], nor = [], col = [], ix = [], N = 6;
-  for (let t = 0; t < tiers; t++) { const y0 = 1 + t * (6.4 / tiers), top = y0 + 4.6 * (1 - t * 0.12) * (tiers === 1 ? 1.75 : 1), r = 2.35 * (1 - t / (tiers + 0.6)), n = pos.length / 3; for (let i = 0; i < N; i++) { const a = ((i + t * 0.5) / N) * 6.2832, q = r * (i % 2 ? 0.86 : 1.08); pos.push(Math.cos(a) * q, y0, Math.sin(a) * q); nor.push(Math.cos(a) * 0.86, 0.5, Math.sin(a) * 0.86); col.push(0.55, 0.55, 0.55); } pos.push(0, top, 0); nor.push(0, 1, 0); col.push(1.12, 1.12, 1.12); for (let i = 0; i < N; i++) ix.push(n + i, n + N, n + ((i + 1) % N)); }
-  return made(pos, nor, col, ix);
-}
-function made(pos, nor, col, ix) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(ix); return g; }
 
-/** bake: the land's picture, and the trees it picked (bake.js) */
-export function createCrowns(scene, farland, bake) {
-  const group = new THREE.Group(); group.name = 'curl-crowns'; scene.add(group);
-  const F = farland.materials[0].uniforms, U = { uGrow: { value: 0 }, uNear: { value: 1e3 }, tReady: F.tReady, uAirNoise: { value: noiseTexture() }, uTop: F.uTop, uHorizon: F.uHorizon, uCloudMap: F.uCloudMap, uTime: F.uTime };
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+/** bake: the land's picture, and the trees that stand there (bake.js) */
+export function createCrowns(renderer, scene, farland, bake, partsOf) {
+  const group = new THREE.Group(); group.name = 'curl-crowns'; scene.add(group); const pics = createPictures(renderer, partsOf);
+  const F = farland.materials[0].uniforms, U = { uGrow: { value: 0 }, uNear: { value: 1e3 }, tTrees: { value: pics.texture }, uSizes: { value: pics.sizes }, uRim: rimLight, uCurlB: LAND.uCurlB, tReady: F.tReady, uAirNoise: { value: noiseTexture() }, uTop: F.uTop, uHorizon: F.uHorizon, uCloudMap: F.uCloudMap, uTime: F.uTime };
+  const mat = new THREE.MeshLambertMaterial();
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uGrow, uNear; uniform sampler2D tReady; varying vec3 vLf; varying float vSe;').replace('#include <begin_vertex>', `#include <begin_vertex>
-  { vec2 at = instanceMatrix[3].xz; ivec2 ch = ivec2(floor(at / ${CHUNK}.)); float real = step(.5, texelFetch(tReady, ch & 15, 0).r) * step(max(abs(at.x - cameraPosition.x), abs(at.y - cameraPosition.z)), ${CHUNK * 7}.); transformed *= uGrow * (1. - real);
-#ifdef BLOOM
-    transformed = position * uGrow * smoothstep(uNear - 34., uNear - 8., distance(at, cameraPosition.xz));
-#endif
-    vSe = abs(dot((viewMatrix * vec4(instanceMatrix[3].xyz, 1.)).xyz - cuO.xyz, cuS.xyz)) / cuU.w; if (cuO.w > 0.) transformed *= 1. - smoothstep(.86, .94, vSe);
-    vLf = (instanceMatrix * vec4(position, 0.)).xyz + at.xyx * .37; }`);
-    // (foliage: light and dark clumps, ragged at the rim)
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+attribute vec4 aAt; attribute vec3 aHow; attribute vec3 aTint; uniform float uGrow, uNear; uniform vec4 uSizes[16], uCurlB; uniform sampler2D tReady;
+varying vec3 vTint, vSize, vWay; varying vec2 vQ; varying float vSe, vShow, vGlow; flat varying float vK;`)
+      // (the card stood up to face the eye: where the tree is drawn, not where it stands. Its light is that of the tree as it stands)
+      .replace('#include <beginnormal_vertex>', `
+  int kd = int(aHow.y + .5); vec4 sz = uSizes[kd]; float gw = aHow.z; mat3 V = mat3(viewMatrix); vec3 cuC = (viewMatrix * vec4(aAt.xyz + vec3(0., sz.z * aAt.w, 0.), 1.)).xyz;
+  vec3 cU = cuU.xyz, cS = cuS.xyz, cT = cross(cS, cU); float cA = clamp(dot(cuC - cuO.xyz, cS), -cuU.w, cuU.w) * cuO.w; vec3 cE = -curlV(cuC);
+  vec3 cV = normalize(cS * dot(cE, cS * cos(cA) + cU * sin(cA)) + cU * dot(cE, cU * cos(cA) - cS * sin(cA)) + cT * dot(cE, cT));
+  float cEl = asin(clamp(dot(cV, cU), 0., .98)); vec3 cR = normalize(cross(cU, cV)), cP = cross(cV, cR), cW = transpose(V) * cV;
+  vWay = vec3((atan(cW.x, cW.z) - aHow.x) / 6.2831853, cEl, 0.); vSize = vec3(sz.x, sz.y, 1.); vQ = position.xy * vec2(sz.x, sz.y * cos(cEl) + sz.x * sin(cEl)); vK = float(kd); vTint = aTint * 2.; vGlow = sz.w;
+  vSe = abs(dot(cuC - cuO.xyz, cS)) / cuU.w;
+  { ivec2 ch = ivec2(floor(aAt.xz / ${CHUNK}.)); float off = distance(aAt.xz, uCurlB.xy), real = step(.5, texelFetch(tReady, ch & 15, 0).r) * step(max(abs(aAt.x - cameraPosition.x), abs(aAt.z - cameraPosition.z)), ${CHUNK * 7}.);
+    vShow = uGrow * (kd < 8 ? smoothstep(uNear - 24., uNear - 12., off) : 1. - real) * (1. - smoothstep(.86, .94, vSe)) * (1. - smoothstep(uCurlB.w, ${RING.end - 20}., off)); }
+  vec3 objectNormal = transpose(V) * normalize(cU * .75 + (cR * position.x + cP * position.y + cV * .35) * .45);
+#ifdef USE_TANGENT
+  vec3 objectTangent = vec3(0.);
+#endif`)
+      .replace('#include <begin_vertex>', 'vec3 transformed = transpose(V) * (cuC + (cR * vQ.x * gw + cP * vQ.y) * aAt.w) + cameraPosition; if (vShow < .01) transformed = vec3(0.);');
+    // (which of its pictures: between two of them clump by clump, now one, now the other, so nothing jumps as one walks)
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vLf; varying float vSe; uniform sampler2D uAirNoise; uniform vec3 uTop, uHorizon; uniform float uTime;
-#ifdef BLOOM
-#define LEAST .4
-#else
-#define LEAST .62
-#endif
-float lfN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; }
-${CURL_SKY}`)
-      // (the haze before them, and the sky they go up into, as the land they stand on has it)
+varying vec3 vTint, vSize, vWay; varying vec2 vQ; varying float vSe, vShow, vGlow; flat varying float vK; uniform sampler2D tTrees; uniform sampler2D uAirNoise; uniform vec3 uTop, uHorizon; uniform float uTime, uRim;
+${ringGLSL()}${CURL_SKY}`)
       .replace('#include <fog_fragment>', `{ float dC = length(vFogPos), yC = uAirUp.w + dot(vFogPos, uAirUp.xyz); vec3 vv = vFogPos / max(dC, 1e-3);
     vec3 far = mix(fogColor, uHorizon * vec3(.9, .95, 1.), .85 * smoothstep(110., 900., dC)); far = mix(far, mix(uHorizon, uTop, pow(smoothstep(-.02, .65, dot(vv, uAirUp.xyz)), .75)), smoothstep(.0, .12, dot(vv, uAirUp.xyz)));
     gl_FragColor.rgb = curlSky(airOver(gl_FragColor.rgb, vv, dC, yC, far, fogNear, fogFar), transpose(mat3(viewMatrix)) * vv, vSe, yC, (transpose(mat3(viewMatrix)) * vFogPos + cameraPosition).xz); }`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-  { float a = lfN(vLf.xy * 1.5 + vLf.z * .7) * .55 + lfN(vLf.zy * 3.1 - vLf.x) * .45, rim = abs(dot(normalize(vNormal), normalize(vViewPosition))); if (a * .8 + rim * 1.7 < LEAST) discard; 
-#ifdef BLOOM
-    diffuseColor.rgb *= .58 + .78 * a; totalEmissiveRadiance += diffuseColor.rgb * .2;
-#else
-    diffuseColor.rgb *= .42 + 1.05 * a * a + .28 * a;
-#endif
-  }`);
+      .replace('#include <color_fragment>', `
+  { vec2 g = vQ / vSize.x * 9.; vec4 h = textureLod(uAirNoise, (floor(g) + .5 + vK * 7.) / 256., 0.); float h0 = fract(h.r * 7.31 + .13), h1 = fract(h.r * 3.17 + .57), a = floor(vWay.x * ${SIDES}. + h0), el = vWay.y, u = el < ${UPS[1]} ? step(h1, el / ${UPS[1]}) : 1. + step(h1, (el - ${UPS[1]}) / ${(UPS[2] - UPS[1]).toFixed(3)});
+    float e = u < .5 ? ${UPS[0]} : u < 1.5 ? ${UPS[1]} : ${UPS[2]}; float tall = vSize.y * cos(e) + vSize.x * sin(e), here = vSize.y * cos(el) + vSize.x * sin(el); /* (its crown keeps its place in the crown, its trunk stays one straight trunk) */
+    float stem = smoothstep(-.15, -.55, vQ.y / here) * smoothstep(.4, .2, abs(vQ.x) / vSize.x); vec2 q = vec2(vQ.x / vSize.x, vQ.y / here * mix(1., cos(e) / cos(el) * here / tall, stem)), px = vQ / vSize.x;
+    if (max(abs(q.x), abs(q.y)) > 1.02 || textureLod(uAirNoise, gl_FragCoord.xy / 256., 0.).r * .7 + fract(dot(gl_FragCoord.xy, vec2(.7548, .5698))) * .3 > vShow * 1.02) discard;
+    bool big = vK < 7.5; float side = big ? ${BIG}. : ${SMALL}., cols = big ? 16. : 32., i = mod(vK, 8.) * ${SIDES * UPS.length}. + u * ${SIDES}. + mod(a, ${SIDES}.); vec2 at = vec2(mod(i, cols), floor(i / cols)) * side + vec2(0., big ? 0. : ${12 * BIG}.);
+    vec2 uv1 = (at + (q * ${(0.5 - EDGE).toFixed(3)} + .5) * side) / ${ATLAS}., dx = dFdx(px) * side * ${(0.5 - EDGE).toFixed(3)}, dy = dFdy(px) * side * ${(0.5 - EDGE).toFixed(3)}; float lod = clamp(.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-4)), 0., big ? 3. : 2.);
+    vec4 t = textureLod(tTrees, uv1, lod); if (t.a * (1. + .25 * lod) < (vK > 5.5 && vK < 7.5 ? .55 : .42)) discard; vec3 k = t.rgb / t.a * ${(1 / MILD).toFixed(4)}; float petal = 1.; if (!big) k *= .8;
+    if (big) { float l = dot(k, vec3(.4, .4, .2)), out1 = smoothstep(230., 480., length(vViewPosition)); // (held against the real ones at the same place, kind by kind; far out the orchards, of thinner bloom, read as bloom still)
+      if (vK > 5.5) k *= vec3(1.12, .96, .87); else if (vK > 3.5) k = mix(k, vec3(l), vK > 4.5 ? 0. : .25) * 1.15; else { petal = smoothstep(.2, .42, k.r); k = mix(k, vec3(l), .12) * 1.1 * mix(.45, 1., smoothstep(.1, .24, k.r)); }
+      if (vK > 3.5) { petal = vK > 5.5 ? .25 : smoothstep(.05, .2, k.r); if (vK < 4.5 || vK > 5.5) k = mix(k, (vK > 6.5 ? vec3(1., .84, .87) : vK > 5.5 ? vec3(.98, .7, .76) : vec3(.86, .42, .66)) * (.35 + l), .5 * out1); } } diffuseColor.rgb = k * vTint; totalEmissiveRadiance += k * (big ? vGlow * .95 * petal : uRim * .35); }`);
   };
-  // (the hills' own in bloom: fuller, a little light of their own in the shade, as the real ones have: ../wonderFlora.js; those stand NEAR m round one while the land is up)
-  const pink = mat.clone(); pink.onBeforeCompile = mat.onBeforeCompile; pink.defines = { BLOOM: 1 }; pink.customProgramCacheKey = () => 'curl-bloom';
-  const G = [[lump(true), lump(false)], [cone(3), cone(1)], [lump(true), lump(true)]], mats = [mat, mat, pink], blocks = new Map();
-  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3(), C = new THREE.Color(); let seen = -1;
-  const off = (b, x, z) => Math.hypot(Math.max(0, Math.abs((b.i + 0.5) * SIZE - x) - SIZE / 2), Math.max(0, Math.abs((b.j + 0.5) * SIZE - z) - SIZE / 2));
+  const quad = new THREE.PlaneGeometry(2, 2), blocks = new Map(); let seen = -1;
+  const off = (b, x, z) => Math.hypot(Math.max(0, Math.abs((b.i + 0.5) * SIZE - x) - SIZE / 2), Math.max(0, Math.abs((b.j + 0.5) * SIZE - z) - SIZE / 2)), far = Math.ceil((SIDE * CHUNK) / 2 / SIZE);
+  /** (TREE numbers each: bake.js) */
+  function mesh(out) {
+    const n = out.length / TREE, g = new THREE.InstancedBufferGeometry(), at = new Float32Array(n * 4), how = new Float32Array(n * 3), tint = new Uint8Array(n * 3); g.setIndex(quad.index); for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, quad.attributes[k]);
+    for (let i = 0; i < n; i++) { const o = i * TREE; at.set([out[o], out[o + 1], out[o + 2], out[o + 3]], i * 4); how.set([out[o + 4], out[o + 5], out[o + 9]], i * 3); for (let q = 0; q < 3; q++) tint[i * 3 + q] = Math.min(255, out[o + 6 + q] * 127.5); }
+    g.setAttribute('aAt', new THREE.InstancedBufferAttribute(at, 4)); g.setAttribute('aHow', new THREE.InstancedBufferAttribute(how, 3)); g.setAttribute('aTint', new THREE.InstancedBufferAttribute(tint, 3, true)); g.instanceCount = n;
+    const m = new THREE.Mesh(g, mat); m.name = 'curl-crowns'; m.matrixAutoUpdate = false; m.frustumCulled = false; return m;
+  }
   /** one block, once all its squares are there */
   function lay(i, j) {
     const out = []; for (let b = 0; b < BLOCK; b++) for (let a = 0; a < BLOCK; a++) { const t = bake.trees.get((i * BLOCK + a) + ',' + (j * BLOCK + b)); if (!t) return false; for (const f of t) out.push(f); }
-    const ms = []; let y0 = 1e9, y1 = -1e9;
-    for (const kind of [0, 1, 2]) {
-      let n = 0; for (let o = 0; o < out.length; o += 9) if (out[o + 5] === kind) { n++; y0 = Math.min(y0, out[o + 1]); y1 = Math.max(y1, out[o + 1] + 9); } if (!n) continue;
-      const im = new THREE.InstancedMesh(G[kind][0], mats[kind], n); let k = 0; im.name = 'curl-crowns'; im.matrixAutoUpdate = false; im.frustumCulled = false; im.userData.kind = kind;
-      for (let o = 0; o < out.length; o += 9) if (out[o + 5] === kind) { im.setMatrixAt(k, M.compose(v.set(out[o], out[o + 1], out[o + 2]), q.setFromAxisAngle(up, out[o + 4]), kind === 2 ? sc.set(out[o + 3] * 1.7, out[o + 3] * 1.15, out[o + 3] * 1.7) : sc.setScalar(out[o + 3]))); im.setColorAt(k++, C.setRGB(out[o + 6], out[o + 7], out[o + 8])); }
-      ms.push(im); group.add(im);
-    }
-    blocks.set(i + ',' + j, { i, j, ms, y0, y1 }); return true;
+    let y0 = 1e9, y1 = -1e9; for (let o = 0; o < out.length; o += TREE) { y0 = Math.min(y0, out[o + 1]); y1 = Math.max(y1, out[o + 1] + 12); }
+    const m = out.length ? mesh(out) : null; if (m) group.add(m); blocks.set(i + ',' + j, { i, j, m, y0, y1 }); return true;
   }
+  const kinds = (hills) => (hills ? [0, 1, 2, 3, 4, 5, 6, 7] : []).concat([8, 9, 10, 11, 12, 13, 14, 15]);
   return {
-    group, samples: () => [0, 2].map((k) => { const m = new THREE.InstancedMesh(G[k][0], mats[k], 1); m.setColorAt(0, C); return m; }), sheet: null, // (the far land's own uniforms: its haze goes by these)
+    group, samples: () => [mesh([0, 0, 0, 1, 0, 0, 1, 1, 1, 1])], sheet: null, // (the far land's own uniforms: its haze goes by these)
+    /** the pictures of the trees that stand hereabouts: some more of them; true once they are all taken */
+    ready(hills) { const ks = kinds(hills); if (pics.has(ks)) return true; pics.step(ks); return false; },
     /** grow: how far they have come up (0 … 1); frustum: the camera's (nothing out of view, or folded away past the top, is drawn) */
-    set near(m) { U.uNear.value = m; },
+    set near(m) { U.uNear.value = m; }, get trees() { let n = 0; for (const b of blocks.values()) if (b.m && b.m.visible) n += b.m.geometry.instanceCount; return n; },
     update(x, z, grow, frustum) {
       if (!this.sheet) { this.sheet = F; }
       U.uGrow.value = grow; group.visible = grow > 0.001;
       if (bake.trees.size !== seen || !bake.waiting) { // (a block or two a frame, as their squares come)
         seen = bake.trees.size; const ci = Math.floor(x / SIZE), cj = Math.floor(z / SIZE); let n = 0;
-        for (let r = 0; r <= 4 && n < 2; r++) for (let j = cj - r; j <= cj + r && n < 2; j++) for (let i = ci - r; i <= ci + r && n < 2; i++) if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) === r && !blocks.has(i + ',' + j) && lay(i, j)) n++;
-        for (const [k, b] of blocks) if (off(b, x, z) > SIZE * 5) { for (const m of b.ms) { group.remove(m); m.dispose(); } blocks.delete(k); }
+        for (let r = 0; r <= far && n < 2; r++) for (let j = cj - r; j <= cj + r && n < 2; j++) for (let i = ci - r; i <= ci + r && n < 2; i++) if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) === r && !blocks.has(i + ',' + j) && lay(i, j)) n++;
+        for (const [k, b] of blocks) if (off(b, x, z) > SIZE * (far + 1)) { if (b.m) { group.remove(b.m); b.m.geometry.dispose(); } blocks.delete(k); }
       }
       if (!group.visible) return;
-      for (const b of blocks.values()) { const see = seesLand(frustum, b.i * SIZE, b.j * SIZE, SIZE, 2, b.y0, b.y1, 0.9), far = off(b, x, z) > 210 ? 1 : 0; for (const m of b.ms) { m.visible = see; m.geometry = G[m.userData.kind][far]; } }
+      for (const b of blocks.values()) if (b.m) b.m.visible = off(b, x, z) < RING.end && seesLand(frustum, b.i * SIZE, b.j * SIZE, SIZE, 2, b.y0, b.y1, 0.95);
     },
   };
 }

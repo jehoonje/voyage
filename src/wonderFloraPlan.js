@@ -255,10 +255,9 @@ const firm = (x, z, maxSlope) => {
   if (slopeAt(x, z, s.h) > maxSlope) return null;
   return s;
 };
-export function planBlossomCell(ci, cj) {
-  const out = [], x0 = ci * BLOSSOM_CELL, z0 = cj * BLOSSOM_CELL, x1 = x0 + BLOSSOM_CELL, z1 = z0 + BLOSSOM_CELL;
-  if (Math.max(blossomField(x0, z0), blossomField(x1, z0), blossomField(x0, z1), blossomField(x1, z1), blossomField(x0 + 32, z0 + 32)) <= 0) return out;
-  // the hills' trees: one chance in every TREE_CELL square (blossom.js, so the petals under them lie where they stand)
+/** the hills' trees alone, on any piece of ground (planBlossomCell below; curl/bake.js: the same ones seen from afar) */
+export function planBlossomTrees(x0, z0, x1, z1, out = []) {
+  // one chance in every TREE_CELL square (blossom.js, so the petals under them lie where they stand)
   for (let j = Math.floor(z0 / TREE_CELL); j * TREE_CELL < z1; j++) for (let i = Math.floor(x0 / TREE_CELL); i * TREE_CELL < x1; i++) {
     const t = blossomTree(i, j);
     if (!t || t.x < x0 || t.x >= x1 || t.z < z0 || t.z >= z1) continue;
@@ -266,9 +265,8 @@ export function planBlossomCell(ci, cj) {
     if (!s) continue;
     put(out, t.kind, t.x, t.z, s.h - 0.15, t.s);
   }
-  // the avenue: a cherry each side every AVE_STEP m, azalea and spirea hedging the path in turns
-  const uu = [[x0, z0], [x1, z0], [x0, z1], [x1, z1]].map(([x, z]) => (x - AVENUE.x) * AVENUE.c + (z - AVENUE.z) * AVENUE.s);
-  const ua = Math.max(-AVENUE.len / 2, Math.min(...uu) - 2), ub = Math.min(AVENUE.len / 2, Math.max(...uu) + 2);
+  // the avenue: a cherry each side every AVE_STEP m
+  const [ua, ub] = alongAvenue(x0, z0, x1, z1);
   for (let k = Math.ceil(ua / AVE_STEP); k * AVE_STEP <= ub; k++) for (const side of [-1, 1]) {
     const u = k * AVE_STEP + (side > 0 ? AVE_STEP / 2 : 0);
     const [x, z] = avenueAt(u, side * (AVE_ROW + (hash2(k * 3 + side, 7) - 0.5) * 0.8));
@@ -277,6 +275,19 @@ export function planBlossomCell(ci, cj) {
     if (!s) continue;
     put(out, hash2(k * 5 - side, 11) < 0.5 ? 'cherryB' : 'cherryC', x, z, s.h - 0.15, 0.55 + hash2(k * 7 + side, 3) * 0.45);
   }
+  return out;
+}
+/** from where to where (m along it) the avenue may cross this piece of ground */
+function alongAvenue(x0, z0, x1, z1) {
+  const uu = [[x0, z0], [x1, z0], [x0, z1], [x1, z1]].map(([x, z]) => (x - AVENUE.x) * AVENUE.c + (z - AVENUE.z) * AVENUE.s);
+  return [Math.max(-AVENUE.len / 2, Math.min(...uu) - 2), Math.min(AVENUE.len / 2, Math.max(...uu) + 2)];
+}
+export function planBlossomCell(ci, cj) {
+  const out = [], x0 = ci * BLOSSOM_CELL, z0 = cj * BLOSSOM_CELL, x1 = x0 + BLOSSOM_CELL, z1 = z0 + BLOSSOM_CELL;
+  if (Math.max(blossomField(x0, z0), blossomField(x1, z0), blossomField(x0, z1), blossomField(x1, z1), blossomField(x0 + 32, z0 + 32)) <= 0) return out;
+  planBlossomTrees(x0, z0, x1, z1, out);
+  // the avenue's hedges: azalea and spirea in turns
+  const [ua, ub] = alongAvenue(x0, z0, x1, z1);
   for (let k = Math.ceil(ua / 1.6); k * 1.6 <= ub; k++) for (const side of [-1, 1]) {
     const u = k * 1.6;
     const [x, z] = avenueAt(u, side * (AVENUE.w + 2.1 + hash2(k + side * 5, 2) * 0.4));
