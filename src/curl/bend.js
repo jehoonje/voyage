@@ -18,6 +18,7 @@
 import * as THREE from 'three';
 import { CHUNK } from '../reach.js';
 import { BLOSSOM } from '../blossom.js';
+import { CLOUD_LOOKUP } from '../cloudSea.js';
 
 /** what stands up more than CAP of the radius toward the axis is pressed together there (a mountain opposite would reach down through one); up to SOFT of that untouched */
 const CAP = 0.62, SOFT = 0.35, SEAM = 0.84;
@@ -46,6 +47,21 @@ export const seam = (k) => Math.min(1e5, Math.PI / Math.max(k, 1e-6));
 
 /* ---------- into every shader ---------- */
 const PLACES = /projectionMatrix\s*\*/, SKY = /gl_Position\.z\s*=\s*gl_Position\.w\s*\*|\.xyww/, MAIN = /\bvoid\s+main\s*\(\s*(?:void)?\s*\)/;
+/** where the two sides meet overhead, two lands that never lay side by side: they give way to the open sky there, by wisps, and the
+ *  sky's own clouds (../cloudSea.js), which stood up there before and drift on as they did, lie before whatever has risen to where they are.
+ *  Nothing comes or goes for it: the land goes up into the sky that is there. For the far land and the crowns on it alike.
+ *  c: the colour there, hazed; w: which way one looks; seam: how near the join (0 … 1); y: how high it is drawn (m); q: where */
+export const CURL_SKY = /* glsl */ `
+#ifndef CLOUDS_KNOWN
+${CLOUD_LOOKUP}
+#endif
+float csN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; }
+vec3 curlSky(vec3 c, vec3 w, float seam, float y, vec2 q){
+  float up = smoothstep(210., 470., y), n = csN(q * .0065 + uTime * .006) * .5 + csN(q * .019 - uTime * .01) * .3 + csN(q * .055) * .2, open = smoothstep(.0, .2, seam + (n - .5) * .3 - .72);
+  if (up + open < .002) return c;
+  vec3 s = mix(uHorizon, uTop, pow(smoothstep(-.02, .65, w.y), .75));
+  c = mix(c, s, open); vec4 k = cloudsSoft(w) * max(open, up); return c * (1. - k.a) + k.rgb;
+}`;
 /** what is changed in the far land's own shader (../farland.js; tools/curl-test.mjs sees that each line is still there). FAR_VERT: its corners take
  *  their height from the land's picture (bake.js), the sea's floor sinking under the near water */
 export const LIT = 'uCurlB.z * (1. - smoothstep(640., 740., max(abs(vW.x - uCurlB.x), abs(vW.z - uCurlB.y))))'; // how far the picture counts here
@@ -59,19 +75,17 @@ export const FAR_AIR = [
   if (min(min(texelFetch(tReady, cuI.xy, 0).r, texelFetch(tReady, cuI.zw, 0).r), min(texelFetch(tReady, cuI.xw, 0).r, texelFetch(tReady, cuI.zy, 0).r)) > .5 && all(`],
   ['varying vec4 vL;', 'varying vec4 vL; vec4 cuL; vec4 cuV(){ return vL; }\n#define vL cuL\nuniform vec4 uCurlB; uniform float uCoarse; uniform sampler2D tCurlC, tCurlH;'],
   // the colour, the shore, the wood and the slope from the picture, at this very dot
-  ['  vec3 n = normalize(vN), col;', `  vec3 n = normalize(vN), col; cuL = cuV(); float cuB = 1. - smoothstep(${BLOSSOM.r + 200}., ${BLOSSOM.r + 500}., distance(vW.xz, vec2(${BLOSSOM.x}., ${BLOSSOM.z}.))); cuL.rgb = mix(cuL.rgb, vec3(.36, .47, .2) + (cuL.rgb - vec3(.36, .47, .2)) * vec3(.62, .5, .62), cuB * smoothstep(-.1, .2, cuL.b - cuL.g + .1)); float cuK = ${LIT}, cuH = 9.; vec4 cuT = vec4(0.);
+  ['  vec3 n = normalize(vN), col;', `  vec3 n = normalize(vN), col; cuL = cuV(); /* the blossom hills: their groves further off than the picture reaches lie pink in the open light, not as a wood's shade */ float cuB = uCurlB.z * (1. - smoothstep(${BLOSSOM.r + 200}., ${BLOSSOM.r + 500}., distance(vW.xz, vec2(${BLOSSOM.x}., ${BLOSSOM.z}.)))); cuL.rgb = mix(cuL.rgb, vec3(.36, .47, .2) + (cuL.rgb - vec3(.36, .47, .2)) * vec3(.78, .42, .74), cuB * smoothstep(-.1, .2, cuL.b - cuL.g + .1)); float cuK = ${LIT}, cuH = 9.; vec4 cuT = vec4(0.);
   float cuR = distance(vW.xz, uCurlB.xy); if (uCurlB.z > 0. && (uCoarse > .5 ? cuR < uCurlB.w - 24. || (cuR > 1178. && uCurlB.z > .99) : cuR > uCurlB.w)) discard; // (the fine sheet up to there; from there on the coarse one, which fades into the sky and is drawn after it)
   if (cuK > .002) {
     vec2 q = vW.xz / ${SPAN}.; const float e = 5. / ${SPAN}.; cuT = textureLod(tCurlC, q, 0.); cuH = textureLod(tCurlH, q, 0.).r;
     vec3 m = normalize(vec3(textureLod(tCurlH, q - vec2(e, 0.), 0.).r - textureLod(tCurlH, q + vec2(e, 0.), 0.).r, 10., textureLod(tCurlH, q - vec2(0., e), 0.).r - textureLod(tCurlH, q + vec2(0., e), 0.).r));
     n = normalize(mix(n, m, cuK)); cuL.rgb = mix(cuL.rgb, cuT.rgb, cuK); cuH += ((tn(vW.xz * .16) - .5) * .7 + (tn(vW.xz * .47 + 3.) - .5) * .4) * exp(-abs(cuH) * .9);
   }`],
-  ['  float fine = 1. - smoothstep(500., 1800., d);', `  { float w = max(fwidth(cuH), .05), s = 1. - smoothstep(-w, w, cuH); sea = mix(sea, s, cuK); wood = mix(wood, smoothstep(.25, .75, cuT.a) * (1. - s), cuK); }
+  ['  float fine = 1. - smoothstep(500., 1800., d);', `  { float w = max(fwidth(cuH), .05), s = 1. - smoothstep(-w, w, cuH); sea = mix(sea, s, cuK); wood = mix(wood, smoothstep(.25, .75, cuT.a) * (1. - s), cuK); wood *= 1. - cuB; }
   float fine = 1. - smoothstep(500., 1800., d);`],
   // (rock where the bank is truly sheer, and not under a wood: it was in every triangle that went down to a shore)
   ['  rock *= 1. - fire * .9;', '  rock *= 1. - fire * .9; rock *= 1. - cuK * (1. - smoothstep(.86, .62, n.y) * (1. - .85 * wood) * smoothstep(1.5, 5., cuH));'],
-  // (the groves in bloom further off than the picture reaches: their pink in the open light, not a wood's shade)
-  ['uAmb * 1.25 + uSunC * nl * 1.35 * vSh, wood);', 'uAmb * 1.25 + uSunC * nl * 1.35 * vSh, wood * (1. - cuB));'],
   // looked down on, water is not a mirror: its own colour, pale over the sand, dark where it is deep, white along the shore
   ['    col = mix(col, w, sea);', `    if (cuK > .002) {
       float ndv = abs(dot(normalize(vCurl), normalize(vCuUp))), F = .02 + .98 * pow(1. - ndv, 5.), deep = max(-cuH, 0.), rip = tn(vW.xz * .09 + uTime * .25) * .5 + tn(vW.xz * .31 - uTime * .4) * .5;
@@ -87,16 +101,15 @@ export const FAR_AIR = [
   ['airOver(col, normalize(vv), d, vW.y, far', 'airOver(col, vv, dC, yC, far'],
   ['airOver(col, normalize(vv), d * .5, vW.y, far', 'airOver(col, vv, dC * (.5 + .4 * step(.0001, vSeam)), yC, far'],
   // (toward the sheet's end it lets the sky through, its clouds, stars and northern lights: no edge. soften, below)
-  ['  gl_FragColor = vec4(col, 1.);', '  gl_FragColor = vec4(col, 1. - uCurlB.z * smoothstep(uCurlB.w, 1180., cuR));'],
+  ['  gl_FragColor = vec4(col, 1.);', '  gl_FragColor = vec4(col, 1. - min(1., uCurlB.z * 8.) * smoothstep(uCurlB.w, 1160., cuR));'],
   // (along every shore its a goes 0 … 1 through the burning ring's own .2: from the ground a hair of a line, from right above a dark ring round each water)
   ['(1. - smoothstep(.24, .3, vL.a));', '(1. - smoothstep(.24, .3, vL.a)) * step(28000., length(vW.xz));'],
   // (and seen from right above, close by, open land wants its tufts and patches: from the ground they lie too flat to tell)
   ['  float fire = smoothstep(.1, .17, vL.a)', `  if (vSeam > .0001) { float up1 = 1. - smoothstep(300., 900., d); g *= mix(1., (.62 + .3 * tn(vW.xz * .017 + 30.) + .34 * tn(vW.xz * .41) * up1 + .16 * tn(vW.xz * 1.3 + 5.) * up1), (1. - wood) * (1. - snowK)); }
   float fire = smoothstep(.1, .17, vL.a)`],
-  // where the two sides meet overhead, two lands that never lay side by side: a long bank of cloud lies over the join
-  ['  col = hz;', `  col = hz;
-  if (vSeam > .6) { vec2 q = vDrawn.xz + uTime * vec2(1.3, .7); float s = tn(q * .013) * .45 + tn(q * .034 + 9.) * .3 + tn(q * .083 - 4.) * .17 + tn(q * .19) * .08, k = smoothstep(.0, .16, vSeam + (s - .5) * .34 - .84 + .16 * smoothstep(.93, 1., vSeam));
-    col = mix(col, mix(fogColor, uHorizon, .5) * (.8 + .5 * s) + uSunC * (.02 + .3 * s * s), k); }`],
+  // (and up there it is lost in the sky: CURL_SKY)
+  ['  col = hz;', '  col = curlSky(hz, normalize(vDrawn - cameraPosition), vSeam, yC, vDrawn.xz);'],
+  ['void main(){', `#define CLOUDS_KNOWN\n${CURL_SKY}\nvoid main(){`],
 ];
 /** the near water (../ocean.js), a plane of its own 700 m across, gives way to the far land's sea well before its coarse rim: the two lay
  *  within a hand's breadth of each other there, and once bent took turns in stripes */
@@ -109,7 +122,6 @@ export function bentSource(src) {
     for (const [a, b] of FAR_AIR) src = src.replace(a, () => b);
     return src.replace(MAIN, 'in vec3 vCurl, vDrawn, vCuUp; in float vSeam;\nvoid main()');
   }
-  if (src.includes('UNBENT')) return src; // (placed where it is drawn already: clouds.js)
   if (!PLACES.test(src.replace('uniform mat4 projectionMatrix;', '')) || SKY.test(src) || !MAIN.test(src)) return src;
   const far = src.includes('CURLED'), fog = /\bvec3\s+vFogPos\b/.test(src), pts = /gl_PointSize/.test(src);
   if (far) for (const [a, b] of FAR_VERT) src = src.replace(a, () => b);

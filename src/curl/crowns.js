@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { CHUNK } from '../reach.js';
 import { noiseTexture } from '../airlight.js';
-import { seesLand } from './bend.js';
+import { seesLand, CURL_SKY } from './bend.js';
 
 /** m: how far the hills' real trees stand while the land is up. Further off their light make is thin and grey, meant for the haze: these take over */
 export const NEAR = 125;
@@ -32,26 +32,31 @@ function made(pos, nor, col, ix) { const g = new THREE.BufferGeometry(); g.setAt
 /** bake: the land's picture, and the trees it picked (bake.js) */
 export function createCrowns(scene, farland, bake) {
   const group = new THREE.Group(); group.name = 'curl-crowns'; scene.add(group);
-  const U = { uGrow: { value: 0 }, tReady: { value: null }, uLeafN: { value: noiseTexture() } };
+  const F = farland.materials[0].uniforms, U = { uGrow: { value: 0 }, uNear: { value: 1e3 }, tReady: F.tReady, uAirNoise: { value: noiseTexture() }, uTop: F.uTop, uHorizon: F.uHorizon, uCloudMap: F.uCloudMap, uTime: F.uTime };
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uGrow; uniform sampler2D tReady; varying vec3 vLf;').replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uGrow, uNear; uniform sampler2D tReady; varying vec3 vLf; varying float vSe;').replace('#include <begin_vertex>', `#include <begin_vertex>
   { vec2 at = instanceMatrix[3].xz; ivec2 ch = ivec2(floor(at / ${CHUNK}.)); float real = step(.5, texelFetch(tReady, ch & 15, 0).r) * step(max(abs(at.x - cameraPosition.x), abs(at.y - cameraPosition.z)), ${CHUNK * 7}.); transformed *= uGrow * (1. - real);
 #ifdef BLOOM
-    transformed = position * uGrow * smoothstep(${NEAR - 34}., ${NEAR - 8}., distance(at, cameraPosition.xz));
+    transformed = position * uGrow * smoothstep(uNear - 34., uNear - 8., distance(at, cameraPosition.xz));
 #endif
-    if (cuO.w > 0.) transformed *= 1. - smoothstep(.84, .9, abs(dot((viewMatrix * vec4(instanceMatrix[3].xyz, 1.)).xyz - cuO.xyz, cuS.xyz)) / cuU.w);
+    vSe = abs(dot((viewMatrix * vec4(instanceMatrix[3].xyz, 1.)).xyz - cuO.xyz, cuS.xyz)) / cuU.w; if (cuO.w > 0.) transformed *= 1. - smoothstep(.86, .94, vSe);
     vLf = (instanceMatrix * vec4(position, 0.)).xyz + at.xyx * .37; }`);
     // (foliage: light and dark clumps, ragged at the rim)
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vLf; uniform sampler2D uLeafN;
+varying vec3 vLf; varying float vSe; uniform sampler2D uAirNoise; uniform vec3 uTop, uHorizon; uniform float uTime;
 #ifdef BLOOM
 #define LEAST .4
 #else
 #define LEAST .62
 #endif
-float lfN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uLeafN, (i + f + .5) / 256., 0.).r; }`)
+float lfN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; }
+${CURL_SKY}`)
+      // (the haze before them, and the sky they go up into, as the land they stand on has it)
+      .replace('#include <fog_fragment>', `{ float dC = length(vFogPos), yC = uAirUp.w + dot(vFogPos, uAirUp.xyz); vec3 vv = vFogPos / max(dC, 1e-3);
+    vec3 far = mix(fogColor, uHorizon * vec3(.9, .95, 1.), .85 * smoothstep(110., 900., dC)); far = mix(far, mix(uHorizon, uTop, pow(smoothstep(-.02, .65, dot(vv, uAirUp.xyz)), .75)), smoothstep(.0, .12, dot(vv, uAirUp.xyz)));
+    gl_FragColor.rgb = curlSky(airOver(gl_FragColor.rgb, vv, dC, yC, far, fogNear, fogFar), transpose(mat3(viewMatrix)) * vv, vSe, yC, (transpose(mat3(viewMatrix)) * vFogPos + cameraPosition).xz); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
   { float a = lfN(vLf.xy * 1.5 + vLf.z * .7) * .55 + lfN(vLf.zy * 3.1 - vLf.x) * .45, rim = abs(dot(normalize(vNormal), normalize(vViewPosition))); if (a * .8 + rim * 1.7 < LEAST) discard; 
 #ifdef BLOOM
@@ -81,8 +86,9 @@ float lfN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); r
   return {
     group, samples: () => [0, 2].map((k) => { const m = new THREE.InstancedMesh(G[k][0], mats[k], 1); m.setColorAt(0, C); return m; }), sheet: null, // (the far land's own uniforms: its haze goes by these)
     /** grow: how far they have come up (0 … 1); frustum: the camera's (nothing out of view, or folded away past the top, is drawn) */
+    set near(m) { U.uNear.value = m; },
     update(x, z, grow, frustum) {
-      if (!U.tReady.value) { const u = farland.materials[0].uniforms; U.tReady.value = u.tReady.value; this.sheet = u; }
+      if (!this.sheet) { this.sheet = F; }
       U.uGrow.value = grow; group.visible = grow > 0.001;
       if (bake.trees.size !== seen || !bake.waiting) { // (a block or two a frame, as their squares come)
         seen = bake.trees.size; const ci = Math.floor(x / SIZE), cj = Math.floor(z / SIZE); let n = 0;

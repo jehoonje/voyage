@@ -23,6 +23,7 @@
 // ground too steep for it. Laid out in 32 m cells (a few cells worked out a frame, then kept), only the cells round
 // the eye and ahead of it drawn; each kind one instanced mesh. The swell sways what is soft; light shows through
 // what is thin (fans, soft corals, grass, kelp); the caustics play on all of it (underwater.js causticize).
+import { wedgeOf, outside } from './wedge.js';
 import * as THREE from 'three';
 import { treasureClear } from './treasureSpots.js';
 import { sample, biome } from './world.js';
@@ -391,23 +392,16 @@ export function createSeaFlora(scene, models) {
   const CELLS_A_FRAME = 1; // (a cell takes a few ms: one a frame, nearest first)
   const cellKey = (i, j) => i + ',' + j + (corals ? 'c' : '');
   const cellAt = (i, j) => { let c = cache.get(cellKey(i, j)); if (!c) { if (cache.size > 600) cache.clear(); c = layCell(i, j); cache.set(cellKey(i, j), c); } return c; };
-  // sharp (the ?curl trial): what stands wholly beside a tall phone's narrow picture, or behind it, is not drawn either:
-  // over half of what is near. Nothing that could be seen goes: the wedge is widened by how far the eye may turn, lean and
-  // walk before the next look round. cone: {x, z: the eye, sin, cos of the wedge's half} or null (all round, as ever)
+  // sharp (while the land stands curled up: curl/): what stands wholly beside a tall phone's narrow picture is left out (wedge.js)
   let sharp = false, cone = null, steep = null;
   const LEAN = 0.2, TURN = 0.45, STEP = 6;
   function wedge(camera, under) {
-    if (!sharp || under || !camera) return null;
-    const tv = Math.tan(camera.fov * Math.PI / 360) / (camera.zoom || 1), p = Math.abs(steep) + LEAN, f = Math.cos(p) - Math.sin(p) * tv, e = camera.matrixWorld.elements;
-    if (f < 0.35 || e[13] > 14) return null; // (looking well down, or from high up)
-    const h = Math.atan(tv * camera.aspect / f) + TURN + 0.05;
-    return h < 1.45 ? { x: e[12], z: e[14], sin: Math.sin(h), cos: Math.cos(h) } : null;
+    const w = !sharp || under || !camera ? null : wedgeOf(camera, steep, TURN, LEAN, 14); if (w) { w.fx = look.x; w.fz = look.z; } return w; // (which way it looked when it last looked round)
   }
   function beside(m, geo) {
     if (!geo.boundingSphere) geo.computeBoundingSphere();
-    const e = m.elements, b = geo.boundingSphere, r = (b.radius + b.center.length()) * m.getMaxScaleOnAxis() + STEP + 5; // (+ 5: the eye draws nearer or further, plants sway)
-    const ax = e[12] - cone.x, az = e[14] - cone.z, along = ax * look.x + az * look.z, side = Math.abs(ax * look.z - az * look.x);
-    return along < 0 ? ax * ax + az * az > r * r : side * cone.cos - along * cone.sin > r;
+    const e = m.elements, b = geo.boundingSphere;
+    return outside(cone, e[12], e[14], (b.radius + b.center.length()) * m.getMaxScaleOnAxis() + STEP + 5); // (+ 5: the eye draws nearer or further, plants sway)
   }
   function grow(px, pz) {
     const ci = Math.floor(px / FLORA_CELL), cj = Math.floor(pz / FLORA_CELL), R = Math.ceil(reach / FLORA_CELL);

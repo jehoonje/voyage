@@ -7,6 +7,7 @@
 // is one InstancedMesh; a few times a second it is filled with the copies close enough to see (each kind has its own
 // reach) and not behind you, so only what can be seen is drawn. Leaves sway a little in the wind. Tree trunks are
 // solid for the walker (added to the land's chunks as they come in, like the seasons' trees).
+import { wedgeOf, outside } from './wedge.js';
 import * as THREE from 'three';
 import { gltfLoader } from './glb.js';
 import { liteCards, liteTrunk } from './lite.js';
@@ -25,6 +26,8 @@ const AUTO_LOD = new Set(['alderA', 'alderB', 'birch', 'cypressA', 'cypressB', '
 const NEAR_AT = 700; // m from a wonder's middle: fetch and lay out its plants
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const REACH = touch ? 0.75 : 1; // phones draw a little less far
+/** m: how far the blossom hills' trees stand (wonderFloraPlan.js far) */
+export const TREES_TO = 330 * REACH;
 const SWAMP_REACH = 320; // m: swamp cells are laid out this far round you (and dropped again past 1.5×)
 const BLOSSOM_REACH = 350, BLOOM_REACH = 96; // m: the blossom hills' trees and stones, and their wildflowers (close round you only)
 const DESERT_REACH = 260; // m: desert cells laid out round you (dropped again past 1.5×)
@@ -199,7 +202,7 @@ export function createWonderFlora(scene, world, camera) {
   function fill(px, pz) {
     camera.getWorldDirection(fwd);
     const fl = Math.hypot(fwd.x, fwd.z) || 1, fx = fwd.x / fl, fz = fwd.z / fl;
-    const cx = camera.position.x, cz = camera.position.z;
+    const cx = camera.position.x, cz = camera.position.z, cone = treesTo < Infinity ? wedgeOf(camera, Math.asin(Math.max(-1, Math.min(1, fwd.y))), 0.4, 0.35, 60) : null; // (while the hills stand curled up nothing beside the picture either, but for the trees, whose shadows fall into it)
     const n = {};
     for (const kind in meshes) n[kind] = 0;
     for (const list of lists()) {
@@ -211,6 +214,7 @@ export function createWonderFlora(scene, world, camera) {
         if (!ims) continue;
         const ex = p.x - cx, ez = p.z - cz, el = Math.hypot(ex, ez);
         if (el > 30 && (ex * fx + ez * fz) / el < -0.15) continue; // behind you
+        if (cone && !SHADOW_KINDS.has(p.kind) && outside(cone, p.x, p.z, 16)) continue;
         const i = n[kind];
         if (i >= ims[0].instanceMatrix.count) continue;
         n[kind]++;
@@ -298,7 +302,7 @@ export function createWonderFlora(scene, world, camera) {
     get drawn() { let k = 0; for (const kind in meshes) k += meshes[kind][0].count; return k; },
     get ready() { return files.wonder === 'ready' || files.swamp === 'ready' || files.blossom === 'ready' || files.desert === 'ready'; },
     /** m: the blossom hills' trees only this far (while their land stands curled up overhead others take over from there: curl/crowns.js) */
-    set treesTo(m) { if (m !== treesTo) { treesTo = m; lastFill.t = 0; } },
+    set treesTo(m) { treesTo = m; },
     get blossomReady() { return files.blossom === 'ready'; },
     get sites() { return sites; },
     update(dt, px, pz, t) {

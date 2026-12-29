@@ -14,7 +14,7 @@ export const CLOUDS = [
   [-560, 1560, -18, 140, 0.2, 0], [330, 1890, -10, 150, 2, 0], [-140, 2050, 20, 130, 3.4, 1], [-640, 960, 70, 46, 0.7, 2], [90, 640, 150, 34, 2.4, 2], [-90, 800, 196, 44, 0.9, 2], [240, 430, 128, 24, 1.9, 2], [700, 1820, 10, 110, 4.4, 1],
 ];
 
-export const V = /* glsl */ `
+const V = /* glsl */ `
 #include <common>
 #include <fog_pars_vertex>
 attribute vec4 aLight; varying vec3 vN, vP, vW; varying float vSun, vOpen; uniform vec3 uSunO, uHalf, uMid;
@@ -23,7 +23,7 @@ void main(){
   vec4 wp = modelMatrix * vec4(position, 1.); vW = wp.xyz; vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
-export const F = /* glsl */ `
+const F = /* glsl */ `
 #include <common>
 #include <fog_pars_fragment>
 varying vec3 vN, vP, vW; varying float vSun, vOpen; uniform vec3 uSunW, uSunC, uShade, uBounce; uniform float uT, uSize; uniform sampler2D uAirNoise;
@@ -44,24 +44,18 @@ void main(){
   #include <fog_fragment>
 }`;
 
-/** the shapes in assets/roll-clouds.bin: each one fine, then coarse */
-export function shapesOf(buf, shapes = []) {
-  const d = new DataView(buf); let o = 0;
-  while (o + 32 < buf.byteLength) {
-    const n = d.getUint32(o, true), m = d.getUint32(o + 4, true), lo = [0, 1, 2].map((i) => d.getFloat32(o + 8 + i * 4, true)), hi = [0, 1, 2].map((i) => d.getFloat32(o + 20 + i * 4, true)); o += 32;
-    const q = new Uint16Array(buf, o, n * 3), p = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) p[i] = lo[i % 3] + (q[i] / 65535) * (hi[i % 3] - lo[i % 3]); o += n * 6; o += (4 - (o % 4)) % 4;
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(buf, o, n * 4), 4, true)); o += n * 4; g.setAttribute('aLight', new THREE.BufferAttribute(new Uint8Array(buf, o, n * 4), 4, true)); o += n * 4;
-    g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, o, m), 1)); o += m * 2; o += (4 - (o % 4)) % 4; g.computeBoundingSphere(); shapes.push(g);
-  }
-  return shapes;
-}
-
 export function createClouds(scene) {
   const group = new THREE.Group(), shapes = [], list = []; group.name = 'roll-clouds'; scene.add(group); let ready = false, fetching = false;
   const base = { uSunW: GU.uSunW, uSunC: { value: new THREE.Color(1.5, 1.42, 1.3) }, uShade: { value: new THREE.Color(0.8, 0.88, 0.98) }, uBounce: { value: new THREE.Color(0.62, 0.52, 0.48) }, uT: GU.uT, uAirNoise: { value: noiseTexture() } };
   const made = (own) => { const m = new THREE.ShaderMaterial({ vertexShader: V, fragmentShader: F, fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...base, ...own } }); return m; };
   function read(buf) {
-    shapesOf(buf, shapes);
+    const d = new DataView(buf); let o = 0;
+    while (o + 32 < buf.byteLength) {
+      const n = d.getUint32(o, true), m = d.getUint32(o + 4, true), lo = [0, 1, 2].map((i) => d.getFloat32(o + 8 + i * 4, true)), hi = [0, 1, 2].map((i) => d.getFloat32(o + 20 + i * 4, true)); o += 32;
+      const q = new Uint16Array(buf, o, n * 3), p = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) p[i] = lo[i % 3] + (q[i] / 65535) * (hi[i % 3] - lo[i % 3]); o += n * 6; o += (4 - (o % 4)) % 4;
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(buf, o, n * 4), 4, true)); o += n * 4; g.setAttribute('aLight', new THREE.BufferAttribute(new Uint8Array(buf, o, n * 4), 4, true)); o += n * 4;
+      g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, o, m), 1)); o += m * 2; o += (4 - (o % 4)) % 4; g.computeBoundingSphere(); shapes.push(g);
+    }
     for (const [u, z, up, size, turn, k] of CLOUDS) { const own = { uSunO: { value: new THREE.Vector3() }, uSize: { value: size } }, mesh = new THREE.Mesh(shapes[k * 2 + 1], made(own)); mesh.matrixAutoUpdate = false; group.add(mesh); list.push({ u, z, up, size, turn, mesh, own, k }); }
     ready = true;
   }
