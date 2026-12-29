@@ -29,6 +29,9 @@ import { QUALITY } from './quality.js';
 const LOW = QUALITY === 'low';
 /** the two sheets: m between corners, corners to a tile's side, how far they reach (m), how much lower they lie than the ground */
 const FIRE_SHEET = { step: 12, n: 32, sink: 0.7, shave: 0 };
+// the great mesas' walls (greatMesas.js): 150 m of sheer rock, a stone's throw past the real ground, drawn at 12 m stood
+// over one like a slanting ceiling; at 6 m they stand up as walls
+const MESA_SHEET = { step: 6, n: 64, sink: 0.7, shave: 0 };
 export const SHEETS = [{ step: 24, n: 16, reach: LOW ? 640 : 960, sink: 0.7, shave: 0.5 }, { step: 64, n: 24, reach: AIR_END + 100, sink: 3 }]; // (the coarse one to just past where the haze closes, airlight.js: it used to reach 3.5 km, all of it built a tile at a time as you went)
 /** how high the crowns stand over the ground, and their colour from afar */
 const WOOD = { forest: [7, 0.25, 0.37, 0.16], jungle: [9, 0.2, 0.36, 0.14], swamp: [4, 0.27, 0.31, 0.16] };
@@ -111,7 +114,7 @@ void main(){
     rock = max(rock, smoothstep(.86, .6, n.y) * gmW); // (a mesa's walls are rock all the way down to the fallen rock at their foot)
   }
   g = mix(g, rockG, rock);
-  g *= 1. + fire * 1.9 * (1. - smoothstep(350., 1700., d)) * (1. - smoothstep(.46, .62, vL.r)); // (its cinders glint: as light, from the air, as the ground they go on from)
+  g *= 1. + fire * 1.9 * (1. - smoothstep(350., 1700., d)) * (1. - smoothstep(.46, .62, vL.r)) * smoothstep(60., 240., cameraPosition.y - vW.y); // (its cinders glint: as light, from the air, as the ground they go on from; from the ground itself, looking along it, they don't: there the far floor stood out as a bright band beside the dark ground one stands on)
   // the burning ring from the air: slabs of old lava, ash and cinders between them, as sharp as the ground one stands on
   float lava = 0., bank = 0.; vec2 fp = vW.xz; float f2 = 0.;
   if (fire > .01) {
@@ -170,9 +173,11 @@ export function behindCliff(x, z, r) {
   return sample(fx, fz).h - 0.3;
 }
 
-/** one tile of a sheet, as a generator: a few corners at a time (yields so the caller can stop between them) */
+/** one tile of a sheet, as a generator: a few corners at a time (yields so the caller can stop between them). (The
+ *  plain sheet is known by its step: createFarland hands in its own copy of it, so asking for SHEETS[0] itself never
+ *  matched, and the finer sheets for the burning ring and the mesas were never laid.) */
 export function* tileOf(sheet, ti, tj) {
-  if (sheet === SHEETS[0]) { const T = sheet.step * sheet.n, cx = (ti + 0.5) * T, cz = (tj + 0.5) * T, r = Math.hypot(cx, cz); if ((r > FIRE_FROM - T * 0.4 && r < FIRE_TO + T * 0.4) || mesaVista(cx, cz, T * 0.75) > 0) sheet = FIRE_SHEET; } // (seen from the air there, streams of lava want a finer one; and the great mesas' sheer walls, greatMesas.js, would be pyramids at 24 m)
+  if (sheet.step === SHEETS[0].step) { const T = sheet.step * sheet.n, cx = (ti + 0.5) * T, cz = (tj + 0.5) * T, r = Math.hypot(cx, cz); if (r > FIRE_FROM - T * 0.4 && r < FIRE_TO + T * 0.4) sheet = FIRE_SHEET; else if (mesaVista(cx, cz, T * 0.75) > 0) sheet = MESA_SHEET; } // (seen from the air there, streams of lava want a finer one; and the great mesas' sheer walls, greatMesas.js, would be pyramids at 24 m)
   const { step, n, sink, shave = 0 } = sheet, hot = new Float32Array((n + 1) * (n + 1)).fill(-40), N = n + 3, W = n + 1; // (a corner more all round, for the slopes at its edges)
   const x0 = ti * n * step, z0 = tj * n * step, h = new Float32Array(N * N), land = new Float32Array(W * W * 4), lift = new Float32Array(W * W), c = [0, 0, 0];
   let hi = -Infinity;
@@ -216,7 +221,14 @@ export function* tileOf(sheet, ti, tj) {
     nrm[k] = nx / l; nrm[k + 1] = 2 * step / l; nrm[k + 2] = nz / l;
   }
   // (the finer one's edges as its neighbours have them, that lie twice as coarse: no gap between)
-  if (sheet === FIRE_SHEET) for (let i = 1; i < n; i += 2) for (const [q, d] of [[i, 1], [n * W + i, 1], [i * W, W], [i * W + n, W]]) pos[q * 3 + 1] = (pos[(q - d) * 3 + 1] + pos[(q + d) * 3 + 1]) / 2;
+  if (sheet === FIRE_SHEET || sheet === MESA_SHEET) { // (every 24 m along its edges, as its neighbours of the plain sheet have it; between, straight from one to the next)
+    const R = SHEETS[0].step / step;
+    for (const [o, d] of [[0, 1], [n * W, 1], [0, W], [n, W]]) for (let i = 0; i < n; i++) {
+      const b = i - (i % R); if (b === i) continue;
+      const t = (i - b) / R, ya = pos[(o + b * d) * 3 + 1], yb = pos[(o + (b + R) * d) * 3 + 1];
+      pos[(o + i * d) * 3 + 1] = ya + (yb - ya) * t;
+    }
+  }
   return { x0, z0, pos, nrm, land, lift, hot, hi, n };
 }
 
