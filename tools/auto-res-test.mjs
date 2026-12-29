@@ -85,6 +85,7 @@ function run(frame, sec, { cap = 0, from } = {}) {
   ok('?sharp=90: starts at 90%, steps down when slow, climbs back to 90% and no higher', r.st.k === 0.9 && low < 0.9, `scale ${r.st.k}, lowest ${low}`);
   const main = (await import('fs')).readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   ok('...and the game reads it from the address', /\[\?&\]sharp=/.test(main) && main.includes('max: SHARP_MAX'));
+  ok('phones climb to 90% unless the address says otherwise, computers to full', main.includes("matchMedia('(pointer: coarse)').matches ? 0.9 : 1"));
 }
 // cost of climbing back, for the report
 console.log(`     pixels at full vs ${RES_MIN}: ×${(1 / (RES_MIN * RES_MIN)).toFixed(2)}`);

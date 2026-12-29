@@ -254,8 +254,9 @@ let fpsCap = FPS_ASKED || (coolOn && !FPS_FREE ? 30 : 0);
 // automatic resolution (autoRes.js): smaller when frames run slow, back to full when there is room, and a phone's own
 // 30 fps hold recognised as on time. (Between two worlds both are in memory: no moment to make the picture's buffers anew;
 // nor while a tornado has you: the far ground is being made on the way.)
-// ?sharp=90: the picture climbs to 90% of full, not 100% (to try on a phone whether it runs cooler and can be told apart)
-const SHARP_MAX = (() => { const m = /[?&]sharp=(\d+)/.exec(location.search); return m ? Math.min(1, Math.max(RES_MIN, +m[1] / 100)) : 1; })();
+// how sharp the picture climbs to: on a phone 90% of full (the player's pick, Dec 29: it runs cooler, and side by side
+// they couldn't tell), on a computer full. ?sharp=100 (or 90, 80…) sets it outright, to compare
+const SHARP_MAX = (() => { const m = /[?&]sharp=(\d+)/.exec(location.search); return m ? Math.min(1, Math.max(RES_MIN, +m[1] / 100)) : matchMedia('(pointer: coarse)').matches ? 0.9 : 1; })();
 const RES = createAutoRes({ setScale: (k) => { const t = performance.now(); post.setScale(k); if (perfHud) perfHud.note('scale→' + k.toFixed(2), performance.now() - t); }, cap: () => fpsCap, max: SHARP_MAX });
 if (SHARP_MAX < 1) post.setScale(SHARP_MAX);
 const AUTO_RES = RES.st;
