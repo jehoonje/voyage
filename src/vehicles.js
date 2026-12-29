@@ -889,6 +889,8 @@ export function createVehicles({ scene, P, progress, world, fires, fx, build = n
 
   return {
     get riding() { return aboard; },
+    /** you, and the ride you are on, are moved so far on the map (round the ring of the blossom hills: curl/loop.js) */
+    shift(dx, dz) { if (aboard && ride) { ride.x += dx; ride.z += dz; ride.g.position.x += dx; ride.g.position.z += dz; } },
     /** the ride you are on has headlights (buggy, hovercraft), and whether they are on */
     get hasLamps() { return aboard && !!ride && !!ride.lamps; },
     get lampsOn() { return !!ride && !!ride.lamps && ride.lamps.on; },

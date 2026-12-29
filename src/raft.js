@@ -741,6 +741,8 @@ export function createRafts({ scene, P, hero, progress, fx, onPickup, work = nul
       };
     },
     get aboard() { return !!riding; },
+    /** (round the ring of the blossom hills: vehicles.js shift) */
+    shift(dx, dz) { if (riding) { riding.x += dx; riding.z += dz; riding.g.position.x += dx; riding.g.position.z += dz; } },
     /** who you are on the shared world (net's peer id), to know a rider along on your own boat */
     setMe(fn) { myId = fn; },
     /** lying still on the water (you can fish from it) */

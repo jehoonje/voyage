@@ -5,7 +5,7 @@
 // not given away, but the nearest few show as a faint dashed pin, and while they are off the edge of
 // the map a small arrow on the rim says which way to walk.
 import { clamp, mix, sstep } from './noise.js';
-import { sample, groundColor, LAVA_LOOK } from './world.js';
+import { land as sample, trueColor as groundColor, LAVA_LOOK } from './world.js';
 import { CELL, OVER_CELLS } from './progress.js';
 import { KINDS, landmarksIn, sitesWithin, LANDMARK_NAME, siteAt, LANDMARK_GRID } from './landmarks.js';
 import { zonesNear, FIRE_ZONE } from './zones.js';

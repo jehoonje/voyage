@@ -2,7 +2,7 @@
 // beside it is, and how deep the water is, finely, for the surf (surf.js). Pure: no three.js and no page, so the work
 // can run off the main thread (seaWorker.js) and never stall a frame; a machine without workers runs the same jobs a
 // few rows a frame.
-import { sample, biome } from './world.js';
+import { land as sample, biome } from './world.js';
 
 /** how much swell (0..1) the sea at (x, z) carries: none on dry land, in rivers and swamps, easing in from the shallows */
 export function openSea(x, z) {

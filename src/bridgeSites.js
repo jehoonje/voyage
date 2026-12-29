@@ -7,7 +7,7 @@
 // metres to the side, and it hangs as a rope does: down in the middle by SAG of its length. How it moves (wind, the
 // weight and the steps of whoever is on it) is laid over that as a few slow waves (bridges.js, and the same sum in
 // the shader): deckAt is the one place both the walking and the picture take it from.
-import { sample } from './world.js';
+import { land as sample } from './world.js';
 import { TIMBER, DECK_UP, DECK_HALF } from './plazaCrossings.js';
 
 export const SAG = 0.052;    // of its length: how far the middle hangs down

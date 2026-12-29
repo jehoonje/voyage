@@ -11,7 +11,7 @@
 // A ghost hand shows what to touch: it drags on the screen, taps the button the step needs, or holds it.
 // When it's done onDone() hands over to the feature reel and then the sign-in card; skipped, straight to the card.
 import * as THREE from 'three';
-import { sample, biome } from './world.js';
+import { land as sample, biome } from './world.js';
 import { findBank } from './guide.js';
 import { t as tt } from './i18n.js';
 import { PEAK, openWay, createVista, createWhaleSight } from './tourView.js';

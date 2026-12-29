@@ -21,6 +21,7 @@ import { walkAt } from './walks.js';
 import { models } from './glb.js';
 import { createBlades, Cull, GUST_GLSL } from './meadowBlades.js';
 import { trampled, fernDrift } from './turf.js';
+import { LOOP, home, pick, stale } from './curl/loop.js';
 import { onRuin } from './ruins.js';
 import { groundVersion, changedSince } from './homeGround.js';
 import { QUALITY } from './quality.js';
@@ -231,7 +232,7 @@ export function createField(scene, { grid, spacing, geometry, map, stiff = 1, in
 
   const cellX = new Int32Array(N).fill(1 << 30), cellZ = new Int32Array(N).fill(1 << 30);
   const rgb = [0, 0, 0];
-  let lastKey = NaN, homesSeen = groundVersion();
+  let lastKey = NaN, homesSeen = groundVersion(), loopV = LOOP.v;
 
   /** one tuft of the near grid's cell (cx, cz), at its spacing sp: where it stands, and its size (0: none) */
   const tuft = { x: 0, z: 0, y: 0, scale: 0 };
@@ -239,9 +240,9 @@ export function createField(scene, { grid, spacing, geometry, map, stiff = 1, in
     const c0 = cx; if (cells) cx -= Math.floor(cx / cells) * cells;
     const jx = hash2(cx * 7 + 3, cz * 13 - 5), jz = hash2(cx * 17 - 1, cz * 5 + 11), r = hash2(cx + 101, cz - 57);
     // (the green grass stands a little nearer its cell's middle, so no bald patch is left between four tufts)
-    const x = (c0 + (blades ? 0.225 + jx * 0.55 : jx)) * sp, z = (cz + (blades ? 0.225 + jz * 0.55 : jz)) * sp, s = ground(x, z);
-    tuft.x = x; tuft.z = z; tuft.y = s.h; tuft.s = s; tuft.r = r; tuft.jx = jx;
-    tuft.scale = s.h > -0.4 ? place(x, z, r, s, rgb, jx) : 0;
+    const x = (c0 + (blades ? 0.225 + jx * 0.55 : jx)) * sp, z = (cz + (blades ? 0.225 + jz * 0.55 : jz)) * sp; let lx = x, lz = z; if (LOOP.on && !cells) [lx, lz] = pick(x, z, jz); /* (round the ring of the blossom hills it is another end's ground: curl/loop.js) */ const s = ground(lx, lz);
+    tuft.x = x; tuft.z = z; tuft.y = s.h; tuft.s = s; tuft.lx = lx; tuft.lz = lz; tuft.r = r; tuft.jx = jx;
+    tuft.scale = s.h > -0.4 ? place(lx, lz, r, s, rgb, jx) : 0;
     return tuft;
   }
   function put(i, cx, cz) {
@@ -305,6 +306,7 @@ export function createField(scene, { grid, spacing, geometry, map, stiff = 1, in
       uniforms.uPlayer.value.set(px, 0, pz);
       const fx = px / spacing, fz = pz / spacing;
       const key = Math.floor(fx * 2) * 65536 + Math.floor(fz * 2); // the wrap only moves on whole/half cells
+      if (loopV !== LOOP.v) { loopV = LOOP.v; const e = bladeRadius + 2; if (!cells && stale(px - e, pz - e, px + e, pz + e)) { cellX.fill(1 << 30); lastKey = NaN; } } // (the ring's seam came, or went)
       if (homesSeen !== groundVersion()) { // a house came or went: its ground is planted anew
         for (const h of changedSince(homesSeen)) for (let i = 0; i < N; i++) if (Math.abs(cellX[i] * spacing - h.x) < 12 && Math.abs(cellZ[i] * spacing - h.z) < 12) { cellX[i] = 1 << 30; lastKey = NaN; }
         homesSeen = groundVersion();
@@ -447,12 +449,12 @@ export function createGrass(scene) {
     cellAt(cx, cz, o) {
       const t = grass.at(cx, cz, 0.8), c = grass.rgb;
       let size = t.scale, turned = 1; // (autumn's straw stands where the green grass gives way to it: its tint's blue below 0 says so)
-      if (!size && t.y > 0.6) { size = straw(t.x, t.z, t.r, t.s, c, t.jx); turned = -1; }
+      if (!size && t.y > 0.6) { size = straw(t.lx, t.lz, t.r, t.s, c, t.jx); turned = -1; }
       if (!(size < 0)) { o.scale = 0; return; }
       o.scale = -size; o.r = c[0]; o.g = c[1]; o.b = c[2] * turned;
       o.x = t.x; o.z = t.z;
       const h = t.y, slope = (g) => Math.max(-1.2, Math.min(1.2, (g - h) * 2));
-      o.y = h - 0.03; o.sx = slope(sample(o.x + 0.5, o.z).h); o.sz = slope(sample(o.x, o.z + 0.5).h);
+      o.y = h - 0.03; o.sx = slope(sample(t.lx + 0.5, t.lz).h); o.sz = slope(sample(t.lx, t.lz + 0.5).h);
     },
   });
   const cull = new Cull();
@@ -576,9 +578,9 @@ export function createGrass(scene) {
       // the autumn fields only wake near autumn ground (a walk, or the preview): asleep they cost nothing
       const now = performance.now();
       if (now > checkAt) {
-        checkAt = now + 700; awake = autumnNear(px, pz, 160); if (awake && !fall) makeFall(); for (const f of autumnFields) f.visible = awake;
+        checkAt = now + 700; const Q = [px, pz]; if (LOOP.lap) [px, pz] = home(px, pz); awake = autumnNear(px, pz, 160); if (awake && !fall) makeFall(); for (const f of autumnFields) f.visible = awake;
         fernsAwake = jungleNear(px, pz); if (fernsAwake && !ferns.length) makeFerns(); for (const f of ferns) f.visible = fernsAwake;
-        carpetAwake = blossomNear(px, pz) > 0; if (carpetAwake && !carpet.length) makeCarpet(); for (const f of carpet) f.visible = carpetAwake;
+        carpetAwake = blossomNear(px, pz) > 0; if (carpetAwake && !carpet.length) makeCarpet(); for (const f of carpet) f.visible = carpetAwake; [px, pz] = Q;
       }
       for (const f of fields) if ((awake || !autumnFields.includes(f)) && (fernsAwake || !ferns.includes(f)) && (carpetAwake || !carpet.includes(f))) f.update(px, pz);
     },

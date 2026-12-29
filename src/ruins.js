@@ -10,7 +10,7 @@ import { hash2 } from './noise.js';
 import { stonePatch } from './stoneDetail.js';
 import { ATMOS } from './atmos.js';
 import { models } from './glb.js';
-import { sample, biome } from './world.js';
+import { land as sample, biome } from './world.js';
 import { t as tt } from './i18n.js';
 import { relicFor, RELICS } from './relics.js';
 

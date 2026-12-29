@@ -3,7 +3,7 @@ import { sanitizeRelics } from './relics.js';
 import { sanitizeFinds } from './treasureList.js';
 import { regionNameOf } from './regionNames.js';
 import { cleanOther } from './other/land.js';
-import { sample, biome, BIOME_NAME, seasonPlace } from './world.js';
+import { land as sample, biome, BIOME_NAME, seasonPlace } from './world.js';
 import { store } from './store.js';
 import { perksFor, PERKS } from './perks.js';
 import { serverNow } from './clock.js';

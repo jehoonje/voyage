@@ -1,6 +1,6 @@
 // Where the hidden treasures (treasureList.js) stand in the world, and the ground kept clear round them. Apart from
 // treasures.js, which draws them, so that the ground, the grass and the sea floor can ask without loading all that.
-import { sample } from './world.js';
+import { land as sample } from './world.js';
 import { TREASURES, TREASURE_IDS } from './treasureList.js';
 
 let site = null;

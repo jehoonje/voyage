@@ -9,7 +9,7 @@
 // four above) has a camp at the pleasant spot nearest its centre, if it has dry land. They are worked out as they
 // are needed (campsNear, nearestCamp), each once. The four are the ones new players start at and the ones dressed
 // for the season (winter.js, seasons.js); every camp has its fire, its signpost and its place on the map.
-import { sample, biome } from './world.js';
+import { land as sample, biome } from './world.js';
 import { sitesWithin } from './landmarks.js';
 
 export const HUB_N = 4;

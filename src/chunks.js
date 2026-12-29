@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { hash2, vnoise } from './noise.js';
 import { sample, biome, groundColor, splat, weights, autumnAt, winterAt } from './world.js';
 import { standing } from './turf.js';
+import { LOOP, home, stale, lapOf } from './curl/loop.js';
 import { archClear } from './arches.js';
 import { bridgeClear } from './bridgeSites.js';
 import { FOOTED, footY, deadYaw } from './footing.js';
@@ -258,13 +259,14 @@ export class ChunkManager {
     const n = SEG + 1, W = SEG + 3, hg = new Float32Array(W * W);
     const pos = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3);
     const cl = new Float32Array(n * n * 3), sw = new Float32Array(n * n * 4), dz = new Float32Array(n * n), canopy = new Float32Array(n * n);
-    const x0 = cx * CHUNK, z0 = cz * CHUNK;
+    // (gone round the ring of the blossom hills, curl/loop.js: X, Z is the ground it is made of; x0, z0 where it lies as it is drawn)
+    const x0 = cx * CHUNK, z0 = cz * CHUNK, lap = LOOP.on ? lapOf(x0 + CHUNK / 2, z0 + CHUNK / 2) : 0, X = x0 - lap * LOOP.Vx, Z = z0 - lap * LOOP.Vz;
     let hmin = 1e9, hmax = -1e9;
     const ss = []; let burns = null, flows = null; // (aV: only where the square reaches into the burning ring, volcano.js)
     // one extra ring of samples so normals match across chunk seams
     for (let j = -1; j <= SEG + 1; j++) {
       for (let i = -1; i <= SEG + 1; i++) {
-        const s = sample(x0 + i * STEP, z0 + j * STEP);
+        const s = sample(X + i * STEP, Z + j * STEP);
         hg[(j + 1) * W + i + 1] = s.h;
         if (s.lava > -14) { if (!flows) flows = new Uint8Array(W * W); flows[(j + 1) * W + i + 1] = 1; }
         if (i >= 0 && j >= 0 && i <= SEG && j <= SEG) { const k = j * n + i; ss[k] = s; if (s.fire > 0) { if (!burns) { burns = new Float32Array(n * n * 4); for (let q = 1; q < burns.length; q += 4) burns[q] = -20; } burns[k * 4] = s.fire; burns[k * 4 + 1] = s.lava; burns[k * 4 + 2] = s.dead; burns[k * 4 + 3] = s.crust; } }
@@ -276,12 +278,12 @@ export class ChunkManager {
     // (its own arrays: chunks are built a slice at a time, side by side, so nothing shared between them)
     const dg = new Float32Array(W * W * 2), cav = new Float32Array(n * n), push = new Float32Array(W * W);
     let anySteep = false;
-    const hAt = (i, j) => (i >= -1 && j >= -1 && i <= SEG + 1 && j <= SEG + 1 ? hg[(j + 1) * W + i + 1] : sample(x0 + i * STEP, z0 + j * STEP).h);
+    const hAt = (i, j) => (i >= -1 && j >= -1 && i <= SEG + 1 && j <= SEG + 1 ? hg[(j + 1) * W + i + 1] : sample(X + i * STEP, Z + j * STEP).h);
     for (let j = -1; j <= SEG + 1; j++) for (let i = -1; i <= SEG + 1; i++) {
       const a = (j + 1) * W + i + 1;
       const gx = (hAt(i + 1, j) - hAt(i - 1, j)) / (2 * STEP), gz = (hAt(i, j + 1) - hAt(i, j - 1)) / (2 * STEP);
       const sl = Math.hypot(gx, gz), st = steepness(sl);
-      const d = st > 0 && !(flows && flows[a]) ? cliffPush(x0 + i * STEP, hg[a], z0 + j * STEP, st) : 0;
+      const d = st > 0 && !(flows && flows[a]) ? cliffPush(X + i * STEP, hg[a], Z + j * STEP, st) : 0;
       push[a] = d;
       dg[a * 2] = d ? (-gx / sl) * d : 0; dg[a * 2 + 1] = d ? (-gz / sl) * d : 0; // (downhill: out into the open air)
       if (d) anySteep = true;
@@ -289,8 +291,8 @@ export class ChunkManager {
     const tmp = this._tmp;
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
-        const k = j * n + i, s = ss[k], x = x0 + i * STEP, z = z0 + j * STEP, a = (j + 1) * W + i + 1;
-        pos[k * 3] = x + dg[a * 2]; pos[k * 3 + 1] = s.h; pos[k * 3 + 2] = z + dg[a * 2 + 1];
+        const k = j * n + i, s = ss[k], x = X + i * STEP, z = Z + j * STEP, a = (j + 1) * W + i + 1;
+        pos[k * 3] = x0 + i * STEP + dg[a * 2]; pos[k * 3 + 1] = s.h; pos[k * 3 + 2] = z0 + j * STEP + dg[a * 2 + 1];
         let nx, ny, nz;
         if (anySteep) { // the normal of the pushed surface: across its neighbours (the ring keeps it the same at the seams)
           const ux = 2 * STEP + dg[(a + 1) * 2] - dg[(a - 1) * 2], uy = hg[a + 1] - hg[a - 1], uz = dg[(a + 1) * 2 + 1] - dg[(a - 1) * 2 + 1];
@@ -330,7 +332,7 @@ export class ChunkManager {
     group.add(ground);
     yield;
     const veg = { meshes: null, trees: null, solids: null };
-    yield* this._vegetation(cx, cz, group, veg);
+    yield* this._vegetation(cx, cz, group, veg, lap, X, Z);
     const { meshes, trees, solids } = veg;
 
     this.scene.add(group); group.name ||= 'chunk'; // (?perf names it)
@@ -349,16 +351,17 @@ export class ChunkManager {
   /** the material of the squares that reach into the burning ring */
   fireGround() { return this.fireMat || (this.fireMat = createTerrainMaterial({ fire: true })); }
 
-  *_vegetation(cx, cz, group, out) {
-    const shoreKind = palmKind((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK);
-    const seaward = nearCoast((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK), coastal = seaward !== null; // (its broadleaf trees pōhutukawa: nearCoast below)
-    const lists = {}, gn = CHUNK / VEG_GRID;
-    for (let gj = 0; gj < gn; gj++) {
-      for (let gi = 0; gi < gn; gi++) {
-        const wi = cx * gn + gi, wj = cz * gn + gj;
+  *_vegetation(cx, cz, group, out, lap = 0, X = cx * CHUNK, Z = cz * CHUNK) {
+    const shoreKind = palmKind(X + 0.5 * CHUNK, Z + 0.5 * CHUNK);
+    const seaward = nearCoast(X + 0.5 * CHUNK, Z + 0.5 * CHUNK), coastal = seaward !== null; // (its broadleaf trees pōhutukawa: nearCoast below)
+    const lists = {}, gn = CHUNK / VEG_GRID, i0 = Math.floor(X / VEG_GRID), j0 = Math.floor(Z / VEG_GRID), dx = lap * LOOP.Vx, dz = lap * LOOP.Vz, more = lap ? 1 : 0; // (round the ring its cells don't lie on this square's own: one more each way, and what falls outside left out)
+    for (let gj = 0; gj < gn + more; gj++) {
+      for (let gi = 0; gi < gn + more; gi++) {
+        const wi = i0 + gi, wj = j0 + gj;
         const r = hash2(wi * 3 + 1, wj * 7 + 2);
         if (r > 0.82) continue;
         const x = (wi + hash2(wi, wj * 5 + 9)) * VEG_GRID, z = (wj + hash2(wi * 11 + 3, wj)) * VEG_GRID;
+        if (lap && (x < X || x >= X + CHUNK || z < Z || z >= Z + CHUNK)) continue;
         const s = sample(x, z), b = biome(s);
         // landmarks: a rare colossal stone head somewhere in the dunes
         if (s.wet) continue; // (nothing grows in an oasis's water)
@@ -397,7 +400,7 @@ export class ChunkManager {
         if (onCliff(x, z, s.h)) continue; // nothing on a cliff's face: it is pushed out and drawn in there (cliffShape.js), a rock or a cactus would hang off it or sink in
         let fy = t === 'lilies' ? 0.015 : s.h - 0.15; // (lilies float on the water's surface)
         if (FOOTED[t]) { fy = footY(t, x, z, s.h, hash2(wi + 77, wj - 31)); if (fy === null) continue; } // (big stones and lying wood set down to the ground's low side, or left out where it falls away too steeply)
-        (lists[t] || (lists[t] = [])).push(x, fy, z, hash2(wi + 77, wj - 31), wi, wj);
+        (lists[t] || (lists[t] = [])).push(x + dx, fy, z + dz, hash2(wi + 77, wj - 31), wi, wj);
       }
       if ((gj & 3) === 3) yield;
     }
@@ -541,6 +544,9 @@ export class ChunkManager {
 
   /** queue chunks around (px,pz); sync builds everything immediately */
   update(px, pz, sync = false) {
+    if (this._loopV !== LOOP.v) { this._loopV = LOOP.v; if (this.chunks.size || this.job) { // (the ring's seam came, or went: what lies on it is made again)
+      for (const [k, c] of this.chunks) if (stale(c.cx * CHUNK, c.cz * CHUNK, (c.cx + 1) * CHUNK, (c.cz + 1) * CHUNK)) { this.drop(k); this.center = ''; }
+      if (this.job && stale(this.job.cx * CHUNK, this.job.cz * CHUNK, (this.job.cx + 1) * CHUNK, (this.job.cz + 1) * CHUNK)) { this.job = null; this.center = ''; } } }
     // which way you are going: smoothed metres a frame (a jump of more than a chunk is not a way of going)
     if (this._last && !sync) {
       const dx = px - this._last[0], dz = pz - this._last[1];
@@ -666,6 +672,7 @@ export class ChunkManager {
    * world.js samples it) or the chunk isn't built. So one stands on the rock one sees, not inside it.
    */
   groundAt(x, z) {
+    x += LOOP.dx; z += LOOP.dz; // (asked by true places, here and in all that follows; the squares lie as they are drawn: curl/loop.js)
     let best = -Infinity;
     const R = 4; // m: the most a face is pushed (PUSH_MAX), and a little over
     const c0 = Math.floor((x - R) / CHUNK), c1 = Math.floor((x + R) / CHUNK), d0 = Math.floor((z - R) / CHUNK), d1 = Math.floor((z + R) / CHUNK);
@@ -692,14 +699,14 @@ export class ChunkManager {
   }
 
   solidsNear(px, pz, out) {
-    out.length = 0;
+    out.length = 0; const { dx, dz } = LOOP; px += dx; pz += dz;
     const ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK);
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
       const c = this.chunks.get(ccx + i + ',' + (ccz + j));
       if (!c) continue;
       for (const s of c.solids) {
         if (s.tree && s.tree.hidden) continue;
-        if (Math.abs(s.x - px) < 4 && Math.abs(s.z - pz) < 4) out.push(s);
+        if (Math.abs(s.x - px) < 4 && Math.abs(s.z - pz) < 4) out.push(dx || dz ? { ...s, x: s.x - dx, z: s.z - dz } : s);
       }
     }
     return out;
@@ -709,7 +716,7 @@ export class ChunkManager {
    *  a tree's trunk and its crown (the OCCLUDERS spheres, a little inside the leaves), rocks and pillars up to their
    *  tops (an unknown top: 4.5 m above the ground). Written into out. */
   obstaclesNear(px, pz, out, reach = 9) {
-    out.length = 0;
+    out.length = 0; px += LOOP.dx; pz += LOOP.dz;
     const ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK);
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
       const c = this.chunks.get(ccx + i + ',' + (ccz + j));
@@ -724,18 +731,19 @@ export class ChunkManager {
           out.push({ x: s.x, z: s.z, r: s.r, y0: t.y - 1, y1: t.y + top * 0.9, leafy: false }); // the trunk, up through the crown
           if (parts) for (const [h, r] of parts) if (r > 0.7) out.push({ x: s.x, z: s.z, r: r * t.sc * 0.75, y0: t.y + (h - r * 0.7) * t.sc, y1: t.y + (h + r * 0.7) * t.sc, leafy: true });
         } else {
-          const g = sample(s.x, s.z).h;
+          const g = sample(s.x - LOOP.dx, s.z - LOOP.dz).h;
           out.push({ x: s.x, z: s.z, r: s.r, y0: g - 1, y1: s.top < Infinity ? s.top : g + 4.5, leafy: false });
         }
       }
     }
+    if (LOOP.lap) for (const o of out) { o.x -= LOOP.dx; o.z -= LOOP.dz; }
     return out;
   }
 
   /** standing trees within r of (px, pz) a grapple can bite into: { x, z, y (its foot), top (its height, m), r (its
    *  trunk) }, written into out */
   grappleTrees(px, pz, r, out = []) {
-    out.length = 0;
+    out.length = 0; px += LOOP.dx; pz += LOOP.dz;
     const ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK), n = Math.ceil(r / CHUNK);
     for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
       const c = this.chunks.get(ccx + i + ',' + (ccz + j));
@@ -756,6 +764,7 @@ export class ChunkManager {
       }
     }
     for (const f of this.hookSources) f(px, pz, r, out); // the walks' metasequoias and maples, the swamps' cypresses…
+    if (LOOP.lap) for (let i = 0; i < out.length; i++) out[i] = { ...out[i], x: out[i].x - LOOP.dx, z: out[i].z - LOOP.dz };
     return out;
   }
   /** f(px, pz, r, out): pushes more trees within r into out, as grappleTrees does (seasons.js, wonderFlora.js) */
@@ -763,6 +772,7 @@ export class ChunkManager {
 
   /** hide (and clear a way through) every tree within r of a point — a mine is dug where nothing grows */
   hideTreesNear(px, pz, r) {
+    px += LOOP.dx; pz += LOOP.dz;
     const ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK);
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
       const c = this.chunks.get(ccx + i + ',' + (ccz + j));
@@ -779,6 +789,7 @@ export class ChunkManager {
   /** the bushes, ferns, flowers and small stones within r of a point put away (a house stands there: homes.js), kept to
    *  be put back by plantsBack. Once a chunk (key: whose), so it may be asked again and again as chunks come in. */
   plantsAway(key, px, pz, r) {
+    px += LOOP.dx; pz += LOOP.dz;
     const c0 = Math.floor((px - r) / CHUNK), c1 = Math.floor((px + r) / CHUNK), d0 = Math.floor((pz - r) / CHUNK), d1 = Math.floor((pz + r) / CHUNK), m4 = this._dummy.matrix;
     for (let cz = d0; cz <= d1; cz++) for (let cx = c0; cx <= c1; cx++) {
       const c = this.chunks.get(cx + ',' + cz);
@@ -811,6 +822,7 @@ export class ChunkManager {
   /** a stone, a cactus or the like (nothing one can fell) standing within r of a point? (flora: the laid-out plants
    *  make way for a house by themselves: wonderFlora.js) */
   stoneWithin(px, pz, r) {
+    px += LOOP.dx; pz += LOOP.dz;
     const c0 = Math.floor((px - r - 3) / CHUNK), c1 = Math.floor((px + r + 3) / CHUNK), d0 = Math.floor((pz - r - 3) / CHUNK), d1 = Math.floor((pz + r + 3) / CHUNK);
     for (let cz = d0; cz <= d1; cz++) for (let cx = c0; cx <= c1; cx++) {
       const c = this.chunks.get(cx + ',' + cz);
@@ -821,7 +833,7 @@ export class ChunkManager {
 
   /** every standing tree within r of a point (a plot to be cleared before a house goes up), written into out */
   treesWithin(px, pz, r, out = []) {
-    out.length = 0;
+    out.length = 0; if (LOOP.lap) return out; // (round the ring: no felling)
     const ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK), n = Math.ceil(r / CHUNK);
     for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
       const c = this.chunks.get(ccx + i + ',' + (ccz + j));
@@ -843,6 +855,7 @@ export class ChunkManager {
 
   /** closest standing tree within maxD of (px,pz) */
   nearestTree(px, pz, maxD) {
+    if (LOOP.lap) return null;
     const ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK);
     let best = null, bd = maxD * maxD;
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
@@ -862,6 +875,7 @@ export class ChunkManager {
    * Used to dissolve trees standing between the camera and the hero.
    */
   treesOnSegment(ax, ay, az, bx, by, bz, out) {
+    ax += LOOP.dx; bx += LOOP.dx; az += LOOP.dz; bz += LOOP.dz;
     const dx = bx - ax, dy = by - ay, dz = bz - az, len2 = dx * dx + dy * dy + dz * dz;
     const ccx = Math.floor(ax / CHUNK), ccz = Math.floor(az / CHUNK);
     out.clear();

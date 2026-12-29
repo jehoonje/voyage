@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { mergeStill } from './mergeStill.js';
 export { mergeStill };
 import { hash2 } from './noise.js';
-import { sample, biome } from './world.js';
+import { land as sample, biome } from './world.js';
 import { models } from './glb.js';
 import { t as tt } from './i18n.js';
 import { sfx } from './sfx.js';

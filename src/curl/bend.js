@@ -28,10 +28,10 @@ export const SIDE = 54, SPAN = SIDE * CHUNK;
 export const RING = { R: 244, end: 1280 };
 /** the two as the shaders know them */
 export const ringGLSL = () => `#define CU_R ${RING.R.toFixed(1)}\n#define CU_END ${RING.end.toFixed(1)}\n`;
-export const BEND = { k: 0, x: 0, y: 0, z: 0, sx: 1, sz: 0 }; // (sx, sz: which way is "to the side")
+export const BEND = { k: 0, x: 0, y: 0, z: 0, sx: 1, sz: 0, C: 0 }; // (sx, sz: which way is "to the side"; C: m round, once the ring is closed upon itself (loop.js), 0 while it isn't: a thing C further on is drawn where one stands)
 
 export const CURL_GLSL = /* glsl */ `
-layout(std140) uniform CurlB { vec4 cuO, cuU, cuS; }; // where one stands and k; up and the seam (m); to the side and the cap (m): as the camera sees them
+layout(std140) uniform CurlB { vec4 cuO, cuU, cuS, cuC; }; // where one stands and k; up and the seam (m); to the side and the cap (m): as the camera sees them; m round, or 0
 vec3 curlV(vec3 v){
   vec3 r = v - cuO.xyz; float k = cuO.w, d = dot(r, cuS.xyz), y = dot(r, cuU.xyz), D = clamp(d, -cuU.w, cuU.w), a = D * k, t = abs(D) / cuU.w, c = cuS.w, s = c * ${SOFT};
   float Y = y > s ? s + (y - s) / (1. + (y - s) / (c - s)) : y; Y = mix(y, Y, smoothstep(.0, .7, abs(a))) * (1. - smoothstep(${SEAM}, 1., t));
@@ -40,8 +40,9 @@ vec3 curlV(vec3 v){
 }
 `;
 /** the same in JS, on the flat map: (x, y, z) to where it is drawn. Returns how far to the side it was */
-export function curled(x, y, z, out) {
-  const { k, sx, sz } = BEND, d = (x - BEND.x) * sx + (z - BEND.z) * sz, lim = seam(k), D = Math.max(-lim, Math.min(lim, d)), a = D * k, t = Math.abs(D) / lim, c = CAP / Math.max(k, 1e-6), s = c * SOFT, Y0 = y - BEND.y;
+export function curled(x, y, z, out, whole = true) {
+  const { k, sx, sz } = BEND; if (whole && BEND.C) { const n = Math.round(((x - BEND.x) * sx + (z - BEND.z) * sz) / BEND.C) * BEND.C; x -= n * sx; z -= n * sz; }
+  const d = (x - BEND.x) * sx + (z - BEND.z) * sz, lim = seam(k), D = Math.max(-lim, Math.min(lim, d)), a = D * k, t = Math.abs(D) / lim, c = CAP / Math.max(k, 1e-6), s = c * SOFT, Y0 = y - BEND.y;
   const st = (p, q, v) => { const u = Math.min(1, Math.max(0, (v - p) / (q - p))); return u * u * (3 - 2 * u); };
   let Y = Y0 > s ? s + (Y0 - s) / (1 + (Y0 - s) / (c - s)) : Y0; Y = (Y0 + (Y - Y0) * st(0, 0.7, Math.abs(a))) * (1 - st(SEAM, 1, t));
   const h = a / 2, sh = Math.sin(h), ch = Math.cos(h), sc = Math.abs(h) < 1e-4 ? 1 : sh / h, X = D * ch * sc - Y * Math.sin(a);
@@ -127,13 +128,13 @@ export function bentSource(src) {
     return src.replace('// CURLED', () => ringGLSL()).replace(MAIN, 'in vec3 vCurl, vDrawn, vCuUp; in float vSeam;\nvoid main()');
   }
   if (!PLACES.test(src.replace('uniform mat4 projectionMatrix;', '')) || SKY.test(src) || !MAIN.test(src)) return src;
-  const far = src.includes('CURLED'), fog = /\bvec3\s+vFogPos\b/.test(src), pts = /gl_PointSize/.test(src);
+  const far = src.includes('CURLED'), whole = !far && !src.includes('uGrow'), fog = /\bvec3\s+vFogPos\b/.test(src), pts = /gl_PointSize/.test(src);
   if (far) for (const [a, b] of FAR_VERT) src = src.replace(a, () => b);
   return src.replace(MAIN, `${CURL_GLSL}${far ? 'out vec3 vCurl, vDrawn, vCuUp; out float vSeam;\n' : ''}void curlMain()`) + `
 void main(){
   curlMain(); mat4 P = projectionMatrix;${far ? ' vSeam = 0.; vDrawn = vec3(0.); vCuUp = cuU.xyz; vCurl = vec3((gl_Position.x + P[2][0] * gl_Position.w) / P[0][0], (gl_Position.y + P[2][1] * gl_Position.w) / P[1][1], -gl_Position.w);' : ''}
   if (cuO.w > 0. && P[3][3] < .5) {
-    float w = gl_Position.w; vec3 v = curlV(vec3((gl_Position.x + P[2][0] * w) / P[0][0], (gl_Position.y + P[2][1] * w) / P[1][1], -w));${far ? ' vSeam = min(1., abs(dot(vCurl - cuO.xyz, cuS.xyz)) / cuU.w);' : ''}
+    float w = gl_Position.w; vec3 v = vec3((gl_Position.x + P[2][0] * w) / P[0][0], (gl_Position.y + P[2][1] * w) / P[1][1], -w);${whole ? ' if (cuC.x > 0.) v -= cuS.xyz * cuC.x * round(dot(v - cuO.xyz, cuS.xyz) / cuC.x);' : ''} v = curlV(v);${far ? ' vSeam = min(1., abs(dot(vCurl - cuO.xyz, cuS.xyz)) / cuU.w);' : ''}
     gl_Position = vec4(P[0][0] * v.x + P[2][0] * v.z, P[1][1] * v.y + P[2][1] * v.z, gl_Position.z + P[2][2] * (v.z + w), -v.z);${far ? ' { float a = clamp(dot(vCurl - cuO.xyz, cuS.xyz), -cuU.w, cuU.w) * cuO.w; vCuUp = cuU.xyz * cos(a) - cuS.xyz * sin(a); } vCurl = v; vDrawn = (inverse(viewMatrix) * vec4(v, 1.)).xyz;' : ''}${fog ? '\n#ifdef USE_FOG\n    vFogPos = v;\n#endif\n' : ''}${pts ? ' if (w > 0. && v.z < 0.) gl_PointSize *= clamp(w / -v.z, .1, 4.);' : ''}
   }
 }`;
@@ -143,15 +144,15 @@ void main(){
 export function hookShaders(renderer, camera, want, air = null) {
   const gl = renderer.getContext(), put = gl.shaderSource; let n = 0;
   gl.shaderSource = function (sh, src) { const s = bentSource(src); if (s !== src) n++; return put.call(gl, sh, s); };
-  const data = new Float32Array(12), was = new Float32Array(12).fill(NaN), buf = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, buf); gl.bufferData(gl.UNIFORM_BUFFER, 48, gl.DYNAMIC_DRAW); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, buf);
+  const data = new Float32Array(16), was = new Float32Array(16).fill(NaN), buf = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, buf); gl.bufferData(gl.UNIFORM_BUFFER, 64, gl.DYNAMIC_DRAW); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, buf);
   const o = new THREE.Vector3(), render = renderer.render;
   renderer.render = function (scene, camera) {
     const k = want(scene, camera) ? BEND.k : 0; data[3] = k;
     if (k > 0) {
       camera.updateMatrixWorld(); const M = camera.matrixWorldInverse;
-      o.set(BEND.x, BEND.y, BEND.z).applyMatrix4(M).toArray(data, 0); o.set(0, 1, 0).transformDirection(M).toArray(data, 4); data[7] = seam(k); o.set(BEND.sx, 0, BEND.sz).transformDirection(M).toArray(data, 8); data[11] = CAP / k;
+      o.set(BEND.x, BEND.y, BEND.z).applyMatrix4(M).toArray(data, 0); o.set(0, 1, 0).transformDirection(M).toArray(data, 4); data[7] = seam(k); o.set(BEND.sx, 0, BEND.sz).transformDirection(M).toArray(data, 8); data[11] = CAP / k; data[12] = BEND.C;
     }
-    let same = true; for (let i = 0; i < 12; i++) if (data[i] !== was[i]) { same = false; break; }
+    let same = true; for (let i = 0; i < 16; i++) if (data[i] !== was[i]) { same = false; break; }
     if (!same) { was.set(data); gl.bindBuffer(gl.UNIFORM_BUFFER, buf); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data); }
     const back = k > 0 && air ? air(scene) : null, r = render.call(renderer, scene, camera); if (back) back(); return r;
   };
@@ -202,7 +203,7 @@ export function seesLand(frustum, x0, z0, side, n, y0, y1, top = 1, from = 0, to
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const x = x0 + (i + 0.5) * s, z = z0 + (j + 0.5) * s, y = (y0 + y1) / 2, off = Math.hypot(x - BEND.x, z - BEND.z); if (off + s * 0.71 < from || off - s * 0.71 > to) continue;
     if (Math.abs((x - BEND.x) * BEND.sx + (z - BEND.z) * BEND.sz) - s * 0.71 > lim) continue;
-    curled(x, y, z, S1.center); S1.radius = r * Math.max(1, 1 + k * (r - (y - BEND.y))) * 1.03 + 1; if (plainSees.call(frustum, S1)) return true;
+    curled(x, y, z, S1.center, false); S1.radius = r * Math.max(1, 1 + k * (r - (y - BEND.y))) * 1.03 + 1; if (plainSees.call(frustum, S1)) return true;
   }
   return false;
 }

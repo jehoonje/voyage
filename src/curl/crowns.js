@@ -11,6 +11,7 @@ import { rimLight } from '../wind.js';
 import { TYPES, liteParts } from '../vegetation.js';
 import { FLORA_KINDS } from '../wonderFloraPlan.js';
 import { seesLand, CURL_SKY, SIDE, LAND, RING, ringGLSL } from './bend.js';
+import { LOOP, stale } from './loop.js';
 
 /** m: how far the hills' real trees stand while the land is up: these take over from there */
 export const NEAR = 125;
@@ -119,7 +120,7 @@ ${ringGLSL()}${CURL_SKY}`)
       if (vK > 5.5) k *= vec3(1.12, .96, .87); else if (vK > 3.5) k = mix(k, vec3(l), vK > 4.5 ? 0. : .25) * 1.15; else { petal = smoothstep(.2, .42, k.r); k = mix(k, vec3(l), .12) * 1.1 * mix(.45, 1., smoothstep(.1, .24, k.r)); }
       if (vK > 3.5) { petal = vK > 5.5 ? .25 : smoothstep(.05, .2, k.r); if (vK < 4.5 || vK > 5.5) k = mix(k, (vK > 6.5 ? vec3(1., .84, .87) : vK > 5.5 ? vec3(.98, .7, .76) : vec3(.86, .42, .66)) * (.35 + l), .5 * out1); } } diffuseColor.rgb = k * vTint; totalEmissiveRadiance += k * (big ? vGlow * .95 * petal : uRim * .35); }`);
   };
-  const quad = new THREE.PlaneGeometry(2, 2), blocks = new Map(); let seen = -1;
+  const quad = new THREE.PlaneGeometry(2, 2), blocks = new Map(); let seen = -1, loopV = LOOP.s;
   const off = (b, x, z) => Math.hypot(Math.max(0, Math.abs((b.i + 0.5) * SIZE - x) - SIZE / 2), Math.max(0, Math.abs((b.j + 0.5) * SIZE - z) - SIZE / 2)), far = Math.ceil((SIDE * CHUNK) / 2 / SIZE);
   /** (TREE numbers each: bake.js) */
   function mesh(out) {
@@ -144,6 +145,7 @@ ${ringGLSL()}${CURL_SKY}`)
     update(x, z, grow, frustum) {
       if (!this.sheet) { this.sheet = F; }
       U.uGrow.value = grow; group.visible = grow > 0.001;
+      if (loopV !== LOOP.s) { loopV = LOOP.s; for (const [k, b] of blocks) if (stale(b.i * SIZE, b.j * SIZE, (b.i + 1) * SIZE, (b.j + 1) * SIZE)) { if (b.m) { group.remove(b.m); b.m.geometry.dispose(); } blocks.delete(k); } } // (the ring's seam: loop.js)
       if (bake.trees.size !== seen || !bake.waiting) { // (a block or two a frame, as their squares come)
         seen = bake.trees.size; const ci = Math.floor(x / SIZE), cj = Math.floor(z / SIZE); let n = 0;
         for (let r = 0; r <= far && n < 2; r++) for (let j = cj - r; j <= cj + r && n < 2; j++) for (let i = ci - r; i <= ci + r && n < 2; i++) if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) === r && !blocks.has(i + ',' + j) && lay(i, j)) n++;

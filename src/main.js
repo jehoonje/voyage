@@ -100,8 +100,9 @@ import { createEmotes, EMOTES } from './emotes.js';
 import { createEmojiPops, EMOJI, EMOJI_GAP } from './emoji.js';
 import { createWheel } from './wheel.js';
 import { createOtherSide } from './other/side.js';
-import { createRollSide, either, rollStart } from './roll/side.js';
+import { createRollSide, FLEET, LEAP, LIGHT_G, either, rollStart } from './roll/side.js';
 import { createCurl } from './curl/index.js';
+import { LOOP, beside as roundRing } from './curl/loop.js';
 import { createNet, cleanName } from './net.js';
 import { isClean, shown } from './clean.js';
 import { createSafety } from './safety.js';
@@ -239,7 +240,9 @@ const draw = (now) => {
   if (map.open && !(bench && bench.active)) return; // the map covers the whole screen: nothing of the world shows, so none of it is drawn (the world goes on)
   grass.view(camera); // (only the meadow grass in view is drawn, blade by blade near by: meadowBlades.js)
   if (benchPlain) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; } // (?bench: without the picture passes)
+  if (LOOP.lap) { hero.root.position.x += LOOP.dx; hero.root.position.z += LOOP.dz; } // (among the ground and the trees round one, for the sun's shadows: curl/loop.js)
   post.render(scene, camera, now / 1000, env.light.dusk, env.light.night, env.aurora, env.skyUniforms);
+  if (LOOP.lap) { hero.root.position.x -= LOOP.dx; hero.root.position.z -= LOOP.dz; }
 };
 // shaders built ahead of need: each downloaded model as it arrives, and every kind of tree and rock (see warm.js)
 const modelWarmer = createModelWarmer({ renderer, scene, camera, models, target: () => post.target });
@@ -369,7 +372,7 @@ const flora = createWonderFlora(scene, world, camera); // their plants: the fall
 const oases = createOases(scene); // the desert's oases: their water (oasisView.js; the pools themselves: oasis.js)
 const arches = createArches(scene); // the desert's rock arches (archView.js; where they stand: arches.js)
 const bridges = createBridges(scene, { warm: (g) => compileFor(renderer, g, camera, scene, post.target) }); // the rope bridges over the gorges (bridges.js; where they hang: bridgeSites.js)
-const farland = createFarland(scene, env, world); curl.meet(farland, env, flora); // the land beyond, out to the horizon (farland.js)
+const farland = createFarland(scene, env, world); curl.meet(farland, env, flora, { post, buzz: (k) => buzz(k), aloft: () => glider.active, land: () => comeDown(), move: (dx, dz) => putOver(dx, dz), settled: () => !world.queue.length && !world.job && farland.state.waiting < 4 }); // the land beyond, out to the horizon (farland.js)
 const volcanoes = createVolcanoView(scene, env); // the burning ring's smoke, fountains and embers (volcanoView.js), thirty kilometres out
 const swampWater = createSwampWater(scene); // the swamps' murky pools (swamp.js), far out
 let mire = 1; // how much a swamp slows you on foot (1: not at all), eased in and out
@@ -720,7 +723,7 @@ const wingsuit = (() => {
 const glider = joinWings(createGlider({ scene, P, progress, models, fx, obstacles: (x, z, out) => world.obstaclesNear(x, z, out), thermal: (x, y, z) => devilLift(devils.list, x, y, z), deck: bridges, open: () => tour.wingOpen }), wingsuit, winged); // (trees, rocks and pillars: glanced off) // paragliding from Lv.8
 /** inside a home: a house's room or an igloo (no rides, no wing in there) */
 const indoorsNow = () => homes.cabin.placed || homes.inIgloo;
-const canGlide = () => !indoorsNow() && !(P.deck && P.grounded) && glider.canDeploy(); // (never off a floor up in the house's room, nor through a rope bridge's side ropes: over them first)
+const canGlide = () => !curl.within && !indoorsNow() && !(P.deck && P.grounded) && glider.canDeploy(); // (never off a floor up in the house's room, nor through a rope bridge's side ropes: over them first)
 // level-gated rides (V or the Ride panel): a scooter, a buggy, a hovercraft (see vehicles.js)
 const vehicles = createVehicles({ scene, P, progress, world, fires, fx, build: work, mountOnSummon: true, ownSpeed: () => RUN * (P.pace || 1) * (progress.perks.run || 1), gifts: { call: () => rewards.value('call', 0), beam: () => rewards.value('beam', 1) } }); // called behind the gauge, ridden at once, stowed on stepping off
 physics.setHulls(() => [...raft.colliders(), ...vehicles.colliders()]); // a raft and a parked ride are things you walk into
@@ -2991,6 +2994,14 @@ function hardLanding(h) {
 }
 
 /** taken (by a sky lens, by a tornado): every menu, window and held thing put away */
+let curlFelt = false;
+/** in over the edge of the curled hills (curl/stay.js): whoever comes by air is set down on the ground; who rides, rows or walks goes on doing so */
+function comeDown() {
+  const y = Math.max(world.groundAt(P.x, P.z) ?? sample(P.x, P.z).h, SWIM_Y); if (!glider.active && !grapple.busy && (P.grounded || P.swim || vehicles.riding || raft.aboard || P.y - y < 0.3)) return;
+  if (glider.active) glider.reset(); grapple.reset(); falls.reset(); grClip = null; wingFall = false; P.y = y; P.vx = P.vy = P.vz = 0; P.grounded = true; P.jumping = P.flung = P.hooked = false; refreshContext();
+}
+/** round the ring once: one's true place is moved so far, and whatever one holds on to or rides with it (curl/loop.js) */
+function putOver(dx, dz) { P.x += dx; P.z += dz; grapple.shift(dx, dz); vehicles.shift(dx, dz); raft.shift(dx, dz); }
 function putAllAway(walking = false) {
   setMenu(false); setEmoteMenu(false); setTravelMenu(false); setHomeMenu(false); vehicles.closeMenu(); wheel.close(); inventory.close(); crafting.close?.(); travelDlg.hidden = document.getElementById('quitDlg').hidden = true;
   if (glider.suit) glider.reset(); if (map.open) map.toggle(); if (fishing.active) fishing.cancel(); if (homes.placing) homes.cancelPlacing(); if (compassView.open) compassView.close?.();
@@ -3034,7 +3045,7 @@ const SIDE_NEEDS = {
 const lensSide = createOtherSide(SIDE_NEEDS);
 /* the rolled land (말려 올라간 단풍 세계: src/roll/), over the end of an autumn walk: another scene of its own, stepped the same way */
 const rollSide = createRollSide(SIDE_NEEDS), side = either(lensSide, rollSide);
-if (NET_LOCAL) Object.assign(window, { __roll: rollSide, __me: P, __cam: cam, __curl: curl, __gl: renderer }); // (for looking at it from outside)
+if (NET_LOCAL) Object.assign(window, { __wear: wearGrapple, __hook: grapple, __wing: glider, __put: placeAt, __roll: rollSide, __me: P, __cam: cam, __curl: curl, __gl: renderer }); // (for looking at it from outside)
 document.getElementById('callBtn').addEventListener('click', () => { wheel.close(); emote('call'); });
 
 /* ---------- the tornado (토네이도: tornado.js, tornadoView.js, tornadoRide.js) ----------
@@ -3145,7 +3156,7 @@ function stepInner(now) {
 
   // movement relative to camera
   const inp = input.read();
-  if (taken) { inp.x = inp.y = inp.mag = 0; inp.run = false; }
+  if (taken || curl.held) { inp.x = inp.y = inp.mag = 0; inp.run = false; }
   if (!tour.allows('move')) { inp.x = inp.y = inp.mag = 0; } // the first-visit walk: only what the step teaches
   if (decor.on || decorFade) { inp.x = inp.y = inp.mag = 0; } // furnishing from above: the walker waits where they stood
   if (!tour.allows('run')) inp.run = false;
@@ -3240,6 +3251,7 @@ function stepInner(now) {
   P.grip = biome(sample(P.x, P.z)) === 'snow' && winterAt(P.x, P.z) < 0.5 ? (progress.crampons || rewards.on('snowgrips') ? 'spikes' : 'slick') : rewards.on('goatshoes') ? 'spikes' : null; // a snowy meadow isn't an icy peak
   P.runPace = runPaceFor(store.mode === 'account' ? store.uid : null, perks.run, P.swim) * DEBUG_RUN; P.swimPace = perks.swim * rewards.value('swim', 1); // the admin runs twice as fast
   P.jumpH = jumpFor(progress.state.lvl) + (rewards.jump() + mask.power.jump) / JUMP_M; P.jumpReach = jumpReach(P.jumpH, progress.state.lvl >= FLASH_LVL); // Lv.10: higher (2.5 m), then higher each level; and the flash jump
+  { const k = curl.closed; if (k > 0 || curlFelt) { P.pace *= 1 + (FLEET - 1) * k; P.jumpH *= 1 + (LEAP - 1) * k; P.light = 1 + (LIGHT_G - 1) * k; P.leap = 1 + (LEAP - 1) * k; curlFelt = k > 0; } } // (in the hills curled up one runs and leaps as in the rolled autumn: roll/side.js)
   /* aboard a raft the stick rows instead of walking (see raft.js) */
   let wish = null;
   if ((raft.aboard || vehicles.riding || glider.active || dolphins.riding) && !actions.busy && !hero.edging) {
@@ -3273,7 +3285,7 @@ function stepInner(now) {
     if (document.body.classList.contains('hook-on') !== lift) document.body.classList.toggle('hook-on', lift); }
   if (hookBtn.classList.contains('drop') !== dropMode) { hookBtn.classList.toggle('drop', dropMode); hookBtn.setAttribute('aria-label', tt(dropMode ? 'Let go of the wing' : 'Grapple')); }
   hookBtn.classList.toggle('ready', !dropMode && grapple.ready); hookBtn.classList.toggle('on', !dropMode && grapple.busy);
-  falls.update(dt, onFoot && !glider.active && !grapple.busy, tour.active);
+  falls.update(dt, onFoot && !glider.active && !grapple.busy, tour.active || curl.closed > 0.3); // (legs that jump so high land from anywhere)
   if (!taken) grMoves(onFoot && !glider.active);
   if (flying && !glider.active) refreshContext(); // just landed
   if (wasSwim && !P.swim && P.grounded && P.y - SWIM_Y > 0.35) { // reached a bank: haul out
@@ -3393,17 +3405,19 @@ function stepInner(now) {
   feedback.aim(camera); // the paper plane: in over your shoulder, and up after it
   if (lookouts.scoping && !watcher.active) lookouts.aim(camera, now); // the eye at the spyglass, out over the treetops // the eye at the telescope, slowly crossing the sky
 
-  curl.update(dt, P, cam.yaw, farland, !tour.active && !homes.inIgloo && !homes.cabin.placed && !mines.inside() && !museum.inside && !underwater.under && !camp.observing && !lookouts.scoping, () => sample(P.x, P.z).h); // (before anything asks what is in view)
-  world.update(P.x, P.z);
+  // (before anything asks what is in view. Nothing lays it flat but its hour and going out over the edge: only a room of its own, where nothing of the land is seen, is drawn as it is)
+  curl.update(dt, P, cam.yaw, farland, !homes.inIgloo && !homes.cabin.placed && !mines.inside() && !museum.inside, () => sample(P.x, P.z).h, !tour.active);
+  const PS = curl.seen(P); // (where one is as it is drawn, however often one has been round: curl/loop.js. The ground, the grass, the trees and the light go by it, all else by one's true place)
+  world.update(PS.x, PS.z);
   // in the driver's seat the eye looks out level to the horizon: new ground comes in more slowly, and the land
   // wholly past the fog (only fog there anyway) isn't drawn — the frame time goes to what is near
-  { const q = world.queue.length, t = performance.now(); world.pump(driverView.on ? 1 : 2); if (perfHud && world.queue.length < q) perfHud.note('chunk×' + (q - world.queue.length), performance.now() - t); }
-  world.cull(camera, P.x, P.z, env.shadowBox, driverView.on && scene.fog ? scene.fog.far + 8 : Infinity);
+  { const q = world.queue.length, t = performance.now(); world.pump(driverView.on ? 1 : 2); if (curl.held) while (world.queue.length && performance.now() - t < 12) world.pump(2); if (perfHud && world.queue.length < q) perfHud.note('chunk×' + (q - world.queue.length), performance.now() - t); }
+  world.cull(camera, PS.x, PS.z, env.shadowBox, driverView.on && scene.fog ? scene.fog.far + 8 : Infinity);
   windTime.value = now / 1000;
   updateLamp(dt);
   rimLight.value = 0.06 + 0.3 * env.light.day;
   grass.part(driverView.on ? 1.5 : 0); // from the driver's seat the grass under and round the buggy lies flat
-  grass.update(P.x, P.z);
+  grass.update(PS.x, PS.z);
   animals.warm(renderer, camera, post.target);
   world.warm(renderer, camera, post.target);
   modelWarmer.tick(dt); sceneWarmer.tick(dt);
@@ -3424,7 +3438,7 @@ function stepInner(now) {
   updateBio(dt, P.x, P.z);
   blossomView.update(dt, P.x, P.z, now * 0.001); // (the blossom hills keep a fair sky)
   wonders.update(dt, now, P.x, P.z, worldTime(), weather.last, env.light); // (its weather first: the salt flat keeps its own)
-  flora.treesTo = curl.treesTo; flora.update(dt, P.x, P.z, now * 0.001);
+  flora.treesTo = curl.treesTo; flora.update(dt, PS.x, PS.z, now * 0.001);
   oases.update(dt, P.x, P.z);
   arches.update(dt, P.x, P.z);
   swampWater.update(dt, P.x, P.z, now * 0.001);
@@ -3436,7 +3450,7 @@ function stepInner(now) {
   dusty(sky); sky.aurora = tonightK;
   const lensLit = side.answer();
   if (lensLit.k > 0.01) sky.flash = Math.max(sky.flash || 0, lensLit.k * 0.3); // (its flash falls on the land as lightning does)
-  env.update(dt, now, P.x, P.z, P.y, camera, bio, sky);
+  env.update(dt, now, PS.x, PS.z, P.y, camera, bio, sky);
   volcanoes.update(dt, now, camera, P.x, P.y, P.z, bio, renderer.domElement.height, indoors);
   lenses.update(dt, now, camera, P.x, P.y, P.z);
   for (const L of LENSES) lenses.flash(L, L === lensLit.L ? lensLit.k : 0);
@@ -3490,10 +3504,10 @@ function stepInner(now) {
   ocean.calm(raft.aboard || vehicles.riding || dolphins.riding ? P.x : null, P.z); // (a boat under you: the waves keep out of its deck)
   ocean.update(dt, now, camera, sky);
   ocean.tick(dt, env.light);
-  underwater.update(dt, now, camera, env.light, hunting.scoped ? Math.max(4, hunting.range || 15) : Math.max(2, camera.position.distanceTo(focusV.set(P.x, P.y + 1, P.z)))); // (the soft focus: on the diver, or through the scope on what it rests on)
+  underwater.update(dt, now, camera, env.light, hunting.scoped ? Math.max(4, hunting.range || 15) : Math.max(2, camera.position.distanceTo(focusV.set(PS.x, P.y + 1, PS.z)))); // (the soft focus: on the diver, or through the scope on what it rests on)
   // (plain fog down there, and in the little scenes with their own light: coffee, the igloo; else the air of the land)
   AIR.uAirHalo.value.w = underwater.under || coffee.active || iglooGame.active ? 0 : 1;
-  farland.setOn(!underwater.under && !indoors); farland.update(P.x, P.z, env.light, dolphins.speed > 15 || glider.suit ? 4 : bio.fire > 0.3 ? 2 : undefined, camera.position.y); // (up in the air: the nearest far land finer)
+  farland.setOn(!underwater.under && !indoors); farland.update(PS.x, PS.z, env.light, curl.held ? 10 : dolphins.speed > 15 || glider.suit ? 4 : bio.fire > 0.3 ? 2 : undefined, camera.position.y); // (up in the air: the nearest far land finer)
   // what the ring plays back: the whales, the walkers, a call and its echo (echoes.js)
   echoCtx.indoors = indoors || homes.inIgloo || !!mines.inside() || museum.inside; echoCtx.under = underwater.under;
   echoCtx.afoot = P.grounded && !P.swim && !raft.aboard && !vehicles.riding && !glider.active && !dolphins.riding && !tour.active;
@@ -3520,7 +3534,8 @@ function stepInner(now) {
   const spot = vehicles.lampSpot; // headlamps at night: the grass ahead lights up too
   const carGlow = spot && !lampGlow ? Object.assign(carLight, { x: spot.x, y: spot.y + 0.4, z: spot.z, strength: 2.2 * env.light.night + 0.3 }) : null;
   const fireNear = fires.glow.strength > 0 && (!(lampGlow || carGlow) || Math.hypot(fires.glow.x - P.x, fires.glow.z - P.z) < 12);
-  grass.setLight(env.light.amb, env.light.sun, fireNear ? fires.glow : lampGlow || carGlow || (fires.glow.strength > 0 ? fires.glow : null)); // the grass shows a fire's glow, or the lantern's
+  const glow = fireNear ? fires.glow : lampGlow || carGlow || (fires.glow.strength > 0 ? fires.glow : null);
+  grass.setLight(env.light.amb, env.light.sun, glow && LOOP.lap ? { x: glow.x + LOOP.dx, y: glow.y, z: glow.z + LOOP.dz, strength: glow.strength } : glow); // the grass shows a fire's glow, or the lantern's
   updateDayNight(dt);
   fires.update(dt, now);
   fx.update(dt, camera.position);

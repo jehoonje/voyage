@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { mergeByMaterial } from './mergeModel.js';
 import { hash2 } from './noise.js';
 import { models } from './glb.js';
-import { sample, biome } from './world.js';
+import { land as sample, biome } from './world.js';
 import { sitesNear as mineSites } from './mines.js';
 import { sitesNear as ruinSites } from './ruins.js';
 import { t as tt } from './i18n.js';

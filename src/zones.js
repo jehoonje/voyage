@@ -3,7 +3,7 @@
 // the cells hold one — a rough circle 170–300 m across, on dry land, well away from the plazas where everyone starts.
 // Below Lv.6 their edge turns you back; from Lv.6, with a rifle, you may hunt in them (hunting.js), and the
 // predators there will come for you.
-import { sample, biome } from './world.js';
+import { land as sample, biome } from './world.js';
 import { hash2 } from './noise.js';
 import { campsNear } from './hubs.js';
 import { swampField } from './swamp.js';

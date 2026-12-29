@@ -8,7 +8,7 @@
 // cells, and some cells hold one walk, kept well inside the cell (so a point only ever looks at its own cell).
 // The walk's autumn (world.js SEASON hooks) turns the ground, grass and trees along it; seasons.js draws its
 // trees, the 3D straw and reed clumps up close and the falling leaves.
-import { sample, biome, SEASON } from './world.js';
+import { land as sample, biome, SEASON } from './world.js';
 import { hash2, sstep } from './noise.js';
 import { sitesWithin } from './landmarks.js';
 import { winterZone, nearWinter } from './winter.js';

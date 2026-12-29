@@ -15,7 +15,8 @@
 //   · it steps back where the real ground stands, square by square (so where that is still being made, coming over a
 //     ridge at speed, there is land and not a hole), and the coarse sheet where the finer one is
 import * as THREE from 'three';
-import { sample, biome, groundColor, LAVA_LOOK } from './world.js';
+import { land as sample, biome, trueColor as groundColor, LAVA_LOOK } from './world.js';
+import { LOOP, home } from './curl/loop.js';
 import { hash2, vnoise } from './noise.js';
 import { FIRE_FROM, FIRE_TO } from './volcano.js';
 import { mesaVista } from './greatMesas.js';
@@ -201,7 +202,7 @@ export function* tileOf(sheet, ti, tj, fine = false) {
   let hi = -Infinity;
   for (let j = 0; j < N; j++) {
     for (let i = 0; i < N; i++) {
-      const x = x0 + (i - 1) * step, z = z0 + (j - 1) * step, s = sample(x, z), b = biome(s), wd = s.bed > 0.3 ? null : s.bloom > 0.5 ? (groveAt(x, z) > 0.35 ? CHERRY : null) : WOOD[b]; // (no tree stands on a sky lens' dry bed: lens.js)
+      let x = x0 + (i - 1) * step, z = z0 + (j - 1) * step; if (LOOP.lap) [x, z] = home(x, z); /* (gone round the ring: curl/loop.js) */ const s = sample(x, z), b = biome(s), wd = s.bed > 0.3 ? null : s.bloom > 0.5 ? (groveAt(x, z) > 0.35 ? CHERRY : null) : WOOD[b]; // (no tree stands on a sky lens' dry bed: lens.js)
       const sea = s.h < 0.1 && !s.salt && !(s.fire > 0.5); // (the burning ring's red pools: a stain on its floor)
       let y = sea ? -0.4 : s.h - sink, up = sea ? 0 : SAG;
       if (s.gmTop > 0) { y += sink * 0.85 * s.gmTop; up *= 1 - 0.85 * s.gmTop; } // (up on a great mesa's flat top, seen along it from close by: lying lower than the ground, its edge showed as a row of square steps; greatMesas.js)
@@ -324,7 +325,7 @@ export function createFarland(scene, env, world) {
     for (let j = Math.floor((pz - r) / T); j <= Math.floor((pz + r) / T); j++) for (let i = Math.floor((px - r) / T); i <= Math.floor((px + r) / T); i++) if (!sh.tiles.has(i + ',' + j)) return false;
     return true;
   }
-  let planAt = null, high = false, highT = 0;
+  let planAt = null, high = false, highT = 0, loopV = LOOP.v, lapped = false;
   return {
     group, materials: sheets.map((s) => s.mat),
     /** testing aid: tiles laid, tiles still to come */
@@ -334,6 +335,7 @@ export function createFarland(scene, env, world) {
     update(px, pz, L, ms = budget, camY) {
       if (!on) return;
       if (camY !== undefined && ++highT > 20) { highT = 0; const up = camY - Math.max(0, sample(px, pz).h), h = high ? up > FINE_DOWN : up > FINE_UP; if (h !== high) { high = h; planAt = null; } } // (how high over the ground: a few times a second)
+      if (LOOP.lap) lapped = true; if (loopV !== LOOP.v) { loopV = LOOP.v; if (lapped) { lapped = LOOP.lap !== 0; planAt = null; job = null; for (const sh of sheets) { for (const t of sh.tiles.values()) { group.remove(t.mesh); t.mesh.geometry.dispose(); } sh.tiles.clear(); } } } // (back from round the ring: laid anew)
       if (!planAt || Math.hypot(px - planAt[0], pz - planAt[1]) > 90) { planAt = [px, pz]; plan(px, pz); }
       const t0 = performance.now();
       while (performance.now() - t0 < ms) {

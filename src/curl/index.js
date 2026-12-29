@@ -1,11 +1,11 @@
 // The blossom hills curl up (벚꽃동산이 말려 올라간다; jehoon, Dec 29): at noon, on everyone's one clock, the land before one and
 // behind one there rises and within a few breaths has closed far overhead, its groves and ponds hanging from it, lost at the very
-// top in the sky and the clouds that were there before; it stands so until seven, just after the sun, and lies down again. Nobody
-// is moved anywhere: who is in the hills at noon sees it rise, who walks in later sees it rise as they come in over the edge,
-// and who leaves sees it sink. From outside the hills it is the hills as ever.
-// The tube lies across the cherry avenue, the same way for everyone, so that down the avenue the land ahead goes up, and friends
-// further on stand on the wall where they truly are. Only the picture bends: feet, trees and water are where they were.
-// High up (wings, a glider) it lies flat: nobody flies into the ceiling.
+// top in the sky and the clouds that were there before; it stands so until seven, just after the sun, and lies down again. Who is in
+// the hills at noon sees it rise; who comes in later goes in through a moment of white, and out again through another (stay.js).
+// From outside the hills it is the hills as ever, but for the shimmer along their edge (edgeView.js).
+// The tube lies across the cherry avenue, so that down the avenue the land ahead goes up, and friends further on stand on the
+// wall where they truly are. Its two ends are sewn together: straight on, one comes round to where one began (loop.js).
+// Only the picture bends: feet, trees and water are where they were.
 //
 // ?ring=500: another radius (m) for the ring in the hills, to try.
 // ?curl: the trial, for looking at it anywhere on the map: up once by itself, after that by the button. ?curl=300: another radius
@@ -13,16 +13,20 @@
 import * as THREE from 'three';
 import { BEND, LAND, RING, hookShaders, dress, bentOf } from './bend.js';
 import { SHEETS } from '../farland.js';
-import { BLOSSOM, blossomField, AVENUE } from '../blossom.js';
+import { blossomField } from '../blossom.js';
 import { createBake } from './bake.js';
 import { AIR } from '../airlight.js';
 import { TREES_TO as REAL } from '../wonderFlora.js';
 import { compileFor } from '../warm.js';
 import { createCrowns, NEAR } from './crowns.js';
-import { isUp, inHills, isLow, NOON, FLAT, UP, DOWN } from './hours.js';
+import { NOON, FLAT, UP, DOWN, isUp } from './hours.js';
+import { LOOP, EDGE, inside, reach } from './loop.js';
+import { createStay, ease } from './stay.js';
+import { createEdgeView } from './edgeView.js';
+import { createFlash } from '../flash.js';
+import { land as ground0 } from '../world.js';
 
 export const RADIUS = 244, STAY = 14; // m; s (how long the trial's one round stands)
-const ease = (u) => { u = Math.min(1, Math.max(0, u)); return u * u * u * (u * (u * 6 - 15) + 10); };
 /** how closed it is (0 flat … 1), t seconds into a round */
 export function closedAt(t) { return t < UP ? ease(t / UP) : t < UP + STAY ? 1 : t < UP + STAY + DOWN ? 1 - ease((t - UP - STAY) / DOWN) : 0; }
 
@@ -66,33 +70,55 @@ export function createCurl({ renderer, scene, camera, params, tt, time, target }
   }
   /** flat, at once (carried off, in at a door …) */
   function lay(farland, stop = true) { if (stop) { c = 0; from = null; } BEND.k = 0; LAND.uCurlB.value.z = 0; if (was > 0) { was = 0; dress(farland, scene, F, 0); crowns.group.visible = false; } }
+  /** the hills' own afternoon (stay.js): the white, what has to be there before it clears, and the shimmer along the edge */
+  let stay = null, edge = null, walled = false, post = null, move = () => {}; const C = 2 * Math.PI * R;
+  const pictures = () => crowns && crowns.ready(true), ready = () => built === 2 && !!pictures() && bake.nearer(17) === 0;
+  function round(dt, P, tod, on, may) {
+    const fast = rush && !!bake && ready(); if (fast) rush = false;
+    const back = stay.step(dt, P.x, P.z, tod, on, may, fast); if (back) { move(back[0], back[1]); px = P.x; pz = P.z; }
+    c = stay.c;
+  }
+  const about = (P, tod) => (tod > NOON - 0.045 && tod < FLAT + 0.01 && reach(P.x, P.z) < EDGE + 420);
+  const Q = { x: 0, z: 0 };
   return {
-    /** the far land and the near water, once they are made and before they are first drawn */
-    meet(farland, env, flora) { land = farland; partsOf = (k) => flora.partsOf(k); env.waterUniforms.uCurlB = LAND.uCurlB; LAND.uCurlB.value.w = SHEETS[0].reach - 55; }, // (as far as the finer sheet is sure to lie)
-    hook, scene, trial, get bake() { return bake; }, set ahead(v) { ahead = v; }, set hold(v) { hold = v; }, /** testing aid: at once as far up as the hour and the place have it */ hurry() { rush = true; }, /** (and: from where on the pictures stand in for the real trees) */ set least(m) { least = m; }, get closed() { return c; }, /** m: how far the hills' real trees are wanted */ get treesTo() { return c > 0 ? near() : Infinity; }, get crowns() { return crowns; }, get state() { return { awake, built, there, waiting: bake ? bake.waiting : -1 }; }, radius: R,
-    lay() { if (land) lay(land); },
-    /** once a frame, the camera placed, before anything asks what is in view. ground(): its height under one; on: walking the ordinary land (not in a house, under the sea …) */
-    update(dt, P, yaw, farland, on, ground) {
-      if (Math.hypot(P.x - px, P.z - pz) > 300) { c = 0; from = null; } px = P.x; pz = P.z; // (elsewhere all at once: the land there begins flat)
-      home = on; const tod = time(), about = trial || (tod > NOON - 0.045 && tod < FLAT + 0.01 && Math.hypot(P.x - BLOSSOM.x, P.z - BLOSSOM.z) < BLOSSOM.r + BLOSSOM.edge + 420);
-      if (!about && c <= 0) { awake = false; if (was > 0) lay(farland); return; }
-      if (!awake) wake(); if (trial && !btn) button();
-      bake.update(P.x, P.z, c > 0 ? 0.8 : 2.5, dt);
-      const taken = crowns.ready(!trial || blossomField(P.x, P.z) > 0), ready = built === 2 && (c > 0 || (taken && !bake.waiting && farland.state.waiting < 3)); if (!built && !bake.waiting && farland.state.near > 0) build();
+    /** the far land and the near water, once they are made and before they are first drawn. d: what it asks of the game: { post, buzz, land(), aloft(), move(dx, dz), settled() } */
+    meet(farland, env, flora, d) {
+      land = farland; partsOf = (k) => flora.partsOf(k); env.waterUniforms.uCurlB = LAND.uCurlB; LAND.uCurlB.value.w = SHEETS[0].reach - 55; // (as far as the finer sheet is sure to lie)
+      if (!d || trial) return; post = d.post; move = d.move; edge = createEdgeView((x, z) => ground0(x, z).h); stay = createStay({ C, land: ground0, flash: createFlash({ onStart: () => d.buzz('medium') }), ready, settled: d.settled, d });
+      this.flash = stay;
+    },
+    hook, scene, trial, get bake() { return bake; }, set ahead(v) { ahead = v; }, set hold(v) { hold = v; }, /** testing aid: at once as far up as the hour and the place have it */ hurry() { rush = true; }, /** (and: from where on the pictures stand in for the real trees) */ set least(m) { least = m; }, get closed() { return c; }, /** m: how far the hills' real trees are wanted */ get treesTo() { return c > 0 ? near() : Infinity; }, get crowns() { return crowns; }, get state() { return { awake, built, there: !!stay && stay.in, waiting: bake ? bake.waiting : -1, mode: stay ? stay.mode : '', lap: LOOP.lap }; }, radius: R,
+    /** going over the edge: nothing one does counts just now */
+    get held() { return !!stay && stay.held; },
+    /** in the hills while they stand curled up (no wings there) */
+    get within() { return !!stay && stay.in; },
+    /** one's place as it is drawn (loop.js): what stands close round one is laid out by it */
+    seen(P) { Q.x = P.x + LOOP.dx; Q.z = P.z + LOOP.dz; return Q; },
+    /** (carried off by a tornado; or wherever the land has to lie flat, for good) */
+    lay() { if (stay && stay.in) { stay.reset(); c = 0; } if (land) lay(land); },
+    /** before one is in the game yet: what one will see there is got ready */
+    early(P) { const tod = time(); if (!stay || !isUp(tod) || !inside(P.x, P.z)) return; if (!awake) wake(); stay.plan(P.x, P.z); bake.update(P.x, P.z, 4, 0.02); pictures(); if (!built && bake.nearer(6) === 0) build(); },
+    /** once a frame, the camera placed (by one's true place), before anything asks what is in view. ground(): its height under one; on: the land is seen (not in a room of its own); may: nothing else has one */
+    update(dt, P, yaw, farland, on, ground, may = true) {
+      if (trial && Math.hypot(P.x - px, P.z - pz) > 300) { c = 0; from = null; } px = P.x; pz = P.z; // (elsewhere all at once: the land there begins flat)
+      home = on; const tod = time(), near_ = trial || about(P, tod) || (stay && (stay.in || stay.held));
+      if (LOOP.lap && on) { camera.position.x += LOOP.dx; camera.position.z += LOOP.dz; camera.updateMatrixWorld(); }
+      if (!near_ && c <= 0) { awake = false; if (walled) { walled = false; post.setGate(null); } if (was > 0) lay(farland); if (stay) stay.step(dt, P.x, P.z, tod, on, may); return; }
+      if (!awake) wake(); if (trial && !btn) button(); if (stay) stay.plan(P.x, P.z);
+      bake.update(P.x + LOOP.dx, P.z + LOOP.dz, stay && stay.held ? 12 : c > 0 ? 0.8 : 2.5, dt); if (!built && bake.nearer(6) === 0 && farland.state.near > 0) build();
       let v;
-      if (trial) v = trialRound(dt, ready);
-      else { // (the hour, the place, how high one is)
-        there = isUp(tod) && inHills(blossomField(P.x, P.z), there) && isLow(P.y - ground(), there); if (rush && ready) { rush = false; if (there) from = { c: 1, goal: 1, u: 1 }; } v = toward(there && ready ? 1 : 0, dt);
-      }
-      if (!on) { lay(farland); return; }
-      const at = c; c = v;
-      if (at <= 0 || Math.hypot(P.x - BEND.x, P.z - BEND.z) > 60) BEND.y = P.y;
-      if (at <= 0 || !(BEND.k > 0)) { const a = yaw + (ahead ? Math.PI / 2 : 0); if (trial) { BEND.sx = Math.cos(a); BEND.sz = -Math.sin(a); } else { BEND.sx = AVENUE.c; BEND.sz = AVENUE.s; } } // (which way is up the wall. The trial: the tube runs the way one looks as it begins; ahead: across it)
-      BEND.x = P.x; BEND.z = P.z; BEND.y += (P.y - BEND.y) * Math.min(1, dt * 1.6); BEND.k = c > 0.0005 ? c / R : 0;
-      if (!(BEND.k > 0)) { crowns.update(P.x, P.z, 0, F); lay(farland, false); if (btn) label(); return; }
+      if (trial) { const taken = crowns.ready(blossomField(P.x, P.z) > 0); v = trialRound(dt, built === 2 && (c > 0 || (taken && !bake.waiting && farland.state.waiting < 3))); }
+      else { if (c <= 0) pictures(); round(dt, P, tod, on, may); v = c; }
+      if (edge) { const g = on ? edge.show(dt, camera.position, stay.open(tod) && may) : null; if (g || walled) { post.setGate(g); walled = !!g; } }
+      if (!on) { lay(farland, false); return; }
+      const at = BEND.k * R; c = v; const X = P.x + LOOP.dx, Z = P.z + LOOP.dz;
+      if (at <= 0 || Math.hypot(X - BEND.x, Z - BEND.z) > 60) BEND.y = P.y;
+      if (at <= 0 || !trial) { const a = yaw + (ahead ? Math.PI / 2 : 0); if (trial) { BEND.sx = Math.cos(a); BEND.sz = -Math.sin(a); } else { BEND.sx = LOOP.sx; BEND.sz = LOOP.sz; } } // (which way is up the wall. The trial: the tube runs the way one looks as it begins; ahead: across it)
+      BEND.x = X; BEND.z = Z; BEND.y += (P.y - BEND.y) * Math.min(1, dt * 1.6); BEND.k = c > 0.0005 ? c / R : 0; BEND.C = !trial && c >= 1 ? C : 0;
+      if (!(BEND.k > 0)) { crowns.update(X, Z, 0, F); lay(farland, false); if (btn) label(); return; }
       was = c; camera.updateMatrixWorld(); F.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      const up = Math.min(1, c * 6); LAND.uCurlB.value.set(P.x, P.z, up * up * (3 - 2 * up), LAND.uCurlB.value.w);
-      crowns.near = near(); crowns.update(P.x, P.z, Math.min(1, c * 40), F); dress(farland, scene, F, c); if (btn) label();
+      const up = Math.min(1, c * 6); LAND.uCurlB.value.set(X, Z, up * up * (3 - 2 * up), LAND.uCurlB.value.w);
+      crowns.near = near(); crowns.update(X, Z, Math.min(1, c * 40), F); dress(farland, scene, F, c); if (btn) label();
     },
   };
 }

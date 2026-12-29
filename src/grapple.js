@@ -398,6 +398,8 @@ export function createGrapple({ scene, P, world, fx, sfx, buzz = () => {}, canUs
         },
       };
     },
+    /** one's place on the map is moved so far (round the ring of the blossom hills: curl/loop.js): the hook and its tree go with it */
+    shift(dx, dz) { if (anchor) anchor = { ...anchor, x: anchor.x + dx, z: anchor.z + dz }; if (tree) tree = { ...tree, x: tree.x + dx, z: tree.z + dz }; aimed = null; lookT = 0; },
     /** stow it all (a respawn, a ride, the title screen) */
     reset() { release(); letGo = false; aimed = null; mark.visible = false; P.hooked = false; P.flung = false; },
   };

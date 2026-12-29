@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import { mergeStill } from './mergeStill.js';
 import { LAY } from './museumLayout.js';
-import { sample } from './world.js';
+import { land as sample } from './world.js';
 import { meetingCamps } from './hubs.js';
 import { sitesWithin, forgetLandmarks } from './landmarks.js';
 import { SPECIES as FISH, fishMeshOf } from './fishing.js';

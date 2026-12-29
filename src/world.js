@@ -10,6 +10,7 @@ import { ringAt, shapeRing } from './volcano.js';
 import { greatMesaAt } from './greatMesas.js';
 import { bankWays } from './bankWays.js';
 import { crossings } from './plazaCrossings.js';
+import { LOOP, weave, other } from './curl/loop.js';
 
 export const WATER_LEVEL = 0;
 
@@ -148,11 +149,14 @@ const OA = { h: 0, oasis: 0, wet: 0, L: 0 };
 const BR = { fire: 0, sand: 0, r: 0 }, BG = { h: 0, lava: -99, flow: -99, dead: 0, salt: 0, rock: 0, red: 0 };
 // the land as it would be with no oases (oasis.js judges a site by it): sample() with them left out
 let noOasis = false;
-const rawLand = (x, z) => { const was = noOasis; noOasis = true; const s = sample(x, z); noOasis = was; return { h: s.h, desert: biome(s) === 'desert' && !s.salt && !s.swamp && !s.lift && !s.bed }; };
+const rawLand = (x, z) => { const was = noOasis; noOasis = true; const s = land(x, z); noOasis = was; return { h: s.h, desert: biome(s) === 'desert' && !s.salt && !s.swamp && !s.lift && !s.bed }; };
 /** the oases near (x, z) (oasis.js): { x, z, R, a, ang, L } */
 export const oasesAround = (x, z) => oasesNear(x, z, rawLand);
 const GMS = { k: 0, h: 0, rise: 0, river: 0, top: 0 }; // (greatMesas.js's answer, reused)
-export function sample(x, z) {
+/** The ground at (x, z). While the blossom hills stand curled up into a ring its two ends pass into each other (curl/loop.js); `land` is
+ *  the true land always: for the map, what is seen far off, and whatever keeps what it once worked out */
+export function sample(x, z) { return LOOP.on || LOOP.deep ? weave(land, x, z) : land(x, z); }
+export function land(x, z) {
   const bf = blossomField(x, z); // the blossom hills (blossom.js): always spring there, soft hills, no desert, few peaks
   const c = fbm(x * 0.0011, z * 0.0011, 4); // continents
   let h = c * 62 + 6;
@@ -417,7 +421,14 @@ function fireColor(s, x, z, o) {
   return o;
 }
 const FC = [0, 0, 0];
+const TWO = [0, 0, 0];
 export function groundColor(s, x, z, o, step = 1.5) {
+  tinted(s, x, z, o, step); if (!LOOP.on && !LOOP.deep) return o; const q = other(x, z); if (!q || q.k <= 0) return o;
+  const { k } = q; tinted(land(q.x, q.z), q.x, q.z, TWO, step); for (let i = 0; i < 3; i++) o[i] += (TWO[i] - o[i]) * k; return o; // (the ring's seam)
+}
+/** the true land's own colour (`land`, above) */
+export const trueColor = (s, x, z, o, step = 1.5) => tinted(s, x, z, o, step);
+function tinted(s, x, z, o, step) {
   // step: metres between the points this colours (the near ground 1.5; the far sheets 24 and 64, the map coarser): a
   // pattern finer than the points can carry is drawn as its average there, not as speckle (farland.js, map.js)
   if (s.fire >= 1) return fireColor(s, x, z, o);

@@ -14,7 +14,7 @@
 //   XP       BEACON_XP for lighting one, + CHAIN_XP for each other beacon in the chain it joins (up to CHAIN_MAX)
 import * as THREE from 'three';
 import { hash2 } from './noise.js';
-import { sample, biome } from './world.js';
+import { land as sample, biome } from './world.js';
 import { wonderClear } from './wonders.js';
 import { sitesNear as ruinSites } from './ruins.js';
 import { sitesNear as mineSites } from './mines.js';

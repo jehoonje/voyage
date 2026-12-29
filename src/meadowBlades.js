@@ -14,6 +14,7 @@ import { ATMOS } from './atmos.js';
 import { DEW_HEAD } from './dew.js';
 import { windTime } from './wind.js';
 import { groundVersion, changedSince } from './homeGround.js';
+import { LOOP, stale } from './curl/loop.js';
 
 /** the wind blows this way over the land (x, z), as it always has for the grass */
 export const GUST_GLSL = /* glsl */ `
@@ -229,7 +230,7 @@ export function createBlades(scene, { spacing, reach, levels: LV, thatch = 40, p
   const cellX = new Int32Array(N).fill(1 << 30), cellZ = new Int32Array(N).fill(1 << 30);
   const D = new Float32Array(N * 9); // x y z size, tint, slope
   const out = { x: 0, y: 0, z: 0, scale: 0, r: 0, g: 0, b: 0, sx: 0, sz: 0 };
-  let lastKey = NaN, dirty = true, seen = -1, on = true, homesSeen = groundVersion();
+  let lastKey = NaN, dirty = true, seen = -1, on = true, homesSeen = groundVersion(), loopV = LOOP.v;
   return {
     reach, levels,
     set visible(v) { on = v; for (const l of levels) l.mesh.visible = v; },
@@ -245,6 +246,7 @@ export function createBlades(scene, { spacing, reach, levels: LV, thatch = 40, p
         for (const h of changedSince(homesSeen)) for (let i = 0; i < N; i++) if (Math.abs(cellX[i] * spacing - h.x) < 12 && Math.abs(cellZ[i] * spacing - h.z) < 12) { cellX[i] = 1 << 30; lastKey = NaN; }
         homesSeen = groundVersion();
       }
+      if (loopV !== LOOP.v) { loopV = LOOP.v; const e = reach + 3; if (stale(ex - e, ez - e, ex + e, ez + e)) { cellX.fill(1 << 30); lastKey = NaN; } } // (the ring's seam: curl/loop.js)
       if (key === lastKey) return;
       lastKey = key;
       for (let i = 0; i < N; i++) {

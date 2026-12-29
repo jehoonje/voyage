@@ -18,6 +18,7 @@ import { swampField, SWAMP_FROM } from './swamp.js';
 import { FLORA_KINDS, TREE_KINDS, SHADOW_KINDS, planFalls, planSalt, planSwampCell, SWAMP_CELL, planBlossomCell, BLOSSOM_CELL, planBloomCell, BLOOM_CELL, planDesertCell, DESERT_CELL } from './wonderFloraPlan.js';
 import { BLOSSOM } from './blossom.js';
 import { sample, biome } from './world.js';
+import { LOOP, home, gather, stale } from './curl/loop.js';
 import { groundVersion, changedSince, onPlot } from './homeGround.js';
 
 const FILES = { wonder: 'assets/models/wonder-flora.glb', swamp: 'assets/models/swamp-flora.glb', blossom: 'assets/models/blossom-flora.glb', desert: 'assets/models/desert-flora.glb' };
@@ -246,6 +247,22 @@ export function createWonderFlora(scene, world, camera) {
     }
   }
 
+  /** one cell of a country as the ring of the blossom hills has it (curl/loop.js): out of the true cells that lie there */
+  const kept = new Map();
+  function round(plan, size, ci, cj) {
+    return gather(ci * size, cj * size, (ci + 1) * size, (cj + 1) * size, (x0, z0, x1, z1) => {
+      const out = []; for (let j = Math.floor(z0 / size); j * size < z1; j++) for (let i = Math.floor(x0 / size); i * size < x1; i++) {
+        const k = size + ':' + (plan === planBlossomCell ? 'b' : plan === planBloomCell ? 'f' : plan === planSwampCell ? 's' : 'd') + i + ',' + j; let l = kept.get(k); if (!l) { if (kept.size > 60) kept.delete(kept.keys().next().value); kept.set(k, l = plan(i, j).filter((p) => !onPlot(p.x, p.z, p.r || 0))); }
+        for (const p of l) if (p.x >= x0 && p.x < x1 && p.z >= z0 && p.z < z1) out.push(p);
+      } return out;
+    });
+  }
+  let loopV = LOOP.v;
+  /** the ring's seam came or went: the cells it lies on are laid anew */
+  function resewn() {
+    loopV = LOOP.v; kept.clear(); lastFill.t = 0;
+    for (const [map, size] of [[cells, SWAMP_CELL], [bigCells, BLOSSOM_CELL], [bloomCells, BLOOM_CELL], [desertCells, DESERT_CELL]]) for (const key of [...map.keys()]) { const [ci, cj] = key.split(',').map(Number); if (stale(ci * size, cj * size, (ci + 1) * size, (cj + 1) * size)) map.delete(key); }
+  }
   /** cells of a laid-out country (the swamps, the blossom hills): a few new ones round you each frame (nearest
    *  first), the far ones dropped */
   function layCells(map, size, reach, plan, px, pz, budget = 3) {
@@ -256,7 +273,7 @@ export function createWonderFlora(scene, world, camera) {
         if (Math.max(Math.abs(i), Math.abs(j)) !== ring) continue;
         const key = (ci0 + i) + ',' + (cj0 + j);
         if (map.has(key)) continue;
-        const list = plan(ci0 + i, cj0 + j).filter((p) => !onPlot(p.x, p.z, p.r || 0)); // (nothing through a house: homeGround.js)
+        const list = (LOOP.on ? round(plan, size, ci0 + i, cj0 + j) : plan(ci0 + i, cj0 + j)).filter((p) => !onPlot(p.x, p.z, p.r || 0)); // (nothing through a house: homeGround.js)
         map.set(key, list);
         made++;
         if (list.length) lastFill.t = Math.min(lastFill.t, 0.15);
@@ -309,7 +326,8 @@ export function createWonderFlora(scene, world, camera) {
     get sites() { return sites; },
     update(dt, px, pz, t) {
       wind.value = t;
-      if (homesSeen !== groundVersion()) replant();
+      if (homesSeen !== groundVersion()) replant(); if (loopV !== LOOP.v) resewn();
+      const Q = [px, pz]; if (LOOP.lap) [px, pz] = home(px, pz); // (what country it is: by one's true place)
       const SALT = saltOf(px, pz); // (the nearest salt flat: wonders.js SALTS)
       const FG = fallsOf(px, pz); // (the nearest great falls: wonders.js FALLSES)
       const nf = Math.hypot(px - FG.x, pz - FG.z) < NEAR_AT + 900, ns = Math.hypot(px - SALT.x, pz - SALT.z) < NEAR_AT + SALT.r;
@@ -339,6 +357,7 @@ export function createWonderFlora(scene, world, camera) {
       const nb = Math.hypot(px - BLOSSOM.x, pz - BLOSSOM.z) < BLOSSOM.r + BLOSSOM.edge + 420 + BLOSSOM_REACH;
       if (!nb && (bigCells.size || bloomCells.size)) { bigCells.clear(); bloomCells.clear(); }
       if (!nf && !ns && !swampy && !nb && !deserty) { group.visible = false; return; }
+      [px, pz] = Q;
       let fresh = false;
       if (nf && (!sites.falls || sites.fallsOf !== FG)) { sites.falls = planFalls(5, FG); sites.fallsOf = FG; fresh = true; }
       if (ns && (!sites.salt || sites.saltOf !== SALT)) { sites.salt = planSalt(6, SALT); sites.saltOf = SALT; fresh = true; }
