@@ -10,6 +10,9 @@
 import * as THREE from 'three';
 import { noiseTexture } from '../airlight.js';
 import { BEND, BEND_GLSL } from './bend.js';
+import { CROWN_TONE } from './tone.js';
+import { lakeMaterial } from './lakes.js';
+import { CAUSTIC_GLSL } from '../underwater.js';
 import { SHEET, NU, NZ, STEP, Z0, Z1, C, TILE, LAKES, roadLine } from './land.js';
 
 export const WOOD_IN = 270, WOOD_OUT = 372; // m: past the first the wood turns from trees into ground, done by the second
@@ -69,8 +72,15 @@ float av = 0.;
       // (past where the leaves lie one by one, verge.js: their colour)
       sc = mix(sc, mix(vec3(.4, .15, .065), vec3(.56, .27, .1), n4) * (.7 + .5 * n3), smoothstep(5.2, 3.4, rd + (n3 - .5) * 2.) * smoothstep(24., 36., flatD) * .8); c = mix(c, sc, av);
     } }
-  // round the water: wet, dark, then under it stones and silt
-  float wet = smoothstep(1.5, .15, vWP.y); c *= 1. - .5 * wet; if (vWP.y < .1) c = mix(c, vec3(.16, .17, .14) * (.7 + .6 * n4), smoothstep(.1, -.8, vWP.y));
+  // round the water the ground is wet and dark; under it, as in home's lakes (terrainMaterial.js): sand and pebbles with leaves sunk among
+  // them, clear turquoise going to deep blue, and the sun's lines playing on the floor
+  float gy = vWP.y < 4. && dist > 24. ? mix(vWP.y, hAt(p), smoothstep(24., 60., dist)) : vWP.y, wet = smoothstep(1.2, .15, gy); c *= 1. - .42 * wet; // (its true height: far off its corners stand far apart)
+  if (gy < .25) {
+    float d = max(-gy, 0.), leaf = smoothstep(.56, .66, gN2(p * 1.1 + 40.) * .6 + n2 * .4) * (1. - smoothstep(.6, 3., d));
+    vec3 bed = mix(vec3(.6, .51, .37) * (.8 + .4 * n3) * (.86 + .28 * n4), lit * .9, leaf); bed = mix(bed, vec3(.42, .4, .36) * (.7 + .6 * n4), smoothstep(.6, .75, gN2(p * 2.6)) * .6 * mid);
+    float tq = smoothstep(0., .6, d); vec3 fl = mix(bed, vec3(.5, .86, .8), .45 * tq) * mix(vec3(1.), vec3(.85, 1., .97), tq); fl = mix(fl, vec3(.05, .26, .36), smoothstep(.4, 9., d)); fl = mix(fl, vec3(.02, .1, .2), smoothstep(7., 20., d));
+    float lines = dist < 130. ? causticNet(p, uT) * (1. - smoothstep(60., 130., dist)) : 0.; fl += vec3(.6, .85, .78) * lines * (1. - smoothstep(.2, 5.5, d)) * smoothstep(.05, .6, d) * .7; c = mix(c, fl, smoothstep(.12, -.1, gy));
+  }
   vec2 dn = (texture2D(uLitterN, ua).rg - .5) * near * 1.5 * (1. - wet * .6) * (1. - av * .8) + (vec2(n4, gN2(p * 1.7 + 31.)) - .5) * .5 * mid;
   vec3 gn = normalize(vec3(N.x + dn.x, N.y, N.z + dn.y));
   // the wood from far off: the crowns as they stand there, seen from above
@@ -83,16 +93,6 @@ float av = 0.;
   c *= mix(1., .62, wood * (1. - far) * (1. - av)); // (under the trees)
   gN = gn; diffuseColor.rgb = c;
 }`;
-/** the colours of the wood: t a tree's own (0..1), a and b where it stands */
-export const CROWN_TONE = /* glsl */ `
-vec3 crownTone(float t, float a, float b){
-  vec3 rust = vec3(.47, .17, .085), wine = vec3(.33, .1, .075), fire = vec3(.66, .27, .1), gold = vec3(.66, .43, .17), dun = vec3(.4, .27, .15);
-  float q = fract(t * 7.31 + a * .9); vec3 c = mix(rust, wine, smoothstep(.45, .8, b + (t - .5) * .5));
-  c = mix(c, fire, smoothstep(.45, .7, q) * .8); c = mix(c, gold, smoothstep(.74, .9, q) * (.35 + .65 * smoothstep(.35, .65, a))); c = mix(c, dun, smoothstep(.12, .02, fract(t * 13.7)) * .8);
-  return c * (.82 + .36 * fract(t * 23.3));
-}
-`;
-
 function groundMaterial() {
   const mat = new THREE.MeshLambertMaterial();
   mat.onBeforeCompile = (sh) => {
@@ -103,7 +103,7 @@ function groundMaterial() {
       .replace('#include <project_vertex>', 'vec4 mvPosition = viewMatrix * vec4(rollP(transformed), 1.); gl_Position = projectionMatrix * mvPosition;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#if defined( USE_SHADOWMAP )\n worldPosition.xyz = rollP(vWP);\n#endif')
       .replace('#include <shadowmap_vertex>', 'transformedNormal = mat3(viewMatrix) * vec3(0., 1., 0.);\n#include <shadowmap_vertex>');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; uniform vec2 uAt; uniform sampler2D uLook, uLitter, uLitterN, uCrowns, uRoad;\n${LOOK_UV}${NOISE}${CROWN_TONE}\nuniform vec4 uBend; vec3 rollN(vec3 n, float x){ float a = (x - uBend.x) * uBend.y, c = cos(a), s = sin(a); return vec3(n.x * c - n.y * s, n.x * s + n.y * c, n.z); }`)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; ${HEIGHTS} uniform float uT; uniform sampler2D uLook, uLitter, uLitterN, uCrowns, uRoad;\n${LOOK_UV}${NOISE}${CROWN_TONE}${CAUSTIC_GLSL}\nuniform vec4 uBend; vec3 rollN(vec3 n, float x){ float a = (x - uBend.x) * uBend.y, c = cos(a), s = sin(a); return vec3(n.x * c - n.y * s, n.x * s + n.y * c, n.z); }`)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + LAND)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mat3(viewMatrix) * rollN(gN, vWP.x));');
   };
@@ -124,40 +124,6 @@ function corners(L) {
   return new THREE.BufferAttribute(p, 3);
 }
 
-/* ---------- the lakes ---------- */
-const LAKE_V = /* glsl */ `
-#include <common>
-#include <fog_pars_vertex>
-${HEIGHTS}${BEND_GLSL}
-attribute float aMid; varying vec3 vWP, vP3; varying float vDeep;
-void main(){ vec4 wp = modelMatrix * vec4(position, 1.); wp.x += floor((uBend.x - aMid) / ${C.toFixed(1)} + .5) * ${C.toFixed(1)}; vWP = wp.xyz; vDeep = -hAt(wp.xz); vP3 = rollP(wp.xyz);
-  vec4 mvPosition = viewMatrix * vec4(vP3, 1.); gl_Position = projectionMatrix * mvPosition;
-  #include <fog_vertex>
-}`;
-const LAKE_F = /* glsl */ `
-#include <common>
-#include <fog_pars_fragment>
-varying vec3 vWP, vP3; varying float vDeep; uniform float uT; uniform vec3 uSunW, uSunC, uSkyC; uniform vec4 uBend; ${NOISE}
-uniform sampler2D uH;
-vec2 sk(vec2 q){ vec2 i = floor(q), f = fract(q); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).gb * 2. - 1.; }
-vec3 rollN(vec3 n, float x){ float a = (x - uBend.x) * uBend.y, c = cos(a), s = sin(a); return vec3(n.x * c - n.y * s, n.x * s + n.y * c, n.z); }
-void main(){
-  if (vDeep < -1.) discard; // (only where there is a hollow for it: past the land's own edge, still open, there is nothing to lie on)
-  vec2 p = vWP.xz; float eye = distance(cameraPosition, vP3), d = max(vDeep, 0.);
-  vec2 g = sk(p * .16 + uT * vec2(.05, .03)) * .6 + sk(p.yx * .47 - uT * vec2(.11, .08)) * .5 + sk(p * 1.6 + uT * vec2(.3, -.22)) * .35 / (1. + eye * .02) + sk(p.yx * 4.1 - uT * .5) * .22 / (1. + eye * .06);
-  float calm = .35 + .65 * smoothstep(.35, .65, gN2(p * .018 + uT * .01)); // (patches the wind does not reach)
-  vec3 n = rollN(normalize(vec3(g.x * .05 * calm, 1., g.y * .05 * calm)), vWP.x), v = normalize(cameraPosition - vP3);
-  float nv = clamp(abs(dot(n, v)), 0., 1.), fr = .03 + .97 * pow(1. - nv, 5.);
-  vec3 r = reflect(-v, n);
-  // what it mirrors: the land that goes on up and over, dim and russet, and between it the blue air of the place
-  float up = clamp(dot(r, rollN(vec3(0., 1., 0.), vWP.x)), 0., 1.); vec3 sky = mix(vec3(.17, .19, .22), uSkyC * vec3(.62, .78, 1.), smoothstep(.02, .5, up)); 
-  vec3 deep = mix(vec3(.12, .17, .17), vec3(.03, .1, .17), smoothstep(.2, 5., d));
-  vec3 c = mix(deep, sky, clamp(fr * .9 + .22, 0., .92));
-  float sp = pow(max(dot(reflect(-v, rollN(normalize(vec3(g.x * .16, 1., g.y * .16)), vWP.x)), uSunW), 0.), 180.); c += uSunC * sp * .9;
-  float edge = smoothstep(.0, .7, d); gl_FragColor = vec4(c, mix(.35, .97, edge));
-  #include <fog_fragment>
-}`;
-
 export function createGround(scene) {
   const mat = groundMaterial(), group = new THREE.Group(); group.name = 'roll-ground';
   const tex = (data, format, type, filter) => { const t = new THREE.DataTexture(data, NU, NZ, format, type); t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.minFilter = filter ? THREE.LinearMipmapLinearFilter : THREE.NearestFilter; t.magFilter = filter ? THREE.LinearFilter : THREE.NearestFilter; t.generateMipmaps = !!filter; if (filter) t.anisotropy = 4; return t; };
@@ -176,12 +142,12 @@ export function createGround(scene) {
   // the water
   const lp = [], li = [], lm = []; for (const l of LAKES) { const w = Math.max(l.a, l.b) + 34, n = Math.ceil(w / 11), b = lp.length / 3; for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { lp.push(l.u + (i / n) * w, 0, l.z + (j / n) * w); lm.push(l.u); } for (let j = 0; j < 2 * n; j++) for (let i = 0; i < 2 * n; i++) { const a = b + j * (2 * n + 1) + i, c = a + 2 * n + 1; li.push(a, c, a + 1, a + 1, c, c + 1); } }
   const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); lg.setAttribute('aMid', new THREE.Float32BufferAttribute(lm, 1)); lg.setIndex(li);
-  const waterMat = new THREE.ShaderMaterial({ vertexShader: LAKE_V, fragmentShader: LAKE_F, transparent: true, depthWrite: true, fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...GU, ...BEND } });
+  const { mat: waterMat, puffs } = lakeMaterial(GU, BEND, HEIGHTS, BEND_GLSL, LOOK_UV);
   const water = new THREE.Mesh(lg, waterMat); water.frustumCulled = false; water.matrixAutoUpdate = false; water.name = 'roll-water'; group.add(water);
   scene.add(group);
   let on = false;
   return {
-    group, mat, waterMat,
+    group, mat, waterMat, puffs,
     /** the heights are all worked out: over to the graphics chip */
     show() { if (on) return; on = true; GU.uH.value.needsUpdate = true; GU.uLook.value.needsUpdate = true; },
     update(x, z, t) {

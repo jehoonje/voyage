@@ -234,6 +234,9 @@ const WATER_FRAG = /* glsl */ `
 ${SKY_COLOR}
 uniform float uRain, uGold, uBrine;
 uniform vec3 uSunCol;
+#elif defined( ROLLED )
+// (a lake of the rolled land, roll/lakes.js: all of this worked out as it lies flat; what it throws back is the land overhead)
+${H21}
 #else
 uniform float uTime, uDay, uRain, uGold, uBrine;
 uniform vec3 uTop, uHorizon, uDir, uSunCol, uHalo, uBand, uFogC;
@@ -259,9 +262,16 @@ vec2 skin(vec2 q){ vec2 i = floor(q), f = fract(q); f = f * f * (3. - 2. * f); r
 float r21(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main(){
   vec2 p = vWorld.xz; float t = uTime;
+#ifdef ROLLED
+  vec3 uDir = level(uSunW);
+#endif
   // the ripples, from long lazy ones to the wind's fine shiver; the finest go first with distance (there they are
   // finer than a pixel: they blur the mirror instead, rough below)
+#ifdef ROLLED
+  float eye = distance(cameraPosition, vSeen);
+#else
   float eye = distance(cameraPosition, vWorld);
+#endif
   vec2 g = skin(p * .31 + vec2(t * .21, t * .13)) * .62 + skin(p.yx * .74 + vec2(-t * .34, t * .29)) * .5
     + skin(p * 1.9 + vec2(t * .72, -t * .5)) * .42 / (1. + eye * .02) + skin(p.yx * 4.3 - vec2(t * 1.3, t * .9)) * .34 / (1. + eye * .06);
   g *= .75 + uRain * .5;
@@ -275,7 +285,11 @@ void main(){
     g += normalize(f - o * .5 + 1e-4) * ring * uRain * 1.8;
   }
   vec3 n = normalize(vec3(g.x * .07, 1., g.y * .07));
+#ifdef ROLLED
+  vec3 v = level(normalize(cameraPosition - vSeen));
+#else
   vec3 v = normalize(cameraPosition - vWorld);
+#endif
   vec3 r = reflect(-v, n);
   // how much it mirrors: Fresnel's law for water (2 % straight down, all of it at a glance), eased for a surface
   // roughened by waves too small or too far to draw one by one (Bruneton's fit)

@@ -44,7 +44,7 @@ export function createRollWorld({ renderer, env }) {
   // home's own sky, just as one left it, turned with the road: over that one, as long as the land lies open
   const skyMat = new THREE.ShaderMaterial({ uniforms: env.skyUniforms, vertexShader: SKY_SHADERS.vert(), fragmentShader: SKY_SHADERS.frag(), side: THREE.BackSide, depthWrite: false, fog: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor, blendAlpha: 1 });
   const homeSky = new THREE.Mesh(new THREE.SphereGeometry(280, 48, 24), skyMat); homeSky.frustumCulled = false; homeSky.renderOrder = 900; homeSky.name = 'roll-home-sky'; scene.add(homeSky);
-  const ground = createGround(scene), trees = createTrees(scene, renderer), clouds = createClouds(scene), drift = createDrift(scene), verge = createVerge(scene);
+  const ground = createGround(scene), trees = createTrees(scene, renderer), clouds = createClouds(scene, renderer), drift = createDrift(scene), verge = createVerge(scene);
 
   // (for post.js: where the light stands, and how open the sky is)
   const skyLike = { uDir: GU.uSunW, uCover: { value: 0.3 }, uHalo: { value: new THREE.Color(1, 0.8, 0.55) } };
@@ -62,6 +62,13 @@ export function createRollWorld({ renderer, env }) {
     // (the light comes from where home's does, and goes round to where this land's is as that curls up)
     const d = s.uDir.value, a = Math.atan2(d.x, d.z) + TURN(), y = Math.min(HIGH, Math.max(LOW, d.y)), w = Math.sqrt(1 - y * y); H.dir.set(Math.sin(a) * w, y, Math.cos(a) * w); own.copy(LIGHT); if (H.dir.z > 0) own.z *= -1; aimed = -1; homeSky.rotation.y = TURN(); homeSky.updateMatrix();
   }
+  /** what the lakes mirror of the sky: the clouds that look largest from here, as balls of light (lakes.js) */
+  function lakes() {
+    const l = clouds.list, P = ground.puffs; if (!l.length) return; if (!lakes.by) lakes.by = l.slice(); lakes.by.sort((a, b) => b.size / b.d - a.size / a.d);
+    P.forEach((o, i) => { const c = lakes.by[i], q = c.mesh.matrix.elements, m = c.B.mid, r = clouds.group.visible ? c.size * c.B.rad * 0.72 * c.own.uShow.value : 0; o.set(q[0] * m.x + q[4] * m.y + q[8] * m.z + q[12], q[1] * m.x + q[5] * m.y + q[9] * m.z + q[13], q[2] * m.x + q[6] * m.y + q[10] * m.z + q[14], r); });
+    const u = ground.waterMat.uniforms; u.uSunCol.value.copy(sunColor); u.uOver.value.lerpColors(LAKE.open, LAKE.over, k); u.uUnder_.value.copy(scene.fog.color);
+  }
+  const LAKE = { open: new THREE.Color(0.4, 0.58, 0.82), over: new THREE.Color(0.42, 0.52, 0.66) };
   const set = (o, x, y, z, w) => { o.x = x; o.y = y; o.z = z; o.w = w; };
   return {
     scene, key, hemi, ground, trees, clouds, drift, verge, skyLike, sunColor, grade, take, view: 4200,
@@ -77,8 +84,8 @@ export function createRollWorld({ renderer, env }) {
     /** once a frame, the bend set and the camera placed */
     update(dt, now, x, y, z, camera) {
       const t = (now / 1000) % 20000, open = 1 - k; camera.updateMatrixWorld();
-      ground.update(x, z, t); trees.update(x, z, camera); mist += (clouds.update(x, camera.position, k) - mist) * Math.min(1, dt * 3); drift.update(dt, x, z, camera, t);
-      skyU.uK.value = k; homeSky.visible = open > 0.01; skyMat.blendAlpha = 1 - sstep(0.1, 0.8, k); homeSky.position.copy(camera.position); homeSky.updateMatrix(); homeSky.updateMatrixWorld();
+      ground.update(x, z, t); trees.update(x, z, camera); mist += (clouds.update(x, camera, k, dt) - mist) * Math.min(1, dt * 3); drift.update(dt, x, z, camera, t);
+      lakes(); skyU.uK.value = k; homeSky.visible = open > 0.01; skyMat.blendAlpha = 1 - sstep(0.1, 0.8, k); homeSky.position.copy(camera.position); homeSky.updateMatrix(); homeSky.updateMatrixWorld();
       if (Math.abs(k - aimed) > 0.002) { aimed = k; sunAt.lerpVectors(H.dir, own, sstep(0.05, 0.9, k)).normalize(); aim(); }
       // the light: home's, turning into this land's own
       hemi.intensity = key.intensity = Math.PI; hemi.color.lerpColors(H.hemi, OWN.hemi, k); hemi.groundColor.lerpColors(H.hemiG, OWN.hemiG, k); key.color.lerpColors(H.key, OWN.key, k); sunColor.lerpColors(H.glow, OWN.glow, k); verge.setLight(amb.lerpColors(H.amb, OWN.amb, k), sun.lerpColors(H.sun, OWN.sun, k)); verge.update(x, z, camera);
