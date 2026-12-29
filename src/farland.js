@@ -32,6 +32,7 @@ const FIRE_SHEET = { step: 12, n: 32, sink: 0.7, shave: 0 };
 // the great mesas' walls (greatMesas.js): 150 m of sheer rock, a stone's throw past the real ground, drawn at 12 m stood
 // over one like a slanting ceiling; at 6 m they stand up as walls
 const MESA_SHEET = { step: 6, n: 64, sink: 0.7, shave: 0 };
+const MESA_FAR = { step: 12, n: 32, sink: 0.7, shave: 0 }; // (the mesas' tiles further off than FINE_IN: 6 m everywhere about them drew a quarter of a million corners, and from a few hundred metres on 12 m looks the same)
 /** the plain sheet's tiles nearest you while you are up in the air (gliding, flying): from up there the land just past
  *  the real ground's edge (100 to 400 m on a phone) is seen from above and close, and at 24 m its corners showed as big
  *  pale triangles. Laid only then, and only there (FINE_IN), and stepped back again once you are well past (FINE_OUT) */
@@ -190,7 +191,7 @@ export function sheetFor(sheet, ti, tj, fine = false) {
   if (sheet.step !== SHEETS[0].step) return sheet;
   const T = sheet.step * sheet.n, cx = (ti + 0.5) * T, cz = (tj + 0.5) * T, r = Math.hypot(cx, cz);
   if (r > FIRE_FROM - T * 0.4 && r < FIRE_TO + T * 0.4) return FIRE_SHEET; // (seen from the air there, streams of lava want a finer one)
-  if (mesaVista(cx, cz, T * 0.75) > 0) return MESA_SHEET; // (the great mesas' sheer walls, greatMesas.js, would be pyramids at 24 m)
+  if (mesaVista(cx, cz, T * 0.75) > 0) return fine ? MESA_SHEET : MESA_FAR; // (the great mesas' sheer walls, greatMesas.js, would be pyramids at 24 m: 6 m close by, as for flying, 12 m further)
   return fine ? FINE_SHEET : sheet;
 }
 export function* tileOf(sheet, ti, tj, fine = false) {
@@ -239,7 +240,7 @@ export function* tileOf(sheet, ti, tj, fine = false) {
     nrm[k] = nx / l; nrm[k + 1] = 2 * step / l; nrm[k + 2] = nz / l;
   }
   // (the finer one's edges as its neighbours have them, that lie twice as coarse: no gap between)
-  if (sheet === FIRE_SHEET || sheet === MESA_SHEET || sheet === FINE_SHEET) { // (every 24 m along its edges, as its neighbours of the plain sheet have it; between, straight from one to the next)
+  if (sheet === FIRE_SHEET || sheet === MESA_SHEET || sheet === MESA_FAR || sheet === FINE_SHEET) { // (every 24 m along its edges, as its neighbours of the plain sheet have it; between, straight from one to the next)
     const R = SHEETS[0].step / step;
     for (const [o, d] of [[0, 1], [n * W, 1], [0, W], [n, W]]) for (let i = 0; i < n; i++) {
       const b = i - (i % R); if (b === i) continue;
@@ -296,9 +297,10 @@ export function createFarland(scene, env, world) {
         const ti = ci + i, tj = cj + j, d = near(ti, tj);
         if (d >= sh.reach) continue;
         const t = sh.tiles.get(ti + ',' + tj);
-        if (!t) { want.push({ sh, ti, tj, d: d + (sh === sheets[0] ? 0 : 200), fine: sh === sheets[0] && high && d < FINE_IN }); continue; }
-        // (up in the air the plain sheet's nearest tiles are laid again finer; once well past, coarse again: the old one stays till the new one is done)
-        const fine = t.fine ? d < FINE_OUT : high && d < FINE_IN;
+        const close = sh === sheets[0] && (high || sheetFor(sh, ti, tj, false) === MESA_FAR); // (finer close by: up in the air, and always among the great mesas)
+        if (!t) { want.push({ sh, ti, tj, d: d + (sh === sheets[0] ? 0 : 200), fine: close && d < FINE_IN }); continue; }
+        // (the plain sheet's nearest tiles are laid again finer; once well past, coarse again: the old one stays till the new one is done)
+        const fine = t.fine ? d < FINE_OUT : close && d < FINE_IN;
         if (sh === sheets[0] && fine !== t.fine && sheetFor(sh, ti, tj, fine) !== sheetFor(sh, ti, tj, t.fine)) want.push({ sh, ti, tj, d: d + (fine ? 0 : 400), fine });
       }
       for (const [key, t] of sh.tiles) if (near(t.ti, t.tj) > sh.reach + T * 0.75) { group.remove(t.mesh); t.mesh.geometry.dispose(); sh.tiles.delete(key); }

@@ -26,7 +26,9 @@ for (let i = 0; i <= fine.n; i++) gap2 = Math.max(gap2, Math.abs(fine.pos[(i * W
 ok('...and their fine neighbours too', gap2 < 0.01, `${gap2.toFixed(3)} m`);
 // the burning ring and the mesas keep their own sheets whether you are up or not (no laying them again for nothing)
 const f = MESA_FIELDS[0], mi = Math.floor(f.x / T), mj = Math.floor(f.z / T), ri = 0, rj = Math.floor(32500 / T);
-ok('the mesas and the burning ring keep their own finer sheets either way', sheetFor(plain, mi, mj, true) === sheetFor(plain, mi, mj, false) && sheetFor(plain, ri, rj, true) === sheetFor(plain, ri, rj, false));
+ok('the burning ring keeps its own finer sheet either way, the mesas 6 m close by and 12 m further', sheetFor(plain, ri, rj, true) === sheetFor(plain, ri, rj, false) && sheetFor(plain, mi, mj, true).step === 6 && sheetFor(plain, mi, mj, false).step === 12);
+const flsrc = fs.readFileSync(new URL('../src/farland.js', import.meta.url), 'utf8');
+ok('...and the mesas are laid finer close by whether you fly or not', flsrc.includes('(high || sheetFor(sh, ti, tj, false) === MESA_FAR)'));
 ok('laid finer only close by and only when high, stepped back once well past', FINE_IN < FINE_OUT && FINE_OUT < SHEETS[0].reach && FINE_DOWN < FINE_UP);
 const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 ok('the game hands the far land how high the camera is', /farland\.update\(P\.x, P\.z, env\.light, [^\n]*camera\.position\.y\)/.test(main));

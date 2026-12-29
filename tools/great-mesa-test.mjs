@@ -51,14 +51,14 @@ ok('the tops bare red rock to the ground shader', n > 0 && rockTop === n, `${roc
 // the view: the haze stands back among them, and the far land is laid finer over them
 ok('among them the haze stands back (as at the great falls)', mesaVista(t.x, t.z) === 1 && mesaVista(0, 0) === 0);
 const fl = fs.readFileSync(new URL('../src/farland.js', import.meta.url), 'utf8'), wv = fs.readFileSync(new URL('../src/wondersView.js', import.meta.url), 'utf8');
-ok('...the far land there with the same red rock beds as close by', fl.includes('if (mesaVista(cx, cz, T * 0.75) > 0) return MESA_SHEET') && fl.includes('float gmW = smoothstep(34800., 35600., length(vW.xz))') && wv.includes('mesaVista(px, pz)'));
+ok('...the far land there with the same red rock beds as close by', fl.includes('if (mesaVista(cx, cz, T * 0.75) > 0) return fine ? MESA_SHEET : MESA_FAR') && fl.includes('float gmW = smoothstep(34800., 35600., length(vW.xz))') && wv.includes('mesaVista(px, pz)'));
 // the far land picks its finer sheets for the copy of the plain sheet the game hands it (it had compared with SHEETS[0]
 // itself, so neither the burning ring's 12 m sheet nor the mesas' ever came into use)
 {
   const { SHEETS, tileOf } = await import('../src/farland.js');
-  const run = (ti, tj) => { const it = tileOf({ ...SHEETS[0], tiles: new Map() }, ti, tj); let r; do r = it.next(); while (!r.done); return r.value.n; };
+  const run = (ti, tj, fine) => { const it = tileOf({ ...SHEETS[0], tiles: new Map() }, ti, tj, fine); let r; do r = it.next(); while (!r.done); return r.value.n; };
   const T = SHEETS[0].step * SHEETS[0].n, f = MESA_FIELDS[0], ring = 32500;
-  const nMesa = run(Math.floor(f.x / T), Math.floor(f.z / T)), nRing = run(Math.floor(0 / T), Math.floor(ring / T)), nHome = run(2, 2);
-  ok('the far land over a mesa field is laid at 6 m, over the burning ring at 12 m, elsewhere as before', nMesa === 64 && nRing === 32 && nHome === SHEETS[0].n, `${nMesa}, ${nRing}, ${nHome}`);
+  const nMesa = run(Math.floor(f.x / T), Math.floor(f.z / T), true), nMesaFar = run(Math.floor(f.x / T), Math.floor(f.z / T), false), nRing = run(Math.floor(0 / T), Math.floor(ring / T)), nHome = run(2, 2);
+  ok('the far land over a mesa field is laid at 6 m close by and 12 m further, over the burning ring at 12 m, elsewhere as before', nMesa === 64 && nMesaFar === 32 && nRing === 32 && nHome === SHEETS[0].n, `${nMesa}, ${nMesaFar}, ${nRing}, ${nHome}`);
 }
 if (failed) { console.log(`\n${failed} failed`); process.exitCode = 1; } else console.log('\nall passed');
