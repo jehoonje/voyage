@@ -1,6 +1,6 @@
-// ?curl (src/curl/): the land curled up overhead. Where a place is drawn, how a round goes, that the bend finds its way into the
-// shaders it should and into no others, that the lines it replaces in the far land's shader are still there, that nothing of
-// it runs without ?curl.
+// src/curl/: the blossom hills curled up overhead of an afternoon, and the trial of it anywhere (?curl). Where a place is drawn, how a round goes, that the bend finds its way into the
+// shaders it should and into no others, that the lines it replaces in the far land's shader are still there, when and where
+// it is up, that nothing of it runs elsewhere.
 //   node tools/curl-test.mjs
 import { readFileSync } from 'fs';
 import * as THREE from 'three';
@@ -23,14 +23,20 @@ ok('what stands in the world is bent', B.bentSource(world).includes('curlV(') &&
 ok('the sky is not, nor a picture over the whole screen', B.bentSource(sky) === sky && B.bentSource(full) === full);
 ok('older shaders are left alone', B.bentSource('void main(){ gl_Position = projectionMatrix * p; }') === 'void main(){ gl_Position = projectionMatrix * p; }');
 { const f = FAR_SHADERS.vert(), miss = B.FAR_VERT.filter(([a]) => f.split(a).length !== 2).map(([a]) => a.slice(0, 40)); ok('and its corners the two they take their height by', miss.length === 0, miss.join(' | ')); }
+{ const f = '#version 300 es\n' + FAR_SHADERS.frag(), v = B.bentSource('#version 300 es\n' + FAR_SHADERS.vert()); ok('the far land as it lies flat keeps its own shader, to the letter', B.bentSource(f) === f && !v.includes('tCurlH')); }
 { const f = read('src/ocean.js'); ok('the near water still has the line that lets it give way to the far sea', f.split(B.NEAR_SEA[0]).length === 2 && f.includes('uniform float uL,') && f.includes('uSeaGlow')); }
 { const f = FAR_SHADERS.frag(), miss = B.FAR_AIR.filter(([a]) => f.split(a).length !== 2).map(([a]) => a.slice(0, 40)); ok('the far land still has every line the trial replaces, once', miss.length === 0, miss.join(' | '));
-  const g = B.bentSource('#version 300 es\n' + f); ok('its haze goes by where it is drawn', g.includes('in vec3 vCurl') && g.includes('vL cuL') && !g.includes('airOver(col, normalize(vv), d')); }
+  const g = B.bentSource('#version 300 es\n// CURLED\n' + f); ok('its haze goes by where it is drawn', g.includes('in vec3 vCurl') && g.includes('vL cuL') && !g.includes('airOver(col, normalize(vv), d')); }
 
 { const src = read('src/curl/index.js'), ease = src.match(/const ease = .*?;\n/s)[0], c = src.match(/export function closedAt.*\n/)[0].replace('export ', ''), T = src.match(/UP = (\d+), STAY = (\d+), DOWN = (\d+)/).slice(1).map(Number);
   const at = new Function('UP', 'STAY', 'DOWN', `${ease}\n${c}\nreturn closedAt;`)(...T), all = T[0] + T[1] + T[2]; let jump = 0, late = 0; for (let t = 0; t < all * 3; t += 1 / 60) { jump = Math.max(jump, Math.abs(at(t + 1 / 60) - at(t))); if (t > all) late = Math.max(late, at(t)); }
   ok('a round: flat, closed, flat, and no jolt on the way', at(0) === 0 && at(T[0] + 1) === 1 && at(all + 1) === 0 && jump < 0.006, jump.toFixed(4)); ok('and then it stays flat', late === 0 && /mode = 'down'/.test(src)); }
-{ const m = read('src/main.js'); ok('without ?curl it is never made, and nothing asks for it', /const curl = DEBUG\.has\('curl'\) \? createCurl\(/.test(m) && /if \(curl\) curl\.update\(/.test(m) && /if \(curl\) curl\.meet\(/.test(m) && /if \(curl\) seaFlora\.sharp = true/.test(m) && /if \(curl\) twister\.veil/.test(m)); 
+{ const { risen, inHills, FROM, TO } = await import('../src/curl/hours.js'), { AVENUE, avenueAt, blossomField, BLOSSOM } = await import('../src/blossom.js');
+  ok('up from three until after sunset, flat all the rest of the day', risen(FROM - 1e-4) === 0 && risen(0.64) === 1 && risen(0.75) === 1 && risen(TO + 1e-4) === 0 && [0, 0.2, 0.5, 0.6, 0.8, 0.95].every((t) => risen(t) === 0));
+  let up = 0, last = 0; for (let u = -AVENUE.len / 2; u <= AVENUE.len / 2; u += 20) { const [x, z] = avenueAt(u); if (inHills(blossomField(x, z)) === 1) up++; else last++; } ok('all along the cherry avenue one is well inside', up > 100 && last === 0, `${up}`);
+  let from = null, to = null, back = 0, was = 0; for (let u = 3800; u > 2000; u -= 2) { const v = inHills(blossomField(AVENUE.x - AVENUE.c * u, AVENUE.z - AVENUE.s * u)); if (v < was - 0.02) back++; was = Math.max(was, v); if (v > 0 && from === null) from = u; if (v === 1 && to === null) to = u; } ok('walking in, it rises over a good stretch of the edge and does not falter', from - to > 80 && from - to < 400 && back === 0, `${from - to} m`);
+  ok('outside the hills nothing', inHills(blossomField(BLOSSOM.x + 3500, BLOSSOM.z)) === 0 && inHills(blossomField(0, 0)) === 0); }
+{ const m = read('src/main.js'), c = read('src/curl/index.js'); ok('one clock for all, one way for all', /createCurl\(\{[^}]*time: worldTime/.test(m) && /BEND\.sx = AVENUE\.c; BEND\.sz = AVENUE\.s/.test(c)); ok('elsewhere it does nothing at all', /if \(!near && s <= 0\) \{ awake = false; if \(was > 0\) lay\(farland\); return; \}/.test(c)); ok('carried off by a storm, it is let go', /if \(twister\.on\) \{ curl\.lay\(\);/.test(m));
   const ko = (await import('../src/i18n/ko.js')).default; ok('its button speaks Korean', ['Curl up the land', 'Lay the land flat'].every((k) => ko[k] || (ko.default && ko.default[k]))); }
 { const f = read('src/seaFlora.js'); ok('and the sea floor is thinned out beside the picture only when told to', /let sharp = false, cone = null/.test(f) && /if \(!sharp \|\| under \|\| !camera\) return null/.test(f)); }
 { // the sea floor, thinned out beside a tall phone's picture: nothing in view may go, turned and walked on as far as goes without a look round
