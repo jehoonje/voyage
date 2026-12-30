@@ -14,11 +14,19 @@ import { hash2 } from '../noise.js';
 /** m: the edge of the hills that curl up, a true circle (blossomField's own is ragged, some way further out); W, J: above; M: how far past the seam the land still is the ring's */
 export const EDGE = 2400, W = 70, J = 300, M = 260;
 /** on: the ground is the ring's; deep: only for who asks just now (bake.js); lap: how often round; dx, dz: D; v: goes up when the ground turns into the ring's, or back; s: when it is another stretch */
-export const LOOP = { on: false, deep: false, set: false, lap: 0, dx: 0, dz: 0, v: 0, s: 0, C: 2 * Math.PI * 244, ax: 0, az: 0, sx: AVENUE.c, sz: AVENUE.s, Vx: 0, Vz: 0, was: null };
+export const LOOP = { on: false, deep: false, set: false, lap: 0, dx: 0, dz: 0, v: 0, s: 0, C: 2 * Math.PI * 244, ax: 0, az: 0, sx: AVENUE.c, sz: AVENUE.s, Vx: 0, Vz: 0, was: null,
+  // all: the v at which all that is drawn lies elsewhere than before (D changed with nobody walking), alls: the s; fold: the land's picture (bake.js) is the ring's; fx, fz, fl: the picture still lies where it was drawn when the ground
+  // was taken back to its true place (unsew): so far off, so many laps
+  all: -1, alls: -1, fold: false, fx: 0, fz: 0, fl: 0 };
 
 /** m on from the seam, the way round (0 … C is the stretch itself) */
 export const along = (x, z, L = LOOP) => (x - L.ax) * L.sx + (z - L.az) * L.sz;
-export const lapOf = (x, z) => Math.floor(along(x, z) / LOOP.C);
+export const lapOf = (x, z) => (LOOP.on || LOOP.deep ? Math.floor(along(x, z) / LOOP.C) : LOOP.lap);
+/** something asked as if the ring stood otherwise: the ground as it truly lies (FLAT), or as the land's picture has it (pic) */
+export const FLAT = { on: false, deep: false, lap: 0, dx: 0, dz: 0 };
+export function as(how, fn) { const { on, deep, lap, dx, dz } = LOOP; Object.assign(LOOP, how); try { return fn(); } finally { LOOP.on = on; LOOP.deep = deep; LOOP.lap = lap; LOOP.dx = dx; LOOP.dz = dz; } }
+const PIC = { on: false, deep: false, lap: 0, dx: 0, dz: 0 };
+export function pic(fn) { PIC.deep = LOOP.fold; PIC.lap = LOOP.fl; return as(PIC, fn); }
 /** how much of the land at a metres from the seam is that side's own */
 const own = (a) => { const t = Math.min(1, Math.max(0, (a + W) / (2 * W))); return t * t * (3 - 2 * t); };
 /** a place as it is drawn, to its place in the stretch: [x, z, lap] */
@@ -37,9 +45,10 @@ export function weave(land, x, z) {
   const b = land(ox, oz); for (const i in a) if (typeof a[i] === 'number' && !KEEP.has(i)) a[i] += (b[i] - a[i]) * k; return a;
 }
 /** what grows at a place as it is drawn: [x, z] of the land it is picked by, near the seam now this end's, now that one's (r: 0 … 1, the place's own chance) */
-export function pick(x, z, r) { const h = home(x, z), q = other(h[0], h[1]); if (q && r < q.k) { h[0] = q.x; h[1] = q.z; } return h; }
+export function pick(x, z, r) { const h = home(x, z), q = !LOOP.on && !LOOP.deep ? null : other(h[0], h[1]); if (q && r < q.k) { h[0] = q.x; h[1] = q.z; } return h; }
 /** all that grows on a piece of ground as it is drawn. make(x0, z0, x1, z1): what the true land has on such a piece ({ x, z, … } each) */
 export function gather(x0, z0, x1, z1, make, out = []) {
+  if (!LOOP.on && !LOOP.deep) { const sx = LOOP.lap * LOOP.Vx, sz = LOOP.lap * LOOP.Vz; for (const p of make(x0 - sx, z0 - sz, x1 - sx, z1 - sz)) out.push(sx || sz ? { ...p, x: p.x + sx, z: p.z + sz } : p); return out; }
   const u = [along(x0, z0), along(x1, z0), along(x0, z1), along(x1, z1)], C = LOOP.C;
   for (let m = Math.floor((Math.min(...u) - W) / C); m <= Math.floor((Math.max(...u) + W) / C); m++) {
     const sx = m * LOOP.Vx, sz = m * LOOP.Vz;
@@ -47,9 +56,10 @@ export function gather(x0, z0, x1, z1, make, out = []) {
   }
   return out;
 }
-/** does any of this piece of ground lie on the seam, or past it (of the last stretch too)? */
+/** does any of this piece of ground lie on the seam, or past it (of the last stretch too)? Or has everything been moved? */
 export function stale(x0, z0, x1, z1) {
-  for (const L of [LOOP.was, LOOP.set ? LOOP : null]) if (L) { const u = [along(x0, z0, L), along(x1, z0, L), along(x0, z1, L), along(x1, z1, L)]; if (Math.min(...u) < W || Math.max(...u) > L.C - W) return true; }
+  if (LOOP.all === LOOP.v) return true;
+  for (const L of [LOOP.was, LOOP.set ? LOOP : null]) if (L) { const o = L.lap * L.C, u = [along(x0, z0, L) - o, along(x1, z0, L) - o, along(x0, z1, L) - o, along(x1, z1, L) - o]; if (Math.min(...u) < W || Math.max(...u) > L.C - W) return true; }
   return false;
 }
 
@@ -76,9 +86,12 @@ export function choose(land, x, z, C) {
 }
 /** does this stretch do for someone there? (a little less strict than choosing, so that it is not chosen again at every step) */
 export function suits(x, z, L = LOOP) { [x, z] = within(x, z); const u = along(x, z, L); return u >= J - 60 && u <= L.C - J + 60; }
-export function lay(L) { LOOP.was = LOOP.set ? { ...LOOP, was: null } : null; Object.assign(LOOP, L); LOOP.set = true; LOOP.on = false; LOOP.lap = 0; LOOP.dx = LOOP.dz = 0; LOOP.v++; LOOP.s++; }
+export function lay(L) { LOOP.was = LOOP.set ? { ...LOOP, was: null } : null; Object.assign(LOOP, L); LOOP.set = true; LOOP.on = false; LOOP.v++; LOOP.s++; back(); if (LOOP.fx || LOOP.fz) LOOP.alls = LOOP.s; LOOP.fold = true; LOOP.fx = LOOP.fz = LOOP.fl = 0; }
+function back() { if (LOOP.lap) LOOP.all = LOOP.v; LOOP.lap = 0; LOOP.dx = LOOP.dz = 0; }
 /** the ground is the ring's now; or its own again */
-export function close(on) { if (LOOP.on === on) return; LOOP.on = on; LOOP.lap = 0; LOOP.dx = LOOP.dz = 0; LOOP.v++; }
+export function close(on) { if (LOOP.on === on) return; LOOP.on = on; LOOP.v++; back(); }
+/** at seven: the ground is its own again, while the land still stands (stay.js): one is drawn where one truly is, and only the land's picture stays where it was till it is laid down. Returns: did all move? */
+export function unsew() { const moved = LOOP.lap !== 0; LOOP.fx = LOOP.dx; LOOP.fz = LOOP.dz; LOOP.fl = LOOP.lap; LOOP.fold = false; LOOP.s++; close(false); return moved; }
 /** round once more (d: 1), or back over the seam (-1): how far one's true place is put: [x, z] */
 export function round(d) { LOOP.lap += d; LOOP.dx = LOOP.lap * LOOP.Vx; LOOP.dz = LOOP.lap * LOOP.Vz; return [-d * LOOP.Vx, -d * LOOP.Vz]; }
 /** someone else (q: { x, y, z, g: on the ground }) as they stand in the ring of whoever is at (px, pz): their true place, or that a ring's length this way or that,

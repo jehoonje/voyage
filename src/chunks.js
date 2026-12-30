@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { hash2, vnoise } from './noise.js';
 import { sample, biome, groundColor, splat, weights, autumnAt, winterAt } from './world.js';
 import { standing } from './turf.js';
-import { LOOP, home, stale, lapOf } from './curl/loop.js';
+import { LOOP, home, stale, lapOf, as, FLAT } from './curl/loop.js';
 import { archClear } from './arches.js';
 import { bridgeClear } from './bridgeSites.js';
 import { FOOTED, footY, deadYaw } from './footing.js';
@@ -260,7 +260,7 @@ export class ChunkManager {
     const pos = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3);
     const cl = new Float32Array(n * n * 3), sw = new Float32Array(n * n * 4), dz = new Float32Array(n * n), canopy = new Float32Array(n * n);
     // (gone round the ring of the blossom hills, curl/loop.js: X, Z is the ground it is made of; x0, z0 where it lies as it is drawn)
-    const x0 = cx * CHUNK, z0 = cz * CHUNK, lap = LOOP.on ? lapOf(x0 + CHUNK / 2, z0 + CHUNK / 2) : 0, X = x0 - lap * LOOP.Vx, Z = z0 - lap * LOOP.Vz;
+    const x0 = cx * CHUNK, z0 = cz * CHUNK, lap = lapOf(x0 + CHUNK / 2, z0 + CHUNK / 2), X = x0 - lap * LOOP.Vx, Z = z0 - lap * LOOP.Vz;
     let hmin = 1e9, hmax = -1e9;
     const ss = []; let burns = null, flows = null; // (aV: only where the square reaches into the burning ring, volcano.js)
     // one extra ring of samples so normals match across chunk seams
@@ -571,6 +571,28 @@ export class ChunkManager {
     this.queue.sort((a, b) => a[2] - b[2]);
     if (sync) { for (const q of this.queue) if (!this.chunks.has(q[0] + ',' + q[1])) this.build(q[0], q[1]); this.queue = []; }
   }
+
+  /** the ground round (px, pz) as it truly lies, made ready out of sight while the ring still stands (curl/loop.js): a few slices a frame.
+   *  moved: the ring's own lies elsewhere than it, so nothing of it can stay. True once it is all there */
+  stage(px, pz, moved, ms) {
+    const S = this._stage ||= { chunks: new Map(), job: null, scene: new THREE.Group(), center: 'x' }, cx = Math.floor(px / CHUNK), cz = Math.floor(pz / CHUNK), t0 = performance.now();
+    const has = (k, i, j) => S.chunks.has(k) || (!moved && this.chunks.has(k) && !stale(i * CHUNK, j * CHUNK, (i + 1) * CHUNK, (j + 1) * CHUNK));
+    do {
+      if (!S.job) {
+        let q = null, d = 1e9; for (let j = -RADIUS; j <= RADIUS; j++) for (let i = -RADIUS; i <= RADIUS; i++) { const e = i * i + j * j; if (e < d && !has(cx + i + ',' + (cz + j), cx + i, cz + j)) { d = e; q = [cx + i, cz + j]; } }
+        if (!q) return true; S.job = this._make(q[0], q[1]);
+      }
+      const own = [this.chunks, this.scene, this.center]; this.chunks = S.chunks; this.scene = S.scene; this.center = ''; let r; try { r = as(FLAT, () => S.job.next()); } finally { [this.chunks, this.scene, this.center] = own; } if (r.done) S.job = null;
+    } while (performance.now() - t0 < ms);
+    return false;
+  }
+  /** and now it is the ground */
+  swap(moved) {
+    const S = this._stage; this._stage = null; if (!S) return; this._loopV = LOOP.v; this.job = null; this.queue = []; this.center = ''; this._last = null;
+    for (const [k, c] of [...this.chunks]) if (moved || S.chunks.has(k) || stale(c.cx * CHUNK, c.cz * CHUNK, (c.cx + 1) * CHUNK, (c.cz + 1) * CHUNK)) this.drop(k);
+    for (const [k, c] of S.chunks) { this.chunks.set(k, c); this.scene.add(c.group); }
+  }
+  unstage() { const S = this._stage; this._stage = null; if (S) for (const c of S.chunks.values()) { c.geo.dispose(); for (const m of c.meshes) disposeDressing(m); } }
 
   /** the chunks you will need after your next crossing, if you are on the move: those of the rings round the chunks
    *  you may cross into next (east or west, north or south, or the corner between, as you are heading) that aren't

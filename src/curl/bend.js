@@ -71,19 +71,19 @@ vec3 curlSky(vec3 c, vec3 w, float seam, float y, vec2 q){
  *  their height from the land's picture (bake.js), the sea's floor sinking under the near water */
 export const LIT = 'uCurlB.z * (1. - smoothstep(1160., 1250., max(abs(vW.x - uCurlB.x), abs(vW.z - uCurlB.y))))'; // how far the picture counts here
 export const FAR_VERT = [
-  ['attribute float aLift;', 'uniform vec4 uCurlB; uniform sampler2D tCurlH;\nattribute float aLift;'],
-  ['  vW = wp.xyz;', `  vW = wp.xyz; { float kk = ${LIT}; if (kk > 0.) { float hh = textureLod(tCurlH, wp.xz / ${SPAN}., 0.).r; wp.y = mix(wp.y, hh < 0. ? max(hh, -2.6) - .7 : hh - .7, kk); } }\n  vW = wp.xyz;`],
+  ['attribute float aLift;', 'uniform vec4 uCurlB; uniform vec2 uCurlF; uniform sampler2D tCurlH;\nattribute float aLift;'],
+  ['  vW = wp.xyz;', `  vW = wp.xyz; { float kk = ${LIT}; if (kk > 0.) { float hh = textureLod(tCurlH, (wp.xz + uCurlF) / ${SPAN}., 0.).r; wp.y = mix(wp.y, hh < 0. ? max(hh, -2.6) - .7 : hh - .7, kk); } }\n  vW = wp.xyz;`],
 ];
 export const FAR_AIR = [
   // (it reaches a few metres in under the real ground: stood up before one, the hand's breadth between the two was a crack along every square)
   ['if (texelFetch(tReady, ch & 15, 0).r > .5 && all(', `vec4 cuE = vec4(floor((vW.xz - 5.) / ${CHUNK}.), floor((vW.xz + 5.) / ${CHUNK}.)); ivec4 cuI = ivec4(cuE) & 15;
   if (min(min(texelFetch(tReady, cuI.xy, 0).r, texelFetch(tReady, cuI.zw, 0).r), min(texelFetch(tReady, cuI.xw, 0).r, texelFetch(tReady, cuI.zy, 0).r)) > .5 && all(`],
-  ['varying vec4 vL;', 'varying vec4 vL; vec4 cuL; vec4 cuV(){ return vL; }\n#define vL cuL\nuniform vec4 uCurlB; uniform float uCoarse; uniform sampler2D tCurlC, tCurlH;'],
+  ['varying vec4 vL;', 'varying vec4 vL; vec4 cuL; vec4 cuV(){ return vL; }\n#define vL cuL\nuniform vec4 uCurlB; uniform vec2 uCurlF; uniform float uCoarse; uniform sampler2D tCurlC, tCurlH;'],
   // the colour, the shore, the wood and the slope from the picture, at this very dot
   ['  vec3 n = normalize(vN), col;', `  vec3 n = normalize(vN), col; cuL = cuV(); /* the blossom hills: their groves further off than the picture reaches lie pink in the open light, not as a wood's shade */ float cuB = uCurlB.z * (1. - smoothstep(${BLOSSOM.r + 200}., ${BLOSSOM.r + 500}., distance(vW.xz, vec2(${BLOSSOM.x}., ${BLOSSOM.z}.)))); cuL.rgb = mix(cuL.rgb, vec3(.36, .47, .2) + (cuL.rgb - vec3(.36, .47, .2)) * vec3(.78, .42, .74), cuB * smoothstep(-.1, .2, cuL.b - cuL.g + .1)); float cuK = ${LIT}, cuH = 9.; vec4 cuT = vec4(0.);
   float cuR = distance(vW.xz, uCurlB.xy); if (uCurlB.z > 0. && (uCoarse > .5 ? cuR < uCurlB.w - 24. || (cuR > CU_END + 18. && uCurlB.z > .99) : cuR > uCurlB.w)) discard; // (the fine sheet up to there; from there on the coarse one, which fades into the sky and is drawn after it)
   if (cuK > .002) {
-    vec2 q = vW.xz / ${SPAN}.; const float e = 5. / ${SPAN}.; cuT = textureLod(tCurlC, q + (vec2(tn(vW.xz * .21), tn(vW.xz * .21 + 71.)) + vec2(tn(vW.xz * .53 + 9.), tn(vW.xz * .53 + 33.)) * .6 - .8) * 9. / ${SPAN}., 0.); cuH = textureLod(tCurlH, q, 0.).r;
+    vec2 q = (vW.xz + uCurlF) / ${SPAN}.; const float e = 5. / ${SPAN}.; cuT = textureLod(tCurlC, q + (vec2(tn(vW.xz * .21), tn(vW.xz * .21 + 71.)) + vec2(tn(vW.xz * .53 + 9.), tn(vW.xz * .53 + 33.)) * .6 - .8) * 9. / ${SPAN}., 0.); cuH = textureLod(tCurlH, q, 0.).r;
     vec3 m = normalize(vec3(textureLod(tCurlH, q - vec2(e, 0.), 0.).r - textureLod(tCurlH, q + vec2(e, 0.), 0.).r, 10., textureLod(tCurlH, q - vec2(0., e), 0.).r - textureLod(tCurlH, q + vec2(0., e), 0.).r));
     n = normalize(mix(n, m, cuK)); cuL.rgb = mix(cuL.rgb, cuT.rgb, cuK); cuH += ((tn(vW.xz * .16) - .5) * .7 + (tn(vW.xz * .47 + 3.) - .5) * .4) * exp(-abs(cuH) * .9);
   }`],
@@ -117,12 +117,17 @@ export const FAR_AIR = [
   ['void main(){', `#define CLOUDS_KNOWN\n${CURL_SKY}\nvoid main(){`],
 ];
 /** the near water (../ocean.js), a plane of its own 700 m across, gives way to the far land's sea well before its coarse rim: the two lay
- *  within a hand's breadth of each other there, and once bent took turns in stripes */
-export const NEAR_SEA = ['* smoothstep(-.02, .35, thick));', '* smoothstep(-.02, .35, thick) * (uCurlB.z > 0. ? 1. - uCurlB.z * smoothstep(120., 230., distance(vWorld.xz, cameraPosition.xz)) : 1.));'];
+ *  within a hand's breadth of each other there, and once bent took turns in stripes. And from where the real ground ends it is closed: a river's bed,
+ *  cut off there, left a gap under the far sheet, which steps over it, and through that and the water one saw the sky below the land */
+export const NEAR_SEA = ['* smoothstep(-.02, .35, thick));', `* smoothstep(-.02, .35, thick));
+  if (uCurlB.z > 0.) { float cw = distance(vWorld.xz, cameraPosition.xz); gl_FragColor.a = mix(gl_FragColor.a, 1., uCurlB.z * smoothstep(60., 95., cw)) * (1. - uCurlB.z * smoothstep(165., 280., cw)); }`];
+/** and what it throws back goes by how it is drawn, a wall one looks up at, not by the flat mirror it is: far off that threw back a low red sun in one bright wedge */
+export const NEAR_EYE = ['  vec3 v = normalize(cameraPosition - vWorld);', `  vec3 v = normalize(cameraPosition - vWorld);
+  if (uCurlS.z > 0.) { float cd = dot(vWorld.xz - cameraPosition.xz, uCurlS.xy), ca = min(abs(cd) * uCurlS.z * .5, 1.5), cg = cd < 0. ? 1. : -1., cq = cg * dot(v.xz, uCurlS.xy), cn = cq * cos(ca) - v.y * sin(ca); v.xz += uCurlS.xy * cg * (cn - cq); v.y = v.y * cos(ca) + cq * sin(ca); }`];
 export function bentSource(src) {
   if (!src.startsWith('#version 300 es')) return src;
   if (src.includes('gl_FragCoord') || !src.includes('gl_Position')) { // (a fragment shader)
-    if (src.includes('uSeaGlow') && src.includes(NEAR_SEA[0])) return src.replace(NEAR_SEA[0], NEAR_SEA[1]).replace('uniform float uL,', 'uniform vec4 uCurlB;\nuniform float uL,');
+    if (src.includes('uSeaGlow') && src.includes(NEAR_SEA[0])) return src.replace(NEAR_SEA[0], NEAR_SEA[1]).replace(NEAR_EYE[0], () => NEAR_EYE[1]).replace('uniform float uL,', 'uniform vec4 uCurlB; uniform vec3 uCurlS;\nuniform float uL,');
     if (!src.includes('CURLED')) return src; // (the far land's second shader: dress)
     for (const [a, b] of FAR_AIR) src = src.replace(a, () => b);
     return src.replace('// CURLED', () => ringGLSL()).replace(MAIN, 'in vec3 vCurl, vDrawn, vCuUp; in float vSeam;\nvoid main()');
@@ -178,7 +183,7 @@ function hookSight() {
 }
 
 /** what the far land and the near water are told: where the picture's middle is, how far it has come up (0 … 1), where the finer sheet gives way to the coarse one */
-export const LAND = { uCurlB: { value: new THREE.Vector4(0, 0, 0, 905) }, tCurlC: { value: null }, tCurlH: { value: null } };
+export const LAND = { uCurlB: { value: new THREE.Vector4(0, 0, 0, 905) }, /* how far off the picture lies from the land it is of (loop.js unsew) */ uCurlF: { value: new THREE.Vector2() }, /* which way the land goes up, and k */ uCurlS: { value: new THREE.Vector3() }, tCurlC: { value: null }, tCurlH: { value: null } };
 /** once a frame. The far land's coarse sheet, which reaches out to where it fades away, wears a see-through twin of its material, drawn over
  *  the finished sky; the finer one stays solid, drawn before it (no sky is worked out behind it). And what is out of view, or folded away, isn't drawn */
 export function dress(farland, scene, frustum, c) {

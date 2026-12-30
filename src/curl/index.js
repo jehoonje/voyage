@@ -69,7 +69,7 @@ export function createCurl({ renderer, scene, camera, params, tt, time, target }
     from ??= { c, goal, u: c === goal ? 1 : 0 }; if (from.goal !== goal) from = { c, goal, u: 0 }; from.u = Math.min(1, from.u + dt / (goal ? UP : DOWN)); return from.c + (goal - from.c) * ease(from.u);
   }
   /** flat, at once (carried off, in at a door …) */
-  function lay(farland, stop = true) { if (stop) { c = 0; from = null; } BEND.k = 0; LAND.uCurlB.value.z = 0; if (was > 0) { was = 0; dress(farland, scene, F, 0); crowns.group.visible = false; } }
+  function lay(farland, stop = true) { if (stop) { c = 0; from = null; } BEND.k = 0; LAND.uCurlB.value.z = 0; LAND.uCurlS.value.z = 0; if (was > 0) { was = 0; dress(farland, scene, F, 0); crowns.group.visible = false; } }
   /** the hills' own afternoon (stay.js): the white, what has to be there before it clears, and the shimmer along the edge */
   let stay = null, edge = null, walled = false, post = null, move = () => {}; const C = 2 * Math.PI * R;
   const pictures = () => crowns && crowns.ready(true), ready = () => built === 2 && !!pictures() && bake.nearer(17) === 0;
@@ -78,13 +78,23 @@ export function createCurl({ renderer, scene, camera, params, tt, time, target }
     const back = stay.step(dt, P.x, P.z, tod, on, may, fast); if (back) { move(back[0], back[1]); px = P.x; pz = P.z; }
     c = stay.c;
   }
+  /** the true ground, made ready while the ring's still stands: a little of it a frame, one kind after another, nearest first; then all of it at once (stay.js) */
+  function ground({ world, foot }, farland, flora) {
+    let turn = 0;
+    return {
+      stage(x, z, moved) { turn = (turn + 1) % 3; const a = turn === 0 ? world.stage(x, z, moved, 2.5) : (staged[0] && world.stage(x, z, moved, 0)), b = turn === 1 ? flora.stage(x, z, moved, 2.5) : staged[1], f = !moved || (turn === 2 ? farland.stage(x, z, 2.5) : staged[2]); staged = [a, b, f]; return !!(a && b && f); },
+      swap(moved) { world.swap(moved); flora.swap(); if (moved) farland.swap(); else farland.unstage(); LAND.uCurlF.value.set(LOOP.fx, LOOP.fz); staged = [false, false, false]; foot(); },
+      drop() { world.unstage(); flora.unstage(); farland.unstage(); staged = [false, false, false]; },
+    };
+  }
+  let staged = [false, false, false];
   const about = (P, tod) => (tod > NOON - 0.045 && tod < FLAT + 0.01 && reach(P.x, P.z) < EDGE + 420);
   const Q = { x: 0, z: 0 };
   return {
     /** the far land and the near water, once they are made and before they are first drawn. d: what it asks of the game: { post, buzz, land(), aloft(), move(dx, dz), settled() } */
     meet(farland, env, flora, d) {
-      land = farland; partsOf = (k) => flora.partsOf(k); env.waterUniforms.uCurlB = LAND.uCurlB; LAND.uCurlB.value.w = SHEETS[0].reach - 55; // (as far as the finer sheet is sure to lie)
-      if (!d || trial) return; post = d.post; move = d.move; edge = createEdgeView((x, z) => ground0(x, z).h); stay = createStay({ C, land: ground0, flash: createFlash({ onStart: () => d.buzz('medium') }), ready, settled: d.settled, d });
+      land = farland; partsOf = (k) => flora.partsOf(k); env.waterUniforms.uCurlB = LAND.uCurlB; env.waterUniforms.uCurlS = LAND.uCurlS; LAND.uCurlB.value.w = SHEETS[0].reach - 55; // (as far as the finer sheet is sure to lie)
+      if (!d || trial) return; post = d.post; move = d.move; edge = createEdgeView((x, z) => ground0(x, z).h); stay = createStay({ C, land: ground0, flash: createFlash({ onStart: () => d.buzz('medium') }), ready, settled: d.settled, d: { ...d, ...ground(d, farland, flora) } });
       this.flash = stay;
     },
     hook, scene, trial, get bake() { return bake; }, set ahead(v) { ahead = v; }, set hold(v) { hold = v; }, /** testing aid: at once as far up as the hour and the place have it */ hurry() { rush = true; }, /** (and: from where on the pictures stand in for the real trees) */ set least(m) { least = m; }, get closed() { return c; }, /** m: how far the hills' real trees are wanted */ get treesTo() { return c > 0 ? near() : Infinity; }, get crowns() { return crowns; }, get state() { return { awake, built, there: !!stay && stay.in, waiting: bake ? bake.waiting : -1, mode: stay ? stay.mode : '', lap: LOOP.lap }; }, radius: R,
@@ -105,7 +115,7 @@ export function createCurl({ renderer, scene, camera, params, tt, time, target }
       if (LOOP.lap && on) { camera.position.x += LOOP.dx; camera.position.z += LOOP.dz; camera.updateMatrixWorld(); }
       if (!near_ && c <= 0) { awake = false; if (walled) { walled = false; post.setGate(null); } if (was > 0) lay(farland); if (stay) stay.step(dt, P.x, P.z, tod, on, may); return; }
       if (!awake) wake(); if (trial && !btn) button(); if (stay) stay.plan(P.x, P.z);
-      bake.update(P.x + LOOP.dx, P.z + LOOP.dz, stay && stay.held ? 12 : c > 0 ? 0.8 : 2.5, dt); if (!built && bake.nearer(6) === 0 && farland.state.near > 0) build();
+      LAND.uCurlF.value.set(LOOP.fx, LOOP.fz); bake.update(P.x + LOOP.dx + LOOP.fx, P.z + LOOP.dz + LOOP.fz, stay && stay.held ? 12 : stay && stay.mode === 'wait' ? 4 : c > 0 ? 0.8 : 2.5, dt); if (!built && bake.nearer(6) === 0 && farland.state.near > 0) build();
       let v;
       if (trial) { const taken = crowns.ready(blossomField(P.x, P.z) > 0); v = trialRound(dt, built === 2 && (c > 0 || (taken && !bake.waiting && farland.state.waiting < 3))); }
       else { if (c <= 0) pictures(); round(dt, P, tod, on, may); v = c; }
@@ -114,11 +124,11 @@ export function createCurl({ renderer, scene, camera, params, tt, time, target }
       const at = BEND.k * R; c = v; const X = P.x + LOOP.dx, Z = P.z + LOOP.dz;
       if (at <= 0 || Math.hypot(X - BEND.x, Z - BEND.z) > 60) BEND.y = P.y;
       if (at <= 0 || !trial) { const a = yaw + (ahead ? Math.PI / 2 : 0); if (trial) { BEND.sx = Math.cos(a); BEND.sz = -Math.sin(a); } else { BEND.sx = LOOP.sx; BEND.sz = LOOP.sz; } } // (which way is up the wall. The trial: the tube runs the way one looks as it begins; ahead: across it)
-      BEND.x = X; BEND.z = Z; BEND.y += (P.y - BEND.y) * Math.min(1, dt * 1.6); BEND.k = c > 0.0005 ? c / R : 0; BEND.C = !trial && c >= 1 ? C : 0;
-      if (!(BEND.k > 0)) { crowns.update(X, Z, 0, F); lay(farland, false); if (btn) label(); return; }
+      BEND.x = X; BEND.z = Z; BEND.y += (P.y - BEND.y) * Math.min(1, dt * 1.6); BEND.k = c > 0.0005 ? c / R : 0; BEND.C = !trial && c >= 1 && LOOP.on ? C : 0; LAND.uCurlS.value.set(BEND.sx, BEND.sz, BEND.k);
+      if (!(BEND.k > 0)) { crowns.update(X + LOOP.fx, Z + LOOP.fz, 0, F); lay(farland, false); if (btn) label(); return; }
       was = c; camera.updateMatrixWorld(); F.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       const up = Math.min(1, c * 6); LAND.uCurlB.value.set(X, Z, up * up * (3 - 2 * up), LAND.uCurlB.value.w);
-      crowns.near = near(); crowns.update(X, Z, Math.min(1, c * 40), F); dress(farland, scene, F, c); if (btn) label();
+      crowns.near = near(); crowns.update(X + LOOP.fx, Z + LOOP.fz, Math.min(1, c * 40), F); dress(farland, scene, F, c); if (btn) label();
     },
   };
 }

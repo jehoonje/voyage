@@ -76,7 +76,8 @@ const unhang = (PP) => { if (PP) { PP.tiltX = PP.tiltZ = 0; PP.tiltPivot = 0; } 
 
 /** the pilot's reach for obstacles: harness to canopy (m above P.y), and how far round the body counts */
 const BODY_LO = 0.1, BODY_HI = 2.6, BODY_R = 0.55;
-export function createGlider({ scene, P, progress, models, fx, obstacles = null, thermal = null, deck = null, open: early = () => false }) {
+export function createGlider({ scene, P, progress, models, fx, obstacles = null, thermal = null, deck = null, open: early = () => false, down = () => false }) {
+  // down(): nobody flies here now (the blossom hills curl up, curl/): the wing goes down, briskly from high up, gently at the end, and nothing holds it up
   // early(): the wing opens now whatever your level (the first-visit walk lends you one)
   // deck: the rope bridges (bridges.js): floorAt(x, z, y, reach) their planks under you, bump(x, z, y, tall) their side
   const near = [], landAt = (x, z) => sample(x, z).h;
@@ -210,7 +211,7 @@ export function createGlider({ scene, P, progress, models, fx, obstacles = null,
     const lift = rise > 0.12 ? Math.min(2.4, rise * 3.2) * near : 0;
     // a thermal under you (a dust devil marks one: dustDevils.js) carries you up
     const therm = thermal ? thermal(P.x, P.y, P.z) : 0;
-    const target = -sink + lift + therm;
+    const target = down() ? -Math.min(11, 2.2 + 0.12 * Math.max(0, clearance())) : -sink + lift + therm;
     vy += (target - vy) * Math.min(1, dt * (open < 1 ? 1.1 : 1.6)); // the opening shock brakes a fall over a second
 
     // move

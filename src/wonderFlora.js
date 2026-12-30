@@ -18,7 +18,7 @@ import { swampField, SWAMP_FROM } from './swamp.js';
 import { FLORA_KINDS, TREE_KINDS, SHADOW_KINDS, planFalls, planSalt, planSwampCell, SWAMP_CELL, planBlossomCell, BLOSSOM_CELL, planBloomCell, BLOOM_CELL, planDesertCell, DESERT_CELL } from './wonderFloraPlan.js';
 import { BLOSSOM } from './blossom.js';
 import { sample, biome } from './world.js';
-import { LOOP, home, gather, stale } from './curl/loop.js';
+import { LOOP, home, gather, stale, as, FLAT } from './curl/loop.js';
 import { groundVersion, changedSince, onPlot } from './homeGround.js';
 
 const FILES = { wonder: 'assets/models/wonder-flora.glb', swamp: 'assets/models/swamp-flora.glb', blossom: 'assets/models/blossom-flora.glb', desert: 'assets/models/desert-flora.glb' };
@@ -265,7 +265,9 @@ export function createWonderFlora(scene, world, camera) {
   }
   /** cells of a laid-out country (the swamps, the blossom hills): a few new ones round you each frame (nearest
    *  first), the far ones dropped */
-  function layCells(map, size, reach, plan, px, pz, budget = 3) {
+  const laid = new Map(); let staged = null; // (how each was last laid; the same as they truly lie, made ready while the ring stands: stage)
+  function layCells(map, size, reach, plan, px, pz, budget = 3, from = null) {
+    if (!staged || !staged.busy) laid.set(map, [size, reach, plan]);
     const ci0 = Math.floor(px / size), cj0 = Math.floor(pz / size), R = Math.ceil(reach / size);
     let made = 0;
     for (let ring = 0; ring <= R && made < budget; ring++) {
@@ -273,12 +275,14 @@ export function createWonderFlora(scene, world, camera) {
         if (Math.max(Math.abs(i), Math.abs(j)) !== ring) continue;
         const key = (ci0 + i) + ',' + (cj0 + j);
         if (map.has(key)) continue;
-        const list = (LOOP.on ? round(plan, size, ci0 + i, cj0 + j) : plan(ci0 + i, cj0 + j)).filter((p) => !onPlot(p.x, p.z, p.r || 0)); // (nothing through a house: homeGround.js)
+        if (from && from.has(key) && !stale((ci0 + i) * size, (cj0 + j) * size, (ci0 + i + 1) * size, (cj0 + j + 1) * size)) { map.set(key, from.get(key)); continue; }
+        const list = (LOOP.on || LOOP.lap ? round(plan, size, ci0 + i, cj0 + j) : plan(ci0 + i, cj0 + j)).filter((p) => !onPlot(p.x, p.z, p.r || 0)); // (nothing through a house: homeGround.js)
         map.set(key, list);
         made++;
-        if (list.length) lastFill.t = Math.min(lastFill.t, 0.15);
+        if (list.length && !(staged && staged.busy)) lastFill.t = Math.min(lastFill.t, 0.15);
       }
     }
+    if (staged && staged.busy) return made;
     if (map.size > (2 * R + 1) ** 2 * 2.5) {
       for (const key of map.keys()) {
         const [ci, cj] = key.split(',').map(Number);
@@ -324,6 +328,16 @@ export function createWonderFlora(scene, world, camera) {
     /** a kind's parts (bark, leaves), as they are drawn: what a picture of it is taken from (curl/trees.js) */
     partsOf(kind) { return meshes[kind]; },
     get sites() { return sites; },
+    /** what grows round (px, pz) as it truly lies, made ready out of sight while the ring still stands (chunks.js stage). True once it is all there */
+    stage(px, pz, moved, ms) {
+      const t0 = performance.now(); staged ||= { maps: new Map(), busy: false }; staged.busy = true; let left = 0;
+      do { left = 0;
+      try { as(FLAT, () => { for (const [map, [size, reach, plan]] of laid) { if (!map.size) continue; if (!staged.maps.has(map)) staged.maps.set(map, new Map()); left = layCells(staged.maps.get(map), size, reach, plan, px, pz, 1, moved ? null : map); if (left) break; } }); } finally { staged.busy = false; }
+      staged.busy = left > 0; } while (left && performance.now() - t0 < ms); staged.busy = false;
+      return !left;
+    },
+    swap() { if (!staged) return; for (const [map, own] of staged.maps) { map.clear(); for (const [k, l] of own) map.set(k, l); } staged = null; loopV = LOOP.v; kept.clear(); lastFill.t = 0; solidT = 0; },
+    unstage() { staged = null; },
     update(dt, px, pz, t) {
       wind.value = t;
       if (homesSeen !== groundVersion()) replant(); if (loopV !== LOOP.v) resewn();

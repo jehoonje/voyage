@@ -103,6 +103,7 @@ import { createOtherSide } from './other/side.js';
 import { createRollSide, FLEET, LEAP, LIGHT_G, either, rollStart } from './roll/side.js';
 import { createCurl } from './curl/index.js';
 import { LOOP, beside as ringBeside, across } from './curl/loop.js';
+import { createMelt } from './curl/melt.js';
 import { createNet, cleanName } from './net.js';
 import { isClean, shown } from './clean.js';
 import { createSafety } from './safety.js';
@@ -372,7 +373,7 @@ const flora = createWonderFlora(scene, world, camera); // their plants: the fall
 const oases = createOases(scene); // the desert's oases: their water (oasisView.js; the pools themselves: oasis.js)
 const arches = createArches(scene); // the desert's rock arches (archView.js; where they stand: arches.js)
 const bridges = createBridges(scene, { warm: (g) => compileFor(renderer, g, camera, scene, post.target) }); // the rope bridges over the gorges (bridges.js; where they hang: bridgeSites.js)
-const farland = createFarland(scene, env, world); curl.meet(farland, env, flora, { post, buzz: (k) => buzz(k), aloft: () => glider.active, land: () => comeDown(), move: (dx, dz) => putOver(dx, dz), settled: () => !world.queue.length && !world.job && farland.state.waiting < 4 }); // the land beyond, out to the horizon (farland.js)
+const melt = createMelt(canvas); const farland = createFarland(scene, env, world); curl.meet(farland, env, flora, { world, melt: () => melt.taken(), foot: () => { const h = Math.max(world.groundAt(P.x, P.z) ?? sample(P.x, P.z).h, SWIM_Y); if (P.grounded && !P.swim && !P.deck && !vehicles.riding && !raft.aboard && Math.abs(P.y - h) < 14 || P.y < h) P.y = h; }, post, buzz: (k) => buzz(k), aloft: () => glider.active, land: () => comeDown(), move: (dx, dz) => putOver(dx, dz), settled: () => !world.queue.length && !world.job && farland.state.waiting < 4 }); // the land beyond, out to the horizon (farland.js)
 const volcanoes = createVolcanoView(scene, env); // the burning ring's smoke, fountains and embers (volcanoView.js), thirty kilometres out
 const swampWater = createSwampWater(scene); // the swamps' murky pools (swamp.js), far out
 let mire = 1; // how much a swamp slows you on foot (1: not at all), eased in and out
@@ -709,9 +710,9 @@ const wingsuit = (() => {
   return createWingsuit({ scene, P, hero, cam, fx, sfx, buzz, tt, smoke: 0x9a9690, eye: () => camera.position, may: () => !indoorsNow(), reach: () => (P.jumpReach || 0) + 0.8,
     hint: () => progress.toast('Wingsuit', tt('You fly'), tt('Stick to turn · look down to dive, up to climb on your speed')), onDown() { falls.reset(); refreshContext(); },
     world: {
-      ground: floor, sea: () => WATER_LEVEL,
+      ground: floor, sea: () => WATER_LEVEL, ceiling: (x, z, y) => (curl.within ? y + 1.5 : Infinity),
       // a slope one flies at pushes the air up it; a dust devil's is warm
-      lift(o) { const s = Math.sin(o.hdg), c = Math.cos(o.hdg), h = sample(o.x, o.z).h, up = (sample(o.x + s * 45, o.z + c * 45).h - h) / 45, k = Math.max(0, 1 - (o.y - Math.max(0, h)) / 90); return (up > 0.12 ? Math.min(9, up * 13) * k : 0) + 2.5 * devilLift(devils.list, o.x, o.y, o.z); },
+      lift(o) { if (curl.within) return -Math.min(9, 3 + 0.06 * Math.max(0, o.y - Math.max(0, sample(o.x, o.z).h))); /* (the hills curl up: let down) */ const s = Math.sin(o.hdg), c = Math.cos(o.hdg), h = sample(o.x, o.z).h, up = (sample(o.x + s * 45, o.z + c * 45).h - h) / 45, k = Math.max(0, 1 - (o.y - Math.max(0, h)) / 90); return (up > 0.12 ? Math.min(9, up * 13) * k : 0) + 2.5 * devilLift(devils.list, o.x, o.y, o.z); },
       // trees, rocks and pillars; the great falls' cliffs; and a rope bridge: down onto its planks (floor), along its side
       clear(o) {
         let n = null; world.obstaclesNear(o.x, o.z, near);
@@ -721,7 +722,7 @@ const wingsuit = (() => {
       },
     } });
 })();
-const glider = joinWings(createGlider({ scene, P, progress, models, fx, obstacles: (x, z, out) => world.obstaclesNear(x, z, out), thermal: (x, y, z) => devilLift(devils.list, x, y, z), deck: bridges, open: () => tour.wingOpen }), wingsuit, winged); // (trees, rocks and pillars: glanced off) // paragliding from Lv.8
+const glider = joinWings(createGlider({ scene, P, progress, models, fx, obstacles: (x, z, out) => world.obstaclesNear(x, z, out), thermal: (x, y, z) => devilLift(devils.list, x, y, z), deck: bridges, open: () => tour.wingOpen, down: () => curl.within }), wingsuit, winged); // (trees, rocks and pillars: glanced off) // paragliding from Lv.8
 /** inside a home: a house's room or an igloo (no rides, no wing in there) */
 const indoorsNow = () => homes.cabin.placed || homes.inIgloo;
 const canGlide = () => !curl.within && !indoorsNow() && !(P.deck && P.grounded) && glider.canDeploy(); // (never off a floor up in the house's room, nor through a rope bridge's side ropes: over them first)
@@ -3560,7 +3561,7 @@ function stepInner(now) {
   tour.update(dt, hs, inp.run);
   socialTick(dt);
   autoRes(now);
-  if (!coffee.active && !iglooGame.active) { draw(now); diary.afterDraw(renderer.domElement); } // brewing, stacking an igloo: they draw their own scene; the world's last frame waits behind
+  if (!coffee.active && !iglooGame.active) { draw(now); melt.after(renderer.domElement); diary.afterDraw(renderer.domElement); } // brewing, stacking an igloo: they draw their own scene; the world's last frame waits behind
 }
 
 const decorAt = new THREE.Vector3(), focusV = new THREE.Vector3();

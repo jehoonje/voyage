@@ -16,7 +16,7 @@
 //     ridge at speed, there is land and not a hole), and the coarse sheet where the finer one is
 import * as THREE from 'three';
 import { land as sample, biome, trueColor as groundColor, LAVA_LOOK } from './world.js';
-import { LOOP, home } from './curl/loop.js';
+import { LOOP, home, as, FLAT } from './curl/loop.js';
 import { hash2, vnoise } from './noise.js';
 import { FIRE_FROM, FIRE_TO } from './volcano.js';
 import { mesaVista } from './greatMesas.js';
@@ -287,7 +287,7 @@ export function createFarland(scene, env, world) {
     const mat = new THREE.ShaderMaterial({ uniforms: { ...shared, uInner: inner }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide }); // (its underside too: where a hollow lets you look in under it, there is ground and not the sky)
     return { ...sh, size: sh.step * sh.n, inner, mat, tiles: new Map(), at: null };
   });
-  let job = null, want = [], budget = 1.1, on = true;
+  let job = null, want = [], budget = 1.1, on = true, into = group;
 
   function plan(px, pz) {
     want = [];
@@ -304,20 +304,20 @@ export function createFarland(scene, env, world) {
         const fine = t.fine ? d < FINE_OUT : close && d < FINE_IN;
         if (sh === sheets[0] && fine !== t.fine && sheetFor(sh, ti, tj, fine) !== sheetFor(sh, ti, tj, t.fine)) want.push({ sh, ti, tj, d: d + (fine ? 0 : 400), fine });
       }
-      for (const [key, t] of sh.tiles) if (near(t.ti, t.tj) > sh.reach + T * 0.75) { group.remove(t.mesh); t.mesh.geometry.dispose(); sh.tiles.delete(key); }
+      for (const [key, t] of sh.tiles) if (near(t.ti, t.tj) > sh.reach + T * 0.75) { into.remove(t.mesh); t.mesh.geometry.dispose(); sh.tiles.delete(key); }
     }
     want.sort((a, b) => b.d - a.d); // (taken from the end: the nearest first)
   }
   function finish(q, r) {
     const { sh, ti, tj } = q, key = ti + ',' + tj, old = sh.tiles.get(key);
-    if (old) { if (old.fine === !!q.fine) return; group.remove(old.mesh); old.mesh.geometry.dispose(); }
+    if (old) { if (old.fine === !!q.fine) return; into.remove(old.mesh); old.mesh.geometry.dispose(); }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(r.pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(r.nrm, 3)); geo.setAttribute('aLand', new THREE.BufferAttribute(r.land, 4)); geo.setAttribute('aLift', new THREE.BufferAttribute(r.lift, 1));
     geo.setAttribute('aHot', new THREE.BufferAttribute(r.hot, 1)); geo.setIndex(indexOf(r.n));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(sh.size / 2, r.hi / 2, sh.size / 2), sh.size * 0.72 + Math.max(0, r.hi));
     const mesh = new THREE.Mesh(geo, sh.mat);
     mesh.position.set(r.x0, 0, r.z0); mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.renderOrder = 850; // (after the near world: most of it is hidden behind that)
-    group.add(mesh); sh.tiles.set(key, { ti, tj, mesh, fine: !!q.fine });
+    into.add(mesh); sh.tiles.set(key, { ti, tj, mesh, fine: !!q.fine });
   }
   /** is every tile the finer sheet wants within r metres there? (the coarse one only steps back once it is) */
   function covered(px, pz, r) {
@@ -325,24 +325,37 @@ export function createFarland(scene, env, world) {
     for (let j = Math.floor((pz - r) / T); j <= Math.floor((pz + r) / T); j++) for (let i = Math.floor((px - r) / T); i <= Math.floor((px + r) / T); i++) if (!sh.tiles.has(i + ',' + j)) return false;
     return true;
   }
-  let planAt = null, high = false, highT = 0, loopV = LOOP.v, lapped = false;
+  let planAt = null, high = false, highT = 0, loopV = LOOP.v, staged = null;
+  function work(ms) {
+    const t0 = performance.now();
+    while (performance.now() - t0 < ms) {
+      if (!job) { const q = want.pop(); if (!q) break; job = { q, it: tileOf(q.sh, q.ti, q.tj, q.fine) }; }
+      const r = job.it.next();
+      if (r.done) { finish(job.q, r.value); job = null; }
+    }
+  }
+  const away = () => { for (const sh of sheets) { for (const t of sh.tiles.values()) { group.remove(t.mesh); t.mesh.geometry.dispose(); } sh.tiles.clear(); } };
   return {
     group, materials: sheets.map((s) => s.mat),
     /** testing aid: tiles laid, tiles still to come */
     get state() { let fine = 0; for (const t of sheets[0].tiles.values()) if (t.fine) fine++; return { near: sheets[0].tiles.size, far: sheets[1].tiles.size, fine, high, waiting: want.length + (job ? 1 : 0) }; },
     setOn(v) { on = v; group.visible = v; },
+    /** the far land as it truly lies round (px, pz), made ready out of sight while the ring still stands (curl/loop.js; chunks.js stage). True once it is all there */
+    stage(px, pz, ms) {
+      const S = staged ||= { tiles: sheets.map(() => new Map()), into: new THREE.Group(), want: [], job: null, at: null }, own = [sheets.map((s) => s.tiles), into, want, job];
+      sheets.forEach((s, i) => { s.tiles = S.tiles[i]; }); into = S.into; want = S.want; job = S.job;
+      try { as(FLAT, () => { if (!S.at || Math.hypot(px - S.at[0], pz - S.at[1]) > 90) { S.at = [px, pz]; job = null; plan(px, pz); } work(ms); }); S.want = want; S.job = job; } finally { sheets.forEach((s, i) => { s.tiles = own[0][i]; }); [, into, want, job] = own; }
+      return !S.want.length && !S.job;
+    },
+    swap() { const S = staged; staged = null; loopV = LOOP.v; if (!S) return; away(); sheets.forEach((s, i) => { s.tiles = S.tiles[i]; }); group.add(...S.into.children); want = []; job = null; planAt = null; readySig = -1; readyT = 0; },
+    unstage() { if (staged) for (const m of staged.into.children) m.geometry.dispose(); staged = null; },
     /** call every frame, after the sky is set. L: env.light; ms: how long it may work on new tiles this frame */
     update(px, pz, L, ms = budget, camY) {
       if (!on) return;
       if (camY !== undefined && ++highT > 20) { highT = 0; const up = camY - Math.max(0, sample(px, pz).h), h = high ? up > FINE_DOWN : up > FINE_UP; if (h !== high) { high = h; planAt = null; } } // (how high over the ground: a few times a second)
-      if (LOOP.lap) lapped = true; if (loopV !== LOOP.v) { loopV = LOOP.v; if (lapped) { lapped = LOOP.lap !== 0; planAt = null; job = null; for (const sh of sheets) { for (const t of sh.tiles.values()) { group.remove(t.mesh); t.mesh.geometry.dispose(); } sh.tiles.clear(); } } } // (back from round the ring: laid anew)
+      if (loopV !== LOOP.v) { loopV = LOOP.v; if (LOOP.all === LOOP.v) { planAt = null; job = null; away(); } } // (put back from round the ring: laid anew)
       if (!planAt || Math.hypot(px - planAt[0], pz - planAt[1]) > 90) { planAt = [px, pz]; plan(px, pz); }
-      const t0 = performance.now();
-      while (performance.now() - t0 < ms) {
-        if (!job) { const q = want.pop(); if (!q) break; job = { q, it: tileOf(q.sh, q.ti, q.tj, q.fine) }; }
-        const r = job.it.next();
-        if (r.done) { finish(job.q, r.value); job = null; }
-      }
+      work(ms);
       const f = scene.fog;
       if (f) { shared.fogColor.value.copy(f.color); shared.fogNear.value = f.near; shared.fogFar.value = f.far; }
       shared.uAmb.value.copy(L.amb); shared.uSunC.value.copy(L.sun); if (L.hemiSky) { shared.uHemiS.value.copy(L.hemiSky); shared.uHemiG.value.copy(L.hemiGround); shared.uSunL.value.copy(L.sunLin); } shared.uLDir.value.copy(S.uDir.value);

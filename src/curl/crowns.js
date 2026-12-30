@@ -11,7 +11,7 @@ import { rimLight } from '../wind.js';
 import { TYPES, liteParts } from '../vegetation.js';
 import { FLORA_KINDS } from '../wonderFloraPlan.js';
 import { seesLand, CURL_SKY, SIDE, LAND, RING, ringGLSL } from './bend.js';
-import { LOOP, stale } from './loop.js';
+import { LOOP, stale, pic } from './loop.js';
 
 /** m: how far the hills' real trees stand while the land is up: these take over from there */
 export const NEAR = 125;
@@ -79,22 +79,22 @@ function createPictures(renderer, partsOf) {
 /** bake: the land's picture, and the trees that stand there (bake.js) */
 export function createCrowns(renderer, scene, farland, bake, partsOf) {
   const group = new THREE.Group(); group.name = 'curl-crowns'; scene.add(group); const pics = createPictures(renderer, partsOf);
-  const F = farland.materials[0].uniforms, U = { uGrow: { value: 0 }, uNear: { value: 1e3 }, tTrees: { value: pics.texture }, uSizes: { value: pics.sizes }, uRim: rimLight, uCurlB: LAND.uCurlB, tReady: F.tReady, uAirNoise: { value: noiseTexture() }, uTop: F.uTop, uHorizon: F.uHorizon, uCloudMap: F.uCloudMap, uTime: F.uTime };
+  const F = farland.materials[0].uniforms, U = { uGrow: { value: 0 }, uNear: { value: 1e3 }, tTrees: { value: pics.texture }, uSizes: { value: pics.sizes }, uRim: rimLight, uCurlB: LAND.uCurlB, uCurlF: LAND.uCurlF, tReady: F.tReady, uAirNoise: { value: noiseTexture() }, uTop: F.uTop, uHorizon: F.uHorizon, uCloudMap: F.uCloudMap, uTime: F.uTime };
   const mat = new THREE.MeshLambertMaterial();
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-attribute vec4 aAt; attribute vec3 aHow; attribute vec3 aTint; uniform float uGrow, uNear; uniform vec4 uSizes[16], uCurlB; uniform sampler2D tReady;
+attribute vec4 aAt; attribute vec3 aHow; attribute vec3 aTint; uniform float uGrow, uNear; uniform vec4 uSizes[16], uCurlB; uniform vec2 uCurlF; uniform sampler2D tReady;
 varying vec3 vTint, vSize, vWay; varying vec2 vQ; varying float vSe, vShow, vGlow; flat varying float vK;`)
       // (the card stood up to face the eye: where the tree is drawn, not where it stands. Its light is that of the tree as it stands)
       .replace('#include <beginnormal_vertex>', `
-  int kd = int(aHow.y + .5); vec4 sz = uSizes[kd]; float gw = aHow.z; mat3 V = mat3(viewMatrix); vec3 cuC = (viewMatrix * vec4(aAt.xyz + vec3(0., sz.z * aAt.w, 0.), 1.)).xyz;
+  int kd = int(aHow.y + .5); vec4 sz = uSizes[kd]; float gw = aHow.z; mat3 V = mat3(viewMatrix); vec3 aP = aAt.xyz - vec3(uCurlF.x, 0., uCurlF.y), cuC = (viewMatrix * vec4(aP + vec3(0., sz.z * aAt.w, 0.), 1.)).xyz;
   vec3 cU = cuU.xyz, cS = cuS.xyz, cT = cross(cS, cU); float cA = clamp(dot(cuC - cuO.xyz, cS), -cuU.w, cuU.w) * cuO.w; vec3 cE = -curlV(cuC);
   vec3 cV = normalize(cS * dot(cE, cS * cos(cA) + cU * sin(cA)) + cU * dot(cE, cU * cos(cA) - cS * sin(cA)) + cT * dot(cE, cT));
   float cEl = asin(clamp(dot(cV, cU), 0., .98)); vec3 cR = normalize(cross(cU, cV)), cP = cross(cV, cR), cW = transpose(V) * cV;
   vWay = vec3((atan(cW.x, cW.z) - aHow.x) / 6.2831853, cEl, 0.); vSize = vec3(sz.x, sz.y, 1.); vQ = position.xy * vec2(sz.x, sz.y * cos(cEl) + sz.x * sin(cEl)); vK = float(kd); vTint = aTint * 2.; vGlow = sz.w;
   vSe = abs(dot(cuC - cuO.xyz, cS)) / cuU.w;
-  { ivec2 ch = ivec2(floor(aAt.xz / ${CHUNK}.)); float off = distance(aAt.xz, uCurlB.xy), real = step(.5, texelFetch(tReady, ch & 15, 0).r) * step(max(abs(aAt.x - cameraPosition.x), abs(aAt.z - cameraPosition.z)), ${CHUNK * 7}.);
+  { ivec2 ch = ivec2(floor(aP.xz / ${CHUNK}.)); float off = distance(aP.xz, uCurlB.xy), real = step(.5, texelFetch(tReady, ch & 15, 0).r) * step(max(abs(aP.x - cameraPosition.x), abs(aP.z - cameraPosition.z)), ${CHUNK * 7}.);
     vShow = uGrow * (kd < 8 ? smoothstep(uNear - 24., uNear - 12., off) : 1. - real) * (1. - smoothstep(.86, .94, vSe)) * (1. - smoothstep(uCurlB.w, ${RING.end - 20}., off)); }
   vec3 objectNormal = transpose(V) * normalize(cU * .75 + (cR * position.x + cP * position.y + cV * .35) * .45);
 #ifdef USE_TANGENT
@@ -145,14 +145,14 @@ ${ringGLSL()}${CURL_SKY}`)
     update(x, z, grow, frustum) {
       if (!this.sheet) { this.sheet = F; }
       U.uGrow.value = grow; group.visible = grow > 0.001;
-      if (loopV !== LOOP.s) { loopV = LOOP.s; for (const [k, b] of blocks) if (stale(b.i * SIZE, b.j * SIZE, (b.i + 1) * SIZE, (b.j + 1) * SIZE)) { if (b.m) { group.remove(b.m); b.m.geometry.dispose(); } blocks.delete(k); } } // (the ring's seam: loop.js)
+      if (loopV !== LOOP.s) { loopV = LOOP.s; for (const [k, b] of blocks) if (pic(() => (LOOP.fold || !LOOP.set || off(b, x, z) < 420) && stale(b.i * SIZE, b.j * SIZE, (b.i + 1) * SIZE, (b.j + 1) * SIZE)) || LOOP.alls === LOOP.s) { if (b.m) { group.remove(b.m); b.m.geometry.dispose(); } blocks.delete(k); } } // (the ring's seam: loop.js)
       if (bake.trees.size !== seen || !bake.waiting) { // (a block or two a frame, as their squares come)
         seen = bake.trees.size; const ci = Math.floor(x / SIZE), cj = Math.floor(z / SIZE); let n = 0;
         for (let r = 0; r <= far && n < 2; r++) for (let j = cj - r; j <= cj + r && n < 2; j++) for (let i = ci - r; i <= ci + r && n < 2; i++) if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) === r && !blocks.has(i + ',' + j) && lay(i, j)) n++;
         for (const [k, b] of blocks) if (off(b, x, z) > SIZE * (far + 1)) { if (b.m) { group.remove(b.m); b.m.geometry.dispose(); } blocks.delete(k); }
       }
       if (!group.visible) return;
-      for (const b of blocks.values()) if (b.m) b.m.visible = off(b, x, z) < RING.end && seesLand(frustum, b.i * SIZE, b.j * SIZE, SIZE, 2, b.y0, b.y1, 0.95);
+      for (const b of blocks.values()) if (b.m) b.m.visible = off(b, x, z) < RING.end && seesLand(frustum, b.i * SIZE - LOOP.fx, b.j * SIZE - LOOP.fz, SIZE, 2, b.y0, b.y1, 0.95);
     },
   };
 }

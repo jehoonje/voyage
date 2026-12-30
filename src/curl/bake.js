@@ -20,7 +20,7 @@ import { flowerPatch, flowerDrifts } from '../blossom.js';
 import { woodTone } from '../farland.js';
 import { CHUNK } from '../reach.js';
 import { SIDE } from './bend.js';
-import { LOOP, home, gather, pick, stale } from './loop.js';
+import { LOOP, home, gather, pick, stale, pic } from './loop.js';
 
 export const CELL = 6, GROW = 4, SQ = CHUNK / CELL, N = SIDE * SQ; // SQ: cells to a side of a square of ground (SIDE of those to a side of the picture); GROW: the cells the land's trees are picked by
 const WOOD = { forest: [0.25, 0.37, 0.16], jungle: [0.2, 0.36, 0.14], swamp: [0.27, 0.31, 0.16] }; // (as farland.js has them; the blossom hills' groves are their crowns, over petals: crowns.js)
@@ -58,10 +58,11 @@ export function createBake() {
   const tex = (a, f, t) => { const q = new THREE.DataTexture(a, N, N, f, t); q.wrapS = q.wrapT = THREE.RepeatWrapping; q.minFilter = q.magFilter = THREE.LinearFilter; q.generateMipmaps = false; q.needsUpdate = true; return q; };
   const colour = tex(C, THREE.RGBAFormat, THREE.UnsignedByteType), height = tex(H, THREE.RedFormat, THREE.HalfFloatType);
   const have = new Array(SIDE * SIDE).fill(null), trees = new Map(), c = [0, 0, 0]; let want = [], at = null, job = null, dirty = 0, since = 0, loopV = LOOP.s;
-  /** the ring's stretch is another one now: what lies on its seam, or past it, is worked out anew */
-  function resewn() {
+  /** the ring's stretch is another one now: what lies on its seam, or past it, is worked out anew. (About to be laid flat: only what is close enough to be told from the ground at one's feet; the rest fades into the true land as it comes down) */
+  function resewn(x, z) {
+    if (LOOP.alls === LOOP.s) have.fill(null), trees.clear();
     loopV = LOOP.s; at = null; job = null;
-    for (let i = 0; i < have.length; i++) if (have[i]) { const [ci, cj] = have[i].split(',').map(Number); if (stale(ci * CHUNK, cj * CHUNK, (ci + 1) * CHUNK, (cj + 1) * CHUNK)) { trees.delete(have[i]); have[i] = null; } }
+    for (let i = 0; i < have.length; i++) if (have[i]) { const [ci, cj] = have[i].split(',').map(Number); if (!LOOP.fold && LOOP.set && Math.hypot((ci + 0.5) * CHUNK - x, (cj + 0.5) * CHUNK - z) > 420) continue; if (stale(ci * CHUNK, cj * CHUNK, (ci + 1) * CHUNK, (cj + 1) * CHUNK)) { trees.delete(have[i]); have[i] = null; } }
   }
   function plan(x, z) {
     const ci = Math.round(x / CHUNK), cj = Math.round(z / CHUNK); if (at && at[0] === ci && at[1] === cj) return; at = [ci, cj]; want = [];
@@ -88,9 +89,10 @@ export function createBake() {
     colour, height, trees,
     get waiting() { return want.length + (job ? 1 : 0); }, /** and of those nearer than so many squares */ nearer(n) { return want.reduce((k, q) => k + (q[2] < n ? 1 : 0), job ? 1 : 0); },
     /** ms: how long it may work now. The pictures go up to the graphics card a few times a second at most, and once at the end */
-    update(x, z, ms, dt) {
-      if (loopV !== LOOP.s) resewn(); plan(x, z); const t0 = performance.now(); since += dt; LOOP.deep = LOOP.set;
-      while (performance.now() - t0 < ms) { if (!job) { const q = want.pop(); if (!q) break; job = square(q[0], q[1]); } if (job.next().done) job = null; } LOOP.deep = false;
+    update(x, z, ms, dt) { return pic(() => this.go(x, z, ms, dt)); },
+    go(x, z, ms, dt) {
+      if (loopV !== LOOP.s) resewn(x, z); plan(x, z); const t0 = performance.now(); since += dt;
+      while (performance.now() - t0 < ms) { if (!job) { const q = want.pop(); if (!q) break; job = square(q[0], q[1]); } if (job.next().done) job = null; }
       if (dirty && (since > 0.7 || !this.waiting)) { dirty = 0; since = 0; colour.needsUpdate = height.needsUpdate = true; }
     },
   };

@@ -240,7 +240,7 @@ export function createField(scene, { grid, spacing, geometry, map, stiff = 1, in
     const c0 = cx; if (cells) cx -= Math.floor(cx / cells) * cells;
     const jx = hash2(cx * 7 + 3, cz * 13 - 5), jz = hash2(cx * 17 - 1, cz * 5 + 11), r = hash2(cx + 101, cz - 57);
     // (the green grass stands a little nearer its cell's middle, so no bald patch is left between four tufts)
-    const x = (c0 + (blades ? 0.225 + jx * 0.55 : jx)) * sp, z = (cz + (blades ? 0.225 + jz * 0.55 : jz)) * sp; let lx = x, lz = z; if (LOOP.on && !cells) [lx, lz] = pick(x, z, jz); /* (round the ring of the blossom hills it is another end's ground: curl/loop.js) */ const s = ground(lx, lz);
+    const x = (c0 + (blades ? 0.225 + jx * 0.55 : jx)) * sp, z = (cz + (blades ? 0.225 + jz * 0.55 : jz)) * sp; let lx = x, lz = z; if ((LOOP.on || LOOP.lap) && !cells) [lx, lz] = pick(x, z, jz); /* (round the ring of the blossom hills it is another end's ground: curl/loop.js) */ const s = ground(lx, lz);
     tuft.x = x; tuft.z = z; tuft.y = s.h; tuft.s = s; tuft.lx = lx; tuft.lz = lz; tuft.r = r; tuft.jx = jx;
     tuft.scale = s.h > -0.4 ? place(lx, lz, r, s, rgb, jx) : 0;
     return tuft;

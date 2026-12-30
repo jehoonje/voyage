@@ -121,7 +121,7 @@ ok('far off, no push', (() => { const p = devilPush(one, gx + 100, gz); return p
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), glider = readFileSync(new URL('../src/glider.js', import.meta.url), 'utf8');
 const physics = readFileSync(new URL('../src/physics.js', import.meta.url), 'utf8'), ko = readFileSync(new URL('../src/i18n/ko.js', import.meta.url), 'utf8');
 const view = readFileSync(new URL('../src/dustDevilsView.js', import.meta.url), 'utf8'), snd = readFileSync(new URL('../src/soundscape.js', import.meta.url), 'utf8');
-ok('the glider rides their lift', glider.includes('const target = -sink + lift + therm;') && main.includes('thermal: (x, y, z) => devilLift(devils.list, x, y, z)'));
+ok('the glider rides their lift', glider.includes(': -sink + lift + therm;') && main.includes('thermal: (x, y, z) => devilLift(devils.list, x, y, z)'));
 ok('the walk feels their push', physics.includes('if (P.wind && P.grounded && !P.swim && !P.hooked) { tx += P.wind.x; tz += P.wind.z; }') && main.includes('P.wind = devilWind.x || devilWind.z ? devilWind : null;'));
 ok('rain and cloud lay the dust', main.includes("clear * (1 - Math.min(1, (sky.rain || 0) * 2))"));
 ok('the grains spin as the vortex does', view.includes('float om = V * (r < Rh ? 1. / Rh : Rh / (r * r));'));
