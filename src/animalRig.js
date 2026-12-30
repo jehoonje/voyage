@@ -40,6 +40,8 @@ const GAITS = {
     K(8, 1.75, 0.13, 0.05, 0.42, 0.55, 0.07, 0, 0.1, 0.17, 0.46)],
 };
 const KEYS = Object.keys(GAITS.deer[0]);
+/** rounds a second a run eases off to: legs that go quicker than this only flutter */
+const CALM = { deer: 1.5, wolf: 1.6, bear: 1.42, boar: 1.7, rabbit: 1.85 };
 /** the gait at speed v, eased between the ones above */
 export function gaitAt(kind, v, out = {}) {
   const G = GAITS[kind]; let i = 0;
@@ -54,6 +56,14 @@ export function gaitAt(kind, v, out = {}) {
     const far = f ** 0.72, big = Math.min(1.45, 1 + (f - 1) * 0.5);
     out.stride = b.stride * far; out.down = Math.max(0.07, b.down / far); for (const k of ['lift', 'b1', 'pitch', 'flex']) out[k] = b[k] * big;
   }
+  // at a run: fewer, longer bounds. The feet reach as far as before (so nothing slides), the time in the air is what
+  // grows; hinds come down nearly together, then the fores, and the legs fold less on their way
+  const run = kind === 'rabbit' ? ss(1, 2.6, v) : ss(1.8, 4, v), pair = kind === 'rabbit' ? 0 : ss(4, 6, v);
+  if (run > 0) {
+    const cad = v / out.stride, C = CALM[kind], far = 1 + (cad / (C * Math.tanh(cad / C)) - 1) * run, big = 1 + (far - 1) * 0.45;
+    out.stride *= far; out.down = Math.max(0.06, out.down / far); out.b1 *= 1 + (far - 1) * 0.8; out.flex *= big; out.pitch *= 1 - 0.15 * run;
+    const near = 1 - 0.5 * pair, gap = out.rf - out.lf; out.rh *= near; out.rf = out.lf + gap * near; out.lift *= 1 - 0.1 * run; out.fold = 1 - 0.4 * run;
+  } else out.fold = 1;
   return out;
 }
 
@@ -171,16 +181,18 @@ export function createRig(kind, bones) {
   function neutral(L, s, x, z, hdg, out, shift = 0) { const c = Math.cos(hdg), n = Math.sin(hdg), lz = L.tip.z + shift; out.x = x + (L.tip.x * c + lz * n) * s; out.z = z + (lz * c - L.tip.x * n) * s; return out; }
 
   const lp = [0, 0, 0, 0];
+  /** where a foot is under the body as it leaves the ground */
+  function carry(f, a, s) { const c = Math.cos(a.hdg), n = Math.sin(a.hdg), wx = (f.fx - a.x) / s, wz = (f.fz - a.z) / s; f.bx = wx * c - wz * n; f.bz = wx * n + wz * c; f.by = (f.fy - st.y) / s; }
   /** off the ground (a.air): no foot looks for the land; each is carried under the body, stretched or gathered as the leap goes */
   function leap(a, dt, s) {
     const ch = Math.cos(a.hdg), sh = Math.sin(a.hdg), r = 1 - Math.exp(-dt * 13);
     st.wayUp += (clamp((a.vy || 0) / 7, -1, 1) - st.wayUp) * (st.flying ? 1 - Math.exp(-dt * 9) : 1);
     S.legs.forEach((L, i) => {
       const f = feet[i];
-      if (!st.flying) { const wx = (f.fx - a.x) / s, wz = (f.fz - a.z) / s; f.bx = wx * ch - wz * sh; f.bz = wx * sh + wz * ch; f.by = (f.fy - st.y) / s; }
+      if (!st.flying) carry(f, a, s);
       leapAt(L.hind, st.wayUp + (i % 2 ? 0.16 : -0.16), lp);
       f.bx += (L.tip.x * 0.9 - f.bx) * r; f.bz += (L.tip.z + lp[0] * L.max - f.bz) * r; f.by += (lp[1] * L.max - f.by) * r; f.k += (lp[2] - f.k) * r; f.roll += (lp[3] - f.roll) * r;
-      f.down = false; f.early = false; f.step = 0; f.hdg = f.lh = a.hdg; f.sampled = false;
+      f.down = false; f.early = false; f.along = true; f.step = 0; f.hdg = f.lh = a.hdg; f.sampled = false;
       f.fx = f.lx = a.x + (f.bx * ch + f.bz * sh) * s; f.fz = f.lz = a.z + (f.bz * ch - f.bx * sh) * s; f.fy = f.ly = st.y + f.by * s;
     });
     st.flying = true;
@@ -227,11 +239,11 @@ export function createRig(kind, bones) {
       const dx = f.x - a.x, dz = f.z - a.z; // how far the foot is from where it belongs
       neutral(L, s, a.x, a.z, a.hdg, N);
       const far = Math.hypot(f.x - N.x, f.z - N.z);
-      if (far > L.max * s * 1.7) { plant(f, N.x, ground(N.x, N.z), N.z, a.hdg); } // (lost: put it back)
+      if (far > L.max * s * 1.7 && (f.down || !f.along)) { plant(f, N.x, ground(N.x, N.z), N.z, a.hdg); } // (lost: put it back)
       if (going) {
         const out = f.down && ph > 0.25 * g.down && ph <= g.down && (far > Math.max(L.max * s * 0.55, g.stride * g.down * s * 0.72) || Math.abs(dx * ch - dz * sh - L.tip.x * s) > L.max * s * 0.3); // (a turn has carried the body off it: it is lifted before its time)
-        if (f.down && (ph > g.down || out)) { f.early = out; f.down = false; f.step = 0; f.lx = f.x; f.ly = f.y; f.lz = f.z; f.lh = f.hdg; f.s0 = ph; f.sampled = false; f.r0 = f.roll; }
-        else if (!f.down && f.step) { f.step = 0; f.lx = f.fx; f.ly = f.fy; f.lz = f.fz; f.lh = f.hdg; f.s0 = Math.min(ph, 0.98); f.r0 = f.roll; }
+        if (f.down && (ph > g.down || out)) { f.early = out; f.down = false; f.step = 0; f.lx = f.x; f.ly = f.y; f.lz = f.z; f.lh = f.hdg; f.s0 = ph; f.sampled = false; f.r0 = f.roll; carry(f, a, s); }
+        else if (!f.down && f.step) { f.step = 0; f.lx = f.fx; f.ly = f.fy; f.lz = f.fz; f.lh = f.hdg; f.s0 = Math.min(ph, 0.98); f.r0 = f.roll; carry(f, a, s); }
         if (!f.down) {
           const landed = ph < g.down && !(f.early && ph >= f.s0);
           // in the air: on to where it will come down, half a stance ahead of where the body will be by then
@@ -240,8 +252,18 @@ export function createRig(kind, bones) {
           const turnV = Math.hypot(st.vx, st.vz) * g.down * T * 0.5; f.tx = N.x + Math.sin(hd) * turnV; f.tz = N.z + Math.cos(hd) * turnV;
           if (!f.sampled || (u > 0.6 && f.sampled === 1)) { f.ty = ground(f.tx, f.tz); f.sampled = u > 0.6 ? 2 : 1; }
           const e = u * u * (3 - 2 * u); f.fx = mix(f.lx, f.tx, e); f.fz = mix(f.lz, f.tz, e);
-          const arch = Math.sin(Math.PI * Math.pow(u, 0.8)) * g.lift * s * (L.hind ? 0.85 : 1); f.fy = mix(f.ly, f.ty, e) + arch; f.hdg = hd;
-          f.k = Math.sin(Math.PI * Math.min(1, u * 1.15)) * mix(L.hind ? 0.3 : 0.75, L.hind ? 0.7 : 1.7, clamp(v / 8, 0, 1)); // the knee and the hock folded
+          const fy0 = mix(f.ly, f.ty, e);
+          const arch = Math.sin(Math.PI * Math.pow(u, 0.8)) * g.lift * s * (L.hind ? 0.85 : 1); f.fy = fy0 + arch; f.hdg = hd;
+          // at a run the leg swings with the body, not after a spot on the land it left long ago: back a little as it lets go,
+          // through under the body, out ahead, and drawn back again as it comes down
+          f.along = v > 2;
+          if (f.along) {
+            const zt = L.tip.z + (L.hind ? 0.03 : -0.13) * L.max + g.stride * g.down * 0.5, m = -0.8 * L.max, u2 = u * u, u3 = u2 * u, k = ss(2, 3.2, v);
+            const z = f.bz * (2 * u3 - 3 * u2 + 1) + m * (u3 - 2 * u2 + u) + zt * (3 * u2 - 2 * u3) + m * (u3 - u2), x = mix(f.bx, L.tip.x, e);
+            f.fx = mix(f.fx, a.x + (x * ch + z * sh) * s, k); f.fz = mix(f.fz, a.z + (z * ch - x * sh) * s, k);
+            f.fy = mix(f.fy, mix(st.y + mix(f.by * s, -Math.tan(st.pitch) * z * s, Math.min(1, e * 1.5)), f.ty, ss(0.75, 1, u)) + arch, k);
+          }
+          f.k = Math.sin(Math.PI * Math.min(1, u * 1.15)) * mix(L.hind ? 0.3 : 0.75, L.hind ? 0.7 : 1.7, clamp(v / 8, 0, 1)) * g.fold; // the knee and the hock folded
           f.roll = mix(f.r0 || 0, -0.12, ss(0, 0.9, u)) + Math.sin(Math.PI * Math.min(1, u * 1.3)) * (L.planti ? 0.25 : 0.55);
           if (landed) { if (f.s0 < g.down && !f.early) plant(f, f.fx, ground(f.fx, f.fz), f.fz, hd); else plant(f, f.tx, f.ty, f.tz, hd); }
         }
@@ -339,7 +361,10 @@ export function createRig(kind, bones) {
       const back = clamp((L.tip.z - tz) / L.max, -0.8, 0.9); let shank = hind && !L.planti ? back * (back > 0 ? own.shank : own.shank * 0.6) + fold + st.pitch * 0.4 : 0; // (the shank leans over the hoof as the body goes on past it)
       const o = v2.copy(L.planti ? L.heel : L.fet).applyQuaternion(setE(q2, roll, dh, 0)); o.x += tx; o.y += ty; o.z += tz;
       if (hind && !L.planti) { // the hock over it: if that folds the leg up too tight, the shank leans less
-        for (let k = 0; ; k++) { v4.copy(L.cannon).applyQuaternion(setE(q2, shank, dh, 0)).add(o); if (k > 5 || v4.distanceToSquared(j) > L.snug) break; shank -= 0.16; }
+        for (let k = 0; ; k++) { v4.copy(L.cannon).applyQuaternion(setE(q2, shank, dh, 0)).add(o); if (k > 5 || v4.distanceToSquared(j) > L.snug) { // (just as much less as it takes: by whole steps the hock would twitch)
+          if (k > 0 && k <= 5) { let lo = shank, hi = shank + 0.16; for (let n = 0; n < 6; n++) { const m = (lo + hi) / 2; if (v4.copy(L.cannon).applyQuaternion(setE(q2, m, dh, 0)).add(o).distanceToSquared(j) > L.snug) lo = m; else hi = m; } shank = lo; v4.copy(L.cannon).applyQuaternion(setE(q2, shank, dh, 0)).add(o); }
+          break;
+        } shank -= 0.16; }
         o.copy(v4);
       }
       if (free > 0) { // forelegs off the ground (up on its hind legs): they hang, bent, before the chest
