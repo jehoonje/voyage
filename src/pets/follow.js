@@ -12,7 +12,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, t) => a + (
 export function createFollow({ floor, nudge = () => -Infinity, dry = () => true, nap = 0, wonder = () => null, rnd = Math.random }) {
   const T = []; let total = 0; // the trail: { x, y, z, air, s (m along it) }
   const q = { x: 0, y: 0, z: 0, yaw: 0, v: 0, vx: 0, vz: 0 };
-  const a = { x: 0, y: 0, z: 0, yaw: 0, air: 0, flying: 0, look: [0, 0], lie: 0, glad: 0, alert: 0, crouch: 0, tilt: 0, speed: 0, size: 1, shown: false };
+  const a = { x: 0, y: 0, z: 0, yaw: 0, air: 0, flying: 0, look: [0, 0], lie: 0, glad: 0, alert: 0, crouch: 0, tilt: 0, speed: 0, size: 1, shown: false, you: 0, idle: 0 }; // (you: it is by you and looks at you; idle: s it has stood there)
   let mode = 'bag', t = 0, u = 0, k0 = 0, still = 0, stuck = 0, side = 1, sideT = 0, spot = null, leap = null, vP = 0, px = null, py = 0, pz = 0, moving = 0, idle = 0, look = { kind: 'you', t: 0, a: 0 }, seen = null, askT = 0, ready = 0, went = false, eye = null;
   const ground = (x, z, y) => floor(x, z, y);
   function crumb(P) {
@@ -46,7 +46,7 @@ export function createFollow({ floor, nudge = () => -Infinity, dry = () => true,
     if (first || jump) { T.length = 0; total = 0; k0 = 0; u = 0; vP = 0; if (jump && mode !== 'bag') { hide(); went = true; } ready = jump ? -0.4 : ready; } else vP += (Math.hypot(dx, dz) / dt - vP) * ease(12, dt);
     if (can) crumb(P); moving = vP > 0.6 ? moving + dt : 0; still = vP < 0.3 ? still + dt : 0;
     if (!can && mode !== 'bag' && mode !== 'in') { if (Math.hypot(P.x - q.x, P.z - q.z) > 9) { hide(); went = true; } else { mode = 'in'; t = 0; leap = { x0: q.x, y0: q.y, z0: q.z }; } }
-    a.flying = 0; a.crouch = 0; a.alert = 0; a.glad = 0; a.tilt = 0; let lie = 0, speed = 0; look.t -= dt;
+    a.flying = 0; a.crouch = 0; a.alert = 0; a.glad = 0; a.tilt = 0; a.you = 0; let lie = 0, speed = 0; look.t -= dt;
     if (mode === 'bag') {
       a.shown = false; ready = can && P.grounded ? ready + dt : Math.min(ready, 0); if (ready < 0.5) return a;
       q.x = P.x; q.z = P.z; q.y = P.y; q.yaw = P.face; const p = around(P, 1.15, [1.9, 1.5, 2.3, 1.1, 2.8, 0.7]) || (vP > 0.5 && T.length > 8 ? { ...at(total - 1.2) } : null); if (!p || p.air) { ready = 0.2; return a; }
@@ -85,7 +85,7 @@ export function createFollow({ floor, nudge = () => -Infinity, dry = () => true,
     }
     a.lie = lie > a.lie ? Math.min(lie, a.lie + dt / 1.1) : mode === 'near' && lie < a.lie ? Math.max(lie, a.lie - dt / 0.5) : lie;
     // where it looks
-    { const to = mode === 'near' && look.kind === 'about' ? q.yaw + look.a : mode === 'near' && look.kind === 'wonder' && seen ? Math.atan2(seen.x - q.x, seen.z - q.z) : Math.atan2(P.x - q.x, P.z - q.z), near = mode === 'near' || (mode === 'go' && speed < 0.4); const y = near ? clamp(wrap(to - q.yaw), -1.25, 1.25) : 0, up = near ? (look.kind === 'about' ? look.b || 0 : look.kind === 'wonder' ? -0.12 : -Math.atan2(1.25, Math.max(0.6, Math.hypot(P.x - q.x, P.z - q.z))) * 0.75) : 0; a.look[0] = y; a.look[1] = up; if (mode === 'near' && look.kind === 'you' && idle > 1.2 && idle < 3) a.tilt = 0.22; }
+    { const to = mode === 'near' && look.kind === 'about' ? q.yaw + look.a : mode === 'near' && look.kind === 'wonder' && seen ? Math.atan2(seen.x - q.x, seen.z - q.z) : Math.atan2(P.x - q.x, P.z - q.z), near = mode === 'near' || (mode === 'go' && speed < 0.4); const y = near ? clamp(wrap(to - q.yaw), -1.25, 1.25) : 0, up = near ? (look.kind === 'about' ? look.b || 0 : look.kind === 'wonder' ? -0.12 : -Math.atan2(1.25, Math.max(0.6, Math.hypot(P.x - q.x, P.z - q.z))) * 0.75) : 0; a.look[0] = y; a.look[1] = up; a.idle = mode === 'near' ? idle : 0; if (mode === 'near' && look.kind === 'you' && speed === 0) { a.you = 1; if (idle > 1.2 && idle < 3) a.tilt = 0.22; } }
     a.x = q.x; a.y = q.y; a.z = q.z; a.yaw = q.yaw; a.speed = speed; a.shown = true; return a;
   }
   /** is the ground under a bit of the trail that went through the air to be walked all the same (a jump on level ground)? */

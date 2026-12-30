@@ -249,7 +249,7 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
   textures removed, drawn as light by our own shader (`tools/echo-whale.mjs`, `src/whales.js`; and the sky whales of the other side, `src/other/driftView.js`).
 - `models/treasures.glb` — the twelve treasures and the places they hide in: made for this game, sculpted by script in
   Blender (`tools/treasures.blend.py`), no outside source.
-- `models/pet-fennec.glb`, `models/pet-frog.glb`, `models/pet-whale.glb` — three of those treasures with bones in them, to go along with you: made
+- `models/pet-<id>.glb` (`pet-fennec`, `pet-frog`, `pet-whale` and the nine others) — those twelve treasures with bones in them, to go along with you: made
   for this game, sculpted by script (`tools/pets.blend.py`), moved by our own code (`src/pets/`), no outside source.
 - The type of the book's pages — **Gowun Batang** by Yang Heeryu (https://github.com/yangheeryu/Gowun-Batang),
   SIL Open Font License 1.1, unmodified, through `@fontsource/gowun-batang`.

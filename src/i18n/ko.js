@@ -1210,6 +1210,11 @@ export default {
   'It has a rest for now': '잠깐 쉬러 갔어요', 'It comes along with you': '이제 따라다녀요', 'Go to the water\'s edge and wait a moment': '물가에 가서 잠깐 기다려 보세요',
   'Trots after you · stand still and it curls up for a nap': '졸졸 따라와요 · 가만히 있으면 옆에서 낮잠을 자요', 'Hops after you · folds its umbrella when it rains': '폴짝폴짝 따라와요 · 비가 오면 우산을 접어요',
   'Lives in the water · go to the water\'s edge and it swims in from far off': '물에서만 살아요 · 물가에 가면 멀리서 헤엄쳐 와요',
+  'Bounces after you softly · stand by it a while and it yawns': '통통 따라와요 · 옆에 가만히 있으면 하품을 해요', 'Patters after you · stop and it takes its cap off to say hello': '종종걸음으로 따라와요 · 멈추면 버섯 모자를 벗고 인사해요',
+  'Hops after you · stop and it pats its mittens together': '깡충깡충 따라와요 · 멈추면 장갑 낀 손을 토닥토닥 맞부딪쳐요', 'Comes along on eight arms · in the water it rows with four of them': '팔 여덟 개로 따라와요 · 물에서는 네 팔로 노를 저어요',
+  'Trots after you · stand still and it floats up a little': '총총 따라와요 · 가만히 있으면 구름처럼 살짝 떠올라요', 'Bounces after you · when your eyes meet it hides its face': '퐁퐁 따라와요 · 눈이 마주치면 얼굴을 가려요',
+  'Bounces after you, hiccuping · jump beside it and it stops for a while': '딸꾹거리며 따라와요 · 옆에서 점프해 놀래 주면 한동안 멈춰요', 'Scuttles after you sideways · stand still and it draws back into its teacup': '옆걸음으로 따라와요 · 가만히 있으면 찻잔 속으로 쏙 들어가요',
+  'Floats after you fast asleep · at night it shines and talks in its sleep': '잠든 채 둥둥 따라와요 · 밤이면 빛나고 잠꼬대를 해요',
   // the sky lenses (lens.js)
   'The sea is glowing': '바다가 빛나요', 'Tiny creatures light up wherever the water is stirred': '물이 흔들리는 곳마다 작은 생물들이 빛을 내요',
   'The falls are running upward': '폭포가 거꾸로 흘러요', 'At first light the water remembers the lake that fell into the sky': '새벽빛이 들 무렵, 물은 하늘로 떨어진 호수를 기억해요',

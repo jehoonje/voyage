@@ -55,10 +55,23 @@ function shore({ depth, at, secs, opt = () => ({}), dt = DT, on = () => {} }) { 
 
 /* the list, the bodies and the save */
 const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8'), ko = (await import('../src/i18n/ko.js')).default;
-ok('every one of them is a treasure of the book', PET_IDS.length === 3 && PET_IDS.every((k) => TREASURES[k]));
+ok('all twelve treasures of the book can come', PET_IDS.join() === Object.keys(TREASURES).join());
 for (const k of PET_IDS) { const f = new URL('../public/' + PETS[k].file, import.meta.url); ok(`${k}: its body is there, and light`, existsSync(f) && statSync(f).size < 120e3, existsSync(f) ? Math.round(statSync(f).size / 1024) + ' KB' : ''); ok(`${k}: its line is in Korean`, !!ko[PETS[k].desc]); }
+{ // each on its own bones, over hills, at a walk and a run, standing a while, a leap in between: nothing flies apart, and what stands on the ground stands
+  const THREE = await import('three'), hills = (x, z) => 1.2 * Math.sin(x * 0.2) + 0.9 * Math.cos(z * 0.23);
+  const RIG = { walk: (await import('../src/pets/walker.js')).createWalker, hop: (await import('../src/pets/hopper.js')).createHopper, bounce: (await import('../src/pets/bouncer.js')).createBouncer, crawl: (await import('../src/pets/crawler.js')).createCrawler, float: (await import('../src/pets/floater.js')).createFloater };
+  for (const k of PET_IDS) {
+    if (!RIG[PETS[k].how]) continue; const b = readFileSync(new URL('../public/' + PETS[k].file, import.meta.url)), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()), bones = {}, set = new Set(j.skins[0].joints), all = j.nodes.map((n, i) => { if (!set.has(i)) return null; const o = new THREE.Bone(); o.name = n.name; o.position.fromArray(n.translation || [0, 0, 0]); bones[n.name] = o; return o; });
+    j.nodes.forEach((n, i) => { if (all[i]) for (const c of n.children || []) if (all[c]) all[i].add(all[c]); }); const roots = all.filter((o) => o && !(o.parent && o.parent.isBone)), rig = RIG[PETS[k].how](k, bones); let sick = 0, off = 0, far = 0, ev = 0; const v = new THREE.Vector3(), G = new THREE.Group(); G.add(...roots);
+    walk({ floor: hills, nap: PETS[k].nap, legs: [[2, 0], [6, 1.6, 0.3], [8, 4.8, -0.4], [14, 0], [3, 3]], jump: (t) => t > 12 && t < 12.05, on: (P, a, t) => {
+      if (!a.shown) return; a.air = 0; a.rain = 0; a.night = 1; a.wet = 0; a.jolt = t > 26 && t < 26.01 ? 1 : 0; rig.update(a, DT, hills); if (rig.event) ev++; const p = rig.pos || a; G.position.set(p.x, p.y, p.z); G.rotation.y = rig.yaw ?? a.yaw; G.updateMatrixWorld(true); far = Math.max(far, Math.hypot(p.x - a.x, p.z - a.z)); if (PETS[k].how !== 'float') off = Math.max(off, hills(p.x, p.z) - p.y);
+      for (const n in bones) { bones[n].getWorldPosition(v); if (!Number.isFinite(v.x + v.y + v.z + bones[n].quaternion.w) || v.distanceTo(G.position) > 1.6) sick++; }
+    } });
+    ok(`${k}: holds together, never under the ground, never far from where it should be`, sick === 0 && off < 0.03 && far < 1.2, `${sick}, ${off.toFixed(3)} m, ${far.toFixed(2)} m` + (ev ? `, heard ${ev} times` : ''));
+  }
+}
 const found = new Set(['fennec', 'whale', 'pearl']);
-ok('a save: only one that was found, and that can come', chosenPet('fennec', found) === 'fennec' && chosenPet('frog', found) === null && chosenPet('pearl', found) === null && chosenPet('toString', found) === null && chosenPet({ a: 1 }, found) === null && chosenPet(undefined, found) === null);
+ok('a save: only one that was found, and that can come', chosenPet('fennec', found) === 'fennec' && chosenPet('frog', found) === null && chosenPet('pearl', found) === 'pearl' && chosenPet('toString', found) === null && chosenPet({ a: 1 }, found) === null && chosenPet(undefined, found) === null);
 const main = read('src/main.js'), store = read('src/store.js'), inv = read('src/inventory.js');
-ok('the one tried by ?pet= is never written into the save', /const PET_TRY = /.test(main) && /PET_TRY.on\) \{ PET_TRY.id = on \? k : null; \} else \{/.test(main)); ok('the one picked is written down at once (the save knows it has changed)', /setPet\(id\) \{[^\n]*dirty = true/.test(read('src/progress.js')) && /progress\.setPet\(on \? k : null\); saveAll\(\)/.test(main)); ok('and it is not counted as gear made', /k !== 'pet'/.test(inv)); ok('two saves joined keep it', /{ pet }/.test(store)); ok('its files are in the list of what is whose', /pet-fennec/.test(read('public/assets/LICENSES.md')));
+ok('the one tried by ?pet= is never written into the save', /const PET_TRY = /.test(main) && /PET_TRY.on\) \{ PET_TRY.id = on \? k : null; \} else \{/.test(main)); ok('the one picked is written down at once (the save knows it has changed)', /setPet\(id\) \{[^\n]*dirty = true/.test(read('src/progress.js')) && /progress\.setPet\(on \? k : null\); saveAll\(\)/.test(main)); ok('and it is not counted as gear made', /k !== 'pet'/.test(inv)); ok('two saves joined keep it', /{ pet }/.test(store)); ok('its files are in the list of what is whose', /pet-<id>/.test(read('public/assets/LICENSES.md')));
 console.log(bad ? bad + ' failed' : 'all good'); process.exit(bad ? 1 : 0);

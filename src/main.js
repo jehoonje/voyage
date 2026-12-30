@@ -69,6 +69,7 @@ import { createEchoes, placeFor, pitchOf } from './echoes.js';
 import { createTreasures, spotOf, placeOf } from './treasures.js';
 import { TREASURES } from './treasureList.js';
 import { createPets } from './pets/index.js';
+import { petSay } from './pets/sounds.js';
 import { PET_AT } from './meadowBlades.js'; // (the grass about it lies low)
 import { PETS, PET_IDS, chosenPet } from './pets/list.js';
 import { PAGES } from './saga.js';
@@ -618,7 +619,7 @@ function wearSuit(on) { progress.setSuit(on); hero.suit(on); progress.toast('Div
 const WING_ICON = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 9c-1 5-8 8-17 9 5 4 9 7 11 11l2 6 4-4 4 4 2-6c2-4 6-7 11-11-9-1-16-4-17-9z" fill="#4b3aa8"/><path d="M3 18c5 4 9 7 11 11l2 6 4-4 4 4 2-6c2-4 6-7 11-11" fill="none" stroke="#7dffdc" stroke-width="1.7" stroke-linejoin="round"/><path d="M17.5 13h5l-.6 13h-3.8z" fill="#1c1d4c"/><circle cx="20" cy="8" r="3.4" fill="#262a63"/></svg>';
 function wearWing(on) { if (glider.suit) return; progress.setWing(on); progress.toast('Wingsuit', tt(on ? 'You put on the wingsuit' : 'Taken off'), on ? tt('Leap from somewhere high, then press Jump once more') : tt('From high up you paraglide again')); saveAll(); }
 /* the little one that goes along (src/pets/): one of the treasures found, picked in the bag; the save keeps which (craft.pet, which an app
-   not updated yet passes on as it is). ?pet=fennec|frog|whale: that one tried, and the others in the bag to change to, and nothing of it saved */
+   not updated yet passes on as it is). ?pet=fennec (any treasure's id): that one tried, and the others in the bag to change to, and nothing of it saved */
 const PET_TRY = { on: Object.hasOwn(PETS, DEBUG.get('pet') || ''), id: DEBUG.get('pet') };
 const petNow = () => (PET_TRY.on ? PET_TRY.id : chosenPet(progress.state.craft && progress.state.craft.pet, progress.finds));
 const petRows = () => PET_IDS.filter((k) => PET_TRY.on || progress.finds.has(k)).map((k) => ({ id: 'pet:' + k, name: TREASURES[k].name, desc: PETS[k].desc, icon: PETS[k].icon, use: petNow() === k ? 'Along with you · double-tap to let it rest' : 'Double-tap to take it along' }));
@@ -1060,14 +1061,15 @@ const pets = createPets({ scene, P, camera, wear: (m, k) => { if (PETS[k].how ==
   land: { look: () => physics.footing.look(), floor: (x, z, y) => homes.cabin.roomY ?? physics.footing.floor(x, z, y), nudge: (q) => physics.footing.nudge(q), dry: (x, z, y) => y > -0.25 && fallsWater(x, z) - y < 0.3 },
   sea: { depth: (x, z) => (fallsCurrent(x, z, petFlow) ? 0 : -sample(x, z).h), surf: (x, z) => ocean.heightAt(x, z), blow: (x, y, z) => ocean.spray(x, y, z, 9, 2.6, 0.05),
     splash: (x, z, n, up) => { ocean.spray(x, ocean.heightAt(x, z) + 0.05, z, n, up, 0.35); const d = Math.hypot(x - P.x, z - P.z); if (n > 9 && d < 40) sfx.play('splash' + (1 + Math.floor(Math.random() * 4)), { vol: (0.8 * (n / 22)) / (1 + d * 0.12), jitter: 0.12 }); } },
+  afloat: { level: 0, is: (x, z) => sample(x, z).h < 0 && !fallsCurrent(x, z, petFlow), surf: (x, z) => ocean.heightAt(x, z) }, say: (what, d) => { if (!folk.talking) petSay(what, d); },
   wonder: (x, z) => { const r = sitesWithin('ruin', x, z, 60)[0]; if (r && !progress.state.ruins.has(r.key)) return r; const h = treasures.hear(x, z)[0]; return h && h.d < 120 ? h : null; } });
 if (NET_LOCAL) window.__pets = pets; // (for looking at it from outside, as with the folk above)
 /** may the one that walks be out (you are on your feet, where it can stand by you)? The whale: is there open sky over you */
-const petCan = () => !P.swim && !raft.aboard && !raft.busy && !vehicles.riding && !glider.active && !dolphins.riding && !grapple.busy && !lookouts.holding && !hunting.down && !iglooGame.active && !coffee.active
-  && !(P.y < -0.35 && sample(P.x, P.z).h < -0.35) && !lookouts.list.some((L) => P.y > lookouts.deckY(L) - 0.6 && Math.hypot(L.x - P.x, L.z - P.z) < 9);
+const petCan = (swim = false) => (swim ? P.swim && !P.dive : !P.swim) && !raft.aboard && !raft.busy && !vehicles.riding && !glider.active && !dolphins.riding && !grapple.busy && !lookouts.holding && !hunting.down && !iglooGame.active && !coffee.active
+  && (swim || !(P.y < -0.35 && sample(P.x, P.z).h < -0.35)) && !lookouts.list.some((L) => P.y > lookouts.deckY(L) - 0.6 && Math.hypot(L.x - P.x, L.z - P.z) < 9);
 function petStep(dt, rain, over = false) { // (over: in the rolled land, roll/side.js)
   pets.be(petNow()); PET_AT.value.z = 0; if (!pets.kind) return; const h = sample(P.x, P.z).h, out = !indoorsNow() && !mines.inside() && !museum.inside;
-  pets.update(dt, { can: over ? !P.swim && P.y > -0.35 : petCan(), rain: out && rain > 0.12 ? 1 : 0, night: env.light.night, view: cam.yaw + Math.PI, close: folk.talking ? 1.6 : 0, dive: !!P.dive,
+  pets.update(dt, { can: over ? !P.swim && P.y > -0.35 : petCan(), swim: !over && petCan(true), rain: out && rain > 0.12 ? 1 : 0, night: env.light.night, view: cam.yaw + Math.PI, close: folk.talking ? 1.6 : 0, dive: !!P.dive,
     water: out && !glider.active && !(curl.closed > 0) && !(bio.fire > 0.3) && P.y < 9 && !hunting.down, boat: raft.aboard || !!vehicles.riding, afloat: P.swim || raft.aboard || dolphins.riding || (!!vehicles.riding && h < -0.6) });
   if (pets.body && pets.body.root.visible && PETS[pets.kind].how !== 'swim') { const q = pets.body.root; PET_AT.value.set(q.position.x + LOOP.dx, q.position.z + LOOP.dz, Math.min(1, q.scale.x), 0); }
 }
