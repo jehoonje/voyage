@@ -21,6 +21,7 @@ import { SHADOW_ONLY } from '../layers.js';
 import { LOOP } from '../curl/loop.js';
 import { dressFolk, folkFace, drawMarks } from './folkParts.js'; // (the people of the land: folk.js)
 import { steadyLanding } from './landing.js';
+import { gaitOf, warp, onFoot, hop, sprintPose, meanOf, wider, LOOSE } from './gait.js'; // how often one steps at a speed, how far the limbs swing
 export const SCALE = 1.35; // model metres → world metres (about 1.7 m with hair)
 export const POSE_KEYS = ['drop', 'back', 'lean', 'twist', 'legL', 'legR', 'kneeL', 'kneeR',
   'armLX', 'armRX', 'armLZ', 'armRZ', 'elbowL', 'elbowR'];
@@ -500,19 +501,24 @@ steadyLanding(MOCAP.grLand, BONES);
 const NB = BONES.length;
 const _reach = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
 const UPPER_END = BONE.thighL; // bones 1 … 9: spine, neck, head and both arms (rig.js order)
-/** cartoon pacing: how much faster than real time a clip may play before the feet start to slide */
-const MAX_RATE = { walk: 1.3, run: 1.25 }; // unhurried steps: long strides, calm cadence
+/** the walk swung wider and looser (gait.js LOOSE), by bone */
+const WALK_MID = meanOf(MOCAP.walk, NB), WIDE = BONES.map((b) => LOOSE.wide[b.name] || 1), LATE = BONES.map((b) => LOOSE.late[b.name] || 0);
+/** what a foot stands on, from its ankle at rest: heel and toe (model metres) */
+const SOLE = [[-0.085, -0.045], [-0.085, 0.1]];
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
-const _piv = new THREE.Vector3();
+const _piv = new THREE.Vector3(), _va = new THREE.Vector3(), _vb = new THREE.Vector3(), _fwd = new THREE.Vector3(0, 0, 1);
+const LEG_CHAINS = [[BONE.thighL, BONE.shinL, BONE.footL], [BONE.thighR, BONE.shinR, BONE.footR]];
 /** pose at phase u (0..1) into out quats / out hip offset, wrapping smoothly */
-function sampleClip(c, u, outQ, outP) {
-  const x = (u - Math.floor(u)) * c.n, i = Math.floor(x) % c.n, j = (i + 1) % c.n, t = x - Math.floor(x);
+function sampleClip(c, u, outQ, outP, late = null) {
+  let x = (u - Math.floor(u)) * c.n, i = Math.floor(x) % c.n, j = (i + 1) % c.n, t = x - Math.floor(x);
   for (let b = 0; b < NB; b++) {
+    if (late) { const w = u - late[b]; x = (w - Math.floor(w)) * c.n; i = Math.floor(x) % c.n; j = (i + 1) % c.n; t = x - Math.floor(x); } // (what hangs loose follows a little after)
     const a = (i * NB + b) * 4, d = (j * NB + b) * 4;
     _qa.set(c.q[a], c.q[a + 1], c.q[a + 2], c.q[a + 3]);
     _qb.set(c.q[d], c.q[d + 1], c.q[d + 2], c.q[d + 3]);
     outQ[b].slerpQuaternions(_qa, _qb, t).normalize();
   }
+  if (late) { x = (u - Math.floor(u)) * c.n; i = Math.floor(x) % c.n; j = (i + 1) % c.n; t = x - Math.floor(x); }
   outP.set(c.p[i * 3] + (c.p[j * 3] - c.p[i * 3]) * t, c.p[i * 3 + 1] + (c.p[j * 3 + 1] - c.p[i * 3 + 1]) * t, c.p[i * 3 + 2] + (c.p[j * 3 + 2] - c.p[i * 3 + 2]) * t);
 }
 
@@ -858,7 +864,8 @@ export function createCharacter(scene, { cull = false } = {}) {
   const cur = Object.fromEntries(KEYS.map((k) => [k, 0]));
   const tg = { ...cur };
   let asleep = false, phase = 0, breathT = 0, blinkT = 2, moveW = 0, runW = 0, airT = 0;
-  let mocapU = 0, mocapW = 0, swimU = 0, swimW = 0, edgeT = -1, edgeDrop = 0;
+  let gaitS = 0, mocapW = 0, soleY = null, bankA = 0, lastFace = null; const gait = {}, runLate = new Array(NB).fill(0), dashQ = Array.from({ length: NB }, () => new THREE.Quaternion()), dashP = new THREE.Vector3();
+  let swimU = 0, swimW = 0, edgeT = -1, edgeDrop = 0;
   const mk = () => Array.from({ length: NB }, () => new THREE.Quaternion());
   const neckQ = new THREE.Quaternion(), tmpQ = new THREE.Quaternion();
   const walkQ = mk(), runQ = mk(), walkP = new THREE.Vector3(), runP = new THREE.Vector3(), swimQ = mk(), swimP = new THREE.Vector3();
@@ -988,13 +995,15 @@ export function createCharacter(scene, { cull = false } = {}) {
       } else {
         // walk ↔ run blend follows speed, eased so starts and stops don't snap
         // pace: the level speed bonus, so a quicker walk is still read as a walk
-        const pc = p.pace || 1, wRef = WALK_REF * pc, rRef = RUN_REF * pc;
-        const mw = sat(speed / 1.6), rw = sat((speed - wRef * 1.05) / (rRef - wRef * 1.05));
+        // (only a little of it: legs this short break into a run before long, however quick one is)
+        const pc = Math.min(p.pace || 1, 1.25), wRef = WALK_REF * pc, rRef = RUN_REF * pc;
+        const mw = sat(speed / 1.6), rw = sat((speed - wRef * 1.05) / (rRef * 0.94 - wRef * 1.05));
         moveW += (mw - moveW) * Math.min(1, dt * 7);
         runW += (rw - runW) * Math.min(1, dt * 5);
         // stride frequency rises with speed (cycles per second), phase advances with distance travelled
-        const freq = p.swim ? 0.7 : 0.55 + 0.13 * Math.min(speed / pc, RUN_REF) * Math.sqrt(pc);
-        phase += dt * freq * Math.PI * 2 * (speed > 0.05 ? 1 : 0);
+        // (in the air the legs only drift on)
+        gaitOf(speed / SCALE, runW, gait);
+        if (speed > 0.05) gaitS += dt * (p.swim ? 0.7 : gait.cad * (p.grounded ? 1 : 0.3)); phase = gaitS * Math.PI * 2 - Math.PI / 2;
         const w = moveW, r = runW, f = phase;
         const sL = Math.sin(f), sR = -sL, cL = Math.cos(f);
         const legA = (0.42 + 0.3 * r) * w;
@@ -1090,26 +1099,42 @@ export function createCharacter(scene, { cull = false } = {}) {
       // locomotion from mocap: blended over the procedural pose (which still drives idle, jumps, swimming, actions)
       const mwT = target || p.swim ? 0 : sat(speed / 0.9) * (airT > 0 ? 0 : 1) * (1 - (p.land || 0));
       mocapW += (mwT - mocapW) * Math.min(1, dt * (mwT > mocapW ? 8 : 12));
-      if (speed > 0.02) {
-        // playback rate keeps the planted foot under the body up to a cartoon cadence cap
-        const W = MOCAP.walk, R = MOCAP.run, v = speed / SCALE;
-        const cap = Math.pow(p.pace || 1, 0.6); // a quicker pace (levels) gets a slightly quicker step
-        const rw = Math.min(MAX_RATE.walk * cap, Math.max(0.5, v / W.speed)), rr = Math.min(MAX_RATE.run * cap, Math.max(0.6, v / R.speed));
-        mocapU += dt * ((1 - runW) * rw / W.duration + runW * rr / R.duration);
-      }
-      if (mocapW > 0.001) {
-        sampleClip(MOCAP.walk, mocapU, walkQ, walkP);
-        sampleClip(MOCAP.run, mocapU, runQ, runP);
+      if (mocapW > 0.001 && gait.cad) {
+        const go = sat(speed / 1.4), sw = gait.sprint * runW;
+        sampleClip(MOCAP.walk, warp('walk', gaitS, gait.walk), walkQ, walkP, LATE);
+        for (let b = 0; b < NB; b++) if (WIDE[b] !== 1) wider(walkQ[b], WALK_MID[b], 1 + (WIDE[b] - 1) * go);
+        if (runW > 0.001) {
+          const legs = warp('run', gaitS, gait.down), even = legs - (gaitS - Math.floor(gaitS) + 0.05);
+          for (let b = 0; b < NB; b++) runLate[b] = b < UPPER_END ? even : 0; // (the trunk and the arms swing evenly; the legs hurry over the ground)
+          sampleClip(MOCAP.run, legs, runQ, runP, runLate);
+          if (sw > 0.001) { sprintPose(gaitS, gait.down, BONE, dashQ, dashP); for (let b = 0; b < NB; b++) runQ[b].slerp(dashQ[b], sw); runP.lerp(dashP, sw); }
+        }
+        // leaning into a turn
+        const turn = lastFace === null || dt <= 0 ? 0 : Math.atan2(Math.sin(p.face - lastFace), Math.cos(p.face - lastFace)) / dt;
+        bankA += (Math.max(-0.26, Math.min(0.26, -turn * speed * 0.012)) - bankA) * Math.min(1, dt * 5);
         for (let b = 0; b < NB; b++) {
-          walkQ[b].slerp(runQ[b], runW);
+          if (runW > 0.001) walkQ[b].slerp(runQ[b], runW);
+          if (b === 0 && Math.abs(bankA) > 0.002) walkQ[0].premultiply(_qa.setFromAxisAngle(_fwd, bankA));
           bones[b].quaternion.slerp(walkQ[b], mocapW);
         }
-        walkP.lerp(runP, runW);
+        if (runW > 0.001) walkP.lerp(runP, runW);
+        // the hips stand as high as the leg that is down holds them, and between the steps go on over in an arc
+        let low = Infinity;
+        for (const L of LEG_CHAINS) {
+          _qa.copy(walkQ[0]); _va.copy(rest[L[0]]).applyQuaternion(_qa);
+          _qa.multiply(walkQ[L[0]]); _va.add(_vb.copy(rest[L[1]]).applyQuaternion(_qa));
+          _qa.multiply(walkQ[L[1]]); _va.add(_vb.copy(rest[L[2]]).applyQuaternion(_qa)); _qa.multiply(walkQ[L[2]]);
+          for (const [y, z] of SOLE) low = Math.min(low, _va.y + _vb.set(0, y, z).applyQuaternion(_qa).y);
+        }
+        const stand = -low - rest[0].y, held = 1 + (onFoot(gaitS, gait.down) - 1) * runW;
+        if (soleY === null) soleY = stand; soleY += (stand - soleY) * Math.min(1, dt * 26 * held); if (soleY < stand - 0.008) soleY = stand - 0.008; // (never into the ground)
+        walkP.y = (soleY + hop(gaitS, gait.down, gait.air) * runW) / hk;
         if (hk !== 1) walkP.multiplyScalar(hk);
         J.hips.position.x += (rest[0].x + walkP.x - J.hips.position.x) * mocapW;
         J.hips.position.y += (rest[0].y + walkP.y - J.hips.position.y) * mocapW;
         J.hips.position.z += (rest[0].z + walkP.z - J.hips.position.z) * mocapW;
-      }
+      } else soleY = null;
+      lastFace = p.face;
       // swimming: breaststroke while moving, treading water (procedural) when still
       const swT = !target && p.swim ? sat((speed - 0.15) / 0.6) : 0;
       swimW += (swT - swimW) * Math.min(1, dt * 4);
