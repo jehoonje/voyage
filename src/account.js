@@ -5,6 +5,7 @@ import { supabase, SUPABASE_URL } from './supabase.js';
 import { store } from './store.js';
 import { t as tt, lang } from './i18n.js';
 import { isApp, appSignIn, appLinks, appBusy } from './native.js';
+import { wait } from './wait.js';
 
 const $ = (id) => document.getElementById(id);
 const here = () => location.origin + location.pathname; // OAuth and email links come back to this page
@@ -28,7 +29,8 @@ function displayName(user) {
   return via ? `${name} · ${tt('{via} account', { via })}` : name;
 }
 
-export function createAccount({ onReady }) {
+/** onReady({ mode, imported }): may return a promise; the waiting sheet stays up till it is kept. onShown(): the first card stands (sign-in, or the save's own) */
+export function createAccount({ onReady, onShown = () => {} }) {
   const loading = $('auLoading'), authBox = $('authBox'), playBox = $('playBox'), resetForm = $('auReset');
   const msg = (text) => { $('auMsg').textContent = text || ''; };
   // the first screen is just two choices; the sign-in methods open on demand
@@ -40,13 +42,13 @@ export function createAccount({ onReady }) {
     authBox.hidden = which !== 'auth';
     playBox.hidden = which !== 'play';
     resetForm.hidden = which !== 'reset';
+    if (which !== 'loading') onShown();
   };
   let readyFor = null; // the user id whose save is loaded (null = guest)
 
   async function enter(user) {
     if (user && readyFor === user.id) return;
-    show('loading');
-    if (user) appBusy('Signing in…');
+    show('loading'); if (user) { appBusy(false); wait.raise('sign'); }
     if (!user) {
       store.useGuest(); readyFor = null;
       $('whoName').textContent = tt('Guest · saved on this device only');
@@ -59,12 +61,12 @@ export function createAccount({ onReady }) {
       readyFor = user.id;
       $('whoName').textContent = displayName(user);
       $('auOut').textContent = tt('Sign out');
-      show('play'); appBusy(false);
       $('auCarry').hidden = true;
-      onReady({ mode: 'account', imported });
+      await onReady({ mode: 'account', imported }); // (dressed as they left off, before anything is shown)
+      show('play');
     } catch (e) {
-      show('auth'); appBusy(false); msg(tt("Couldn't load your save: {why}", { why: explain(e) }));
-    }
+      show('auth'); msg(tt("Couldn't load your save: {why}", { why: explain(e) }));
+    } finally { wait.drop('sign'); }
   }
 
   // sent here by the game: a guest who wants their trip kept, or the game stepped out after a long idle

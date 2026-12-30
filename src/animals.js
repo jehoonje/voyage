@@ -565,6 +565,8 @@ export function createAnimals(scene, { protos = null } = {}) {
       compileFor(renderer, tmp, camera, scene, target).then(done, done); // (built for the target the world is drawn into)
     },
     /** a body of this kind for someone to go about in (folk/beasts.js), or null; and back into the pool */
+    /** get on with making them ready, where nothing steps them (the other side of a sky lens) */
+    load() { if (coming.length) { const [k, o] = coming.shift(); prepare(k, o); ready = !coming.length; } },
     lend(kind) { return ready && proto[kind] ? body(kind) : null; },
     giveBack(b) { b.rig.reset(); const kept = pool[b.kind] || (pool[b.kind] = []); if (kept.length < POOL) kept.push(b); },
     /** testing aid (main.js ?see=deer,wolf&do=run): one of each kind before you, minding its own business. how: 'calm' (grazing,

@@ -2253,11 +2253,17 @@ body.touring #tray #campMenu{grid-auto-columns:170px} /* (one tile: no wider tha
    coming back (.off): most of it quickly, the last of the glare slowly, darkest from the edges in. Only opacity moves,
    so the browser carries it by itself however busy the page is. */
 #warp{position:fixed;inset:0;z-index:58;overflow:hidden;pointer-events:none}
-#warp i{position:absolute;inset:0;opacity:0;will-change:opacity;background:#fff}
-#warp i+i{background:radial-gradient(circle at 50% 46%,#fff 0,rgba(255,255,255,.92) 26%,rgba(255,252,240,.5) 58%,rgba(255,250,230,.12) 100%)}
-#warp.on i{opacity:1;animation:wf-in .05s linear both}
-#warp.off i{animation:wf-out .75s cubic-bezier(.2,.5,.5,1) both}
-#warp.off i+i{animation:wf-out 1.8s cubic-bezier(.25,.35,.45,1) both}
+#warp>i{position:absolute;inset:0;opacity:0;will-change:opacity;background:#fff}
+#warp>i+i{background:radial-gradient(circle at 50% 46%,#fff 0,rgba(255,255,255,.92) 26%,rgba(255,252,240,.5) 58%,rgba(255,250,230,.12) 100%)}
+/* playing on over there (passage.js cross): no flash but a dark sheet and the rings, while that world is put together */
+#warp .wait{position:absolute;inset:0;display:none;overflow:hidden}
+#warp.calm>i{background:#0b0a18}
+#warp.calm .wait{display:block}
+#warp.calm.off .wait{opacity:0;transition:opacity .3s}
+#warp .rings i{border-color:#a993ff}
+#warp.on>i{opacity:1;animation:wf-in .05s linear both}
+#warp.off>i{animation:wf-out .75s cubic-bezier(.2,.5,.5,1) both}
+#warp.off>i+i{animation:wf-out 1.8s cubic-bezier(.25,.35,.45,1) both}
 @keyframes wf-in{from{opacity:0}}
 @keyframes wf-out{from{opacity:1}to{opacity:0}}
 
@@ -2369,9 +2375,9 @@ body.other .act-btn{background:rgba(10,10,10,.62)}
 body.other :is(#stats,#place,#toast,#pickup){--amber:var(--sky-gold);--teal:var(--sky-teal);color:#fff}
 body.other :is(#clock,#xptxt,#place b,#place small,#toast .t,#toast .x){color:#fff}
 body.other #lvl{color:var(--sky-teal)} body.other #area,body.other #toast .k{color:var(--sky-gold)}
-/* home's making and hook have no place there; its menu holds four (Emote, Echo, Ride, Travel) round Jump */
+/* home's making has no place there (the hook has: it takes the great mushrooms, other/hook.js); its menu holds four (Emote, Echo, Ride, Travel) round Jump */
 body.ufo #diveDown,body.winged #diveDown{display:block} body.ufo #runBtn,body.winged #runBtn{visibility:hidden}
-body.other :is(#campBtn,#hookBtn,#viewBtn,#raftSeats){display:none!important}
+body.other :is(#campBtn,#viewBtn,#raftSeats){display:none!important}
 body:not(.other,.roll) #callBtn{display:none!important}
 #callBtn{--wd:90ms;--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='6.5' cy='12' r='2.6'/%3E%3Cpath d='M12 8.3c1.9 2.200 1.9 5.200 0 7.400M15.300 6c3 3.500 3 8.500 0 12M18.500 3.800c4 4.800 4 11.600 0 16.400'/%3E%3C/svg%3E")}
 @media (min-height:501px){

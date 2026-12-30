@@ -21,7 +21,7 @@ import { hash2, vnoise } from '../noise.js';
 import { QUALITY } from '../quality.js';
 
 const low = QUALITY === 'low', touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
-const SEEN = 3400; // m from its middle line
+const NEAR_BY = 700, SEEN = 3400; // m from its middle line
 const L3 = `vec3(${LIGHT.map((v) => v.toFixed(4)).join(', ')})`;
 const NOISE = 'uniform sampler2D uAirNoise; float mN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; }\n';
 
@@ -161,12 +161,13 @@ const MOTE_F = 'varying float vA, vH; void main(){ vec2 q = gl_PointCoord * 2. -
 export const VALE_SHADERS = { root: [ROOT_V, ROOT_F], fall: [FALL_V, FALL_F], spray2: [SPRAY_V, SPRAY_F], veil: [VEIL_V, VEIL_F], 'cave-mote': [MOTE_V, MOTE_F], ...GROWTH_SHADERS };
 
 /** gift(): what is to lie in the chest (wingsuit.js) */
-export function createVale(scene, sky, { light, gift }) {
+export function createVale(scene, sky, { light, gift, warm = null }) {
   const group = new THREE.Group(); group.name = 'other-vale'; group.visible = false; scene.add(group);
   const cave = new THREE.Group(); cave.position.set(GROTTO.x, GROTTO.y, GROTTO.z); cave.scale.setScalar(GROTTO.k); group.add(cave);
   const fogU = () => THREE.UniformsUtils.merge([THREE.UniformsLib.fog]), U = { uT: OU.uT, uAirNoise: { value: noiseTexture() }, uPx: { value: 900 } };
   const mat = ([v, f], o = {}, fog = true) => new THREE.ShaderMaterial({ uniforms: Object.assign(fog ? fogU() : {}, U), vertexShader: v, fragmentShader: f, transparent: true, depthWrite: false, fog, ...o });
   const near = new Map(), ground = (x, z) => { const k = Math.round(x * 2) * 131072 + Math.round(z * 2); let h = near.get(k); if (h === undefined) near.set(k, (h = heightAt(x, z))); return h; };
+  let beat = 0, ready_ = true;
   let chest = null, open = 0, want = 0, inner = null, t = 0, stone = null, motes = null; const growth = growVale(group, U, { low, touch });
   const jobs = [
     () => { const f = fallShape(ground), m = new THREE.Mesh(f.g, mat(VALE_SHADERS.fall, { side: THREE.DoubleSide })); m.renderOrder = 3; m.frustumCulled = false; group.add(m);
@@ -199,10 +200,12 @@ export function createVale(scene, sky, { light, gift }) {
     group, get chest() { return chest; }, within: grotto.within,
     get built() { return !jobs.length; },
     /** made while one waits (behind the light): ms milliseconds of it at a time. True once it is all there, or too far to matter */
-    make(x, z, ms = 6) { if (off(x, z) > SEEN) return true; const t0 = performance.now(); while (jobs.length) { jobs.shift()(); if (performance.now() - t0 > ms) break; } return !jobs.length; },
+    make(x, z, ms = 6) { if (off(x, z) > NEAR_BY) return true; // (further off it is made in play, a piece every few frames)
+      const t0 = performance.now(); while (jobs.length) { jobs.shift()(); if (performance.now() - t0 > ms) break; } return !jobs.length; },
     setOpen(on, now = false) { want = on ? 1 : 0; if (now) { open = want; if (chest) chest.set(open); } },
     update(dt, x, z, camera, px) {
-      const d = off(x, z); group.visible = d < SEEN; if (!group.visible) return; if (jobs.length) { jobs.shift()(); if (jobs.length) return; }
+      const d = off(x, z); group.visible = d < SEEN; if (!group.visible) return; if (jobs.length) { if (d < NEAR_BY || ++beat % 4 === 0) jobs.shift()(); group.visible = false; if (!jobs.length) { if (warm) { ready_ = false; const on = () => { ready_ = true; }; warm(group).then(on, on); } } else return; }
+      if (!ready_) { group.visible = false; return; } // (its shaders first, off to the side: no halt when it comes into view)
       growth.update(x, z, camera); t += dt; U.uPx.value = px; const c = Math.hypot(x - GROTTO_MID.x, z - GROTTO_MID.z); cave.visible = c < 2600; inner.visible = c < 170;
       if (chest && open !== want) { open += Math.sign(want - open) * Math.min(Math.abs(want - open), dt / 1.3); chest.set(open * open * (3 - 2 * open)); }
       if (c < 130 && light) { const p = grotto.toWorld(ROOM2.u - 2, ROOM2.v); light.position.set(p.x, GROTTO.y + 8.5, p.z); light.color.setRGB(0.72, 0.5, 1); light.distance = 78; light.intensity = 62 + 5 * Math.sin(t * 0.9) + 8 * Math.sin(open * Math.PI); if (chest) chest.lamp.color.setRGB(0.7, 0.5 + 0.13 * Math.sin(t * 2.2), 1); }

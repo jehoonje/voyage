@@ -205,7 +205,7 @@ if (spot) {
 const charSrc = readFileSync(new URL('../src/character/character.js', import.meta.url), 'utf8');
 ok('the chest turns toward the rope so the hands stay on it', /if \(ovLast === 'grHang' && typeof p\.ropeYaw === 'number'\)/.test(charSrc));
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-ok('the line is drawn after the body is posed this frame (not from where the hand was a frame ago)', main.indexOf('grapple.render();') > main.indexOf('hero.animate(dt, P, hs') && /hands: \(top, low\) => \{[^\n]*hero\.point\('handR', FIST, top\)/.test(main));
+ok('the line is drawn after the body is posed this frame (not from where the hand was a frame ago)', main.indexOf('grapple.render();') > main.indexOf('hero.animate(dt, P, hs') && /hookHands = \(top, low\) => \{[^\n]*hero\.point\('handR', FIST, top\)/.test(main));
 ok('a round button of its own after Run (its place over Jump: tools/buttons-test.mjs)', /<button id="runBtn"[^\n]*\n\s*<button id="hookBtn" class="hud act-btn whl"/.test(html));
 ok('its button shows only while it is worn, on foot (or on the wing from Lv.20, to let go of it)', /const hide = !\(dropMode \|\| \(grapple\.unlocked && grappleOk\(onFoot\)\)\);/.test(main) && /canUse: \(\) => wornNow\(\) && grappleOwned\(\)/.test(main));
 ok('gear anyone can make from Lv.10 (the team always has one), worn and taken off with a double tap in the bag', /const grappleOwned = \(\) => madeGrapple\(\) \|\| \(!NET_LOCAL \? store\.mode === 'account' && isAdmin\(store\.uid\)/.test(main) && /if \(id === 'grapple'\) \{ wearGrapple\(!wornNow\(\)\);/.test(main) && /const hook = grappleOwned\(\) \? \[\{ id: 'grapple'/.test(main));
@@ -239,8 +239,8 @@ ok('the throw is quick, the hook leaving the hand as the arm whips forward', mov
 }
 ok('the hook model made in Blender, held in the hand and flown out', existsSync(new URL('../public/assets/models/grapple-hook.glb', import.meta.url)) && /grappleHook: 'assets\/models\/grapple-hook\.glb'/.test(readFileSync(new URL('../src/glb.js', import.meta.url), 'utf8')));
 ok('letting go of the rope has its own move from Blender: hands off it, arms out wide, knees tucking, about half a second', moves.grLetGo && moves.grLetGo.duration >= 0.4 && moves.grLetGo.duration <= 0.6);
-ok('played the moment you let go of the rope (not when the hook only missed), cut short on landing', /if \(grapple\.takeLetGo\(\)\) \{ grClip = 'grLetGo'; return hero\.play\('grLetGo', \{ snap: true \}\); \}/.test(main) && /letGo = state === 'hooked';/.test(readFileSync(new URL('../src/grapple.js', import.meta.url), 'utf8')));
-ok('the game plays them: the throw on the arms, the hang on the wire', /if \(grapple\.winding\) return grPlay\('grThrow', \{ upper: true, snap: true \}\)/.test(main) && /grPlay\('grHang', \{ loop: true \}\)/.test(main));
+ok('played the moment you let go of the rope (not when the hook only missed), cut short on landing', /if \(grapple_\.takeLetGo\(\)\) \{ grClip = 'grLetGo'; return hero\.play\('grLetGo', \{ snap: true \}\); \}/.test(main) && /letGo = state === 'hooked';/.test(readFileSync(new URL('../src/grapple.js', import.meta.url), 'utf8')));
+ok('the game plays them: the throw on the arms, the hang on the wire', /if \(grapple_\.winding\) return grPlay\('grThrow', \{ upper: true, snap: true \}\)/.test(main) && /grPlay\('grHang', \{ loop: true \}\)/.test(main));
 ok('the falling pose only after letting go of the wing up high', /if \(wingFall && !P\.grounded\) return grPlay\('grFall'/.test(main) && /wingFall = P\.y - sample\(P\.x, P\.z\)\.h > WING_FALL/.test(main) && !/grPlay\('grFall'[^\n]*P\.flung/.test(main));
 ok('the Mixamo files themselves stay out of the repo (their terms)', /tools\/mocap\//.test(readFileSync(new URL('../.gitignore', import.meta.url), 'utf8')));
 

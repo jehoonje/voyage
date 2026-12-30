@@ -19,6 +19,8 @@ import { placeOf } from './growth.js';
 import { SPRING } from './drift.js';
 import { wildAt } from './wild.js';
 import { LIFT } from './wildView.js';
+import { chooseCap, FAR } from './hook.js';
+import { createGrapple } from '../grapple.js';
 import { CHEST, CHEST2, within } from './cave.js';
 import { valeNear } from './vale.js';
 import { createWingsuit, ghostSuit } from '../wingsuit.js';
@@ -61,7 +63,7 @@ export function otherWater(d, day, out = new THREE.Color()) { const k = Math.exp
 /** d: what it needs of the game (main.js) */
 export function createOtherSide(d) {
   const { renderer, scene, camera, post, hero, P, cam, tt, buzz } = d;
-  let w = null, thrown = null, ufo = null, wing = null, on = false, phys = null, cry = null, fx = null, map = null, under = null, ctxT = 0, home = null, base = null, from = null, stage = 0, wanted = 0, still = null, moveRef = null, lookAt = new THREE.Vector3(), hudT = 0, radarT = 0, placeT = 0, kind = '', edge = 0, wake = 0, hum = null, seaT = 0;
+  let w = null, thrown = null, ufo = null, wing = null, hook = null, hookAim = [0, 1], on = false, phys = null, cry = null, fx = null, map = null, under = null, ctxT = 0, home = null, base = null, from = null, stage = 0, wanted = 0, still = null, moveRef = null, lookAt = new THREE.Vector3(), hudT = 0, radarT = 0, placeT = 0, kind = '', edge = 0, wake = 0, hum = null, seaT = 0;
   let dim = 0, taking = null; // (how far in the cave the eye is; the chest being opened)
   let readyAt = 0, first = 0, sprung = false, sprang = false, sung = false;
   let homeward = false, letGo = 0, told_ = 'idle'; // (on the way back; what of this side has been let go of, behind the light)
@@ -70,16 +72,19 @@ export function createOtherSide(d) {
   /* ---------- made ready, a little at a time ---------- */
   function make() {
     if (w) return w;
-    w = createOtherWorld({ renderer, models: d.models });
+    w = createOtherWorld({ renderer, models: d.models, warm: (o) => compileFor(renderer, o, camera, w.scene, post.target) });
     phys = createPhysics(w.world, { colliders: () => [] }, { plain: true }); phys.setCeilings((x, z, y) => w.world.ceilingAt(x, z, y));
     cry = createEchoCall({ scene: w.scene, camera, P, land: (x, z) => land(x, z, {}).h, ruins: false });
     fx = createFx(w.scene);
-    thrown = createThrown({ P, camera, cam, hero, world: w.world, ground: w.ground, whirls: w.whirls, sfx, buzz, fx, begin() { if (wing) wing.reset(); d.putAway(); P.wind = null; },
+    thrown = createThrown({ P, camera, cam, hero, world: w.world, ground: w.ground, whirls: w.whirls, sfx, buzz, fx, begin() { if (wing) wing.reset(); hook.reset(); d.putAway(); P.wind = null; },
       end(q) { d.input().reset(); d.leftGround(); placeT = 4.5; sprung = false; d.toast('Whirl', tt('The whirl threw you'), tt('{d} km from where it took you', { d: (q.d / 1000).toFixed(1) })); d.save(); } });
     ufo = createUfo({ P, hero, cam, tt, buzz, sfx, fx, scene: w.scene, world: w.world, sea: (x, z) => surfAt(x, z), fleet: FLEET, level: () => d.progress.state.lvl, toast: (k, a, b) => d.toast(k, a, b), onOff() { d.leftGround(); sprung = true; d.context(); } });
-    wing = createWingsuit({ scene: w.scene, P, hero, cam, fx, sfx, buzz, tt, smoke: 0x8d82cf, eye: () => camera.position, may: () => d.winged() && !ufo.riding && !passage.on && !thrown.on && !taking, reach: () => 3, hint: () => d.toast('Wingsuit', tt('You fly'), tt('Stick to turn · look down to dive, up to climb on your speed')), onDown() { sprung = true; d.leftGround(); d.context(); },
+    wing = createWingsuit({ scene: w.scene, P, hero, cam, fx, sfx, buzz, tt, smoke: 0x8d82cf, eye: () => camera.position, may: () => d.winged() && !ufo.riding && !passage.on && !thrown.on && !taking && !hook.busy, reach: () => 3, hint: () => d.toast('Wingsuit', tt('You fly'), tt('Stick to turn · look down to dive, up to climb on your speed')), onDown() { sprung = true; d.leftGround(); d.context(); },
       world: { ground: (x, z, y) => w.world.groundAt(x, z, y), ceiling: (x, z, y) => w.world.ceilingAt(x, z, y), sea: (x, z) => Math.max(-0.4, surfAt(x, z) - 0.3),
         lift(o) { const s = Math.sin(o.hdg), c = Math.cos(o.hdg), h = land(o.x, o.z, {}).h, up = (land(o.x + s * 45, o.z + c * 45, {}).h - h) / 45; return up > 0.12 ? Math.min(9, up * 13) * Math.max(0, 1 - (o.y - Math.max(0, h)) / 90) : 0; } } });
+    // the wire hook takes the great mushrooms, twice as far off as a tree at home (hook.js)
+    hook = createGrapple({ scene: w.scene, P, world: null, fx, sfx, buzz, canUse: d.hookWorn, hands: d.hookHands, hookModel: d.hookModel, level: () => d.progress.state.lvl,
+      choose: (me, ux, uz, reach, keep) => chooseCap(w.world, me, ux, uz, reach * FAR, keep), floorAt: (x, z) => w.world.groundAt(x, z, P.y) });
     map = createOtherMap({ P, tt, whales: () => w.drift.whales, peers: () => { const o = []; for (const [id, p] of d.net.peers) if (p.char && p.char.root.visible) o.push({ id, x: p.P.x, z: p.P.z, name: p.name || '' }); return o; } });
     under = createUnderwater(w.scene, { sun: w.key }, post, { heightAt: surfAt, uniforms: { uDeep: { value: new THREE.Color() } } }, { floorAt: (x, z) => land(x, z, {}).h, colour: (dp, day, out) => otherWater(dp, day, out).multiplyScalar(1 - 0.74 * dim), clear: 1.7 });
     return w;
@@ -140,7 +145,7 @@ export function createOtherSide(d) {
     hum = startHum(); sfx.setEcho([]); sfx.plaza(0);
   }
   function leave() {
-    if (ufo) ufo.drop(); if (wing) wing.reset(); if (thrown) thrown.stop(); if (camera.zoom !== 1) camera.zoom = 1;
+    if (ufo) ufo.drop(); if (wing) wing.reset(); if (hook) hook.reset(); if (thrown) thrown.stop(); if (camera.zoom !== 1) camera.zoom = 1;
     on = false; body.classList.remove('other'); scene.add(hero.root); camera.far = 3600; camera.near = 0.3; camera.updateProjectionMatrix(); d.map.setOver(null); d.progress.setOver(false); P.leap = 1; P.light = 1; P.surf = 0; P.dive = false;
     d.net.realm(null); AIR.uPulseC.value.w = 0; AIR.uPulseC2.value.w = 0; if (hum) { hum(); hum = null; } d.progress.setOther(null); P.wind = null;
   }
@@ -164,7 +169,7 @@ export function createOtherSide(d) {
     // (nothing is drawn meanwhile: as much of each frame as it takes; and if it is late, all the rest at one go)
     ready(late) { if (on) return lighten(); const t = performance.now(), gap = Math.min(400, t - (readyAt || t)); readyAt = t; if (late) while (!w.prepare((still || w.landing).x, (still || w.landing).z, 300, 8)) { /* on */ } return prepare(Math.max(32, gap * 0.8)); },
     floor: (x, z) => (on ? w.world.drawn(x, z) : d.floor(x, z)), dust: (x, y, z) => (on ? fx.smoke(x, y + 0.1, z, 3, 0x8d82cf) : d.fx.dust(x, y, z)),
-    begin() { if (ufo) ufo.drop(); if (wing) wing.reset(); d.putAway(); if (on) { homeward = true; letGo = 0; d.progress.setOther(null); d.save(); } else homeward = false; if (!on && !still) { from = lensOf(P.x, P.z); base = { x: P.x, z: P.z }; } },
+    begin() { if (ufo) ufo.drop(); if (wing) wing.reset(); if (hook) hook.reset(); d.putAway(); if (on) { homeward = true; letGo = 0; d.progress.setOther(null); d.save(); } else homeward = false; if (!on && !still) { from = lensOf(P.x, P.z); base = { x: P.x, z: P.z }; } },
     swap() {
       if (!on) {
         takeHome(from); enter();
@@ -207,24 +212,27 @@ export function createOtherSide(d) {
     d.stride(); // (your own pace and jump, as at home: level, buffs; and what this place makes of them)
     P.pace *= FLEET; P.jumpH *= LEAP; d.dive.update(dt, inp, cam.pitch, held);
     let ph = { impact: 0, splash: 0 }, how = null; const was = P.swim;
-    const aloft = P.y - w.world.drawn(P.x, P.z) > 25 && (P.grounded || wing.active); // (up on an isle, a whale, a cap: no whirl reaches there)
+    const aloft = P.y - Math.max(0, w.world.drawn(P.x, P.z)) > 25 && (P.grounded || wing.active); // (up on an isle, a whale, a cap: no whirl reaches there. Over the sea, up from its face: one swims there as if on the ground, and its bed may be a hundred metres down)
     { const j = w.drift.update(dt, P, camera, renderer.domElement.height, ufo.riding ? 0.35 + ufo.rush : wing.rush * 0.5); // a jelly come down on: up again, higher
       if (j && !passage.on && !thrown.on && !ufo.riding && !taking) { wing.reset(); P.vy = Math.sqrt(2 * 26 * LIGHT_G * SPRING); P.grounded = false; P.jumping = true; P.flashed = false; sprung = true; buzz('medium'); sfx.play('jump', { vol: 0.7, rate: 0.8, jitter: 0.05 }); if (!sprang) { sprang = true; d.toast('Light jellies', tt('They throw you up'), tt('The ring of them climbs to a great cap')); } } }
     { const free = !passage.on && !thrown.on && !taking, e = w.wild.update(dt, P, camera, ufo.flying, free);
       if (free && !ufo.riding && !wing.active && e.lift) { P.vy += (LIFT - P.vy) * Math.min(1, dt * 4); if (P.vy < 4) P.vy = 4; P.grounded = false; P.jumping = true; sprung = true; }
       if (e.said === 'wrong') { buzz('light'); d.toast('Standing stones', tt('Not that one'), tt('Call out again to hear the tune')); }
       if (e.said === 'open') { buzz('heavy'); d.toast('Standing stones', tt('The ring opens'), tt('Step into the light: it carries you up')); d.progress.discoverOver('song:' + Math.round(e.at.x) + ',' + Math.round(e.at.z), tt('The song of five stones')); d.save(); } }
-    if (!passage.on) thrown.feel(dt, !taking && !P.dive && !ufo.riding && !d.map.open && !aloft);
+    if (!passage.on) thrown.feel(dt, !taking && !P.dive && !ufo.riding && !d.map.open && !aloft && !hook.busy);
     if (thrown.on) { thrown.step(dt); how = thrown.pose; }
     else if (!passage.on) how = ufo.update(dt, now, wx, wz, Math.max(0, -inp.y) * Math.min(1, inp.mag), held);
     const winging = !passage.on && !thrown.on && !ufo.riding && wing.active; if (winging) { const l = Math.hypot(wx, wz); how = wing.update(dt, now, l > 0.01 ? { x: wx / l, z: wz / l, mag: Math.min(1, l) } : null, inp.run, held); P.wind = null; P.surf = 0.26 + surfAt(P.x, P.z); if (!wing.active) d.context(); }
+    const afoot = !passage.on && !thrown.on && !ufo.riding && !winging && !taking && !P.dive; if (!afoot) hook.pre(dt, 0, 1, 0, 0, false);
     if (!passage.on && !thrown.on && (ufo.riding || winging)) { const e = w.hold(P); if (e > 0.6 && edge <= 0) { edge = 40; d.toast('The Other Side', tt('Only mist from here on'), tt('The land ends twenty kilometres from the lens')); } edge -= dt; }
     else if (!passage.on && !thrown.on) {
       P.wind = aloft ? null : w.whirls.push(P.x, P.z, wind);
       if (P.wind && P.swim) { P.vx += P.wind.x * dt * 3; P.vz += P.wind.z * dt * 3; }
       P.surf = (P.dive ? 0 : 0.26) + surfAt(P.x, P.z); // (this sea bears one a little higher than home's)
+      hookAim = Math.hypot(wx, wz) > 0.2 ? [wx, wz] : [fx_, fz]; hook.pre(dt, hookAim[0], hookAim[1], wx, wz, afoot); if (hook.busy) sprung = true;
       const air = !P.grounded, fell = P.vy;
-      ph = phys.step(P, dt, wx, wz, inp.run);
+      if (!hook.over) ph = phys.step(P, dt, wx, wz, inp.run); // (swung up over a cap's edge: the hook has you)
+      hook.post();
       if (P.swim) sprung = false;
       else if (air && P.grounded) { // down again: the ground gives, once, and up you go a little (then it is only the ground)
         if (!sprung && fell < -6.5) { sprung = true; P.vy = Math.min(14, -fell * BOUNCE); P.grounded = false; P.jumping = true; P.land = 0.5; sfx.play('jump', { vol: 0.6, jitter: 0.1 }); fx.smoke(P.x, P.y + 0.1, P.z, 2, 0x8d82cf); }
@@ -238,8 +246,9 @@ export function createOtherSide(d) {
     }
     w.drift.stood(ufo.riding || winging || passage.on || thrown.on ? { grounded: false } : P, w.world);
     P.land = Math.max(0, P.land - dt * 3);
-    const hs = Math.hypot(P.vx, P.vz);
-    hero.animate(dt, P, ufo.riding || winging ? 0 : hs, passage.on ? passage.pose : how || pose); wing.after(dt, now, camera.position);
+    const hs = Math.hypot(P.vx, P.vz); if (!passage.on && !thrown.on) d.hookMoves(afoot, hook);
+    hero.animate(dt, P, ufo.riding || winging ? 0 : hs, passage.on ? passage.pose : how || pose); d.mask.update(dt, now, !!(passage.on || thrown.on || how || pose || taking)); wing.after(dt, now, camera.position); hook.render();
+    d.hookUi(afoot && !P.swim && !held && hook.unlocked, hook.unlocked, hook.ready, hook.busy);
 
     if (prefs.follow && !held && !thrown.on && (inp.mag > 0.12 || wing.active) && hs > 0.6 && d.lookIdle()) { const q = Math.atan2(Math.sin(P.face + Math.PI - cam.yaw), Math.cos(P.face + Math.PI - cam.yaw)); if (Math.abs(q) < 2.4) cam.yaw += Math.sign(q) * Math.min(Math.abs(q), (ufo.riding || wing.active ? 2.6 : 1.5) * Math.min(1, hs / 3) * Math.min(1, Math.abs(q) / 0.6) * dt); }
     if (!passage.aim((x, z) => Math.max(0, land(x, z, {}).h), dt) && !thrown.aim(dt)) view(dt);
@@ -254,7 +263,7 @@ export function createOtherSide(d) {
     if ((seaT -= dt) <= 0) { seaT = 0.5; const s = land(P.x, P.z, {}); sea = Math.max(0, Math.min(1, s.h < 0 ? 1 : 1 - (s.h - 0.3) / 7)); }
     sfx.listen(P.x, P.z); if (sea > 0.02) sfx.loop('beach', sea * 0.6); if (P.swim) sfx.loop('swim', 0.25 + 0.75 * Math.min(1, hs / 2.5)); if (wing.active) { const k = wing.readout.speed / 330; sfx.loop('wind', 0.4 + 0.6 * Math.min(1, k), 0.85 + 0.45 * Math.min(1, k)); } sfx.update();
     d.emoji(dt); d.radio();
-    d.net.update(dt, d.state({ x: P.x, y: P.y, z: P.z, rm: null, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: false, fishing: false, md: ufo.riding ? 'u' : wing.active ? 'w' : P.swim && d.suited() ? 's' : '', wx: base.x, wz: base.z }));
+    d.net.update(dt, d.state({ x: P.x, y: P.y, z: P.z, rm: null, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: false, fishing: false, md: ufo.riding ? 'u' : wing.active ? 'w' : hook.md || (P.swim && d.suited() ? 's' : ''), bt: d.mask.id, wx: base.x, wz: base.z }));
     if (!passage.on && !thrown.on) d.progress.exploreOver(P.x, P.z, wing.active ? 1 : ufo.riding ? 0 : undefined); // (from the UFO only what lies right under it: it goes ten times as fast)
     hud(dt); d.autoRes(now); draw(now);
   }
@@ -262,7 +271,7 @@ export function createOtherSide(d) {
   /** the usual camera: behind and above, kept over the ground and out of the rock */
   let lifted = 0, wingRush = 0;
   function view(dt) {
-    const pitch = cam.pitch, up = Math.max(0, -pitch) / 0.95, orbit = pitch > 0 ? pitch : pitch * 0.25, head = P.y + 1.3;
+    const pitch = cam.pitch, up = Math.max(0, -pitch) / 0.95, orbit = pitch > 0 ? pitch : pitch * 0.25, head = P.y + 1.3 - d.mask.eye;
     const ox = Math.sin(cam.yaw) * Math.cos(orbit), oy = Math.sin(orbit), oz = Math.cos(cam.yaw) * Math.cos(orbit);
     wingRush += (wing.rush - wingRush) * Math.min(1, dt * 2.6); const rush = Math.max(ufo.rush, wingRush); let want = cam.dist * (1 - 0.45 * up); if (ufo.riding) want = Math.max(want, 7.5) + 4.5 * rush; else if (wing.active) want = Math.max(want, 5.6) + 2.6 * wingRush;
     { const z = camera.zoom + (1 / (1 + 0.32 * rush) - camera.zoom) * Math.min(1, dt * 3); if (Math.abs(z - camera.zoom) > 1e-4) { camera.zoom = Math.abs(z - 1) < 1e-3 ? 1 : z; camera.updateProjectionMatrix(); } }
@@ -323,6 +332,12 @@ export function createOtherSide(d) {
     passage, step, draw, toLens, UFO_LVL,
     /** it has you, whatever it is: a lens, a whirl. Nothing you press does anything */
     get held() { return passage.on || !!(thrown && thrown.on); },
+    /** on one's own feet, with nothing holding one: may one be an animal (folk/beasts.js) */
+    get free() { return on && !this.held && !ufo.riding && !wing.active && !hook.busy && !taking; },
+    ground: (x, z) => w.world.drawn(x, z), smoke: (x, y, z, n, c) => fx.smoke(x, y, z, n, c),
+    get hook() { return hook; }, hookGhost: (md, char) => hook.ghost(md, char),
+    /** the hook's button; false: nothing in reach */
+    fireHook() { if (passage.on || thrown.on || ufo.riding || wing.active || taking || P.dive || P.swim || d.map.open) return true; if (!hook.unlocked) return true; d.emotes.stop(); return hook.fire(hookAim[0], hookAim[1]); },
     get riding() { return !!ufo && ufo.riding; }, get flying() { return !!ufo && ufo.flying && !ufo.landing; },
     /** what can be ridden here (vehicles.js setAway), or null: home's */
     get rides() { return on ? rides : null; },
@@ -349,6 +364,7 @@ export function createOtherSide(d) {
     hear(x, y, z, pitch) { if (Math.hypot(x - P.x, z - P.z) < 900) { cry.fire(x, y + 1.5, z, { mine: false, pitch }); w.wild.called(x, z); } },
     jump(flash) {
       if (passage.on || thrown.on || ufo.riding || wing.active || d.map.open || P.dive || d.dive.fainting) return;
+      if (hook.busy) { hook.release(4); return; } // (on the wire: Jump lets go of it, as at home)
       if (sprung && !P.grounded && P.vy < 9 && P.y - w.world.groundAt(P.x, P.z, P.y) < 0.9) { P.grounded = true; sprung = false; } // (on the little bounce one can go straight up again)
       if (!P.grounded && P.vy < 2 && P.y - w.world.groundAt(P.x, P.z, P.y) > (P.jumpReach || 0) * LEAP + 0.8 && wing.canDeploy()) { this.openWing(); return; } // (a real fall: open at once)
       if (!P.grounded && flash && phys.flash(P)) { sfx.play('flashJump', { jitter: 0.04 }); buzz('medium'); fx.flash(P.x, P.y + 0.05, P.z, Math.sin(P.face), Math.cos(P.face)); return; }

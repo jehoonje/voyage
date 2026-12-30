@@ -52,5 +52,5 @@ const isles = D.islesNear(0, 0, REACH); ok('isles here and there', isles.length 
   ok('from jelly to jelly one gets up on the great cap', made === GROVES.length, `${made}/${GROVES.length}`); }
 ok('where one lands is clear of them', GROVES.flatMap(D.jelliesOf).every((j) => Math.hypot(j.x - LANDING.x, j.z - LANDING.z) > 25));
 ok('light enough', V.jellyShape().index.count / 3 < 1400 && V.isleShape(0, 2).index.count / 3 < 50000 && V.isleShape(0, 0).index.count / 3 < 3600, `${V.jellyShape().index.count / 3}, ${V.isleShape(0, 2).index.count / 3}`);
-ok('no whirl takes one up there', /&& !aloft\)/.test(read('src/other/side.js'))); ok('credited', /sky whales of the other side/.test(read('public/assets/LICENSES.md')));
+ok('no whirl takes one up there', /&& !aloft && !hook\.busy\)/.test(read('src/other/side.js'))); ok('credited', /sky whales of the other side/.test(read('public/assets/LICENSES.md')));
 console.log(`\n${n - bad}/${n} passed`); process.exit(bad ? 1 : 0);
