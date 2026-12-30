@@ -54,7 +54,11 @@ const { isUp, NOON, SINKS, FLAT, UP, DOWN } = await import('../src/curl/hours.js
   { const q = { x: ax + sx * 5 , y: W.land(ax + sx * 5, az + sz * 5).h, z: az + sz * 5, g: true }, m = [ax + Vx - sx * 5, az + Vz - sz * 5], b = L.beside(q, m[0], m[1], W.sample, W.land); ok('someone just over the seam is ten metres off, on the ground', b && Math.abs(Math.hypot(b.x - m[0], b.z - m[1]) - 10) < 1e-6 && Math.abs(b.y - W.sample(q.x, q.z).h) < 1e-9);
     ok('and is listened for', !!L.across(...m) && !L.across(x0, z0)); }
   // the bend itself, closed: the same thing a ring's length on stands at the same spot
-  Object.assign(B.BEND, { k: 1 / R, x: x0, y: 5, z: z0, sx, sz, C }); B.curled(x0 + sx * 200, 9, z0 + sz * 200, v); B.curled(x0 + sx * 200 - Vx, 9, z0 + sz * 200 - Vz, w); ok('what truly stands beyond the seam is drawn where it belongs', v.distanceTo(w) < 1e-6); B.BEND.k = 0; B.BEND.C = 0; L.close(false);
+  Object.assign(B.BEND, { k: 1 / R, x: x0, y: 5, z: z0, sx, sz, C }); B.curled(x0 + sx * 200, 9, z0 + sz * 200, v); B.curled(x0 + sx * 200 - Vx, 9, z0 + sz * 200 - Vz, w); ok('what truly stands beyond the seam is drawn where it belongs', v.distanceTo(w) < 1e-6); B.BEND.C = 0;
+  // the very top (?top=land): the two sides run on into each other, and what stands there keeps its height; without it they sink into the sky's edge
+  { const e = 0.01, top = (d, y) => { B.curled(x0 + sx * d, y, z0 + sz * d, v); return v.clone(); }; B.BEND.join = 1; const p = top(C / 2 - e, 17), q = top(-C / 2 + e, 17), o = top(C / 2 + 20, 17), n = top(-C / 2 + 20, 17); ok('joined at the top, the two sides are one land', p.distanceTo(q) < 0.1 && o.distanceTo(n) < 0.1 && Math.abs(p.y - (5 + 2 * R - 12)) < 0.1);
+    B.BEND.join = 0; ok('and else it is as it was', Math.abs(top(C / 2, 17).y - (5 + 2 * R)) < 0.1); }
+  B.BEND.k = 0; L.close(false);
   // a day in the hills, played through
   const { createStay } = await import('../src/curl/stay.js'), { createFlash } = await import('../src/flash.js'), day = 960;
   const game = (x, z, tod) => { let n = 0, land = 0; const f = createFlash({ doc: null, onStart: () => { n++; } }), g = { x, z, tod, seen: true, may: true, air: false, ready: true, staged: 0, melts: 0, swaps: 0, laid: true }, s = createStay({ C, land: W.land, flash: f, ready: () => g.ready, settled: () => true, d: { stage: () => { g.staged++; return g.laid; }, melt: () => ++g.melts % 2 === 0, swap: () => { g.swaps++; }, drop() {}, land: () => { land++; g.air = false; }, aloft: () => g.air } });

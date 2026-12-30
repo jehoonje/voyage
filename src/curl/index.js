@@ -7,6 +7,8 @@
 // wall where they truly are. Its two ends are sewn together: straight on, one comes round to where one began (loop.js).
 // Only the picture bends: feet, trees and water are where they were.
 //
+// ?top=land: the two sides run on into each other overhead, no sky between them (what lies either side of the very top is one and
+// the same land, the ring being closed), to try.
 // ?ring=500: another radius (m) for the ring in the hills, to try.
 // ?curl: the trial, for looking at it anywhere on the map: up once by itself, after that by the button. ?curl=300: another radius
 // (m); ?curl&ahead: what lies before and behind one rises instead of the two sides; ?curl&hold=1 (or .5): held so far closed.
@@ -33,7 +35,7 @@ export function closedAt(t) { return t < UP ? ease(t / UP) : t < UP + STAY ? 1 :
 export function createCurl({ renderer, scene, camera, params, tt, time, target }) {
   const trial = params.has('curl'), R = Math.min(900, Math.max(120, parseFloat(params.get('ring') || params.get('curl')) || RADIUS)); RING.R = R; let hold = trial && params.has('hold') ? Math.min(1, Math.max(0, parseFloat(params.get('hold')))) : -1;
   let partsOf = () => null, ahead = params.has('ahead'), home = true, land = null, crowns = null, bake = null, t = -1, mode = 'round', c = 0, from = null, btn = null, there = false, awake = false, built = 0, was = 0, px = 0, pz = 0, rush = false; const hook = hookShaders(renderer, camera, (sc, cam) => home && sc === scene && cam === camera, air);
-  const wide = Math.max(1, R / 244); // (the further off the walls, the clearer)
+  const joins = params.get('top') === 'land'; const wide = Math.max(1, R / 244); // (the further off the walls, the clearer)
   /** the air inside: clearer, so that the walls and the ceiling show (at home the haze lies low and closes some way off, which is
    *  just where they go up). Only while this one picture is drawn: whatever else asks after the fog finds it as it was */
   function air(sc) {
@@ -124,7 +126,7 @@ export function createCurl({ renderer, scene, camera, params, tt, time, target }
       const at = BEND.k * R; c = v; const X = P.x + LOOP.dx, Z = P.z + LOOP.dz;
       if (at <= 0 || Math.hypot(X - BEND.x, Z - BEND.z) > 60) BEND.y = P.y;
       if (at <= 0 || !trial) { const a = yaw + (ahead ? Math.PI / 2 : 0); if (trial) { BEND.sx = Math.cos(a); BEND.sz = -Math.sin(a); } else { BEND.sx = LOOP.sx; BEND.sz = LOOP.sz; } } // (which way is up the wall. The trial: the tube runs the way one looks as it begins; ahead: across it)
-      BEND.x = X; BEND.z = Z; BEND.y += (P.y - BEND.y) * Math.min(1, dt * 1.6); BEND.k = c > 0.0005 ? c / R : 0; BEND.C = !trial && c >= 1 && LOOP.on ? C : 0; LAND.uCurlS.value.set(BEND.sx, BEND.sz, BEND.k);
+      BEND.x = X; BEND.z = Z; BEND.y += (P.y - BEND.y) * Math.min(1, dt * 1.6); BEND.k = c > 0.0005 ? c / R : 0; BEND.C = !trial && c >= 1 && LOOP.on ? C : 0; const j = joins ? Math.min(1, Math.max(0, (c - 0.8) / 0.2)) : 0; BEND.join = LAND.uCurlT.value = j * j * (3 - 2 * j); LAND.uCurlW.value.set(BEND.sx * C, BEND.sz * C, BEND.join); LAND.uCurlS.value.set(BEND.sx, BEND.sz, BEND.k);
       if (!(BEND.k > 0)) { crowns.update(X + LOOP.fx, Z + LOOP.fz, 0, F); lay(farland, false); if (btn) label(); return; }
       was = c; camera.updateMatrixWorld(); F.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       const up = Math.min(1, c * 6); LAND.uCurlB.value.set(X, Z, up * up * (3 - 2 * up), LAND.uCurlB.value.w);

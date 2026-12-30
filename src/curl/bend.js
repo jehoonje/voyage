@@ -21,20 +21,20 @@ import { BLOSSOM } from '../blossom.js';
 import { CLOUD_LOOKUP } from '../cloudSea.js';
 
 /** what stands up more than CAP of the radius toward the axis is pressed together there (a mountain opposite would reach down through one); up to SOFT of that untouched */
-const CAP = 0.62, SOFT = 0.35, SEAM = 0.84;
+const CAP = 0.62, SOFT = 0.35, SEAM = 0.84, OVER = 0.13; // (OVER: joined, a thing on the seam goes on this much past it: more than a triangle of the coarse sheet)
 /** m: a side of the picture of the land laid out round one (bake.js) */
 export const SIDE = 54, SPAN = SIDE * CHUNK;
 /** R: the tube's radius (m; index.js says); end: where the land gives out into the sky (m from one: the coarse sheet lies a little further, ../farland.js) */
-export const RING = { R: 244, end: 1280 };
+export const RING = { R: 244, end: 1280, veil: 1 };
 /** the two as the shaders know them */
-export const ringGLSL = () => `#define CU_R ${RING.R.toFixed(1)}\n#define CU_END ${RING.end.toFixed(1)}\n`;
-export const BEND = { k: 0, x: 0, y: 0, z: 0, sx: 1, sz: 0, C: 0 }; // (sx, sz: which way is "to the side"; C: m round, once the ring is closed upon itself (loop.js), 0 while it isn't: a thing C further on is drawn where one stands)
+export const ringGLSL = () => `#define CU_R ${RING.R.toFixed(1)}\n#define CU_END ${RING.end.toFixed(1)}\n#define CU_VEIL ${RING.veil.toFixed(2)}\n`;
+export const BEND = { k: 0, x: 0, y: 0, z: 0, sx: 1, sz: 0, C: 0, join: 0 }; // (join: 0 the land goes up into the open sky at the very top … 1 its two sides, one and the same land there, run on into each other (index.js ?top); sx, sz: which way is "to the side"; C: m round, once the ring is closed upon itself (loop.js), 0 while it isn't: a thing C further on is drawn where one stands)
 
 export const CURL_GLSL = /* glsl */ `
-layout(std140) uniform CurlB { vec4 cuO, cuU, cuS, cuC; }; // where one stands and k; up and the seam (m); to the side and the cap (m): as the camera sees them; m round, or 0
+layout(std140) uniform CurlB { vec4 cuO, cuU, cuS, cuC; }; // where one stands and k; up and the seam (m); to the side and the cap (m): as the camera sees them; m round, or 0, and how far joined at the top
 vec3 curlV(vec3 v){
-  vec3 r = v - cuO.xyz; float k = cuO.w, d = dot(r, cuS.xyz), y = dot(r, cuU.xyz), D = clamp(d, -cuU.w, cuU.w), a = D * k, t = abs(D) / cuU.w, c = cuS.w, s = c * ${SOFT};
-  float Y = y > s ? s + (y - s) / (1. + (y - s) / (c - s)) : y; Y = mix(y, Y, smoothstep(.0, .7, abs(a))) * (1. - smoothstep(${SEAM}, 1., t));
+  vec3 r = v - cuO.xyz; float k = cuO.w, d = dot(r, cuS.xyz), y = dot(r, cuU.xyz), m = cuU.w * (1. + ${OVER} * cuC.y), D = clamp(d, -m, m), a = D * k, t = abs(D) / cuU.w, c = cuS.w, s = c * ${SOFT};
+  float Y = y > s ? s + (y - s) / (1. + (y - s) / (c - s)) : y; Y = mix(y, Y, smoothstep(.0, .7, abs(a))) * (1. - smoothstep(${SEAM}, 1., t) * (1. - cuC.y));
   float h = a * .5, sh = sin(h), ch = cos(h), sc = abs(h) < 1e-3 ? 1. : sh / h;
   return v + cuS.xyz * (D * ch * sc - Y * 2. * sh * ch - d) + cuU.xyz * (D * sh * sc + Y * (1. - 2. * sh * sh) - y);
 }
@@ -42,9 +42,9 @@ vec3 curlV(vec3 v){
 /** the same in JS, on the flat map: (x, y, z) to where it is drawn. Returns how far to the side it was */
 export function curled(x, y, z, out, whole = true) {
   const { k, sx, sz } = BEND; if (whole && BEND.C) { const n = Math.round(((x - BEND.x) * sx + (z - BEND.z) * sz) / BEND.C) * BEND.C; x -= n * sx; z -= n * sz; }
-  const d = (x - BEND.x) * sx + (z - BEND.z) * sz, lim = seam(k), D = Math.max(-lim, Math.min(lim, d)), a = D * k, t = Math.abs(D) / lim, c = CAP / Math.max(k, 1e-6), s = c * SOFT, Y0 = y - BEND.y;
+  const d = (x - BEND.x) * sx + (z - BEND.z) * sz, lim = seam(k), m = lim * (1 + OVER * BEND.join), D = Math.max(-m, Math.min(m, d)), a = D * k, t = Math.abs(D) / lim, c = CAP / Math.max(k, 1e-6), s = c * SOFT, Y0 = y - BEND.y;
   const st = (p, q, v) => { const u = Math.min(1, Math.max(0, (v - p) / (q - p))); return u * u * (3 - 2 * u); };
-  let Y = Y0 > s ? s + (Y0 - s) / (1 + (Y0 - s) / (c - s)) : Y0; Y = (Y0 + (Y - Y0) * st(0, 0.7, Math.abs(a))) * (1 - st(SEAM, 1, t));
+  let Y = Y0 > s ? s + (Y0 - s) / (1 + (Y0 - s) / (c - s)) : Y0; Y = (Y0 + (Y - Y0) * st(0, 0.7, Math.abs(a))) * (1 - st(SEAM, 1, t) * (1 - BEND.join));
   const h = a / 2, sh = Math.sin(h), ch = Math.cos(h), sc = Math.abs(h) < 1e-4 ? 1 : sh / h, X = D * ch * sc - Y * Math.sin(a);
   out.set(x + sx * (X - d), BEND.y + D * sh * sc + Y * Math.cos(a), z + sz * (X - d)); return d;
 }
@@ -61,8 +61,9 @@ export const CURL_SKY = /* glsl */ `
 ${CLOUD_LOOKUP}
 #endif
 float csN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; }
+uniform float uCurlT;
 vec3 curlSky(vec3 c, vec3 w, float seam, float y, vec2 q){
-  float up = smoothstep(CU_R * .86, CU_R * 1.93, y), n = csN(q * .0065 + uTime * .006) * .5 + csN(q * .019 - uTime * .01) * .3 + csN(q * .055) * .2, open = smoothstep(.0, .2, seam + (n - .5) * .3 - .72);
+  float up = smoothstep(CU_R * .86, CU_R * 1.93, y), n = csN(q * .0065 + uTime * .006) * .5 + csN(q * .019 - uTime * .01) * .3 + csN(q * .055) * .2, open = smoothstep(.0, .2, seam + (n - .5) * .3 - .72) * (1. - uCurlT); up *= 1. - uCurlT * CU_VEIL;
   if (up + open < .002) return c;
   vec3 s = mix(uHorizon, uTop, pow(smoothstep(-.02, .65, w.y), .75));
   c = mix(c, s, open); vec4 k = cloudsSoft(w) * max(open, up); return c * (1. - k.a) + k.rgb;
@@ -71,7 +72,10 @@ vec3 curlSky(vec3 c, vec3 w, float seam, float y, vec2 q){
  *  their height from the land's picture (bake.js), the sea's floor sinking under the near water */
 export const LIT = 'uCurlB.z * (1. - smoothstep(1160., 1250., max(abs(vW.x - uCurlB.x), abs(vW.z - uCurlB.y))))'; // how far the picture counts here
 export const FAR_VERT = [
-  ['attribute float aLift;', 'uniform vec4 uCurlB; uniform vec2 uCurlF; uniform sampler2D tCurlH;\nattribute float aLift;'],
+  ['attribute float aLift;', 'uniform vec4 uCurlB; uniform vec3 uCurlW; uniform vec2 uCurlF; uniform sampler2D tCurlH;\nattribute float aLift;'],
+  // (the clouds' shadows too go by the place on the map: TWO, below)
+  ['  vSh = 1. - uCloudA.w * smoothstep(0., .13, cloudField(wp.xz + uCloudB.xy * (uCloudB.z - wp.y)) - uCloudA.z - .02);', `  vSh = 1. - uCloudA.w * smoothstep(0., .13, cloudField(wp.xz + uCloudB.xy * (uCloudB.z - wp.y)) - uCloudA.z - .02);
+  if (uCurlW.z > 0.) { float cw = dot(wp.xz - uCurlB.xy, uCurlW.xy) / dot(uCurlW.xy, uCurlW.xy) * 2., cx = .5 * uCurlW.z * smoothstep(.88, 1., abs(cw)); if (cx > .002) vSh = mix(vSh, 1. - uCloudA.w * smoothstep(0., .13, cloudField(wp.xz - uCurlW.xy * sign(cw) + uCloudB.xy * (uCloudB.z - wp.y)) - uCloudA.z - .02), cx); }`],
   ['  vW = wp.xyz;', `  vW = wp.xyz; { float kk = ${LIT}; if (kk > 0.) { float hh = textureLod(tCurlH, (wp.xz + uCurlF) / ${SPAN}., 0.).r; wp.y = mix(wp.y, hh < 0. ? max(hh, -2.6) - .7 : hh - .7, kk); } }\n  vW = wp.xyz;`],
 ];
 export const FAR_AIR = [
@@ -80,7 +84,7 @@ export const FAR_AIR = [
   if (min(min(texelFetch(tReady, cuI.xy, 0).r, texelFetch(tReady, cuI.zw, 0).r), min(texelFetch(tReady, cuI.xw, 0).r, texelFetch(tReady, cuI.zy, 0).r)) > .5 && all(`],
   ['varying vec4 vL;', 'varying vec4 vL; vec4 cuL; vec4 cuV(){ return vL; }\n#define vL cuL\nuniform vec4 uCurlB; uniform vec2 uCurlF; uniform float uCoarse; uniform sampler2D tCurlC, tCurlH;'],
   // the colour, the shore, the wood and the slope from the picture, at this very dot
-  ['  vec3 n = normalize(vN), col;', `  vec3 n = normalize(vN), col; cuL = cuV(); /* the blossom hills: their groves further off than the picture reaches lie pink in the open light, not as a wood's shade */ float cuB = uCurlB.z * (1. - smoothstep(${BLOSSOM.r + 200}., ${BLOSSOM.r + 500}., distance(vW.xz, vec2(${BLOSSOM.x}., ${BLOSSOM.z}.)))); cuL.rgb = mix(cuL.rgb, vec3(.36, .47, .2) + (cuL.rgb - vec3(.36, .47, .2)) * vec3(.78, .42, .74), cuB * smoothstep(-.1, .2, cuL.b - cuL.g + .1)); float cuK = ${LIT}, cuH = 9.; vec4 cuT = vec4(0.);
+  ['  vec3 n = normalize(vN), col;', `  vec3 n = normalize(vN), col; cuL = cuV(); /* the blossom hills: their groves further off than the picture reaches lie pink in the open light, not as a wood's shade */ float cuB = uCurlB.z * (1. - smoothstep(${BLOSSOM.r + 200}., ${BLOSSOM.r + 500}., mix(distance(vW.xz, vec2(${BLOSSOM.x}., ${BLOSSOM.z}.)), distance(vW.xz - cuW, vec2(${BLOSSOM.x}., ${BLOSSOM.z}.)), cuX))); cuL.rgb = mix(cuL.rgb, vec3(.36, .47, .2) + (cuL.rgb - vec3(.36, .47, .2)) * vec3(.78, .42, .74), cuB * smoothstep(-.1, .2, cuL.b - cuL.g + .1)); float cuK = ${LIT}, cuH = 9.; vec4 cuT = vec4(0.);
   float cuR = distance(vW.xz, uCurlB.xy); if (uCurlB.z > 0. && (uCoarse > .5 ? cuR < uCurlB.w - 24. || (cuR > CU_END + 18. && uCurlB.z > .99) : cuR > uCurlB.w)) discard; // (the fine sheet up to there; from there on the coarse one, which fades into the sky and is drawn after it)
   if (cuK > .002) {
     vec2 q = (vW.xz + uCurlF) / ${SPAN}.; const float e = 5. / ${SPAN}.; cuT = textureLod(tCurlC, q + (vec2(tn(vW.xz * .21), tn(vW.xz * .21 + 71.)) + vec2(tn(vW.xz * .53 + 9.), tn(vW.xz * .53 + 33.)) * .6 - .8) * 9. / ${SPAN}., 0.); cuH = textureLod(tCurlH, q, 0.).r;
@@ -114,6 +118,7 @@ export const FAR_AIR = [
   float fire = smoothstep(.1, .17, vL.a)`],
   // (and up there it is lost in the sky: CURL_SKY)
   ['  col = hz;', '  col = curlSky(hz, normalize(vDrawn - cameraPosition), vSeam, yC, vDrawn.xz);'],
+  ['  vec3 n = normalize(vN), col;', '  if (vSeam > 1.012) discard;\n  vec3 n = normalize(vN), col;'], // (joined: past the top it is the other side's; a few metres over, so that no crack is left where the two sheets' corners fall otherwise)
   ['void main(){', `#define CLOUDS_KNOWN\n${CURL_SKY}\nvoid main(){`],
 ];
 /** the near water (../ocean.js), a plane of its own 700 m across, gives way to the far land's sea well before its coarse rim: the two lay
@@ -124,12 +129,17 @@ export const NEAR_SEA = ['* smoothstep(-.02, .35, thick));', `* smoothstep(-.02,
 /** and what it throws back goes by how it is drawn, a wall one looks up at, not by the flat mirror it is: far off that threw back a low red sun in one bright wedge */
 export const NEAR_EYE = ['  vec3 v = normalize(cameraPosition - vWorld);', `  vec3 v = normalize(cameraPosition - vWorld);
   if (uCurlS.z > 0.) { float cd = dot(vWorld.xz - cameraPosition.xz, uCurlS.xy), ca = min(abs(cd) * uCurlS.z * .5, 1.5), cg = cd < 0. ? 1. : -1., cq = cg * dot(v.xz, uCurlS.xy), cn = cq * cos(ca) - v.y * sin(ca); v.xz += uCurlS.xy * cg * (cn - cq); v.y = v.y * cos(ca) + cq * sin(ca); }`];
+/** joined at the top, the land either side of the line is one and the same, but the grain and tufts the shader strews over it go by the place on the map,
+ *  and stepped there: over the last stretch before it either side passes into the mean of the two */
+const GRAIN = /\btn\(vW\.xz \* ([\d.]+)((?: [+] [\d.]+)?)\)/g, TWO = `uniform vec3 uCurlW; vec2 cuW; float cuX;
+float tw(float f, float o){ float n = tn(vW.xz * f + o); return cuX > .002 ? mix(n, tn((vW.xz - cuW) * f + o), cuX) : n; }
+void main(){ cuX = .5 * uCurlW.z * smoothstep(.88, 1., vSeam); cuW = uCurlW.xy * sign(dot(vW.xz - uCurlB.xy, uCurlW.xy));`;
 export function bentSource(src) {
   if (!src.startsWith('#version 300 es')) return src;
   if (src.includes('gl_FragCoord') || !src.includes('gl_Position')) { // (a fragment shader)
     if (src.includes('uSeaGlow') && src.includes(NEAR_SEA[0])) return src.replace(NEAR_SEA[0], NEAR_SEA[1]).replace(NEAR_EYE[0], () => NEAR_EYE[1]).replace('uniform float uL,', 'uniform vec4 uCurlB; uniform vec3 uCurlS;\nuniform float uL,');
     if (!src.includes('CURLED')) return src; // (the far land's second shader: dress)
-    for (const [a, b] of FAR_AIR) src = src.replace(a, () => b);
+    for (const [a, b] of FAR_AIR) src = src.replace(a, () => b); { const i = src.indexOf('void main(){'); src = src.slice(0, i) + TWO + src.slice(i + 12).replace(GRAIN, (_, f, o) => `tw(${f}, ${o ? o.slice(3) : '0.'})`); }
     return src.replace('// CURLED', () => ringGLSL()).replace(MAIN, 'in vec3 vCurl, vDrawn, vCuUp; in float vSeam;\nvoid main()');
   }
   if (!PLACES.test(src.replace('uniform mat4 projectionMatrix;', '')) || SKY.test(src) || !MAIN.test(src)) return src;
@@ -139,8 +149,8 @@ export function bentSource(src) {
 void main(){
   curlMain(); mat4 P = projectionMatrix;${far ? ' vSeam = 0.; vDrawn = vec3(0.); vCuUp = cuU.xyz; vCurl = vec3((gl_Position.x + P[2][0] * gl_Position.w) / P[0][0], (gl_Position.y + P[2][1] * gl_Position.w) / P[1][1], -gl_Position.w);' : ''}
   if (cuO.w > 0. && P[3][3] < .5) {
-    float w = gl_Position.w; vec3 v = vec3((gl_Position.x + P[2][0] * w) / P[0][0], (gl_Position.y + P[2][1] * w) / P[1][1], -w);${whole ? ' if (cuC.x > 0.) v -= cuS.xyz * cuC.x * round(dot(v - cuO.xyz, cuS.xyz) / cuC.x);' : ''} v = curlV(v);${far ? ' vSeam = min(1., abs(dot(vCurl - cuO.xyz, cuS.xyz)) / cuU.w);' : ''}
-    gl_Position = vec4(P[0][0] * v.x + P[2][0] * v.z, P[1][1] * v.y + P[2][1] * v.z, gl_Position.z + P[2][2] * (v.z + w), -v.z);${far ? ' { float a = clamp(dot(vCurl - cuO.xyz, cuS.xyz), -cuU.w, cuU.w) * cuO.w; vCuUp = cuU.xyz * cos(a) - cuS.xyz * sin(a); } vCurl = v; vDrawn = (inverse(viewMatrix) * vec4(v, 1.)).xyz;' : ''}${fog ? '\n#ifdef USE_FOG\n    vFogPos = v;\n#endif\n' : ''}${pts ? ' if (w > 0. && v.z < 0.) gl_PointSize *= clamp(w / -v.z, .1, 4.);' : ''}
+    float w = gl_Position.w; vec3 v = vec3((gl_Position.x + P[2][0] * w) / P[0][0], (gl_Position.y + P[2][1] * w) / P[1][1], -w);${whole ? ' if (cuC.x > 0.) v -= cuS.xyz * cuC.x * round(dot(v - cuO.xyz, cuS.xyz) / cuC.x);' : ''} v = curlV(v);${far ? ' vSeam = abs(dot(vCurl - cuO.xyz, cuS.xyz)) / cuU.w; if (cuC.y < .5) vSeam = min(1., vSeam);' : ''}
+    gl_Position = vec4(P[0][0] * v.x + P[2][0] * v.z, P[1][1] * v.y + P[2][1] * v.z, gl_Position.z + P[2][2] * (v.z + w), -v.z);${far ? ' { float a = clamp(dot(vCurl - cuO.xyz, cuS.xyz), -cuU.w * 1.13, cuU.w * 1.13) * cuO.w; vCuUp = cuU.xyz * cos(a) - cuS.xyz * sin(a); } vCurl = v; vDrawn = (inverse(viewMatrix) * vec4(v, 1.)).xyz;' : ''}${fog ? '\n#ifdef USE_FOG\n    vFogPos = v;\n#endif\n' : ''}${pts ? ' if (w > 0. && v.z < 0.) gl_PointSize *= clamp(w / -v.z, .1, 4.);' : ''}
   }
 }`;
 }
@@ -155,7 +165,7 @@ export function hookShaders(renderer, camera, want, air = null) {
     const k = want(scene, camera) ? BEND.k : 0; data[3] = k;
     if (k > 0) {
       camera.updateMatrixWorld(); const M = camera.matrixWorldInverse;
-      o.set(BEND.x, BEND.y, BEND.z).applyMatrix4(M).toArray(data, 0); o.set(0, 1, 0).transformDirection(M).toArray(data, 4); data[7] = seam(k); o.set(BEND.sx, 0, BEND.sz).transformDirection(M).toArray(data, 8); data[11] = CAP / k; data[12] = BEND.C;
+      o.set(BEND.x, BEND.y, BEND.z).applyMatrix4(M).toArray(data, 0); o.set(0, 1, 0).transformDirection(M).toArray(data, 4); data[7] = seam(k); o.set(BEND.sx, 0, BEND.sz).transformDirection(M).toArray(data, 8); data[11] = CAP / k; data[12] = BEND.C; data[13] = BEND.join;
     }
     let same = true; for (let i = 0; i < 16; i++) if (data[i] !== was[i]) { same = false; break; }
     if (!same) { was.set(data); gl.bindBuffer(gl.UNIFORM_BUFFER, buf); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data); }
@@ -183,7 +193,7 @@ function hookSight() {
 }
 
 /** what the far land and the near water are told: where the picture's middle is, how far it has come up (0 … 1), where the finer sheet gives way to the coarse one */
-export const LAND = { uCurlB: { value: new THREE.Vector4(0, 0, 0, 905) }, /* how far off the picture lies from the land it is of (loop.js unsew) */ uCurlF: { value: new THREE.Vector2() }, /* which way the land goes up, and k */ uCurlS: { value: new THREE.Vector3() }, tCurlC: { value: null }, tCurlH: { value: null } };
+export const LAND = { uCurlB: { value: new THREE.Vector4(0, 0, 0, 905) }, /* how far off the picture lies from the land it is of (loop.js unsew) */ uCurlF: { value: new THREE.Vector2() }, /* which way the land goes up, and k */ uCurlS: { value: new THREE.Vector3() }, /* how far joined at the top (BEND.join) */ uCurlT: { value: 0 }, /* once round, on the map, and that again */ uCurlW: { value: new THREE.Vector3() }, tCurlC: { value: null }, tCurlH: { value: null } };
 /** once a frame. The far land's coarse sheet, which reaches out to where it fades away, wears a see-through twin of its material, drawn over
  *  the finished sky; the finer one stays solid, drawn before it (no sky is worked out behind it). And what is out of view, or folded away, isn't drawn */
 export function dress(farland, scene, frustum, c) {
