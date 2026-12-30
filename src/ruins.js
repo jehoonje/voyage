@@ -13,13 +13,17 @@ import { models } from './glb.js';
 import { land as sample, biome } from './world.js';
 import { t as tt } from './i18n.js';
 import { relicFor, RELICS } from './relics.js';
+import { ALTAR_LINE } from './goals.js';
 
 const CELL = 168;
 const SCAN = 2;
 const R = 4.4; // ring radius
 const PILLAR_R = 5.6; // where the rune pillars stand
 const REACH = 2.7;
+const GLINT_S = 7; // s: how long the rune to touch next glints, once you have looked at the altar
 const CLEAR_R = PILLAR_R + 2.4, WAY_IN = 15, CLEAR_M = 260; // m: clear of trees round it, and before its way in; from how near that is seen to
+/** its notices: all of them come of what you do there, so they are said from the first moment in (main.js holds the rest back a while) */
+export const RUIN_KINDS = new Set(['Ruins', 'Rune lit', 'The altar opens', 'The runes fade']);
 const REWARD = { quartz: 2, xp: 40 };
 
 const M = {
@@ -107,7 +111,7 @@ export function createRuins({ scene, world, P, progress, fx, onLit = null, onRel
   const solved = new Map(); // key → device ms it was opened (kept for the session)
   /** opened now, or on some other day (what it held is not given twice) */
   const isOpen = (key) => solved.has(key) || !!(progress.hasRuin && progress.hasRuin(key));
-  let act = null, scanT = 2, glow = 0;
+  let act = null, scanT = 2, hint = null; // (hint: the altar just looked at, its next rune glinting)
 
   function build(site) {
     const g = new THREE.Group();
@@ -245,12 +249,13 @@ export function createRuins({ scene, world, P, progress, fx, onLit = null, onRel
     if (s && !built.has(s.key)) place(build(s));
   }
 
-  /** the rune you could touch now (or the altar, once it is open) */
+  /** the rune you could touch now. One that is lit already is not offered again: a second tap on it used to count as the
+   *  wrong order, and put them all out */
   function nearest(px, pz, maxD = REACH, face = 0) {
     let best = null, bd = maxD * maxD;
     for (const r of built.values()) {
       if (isOpen(r.key)) continue;
-      for (let i = 0; i < r.runes.length; i++) {
+      for (let i = r.step; i < r.runes.length; i++) {
         const w = r.runes[i].getWorldPosition(r.runes[i].position.clone());
         const dx = w.x - px, dz = w.z - pz, d2 = dx * dx + dz * dz;
         if (d2 > bd) continue;
@@ -262,9 +267,21 @@ export function createRuins({ scene, world, P, progress, fx, onLit = null, onRel
     return best;
   }
 
+  /** the altar itself, when you stand at it, shut or open. (Its stone does nothing: the runes open it. But it is what
+   *  everyone walks up to, and it used to say nothing at all) */
+  function altar(px, pz, maxD = REACH) {
+    for (const r of built.values()) if (Math.hypot(r.x - px, r.z - pz) < maxD) return r;
+    return null;
+  }
+  /** what it says of itself: the runes and their order, the next of them glinting; or that it is open already */
+  function look(r) {
+    if (isOpen(r.key)) return progress.toast('Ruins', tt('This altar is already open'), tt('What it held is in your bag'));
+    progress.toast('Ruins', r.step ? tt('Runes lit: {n} / {m}', { n: r.step, m: r.runes.length }) : tt('The altar is shut'), tt(ALTAR_LINE));
+    hint = { r, t: 0, next: 0 };
+  }
+
   function use(node) {
-    if (act || !node) return false;
-    if (isOpen(node.ruin.key)) { progress.toast('Ruins', tt('This altar is already open'), tt('What it held is in your bag')); return false; }
+    if (act || !node || isOpen(node.ruin.key)) return false;
     P.face = Math.atan2(node.x - P.x, node.z - P.z);
     P.vx = P.vz = 0;
     act = { node, t: 0, done: false };
@@ -279,7 +296,7 @@ export function createRuins({ scene, world, P, progress, fx, onLit = null, onRel
       for (const r of built.values()) if (Math.hypot(r.x - P.x, r.z - P.z) < 150) for (const s of r.solids) out.push(s);
       return out;
     },
-    nearest, use, sitesNear,
+    nearest, altar, look, use, sitesNear,
     nearestSite(px = P.x, pz = P.z) { return sitesNear(px, pz)[0] || null; },
     debug() {
       return { ruins: [...built.values()].map((r) => ({ key: r.key, x: +r.x.toFixed(1), z: +r.z.toFixed(1), step: r.step, solved: isOpen(r.key) })), busy: !!act };
@@ -288,8 +305,11 @@ export function createRuins({ scene, world, P, progress, fx, onLit = null, onRel
       scanT += dt;
       if (scanT >= 1.5) { scanT = 0; scan(); } // scanT starts at 2, so the ground you stand on is built at once
       else if (waiting.length) buildOne();
-      // the open altars breathe a little light
-      glow += dt;
+      if (hint) {
+        const { r } = hint, q = r.runes[r.step]; hint.t += dt;
+        if (hint.t > GLINT_S || !q || !built.has(r.key)) hint = null;
+        else if (hint.t >= hint.next) { hint.next += 0.7; fx.sparkle(r.x + q.position.x, q.position.y + 0.1, r.z + q.position.z, 5, 0x9ff0da); }
+      }
       for (const r of built.values()) if (!r.prize.visible && isOpen(r.key)) { r.prize.visible = true; for (const q of r.runes) q.material = M.runeOn; }
       if (!act) return null;
       act.t += dt;
@@ -306,7 +326,7 @@ export function createRuins({ scene, world, P, progress, fx, onLit = null, onRel
             solved.set(r.key, Date.now());
             r.prize.visible = true;
             fx.sparkle(r.x, r.altarY + 0.4, r.z, 14, 0xffe0a0);
-            progress.addItem('quartz', REWARD.quartz);
+            progress.addItem('quartz', REWARD.quartz, true); // (a full bag too: it is given once, and was lost without a word)
             progress.gain(REWARD.xp);
             // the first time this altar is opened: the relic it kept is yours (relics.js; the museum shows them)
             const first = progress.findRuin ? progress.findRuin(r.key) : false, relic = first && progress.addRelic ? relicFor(r.key) : null;

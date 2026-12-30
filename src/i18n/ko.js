@@ -375,6 +375,7 @@ export default {
   'This seam is bare': '광맥이 바닥났어요', 'It fills in again in a minute': '1분 뒤에 다시 채워져요',
   'A mine': '광산', 'A timbered mine': '버팀목을 댄 갱도', 'There is ore in these walls': '벽마다 광석이 있어요', 'Mined': '채굴',
   'first rune': '첫 번째 룬', 'second rune': '두 번째 룬', 'third rune': '세 번째 룬',
+  'Look at the altar': '제단 살펴보기', 'The altar is shut': '제단이 아직 닫혀 있어요', 'Runes lit: {n} / {m}': '밝힌 룬 {n} / {m}',
   'Ruins': '유적', 'This altar is already open': '이미 열린 제단이에요', 'What it held is in your bag': '보상은 이미 가방에 있어요',
   'The altar opens': '제단이 열렸어요!', 'The runes lit in the order the marks showed': '표식 순서대로 룬이 빛났어요',
   'Rune lit': '룬 활성화', 'The next mark on the altar is one longer': '제단의 다음 표식이 한 칸 늘었어요',

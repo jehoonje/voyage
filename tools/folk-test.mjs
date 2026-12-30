@@ -189,5 +189,8 @@ ok('no place or view ever went astray', nan.length === 0, [...new Set(nan)].join
 { // poses: nothing missing, nothing wild
   const wild = []; for (const [k, D] of Object.entries(DOING)) for (let t = 0; t < 40; t += 0.21) { const p = D.pose(t); for (const c in p) if (typeof p[c] === 'number' && (!Number.isFinite(p[c]) || Math.abs(p[c]) > 3.4)) wild.push(k + '.' + c); }
   ok('what they are at is a pose at every moment', !wild.length, [...new Set(wild)].join(' ')); }
+{ // a bubble that is lifted into a layer of its own (opacity) while it moves up leaves its picture behind on an iPhone
+  const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''), rules = [...css.matchAll(/(\.fk-pile p[^{}]*)\{([^}]*)\}/g)].filter((m) => !/::after/.test(m[1]));
+  ok('the older bubbles fade by their colours, never by opacity', rules.length > 3 && rules.every((m) => !/opacity/.test(m[2])) && rules.some((m) => /nth-last-child\(2\)/.test(m[1]) && /--k/.test(m[2])), rules.map((m) => m[1]).join(' | ')); }
 performance.now = real;
 console.log(`\n${n - bad}/${n} passed`); if (bad) process.exitCode = 1;

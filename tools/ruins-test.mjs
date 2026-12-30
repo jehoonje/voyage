@@ -104,6 +104,24 @@ ok('the journal records it once', logs.length === 1 && opened.has(found.key));
   ok('an opened altar gives nothing more', xp === before && (items.quartz || 0) === 2);
 }
 
+/* ---------- the altar speaks for itself (a player walked up to it, and nothing happened) ---------- */
+{
+  const says = [], glints = [], bag = []; let full = false;
+  const Q = { ...P, x: found.x + Math.sin(found.face) * 2, z: found.z + Math.cos(found.face) * 2 }, known = new Set();
+  const R4 = createRuins({ scene: new THREE.Scene(), world, P: Q, fx: { ...fx, sparkle: (x, y, z) => glints.push([x, z]) }, progress: { ...progress, hasRuin: (k) => known.has(k), findRuin: (k) => !known.has(k) && !!known.add(k), toast: (k, t, x) => says.push([k, t, x]), addItem: (id, n, over) => { if (full && !over) return false; bag.push([id, n]); return true; } } });
+  R4.update(1 / 60); const r = R4.altar(Q.x, Q.z), at = (i) => r.runes[i].getWorldPosition(r.runes[i].position.clone()), tick = (s) => { for (let t = 0; t < s; t += 1 / 30) R4.update(1 / 30); };
+  ok('standing at the altar, it is there to be looked at', !!r && r.key === found.key && !R4.nearest(Q.x, Q.z, 2.7, found.face + Math.PI));
+  ok('and not from outside the ring', !R4.altar(found.x + Math.sin(found.face) * 9, found.z + Math.cos(found.face) * 9));
+  R4.look(r); ok('it says that it is shut, and the order of the stones', says.length === 1 && says[0][1] === 'The altar is shut' && /one, two, three/.test(says[0][2]) && r.step === 0);
+  tick(3); { const w = at(0); ok('the first of them glints', glints.length > 2 && glints.every(([x, z]) => Math.hypot(x - w.x, z - w.z) < 0.01)); }
+  tick(6); { const n = glints.length; tick(3); ok('for a while, and then no more', glints.length === n); }
+  const go = (i) => { const w = at(i); Q.x = w.x - 1.2; Q.z = w.z; Q.face = Math.PI / 2; const n = R4.nearest(Q.x, Q.z, 2.7, Q.face); if (n) { R4.use(n); tick(1.2); } return n; };
+  go(0); ok('one that is lit is not offered again: a second tap does not put it out', r.step === 1 && !go(0) && r.step === 1);
+  glints.length = 0; R4.look(r); tick(1); { const w = at(1); ok('half way: how many are lit, and the next one glints', /1 \/ 3/.test(says.at(-1)[1]) && glints.length > 0 && glints.every(([x, z]) => Math.hypot(x - w.x, z - w.z) < 0.01)); }
+  full = true; go(1); go(2); ok('opened with a full bag, the crystal is not lost', known.has(found.key) && bag.some(([id, n]) => id === 'quartz' && n === 2));
+  R4.look(r); ok('open already, it says so', says.at(-1)[1] === 'This altar is already open');
+}
+
 /* ---------- the columns are solid ---------- */
 {
   const phys = createPhysics(world, { colliders: () => [] });

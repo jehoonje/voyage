@@ -88,7 +88,7 @@ import { models } from './glb.js';
 import { createMines, sitesNear as mineSites } from './mines.js';
 import { createCrafting, GEAR_ORDER, GEAR, GEAR_ICON } from './crafting.js';
 import { createAutomaton } from './automaton.js';
-import { createRuins, sitesNear as ruinSites } from './ruins.js';
+import { createRuins, sitesNear as ruinSites, RUIN_KINDS } from './ruins.js';
 import { createLookouts, ladderFoot } from './lookouts.js';
 import { createBeacons } from './beacons.js';
 import { createMuseum, museumSite, museumArrival, museumClear } from './museum.js';
@@ -1274,7 +1274,7 @@ function findSpawn() {
 
 let started = false, last = performance.now();
 let onTrip = false; // in the world on a trip of one's own: from begin() on, never in the first walk
-let ruinVisitT = 0;
+let ruinVisitT = 0; const altarTold = new Set(), ALTARS_KNOWN = 3;
 /* testing aid: ?runedemo plays the altar's great light three times soon after you start, at the ruin you stand in
    (or a little ahead of you anywhere else), so it can be looked at without solving one; then it stops, and it
    stops at once when you light a real rune. ?runedemo=steps plays the first rune's, the second's and the third's */
@@ -1356,8 +1356,8 @@ addEventListener('pointerdown', (e) => { if (!seaMenu.hidden && !seaMenu.contain
 
 let nearCarcass = null;
 // what can share the button with paragliding or aiming (on foot, by something to do)
-const MULTI_OK = new Set(['chop', 'sitFire', 'sitBench', 'use', 'mine', 'rune', 'douseNear', 'unsign', 'fish', 'fishLocked', 'fishShallow', 'fishSwamp', 'sea', 'look', 'stargaze', 'rest', 'bottleOpen', 'butcher', 'ride', 'board']);
-let tentOwner = null, ctxMode = '', nearSeat = null, nearGinger = null, nearLook = null, nearTree = null, nearSign = null, nearFire = null, nearProp = null, nearOre = null, nearRune = null, ctxTimer = 0, menuKey = '';
+const MULTI_OK = new Set(['chop', 'sitFire', 'sitBench', 'use', 'mine', 'rune', 'altar', 'douseNear', 'unsign', 'fish', 'fishLocked', 'fishShallow', 'fishSwamp', 'sea', 'look', 'stargaze', 'rest', 'bottleOpen', 'butcher', 'ride', 'board']);
+let tentOwner = null, ctxMode = '', nearSeat = null, nearGinger = null, nearLook = null, nearTree = null, nearSign = null, nearFire = null, nearProp = null, nearOre = null, nearAltar = null, nearRune = null, ctxTimer = 0, menuKey = '';
 const OreLabel = { iron: 'Mine iron', copper: 'Mine copper', coal: 'Mine coal', quartz: 'Mine crystal' };
 /** over on the other side the button has two things to say: the sea's, and the lens' once it has answered */
 function sideContext() {
@@ -1377,7 +1377,7 @@ function sideContext() {
 function refreshContext() {
   if (side.busy) { sideContext(); return; }
   let mode = '', label = '', alt = '', altLabel = '';
-  nearProp = null; nearOre = null; nearRune = null; nearCarcass = null;
+  nearProp = null; nearOre = null; nearRune = null; nearAltar = null; nearCarcass = null;
   if (hunting.scoped || hunting.down) { /* the scope has its own buttons; down, nothing */ }
   else if (glider.active) { /* flying: the stick steers, Run is the speed bar, the ground lands you */ }
   else if (!P.grounded && canGlide()) { mode = 'glide'; label = tt(winged() ? 'Wingsuit' : 'Paraglide'); }
@@ -1438,6 +1438,7 @@ function refreshContext() {
     else if (nearRune) { mode = 'rune'; label = tt('Touch the {rune}', { rune: tt(nearRune.name) }); }
     else if (nearOre) { mode = 'mine'; label = tt(OreLabel[nearOre.kind]); }
     else if (nearProp) { mode = 'use'; label = tt(nearProp.K.label); }
+    else if ((nearAltar = ruins.altar(P.x, P.z))) { mode = 'altar'; label = tt('Look at the altar'); }
     else if (fishing.canFish()) { // facing open water from the bank (turn away to chop)
       if (progress.state.lvl >= FISH_LVL || tour.fishingOpen) { mode = 'fish'; label = tt('Cast'); }
       else { mode = 'fishLocked'; label = tt('Fishing · Lv.{n}', { n: FISH_LVL }); }
@@ -1587,6 +1588,7 @@ function doContext(e, which = ctxBtn) {
   else if (mode === 'use' && nearProp) props.use(nearProp);
   else if (mode === 'mine' && nearOre) mines.use(nearOre);
   else if (mode === 'rune' && nearRune) ruins.use(nearRune);
+  else if (mode === 'altar' && nearAltar) ruins.look(nearAltar);
   else if (mode === 'unsign' && nearSign) takeDownSign(nearSign);
   else if (mode === 'aboutSign' && nearSign) safety.about({ kind: 'sign', id: nearSign.id, owner: nearSign.owner || null, peer: nearSign.from || null, name: nearSign.ownerName, body: nearSign.text });
   else if (mode === 'fish') fishing.start();
@@ -3199,6 +3201,9 @@ function stepInner(now) {
     ruinVisitT = 0.6;
     const r = sitesWithin('ruin', P.x, P.z, 7)[0]; // (in among its columns: from further off, woods could still hide it)
     if (r && progress.visit('ruin', r.key)) { inventory.flash(tt('Ruin ticked on your map')); map.request(); }
+    // and what to do there, once each time you play, till you have opened a few (unless the line under the small map is saying it)
+    const shut = progress.ruinsFound() < ALTARS_KNOWN && folkAfoot() && ruins.altar(P.x, P.z, 7);
+    if (shut && !altarTold.has(shut.key) && !progress.state.ruins.has(shut.key) && !(goals.goal && goals.goal.here)) { altarTold.add(shut.key); ruins.look(shut); }
   }
   if (inp.mag > 0.15 && emotes.current) emotes.stop(); // walking off ends an emote
   const emotePose = emotes.update(dt);
@@ -3683,7 +3688,7 @@ function begin(cont) {
   }
   // a quiet start: the first seconds are for looking around, so only a welcome (or a level) speaks; weather,
   // night and day and the like stay silent until then
-  progress.setToastFilter((k) => k === START_KIND || k === 'Welcome' || k === 'Welcome back' || k === 'Level up' || k === 'New move' || k === 'Friend' || k === 'Travel');
+  progress.setToastFilter((k) => k === START_KIND || k === 'Welcome' || k === 'Welcome back' || k === 'Level up' || k === 'New move' || k === 'Friend' || k === 'Travel' || RUIN_KINDS.has(k));
   beganAt = performance.now(); meetFriend(!pos);
   setTimeout(() => { if (!tour.active) progress.setToastFilter(null); }, 20000);
   setTimeout(() => progress.tellFlash(), 3500); // already past Lv.10 when the flash jump came to Lv.10: told once, now

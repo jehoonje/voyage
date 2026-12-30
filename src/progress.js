@@ -275,8 +275,9 @@ export function createProgress() {
     gain,
     count: (id) => st.items[id] || 0,
     /** add n of an item; false if it's a new kind and every bag slot is taken */
-    addItem(id, n) {
-      if (!st.items[id] && !NO_SLOT.has(id) && slotsUsed() >= perks.slots + moreSlots()) return false;
+    /** false: no room for it. over: it goes in all the same (what is given only once) */
+    addItem(id, n, over = false) {
+      if (!over && !st.items[id] && !NO_SLOT.has(id) && slotsUsed() >= perks.slots + moreSlots()) return false;
       st.items[id] = (st.items[id] || 0) + n; dirty = true; itemListeners.forEach((f) => f());
       return true;
     },
