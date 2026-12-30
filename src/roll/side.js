@@ -8,8 +8,8 @@
 // Going in (or out): the screen is cleared, the view goes white for a moment, and in it the lands change places (../flash.js). One is on the same avenue, as far along it
 // and as far to its side, going the same way as quickly, in the same light; and only then, as one walks on, does the land begin to curl up
 // ahead and behind. Once it is up it stays up, whatever one does (jumps, swims, runs out of breath, shuts the game or puts it away: `kept`), and lies
-// down only for one who has gone out by the way out. That stands in a shaft of light on the road where one came in (exitView.js), and the map
-// (map.js) and a mark on the screen show the way to it. It leads out from either side.
+// down only for one who has gone out by the way out. That is on the road where one came in, and the map
+// (map.js), nothing in the land or on the screen, shows the way to it. It leads out from either side.
 //
 // A trial: no ride, wing, hook, making or diving in here yet, and nobody else to meet.
 import * as THREE from 'three';
@@ -19,7 +19,6 @@ import * as LAND from './land.js'; // (whole: for looking at it from outside)
 import { rolled, unrolled } from './bend.js';
 import { gate, byGate, fromGate, crosses, through, inward, outward, sideIn, TURN, LIP } from './gate.js';
 import { createGateView } from './gateView.js';
-import { createExitView } from './exitView.js';
 import { createRollMap } from './map.js';
 import { createFlash } from '../flash.js';
 import { keepIn, keptIn, forget } from './kept.js';
@@ -39,12 +38,12 @@ export function createRollSide(d) {
   const { renderer, scene, camera, post, hero, P, cam, tt, buzz } = d, body = typeof document !== 'undefined' ? document.body : null;
   let w = null, on = false, was0 = null, phys = null, fx = null, cry = null, stage = 0, base = null, start = null, moveRef = null, placeT = 0, kind = '', edge = 0, hudT = 0, radarT = 0, ctxT = 0, up = 1, came = false, set = false, keepT = 0, px = P.x, pz = P.z, send = null;
   const lookAt = new THREE.Vector3(), flat = { x: 0, y: 0 }, v3 = new THREE.Vector3(), view_ = createGateView(), $ = (id) => document.getElementById(id);
-  const flash = createFlash({ onStart() { sfx.play('swish', { jitter: 0.05 }); buzz('medium'); } }), map = createRollMap({ P, tt }); let way = null;
+  const flash = createFlash({ onStart() { sfx.play('swish', { jitter: 0.05 }); buzz('medium'); } }), map = createRollMap({ P, tt });
   const land = { groundAt: (x, z) => drawn(x, z), drawn };
 
   function make() {
     if (w) return; w = createRollWorld({ renderer, env: d.env });
-    way = createExitView(w.scene, tt); phys = createPhysics(land, { colliders: () => [] }, { plain: true }); fx = createFx(w.scene);
+    phys = createPhysics(land, { colliders: () => [] }, { plain: true }); fx = createFx(w.scene);
     cry = createEchoCall({ scene: w.scene, camera, P, land: (x, z) => drawn(x, z), ruins: false });
   }
   /** ms of getting ready; true once one can go */
@@ -68,7 +67,7 @@ export function createRollSide(d) {
     post.setUnder(0, 0, new THREE.Color(0, 0, 0)); post.setHeat(0); post.setGlare(0); AIR.uPulseC.value.w = 0; AIR.uPulseC2.value.w = 0; sfx.setEcho([]); sfx.plaza(0);
   }
   function leave() {
-    on = false; forget(); way.hide(); d.map.setOver(null); body.classList.remove('roll'); scene.add(hero.root); camera.far = 3600; camera.near = 0.3; camera.updateProjectionMatrix(); P.leap = 1; P.light = 1; P.surf = 0; P.wind = null; AIR.uPulseC.value.w = 0; AIR.uPulseC2.value.w = 0;
+    on = false; forget(); d.map.setOver(null); body.classList.remove('roll'); scene.add(hero.root); camera.far = 3600; camera.near = 0.3; camera.updateProjectionMatrix(); P.leap = 1; P.light = 1; P.surf = 0; P.wind = null; AIR.uPulseC.value.w = 0; AIR.uPulseC2.value.w = 0;
   }
   function goIn() {
     const asked = start; start = null; came = !asked; w.take(scene.fog);
@@ -88,7 +87,7 @@ export function createRollSide(d) {
     const a = TURN(), f = fromGate(by ? on_ : -6.5, by ? sideIn(ROAD - P.z) : 0), face = P.face, yaw = cam.yaw, pitch = cam.pitch, dist = cam.dist, cur = cam.cur, sp = by ? Math.hypot(P.vx, P.vz) : 0, h = Math.atan2(P.vx, P.vz);
     leave(); d.placeHome(f.x, f.z, by ? outward(face) : gate().a); cam.dist = dist; cam.cur = cur; cam.pitch = pitch; cam.yaw = by ? yaw - a : gate().a + Math.PI; P.vx = Math.sin(h - a) * sp; P.vz = Math.cos(h - a) * sp; d.onHome();
   }
-  const tell = () => d.toast('Hidden place', tt('The land curls up'), tt('The shaft of light on the road is the way out'));
+  const tell = () => d.toast('Hidden place', tt('The land curls up'), tt('The map shows the way out'));
   /** begin going over (either way): the screen cleared, white, and then the lands change places */
   const cross = (at) => flash.start({
     ready: () => on || prepare(14), act() { if (on) goOut(); else { d.putAway(true); goIn(); } },
@@ -116,7 +115,7 @@ export function createRollSide(d) {
     P.land = Math.max(0, P.land - dt * 3); const hs = Math.hypot(P.vx, P.vz); hero.animate(dt, P, hs, pose);
     if (prefs.follow && inp.mag > 0.12 && hs > 0.6 && d.lookIdle()) { const q = Math.atan2(Math.sin(P.face + Math.PI - cam.yaw), Math.cos(P.face + Math.PI - cam.yaw)); if (Math.abs(q) < 2.4) cam.yaw += Math.sign(q) * Math.min(Math.abs(q), 1.5 * Math.min(1, hs / 3) * Math.min(1, Math.abs(q) / 0.6) * dt); }
     if (!flash.busy && was0 !== null && Math.abs(P.x - was0) < 5) { const a = near(was0), b = near(P.x), s = P.z - roadZ(0), y = P.y - roadY(0); if (through(a, b, s, y) || through(-a, -b, s, y)) cross(); } // (from either side)
-    was0 = P.x; w.bend(P.x, up); view(dt); w.update(dt, now, P.x, P.y, P.z, camera); way.update(P, camera, !flash.busy && !d.map.open);
+    was0 = P.x; w.bend(P.x, up); view(dt); w.update(dt, now, P.x, P.y, P.z, camera);
     cry.update(); fx.update(dt, camera.position); d.lamp(dt);
     const lake = lakeAt(P.x, P.z); sfx.listen(P.x, P.z); if (lake > -1.2) sfx.loop('beach', Math.min(0.35, (lake + 1.2) * 0.35)); sfx.loop('amb:forest', 0.55); if (P.swim) sfx.loop('swim', 0.25 + 0.75 * Math.min(1, hs / 2.5)); sfx.update();
     d.emoji(dt); d.radio(); hud(dt); d.autoRes(now); draw(now);

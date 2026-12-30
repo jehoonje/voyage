@@ -4,7 +4,8 @@ import numpy as np, struct, io, gzip
 from pathlib import Path
 ROOT=str(Path(__file__).resolve().parent.parent)
 from scipy import ndimage as nd
-REACH=.1
+REACH=.2 # (soft all through: what a cloud has of edges are ramps a good step wide, and its billows are put in by the shader)
+SOFT=.05
 def make(seed, trunk, grid, vox=0.0092):
     rng=np.random.default_rng(seed)
     S=[]
@@ -35,13 +36,14 @@ def make(seed, trunk, grid, vox=0.0092):
     F+=lumps(.11,.030)+lumps(.055,.019)+lumps(.030,.010)+noise(.2,.03)
     F=nd.gaussian_filter(F,.6)
     # how far each place is from the skin (minus: inside), on a grid of `grid` a side, in a byte: -REACH .. REACH
+    F=nd.gaussian_filter(F,SOFT/vox)-.012
     G=nd.zoom(F,vox/grid,order=1,grid_mode=True,mode='nearest'); g=(hi-lo)/np.array(G.shape)
     # specks standing off by themselves go
     lab,n=nd.label(G<0); 
     if n>1:
         big=np.argmax(nd.sum_labels(np.ones_like(G),lab,range(1,n+1)))+1; G[(lab>0)&(lab!=big)]=.02
     # how open it is at each place of a coarser grid: how much light comes through to there from 64 ways round, and from which way most
-    k=4; D=nd.uniform_filter(np.clip(-G/.03,0,1).astype(np.float32),k)[k//2::k,k//2::k,k//2::k]; vd=g*k
+    k=2; D=nd.uniform_filter(np.clip(-G/.03,0,1).astype(np.float32),k)[k//2::k,k//2::k,k//2::k]; vd=g*k
     m=64; q=np.arange(m)+.5; ph=np.arccos(1-2*q/m); th=np.pi*(1+5**.5)*q; W=np.stack([np.cos(th)*np.sin(ph),np.cos(ph),np.sin(th)*np.sin(ph)],1)
     P=np.stack(np.meshgrid(*[np.arange(d) for d in D.shape],indexing='ij'),-1).reshape(-1,3).astype(np.float32); T=np.zeros((len(P),m),np.float32)
     for a,w in enumerate(W):
@@ -64,7 +66,7 @@ B=[(0,.10,0,.30),(.42,.07,.06,.24),(-.40,.07,.05,.25),(.80,.04,.0,.18),(-.78,.05
 Cc=[(0,.16,0,.26),(.34,.13,.02,.2),(-.33,.12,.03,.21),(.12,.30,.0,.19),(-.12,.27,-.06,.17)]
 import concurrent.futures as cf
 if __name__=='__main__':
-    jobs=[(11,A,.0155),(5,B,.0155),(3,Cc,.0165)]
+    jobs=[(11,A,.03),(5,B,.03),(3,Cc,.03)]
     with cf.ProcessPoolExecutor(3) as ex: R=list(ex.map(make,*zip(*jobs)))
     b=io.BytesIO()
     for r in R: put(b,*r)
