@@ -55,7 +55,7 @@ const { isUp, NOON, SINKS, FLAT, UP, DOWN } = await import('../src/curl/hours.js
     ok('and is listened for', !!L.across(...m) && !L.across(x0, z0)); }
   // the bend itself, closed: the same thing a ring's length on stands at the same spot
   Object.assign(B.BEND, { k: 1 / R, x: x0, y: 5, z: z0, sx, sz, C }); B.curled(x0 + sx * 200, 9, z0 + sz * 200, v); B.curled(x0 + sx * 200 - Vx, 9, z0 + sz * 200 - Vz, w); ok('what truly stands beyond the seam is drawn where it belongs', v.distanceTo(w) < 1e-6); B.BEND.C = 0;
-  // the very top (?top=land): the two sides run on into each other, and what stands there keeps its height; without it they sink into the sky's edge
+  // the very top, closed: the two sides run on into each other, and what stands there keeps its height; on the way there they sink into the sky's edge
   { const e = 0.01, top = (d, y) => { B.curled(x0 + sx * d, y, z0 + sz * d, v); return v.clone(); }; B.BEND.join = 1; const p = top(C / 2 - e, 17), q = top(-C / 2 + e, 17), o = top(C / 2 + 20, 17), n = top(-C / 2 + 20, 17); ok('joined at the top, the two sides are one land', p.distanceTo(q) < 0.1 && o.distanceTo(n) < 0.1 && Math.abs(p.y - (5 + 2 * R - 12)) < 0.1);
     B.BEND.join = 0; ok('and else it is as it was', Math.abs(top(C / 2, 17).y - (5 + 2 * R)) < 0.1); }
   // someone whose true place is a ring's length on is put next to one, and their ink line goes by where they are drawn

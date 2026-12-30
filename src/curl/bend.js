@@ -28,7 +28,7 @@ export const SIDE = 54, SPAN = SIDE * CHUNK;
 export const RING = { R: 244, end: 1280, veil: 1 };
 /** the two as the shaders know them */
 export const ringGLSL = () => `#define CU_R ${RING.R.toFixed(1)}\n#define CU_END ${RING.end.toFixed(1)}\n#define CU_VEIL ${RING.veil.toFixed(2)}\n`;
-export const BEND = { k: 0, x: 0, y: 0, z: 0, sx: 1, sz: 0, C: 0, join: 0 }; // (join: 0 the land goes up into the open sky at the very top … 1 its two sides, one and the same land there, run on into each other (index.js ?top); sx, sz: which way is "to the side"; C: m round, once the ring is closed upon itself (loop.js), 0 while it isn't: a thing C further on is drawn where one stands)
+export const BEND = { k: 0, x: 0, y: 0, z: 0, sx: 1, sz: 0, C: 0, join: 0 }; // (join: 0 the land goes up into the open sky at the very top … 1 its two sides, one and the same land there, run on into each other (index.js); sx, sz: which way is "to the side"; C: m round, once the ring is closed upon itself (loop.js), 0 while it isn't: a thing C further on is drawn where one stands)
 
 export const CURL_GLSL = /* glsl */ `
 layout(std140) uniform CurlB { vec4 cuO, cuU, cuS, cuC; }; // where one stands and k; up and the seam (m); to the side and the cap (m): as the camera sees them; m round, or 0, and how far joined at the top
@@ -52,7 +52,7 @@ export const seam = (k) => Math.min(1e5, Math.PI / Math.max(k, 1e-6));
 
 /* ---------- into every shader ---------- */
 const PLACES = /projectionMatrix\s*\*/, SKY = /gl_Position\.z\s*=\s*gl_Position\.w\s*\*|\.xyww/, MAIN = /\bvoid\s+main\s*\(\s*(?:void)?\s*\)/;
-/** where the two sides meet overhead, two lands that never lay side by side: they give way to the open sky there, by wisps, and the
+/** where the two sides meet overhead, as long as they are two lands that never lay side by side (on the way up and down, and in the trial): they give way to the open sky there, by wisps, and the
  *  sky's own clouds (../cloudSea.js), which stood up there before and drift on as they did, lie before whatever has risen to where they are.
  *  Nothing comes or goes for it: the land goes up into the sky that is there. For the far land and the crowns on it alike.
  *  c: the colour there, hazed; w: which way one looks; seam: how near the join (0 … 1); y: how high it is drawn (m); q: where */
