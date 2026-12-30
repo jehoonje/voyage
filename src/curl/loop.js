@@ -100,5 +100,7 @@ export function beside(q, px, pz, sample, land) {
   if (!LOOP.on) return null; const m = Math.round((along(px, pz) - along(q.x, q.z)) / LOOP.C), u = along(q.x, q.z); if (!m && u >= W && u <= LOOP.C - W) return null;
   const h = home(q.x, q.z), here = sample(h[0], h[1]).h, there = land(q.x, q.z).h; return { x: q.x + m * LOOP.Vx, y: q.g && !q.sw && Math.abs(q.y - there) < 14 ? here : q.y + here - there, z: q.z + m * LOOP.Vz };
 }
+/** how many times round someone (x, z: their true place) is to be put on to stand next to one as one is drawn */
+export function rounds(x, z, qx, qz) { return LOOP.on ? Math.round((along(qx, qz) - along(x, z)) / LOOP.C) : 0; }
 /** near the seam: one's place on its other side, whose people are as near as one's own */
 export function across(x, z) { if (!LOOP.on) return null; const u = along(x, z), d = u < 130 ? 1 : u > LOOP.C - 130 ? -1 : 0; return d ? [x + d * LOOP.Vx, z + d * LOOP.Vz] : null; }

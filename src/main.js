@@ -6,7 +6,7 @@ import { clamp, mix } from './noise.js';
 import { sample, land, biome, weights, winterAt, WATER_LEVEL } from './world.js';
 import { ChunkManager } from './chunks.js';
 import { createEnvironment } from './sky.js';
-import { createCharacter, loadSpec, saveSpec, setLodEye } from './character/character.js';
+import { createCharacter, loadSpec, saveSpec, setLodEye, FIGURES } from './character/character.js';
 import { DEFAULT_SPEC } from './character/parts.js';
 import { createCreator, randomSpec } from './creator.js';
 import { createLookbook } from './lookbook.js';
@@ -102,7 +102,7 @@ import { createWheel } from './wheel.js';
 import { createOtherSide } from './other/side.js';
 import { createRollSide, FLEET, LEAP, LIGHT_G, either, rollStart } from './roll/side.js';
 import { createCurl } from './curl/index.js';
-import { LOOP, beside as ringBeside, across } from './curl/loop.js';
+import { LOOP, beside as ringBeside, across, rounds } from './curl/loop.js';
 import { createMelt } from './curl/melt.js';
 import { createNet, cleanName } from './net.js';
 import { isClean, shown } from './clean.js';
@@ -228,6 +228,7 @@ function dazeTick(now) { // the hard landing's soft view: sharpens over the daze
   post.setDaze(u >= 1 ? 0 : u < 0.4 ? 2.5 - 1.5 * (u / 0.4) : 1 - (u - 0.4) / 0.6);
   if (u >= 1) dazeAt = -1;
 }
+const moved = [];
 const draw = (now) => {
   if (side.on) { side.draw(now); return; } // (the other side of a sky lens has a scene of its own: other/side.js)
   if (!benchNoSky) clouds.tick(now, weather.last);
@@ -241,9 +242,11 @@ const draw = (now) => {
   if (map.open && !(bench && bench.active)) return; // the map covers the whole screen: nothing of the world shows, so none of it is drawn (the world goes on)
   grass.view(camera); // (only the meadow grass in view is drawn, blade by blade near by: meadowBlades.js)
   if (benchPlain) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; } // (?bench: without the picture passes)
+  if (LOOP.on) for (const r of FIGURES) { const m = r.visible ? rounds(r.position.x, r.position.z, P.x + LOOP.dx, P.z + LOOP.dz) : 0; if (m) { r.position.x += m * LOOP.Vx; r.position.z += m * LOOP.Vz; moved.push(r, m); } } // (and everyone about one)
   if (LOOP.lap) { hero.root.position.x += LOOP.dx; hero.root.position.z += LOOP.dz; } // (among the ground and the trees round one, for the sun's shadows: curl/loop.js)
   post.render(scene, camera, now / 1000, env.light.dusk, env.light.night, env.aurora, env.skyUniforms);
   if (LOOP.lap) { hero.root.position.x -= LOOP.dx; hero.root.position.z -= LOOP.dz; }
+  while (moved.length) { const m = moved.pop(), r = moved.pop(); r.position.x -= m * LOOP.Vx; r.position.z -= m * LOOP.Vz; }
 };
 // shaders built ahead of need: each downloaded model as it arrives, and every kind of tree and rock (see warm.js)
 const modelWarmer = createModelWarmer({ renderer, scene, camera, models, target: () => post.target });

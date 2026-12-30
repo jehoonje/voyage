@@ -18,6 +18,7 @@ import { SWIM_Y } from '../physics.js';
 import { store } from '../store.js';
 
 import { SHADOW_ONLY } from '../layers.js';
+import { LOOP } from '../curl/loop.js';
 import { dressFolk, folkFace, drawMarks } from './folkParts.js'; // (the people of the land: folk.js)
 import { steadyLanding } from './landing.js';
 export const SCALE = 1.35; // model metres → world metres (about 1.7 m with hair)
@@ -541,6 +542,8 @@ function sharedHaloTex() {
 /** the eye other figures measure their distance from (main.js: the camera) */
 let lodEye = null;
 export function setLodEye(cam) { lodEye = cam; }
+/** everyone else's figures as they stand in the scene */
+export const FIGURES = new Set();
 const LOD_FAR = 15, LOD_NEAR = 12; // m: past this another figure draws its coarser parts (and back inside the nearer)
 const OWN_LOD_FAR = 12.5, OWN_LOD_NEAR = 10.5; // m: the same for your own, beyond the camera's usual 9 m
 export function createCharacter(scene, { cull = false } = {}) {
@@ -549,7 +552,7 @@ export function createCharacter(scene, { cull = false } = {}) {
   root.scale.setScalar(SCALE);
   root.name = cull ? 'others' : 'character'; // (?perf names it: your own figure, or someone else's)
   root.userData.walker = true; // (a person: the salt flat's water reflects them, wondersView.js)
-  scene.add(root);
+  scene.add(root); if (cull) FIGURES.add(root);
 
   // bones in rest pose (identity rotations; offsets from the parent's landmark)
   const bones = BONES.map((b) => { const o = new THREE.Bone(); o.name = b.name; return o; });
@@ -954,7 +957,7 @@ export function createCharacter(scene, { cull = false } = {}) {
       if (rightProp) { rightProp.visible = false; rightProp.rotation.order = 'YXZ'; root.add(rightProp); }
     },
     /** take this character out of the world (other players who leave) */
-    dispose() { if (gear) gear.dispose(); scene.remove(root); for (const m of meshes) m.material.dispose(); meshes = []; outlines = []; },
+    dispose() { if (gear) gear.dispose(); FIGURES.delete(root); scene.remove(root); for (const m of meshes) m.material.dispose(); meshes = []; outlines = []; },
     /**
      * speed: actual ground speed (world m/s) so slopes and inertia show in the stride.
      * target: action pose or null for locomotion.
@@ -965,7 +968,7 @@ export function createCharacter(scene, { cull = false } = {}) {
       // your own figure too, only when the camera is pulled well back (past the usual 9 m: zoomed out), never in the
       // wardrobe (fine), with room between the two distances so it never flips back and forth at the edge
       if (lodEye && meshes.length && (cull || !fine)) {
-        const d = root.position.distanceTo(lodEye.position), [atFar, atNear] = cull ? [LOD_FAR, LOD_NEAR] : [OWN_LOD_FAR, OWN_LOD_NEAR];
+        const e = lodEye.position, r = root.position, d = Math.min(r.distanceTo(e), LOOP.lap ? Math.hypot(r.x + LOOP.dx - e.x, r.y - e.y, r.z + LOOP.dz - e.z) : Infinity), [atFar, atNear] = cull ? [LOD_FAR, LOD_NEAR] : [OWN_LOD_FAR, OWN_LOD_NEAR];
         const far = !cull && fine ? false : lodFar ? d > atNear : d > atFar;
         if (far !== lodFar) { lodFar = far; for (const o of [...meshes, ...outlines]) if (o.userData.lod) o.geometry = o.userData.lod[far ? 1 : 0]; }
       }

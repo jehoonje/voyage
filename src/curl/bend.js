@@ -134,6 +134,9 @@ export const NEAR_EYE = ['  vec3 v = normalize(cameraPosition - vWorld);', `  ve
 const GRAIN = /\btn\(vW\.xz \* ([\d.]+)((?: [+] [\d.]+)?)\)/g, TWO = `uniform vec3 uCurlW; vec2 cuW; float cuX;
 float tw(float f, float o){ float n = tn(vW.xz * f + o); return cuX > .002 ? mix(n, tn((vW.xz - cuW) * f + o), cuX) : n; }
 void main(){ cuX = .5 * uCurlW.z * smoothstep(.88, 1., vSeam); cuW = uCurlW.xy * sign(dot(vW.xz - uCurlB.xy, uCurlW.xy));`;
+/** the ink line round a figure (character.js, iglooShape.js) is pushed out so many dots of the screen by how far off its corner is. That has to be how far
+ *  off it is drawn: someone a ring's length on along the map, drawn close by, stood in a dome of ink (jehoon, Dec 30). So it is pushed out after the bend, the way its side faces then */
+const INK = 'gl_Position.xy += d / l * uPx * 2. / uRes * gl_Position.w;';
 export function bentSource(src) {
   if (!src.startsWith('#version 300 es')) return src;
   if (src.includes('gl_FragCoord') || !src.includes('gl_Position')) { // (a fragment shader)
@@ -144,14 +147,14 @@ export function bentSource(src) {
   }
   if (!PLACES.test(src.replace('uniform mat4 projectionMatrix;', '')) || SKY.test(src) || !MAIN.test(src)) return src;
   const far = src.includes('CURLED'), whole = !far && !src.includes('uGrow'), fog = /\bvec3\s+vFogPos\b/.test(src), pts = /gl_PointSize/.test(src);
-  if (far) for (const [a, b] of FAR_VERT) src = src.replace(a, () => b);
-  return src.replace(MAIN, `${CURL_GLSL}${far ? 'out vec3 vCurl, vDrawn, vCuUp; out float vSeam;\n' : ''}void curlMain()`) + `
+  if (far) for (const [a, b] of FAR_VERT) src = src.replace(a, () => b); const ink = src.includes(INK); if (ink) src = src.replace(INK, 'cuInk = vn;');
+  return src.replace(MAIN, `${CURL_GLSL}${ink ? 'vec3 cuInk = vec3(0.);\n' : ''}${far ? 'out vec3 vCurl, vDrawn, vCuUp; out float vSeam;\n' : ''}void curlMain()`) + `
 void main(){
   curlMain(); mat4 P = projectionMatrix;${far ? ' vSeam = 0.; vDrawn = vec3(0.); vCuUp = cuU.xyz; vCurl = vec3((gl_Position.x + P[2][0] * gl_Position.w) / P[0][0], (gl_Position.y + P[2][1] * gl_Position.w) / P[1][1], -gl_Position.w);' : ''}
   if (cuO.w > 0. && P[3][3] < .5) {
-    float w = gl_Position.w; vec3 v = vec3((gl_Position.x + P[2][0] * w) / P[0][0], (gl_Position.y + P[2][1] * w) / P[1][1], -w);${whole ? ' if (cuC.x > 0.) v -= cuS.xyz * cuC.x * round(dot(v - cuO.xyz, cuS.xyz) / cuC.x);' : ''} v = curlV(v);${far ? ' vSeam = abs(dot(vCurl - cuO.xyz, cuS.xyz)) / cuU.w; if (cuC.y < .5) vSeam = min(1., vSeam);' : ''}
+    float w = gl_Position.w; vec3 v = vec3((gl_Position.x + P[2][0] * w) / P[0][0], (gl_Position.y + P[2][1] * w) / P[1][1], -w);${whole ? ' if (cuC.x > 0.) v -= cuS.xyz * cuC.x * round(dot(v - cuO.xyz, cuS.xyz) / cuC.x);' : ''}${ink ? ' { float a = clamp(dot(v - cuO.xyz, cuS.xyz), -cuU.w, cuU.w) * cuO.w, s = dot(cuInk, cuS.xyz), u = dot(cuInk, cuU.xyz); cuInk += cuS.xyz * (s * (cos(a) - 1.) - u * sin(a)) + cuU.xyz * (u * (cos(a) - 1.) + s * sin(a)); }' : ''} v = curlV(v);${far ? ' vSeam = abs(dot(vCurl - cuO.xyz, cuS.xyz)) / cuU.w; if (cuC.y < .5) vSeam = min(1., vSeam);' : ''}
     gl_Position = vec4(P[0][0] * v.x + P[2][0] * v.z, P[1][1] * v.y + P[2][1] * v.z, gl_Position.z + P[2][2] * (v.z + w), -v.z);${far ? ' { float a = clamp(dot(vCurl - cuO.xyz, cuS.xyz), -cuU.w * 1.13, cuU.w * 1.13) * cuO.w; vCuUp = cuU.xyz * cos(a) - cuS.xyz * sin(a); } vCurl = v; vDrawn = (inverse(viewMatrix) * vec4(v, 1.)).xyz;' : ''}${fog ? '\n#ifdef USE_FOG\n    vFogPos = v;\n#endif\n' : ''}${pts ? ' if (w > 0. && v.z < 0.) gl_PointSize *= clamp(w / -v.z, .1, 4.);' : ''}
-  }
+  }${ink ? '\n  { vec2 d = (P * vec4(cuInk, 0.)).xy; float l = length(d); if (l > 1e-5) gl_Position.xy += d / l * uPx * 2. / uRes * gl_Position.w; }' : ''}
 }`;
 }
 

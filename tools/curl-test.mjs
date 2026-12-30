@@ -58,6 +58,11 @@ const { isUp, NOON, SINKS, FLAT, UP, DOWN } = await import('../src/curl/hours.js
   // the very top (?top=land): the two sides run on into each other, and what stands there keeps its height; without it they sink into the sky's edge
   { const e = 0.01, top = (d, y) => { B.curled(x0 + sx * d, y, z0 + sz * d, v); return v.clone(); }; B.BEND.join = 1; const p = top(C / 2 - e, 17), q = top(-C / 2 + e, 17), o = top(C / 2 + 20, 17), n = top(-C / 2 + 20, 17); ok('joined at the top, the two sides are one land', p.distanceTo(q) < 0.1 && o.distanceTo(n) < 0.1 && Math.abs(p.y - (5 + 2 * R - 12)) < 0.1);
     B.BEND.join = 0; ok('and else it is as it was', Math.abs(top(C / 2, 17).y - (5 + 2 * R)) < 0.1); }
+  // someone whose true place is a ring's length on is put next to one, and their ink line goes by where they are drawn
+  { const m = L.rounds(x0 + sx * 6 - Vx, z0 + sz * 6 - Vz, x0, z0); ok('who stands a ring off is put on once round', m === 1 && L.rounds(x0 + 5, z0, x0, z0) === 0); }
+  for (const f of ['character/character.js', 'iglooShape.js']) { const t = read('src/' + f), n = t.split('gl_Position.xy += d / l * uPx * 2. / uRes * gl_Position.w;').length - 1, all = t.split('uPx * 2.').length - 1;
+    const out = B.bentSource('#version 300 es\nuniform float uPx; uniform vec2 uRes; uniform mat4 projectionMatrix;\nvoid main(){ gl_Position = projectionMatrix * vec4(1.); { vec3 vn = vec3(1.); vec2 d = vn.xy; float l = length(d); if (l > 1e-5) gl_Position.xy += d / l * uPx * 2. / uRes * gl_Position.w; } }');
+    ok('the ink line is drawn after the bend: ' + f, n > 0 && n === all && out.indexOf('cuInk = vn;') > 0 && out.lastIndexOf('uPx * 2.') > out.indexOf('v = curlV(v)')); }
   B.BEND.k = 0; L.close(false);
   // a day in the hills, played through
   const { createStay } = await import('../src/curl/stay.js'), { createFlash } = await import('../src/flash.js'), day = 960;
