@@ -112,6 +112,7 @@ import { createNet, cleanName } from './net.js';
 import { isClean, shown } from './clean.js';
 import { createSafety } from './safety.js';
 import { wait, sleep } from './wait.js';
+import { createOpening } from './opening.js';
 import { appBooted, appWaiting, isApp, WEB, appLinks } from './native.js';
 import { watchForUpdate } from './update.js';
 import { supabase } from './supabase.js';
@@ -4059,4 +4060,12 @@ requestAnimationFrame(step);
 const webFont = new Promise((r) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.onload = l.onerror = () => r(); l.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;900&display=swap'; document.head.appendChild(l); });
 const fontsIn = Promise.race([webFont.then(() => (document.fonts ? document.fonts.ready : null)), sleep(1500)]);
 wait.painted().then(appBooted); // (the app: its launch picture gives way to the sheet, whose rings move)
-Promise.all([fontsIn, Promise.race([cardIn, sleep(8000)]), standReady(landReady, 14000)]).then(() => { wait.drop('page'); revealStart(); watchForUpdate(); });
+// (the mark on it is drawn on as they come in, by what there is left of each beside the most there was: opening.js)
+const opening = createOpening();
+if (opening) {
+  wait.first(opening); const most = [1, 1, 1], got = { font: 0, card: 0 }; fontsIn.then(() => { got.font = 1; }); cardIn.then(() => { got.card = 1; });
+  const left = (i, k) => { most[i] = Math.max(most[i], k); return 1 - k / most[i]; };
+  const tell = () => opening.to(0.4 * left(0, world.queue.length) + 0.2 * left(1, Math.max(0, farland.state.waiting - 3)) + 0.1 * left(2, models.wanted) + 0.1 * (hero.ready ? 1 : 0) + 0.1 * got.font + 0.1 * got.card);
+  tell(); const beat = setInterval(() => { if (document.documentElement.classList.contains('hold') && wait.on) tell(); else clearInterval(beat); }, 150);
+}
+Promise.all([fontsIn, Promise.race([cardIn, sleep(8000)]), standReady(landReady, 14000)]).then(async () => { wait.drop('page'); await wait.gone(); revealStart(); watchForUpdate(); });

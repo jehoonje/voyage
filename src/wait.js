@@ -2,7 +2,11 @@
 // very first paint, and comes back whenever something has to be made ready behind it: signing in, going into the world. Each who needs
 // it puts it up under a name of their own and takes that one down again; it goes once nobody holds it any more.
 const root = typeof document === 'undefined' ? null : document.documentElement, held = new Map();
-const lay = () => { if (!root) return; root.classList.toggle('hold', held.size > 0); if (held.size) root.classList.remove('boot'); }; // (`boot`: the page's own, which goes by itself should the script never run)
+let closing = null, going = null, told = []; // (the first opening's own way of going: opening.js; it, while it goes; who waits for the sheet to be down)
+const lay = () => {
+  if (!root) return; if (!held.size && closing) { const c = closing; closing = null; going = Promise.race([c.close(), sleep(4000)]).catch(() => {}).then(() => { const b = document.getElementById('boot'); b.style.transition = c.soft ? '' : 'none'; going = null; if (c.soft && !held.size) { lay(); setTimeout(c.clear, 600); return; } c.clear(); lay(); void b.offsetWidth; b.style.transition = ''; }); }
+  const up = held.size > 0 || !!going; root.classList.toggle('hold', up); if (up) root.classList.remove('boot'); else { const l = told; told = []; for (const f of l) f(); }
+}; // (`boot`: the page's own, which goes by itself should the script never run)
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const wait = {
   get on() { return held.size > 0; },
@@ -11,6 +15,10 @@ export const wait = {
    *  the one who put it up (an answer that never comes): nobody is left standing before it for good */
   raise(who, far = false, most = 45000) { clearTimeout(held.get(who)); held.set(who, setTimeout(() => wait.drop(who), most)); if (root) root.classList.toggle('hold-far', far); lay(); },
   drop(who) { clearTimeout(held.get(who)); held.delete(who); lay(); },
+  /** c: { close(): a promise, clear(), soft: it only fades }: how the sheet goes the first time nobody holds it any more */
+  first(c) { closing = c; },
+  /** once the sheet is down */
+  gone: () => new Promise((r) => { if (!held.size && !going) r(); else told.push(r); }),
   /** once the page has drawn what it was last told (or a moment later, where nothing draws) */
   painted: () => Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0)))), sleep(400)]),
   /** until test() says so, or `most` ms. True if it did */

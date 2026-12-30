@@ -19,6 +19,24 @@ ok('there is not a word on it', !/<div id="boot"[^>]*>[^<]*(<[^>]*>)*[^<>\s]/.te
 ok('the page, the sign-in and the way into the world all wait behind it', /raise\('page'\)/.test(main) && /raise\('sign'/.test(acc) && /goIn\(\(\) => begin\(true\), true\)/.test(main) && /goIn\(beginTour\)/.test(main) && !/busyUntilSmooth/.test(main));
 ok('the land, the models asked for and your body are what is waited for; a world over the way as well', /landReady = \(\) => \{ if \(world\.queue\.length \|\| farland\.state\.waiting >= 4 \|\| !hero\.ready\)/.test(main) && /models\.wanted === 0 \|\| performance\.now\(\) - landAt > MODELS_FOR/.test(main) && /lensSide\.on && !lensSide\.passage\.on/.test(main));
 
+/* ---------- the first opening (src/opening.js) ---------- */
+{ const O = await import('../src/opening.js'), { css, html: mark } = O.markup();
+  ok('the mark in the page is the one opening.js makes (else: node tools/opening-html.mjs)', html.includes(css) && html.includes('<!-- opening -->' + mark + '<!-- /opening -->') && /<div id="boot" class="first"/.test(html));
+  ok('it needs nothing fetched: no font, picture or script before it', !/url\((?!#)|@font-face|<img|<script/.test(css + mark) && html.indexOf('class="eo"') < html.indexOf('/src/style.css'));
+  let last = 0, up = true; for (let t = 0; t < 60; t += 0.05) { const p = O.creepAt(t); if (p < last) up = false; last = p; } ok('before any script it is drawn on, slower and slower, a third of it at most', up && last <= 0.34 && O.creepAt(1) > 0.05);
+  let mono = true, near = true, slow = true; for (const [p, v, g] of [[0, 0, 0.5], [0.1, 0.07, 0.4], [0.5, 0.8, 0.52], [0.9, 0, 0.94], [0.6, 0.3, 0.6]]) { const c = O.curve(p, v, g); for (let i = 1; i < c.length; i++) { if (c[i] < c[i - 1]) mono = false; if (c[i] - c[i - 1] > 0.8 * O.STEP + 1e-6) slow = false; } if (c.at(-1) < g - 0.01 || c.at(-1) > 0.98) near = false; }
+  ok('the line never goes back, never leaps, comes to where things stand and is not done before they are', mono && near && slow);
+  const e = O.curve(0.07, 0.07, 1, { most: 1.15, pull: 11, top: 1 }), k = e.findIndex((q) => q > 0.995); ok('ready at once: it is still seen being drawn for about a second, and no longer', k * O.STEP > 0.7 && k * O.STEP < 1.6, (k * O.STEP).toFixed(2) + ' s');
+  ok('its two halves to a letter follow on each other round', O.turnAt(0, 0) === -180 && O.turnAt(O.SPAN, 0) === 0 && O.turnAt(O.SPAN, 1) === -180 && O.turnAt(1, 7) === 0 && O.litAt(2 * O.SPAN, 0) === 1 && O.litAt(0, 0) === 0.2);
+  ok('only what a browser carries by itself is moved', !/dashoffset|\bwidth:[^;}]*;[^}]*animation/.test(css.match(/@keyframes[^@]*/g).join('')) && [...css.matchAll(/@keyframes[^{]*\{(.*?\})\}/g)].every((m) => !/\{(?!transform|opacity)/.test(m[1])));
+  ok('one who asked for less movement sees it stand', /prefers-reduced-motion:reduce\)\{\.eo-h,\.eo-g\{display:none\}\.eo-f\{opacity:1\}\}/.test(css) && /soft: still/.test(read('src/opening.js')));
+  // the sheet goes its own way the first time, once; and it goes even if that never ends
+  const sheet = { style: {}, offsetWidth: 0 }; document.getElementById = () => sheet; let done = null, cleared = 0; wait.raise('page'); wait.first({ close: () => new Promise((r) => { done = r; }), clear() { cleared++; } }); wait.drop('page'); let down = false; wait.gone().then(() => { down = true; });
+  const kept = cls.has('hold') && !wait.on; done(); await new Promise((r) => setTimeout(r, 20)); ok('the first time it goes its own way, and only then is it down', kept && down && cleared === 1 && !cls.has('hold'));
+  wait.raise('sign'); wait.drop('sign'); ok('after that as ever', !cls.has('hold') && cleared === 1);
+  wait.raise('page'); wait.first({ close: () => new Promise(() => {}), clear() { cleared++; } }); wait.drop('page'); await new Promise((r) => setTimeout(r, 4100)); ok('and should it never come to its end, it goes all the same', !cls.has('hold') && cleared === 2);
+}
+
 /* ---------- the clothes that were saved ---------- */
 ok('nobody sets off before the saved clothes are on; should making them fail it is tried again', /await Promise\.race\(\[wearSaved\(\), sleep\(12000\)\]\);\s*how\(\)/.test(main) && /for \(let k = 0; k < 5; k\+\+\)/.test(main) && /await onReady\(/.test(acc));
 ok('the others are told of the saved look, not of what is on the body just then', /look: loadSpec\(\) \|\| hero\.spec \}\); \/\//.test(main));
