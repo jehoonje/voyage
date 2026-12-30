@@ -70,7 +70,7 @@ export function createOtherSide(d) {
   /* ---------- made ready, a little at a time ---------- */
   function make() {
     if (w) return w;
-    w = createOtherWorld({ renderer, models: d.models });
+    w = createOtherWorld({ renderer, models: d.models, warm: (o) => compileFor(renderer, o, camera, w.scene, post.target) });
     phys = createPhysics(w.world, { colliders: () => [] }, { plain: true }); phys.setCeilings((x, z, y) => w.world.ceilingAt(x, z, y));
     cry = createEchoCall({ scene: w.scene, camera, P, land: (x, z) => land(x, z, {}).h, ruins: false });
     fx = createFx(w.scene);
