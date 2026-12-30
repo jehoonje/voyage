@@ -292,11 +292,11 @@ export function createFarland(scene, env, world) {
   function plan(px, pz) {
     want = [];
     for (const sh of sheets) {
-      const T = sh.size, ci = Math.floor(px / T), cj = Math.floor(pz / T), r = Math.ceil(sh.reach / T);
+      const reach = sh.reach + (LOOP.on && sh === sheets[0] ? 72 : 0), T = sh.size, ci = Math.floor(px / T), cj = Math.floor(pz / T), r = Math.ceil(reach / T); // (curled up: a little further, out of view, so that a slow phone has them in time)
       const near = (i, j) => Math.hypot(Math.max(0, i * T - px, px - (i + 1) * T), Math.max(0, j * T - pz, pz - (j + 1) * T)); // m to the tile's nearest edge
       for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
         const ti = ci + i, tj = cj + j, d = near(ti, tj);
-        if (d >= sh.reach) continue;
+        if (d >= reach) continue;
         const t = sh.tiles.get(ti + ',' + tj);
         const close = sh === sheets[0] && (high || sheetFor(sh, ti, tj, false) === MESA_FAR); // (finer close by: up in the air, and always among the great mesas)
         if (!t) { want.push({ sh, ti, tj, d: d + (sh === sheets[0] ? 0 : 200), fine: close && d < FINE_IN }); continue; }
@@ -317,7 +317,7 @@ export function createFarland(scene, env, world) {
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(sh.size / 2, r.hi / 2, sh.size / 2), sh.size * 0.72 + Math.max(0, r.hi));
     const mesh = new THREE.Mesh(geo, sh.mat);
     mesh.position.set(r.x0, 0, r.z0); mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.renderOrder = 850; // (after the near world: most of it is hidden behind that)
-    into.add(mesh); sh.tiles.set(key, { ti, tj, mesh, fine: !!q.fine });
+    into.add(mesh); sh.tiles.set(key, { ti, tj, mesh, fine: !!q.fine }); if (into === group && api.laid) api.laid(mesh);
   }
   /** is every tile the finer sheet wants within r metres there? (the coarse one only steps back once it is) */
   function covered(px, pz, r) {
@@ -335,7 +335,8 @@ export function createFarland(scene, env, world) {
     }
   }
   const away = () => { for (const sh of sheets) { for (const t of sh.tiles.values()) { group.remove(t.mesh); t.mesh.geometry.dispose(); } sh.tiles.clear(); } };
-  return {
+  const api = {
+    /** told of every tile as it is laid, before it is first drawn (curl/index.js) */ laid: null,
     group, materials: sheets.map((s) => s.mat),
     /** testing aid: tiles laid, tiles still to come */
     get state() { let fine = 0; for (const t of sheets[0].tiles.values()) if (t.fine) fine++; return { near: sheets[0].tiles.size, far: sheets[1].tiles.size, fine, high, waiting: want.length + (job ? 1 : 0) }; },
@@ -354,7 +355,7 @@ export function createFarland(scene, env, world) {
       if (!on) return;
       if (camY !== undefined && ++highT > 20) { highT = 0; const up = camY - Math.max(0, sample(px, pz).h), h = high ? up > FINE_DOWN : up > FINE_UP; if (h !== high) { high = h; planAt = null; } } // (how high over the ground: a few times a second)
       if (loopV !== LOOP.v) { loopV = LOOP.v; if (LOOP.all === LOOP.v) { planAt = null; job = null; away(); } } // (put back from round the ring: laid anew)
-      if (!planAt || Math.hypot(px - planAt[0], pz - planAt[1]) > 90) { planAt = [px, pz]; plan(px, pz); }
+      if (!planAt || Math.hypot(px - planAt[0], pz - planAt[1]) > (LOOP.on ? 24 : 90)) { planAt = [px, pz]; plan(px, pz); } // (curled up, its outer rim hangs in plain view overhead: the next tiles are asked for sooner)
       work(ms);
       const f = scene.fog;
       if (f) { shared.fogColor.value.copy(f.color); shared.fogNear.value = f.near; shared.fogFar.value = f.far; }
@@ -365,5 +366,6 @@ export function createFarland(scene, env, world) {
       if (covered(px, pz, r)) sheets[1].inner.value.set(px - r, pz - r, px + r, pz + r); else sheets[1].inner.value.set(0, 0, 0, 0);
     },
   };
+  return api;
 }
 export const FAR_SHADERS = { vert: () => VERT, frag: () => FRAG }; // (for the GLSL check: tools/lens-glsl-check.mjs)

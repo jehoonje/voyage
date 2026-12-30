@@ -32,5 +32,10 @@ ok('the grass draws it (dark wet blades, white frozen tips, the glints)', grass.
 ok('the level ground grows rime', terr.includes('uFrost * uDew * smoothstep(.85, .97, vNy)') && terr.includes('uDew: ATMOS.dew, uFrost: ATMOS.frost,'));
 ok('the sky and the land set it', main.includes('dewAmount(t, env.skyUniforms.uCover.value, sky.rain || 0), fr = frostOf(bio.cold, bio.snow)'));
 ok('said once a morning, in Korean', ["'Frost on the grass': '풀에 서리가 앉았어요'", "'Dew on every blade': '풀잎마다 이슬이 맺혔어요'", "'The night was clear and cold, and the dew froze where it lay':", "'Look at the shadow of your head: the beads throw the sun straight back':"].every((k) => ko.includes(k)));
+{ // which beads glint goes by a sum over their place, done here with the graphics card's own short numbers: 24 km out it went by the height alone, and whole level layers lit up as pale lines (jehoon, Dec 30)
+  const f = Math.fround, fr = (x) => f(x - Math.floor(x)), M = +(/mod\(floor\(wp \* 28\.\), (\d+)\.\)/.exec(DEW_HEAD) || [])[1] || Infinity, md = (x) => (M < Infinity ? ((x % M) + M) % M : x);
+  const h = (x, y, z) => { let a = fr(f(f(md(x)) * f(443.897))), b = fr(f(f(md(y)) * f(441.423))), c = fr(f(f(md(z)) * f(437.195))); const d = f(f(a * f(b + f(19.19))) + f(f(b * f(c + f(19.19))) + f(c * f(a + f(19.19))))); a = f(a + d); b = f(b + d); c = f(c + d); return fr(f(f(a + b) * c)); };
+  let worst = 0; for (const [X, Z] of [[20, 30], [-24320, -2980], [21000, 21000], [-40000, 12000]]) for (let y = 0; y < 200; y++) { let s = 0; for (let i = 0; i < 40; i++) for (let j = 0; j < 40; j++) if (h(Math.floor(X * 28) + i, y, Math.floor(Z * 28) + j) > 0.95) s++; worst = Math.max(worst, s / 1600); }
+  ok('no layer of beads lights up all at once, however far out', worst < 0.1, `(at most ${(worst * 100).toFixed(1)}% of one)`); }
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

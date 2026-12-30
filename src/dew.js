@@ -36,7 +36,9 @@ vec3 dewLight(vec3 wp, vec3 sunD, vec3 sunCol, float lit){
   vec3 toP = normalize(wp - cameraPosition);
   float far = 1. - smoothstep(18., 45., distance(wp, cameraPosition));
   // beads: a few in every few centimetres, each a ball showing a pinpoint sun from where you stand
-  vec3 cell = floor(wp * 28.);
+  // (counted round and round, every 18 m: some km from the middle of the world the counts grew too big for the sum above,
+  //  which then went by the height alone, and whole level layers of beads lit up as pale lines across the grass: jehoon, Dec 30)
+  vec3 cell = mod(floor(wp * 28.), 512.);
   float h = dw_h(cell);
   float bead = step(1. - .05 * uDew, h);
   vec3 n = normalize(vec3(dw_h(cell + 1.7), dw_h(cell + 3.1), dw_h(cell + 5.3)) - .5 + vec3(0., .35, 0.));

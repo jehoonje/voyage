@@ -31,9 +31,10 @@ export const ringGLSL = () => `#define CU_R ${RING.R.toFixed(1)}\n#define CU_END
 export const BEND = { k: 0, x: 0, y: 0, z: 0, sx: 1, sz: 0, C: 0, join: 0 }; // (join: 0 the land goes up into the open sky at the very top … 1 its two sides, one and the same land there, run on into each other (index.js); sx, sz: which way is "to the side"; C: m round, once the ring is closed upon itself (loop.js), 0 while it isn't: a thing C further on is drawn where one stands)
 
 export const CURL_GLSL = /* glsl */ `
+float cuFar = 0.; // (1: the far land's sheets, which always run on a little past the seam and are cut there dot by dot)
 layout(std140) uniform CurlB { vec4 cuO, cuU, cuS, cuC; }; // where one stands and k; up and the seam (m); to the side and the cap (m): as the camera sees them; m round, or 0, and how far joined at the top
 vec3 curlV(vec3 v){
-  vec3 r = v - cuO.xyz; float k = cuO.w, d = dot(r, cuS.xyz), y = dot(r, cuU.xyz), m = cuU.w * (1. + ${OVER} * cuC.y), D = clamp(d, -m, m), a = D * k, t = abs(D) / cuU.w, c = cuS.w, s = c * ${SOFT};
+  vec3 r = v - cuO.xyz; float k = cuO.w, d = dot(r, cuS.xyz), y = dot(r, cuU.xyz), m = cuU.w * (1. + ${OVER} * max(cuC.y, cuFar)), D = clamp(d, -m, m), a = D * k, t = abs(D) / cuU.w, c = cuS.w, s = c * ${SOFT};
   float Y = y > s ? s + (y - s) / (1. + (y - s) / (c - s)) : y; Y = mix(y, Y, smoothstep(.0, .7, abs(a))) * (1. - smoothstep(${SEAM}, 1., t) * (1. - cuC.y));
   float h = a * .5, sh = sin(h), ch = cos(h), sc = abs(h) < 1e-3 ? 1. : sh / h;
   return v + cuS.xyz * (D * ch * sc - Y * 2. * sh * ch - d) + cuU.xyz * (D * sh * sc + Y * (1. - 2. * sh * sh) - y);
@@ -97,9 +98,9 @@ export const FAR_AIR = [
   ['  rock *= 1. - fire * .9;', '  rock *= 1. - fire * .9; rock *= 1. - cuK * (1. - smoothstep(.86, .62, n.y) * (1. - .85 * wood) * smoothstep(1.5, 5., cuH));'],
   // looked down on, water is not a mirror: its own colour, pale over the sand, dark where it is deep, white along the shore
   ['    col = mix(col, w, sea);', `    if (cuK > .002) {
-      float ndv = abs(dot(normalize(vCurl), normalize(vCuUp))), F = .02 + .98 * pow(1. - ndv, 5.), deep = max(-cuH, 0.), rip = tn(vW.xz * .09 + uTime * .25) * .5 + tn(vW.xz * .31 - uTime * .4) * .5;
+      float ndv = abs(dot(normalize(vCurl), normalize(vCuUp))), F = .02 + .98 * pow(1. - ndv, 5.), deep = max(-cuH, 0.), rip = tw(.09, uTime * .25) * .5 + tw(.31, -uTime * .4) * .5;
       vec3 lit = (uHemiS + uSunL * max(uLDir.y, .15)) / .92, body = mix(cuT.rgb * vec3(.62, .95, .9), mix(vec3(.07, .34, .36), vec3(.02, .15, .23), smoothstep(1.5, 8., deep)), smoothstep(0., 1.9, deep)) * (.86 + .28 * rip);
-      float lap = smoothstep(.62, .0, abs(deep - .32 - .22 * sin(uTime * .7 + tn(vW.xz * .02) * 12.))) * smoothstep(.42, .7, tn(vW.xz * .55 + uTime * .1));
+      float lap = smoothstep(.62, .0, abs(deep - .32 - .22 * sin(uTime * .7 + tn(vW.xz * .02) * 12.))) * smoothstep(.42, .7, tw(.55, uTime * .1));
       w = mix(w, mix(body * lit, sky, F * .8) + lit * lap * .4, cuK);
     }
     col = mix(col, w, sea);`],
@@ -148,12 +149,12 @@ export function bentSource(src) {
   if (!PLACES.test(src.replace('uniform mat4 projectionMatrix;', '')) || SKY.test(src) || !MAIN.test(src)) return src;
   const far = src.includes('CURLED'), whole = !far && !src.includes('uGrow'), fog = /\bvec3\s+vFogPos\b/.test(src), pts = /gl_PointSize/.test(src);
   if (far) for (const [a, b] of FAR_VERT) src = src.replace(a, () => b); const ink = src.includes(INK); if (ink) src = src.replace(INK, 'cuInk = vn;');
-  return src.replace(MAIN, `${CURL_GLSL}${ink ? 'vec3 cuInk = vec3(0.);\n' : ''}${far ? 'out vec3 vCurl, vDrawn, vCuUp; out float vSeam;\n' : ''}void curlMain()`) + `
+  return src.replace(MAIN, `${CURL_GLSL}${ink ? 'vec3 cuInk = vec3(0.);\n' : ''}${far ? 'invariant gl_Position; out vec3 vCurl, vDrawn, vCuUp; out float vSeam;\n' : ''}void curlMain()`) + `
 void main(){
-  curlMain(); mat4 P = projectionMatrix;${far ? ' vSeam = 0.; vDrawn = vec3(0.); vCuUp = cuU.xyz; vCurl = vec3((gl_Position.x + P[2][0] * gl_Position.w) / P[0][0], (gl_Position.y + P[2][1] * gl_Position.w) / P[1][1], -gl_Position.w);' : ''}
+  curlMain(); mat4 P = projectionMatrix;${far ? ' cuFar = 1.; vSeam = 0.; vDrawn = vec3(0.); vCuUp = cuU.xyz; vCurl = vec3((gl_Position.x + P[2][0] * gl_Position.w) / P[0][0], (gl_Position.y + P[2][1] * gl_Position.w) / P[1][1], -gl_Position.w);' : ''}
   if (cuO.w > 0. && P[3][3] < .5) {
-    float w = gl_Position.w; vec3 v = vec3((gl_Position.x + P[2][0] * w) / P[0][0], (gl_Position.y + P[2][1] * w) / P[1][1], -w);${whole ? ' if (cuC.x > 0.) v -= cuS.xyz * cuC.x * round(dot(v - cuO.xyz, cuS.xyz) / cuC.x);' : ''}${ink ? ' { float a = clamp(dot(v - cuO.xyz, cuS.xyz), -cuU.w, cuU.w) * cuO.w, s = dot(cuInk, cuS.xyz), u = dot(cuInk, cuU.xyz); cuInk += cuS.xyz * (s * (cos(a) - 1.) - u * sin(a)) + cuU.xyz * (u * (cos(a) - 1.) + s * sin(a)); }' : ''} v = curlV(v);${far ? ' vSeam = abs(dot(vCurl - cuO.xyz, cuS.xyz)) / cuU.w; if (cuC.y < .5) vSeam = min(1., vSeam);' : ''}
-    gl_Position = vec4(P[0][0] * v.x + P[2][0] * v.z, P[1][1] * v.y + P[2][1] * v.z, gl_Position.z + P[2][2] * (v.z + w), -v.z);${far ? ' { float a = clamp(dot(vCurl - cuO.xyz, cuS.xyz), -cuU.w * 1.13, cuU.w * 1.13) * cuO.w; vCuUp = cuU.xyz * cos(a) - cuS.xyz * sin(a); } vCurl = v; vDrawn = (inverse(viewMatrix) * vec4(v, 1.)).xyz;' : ''}${fog ? '\n#ifdef USE_FOG\n    vFogPos = v;\n#endif\n' : ''}${pts ? ' if (w > 0. && v.z < 0.) gl_PointSize *= clamp(w / -v.z, .1, 4.);' : ''}
+    float w = gl_Position.w; vec3 v = vec3((gl_Position.x + P[2][0] * w) / P[0][0], (gl_Position.y + P[2][1] * w) / P[1][1], -w);${whole ? ' if (cuC.x > 0.) v -= cuS.xyz * cuC.x * round(dot(v - cuO.xyz, cuS.xyz) / cuC.x);' : ''}${ink ? ' { float a = clamp(dot(v - cuO.xyz, cuS.xyz), -cuU.w, cuU.w) * cuO.w, s = dot(cuInk, cuS.xyz), u = dot(cuInk, cuU.xyz); cuInk += cuS.xyz * (s * (cos(a) - 1.) - u * sin(a)) + cuU.xyz * (u * (cos(a) - 1.) + s * sin(a)); }' : ''} v = curlV(v);${far ? ' vSeam = abs(dot(vCurl - cuO.xyz, cuS.xyz)) / cuU.w;' : ''}
+    gl_Position = vec4(P[0][0] * v.x + P[2][0] * v.z, P[1][1] * v.y + P[2][1] * v.z, gl_Position.z + P[2][2] * (v.z + w), -v.z);${far ? ' { float a = clamp(dot(vCurl - cuO.xyz, cuS.xyz), -cuU.w * 1.13, cuU.w * 1.13) * cuO.w; vCuUp = cuU.xyz * cos(a) - cuS.xyz * sin(a); } vCurl = v; vDrawn = (inverse(viewMatrix) * vec4(v, 1.)).xyz; if (vSeam > .9 && v.z < -1.) { float D = (vSeam - .9) * cuU.w * 1.5 - v.z; gl_Position.z = (P[3][2] - P[2][2] * D) / D * -v.z; }' : ''}${fog ? '\n#ifdef USE_FOG\n    vFogPos = v;\n#endif\n' : ''}${pts ? ' if (w > 0. && v.z < 0.) gl_PointSize *= clamp(w / -v.z, .1, 4.);' : ''}
   }${ink ? '\n  { vec2 d = (P * vec4(cuInk, 0.)).xy; float l = length(d); if (l > 1e-5) gl_Position.xy += d / l * uPx * 2. / uRes * gl_Position.w; }' : ''}
 }`;
 }
@@ -200,19 +201,44 @@ export const LAND = { uCurlB: { value: new THREE.Vector4(0, 0, 0, 905) }, /* how
 /** once a frame. The far land's coarse sheet, which reaches out to where it fades away, wears a see-through twin of its material, drawn over
  *  the finished sky; the finer one stays solid, drawn before it (no sky is worked out behind it). And what is out of view, or folded away, isn't drawn */
 export function dress(farland, scene, frustum, c) {
-  const B = LAND.uCurlB.value, plain = farland.materials, bent = bentOf(farland);
-  for (const m of farland.group.children) {
-    const i = Math.max(plain.indexOf(m.material), bent.indexOf(m.material)), up = c > 0; m.material = (up ? bent : plain)[i]; m.frustumCulled = !up; m.renderOrder = up && i ? -10 : 850; if (!up) { m.visible = true; continue; }
-    const b = m.geometry.boundingBox || (m.geometry.computeBoundingBox(), m.geometry.boundingBox);
-    m.visible = seesLand(frustum, m.position.x, m.position.z, b.max.x, i ? 8 : 3, Math.min(-3, b.min.y), b.max.y, 1, i ? B.w : 0, i ? RING.end + 20 : B.w);
-  }
+  for (const m of farland.group.children) wear(m, farland, frustum, c);
+  lay1st(farland, scene, c > 0);
   for (const o of scene.children) if (o.isPoints && (o.renderOrder === 901 || o.renderOrder === -20)) o.renderOrder = c > 0 ? -20 : 901; // (the stars, before it)
 }
+function wear(m, farland, frustum, c) {
+  const B = LAND.uCurlB.value, plain = farland.materials, bent = bentOf(farland), i = Math.max(plain.indexOf(m.material), bent.indexOf(m.material)), up = c > 0;
+  m.material = (up ? bent : plain)[i]; m.frustumCulled = !up; m.renderOrder = up && i ? -10 : 850; if (!up) { m.visible = true; return; }
+  const b = m.geometry.boundingBox || (m.geometry.computeBoundingBox(), m.geometry.boundingBox);
+  m.visible = seesLand(frustum, m.position.x, m.position.z, b.max.x, i ? 8 : 3, Math.min(-3, b.min.y), b.max.y, 1, i ? B.w : 0, i ? RING.end + 20 : B.w);
+}
+/** a tile laid after this frame's dressing: dressed at once. (It used to be drawn once as the flat land wears it, with great pale
+ *  triangles over the ceiling for that one frame, every time a new tile came in as one ran: jehoon's recording, Dec 30) */
+export function dressNew(m, farland, scene, frustum, c) { if (!(c > 0)) return; wear(m, farland, frustum, c); if (m.material === bentOf(farland)[1]) lay1st(farland, scene, true); }
 /** the two sheets' materials for while it is up */
 export function bentOf(farland) {
   return (farland.curled ||= farland.materials.map((m, i) => { const t = new THREE.ShaderMaterial({ vertexShader: '// CURLED\n' + m.vertexShader, fragmentShader: '// CURLED\n' + m.fragmentShader, side: m.side, transparent: i > 0 }); t.uniforms = { ...m.uniforms, ...LAND, uCoarse: { value: i }, uInner: { value: new THREE.Vector4() } }; return t; }));
 }
 
+/** at the very top the two sides overlap by a few metres (FAR_AIR; which of them is in front is clear: the further past the seam, the further back it counts, bentSource). The coarse sheet is see-through there, where the land fades into the sky, and laid over itself
+ *  it stood out in dark slivers along the ceiling's edge that jumped as one walked (jehoon, Dec 30). So its squares up there are first laid down as depth alone:
+ *  of the two only the nearer is then painted, once */
+const DEEP = /* glsl */ `
+uniform vec4 uInner, uCurlB; uniform sampler2D tReady; varying vec3 vW; varying float vSeam;
+void main(){
+  float r = distance(vW.xz, uCurlB.xy); if (vSeam > 1.012 || r < uCurlB.w - 24. || r > ${(RING.end - 0.5).toFixed(1)}) discard;
+  gl_FragColor = vec4(0.);
+}`;
+let deepMat = null; const deep = [];
+export function deepOf(farland) { const b = bentOf(farland)[1]; return (deepMat ||= new THREE.ShaderMaterial({ vertexShader: b.vertexShader, fragmentShader: DEEP, side: b.side, transparent: true, colorWrite: false, uniforms: b.uniforms })); }
+function lay1st(farland, scene, up) {
+  let n = 0; const bent = bentOf(farland)[1], lim = seam(BEND.k);
+  if (up) for (const m of farland.group.children) {
+    if (m.material !== bent || !m.visible) continue; const s = m.geometry.boundingBox.max.x, d = Math.abs((m.position.x + s / 2 - BEND.x) * BEND.sx + (m.position.z + s / 2 - BEND.z) * BEND.sz); if (d + s * 0.71 < lim * 0.98 || d - s * 0.71 > lim * 1.02) continue;
+    if (!deep[n]) { const o = deep[n] = new THREE.Mesh(m.geometry, deepOf(farland)); o.name = 'curl-deep'; o.frustumCulled = false; o.renderOrder = -11; scene.add(o); }
+    const o = deep[n++]; o.geometry = m.geometry; o.position.copy(m.position); o.visible = true;
+  }
+  for (; n < deep.length; n++) deep[n].visible = false;
+}
 const S1 = new THREE.Sphere(), plainSees = THREE.Frustum.prototype.intersectsSphere;
 /** is any of this square of land (its corner, its side; asked in n × n pieces) in view where it is drawn? top: past this share of the way to the
  *  seam it is folded away; from, to: only what lies that far (m) from one */

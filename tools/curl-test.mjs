@@ -104,4 +104,11 @@ const { isUp, NOON, SINKS, FLAT, UP, DOWN } = await import('../src/curl/hours.js
   const moved = L.unsew(); ok('taken back, all lies where it truly is, and the picture where it was', moved && !LOOP.on && LOOP.lap === 0 && LOOP.dx === 0 && LOOP.fl === 1 && Math.abs(LOOP.fx - LOOP.Vx) < 1e-9 && W.sample(px, pz).h === a && L.stale(0, 0, 1, 1) && Math.abs(L.pic(() => L.home(Qx, Qz))[0] - px) < 1e-6);
   L.lay(L.choose(W.land, x, z, 2 * Math.PI * R)); ok('and the next day it begins afresh', LOOP.fold && LOOP.fx === 0 && LOOP.fl === 0 && LOOP.alls === LOOP.s); }
 { const m = read('src/main.js'), g = read('src/glider.js'); ok('nothing holds a wing up in there', /down: \(\) => curl\.within/.test(m) && /ceiling: \(x, z, y\) => \(curl\.within/.test(m) && /const target = down\(\) \?/.test(g)); }
+{ // jehoon's recordings, Dec 30: dark slivers along the ceiling, and great pale triangles for a single frame as one ran
+  const b = read('src/curl/bend.js'), c = read('src/curl/index.js'), f = read('src/farland.js');
+  ok('where the two sides overlap at the top, the see-through sheet is painted once', /lay1st\(farland, scene, c > 0\)/.test(b) && /colorWrite: false/.test(b) && /\.\.\.bentOf\(land\), deepOf\(land\)/.test(c));
+  const { dress, dressNew, bentOf } = await import('../src/curl/bend.js'), mk = () => new THREE.ShaderMaterial({ vertexShader: FAR_SHADERS.vert(), fragmentShader: FAR_SHADERS.frag() }), land = { group: new THREE.Group(), materials: [mk(), mk()] }, sc = new THREE.Scene(), F = new THREE.Frustum(), tile = (i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(384, 1, 384), land.materials[i]); land.group.add(m); return m; };
+  tile(0); tile(1); B.BEND.k = 1 / R; dress(land, sc, F, 1); const m = [tile(0), tile(1)]; for (const q of m) dressNew(q, land, sc, F, 1); ok('a tile laid after the frame was dressed is dressed too, before it is drawn', m.every((q, i) => q.material === bentOf(land)[i]) && m[1].renderOrder === -10);
+  const p = tile(0); dressNew(p, land, sc, F, 0); ok('and wears its own on the flat land', p.material === land.materials[0]); B.BEND.k = 0;
+  ok('told of every tile as it is laid; and the next ones asked for in time', /api\.laid\(mesh\)/.test(f) && /farland\.laid = /.test(c) && /LOOP\.on \? 24 : 90/.test(f)); }
 console.log(`${n - bad}/${n}`); process.exit(bad ? 1 : 0);

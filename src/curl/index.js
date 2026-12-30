@@ -12,7 +12,7 @@
 // ?curl: the trial, for looking at it anywhere on the map: up once by itself, after that by the button. ?curl=300: another radius
 // (m); ?curl&ahead: what lies before and behind one rises instead of the two sides; ?curl&hold=1 (or .5): held so far closed.
 import * as THREE from 'three';
-import { BEND, LAND, RING, hookShaders, dress, bentOf } from './bend.js';
+import { BEND, LAND, RING, hookShaders, dress, dressNew, bentOf, deepOf } from './bend.js';
 import { SHEETS } from '../farland.js';
 import { blossomField } from '../blossom.js';
 import { createBake } from './bake.js';
@@ -57,7 +57,7 @@ export function createCurl({ renderer, scene, camera, params, tt, time, target }
   }
   /** its shaders, built ahead while the land still lies flat */
   function build() {
-    built = 1; const g = new THREE.Group(), geo = land.group.children[0].geometry; for (const m of bentOf(land)) g.add(new THREE.Mesh(geo, m)); for (const o of crowns.samples()) g.add(o);
+    built = 1; const g = new THREE.Group(), geo = land.group.children[0].geometry; for (const m of [...bentOf(land), deepOf(land)]) g.add(new THREE.Mesh(geo, m)); for (const o of crowns.samples()) g.add(o);
     compileFor(renderer, g, camera, scene, target()).catch(() => {}).then(() => { built = 2; });
   }
   function trialRound(dt, ready) {
@@ -94,7 +94,7 @@ export function createCurl({ renderer, scene, camera, params, tt, time, target }
   return {
     /** the far land and the near water, once they are made and before they are first drawn. d: what it asks of the game: { post, buzz, land(), aloft(), move(dx, dz), settled() } */
     meet(farland, env, flora, d) {
-      land = farland; partsOf = (k) => flora.partsOf(k); env.waterUniforms.uCurlB = LAND.uCurlB; env.waterUniforms.uCurlS = LAND.uCurlS; LAND.uCurlB.value.w = SHEETS[0].reach - 55; // (as far as the finer sheet is sure to lie)
+      land = farland; farland.laid = (m) => dressNew(m, farland, scene, F, was); partsOf = (k) => flora.partsOf(k); env.waterUniforms.uCurlB = LAND.uCurlB; env.waterUniforms.uCurlS = LAND.uCurlS; LAND.uCurlB.value.w = SHEETS[0].reach - 55; // (as far as the finer sheet is sure to lie)
       if (!d || trial) return; post = d.post; move = d.move; edge = createEdgeView((x, z) => ground0(x, z).h); stay = createStay({ C, land: ground0, flash: createFlash({ onStart: () => d.buzz('medium') }), ready, settled: d.settled, d: { ...d, ...ground(d, farland, flora) } });
       this.flash = stay;
     },
