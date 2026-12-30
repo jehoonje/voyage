@@ -11,8 +11,7 @@
 //   lakes       hollows filled to y = 0
 //   wood        where the trees stand (the same TILE of them over and over, thinned by the wood's own edge)
 //   the road    the metasequoia avenue goes right round, at z about ROAD. Where one comes in (u = 0) it is the very one at home that one
-//               was walking on (its bends, its rise and fall, its trees one by one: gate.js), for a couple of hundred metres; and there the
-//               land is still flat, and open to the sky: curlAt(u, z) says how far it has rolled up for one who gets that far
+//               was walking on (its bends, its rise and fall, its trees one by one: gate.js), for a couple of hundred metres.
 import { sstep, clamp, hash2 } from '../noise.js';
 import { homeRoad, homeRow, homeDecor } from './gate.js';
 
@@ -22,7 +21,6 @@ export const STEP = 3, NU = C / STEP, NZ = (Z1 - Z0) / STEP; // the sheet: 512 �
 export const TILE = 96;                                // m: the trees' pattern comes again after this
 export const WALK0 = 190, WALK1 = 1840;                // how far one can go along it
 export const ROAD = 906;                               // z: about where the road goes round
-export const CURL0 = 26, CURL1 = 250;                  // m from where one comes in: over these it curls up, from flat to closed
 export const MOUTH0 = 150, MOUTH1 = 1980;              // past these it draws together toward its two openings
 export const COIL = 384, COIL_Z = 330;                 // m: a turn of the ridge; where it crosses u = 0 first
 export const CREST = 13;                               // m: how high it stands
@@ -30,8 +28,6 @@ const COIL_COS = Math.cos(Math.atan2(COIL, C));
 
 export const wrap = (u) => u - Math.floor(u / C) * C;               // 0 … C
 export const near = (d) => d - Math.round(d / C) * C;               // the short way round: -C/2 … C/2
-/** how far it has curled up for one who has come as far as (u, z): 0 flat … 1 closed. (It does not lie down again: side.js) */
-export const curlAt = (u, z) => sstep(CURL0, CURL1, Math.hypot(near(u), z - ROAD));
 
 /** smooth noise that comes round again: cells of `cell` m (C must hold a whole number of them), -1 … 1 */
 export function around(u, z, cell, seed = 0) {

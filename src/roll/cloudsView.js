@@ -132,24 +132,25 @@ export function createClouds(scene, renderer) {
   const e = new THREE.Euler(0, 0, 0, 'ZYX'), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), inv = new THREE.Matrix4(), fwd = new THREE.Vector3(), size = new THREE.Vector2(); let far = null;
   return {
     group, list, base, plan, get ready() { return ready; }, get sheet() { return sheet; }, get done() { return done; }, work,
+    /** each has its picture, and what is before one's eyes looks as it should from there */
+    get settled() { return ready && list.every((c) => c.made && (!c.seen || c.off < 2)); },
     /** (testing) every picture as it should be this very frame */
     all() { for (const c of list) c.off = 1e6; refresh(1e9); },
     fetch() { if (fetching) return; fetching = true; Promise.all([fetch('assets/roll-clouds.bin').then((r) => r.arrayBuffer()), import('three/addons/libs/fflate.module.js')]).then(([b, z]) => { const u = z.gunzipSync(new Uint8Array(b)); read(u.byteOffset || u.byteLength !== u.buffer.byteLength ? u.slice().buffer : u.buffer); }).catch(() => { fetching = false; }); },
-    /** turned with the land to where they are for one at x, seen by `camera`; returns how much one is in the midst of one (0..1). k: how far it has
-     *  curled up: they gather as it does, and over the flat land there are none */
-    update(x, camera, k = 1) {
-      let inside = 0, blank = false; const g = Math.min(1, Math.max(0, (k - 0.08) / 0.6)), grown = g * g * (3 - 2 * g), eye = camera.position; group.visible = grown > 0.01 && ready; if (!ready) return 0; fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    /** turned with the land to where they are for one at x, seen by `camera`; returns how much one is in the midst of one (0..1) */
+    update(x, camera) {
+      let inside = 0, blank = false; const eye = camera.position; group.visible = ready; if (!ready) return 0; fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
       const px = renderer.getDrawingBufferSize(size).y / (2 * Math.tan((camera.fov * Math.PI) / 360));
       for (const c of list) {
-        const a = rolled(x + near(c.u - x), c.up, c.z, v); e.set(0, c.turn, a); q.setFromEuler(e); c.mesh.matrix.compose(v, q, s.setScalar(c.size * Math.max(grown, 0.3))); c.mesh.matrixWorld.copy(c.mesh.matrix);
+        const a = rolled(x + near(c.u - x), c.up, c.z, v); e.set(0, c.turn, a); q.setFromEuler(e); c.mesh.matrix.compose(v, q, s.setScalar(c.size)); c.mesh.matrixWorld.copy(c.mesh.matrix);
         c.own.uEye.value.copy(eye).applyMatrix4(inv.copy(c.mesh.matrix).invert()); c.sun.copy(GU.uSunW.value).applyQuaternion(q.invert());
-        v.copy(c.B.mid).applyMatrix4(c.mesh.matrix).sub(eye); const d = v.length(), w = d / (c.size * c.B.rad); c.d = d; c.seen = v.dot(fwd) > -c.size; c.own.uShow.value = grown * Math.min(1, Math.max(0, (w - 0.45) / 0.5));
+        v.copy(c.B.mid).applyMatrix4(c.mesh.matrix).sub(eye); const d = v.length(), w = d / (c.size * c.B.rad); c.d = d; c.seen = v.dot(fwd) > -c.size; c.own.uShow.value = Math.min(1, Math.max(0, (w - 0.45) / 0.5));
         inside = Math.max(inside, 1 - Math.min(1, Math.max(0, (w - 0.42) / 0.5))); if (!c.made) blank = true; c.off = slip(c, px);
       }
       if (!far) far = list.slice(); far.sort((a, b) => b.d - a.d); far.forEach((c, i) => { c.mesh.renderOrder = 950 + i * 0.01; });
       refresh(blank ? WORK * 3 : WORK); // (till there is a picture of each: more at once)
       for (const c of list) c.mesh.visible = c.made && c.own.uShow.value > 0.003;
-      return grown > 0.01 ? inside * grown : 0;
+      return inside;
     },
   };
 }

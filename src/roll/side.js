@@ -6,15 +6,15 @@
 // round: C metres on, one stands where one stood. One jumps higher and runs quicker here, as the place is large.
 //
 // Going in (or out): the screen is cleared, the view goes white for a moment, and in it the lands change places (../flash.js). One is on the same avenue, as far along it
-// and as far to its side, going the same way as quickly, in the same light; and only then, as one walks on, does the land begin to curl up
-// ahead and behind. Once it is up it stays up, whatever one does (jumps, swims, runs out of breath, shuts the game or puts it away: `kept`), and lies
-// down only for one who has gone out by the way out. That is on the road where one came in, and the map
+// and as far to its side, going the same way as quickly, and the land is all the way up
+// ahead and behind already: the white does not clear till every bit of it is there (index.js settled). It stays up, whatever one does (jumps, swims, runs out of
+// breath, shuts the game or puts it away: `kept`); one is on flat land again only when one has gone out by the way out. That is on the road where one came in, and the map
 // (map.js), nothing in the land or on the screen, shows the way to it. It leads out from either side.
 //
 // A trial: no ride, wing, hook, making or diving in here yet, and nobody else to meet.
 import * as THREE from 'three';
 import { createRollWorld } from './index.js';
-import { drawn, near, C, WALK0, WALK1, ROAD, curlAt, roadY, roadZ, offRoad, lakeAt } from './land.js';
+import { drawn, near, C, WALK0, WALK1, ROAD, roadY, roadZ, offRoad, lakeAt } from './land.js';
 import * as LAND from './land.js'; // (whole: for looking at it from outside)
 import { rolled, unrolled } from './bend.js';
 import { gate, byGate, fromGate, crosses, through, inward, outward, sideIn, TURN, LIP } from './gate.js';
@@ -36,7 +36,7 @@ const NAMES = { avenue: 'Where the Avenue Rises', ridge: 'The Winding Ridge', la
 /** d: what it needs of the game (main.js, as other/side.js has it, and canCross) */
 export function createRollSide(d) {
   const { renderer, scene, camera, post, hero, P, cam, tt, buzz } = d, body = typeof document !== 'undefined' ? document.body : null;
-  let w = null, on = false, was0 = null, phys = null, fx = null, cry = null, stage = 0, base = null, start = null, moveRef = null, placeT = 0, kind = '', edge = 0, hudT = 0, radarT = 0, ctxT = 0, up = 1, came = false, set = false, keepT = 0, px = P.x, pz = P.z, send = null;
+  let w = null, on = false, was0 = null, phys = null, fx = null, cry = null, stage = 0, base = null, start = null, moveRef = null, placeT = 0, kind = '', edge = 0, hudT = 0, radarT = 0, ctxT = 0, stride = 1, frames = 0, came = false, set = false, keepT = 0, px = P.x, pz = P.z, send = null;
   const lookAt = new THREE.Vector3(), flat = { x: 0, y: 0 }, v3 = new THREE.Vector3(), view_ = createGateView(), $ = (id) => document.getElementById(id);
   const flash = createFlash({ onStart() { sfx.play('swish', { jitter: 0.05 }); buzz('medium'); } }), map = createRollMap({ P, tt });
   const land = { groundAt: (x, z) => drawn(x, z), drawn };
@@ -50,7 +50,7 @@ export function createRollSide(d) {
   function prepare(ms) {
     make();
     if (stage === 0) { if (w.prepare(ms)) stage = 1; }
-    else if (stage === 1) { stage = 2; const T = post.target, done = () => { stage = 3; }; w.bend(0, 1); w.update(0, 0, 0, drawn(0, ROAD), ROAD, camera); Promise.all([compileFor(renderer, w.scene, camera, w.scene, T), compileFor(renderer, hero.root, camera, w.scene, T)]).then(done, done); }
+    else if (stage === 1) { stage = 2; const T = post.target, done = () => { stage = 3; }; w.bend(0); w.update(0, 0, 0, drawn(0, ROAD), ROAD, camera); Promise.all([compileFor(renderer, w.scene, camera, w.scene, T), compileFor(renderer, hero.root, camera, w.scene, T)]).then(done, done); }
     else if (stage === 3) { if (!send) send = [...pictures()]; else if (send.length) renderer.initTexture(send.pop()); else stage = 4; } // (its pictures sent to the card, one to a frame)
     return stage >= 4;
   }
@@ -63,19 +63,19 @@ export function createRollSide(d) {
   /* ---------- in, and out again ---------- */
   function enter() {
     on = true; body.classList.add('roll'); w.scene.add(hero.root); camera.near = 0.3; camera.far = w.view; camera.updateProjectionMatrix(); d.onEnter(); d.map.setOver(map);
-    P.leap = LEAP; P.light = LIGHT_G; P.pace = 1; P.grip = null; P.surf = 0; P.wind = null; P.dive = false; P.riding = false; P.hooked = false; P.swim = false; moveRef = null; was0 = null; kind = ''; placeT = 1.2; edge = 0;
+    P.leap = LEAP; P.light = LIGHT_G; P.pace = 1; P.grip = null; P.surf = 0; P.wind = null; P.dive = false; P.riding = false; stride = 1; P.hooked = false; P.swim = false; moveRef = null; was0 = null; kind = ''; placeT = 1.2; edge = 0;
     post.setUnder(0, 0, new THREE.Color(0, 0, 0)); post.setHeat(0); post.setGlare(0); AIR.uPulseC.value.w = 0; AIR.uPulseC2.value.w = 0; sfx.setEcho([]); sfx.plaza(0);
   }
   function leave() {
     on = false; forget(); d.map.setOver(null); body.classList.remove('roll'); scene.add(hero.root); camera.far = 3600; camera.near = 0.3; camera.updateProjectionMatrix(); P.leap = 1; P.light = 1; P.surf = 0; P.wind = null; AIR.uPulseC.value.w = 0; AIR.uPulseC2.value.w = 0;
   }
   function goIn() {
-    const asked = start; start = null; came = !asked; w.take(scene.fog);
+    const asked = start; start = null; came = !asked; w.take();
     if (asked) { // straight in, to a place asked for (testing); home's own place stays what it was
-      const s = asked; base = s.base || { x: P.x, z: P.z }; enter(); P.x = s.x; P.z = s.z; P.face = s.face; cam.yaw = s.yaw ?? s.face + Math.PI; cam.pitch = s.pitch ?? 0.1; cam.dist = cam.cur = s.dist ?? 11; P.vx = P.vz = 0; up = s.up ?? (s.flat ? curlAt(P.x, P.z) : 1);
+      const s = asked; base = s.base || { x: P.x, z: P.z }; enter(); P.x = s.x; P.z = s.z; P.face = s.face; cam.yaw = s.yaw ?? s.face + Math.PI; cam.pitch = s.pitch ?? 0.1; cam.dist = cam.cur = s.dist ?? 11; P.vx = P.vz = 0;
     } else {
       const q = byGate(P.x, P.z), f = fromGate(-6.5, 0), a = TURN(), sp = Math.hypot(P.vx, P.vz), h = Math.atan2(P.vx, P.vz), keep = moveRef, rise = P.y - d.floor(P.x, P.z); base = { x: f.x, z: f.z };
-      enter(); P.x = Math.max(q.on + LIP * 2, LIP + 0.1); P.z = ROAD - sideIn(q.side); P.face = inward(P.face); cam.yaw += a; moveRef = keep; P.vx = Math.sin(h + a) * sp; P.vz = Math.cos(h + a) * sp; up = 0;
+      enter(); P.x = Math.max(q.on + LIP * 2, LIP + 0.1); P.z = ROAD - sideIn(q.side); P.face = inward(P.face); cam.yaw += a; moveRef = keep; P.vx = Math.sin(h + a) * sp; P.vz = Math.cos(h + a) * sp; stride = 0;
       if (rise > 0.3 && !P.grounded) { P.y = drawn(P.x, P.z) + rise; d.save(); return; } // (in the middle of a jump: it goes on)
       P.vy = 0;
     }
@@ -90,11 +90,12 @@ export function createRollSide(d) {
   const tell = () => d.toast('Hidden place', tt('The land curls up'), tt('The map shows the way out'));
   /** begin going over (either way): the screen cleared, white, and then the lands change places */
   const cross = (at) => flash.start({
-    ready: () => on || prepare(14), act() { if (on) goOut(); else { d.putAway(true); goIn(); } },
+    ready: () => on || prepare(14), act() { frames = 0; if (on) goOut(); else { d.putAway(true); goIn(); } },
+    clear: () => ++frames > 5 && (!on || w.settled),
     done() { if (on && came && d.progress.know(KNOWN)) { d.map.request?.(); d.save(); tell(); } },
   }, at);
   /** what is needed to be back in here, just so, after the game was shut (kept.js): on this device */
-  const keep = () => { if (on) keepIn({ x: P.x, z: P.z, face: P.face, yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, up, base }); };
+  const keep = () => { if (on) keepIn({ x: P.x, z: P.z, face: P.face, yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, base }); };
 
   /* ---------- a frame of it ---------- */
   function step(dt, now) {
@@ -105,7 +106,7 @@ export function createRollSide(d) {
     const yaw = moveRef === null ? cam.yaw : moveRef, fx_ = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
     let mx = fx_ * -inp.y + rx * inp.x, mz = fz * -inp.y + rz * inp.x; const ml = Math.hypot(mx, mz); let wx = 0, wz = 0;
     if (ml > 0.01 && inp.mag > 0.08) { mx /= ml; mz /= ml; wx = mx * inp.mag; wz = mz * inp.mag; let q = Math.atan2(mx, mz) - P.face; q = Math.atan2(Math.sin(q), Math.cos(q)); P.face += q * Math.min(1, dt * 12); }
-    up = Math.max(up, curlAt(P.x, P.z)); d.stride(); P.pace *= 1 + (FLEET - 1) * up; P.jumpH *= 1 + (LEAP - 1) * up; P.light = 1 + (LIGHT_G - 1) * up;
+    stride = Math.min(1, stride + dt / 2.5); d.stride(); P.pace *= 1 + (FLEET - 1) * stride; P.jumpH *= LEAP; P.light = LIGHT_G; // (one who has just walked in gets into one's stride, not all at once)
     const was = P.swim, ph = phys.step(P, dt, wx, wz, inp.run); trunks();
     const out = P.z < WALK0 ? -1 : P.z > WALK1 ? 1 : 0; if (out) { P.z = out < 0 ? WALK0 : WALK1; if (P.vz * out > 0) P.vz = 0; if (edge <= 0) { edge = 30; d.toast('Autumn', tt('Only mist from here on'), tt('The land draws in toward the light from here')); buzz('light'); } } edge -= dt;
     if (P.x > 4 * C || P.x < -4 * C) { const s = -Math.sign(P.x) * 4 * C; P.x += s; camera.position.x += s; w.trees.again(); }
@@ -115,7 +116,7 @@ export function createRollSide(d) {
     P.land = Math.max(0, P.land - dt * 3); const hs = Math.hypot(P.vx, P.vz); hero.animate(dt, P, hs, pose);
     if (prefs.follow && inp.mag > 0.12 && hs > 0.6 && d.lookIdle()) { const q = Math.atan2(Math.sin(P.face + Math.PI - cam.yaw), Math.cos(P.face + Math.PI - cam.yaw)); if (Math.abs(q) < 2.4) cam.yaw += Math.sign(q) * Math.min(Math.abs(q), 1.5 * Math.min(1, hs / 3) * Math.min(1, Math.abs(q) / 0.6) * dt); }
     if (!flash.busy && was0 !== null && Math.abs(P.x - was0) < 5) { const a = near(was0), b = near(P.x), s = P.z - roadZ(0), y = P.y - roadY(0); if (through(a, b, s, y) || through(-a, -b, s, y)) cross(); } // (from either side)
-    was0 = P.x; w.bend(P.x, up); view(dt); w.update(dt, now, P.x, P.y, P.z, camera);
+    was0 = P.x; w.bend(P.x); view(dt); w.update(dt, now, P.x, P.y, P.z, camera);
     cry.update(); fx.update(dt, camera.position); d.lamp(dt);
     const lake = lakeAt(P.x, P.z); sfx.listen(P.x, P.z); if (lake > -1.2) sfx.loop('beach', Math.min(0.35, (lake + 1.2) * 0.35)); sfx.loop('amb:forest', 0.55); if (P.swim) sfx.loop('swim', 0.25 + 0.75 * Math.min(1, hs / 2.5)); sfx.update();
     d.emoji(dt); d.radio(); hud(dt); d.autoRes(now); draw(now);
@@ -135,15 +136,15 @@ export function createRollSide(d) {
   function hud(dt) {
     d.clock(dt); if ((ctxT -= dt) <= 0) { ctxT = 0.15; d.context(); } if ((hudT -= dt) <= 0) { hudT = 0.3; d.chips(); }
     if ((radarT -= dt) <= 0) { radarT = 0.2; map.warm(400); if (!body.classList.contains('cinema') && !d.map.open) { if (body.classList.contains('radar-min')) d.arrow(); else d.map.radar(d.radarCv); } }
-    if ((placeT -= dt) <= 0) { placeT = 1.5; if (flash.busy) return; const q = offRoad(P.x, P.z) < 26 ? 'avenue' : P.z > 1560 || P.z < 420 ? 'far' : lakeAt(P.x, P.z) > -0.6 ? 'lake' : drawn(P.x, P.z) > 15 ? 'ridge' : 'wood'; if (q !== kind) { kind = q; d.progress.showPlaceAs('roll:' + q, tt(NAMES[q]), tt('The Rolled Autumn')); } }
+    if ((placeT -= dt) <= 0) { placeT = flash.busy ? 0.1 : 1.5; if (flash.busy) return; const q = offRoad(P.x, P.z) < 26 ? 'avenue' : P.z > 1560 || P.z < 420 ? 'far' : lakeAt(P.x, P.z) > -0.6 ? 'lake' : drawn(P.x, P.z) > 15 ? 'ridge' : 'wood'; if (q !== kind) { kind = q; d.progress.showPlaceAs('roll:' + q, tt(NAMES[q]), tt('The Rolled Autumn')); } }
   }
-  function draw(now) { d.daze(now); const g = w.grade; post.setGate(view_.inside(0.016, camera.position, flash.mode !== 'open')); post.setSun(w.skyLike.uDir.value, w.sunColor, g.dusk, g.day, 1500 - 600 * (1 - up), 0); post.render(w.scene, camera, now / 1000, g.dusk, g.night, 0, w.skyLike); }
+  function draw(now) { d.daze(now); const g = w.grade; post.setGate(view_.inside(0.016, camera.position, flash.mode !== 'open')); post.setSun(w.skyLike.uDir.value, w.sunColor, g.dusk, g.day, 1500, 0); post.render(w.scene, camera, now / 1000, g.dusk, g.night, 0, w.skyLike); }
 
   const passage = { on: false, heard: false, mode: 'idle', pose: null, aim: () => false, called() {}, update() {}, flash: () => ({ k: 0, L: null }), cross() {} };
   return {
     passage, step, draw, FLEET, LEAP, trial: true, mapped: true,
     get on() { return on; }, get busy() { return on || start !== null || (flash.held && !on); }, get held() { return flash.held; }, get covered() { return !on && flash.veil >= 1; },
-    get base() { return base || P; }, get world() { return w; }, get gate() { return view_; }, get up() { return up; }, land: LAND, get ready() { return stage >= 4; }, get from() { return null; }, get veil() { return flash.veil; }, flash, keep,
+    get base() { return base || P; }, get world() { return w; }, get gate() { return view_; }, land: LAND, get ready() { return stage >= 4; }, get from() { return null; }, get veil() { return flash.veil; }, flash, keep,
     rides: { items: () => [], pick() {} }, get riding() { return false; }, get flying() { return false; }, ufoOff() {}, ufoGhost: () => null, thrown: null, ufo: null,
     sea: () => (on ? (x, z) => ({ h: drawn(x, z) }) : null), chestNear: false, wing: { active: false }, wingGhost: () => null, canWing: false, canLeap: false, openWing() {}, foldWing() {}, opening: false, openChest() {},
     where: () => null, resume() {}, answer: () => ({ k: 0, L: null }),
@@ -175,10 +176,10 @@ export function createRollSide(d) {
 export function either(lens, roll) {
   return new Proxy(lens, { get(_, k) { const s = roll.busy ? roll : lens, v = s[k]; return typeof v === 'function' ? v.bind(s) : v; } });
 }
-/** where ?roll starts one: out on the road, the land all the way up; ?roll=u,z[,face[,pitch]] anywhere; ?roll=in just come in, the land still flat */
+/** where ?roll starts one: out on the road, the land all the way up; ?roll=u,z[,face[,pitch]] anywhere; ?roll=in just come in */
 export function rollStart(text) {
   const [x, z, face, pitch] = String(text || '').split(',').map(Number);
   if (Number.isFinite(x) && Number.isFinite(z) && text) return { x, z, face: Number.isFinite(face) ? face : 0, pitch: Number.isFinite(pitch) ? pitch : 0.06, dist: 11 };
-  if (text === 'gate' || text === 'in') return { x: 6, z: ROAD, face: Math.PI / 2, pitch: 0.12, dist: 8.5, flat: true };
+  if (text === 'gate' || text === 'in') return { x: 6, z: ROAD, face: Math.PI / 2, pitch: 0.12, dist: 8.5 };
   return { x: 300, z: roadZ(300), face: Math.PI / 2, pitch: 0.02, dist: 10 };
 }
