@@ -4,7 +4,9 @@
 import { CELL } from '../progress.js';
 import { C, WALK0, WALK1, near, lakeAt, offRoad, avenueAt, cover, drawn, roadZ } from './land.js';
 import { hash2 } from '../noise.js';
-import { away } from './exitView.js';
+
+/** how far the way out is from (x, z), the short way round (m), as it is said */
+export const away = (x, z = roadZ(0)) => { const d = Math.hypot(near(x), z - roadZ(0)); return d < 100 ? Math.max(5, Math.round(d / 5) * 5) : Math.round(d / 10) * 10; };
 
 const RUST = [176, 74, 36], WINE = [126, 44, 32], GOLD = [206, 138, 58], STRAW = [198, 158, 98], PATH = [226, 198, 146], RIDGE = [212, 170, 116], WATER = [66, 142, 168], DEEP = [30, 88, 122], EXIT = '#fff1c4', INK = '#5a3a08';
 const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), N = C / CELL, O = {};

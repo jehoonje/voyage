@@ -84,7 +84,7 @@ export function createRollWorld({ renderer, env }) {
     /** once a frame, the bend set and the camera placed */
     update(dt, now, x, y, z, camera) {
       const t = (now / 1000) % 20000, open = 1 - k; camera.updateMatrixWorld();
-      ground.update(x, z, t); trees.update(x, z, camera); mist += (clouds.update(x, camera, k, dt) - mist) * Math.min(1, dt * 3); drift.update(dt, x, z, camera, t);
+      ground.update(x, z, t); trees.update(x, z, camera); mist += (clouds.update(x, camera, k) - mist) * Math.min(1, dt * 3); drift.update(dt, x, z, camera, t);
       lakes(); skyU.uK.value = k; homeSky.visible = open > 0.01; skyMat.blendAlpha = 1 - sstep(0.1, 0.8, k); homeSky.position.copy(camera.position); homeSky.updateMatrix(); homeSky.updateMatrixWorld();
       if (Math.abs(k - aimed) > 0.002) { aimed = k; sunAt.lerpVectors(H.dir, own, sstep(0.05, 0.9, k)).normalize(); aim(); }
       // the light: home's, turning into this land's own
