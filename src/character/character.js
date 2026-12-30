@@ -261,8 +261,12 @@ ${CLAMP}
 }
 
 /* ================= baking (worker pool + cache) ================= */
-let workers = null, seq = 0;
+let workers = null, seq = 0, quiet = 0, watch = 0;
 const pending = new Map();
+const QUIET = 6; // s with work given out and not a word from any worker: they are gone (a phone lets go of a page's workers while it is away, in a
+// browser signing in, say; or their script never came). What they had is made here instead, and so is all that follows: else one stood in the plain first clothes for good
+function giveUp() { const l = [...pending.values()]; pending.clear(); for (const w of workers || []) try { w.terminate(); } catch { /* gone already */ } workers = []; for (const p of l) here(p.kind, p.params, p.quality).then(p.resolve, p.reject); }
+function keepWatch() { if (watch) return; quiet = 0; watch = setInterval(() => { if (!pending.size) { clearInterval(watch); watch = 0; } else if (++quiet > QUIET) giveUp(); }, 1000); } // (counted by ticks: none while the page sleeps)
 function pool() {
   if (workers) return workers;
   workers = [];
@@ -273,10 +277,11 @@ function pool() {
       const w = new Worker(new URL('./bake.worker.js', import.meta.url), { type: 'module' });
       w.load = 0;
       w.onmessage = (e) => {
-        const p = pending.get(e.data.id); if (!p) return;
+        quiet = 0; const p = pending.get(e.data.id); if (!p) return;
         pending.delete(e.data.id); w.load--;
         if (e.data.error) p.reject(new Error(e.data.error)); else p.resolve(e.data.r);
       };
+      w.onerror = () => { if (workers && workers.includes(w)) giveUp(); }; // (its script would not load, or it fell over)
       workers.push(w);
     } catch { /* module workers unsupported: bake inline */ }
   }
@@ -290,11 +295,15 @@ function bakeRaw(kind, params, quality) {
     w.load++;
     return new Promise((resolve, reject) => {
       const id = ++seq;
-      pending.set(id, { resolve, reject });
+      pending.set(id, { resolve, reject, kind, params, quality }); keepWatch();
       w.postMessage({ id, kind, params, quality });
     });
   }
-  inline = inline || import('./bake.js');
+  return here(kind, params, quality);
+}
+/** made on the page's own thread */
+function here(kind, params, quality) {
+  inline = inline || import('./bake.js').catch((e) => { inline = null; throw e; }); // (asked for again next time)
   return inline.then((m) => new Promise((r) => setTimeout(() => r(m.bake(kind, params, quality)), 0)));
 }
 const GEO = new Map();

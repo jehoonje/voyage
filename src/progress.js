@@ -1,4 +1,5 @@
 // Exploration progress: revealed cells, XP / level, regions, biomes, HUD, toasts, save.
+import { wait } from './wait.js';
 import { sanitizeRelics } from './relics.js';
 import { sanitizeFinds } from './treasureList.js';
 import { regionNameOf } from './regionNames.js';
@@ -145,7 +146,7 @@ export function createProgress() {
   const PLACE_AFTER = 2000;
   const placeShown = [];
   let placeKey = '', placeTimer = 0;
-  const toastsQuiet = () => (!busy && !queue.length) || document.body.classList.contains('toast-off');
+  const toastsQuiet = () => ((!busy && !queue.length) || document.body.classList.contains('toast-off')) && !wait.on; // (nor behind the waiting sheet: wait.js)
   function showPlace(rk) {
     placeKey = rk; clearTimeout(placeTimer);
     const pl = $('place');

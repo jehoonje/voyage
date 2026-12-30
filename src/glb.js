@@ -116,9 +116,10 @@ export function createModels(files = MODEL_FILES) {
     pump();
   }
   /** the game wants this one now: to the front of the queue */
-  const wanted = new Set(); let onWait = null; // models the game asked for and is waiting on (a little "loading" note)
+  const wanted = new Set(), lost = new Set(); let onWait = null; // models the game asked for and is waiting on (a little "loading" note)
   function hurry(key) {
-    if (files[key] && !wanted.has(key)) { wanted.add(key); if (onWait) onWait(wanted.size); }
+    if (files[key] && !wanted.has(key) && !lost.has(key)) { // (one that would not come is not waited for)
+      wanted.add(key); if (onWait) onWait(wanted.size); }
     const i = queue.indexOf(key);
     if (i > 0) { queue.splice(i, 1); queue.unshift(key); }
   }
@@ -127,7 +128,7 @@ export function createModels(files = MODEL_FILES) {
       const key = queue.shift(), url = files[key];
       active++;
       loader.load(url, (gltf) => { active--; pending--; onLoad(key, gltf); pump(); },
-        undefined, () => { active--; pending--; failed++; if (pending === 0) while (waiting.length) waiting.shift()(); pump(); });
+        undefined, () => { active--; pending--; failed++; lost.add(key); if (wanted.delete(key) && onWait) onWait(wanted.size); if (pending === 0) while (waiting.length) waiting.shift()(); pump(); });
     }
   }
   function onLoad(key, gltf) {
@@ -251,6 +252,8 @@ export function createModels(files = MODEL_FILES) {
     onWaiting(f) { onWait = f; },
     get ready() { return templates.size > 0 && pending === 0; },
     get loaded() { return templates.size; },
+    /** how many the game has asked for and not had yet */
+    get wanted() { return wanted.size; },
     get failed() { return failed; },
     size, make, parts, boxOf,
     has: (key) => { if (templates.has(key)) return true; hurry(key); return false; },

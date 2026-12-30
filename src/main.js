@@ -107,7 +107,8 @@ import { createMelt } from './curl/melt.js';
 import { createNet, cleanName } from './net.js';
 import { isClean, shown } from './clean.js';
 import { createSafety } from './safety.js';
-import { appBooted, appBusy, appWaiting, isApp, WEB, appLinks } from './native.js';
+import { wait, sleep } from './wait.js';
+import { appBooted, appWaiting, isApp, WEB, appLinks } from './native.js';
 import { watchForUpdate } from './update.js';
 import { supabase } from './supabase.js';
 import { createWorldDB } from './worlddb.js';
@@ -410,7 +411,7 @@ const signs = createSigns(scene, {
 const wdb = createWorldDB({ offline: NET_LOCAL });
 const net = createNet({
   scene, camera, local: NET_LOCAL, onEvent: netEvent,
-  beastOf: (p, n, dt) => beastOf(p, side.on ? 0 : n, dt), // someone in an animal mask (folk/beasts.js)
+  beastOf: (p, n, dt) => beastOf(p, side.on && !lensSide.on ? 0 : n, dt), // someone in an animal mask (folk/beasts.js)
   hidePeer: (id) => safety.peerBlocked(id), // someone you blocked isn't drawn
   ring: { across, beside: (q) => ringBeside(q, P.x, P.z, sample, land) }, // (in the blossom hills curled up into a ring: who is over its seam is near)
   onDeck: (id, q, v, dt) => { if (!side.on) bridges.peer(id, q, v, dt); }, // someone on a rope bridge: on its planks as they hang here
@@ -422,7 +423,7 @@ const net = createNet({
   // what another player rides or flies, drawn under them
   ghost: (md, id, char) => {
     const [k, kind, seat, along, driver] = md.split(':');
-    return k === 'r' ? vehicles.ghost(kind) : k === 'b' ? raft.ghost(kind, Number(seat) || 0, along === 'p' ? driver : null, id) : k === 'g' ? (side.on ? null : glider.ghost()) : k === 'w' ? (side.on ? side.wingGhost(char) : glider.ghostSuit(char)) : k === 'd' ? (side.on ? null : dolphins.ghost(char)) : k === 'u' ? (side.on ? side.ufoGhost() : null) : k === 'h' ? grapple.ghost(md, char) : null;
+    return k === 'r' ? vehicles.ghost(kind) : k === 'b' ? raft.ghost(kind, Number(seat) || 0, along === 'p' ? driver : null, id) : k === 'g' ? (side.on ? null : glider.ghost()) : k === 'w' ? (side.on ? side.wingGhost(char) : glider.ghostSuit(char)) : k === 'd' ? (side.on ? null : dolphins.ghost(char)) : k === 'u' ? (side.on ? side.ufoGhost() : null) : k === 'h' ? (lensSide.on ? lensSide.hookGhost(md, char) : side.on ? null : grapple.ghost(md, char)) : null;
   },
   // what you have put up close by, for the players around you (and anyone who turns up later)
   share: () => {
@@ -692,10 +693,11 @@ function wearGrapple(on) {
   progress.setGrappleWorn(!!on);
   try { localStorage.setItem(GRAPPLE_WORN, on ? '1' : ''); } catch { /* not kept */ }
   const grappleWorn = !!on;
-  if (!grappleWorn) grapple.reset();
+  if (!grappleWorn) { grapple.reset(); if (lensSide.hook) lensSide.hook.reset(); }
   progress.toast('Grapple Hook', tt(grappleWorn ? 'On · its button is over Run' : 'Taken off'), '');
 }
 const FIST = [0, -0.06, 0];
+const hookHands = (top, low) => { if (!hero.root.visible) return false; hero.point('handR', FIST, top); hero.point('handL', FIST, low); return true; }, hookModel = () => models.make('grappleHook', { raw: true });
 const grapple = createGrapple({ scene, P, world, fx, sfx, buzz,
   canUse: () => wornNow() && grappleOwned() && !museum.inside && !mines.inside() && !indoorsNow(), // (not in the museum's hall, a mine, a house's room or an igloo)
   // no tree hooked through a wall or a roof, and the wire draws you in only as far as the walls let it (physics.js)
@@ -703,8 +705,7 @@ const grapple = createGrapple({ scene, P, world, fx, sfx, buzz,
   moveTo: (x, y, z) => physics.moveTo(P, x, y, z),
   // the line leaves the right fist (the one it is thrown with, and the upper one on the rope); on the wire it runs on
   // through the left fist below it. The fist: 6 cm down the hand from the wrist (as tools/grapple.blend.py has it)
-  hands: (top, low) => { if (!hero.root.visible) return false; hero.point('handR', FIST, top); hero.point('handL', FIST, low); return true; },
-  hookModel: () => models.make('grappleHook', { raw: true }),
+  hands: hookHands, hookModel,
   level: () => progress.state.lvl }); // (from Lv.11 it reaches a little further each level: grappleReach)
 const winged = () => !!(progress.wing && progress.wing.on);
 /* the wingsuit (wingsuit.js): from the other side's vale; while it is worn it opens where the paraglider would */
@@ -1007,17 +1008,20 @@ const tour = createTour({
 const animals = createAnimals(scene);
 /* the animal masks (folk/beasts.js): on your own feet, with nothing in hand, you go about as the animal. ?mask=wolf tries one on */
 const MASK_TRY = BEASTS[DEBUG.get('mask')] ? DEBUG.get('mask') : '';
-const mask = createMask({ scene, animals, P, camera, hero, worn: () => rewards.value('beast', MASK_TRY), puff: (x, y, z) => { fx.smoke(x, y, z, 10, 0xe8e2d4); sfx.play('pluck', { vol: 0.3, rate: 0.7, ui: true }); },
-  free: () => started && !side.busy && !side.on && !tour.active && !P.swim && !P.dive && !raft.aboard && !raft.busy && !vehicles.riding && !glider.active && !dolphins.riding && !lookouts.holding && !homes.holding && !homes.placing && !actions.sitting && !actions.busy && !work.busy
+/* (on the other side of a sky lens too: in that scene, on that land) */
+const maskScene = () => (lensSide.on ? lensSide.world.scene : scene), maskGround = (x, z) => (lensSide.on ? lensSide.ground(x, z) : sample(x, z).h), maskPuff = (x, y, z, n) => (lensSide.on ? lensSide : fx).smoke(x, y, z, n, 0xe8e2d4);
+const mask = createMask({ scene: maskScene, ground: maskGround, animals, P, camera, hero, worn: () => rewards.value('beast', MASK_TRY), puff: (x, y, z) => { maskPuff(x, y, z, 10); sfx.play('pluck', { vol: 0.3, rate: 0.7, ui: true }); },
+  free: () => started && (!side.busy || (lensSide.on && lensSide.free)) && !tour.active && !P.swim && !P.dive && !raft.aboard && !raft.busy && !vehicles.riding && !glider.active && !dolphins.riding && !lookouts.holding && !homes.holding && !homes.placing && !actions.sitting && !actions.busy && !work.busy
     && !indoorsNow() && !mines.inside() && !museum.inside && !grapple.busy && !folk.sitting && !folk.talking && !hunting.scoped && !hunting.down && !fishing.active && !coffee.active && !iglooGame.active && !decor.on && !camp.busy && !camp.observing && !driverView.on && !(lamp.k > 0.05) });
 if (NET_LOCAL) window.__mask = mask; // (for looking at it from outside, as with the folk above)
 /** another player in a mask: their animal under their name. Returns how high the name stands, or 0 */
 const theirs = new Map();
 function beastOf(p, n, dt) {
   const k = BEAST_KINDS[n - 1] || ''; let b = theirs.get(p.id);
-  if (!k) { if (b) { b.off(); theirs.delete(p.id); fx.smoke(p.P.x, p.P.y + 0.6, p.P.z, 8, 0xe8e2d4); } return 0; }
-  if (!b) theirs.set(p.id, (b = createBeast(scene, animals)));
-  if (b.kind !== k) { if (!b.be(k)) return 0; fx.smoke(p.P.x, p.P.y + 0.6, p.P.z, 8, 0xe8e2d4); }
+  if (b && b.strayed) { b.off(); theirs.delete(p.id); b = null; } // (of the land one has come from)
+  if (!k) { if (b) { b.off(); theirs.delete(p.id); maskPuff(p.P.x, p.P.y + 0.6, p.P.z, 8); } return 0; }
+  if (!b) theirs.set(p.id, (b = createBeast(maskScene, animals, maskGround)));
+  if (b.kind !== k) { if (!b.be(k)) return 0; maskPuff(p.P.x, p.P.y + 0.6, p.P.z, 8); }
   b.update(dt, performance.now(), p.P, p.v || 0, camera); return BEASTS[k].tag;
 }
 const swampLife = createSwampLife(scene); // the swamps' crocodiles, herons and cranes
@@ -2945,6 +2949,7 @@ let grappleAim = [0, 1], folkHid = false;
 const grappleOk = (onFoot) => onFoot && started && !P.swim && !actions.busy && !work.busy && !hunting.scoped && !driverView.on
   && !tour.active && !homes.cabin.placed && !fishing.active && !feedback.active;
 function fireGrapple() {
+  if (lensSide.on) { if (!lensSide.fireHook()) { sfx.play('menuDenied', { jitter: 0 }); buzz('light'); } return; } // (over there it takes the great mushrooms: other/hook.js)
   if (side.busy) return;
   if (glider.active) { // on the wing (Lv.20): let go of it, and fall
     if ((glider.suit || progress.state.lvl >= DROP_LVL) && glider.drop()) { falls.startAt(P.y); wingFall = P.y - sample(P.x, P.z).h > WING_FALL; refreshContext(); }
@@ -2974,13 +2979,13 @@ const WING_FALL = 20; // m: let go of the wing higher than this over the ground,
 let wingFall = false;
 let grClip = null;
 function grPlay(name, o) { if (grClip === name) return; grClip = name; hero.play(name, o); }
-function grMoves(onFoot) {
+function grMoves(onFoot, grapple_ = grapple) {
   if (grClip && !GR_CLIPS.has(grClip)) grClip = null;
   if (!onFoot || P.swim) { if (grClip) { grClip = null; hero.play(null); } return; }
-  if (grapple.winding) return grPlay('grThrow', { upper: true, snap: true }); // (at once: the whole throw is 0.4 s)
-  if (grapple.hooked) { wingFall = false; return grPlay('grHang', { loop: true }); }
-  if (grClip === 'grThrow' && grapple.busy) return; // (the hook still on its way)
-  if (grapple.takeLetGo()) { grClip = 'grLetGo'; return hero.play('grLetGo', { snap: true }); } // let go of the rope: hands open, arms out
+  if (grapple_.winding) return grPlay('grThrow', { upper: true, snap: true }); // (at once: the whole throw is 0.4 s)
+  if (grapple_.hooked) { wingFall = false; return grPlay('grHang', { loop: true }); }
+  if (grClip === 'grThrow' && grapple_.busy) return; // (the hook still on its way)
+  if (grapple_.takeLetGo()) { grClip = 'grLetGo'; return hero.play('grLetGo', { snap: true }); } // let go of the rope: hands open, arms out
   if (grClip === 'grLetGo') { if (!hero.clipDone && !P.grounded) return; grClip = null; hero.play(null); } // (cut short on landing)
   if (grClip === 'grLand') { if (hero.clipDone) { grClip = null; hero.play(null); } return; } // the landing plays out
   if (P.grounded || P.swim) wingFall = false;
@@ -3027,13 +3032,17 @@ const SIDE_NEEDS = {
   away: () => indoorsNow() || !!mines.inside() || museum.inside || underwater.under || tour.active,
   placeHome: (x, z, face) => placeAt(x, z, face),
   putAway: (walking) => putAllAway(walking), // (taken)
+  // the wire hook and the animal masks go over with you
+  hookWorn: () => wornNow() && grappleOwned(), hookHands, hookModel, hookMoves: (afoot, g) => grMoves(afoot, g),
+  hookUi(show, lift, ready, busy) { if (hookBtn.hidden === show) hookBtn.hidden = !show; for (const [k, v] of [['ready', ready], ['on', busy], ['drop', false]]) hookBtn.classList.toggle(k, v); if (document.body.classList.contains('hook-on') !== lift) document.body.classList.toggle('hook-on', lift); },
+  mask: { update(dt, now, posed) { animals.load(); mask.update(dt, now, posed); }, get eye() { return mask.eye; }, get id() { return mask.id; } },
   onEnter() { ctxBtn.hidden = true; ctxAlt.hidden = true; ctxMode = ''; ctxBtn.dataset.mode = ''; hookBtn.hidden = true; for (const c of ['aboard', 'busy', 'fight', 'observing', 'hook-on', 'in-room']) document.body.classList.remove(c); },
   onHome() { hubTick(true); wdb.nearby(P.x, P.z, true).then(loadNearby); refreshContext(); saveAll(); },
   /** your own pace and jump: the level's, and what you have eaten */
   stride() {
-    P.pace = paceFor(progress.state.lvl) * (1 + progress.buff('speed').k) * (1 + progress.buff('ginger').k) * rewards.pace(crafting.bonus('boots')) * falls.pace;
+    P.pace = paceFor(progress.state.lvl) * (1 + progress.buff('speed').k) * (1 + progress.buff('ginger').k) * rewards.pace(crafting.bonus('boots')) * (lensSide.on ? mask.power.pace : 1) * falls.pace;
     P.runPace = runPaceFor(store.mode === 'account' ? store.uid : null, progress.perks.run, P.swim) * DEBUG_RUN; P.swimPace = progress.perks.swim;
-    P.jumpH = jumpFor(progress.state.lvl) + rewards.jump() / JUMP_M; P.jumpReach = jumpReach(P.jumpH, progress.state.lvl >= FLASH_LVL);
+    P.jumpH = jumpFor(progress.state.lvl) + (rewards.jump() + (lensSide.on ? mask.power.jump : 0)) / JUMP_M; P.jumpReach = jumpReach(P.jumpH, progress.state.lvl >= FLASH_LVL);
   },
   leftGround: () => falls.reset(), // (come down from somewhere that was no fall)
   falls: (dt) => falls.update(dt, true, true), // (legs that jump so high land from anywhere)
@@ -3512,7 +3521,7 @@ function stepInner(now) {
   underwater.update(dt, now, camera, env.light, hunting.scoped ? Math.max(4, hunting.range || 15) : Math.max(2, camera.position.distanceTo(focusV.set(PS.x, P.y + 1, PS.z)))); // (the soft focus: on the diver, or through the scope on what it rests on)
   // (plain fog down there, and in the little scenes with their own light: coffee, the igloo; else the air of the land)
   AIR.uAirHalo.value.w = underwater.under || coffee.active || iglooGame.active ? 0 : 1;
-  farland.setOn(!underwater.under && !indoors); farland.update(PS.x, PS.z, env.light, curl.held ? 10 : dolphins.speed > 15 || glider.suit ? 4 : bio.fire > 0.3 ? 2 : undefined, camera.position.y); // (up in the air: the nearest far land finer)
+  farland.setOn(!underwater.under && !indoors); farland.update(PS.x, PS.z, env.light, wait.on ? 14 : curl.held ? 10 : dolphins.speed > 15 || glider.suit ? 4 : bio.fire > 0.3 ? 2 : undefined, camera.position.y); // (up in the air: the nearest far land finer)
   // what the ring plays back: the whales, the walkers, a call and its echo (echoes.js)
   echoCtx.indoors = indoors || homes.inIgloo || !!mines.inside() || museum.inside; echoCtx.under = underwater.under;
   echoCtx.afoot = P.grounded && !P.swim && !raft.aboard && !vehicles.riding && !glider.active && !dolphins.riding && !tour.active;
@@ -3620,16 +3629,33 @@ function socialTick(dt) {
   }
 }
 
-/* the iOS app: a busy HUD while the world is first built, down once frames come smoothly again */
-function busyUntilSmooth(label, then) {
-  appBusy(label);
-  const t0 = performance.now(); let prev = t0, calm = 0;
-  const watch = (now) => {
-    calm = now - prev < 50 ? calm + 1 : 0; prev = now;
-    if ((calm >= 8 && now - t0 > 600) || now - t0 > 10000) { appBusy(false); if (then) then(); return; }
-    requestAnimationFrame(watch);
-  };
-  requestAnimationFrame(watch);
+/* ---------- nothing is shown before it is ready (wait.js: a dark sheet with rings, no words) ---------- */
+let onShown = null; // (what was to come once the world is seen)
+/** the clothes that were saved, on: tried again should making them fail. hero.apply can be slow, or be lost with a phone's workers
+ *  (character.js giveUp); nobody is to set off in the plain first clothes for that */
+async function wearSaved() {
+  for (let k = 0; k < 5; k++) {
+    const want = loadSpec(); if (!want || JSON.stringify(hero.spec) === JSON.stringify(want)) return true;
+    try { await hero.apply(want); } catch { await sleep(400 * (k + 1)); }
+  }
+  return false;
+}
+/** the land round you is laid out to the horizon, the models it asked for are in, and you are dressed */
+let landAt = 0; const MODELS_FOR = 6000; // ms: and for the models no longer than this once the rest stands (over a slow line they can be a long while)
+const landReady = () => { if (world.queue.length || farland.state.waiting >= 4 || !hero.ready) { landAt = 0; return false; } landAt = landAt || performance.now(); return models.wanted === 0 || performance.now() - landAt > MODELS_FOR; };
+/** and whichever world one is going into stands */
+const placeReady = () => (rollSide.busy ? rollSide.on && !rollSide.flash.busy : lensSide.busy ? lensSide.on && !lensSide.passage.on : landReady());
+/** all that there is to see made ready behind the sheet (it is drawn there all the while, so its shaders are built too), and the frames even again */
+async function standReady(test, most) { landAt = 0; await wait.until(test, most); await wait.calm(8); }
+/** into the world: the sheet up, then all the work of it, and the sheet down once it can be looked at */
+async function goIn(how, cont = false) {
+  if (wait.has('world')) return;
+  const kept = cont ? store.get('mjdr-save') : null; wait.raise('world', DEBUG.has('other') || !!(kept && kept.other && !DEBUG.has('at')));
+  try {
+    await wait.painted(); await Promise.race([wearSaved(), sleep(12000)]);
+    how(); await wait.painted(); await standReady(placeReady, 25000);
+  } catch (e) { showError('start: ' + ((e && e.stack) || e)); } finally { wait.drop('world'); const f = onShown; onShown = null; if (f) f(); }
+  if (JSON.stringify(hero.spec) !== JSON.stringify(loadSpec())) wearSaved(); // (still not dressed: go on trying)
 }
 /** where one new here starts at a plaza: this side of its fire, its first friend past it, in sight */
 function startAt(hub) {
@@ -3643,7 +3669,7 @@ function startAt(hub) {
 function begin(cont) {
   let firstWords = null; // (once the world stands; on a slow phone, whose frames never come smoothly, soon all the same)
   const speak = () => { const say = firstWords; firstWords = null; if (say) say(); };
-  busyUntilSmooth('Drawing the world…', () => setTimeout(speak, 1200)); setTimeout(speak, 5000);
+  onShown = () => setTimeout(speak, 1200);
   const pos = cont ? progress.load() : null;
   if (pos) { P.x = pos.x; P.z = pos.z; }
   else {
@@ -3659,7 +3685,7 @@ function begin(cont) {
   const typed = cleanName(document.getElementById('crName').value);
   if (document.getElementById('crName').value.trim() && isClean(typed)) progress.setName(typed);
   else if (!progress.state.name) progress.setName(defaultName());
-  net.setMe({ id: DEBUG.get('as') || store.uid || 'g-' + Math.random().toString(36).slice(2, 12), name: myName(), look: hero.spec });
+  net.setMe({ id: DEBUG.get('as') || store.uid || 'g-' + Math.random().toString(36).slice(2, 12), name: myName(), look: loadSpec() || hero.spec }); // (the look you chose, should it still be on its way onto you)
   net.start();
   friends.start(); aiConsent.load();
   if (DEBUG.has('aiask')) setTimeout(() => aiConsent.preview(), 1500); // (a look at the Gemini question)
@@ -3777,7 +3803,6 @@ const showcase = createShowcase({ onDone: () => { startEl.hidden = false; } }); 
 const introEl = document.getElementById('tourIntro'), introGo = document.getElementById('tiGo');
 function beginTour() {
   introEl.hidden = true;
-  busyUntilSmooth('Drawing the world…');
   sfx.music('vibes', 0.2, 1.5); // the walk: the creator's tune, quietly underneath, until it ends
   const base = findNiceSpawn() || findSpawn();
   tour.setBase(base);
@@ -3814,12 +3839,13 @@ if (FIRST_VISIT) {
     clearInterval(ready);
     introGo.disabled = false; introGo.classList.remove('loading'); introGo.textContent = tt('Start the walk');
   }, 120);
-  introGo.addEventListener('click', beginTour);
+  introGo.addEventListener('click', () => goIn(beginTour));
   document.getElementById('tiSkip').addEventListener('click', () => {
     markTour('skipped');
     introEl.hidden = true; startEl.hidden = false;
   });
 }
+wait.raise('page'); let cardUp = () => {}; const cardIn = new Promise((r) => { cardUp = r; });
 // sign in (or play as a guest) first; then the buttons reflect that player's save
 createAccount({
   onReady({ imported }) {
@@ -3829,18 +3855,19 @@ createAccount({
     document.getElementById('goNew').hidden = has;
     document.getElementById('goOver').hidden = !has;
     const spec = loadSpec();
-    if (spec) hero.apply(spec).catch(() => { /* retried when the creator opens */ });
     if (imported) progress.toast('Welcome back', tt('Your progress now lives in your account'), '');
+    if (spec) return Promise.race([wearSaved(), sleep(8000)]);
   },
+  onShown: () => cardUp(),
 });
 let pendingCont = false;
-const creator = createCreator({ renderer, hero, onDone: () => { resize(); begin(pendingCont); }, onWardrobe: (m) => lookbook.open(m) });
+const creator = createCreator({ renderer, hero, onDone: () => goIn(() => { resize(); begin(pendingCont); }, pendingCont), onWardrobe: (m) => lookbook.open(m) });
 /* the wardrobe as a lookbook: five outfits kept to change into at once (lookbook.js). From the start screen's
    "change your look", it comes first: slide to an outfit and set off in it, or go and style one. */
 const lookbook = createLookbook({
   hero, creator, tt,
   async onWear(spec, mode) {
-    if (mode === 'continue') { saveSpec(spec); await hero.apply(spec).catch(() => {}); hero.root.visible = true; resize(); begin(true); }
+    if (mode === 'continue') { saveSpec(spec); goIn(() => { resize(); begin(true); }, true); }
     else if (mode === 'wear') creator.setSpec(spec);
   },
   onStyle: (spec) => openCreator(true, spec),
@@ -3856,7 +3883,7 @@ function openCreator(cont, spec = null) {
   startEl.hidden = true;
   hero.root.visible = true;
   sfx.music('vibes', 1, 1.5); // dressing up has its own tune
-  creator.open(spec || hero.spec || loadSpec() || DEFAULT_SPEC);
+  creator.open(spec || loadSpec() || hero.spec || DEFAULT_SPEC); // (the saved look before the one on the body: that may still be the plain first clothes, and would be saved over it)
 }
 const resetAsk = document.getElementById('resetAsk');
 function askReset(open) {
@@ -3874,14 +3901,9 @@ document.getElementById('raYes').addEventListener('click', () => { askReset(fals
 resetAsk.addEventListener('click', (e) => { if (e.target === resetAsk) askReset(false); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !resetAsk.hidden) askReset(false); });
 editBtn.addEventListener('click', () => { startEl.hidden = true; lookbook.open('continue'); });
-contBtn.addEventListener('click', async () => {
+contBtn.addEventListener('click', () => {
   if (!loadSpec()) { openCreator(true); return; } // saved before characters existed
-  if (!hero.ready) {
-    contBtn.disabled = true; contBtn.textContent = tt('Getting ready…');
-    while (!hero.ready) await new Promise((r) => setTimeout(r, 100));
-    contBtn.disabled = false; contBtn.textContent = tt('Continue');
-  }
-  begin(true);
+  goIn(() => begin(true), true);
 });
 
 function saveAll() {
@@ -3956,7 +3978,7 @@ function idleCheck() {
 setInterval(idleCheck, 1000);
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') idleCheck(); }); // back after hours in the background
 
-store.onReload(() => { if (started) { progress.load(); homes.reload(); } }); // another device's save arrived: play from it
+store.onReload(() => { if (started) { progress.load(); homes.reload(); wearSaved().then(() => net.setMe({ look: loadSpec() || hero.spec })); } }); // another device's save arrived: play from it
 addEventListener('pagehide', () => { saveAll(); store.flush(); });
 /* a tab in the background (or a window covered by another) stops drawing frames, and with them would stop telling
    the others it is still here: a worker's tick (not slowed down like the page's own timers) keeps it saying so
@@ -3986,7 +4008,7 @@ function bgPose() {
   camera.updateMatrixWorld();
 }
 function setBg(x, z) { bg.x = x; bg.z = z; bg.h = sample(x, z).h; bgPose(); }
-function driftBg(dt) { bg.t += dt; bg.a += dt * 0.035; bgPose(); farland.update(camera.position.x, camera.position.z, env.light, 4); camera.updateMatrixWorld(); echoes.drift(dt, performance.now()); }
+function driftBg(dt) { bg.t += dt; bg.a += dt * 0.035; bgPose(); farland.update(camera.position.x, camera.position.z, env.light, wait.on ? 14 : 4); camera.updateMatrixWorld(); echoes.drift(dt, performance.now()); }
 {
   const [x, z] = findSpawn();
   world.update(x, z, true);
@@ -3994,9 +4016,10 @@ function driftBg(dt) { bg.t += dt; bg.a += dt * 0.035; bgPose(); farland.update(
   env.update(0, 0, x, z, bg.h, camera);
 }
 requestAnimationFrame(step);
-// fade the whole screen in once it is ready in the right language: fonts loaded (or 1.5 s), two frames drawn
+// the sheet over it all goes once everything one sees first is ready: the words in the chosen language with their fonts in (or 1.5 s), the first
+// card known (one is signed in or not), the land behind it laid out and drawn
 // (Korean text's web font: asked for here and not in the page's head, where it held back even the first paint)
 const webFont = new Promise((r) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.onload = l.onerror = () => r(); l.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;900&display=swap'; document.head.appendChild(l); });
-Promise.race([webFont.then(() => (document.fonts ? document.fonts.ready : null)), new Promise((r) => setTimeout(r, 1500))])
-  .then(() => requestAnimationFrame(() => requestAnimationFrame(() => { document.documentElement.classList.remove('boot'); revealStart(); appBooted(); watchForUpdate(); })));
-watchTaps(); // the iOS app: a tick under the finger for menus and pickers
+const fontsIn = Promise.race([webFont.then(() => (document.fonts ? document.fonts.ready : null)), sleep(1500)]);
+wait.painted().then(appBooted); // (the app: its launch picture gives way to the sheet, whose rings move)
+Promise.all([fontsIn, Promise.race([cardIn, sleep(8000)]), standReady(landReady, 14000)]).then(() => { wait.drop('page'); revealStart(); watchForUpdate(); });

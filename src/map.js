@@ -368,7 +368,6 @@ export function createMap(progress, getPlayer, extra = {}) {
   }
 
   function drawLandmarks(x0, x1, z0, z1, w, h, toScreen, p) {
-    labelBoxes.length = 0;
     const onScreen = (sx, sy) => sx > -30 && sy > -30 && sx < w + 30 && sy < h + 30;
     // a view too wide to look up square by square keeps to the landmarks already known
     const scan = ((x1 - x0) / LANDMARK_GRID.mine + 1) * ((z1 - z0) / LANDMARK_GRID.mine + 1);
@@ -502,7 +501,7 @@ export function createMap(progress, getPlayer, extra = {}) {
     }
     const toScreen = (x, z) => [w / 2 + (x / CELL - cx) * zoom, h / 2 + (z / CELL - cz) * zoom];
     const p = getPlayer();
-    marks.length = 0;
+    marks.length = 0; labelBoxes.length = 0; // (whichever land it is of: kept from the drawing before, they would leave no room for a single name)
     // beacons: the links between lit ones (a line of fire), the lit ones as flames, the unlit near you as grey stones
     if (bc) {
       ctx.save(); ctx.lineWidth = 2.2; ctx.strokeStyle = 'rgba(255,150,60,.85)'; ctx.setLineDash([7, 5]);

@@ -120,6 +120,12 @@ function rock(x, z, y) {
   return at;
 }
 
+/** how high the skin of solid s (upright) stands at (x, z), or null: nothing of it there */
+export function topOf(s, x, z) {
+  const sheet = SHEETS[s.kind] && SHEETS[s.kind][s.v]; if (!sheet) return null; const m = s.m, dx = x - s.x, dz = z - s.z, lx = m[0] * dx + m[6] * dz, lz = m[2] * dx + m[8] * dz;
+  return read(sheet, lx / s.sx, lz / s.sz) ? s.y + m[3] * lx + m[5] * lz + m[4] * R.top * s.sy : null;
+}
+
 /** the ground's own height as drawn with steps of st metres (ground.js SMALL / SEG): flat between its corners */
 export function createStand(st) {
   const known = new Map();
