@@ -12,8 +12,11 @@ let n = 0, bad = 0; const ok = (name, c, info = '') => { n++; if (!c) bad++; con
 const { wait } = await import('../src/wait.js'), html = read('index.html'), main = read('src/main.js'), acc = read('src/account.js');
 cls.add('boot'); wait.raise('page'); wait.raise('sign'); wait.drop('page'); ok('the sheet stays as long as anyone holds it', cls.has('hold') && !cls.has('boot') && wait.on); wait.drop('sign'); ok('and goes with the last of them', !cls.has('hold') && !wait.on);
 { let k = 0; const a = await wait.until(() => ++k > 3, 5000), t = performance.now(), b = await wait.until(() => { throw new Error('not yet'); }, 200); ok('it waits for what it is told to, and never for ever', a && !b && performance.now() - t < 900); }
+{ wait.raise('sign', false, 60); const up = wait.on; await new Promise((r) => setTimeout(r, 120)); ok('one whose answer never comes is let go of all the same', up && !wait.on && !cls.has('hold') && /raise\('sign', false, 30000\)/.test(acc));
+  wait.raise('x', false, 60); wait.drop('x'); wait.raise('x', false, 5000); await new Promise((r) => setTimeout(r, 120)); ok('and put up again it has its whole time anew', wait.on); wait.drop('x'); }
+ok('one sign-in, told of twice, is gone in by once', /readyFor === user\.id \|\| going === user\.id\)\) return;/.test(acc) && /finally \{ going = null; wait\.drop\('sign'\)/.test(acc));
 ok('there is not a word on it', !/<div id="boot"[^>]*>[^<]*(<[^>]*>)*[^<>\s]/.test(html.match(/<div id="boot".*/)[0].replace(/<[^>]*>/g, '')) && /html\.hold #boot\{opacity:1/.test(html));
-ok('the page, the sign-in and the way into the world all wait behind it', /raise\('page'\)/.test(main) && /raise\('sign'\)/.test(acc) && /goIn\(\(\) => begin\(true\), true\)/.test(main) && /goIn\(beginTour\)/.test(main) && !/busyUntilSmooth/.test(main));
+ok('the page, the sign-in and the way into the world all wait behind it', /raise\('page'\)/.test(main) && /raise\('sign'/.test(acc) && /goIn\(\(\) => begin\(true\), true\)/.test(main) && /goIn\(beginTour\)/.test(main) && !/busyUntilSmooth/.test(main));
 ok('the land, the models asked for and your body are what is waited for; a world over the way as well', /landReady = \(\) => \{ if \(world\.queue\.length \|\| farland\.state\.waiting >= 4 \|\| !hero\.ready\)/.test(main) && /models\.wanted === 0 \|\| performance\.now\(\) - landAt > MODELS_FOR/.test(main) && /lensSide\.on && !lensSide\.passage\.on/.test(main));
 
 /* ---------- the clothes that were saved ---------- */

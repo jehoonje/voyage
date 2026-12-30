@@ -45,10 +45,12 @@ export function createAccount({ onReady, onShown = () => {} }) {
     if (which !== 'loading') onShown();
   };
   let readyFor = null; // the user id whose save is loaded (null = guest)
+  let going = null; // and the one whose save is on its way: a sign-in is told of twice (by its own answer and by the session), and the second would lift the sheet off the first
 
   async function enter(user) {
-    if (user && readyFor === user.id) return;
-    show('loading'); if (user) { appBusy(false); wait.raise('sign'); }
+    if (user && (readyFor === user.id || going === user.id)) return;
+    going = user ? user.id : null;
+    show('loading'); if (user) { appBusy(false); wait.raise('sign', false, 30000); } // (a save that is longer on its way than that: its own line on the card says so)
     if (!user) {
       store.useGuest(); readyFor = null;
       $('whoName').textContent = tt('Guest · saved on this device only');
@@ -66,7 +68,7 @@ export function createAccount({ onReady, onShown = () => {} }) {
       show('play');
     } catch (e) {
       show('auth'); msg(tt("Couldn't load your save: {why}", { why: explain(e) }));
-    } finally { wait.drop('sign'); }
+    } finally { going = null; wait.drop('sign'); }
   }
 
   // sent here by the game: a guest who wants their trip kept, or the game stepped out after a long idle
