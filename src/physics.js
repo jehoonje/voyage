@@ -116,7 +116,16 @@ export function createPhysics(world, fires, { plain = false } = {}) {
   /** the ground about P for the lie of it: a wall is no slope, and an edge only so steep */
   const lie = (P, x, z, e) => { const y = h(x, z), g = P.y; return y > g + LIP + RAMP * e ? g : Math.max(y, g - 2.2 * e); };
 
+  let near = null; // (the fixed walls, looked up once a frame for the little one that goes along)
   return {
+    /** what a small animal that goes after you has to stand on and to keep out of (pets/): the same land, walls, roofs and decks as yours. Look() once a frame */
+    footing: {
+      look() { near = statics && !(indoors && indoors()) ? statics() : null; },
+      /** where one stands at (x, z), having come from about the height y (the ground, or a deck or a roof it is up on) */
+      floor(x, z, y) { let g = h(x, z); if (roofs && !(indoors && indoors())) for (const r of roofs(x, z)) if (y >= r.top - 0.4) g = Math.max(g, r.top); return g; },
+      /** q { x, y, z, vx, vz } put out of whatever is in its way: returns the top of what it stands on, or -Infinity */
+      nudge(q) { const was = held; held = near; const top = collide(q); held = was; return top; },
+    },
     /** rafts register here once they exist: a function returning their hull circles */
     setHulls(fn) { hulls = fn; },
     /** fixed walls that are not part of the terrain (mine walls): a function returning circles */

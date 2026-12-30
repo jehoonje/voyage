@@ -1205,6 +1205,11 @@ export default {
   'Wait for the echo to die away': '메아리가 잦아들면 다시 불러 보세요',
   'Treasure': '보물', 'Take it out gently': '살며시 꺼내기', 'The museum has a case for it': '박물관에 전시할 수 있어요', 'Found: {what}': '찾았어요 · {what}',
   'Call out near it and the treasure answers': '가까이서 메아리를 부르면 보물이 대답해요', 'Still hidden somewhere · the riddles in the ruins know': '아직 어딘가 숨어 있어요 · 유적의 수수께끼가 알려 줘요',
+  // the little ones that go along (pets/)
+  'Double-tap it in your bag and it goes along with you': '가방에서 두 번 누르면 따라다녀요', 'Double-tap to take it along': '두 번 눌러 데리고 다니기', 'Along with you · double-tap to let it rest': '함께 다니는 중 · 두 번 눌러 쉬게 하기',
+  'It has a rest for now': '잠깐 쉬러 갔어요', 'It comes along with you': '이제 따라다녀요', 'Go to the water\'s edge and wait a moment': '물가에 가서 잠깐 기다려 보세요',
+  'Trots after you · stand still and it curls up for a nap': '졸졸 따라와요 · 가만히 있으면 옆에서 낮잠을 자요', 'Hops after you · folds its umbrella when it rains': '폴짝폴짝 따라와요 · 비가 오면 우산을 접어요',
+  'Lives in the water · go to the water\'s edge and it swims in from far off': '물에서만 살아요 · 물가에 가면 멀리서 헤엄쳐 와요',
   // the sky lenses (lens.js)
   'The sea is glowing': '바다가 빛나요', 'Tiny creatures light up wherever the water is stirred': '물이 흔들리는 곳마다 작은 생물들이 빛을 내요',
   'The falls are running upward': '폭포가 거꾸로 흘러요', 'At first light the water remembers the lake that fell into the sky': '새벽빛이 들 무렵, 물은 하늘로 떨어진 호수를 기억해요',

@@ -24,7 +24,7 @@ import { createFriends } from './friends.js';
 import { createGrass } from './grass.js';
 import { createSeasons } from './seasons.js';
 import { createWonders } from './wondersView.js';
-import { SALTS, FALLSES } from './wonders.js';
+import { SALTS, FALLSES, fallsCurrent, fallsWater } from './wonders.js';
 const SALT_SHOW = 20000; // m: the map marks the salt flats and the great falls within this of you
 import { gate as hiddenGate } from './roll/gate.js';
 import { BLOSSOM } from './blossom.js';
@@ -68,6 +68,9 @@ import { createFarland } from './farland.js';
 import { createEchoes, placeFor, pitchOf } from './echoes.js';
 import { createTreasures, spotOf, placeOf } from './treasures.js';
 import { TREASURES } from './treasureList.js';
+import { createPets } from './pets/index.js';
+import { PET_AT } from './meadowBlades.js'; // (the grass about it lies low)
+import { PETS, PET_IDS, chosenPet } from './pets/list.js';
 import { PAGES } from './saga.js';
 import { compileFor, createModelWarmer, createSceneWarmer } from './warm.js';
 import { createPerfHud } from './perfHud.js';
@@ -134,7 +137,7 @@ import { createSwampLife, joinWild } from './swampLife.js';
 import { nearestZone, zoneAt, noHunt } from './zones.js';
 import { createHunting, HARPOON } from './hunting.js';
 import { createOcean } from './ocean.js';
-import { createUnderwater } from './underwater.js';
+import { createUnderwater, causticize } from './underwater.js';
 import { createDive } from './dive.js';
 import { createSeaModels } from './seaModels.js';
 import { createSeaFlora } from './seaFlora.js';
@@ -243,9 +246,10 @@ const draw = (now) => {
   grass.view(camera); // (only the meadow grass in view is drawn, blade by blade near by: meadowBlades.js)
   if (benchPlain) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; } // (?bench: without the picture passes)
   if (LOOP.on) for (const r of FIGURES) { const m = r.visible ? rounds(r.position.x, r.position.z, P.x + LOOP.dx, P.z + LOOP.dz) : 0; if (m) { r.position.x += m * LOOP.Vx; r.position.z += m * LOOP.Vz; moved.push(r, m); } } // (and everyone about one)
+  const little = LOOP.lap && pets.body ? pets.body.root.position : null; if (little) { little.x += LOOP.dx; little.z += LOOP.dz; }
   if (LOOP.lap) { hero.root.position.x += LOOP.dx; hero.root.position.z += LOOP.dz; } // (among the ground and the trees round one, for the sun's shadows: curl/loop.js)
   post.render(scene, camera, now / 1000, env.light.dusk, env.light.night, env.aurora, env.skyUniforms);
-  if (LOOP.lap) { hero.root.position.x -= LOOP.dx; hero.root.position.z -= LOOP.dz; }
+  if (LOOP.lap) { hero.root.position.x -= LOOP.dx; hero.root.position.z -= LOOP.dz; } if (little) { little.x -= LOOP.dx; little.z -= LOOP.dz; }
   while (moved.length) { const m = moved.pop(), r = moved.pop(); r.position.x -= m * LOOP.Vx; r.position.z -= m * LOOP.Vz; }
 };
 // shaders built ahead of need: each downloaded model as it arrives, and every kind of tree and rock (see warm.js)
@@ -569,6 +573,7 @@ const inventory = createInventory(progress, {
   // the gear you have made lives in the bag too; the compass comes out with a double tap
   gear: () => { try { return gearOwned(); } catch { return []; } }, // (crafting is set up a little further down)
   onGear: (id) => {
+    if (id.startsWith('pet:')) { choosePet(id.slice(4)); inventory.refresh(); return; }
     if (id.startsWith('folk:')) { rewards.tap(id); inventory.refresh(); saveAll(); return; }
     if (id === 'compass') { inventory.close(); compassAim.kind = 'mine'; compassAim.t = 0; compassView.show(); document.body.classList.add('compass-out'); }
     if (id === 'lantern') { inventory.close(); turnLamp(!lamp.until); }
@@ -612,6 +617,15 @@ function wearSuit(on) { progress.setSuit(on); hero.suit(on); progress.toast('Div
 /* the wingsuit, out of the chest in the violet vale: worn, it opens where the paraglider would; off, the paraglider is back */
 const WING_ICON = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 9c-1 5-8 8-17 9 5 4 9 7 11 11l2 6 4-4 4 4 2-6c2-4 6-7 11-11-9-1-16-4-17-9z" fill="#4b3aa8"/><path d="M3 18c5 4 9 7 11 11l2 6 4-4 4 4 2-6c2-4 6-7 11-11" fill="none" stroke="#7dffdc" stroke-width="1.7" stroke-linejoin="round"/><path d="M17.5 13h5l-.6 13h-3.8z" fill="#1c1d4c"/><circle cx="20" cy="8" r="3.4" fill="#262a63"/></svg>';
 function wearWing(on) { if (glider.suit) return; progress.setWing(on); progress.toast('Wingsuit', tt(on ? 'You put on the wingsuit' : 'Taken off'), on ? tt('Leap from somewhere high, then press Jump once more') : tt('From high up you paraglide again')); saveAll(); }
+/* the little one that goes along (src/pets/): one of the treasures found, picked in the bag; the save keeps which (craft.pet, which an app
+   not updated yet passes on as it is). ?pet=fennec|frog|whale: that one tried, and the others in the bag to change to, and nothing of it saved */
+const PET_TRY = { on: Object.hasOwn(PETS, DEBUG.get('pet') || ''), id: DEBUG.get('pet') };
+const petNow = () => (PET_TRY.on ? PET_TRY.id : chosenPet(progress.state.craft && progress.state.craft.pet, progress.finds));
+const petRows = () => PET_IDS.filter((k) => PET_TRY.on || progress.finds.has(k)).map((k) => ({ id: 'pet:' + k, name: TREASURES[k].name, desc: PETS[k].desc, icon: PETS[k].icon, use: petNow() === k ? 'Along with you · double-tap to let it rest' : 'Double-tap to take it along' }));
+function choosePet(k) {
+  if (!Object.hasOwn(PETS, k)) return; const on = petNow() !== k; if (PET_TRY.on) { PET_TRY.id = on ? k : null; } else { if (on && !progress.finds.has(k)) return; progress.setPet(on ? k : null); saveAll(); }
+  progress.toast('Treasure', tt(TREASURES[k].name), tt(!on ? 'It has a rest for now' : PETS[k].how === 'swim' ? 'Go to the water\'s edge and wait a moment' : 'It comes along with you')); buzz('light');
+}
 function gearOwned() {
   const hook = grappleOwned() ? [{ id: 'grapple', name: GEAR.grapple.name, desc: GEAR.grapple.text, icon: GEAR_ICON.grapple,
     use: wornNow() ? 'Worn · double-tap to take it off' : 'Double-tap to put it on' }] : [];
@@ -619,7 +633,7 @@ function gearOwned() {
     use: suited() ? 'Worn · double-tap to take it off' : 'Double-tap to put it on' }] : [];
   const wing = progress.wing ? [{ id: 'wing', name: 'Wingsuit', desc: 'Webs of cloth to fly on: five times as fast as the paraglider, and it turns on the spot', icon: WING_ICON,
     use: winged() ? 'Worn · double-tap to take it off' : 'Double-tap to put it on' }] : [];
-  return hook.concat(suit, wing, rewards.list(), GEAR_ORDER.filter((id) => id !== 'grapple' && crafting.has(id)).map((id) => ({ id, name: GEAR[id].name, desc: GEAR[id].text, icon: GEAR_ICON[id], use: id === 'compass' ? 'Double-tap to take it out' : id === 'lantern' ? (rewards.lamp() > 1 ? 'Double-tap to light it for 6 minutes' : 'Double-tap to light it for 2 minutes') : '' })));
+  return hook.concat(suit, wing, petRows(), rewards.list(), GEAR_ORDER.filter((id) => id !== 'grapple' && crafting.has(id)).map((id) => ({ id, name: GEAR[id].name, desc: GEAR[id].text, icon: GEAR_ICON[id], use: id === 'compass' ? 'Double-tap to take it out' : id === 'lantern' ? (rewards.lamp() > 1 ? 'Double-tap to light it for 6 minutes' : 'Double-tap to light it for 2 minutes') : '' })));
 }
 const compassView = createCompassView({
   getView: () => {
@@ -1039,8 +1053,24 @@ const dolphins = createDolphinRide({
 });
 // the museum by the first meeting camp: everyone's biggest fish and sea creatures, the ruins' relics, bottle letters (museum.js)
 const treasures = createTreasures({ scene, P, progress, onFound: (id) => { // (the book's hidden treasures: treasures.js)
-  progress.toast('Treasure', tt(TREASURES[id].name), tt(TREASURES[id].blurb) + ' · ' + tt('The museum has a case for it')); progress.gain(80); saveAll(); refreshContext();
+  progress.toast('Treasure', tt(TREASURES[id].name), tt(TREASURES[id].blurb) + ' · ' + tt(PETS[id] ? 'Double-tap it in your bag and it goes along with you' : 'The museum has a case for it')); progress.gain(80); saveAll(); refreshContext();
 } });
+const petFlow = [0, 0];
+const pets = createPets({ scene, P, camera, wear: (m, k) => { if (PETS[k].how === 'swim') causticize(m, null, { rim: 0.3, min: 0.2 }); return m; }, ready: (g) => compileFor(renderer, g, camera, scene, post.target).catch(() => {}),
+  land: { look: () => physics.footing.look(), floor: (x, z, y) => homes.cabin.roomY ?? physics.footing.floor(x, z, y), nudge: (q) => physics.footing.nudge(q), dry: (x, z, y) => y > -0.25 && fallsWater(x, z) - y < 0.3 },
+  sea: { depth: (x, z) => (fallsCurrent(x, z, petFlow) ? 0 : -sample(x, z).h), surf: (x, z) => ocean.heightAt(x, z), blow: (x, y, z) => ocean.spray(x, y, z, 9, 2.6, 0.05),
+    splash: (x, z, n, up) => { ocean.spray(x, ocean.heightAt(x, z) + 0.05, z, n, up, 0.35); const d = Math.hypot(x - P.x, z - P.z); if (n > 9 && d < 40) sfx.play('splash' + (1 + Math.floor(Math.random() * 4)), { vol: (0.8 * (n / 22)) / (1 + d * 0.12), jitter: 0.12 }); } },
+  wonder: (x, z) => { const r = sitesWithin('ruin', x, z, 60)[0]; if (r && !progress.state.ruins.has(r.key)) return r; const h = treasures.hear(x, z)[0]; return h && h.d < 120 ? h : null; } });
+if (NET_LOCAL) window.__pets = pets; // (for looking at it from outside, as with the folk above)
+/** may the one that walks be out (you are on your feet, where it can stand by you)? The whale: is there open sky over you */
+const petCan = () => !P.swim && !raft.aboard && !raft.busy && !vehicles.riding && !glider.active && !dolphins.riding && !grapple.busy && !lookouts.holding && !hunting.down && !iglooGame.active && !coffee.active
+  && !(P.y < -0.35 && sample(P.x, P.z).h < -0.35) && !lookouts.list.some((L) => P.y > lookouts.deckY(L) - 0.6 && Math.hypot(L.x - P.x, L.z - P.z) < 9);
+function petStep(dt, rain, over = false) { // (over: in the rolled land, roll/side.js)
+  pets.be(petNow()); PET_AT.value.z = 0; if (!pets.kind) return; const h = sample(P.x, P.z).h, out = !indoorsNow() && !mines.inside() && !museum.inside;
+  pets.update(dt, { can: over ? !P.swim && P.y > -0.35 : petCan(), rain: out && rain > 0.12 ? 1 : 0, night: env.light.night, view: cam.yaw + Math.PI, close: folk.talking ? 1.6 : 0, dive: !!P.dive,
+    water: out && !glider.active && !(curl.closed > 0) && !(bio.fire > 0.3) && P.y < 9 && !hunting.down, boat: raft.aboard || !!vehicles.riding, afloat: P.swim || raft.aboard || dolphins.riding || (!!vehicles.riding && h < -0.6) });
+  if (pets.body && pets.body.root.visible && PETS[pets.kind].how !== 'swim') { const q = pets.body.root; PET_AT.value.set(q.position.x + LOOP.dx, q.position.z + LOOP.dz, Math.min(1, q.scale.x), 0); }
+}
 const museum = createMuseum({ scene, P, seaModels, treasureModels: treasures.models, progress, tt, name: myName, canGive: () => NET_LOCAL || store.mode === 'account',
   db: NET_LOCAL ? null : { loadMuseum: () => wdb.loadMuseum(), giveToMuseum: (k, n, w) => wdb.giveToMuseum(k, n, w), giveLetter: (l, w) => wdb.giveLetter(l, w) },
   onChange: () => refreshContext() });
@@ -3008,7 +3038,7 @@ function comeDown() {
   if (glider.active) glider.reset(); grapple.reset(); falls.reset(); grClip = null; wingFall = false; P.y = y; P.vx = P.vy = P.vz = 0; P.grounded = true; P.jumping = P.flung = P.hooked = false; refreshContext();
 }
 /** round the ring once: one's true place is moved so far, and whatever one holds on to or rides with it (curl/loop.js) */
-function putOver(dx, dz) { P.x += dx; P.z += dz; grapple.shift(dx, dz); vehicles.shift(dx, dz); raft.shift(dx, dz); }
+function putOver(dx, dz) { P.x += dx; P.z += dz; grapple.shift(dx, dz); vehicles.shift(dx, dz); raft.shift(dx, dz); pets.shift(dx, dz); }
 function putAllAway(walking = false) {
   setMenu(false); setEmoteMenu(false); setTravelMenu(false); setHomeMenu(false); vehicles.closeMenu(); wheel.close(); inventory.close(); crafting.close?.(); travelDlg.hidden = document.getElementById('quitDlg').hidden = true;
   if (glider.suit) glider.reset(); if (map.open) map.toggle(); if (fishing.active) fishing.cancel(); if (homes.placing) homes.cancelPlacing(); if (compassView.open) compassView.close?.();
@@ -3021,7 +3051,7 @@ function putAllAway(walking = false) {
 const SIDE_NEEDS = {
   renderer, scene, camera, post, hero, P, cam, tt, buzz, models, net, progress, map, dive, env, clouds, world, weather, bio, emotes, radarCv: document.getElementById('radarCv'),
   input: () => input, camPrefs: () => camPrefs, save: () => saveAll(), toast: (k, t, x) => progress.toast(k, t, x),
-  suited: () => suited(),
+  suited: () => suited(), pets, petStep: (dt) => petStep(dt, 0, true),
   winged: () => winged(), saw: () => camera.position,
   gotWing() { progress.setWing(true); saveAll(); progress.toast('Treasure', tt('Wingsuit'), tt('Leap from somewhere high, then press Jump once more')); progress.gain(80); buzz('heavy'); inventory.refresh(); },
   gotSuit() { progress.setSuit(true); hero.suit(true); saveAll(); progress.toast('Treasure', tt('Diving suit'), tt('No more running out of breath · take it off or put it on in your bag')); progress.gain(80); buzz('heavy'); inventory.refresh(); },
@@ -3158,7 +3188,7 @@ function stepInner(now) {
   rollSide.tick(dt, tour.active || lensSide.busy || twister.on); // (and the hidden way at the end of the autumn walk: roll/)
   if (side.on) { side.step(dt, now); lastFrameAt = performance.now(); return; }
   if (side.covered) { farland.update(P.x, P.z, env.light, 12); lastFrameAt = performance.now(); return; } // (nothing of home shows through the light: its time goes to getting the other side ready)
-  if (twister.on) { curl.lay(); try { tornadoStep(dt, now); } catch (e) { twister.abort(); env.water.visible = true; throw e; } if (!twister.on) env.water.visible = true; return; } // (carried off: on the ground again whatever happens)
+  if (twister.on) { curl.lay(); pets.away(); try { tornadoStep(dt, now); } catch (e) { twister.abort(); env.water.visible = true; throw e; } if (!twister.on) env.water.visible = true; return; } // (carried off: on the ground again whatever happens)
   const taken = side.passage.on;
 
   // movement relative to camera
@@ -3522,7 +3552,7 @@ function stepInner(now) {
   echoCtx.indoors = indoors || homes.inIgloo || !!mines.inside() || museum.inside; echoCtx.under = underwater.under;
   echoCtx.afoot = P.grounded && !P.swim && !raft.aboard && !vehicles.riding && !glider.active && !dolphins.riding && !tour.active;
   echoes.update(dt, now, echoCtx);
-  treasures.update(dt);
+  treasures.update(dt); petStep(dt, sky.rain || 0);
   { const seaOn = ocean.seaNear > 0.02;
     const here = sample(P.x, P.z), seaZn = zoneAt(P.x, P.z), racing = dolphins.speed > 15;
     seaFlora.sharp = curl.trial || curl.closed > 0; seaFlora.update(P.x, P.z, seaOn && !(racing && here.h < -9), env.light.night, underwater.under, camera); // (racing over the deep on a dolphin: its floor is not made out from up there)

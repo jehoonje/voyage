@@ -1,0 +1,81 @@
+// The little one you take along (데리고 다니는 보물 친구): one of the treasures you have found (list.js), at a time, chosen in the bag. On land it goes after
+// you (follow.js); the whale comes to you at the water (shore.js). Only you see it. Its body (tools/pets.blend.py) is
+// fetched when it is first wanted, and only its own; it is one thing to draw.
+import * as THREE from 'three';
+import { gltfLoader } from '../glb.js';
+import { PETS } from './list.js';
+import { createFollow } from './follow.js';
+import { createShore } from './shore.js';
+import { createWalker } from './walker.js';
+import { createHopper } from './hopper.js';
+import { createSwimmer } from './swimmer.js';
+
+const RIG = { walk: createWalker, hop: createHopper, swim: createSwimmer };
+const CLOSE = 0.85; // m from the eye: nearer than this it is not drawn (never a back of a head filling the screen)
+
+const GLOW_VS = `uniform float uPx, uA; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mv; gl_PointSize = uPx * 620. / max(-mv.z, 1.); }`;
+const GLOW_FS = `uniform float uA; void main(){ float r = length(gl_PointCoord - .5) * 2.; float g = pow(max(0., 1. - r), 2.6); if (g * uA < .004) discard; gl_FragColor = vec4(vec3(1., .74, .36) * g * uA, 1.); }`;
+
+/**
+ * land: { floor(x, z, y), nudge(q), dry(x, z, y), look() }; sea: { depth, surf, splash, blow }; wonder(x, z): something worth its looking at;
+ * wear(mat, kind): what the game does to a material of its (the light on the sea floor); ready(group): its shaders built early.
+ */
+export function createPets({ scene, P, camera, land, sea, wonder = () => null, wear = (m) => m, ready = () => {}, base = '' }) {
+  const bodies = new Map(); // kind → { root, mesh, bones, mat, glow } or 'coming'
+  let kind = null, body = null, rig = null, brain = null, there = null, here = land, far = null, size = 1;
+
+  function fetch(k) {
+    if (bodies.has(k)) return; bodies.set(k, 'coming');
+    gltfLoader().load(base + PETS[k].file, (g) => {
+      const root = new THREE.Group(), o = g.scene, bones = {}; let mesh = null; o.traverse((m) => { if (m.isBone) bones[m.name] = m; if (m.isSkinnedMesh) mesh = m; }); if (!mesh) return;
+      const mat = wear(new THREE.MeshLambertMaterial({ vertexColors: true, side: mesh.material.side }), k); mesh.material = mat; mesh.castShadow = mesh.receiveShadow = true;
+      mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, PETS[k].tall * 0.5, 0), Math.max(1.3, PETS[k].tall * 1.6)); // (however it bends)
+      root.add(o); root.visible = false; let glow = null;
+      if (bones.lamp) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.13, 0], 3)); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
+        glow = new THREE.Points(geo, new THREE.ShaderMaterial({ uniforms: { uPx: { value: Math.min(typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, 2) }, uA: { value: 0 } }, vertexShader: GLOW_VS, fragmentShader: GLOW_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); glow.renderOrder = 6; bones.lamp.add(glow); }
+      bodies.set(k, { root, mesh, bones, mat, glow }); ready(root); if (kind === k) take();
+    }, undefined, () => { bodies.delete(k); far = k; });
+  }
+  /** in the land it is in, with the material that land asks for */
+  function dress() {
+    let m = body.mat; if (there) { if (!there.mats.has(kind)) there.mats.set(kind, there.wear(new THREE.MeshLambertMaterial({ vertexColors: true, side: body.mat.side }))); m = there.mats.get(kind); }
+    body.mesh.material = m; (there ? there.scene : scene).add(body.root);
+  }
+  function take() { // the one chosen, its body in: into the world with it
+    const b = bodies.get(kind); if (!b || b === 'coming') return; body = b; dress(); rig = RIG[PETS[kind].how](kind, b.bones);
+    brain = PETS[kind].how === 'swim' ? createShore(sea) : createFollow({ floor: (x, z, y) => here.floor(x, z, y), nudge: (q) => here.nudge(q), dry: (x, z, y) => here.dry(x, z, y), nap: PETS[kind].nap, wonder: (x, z) => (here === land ? wonder(x, z) : null) });
+  }
+  function drop() { if (body) { body.root.visible = false; body.root.removeFromParent(); } body = rig = brain = null; }
+  const seen = (on) => { if (body) body.root.visible = on; };
+
+  /** ctx: { can (on your feet), afloat (swimming, or a boat under you), dive, rain (0…1), night (0…1), view (the way the camera looks) } */
+  function update(dt, ctx) {
+    if (!kind) return; if (!body) { if (!bodies.has(kind) && far !== kind) fetch(kind); return; }
+    const swims = PETS[kind].how === 'swim';
+    if (swims) {
+      if (here !== land) { seen(false); return; }
+      const w = brain.step(dt, P, { can: ctx.water, view: ctx.view, afloat: ctx.afloat, dive: ctx.dive, boat: ctx.boat }); if (!w.shown) { seen(false); return; }
+      body.root.position.set(w.x, w.y, w.z); body.root.rotation.y = w.yaw; rig.update(w, dt); size = 0.35 + 0.65 * w.k;
+      if (body.glow) body.glow.material.uniforms.uA.value = 0.75 * ctx.night * w.k;
+    } else {
+      here.look(); const a = brain.step(dt, P, ctx.can, ctx.view); if (!a.shown) { seen(false); return; }
+      a.rain = ctx.rain; a.air = 0; rig.update(a, dt, (x, z) => here.floor(x, z, a.y + 0.2)); const at = rig.pos || a; body.root.position.set(at.x, at.y, at.z); body.root.rotation.y = rig.yaw ?? a.yaw; size = a.size;
+    }
+    body.root.scale.setScalar(size * (PETS[kind].size || 1));
+    const c = camera.position, y = body.root.position.y + PETS[kind].tall * 0.5; seen(Math.hypot(c.x - body.root.position.x, c.y - y, c.z - body.root.position.z) > (ctx.close || CLOSE));
+  }
+
+  return {
+    update, get kind() { return kind; }, get body() { return body; }, get brain() { return brain; },
+    /** this one along from now on (its id, or null: none) */
+    be(k) { if (k === kind) return; drop(); kind = k; far = null; if (k) { if (bodies.get(k) && bodies.get(k) !== 'coming') take(); else if (!bodies.has(k)) fetch(k); } },
+    /** you are carried off, or gone somewhere it can't come: it is in the bag */
+    away() { if (brain) brain.hide(); seen(false); },
+    /** everything moved by so much at once (curl/loop.js) */
+    shift(dx, dz) { if (brain) brain.shift(dx, dz); if (rig && rig.reset) rig.reset(); },
+    /** into another land than home (roll/side.js), and home again (null): { scene, floor, nudge, dry, look, wear } */
+    move(to) {
+      if (brain) brain.hide(); seen(false); there = to; here = to || land; if (to) to.mats ||= new Map(); if (body) { dress(); if (rig.reset) rig.reset(); }
+    },
+  };
+}

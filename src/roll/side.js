@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { createRollWorld } from './index.js';
 import { drawn, near, C, WALK0, WALK1, ROAD, roadY, roadZ, offRoad, lakeAt } from './land.js';
 import * as LAND from './land.js'; // (whole: for looking at it from outside)
-import { rolled, unrolled } from './bend.js';
+import { rolled, unrolled, bends } from './bend.js';
 import { gate, byGate, fromGate, crosses, through, inward, outward, sideIn, TURN, LIP } from './gate.js';
 import { createGateView } from './gateView.js';
 import { createRollMap } from './map.js';
@@ -64,10 +64,11 @@ export function createRollSide(d) {
   function enter() {
     on = true; body.classList.add('roll'); w.scene.add(hero.root); camera.near = 0.3; camera.far = w.view; camera.updateProjectionMatrix(); d.onEnter(); d.map.setOver(map);
     P.leap = LEAP; P.light = LIGHT_G; P.pace = 1; P.grip = null; P.surf = 0; P.wind = null; P.dive = false; P.riding = false; stride = 1; P.hooked = false; P.swim = false; moveRef = null; was0 = null; kind = ''; placeT = 1.2; edge = 0;
+    if (d.pets) d.pets.move({ scene: w.scene, look() {}, floor: (x, z) => drawn(x, z), nudge: (q) => { trunks(q, 0.2); return -Infinity; }, dry: (x, z, y) => y > -0.25, wear: bends }); // (the little one that goes along: ../pets/)
     post.setUnder(0, 0, new THREE.Color(0, 0, 0)); post.setHeat(0); post.setGlare(0); AIR.uPulseC.value.w = 0; AIR.uPulseC2.value.w = 0; sfx.setEcho([]); sfx.plaza(0);
   }
   function leave() {
-    on = false; forget(); d.map.setOver(null); body.classList.remove('roll'); scene.add(hero.root); camera.far = 3600; camera.near = 0.3; camera.updateProjectionMatrix(); P.leap = 1; P.light = 1; P.surf = 0; P.wind = null; AIR.uPulseC.value.w = 0; AIR.uPulseC2.value.w = 0;
+    on = false; forget(); if (d.pets) d.pets.move(null); d.map.setOver(null); body.classList.remove('roll'); scene.add(hero.root); camera.far = 3600; camera.near = 0.3; camera.updateProjectionMatrix(); P.leap = 1; P.light = 1; P.surf = 0; P.wind = null; AIR.uPulseC.value.w = 0; AIR.uPulseC2.value.w = 0;
   }
   function goIn() {
     const asked = start; start = null; came = !asked; w.take();
@@ -109,21 +110,22 @@ export function createRollSide(d) {
     stride = Math.min(1, stride + dt / 2.5); d.stride(); P.pace *= 1 + (FLEET - 1) * stride; P.jumpH *= LEAP; P.light = LIGHT_G; // (one who has just walked in gets into one's stride, not all at once)
     const was = P.swim, ph = phys.step(P, dt, wx, wz, inp.run); trunks();
     const out = P.z < WALK0 ? -1 : P.z > WALK1 ? 1 : 0; if (out) { P.z = out < 0 ? WALK0 : WALK1; if (P.vz * out > 0) P.vz = 0; if (edge <= 0) { edge = 30; d.toast('Autumn', tt('Only mist from here on'), tt('The land draws in toward the light from here')); buzz('light'); } } edge -= dt;
-    if (P.x > 4 * C || P.x < -4 * C) { const s = -Math.sign(P.x) * 4 * C; P.x += s; camera.position.x += s; w.trees.again(); }
+    if (P.x > 4 * C || P.x < -4 * C) { const s = -Math.sign(P.x) * 4 * C; P.x += s; camera.position.x += s; if (d.pets) d.pets.shift(s, 0); w.trees.again(); }
     if (was && !P.swim && P.grounded && P.y - SWIM_Y > 0.35) { hero.edge(P.y - SWIM_Y); P.vx *= 0.2; P.vz *= 0.2; }
     d.falls(dt); d.landing(ph, fx); if (ph.impact > 11) { P.land = Math.min(1, (ph.impact - 9) / 10); fx.smoke(P.x, P.y + 0.1, P.z, 3, 0xb98a5e); }
     if (ph.splash > 4) { fx.splash(P.x, SWIM_Y + 1.1, P.z, Math.min(14, 4 + ph.splash)); sfx.play('bigSplash', { jitter: 0.08 }); }
     P.land = Math.max(0, P.land - dt * 3); const hs = Math.hypot(P.vx, P.vz); hero.animate(dt, P, hs, pose);
     if (prefs.follow && inp.mag > 0.12 && hs > 0.6 && d.lookIdle()) { const q = Math.atan2(Math.sin(P.face + Math.PI - cam.yaw), Math.cos(P.face + Math.PI - cam.yaw)); if (Math.abs(q) < 2.4) cam.yaw += Math.sign(q) * Math.min(Math.abs(q), 1.5 * Math.min(1, hs / 3) * Math.min(1, Math.abs(q) / 0.6) * dt); }
     if (!flash.busy && was0 !== null && Math.abs(P.x - was0) < 5) { const a = near(was0), b = near(P.x), s = P.z - roadZ(0), y = P.y - roadY(0); if (through(a, b, s, y) || through(-a, -b, s, y)) cross(); } // (from either side)
-    was0 = P.x; w.bend(P.x); view(dt); w.update(dt, now, P.x, P.y, P.z, camera);
+    was0 = P.x; w.bend(P.x); view(dt); if (d.pets) d.petStep(dt); w.update(dt, now, P.x, P.y, P.z, camera);
     cry.update(); fx.update(dt, camera.position); d.lamp(dt);
     const lake = lakeAt(P.x, P.z); sfx.listen(P.x, P.z); if (lake > -1.2) sfx.loop('beach', Math.min(0.35, (lake + 1.2) * 0.35)); sfx.loop('amb:forest', 0.55); if (P.swim) sfx.loop('swim', 0.25 + 0.75 * Math.min(1, hs / 2.5)); sfx.update();
     d.emoji(dt); d.radio(); hud(dt); d.autoRes(now); draw(now);
   }
   /** out of the trees' trunks, along them */
-  function trunks() {
-    const l = w.trees.solids; for (let i = 0; i < l.length; i += 4) { const dx = P.x - l[i], dz = P.z - l[i + 1], r = l[i + 2] + 0.34, q = dx * dx + dz * dz; if (q >= r * r || P.y > l[i + 3] + 3.2) continue; const e = Math.sqrt(q) || 1e-4, nx = dx / e, nz = dz / e; P.x = l[i] + nx * r; P.z = l[i + 1] + nz * r; const vn = P.vx * nx + P.vz * nz; if (vn < 0) { P.vx -= vn * nx; P.vz -= vn * nz; } }
+  function trunks(P_ = P, wide = 0.34) {
+    const P = P_;
+    const l = w.trees.solids; for (let i = 0; i < l.length; i += 4) { const dx = P.x - l[i], dz = P.z - l[i + 1], r = l[i + 2] + wide, q = dx * dx + dz * dz; if (q >= r * r || P.y > l[i + 3] + 3.2) continue; const e = Math.sqrt(q) || 1e-4, nx = dx / e, nz = dz / e; P.x = l[i] + nx * r; P.z = l[i + 1] + nz * r; const vn = P.vx * nx + P.vz * nz; if (vn < 0) { P.vx -= vn * nx; P.vz -= vn * nz; } }
   }
   /** behind and above, as at home, kept over the rolled ground */
   function view(dt) {

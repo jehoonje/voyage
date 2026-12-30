@@ -1431,6 +1431,8 @@ export function createCabin({ group, P, progress, fx = null, sfx = null, worldTi
       const w = toWorld(inside, Math.max(ROOM.x0, Math.min(ROOM.x1, lx)), Math.max(ROOM.z0, Math.min(ROOM.z1, lz)));
       return { x: w.x, z: w.z, up: UP - (kind(inside) ? kind(inside).floor - FLOOR : 0) };
     },
+    /** the room's floor (world y) while you are in it, else null */
+    get roomY() { return inside && placed ? floorY(inside) : null; },
     /** the ground the room stands over (world y), for what goes by how high you are (weather, seasons) */
     get groundY() { return inside && placed ? inside.y + FLOOR : null; },
     /** your room's pieces, for the Decorate list: [{ key, name, n, max }] and how many in all */

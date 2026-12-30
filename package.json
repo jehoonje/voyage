@@ -106,6 +106,7 @@
     "test:treats": "node tools/xmas-treats-test.mjs",
     "test:hunttrees": "node tools/hunt-trees-test.mjs",
     "test:echodream": "node tools/echo-dream-test.mjs",
+    "test:pets": "node tools/pets-test.mjs",
     "test:signbitmap": "node tools/sign-bitmap-test.mjs",
     "test:scenewarm": "node tools/scene-warmer-test.mjs",
     "test:greatmesa": "node tools/great-mesa-test.mjs",

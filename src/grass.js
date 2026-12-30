@@ -19,7 +19,7 @@ export const PART = { value: 0 };
 import { natureTextures, blades, silverGrass, fallenLeaves, flowerHeads } from './textures.js';
 import { walkAt } from './walks.js';
 import { models } from './glb.js';
-import { createBlades, Cull, GUST_GLSL } from './meadowBlades.js';
+import { createBlades, Cull, GUST_GLSL, PET_AT } from './meadowBlades.js';
 import { trampled, fernDrift } from './turf.js';
 import { LOOP, home, pick, stale } from './curl/loop.js';
 import { onRuin } from './ruins.js';
@@ -95,6 +95,7 @@ void main(){
     if (uNearW <= 0. && aCard.z > .7) sc = 0.; // (where they stand close, two cards a tuft cover the ground as three did)
   }
   if (uPart > 0.) sc *= .12 + .88 * smoothstep(uPart * .5, uPart, d); // pressed flat under the ride
+  if (uPet.z > 0.) sc *= petLow(aOff.xz);
   p *= sc;
   // a tuft's cards all crossed through one middle read from above as a '*': so each card is set a little off the middle
   // and leans its own way, as real blades splay, and shows some face to a camera looking down
@@ -217,7 +218,7 @@ export function createField(scene, { grid, spacing, geometry, map, stiff = 1, in
   uniforms.uTime = windTime; // shared reference, not a copy
   uniforms.uSunWay = ATMOS.sunDir;
   uniforms.uDew = ATMOS.dew; uniforms.uFrost = ATMOS.frost; // (the night's dew: dew.js)
-  uniforms.uPart = PART;
+  uniforms.uPart = PART; uniforms.uPet = PET_AT;
   uniforms.uTex = { value: map };
   uniforms.uPre = { value: map && map.premultiplyAlpha ? 1 : 0 };
   uniforms.uEdge = { value: edge };

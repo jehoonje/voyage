@@ -68,6 +68,7 @@ function joinProgress(base, extra) {
   const a = base.lvl || 1, b = extra.lvl || 1, folkOf = (s) => (s.craft && s.craft.folk) || {};
   const folk = joinFolk(base.craft && base.craft.folk, extra.craft && extra.craft.folk), buggy = [base, extra].some((s) => buggyMine(s.lvl || 1, folkOf(s).done || {})); // (whoever had the trail buggy in either has it)
   const tonight = joinTonight(base.craft && base.craft.tonight, extra.craft && extra.craft.tonight);
+  const pet = (base.craft && base.craft.pet) || (extra.craft && extra.craft.pet); // (the little one that goes along: pets/)
   return {
     ...base,
     lvl: Math.max(a, b),
@@ -77,7 +78,7 @@ function joinProgress(base, extra) {
     biomes: un(base.biomes, extra.biomes),
     ...(base.suit || extra.suit ? { suit: base.suit || extra.suit } : {}), // (found on either: yours)
     ...(base.wing || extra.wing ? { wing: base.wing || extra.wing } : {}),
-    ...(folk || tonight ? { craft: { ...base.craft, ...(folk ? { folk: buggy && folk.done ? { ...folk, done: { ...folk.done, [FAVOUR]: 1 } } : folk } : {}), ...(tonight ? { tonight } : {}) } } : {}), // (the people you met and what they gave you)
+    ...(folk || tonight || pet ? { craft: { ...base.craft, ...(pet ? { pet } : {}), ...(folk ? { folk: buggy && folk.done ? { ...folk, done: { ...folk.done, [FAVOUR]: 1 } } : folk } : {}), ...(tonight ? { tonight } : {}) } } : {}), // (the people you met and what they gave you)
     x: extra.x ?? base.x, z: extra.z ?? base.z, // this device's last spot
     other: (extra.x == null ? base.other : extra.other) ?? null, // (and whether that was on the other side of a sky lens: it goes with the spot)
   };

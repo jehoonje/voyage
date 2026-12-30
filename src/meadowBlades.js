@@ -17,6 +17,12 @@ import { groundVersion, changedSince } from './homeGround.js';
 import { LOOP, stale } from './curl/loop.js';
 
 /** the wind blows this way over the land (x, z), as it always has for the grass */
+/** the little one that goes along (pets/): where it stands (x, z), and how far the grass gives way to it (0: there is none) */
+export const PET_AT = { value: new THREE.Vector4() };
+/* the grass about it stands low, and a strip of it toward the eye, or one would never see something so small in a meadow */
+const PET_GLSL = /* glsl */ `
+uniform vec4 uPet;
+float petLow(vec2 at){ vec2 q = at - uPet.xy, e = normalize(cameraPosition.xz - uPet.xy + 1e-4); float l = dot(q, e); l *= l > 0. ? .4 : 1.; return 1. - uPet.z * .8 * (1. - smoothstep(.3, 1., length(vec2(l, dot(q, vec2(-e.y, e.x)))))); }`;
 export const GUST_GLSL = /* glsl */ `
 const vec2 WIND = vec2(.8, .6);
 float gustH(vec2 i){ i = mod(i, 289.); return fract(sin(dot(i, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -27,6 +33,7 @@ float gustAt(vec2 p, float t){
   float a = dot(p, WIND), b = dot(p, vec2(-WIND.y, WIND.x));
   return smoothstep(.36, .92, gustN(vec2((a - t * 5.) * .048, b * .027)) * .7 + gustN(vec2((a - t * 6.5) * .17 + 31., b * .1)) * .42);
 }
+${PET_GLSL}
 `;
 
 const VERT = /* glsl */ `
@@ -65,6 +72,7 @@ void main(){
   float push = 1. - smoothstep(.25, max(1.25, uPart * 1.7), ad);
   b = b * (1. - push * .6) + (ad > .001 ? away / ad : vec2(0.)) * push * 1.35;
   if (uPart > 0.) len *= .12 + .88 * smoothstep(uPart * .5, uPart, ad); // pressed flat under the ride
+  if (uPet.z > 0.) len *= petLow(root.xz);
   float m = max(length(b), .04); vec2 dir = b / m; m = min(m, 1.75);
   // an even curve: .25 of the bend at the root, all of it at the tip (the way along it, summed up)
   float th = m * (.25 + .75 * t), k = len / (.75 * m);
@@ -214,7 +222,7 @@ export function createBlades(scene, { spacing, reach, levels: LV, thatch = 40, p
     uPlayer: { value: new THREE.Vector3() }, uAmb: { value: new THREE.Color(0x8c8c8c) }, uSun: { value: new THREE.Color(0x737373) }, uFire: { value: new THREE.Vector4(0, -999, 0, 0) },
     uStraight: { value: new THREE.Vector2(LV[LV.length - 2][0] * 0.72, LV[LV.length - 2][0] * 0.96) },
   }]);
-  uniforms.uTime = windTime; uniforms.uSunWay = ATMOS.sunDir; uniforms.uDew = ATMOS.dew; uniforms.uFrost = ATMOS.frost; uniforms.uPart = part;
+  uniforms.uTime = windTime; uniforms.uSunWay = ATMOS.sunDir; uniforms.uDew = ATMOS.dew; uniforms.uFrost = ATMOS.frost; uniforms.uPart = part; uniforms.uPet = PET_AT;
   const mat = new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, fog: true, lights: true, side: THREE.DoubleSide });
   // (the old leaves lying low: all of them in the first level, fewer in each after it)
   const lying = [thatch, Math.round(thatch * 0.65), Math.round(thatch * 0.35), 0];
