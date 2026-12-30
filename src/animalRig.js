@@ -47,6 +47,13 @@ export function gaitAt(kind, v, out = {}) {
   const a = G[i], b = G[i + 1], t = clamp((v - a.v) / (b.v - a.v), 0, 1.25);
   for (const k of KEYS) out[k] = a[k] + (b[k] - a[k]) * (k === 'stride' ? t : Math.min(t, 1));
   if (v < a.v) out.stride = a.stride * Math.max(0.4, v / a.v);
+  // quicker than any of them (a mask's wearer): the bounds grow longer, and only a little more often; the feet reach as
+  // far as ever, so they are on the ground for less of it, and the body is thrown further and bends more
+  const f = v / b.v;
+  if (f > 1) {
+    const far = f ** 0.72, big = Math.min(1.45, 1 + (f - 1) * 0.5);
+    out.stride = b.stride * far; out.down = Math.max(0.07, b.down / far); for (const k of ['lift', 'b1', 'pitch', 'flex']) out[k] = b[k] * big;
+  }
   return out;
 }
 
@@ -62,6 +69,14 @@ const OWN = {
   boar: { shank: 1.05, mouth: [0, 0.415, 0.93], air: 0.9, graze: [0.2, 0.07, 0.28], walk: [0.08, 0.04, 0.06], run: [0.0, 0.0, 0.1], alert: [-0.16, -0.1, -0.1], stalk: [0, 0, 0], tail: [0, 1.7, 0.5], ear: 0.6, side: 0.145, mid: 0.56, droop: 0.08 },
   rabbit: { mouth: [0, 0.208, 0.208], planti: true, air: 0.34, graze: [0.24, 0.02, 0.35], walk: [0.06, 0, 0.02], run: [0.32, 0.12, -0.05], alert: [-0.1, -0.05, 0.1], stalk: [0, 0, 0], tail: [0.3, 0.9, 0.2], ear: 0.7, side: 0.045, mid: 0.145, droop: 0.02, sits: true },
 };
+/* in the air: where the feet are carried, by how it goes (rising, over the top, coming down): [behind (−) or ahead, off the
+   ground it would stand on] in leg lengths, how far the leg is folded, how far the hoof is tipped */
+const LEAP = {
+  hind: [[-0.9, 0.22, 0.02, 0.85], [-0.82, 0.42, 0.12, 1.0], [0.2, 0.34, 0.5, 0.25]],
+  fore: [[0.3, 0.5, 1.1, 0.9], [0.78, 0.46, 0.25, 0.4], [0.5, 0.12, 0.08, -0.1]],
+};
+/** the leap's pose for a leg at k (1 rising … 0 over the top … −1 coming down) */
+function leapAt(hind, k, out) { const L = hind ? LEAP.hind : LEAP.fore, u = clamp(1 - k, 0, 2), i = u < 1 ? 0 : 1, t = u - i, e = t * t * (3 - 2 * t); for (let j = 0; j < 4; j++) out[j] = mix(L[i][j], L[i + 1][j], e); return out; }
 const LEGS = [['_L', true], ['_R', true], ['_L', false], ['_R', false]]; // left hind, right hind, left fore, right fore
 
 const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
@@ -139,7 +154,7 @@ export function createRig(kind, bones) {
     phase: Math.random(), placed: false, x: 0, z: 0, hdg: 0, yaw: 0, vx: 0, vz: 0, v: 0, y: 0, pitch: 0, roll: 0, puff: 0, breath: Math.random() * 6,
     n1: { x: 0, v: 0 }, n2: { x: 0, v: 0 }, hp: { x: 0, v: 0 }, ly: { x: 0, v: 0 }, drop: { x: 0, v: 0 }, bp: { x: 0, v: 0 }, rear: { x: 0, v: 0 }, jaw: { x: 0, v: 0 },
     t1: { x: 0, v: 0 }, t2: { x: 0, v: 0 }, t3: { x: 0, v: 0 }, y1: { x: 0, v: 0 }, y2: { x: 0, v: 0 }, y3: { x: 0, v: 0 },
-    eL: { x: 0, v: 0 }, eR: { x: 0, v: 0 }, eyL: 0, eyR: 0, flick: 0, flickS: 1, nextFlick: 1 + Math.random() * 3, eyw: [0, 0], nextLook: 1, look: 0, nib: Math.random() * 6, sit: 0, sag: 0, snap: null,
+    eL: { x: 0, v: 0 }, eR: { x: 0, v: 0 }, eyL: 0, eyR: 0, flick: 0, flickS: 1, nextFlick: 1 + Math.random() * 3, eyw: [0, 0], nextLook: 1, look: 0, nib: Math.random() * 6, sit: 0, sag: 0, snap: null, air: 0, flying: false, wayUp: 0, hang: 0, under: null,
   };
   const has = (n) => !!bones[n];
 
@@ -155,11 +170,35 @@ export function createRig(kind, bones) {
   /** where leg i would stand under the body at (x, z) facing hdg */
   function neutral(L, s, x, z, hdg, out, shift = 0) { const c = Math.cos(hdg), n = Math.sin(hdg), lz = L.tip.z + shift; out.x = x + (L.tip.x * c + lz * n) * s; out.z = z + (lz * c - L.tip.x * n) * s; return out; }
 
+  const lp = [0, 0, 0, 0];
+  /** off the ground (a.air): no foot looks for the land; each is carried under the body, stretched or gathered as the leap goes */
+  function leap(a, dt, s) {
+    const ch = Math.cos(a.hdg), sh = Math.sin(a.hdg), r = 1 - Math.exp(-dt * 13);
+    st.wayUp += (clamp((a.vy || 0) / 7, -1, 1) - st.wayUp) * (st.flying ? 1 - Math.exp(-dt * 9) : 1);
+    S.legs.forEach((L, i) => {
+      const f = feet[i];
+      if (!st.flying) { const wx = (f.fx - a.x) / s, wz = (f.fz - a.z) / s; f.bx = wx * ch - wz * sh; f.bz = wx * sh + wz * ch; f.by = (f.fy - st.y) / s; }
+      leapAt(L.hind, st.wayUp + (i % 2 ? 0.16 : -0.16), lp);
+      f.bx += (L.tip.x * 0.9 - f.bx) * r; f.bz += (L.tip.z + lp[0] * L.max - f.bz) * r; f.by += (lp[1] * L.max - f.by) * r; f.k += (lp[2] - f.k) * r; f.roll += (lp[3] - f.roll) * r;
+      f.down = false; f.early = false; f.step = 0; f.hdg = f.lh = a.hdg; f.sampled = false;
+      f.fx = f.lx = a.x + (f.bx * ch + f.bz * sh) * s; f.fz = f.lz = a.z + (f.bz * ch - f.bx * sh) * s; f.fy = f.ly = st.y + f.by * s;
+    });
+    st.flying = true;
+  }
+  /** down again: the forefeet come to the ground first, the hinds swing on under it, and the run goes on from there */
+  function touch(a, g, ground) {
+    st.flying = false; st.phase = frac(g.lf + 0.01); st.drop.v += clamp(-(a.fell || 0) * 0.055, 0, 0.9) * S.hips.y;
+    const off = [0, g.rh, g.lf, g.rf];
+    feet.forEach((f, i) => { f.s0 = Math.min(0.98, frac(st.phase - off[i])); f.r0 = f.roll; f.ty = ground(f.fx, f.fz); f.sampled = 1; });
+  }
+  /** the ground under it is another now (on to a bridge, off a roof): the feet that are down stand on that */
+  function reground(ground) { st.under = null; for (const f of feet) { if (f.down) f.y = f.fy = ground(f.x, f.z); else { f.ly += clamp(ground(f.fx, f.fz) - f.ly, -0.5, 0.5); f.sampled = false; } } }
+
   /** dt since the last call (s), t: the clock (s), ground(x, z): the ground's height there */
   function update(a, dt, t, ground) {
     const s = a.scale, N = v3;
     if (!st.placed || Math.hypot(a.x - st.x, a.z - st.z) > 6 * s + a.speed * dt * 2) { // just come in, or put somewhere else
-      st.placed = true; st.x = a.x; st.z = a.z; st.hdg = a.hdg; st.vx = st.vz = 0; st.v = 0;
+      st.placed = true; st.under = null; st.x = a.x; st.z = a.z; st.hdg = a.hdg; st.vx = st.vz = 0; st.v = 0;
       S.legs.forEach((L, i) => { neutral(L, s, a.x, a.z, a.hdg, N); plant(feet[i], N.x, ground(N.x, N.z), N.z, a.hdg); });
       st.y = (feet[0].y + feet[1].y + feet[2].y + feet[3].y) / 4; st.pitch = Math.atan2((feet[0].y + feet[1].y - feet[2].y - feet[3].y) / 2, (S.foreZ - S.hindZ) * s); st.roll = 0;
     }
@@ -172,13 +211,18 @@ export function createRig(kind, bones) {
     const v = Math.min(a.speed, Math.hypot(st.vx, st.vz) * 1.05 + 0.02) / s; st.v = v;
     const g = gaitAt(kind, v, G), going = v > (own.sits ? 0.08 : 0.16), T = g.stride / Math.max(v, 0.05); // (seconds a round)
     const runK = ss(own.sits ? 2 : 3.5, own.sits ? 6 : 8, v), walkK = ss(0.05, 0.5, v) * (1 - runK);
-    if (going) st.phase = frac(st.phase + dt / T);
+    const flying = !!a.air; st.air += ((flying ? 1 : 0) - st.air) * (1 - Math.exp(-dt * (flying ? 14 : 10)));
+    const under = ground(a.x, a.z); // (going over a rise the body goes with the land at once, and settles over its feet from there)
+    if (a.py !== undefined && !flying && !st.flying && st.under !== null) st.y += clamp(under - st.under, -0.6, 0.6); st.under = flying ? null : under;
+    if (flying) { if (!st.flying) st.hang = st.y - a.py; st.hang *= Math.exp(-dt * 7); st.y = a.py + st.hang; a.fell = a.vy; leap(a, dt, s); } else if (st.flying) { touch(a, g, ground); }
+    const gnd = 1 - st.air;
+    if (going && !flying) st.phase = frac(st.phase + dt / T);
     st.puff += ((runK > 0.4 ? 1 : 0) - st.puff) * Math.min(1, dt * (runK > 0.4 ? 0.5 : 0.09)); // (out of breath: soon, and for a while)
 
     /* the feet */
     const rear = st.rear.x, off = [0, g.rh, g.lf, g.rf], ch = Math.cos(a.hdg), sh = Math.sin(a.hdg);
     let busy = 0; for (const f of feet) if (!f.down && f.step) busy++;
-    for (let i = 0; i < 4; i++) {
+    if (!flying) for (let i = 0; i < 4; i++) {
       const L = S.legs[i], f = feet[i], ph = frac(st.phase - off[i]);
       const dx = f.x - a.x, dz = f.z - a.z; // how far the foot is from where it belongs
       neutral(L, s, a.x, a.z, a.hdg, N);
@@ -216,9 +260,14 @@ export function createRig(kind, bones) {
     }
     // the ground under it, from where the feet are or will be
     const gy = (f) => (f.down ? f.y : f.sampled ? f.ty : f.ly), hy = (gy(feet[0]) + gy(feet[1])) / 2, fy = (gy(feet[2]) + gy(feet[3])) / 2, e0 = Math.min(1, dt * (6 + v * 1.6));
-    st.y += ((hy + fy) / 2 - st.y) * e0;
-    st.pitch += (Math.atan2(hy - fy, (S.foreZ - S.hindZ) * s) - st.pitch) * e0;
-    st.roll += (clamp(Math.atan2((gy(feet[0]) + gy(feet[2]) - gy(feet[1]) - gy(feet[3])) / 2, (S.legs[0].tip.x - S.legs[1].tip.x) * s), -0.35, 0.35) * 0.5 - st.roll) * e0;
+    // (a mask's wearer goes quicker than its feet can tell of a hillside: the land right under it says how high and how steep)
+    const worn = a.py !== undefined && !flying, half = (S.foreZ - S.hindZ) * s * 0.5; let tilt = Math.atan2(hy - fy, (S.foreZ - S.hindZ) * s);
+    if (worn) {
+      const gf = ground(a.x + sh * half, a.z + ch * half), gh = ground(a.x - sh * half, a.z - ch * half), fast = ss(2, 6, v), own_ = (hy + fy) / 2, land = (gf + gh) * 0.25 + under * 0.5;
+      st.y += (mix(own_, land, fast) - st.y) * Math.min(1, dt * mix(8, 20, fast)); tilt = mix(tilt, Math.atan2(gh - gf, half * 2), fast);
+    } else if (!flying) st.y += ((hy + fy) / 2 - st.y) * e0;
+    st.pitch += ((flying ? 0 : clamp(tilt, -0.9, 0.9)) - st.pitch) * (flying ? Math.min(1, dt * 5) : worn ? Math.min(1, dt * 12) : e0);
+    st.roll += (flying ? -st.roll * Math.min(1, dt * 5) : (clamp(Math.atan2((gy(feet[0]) + gy(feet[2]) - gy(feet[1]) - gy(feet[3])) / 2, (S.legs[0].tip.x - S.legs[1].tip.x) * s), -0.35, 0.35) * 0.5 - st.roll) * e0);
     a.y = st.y;
 
     /* what it is about: how it carries itself */
@@ -259,7 +308,7 @@ export function createRig(kind, bones) {
 
     /* the trunk */
     const w = TAU * st.phase, air = TAU * own.air;
-    const rockP = g.pitch * Math.cos(w - TAU * 0.58), flex = g.flex * Math.cos(w - TAU * 0.96), bob = going ? g.b1 * (Math.cos(w - air) * 0.5 + 0.12) + g.b2 * Math.cos(2 * w - TAU * (g.down > 0.5 ? 0.28 : 0.98)) : 0;
+    const rockP = g.pitch * Math.cos(w - TAU * 0.58) * gnd, flex = g.flex * Math.cos(w - TAU * 0.96) * gnd + st.air * GAITS[kind][4 < GAITS[kind].length ? 4 : 3].flex * (st.wayUp > -0.2 ? -0.75 : 0.45 * Math.min(1, (-0.2 - st.wayUp) * 2) - 0.75 * (1 - Math.min(1, (-0.2 - st.wayUp) * 2))), bob = going ? gnd * (g.b1 * (Math.cos(w - air) * 0.5 + 0.12) + g.b2 * Math.cos(2 * w - TAU * (g.down > 0.5 ? 0.28 : 0.98))) : 0;
     const R = clamp(spring(st.rear, rise, dt, own.sits ? 90 : 26, own.sits ? 15 : 9), 0, 1.1), dp = spring(st.drop, drop, dt, 60, 14), bp = spring(st.bp, dip, dt, bite >= 0 ? 300 : 40, bite >= 0 ? 30 : 11);
     const bank = clamp(st.yaw * v * 0.035, -0.3, 0.3), bend = clamp(st.yaw * 0.16, -0.32, 0.32);
     const pitch = st.pitch * (1 - R * 0.8) + (going ? rockP : 0) + bp - 1.18 * R, sway = walkK * (bearish ? 0.075 : 0.035) * Math.sin(w);
@@ -309,7 +358,7 @@ export function createRig(kind, bones) {
     }
 
     // a foot it could not quite reach: the body goes a little lower, and comes back up in its own time
-    st.sag = short > 0 ? Math.min(st.sag + short * Math.min(1, dt * 14), 0.16 * S.legH) : st.sag * (1 - Math.min(1, dt * 0.5));
+    st.sag = short > 0 ? Math.min(st.sag + short * Math.min(1, dt * 14), 0.16 * S.legH) : st.sag * (1 - Math.min(1, dt * (flying ? 9 : 1.4)));
 
     /* neck and head: the neck gives as the body rocks, so the head goes on level */
     const lookY = spring(st.ly, clamp(look, -1.2, 1.2) * (1 - 0.6 * runK) + bend * 0.6, dt, bite >= 0 ? 160 : 34, bite >= 0 ? 22 : 10);
@@ -378,6 +427,6 @@ export function createRig(kind, bones) {
   const one = new THREE.Vector3(1, 1, 1);
   function write() { for (const n of order) { const b = bones[n], m = model[n]; b.matrixWorld.compose(m.p, m.q, b.scale); } }
   /** back to how it was made (a body used again) */
-  function reset() { st.placed = false; st.snap = null; st.lain = false; st.phase = Math.random(); st.puff = 0; st.sit = 0; for (const k in st) if (st[k] && typeof st[k] === 'object' && 'v' in st[k] && 'x' in st[k]) st[k].x = st[k].v = 0; for (const n of order) { bones[n].position.copy(rest[n]); bones[n].quaternion.identity(); bones[n].scale.copy(one); } }
-  return { update, reset, feet, state: st, shape: S, model };
+  function reset() { st.placed = false; st.snap = null; st.lain = false; st.phase = Math.random(); st.puff = 0; st.sit = 0; st.air = 0; st.flying = false; st.sag = 0; st.under = null; for (const k in st) if (st[k] && typeof st[k] === 'object' && 'v' in st[k] && 'x' in st[k]) st[k].x = st[k].v = 0; for (const n of order) { bones[n].position.copy(rest[n]); bones[n].quaternion.identity(); bones[n].scale.copy(one); } }
+  return { update, reset, reground, feet, state: st, shape: S, model };
 }
