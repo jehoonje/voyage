@@ -20,8 +20,9 @@ const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)
 const REAL = touch ? 54 : 72, EASE = 10, MID = touch ? 132 : 180, SHADE = touch ? 44 : 60, FULL = 26; // m: real trees within REAL; the finer stand-ins to MID; whole trunks within FULL
 /** (looked at from outside: how far off the real ones go, and the finer stand-ins) */
 export const LOD = { uLod: { value: new THREE.Vector2(REAL, MID) } };
+const GINKGO = [[1.02, 1.2, 0.8], [1.1, 0.95, 0.8]]; // its leaves are yellower than a maple's, whose stand-ins' look it shares; and further off their shape and paint too
 const LEAF = [[1.62, 5.3, 10.5], [1.55, 4.5, 9.4], [1.3, 1.95, 4.6], [1.5, 3.7, 8.6], [1.36, 3.0, 7.6]]; // what a tree's colour (standIn.js toneOf) is multiplied by for its real leaves, by kind: their own picture and paint taken out
-const LOOK = [[1.56, 1.35, 1.2, 0.3], [1.85, 1.85, 1.6, 0.3]]; // how a stand-in's colour is brought to its tree's: broad, slim; w: how dark it is between the leaves
+const LOOK = [[1.42, 1.29, 0.77, 0.3], [1.85, 1.85, 1.6, 0.3]]; // how a stand-in's colour is brought to its tree's: broad, slim; w: how dark it is between the leaves
 
 /** straw leaning in the wind, lit the same from both sides */
 function swaying(mat) {
@@ -105,7 +106,7 @@ export function createTrees(scene, renderer) {
   const T = natureTextures(), bark = bends(vegShader(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, map: T.barkBrown, bumpMap: T.barkBrown, bumpScale: 3 }), { bark: 1 }));
   const plainDepth = bends(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
   for (const m of [leaf, seq]) bends(m.userData.depth);
-  const mats = [leaf, seq].flatMap((m, i) => { m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping; return [true, false].map((cut) => crownMaterial(cut, m.map, LOOK[i], i ? 1.2 : 0.76)); });
+  const mats = [leaf, seq].flatMap((m, i) => { m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping; return [true, false].map((cut) => crownMaterial(cut, m.map, LOOK[i], i ? 1.2 : 0.87)); });
   const real = KINDS.map((_, k) => ({ cap: k > 2 ? 190 : 170, ims: [], n: 0, full: 0, shade: 0, list: [], fade: new Float32Array(200) })); let fetching = false, loaded = false;
   // straw and heaps of leaves about one's feet, on a grid that slides along
   const straw = bends(swaying(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }))), heap = bends(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
@@ -198,7 +199,7 @@ export function createTrees(scene, renderer) {
         }
         for (let e = 0; e < 2; e++) { // (each shader lets a tree fade in and out by itself, by how far off it is; a few metres to spare, as they are chosen now and then)
           if (e ? d < lod.y - EASE * 2.2 - 5 : d < lod.x - EASE * 2.2 - 5 || d > lod.y + 5) continue; const q = (e ? plainer : finer)[kind]; if (q.n >= q.cap) continue;
-          const n = q.n++; q.at[n * 4] = u; q.at[n * 4 + 1] = l[k + 1]; q.at[n * 4 + 2] = w; q.at[n * 4 + 3] = l[k + 3]; q.how[n * 2] = l[k + 4]; q.how[n * 2 + 1] = l[k + 7] * (e && kind === 2 ? 1.25 : 1); q.col[n * 3] = cl[c]; q.col[n * 3 + 1] = cl[c + 1]; q.col[n * 3 + 2] = cl[c + 2];
+          const n = q.n++; q.at[n * 4] = u; q.at[n * 4 + 1] = l[k + 1]; q.at[n * 4 + 2] = w; q.at[n * 4 + 3] = l[k + 3]; q.how[n * 2] = l[k + 4]; q.how[n * 2 + 1] = l[k + 7] * (e && kind === 2 ? 1.25 : 1); for (let a = 0; a < 3; a++) q.col[n * 3 + a] = cl[c + a] * (kind === 2 ? GINKGO[e][a] : 1);
         }
       }
     }
@@ -216,7 +217,7 @@ export function createTrees(scene, renderer) {
     for (const r of real) for (const im of r.ims) { im.count = im.userData.count(r.n); im.instanceMatrix.needsUpdate = true; im.geometry.attributes.aFade.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
   }
   return {
-    group, fetch, picture, solids, far, real,
+    group, fetch, picture, solids, far, real, lod: LOD.uLod.value,
     get ready() { return loaded; },
     /** (moved a whole way round: choose anew) */
     again() { at.x = 1e9; },

@@ -12,8 +12,21 @@ function pointsOf(g, y0) {
   return out.sort((a, b) => a[1] - b[1]);
 }
 const part = (l, k) => l[Math.min(l.length - 1, Math.max(0, Math.floor(l.length * k)))];
-/** how thick a trunk is at height y (its boughs left out) */
-function stemAt(p, y, win, k = 0.45) { const l = []; for (const q of p) if (Math.abs(q[1] - y) < win) l.push(Math.hypot(q[0], q[2])); l.sort((a, b) => a - b); return l.length ? part(l, k) : 0; }
+/** which corner belongs to which limb of a trunk (its stem and its boughs are each a piece of its own): root(corner) names it */
+function limbOf(p, ix) {
+  const of = new Int32Array(p.length / 3), at = new Map(), root = (a) => { while (of[a] !== a) a = of[a] = of[of[a]]; return a; };
+  for (let i = 0; i < of.length; i++) { const k = `${p[i * 3].toFixed(3)},${p[i * 3 + 1].toFixed(3)},${p[i * 3 + 2].toFixed(3)}`; if (at.has(k)) of[i] = at.get(k); else { at.set(k, i); of[i] = i; } }
+  for (let t = 0; t < ix.length; t += 3) { const a = root(ix[t]); of[root(ix[t + 1])] = a; of[root(ix[t + 2])] = a; }
+  return root;
+}
+/** a trunk's limbs, as points along their edges: the stem first, then its boughs, the longest first */
+function limbs(g) {
+  const p = g.attributes.position.array, ix = g.index.array, root = limbOf(p, ix), l = new Map(), at = (a) => [p[a * 3], p[a * 3 + 1], p[a * 3 + 2]];
+  for (let t = 0; t < ix.length; t += 3) { const r = root(ix[t]); if (!l.has(r)) l.set(r, []); for (let e = 0; e < 3; e++) { const a = at(ix[t + e]), b = at(ix[t + ((e + 1) % 3)]); for (const k of [0, 0.25, 0.5, 0.75]) l.get(r).push(a.map((v, i) => v + (b[i] - v) * k)); } }
+  const tall = (q) => { let a = 1e9, b = -1e9; for (const v of q) { a = Math.min(a, v[1]); b = Math.max(b, v[1]); } return b - a; }, all = [...l.values()].sort((a, b) => tall(b) - tall(a)), low = all.findIndex((q) => q.some((v) => v[1] < 0.3)); all.unshift(...all.splice(low, 1)); return all;
+}
+/** the middle of a limb and how thick it is, where `of` (0 there, in m or parts) is within win */
+function girth(l, of, win) { const q = l.filter((v) => Math.abs(of(v)) < win), m = [0, 1, 2].map((a) => q.reduce((s, v) => s + v[a], 0) / (q.length || 1)); return { m, r: (d) => { const w = q.map((v) => { const e = v.map((c, a) => c - m[a]), along = e[0] * d[0] + e[1] * d[1] + e[2] * d[2]; return Math.sqrt(Math.max(0, e[0] ** 2 + e[1] ** 2 + e[2] ** 2 - along * along)); }).sort((a, b) => a - b); return w.length ? part(w, 0.6) : 0; } }; }
 
 /** crown, trunk: the real ones' geometry; rows × cols: how fine. An instanced geometry with aAo: how much light gets in there; below 0: bark; and aPaint: how
  *  the leaves thereabouts differ from the crown's own colour (halved, to fit) */
@@ -35,19 +48,26 @@ export function standIn(crown, trunk, rows, cols, seed = 7) {
   // the leaves' own paint, as the real tree has it just there
   const col = crown.attributes.color, C = [0, 1, 2].map((a) => { let m = 0; for (const q of L) m += col.getComponent(q[3], a); return m / L.length; }), paint = [];
   for (let v = 0; v < pos.length; v += 3) { let w = 0; const c = [0, 0, 0]; for (const q of L) { const d = (q[0] - pos[v]) ** 2 + (q[1] - pos[v + 1]) ** 2 + (q[2] - pos[v + 2]) ** 2; if (d > 4) continue; const k = 1 / (0.15 + d); w += k; for (let a = 0; a < 3; a++) c[a] += col.getComponent(q[3], a) * k; } for (let a = 0; a < 3; a++) paint.push(Math.min(1, (w ? c[a] / w / C[a] : 1) / 2)); }
-  // the trunk, up into the crown
-  const p = pointsOf(trunk, -9), sides = cols > 7 ? 6 : 4, top = y0 + (y1 - y0) * 0.45, base = pos.length / 3, hs = cols > 7 ? [-0.25, 0.35, 1.1, top] : [-0.25, 1.1, top];
-  for (const y of hs) { const w = Math.max(0.09, y < 1.5 ? stemAt(p, Math.max(0.1, y), 0.3, 0.85) : stemAt(p, y, 0.35)) * 1.05; for (let c = 0; c < sides; c++) { const a = (c / sides) * 6.2832; pos.push(Math.cos(a) * w, y, Math.sin(a) * w); nor.push(Math.cos(a), 0, Math.sin(a)); ao.push(-(y > y0 ? 0.35 : y < 0 ? 0.6 : 0.85)); paint.push(0.5, 0.5, 0.5); } }
-  for (let r = 0; r + 1 < hs.length; r++) for (let c = 0; c < sides; c++) { const a = base + r * sides + c, b = base + r * sides + ((c + 1) % sides), e = a + sides, f = b + sides; ix.push(a, e, b, b, e, f); }
+  // the trunk: the real stem, as thick and as crooked as it is, up into the crown; and nearer by, the boughs that part from it
+  const fine = cols > 7, [stem, ...boughs] = limbs(trunk), sides = fine ? 6 : 4;
+  const limb = (rings, n, dark) => { // rings: middle, girth, which way it goes
+    const base = pos.length / 3;
+    for (const { m, r, d } of rings) { const e = Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], x = new THREE.Vector3(...e).cross(new THREE.Vector3(...d)).normalize(), y = new THREE.Vector3(...d).cross(x); for (let c = 0; c < n; c++) { const a = (c / n) * 6.2832, nx = [0, 1, 2].map((i) => x.getComponent(i) * Math.cos(a) + y.getComponent(i) * Math.sin(a)); pos.push(...m.map((v, i) => v + nx[i] * r)); nor.push(...nx); ao.push(-dark(m[1])); paint.push(0.5, 0.5, 0.5); } }
+    for (let r = 0; r + 1 < rings.length; r++) for (let c = 0; c < n; c++) { const a = base + r * n + c, b = base + r * n + ((c + 1) % n), e = a + n, f = b + n; ix.push(a, b, e, b, f, e); }
+  };
+  const shade = (y) => (y > y0 ? Math.max(0.35, 0.85 - (y - y0) * 0.3) : y < 0 ? 0.6 : 0.85), fork = Math.min(y0 + (y1 - y0) * 0.3, ...boughs.map((l) => Math.min(...l.map((v) => v[1])))), top = Math.min(y0 + (y1 - y0) * 0.45, Math.max(...stem.map((v) => v[1])) - 0.2);
+  limb((fine ? [-0.2, 0.7, Math.max(1.6, fork), top] : [-0.2, 0.9, top]).map((y) => { const at = girth(stem, (v) => v[1] - y, 0.35); return { m: [at.m[0], y < 0 ? -0.25 : y, at.m[2]], r: Math.max(0.05, at.r([0, 1, 0])) * 1.04, d: [0, 1, 0] }; }), sides, shade);
+  if (fine && !slim) for (const l of boughs) {
+    const foot = l.reduce((a, v) => (v[1] < a[1] ? v : a)), far = l.reduce((a, v) => (Math.hypot(...v.map((c, i) => c - foot[i])) > Math.hypot(...a.map((c, i) => c - foot[i])) ? v : a)), way = far.map((c, i) => c - foot[i]), len = Math.hypot(...way), d = way.map((c) => c / len), along = (v) => v.reduce((q, c, i) => q + (c - foot[i]) * d[i], 0) / len;
+    limb([0.06, 0.72].map((k) => { const at = girth(l, (v) => along(v) - k, 0.1); return { m: at.m, r: Math.max(0.02, at.r(d)) * 1.1, d }; }), 3, shade);
+  }
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aAo', new THREE.Float32BufferAttribute(ao, 1)); g.setAttribute('aPaint', new THREE.BufferAttribute(new Uint8Array(paint.map((v) => Math.round(v * 255))), 3, true)); g.setIndex(ix); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); return g;
 }
 
 /** a trunk without its smaller boughs, for where the leaves hide them: the same stem, and the longest few */
 export function lighter(g, keep = 0.3) {
-  const p = g.attributes.position.array, ix = g.index.array, up = new Map(), of = new Int32Array(p.length / 3), at = new Map(); const root = (a) => { while (of[a] !== a) a = of[a] = of[of[a]]; return a; };
-  for (let i = 0; i < of.length; i++) { const k = `${p[i * 3].toFixed(3)},${p[i * 3 + 1].toFixed(3)},${p[i * 3 + 2].toFixed(3)}`; if (at.has(k)) of[i] = at.get(k); else { at.set(k, i); of[i] = i; } }
-  for (let t = 0; t < ix.length; t += 3) { const a = root(ix[t]); of[root(ix[t + 1])] = a; of[root(ix[t + 2])] = a; }
-  for (let i = 0; i < of.length; i++) { const r = root(i), b = up.get(r) || [1e9, -1e9, 1e9, -1e9, 1e9, -1e9]; for (let a = 0; a < 3; a++) { b[a * 2] = Math.min(b[a * 2], p[i * 3 + a]); b[a * 2 + 1] = Math.max(b[a * 2 + 1], p[i * 3 + a]); } up.set(r, b); }
+  const p = g.attributes.position.array, ix = g.index.array, up = new Map(), root = limbOf(p, ix);
+  for (let i = 0; i < p.length / 3; i++) { const r = root(i), b = up.get(r) || [1e9, -1e9, 1e9, -1e9, 1e9, -1e9]; for (let a = 0; a < 3; a++) { b[a * 2] = Math.min(b[a * 2], p[i * 3 + a]); b[a * 2 + 1] = Math.max(b[a * 2 + 1], p[i * 3 + a]); } up.set(r, b); }
   const long = [...up].map(([r, b]) => [r, Math.hypot(b[1] - b[0], b[3] - b[2], b[5] - b[4])]).sort((a, b) => b[1] - a[1]), stay = new Set(long.slice(0, Math.max(1, Math.ceil(long.length * keep))).map((q) => q[0])), out = [];
   for (let t = 0; t < ix.length; t += 3) if (stay.has(root(ix[t]))) out.push(ix[t], ix[t + 1], ix[t + 2]);
   const o = g.clone(); o.setIndex(out); return o;
