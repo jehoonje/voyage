@@ -16,7 +16,7 @@
 //     life: seaLife.js). The sea's dangerous waters (zones.js, kind 'sea') are a hunting ground like any other.
 import * as THREE from 'three';
 import { sample, biome, WATER_LEVEL } from './world.js';
-import { zoneAt, HUNT_LVL } from './zones.js';
+import { zoneAt, HUNT_LVL, noHunt } from './zones.js';
 import { LAVA_HURT, LAVA_IN, wayOut } from './volcano.js';
 import { nearestCamp } from './hubs.js';
 import { SEA_SPECIES } from './seaLife.js';
@@ -306,6 +306,8 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
     return Infinity;
   }
   const dir = new THREE.Vector3(), eye = new THREE.Vector3();
+  /** what the shot would strike (nothing in the blossom hills, though one shoots from outside) */
+  const game = (o, d, far) => { const h = animals.hitTest(o, d, far); return h && noHunt(h.a.x, h.a.z) ? null : h; };
   function fire() {
     if (!scoped || reload > 0 || pending) return;
     eye.set(P.x, eyeY(), P.z);
@@ -314,7 +316,7 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
     if (seaGun) { harpoonSound(); kick = 0.02; reload = HARPOON.reload; }
     else { shotSound(); kick = 0.045; shake = Math.min(1, shake + 0.15); reload = RELOAD; boltSound(0.55); scopeEl.classList.remove('flash'); void scopeEl.offsetWidth; scopeEl.classList.add('flash'); }
     const g = groundHit(eye, dir);
-    const hit = animals.hitTest(eye, dir, Math.min(g, far));
+    const hit = game(eye, dir, Math.min(g, far));
     animals.alarm(P.x, P.z, seaGun ? 30 : 160);
     const dist = hit ? hit.dist : Math.min(g, far);
     // the bullet takes a moment to get there (the spear rather longer: it is seen going)
@@ -350,7 +352,7 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
   }
 
   function canAim() {
-    if (!has() || !lvlOk() || down || P.riding || tour.active) return false;
+    if (!has() || !lvlOk() || down || P.riding || tour.active || noHunt(P.x, P.z)) return false;
     if (atSea()) return true; // the harpoon: anywhere in the sea
     return !!zone && !zone.ring && !P.swim && P.grounded !== false;
   }
@@ -453,6 +455,7 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
       // healing, once left alone and out of their ground (in the burning ring too, off the lava)
       if (!down && hp < MAX_HP && (!zone || zone.ring) && now - lastHurt > REGEN_WAIT) setHp(hp + REGEN * dt);
       shake = Math.max(0, shake - dt * 0.6);
+      if (scoped && noHunt(P.x, P.z)) { leaveScope(); onChange && onChange.refresh(); } // (put down in the blossom hills with it up)
       if (!scoped) return;
       // the scope
       swayT += dt;
@@ -466,7 +469,7 @@ export function createHunting({ P, progress, animals, hero, fx, work, crafting, 
       P.vx = P.vz = 0; P.face = yaw;
       // the reticle's read-outs
       eye.set(P.x, eyeY(), P.z); aimDir(dir);
-      const g = groundHit(eye, dir), h = animals.hitTest(eye, dir, Math.min(g, RANGE));
+      const g = groundHit(eye, dir), h = game(eye, dir, Math.min(g, RANGE));
       const r = h ? h.dist : g;
       range += ((isFinite(r) ? r : 0) - range) * Math.min(1, dt * 8);
       $('scRange').textContent = isFinite(r) ? `${Math.round(range)} m` : '— m';

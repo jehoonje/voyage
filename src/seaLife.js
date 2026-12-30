@@ -23,7 +23,7 @@
 import * as THREE from 'three';
 import { sample, biome } from './world.js';
 import { hash2 } from './noise.js';
-import { zoneAt, zonesNear } from './zones.js';
+import { zoneAt, zonesNear, noHunt } from './zones.js';
 import { seaCell, FLORA_CELL, reefField, reefDepth } from './seaFlora.js';
 import { nearestLand } from './dive.js';
 import { fishMade, fishCrowd, fishLook, stroke, wantFish } from './seaFish.js';
@@ -910,7 +910,7 @@ export function createSeaLife(scene, models, ocean) {
         }
         if (a.mark) {
           const d = Math.hypot(a.x - px, a.z - pz);
-          const show = !a.dead && (a.sp.predator ? d < MARK_M && (ctx.swimming || ctx.diving || ctx.atSea) : ctx.harpoon && d < 26 && (ctx.swimming || ctx.diving));
+          const show = !a.dead && (a.sp.predator ? d < MARK_M && (ctx.swimming || ctx.diving || ctx.atSea) : ctx.harpoon && d < 26 && (ctx.swimming || ctx.diving) && !noHunt(a.x, a.z));
           a.mark.visible = show;
           if (show) {
             const coming = a.sp.predator && (a.state === 'stalk' || a.state === 'charge');

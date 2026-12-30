@@ -6,7 +6,9 @@
 //   node tools/hunting-test.mjs
 import { readFileSync } from 'fs';
 import * as THREE from 'three';
-import { zoneOf, zoneAt, zonesNear, HUNT_LVL, ZONE_GRID } from '../src/zones.js';
+import { zoneOf, zoneAt, zonesNear, noHunt, HUNT_LVL, ZONE_GRID } from '../src/zones.js';
+import { BLOSSOM } from '../src/blossom.js';
+import { EDGE } from '../src/curl/loop.js';
 import { meetingCamps, campsNear } from '../src/hubs.js';
 import { sample } from '../src/world.js';
 import { createAnimals, SPECIES } from '../src/animals.js';
@@ -196,6 +198,19 @@ await new Promise((r) => setTimeout(r, 1600));
 ok('and wake somewhere safe (at the nearest meeting camp, one every 10 km)', respawned && campsNear(respawned.x, respawned.z, 20).length > 0, JSON.stringify(respawned));
 hunting.heal(100);
 ok('food heals (to full at most)', hunting.hp === 100);
+
+{ // the blossom hills: nobody hunts there (jehoon, Dec 30)
+  const { sample, biome } = await import('../src/world.js'); let sea = null, open = null, all = true;
+  for (let r = 0; r <= EDGE; r += 60) for (let a = 0; a < 6.28; a += 0.1) { const x = BLOSSOM.x + Math.cos(a) * r, z = BLOSSOM.z + Math.sin(a) * r; if (!noHunt(x, z)) all = false; if (!sea && biome(sample(x, z)) === 'sea' && sample(x, z).h < -4) sea = [x, z]; }
+  for (const z of zonesNear(0, 0, 9000)) if (z.kind === 'sea') { open = [z.x, z.z]; break; }
+  ok('the blossom hills, all of them, are no place to hunt', all && !!sea && !noHunt(G.x, G.z) && zonesNear(BLOSSOM.x, BLOSSOM.z, EDGE).length === 0);
+  const at = ([x, z]) => { Object.assign(W, { x, z, y: -1, swim: true, grounded: false }); hunting.update(0.016); return hunting.canAim(); };
+  await new Promise((r) => setTimeout(r, 600)); progress.state.craft.rifle = true;
+  const there = at(open), here = at(sea); ok('the harpoon in the open sea, not in the hills\u2019 own waters', there && !here, `${there} ${here}`);
+  at(open); hunting.enterScope(0); const up = hunting.scoped; at(sea); ok('put down there with the scope up, it comes down', up && !hunting.scoped);
+  const { readFileSync } = await import('fs'), read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+  ok('no marks over what swims there, and none of it can be struck', /harpoon: hunting\.has\(\) && progress\.state\.lvl >= 6 && !noHunt\(P\.x, P\.z\)/.test(read('src/main.js')) && /&& !noHunt\(a\.x, a\.z\)\)/.test(read('src/seaLife.js')) && (read('src/hunting.js').match(/animals\.hitTest/g) || []).length === 1);
+}
 
 console.log(failed ? `${failed} check(s) failed` : 'all checks passed');
 process.exit(failed ? 1 : 0);

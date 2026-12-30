@@ -131,7 +131,7 @@ import { createBumps } from './bumps.js';
 import { createWatcher } from './watcher.js';
 import { createAnimals } from './animals.js';
 import { createSwampLife, joinWild } from './swampLife.js';
-import { nearestZone, zoneAt } from './zones.js';
+import { nearestZone, zoneAt, noHunt } from './zones.js';
 import { createHunting, HARPOON } from './hunting.js';
 import { createOcean } from './ocean.js';
 import { createUnderwater } from './underwater.js';
@@ -3523,7 +3523,7 @@ function stepInner(now) {
     seaFlora.sharp = curl.trial || curl.closed > 0; seaFlora.update(P.x, P.z, seaOn && !(racing && here.h < -9), env.light.night, underwater.under, camera); // (racing over the deep on a dolphin: its floor is not made out from up there)
     seaLife.update(dt, now, P.x, P.z, {
       py: P.y, swimming: P.swim && !P.dive, diving: !!P.dive, atSea: (P.swim || raft.aboard || dolphins.riding) && biome(here) === 'sea', camera, under: underwater.under, see: scene.fog ? scene.fog.far : 60, face: P.face, speed: hs, fast: racing,
-      inSeaZone: seaZn && seaZn.kind === 'sea' && progress.state.lvl >= 6 ? seaZn : null, harpoon: hunting.has() && progress.state.lvl >= 6,
+      inSeaZone: seaZn && seaZn.kind === 'sea' && progress.state.lvl >= 6 ? seaZn : null, harpoon: hunting.has() && progress.state.lvl >= 6 && !noHunt(P.x, P.z),
       down: hunting.down || tour.active, onBite: hunting.bite, onNotice: hunting.notice, night: env.light.night, markK: hunting.seaGun ? 1 / HARPOON.zoom : 1,
       onSting: () => { progress.toast('Diving', tt('A jellyfish stung you'), tt('Keep clear of their trailing threads')); buzz('light'); if (seaZn && seaZn.kind === 'sea') hunting.bite(4, null); },
     }, seaOn);

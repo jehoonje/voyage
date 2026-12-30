@@ -106,6 +106,8 @@ export function zoneAt(x, z) {
   }
   return null;
 }
+/** the blossom hills (blossom.js), curled up or not: nobody hunts there, on land or at sea; what lives there is only to look at (jehoon, Dec 30) */
+export const noHunt = (x, z) => blossomField(x, z) > 0;
 /** how far into a hunting ground (x, z) is: 1 inside it, easing to 0 over its last 40 m out to the edge (for thinning
  *  its woods, chunks.js) */
 export function huntDepth(x, z) {
