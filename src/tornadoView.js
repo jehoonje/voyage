@@ -161,11 +161,12 @@ void main(){
   gl_FragColor = c * uSeen;
 }`;
 const QUAD_VERT = /* glsl */ `
-uniform vec4 uQuad; uniform float uDepth; uniform mat4 uThen; uniform mat4 uNowInv; varying vec4 vP;
+uniform vec4 uQuad; uniform float uDepth, uFarOff; uniform mat4 uThen; uniform mat4 uNowInv; varying vec4 vP;
 void main(){
   vec2 n = mix(uQuad.xy, uQuad.zw, position.xy * .5 + .5);
   vec4 w = uNowInv * vec4(n, .5, 1.); w /= w.w; // where this corner looks, asked of the camera the picture was made for
-  vP = uThen * vec4(cameraPosition + (w.xyz - cameraPosition) * 1000., 1.);
+  vec4 mid = uNowInv * vec4(0., 0., .5, 1.); // (all four corners on one plane, about where it stands)
+  vP = uThen * vec4(cameraPosition + (w.xyz - cameraPosition) * uFarOff / length(mid.xyz / mid.w - cameraPosition), 1.);
   gl_Position = vec4(n, uDepth, 1.);
 }`;
 const QUAD_FRAG = /* glsl */ `
@@ -236,10 +237,10 @@ export const TORNADO_SHADERS = { 'tornado-volume': [FULL, VOLUME_FRAG], 'tornado
 /* ---------- where on the screen it is ---------- */
 const _v = new THREE.Vector3(), _s = { x: 0, z: 0 };
 /** the part of the screen it covers, in the camera's own −1..1: [x0, y0, x1, y1], or null (not in view). vp: the
- *  camera's projection × view; tw: { x, z, base, t, lean, ph } */
-export function screenRect(tw, vp, eye, out = [0, 0, 0, 0]) {
+ *  camera's projection × view; tw: { x, z, base, t, lean, ph }; edge: how far out to look (1: to the screen's edge) */
+export function screenRect(tw, vp, eye, out = [0, 0, 0, 0], edge = 1) {
   const d = Math.hypot(eye.x - tw.x, eye.z - tw.z);
-  if (d < DECK_R + 90) { out[0] = out[1] = -1; out[2] = out[3] = 1; return out; } // (under it, or in it: anywhere)
+  if (d < DECK_R + 90) { out[0] = out[1] = -edge; out[2] = out[3] = edge; return out; } // (under it, or in it: anywhere)
   let x0 = 9, y0 = 9, x1 = -9, y1 = -9, behind = 0, n = 0;
   const e = vp.elements, put = (x, y, z) => {
     n++; const w = e[3] * x + e[7] * y + e[11] * z + e[15];
@@ -252,9 +253,24 @@ export function screenRect(tw, vp, eye, out = [0, 0, 0, 0]) {
   for (const h of [0.35, 0.6, 0.78]) { spineAt(h, tw.t, tw.lean, tw.ph, _s); ring(tw.x + _s.x, h * H, tw.z + _s.z, radiusAt(h) * 1.6); }
   spineAt(1, tw.t, tw.lean, tw.ph, _s); ring(tw.x + _s.x, H * 0.66, tw.z + _s.z, DECK_R); ring(tw.x + _s.x, H * 1.21, tw.z + _s.z, DECK_R);
   if (behind === n) return null;
-  if (behind) { out[0] = out[1] = -1; out[2] = out[3] = 1; return out; }
-  out[0] = Math.max(-1, x0); out[1] = Math.max(-1, y0); out[2] = Math.min(1, x1); out[3] = Math.min(1, y1);
+  if (behind) { out[0] = out[1] = -edge; out[2] = out[3] = edge; return out; }
+  out[0] = Math.max(-edge, x0); out[1] = Math.max(-edge, y0); out[2] = Math.min(edge, x1); out[3] = Math.min(edge, y1);
   return out[2] - out[0] > 1e-3 && out[3] - out[1] > 1e-3 ? out : null;
+}
+/** how far past the screen's edge the picture of a far one goes: it is made every other frame, and a turning camera sees past the old edge in between */
+export const PAST = 1.16;
+const _q = new THREE.Vector4();
+/** does the picture made for the camera `then` (its part of the screen `rect`, cut off at ±PAST) hold all that `box` shows through the camera whose inverse is `nowInv`?
+ *  Outside a side that was not cut off there is nothing of it, so only the cut ones count */
+export function holds(rect, then, nowInv, eye, box, far) {
+  const lx = rect.x <= -PAST + 1e-4, ly = rect.y <= -PAST + 1e-4, hx = rect.z >= PAST - 1e-4, hy = rect.w >= PAST - 1e-4;
+  for (let i = 0; i < 4; i++) {
+    _q.set(box[i & 1 ? 2 : 0], box[i & 2 ? 3 : 1], 0.5, 1).applyMatrix4(nowInv); _q.multiplyScalar(1 / _q.w);
+    const dx = _q.x - eye.x, dy = _q.y - eye.y, dz = _q.z - eye.z, k = far / Math.hypot(dx, dy, dz);
+    _q.set(eye.x + dx * k, eye.y + dy * k, eye.z + dz * k, 1).applyMatrix4(then); if (_q.w <= 0) return false;
+    const a = _q.x / _q.w, b = _q.y / _q.w; if ((lx && a < rect.x) || (hx && a > rect.z) || (ly && b < rect.y) || (hy && b > rect.w)) return false;
+  }
+  return true;
 }
 /** the picture's size for a part of the screen w × h pixels large: PIX pixels in its shape, never finer than the screen */
 export function pictureSize(w, h, most = PIX) { const k = Math.min(1, Math.sqrt(most / Math.max(1, w * h))); return [Math.max(8, Math.round(w * k)), Math.max(8, Math.round(h * k))]; }
@@ -270,7 +286,7 @@ export function createTornadoView(scene) {
   const volScene = new THREE.Scene(), volCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const volMat = new THREE.ShaderMaterial({ uniforms: V, vertexShader: FULL, fragmentShader: VOLUME_FRAG, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
   const vol = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), volMat); vol.frustumCulled = false; volScene.add(vol);
-  const C = { tVol: { value: null }, uAirNoise: S.uAirNoise, uRect: { value: part }, uQuad: { value: new THREE.Vector4(-1, -1, 1, 1) }, uDepth: { value: 0.5 }, uThen: { value: then }, uNowInv: { value: new THREE.Matrix4() }, uClock: S.uClock };
+  const C = { tVol: { value: null }, uAirNoise: S.uAirNoise, uRect: { value: part }, uQuad: { value: new THREE.Vector4(-1, -1, 1, 1) }, uDepth: { value: 0.5 }, uFarOff: { value: 1000 }, uThen: { value: then }, uNowInv: { value: new THREE.Matrix4() }, uClock: S.uClock };
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: C, vertexShader: QUAD_VERT, fragmentShader: QUAD_FRAG, transparent: true, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation, depthWrite: false, fog: false }));
   quad.frustumCulled = false; quad.renderOrder = 904; quad.name = 'tornado'; quad.visible = false; scene.add(quad);
   let seed = 7717; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -282,8 +298,8 @@ export function createTornadoView(scene) {
   };
   const streaks = swarm(new THREE.PlaneGeometry(2, 2), STREAKS, STREAK_VERT, STREAK_FRAG, { transparent: true, depthWrite: false, side: THREE.DoubleSide }); streaks.renderOrder = 905; streaks.name = 'tornado-sand';
   const bits = swarm(new THREE.IcosahedronGeometry(0.8, 0), BITS, BIT_VERT, BIT_FRAG, {}); bits.name = 'tornado-debris';
-  let tw = null, drawn = false, wait = 0, veil = 0;
-  const size = new THREE.Vector2(), box = [0, 0, 0, 0];
+  let tw = null, drawn = false, wait = 0, veil = 0, whole = false;
+  const size = new THREE.Vector2(), box = [0, 0, 0, 0], wide = [0, 0, 0, 0];
 
   return {
     get on() { return !!tw; },
@@ -309,18 +325,18 @@ export function createTornadoView(scene) {
       // how far in front it is drawn: before its near side, so what stands before that hides it and what is behind does not
       const d = Math.hypot(e.x - tw.x, e.z - tw.z), side = Math.min(SKIRT_R * 1.1, d * 0.55), near = inFront ?? Math.max(4, d - side);
       const pe = camera.projectionMatrix.elements; C.uDepth.value = Math.min(0.99999, (pe[10] * -near + pe[14]) / near);
-      C.uQuad.value.set(r[0], r[1], r[2], r[3]); C.uNowInv.value.copy(vp).invert();
-      if (drawn && d > HALF_AT && wait++ < 1) return; // (far off: every other frame; the quad looks up where things were)
-      wait = 0;
+      C.uQuad.value.set(r[0], r[1], r[2], r[3]); C.uNowInv.value.copy(vp).invert(); C.uFarOff.value = d;
+      if (drawn && whole && d > HALF_AT && wait++ < 1 && holds(rect, then, C.uNowInv.value, e, r, d)) return; // (far off: every other frame; the quad looks up where things were)
+      wait = 0; whole = d > HALF_AT; const m = whole ? screenRect(tw, vp, e, wide, PAST) : r; // (a far one a little past the screen's edge as well)
       renderer.getDrawingBufferSize(size);
-      const [w, h] = pictureSize((r[2] - r[0]) * 0.5 * size.x, (r[3] - r[1]) * 0.5 * size.y);
+      const [w, h] = pictureSize((m[2] - m[0]) * 0.5 * size.x, (m[3] - m[1]) * 0.5 * size.y);
       if (!rt || rt.width !== w || rt.height !== h) {
         const W = Math.ceil(w / 32) * 32, Hh = Math.ceil(h / 32) * 32; // (in steps, so it is seldom made anew)
         if (!rt) rt = new THREE.WebGLRenderTarget(W, Hh, { depthBuffer: false, type: THREE.HalfFloatType, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false });
         else if (rt.width !== W || rt.height !== Hh) rt.setSize(W, Hh);
         C.tVol.value = rt.texture;
       }
-      rect.set(r[0], r[1], r[2], r[3]); part.copy(rect); then.copy(vp); inv.copy(vp).invert(); V.uViewM.value.copy(camera.matrixWorldInverse); V.uEye.value.copy(e);
+      rect.set(m[0], m[1], m[2], m[3]); part.copy(rect); then.copy(vp); inv.copy(vp).invert(); V.uViewM.value.copy(camera.matrixWorldInverse); V.uEye.value.copy(e);
       V.uMid.value = d; if (fog) { V.fogColor.value.copy(fog.color); V.fogNear.value = fog.near; V.fogFar.value = fog.far; }
       const was = renderer.getRenderTarget(), auto = renderer.autoClear; renderer.autoClear = false;
       renderer.setRenderTarget(rt); renderer.render(volScene, volCam); renderer.setRenderTarget(was); renderer.autoClear = auto;

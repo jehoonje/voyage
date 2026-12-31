@@ -19,6 +19,7 @@ import { fallsNear } from './wonders.js';
 import { sitesWithin } from './landmarks.js';
 import { zoneAt } from './zones.js';
 import { archClear } from './arches.js';
+import { PEOPLE, homeOf } from './folk/people.js';
 
 export const DAY_SECS = 960; // real seconds per shared day (sky.js DAY_LENGTH)
 export const GRID = 3000; // m: the world in squares this big, at most one tornado in each at a time
@@ -52,6 +53,9 @@ vec2 spineAt(float h){
 /* ---------- where and when ---------- */
 const desertHere = (x, z) => biome(sample(x, z)) === 'desert', BESIDE = new Set(['desert', 'mountain', 'river', 'beach']); // (its bare rocks, a stream through it, its shore)
 const anchors = new Map();
+/** the people of the land are left in peace: how near (x, z) the nearest of them stands. A tornado that wandered over one took whoever had come
+ *  to speak to her away, some of the day (Haeyul one part in fourteen, Gitdeun one in eighteen) */
+const HOMES = PEOPLE.map(homeOf), toHome = (x, z) => { let d = Infinity; for (const p of HOMES) d = Math.min(d, Math.hypot(p.x - x, p.z - z)); return d; };
 /** the middle of the desert in square (i, j) and how much room there is round it: { x, z, room } or null. The costly
  *  part (some hundreds of looks at the land), so it is worked out once */
 export function anchorOf(i, j) {
@@ -69,9 +73,9 @@ function* anchorWork(i, j) {
     if (!desertHere(x, z)) continue;
     const h0 = sample(x, z).h;
     if (LENSES.some((L) => Math.hypot(L.x - x, L.z - z) < 700)) continue; // (a sky lens and its bed are left in peace)
-    let room = 0;
+    let room = 0; const home = toHome(x, z);
     for (const r of [130, 210, 320, 480]) {
-      let miss = 0;
+      let miss = 0; if (home < r * 0.86 + 160) break; // (as far as it wanders, and as far as it takes hold)
       for (let k = 0; k < 18 && miss <= 3; k++) { const q = (k / 12) * Math.PI * 2 + r, s = k < 12 ? r : r * 0.55, g = sample(x + Math.cos(q) * s, z + Math.sin(q) * s), b = biome(g); if (b !== 'desert' || Math.abs(g.h - h0) > 15 + r * 0.06) miss += BESIDE.has(b) ? 1 : 9; } // (nor among crags)
       if (miss > 3) break;
       room = r; yield;

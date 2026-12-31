@@ -335,7 +335,7 @@ export class ChunkManager {
     const group = new THREE.Group();
     if (burns) geo.setAttribute('aV', new THREE.BufferAttribute(burns, 4));
     if (leas) geo.setAttribute('aL', new THREE.BufferAttribute(leas, 4));
-    const ground = new THREE.Mesh(geo, burns ? this.fireGround() : leas ? this.leaGround() : this.mat); ground.name = 'ground';
+    const ground = new THREE.Mesh(geo, burns ? this.fireGround() : leas ? this.leaGround() : this.mat); ground.name = 'ground'; ground.renderOrder = 800; /* (after all that stands on it: grass, trees and flowers hide much of it, which then need not be painted; before the far land, 850, and the sky) */
     ground.receiveShadow = true;
     group.add(ground);
     yield;

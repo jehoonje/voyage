@@ -57,7 +57,7 @@ export function createTornado({ scene, P, camera, cam, hero, fx, sfx, buzz, tt, 
       const q = tornadoAt(mine, secs); near = q ? Object.assign(near && near.id === mine.id ? near : {}, mine, q) : null;
     } else {
       if (mode === 'idle' && scout.tick(P.x, P.z)) wide.tick(P.x, P.z, 0.3);
-      if ((look -= dt) <= 0) { look = 1; tornadoesNear(P.x, P.z, day, SEE + 300, true, list); const n = list[0]; if (!n) near = null; else if (!near || near.id !== n.id) near = { ...n }; }
+      if ((look -= dt) <= 0) { look = 1; tornadoesNear(P.x, P.z, day, SEE + 300, true, list); let n = list[0]; if (n && near && n.id !== near.id) { const o = list.find((q) => q.id === near.id); if (o && n.d > o.d * 0.8) n = o; } /* (two about as far: it stays with the one it has, or they would change places) */ if (!n) near = null; else if (!near || near.id !== n.id) near = { ...n }; }
       if (near) { const q = tornadoAt(near, secs); if (q) Object.assign(near, q); else near = null; }
     }
     if (!near) return;
