@@ -16,7 +16,7 @@ const D = await import('../src/deepSound.js'), { sfx, SOUNDS } = await import('.
 const ds = [0.3, 2, 5, 10, 20, 40], falls = (f) => ds.every((d, i) => !i || f(d) < f(ds[i - 1]));
 ok('over the water every sound is as ever', D.airAt(0).hz === 20000 && D.airAt(0).gain === 1 && D.radioAt(0).hz === 20000 && D.radioAt(0).gain === 1);
 ok('just under it the land is dull at once; the deeper the duller and softer, and never quite gone', D.airAt(0.3).hz < 800 && D.airAt(0.3).gain < 0.5 && falls((d) => D.airAt(d).hz) && falls((d) => D.airAt(d).gain) && D.airAt(60).gain > 0.05);
-ok('the radio too, though it comes down with you: more of it stays', falls((d) => D.radioAt(d).hz) && falls((d) => D.radioAt(d).gain) && ds.every((d) => D.radioAt(d).gain > D.airAt(d).gain));
+ok('the radio too, though it comes down with you: more of it stays, dull from the first', D.radioAt(0.3).hz < 450 && falls((d) => D.radioAt(d).hz) && falls((d) => D.radioAt(d).gain) && ds.every((d) => D.radioAt(d).gain > D.airAt(d).gain));
 ok('the water itself: none of it above, then heavier and lower the deeper', D.bedAt(0).level === 0 && ds.every((d, i) => !i || (D.bedAt(d).level > D.bedAt(ds[i - 1]).level && D.bedAt(d).rate < D.bedAt(ds[i - 1]).rate && D.bedAt(d).hz < D.bedAt(ds[i - 1]).hz)));
 
 ok('in or out is the camera\'s to say, how deep mostly the diver\'s', D.heardAt(0, 20) === 0 && D.heardAt(0.3, 10) > 6 && D.heardAt(5, 1) === 5 && D.heardAt(1, -1) === 1);
@@ -27,14 +27,14 @@ const way = (s) => { const w = []; let x = s; while (x) { w.push(x); x = x.to[0]
 const at = (d) => { sfx.sea(d); sfx.update(); };
 at(0); const dryChop = loud(play('chop')), step = loud(play('splash1', { vol: 0.7 })), far = play('treeFall', { at: { x: 15, z: 0 } }), dryFar = loud(far); ok('dry: nothing is cut', cut(far) === 20000 && cut(play('chop')) === 20000);
 at(6); const wetFar = play('treeFall', { at: { x: 15, z: 0 } }); ok('under: a sound off on the land comes dull and small', Math.abs(cut(wetFar) - D.airAt(6).hz) < 1 && loud(wetFar) < dryFar * 0.35, `${cut(wetFar).toFixed(0)} Hz`);
-const own = play('chop'); ok('what one does oneself down there is in the water: not so dull, and half as loud', cut(own) > 1000 && Math.abs(loud(own) / dryChop - 0.5) < 0.01);
+const own = play('chop'); ok('what one does oneself down there is in the water: not so dull, and a little softer', cut(own) > 1000 && Math.abs(loud(own) / dryChop - 0.8) < 0.01);
 ok('the menus stay clear', cut(play('menuDenied')) === Infinity);
 const st = play('stroke'), stLoud = loud(st); at(14); const st2 = cut(play('stroke')); ok('a stroke is duller deep down', st2 < cut(st) + 1 && st2 < D.waterAt(6).hz);
 sfx.update(); ok('nobody saying one is under, one is dry again', sfx.deep.eye === 0 && Math.round(sfx.deep.hz) === 20000); const above = play('stroke'); ok('and a diver\'s strokes are heard from above only faintly, through the water', cut(above) < 500 && loud(above) < stLoud * 0.5);
 ok('going under and coming up are heard at one\'s own ears, uncut', (at(3), cut(play('plunge')) === 20000) && cut(play('surfacing')) === 20000);
-// loudness: the files' loudest 400 ms (dB, measured) with their level here, against a step in water and the swimming
-const file = { stroke: -29.5, plunge: -19.9, surfacing: -27.6, 'amb:underwater': -32 }, db = (k) => file[k] + 20 * Math.log10(SOUNDS[k].vol), wade = -30.5 + 20 * Math.log10(0.55), swim = -28.6 + 20 * Math.log10(0.55);
-ok('all of them as soft as a step in water or the swimming', Object.keys(file).every((k) => db(k) <= swim + 0.2), Object.keys(file).map((k) => `${k} ${db(k).toFixed(1)}`).join(', ') + ` · step ${wade.toFixed(1)}, swim ${swim.toFixed(1)} dB`); void step;
+// loudness as the ear has it (the files' loudest 400 ms, A-weighted, dB, measured) with their level here, against the swimming on top
+const file = { stroke: -31.4, plunge: -36.3, surfacing: -28.5, 'amb:underwater': -31.5 }, db = (k) => file[k] + 20 * Math.log10(SOUNDS[k].vol), swim = -28.5 + 20 * Math.log10(SOUNDS.swim.vol);
+ok('all of them as loud to the ear as swimming on top', Object.keys(file).every((k) => Math.abs(db(k) - swim) < 3), Object.keys(file).map((k) => `${k} ${(db(k) - swim).toFixed(1)}`).join(', ') + ' dB'); void step;
 ok('the files are there', ['stroke', 'plunge', 'surfacing', 'amb:underwater'].every((k) => existsSync(new URL('../public/assets/sfx/' + SOUNDS[k].file, import.meta.url))) && /amb\/underwater\.mp3/.test(read('public/assets/LICENSES.md')));
 
 /* ---------- in time with the arms ---------- */

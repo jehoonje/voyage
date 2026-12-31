@@ -50,10 +50,10 @@ export const SOUNDS = {
   splash3: { file: '21_splash_step_3.mp3', vol: 0.55 },
   splash4: { file: '21_splash_step_4.mp3', vol: 0.6 },
   bigSplash: { file: '22_big_splash.mp3', vol: 0.2 }, // into the water from a height: a dive, a fall, a landing
-  // under the sea (deepSound.js), all as soft as a step in water. sea: in the water itself · ear: at one's own ears (they carry the change in them)
-  stroke: { file: '23_underwater_stroke.mp3', vol: 0.5, sea: true },
-  plunge: { file: '24_plunge_under.mp3', vol: 0.17, ear: true },
-  surfacing: { file: '25_break_surface.mp3', vol: 0.42, ear: true },
+  // under the sea (deepSound.js), all as loud to the ear as swimming on top of it. sea: in the water itself · ear: at one's own ears (they carry the change in them)
+  stroke: { file: '23_underwater_stroke.mp3', vol: 0.82, sea: true },
+  plunge: { file: '24_plunge_under.mp3', vol: 1.35, ear: true },
+  surfacing: { file: '25_break_surface.mp3', vol: 0.55, ear: true },
 };
 // the place ambiences: very soft, a bed under everything, slow to come and go
 for (const n of ['beach', 'beach-rainny', 'forest', 'forest-night', 'forest-rainy', 'grassfield', 'grassfield-night', 'grassfield-rainny',
@@ -62,7 +62,7 @@ for (const n of ['beach', 'beach-rainny', 'forest', 'forest-night', 'forest-rain
   'swamp', 'swamp-night', 'swamp-rainy']) { // (the swamps, swamp.js)
   SOUNDS['amb:' + n] = { file: 'amb/' + n + '.mp3', vol: 0.24, loop: true, lazy: true, glide: 1.6 };
 }
-SOUNDS['amb:underwater'] = { file: 'amb/underwater.mp3', vol: 0.45, loop: true, lazy: true, glide: 0.3, sea: true }; // (there at once, as the eye goes under)
+SOUNDS['amb:underwater'] = { file: 'amb/underwater.mp3', vol: 1, loop: true, lazy: true, glide: 0.3, sea: true }; // (there at once, as the eye goes under)
 const MUSIC = 0.6; // the menus' music, at full level (the tracks are mastered quiet)
 const MASTER = 0.17; // the whole lot, kept well under the game: a soft layer, not a soundtrack
 const HEAR = 26; // a sound out in the world fades to nothing this far away (m)
@@ -305,9 +305,9 @@ function createSfx() {
       if (!ctx || !on || ctx.state !== 'running') return;
       const b = buffers.get(name), S = SOUNDS[name];
       if (!b || !S) return;
-      // with the ears under water, what one does there oneself is in the water too, and very soft; what is far off, up on the land, is not
+      // with the ears under water, what one does there oneself is in the water too, and a little softer; what is far off, up on the land, is not
       const wet = eye > 0 && !S.ui && !ui && !S.ear, own = wet && !S.sea && (!at || (eye > 2 && Math.hypot(at.x - listener.x, at.z - listener.z) < 12));
-      const g = S.vol * vol * near(at) * (own ? 0.5 : 1);
+      const g = S.vol * vol * near(at) * (own ? 0.8 : 1);
       if (g < 0.01) return;
       const src = ctx.createBufferSource(), gain = ctx.createGain();
       src.buffer = b;

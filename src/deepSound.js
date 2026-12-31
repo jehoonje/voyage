@@ -8,8 +8,9 @@ const e = (d, m) => Math.exp(-Math.max(0, d) / m);
 /** what is left of a sound from the air at d m under: { hz: the highs gone from here up, gain }. The face of the water throws most of it back,
  *  the metres take the rest, the highs first */
 export const airAt = (d) => (d > 0 ? { hz: 170 + 560 * e(d, 7), gain: 0.06 + 0.42 * e(d, 10) } : { hz: 20000, gain: 1 });
-/** the radio, in the bag on one's back: it goes down with one, so more of it stays */
-export const radioAt = (d) => (d > 0 ? { hz: 300 + 560 * e(d, 9), gain: 0.2 + 0.38 * e(d, 12) } : { hz: 20000, gain: 1 });
+/** the radio, in the bag on one's back: it goes down with one, so more of it stays
+ *  than of the land's sounds, but as if from behind a thick wall from the first: the tune's low part and its beat, hardly a word */
+export const radioAt = (d) => (d > 0 ? { hz: 180 + 260 * e(d, 8), gain: 0.2 + 0.36 * e(d, 12) } : { hz: 20000, gain: 1 });
 /** sounds in the water itself (one's own strokes): clear enough close under the surface, duller deep down; heard from over it, hardly */
 export const waterAt = (d) => (d > 0 ? { hz: 700 + 2600 * e(d, 11), gain: 1 } : { hz: 480, gain: 0.35 });
 /** the water's own bed: its level 0..1, how low it is pitched, and its highs: the weight of the water grows on one's ears */
