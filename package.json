@@ -112,7 +112,7 @@
     "test:greatmesa": "node tools/great-mesa-test.mjs",
     "test:greatmeadow": "node tools/great-meadow-test.mjs",
     "test:farfine": "node tools/far-fine-test.mjs",
-    "test:roll": "node tools/roll-test.mjs && node tools/curl-test.mjs",
+    "test:roll": "node tools/roll-test.mjs && node tools/whorl-test.mjs && node tools/curl-test.mjs",
     "test:ready": "node tools/ready-first-test.mjs"
   },
   "dependencies": {

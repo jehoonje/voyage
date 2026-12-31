@@ -41,7 +41,7 @@ export function createMeadowGrass(scene) {
     .replace('void main(){', 'void main(){ gWind = normalize((textureLod(uLie, lookUv(aOff.xz), 0.).rg * 255. - 127.5) / 127.);')
     .replaceAll('vec2(.8, .6) * (wave', 'WIND * (wave').replace('vec3(1.4, 1.66, 1.25)', 'vec3(1.02, 1.09, .87) * (1. + .42 * gOut)')
     // (past the blades they sink away into the ground's own picture of the grass, and wear its light: no line of dark tufts where they begin)
-    .replace('  p *= sc;\n', `  gOut = smoothstep(${(BLADES - 3).toFixed(1)}, ${(BLADES + 12).toFixed(1)}, d); if (aCol.r < 0.) sc *= 1. - .8 * gOut;\n  p *= sc;\n`).replace('vec2 gWind =', 'float gOut = 0.; vec2 gWind ='));
+    .replace('  p *= sc;\n', `  gOut = smoothstep(${(BLADES - 1).toFixed(1)}, ${(BLADES + 13).toFixed(1)}, d); if (aCol.r < 0.) sc *= 1. - gOut;\n  p *= sc;\n`).replace('vec2 gWind =', 'float gOut = 0.; vec2 gWind ='));
   const cull = new RolledCull();
   return {
     group,

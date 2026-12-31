@@ -40,7 +40,7 @@ export function coilAt(u, z) {
   const t = (z - TREE.z - TILT * near(u)) / SP + PH + around(u, z, 256, 9) * 0.17 + around(u, z, 128, 10) * 0.07;
   return t - Math.floor(t);
 }
-export const CREST_AT = 0.74;
+export const CREST_AT = 0.66;
 /** a ridge's outline: slowly up, over, and quickly down */
 function ridge(f) { if (f < CREST_AT) { const s = f / CREST_AT; return s * s * (3 - 2 * s) * 0.72 + s ** 3 * 0.28; } const s = (f - CREST_AT) / (1 - CREST_AT); return 1 - s * s * (3 - 2 * s); }
 
@@ -59,8 +59,8 @@ const TREE_Y = 7;
 
 /** the ground's height (m) */
 export function height(u, z) {
-  const f = coilAt(u, z), even = 1 - 0.8 * sstep(MOUTH1 + 60, Z1 - 30, z), big = (26 + around(u, z, 256, 8) * 6) * (0.27 + 0.73 * sstep(20, 230, Math.abs(near(u)))) * even; // (low along the tree's own line: from there one sees down the whole length of it; and level at the far opening, whose rim is round)
-  let h = 3.6 + ridge(f) * big + (around(u, z, 256, 1) * 2.4 + around(u, z, 64, 3) * 1.5) * even + around(u, z, 32, 4) * 0.45;
+  const f = coilAt(u, z), even = 1 - 0.8 * sstep(MOUTH1 + 60, Z1 - 30, z), big = (25 + around(u, z, 256, 8) * 5) * (0.27 + 0.73 * sstep(20, 230, Math.abs(near(u)))) * even; // (low along the tree's own line: from there one sees down the whole length of it; and level at the far opening, whose rim is round)
+  let h = 3.9 + ridge(f) * big + (around(u, z, 256, 1) * 2.4 + around(u, z, 64, 3) * 1.5) * even + around(u, z, 32, 4) * 0.45;
   // flutes down the ridges' long sides, as a comb leaves them: lines of one ψ
   const q = (z - TILT * near(u) + stray(u, z)) / 32; h += (0.5 - 0.5 * Math.cos(q * Math.PI * 2)) * 1.5 * (0.35 + 0.65 * around01(u, z));
   const d = fromTree(u, z);
@@ -74,10 +74,10 @@ export const DAY = Object.freeze({ in0: 300, in1: 660, low: 0.24 });
 export const dayAt = (z) => { const k = 1 - sstep(DAY.in0, DAY.in1, z); return DAY.low + (1 - DAY.low) * k; };
 
 /** how golden the grass is there: 0 deep green, 1 straw-green (along the crests, and in slow patches) */
-export function goldAt(u, z) { const f = coilAt(u, z); return clamp(sstep(0.42, 0.78, f) * sstep(0.98, 0.84, f) * 0.6 + around(u, z, 128, 41) * 0.32 + around(u, z, 32, 42) * 0.18 + 0.18, 0, 1); }
+export function goldAt(u, z) { const f = coilAt(u, z); return clamp(sstep(0.36, 0.7, f) * sstep(0.96, 0.78, f) * 0.6 + around(u, z, 128, 41) * 0.32 + around(u, z, 32, 42) * 0.18 + 0.18, 0, 1); }
 
 /** 0 … 1: how near a ridge's crest */
-export function crestAt(u, z) { const f = coilAt(u, z); return sstep(0.5, 0.74, f) * sstep(0.94, 0.78, f); }
+export function crestAt(u, z) { const f = coilAt(u, z); return sstep(0.42, 0.66, f) * sstep(0.88, 0.71, f); }
 
 /* ---------- the sheet ---------- */
 /** h: the heights. look: which way the ground leans (r, g), how high the sky's light must stand to get over the ridge toward the way in (b: rise a metre over 1.4),
