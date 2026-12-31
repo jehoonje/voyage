@@ -21,7 +21,7 @@ import { createShade, casts } from './shade.js';
 import { LOOP } from '../curl/loop.js';
 import { dressFolk, folkFace, drawMarks } from './folkParts.js'; // (the people of the land: folk.js)
 import { steadyLanding } from './landing.js';
-import { gaitOf, warp, onFoot, hop, sprintPose, meanOf, wider, LOOSE } from './gait.js'; // how often one steps at a speed, how far the limbs swing
+import { gaitOf, warp, onFoot, hop, sprintPose, meanOf, wider, upright, LOOSE } from './gait.js'; // how often one steps at a speed, how far the limbs swing
 export const SCALE = 1.35; // model metres → world metres (about 1.7 m with hair)
 export const POSE_KEYS = ['drop', 'back', 'lean', 'twist', 'legL', 'legR', 'kneeL', 'kneeR',
   'armLX', 'armRX', 'armLZ', 'armRZ', 'elbowL', 'elbowR'];
@@ -1126,9 +1126,10 @@ export function createCharacter(scene, { cull = false } = {}) {
         bankA += (Math.max(-0.26, Math.min(0.26, -turn * speed * 0.012)) - bankA) * Math.min(1, dt * 5);
         for (let b = 0; b < NB; b++) {
           if (runW > 0.001) walkQ[b].slerp(runQ[b], runW);
-          if (b === 0 && Math.abs(bankA) > 0.002) walkQ[0].premultiply(_qa.setFromAxisAngle(_fwd, bankA));
-          bones[b].quaternion.slerp(walkQ[b], mocapW);
         }
+        upright(walkQ, BONE, 0.85 * runW);
+        if (Math.abs(bankA) > 0.002) walkQ[0].premultiply(_qa.setFromAxisAngle(_fwd, bankA));
+        for (let b = 0; b < NB; b++) bones[b].quaternion.slerp(walkQ[b], mocapW);
         if (runW > 0.001) walkP.lerp(runP, runW);
         // the hips stand as high as the leg that is down holds them, and between the steps go on over in an arc
         let low = Infinity;
