@@ -15,6 +15,6 @@ l /= N;
 ok(l <= 0.99 && l > 0.9, `no paler on the whole (the old shade averaged 0.99)  ${l.toFixed(3)}`);
 ok(hi < 1.1, `the lightest cactus no lighter than before  ${hi.toFixed(3)}`);
 ok(warm > N * 0.2 && cool > N * 0.2, `some olive, some bluer  ${(warm / N * 100).toFixed(0)}% · ${(cool / N * 100).toFixed(0)}%`);
-ok(/STONE_VARY = new Set\([^)]*'cactus'/.test(src) && src.includes("if (t === 'cactus') { const k = cactusShade(rr)"), 'drawn through the instance colour the cacti already had');
+ok(/STONE_VARY = new Set\([^)]*'cactus'/.test(src) && src.includes("if (CACTI.has(t)) { const k = cactusShade(rr)"), 'drawn through the instance colour the cacti already had');
 console.log(fails ? `${fails} failed` : 'all passed');
 process.exit(fails ? 1 : 0);

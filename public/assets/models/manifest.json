@@ -612,23 +612,6 @@
   "bytes": 40544
  },
  {
-  "file": "prickly-pear.glb",
-  "used": "Cactus with fruit",
-  "title": "Prickly pear pad cluster (Desert Canyons and Oases)",
-  "pack": "",
-  "author": "3D Assets",
-  "license": "CC0 1.0 Universal",
-  "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-  "page": "https://3dassets.dev/assets/desert-canyons-and-oases-prickly-pear-ebfeaa29",
-  "cdn": "https://cdn.3dassets.dev/assets/20989/v1/model.glb",
-  "triangles": 1208,
-  "meshes": 8,
-  "materials": 2,
-  "images": 0,
-  "animations": 0,
-  "bytes": 63512
- },
- {
   "file": "cairn.glb",
   "used": "Cairn on the mountain",
   "title": "Stone Marker Cairn (Lighthouse and Rocky Coast)",

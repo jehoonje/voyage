@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { liteCards, liteTrunk, liteFronds, liteTufts } from './lite.js';
 import { addFade } from './forestry.js';
+import { vnoise } from './noise.js';
 import { buildModels, FROND_TAG, CURTAIN_TAG } from './treeModels.js';
 import { natureTextures } from './textures.js';
 import { vegPatch } from './vegPatch.js';
@@ -269,6 +270,22 @@ export const TREE_MAT = { bark: M.bark, leaf: M.broad };
 export const LONE = [[G.loneTrunk, M.bark], [G.loneCrown, foliage(T.broad)]];
 export const STONE_MAT = M.stone; // (painted stone: the desert's arches use it too, archView.js)
 
+/** a cactus's skin, its own picture and relief (plantModels.js) */
+export function cactusSkin(own) { // (its flowers' petals are one sheet: seen from both sides)
+  const mat = vegShader(Lm(0xffffff, { ...own, side: THREE.DoubleSide }), { rim: true }), prev = mat.onBeforeCompile, key = mat.customProgramCacheKey;
+  // a white petal lets the light through: from below, as one mostly sees them, they were black against the sky. The
+  // petals are the pale corners on the picture's plain white strip (its lowest eighth)
+  mat.onBeforeCompile = (sh, r) => { prev(sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+#ifdef USE_MAP
+  if ( vMapUv.y > .88 && vColor.b > .55 ) totalEmissiveRadiance += diffuseColor.rgb * .42;
+#endif`); };
+  mat.customProgramCacheKey = () => key() + '|petal';
+  mat.color.setScalar(1.2); // (as light as its own picture under the desert's sun)
+  return mat;
+}
+/** a trunk in its own bark, picture and relief (plantModels.js) */
+export const ownBark = (own) => vegShader(Lm(0xffffff, own));
+
 /** per-instance colour variation; leaf colour itself comes from the textures */
 export const TINT = {
   pine: [0.95, 1, 0.95], broad: [1, 1, 0.95], jungle: [0.95, 1, 0.95],
@@ -294,7 +311,8 @@ export const TYPES = {
   flax: [[G.flax, M.cabbage, 'palm']], // harakeke, the coasts' flax, where a bush would grow there (chunks.js)
   pohutukawa: [[G.pohuTrunk, M.bark], [G.pohuCrown, M.pohutukawa, 'broad']], // the coasts' broadleaf: New Zealand's Christmas tree (chunks.js)
   datepalm: [[G.dateTrunk, M.dateBark], [G.dateFronds, M.dateFrond, 'palm']], // the oases' date palms, stiff fronds and orange dates (treeModels.js)
-  cactus: [[G.cactus, M.cact]],
+  cactus: [[G.cactus, M.cact]], // the saguaro, and its three neighbours: all four in their own shapes from plantModels.js
+  organpipe: [[G.cactus, M.cact]], mandacaru: [[G.cactus, M.cact]], bluecolumn: [[G.cactus, M.cact]],
   rock: [[G.rock, M.rock]],
   bush: [[G.bush, M.bush, 'bush']],
   fern: [[G.fern, M.fern, 'fern']],
@@ -329,11 +347,15 @@ export const TYPES = {
    first time a far chunk asks for it, once per kind. */
 const LITE = {};
 
+/** type t in other shapes from now on (plantModels.js): its parts, and lighter ones for far off (null: made here) */
+export function wear(t, parts, lite) { TYPES[t] = parts; if (lite) LITE[t] = lite; else delete LITE[t]; }
+
 /** the lighter parts of a tall tree, in TYPES[t]'s order (null: this kind has none) */
 const LITE_ROCK = { crag: 'cragLite' }; // (the sculpted rocks: a coarser sculpt, treeModels.js)
 const FROND_SEGS = { palm: 4, datepalm: 4 }; // (cards to a frond: treeModels.js; thinned frond by frond far off)
 export function liteParts(t) {
   if (LITE_ROCK[t]) return [G[LITE_ROCK[t]]];
+  if (LITE[t]) return LITE[t];
   if (!TALL.has(t) || !TYPES[t]) return null;
   if (!LITE[t]) LITE[t] = TYPES[t].map(([g, mat]) => (FROND_SEGS[t] && mat.alphaTest ? liteFronds(g, FROND_SEGS[t]) : (t === 'cabbage' || t === 'flax') && mat.alphaTest ? liteTufts(g, 3) : mat.alphaTest && !g.index && g.attributes.position.count % 6 === 0 && g.attributes.position.count > 60 ? liteCards(g) : g.index ? liteTrunk(g) : g));
   return LITE[t];
@@ -378,6 +400,13 @@ export function pickDesert(r, grove, rocky, stand, dune) {
   if (dune > 2.5) return r < 0.0015 ? 'bones' : null; // (the sand sea: bare but for a bleached skull now and then)
   const a = 0.09 * grove, b = a + 0.01 + 0.1 * rocky, c = b + 0.08 * rocky, d = c + 0.003;
   return r < a ? 'cactus' : r < b ? 'redrock' : r < c ? 'dryshrub' : r < d ? 'bones' : null; // (no rock towers: jehoon, Dec 25 "바위탑 없애줘")
+}
+/** which cactus stands at a grove's spot: a grove is mostly of one kind (a slow field), with the odd neighbour among them
+ *  (q 0..1); rr: its size (chunks.js cactusSize). A saguaro only grows arms when it is tall, so the small ones are others */
+export function cactusKind(x, z, q, rr) {
+  const f = vnoise(x * 0.011 - 53, z * 0.011 + 27) * 0.5 + 0.5, k = q < 0.72 ? f : (q * 37.7) % 1;
+  const t = k < 0.42 ? 'cactus' : k < 0.58 ? 'organpipe' : k < 0.72 ? 'mandacaru' : 'bluecolumn';
+  return t === 'cactus' && rr < 0.4 ? (q < 0.4 ? 'organpipe' : 'bluecolumn') : t;
 }
 /** dry: the desert's weight in the climate (world.js weights): high ground in desert country wears no snow */
 export function pickVegetation(b, r, h, stand = 0, dry = 0) {
