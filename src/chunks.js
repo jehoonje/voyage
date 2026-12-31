@@ -66,7 +66,7 @@ export function smallShade(rr, lily) {
   const h = b - 0.5; // pads: some a yellower, some a deeper blue-green, as in a real pond
   return [v * (1 + 0.22 * h), v * (1 + 0.04 * h), v * (1 - 0.3 * h)];
 }
-const BIRCH_BARK = TYPES.birch[0][1], PALM_BARK = TYPES.palm[0][1], DATE_BARK = TYPES.datepalm[0][1], BARK_VARY = new Set([TREE_MAT.bark, TYPES.spire[0][1], TYPES.snowlog[0][1], BIRCH_BARK, PALM_BARK, DATE_BARK]);
+const BIRCH_BARK = TYPES.birch[0][1], PALM_BARK = TYPES.palm[0][1], DATE_BARK = TYPES.datepalm[0][1], BARK_VARY = new Set([TREE_MAT.bark, TYPES.snowlog[0][1], BIRCH_BARK, PALM_BARK, DATE_BARK, TYPES.spire[0][1]]);
 // a palm's fronds (above): a deeper or fresher green, and one palm in six yellowing in the sun, as coconut palms do (no
 // paler on the whole: the beaches' palms are as bright as before)
 // the firs further up a mountain a darker, bluer green, as spruce woods look below the treeline; those in the lowland

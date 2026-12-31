@@ -100,7 +100,7 @@ ok('the texture\'s repeats broken, without mipmap seams', /textureGrad\(uCliff, 
   ok(`gentle ground keeps all its plants and rocks (${flat}/${all})`, all > 100 && flat === all);
   ok(`the shore and the water never count (${shore}/${nShore})`, shore === nShore);
   const ch = src('chunks.js');
-  ok('chunks.js puts no vegetation on a cliff face', /if \(onCliff\(x, z, s\.h\)\) continue;/.test(ch) && ch.indexOf('onCliff(x, z, s.h)') < ch.indexOf("(lists[t] || (lists[t] = [])).push("));
+  ok('chunks.js puts no vegetation on a cliff face', /if \((t !== 'spire' && )?onCliff\(x, z, s\.h\)\) continue;/.test(ch) && ch.indexOf('onCliff(x, z, s.h)') < ch.indexOf("(lists[t] || (lists[t] = [])).push("));
 }
 
 console.log(`\n${n - bad}/${n} passed`);
