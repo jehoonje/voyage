@@ -41,9 +41,10 @@ function square(R, n) {
 
 /**
  * glsl, uniforms: the land's sheetAt and what it wants. stand(x, z, s, out): what a square of side s about (x, z) is like: false where no grass
- * is; out[0] its middle height, out[1] how far up and down from that it goes (m). wrapX: the land comes round to itself after so many metres.
+ * is; out[0] its middle height, out[1] how far up and down from that it goes (m). round:
+ * the land curls up and comes round to itself after so many metres of x (roll/bend.js; its cull says how far off a place then is: away).
  */
-export function createSheetBlades(scene, { glsl, uniforms: own, stand, part, rings = RINGS, name = 'grass', much = 1 }) {
+export function createSheetBlades(scene, { glsl, uniforms: own, stand, part, rings = RINGS, name = 'grass', much = 1, round = 0 }) {
   const [vertexShader, fragmentShader] = sheetShaders(glsl), eye = { value: new THREE.Vector3() }, amb = { value: new THREE.Color() }, sun = { value: new THREE.Color() }, fire = { value: new THREE.Vector4(0, -999, 0, 0) }, player = { value: new THREE.Vector3(0, 0, 1e6) }, at = [0, 0];
   const parts = [];
   for (const R of rings) {
@@ -53,7 +54,7 @@ export function createSheetBlades(scene, { glsl, uniforms: own, stand, part, rin
     const mat = new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, fog: true, lights: true, side: THREE.DoubleSide });
     // (twice: the near half of the ring with all its blades, the far half with as many as can stand there)
     for (const [d0, d1] of [[0, mid], [mid, 1e9]]) {
-      const share = Math.min(1, (R.in[0] * 1.35) / Math.max(d0, 0.1)), max = Math.ceil(((R.out[1] * 2) / R.s + 3) ** 2 * 0.6), cell = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage);
+      const share = Math.min(1, (R.in[0] * 1.35) / Math.max(d0, 0.1)), max = Math.ceil(((R.out[1] * 2) / R.s + 3) ** 2 * (round ? 1 : 0.6)), cell = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage);
       const g = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'aB', 'aF']) g.setAttribute(k, G[k]); g.setIndex(G.index); g.setAttribute('aCell', cell); g.instanceCount = 0; g.setDrawRange(0, Math.ceil(n * share) * (R.segs * 2 - 1) * 3);
       const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.receiveShadow = !!R.shade; mesh.visible = false; mesh.name = name; mesh.matrixAutoUpdate = false; scene.add(mesh); parts.push({ R, d0, d1, g, cell, mesh, max, n: 0 });
     }
@@ -70,12 +71,12 @@ export function createSheetBlades(scene, { glsl, uniforms: own, stand, part, rin
       if (!on || (turn === cull.turn && seen === version)) return;
       turn = cull.turn; seen = version; for (const p of parts) p.n = 0;
       for (let k = 0; k < parts.length; k += 2) {
-        const { s, in: from, out } = parts[k].R, i0 = Math.floor((cull.x - out[1]) / s), i1 = Math.floor((cull.x + out[1]) / s), j0 = Math.floor((cull.z - out[1]) / s), j1 = Math.floor((cull.z + out[1]) / s), half = s * 0.7072;
+        const { s, in: from, out } = parts[k].R, wide = round ? Math.min(round / 2 + s, out[1] * 1.6) : out[1], i0 = Math.floor((cull.x - wide) / s), i1 = Math.floor((cull.x + wide) / s), j0 = Math.floor((cull.z - out[1]) / s), j1 = Math.floor((cull.z + out[1]) / s), half = s * 0.7072;
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
           const x = (i + 0.5) * s, z = (j + 0.5) * s, dx = x - cull.x, dz = z - cull.z, flat = Math.hypot(dx, dz);
-          if (flat - half > out[1] || !stand(x, z, s, at)) continue;
-          const dy = Math.max(0, Math.abs(at[0] - cull.y) - at[1]), d = Math.hypot(flat, dy);
-          if (d - half > out[1] || Math.hypot(flat + half, Math.abs(at[0] - cull.y) + at[1]) < from[0] * 0.92 || !cull.sees(x, at[0], z, Math.hypot(half, at[1]) + 1)) continue;
+          if ((round ? Math.abs(dz) : flat) - half > out[1] || !stand(x, z, s, at)) continue;
+          const dy = Math.max(0, Math.abs(at[0] - cull.y) - at[1]), d = round ? cull.away(x, at[0], z) - at[1] : Math.hypot(flat, dy);
+          if (d - half > out[1] || (round ? d + half + 2 * at[1] : Math.hypot(flat + half, Math.abs(at[0] - cull.y) + at[1])) < from[0] * 0.92 || !cull.sees(x, at[0], z, Math.hypot(half, at[1]) + 1)) continue;
           const p = parts[d - half < parts[k].d1 ? k : k + 1]; if (p.n >= p.max) continue;
           const q = ((i * 7 + j * 13) % 4 + 4) % 4, a = p.cell.array, o = p.n++ * 4; a[o] = x; a[o + 1] = z; a[o + 2] = q === 0 ? 1 : q === 2 ? -1 : 0; a[o + 3] = q === 1 ? 1 : q === 3 ? -1 : 0;
         }

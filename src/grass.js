@@ -282,6 +282,7 @@ export function createField(scene, { grid, spacing, geometry, map, stiff = 1, in
       if (!w) continue;
       const x = all[k], y = all[k + 1], z = all[k + 2];
       if ((x - P.x) ** 2 + (z - P.z) ** 2 > (w < 0 ? E2 : R2)) continue;
+      if (w < 0 && blades && tint[k * 0.75 + 1] < 0) continue; // (the great meadows' grass is never a card: sheetBlades.js)
       if (w < 0 && (x - cull.x) ** 2 + (y - cull.y) ** 2 + (z - cull.z) ** 2 < B2) continue;
       if (!cull.sees(x, y + 0.6, z, 2)) continue;
       const a = n * 4, b = n * 3, c = k * 0.75;

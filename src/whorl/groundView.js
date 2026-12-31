@@ -41,7 +41,7 @@ vec3 gN; float whSun = 1., whDay = 1.; vec3 whFar = vec3(0.);
   vec3 c = grassTone(clamp(lk.a + nap * .22 + (A.g - .5) * .3, 0., 1.), clamp(hollow * .75 - nap * .5, 0., 1.));
   c *= (1. + nap * .95) * mix(.8, 1.24, wave) * (1. - .3 * hollow);
   // (among the blades that stand about one's feet: their shade)
-  c *= mix(vec3(.34, .43, .36), vec3(1.), smoothstep(9., 25., dist));
+  c *= mix(mix(vec3(.17, .235, .18), vec3(.6, .68, .56), smoothstep(6., 40., dist)), vec3(1.), smoothstep(300., 460., dist));
   // it leans as its strands do: across them, from lock to lock
   vec2 cr = vec2(-way.y, way.x); float tilt = (B.g - .5) * .55 + (c1 - .5) * .7 * k2 + (c2 - .5) * .5 * k3;
   gN = normalize(vec3(N.x + cr.x * tilt + way.x * (wave - .5) * .3, N.y, N.z + cr.y * tilt + way.y * (wave - .5) * .3));
