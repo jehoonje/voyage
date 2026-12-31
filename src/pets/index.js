@@ -12,6 +12,8 @@ import { createSwimmer } from './swimmer.js';
 import { createBouncer } from './bouncer.js';
 import { createCrawler } from './crawler.js';
 import { createFloater } from './floater.js';
+import { shadeGap, lowShade, notByItself } from '../lowShade.js';
+import { ease } from './rig.js';
 
 const RIG = { walk: createWalker, hop: createHopper, swim: createSwimmer, bounce: createBouncer, crawl: createCrawler, float: createFloater };
 const SHINE = { value: 0 };
@@ -29,25 +31,25 @@ const GLOW_FS = `uniform float uA, uW; void main(){ float r = length(gl_PointCoo
  */
 export function createPets({ scene, P, camera, land, sea, afloat = null, say = () => {}, wonder = () => null, wear = (m) => m, ready = () => {}, base = '' }) {
   const bodies = new Map(); // kind → { root, mesh, bones, mat, glow } or 'coming'
-  let kind = null, body = null, rig = null, brain = null, there = null, here = land, far = null, size = 1, ride = 0, airT = 0;
+  let kind = null, body = null, rig = null, brain = null, there = null, here = land, far = null, size = 1, ride = 0, airT = 0, gap = null; const up = new THREE.Vector3(0, 1, 0), lean = new THREE.Vector3();
   const Q = { x: 0, y: 0, z: 0, face: 0, grounded: true }, onWater = (x, z, y, g) => afloat && here === land && PETS[kind].sink !== undefined && g < afloat.level && y > afloat.level - 1.3 && afloat.is(x, z); // (floats: the water is as good as ground to it)
 
   function fetch(k) {
     if (bodies.has(k)) return; bodies.set(k, 'coming');
     gltfLoader().load(base + PETS[k].file, (g) => {
       const root = new THREE.Group(), o = g.scene, bones = {}; let mesh = null; o.traverse((m) => { if (m.isBone) bones[m.name] = m; if (m.isSkinnedMesh) mesh = m; }); if (!mesh) return;
-      const mat = shining(wear(new THREE.MeshLambertMaterial({ vertexColors: true, side: mesh.material.side }), k), k); mesh.material = mat; mesh.castShadow = mesh.receiveShadow = true;
+      const mat = notByItself(shining(wear(new THREE.MeshLambertMaterial({ vertexColors: true, side: mesh.material.side }), k), k)), shade = lowShade(mesh); mesh.material = mat; mesh.castShadow = mesh.receiveShadow = true;
       mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, PETS[k].tall * 0.5, 0), Math.max(1.3, PETS[k].tall * 1.6)); // (however it bends)
       root.add(o); root.visible = false; let glow = null;
       if (bones.lamp) { const L = PETS[k].glow || {}, geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute([0, L.y ?? 0.13, L.z ?? 0], 3)); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
         glow = new THREE.Points(geo, new THREE.ShaderMaterial({ uniforms: { uPx: { value: Math.min(typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, 2) }, uA: { value: 0 }, uR: { value: 620 * (L.r || 1) }, uW: { value: L.pale || 0 } }, vertexShader: GLOW_VS, fragmentShader: GLOW_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); glow.renderOrder = 6; bones.lamp.add(glow); }
-      bodies.set(k, { root, mesh, bones, mat, glow }); ready(root); if (kind === k) take();
+      bodies.set(k, { root, mesh, bones, mat, glow, shade }); ready(root); if (kind === k) take();
     }, undefined, () => { bodies.delete(k); far = k; });
   }
   /** in the land it is in, with the material that land asks for */
   function dress() {
-    let m = body.mat; if (there) { if (!there.mats.has(kind)) there.mats.set(kind, shining(there.wear(new THREE.MeshLambertMaterial({ vertexColors: true, side: body.mat.side })), kind)); m = there.mats.get(kind); }
-    body.mesh.material = m; (there ? there.scene : scene).add(body.root);
+    let m = body.mat; if (there) { if (!there.mats.has(kind)) there.mats.set(kind, notByItself(shining(there.wear(new THREE.MeshLambertMaterial({ vertexColors: true, side: body.mat.side })), kind))); m = there.mats.get(kind); }
+    body.mesh.material = m; const land = there ? there.scene : scene; land.add(body.root); gap = shadeGap(land); up.set(0, 1, 0);
   }
   function take() { // the one chosen, its body in: into the world with it
     const b = bodies.get(kind); if (!b || b === 'coming') return; body = b; dress(); rig = RIG[PETS[kind].how](kind, b.bones);
@@ -58,6 +60,12 @@ export function createPets({ scene, P, camera, land, sea, afloat = null, say = (
   function drop() { if (body) { body.root.visible = false; body.root.removeFromParent(); } body = rig = brain = null; }
   const seen = (on) => { if (body) body.root.visible = on; };
 
+  /** the ground's own up under it, for its shadow (lowShade.js): easing over to it, so that the shadow doesn't jump at a step */
+  function slope(x, y, z, dt) {
+    const e = 0.3, f = (a, b) => { const d = here.floor(x + a, z + b, y + 0.2) - here.floor(x - a, z - b, y + 0.2); return Math.abs(d) < 0.9 ? d / (2 * e) : 0; }; // (more than that is an edge, not a slope)
+    return up.lerp(lean.set(-f(e, 0), 1, -f(0, e)).normalize(), ease(12, dt)).normalize();
+  }
+
   /** ctx: { can (on your feet; swim: the same, but for your swimming), afloat (swimming, or a boat under you), dive, rain (0…1), night (0…1), view (the way the camera looks) } */
   function update(dt, ctx) {
     if (!kind) return; if (!body) { if (!bodies.has(kind) && far !== kind) fetch(kind); return; }
@@ -65,7 +73,7 @@ export function createPets({ scene, P, camera, land, sea, afloat = null, say = (
     if (swims) {
       if (here !== land) { seen(false); return; }
       const w = brain.step(dt, P, { can: ctx.water, view: ctx.view, afloat: ctx.afloat, dive: ctx.dive, boat: ctx.boat }); if (!w.shown) { seen(false); return; }
-      body.root.position.set(w.x, w.y, w.z); body.root.rotation.y = w.yaw; rig.update(w, dt); size = 0.35 + 0.65 * w.k;
+      body.root.position.set(w.x, w.y, w.z); body.root.rotation.y = w.yaw; rig.update(w, dt); size = 0.35 + 0.65 * w.k; body.shade.set(gap, up);
       if (body.glow) body.glow.material.uniforms.uA.value = 0.75 * ctx.night * w.k;
     } else {
       here.look(); let p = P, can = ctx.can; if (PETS[kind].sink !== undefined && ctx.swim && afloat && here === land && P.y < afloat.level && P.y > afloat.level - 2.2 && afloat.is(P.x, P.z)) { p = Q; Q.x = P.x; Q.y = afloat.level; Q.z = P.z; Q.face = P.face; can = true; } // (you swim: it comes along on top)
@@ -73,6 +81,7 @@ export function createPets({ scene, P, camera, land, sea, afloat = null, say = (
       const wet = PETS[kind].sink !== undefined && !a.flying && a.y <= (afloat ? afloat.level : 0) + 0.01 && here.floor(a.x, a.z, a.y + 0.2) < a.y - 0.12 && onWater(a.x, a.z, a.y, -1) ? 1 : 0; ride += (wet - ride) * (1 - Math.exp(-7 * dt)); a.wet = wet; a.night = ctx.night; a.jolt = thump && Math.hypot(P.x - a.x, P.z - a.z) < 3 ? 1 : 0;
       a.rain = ctx.rain; a.air = 0; rig.update(a, dt, (x, z) => floor(x, z, a.y + 0.2)); const at = rig.pos || a; body.root.position.set(at.x, at.y + (ride > 0.01 ? ride * (afloat.surf(at.x, at.z) - afloat.level - PETS[kind].sink) : 0), at.z);
       if (rig.event) say(rig.event, Math.hypot(at.x - P.x, at.z - P.z)); if (body.glow) body.glow.material.uniforms.uA.value = SHINE.value = (rig.glow ?? 0.75 * ctx.night) * a.size; body.root.rotation.y = rig.yaw ?? a.yaw; size = a.size;
+      const r = body.root.position; body.shade.set(gap, ride > 0.5 ? up.set(0, 1, 0) : slope(r.x, r.y, r.z, dt));
     }
     body.root.scale.setScalar(size * (PETS[kind].size || 1));
     const c = camera.position, y = body.root.position.y + PETS[kind].tall * 0.5; seen(Math.hypot(c.x - body.root.position.x, c.y - y, c.z - body.root.position.z) > (ctx.close || CLOSE));

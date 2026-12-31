@@ -70,6 +70,15 @@ for (const k of PET_IDS) { const f = new URL('../public/' + PETS[k].file, import
     ok(`${k}: holds together, never under the ground, never far from where it should be`, sick === 0 && off < 0.03 && far < 1.2, `${sick}, ${off.toFixed(3)} m, ${far.toFixed(2)} m` + (ev ? `, heard ${ev} times` : ''));
   }
 }
+{ // its shadow: drawn into the sun's map as far up and on as the ground looks off itself, or anything so low throws none
+  const THREE = await import('three'), { shadeGap, lowShade, notByItself } = await import('../src/lowShade.js'), sky = read('src/sky.js'), C = THREE.ShaderChunk, L = THREE.ShaderLib;
+  const sun = new THREE.DirectionalLight(); sun.castShadow = true; sun.shadow.bias = +/shadow\.bias = (-[\d.]+)/.exec(sky)[1]; sun.shadow.normalBias = +/normalBias = ([\d.]+)/.exec(sky)[1]; sun.shadow.camera.near = 1; sun.shadow.camera.far = 640; const S = new THREE.Scene(); S.add(new THREE.DirectionalLight(), sun);
+  const g = shadeGap(S), all = g.up + g.on * 0.85; ok('the ground looks further off itself than the smaller pets are tall (so they need it)', PET_IDS.filter((k) => PETS[k].tall < all + 0.01).length >= 5, `${all.toFixed(2)} m under a high sun`);
+  const m = new THREE.Mesh(), s = lowShade(m), sh = { uniforms: {}, vertexShader: L.depth.vertexShader }; m.customDepthMaterial.onBeforeCompile(sh); s.set(g, { x: 0, y: 1, z: 0 });
+  ok('raised by just that', Math.abs(sh.uniforms.uUp.value.y - g.up) < 1e-6 && sh.uniforms.uOn.value > g.on && sh.uniforms.uOn.value < g.on + 0.05 && sh.vertexShader.includes('mvPosition.xyz += (viewMatrix * vec4(uUp') && C.project_vertex.includes('gl_Position = projectionMatrix * mvPosition;'));
+  const w = { uniforms: {}, vertexShader: L.lambert.vertexShader }; notByItself(new THREE.MeshLambertMaterial()).onBeforeCompile(w); ok('and it is not shaded by its own raised self', /vDirectionalShadowCoord\[ i \]\.z -= /.test(w.vertexShader) && C.shadowmap_vertex.includes('vDirectionalShadowCoord[ i ] = directionalShadowMatrix[ i ] * shadowWorldPosition;'));
+  const px = read('src/pets/index.js'); ok('every pet, at home and in the rolled land', (px.match(/notByItself\(shining\(/g) || []).length === 2 && px.includes('shade = lowShade(mesh)') && (px.match(/body\.shade\.set\(gap/g) || []).length === 2 && px.includes('gap = shadeGap(land)'));
+}
 const found = new Set(['fennec', 'whale', 'pearl']);
 ok('a save: only one that was found, and that can come', chosenPet('fennec', found) === 'fennec' && chosenPet('frog', found) === null && chosenPet('pearl', found) === 'pearl' && chosenPet('toString', found) === null && chosenPet({ a: 1 }, found) === null && chosenPet(undefined, found) === null);
 const main = read('src/main.js'), store = read('src/store.js'), inv = read('src/inventory.js');
