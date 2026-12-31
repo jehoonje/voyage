@@ -31,7 +31,7 @@ const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)
 // phones stream a smaller ring of chunks (dense foliage is expensive)
 // what grows in winter in place of each summer thing (chunks below)
 const WINTER_KIND = { pine: 'snowpine', broad: 'snowpine', pohutukawa: 'snowpine', birch: 'snowpine', willow: 'snowpine', jungle: 'snowpine', rock: 'snowrock', log: 'snowlog', stump: 'snowstump' }; // (deadwood under snow, not green with moss)
-const WINTER_SLEEP = new Set(['bush', 'flax', 'fern', 'bigleaf', 'treefern', 'palm', 'cabbage', 'datepalm', 'mushrooms', 'agarics', 'lilies']);
+const WINTER_SLEEP = new Set(['bush', 'flax', 'fern', 'bigleaf', 'palm', 'cabbage', 'datepalm', 'mushrooms', 'agarics', 'lilies']);
 const SEG = 32, RADIUS = CHUNK_RADIUS, R1 = CHUNK_RADIUS + 1, STEP = CHUNK / SEG, VEG_GRID = 4;
 /** the tall wood throws shadows only from chunks this close to yours (in chunks, rows and columns); the sun's
  *  shadow box (sky.js, 40-55 m) barely reaches further, so only its outer strip loses them */
@@ -129,7 +129,7 @@ const burntWood = (x, z) => Math.min(1, Math.max(0, vnoise(x * 0.0085 + 90, z * 
 export const cactusSize = (rr) => (0.38 + 1.5 * rr ** 1.6) * CACTUS_UP;
 /** and each saguaro its own girth: some stout old columns, some slim (another of its numbers: not tied to its height) */
 export const cactusGirth = (rr) => 0.86 + 0.3 * ((rr * 11.29) % 1);
-const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, cabbage: 0.3, datepalm: 0.36, pohutukawa: 0.5, cactus: 0.24, organpipe: 0.42, mandacaru: 0.21, bluecolumn: 0.15, birch: 0.18, willow: 0.3, treefern: 0.24 };
+const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, cabbage: 0.3, datepalm: 0.36, pohutukawa: 0.5, cactus: 0.24, organpipe: 0.42, mandacaru: 0.21, bluecolumn: 0.15, birch: 0.18, willow: 0.58 };
 /* The beaches' palms (jehoon, Dec 25: "뉴질랜드처럼 야자나무 다양하면"): a stretch of coast grows one kind — coconut palms
    or cabbage trees (no nikau: jehoon, Dec 25, "이나무는 빼줘"; don't bring them back) — so a chunk still draws its palms in one pair of meshes (no more draws); the kind from a slow
    field at the chunk's middle, so a grove of one kind runs on along the shore for some hundreds of metres. The oases
@@ -195,8 +195,7 @@ const OCCLUDERS = {
   datepalm: [[2.6, 0.45], [6.3, 2.4]],
   pohutukawa: [[1.2, 0.55], [3.8, 2.9]],
   birch: [[1.6, 0.3], [4.9, 1.6]],
-  willow: [[1.3, 0.5], [4.2, 2.8]],
-  treefern: [[1.3, 0.3], [3.0, 1.9]],
+  willow: [[1.3, 0.6], [3.6, 2.7]],
 };
 
 /** the ground's triangles are the same in every chunk: one index list, shared (read only) by all of them */

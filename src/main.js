@@ -289,7 +289,7 @@ const env = createEnvironment(scene);
 const clouds = createCloudSea(renderer, env); // the clouds, worked out into a map of the sky (cloudSea.js)
 const ocean = createOcean(env, scene);
 const underwater = createUnderwater(scene, env, post, ocean);
-const world = new ChunkManager(scene); loadPlants((types) => world.refit(types)); // (the willows, tree ferns and cacti in their own shapes)
+const world = new ChunkManager(scene); loadPlants((types) => world.refit(types)); // (the cacti in their own shapes)
 const DEBUG = new URLSearchParams(location.search); const curl = createCurl({ renderer, scene, camera, params: DEBUG, tt, time: worldTime, target: () => post.target }); // (of an afternoon the blossom hills' land curls up overhead; ?curl: anywhere, a trial: curl/)
 // testing aid: ?at=x,z  &t=0..1 (clock)  &w=weather  &net=local (tabs see each other)  &as=<id> (stand in for an account)
 // a preview build (voyage-git-…, or ?errors): what goes wrong is written on the screen, so a phone can show us

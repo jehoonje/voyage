@@ -372,7 +372,7 @@ export function createWonderFlora(scene, world, camera) {
       // the wildflowers of the meadows and light woods: is any such ground close by?
       if ((meadowT -= dt) <= 0) {
         meadowT = 1.5; meadowy = false;
-        for (let k = 0; k < 9 && !meadowy; k++) { const a = k * 0.785, r = k ? MEADOW_REACH * 0.8 : 0, b = biome(sample(px + Math.cos(a) * r, pz + Math.sin(a) * r)); meadowy = b === 'meadow' || b === 'forest' || b === 'jungle'; }
+        for (let k = 0; k < 9 && !meadowy; k++) { const a = k * 0.785, r = k ? MEADOW_REACH * 0.8 : 0, b = biome(sample(px + Math.cos(a) * r, pz + Math.sin(a) * r)); meadowy = b === 'meadow' || b === 'forest'; }
         if (!meadowy && meadowCells.size) meadowCells.clear();
       }
       // the blossom hills (blossom.js): within reach of them

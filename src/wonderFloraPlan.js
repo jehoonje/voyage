@@ -380,7 +380,7 @@ export function planBloomCell(ci, cj) {
 
 /* ------------------------------------------------------------------------------------------ the open country's wildflowers */
 
-/** one 32 m cell of the meadows, the light woods and the jungle's edges: oxeye daisies, black-eyed Susans and garden cosmos
+/** one 32 m cell of the meadows and the light woods: oxeye daisies, black-eyed Susans and garden cosmos
  *  (jehoon asked for them, Dec 31), each in drifts of its own standing up out of the grass, plain grass between, a few strays round about. The
  *  blossom hills, the autumn walks and December's snow have their own ground */
 export const MEADOW_CELL = 32;
@@ -391,7 +391,7 @@ export function planMeadowCell(ci, cj) {
   const out = [], x0 = ci * MEADOW_CELL, z0 = cj * MEADOW_CELL, G = 4, GN = MEADOW_CELL / G + 1, gh = new Float32Array(GN * GN), gw = new Float32Array(GN * GN); let any = 0;
   for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
     const x = x0 + i * G, z = z0 + j * G, s = sample(x, z), b = biome(s); gh[j * GN + i] = s.h;
-    const open = b === 'meadow' ? 1 : b === 'forest' ? 0.4 : b === 'jungle' ? 0.3 : 0; // (the woods: thinner, where light comes in)
+    const open = b === 'meadow' ? 1 : b === 'forest' ? 0.4 : 0; // (the woods: thinner, where light comes in; none in the jungle: jehoon, Dec 31)
     const w = s.h < 0.9 || s.h > 60 || s.riv || s.wet || s.bloom > 0.05 || s.fire > 0.04 || s.swamp > 0.2 || s.salt > 0.1 ? 0 : open * (1 - Math.max(autumnAt(x, z), winterAt(x, z))) * (1 - wonderClear(x, z) * 0.7);
     gw[j * GN + i] = w; any = Math.max(any, w);
   }
