@@ -13,7 +13,8 @@
 // Inside a region the summer trees, flowers and grass give way (chunks.js, grass.js). Detail near the player
 // streams on a grid that wraps around them; only trees within sight are drawn.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { gltfLoader } from './glb.js';
+import { dressed, asPainted, barkOf } from './plantModels.js';
 import { sample, biome, AUTUMN, WINTER, autumnAt, winterAt, reedDrift, pathAt } from './world.js';
 import { walksNear } from './walks.js';
 import { winterZone, WINTER_EDGE, nearWinter as besideWinter } from './winter.js';
@@ -31,8 +32,11 @@ const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)
 const REGION_R = 115; // each region: all-in to ~70 m from its middle, fading out by 115 m
 const TREE_SIGHT = 170;
 export const KEEP_ROUND = 70, VIEW_SPARE = 0.7, VIEW_TURN = 0.3; // m round you always drawn (past the sun's shadow box, 40 or 55 m, and a long shadow: sky.js); rad of cone past the view's edge; rad of turn that chooses again
-const TREE_INFO = { mapleA: { r: 0.4, crown: [5.0, 2.4] }, mapleB: { r: 0.38, crown: [4.6, 2.1] }, ginkgo: { r: 0.32, crown: [5.6, 1.7] }, seqA: { r: 0.5, crown: [9.5, 2.0] }, seqB: { r: 0.45, crown: [8.2, 1.8] } };
-const TREE_KINDS = Object.keys(TREE_INFO);
+const TREE_INFO = { mapleA: { r: 0.4, crown: [5.0, 2.4] }, mapleB: { r: 0.38, crown: [4.6, 2.1] }, ginkgo: { r: 0.32, crown: [5.6, 1.7] }, seqA: { r: 0.5, crown: [9.5, 2.0] }, seqB: { r: 0.45, crown: [8.2, 1.8] },
+  // jehoon asked for these (Dec 31): Japanese maples (two), sugar maples (two) and tamaracks, TreeGen Studio's own trees with
+  // their leaves gathered on to cards (tools/flora-bake/crowns.html)
+  acerP: { r: 0.3, crown: [3.5, 2.6] }, acerQ: { r: 0.3, crown: [3.2, 2.5] }, acerS: { r: 0.36, crown: [6.4, 3.0] }, acerT: { r: 0.38, crown: [6.8, 3.1] }, larch: { r: 0.32, crown: [6.4, 2.0] } };
+const TREE_KINDS = Object.keys(TREE_INFO), FINE_AT = touch ? 24 : 36; // m: the new trees in full this close
 const SEQ_LEAVES = [[0.72, 0.3, 0.12], [0.82, 0.42, 0.16], [0.62, 0.24, 0.1]];
 const MAPLE_LEAVES = [[0.66, 0.08, 0.05], [0.88, 0.2, 0.07], [0.95, 0.45, 0.1], [0.96, 0.64, 0.17], [0.8, 0.14, 0.06]];
 const NEAR_CELL = touch ? 1.6 : 1.35, NEAR_N = touch ? 22 : 30;
@@ -156,13 +160,17 @@ export function createSeasons(scene, world, start = null) {
   };
 
   // the models are fetched the first time there is autumn (or winter) close by
-  const FILES = ['assets/models/autumn.glb', 'assets/models/winter.glb'];
+  const FILES = ['assets/models/autumn.glb', 'assets/models/winter.glb', 'assets/models/fall-trees.glb'];
   let fetching = false;
-  const loader = new GLTFLoader();
+  const loader = gltfLoader(), OWN = new Map(); // (fall-trees.glb: each kind's leaves its own picture)
+  const ownLeaf = (m) => { if (!OWN.has(m.name)) { const mat = foliage(asPainted(m.map), { snow: 0 }); mat.alphaTest = 0.5; OWN.set(m.name, mat); } // (the gaps between the leaves stay open)
+    return OWN.get(m.name); };
+  const ownWood = (m) => { if (!OWN.has(m.name)) OWN.set(m.name, barkOf(m)); return OWN.get(m.name); };
   const fetchModels = () => { if (fetching) return; fetching = true; for (const file of FILES) loader.load(file, (gltf) => {
       gltf.scene.updateMatrixWorld(true);
       gltf.scene.traverse((o) => {
         if (!o.isMesh) return;
+        if (/^(acer|larch)/.test(o.name)) { parts[o.name] = { geo: dressed(o, /_trunk$/.test(o.name)), mat: /_trunk$/.test(o.name) ? ownWood(o.material) : ownLeaf(o.material) }; return; }
         const g = o.geometry.clone();
         g.applyMatrix4(o.matrixWorld); // bake the file's y-up turn into the vertices
         parts[o.name] = { geo: g, mat: MAT[o.material.name] || plain() };
@@ -330,6 +338,7 @@ export function createSeasons(scene, world, start = null) {
   }
 
   /* ---------- meshes ---------- */
+  const finePools = {};
   let treePools = null, near = null, shadePools = null, shadeKey = '', inSight = [];
   /* ---------- December round the plazas (winter.js): a Christmas tree by each plaza's fire, snowmen, snowy rocks ---------- */
   const xmasTrees = [], xmasGifts = [], hideAround = [];
@@ -372,7 +381,8 @@ export function createSeasons(scene, world, start = null) {
     built = true;
     const cap = touch ? 170 : 280;
     treePools = {};
-    for (const k of TREE_KINDS) treePools[k] = pools(k, cap);
+    // (the new ones in their full selves close by, FINE_AT, and a plainer make of the same tree beyond; its shadow, from the plainer one)
+    for (const k of TREE_KINDS) { const far = partsOf(k + 'Far').length; treePools[k] = pools(far ? k + 'Far' : k, cap); if (far) finePools[k] = pools(k, touch ? 36 : 70, { shadow: false }); }
     // their shadows from twins seen only by the sun's shadow cameras, holding just the trees whose shadow can land
     // in the sun's shadow box (sky.js): every tree in sight was drawn into the shadow map too, most of them outside
     // it (jehoon's phone, Dec 28: the shadow pass 0.5 to 1.2 million triangles on the metasequoia road). The same
@@ -436,6 +446,7 @@ export function createSeasons(scene, world, start = null) {
     treesAt = [px, pz];
     const count = {}, cap = treePools.mapleA[0].instanceMatrix.count;
     for (const k of TREE_KINDS) count[k] = 0;
+    const fine = {}; for (const k in finePools) fine[k] = 0;
     nearTrees = [];
     const seen = trees.map((t) => [t, (t.x - px) ** 2 + (t.z - pz) ** 2]).filter((e) => e[1] < TREE_SIGHT * TREE_SIGHT).sort((a, b) => a[1] - b[1]);
     inSight = []; shadeKey = ''; // (the shadows chosen again from these: shadeTrees)
@@ -443,8 +454,10 @@ export function createSeasons(scene, world, start = null) {
       if (d2 < 50 * 50) nearTrees.push(t);
       inSight.push(t);
       if (count[t.kind] >= cap || !inView(t, d2)) continue;
+      const F = finePools[t.kind]; if (F && F.length && d2 < FINE_AT * FINE_AT && fine[t.kind] < F[0].instanceMatrix.count) { put(F, fine[t.kind]++, t); continue; }
       put(treePools[t.kind], count[t.kind]++, t);
     }
+    for (const k in fine) for (const im of finePools[k]) { im.count = fine[k]; im.instanceMatrix.needsUpdate = true; }
     for (const k in count) for (const im of treePools[k]) { im.count = count[k]; im.instanceMatrix.needsUpdate = true; }
     // the scarecrows and heaps nearest you
     const dn = {};
@@ -555,8 +568,8 @@ export function createSeasons(scene, world, start = null) {
     l.ax.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
     l.sc = 0.9 + Math.random() * 0.6;
     l.rest = 0; l.t = 0;
-    const k = t.kind === 'ginkgo' ? [0.98, 0.82, 0.2] : t.kind[0] === 's' ? SEQ_LEAVES[Math.floor(Math.random() * 3)] : MAPLE_LEAVES[Math.floor(Math.random() * MAPLE_LEAVES.length)];
-    if (t.kind[0] === 's') l.sc *= 0.45; // a metasequoia lets go of small sprays of needles
+    const k = t.kind === 'ginkgo' ? [0.98, 0.82, 0.2] : t.kind === 'larch' ? [0.9, 0.66, 0.2] : t.kind === 'acerP' ? MAPLE_LEAVES[Math.random() < 0.6 ? 0 : 4] : t.kind[0] === 's' ? SEQ_LEAVES[Math.floor(Math.random() * 3)] : MAPLE_LEAVES[Math.floor(Math.random() * MAPLE_LEAVES.length)];
+    if (t.kind[0] === 's' || t.kind === 'larch') l.sc *= 0.45; // a metasequoia lets go of small sprays of needles
     leaves.setColorAt(i, _c.setRGB(k[0], k[1], k[2]));
     leaves.instanceColor.needsUpdate = true;
   }

@@ -20,7 +20,7 @@ const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const src = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const chunks = src('src/chunks.js'), main = src('src/main.js'), prog = src('src/progress.js'), veh = src('src/vehicles.js'), map = src('src/map.js'), css = src('src/style.css');
 
-ok('a saguaro carries where it stands and how tall (for the hook)', /cactus: \{ y, h: 3\.45 \*/.test(chunks));
+ok('a saguaro carries where it stands and how tall (for the hook)', /cactus: \{ y, h: CACTUS_H\[t\] \*/.test(chunks));
 ok('and the grapple is offered it beside the trees', /grappleTrees[\s\S]{0,900}s\.cactus[\s\S]{0,300}out\.push\(\{ x: s\.x, z: s\.z, y: s\.cactus\.y, top: s\.cactus\.h/.test(chunks));
 ok('the hook button: the size of Run, in its own place over Jump', /#hookBtn\{[^}]*width:58px;height:58px/.test(css) && /#hookBtn\{right:calc\(8px \+ var\(--sr\)\);bottom:calc\(136px \+ var\(--sb\)\)\}/.test(css));
 ok('the grapple worn is kept with the save', /setGrappleWorn\(on\)/.test(prog) && /grappleWorn: st\.grappleWorn/.test(prog) && /typeof s\.grappleWorn === 'boolean'/.test(prog));

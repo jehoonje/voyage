@@ -6,7 +6,7 @@ import { clamp, mix } from './noise.js';
 import { sample, land, biome, weights, winterAt, WATER_LEVEL } from './world.js';
 import { ChunkManager } from './chunks.js';
 import { createEnvironment } from './sky.js';
-import { shadesIn } from './layers.js';
+import { freshShadows } from './moverShade.js';
 import { groundUp } from './lowShade.js';
 import { createCharacter, loadSpec, saveSpec, setLodEye, FIGURES } from './character/character.js';
 import { DEFAULT_SPEC } from './character/parts.js';
@@ -32,6 +32,7 @@ import { gate as hiddenGate } from './roll/gate.js';
 import { BLOSSOM } from './blossom.js';
 import { createBlossomView } from './blossomView.js';
 import { createWonderFlora } from './wonderFlora.js';
+import { loadPlants } from './plantModels.js';
 import { createOases } from './oasisView.js';
 import { createArches } from './archView.js';
 import { archRoofsAt } from './arches.js';
@@ -201,7 +202,7 @@ renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 renderer.setPixelRatio(Math.min(devicePixelRatio, Q.pixelRatio)); // (Settings → Graphics)
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap; // soft edges: no crawling texels as the sun turns
-shadesIn(renderer); // (the figures' shadows: layers.js)
+freshShadows(renderer); // (the figures' shadows, and whatever moves: moverShade.js)
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 3600);
 let post = null;
@@ -288,7 +289,7 @@ const env = createEnvironment(scene);
 const clouds = createCloudSea(renderer, env); // the clouds, worked out into a map of the sky (cloudSea.js)
 const ocean = createOcean(env, scene);
 const underwater = createUnderwater(scene, env, post, ocean);
-const world = new ChunkManager(scene);
+const world = new ChunkManager(scene); loadPlants((types) => world.refit(types)); // (the cacti in their own shapes)
 const DEBUG = new URLSearchParams(location.search); const curl = createCurl({ renderer, scene, camera, params: DEBUG, tt, time: worldTime, target: () => post.target }); // (of an afternoon the blossom hills' land curls up overhead; ?curl: anywhere, a trial: curl/)
 // testing aid: ?at=x,z  &t=0..1 (clock)  &w=weather  &net=local (tabs see each other)  &as=<id> (stand in for an account)
 // a preview build (voyage-git-…, or ?errors): what goes wrong is written on the screen, so a phone can show us
