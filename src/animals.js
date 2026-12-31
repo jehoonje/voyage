@@ -203,7 +203,7 @@ export function createAnimals(scene, { protos = null } = {}) {
     return null;
   }
   function zoneScan(px, pz, zone, view) {
-    if (animals.length + pending.length >= MAX) return;
+    if (animals.length + pending.length >= (sample(px, pz).lea > 0.3 ? 3 : MAX)) return; // (the great meadows lie empty but for a herd: jehoon's plan of Jan 1)
     const kind = zoneKind(px, pz), sp = SPECIES[kind];
     const at = zoneSpot(px, pz, zone, kind, view);
     if (!at) return;

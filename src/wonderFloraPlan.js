@@ -392,7 +392,7 @@ export function planMeadowCell(ci, cj) {
   for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
     const x = x0 + i * G, z = z0 + j * G, s = sample(x, z), b = biome(s); gh[j * GN + i] = s.h;
     const open = b === 'meadow' ? 1 : b === 'forest' ? 0.4 : 0; // (the woods: thinner, where light comes in; none in the jungle: jehoon, Dec 31)
-    const w = s.h < 0.9 || s.h > 60 || s.riv || s.wet || s.bloom > 0.05 || s.fire > 0.04 || s.swamp > 0.2 || s.salt > 0.1 ? 0 : open * (1 - Math.max(autumnAt(x, z), winterAt(x, z))) * (1 - wonderClear(x, z) * 0.7) * (s.lea > 0 ? 0.7 * (1 - sstep(3.2, 4.6, s.h)) : 1); // (the great meadows have their own flowers and long grass, greatMeadows.js: these only low by their stream and shore)
+    const w = s.h < 0.9 || s.h > 60 || s.riv || s.wet || s.bloom > 0.05 || s.fire > 0.04 || s.swamp > 0.2 || s.salt > 0.1 ? 0 : open * (1 - Math.max(autumnAt(x, z), winterAt(x, z))) * (1 - wonderClear(x, z) * 0.7) * (s.lea > 0 ? 0 : 1); // (the great meadows have their own, and few: leaFlowers.js)
     gw[j * GN + i] = w; any = Math.max(any, w);
   }
   if (any < 0.05) return out;

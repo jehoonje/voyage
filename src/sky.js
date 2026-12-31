@@ -36,6 +36,8 @@ const HEMI_DAY = col(0xd8ecff), HEMI_NIGHT = col(0x5a5ab0), HEMI_GREY = col(0xc4
 const GROUND_DAY = col(0x5b6440), GROUND_NIGHT = col(0x1c1830);
 const SUN_DAY = col(0xfff0d0), SUN_DUSK = col(0xff9a62), MOON = col(0xb2b4ff);
 const DISC_DAY = col(0xfffbf0), DISC_DUSK = col(0xffd2b0), DISC_MOON = col(0xf4f2ff);
+// the great meadows' own light (greatMeadows.js; jehoon, Jan 1: "빛이중요해 빛이…."), after his pictures: teal overhead, a pale green air, the sun low
+const LEA_TOP = col(0x2c5f74), LEA_TOP_N = col(0x0c1830), LEA_HOR = col(0xb2ccb8), LEA_HOR_N = col(0x22384c), LEA_AIR = col(0xabc0a6), LEA_BLUE = col(0x4c6a78), LEA_SHADE = col(0x86b0b4), LEA_UNDER = col(0x26361e), LEA_SUN = col(0xffe9bd), LEA_LOW = 0.56;
 const AMB_DAY = col(0x8c8c8c), AMB_NIGHT = col(0x2e3266); // grass ambient
 
 // fog tints by biome (mixed into the horizon colour)
@@ -342,6 +344,7 @@ export const SKY_SHADERS = { vert: () => SKY_VERT, frag: () => SKY_FRAG }; // (t
 
 export function createEnvironment(scene, startTime = 0.3) {
   let time = startTime, lamp = 0; // lamp 0..1: the lantern turned up (main.js), pushing the dark back
+  let lea = 0; // 0..1: in the great meadows (setMeadow)
   let vista = 0; // 0..1: somewhere with a great view (the falls): the haze stands well back, by day most of all
   let galaxy = 0; // 0..1: under a dark sky (the salt flat): the Milky Way and a sky full of stars by night
   const horizon = new THREE.Color(), zenith = new THREE.Color();
@@ -481,6 +484,8 @@ export function createEnvironment(scene, startTime = 0.3) {
   const NOBIO = { desert: 0, jungle: 0, snow: 0, sea: 0, forest: 0, cold: 0 };
   const NOWX = { cover: 0.3, rain: 0, snow: 0, dust: 0, fog: 0, storm: 0, flash: 0, rainbow: 0 };
 
+  /** how high the light stands over the meadows (its rise to a run of hypot(cx, .4)): never above some twenty degrees, so that hills there lie half in light, half in shade at any hour */
+  const lowered = (cx, el, k) => { if (k <= 0.002) return el; const l = Math.hypot(cx, 0.4), t = el / l; return l * mix(t, LEA_LOW * (1 - Math.exp(-t / LEA_LOW)), k); };
   function apply(camera, bio = NOBIO, wx = NOWX, pz = 0) {
     const a = (time - 0.25) * Math.PI * 2;
     const el = Math.sin(a) * 0.9 + 0.18; // sun height; the offset makes days longer than nights
@@ -527,6 +532,13 @@ export function createEnvironment(scene, startTime = 0.3) {
     scene.fog.far = mix(far, 55, thick);
     skyU.uFogC.value.copy(fogTint);
 
+    const lm = lea * (1 - 0.65 * grey) * (1 - burn);
+    if (lm > 0.002) { // the great meadows: a deep teal sky, and an air pale and a little green, that the far ridges sink into one paler than the next
+      tmpC.copy(LEA_TOP_N).lerp(LEA_TOP, day).lerp(TOP_DUSK, dusk * 0.12); zenith.lerp(tmpC, lm * 0.9);
+      tmpC.copy(LEA_HOR_N).lerp(LEA_HOR, day).lerp(HOR_DUSK, dusk * 0.42); horizon.lerp(tmpC, lm * 0.9);
+      tmpC.copy(LEA_AIR).multiplyScalar(mix(0.2, 1, day)).lerp(horizon, 0.2).lerp(LEA_BLUE, 0.75 * dusk); scene.fog.color.lerp(tmpC, lm * 0.9); skyU.uFogC.value.copy(scene.fog.color).lerp(horizon, lm * 0.85); // (low down the sky is what the last ridges are lost in)
+    }
+
     hemi.color.copy(HEMI_NIGHT).lerp(HEMI_DAY, day).lerp(HEMI_GREY, grey * 0.6 * day);
     hemi.groundColor.copy(GROUND_NIGHT).lerp(GROUND_DAY, day);
     hemi.intensity = (mix(0.4, 0.9, day) * (1 - storm * 0.3) + lamp * 0.45 * (1 - day) + wx.flash * 2.5) * Math.PI;
@@ -537,10 +549,12 @@ export function createEnvironment(scene, startTime = 0.3) {
 
     if (burn > 0.002) { hemi.color.lerp(tmpC.copy(FIRE_HEMI).multiplyScalar(mix(0.5, 1, day)), burn * 0.7); hemi.groundColor.lerp(tmpC.copy(FIRE_GROUND), burn * 0.8); hemi.intensity *= 1 + burn * mix(0.6, 0.65, day); } // (lit from the smoke above, and from the lava below)
 
+    if (lm > 0.002) { hemi.color.lerp(tmpC.copy(LEA_SHADE).multiplyScalar(mix(0.6, 1, day)), lm * 0.7); hemi.groundColor.lerp(tmpC.copy(LEA_UNDER).multiplyScalar(mix(0.5, 1, day)), lm * 0.8); hemi.intensity *= 1 - lm * mix(-0.25, 0.32, day) * (1 - 0.8 * dusk); }
+
     // sun above the horizon, moon otherwise; both fade to zero at the horizon so the swap is invisible
     const cx = Math.cos(a), shade = (1 - sstep(0.4, 1, cover) * 0.78) * (1 - wx.dust * 0.45);
     if (el >= 0) {
-      dir.set(cx, el, 0.4).normalize();
+      dir.set(cx, lowered(cx, el, lm), 0.4).normalize();
       key.color.copy(SUN_DUSK).lerp(SUN_DAY, sstep(0.05, 0.45, el));
       key.intensity = 0.85 * Math.PI * sstep(0, 0.15, el) * shade;
       skyU.uDisc.value.copy(DISC_DUSK).lerp(DISC_DAY, sstep(0.05, 0.45, el));
@@ -552,7 +566,7 @@ export function createEnvironment(scene, startTime = 0.3) {
       skyU.uGlow.value = (0.6 + dusk * 0.9) * sstep(0, 0.13, el);
       skyU.uMoon.value = 0;
     } else {
-      dir.set(-cx, -el, -0.4).normalize();
+      dir.set(-cx, lowered(cx, -el, lm), -0.4).normalize();
       key.color.copy(MOON);
       key.intensity = 0.36 * Math.PI * sstep(0, 0.15, -el) * shade;
       skyU.uDisc.value.copy(DISC_MOON);
@@ -565,6 +579,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     }
     ATMOS.day.value = el >= 0 ? sstep(0, 0.15, el) : 0; // (the water lilies open by it: vegetation.js)
     if (burn > 0.002) { key.color.lerp(FIRE_SUN, burn * 0.8); key.intensity *= 1 + 0.1 * burn; skyU.uDisc.value.lerp(FIRE_SUN, burn * 0.7); skyU.uHalo.value.lerp(tmpC.setRGB(1, 0.32, 0.12), burn * 0.85); skyU.uGlow.value *= 1 - 0.35 * burn; } // (a red sun, seen through smoke)
+    if (lm > 0.002) { key.intensity *= 1 + 0.85 * lm * mix(0.4, 1, day); key.color.lerp(tmpC.copy(LEA_SUN).lerp(SUN_DUSK, dusk * 0.7), lm * 0.7 * day); }
     discDir.copy(dir);
     if (discDir.y < 0.02) { discDir.y = 0.02; discDir.normalize(); }
     const held = slots[cur].dir;
@@ -606,7 +621,8 @@ export function createEnvironment(scene, startTime = 0.3) {
     AIR.uAirSun.value.w = skyU.uGlow.value * 0.85 * (1 - cover * 0.8) * (1 - thick * 0.5);
     AIR.uAirFar.value.x = mix(mix(1500, 2900, day), 260, thick); AIR.uAirFar.value.y = mix(24, 260, thick);
     AIR.uAirFar.value.z = day * (1 - grey * 0.7) * (1 - wx.dust); AIR.uAirFar.value.w = AIR_END; // (the haze closes by here: past it the far land is coarse, airlight.js; the other world sets its own)
-    AIR.uCloudA.value.w = mix(0.3, 0.5, day) * (1 - sstep(0.55, 0.9, cover));
+    AIR.uAirFar.value.x = mix(AIR.uAirFar.value.x, 820, lm); // (row behind row, each paler)
+    AIR.uCloudA.value.w = mix(0.3, 0.5, day) * (1 - sstep(0.55, 0.9, cover)) * (1 - lea); // (the meadows have their own pools of light: leaLight.js)
     { const ly = Math.max(0.14, dir.y); AIR.uCloudB.value.x = dir.x / ly; AIR.uCloudB.value.y = dir.z / ly; }
     if (camera) {
       camV.copy(discDir).transformDirection(camera.matrixWorldInverse);
@@ -623,6 +639,7 @@ export function createEnvironment(scene, startTime = 0.3) {
 
     light.amb.copy(AMB_NIGHT).lerp(AMB_DAY, day); // (under a grey sky less of it, and cooler)
     { const g = grey * 0.24 + storm * 0.2; light.amb.r *= 1 - g * 1.12; light.amb.g *= 1 - g; light.amb.b *= 1 - g * 0.8; }
+    if (lm > 0.002) { const k = lm * mix(-0.3, 1, day) * (1 - 0.75 * dusk); light.amb.r *= 1 - 0.5 * k; light.amb.g *= 1 - 0.32 * k; light.amb.b *= 1 - 0.4 * k; }
     light.amb.r += after * 0.2; light.amb.g += after * 0.145; light.amb.b += after * 0.135;
     light.sun.copy(key.color).multiplyScalar((key.intensity / Math.PI) * 0.53);
     light.hemiSky.copy(hemi.color).multiplyScalar(hemi.intensity / Math.PI); light.hemiGround.copy(hemi.groundColor).multiplyScalar(hemi.intensity / Math.PI); light.sunLin.copy(key.color).multiplyScalar(key.intensity / Math.PI);
@@ -646,6 +663,8 @@ export function createEnvironment(scene, startTime = 0.3) {
     /** 0..1: how dark-skied the land here is (the salt flat): the Milky Way by night */
     setGalaxy(k) { galaxy = k; },
     /** 0..1: how much of a great view this is (wondersView.js) */
+    /** 0..1: how much of the great meadows' own light there is here (leaView.js): the sun low and from the side at any hour, all it does not reach sunk deep */
+    setMeadow(k) { lea = k; }, get meadow() { return lea; },
     setVista(k) { vista = k; water.scale.setScalar(1 + k * 1.3); }, // (the near water reaches out as far as the eye now does)
     /** the sky's uniforms, for a mirror that shows the same sky (sky.js SKY_COLOR) */
     skyUniforms: skyU,

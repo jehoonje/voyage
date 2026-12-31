@@ -205,8 +205,10 @@ void main(){
   vec3 vv = (viewMatrix * vec4(v, 0.)).xyz;
   col += soundShell(vv * d, uPulseV, uPulseC) + soundShell(vv * d, uPulseV2, uPulseC2);
   // (its haze: the land's own near by, and with distance the sky's at the horizon)
-  vec3 far = mix(fogColor, uHorizon * vec3(.9, .95, 1.), .85 * smoothstep(110., 900., d));
+  vec3 far = mix(fogColor, uHorizon * mix(vec3(.9, .95, 1.), vec3(.95, .98, .93), uLeaF.w), .85 * smoothstep(110., 900., d));
+  if (uLeaF.w > .003) far = mix(far, uTop, .14 * uLeaF.w * smoothstep(500., 1100., d)); // (the great meadows' last ridges melt into the sky that stands over them)
   vec3 hz = airOver(col, normalize(vv), d, vW.y, far, fogNear, fogFar);
+  if (uLeaF.w > .003) hz = leaMist(hz, normalize(vv), d, vW.xz, vW.y, far);
   // snow outshines the air in front of it: a snowfield reads white across many kilometres where rock and grass fade into
   // the haze, so a snowy peak is known for one from afar. The snow is hazed as if it stood half as far
   if (snowK > .01) hz = mix(hz, airOver(col, normalize(vv), d * .5, vW.y, far, fogNear, fogFar), snowK * .85);

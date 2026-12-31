@@ -68,7 +68,7 @@ export function createMeadowGrass(scene) {
       for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const h = SHEET.h[Math.max(0, Math.min(NZ - 1, Math.round((z + (j / n - 0.5) * s - Z0) / STEP))) * NU + ((Math.round((x + (i / n - 0.5) * s) / STEP) % NU) + NU) % NU]; if (h < lo) lo = h; if (h > hi) hi = h; }
       out[0] = (lo + hi) / 2; out[1] = (hi - lo) / 2 + 1.5 + s * 0.05; return true;
     } });
-  for (const p of far.parts) { const m = p.mesh.material; if (m.fragmentShader.includes('vFar')) continue; m.fragmentShader = m.fragmentShader.replace('varying vec3 vCol', 'varying vec3 vFar; varying vec3 vCol').replace('receiveShadow ? sunShadowW() : vCloudSh', 'receiveShadow ? sunShadowW() : 1.').replace('float fd = distance', 'lit += vFar * .8;\n  float fd = distance'); }
+  for (const p of far.parts) { const m = p.mesh.material; if (m.fragmentShader.includes('vFar')) continue; m.fragmentShader = m.fragmentShader.replace('varying vec3 vCol', 'varying vec3 vFar; varying vec3 vCol').replace('receiveShadow ? sunShadowW() : clamp(vCloudSh, 0., 1.)', 'receiveShadow ? sunShadowW() : 1.').replace('float fd = distance', 'lit += vFar * .8;\n  float fd = distance'); }
   rolledGrass(group, WHORL_GLSL, { ...BEND, ...WU, uSunWay: WU.uSunW }, 'whorl-grass', (vs) => { const sheet = vs.startsWith('#define SHEET'); vs = vs.replace('const vec2 WIND = vec2(.8, .6);', (sheet ? '' : LAND) + '#define WIND gWind\n')
     .replace('vec2 leaLay(vec2 p, out vec2 D){', 'vec2 leaLay(vec2 p, out vec2 D){ D = gWind; return linesAt(p); }\nvec2 leaLayHome(vec2 p, out vec2 D){')
     .replace('float leaWave(vec2 f, float t){', 'float leaWave(vec2 f, float t){ return whWave(f, uTime); }\nfloat leaWaveHome(vec2 f, float t){')

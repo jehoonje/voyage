@@ -7,9 +7,8 @@ import { bends } from './bend.js';
 import { WU } from './groundView.js';
 import { drawn, near, TREE } from './land.js';
 
-import { SIZE, LONE_R } from '../leaTree.js';
 
-export { SIZE, LONE_R as SOLID };
+export const SIZE = 1.5, SOLID = 1; // how large it is made; m: how thick its trunk is to walk into
 export function createTree(scene) {
   const T = natureTextures(), leaf = foliage(T.broad), U = { uLone: { value: 0 }, uLoneC: { value: WU.uGlow.value }, uDim: WU.uDim }, was = leaf.onBeforeCompile;
   leaf.onBeforeCompile = (sh, r) => {

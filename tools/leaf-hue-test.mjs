@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m); if (!c) fails++; };
 const src = readFileSync(new URL('../src/chunks.js', import.meta.url), 'utf8');
-ok(src.includes("const LEAF_HUE = new Set(['pine', 'broad', 'jungle', 'birch', 'willow', 'bush', 'fern', 'bigleaf'])") && !/LEAF_HUE = new Set\([^)]*'dry'/.test(src) && !/LEAF_HUE = new Set\([^)]*'palm'/.test(src), 'the woods\' leaves vary; the dry scrub and the palms do not');
+ok(src.includes("const LEAF_HUE = new Set(['pine', 'spire', 'broad', 'jungle', 'birch', 'willow', 'bush', 'fern', 'bigleaf'])") && !/LEAF_HUE = new Set\([^)]*'dry'/.test(src) && !/LEAF_HUE = new Set\([^)]*'palm'/.test(src), 'the woods\' leaves vary; the dry scrub and the palms do not');
 // the same sums as chunks.js, over many trees
 const tint = (rr, hued) => { const v = 0.82 + rr * 0.36, hue = hued ? ((rr * 13.37) % 1) - 0.5 : 0; return [v * (1 + 0.16 * hue), 0.9 + rr * 0.2, v * (1 - 0.22 * hue)]; };
 let warm = 0, cool = 0, mr = 0, mr0 = 0, sd = 0, sd0 = 0; const N = 5000;

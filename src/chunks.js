@@ -47,7 +47,7 @@ const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)
 const LOD_ON = typeof location === 'undefined' || !/[?&]lod=0\b/.test(location.search || '');
 const LOD_FAR = TOUCH ? 40 : 70;
 const CACTI = new Set(['cactus', 'organpipe', 'mandacaru', 'bluecolumn']); // (the saguaro and its neighbours: plantModels.js)
-const LEAF_HUE = new Set(['pine', 'broad', 'jungle', 'birch', 'willow', 'bush', 'fern', 'bigleaf']); // (leaves that vary in hue tree to tree)
+const LEAF_HUE = new Set(['pine', 'spire', 'broad', 'jungle', 'birch', 'willow', 'bush', 'fern', 'bigleaf']); // (leaves that vary in hue tree to tree)
 const STONE_VARY = new Set(['basalt', 'rock', 'redrock', 'snowrock', 'crag', 'stonehead', 'log', 'snowlog', 'driftwood', 'snag', 'bones', 'cactus', 'organpipe', 'mandacaru', 'bluecolumn']); // (no cost: a colour per instance; the deadwood and bones too)
 // each tree's trunk a bark of its own too: some older and darker, some greyer, some a warmer red-brown (the brown bark
 // already had an instance-colour program, for the fallen logs: no new program, nothing more drawn)
@@ -190,7 +190,7 @@ const PROPS = { charred: [0.3, 0.75, 0.6], charred2: [0.3, 0.75, 0.6], charred3:
 /** [centre height, radius] spheres approximating each tree type, before instance scale */
 const OCCLUDERS = {
   pine: [[1.6, 2.1], [3.8, 1.6], [5.9, 1.1], [7.9, 0.6]],
-  spire: [[1.4, 1.7], [3.6, 1.3], [5.9, 0.9], [8.2, 0.5]],
+  spire: [[1.9, 1.35], [3.8, 1.05], [5.9, 0.75], [8.2, 0.4]],
   snowpine: [[1.6, 2.1], [3.8, 1.6], [5.9, 1.1], [7.9, 0.6]],
   broad: [[1.2, 0.5], [3.8, 2.0]],
   jungle: [[2, 0.6], [4.5, 0.6], [7.4, 3.0]],

@@ -29,7 +29,7 @@ export function vegShader(mat, { flutter = false, rim = false, hang = false, sno
 const T = natureTextures();
 const Lm = (c, extra) => new THREE.MeshLambertMaterial({ color: c, vertexColors: true, ...extra });
 
-const LEAF_LIGHT = THREE.ShaderChunk.lights_lambert_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
+export const LEAF_LIGHT = THREE.ShaderChunk.lights_lambert_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
   `reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
 	float back = saturate( - dot( geometryNormal, directLight.direction ) ), ahead = saturate( - dot( geometryViewDir, directLight.direction ) );
 	reflectedLight.directDiffuse += ( back * .26 + ahead * ahead * ahead * .3 ) * directLight.color * BRDF_Lambert( material.diffuseColor * vec3( 1.15, 1.12, .55 ) );`);
@@ -288,7 +288,7 @@ export const ownBark = (own) => vegShader(Lm(0xffffff, own));
 
 /** per-instance colour variation; leaf colour itself comes from the textures */
 export const TINT = {
-  pine: [0.95, 1, 0.95], broad: [1, 1, 0.95], jungle: [0.95, 1, 0.95],
+  pine: [0.95, 1, 0.95], spire: [0.6, 0.72, 0.64], broad: [1, 1, 0.95], jungle: [0.95, 1, 0.95],
   bush: [1, 1, 0.95], palm: [1, 1, 0.95], birch: [1.02, 1, 0.92], willow: [1, 1, 0.92],
   dry: [1.2, 0.86, 0.5], fern: [0.95, 1.05, 0.9], bigleaf: [1, 1.05, 0.95],
 };
@@ -301,7 +301,7 @@ export const TALL = new Set(['pine', 'spire', 'snowpine', 'broad', 'jungle', 'pa
 /** each type: list of [geometry, material, tintKey?] parts sharing one transform */
 export const TYPES = {
   pine: [[G.pineTrunk, M.bark], [G.pineLeaves, M.pine, 'pine']],
-  spire: [[G.spireTrunk, M.bark], [G.spireLeaves, M.pine, 'pine']], // the great meadows' firs (greatMeadows.js)
+  spire: [[G.spireTrunk, M.bark], [G.spireLeaves, M.pine, 'spire']], // the great meadows' firs (greatMeadows.js)
   birch: [[G.birchTrunk, M.birchBark], [G.birchCrown, M.birch, 'birch']],
   willow: [[G.willowTrunk, M.bark], [G.willowDome, M.willow, 'willow'], [G.willowCurtain, M.willow, 'willow']],
   broad: [[G.broadTrunk, M.bark], [G.broadCrown, M.broad, 'broad']],

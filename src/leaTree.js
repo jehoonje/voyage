@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { basinTree, LEA_FIELDS } from './greatMeadows.js';
 import { LONE } from './vegetation.js';
 
-export const SIZE = 1.5, LONE_R = 1; // how large it is made; m: how thick its trunk is to walk into (chunks.js)
+export const SIZE = 2.2, LONE_R = 1.4; // how large it is made; m: how thick its trunk is to walk into (chunks.js)
 /** which field's tree is nearest to (x, z) */
 export function nearestTree(x, z) { let n = 0, b = 1e18; LEA_FIELDS.forEach((f, i) => { const d = (f.x - x) ** 2 + (f.z - z) ** 2; if (d < b) { b = d; n = i; } }); return n; }
 

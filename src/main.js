@@ -112,6 +112,7 @@ import { FLEET, LEAP, LIGHT_G, either } from './roll/side.js';
 import { createRollSide, rollStart } from './roll/autumn.js';
 import { createWhorlSide, whorlStart } from './whorl/way.js';
 import { basinTree } from './greatMeadows.js';
+import { createLeaStill, TOP_EYE } from './leaStill.js';
 import { nearestTree } from './leaTree.js';
 import { createCurl } from './curl/index.js';
 import { LOOP, beside as ringBeside, across, rounds } from './curl/loop.js';
@@ -394,6 +395,8 @@ const oases = createOases(scene); // the desert's oases: their water (oasisView.
 const arches = createArches(scene); // the desert's rock arches (archView.js; where they stand: arches.js)
 const bridges = createBridges(scene, { warm: (g) => compileFor(renderer, g, camera, scene, post.target) }); // the rope bridges over the gorges (bridges.js; where they hang: bridgeSites.js)
 const melt = createMelt(canvas); const farland = createFarland(scene, env, world); curl.meet(farland, env, flora, { world, melt: () => melt.taken(), foot: () => { const h = Math.max(world.groundAt(P.x, P.z) ?? sample(P.x, P.z).h, SWIM_Y); if (P.grounded && !P.swim && !P.deck && !vehicles.riding && !raft.aboard && Math.abs(P.y - h) < 14 || P.y < h) P.y = h; }, post, buzz: (k) => buzz(k), aloft: () => glider.active, land: () => comeDown(), move: (dx, dz) => putOver(dx, dz), settled: () => !world.queue.length && !world.job && farland.state.waiting < 4 }); // the land beyond, out to the horizon (farland.js)
+const LEA_SIGHT = [[1, 2.5], [0.7, 1.9], [0.45, 1.5]]; let leaLift = 0; // how far toward the eye, and how high over the ground there its line to you has to pass (m)
+const leaStill = createLeaStill((x, z) => sample(x, z).h); // (standing still there: the eye draws far back)
 const leaView = createLeaView(scene, env, weather, { farland, renderer, ground: () => world.leaGround(), target: () => post.target }); // the great meadows past the mesas: their long shadows, flowers, far firs and clouds (greatMeadows.js)
 const volcanoes = createVolcanoView(scene, env, farland, { warm: (g) => compileFor(renderer, g, camera, scene, post.target) }); // the burning ring's smoke, fountains and embers (volcanoView.js), thirty kilometres out
 const swampWater = createSwampWater(scene); // the swamps' murky pools (swamp.js), far out
@@ -3108,7 +3111,7 @@ const SIDE_NEEDS = {
 const lensSide = createOtherSide(SIDE_NEEDS);
 /* the rolled land (말려 올라간 단풍 세계: src/roll/), over the end of an autumn walk: another scene of its own, stepped the same way */
 const rollSide = createRollSide(SIDE_NEEDS), whorlSide = createWhorlSide(SIDE_NEEDS), side = either(lensSide, rollSide, whorlSide); // (and the whorled meadow, by a call beside the tree in a basin: src/whorl/)
-if (NET_LOCAL) Object.assign(window, { __lea: leaView, __wear: wearGrapple, __hook: grapple, __wing: glider, __put: placeAt, __roll: rollSide, __whorl: whorlSide, __me: P, __cam: cam, __curl: curl, __gl: renderer }); // (for looking at it from outside)
+if (NET_LOCAL) Object.assign(window, { __lea: leaView, __still: leaStill, __wear: wearGrapple, __hook: grapple, __wing: glider, __put: placeAt, __roll: rollSide, __whorl: whorlSide, __me: P, __cam: cam, __curl: curl, __gl: renderer }); // (for looking at it from outside)
 document.getElementById('callBtn').addEventListener('click', () => { wheel.close(); emote('call'); });
 
 /* ---------- the tornado (토네이도: tornado.js, tornadoView.js, tornadoRide.js) ----------
@@ -3423,6 +3426,8 @@ function stepInner(now) {
   let distNow = cam.dist + (Math.max(cam.dist, homes.placing === 'igloo' ? 11 : 17) - cam.dist) * placeView;
   { const e = Math.min(1, dt * 2.6); wingK += ((glider.suit ? 1 : 0) - wingK) * e; wingRush += (glider.rush - wingRush) * e; if (wingK < 0.004 && !glider.suit) wingK = wingRush = 0; // on the wingsuit the eye stands back, and sees wider the faster it goes
     if (wingK > 0) distNow += (Math.max(cam.dist, 5.6) + 2.6 * wingRush - distNow) * wingK; const z = 1 / (1 + 0.3 * wingRush); if (Math.abs(camera.zoom - z) > 5e-4) { camera.zoom = z; camera.updateProjectionMatrix(); } }
+  leaStill.update(dt, P.x, P.z, leaView.near, P.grounded && !(inp.mag > 0.06) && Math.abs(P.vx) + Math.abs(P.vz) < 0.15 && !P.swim && !map.open && !homes.placing && !homes.inIgloo && !tour.active && !folk.talking && !side.busy && !side.held && !hunting.scoped && !hunting.down && !driverView.on && !vehicles.riding && !raft.aboard && !grapple.busy && !actions.busy && !camp.busy && !camp.observing && !curl.held);
+  if (leaStill.k > 0) { const e = leaStill.k, w = leaStill.eye || TOP_EYE; pitchNow += (w.pitch - pitchNow) * e; distNow += (Math.max(cam.dist, w.dist) - distNow) * e; } // (still in the great meadows: leaStill.js)
   if (homes.roomSnap) { iglooSnap = true; const y = homes.cabin.snapYaw; if (y !== null) cam.yaw = y; } // (stood in the house's room behind the dark, or back out of it)
   pitchNow += (Math.min(Math.max(pitchNow, -0.05), roomWide ? 0.7 : 0.38) - pitchNow) * iglooView; // (the house's room is bigger: a little further back, a little higher)
   distNow += (Math.min(Math.max(distNow, roomWide ? 2.2 : 1.5), roomWide ? 5.0 : 2.3) - distNow) * iglooView;
@@ -3439,12 +3444,16 @@ function stepInner(now) {
     const camWant = Math.min(distNow, mines.cameraMax(), lookouts.cameraMax(), homes.cameraMax(P.x, P.z, ox, oz), museum.cameraMax(P.x, P.z, ox, oz)) * (1 - 0.45 * up);
     cam.cur += (camWant - cam.cur) * (iglooSnap ? 1 : Math.min(1, dt * 10)); iglooSnap = false; // (behind the dark: there at once)
     if (homes.inIgloo && !homes.inCabin && camWant < cam.cur) cam.cur = camWant; // (in an igloo's snow walls: never a frame inside them)
-    const cx = P.x + ox * cam.cur, cz = P.z + oz * cam.cur;
+    const sx = leaStill.dx * leaStill.k, sz = leaStill.dz * leaStill.k, cx = P.x + sx + ox * cam.cur, cz = P.z + sz + oz * cam.cur;
     let cy = Math.max(Math.min(headY + oy * cam.cur, homes.roomCeil(cx, cz), museum.roomCeil(cx, cz)), (P.dive ? sample(cx, cz).h + 0.5 : Math.max(sample(cx, cz).h, 0) + 0.6));
     if (P.dive && headY < -0.9) cy = Math.min(cy, ocean.heightAt(cx, cz) - 0.3); // under the sea: the eye stays under with the diver
+    if (leaView.near > 0.01 && !homes.inIgloo && !P.dive) { // the great meadows are steep, and their grass stands high: the eye keeps clear of it, and of the hill between it and you
+      let up = cy; const tall = 0.35 + 0.65 * Math.min(1, sample(P.x, P.z).wind || 0); for (const [t, over] of LEA_SIGHT) { const g = Math.max(0, sample(P.x + sx + ox * cam.cur * t, P.z + sz + oz * cam.cur * t).h) + over * tall; up = Math.max(up, headY + (g - headY) / t); }
+      leaLift += (Math.min(up - cy, 26) - leaLift) * Math.min(1, dt * 7); cy += leaLift * leaView.near;
+    } else leaLift = 0;
     cy = bridges.eye(cx, cz, cy); // (on a rope bridge: over its planks)
     camera.position.set(cx, cy, cz);
-    drinkV.set(P.x, headY + Math.tan(up * 1.15) * cam.cur, P.z);
+    drinkV.set(P.x + sx, headY + Math.tan(up * 1.15) * cam.cur + (leaStill.k > 0 && leaStill.eye ? leaStill.eye.lift * leaStill.k : 0), P.z + sz);
     drinkCam(camera.position, drinkV); // drinking a cup by the fire: in close
     { const ex = camera.position.x - P.x, ey = camera.position.y - headY, ez = camera.position.z - P.z, ek = (Math.hypot(ex, ey, ez) + 1) / (Math.hypot(ex, ey, ez) || 1);
       forestry.occlude(dt, P.x, headY, P.z, P.x + ex * ek, headY + ey * ek, P.z + ez * ek); }
@@ -3485,7 +3494,7 @@ function stepInner(now) {
   updateLamp(dt);
   rimLight.value = 0.06 + 0.3 * env.light.day;
   grass.part(driverView.on ? 1.5 : 0); // from the driver's seat the grass under and round the buggy lies flat
-  grass.update(PS.x, PS.z);
+  if (leaStill.k > 0.02) grass.update(PS.x + (camera.position.x - PS.x) * leaStill.k * 0.8, PS.z + (camera.position.z - PS.z) * leaStill.k * 0.8); else grass.update(PS.x, PS.z); // (it stands thick where the eye is)
   animals.warm(renderer, camera, post.target);
   world.warm(renderer, camera, post.target);
   modelWarmer.tick(dt); sceneWarmer.tick(dt);

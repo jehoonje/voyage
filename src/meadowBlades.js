@@ -208,24 +208,26 @@ uniform vec3 uAmb, uSun; uniform vec4 uFire; uniform vec3 uSunWay;
 ${DEW_HEAD}
 varying vec3 vCol, vWorld; varying vec3 vLit; varying vec2 vB;
 void main(){
+  // (a blade finer than a pixel is drawn from beside itself, and what runs along it overshoots there: kept to what can be, or it sparkles)
+  vec3 bCol = clamp(vCol, 0., 1.1), bLit = clamp(vLit, 0., 1.5); vec2 bB = clamp(vB, vec2(-1., 0.), vec2(1.));
 #if defined( SHEET ) && defined( USE_SHADOWMAP )
-  float sunLit = receiveShadow ? sunShadowW() : vCloudSh; // (out past the sun's shadow maps: the hills' and the clouds' shadows alone)
+  float sunLit = receiveShadow ? sunShadowW() : clamp(vCloudSh, 0., 1.); // (out past the sun's shadow maps: the hills' and the clouds' shadows alone)
 #else
   float sunLit = sunShadowW();
 #endif
-  vec3 lit = uAmb * vLit.x + uSun * sunLit * vLit.y;
+  vec3 lit = uAmb * bLit.x + uSun * sunLit * bLit.y;
 #ifdef USE_FOG
   // with the sun behind it, the light comes through, warm and yellow-green (as the cards have it: grass.js)
-  float thru = pow(max(dot(normalize(vFogPos), uAirSun.xyz), 0.), 3.) * vB.y;
+  float thru = pow(max(dot(normalize(vFogPos), uAirSun.xyz), 0.), 3.) * bB.y;
   lit += uSun * sunLit * thru * vec3(.95, .86, .34);
 #endif
   float fd = distance(vWorld, uFire.xyz);
   lit += vec3(1., .55, .25) * uFire.w / (1. + fd * fd * .3);
-  vec3 gc = vCol * (.86 + .28 * smoothstep(0., .8, abs(vB.x))); // its keel: a darker fold up the middle
+  vec3 gc = bCol * (.86 + .28 * smoothstep(0., .8, abs(bB.x))); // its keel: a darker fold up the middle
   gc = mix(vec3(dot(gc, vec3(.3, .59, .11))), gc, .9);
   gc *= 1. - .1 * uDew * (1. - uFrost);
-  gc = mix(gc, vec3(.82, .88, .94), uFrost * uDew * (.3 + .55 * vB.y));
-  gl_FragColor = vec4(gc * lit * 1.24 + uSun * sunLit * vLit.z * vec3(.95, 1., .8), 1.);
+  gc = mix(gc, vec3(.82, .88, .94), uFrost * uDew * (.3 + .55 * bB.y));
+  gl_FragColor = vec4(gc * lit * 1.24 + uSun * sunLit * bLit.z * vec3(.95, 1., .8), 1.);
 #ifndef SHEET
   gl_FragColor.rgb += dewLight(vWorld, uSunWay, uSun * 1.4, sunLit);
 #endif

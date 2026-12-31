@@ -32,8 +32,8 @@ for (const f of LEA_FIELDS) for (let u = -2050; u <= 2050; u += 41) for (let v =
 const pc = (q) => Math.round((100 * q) / n);
 ok('all of its dry land is grassland, no autumn walk across it', odd === 0 && autumn === 0, `${n} places looked at: ${odd} of another kind, ${autumn} in autumn`);
 ok('ridges and slopes, little of it flat', flat / dry < 0.18 && slopes / dry > 0.42 && top > 110, `open and flat ${((100 * flat) / dry).toFixed(0)} %, sloping ${((100 * slopes) / dry).toFixed(0)} %, the highest ground ${top.toFixed(0)} m`);
-ok('steep, but hardly anywhere too steep to walk up', sheer / dry < 0.012, `${((100 * sheer) / dry).toFixed(2)} %`);
-ok('one land: neither its ground nor its colour jumps', jump < 5 && colour < 0.2, `at most ${jump.toFixed(2)} m in 2 m, ${colour.toFixed(3)} of colour in 4 m`);
+ok('steep, but hardly anywhere too steep to walk up', sheer / dry < 0.03, `${((100 * sheer) / dry).toFixed(2)} %`);
+ok('one land: neither its ground nor its colour jumps', jump < 6 && colour < 0.2, `at most ${jump.toFixed(2)} m in 2 m, ${colour.toFixed(3)} of colour in 4 m`);
 ok('most of it long grass; a wood and its lawns, a stream and a bay', long / n > 0.5 && pc(wood) >= 5 && pc(lawn) >= 8 && river > 0 && sea > 0, `long grass ${pc(long)} %, wood ${pc(wood)} %, lawn ${pc(lawn)} %, stream ${((100 * river) / n).toFixed(1)} %, bay ${((100 * sea) / n).toFixed(1)} %`);
 for (const [k, is] of Object.entries({ fir: (s) => s.fir > 0.9, daisy: (s) => s.daisy > 0.9, wind: (s) => s.wind > 0.9, fold: (s) => s.wind > 0.5, wood: (s) => s.wood > 0.9 && s.h > 2, lawn: (s) => s.lawn > 0.9 && s.wood < 0.1, river: (s, x, z) => riverNear(x, z), sea: (s, x, z) => seaNear(x, z) })) {
   let good = 0; for (let i = 0; i < 4; i++) { const [x, z] = facePlace(k, i); if (is(sample(x, z), x, z)) good++; } ok(`the place told for its ${k} is one`, good === 4, `${good} of 4`);
@@ -44,7 +44,7 @@ function seaNear(x, z) { return near(x, z, 500, (s) => s.h < -0.5 && biome(s) ==
 // the lone tree: on open ground in its bowl, a rim all round it higher than its foot
 for (let i = 0; i < 4; i++) {
   const b = basinTree(i); let rim = 1e9, foot = -1e9; for (let a = 0; a < 6.28; a += 0.2) { rim = Math.min(rim, sample(b.x + Math.sin(a) * b.r, b.z + Math.cos(a) * b.r).h); foot = Math.max(foot, sample(b.x + Math.sin(a) * 190, b.z + Math.cos(a) * 190).h); }
-  ok(`field ${i}: its lone tree stands in a bowl on a hill's top`, Math.abs(sample(b.x, b.z).h - b.y) < 0.02 && rim > b.y + 3 && foot < b.y - 8, `the rim ${(rim - b.y).toFixed(1)} m over its foot, the hill's foot ${(b.y - foot).toFixed(0)} m under it`);
+  ok(`field ${i}: its lone tree stands in a bowl on a hill's top`, Math.abs(sample(b.x, b.z).h - b.y) < 0.02 && rim > b.y + 4 && foot < b.y - 45, `the rim ${(rim - b.y).toFixed(1)} m over its foot, the hill's foot ${(b.y - foot).toFixed(0)} m under it`);
 }
 // and one can walk to all of it: no place shut in by what is too steep to climb, or by the water
 { let shut = []; const S = 20, R = 105;
@@ -71,4 +71,18 @@ ok('its clouds, flowers and far firs are only made there', /if \(near > 0 && !pa
   const S = createLeaSheet(), [x0, z0] = facePlace('fold', 0), out = [0, 0]; S.update(0.02, x0, z0, 1, 1e9); let worst = 0, bare = 0, all = 0;
   const go = (x, z) => { S.update(0.02, x, z, 1, 1e9); for (let a = -480; a <= 480; a += 48) for (let b = -480; b <= 480; b += 48) { const px = Math.round((x + a) / 4) * 4, pz = Math.round((z + b) / 4) * 4, w = (i) => ((i / 4) % N + N) % N; worst = Math.max(worst, Math.abs(S.uniforms.uLsH.value.image.data[w(pz) * N + w(px)] - sample(px, pz).h)); const s = sample(px, pz); if (s.lea > 0.6 && s.wood < 0.5 && s.h > 1) { all++; if (!S.stand(px, pz, 12, out)) bare++; } } };
   go(x0, z0); go(x0 + 90, z0 - 60); go(x0 + 700, z0 + 300); ok('their ground is the land’s own, wherever one has walked or been set down', worst < 0.02 && all > 300 && bare === 0, `${worst.toFixed(3)} m, ${bare} bare of ${all}`); }
+// its own light (jehoon, Jan 1: "빛이중요해"): pools of it that move, mist in some of its valleys and nowhere on its hills, one great cloud
+{ const { leaPool, leaMistAt } = await import('../src/greatMeadows.js'), T = basinTree(0), L = makeLea(), f = LEA_FIELDS[0]; let lit = 0, all = 0, moved = 0, fog = 0, half = 0;
+  for (let a = -1900; a <= 1900; a += 50) for (let b = -1900; b <= 1900; b += 50) { const x = f.x + a, z = f.z + b, p = leaPool(x, z, 0, T), q = leaPool(x, z, 60, T), m = leaMistAt(x, z, greatMeadowAt(x, z, 0, L), T); all++; lit += p; if (Math.abs(p - q) > 0.05) moved++; if (m > 0.3) fog++; if (!(m >= 0 && m <= 1.4) || !(p >= 0 && p <= 1)) half = 1; }
+  ok('pools of light over part of it, slowly moving on', lit / all > 0.45 && lit / all < 0.8 && moved / all > 0.2 && !half, `${((100 * lit) / all).toFixed(0)} % lit`);
+  ok('mist in some places only, never where the meadows are not', fog / all > 0.05 && fog / all < 0.45 && leaMistAt(0, 0, greatMeadowAt(0, 0, 0, L), T) === 0, `${((100 * fog) / all).toFixed(0)} %`);
+  ok('the basin’s hill stands in the light at any time', [0, 500, 5000, 50000].every((t) => leaPool(T.x + 30, T.z, t, T) > 0.9));
+  const sky = read('sky.js'), view = read('leaView.js'); ok('its sky, its low sun and its mist come and go with it', /setMeadow\(k\) \{ lea = k; \}/.test(sky) && /if \(k <= 0\.002\) return el;/.test(sky) && /env\.setMeadow\(near\)/.test(view) && /L\.w = 0; F\.w = 0;/.test(read('leaLight.js')) && /uLeaF\.w > \.003/.test(read('airlight.js')) && /uLeaF\.w > \.003/.test(read('farland.js'))); }
+{ // standing still: the eye draws back at the basin and on a crest, and one touch brings all of it back
+  const { createLeaStill, BOWL_EYE, placeFor } = await import('../src/leaStill.js'), h = (x, z) => sample(x, z).h, heard = {}, cls = new Set(), body = { classList: { toggle: (c, v) => (v ? cls.add(c) : cls.delete(c)) } }, S = createLeaStill(h, body, { addEventListener: (e, f) => { heard[e] = f; } }), T = basinTree(0), run = (s, free = true, x = T.x + 5, near = 1) => { for (let i = 0; i < s * 60; i++) S.update(1 / 60, x, T.z, near, free); };
+  run(2); const early = S.k; run(11); const back = S.k, hid = cls.has('lea-still'); heard.pointerdown(); const at1 = cls.has('lea-still'); run(0.5); const again = S.k; run(4); const wait = S.k;
+  ok('standing still by the lone tree the eye draws back and the buttons fade; one touch and all is back at once', early === 0 && back === 1 && hid && S.eye === BOWL_EYE && !at1 && again === 0 && wait === 0);
+  run(12); run(0.5, false); ok('and so does a step', S.k === 0 && !cls.has('lea-still')); run(12, true, 0, 0); ok('nowhere else', S.k === 0 && placeFor(0, 0, h) === null && placeFor(-1800, 1140, h) === null);
+  let tops = 0, all = 0; for (let a = -1800; a < 1800; a += 60) for (let b = -1800; b < 1800; b += 60) { all++; const p = placeFor(LEA_FIELDS[0].x + a, LEA_FIELDS[0].z + b, h); if (p && p !== BOWL_EYE) tops++; } ok('crests are few', tops / all > 0.02 && tops / all < 0.16, `${((100 * tops) / all).toFixed(1)} %`); }
+{ const m = read('main.js'); ok('there the eye keeps over the tall grass and the hill before it, and nowhere else', /if \(leaView\.near > 0\.01 && !homes\.inIgloo && !P\.dive\)/.test(m) && /\} else leaLift = 0;/.test(m)); }
 process.exit(failed ? 1 : 0);

@@ -2395,4 +2395,7 @@ body.roll :is(#campBtn,#viewBtn,#raftSeats,#rideBtn,#travelBtn,#mapQuest,#goalSp
 body.hushed :is(.hud,#gameTip,#seaMenu,#folk,#goalSpot,#mapHead){opacity:0!important;transition:opacity .13s linear!important}
 body.hushed .hud:not(#joy){pointer-events:none!important}
 body.unhush :is(.hud,#gameTip){transition:opacity .5s ease!important}
+/* standing still in the great meadows (src/leaStill.js): nothing on the picture; the stick stays live, and any touch brings all of it back */
+body.lea-still :is(.hud,#gameTip,#seaMenu,#folk,#goalSpot,#mapHead,#names){opacity:0!important;transition:opacity 1.2s ease!important}
+body.lea-still .hud:not(#joy){pointer-events:none!important}
 #rollVeil{position:fixed;inset:0;z-index:3;pointer-events:none;background:#fffdf8;opacity:0}
