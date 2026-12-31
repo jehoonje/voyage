@@ -3,6 +3,7 @@
 // kind (chunks.js palmKind: one pair of meshes a chunk, as before), each palm with its own lean, height, frond spread
 // and droop, and coconuts (vegetation.js). No more triangles than the coconut palm had, and the hook, the trunk you
 // bump into and the felling all follow a palm's lean.
+import { readSrc } from './read-src.mjs';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { vnoise } from '../src/noise.js';
@@ -11,7 +12,7 @@ import { liteTrunk, liteFronds, liteCards, liteTufts } from '../src/lite.js';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m); if (!c) fails++; };
 const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
-const chunks = src('chunks.js'), veg = src('vegetation.js'), forestry = src('forestry.js'), grapple = src('grapple.js');
+const chunks = readSrc('chunks.js'), veg = readSrc('vegetation.js'), forestry = src('forestry.js'), grapple = src('grapple.js');
 const fn = (text, name, ...args) => { const i = text.indexOf(`export function ${name}`), b = text.slice(i, text.indexOf('\n}\n', i) + 2); return new Function(...args, b.replace(`export function ${name}`, 'return function'))(...args.map((a) => ({ vnoise })[a])); };
 
 // shapes and their cost

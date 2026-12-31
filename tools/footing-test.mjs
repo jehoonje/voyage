@@ -1,5 +1,6 @@
 // Big stones and lying wood on slopes (footing.js): set down to the ground's low side instead of hanging in the air on
 // the downhill side, and left out where the ground falls away more than they could cover.
+import { readSrc } from './read-src.mjs';
 import { readFileSync } from 'fs';
 import { sample, biome } from '../src/world.js';
 import { hash2, vnoise } from '../src/noise.js';
@@ -22,6 +23,6 @@ for (let wj = -500; wj < 500; wj++) for (let wi = -500; wi < 500; wi++) {
   if (gap > 0.3) R[1]++;
 }
 for (const t in res) ok(`${t}: none hangs more than 30 cm off the ground (${res[t][1]} of ${res[t][0]}; ${res[t][2]} left off ground too steep)`, res[t][0] > 10 && res[t][1] <= res[t][0] * 0.03 && res[t][2] < res[t][0] * 0.4);
-ok('chunks.js sets them down by it', readFileSync(new URL('../src/chunks.js', import.meta.url), 'utf8').includes('fy = footY(t, x, z, s.h, hash2(wi + 77, wj - 31))'));
+ok('chunks.js sets them down by it', readSrc('chunks.js').includes('fy = footY(t, x, z, s.h, hash2(wi + 77, wj - 31))'));
 console.log(fail ? `\n${fail} FAILED` : '\nall footing tests passed');
 process.exit(fail ? 1 : 0);

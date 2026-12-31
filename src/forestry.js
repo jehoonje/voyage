@@ -1,6 +1,7 @@
 // Felling and regrowing trees. Trees are instances inside chunk InstancedMeshes;
 // a tree record knows its meshes and instance index, so it can be posed alone.
 import * as THREE from 'three';
+import { FW } from './farWoodAt.js';
 
 /** trees of one kind still differ in height: a per-tree vertical stretch */
 // (the palms more than the rest: a coconut palm may be a short stout one or a tall slender one, half as tall again)
@@ -59,12 +60,17 @@ export function fadeTree(t, f) {
 
 /** screen-door dissolve driven by the per-instance aFade attribute */
 export function addFade(mat) {
-  const prev = mat.onBeforeCompile;
+  const prev = mat.onBeforeCompile, own = mat.userData.pictured = { value: 0 }; // (1: its trees have pictures far off, farWood.js: there it gives way to them)
   mat.onBeforeCompile = (sh, r) => {
     if (prev) prev(sh, r);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aFade; varying float vFade;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = aFade;');
+      .replace('#include <common>', '#include <common>\nattribute float aFade; varying float vFade; uniform vec4 uFarAt; uniform vec2 uFarOut; uniform float uFarOwn;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vFade = aFade;
+#ifdef USE_INSTANCING
+if (uFarOwn * uFarAt.w > .5) { vec2 fw = instanceMatrix[3].xz; if (distance(fw, uFarAt.xy) < uFarAt.z) vFade *= 1. - smoothstep(uFarOut.x, uFarOut.y, distance(fw, cameraPosition.xz)); }
+#endif`);
+    sh.uniforms.uFarAt = FW.at; sh.uniforms.uFarOut = FW.how; sh.uniforms.uFarOwn = own;
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vFade;')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>

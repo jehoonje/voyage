@@ -15,7 +15,7 @@
 //   · it steps back where the real ground stands, square by square (so where that is still being made, coming over a
 //     ridge at speed, there is land and not a hole), and the coarse sheet where the finer one is
 import * as THREE from 'three';
-import { land as sample, biome, trueColor as groundColor, LAVA_LOOK } from './world.js';
+import { land as sample, biome, trueColor as groundColor, LAVA_LOOK, splat } from './world.js';
 import { LOOP, home, as, FLAT } from './curl/loop.js';
 import { hash2, vnoise } from './noise.js';
 import { FIRE_FROM, FIRE_TO } from './volcano.js';
@@ -25,6 +25,8 @@ import { AIR_GLSL, AIR, CLOUD_FIELD, AIR_END } from './airlight.js';
 import { CLOUD_LOOKUP } from './cloudSea.js';
 import { groveAt } from './blossom.js';
 import { CHUNK, CHUNK_RADIUS } from './reach.js';
+import { inTry } from './farWoodAt.js';
+import { canopyAt } from './vegPick.js';
 import { QUALITY } from './quality.js';
 
 const LOW = QUALITY === 'low';
@@ -56,6 +58,15 @@ const CHERRY = [5, 0.9, 0.7, 0.78]; // the blossom hills' groves: pink from kilo
 /** m: as far as the real ground can reach from you, and a corner more. Up to there the far land lies down (aLift); by
  *  twice that it stands at its height */
 export const NEAR = Math.round((CHUNK_RADIUS + 1.5) * CHUNK);
+/** a wood's floor from afar, held against the near one at the seam between them (its moss and litter are much darker than the open grass) */
+const FLOOR = [0.66, 0.66, 0.62], W4 = [0, 0, 0, 0];
+/** the land's plain colour c made into what the near ground wears there on the whole (terrainMaterial.js FRAG_SPLAT, without its grain): turf, sand, rock with
+ *  its moss, snow, by the same weights. Above 30 m it is rock however gently it slopes: a hillside was pale from afar and brown and green close to */
+function nearLook(s, c) {
+  splat(s, W4, 0); const g = Math.min(1, W4[0]), y = W4[1], r = W4[2], n = W4[3], all = g + y + r + n || 1;
+  for (let q = 0; q < 3; q++) { const b = c[q]; c[q] = (g * b * TURF[q] + y * b * 0.96 + r * (0.62 * (ROCK[q] * 0.7 + b * 0.3) * 0.84 + 0.38 * b * MOSS[q]) + n * Math.max(b, SNOWY[q])) / all; }
+}
+const TURF = [0.56, 0.55, 0.52], ROCK = [0.47, 0.44, 0.4], MOSS = [0.6, 0.78, 0.45], SNOWY = [0.93, 0.95, 0.98];
 const SAG = 1.8; // m: how far under the real ground's edge
 
 const VERT = /* glsl */ `
@@ -77,6 +88,7 @@ void main(){
 #endif
 }`;
 // CONE: a great volcano's own mountain (volcanoFar.js), seen from far past where the rest of the land ends
+const f0 = (v) => v.toFixed(1);
 const FRAG = /* glsl */ `
 #ifdef CONE
 uniform float uShow;
@@ -93,7 +105,7 @@ float ridge(vec2 p){ return 1. - abs(tn(p) * 2. - 1.); }
 float slagF(vec2 q, float fine){ vec2 w = q + vec2(tn(q * .45), tn(q * .45 + 9.)) * 2.2; float a = ridge(w * .42), b = ridge(w * 1.15 + 4.), c = ridge(w * 3.3 - 7.); return a * a * a * a * .8 + b * b * b * b * b * .5 + c * c * c * c * c * .22 * fine + (tn(q * .2 + 3.) - .5) * .35; }
 vec3 heatF(float h){ vec3 c = mix(vec3(.02, .014, .015), vec3(.3, .024, .004), smoothstep(.16, .44, h)); c = mix(c, vec3(.98, .23, .018), smoothstep(.4, .7, h)); return mix(c, vec3(1.28, .7, .16), smoothstep(.72, 1.1, h)); }
 void main(){
-  if (vW.x > uInner.x && vW.x < uInner.z && vW.z > uInner.y && vW.z < uInner.w) discard; // the finer sheet is there
+  if (distance(vW.xz, uInner.xy) < uInner.z) discard; // the finer sheet is there
   ivec2 ch = ivec2(floor(vW.xz / ${CHUNK}.));
   if (texelFetch(tReady, ch & 15, 0).r > .5 && all(lessThan(abs(vW.xz - cameraPosition.xz), vec2(${CHUNK * 7}.)))) discard; // the ground itself is
   vec3 v = vW - cameraPosition; float d = length(v); v /= d;
@@ -113,6 +125,9 @@ void main(){
   float snowK = smoothstep(.8, .86, min(vL.r, min(vL.g, vL.b))) * (1. - sea) * (1. - wood);
   g = mix(g, vL.rgb * (.95 + .07 * m), snowK);
   float fire = smoothstep(.1, .17, vL.a) * (1. - smoothstep(.24, .3, vL.a));
+#ifndef CONE
+  { float out0 = length(vW.xz); fire *= step(${f0(FIRE_FROM - 700)}, out0) * step(out0, ${f0(FIRE_TO + 700)}); } // (only out in the burning ring: between a wood, .5, and open land, 0, the mark passes through .2 as well, and every wood's edge wore ash and slag, and far mountains hung in the haze as dark splinters)
+#endif
   // where it is steep, bare rock in its beds (the near ground does the same: terrainMaterial.js)
   float rock = smoothstep(.92, .74, n.y) * (1. - sea) * (1. - smoothstep(.72, .86, min(g.r, min(g.g, g.b)))) * (1. - snowK * smoothstep(.42, .55, n.y)); // (not under snow, but for the sheerest faces)
   rock *= 1. - fire * .9;
@@ -120,7 +135,8 @@ void main(){
   // in thick red, orange and buff beds a few metres deep, streaked dark with desert varnish down from the ledges, as the
   // near ground has them (terrainMaterial.js), so a mesa a few hundred metres off is the same red wall close to
   float gmW = smoothstep(34800., 35600., length(vW.xz)) * smoothstep(42., 70., vW.y) * (1. - fire);
-  vec3 rockG = mix(vec3(.45, .43, .39), g, .35) * (.8 + .25 * m + .18 * sin(vW.y * .9 + a * 4.) * fine);
+  float rn = fbm3(vec2(vW.x + vW.z * .6, vW.y * 1.4 + vW.z * .5) * .16);
+  vec3 rockG = mix(vec3(.41, .37, .3), g, .5) * (.72 + .2 * m + (.6 * (rn - .5) + .05 * sin(vW.y * .9 + a * 4.)) * fine); // (broken and mossy, as it is close to: even grey bands ran along it)
   if (gmW > 0.) {
     float bedY = vW.y / 7.5 + tn(vW.xz * .012) * .7, bedN = fract(sin(floor(bedY) * 12.9898 + 3.1) * 43758.5453);
     vec3 bedC = bedN < .4 ? vec3(.7, .33, .2) : bedN < .7 ? vec3(.8, .47, .3) : bedN < .88 ? vec3(.62, .27, .18) : vec3(.86, .66, .48);
@@ -181,7 +197,7 @@ void main(){
   vec3 hz = airOver(col, normalize(vv), d, vW.y, far, fogNear, fogFar);
   // snow outshines the air in front of it: a snowfield reads white across many kilometres where rock and grass fade into
   // the haze, so a snowy peak is known for one from afar. The snow is hazed as if it stood half as far
-  if (snowK > .01) hz = mix(hz, airOver(col, normalize(vv), d * .5, vW.y, far, fogNear, fogFar), snowK * .85);
+  if (snowK > .01) hz = mix(hz, airOver(col, normalize(vv), d * .5, vW.y, far, fogNear, fogFar), snowK * .85 * (1. - rock) * (1. - smoothstep(1000., 1500., d))); // (nor past where the air closes: snow there hung in the sky in pieces; the bare rock on it is not: hazed half as much as all round it, its faces hung on the far ranges as dark splinters)
   // a great volcano stands out of the haze its land is lost in: a dark shape under its fire, as far off as that is seen
   float mount = fire * smoothstep(80., 200., vW.y);
   if (mount > .01) hz = mix(hz, col, mount * smoothstep(450., 1000., d) * .48 * exp(-d / 4000.));
@@ -225,7 +241,7 @@ export function* tileOf(sheet, ti, tj, fine = false) {
   let hi = -Infinity;
   for (let j = 0; j < N; j++) {
     for (let i = 0; i < N; i++) {
-      let x = x0 + (i - 1) * step, z = z0 + (j - 1) * step; if (LOOP.lap) [x, z] = home(x, z); /* (gone round the ring: curl/loop.js) */ const s = sample(x, z), b = biome(s), wd = s.bed > 0.3 ? null : s.bloom > 0.5 ? (groveAt(x, z) > 0.35 ? CHERRY : null) : WOOD[b]; // (no tree stands on a sky lens' dry bed: lens.js)
+      let x = x0 + (i - 1) * step, z = z0 + (j - 1) * step; if (LOOP.lap) [x, z] = home(x, z); /* (gone round the ring: curl/loop.js) */ const s = sample(x, z), b = biome(s), pics = inTry(x, z), wd = pics || s.bed > 0.3 ? null : s.bloom > 0.5 ? (groveAt(x, z) > 0.35 ? CHERRY : null) : WOOD[b]; // (no tree stands on a sky lens' dry bed: lens.js)
       const sea = s.h < 0.1 && !s.salt && !(s.fire > 0.5); // (the burning ring's red pools: a stain on its floor)
       let y = sea ? -0.4 : s.h - sink, up = sea ? 0 : SAG;
       if (s.gmTop > 0) { y += sink * 0.85 * s.gmTop; up *= 1 - 0.85 * s.gmTop; } // (up on a great mesa's flat top, seen along it from close by: lying lower than the ground, its edge showed as a row of square steps; greatMesas.js)
@@ -238,7 +254,8 @@ export function* tileOf(sheet, ti, tj, fine = false) {
         else {
           if (step < 64 && s.fire > 0.5) hot[k / 4] = s.flow > s.lava - 6 ? -40 : s.lava; else LAVA_LOOK.wide = step * 0.72; LAVA_LOOK.rivers = true; groundColor(s, x, z, c, step); LAVA_LOOK.wide = 0; LAVA_LOOK.rivers = false; // (a stream of lava narrower than a step of the sheet still shows: as a glow)
           const tone = wd && b === 'forest' && wd !== CHERRY ? woodTone(x, z) : null; // (which wood: firs, birches or broadleaf)
-          for (let q = 0; q < 3; q++) land[k + q] = wd ? c[q] * 0.25 + wd[q + 1] * 0.8 * (tone ? tone[q] : 1) : c[q] * 0.92;
+          if (pics && b !== 'desert' && !(s.fire > 0)) nearLook(s, c); const over = pics && s.h > 1 ? canopyAt(b, s.h, vnoise(x * 0.0035 + 61, z * 0.0035 - 14)) : 0, deep = over > 0.6; // (where the far woods' trees stand on it, farWood.js: the ground under them, in their shade, as the near ground is: terrainMaterial.js vS)
+          for (let q = 0; q < 3; q++) land[k + q] = wd ? c[q] * 0.25 + wd[q + 1] * 0.8 * (tone ? tone[q] : 1) : c[q] * 0.92 * (deep ? FLOOR[q] : 1 - 0.34 * over);
           land[k + 3] = s.fire > 0.5 ? 0.2 : wd ? 0.5 : 0; // (.2: the burning ring, volcano.js: dark rock, and what is over 1 in it glows)
         }
       }
@@ -321,10 +338,11 @@ export function createFarland(scene, env, world) {
         const ti = ci + i, tj = cj + j, d = near(ti, tj);
         if (d >= reach) continue;
         const t = sh.tiles.get(ti + ',' + tj);
-        const close = sh === sheets[0] && (high || sheetFor(sh, ti, tj, false) === MESA_FAR); // (finer close by: up in the air, and always among the great mesas)
-        if (!t) { want.push({ sh, ti, tj, d: d + (sh === sheets[0] ? 0 : 200), fine: close && d < FINE_IN }); continue; }
+        const wood = sh === sheets[0] && inTry((ti + 0.5) * T, (tj + 0.5) * T), IN = wood ? 560 : FINE_IN, OUT = wood ? 760 : FINE_OUT; // (under the far woods the land is finer further out: each tree stands on it)
+        const close = sh === sheets[0] && (high || wood || sheetFor(sh, ti, tj, false) === MESA_FAR); // (finer close by: up in the air, and always among the great mesas)
+        if (!t) { want.push({ sh, ti, tj, d: d + (sh === sheets[0] ? 0 : 200), fine: close && d < IN }); continue; }
         // (the plain sheet's nearest tiles are laid again finer; once well past, coarse again: the old one stays till the new one is done)
-        const fine = t.fine ? d < FINE_OUT : close && d < FINE_IN;
+        const fine = t.fine ? d < OUT : close && d < IN;
         if (sh === sheets[0] && fine !== t.fine && sheetFor(sh, ti, tj, fine) !== sheetFor(sh, ti, tj, t.fine)) want.push({ sh, ti, tj, d: d + (fine ? 0 : 400), fine });
       }
       for (const [key, t] of sh.tiles) if (near(t.ti, t.tj) > sh.reach + T * 0.75) { into.remove(t.mesh); t.mesh.geometry.dispose(); sh.tiles.delete(key); }
@@ -345,7 +363,7 @@ export function createFarland(scene, env, world) {
   /** is every tile the finer sheet wants within r metres there? (the coarse one only steps back once it is) */
   function covered(px, pz, r) {
     const sh = sheets[0], T = sh.size;
-    for (let j = Math.floor((pz - r) / T); j <= Math.floor((pz + r) / T); j++) for (let i = Math.floor((px - r) / T); i <= Math.floor((px + r) / T); i++) if (!sh.tiles.has(i + ',' + j)) return false;
+    for (let j = Math.floor((pz - r) / T); j <= Math.floor((pz + r) / T); j++) for (let i = Math.floor((px - r) / T); i <= Math.floor((px + r) / T); i++) if (!sh.tiles.has(i + ',' + j) && Math.hypot(Math.max(0, i * T - px, px - (i + 1) * T), Math.max(0, j * T - pz, pz - (j + 1) * T)) < r) return false;
     return true;
   }
   let planAt = null, high = false, highT = 0, loopV = LOOP.v, staged = null;
@@ -387,8 +405,10 @@ export function createFarland(scene, env, world) {
       shared.uAmb.value.copy(L.amb); shared.uSunC.value.copy(L.sun); if (L.hemiSky) { shared.uHemiS.value.copy(L.hemiSky); shared.uHemiG.value.copy(L.hemiGround); shared.uSunL.value.copy(L.sunLin); } shared.uLDir.value.copy(S.uDir.value);
       if (world && (readyT ^= 1)) markReady(px, pz);
       // the coarse sheet steps back where the finer one is, once it is all there
-      const r = sheets[0].reach * 0.86;
-      if (covered(px, pz, r)) sheets[1].inner.value.set(px - r, pz - r, px + r, pz + r); else sheets[1].inner.value.set(0, 0, 0, 0);
+      // (a circle, as the finer one's reach is: a square's corners lay past that, so in more than half the places it was never "all there", and the
+      // coarse land stood up through the fine as pale smooth slopes. 95: how far you may walk before the next tiles are asked for)
+      const r = sheets[0].reach - 95;
+      if (covered(px, pz, r)) sheets[1].inner.value.set(px, pz, r, 0); else sheets[1].inner.value.set(0, 0, 0, 0);
     },
   };
   return api;

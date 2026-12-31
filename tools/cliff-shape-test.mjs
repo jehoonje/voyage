@@ -5,6 +5,7 @@
 //   · the rock: hollows darker and dusty, edges worn paler (from the shape: aC), beds of rock by height, wet streaks,
 //     moss on what faces up, and the texture's repeats broken
 //   node tools/cliff-shape-test.mjs
+import { readSrc } from './read-src.mjs';
 import { readFileSync } from 'fs';
 const noop = () => {};
 // (a stand-in page: the vegetation, which chunks.js brings in, paints its leaf textures on canvases)
@@ -55,7 +56,7 @@ ok('no sudden spikes (10 cm apart, under 1.2 m different: only the clefts are sh
 }
 ok('the same for everyone', cliffPush(-474, 11, 393, 1) === cliffPush(-474, 11, 393, 1));
 
-const ch = src('chunks.js');
+const ch = readSrc('chunks.js');
 ok('the mesh is pushed sideways only: x and z, the height left as sampled', /pos\[k \* 3\] = x0 \+ i \* STEP \+ dg\[a \* 2\]; pos\[k \* 3 \+ 1\] = s\.h; pos\[k \* 3 \+ 2\] = z0 \+ j \* STEP \+ dg\[a \* 2 \+ 1\];/.test(ch));
 ok('...along the slope\'s fall, out into the open air', /dg\[a \* 2\] = d \? \(-gx \/ sl\) \* d : 0/.test(ch));
 ok('...the ring pushed too, so normals match across chunk seams', /for \(let j = -1; j <= SEG \+ 1; j\+\+\) for \(let i = -1; i <= SEG \+ 1; i\+\+\)/.test(ch) && /hAt\(i \+ 1, j\)/.test(ch));
@@ -99,7 +100,7 @@ ok('the texture\'s repeats broken, without mipmap seams', /textureGrad\(uCliff, 
   }
   ok(`gentle ground keeps all its plants and rocks (${flat}/${all})`, all > 100 && flat === all);
   ok(`the shore and the water never count (${shore}/${nShore})`, shore === nShore);
-  const ch = src('chunks.js');
+  const ch = readSrc('chunks.js');
   ok('chunks.js puts no vegetation on a cliff face', /if \(onCliff\(x, z, s\.h\)\) continue;/.test(ch) && ch.indexOf('onCliff(x, z, s.h)') < ch.indexOf("(lists[t] || (lists[t] = [])).push("));
 }
 

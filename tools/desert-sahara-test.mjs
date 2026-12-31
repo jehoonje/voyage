@@ -10,6 +10,7 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener: noop });
 const { sample, biome } = await import('../src/world.js');
 const { cactusGrove, rockyPatch } = await import('../src/desertFields.js');
 const { planDesertCell } = await import('../src/wonderFloraPlan.js');
+import { readSrc } from './read-src.mjs';
 import { readFileSync } from 'fs';
 import { hash2, vnoise } from '../src/noise.js';
 let fail = 0;
@@ -51,7 +52,7 @@ const cnt = {}; let strayScrub = 0, strayBarrel = 0;
 for (let cj = 4; cj < 30; cj++) for (let ci = -14; ci < 12; ci++) for (const p of planDesertCell(ci, cj)) { cnt[p.kind] = (cnt[p.kind] || 0) + 1; if (p.kind === 'creosote' && rockyPatch(p.x, p.z) <= 0) strayScrub++; if (p.kind === 'barrel') strayBarrel++; }
 ok(`no pale plants: agaves ${cnt.agave || 0}, brittlebush ${cnt.brittlebush || 0}`, !cnt.agave && !cnt.brittlebush);
 ok(`creosote (${cnt.creosote || 0}) only by the rocks, no barrel cacti left`, strayScrub === 0 && strayBarrel === 0);
-ok('the same fields read by both', src('chunks.js').includes('cactusGrove(x, z), rockyPatch(x, z)') && src('wonderFloraPlan.js').includes('rockyPatch(x, z)'));
+ok('the same fields read by both', readSrc('chunks.js').includes('cactusGrove(x, z), rockyPatch(x, z)') && src('wonderFloraPlan.js').includes('rockyPatch(x, z)'));
 { // the sand seas' own colour: warmer gold-orange on the great dunes, sand not mesa rock however high they stand
   const W = await import('../src/world.js'); const c = (x, z) => { const o = [0, 0, 0]; return W.groundColor(W.sample(x, z), x, z, o) || o; };
   let warm = 0, n = 0;
@@ -61,6 +62,6 @@ ok('the same fields read by both', src('chunks.js').includes('cactusGrove(x, z),
 { // saguaros: an old one's corky grey-brown foot, fresher green at the growing tips, each its own shade (colour only)
   const { buildModels } = await import('../src/treeModels.js'); const g = buildModels().cactus, C = g.attributes.color, P = g.attributes.position, G = [0.31, 0.54, 0.29];
   let cork = 0, low = 0; for (let i = 0; i < C.count; i++) if (P.getY(i) < 0.3) { low++; if (C.getX(i) * G[0] > C.getY(i) * G[1] * 0.8) cork++; }
-  ok(`the saguaro's foot grey-brown and corky (${cork} of ${low} points), each one its own shade`, cork > low * 0.6 && src('chunks.js').includes("'snag', 'bones', 'cactus', 'organpipe', 'mandacaru', 'bluecolumn']"));
+  ok(`the saguaro's foot grey-brown and corky (${cork} of ${low} points), each one its own shade`, cork > low * 0.6 && readSrc('chunks.js').includes("'snag', 'bones', 'cactus', 'organpipe', 'mandacaru', 'bluecolumn']"));
 }
 console.log(fail ? `\n${fail} FAILED` : '\nall passed'); process.exit(fail ? 1 : 0);
