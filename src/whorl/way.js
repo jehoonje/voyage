@@ -66,7 +66,7 @@ function way(io) {
   };
 }
 
-const trees = (w, out) => { const T = w.tree.at; if (!out.length) out.push({ key: 'whorl', x: 0, z: 0, y: 0, top: 0, r: 0.75 }); const o = out[0]; o.x = T.x; o.z = T.z; o.y = T.y; o.top = T.y + 11.5; return out; }, foot = [0, 0, 0.75, 0];
+const trees = (w, out) => { const T = w.tree.at; if (!out.length) out.push({ key: 'whorl', x: 0, z: 0, y: 0, top: 0, r: 1 }); const o = out[0]; o.x = T.x; o.z = T.z; o.y = T.y; o.top = T.y + 15.5; return out; }, foot = [0, 0, 1, 0];
 export const WHORL = {
   id: 'whorl', known: 'ow:whorl', land: LAND, bends, first: { x: TREE.u + COME.u, z: TREE.z + COME.z }, names: NAMES, country: 'The Whorled Meadow',
   world: createWhorlWorld, map: createWhorlMap, make: way, hooks: trees,

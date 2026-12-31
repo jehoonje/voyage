@@ -7,7 +7,9 @@ import { bends } from './bend.js';
 import { WU } from './groundView.js';
 import { drawn, near, TREE } from './land.js';
 
-export const SIZE = 1.12, SOLID = 0.75; // (as at home: leaTree.js)
+import { SIZE, LONE_R } from '../leaTree.js';
+
+export { SIZE, LONE_R as SOLID };
 export function createTree(scene) {
   const T = natureTextures(), leaf = foliage(T.broad), U = { uLone: { value: 0 }, uLoneC: { value: WU.uGlow.value }, uDim: WU.uDim }, was = leaf.onBeforeCompile;
   leaf.onBeforeCompile = (sh, r) => {
@@ -18,7 +20,7 @@ export function createTree(scene) {
   const bark = bends(vegShader(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, map: T.barkBrown, bumpMap: T.barkBrown, bumpScale: 3 }), { bark: 1 })), depth = bends(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
   const meshes = LONE.map(([g], k) => {
     const w = new THREE.BufferGeometry(); w.setIndex(g.index); for (const n in g.attributes) w.setAttribute(n, g.attributes[n]); w.setAttribute('aFade', new THREE.InstancedBufferAttribute(new Float32Array([1]), 1));
-    const m = new THREE.InstancedMesh(w, k ? leaf : bark, 1); m.setColorAt(0, k ? new THREE.Color(0.6, 0.74, 0.55) : new THREE.Color(0.8, 0.76, 0.72)); m.customDepthMaterial = k ? leaf.userData.depth : depth; m.frustumCulled = false; m.receiveShadow = true; m.name = 'whorl-tree'; scene.add(m); return m;
+    const m = new THREE.InstancedMesh(w, k ? leaf : bark, 1); m.setColorAt(0, k ? new THREE.Color(0.5, 0.66, 0.46) : new THREE.Color(0.8, 0.76, 0.72)); m.customDepthMaterial = k ? leaf.userData.depth : depth; m.frustumCulled = false; m.receiveShadow = true; m.name = 'whorl-tree'; scene.add(m); return m;
   });
   const o = new THREE.Object3D(), at = { x: NaN, y: 0, z: TREE.z }; o.scale.setScalar(SIZE);
   return {

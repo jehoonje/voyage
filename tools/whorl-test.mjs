@@ -62,6 +62,6 @@ ok('there is a tree to go by in each of the great meadows', LEA_FIELDS.length ==
   ok('the tree hears one’s own call, and other people’s', /side\.passage\.called\(\); whorlSide\.called\(\);/.test(main) && /echoes\.hear\([^;]+; whorlSide\.heard\(m\.x, m\.z\);/.test(main));
   ok('only one of these lands has one at a time', /rollSide\.tick\(dt, [^)]*whorlSide\.busy/.test(main) && /whorlSide\.tick\(dt, [^)]*rollSide\.busy/.test(main) && /either\(lensSide, rollSide, whorlSide\)/.test(main));
   ok('nothing on the map gives it away till one has been', /getWhorled: \(\) => \(progress\.knows\('ow:whorl'\)/.test(main) && W.WHORL.known === 'ow:whorl');
-  ok('the wire hook takes its tree; no ride, no camp', !!W.WHORL.hooks && /body\.roll:not\(\.hooks\) #hookBtn/.test(css) && /body\.roll :is\(#campBtn[^)]*#rideBtn/.test(css) && W.WHORL.hooks({ tree: { at: { x: 1, y: 2, z: 3 } } }, [])[0].top === 13.5);
+  ok('the wire hook takes its tree; no ride, no camp', !!W.WHORL.hooks && /body\.roll:not\(\.hooks\) #hookBtn/.test(css) && /body\.roll :is\(#campBtn[^)]*#rideBtn/.test(css) && W.WHORL.hooks({ tree: { at: { x: 1, y: 2, z: 3 } } }, [])[0].top === 17.5);
   ok('no page-drawing three.js scene of the other land is made before it is needed', !/createWhorlWorld\(/.test(way) && /if \(w\) return; w = W\.world/.test(side)); }
 console.log(`${n - bad}/${n}`); process.exit(bad ? 1 : 0);
