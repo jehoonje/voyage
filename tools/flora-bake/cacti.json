@@ -1,0 +1,72 @@
+[
+ {
+  "name": "cactus",
+  "species": "Saguaro",
+  "seed": 7,
+  "factor": 0.07,
+  "h": 4.1,
+  "leafTex": 512,
+  "normal": 512
+ },
+ {
+  "name": "organpipe",
+  "species": "Organ Pipe Cactus",
+  "seed": 7,
+  "factor": 0.07,
+  "h": 2.9,
+  "leafTex": 512,
+  "normal": 512
+ },
+ {
+  "name": "mandacaru",
+  "species": "Mandacaru",
+  "seed": 7,
+  "factor": 0.068,
+  "h": 3.2,
+  "leafTex": 512,
+  "normal": 512,
+  "spines": 0.7
+ },
+ {
+  "name": "bluecolumn",
+  "species": "Blue Column Cactus",
+  "seed": 7,
+  "factor": 0.068,
+  "h": 2.6,
+  "leafTex": 512,
+  "normal": 512,
+  "spines": 0.4
+ },
+ {
+  "name": "cactusFar",
+  "species": "Saguaro",
+  "seed": 7,
+  "factor": 0.015,
+  "h": 4.1,
+  "leafTex": 16
+ },
+ {
+  "name": "organpipeFar",
+  "species": "Organ Pipe Cactus",
+  "seed": 7,
+  "factor": 0.015,
+  "h": 2.9,
+  "leafTex": 16
+ },
+ {
+  "name": "mandacaruFar",
+  "species": "Mandacaru",
+  "seed": 7,
+  "factor": 0.015,
+  "h": 3.2,
+  "leafTex": 16
+ },
+ {
+  "name": "bluecolumnFar",
+  "species": "Blue Column Cactus",
+  "seed": 7,
+  "factor": 0.015,
+  "h": 2.6,
+  "leafTex": 16
+ }
+]

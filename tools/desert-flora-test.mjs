@@ -1,15 +1,15 @@
 // The deserts' plants (jehoon asked for them, in stands): Joshua trees in groves, creosote and brittlebush scrub,
-// golden barrel cacti and blue agaves in clusters, the odd ocotillo — TreeGen Studio presets (MIT) baked to
+// blue agaves in clusters, the odd ocotillo — TreeGen Studio presets (MIT) baked to
 // desert-flora.glb, laid out a 64 m cell at a time (wonderFloraPlan.js planDesertCell), drawn by wonderFlora.js.
 import { readFileSync } from 'fs';
 import { FLORA_KINDS, TREE_KINDS, planDesertCell, DESERT_CELL } from '../src/wonderFloraPlan.js';
 import { sample, biome } from '../src/world.js';
 let fail = 0;
 const ok = (msg, c) => { console.log((c ? 'ok   ' : 'FAIL ') + msg); if (!c) fail++; };
-const KINDS = ['joshua', 'joshuaB', 'barrel', 'agave', 'creosote', 'brittlebush', 'ocotillo'];
-ok('seven desert kinds from desert-flora.glb', KINDS.every((k) => FLORA_KINDS[k] && FLORA_KINDS[k].file === 'desert'));
+const KINDS = ['joshua', 'joshuaB', 'agave', 'creosote', 'brittlebush', 'ocotillo'];
+ok('six desert kinds from desert-flora.glb', KINDS.every((k) => FLORA_KINDS[k] && FLORA_KINDS[k].file === 'desert'));
 ok('the Joshua trees are trees: solid, a grapple holds, a lighter make far off', TREE_KINDS.has('joshua') && TREE_KINDS.has('joshuaB') && FLORA_KINDS.joshua.r > 0);
-ok('the scrub, cacti and agaves drawn close by only, and never more than a phone\'s measure at once', ['creosote', 'brittlebush', 'barrel', 'agave'].every((k) => FLORA_KINDS[k].far <= 110 && FLORA_KINDS[k].cap <= 150));
+ok('the scrub and agaves drawn close by only, and never more than a phone\'s measure at once', ['creosote', 'brittlebush', 'agave'].every((k) => FLORA_KINDS[k].far <= 110 && FLORA_KINDS[k].cap <= 150));
 // a deep desert (all round it desert for 250 m): plants, in stands, only on desert ground
 const [cx, cz] = [1299, -750], ci0 = Math.floor(cx / DESERT_CELL), cj0 = Math.floor(cz / DESERT_CELL);
 const C = {}; let n = 0, off = 0, perCell = [];

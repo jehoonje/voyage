@@ -1,0 +1,160 @@
+<!doctype html><meta charset=utf-8>
+<!-- Trees with full crowns at a phone's price, out of TreeGen Studio's (github.com/SamG-Coder/ProcThreeTree, MIT) own ones.
+     Thinning a whole tree (bake-node.mjs) leaves a few lone leaves on bare boughs; so here the leaves are gathered instead:
+       · the picture: a handful of the real tree's own leaves and twigs, as they hang there, photographed onto one card;
+       · the crown: the tens of thousands of real leaves sorted into clusters, a few cards where each cluster is, coloured as
+         the leaves there are (autumn's gold to crimson goes over the crown just as it does over the tree's);
+       · the wood: its trunk and bigger boughs, simplified; the twigs the leaves hide left out.
+     crowns.json says how each is made. Run by crowns.mjs. -->
+<script type=importmap>{"imports":{"three":"/nm/three/build/three.module.js","three/addons/":"/nm/three/examples/jsm/","three/":"/nm/three/"}}</script>
+<script type=module>
+import * as T from 'three';
+import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+import { MeshoptSimplifier } from '/node_modules/meshoptimizer/meshopt_simplifier.js';
+import { createTree } from '/ptt/src/index.js';
+await MeshoptSimplifier.ready;
+const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
+let s = 1; const rnd = () => (s = (s * 48271) % 2147483647) / 2147483647;
+const out = (c) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055); // (the game reads colours as painted)
+const flat = (m) => { const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(); m.updateMatrixWorld(true); return g.applyMatrix4(m.matrixWorld); };
+
+/** the wood: its largest pieces, up to `tris` */
+function wood(mesh, tris, thin) {
+  const g = mesh.geometry, P = g.attributes.position, I = g.index.array, n = P.count, up = new Uint32Array(n).map((_, i) => i);
+  const key = new Map(), root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  for (let i = 0; i < n; i++) { const k = [P.getX(i), P.getY(i), P.getZ(i)].map((v) => Math.round(v * 2000)).join(); if (key.has(k)) up[root(i)] = root(key.get(k)); else key.set(k, i); }
+  for (let i = 0; i < I.length; i += 3) { up[root(I[i])] = root(I[i + 1]); up[root(I[i + 1])] = root(I[i + 2]); }
+  const area = new Map(), a = V(), b = V(), c = V();
+  // how thick a triangle's bough is: by its uv or its piece can't be told, so by the piece's area over its length
+  const box = new Map();
+  for (let i = 0; i < I.length; i += 3) { const r = root(I[i]); a.fromBufferAttribute(P, I[i]); b.fromBufferAttribute(P, I[i + 1]).sub(a); c.fromBufferAttribute(P, I[i + 2]).sub(a); area.set(r, (area.get(r) || 0) + b.cross(c).length() / 2); if (!box.has(r)) box.set(r, new T.Box3()); box.get(r).expandByPoint(a); }
+  const thick = new Map([...area].map(([r, A]) => [r, A / Math.max(0.05, box.get(r).getSize(V()).length())]));
+  const keep = new Set([...thick].filter(([, t]) => t > thin).map(([r]) => r));
+  let idx = []; for (let i = 0; i < I.length; i += 3) if (keep.has(root(I[i]))) idx.push(I[i], I[i + 1], I[i + 2]);
+  const pieces = thick.size; idx = new Uint32Array(idx);
+  const pos = new Float32Array(P.array); let res = idx, err = 0;
+  if (idx.length / 3 > tris) [res, err] = MeshoptSimplifier.simplify(idx, pos, 3, tris * 3, 0.2, []);
+  if (res.length / 3 > tris * 1.25) { const w = MeshoptSimplifier.simplifySloppy(idx, pos, 3, tris * 3, 0.3); if (w[0].length) [res, err] = w; }
+  const h = new T.BufferGeometry(); for (const k of ['position', 'normal', 'uv', 'color']) if (g.attributes[k]) h.setAttribute(k, g.attributes[k].clone()); h.setIndex(new T.BufferAttribute(res, 1));
+  // only the corners it uses
+  const map = new Map(), at = []; const ni = res.length > 0 ? Array.from(res, (v) => { if (!map.has(v)) { map.set(v, at.length); at.push(v); } return map.get(v); }) : [];
+  const q = new T.BufferGeometry(); for (const [k, w] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]]) { const A = h.attributes[k]; if (!A) continue; const f = new Float32Array(at.length * w); at.forEach((v, i) => { for (let j = 0; j < w; j++) f[i * w + j] = A.getComponent(v, j); }); q.setAttribute(k, new T.BufferAttribute(f, w)); }
+  q.setIndex(ni); return [q, pieces, keep.size, err];
+}
+
+const R = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); R.outputColorSpace = T.SRGBColorSpace; R.setClearColor(0, 0);
+/** a handful of its leaves photographed: those within a box round `at`, looking along -dir; how: { w, h, deep, size, base (m the card's foot is under `at`) } */
+function photo(leafG, leafMat, twigs, barkMat, at, dir, how) {
+  const S = 2048, scene = new T.Scene(), z = dir.clone().normalize(), x = V().crossVectors(V(0, 1, 0), z).normalize(), y = V().crossVectors(z, x), v = V();
+  const pick = (g, colour) => {
+    const P = g.attributes.position, U = g.attributes.uv, C = g.attributes.color, pos = [], uv = [], col = [];
+    for (let i = 0; i < P.count; i += how.leafTris * 3) {
+      let inside = true; v.set(0, 0, 0); const m = Math.min(P.count - i, how.leafTris * 3);
+      for (let k = 0; k < m; k++) v.add(V(P.getX(i + k), P.getY(i + k), P.getZ(i + k))); v.divideScalar(m).sub(at);
+      const px = v.dot(x) / (how.w / 2), py = v.dot(y) / (how.h / 2), pz = v.dot(z) / (how.deep / 2);
+      inside = how.square ? Math.abs(px) < 0.86 && Math.abs(py) < 0.93 && Math.abs(pz) < 1 : px * px + py * py < 0.74 && Math.abs(pz) < 1;
+      if (inside && colour && !how.square) { const e = Math.sqrt((px * px + py * py) / 0.74); inside = rnd() < (how.keep ?? 0.5) * (1 - 0.75 * Math.max(0, (e - 0.45) / 0.55) ** 1.5); } // (sparser toward its edge: a spray, not a disc)
+      if (!inside) continue;
+      const t = colour ? 0.5 + 0.55 * rnd() + 0.22 * pz : 1, own = colour && C ? how.tone(C, i, m) : [1, 1, 1];
+      for (let k = 0; k < m; k++) { pos.push(P.getX(i + k), P.getY(i + k), P.getZ(i + k)); uv.push(U ? U.getX(i + k) : 0, U ? U.getY(i + k) : 0); col.push(own[0] * t, own[1] * t, own[2] * t); }
+    }
+    const h = new T.BufferGeometry(); h.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); h.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); h.setAttribute('color', new T.Float32BufferAttribute(col, 3)); h.computeVertexNormals(); return h;
+  };
+  const lg = pick(leafG, true), lm = new T.MeshLambertMaterial({ map: leafMat.map, normalMap: leafMat.normalMap, vertexColors: true, side: T.DoubleSide, alphaTest: 0.4 });
+  scene.add(new T.Mesh(lg, lm)); if (twigs) scene.add(new T.Mesh(pick(twigs, false), new T.MeshLambertMaterial({ map: barkMat.map, side: T.DoubleSide })));
+  scene.add(new T.HemisphereLight(0xffffff, 0x999999, 2.6)); const sun = new T.DirectionalLight(0xffffff, 1.3); sun.position.copy(y).multiplyScalar(2).addScaledVector(x, 1).addScaledVector(z, 1.4); scene.add(sun);
+  const cam = new T.OrthographicCamera(-how.w / 2, how.w / 2, how.h / 2, -how.h / 2, 0.01, 60); cam.position.copy(at).addScaledVector(z, 20); cam.up.copy(y); cam.lookAt(at);
+  R.setSize(S, S); R.render(scene, cam);
+  const c = document.createElement('canvas'); c.width = c.height = how.size; const cx = c.getContext('2d'); cx.imageSmoothingQuality = 'high'; cx.drawImage(R.domElement, 0, 0, how.size, how.size);
+  // the see-through corners black at alpha 0, as the game's leaf shader wants (vegetation.js foliage); its colours its own,
+  // as bright as the leaves' own picture (the light it was taken in goes out again)
+  const im = cx.getImageData(0, 0, how.size, how.size), D = im.data; const m = [0, 0, 0]; let k = 0;
+  for (let i = 0; i < D.length; i += 4) if (D[i + 3] > 200) { for (let j = 0; j < 3; j++) m[j] += D[i + j]; k++; }
+  const want = (how.mean[0] + how.mean[1] + how.mean[2]) / 3 * 255, is = (m[0] + m[1] + m[2]) / 3 / k, up = want / is;
+  for (let i = 0; i < D.length; i += 4) { if (D[i + 3] < 8) { D[i] = D[i + 1] = D[i + 2] = D[i + 3] = 0; continue; } for (let j = 0; j < 3; j++) D[i + j] = Math.min(255, D[i + j] * up); }
+  cx.putImageData(im, 0, 0); return [c, k / (how.size * how.size), lg.attributes.position.count / 3];
+}
+
+/** the leaves sorted into k clusters: [{ at, r, c }] */
+function clusters(leafG, per, k, squash) {
+  const P = leafG.attributes.position, C = leafG.attributes.color, pts = [], n = Math.floor(P.count / (per * 3)), step = Math.max(1, Math.floor(n / 9000));
+  for (let q = 0; q < n; q += step) { const i = q * per * 3, a = V(); let r = 0, g = 0, b = 0; for (let j = 0; j < per * 3; j++) { a.x += P.getX(i + j); a.y += P.getY(i + j); a.z += P.getZ(i + j); if (C) { r += C.getX(i + j); g += C.getY(i + j); b += C.getZ(i + j); } } const m = per * 3; pts.push({ p: a.divideScalar(m), c: C ? [r / m, g / m, b / m] : [1, 1, 1], k: 0 }); }
+  const cen = [pts[Math.floor(rnd() * pts.length)].p.clone()], D = pts.map(() => Infinity), d2 = (a, b) => (a.x - b.x) ** 2 + ((a.y - b.y) * squash) ** 2 + (a.z - b.z) ** 2;
+  while (cen.length < k) { let sum = 0; const l = cen[cen.length - 1]; pts.forEach((q, i) => { D[i] = Math.min(D[i], d2(q.p, l)); sum += D[i]; }); let t = rnd() * sum, i = 0; while ((t -= D[i]) > 0 && i < pts.length - 1) i++; cen.push(pts[i].p.clone()); }
+  for (let it = 0; it < 9; it++) { const S = cen.map(() => [0, 0, 0, 0]); for (const q of pts) { let b = 0, bd = Infinity; for (let j = 0; j < k; j++) { const d = d2(q.p, cen[j]); if (d < bd) { bd = d; b = j; } } q.k = b; const w = S[b]; w[0] += q.p.x; w[1] += q.p.y; w[2] += q.p.z; w[3]++; } S.forEach((w, j) => { if (w[3]) cen[j].set(w[0] / w[3], w[1] / w[3], w[2] / w[3]); }); }
+  const R = cen.map((at) => ({ at, r: 0, n: 0, c: [0, 0, 0] })); for (const q of pts) { const w = R[q.k]; w.n++; w.r += q.p.distanceTo(w.at); for (let j = 0; j < 3; j++) w.c[j] += q.c[j]; }
+  return R.filter((w) => w.n).map((w) => ({ at: w.at, r: w.r / w.n, n: w.n, c: w.c.map((q) => q / w.n) }));
+}
+
+/** cards over the clusters → a flat, non-indexed geometry as the game's own crowns are (six corners a card) */
+function crown(cl, it, leafMean) {
+  const pos = [], nor = [], uv = [], col = [], mid = V(), lo = V(1e9, 1e9, 1e9), hi = V(-1e9, -1e9, -1e9); cl.forEach((c) => { mid.add(c.at); lo.min(c.at); hi.max(c.at); }); mid.divideScalar(cl.length);
+  const half = hi.clone().sub(lo).multiplyScalar(0.5).addScalar(0.4), rs = cl.map((c) => c.r).sort((a, b) => a - b)[cl.length >> 1];
+  const card = (o, x, y, w, h, c, tag, lift) => { const e = [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]].map(([a, b]) => o.clone().addScaledVector(x, a * w).addScaledVector(y, (b - lift) * h)); const T0 = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    for (const k of [0, 1, 2, 0, 2, 3]) { const p = e[k], n = V((p.x - mid.x) / half.x, (p.y - mid.y) / half.y + 0.25, (p.z - mid.z) / half.z), d = Math.min(1, n.length()); pos.push(p.x, p.y, p.z); n.normalize(); nor.push(n.x, n.y, n.z); uv.push(...T0[k]);
+      const ao = (it.ao[0] + (it.ao[1] - it.ao[0]) * d) * (1 - 0.2 * Math.max(0, Math.min(1, (mid.y - p.y) / half.y))); col.push(c[0] * ao, c[1] * ao, c[2] * ao - (tag && k < 2 ? tag : 0)); } };
+  for (const c of cl) {
+    const t = it.colour(c, leafMean), outw = V(c.at.x - mid.x, (c.at.y - mid.y) * 0.6, c.at.z - mid.z).normalize(), r = Math.min(rs * 1.5, Math.max(rs * 0.7, c.r));
+    for (let k = 0; k < it.cards; k++) {
+      const v = 0.9 + 0.2 * rnd(), cc = t.map((q) => q * v);
+      if (it.how === 'flat') { // tiers: laid nearly level, a little tilted down outward
+        const a = rnd() * 6.283, x = V(Math.cos(a), 0, Math.sin(a)), n = V(rnd() - 0.5, 0, rnd() - 0.5).multiplyScalar(k % 2 ? 3 : 1.3).add(V(outw.x * 0.35, 1, outw.z * 0.35)).normalize(); x.addScaledVector(n, -x.dot(n)).normalize(); const y = V().crossVectors(n, x);
+        card(c.at.clone().add(V((rnd() - 0.5) * r, (rnd() - 0.5) * r * 0.5, (rnd() - 0.5) * r)), x, y, r * it.size, r * it.size, cc, 0, 0.5);
+      } else { // a tuft: faces every way, mostly outward
+        const n = outw.clone().multiplyScalar(k ? 0.35 : 1.1).add(V(rnd() - 0.5, (rnd() - 0.5) * 0.8, rnd() - 0.5).multiplyScalar(1.5)).normalize(), y0 = outw.clone().add(V(0, 0.7, 0)).add(V(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5)), y = y0.addScaledVector(n, -y0.dot(n)).normalize(), x = V().crossVectors(y, n);
+        card(c.at.clone().add(V(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(r * 0.7)), x, y, r * it.size, r * it.size, cc, 0, 0.5);
+      }
+    }
+  }
+  return { pos, nor, uv, col, card, mid, half };
+}
+const geo = ({ pos, nor, uv, col }) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); return g; };
+
+window.bake = async (list) => {
+  const scene = new T.Scene(), log = [];
+  for (const it of list) {
+    s = (it.seed || 7) * 7919 + 13;
+    const t = createTree({ species: it.species, seed: it.seed ?? 7, ...(it.opts || {}) }), [bark, leaf] = t.children.filter((o) => o.isMesh); t.updateMatrixWorld(true);
+    const box = new T.Box3().setFromObject(t), k = it.h / (box.max.y - box.min.y), lg = flat(leaf), per = it.leafTris || (leaf.geometry.index.count / 3 > 60000 ? 2 : 2);
+    // the leaves' colours as painted: the picture's own mean times each corner's
+    let lm = [1, 1, 1]; { const im = leaf.material.map.image, c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); if (im.data) { const f = document.createElement('canvas'); f.width = im.width; f.height = im.height; f.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(im.data), im.width, im.height), 0, 0); x.drawImage(f, 0, 0, 64, 64); } else x.drawImage(im, 0, 0, 64, 64); const D = x.getImageData(0, 0, 64, 64).data; let q = [0, 0, 0], n = 0; for (let i = 0; i < D.length; i += 4) if (D[i + 3] > 128) { for (let j = 0; j < 3; j++) q[j] += (D[i + j] / 255) ** 2.2; n++; } lm = q.map((v) => v / n); }
+    const cl = clusters(lg, per, it.clusters, it.squash || 1);
+    const LM = [0, 1, 2].map((j) => cl.reduce((q, c) => q + c.c[j] * c.n, 0) / cl.reduce((q, c) => q + c.n, 0)), painted = (c) => c.map((q, j) => out(Math.max(0, Math.min(1, q * lm[j])))), mean = painted(LM);
+    const spec = { ao: it.ao || [0.62, 1.08], cards: it.cards, size: it.size, how: it.how, colour: (c) => { const v = painted(c.c); if (it.grey) { const g = (v[0] + v[1] + v[2]) / (mean[0] + mean[1] + mean[2]); return [g, g, g]; } return v.map((q, j) => Math.max(0.45, Math.min(1.9, q / Math.max(0.03, mean[j])))); } }; // (against the picture's own; grey: the game reads something off the corners' blue, vegetation.js CURTAIN_TAG)
+    let cards;
+    if (it.curtain) { // the willow: its upper boughs in tufts, and long strands hanging from the rim
+      const top = cl.filter((c) => c.at.y > box.min.y + (box.max.y - box.min.y) * it.curtain.over); cards = crown(top, spec, lm);
+    } else cards = crown(cl, spec, lm);
+    // where its leaves are thickest, seen from outside: that handful is the picture
+    const best = cl.filter((c) => Math.hypot(c.at.x, c.at.z) > 0.42 * Math.max(box.max.x, box.max.z)).sort((a, b) => b.n / b.r ** 2 - a.n / a.r ** 2)[Math.min(cl.length - 1, it.pickAt || 3)], dir = it.look === 'down' ? V(0.12, 1, 0.1) : V(best.at.x, 0.15, best.at.z);
+    const twigs = it.twigs === false ? null : flat(bark);
+    let at = best.at.clone(); const pw = it.photo.w, ph = it.photo.h || pw;
+    if (it.curtain) { const c = cl.filter((q) => Math.hypot(q.at.x, q.at.z) > 0.55 * box.max.x && q.at.y < box.min.y + (box.max.y - box.min.y) * 0.62).sort((a, b) => b.n - a.n)[0]; at = c.at.clone(); at.y = box.min.y + (box.max.y - box.min.y) * 0.45; dir.set(c.at.x, 0, c.at.z); }
+    const [tex, cover, used] = photo(lg, leaf.material, twigs, bark.material, at, dir, { w: pw, h: ph, deep: it.photo.deep || pw, size: it.photo.size || 512, keep: it.photo.keep, mean, tone: (C, i, m) => { const q = [0, 0, 0]; for (let k = 0; k < m; k++) { q[0] += C.getX(i + k); q[1] += C.getY(i + k); q[2] += C.getZ(i + k); } return q.map((v, j) => LM[j] + (v / m - LM[j]) * 0.45); }, leafTris: per, square: !!it.curtain });
+    const leafMat = new T.MeshStandardMaterial({ map: Object.assign(new T.CanvasTexture(tex), { colorSpace: T.SRGBColorSpace }), vertexColors: true, side: T.DoubleSide, alphaTest: 0.4 }); leafMat.name = it.name + '_leaf';
+    const [bg, pieces, kept] = wood(bark, it.wood, it.thin ?? 0.02);
+    const done = (g) => { g.translate(0, -box.min.y, 0); g.scale(k, k, k); return g; };
+    const add = (g, m, name) => { const o = new T.Mesh(done(g), m); o.name = name; scene.add(o); return (g.index ? g.index.count : g.attributes.position.count) / 3; };
+    const n = {}; const own = (t, srgb) => { const im = t.image, c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'); if (im.data) { const f = document.createElement('canvas'); f.width = im.width; f.height = im.height; f.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(im.data), im.width, im.height), 0, 0); x.drawImage(f, 0, 0, 512, 512); } else x.drawImage(im, 0, 0, 512, 512); const q = new T.CanvasTexture(c); q.wrapS = q.wrapT = T.RepeatWrapping; q.flipY = t.flipY; q.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace; return q; };
+    const bm = new T.MeshStandardMaterial({ map: own(bark.material.map, true), normalMap: own(bark.material.normalMap, false), vertexColors: true }); bm.normalScale.copy(bark.material.normalScale); bm.name = it.name + '_bark';
+    n.wood = add(bg, bm, it.name + '_trunk');
+    n.crown = add(geo(cards), leafMat, it.name + '_crown');
+    if (it.far) { // the same tree for far off: fewer, bigger cards over the same crown, a plainer trunk
+      const c2 = clusters(lg, per, it.far.clusters, it.squash || 1); n.farCrown = add(geo(crown(c2, { ...spec, cards: it.far.cards, size: it.far.size }, lm)), leafMat, it.name + 'Far_crown'); n.farWood = add(wood(bark, it.far.wood, it.far.thin)[0], bm, it.name + 'Far_trunk');
+    }
+    if (it.curtain) {
+      const C = it.curtain, H = box.max.y - box.min.y, st = { pos: [], nor: [], uv: [], col: [] }, w0 = crown([], spec, lm); Object.assign(st, { card: w0.card }); const rim = cl.filter((c) => Math.hypot(c.at.x, c.at.z) > box.max.x * 0.16);
+      const seen = crown(cl, { ...spec, cards: 0 }, lm);
+      for (let q = 0; q < C.n; q++) {
+        const c = rim[Math.floor((q + rnd()) / C.n * rim.length)], a = Math.atan2(c.at.z, c.at.x) + (rnd() - 0.5) * 0.25, rad = Math.hypot(c.at.x, c.at.z) * (0.9 + rnd() * 0.16), o = V(Math.cos(a), 0, Math.sin(a)), x = V(-o.z, 0, o.x).applyAxisAngle(V(0, 1, 0), (rnd() - 0.5) * 0.9), top = Math.min(box.min.y + H * (0.99 - 0.24 * (rad / box.max.x) ** 2.4 - 0.05 * rnd()), c.at.y + H * (0.1 + 0.16 * rnd())), hang = Math.min(top - box.min.y - H * (0.06 + 0.14 * rnd()), pw * 0 + C.len * (0.62 + 0.5 * rnd()) * (0.6 + 0.4 * rad / box.max.x));
+        seen.card(V(o.x * rad, top - hang, o.z * rad), x, V(o.x * 0.05 * -1, 1, o.z * -0.05).normalize(), C.w, hang, spec.colour(c, lm).map((v) => v * (0.88 + 0.24 * rnd())), 0.0008, 0);
+      }
+      n.curtain = add(geo(seen), leafMat, it.name + '_curtain');
+    }
+    log.push(JSON.stringify({ name: it.name, ...n, leaves: Math.round(lg.attributes.position.count / 3 / per), photoTris: used, cover: +cover.toFixed(2), pieces, kept, size: box.getSize(V()).multiplyScalar(k).toArray().map((v) => +v.toFixed(1)), colour: cards.col.length ? [0, 1, 2].map((j) => { let q = 0; for (let i = j; i < cards.col.length; i += 3) q += cards.col[i]; return +(q / (cards.col.length / 3)).toFixed(2); }) : null }));
+  }
+  const buf = await new GLTFExporter().parseAsync(scene, { binary: true }); let b = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) b += String.fromCharCode(...u.subarray(i, i + 32768));
+  return { log, glb: btoa(b) };
+};
+window.ready = true;
+</script>

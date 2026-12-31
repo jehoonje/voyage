@@ -379,7 +379,7 @@ const MODEL_FOR = {
   berrybush: { keys: ['berryBush'], fit: 'y', size: 1.15 },
   glowshroom: { keys: ['mushroomGroup'], fit: 'y', size: 0.62 },
   ancientstone: { keys: ['stela'], fit: 'y', size: 2.2 },
-  cactusfruit: { keys: ['pricklyPear'], fit: 'y', size: 1.0 },
+  cactusfruit: { keys: ['fruitCactus'], fit: 'y', size: 1.15 },
   cairn: { keys: ['cairn'], fit: 'y', size: 0.8 },
   icecrystal: { keys: ['iceCrystal'], fit: 'y', size: 0.85 },
 };

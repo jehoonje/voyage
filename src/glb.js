@@ -63,7 +63,7 @@ export const MODEL_FILES = {
   clover: 'assets/models/clover.glb',
   berryBush: 'assets/models/berry-bush.glb',
   mushroomGroup: 'assets/models/mushroom-group.glb',
-  pricklyPear: 'assets/models/prickly-pear.glb',
+  fruitCactus: 'assets/models/fruit-cactus.glb', // an organ pipe cactus in fruit (tools/flora-bake/fruit-cactus.mjs)
   cairn: 'assets/models/cairn.glb',
   iceCrystal: 'assets/models/ice-crystal.glb',
   stela: 'assets/models/stela.glb',
@@ -92,6 +92,8 @@ function shade(m) {
   lam.name = m.name || '';
   // models restyled to the trees (tools/treehouse.blend.py) carry their shading in vertex colours: keep it
   if (/_vc$/.test(lam.name)) lam.vertexColors = true;
+  // the fruiting cactus: its own picture (read as painted, like the land's plants: plantModels.js) and relief
+  if (lam.name === 'cactus_vc' && lam.map) { lam.map.colorSpace = THREE.NoColorSpace; lam.map.anisotropy = 4; lam.map.needsUpdate = true; if (m.normalMap) { lam.normalMap = m.normalMap; lam.normalScale.copy(m.normalScale); } }
   return lam;
 }
 

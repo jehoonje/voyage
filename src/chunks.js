@@ -15,7 +15,7 @@ import { createTerrainMaterial } from './terrainMaterial.js';
 import { cliffPush, steepness, onCliff } from './cliffShape.js';
 import { onBankWay } from './bankWays.js';
 import { crossingAside } from './plazaCrossings.js';
-import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation, pickDesert, pickBurnt, HUNT_THIN, liteParts, canopyAt } from './vegetation.js';
+import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation, pickDesert, pickBurnt, HUNT_THIN, liteParts, canopyAt, cactusKind } from './vegetation.js';
 import { cactusGrove, rockyPatch } from './desertFields.js';
 import { huntDepth } from './zones.js';
 import { useTreeMaterials } from './glb.js';
@@ -31,7 +31,7 @@ const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)
 // phones stream a smaller ring of chunks (dense foliage is expensive)
 // what grows in winter in place of each summer thing (chunks below)
 const WINTER_KIND = { pine: 'snowpine', broad: 'snowpine', pohutukawa: 'snowpine', birch: 'snowpine', willow: 'snowpine', jungle: 'snowpine', rock: 'snowrock', log: 'snowlog', stump: 'snowstump' }; // (deadwood under snow, not green with moss)
-const WINTER_SLEEP = new Set(['bush', 'flax', 'fern', 'bigleaf', 'palm', 'cabbage', 'datepalm', 'mushrooms', 'agarics', 'lilies']);
+const WINTER_SLEEP = new Set(['bush', 'flax', 'fern', 'bigleaf', 'treefern', 'palm', 'cabbage', 'datepalm', 'mushrooms', 'agarics', 'lilies']);
 const SEG = 32, RADIUS = CHUNK_RADIUS, R1 = CHUNK_RADIUS + 1, STEP = CHUNK / SEG, VEG_GRID = 4;
 /** the tall wood throws shadows only from chunks this close to yours (in chunks, rows and columns); the sun's
  *  shadow box (sky.js, 40-55 m) barely reaches further, so only its outer strip loses them */
@@ -43,8 +43,9 @@ const NEAR = 1;
 const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const LOD_ON = typeof location === 'undefined' || !/[?&]lod=0\b/.test(location.search || '');
 const LOD_FAR = TOUCH ? 40 : 70;
+const CACTI = new Set(['cactus', 'organpipe', 'mandacaru', 'bluecolumn']); // (the saguaro and its neighbours: plantModels.js)
 const LEAF_HUE = new Set(['pine', 'broad', 'jungle', 'birch', 'willow', 'bush', 'fern', 'bigleaf']); // (leaves that vary in hue tree to tree)
-const STONE_VARY = new Set(['basalt', 'rock', 'redrock', 'snowrock', 'crag', 'stonehead', 'log', 'snowlog', 'driftwood', 'snag', 'bones', 'cactus']); // (no cost: a colour per instance; the deadwood and bones too)
+const STONE_VARY = new Set(['basalt', 'rock', 'redrock', 'snowrock', 'crag', 'stonehead', 'log', 'snowlog', 'driftwood', 'snag', 'bones', 'cactus', 'organpipe', 'mandacaru', 'bluecolumn']); // (no cost: a colour per instance; the deadwood and bones too)
 // each tree's trunk a bark of its own too: some older and darker, some greyer, some a warmer red-brown (the brown bark
 // already had an instance-colour program, for the fallen logs: no new program, nothing more drawn)
 // the forest floor's mushrooms and the water lilies each a shade of their own too (they wear the bones' painted material,
@@ -102,6 +103,7 @@ const PHONE_NO_SHADOW = new Set(['log', 'snowlog', 'stump', 'snowstump', 'driftw
 /** collider radius per type, before instance scale: the trunk as it stands at body height, flare included —
  *  the jungle giant's root flare and buttress fins reach about a metre out, so its circle covers them */
 const SHADOW_TALL = 24, SHADOW_SPREAD = 10; // m: the tallest thing a chunk grows above its ground, and how far a crown leans out
+const CACTUS_H = { cactus: 4.1, organpipe: 2.9, mandacaru: 3.2, bluecolumn: 2.6 }; // m: each kind's height as made
 const CACTUS_UP = 1.3; // (the saguaros a third bigger than the rest's measure: 3–6 m, as tall ones stand over a desert)
 // each saguaro its own size: many young ones knee- to head-high, fewer grown, a few old giants towering over the sand
 // (about 1.7 m to 8.4 m; the average about as before, so the desert's weight on the phone stays the same)
@@ -127,7 +129,7 @@ const burntWood = (x, z) => Math.min(1, Math.max(0, vnoise(x * 0.0085 + 90, z * 
 export const cactusSize = (rr) => (0.38 + 1.5 * rr ** 1.6) * CACTUS_UP;
 /** and each saguaro its own girth: some stout old columns, some slim (another of its numbers: not tied to its height) */
 export const cactusGirth = (rr) => 0.86 + 0.3 * ((rr * 11.29) % 1);
-const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, cabbage: 0.3, datepalm: 0.36, pohutukawa: 0.5, cactus: 0.42, birch: 0.18, willow: 0.58 };
+const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, cabbage: 0.3, datepalm: 0.36, pohutukawa: 0.5, cactus: 0.24, organpipe: 0.42, mandacaru: 0.21, bluecolumn: 0.15, birch: 0.18, willow: 0.3, treefern: 0.24 };
 /* The beaches' palms (jehoon, Dec 25: "뉴질랜드처럼 야자나무 다양하면"): a stretch of coast grows one kind — coconut palms
    or cabbage trees (no nikau: jehoon, Dec 25, "이나무는 빼줘"; don't bring them back) — so a chunk still draws its palms in one pair of meshes (no more draws); the kind from a slow
    field at the chunk's middle, so a grove of one kind runs on along the shore for some hundreds of metres. The oases
@@ -180,7 +182,7 @@ export function treelineK(t, y) {
 }
 const treeSize = (t, rr, y) => (0.75 + rr * 0.6) * (1 - 0.42 * treelineK(t, y)); // (a tree's own size, shrunk toward the treeline)
 /** solid props: [collider radius, scale range [min, span]] before instance scale */
-const BIG = new Set(['crag', 'snag', 'cactus', 'stonehead', 'giantbones']); // (what else stands as high as a rope bridge's low ends: kept from under them)
+const BIG = new Set(['crag', 'snag', 'cactus', 'organpipe', 'mandacaru', 'bluecolumn', 'stonehead', 'giantbones']); // (what else stands as high as a rope bridge's low ends: kept from under them)
 const PROPS = { charred: [0.3, 0.75, 0.6], charred2: [0.3, 0.75, 0.6], charred3: [0.3, 0.75, 0.6], basalt: [0, 0.35, 1.9], crag: [2.0, 0.8, 0.6], snag: [0.3, 0.8, 0.5], stonehead: [2.4, 0.95, 0.25], redrock: [0, 0.6, 1.6], snowrock: [0, 0.6, 1.6], rock: [0, 0.6, 1.6] };
 /** [centre height, radius] spheres approximating each tree type, before instance scale */
 const OCCLUDERS = {
@@ -193,7 +195,8 @@ const OCCLUDERS = {
   datepalm: [[2.6, 0.45], [6.3, 2.4]],
   pohutukawa: [[1.2, 0.55], [3.8, 2.9]],
   birch: [[1.6, 0.3], [4.9, 1.6]],
-  willow: [[1.3, 0.6], [3.6, 2.7]],
+  willow: [[1.3, 0.5], [4.2, 2.8]],
+  treefern: [[1.3, 0.3], [3.0, 1.9]],
 };
 
 /** the ground's triangles are the same in every chunk: one index list, shared (read only) by all of them */
@@ -374,6 +377,7 @@ export class ChunkManager {
           : b === 'desert' ? pickDesert(r, cactusGrove(x, z), rockyPatch(x, z), vnoise(x * 0.0035 + 61, z * 0.0035 - 14), s.dune || 0) // saguaros in groves, scrub only by the rocks, the great dunes bare (desertFields.js)
           : pickVegetation(b, r, s.h, vnoise(x * 0.0035 + 61, z * 0.0035 - 14), b === 'mountain' && s.h > 48 ? weights(s)[0] : 0); // stand: which kind of wood grows here; dry: a desert's high ground
         if (!t) continue;
+        if (t === 'cactus') t = cactusKind(x, z, hash2(wi * 7 + 19, wj * 13 - 6), hash2(wi + 77, wj - 31));
         if (t === 'palm' && b === 'beach') t = shoreKind; // (one kind of palm to a chunk: palmKind above)
         else if (t === 'broad' && coastal) t = 'pohutukawa'; // (every one in the chunk, whatever wood it stands in: one pair of meshes)
         else if (t === 'bush' && coastal) t = 'flax'; // (and its bushes harakeke, the coasts' flax: one mesh, as the bushes were)
@@ -396,7 +400,7 @@ export class ChunkManager {
           if (WINTER_KIND[t]) { if (hash2(wi * 11 - 3, wj * 7 + 5) < 0.3 * wa) continue; t = WINTER_KIND[t]; }
           else if (WINTER_SLEEP.has(t) && wa > hash2(wi * 3 + 8, wj * 13 - 2)) continue;
         }
-        if (s.fire > 0.04 && b !== 'volcano') { if (hash2(wi * 21 + 9, wj * 5 - 2) < s.fire * 1.5) continue; if (TALL.has(t) || t === 'cactus') t = 'charred2'; } // (the ring's edge: scorched)
+        if (s.fire > 0.04 && b !== 'volcano') { if (hash2(wi * 21 + 9, wj * 5 - 2) < s.fire * 1.5) continue; if (TALL.has(t) || CACTI.has(t)) t = 'charred2'; } // (the ring's edge: scorched)
         if (onCliff(x, z, s.h)) continue; // nothing on a cliff's face: it is pushed out and drawn in there (cliffShape.js), a rock or a cactus would hang off it or sink in
         let fy = t === 'lilies' ? 0.015 : s.h - 0.15; // (lilies float on the water's surface)
         if (FOOTED[t]) { fy = footY(t, x, z, s.h, hash2(wi + 77, wj - 31)); if (fy === null) continue; } // (big stones and lying wood set down to the ground's low side, or left out where it falls away too steeply)
@@ -451,12 +455,12 @@ export class ChunkManager {
         im.castShadow = im.userData.shadow !== 'never' && !im.userData.shadowBy;
         if (mat.userData.depth) im.customDepthMaterial = mat.userData.depth; // leaf-shaped shadows
         for (let q = 0; q < cnt; q++) {
-          const rr = L[q * 6 + 3], P = PROPS[t], sc = P ? P[1] + rr * P[2] : (t === 'cactus' ? cactusSize(rr) : treeSize(t, rr, L[q * 6 + 1]));
+          const rr = L[q * 6 + 3], P = PROPS[t], sc = P ? P[1] + rr * P[2] : (CACTI.has(t) ? cactusSize(rr) : treeSize(t, rr, L[q * 6 + 1]));
           dummy.position.set(L[q * 6], L[q * 6 + 1] - (t === 'stonehead' ? 0.6 : 0), L[q * 6 + 2]);
           if (leans) treeTurn(dummy.quaternion, rr, leans[q * 2], leans[q * 2 + 1]); else dummy.rotation.set(0, t === 'driftwood' ? deadYaw(t, L[q * 6], L[q * 6 + 2], rr) : rr * 6.283, 0); // (driftwood along the shore: footing.js)
           if (P && !P[0]) dummy.scale.set(sc * (1 + rr), sc * 0.65, sc); // boulders: squat
-          else if (TRUNK_R[t] && t !== 'cactus') { const w = sc * treeGirth(rr, t); dummy.scale.set(w, sc * treeStretch(rr, t), w); } // (its own height and girth: forestry.js)
-          else if (t === 'cactus') { const w = sc * cactusGirth(rr); dummy.scale.set(w, sc, w); }
+          else if (TRUNK_R[t] && !CACTI.has(t)) { const w = sc * treeGirth(rr, t); dummy.scale.set(w, sc * treeStretch(rr, t), w); } // (its own height and girth: forestry.js)
+          else if (CACTI.has(t)) { const w = sc * cactusGirth(rr); dummy.scale.set(w, sc, w); }
           else dummy.scale.setScalar(sc);
           dummy.updateMatrix();
           im.setMatrixAt(q, dummy.matrix);
@@ -477,7 +481,7 @@ export class ChunkManager {
           else if (STONE_VARY.has(t)) { // each stone a shade of its own: lighter or darker, a touch warmer or cooler
             const h2 = (rr * 7.31) % 1, v = 0.86 + 0.26 * ((rr * 3.17) % 1), w = (h2 - 0.5) * 0.1;
             col.setRGB(v * (1 + w), v, v * (1 - w * 1.2));
-            if (t === 'cactus') { const k = cactusShade(rr); col.setRGB(k[0], k[1], k[2]); } // (a grove's cacti not all one green)
+            if (CACTI.has(t)) { const k = cactusShade(rr); col.setRGB(k[0], k[1], k[2]); } // (a grove's cacti not all one green)
             if (t === 'rock' && L[q * 6 + 1] < 0.6) { const wet = Math.min(1, Math.max(0, (0.6 - L[q * 6 + 1]) / 1.2)); col.setRGB(col.r * (1 - 0.3 * wet), col.g * (1 - 0.18 * wet), col.b * (1 - 0.34 * wet)); } // a boulder in the shallows: wet, dark, a film of green weed on it (colour only)
             im.setColorAt(q, col);
           }
@@ -507,10 +511,10 @@ export class ChunkManager {
           for (const u of [-1.8, -0.6, 0.6, 1.8]) solids.push({ x: x + dx * u * sc, z: z + dz * u * sc, r: 0.42 * sc, top: y + 0.78 * sc });
           solids.push({ x: x + (dx * -3.25 - dz * 0.35) * sc, z: z + (dz * -3.25 + dx * 0.35) * sc, r: 0.5 * sc, top: y + 0.63 * sc }); // (the stump it broke from)
         }
-      } else if (t === 'cactus' || PROPS[t]) {
+      } else if (CACTI.has(t) || PROPS[t]) {
         for (let q = 0; q < cnt; q++) {
           const rr = L[q * 6 + 3], x = L[q * 6], y = L[q * 6 + 1], z = L[q * 6 + 2], P = PROPS[t];
-          if (t === 'cactus') solids.push({ x, z, r: TRUNK_R.cactus * cactusSize(rr) * cactusGirth(rr), top: Infinity, cactus: { y, h: 3.45 * cactusSize(rr) } }); // (a saguaro: the grapple bites into it too)
+          if (CACTI.has(t)) solids.push({ x, z, r: TRUNK_R[t] * cactusSize(rr) * cactusGirth(rr), top: Infinity, cactus: { y, h: CACTUS_H[t] * cactusSize(rr) } }); // (a saguaro: the grapple bites into it too)
           else if (P[0]) solids.push({ x, z, r: P[0] * (P[1] + rr * P[2]), top: Infinity }); // pillars and statues
           else {
             const sc = P[1] + rr * P[2];
@@ -760,6 +764,22 @@ export class ChunkManager {
     }
     if (LOOP.lap) for (const o of out) { o.x -= LOOP.dx; o.z -= LOOP.dz; }
     return out;
+  }
+
+  /** these types have other shapes now (plantModels.js): the ones that stand put them on where they are */
+  refit(types) {
+    const again = new Set(types);
+    for (const c of this.chunks.values()) {
+      const part = {}, bare = (g, was) => { const n = new THREE.BufferGeometry(); n.setIndex(g.index); for (const k in g.attributes) n.setAttribute(k, g.attributes[k]); n.setAttribute('aFade', was.attributes.aFade); return n; };
+      for (const im of c.meshes) {
+        if (!again.has(im.name)) continue;
+        const t = im.name, i = (part[t] = (part[t] ?? -1) + 1), [g, mat] = TYPES[t][i], lite = LOD_ON ? liteParts(t) : null, lg = lite && lite[i] !== g ? lite[i] : null, old = new Set([im.geometry, ...(im.userData.lod || [])]), far = !!im.userData.lod && im.geometry === im.userData.lod[1];
+        const near = bare(g, im.geometry), alt = lg ? bare(lg, im.geometry) : near;
+        im.userData.lod = lg ? [near, alt] : undefined; im.geometry = far ? alt : near; im.material = mat; im.customDepthMaterial = mat.userData.depth;
+        if (im.userData.shadowBy) { im.userData.shadowBy.geometry = alt; im.userData.shadowBy.material = mat; }
+        for (const o of old) { for (const k of Object.keys(o.attributes)) o.deleteAttribute(k); o.setIndex(null); o.dispose(); }
+      }
+    }
   }
 
   /** standing trees within r of (px, pz) a grapple can bite into: { x, z, y (its foot), top (its height, m), r (its

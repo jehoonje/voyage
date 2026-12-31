@@ -7,7 +7,7 @@
 // (warm) or a frame rate held at 30 (low power) shows in the numbers too. Nothing is changed for good: every layer
 // comes back after its turn.
 // the tall wood's kinds (vegetation.js TALL; kept apart here so this file loads nothing heavy)
-const TALL = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'cabbage', 'datepalm', 'pohutukawa', 'birch', 'willow', 'charred', 'charred2', 'charred3']);
+const TALL = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'cabbage', 'datepalm', 'pohutukawa', 'birch', 'willow', 'treefern', 'charred', 'charred2', 'charred3']);
 
 const SETTLE = 800, MEASURE = 2200; // ms per step: let it settle, then measure (31 steps: about 1 min 40 s in all)
 const OFF = 1 << 30; // a layer no camera sees (objects moved here are left out of the view and the shadow maps)

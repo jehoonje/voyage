@@ -46,7 +46,7 @@ function tree(wi, wj, out) {
   const r = hash2(wi * 3 + 1, wj * 7 + 2); if (r > 0.57 || hash2(wi * 19 - 3, wj * 23 + 5) > KEEP) return;
   const x = (wi + hash2(wi, wj * 5 + 9)) * GROW, z = (wj + hash2(wi * 11 + 3, wj)) * GROW, s = sample(x, z), b = biome(s);
   if (b === 'sea' || b === 'river' || b === 'desert' || b === 'volcano' || s.wet || s.h < 0.6 || s.bloom > 0.35) return;
-  let t = pickVegetation(b, r, s.h, vnoise(x * 0.0035 + 61, z * 0.0035 - 14), 0); if (!t || !TALL.has(t)) return;
+  let t = pickVegetation(b, r, s.h, vnoise(x * 0.0035 + 61, z * 0.0035 - 14), 0); if (!t || !TALL.has(t) || t === 'treefern') return;
   const rr = hash2(wi + 77, wj - 31), fall = autumnAt(x, z) > hash2(wi * 5 + 1, wj * 3 - 7); if (fall) t = 'broad'; else if (winterAt(x, z) > 0.3 && t !== 'palm') t = 'snowpine'; if (!(t in KIND)) t = 'broad';
   const T = TINT[t === 'snowpine' ? 'pine' : t === 'datepalm' ? 'palm' : t], v = 0.82 + rr * 0.36, h = HUE.has(t) ? ((rr * 13.37) % 1) - 0.5 : 0, c = [T[0] * v * (1 + 0.16 * h), T[1] * (0.9 + rr * 0.2), T[2] * v * (1 - 0.22 * h)];
   if (fall) { const q = hash2(wi * 7, wj * 3 + 1), f = q < 0.45 ? [1.9, 0.5, 0.45] : q < 0.75 ? [1.95, 0.85, 0.5] : [1.95, 1.2, 0.6]; for (let i = 0; i < 3; i++) c[i] = f[i] * v; }
