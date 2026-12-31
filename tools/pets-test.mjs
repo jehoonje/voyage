@@ -70,6 +70,11 @@ for (const k of PET_IDS) { const f = new URL('../public/' + PETS[k].file, import
     ok(`${k}: holds together, never under the ground, never far from where it should be`, sick === 0 && off < 0.03 && far < 1.2, `${sick}, ${off.toFixed(3)} m, ${far.toFixed(2)} m` + (ev ? `, heard ${ev} times` : ''));
   }
 }
+{ // you swim, and it is to come along on top: out of the bag at the water, not from as high over it as your back is when you stand
+  const top = (bag) => { const f = createFollow({ floor: flat, rnd }), P = { x: 0, y: 0, z: 0, face: 0, grounded: true, bag }; let m = 0, from = null; for (let t = 0; t < 2; t += DT) { const a = f.step(DT, P, true); if (a.shown) { from ??= a.y; m = Math.max(m, a.y); } } return [from, m]; };
+  const [w, wm] = top(0), [l] = top(undefined); ok('swimming, it comes out of the bag at the water', w < 0.1 && wm < 0.5, `from ${w.toFixed(2)} m, up to ${wm.toFixed(2)} m`); ok('standing, from your back', l > 0.9, `${l.toFixed(2)} m`);
+  ok('and the bag of one who swims is at the water', /const Q = \{[^}]*bag: 0 \}/.test(read('src/pets/index.js')));
+}
 { // its shadow: drawn into the sun's map as far up and on as the ground looks off itself, or anything so low throws none
   const THREE = await import('three'), { shadeGap, lowShade, notByItself } = await import('../src/lowShade.js'), sky = read('src/sky.js'), C = THREE.ShaderChunk, L = THREE.ShaderLib;
   const sun = new THREE.DirectionalLight(); sun.castShadow = true; sun.shadow.bias = +/shadow\.bias = (-[\d.]+)/.exec(sky)[1]; sun.shadow.normalBias = +/normalBias = ([\d.]+)/.exec(sky)[1]; sun.shadow.camera.near = 1; sun.shadow.camera.far = 640; const S = new THREE.Scene(); S.add(new THREE.DirectionalLight(), sun);

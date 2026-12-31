@@ -32,7 +32,7 @@ const GLOW_FS = `uniform float uA, uW; void main(){ float r = length(gl_PointCoo
 export function createPets({ scene, P, camera, land, sea, afloat = null, say = () => {}, wonder = () => null, wear = (m) => m, ready = () => {}, base = '' }) {
   const bodies = new Map(); // kind → { root, mesh, bones, mat, glow } or 'coming'
   let kind = null, body = null, rig = null, brain = null, there = null, here = land, far = null, size = 1, ride = 0, airT = 0, gap = null; const up = new THREE.Vector3(0, 1, 0), lean = new THREE.Vector3();
-  const Q = { x: 0, y: 0, z: 0, face: 0, grounded: true }, onWater = (x, z, y, g) => afloat && here === land && PETS[kind].sink !== undefined && g < afloat.level && y > afloat.level - 1.3 && afloat.is(x, z); // (floats: the water is as good as ground to it)
+  const Q = { x: 0, y: 0, z: 0, face: 0, grounded: true, bag: 0 }, onWater = (x, z, y, g) => afloat && here === land && PETS[kind].sink !== undefined && g < afloat.level && y > afloat.level - 1.3 && afloat.is(x, z); // (floats: the water is as good as ground to it)
 
   function fetch(k) {
     if (bodies.has(k)) return; bodies.set(k, 'coming');

@@ -3,7 +3,7 @@
 // too; where you jumped up or down it leaps after you, once you have landed. Stand still, and it comes round to where you can see it, looks at you, looks about,
 // and after a while lies down, if it is one that naps. A ride, a wing, a swim, a wire: it hops into your bag, and out again when your
 // feet are on the ground. The same if it is ever lost or stuck. No three.js here (tools/pets-test.mjs asks it anything).
-const CRUMB = 0.22, KEEP = 700;
+const CRUMB = 0.22, KEEP = 700, BAG = 0.95; // (BAG: m, how high the bag rides on your back; P.bag: how high it is now, if not that: you swim)
 export const NEAR = 1.35, STEP = 0.34, DROP = 9, RISE = 5, FAR = 16; // m: how far behind it keeps; a step it can take; how deep and how high it leaps after you; and further off than this it is not run after any more
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, t) => a + (b - a) * t, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), ease = (r, dt) => 1 - Math.exp(-r * dt);
 
@@ -50,10 +50,10 @@ export function createFollow({ floor, nudge = () => -Infinity, dry = () => true,
     if (mode === 'bag') {
       a.shown = false; ready = can && P.grounded ? ready + dt : Math.min(ready, 0); if (ready < 0.5) return a;
       q.x = P.x; q.z = P.z; q.y = P.y; q.yaw = P.face; const p = around(P, 1.15, [1.9, 1.5, 2.3, 1.1, 2.8, 0.7]) || (vP > 0.5 && T.length > 8 ? { ...at(total - 1.2) } : null); if (!p || p.air) { ready = 0.2; return a; }
-      const b = P.face + Math.PI; mode = 'out'; t = 0; q.x = P.x + Math.sin(b) * 0.25; q.z = P.z + Math.cos(b) * 0.25; q.y = P.y + 0.95; begin(p, p.y); mode = 'out'; leap.T = 0.5; leap.H = 0.35; a.shown = true; look = { kind: 'you', t: 1.5 };
+      const b = P.face + Math.PI; mode = 'out'; t = 0; q.x = P.x + Math.sin(b) * 0.25; q.z = P.z + Math.cos(b) * 0.25; q.y = P.y + (P.bag ?? BAG); begin(p, p.y); mode = 'out'; leap.T = 0.5; leap.H = 0.35; a.shown = true; look = { kind: 'you', t: 1.5 };
     }
     if (mode === 'in') { // up into the bag on your back
-      const k = clamp(t / 0.32, 0, 1), b = P.face + Math.PI, x = P.x + Math.sin(b) * 0.25, z = P.z + Math.cos(b) * 0.25; q.x = mix(leap.x0, x, k); q.z = mix(leap.z0, z, k); q.y = mix(leap.y0, P.y + 0.95, k) + 0.5 * 4 * k * (1 - k); if (k < 0.8) q.yaw = Math.atan2(x - leap.x0, z - leap.z0); a.flying = clamp(k, 0.03, 0.97); a.size = mix(1, 0.2, k * k); if (k >= 1) { hide(); return a; }
+      const k = clamp(t / 0.32, 0, 1), b = P.face + Math.PI, x = P.x + Math.sin(b) * 0.25, z = P.z + Math.cos(b) * 0.25; q.x = mix(leap.x0, x, k); q.z = mix(leap.z0, z, k); q.y = mix(leap.y0, P.y + (P.bag ?? BAG), k) + 0.5 * 4 * k * (1 - k); if (k < 0.8) q.yaw = Math.atan2(x - leap.x0, z - leap.z0); a.flying = clamp(k, 0.03, 0.97); a.size = mix(1, 0.2, k * k); if (k >= 1) { hide(); return a; }
     } else if (mode === 'leap' || mode === 'out') {
       const L = leap, k = clamp(t / L.T, 0, 1); q.x = mix(L.x0, L.x1, k); q.z = mix(L.z0, L.z1, k); q.y = mix(L.y0, L.y1, k) + L.H * 4 * k * (1 - k); q.yaw = wrap(q.yaw + clamp(wrap(L.yaw - q.yaw), -14 * dt, 14 * dt)); a.flying = clamp(k, 0.03, 0.97); if (mode === 'out') a.size = mix(0.25, 1, Math.min(1, k * 1.4)); q.v = Math.hypot(L.x1 - L.x0, L.z1 - L.z0) / L.T;
       if (k >= 1) { q.x = L.x1; q.y = L.y1; q.z = L.z1; a.size = 1; const was = mode; mode = 'go'; t = 0; stuck = 0; if (was === 'leap' && L.s !== undefined) { u = L.s; } else join(); leap = null; q.v = Math.min(q.v, vP + 1); }
