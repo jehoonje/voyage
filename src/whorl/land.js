@@ -59,8 +59,8 @@ const TREE_Y = 7;
 
 /** the ground's height (m) */
 export function height(u, z) {
-  const f = coilAt(u, z), big = (17 + around(u, z, 256, 8) * 5) * (0.36 + 0.64 * sstep(30, 200, Math.abs(near(u)))); // (low along the tree's own line: from there one sees down the whole length of it)
-  let h = 3.6 + ridge(f) * big + around(u, z, 256, 1) * 2.4 + around(u, z, 64, 3) * 1.5 + around(u, z, 32, 4) * 0.45;
+  const f = coilAt(u, z), even = 1 - 0.8 * sstep(MOUTH1 + 60, Z1 - 30, z), big = (26 + around(u, z, 256, 8) * 6) * (0.27 + 0.73 * sstep(20, 230, Math.abs(near(u)))) * even; // (low along the tree's own line: from there one sees down the whole length of it; and level at the far opening, whose rim is round)
+  let h = 3.6 + ridge(f) * big + (around(u, z, 256, 1) * 2.4 + around(u, z, 64, 3) * 1.5) * even + around(u, z, 32, 4) * 0.45;
   // flutes down the ridges' long sides, as a comb leaves them: lines of one ψ
   const q = (z - TILT * near(u) + stray(u, z)) / 32; h += (0.5 - 0.5 * Math.cos(q * Math.PI * 2)) * 1.5 * (0.35 + 0.65 * around01(u, z));
   const d = fromTree(u, z);
@@ -70,15 +70,18 @@ export function height(u, z) {
 const around01 = (u, z) => around(u, z, 128, 6) * 0.5 + 0.5;
 
 /** how much of the day gets so far in, 0 … 1 (what it dims, shaders and lamps alike: groundView.js dayGlsl has the same sum) */
-export const DAY = Object.freeze({ in0: 250, in1: 640, low: 0.2 });
+export const DAY = Object.freeze({ in0: 300, in1: 660, low: 0.24 });
 export const dayAt = (z) => { const k = 1 - sstep(DAY.in0, DAY.in1, z); return DAY.low + (1 - DAY.low) * k; };
 
 /** how golden the grass is there: 0 deep green, 1 straw-green (along the crests, and in slow patches) */
 export function goldAt(u, z) { const f = coilAt(u, z); return clamp(sstep(0.42, 0.78, f) * sstep(0.98, 0.84, f) * 0.6 + around(u, z, 128, 41) * 0.32 + around(u, z, 32, 42) * 0.18 + 0.18, 0, 1); }
 
+/** 0 … 1: how near a ridge's crest */
+export function crestAt(u, z) { const f = coilAt(u, z); return sstep(0.5, 0.74, f) * sstep(0.94, 0.78, f); }
+
 /* ---------- the sheet ---------- */
 /** h: the heights. look: which way the ground leans (r, g), how high the sky's light must stand to get over the ridge toward the way in (b: rise a metre over 1.4),
- *  how golden (a). lie: how the grass lies (r, g), how deep in a hollow (b), its height as one sees it from far off (a). stray: ψ's wandering, m */
+ *  how golden (a). lie: how the grass lies (r, g), how deep in a hollow (b), how near a crest (a). stray: ψ's wandering, m */
 export const SHEET = { h: new Float32Array(NU * NZ), stray: new Float32Array(NU * NZ), rows: 0, look: new Uint8Array(NU * NZ * 4), lie: new Uint8Array(NU * NZ * 4), done: 0 };
 const V = [0, 0], byte = (v) => Math.round(clamp(v, 0, 1) * 255);
 /** bake some more of it, about ms milliseconds; true once it is all there */
@@ -100,7 +103,7 @@ export function bake(ms = 6) {
       let mean = 0; for (const [p, q] of [[7, 0], [-7, 0], [0, 7], [0, -7], [14, 5], [-14, -5], [5, -14], [-5, 14]]) mean += h[clamp(j + q, 0, NZ - 1) * NU + ((i + p + NU) % NU)] / 8;
       lieAt(i * STEP, z, V);
       look[k * 4] = Math.round(127.5 - (gx / l) * 127); look[k * 4 + 1] = Math.round(127.5 - (gz / l) * 127); look[k * 4 + 2] = byte(sky / 1.4); look[k * 4 + 3] = byte(goldAt(i * STEP, z));
-      lie[k * 4] = Math.round(127.5 + V[0] * 127); lie[k * 4 + 1] = Math.round(127.5 + V[1] * 127); lie[k * 4 + 2] = byte((mean - h[k]) / 9 + 0.35); lie[k * 4 + 3] = 255;
+      lie[k * 4] = Math.round(127.5 + V[0] * 127); lie[k * 4 + 1] = Math.round(127.5 + V[1] * 127); lie[k * 4 + 2] = byte((mean - h[k]) / 9 + 0.35); lie[k * 4 + 3] = byte(crestAt(i * STEP, z));
     }
   }
 }

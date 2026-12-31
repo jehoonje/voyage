@@ -9,7 +9,7 @@ export function smallNoise() {
   small = new THREE.DataTexture(d, SMALL, SMALL, THREE.RGBAFormat); small.wrapS = small.wrapT = THREE.RepeatWrapping; small.minFilter = small.magFilter = THREE.LinearFilter; small.generateMipmaps = false; small.clone = () => small; small.needsUpdate = true; return small;
 }
 /** what the grass is: deep in the hollows and the shade, straw-green where the sun has it */
-export const DEEP = [0.12, 0.215, 0.075], GREEN = [0.25, 0.375, 0.115], GOLD = [0.47, 0.545, 0.19];
+export const DEEP = [0.115, 0.195, 0.09], GREEN = [0.235, 0.335, 0.13], GOLD = [0.42, 0.475, 0.19];
 const v3 = (a) => `vec3(${a.map((x) => x.toFixed(4)).join(', ')})`;
 
 /** wants uniform sampler2D uSmall. All of it comes round to itself: along the lines the grass is combed in, s goes C on and psi LAP back a turn */

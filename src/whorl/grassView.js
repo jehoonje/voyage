@@ -39,7 +39,7 @@ export function createMeadowGrass(scene) {
     .replace('float leaWave(vec2 p, float t){', 'float leaWave(vec2 p, float t){ return whWave(linesAt(p), uTime); }\nfloat leaWaveHome(vec2 p, float t){')
     .replace('float gustAt(vec2 p, float t){', 'float gustAt(vec2 p, float t){ return whWave(linesAt(p) + 40., uTime) * .8; }\nfloat gustAtHome(vec2 p, float t){')
     .replace('void main(){', 'void main(){ gWind = normalize((textureLod(uLie, lookUv(aOff.xz), 0.).rg * 255. - 127.5) / 127.);')
-    .replaceAll('vec2(.8, .6) * (wave', 'WIND * (wave'));
+    .replaceAll('vec2(.8, .6) * (wave', 'WIND * (wave').replace('vec3(1.4, 1.66, 1.25)', 'vec3(.98, 1.04, .84)'));
   const cull = new RolledCull();
   return {
     group,

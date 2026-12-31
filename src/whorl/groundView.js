@@ -35,7 +35,8 @@ vec3 gN; float whSun = 1., whDay = 1.; vec3 whFar = vec3(0.);
   vec4 A = wN(vec2(l.x * .0625, l.y * .25)), B = wN(vec2(l.x * .1875 + A.r * 1.5, l.y * .875 + 11.));
   float k2 = 1. - smoothstep(.5, 1.6, px), k3 = 1. - smoothstep(.12, .42, px), k4 = 1. - smoothstep(.035, .12, px);
   float c1 = gN2(vec2(l.x * .5 + B.r * 2., l.y * 2.5)), c2 = k3 > .01 ? gN2(vec2(l.x * 1.25 + c1 * 2., l.y * 8. + 5.)) : .5, c3 = k4 > .01 ? gN2(vec2(l.x * 3. + c2 * 2., l.y * 24. + 9.)) : .5;
-  float nap = (A.r - .5) * .5 + (B.r - .5) * .62 + (c1 - .5) * .8 * k2 + (c2 - .5) * .8 * k3 + (c3 - .5) * .7 * k4;
+  float c4 = px < .02 ? gN2(vec2(l.x * 7. + c3 * 2., l.y * 64. + 3.)) : .5;
+  float nap = (A.r - .5) * .5 + (B.r - .5) * .62 + (c1 - .5) * .8 * k2 + (c2 - .5) * .8 * k3 + (c3 - .5) * .7 * k4 + (c4 - .5) * .6 * (1. - smoothstep(.008, .02, px));
   float wave = whWave(l, uT), hollow = clamp((li.b - .35) * 1.5, 0., 1.);
   vec3 c = grassTone(clamp(lk.a + nap * .22 + (A.g - .5) * .3, 0., 1.), clamp(hollow * .75 - nap * .5, 0., 1.));
   c *= (1. + nap * .95) * mix(.8, 1.24, wave) * (1. - .3 * hollow);
@@ -49,6 +50,8 @@ vec3 gN; float whSun = 1., whDay = 1.; vec3 whFar = vec3(0.);
   whDay = dayAt(p.y) * uDim;
   // and out of the far opening, along what faces it
   float o = max(${Z1.toFixed(1)} - p.y, 1.), face = clamp(gN.z * 1.1 + .18 + nap * .3, 0., 1.); whFar = uOpen * uDim * face * (exp(-o / 95.) * .9 + exp(-o / 260.) * .3);
+  // the lips of the ridges catch what light there is, wherever they are: green near the way in, pale further on
+  { float lip = li.a * li.a * (.55 + nap); whFar += mix(vec3(1.5, 1.5, .84), uOpen * 1.5, smoothstep(330., 720., p.y)) * lip * (.25 + .75 * dayAt(p.y)) * uDim; }
   // the tree's own light, when it shines
   if (uTree.w > .003) { vec3 d = uTree.xyz - vWP; float q = dot(d, d); whFar += uGlow * uTree.w * (.35 + .65 * clamp(dot(normalize(d), gN), 0., 1.)) / (1. + q * .012) * .8; }
   diffuseColor.rgb = c;
