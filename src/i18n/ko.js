@@ -1393,4 +1393,8 @@ export default {
   'The map shows the way out': '나가는 곳은 지도에서 볼 수 있어요', 'Exit': '출구', 'Exit {m} m': '출구 {m}m', '{km} km once round': '한 바퀴 {km}km', 'The two sides meet: it goes right round': '양쪽 끝이 이어진 한 바퀴예요', 'The road round': '한 바퀴 도는 길', 'Autumn wood': '단풍 숲', 'Lake': '호수', 'Ridge': '능선',
   'The land curls up': '땅이 말려 올라가요', 'Walk to either side and you go all the way round': '옆으로 계속 걸으면 한 바퀴 돌아 제자리로 와요', 'The land draws in toward the light from here': '여기부터는 빛을 향해 좁아져서 더 갈 수 없어요',
   'Mist stands at the end of the avenue': '가로수길 끝에 안개가 서 있어요', 'Walk on into it': '안개 속으로 그대로 걸어가 보세요', 'Curl up the land': '땅 말아 올리기', 'Lay the land flat': '땅 다시 펴기', 'Go back to the autumn walk?': '단풍길로 돌아갈까요?', 'You will leave this place and arrive at the end of the walk.': '여기를 떠나 단풍길 끝에 도착해요.',
+  // the whorled meadow (src/whorl/)
+  'The Whorled Meadow': '휘감긴 초원', 'The Lone Tree': '나무 한 그루', 'Where the Grass Begins to Turn': '풀밭이 휘기 시작하는 곳', 'The Winding Grass Ridge': '휘감아 도는 풀 능선', 'The Combed Hollow': '바람이 빗어 놓은 골', 'Toward the Round Light': '둥근 빛을 향해',
+  'It seems to be listening': '가만히 귀 기울이고 있는 것 같아요', 'The grass winds up and over': '풀밭이 머리 위까지 휘감아 올라가요', 'Call out beside the tree to go back': '나무 곁에서 메아리를 하면 돌아가요', 'The grass winds on, but this is as far as one can go': '풀밭은 계속 휘감아 돌지만 여기까지만 갈 수 있어요',
+  'Go back to the tree in the basin?': '분지의 나무로 돌아갈까요?', 'You will leave this place and arrive beside the tree.': '여기를 떠나 나무 곁에 도착해요.', 'The tree that takes you back': '돌아가는 나무', 'Long grass': '긴 풀밭', 'Winding ridge': '휘감는 능선', 'Tree {m} m': '나무 {m}m',
 };
