@@ -108,7 +108,11 @@ import { createEmotes, EMOTES } from './emotes.js';
 import { createEmojiPops, EMOJI, EMOJI_GAP } from './emoji.js';
 import { createWheel } from './wheel.js';
 import { createOtherSide } from './other/side.js';
-import { createRollSide, FLEET, LEAP, LIGHT_G, either, rollStart } from './roll/side.js';
+import { FLEET, LEAP, LIGHT_G, either } from './roll/side.js';
+import { createRollSide, rollStart } from './roll/autumn.js';
+import { createWhorlSide, whorlStart } from './whorl/way.js';
+import { basinTree } from './greatMeadows.js';
+import { nearestTree } from './leaTree.js';
 import { createCurl } from './curl/index.js';
 import { LOOP, beside as ringBeside, across, rounds } from './curl/loop.js';
 import { createMelt } from './curl/melt.js';
@@ -565,6 +569,7 @@ const map = createMap(progress, () => P, {
   getStorms: () => twister.marks(worldDay()), // the great sandstorms standing within 6 km of you, for as long as they stand (tornado.js)
   getBridges: () => bridgeList(), // the rope bridges, once the ground by one is charted (bridgeSites.js)
   getRolled: () => (progress.knows('ow:roll') ? hiddenGate() : null), // the hidden way into the rolled land, once one has been in by it (roll/gate.js)
+  getWhorled: () => (progress.knows('ow:whorl') ? basinTree(nearestTree(P.x, P.z)) : null), // and the tree in the nearest basin, once it has taken one over (whorl/way.js)
   getBlossom: () => BLOSSOM, // the blossom hills, always marked: the one place it is always spring (blossom.js)
   getBeacons: () => beacons.mapList, // (lit beacons, their links, the land round them: beacons.js)
   getVisits: () => visitsToday,
@@ -716,7 +721,7 @@ function wearGrapple(on) {
   progress.setGrappleWorn(!!on);
   try { localStorage.setItem(GRAPPLE_WORN, on ? '1' : ''); } catch { /* not kept */ }
   const grappleWorn = !!on;
-  if (!grappleWorn) { grapple.reset(); if (lensSide.hook) lensSide.hook.reset(); }
+  if (!grappleWorn) { grapple.reset(); if (lensSide.hook) lensSide.hook.reset(); if (whorlSide.hook) whorlSide.hook.reset(); }
   progress.toast('Grapple Hook', tt(grappleWorn ? 'On · its button is over Run' : 'Taken off'), '');
 }
 const FIST = [0, -0.06, 0];
@@ -2045,7 +2050,7 @@ travelMenu.addEventListener('click', (e) => {
 function askLens() {
   if (side.held) return;
   travelPick = { kind: 'lens' }; document.getElementById('travelCall').hidden = true;
-  travelDlg.querySelector('b').textContent = tt(side.trial ? 'Go back to the autumn walk?' : 'Travel to the sky lens?'); travelDlg.querySelector('small').textContent = tt(side.trial ? 'You will leave this place and arrive at the end of the walk.' : 'You will leave this place and arrive before the silver lens.');
+  travelDlg.querySelector('b').textContent = tt(side.back ? side.back[0] : 'Travel to the sky lens?'); travelDlg.querySelector('small').textContent = tt(side.back ? side.back[1] : 'You will leave this place and arrive before the silver lens.');
   travelDlg.hidden = false; travelDlg.querySelector('.ok').focus();
 }
 /** ask before going (kind: camp | tent | friend) */
@@ -2178,7 +2183,7 @@ function emote(name) {
   if (side.held || side.riding) return;
   if (name === 'call') {
     if (!(side.on ? side.call(pitchOf(net.myId || '')) : echoes.call(indoorsNow() || !!mines.inside() || museum.inside))) { inventory.flash(tt('Wait for the echo to die away')); return; }
-    side.passage.called(); // (a sky lens hears it: other/passage.js)
+    side.passage.called(); whorlSide.called(); // (a sky lens hears it: other/passage.js; so does the lone tree in a basin of the great meadows: whorl/way.js)
   }
   P.vx = P.vz = 0;
   emotes.play(name);
@@ -2451,7 +2456,7 @@ function netEvent(m) {
     if (!f) fires.spawn(m.x, sample(m.x, m.z).h, m.z, { id: m.id, from: m.from, ownerName: m.by, mine: false, litUntil: lu }, true);
     else if (byOwner(f) && lu > serverNow() && !fires.isLit(f)) fires.relight(f, lu);
   } else if (m.type === 'call') { // someone calls out over the land, and you hear it from where they stand
-    if (!safety.peerBlocked(m.from) && !indoorsNow() && !underwater.under) echoes.hear(m.from, m.x, m.y, m.z);
+    if (!safety.peerBlocked(m.from) && !indoorsNow() && !underwater.under) { echoes.hear(m.from, m.x, m.y, m.z); whorlSide.heard(m.x, m.z); }
   } else if (m.type === 'fireOut') {
     const f = fires.list.find((q) => q.id === m.id); if (byOwner(f)) fires.douse(f);
   } else if (m.type === 'sign' && typeof m.id === 'string' && near(m.x, m.z) && typeof m.tx === 'string') {
@@ -2992,6 +2997,7 @@ const grappleOk = (onFoot) => onFoot && started && !P.swim && !actions.busy && !
   && !tour.active && !homes.cabin.placed && !fishing.active && !feedback.active;
 function fireGrapple() {
   if (lensSide.on) { if (!lensSide.fireHook()) { sfx.play('menuDenied', { jitter: 0 }); buzz('light'); } return; } // (over there it takes the great mushrooms: other/hook.js)
+  if (whorlSide.on) { if (!whorlSide.fireHook()) { sfx.play('menuDenied', { jitter: 0 }); buzz('light'); } return; } // (and in the whorled meadow its one tree)
   if (side.busy) return;
   if (glider.active) { // on the wing (Lv.20): let go of it, and fall
     if ((glider.suit || progress.state.lvl >= DROP_LVL) && glider.drop()) { falls.startAt(P.y); wingFall = P.y - sample(P.x, P.z).h > WING_FALL; refreshContext(); }
@@ -3066,6 +3072,7 @@ function putAllAway(walking = false) {
 const SIDE_NEEDS = {
   renderer, scene, camera, post, hero, P, cam, tt, buzz, models, net, progress, map, dive, env, clouds, world, weather, bio, emotes, radarCv: document.getElementById('radarCv'),
   input: () => input, camPrefs: () => camPrefs, save: () => saveAll(), toast: (k, t, x) => progress.toast(k, t, x),
+  leaTree: () => leaView.tree, // (the tree in the nearest basin of the great meadows: leaTree.js)
   suited: () => suited(), pets, petStep: (dt) => petStep(dt, 0, true),
   winged: () => winged(), saw: () => camera.position,
   gotWing() { progress.setWing(true); saveAll(); progress.toast('Treasure', tt('Wingsuit'), tt('Leap from somewhere high, then press Jump once more')); progress.gain(80); buzz('heavy'); inventory.refresh(); },
@@ -3100,8 +3107,8 @@ const SIDE_NEEDS = {
 };
 const lensSide = createOtherSide(SIDE_NEEDS);
 /* the rolled land (말려 올라간 단풍 세계: src/roll/), over the end of an autumn walk: another scene of its own, stepped the same way */
-const rollSide = createRollSide(SIDE_NEEDS), side = either(lensSide, rollSide);
-if (NET_LOCAL) Object.assign(window, { __lea: leaView, __wear: wearGrapple, __hook: grapple, __wing: glider, __put: placeAt, __roll: rollSide, __me: P, __cam: cam, __curl: curl, __gl: renderer }); // (for looking at it from outside)
+const rollSide = createRollSide(SIDE_NEEDS), whorlSide = createWhorlSide(SIDE_NEEDS), side = either(lensSide, rollSide, whorlSide); // (and the whorled meadow, by a call beside the tree in a basin: src/whorl/)
+if (NET_LOCAL) Object.assign(window, { __lea: leaView, __wear: wearGrapple, __hook: grapple, __wing: glider, __put: placeAt, __roll: rollSide, __whorl: whorlSide, __me: P, __cam: cam, __curl: curl, __gl: renderer }); // (for looking at it from outside)
 document.getElementById('callBtn').addEventListener('click', () => { wheel.close(); emote('call'); });
 
 /* ---------- the tornado (토네이도: tornado.js, tornadoView.js, tornadoRide.js) ----------
@@ -3204,7 +3211,8 @@ function stepInner(now) {
 
   folk.setAwake(!side.busy && !twister.on);
   lensSide.tick(dt); // a sky lens called to: it answers, and takes you (other/)
-  rollSide.tick(dt, tour.active || lensSide.busy || twister.on); // (and the hidden way at the end of the autumn walk: roll/)
+  rollSide.tick(dt, tour.active || lensSide.busy || whorlSide.busy || twister.on); // (and the hidden way at the end of the autumn walk: roll/)
+  whorlSide.tick(dt, tour.active || lensSide.busy || rollSide.busy || twister.on); // (and the tree in a basin of the great meadows, called to: whorl/)
   if (side.on) { side.step(dt, now); lastFrameAt = performance.now(); return; }
   if (side.covered) { farland.update(P.x, P.z, env.light, 12); lastFrameAt = performance.now(); return; } // (nothing of home shows through the light: its time goes to getting the other side ready)
   if (twister.on) { curl.lay(); pets.away(); try { tornadoStep(dt, now); } catch (e) { twister.abort(); env.water.visible = true; throw e; } if (!twister.on) env.water.visible = true; return; } // (carried off: on the ground again whatever happens)
@@ -3691,7 +3699,7 @@ async function wearSaved() {
 let landAt = 0; const MODELS_FOR = 6000; // ms: and for the models no longer than this once the rest stands (over a slow line they can be a long while)
 const landReady = () => { if (world.queue.length || farland.state.waiting >= 4 || !hero.ready) { landAt = 0; return false; } landAt = landAt || performance.now(); return models.wanted === 0 || performance.now() - landAt > MODELS_FOR; };
 /** and whichever world one is going into stands */
-const placeReady = () => (rollSide.busy ? rollSide.on && !rollSide.flash.busy : lensSide.busy ? lensSide.on && !lensSide.passage.on : landReady());
+const placeReady = () => (rollSide.busy ? rollSide.on && !rollSide.flash.busy : whorlSide.busy ? whorlSide.on && !whorlSide.flash.busy : lensSide.busy ? lensSide.on && !lensSide.passage.on : landReady());
 /** all that there is to see made ready behind the sheet (it is drawn there all the while, so its shaders are built too), and the frames even again */
 async function standReady(test, most) { landAt = 0; await wait.until(test, most); await wait.calm(8); }
 /** into the world: the sheet up, then all the work of it, and the sheet down once it can be looked at */
@@ -3802,6 +3810,8 @@ function begin(cont) {
   // you left the game on the other side of a sky lens: back there (testing aid: ?other or ?other=x,z)
   if (DEBUG.has('other')) { const [x, z] = (DEBUG.get('other') || '').split(',').map(Number); side.resume(isFinite(x) && isFinite(z) ? { x, z, id: '' } : { x: 0, z: 114, id: '' }); }
   else if (rollSide.resumeIn(P.x, P.z, DEBUG.has('at') || DEBUG.has('roll'))) { /* the game was shut in the rolled land: back in it, just as it was (roll/kept.js) */ }
+  else if (whorlSide.resumeIn(P.x, P.z, DEBUG.has('at') || DEBUG.has('whorl'))) { /* and so in the whorled meadow */ }
+  else if (DEBUG.has('whorl')) whorlSide.startAt(whorlStart(DEBUG.get('whorl'), P.x, P.z)); // (testing aid: ?whorl, ?whorl=u,z: straight into the whorled meadow, before its tree)
   else if (DEBUG.has('roll')) rollSide.startAt(rollStart(DEBUG.get('roll'))); // (testing aid: ?roll, ?roll=u,z, ?roll=in: straight into the rolled land; one's place at home stays as it was)
   else if (pos && progress.state.other && !DEBUG.has('at')) side.resume(progress.state.other);
 }
@@ -3955,7 +3965,7 @@ contBtn.addEventListener('click', () => {
 
 function saveAll() {
   if (!started || !onTrip) return; // (the first walk is no trip of yours: kept, it stood there afterwards as a trip to go on with, far from any plaza and some levels up)
-  if (side.on) { progress.setOther(side.where()); rollSide.keep(); progress.save(side.base.x, side.base.z); return; } // (at home you are at the lens you went in by)
+  if (side.on) { progress.setOther(side.where()); rollSide.keep(); whorlSide.keep(); progress.save(side.base.x, side.base.z); return; } // (at home you are at the lens you went in by)
   if (twister.on && twister.to) { progress.save(twister.to.x, twister.to.z); return; } // (carried off by a tornado: if the game stops on the way, you go on from where you would have come down)
   if (dolphins.landing) { progress.save(dolphins.landing.x, dolphins.landing.z); return; } // (on a dolphin's back: you go on from the shore it is bound for)
   progress.save(P.x, P.z);
