@@ -40,9 +40,10 @@ export function createPets({ scene, P, camera, land, sea, afloat = null, say = (
       const root = new THREE.Group(), o = g.scene, bones = {}; let mesh = null; o.traverse((m) => { if (m.isBone) bones[m.name] = m; if (m.isSkinnedMesh) mesh = m; }); if (!mesh) return;
       const mat = notByItself(shining(wear(new THREE.MeshLambertMaterial({ vertexColors: true, side: mesh.material.side }), k), k)), shade = lowShade(mesh); mesh.material = mat; mesh.castShadow = mesh.receiveShadow = true;
       mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, PETS[k].tall * 0.5, 0), Math.max(1.3, PETS[k].tall * 1.6)); // (however it bends)
-      root.add(o); root.visible = false; let glow = null;
+      root.add(o); root.visible = false; root.userData.walker = true; let glow = null; // (walker: the salt flat's water gives it back, as it does whoever stands there: wondersView.js)
       if (bones.lamp) { const L = PETS[k].glow || {}, geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute([0, L.y ?? 0.13, L.z ?? 0], 3)); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
-        glow = new THREE.Points(geo, new THREE.ShaderMaterial({ uniforms: { uPx: { value: Math.min(typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, 2) }, uA: { value: 0 }, uR: { value: 620 * (L.r || 1) }, uW: { value: L.pale || 0 } }, vertexShader: GLOW_VS, fragmentShader: GLOW_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); glow.renderOrder = 6; bones.lamp.add(glow); }
+        glow = new THREE.Points(geo, new THREE.ShaderMaterial({ uniforms: { uPx: { value: Math.min(typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, 2) }, uA: { value: 0 }, uR: { value: 620 * (L.r || 1) }, uW: { value: L.pale || 0 } }, vertexShader: GLOW_VS, fragmentShader: GLOW_FS, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor })); // (adds its light and hides nothing: in the salt flat's mirror too)
+        glow.renderOrder = 6; bones.lamp.add(glow); }
       bodies.set(k, { root, mesh, bones, mat, glow, shade }); ready(root); if (kind === k) take();
     }, undefined, () => { bodies.delete(k); far = k; });
   }

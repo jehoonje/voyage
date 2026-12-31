@@ -79,6 +79,7 @@ for (const k of PET_IDS) { const f = new URL('../public/' + PETS[k].file, import
   const w = { uniforms: {}, vertexShader: L.lambert.vertexShader }; notByItself(new THREE.MeshLambertMaterial()).onBeforeCompile(w); ok('and it is not shaded by its own raised self', /vDirectionalShadowCoord\[ i \]\.z -= /.test(w.vertexShader) && C.shadowmap_vertex.includes('vDirectionalShadowCoord[ i ] = directionalShadowMatrix[ i ] * shadowWorldPosition;'));
   const px = read('src/pets/index.js'); ok('every pet, at home and in the rolled land', (px.match(/notByItself\(shining\(/g) || []).length === 2 && px.includes('shade = lowShade(mesh)') && (px.match(/body\.shade\.set\(gap/g) || []).length === 2 && px.includes('gap = shadeGap(land)'));
 }
+ok('the salt flat gives it back, its light too', /root\.userData\.walker = true/.test(read('src/pets/index.js')) && read('src/wondersView.js').includes('if (!c.userData.walker) continue;') && read('src/wondersView.js').includes('sky * (1. - me.a) + me.rgb') && read('src/pets/index.js').includes('blendSrcAlpha: THREE.ZeroFactor'));
 const found = new Set(['fennec', 'whale', 'pearl']);
 ok('a save: only one that was found, and that can come', chosenPet('fennec', found) === 'fennec' && chosenPet('frog', found) === null && chosenPet('pearl', found) === 'pearl' && chosenPet('toString', found) === null && chosenPet({ a: 1 }, found) === null && chosenPet(undefined, found) === null);
 const main = read('src/main.js'), store = read('src/store.js'), inv = read('src/inventory.js');

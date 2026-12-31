@@ -120,7 +120,7 @@ void main(){
     if (uMirrorOn > .5) { // you (and what you carry), reflected
       vec4 tc = uMirrorMat * vec4(vW, 1.);
       vec4 me = texture2D(uMirror, tc.xy / tc.w + n.xz * .04);
-      sky = mix(sky, me.rgb * .92, me.a);
+      sky = sky * (1. - me.a) + me.rgb * .92; // (the picture holds its colours already weighed by how solid they are; a light's glow only adds: pets/index.js)
     }
     vec3 wcol = mix(vec3(.55, .58, .62) * lit * .45, sky, fres);
     wcol *= 1. - (1. - shade) * sunK * .75; // a shadow lies on the water too, darker toward the sun's side
@@ -628,7 +628,7 @@ function makeFalls(env, G) {
 
 /* The salt flat's mirror of the walkers on it: you and the others near you drawn once more, from the camera's reflection in the water's
    plane, into a small picture the water looks up (three.js Reflector's way). Only the people and the lights (a layer of
-   their own), only while there is water to see it in and you stand on it: a dozen draw calls. */
+   their own), only while there is water to see it in and you stand on it: a dozen draw calls. The pet that goes along is one too (pets/index.js). */
 const MIRROR_LAYER = 5, MIRROR_REACH = 90; // m: the others further off than this are too small in it to draw
 function makeMirror() {
   const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
