@@ -13,6 +13,15 @@ const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)
 /** the eye's view, asked of places on the flat */
 class RolledCull extends Cull { constructor() { super(); this.v = new THREE.Vector3(); } sees(x, y, z, r) { const v = this.v; rolled(x, y, z, v); return super.sees(v.x, v.y, v.z, r); } }
 
+/** home's grass (every mesh in group) made to stand on a land that curls up: each corner is rolled with it. glsl: its bend; uniforms: what that and own() want; own: what else to change of the
+ *  vertex shader. Gives the materials */
+export function rolledGrass(group, glsl, uniforms, name, own = (vs) => vs) {
+  const done = new Set(); group.traverse((o) => { const m = o.material; o.name = o.name === 'grass' ? name : o.name; if (!m || done.has(m)) return; done.add(m); Object.assign(m.uniforms, uniforms);
+    m.vertexShader = own(m.vertexShader).replace('void main(){', glsl + 'void main(){').replace('vWorld = p;', 'p = rollP(p); vWorld = p;').replace('vWorld = wp;', 'wp = rollP(wp); vWorld = wp;')
+      .replace('vec4 mvPosition = vec4(mat3(viewMatrix) * q, 1.);', 'vec4 mvPosition = viewMatrix * vec4(p, 1.);'); }); // (the blades are put together from the eye, for far-off lands; these lie close to the middle of their own)
+  return done;
+}
+
 export function createVerge(scene) {
   const group = new THREE.Group(); group.name = 'roll-verge'; scene.add(group); const ground = { h: 0 }, at = (x, z) => { ground.h = offRoad(x, z) < 68 ? drawn(x, z) : -9; return ground; };
   /** the straw's size at (u, z) (below 0: blade by blade close by), its tint into out; as grass.js straw() has it */
@@ -34,8 +43,7 @@ export function createVerge(scene) {
     },
   });
   // rolled with the land, and lit by its light
-  const done = new Set(); group.traverse((o) => { const m = o.material; o.name = o.name === 'grass' ? 'roll-verge' : o.name; if (!m || done.has(m)) return; done.add(m); Object.assign(m.uniforms, BEND, { uSunWay: GU.uSunW });
-    m.vertexShader = m.vertexShader.replace('void main(){', BEND_GLSL + 'void main(){').replace('vWorld = p;', 'p = rollP(p); vWorld = p;').replace('vWorld = wp;', 'wp = rollP(wp); vWorld = wp;'); });
+  const done = rolledGrass(group, BEND_GLSL, { ...BEND, uSunWay: GU.uSunW }, 'roll-verge');
   const cull = new RolledCull(), all = [cards, leaves]; let on = true;
   return {
     group, mats: done,
