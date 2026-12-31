@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { compileFor } from './warm.js';
 import { leaVista } from './greatMeadows.js';
-import { PART } from './grass.js';
+import { PART, BLADES } from './grass.js';
 import { createLeaLight } from './leaLight.js';
 import { createLeaFlowers } from './leaFlowers.js';
 import { createLeaFirs } from './leaFirs.js';
@@ -40,7 +40,7 @@ export function createLeaView(scene, env, weather, { farland, renderer, ground, 
       near = leaVista(x, z, 420);
       const w = near > 0.35 ? 'fair' : null; if (w !== want) { want = w; weather.steer(w); } // (the blossom hills do the same: blossomView.js)
       if (near > 0 && !parts) { parts = { flowers: createLeaFlowers(scene, PART), firs: createLeaFirs(scene, farland.ready), clouds: createLeaClouds(scene, env.skyUniforms, renderer), tree: createLeaTree(scene), sheet: createLeaSheet(), ready: false };
-        parts.far = createSheetBlades(scene, { glsl: leaSheetGlsl(NEAR.toFixed(1)), uniforms: { ...parts.sheet.uniforms, tReady: farland.ready }, stand: parts.sheet.stand, part: PART }); build(camera);
+        parts.far = createSheetBlades(scene, { glsl: leaSheetGlsl(NEAR.toFixed(1)), uniforms: { ...parts.sheet.uniforms, tReady: farland.ready }, stand: parts.sheet.stand, part: PART, from: BLADES }); build(camera);
       }
       if (parts && parts.ready) { parts.firs.update(x, z, near, still); parts.tree.update(x, z, near); at[0] = x; at[1] = z; const c = env.skyUniforms.uCover.value; parts.clouds.update(Math.min(1, near * 1.6) * (1 - Math.min(1, Math.max(0, (c - 0.45) / 0.3))), camera.position, now); } // (under a closed sky there are none)
       if (parts) parts.sheet.update(dt, camera.position.x, camera.position.z, near, still ? 12 : 0.8);

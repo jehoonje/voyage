@@ -8,13 +8,10 @@ import { leaDaisy } from './greatMeadows.js';
 import { layAt } from './leaLight.js';
 import { trampled } from './turf.js';
 import { groundVersion } from './homeGround.js';
-import { CHUNK } from './reach.js';
+import { CHUNK, LEA_SINK, LEA_LIFT, LEA_STEP } from './reach.js';
 
 export const CELL = 4, N = 256, WIDE = 8, M = N * CELL / WIDE; // m between heights, how many; and of the rest
 const LEA_BLADE = [0.36, 0.46, 0.2]; // (the blades' own middling colour, which a tint is laid over: grass.js)
-
-/** how the land beyond the real ground lies there: so much under it, and so much more right by its edge (farland.js) */
-export const LEA_SINK = 0.35, LEA_LIFT = 0.7, LEA_STEP = 8; // (m between its corners: a multiple of CELL)
 
 /** near: farland.js NEAR */
 export const leaSheetGlsl = (near) => /* glsl */ `

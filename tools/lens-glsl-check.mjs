@@ -106,6 +106,10 @@ for (const [k, [v, f]] of Object.entries(BLADE_SHADERS)) GRASS[k + '-shadowed'] 
 // the far grass, looked up from a picture of the land (sheetBlades.js; leaSheet.js)
 const { sheetShaders } = await import('../src/meadowBlades.js'), { leaSheetGlsl } = await import('../src/leaSheet.js');
 { const [v, f] = sheetShaders(leaSheetGlsl('168.0')); GRASS['sheet-blades'] = [DEFS + v, DEFS + f]; GRASS['sheet-blades-shadowed'] = [SHADOWED + v, SHADOWED + f]; }
+{ // and in the curled meadow, near and far (whorl/grassView.js)
+  const cx = new Proxy({}, { get: (t, k) => (k === 'getImageData' || k === 'createImageData' ? (x, y, w, h) => ({ data: new Uint8ClampedArray((w || 1) * (h || 1) * 4) }) : /^create/.test(String(k)) ? () => ({ addColorStop() {} }) : k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
+  globalThis.matchMedia ??= () => ({ matches: false }); globalThis.document ??= { createElement: () => ({ getContext: () => cx, style: {} }) };
+  const { createMeadowGrass } = await import('../src/whorl/grassView.js'), sc = new THREE.Scene(), seen = new Set(); createMeadowGrass(sc); sc.traverse((o) => { const m = o.material; if (!m || seen.has(m.vertexShader)) return; seen.add(m.vertexShader); const k = 'whorl-blades' + (seen.size - 1); GRASS[k] = [DEFS + m.vertexShader, DEFS + m.fragmentShader]; GRASS[k + '-shadowed'] = [SHADOWED + m.vertexShader, SHADOWED + m.fragmentShader]; }); }
 // the great meadows' flowers and clouds (leaFlowers.js, leaClouds.js)
 const { FLOWER_SHADERS } = await import('../src/leaFlowers.js'), { CLOUD_SHADERS } = await import('../src/leaClouds.js');
 for (const [k, [v, f]] of Object.entries(FLOWER_SHADERS)) { GRASS[k] = [DEFS + v, DEFS + f]; GRASS[k + '-shadowed'] = [SHADOWED + v, SHADOWED + f]; }

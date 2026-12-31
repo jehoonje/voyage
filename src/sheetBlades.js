@@ -19,8 +19,8 @@ export const RINGS = [
   { in: [9.5, 17.5], out: [25, 34], s: 3, per: 52, segs: 2, shade: true },
   { in: [25, 34], out: [50, 66], s: 6, per: 21, segs: 2, shade: true },
   { in: [50, 66], out: [104, 132], s: 12, per: 8.6, segs: 1 },
-  { in: [104, 132], out: [215, 270], s: 24, per: 3.6, segs: 1 },
-  { in: [215, 270], out: [400, 478], s: 48, per: 1.45, segs: 1 },
+  { in: [104, 132], out: [215, 270], s: 24, per: 3.1, segs: 1 },
+  { in: [215, 270], out: [400, 478], s: 48, per: 1.1, segs: 1 },
 ];
 
 /** a square of blades, the first of them standing at any distance the ring has, the last only at its near end (aB.z: its rank, 0..1) */
@@ -44,7 +44,8 @@ function square(R, n) {
  * is; out[0] its middle height, out[1] how far up and down from that it goes (m). round:
  * the land curls up and comes round to itself after so many metres of x (roll/bend.js; its cull says how far off a place then is: away).
  */
-export function createSheetBlades(scene, { glsl, uniforms: own, stand, part, rings = RINGS, name = 'grass', much = 1, round = 0 }) {
+export function createSheetBlades(scene, { glsl, uniforms: own, stand, part, rings = RINGS, name = 'grass', much = 1, round = 0, from = 17.5 }) {
+  if (from < rings[0].in[1]) rings = [{ ...rings[0], in: [from * 0.55, from] }, ...rings.slice(1)]; // (from: m, where the single blades about one's feet have all gone: nearer on a weak phone)
   const [vertexShader, fragmentShader] = sheetShaders(glsl), eye = { value: new THREE.Vector3() }, amb = { value: new THREE.Color() }, sun = { value: new THREE.Color() }, fire = { value: new THREE.Vector4(0, -999, 0, 0) }, player = { value: new THREE.Vector3(0, 0, 1e6) }, at = [0, 0];
   const parts = [];
   for (const R of rings) {

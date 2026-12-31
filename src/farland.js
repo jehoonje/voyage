@@ -21,13 +21,12 @@ import { hash2, vnoise } from './noise.js';
 import { FIRE_FROM, FIRE_TO } from './volcano.js';
 import { mesaVista } from './greatMesas.js';
 import { leaVista, leaDaisy } from './greatMeadows.js';
-import { LEA_SINK, LEA_LIFT, LEA_STEP } from './leaSheet.js';
 import { GUST_GLSL } from './meadowBlades.js';
 import { fallsFrame, fallsWorld, rimEdge, cliffW } from './wonders.js';
 import { AIR_GLSL, AIR, CLOUD_FIELD, AIR_END } from './airlight.js';
 import { CLOUD_LOOKUP } from './cloudSea.js';
 import { groveAt } from './blossom.js';
-import { CHUNK, CHUNK_RADIUS } from './reach.js';
+import { CHUNK, CHUNK_RADIUS, LEA_SINK, LEA_LIFT, LEA_STEP } from './reach.js';
 import { QUALITY } from './quality.js';
 
 const LOW = QUALITY === 'low';
@@ -397,8 +396,8 @@ export function createFarland(scene, env, world) {
       if (world && (readyT ^= 1)) markReady(px, pz);
       // the coarse sheet steps back where the finer one is, once it is all there
       // (as wide a square as is all laid: the finer sheet's tiles fill a round, and where the widest square's corners stuck out of it, the
-      // coarse one was drawn right up to one's feet, and lay over the hollows between steep hills as pale flat boards)
-      let r = 0; for (const k of [0.86, 0.76, 0.66]) if (covered(px, pz, sheets[0].reach * k)) { r = sheets[0].reach * k; break; }
+      // coarse one was drawn right up to one's feet, and lay over the hollows between steep hills as pale flat boards. In the great meadows alone: elsewhere the far hills keep the look they have)
+      let r = 0; for (const k of leaVista(px, pz, 400) > 0 ? [0.86, 0.76, 0.66] : [0.86]) if (covered(px, pz, sheets[0].reach * k)) { r = sheets[0].reach * k; break; }
       if (r) sheets[1].inner.value.set(px - r, pz - r, px + r, pz + r); else sheets[1].inner.value.set(0, 0, 0, 0);
     },
   };

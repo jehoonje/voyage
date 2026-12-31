@@ -62,7 +62,7 @@ export function createMeadowGrass(scene) {
     },
   });
   // rolled with the land, lit by its light, and bowed by its own wind: along the lines the grass is combed in
-  const far = createSheetBlades(group, { glsl: SHEET_AT, uniforms: {}, part: NO, round: C,
+  const far = createSheetBlades(group, { glsl: SHEET_AT, uniforms: {}, part: NO, round: C, from: BLADES,
     stand(x, z, s, out) {
       if (z + s / 2 < Z0 + 10 || z - s / 2 > Z1 - 10) return false; let lo = 1e9, hi = -1e9; const n = s > 20 ? 6 : 2;
       for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const h = SHEET.h[Math.max(0, Math.min(NZ - 1, Math.round((z + (j / n - 0.5) * s - Z0) / STEP))) * NU + ((Math.round((x + (i / n - 0.5) * s) / STEP) % NU) + NU) % NU]; if (h < lo) lo = h; if (h > hi) hi = h; }
