@@ -15,7 +15,7 @@ import { createTerrainMaterial } from './terrainMaterial.js';
 import { cliffPush, steepness, onCliff } from './cliffShape.js';
 import { onBankWay } from './bankWays.js';
 import { crossingAside } from './plazaCrossings.js';
-import { firAt, firSize, leaDaisy, leaYellow, basinTree, leaFieldAt, LEA_FIELDS } from './greatMeadows.js';
+import { firAt, firSize, firFoot, leaDaisy, leaYellow, basinTree, leaFieldAt, LEA_FIELDS } from './greatMeadows.js';
 import { LONE_R } from './leaTree.js';
 import { SPIRE } from './treeModels.js';
 import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation, pickDesert, pickBurnt, HUNT_THIN, liteParts, canopyAt, cactusKind } from './vegetation.js';
@@ -27,7 +27,7 @@ import { compileFor } from './warm.js';
 useTreeMaterials(TREE_MAT); // models built to stand among the oaks wear the oaks' bark and leaves
 import { CHOPPABLE, felled, poseTree, treeStretch, treeTurn, treeGirth } from './forestry.js';
 
-import { CHUNK, CHUNK_RADIUS } from './reach.js';
+import { CHUNK, CHUNK_RADIUS, FIR_MELT } from './reach.js';
 import { SHADOW_ONLY } from './layers.js';
 export { CHUNK, CHUNK_RADIUS };
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -66,7 +66,7 @@ export function smallShade(rr, lily) {
   const h = b - 0.5; // pads: some a yellower, some a deeper blue-green, as in a real pond
   return [v * (1 + 0.22 * h), v * (1 + 0.04 * h), v * (1 - 0.3 * h)];
 }
-const BIRCH_BARK = TYPES.birch[0][1], PALM_BARK = TYPES.palm[0][1], DATE_BARK = TYPES.datepalm[0][1], BARK_VARY = new Set([TREE_MAT.bark, TYPES.snowlog[0][1], BIRCH_BARK, PALM_BARK, DATE_BARK]);
+const BIRCH_BARK = TYPES.birch[0][1], PALM_BARK = TYPES.palm[0][1], DATE_BARK = TYPES.datepalm[0][1], BARK_VARY = new Set([TREE_MAT.bark, TYPES.spire[0][1], TYPES.snowlog[0][1], BIRCH_BARK, PALM_BARK, DATE_BARK]);
 // a palm's fronds (above): a deeper or fresher green, and one palm in six yellowing in the sun, as coconut palms do (no
 // paler on the whole: the beaches' palms are as bright as before)
 // the firs further up a mountain a darker, bluer green, as spruce woods look below the treeline; those in the lowland
@@ -408,9 +408,10 @@ export class ChunkManager {
           else if (WINTER_SLEEP.has(t) && wa > hash2(wi * 3 + 8, wj * 13 - 2)) continue;
         }
         if (s.fire > 0.04 && b !== 'volcano') { if (hash2(wi * 21 + 9, wj * 5 - 2) < s.fire * 1.5) continue; if (TALL.has(t) || CACTI.has(t)) t = 'charred2'; } // (the ring's edge: scorched)
-        if (onCliff(x, z, s.h)) continue; // nothing on a cliff's face: it is pushed out and drawn in there (cliffShape.js), a rock or a cactus would hang off it or sink in
+        if (t !== 'spire' && onCliff(x, z, s.h)) continue; // nothing on a cliff's face: it is pushed out and drawn in there (cliffShape.js), a rock or a cactus would hang off it or sink in
         let fy = t === 'lilies' ? 0.015 : s.h - 0.15; // (lilies float on the water's surface)
         if (FOOTED[t]) { fy = footY(t, x, z, s.h, hash2(wi + 77, wj - 31)); if (fy === null) continue; } // (big stones and lying wood set down to the ground's low side, or left out where it falls away too steeply)
+        if (t === 'spire') fy = firFoot(x, z, s.h); // (on however steep a hillside: greatMeadows.js)
         const rr = hash2(wi + 77, wj - 31); (lists[t] || (lists[t] = [])).push(x + dx, fy, z + dz, s.lea > 0.3 ? firSize(rr) : rr, wi, wj);
       }
       if ((gj & 3) === 3) yield;
@@ -455,6 +456,7 @@ export class ChunkManager {
             group.add(sh);
           }
         }
+        if (t === 'spire') { im.userData.out = FIR_MELT[2]; im.userData.whole = true; } // (past that its picture stands for it, leaFirs.js; and it keeps every spray and its whole trunk till then, or one would see them go)
         if (LOD_ON && TOUCH && LOW_GROWTH.has(t)) im.userData.low = true;
         im.frustumCulled = false; // culled per chunk instead
         // what it may throw shadows as (cull decides when, see _dress): the wood only close by, ground cover never
@@ -985,12 +987,14 @@ export class ChunkManager {
       if (far !== c.far) {
         c.far = far;
         for (const m of c.meshes) {
-          if (m.userData.lod) m.geometry = m.userData.lod[far ? 1 : 0];
+          if (m.userData.lod && !m.userData.whole) m.geometry = m.userData.lod[far ? 1 : 0];
           if (m.userData.low) m.visible = !far && (!m.userData.close || c.close);
         }
       }
       const close = LOD_ON && TOUCH && Math.hypot(c.sphere.center.x - camera.position.x, c.sphere.center.y - camera.position.y, c.sphere.center.z - camera.position.z) - c.sphere.radius < CLOSE;
       if (close !== c.close) { c.close = close; for (const m of c.meshes) if (m.userData.close) m.visible = !c.far && close; }
+      //(the nearest first: they hide the rest, and what is hidden costs nothing)
+      if (c.firs !== undefined || c.meshes.length !== c.firsN) { c.firsN = c.meshes.length; c.firs = c.meshes.some((m) => m.userData.out) ? 1 : undefined; if (c.firs) { const d = Math.hypot(c.sphere.center.x - camera.position.x, c.sphere.center.y - camera.position.y, c.sphere.center.z - camera.position.z) - c.sphere.radius; for (const m of c.meshes) if (m.userData.out) { m.visible = d < m.userData.out; m.renderOrder = 0.1 + Math.max(0, d) * 0.001; } } }
       const near = Math.abs(c.cx - ccx) <= NEAR && Math.abs(c.cz - ccz) <= NEAR;
       if (cast !== c.cast || near !== c.near) { c.cast = cast; c.near = near; this._dress(c); }
       // a chunk kept for its shadows only (beside or behind you, out of the view): its meshes stay out of the picture

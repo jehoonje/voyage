@@ -1,7 +1,7 @@
 // Standing still in the great meadows (greatMeadows.js), by the lone tree in its basin or on a hill's crest: the eye draws slowly far
 // back till you are a small figure in the land, and the buttons fade (jehoon's plan of Jan 1, after his pictures of tiny people under
 // great hills). The first touch, key or step brings all of it back at once. Nowhere else.
-import { basinTree, leaFieldAt, LEA_FIELDS } from './greatMeadows.js';
+import { basinTree, leaFieldAt, inCrown, LEA_FIELDS } from './greatMeadows.js';
 
 const WAIT = 2.6, AGAIN = 6, OUT = 7, BACK = 0.4; // s: standing still before it begins, and after a touch (so that a button can be found); how long it takes to draw back; and to come in again
 export const BOWL_EYE = { dist: 128, pitch: 0.6, lift: 1 }, TOP_EYE = { dist: 46, pitch: 0.13, lift: 5 };
@@ -12,7 +12,7 @@ const bowlBy = (x, z) => { for (const n in LEA_FIELDS) { const T = basinTree(+n)
 export function placeFor(x, z, h) {
   if (!leaFieldAt(x, z)) return null;
   const T = bowlBy(x, z); if (T) return BOWL_EYE;
-  const y = h(x, z); if (y < 24) return null;
+  const y = h(x, z); if (y < 24 || inCrown(x, z, 14)) return null; // (nor in among the firs of a hilltop)
   let low = 0, over = 0; for (const [a, b] of RING) { const d = y - h(x + a * 60, z + b * 60); low += d / 8; over = Math.max(over, -d); }
   return low > 9 && over < 7 ? TOP_EYE : null; // (a crest: the land falls away nearly all round, and nothing by it stands higher)
 }

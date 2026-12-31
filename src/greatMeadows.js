@@ -19,6 +19,7 @@
 //   basinTree(n)           the lone tree of field n: { x, y, z, r, tall }
 //   facePlace(kind, n)     the middle of a kind of place in field n, as world [x, z]
 //   leaGold, leaDaisy, leaYellow   what grows and what colour it is (world.js, grass.js, leaFlowers.js)
+//   firCrown, inCrown      the groves on some of its hilltops
 //   firAt, firsIn          its firs: one to a 4 m square of the chunks' own planting (chunks.js), or none
 //
 // Pure functions of (x, z), the same for everyone (world.js asks). Nothing nearer than 40 km from the plazas is touched.
@@ -207,12 +208,40 @@ export function firGroup(i, j) {
   if (groups.size > 6000) groups.clear();
   groups.set(key, g); return g;
 }
-const WM = makeLea(), CLOSE = 0.12; // (of the planting grid's squares in the wood, how many have a tree)
+/* and on some of the hilltops a grove, close and dark against the sky (jehoon, Jan 1: "언덕위에 군락이 있었으면"); others stay bare, and the hills about the lone tree's all do */
+const CROWN = 340, crowns = new Map(), RISE = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [Math.cos((k * Math.PI) / 8), Math.sin((k * Math.PI) / 8)]);
+/** the grove on the hilltop by square (i, j), or null: { x, z, r (m, along the ridge), turn (which way that runs), thin } */
+export function firCrown(i, j) {
+  const key = i * 131072 + j; let g = crowns.get(key); if (g !== undefined) return g; g = null;
+  let x = (i + 0.15 + 0.7 * hash2(i * 31 - 7, j * 13 + 4)) * CROWN, z = (j + 0.15 + 0.7 * hash2(i * 9 + 2, j * 37 - 11)) * CROWN; const f = leaFieldAt(x, z);
+  if (f && hash2(i * 41 + 1, j * 29 - 6) < 0.21) {
+    for (let n = 0; n < 18; n++) { const h0 = lay(x, z), gx = lay(x + 9, z) - h0, gz = lay(x, z + 9) - h0, l = Math.hypot(gx, gz); if (l < 0.4) break; const s = Math.min(12, l * 4); x += (gx / l) * s; z += (gz / l) * s; }
+    const M = greatMeadowAt(x, z, BASE, GM), T = basinTree(LEA_FIELDS.indexOf(f));
+    if (M.k > 0.98 && M.h > 40 && M.shore > 160 && M.wood < 0.01 && M.lawn < 0.3 && M.near < 0.6 && Math.hypot(x - T.x, z - T.z) > 430) {
+      const h0 = M.h; let least = 1e9, turn = 0; RISE.forEach(([c, s], k) => { const d = 2 * h0 - lay(x + c * 34, z + s * 34) - lay(x - c * 34, z - s * 34); if (d < least) { least = d; turn = (k * Math.PI) / 8; } });
+      g = { x, z, r: 27 + 17 * hash2(i * 5 + 8, j * 7 - 2), turn, thin: 0.46 + 0.16 * hash2(i - 3, j * 11 + 5) };
+    }
+  }
+  if (crowns.size > 2000) crowns.clear();
+  crowns.set(key, g); return g;
+}
+/** does (x, z) lie in a hilltop's grove (wide: m further out) */
+export function inCrown(x, z, wide = 0) {
+  const ci = Math.floor(x / CROWN), cj = Math.floor(z / CROWN);
+  for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) {
+    const g = firCrown(i, j); if (!g) continue; const dx = x - g.x, dz = z - g.z, R = g.r + wide; if (Math.abs(dx) > R || Math.abs(dz) > R) continue;
+    const c = Math.cos(g.turn), s = Math.sin(g.turn), a = (dx * c + dz * s) / R, b = (dz * c - dx * s) / (g.r * g.thin + wide); if (a * a + b * b < 1 - 0.3 * (vnoise(x * 0.07 + 3, z * 0.07) * 0.5 + 0.5)) return true;
+  }
+  return false;
+}
+const WM = makeLea(), CLOSE = 0.27; // (of the planting grid's squares in the wood, how many have a tree)
 /** ...in the wood: at (x, z), the place of square (wi, wj)? */
 const inWood = (x, z, wi, wj) => { const n = hash2(wi * 7 - 3, wj * 13 + 5); return n < CLOSE && greatMeadowAt(x, z, BASE, WM).k > 0.9 && n < CLOSE * WM.wood; };
 /** does a fir stand at (x, z), the place the chunks' planting has for its square (wi, wj)? */
 export function firAt(x, z) {
-  if (leaFieldAt(x, z) && inWood(x, z, Math.floor(x / VG), Math.floor(z / VG))) return true;
+  if (!leaFieldAt(x, z)) return false;
+  if (inWood(x, z, Math.floor(x / VG), Math.floor(z / VG))) return true;
+  if (hash2(Math.floor(x / VG) * 5 + 1, Math.floor(z / VG) * 9 - 4) < 0.5 && inCrown(x, z)) return true;
   const ci = Math.floor(x / CLUMP), cj = Math.floor(z / CLUMP);
   for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) {
     const g = firGroup(i, j); if (!g) continue;
@@ -224,6 +253,9 @@ export function firAt(x, z) {
 }
 /** the chunks' own place for a plant in square (wi, wj) of their grid, as chunks.js _vegetation has it */
 export const plantAt = (wi, wj) => [(wi + hash2(wi, wj * 5 + 9)) * VG, (wj + hash2(wi * 11 + 3, wj)) * VG];
+/** how high its foot stands at (x, z), ground h: on a hillside so much deeper that no side of its trunk hangs free */
+export function firFoot(x, z, h) { const M = FM, a = greatMeadowAt(x + 1.5, z, 0, M).h - greatMeadowAt(x - 1.5, z, 0, M).h, b = greatMeadowAt(x, z + 1.5, 0, M).h - greatMeadowAt(x, z - 1.5, 0, M).h; return h - 0.15 - Math.min(1, Math.hypot(a, b) * 0.28); }
+const FM = makeLea();
 /** a fir's own number (0..1: its size, its turn, its shade) from the one the chunks give a plant: none of them small */
 export const firSize = (rr) => 0.3 + 0.7 * rr;
 const WOOD_BLOCK = 32, BM = makeLea();
@@ -232,7 +264,7 @@ export function firsIn(x0, z0, x1, z1, out = [], groupsOnly = false) { for (cons
 /** the same, a strip at a time (yields between); groupsOnly: not the woods' */
 export function* firsBy(x0, z0, x1, z1, out, groupsOnly = false) {
   const has = (wi, wj) => hash2(wi * 3 + 1, wj * 7 + 2) <= 0.82; // (the chunks' planting leaves the others empty)
-  const put = (wi, wj, x, z) => { if (x >= x0 && x < x1 && z >= z0 && z < z1) out.push([x, z, firSize(hash2(wi + 77, wj - 31))]); };
+  const seen = new Set(), put = (wi, wj, x, z) => { const key = wi * 1048576 + wj; if (x >= x0 && x < x1 && z >= z0 && z < z1 && !seen.has(key) && seen.add(key)) out.push([x, z, firSize(hash2(wi + 77, wj - 31))]); };
   for (let cj = Math.floor(z0 / CLUMP) - 1; cj <= Math.floor(z1 / CLUMP) + 1; cj++) {
     for (let ci = Math.floor(x0 / CLUMP) - 1; ci <= Math.floor(x1 / CLUMP) + 1; ci++) {
       const g = firGroup(ci, cj); if (!g || g.x + g.r < x0 || g.x - g.r > x1 || g.z + g.r < z0 || g.z - g.r > z1) continue;
@@ -240,6 +272,16 @@ export function* firsBy(x0, z0, x1, z1, out, groupsOnly = false) {
         if (!has(wi, wj)) continue;
         const [x, z] = plantAt(wi, wj);
         if (firAt(x, z)) put(wi, wj, x, z);
+      }
+    }
+    yield;
+  }
+  for (let cj = Math.floor(z0 / CROWN) - 1; cj <= Math.floor(z1 / CROWN) + 1; cj++) {
+    for (let ci = Math.floor(x0 / CROWN) - 1; ci <= Math.floor(x1 / CROWN) + 1; ci++) {
+      const g = firCrown(ci, cj); if (!g || g.x + g.r < x0 || g.x - g.r > x1 || g.z + g.r < z0 || g.z - g.r > z1) continue;
+      for (let wj = Math.floor((Math.max(z0, g.z - g.r)) / VG) - 1; wj <= Math.floor(Math.min(z1, g.z + g.r) / VG); wj++) for (let wi = Math.floor(Math.max(x0, g.x - g.r) / VG) - 1; wi <= Math.floor(Math.min(x1, g.x + g.r) / VG); wi++) {
+        if (hash2(wi * 5 + 1, wj * 9 - 4) >= 0.5 || !has(wi, wj)) continue;
+        const [x, z] = plantAt(wi, wj); if (inCrown(x, z)) put(wi, wj, x, z);
       }
     }
     yield;

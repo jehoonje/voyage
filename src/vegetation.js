@@ -8,6 +8,7 @@ import { natureTextures } from './textures.js';
 import { vegPatch } from './vegPatch.js';
 import { ATMOS } from './atmos.js';
 import { charTree } from './charTree.js';
+import { FIR_MELT } from './reach.js';
 
 const G = buildModels();
 
@@ -264,6 +265,24 @@ M.char = vegShader(Lm(0xffffff, { map: T.barkBrown, bumpMap: T.barkBrown, bumpSc
 M.basalt = vegShader(Lm(0x39312f), { stone: true });
 { const was = M.basalt.onBeforeCompile; M.basalt.onBeforeCompile = (sh, r) => { was(sh, r); sh.uniforms.uLichen = { value: 0 }; }; }
 
+/** the great meadows' firs: from FIR_MELT on each fades out before its own picture, that stands in the same place (leaFirs.js); past it nothing of it is drawn */
+function melting(mat, key) {
+  const was = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    was(sh, r);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vMelt;').replace('#include <project_vertex>', `vMelt = 1.;
+#ifdef USE_INSTANCING
+{ float d = distance(cameraPosition, instanceMatrix[3].xyz); vMelt = 1. - smoothstep(${FIR_MELT[1].toFixed(2)}, ${FIR_MELT[2].toFixed(2)}, d); if (vMelt < .004) transformed = vec3(0., -4000., 0.); }
+#endif
+#include <project_vertex>`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vMelt;')
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  if (vMelt < .999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > vMelt) discard;');
+  };
+  const id = mat.customProgramCacheKey; mat.customProgramCacheKey = () => id() + '|' + key; return mat;
+}
+M.spireBark = melting(vegShader(Lm(0xffffff, { map: T.barkBrown, bumpMap: T.barkBrown, bumpScale: 3 }), { bark: 1 }), 'melt');
+M.spire = melting(foliage(T.pine), 'melt-leaf'); M.spire.userData.depth = M.pine.userData.depth;
+
 /** the oaks' own bark and leaves, for models made to stand among them (glb.js: materials named bark_vc / leaf_vc) */
 export const TREE_MAT = { bark: M.bark, leaf: M.broad };
 /** the great meadows' lone tree (leaTree.js): [trunk, bark], [crown, leaves]; the leaves its own, for the light it can be made to give */
@@ -301,7 +320,7 @@ export const TALL = new Set(['pine', 'spire', 'snowpine', 'broad', 'jungle', 'pa
 /** each type: list of [geometry, material, tintKey?] parts sharing one transform */
 export const TYPES = {
   pine: [[G.pineTrunk, M.bark], [G.pineLeaves, M.pine, 'pine']],
-  spire: [[G.spireTrunk, M.bark], [G.spireLeaves, M.pine, 'spire']], // the great meadows' firs (greatMeadows.js)
+  spire: [[G.spireTrunk, M.spireBark], [G.spireLeaves, M.spire, 'spire']], // the great meadows' firs (greatMeadows.js)
   birch: [[G.birchTrunk, M.birchBark], [G.birchCrown, M.birch, 'birch']],
   willow: [[G.willowTrunk, M.bark], [G.willowDome, M.willow, 'willow'], [G.willowCurtain, M.willow, 'willow']],
   broad: [[G.broadTrunk, M.bark], [G.broadCrown, M.broad, 'broad']],

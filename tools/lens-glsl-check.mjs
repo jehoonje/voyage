@@ -144,7 +144,11 @@ for (const [name, lib, fat, defs] of [['bridge', 'lambert', true, '#define USE_M
   const m = bend({}, {}, fat), sh = { uniforms: {}, vertexShader: THREE.ShaderLib[lib].vertexShader, fragmentShader: THREE.ShaderLib[lib].fragmentShader }; m.onBeforeCompile(sh);
   BRIDGE[name] = [DEFS + defs + sh.vertexShader, DEFS + defs.replace('in vec3 color;\n', '') + (lib === 'lambert' ? 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' : '') + sh.fragmentShader];
 }
-for (const [name, [v, f]] of Object.entries({ ...BRIDGE, ...SWIM, ...WATER, ...FAR, ...TERRAIN, ...STONES, ...DRESSED, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...VOLCANO_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...TORNADO_SHADERS, ...SANDWIND_SHADERS, ...PRECIP_SHADERS, ...OTHER, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
+// the meadows' far firs: the pictures of the real one, and what is drawn from them (firPicture.js, firGlsl.js)
+const { PICTURE_SHADERS } = await import('../src/firPicture.js'), { firPatch } = await import('../src/firGlsl.js'), FIRS = Object.fromEntries(Object.entries(PICTURE_SHADERS).map(([k, [v, f]]) => [k, ['in vec3 color;\n' + v, f]]));
+{ const sh = { vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader }, D = DEFS + '#define USE_COLOR\n#define USE_INSTANCING\n#define USE_INSTANCING_COLOR\n#define USE_ALPHATEST\n#define ALPHA_TO_COVERAGE\n'; firPatch(sh, LEAF_LIGHT);
+  FIRS['lea-firs'] = [D + 'in mat4 instanceMatrix;\nin vec3 instanceColor;\nin vec3 color;\n' + sh.vertexShader, D + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + sh.fragmentShader]; }
+for (const [name, [v, f]] of Object.entries({ ...FIRS, ...BRIDGE, ...SWIM, ...WATER, ...FAR, ...TERRAIN, ...STONES, ...DRESSED, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...VOLCANO_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...TORNADO_SHADERS, ...SANDWIND_SHADERS, ...PRECIP_SHADERS, ...OTHER, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
   for (const [kind, src, pre] of [['vert', v, VP], ['frag', f, FP]]) {
     const file = `${DIR}/${name}.${kind}`;
     const body0 = kind === 'frag' ? incF(src) : inc(src), body = name.endsWith('-shadowed') ? unroll(body0) : body0;
