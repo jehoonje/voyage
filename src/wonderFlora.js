@@ -24,11 +24,18 @@ import { groundVersion, changedSince, onPlot } from './homeGround.js';
 const FILES = { wonder: 'assets/models/wonder-flora.glb', swamp: 'assets/models/swamp-flora.glb', blossom: 'assets/models/blossom-flora.glb', desert: 'assets/models/desert-flora.glb', meadow: 'assets/models/meadow-flora.glb' };
 /** the big riverside and swamp trees: a lighter make past this far (m), as the blossom hills' trees have */
 const AUTO_LOD = new Set(['alderA', 'alderB', 'birch', 'cypressA', 'cypressB', 'tupelo', 'joshua', 'joshuaB']), AUTO_LOD_AT = 80;
+/** the blossom hills', for a phone to run cool in them (jehoon, Dec 31: "벚꽃동산에서 발열좀잡아줘"). The shrubs, 3 300 triangles each and hundreds
+ *  about, had no lighter make at all; the trees' lighter make was drawn whole out to where they end, into the sun's shadow maps too,
+ *  far beyond those. kind → [[its lighter makes, how far on each begins (m, before REACH), with its bark or not], …] */
+const LIGHTER = { azalea: [['azaleaLite', 30, true], ['azaleaFar', 78, false]], spirea: [['spireaLite', 30, true], ['spireaFar', 78, false]] };
+for (const k of ['cherryAFar', 'cherryBFar', 'cherryCFar', 'redbudFar', 'cherryOldFar', 'tibetanFar', 'peachFar', 'almondFar']) LIGHTER[k] = [[k + 'ther', 112, true]];
 const NEAR_AT = 700; // m from a wonder's middle: fetch and lay out its plants
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const REACH = touch ? 0.75 : 1; // phones draw a little less far
 /** m: how far the blossom hills' trees stand (wonderFloraPlan.js far) */
 export const TREES_TO = 330 * REACH;
+/** m: what stands beside the picture matters only for the shadow it throws into it: the sun's shadow maps reach no further (sky.js EXT, set a little ahead of one) */
+const SHADE_TO = touch ? 78 : 108;
 const SWAMP_REACH = 320; // m: swamp cells are laid out this far round you (and dropped again past 1.5×)
 const BLOSSOM_REACH = 350, BLOOM_REACH = 96; // m: the blossom hills' trees and stones, and their wildflowers (close round you only)
 const MEADOW_REACH = 80; // m: the open country's wildflowers, close round you
@@ -151,6 +158,17 @@ export function createWonderFlora(scene, world, camera) {
         }, wait);
         wait += 400;
       }
+      for (const kind of Object.keys(parts)) {
+        let from = kind, list = parts[kind];
+        for (const [far, at, bark] of LIGHTER[kind] || []) {
+          setTimeout(() => {
+            list = list.filter((q) => q.leaf || bark).map(({ geo, mat, leaf }) => ({ geo: leaf ? liteCards(geo) : liteTrunk(geo), mat, leaf }));
+            FLORA_KINDS[far] ||= { ...FLORA_KINDS[kind], r: 0, lod: null, cap: capOf(kind) };
+            make(far, list); if (at > 70) for (const im of meshes[far]) im.receiveShadow = false; /* (beyond the shadow maps) */ FLORA_KINDS[from].lod = far; FLORA_KINDS[from].lodAt = at; from = far; lastFill.t = 0;
+          }, wait);
+          wait += 250;
+        }
+      }
       files[file] = 'ready';
       lastFill.t = 0;
     }, undefined, () => { files[file] = 'idle'; });
@@ -199,36 +217,43 @@ export function createWonderFlora(scene, world, camera) {
   }
 
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
-  let treesTo = Infinity;
-  const fwd = new THREE.Vector3(), lastFill = { x: Infinity, z: Infinity, a: 0, t: 0 };
+  let treesTo = Infinity; const near = [];
+  const fwd = new THREE.Vector3(), lastFill = { x: Infinity, z: Infinity, a: 0, e: 0, t: 0 };
   /** fill each kind's meshes with the copies in reach and not behind you (nearest first if a kind runs out of room) */
   function fill(px, pz) {
     camera.getWorldDirection(fwd);
     const fl = Math.hypot(fwd.x, fwd.z) || 1, fx = fwd.x / fl, fz = fwd.z / fl;
-    const cx = camera.position.x, cz = camera.position.z, cone = treesTo < Infinity ? wedgeOf(camera, Math.asin(Math.max(-1, Math.min(1, fwd.y))), 0.4, 0.35, 60) : null; // (while the hills stand curled up nothing beside the picture either, but for the trees, whose shadows fall into it)
-    const n = {};
+    const cx = camera.position.x, cz = camera.position.z, cone = wedgeOf(camera, Math.asin(Math.max(-1, Math.min(1, fwd.y))), 0.4, 0.35, 60); // (nothing beside the picture, but for the trees near by, whose shadows fall into it)
+    const n = {}; let seen = 0;
     for (const kind in meshes) n[kind] = 0;
     for (const list of lists()) {
       for (const p of list) {
         const K = FLORA_KINDS[p.kind], far = K.far * REACH, dx = p.x - px, dz = p.z - pz, d2 = dx * dx + dz * dz;
         if (d2 > far * far || (d2 > treesTo * treesTo && K.file === 'blossom' && TREE_KINDS.has(p.kind))) continue;
-        const kind = K.lod && d2 > (K.lodAt * REACH) ** 2 ? K.lod : p.kind; // (far off: its lighter make)
+        let kind = p.kind; for (let q = K; q.lod && d2 > (q.lodAt * REACH) ** 2; q = FLORA_KINDS[kind]) kind = q.lod; // (far off: its lighter makes)
         const ims = meshes[kind];
         if (!ims) continue;
         const ex = p.x - cx, ez = p.z - cz, el = Math.hypot(ex, ez);
         if (el > 30 && (ex * fx + ez * fz) / el < -0.15) continue; // behind you
-        if (cone && !SHADOW_KINDS.has(p.kind) && outside(cone, p.x, p.z, 16)) continue;
-        const i = n[kind];
-        if (i >= ims[0].instanceMatrix.count) continue;
-        n[kind]++;
-        _e.set(0, p.yaw, 0); _q.setFromEuler(_e);
-        _m.compose(_v.set(p.x, p.y, p.z), _q, _s.setScalar(p.sc));
-        for (const im of ims) im.setMatrixAt(i, _m);
+        if (cone && (d2 > SHADE_TO * SHADE_TO || !SHADOW_KINDS.has(p.kind)) && outside(cone, p.x, p.z, 16)) continue;
+        const o = near[seen] || (near[seen] = { p: null, kind: '', d: 0 }); seen++; o.p = p; o.kind = kind; o.d = ex * ex + ez * ez;
       }
     }
+    // the nearest first: what stands behind is then hidden by what is already there, and its leaves need not be painted (crowns
+    // behind crowns, flowers behind flowers: most of what the hills cost a phone's graphics card)
+    near.length = seen; near.sort((a, b) => a.d - b.d);
+    for (const { p, kind } of near) {
+      const ims = meshes[kind], i = n[kind];
+      if (i >= ims[0].instanceMatrix.count) continue;
+      n[kind]++;
+      _e.set(0, p.yaw, 0); _q.setFromEuler(_e);
+      _m.compose(_v.set(p.x, p.y, p.z), _q, _s.setScalar(p.sc));
+      for (const im of ims) im.setMatrixAt(i, _m);
+    }
     for (const kind in meshes) for (const im of meshes[kind]) {
-      im.count = n[kind];
-      im.instanceMatrix.needsUpdate = true;
+      if (!n[kind] && !im.count) continue;
+      im.count = n[kind]; if (!im.count) continue;
+      im.instanceMatrix.clearUpdateRanges(); im.instanceMatrix.addUpdateRange(0, im.count * 16); im.instanceMatrix.needsUpdate = true; // (only what is in use goes to the graphics card)
       im.computeBoundingSphere();
     }
   }
@@ -398,8 +423,8 @@ export function createWonderFlora(scene, world, camera) {
       camera.getWorldDirection(fwd);
       const a = Math.atan2(fwd.x, fwd.z), da = Math.abs(((a - lastFill.a + 9.42) % 6.283) - 3.14);
       lastFill.t -= dt;
-      if (Math.hypot(px - lastFill.x, pz - lastFill.z) > 6 || da > 0.35 || lastFill.t <= 0) {
-        lastFill.x = px; lastFill.z = pz; lastFill.a = a; lastFill.t = 0.5;
+      if (Math.hypot(px - lastFill.x, pz - lastFill.z) > 6 || da > 0.35 || Math.abs(fwd.y - lastFill.e) > 0.28 || lastFill.t <= 0) {
+        lastFill.x = px; lastFill.z = pz; lastFill.a = a; lastFill.e = fwd.y; lastFill.t = 0.5;
         fill(px, pz);
       }
       if ((solidT -= dt) <= 0) { solidT = 0.5; solids(px, pz); }
