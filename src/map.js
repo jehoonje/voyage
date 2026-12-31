@@ -435,21 +435,21 @@ export function createMap(progress, getPlayer, extra = {}) {
 
   /* -------------------------------- drawing -------------------------------- */
 
-  // the one ❗ to go to stands (quite still: it is there when you want it, and hurries nobody — jehoon, Dec 27) on a sheet of its own over the map and its legend, with how far it is, so the map itself is not drawn over and over
-  const lights = []; let glowCv = null, glowRaf = 0;
+  // the one ❗ to go to stands (quite still: it is there when you want it, and hurries nobody — jehoon, Dec 27) on a sheet of its own over the map and its legend, with how far it is; drawn along with the map, never a frame behind it under the finger
+  const lights = []; let glowCv = null;
   function glow() {
-    glowRaf = 0; if (!cv.after) return; const on = open && !over && lights.length > 0; if (!glowCv && !on) return;
+    if (!cv.after) return; const on = open && !over && lights.length > 0; if (!glowCv && !on) return;
     if (!glowCv) { glowCv = document.createElement('canvas'); glowCv.id = 'mapGlow'; glowCv.setAttribute('aria-hidden', 'true'); cv.after(glowCv); }
     const c = glowCv.getContext('2d'), dpr = Math.min(devicePixelRatio, 2); if (glowCv.width !== cv.width || glowCv.height !== cv.height) { glowCv.width = cv.width; glowCv.height = cv.height; }
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, glowCv.width, glowCv.height); if (!on) return;
     for (const [x, y, r, text] of lights) {
       folkPin(c, x, y, r);
       c.font = '700 12px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      const tw = c.measureText(text).width + 14, tx = clamp(x, tw / 2 + 6, cv.clientWidth - tw / 2 - 6), ty = y + r + 16; c.fillStyle = '#f2b53c'; c.fillRect(tx - tw / 2, ty - 10, tw, 20); c.fillStyle = '#0a0a0a'; c.fillText(text, tx, ty + 0.5);
+      const tw = c.measureText(text).width + 14, ty = y + r + 16; c.fillStyle = '#f2b53c'; c.fillRect(x - tw / 2, ty - 10, tw, 20); c.fillStyle = '#0a0a0a'; c.fillText(text, x, ty + 0.5);
     }
   }
   function draw() {
-    lights.length = 0; if (!glowRaf) glowRaf = requestAnimationFrame(glow);
+    lights.length = 0;
     const dpr = Math.min(devicePixelRatio, 2), w = cv.clientWidth, h = cv.clientHeight;
     if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -686,9 +686,9 @@ export function createMap(progress, getPlayer, extra = {}) {
       if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) continue;
       folkPin(ctx, sx, sy, 8); // (no name under it: what to do is listed at the top, #mapQuest)
     }
-    // and the one to go to now: always in sight, at the edge if it lies further off
+    // and the one to go to now: fast to its own place, and off the screen with it (jehoon, Dec 31: not hung up at the edge)
     { const q = extra.getHead ? extra.getHead() : null;
-      if (q && !travel) { const [sx, sy] = toScreen(q.x, q.z); lights.push([clamp(sx, 26, w - 26), clamp(sy, 130, h - 60), 12, tt('Go here · {d}', { d: far(q.d) })]); } }
+      if (q && !travel) { const [sx, sy] = toScreen(q.x, q.z); lights.push([sx, sy, 12, tt('Go here · {d}', { d: far(q.d) })]); } }
     // the glass buoy you left on the water
     { const b = extra.getBuoy && extra.getBuoy(); if (b) { const [sx, sy] = toScreen(b[0], b[1]); if (sx > -20 && sy > -20 && sx < w + 20 && sy < h + 20) buoyPin(ctx, sx, sy, 8); } }
     // the rope bridges on the ground you have charted
@@ -732,6 +732,7 @@ export function createMap(progress, getPlayer, extra = {}) {
         mo.hidden = !mo.innerHTML;
       }
     }
+    glow();
     if (open) { clearTimeout(liveT); liveT = setTimeout(request, stormy ? 1000 : 3000); } // others move: keep the dots current while the map is up
     const px = w / 2 + (p.x / CELL - cx) * zoom, py = h / 2 + (p.z / CELL - cz) * zoom;
     ctx.save();

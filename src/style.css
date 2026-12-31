@@ -1935,6 +1935,7 @@ body.fight :is(#wheelBtn,#tray,#campBtn,#rideBtn,#travelBtn,#emoteBtn,#lightBtn)
   background:var(--amber);color:#0a0a0a;font-family:var(--display);font-size:15px;cursor:pointer}
 #scopeWatch[hidden]{display:none}
 #mapGlow{z-index:3;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#mapTop{z-index:4} /* (the mark slides under the title with its place) */
 #travelCall{display:block;width:100%;height:42px;margin-top:8px;border:2px solid var(--amber);background:none;color:var(--amber);font:400 14px/1 var(--display);cursor:pointer}
 #travelCall[hidden]{display:none}
 /* what comes after the first days (nextSteps.js): one card, three short lines */

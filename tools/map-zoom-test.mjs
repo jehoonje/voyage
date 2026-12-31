@@ -102,5 +102,32 @@ patch(400000, 0, 1); // 6400 km away: more than any screen should take in
   ok('a far-flung cell stops at the floor and the frame stays quick', ms < 60, `${ms.toFixed(1)} ms a frame`);
 }
 
+/* ---------- the one ❗ to go to: fast to its place, however the map is moved (jehoon, Dec 31) ---------- */
+{
+  const said = []; let head = null, sheet = null;
+  const pen = new Proxy({}, { get: (t, k) => (k === 'fillText' ? (s, x, y) => said.push([s, x, y]) : k === 'clearRect' ? () => { said.length = 0; } : k === 'measureText' ? (s) => ({ width: String(s).length * 6 }) : k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
+  document.createElement = () => ({ width: 0, height: 0, setAttribute() {}, getContext() { return this.id === 'mapGlow' ? pen : ctx2d; } });
+  els.clear(); el('mapCv').after = (c) => { sheet = c; };
+  const m = createMap(progress, () => player, { getHead: () => head }), cv = el('mapCv');
+  const ev = (type, x, y, id = 1) => cv.L[type].forEach((f) => f({ type, pointerId: id, clientX: x, clientY: y }));
+  const drag = (dx, dy) => { ev('pointerdown', 200, 400); ev('pointermove', 200 + dx, 400 + dy); ev('pointerup', 200 + dx, 400 + dy); flush(); }; // (one frame, and no more)
+  const at = () => [said[0][1], said[0][2] - 28.5]; // (the label's middle, under the mark's)
+  const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.01;
+  head = { x: 10 * CELL, z: -20 * CELL, d: 360 };
+  m.toggle(); flush();
+  ok('the ❗ stands at its place', sheet && sheet.id === 'mapGlow' && near(at(), [W / 2 + 60, H / 2 - 120]), at().join());
+  for (const [dx, dy] of [[0, 900], [0, -1800], [0, 900], [700, 0], [-1400, 0], [700, 0], [333, -777], [-333, 777]]) {
+    const a = at(); drag(dx, dy); ok(`dragged ${dx}, ${dy}: it goes with the map in that same frame, off the screen too`, near(at(), [a[0] + dx, a[1] + dy]), at().map(Math.round).join());
+  }
+  const off = () => { const a = at(); return [a[0] - W / 2, a[1] - H / 2]; }, o = off();
+  press('zin'); flush(); ok('the + button: with its place', near(off(), [o[0] * 1.5, o[1] * 1.5]));
+  press('zout'); flush(); ok('the − button: with its place', near(off(), o));
+  ev('pointerdown', 100, 400, 1); ev('pointerdown', 200, 400, 2); ev('pointermove', 300, 400, 2); flush(); ev('pointerup', 100, 400, 1); ev('pointerup', 300, 400, 2);
+  ok('two fingers apart: with its place', near(off(), [o[0] * 2, o[1] * 2]));
+  head = { x: 3000, z: 4000, d: 5000 }; m.toggle(); m.toggle(); flush();
+  ok('a far one is where it is, not at the edge', near(off(), [3000 / CELL * 12, 4000 / CELL * 12]), at().map(Math.round).join());
+  head = null; m.request(); flush(); ok('nothing to go to: no mark', said.length === 0);
+}
+
 console.log(failed ? `\n${failed} FAILED` : '\nall map zoom checks passed');
 process.exit(failed ? 1 : 0);
