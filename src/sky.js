@@ -389,8 +389,10 @@ export function createEnvironment(scene, startTime = 0.3) {
     sl.ly.crossVectors(sl.lz, sl.lx);
   }
   // While the two cross-fade (most of the time: a fade lasts nearly as long as the sun takes to move on a degree),
-  // their maps are drawn on alternate frames, one a frame, not both every frame: a map is then a frame old at most
-  // (a walker's shadow a few centimetres behind, half-faded), and the shadow drawing is about halved.
+  // their maps are drawn on alternate frames, one a frame, not both every frame, which about halves the shadow drawing.
+  // That is the land: a map is then a frame old at most, and read from where it was drawn (its light waits there: update,
+  // below), which for what stands still is no different. Whatever moves is drawn into both, every frame (split:
+  // moverShade.js): a frame old, a runner's shadow lay most of a metre behind them, every other frame.
   let turn = 0;
   function shareLight() {
     const both = nxt >= 0 && fade > 0;
@@ -398,6 +400,7 @@ export function createEnvironment(scene, startTime = 0.3) {
       const w = i === cur ? 1 - fade : i === nxt ? fade : 0, l = slots[i].l;
       l.color.copy(key.color);
       l.intensity = key.intensity * w;
+      l.shadow.split = both;
       if (both) {
         l.shadow.autoUpdate = false;
         if (i === turn || !l.visibleBefore) l.shadow.needsUpdate = true; // its turn, or just come on: drawn now
@@ -681,6 +684,7 @@ export function createEnvironment(scene, startTime = 0.3) {
         if (camFwd.lengthSq() > 1e-4) base.addScaledVector(camFwd.normalize(), EXT * 0.4);
       }
       for (const sl of slots) {
+        if (sl.l.shadow.split && !sl.l.shadow.needsUpdate && sl.focus) continue; // (not its turn: it stays where its land was drawn from)
         // snap to whole shadow-map texels so the box sliding with the player doesn't make edges swim
         const u = base.dot(sl.lx), v = base.dot(sl.ly);
         focus.copy(base).addScaledVector(sl.lx, Math.round(u / texel) * texel - u).addScaledVector(sl.ly, Math.round(v / texel) * texel - v);
