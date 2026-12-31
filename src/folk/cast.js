@@ -55,7 +55,8 @@ export const CAST = [
   { id: 'gicheol', story: 9, name: { ko: '기철', en: 'Gicheol' }, house: { style: 'log', tier: 1, x: -7510, z: 2315, face: 1.83 }, at: [2.9, 5.9], does: 'wheel',
     look: { body: 'm', skin: 0xf0c2a2, eyes: 'narrow', iris: 0x2c2420, freckles: false, hair: 'sidepart', hairColor: 0x9a9a9a, hat: 'none', hatColor: 0x1c1e20, top: 'workjacket', topColor: 0x4a4a52, bottom: 'chinos', bottomColor: 0x4a4a52, shoes: 'boot', shoesColor: 0x2e2f31, soleColor: 0xe8e4da, acc: {} },
     x3: { scale: 0.965, wide: 1, marks: ['W1'], add: ['glasses', 'apron'], frown: true, apron: 0x4a4a52 } },
-  { id: 'bora', story: 9, name: { ko: '보라', en: 'Bora' }, x: -8662, z: 3252, does: 'slouch',
+  { id: 'bora', story: 9, name: { ko: '보라', en: 'Bora' }, x: -8654.4, z: 3253.3, face: 1.5, does: 'slouch', // (beside the mouth of a mine: she stood in it, where nobody can be spoken to)
+   
     look: { body: 'f', skin: 0xc68a62, eyes: 'sleepy', iris: 0x2c2420, freckles: false, hair: 'shagbob', hairColor: 0x3a4a6a, hat: 'none', hatColor: 0x1c1e20, top: 'black', topColor: 0x6c5a82, bottom: 'camo', bottomColor: 0x2e2f31, shoes: 'boot', shoesColor: 0x1c1e20, soleColor: 0xe8e4da, acc: { fingerless: { c: 0x1c1e20 } } },
     x3: { scale: 1.018, wide: 0.95, marks: ['DE', 'ST'], frown: true } },
   { id: 'banjang', story: 9, name: { ko: '반장', en: 'Banjang' }, house: { style: 'log', tier: 1, x: -9371, z: 1761, face: 1.31 }, at: [2.9, 5.9], does: 'host',
@@ -79,7 +80,7 @@ export const CAST = [
   { id: 'dolsoe', story: 11, name: { ko: '돌쇠', en: 'Dolsoe' }, house: { style: 'log', tier: 3, x: -7440, z: -3652, face: 2.62 }, at: [2.9, 5.9], does: 'grind',
     look: { body: 'm', skin: 0xc68a62, eyes: 'droopy', iris: 0x2c2420, freckles: false, hair: 'crop', hairColor: 0x2a1e16, hat: 'bandana', hatColor: 0xffffff, top: 'tee', topColor: 0xa69c86, bottom: 'balloon', bottomColor: 0x5f5a36, shoes: 'boot', shoesColor: 0x9a7440, soleColor: 0xe8e4da, acc: {} },
     x3: { scale: 1.093, wide: 1.13, marks: ['W1', 'ST'], add: ['beard', 'apron'], stoop: 0.14, apron: 0x5c3f24 } },
-  { id: 'chaeyun', story: 11, name: { ko: '채윤', en: 'Chaeyun' }, x: -8158, z: -4390, does: 'jot',
+  { id: 'chaeyun', story: 11, name: { ko: '채윤', en: 'Chaeyun' }, x: -8165.8, z: -4391, does: 'jot',
     look: { body: 'f', skin: 0xe0a882, eyes: 'droopy', iris: 0x2c2420, freckles: false, hair: 'bob', hairColor: 0x4a3020, hat: 'none', hatColor: 0x1c1e20, top: 'shell', topColor: 0x8b9182, bottom: 'chinos', bottomColor: 0x1e2c48, shoes: 'trail', shoesColor: 0x8a8e96, soleColor: 0xe8e4da, acc: { daypack: { c: 0x8b9182 } } },
     x3: { scale: 1.03, wide: 0.95, marks: ['DE'] } },
   { id: 'okbun', story: 11, name: { ko: '옥분', en: 'Okbun' }, house: { style: 'hanok', tier: 2, x: -7063, z: -2790, face: 2.88 }, at: [2.9, 4.4], does: 'plane',

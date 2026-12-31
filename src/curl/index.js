@@ -53,7 +53,7 @@ export function createCurl({ renderer, scene, camera, params, tt, time, target }
   const F = new THREE.Frustum(), M = new THREE.Matrix4();
   /** everything it needs, made the first time the hills are near in the afternoon (or for the trial) */
   function wake() {
-    awake = true; if (bake) return; bake = createBake(); LAND.tCurlC.value = bake.colour; LAND.tCurlH.value = bake.height; crowns = createCrowns(renderer, scene, land, bake, partsOf);
+    awake = true; if (bake) return; bake = createBake(); LAND.tCurlC.value = bake.colour; LAND.tCurlH.value = bake.height; LAND.tCurlV.value = bake.there; crowns = createCrowns(renderer, scene, land, bake, partsOf);
   }
   /** its shaders, built ahead while the land still lies flat */
   function build() {
@@ -116,7 +116,7 @@ export function createCurl({ renderer, scene, camera, params, tt, time, target }
       if (LOOP.lap && on) { camera.position.x += LOOP.dx; camera.position.z += LOOP.dz; camera.updateMatrixWorld(); }
       if (!near_ && c <= 0) { awake = false; if (walled) { walled = false; post.setGate(null); } if (was > 0) lay(farland); if (stay) stay.step(dt, P.x, P.z, tod, on, may); return; }
       if (!awake) wake(); if (trial && !btn) button(); if (stay) stay.plan(P.x, P.z);
-      LAND.uCurlF.value.set(LOOP.fx, LOOP.fz); bake.update(P.x + LOOP.dx + LOOP.fx, P.z + LOOP.dz + LOOP.fz, stay && stay.held ? 12 : stay && stay.mode === 'wait' ? 4 : c > 0 ? 0.8 : 2.5, dt); if (!built && bake.nearer(6) === 0 && farland.state.near > 0) build();
+      LAND.uCurlF.value.set(LOOP.fx, LOOP.fz); bake.update(P.x + LOOP.dx + LOOP.fx, P.z + LOOP.dz + LOOP.fz, stay && stay.held ? 12 : stay && stay.mode === 'wait' ? 4 : c > 0 ? Math.min(4, 0.8 * Math.max(1, dt * 60)) : 2.5, dt); /* (a share of the time there is: on a phone with ten pictures a second, 0.8 ms of each never caught up with somebody running) */ if (!built && bake.nearer(6) === 0 && farland.state.near > 0) build();
       let v;
       if (trial) { const taken = crowns.ready(blossomField(P.x, P.z) > 0); v = trialRound(dt, built === 2 && (c > 0 || (taken && !bake.waiting && farland.state.waiting < 3))); }
       else { if (c <= 0) pictures(); round(dt, P, tod, on, may); v = c; }
