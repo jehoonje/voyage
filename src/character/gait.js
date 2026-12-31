@@ -76,22 +76,26 @@ const ARM = { // the left one: back as the left foot comes down, up in front as 
   elbow: track([[0, -1.0], [0.12, -1.05], [0.33, -1.35], [0.55, -1.5], [0.7, -1.6], [0.88, -1.25]]),
 };
 const LAG = 0.045;
+const hipsW = new THREE.Quaternion(), chestW = new THREE.Quaternion(), headW = new THREE.Quaternion(), legW = new THREE.Quaternion(), half = new THREE.Quaternion(), inv = new THREE.Quaternion();
 const e = new THREE.Euler(), set = (q, x, y = 0, z = 0) => q.setFromEuler(e.set(x, y, z));
 /** the sprint's pose at s into Q (bones in rig.js's order; B: their numbers by name) */
 export function sprintPose(s, d, B, Q, p) {
   const u = s - Math.floor(s), legs = warp('sprint', s, d), c = Math.cos(u * TAU), n = Math.sin(u * TAU), c2 = Math.cos(u * TAU * 2 - 0.6), late = Math.cos((u - LAG) * TAU);
-  const lean = 0.3, yaw = 0.24 * c, roll = 0.09 * n; // (the leg that reaches takes its hip along)
-  set(Q[B.hips], lean * 0.45 + 0.03 * c2, yaw, roll);
-  set(Q[B.spine], lean * 0.75 + 0.05 * c2, -0.56 * late, -roll * 1.3);
-  set(Q[B.neck], -lean * 0.3, 0.12 * late, 0);
-  set(Q[B.head], -lean * 0.8 - 0.05 * Math.cos(u * TAU * 2 - 1.3), 0.17 * late, roll * 0.3);
+  // every part is set as it stands to the way one runs, not to the part below it: leaning on top of a twist would tip
+  // the body to the side at each step, and from behind that is a waddle. The hips and the shoulders turn against each
+  // other about an upright middle, the head looks straight on, the legs go fore and aft and nowhere else
+  const lean = 0.3, yaw = 0.15 * c;
+  set(hipsW, lean * 0.45 + 0.03 * c2, yaw, 0.02 * n); set(chestW, lean * 1.2 + 0.08 * c2, -0.27 * late, 0); set(headW, lean * 0.1 + 0.03 * Math.cos(u * TAU * 2 - 1.3), 0, 0);
+  Q[B.hips].copy(hipsW); Q[B.spine].copy(inv.copy(hipsW).invert()).multiply(chestW);
+  half.copy(chestW).slerp(headW, 0.4); Q[B.neck].copy(inv.copy(chestW).invert()).multiply(half); Q[B.head].copy(inv.copy(half).invert()).multiply(headW);
+  inv.copy(hipsW).invert();
   for (const [k, side, off] of [['L', -1, 0], ['R', 1, 0.5]]) {
     const v = u + off, w = legs + off, th = LEG.thigh(w), kn = LEG.knee(w), ax = ARM.x(v), front = sat(-ax);
-    set(Q[B['thigh' + k]], th - lean * 0.45, -yaw * 0.7, -roll); set(Q[B['shin' + k]], kn); set(Q[B['foot' + k]], LEG.foot(w) - th - kn);
-    set(Q[B['upperArm' + k]], ax - 0.12, side * (-0.42 * front + 0.1), side * (0.24 - 0.1 * front));
+    Q[B['thigh' + k]].copy(inv).multiply(set(legW, th, 0, -side * 0.03)); set(Q[B['shin' + k]], kn); set(Q[B['foot' + k]], LEG.foot(w) - th - kn); // (a runner's feet come down near the middle line)
+    set(Q[B['upperArm' + k]], ax - 0.12, side * (-0.36 * front + 0.04), side * (0.17 - 0.05 * front));
     set(Q[B['foreArm' + k]], ARM.elbow(v - LAG)); set(Q[B['hand' + k]], 0.22 * Math.sin((v - LAG * 2) * TAU));
   }
-  p.set(0.008 * n, 0, 0.02);
+  p.set(0, 0, 0.02);
 }
 
 /* ---------- clips swung wider ---------- */
@@ -116,3 +120,16 @@ export const LOOSE = {
   wide: { hips: 1.55, spine: 1.15, thighL: 1.16, thighR: 1.16, shinL: 1.12, shinR: 1.12, upperArmL: 1.45, upperArmR: 1.3, foreArmL: 1.5, foreArmR: 1.7, handL: 1.6, handR: 1.6 },
   late: { spine: 0.015, neck: 0.03, head: 0.045, upperArmL: 0.02, upperArmR: 0.02, foreArmL: 0.07, foreArmR: 0.07, handL: 0.1, handR: 0.1 },
 };
+
+/* ---------- upright from behind ---------- */
+const W = new THREE.Quaternion(), was = new THREE.Quaternion(), fix = new THREE.Quaternion(), chest = new THREE.Quaternion(), neck = new THREE.Quaternion(), head = new THREE.Quaternion(), up = new THREE.Vector3(), to = new THREE.Vector3();
+const level = (q, k) => { up.set(0, 1, 0).applyQuaternion(q); to.set(up.x * (1 - k), up.y, up.z).normalize(); return q.premultiply(fix.setFromUnitVectors(up, to)); };
+/** takes k (0 … 1) of the tip to the side out of the hips, the chest and the head of a pose (the legs stay where they were): at a run it shows as a waddle */
+export function upright(Q, B, k) {
+  if (k < 0.01) return;
+  was.copy(Q[B.hips]); chest.copy(was).multiply(Q[B.spine]); neck.copy(chest).multiply(Q[B.neck]); head.copy(neck).multiply(Q[B.head]);
+  level(Q[B.hips], k); inv.copy(Q[B.hips]).invert(); W.copy(inv).multiply(was); Q[B.thighL].premultiply(W); Q[B.thighR].premultiply(W);
+  level(chest, k); Q[B.spine].copy(inv).multiply(chest);
+  level(neck, k); Q[B.neck].copy(inv.copy(chest).invert()).multiply(neck);
+  level(head, k); Q[B.head].copy(inv.copy(neck).invert()).multiply(head);
+}
